@@ -14,7 +14,7 @@ void main(){
   float id=float(gl_InstanceID);
   vec2 p=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)*2.-1.;
   float u=r(id+2.), v=r(id+9.), w=r(id+33.);
-  float side=(id<22.?-1.:1.);
+  float side=(mod(id,2.)<.5?-1.:1.);
   float angle=side*(.15+.86*u)*mix(1.,.51,max(0.,direction));
   float speed=(.24+.86*v)*(.61*jet.z+54.);
   float t=jet.w*(.52+.62*w);
@@ -23,7 +23,7 @@ void main(){
   vec2 offset=velocity*t+vec2(side*3.2,385.*t*t);
   vec2 location=vec2(jet.x,${SEA}.)+offset;
   float radius=(.82+2.56*pow(r(id+1.),3.))*min(1.,10.*jet.w);
-  if(id==3. || id==27.) radius*=1.7;
+  if(id==3. || id==16.) radius*=1.7;
   at=location+p*radius*vec2(1.,1.+.33*(1.-v)+.46*max(0.,direction));
   uv=p;
   shine=(.55+.47*w)*(1.-smoothstep(${SEA - 2}.,${SEA + 6}.,at.y));
@@ -119,7 +119,7 @@ void main(){
 export function spray(gl) {
   const streams = program(gl, sheet, cap), drops = program(gl, balls, lens);
   const foam = program(gl, bubbles, air), trail = new Float32Array(24 * 3);
-  return (s, across, scene) => {
+  return (s, across, scene, level) => {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     for (const h of s.path.hits) {
@@ -138,7 +138,7 @@ export function spray(gl) {
       const u = drops.use();
       bind(u);
       sample(gl, 0, scene, u.scene);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 44);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 44 - level * 8);
       if (direction === -1) {
         const end = s.path.hits.find(h => h.kind === "breach")?.t ?? END;
         let count = 0;

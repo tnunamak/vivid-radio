@@ -13,6 +13,7 @@ function begin(s) {
   s.world = moment((s.seed + Math.imul(s.round, 0x9e3779b1)) | 0);
   s.moves = [];
   s.recalled = [];
+  s.save = null;
   s.free = openings(s.moves);
   fall(s.world, s.moves, s.path);
   // The opening belongs to the player who needs to change it. Alternate
@@ -88,6 +89,7 @@ function sweep(s, x, y, first = false) {
 function release(s) {
   const m = s.grab.move;
   s.recalled = s.grab.memory.filter(q => q.slept && s.path.pulls.some(h => h.at === q.at && h.power >= 60)).map(q => q.at);
+  s.save = decidingCatch(s, m);
   s.moves.push(m);
   s.grab = s.plan = null;
   s.free = openings(s.moves);
@@ -97,6 +99,21 @@ function release(s) {
   s.phase = "fall";
   s.rate = s.round === 0 && s.moves.length === 1 ? 1 : s.point === -1 ? 3 : 2;
   s.events.push({ kind: "release", side: m.side, at: m.at, x: m.x, y: m.y });
+}
+
+// For the replay, underline a returning hand that made the difference.
+// Ask what would have happened without it. A flash on a near miss would
+// teach the wrong cause. Several hands can be essential to the same save.
+function decidingCatch(s, move) {
+  const candidates = s.path.pulls.filter(h => h.at > move.at && h.power >= 60);
+  if (!candidates.length) return null;
+  const value = h => 2 * s.recalled.includes(h.at) + (h.side !== s.path.side);
+  const alt = ribbon();
+  for (const h of candidates.sort((a, b) => value(b) - value(a))) {
+    const without = s.moves.filter(m => m.at !== h.at);
+    if (fall(s.world, [...without, move], alt).side !== s.path.side) return h.at;
+  }
+  return null;
 }
 
 function landed(s) {
@@ -157,7 +174,7 @@ export function step(s, due = []) {
     for (const pull of s.path.pulls) {
       if (pull.power >= 30 && pull.when > from && pull.when <= s.cursor) {
         s.events.push({ kind: "echo", side: pull.side, x: s.path.x[pull.when], y: s.path.y[pull.when],
-          power: pull.power, recalled: s.recalled.includes(pull.at) });
+          power: pull.power, recalled: s.recalled.includes(pull.at), save: s.save === pull.at });
       }
     }
     if (s.cursor === END) landed(s);

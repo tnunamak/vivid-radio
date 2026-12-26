@@ -60,7 +60,9 @@ vec3 tide(float depth){
   vec3 shore=at.x<200.?amber:violet;
   float call=at.x<200.?home.x:home.y;
   c+=shore*coast*(.15*wave.x+.2*silver+.08*crest)*smoothstep(3.,60.,depth);
-  c+=shore*coast*call*soft((depth-19.)*.061)*(.23+.21*wave.x+.39*silver);
+  c+=shore*coast*call*soft((depth-19.)*.061)*(.28+.23*wave.x+.4*silver);
+  float strand=depth-10.-.56*wave.x-1.58*chop.y;
+  c+=shore*coast*call*soft(strand*.38)*(.17+.31*swell.x);
   float cut=soft((at.x-200.+distort.x*.09)*1.13);
   c+=vec3(.62,.83,.81)*cut*soft(depth*.067)*(.45+.51*chop.y);
   float line=soft(depth*1.3);
@@ -129,8 +131,9 @@ export function reflection(gl, noise) {
     gl.uniform1f(u.sea, SEA);
     gl.uniform2f(u.current, s.world.wind / 200, s.world.swell);
     const turn = s.point >= 0 ? s.point : s.turn;
-    const call = .77 + .13 * Math.sin(s.tick / 23);
-    gl.uniform2f(u.home, turn ? .12 : call, turn ? call : .12);
+    const urgent = s.grab || (!s.moves.length && s.phase === "ready");
+    const call = (urgent ? 1.12 : .69) + .19 * Math.sin(s.tick / 23);
+    gl.uniform2f(u.home, turn ? .06 : call, turn ? call : .06);
     gl.uniform2f(u.key, key[0], key[1]);
     gl.uniform3fv(u.amber, SIDE[0]);
     gl.uniform3fv(u.violet, SIDE[1]);

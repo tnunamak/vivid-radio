@@ -49,10 +49,12 @@ test("a buried catch wakes, saves violet and then violet's own last swing gives 
   assert.ok(power(saved, 335) > 240);
   assert.ok(wakes.includes(335));
   assert.deepEqual(saved.recalled, [335]);
+  assert.equal(saved.save, 335);
   assert.deepEqual(echoes, [0, 1]);
   assert.equal(omit(saved, 335).side, 0);
   assert.equal(saved.path.side, 1);
   assert.equal(omit(last, 121).side, 1);
+  assert.equal(last.save, 121);
   assert.equal(last.path.side, 0);
   assert.deepEqual(last.free, []);
   assert.deepEqual(last.path, s.path);

@@ -10,6 +10,10 @@ export function view(width, height) {
   };
 }
 
+const compiling = new WeakMap();
+
+// Queue all the links before asking for results. A phone can compile
+// them together while the opening star is already in flight.
 export function program(gl, vertex, fragment) {
   const p = gl.createProgram();
   function add(kind, source) {
@@ -22,15 +26,37 @@ export function program(gl, vertex, fragment) {
   }
   const v = add(gl.VERTEX_SHADER, vertex), f = add(gl.FRAGMENT_SHADER, fragment);
   gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-    throw new Error([gl.getProgramInfoLog(p), gl.getShaderInfoLog(v), gl.getShaderInfoLog(f)].join("\n"));
-  }
   const locations = {};
-  for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
-    const { name } = gl.getActiveUniform(p, i);
-    locations[name.replace(/\[0\]$/, "")] = gl.getUniformLocation(p, name);
+  function finish() {
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      throw new Error([gl.getProgramInfoLog(p), gl.getShaderInfoLog(v), gl.getShaderInfoLog(f)].join("\n"));
+    }
+    const size = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < size; i++) {
+      const { name } = gl.getActiveUniform(p, i);
+      locations[name.replace(/\[0\]$/, "")] = gl.getUniformLocation(p, name);
+    }
   }
+  if (!compiling.has(gl)) compiling.set(gl, []);
+  compiling.get(gl).push({ p, finish });
   return { use() { gl.useProgram(p); return locations; } };
+}
+
+export function readyToPaint(gl) {
+  const todo = compiling.get(gl), parallel = gl.getExtension("KHR_parallel_shader_compile");
+  compiling.delete(gl);
+  gl.flush();
+  return () => {
+    if (!todo.length) return true;
+    const end = performance.now() + 3;
+    do {
+      const shader = todo.at(-1);
+      if (parallel && !gl.getProgramParameter(shader.p, parallel.COMPLETION_STATUS_KHR)) return false;
+      shader.finish();
+      todo.pop();
+    } while (todo.length && parallel && performance.now() < end);
+    return !todo.length;
+  };
 }
 
 export const projection = `

@@ -5,6 +5,7 @@ import { painter } from "./paint.mjs";
 import { view } from "./gl.mjs";
 import { LEVELS } from "./rival.mjs";
 import { prepare, soundscape } from "./sound.mjs";
+import { budget, meter } from "./pace.mjs";
 
 const $ = selector => document.querySelector(selector);
 const canvas = $("canvas"), result = $("#result"), copy = $("#copy");
@@ -14,9 +15,11 @@ if (!gl) {
   $("#notice").textContent = "Unfell needs WebGL 2 to draw the sea.";
   throw new Error("WebGL 2 unavailable");
 }
-let draw = painter(gl), stage, s, log, due, mine = null, then, owed, ended, noticeTimer;
-const sound = soundscape();
-const mute = $("#mute");
+let draw, stage, s, log, due, mine = null, then, owed, noticeTimer;
+const sound = soundscape(), pace = meter();
+const dawn = $("#dawn"), beam = $("#first-beam"), star = $("#first-star");
+const mute = $("#mute"), pair = $("#pair");
+let changeUntil = 0;
 function setMuted(value) {
   sound.mute(value);
   mute.setAttribute("aria-pressed", String(value));
@@ -29,11 +32,24 @@ mute.onclick = () => {
 };
 
 function size() {
-  const width = Math.max(1, innerWidth), height = Math.max(1, innerHeight);
-  const ratio = Math.min(devicePixelRatio || 1, 2, Math.sqrt(1250000 / (width * height)));
-  canvas.width = Math.round(width * ratio);
-  canvas.height = Math.round(height * ratio);
+  const width = Math.max(1, canvas.clientWidth), height = Math.max(1, canvas.clientHeight);
+  const [w, h] = budget(width, height, devicePixelRatio, pace.level);
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
   stage = view(width, height);
+  dawn.setAttribute("viewBox", [200 - stage.across / 2, 0, stage.across, 760].join(" "));
+  pace.pause();
+}
+
+// While the phone is linking shaders the same star is already falling.
+// There is no second clock and a touch goes straight into this flight.
+function firstLight() {
+  const p = s.path, t = s.cursor;
+  let path = "M" + p.x[0] + " 0";
+  for (let i = 0; i < t; i += 3) path += "L" + p.x[i] + " " + p.y[i];
+  beam.setAttribute("d", path + "L" + p.x[t] + " " + p.y[t]);
+  star.setAttribute("cx", p.x[t]);
+  star.setAttribute("cy", p.y[t]);
 }
 function say(text) {
   clearTimeout(noticeTimer);
@@ -45,8 +61,11 @@ function reset(match) {
   s = match;
   log = [];
   due = [];
-  mine = then = ended = null;
+  mine = then = null;
   owed = 0;
+  changeUntil = 0;
+  pair.setAttribute("aria-pressed", String(s.pair));
+  pair.title = s.pair ? "New game against Violet" : "New game for two";
   copy.hidden = result.hidden = true;
 }
 function open() {
@@ -58,22 +77,43 @@ function open() {
 function again(keep) {
   const level = keep || s.pair ? s.level : Math.min(LEVELS, s.level + (s.winner === 0 ? 1 : 0));
   reset(start(keep ? s.seed : seed(), { level, pair: s.pair }));
+  if (location.hash) history.replaceState(null, "", location.pathname);
+}
+pair.onclick = () => {
+  if (mine !== null) return;
+  const now = performance.now();
+  if (s.phase !== "over" && (s.round || s.moves.length || s.grab) && now >= changeUntil) {
+    changeUntil = now + 2400;
+    say(s.pair ? "Tap again to start over against Violet." : "Tap again to start a game for two.");
+    return;
+  }
+  if (location.hash) history.replaceState(null, "", location.pathname);
+  reset(start(s.phase === "over" ? seed() : s.seed, { level: s.level, pair: !s.pair }));
+  say(s.pair ? "Two players. Amber pulls left first." : "You play amber. Pull left.");
+};
+
+function queue(letter, x, y) {
+  const row = [letter, tenth(x), tenth(y)];
+  log.push([s.tick, ...row]);
+  due.push(row);
 }
 function send(letter, e) {
   const [x, y] = stage.point(e.clientX, e.clientY);
-  due.push([letter, tenth(x), tenth(y)]);
+  queue(letter, x, y);
 }
 canvas.addEventListener("pointerdown", e => {
   if (mine !== null || e.button !== 0) return;
-  sound.ready();
+  changeUntil = 0;
   copy.hidden = true;
   if (s.phase === "over") {
-    if (ended !== null && performance.now() - ended > 320) again(false);
+    again(false);
+    sound.ready();
     return;
   }
   mine = e.pointerId;
   canvas.setPointerCapture(mine);
   send("d", e);
+  sound.ready();
 });
 canvas.addEventListener("pointermove", e => { if (e.pointerId === mine) send("m", e); });
 canvas.addEventListener("pointerup", e => {
@@ -85,25 +125,39 @@ canvas.addEventListener("pointerup", e => {
 function lost(e) {
   if (mine === null || (e.pointerId != null && e.pointerId !== mine)) return;
   mine = null;
-  due.push(["c", 0, 0]);
+  queue("c", 0, 0);
 }
+canvas.addEventListener("contextmenu", e => e.preventDefault());
 canvas.addEventListener("pointercancel", lost);
 canvas.addEventListener("lostpointercapture", lost);
 addEventListener("blur", lost);
-document.addEventListener("visibilitychange", () => {
+function visible(value) {
   then = null;
-  if (document.hidden) lost({});
-  sound.visible(!document.hidden);
+  pace.pause();
+  if (!value) lost({});
+  sound.visible(value);
+}
+document.addEventListener("visibilitychange", () => visible(!document.hidden));
+addEventListener("pagehide", () => visible(false));
+addEventListener("pageshow", () => visible(!document.hidden));
+canvas.addEventListener("webglcontextlost", e => {
+  e.preventDefault();
+  then = null;
+  lost({});
+  firstLight();
+  dawn.classList.remove("lit");
 });
-canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); then = null; });
 canvas.addEventListener("webglcontextrestored", () => { draw = painter(gl); size(); then = null; });
 addEventListener("resize", size);
 addEventListener("hashchange", open);
-$("#restart").onclick = () => again(true);
+$("#restart").onclick = () => { if (mine === null) again(true); };
 $("#send").onclick = async () => {
   const target = new URL(location.pathname, location.href);
   target.hash = link(s);
-  const message = { title: "Unfell", text: "Can you bring this star back to your shore?", url: target.href };
+  const color = s.turn ? "violet shore on the right" : "amber shore on the left";
+  const text = s.winner >= 0 ? "Watch the last swing in Unfell."
+    : s.point >= 0 ? "Take the next fall in Unfell." : "Pull the star to the " + color + ".";
+  const message = { title: "Unfell", text, url: target.href };
   if (navigator.share) {
     try { await navigator.share(message); return; }
     catch (e) { if (e.name === "AbortError") return; }
@@ -117,10 +171,11 @@ $("#send").onclick = async () => {
 };
 
 function finish() {
+  mine = null;
   result.querySelector("strong").textContent = s.pair ? (s.winner ? "Violet wins" : "Amber wins") : s.winner ? "Violet wins" : "You win";
-  result.querySelector("span").textContent = s.score.join("  ·  ");
+  result.querySelector("span").textContent = s.score.join(" – ");
+  result.dataset.side = s.winner;
   result.hidden = false;
-  ended = performance.now();
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -129,15 +184,20 @@ function frame(now) {
   then = now;
   while (owed >= STEP && s.phase !== "over") {
     owed -= STEP;
-    for (const row of due) log.push([s.tick, ...row]);
     step(s, due);
     sound.tick(s);
     if (s.phase === "over") finish();
   }
-  draw(s, stage, now * .001);
+  if (dawn.classList.contains("lit") && s.phase !== "over" && pace.sample(now)) size();
+  if (!draw) {
+    firstLight();
+    draw = painter(gl);
+  } else if (!draw(s, stage, pace.level)) firstLight();
+  else if (!dawn.classList.contains("lit")) dawn.classList.add("lit");
 }
 size();
 open();
 prepare();
 requestAnimationFrame(frame);
-globalThis.playing = { get s() { return s; }, get log() { return log; }, sound, get muted() { return sound.muted; } };
+globalThis.playing = { get s() { return s; }, get log() { return log; }, sound, get muted() { return sound.muted; },
+  get detail() { return pace.level; }, get lit() { return dawn.classList.contains("lit"); } };

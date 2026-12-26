@@ -1,5 +1,5 @@
 import { random } from "../../kit/run.mjs";
-import { target } from "./gl.mjs";
+import { readyToPaint, target } from "./gl.mjs";
 import { lattice, atmosphere } from "./sky.mjs";
 import { radiance } from "./light.mjs";
 import { medusae } from "./bells.mjs";
@@ -15,7 +15,9 @@ export function painter(gl) {
   const hands = imprints(gl);
   const skyAndGlass = target(gl), water = reflection(gl, noise), drops = spray(gl);
   let last, key;
-  return (s, { across }) => {
+  const ready = readyToPaint(gl);
+  return (s, { across }, level = 0) => {
+    if (!ready()) return false;
     const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
     if (last !== s.world) {
       const next = random(s.seed + 1039 * s.round);
@@ -23,18 +25,19 @@ export function painter(gl) {
       last = s.world;
     }
     sky.prepare(w, h, across, s.world, key);
-    field.paint(s, w, h, across);
+    field.paint(s, w, h, across, level);
     skyAndGlass.begin(w, h);
     sky.draw(across, field.texture);
-    bells(s, across, sky.texture, field.texture);
+    bells(s, across, sky.texture, field.texture, level);
     lines(s, across);
     lights.flight(s, across);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
     water(s, across, skyAndGlass.texture, field.texture, key);
-    drops(s, across, skyAndGlass.texture);
+    drops(s, across, skyAndGlass.texture, level);
     hands(s, across);
     lights.shore(s, across);
+    return true;
   };
 }

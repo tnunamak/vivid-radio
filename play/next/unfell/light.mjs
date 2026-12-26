@@ -5,6 +5,17 @@ export const AMBER = [1, .47, .095], VIOLET = [.6, .31, 1];
 export const SIDE = [AMBER, VIOLET], STAR = [1, .8, .41];
 export const limit = s => s.phase === "fall" && !s.moves.length ? s.cursor : END;
 
+// Time on the phone since a replayed catch. Keep it legible for a real
+// half second, including the time after a fast replay reaches the shore.
+export function sinceCatch(s, h) {
+  if (s.grab) {
+    const old = s.grab.memory.find(a => a.at === h.at);
+    return old?.flash >= 0 ? s.tick - old.flash : -1;
+  }
+  if (s.cursor < h.when) return -1;
+  return (s.cursor - h.when) / s.rate + (s.phase === "fall" ? 0 : s.age);
+}
+
 // A narrow, bright strand and a broad, dim glow need different scales.
 // The low resolution field is also sampled on the glass and the water.
 export function radiance(gl) {
@@ -36,8 +47,9 @@ export function radiance(gl) {
     point(x, y, -1, -1, r, c, a); point(x, y, 1, -1, r, c, a); point(x, y, -1, 1, r, c, a);
     point(x, y, 1, 1, r, c, a); point(x, y, 1, -1, r, c, a); point(x, y, -1, 1, r, c, a);
   }
-  return { texture: map.texture, paint(s, w, h, across) {
-    map.begin(Math.ceil(w / 5), Math.ceil(h / 5));
+  return { texture: map.texture, paint(s, w, h, across, level) {
+    const spacing = level < 2 ? 5 : 6;
+    map.begin(Math.ceil(w / spacing), Math.ceil(h / spacing));
     gl.clearColor(0, 0, 0, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND);

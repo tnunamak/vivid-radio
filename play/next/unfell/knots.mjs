@@ -1,7 +1,7 @@
 import { W } from "../../kit/run.mjs";
 import { SPAN } from "./fall.mjs";
 import { mesh, optics, program, projection } from "./gl.mjs";
-import { SIDE } from "./light.mjs";
+import { SIDE, sinceCatch } from "./light.mjs";
 
 const vertex = projection + `
 layout(location=0) in vec2 point;
@@ -92,11 +92,9 @@ export function imprints(gl) {
     for (const m of s.moves) {
       const p = s.path.pulls.find(p => p.at === m.at), c = SIDE[m.side];
       const live = Math.min(1, p.power / 121);
-      const trace = s.grab?.memory.find(h => h.at === m.at);
-      const dt = s.cursor - p.when;
-      let flare = s.phase === "fall" && dt >= 0 ? Math.exp(-dt / 25) : 0;
-      if (trace) flare = Math.exp(-(s.tick - trace.flash) / 33);
-      const flash = live * flare;
+      const ageOfHit = sinceCatch(s, p);
+      const save = !s.grab && s.save === m.at;
+      const flash = ageOfHit < 0 ? 0 : live * Math.exp(-ageOfHit / (save ? 58 : 28));
       const age = s.phase === "fall" ? s.cursor / 120 : m.at / 120;
       const x = m.hand.at(-2), y = m.hand.at(-1);
       let j = SPAN * 2 - 4;
@@ -105,7 +103,7 @@ export function imprints(gl) {
         const angle = Math.atan2(y - m.hand[j + 1], x - m.hand[j]);
         mark(m.x + x, m.y + y, 19, c, .73 + .27 * live, angle, 1, live, flash, age);
       }
-      mark(m.x, m.y, 31 + 7 * flash, c, .89 + .11 * live, 0, 0, live, flash, age);
+      mark(m.x, m.y, 31 + (save ? 17 : 7) * flash, c, .89 + .11 * live, 0, 0, live, flash, age);
       // During the replay the recorded thumb crosses the water in its
       // own place. A miss is just as visible as a hit.
       if (s.phase === "fall" && s.cursor >= m.at && s.cursor < m.at + SPAN) {

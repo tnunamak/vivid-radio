@@ -2,7 +2,7 @@ import { W } from "../../kit/run.mjs";
 import { SEA, SPAN, END } from "./fall.mjs";
 import { SLOW, WIND } from "./rules.mjs";
 import { program, projection, optics, mesh } from "./gl.mjs";
-import { limit, SIDE, STAR } from "./light.mjs";
+import { limit, SIDE, sinceCatch, STAR } from "./light.mjs";
 import { invitation, invitationTime } from "./invite.mjs";
 
 const photometry = projection + `
@@ -115,16 +115,16 @@ export function beacons(gl) {
     const { x, y, dx } = guide;
     const c = SIDE[s.turn], u = cue.progress, alpha = cue.brightness;
     const at = x + dx * u, dir = Math.sign(dx);
-    sign(2, x, y, 19, c, alpha * .82);
+    sign(2, x, y, 24, c, alpha * .82);
     for (let i = 1; i < 10; i++) {
       const step = i / 10;
       if (step < u) sign(1, x + dx * step, y - Math.sin(step * Math.PI) * 9, 5, c, .66 * alpha);
     }
     const height = y - Math.sin(u * Math.PI) * 9;
-    sign(2, at, height, 31, c, alpha);
-    sign(4, at, height, 15, c, alpha);
-    sign(5, at + dir * 31, height, 19, c, alpha * (1 - u * .88), dir);
-    sign(5, at + dir * 39, height, 16, c, alpha * .61 * (1 - u), dir);
+    sign(2, at, height, 35, c, alpha);
+    sign(4, at, height, 19, c, alpha);
+    sign(5, at + dir * 34, height, 24, c, alpha * (1 - u * .71), dir);
+    sign(5, at + dir * 46, height, 20, c, alpha * .74 * (1 - u), dir);
   }
   function flight(s, across) {
     const p = s.path, end = limit(s), t = s.cursor;
@@ -144,16 +144,24 @@ export function beacons(gl) {
         sign(4, p.x[m.at], p.y[m.at], 11, c, .87);
         continue;
       }
-      const dt = t - h.when;
+      const dt = sinceCatch(s, h), save = !s.grab && s.save === h.at;
       const flash = dt >= 0 ? Math.exp(-dt / 27) : 0;
       const x = p.x[h.when], y = p.y[h.when];
       sign(1, x, y, 17 + 29 * flash, c, h.grip * .9);
       if (flash > .052) sign(2, x, y, 9 + dt * .62, c, .76 * flash);
-      const before = s.grab?.memory.find(q => q.at === h.at);
-      const returning = before ? s.tick - before.flash : s.recalled.includes(h.at) ? dt : -1;
-      if (returning >= 0 && returning < 74) {
-        sign(2, m.x, m.y, 27 + returning * 1.19, c, Math.exp(-returning / 34));
-        sign(1, x, y, 57, c, 1.34 * Math.exp(-returning / 31));
+      if ((save || s.grab || s.recalled.includes(h.at)) && dt >= 0 && dt < 105) {
+        sign(2, m.x, m.y, 27 + dt * .81, c, Math.exp(-dt / 37));
+        sign(1, x, y, 57, c, 1.34 * Math.exp(-dt / 31));
+        if (save) {
+          // A wake runs along the very stroke that changed the shore.
+          // Continue it past the star even when the hand scores against itself.
+          for (let k = 0; k < 18; k++) {
+            const j = Math.floor((dt - k * 1.6) * 1.1);
+            if (j < 0 || j >= SPAN) continue;
+            sign(1, m.x + m.hand[j * 2], m.y + m.hand[j * 2 + 1], 16 - k * .55,
+              c, (1 - k / 18) * .84);
+          }
+        }
       }
     }
     if (t < END) {
@@ -170,14 +178,39 @@ export function beacons(gl) {
   }
   function shore(s, across) {
     const p = s.path, end = limit(s);
+    const first = !s.round && !s.moves.length;
+    const c = SIDE[s.turn], dir = s.turn ? 1 : -1;
     if (end === END) {
       const live = s.phase === "hold" || s.cursor === END;
       sign(0, p.x[END], SEA - 4, live ? 56 : 43, SIDE[p.side], live ? 1 : .76);
+      // A narrow win can put the sun right on the dividing line. A
+      // spray of light always leans towards the shore it belongs to.
+      if (live) {
+        const way = p.side ? 1 : -1;
+        const width = Math.min(70, p.side ? W - p.x[END] : p.x[END]);
+        const gain = s.grab && p.side === s.turn ? 1 : .56;
+        for (let i = 0; i < 14; i++) {
+          const u = i / 14;
+          const dx = way * (.16 + .81 * u) * width;
+          const dy = 6 + 16 * Math.sin(u * 3.14) * (.54 + .46 * Math.sin(41 * i));
+          sign(1, p.x[END] + dx, SEA + dy, 7 + 11 * (1 - u), SIDE[p.side], gain * (1 - u));
+        }
+      }
     }
     if (s.grab) {
       const g = s.grab;
-      sign(2, g.x, g.y, 46, SIDE[s.turn], .94, 1 - s.age / (SLOW * SPAN));
-      sign(4, g.x, g.y, 13, SIDE[s.turn], .92);
+      const left = 1 - s.age / (SLOW * SPAN);
+      sign(2, g.x, g.y, 56, c, .99, left);
+      sign(4, g.x, g.y, 13, c, .92);
+      if (first && p.side !== s.turn) {
+        const pull = Math.max(.14, 1 - Math.hypot(g.x - g.startX, g.y - g.startY) / 53);
+        sign(5, g.x + dir * 53, g.y, 23, c, pull, dir);
+        sign(5, g.x + dir * 65, g.y, 20, c, pull * .64, dir);
+      }
+      // The knot running out under the finger is also visible on the
+      // actual flight, where the hand may be far from the moving star.
+      const t = g.move.at + SPAN;
+      sign(2, p.x[t], p.y[t], 18, c, .79, left);
     }
     if (s.phase === "wind") {
       const r = s.age / WIND;
@@ -185,13 +218,33 @@ export function beacons(gl) {
       sign(4, s.plan.aimX, s.plan.aimY, 14, SIDE[s.turn], .87);
     }
     suggest(s);
+    if ((first && s.phase === "ready") || s.grab) {
+      const win = s.grab && p.side === s.turn;
+      const t = (s.age % 130) / 130;
+      const arc = Math.sin(Math.PI * t);
+      const x = 200 + dir * (31 + 77 * t);
+      const y = SEA + 30 + 4 * arc;
+      sign(5, x, y, 21, c, arc * (win ? .42 : .92), dir);
+      sign(5, x - dir * 12, y, 17, c, arc * (win ? .27 : .67), dir);
+    }
     sign(3, 200, SEA + 1, 9, [.54, .81, .85], .82, .42);
     for (let side = 0; side < 2; side++) {
       const c = SIDE[side];
       for (let i = 0; i < 3; i++) {
         const x = side ? W - 30 - i * 23 : 30 + i * 23;
-        const on = i < s.score[side];
-        sign(3, x, 698, 15, c, on ? 1 : .79, on ? 1 : 0);
+        const scoring = s.phase === "point" && side === s.point && i === s.score[side] - 1;
+        const on = i < s.score[side] && (!scoring || s.age >= 81);
+        if (scoring && s.age < 105) {
+          for (let k = 0; k < 19; k++) {
+            const u = (s.age - 12 - k) / 69;
+            if (u < 0 || u > 1) continue;
+            const a = u * u * (3 - 2 * u);
+            const dx = p.x[END] * (1 - a) + x * a, dy = SEA + 74 * a - 39 * Math.sin(u * Math.PI);
+            sign(k ? 1 : 0, dx, dy, k ? 14 - k * .45 : 32, c, 1 - k / 19);
+          }
+          if (on) sign(2, x, 698, 17 + (s.age - 81) * .92, c, (105 - s.age) / 24);
+        }
+        sign(3, x, 698, 15, c, on ? 1 : .88, on ? 1 : 0);
         if (on) sign(1, x, 698, 23, c, .58);
       }
     }

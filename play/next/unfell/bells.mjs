@@ -304,7 +304,7 @@ export function medusae(gl, noise) {
   const skin = program(gl, cap, silk), wheel = program(gl, cap, comb);
   const filaments = program(gl, threads, lace);
   let previous, shapes;
-  return (s, across, sky, light) => {
+  return (s, across, sky, light, level) => {
     if (s.world !== previous) {
       previous = s.world;
       const r = random(s.seed + s.round * 31);
@@ -340,7 +340,8 @@ export function medusae(gl, noise) {
         sample(gl, 1, light, u.light);
       }
       bind(filaments.use());
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 130, b.rx > 68 ? 38 : 23);
+      const arms = b.rx > 68 ? 38 - level * 6 : 23 - level * 3;
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 130, arms);
       const u = (spin ? wheel : skin).use();
       bind(u);
       sample(gl, 0, sky, u.sky);
