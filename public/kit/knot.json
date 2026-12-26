@@ -1,5 +1,5 @@
 {"kit": 1, "id": "knot", "name": "The road that ties itself", "kind": "growth", "about": "One broad flat road without a beginning floats as a loose ring. As the song grows it draws itself into a threefold knot, and light runs round it like traffic.",
- "size": 9, "colours": [["#20303a", "#ffd9a0", "#ff4f6d"], ["#3a2030", "#a8ffe0", "#ffb03a"]],
+ "size": 8.1, "colours": [["#20303a", "#ffd9a0", "#ff4f6d"], ["#3a2030", "#a8ffe0", "#ffb03a"]],
  "body": {"seconds": 24, "parts": [
   {"name": "road", "as": "tube", "grid": [11, 180], "thin": 0.15, "lines": ["a = v*tau", "tie = .08 + .92*loud", "big = .45 - .28*loud", "x = big*sin(a) + .31*tie*sin(2*a)", "z = big*cos(a) - .31*tie*cos(2*a)", "y = .17*tie*sin(3*a) + .025*sin(2*a + w)", "r = .058 + .006*sin(5*a)", "flat = .16"],
    "skin": ["top = abs(cos(u*tau))", "lane = line(u*6 + .5, .035)", "dash = step(.45, fract(v*72))", "stone = cloud(u*8, v*90, 1)", "body = .7 + .7*stone", "gem = .7*smooth(.985, .999, top)", "hot = .5*lane*dash", "glow = 1.1*lane*dash + .2*smooth(.985, .999, top)", "spark = .4*smooth(.985, .999, top)", "wait = mod(v*3, 1)*1.4", "shine = .4"]},

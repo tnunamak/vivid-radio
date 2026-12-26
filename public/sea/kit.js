@@ -19,7 +19,7 @@ const TAU = Math.PI * 2, PLACES = 2, clamp = (x, a = 0, b = 1) => Math.min(b, Ma
 export function create(ctx) {
   const {THREE, water, camera, seed, quality} = ctx, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), object = new THREE.Group(), fine = quality.detail > .8 ? 1 : .75
   const slots = Array.from({length: PLACES}, () => { const s = createSlot(ctx); object.add(s.object); return {...s, guest: null} }), kitchen = createKitchen(ctx.patient), dishes = new Map(), shelf = createShelf()
-  const view = {B: null, U: V(), R: V(), wide: 1}, to = V(), at = V(), old = V(), sight = V(), aim = V(), was = V(), up = V(), dir = V(), side = V(), sum = new Float64Array(10), trig = new Float64Array(10), heard = Object.fromEntries(["loud", "burst", "low", "air", "voice", "gather", "breath", "hush", "life"].map(k => [k, 0]))
+  const view = {B: null, U: V(), R: V(), wide: 1}, to = V(), at = V(), old = V(), sight = V(), aim = V(), was = V(), beside = V(), up = V(), dir = V(), side = V(), sum = new Float64Array(10), trig = new Float64Array(10), heard = Object.fromEntries(["loud", "burst", "low", "air", "voice", "gather", "breath", "hush", "life"].map(k => [k, 0]))
   let now = 0, count = 0, awake = -1 // until when somebody is expected
   const nameOf = (id, o = {}) => [id, o.skin ?? "", o.company ?? ""].join("|"), miss = (dish, why) => { dish.state = "no"; kit.missed.push(dish.name + ": " + why) }
   // From the shelf through the kitchen: a dish is numbers, ready for a slot
@@ -69,11 +69,12 @@ export function create(ctx) {
   // Past the lead: out of the far haze on one side, slowly across at its best distance, and away on the other
   const way = (g, L, x) => { const near = smooth(0, .2, x) * smooth(1, .8, x); place(to, g, L, across(g, x), g.high * (.4 + .6 * near), 62 + (g.near - 62) * near); return to }
   // So far from the eye, in that direction, and never so near to the lead that it would have to swim round it
-  const place = (p, g, L, a, high, far) => { p.copy(view.B).multiplyScalar(Math.cos(a)).addScaledVector(view.R, Math.sin(a)).addScaledVector(view.U, high).normalize().multiplyScalar(far).add(camera.position); const need = g.wide * .8 + 1.6; aim.copy(p).sub(L); const d = aim.length(); if (d < need) { if (d < .01) aim.copy(view.B); p.addScaledVector(aim.normalize(), need - d) } }
+  const place = (p, g, L, a, high, far) => { p.copy(view.B).multiplyScalar(Math.cos(a)).addScaledVector(view.R, Math.sin(a)).addScaledVector(view.U, high).normalize().multiplyScalar(far).add(camera.position); const need = g.wide * .8 + 1.6; aim.copy(p).sub(L); const d = aim.length(); if (d < need) { if (d < .01) aim.copy(view.B); p.addScaledVector(aim.normalize(), need - d) }
+    aim.copy(L).sub(camera.position); const away = aim.length(); if (far < away && away > 1) { aim.divideScalar(away); beside.copy(p).sub(camera.position); const deep = beside.dot(aim); if (deep > 1) { beside.addScaledVector(aim, -deep); const room = g.wide * .5 + 1.1 * deep / away, off = beside.length(); if (off < room) p.addScaledVector(view.U, (beside.dot(view.U) < 0 ? -1 : 1) * (room - off)) } } } // in front of the lead it would hide it: above or below, for a phone's picture is narrow
 
   // The world stands in between more often than not. So a guest that passes looks, four times a second, how far off the eye still sees it whole:
   // it comes that near, and if it would have to come very near, it passes higher or lower. Never nearer than `best` allows its arms.
-  const along = g => g.home === "stand" ? .22 + .12 * clamp(g.age / g.stay) : clamp(g.age / g.stay) // how far along its way past us. What stands is always a little to one side
+  const along = g => g.home === "stand" ? .31 + .08 * clamp(g.age / g.stay) : clamp(g.age / g.stay) // how far along its way past us. What stands is always a little to one side
   const open = (g, L, high) => { const a = across(g, clamp(along(g) + (g.home === "stand" ? 0 : .06))), far = best(g), least = Math.min(far, g.wide + 2.5)
     for (let d = far; ; d = Math.max(least, d - 2.5)) { place(at, g, L, a, high, d); if (clear(at.x, at.y, at.z) > Math.min(3, g.wide * .4) && seen(at)) return d; if (d <= least) return 0 } }
   const seek = (g, L) => { let d = open(g, L, g.high); if (d < best(g) * .6) for (const high of [.05, .2, -.18, .34, -.32]) { const e = open(g, L, high); if (e > d + 2) { d = e; g.wantHigh = high } } g.wantNear = d || Math.min(best(g), g.wide + 2.5) }

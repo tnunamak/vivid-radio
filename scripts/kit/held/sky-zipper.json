@@ -43,7 +43,7 @@
      "body = .95 - .35*u - .07*weave",
      "hot = .5*smooth(.86, .9, u)",
      "gem = stitch",
-     "glow = .25*stitch + .12*bell(u*14)",
+     "glow = .5*stitch + .4*smooth(.90, .97, u) + .12*bell(u*14)",
      "wait = 1 - v"
     ]
    },
