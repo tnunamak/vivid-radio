@@ -4,7 +4,7 @@
 //
 // Waking: every plant has its own delay. It opens when the dial passes that delay, or in the seconds after a wave has gone by.
 // The wave's front is a place, so "how long ago did it pass me" is just distance. No plant needs a memory.
-import {FORMS as FIRST, buildForm, hash} from "./garden-forms.js"
+import {FORMS as FIRST, buildForm, growPlants, hash} from "./garden-forms.js"
 import {crystal, mushroom, house, sapling} from "./garden-growth.js"
 import {book, candle, door, lamp} from "./garden-library.js"
 import {createCrossing, createFlights} from "./garden-between.js"
@@ -265,16 +265,11 @@ void main(){
     const kind = KINDS[name], material = new THREE.ShaderMaterial({side: THREE.DoubleSide, vertexShader: plantVertex, fragmentShader: plantFragment,
       uniforms: {...shared, uBody, uTip, uLamp, uBend: {value: kind.bend}, uWiggle: {value: kind.wiggle}, uReach: {value: kind.reach}, uLayer: {value: kind.skin}, uGrain: {value: kind.grain}, uRough: {value: kind.rough}, uDots: {value: kind.dots}, uLit: {value: kind.lit ?? 0}, uPaper: {value: kind.paper ?? 0}}})
     const looks = [0, 1].flatMap(v => [2, 1, 0].map(q => { const g = buildForm(THREE, FORMS[name], q, v * 3 + i % 3 + 1), mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.renderOrder = 2 - q; object.add(mesh)
-      const look = {g, mesh, room: 0, n: 0, buffer: null, shadow: null}; grow(look, 1024)
+      const look = {g, mesh, room: 0, n: 0, buffer: null, shadow: null}; growPlants(THREE, look, 1024)
       if (quality.name === "phone") mesh.userData.shadowForm = plantShadows(look, kind)
       return look }))
     return {name, kind, material, looks}
   })
-  function grow(look, room) { const old = look.buffer?.array, b = new THREE.InstancedInterleavedBuffer(new Float32Array(room * 12), 12); b.setUsage(THREE.DynamicDrawUsage); if (old) b.array.set(old)
-    look.buffer = b; look.room = room; ["iPos", "iTurn", "iMeta"].forEach((k, i) => look.g.setAttribute(k, new THREE.InterleavedBufferAttribute(b, 4, i * 4)))
-    delete look.g._maxInstanceCount // Three r160 keeps the capacity from the first binding
-  }
-
   function plantShadows(look, kind) {
     const pos = new THREE.Vector3(), turn = new THREE.Quaternion(), ids = []
     // At o=1.12 the Bernstein-like pose weights can be negative. Their absolute sum is below 2.08
@@ -327,7 +322,7 @@ void main(){
       }
       shadow.g.instanceCount = ids.length
       if (!ids.length) return shadow.g
-      if (shadow.room < ids.length) grow(shadow, Math.max(128, shadow.room * 2, ids.length))
+      if (shadow.room < ids.length) growPlants(THREE, shadow, Math.max(128, shadow.room * 2, ids.length))
       const target = shadow.buffer.array
       for (let i = 0; i < ids.length; i++) for (let c = 0; c < 12; c++) target[i * 12 + c] = data[ids[i] + c]
       shadow.buffer.clearUpdateRanges(); shadow.buffer.addUpdateRange(0, ids.length * 12); shadow.buffer.needsUpdate = true
@@ -499,7 +494,7 @@ void main(){
           }
           const dx = a[e] - hx, dy = a[e + 1] - hy, dz = a[e + 2] - hz, d = Math.sqrt(dx * dx + dy * dy + dz * dz), r = a[e + 3] * 2.5 + loose; if (d > kind.reach + loose || d > r + 2 && dx * ax + dy * ay + dz * az < d * edge - r) continue
           const big = .6 + .4 * a[e + 3] / kind.size[1], p = e / 13, before = levels[p]
-          const level = levels[p] = detailLevel(before === 255 ? undefined : before, big * scale / Math.max(.1, d), borders), l = looks[a[e + 12] * 3 + level]; if (l.n === l.room) grow(l, l.room * 2)
+          const level = levels[p] = detailLevel(before === 255 ? undefined : before, big * scale / Math.max(.1, d), borders), l = looks[a[e + 12] * 3 + level]; if (l.n === l.room) growPlants(THREE, l, l.room * 2)
           const b = l.buffer.array, o = l.n++ * 12; for (let c = 0; c < 12; c++) b[o + c] = a[e + c] } } }
     for (const l of looks) { l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; l.buffer.clearUpdateRanges(); l.buffer.addUpdateRange(0, l.n * 12); l.buffer.needsUpdate = true }
   }
