@@ -303,28 +303,35 @@ void main(){
     return (picture, sees, slack) => {
       ids.length = 0
       const data = look.buffer.array, drag = kind.bend * (.79 + 1.02 * Math.abs(shared.uRoll.value)), swell = 1 + drag + .5 * drag * drag
-      let last = -1, centre = 0, form = 0, lit = 0, shown, rose
+      let last = -1, centre = 0, form = 0, pole = 0, lit = 0, shown, rose
       for (let i = 0; i < look.n * 12; i += 12) {
         const slot = Math.trunc(data[i + 11]), size = data[i + 3], seed = data[i + 9]
         if (slot !== last) {
-          last = slot; centre = slot * 4; form = (2 * SLOTS + slot) * 4; lit = (4 * SLOTS + slot) * 4
+          last = slot; centre = slot * 4; form = (2 * SLOTS + slot) * 4; pole = (3 * SLOTS + slot) * 4; lit = (4 * SLOTS + slot) * 4
           shown = sheet[centre + 3]; rose = shown * shown * (3 - 2 * shown)
           turn.fromArray(sheet, (SLOTS + slot) * 4)
         }
         const chance = seed * 13.7 % 1
         if (shown === 0 || size === 0 || chance < 1 - 1e-4 && sheet[lit + 1] * 1.18 + 1e-4 < chance) continue
+        const meeting = sheet[form + 2] >= .5, guest = data[i + 8] > 9
+        if (guest && !meeting) continue
         pos.fromArray(data, i)
+        const length = pos.length(), phase = data[i + 10], storey = Math.floor(phase), late = phase - storey
+        if (!meeting && (storey > 0 || late > sheet[lit] * 1.25 + .002)) {
+          // An unopened stalk with no early shoot has zero size in both pictures.
+          const front = sheet[pole + 3] + .002 - .36 * (.55 * late + .5 * storey)
+          const direction = (pos.x * sheet[pole] + pos.y * sheet[pole + 1] + pos.z * sheet[pole + 2]) / Math.max(length, .01)
+          if (front < 0 || front < .3183 * Math.PI && direction < Math.cos(front / .3183) - 1e-5) continue
+        }
         // Same root as the vertex shader, before adding the plant. Folding preserves its length.
         const fold = sheet[form + 1], side = Math.hypot(pos.x, pos.z)
         if (fold >= .001 && side >= .001) {
-          const l = pos.length(), angle = fold * ss(sheet[form] * .1, sheet[form] * .6, l) * ss(-.35, -.02, pos.y / l), c = Math.cos(angle), s = Math.sin(angle)
+          const angle = fold * ss(sheet[form] * .1, sheet[form] * .6, length) * ss(-.35, -.02, pos.y / length), c = Math.cos(angle), s = Math.sin(angle)
           pos.set(pos.x * (c - pos.y / side * s), pos.y * c + side * s, pos.z * (c - pos.y / side * s))
         }
         pos.multiplyScalar(rose).applyQuaternion(turn); pos.x += sheet[centre]; pos.y += sheet[centre + 1]; pos.z += sheet[centre + 2]
         const away = pos.distanceTo(camera.position)
         if (away > kind.reach + .01) continue
-        const meeting = sheet[form + 2] >= .5, guest = data[i + 8] > 9
-        if (guest && !meeting) continue
         // The opening spring stays below 1.25, even at its overshoot. The few giant plants use the
         // same seeded size multiplier as the shader, with a margin for float arithmetic at its edge.
         const tall = seed * 5.3 % 1
