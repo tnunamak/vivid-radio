@@ -5,6 +5,74 @@ import { consentOf } from "../../kit/consent.mjs";
 import { shelfOf } from "../../kit/shelf.mjs";
 import { shoal } from "./shoal.mjs";
 
+test("a late hold gets a stroke on each landing until a pull catches a school", async () => {
+  const page = await openPage(new URL("./page.mjs?late", import.meta.url).href, {
+    search: "?seed=1&quiet&calm",
+  });
+  const { s } = page.playing, f = s.players[0];
+  const press = document.querySelector("#press");
+  const at = tick => {
+    for (let i = 0; i < 300 && s.tick < tick; i++) page.frame();
+    assert.ok(s.tick >= tick && s.tick <= tick + 1);
+  };
+  page.down(200);
+  page.up(200);
+  at(307); // Miss the first landing and press on the way back.
+  assert.equal(f.launches, 2);
+  assert.equal(press.hidden, false);
+  assert.ok(Math.abs(parseFloat(press.style.left) - 50) > 22, "keep the hand off the return path");
+  page.down(200);
+  at(471);
+  assert.deepEqual(s.score, [1, 1]);
+  assert.equal(press.hidden, false, "show the pull on the second landing");
+  page.up(200); // Let the fish go straight. No new catch.
+  at(526);
+  page.down(200);
+  at(717);
+  assert.equal(f.launches, 3);
+  assert.equal(press.hidden, false, "try again on the third landing");
+  document.querySelector("canvas").onpointermove({ pointerId: 3, clientX: 289, clientY: 424 });
+  at(722);
+  assert.equal(press.hidden, true, "yield to the player's stroke");
+  at(756);
+  page.up(289);
+  at(797);
+  page.down(200);
+  at(898);
+  assert.deepEqual(s.score, [2, 1]);
+  assert.ok(f.wet && f.hand);
+  assert.equal(press.hidden, true, "the player caught a school with the pull");
+});
+
+test("the stroke stays out of a second race even after losing at the first level", async () => {
+  const shelf = shelfOf(new Map());
+  const open = name => openPage(new URL("./page.mjs?" + name, import.meta.url).href, {
+    parent: { shelf },
+  });
+  const page = await open("lost");
+  page.down(200);
+  page.up(200);
+  const first = page.playing.s;
+  first.score[1] = 4;
+  first.players[1].a = shoal(first).a;
+  for (let i = 0; i < 4 && !first.over; i++) page.frame();
+  assert.equal(first.winner, 1);
+  assert.deepEqual(shelf(shelf.stamp()).get("level:secondsplash"), { at: 1 });
+  function tryAgain(game) {
+    game.down(200);
+    game.up(200);
+    const second = game.playing.s, f = second.players[0];
+    assert.equal(second.level, 1);
+    for (let i = 0; i < 160 && second.tick < 175; i++) game.frame();
+    game.down(200);
+    for (let i = 0; i < 240 && second.tick < 320; i++) game.frame();
+    assert.ok(f.launches === 1 && f.wet && f.hand);
+    assert.equal(document.querySelector("#press").hidden, true);
+  }
+  tryAgain(page);
+  tryAgain(await open("back"));
+});
+
 test("a press during warmup starts the race as soon as the recorder can see it", async () => {
   const frames = new Set();
   let first;

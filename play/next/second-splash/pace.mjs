@@ -66,11 +66,14 @@ export function firstPress(s) {
   return clamp((seconds - .98) / 1.12, 0, 1);
 }
 
-// A stationary hold caught the wave, but the next school is off to one
-// side. Show one stroke toward it. Any bank takes over at once.
+export function steering(f) {
+  return f.hand && (f.hand.spread > .2 || Math.hypot(f.hand.dx, f.hand.dy) > .12);
+}
+
+// Show one stroke per held landing. Any bank takes over at once.
 export function firstTurn(s) {
   const f = s.players[0];
-  if (s.over || s.mode !== "rival" || s.level > 1 || f.launches !== 1 || !f.wet ||
-      !f.hand || f.hand.spread > .2 || Math.hypot(f.hand.dx, f.hand.dy) > .12) return 0;
+  if (s.over || s.mode !== "rival" || s.level > 1 || !f.launches ||
+      !f.wet || !f.hand || steering(f)) return 0;
   return clamp(((s.tick - f.since) * STEP - .19) / 1.32, 0, 1);
 }
