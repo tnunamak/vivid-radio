@@ -1,3 +1,4 @@
+import { drawnToBid } from "./meeting.mjs";
 import { clamp, mix, STEP } from "../../kit/run.mjs";
 import { approach, inMoon, wrap, tucked } from "./rules.mjs";
 import { smooth, turn } from "./lens.mjs";
@@ -59,7 +60,7 @@ function follow(camera, s) {
     if (e.kind === "release") camera.rush = throwPower(e);
     if (e.kind === "catch") camera.rush = 0;
   }
-  const contested = !grip && s.contest && !s.contest.goal?.free && bodies[s.contest.id];
+  const contested = !grip && s.contest && (!s.contest.goal || drawnToBid(s)) && bodies[s.contest.id];
   const zoom = s.contest?.goal ? .86 * smooth(s.contest.since, s.contest.at - 25, s.tick) : .86;
   const want = grip ? .49 + .48 * grip.effort : contested ? zoom : 0;
   camera.close = mix(camera.close, want, grip ? .13 : .066 + .078 * camera.rush);
