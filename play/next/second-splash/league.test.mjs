@@ -254,3 +254,44 @@ test("an aimed stroke gets one breath even in a crowd, then the whole sea runs f
   step(s, lift);
   assert.equal(tempo(s), 1);
 });
+
+test("the cup can keep a real line through a rolling finger but yields to a new heading", () => {
+  function plant(offset) {
+    const s = start(62), f = s.players[0];
+    delete s.mind;
+    s.tick = 380;
+    f.since = s.tick;
+    f.launches = 1;
+    s.grounds[0].drift = 0;
+    step(s, press);
+    step(s, { down: true, x: 200 + offset, y: 408 });
+    for (let j = 0; j < 14; ++j) step(s);
+    return s;
+  }
+  const wide = plant(46);
+  assert.equal(shadow(wide).pass, false);
+  assert.equal(wide.players[0].hand.seat, undefined, "never supply a missing line");
+  const s = plant(0), f = s.players[0];
+  const angle = f.hand.seat;
+  assert.ok(angle && shadow(s).pass);
+  for (const x of [211, 224, 239, 232, 243, 252, 265]) {
+    step(s, { down: true, x, y: 416 });
+    assert.equal(f.hand.seat, angle);
+    assert.ok(shadow(s).pass);
+  }
+  const held = structuredClone(s);
+  step(held, lift);
+  assert.equal(Math.abs(held.players[0].vx), 0);
+  while (!held.players[0].wet && held.tick < 720) step(held);
+  assert.equal(held.score[0], 1);
+  // Stop at that new angle for a thumb roll. It takes over even
+  // though the old line went through the middle of the school.
+  for (let i = 0; i < K.roll; i++) step(s);
+  assert.equal(f.hand.seat, undefined);
+  assert.equal(shadow(s).pass, false);
+  step(s, lift);
+  assert.ok(f.vx > 15);
+  const other = plant(0);
+  step(other, press);
+  assert.equal(other.players[0].hand.seat, undefined, "pulling back lets go at once");
+});

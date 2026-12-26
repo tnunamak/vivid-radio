@@ -48,7 +48,7 @@ export function crossing(body, before, after) {
   const x = body.px - before.x, y = body.py - before.y;
   const dx = body.x - after.x - x, dy = body.y - after.y - y;
   const reach = after.n === 0 ? 6.2 : body.span == null ? REACH :
-    body.wet ? (body.riding ? 6.2 : 3.1) : 2.5 + 3.7 * body.span;
+    body.wet ? (body.riding ? 6.2 : 3.1) : 2.5 + 5.4 * body.span;
   const c = x * x + y * y - reach * reach;
   if (c <= 0) return 0;
   const a = dx * dx + dy * dy, b = x * dx + y * dy;

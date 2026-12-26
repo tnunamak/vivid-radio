@@ -155,10 +155,11 @@ export function air(s, aim) {
   }
   const speed = touching ? Math.abs(f.coast) : Math.hypot(f.vx,f.vy);
   const draw = touching ? f.hand?.draw ?? 0 : 0;
+  const caught = f.hand?.seat && aim.pass ? 1 : 0;
   const hold = touching && f.hand ? f.pressure : 0, power = touching ? f.kick / 36 : 0;
   const wind = touching ? speed / 60 : .31 * speed / 72;
   return { pan: f.x / R, hiss: .09 * hold + .18 * wind + .21 * approach,
     cut: 480 + 1400 * wind + 1900 * approach + 320 * hold + 580 * draw,
-    pitch: 162 + 33 * hold + 58 * power + 65 * approach + 48 * draw,
-    hum: .017 * hold + .021 * power + .03 * approach + .012 * draw };
+    pitch: 162 + 33 * hold + 58 * power + 65 * approach + 48 * draw + 55 * caught,
+    hum: .017 * hold + .021 * power + .03 * approach + .012 * draw + .015 * caught };
 }
