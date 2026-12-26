@@ -207,17 +207,112 @@ test("a screen that shows only thirty or forty pictures a second is not taken fo
   for (const beat of [1000 / 120, 1000 / 60, 25, 1000 / 30]) assert.ok(pieces(beat, beat * 2 > 24 ? beat * 2 : beat * 4, 20) < 120, `every second picture missing is late on a screen of ${beat} ms`)
   const pace = createPace({phone: true}); for (let i = 0; i < 1200; i++) { pace.tick(1000 / 30); assert.equal(pace.picture(1000 / 30, 28), "", "nor is its picture made smaller") } assert.equal(pace.scale, 1)
 })
-test("a rough far picture never mixes the forms of two media", async () => {
+async function phoneFar() {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   const THREE = await import("three"), {createFar} = await import("../public/sea/surface.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
-  const water = createWater(), share = (...a) => { water.uniforms.uShare.value[0].fromArray(a); water.uniforms.uPlaneOn.value = 0 }, camera = new THREE.PerspectiveCamera(50, .5), rough = [], handed = []; let target = null, face = 0
+  const water = createWater(), camera = new THREE.PerspectiveCamera(50, .5), forms = new Map(), rough = [], handed = [], fullCopies = []
+  const share = (...a) => { water.uniforms.uShare.value[0].fromArray(a); water.uniforms.uPlaneOn.value = 0 }
+  let target = null, face = 0
   const renderer = {compile() {}, getContext: () => ({flush() {}}), getRenderTarget: () => null, setRenderTarget(to, f = 0) { target = to; face = f }, render(quad) { const u = quad.material.uniforms
-    if (u.uLow) { if (face === 0) handed.push(new Set(rough.flat())); return }
-    if (target?.width === 192) { const at = target.scissor.x / 32 + target.scissor.y / 32 * 6; (rough[face] ??= [])[at] = u.uKind.value } }}
-  const far = createFar(water, 7, {name: "phone"}, renderer, true); share(1, 0, 0, 0); for (const _ of far.open(camera, true)); handed.length = 0; rough.length = 0
-  const go = n => { while (n--) far.draw(t += 1 / 60, camera) }; let t = 0
-  share(0, 1, 0, 0); go(30); assert.ok(rough.length && !handed.length, "the view changes halfway"); share(0, 0, 1, 0); go(90); const soon = handed.map(s => [...s].join()); share(0, 1, 0, 0); go(700); share(0, 0, 0, 1); go(700)
-  assert.deepEqual(soon, ["2"], "what comes into view is not kept waiting"); assert.deepEqual(handed.map(s => [...s].join()).sort(), ["1", "2", "3"])
+    if (!forms.has(target.texture)) forms.set(target.texture, Array.from({length: 6}, () => new Map()))
+    const tiles = forms.get(target.texture)[face]
+    if (u.uLow) {
+      const source = forms.get(u.uLow.value), count = target.width === 192 ? 4 : 36
+      if (target.width === 192) assert.ok(u.uTap.value > 0, "the small sketch is softened before it shows")
+      assert.ok(source?.every(f => f.size === count && !f.has("draft")), "a filtered copy needs every face of its source")
+      const kinds = new Set(source.flatMap(f => [...f.values()]))
+      assert.equal(kinds.size, 1, "a filtered copy must read a single medium")
+      if (target.width === 768) fullCopies.push([...kinds][0])
+      tiles.set("draft", [...kinds][0]); return
+    }
+    if (target.width !== 48 && target.width !== 192) return
+    const {x, y} = target.scissor, kind = u.uKind.value
+    if (target.width === 192) {
+      rough.push({face, kind})
+      assert.equal(tiles.get("draft") ?? tiles.values().next().value, kind, "a tile belongs to its medium's sketch")
+    }
+    tiles.set(`${x},${y}`, kind)
+    if (tiles.size === 37) tiles.delete("draft")
+  }}
+  const far = createFar(water, 7, {name: "phone"}, renderer, true, {strips: () => 2, batch: 16})
+  const pictures = Array.from({length: 4}, (_, i) => far.uniforms["uFar" + i].value), visible = new Set()
+  const go = n => { while (n--) {
+    far.draw(t += 1 / 60, camera)
+    pictures.forEach((old, kind) => {
+      const current = far.uniforms["uFar" + kind].value
+      if (current === old) return
+      const faces = forms.get(current)
+      assert.ok(faces?.every(f => f.size && [...f.values()].every(k => k === kind)), "the published medium has its forms in all directions")
+      pictures[kind] = current
+      if (!visible.has(kind)) { visible.add(kind); handed.push(kind) }
+    })
+  }}; let t = 0
+  return {far, water, camera, share, go, handed, rough, forms, fullCopies}
+}
+test("a rough far picture never mixes the forms of two media", async () => {
+  const {far, camera, share, go, handed} = await phoneFar()
+  share(1, 0, 0, 0); const opening = far.open(camera); opening.next(); go(60)
+  assert.equal(opening.next().done, true)
+  assert.deepEqual(handed, [0])
+  share(0, 1, 0, 0); go(4); assert.deepEqual(handed, [0], "the view changes while the next medium is unfinished")
+  share(0, 0, 1, 0); go(55); assert.deepEqual(handed, [0, 2], "what comes into view gets its own forms first")
+  share(0, 1, 0, 0); go(700); share(0, 0, 0, 1); go(700)
+  assert.deepEqual(handed.slice().sort(), [0, 1, 2, 3])
+})
+test("a quick turn during the opening always has the far, and draws the new view next", async () => {
+  const {far, camera, share, go, forms, handed, rough} = await phoneFar()
+  share(1, 0, 0, 0); camera.lookAt(0, 0, -1); const opening = far.open(camera); opening.next()
+  for (let i = 0; i < 25 && !rough.length; i++) go(1)
+  assert.deepEqual(handed, [0])
+  assert.equal(rough[0]?.face, 5, "the first details are drawn toward the first view")
+  assert.equal(far.opening, true)
+  const before = rough.length, picture = far.uniforms.uFar0.value
+  assert.equal(far.uniforms.uFarMipOffset.value.x, 2)
+  camera.lookAt(0, 0, 1); go(2)
+  assert.equal(far.uniforms.uFar0.value, picture)
+  assert.ok(forms.get(picture).every(f => f.size), "turning keeps the same whole rough picture")
+  assert.equal(rough[before]?.face, 4, "the first detail after turning is drawn toward the new view")
+  for (let i = 0; i < 45 && far.opening; i++) go(1)
+  assert.equal(opening.next().done, true)
+  assert.equal(far.refining, true, "the rough view ends the opening while the visible distances still sharpen")
+  assert.equal(far.uniforms.uGuideLight.value.x, 0, "the guide waits until it is complete")
+  go(900); assert.equal(far.uniforms.uFar0.value.image[0].width, 768, "the full cube eventually takes over")
+  assert.equal(far.refining, false, "the visible full-size view releases the opening's work budget")
+  assert.equal(far.uniforms.uFarMipOffset.value.x, 0)
+  assert.equal(far.uniforms.uGuideLight.value.x, 1)
+})
+test("newly visible rough tiles are drawn before other directions after the phone's opening", async () => {
+  const {far, camera, share, go, rough} = await phoneFar()
+  share(.6, .4, 0, 0); camera.lookAt(0, 0, -1)
+  const opening = far.open(camera); opening.next()
+  for (let i = 0; i < 80 && far.opening; i++) go(1)
+  assert.equal(opening.next().done, true)
+  const before = rough.length
+  camera.lookAt(0, 0, 1); go(40)
+  const after = rough.slice(before)
+  assert.equal(after[0]?.face, 4)
+  assert.ok(after.some(tile => tile.kind === 1 && tile.face === 4), "both visible media fill the new view before the old medium's other faces")
+})
+test("only one full-size copy of the phone's far can be in flight", async () => {
+  const {far, camera, share, go, fullCopies} = await phoneFar()
+  share(.6, .4, 0, 0); const opening = far.open(camera); opening.next()
+  for (let i = 0; i < 360 && !fullCopies.length; i++) go(1)
+  assert.deepEqual(fullCopies, [0])
+  share(0, 1, 0, 0); go(9)
+  assert.deepEqual(fullCopies.slice(0, 6), [0, 0, 0, 0, 0, 0], "finish the copy and free its draft before starting the next")
+})
+test("the phone refines the camera's medium before the far side of a plane", async () => {
+  for (const side of [0, 1]) {
+    const {far, water, camera, share, go, handed, fullCopies} = await phoneFar()
+    share(.94, 0, 0, .06); camera.lookAt(0, 0, -1)
+    water.uniforms.uPlaneOn.value = 1
+    water.uniforms.uPlane.value.set(0, 1, 0, side ? -1e6 : 1e6) // a portal prepares its white room alongside the current view
+    water.uniforms.uShare.value[1].set(0, 1, 0, 0)
+    const opening = far.open(camera); opening.next()
+    for (let i = 0; i < 430 && !fullCopies.length; i++) go(1)
+    assert.deepEqual(handed.slice().sort(), [0, 1, 3], "both sides have rough forms")
+    assert.equal(fullCopies[0], side, "the visible medium refines before the one across the plane")
+  }
 })
 test("a desktop's far is carved where the listener looks before the world is shown, and all of it in time", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})

@@ -153,7 +153,7 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
     resize(w, h) { renderer.setSize(w, h, false); post.resize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix() },
     renderer, scene, camera, water, post, frame, lit, pace,
     /** The page says how long it was from the last picture to this one (milliseconds), so that work which can wait does. */
-    spare(ms, cardMs, loading = true) { return pace.picture(ms, cardMs, loading, far.opening) },
+    spare(ms, cardMs, loading = true) { return pace.picture(ms, cardMs, loading, far.opening || far.refining) },
     set dial(x) { frame.dial = Math.min(1, Math.max(0, x)) },
     get dial() { return frame.dial },
     shift(seconds) { for (const c of water.cues) c.t += seconds; water.beats = water.beats.map(t => t + seconds); water.pearls?.rules.shift(seconds); if (water.ends) water.ends += seconds }, // the song moved against the picture (a pause or a seek): the same releases, later or sooner
@@ -193,6 +193,9 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
     },
     /** What nobody could see when the world was shown: made ready with some pictures between two things, or at once what has come into sight meanwhile. */
     async rest(breathe) {
+      // Let the visible distance sharpen before new shaders for the parts out of sight compete for those pictures.
+      while (far.refining && !gone) await breathe()
+      if (gone) return
       const {late, until, dark} = opening(breathe)
       while (!gone) {
         const all = [...hidden.keys()].filter(o => !o.met); if (!all.length) break
