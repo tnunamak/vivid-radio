@@ -45,8 +45,8 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
     const run = recall("run:" + name, null); return run ? { ...run, seen: true } : recall("apart:" + name, null);
   };
   const putAway = (name, record) => {
-    if (record && !consent.good(record.stamp)) { const { stamp, ...run } = record, bare = consent.good(desk.seen) ? { ...run, seen: true } : run; if (keep.set("apart:" + name, bare)) keep.set("run:" + name, null); else keep.hide("run:" + name, JSON.stringify(bare)); return; }
-    if (keep.set("run:" + name, record) && recall("apart:" + name, null)) keep.set("apart:" + name, null);
+    if (record && !consent.good(record.stamp)) { const { stamp, ...run } = record, bare = consent.good(desk.seen) ? { ...run, seen: true } : run; const put = () => keep.set("apart:" + name, bare) ? keep.set("run:" + name, null) : keep.hide("run:" + name, JSON.stringify(bare)); if (!put() && keep.yield?.()) put(); return; }
+    if ((keep.set("run:" + name, record) || keep.yield?.() && keep.set("run:" + name, record)) && recall("apart:" + name, null)) keep.set("apart:" + name, null);
   };
   // told is what the records may say of it. The rest is what may be seen here now.
   const card = game => { const at = scored(game), mine = seen(); return { id: game.id, name: game.name, how: game.how, tip: game.tip, kin: game.kin, best: mine.get("best:" + at, 0), feel: recall("feel:" + game.id, null), plays: mine.get("plays:" + game.id, 0), told: { best: shelf.told("best:" + at), plays: shelf.told("plays:" + game.id) }, ...(game.ladder && { level: mine.get("level:" + at, 0), ladder: game.ladder, waiting: !!putBy(at) }) }; };

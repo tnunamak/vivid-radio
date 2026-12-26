@@ -285,6 +285,15 @@ test("what else the version before left is there: best scores, counts, levels, r
   assert.ok(q.go("open", { side: "second" })); assert.equal(q.desk.do("look").choose.waiting, true); assert.ok(q.go("carry")); wins(q); assert.ok(q.go("choose")); assert.ok(q.go("prefer", { side: "first" })); assert.equal(q.desk.do("choose").left, choice.left - 1);
   q.go("open", { game: "bowl" }); q.go("start", { seed: 6 }); assert.equal((q.desk.match.session ?? q.desk.match).tune.rival, form.rival);
 });
+// A win on a phone with this much room left: the best score and the level it opened, after a reload.
+test("whatever room a phone has left, a win is kept wherever the version before kept it", { skip: gone }, async () => {
+  const lists = [await long(old.load), await long(load)], win = (left, page) => { const disk = new Disk(), q = page(disk); q.go("open", { game: "root" }); q.go("start", { seed: 70389 }); q.desk.do("touch", { type: "down", x: 200, y: 500 }); q.desk.match.pass(.05); q.recorder.frame(q.desk, 16); disk.room = disk.size + left; wins(q, 115838760); const { best, level } = page(disk).desk.do("games").find(it => it.id === "root"); return [best, level]; };
+  let kept = 0; for (let left = 0; left <= 160; left++) {
+    const [was, is] = [disk => oldPage(old, lists[0], disk, { post: async () => 204 }), disk => updated(disk, lists[1])].map(page => win(left, page));
+    assert.ok(is[0] >= was[0] && is[1] >= was[1], left + " characters left: " + was + " before, " + is + " now"); if (was[0] && was[1]) kept++;
+  }
+  assert.ok(kept > 50 && kept < 160, "some of these phones have room for the win and some have not: " + kept);
+});
 test("a best score that is not to be told gives way to the next open one that is higher, and not to a lower one", () => {
   const disk = new Disk(), q = pagesOn(disk), leap = () => q.desk.do("games").find(it => it.id === "leap"), over = score => { q.go("open", { game: "leap" }); q.go("start", { seed: 5 }); q.touch(); q.desk.match.s.score = score; q.desk.match.s.end("Test"); q.desk.settle(); q.recorder.frame(q.desk, 16); q.go("home"); };
   over(40); q.recorder.turn(false); disk.room = disk.size + 5; over(900); assert.equal(leap().best, 900); disk.room = Infinity; q.recorder.turn(true); over(300); assert.equal(leap().told.best, undefined, "nobody knows whether 300 is the best"); const count = leap().told.plays; over(1100); assert.deepEqual([leap().best, leap().told.best], [1100, 1100]); over(1200); assert.deepEqual([leap().best, leap().told.best, leap().told.plays], [1200, 1200, count === undefined ? undefined : count + 2]); q.recorder.turn(false); assert.equal(leap().best, 1200);
