@@ -32,7 +32,7 @@ export function create(ctx) {
   const room = createToys(ctx, gate, own, roomGLSL), frame = createFrame(ctx, gate, own), pass = createPass(ctx, gate, own, object), ink = createInk(ctx, gate); object.add(room.object, frame.object); room.object.visible = frame.object.visible = false
   let apart = 0, roomKey = 1, asked = false, home = null, grow = 0, since = 40, inside = 0, count = 0, fresh = true, tries = 0, age = 0, wasRelease = 0, released = -99, n = 0, liveliness = .4, leaps = 0, poured = false, due = null, song = null, songAt = 0, weights = {white: 1}
   const outerClear = water.clear, outerPlaces = water.places, outside = (x, y, z) => outerClear ? outerClear(x, y, z) : 60
-  const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, drawing: ink, outside, call() { asked = true }}
+  const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, drawing: ink, outside, picture: pass.picture, call() { asked = true }}
   const p = new V(), q = new V(), d = new V(), drift = new V(), nudge = new V(), nudgeV = new V(), camWas = new V(0, 0, 9), leadWas = new V(0, 0, 9), turn = new THREE.Quaternion(), dir = new V(0, 0, -1)
   const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
 
@@ -71,7 +71,7 @@ export function create(ctx) {
   // Other parts that change the whole place go one at a time with this one. A dive only needs that none starts to open right before it:
   // it falls just as well from inside the room, and the room lets go when the dive covers the whole picture.
   const falling = () => !!water.dive?.active || (water.dive?.k ?? 0) > 0 // a dive has the picture
-  const busy = t => water.plane?.active || (water.dive?.k ?? 0) > 0 || water.dive?.next > t && water.dive.next - t < 12
+  const busy = t => water.plane?.active || water.temple?.on || water.temple?.asked || (water.dive?.k ?? 0) > 0 || water.dive?.next > t && water.dive.next - t < 12
   const nearest = eye => {
     let best = null, bd = 150; const I = Math.round(eye.x / CELL), J = Math.round(eye.y / RISE), K = Math.round(eye.z / CELL)
     for (let j = J - 2; j <= J + 2; j++) for (let i = I - 2; i <= I + 2; i++) for (let k = K - 2; k <= K + 2; k++) {
@@ -134,7 +134,7 @@ export function create(ctx) {
           if (s) { make(Math.floor(t * 7) + 31, s.c, q.copy(s.g).multiplyScalar(info.lead ? 1 : -1), info.lead); home = null; info.state = "open"; grow = 0; tries = 0; asked = false }
         }
       }
-      if (info.state === "open" && !info.lead && (grow < .02 && (asked || due || busy(t)) || (asked || due) && gate.at.distanceTo(P) > 70 && !object.visible)) { info.state = "away"; since = 60; grow = 0; home = null } // it steps back for another great change, or, far off and out of the picture, for one that is asked for here
+      if (info.state === "open" && !info.lead && (water.temple?.on || grow < .02 && (asked || due || busy(t)) || (asked || due) && gate.at.distanceTo(P) > 70 && !object.visible)) { info.state = "away"; since = 60; grow = 0; home = null } // it steps back for another great change, or, far off and out of the picture, for one that is asked for here
       else if (info.state === "open" && !info.lead && !info.cam && due && !info.ink && gate.at.distanceTo(P) > 30) info.state = "shut" // it makes room for the drawing's
       else if (info.state === "open" && !info.lead && !info.cam && asked && gate.at.distanceTo(P) > 25 && (gate.at.distanceTo(P) > 70 || info.mood === "white" && !info.white)) info.state = "shut" // in sight, but too far off or not the room that was asked for: it closes, and the next one opens ahead
       const jumped = water.leap?.count ?? 0; if (jumped !== leaps) { leaps = jumped; ink.leapt(); poured = false; nudge.set(0, 0, 0); nudgeV.set(0, 0, 0); info.lead = info.cam = inside = 0; info.state = "away"; grow = 0; home = null; fresh = true; since = 66 } // the dive has taken us elsewhere
@@ -196,7 +196,7 @@ export function create(ctx) {
         else if (home ? far > 175 : grow > .2 && q.z < -5 && far > 25 || far > 175 || age > 150) info.state = "shut"
       }
       info.inside += ((info.cam + info.lead) / 2 - info.inside) * dt * 2; info.x = gate.at.x; info.y = gate.at.y; info.z = gate.at.z; info.radius = gate.R; info.gate = gate; gate.uniforms.uWorld.value = info.cam
-      info.active = info.lead || info.cam || ink.run > 0 || live && grow > .01 || asked && !water.plane?.active ? 1 : 0; /* one that is asked for has its turn before it can be seen */ info.k = info.active; if (!water.plane?.active) water.setPlane?.({x: 0, y: 1, z: 0}, 1e6, live || info.lead || info.cam ? 1 : 0, weights) // only so that the room's rows are filled. portal-pass.js says where they hold
+      info.active = info.lead || info.cam || ink.run > 0 || live && grow > .01 || asked && !water.plane?.active && !water.temple?.on && !water.temple?.asked ? 1 : 0; /* one that is asked for has its turn before it can be seen */ info.k = info.active; if (!water.plane?.active) water.setPlane?.({x: 0, y: 1, z: 0}, 1e6, live || info.lead || info.cam ? 1 : 0, weights) // only so that the room's rows are filled. portal-pass.js says where they hold
     },
     draw({camera, lead, t}) {
       // From out here the blossom keeps to the middle of the opening, however far off the lens is, so that the avenue is seen round it.
