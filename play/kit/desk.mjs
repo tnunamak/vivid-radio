@@ -29,11 +29,22 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
   // A game whose scoring changed says so with edition: 2, then 3. Its best, level and run start
   // again under that number, so old scores never stand beside new ones. The old stay stored.
   const edition = game => game.edition ?? 1, scored = game => game.id + (edition(game) > 1 ? ":" + edition(game) : "");
-  // A long run that was put down. One with something private in it lies under a name of its own,
-  // where a page of the version before does not look: that page would carry it on and send it.
+  // What is private is kept under a name of its own, where nothing that sends ever looks: not this
+  // page, and not one of the version before. That holds for a run, a best score and a count of plays.
   const putBy = name => recall("run:" + name, null) ?? recall("apart:" + name, null);
-  const putAway = (name, record) => { const open = record && consent.good(record.stamp); if (record && !open || recall("apart:" + name, null)) keep.set("apart:" + name, open ? null : record); keep.set("run:" + name, open ? record : null); };
-  const card = game => ({ id: game.id, name: game.name, how: game.how, tip: game.tip, kin: game.kin, best: recall("best:" + scored(game), 0), feel: recall("feel:" + game.id, null), plays: recall("plays:" + game.id, 0), ...(game.ladder && { level: recall("level:" + scored(game), 0), ladder: game.ladder, waiting: !!putBy(scored(game)) }) });
+  const put = (name, value) => { keep.set(name, value); return JSON.stringify(recall(name, null)) === JSON.stringify(value); };
+  // The only way a long run is written or let go. A private one is written without a stamp, which
+  // makes it private for good, even on a phone that later forgets that recording was off. Nothing is
+  // let go before the next is safely there. Where a second does not fit it takes the place of the
+  // first, and where that does not fit either the first stays, as it was before anything private.
+  const putAway = (name, record) => {
+    if (record && !consent.good(record.stamp)) { const { stamp, ...bare } = record; if (put("apart:" + name, bare)) keep.set("run:" + name, null); else keep.set("run:" + name, bare); return; }
+    if (put("run:" + name, record) && recall("apart:" + name, null)) keep.set("apart:" + name, null);
+  };
+  const best = at => Math.max(recall("best:" + at, 0), recall("apart:best:" + at, 0)), plays = id => recall("plays:" + id, 0) + recall("apart:plays:" + id, 0);
+  const place = name => (consent.good(desk.permit) ? "" : "apart:") + name;
+  // told is what the records may say of it. The rest is only for whoever holds the phone.
+  const card = game => ({ id: game.id, name: game.name, how: game.how, tip: game.tip, kin: game.kin, best: best(scored(game)), feel: recall("feel:" + game.id, null), plays: plays(game.id), told: { best: recall("best:" + scored(game), 0), plays: recall("plays:" + game.id, 0) }, ...(game.ladder && { level: recall("level:" + scored(game), 0), ladder: game.ladder, waiting: !!putBy(scored(game)) }) });
 
   // Two versions of one game are first and second until somebody has chosen. Which is which is
   // settled by chance when the pair is first shown, and only the records ever name them.
@@ -48,7 +59,11 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
   const mine = () => desk.turn ? own() : desk.game && scored(desk.game);
   // What was tried in private stands apart for the same reason as a private run.
   const tried = pair => [...sheet(pair).played, ...(sheet(pair).apart ?? [])];
-  const had = () => { const { pair, side } = desk.turn, { played, apart = [], stamps } = sheet(pair); if (!tried(pair).includes(side)) note(pair, consent.good(desk.permit) ? { played: [...played, side], stamps: { ...stamps, [side]: desk.permit } } : { apart: [...apart, side] }); };
+  const had = () => {
+    const { pair, side } = desk.turn, { played, apart = [], stamps } = sheet(pair);
+    if (!consent.good(desk.permit)) { if (!apart.includes(side)) note(pair, { played: played.filter(q => q !== side), apart: [...apart, side], stamps: { ...stamps, [side]: undefined } }); }
+    else if (!tried(pair).includes(side)) note(pair, { played: [...played, side], stamps: { ...stamps, [side]: desk.permit } });
+  };
   const choosing = () => {
     const pair = asking(), it = desk.turn && desk.game; if (!pair) return { left: 0 };
     return { left: pairs.filter(q => !sheet(q).answer).length, of: pairs.length, name: byId[pair.game].name, played: tried(pair), ...(it && { side: desk.turn.side, how: it.how, tip: it.tip, waiting: !!putBy(mine()) }) };
@@ -97,7 +112,7 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
       if (level > recall("level:" + mine(), 0)) throw new Error("Finish the level before it first.");
       dropped(unfinished() ?? (desk.screen === "title" && waits() ? putBy(mine()) : null));
       desk.match = begin(desk.game, { seed, tune, level: desk.game.ladder ? level : 0 }); desk.permit = consent.stamp(); forget(); desk.last = null; desk.screen = "play";
-      keep.set("plays:" + own(), recall("plays:" + own(), 0) + 1);
+      const count = place("plays:" + own()); keep.set(count, recall(count, 0) + 1);
       return does.look();
     },
     // The same finger is played back at once. If the rules have changed since, the run is gone.
@@ -138,11 +153,11 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
   // Called as time passes. A finished match is scored once, wherever it was played.
   desk.settle = () => {
     if (desk.screen !== "play" || !session().s.over) return false;
-    const id = own(), at = mine(), record = session().record(), beat = recall("best:" + at, 0), best = Math.max(beat, record.score);
-    if (best > beat) keep.set("best:" + at, best); if (desk.game.form) keep.set("form:" + at, desk.game.form(recall("form:" + at, undefined), session().s)); forget();
+    const id = own(), at = mine(), record = session().record(), beat = best(at), top = place("best:" + at);
+    if (record.score > recall(top, 0)) keep.set(top, record.score); if (desk.game.form) keep.set("form:" + at, desk.game.form(recall("form:" + at, undefined), session().s)); forget();
     if (desk.turn) had(); else recent = [...recent.filter(q => q.id !== id), { id, stamp: desk.permit }].slice(-2);
     const climbed = !desk.turn && record.won && record.level === recall("level:" + at, 0) && record.level < desk.game.ladder.length; if (climbed) keep.set("level:" + at, record.level + 1);
-    desk.last = { ...record, beat, best, climbed: !!climbed }; desk.screen = "over";
+    desk.last = { ...record, beat, best: Math.max(beat, record.score), climbed: !!climbed }; desk.screen = "over";
     report({ ...record, stamp: desk.permit });
     return true;
   };

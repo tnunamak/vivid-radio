@@ -8,10 +8,13 @@ import { ROOT } from "./files.mjs";
 
 // What is stored, as a browser has it. blind: reading is forbidden. stuck: nothing more is taken.
 export class Disk {
-  m = new Map(); blind = false; stuck = false;
+  m = new Map(); blind = false; stuck = false; room = Infinity;
+  get size() { let all = 0; for (const [k, v] of this.m) all += k.length + v.length; return all; }
+  // Nearly full: a run that is there can be written again, a little longer, but there is no room for a second.
+  get full() { return this.room < Infinity; } set full(on) { this.room = on ? this.size + 90 : Infinity; }
   see() { if (this.blind) throw new Error("SecurityError"); }
   get length() { this.see(); return this.m.size; } key(i) { this.see(); return [...this.m.keys()][i] ?? null; } getItem(k) { this.see(); return this.m.get(k) ?? null; }
-  setItem(k, v) { this.see(); if (this.stuck) throw new Error("QuotaExceededError"); this.m.set(k, String(v)); } removeItem(k) { this.see(); this.m.delete(k); }
+  setItem(k, v) { this.see(); v = String(v); const had = this.m.get(k); if (this.stuck || this.full && v.length > (had?.length ?? -k.length) && this.size + v.length - (had?.length ?? -k.length) > this.room) throw new Error("QuotaExceededError"); this.m.set(k, v); } removeItem(k) { this.see(); this.m.delete(k); }
 }
 // Each page has a keep of its own over the same disk, as in kit/keep.mjs.
 export function keepOn(disk) {

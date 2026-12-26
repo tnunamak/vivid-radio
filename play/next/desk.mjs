@@ -11,11 +11,11 @@ function openSession(id, page) {
 
 // The desk is there before the recorder, which joins it when it has loaded.
 export function createDesk({ keep, recorder = null }) {
-  const consent = consentOf(keep), plays = id => keep.get("plays:" + id) ?? 0;
+  const consent = consentOf(keep), plays = name => keep.get(name) ?? 0;
   let early = [], held = null, waiting = null, begun = false, permit = null, stamp = consent.stamp();
   const desk = {
     game: null, match: null, permit: null, turn: null, screen: "title",
-    do: name => name === "games" ? Object.keys(GAMES).map(id => ({ id, plays: plays(id) })) : null,
+    do: name => name === "games" ? Object.keys(GAMES).map(id => ({ id, told: { plays: plays("plays:" + id) } })) : null,
     // Somebody came to this game, perhaps out of the middle of another, which `page` still shows.
     open(id, page) { desk.look(page); held = waiting = desk.match = null; desk.game = { id }; desk.screen = "title"; tell("open", { game: id }); },
     // Every picture, every touch and every switch. ms is how long since the picture before.
@@ -38,7 +38,7 @@ export function createDesk({ keep, recorder = null }) {
     if (!waiting) return; const { log, s } = waiting;
     if (!begun) { permit = before; begun = log.length > 0 || s.tick > 0; } // Puff goes by itself.
     if (!log.length) return;
-    desk.match = waiting; desk.permit = permit; waiting = null; desk.screen = "play"; keep.set("plays:" + desk.game.id, plays(desk.game.id) + 1); if (consent.good(permit)) tell("start");
+    desk.match = waiting; desk.permit = permit; waiting = null; desk.screen = "play"; const count = (consent.good(permit) ? "plays:" : "apart:plays:") + desk.game.id; keep.set(count, plays(count) + 1); if (consent.good(permit)) tell("start");
   }
   // The end is seen before anything newer, or a finished match would be told as one walked away from.
   function ends(ms) { recorder?.frame(desk, ms); if (desk.match?.s.over) desk.screen = "over"; }

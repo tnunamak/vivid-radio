@@ -88,7 +88,7 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
     if (!run && session) {
       const { game, turn } = desk, card = turn ? null : desk.do("games").find(q => q.id === game.id), carried = by === "carry";
       run = { session, id: runs++, at: 0, tick: -1, over: false, beat: -1 };
-      say("start", { run: run.id, game: turn ? turn.pair.game : game.id, ...(turn && { version: Object.keys(turn.pair.rules).find(name => turn.pair.rules[name] === game) }), edition: game.edition ?? 1, seed: session.seed, height: session.height, ...(session.tune && { tune: session.tune }), level: session.level ?? 0, ...(card && !consent.ever && { best: card.best, plays: card.plays }), ...(carried && { carried, tick: session.s.tick }) });
+      say("start", { run: run.id, game: turn ? turn.pair.game : game.id, ...(turn && { version: Object.keys(turn.pair.rules).find(name => turn.pair.rules[name] === game) }), edition: game.edition ?? 1, seed: session.seed, height: session.height, ...(session.tune && { tune: session.tune }), level: session.level ?? 0, ...(card && !consent.ever && card.told), ...(carried && { carried, tick: session.s.tick }) });
       if (carried) note();
     }
     if (run && !run.over && session.s.over) finish("over");

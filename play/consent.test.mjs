@@ -36,8 +36,8 @@ const rest = async () => { for (let i = 0; i < 12; i++) await null; };
 // The page of the new games without its glass: what next/page.mjs does when each thing happens.
 // `other` is another page of the same phone and `was` one of the version before. This page hears of
 // their switches when the browser tells it, or when it comes back from sleep and asks.
-function phone(id, { quiet = false, look = true } = {}) {
-  const shelf = new Disk(), keep = keepOn(shelf), sent = [], late = { every: nothing, wait: nothing, clock: () => 1e12 };
+function phone(id, { quiet = false, look = true, shelf = new Disk() } = {}) {
+  const keep = keepOn(shelf), sent = [], late = { every: nothing, wait: nothing, clock: () => 1e12 };
   const make = () => createRecorder({ ...late, keep, shelf, post: text => { const body = JSON.parse(text); assert.ok(pieceOk(body)); sent.push(body); q.posted?.(body); return Promise.resolve(204); } });
   if (quiet) shelf.m.set("lab:quiet", "true"); let friend, older; const desk = createDesk({ keep }); let recorder = null, side = 0, page = pages[id][0]; page.again();
   const see = () => desk.look(page.playing), q = {
@@ -65,9 +65,14 @@ for (const id of Object.keys(GAMES)) {
   });
 }
 
+test("a match that was played in private is not counted in what is told, also on a phone that forgot that recording was off", async () => {
+  const shelf = new Disk(), match = (q, x) => { q.again(); q.frame(); q.touch(x); q.frame(); }, q = phone("whiptail", { shelf }); q.ready(); match(q, 111); shelf.stuck = true; q.turn(false); shelf.stuck = false; match(q, 112); match(q, 113); await q.leave();
+  const later = phone("whiptail", { shelf }); later.ready(); match(later, 114); await later.leave(); assert.deepEqual(later.fingers(), [114]); assert.deepEqual(later.sent.flatMap(b => b.events).filter(e => e[1] === "start").map(e => e[2].plays), [2]);
+});
+
 // Every order of things, up to five and then leaving. The test keeps its own books: which match
 // each touch belongs to, and whether recording has been on without a break since that match began.
-const STEPS = ["touch", "frame", "ready", "turn", "other", "hears", "change", "again"], MORE = [...STEPS, ...(old ? ["old"] : []), "blind", "stuck"], LONG = 5, ids = Object.keys(GAMES);
+const STEPS = ["touch", "frame", "ready", "turn", "other", "hears", "change", "again"], MORE = [...STEPS, ...(old ? ["old"] : []), "blind", "stuck", "full"], LONG = 5, ids = Object.keys(GAMES);
 async function follow(id, quiet, steps, look = true) {
   const wrong = [], leak = said => { wrong.push(said + ": " + what()); }; // Not thrown: the recorder survives whatever its post does.
   const q = phone(id, { quiet, look }), matches = [], opened = [{ game: id, on: !quiet, age: 0 }], what = () => id + (look ? "" : " unwatched") + (quiet ? ", off: " : ", on: ") + steps.join(" "); let on = !quiet, age = 0, unheard = false, news = false, touches = 0, game = id, now;
@@ -82,12 +87,13 @@ async function follow(id, quiet, steps, look = true) {
     else if (step === "frame") { q.page.frame(); if (q.page.playing.s.tick) begins(); q.desk.look(q.page.playing, seconds); q.recorder?.tick(); }
     else if (step === "ready") q.ready();
     else if (step === "turn") { on = !on; age++; q.changed(() => q.turn(on)); }
-    else if (step === "other" || step === "old") { if (q.shelf.blind || q.shelf.stuck) continue; const page = step === "old" ? q.was.recorder : q.other; q.changed(() => page.turn(!page.on)); on = page.on; age++; unheard = true; continue; }
+    else if (step === "other" || step === "old") { if (q.shelf.blind || q.shelf.stuck || q.shelf.full) continue; const page = step === "old" ? q.was.recorder : q.other; q.changed(() => page.turn(!page.on)); on = page.on; age++; unheard = true; continue; }
     // A phone that can no longer be read is quiet from the next picture on. Readable again, it
     // says nothing of a tap made meanwhile, so that is unclear and quiet too; but if another page had
     // switched it on just before (news), it says so.
     else if (step === "blind") { q.shelf.blind = !q.shelf.blind; q.desk.look(q.page.playing); if (q.shelf.blind) news = on && unheard; if (on || news && !q.shelf.blind) { on = news && !q.shelf.blind; age++; } }
     else if (step === "stuck") { q.shelf.stuck = !q.shelf.stuck; continue; }
+    else if (step === "full") { q.shelf.full = !q.shelf.full; continue; }
     else if (step === "hears") q.hears();
     else if (step === "change") { game = ids[(ids.indexOf(game) + 1) % ids.length]; opened.push({ game, on, age }); q.change(game); fresh(); }
     else if (step === "again") { q.again(); fresh(); }

@@ -1,7 +1,7 @@
 // The lab on a phone. It shows what the desk says and passes on what a thumb does.
 // It decides nothing: every button is one of the desk's commands.
 import { ORIGINALS, EARLIER, CLASSICS, load } from "./games/index.mjs";
-import { consentOf } from "./kit/consent.mjs";
+import { consentOf, words } from "./kit/consent.mjs";
 import { FEELINGS, createDesk } from "./kit/desk.mjs";
 import { keep } from "./kit/keep.mjs";
 import { createLens } from "./kit/lens.mjs";
@@ -104,7 +104,7 @@ function show() {
   for (const id of ["title", "over", "pause"]) $("#" + id).hidden = id !== sheet; $("#hud").hidden = screen !== "play" && screen !== "pause";
   const list = desk.do("games"), mine = desk.turn ? choose : game && list.find(q => q.id === game.id);
   if (screen === "home") {
-    $("#record").hidden = !recorder; $("#record span").textContent = recorder?.on ? "Plays are recorded without names, to make the games better." : "Plays are not being recorded."; $("#record button").textContent = recorder?.on ? "Turn off" : "Turn on";
+    $("#record").hidden = !recorder;
     sound.on(false); $("#count").textContent = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"][ORIGINALS.length] + " new games. Tap one and say how it feels."; const tints = Object.fromEntries(games.map(q => [q.id, q.tint]));
     const { pair } = desk.do("look"); $("#pair").hidden = !pair;
     $("#pair div").replaceChildren(...(pair ?? []).map(id => { const b = document.createElement("button"); b.textContent = list.find(q => q.id === id).name; b.onclick = () => { go("prefer", { game: id }); go("open", { game: id }); }; return b; }));
@@ -184,10 +184,11 @@ addEventListener("popstate", () => { const id = location.hash.slice(1); id === "
 // A tap on nothing often means that something looked like a button.
 document.addEventListener("click", e => { if (e.target !== field && !e.target.closest?.("button")) recorder?.idle(e.target.closest?.("#home, #choose, #title, #over, #pause")?.id ?? "stage", e.clientX, e.clientY); });
 // Both switches do what they say, even if another page was quicker.
-$("#record button").onclick = e => { turn(recorder, e.target.textContent === "Turn on"); show(); };
+const tap = e => { if (recorder) turn(recorder, e.target.textContent === "Turn on"); says(); }; $("#record button").onclick = tap;
 // What the page says of recording is what it does. A page that comes back from sleep was told nothing,
 // so it asks again then, and at every picture (frame).
-let shows = null, said = () => {}; const agree = () => { if (shows === consent.on) return; turn(recorder ?? parked, null, true); shows = consent.on; if (desk.screen === "home") show(); said(); };
+const says = () => { let news = false; const now = words(consent); for (const line of all("#record, #told")) [...line.children].forEach((it, i) => { if (it.textContent !== now[i]) { it.textContent = now[i]; news = true; } }); return news; };
+const agree = () => { if (says()) turn(recorder ?? parked, null, true); };
 addEventListener("storage", agree); addEventListener("pageshow", agree);
 addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno)); addEventListener("unhandledrejection", e => recorder?.fault(e.reason?.message ?? "A promise failed", String(e.reason?.stack ?? "").split("\n")[1]?.trim().split("/").pop()));
 const pause = () => { if (desk.screen === "play") { thumb = null; go("pause"); } };
@@ -195,7 +196,7 @@ document.addEventListener("visibilitychange", () => { agree(); if (document.hidd
 addEventListener("pagehide", () => recorder?.flush());
 addEventListener("resize", size);
 addEventListener("keydown", e => { if (e.key === "Escape") desk.screen === "pause" ? go("resume") : pause(); });
-size(); show(); outbox.flush();
+size(); show(); agree(); outbox.flush();
 const wanted = location.hash.slice(1); if (wanted === "choose" || games.some(q => q.id === wanted)) { history.replaceState(null, "", location.pathname + location.search); wanted === "choose" ? go("choose") : go("open", { game: wanted }); }
 globalThis.lab = { desk, go, get recorder() { return recorder; },
   // For the sea: hold the picture still, show another game, let somebody in, and what to do when they want out.
@@ -203,6 +204,5 @@ globalThis.lab = { desk, go, get recorder() { return recorder; },
   peek(game) { parked = recorder ?? parked; recorder?.flush(); recorder = null; document.documentElement.classList.add("peek"); go("open", { game }); },
   async enter() { rest = false; recorder ??= parked ?? await record(); document.documentElement.classList.remove("peek"); if (desk.screen !== "title") return; go("open", { game: desk.game.id }); if (ready(desk.game)) $("#title").onclick(); },
 };
-if (inside) { for (const b of all(".home")) b.textContent = "Back to the sea"; $("#pause").append(Object.assign(document.createElement("p"), { id: "told", className: "tip" })); $("#told").innerHTML = "Plays are recorded without names, to make the games better. <button></button>";
-  said = () => { $("#told button").textContent = consent.on ? "Turn off" : "Turn on"; }; said(); $("#told button").onclick = () => { if (recorder) turn(recorder, $("#told button").textContent === "Turn on"); said(); }; }
+if (inside) { for (const b of all(".home")) b.textContent = "Back to the sea"; $("#pause").append(Object.assign(document.createElement("p"), { id: "told", className: "tip" })); $("#told").innerHTML = "<span></span> <button></button>"; $("#told button").onclick = tap; says(); }
 if (watching) globalThis.lab.viewer = await import("./kit/viewer.mjs").then(m => m.open()); else requestAnimationFrame(frame);

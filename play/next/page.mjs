@@ -1,6 +1,6 @@
 // Opens straight into one game, with a quiet way to the others. Each game keeps a page of its
 // own and is shown in a frame, so one visit can be followed from game to game.
-import { consentOf } from "../kit/consent.mjs";
+import { consentOf, words } from "../kit/consent.mjs";
 import { keep } from "../kit/keep.mjs";
 import { createDesk } from "./desk.mjs";
 import { GAMES } from "./games.mjs";
@@ -10,7 +10,7 @@ const ids = Object.keys(GAMES), nav = document.querySelector("nav"), stage = doc
 // A link may name a game: ?game=puff. Which one it was is told only while the stamp of that moment is good.
 const asked = new URLSearchParams(location.search).get("game");
 const consent = consentOf(keep), named = ids.includes(asked); let first = named ? asked : keep.get("first"), since = named ? consent.stamp() : keep.get("firstStamp"); if (!ids.includes(first)) { keep.set("first", first = ids[chance(ids.length)]); keep.set("firstStamp", since = consent.stamp()); }
-let frame = null, recorder = null, shows = null, last = 0;
+let frame = null, recorder = null, last = 0;
 // The desk looks on from the start, so it knows of each touch whether recording was on at the time.
 const desk = createDesk({ keep }), page = () => frame?.contentWindow?.playing;
 
@@ -29,10 +29,10 @@ function open(id) {
   nav.replaceChildren(...ids.filter(q => q !== id).map(q => Object.assign(document.createElement("button"), { type: "button", textContent: GAMES[q].name, onclick: () => open(q) })));
 }
 open(first);
-requestAnimationFrame(function look(now) { requestAnimationFrame(look); desk.look(page(), now - last); last = now; if (recorder && shows !== recorder.on) agree(); });
+requestAnimationFrame(function look(now) { requestAnimationFrame(look); desk.look(page(), now - last); last = now; if (recorder && says()) agree(); });
 // Another page of this phone turned it off or on. What is written down counts, not the news: a page
 // that comes back from sleep was told nothing. So it asks then, and at every picture.
-function agree() { desk.look(page()); recorder?.turn(null, true); desk.look(page()); say(); }
+function agree() { desk.look(page()); recorder?.turn(null, true); desk.look(page()); says(); }
 addEventListener("storage", agree); addEventListener("pageshow", agree);
 
 // The recorder only watches. The game is already there, and goes on without it.
@@ -43,11 +43,11 @@ const recording = import("../kit/recorder.mjs").then(({ createRecorder }) => cre
   // A closed page still sends what was asked with keepalive. Some phones only have the beacon.
   post: (text, late, signal) => { const to = "../api/trace" + (late ? "?late" : ""); try { return fetch(to, { method: "POST", headers: { "content-type": "application/json" }, body: text, keepalive: text.length < 6e4, signal }).then(r => r.status); } catch { return navigator.sendBeacon?.(to, new Blob([text], { type: "application/json" })) ? 204 : 0; } },
 })).catch(() => null);
-recorder = await recording; desk.join(recorder); say();
+recorder = await recording; desk.join(recorder); document.querySelector("header").className = recorder ? "" : "without"; says();
 // The same words and the same switch as on the page of the live games.
-function say() { shows = recorder?.on; document.querySelector("header").className = recorder ? "" : "without"; document.querySelector("#record").textContent = recorder?.on ? "Plays are recorded without names, to make the games better." : "Plays are not being recorded."; document.querySelector("#off").textContent = recorder?.on ? "Turn off" : "Turn on"; }
+function says() { let news = false; words(consent).forEach((now, i) => { const it = document.querySelector(["#record", "#off"][i]); if (it.textContent !== now) { it.textContent = now; news = true; } }); return news; }
 // It does what it says, even if another page was quicker.
-document.querySelector("#off").onclick = e => { desk.look(page()); recorder.turn(e.target.textContent === "Turn on"); desk.look(page()); say(); };
+document.querySelector("#off").onclick = e => { desk.look(page()); recorder.turn(e.target.textContent === "Turn on"); desk.look(page()); says(); };
 document.addEventListener("visibilitychange", () => { agree(); recorder?.away(document.hidden); });
 addEventListener("pagehide", () => { desk.look(page()); recorder?.flush(); });
 addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno));
