@@ -21,8 +21,10 @@ export function meter() {
     sample(now) {
       const dt = previous == null ? 0 : now - previous;
       previous = now;
-      if (level === SCALE.length - 1 || dt <= 0 || dt > 300) return false;
-      if (settle) { settle--; return false; }
+      // Nearly a second is another app or a sleeping tab. Anything shorter is this phone drawing, and
+      // the slower it is the sooner it needs help.
+      if (level === SCALE.length - 1 || dt <= 0 || dt > 900) return false;
+      if (settle) { settle = Math.max(0, settle - Math.ceil(dt / 60)); return false; }
       total++;
       if (dt > 22) { late++; streak++; }
       else streak = 0;

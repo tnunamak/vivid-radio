@@ -11,17 +11,19 @@ const levels = [
 ];
 
 export function pace() {
-  let tier = 0, frames = 0, misses = 0, total = 0, late = 0;
+  let tier = 0, frames = 0, misses = 0, total = 0, late = 0, stuck = 0;
   return {
     get detail() { return levels[tier]; },
     read: () => ({ tier, frames: total, late }),
     measure(ms) {
-      if (!(ms > 0 && ms < 500)) return false;
+      if (!(ms > 0 && ms < 900)) return false;
       total++;
       if (ms > 22) { late++; misses++; }
-      if (++frames < 24) return false;
-      const step = misses >= 5 && tier < levels.length - 1;
-      frames = misses = 0;
+      // At a few pictures a second nobody can wait for 24 of them.
+      stuck = ms > 120 ? stuck + 1 : 0;
+      if (++frames < 24 && stuck < 4) return false;
+      const step = (misses >= 5 || stuck >= 4) && tier < levels.length - 1;
+      frames = misses = stuck = 0;
       if (step) tier++;
       return step;
     },

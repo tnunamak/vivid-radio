@@ -38,3 +38,14 @@ test("the meter notices scattered late pictures and forgets a background tab", (
   assert.equal(m.level, 1);
   assert.ok(budget(3840, 2160, 2, 0)[0] * budget(3840, 2160, 2, 0)[1] < 1100000);
 });
+
+test("a phone that draws only a few pictures a second gets to the last step within seconds, and one stall costs none", () => {
+  for (const ms of [150, 350, 700]) {
+    const m = meter(); let now = 0; m.sample(now);
+    while (m.level < 3 && now < 30000) m.sample(now += ms);
+    assert.ok(now <= 30 * ms, ms + " ms took " + now);
+  }
+  const m = meter(); let now = 0;
+  for (let i = 0; i < 200; i++) m.sample(now += i === 60 || i === 130 ? 700 : 16.7);
+  assert.equal(m.level, 0);
+});
