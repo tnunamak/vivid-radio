@@ -23,6 +23,10 @@ export const GAMES = {
     says: ({ level, pair }) => pair ? "with two hands" : "against tide " + level,
     begin({ start, step }, seed, tune) { const s = start(seed, { quickRallies: false, ...tune }); return { s, step: due => step(s, due) }; },
   },
+  secondsplash: {
+    name: "Second Splash", folder: "second-splash", load: () => import("./second-splash/rules.mjs"), tune: ({ s }) => ({ solo: +(s.mode === "solo"), level: s.level }), says: ({ solo, level }) => solo ? "alone" : "against Red at level " + level,
+    begin: ({ start, step }, seed, { solo = 0, level = 1 }) => singly(start(seed, { mode: solo ? "solo" : "rival", level }), step),
+  },
   whiptail: {
     name: "Whiptail", folder: "whiptail", load: () => import("./whiptail/rules.mjs"), tune: ({ s }) => ({ solo: +(s.mode === "solo"), interrupt: +s.interrupt, parry: +s.parry, reel: s.reel }), says: practice,
     begin: ({ start, step }, seed, { solo = 0, interrupt = 0, parry = 1, reel }) => singly(start(seed, { mode: solo ? "solo" : "rival", interrupt: !!interrupt, parry: !!parry, reel }), step),

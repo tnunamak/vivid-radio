@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#082232">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>Second Splash</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#082232;color:white}
+body{background-image:radial-gradient(ellipse 70% 60% at 55% 14%,#e2ffd9,#50d1cb 20%,#0d718c 42%,#002b54 80%,#05172e)}
+body.unavailable{display:grid;place-items:center;background-image:none;font:16px system-ui;text-align:center;padding:12%}
+body.unavailable::before,body.unavailable::after{display:none}
+body:not(.ready)::before,body:not(.ready)::after{content:"";position:fixed;inset:15% 6%;border:2px solid #bbeeea77;box-shadow:0 0 10px #befcff4d,inset 0 0 20px #40dfe677;border-radius:50%;animation:outgoing 2s ease-in-out infinite;pointer-events:none}
+body:not(.ready)::after{animation-delay:-1s}
+@keyframes outgoing{0%{transform:translateY(42%) scale(.05);opacity:0}20%,70%{opacity:1}50%{transform:scale(1)}100%{transform:translateY(-42%) scale(.05);opacity:0}}
+@media(prefers-reduced-motion:reduce){body:not(.ready)::before,body:not(.ready)::after{animation:none}}
+canvas{display:block;width:100%;height:100%;cursor:grab;opacity:0}
+.ready canvas{opacity:1}
+canvas:active{cursor:grabbing}
+#press{position:fixed;left:49%;top:61%;width:clamp(56px,19vmin,89px);transform:translate(-32%,-30%);overflow:visible;pointer-events:none;filter:drop-shadow(0 2px 3px #02182a99)}
+#press svg{display:block;overflow:visible}
+#press path,#press circle{transform-origin:31px 28px}
+header{position:fixed;inset:0 0 auto;display:flex;justify-content:center;align-items:center;gap:clamp(12px,7vw,38px);pointer-events:none;background:linear-gradient(#021632a6,transparent);padding:calc(env(safe-area-inset-top) + 5px) 0 24px;height:calc(env(safe-area-inset-top) + 76px)}
+button{width:48px;height:48px;pointer-events:auto;color:inherit;background:none;border:none;cursor:pointer;position:absolute;display:grid;place-items:center;filter:drop-shadow(0 1px 3px #062138)}
+button svg{stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65;width:22px;height:22px}
+#speaker{left:max(14px,env(safe-area-inset-left))}
+#restart{right:max(14px,env(safe-area-inset-right))}
+#speaker.off .rays,#speaker:not(.off) .mute{display:none}
+output{display:flex;gap:clamp(4px,1.8vw,9px);align-items:center;color:#e3ffff;filter:drop-shadow(0 1px 2px #011e30)}
+#red{color:#ff8060;flex-direction:row-reverse}
+output i{display:block;width:clamp(9px,3.2vw,13px);aspect-ratio:1;transform:rotate(45deg);border-radius:60% 10% 60% 10%;border:1.5px solid currentColor;background:#06213888}
+output i.full{background:currentColor;box-shadow:0 0 10px currentColor}
+@media(prefers-reduced-motion:no-preference){output i.caught{animation:catch .55s ease-out}}
+@keyframes catch{0%{scale:.65}27%{scale:1.82;box-shadow:0 0 18px 4px #ffe786}100%{scale:1}}
+#end{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;background:radial-gradient(ellipse 67% 24% at 50% 50%,#031631cf,transparent);font:750 clamp(26px,7.5vw,43px)/1.25 system-ui;text-align:center;text-shadow:0 2px 9px #062138;pointer-events:none}
+small{font:600 16px system-ui;display:block;margin-top:9px}
+</style>
+</head>
+<body>
+<canvas aria-label="Second Splash. You are white. Lift to leap. Press again in the air to catch your wave on the far side. Drag to steer. First to five golden schools wins."></canvas>
+<div id="press" aria-hidden="true" hidden><svg viewBox="0 0 92 102">
+  <line x1="31" y1="28" x2="31" y2="28" stroke="#ebffff" stroke-width="3" stroke-linecap="round" stroke-dasharray=".5 8"/>
+  <circle cx="31" cy="28" r="19" fill="#7ffaff2b" stroke="#c8ffff" stroke-width="2"/>
+  <path fill="#edffff" stroke="#08354a" stroke-width="2.7" stroke-linejoin="round"
+    d="M30 61 19 51c-7-5-13 1-8 8l20 25c5 6 10 8 17 8h11c11 0 18-7 18-19V53c0-8-9-10-12-5v7-11c0-8-11-10-13-3v10-12c0-8-11-9-13-3v11-24c0-9-13-9-13 0z"/>
+</svg></div>
+<header>
+  <button id="speaker" type="button" aria-label="Mute sound">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 9h4l5-4v14l-5-4H3z"/><path class="rays" d="M16 9q2 3 0 6M19 6q5 6 0 12"/>
+      <path class="mute" d="m16 10 5 5m0-5-5 5"/>
+    </svg>
+  </button>
+  <output id="white" aria-label="Your score"></output>
+  <output id="red" aria-label="Red's score"></output>
+  <button id="restart" type="button" aria-label="Restart">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M5 6.8A8.5 8.5 0 1 1 3.6 14M5 2v5.5h5.5"/>
+    </svg>
+  </button>
+</header>
+<div id="end" role="status" hidden><strong></strong><small>Tap to race again</small></div>
+<script type="module" src="page.mjs"></script>
+</body>
+</html>
