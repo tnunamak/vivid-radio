@@ -146,7 +146,7 @@ export function create(ctx) {
   post.draw = function (n) {
     restoreCameraLayers()
     if (object.parent) object.parent.visible = true
-    if (ctx.built?.whole !== false) inside.warm(seed) // a page still building its world has better things to do
+    if (!dive.count && ctx.built?.whole !== false) inside.warm(seed) // a page still building its world has better things to do
     if (!dive.active || Math.exp(Z - END) > STAND * .74) return draw0.call(this, n)
     const h0 = outline(Math.exp(Z)), h1 = outline(Math.exp(Z - END)), away = Z < .5
     side.copy(speck).applyMatrix4(camera.matrixWorldInverse); if (away && side.z > -.01) return draw0.call(this, n) // somebody looks the other way
