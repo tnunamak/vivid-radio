@@ -33,6 +33,16 @@ test("the tip of one strand cannot pull the next rope along with it", async () =
   assert.deepEqual(a.subarray(0, start), b.subarray(0, start)); assert.deepEqual(a.subarray(end), b.subarray(end))
   ropes.dispose(); other.dispose()
 })
+test("the rippling light holds one intensity at every mip where the card can draw it", async () => {
+  const THREE = await import("three"), {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const {createCaustics, createWater} = await import("../public/sea/water.js"); hooks.deregister()
+  for (const one of [true, false]) {
+    const water = createWater(), sheet = createCaustics({extensions: {has: n => one && n === "EXT_color_buffer_float"}}, water, 256), texture = water.uniforms.uCaustic.value
+    assert.equal(texture.format, one ? THREE.RedFormat : THREE.RGBAFormat); assert.equal(texture.type, THREE.HalfFloatType); assert.ok(texture.generateMipmaps)
+    sheet.dispose()
+  }
+  for (const source of Object.values(files)) for (const read of source.matchAll(/texture\w*\(uCaustic,[^;]+/g)) assert.match(read[0], /\)\.r$/)
+})
 test("a phone lifts the shafts in its last picture, not in one more of full size", async () => {
   const THREE = await import("three"), {createShafts} = await import("../public/sea/motes-shafts.js")
   for (const phone of [true, false]) {
