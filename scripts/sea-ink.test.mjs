@@ -52,3 +52,8 @@ test("the frame of a drawing goes where it can be seen, however one turns; and n
       eye.set(0, 0, -1).applyQuaternion(camera.quaternion); to.copy(it.gate.at).sub(camera.position).normalize(); if (n > 61 && hall.state === "open" && eye.dot(to) > .8) fastest = Math.max(fastest, was.distanceTo(it.gate.at) * 60) }
     if (steered) assert.equal(ink.run, 0, "their way is their own"); else { assert.ok(ink.run > 0); assert.ok(eye.dot(to) > .85, "it is in the picture when the ink runs out"); assert.ok(fastest < 8, "in sight it only drifts: " + fastest) } it.dispose() }
 })
+test("the lens of a fall says for every dot what it shows, and the drawing believes it", () => {
+  const lens = readFileSync(new URL("../public/sea/dive-eye.js", import.meta.url), "utf8"), {ink} = bench(), glsl = ink.material.fragmentShader
+  assert.match(lens, /if\(m>\.5\)\{deep=[^;]*; what=t\.a<\.5&&uH1>\$\{VISIBLE_WINDOW\}\?3\.:2\.;\}/, "the same choice as for the distance"); assert.match(lens, /gl_FragColor=vec4\(c,what\)/); assert.match(glsl, /shows=showing\(\)/); assert.match(glsl, /fall=shows==2/)
+  assert.match(glsl, /texelFetch\(uShown,/, "asked of the lens itself: the sea may be packed without a fourth value"); assert.match(lens, /shown: target\.texture/); assert.match(lens, /target = new THREE\.WebGLRenderTarget\(W, H, \{type: THREE\.HalfFloatType\}\)/)
+})

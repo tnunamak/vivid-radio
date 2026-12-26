@@ -20,16 +20,18 @@ const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, 
 
 export const inkGLSL = /* glsl */`
 #define cameraPosition uEyeAt
-uniform mat3 uEyeM; uniform vec3 uEyeAt,uPaper,uPen; uniform vec2 uInkPx,uInkKind; uniform vec4 uInkFrom,uInkPage; uniform float uInkWorld,uInkGate,uInkAll,uInkBeat,uInkLoud,uInkSoak; uniform vec4 uBall,uHole; uniform vec3 uFallAt; uniform mat3 uFallM; uniform vec2 uFall; // uInkFrom = where it runs out from, and how far it has come; uInkPage the same for a new page
+uniform mat3 uEyeM; uniform vec3 uEyeAt,uPaper,uPen; uniform vec2 uInkPx,uInkKind; uniform vec4 uInkFrom,uInkPage; uniform float uInkWorld,uInkGate,uInkAll,uInkBeat,uInkLoud,uInkSoak; uniform vec4 uBall,uHole; uniform sampler2D uShown; uniform vec3 uFallAt; uniform mat3 uFallM; uniform vec2 uFall; // uInkFrom = where it runs out from, and how far it has come; uInkPage the same for a new page
 ${gateGLSL}
 float inkDeep(vec2 w){return uLens.x*uLens.y/(uLens.y-texture2D(depth,w).r*(uLens.y-uLens.x));}
-vec3 inkAt(vec2 w,float z){return vec3((w*2.-1.)*uView*z,-z);}
+// A fall (dive.js) lays places of its own over the picture, in a ball (uBall: middle and radius, on or off) with a window at its end (uHole). Its lens writes
+// for each dot what it shows (dive-eye.js), and here each is seen the way that lens bent it. The places all grow by one factor, so what is divided by it
+// stands still, and the strokes stay on them as well. uFall = metres there to one here, and that factor.
+int shows; int showing(){return uBall.w>.5?int(texelFetch(uShown,ivec2(gl_FragCoord.xy),0).a+.5):1;}
+vec2 bent(vec2 w){ if(shows<2)return w; vec2 k=vec2(uInkPx.y/uInkPx.x,1.),q=(w*2.-1.-uBall.xy)*k; if(shows<3)return q/k*.5+.5; q-=uHole.xy*k; float h=uHole.z,M=h/pow(1.+h*h*h*h,.25),r=min(length(q)/h,1.); return q/M*(1.-.2*r*r*r*r)/k*.5+.5; }
+vec3 inkAt(vec2 w,float z){return vec3((bent(w)*2.-1.)*uView*z,-z);}
 float inkTone(vec2 w){float l=dot(texture2D(a,w).rgb,vec3(.3,.55,.15)); return l/(l+.30);}
 float ih(vec3 p){p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z);}
 float in3(vec3 p){vec3 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return mix(mix(mix(ih(i),ih(i+vec3(1,0,0)),f.x),mix(ih(i+vec3(0,1,0)),ih(i+vec3(1,1,0)),f.x),f.y),mix(mix(ih(i+vec3(0,0,1)),ih(i+vec3(1,0,1)),f.x),mix(ih(i+vec3(0,1,1)),ih(i+vec3(1,1,1)),f.x),f.y),f.z);}
-// A fall (dive.js) has places of its own inside a ball in the picture (uBall: middle, radius, on or off) with a hole at the end of it (uHole). They all grow by one
-// factor, so what is divided by it stands still, and the strokes stay on them as well. uFall = metres there to one here, and that factor.
-bool falling(vec2 v){ vec2 p=(v*2.-1.)*vec2(uInkPx.y/uInkPx.x,1.),k=vec2(uInkPx.y/uInkPx.x,1.); return uBall.w>.5&&distance(p,uBall.xy*k)<uBall.z&&!(uHole.z>0.&&distance(p,uHole.xy*k)<uHole.z); }
 // Strokes are planes through the world, so they lie on the forms and stay there. x = where between them, g = how far x runs from one point of the screen to
 // the next on this very form: so they stand as close at any distance and slant. Coming nearer, new ones grow between the old ones, which stay.
 float strokes(float x,float g,float dark,float vary){ float e=log2(g*mix(8.5,5.2,uInkLoud)),k=floor(e),y=x*exp2(-k),i=floor(y+.5),young=mod(i,2.),w=dark*(.62+.38*vary)*(1.-young*(e-k)),aa=g*exp2(-k)*1.1; return smoothstep(-aa,aa,w*.5-abs(y-i))*smoothstep(0.,.06,dark); }
@@ -42,10 +44,10 @@ vec3 drawn(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine){
   // The new page: in front of its edge the old drawing is wiped away, behind it the lines are wet and heavy.
   float wiped=0.,wet=0.; if(uInkPage.w>0.){float edge=uInkPage.w-distance(W,uInkPage.xyz)+5.*in3(W*.13); wiped=smoothstep(-26.,-14.,edge)*smoothstep(1.,-1.,edge); wet=step(0.,edge)*exp(-max(edge,0.)*.12);} dark=clamp(dark*(1.+.8*wet),0.,1.);
   // g for each of three directions. A form that faces one of them would get bands instead of strokes, so there another takes over.
-  float one=d*uView.y*2.*uInkPx.y; bool fall=falling(v); float grow=fall?uFall.x*uFall.y:1.; one*=grow; mat3 turn=fall?uFallM:uEyeM; vec3 Q=fall?(uFallAt+uFallM*P*uFall.x)*uFall.y:mine>.5?uEyeM*(P-uLead):W,xs=turn*X*grow/(e.x/uInkPx.x),us=turn*U*grow/(e.y/uInkPx.y); const vec3 A=vec3(.621,.751,.220),B=vec3(-.716,.461,.563),C=vec3(.100,.350,-.931);
+  float one=d*uView.y*2.*uInkPx.y; bool fall=shows==2; float grow=fall?uFall.x*uFall.y:1.; one*=grow; mat3 turn=fall?uFallM:uEyeM; vec3 Q=fall?(uFallAt+uFallM*P*uFall.x)*uFall.y:mine>.5?uEyeM*(P-uLead):W,xs=turn*X*grow/(e.x/uInkPx.x),us=turn*U*grow/(e.y/uInkPx.y); const vec3 A=vec3(.621,.751,.220),B=vec3(-.716,.461,.563),C=vec3(.100,.350,-.931);
   vec3 g=vec3(length(vec2(dot(A,xs),dot(A,us))),length(vec2(dot(B,xs),dot(B,us))),length(vec2(dot(C,xs),dot(C,us))))/one,fit=smoothstep(.30,.62,g); g=clamp(g,.30,3.)*one;
   float vary=in3(Q*.7),off=1.5*in3(Q*.11)+.35*in3(Q*.6+9.),sa=strokes(dot(Q,A)+off,g.x,dark*.75,vary),sb=strokes(dot(Q,B)+off,g.y,dark*.75,vary),sc=strokes(dot(Q,C)+off,g.z,dark*.75,vary);
-  float hatch=mix(mix(sc,sb,fit.y),sa,fit.x),over=mix(sc,sb,fit.x*fit.y)*smoothstep(.42,.85,dark),ink=max(max(line,mark*.75),max(hatch*.82,over*mix(.72,.40,neg))*solid); ink*=mix(mix(.55,.85,neg),1.,haze); ink=max(ink,mark*.16*(1.-solid))*(1.-wiped);
+  float hatch=mix(mix(sc,sb,fit.y),sa,fit.x),over=mix(sc,sb,fit.x*fit.y)*smoothstep(.42,.85,dark),ink=max(max(line,mark*.75),max(hatch*.82,over*mix(.72,.40,neg))*solid*(fall?smoothstep(.30,.42,uBall.z):1.)); ink*=mix(mix(.55,.85,neg),1.,haze); ink=max(ink,mark*.16*(1.-solid))*(1.-wiped);
   float grain=in3(vec3(v/uInkPx*.4,2.)),top=max(c.r,max(c.g,c.b)),sat=(top-min(c.r,min(c.g,c.b)))/max(top,.05); vec3 hue=c/max(top,.05);
   // The world's own colour, laid on in washes: full in the shade, open in the light, never grey.
   float wash=uInkKind.y*uInkSoak*mix(.66,1.,haze)*smoothstep(.06,.40,sat)*(.80+.30*grain)*(1.-.7*wiped); vec3 dye=mix(hue*hue,hue,.55+.35*l); dye=mix(dye*(.80+.26*t),mix(dye,vec3(1.),.30*l),smoothstep(.15,.6,t));
@@ -55,17 +57,17 @@ vec3 drawn(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine){
   vec3 page=uPaper*(.965+.05*grain); if(neg<.5)return mix(mix(page,dye,clamp(wash*(.72+.20*uInkLoud),0.,1.)),uPen,clamp(ink*(.86+.25*grain),0.,1.));
   vec3 lit=mix(uPen,mix(hue,vec3(1.),.24+.22*line),clamp(wash,0.,1.)); return page+dye*pow(l,.6)*.46*wash+lit*ink*(.95+.25*grain)*(1.+.3*uInkBeat)+hue*min(dot(halo,vec3(.4)),1.)*.45*wash; }
 vec3 inked(vec2 v,vec3 c,vec3 halo,float d,float mine){
-  vec3 P=inkAt(v,d),W=uEyeAt+uEyeM*P; float D=length(P),L=uInkGate>.5?gateHit(uEyeM*P/D):-1.,way=uInkFrom.w>0.?(uInkFrom.w-distance(W,uInkFrom.xyz)*(.88+.24*in3(W*.10)))/(.4+uInkFrom.w*.03):-1.,k=max(L>=0.&&D>L?1.:0.,smoothstep(0.,1.,way)),m=mix(uInkWorld,1.-uInkWorld,k)*uInkAll;
+  shows=showing(); vec3 P=inkAt(v,d),W=uEyeAt+uEyeM*P; float D=length(P),L=uInkGate>.5?gateHit(uEyeM*P/D):-1.,way=uInkFrom.w>0.?(uInkFrom.w-distance(W,uInkFrom.xyz)*(.88+.24*in3(W*.10)))/(.4+uInkFrom.w*.03):-1.,k=max(L>=0.&&D>L?1.:0.,smoothstep(0.,1.,way)),m=mix(uInkWorld,1.-uInkWorld,k)*uInkAll;
   if(m<=0.)return c; vec3 to=drawn(v,c,halo,d,W,mine); float rim=way>0.&&way<1.?4.*way*(1.-way):0.; return mix(mix(c,to,m),uPen,rim*.55*uInkAll); }
 `
 
 export function createInk(ctx, gate) {
   const {THREE, water, post, camera, renderer} = ctx, V = THREE.Vector3
   const u = {uEyeM: {value: new THREE.Matrix3()}, uEyeAt: {value: new V()}, uPaper: {value: new V(1, 1, 1)}, uPen: {value: new V()}, uInkPx: {value: new THREE.Vector2()}, uInkKind: {value: new THREE.Vector2()}, uInkFrom: {value: new THREE.Vector4()}, uInkPage: {value: new THREE.Vector4()},
-    uInkWorld: {value: 0}, uInkGate: {value: 0}, uInkAll: {value: 1}, uInkBeat: {value: 0}, uInkLoud: {value: .5}, uInkSoak: {value: 1}, uBall: {value: new THREE.Vector4()}, uHole: {value: new THREE.Vector4()}, uFallAt: {value: new V()}, uFallM: {value: new THREE.Matrix3()}, uFall: {value: new THREE.Vector2(1, 1)}}
+    uInkWorld: {value: 0}, uInkGate: {value: 0}, uInkAll: {value: 1}, uInkBeat: {value: 0}, uInkLoud: {value: .5}, uInkSoak: {value: 1}, uBall: {value: new THREE.Vector4()}, uHole: {value: new THREE.Vector4()}, uFallAt: {value: new V()}, uFallM: {value: new THREE.Matrix3()}, uFall: {value: new THREE.Vector2(1, 1)}, uShown: {value: null}}
   const made = post.another?.({glsl: inkGLSL, call: "c=inked(v,c,near,d,own);", uniforms: {...gate.uniforms, ...u}}); if (made) { post.fit((w, h) => u.uInkPx.value.set(1 / w, 1 / h)); ctx.aside?.(ctx.late, post.scene, [made]) }
   if (made) made.onBeforeRender = () => { // the last moment before it is drawn: only now does a fall know what stands in its ball
-    const f = post.fall; u.uBall.value.w = f ? 1 : 0; if (!f) return
+    const f = post.fall; u.uBall.value.w = f ? 1 : 0; u.uShown.value = f?.shown ?? null; if (!f) return
     u.uBall.value.set(f.x, f.y, f.h0, 1); u.uHole.value.set(f.wx, f.wy, f.h1, 0); u.uFallAt.value.setFromMatrixPosition(f.eye.matrixWorld); u.uFallM.value.setFromMatrix4(f.eye.matrixWorld); u.uFall.value.set(1.9 / f.reach, 1e3 * Math.exp(-f.Z)) }
   let beats = null, page = 0
   const ink = {

@@ -29,7 +29,7 @@ void main(){
   vec2 p=(v*2.-1.)*vec2(uAspect,1.),q=p-uAt*vec2(uAspect,1.); float l=length(q);
   float z=texture2D(d,v).r,n=uClip.x,f=uClip.y,far=n*f/(f-z*(f-n)); // metres to what stands here in the ordinary picture
   float seen=smoothstep(-.02,.02,far-uDepth),m=uH0>${FULL_VIEW}?1.:clamp((uH0-l)/uPx+.5,0.,1.)*seen;
-  vec3 c=vec3(0.); float deep=z;
+  vec3 c=vec3(0.); float deep=z,what=1.; // what this dot shows: 1 the ordinary sea, 2 a place in the fall, 3 the sea through the window. ink.js reads it from the fourth value; for all others that is full
   if(m<1.){ c=scene(p)*mix(1.,.30,smoothstep(.36,.86,uH0/sqrt(uH0*uH0+4.599))); float halo=max(uH0,uPx*1.6); // it shines on what is round it
     c+=uEmber*uGlow*seen*.20*halo*halo/(l*l+halo*halo*.6)*smoothstep(.9,.1,l)*(1.-.6*uPale); }
   if(m>0.){
@@ -38,15 +38,16 @@ void main(){
     if(t.a<.999&&uH1>${VISIBLE_WINDOW})i+=window(s1)*(1.-t.a);
     if(uH0<.09)i=mix(uEmber*1.6,i,smoothstep(.018,.09,uH0)); // too small to look into: a light
     float w=texture2D(e,at).r,near=max(2.*w/max(1.-w,1e-4)*uReach/1.9,.06); w=(f-n*f/min(near,f*.98))/(f-n); if(t.a<.5&&uH1>${VISIBLE_WINDOW})w=texture2D(d,inwards(s1)).r;
-    if(m>.5)deep=${lensDepth};
+    if(m>.5){deep=${lensDepth}; what=t.a<.5&&uH1>${VISIBLE_WINDOW}?3.:2.;}
     c=mix(c,i,m);
   }
-  gl_FragColor=vec4(c,1.); gl_FragDepth=deep;
+  gl_FragColor=vec4(c,what); gl_FragDepth=deep;
 }`})
   if (post.contact) { Object.assign(mat.uniforms, post.contact.uniforms); mat.fragmentShader = mat.fragmentShader.replace("vec3 scene(vec2 p)", post.contact.glsl + "\nvec3 scene(vec2 p)").replace("texture2D(shade,s).rgb", "contactAt(s)") }
   const cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); quad.frustumCulled = false
   return {
-    pass: mat,
+    pass: mat, shown: target.texture, // the lens's own picture, which always has its fourth value: the one it goes back into may be packed without
+
     draw({x, y, wx, wy, depth, h0, h1, glow, picture, reach, ember}) {
       u.uAt.value.set(x, y); u.uWinAt.value.set(wx, wy); u.uDepth.value = depth; u.uH0.value = h0; u.uH1.value = h1; u.uGlow.value = glow; u.b.value = picture.texture; u.e.value = picture.depthTexture; u.uReach.value = reach; u.uEmber.value.copy(ember); u.layer.value = post.layer ?? black; u.shade.value = post.shade ?? white
       if (post.contact) post.contact.uniforms.uContactOn.value = post.shade ? 1 : 0
