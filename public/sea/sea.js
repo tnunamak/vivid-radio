@@ -101,7 +101,10 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     const group = {due: () => due(frame.t), start, items: [], left: 0}
     // A full-screen pass is made into a mesh by aside(). Its part knows
     // the material, not that temporary mesh.
-    for (const key of Array.isArray(root) ? root : [root]) if (key) groups.set(key, group)
+    for (const key of Array.isArray(root) ? root : [root]) if (key) {
+      console.assert(!groups.has(key), "Two preparation requests for the same sea object would lose the first")
+      groups.set(key, group)
+    }
     return () => !collecting && !group.left
   }
   const frame = {t: 0, dt: 1 / 60, n: 0, music: SILENCE, life: dial, dial, camera,

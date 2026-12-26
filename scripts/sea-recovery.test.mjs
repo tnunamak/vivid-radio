@@ -99,6 +99,7 @@ test("an interrupted sea picture gives back every render list and the screen", a
 })
 
 test("no part waits for a shader it has not asked for, even on a hidden mesh", async t => {
+  t.mock.method(console, "assert", (condition, message) => assert.ok(condition, message))
   const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   globalThis.WebGL2RenderingContext = class WebGL2RenderingContext {}
   globalThis.self = {cancelAnimationFrame(){}}
