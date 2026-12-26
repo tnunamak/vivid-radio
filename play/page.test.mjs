@@ -21,7 +21,7 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
   const browser = await chromium.launch({ executablePath: browserAt }), url = "http://127.0.0.1:" + lab.address().port + "/";
   t.after(async () => { await browser.close(); lab.close(); await rm(data, { recursive: true }); });
   await t.test("every demo ends the same here as with no browser", async () => {
-    const page = await browser.newPage(); await page.goto(url);
+    const page = await browser.newPage(); await page.goto(url + "early.html");
     for (const game of games) {
       const demo = JSON.parse(await readFile(new URL("demos/" + game.id + ".json", import.meta.url), "utf8"));
       const there = await page.evaluate(async ([id, demo]) => { const { load } = await import("/games/index.mjs"), { replay } = await import("/kit/session.mjs"), [game] = await load([id]); return replay(game, demo).record().mark; }, [game.id, demo]);
@@ -33,7 +33,7 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
     const context = await browser.newContext({ viewport: { width: 412, height: 785 }, hasTouch: true, isMobile: true }), page = await context.newPage(), wrong = []; page.setDefaultTimeout(30000);
     page.on("pageerror", e => wrong.push(e.message)); page.on("console", m => m.type() === "error" && wrong.push(m.text())); page.on("response", r => r.status() >= 400 && wrong.push(r.status() + " " + r.url()));
     const screen = () => page.evaluate(() => lab.desk.screen), shoot = name => shots && page.screenshot({ path: join(shots, game.id + "-" + name + ".png") });
-    await page.goto(url); await page.tap('[data-game="' + game.id + '"]'); assert.equal(await screen(), "title"); await page.waitForTimeout(900); await shoot("title");
+    await page.goto(url + "early.html"); await page.tap('[data-game="' + game.id + '"]'); assert.equal(await screen(), "title"); await page.waitForTimeout(900); await shoot("title");
     await page.tap("#title"); assert.equal(await screen(), "play"); await page.waitForTimeout(700); assert.equal(await page.evaluate(() => lab.desk.match.s.woke), false, "it began before anyone touched it"); await shoot("start");
     const hand = await context.newCDPSession(page), touch = (type, x, y) => hand.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
     for (let n = 0, until = Date.now() + 6000; Date.now() < until && await screen() === "play"; n++) {
@@ -50,7 +50,7 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
     await page.tap("[data-feel=hooked]"); await page.tap("#over .again"); assert.equal(await screen(), "play"); assert.deepEqual(wrong, []); await context.close();
   })));
   if (games.length > 1) await t.test("after two games it asks which to play again, once", async () => {
-    const context = await browser.newContext({ viewport: { width: 412, height: 785 }, hasTouch: true, isMobile: true }), page = await context.newPage(), two = games.slice(0, 2).map(g => g.id); await page.goto(url); assert.equal(await page.isVisible("#pair"), false);
+    const context = await browser.newContext({ viewport: { width: 412, height: 785 }, hasTouch: true, isMobile: true }), page = await context.newPage(), two = games.slice(0, 2).map(g => g.id); await page.goto(url + "early.html"); assert.equal(await page.isVisible("#pair"), false);
     for (const id of two) { await page.tap('[data-game="' + id + '"]'); await page.tap("#title"); await page.evaluate(() => lab.desk.match.s.end("Test")); await page.waitForFunction(() => lab.desk.screen === "over"); await page.tap("#over .home"); await page.waitForSelector("#home:not([hidden])"); }
     if (shots) await page.screenshot({ path: join(shots, "pair.png") });
     await page.tap("#pair button:last-child"); assert.equal(await page.evaluate(() => lab.desk.game.id + lab.desk.screen), two[1] + "title"); await page.evaluate(() => lab.go("home")); assert.equal(await page.isVisible("#pair"), false); await context.close();
@@ -58,18 +58,18 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
   const deep = games.find(g => g.space);
   if (deep) await t.test("a browser that cannot draw 3D says so and never starts the match", async () => {
     const page = await browser.newPage(); await page.addInitScript(() => { const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...more) { return kind === "webgl2" ? null : real.call(this, kind, ...more); }; });
-    await page.goto(url + "#" + deep.id); await page.waitForFunction(() => /cannot do that/.test(document.querySelector("#title small").textContent)); await page.click("#title"); assert.equal(await page.evaluate(() => lab.desk.screen), "title"); await page.close();
+    await page.goto(url + "early.html#" + deep.id); await page.waitForFunction(() => /cannot do that/.test(document.querySelector("#title small").textContent)); await page.click("#title"); assert.equal(await page.evaluate(() => lab.desk.screen), "title"); await page.close();
   });
   const pair3 = games.filter(g => g.space).slice(0, 2);
   if (pair3.length > 1) await t.test("two 3D games in turn both draw on the whole screen, whatever its size became", async () => {
-    const page = await browser.newPage({ viewport: { width: 412, height: 785 } }); await page.goto(url); await page.waitForFunction(() => globalThis.lab);
+    const page = await browser.newPage({ viewport: { width: 412, height: 785 } }); await page.goto(url + "early.html"); await page.waitForFunction(() => globalThis.lab);
     const drawn = async (id, height) => { await page.setViewportSize({ width: 412, height }); await page.evaluate(id => { lab.go("home"); lab.go("open", { game: id }); }, id); await page.waitForFunction(() => document.querySelector("#title em").textContent === "Tap to play"); await page.waitForTimeout(300);
       const [seen, whole] = await page.evaluate(() => { const c = document.querySelector("#space"), gl = c.getContext("webgl2"); return [[...gl.getParameter(gl.VIEWPORT)], [0, 0, c.width, c.height]]; }); assert.deepEqual(seen, whole, id + " at " + height); };
     const [a, b] = pair3.map(g => g.id); await drawn(a, 785); await drawn(b, 785); await page.setViewportSize({ width: 412, height: 841 }); await page.waitForTimeout(200); await page.evaluate(id => { lab.go("home"); lab.go("open", { game: id }); }, games.find(g => !g.space).id); await drawn(a, 785); await page.close();
   });
   if (deep) await t.test("a 3D game waits for its picture, says when it did not arrive, and takes touches everywhere on a wide phone", async () => {
     const page = await browser.newPage({ viewport: { width: 844, height: 390 } }), small = () => page.textContent("#title em"); let answer; await page.route("**/vendor/three*", route => new Promise(done => { answer = way => { route[way](); done(); }; }));
-    await page.goto(url + "#" + deep.id); await page.waitForFunction(() => globalThis.lab); assert.equal(await small(), "Getting it ready"); assert.equal(await page.isDisabled("#title"), true); await page.evaluate(() => document.querySelector("#title").onclick()); assert.equal(await page.evaluate(() => lab.desk.screen), "title");
+    await page.goto(url + "early.html#" + deep.id); await page.waitForFunction(() => globalThis.lab); assert.equal(await small(), "Getting it ready"); assert.equal(await page.isDisabled("#title"), true); await page.evaluate(() => document.querySelector("#title").onclick()); assert.equal(await page.evaluate(() => lab.desk.screen), "title");
     while (!answer) await page.waitForTimeout(20); answer("abort"); await page.waitForFunction(() => document.querySelector("#title em").textContent === "Try again"); await page.unroute("**/vendor/three*"); await page.click("#title");
     await page.waitForFunction(() => globalThis.lab && document.querySelector("#title em").textContent === "Tap to play"); await page.click("#title"); await page.mouse.move(60, 200); await page.mouse.down(); await page.waitForFunction(() => lab.desk.match.s.woke); await page.close();
   });
@@ -78,9 +78,9 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
     const context = await browser.newContext({ viewport: { width: 412, height: 785 }, hasTouch: true, isMobile: true }), page = await context.newPage(), wrong = [], shoot = name => shots && page.screenshot({ path: join(shots, "choose-" + name + ".png") }); page.on("pageerror", e => wrong.push(e.message));
     const words = () => page.evaluate(() => [...document.querySelectorAll("#choose,#stage")].map(q => q.innerText).join(" ")), blind = async () => { const seen = await words(); for (const name of Object.keys(pair.rules)) if (name.includes("-")) assert.ok(!seen.includes(name)); };
     const begin = async () => { await page.tap("#title"); await page.evaluate(() => lab.desk.do("touch", { type: "down", x: 200, y: 600 })); await page.waitForFunction(() => lab.desk.match.s.woke); };
-    await page.goto(url); await page.tap("#blind"); await page.waitForTimeout(500); await blind(); await shoot("pair");
+    await page.goto(url + "early.html"); await page.tap("#blind"); await page.waitForTimeout(500); await blind(); await shoot("pair");
     await page.tap("[data-side=first]"); await page.waitForTimeout(300); await blind(); await shoot("title"); await begin(); const seed = await page.evaluate(() => lab.desk.match.session.seed); await page.goBack(); await page.waitForSelector("#home:not([hidden])");
-    await page.goto(url + "?again#choose"); await page.waitForFunction(() => globalThis.lab); await page.waitForTimeout(500); await page.tap("[data-side=first]"); assert.equal(await page.textContent("#title em"), "Carry on"); await page.tap("#title"); assert.equal(await page.evaluate(() => lab.desk.match.session.seed), seed);
+    await page.goto(url + "early.html?again#choose"); await page.waitForFunction(() => globalThis.lab); await page.waitForTimeout(500); await page.tap("[data-side=first]"); assert.equal(await page.textContent("#title em"), "Carry on"); await page.tap("#title"); assert.equal(await page.evaluate(() => lab.desk.match.session.seed), seed);
     await page.evaluate(() => lab.desk.match.s.end("Test")); await page.waitForSelector("#over:not([hidden])"); await blind(); await shoot("over"); assert.equal(await page.isVisible("#over .feel"), false);
     await page.tap("#over .onward"); await begin(); await page.tap("#leave"); await shoot("pause"); await page.tap("#pause .enough"); await page.waitForTimeout(500); await blind(); await shoot("ask"); assert.match(await words(), /Which would you play again/);
     await page.tap("[data-side=second]"); await page.waitForTimeout(300); await shoot("next"); assert.equal(await page.evaluate(id => localStorage.getItem("lab:best:" + id), pair.game), null);
@@ -90,7 +90,7 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
   });
   const long = games.find(g => g.ladder);
   if (long) await t.test("the phone's Back button keeps a long run, and one tap carries it on", async () => {
-    const context = await browser.newContext({ viewport: { width: 412, height: 785 }, hasTouch: true, isMobile: true }), page = await context.newPage(); await page.goto(url);
+    const context = await browser.newContext({ viewport: { width: 412, height: 785 }, hasTouch: true, isMobile: true }), page = await context.newPage(); await page.goto(url + "early.html");
     await page.tap('[data-game="' + long.id + '"]'); await page.tap("#title"); const seed = await page.evaluate(() => { lab.desk.do("touch", { type: "down", x: 200, y: 600 }); return lab.desk.match.session.seed; });
     await page.waitForFunction(() => lab.desk.match.s.woke); await page.goBack(); await page.waitForSelector("#home:not([hidden])");
     await page.tap('[data-game="' + long.id + '"]'); assert.equal(await page.textContent("#title em"), "Carry on"); if (shots) await page.screenshot({ path: join(shots, "carry.png") });

@@ -57,13 +57,14 @@ function opensSea(req) {
   return mode === "new" || mode === "play";
 }
 
-function installPlayerPage(app, games = path.join(__dirname, "public/play/index.html")) {
+function installPlayerPage(app, games = path.join(__dirname, "public/play/early.html")) {
   let source;
   app.get(recovered, (_req, res) => {
     source ??= rendererSource();
     res.type("js").set("Cache-Control", "public, max-age=31536000, immutable").send(source);
   });
-  // The release includes the phone games. An iframe has its own import map.
+  // The release includes the phone games. The sea shows the earlier ones,
+  // which have a page of their own. An iframe has its own import map.
   if (fs.existsSync(games)) {
     const inside = withRenderer(fs.readFileSync(games, "utf8"));
     app.get("/play/", (req, res, next) => Object.hasOwn(req.query, "inside") ? res.send(inside) : next());
