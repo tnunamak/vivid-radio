@@ -7,12 +7,12 @@ const THREE = await import("three"), kit = await import("../public/sea/kit.js"),
 const load = f => JSON.parse(readFileSync(f, "utf8")), shelf = load("public/kit/shelf.json"), ours = Object.fromEntries(["public/kit/", "scripts/kit/held/"].flatMap(dir => readdirSync(dir).filter(f => f !== "shelf.json").map(f => [f.slice(0, -5), load(dir + f)]))), embers = load("scripts/kit/known/embers.json")
 
 // The part itself with a card that only counts
-const stage = ({patient = false, clear = () => 60} = {}) => {
+const stage = ({patient = false, clear = () => 60, swim = [0, 0, -1]} = {}) => {
   const sent = [], gl = new Proxy({}, {get: (_, k) => typeof k !== "string" ? undefined : /^[A-Z]/.test(k) ? k : k === "texSubImage2D" ? (...a) => sent.push(a[4] * a[5] * 8) : k === "texSubImage3D" ? (...a) => sent.push(a[5] * a[6] * a[7] * 4) : () => ({})}), kept = new Map()
   const renderer = {getContext: () => gl, domElement: {height: 678}, state: {bindTexture() {}}, properties: {get: o => kept.get(o) ?? kept.set(o, {}).get(o)}}, camera = new THREE.PerspectiveCamera(50, 372 / 678, .05, 220); camera.position.z = 7; camera.updateMatrixWorld()
   const water = {glsl: "", uniforms: {}, clear, ends: 200, cues: [], stage: {focus: "lead"}}, part = kit.create({THREE, renderer, camera, water, seed: 11, quality: {name: "phone", detail: .55, amount: .4}, patient, reduced: false})
   const lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -1)}, music = Object.fromEntries("kick low air pres hitKick hitSnare hitSwell build after level intimacy harmonic spark airy gather release hush".split(" ").map(k => [k, .3])); let n = 0
-  return {part, water, kit: water.kit, sent, camera, step(k = 1, loud = 0) { water.loud = water.burst = loud; music.pres = .2 + .8 * loud; music.gather = loud; while (k--) { n++; lead.position.z -= 1 / 60; camera.position.z -= 1 / 60; camera.updateMatrixWorld(); part.step({t: n / 60, dt: 1 / 60, n, music, life: .5, lead, camera}) } }, get t() { return n / 60 }, seen: () => part.object.children.map(o => o.children.reduce((a, m) => a + (m.visible ? m.geometry.instanceCount : 0), 0))}
+  return {part, water, kit: water.kit, sent, camera, step(k = 1, loud = 0) { water.loud = water.burst = loud; music.pres = .2 + .8 * loud; music.gather = loud; while (k--) { n++; for (const [i, k] of ["x", "y", "z"].entries()) { lead.position[k] += swim[i] / 60; camera.position[k] += swim[i] / 60 } camera.updateMatrixWorld(); part.step({t: n / 60, dt: 1 / 60, n, music, life: .5, lead, camera}) } }, get t() { return n / 60 }, seen: () => part.object.children.map(o => o.children.reduce((a, m) => a + (m.visible ? m.geometry.instanceCount : 0), 0))}
 }
 test("each of them comes, is seen, opens with the music and goes, and leaves nothing behind", () => {
   for (const d of [...Object.values(ours), embers]) { const s = stage(); s.kit.choose = null; s.kit.shelf.offer(d, true); const body = d.kind === "material" ? "fans" : d.id; if (d.kind === "material") s.kit.shelf.offer(ours.fans, true)
@@ -24,6 +24,11 @@ test("a guest comes where one can see it, not behind a wall", () => { // the wal
   for (const id of ["peel", "fans", "knot"]) { let eye = null; const behind = z => eye ? eye.z - z - 7 : 0, stands = id === "knot", wall = (x, y, z) => { const d = Math.abs(behind(z) - 16); return y < 5 ? d : Math.hypot(d, y - 5) }, s = stage({clear: wall}); eye = s.camera.position; s.kit.choose = null; s.kit.shelf.offer(ours[id], true); const g = s.kit.call(id, {stay: 24}); let seen = 0, all = 0
     const free = p => { for (let k = 0; k <= 200; k++) if (wall(0, eye.y + (p.y - eye.y) * k / 200, eye.z + (p.z - eye.z) * k / 200) < .1) return false; return true }
     for (let i = 0; i < 24 * 4; i++) { s.step(15); if (g.copies && (stands ? g.age < 1 : g.age > 7 && g.age < 17)) { all++; if (free(g.pos)) seen++ } } assert.ok(all > 2 && seen > all * .8, `${id}: in sight ${seen} times of ${all}`) }
+})
+test("a guest is in the picture for as long as it is there, wherever the lead swims", () => {
+  for (const id of ["knot", "sky-zipper", "peel"]) for (const swim of [[0, 0, -4], [4, 0, 0], [-3, 2, 2], [0, -4, 0]]) { const s = stage({swim}); s.kit.choose = null; s.kit.shelf.offer(ours[id], true); const g = s.kit.call(id, {stay: 30}), p = new THREE.Vector3(); let seen = 0, all = 0, near = 99
+    for (let i = 0; i < 28 * 4; i++) { s.step(15); if (g.age > 9 && g.age < 21) { all++; near = Math.min(near, g.pos.distanceTo(s.camera.position)); p.copy(g.pos).project(s.camera); if (p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1 && g.pos.distanceTo(s.camera.position) < 48) seen++ } }
+    assert.ok(all > 40 && seen > all * .9, `${id}, swimming ${swim}: in the picture ${seen} times of ${all}`); assert.ok(near > g.wide, id + " came as near as " + near) }
 })
 test("the same song meets the same guests at the same places, however often it is drawn", () => {
   const go = every => { const s = stage(), met = []; for (const d of Object.values(ours)) s.kit.shelf.offer(d, true); for (let i = 0; i < 190 * 60; i += every) { s.step(every, (i / 600 | 0) % 2); s.part.draw(); for (const g of s.kit.guests) if (g.copies && !met.some(m => m.g === g)) met.push({g}); for (const m of met) if (!m.at && m.g.age >= 5) m.at = [m.g.id, m.g.o.skin, m.g.n, ...m.g.pos.toArray().map(x => x.toFixed(3))].join() } return met.map(m => m.at) }

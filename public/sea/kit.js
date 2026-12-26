@@ -60,12 +60,15 @@ export function create(ctx) {
   }
   // How far off it is best seen: so that it fills about a third of the picture, and never nearer than its own arms reach
   const best = g => { const t = Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect * 1.15); return clamp(g.wide / (t * .62), g.wide + 4.5, 36) }
+  // The angle from the middle of the picture at which it crosses: quick at the sides, slow in the middle, so that it is seen for most of its stay
+  const across = (g, x) => { const s = 1 - 2 * x; return g.side * 1.1 * (.55 + .45 * view.wide) * (.25 * s + .75 * s * s * s) }
   // Past the lead: out of the far haze on one side, slowly across at its best distance, and away on the other
-  const way = (g, L, x) => { const near = smooth(0, .3, x) * smooth(1, .72, x), d = 62 + (g.near - 62) * near, a = g.side * (1.05 - 2.1 * smooth(-.05, 1.05, x)) * (.55 + .45 * view.wide); return to.copy(view.B).multiplyScalar(Math.cos(a)).addScaledVector(view.R, Math.sin(a)).addScaledVector(view.U, g.high * (.4 + .6 * near)).normalize().multiplyScalar(d).add(L) }
+  const way = (g, L, x) => { const near = smooth(0, .3, x) * smooth(1, .72, x), d = 62 + (g.near - 62) * near, a = across(g, x); return to.copy(view.B).multiplyScalar(Math.cos(a)).addScaledVector(view.R, Math.sin(a)).addScaledVector(view.U, g.high * (.4 + .6 * near)).normalize().multiplyScalar(d).add(L) }
 
   // The world stands in between more often than not. So a guest that passes looks, four times a second, how far off the eye still sees it whole:
   // it comes that near, and if it would have to come very near, it passes higher or lower. Never nearer than `best` allows its arms.
-  const open = (g, L, high) => { const a = g.side * (1.05 - 2.1 * smooth(-.05, 1.05, clamp(g.age / g.stay + .06))) * (.55 + .45 * view.wide), far = best(g), least = Math.min(far, g.wide + 4.5); dir.copy(view.B).multiplyScalar(Math.cos(a)).addScaledVector(view.R, Math.sin(a)).addScaledVector(view.U, high).normalize()
+  const along = g => g.home === "stand" ? .22 + .12 * clamp(g.age / g.stay) : clamp(g.age / g.stay) // how far along its way past us. What stands is always a little to one side
+  const open = (g, L, high) => { const a = across(g, clamp(along(g) + (g.home === "stand" ? 0 : .06))), far = best(g), least = Math.min(far, g.wide + 4.5); dir.copy(view.B).multiplyScalar(Math.cos(a)).addScaledVector(view.R, Math.sin(a)).addScaledVector(view.U, high).normalize()
     for (let d = far; ; d = Math.max(least, d - 3)) { at.copy(L).addScaledVector(dir, d); if (clear(at.x, at.y, at.z) > Math.min(3, g.wide * .4) && seen(at)) return d; if (d <= least) return 0 } }
   const seek = (g, L) => { let d = open(g, L, g.high); if (d < best(g) * .6) for (const high of [.05, .3, -.2, .55, -.45]) { const e = open(g, L, high); if (e > d + 2) { d = e; g.wantHigh = high } } g.wantNear = d || Math.min(best(g), g.wide + 4.5) }
 
@@ -74,7 +77,10 @@ export function create(ctx) {
     const hear = a => a ? heard[a[0]] * a[1] : 0
     const want = A.open ? clamp(hear(A.open)) : 0; g.open += (want - g.open) * (1 - Math.exp(-dt * (want > g.open ? 3.2 : 1.1))); g.phase = (g.phase + dt / d.body.seconds * (1 + hear(A.hurry) * .9)) % 1; g.slow = (g.slow + dt / d.company.seconds * (1 + hear(A.hurry) * .5)) % 1
     if (!gone && g.age > g.stay) g.leave()
-    old.copy(g.pos); if (g.home === "pass") { const x = gone ? 1 : g.age / g.stay; if (clear && !gone && Math.floor(g.age * 4) !== Math.floor((g.age - dt) * 4)) seek(g, L); g.near += (g.wantNear - g.near) * (1 - Math.exp(-dt * .9)); g.high += (g.wantHigh - g.high) * (1 - Math.exp(-dt * .6)); way(g, L, clamp(x)); g.pos.addScaledVector(to.sub(g.pos), g.age <= dt ? 1 : 1 - Math.exp(-dt * 1.4)) } else if (g.home === "lead") g.pos.addScaledVector(to.copy(L).sub(g.pos), 1 - Math.exp(-dt * 6))
+    old.copy(g.pos); if (g.home === "pass" || g.home === "stand") { const stands = g.home === "stand", x = gone && !stands ? 1 : along(g); if (clear && !gone && Math.floor(g.age * 4) !== Math.floor((g.age - dt) * 4)) seek(g, L); g.near += (g.wantNear - g.near) * (1 - Math.exp(-dt * .9)); g.high += (g.wantHigh - g.high) * (1 - Math.exp(-dt * .6)); way(g, L, x)
+      // What stands, stands while it is well in the picture. The lead never waits, so when it would be left behind, it comes along
+      let pull = 1.4; if (stands) { at.copy(g.pos).sub(camera.position); const far = at.length(), z = at.dot(sight.set(0, 0, -1).applyQuaternion(camera.quaternion)), t = Math.tan(camera.fov * Math.PI / 360) * Math.max(.1, z), off = z < 1 ? 2 : Math.max(Math.abs(at.dot(up.set(0, 1, 0).applyQuaternion(camera.quaternion))) / t, Math.abs(at.dot(side.set(1, 0, 0).applyQuaternion(camera.quaternion))) / t / camera.aspect); pull = 2 * smooth(.4, 1, Math.max(off, far / (best(g) + 7) / 1.5, best(g) * .45 / Math.max(.1, far))) }
+      g.pos.addScaledVector(to.sub(g.pos), !stands && g.age <= dt ? 1 : 1 - Math.exp(-dt * pull)) } else if (g.home === "lead") g.pos.addScaledVector(to.copy(L).sub(g.pos), 1 - Math.exp(-dt * 6))
     if (dt > 0) g.vel.lerp(old.sub(g.pos).divideScalar(-dt), Math.min(1, dt * 2))
     g.show = clamp(g.show + (gone ? -dt / 5 : dt / (g.home === "field" ? 7 : 4))); if (gone && g.show <= 0) { g.state = "gone"; g.slot.guest = null; g.slot.crowd.begin(); g.slot.crowd.end(); return }
     // the company: its circles, added up here
