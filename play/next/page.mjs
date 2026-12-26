@@ -31,6 +31,8 @@ function press(button, act) {
   button.addEventListener("click", e => { if (owed && e.detail && e.timeStamp - lifted < 3000) owed = false; else act(); });
   return button;
 }
+// The list may come up under a finger that has just lifted from All games. That click opens nothing.
+list.addEventListener("click", e => { if (owed && e.detail && e.timeStamp - lifted < 3000) { owed = false; e.preventDefault(); e.stopPropagation(); } }, true);
 function open(id, seen) {
   list.hidden = true; stage.hidden = nav.hidden = false;
   desk.open(id, page(), seen); frame?.remove(); const { name, folder } = GAMES[id]; document.title = name;
