@@ -2,8 +2,8 @@
 //
 // Nobody should meet all of them on the first evening, nor one of them twice in the same dress. So this file keeps four rules:
 //   one at most in a song, at a moment that it likes, never while a wonder holds the picture
-//   a new one only when it is time: the listener knows one from the first day, and one more for each two days of coming, or forty songs. The shelf
-//   may grow by thirty in a night: they are still met one by one, with other songs between
+//   a new one only when it is time: the listener knows one from the first day, and one more for each two days of coming, or forty songs. When
+//   the shelf is long, each thirteen songs, so that one evening has something new too. Thirty on it still last a month, one by one
 //   each stays away for some time after it was here, and what is rare stays away for months (REST)
 //   whoever comes back comes in another skin or with other company than before, as long as the shelf knows one
 // What was met is in the journal (almanac.js) as "kit-peel", and "kit-peel-in-knot" or "kit-peel-by-fans" for the way it was dressed.
@@ -17,7 +17,7 @@ const word = (id, o = {}) => "kit-" + id + (o.skin ? "-in-" + o.skin : "") + (o.
 /** Who comes in this song: [id, {skin, company}], or null. Pure: the same shelf and journal give the same guest. */
 export function guestOf(shelf, almanac) {
   const bodies = shelf.filter(x => x.kind !== "material"), known = bodies.filter(x => almanac.met.has(word(x.id))).length
-  const more = known < 1 + Math.floor((Math.max(1, almanac.days) - 1) / 2) + Math.floor(almanac.songs / 40) && almanac.ago("kit-new") >= GAP
+  const more = known < 1 + Math.floor((Math.max(1, almanac.days) - 1) / 2) + Math.floor(almanac.songs / (bodies.length < 12 ? 40 : 13)) && almanac.ago("kit-new") >= GAP
   const one = almanac.pick(bodies.map(x => ({...REST[x.rare], name: word(x.id), x})), "guest", r => almanac.met.has(r.name) ? almanac.ago(r.name) >= r.rest : more)?.x; if (!one) return null
   if (!almanac.met.has(word(one.id))) return [one.id, {}] // the first time as it was meant
   const skins = shelf.filter(x => goes(one, x, "skin")).map(x => ({skin: x.id})), friends = shelf.filter(x => goes(one, x, "company")).map(x => ({company: x.id})), worn = [{}, ...skins, ...friends].map(o => ({name: word(one.id, o) + (o.skin || o.company ? "" : "-bare"), o}))
