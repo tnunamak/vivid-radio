@@ -872,12 +872,31 @@ test("a saved reduction already compared with full detail stays put until the ph
   }
   const first = createPace({phone: true})
   play(first, 42); assert.equal(first.scale, .5)
-  fits.keep(store, first.scale, 1000, 0, first.steady, first.confirmed)
-  const scale = fits.read(store, 2000), next = createPace({phone: true, scale, confirmed: fits.confirmed(store, scale)})
+  fits.keep(store, first.scale, 1000, 0, first.steady, first.comparedMs)
+  assert.equal(fits.comparedMs(store, .5), 21)
+  const scale = fits.read(store, 2000), next = createPace({phone: true, scale, comparedMs: fits.comparedMs(store, scale)})
   assert.ok(play(next, 42) <= .625, "no second full-size trial on a phone that still struggles")
   play(next, 10); assert.equal(next.scale, 1)
   fits.keep(store, .5, 1000)
-  assert.equal(fits.confirmed(store, .5), false, "a legacy size still gets a comparison")
+  assert.equal(fits.comparedMs(store, .5), 0, "a legacy size still gets a comparison")
+})
+
+test("a saved reduction gives back detail after a sustained drop in cost, even above one refresh", () => {
+  const run = load => {
+    const pace = createPace({phone: true, scale: .5, comparedMs: 21}), full = []
+    for (let t = 0; t < 160000; t += 50) {
+      const cost = t < 30000 ? 42 * pace.scale : load(pace.scale, t)
+      if (pace.picture(50, cost) === "size" && pace.scale === 1 && pace.trying) full.push(t)
+    }
+    return {scale: pace.scale, full}
+  }
+  const cool = run(() => 18)
+  assert.equal(cool.scale, 1, "both sizes now cost 18 ms")
+  assert.ok(cool.full[0] >= 39000 && cool.full[0] < 60000, JSON.stringify(cool))
+  const still = run((s, t) => (t < 80000 ? 36 : 30) * s)
+  assert.equal(still.scale, .5)
+  assert.ok(still.full.length >= 2 && still.full[1] - still.full[0] >= 60000, JSON.stringify(still))
+  assert.deepEqual(run((s, t) => t < 35000 ? 18 : 42 * s).full, [], "one short quiet shot proves nothing")
 })
 
 test("a size trial has to beat the scene on both sides, even when the scene changes during the trial", () => {

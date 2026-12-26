@@ -1,12 +1,12 @@
 // A faster scene can look like a faster size. Put the old size back for a second reading
 // and require the trial to beat both neighbours. The page only saves a confirmed result.
-function fitPicture({scale, steady, confirmed, least, soft, smooth, slow, rest}) {
-  let trial = null, idle = 0, misses = 0, saved = scale < 1 && !confirmed, strained = 0
+function fitPicture({scale, steady, comparedMs, least, soft, smooth, slow, rest}) {
+  let trial = null, idle = 0, misses = 0, cool = 0, strained = 0
   const change = to => { if (to === scale) return ""; scale = to; return "size" }
   const smaller = () => Math.max(least, scale * .6)
   return {
-    get scale() { return scale }, get steady() { return steady }, get confirmed() { return scale < 1 && !saved }, get trying() { return !!trial },
-    cancel() { if (!trial) return false; const original = trial.original; trial = null; return !!change(original) },
+    get scale() { return scale }, get steady() { return steady }, get comparedMs() { return scale < 1 ? comparedMs : 0 }, get trying() { return !!trial },
+    cancel() { cool = strained = 0; if (!trial) return false; const original = trial.original; trial = null; return !!change(original) },
     judge(card, late, passed) {
       if (trial) {
         if (!trial.sample) {
@@ -19,9 +19,9 @@ function fitPicture({scale, steady, confirmed, least, soft, smooth, slow, rest})
         const down = size < scale, best = Math.min(before, card)
         // An older page may have saved an untested size. Compare it once
         // with full detail, requiring the same saving as a new reduction.
-        const up = saved ? best / .92 : best * 1.03
-        if (!down) saved = false
+        const up = comparedMs ? best * 1.03 : best / .92
         if (down ? sample < best * .92 : sample <= Math.max(smooth, up)) {
+          comparedMs = down && (scale === 1 || comparedMs) ? sample : 0
           steady = false; misses = 0; idle = rest
           return change(size)
         }
@@ -29,7 +29,8 @@ function fitPicture({scale, steady, confirmed, least, soft, smooth, slow, rest})
         // helps. A failed attempt to go further says nothing about the original gain.
         if (down && scale < 1) soft = scale
         if (down && scale === 1 && (steady || ++misses >= 2)) { steady = true; idle = 60000; return "" }
-        idle = rest * (down ? 1 : 4)
+        if (!down) comparedMs = best
+        idle = down ? rest : 60000
         return ""
       }
       // Even a device that normally gains nothing can get hot. Retry at
@@ -40,12 +41,16 @@ function fitPicture({scale, steady, confirmed, least, soft, smooth, slow, rest})
         if (!late || card <= slow && strained < 10000) return ""
       }
       if (idle > 0 && (steady || card <= slow)) return ""
+      // The comparison time doubles as proof that this size already won.
+      // A quieter scene can make full detail affordable again even if both
+      // pictures still cost more than a refresh. Wait out short quiet shots.
+      cool = scale < 1 && (card < smooth * .8 || card < comparedMs * .9) ? cool + passed : 0
       let to = scale
       if (late && card > slow && scale > least) to = smaller()
-      else if (scale < 1 && (card < smooth * .8 || saved && scale <= soft)) to = 1
+      else if (scale < 1 && (cool >= 10000 || !comparedMs && scale <= soft)) to = 1
       else if (late && card > smooth && scale > soft) to = Math.max(soft, scale * Math.min(.625, smooth / card))
       if (to === scale) return ""
-      trial = {original: scale, before: card}
+      cool = 0; trial = {original: scale, before: card}
       return change(to)
     },
   }
@@ -55,7 +60,7 @@ function fitPicture({scale, steady, confirmed, least, soft, smooth, slow, rest})
  * as soon as a slow one. Another size costs one picture, so it is tried: a smaller one stays only if the card gains by it, a larger one only
  * if the card does not notice. Many phones are slow for other reasons than the number of dots, and a coarse picture would be given for nothing.
  * Two failed cuts leave a full picture in place unless the device becomes badly overloaded. */
-export function createPace({phone = false, scale = 1, steady = false, confirmed = false, least = .3, soft = .5, settle = 3000, window = 2500, smooth = 15, slow = 70, hopeless = 160, rest = 8000} = {}) {
+export function createPace({phone = false, scale = 1, steady = false, comparedMs = 0, least = .3, soft = .5, settle = 3000, window = 2500, smooth = 15, slow = 70, hopeless = 160, rest = 8000} = {}) {
   // One observation per picture, including opening. A card that waited for the screen can report a whole refresh for
   // a picture that came on time. Use the gap to judge lateness, and the card to compare two sizes when one is tried.
   const most = phone ? 16 : 48
@@ -65,7 +70,7 @@ export function createPace({phone = false, scale = 1, steady = false, confirmed 
   let screen = 1000 / 60; const beats = []
   const uploadBytes = 300000
   let uploadRoom = uploadBytes, uploaded = 0
-  const fit = fitPicture({scale, steady, confirmed, least, soft, smooth, slow, rest})
+  const fit = fitPicture({scale, steady, comparedMs, least, soft, smooth, slow, rest})
   let wait = settle, time = 0, drawing = 0, count = 0, samples = 0, mean = 0, bad = 0, last = 0
   return {
     // A picture owes the viewer fresh shadows. Scenery joins in bounded amounts, and the far learns how much
@@ -107,7 +112,7 @@ export function createPace({phone = false, scale = 1, steady = false, confirmed 
       if (action) wait = 500 // let old-size fences clear
       return action
     },
-    get scale() { return fit.scale }, get trying() { return fit.trying }, get steady() { return fit.steady }, get confirmed() { return fit.confirmed }, get mean() { return mean }, get card() { return last },
+    get scale() { return fit.scale }, get trying() { return fit.trying }, get steady() { return fit.steady }, get comparedMs() { return fit.comparedMs }, get mean() { return mean }, get card() { return last },
     rest() { time = drawing = count = samples = late = 0; wait = settle; return fit.cancel() }, // the page was hidden: what was measured says nothing
   }
 }
