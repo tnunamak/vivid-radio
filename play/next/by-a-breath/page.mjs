@@ -15,7 +15,7 @@ speaker.setAttribute("aria-pressed", String(!muted));
 const drawSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
 const first = ask.has("seed") && Number.isInteger(+ask.get("seed")) ? Number(ask.get("seed")) | 0 : drawSeed();
 let game = race(first), owner = null, time = 0, elapsed = 0, ending = 0, previous = null;
-let draw, gl, scale = 1, lost = false, resizing = false;
+let draw, gl, scale = 1, lost = false, resizing = false, still = false;
 let asleep = document.hidden;
 const arrows = new Set();
 
@@ -32,6 +32,7 @@ function build() {
     if (!gl) throw new Error("WebGL 2 is unavailable");
     draw = ocean(gl);
     problem.hidden = true;
+    still = false;
     lost = false;
     previous = null;
     size();
@@ -57,6 +58,7 @@ function reset(seed) {
   previous = null;
   budget.clear();
   result.className = "";
+  still = false;
 }
 function ready() { if (!muted) sound.ready(); }
 function soundSwitch() {
@@ -145,7 +147,7 @@ function announce(s) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  if (lost || asleep) return;
+  if (lost || asleep || (still && !resizing)) return;
   if (resizing) size();
   const dt = previous === null ? 0 : Math.max(0, Math.min((now - previous) / 1000, .1));
   previous = now;
@@ -164,6 +166,8 @@ function frame(now) {
   const f = game.look(game.s, canvas.width, canvas.height, time, ending, calm);
   f.detail = budget.detail;
   draw(f, game.s);
+  if (f.replay && result.className === "shown") result.className = "shown replay";
+  still = f.still;
   if (!canvas.className) canvas.className = "ready";
   if (!muted) sound.follow(game.s, f);
   // Under sustained load keep drawing at the display rate. Only the sea's
@@ -173,5 +177,5 @@ function frame(now) {
 
 build();
 if (!muted) sound.prepare();
-requestAnimationFrame(frame);
-globalThis.playing = { get s() { return game.s; }, get log() { return game.log; }, sound, get muted() { return muted; } };
+frame(performance.now());
+if (!lost) globalThis.playing = { get s() { return game.s; }, get log() { return game.log; }, sound, get muted() { return muted; } };

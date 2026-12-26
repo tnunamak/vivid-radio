@@ -64,6 +64,7 @@ export function ocean(gl) {
   const rings = racetrack(gl), trace = streams(gl), finish = burst(gl), forest = kelp(gl);
   const line = jet(gl), dent = contact(gl), depth = sounding(gl);
   return (f, s) => {
+    s = f.replay ?? s;
     back.begin(f.w, f.tall);
     sky(f, s);
     forest(f, s);

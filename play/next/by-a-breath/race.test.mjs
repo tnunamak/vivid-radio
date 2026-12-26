@@ -94,3 +94,46 @@ test("a whale has two separated flukes, two long fins and no invalid triangles",
   }
   assert.ok(min[2] < min[1] && min[1] < min[0] && max[2] > max[1] && max[1] > max[0]);
 });
+
+test("the last exchange plays back from the race, then holds both rings over the score", () => {
+  const game = race(918876855), { s } = game;
+  const tape = [];
+  game.send("d", 200, 470);
+  game.send("u", 200, 470);
+  let change = 0;
+  while (!s.over && s.tick < 12000) {
+    game.tick();
+    tape[s.tick] = s.rings.slice(0, 2).map(r => [r.h, r.x, r.r, r.a]);
+    if (s.events.some(e => e.kind === "through" || e.kind === "beside")) change = s.tick;
+  }
+  assert.ok(s.over);
+  const settled = structuredClone(s), log = structuredClone(game.log);
+  const at = (end, calm = false) => game.look(s, 448, 819, s.tick / 120 + end, end, calm);
+  const first = at(.1), second = at(1.9);
+  assert.equal(first.splashes[0].side, s.winner);
+  assert.ok(first.end > 0 && first.end < .05);
+  assert.equal(second.splashes.length, 2);
+  let last = 0;
+  const seen = new Set();
+  for (let i = 0; i < 550; i++) {
+    const f = at(2.55 + i / 60), r = f.replay;
+    assert.ok(r.tick >= last && r.tick <= s.tick);
+    assert.deepEqual(r.rings.slice(0, 2).map(a => [a.h, a.x, a.r, a.a]), tape[r.tick]);
+    last = r.tick;
+    seen.add(last);
+    if (f.still) break;
+  }
+  assert.ok(seen.size > 120 && last === s.tick);
+  assert.ok(change > 0);
+  if (s.tick - change < 384) assert.ok(seen.has(change));
+  const held = at(18);
+  assert.ok(held.still && held.rings.every(r => r.glass > .9));
+  assert.equal(held.first.side, s.winner);
+  assert.equal(at(22).time, held.time);
+  const quiet = at(7, true);
+  assert.ok(!quiet.replay && quiet.still);
+  game.send("d", 270, 330);
+  game.tick();
+  assert.deepEqual(s, settled);
+  assert.deepEqual(game.log, log);
+});

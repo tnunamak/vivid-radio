@@ -1,6 +1,6 @@
 // The last frame of the race is immutable. Carry the trailing ring the
-// rest of the way for the picture, at its last speed, then let both rims
-// spread along the surface. Nothing here overrides a photo finish.
+// rest of the way for the picture, then let both rims spread along the
+// surface. Compress long waits only once the winner has touched.
 import { clamp, mix } from "../../kit/run.mjs";
 import { program, space, grid } from "./gl.mjs";
 import { project } from "./camera.mjs";
@@ -15,13 +15,13 @@ export function arrival(f, s) {
     const original = s.rings[i], r = f.rings[i];
     const gap = !s.over ? Math.max(0, s.height - original.h) : i === s.winner || s.winner === -1 ? 0 : s.finish.margin;
     const speed = Math.max(.83, original.dh);
-    const when = gap / speed;
+    const when = s.over ? Math.min(.58, gap / speed) : gap / speed;
     const age = s.over ? f.end - when : -when;
     const from = Math.min(1.5, Math.max(0, age));
     const lift = Math.min(f.end, when);
     const flat = ease(sat(from / .29));
     const clear = ease(sat((from - .035) / .55));
-    const strength = s.winner === -1 || s.winner === i ? 1 : .42;
+    const strength = s.winner === -1 || s.winner === i ? 1 : .65;
     const drift = original.dx * Math.min(.42, lift);
     // At long separation the camera has foreshortened the rival's
     // distance. Let the last visible gap close at the same fraction.
@@ -32,7 +32,7 @@ export function arrival(f, s) {
       r: r.r * (1 + .16 * clear) + from * .23,
       a: r.a * (1 - flat),
       spill: clear, contact: age, width: r.r,
-      glass: (1 - clear) * (1 - ease(sat((f.end - .64) / 1.2))),
+      glass: 1 - clear,
     };
     f.rings[i] = side;
     const place = project(f, side.x, level, 0);
@@ -49,7 +49,7 @@ const collision = `
 uniform vec4 impact; // centre, initial radius, age
 uniform vec4 spray;  // strength, side, speed, strip index
 vec3 ice = vec3(.21,.79,.93);
-vec3 hot = vec3(1.,.35,.10);
+vec3 hot = vec3(1.,.14,.046);
 float hash(float x) {
   vec3 f=fract(vec3(x)*vec3(.1013,.11369,.13787));
   f+=dot(f,f.yzx+19.19);
@@ -156,7 +156,7 @@ void main() {
   float shadow = smoothstep(-.26,.05,height)+down*.77;
   float lifeSpan = (1.-smoothstep(.18+.24*b,.98+.54*g,t))*sat(shadow);
   lifeSpan*=smoothstep(.0,.066,t)*spray.x;
-  vec3 paint = mix(face(1.-.75*e),vec3(1.,.91,.69),c*c);
+  vec3 paint = mix(face(1.-.23*e),vec3(1.,.91,.69),c*c*.72);
   tint=vec4(paint,lifeSpan);
   local=vec3(xy,b);
   lens=vec3(sin(spin),cos(spin),g);
