@@ -8,6 +8,9 @@ export const HOUSE = [
   [[0, 0, 0], [17, .1, -.2], [43, 2.2, -1.25], [61, 3.9, -.8], [78, 4, 0]],
 ];
 
+// When the opening arm reaches its limit before the player moves,
+// the house answers with the same gesture after one held beat.
+export const patient = [[0, 0, 0], [12, -.18, 0], [23, -.18, 0], ...HOUSE[0].map(([t, x, y]) => [t + 32, x, y])];
 export const handOf = b => b.hand ?? b.tape ?? HOUSE[b.silk];
 
 // At first tension the saved axis points from the other diver to us.

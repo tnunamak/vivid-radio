@@ -2,7 +2,7 @@
 // The clock of a hand is real time. The divers fall in three-quarter time.
 import { Math } from "../../kit/maths.mjs";
 import { random, clamp } from "../../kit/run.mjs";
-import { handOf, remember, stroke } from "./hands.mjs";
+import { handOf, remember, stroke, patient } from "./hands.mjs";
 import { recordings } from "./house.mjs";
 import { K, wrap, approach, inMoon, course, canMeet } from "./meeting.mjs";
 import { bySpeed, crossings, nextStroke } from "./rival.mjs";
@@ -202,6 +202,7 @@ function swing(s, p, b, actor = s) {
   g.effort = 0;
   if (g.loaded < 0) {
     if (!g.pull && length < K.arm - .005) return;
+    if (!g.pull && s.crew && actor === s && s.catches === 1 && b.id === 1) b.tape = patient;
     g.loaded = s.tick;
     g.x = x; g.y = y;
     g.nx = length ? -x / length : 0;

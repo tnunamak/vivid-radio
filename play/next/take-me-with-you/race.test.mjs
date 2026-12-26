@@ -7,6 +7,23 @@ import { approach, inMoon, K, step, start, wrap } from "./rules.mjs";
 const race = (seed, level = 1) => start(seed, { level, shared: true });
 const tap = [["d", 165, 450], ["u", 165, 450]];
 
+test("the opening partner leaves room for a first sweep after a slow look", () => {
+  function flight(delay, pull) {
+    const s = race(917);
+    step(s, [["d", 200, 350]]);
+    while (s.tick < delay + 55) {
+      const a = Math.max(0, Math.min(1, (s.tick - delay) / 24));
+      step(s, [["m", 200 + pull * 22 * a, 350 + pull * 110 * a]]);
+    }
+    const p = s.bodies[0];
+    return p.y + Math.max(0, p.vy) ** 2 / (2 * K.gravity);
+  }
+  for (const delay of [30, 50]) {
+    assert.ok(flight(delay, 1) > 14);
+    assert.ok(flight(delay, 0) < 9);
+  }
+});
+
 test("the first race has one pair to beat, then three teams share the water", () => {
   for (const [level, count] of [[1, 1], [8, 2], [18, 3]]) {
     const s = race(13, level);
