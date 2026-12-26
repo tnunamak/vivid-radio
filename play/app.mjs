@@ -89,10 +89,11 @@ async function rehearse(game) {
 }
 
 // Everything a button does passes through here, and the page is then redrawn from the desk.
-// A game that was opened from the page of the newer ones leads back there.
+// A game that was opened from the page of the newer ones leads back there, and leaves no step of
+// its own behind for the Back button.
 const alone = !inside && new URLSearchParams(location.search).has("alone");
-function go(name, more, { push = !inside } = {}) {
-  if (alone && name === "home") return void location.assign("./");
+function go(name, more, { push = !inside && !alone } = {}) {
+  if (alone && name === "home") return void (history.length > 1 && document.referrer === new URL("./", location.href).href ? history.back() : location.replace("./"));
   const was = desk.screen, tall = document.documentElement.scrollHeight - innerHeight, seen = was === "home" && name === "open" ? Math.round(clamp(tall > 0 ? scrollY / tall : 1, 0, 1) * 100) / 100 : undefined; let answer; try { answer = desk.do(name, more); } catch { recorder?.see(desk, name, more, true); return; } recorder?.see(desk, name, { ...more, seen });
   if (name === "choose") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", "#choose"); asked = performance.now(); scrollTo(0, 0); }
   if (name === "open" || name === "next") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", desk.turn ? "#choose" : "#" + desk.game.id); rung = null; rehearse(desk.game); look3(desk.game); scrollTo(0, 0); }
