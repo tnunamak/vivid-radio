@@ -4,6 +4,7 @@
 import { W, H, TAU, clamp } from "../../kit/run.mjs";
 import { N } from "./rules.mjs";
 import { programs, rows } from "./gl.mjs";
+import { createPace } from "./pace.mjs";
 import { strand, trace, MOST } from "./ribbon.mjs";
 import * as lagoon from "./lagoon.mjs";
 import { wake, shine, spill } from "./wash.mjs";
@@ -19,6 +20,7 @@ const soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (
 const spin = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export const lampX = (side, i) => side ? W - 17 - i * 7.7 : 17 + i * 7.7;
+export const WAY = 92; // How long the finger's hint is.
 const lampY = i => 59 + 2.5 * Math.sin(i * .16);
 
 export function createScene(canvas, paper) {
@@ -36,7 +38,8 @@ export function createScene(canvas, paper) {
   const face = new Float32Array(FISH), silver = new Float32Array(FISH), known = new Uint8Array(FISH);
   let edges = 0, corners = 0, fishes = 0, signs_ = 0, letters = 0, swimmers = 0, areas = 0;
   let land, waves, glow, map, page, cuts, digit, match = null, stolen = false, painted = false;
-  let tier = 0, slow = 0, wanted = 1;
+  let tier = 0, wanted = 1, ask = false, asking = null, since = 0;
+  const pace = createPace(), spot = { x: 165, y: 622 };
 
   function texture(w, h, wrap, small) {
     const id = gl.createTexture();
@@ -55,9 +58,9 @@ export function createScene(canvas, paper) {
     return frame;
   }
   function paint() {
-    land = texture(...LAND, gl.CLAMP_TO_EDGE, gl.LINEAR);
+    land = texture(LAND[0], LAND[1], gl.CLAMP_TO_EDGE, gl.LINEAR);
     waves = texture(WAVES, WAVES, gl.REPEAT, gl.LINEAR_MIPMAP_LINEAR);
-    glow = texture(...MAP, gl.CLAMP_TO_EDGE, gl.LINEAR);
+    glow = texture(MAP[0], MAP[1], gl.CLAMP_TO_EDGE, gl.LINEAR);
     gl.disable(gl.BLEND);
     gl.bindVertexArray(empty);
     for (const [name, id, w, h] of [["land", land, ...LAND], ["waves", waves, WAVES, WAVES]]) {
@@ -297,6 +300,7 @@ export function createScene(canvas, paper) {
         if (e.side === side && e.catch?.length) { fresh = e.catch.length; age = clock - e.at; }
       }
       const score = s.score[side], hit = 1 - soft(.1, .7, age);
+      number(score, (side ? W - 34 : 34) + 1, 35.5, 27 + 7 * hit, 3, .8, false);
       number(score, side ? W - 34 : 34, 34, 27 + 7 * hit, side, 1, false);
       for (let i = 0; i < N.goal; i++) {
         const j = i - (score - fresh), due = age - SHUT - .022 * j - HOME;
@@ -306,20 +310,32 @@ export function createScene(canvas, paper) {
     }
   }
 
+  // The finger shows its way where no little fish is.
+  function clearing(s) {
+    let best = Infinity;
+    for (let y = 588; y <= 690; y += 6) for (let x = 34; x <= 250; x += 8) {
+      let cost = Math.abs(x - 120) * .02 + (y - 588) * .01;
+      for (let i = 0; i < s.fish.length; i++) {
+        const f = s.fish[i], dx = Math.max(x - f.x, 0, f.x - x - WAY), dy = Math.abs(f.y - y);
+        cost += Math.max(0, 1 - Math.hypot(dx, dy) / 32) * 50;
+      }
+      if (cost < best) { best = cost; spot.x = x; spot.y = y; }
+    }
+  }
   function opening(s, t) {
     const n = s.needles[0], p = t * .62 % 1, go = soft(.08, .8, p) * 74, show = Math.sin(p * Math.PI);
     area(n.wake, 1, 0, 0, 0, .26 + .5 * soft(.42, .62, p) * (1 - soft(.75, 1, p)), 0, 0);
     creature(n.x + go, n.y + go * .1, null, .1, 0, .62 * show, t * 14, 1);
     for (let i = 0; i < 3; i++) put(ARROW, n.x + 50 + i * 17, n.y + 5, 9, .1, 0, .35 + .65 * soft(.35, 0, Math.abs(p * 1.6 - .25 - i * .2)), 0);
-    put(TOUCH, 165 + go, 622, 19 - 3 * soft(0, .1, p) * (1 - soft(.8, .95, p)), 0, 2, .35 + .65 * show, 0);
-    for (let i = 0; i < 3; i++) put(ARROW, 268 + i * 17, 622, 9, 0, 2, .3 + .5 * show, 0);
+    for (let i = 0; i < 3; i++) put(ARROW, spot.x + 52 + i * 17, spot.y, 9, 0, 2, .25 + .45 * show, 0);
+    put(TOUCH, spot.x + go, spot.y, 17 - 3 * soft(0, .1, p) * (1 - soft(.8, .95, p)), 0, 2, .45 + .55 * show, 0);
   }
 
   function gatherAll(s, look, dt) {
     const { clock, calm, effects, hints } = look, t = calm ? 0 : clock;
     edges = corners = fishes = signs_ = letters = swimmers = areas = 0;
     loose();
-    if (match !== s) { match = s; known.fill(0); }
+    if (match !== s) { match = s; known.fill(0); clearing(s); }
     look.near = -1;
     let least = Infinity;
     for (let i = 0; i < hints.length; i++) if (hints[i]) {
@@ -341,6 +357,7 @@ export function createScene(canvas, paper) {
     if (s.pearl) put(KNOT, s.pearl.x, s.pearl.y, 27, t, 2, 1, 0);
     const n = s.needles[0];
     if (!look.started || !s.score[0] && s.t < 3 && Math.hypot(n.x - 166, n.y - 456) < 34) opening(s, calm ? .9 : t);
+    put(SPARK, 211, 82, 15 + 1.2 * Math.sin(t * 5.1) + .8 * Math.sin(t * 8.3), 0, 2, .85, 0); // The lantern of the boat.
     shore(s, effects, clock);
     if (s.over) for (let i = 0; i < effects.length; i++) if (effects[i].kind === "end") {
       const show = soft(.65, .8, clock - effects[i].at), y = s.needles[s.winner ?? 0].y > H / 2 ? 216 : 545, side = s.winner ?? 2;
@@ -370,7 +387,7 @@ export function createScene(canvas, paper) {
   // that a tight curl is no brighter than a straight wake.
   function shining(t) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, map);
-    gl.viewport(0, 0, ...MAP);
+    gl.viewport(0, 0, MAP[0], MAP[1]);
     gl.clearColor(0, 0, 0, 0); gl.clearStencil(0); gl.stencilMask(1);
     gl.colorMask(true, true, true, true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
@@ -398,6 +415,15 @@ export function createScene(canvas, paper) {
     rivals(2, 1);
   }
 
+  function answer() {
+    if (!asking) return;
+    const done = gl.getSyncParameter(asking, gl.SYNC_STATUS) === gl.SIGNALED;
+    // An alarm that rang late can only prove that the card was busy.
+    if (!done || performance.now() - since < 19) pace.answer(done);
+    gl.deleteSync(asking);
+    asking = null;
+  }
+
   return {
     // False while the browser still compiles.
     ready() {
@@ -411,11 +437,11 @@ export function createScene(canvas, paper) {
       canvas.height = Math.round(H * fine);
     },
     get tier() { return tier; },
-    // A phone that can't keep up gets fewer dots, never fewer pictures.
-    pace(dt) {
-      if (dt > .25 || tier === FINEST.length - 1) return;
-      slow = clamp(slow + (dt > 1 / 45 ? dt : -dt * .7), 0, 9);
-      if (slow > 1.2) { slow = 0; tier++; this.fit(wanted); }
+    get spot() { return spot; },
+    pace(gap) {
+      if (tier === FINEST.length - 1) return;
+      ask = pace.note(gap) && !asking;
+      if (pace.drop()) { tier++; this.fit(wanted); }
     },
     draw(s, look, dt) {
       const t = look.calm ? 0 : look.clock % 3600, px = W / canvas.width;
@@ -431,6 +457,9 @@ export function createScene(canvas, paper) {
       bind(0, land); bind(1, waves); bind(2, glow);
       let p = inks.use("water");
       inks.texture(p, "land", 0); inks.texture(p, "waves", 1); inks.texture(p, "glow", 2); inks.set(p, "t", t);
+      // One slow visit now and then, up one side of the lagoon, then the other.
+      const pass = look.calm ? 2 : t % 46 / 19, turn = Math.floor(t / 46) % 2 ? -1 : 1;
+      inks.set(p, "ray", pass > 1 ? -999 : 200 + turn * (340 * pass - 290 - 24 * Math.sin(pass * 5)), 690 - 640 * pass, .47 * turn, -.88);
       gl.bindVertexArray(empty);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -448,6 +477,12 @@ export function createScene(canvas, paper) {
       inks.texture(inks.use("letter"), "sheet", 0);
       words.bind();
       if (letters) gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, letters);
+      if (ask) {
+        ask = false; since = performance.now();
+        asking = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        setTimeout(answer, 14);
+      }
     },
   };
 }

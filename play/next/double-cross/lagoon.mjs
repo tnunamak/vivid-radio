@@ -18,14 +18,44 @@ float cloud(vec2 p, float wrap) {
 
 const land = [whole, pool + noise + `
 in vec2 p; out vec4 color;
-// How far the water is from the shore. Nobody can swim within 12 units.
-float shore(vec2 p) {
-  float wild = cloud(p*.013+7., 512.)*46.+cloud(p*.06, 512.)*14.;
-  float top = p.y-96.+wild*.42, foot = 708.-p.y+wild*.5;
-  float side = min(p.x, 400.-p.x)-14.+wild*.34;
-  // Round corners: a ring of land with the open sea far away.
-  vec2 bend = max(vec2(46.)-vec2(side, min(top, foot)), 0.);
-  return min(min(min(top, foot), side), 46.-length(bend));
+const vec3 ROCKS[12] = vec3[12](vec3(1., 236., 7.), vec3(-1., 251., 5.), vec3(3., 508., 5.), vec3(399., 338., 7.),
+  vec3(397., 352., 4.), vec3(400., 596., 6.), vec3(128., 736., 7.), vec3(143., 743., 4.), vec3(238., 744., 6.),
+  vec3(251., 737., 3.5), vec3(118., 77., 5.), vec3(290., 80., 4.));
+const vec3 PALMS[8] = vec3[8](vec3(10., 70., 25.), vec3(40., 50., 20.), vec3(72., 28., 19.), vec3(392., 66., 26.), vec3(357., 46., 18.),
+  vec3(10., 748., 29.), vec3(389., 744., 31.), vec3(352., 762., 24.));
+const vec2 LONG_ = vec2(.30, 1.); // The sun stands low, beyond the top of the picture.
+float bumps; // Some roughness for every edge, the same for one place.
+// How far the water is from dry land. The match is swum from 12 to 388
+// across and from 95 to 708 down, and there it is always wet.
+float beach(vec2 p) {
+  float top = p.y-75.-8.5*sin(p.x*.021+.6)-3.*sin(p.x*.057+2.)-bumps*4.;
+  float left = distance(p, vec2(-20., 792.))-83.+bumps*4., right = distance(p, vec2(422., 797.))-88.+bumps*4.;
+  return min(top, min(left, right));
+}
+float box(vec2 p, vec2 c, vec2 half_, float turn) {
+  p -= c; p = vec2(p.x*cos(turn)+p.y*sin(turn), p.y*cos(turn)-p.x*sin(turn));
+  vec2 d = abs(p)-half_; return max(d.x, d.y);
+}
+vec4 palms(vec2 p) {
+  vec4 best = vec4(0.);
+  for (int i = 0; i < 8; i++) {
+    vec2 v = p-PALMS[i].xy; float r = length(v)/PALMS[i].z;
+    if (r > 1.05) continue;
+    float n = 9.+float(i%3), a = atan(v.y, v.x)+r*r*.35+float(i)*1.7, f = fract(a*n/6.28318), off = abs(f-.5)*6.28318/n*r;
+    float wide = .27*sqrt(r)*(1.-r*r)+.035, on = smoothstep(wide+.03, wide-.03, off);
+    float comb = .75+.25*sin(r*46.-off*30.), up = clamp(-v.y/PALMS[i].z*.8+.35+(f > .5 ? .22 : -.10), 0., 1.);
+    vec3 leaf = mix(vec3(.030, .070, .095), vec3(.62, .42, .22), up*comb)*(.55+.45*smoothstep(0., .3, r));
+    if (on > .02) best = vec4(mix(best.rgb, leaf, on), max(best.a, on));
+  }
+  return best;
+}
+float shade(vec2 p) {
+  float all = 0.;
+  for (int k = 1; k < 9; k++) {
+    vec2 q = p-LONG_*float(k)*8.;
+    for (int i = 0; i < 8; i++) all = max(all, smoothstep(1., .55, distance(q, PALMS[i].xy)/(PALMS[i].z*(.95-.05*float(k))))*(1.-float(k)*.09));
+  }
+  return all;
 }
 float crown(vec2 p, out vec2 lean) {
   vec2 i = floor(p), best = vec2(9.);
@@ -36,25 +66,69 @@ float crown(vec2 p, out vec2 lean) {
   lean = -best; return length(best);
 }
 void main() {
-  float e = shore(p), soft = cloud(p*.011+3., 512.), fine = cloud(p*.055+40., 512.);
-  float deep = smoothstep(-20., 92., e+(soft-.5)*90.);
-  vec3 sea = mix(vec3(.12, .30, .36), vec3(.030, .115, .205), deep);
-  sea = mix(sea, vec3(.052, .070, .175), smoothstep(.46, .66, soft)*.8);
-  // Ripples of sand, and gardens of coral where it is not too deep.
-  float bars = sin((p.x*.35+p.y*.8+fine*40.)*.42);
-  sea += vec3(.012, .022, .022)*bars*(1.-deep*.85);
-  vec2 lean; float head = crown(p*.052+fine*.7, lean);
-  float garden = smoothstep(.50, .62, cloud(p*.018+90., 512.))*smoothstep(14., 40., e)*(1.-.45*deep);
-  float bush = smoothstep(.52, .30, head+(fine-.5)*.6)*garden;
-  sea = mix(sea, vec3(.07, .075, .17)+vec3(.10, .035, .05)*lean.x, bush*.55);
-  vec3 sand = mix(vec3(.50, .35, .40), vec3(.33, .25, .36), smoothstep(-2., -15., e)+fine*.4);
-  float canopy = crown(p*.105, lean);
-  vec3 trees = mix(vec3(.058, .066, .13), vec3(.30, .17, .24), clamp(lean.x*-.7-lean.y*.9+.25, 0., 1.)*smoothstep(.75, .2, canopy));
-  float wood = smoothstep(-9., -13., e+(fine-.5)*14.);
-  vec3 ground = mix(sand, trees, wood);
-  ground = mix(ground, vec3(.063, .058, .125), smoothstep(40., 6., min(p.y, 760.-p.y)));
-  float wet = smoothstep(-1.2, 1.2, e);
-  color = vec4(mix(ground, sea, wet), wet*(.25+.75*smoothstep(0., 26., e)));
+  float fine = cloud(p*.055+40., 512.), wide = value(p*.0085+5., 512.), other = value(p*.013+30., 512.);
+  bumps = cloud(p*.07+9., 512.)*2.-1.;
+  float e = beach(p), down = p.y/760.;
+  // Large quiet shapes: shallows along the land and over a bank of sand,
+  // open water, and one deep blue hole off the middle.
+  float bank = exp(-pow((p.y-642.-34.*sin(p.x*.010+.5))/40., 2.))*smoothstep(330., 60., p.x)*.42;
+  float foot = smoothstep(696., 752., p.y)*.6;
+  float deep = clamp(smoothstep(-4., 165., e+(wide-.5)*80.)-bank-foot, 0., 1.);
+  vec3 sea = mix(vec3(.20, .47, .47), vec3(.060, .255, .325), smoothstep(0., .42, deep));
+  sea = mix(sea, vec3(.032, .165, .262), smoothstep(.40, 1., deep));
+  float far = length((p-vec2(268., 418.))*vec2(1., .84))+(other-.5)*44.+bumps*3.;
+  sea += vec3(.022, .085, .080)*exp(-pow((far-111.)/17., 2.));
+  sea = mix(sea, mix(vec3(.026, .080, .200), vec3(.020, .038, .130), smoothstep(95., 30., far)), smoothstep(106., 84., far));
+  float shallow = 1.-smoothstep(.10, .55, deep);
+  sea += vec3(.030, .036, .028)*sin((p.x*.25+p.y*.9+fine*46.)*.40)*shallow;
+  vec2 lean; float head = crown(p*.050+fine*.6, lean);
+  float garden = smoothstep(.30, .16, head+(fine-.5)*.7)*smoothstep(.62, .76, value(p*.022+80., 512.))*smoothstep(12., 30., e)*smoothstep(.8, .3, deep);
+  sea = mix(sea, vec3(.10, .12, .20), garden*.7);
+  sea *= mix(vec3(1.10, .98, .96), vec3(.86, .80, 1.02), smoothstep(.12, .95, down));
+
+  float dark = shade(p);
+  vec3 sand = mix(vec3(.80, .59, .47), vec3(.52, .37, .38), smoothstep(-1., -15., e)+(fine-.5)*.5);
+  sand *= p.y > 400. ? vec3(.40, .38, .54) : vec3(1.);
+  sand = mix(sand, sand*vec3(.42, .42, .62), dark);
+  sea = mix(sea, sea*vec3(.26, .32, .50), dark*.9);
+  float canopy = crown(p*.115, lean);
+  vec3 trees = mix(vec3(.028, .042, .085), vec3(.36, .20, .17), clamp(-lean.y*1.5-.05, 0., 1.)*smoothstep(.8, .2, canopy)*smoothstep(10., 60., p.y)*.8);
+  vec3 ground = mix(sand, trees, smoothstep(-11., -15., e+(fine-.5)*13.));
+  float wet = smoothstep(-1.1, 1.1, e);
+  float hold = e;
+  for (int i = 0; i < 12; i++) {
+    vec2 v = p-ROCKS[i].xy; float r = length(v*vec2(.85, 1.1))-ROCKS[i].z*(1.+.35*bumps);
+    float on = smoothstep(1., -1., r);
+    ground = mix(ground, mix(vec3(.085, .070, .125), vec3(.56, .36, .30), clamp(-v.y/ROCKS[i].z*.7+bumps*.35, 0., 1.)), on);
+    wet = min(wet, 1.-on); hold = min(hold, max(r, 0.));
+  }
+  // Two huts with a light on, and a boat at rest in the bay.
+  for (int i = 0; i < 2; i++) {
+    vec2 c = i == 0 ? vec2(118., 27.) : vec2(281., 24.); float turn = i == 0 ? .22 : -.30;
+    float roof = box(p, c, vec2(12., 7.5), turn), ridge = (p.y-c.y)-(p.x-c.x)*tan(turn);
+    ground = mix(ground, ground*.5, smoothstep(5., -2., box(p, c+vec2(3., 6.), vec2(12., 7.5), turn)));
+    ground = mix(ground, (ridge < 0. ? vec3(.40, .25, .22) : vec3(.15, .105, .15))*(.85+.15*sin(p.x*2.4)), smoothstep(.6, -.6, roof));
+    vec2 w = c+vec2(-4.-2.*turn, 10.);
+    ground += vec3(1., .60, .24)*(exp(-dot(p-w, p-w)*.018)*.42+smoothstep(.6, -.6, box(p, w, vec2(2.6, 1.5), turn))*.8);
+  }
+  vec2 b = p-vec2(203., 80.); b = vec2(b.x*.97+b.y*.24, b.y*.97-b.x*.24);
+  float hull = max(abs(b.y)-5.6*(1.-pow(abs(b.x+1.)/17., 2.4)), abs(b.x+1.)-17.);
+  sea = mix(sea, sea*.45, smoothstep(5., -3., hull-3.)*step(-3., b.y));
+  float wood = smoothstep(.7, -.7, hull), inside = smoothstep(.6, -.6, hull+1.9);
+  ground = mix(ground, mix(vec3(.72, .50, .38), vec3(.17, .105, .13)+vec3(.20, .12, .07)*step(abs(abs(b.x)-5.), 1.1), inside), wood);
+  wet = min(wet, 1.-wood);
+  sea += vec3(.80, .42, .16)*exp(-dot(p-vec2(211., 88.), p-vec2(211., 88.))*.004)*.5;
+  // The line that the lamps hang from.
+  float x = p.x < 200. ? p.x : 400.-p.x, rope = 59.+2.5*sin((x-17.)/7.7*.16)-2.2;
+  float line = smoothstep(1., .2, abs(p.y-rope))*step(x, 175.);
+  vec4 leaves = palms(p);
+  vec3 c = mix(ground, sea, wet);
+  c = mix(c, leaves.rgb*(p.y > 400. ? vec3(.62, .66, .9) : vec3(1.)), leaves.a);
+  c = mix(c, vec3(.045, .035, .075), line*.8);
+  // Quiet at the very top and bottom, where the numbers and buttons are.
+  c = mix(c, vec3(.063, .059, .125), smoothstep(40., 0., p.y)*.62+smoothstep(26., 0., 760.-p.y)*.94);
+  wet *= 1.-leaves.a;
+  color = vec4(c, wet*(.25+.33*smoothstep(0., 13., hold)+.42*deep));
 }`];
 
 // Slopes of the surface, and the net of light that it throws down.
@@ -76,32 +150,43 @@ void main() {
 }`];
 
 export const water = [whole, pool + `
-uniform sampler2D land, waves, glow; uniform float t;
+uniform sampler2D land, waves, glow; uniform float t; uniform vec4 ray;
 in vec2 p; out vec4 color;
+// A great ray, far below. Its wings beat slowly.
+float wings(vec2 v) {
+  v = vec2(v.x*ray.z+v.y*ray.w, v.y*ray.z-v.x*ray.w);
+  float a = abs(v.y)*(1.+.10*sin(t*1.7));
+  float body = max(v.x-20.+a*.52+a*a*.004, -v.x-17.+a*.02+16.*smoothstep(8., 44., a));
+  return min(max(body, a-50.), max(max(a-1.6, v.x), -v.x-52.));
+}
 void main() {
   vec2 q = vec2(p.x, 760.-p.y)/POOL; // Painted pictures stand on their feet.
   vec4 one = texture(waves, p/210.+t*vec2(.010, .016)), two = texture(waves, p/118.-t*vec2(.017, .009));
-  float open = smoothstep(82., 104., p.y)*smoothstep(722., 702., p.y);
+  float open = smoothstep(84., 104., p.y);
   vec2 slope = (one.rg+two.rg-1.)*open;
-  vec4 low = texture(land, q+slope*.007);
-  vec4 near = texture(glow, q+slope*.004), far = texture(glow, q+vec2(-.030, .026)+slope*.010);
-  float net = (one.b*.5+two.b*.5)*(.35+1.3*one.a), wet = low.a;
+  vec4 low = texture(land, q+slope*.006);
+  vec4 near = texture(glow, q+slope*.004), far = texture(glow, q+vec2(-.022, .032)+slope*.010);
+  float net = (one.b*.5+two.b*.5)*(.35+1.3*one.a), wet = smoothstep(0., .25, low.a), shallow = 1.-smoothstep(.56, .80, low.a);
   vec3 c = low.rgb;
   // On the floor: shadows, the last daylight, and the light of the wakes.
-  c *= 1.-.62*far.a*wet;
-  c += vec3(.020, .032, .038)*net*wet*(1.4-low.a);
+  c *= 1.-.58*smoothstep(8., -10., wings(p-ray.xy+slope*5.))*smoothstep(.58, .74, low.a);
+  c *= 1.-.60*far.a*wet;
+  c += vec3(.085, .088, .075)*net*net*1.6*wet*shallow;
   c += (ICE*far.r*.13+CORAL*far.g*.15)*wet*(.55+1.9*net);
   // In the water and on it.
-  c += (ICE*vec3(.45, .8, 1.)*near.r*near.r*.40+CORAL*vec3(1., .75, .8)*near.g*near.g*.46)*wet;
-  // What is left of the sunset lies on the far slopes of the swell.
-  float far_ = clamp(q.y*1.15-.1+.25*(q.x-.5), 0., 1.);
-  float dusk = smoothstep(-.02, .42, slope.x*.8+slope.y*.6)*far_;
-  c = mix(c, c*vec3(.92, .86, 1.04)+vec3(.075, .022, .050), far_*wet);
-  c += vec3(.42, .16, .20)*dusk*.17*wet;
+  c += (ICE*vec3(.45, .8, 1.)*near.r*near.r*.48+CORAL*vec3(1., .75, .8)*near.g*near.g*.52)*wet;
+  // The evening comes from beyond the top: first a warm sheen, then long
+  // broken glints that lie across the light. The middle stays quiet.
+  float sun = clamp((400.-p.y)/310., 0., 1.), aim = (p.x-215.-(p.y-90.)*-.16)/(105.+p.y*.36), beam = exp(-aim*aim);
+  c = mix(c, c*vec3(1.05, .86, .92)+vec3(.25, .090, .070), sun*sun*(.35+.65*beam)*wet*.8);
+  float a = texture(waves, vec2(p.x/300.+t*.006, p.y/44.-t*.020)).a, b = texture(waves, vec2(p.x/125.-t*.011, p.y/21.+t*.017)).a;
+  float need = mix(1.40, 1.0, sun*(.40+.60*beam)), glint = smoothstep(need, need+.24, a+b)*smoothstep(0., .28, sun)*open;
+  c += mix(vec3(.80, .26, .26), vec3(1., .60, .22), sun*sun*beam)*glint*(.26+.62*sun*beam)*wet*(1.-.75*max(near.r, near.g));
   c += mix(vec3(.55, .62, .74), vec3(.85, .5, .5), clamp(near.g-near.r, 0., 1.))*near.b*.30*wet;
-  // The sea breathes on the shore.
-  float foam = smoothstep(.20, .30, low.a+.04*sin(t*.9+p.x*.05))*smoothstep(.62, .32, low.a);
-  c += vec3(.36, .30, .37)*foam*(.35+.65*one.a);
+  // The sea breathes on the shore and round the rocks.
+  float edge = low.a+.035*sin(t*.9+p.x*.045);
+  float foam = smoothstep(.22, .30, edge)*smoothstep(.50, .36, edge)*(.30+1.1*one.a*two.a*2.);
+  c += vec3(.42, .33, .33)*foam*mix(1., .55, q.y < .5 ? 1. : 0.);
   color = vec4(c, 1.);
 }`];
 export const painted = { land, waves };
