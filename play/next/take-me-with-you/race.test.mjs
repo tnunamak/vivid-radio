@@ -8,12 +8,39 @@ import { approach, course, inMoon, K, step, start, throwPath, wrap } from "./rul
 const race = (seed, level = 1) => start(seed, { level, shared: true });
 const tap = [["d", 165, 450], ["u", 165, 450]];
 
+// As after a real throw: Red has a leap of their own for the moon to finish.
+function leaping(s) {
+  const { x, y, vx, vy } = s.bodies[0];
+  s.flight = { x, y, vx, vy, height: y, rows: [] };
+}
+
+test("somebody who only waits is never carried to the deciding hands", () => {
+  for (const [seed, level] of [[7, 2], [972, 6], [6, 18]]) {
+    const s = race(seed, level);
+    step(s, tap);
+    while (!s.over && !s.contest?.goal && s.tick < 12000) step(s);
+    const t = s.contest;
+    assert.ok(t?.goal && !s.flight);
+    const alone = { ...s.bodies[0] }, carried = structuredClone(s);
+    leaping(carried);
+    step(s); step(carried);
+    assert.ok(Math.abs(s.bodies[0].vy - (alone.vy - K.gravity * K.step)) < .5, "Red falls like everybody else");
+    assert.ok(Math.hypot(carried.bodies[0].vx - s.bodies[0].vx, carried.bodies[0].vy - s.bodies[0].vy) > .5);
+    // Pressing a side at the end does not reach up from the sea.
+    while (s.tick < t.at - 30) step(s);
+    step(s, [["d", t.left ? 138 : 262, 420]]);
+    while (!s.over && s.tick < t.at) step(s);
+    assert.ok(!s.events.some(e => e.kind === "save"));
+  }
+});
+
 test("a rival shows a real winning flight, and either wrist can stop it through the last tick", () => {
   const s = race(7, 2);
   step(s, tap);
   while (!s.over && !s.contest?.goal && s.tick < 12000) step(s);
   const t = s.contest;
   assert.ok(t?.goal && t.at - t.since >= 120);
+  leaping(s);
   assert.ok(s.events.some(e => e.kind === "challenge" && e.goal && e.by === t.by));
   while (!inMoon(s, s.bodies[0]) && s.tick < t.at) step(s);
   assert.ok(s.tick < t.at - 30, "Red passes alone through the moon on the way");
@@ -237,6 +264,7 @@ test("Red can keep a faster pair or break away to climb while Gold still goes fo
     Object.assign(a, { x, y: 17, vy: 13, vx: 0 });
   }
   s.focus = partner.id;
+  leaping(s);
   r.plan = { id: b.id, at: 40, since: 1 };
   step(s, [["d", 200, 420]]);
   const t = s.contest;
@@ -558,15 +586,24 @@ test("the first shared races keep their finishes without a last chance at the mo
   assert.equal(match.s.state.winner, 1);
 });
 
-test("a recorded last-tick save against Iris plays through to the same win", async () => {
+test("a recorded throw and save against Iris plays through to the same win", async () => {
   const { game, replay } = await rulesOf("takeme");
-  const log = [[0, "d", 165, 420], [0, "u", 165, 420], [939, "d", 260, 420]];
+  const log = [
+    [0, "d", 200, 350], [52, "m", 199.9, 354.9], [53, "m", 199.7, 359.8], [54, "m", 199.6, 364.7],
+    [55, "m", 199.5, 369.6], [56, "m", 199.3, 374.5], [57, "m", 199.2, 379.4], [58, "m", 199.1, 384.3],
+    [59, "m", 198.9, 389.1], [60, "m", 198.8, 394], [61, "m", 198.6, 398.9], [62, "m", 198.5, 403.8],
+    [63, "m", 198.4, 408.7], [64, "m", 198.2, 413.6], [65, "m", 198.1, 418.5], [66, "m", 198, 423.4],
+    [67, "m", 197.8, 428.3], [68, "m", 197.7, 433.2], [69, "m", 197.6, 438.1], [70, "m", 197.4, 443],
+    [71, "m", 197.3, 447.9], [72, "m", 197.2, 452.8], [73, "m", 197, 457.6], [74, "m", 196.9, 462.5],
+    [75, "m", 196.7, 467.4], [105, "u", 196.7, 467.4], [156, "d", 140, 350], [194, "u", 140, 350],
+    [202, "d", 260, 421],
+  ];
   const tune = { level: 18, shared: 2 };
-  const catchUp = replay(game, { seed: 6, tune, ticks: 940, log });
-  assert.ok(catchUp.s.state.events.some(e => e.kind === "save" && e.age === 167));
-  const won = replay(game, { seed: 6, tune, ticks: 1023, log });
+  const saved = replay(game, { seed: 32, tune, ticks: 203, log });
+  assert.ok(saved.s.state.events.some(e => e.kind === "save"));
+  const won = replay(game, { seed: 32, tune, ticks: 369, log });
   assert.equal(won.s.state.winner, 0);
-  assert.equal(won.record().mark, "48192561");
+  assert.equal(won.record().mark, "abc6079e");
 });
 
 test("a ranked recording from before the shared race keeps its whole finish", async () => {
