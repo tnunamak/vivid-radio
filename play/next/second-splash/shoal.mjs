@@ -44,7 +44,7 @@ export function migration(s, goal = shoal(s)) {
 
 // First crossing of the school, even when both noses enter on this tick.
 // The hand that happens to run first has no priority.
-function crossing(body, before, after) {
+export function crossing(body, before, after) {
   const x = body.px - before.x, y = body.py - before.y;
   const dx = body.x - after.x - x, dy = body.y - after.y - y;
   const c = x * x + y * y - REACH * REACH;

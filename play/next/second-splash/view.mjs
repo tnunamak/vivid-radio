@@ -4,8 +4,7 @@ import { ocean } from "./sea.mjs";
 import { flier } from "./fish.mjs";
 import { shadow } from "./rules.mjs";
 import { fry } from "./fry.mjs";
-
-const object = (geometry, color) => new T.Mesh(geometry, new T.MeshBasicMaterial({ color, side: T.DoubleSide }));
+import { reflection } from "./reflection.mjs";
 
 function lens(camera, kind, x, y, aspect) {
   const [z, track, tangent] = kind === "still" ? [R * .875, 0, 1.5] : [R * .72, .37, 1.82];
@@ -26,12 +25,8 @@ export function createView(canvas, params) {
   const near = new T.Scene();
   near.add(...fish.map(b => b.root));
   renderer.autoClear = false;
-  const dot = object(new T.SphereGeometry(.15, 6, 4), 0xa1daeb);
-  const path = Array.from({ length: 33 }, () => dot.clone());
-  const school = fry();
-  const mark = object(new T.TorusGeometry(1.68, .25, 6, 36), 0xf9ffff);
-  const edge = object(new T.TorusGeometry(1.68, .48, 6, 36), 0x092237);
-  scene.add(sea.mesh, ...path, school.group, mark, edge);
+  const school = fry(), light = reflection();
+  scene.add(sea.mesh, school.group, light.group);
   let x, y;
   function size() {
     renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
@@ -55,15 +50,9 @@ export function createView(canvas, params) {
       lens(camera, kind, x, y, aspect);
       sea.draw(s, time, renderer, camera);
       fish.forEach((b, i) => b.draw(s.players[i], s.tick, time, camera, aspect));
-      school.draw(s, time);
       const aim = shadow(s);
-      mark.position.set(aim.x, -aim.y, 1.08);
-      edge.position.set(aim.x, -aim.y, .7);
-      for (const [i, d] of path.entries()) {
-        const p = aim.dots[i];
-        d.visible = !!p && !!f.hand;
-        if (d.visible) d.position.set(p.x, -p.y, 0);
-      }
+      school.draw(s, time, aim.pass);
+      light.draw(f, aim, time, renderer.getPixelRatio());
       renderer.clear();
       renderer.render(scene, camera);
       renderer.clearDepth();

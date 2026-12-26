@@ -4,7 +4,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { STEP, clamp, random, tenth } from "../../kit/run.mjs";
 import { R, C, LIFE, angle, point, water, wrap } from "./water.mjs";
-import { grounds, shoal, scatter } from "./shoal.mjs";
+import { grounds, shoal, scatter, crossing, migration } from "./shoal.mjs";
 import { mind, rival } from "./rival.mjs";
 
 export const K = Object.freeze({
@@ -136,26 +136,39 @@ function fly(s, f, i) {
   if (s.tick - f.since > 8 && Math.hypot(f.x, f.y) >= R - K.depth - water(s, f.a).height) board(s, f, i);
 }
 
+function move(s, f, i) {
+  f.px = f.x; f.py = f.y;
+  if (!f.wet) fly(s, f, i);
+  if (f.wet) ride(s, f, i);
+  if (f.hand?.lift) f.hand = null;
+}
+
 // Cast the shadow with the very same flight and contact as the next leap.
 // The rival's existing waves count. Nobody gets to see a future hand.
 export function shadow(s, i = 0) {
   const body = s.players[i], f = { ...body, hand: body.hand && { ...body.hand } };
-  const sea = { tick: s.tick, waves: s.waves.slice(), events: [] };
+  const sea = { tick: s.tick, waves: s.waves.slice(), events: [], grounds: s.grounds, gather: s.gather };
   if (f.wet) {
     // Let go on the next tick, just as the page will. Even one tick of
     // missing slope at the closing pole can send the shadow metres away.
-    sea.tick++;
     f.hand = release(f.hand);
-    ride(sea, f, i); f.hand = null;
   }
   const dots = [];
-  while (!f.wet && sea.tick - s.tick < 360) {
+  let pass = false, before = shoal(sea);
+  do {
     sea.tick++;
-    fly(sea, f, i);
+    move(sea, f, i);
+    if (!pass) {
+      const after = shoal(sea);
+      if (!sea.gather || migration(sea, after).part === 1) {
+        sea.gather = null;
+        pass = crossing(f, before, after) !== Infinity;
+      }
+      before = after;
+    }
     if ((sea.tick - s.tick) % 8 === 0) dots.push({ x: f.x, y: f.y });
-  }
-  if (f.wet) ride(sea, f, i);
-  return { x: f.x, y: f.y, a: f.a, tick: sea.tick, dots };
+  } while (!f.wet && sea.tick - s.tick < 360);
+  return { x: f.x, y: f.y, a: f.a, tick: sea.tick, dots, pass };
 }
 
 export function step(s, hand, other) {
@@ -167,11 +180,8 @@ export function step(s, hand, other) {
   while (s.waves.length && s.tick - s.waves[0].tick > LIFE) s.waves.shift();
   for (let i = 0; i < s.players.length; i++) {
     const f = s.players[i];
-    f.px = f.x; f.py = f.y;
     stroke(f, i === 0 ? hand : other);
-    if (!f.wet) fly(s, f, i);
-    if (f.wet) ride(s, f, i);
-    if (f.hand?.lift) f.hand = null;
+    move(s, f, i);
   }
   scatter(s, before);
   return s.events;

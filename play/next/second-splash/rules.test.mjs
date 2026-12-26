@@ -5,7 +5,7 @@ import { STEP } from "../../kit/run.mjs";
 import { rulesOf, look } from "../games.mjs";
 import { K, start, step, shadow } from "./rules.mjs";
 import { C, HALF, LIFE, R, water, wrap } from "./water.mjs";
-import { migration, shoal } from "./shoal.mjs";
+import { REACH, migration, shoal } from "./shoal.mjs";
 
 const press = (dx = 0, down = true) => ({ x: 200 + dx, y: 500, down });
 
@@ -68,6 +68,22 @@ test("the shadow forecasts actual contact without changing the match", () => {
   const f = s.players[0];
   assert.deepEqual([forecast.tick, forecast.x, forecast.y], [s.tick, f.x, f.y]);
   assert.ok(Math.hypot(f.x, f.y) < R);
+});
+
+test("the light calls a glancing catch even when the landing is two catch radii beyond it", () => {
+  const s = start(5, { mode: "solo" });
+  s.grounds[0].a = 1.34;
+  step(s, press());
+  for (let t = 0; t < 20; t++) step(s, press(60));
+  const spot = shadow(s), school = shoal(s, 0, spot.tick);
+  assert.ok(Math.hypot(school.x - spot.x, school.y - spot.y) > 2 * REACH);
+  assert.equal(spot.pass, true);
+  step(s, press(60, false));
+  while (s.tick < spot.tick) step(s);
+  assert.equal(s.score[0], 1);
+  const miss = start(5, { mode: "solo" });
+  miss.grounds[0].a = 1.34;
+  assert.equal(shadow(miss).pass, false);
 });
 
 test("rolling a thumb off the glass keeps the aim from just before release", () => {

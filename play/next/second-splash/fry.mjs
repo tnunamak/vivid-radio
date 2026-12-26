@@ -27,8 +27,8 @@ function minnows() {
 
 function gleam() {
   const material = new T.ShaderMaterial({
-    transparent: true, blending: T.AdditiveBlending, depthWrite: false,
-    uniforms: { strength: { value: 1 }, live: { value: 0 } },
+    transparent: true, depthWrite: false,
+    uniforms: { strength: { value: 1 }, live: { value: 0 }, through: { value: 0 } },
     vertexShader: `
       varying vec2 v;
       void main() {
@@ -37,17 +37,22 @@ function gleam() {
       }`,
     fragmentShader: `
       varying vec2 v;
-      uniform float strength, live;
+      uniform float strength, live, through;
       void main() {
         float d = length(v);
-        float glow = 1. - smoothstep(.09, 1., d);
-        float rim = 1. - smoothstep(.0, .041, abs(d - .55));
-        float hot = glow * glow * live;
-        vec3 c = mix(vec3(1.,.47,.025), vec3(1.,.93,.34), hot);
-        gl_FragColor = vec4(c, strength * (hot + .23 * glow + rim * (.55 - .39 * live)));
+        float glow = 1. - smoothstep(.21, .95, d);
+        float rim = 1. - smoothstep(.0, .044, abs(d - .64));
+        float warm = 1. - smoothstep(.27,.68,d);
+        vec3 amber = mix(vec3(.91,.28,.013),vec3(1.,.72,.018), warm * live);
+        vec3 c = mix(vec3(.021,.112,.125), amber, smoothstep(.22,.88,glow) * (.3 + .7 * live));
+        c = mix(c,vec3(1.,.86,.31),rim);
+        float a = strength * (.82 * glow + .72 * rim);
+        float sparkle = 1. - smoothstep(.0,.08,abs(d - .78));
+        c = mix(c,vec3(1.,1.,.65),sparkle*through);
+        gl_FragColor = vec4(c,max(a, sparkle * through * .86));
       }`,
   });
-  return new T.Mesh(new T.PlaneGeometry(17, 9), material);
+  return new T.Mesh(new T.PlaneGeometry(18, 11), material);
 }
 
 export function fry() {
@@ -62,19 +67,20 @@ export function fry() {
     fish.setMatrixAt(fish.count, pivot.matrix);
     fish.setColorAt(fish.count++, tint.setScalar(light));
   }
-  return { group, draw(s, time) {
+  return { group, draw(s, time, pass) {
     fish.count = 0;
     const target = shoal(s), journey = migration(s, target);
-    const fill = !journey ? 1 : .15 + .65 * journey.part ** 4;
+    const fill = !journey ? 1 : .46 + .40 * journey.part ** 3;
     for (let i = 0; i < 2; i++) {
       const g = i ? shoal(s, 1) : target;
       const r = Math.hypot(g.x, g.y), lamp = lamps[i];
       lamp.position.set(g.x, -g.y, -.9);
       lamp.rotation.z = g.a;
-      lamp.scale.setScalar(i ? .68 : 1 + .042 * Math.sin(time * 5));
-      lamp.material.uniforms.strength.value = i ? .64 : 1;
+      lamp.scale.setScalar(i ? .62 : 1 + .042 * Math.sin(time * 5));
+      lamp.material.uniforms.strength.value = i ? .51 : 1;
+      lamp.material.uniforms.through.value = i || !pass ? 0 : .91;
       lamp.material.uniforms.live.value = i ? 0 : fill;
-      const n = i ? 5 : 19, size = i ? .6 : 1;
+      const n = i ? 5 : 17, size = i ? .7 : 1.14;
       for (let j = 0; j < n; j++) {
         const phase = j * 2.4 + time * (1.4 + .44 * Math.cos(j * 3.1));
         const span = Math.sqrt((j + .5) / n);
