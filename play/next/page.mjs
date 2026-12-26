@@ -16,14 +16,17 @@ let frame = null, recorder = null, last = 0; globalThis.shelf = shelfOf(keep); /
 const desk = createDesk({ keep }), page = () => frame?.contentWindow?.playing;
 
 // A busy phone may lift the finger from a button and never send the click. So the lift counts, and the
-// click that belongs to it does not, wherever it lands: by then another name may lie under the finger.
-// A finger that scrolls the names is cancelled and never lifts here.
-let lifted = -Infinity, pressed = null;
+// click that belongs to it does not, wherever it lands and however late: by then another name may lie
+// under the finger. A click by key or by a screen reader has no lift before it. A finger that scrolls
+// the names is cancelled and never lifts here, and one that only stops them opens nothing.
+let lifted = -Infinity, owed = false, moved = -Infinity, pressed = null;
+nav.addEventListener("scroll", e => { moved = e.timeStamp; });
+addEventListener("pointerdown", () => { owed = false; }, true);
 function press(button, act) {
-  button.addEventListener("pointerdown", e => { pressed = e.isPrimary && !e.button ? button : null; });
+  button.addEventListener("pointerdown", e => { pressed = e.isPrimary && !e.button && !(nav.contains(button) && e.timeStamp - moved < 120) ? button : null; });
   button.addEventListener("pointercancel", () => { pressed = null; });
-  button.addEventListener("pointerup", e => { if (pressed !== button) return; pressed = null; lifted = e.timeStamp; act(); });
-  button.addEventListener("click", e => { if (e.timeStamp - lifted > 700) act(); });
+  button.addEventListener("pointerup", e => { if (pressed !== button) return; pressed = null; lifted = e.timeStamp; owed = true; act(); });
+  button.addEventListener("click", e => { if (owed && e.detail && e.timeStamp - lifted < 3000) owed = false; else act(); });
   return button;
 }
 function open(id) {

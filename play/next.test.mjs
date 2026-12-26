@@ -226,11 +226,16 @@ test("a name and the recording switch answer the lift of a finger once, with a c
   const { browser, url } = await lab(t), page = await (await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true })).newPage(); await page.goto(url + "next/?game=puff"); await page.waitForFunction(() => !document.querySelector("header").className);
   const off = () => page.textContent("#off"), title = () => page.title(), act = (find, kinds) => page.evaluate(([find, kinds]) => {
     const it = [...document.querySelectorAll("header button")].find(b => b.id === find || b.textContent === find), { x, y, width, height } = it.getBoundingClientRect(), at = { bubbles: true, isPrimary: true, button: 0, clientX: x + width / 2, clientY: y + height / 2 };
-    for (const kind of kinds) (kind === "click" && document.elementFromPoint(at.clientX, at.clientY) || it).dispatchEvent(new (kind === "click" ? MouseEvent : PointerEvent)(kind, at));
+    for (const kind of kinds) (kind === "click" && document.elementFromPoint(at.clientX, at.clientY) || it).dispatchEvent(new (kind === "click" ? MouseEvent : PointerEvent)(kind, { ...at, detail: +(kind === "click") }));
   }, [find, kinds]);
   assert.equal(await off(), "Turn off"); await act("off", ["pointerdown", "pointerup"]); assert.equal(await off(), "Turn on", "no click came"); await act("off", ["pointerdown", "pointerup", "click"]); assert.equal(await off(), "Turn off", "a click came too");
   await act("off", ["pointerdown", "pointercancel"]); await act("off", ["pointerup"]); assert.equal(await off(), "Turn off", "a finger that scrolls presses nothing");
   // After the lift another name lies where the finger was. The click must not open that one too.
   const names = Object.values(GAMES).map(g => g.name); await act(names[0], ["pointerdown", "pointerup", "click"]); assert.equal(await title(), names[0]); await act(names[1], ["pointerdown", "pointerup"]); assert.equal(await title(), names[1]);
-  await page.waitForTimeout(800); await page.focus("#off"); await page.keyboard.press("Enter"); assert.equal(await off(), "Turn on", "by key");
+  // By key at once after a tap. And a click that comes a second late still belongs to its lift.
+  await page.focus("#off"); await page.keyboard.press("Enter"); assert.equal(await off(), "Turn on", "by key");
+  await act("off", ["pointerdown", "pointerup"]); await page.waitForTimeout(1000); await act("off", ["click"]); assert.equal(await off(), "Turn off", "a late click");
+  // A finger that stops the moving names opens none of them.
+  await page.evaluate(() => { document.querySelector("nav").scrollLeft = 60; }); await page.waitForFunction(() => document.querySelector("nav").scrollLeft === 60); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.evaluate(() => new Promise(r => { const nav = document.querySelector("nav"); nav.addEventListener("scroll", () => { const at = { bubbles: true, isPrimary: true, button: 0 }; for (const kind of ["pointerdown", "pointerup"]) nav.children[2].dispatchEvent(new PointerEvent(kind, at)); r(); }, { once: true }); nav.scrollLeft = 90; })); assert.equal(await title(), names[1], "stopping the names opened one");
 });
