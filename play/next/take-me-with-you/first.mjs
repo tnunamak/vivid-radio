@@ -13,7 +13,7 @@ export const say = s => s.grip ? "Pull, let go!" : "Grab a hand!";
 export function path(s, at) {
   if (s.grip) {
     const { x, y } = s.finger ?? { x: 200, y: 300 }, low = y + 130;
-    return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: 200 }, { x, y: low, down: true, even: true, ms: 320 }, { x, y: low - 24, down: false, ms: 260 }];
+    return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: 350 }, { x, y: low, down: true, even: true, ms: 320 }, { x, y: low - 24, down: false, ms: 260 }];
   }
   const b = s.bodies[s.focus] ?? s.bodies.slice(1).filter(b => b.link == null).sort((a, b) => far(a, s.bodies[0]) - far(b, s.bodies[0]))[0], q = at(b), x = clamp(q.x, 50, 350), y = clamp(q.y, 150, q.h - 190);
   return [{ x, y: y + 34, down: false, ms: 0 }, { x, y, down: true, ms: 330 }, { x, y, down: true, ms: 1000 }];
