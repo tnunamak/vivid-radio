@@ -2,6 +2,7 @@
 // Open with ?seed=7 for one draw, ?quiet for no sound, ?calm for no shake.
 import { STEP, TAU, clamp } from "../../kit/run.mjs";
 import { big as words, disc, glow, ring, rounded, text } from "../../kit/ink.mjs";
+import { ladder } from "../../kit/shelf.mjs";
 import { createSound } from "../../kit/sound.mjs";
 import { createJuice } from "../../kit/juice.mjs";
 import { noise } from "../../kit/room.mjs";
@@ -30,10 +31,12 @@ createSound().prepare("skin");
 const play = (name, ...a) => juice.sound(name, ...a), from = x => kit?.place((x / W * 2 - 1) * .8);
 
 // A win brings the next opponent. A loss keeps the same one for a rematch.
-const saved = () => { try { return clamp(Math.trunc(localStorage.getItem("puff:level")) || 1, 1, LEVELS.length); } catch { return 1; } };
-const climb = () => { try { if (!ask.has("level")) localStorage.setItem("puff:level", Math.min(LEVELS.length, level + 1)); } catch { /* A private window forgets. */ } };
+const fixed = ask.has("level") && clamp(Math.trunc(+ask.get("level")) || 1, 1, LEVELS.length), rungs = ladder("puff", { most: LEVELS.length }), climb = () => { if (!fixed) rungs.reach(level + 1); };
+const meet = to => { level = to; house = createHouse({ side: 1, seed: s.seed, level }); };
+// Recording may be switched before the first tick or touch. Then the house of the other time sits down.
+const settle = () => { if (s.tick || log.length || fixed) return; const to = rungs.look(); if (to && to !== level) meet(to); };
 function restart() {
-  const seed = ask.has("seed") && !log?.length ? +ask.get("seed") : Math.random() * 2 ** 31 | 0; s = start(seed); level = ask.has("level") ? clamp(Math.trunc(+ask.get("level")) || 1, 1, LEVELS.length) : saved(); house = createHouse({ side: 1, seed, level }); log = []; news = []; mine = null; looks = new Map(); waiting = null; wakes = []; blots = []; bubbles = []; ghosts = []; thread = null; notch = 0; path = null; lastMuch = null; seen = {}; hold = 0; ended = 0; swing = 0; juice.clear();
+  const seed = ask.has("seed") && !log?.length ? +ask.get("seed") : Math.random() * 2 ** 31 | 0; s = start(seed); meet(fixed || rungs.anew()); log = []; news = []; mine = null; looks = new Map(); waiting = null; wakes = []; blots = []; bubbles = []; ghosts = []; thread = null; notch = 0; path = null; lastMuch = null; seen = {}; hold = 0; ended = 0; swing = 0; juice.clear();
 }
 const lookOf = f => { let l = looks.get(f.id); if (!l) looks.set(f.id, l = createLook(f)); return l; };
 // The fish that waits to be thrown is only a picture until it is let go.
@@ -41,7 +44,7 @@ function waitingFish() {
   if (s.phase !== "aim") return waiting = null; const at = spot(s), id = s.throws; if (waiting?.id !== id || waiting.side !== s.turn) { waiting = { ...at, vx: 0, vy: 0, id, side: s.turn, breath: true }; looks.set(id, createLook(waiting)); looks.get(id).born = 0; } return waiting;
 }
 
-const at = e => ({ x: (e.clientX - left) / scale, y: (e.clientY - top) / scale }), send = (type, e) => { const did = { type, ...at(e) }; news.push(did); note(log, s.tick, 0, did); }; // Written down at once, for the page around this one.
+const at = e => ({ x: (e.clientX - left) / scale, y: (e.clientY - top) / scale }), send = (type, e) => { settle(); const did = { type, ...at(e) }; news.push(did); note(log, s.tick, 0, did); }; // Written down at once, for the page around this one.
 canvas.addEventListener("pointerdown", e => { wake(); juice.touch = e.pointerType === "touch"; if (s.phase === "over") { if (performance.now() - ended > 450) restart(); return; } if (mine !== null) return; mine = e.pointerId; canvas.setPointerCapture(mine); send("down", e); });
 canvas.addEventListener("pointermove", e => { if (e.pointerId === mine) send("move", e); });
 canvas.addEventListener("pointerup", e => { if (e.pointerId === mine) { mine = null; send("up", e); } });
@@ -74,7 +77,7 @@ function heard(e) {
 }
 
 function run(dt) {
-  const hands = [news, house(s)]; news = []; for (const e of hands[1]) note(log, s.tick, 1, e);
+  settle(); const hands = [news, house(s)]; news = []; for (const e of hands[1]) note(log, s.tick, 1, e);
   seen.fish = s.fish; if (s.tick === 0) seen.laid = t; step(s, hands); for (const e of s.events) heard(e);
   const w = waitingFish(); let fast = 0;
   for (const f of s.fish) { const l = lookOf(f), v = Math.hypot(f.vx, f.vy); fast = Math.max(fast, v); moveLook(l, f, dt, 0, t); if (v > 170 && Math.random() < v / 2600) bubble(f.x - Math.cos(l.a) * 22, f.y - Math.sin(l.a) * 22, (Math.random() - .5) * 26, (Math.random() - .5) * 26, 1 + Math.random() * 2.4, .7); }

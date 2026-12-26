@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { load } from "./games/index.mjs";
+import { consentOf } from "./kit/consent.mjs";
 import { createDesk } from "./kit/desk.mjs";
 import { createRecorder } from "./kit/recorder.mjs";
 import { createOutbox } from "./kit/outbox.mjs";
@@ -171,7 +172,7 @@ test("a rating the phone will not let go of is not posted again, and one it will
   const full = new Disk(); full.m.set("lab:said", "[]"); const roomy = keepOn(full), sent = [], late = createOutbox({ keep: roomy, post: async body => { sent.push(body); return up; } }); let up = false; full.stuck = true; late.add({ feel: "four" }); await settle(); up = true; late.flush(); await settle(); late.flush(); await settle(); assert.deepEqual(sent, [{ feel: "four" }, { feel: "four" }]);
 });
 // A phone that will not write: "off" is then known to this page only, and a reload finds the number of before.
-const touchAt = (q, x) => { q.desk.do("touch", { type: "down", x, y: 500 }); q.desk.match.pass(.05); q.recorder.frame(q.desk, 16); }, sentBy = q => JSON.stringify([q.site.rows.flatMap(r => r.events).filter(e => e[1] === "hand" && e[2].log).map(e => unpack(e[2].log)), q.rows.map(r => unpack(r.log))]), saves = disk => [...disk.m].filter(([k]) => /^lab:(run|apart):root/.test(k)).map(([, v]) => JSON.parse(v));
+const touchAt = (q, x) => { q.desk.do("touch", { type: "down", x, y: 500 }); q.desk.match.pass(.05); q.recorder.frame(q.desk, 16); }, sentBy = q => JSON.stringify([q.site.rows.flatMap(r => r.events).filter(e => e[1] === "hand" && e[2].log).map(e => unpack(e[2].log)), q.rows.map(r => unpack(r.log))]), saves = disk => [...disk.m].filter(([k]) => /^lab:(run|apart):root/.test(k)).map(([, v]) => JSON.parse(v.replace(/^~/, "")));
 test("a private run that is saved never becomes one that may be sent, not even when the phone forgot that recording was off", async () => {
   const disk = new Disk(), q = pagesOn(disk); q.go("open", { game: "root" }); q.go("start", { seed: 5001 }); touchAt(q, 201); q.go("home"); disk.stuck = true; q.recorder.turn(false); disk.stuck = false;
   q.go("open", { game: "root" }); assert.ok(q.go("carry")); touchAt(q, 333); q.go("home"); assert.ok(saves(disk).every(run => !run?.stamp), "a private save has a stamp");
@@ -181,8 +182,8 @@ test("a private run that is saved never becomes one that may be sent, not even w
 test("a best score and a count of plays made in private are shown here and never told", async () => {
   const disk = new Disk(), over = (q, score) => { q.go("open", { game: "leap" }); q.go("start", { seed: 5 }); touchAt(q, 201); q.desk.match.s.score = score; q.desk.match.s.end("Test"); q.desk.settle(); q.recorder.frame(q.desk, 16); }, card = q => q.desk.do("games").find(it => it.id === "leap");
   const q = pagesOn(disk); over(q, 40); disk.stuck = true; q.recorder.turn(false); disk.stuck = false; over(q, 900); assert.deepEqual([q.desk.last.beat, q.desk.last.best, card(q).best, card(q).plays], [40, 900, 900, 2]);
-  const later = pagesOn(disk); assert.deepEqual([later.recorder.on, card(later).best, card(later).plays], [true, 900, 2]); over(later, 50); assert.deepEqual([later.desk.last.beat, later.desk.last.best], [900, 900]); later.go("rate", { feel: "fine" }); later.recorder.flush(); await settle();
-  const [start] = told(later.site.rows); assert.deepEqual([start[2].best, start[2].plays], [40, 2], "the match before and this one"); assert.deepEqual([later.rows.at(-1).score, later.rows.at(-1).plays], [50, 2]);
+  const later = pagesOn(disk); assert.deepEqual([later.recorder.on, card(later).best, card(later).plays], [true, 40, 1], "what was done in private is seen in private"); over(later, 50); assert.deepEqual([later.desk.last.beat, later.desk.last.best], [40, 50]); later.go("rate", { feel: "fine" }); later.recorder.flush(); await settle();
+  const [start] = told(later.site.rows); assert.deepEqual([start[2].best, start[2].plays], [40, 2], "the match before and this one"); assert.deepEqual([later.rows.at(-1).score, later.rows.at(-1).plays], [50, 2]); later.recorder.turn(false); assert.deepEqual([card(later).best, card(later).plays], [900, 2], "and it is there again when recording is off");
 });
 test("a nearly full phone never loses a run that is put down in private", async () => {
   const disk = new Disk(), q = pagesOn(disk); q.go("open", { game: "root" }); q.go("start", { seed: 5001 }); touchAt(q, 201); q.go("home"); disk.full = true; q.recorder.turn(false); disk.full = true; q.go("open", { game: "root" }); assert.ok(q.go("carry")); touchAt(q, 333); q.go("pause");
@@ -192,6 +193,64 @@ test("a nearly full phone never loses a run that is put down in private", async 
 });
 test("a nearly full phone still remembers that recording was turned off", () => {
   const disk = new Disk(), q = pagesOn(disk); q.go("open", { game: "root" }); q.go("start", { seed: 5001 }); touchAt(q, 201); disk.room = disk.size; q.recorder.turn(false); assert.equal(pagesOn(disk).recorder.on, false);
+});
+// A match on toys: what a real game learns from one is only a number for the next, so a whole match is one step.
+const toy = more => ({ name: "", how: "", tip: "", start: () => {}, begin: s => { s.taps = 0; }, step(s, i) { if (i.pressed) { s.taps++; s.score += 1; } }, draw() {}, ...more });
+const learners = [toy({ id: "bowl", fit: form => ({ rival: form?.rival ?? -.7 }), form: (was, s) => ({ rival: Math.round(((was?.rival ?? -.7) + (s.won ? .1 : -.1)) * 10) / 10 }) }), toy({ id: "climb", ladder: ["One.", "Two.", "Three.", "Four."] })], [bowl] = await load(["bowl"]);
+function learner(disk, list = learners) {
+  const q = { sent: [], desk: null, recorder: null, sit() {
+    const keep = keepOn(disk); q.recorder = createRecorder({ ...none, keep, shelf: disk, post: async text => { for (const [, kind, more] of JSON.parse(text).events) if (kind === "start" || kind === "do" && more.level != null) q.sent.push({ kind, ...more }); return 204; } });
+    q.desk = createDesk(list, { keep, tell: (kind, { log, ticks, mark, why, ...body }) => q.sent.push({ kind, ...body }) }); return q; },
+    go(name, body) { let refused = false; try { q.desk.do(name, body); } catch { refused = true; } q.recorder.see(q.desk, name, body, refused); return !refused; },
+    match(game, seed, won = true, more) { if (q.desk.game?.id !== game) q.go("open", { game }); if (!q.go("start", { seed, ...more })) return false; q.desk.do("touch", { type: "down", x: 200, y: 500 }); q.desk.match.pass(.02); const { s } = q.desk.match; Object.assign(s, { score: won ? 40 : 10, mine: won ? 5 : 0, theirs: won ? 0 : 5 }); won ? s.win("Test") : s.end("Test"); q.desk.settle(); q.recorder.frame(q.desk, 16); return true; },
+    async all() { q.recorder.flush(); await settle(); return q.sent; } }; return q.sit();
+}
+const lessons = ({ sent }) => sent.filter(q => q.kind === "start" || q.kind === "play").map(({ kind, seed, tune, level, best, plays }) => JSON.stringify({ kind, seed, tune, level, best, plays }));
+test("how strong the next rival is, and which level is open, tell nothing of matches played in private", async () => {
+  const rival = async (matches, won) => { const q = learner(new Disk(), [bowl]); q.recorder.turn(false); for (let i = 0; i < matches; i++) q.match("bowl", 10 + i, won); q.recorder.turn(true); q.match("bowl", 99); return (await q.all()).find(e => e.kind === "start" && e.seed === 99).tune.rival; };
+  const never = await rival(0); assert.deepEqual([await rival(4, true), await rival(4, false)], [never, never]);
+  const disk = new Disk(), q = learner(disk), card = () => q.desk.do("games").find(it => it.id === "climb"), level = () => card().level; q.match("climb", 1); assert.equal(level(), 1); q.recorder.turn(false); assert.equal(level(), 1, "what is open is open in private too"); q.match("climb", 2); q.match("climb", 3); assert.equal(level(), 3);
+  // The last match was a private one at level 2, and the next would be 3. Here it is the open 1 again, also by name.
+  q.recorder.turn(true); assert.equal(level(), 1); assert.equal(q.go("start", { seed: 4, level: 3 }), false); q.match("climb", 5); assert.equal(q.desk.last.level, 1); assert.equal((await q.all()).some(e => e.level > 1), false, JSON.stringify(q.sent));
+  q.recorder.turn(false); assert.equal(level(), 3, "the height is not lost"); q.sit(); assert.equal(level(), 3); q.recorder.turn(true); assert.equal(level(), 2);
+});
+test("with a few characters left on the phone a best score, a count and a level made in private are kept, and still not told", async () => {
+  for (const left of [8, 5]) {
+    const disk = new Disk(), q = pagesOn(disk), card = () => q.desk.do("games").find(it => it.id === "leap"), over = score => { q.go("open", { game: "leap" }); q.go("start", { seed: 5 }); touchAt(q, 201); q.desk.match.s.score = score; q.desk.match.s.end("Test"); q.desk.settle(); q.recorder.frame(q.desk, 16); q.go("home"); };
+    over(40); q.recorder.turn(false); disk.room = disk.size + left; over(900); assert.deepEqual([card().best, card().plays], [900, 2], left + " left"); const later = pagesOn(disk); assert.equal(later.desk.do("games").find(it => it.id === "leap").best, 900);
+    later.recorder.turn(true); disk.room = Infinity; later.go("open", { game: "leap" }); later.go("start", { seed: 6 }); touchAt(later, 201); later.go("home"); later.go("rate", { feel: "fine" }); later.recorder.flush(); await settle(); assert.doesNotMatch(JSON.stringify([later.site.rows, later.rows]), /900/); assert.notEqual(later.desk.do("games").find(it => it.id === "leap").best, 900);
+    // Not even a page of the version before finds it there.
+    if (old) { const was = oldOn(disk), shown = was.desk.do("games").find(it => it.id === "leap"); assert.doesNotMatch(JSON.stringify(shown), /900/); }
+  }
+});
+test("a private run on a full phone is not there for a page of the version before", { skip: gone }, async () => {
+  const disk = new Disk(), q = pagesOn(disk); q.go("open", { game: "root" }); q.go("start", { seed: 5001 }); touchAt(q, 201); q.go("home"); const was = oldOn(disk); q.recorder.turn(false); was.hears(); disk.full = true; q.go("open", { game: "root" }); assert.ok(q.go("carry")); touchAt(q, 333); q.go("home"); q.recorder.turn(true); was.hears();
+  const later = pagesOn(disk); later.go("open", { game: "root" }); assert.ok(later.go("carry"), "it is there for this one"); assert.match(JSON.stringify(later.desk.match.log ?? later.desk.match.session?.log), /333/);
+  was.go("open", { game: "root" }); assert.equal(was.go("carry"), false); was.go("start", { seed: 9 }); was.go("home"); was.recorder.flush(); await settle(); assert.doesNotMatch(JSON.stringify([was.posts, was.rows]), /5001|333/);
+});
+test("a page says when it cannot be sure that off will last, and not when nobody chose anything", () => {
+  const lasts = work => { const disk = new Disk(), keep = keepOn(disk), consent = consentOf(keep); work(disk, consent); return [consent.on, consent.kept]; };
+  assert.deepEqual(lasts((disk, consent) => consent.turn(false)), [false, true]); assert.deepEqual(lasts((disk, consent) => { disk.stuck = true; consent.turn(false); }), [false, false]);
+  assert.deepEqual(lasts((disk, consent) => { disk.blind = true; consent.turn(true); consent.turn(false); }), [false, false], "nothing can be read"); assert.deepEqual(lasts((disk, consent) => { consent.turn(false); disk.blind = true; }), [false, true], "it was written down before");
+  assert.deepEqual(lasts(disk => { disk.blind = true; }), [false, true], "nobody chose");
+});
+// Whatever the order: each number that is sent is the one that would be sent if no match had been played in private.
+// Every order is played twice, the second time with the switches and without the private matches.
+test("in every order of won and lost matches, switches and visits, what is told is as if nothing had been played in private", async t => {
+  const STEPS = ["win", "lose", "up", "turn", "sit", "stuck", "tight"]; let all = 0, told = 0;
+  const once = async (steps, whole) => {
+    const disk = new Disk(), q = learner(disk); let seed = 0;
+    for (const step of steps) {
+      seed++; if (step === "turn") q.recorder.turn(!q.recorder.on); else if (step === "sit") { q.recorder.flush(); await null; q.go("home"); q.sit(); } else if (step === "stuck") disk.stuck = !disk.stuck; else if (step === "tight") disk.room = disk.room < Infinity ? Infinity : disk.size + 8;
+      else if (whole || q.recorder.on) q.match(step === "up" ? "climb" : "bowl", seed, step !== "lose");
+    }
+    q.recorder.flush(); for (let i = 0; i < 6; i++) await null; return lessons(q);
+  };
+  const walk = async (long, steps) => {
+    if (steps.includes("turn") && !["stuck", "tight", "sit", "turn"].includes(steps.at(-1))) { all++; const [real, pure] = [await once(steps, true), await once(steps, false)]; told += pure.length; if (!steps.includes("stuck") && !steps.includes("tight")) assert.deepEqual(real, pure, steps.join(", ")); else { const mine = real.map(q => JSON.parse(q)), them = pure.map(q => JSON.parse(q)); for (const [i, q] of mine.entries()) for (const name of ["best", "plays"]) if (q[name] === undefined) delete them[i]?.[name]; assert.deepEqual(mine.map(q => JSON.stringify(q)), them.map(q => JSON.stringify(q)), steps.join(", ")); } }
+    if (steps.length < long) for (const step of STEPS) await walk(long, [...steps, step]);
+  };
+  await walk(6, []); t.diagnostic(all + " orders, " + told + " records"); assert.ok(told > 1000);
 });
 // The live games, in every order. Each match has a seed of its own, so whatever is sent of one can be
 // found: by the recorder, as a finished match, as a rating or as a choice. `other` is a new page and

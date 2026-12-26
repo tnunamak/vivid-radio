@@ -19,7 +19,8 @@ export class Disk {
 // Each page has a keep of its own over the same disk, as in kit/keep.mjs.
 export function keepOn(disk) {
   const look = name => { const text = disk.getItem("lab:" + name); return text === null ? undefined : JSON.parse(text) ?? undefined; };
-  return { look, get(name) { try { return look(name); } catch { return undefined; } }, set(name, value) { try { disk.setItem("lab:" + name, JSON.stringify(value)); } catch { /* As on a phone. */ } } };
+  return { look, get(name) { try { return look(name); } catch { return undefined; } }, set(name, value) { try { disk.setItem("lab:" + name, JSON.stringify(value)); return true; } catch { return false; } },
+    hide(name, text) { try { disk.setItem("lab:" + name, "~" + text); return true; } catch { return false; } }, hidden(name) { try { const text = disk.getItem("lab:" + name); return text?.[0] === "~" ? text.slice(1) : undefined; } catch { return undefined; } } };
 }
 
 // The last version that was released without stamps, taken from git and not from memory.

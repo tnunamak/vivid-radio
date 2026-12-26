@@ -98,7 +98,7 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
     // After every command, whether it was allowed or not.
     see(desk, name, more = {}, refused = false) {
       if (name === "touch") return; seen = desk; const spot = more.seen;
-      if (name === "prefer" ? desk.asked : !(["carry", "pause", "resume"].includes(name) && apart())) say("do", { name, ...(more.game && { game: more.game }), ...(more.side && { side: more.side }), ...(more.feel && { feel: more.feel }), ...(more.level != null && { level: more.level }), ...(spot != null && { seen: spot }), ...(refused && { refused }), screen: desk.screen });
+      if (name === "prefer" ? desk.asked : !(["carry", "pause", "resume"].includes(name) && apart())) say("do", { name, ...(more.game && { game: more.game }), ...(more.side && { side: more.side }), ...(more.feel && { feel: more.feel }), ...(more.level != null && !refused && { level: more.level }), ...(spot != null && { seen: spot }), ...(refused && { refused }), screen: desk.screen });
       if (refused) return; follow(desk, name);
       if (run && !run.over && (name === "pause" || name === "resume")) { note(); say(name, here()); skip = true; }
     },
