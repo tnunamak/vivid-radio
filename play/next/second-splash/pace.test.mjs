@@ -107,6 +107,27 @@ test("the first close return slows together, the actual wave releases it", () =>
   }
 });
 
+test("a held landing leaves time to see and adjust one line, a ride runs free", () => {
+  const s = start(400), f = s.players[0];
+  f.launches = 2;
+  f.hand = { dx: 0, dy: 0 };
+  let time = 0;
+  for (s.tick = 0; s.tick < 120; s.tick++) {
+    const rate = tempo(s);
+    assert.ok(rate >= .5 && rate <= 1);
+    time += 1 / 120 / rate;
+  }
+  assert.ok(time > 1.7 && time < 2);
+  for (const key of ["level", "riding", "wet", "hand"]) {
+    const race = structuredClone(s), fish = race.players[0];
+    if (key === "level") race.level = 2;
+    else fish[key] = key === "riding";
+    assert.equal(tempo(race), 1);
+  }
+  s.tick = 172;
+  assert.equal(tempo(s), 1);
+});
+
 test("the first flight shows a press in time to catch the crest and the hand dismisses it", () => {
   for (const level of [1, 2]) for (const delay of [0, 60, 108]) {
     const s = start(37, { level }), f = s.players[0];

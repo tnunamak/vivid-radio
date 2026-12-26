@@ -32,7 +32,15 @@ export function pace() {
 // water share one clock. The first surge brings it back to full speed.
 export function tempo(s) {
   const f = s.players[0];
-  if (s.level > 1 || f.launches !== 1 || Math.hypot(f.x, f.y) < R * .55) return 1;
+  if (s.level > 1) return 1;
+  // At the first strength, give a held landing a breath to see the
+  // shadow and adjust the bank. A ride or a leap keeps all its speed.
+  if (s.mode === "rival" && f.launches > 1 && f.wet && f.hand && !f.riding) {
+    const age = (s.tick - f.since) * STEP;
+    const held = clamp((age - .04) / .14, 0, 1) * clamp((1.34 - age) / .24, 0, 1);
+    return 1 - .48 * held;
+  }
+  if (f.launches !== 1 || Math.hypot(f.x, f.y) < R * .55) return 1;
   const wake = s.waves.find(w => w.who === 0);
   if (!wake) return 1;
   const until = HALF / C - (s.tick - wake.tick) * STEP;
