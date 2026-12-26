@@ -1,0 +1,163 @@
+{
+ "kit": 1,
+ "id": "curled-torch",
+ "name": "A torch that bends its light",
+ "about": "Three giant dark flashlights face outward; their beams grow into hooked ribbons and the group opens as the chorus swells.",
+ "kind": "place",
+ "rare": "sometimes",
+ "size": 9.5,
+ "colours": [
+  [
+   "#26354f",
+   "#ffbe34",
+   "#9bf9f5"
+  ],
+  [
+   "#394264",
+   "#f4ef86",
+   "#ff9350"
+  ],
+  [
+   "#434052",
+   "#9ee8ff",
+   "#ffe29b"
+  ]
+ ],
+ "body": {
+  "seconds": 10,
+  "parts": [
+   {
+    "name": "barrel",
+    "grid": [
+     20,
+     24
+    ],
+    "lines": [
+     "x = -.62 + .62*v",
+     "y = 0",
+     "z = 0",
+     "r = .135 + .055*smooth(.66,.88,v)"
+    ],
+    "skin": [
+     "band = max(smooth(.07,0,v),smooth(.86,.96,v))",
+     "grip = line(v*5,.18)",
+     "body = .9+.22*grip",
+     "hot = .72*band",
+     "glow = .18*band",
+     "gem = .45*band"
+    ],
+    "thin": 0.08,
+    "as": "tube"
+   },
+   {
+    "name": "lens",
+    "grid": [
+     32,
+     10
+    ],
+    "lines": [
+     "a = u*tau",
+     "r0 = .18*v",
+     "x = .01",
+     "y = r0*cos(a)",
+     "z = r0*sin(a)"
+    ],
+    "skin": [
+     "rim = smooth(.78,.93,v)",
+     "body = .75*rim",
+     "hot = .85*(1-rim)",
+     "gem = .65*rim",
+     "glow = .9*rim"
+    ],
+    "thin": 0.45
+   },
+   {
+    "name": "beam",
+    "grid": [
+     20,
+     40
+    ],
+    "lines": [
+     "c = mix(.2,3.75,loud)",
+     "a = c*v",
+     "len = mix(.13,1.24,loud)",
+     "x = .025 + len*sin(a)/c",
+     "y = len*(1-cos(a))/c",
+     "z = .06*loud*v*sin(w)",
+     "r = (.085+.045*v)*(1-.92*smooth(.65,1,v))/sqrt(sqrt(cos(u*tau)^4+sin(u*tau)^4))",
+     "flat = 1.9"
+    ],
+    "skin": [
+     "edge = line(u*4,.10)",
+     "tip = smooth(.8,.95,v)",
+     "body = .07",
+     "hot = .95*(1-edge)",
+     "gem = .9*edge+.35*tip",
+     "glow = .48*edge+.5*tip",
+     "wait = v*.9"
+    ],
+    "thin": 0.8,
+    "as": "tube"
+   },
+   {
+    "name": "tail-cap",
+    "grid": [
+     24,
+     5
+    ],
+    "lines": [
+     "a = u*tau",
+     "x = -.622",
+     "y = .135*v*cos(a)",
+     "z = .135*v*sin(a)"
+    ],
+    "skin": [
+     "rim = smooth(.78,.96,v)",
+     "body = .9",
+     "gem = .55*rim",
+     "glow = .17*rim"
+    ],
+    "thin": 0.04
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.6
+  ],
+  "beat": 0.2
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 45
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "company": {
+  "count": 3,
+  "seconds": 34,
+  "face": "out",
+  "lines": [
+   "a = i*tau/3",
+   "x = mix(2.4,3.3,loud)*cos(a)",
+   "y = (i-1)*1.5 + .35*sin(w+i)",
+   "z = mix(2.4,3.3,loud)*sin(a)",
+   "size = 1-.10*abs(i-1)",
+   "roll = (i-1)*mix(.1,.7,loud)",
+   "late = i*.16"
+  ]
+ }
+}

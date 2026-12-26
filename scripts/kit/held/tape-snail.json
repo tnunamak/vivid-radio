@@ -1,0 +1,179 @@
+{
+ "kit": 1,
+ "id": "tape-snail",
+ "name": "A tape-measure snail",
+ "about": "A giant snail creeps on a soft foot with a striped measuring-tape coil for its shell; when the song opens the coil unrolls into a tall waving ribbon.",
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 8,
+ "colours": [
+  [
+   "#bb3028",
+   "#fff2b9",
+   "#177c82"
+  ],
+  [
+   "#8f45ba",
+   "#fff0b4",
+   "#247d70"
+  ],
+  [
+   "#317b9c",
+   "#fff7ca",
+   "#c34e42"
+  ]
+ ],
+ "body": {
+  "seconds": 8,
+  "parts": [
+   {
+    "name": "tape",
+    "grid": [
+     48,
+     18
+    ],
+    "thin": 0.32,
+    "lines": [
+     "t = mix(2,1.46,loud)*u*tau - pi*.5",
+     "rad = .05 + (.31+.24*loud)*u",
+     "x = -.12 + rad*cos(t)",
+     "y = .07 + rad*sin(t) + .04*loud*u*u*sin(w)",
+     "z = (2*v-1)*(.16+.025*loud*u)"
+    ],
+    "skin": [
+     "p = mod(floor(u*10),2)",
+     "edge = max(1-smooth(.04,.11,v),smooth(.89,.96,v))",
+     "mark = line(u*22,.13)*smooth(.48,.72,v)*(1-edge)",
+     "body = 1.08*(1-p)*(1-edge)",
+     "hot = .96*max(p,edge)",
+     "gem = .98*mark",
+     "glow = .24*edge + .09*mark",
+     "spark = .1*edge",
+     "shine = .04"
+    ]
+   },
+   {
+    "name": "rim",
+    "as": "tube",
+    "copies": 2,
+    "grid": [
+     9,
+     48
+    ],
+    "thin": 0.08,
+    "lines": [
+     "s = 1-2*k",
+     "t = mix(2,1.46,loud)*v*tau - pi*.5",
+     "rad = .05 + (.31+.24*loud)*v",
+     "x = -.12 + rad*cos(t)",
+     "y = .07 + rad*sin(t) + .04*loud*v*v*sin(w)",
+     "z = s*(.16+.025*loud*v)",
+     "r = .026+.006*v"
+    ],
+    "skin": [
+     "body = .18",
+     "gem = .52",
+     "hot = .62",
+     "glow = .13",
+     "shine = .04"
+    ]
+   },
+   {
+    "name": "foot",
+    "as": "tube",
+    "grid": [
+     24,
+     22
+    ],
+    "thin": 0.23,
+    "lines": [
+     "x = -.50 + .95*v",
+     "y = -.27 + .075*smooth(.66,1,v) + .024*sin(w-v*5)",
+     "z = 0",
+     "r = .15*hump(v,.45)*(1+.08*sin(w-v*4))",
+     "flat = .19"
+    ],
+    "skin": [
+     "rim = .8*line(u*2,.1)",
+     "body = .07",
+     "gem = 1.08*(1-rim)",
+     "hot = .78*rim",
+     "glow = .16*rim",
+     "shine = .04"
+    ]
+   },
+   {
+    "name": "head",
+    "as": "tube",
+    "grid": [
+     16,
+     16
+    ],
+    "thin": 0.2,
+    "lines": [
+     "x = .27 + .23*v",
+     "y = -.155 + .026*loud",
+     "z = 0",
+     "r = .145*hump(v,.42)"
+    ],
+    "skin": [
+     "rim = smooth(.78,.94,v)",
+     "body = .2",
+     "gem = .9*(1-rim)",
+     "hot = .85*rim",
+     "glow = .12*rim",
+     "shine = .08"
+    ]
+   },
+   {
+    "name": "feelers",
+    "as": "tube",
+    "copies": 2,
+    "grid": [
+     10,
+     16
+    ],
+    "thin": 0.25,
+    "lines": [
+     "s = 1-2*k",
+     "x = .41 + .12*v + .025*sin(w+k*pi)*v",
+     "y = -.12 + .265*v + .065*loud*v + .018*sin(w+k*pi)*v",
+     "z = s*(.065 + .10*v)",
+     "r = .03 + .01*bell((v-.95)*12)"
+    ],
+    "skin": [
+     "tip = smooth(.75,.93,v)",
+     "gem = .93*(1-tip)",
+     "hot = .86*tip",
+     "glow = .18*tip",
+     "shine = .04"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "breath",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.35
+  ],
+  "beat": 0.14,
+  "hurry": [
+   "life",
+   0.25
+  ]
+ },
+ "lives": {
+  "home": "pass",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 42
+ }
+}

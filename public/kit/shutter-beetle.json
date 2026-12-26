@@ -1,0 +1,186 @@
+{
+ "kit": 1,
+ "id": "shutter-beetle",
+ "name": "A beetle of shutters",
+ "about": "A huge beetle crawls through the air on six sturdy legs; its striped wooden shutters lift on the phrase and show a ribbed body inside.",
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 6.1,
+ "colours": [
+  [
+   "#bb4428",
+   "#fff1be",
+   "#277c80"
+  ],
+  [
+   "#8c4897",
+   "#fff1bd",
+   "#207f72"
+  ],
+  [
+   "#286c9c",
+   "#fff2c1",
+   "#d65142"
+  ]
+ ],
+ "body": {
+  "seconds": 4,
+  "parts": [
+   {
+    "name": "back",
+    "grid": [
+     30,
+     20
+    ],
+    "copies": 2,
+    "thin": 0.16,
+    "lines": [
+     "s = 1 - 2*k",
+     "rad = .255*hump(u,.62)",
+     "top = .085 + .22*hump(u,.62)",
+     "q = v*pi*.53",
+     "dy = rad*(cos(q)-1)",
+     "dz = rad*sin(q)",
+     "a = loud*(1.38 + .18*sin(w))",
+     "x = -.43 + .72*u",
+     "y = top + dy*cos(a) + dz*sin(a)",
+     "z = s*(.012 + dz*cos(a) - dy*sin(a))"
+    ],
+    "skin": [
+     "seam = line(u*6,.095)",
+     "rim = smooth(.84,.95,v)",
+     "p = mod(floor(u*6),2)",
+     "body = .99*(1-max(seam,rim))*(1-.9*p)",
+     "hot = .98*max(max(seam,rim),.98*p)",
+     "gem = .06*(1-max(seam,rim))",
+     "glow = .21*seam + .33*rim",
+     "spark = .12*rim",
+     "shine = .06"
+    ]
+   },
+   {
+    "name": "abdomen",
+    "as": "tube",
+    "grid": [
+     20,
+     20
+    ],
+    "thin": 0.08,
+    "lines": [
+     "x = -.44 + .74*v",
+     "y = .02",
+     "z = 0",
+     "r = (.15 + .04*sin(pi*v*6)^2)*hump(v,.43)"
+    ],
+    "skin": [
+     "rib = line(v*6,.13)",
+     "body = .08*(1-rib)",
+     "hot = .82*rib",
+     "gem = .98*(1-rib)",
+     "glow = .13*rib",
+     "shine = .12"
+    ]
+   },
+   {
+    "name": "head",
+    "as": "tube",
+    "grid": [
+     18,
+     16
+    ],
+    "thin": 0.08,
+    "lines": [
+     "x = .22 + .26*v",
+     "y = .075 + .02*sin(pi*v)",
+     "z = 0",
+     "r = .125*hump(v,.45)"
+    ],
+    "skin": [
+     "band = smooth(.74,.91,v)",
+     "body = .8*(1-band)",
+     "hot = .85*band",
+     "gem = .26*(1-band)",
+     "glow = .18*band",
+     "shine = .12"
+    ]
+   },
+   {
+    "name": "leg",
+    "as": "tube",
+    "copies": 6,
+    "grid": [
+     10,
+     15
+    ],
+    "thin": 0.08,
+    "lines": [
+     "s = 1-2*mod(k,2)",
+     "i = floor(k/2)",
+     "phase = w + pi*mod(i+mod(k,2),2)",
+     "x = .19 - .235*i + .10*sin(phase)*v*v + .065*v*(1-i)",
+     "y = .04 - .34*v + .14*hump(v,.65) + .045*sin(phase)*v",
+     "z = s*(.125 + .28*v + .055*sin(pi*v))",
+     "r = .044 + .012*sin(pi*v)"
+    ],
+    "skin": [
+     "foot = smooth(.78,.95,v)",
+     "joint = bell((v-.49)*11)",
+     "body = .94*(1-max(foot,joint))",
+     "gem = .8*foot",
+     "hot = .8*max(joint,foot)",
+     "glow = .15*foot + .11*joint",
+     "shine = .08"
+    ]
+   },
+   {
+    "name": "antenna",
+    "as": "tube",
+    "copies": 2,
+    "grid": [
+     9,
+     12
+    ],
+    "thin": 0.1,
+    "lines": [
+     "s = 1-2*k",
+     "x = .37 + .23*v + .03*sin(w+k*pi)*v*v",
+     "y = .12 + .155*v + .03*sin(w+k*pi)*v",
+     "z = s*(.07 + .15*v + .05*sin(pi*v))",
+     "r = .022 + .017*v*v"
+    ],
+    "skin": [
+     "tip = smooth(.68,.88,v)",
+     "body = .8*(1-tip)",
+     "hot = .85*tip",
+     "glow = .25*tip",
+     "shine = .16"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "breath",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.45
+  ],
+  "beat": 0.2,
+  "hurry": [
+   "life",
+   0.3
+  ]
+ },
+ "lives": {
+  "home": "pass",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 40
+ }
+}
