@@ -32,13 +32,13 @@ void main(){
   float alpha;
   if(kind.x<.5){
     float core=1.-smoothstep(.151,.174,d);
-    float edgeLight=soft((d-.169)*51.);
-    float beam=soft(x*93.)*soft(y*2.)+soft(y*93.)*soft(x*3.);
-    float diffraction=soft((x-y)*71.)*soft(d*5.);
+    float edgeLight=soft((d-.169)*77.);
+    float beam=soft(x*97.)*soft(y*2.6)+soft(y*93.)*soft(x*3.);
+    float diffraction=soft((x-y)*82.)*soft(d*6.);
     vec3 hot=mix(c,vec3(1.,.995,.9),.87);
-    col=hot*core+.51*hot*edgeLight+c*(.88*soft(d*4.)+.48*soft(d*1.52));
-    col+=mix(c,hot,.65)*(.69*beam+.33*diffraction);
-    alpha=.87*core+.11*edgeLight+.31*soft(d*3.);
+    col=hot*core+.45*hot*edgeLight+c*(.86*soft(d*5.5)+.26*soft(d*2.75));
+    col+=mix(c,hot,.65)*(.9*beam+.35*diffraction);
+    alpha=.69*core+.16*edgeLight+.31*soft(d*3.);
   }else if(kind.x<1.5){
     float spike=soft(x*28.)*soft(y*2.)+soft(y*26.)*soft(x*3.);
     float pin=soft(d*8.);
@@ -119,7 +119,7 @@ export function beacons(gl) {
       if (flash > .052) sign(2, x, y, 9 + dt * .62, c, .76 * flash);
     }
     if (t < END) {
-      sign(0, p.x[t], p.y[t], s.grab ? 46 : 49, STAR, 1);
+      sign(0, p.x[t], p.y[t], s.grab ? 37 : 43, STAR, 1);
       const speed = s.grab ? .2 : .64;
       for (let k = 1; k <= Math.min(38, t); k++) {
         const u = Math.sin(78.228 * k + t * 12.44);
@@ -134,7 +134,7 @@ export function beacons(gl) {
     const p = s.path, end = limit(s);
     if (end === END) {
       const live = s.phase === "hold" || s.cursor === END;
-      sign(0, p.x[END], SEA - 4, live ? 64 : 47, SIDE[p.side], live ? 1 : .76);
+      sign(0, p.x[END], SEA - 4, live ? 56 : 43, SIDE[p.side], live ? 1 : .76);
     }
     if (s.grab) {
       const g = s.grab;

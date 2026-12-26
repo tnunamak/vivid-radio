@@ -32,18 +32,18 @@ void main(){
   if(state.x<.5){
     float free=state.y;
     float thread=soft((x+.09*sin(t*20.+now*2.))*18.);
-    float w=.072+.045*free+.011*cos(t*29.-now*2.);
+    float w=.058+.04*free+.011*cos(t*29.-now*2.);
     float core=1.-smoothstep(w-.044,w+.019,a);
     float flick=soft((x-.2*sin(t*8.-now*3.))*28.);
-    float warmth=soft(x*5.);
-    float flare=soft(x*2.1);
+    float warmth=soft(x*6.);
+    float flare=soft(x*2.8);
     float farSide=soft((x+.25+.058*sin(9.*t)) * 18.);
     float f=.21+.79*free;
     vec3 white=mix(vec3(.58,.69,.71),vec3(1.,.967,.798),free);
-    vec3 beam=white*core+f*vec3(.6,.31,.078)*warmth;
-    beam+=f*vec3(.24,.124,.022)*flare;
-    beam+=vec3(.75,.38,.13)*(.15*farSide+.4*flick+.14*thread)*free;
-    pixel=vec4(beam,(.8*core+.19*warmth))*tint.a*edge;
+    vec3 beam=white*core+f*vec3(.49,.22,.043)*warmth;
+    beam+=f*vec3(.12,.063,.012)*flare;
+    beam+=vec3(.75,.38,.13)*(.19*farSide+.31*flick+.12*thread)*free;
+    pixel=vec4(beam,(.64*core+.32*warmth+.13*flare))*tint.a*edge;
   }else if(state.x<1.5){
     float fold=sin(t*5.7+.75);
     float taper=.28+.64*sin(t*3.141593)+.15*t;
@@ -85,7 +85,11 @@ export function strands(gl) {
     const l = i === 0 ? 0 : i - 1, r = i < last ? i + 1 : i;
     const dx = xx[r] - xx[l], dy = yy[r] - yy[l];
     const ratio = width / (Math.hypot(dx, dy) || 1);
-    const a = xx[i], b = yy[i];
+    let a = xx[i], b = yy[i];
+    if (i === 0 && type === 0 && dy > 0) {
+      a -= 22 * dx / dy;
+      b -= 22;
+    }
     if (i === 0 && n) {
       // Duplicate the two end vertices so the strip can start elsewhere.
       data.copyWithin(n * 10, (n - 1) * 10, n * 10);

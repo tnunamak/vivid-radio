@@ -48,19 +48,19 @@ export function radiance(gl) {
     for (let i = 0; i < end; i += 12) {
       const j = Math.min(i + 12, end);
       const size = Math.hypot(p.x[j] - p.x[i], p.y[j] - p.y[i]);
-      const energy = (s.phase === "fall" && i > t ? .002 : .0036) * Math.min(60, size);
-      add((p.x[j] + p.x[i]) / 2, (p.y[j] + p.y[i]) / 2, 124, STAR, energy);
+      const energy = (s.phase === "fall" && i > t ? .0012 : .0026) * Math.min(60, size);
+      add((p.x[j] + p.x[i]) / 2, (p.y[j] + p.y[i]) / 2, 132, STAR, energy);
     }
     for (const hit of p.hits) {
       if (hit.t > end || hit.kind === "bank") continue;
-      add(hit.x, hit.y, 96, hit.kind === "bell" ? [1, .47, .35] : [.41, .81, 1], .3);
+      add(hit.x, hit.y, 96, hit.kind === "bell" ? [1, .43, .31] : [.34, .69, .92], .21);
     }
     for (const h of p.pulls) {
-      if (h.power > 28) add(p.x[h.when], p.y[h.when], 135, SIDE[h.side], .16 + h.power / 1800);
+      if (h.power > 28) add(p.x[h.when], p.y[h.when], 135, SIDE[h.side], .08 + h.power / 2550);
     }
-    add(p.x[t], p.y[t], 140, STAR, .52);
-    if (s.grab) add(s.grab.x, s.grab.y, 114, SIDE[s.turn], .45);
-    if (end === END) add(p.x[END], SEA, 198, SIDE[p.side], .85);
+    if (t < END) add(p.x[t], p.y[t], 156, STAR, .38);
+    if (s.grab) add(s.grab.x, s.grab.y, 114, SIDE[s.turn], .3);
+    if (end === END) add(p.x[END], SEA, 192, SIDE[p.side], .61);
     draw(n);
     gl.disable(gl.BLEND);
   } };
