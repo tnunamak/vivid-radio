@@ -9,7 +9,7 @@ const {createPost} = await import("../public/sea/post.js"); hooks.deregister()
 
 function picture({name = "phone", colour = true, samples = [4, 2], door = false} = {}) {
   const gl = {
-    RGB: 6407, RGBA: 6408, HALF_FLOAT: 5131, UNSIGNED_INT_10F_11F_11F_REV: 35899, R11F_G11F_B10F: 35898,
+    RGB: 6407, RGBA: 6408, UNSIGNED_INT_2_10_10_10_REV: 33640, HALF_FLOAT: 5131, UNSIGNED_INT_10F_11F_11F_REV: 35899, R11F_G11F_B10F: 35898,
     RENDERBUFFER: 36161, SAMPLES: 32937,
     getInternalformatParameter(target, format, ask) {
       assert.deepEqual([target, format, ask], [gl.RENDERBUFFER, gl.R11F_G11F_B10F, gl.SAMPLES])
@@ -40,5 +40,24 @@ test("glow needs no alpha, but the page must still show through a door and the s
       for (const t of targets.slice(0, -2)) { check(t, glow); assert.equal(t.depthBuffer, false) }
       assert.equal(targets.at(-1), null)
     } finally { post.dispose() }
+  }
+})
+
+test("the edge filter sees the full brightness of a drawing and returns to ordinary colour", () => {
+  for (const name of ["phone", "strong"]) {
+    const {gl, post, targets, convert} = picture({name}), phone = name === "phone"
+    const ink = post.another({glsl: "", call: "c=vec3(1.8);", uniforms: {}})
+    try {
+      for (const drawing of [null, ink, null]) {
+        post.drawing = drawing; post.draw(7)
+        const {texture} = targets.at(-2)
+        assert.equal(texture, post.last.uniforms.a.value)
+        assert.equal(texture.internalFormat, phone ? "RGB10_A2" : null)
+        assert.equal(convert(texture.type), phone ? gl.UNSIGNED_INT_2_10_10_10_REV : gl.HALF_FLOAT)
+        assert.equal(post.last.uniforms.uRange.value, phone && drawing ? 2 : 1)
+      }
+      assert.equal(ink.fragmentShader.includes("c=vec3(1.8); c*=.5;"), phone)
+      assert.equal(post.last.fragmentShader.includes("s.a=dot(s.rgb,"), phone, "two alpha bits cannot carry luminance")
+    } finally { ink.dispose(); post.dispose() }
   }
 })

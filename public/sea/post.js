@@ -24,7 +24,9 @@ export function createPost(renderer, width, height, quality, doors = false) {
   const colour = gl && (!quality.samples || gl.getInternalformatParameter(gl.RENDERBUFFER, gl.R11F_G11F_B10F, gl.SAMPLES)?.includes(quality.samples)) ? light : half
   const scene = new THREE.WebGLRenderTarget(width, height, {...colour, depthBuffer: true, samples: quality.samples})
   scene.depthTexture = new THREE.DepthTexture(width, height, THREE.UnsignedIntType)
-  const toned = new THREE.WebGLRenderTarget(width, height, half)
+  // Graded light fits in ten bits. Its two remaining alpha bits cannot carry brightness for edge
+  // detection, so the phone takes brightness from the filtered RGB, which is the same linear sum.
+  const toned = new THREE.WebGLRenderTarget(width, height, phone ? {type: "UNSIGNED_INT_2_10_10_10_REV", internalFormat: "RGB10_A2", depthBuffer: false} : half)
   const mips = []
   for (let i = 0, w = width >> 1, h = height >> 1; i < quality.glowMips && Math.min(w, h) > 8; i++, w >>= 1, h >>= 1)
     mips.push({down: new THREE.WebGLRenderTarget(w, h, light), up: new THREE.WebGLRenderTarget(w, h, light)})
@@ -109,20 +111,23 @@ void main(){
  gl_FragColor=vec4(c,dot(c,vec3(.299,.587,.114)));}`,
   {a: {value: scene.texture}, depth: {value: scene.depthTexture}, uLens: lens, ...seen, glow: {value: null}, tight: {value: null}, layer: {value: null}, shade: {value: null}, ...grade})
   // Samples are averaged before the curve, so an edge between bright and dark is still a stair afterwards. This pass
-  // smooths along such edges on the screen colours, then adds the dither.
+  // smooths along such edges on the screen colours, then adds the dither. Light ink on dark paper
+  // can reach twice white. Store it at half strength in another() and restore it before judging edges.
   const clean = pass(`varying vec2 v; uniform sampler2D a,world; uniform vec2 px; uniform float uSeed,uHole;
-float L(vec2 o){return texture2D(a,v+o*px).a;}
+uniform float uRange;
+vec4 printAt(vec2 p){vec4 s=texture2D(a,p); ${phone ? "s.rgb*=uRange; s.a=dot(s.rgb,vec3(.299,.587,.114));" : ""} return s;}
+float L(vec2 o){return printAt(v+o*px).a;}
 float h(vec3 p){p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z);}
-void main(){vec4 m=texture2D(a,v); vec3 c=m.rgb;
+void main(){vec4 m=printAt(v); vec3 c=m.rgb;
  float nw=L(vec2(-.5,.5)),ne=L(vec2(.5,.5)),sw=L(vec2(-.5,-.5)),se=L(vec2(.5,-.5));
  float lo=min(m.a,min(min(nw,ne),min(sw,se))),hi=max(m.a,max(max(nw,ne),max(sw,se)));
  if(hi-lo>max(.035,hi*.09)){
   vec2 d=vec2((sw+se)-(nw+ne),(nw+sw)-(ne+se)); float small=1./(min(abs(d.x),abs(d.y))+max((nw+ne+sw+se)*.03,.008));
   d=clamp(d*small,-6.,6.);
-  vec3 A=.5*(texture2D(a,v+d*px*(-1./6.)).rgb+texture2D(a,v+d*px*(1./6.)).rgb),B=A*.5+.25*(texture2D(a,v-d*px*.5).rgb+texture2D(a,v+d*px*.5).rgb);
+  vec3 A=.5*(printAt(v+d*px*(-1./6.)).rgb+printAt(v+d*px*(1./6.)).rgb),B=A*.5+.25*(printAt(v-d*px*.5).rgb+printAt(v+d*px*.5).rgb);
   float b=dot(B,vec3(.299,.587,.114)); c=b<lo||b>hi?A:B;}
  vec3 g=vec3(gl_FragCoord.xy,uSeed); c+=(vec3(h(g),h(g+57.3),h(g+113.1))+vec3(h(g+171.7),h(g+231.9),h(g+297.1))-1.)/255.; gl_FragColor=vec4(c,uHole>.5?clamp(texture2D(world,v).a,0.,1.):1.);}`, // through a hole in the scene the page behind the picture shows, and what glows here still glows over it
-  {a: {value: toned.texture}, world: {value: scene.texture}, uHole: {value: 0}, px: {value: new THREE.Vector2(1 / width, 1 / height)}, uSeed: {value: 0}})
+  {a: {value: toned.texture}, world: {value: scene.texture}, uHole: {value: 0}, uRange: {value: 1}, px: {value: new THREE.Vector2(1 / width, 1 / height)}, uSeed: {value: 0}})
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true
   const clear = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); clear.needsUpdate = true
   const run = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quad, cam) }
@@ -167,7 +172,7 @@ vec3 contactAt(vec2 v){
     },
     fall: null, drawing: null, // stands in for the last curve while it is set: made with another()
     // The same curve with something more done to the finished colour. call = one line of GLSL that may use v, c, near, d and own
-    another({glsl, call, uniforms}) { const s = finish.fragmentShader, at = s.lastIndexOf(" gl_FragColor="), main = s.lastIndexOf("void main(){"); return pass(s.slice(0, main) + glsl + s.slice(main, at) + " " + call + s.slice(at), {...finish.uniforms, ...uniforms}) },
+    another({glsl, call, uniforms}) { const s = finish.fragmentShader, at = s.lastIndexOf(" gl_FragColor="), main = s.lastIndexOf("void main(){"); return pass(s.slice(0, main) + glsl + s.slice(main, at) + " " + call + (phone ? " c*=.5;" : "") + s.slice(at), {...finish.uniforms, ...uniforms}) },
     draw(frameNumber) {
       const layer = this.layer ?? black
       let src = scene
@@ -177,6 +182,7 @@ vec3 contactAt(vec2 v){
       const tight = rise(0, mips[1].down, .5)                                     // the narrow one is its own pair of steps
       finish.uniforms.glow.value = src.texture; finish.uniforms.tight.value = tight.texture; finish.uniforms.layer.value = layer; finish.uniforms.shade.value = this.shade ?? clear
       if (this.contact) this.contact.uniforms.uContactOn.value = this.shade ? 1 : 0
+      clean.uniforms.uRange.value = phone && this.drawing ? 2 : 1
       run(this.drawing ?? finish, toned); clean.uniforms.uSeed.value = frameNumber % 64; run(clean, null)
     },
     dispose() { scene.dispose(); toned.dispose(); mips.forEach(m => { m.down.dispose(); m.up.dispose() }); for (const m of [down, up, finish, clean]) m.dispose(); quad.geometry.dispose(); black.dispose(); clear.dispose() },
