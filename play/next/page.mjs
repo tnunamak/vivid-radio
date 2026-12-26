@@ -15,6 +15,17 @@ let frame = null, recorder = null, last = 0; globalThis.shelf = shelfOf(keep); /
 // The desk looks on from the start, so it knows of each touch whether recording was on at the time.
 const desk = createDesk({ keep }), page = () => frame?.contentWindow?.playing;
 
+// A busy phone may lift the finger from a button and never send the click. So the lift counts, and the
+// click that belongs to it does not, wherever it lands: by then another name may lie under the finger.
+// A finger that scrolls the names is cancelled and never lifts here.
+let lifted = -Infinity, pressed = null;
+function press(button, act) {
+  button.addEventListener("pointerdown", e => { pressed = e.isPrimary && !e.button ? button : null; });
+  button.addEventListener("pointercancel", () => { pressed = null; });
+  button.addEventListener("pointerup", e => { if (pressed !== button) return; pressed = null; lifted = e.timeStamp; act(); });
+  button.addEventListener("click", e => { if (e.timeStamp - lifted > 700) act(); });
+  return button;
+}
 function open(id) {
   desk.open(id, page()); frame?.remove(); const { name, folder } = GAMES[id]; document.title = name;
   // A new frame each time leaves nothing behind for the Back button.
@@ -27,7 +38,7 @@ function open(id) {
     view.addEventListener("pointerup", () => { if (!page()?.muted) page()?.sound.ready(); }); // An iPhone only wakes its sound as a finger lifts.
   };
   stage.append(mine);
-  nav.replaceChildren(...ids.filter(q => q !== id).map(q => Object.assign(document.createElement("button"), { type: "button", textContent: GAMES[q].name, onclick: () => open(q) })));
+  nav.replaceChildren(...ids.filter(q => q !== id).map(q => press(Object.assign(document.createElement("button"), { type: "button", textContent: GAMES[q].name }), () => open(q))));
 }
 open(first);
 requestAnimationFrame(function look(now) { requestAnimationFrame(look); desk.look(page(), now - last); last = now; if (recorder && says()) agree(); });
@@ -48,7 +59,7 @@ recorder = await recording; desk.join(recorder); document.querySelector("header"
 // The same words and the same switch as on the page of the live games.
 function says() { let news = false; words(consent).forEach((now, i) => { const it = document.querySelector(["#record", "#off"][i]); if (it.textContent !== now) { it.textContent = now; news = true; } }); return news; }
 // It does what it says, even if another page was quicker.
-document.querySelector("#off").onclick = e => { desk.look(page()); recorder.turn(e.target.textContent === "Turn on"); desk.look(page()); says(); };
+press(document.querySelector("#off"), () => { desk.look(page()); recorder.turn(document.querySelector("#off").textContent === "Turn on"); desk.look(page()); says(); });
 document.addEventListener("visibilitychange", () => { agree(); recorder?.away(document.hidden); });
 addEventListener("pagehide", () => { desk.look(page()); recorder?.flush(); });
 addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno));
