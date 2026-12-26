@@ -354,6 +354,7 @@ export function shadow(s, i = 0, rivals = []) {
     if (!decided) {
       const now = schools(sea);
       if (both(s)) settle(sea);
+      const held = sea.grounds;
       for (const after of now) {
         if (both(s) ? sea.grounds.find(g => g.n === after.n).run : sea.gather && migration(sea, after).part < 1) continue;
         sea.gather = null;
@@ -368,7 +369,8 @@ export function shadow(s, i = 0, rivals = []) {
         }
       }
       decided ||= !!hit;
-      before = schools(sea).map(g => now.find(b => b.n === g.n) ?? g);
+      // A new place is only there once a school has been eaten.
+      before = sea.grounds === held ? now : schools(sea).map(g => now.find(b => b.n === g.n) ?? g);
     }
     if ((sea.tick - s.tick) % 8 === 0) dots.push({ x: f.x, y: f.y });
   } while ((!f.wet || f.launches < flight) && sea.tick - s.tick < 360 + K.settle);

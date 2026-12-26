@@ -59,7 +59,10 @@ export function migration(s, goal = shoal(s)) {
   const gather = running(s, goal.n);
   if (!gather) return null;
   const { a, tick, side } = gather, shortest = wrap(goal.a - a);
-  const turn = side * shortest < 0 ? shortest + side * TAU : shortest;
+  // The tide can carry a place that is close by past the point where the
+  // school was eaten. That is a short way back, not once round the ring.
+  const near = both(s) && Math.abs(shortest) < .5;
+  const turn = side * shortest < 0 && !near ? shortest + side * TAU : shortest;
   const travelled = FRY_SPEED * STEP * (s.tick - tick);
   const ready = gather.loose ? (s.tick - tick) / SWALLOW : 1;
   return { a, turn, part: Math.min(1, ready, travelled / (R * Math.abs(turn))) };

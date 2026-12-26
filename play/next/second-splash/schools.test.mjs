@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { K, shadow, start, step } from "./rules.mjs";
-import { meals, schools, shoal, SWALLOW, until } from "./shoal.mjs";
+import { meals, migration, schools, shoal, SWALLOW, until } from "./shoal.mjs";
 import { sight } from "./sight.mjs";
 import { R, wrap } from "./water.mjs";
 
@@ -146,4 +146,23 @@ test("the rivals spread out over the two schools", () => {
     apart += new Set(claims).size > 1;
   });
   assert.ok(pairs > 40 && apart > .4 * pairs, apart + " of " + pairs);
+});
+
+test("a school never swims the long way round the ring, and never changes its way", () => {
+  let journeys = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const s = start(seed, { level: 3 + seed % 2 }), last = new Map();
+    while (!s.over && s.tick < 3600) {
+      step(s);
+      s.grounds.forEach((g, i) => {
+        if (!g.run) return last.delete(g.n);
+        const { turn } = migration(s, shoal(s, i)), was = last.get(g.n);
+        if (was === undefined) journeys++;
+        assert.ok(Math.abs(turn) < Math.PI + .5, `seed ${seed}: ${turn}`);
+        assert.ok(was === undefined || Math.abs(turn - was) < .1, `seed ${seed}: from ${was} to ${turn}`);
+        last.set(g.n, turn);
+      });
+    }
+  }
+  assert.ok(journeys > 200);
 });
