@@ -172,7 +172,8 @@ function sweep(s) {
   const { hunt:h, sun:a, animal:b } = s, nose = b.p[0];
   const x = nose.x-a.x, y = nose.y-a.y, d = hypot(x,y);
   if (b.twin) b.dive=(b.p.length-1)*b.span;
-  if (d > (b.twin ? 4.45 : 3.7)) {
+  if (h.intercept || d > (b.twin ? 4.45 : 3.7)) {
+    h.intercept=false;
     const sign = (b.sign*(h.strikes%2 ? 1 : -1));
     const coast = a.down ? .1 : .32;
     h.cast = { x:a.x+coast*a.vx, y:a.y+coast*a.vy, radius:2.02+.23*sin(h.strikes*7.8+b.angle*4), last:Math.atan2(y,x), arc:0, sign };
@@ -195,6 +196,12 @@ function sweep(s) {
 
 export function hunt(s) {
   const { hunt:h, sun:a, animal:b, brain:m } = s, head = b.p[0];
+  // A familiar exit invites a bank across the light's path.
+  // Let water through the scales until the shoulder has passed.
+  const guarding=!b.twin && m.caution>.26 && !h.strikes;
+  const lunge=guarding && (h.mode==="charge" || h.mode==="wind");
+  b.flow=mix(b.flow,lunge ? .54 : 0,.1);
+  b.gliding=!b.twin && (guarding || h.mode==="turn" || h.mode==="cast" && h.cast.arc<7);
   h.since++; h.safe = max(0,h.safe-1);
   if (s.grab) {
     return { target:{x:head.x+cos(b.yaw),y:head.y+sin(b.yaw),z:head.z*.97}, speed:2.1 };
@@ -208,6 +215,9 @@ export function hunt(s) {
   }
   const dx = a.x-head.x, dy = a.y-head.y;
   const range = hypot(dx,dy), closing = dx*cos(b.yaw)+dy*sin(b.yaw);
+  if(guarding && h.mode==="charge" && h.since>=88) {
+    h.mode="turn"; h.intercept=true; h.since=0; h.strikes++;
+  }
   if (h.mode === "wind" && h.since > (h.strikes ? 77 : 43)) {
     h.mode = "charge"; h.since = 0;
     s.events.push({kind:"strike"});

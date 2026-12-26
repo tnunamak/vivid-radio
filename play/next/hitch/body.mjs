@@ -74,7 +74,7 @@ export function body(seed,{twin=false,under=false}={}) {
     a.r = radius * (i < 4 ? [.94,1.36,1.43,1.13][i] : (.92 + .16*sin(5*u)) * (1 - .79*Math.pow(u,6)));
     a.ox = a.x; a.oy = a.y; a.oz = a.z; a.load = 0;
   }
-  return { p, span, sign, angle, radius, sx,sy,twin,under, dive:0, whip:0, bend:0, hinge:0, squeeze:0, effort:0, rest:0, drag:0, speed:0, turn:0, yaw:atan2(p[0].y-p[1].y,p[0].x-p[1].x), pitch:0, strain:0 };
+  return { p, span, sign, angle, radius, sx,sy,twin,under, flow:0, gliding:false, dive:0, whip:0, bend:0, hinge:0, squeeze:0, effort:0, rest:0, drag:0, speed:0, turn:0, yaw:atan2(p[0].y-p[1].y,p[0].x-p[1].x), pitch:0, strain:0 };
 }
 
 // Pairs close enough to meet during the constraint solve. Along an unbroken
@@ -172,13 +172,17 @@ export function swim(b, target, speed, clock) {
   const drive = speed / (1 + b.drag);
   b.speed += (drive-b.speed)*.12;
   const step = b.speed*dt, tighten = b.squeeze;
+  // Water carried forward in a guarding lunge takes the loop with it.
+  // Share the stroke between bulk motion and swimming along the spine.
+  const shift=step*b.flow*(1-tighten), along=step-shift;
+  const noseX=cos(b.yaw)*cos(b.pitch), noseY=sin(b.yaw)*cos(b.pitch), noseZ=sin(b.pitch);
   // The tail fans down as a second coil is cast. A wave follows
   // along the spine, leaving the two new turns at hunting depth.
   b.dive = max(0,b.dive-step);
   for (const a of p) { a.ox = a.x; a.oy = a.y; a.oz = a.z; a.load = 0; }
-  head.x += step*cos(b.yaw)*cos(b.pitch);
-  head.y += step*sin(b.yaw)*cos(b.pitch);
-  head.z += step*sin(b.pitch);
+  head.x += step*noseX;
+  head.y += step*noseY;
+  head.z += step*noseZ;
   // A strained neck lashes across its own direction of travel. Tension
   // and contact still decide how far the snout and the coil can move.
   const lash = b.whip*dt*5.5;
@@ -186,13 +190,16 @@ export function swim(b, target, speed, clock) {
   for (let i = 1; i <= last; i++) {
     const a = p[i], u = p[i-1], v = p[min(last,i+1)];
     const x = u.ox-v.ox, y = u.oy-v.oy, z = u.oz-v.oz;
-    const f = step*(1-tighten*i/last*2.08) / (sqrt(x*x+y*y+z*z) || span);
+    const f = along*(1-tighten*i/last*2.08) / (sqrt(x*x+y*y+z*z) || span);
     const bend = i === last ? 0 : .01 + .325*tighten;
     const swing=i<22 ? lash*(1-i/22)**2/(span*2) : 0;
     const wave = .002 * sin(i*.24-clock*7)*i/last+swing;
     a.x += x*f + bend*(u.ox+v.ox-2*a.ox) - wave*y;
     a.y += y*f + bend*(u.oy+v.oy-2*a.oy) + wave*x;
     a.z += z*f + bend*(u.oz+v.oz-2*a.oz);
+    if(shift) {
+      a.x+=shift*noseX; a.y+=shift*noseY; a.z+=shift*noseZ;
+    }
     if (b.dive>0) {
       const fin=clamp((i*span+b.dive-last*span)*.48,0,1);
       a.z-=fin*dt*clamp((a.z+3.4)*2,0,3.3);
@@ -206,7 +213,7 @@ export function swim(b, target, speed, clock) {
   b.rest = max(0,b.rest-dt);
   // To make a fresh turn it has to relax the old grip. Friction
   // falls but contact still holds, even in the deepest part of a dive.
-  const fanning=b.dive>last*span*.19;
+  const fanning=b.gliding || b.dive>last*span*.19;
   if (!b.rest) b.effort = max(0,b.effort + dt*(!fanning && press > 12 ? 1 : -1.6));
   if (b.effort > 4.55) { b.rest = 3.65; b.effort = 0; }
   const grip = b.rest || fanning ? 0 : 1;

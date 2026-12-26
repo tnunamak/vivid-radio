@@ -77,7 +77,7 @@ function lens(m,s,dt,fresh) {
   const a=s.sun, p=s.animal.p[0], ratio=m.width/m.height;
   const done=s.phase!=="hunt", tie=s.knot;
   let left=min(a.x,p.x), top=min(a.y,p.y), right=max(a.x,p.x), bottom=max(a.y,p.y);
-  if (tie) for (const k of tie.d ? [tie.a,tie.b,tie.c,tie.d] : [tie.a,tie.b,tie.c]) {
+  if (tie && !s.grab) for (const k of tie.d ? [tie.a,tie.b,tie.c,tie.d] : [tie.a,tie.b,tie.c]) {
     left=min(left,k.x-1.32); right=max(right,k.x+1.32);
     top=min(top,k.y-1.32); bottom=max(bottom,k.y+1.32);
   }
@@ -95,6 +95,7 @@ function lens(m,s,dt,fresh) {
   const spread=max(6.83,ratio*8.8,right-left+2.89,ratio*(bottom-top+3.3));
   const open=clamp(1-s.roundTick/114,0,1);
   const focus=s.grab ? clamp(s.grab.ticks/39,0,1) : 0;
+  if(done && s.last) {x=p.x; y=p.y;}
   if (open) {
     x=mix(x,s.animal.twin ? -s.animal.sign*.86 : s.animal.sign*max(.33,abs(p.x)-2.09),open);
     y=mix(y,.01,open);

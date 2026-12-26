@@ -125,3 +125,44 @@ test("the view can turn to keep the face and knot together after a point", () =>
     assert.ok(held>10 && tilt>.22);
   }
 });
+
+test("the old loop travels with a blocking lunge until the new one comes into view", () => {
+  const s=start(2), m=movement(448,819);
+  Object.assign(s.brain,{caution:.55,exits:1,ahead:4.7,high:1.32});
+  let swimming=0, aperture=0;
+  move(m,s,0);
+  for(let i=0;i<900 && s.phase==="hunt";i++) {
+    const drag=Math.max(0,Math.min(145,(i-30)*1.9))-62;
+    step(s,{down:i<98,x:200+drag*s.hunt.x,y:510+drag*s.hunt.y});
+    move(m,s,1/120);
+    if(s.events.some(e=>e.kind==="ready"))break;
+    if(i%12 || s.hunt.mode!=="cast")continue;
+    assert.ok(inView(m,s.sun) && inView(m,s.animal.p[1]));
+    swimming++;
+    if(s.crossings.some(q=>{
+      if(q.j-q.i<16)return false;
+      let area=0,x=q.x,y=q.y,seen=0;
+      for(let j=Math.ceil(q.i);j<q.j;j++) {
+        const p=s.animal.p[j];
+        area+=p.y*x-p.x*y; x=p.x; y=p.y;
+        if(inView(m,p))seen++;
+      }
+      area=Math.abs(area+x*q.y-y*q.x)*.5;
+      return area>2.5 && seen>.7*(q.j-q.i);
+    })) aperture++;
+  }
+  assert.ok(swimming>18 && aperture>=swimming*.65,aperture+" open snapshots during "+swimming+" turns");
+});
+
+test("being swallowed keeps the face in view until the light goes out", () => {
+  const s=start(851), m=movement(320,560);
+  let samples=0;
+  while(s.tick<1400 && s.round===1) {
+    step(s,{down:true,x:162,y:430}); move(m,s,1/120);
+    if(s.phase!=="rest")continue;
+    samples++;
+    assert.ok(inView(m,s.animal.p[0]));
+    if(s.rest>4)assert.ok(inView(m,s.sun));
+  }
+  assert.ok(samples>100);
+});

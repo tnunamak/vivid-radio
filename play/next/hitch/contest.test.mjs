@@ -121,3 +121,18 @@ test("it can swim two fresh loops and catch the light even while threaded", () =
   assert.deepEqual(recover(false),[2,1]);
   assert.deepEqual(recover(true),[3,0]);
 });
+
+test("touching the light cannot cancel a knot that closes before the jaws hold", () => {
+  const s=start(1), {x,y}=s.hunt;
+  let lift=Infinity, clamped=0, free=false;
+  while(s.phase==="hunt" && s.tick<850) {
+    if(opening(s)?.lift) lift=Math.min(lift,s.tick+30);
+    const drag=Math.min(147,Math.max(0,(s.tick/120-.22)*236))-63;
+    const events=step(s,{down:s.tick<lift,x:tenth(200+x*drag),y:tenth(493+y*drag)});
+    if(s.grab)clamped++;
+    if(events.some(e=>e.kind==="slip"))free=true;
+  }
+  assert.ok(free && clamped>0 && clamped<174);
+  assert.deepEqual(s.score,[1,0]);
+  assert.equal(s.grab,null);
+});

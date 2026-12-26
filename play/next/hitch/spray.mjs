@@ -132,7 +132,7 @@ export function spray(gl,program) {
         spot(x,y,z,size,size*.86,yaw,4,.72*sin(Math.PI*f),1,.736,.185,.48*sin(i+t*25.));
       }
     }
-    if (s.grab) {
+    if (s.grab && s.phase==="hunt") {
       const g=s.grab, face=atan2(g.y,g.x);
       for(const side of [-1,1]) {
         const blocked=side*g.closed>.34, theta=face+side*Math.PI*.5;

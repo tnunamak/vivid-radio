@@ -1,5 +1,5 @@
-// First to three. One side has to hold the light, the other has to get
-// free of the jaws with the knot still tight. The last one needs two loops.
+// First to three. The jaws and the knot race to establish their grip.
+// The last knot needs two loops.
 import { Math } from "../../kit/maths.mjs";
 import { STEP, clamp } from "../../kit/run.mjs";
 import { body, swim } from "./body.mjs";
@@ -30,6 +30,8 @@ function point(s, side) {
   s.events.push({kind:side ? "caught" : "knot"});
   remember(s,!side);
   if(!side) {
+    // A knot that closes before the bite holds pries the jaws apart.
+    if (s.grab) { s.grab=null; s.events.push({kind:"slip"}); }
     // Follow these actual parts of the skin even if the projected
     // crossings slide, or disappear as the exhausted animal lets go.
     const links=[];
@@ -131,7 +133,14 @@ export function step(s, finger) {
   const { animal:b, sun:a } = s;
   if (s.phase === "rest") {
     s.rest++;
-    if(s.last) swim(b,a,4.7,s.tick*STEP);
+    if(s.last) {
+      const [head]=b.p;
+      const target={x:head.x+cos(b.yaw+.67*b.sign),y:head.y+sin(b.yaw+.67*b.sign),z:-.4};
+      swim(b,target,3.7,s.tick*STEP);
+      const throat=b.p[min(5,Math.floor(s.rest/14))];
+      a.x=throat.x; a.y=throat.y; a.z=throat.z;
+      a.speed=0; a.wake=0;
+    }
     if (s.last ? s.rest>=140 : heave(s,finger)) {
       if (s.score[s.last] === 3) {
         s.winner = s.last; s.over = true; s.phase = "over";
@@ -156,7 +165,7 @@ export function step(s, finger) {
     s.knot = knot;
     if (knot && knot.span < (b.twin ? 99 : 70) && knot.gap < .20 && b.strain > 6) {
       s.tight += 4;
-      if (s.tight >= 48 && !s.grab) point(s,0);
+      if (s.tight >= 48) point(s,0);
     } else s.tight = 0;
   }
   return s.events;
