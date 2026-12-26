@@ -6,12 +6,14 @@ import { R, point, water, wrap } from "./water.mjs";
 
 export const WIN = 5, REACH = 4.65, SPLASH_TICKS = 52;
 const FRY_SPEED = 78, SWALLOW = 68;
+// A crowd where a breaking wave can throw a fish and shake its catch loose.
+export const breaks = s => s.league === 2 || s.league > 3;
 
 function school(s, previous, n) {
   const dice = random(s.seed ^ Math.imul(n + 1, 0x3e742f8b));
   const side = dice.pick([-1, 1]);
   // Mix in short chases along one beach, always followed by a crossing.
-  const bay = s.league === 2 && n > 1 && !previous.bay && (n === 2 || dice() < .67);
+  const bay = breaks(s) && n > 1 && !previous.bay && (n === 2 || dice() < .67);
   const span = bay ? dice.in(.65, 1.17) : n === 1 ? Math.PI - dice.in(.45, .8)
     : dice() < .48 ? Math.PI - dice.in(.08, .74) : dice.in(1.12, 2.28);
   const a = previous ? wrap(previous.a + side * span) : Math.PI;
@@ -74,7 +76,7 @@ function spill(s, who, at, wave) {
   const f = s.players[who], { from, side, kind } = f.sweep;
   const event = { kind: "spill", who, from, side, ...at };
   s.events.push(event);
-  if (s.league !== 2 || kind !== "wash") return;
+  if (!breaks(s) || kind !== "wash") return;
   wave ??= s.waves.find(w => w.tick === f.lastWash && w.who === from);
   if (!wave) return;
   event.wave = wave.tick;
@@ -134,7 +136,7 @@ export function scatter(s, before) {
     } else if (distance === nearest) who = null;
   }
   if (first === Infinity) return;
-  if (s.league === 2 && after.n && who !== null) {
+  if (breaks(s) && after.n && who !== null) {
     s.meal = { who, tick: s.tick, n: after.n };
     s.events.push({ kind: "take", who, ...after });
   } else bite(s, who, after);
@@ -147,5 +149,5 @@ export function swimOn(s, after) {
   const next = s.grounds[1];
   s.grounds = [next, school(s, next, next.n + 1)];
   s.gather = { a: after.a, tick: s.tick, side: Math.sign(wrap(shoal(s).a - after.a)) };
-  if (s.league === 2 && after.n) s.gather.loose = true;
+  if (breaks(s) && after.n) s.gather.loose = true;
 }

@@ -66,8 +66,8 @@ export function tempo(s, focusUntil = -1) {
   return 1 - slow * close * clamp((.41 - off) / .22, 0, 1);
 }
 
-// A first race has no words. Until somebody has caught a school with a
-// lift of their own, a hand shows the stroke: press, pull towards the
+// The first races have no words. Until somebody has caught schools with
+// lifts of their own, a hand shows the stroke: press, pull towards the
 // gold, let go. Each part says how far through it is, from 0 to 1.
 
 // Before the race the whole stroke comes round until the first touch.
@@ -77,7 +77,7 @@ export const invite = waiting => waiting < .7 ? 0 : (waiting - .7) / 2.3 % 1;
 // a late hand to act. It disappears the instant the player does it.
 export function firstPress(s) {
   const f = s.players[0];
-  if (s.over || s.level > 1 || f.hand || !f.launches || f.wet) return 0;
+  if (s.over || (s.level > 1 && !(s.league > 2)) || f.hand || !f.launches || f.wet) return 0;
   // Missed it? The return can be twice as fast as the first flight.
   if (f.launches > 1) return clamp(((s.tick - f.since) * STEP - .16) / .97, 0, 1);
   const wake = s.waves.find(w => !w.who);
@@ -94,6 +94,6 @@ export function steering(f) {
 // before it is full, so the lift and the leap are seen together.
 export function firstTurn(s) {
   const f = s.players[0];
-  if (s.over || s.league !== 3 || !f.wet || !f.hand) return 0;
+  if (s.over || !(s.league > 2) || !f.wet || !f.hand) return 0;
   return clamp(((f.hand.cup ?? 0) - .08) / .92, 0, 1);
 }

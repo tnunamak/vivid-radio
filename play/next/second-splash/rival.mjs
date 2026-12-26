@@ -4,7 +4,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { clamp, random, STEP, tenth } from "../../kit/run.mjs";
 import { C, R, wrap } from "./water.mjs";
-import { shoal } from "./shoal.mjs";
+import { breaks, shoal } from "./shoal.mjs";
 
 // Red learns to give up a losing race earlier, point further into
 // the tide and jump gaps it used to swim. The eye stays just as late.
@@ -136,7 +136,7 @@ export function rival(s, side, k, b = s.mind) {
     b.aim = 0;
     if (s.league) b.draw = 0;
     if (b.ride) delete b.ride;
-    if (s.league === 2 && fleet[side - 1].name === "rose" && f.hand) return hand(0, f.a, true, 33);
+    if (breaks(s) && fleet[side - 1].name === "rose" && f.hand) return hand(0, f.a, true, 33);
     if (!f.hand && f.x * f.vx + f.y * f.vy > 0 && Math.hypot(f.x, f.y) > R * .56) return hand(0, 0, true);
     return;
   }

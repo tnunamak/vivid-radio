@@ -3,10 +3,11 @@ import { ladder } from "../../kit/shelf.mjs";
 import { colours, names } from "./coats.mjs";
 import { oceanSound } from "./sound.mjs";
 import { prepare } from "./voices.mjs";
-import { RIVALS, start, step } from "./rules.mjs";
+import { RIVALS, launch, start, step } from "./rules.mjs";
 import { shoal, WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
 import { onWater } from "./lens.mjs";
+import { beside, clearance, CLEAR, place, PULL } from "./hint.mjs";
 import { firstPress, firstTurn, invite, steering, tempo } from "./pace.mjs";
 
 const canvas = document.querySelector("canvas");
@@ -41,8 +42,11 @@ const levels = fixed ? null : ladder("secondsplash", { from: 0, most: RIVALS.len
 const preset = clamp(parseInt(params.get("level")) || 1, 1, RIVALS.length);
 let upcoming = draw();
 let s, log, due, pointer, anchor, then, debt, tape, finished, seen, readyAt, idle;
-// Known once a school is caught with a lift the player aimed.
-let learned = false, repeated = false, aimed = false, aimedFlight = -1;
+// Schools caught with a lift the player aimed. One can be luck. With two
+// the lift is known, until a lost first or second race says otherwise.
+const KNOWN = 2;
+let lifts = 0, aimed = false, aimedFlight = -1;
+let spot = null; // Where the drawn hand is on this landing, from the fish.
 
 function score(caught) {
   document.body.classList.toggle("crowd", s.players.length > 2);
@@ -78,12 +82,9 @@ function score(caught) {
     }
     end.querySelector("strong").textContent = names[s.winner] + " won " + s.score[s.winner] + "–" + other;
     // A win brings a bigger field. A close loss keeps the same race.
-    // The bigger field waits for the lift. Somebody who won without it
-    // gets the first race, and the hand that shows it, once more.
-    const stay = s.winner === 0 && s.league === 3 && !learned && !repeated;
     if (!tape) {
-      repeated ||= stay;
-      levels?.reach(Math.max(1, s.level + (stay ? 0 : s.winner === 0 ? 1 : s.score[0] < 3 ? -1 : 0)));
+      levels?.reach(Math.max(1, s.level + (s.winner === 0 ? 1 : s.score[0] < 3 ? -1 : 0)));
+      if (s.winner !== 0 && s.level < 3) lifts = 0;
     }
     finished = performance.now();
   }
@@ -92,8 +93,11 @@ function score(caught) {
 function reset(seed, recording = null) {
   sound.reset();
   const saved = recording ? null : levels?.anew();
+  const visit = !s;
   s = start(seed, recording ? { league: 0, ...recording } : { mode, level: saved || preset });
-  aimed = false; aimedFlight = -1;
+  // Somebody who comes back to a bigger field has lifted often enough.
+  if (visit && s.level > 2) lifts = KNOWN;
+  aimed = false; aimedFlight = -1; spot = null;
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = seen = 0;
   if (upcoming === seed) {
@@ -181,9 +185,9 @@ function tick() {
   const events = step(s, finger);
   const catchEvent = events.find(e => e.kind === "scatter");
   // The free opening, a bounce and a leap that went by itself don't count.
-  if (!learned && !tape) {
+  if (lifts < KNOWN && !tape) {
     if (events.some(e => e.kind === "leap" && !e.who)) aimedFlight = aimed ? you.launches : -1;
-    if (catchEvent?.who === 0 && you.launches === aimedFlight) learned = true;
+    if (catchEvent?.who === 0 && you.launches === aimedFlight) lifts++;
   }
   if (catchEvent || events.some(e => e.kind === "take" || e.meal)) score(catchEvent);
   if (!tape) {
@@ -196,41 +200,46 @@ function tick() {
 }
 
 function showPress(waiting) {
-  const f = s.players[0], teach = !tape && !learned && s.league === 3;
+  const f = s.players[0], teach = !tape && lifts < KNOWN && s.league > 2;
   const turn = teach && (log.length ? firstTurn(s) : invite(waiting));
   let t = turn || teach && firstPress(s);
-  if (!t || t >= 1) {
-    if (!press.hidden) press.hidden = true;
-    return;
-  }
+  if (!t || t >= 1) { press.hidden = true; return; }
   if (calm) t = turn ? .69 : .41;
-  press.hidden = false;
   const a = view.screen(f), b = view.screen(shoal(s));
   const dx = b.x - a.x, dy = b.y - a.y, far = Math.max(1, Math.hypot(dx, dy));
   const w = canvas.clientWidth, h = canvas.clientHeight;
+  const line = { x: dx / far, y: dy / far }, way = f.wet ? launch(f) : f;
+  const ahead = 4.5 / (Math.hypot(way.vx, way.vy) || 1);
+  const face = view.screen({ x: f.x + way.vx * ahead, y: f.y + way.vy * ahead });
+  let at;
   if (turn) {
-    // Beside the line, on the side with more room, next to the fish.
-    const side = dy * (w / 2 - a.x) - dx * (h / 2 - a.y) >= -far ? 1 : -1;
-    press.style.left = a.x + dx * .12 + dy / far * side * 62 + "px";
-    press.style.top = a.y + dy * .12 - dx / far * side * 62 + "px";
-  } else if (f.launches === 1) {
-    press.style.left = "49%";
-    press.style.top = f.vy > 0 ? "34%" : "61%";
-  } else {
+    // Next to the fish, clear of its face for the whole stroke. It keeps
+    // that place until the fish leaps or the gold moves on.
+    const n = shoal(s).n;
+    if (spot?.n !== n || spot.launches !== f.launches) {
+      const p = place(beside(a, line, w, h), { x: line.x * PULL, y: line.y * PULL }, [face], w, h);
+      spot = { n, launches: f.launches, x: p.x - a.x, y: p.y - a.y };
+    }
+    at = { x: a.x + spot.x, y: a.y + spot.y };
+  } else if (f.launches === 1) at = { x: .49 * w, y: (f.vy > 0 ? .34 : .61) * h };
+  else {
     // A free fish flies a straight chord. Put the hand perpendicular
     // to that chord, on the side with more room, for the whole flight.
     const side = f.x * f.vy - f.y * f.vx > .01 ? -1 : 1;
     const offset = side / Math.hypot(f.vx, f.vy);
-    press.style.left = 45 + 30 * f.vy * offset + "%";
-    press.style.top = 43 - 24 * f.vx * offset + "%";
+    at = { x: (.45 + .3 * f.vy * offset) * w, y: (.43 - .24 * f.vx * offset) * h };
   }
   const down = clamp((t - .11) / .23, 0, 1), touch = 1 - (1 - down) ** 2;
   const pulse = clamp((t - .29) / .61, 0, 1);
   const up = turn ? clamp((t - .76) / .16, 0, 1) : 0;
   // On a return flight the gold is waiting, so the pull is shown there too.
   const travel = turn || f.launches > 1 ? clamp((t - .27) / .43, 0, 1) : 0;
-  const gain = 92 * travel * (2 - travel) / far;
-  const x = dx * gain, y = dy * gain;
+  const gain = PULL * travel * (2 - travel);
+  const x = line.x * gain, y = line.y * gain;
+  // A fish can still slide or turn under the hand. Then the hand goes.
+  press.hidden = clearance({ x: at.x + x, y: at.y + y }, { x: 0, y: 0 }, [face]) < CLEAR;
+  press.style.left = at.x + "px";
+  press.style.top = at.y + "px";
   stroke.setAttribute("x2", 31 + x);
   stroke.setAttribute("y2", 28 + y);
   press.style.opacity = .91 * Math.min(1, t * 7, (1 - t) * 9);

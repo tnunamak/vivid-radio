@@ -27,7 +27,7 @@ async function firstRace(name, options) {
   return { page, press, until, pull };
 }
 
-test("the hand shows the stroke until a school is caught with a lift the player aimed", async () => {
+test("the hand shows the stroke until two schools are caught with a lift the player aimed", async () => {
   const { page, press, until, pull } = await firstRace("shown");
   const race = () => page.playing.s, fish = () => race().players[0];
   assert.equal(race().tick, 0);
@@ -46,18 +46,20 @@ test("the hand shows the stroke until a school is caught with a lift the player 
   until(() => fish().launches > leaps);
   until(() => fish().wet && !press.hidden);
   page.up(200);
-  // Now lift each time, and the first catch ends the lesson for good.
-  let caught = race().score[0];
-  for (let i = 0; i < 12 && race().score[0] === caught; i++) {
+  // Now lift each time. One catch can be luck, the second ends the lesson.
+  let caught = race().score[0], shown = 0, still = false;
+  for (let i = 0; i < 12 && shown < 2; i++) {
     until(() => fish().wet);
     caught = race().score[0];
     pull();
-    for (let j = 0; j < 12; j++) page.frame();
+    for (let j = 0; j < 12; j++) { page.frame(); still ||= shown === 1 && !press.hidden; }
     page.up(200);
     until(() => !fish().wet || race().over);
     until(() => fish().wet || race().over);
+    shown += race().score[0] > caught;
   }
-  assert.ok(race().score[0] > caught);
+  assert.ok(still, "after one catch the hand still comes");
+  assert.equal(shown, 2);
   for (let i = 0; i < 400 && !race().over; i++) {
     if (i === 100) page.down(200);
     page.frame();
@@ -82,6 +84,50 @@ test("the hand comes back in the next first race for somebody who never got that
   const back = await firstRace("back", { parent: { shelf } });
   assert.equal(back.page.playing.s.level, 1);
   back.until(() => !back.press.hidden, 90);
+});
+
+test("the hand goes along to the second race, and comes back after a lost one", async () => {
+  const { page, press, until, pull } = await firstRace("along", { parent: { shelf: shelfOf(new Map([])) } });
+  const race = () => page.playing.s, fish = () => race().players[0];
+  const last = who => {
+    if (!page.playing.log.length) { page.down(200); page.up(200); }
+    const { s } = page.playing;
+    // In a crowd a catch counts half a second later. A fish in the air lands first.
+    for (let i = 0; i < 400 && !s.over; i++) {
+      s.score = s.score.map((_, j) => j === who ? 4 : 0);
+      if (s.players[who].wet) s.players[who].a = shoal(s).a;
+      page.frame();
+    }
+    assert.ok(s.over);
+    assert.equal(s.winner, who);
+    page.again();
+  };
+  last(0);
+  assert.equal(race().level, 2);
+  until(() => !press.hidden, 90);
+  // Two aimed lifts that catch. Put the gold on the way of each.
+  page.down(200);
+  page.up(200);
+  for (let i = 0; i < 2; i++) {
+    until(() => fish().wet && fish().launches && !race().meal && !race().gather, 1500);
+    pull();
+    for (let j = 0; j < 12; j++) page.frame();
+    page.up(200);
+    const { score } = race(), before = score[0];
+    until(() => !fish().wet, 9);
+    Object.assign(fish(), { x: shoal(race()).x, y: shoal(race()).y });
+    until(() => score[0] > before || race().meal?.who === 0, 9);
+  }
+  const quiet = () => { for (let i = 0; i < 90; i++) { page.frame(); assert.equal(press.hidden, true); } };
+  quiet();
+  last(0);
+  assert.equal(race().level, 3);
+  quiet();
+  last(1); // Down to the second race again. A loss up there takes nothing away.
+  assert.equal(race().level, 2);
+  quiet();
+  last(1);
+  until(() => !press.hidden, 90);
 });
 
 test("a press during warmup starts the race as soon as the recorder can see it", async () => {
@@ -136,10 +182,6 @@ test("a rematch uses the level earned on its side of the recording switch", asyn
     assert.equal(page.playing.s.seed, s.seed);
     assert.equal(page.playing.log.length, 0);
   }
-  assert.equal(level(), 1);
-  // The bigger field waits for the lift. Win without it and the first
-  // race comes once more, but never twice.
-  finish(0, 2);
   assert.equal(level(), 1);
   finish(0, 2);
   assert.equal(level(), 2);
