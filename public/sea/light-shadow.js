@@ -4,7 +4,7 @@
 const WARP = .55                // exp(WARP * metres). Higher parts near layers better, but the squares must fit a float
 const SOFT = .045               // metres of blur per metre between caster and surface
 
-export function createShadow({THREE, renderer, camera, water, quality}, scene) {
+export function createShadow({THREE, renderer, camera, water, quality, pace}, scene) {
   const strong = quality.name === "strong", RES = strong ? 1024 : 512
   // Some phones cannot smooth full floats. Half floats hold less, so depth is bent less there and edges leak a little more light
   const fine = renderer.extensions.has("OES_texture_float_linear"), bend = range => fine ? WARP * range : Math.min(WARP * range, 9.6), FROM = fine ? "1." : ".5", LEAST = fine ? "4e-4" : "2e-3"
@@ -96,6 +96,8 @@ float seaShade(vec3 p,vec3 N){
       renderer.setRenderTarget(map.target); renderer.compile(all, map.cam); renderer.setRenderTarget(target)
     },
     draw(frame) {
+      const due = pace.shadows(frame.n, maps[0].drawn, maps[1].drawn)
+      if (!due) return // reuse the pictures and their transforms without even walking the scene
       eye.value.copy(camera.position); casters.length = 0
       for (const o of scene.children) gather(o, false)
       const shown = casters.map(m => [m.visible, m.geometry.instanceCount]) // what stands outside the picture can still throw its shadow into it: userData.casting = true, or how many of its copies
@@ -104,8 +106,7 @@ float seaShade(vec3 p,vec3 N){
       casters.forEach(m => { m.material = twin(m.material); m.layers.enable(LAYER) })
       renderer.setClearColor(white, 1)
       maps.forEach((map, i) => {
-        const age = frame.n - map.drawn, wait = strong ? i * 2 : i ? 4 : 2 // the wide one changes slowly. Phones take turns, one map in a picture
-        if (age >= 0 && age < wait || !strong && i && maps[0].drawn === frame.n && age >= 0 && age < 8) return
+        if (!(due & (1 << i))) return
         map.drawn = frame.n; aim(map); warp.value = bend(map.range); looking = map
         for (const m of casters) { const n = m.userData.sift?.(sees, i === 1); if (n === undefined) continue; m.visible = n !== false && n !== 0; if (typeof n === "number") m.geometry.instanceCount = n }
         renderer.setRenderTarget(map.target); renderer.clear(); renderer.render(scene, map.cam)
