@@ -116,18 +116,21 @@ function split(g, s, v, d) {
   const hand = offer(s, v, d);
   for (const b of [path.red, path.rival]) {
     const up = b === path.red, colour = teamColour(b.badge ?? 0);
-    const next = v.project(b.x + b.vx * .12, Math.max(0, b.y + .12 * (b.vy - K.gravity * .06)));
-    const dx = next.x - hand.x, dy = next.y - hand.y, length = Math.hypot(dx, dy);
-    if (length < 25 || Math.abs(dx) > v.w * .68) continue;
-    const run = Math.min(1, 94 / length);
-    const tip = { x: hand.x + run * dx, y: hand.y + run * dy };
-    const bend = { x: mix(hand.x, tip.x, .5) + (up ? -11 : 11), y: mix(hand.y, tip.y, .5) };
-    brush(g, hand, bend, tip, .4, 4, 1, 0x121739, .7);
-    brush(g, hand, bend, tip, .3, 3.1, .8, colour, .94);
+    // Show departure velocity at the wrist. Both future positions may be
+    // below that wrist even when Red is already flying back up at release.
+    const run = Math.min(98, 48 + Math.abs(b.vy) * 4);
+    const tip = {
+      x: clamp(hand.x + clamp(7 * b.vx, -.83 * run, .83 * run), 12, v.w - 12),
+      y: clamp(hand.y - run * Math.sign(b.vy), 9, v.h - 9),
+    };
+    const bend = { x: mix(hand.x, tip.x, .5) + (up ? -20 : 20), y: mix(hand.y, tip.y, .5) };
+    brush(g, hand, bend, tip, 2, 7, 3.8, 0x121739, .8);
+    brush(g, hand, bend, tip, .8, 4.8, 1.9, colour);
     const u = tip.x - bend.x, w = tip.y - bend.y, k = 1 / Math.hypot(u, w);
     for (const side of [-1, 1]) {
-      g.line(tip.x - k * (10 * u + side * 4 * w), tip.y - k * (10 * w - side * 4 * u),
-        tip.x, tip.y, .6, colour, .94, 2.7);
+      const x = tip.x - k * (14 * u + side * 7 * w), y = tip.y - k * (14 * w - side * 7 * u);
+      g.line(x, y, tip.x, tip.y, 3.2, 0x121739, .86, 6);
+      g.line(x, y, tip.x, tip.y, 1.5, colour, 1, 4.1);
     }
   }
 }

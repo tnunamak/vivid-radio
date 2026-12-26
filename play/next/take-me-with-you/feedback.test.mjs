@@ -3,14 +3,37 @@ import test from "node:test";
 import { aim, paintDiver, pose } from "./divers.mjs";
 import { lens } from "./lens.mjs";
 import { choreography } from "./motion.mjs";
-import { engraving } from "./moon.mjs";
+import { engraving, teamColour } from "./moon.mjs";
 import { foreground } from "./picture.mjs";
-import { K, ocean, start, step } from "./rules.mjs";
+import { K, ocean, start, step, throwPath } from "./rules.mjs";
 import { crossing, offer, parting } from "./signals.mjs";
 import { shower } from "./shower.mjs";
 import { wake } from "./wake.mjs";
 
 const noop = () => {};
+
+test("the split at a racing wrist shows both departure directions even when the pair are falling", () => {
+  const s = start(919208997, { level: 6 }), [p] = s.bodies, jade = s.bodies[s.crew[1].id];
+  Object.assign(s, { awake: true, tick: 2538, focus: jade.id });
+  Object.assign(p, { x: 7.33, y: 2.92, vx: 5.31, vy: -2.93, link: null });
+  Object.assign(jade, { x: -7.25, y: 5.37, vx: -.04, vy: .86, link: null });
+  const path = throwPath(s, jade);
+  assert.ok(path.red.vy > 3 && path.rival.vy < -10);
+  const v = lens(s, 400, 720);
+  const red = { b: p, hand: { x: 233, y: 423 } }, other = { b: jade, hand: { x: 272, y: 298 } };
+  const tips = new Map();
+  const g = { tri: noop, disc: noop, line(x, y, u, w, width, colour) {
+    tips.set(colour, { x: u, y: w });
+  } };
+  crossing(g, s, v, red, other, 0);
+  assert.ok(tips.get(teamColour(0)).y < other.hand.y - 30);
+  assert.ok(tips.get(teamColour(jade.badge)).y > other.hand.y + 30);
+  // If a splash cuts off the swing, neither arrow should survive.
+  tips.clear();
+  p.y -= 2.8; jade.y -= 2.8;
+  crossing(g, s, v, red, other, 0);
+  assert.equal(tips.has(teamColour(0)) || tips.has(teamColour(jade.badge)), false);
+});
 
 test("the red bead measures time to contact, even on a frozen animation clock", () => {
   const s = start(417), [p, b] = s.bodies;
