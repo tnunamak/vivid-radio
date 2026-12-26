@@ -22,11 +22,13 @@ body > p { margin:0 auto; padding:36vh 32px 0; max-width:24em; text-align:center
 #first-light::after { top:74%; height:9%; filter:blur(15px); opacity:.36 }
 footer { position:fixed; bottom:max(24px,env(safe-area-inset-bottom)); left:max(22px,env(safe-area-inset-left)); right:max(22px,env(safe-area-inset-right)); pointer-events:none; display:flex; align-items:center; justify-content:space-between; font:500 12px/1.2 system-ui,sans-serif; color:#e5f2ffe6; text-shadow:0 1px 4px #061231 }
 button { display:grid; place-items:center; cursor:pointer; pointer-events:auto; color:inherit; background:none; border:0; width:48px; height:48px }
+footer::before { content:""; position:fixed; left:0; right:0; bottom:0; height:calc(104px + env(safe-area-inset-bottom)); background:linear-gradient(transparent,#06133399 69%,#061333bb); pointer-events:none }
+footer > * { position:relative }
 button:active { color:white }
 button:focus-visible { outline:2px solid #ffdc78; outline-offset:-5px; border-radius:50% }
 svg { fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 1px 2px #061231) }
 [aria-pressed=true] .off, [aria-pressed=false] .on { display:none }
-#arrival { position:fixed; top:62%; left:50%; transform:translateX(-50%); white-space:nowrap; pointer-events:none; color:#ffe7a4; text-shadow:0 1px 5px #101838; font:italic 500 clamp(18px,3.2vh,27px)/1.25 Georgia,serif; font-variant-numeric:tabular-nums; letter-spacing:.05em }
+#arrival { position:fixed; top:62%; left:50%; transform:translateX(-50%); white-space:nowrap; pointer-events:none; color:#ffebb2; text-shadow:0 1px 2px #081135,0 1px 9px #101838; font:italic 500 clamp(18px,3.2vh,27px)/1.25 Georgia,serif; font-variant-numeric:tabular-nums; letter-spacing:.05em }
 @media (prefers-reduced-motion:no-preference) {
   #first-light::before { animation:rise 2s ease-in-out infinite alternate }
   @keyframes rise { to { transform:translate(-50%,-54%) scale(1.035) } }

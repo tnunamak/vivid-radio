@@ -293,3 +293,25 @@ test("the folded clasp swings round the two faces without changing sides in a si
     previous = a.hand;
   }
 });
+
+test("the edge of the water dims before it crosses the controls", () => {
+  const noop = () => {};
+  const sea = water({ createTexture: noop, activeTexture: noop, bindTexture: noop, texImage2D: noop, texParameteri: noop });
+  const measure = water => {
+    let peak = 0, bright = 0, length = 0;
+    const g = {
+      line(x, y, u, v, w, c, a) {
+        peak = Math.max(peak, a);
+        if (a > .35 && w >= 1) bright += u - x;
+        length += Math.abs(u - x);
+      },
+      quad: noop, vertex: noop, tri: noop,
+    };
+    sea.edge(g, { ...lens(start(81), 400, 731), water }, .687);
+    return { peak, bright, length };
+  };
+  const rim = measure(731 - 48), surface = measure(731 - 132);
+  assert.ok(rim.peak < .2, "a crest shines behind the controls");
+  assert.ok(surface.peak > .5 && surface.length >= 390, "the whole water surface disappeared");
+  assert.ok(surface.bright < 300, "a bright line cuts the picture from side to side");
+});

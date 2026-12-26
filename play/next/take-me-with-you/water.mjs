@@ -63,24 +63,35 @@ export function water(gl) {
   function edge(g, v, time) {
     if (v.water > v.h + 30) return;
     const steps = Math.ceil(v.w / 2.6);
-    let px, py;
+    let px, py, last;
     for (let i = 0; i <= steps; i++) {
       const x = v.w * i / steps, u = (x - v.x) / v.shore + v.eyeX;
-      const rise = pool.sample(u), phase = u * 4.18879 + 2.7 * time;
-      const y = v.water - v.shore * rise + 1.95 * Math.sin(phase) + .91 * Math.sin(u * 12.566 - time * 3.1);
+      const rise = pool.sample(u), phase = u * Math.PI * 2 / K.width;
+      const roll = Math.sin(phase * 3 + time * 1.47);
+      const cap = Math.sin(phase * 8 - time * 2.11 + roll * .6);
+      const chop = Math.sin(phase * 27 + time * 3.65 + cap * 1.8);
+      const y = v.water - v.shore * rise + 4.7 * roll + 2.35 * cap + .71 * chop;
+      // Only the lip facing the light shines. A splash fans out two lit
+      // shoulders, while the still parts let the sea behind show through.
+      const face = clamp(.07 - .6 * cap - .24 * roll + .31 * chop + 4 * rise, 0, 1);
+      const clear = clamp((v.h - y - 54) / 52, 0, 1);
+      const glow = (.085 + .82 * face * face) * clear;
       if (i) {
-        const glow = clamp(.62 + rise * 4.2 + .23 * Math.sin(phase * 3.7), 0, 1);
-        const c = tint(0x2049a0, 0x8ceffc, glow);
-        g.quad(px, py, x, y, x, v.h, px, v.h, 0x041440, .72);
-        g.vertex(px, py, c, .54); g.vertex(x, y, c, .54); g.vertex(x, y + 26, c, 0);
-        g.vertex(x, y + 26, c, 0); g.vertex(px, py + 26, c, 0); g.vertex(px, py, c, .54);
-        g.line(px, py, x, y, 1.5 + 2.3 * glow, c, .9);
-        if (glow > .62) g.line(px, py - 1, x, y - 1, 1.4, 0xe5fff7, glow);
-        if (i % 4 === 0 && glow > .82) glint(g, x, y, 1.55 + glow * 2, 0xfff5c3, glow);
-        const j = Math.sin(phase * 2 + i) * .5 + .5;
-        g.line(x, y + j * 12, x + 11 * j, y + j * 12, 1.17, c, .12 + .45 * glow, .2);
+        const c = tint(0x2d69ba, 0xacf7fb, face);
+        g.quad(px, py, x, y, x, v.h, px, v.h, 0x061641, .25 + .14 * clear);
+        g.vertex(px, py, c, last * .41); g.vertex(x, y, c, glow * .41); g.vertex(x - 14, y + 12, c, 0);
+        g.vertex(x - 14, y + 12, c, 0); g.vertex(px - 14, py + 12, c, 0); g.vertex(px, py, c, last * .41);
+        g.line(px, py, x, y, .94 + 1.61 * last, c, (glow + last) * .5, .94 + 1.61 * glow);
+        if (glow > .47) {
+          g.line(px + 1, py, x + 2, y, .95, 0xe5fff7, glow);
+          if (i % 3 === 0) glint(g, x, y, 1.67 + glow * 2.3, 0xfff5c3, glow);
+        }
+        if (i % 3 === 0) {
+          const j = 4.3 + 3.1 * Math.sin(phase * 16 + time) + 3 * cap;
+          g.line(x, y + j, x + j * 1.21, y + j - .8, 1.12, c, .42 * glow, .12);
+        }
       }
-      px = x; py = y;
+      px = x; py = y; last = glow;
     }
   }
   return { reset: pool.reset, tick, upload, edge };
