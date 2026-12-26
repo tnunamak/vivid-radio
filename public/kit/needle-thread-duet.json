@@ -1,0 +1,102 @@
+{
+  "kit": 1,
+  "id": "needle-thread-duet",
+  "name": "Needle and ribbon",
+  "about": "A golden needle catches a violet ribbon, which winds through its eye and curls into a huge closed loop at the phrase.",
+  "kind": "growth",
+  "rare": "sometimes",
+  "size": 10,
+  "colours": [
+    [
+      "#6347b7",
+      "#f0b443",
+      "#c1e9ff"
+    ]
+  ],
+  "body": {
+    "seconds": 7,
+    "parts": [
+      {
+        "name": "needle",
+        "as": "tube",
+        "grid": [
+          12,
+          60
+        ],
+        "thin": 0.2,
+        "lines": [
+          "a=clamp((v-.65)/.35)*tau",
+          "lift=.13*loud*sin(w)",
+          "x=-.23+.12*(1-cos(a))+.28*loud*v*v",
+          "y=if(v<.65,-.56+v/.65*.86,.30+.17*sin(a))+lift",
+          "z=.09*loud*sin(w)*v",
+          "r=.025+.027*smooth(.0,.16,v)"
+        ],
+        "skin": [
+          "body=.28",
+          "hot=.80",
+          "gem=.20*line(u*5,.13)",
+          "spark=.14*line(u*5,.13)",
+          "shine=.55",
+          "wait=v*.65"
+        ]
+      },
+      {
+        "name": "ribbon",
+        "as": "sheet",
+        "grid": [
+          56,
+          30
+        ],
+        "thin": 0.2,
+        "lines": [
+          "a=v*tau*(.78+.25*loud)",
+          "radius=.33+.24*loud",
+          "x=.23+radius*cos(a)*(.85-.15*loud)+(u-.5)*(.19+.09*loud)*cos(a)",
+          "y=-.02+radius*sin(a)+(u-.5)*(.19+.09*loud)*sin(a)",
+          "z=.32*loud*sin(2*a+w)+.18*(u-.5)*sin(a+w)"
+        ],
+        "skin": [
+          "edge=max(smooth(.12,.02,u),smooth(.88,.98,u))",
+          "grain=line(v*7+.15*sin(u*5),.09)",
+          "body=.83-.13*grain",
+          "hot=.14*grain",
+          "gem=.6*edge",
+          "glow=.04*grain",
+          "spark=.33*edge",
+          "wait=v*.55",
+          "shine=.2"
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "open": [
+      "loud",
+      1
+    ],
+    "glow": [
+      "air",
+      0.8
+    ],
+    "hurry": [
+      "low",
+      0.8
+    ],
+    "beat": 0.22
+  },
+  "lives": {
+    "home": "stand",
+    "air": [
+      "any"
+    ],
+    "moments": [
+      "any"
+    ],
+    "stay": 40
+  },
+  "meets": {
+    "skins": [],
+    "companies": []
+  }
+}

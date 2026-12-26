@@ -1,0 +1,109 @@
+{
+  "kit": 1,
+  "id": "halves-of-a-dome",
+  "name": "Two halves of a stone halo",
+  "about": "Two ribbed stone arches turn toward each other, closing into a single enormous halo as a phrase gathers.",
+  "kind": "growth",
+  "rare": "sometimes",
+  "size": 12,
+  "colours": [
+    [
+      "#3e83a6",
+      "#e4b569",
+      "#f1ffff"
+    ]
+  ],
+  "body": {
+    "seconds": 9,
+    "parts": [
+      {
+        "name": "lower-arch",
+        "as": "tube",
+        "grid": [
+          18,
+          60
+        ],
+        "thin": 0.2,
+        "lines": [
+          "a=v*pi",
+          "rad=.42+.17*(1-loud)",
+          "xx=rad*cos(a)",
+          "yy=-rad*sin(a)",
+          "tilt=(1-loud)*(1.4+.45*sin(w))",
+          "x=xx*cos(tilt)-yy*sin(tilt)-.40*(1-loud)",
+          "y=xx*sin(tilt)+yy*cos(tilt)-.18*(1-loud)",
+          "z=.35*(1-loud)*sin(a+w)",
+          "r=.11+.05*sin(a)"
+        ],
+        "skin": [
+          "seam=line(v*10,.09)",
+          "body=.92-.22*seam",
+          "hot=.18*seam",
+          "gem=.15*seam",
+          "spark=.09*seam",
+          "wait=v*.5",
+          "shine=.24"
+        ]
+      },
+      {
+        "name": "upper-arch",
+        "as": "tube",
+        "grid": [
+          18,
+          60
+        ],
+        "thin": 0.2,
+        "lines": [
+          "a=v*pi",
+          "rad=.42+.17*(1-loud)",
+          "xx=rad*cos(a)",
+          "yy=rad*sin(a)",
+          "tilt=-(1-loud)*(1.3+.40*sin(w))",
+          "x=xx*cos(tilt)-yy*sin(tilt)+.40*(1-loud)",
+          "y=xx*sin(tilt)+yy*cos(tilt)+.18*(1-loud)",
+          "z=-.34*(1-loud)*sin(a+w)",
+          "r=.11+.045*sin(a)"
+        ],
+        "skin": [
+          "seam=line(v*10,.09)",
+          "body=.20",
+          "hot=.82-.20*seam",
+          "gem=.25*seam",
+          "glow=.04*seam",
+          "spark=.27*seam",
+          "wait=.3+v*.65",
+          "shine=.24"
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "open": [
+      "breath",
+      1
+    ],
+    "glow": [
+      "air",
+      0.9
+    ],
+    "hurry": [
+      "low",
+      0.7
+    ],
+    "beat": 0.26
+  },
+  "lives": {
+    "home": "stand",
+    "air": [
+      "any"
+    ],
+    "moments": [
+      "any"
+    ],
+    "stay": 40
+  },
+  "meets": {
+    "skins": [],
+    "companies": []
+  }
+}

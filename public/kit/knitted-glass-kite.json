@@ -1,0 +1,196 @@
+{
+  "kit": 1,
+  "id": "knitted-glass-kite",
+  "name": "Kites knitted from glass",
+  "about": "Three diamond kites knitted from clear glass yarn hang folded shut in a diagonal line; when the song opens they unfold wide, tip over together and their long tails uncoil.",
+  "kind": "creature",
+  "rare": "sometimes",
+  "size": 4.2,
+  "colours": [
+    [
+      "#1488a8",
+      "#ff7a4a",
+      "#dff8ff"
+    ],
+    [
+      "#245fc9",
+      "#ffb35c",
+      "#ffe9f4"
+    ],
+    [
+      "#6d3fc4",
+      "#2fe0b8",
+      "#fff3c8"
+    ]
+  ],
+  "body": {
+    "seconds": 14,
+    "parts": [
+      {
+        "name": "sail",
+        "grid": [
+          36,
+          34
+        ],
+        "thin": 0.9,
+        "lines": [
+          "c = u*2 - 1",
+          "prof = pow(clamp(1 - abs(v-.32)*1.5), .8)",
+          "half = .48*prof*mix(.42,1,loud)",
+          "tip = mix(-.38,.38,loud) + .07*sin(w)",
+          "lx = c*half",
+          "ly = .50 - .92*v",
+          "x = lx*cos(tip) - ly*sin(tip)",
+          "y = lx*sin(tip) + ly*cos(tip) + .05",
+          "z = .22*loud*(1-c*c)*prof - (1-loud)*.36*abs(c) + .04*sin(w + v*2)"
+        ],
+        "skin": [
+          "stitch = line(v*12 + .3*sin(u*tau*5), .045)",
+          "edge = max(smooth(.88,.98,abs(u*2-1)), max(smooth(.04,.0,v), smooth(.96,1,v)))",
+          "body = 1 - .35*v",
+          "hot = .8*edge",
+          "gem = .5*stitch + .35*edge",
+          "glow = .45*edge + .06*stitch",
+          "spark = .18*stitch + .25*edge",
+          "clear = .24*(1-edge)",
+          "shine = .55",
+          "wait = v*.6"
+        ]
+      },
+      {
+        "name": "spine",
+        "as": "tube",
+        "grid": [
+          8,
+          28
+        ],
+        "thin": 0.4,
+        "lines": [
+          "tip = mix(-.38,.38,loud) + .07*sin(w)",
+          "ly = .50 - .92*v",
+          "x = -ly*sin(tip)",
+          "y = ly*cos(tip) + .05",
+          "z = .22*loud*pow(clamp(1-abs(v-.32)*1.5),.8) + .015 + .04*sin(w+v*2)",
+          "r = .020 - .005*v + .010*bell((v-.32)*9)"
+        ],
+        "skin": [
+          "knot = bell((v-.32)*9)",
+          "body = .3",
+          "hot = .6 + .4*knot",
+          "gem = .35*knot",
+          "glow = .22 + .4*knot",
+          "spark = .18*knot",
+          "shine = .5",
+          "wait = v*.5"
+        ]
+      },
+      {
+        "name": "crossbar",
+        "as": "tube",
+        "grid": [
+          8,
+          28
+        ],
+        "thin": 0.4,
+        "lines": [
+          "c = v*2 - 1",
+          "half = .46*mix(.42,1,loud)",
+          "tip = mix(-.38,.38,loud) + .07*sin(w)",
+          "lx = c*half",
+          "ly = .50 - .92*.32",
+          "x = lx*cos(tip) - ly*sin(tip)",
+          "y = lx*sin(tip) + ly*cos(tip) + .05",
+          "z = .22*loud*(1-c*c) - (1-loud)*.36*abs(c) + .015 + .04*sin(w+.64)",
+          "r = .017 - .004*abs(c)"
+        ],
+        "skin": [
+          "body = .3",
+          "hot = .65",
+          "gem = .3",
+          "glow = .22",
+          "spark = .12",
+          "shine = .5",
+          "wait = abs(v-.5)"
+        ]
+      },
+      {
+        "name": "tail",
+        "as": "tube",
+        "grid": [
+          8,
+          46
+        ],
+        "thin": 0.7,
+        "lines": [
+          "tip = mix(-.38,.38,loud) + .07*sin(w)",
+          "bx = .42*sin(tip)",
+          "by = -.42*cos(tip) + .05",
+          "uncoil = mix(.3,1,loud)",
+          "a = v*tau*1.4*uncoil + .35*sin(w)",
+          "rad = .22*v*uncoil",
+          "x = bx + rad*cos(a) - .18*v*uncoil",
+          "y = by - .38*v*uncoil + .07*v*sin(a)",
+          "z = -.04 + rad*sin(a)*.7",
+          "r = .036*(1-.5*v) + .026*bell((fract(v*5)-.5)*9)"
+        ],
+        "skin": [
+          "bow = bell((fract(v*5)-.5)*9)",
+          "body = .55 - .3*v",
+          "hot = .6 + .5*bow",
+          "gem = .45*bow",
+          "glow = .15 + .4*bow",
+          "spark = .25*bow",
+          "clear = .18",
+          "shine = .4",
+          "wait = .4 + v*.7"
+        ]
+      }
+    ]
+  },
+  "company": {
+    "count": 3,
+    "seconds": 36,
+    "face": "same",
+    "lines": [
+      "s = i - 1",
+      "x = s*4.4 + .3*sin(w + i*2)",
+      "y = s*2.2 + .35*sin(w + i)",
+      "z = -abs(s)*2.2",
+      "size = 1 - .16*abs(s)",
+      "late = fract(i*.22)"
+    ]
+  },
+  "answers": {
+    "open": [
+      "loud",
+      1
+    ],
+    "glow": [
+      "voice",
+      0.6
+    ],
+    "beat": 0.35,
+    "hurry": [
+      "breath",
+      0.4
+    ],
+    "swell": [
+      "loud",
+      0.1
+    ]
+  },
+  "lives": {
+    "home": "stand",
+    "air": [
+      "any"
+    ],
+    "moments": [
+      "any"
+    ],
+    "stay": 45
+  },
+  "meets": {
+    "skins": [],
+    "companies": []
+  }
+}

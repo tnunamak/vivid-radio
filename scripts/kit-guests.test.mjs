@@ -20,6 +20,10 @@ test("each of them comes, is seen, opens with the music and goes, and leaves not
     for (let i = 0; i < 24; i++) { s.step(60, i > 6 ? 1 : 0); s.part.draw(); most = Math.max(most, s.seen()[0]); if (g.copies) { open = Math.max(open, g.open); for (const c of g.copies) assert.ok([c.pos.x, c.pos.y, c.pos.z, c.size, c.roll, c.dir.x, c.dir.y].every(Number.isFinite), d.id); if (g.home === "pass") for (const c of g.copies) assert.ok(c.pos.distanceTo(s.camera.position) > 1.5, d.id + " in the lens") } }
     assert.equal(g.state, "gone", d.id); assert.ok(most > 0, d.id + " was never seen"); assert.ok(open > .8, d.id); assert.deepEqual(s.seen(), [0, 0]); assert.equal(s.kit.guests.length, 0); assert.deepEqual(s.kit.missed, []); s.part.dispose(); assert.equal(s.water.clear(0, 0, 0), 60) }
 })
+test("who opens with the breath opens with every sung phrase, and also in the rise before a release", () => {
+  const s = stage(), hear = (sing, breath) => { s.water.pulse = {sing, breath}; s.kit.call("fans", {stay: 9}); s.step(60); return s.kit.heard.breath }; s.kit.choose = null; s.kit.shelf.offer(ours.fans, true, marks.fans)
+  assert.ok(hear(1, 0) > .8); assert.ok(hear(0, 0) < .1); assert.ok(hear(0, 1) > .8); s.part.dispose()
+})
 test("a guest comes where one can see it, not behind a wall", () => { // the wall goes along, 16 m behind the lead, open above: at its own distance what passes would be behind it
   for (const id of ["peel", "fans", "knot"]) { let eye = null; const behind = z => eye ? eye.z - z - 7 : 0, stands = id === "knot", wall = (x, y, z) => { const d = Math.abs(behind(z) - 16); return y < 5 ? d : Math.hypot(d, y - 5) }, s = stage({clear: wall}); eye = s.camera.position; s.kit.choose = null; s.kit.shelf.offer(ours[id], true, marks[ours[id].id]); const g = s.kit.call(id, {stay: 24}); let seen = 0, all = 0
     const free = p => { for (let k = 0; k <= 200; k++) if (wall(0, eye.y + (p.y - eye.y) * k / 200, eye.z + (p.z - eye.z) * k / 200) < .1) return false; return true }

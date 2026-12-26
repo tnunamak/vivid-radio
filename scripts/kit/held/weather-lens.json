@@ -1,0 +1,147 @@
+{
+  "kit": 1,
+  "id": "weather-lens",
+  "name": "The weather lens",
+  "about": "A magnifying glass the size of a cathedral searches the water in slow arcs, and its glass swells into a moving hill when the song fills.",
+  "kind": "growth",
+  "rare": "sometimes",
+  "size": 11,
+  "colours": [
+    [
+      "#14568f",
+      "#e9a845",
+      "#b6f9ff"
+    ]
+  ],
+  "body": {
+    "seconds": 5,
+    "parts": [
+      {
+        "name": "rim",
+        "as": "tube",
+        "copies": 1,
+        "grid": [
+          12,
+          64
+        ],
+        "thin": 0,
+        "lines": [
+          "a=v*tau",
+          "radius=.26+.25*loud",
+          "xx=radius*cos(a)",
+          "yy=radius*sin(a)",
+          "zz=.07*sin(2*a+w)*loud",
+          "rot=loud*(1.3+.28*sin(w))",
+          "x=xx",
+          "y=.15+yy*cos(rot)-zz*sin(rot)",
+          "z=yy*sin(rot)+zz*cos(rot)",
+          "r=.041"
+        ],
+        "skin": [
+          "grain = line(u*5+.24*sin(v*12),.12)",
+          "body = .85-.2*grain",
+          "hot = .45*grain",
+          "spark = .18*grain",
+          "shine = .65",
+          "wait = v*.5"
+        ]
+      },
+      {
+        "name": "glass",
+        "as": "sheet",
+        "copies": 1,
+        "grid": [
+          48,
+          20
+        ],
+        "thin": 0.6,
+        "lines": [
+          "a=u*tau",
+          "rr=v*(.26+.25*loud)",
+          "xx=rr*cos(a)",
+          "yy=rr*sin(a)",
+          "zz=(.025+.78*loud)*(1-v*v)+.14*loud*sin(3*a+w)*v*v",
+          "rot=loud*(1.3+.28*sin(w))",
+          "x=xx",
+          "y=.15+yy*cos(rot)-zz*sin(rot)",
+          "z=yy*sin(rot)+zz*cos(rot)"
+        ],
+        "skin": [
+          "edge=smooth(.83,.98,v)",
+          "arc=line(v*5+.12*sin(u*tau*3),.10)",
+          "body=.55-.15*arc",
+          "hot=.35*edge",
+          "gem=.3*arc",
+          "clear=.38*(1-edge)",
+          "glow=.15*edge",
+          "spark=.12*arc",
+          "wait=v*.7"
+        ]
+      },
+      {
+        "name": "handle",
+        "as": "tube",
+        "copies": 1,
+        "grid": [
+          12,
+          24
+        ],
+        "thin": 0,
+        "lines": [
+          "x=.28*loud*v*v*sin(w)",
+          "y=.15-(.26+.25*loud)*cos(loud*(1.3+.28*sin(w)))-(.38+.22*loud)*v",
+          "z=-(.26+.25*loud)*sin(loud*(1.3+.28*sin(w)))-.18*loud*v",
+          "r=.05+.035*sin(pi*v*.8)"
+        ],
+        "skin": [
+          "grain=line(u*5+.2*sin(v*13),.11)",
+          "body=.78",
+          "hot=.30*grain",
+          "gem=.6*smooth(.88,.98,v)",
+          "spark=.22*smooth(.88,.98,v)",
+          "shine=.45"
+        ]
+      }
+    ]
+  },
+  "company": {
+    "count": 1,
+    "seconds": 24,
+    "face": "same",
+    "lines": [
+      "x = 1.7*sin(w)",
+      "y = .55*cos(2*w)",
+      "z = .4*sin(2*w)",
+      "roll = .55*sin(w)"
+    ]
+  },
+  "answers": {
+    "open": [
+      "loud",
+      1
+    ],
+    "glow": [
+      "air",
+      0.4
+    ],
+    "beat": 0.32,
+    "hurry": [
+      "life",
+      0.2
+    ]
+  },
+  "lives": {
+    "home": "stand",
+    "air": [
+      "any"
+    ],
+    "moments": [
+      "any"
+    ],
+    "stay": 40
+  },
+  "meets": {
+    "skins": [],
+    "companies": []
+  }
+}

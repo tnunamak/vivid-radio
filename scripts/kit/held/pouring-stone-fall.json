@@ -1,0 +1,240 @@
+{
+  "kit": 1,
+  "id": "pouring-stone-fall",
+  "name": "Stone islands pouring themselves away",
+  "about": "Three floating stone islands in an arc pour thick sheets of rock over their front edges into round stone pools below; when the song opens each fall widens, bows outward, the island tips and its pool spreads wide.",
+  "kind": "place",
+  "rare": "sometimes",
+  "size": 6.0,
+  "colours": [
+    [
+      "#46618f",
+      "#ffb35c",
+      "#ffe6b8"
+    ],
+    [
+      "#3d5a7d",
+      "#ff8a5c",
+      "#bfe8ff"
+    ],
+    [
+      "#5a4a8c",
+      "#ffc46b",
+      "#ffd9ec"
+    ]
+  ],
+  "body": {
+    "seconds": 18,
+    "parts": [
+      {
+        "name": "islandrim",
+        "as": "tube",
+        "grid": [
+          12,
+          48
+        ],
+        "thin": 0,
+        "lines": [
+          "a = v*tau",
+          "rad = .37*(1 + .07*cos(a*5))",
+          "x = rad*cos(a)",
+          "z = rad*sin(a)*.78",
+          "y = .38 + .02*sin(a*5) + .015*sin(w)",
+          "r = .06 + .014*cos(a*5)",
+          "flat = .55"
+        ],
+        "skin": [
+          "bands = line(v*12, .05)",
+          "body = 1 - .15*v",
+          "hot = .5*bands",
+          "gem = .3*bands",
+          "glow = .22*bands + .04",
+          "spark = .12*bands",
+          "shine = .12",
+          "wait = v*.4"
+        ]
+      },
+      {
+        "name": "islandtop",
+        "grid": [
+          44,
+          12
+        ],
+        "thin": 0,
+        "lines": [
+          "a = u*tau",
+          "rad = .37*v*(1 + .07*cos(a*5))",
+          "x = rad*cos(a)",
+          "z = rad*sin(a)*.78",
+          "y = .42 + .05*(1-v) + .015*sin(a*5)*v + .015*sin(w)"
+        ],
+        "skin": [
+          "rings = line(v*3.5, .05)",
+          "rim = smooth(.85,.97,v)",
+          "body = 1 - .25*v",
+          "hot = .45*rings + .55*rim",
+          "gem = .35*rings",
+          "glow = .18*rings + .4*rim",
+          "spark = .12*rings",
+          "shine = .15",
+          "wait = v*.3"
+        ]
+      },
+      {
+        "name": "underside",
+        "grid": [
+          40,
+          14
+        ],
+        "thin": 0,
+        "lines": [
+          "a = u*tau",
+          "rad = .35*(1-v)*(.9 + .1*cos(a*5)) + .03",
+          "x = rad*cos(a)",
+          "z = -.06 + rad*sin(a)*.78",
+          "y = .35 - .26*v + .015*sin(w)"
+        ],
+        "skin": [
+          "strata = line(v*5 + .15*sin(u*tau*3), .05)",
+          "body = .9 - .35*v",
+          "hot = .5*strata + .4*smooth(.85,1,v)",
+          "gem = .3*strata",
+          "glow = .3*strata + .4*smooth(.85,1,v)",
+          "spark = .12*strata",
+          "shine = .12",
+          "wait = .2 + v*.4"
+        ]
+      },
+      {
+        "name": "fall",
+        "grid": [
+          30,
+          38
+        ],
+        "thin": 0.12,
+        "lines": [
+          "c = u*2 - 1",
+          "half = mix(.11,.34,loud)*(.6 + .45*v)",
+          "x = c*half + .04*sin(w + v*4)*v",
+          "bow = .04*sin(pi*v) + loud*.20*sin(pi*v)",
+          "z = .32 - .08*v + bow - .16*c*c - .06*smooth(.8,1,v)",
+          "y = .42 - .82*v + .05*loud*smooth(.82,1,v) + .015*sin(w)"
+        ],
+        "skin": [
+          "strata = line(v*8 + .18*sin(u*tau*3), .04)",
+          "band = .12*sin(v*tau*8)",
+          "edge = smooth(.84,.97,abs(u*2-1))",
+          "body = 1 - .25*v + band",
+          "hot = .55*strata + .55*edge",
+          "gem = .3*strata",
+          "glow = .35*strata + .5*edge",
+          "spark = .12*strata",
+          "shine = .2",
+          "wait = v*.8"
+        ]
+      },
+      {
+        "name": "poolrim",
+        "as": "tube",
+        "grid": [
+          12,
+          44
+        ],
+        "thin": 0.05,
+        "lines": [
+          "a = v*tau",
+          "rad = mix(.17,.40,loud)*(1 + .06*cos(a*5))",
+          "x = rad*cos(a)",
+          "z = .10 + rad*sin(a)*.7",
+          "y = -.43 + .02*sin(a*5)",
+          "r = .052 + .02*loud + .012*cos(a*5)",
+          "flat = .6"
+        ],
+        "skin": [
+          "bands = line(v*10, .05)",
+          "body = 1 - .15*v",
+          "hot = .45*bands",
+          "gem = .3*bands",
+          "glow = .3*bands + .08",
+          "spark = .12*bands",
+          "shine = .25",
+          "wait = .5 + v*.4"
+        ]
+      },
+      {
+        "name": "poolskin",
+        "grid": [
+          40,
+          10
+        ],
+        "thin": 0.1,
+        "lines": [
+          "a = u*tau",
+          "rad = mix(.17,.40,loud)*v*(1 + .06*cos(a*5))",
+          "x = rad*cos(a)",
+          "z = .10 + rad*sin(a)*.7",
+          "y = -.41 + .045*(1-v) + .015*sin(a*5)*v"
+        ],
+        "skin": [
+          "rings = line(v*4, .05)",
+          "rim = smooth(.85,.97,v)",
+          "body = .85 - .25*v",
+          "hot = .45*rings + .55*rim",
+          "gem = .4*rings",
+          "glow = .3*rings + .5*rim",
+          "spark = .15*rings",
+          "shine = .25",
+          "wait = .5 + v*.4"
+        ]
+      }
+    ]
+  },
+  "company": {
+    "count": 3,
+    "seconds": 44,
+    "face": "out",
+    "lines": [
+      "s = i - 1",
+      "a = s*.55 + .12*sin(w)",
+      "x = 7.5*sin(a)",
+      "z = 7.5*cos(a) - 7.5",
+      "y = s*1.8 + .4*sin(w + i*2)",
+      "size = 1 - .15*abs(s)",
+      "roll = mix(-.18,.42,loud) + .08*sin(w + i)",
+      "late = fract(i*.27)"
+    ]
+  },
+  "answers": {
+    "open": [
+      "loud",
+      1
+    ],
+    "glow": [
+      "voice",
+      0.6
+    ],
+    "beat": 0.35,
+    "hurry": [
+      "breath",
+      0.4
+    ],
+    "swell": [
+      "loud",
+      0.12
+    ]
+  },
+  "lives": {
+    "home": "stand",
+    "air": [
+      "any"
+    ],
+    "moments": [
+      "any"
+    ],
+    "stay": 45
+  },
+  "meets": {
+    "skins": [],
+    "companies": []
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "kit": 1,
+  "id": "cathedral-peg",
+  "name": "A clothespin large as a bridge",
+  "about": "A cathedral-sized wooden clothespin opens its jaws as the golden spring unwinds into a winding road between them.",
+  "kind": "growth",
+  "rare": "sometimes",
+  "size": 12,
+  "colours": [
+    [
+      "#855d3a",
+      "#f4b94f",
+      "#fff4bf"
+    ]
+  ],
+  "body": {
+    "seconds": 3.8,
+    "parts": [
+      {
+        "name": "jaw",
+        "as": "tube",
+        "copies": 2,
+        "grid": [
+          12,
+          48
+        ],
+        "thin": 0,
+        "lines": [
+          "s=1-2*k",
+          "t=v*2-1",
+          "gap=.14+.055*bell((t-.1)*5)",
+          "angle=.12*(2*loud-1)",
+          "xx=s*(gap+t*angle+.024*sin(v*pi)+.46*loud*max(0,t)^2)",
+          "yy=t*(.48+.20*loud)",
+          "zz=s*loud*(.16+.22*max(0,t)^2*sin(w))",
+          "rot=loud*(.8+.5*sin(w))",
+          "x=xx*cos(rot)-yy*sin(rot)",
+          "y=xx*sin(rot)+yy*cos(rot)",
+          "z=zz",
+          "r=.105+.05*hump(v,.5)-.038*smooth(.75,1,v)",
+          "flat=.45"
+        ],
+        "skin": [
+          "grain=line(u*7+.2*sin(v*18),.11)",
+          "edge=max(smooth(.85,.98,v),smooth(.15,.02,v))",
+          "body=.85-.25*grain",
+          "hot=.36*grain+.30*edge",
+          "gem=.4*edge",
+          "spark=.2*edge",
+          "wait=v*.65",
+          "shine=.24"
+        ]
+      },
+      {
+        "name": "spring",
+        "as": "tube",
+        "copies": 1,
+        "grid": [
+          14,
+          66
+        ],
+        "thin": 0,
+        "lines": [
+          "a=v*tau*mix(1.5,2.5,loud)",
+          "rad=.13+.43*loud",
+          "xx=rad*cos(a)",
+          "yy=rad*sin(a)*.7",
+          "rot=loud*(.8+.5*sin(w))",
+          "x=xx*cos(rot)-yy*sin(rot)",
+          "y=xx*sin(rot)+yy*cos(rot)",
+          "z=(v-.5)*(.2+.9*loud)",
+          "r=.039+.025*loud"
+        ],
+        "skin": [
+          "rim=line(u*3,.16)",
+          "body=.25",
+          "hot=.85",
+          "gem=.35*rim",
+          "spark=.25*rim",
+          "shine=.7",
+          "wait=v*.45"
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "open": [
+      "loud",
+      1
+    ],
+    "glow": [
+      "air",
+      0.4
+    ],
+    "beat": 0.32,
+    "hurry": [
+      "life",
+      0.2
+    ]
+  },
+  "lives": {
+    "home": "stand",
+    "air": [
+      "any"
+    ],
+    "moments": [
+      "any"
+    ],
+    "stay": 40
+  },
+  "meets": {
+    "skins": [],
+    "companies": []
+  }
+}

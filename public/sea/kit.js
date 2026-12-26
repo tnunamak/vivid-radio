@@ -127,7 +127,7 @@ export function create(ctx) {
     object,
     step(frame) {
       const {dt, music: m, lead, life} = frame, P = water.pulse; now = frame.t; if (!kit.guests.length && now > awake) { view.B = null; choose(frame); return } // nobody here, nobody expected
-      const w = {loud: water.loud ?? m.level, burst: water.burst ?? m.release, low: m.low, air: m.air, voice: P?.sing ?? m.pres, gather: m.gather, breath: P ? clamp(P.breath) : m.gather, hush: m.hush, life}; for (const k in heard) heard[k] += (clamp(w[k] ?? 0) - heard[k]) * (1 - Math.exp(-dt * (w[k] > heard[k] ? 9 : 3)))
+      const w = {loud: water.loud ?? m.level, burst: water.burst ?? m.release, low: m.low, air: m.air, voice: P?.sing ?? m.pres, gather: m.gather, breath: P ? Math.max(P.sing, P.breath) : m.pres, hush: m.hush, life}; for (const k in heard) heard[k] += (clamp(w[k] ?? 0) - heard[k]) * (1 - Math.exp(-dt * (w[k] > heard[k] ? 9 : 3)))
       to.set(0, 0, -1).applyQuaternion(camera.quaternion); up.set(0, 1, 0).applyQuaternion(camera.quaternion); view.wide = clamp(camera.aspect / 1.6, .42, 1)
       if (!view.B) { view.B = to.clone(); view.U.copy(up) } else { to.sub(view.B); const quick = Math.min(1, dt * (1.4 + 20 * to.length())) /* the farther it has turned the sooner we turn too: a phone's picture is half a radian wide */; view.B.addScaledVector(to, quick).normalize(); view.U.addScaledVector(up.sub(view.U), quick) } view.U.addScaledVector(view.B, -view.U.dot(view.B)).normalize(); view.R.crossVectors(view.B, view.U)
       choose(frame); if (!kit.guests.length) return
