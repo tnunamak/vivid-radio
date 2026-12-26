@@ -155,6 +155,21 @@ test("a rising hand reaches past a falling one. A reach waits for the promised h
   assert.equal(s.grip.id, up.id);
 });
 
+test("gold leaves room for two chests and disappears when the recorded hand will let go too soon", () => {
+  const s = start(61), [p, b] = s.bodies;
+  s.awake = true; s.moon = 0; s.bodies.length = 2;
+  Object.assign(p, { x: 0, y: 17, vx: 0, vy: 9 });
+  Object.assign(b, { x: .6, y: 19.1, vx: 0, vy: 11 });
+  assert.equal(course(s, b), "moon");
+  p.x -= 2.9; b.x -= 2.9;
+  assert.equal(course(s, b), "rise");
+  // The aim is right again. The remaining third of a second is too short.
+  p.x = 0; b.x = .6;
+  s.grip = { id: 1, loaded: 10 };
+  s.tick = 72;
+  assert.equal(course(s, b), "rise");
+});
+
 test("pulling silk through empty air can turn a miss into a meeting, but buys no height", () => {
   const fly = drift => {
     const s = start(4), [p, b] = s.bodies;

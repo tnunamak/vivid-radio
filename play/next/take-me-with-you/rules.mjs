@@ -67,15 +67,40 @@ export function approach(p, b) {
   return t <= K.preview * K.step && p.y + p.vy * t > drop && b.y + b.vy * t > drop ? t : Infinity;
 }
 
-// The tint on a waiting hand comes from the arc of the pair's centre.
-// Gold means enough shared momentum to get near the light. A thumb still
-// has to bring the two chests through, before either hand lets go.
+// Two people have to fit in the light. Leave room around their centre for
+// the outstretched arms. A bright hand can go dark if we start the other
+// person's tug early, or give all our speed away above the wrong longitude.
+function together(s, b) {
+  const p = s.bodies[0], x = wrap(b.x - p.x), y = b.y - p.y;
+  const px = p.x + x / 2 - s.moon, py = p.y + y / 2 - K.moon;
+  const vx = (p.vx + b.vx) / 2, vy = (p.vy + b.vy) / 2, radius = K.radius - .5;
+  const d = vy * vy + 2 * K.gravity * (py + radius);
+  if (d < 0) return false;
+  const speed = Math.sqrt(d), last = (vy + speed) / K.gravity;
+  let t = Math.max(s.grip ? 0 : approach(p, b), (vy - speed) / K.gravity);
+  if (t > last) return false;
+  // Before a pull the rest of the slack has to run out. Afterwards the
+  // controlling clock belongs to the hand, even as we fly apart or turn.
+  let taut;
+  if (s.grip?.loaded >= 0) taut = (s.grip.loaded - s.tick) * K.step;
+  else {
+    const u = b.vx - p.vx, v = b.vy - p.vy, dot = x * u + y * v;
+    const rate = u * u + v * v, extra = K.arm * K.arm - x * x - y * y;
+    taut = rate ? (Math.sqrt(Math.max(0, dot * dot + rate * extra)) - dot) / rate : Infinity;
+  }
+  const until = Math.min(last, taut + handOf(b).at(-1)[0] * K.step);
+  while (t <= until) {
+    const u = wrap(px + t * vx), v = py + t * (vy - K.gravity * t / 2);
+    if (u * u + v * v <= radius * radius) return true;
+    if (t === until) break;
+    t = Math.min(until, t + K.step * 4);
+  }
+  return false;
+}
+
 export function course(s, b) {
-  const p = s.bodies[0], up = Math.max(0, (p.vy + b.vy) / 2);
-  const apex = (p.y + b.y) / 2 + up * up / (2 * K.gravity);
-  const x = p.x + wrap(b.x - p.x) / 2 + (p.vx + b.vx) * up / (2 * K.gravity);
-  if (apex >= K.moon - K.radius && Math.abs(wrap(x - s.moon)) <= 4) return "moon";
-  return b.vy >= p.vy && b.vy > 0 ? "rise" : "fall";
+  if (together(s, b)) return "moon";
+  return b.vy >= s.bodies[0].vy && b.vy > 0 ? "rise" : "fall";
 }
 
 // With the sleeve spread wide the palm is tucked away. Bend the stroke
