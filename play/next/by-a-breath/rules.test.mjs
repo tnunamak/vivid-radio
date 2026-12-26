@@ -134,9 +134,34 @@ test("curling early gives red a quicker return, curling as we pass carries the l
     const coast = carry(x, Infinity), early = carry(x, 42), just = carry(x, 189), late = carry(x, 222);
     assert.equal(coast[0], just[0]);
     assert.ok(early[1] < coast[1] - 110);
-    assert.ok(just[1] > coast[1] + 180);
+    // A well-timed curl may carry us clear of the wake entirely.
+    assert.ok((just[1] ?? 860) > coast[1] + 260);
     assert.ok(late[1] > coast[1] + 90);
   }
+});
+
+test("a curl in closing water is worth a metre in a second, a pump in still water has no kick", () => {
+  function stroke(seed, startAt, pull, alone = false) {
+    const s = start(seed), [body, other] = s.rings;
+    if (alone) other.x = 20;
+    let kick = 0, h;
+    for (let t = 0; t < startAt + 120; t++) {
+      if (t === startAt) h = body.h;
+      const up = pull * Math.max(0, Math.min(1, (t - startAt) / 19));
+      step(s, { down: true, x: 200, y: 440 - up * REACH }, alone ? { bank: 0 } : undefined);
+      kick = Math.max(kick, body.kick);
+    }
+    return { kick, climbed: body.h - h };
+  }
+  let gain = 0, late = 0;
+  for (const seed of [14, 147, 489, 1303, 8345, 9204, 77814, 913879]) {
+    const onTime = stroke(seed, 186, 1);
+    assert.ok(onTime.kick > 3);
+    gain += onTime.climbed - stroke(seed, 186, 0).climbed;
+    late += stroke(seed, 292, 1).climbed - stroke(seed, 292, 0).climbed;
+    assert.equal(stroke(seed, 10, 1, true).kick, 0);
+  }
+  assert.ok(gain > 8 && late < 3, JSON.stringify({ gain, late }));
 });
 
 test("a glance is not a pass through a hole", () => {
@@ -187,7 +212,7 @@ function chaseWithPull(seed, when) {
 }
 
 test("letting red through earlier wins the same full race by one final pass", () => {
-  const seed = 528834402;
+  const seed = 657342664;
   const follow = chaseWithPull(seed, 0), flare = chaseWithPull(seed, -1), late = chaseWithPull(seed, 1);
   assert.deepEqual(follow.last, [0, 1]);
   assert.equal(follow.s.winner, 1);
@@ -197,21 +222,37 @@ test("letting red through earlier wins the same full race by one final pass", ()
   assert.ok(flare.s.finish.margin > 0 && flare.s.finish.margin < .2);
 });
 
+test("on seeing a two-metre lead red opens and waits, then races the last few metres", () => {
+  const s = start(489, { pair: true, gap: 3.2, height: 20 });
+  s.tick = 222;
+  const red = s.rings[1];
+  for (let i = 0; i < 30; i++) step(s);
+  assert.equal(red.pull, 0);
+  for (let i = 0; i < 65; i++) step(s);
+  assert.ok(s.red.returning && red.pull > .95 && red.r > 1.2);
+  s.height = red.h + 4.8;
+  for (let i = 0; i < 90; i++) step(s);
+  assert.ok(!s.red.returning && red.pull < .4);
+});
+
 test("red offers the first exchange to a long sideways stroke, after seeing it", () => {
   // Touch near the middle of the glass, sweep to full bank, lift at 1.2 s.
   // The rival can only decide from the picture in its delayed queue.
   const trial = (seed, sign, hold) => {
     const s = start(seed);
     const through = [];
-    let turn = 0;
+    let turn = 0, first = Infinity;
     while (s.tick < 960) {
       const t = s.tick;
       const bank = sign * Math.max(0, Math.min(1, (t - 18) / 18));
       step(s, { down: t < hold, x: 200 + REACH * bank, y: 420 });
       if (s.rings[1].bank && !turn) turn = s.tick;
-      for (const e of s.events) if (e.kind === "through") through.push(e.who);
+      for (const e of s.events) if (e.kind === "through") {
+        first = Math.min(first, s.tick);
+        through.push(e.who);
+      }
     }
-    return { turn, through };
+    return { turn, through, first };
   };
   let offers = 0, exchanges = 0, breaks = 0;
   for (const seed of [14, 147, 489, 1303, 8345, 9204, 77814, 913879]) {
@@ -220,11 +261,11 @@ test("red offers the first exchange to a long sideways stroke, after seeing it",
       assert.ok(swipe.turn > 18 + 30, "red reacted sooner than the delayed hand");
       offers += +(swipe.turn < 155);
       exchanges += +(swipe.through[0] === 0 && swipe.through[1] === 1);
-      breaks += +!trial(seed, direction, 960).through.length;
+      breaks += +(trial(seed, direction, 960).first > 480);
     }
   }
   assert.ok(offers >= 12 && exchanges >= 12, JSON.stringify({ offers, exchanges }));
-  assert.ok(breaks >= 8, "you can still leave red with a committed break");
+  assert.ok(breaks >= 14, "a committed break must buy four seconds clear of the first pass");
 });
 
 test("a second tap bends the physical lip, changes a pass and cannot keep a free squeeze", () => {

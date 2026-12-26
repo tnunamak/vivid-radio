@@ -12,7 +12,8 @@ const rim = Array.from({ length: N / 2 }, (_, i) => {
 });
 
 export function ring(x, h, r = 1, g = 7, a = 0) {
-  return { x, h, r, g, a, rest: r, bank: a / BANK, pull: 0, open: 0, rate: 0, twist: 0, dx: 0, dh: 0, dr: 0, da: 0 };
+  return { x, h, r, g, a, rest: r, bank: a / BANK, pull: 0, open: 0, rate: 0, twist: 0,
+    near: 0, pressure: 0, slack: 0, kick: 0, dx: 0, dh: 0, dr: 0, da: 0 };
 }
 
 export const rise = (r, g = 7) => CLOCK * g * (Math.log(8 * r / CORE) - .25) / (2 * TAU * r);
@@ -22,7 +23,7 @@ export const rise = (r, g = 7) => CLOCK * g * (Math.log(8 * r / CORE) - .25) / (
 // about a second, so the same upward stroke can be too early or too late.
 // Only the change displaces the lip. Holding the finger still cannot
 // keep a speed, reset the radius or set the result of a pass.
-export function breathe(a) {
+export function breathe(a, sea = false) {
   const up = Math.max(0, -a.pull);
   const curl = Math.max(0, up - a.twist);
   a.twist += STEP * (up - a.twist) * (up > a.twist ? .94 : 1.49);
@@ -33,6 +34,23 @@ export function breathe(a) {
   a.open += change;
   const stretched = clamp((Math.abs(a.r - 1) - .35) / .15, 0, 1);
   a.r = clamp(a.r + change * a.r + STEP * .24 * (1 + a.open - a.r) * stretched, .4, 1.9);
+
+  // A tight curl spins up the water already closing around us. Pressure
+  // comes from the last induced current, never from the finger or from
+  // the spring itself. In open water a pump has nothing to work on.
+  const closing = clamp((-a.dr - .03) * 2.55, 0, 1) * clamp((a.near - .42) * 4, 0, 1);
+  a.pressure = Math.max(0, a.pressure - STEP * .72, closing);
+  const trapped = clamp((.96 - a.r) * 2.4, 0, 1) * clamp(3.2 * a.pressure, 0, 1);
+  const winding = clamp(7 / ((1 + a.open) * (1 + a.open)) - 7, 0, 6.5);
+  a.kick = winding * up * trapped * 1.15;
+
+  // Leave a rim flat long enough in the open sea and its spin disperses.
+  // One bank or a flex of the lip restores it, equally for both racers.
+  const effort = clamp(4.2 * Math.abs(a.a) + 2.7 * Math.abs(a.open) + 1.07 * Math.abs(a.rate), 0, 1);
+  a.slack = clamp(a.slack + STEP * ((1 - effort) * .48 - effort * 4.4), 0, 1);
+  const rest = clamp((a.slack - .21) / .79, 0, 1);
+  const drag = sea ? rest * rest * (3 - 2 * rest) * clamp((a.h - 4) / 4, 0, 1) : 0;
+  a.g = 7 - 1.55 * drag + a.kick;
 }
 
 // Project the current of each filament onto the other's centre, radius and
@@ -120,6 +138,6 @@ export function flow(rings, dt = STEP) {
   for (let i = 0; i < rings.length; i++) {
     const a = rings[i], v = mid[i];
     sample(a, a, v, dt);
-    a.dx = v.dx; a.dh = v.dh; a.dr = v.dr; a.da = v.da;
+    a.dx = v.dx; a.dh = v.dh; a.dr = v.dr; a.da = v.da; a.near = v.near;
   }
 }

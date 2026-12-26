@@ -10,7 +10,7 @@ export function opponent(seed) {
     pictures: [], turn: 0, bank: 0, pull: 0, aim: 0,
     patience: r.in(.77, 1.21), reach: r.in(3.6, 5.45), favoured: r.pick([-1, 1]),
     wind: r.in(.032, .051), read: r.in(.13, .43), wait: 3 + r.int(2),
-    last: 0, side: 0, until: 0, tracked: 0,
+    last: 0, side: 0, until: 0, tracked: 0, returning: false,
     bold: r.in(.76, 1.42), commitment: 93 + 13 * r.int(4),
   };
 }
@@ -48,6 +48,15 @@ function choose(red, v) {
   const draw = intercept * 1.45 - side * .19;
   const shelter = Math.abs(intercept) < 1.12;
   const nearing = left < 5.9 * red.patience;
+  // A lone leader has nobody to pull it through the next opening.
+  // Come back across silver's path with an open lip. The wider turn
+  // when far ahead is a visible offer. Race flat out at the surface.
+  if (h < -2) red.returning = true;
+  if (h > -1.54 || left <= 5.3) red.returning = false;
+  if (red.returning) {
+    const sweep = h < -2.32 ? Math.sin(clock * .0205) * 1.38 : 0;
+    return [sweep ? draw * .68 + sweep : Math.abs(intercept) < .8 ? draw * .62 : draw, 1, -3];
+  }
   // Catch the last squeeze. Further down, arrange another one by giving
   // way in front or refusing the first hole offered from above.
   if (nearing) {

@@ -53,7 +53,8 @@ export function enter(s) {
 export function undertow(a, dt = STEP) {
   const outer = clamp((Math.abs(a.x) - 2.1) / .85, 0, 2);
   if (!outer) return;
-  const dx = Math.sign(a.x) * outer, dh = outer * .32;
+  const dx = Math.sign(a.x) * outer * 1.54, dh = outer * .07;
+  a.a -= dt * dx * 3.4;
   a.x -= dt * dx; a.h -= dt * dh;
   a.dx -= dx; a.dh -= dh;
 }

@@ -15,7 +15,7 @@ export function ahead(s) {
   let pass = null, wake = null, surface = null;
   for (let j = 0; j < COUNT; j++) {
     const x0 = a.x, x1 = b.x, h0 = a.h, h1 = b.h;
-    for (let i = 0; i < STRIDE; i++) { breathe(a); breathe(b); }
+    for (let i = 0; i < STRIDE; i++) { breathe(a, s.sea); breathe(b, s.sea); }
     flow(rings, DT);
     if (s.sea) { undertow(a, DT); undertow(b, DT); }
     line[0].push(point(a)); line[1].push(point(b));

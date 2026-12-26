@@ -81,7 +81,7 @@ export function step(s, finger, other) {
   if (other) { b.bank = clamp(other.bank, -1, 1); b.pull = clamp(other.pull ?? 0, -1, 1); }
   else raceRed(s);
   const h0 = a.h, h1 = b.h;
-  breathe(a); breathe(b);
+  breathe(a, s.sea); breathe(b, s.sea);
   flow(s.rings);
   if (s.sea) {
     undertow(a); undertow(b);
