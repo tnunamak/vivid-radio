@@ -8,6 +8,7 @@
 //                                   does not look right yet waits in scripts/kit/held/, where no listener meets it
 // It ends with 1 if anything was refused. It draws with the browser that playwright-core finds, or CHROME=/path/to/chrome.
 import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from "node:fs"
+import {homedir} from "node:os"
 import path from "node:path"
 import {fileURLToPath} from "node:url"
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), {check, pair, tidy} = await import("../public/sea/kit-check.js"), {facts} = await import("../public/sea/kit-shelf.js"), {sketch} = await import("./kit/sketch.mjs"), {open, sheet, show} = await import("./kit/stage.mjs"), {createClock} = await import("./kit/clock.mjs")
@@ -15,7 +16,8 @@ const args = process.argv.slice(2), take = name => { const i = args.indexOf(name
 const load = file => { try { return JSON.parse(readFileSync(file, "utf8")) } catch (e) { console.log(`REFUSED ${file}\n  file: ${e.message}`); process.exit(1) } }, folder = dir => readdirSync(path.join(root, dir)).filter(f => f.endsWith(".json") && f !== "shelf.json").sort().map(f => load(path.join(root, dir, f)))
 const book = path.join(root, "public/kit/shelf.json"), marks = existsSync(book) ? (({items, sea}) => [...sea, ...items])(load(book)) : []
 
-if (flag("--words")) { const {guide} = await import("./kit/guide.mjs"); console.log(guide(load(path.join(root, "scripts/kit/held/fans.json")), [...folder("public/kit"), ...folder("scripts/kit/known")])); process.exit(0) }
+if (flag("--words")) { const {guide} = await import("./kit/guide.mjs"); const chip = path.join(homedir(), ".tmp/sea-perf/tools/amd.sh")
+  console.log(guide(load(path.join(root, "public/kit/foldbirds.json")), [...folder("public/kit"), ...folder("scripts/kit/known")], load(path.join(root, "scripts/kit/held.json")), existsSync(chip) ? "bash ~/.tmp/sea-perf/tools/amd.sh " : "")); process.exit(0) }
 if (flag("--shelf")) {
   const sea = folder("scripts/kit/known").map(d => { const r = check(d); if (!r.ok) throw Error(d.id + ": " + r.says.filter(s => s.ok === false).map(s => s.text)); return {id: d.id, kind: d.kind, mark: r.mark} }), items = []; let bad = 0
   for (const d of folder("public/kit")) { const r = check(d, [...sea, ...items]); if (r.ok) items.push({...facts(tidy(d).d), mark: r.mark}); else { bad = 1; console.log(`REFUSED ${d.id}`); for (const s of r.says) if (s.ok === false) console.log(`  ${s.what}: ${s.text}`) } }

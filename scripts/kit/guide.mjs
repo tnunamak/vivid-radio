@@ -4,8 +4,17 @@ import {AIR, HOMES, KINDS, MOMENTS, NEW, RARE, SOURCES, VERSION} from "../../pub
 import {MOST} from "../../public/sea/kit-make.js"
 import {WORDS} from "../../public/sea/kit-words.js"
 const SAY = {atan: "atan(y, x)", clamp: "clamp(x) or clamp(x, least, most)", smooth: "smooth(from, to, x): 0 at from, 1 at to, soft. from may be the larger one", if: "if(a > b, this, that)", tri: "a zigzag from -1 to 1, once for each whole number", hump: "hump(x, p) = sin(pi*x)^p: 0 at x=0 and x=1, 1 in the middle; small p is blunt", bell: "bell(x) = exp(-x*x): 1 at x=0, gone at 2", line: "line(x, w): 1 on a fine line wherever x is a half (.5, 1.5, 2.5 ..), 0 elsewhere, w wide to each side (.05)", hash: "hash(a, b, c): chance 0..1 for whole numbers", noise: "noise(x, y, z): 0..1, smooth", cloud: "three noises on each other", cells: "cells(x, y): distance from the walls between cells", turnx: "turnx(x, y, a), turny(x, y, a): the point turned by a", arcx: "arcx(a, c, s), arcy(a, c, s): where a line of length s ends that sets off at angle a and turns by c"}
-export const guide = (example, others) => `AN INGREDIENT is one JSON file. It is data: no code, no shader. Work it out, run node scripts/kit.mjs FILE.json --sketch, do what it says, look, make it better.
-Then without --sketch: pictures in the sea, and its cost.
+export const guide = (example, others, held = {}, lock = "") => `AN INGREDIENT is one JSON file. It is data: no code, no shader. No engine code has to change for a new one, and none should. THE WAY OF ONE:
+  1  write scripts/kit/held/ID.json (the file is named like its id) and run  node scripts/kit.mjs scripts/kit/held/ID.json --sketch --out FOLDER
+     It says what is wrong and draws a sketch, in a second, without a browser. Do what it says, LOOK at the picture, make it better. Most need three rounds
+  2  film it in the whole sea:  ${lock || "node "}scripts/kit.mjs scripts/kit/held/ID.json --sea --out FOLDER
+     At most two files in one run (about 40 s). It needs a graphics chip and Chrome (CHROME=/path/to/chrome).${lock ? " Others film on this chip too: go through that script and never round it, it lets one in at a time and may wait long. Change no file while a run waits." : ""}
+     FOLDER/ID-sea.jpg shows five moments of a phone's picture. A list tells for each second how much of the picture is really yours, where it is (0 0 is the middle, 1 the edge), what it hides and what it costs
+  3  THE BAR: (a) it ends without a NO or a ?: 4 to 25 % of the picture for 6 s on end, the jellyfish hidden in 2 seconds at most, no more than 1.5 ms of the chip by sound readings
+     (b) you looked at FOLDER/ID-sea.jpg and can say what it is without its name, quiet and loud look plainly different, and one wants to look longer. A number never outweighs the picture
+     Too small: size up, fewer in the company, nearer together. A phone's picture is tall and narrow. Too large or before the jellyfish: size down. Fine lines and dark skins vanish in the haze
+  4  only then:  git mv scripts/kit/held/ID.json public/kit/  , take its line out of scripts/kit/held.json, run  node scripts/kit.mjs --shelf  , then  node --test scripts/kit.test.mjs scripts/kit-guests.test.mjs
+     From there listeners meet it, a new one about each evening. What does not reach the bar stays in held, with one line in scripts/kit/held.json that says what it needs
 
   kit ${VERSION} | id small-letters | name | about: one sentence, what somebody sees | kind ${KINDS.join(", ")} | rare ${RARE.join(", ")}
   size      0.1 to 40: metres for one unit of your shape. Draw the shape about 1 long, its middle at 0 0 0: x, y and z each from about -.5 to .5 (y is up, x is the way it goes and faces). The sketch looks along -z, so x and y lie flat in it, and a flat front in x and y is seen best. Nothing farther than 1.6 from 0 0 0. The lead jellyfish is about 1 m.
@@ -26,7 +35,7 @@ Then without --sketch: pictures in the sea, and its cost.
             loud: how full the song is | burst: a release and the seconds after | gather: the rise before one | low, air: bass, treble | voice: the tune | breath: each phrase | hush: silence | life: how lively the listener wants it
   lives     {home, air, moments, stay: seconds}. home: pass = comes out of the haze, crosses, goes | stand = stays at a place | field = without end, everywhere round us: the company comes again every 60 m, so spread x, y and z each from -28 to 28 | lead = round the jellyfish
             air and moments are lists, ["any"] or some of: air ${AIR.join(", ")} | moments ${MOMENTS.join(", ")}
-  meets     {skins: ["any"] or ids it may wear, companies: whose ways it may go in, bodies: for a material, who may wear it, never: ids}
+  meets     {skins: ["any"] or ids it may wear, companies: whose ways it may go in, bodies: for a material, who may wear it, never: ids}. Name only those you have filmed it with: --with FILE.json as skin, or as company
 
 LINES are \`name = sum\`, one after the other; each may use the names above it. + - * / ^ < > ( ) numbers, pi, tau, and:
 ${Object.entries(WORDS).map(([k, [a, b, price]]) => `  ${k.padEnd(7)} ${SAY[k] ?? `takes ${a}`}${price > 5 ? ` [costs ${price}]` : ""}`).join("\n")}
@@ -37,7 +46,9 @@ WHAT IS REFUSED: w that is not inside sin or cos times a whole number up to 4 (6
   a flat thing | a thing whose shape or company the music does not move (8 % of its size at least) | a blot of light | a copy: ${NEW} is the least distance from everything there is, and new paint does not count
 THERE ARE ALREADY: ${others.map(d => `${d.id} (${d.about.split(/[.:] /)[0]})`).join(" | ")}
 THE SKETCH shows one of them, in its first colours, five times: quiet, half, loud, loud from behind, loud and close. It shows no company, no movement and no answer to a beat. The pictures without --sketch do.
-WHAT IS GOOD: one idea that can be said in a sentence and seen in a second. Something it does when the song opens that nobody expects. Nothing from an aquarium. Few parts, each with a reason.
+${Object.keys(held).length ? `THESE WAIT IN scripts/kit/held, and this is what each still needs. To mend one is as good as a new one:
+${Object.entries(held).map(([id, needs]) => `  ${id}: ${needs}`).join("\n")}
+` : ""}WHAT IS GOOD: one idea that can be said in a sentence and seen in a second. Something it does when the song opens that nobody expects. Nothing from an aquarium. Uncanny as in a dream, never horror: no staring eyes, no wounds. Few parts, each with a reason.
 
 ONE THAT PASSED:
 ${JSON.stringify(example, null, 1)}`

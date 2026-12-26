@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync, readdirSync} from "node:fs"
+import {execFileSync} from "node:child_process"
 const {read, run, WORDS} = await import("../public/sea/kit-words.js"), {check, goes, NEW, pair, standing, tidy, unlike} = await import("../public/sea/kit-check.js"), {bake, MOST} = await import("../public/sea/kit-make.js")
 const files = dir => Object.fromEntries(readdirSync(dir).filter(f => f.endsWith(".json") && f !== "shelf.json").map(f => [f.slice(0, -5), JSON.parse(readFileSync(dir + "/" + f, "utf8"))]))
 const out = files("public/kit"), held = files("scripts/kit/held"), ours = {...out, ...held}, known = files("scripts/kit/known"), shelf = JSON.parse(readFileSync("public/kit/shelf.json", "utf8")), copy = x => JSON.parse(JSON.stringify(x)), small = {kit: 1, id: "drop", name: "Drop", about: "A drop.", kind: "creature", size: 1, colours: [["#102040", "#ff8030", "#40e0d0"]],
@@ -63,4 +64,8 @@ test("a disturbed or silent clock of the chip gives no number, and every questio
   const go = async (o, draw = () => {}) => { const gl = card(o), got = await createClock(gl, async () => {})(12, draw).catch(e => ({why: e.message})); assert.equal(gl.held.size, 0, "questions left on the card"); return got }
   assert.deepEqual((await go({})).ms, Array(12).fill(2)); assert.ok((await go({disjoint: n => n === 0})).ms, "what happened before does not count")
   for (const [o, why, draw] of [[{ext: false}, /no clock/], [{disjoint: n => n === 1}, /disturbed/], [{ready: () => false}, /no answer/], [{took: 0}, /stood still/], [{}, /lost/, () => { throw Error("lost") }]]) { const got = await go(o, draw); assert.match(got.why, why); assert.equal(got.ms, undefined) }
+})
+test("whoever goes on finds in the guide how to film, what the bar is, and what each waiting one still needs", () => {
+  const held = JSON.parse(readFileSync("scripts/kit/held.json", "utf8")), text = execFileSync(process.execPath, ["scripts/kit.mjs", "--words"], {encoding: "utf8"}); assert.deepEqual(Object.keys(held).sort(), readdirSync("scripts/kit/held").map(f => f.slice(0, -5)).sort(), "one line in held.json for each file in held/")
+  for (const [id, needs] of Object.entries(held)) assert.ok(needs.length > 20 && text.includes(needs), id); for (const word of ["--sketch", "--sea", "--shelf", "THE BAR", ...Object.keys(out)]) assert.ok(text.includes(word), word)
 })
