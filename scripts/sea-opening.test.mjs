@@ -153,12 +153,13 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
   // waits in the replacement build and the answers from the graphics card.
   const live = readFileSync("public/sea/live.js", "utf8").replace(/^import .*$/m, "")
     .replaceAll("export ", "").replace('import(API + name + ".mjs")', "({blank: () => ({})})")
-  const cases = ["reset", "empty", "shader", "opening", "fence", "before", "first", "second", "after", "clip", "pause"]
+  const cases = ["reset", "empty", "shader", "opening", "fence", "before", "first", "second", "after", "clip", "pause250", "pause450", "linking"]
   for (const fault of cases) for (const rebuild of [false, true]) {
-    if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && ["clip", "pause"].includes(fault)) continue
+    const drain = fault.startsWith("pause") || fault === "linking", interval = fault === "pause250" ? 250 : 450
+    if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || fault === "clip")) continue
     const which = Number(rebuild), label = fault + (rebuild ? " on rebuild" : " at opening")
     const failures = [], draws = [], disposed = [], noop = () => {}
-    let turn, fallback = 0, now = 0, lost = false
+    let turn, programs, fallback = 0, now = 0, lost = false
     const old = {replaceWith(next) { assert.equal(this, shown, label); shown = next }}
     let shown = old
     const lose = () => shown.dispatchEvent(new Event("webglcontextlost"))
@@ -176,7 +177,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
       const n = draws.length
       draws.push(0); Object.assign(canvas, {width, height})
       if (n && fault === "opening") { lose(); await Promise.resolve() }
-      const programs = n === which && ["reset", "empty", "shader"].includes(fault) ? [{program: {}, isReady: () => true}] : []
+      programs = n === which && ["reset", "empty", "shader"].includes(fault) ? [{program: {}, isReady: () => true}] : []
       const pace = createPace()
       return {renderer: {getContext: () => gl, info: {programs}}, frame: {t: 0}, water: {}, pace: rebuild ? {tick: noop, card: 90} : pace,
         spare(ms, card, loading) { return rebuild ? quality === "strong" : pace.picture(ms, 10, loading) },
@@ -189,28 +190,38 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
         async begin(row, breathe, present) {
           if (n === which && fault === "before") throw Error(label)
           await present?.()
-        }, shift: noop, rest: async () => {}, step: noop}
+        }, shift: noop, async rest(breathe, settled) {
+          // The queue can report settled while all the remaining jobs await a pause.
+          settled(); if (drain) await new Promise(noop)
+        }, step: noop}
     }
     const window = {console, document: {querySelector: () => null, body: {appendChild: noop, classList: {contains: () => false}}, createElement: element, addEventListener: noop},
       innerWidth: 1100, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({matches: false}),
       location: {search: ""}, navigator: {}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {},
-      localStorage: {getItem: () => "1"}, addEventListener: noop, createWorldClock: () => ({reset: noop, advance: () => ({steps: 1, elapsed: 450})}),
+      localStorage: {getItem: () => "1"}, addEventListener: noop, createWorldClock: () => ({reset: noop, advance: () => ({steps: 1, elapsed: interval})}),
       requestAnimationFrame(f) { turn = f; return 1 }, cancelAnimationFrame: noop,
       setTimeout(f, ms) { if (!ms || ms === 60 || ms === 50) queueMicrotask(f) }, clearTimeout: noop}
     window.window = window
     const mount = runInNewContext(live + "\nmountSea", window)
     const audio = element()
     const ready = mount({audio, $: id => id === "abyss" ? old : element()}, {}, () => fallback++, {failed: loss => failures.push(!!loss)})
-    if (fault === "clip" || fault === "pause") {
+    if (fault === "clip" || drain) {
       await ready
       await new Promise(setImmediate)
-      audio.paused = fault === "pause"
+      audio.paused = fault.startsWith("pause")
       if (fault === "clip") window.drawJamFilm = noop
-      for (let i = 0; i < 100; i++) turn(now += 450)
+      now = 30000
+      let readyToDraw = false
+      if (fault === "linking") programs.push({id: 0, isReady: () => readyToDraw})
+      for (let i = 0; i < 90; i++) {
+        if (audio.paused) programs.push({id: i, isReady: () => true})
+        turn(now += interval)
+      }
+      readyToDraw = true
       assert.equal(fallback, 0, label)
       assert.deepEqual(failures, [])
       audio.paused = false; window.drawJamFilm = null
-      for (let i = 0; i < 40 && !fallback; i++) turn(now += 450)
+      for (let i = 0; i < 60 && !fallback; i++) turn(now += interval)
       assert.equal(fallback, 1, "the same pace in normal play must still count")
       assert.deepEqual(failures, [false])
       continue

@@ -212,6 +212,21 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   let shown = "", before = [] // the recording whose opening is already remembered, and what had been seen before it
   const remember = () => { if (id && world.record) { shown = id; before = world.record.history; seen.keep(store, world.record.next) } }
 
+  // Three gives every link a fresh, increasing id, even if another program
+  // was retired. On cards without parallel compile, isReady() is true from
+  // the start, so count the wait for the existing fence as well.
+  let linkingCanvas = null, through = -1
+  function linking(programs) {
+    if (linkingCanvas === canvas) return true
+    let newest = through
+    for (const p of programs) if (p.id > through) {
+      if (!p.isReady()) return true
+      newest = Math.max(newest, p.id)
+    }
+    if (newest === through) return false
+    through = newest; return true
+  }
+
   // One piece of work, then a pause until the card has done it: other apps and the page's own buttons get their turn.
   const breather = (canvas, programs, dropped) => { let last = performance.now(); const checked = new WeakSet(); return async small => {
     if ((small === true || small === "sums") && performance.now() - last < 12) return
@@ -219,6 +234,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     // Only inspect links submitted BEFORE this fence. The page can draw
     // while we wait, and asking about a later link would stop a phone.
     const pending = programs()?.filter(p => !checked.has(p))
+    if (pending?.length) linkingCanvas = canvas
     const gl = canvas.getContext("webgl2"), mark = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl?.flush()
     let ready = false
     for (let i = 0; i < 500; i++) {
@@ -230,6 +246,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       if (gl.getSyncParameter(mark, gl.SYNC_STATUS) === gl.SIGNALED) { ready = true; break }
     }
     if (mark) gl.deleteSync(mark)
+    if (linkingCanvas === canvas) linkingCanvas = null
     if (gl?.isContextLost()) { dropped(); throw Error("The graphics card dropped the picture") }
     if (ready && pending) for (const p of pending) if (p.program && p.isReady()) {
       const linked = gl.getProgramParameter(p.program, gl.LINK_STATUS)
@@ -407,9 +424,9 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       settled(gl); if (lost) { if (mark) gl.deleteSync(mark); return } if (!pictures.add(mark, drawn)) { if (mark) gl.deleteSync(mark); stop(); return } ask(gl)
       report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, canvas.width * canvas.height, ticks)
       moving = walked = 0; ticks = 0; pictured = true
-      // Recording and draining scenery while paused are exceptional loads.
+      // A pause can start new links long after the scenery reported ready.
       // The gap after the last such picture still belongs to it.
-      const occupied = !!window.drawJamFilm || resting && audio.paused
+      const occupied = !!window.drawJamFilm || linking(world.renderer.info.programs)
       const pace = world.pace, word = world.spare(since0, sample, occupied || busy || arriving || resting && began < restBy); busy = occupied; sample = null; since0 = 0; owed = false
       if (word === "hopeless") { failed(); stop(); return } // it may be slow, but not a slide show
       if (word && !weak && pace.card > 70) { weak = true; plain = Date.now(); scale = 1; fits.keep(store, fit = 1, Date.now(), plain); again(); return } // simpler water, once. That does take a new world
