@@ -130,6 +130,55 @@ test("the hand goes along to the second race, and comes back after a lost one", 
   until(() => !press.hidden, 90);
 });
 
+test("the hand follows the level across the recording switch", async () => {
+  // Level 1 in the open, 3 in private. Look at the switch by a restart,
+  // by the first touch after it, and by the press that ends a result.
+  for (const how of ["restart", "touch", "rematch"]) {
+    const keep = new Map(), consent = consentOf(keep), shelf = shelfOf(keep);
+    consent.turn(false);
+    shelf(shelf.stamp()).set("level:secondsplash", { at: 3 });
+    const { page, press, until, pull } = await firstRace("switch-" + how, { parent: { shelf } });
+    const cross = () => {
+      if (how === "rematch") {
+        const { s } = page.playing;
+        page.down(200);
+        page.up(200);
+        // A close win keeps the level above on this side.
+        s.score = s.score.map((_, i) => i ? 3 : 4);
+        for (let i = 0; i < 400 && !s.over; i++) {
+          if (s.players[0].wet) s.players[0].a = shoal(s).a;
+          page.frame();
+        }
+        assert.ok(s.over);
+      }
+      consent.turn(!consent.on);
+      if (how === "restart") document.querySelector("#restart").onclick();
+      if (how === "rematch") page.again();
+      if (how === "touch") { page.down(200); page.up(200); }
+    };
+    // The hand shows itself on some landing, or on none of them.
+    const shows = () => {
+      if (!page.playing.log.length) { page.down(200); page.up(200); }
+      until(() => page.playing.s.players[0].launches && page.playing.s.players[0].wet);
+      pull();
+      let seen = false;
+      for (let i = 0; i < 40; i++) { page.frame(); seen ||= !press.hidden; }
+      page.up(200);
+      return seen;
+    };
+    assert.equal(page.playing.s.level, 3);
+    if (how !== "touch") assert.equal(shows(), false, how);
+    if (how === "restart" || how === "touch") cross(); else { document.querySelector("#restart").onclick(); cross(); }
+    assert.equal(page.playing.s.level, 1, how);
+    assert.equal(shows(), true, how + ": the first race has its hand");
+    if (how === "touch") continue;
+    consent.turn(false);
+    document.querySelector("#restart").onclick();
+    assert.ok(page.playing.s.level >= 3);
+    assert.equal(shows(), false, how + ": and the bigger race has none");
+  }
+});
+
 test("a press during warmup starts the race as soon as the recorder can see it", async () => {
   const frames = new Set();
   let first;
