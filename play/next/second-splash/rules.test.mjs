@@ -140,6 +140,32 @@ test("the light calls a glancing catch even when the landing is two catch radii 
   assert.equal(shadow(miss).pass, false);
 });
 
+test("a committed rival can light a cut to the next school, unless this catch wins", () => {
+  const s = start(31, { mode: "versus" });
+  Object.assign(s.grounds[0], { a: Math.PI / 2, drift: 0 });
+  Object.assign(s.grounds[1], { a: Math.PI, drift: 0 });
+  Object.assign(s.players[1], {
+    x: 10, y: 0, a: Math.PI / 2, wet: false, launches: 1, vx: 40, vy: 0,
+  });
+  step(s, press(), press());
+  const before = mark(s), red = shadow(s, 1);
+  assert.equal(red.hit.n, 0);
+  assert.equal(shadow(s).pass, false);
+  const cut = shadow(s, 0, red.hit);
+  assert.equal(cut.hit.n, 1);
+  assert.equal(mark(s), before);
+  const matchPoint = structuredClone(s);
+  matchPoint.score[1] = 4;
+  assert.equal(shadow(matchPoint, 0, red.hit).pass, false);
+  const actual = [];
+  for (let i = 0; i < 260; i++) {
+    for (const e of step(s, i ? null : press(0, false))) {
+      if (e.kind === "scatter") actual.push([e.who, s.tick]);
+    }
+  }
+  assert.deepEqual(actual, [[1, red.hit.tick], [0, cut.hit.tick]]);
+});
+
 test("rolling a thumb off the glass keeps the aim from just before release", () => {
   for (const bias of [-32, 0, 34]) {
     const s = start(1, { mode: "solo" });
@@ -176,6 +202,25 @@ test("a recorded bank reaches the exact same wave, speed and shore", async () =>
   const tape = { seed: s.seed, ticks: s.tick, log, tune: { solo: 1 } };
   assert.equal(replay(game, tape).record().mark, mark(look(s)));
   assert.notEqual(replay(game, { ...tape, log: log.slice(0, 2) }).record().mark, mark(look(s)));
+});
+
+test("a complete tap between frames and a cancelled stroke arrive in order", async () => {
+  const log = [
+    [0, "d", 221, 500], [0, "m", 212.5, 488], [0, "u", 212.5, 488],
+    [4, "d", 72, 641], [5, "m", 59, 620], [5, "m", 52, 616], [5, "c", 0, 0],
+    [130, "d", 200, 500], [138, "m", 236, 492], [167, "u", 234, 493],
+  ];
+  const expected = start(390, { level: 2 });
+  const inputs = new Map([
+    [0, { down: true, x: 221, y: 500 }], [1, { down: false, x: 212.5, y: 488 }],
+    [4, { down: true, x: 72, y: 641 }], [5, { cancel: true }],
+    [130, press()], [138, { down: true, x: 236, y: 492 }], [167, { down: false }],
+  ]);
+  for (let i = 0; i < 365; i++) step(expected, inputs.get(i));
+  const { game, replay } = await rulesOf("secondsplash");
+  const tape = { seed: 390, ticks: 365, log, tune: { solo: 0, level: 2 } };
+  assert.equal(replay(game, tape).record().mark, mark(look(expected)));
+  assert.notEqual(replay(game, { ...tape, tune: { level: 1 } }).record().mark, mark(look(expected)));
 });
 
 test("a held rival can ride the same rising face", () => {
@@ -247,6 +292,21 @@ test("different draws make different routes, and an idle player can lose", () =>
     assert.equal(mark(s), end);
   }
   assert.ok(draws.size >= 4);
+});
+
+test("the first opponent watches a long opening hold and gives the turn away before leaping", () => {
+  for (const duration of [96, 154, 222]) {
+    const s = start(29);
+    let winding, away, first;
+    for (let t = 0; t < 520; t++) {
+      const events = step(s, t === 0 ? press() : t === duration ? press(0, false) : null);
+      if (s.players[1].hand) winding ??= s.tick;
+      if (events.some(e => e.who === 1 && e.kind === "leap")) away ??= s.tick;
+      first ??= events.find(e => e.kind === "scatter")?.who;
+    }
+    assert.ok(winding > duration && away - winding >= 48);
+    assert.equal(first, 0);
+  }
 });
 
 test("red can correct a bad first read when the school is close", () => {

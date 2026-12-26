@@ -35,7 +35,7 @@ function read(s, side, mind) {
   // A long-range misread mustn't remain a permanent blind spot once
   // red can see the individual fry and steer through them.
   const error = dice.in(-mind.miss, mind.miss) * 2 * clamp((span - .21) / .67, 0, 1);
-  return { tick: s.tick + mind.delay, n: aim.n, a: aim.a + error };
+  return { tick: s.tick + mind.delay, n: aim.n, a: aim.a + error, away: other.launches > 0 };
 }
 
 const hand = (offset, a, down) => ({
@@ -55,13 +55,21 @@ export function rival(s, side, k) {
     return;
   }
   if (!b.choice) return;
-  if (!f.hand) return hand(0, 0, true);
+  if (!f.hand) {
+    // The first opponent watches the opening leap before winding up.
+    // A parked fish eventually gives Red a clear run at the school.
+    if (!f.launches && s.level === 1) {
+      if (!b.choice.away && s.tick < 240) return;
+      b.windup = s.tick + 48;
+    }
+    return hand(0, 0, true);
+  }
   const delta = wrap(b.choice.a - f.a), near = Math.abs(delta) < .8;
   const target = .5 * (Math.PI * Math.sign(delta) - delta);
   const wanted = near ? clamp(delta * 3.6, -1, 1) : clamp((target - f.lean - f.bank) / k.maxBank, -1, 1);
   const offset = wanted * k.reach + 3 * Math.sign(wanted);
   b.aim += clamp(offset - b.aim, -3.3, 3.3);
-  const ready = s.tick - f.since > b.pause + (f.launches ? 0 : 54);
+  const ready = s.tick >= (b.windup ?? 0) && s.tick - f.since > b.pause + (f.launches ? 0 : 54);
   const wait = near || !ready || Math.abs(offset - b.aim) > 9;
   return hand(b.aim, f.a, wait);
 }

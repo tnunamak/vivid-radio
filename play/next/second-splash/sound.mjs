@@ -94,6 +94,9 @@ export function oceanSound(context = null) {
   }
   return {
     ready, reset,
+    close() {
+      if (!context && ac && ac.state !== "closed") ac.close().catch(() => {});
+    },
     heard: () => ac && !broken ? [ac.state,ac.currentTime] : ["none",0],
     on(value) {
       if (enabled === value) return;
@@ -101,7 +104,7 @@ export function oceanSound(context = null) {
       if (!ac || broken) return;
       if (!value) reset();
       gate.gain.setTargetAtTime(value ? .85 : 0, ac.currentTime, .007);
-      if (!context && !value) ac.suspend().catch(() => {});
+      if (!context && !value) ac.suspend().then(() => { if (enabled) ready(); }).catch(() => {});
       if (value) ready();
     },
     hit(s, pressed, at = ac?.currentTime) {

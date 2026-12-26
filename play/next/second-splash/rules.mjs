@@ -4,7 +4,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { STEP, clamp, random, tenth } from "../../kit/run.mjs";
 import { R, C, LIFE, angle, point, water, wrap } from "./water.mjs";
-import { grounds, shoal, scatter, crossing, migration } from "./shoal.mjs";
+import { grounds, shoal, scatter, crossing, migration, swimOn, WIN } from "./shoal.mjs";
 import { mind, rival } from "./rival.mjs";
 
 export const K = Object.freeze({
@@ -152,31 +152,39 @@ function move(s, f, i) {
 }
 
 // Cast the shadow with the very same flight and contact as the next leap.
-// The rival's existing waves count. Nobody gets to see a future hand.
-export function shadow(s, i = 0) {
+// A rival already in flight can start the next school on its way.
+// Neither fish gets to see a future turn of the other's hand.
+export function shadow(s, i = 0, rivalHit = null) {
   const body = s.players[i], f = { ...body, hand: body.hand && { ...body.hand } };
-  const sea = { tick: s.tick, waves: s.waves.slice(), events: [], grounds: s.grounds, gather: s.gather };
+  const sea = { seed: s.seed, tick: s.tick, waves: s.waves.slice(), events: [], grounds: s.grounds, gather: s.gather };
   if (f.wet) {
     // Let go on the next tick, just as the page will. Even one tick of
     // missing slope at the closing pole can send the shadow metres away.
     f.hand = release(f.hand);
   }
   const dots = [];
-  let pass = false, before = shoal(sea);
+  let hit = null, decided = false, before = shoal(sea);
   do {
     sea.tick++;
     move(sea, f, i);
-    if (!pass) {
+    if (!decided) {
       const after = shoal(sea);
       if (!sea.gather || migration(sea, after).part === 1) {
         sea.gather = null;
-        pass = crossing(f, before, after) !== Infinity;
+        const part = crossing(f, before, after);
+        if (rivalHit?.tick === sea.tick && rivalHit.part <= part) {
+          if (s.score[1 - i] >= WIN - 1) decided = true;
+          else swimOn(sea, after);
+        } else if (part !== Infinity) {
+          hit = { tick: sea.tick, part, n: after.n };
+          decided = true;
+        }
       }
-      before = after;
+      before = sea.grounds[0].n === after.n ? after : shoal(sea);
     }
     if ((sea.tick - s.tick) % 8 === 0) dots.push({ x: f.x, y: f.y });
   } while (!f.wet && sea.tick - s.tick < 360);
-  return { x: f.x, y: f.y, a: f.a, tick: sea.tick, dots, pass };
+  return { x: f.x, y: f.y, a: f.a, tick: sea.tick, dots, hit, pass: !!hit };
 }
 
 export function step(s, hand, other) {

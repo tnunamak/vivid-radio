@@ -1,3 +1,6 @@
+import { clamp, STEP } from "../../kit/run.mjs";
+import { HALF, C, R, wrap } from "./water.mjs";
+
 // Stay within a phone's frame budget. One unusually long frame can
 // be a resize or a notification. Drop detail only if misses persist.
 const levels = [
@@ -23,4 +26,17 @@ export function pace() {
       return step;
     },
   };
+}
+
+// Let the eye follow the first ring onto the fish. Both fish and the
+// water share one clock. The first surge brings it back to full speed.
+export function tempo(s) {
+  const f = s.players[0];
+  if (s.level > 1 || f.launches !== 1 || Math.hypot(f.x, f.y) < R * .55) return 1;
+  const wake = s.waves.find(w => w.who === 0);
+  if (!wake) return 1;
+  const until = HALF / C - (s.tick - wake.tick) * STEP;
+  const off = Math.abs(wrap(f.a - wake.a - Math.PI));
+  const close = clamp((.43 - until) / .20, 0, 1) * clamp((until + .11) / .12, 0, 1);
+  return 1 - .48 * close * clamp((.41 - off) / .22, 0, 1);
 }

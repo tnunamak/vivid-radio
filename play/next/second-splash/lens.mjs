@@ -11,14 +11,20 @@ export function onWater(dx, dy, aspect) {
   return { x: x * scale, y: dy * scale };
 }
 
-export function lens(camera, kind, x, y, aspect) {
+export function lens(camera, kind, x, y, aspect, height = Infinity) {
   const [z, track, tangent] = kind === "still" ? [R * .875, 0, 1.5] : [R * .72, .37, 1.82];
   const r = track * Math.hypot(x, y);
   const tilt = .5 * (Math.atan((R + r) / z) - Math.atan((R - r) / z));
   const gain = track * (1 - z * Math.tan(tilt) / (r || 1));
   camera.position.set(x * track, -y * track, z);
   camera.lookAt(x * gain, -y * gain, 0);
-  camera.fov = 360 / Math.PI * Math.atan(tangent);
   camera.aspect = aspect * stretch(aspect);
+  // With this tracking distance the most distant rim projects at .764
+  // of the half-height. Leave space for the score on a short screen
+  // and for back gestures on a narrow one, without changing aim.
+  const across = Math.max(.5, 1 - 50 / (aspect * height));
+  const down = Math.max(.5, 1 - 104 / height);
+  const fit = Math.max(1, .77 / down, .77 / (across * camera.aspect));
+  camera.fov = 360 / Math.PI * Math.atan(tangent * fit);
   camera.updateProjectionMatrix();
 }

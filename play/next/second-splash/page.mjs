@@ -5,17 +5,20 @@ import { start, step } from "./rules.mjs";
 import { WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
 import { onWater } from "./lens.mjs";
+import { tempo } from "./pace.mjs";
 
 const canvas = document.querySelector("canvas");
 const params = new URLSearchParams(location.search);
+const calm = params.has("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const view = createView(canvas, params);
 const sound = oceanSound(), speaker = document.querySelector("#speaker");
+let visible = !document.hidden, graphics = true, active = visible;
 let muted = params.has("quiet");
 try { muted ||= localStorage.getItem("second-splash:mute") === "1"; } catch { /* Private window. */ }
 function volume() {
   speaker.setAttribute("aria-label", muted ? "Turn sound on" : "Mute sound");
   speaker.classList.toggle("off", muted);
-  sound.on(!muted && !document.hidden);
+  sound.on(!muted && active);
 }
 volume();
 speaker.onclick = () => {
@@ -26,16 +29,21 @@ speaker.onclick = () => {
 };
 const end = document.querySelector("#end"), outputs = [...document.querySelectorAll("output")];
 const draw = () => crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
-const options = { mode: params.has("solo") ? "solo" : "rival", level: clamp(parseInt(params.get("level")) || 1, 1, 3) };
-let s, log, due, pointer, anchor, then, debt, tape, finished;
-let active = !document.hidden;
+const mode = params.has("solo") ? "solo" : "rival";
+const fixed = params.has("level") || mode === "solo";
+let nextLevel = clamp(parseInt(params.get("level")) || 1, 1, 3);
+if (!fixed) {
+  try { nextLevel = clamp(parseInt(localStorage.getItem("second-splash:level")) || 1, 1, 3); } catch { /* First visit. */ }
+}
+let s, log, due, pointer, anchor, then, debt, tape, finished, readyAt, idle;
 
-function score() {
+function score(catcher) {
   outputs.forEach((out, i) => {
     out.hidden = s.mode === "solo";
     out.replaceChildren(...Array.from({ length: WIN }, (_, j) => {
       const fin = document.createElement("i");
       if (j < s.score[i]) fin.className = "full";
+      if (catcher === i && j + 1 === s.score[i] && !tape) fin.classList.add("caught");
       return fin;
     }));
     out.setAttribute("aria-label", (i ? "Red" : "You") + " " + s.score[i]);
@@ -44,18 +52,24 @@ function score() {
   if (s.over) {
     end.querySelector("strong").textContent = (s.winner === 0 ? "You won " : "Red won ") +
       s.score[s.winner] + "–" + s.score[1 - s.winner];
+    if (!tape && !fixed) {
+      // A close loss earns another try against the same opponent.
+      nextLevel = clamp(s.level + (s.winner === 0 ? 1 : s.score[0] < 3 ? -1 : 0), 1, 3);
+      try { localStorage.setItem("second-splash:level", nextLevel); } catch { /* This visit only. */ }
+    }
     finished = performance.now();
   }
 }
 
-function reset(seed, recording = null) {
+function reset(seed, recording = null, level = nextLevel) {
   sound.reset();
-  s = start(seed, recording ?? options);
+  s = start(seed, recording ?? { mode, level });
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
+  readyAt = performance.now(); idle = 0;
   view.reset(s); score();
 }
 reset(Number(params.get("seed") ?? draw()) | 0);
-document.querySelector("#restart").onclick = () => reset(s.seed);
+document.querySelector("#restart").onclick = () => reset(s.seed, null, s.level);
 function enqueue(key, x, y) {
   if (s.over) return;
   log.push([s.tick, key, x, y]);
@@ -70,7 +84,7 @@ function send(key, e) {
   enqueue(key, tenth((anchor.x + bank.x) * anchor.gain), tenth((anchor.y + bank.y) * anchor.gain));
 }
 canvas.onpointerdown = e => {
-  if (pointer !== null || e.button !== 0) return;
+  if (!active || pointer !== null || e.button !== 0) return;
   if (s.over || tape) reset(s.over ? draw() : s.seed);
   sound.ready(); pointer = e.pointerId;
   canvas.setPointerCapture(pointer);
@@ -84,28 +98,51 @@ canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e =>
   pointer = null;
 };
 canvas.oncontextmenu = e => e.preventDefault();
-function attention(visible) {
-  active = visible;
+function attention(shown) {
+  visible = shown;
+  active = visible && graphics;
   then = undefined;
   sound.on(!muted && active);
   if (!active && pointer !== null) { enqueue("c", 0, 0); pointer = null; }
 }
 document.onvisibilitychange = () => attention(!document.hidden);
-window.addEventListener("pagehide", () => attention(false));
+window.addEventListener("pagehide", e => {
+  attention(false);
+  if (!e.persisted) sound.close();
+});
 window.addEventListener("pageshow", () => attention(!document.hidden));
+window.addEventListener("focus", () => { if (active && !muted && log.length) sound.ready(); });
+canvas.addEventListener("webglcontextlost", e => {
+  e.preventDefault();
+  graphics = false;
+  document.body.classList.remove("ready");
+  attention(visible);
+});
+canvas.addEventListener("webglcontextrestored", async () => {
+  await view.prepare(s);
+  graphics = true;
+  attention(visible);
+  document.body.classList.add("ready");
+});
 
 function tick() {
   let finger, pressed = false;
   while (tape ? tape.log[log.length]?.[0] <= s.tick : due.length) {
     const [key, x, y] = tape ? tape.log[log.length].slice(1) : due.shift();
-    if (tape) log.push([s.tick, key, x, y]);
+    if (tape) log.push(tape.log[log.length].slice());
     pressed = key === "d";
     finger = { down: key === "d" || key === "m", cancel: key === "c", x, y };
     if (key !== "m") break;
   }
   const events = step(s, finger);
-  if (events.some(e => e.kind === "scatter")) score();
-  if (!tape) sound.hit(s, pressed);
+  const catchEvent = events.find(e => e.kind === "scatter");
+  if (catchEvent) score(catchEvent.who);
+  if (!tape) {
+    sound.hit(s, pressed);
+    if (!muted && !calm && events.some(e => !e.who && e.kind === "leap" && e.kick > 16)) {
+      navigator.vibrate?.(14);
+    }
+  }
   view.tick(s);
 }
 
@@ -114,19 +151,27 @@ function frame(now) {
   if (!s.over && (tape ? s.tick < tape.ticks : due.length || log.length)) {
     const ms = now - (then ?? now);
     if (!tape) view.measure(ms);
-    debt += Math.min(.1, ms / 1000);
+    debt += Math.min(.1, ms / 1000) * (calm ? 1 : tempo(s));
     while (debt >= STEP && !s.over && (!tape || s.tick < tape.ticks)) {
       tick();
       debt -= STEP;
     }
   }
   then = now;
-  const aim = view.draw(s, tape ? s.tick * STEP : now / 1000, s.over && !tape ? Math.max(0, now - finished) / 1000 : 0);
+  // The whole sea follows the same clock as the race. Ease the small
+  // movement of the resting fins into it, without jumping on touch.
+  if (!s.tick && !tape) idle = .31 * Math.sin((now - readyAt) * .00174);
+  const after = s.over && !tape ? Math.max(0, now - finished) / 1000 : 0;
+  const time = s.tick * STEP + after + idle * Math.max(0, 1 - s.tick / 96);
+  const aim = view.draw(s, time, after);
   if (!tape) sound.fly(s, aim);
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
 prepare();
+await view.prepare(s);
+view.draw(s, 0);
+document.body.classList.add("ready");
+requestAnimationFrame(frame);
 
 // The page, the recorder and a local replay all use the same finger.
 globalThis.playing = {

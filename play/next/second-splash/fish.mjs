@@ -116,7 +116,7 @@ const finVertex = sway + `
 const finPaint = `
   varying vec2 st;
   varying float part;
-  uniform float scarlet, taut, time;
+  uniform float scarlet, taut, time, level, rush;
   void main() {
     float u = st.x, v = st.y;
     float rays = abs(part) < 1.5 ? 9. : 5.;
@@ -131,8 +131,12 @@ const finPaint = `
     vec3 spar = mix(vec3(1.,.89,.39),vec3(1.,.72,.29),scarlet);
     vec3 c = mix(sea,milk,.32 + .46 * v + .17 * shine);
     c = mix(c,sea,.69 * stripe);
+    float bars = step(1.5,level) * (1. - smoothstep(.0,.035,abs(v - .67)));
+    bars += step(2.5,level) * (1. - smoothstep(.0,.035,abs(v - .55)));
+    c = mix(c,spar,scarlet * bars * .89);
     c = mix(c,spar,line * (.47 + .46 * v));
     c += ((1. - rib * 2.) * .06 + .23 * taut) * vec3(.70,.82,.82);
+    c = mix(c,vec3(1.,.93,.54),rush * (.49 + .37 * line) * smoothstep(.05,.85,v));
     c = mix(c,spar,1. - smoothstep(.024,.079,u));
     c = mix(c,vec3(.013,.092,.17), ink * .91);
     float alpha = clamp(.54 + .25 * v + .31 * line + .47 * ink + .16 * scarlet, 0., 1.);
@@ -142,7 +146,7 @@ const finPaint = `
 function model(red) {
   const body = new T.Group(), flesh = skin();
   const uniforms = { scarlet: { value: +red } };
-  for (const name of ["open", "bend", "taut", "time", "lift", "beat"]) uniforms[name] = { value: 0 };
+  for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush"]) uniforms[name] = { value: 0 };
   body.add(new T.Mesh(flesh, new T.ShaderMaterial({
     uniforms: { ...uniforms, border: { value: 0 } }, vertexShader: bodyVertex, fragmentShader: bodyPaint,
   })));
@@ -176,9 +180,10 @@ export function flier(red) {
   root.add(frame); frame.add(body);
   let bearing, spread, lean, tension;
   return { root,
-    reset(f) {
+    reset(f, level = 1) {
       root.visible = !!f;
       if (!f) return;
+      u.level.value = level;
       bearing = heading(f); spread = .56; lean = tension = 0;
     },
     tick(f, tick) {
@@ -196,7 +201,8 @@ export function flier(red) {
       if (!f) return;
       const age = (tick - f.since) * STEP;
       const slap = f.wet ? 0 : Math.exp(-age * 7);
-      const scale = (red ? .84 : 1) * (1 + tension * .10 + slap * .1);
+      const rush = f.kick / 36 * (f.wet ? 1 : Math.exp(-age * 3.75));
+      const scale = (red ? .84 : 1) * (1 + tension * .10 + slap * .1 + .06 * rush);
       // The wide-angle lens keeps both shores on a tall screen. Undo
       // its horizontal squeeze locally so a fish can flare both fins.
       root.position.set(f.x, -f.y, red ? -.65 : .65);
@@ -209,8 +215,9 @@ export function flier(red) {
       nose.set(f.x - Math.sin(bearing), -f.y + Math.cos(bearing), 0).project(camera);
       const facing = Math.atan2((centre.x - nose.x) * aspect, nose.y - centre.y);
       body.rotation.set(.14 + .43 * slap - tension * .22, lean * .52, facing, "ZXY");
-      u.open.value = spread + .038 * Math.sin(time * 3.1);
-      u.bend.value = lean; u.taut.value = tension;
+      const breathe = !tick ? .14 * (1 + Math.sin(time * 6.7)) : 0;
+      u.open.value = spread + .038 * Math.sin(time * 3.1) + breathe;
+      u.bend.value = lean; u.taut.value = tension; u.rush.value = rush;
       u.time.value = time + (red ? 1.4 : 0);
       u.beat.value = slap + (f.wet ? .3 + tension * .4 : .06);
       u.lift.value = f.wet ? .46 + tension : -1.96 * slap;

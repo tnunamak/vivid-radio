@@ -77,6 +77,12 @@ export function scatter(s, before) {
       return;
     }
   }
+  swimOn(s, after);
+}
+
+// A committed Red may scatter the school before the player's shadow
+// arrives. Its forecast must move the fry over exactly the same distance.
+export function swimOn(s, after) {
   const next = s.grounds[1];
   s.grounds = [next, school(s, next, next.n + 1)];
   s.gather = { a: after.a, tick: s.tick, side: Math.sign(wrap(shoal(s).a - after.a)) };

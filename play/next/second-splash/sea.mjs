@@ -155,6 +155,12 @@ export function ocean() {
   const giant = whale(common), banks = reef(common);
   backdrop.add(skylight(common), giant.mesh, banks.mesh);
   return { mesh,
+    prepare(renderer, camera) {
+      renderer.setRenderTarget(target);
+      const ready = renderer.compileAsync(backdrop, camera);
+      renderer.setRenderTarget(null);
+      return ready;
+    },
     size(renderer, detail) {
       renderer.getDrawingBufferSize(resolution);
       target.samples = detail.density > 1.3 ? Math.min(2, renderer.capabilities.maxSamples || 0) : 0;

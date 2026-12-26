@@ -11,7 +11,13 @@
 *{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#082232;color:white}
-canvas{display:block;width:100%;height:100%;cursor:grab}
+body{background:radial-gradient(ellipse 70% 60% at 55% 14%,#e2ffd9,#50d1cb 20%,#0d718c 42%,#002b54 80%,#05172e)}
+body:not(.ready)::before,body:not(.ready)::after{content:"";position:fixed;inset:15% 6%;border:2px solid #bbeeea77;box-shadow:0 0 10px #befcff4d,inset 0 0 20px #40dfe677;border-radius:50%;animation:outgoing 2s ease-in-out infinite;pointer-events:none}
+body:not(.ready)::after{animation-delay:-1s}
+@keyframes outgoing{0%{transform:translateY(42%) scale(.05);opacity:0}20%,70%{opacity:1}50%{transform:scale(1)}100%{transform:translateY(-42%) scale(.05);opacity:0}}
+@media(prefers-reduced-motion:reduce){body:not(.ready)::before,body:not(.ready)::after{animation:none}}
+canvas{display:block;width:100%;height:100%;cursor:grab;opacity:0}
+.ready canvas{opacity:1}
 canvas:active{cursor:grabbing}
 header{position:fixed;inset:0 0 auto;display:flex;justify-content:center;align-items:center;gap:clamp(12px,7vw,38px);pointer-events:none;background:linear-gradient(#021632a6,transparent);padding:calc(env(safe-area-inset-top) + 5px) 0 24px;height:calc(env(safe-area-inset-top) + 76px)}
 button{width:48px;height:48px;pointer-events:auto;color:inherit;background:none;border:none;cursor:pointer;position:absolute;display:grid;place-items:center;filter:drop-shadow(0 1px 3px #062138)}
@@ -23,12 +29,14 @@ output{display:flex;gap:clamp(4px,1.8vw,9px);align-items:center;color:#e3ffff;fi
 #red{color:#ff8060;flex-direction:row-reverse}
 output i{display:block;width:clamp(9px,3.2vw,13px);aspect-ratio:1;transform:rotate(45deg);border-radius:60% 10% 60% 10%;border:1.5px solid currentColor;background:#06213888}
 output i.full{background:currentColor;box-shadow:0 0 10px currentColor}
-#end{position:fixed;top:43%;width:100%;font:750 2rem/1.25 system-ui;text-align:center;text-shadow:0 2px 9px #062138;pointer-events:none}
-small{font:600 16px system-ui;display:block;margin-top:12px}
+@media(prefers-reduced-motion:no-preference){output i.caught{animation:catch .55s ease-out}}
+@keyframes catch{0%{scale:.65}27%{scale:1.82;box-shadow:0 0 18px 4px #ffe786}100%{scale:1}}
+#end{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;background:radial-gradient(ellipse 67% 24% at 50% 50%,#031631cf,transparent);font:750 clamp(26px,7.5vw,43px)/1.25 system-ui;text-align:center;text-shadow:0 2px 9px #062138;pointer-events:none}
+small{font:600 16px system-ui;display:block;margin-top:9px}
 </style>
 </head>
 <body>
-<canvas aria-label="Second Splash. Hold to surf, drag to steer and lift to leap. Catch your wave on the other side."></canvas>
+<canvas aria-label="Second Splash. You are white. Hold to surf, drag to steer and lift to leap. Catch your wave on the other side. First to five golden schools wins."></canvas>
 <header>
   <button id="speaker" type="button" aria-label="Mute sound">
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -44,7 +52,7 @@ small{font:600 16px system-ui;display:block;margin-top:12px}
     </svg>
   </button>
 </header>
-<div id="end" hidden><strong></strong><small>Tap to race again</small></div>
+<div id="end" role="status" hidden><strong></strong><small>Tap to race again</small></div>
 <script type="module" src="page.mjs"></script>
 </body>
 </html>
