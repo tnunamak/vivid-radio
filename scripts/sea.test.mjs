@@ -664,6 +664,33 @@ test("the station takes what the sea notes about its pace, and after one tap the
   assert.deepEqual(tally(all, ["sun"]), {visits: [], games: []}, "nobody who watched the sea is counted among the players")
   const had = sent.length; report.stop(); report.open(); for (let i = 0; i < 600; i++) picture(); report.send(); assert.equal(sent.length, had); const next = make(); next.open(); next.send(); assert.equal(sent.length, had, "and it stays stopped")
 })
+test("the sea counts the size on screen through a resize, and times only queued neighbours", async () => {
+  const {createPictureQueue, createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
+  const sent = [], report = createReport({store: null, clock: () => 0, post: text => sent.push(JSON.parse(text))}), queue = createPictureQueue(report.finished)
+  const large = 699576, small = 350400
+  const show = (pixels, ticks, at, done) => {
+    assert.ok(queue.add({done}, at, pixels))
+    report.picture({every: 17 * ticks, steps: ticks, moving: 3, drawing: 4, card: null}, pixels, ticks)
+  }
+  const poll = at => queue.settle(at, mark => mark.done <= at, () => {})
+  report.open()
+  show(large, 0, 0, 20); show(large, 1, 16, 43)
+  poll(20); poll(43) // one queued interval of 23 ms
+  show(small, 3, 50, 68); show(small, 1, 66, 82); poll(85) // both first seen together
+  show(large, 2, 90, 110); report.send()
+  poll(110) // the submission was in the previous window
+  show(small, 6, 190, Infinity); show(small, 1, 205, 2200)
+  poll(2191); poll(2200) // the expired mark cannot start a pair
+  report.send()
+  assert.ok(sent.every(pieceOk))
+  const rows = sent.flatMap(p => p.events).filter(e => e[1] === "pace").map(e => e[2])
+  assert.equal(rows.length, 2)
+  assert.equal(rows[0].pixels, undefined)
+  assert.deepEqual(rows[0].sizes, [[large, 3, 2, 2], [small, 2, 1, 2]])
+  assert.deepEqual(rows[0].queued, [[large, 1, 23]])
+  assert.deepEqual(rows[1].sizes, [[large, 0, 5, 1], [small, 2, 0, 1]])
+  assert.deepEqual(rows[1].queued, [])
+})
 test("every file of the new sea is asked for at once", () => {
   const seen = new Set(), walk = name => { if (seen.has(name)) return; seen.add(name); for (const m of files[name].replace('import("./doors.js")', "").matchAll(/(?:from|import)\s*\(?\s*"\.\/([\w-]+\.js)"/g)) walk(m[1]) }; walk("live.js") // the games have an address of their own (?sea=play)
   const listed = files["early.js"].match(/`([^`]+)`/)[1].split(" "); assert.deepEqual([...listed].sort(), [...seen].sort())

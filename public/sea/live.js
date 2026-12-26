@@ -41,15 +41,21 @@ export const fits = {
 }
 
 // Two draws may overlap; a third waits. A missed poll is not a finished draw.
-export function createPictureQueue() {
-  const waiting = []; let previous = null
+export function createPictureQueue(finished) {
+  const waiting = []; let previous = null, signalled = false
   return {
     get size() { return waiting.length },
-    add(mark, at) { if (waiting.length === 2 || !mark) return false; waiting.push({mark, at, behind: waiting.length > 0}); return true },
+    add(mark, at, pixels) { if (waiting.length === 2 || !mark) return false; waiting.push({mark, at, pixels, behind: waiting.length > 0}); return true },
     settle(now, ready, drop) {
       let card = null
-      while (waiting.length && (ready(waiting[0].mark) || now - waiting[0].at > 2000)) { // a mark that never comes, or a computer that slept, must not end the sea: createPace says when it is hopeless
-        const {mark, at, behind} = waiting.shift(), ms = behind && previous !== null ? now - previous : now - at
+      while (waiting.length) {
+        const done = ready(waiting[0].mark)
+        if (!done && now - waiting[0].at <= 2000) break
+        const {mark, at, pixels, behind} = waiting.shift(), ms = behind && previous !== null ? now - previous : now - at
+        // We poll after flushing and before adding the new mark. Only a still-pending
+        // predecessor rules out a gap waiting for the page to submit this picture.
+        if (done) finished?.(pixels, behind && signalled && ms > 0 && ms <= 2000 ? ms : null)
+        signalled = done
         drop(mark); previous = now
         // Two signals first seen together do not tell us their spacing, and no card draws for two seconds: the whole page stood still.
         if (ms > 0 && ms <= 2000) card = ms
@@ -73,7 +79,27 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
   const key = "jj-sea-quiet", visit = hex(), sums = {}, samples = {}, intervals = [0, 0, 0, 0], steps = [0, 0, 0, 0, 0]; let quiet = false, n = 0, events = [], count = 0, worst = 0, since = clock(), size = 0, told = false, sawCanvas = false
   try { quiet = store?.getItem(key) === "1" } catch { /* private window */ }
   const say = (what, more) => { if (!quiet && events.length < 200) events.push([Math.max(0, Math.round(clock())), what, ...(more ? [more] : [])]) }
-  const cut = () => { if (count > 4) say("pace", {pictures: count, worst: Math.round(worst), pixels: size, ...Object.fromEntries(Object.entries(sums).filter(([k]) => samples[k]).map(([k, x]) => [k, Math.round(x / samples[k] * 10) / 10])), intervals: intervals.slice(), stepCounts: steps.slice()}); for (const k in sums) sums[k] = samples[k] = 0; intervals.fill(0); steps.fill(0); count = worst = 0; since = clock() }
+  // Each event belongs to the window in which we observe it. A fence or a missed
+  // refresh can cross a cut, so sum by actual pixels across windows.
+  const sizes = new Map()
+  const atSize = pixels => {
+    if (!sizes.has(pixels)) sizes.set(pixels, {pictures: 0, skipped: 0, finished: 0, pairs: 0, ms: 0})
+    return sizes.get(pixels)
+  }
+  const cut = () => {
+    if (sizes.size) {
+      const rows = [], queued = []
+      for (const [pixels, s] of sizes) {
+        rows.push([pixels, s.pictures, s.skipped, s.finished])
+        if (s.pairs) queued.push([pixels, s.pairs, Math.round(s.ms * 10) / 10])
+      }
+      const averages = Object.fromEntries(Object.entries(sums).filter(([k]) => samples[k]).map(([k, x]) => [k, Math.round(x / samples[k] * 10) / 10]))
+      say("pace", {pictures: count, worst: Math.round(worst), pixels: rows.length === 1 ? rows[0][0] : undefined, ...averages, intervals: intervals.slice(), stepCounts: steps.slice(), sizes: rows, queued})
+    }
+    sizes.clear()
+    for (const k in sums) sums[k] = samples[k] = 0
+    intervals.fill(0); steps.fill(0); count = worst = 0; since = clock()
+  }
   // A second picture can already be on the card when the first one stalls. Keep
   // the last submission of each kind across that pair, without logging normal frames.
   const work = {}, when = {}
@@ -97,8 +123,24 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
     /** The page has said that it does this. Before that nothing leaves, nor while the way to stop it is out of reach. */
     open() { told = true },
     canvas(preserved) { if (!sawCanvas && typeof preserved === "boolean") { sawCanvas = true; say("canvas", {preserved: Number(preserved)}) } },
+    finished(pixels, spacing) {
+      if (quiet) return
+      const s = atSize(pixels); s.finished++
+      if (spacing !== null) { s.pairs++; s.ms += spacing }
+    },
     /** @param {{every: number, steps: number, moving: number, drawing: number, card: number|null}} ms how long the parts took */
-    picture(ms, pixels, ticks = 0) { if (quiet) return; const now = clock(); gap(ms, now); count++; worst = Math.max(worst, ms.every); size = pixels; for (const k in ms) if (Number.isFinite(ms[k])) { sums[k] = (sums[k] ?? 0) + ms[k]; samples[k] = (samples[k] ?? 0) + 1 } if (ticks > 0) intervals[Math.min(3, ticks - 1)]++; steps[Math.min(4, Math.max(0, Math.round(ms.steps)))]++; if (now - since > 15000) { cut(); this.send() } },
+    picture(ms, pixels, ticks = 0) {
+      if (quiet) return
+      const now = clock(); gap(ms, now)
+      if (ticks > 1 && size) atSize(size).skipped += ticks - 1
+      atSize(pixels).pictures++
+      count++; worst = Math.max(worst, ms.every); size = pixels
+      for (const k in ms) if (Number.isFinite(ms[k])) { sums[k] = (sums[k] ?? 0) + ms[k]; samples[k] = (samples[k] ?? 0) + 1 }
+      if (ticks > 0) intervals[Math.min(3, ticks - 1)]++
+      steps[Math.min(4, Math.max(0, Math.round(ms.steps)))]++
+      if (now - since > 15000) { cut(); this.send() }
+      else if (sizes.size >= 58) cut() // the station allows 60 rows, with room for both waiting fences
+    },
     send() { if (!told || quiet || !stoppable()) return; cut(); if (!events.length) return; const text = JSON.stringify({v: 1, visit, phone: visit, n: n++, events}); events = []; try { post(text) } catch { /* the picture matters more */ } },
     stop() { quiet = true; events = []; try { store?.setItem(key, "1") } catch { /* for this visit then */ } },
   }
@@ -384,7 +426,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   let shapeTimer = 0, fresh = false, busy = false
   addEventListener("resize", () => { clearTimeout(shapeTimer); shapeTimer = setTimeout(() => { cut = true; wake() }, 250) }) // the page fits the picture at once; its true size follows
 
-  const pictures = createPictureQueue(); let poll = 0, card = 0, sample = null, moving = 0, walked = 0, owed = false, ticks = 0, pictured = false
+  const pictures = createPictureQueue(report.finished); let poll = 0, card = 0, sample = null, moving = 0, walked = 0, owed = false, ticks = 0, pictured = false
   const clearPictures = () => { clearTimeout(poll); poll = 0; const gl = world?.renderer.getContext(); pictures.clear(mark => gl?.deleteSync(mark)); card = 0; sample = null; ticks = 0; pictured = false }
   const settled = gl => { const observation = pictures.settle(performance.now(), mark => gl.getSyncParameter(mark, 37140) === 37145, mark => gl.deleteSync(mark)); if (observation !== null) card = sample = observation }
   // Poll between display ticks too; never count two coalesced signals as a zero-time picture.
@@ -421,8 +463,9 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       if (window.drawJamFilm) window.drawJamFilm(canvas) // after the grade, before the drawing buffer is discarded
       if (world.pace.uploaded) report.work("upload", world.pace.uploaded)
       doors?.picture(world, canvas); const mark = gl.fenceSync(37143, 0); gl.flush(); const drawn = performance.now()
-      settled(gl); if (lost) { if (mark) gl.deleteSync(mark); return } if (!pictures.add(mark, drawn)) { if (mark) gl.deleteSync(mark); stop(); return } ask(gl)
-      report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, canvas.width * canvas.height, ticks)
+      const pixels = canvas.width * canvas.height
+      settled(gl); if (lost) { if (mark) gl.deleteSync(mark); return } if (!pictures.add(mark, drawn, pixels)) { if (mark) gl.deleteSync(mark); stop(); return } ask(gl)
+      report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, pixels, ticks)
       moving = walked = 0; ticks = 0; pictured = true
       // A pause can start new links long after the scenery reported ready.
       // The gap after the last such picture still belongs to it.
