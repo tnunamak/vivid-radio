@@ -7,7 +7,7 @@ import {WebGLUtils} from "three/src/renderers/webgl/WebGLUtils.js"
 const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
 const {createPost} = await import("../public/sea/post.js"); hooks.deregister()
 
-function picture({name = "phone", colour = true, samples = [4, 2], door = false} = {}) {
+function picture({name = "phone", colour = true, samples = [4, 2], door = false, width = 372} = {}) {
   const gl = {
     RGB: 6407, RGBA: 6408, UNSIGNED_INT_2_10_10_10_REV: 33640, HALF_FLOAT: 5131, UNSIGNED_INT_10F_11F_11F_REV: 35899, R11F_G11F_B10F: 35898,
     RENDERBUFFER: 36161, SAMPLES: 32937,
@@ -17,7 +17,7 @@ function picture({name = "phone", colour = true, samples = [4, 2], door = false}
     },
   }
   const targets = [], renderer = {getContext: () => gl, extensions: {has: key => key === "EXT_color_buffer_float" && colour}, setRenderTarget(t) { targets.push(t) }, render() {}}
-  const post = createPost(renderer, 372, 678, {name, samples: 4, glowMips: 5}, door)
+  const post = createPost(renderer, width, 678, {name, samples: 4, glowMips: 5}, door)
   return {gl, post, targets, convert: WebGLUtils(gl, renderer.extensions, {isWebGL2: true}).convert}
 }
 
@@ -59,5 +59,23 @@ test("the edge filter sees the full brightness of a drawing and returns to ordin
       assert.equal(ink.fragmentShader.includes("c=vec3(1.8); c*=.5;"), phone)
       assert.equal(post.last.fragmentShader.includes("s.a=dot(s.rgb,"), phone, "two alpha bits cannot carry luminance")
     } finally { ink.dispose(); post.dispose() }
+  }
+})
+
+test("five sizes of light feed both halos with one return pass on the phone", () => {
+  for (const [options, sizes] of [[{}, [1, 2, 3, 4, 5, 3]], [{name: "strong"}, [1, 2, 3, 4, 5, 4, 3, 2, 1]], [{width: 140}, [1, 2, 3, 2, 1]]]) {
+    const {post, targets} = picture(options), joined = sizes.length === 6
+    try {
+      post.resize(377, 689); post.draw(1)
+      const glow = targets.slice(0, -2)
+      assert.deepEqual(glow.map(t => [t.width, t.height]), sizes.map(i => [377 >> i, 689 >> i]))
+      const finish = post.passes.at(-1).uniforms
+      assert.equal(finish.tight.value, glow.at(joined ? 0 : -1).texture)
+      assert.equal(finish.glow.value, glow.at(joined ? -1 : -2).texture)
+      if (joined) {
+        assert.equal(finish.quarter.value, glow[1].texture)
+        assert.deepEqual(Object.values(post.passes[1].uniforms).map(u => u.value), glow.slice(2, 5).map(t => t.texture))
+      }
+    } finally { post.dispose() }
   }
 })
