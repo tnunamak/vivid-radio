@@ -8,6 +8,32 @@ import { approach, course, inMoon, K, step, start, throwPath, wrap } from "./rul
 const race = (seed, level = 1) => start(seed, { level, shared: true });
 const tap = [["d", 165, 450], ["u", 165, 450]];
 
+test("a stranded rival looks farther afield only after twenty seconds without a plan", () => {
+  const s = race(42), [r] = s.crew, p = s.bodies[r.id];
+  r.grip = null; r.ready = 60;
+  Object.assign(p, { x: s.moon, y: 5, vx: 0, link: null });
+  s.tick = r.ready + 20 * 120;
+  assert.equal(move(s, r), undefined);
+  s.tick += 60;
+  assert.equal(move(s, r), "sail");
+});
+
+test("a tap, a held finger or repeated reaches for Gold cannot leave the race bouncing in place", () => {
+  for (const [seed, level, play] of [
+    [-345721538, 1, "tap"], [844838776, 2, "tap"], [1173406824, 2, "hold"],
+    [1492257312, 4, "tap"], [1487230625, 1, "reach"],
+  ]) {
+    const s = race(seed, level), gold = s.bodies[s.crew[0].id];
+    step(s, play === "hold" ? [tap[0]] : tap);
+    while (!s.over && s.tick < 300 * 120) {
+      const reach = play === "reach" && (s.focus === gold.id || s.other === gold.id);
+      const x = wrap(gold.x - s.bodies[0].x) < 0 ? 150 : 250;
+      step(s, play === "reach" && s.finger ? [["u", s.finger.x, 450]] : reach ? [["d", x, 450]] : []);
+    }
+    assert.ok(s.over, String(seed));
+  }
+});
+
 test("the opening partner leaves room for a first sweep after a slow look", () => {
   function flight(delay, pull) {
     const s = race(917);
@@ -20,8 +46,9 @@ test("the opening partner leaves room for a first sweep after a slow look", () =
     return p.y + Math.max(0, p.vy) ** 2 / (2 * K.gravity);
   }
   for (const delay of [30, 50]) {
-    assert.ok(flight(delay, 1) > 14);
-    assert.ok(flight(delay, 0) < 9);
+    const height = flight(delay, 1);
+    assert.ok(height > 8 && height < 11);
+    assert.ok(flight(delay, 0) < 3);
   }
 });
 
@@ -36,7 +63,7 @@ test("a delayed throw has enough sideways speed to aim at either moon", () => {
     }
     step(s, [["u", 200 - side * 25, 460]]);
     assert.ok(side * p.vx > 2.3);
-    assert.ok(p.y + p.vy ** 2 / (2 * K.gravity) > 15);
+    assert.ok(p.y + p.vy ** 2 / (2 * K.gravity) > 7.5);
     assert.ok(Math.abs(p.vx + s.bodies[1].vx) < 1e-9);
   }
 });
@@ -77,15 +104,15 @@ test("a gold crossing can close even while the arm is slack, without starting th
 test("in a long race the moon comes down to both teams, and only a pair can still enter", () => {
   const s = race(333), [p, b] = s.bodies;
   s.crew = []; s.bodies.length = 2;
-  s.tick = 79 * 120;
+  s.tick = 50 * 120;
   for (const d of [p, b]) Object.assign(d, { x: s.moon + (d.id ? .35 : -.35), y: 14.22, vy: 5, vx: 0 });
   assert.ok(p.y + p.vy ** 2 / (2 * K.gravity) < 18 - 2);
   assert.equal(course(s, b), "moon");
   const solo = structuredClone(s);
   step(s, [["d", 200, 420]]);
   step(solo, tap);
-  while (!s.over && s.tick < 80 * 120) step(s);
-  while (!inMoon(solo, solo.bodies[0]) && solo.tick < 80 * 120) step(solo);
+  while (!s.over && s.tick < 51 * 120) step(s);
+  while (!inMoon(solo, solo.bodies[0]) && solo.tick < 51 * 120) step(solo);
   assert.ok(inMoon(solo, solo.bodies[0]));
   assert.equal(solo.winner, null);
   assert.ok(inMoon(s, p) && inMoon(s, b));

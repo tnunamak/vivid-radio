@@ -53,7 +53,7 @@ test("the moon keeps its true rim anywhere a linked pair can enter", () => {
 });
 
 test("the setting disc stays with its real rim and leaves older recordings alone", () => {
-  for (const [level, tick, y] of [[1, 7660, 24], [1, 9480, 18], [1, 11400, 12], [18, 10000, 12]]) {
+  for (const [level, tick, y] of [[1, 4200, 24], [1, 6000, 18], [1, 7800, 12], [18, 10000, 12]]) {
     const s = start(94, { level });
     s.tick = tick;
     Object.assign(s.bodies[0], { x: s.moon, y: y - 1.5 });

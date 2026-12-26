@@ -28,8 +28,8 @@ function throwHeight(pull, duration) {
 }
 test("the weight is in the sweep, and lifting late loses the throw", () => {
   const tap = throwHeight(0, 10), half = throwHeight(45, 48), full = throwHeight(100, 54);
-  assert.ok(tap < 5 && half > tap + 6 && full > half + 3);
-  assert.ok(throwHeight(0, 48) > tap + 1 && throwHeight(0, 48) < half - 4);
+  assert.ok(tap < 3 && half > tap + 4 && full > half + 2.5);
+  assert.ok(throwHeight(0, 48) < half - 4);
   assert.ok(throwHeight(100, 25) < half && throwHeight(100, 84) < half);
 });
 
@@ -83,7 +83,7 @@ test("riding the second tug works in both directions. Staying taut or swapping t
 });
 
 test("a double pull can save a real crossing from the opening pair", () => {
-  const s = start(387503), [p] = s.bodies;
+  const s = start(387503, { shared: false }), [p] = s.bodies;
   const one = [[0, 0, 0], [20, -12, 100], [51, -12, 100]];
   const two = [[231, 0, 0], [275, 0, 0], [295, 2.7, 100], [306, 2.7, 100]];
   while (s.tick < 341 && !s.over) step(s, finger(s.tick, s.tick < 231 ? one : two));
@@ -282,7 +282,7 @@ test("a wide side sweep can pass a falling hand and open for the next one withou
 });
 
 test("two throws and an early reach carry both people through the rim. The packed finger does it again", async () => {
-  const s = start(478912546), log = [];
+  const s = start(478912546, { shared: false }), log = [];
   const cast = { ...s.bodies[15] };
   const one = [[0, 0, 0], [20, -12, 100], [51, -12, 100]];
   const two = [[105, 0, 0], [149, 0, 0], [169, 9, 100], [181, 9, 100]];
@@ -341,7 +341,7 @@ test("your echo repeats the real departure, hesitation, sweep and lift from this
 });
 
 test("a familiar throw can send you past the moon on the way back. The same launch with a house hand cannot", () => {
-  const s = start(13), cast = [[0, 0, 0], [20, 19, 100], [51, 19, 100]];
+  const s = start(13, { shared: false }), cast = [[0, 0, 0], [20, 19, 100], [51, 19, 100]];
   while (s.tick < 950 && !s.bodies.at(-1).hand) step(s, finger(s.tick, cast));
   const last = s.bodies.at(-1);
   assert.ok(last.hand && (s.focus === last.id || s.other === last.id));

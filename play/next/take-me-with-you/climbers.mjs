@@ -154,6 +154,10 @@ export function move(s, r) {
     const t = (p.y + .85 - b.y) / (b.vy - p.vy);
     if (t > .2 && t < 1.45) error = wrap(b.x - p.x + (b.vx - p.vx) * t);
   }
+  // The hands immediately below the moon can all drift away. After
+  // twenty seconds without a plan, sweep across the water to find one.
+  const lost = s.tick - r.ready - 20 * 120;
+  if (lost > 0) error = 4 * Math.sin(lost / 190);
   if (Math.abs(error) > .45) {
     f.x -= Math.sign(error) * clamp(Math.abs(error) * 18, 12, 12 + confidence(s, r) * 55);
     return "sail";

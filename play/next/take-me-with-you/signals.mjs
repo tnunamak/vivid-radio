@@ -204,7 +204,7 @@ export function lesson(seconds, longitude = 0) {
   const tick = seconds * 120;
   // The first partner sweeps right. Throwing to the left takes a
   // wider, quicker pull across the picture against that same stroke.
-  const across = longitude < 0, release = across ? 54 : 62;
+  const across = longitude < 0, release = 54;
   const distance = 100 * smooth(0, across ? 20 : 38, tick);
   const bearing = across ? Math.min(56, 23 - 6.2 * longitude) : -1.5 * longitude;
   return {
@@ -223,7 +223,8 @@ export function opening(s) {
   if (!g?.pull || s.over) return 0;
   const p = s.bodies[0], b = s.bodies[g.id];
   if (course(s, b) === "moon") return 0;
-  return smooth(6.5, 12.2, p.vy) * smooth(.3, 7, p.vy - b.vy) * smooth(.22, 1.4, g.pull);
+  const start = s.catches === 1 && !s.splashes ? 4 : 0;
+  return smooth(6.5 - start, 12.2 - start, p.vy) * smooth(.3, 7, p.vy - b.vy) * smooth(.22, 1.4, g.pull);
 }
 
 // A stationary thumb sees the motion again. Once the player starts a
@@ -231,7 +232,7 @@ export function opening(s) {
 export function gesture(g, s, v, d, time, calm) {
   if (s.over) return;
   const f = s.finger, colour = 0xffe3a4;
-  const learning = s.high < 9 && s.catches < 5 && s.tick < 1200;
+  const learning = !s.flight && s.high < 7 && s.catches < 5 && s.tick < 1200;
   const trying = learning && s.grip && s.grip.peak < 1;
   const invite = s.tick - d.m.invite;
   if (!s.awake || trying || learning && !f && invite < 145) {

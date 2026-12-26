@@ -65,6 +65,10 @@ function clasp(id) {
 // person who made the catch drives that pair until either hand opens.
 function together(s) {
   const side = Math.sign(s.moon), high = s.bodies.pop();
+  // Start near the crest so the first sweep leaves room for a climb.
+  // Earlier recordings keep the launch in stage().
+  s.bodies[0].vy = 1.1;
+  s.bodies[1].vy = 2.7;
   s.crew = []; s.contest = s.escape = s.champion = null;
   const count = s.level < 5 ? 1 : s.level < 11 ? 2 : 3;
   const places = [[-2.77, 9.35, -.5, 2.3], [3.77, 5.3, -1.67, .91], [-3.28, 2.1, .85, 2.17]];
