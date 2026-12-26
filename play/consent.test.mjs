@@ -1,36 +1,20 @@
 // What was played while recording was off never leaves the phone, whatever the order of things,
 // and what was allowed is not lost. The new games are their own real pages here, on a glass
-// made of nothing, so a touch goes the way it goes on a phone.
+// made of nothing (glass.mjs), so a touch goes the way it goes on a phone.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createRecorder } from "./kit/recorder.mjs";
 import { unpack } from "./kit/tape.mjs";
+import { openPage } from "./glass.mjs";
 import { createDesk } from "./next/desk.mjs";
 import { GAMES } from "./next/games.mjs";
 import { Disk, before, keepOn, oldPage } from "./phones.mjs";
 const { pieceOk } = createRequire(import.meta.url)("../play-records.js");
 
-// A page with just enough on it for the four games to open. Everything drawn goes nowhere.
 const old = await before(), nothing = () => {}, seconds = 1000 / 60;
-async function openPage(id) {
-  const heard = {}, listen = (type, f) => (heard[type] ??= []).push(f), gradient = { addColorStop: nothing }, brush = {};
-  for (const name of ["scale", "setTransform", "translate", "rotate", "transform", "save", "restore", "beginPath", "closePath", "moveTo", "lineTo", "arc", "arcTo", "rect", "roundRect", "ellipse", "quadraticCurveTo", "bezierCurveTo", "fill", "stroke", "clip", "fillRect", "strokeRect", "clearRect", "fillText", "strokeText", "setLineDash", "drawImage"]) brush[name] = nothing;
-  Object.assign(brush, { createLinearGradient: () => gradient, createRadialGradient: () => gradient, createPattern: () => null, measureText: () => ({ width: 10 }) });
-  const box = () => ({ left: 0, top: 0, width: 400, height: 760 }), thing = () => ({ style: {}, clientWidth: 400, clientHeight: 760, getContext: () => brush, getBoundingClientRect: box, setPointerCapture: nothing, setAttribute: nothing, addEventListener: listen });
-  const canvas = thing(), buttons = {}; let next = null, now = 0, pointer = 0;
-  const world = { window: {}, document: { querySelector: q => q === "canvas" ? canvas : buttons[q] ??= thing(), createElement: thing, addEventListener: listen, hidden: false }, location: { search: "?seed=5&quiet" }, matchMedia: () => ({ matches: false }), requestAnimationFrame: f => { next = f; }, addEventListener: listen, innerWidth: 400, innerHeight: 760, devicePixelRatio: 1, localStorage: { getItem: () => null, setItem: nothing }, playing: null };
-  const names = Object.keys(world), real = Object.fromEntries(names.map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)])), enter = () => { for (const k of names) Object.defineProperty(globalThis, k, { value: world[k], configurable: true, writable: true }); }, leave = () => { world.playing = globalThis.playing; for (const k of names) real[k] ? Object.defineProperty(globalThis, k, real[k]) : delete globalThis[k]; }, within = work => { enter(); try { return work(); } finally { leave(); } };
-  const { folder } = GAMES[id], script = ["whiptail", "onepearl"].includes(id) ? "play" : "page";
-  enter(); try { await import("./next/" + folder + "/" + script + ".mjs?" + Math.random()); } finally { leave(); }
-  const again = Object.keys(buttons).find(q => q === "button" || q === "#restart" || q === "#again"), fire = (type, x, y) => within(() => { const e = { type, pointerId: pointer, button: 0, pointerType: "touch", clientX: x, clientY: y, target: { closest: () => null } }; canvas["on" + type]?.(e); for (const f of heard[type] ?? []) f(e); });
-  return {
-    get playing() { return world.playing; },
-    down(x) { pointer++; fire("pointerdown", x, 400); }, up(x) { fire("pointerup", x, 400); },
-    frame() { now += seconds; const f = next; next = null; within(() => f(now)); }, again() { within(() => buttons[again].onclick()); },
-  };
-}
-const pages = {}; for (const id of Object.keys(GAMES)) pages[id] = [await openPage(id), await openPage(id)];
+const pages = {}; for (const id of Object.keys(GAMES)) { const at = new URL("./next/" + GAMES[id].folder + "/", import.meta.url), script = readFileSync(new URL("index.html", at), "utf8").match(/src="(?:\.\/)?([a-z]+\.mjs)"/)[1]; pages[id] = []; for (const side of [0, 1]) pages[id].push(await openPage(new URL(script + "?" + side, at).href)); }
 
 const rest = async () => { for (let i = 0; i < 12; i++) await null; };
 // The page of the new games without its glass: what next/page.mjs does when each thing happens.
