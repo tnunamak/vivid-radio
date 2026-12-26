@@ -214,10 +214,16 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
 
   // One piece of work, then a pause until the card has done it: other apps and the page's own buttons get their turn.
   const breather = gl => { let last = performance.now(); return async small => {
-    if (small && performance.now() - last < 12) return
+    if ((small === true || small === "sums") && performance.now() - last < 12) return
     if (small === "sums") { await new Promise(done => setTimeout(done)); last = performance.now(); return } // nothing was drawn: the card need not be asked, and it is busy with the first shaders
     const mark = gl()?.fenceSync(37143, 0); gl()?.flush()
-    for (let i = 0; i < 500; i++) { await new Promise(done => setTimeout(done, i ? 6 : 0)); if (!mark || gl().isContextLost() || gl().getSyncParameter(mark, 37140) === 37145) break }
+    for (let i = 0; i < 500; i++) {
+      // A timer in a hidden tab may take a second per link. Give the page a
+      // turn between submissions, still waiting for the card before the next.
+      if (small === "rest" && document.hidden && globalThis.scheduler?.postTask) await scheduler.postTask(() => {}, {delay: i ? 12 : 0})
+      else await new Promise(done => setTimeout(done, i ? 6 : 0))
+      if (!mark || gl().isContextLost() || gl().getSyncParameter(mark, 37140) === 37145) break
+    }
     if (mark) gl().deleteSync(mark)
     last = performance.now()
   } }
@@ -232,10 +238,10 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     next.setAttribute("aria-hidden", "true")
     world?.dispose(); world = null // its last picture stays on the page meanwhile, and its memory is free for the next
     const breathe = breather(() => next.getContext("webgl2")), key = id, planned = !!rows, from = place()
-    const made = await openSea({canvas: next, width, height, scale, steady, confirmed, work: report.work, quality: weak ? "phone" : "strong",
+    const last = canvas, idle = last ? null : () => document.hidden || audio.paused
+    const made = await openSea({canvas: next, width, height, scale, steady, confirmed, work: report.work, idle, quality: weak ? "phone" : "strong",
       seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : [seen.today(), ...seen.read(store)], doors: games?.parts}, breathe) // the same song built again opens the same way
     report.say("made", {heard}); const at = place(); made.shift(from - at) // the song went on while the sea was built
-    const last = canvas
     const present = async () => { // onto the page with it
       made.draw(); await breathe()
       if (made.renderer.getContext().isContextLost()) throw Error("The graphics card dropped the picture")
@@ -250,8 +256,10 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     try { await made.begin(rows?.[Math.round(at * HZ)] ?? SILENCE, breathe, last ? undefined : present, last ? undefined : report.say); if (last) await present() }
     catch (error) { if (!kept) made.dispose(); throw error } // it never came onto the page, so nothing else lets it go
     arriving = false; cut = true; since0 = 0; report.part(); report.say("whole") // cut: the phone may have been turned meanwhile
-    resting = !last; restBy = performance.now() + 15000; if (resting) await made.rest(breathe).catch(() => { if (world === made) stop() }); if (world !== made) return
-    resting = false; report.part(); report.say("rest") // what a picture costs says little until then
+    resting = !last; restBy = performance.now() + 15000
+    const settled = () => { if (world === made) { resting = false; report.part(); report.say("rest") } }
+    if (last) settled()
+    else await made.rest(breathe, settled).catch(() => { if (world === made) stop() })
   }
   function stop() { // the usual world takes over
     if (lost) return
@@ -358,7 +366,9 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     wake()
   }
   function wake() { if (!frameId && !lost && !building && !document.hidden) frameId = requestAnimationFrame(frame) }
-  document.addEventListener("visibilitychange", () => { if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } clock.reset(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
+  audio.addEventListener("pause", () => world?.wakePreparation(false))
+  audio.addEventListener("play", () => world?.wakePreparation(!document.hidden))
+  document.addEventListener("visibilitychange", () => { world?.wakePreparation(!document.hidden); if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } clock.reset(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
   addEventListener("jam:world-wake", wake)
   await new Promise(done => setTimeout(done, 60)) // let the notice show
   try { await new Promise((ok, no) => { opened = ok; build().catch(error => world ? stop() : no(error)) }) }

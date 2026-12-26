@@ -8,6 +8,7 @@
 import * as THREE from "/vendor/three-160.module.js"
 import {NOISE, SHARED, CELL_SHAPE, TRUNK_SHAPE, STORM_SHEET, STORM_SHEET_SIZE, TISSUE, FOREST, STORM} from "./dive-carve.js"
 export const LAYERS = [0, 2.9, 5.7]
+const FIRST_RADIUS = .004
 const STAND = 2.1445, SIZE = [7.3, 40, 1], TILE = 2.3, WOOD = 7, BLOCK = 8 // points of the picture in one side of a tile that shares its first steps
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 
@@ -93,6 +94,8 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
   const tissuePath = lensPath(0).map(at => ({at, pad: .12 * at.length()})), forestPath = lensPath(1)
   return {
     target, ember, scene, eye, passes: [divide?.mesh.material, trunksBase?.mesh.material, stormSheet?.mesh.material, ...places.map(p => p.scout?.material)],
+    approach: [divide?.mesh.material, places[0].scout.material, places[0].mat, dust.material],
+    beforeForest: LAYERS[1] + Math.log(FIRST_RADIUS) - .001,
     window(r, g, b) { all.uWin.value.set(r, g, b) },
     begin(seed, n) {
       if (seed === readySeed && n === readyDive) return
@@ -139,7 +142,7 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
       const outline = r => r < STAND * .999 ? r / Math.sqrt(STAND * STAND - r * r) * STAND : 99
       places.forEach((p, k) => {
         const R = Math.exp(Z - p.at), N = Math.exp(Z - p.next), o = p.own
-        p.mesh.visible = R > .004 && !(k < 2 && N > STAND * .985); if (!p.mesh.visible) return
+        p.mesh.visible = R > FIRST_RADIUS && !(k < 2 && N > STAND * .985); if (!p.mesh.visible) return
         o.uR.value = R; o.uScale.value = SIZE[k] / R; o.uIn.value = R > STAND * .999 ? 1 : 0; o.uH.value = outline(R); o.uNextH.value = outline(N)
       })
       const old = renderer.getRenderTarget()

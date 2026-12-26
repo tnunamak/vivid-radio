@@ -97,3 +97,38 @@ test("an interrupted sea picture gives back every render list and the screen", a
   assert.equal(depth, 1)
   assert.deepEqual(resources(), before)
 })
+
+test("no part waits for a shader it has not asked for, even on a hidden mesh", async t => {
+  const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  globalThis.WebGL2RenderingContext = class WebGL2RenderingContext {}
+  globalThis.self = {cancelAnimationFrame(){}}
+  t.after(() => { hooks.deregister(); delete globalThis.WebGL2RenderingContext; delete globalThis.self })
+  const {openSea, SILENCE} = await import("../public/sea/sea.js")
+  const breathe = async () => {}
+  let idle = false
+  const sea = await openSea({canvas: canvas(), width: 372, height: 678, quality: "phone", seed: 23, idle: () => idle}, breathe)
+  t.after(() => sea.dispose())
+  const {renderer, scene} = sea, get = renderer.properties.get
+  let stepping = false, shown = false
+  renderer.properties.get = object => {
+    const props = get(object)
+    if (stepping && object.isMaterial) assert.ok(props.currentProgram, "a part checked an unsubmitted material during a step")
+    return props
+  }
+  await sea.begin(SILENCE, async () => { if (shown) sea.draw() }, async () => { shown = true; sea.draw() })
+  let complete = false
+  const done = sea.rest(breathe).then(() => { complete = true })
+  const picture = async () => {
+    stepping = true; sea.step(); stepping = false
+    sea.draw(); sea.spare(25, 25)
+    await new Promise(resolve => setImmediate(resolve))
+  }
+  const rocks = scene.children.find(o => o.userData.worlds)
+  for (let i = 0; i < 900 && !rocks.userData.worlds().length; i++) await picture()
+  assert.ok(rocks.userData.worlds().length, "planting must not starve behind the hidden rock it needs")
+  assert.ok(!complete, "the sea still has choices it has not made")
+  idle = true; sea.wakePreparation()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.ok(complete, "a hidden page drains the rest without waiting for pictures")
+  await done
+})

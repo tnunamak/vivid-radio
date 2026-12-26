@@ -14,6 +14,7 @@ export function createPlane(ctx) {
   const roll = (random() < .5 ? -1 : 1) * (.38 + random() * .2), hand = random() < .5 ? -1 : 1
   let crossing = null
   const pub = water.plane = {active: false, phase: null, get at() { return crossing?.t ?? null }, call(t) { chosen = true; crossing = {t} }, cover: (eye, p) => skin.object.visible ? coverOf(own, water.uniforms, eye, p) : 0}
+  const ready = ctx.prepare?.(skin.object, t => pub.at === null ? 20 : Math.min(20, Math.max(0, pub.at - BEFORE - t)))
   const N = new V(1, 0, 0), X = new V(), Y = new V(), to = new V(), axis = new V(), right = new V(), eye = new V(), foot = new V(), was = new V(), move = new V(), UP = new V(0, 1, 0), turn = new THREE.Quaternion()
   let list = water.cues, since = 0, ask = .3, chosen = false, used = false, begun = false, crossed = false, given = null, eased = null, old = null, next = null, back = 0, touchDepth = 0, healed = 0, wound = 0, eyeSide = 1, spring = {y: 0, v: 0}
 
@@ -52,6 +53,7 @@ export function createPlane(ctx) {
       const taken = !!(water.portal?.active || water.portal?.k > 0 || water.dive?.active || water.dive?.k > 0)
       if (pub.at === null || used) { skin.object.visible = false; return }
       let u = t - pub.at; if (u < -BEFORE) return
+      if (ready?.() === false) { crossing = {t: t + BEFORE}; return } // hold the approach, including the change of medium
       if (!begun && (taken || u > -BEFORE + 1)) { chosen = false; crossing = null; ask = t + 1; return } // someone else has the picture: look again later
       if (begun && taken && !crossed && u < -TOUCH - 4) { used = true; pub.active = false; water.setPlane(N, 0, 0); return }
       eye.copy(camera.position)

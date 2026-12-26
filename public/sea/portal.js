@@ -33,6 +33,24 @@ export function create(ctx) {
   let apart = 0, roomKey = 1, asked = false, home = null, grow = 0, since = 40, inside = 0, count = 0, fresh = true, tries = 0, age = 0, wasRelease = 0, released = -99, n = 0, liveliness = .4, leaps = 0, poured = false, due = null, song = null, songAt = 0, weights = {white: 1}
   const outerClear = water.clear, outerPlaces = water.places, outside = (x, y, z) => outerClear ? outerClear(x, y, z) : 60
   const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, drawing: ink, outside, picture: pass.picture, call() { asked = true }}
+  // grow() selects the skin and the branches before they come into view.
+  // Waiting for every variation here would cost more than the opening itself.
+  const when = () => {
+    if (info.state === "away") return asked || due ? 1 : 18
+    return home || info.door || gate.at.distanceTo(water.uniforms.uHeroPos.value) < 60 ? 0 : 4
+  }
+  const ready = ctx.prepare?.(object, when)
+  let pending = false
+  const choices = []
+  if (ready) {
+    const choice = (o, used) => {
+      const stands = ctx.prepare(o, () => info.state !== "away" && used() ? when() : 22)
+      choices.push(() => used() && !stands())
+    }
+    for (const o of frame.object.children) choice(o, () => o.visible)
+    choice(room.unicorn, () => info.play)
+    if (ink.material) choice(ink.material, () => info.ink)
+  }
   const p = new V(), q = new V(), d = new V(), drift = new V(), nudge = new V(), nudgeV = new V(), camWas = new V(0, 0, 9), leadWas = new V(0, 0, 9), turn = new THREE.Quaternion(), dir = new V(0, 0, -1)
   const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
 
@@ -138,6 +156,10 @@ export function create(ctx) {
       else if (info.state === "open" && !info.lead && !info.cam && due && !info.ink && gate.at.distanceTo(P) > 30) info.state = "shut" // it makes room for the drawing's
       else if (info.state === "open" && !info.lead && !info.cam && asked && gate.at.distanceTo(P) > 25 && (gate.at.distanceTo(P) > 70 || info.mood === "white" && !info.white)) info.state = "shut" // in sight, but too far off or not the room that was asked for: it closes, and the next one opens ahead
       const jumped = water.leap?.count ?? 0; if (jumped !== leaps) { leaps = jumped; ink.leapt(); poured = false; nudge.set(0, 0, 0); nudgeV.set(0, 0, 0); info.lead = info.cam = inside = 0; info.state = "away"; grow = 0; home = null; fresh = true; since = 66 } // the dive has taken us elsewhere
+      // A dive can cancel a pending opening. Keep its chosen growth (a far
+      // arch can start full size), but let nobody see or enter it yet.
+      pending = ready && info.state === "open" && (!ready() || choices.some(missing => missing()))
+      if (pending) { info.gate = gate; gate.open = 0; return }
       const live = info.state !== "away"
       if (info.state === "open") { if (grow || gate.at.distanceTo(P) < 60) grow = Math.min(1, grow + dt / (info.door ? 3 : 7)) } // unseen until someone comes
       else if (info.state === "shut") { grow -= dt / 5; if (grow <= 0) { grow = 0; info.state = "away"; home = null } }
@@ -202,7 +224,7 @@ export function create(ctx) {
       // From out here the blossom keeps to the middle of the opening, however far off the lens is, so that the avenue is seen round it.
       own.uRoomFire.value = info.cam ? .112 : Math.min(.112, .42 * Math.atan(gate.R / Math.max(.1, camera.position.distanceTo(gate.at))))
       camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-      const live = info.state !== "away", plan = pass.plan; ball.center.copy(gate.at); ball.radius = gate.R * 1.9 + 11
+      const live = !pending && info.state !== "away", plan = pass.plan; ball.center.copy(gate.at); ball.radius = gate.R * 1.9 + 11
       const seen = live && grow > .001 && gate.at.distanceTo(camera.position) < 165 && lens.intersectsSphere(ball)
       frame.object.visible = seen; plan.on = !info.ink && seen || info.cam === 1 || info.lead === 1; object.visible = plan.on || seen; ink.draw(seen && info.ink === 1 && gate.open > .004); plan.look = seen && gate.open > .004
       gate.local(camera.position, q); const by = q.z, wide = gate.R * 1.3, close = live && Math.hypot(q.x, q.y) < wide && Math.abs(by) < 5

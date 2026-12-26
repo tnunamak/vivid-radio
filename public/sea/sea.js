@@ -19,7 +19,7 @@ import * as THREE from "/vendor/three-160.module.js"
 import {createHelper} from "./helper.js"
 import {createWarm} from "./warm.js"
 import {createAir, createCaustics, createWater} from "./water.js"
-import {createPace} from "./pace.js"
+import {createPace, createPreparation} from "./pace.js"
 import {createPost} from "./post.js"
 import {createFar} from "./surface.js"
 import {beatsFrom, cuesFrom} from "./cues.js"
@@ -58,7 +58,7 @@ export async function openSea(options, breathe) {
   catch (error) { for (const thing of owned.reverse()) try { thing.dispose?.() } catch { /* the rest goes all the same */ } throw error } // nobody holds the half-made sea: its workers and pictures go with it
   return r.value
 }
-function* making({canvas, width, height, scale, steady, confirmed, work, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = []}) {
+function* making({canvas, width, height, scale, steady, confirmed, work, idle, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = []}) {
   const q = QUALITY[quality], pace = createPace({phone: q.name === "phone", scale, steady, confirmed})
   const renderer = new THREE.WebGLRenderer({canvas, alpha: !!doors, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: !patient}) // films read the canvas later. A page does not, and keeping it costs a copy of every picture
   renderer.setPixelRatio(1); renderer.setSize(width, height, false)
@@ -92,6 +92,18 @@ function* making({canvas, width, height, scale, steady, confirmed, work, quality
   const stream = k => { let s = Math.imul(seed + 1, 0x9E3779B1) ^ Math.imul(k + 1, 0x85EBCA6B); return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
   const ctx = {THREE, renderer, camera, water, post, pace, quality: q, random, seed, reduced, patient, history, built: {whole: !patient}, make: createHelper(patient), early: [], late: [], // what is drawn aside, as [thing, lens, target]: early before the first picture, late when the world stands (whole)
     aside(list, target, materials) { const all = new THREE.Group(), plane = new THREE.PlaneGeometry(2, 2); for (const m of materials) if (m) all.add(new THREE.Mesh(plane, m)); list.push([all, camera, target]) }} // the shaders of passes that fill a picture
+  // Only the progressive opening of a live page can leave work for later. A part
+  // can hold an event until its meshes, shadows and offscreen passes all stand.
+  const queue = patient && idle && !renderer.extensions.has("KHR_parallel_shader_compile") ? createPreparation() : null
+  const groups = new Map()
+  let collecting = true
+  if (queue) ctx.prepare = (root, due, start) => {
+    const group = {due: () => due(frame.t), start, items: [], left: 0}
+    // A full-screen pass is made into a mesh by aside(). Its part knows
+    // the material, not that temporary mesh.
+    for (const key of Array.isArray(root) ? root : [root]) if (key) groups.set(key, group)
+    return () => !collecting && !group.left
+  }
   const frame = {t: 0, dt: 1 / 60, n: 0, music: SILENCE, life: dial, dial, camera,
     lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
   owned.push({dispose: ctx.make.stop})
@@ -111,7 +123,10 @@ function* making({canvas, width, height, scale, steady, confirmed, work, quality
   for (const [name, part] of Object.entries(names)) if (name === "director" || !only || only.includes(name)) {
     yield; const start = ctx.late.length; parts.push(part.create({...ctx, random: stream([...name].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7))})); owned.push(parts.at(-1)); if (name === "hand") touch = parts.at(-1).hand
     if (parts.at(-1).object) owners.set(parts.at(-1).object, name)
-    for (let i = start; i < ctx.late.length; i++) owners.set(ctx.late[i][0], name)
+    for (let i = start; i < ctx.late.length; i++) {
+      const root = ctx.late[i][0], group = groups.get(parts.at(-1).object)
+      owners.set(root, name); if (group) groups.set(root, group)
+    }
     if (patient && name === "hero") yield* early()
   }
   yield
@@ -125,23 +140,73 @@ function* making({canvas, width, height, scale, steady, confirmed, work, quality
   const within = root => { const all = []; root.traverse(o => { if (o.material) all.push(o) }); return all }
   const sighted = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true } // some part has put it into the picture
   const isReady = o => !o || !o.geometry.userData.uploading && [o.material].flat().every(m => renderer.properties.get(m).currentProgram?.isReady() ?? true)
-  const free = o => { if (!hidden.has(o)) return; o.layers.mask = hidden.get(o); hidden.delete(o); delete o.met }
+  let resume, draining = false, joining = 0
+  const finished = o => { if (!collecting && groups.has(o)) groups.get(o).left-- }
+  const free = o => { if (!hidden.has(o)) return; o.layers.mask = hidden.get(o); hidden.delete(o); if (o.met) joining--; delete o.met; finished(o) }
   // What joins is sent to the card with the next picture, and that picture waits for it: so much with one picture and no more, one new shader at most, but always something.
   let joined = -1, room = 0, fresh = 0; const weight = o => Object.values(o.geometry.attributes).reduce((n, a) => n + (a.array ?? a.data.array).byteLength, o.geometry.index?.array.byteLength ?? 0)
-  const join = dark => { if (joined !== pictures) { joined = pictures; room = pace.uploadBytes; fresh = pace.newShaders }
+  const join = dark => {
+    if (!joining) return
+    if (draining && idle()) { joined = -1; room = fresh = Infinity } else if (joined !== pictures) { joined = pictures; room = pace.uploadBytes; fresh = pace.newShaders }
     for (const o of hidden.keys()) { const t = dark?.of.get(o), stands = o => isReady(o) && isReady(t)
       if (room > 0 && o.met && !hidden.has(o.parent) && stands(o)) { const look = warm.cold(o, post.scene), cast = t ? warm.cold(t, dark.map.target) : 0
         if (look || cast) { if (Math.max(look, cast) === 2) { if (!fresh) continue; fresh-- } work?.("warm", owner(o)); if (look) warm.draw(o, camera, post.scene); if (cast) warm.draw(t, dark.map.cam, dark.map.target) }
         room -= weight(o); free(o) } } }
   const meet = async (o, dark, breathe) => { // its picture and its shadow go to the card together: two waits for each thing would let the card idle
     const had = renderer.info.programs.length, t = dark?.of.get(o); compile(o, scene, camera, null); if (t) compile(t, dark.all, dark.map.cam, dark.map.target)
-    if (renderer.info.programs.length > had) { work?.("shader", owner(o)); await breathe() } o.met = true; join(dark) }
+    if (renderer.info.programs.length > had) { work?.("shader", owner(o)); await breathe() }
+    if (!gone) { o.met = true; joining++; join(dark) } }
   const opening = breathe => {
     const hand = async (all, root, lens, target) => { for (const o of all) { const had = renderer.info.programs.length; compile(o, root, lens, target); if (renderer.info.programs.length > had) { work?.("shader", owner(o)); await breathe() } } }
     const until = async (test, most = 400) => { for (let i = 0; i < most && !test(); i++) await breathe() }
     const dark = lit?.parts?.shadow?.twinned?.(), shade = async list => { if (!dark) return; for (const o of list ?? dark.of.keys()) { const t = dark.of.get(o); if (t) { owners.set(t, owner(o)); await hand([t], dark.all, dark.map.cam, dark.map.target) } } } // the same shapes as the light sees them
     const late = async () => { for (const [thing, lens, target] of ctx.late) await hand(within(thing), thing, lens, target); await until(() => renderer.info.programs.every(p => p.isReady())); ctx.built.whole = true; ctx.make.close() }
     return {hand, until, dark, shade, late}
+  }
+  // Group a choice once, so a family with twenty meshes only consults the plan
+  // once per picture. A group leaves the queue on submission, but stands only
+  // after the last mesh has joined. A hidden page may have no pictures at all.
+  const prepare = async (breathe, settled) => {
+    const pause = () => breathe("rest"), {dark, hand} = opening(pause), jobs = new Set()
+    const add = (o, aside) => {
+      let p = o; while (p && !groups.has(p)) p = p.parent
+      let group = groups.get(o.material) ?? groups.get(p)
+      if (group) { groups.set(o, group); group.left++ }
+      else {
+        const fallback = owner(o) === "song" ? 15 : 60
+        // The stairs and garden can cast into a picture they are outside.
+        group = {items: [], due: () => sighted(o) || o.userData.casting > 0 && sighted(o.parent) ? -1 : fallback}
+      }
+      group.items.push({o, aside}); jobs.add(group)
+    }
+    for (const o of hidden.keys()) add(o)
+    for (const pass of ctx.late) for (const o of within(pass[0])) add(o, pass)
+    collecting = false
+    ctx.make.close(); ctx.built.whole = true
+    let reported = false
+    while (!gone && (jobs.size || hidden.size)) {
+      draining = idle()
+      join(dark)
+      const job = queue.next(jobs, draining, far.refining)
+      if (!job) {
+        if (!reported && !far.refining && !joining && job === null) { reported = true; settled() }
+        if (!jobs.size && !joining) break
+        await new Promise(done => { resume = done }); resume = null
+        continue
+      }
+      const {o, aside} = job.items.shift(), before = renderer.info.programs.length
+      if (!job.items.length) jobs.delete(job)
+      if (job.start) { job.start(); job.start = null }
+      if (aside) {
+        await hand([o], ...aside)
+        if (gone) return
+        const [, lens, target] = aside
+        if (warm.cold(o, target)) { work?.("warm", owner(o)); warm.draw(o, lens, target) }
+        finished(o)
+      } else await meet(o, dark, pause)
+      if (renderer.info.programs.length > before) queue.linked()
+    }
+    if (!gone && !reported) settled()
   }
   let pictures = 0, dawn = 0, reach = 11 // dawn: 0 the whole world stands there, 1 it is still being built round the lead, 2 it grows outwards. reach: how far one sees meanwhile (metres)
   // One sixtieth of a second. Only a patient sea's first one stops on the way, where a part has much to build for the first picture.
@@ -170,7 +235,8 @@ function* making({canvas, width, height, scale, steady, confirmed, work, quality
     resize(w, h) { renderer.setSize(w, h, false); post.resize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix() },
     renderer, scene, camera, water, post, frame, lit, pace,
     /** The page says how long it was from the last picture to this one (milliseconds), so that work which can wait does. */
-    spare(ms, cardMs, loading = true) { return pace.picture(ms, cardMs, loading, far.opening || far.refining) },
+    spare(ms, cardMs, loading = true) { queue?.picture(ms); resume?.(); return pace.picture(ms, cardMs, loading, far.opening || far.refining) },
+    wakePreparation(back = !idle?.()) { queue?.resume(back); resume?.() },
     set dial(x) { frame.dial = Math.min(1, Math.max(0, x)) },
     get dial() { return frame.dial },
     shift(seconds) { for (const c of water.cues) c.t += seconds; water.beats = water.beats.map(t => t + seconds); water.pearls?.rules.shift(seconds); if (water.ends) water.ends += seconds }, // the song moved against the picture (a pause or a seek): the same releases, later or sooner
@@ -209,7 +275,8 @@ function* making({canvas, width, height, scale, steady, confirmed, work, quality
       await until(() => ctx.make.idle); await late()
     },
     /** What nobody could see when the world was shown: made ready with some pictures between two things, or at once what has come into sight meanwhile. */
-    async rest(breathe) {
+    async rest(breathe, settled = () => {}) {
+      if (queue) return prepare(breathe, settled)
       // Let the visible distance sharpen before new shaders for the parts out of sight compete for those pictures.
       while (far.refining && !gone) await breathe()
       if (gone) return
@@ -220,7 +287,7 @@ function* making({canvas, width, height, scale, steady, confirmed, work, quality
         await until(() => { join(dark); return gone || pictures - from >= pace.shaderInterval || [...hidden.keys()].some(o => !o.met && sighted(o)) }, 60)
       }
       await until(() => { join(dark); return gone || !hidden.size }); if (gone) return
-      for (const o of [...hidden.keys()]) free(o); await late()
+      for (const o of [...hidden.keys()]) free(o); await late(); settled()
     },
     draw() {
       try {
@@ -236,6 +303,6 @@ function* making({canvas, width, height, scale, steady, confirmed, work, quality
         post.draw(pictures); pictures++
       } catch (error) { failed(error) }
     },
-    dispose() { gone = true; warm.dispose(); ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
+    dispose() { gone = true; resume?.(); warm.dispose(); ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
   }
 }

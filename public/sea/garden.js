@@ -516,7 +516,12 @@ void main(){
   let dressed = () => true // a page hands the worlds' shader to the card while it runs: no world shows itself before it stands
   { const families = [FAMILIES[0], FAMILIES[0], FAMILIES[0]], first = rock(nothing, 0, families, 0, 0, {}, 1, 0, 0), close = rock(nothing, 0, families, 0, 0, {}, 1, 0, 0)
     close.material.defines = soften; first.visible = close.visible = false; spare.push(close, first)
-    if (ctx.patient) dressed = () => !!ctx.renderer.properties.get(first.material).currentProgram?.isReady()
+    // Planting waits here, before a rock can become visible. Both distances
+    // must stand before cull() can change the material of either spare mesh.
+    let waiting = false
+    const rocks = ctx.prepare?.([first, close], () => waiting ? 0 : 8)
+    if (rocks) dressed = () => { waiting = true; return rocks() }
+    else if (ctx.patient) dressed = () => !!ctx.renderer.properties.get(first.material).currentProgram?.isReady()
   }
   // UNDER: the bare depth of one world, laid down before its colours. In a world of storeys one roof is painted over another many times;
   // with the depth there first, only what is seen gets a colour. For the nearest world only. It costs
@@ -556,6 +561,7 @@ void main(){
 
   // ---- two worlds meet. The director says who, where and how much: water.meet = {k, a, b, x, y, z}
   const pair = {a: null, b: null, k: 0}, P = [0, 0, 0]
+  const joined = ctx.prepare?.(crossing.object, () => pair.sewn ? 0 : water.meet?.k > 0 ? 1 : Infinity)
   const lean = (w, k) => { w.push[0] = w.push[1] = w.push[2] = 0; w.when = -1; atlas.pose(w, now); const m = water.meet, ux = m.x - w.at[0], uy = m.y - w.at[1], uz = m.z - w.at[2], l = Math.hypot(ux, uy, uz) || 1; let go = 0
     for (let n = 0; n < 7; n++) { const d = atlas.distance(w, m.x - ux / l * go, m.y - uy / l * go, m.z - uz / l * go) + .05; go = Math.max(-6, Math.min(l, go + d * .9)) }
     const A = w.aside ?? [0, 0, 0], r = 1 - k; w.push[0] = ux / l * go * k + A[0] * r; w.push[1] = uy / l * go * k + A[1] * r; w.push[2] = uz / l * go * k + A[2] * r; /* it sets off from wherever it had drifted */ w.when = -1; atlas.pose(w, now); return go }
@@ -570,7 +576,7 @@ void main(){
         for (const [w, , , body, lamp] of sides) { q0.set(...w.turn); for (const e of w.ends) { dir.set(e[0], e[1], e[2]).applyQuaternion(q0); dir.x += w.at[0] - m.x; dir.y += w.at[1] - m.y; dir.z += w.at[2] - m.z; e.angle = Math.atan2(dir.dot(e2), dir.dot(e1)) } w.ends.sort((a, b) => a.angle - b.angle); const f = FAMILIES[w.families[0]]; own[body].value.set(...f.body); own[lamp].value.set(...f.light) }
         own.uFat.value = Math.max(.035, Math.min(.11, .007 * Math.min(pair.a.R, pair.b.R))) }
       for (const [w, at, face] of sides) { q0.set(...w.turn); w.ends.forEach((e, i) => { ends[at][i].set(e[0], e[1], e[2]).applyQuaternion(q0); ends[at][i].x += w.at[0]; ends[at][i].y += w.at[1]; ends[at][i].z += w.at[2]; ends[face][i].set(e[3], e[4], e[5]).applyQuaternion(q0) }) }
-      own.uK.value = ss(.04, .5, m.k); crossing.object.visible = true }
+      own.uK.value = ss(.04, .5, m.k); crossing.object.visible = joined?.() !== false }
     if (!job && pair.asked < 2) { const w = pair.asked ? pair.b : pair.a, o = pair.asked ? pair.a : pair.b; pair.asked++; if (w.state) { const T = w.turn, k = 1 - m.k, go = lean(w, m.k); q0.set(...T).invert(); const ux = m.x - w.at[0] + w.push[0], uy = m.y - w.at[1] + w.push[1], uz = m.z - w.at[2] + w.push[2], l = Math.hypot(ux, uy, uz) || 1; q0v.set(m.x - w.at[0] - ux / l * go * k, m.y - w.at[1] - uy / l * go * k, m.z - w.at[2] - uz / l * go * k).applyQuaternion(q0); jobFor = w; job = invite(w, o, {x: q0v.x, y: q0v.y, z: q0v.z}) } }
   }
 

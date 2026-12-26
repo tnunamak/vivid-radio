@@ -15,6 +15,10 @@ export function create(ctx) {
   const {THREE, water, seed} = ctx, object = new THREE.Group(), V = THREE.Vector3, up = new V(), to = new V(), side = new V(), goal = new THREE.Quaternion(), basis = new THREE.Matrix4(), WORLD = new V(0, 1, 0)
   const thing = (kind, part) => (object.add(part.object), part.object.visible = false, {kind, part, at: new V(), turn: new THREE.Quaternion(), id: 0, seed: 0, far: 1e9, here: false})
   const rooms = thing("rooms", createRooms(ctx)), stairs = thing("stairs", createStairs(ctx)), things = [rooms, stairs]
+  // The extra depth draws only help on the near steps. Their colours stand alone.
+  if (ctx.prepare) stairs.part.object.traverse(o => {
+    if (o.material?.colorWrite === false) ctx.prepare(o, () => stairs.far < 62 ? 8 : Infinity)
+  })
   const nearest = (kind, p) => { let best = null, bd = 1e18; const I = Math.round(p.x / CELL), J = Math.round(p.y / RISE), K = Math.round(p.z / CELL)
     for (let j = J - 2; j <= J + 2; j++) for (let i = I - 3; i <= I + 3; i++) for (let k = K - 3; k <= K + 3; k++) { if (kindOf(i, j, k, seed) !== kind) continue; const o = (j & 1) * .5, x = (i + o) * CELL, y = j * RISE, z = (k + o) * CELL, d = (x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2; if (d < bd) { bd = d; best = {i, j, k, x, y, z} } } return best }
   // the stair shows its steps to whoever comes: its top leans toward them by the angle at which the trick is clearest

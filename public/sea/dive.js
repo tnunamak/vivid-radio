@@ -41,7 +41,7 @@ export function placeOf(seed, n) {
 
 export function create(ctx) {
   const {THREE, water, post, camera, seed} = ctx, V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion()
-  const inside = createInside(ctx, END), lens = createLens(ctx), object = new THREE.Group(); ctx.aside?.(ctx.late, inside.target, [...inside.passes, lens.pass]); ctx.late?.push([inside.scene, inside.eye, inside.target])
+  const inside = createInside(ctx, END), lens = createLens(ctx), object = new THREE.Group(); ctx.aside?.(ctx.late, inside.target, ctx.prepare ? [lens.pass, ...inside.passes] : [...inside.passes, lens.pass]); ctx.late?.push([inside.scene, inside.eye, inside.target])
   // Strong's refracting bell samples the ordinary picture well beyond the phone contact margin.
   const depth = ctx.quality.name === "phone" ? createDiveDepth(ctx, object) : null
   const dive = water.dive = {k: 0, active: false, covered: false, stage: null, x: 0, y: 0, z: 0, age: 0, count: 0, get next() { return chosen?.[0]?.t ?? null }}
@@ -49,6 +49,11 @@ export function create(ctx) {
   const leadAt = V(), speck = V(), hold = V(), axis = V(), dir = V(), from = V(), pos = V(), tmp = V(), side = V(), lead_ = V(), up = new THREE.Vector3(0, 1, 0), look = Q(), turn = Q(), set = Q(), turned = Q(), m4 = new THREE.Matrix4()
   let Z = -9, speed = 0, last = -99, promised = 0, was = 0, now = 0, wantPull = 24, pull = 24, colour = null, colourAge = 99, landed = 0, chosen = null, cues = null, songAt = 0, tempo = 1, words = null, given = false
 
+  // The score can name a release before the first picture. The lens, cells
+  // and dust can show at once. Forest and storm first appear during the fall.
+  let waiting = false
+  const approach = ctx.prepare?.([lens.pass, ...inside.approach], () => waiting ? 0 : dive.next === null ? 24 : 1)
+  const ready = ctx.prepare?.(object, () => !approach() ? Infinity : dive.active ? 0 : dive.next === null ? 24 : 1)
   const aim = (eye, at, out) => out.setFromRotationMatrix(m4.lookAt(eye, at, up))
   function begin(frame) {
     const {lead} = frame
@@ -69,7 +74,7 @@ export function create(ctx) {
     was = m.release
     if (!dive.active) {
       // The song's plan names its releases before the first note: take the first of the largest, and a second if it is great and a minute away.
-      if (cues !== water.cues) { songAt = cues ? t : 0; cues = water.cues; chosen = null } // another song: choose again
+      if (cues !== water.cues) { waiting = false; songAt = cues ? t : 0; cues = water.cues; chosen = null } // another song: choose again
       tempo = mix(.80, 1.05, frame.dial ?? .5)
       // Keep the releases themselves. A pause or seek moves their times in place,
       // and the director reads the next one before this part takes its step.
@@ -77,7 +82,8 @@ export function create(ctx) {
       while (chosen?.length && chosen[0].t < t - .1) chosen.shift()
       const far = Math.log(SPECK * STAND / Math.max(1, camera.position.distanceTo(lead_.copy(lead.position)) - .6)), free = !((water.free ?? 0) > .02 || water.looks) // worlds that meet do not stop it: it falls from among them
       const great = TEST.at !== null ? t >= TEST.at && dive.count === 0 : water.cues?.length ? dive.next !== null && dive.next - t < 9 && dive.next - t <= fallTime(far, tempo) : release && (planned?.size ?? promised) > .78 && t - last > 55 && t > 12
-      if (great && free) begin(frame)
+      if (!free) waiting = false
+      else if (great || waiting) { waiting = approach?.() === false; if (!waiting) begin(frame) }
     }
     if (colour) { // the new place has its own medium. It gives way to the song's choice over half a minute
       colourAge += dt; const k = 1 - smooth(18, 48, colourAge), M = water.medium
@@ -91,6 +97,8 @@ export function create(ctx) {
     if (Z < PIERCE && ((water.free ?? 0) > .02 || water.looks)) given = true
     const past = Z > END + .9, goal = given ? -TOP : past ? 0 : pace(Z, dive.age) * tempo
     speed += (goal - speed) * Math.min(1, dt * (past ? 1.5 : 4.5)); Z += speed * dt
+    // On a surprise release, never let the first ray into the forest link a shader.
+    if (ready?.() === false) Z = Math.min(Z, inside.beforeForest)
     if (given && Z < -4.6) { dive.active = false; dive.stage = null; dive.k = 0; last = t; return }
 
     // The speck stays with the lead. Its hold turns as the lead turns.
@@ -147,7 +155,7 @@ export function create(ctx) {
   post.draw = function (n) {
     restoreCameraLayers()
     if (object.parent) object.parent.visible = true
-    if (!dive.count && ctx.built?.whole !== false) inside.warm(seed) // a page still building its world has better things to do
+    if (!dive.count && ctx.built?.whole !== false && ready?.() !== false) inside.warm(seed) // a page still building its world has better things to do
     if (!dive.active || Math.exp(Z - END) > STAND * .74) return draw0.call(this, n)
     const h0 = outline(Math.exp(Z)), h1 = outline(Math.exp(Z - END)), away = Z < .5
     side.copy(speck).applyMatrix4(camera.matrixWorldInverse); if (away && side.z > -.01) return draw0.call(this, n) // somebody looks the other way

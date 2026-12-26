@@ -111,3 +111,35 @@ export function createPace({phone = false, scale = 1, steady = false, confirmed 
     rest() { time = drawing = count = samples = late = 0; wait = settle; return fit.cancel() }, // the page was hidden: what was measured says nothing
   }
 }
+
+// On a card that links in the foreground, give the music a run of ordinary pictures
+// between links. A fence is not a clock. A late picture can arrive after it signals.
+// due() gives seconds to the first use, zero for a waiting event, negative for a missing draw,
+// Infinity for a choice the song has not made. Only a pause buys those last ones.
+export function createPreparation() {
+  let ordinary = 0, frames = 0, returning = false
+  return {
+    picture(ms) {
+      frames++
+      ordinary = ms > 80 ? 0 : ordinary + ms
+      if (frames >= 3) returning = false
+    },
+    resume(back) { returning = back; frames = ordinary = 0 },
+    linked() { frames = ordinary = 0 },
+    next(jobs, idle, refining) {
+      if (returning || !idle && !frames) return
+      let best, soonest = Infinity
+      for (const job of jobs) {
+        const due = job.due()
+        if (due < soonest) { best = job; soonest = due; if (due < 0) break }
+      }
+      if (idle) return best ?? jobs.values().next().value ?? null
+      if (!best) return null // only unchosen things remain
+      if (soonest <= 0) return best
+      // Sharpen the distance before speculation. A short approach can run
+      // alongside it. For a fallback with no approaching event, wait longer.
+      if (ordinary < (soonest <= 12 ? 1000 : refining ? Infinity : 6000)) return
+      return best
+    },
+  }
+}

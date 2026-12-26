@@ -15,6 +15,16 @@ export function create(ctx) {
   const things = [...MAKERS.map(make => make(ctx, share)), ...createMachines(ctx, share)], NAMES = ["piano", "lamp", "cup"], rows = things.map((t, i) => ({name: t.name ??= NAMES[i], i})), stands = new Map(), at = share.uAt.value, back = new THREE.Quaternion(), v = new THREE.Vector3(), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
   for (const t of things) { object.add(t.object); t.object.visible = false }
   const heard = {}; let noted = false, aside = 0, it = null, id = 0, own = 0, n = 0, far = 1e9
+  // Finish one family even if the nearest cell changes during a turn.
+  let building = null, seen = false
+  if (ctx.prepare) for (const thing of things) thing.ready = ctx.prepare(thing.object, t => {
+    if (building && !building.ready() && building !== thing) return Infinity
+    if (thing === it && seen) return 0
+    if (thing === building) return 1
+    if (thing !== it) return Infinity
+    const visit = water.plan?.find(p => p.id === id && p.from <= t + 30)
+    return visit ? Math.max(1, visit.from - t) : Infinity
+  }, () => { building = thing })
   const enter = i => { it = things[i]; it.enter?.(own); water.dreaming = {id, name: it.name}; share.uSize.value = it.size; noted = false; for (const t of things) t.object.visible = false }
   object.userData = {names: rows.map(r => r.name), at, show(name) { const {position: p, quaternion: q} = it.object; enter(rows.find(r => r.name === name).i); it.object.position.copy(p); it.object.quaternion.copy(q); it.object.updateMatrixWorld(true) }} // for contact sheets
   // The nearest cell of ours: i and j are 1 and k is 0, counted in threes. They stand 312 m apart, so there is never more than one to draw.
@@ -45,7 +55,7 @@ export function create(ctx) {
     },
     draw(frame) {
       if (!it) return; const {camera} = frame; camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-      far = at.distanceTo(camera.position); ball.center.copy(at); ball.radius = it.size + 6; it.object.visible = far < SEEN && lens.intersectsSphere(ball); if (it.object.visible) it.draw(frame, far)
+      far = at.distanceTo(camera.position); ball.center.copy(at); ball.radius = it.size + 6; seen = far < SEEN && lens.intersectsSphere(ball); it.object.visible = seen && it.ready?.() !== false; if (it.object.visible) it.draw(frame, far)
     },
     dispose() { if (clear) water.clear = clear; if (places) water.places = places; for (const t of things) t.dispose(); share.uGrain.value.dispose() },
   }

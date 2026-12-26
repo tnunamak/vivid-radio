@@ -1,5 +1,5 @@
 import test from "node:test"
-import {createPace} from "../public/sea/pace.js"
+import {createPace, createPreparation} from "../public/sea/pace.js"
 import assert from "node:assert/strict"
 import {existsSync, readFileSync, readdirSync} from "node:fs"
 
@@ -923,4 +923,28 @@ test("stall notes name recent work, forget stale work, and stop after forty even
   assert.equal(notes[3].last, "hidden"); assert.equal(notes[3].gap, 6000)
   const count = sent.length; report.stop(); report.work("shader", "garden"); picture(700); report.send()
   assert.equal(sent.length, count)
+})
+
+test("a slow foreground link leaves room for music, unless the picture is missing something", () => {
+  const q = createPreparation(), picture = n => { for (let i = 0; i < n; i++) q.picture(25) }
+  const unchosen = {due: () => Infinity}, later = {due: () => 20}, near = {due: () => 5}, event = {due: () => 0}, visible = {due: () => -1}
+  const jobs = new Set([unchosen, later, near])
+  for (const ms of [100, 250, 500]) {
+    q.linked(); picture(30); q.picture(ms); picture(39)
+    assert.equal(q.next(jobs, false, false), undefined, "count ordinary pictures after the gap, not time spent waiting for the link")
+    picture(1); assert.equal(q.next(jobs, false, true), near, "a known approach can share the opening")
+    q.linked(); jobs.add(event); jobs.add(visible)
+    assert.equal(q.next(jobs, false, false), undefined, "no second submission in one picture")
+    picture(1); assert.equal(q.next(jobs, false, true), visible)
+    jobs.delete(visible); assert.equal(q.next(jobs, false, true), event); jobs.delete(event)
+  }
+  jobs.delete(near); picture(239)
+  assert.equal(q.next(jobs, false, true), undefined, "the distance sharpens before speculation")
+  assert.equal(q.next(jobs, false, false), later)
+  jobs.delete(later); assert.equal(q.next(jobs, false, false), null)
+  q.resume(false); assert.equal(q.next(jobs, true, true), unchosen, "a pause can drain without a picture")
+  jobs.add(visible); q.resume(true); picture(2)
+  assert.equal(q.next(jobs, true, false), undefined, "a visible page can still be paused")
+  assert.equal(q.next(jobs, false, false), undefined, "no link queued on the first picture back")
+  picture(1); assert.equal(q.next(jobs, false, false), visible)
 })

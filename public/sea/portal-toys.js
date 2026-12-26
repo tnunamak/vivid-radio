@@ -229,7 +229,7 @@ export function createToys(ctx, gate, own, roomGLSL) {
   const aside = at => { const d = at.distanceTo(gate.at) - gate.R; return d > 9 ? 1 : 1 - gate.uniforms.uGateOpen.value * Math.min(1, Math.max(0, (9 - d) / 4)) }
   const spread = (t, at) => { let k = 0; for (const b of bursts) { const a = (t - b.t - at.distanceTo(b.at) / 40) / 4.5; if (a > 0 && a < 1) k = Math.max(k, Math.sin(Math.PI * Math.pow(a, .55)) ** 2) } return k }
   return {
-    object, S,
+    object, S, unicorn: unicorn.mesh,
     swing,
     align(s, as) { mood = as; seed = s | 0; cells = new Map(); O.copy(gate.at); X.copy(gate.X); Y.copy(gate.Y); Z.copy(gate.N);
       base.setFromRotationMatrix(m4.makeBasis(X, Y, Z)); bend.identity(); if (mood === "white") { avenue = []; white.align(s, O, X, Y, Z) } else wind(); swing(0, ahead.copy(Z).negate().clone(), 1, 0); wings.align(); ride.on = false },
