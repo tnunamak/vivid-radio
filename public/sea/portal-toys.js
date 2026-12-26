@@ -10,6 +10,17 @@ import {createUnicorn} from "./portal-unicorn.js"
 import {createWhite, wallOutlines, whiteGLSL} from "./portal-white.js"
 
 const M = 96, TAU = Math.PI * 2, SQUARE = 0, ROUND = 1, WEDGE = 2, ARCH = 3, STAR = 4, HEART = 5, MOON = 6
+export function toyGrid(step, caps, bend) {
+  const H = Math.PI / 2, n = M / step, p = [], ix = []
+  // The two f=0 rows had identical positions and attributes. Their strip could never cover a pixel.
+  const rows = [...caps.map(c => [c, -H]), ...bend.map(b => [1, -b * H]), ...bend.filter(b => b > 0).reverse().map(b => [1, b * H]), ...caps.slice().reverse().map(c => [c, H])]
+  for (const [c, f] of rows) for (let i = 0; i < n; i++) p.push(c, f, i * step)
+  for (let r = 0; r < rows.length - 1; r++) for (let i = 0; i < n; i++) {
+    const a = r * n + i, b = a + n, next = r * n + (i + 1) % n
+    ix.push(a, next, b, b, next, next + n)
+  }
+  return {p, ix}
+}
 // Each outline is a closed line round a spine. A piece is that outline, thick, with soft edges, its two faces drawn in to the spine.
 function outlines() {
   const from = (f, spine) => Array.from({length: M}, (_, i) => { const p = f(i / M); return [...p, ...spine(p, i / M)] }), mid = () => [0, 0]
@@ -130,8 +141,7 @@ export function createToys(ctx, gate, own, roomGLSL) {
   own.uOutline = {value: table}; const settle = parts => join(parts), white = createWhite(ctx, own, reach, {settle: p => settle(p)}), uniforms = {...water.uniforms, ...gate.uniforms, ...own, uOutline: {value: table}}, head = water.glsl + gateGLSL + roomGLSL + softGLSL, NAMES = ["iAt", "iSize", "iTurn", "iLook", "iOcc", "iNear"], MAX = 3200
   const material = new THREE.ShaderMaterial({uniforms, vertexShader: VERT, fragmentShader: head + whiteGLSL + FRAG, side: THREE.DoubleSide})
   const level = (step, caps, bend) => {
-    const H = Math.PI / 2, rows = [...caps.map(c => [c, -H]), ...bend.map(b => [1, -b * H]), ...bend.slice().reverse().map(b => [1, b * H]), ...caps.slice().reverse().map(c => [c, H])], n = M / step, p = [], ix = []
-    rows.forEach(([c, f]) => { for (let i = 0; i <= n; i++) p.push(c, f, i * step % M) }); for (let r = 0; r < rows.length - 1; r++) for (let i = 0; i < n; i++) { const a = r * (n + 1) + i, b = a + n + 1; ix.push(a, a + 1, b, b, a + 1, b + 1) }
+    const {p, ix} = toyGrid(step, caps, bend)
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix)
     const b = NAMES.map(x => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(x, a); return a }), mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.renderOrder = -60; mesh.userData.shadow = false; object.add(mesh); return {g, b, mesh, n: 0}
   }

@@ -75,13 +75,14 @@ export function createWater() {
     uAbsorb: {value: new THREE.Vector3()}, uSunAbsorb: {value: new THREE.Vector3()},
     uHaze: {value: .030}, uPale: {value: 0},    // uPale 0..1: how close to white the open distance is
     uSurfaceY: {value: 16},      // no surface any more, nothing here reads it. Kept so older parts still compile
-    uCaustic: {value: null},
+    uCaustic: {value: null}, uAirMap: {value: null},
     uDawn: {value: 1e4},         // metres round the lead that have come out of the light so far. Only while a page opens is it small
     uHeroPos: {value: new THREE.Vector3()},
     uHeroGlow: {value: new THREE.Color(0, 0, 0)},  // light the lead throws on its surroundings
     uKick: {value: 0}, uLow: {value: 0}, uAir: {value: 0}, uPres: {value: 0}, uSwell: {value: 0},
   }
   const glsl = /* glsl */`
+#define AIR_IN ${(.5 - 2 / AIR).toFixed(6)}
 uniform float uDawn,uTime,uLife,uWaveFade,uHaze,uPale,uPlaneOn,uSurfaceY,uKick,uLow,uAir,uPres,uSwell;
 uniform vec4 uWave,uPlane; uniform vec3 uMedium[${COUNT * 2}],uTable[${COUNT * 4}]; uniform vec4 uShare[2];
 uniform vec3 uSun,uSunColor,uMoonColor,uDeep,uMid,uShallow,uNightDeep,uNightMid,uNightShallow,uAbsorb,uSunAbsorb,uHeroPos,uHeroGlow;
@@ -100,7 +101,7 @@ vec4 frontOf(int s,vec3 rd){
 }
 vec3 rowOf(int row,vec4 w){return uTable[row]*w.x+uTable[row+ROWS]*w.y+uTable[row+2*ROWS]*w.z+uTable[row+3*ROWS]*w.w;}
 float inPale=0.; // how pale the distance was that scatterOf last looked at
-vec3 scatterOf(int s,vec3 rd){
+vec3 scatterNow(int s,vec3 rd){
   vec4 w=frontOf(s,rd); vec3 look=rowOf(M_far,w); inPale=look.z;
   float toward=dot(rd,uSun),day=smoothstep(0.,.85,uLife),pale=look.z;
   // Slow folds of light and shadow, wide as a hillside, lie across every direction, so any view holds a true dark and a true light.
@@ -115,6 +116,13 @@ vec3 scatterOf(int s,vec3 rd){
   c*=1.+look.y*.22*sin(rd.x*2.6+1.7*sin(rd.y*2.1+.6))*sin(rd.z*2.9-1.3*rd.y+.9);
   float q=max(toward,0.),s2=q*q,s4=s2*s2;
   return c+mix(rowOf(M_moon,w),rowOf(M_beam,w),day)*(s4*s2*.022+s4*s4*s4*s4*.10);
+}
+// Everything in the picture stands before this air and asks for it, some of it many times a point. So it is worked out once a picture for every
+// direction (createAir): a sphere opened into a square, this side of the plane on the left and the other on the right.
+uniform highp sampler2D uAirMap;
+vec3 scatterOf(int s,vec3 rd){
+  vec3 a=rd/(abs(rd.x)+abs(rd.y)+abs(rd.z)); vec2 e=a.y>=0.?a.xz:(1.-abs(a.zx))*vec2(a.x<0.?-1.:1.,a.z<0.?-1.:1.);
+  vec4 c=textureLod(uAirMap,vec2((e.x*AIR_IN+(s==0?.5:1.5))*.5,e.y*AIR_IN+.5),0.); inPale=c.a; return c.rgb;
 }
 float hazeOf(int s,float L){vec3 a=MED(M_air,s); return 1.-exp(-pow(a.x*L*1.25,a.y));}
 // White is rich: it lays a thin veil over what stands in it, dyed by the thing itself, and never more than a part of it, so far
@@ -262,11 +270,31 @@ export function mediumFrom(seed, mood = {}) {
   NAMES.forEach((n, i) => { out[n] = w[i] / sum }); return out
 }
 
+// The colour of the open medium in every direction, for scatterOf. Two points beyond each edge of the square belong to the other side of the fold, so it can be read softly up to the edge.
+const AIR = 96
+export function createAir(renderer, water) {
+  const target = new THREE.WebGLRenderTarget(AIR * 2, AIR, {type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false}), blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true
+  const mat = new THREE.ShaderMaterial({depthTest: false, depthWrite: false, uniforms: {...water.uniforms, uAirMap: {value: blank}}, vertexShader: "void main(){gl_Position=vec4(position.xy*2.,0.,1.);}",
+    fragmentShader: water.glsl + `void main(){ vec2 at=gl_FragCoord.xy; int s=at.x<${AIR}.?0:1; at.x-=float(s)*${AIR}.; vec2 e=(at/${AIR}.-.5)/AIR_IN;
+  if(abs(e.x)>1.)e=vec2(sign(e.x)*2.-e.x,-e.y); if(abs(e.y)>1.)e=vec2(-e.x,sign(e.y)*2.-e.y);
+  vec3 d=vec3(e.x,1.-abs(e.x)-abs(e.y),e.y); if(d.y<0.)d.xz=(1.-abs(d.zx))*vec2(d.x<0.?-1.:1.,d.z<0.?-1.:1.);
+  vec3 c=scatterNow(s,normalize(d)); gl_FragColor=vec4(c,inPale); }`})
+  water.uniforms.uAirMap.value = target.texture
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat), cam = new THREE.Camera(); quad.frustumCulled = false
+  return {
+    material: mat, // for sea.js, which has its shader built early
+    draw() { const old = renderer.getRenderTarget(); target.scissorTest = true; target.scissor.set(0, 0, water.uniforms.uPlaneOn.value > 0 ? AIR * 2 : AIR, AIR); renderer.setRenderTarget(target); renderer.render(quad, cam); renderer.setRenderTarget(old) },
+    dispose() { target.dispose(); blank.dispose(); mat.dispose(); quad.geometry.dispose() },
+  }
+}
+
 // Real caustics: a sheet of water bends a grid of light onto the floor, and light gathers where the grid folds.
 // Drawn once a frame into a small repeating texture whose mean is 1.
 export function createCaustics(renderer, water, size = 512) {
-  const cells = Math.round(size * .44)
-  const target = new THREE.WebGLRenderTarget(size, size, {type: THREE.HalfFloatType, generateMipmaps: true, anisotropy: 4,
+  // The sheet measures one intensity. Every ray and surface reads only red, including the blurred copies.
+  // A device with just half-float colour buffers may only be able to draw to all four channels.
+  const cells = Math.round(size * .44), format = renderer.extensions.has("EXT_color_buffer_float") ? THREE.RedFormat : THREE.RGBAFormat
+  const target = new THREE.WebGLRenderTarget(size, size, {type: THREE.HalfFloatType, format, generateMipmaps: true, anisotropy: 4,
     minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false})
   water.uniforms.uCaustic.value = target.texture
   const mat = new THREE.ShaderMaterial({depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: {uTime: water.uniforms.uTime},
