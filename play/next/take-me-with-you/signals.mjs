@@ -6,10 +6,23 @@ import { smooth } from "./lens.mjs";
 
 const lights = { moon: 0xffcd4c, rise: 0x80ffe3, fall: 0xb7c5fb };
 
+// A wrist can cross the middle when the camera follows a throw. Keep the
+// offer on the half a thumb can press to take it. A short piece of silk
+// connects it to the real wrist when they part.
+export function offer(s, v, d) {
+  if (s.grip) return d.hand;
+  const choose = s.other && !s.finger;
+  const left = wrap(d.b.x - s.bodies[0].x) < 0;
+  const lo = choose && !left ? v.w / 2 + 28 : 28;
+  const hi = choose && left ? v.w / 2 - 28 : v.w - 28;
+  const x = clamp(d.hand.x, lo, hi), y = clamp(d.hand.y, 30, v.h - 83);
+  return x === d.hand.x && y === d.hand.y ? d.hand : { x, y };
+}
+
 // A moving bead visits the next third of a second of the other stroke.
 // A player can see the turn, pause and second pull while still in the air.
-export function tell(g, s, d, time) {
-  const b = d.b, hand = d.hand, grip = s.grip, p = s.bodies[0];
+export function tell(g, s, v, d, time) {
+  const b = d.b, hand = offer(s, v, d), grip = s.grip, p = s.bodies[0];
   const loaded = grip?.loaded >= 0, age = loaded ? s.tick - grip.loaded : 0;
   const eta = grip ? 0 : approach(p, b);
   const at = Number.isFinite(eta) ? eta : 0;
@@ -21,6 +34,10 @@ export function tell(g, s, d, time) {
   if (!grip) {
     const near = 1 - clamp(at / (K.step * K.preview), 0, 1);
     const radius = 11 + pulse * 2 + 6 * (1 - near);
+    if (hand !== d.hand) {
+      const bend = { x: (hand.x + d.hand.x) * .5, y: (hand.y + d.hand.y) * .5 + 4 };
+      brush(g, d.hand, bend, hand, 2.6, 1.6, .7, cue, .94);
+    }
     g.disc(hand.x, hand.y, 32 + 7 * pulse, cue, .65 + .24 * near, 22, 0);
     ring(g, hand.x, hand.y, radius, 4.1, 0x091341, .56);
     ring(g, hand.x, hand.y, radius, 1.55 + .82 * near, cue, 1);
@@ -60,7 +77,7 @@ export function crossing(g, s, v, a, b, time, other) {
   if (good) {
     // A warm hair goes all the way up to the rim when the pair have the
     // speed. Keeping it means not spending all their speed on a throw.
-    const hand = b.hand, angle = Math.atan2(hand.y - moon.y, hand.x - moon.x);
+    const hand = offer(s, v, b), angle = Math.atan2(hand.y - moon.y, hand.x - moon.x);
     const target = { x: moon.x + Math.cos(angle) * moon.r, y: moon.y + Math.sin(angle) * moon.r };
     const u = mix(hand.x, target.x, .5), y = mix(hand.y, target.y, .5);
     const band = grasp ? .85 : .42;
@@ -70,8 +87,8 @@ export function crossing(g, s, v, a, b, time, other) {
   }
   if (grasp) return;
   const hold = s.finger && !s.finger.spent;
-  reach(g, a.hand, b.hand, time, lights[course(s, b.b)], hold);
-  if (other && a.second) reach(g, a.second, other.hand, time, lights[course(s, other.b)], false);
+  reach(g, a.hand, offer(s, v, b), time, lights[course(s, b.b)], hold);
+  if (other && a.second) reach(g, a.second, offer(s, v, other), time, lights[course(s, other.b)], false);
 }
 
 // A pulse runs from the red sleeve to each hand we can take. Pressing

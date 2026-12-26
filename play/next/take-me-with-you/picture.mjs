@@ -82,7 +82,7 @@ export function picture(gl, calm = false) {
     for (const d of [people[s.other], b]) {
       if (!d) continue;
       paintDiver(g, d, time, !s.awake);
-      if (s.awake && !s.over && !tucked(s.finger) && (d === b || !s.finger)) tell(g, s, d, time);
+      if (s.awake && !s.over && !tucked(s.finger) && (d === b || !s.finger)) tell(g, s, v, d, time);
     }
     paintDiver(g, a, time, !s.awake);
     if (b && a.joined) thread(g, a, b, s.grip);

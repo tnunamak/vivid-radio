@@ -5,7 +5,7 @@ import { lens } from "./lens.mjs";
 import { choreography } from "./motion.mjs";
 import { engraving } from "./moon.mjs";
 import { K, start, step } from "./rules.mjs";
-import { parting } from "./signals.mjs";
+import { offer, parting } from "./signals.mjs";
 
 const noop = () => {};
 
@@ -80,6 +80,30 @@ test("the red scarf stays red when the moon turns a lone diver into a shadow", (
   }
   assert.equal(red(hero), true);
   assert.equal(red(stranger), false);
+});
+
+test("two crossing wrists keep separate lights on the two playable halves of the screen", () => {
+  const s = start(73), [p, left, right] = s.bodies;
+  s.awake = true; s.bodies.length = 3;
+  Object.assign(p, { x: 7.43, y: 7, vy: 3 });
+  Object.assign(left, { x: 7.1, y: 8, vy: 1 });
+  Object.assign(right, { x: -7.43, y: 8, vy: 1 });
+  step(s);
+  assert.ok(s.focus && s.other);
+  for (const w of [400, 979]) {
+    const v = lens(s, w, 682);
+    for (const [b, sign] of [[left, -1], [right, 1]]) {
+      const hand = { x: w / 2 - sign * 7, y: 203 };
+      const light = offer(s, v, { b, hand });
+      assert.ok(sign * (light.x - w / 2) >= 26);
+      const copy = structuredClone(s);
+      step(copy, [["d", light.x - w / 2 + 200, light.y]]);
+      assert.equal(copy.grip.id, b.id);
+      assert.equal(offer(copy, v, { b, hand }), hand);
+    }
+    const low = offer(s, v, { b: right, hand: { x: w + 18, y: v.h + 8 } });
+    assert.ok(low.x < w - 24 && low.y < v.h - 78);
+  }
 });
 
 test("the pair in the moon returns after a solo pass and makes way for a real catch", () => {

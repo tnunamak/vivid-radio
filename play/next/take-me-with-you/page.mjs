@@ -17,6 +17,22 @@ function unavailable() {
   document.body.replaceChildren(line);
 }
 
+// A browser can deliver the whole touch to a button in a frame and
+// withhold the following click. Take the lift once, even if both arrive.
+function button(el, action) {
+  let lift = -Infinity;
+  el.onpointerup = e => {
+    if (e.pointerType !== "touch" || !e.isPrimary) return;
+    lift = e.timeStamp;
+    const b = el.getBoundingClientRect();
+    if (e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom) action();
+  };
+  el.onclick = e => {
+    if (e.detail && e.pointerType !== "mouse" && e.timeStamp - lift < 650) return;
+    action();
+  };
+}
+
 function play() {
   const chance = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
   const calm = query.has("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -86,9 +102,9 @@ function play() {
   addEventListener("pagehide", pause); addEventListener("pageshow", resume);
   document.addEventListener("freeze", pause); document.addEventListener("resume", resume);
   document.onvisibilitychange = () => document.hidden ? pause() : resume();
-  document.querySelector("#again").onclick = () => begin(s.seed);
+  button(document.querySelector("#again"), () => begin(s.seed));
   addEventListener("keydown", e => { if (e.key === "r" && !e.metaKey && !e.ctrlKey && !e.altKey) begin(s.seed); });
-  speaker.onclick = () => { muted = !muted; volume(); if (!muted) sound.ready(); };
+  button(speaker, () => { muted = !muted; volume(); if (!muted) sound.ready(); });
   addEventListener("resize", () => {
     if (pointer !== null && Math.abs(innerWidth - width * unit) > 1) cancel();
     size();

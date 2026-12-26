@@ -67,3 +67,29 @@ test("a hidden page releases the finger once, ignores further touches and keeps 
   assert.equal(s.grip, null);
   assert.equal(page.playing.s, s);
 });
+
+test("a touch lift can restart or mute on its own, and a following click cannot do it twice", async () => {
+  const page = await openPage(new URL("./page.mjs?buttons", import.meta.url).href);
+  const again = document.querySelector("#again"), speaker = document.querySelector("#sound");
+  const release = { pointerType: "touch", timeStamp: 120, isPrimary: true, clientX: 183, clientY: 432 };
+  const click = { ...release, detail: 1, timeStamp: 146 };
+  page.down(205); page.frame(); page.up(205); page.frame();
+  const last = page.playing.s;
+  again.onpointerup({ ...release, clientX: -10 });
+  assert.equal(page.playing.s, last, "a lift outside the button cancels");
+  again.onpointerup(release);
+  const fresh = page.playing.s;
+  assert.notEqual(fresh, last);
+  assert.equal(fresh.seed, last.seed);
+  assert.equal(fresh.tick, 0);
+  again.onclick(click);
+  assert.equal(page.playing.s, fresh);
+  assert.ok(page.playing.muted);
+  speaker.onpointerup(release);
+  speaker.onclick(click);
+  assert.equal(page.playing.muted, false);
+  speaker.onclick({ detail: 0 });
+  assert.equal(page.playing.muted, true);
+  speaker.onclick({ ...click, pointerType: "mouse" });
+  assert.equal(page.playing.muted, false);
+});
