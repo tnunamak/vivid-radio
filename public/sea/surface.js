@@ -23,22 +23,23 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   let h = 0x51ED270B; for (let i = 0; i < grain.length; i++) { h = Math.imul(h ^ h >>> 15, 0x2C1B3C6D) + 0x9E3779B9 | 0; grain[i] = (h ^ h >>> 13) >>> 8 & 255 }
   const noise = new THREE.Data3DTexture(grain, N, N, N); noise.format = THREE.RGBAFormat; noise.minFilter = noise.magFilter = THREE.LinearFilter
   noise.wrapS = noise.wrapT = noise.wrapR = THREE.RepeatWrapping; noise.unpackAlignment = 1; noise.needsUpdate = true
-  const phone = quality.name === "phone", size = phone ? 768 : 1536
+  const phone = quality.name === "phone", size = phone ? 768 : 1536, quickOpen = phone && patient
   const cubes = [0, 1, 2, 3].map(() => new THREE.WebGLCubeRenderTarget(size, {depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter}))
   const guides = [0, 1, 2, 3].map(kind => new THREE.WebGLCubeRenderTarget(phone ? 64 : 128, {type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter}))
   const farSeed = new THREE.Vector3(hash(seed, 1, 1), hash(seed, 1, 2), hash(seed, 1, 3)).multiplyScalar(40)
   const far = createFarBeat(), own = {uGrain: {value: noise}, uFarSeed: {value: farSeed}, uFar0: {value: cubes[0].texture}, uFar1: {value: cubes[1].texture}, uFar2: {value: cubes[2].texture}, uFar3: {value: cubes[3].texture}, uFarReady: {value: new THREE.Vector4()},
-    uGuide0: {value: guides[0].texture}, uGuide1: {value: guides[1].texture}, uGuide2: {value: guides[2].texture}, uGuide3: {value: guides[3].texture}, uFarSong: {value: new THREE.Vector4()}, uFarBurst: {value: 0}, uFarLow: {value: new Float32Array(LAGS)}, uFarBeat: {value: far.list}}
-  // Every medium that is in the first picture is carved whole before it: a song may open where two of them meet, and a half without
-  // its forms reads as a hole with a hard edge. A film carves finely at once. A page carves what is in view coarsely first, one ray a
+    uGuide0: {value: guides[0].texture}, uGuide1: {value: guides[1].texture}, uGuide2: {value: guides[2].texture}, uGuide3: {value: guides[3].texture}, uGuideLight: {value: new THREE.Vector4()}, uFarMipOffset: {value: new THREE.Vector4()}, uFarSong: {value: new THREE.Vector4()}, uFarBurst: {value: 0}, uFarLow: {value: new Float32Array(LAGS)}, uFarBeat: {value: far.list}}
+  // A song may open where two media meet, and a half without its forms reads as a hole with a hard edge.
+  // A film carves finely at once. A page carves what is in view coarsely first, one ray a
   // point, and refines (tend). The rest follows in small tiles, so many for each sixtieth of a second of the scene's own time, outward
   // from where the camera looks; after a jump in time the missing tiles come at once.
   const mat = new THREE.ShaderMaterial({depthTest: false, depthWrite: false, defines: {STEPS: 260}, uniforms: {uGrain: own.uGrain, uFarSeed: own.uFarSeed, uSun: {value: new THREE.Vector3()}, uFace: {value: 0}, uKind: {value: 0}, uRays: {value: 1}, uSize: {value: size}, uReach: {value: null}},
     vertexShader: "varying vec2 v; void main(){v=position.xy; gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: GRAIN + carveGLSL})
   // Every medium has a small rough picture of its forms in the first second, long before its fine one: whichever comes, and whenever, it never comes empty.
   const LOW = phone ? 192 : 320, low = new THREE.WebGLCubeRenderTarget(LOW, {depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter})
-  const copy = new THREE.ShaderMaterial({depthTest: false, depthWrite: false, uniforms: {uLow: {value: low.texture}, uFace: mat.uniforms.uFace}, vertexShader: mat.vertexShader,
-    fragmentShader: "varying vec2 v; uniform samplerCube uLow; uniform int uFace;\n" + FACE + "void main(){vec4 s=vec4(0.); for(int i=0;i<9;i++){vec2 o=vec2(float(i%3),float(i/3))-1.; s+=textureCube(uLow,faceRay(v+o*" + (2 / LOW).toFixed(5) + "))*(2.-abs(o.x))*(2.-abs(o.y));} gl_FragColor=s/16.;}"}) // softly: a form that is still rough is out of focus, not cut in steps
+  const tap = +(2 / LOW).toFixed(5)
+  const copy = new THREE.ShaderMaterial({depthTest: false, depthWrite: false, uniforms: {uLow: {value: low.texture}, uFace: mat.uniforms.uFace, uTap: {value: tap}}, vertexShader: mat.vertexShader,
+    fragmentShader: "varying vec2 v; uniform samplerCube uLow; uniform int uFace; uniform float uTap;\n" + FACE + "void main(){vec4 s=vec4(0.); for(int i=0;i<9;i++){vec2 o=vec2(float(i%3),float(i/3))-1.; s+=textureCube(uLow,faceRay(v+o*uTap))*(2.-abs(o.x))*(2.-abs(o.y));} gl_FragColor=s/16.;}"}) // softly: a form that is still rough is out of focus, not cut in steps
   // How far it is to the form, once for every direction. A guide asks for that 24 times a point, over a wide patch, and its neighbour for nearly the same.
   const FAR = 96, far1 = cubes.map(() => new THREE.WebGLCubeRenderTarget(FAR, {type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter})), asked = [0, 0, 0, 0]
   const ask = (kind, part = -1) => { const u = mat.uniforms, a = far1[kind], half = FAR / 2; u.uFace.value = asked[kind]; u.uRays.value = -1; u.uReach.value = null; a.scissorTest = part >= 0; a.scissor.set((part & 1) * half, (part >> 1) * half, half, half); renderer.setRenderTarget(a, asked[kind]); renderer.render(quad, eye); if (part < 0 || part === 3) asked[kind]++ }
@@ -80,43 +81,225 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   }
   // A patient sea carves only where somebody looks, so what is seen gets fine sooner and the work ends. Order: the forms in view,
   // then their fine pass, then the view of the media that are not here yet, then what lies behind. A turn of the head starts it again.
-  const state = cubes.map(() => new Uint8Array(all)), copied = [-9, -9, -9, -9], stale = [0, 0, 0, 0], toward = new THREE.Vector3(), ways = Float32Array.from({length: all * 3}) // 0 only the small rough picture, 1 carved, 2 fine
-  for (let i = 0; i < all; i++) { const n = i % (row * row), v = facing(Math.floor(i / (row * row)), (n % row + .5) / row * 2 - 1, (Math.floor(n / row) + .5) / row * 2 - 1), l = Math.hypot(...v); for (let k = 0; k < 3; k++) ways[i * 3 + k] = v[k] / l }
+  const directions = side => {
+    const face = side * side, rays = new Float32Array(6 * face * 3)
+    for (let i = 0; i < 6 * face; i++) {
+      const n = i % face, v = facing(Math.floor(i / face), (n % side + .5) / side * 2 - 1, (Math.floor(n / side) + .5) / side * 2 - 1), l = Math.hypot(...v)
+      for (let k = 0; k < 3; k++) rays[i * 3 + k] = v[k] / l
+    }
+    return rays
+  }
+  const state = cubes.map(() => new Uint8Array(all)), copied = [-9, -9, -9, -9], stale = [0, 0, 0, 0], toward = new THREE.Vector3(), ways = directions(row) // 0 only the small rough picture, 1 carved, 2 fine
+  const facesView = (rays, i) => rays[i * 3] * toward.x + rays[i * 3 + 1] * toward.y + rays[i * 3 + 2] * toward.z
   const shares = () => { const a = water.uniforms.uShare.value[0].toArray(), b = water.uniforms.uShare.value[1].toArray(), on = water.uniforms.uPlaneOn.value; return a.map((x, i) => Math.max(x, b[i] * on)) }
   const piece = (kind, i, fine, last, part = -1) => { // part: one of its four strips. Without it the whole tile
     const u = mat.uniforms, at = i % (row * row), face = Math.floor(i / (row * row)), cube = cubes[kind]; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
     u.uFace.value = face; u.uRays.value = fine ? fineRays : 1; u.uSize.value = size; cube.scissorTest = true; const x = at % row * tile, y = Math.floor(at / row) * tile, high = tile / 4; if (part < 0) cube.scissor.set(x, y, tile, tile); else cube.scissor.set(x, y + part * high, tile, high)
     cube.texture.generateMipmaps = last; stale[kind] = +!last; renderer.setRenderTarget(cube, face); renderer.render(quad, eye); if (part < 0 || part === 3) state[kind][i] = fine ? 2 : 1 }
   let begun = null, raw = -1, bit = 0, quota = -1 // the tile that is being carved; the medium whose rough picture is being made (they share one: it is finished, or begun anew, never handed on half done), and how far it is
-  const little = kind => { // the next small piece of a rough picture: the way to its forms in quarters of a face, its guide face by face, its forms in 36ths, then one face at a time onto its cube. Answers with what it cost
+  const little = kind => { // desktop: the way to its forms in quarters of a face, its guide face by face, its forms in 36ths, then the copy
     const u = mat.uniforms, n = done[kind]; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
     if (asked[kind] < 6) { ask(kind, bit); bit = bit + 1 & 3; return 3 }
-    if (n < 6) { const g = guides[kind]; u.uReach.value = far1[kind].texture; u.uFace.value = n; u.uRays.value = 0; u.uSize.value = g.width; renderer.setRenderTarget(g, n); renderer.render(quad, eye); done[kind]++; return phone ? 1 : 3 }
-    if (n < ROUGH - 1 || bit < 36) { u.uFace.value = n - 6; u.uRays.value = 1; u.uSize.value = LOW; low.scissorTest = true; low.scissor.set(bit % 6 * BIT, Math.floor(bit / 6) * BIT, BIT, BIT); renderer.setRenderTarget(low, n - 6); renderer.render(quad, eye); if (++bit === 36 && n < ROUGH - 1) { bit = 0; done[kind]++ } return phone ? 1 : 2 }
+    if (n < 6) { const g = guides[kind]; u.uReach.value = far1[kind].texture; u.uFace.value = n; u.uRays.value = 0; u.uSize.value = g.width; renderer.setRenderTarget(g, n); renderer.render(quad, eye); done[kind]++; return 3 }
+    if (n < ROUGH - 1 || bit < 36) { u.uFace.value = n - 6; u.uRays.value = 1; u.uSize.value = LOW; low.scissorTest = true; low.scissor.set(bit % 6 * BIT, Math.floor(bit / 6) * BIT, BIT, BIT); renderer.setRenderTarget(low, n - 6); renderer.render(quad, eye); if (++bit === 36 && n < ROUGH - 1) { bit = 0; done[kind]++ } return 2 }
     const cube = cubes[kind], f = bit - 36; cube.scissorTest = false; u.uFace.value = f; quad.material = copy; cube.texture.generateMipmaps = f === 5; renderer.setRenderTarget(cube, f); renderer.render(quad, eye); quad.material = mat
     if (++bit === 42) { bit = 0; done[kind] = ROUGH } return 3 }
+  // The phone first gets a small picture in every direction. Every rough tile then replaces a piece of this same medium.
+  // Keep the original rough size, the final copy and the guide, but let the listener see and turn before all three are ready.
+  const SKETCH = 48, draftWays = quickOpen ? directions(6) : null, draft = quickOpen ? cubes.map(() => ({
+    sketch: null, low: null, blocks: 0, seeded: 0, tiles: new Uint8Array(draftWays.length / 3), carved: 0, copied: 0, reach: 0, guide: 0, guidedAt: Infinity,
+  })) : null
+  let copying = -1
+  const viewTiles = side => {
+    const count = side * side, seen = new Uint8Array(6 * count), corners = new Float32Array(seen.length * 12)
+    for (let i = 0; i < seen.length; i++) {
+      const at = i % count, face = Math.floor(i / count)
+      for (let j = 0; j < 4; j++) {
+        const v = facing(face, 2 * (at % side + (j & 1)) / side - 1, 2 * (Math.floor(at / side) + (j >> 1)) / side - 1)
+        const l = Math.hypot(...v)
+        for (let k = 0; k < 3; k++) corners[i * 12 + j * 3 + k] = v[k] / l
+      }
+    }
+    return {seen, corners}
+  }
+  const draftView = quickOpen ? viewTiles(6) : null, fullView = quickOpen ? viewTiles(row) : null
+  const right = new THREE.Vector3(), up = new THREE.Vector3(), sides = Array.from({length: 4}, () => new THREE.Vector3())
+  const markView = (camera, {seen, corners}) => {
+    // A portrait view covers much less than the circle through its corners. Include tiles that touch its edges,
+    // plus the lookup's small drift from the eye and the breath of the sea.
+    right.setFromMatrixColumn(camera.matrixWorld, 0).normalize(); up.setFromMatrixColumn(camera.matrixWorld, 1).normalize()
+    const tall = Math.tan(camera.fov * Math.PI / 360), wide = tall * camera.aspect, from = camera.position.length(), pad = .045 + from / (1500 + from)
+    sides[0].copy(toward).multiplyScalar(wide).add(right).normalize(); sides[1].copy(toward).multiplyScalar(wide).sub(right).normalize()
+    sides[2].copy(toward).multiplyScalar(tall).add(up).normalize(); sides[3].copy(toward).multiplyScalar(tall).sub(up).normalize()
+    for (let i = 0; i < seen.length; i++) {
+      let visible = true
+      for (const n of sides) {
+        let reaches = false
+        for (let j = i * 12; j < i * 12 + 12; j += 3) {
+          if (n.x * corners[j] + n.y * corners[j + 1] + n.z * corners[j + 2] >= -pad) { reaches = true; break }
+        }
+        if (!reaches) { visible = false; break }
+      }
+      seen[i] = +visible
+    }
+  }
+  const draftCube = width => new THREE.WebGLCubeRenderTarget(width, {depthBuffer: false, generateMipmaps: false, minFilter: width === LOW ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter})
+  const roughTile = (kind, target, side, index, mips) => {
+    const u = mat.uniforms, at = index % (side * side), face = Math.floor(index / (side * side)), span = target.width / side
+    u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
+    u.uFace.value = face; u.uRays.value = 1; u.uSize.value = target.width
+    target.scissorTest = true; target.scissor.set(at % side * span, Math.floor(at / side) * span, span, span)
+    target.texture.generateMipmaps = mips; renderer.setRenderTarget(target, face); renderer.render(quad, eye)
+  }
+  const copyFace = (source, target, face, distance, mips) => {
+    copy.uniforms.uLow.value = source.texture; copy.uniforms.uTap.value = distance; copy.uniforms.uFace.value = face
+    target.scissorTest = false; target.texture.generateMipmaps = mips
+    quad.material = copy; renderer.setRenderTarget(target, face); renderer.render(quad, eye); quad.material = mat
+  }
+  const publish = (kind, picture) => {
+    own["uFar" + kind].value = picture.texture
+    own.uFarMipOffset.value.setComponent(kind, Math.log2(size / picture.width))
+  }
+  const sketch = (kind, now) => {
+    const d = draft[kind]
+    if (d.blocks < 24) { d.sketch ??= draftCube(SKETCH); roughTile(kind, d.sketch, 2, d.blocks++, false); return 1 }
+    d.low ??= draftCube(LOW)
+    const last = d.seeded === 5
+    copyFace(d.sketch, d.low, d.seeded++, 2 / SKETCH, last)
+    if (last) {
+      publish(kind, d.low); born[kind] = now
+      copy.uniforms.uLow.value = low.texture; d.sketch.dispose(); d.sketch = null
+    }
+    return last ? 3 : 1
+  }
+  const draftTile = (kind, inView) => {
+    const d = draft[kind]; let best = -1, near = -2, remaining = 0
+    if (d.carved === d.tiles.length) return 0
+    for (let i = 0; i < d.tiles.length; i++) if (!d.tiles[i] && (!inView || draftView.seen[i])) {
+      remaining++
+      const x = facesView(draftWays, i); if (x > near) { near = x; best = i }
+    }
+    if (best < 0) return 0
+    d.tiles[best] = 1
+    const mips = ++d.carved % 12 === 0 || (inView && remaining === 1)
+    roughTile(kind, d.low, 6, best, mips)
+    return mips ? 3 : 1
+  }
+  const finishDraft = (kind, now) => {
+    const d = draft[kind]
+    if (d.copied < 6) {
+      const carve = draftTile(kind, false)
+      if (carve) return carve
+      const last = d.copied === 5, cube = cubes[kind]
+      copying = kind
+      copyFace(d.low, cube, d.copied++, tap, last)
+      if (last) {
+        publish(kind, cube); copy.uniforms.uLow.value = low.texture; d.low.dispose(); d.low = null
+        done[kind] = ROUGH; copying = -1
+      }
+      return 3
+    }
+    const u = mat.uniforms; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
+    if (d.reach < 24) { ask(kind, d.reach++ & 3); return 3 }
+    const g = guides[kind], face = d.guide++
+    u.uReach.value = far1[kind].texture; u.uFace.value = face; u.uRays.value = 0; u.uSize.value = g.width
+    renderer.setRenderTarget(g, face); renderer.render(quad, eye)
+    if (d.guide === 6) {
+      d.guidedAt = now
+      u.uReach.value = null; far1[kind].dispose(); far1[kind] = null
+    }
+    return 1
+  }
+  const pending = kind => draft[kind].copied < 6 || draft[kind].guide < 6
   const AGAIN = 3, onward = now => { const {kind, i, fine, only, part} = begun, last = only && part === 3 && now - copied[kind] > AGAIN; if (last) copied[kind] = now; piece(kind, i, fine, last, part); if (++begun.part > 3) begun = null; return fine ? 2 : 1 }
-  const work = (kind, level, edge, now) => { // begin the tile of this medium that is nearest the middle of the view
-    const s = state[kind]; let best = -1, near = edge, left = 0; for (let i = 0; i < all; i++) if (s[i] < level) { const x = ways[i * 3] * toward.x + ways[i * 3 + 1] * toward.y + ways[i * 3 + 2] * toward.z; if (x > edge) left++; if (x > near) { near = x; best = i } }
+  const work = (kind, level, edge, now, mask = null) => { // begin the tile of this medium that is nearest the middle of the view
+    const s = state[kind]; let best = -1, near = edge, left = 0; for (let i = 0; i < all; i++) if (s[i] < level) {
+      const x = facesView(ways, i)
+      if (mask ? mask[i] : x > edge) { left++; if (x > near) { near = x; best = i } }
+    }
     if (best < 0) return 0; begun = {kind, i: best, fine: level === 2, only: left === 1, part: 0}; return onward(now) } // the smaller copies cost more than a tile: only with the last
+  const sharpen = (kind, now) => {
+    const d = draft[kind]
+    if (d.seeded < 6) return sketch(kind, now)
+    if (d.copied < 6) return draftTile(kind, true) || finishDraft(kind, now)
+    return work(kind, 1, -2, now, fullView.seen)
+  }
   const view = camera => { camera.getWorldDirection(toward); return Math.cos(Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .25) }
   // All of this is taken from the pictures, so it is done in small pieces, and only as many in a picture as the card has time for (spare). A piece is
   // no smaller than a strip: the longest ray decides what it costs, and a sixteenth of a tile took the card as long.
-  const tend = (now, camera) => { if (begun) return onward(now); const edge = view(camera), share = shares(), kinds = [0, 1, 2, 3].sort((a, b) => share[b] - share[a]), here = kinds.filter(k => share[k] > .02)
-    const next = kinds.find(k => done[k] < ROUGH); if (raw >= 0 && share[raw] <= .02 && share[next] > .02) { done[raw] = Math.min(6, done[raw]); raw = -1; bit = 0 }
-    const bare = raw >= 0 ? raw : next
-    if (bare !== undefined && (raw >= 0 || !opening || share[bare] > .02)) { raw = bare; const cost = little(bare); if (done[bare] >= ROUGH) { raw = -1; if (born[bare] < 0) born[bare] = now } return cost }
-    if (opening) { // the lens moves on meanwhile and there is always more: enough is as much as was in view when the forms were first there
-      if (quota < 0) { quota = 0; for (const k of here) state[k].forEach((x, i) => { if (x < 1 && ways[i * 3] * toward.x + ways[i * 3 + 1] * toward.y + ways[i * 3 + 2] * toward.z > edge) quota++ }) }
-      if (quota-- <= 0) { opening = false; return 99 } }
+  const tend = (now, edge, share, kinds, here) => { if (begun) return onward(now)
+    if (quickOpen) {
+      const bare = here.find(k => draft[k].seeded < 6)
+      if (bare !== undefined) return sketch(bare, now)
+      for (const k of here) { const cost = draftTile(k, true); if (cost) return cost }
+      if (opening) { opening = false; refining = here.length > 0; return 99 }
+      // A full-size cube and its draft coexist only during the copy. Finish it before starting another.
+      if (copying >= 0) return finishDraft(copying, now)
+      if (refining) {
+        const lead = here[0]
+        if (lead !== undefined) { const cost = sharpen(lead, now); if (cost) return cost }
+        refining = false; return 99
+      }
+      for (const k of here) {
+        if (draft[k].copied < 6) return finishDraft(k, now)
+        const cost = work(k, 1, edge, now); if (cost) return cost
+        if (draft[k].guide < 6) return finishDraft(k, now)
+      }
+      const next = kinds.find(k => draft[k].seeded < 6)
+      if (next !== undefined) return sketch(next, now)
+      const rest = kinds.find(pending)
+      if (rest !== undefined) return finishDraft(rest, now)
+    } else {
+      const next = kinds.find(k => done[k] < ROUGH); if (raw >= 0 && share[raw] <= .02 && share[next] > .02) { done[raw] = Math.min(6, done[raw]); raw = -1; bit = 0 }
+      const bare = raw >= 0 ? raw : next
+      if (bare !== undefined && (raw >= 0 || !opening || share[bare] > .02)) { raw = bare; const cost = little(bare); if (done[bare] >= ROUGH) { raw = -1; if (born[bare] < 0) born[bare] = now } return cost }
+      if (opening) { // the lens moves on meanwhile and there is always more: enough is as much as was in view when the forms were first there
+        if (quota < 0) { quota = 0; for (const k of here) state[k].forEach((x, i) => { if (x < 1 && facesView(ways, i) > edge) quota++ }) }
+        if (quota-- <= 0) { opening = false; return 99 }
+      }
+    }
     for (const [some, level, from] of opening ? [[here, 1, edge]] : phone ? [[here, 1, edge], [here, 2, edge], [kinds, 1, edge], [here, 1, -2]] : [[here, 1, edge], [kinds, 1, edge], [here, 1, -2], [kinds, 1, -2], [here, 2, edge], [here, 2, -2], [kinds, 2, -2]]) for (const k of some) { const cost = work(k, level, from, now); if (cost) return cost }
     if (opening) { opening = false; return 99 } // nothing in view is left
     const old = here.find(k => stale[k] && now - copied[k] > AGAIN); if (old !== undefined) { copied[old] = now; const i = state[old].indexOf(2); piece(old, Math.max(0, i), true, true) } return 99 } // what it cost, a strip that is carved once being 1; 99: nothing left to do
+  const tendFor = (now, camera, earned, balance = 0) => {
+    let left = Math.min(balance + earned, pace.batch)
+    const canReserve = quickOpen && !opening && !refining && earned < 1
+    if (left <= 0 && !canReserve) return left
+    const edge = view(camera), share = shares()
+    // The portal fills the other medium's rows before its room is visible. Keep its forms ready, but sharpen the camera's side first.
+    const u = water.uniforms, p = u.uPlane.value, at = camera.position
+    const other = u.uPlaneOn.value > 0 && (p.x * at.x + p.y * at.y + p.z * at.z + p.w < 0 || (water.portal?.cam === 1 && !water.plane?.active))
+    const priority = quickOpen ? u.uShare.value[+other].toArray() : share
+    const kinds = [0, 1, 2, 3].sort((a, b) => priority[b] - priority[a] || share[b] - share[a]), here = kinds.filter(k => share[k] > .02)
+    const lead = here[0]
+    let reserve = false
+    if (canReserve && lead !== undefined) {
+      reserve = draft[lead].copied < 6
+      if (!reserve && state[lead].includes(0)) {
+        markView(camera, fullView)
+        reserve = fullView.seen.some((seen, i) => seen && state[lead][i] < 1)
+      }
+      // One unit a picture at most when the normal budget falls behind. Larger pieces still borrow from the next picture.
+      if (reserve) left = balance + 1
+    }
+    if (left <= 0) return left
+    const before = renderer.getRenderTarget()
+    if (quickOpen && here.some(k => draft[k].carved < draft[k].tiles.length)) markView(camera, draftView)
+    if (refining) markView(camera, fullView)
+    if (reserve) {
+      const cost = begun ? onward(now) : copying >= 0 ? finishDraft(copying, now) : sharpen(lead, now)
+      renderer.setRenderTarget(before)
+      return left - cost
+    }
+    while (left > 0) { const cost = tend(now, edge, share, kinds, here); left = cost === 99 ? 0 : left - cost }
+    renderer.setRenderTarget(before)
+    return left
+  }
   // What the song asks of the far: x the long climb to a release and the slow settling after it, y the singing, z the low notes
   // now. All of it eased over seconds: something this large never throbs.
   let owing = 0 // a strip that took the last fraction of a picture borrows the rest from the next
   const word = {}, over = (key, from, length) => { let sum = 0, all = 0; for (let i = 0; i < 24; i++) { const x = (i + .5) / 24, w = x * (1 - x) * (1 - x); sum += w * Math.max(0, water.pulse.at(from + x * length, word)[key]); all += w } return sum / all }
-  let last = 0, hush = 0, opening = false
+  let last = 0, hush = 0, opening = false, refining = false
   const listen = t => {
     hush += ((water.stage?.focus === "wonder" ? 1 : 0) - hush) * (1 - Math.exp(-Math.max(0, t - last) / 1.2)); last = t // a wonder on stage: the distance stands a step darker
     let climb = 0; for (const c of water.cues ?? []) climb = Math.max(climb, c.size * (t < c.t ? THREE.MathUtils.smootherstep(t, c.t - 13, c.t) : 1 - THREE.MathUtils.smootherstep(t, c.t + .5, c.t + 11)))
@@ -127,24 +310,32 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     for (let i = 0; i < LAGS; i++) low[i] = 1 - Math.exp(-2.4 * over("mass", i * .4, 1))
   }
   return {
-    uniforms: {...water.uniforms, ...own}, glsl: `#define FAR_FINE ${phone ? 0 : 1}\n#define RIM 1.6\n#define SOFT ${phone ? "3.5" : "4.5"}\n#define LAGS ${LAGS}\n#define BEATS ${BEATS}\n#define RING .7\n#define GUIDE ${phone ? .026 : .013}\n` + GRAIN + farGLSL,
+    uniforms: {...water.uniforms, ...own}, glsl: `#define FAR_FINE ${phone ? 0 : 1}\n#define FAR_QUICK_OPEN ${+quickOpen}\n#define RIM 1.6\n#define SOFT ${phone ? "3.5" : "4.5"}\n#define LAGS ${LAGS}\n#define BEATS ${BEATS}\n#define RING .7\n#define GUIDE ${phone ? .026 : .013}\n` + GRAIN + farGLSL,
     /** A page opens: until what is in view is carved, the pictures carve nothing else. */
     wait() { opening = true },
     get opening() { return opening },
+    get refining() { return refining },
     /** alone: nobody draws meanwhile, so nothing has to be left for a picture, and the pieces are done here. */
     *open(camera, alone) {
       if (first >= 0 || !patient) return
       plan(); first = 1; steps = 1; opening = true
-      while (opening) { if (alone) { const before = renderer.getRenderTarget(); for (let left = pace.batch; left > 0;) left -= tend(last, camera); renderer.setRenderTarget(before) } yield }
+      while (opening) { if (alone) tendFor(last, camera, pace.batch); yield }
     },
     // Before each picture, with the scene's own time.
     // For a patient sea, what the card has time for in each picture: a slow device must not owe more work the slower it is.
     draw(t, camera) {
       const owed = Math.ceil(t * 60) + 1
-      if (patient && first >= 0) { const before = renderer.getRenderTarget(); owing = Math.min(owing + pace.strips(opening), pace.batch); while (owing > 0) { const cost = tend(t, camera); owing = cost === 99 ? 0 : owing - cost } renderer.setRenderTarget(before) } else if (patient) { /* open() has not begun */ } else if (steps < owed && done.some(n => n < total)) { const before = renderer.getRenderTarget(); while (steps < owed && done.some(n => n < total)) carve(steps++ / 60); renderer.setRenderTarget(before) }
+      if (patient && first >= 0) owing = tendFor(t, camera, pace.strips(opening || refining), owing)
+      else if (!patient && steps < owed && done.some(n => n < total)) { const before = renderer.getRenderTarget(); while (steps < owed && done.some(n => n < total)) carve(steps++ / 60); renderer.setRenderTarget(before) }
+      if (quickOpen) draft.forEach((d, i) => own.uGuideLight.value.setComponent(i, THREE.MathUtils.smoothstep(t - d.guidedAt, 0, .8)))
       listen(t); born.forEach((b, i) => ready.setComponent(i, b < 0 ? -1 : b < .02 ? t - b + (phone ? 1 : 1.5) : Math.min((t - b) * 4, t - b + 1.3))) // seconds of light
     },
-    dispose() { opening = false; /* whoever waits for open() is let go */ mat.dispose(); copy.dispose(); low.dispose(); quad.geometry.dispose(); noise.dispose(); for (const c of [...cubes, ...guides, ...far1]) c.dispose() },
+    dispose() {
+      opening = refining = false // whoever waits for the visible picture is let go
+      mat.dispose(); copy.dispose(); low.dispose(); quad.geometry.dispose(); noise.dispose()
+      for (const c of [...cubes, ...guides, ...far1]) c?.dispose()
+      for (const d of draft ?? []) { d.sketch?.dispose(); d.low?.dispose() }
+    },
   }
 }
 const LAGS = 14
@@ -170,7 +361,7 @@ float nightRun(vec3 q){return dot(cos(q*.71+.9),sin(q.zxy*.71+.3))+.95*dot(q,vec
 float whiteG(vec3 p){vec3 s=uFarSeed,q=TURN*p*2.7+.55*sin(p.yzx*.9+s)+s; return cos(q.x)+cos(q.y)+cos(q.z)+.38+.30*sin(p.x*.7+s.y)*sin(p.y*.8+s.z);}
 vec3 goldQ(vec3 p){vec3 s=uFarSeed; return TURN*p*1.15+.70*sin(p.yzx*1.05+s)+.16*sin(p.zxy*2.9+s.yzx)+s;}
 float goldL(vec3 p){vec3 q=goldQ(p); return 1.75*(sin(q.x)*cos(q.y)+sin(q.y)*cos(q.z)+sin(q.z)*cos(q.x))+.6*sin(dot(q,vec3(.5,.3,-.4)));}
-float along,rimAt; vec3 zAt; // for the skin: the hem or hole nearest, and where on its shell a point lies
+float along,rimAt,nightHem; vec3 zAt; // for the skin: the hem or hole nearest, and where on its shell a point lies
 float holes(vec3 z){return sin(z.x*3.1+1.3*sin(z.z*2.1))+sin(z.y*3.4+1.1*sin(z.x*1.7+1.))+sin(z.z*2.9+1.2*sin(z.y*2.3+2.));}
 float waves(vec3 p){return dot(sin(p.yzx+1.3*sin(p.zxy*.83)),vec3(1.));}
 float inner; // which side of its shell the last point asked about lies on, 1 = the lit inside
@@ -202,7 +393,7 @@ float field(vec3 p){
     vec3 q=nightQ(p); float g=dot(sin(q),cos(q.yzx)),run=nightRun(q);
     float u=run*9.+.8*sin(g*2.3+q.x),big=sin(u),mid=sin(u*3.1+big*.9)*smoothstep(6.,3.2,length(p)),f=(.16+.12*open-abs(g+.30+.17*big+.045*mid))*.27;
     if(f<-.10)return f;
-    float hem=(open+.015+.022*waves(q*3.1)+.05*big+.018*mid)*.55;
+    float hem=(open+.015+.022*waves(q*3.1)+.05*big+.018*mid)*.55; nightHem=hem;
     float win=(1.62-holes(q*.62))*.10; hem=min(hem,win); rimAt=hem; return min(f,hem);
   }
   if(uKind==1){
@@ -264,14 +455,16 @@ vec4 march(vec2 v){
     }
     if(f>0.){ // settle exactly on the surface, or a sheet shades itself in specks
       float out_=was,in_=t; for(int k=0;k<6;k++){float mid=.5*(out_+in_); if(shape(rd*mid)>0.)in_=mid; else out_=mid;}
-      t=in_; p=rd*t; f=shape(p); float deep=inner,rimHere=rimAt,h=.005; vec3 n=f-vec3(shape(p+vec3(h,0.,0.)),shape(p+vec3(0.,h,0.)),shape(p+vec3(0.,0.,h))); n/=max(length(n),1e-6); if(dot(n,rd)>0.)n-=rd*dot(n,rd)*1.05;
+      t=in_; p=rd*t; f=shape(p); float deep=inner,rimHere=rimAt,hemHere=uKind==0?nightHem:0.,h=.005; vec3 n=f-vec3(shape(p+vec3(h,0.,0.)),shape(p+vec3(0.,h,0.)),shape(p+vec3(0.,0.,h))); n/=max(length(n),1e-6); if(dot(n,rd)>0.)n-=rd*dot(n,rd)*1.05;
       vec3 q=p+n*.016; float g=clamp((f-shape(p+L*.022))/.022*1.1+.12,0.,1.),shade=0.,far=.035;
       for(int k=0;k<6;k++){ shade+=body(q+L*far)*(.35+.25*float(k)); far*=1.75; }
       float lit=g*exp(-shade*1.5),fill=(.18+.82*exp(-body(q+M*.05)*.9-body(q+M*.16)*1.1))*(.45+.55*clamp((f-shape(p+M*.03))/.03+.5,0.,1.));
       rimAt=rimHere; vec2 k=skin(p,n,t*2./uSize); float through_=exp(-max(rimHere,0.)*16.); // light sinks into what is thin
       float glow=k.y+(uKind==3?deep*.95:uKind==2?deep*.10:0.),dim=exp(-(t-1.9)*(uKind==0?.55:uKind==3?.055:.38));
       if(uKind==3)return vec4(dim*lit*k.x,dim*(fill*(.45+.55*k.x)+.22*through_+.35*deep),exp(-(t-1.9)*.035)*glow,exp(-max(t-3.,0.)*.052)); // the height is far deeper than the others
-      return vec4(dim*lit*k.x,dim*(fill*(.45+.55*k.x)+.22*through_),exp(-(t-1.9)*.17-.16*max(t-3.8,0.))*glow,exp(-max(t-4.2,0.)*.20));
+      // The cut through a night fold is a thin fringe. Its light can reach past the opaque part without a hard silhouette.
+      float solid=uKind==0?smoothstep(-.002,.027,hemHere):1.;
+      return vec4(dim*lit*k.x,dim*(fill*(.45+.55*k.x)+.22*through_),exp(-(t-1.9)*.17-.16*max(t-3.8,0.))*glow,exp(-max(t-4.2,0.)*.20))*vec4(vec3(sqrt(solid)),solid);
     }
     was2=was; was=t; f2=f1; f1=f; t+=(uKind==3?clamp(-f*.76,.003+.0016*t,1.6):clamp(-f*.8,(.004+.0035*t+.004*max(t-5.,0.))*mix(.5,1.,smoothstep(2.3,2.8,t)),.13+.03*max(t-5.,0.)))*(.75+.5*fract(own+.618*float(i))); if(t>(uKind==3?32.:10.5))break;
   }
@@ -304,12 +497,34 @@ void main(){ // several rays for each point of the picture, so that every edge i
 }`
 
 const farGLSL = /* glsl */`
-uniform samplerCube uFar0,uFar1,uFar2,uFar3; uniform highp samplerCube uGuide0,uGuide1,uGuide2,uGuide3; uniform vec4 uFarReady,uFarSong; uniform float uFarBurst; uniform float uFarLow[LAGS],uFarBeat[BEATS];
+uniform samplerCube uFar0,uFar1,uFar2,uFar3; uniform highp samplerCube uGuide0,uGuide1,uGuide2,uGuide3; uniform vec4 uFarReady,uFarSong,uGuideLight,uFarMipOffset; uniform float uFarBurst; uniform float uFarLow[LAGS],uFarBeat[BEATS];
 float beatPast(float late){late=clamp(late/.1+2.5,0.,float(BEATS)-1.01); int i=int(late); return mix(uFarBeat[i],uFarBeat[i+1],fract(late));}
 float lowPast(float late){late=clamp(late/.4,0.,float(LAGS)-1.01); int i=int(late); return mix(uFarLow[i],uFarLow[i+1],smoothstep(0.,1.,fract(late)));}
 // Read softly, between its points, or its small squares show at every edge.
-vec4 guideAt(samplerCube G,vec3 v,float wide){vec3 a=normalize(cross(v,vec3(.31,.83,.46))),b=cross(v,a); a*=GUIDE*wide;b*=GUIDE*wide; return .25*(textureLod(G,v+a+.4*b,0.)+textureLod(G,v-.4*a+b,0.)+textureLod(G,v-a-.4*b,0.)+textureLod(G,v+.4*a-b,0.));}
-vec4 soft(samplerCube F,vec3 v){vec3 a=normalize(cross(v,vec3(.31,.83,.46)))*.012,b=cross(normalize(v),a); return .25*(textureLod(F,v+a+.4*b,SOFT)+textureLod(F,v-.4*a+b,SOFT)+textureLod(F,v-a-.4*b,SOFT)+textureLod(F,v+.4*a-b,SOFT));}
+vec4 guideAt(samplerCube G,vec3 v,float ready){
+#if FAR_QUICK_OPEN
+  if(ready<=0.)return vec4(0.);
+#else
+  ready=1.;
+#endif
+  vec3 a=normalize(cross(v,vec3(.31,.83,.46))),b=cross(v,a); a*=GUIDE;b*=GUIDE;
+  return .25*(textureLod(G,v+a+.4*b,0.)+textureLod(G,v-.4*a+b,0.)+textureLod(G,v-a-.4*b,0.)+textureLod(G,v+.4*a-b,0.))*ready;
+}
+// The soft lookups cover the same angle in the rough picture and the full one.
+float farMip(float mip,int kind){
+#if FAR_QUICK_OPEN
+  if(uFarMipOffset[kind]>0.)return max(1.,mip-uFarMipOffset[kind]);
+#endif
+  return mip;
+}
+vec4 soft(samplerCube F,vec3 v,float mip){vec3 a=normalize(cross(v,vec3(.31,.83,.46)))*.012,b=cross(normalize(v),a); return .25*(textureLod(F,v+a+.4*b,mip)+textureLod(F,v-.4*a+b,mip)+textureLod(F,v-a-.4*b,mip)+textureLod(F,v+.4*a-b,mip));}
+vec4 formsAt(samplerCube F,vec3 v,vec3 dx,vec3 dy,int kind){
+#if FAR_QUICK_OPEN
+  // The rough rays used to be softened by the copy to the full cube. While reading them directly, start one mip softer.
+  if(uFarMipOffset[kind]>0.)return textureLod(F,v,1.);
+#endif
+  return textureGrad(F,v,dx,dy);
+}
 vec3 follow(vec3 v,vec3 go,float by){go*=by; return normalize(v-go*(.22/(.22+length(go))));}
 // The far is lit by the medium its view ray ends up in, so the painting changes hands smoothly as the camera passes a plane.
 int farSide=0; float farOver=0.; vec4 farMix;
@@ -349,16 +564,20 @@ vec3 seaFar(vec3 rd){
   vec3 dx=dFdx(v),dy=dFdy(v); vec4 own=farMix*farMix; own*=own; own/=own.x+own.y+own.z+own.w; vec4 m=vec4(0.),g,o; float beam=0.,lamp=0.; vec4 rings=vec4(0.); // where two media meet, one form gives way to the other
   // Light finds the far: it spreads from the star, and forms stand dark against it a moment before they are lit.
   float from=acos(clamp(toward,-1.,1.))+.55*(n3(v*2.3+9.)-.5); vec4 cover=smoothstep(-.15,.75,uFarReady*1.9-from),shine=smoothstep(.05,1.5,uFarReady*1.9-from); cover*=step(0.,uFarReady); shine*=cover;
-#define FAR(k,F,LIT) if(own[k]*cover[k]>.004){o=vec4(vec3(shine[k]),cover[k])*textureGrad(F,g.xyz,dx,dy); form[k]=o; if(shared){vec4 l=soft(F,g.xyz)+dither; own[k]*=exp(4.5*(l.r+.5*l.b+.5*o.a));} lift[k]=LIT; path[k]=g.w;} else own[k]*=1.;
+#if FAR_QUICK_OPEN
+  // There is already a shape in every direction while the light finds the crests.
+  vec4 dim=smoothstep(0.,.8,uFarReady); cover=max(cover,.28*dim); shine=max(shine,.22*dim);
+#endif
+#define FAR(k,F,LIT) if(own[k]*cover[k]>.004){o=vec4(vec3(shine[k]),cover[k])*formsAt(F,g.xyz,dx,dy,k); form[k]=o; if(shared){vec4 l=soft(F,g.xyz,farMip(SOFT,k))+dither; own[k]*=exp(4.5*(l.r+.5*l.b+.5*o.a));} lift[k]=LIT; path[k]=g.w;} else own[k]*=1.;
   float dither=(h3(vec3(floor(gl_FragCoord.xy),3.)).x-.5)*.005,spill=0.,inside=0.; bool shared=max(max(own.x,own.y),max(own.z,own.w))<.985; mat4 form=mat4(0.); vec4 lift=vec4(0.),path=vec4(0.);
-  if(own.x>.01){g=guideAt(uGuide0,v,1.); float w=g.w; g.xyz=follow(v,g.xyz,uFarSong.x*(.14+.34*sin(w*1.1+uFarSeed.x))+.07*sin(w*.8+uTime*.13)); FAR(0,uFar0,1.+(.18+.42*uFarSong.x)*sin(w*2.1-uTime*.42)) rings.x=.5*beatPast(.6*abs(w)+1.2*(1.+v.y));}
-  if(own.y>.01){g=guideAt(uGuide1,v,1.); float w=g.w; g.xyz=follow(v,g.xyz,.95*uFarSong.y+.08*sin(uTime*.17-w)); spill=1.-textureLod(uFar1,g.xyz,5.).a; inside=1.-textureLod(uFar1,g.xyz,3.5).a; FAR(1,uFar1,1.+.16*uFarSong.y*sin(w*2.-uTime*.5))
+  if(own.x>.01){g=guideAt(uGuide0,v,uGuideLight.x); float w=g.w; g.xyz=follow(v,g.xyz,uFarSong.x*(.14+.34*sin(w*1.1+uFarSeed.x))+.07*sin(w*.8+uTime*.13)); FAR(0,uFar0,1.+(.18+.42*uFarSong.x)*sin(w*2.1-uTime*.42)) rings.x=.5*beatPast(.6*abs(w)+1.2*(1.+v.y));}
+  if(own.y>.01){g=guideAt(uGuide1,v,uGuideLight.y); float w=g.w; g.xyz=follow(v,g.xyz,.95*uFarSong.y+.08*sin(uTime*.17-w)); spill=1.-textureLod(uFar1,g.xyz,farMip(5.,1)).a; inside=1.-textureLod(uFar1,g.xyz,farMip(3.5,1)).a; FAR(1,uFar1,1.+.16*uFarSong.y*sin(w*2.-uTime*.5))
 #if !FAR_FINE
-  if(own.y*cover.y>.004){vec4 r=vec4(vec3(shine.y),cover.y)*textureLod(uFar1,g.xyz,RIM); vec4 e=abs(o-r); r.b=o.b; form[1]=mix(o,r,smoothstep(.03,.14,max(max(e.x,e.y),e.w)));} // a rim of light shows the grid of a small painting: there, and only there, it is read soft. The veins stay fine
+  if(own.y*cover.y>.004){vec4 r=vec4(vec3(shine.y),cover.y)*textureLod(uFar1,g.xyz,farMip(RIM,1)); vec4 e=abs(o-r); r.b=o.b; form[1]=mix(o,r,smoothstep(.03,.14,max(max(e.x,e.y),e.w)));} // a rim of light shows the grid of a small painting: there, and only there, it is read soft. The veins stay fine
 #endif
   }
-  if(own.z>.01){g=guideAt(uGuide2,v,1.); float w=g.w; g.xyz=follow(v,g.xyz,.16*sin(uTime*.12-w*2.)+.62*uFarSong.x); float up=smoothstep(.12,-.12,w+1.05-2.3*uFarSong.x); lamp=up; rings.z=.55*beatPast(1.4*abs(w)+1.5*(1.+v.y)); FAR(2,uFar2,.82+.42*up)} // walls this wide would flash if they took it: only their veins do
-  if(own.w>.01){g=guideAt(uGuide3,v,1.); float past=lowPast(2.4+1.1*g.w); g.xyz=follow(v,g.xyz,.085*past-.015); rings.w=beatPast(1.15*(g.w+1.25)); FAR(3,uFar3,(.80+.80*past)*(1.+RING*rings.w))} // each beat climbs the towers, tier by tier
+  if(own.z>.01){g=guideAt(uGuide2,v,uGuideLight.z); float w=g.w; g.xyz=follow(v,g.xyz,.16*sin(uTime*.12-w*2.)+.62*uFarSong.x); float up=smoothstep(.12,-.12,w+1.05-2.3*uFarSong.x); lamp=up; rings.z=.55*beatPast(1.4*abs(w)+1.5*(1.+v.y)); FAR(2,uFar2,.82+.42*up)} // walls this wide would flash if they took it: only their veins do
+  if(own.w>.01){g=guideAt(uGuide3,v,uGuideLight.w); float past=lowPast(2.4+1.1*g.w); g.xyz=follow(v,g.xyz,.085*past-.015); rings.w=beatPast(1.15*(g.w+1.25)); FAR(3,uFar3,(.80+.80*past)*(1.+RING*rings.w))} // each beat climbs the towers, tier by tier
   // Where two media meet, whichever form is brighter there stands in front, so the border is made of whole crests and hems, not of blur.
   own/=max(max(own.x,own.y),max(own.z,own.w)); own=smoothstep(.42,1.,own); /* against the strongest, which stays 1 */ own/=own.x+own.y+own.z+own.w; m=form*own; beam=dot(lift,own); farMix=mix(farMix,own,m.a);
   m.rgb*=m.rgb; m*=how.x;

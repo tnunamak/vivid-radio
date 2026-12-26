@@ -59,7 +59,8 @@ void main(){
   }
   function before(r, to) {
     const {plan} = pass, world = gate.uniforms.uWorld.value; put = []
-    if (!plan.on) { if (u.uShadeOn) u.uShadeOn.value = 1; if (water.plane?.active) return; u.uPlaneOn.value = 0; speak(0); post.grade.uPale.value = water.medium.pale = u.uPale.value; return }
+    // The background must stay in the picture until the opening's own picture can replace it.
+    if (!plan.on || !quad.layers.test(camera.layers)) { if (u.uShadeOn) u.uShadeOn.value = 1; if (water.plane?.active) return; u.uPlaneOn.value = 0; speak(0); post.grade.uPale.value = water.medium.pale = u.uPale.value; return }
     const others = scene.children.filter(o => o !== object && !o.userData.lead && !o.isLight), leads = scene.children.filter(o => o.userData.lead)
     if (world < .5 || plan.look) {
       const was = leads.map(o => o.visible), box = world > .5 ? bounds() : null
