@@ -22,6 +22,10 @@ export function inMoon(s, b) {
   return Math.hypot(wrap(b.x - s.moon), b.y - altitude(s)) <= K.radius;
 }
 
+export function drawnToBid(s) {
+  return !s.grip && !!s.contest?.goal && !s.contest.goal.free;
+}
+
 // A rival telegraphs a future meeting. That wrist is a real choice
 // from the first glint, even if it is still beyond the usual preview.
 export function horizon(s, b) {
@@ -111,6 +115,8 @@ function together(s, b, p, grip) {
 
 export function course(s, b, actor = s) {
   const p = s.bodies[actor.id ?? 0];
-  if (together(s, b, p, actor.grip)) return "moon";
+  // Don't promise a straight flight for Red while the moon is bending it.
+  const drawn = actor === s && drawnToBid(s) && approach(p, b) !== 0;
+  if (!drawn && together(s, b, p, actor.grip)) return "moon";
   return b.vy >= p.vy && b.vy > 0 ? "rise" : "fall";
 }

@@ -4,7 +4,7 @@ import { Math } from "../../kit/maths.mjs";
 import { random, clamp } from "../../kit/run.mjs";
 import { handOf, remember, stroke, patient } from "./hands.mjs";
 import { recordings } from "./house.mjs";
-import { K, wrap, approach, inMoon, course, canMeet, horizon, onLeft, altitude } from "./meeting.mjs";
+import { K, wrap, approach, inMoon, course, canMeet, horizon, onLeft, altitude, drawnToBid } from "./meeting.mjs";
 import { bySpeed, crossings, nextStroke } from "./rival.mjs";
 import { bid, interrupted, move, strokeFor } from "./climbers.mjs";
 
@@ -95,6 +95,7 @@ export function start(seed = 1, { level = 1, gold, shared = !!level && gold == n
   // Before the ladder, the seed alone picked Gold. Keep the original
   // shape of that match too, since its recorded mark includes every field.
   if (level) s.level = level;
+  if (shared && shared !== 1) s.saves = true;
   if (shared) return together(s);
   const tide = gold ?? (level ? bySpeed[level - 1] : random(seed ^ 439781).pick(crossings));
   s.rival = { sea: ocean(tide), next: 0, move: null, companion: 1 };
@@ -126,6 +127,15 @@ function waiting(s, id) {
 // can pass up a nearer wrist. An empty palm meets the first one by.
 function offers(s) {
   const p = s.bodies[0];
+  const t = s.contest;
+  if (drawnToBid(s)) {
+    // The tide can carry Red through the disc on the way out to the
+    // wrists. Remember the chosen side. Only catch outside the light.
+    const reach = s.finger?.aim === t.by;
+    s.focus = reach ? t.by : t.id;
+    s.other = reach ? t.id : t.by;
+    return;
+  }
   if (inMoon(s, p)) { s.focus = s.other = null; return; }
   let left = null, right = null, l = Infinity, r = Infinity;
   const reaching = s.finger && !s.finger.spent && !tucked(s.finger);
@@ -155,7 +165,7 @@ function offers(s) {
   s.focus = l < r ? left : right;
   s.other = l < r ? right : left;
   if (s.finger?.aim && s.finger.aim !== s.focus) delete s.finger.aim;
-  if (s.contest) s.contest.other = s.contest.left ? right : left;
+  if (s.contest && !s.contest.goal) s.contest.other = s.contest.left ? right : left;
 }
 function catchHand(s) {
   const id = s.focus;
@@ -205,6 +215,7 @@ function touch(s, [letter, x, y]) {
   if (letter === "d" && !s.finger) {
     s.awake = true;
     s.finger = { x, y, sx: x, sy: y, spent: false, flying: false };
+    if (s.contest?.goal) offers(s);
     if (s.crew && s.focus == null) s.finger.open = true;
     if (Math.abs(x - 200) > 12) point(s, x < 200);
     catchHand(s);
@@ -218,6 +229,12 @@ function touch(s, [letter, x, y]) {
       f.open = false; f.sx = x; f.sy = y;
     }
   } else if (letter === "u" || letter === "c") {
+    // Abandoning a reach or throwing a partner keeps our own flight.
+    // A loose hand can still go with the tide and make the save.
+    const t = s.contest;
+    if (t?.goal && letter === "u" && (s.finger?.aim === t.id || s.finger?.aim === t.by || s.grip?.pull > .65)) {
+      t.goal.free = true;
+    }
     letGo(s, letter === "u" ? "you" : "cancel");
     s.finger = null;
   }
@@ -292,10 +309,10 @@ function reach(p, b) {
   p.vx += x * radial; p.vy += y * radial;
   b.vx -= x * radial; b.vy -= y * radial;
 }
-function fly(b) {
-  b.x += b.vx * K.step;
-  b.y += (b.vy - K.gravity * K.step / 2) * K.step;
-  b.vy -= K.gravity * K.step;
+function fly(b, dt = K.step) {
+  b.x += b.vx * dt;
+  b.y += (b.vy - K.gravity * dt / 2) * dt;
+  b.vy -= K.gravity * dt;
 }
 
 // What a straight pull would do if we took this racer's wrist. Rehearse
@@ -305,6 +322,7 @@ export function throwPath(s, rival) {
   if (s.grip || !rival.badge || rival.link != null || s.over) return null;
   const red = { ...s.bodies[0] }, other = { ...rival };
   const eta = approach(red, other, horizon(s, other));
+  if (drawnToBid(s) && eta !== 0) return null;
   if (!canMeet(s, red, other, eta)) return null;
   const delay = Math.ceil(eta / K.step);
   for (let i = 0; i < delay; i++) {
@@ -395,10 +413,59 @@ function climb(s, r) {
   if (action === "sail") sail(r, p);
 }
 
+// Rehearse a real arrival. The two incoming flights slow in the moon's
+// pull. After contact the wrists have the same speed and stroke as usual.
+function finalReach(s, r) {
+  if (r.plan.since !== s.tick || s.contest || s.escape || s.level === 1 && s.catches < 3) return;
+  const p = { ...s.bodies[r.id] }, b = { ...s.bodies[r.plan.id] };
+  if (!b.id || b.badge || b.link != null || b.wait > s.tick || p.link != null) return;
+  const toMeet = r.plan.at - s.tick;
+  if (toMeet <= 0 || !canMeet(s, p, b, toMeet * K.step)) return;
+  const duration = 168, at = s.tick + duration;
+  fly(p, toMeet * K.step); fly(b, toMeet * K.step);
+  const trial = { ...s, tick: at, bodies: s.bodies.slice(), events: [] };
+  trial.bodies[p.id] = p; trial.bodies[b.id] = b;
+  if (inMoon(trial, p) || inMoon(trial, b)) return;
+  const pair = { id: r.id, grip: clasp(b.id), finger: { x: 0, y: 0, sx: 0, sy: 0 } };
+  if (course(trial, b, pair) !== "moon") return;
+  const x = wrap(b.x - p.x), y = (p.y + b.y) / 2;
+  // A lone diver can't catch inside the disc. Stay just outside, even
+  // when the two wrists meet on opposite edges of the rim.
+  const dx = wrap(p.x + x / 2 - s.moon), dy = y - altitude(trial);
+  const scale = Math.max(1, (K.radius + .46) / Math.hypot(dx, dy));
+  const goal = { x: wrap(s.moon + dx * scale), y: altitude(trial) + dy * scale, pace: toMeet / duration };
+  for (let i = 1; i < 160; i++) {
+    trial.tick++;
+    swing(trial, p, b, pair);
+    if (!pair.grip) return;
+    fly(p); fly(b); reach(p, b);
+    if (p.y <= 0 || b.y <= 0) return;
+    if (!inMoon(trial, p) || !inMoon(trial, b)) continue;
+    r.plan.at = at;
+    s.contest = { by: r.id, id: b.id, other: r.id, since: s.tick, at, left: x < 0, goal };
+    s.events.push({ kind: "challenge", by: r.id, id: b.id, goal: true });
+    return;
+  }
+}
+
+// Keep a pair's own flight if the player stays with their partner.
+// On letting go the tide carries Red toward the meeting of the two
+// hands. It can't make the catch or choose a side for the player.
+function tide(s, p) {
+  const { goal, at } = s.contest;
+  // Acceleration along the cubic that arrives with no speed left.
+  // Cap it so a late release cannot make up an arbitrary distance.
+  const time = Math.max(.13, (at - s.tick + 1) * K.step);
+  const draw = (d, v) => clamp((6 * d / time - 4 * v) / time, -175, 175);
+  p.vx += K.step * draw(wrap(goal.x - p.x), p.vx);
+  p.vy += K.step * (K.gravity + draw(goal.y - p.y, p.vy));
+}
+
 function take(s, r, first, second) {
+  if (s.saves) finalReach(s, r);
   const b = bid(s, r, first, second);
   if (!b) {
-    if (s.contest?.by === r.id && s.contest.since === s.tick) offers(s);
+    if (!s.grip && s.contest?.by === r.id && s.contest.since === s.tick) offers(s);
     return;
   }
   const p = s.bodies[r.id];
@@ -418,9 +485,14 @@ export function step(s, due = []) {
   if (!s.awake) return;
   const p = s.bodies[0];
   if (s.grip) swing(s, p, s.bodies[s.grip.id]);
+  else if (drawnToBid(s)) tide(s, p);
   else sail(s, p);
   if (s.crew) for (const r of s.crew) climb(s, r);
-  for (const b of s.bodies) fly(b);
+  const t = s.contest;
+  for (const b of s.bodies) {
+    if (t?.goal && (b.id === t.id || b.id === t.by)) fly(b, t.goal.pace * K.step);
+    else fly(b);
+  }
   if (s.grip) reach(p, s.bodies[s.grip.id]);
   if (s.crew) for (const r of s.crew) if (r.grip) reach(s.bodies[r.id], s.bodies[r.grip.id]);
   for (const b of s.bodies) sea(s, b);

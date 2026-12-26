@@ -19,7 +19,7 @@ export const GAMES = {
   },
   takeme: {
     name: "Take Me With You", folder: "take-me-with-you", load: () => import("./take-me-with-you/rules.mjs"),
-    tune: ({ s }) => s.crew ? { level: s.level, shared: 1 } : s.level ? { level: s.level, gold: s.rival.sea.seed } : {},
+    tune: ({ s }) => s.crew ? { level: s.level, shared: s.saves ? 2 : 1 } : s.level ? { level: s.level, gold: s.rival.sea.seed } : {},
     says: ({ level, shared } = {}) => shared ? "in race " + level : level ? "against Gold " + level : "with house hands",
     begin({ start, step }, seed, { level = 0, gold, shared = 0 } = {}) { const s = start(seed, { level, gold, shared }); return { s, step: due => step(s, due.splice(0)) }; },
   },
