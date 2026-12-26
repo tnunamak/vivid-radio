@@ -203,13 +203,13 @@ function wetSkin(geometry, vertexShader, u) {
 }
 
 function model(red, i) {
-  const body = new T.Group(), flesh = skin();
-  const uniforms = { scarlet: { value: +red }, dye: { value: coats[i] } };
+  const body = new T.Group(), hide = skin();
+  const uniforms = { scarlet: { value: +red }, dye: { value: coats[i] } }, flesh = { value: +red };
   for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush", "edge", "outline", "loaded"]) uniforms[name] = { value: 0 };
-  body.add(new T.Mesh(flesh, new T.ShaderMaterial({
-    uniforms: { ...uniforms, border: { value: 0 } }, vertexShader: bodyVertex, fragmentShader: bodyPaint,
+  body.add(new T.Mesh(hide, new T.ShaderMaterial({
+    uniforms: { ...uniforms, scarlet: flesh, border: { value: 0 } }, vertexShader: bodyVertex, fragmentShader: bodyPaint,
   })));
-  body.add(new T.Mesh(flesh, new T.ShaderMaterial({
+  body.add(new T.Mesh(hide, new T.ShaderMaterial({
     side: T.BackSide, uniforms: { ...uniforms, border: uniforms.outline }, vertexShader: bodyVertex,
     fragmentShader: `
       uniform float edge;
@@ -227,8 +227,8 @@ function model(red, i) {
   body.add(fins);
   const mirror = new T.Group();
   mirror.matrixAutoUpdate = false;
-  mirror.add(wetSkin(flesh,bodyVertex,uniforms),wetSkin(fins.geometry,finVertex,uniforms));
-  return { body, mirror, uniforms };
+  mirror.add(wetSkin(hide,bodyVertex,uniforms),wetSkin(fins.geometry,finVertex,uniforms));
+  return { body, mirror, uniforms, flesh };
 }
 
 function heading(f) {
@@ -245,12 +245,14 @@ const GLANCE = { from: 170, ticks: 130 };
 
 export function flier(i) {
   const red = i !== 0;
-  const { body, mirror, uniforms: u } = model(red, i);
+  const { body, mirror, uniforms: u, flesh } = model(red, i);
   const root = new T.Group(), frame = new T.Group();
   const nose = new T.Vector3(), centre = new T.Vector3();
   root.add(frame); frame.add(body);
   let bearing, spread, lean, tension, size, fold, hit, crowd, calm, glance;
   return { root, mirror,
+    // Another dye on the fins, and a little of it on the body.
+    wear(dye, fin, share) { u.dye.value = dye; u.scarlet.value = fin; flesh.value = share; },
     reset(f, level = 1, count = 2) {
       crowd = count > 2;
       size = !red ? 1 : crowd ? .635 : .84;

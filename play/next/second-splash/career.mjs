@@ -1,0 +1,134 @@
+import { feats, looks, saved, season } from "../../kit/progress.mjs";
+import { STEP } from "../../kit/run.mjs";
+import { breaks } from "./shoal.mjs";
+import { names } from "./crew.mjs";
+
+// The career of Second Splash, put together from the pieces in
+// kit/progress.mjs: five rivals to a season, feats, what a fish can wear,
+// and the skills that have been learnt. It reads a race and never changes it.
+export const RIVALS = names.slice(1), SEASON = RIVALS.length;
+const TIDES = ["First Tide", "Spring Tide", "High Tide", "Storm Tide", "King Tide"];
+export const tide = c => TIDES[Math.min(c.season, TIDES.length) - 1] + (c.season > TIDES.length ? " " + (c.season - TIDES.length + 1) : "");
+
+// from: the smallest race it can happen in.
+export const FEATS = [
+  { id: "row", from: 1, name: "Eat three schools in three leaps", done: r => r.row >= 3 },
+  { id: "own", from: 1, name: "Let your own wave throw you to the gold", done: r => r.own >= 1 },
+  { id: "clear", from: 1, name: "Win by three", done: r => r.won && r.margin >= 3 },
+  { id: "behind", from: 2, name: "Win from two behind", done: r => r.won && r.behind >= 2 },
+  { id: "knock", from: 2, name: "Knock a catch loose", done: r => r.knocks >= 1 },
+  { id: "quick", from: 1, name: "Eat twice in one second", done: r => r.gap <= 1 },
+  { id: "steal", from: 2, name: "Steal a catch", done: r => r.steals >= 1 },
+  { id: "ahead", from: 2, name: "Win without ever being behind", done: r => r.won && !r.behind },
+  { id: "theirs", from: 1, name: "Ride a rival's wave to the gold", done: r => r.theirs >= 1 },
+  { id: "both", from: 1, name: "Eat twice in one leap", done: r => r.both >= 1 },
+  { id: "last", from: 1, name: "Win five to four", done: r => r.won && r.margin === 1 },
+  { id: "swift", from: 2, name: "Win inside twelve seconds", done: r => r.won && r.seconds <= 12 },
+  { id: "twice", from: 2, name: "Two second splashes in one race", done: r => r.own >= 2 },
+  { id: "five", from: 1, name: "Eat four schools in four leaps", done: r => r.row >= 4 },
+  { id: "thief", from: 2, name: "Steal two in one race", done: r => r.steals >= 2 },
+  { id: "deep", from: 2, name: "Win from three behind", done: r => r.won && r.behind >= 3 },
+];
+
+// Reads one race as it goes by.
+export function witness() {
+  let r, flight, ate;
+  const race = {
+    get read() { return r; },
+    reset() {
+      flight = null; ate = -Infinity;
+      r = { row: 0, far: 0, own: 0, theirs: 0, both: 0, knocks: 0, steals: 0, behind: 0, gap: Infinity, from: null, flights: [], run: 0 };
+    },
+    tick(s, events) {
+      for (const e of events) {
+        if (e.kind === "leap" && !e.who) {
+          if (flight && !flight.count) r.run = 0;
+          flight = { x: e.x, y: e.y, wave: e.kick > 13 ? e.from : null, count: 0, down: false };
+        }
+        if (e.kind === "spill" && e.meal && !e.from && e.who) r.knocks++;
+        if (e.stolen && !e.who) { r.steals++; r.from = events.find(q => q.kind === "spill" && !q.from)?.who ?? r.from; }
+        // With breaking waves the bite comes first and counts later.
+        const bite = !e.who && e.who !== null && !e.stolen && (e.kind === "take" || e.kind === "scatter" && !(breaks(s) && e.n));
+        if (bite && flight) {
+          // A fish can also slide onto the gold after it has landed.
+          const far = flight.down ? 0 : Math.hypot(e.x - flight.x, e.y - flight.y);
+          flight.count++;
+          if (flight.count === 2) r.both++;
+          if (flight.count === 1) {
+            if (flight.wave === 0) r.own++; else if (flight.wave > 0) r.theirs++;
+            r.row = Math.max(r.row, ++r.run);
+          }
+          r.far = Math.max(r.far, far);
+          r.gap = Math.min(r.gap, (s.tick - ate) * STEP); ate = s.tick;
+          r.flights.push({ x0: flight.x, y0: flight.y, x1: e.x, y1: e.y, far, wave: flight.wave });
+        }
+        if (e.kind === "land" && !e.who && flight) flight.down = true;
+      }
+      r.behind = Math.max(r.behind, Math.max(...s.score.slice(1)) - s.score[0]);
+      if (s.over) {
+        const other = Math.max(...s.score.slice(1));
+        Object.assign(r, { over: true, won: s.winner === 0, margin: Math.abs(s.score[0] - other), seconds: s.tick * STEP, level: s.level, field: s.players.length - 1,
+          eaten: s.score[0], rival: names[s.winner || Math.max(1, s.score.indexOf(other, 1))] });
+      }
+    },
+  };
+  race.reset();
+  return race;
+}
+
+// Each rival who has ever been beaten leaves a coat, and feats bring wakes.
+const PRICE = [2, 5, 9];
+const wear = looks({
+  coat: c => 1 + (c.season > 1 ? SEASON : c.beaten),
+  wake: c => 1 + PRICE.filter(n => c.feats.length >= n).length,
+});
+const wish = feats(FEATS), year = season(SEASON);
+
+// Somebody from before careers starts with the rivals their level says
+// they have beaten.
+export function read(it, level = 1) {
+  const c = { ...year.read(it, level - 1), feats: wish.read(it?.feats) };
+  return { ...c, look: wear.read(it?.look, c), said: typeof it?.said === "string" ? it.said : "",
+    skills: ["own", "knock"].filter(k => Array.isArray(it?.skills) && it.skills.includes(k)) };
+}
+export const careers = name => saved(name, 1, read);
+export const open = (c, level) => wish.open(c.feats, level);
+export const choices = c => wear.count(c);
+export const change = c => ({ ...c, look: wear.next(c.look, c) });
+
+// What one finished race adds, and what is new in it. A new look is put
+// on at once.
+export function after(c, r) {
+  const won = wish.won(c.feats, r.level, r), next = { ...c, feats: [...c.feats, ...won], ...(r.won && year.after(c, r.field)) };
+  const gained = wear.gained(c, next);
+  next.look = wear.newest(c.look, next, gained);
+  return { career: next, news: { feats: won, beaten: next.beaten === c.beaten && next.season === c.season ? null : c.beaten, looks: gained } };
+}
+
+// Every line is about something that happened. More than one way to say
+// it, so that the same words never come twice in a row.
+const say = (kind, weight, lines) => ({ kind, weight, lines });
+export function moments(r) {
+  const out = [], m = Math.round(r.far);
+  if (r.steals) out.push(say("steal", 9 + r.steals, r.steals > 1 ? [`${r.steals} catches stolen`, `You robbed them ${r.steals} times`] : [`Stolen from ${names[r.from] ?? r.rival}`, `${names[r.from] ?? r.rival} had it. You took it`]));
+  if (r.both) out.push(say("both", 11, ["Two schools, one leap", "Two bites in one flight"]));
+  if (r.won && r.behind >= 2) out.push(say("behind", 8 + r.behind, [`From ${r.behind} behind`, `${r.behind} down, and you won`]));
+  if (r.won && r.margin === 1) out.push(say("last", 8, ["Won on the last school", `One school ahead of ${r.rival}`]));
+  if (!r.won && r.margin === 1) out.push(say("close", 9, [`One school from beating ${r.rival}`, `${r.rival} by a single school`]));
+  if (r.own) out.push(say("own", 6 + r.own, r.own > 1 ? [`${r.own} second splashes`, `Your own wave threw you ${r.own} times`] : ["A second splash", "Thrown by your own wave"]));
+  if (r.row >= 3) out.push(say("row", 5 + r.row, [`${r.row} schools in ${r.row} leaps`, `${r.row} leaps, ${r.row} catches`]));
+  if (r.won && r.margin >= 3) out.push(say("clear", 6, [`${r.margin} schools clear`, `${r.rival} never got close`]));
+  if (r.knocks && !r.steals) out.push(say("knock", 6, ["A catch knocked loose", "Your wave shook one free"]));
+  if (r.theirs) out.push(say("theirs", 5, ["Thrown to the gold by a rival's wave", "Their wave, your catch"]));
+  if (r.gap <= 1.5) out.push(say("quick", 5, [`Two catches in ${r.gap.toFixed(1)} seconds`, `${r.gap.toFixed(1)} seconds between bites`]));
+  // A catch in the water has no length.
+  if (r.flights.length && m > 4) out.push(say("far", 3, [`A ${m} metre leap`, `${m} metres to the gold`, `Longest leap: ${m} metres`]));
+  out.push(say("plain", 1, r.won ? ["The lagoon is yours", "First to five"] : [`${r.rival} took this one`, "The gold was close"]));
+  return out;
+}
+export function moment(r, said) {
+  const all = moments(r).sort((a, b) => b.weight - a.weight), [was, text] = (said ?? "").split("|");
+  const pick = all.find(m => m.kind !== was) ?? all[0];
+  const lines = pick.lines.filter(l => l !== text), line = lines[Math.floor(r.seconds * 120) % lines.length];
+  return { kind: pick.kind, line, said: pick.kind + "|" + line };
+}

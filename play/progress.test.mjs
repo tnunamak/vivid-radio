@@ -1,0 +1,53 @@
+// The pieces that remember what somebody has won, each on its own.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { consentOf } from "./kit/consent.mjs";
+import { feats, looks, saved, season, whole } from "./kit/progress.mjs";
+import { shelfOf } from "./kit/shelf.mjs";
+
+// The page around a game lends its shelf. Take that place for a while.
+function around(shelf, run) {
+  const was = ["parent", "self"].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  Object.defineProperty(globalThis, "self", { value: globalThis, configurable: true, writable: true });
+  Object.defineProperty(globalThis, "parent", { value: { shelf }, configurable: true, writable: true });
+  try { return run(); } finally { for (const [k, d] of was) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
+}
+// The smallest game that remembers something: its longest run, in whole metres.
+const longest = () => saved("toy", 1, it => ({ far: whole(it.far, 0, 1e6, 0) }));
+
+test("a game that only keeps a best result needs one piece", () => {
+  const keep = new Map(); around(shelfOf(keep), () => { const best = longest(); assert.deepEqual(best.load(), { far: 0 }); best.save({ far: 31 }); assert.deepEqual(longest().load(), { far: 31 }); });
+  assert.deepEqual([...keep.keys()].filter(k => k.startsWith("progress:")).concat(keep.has("told") ? "told" : []), ["progress:toy"], "it is not told either");
+});
+test("what is won in private is seen in private only", () => {
+  const keep = new Map(), consent = consentOf(keep); consent.turn(true);
+  around(shelfOf(keep), () => { const best = longest(); best.load(); best.save({ far: 10 }); consent.turn(false); assert.equal(best.load().far, 10); best.save({ far: 20 }); assert.equal(best.load().far, 20); consent.turn(true); assert.equal(best.load().far, 10); });
+});
+test("a damaged save is a new beginning, and an older one is read by the game", () => {
+  for (const bad of [null, 7, "x", [], {}, { far: -4 }, { far: "9" }, { far: null }]) around(shelfOf(new Map([["progress:toy", bad]])), () => assert.deepEqual(longest().load(), { far: 0 }, JSON.stringify(bad)));
+  const newer = () => saved("toy", 2, it => ({ metres: it.v === 1 ? it.far : it.metres ?? 0 }));
+  around(shelfOf(new Map([["progress:toy", { v: 1, far: 9 }]])), () => { const best = newer(); assert.deepEqual(best.load(), { metres: 9 }); best.save({ metres: 12 }); assert.deepEqual(newer().load(), { metres: 12 }); });
+});
+test("a phone that keeps nothing has it for the visit, and a later version's save is never written over", () => {
+  around(shelfOf({ get: () => undefined, set: () => false }), () => { const best = longest(); best.load(); best.save({ far: 5 }); assert.equal(best.load().far, 5); assert.equal(longest().load().far, 0); });
+  const theirs = { v: 2, far: 8, medals: 3 }, keep = new Map([["progress:toy", theirs]]);
+  around(shelfOf(keep), () => { const best = longest(); assert.equal(best.load().far, 8); best.save({ far: 9 }); assert.equal(best.load().far, 9); });
+  assert.deepEqual([...keep].filter(([k]) => k.includes("progress:")), [["progress:toy", theirs]]);
+});
+test("a few feats are open, what this level allows comes first, and only an open one is won", () => {
+  const wish = feats(["a", "b", "c", "d", "e"].map((id, i) => ({ id, name: id, from: i ? 1 : 3, done: m => m.includes(id) })));
+  assert.deepEqual(wish.open([], 1).map(f => f.id), ["b", "c", "d"]); assert.deepEqual(wish.open([], 3).map(f => f.id), ["a", "b", "c"]);
+  assert.deepEqual(wish.won([], 1, "cde"), ["c", "d"]); assert.deepEqual(wish.open(["c", "d"], 1).map(f => f.id), ["b", "e", "a"]);
+  assert.deepEqual(wish.read(["b", "b", "gone", 4]), ["b"]); assert.deepEqual(wish.read("b"), []);
+});
+test("a win takes the next rival only if they were there, and the season turns after the last", () => {
+  const year = season(3); let c = year.read({}); assert.deepEqual(c, { season: 1, beaten: 0 });
+  c = year.after(c, 1); assert.equal(c.beaten, 1); assert.deepEqual(year.after(c, 1), c); c = year.after(year.after(c, 3), 3); assert.deepEqual(c, { season: 2, beaten: 0 });
+  assert.equal(year.read({}, 2).beaten, 2, "a phone from before"); assert.equal(year.read({ beaten: 0 }, 2).beaten, 0); assert.equal(year.read({ beaten: 3, season: -1 }).beaten, 0);
+});
+test("the button goes through every open look once and comes back", () => {
+  const wear = looks({ hat: c => 1 + c.wins, trail: c => 1 + (c.wins > 2) }), c = { wins: 3 }, first = wear.read({ hat: 9, trail: 1 }, c), seen = new Set(); let look = first; assert.deepEqual(first, { hat: 0, trail: 1 });
+  for (let i = 0; i < wear.count(c); i++) { seen.add(JSON.stringify(look)); look = wear.next(look, c); }
+  assert.equal(seen.size, 8); assert.deepEqual(look, first);
+  assert.deepEqual(wear.newest({ hat: 0, trail: 0 }, c, wear.gained({ wins: 2 }, c)), { hat: 3, trail: 1 });
+});

@@ -1,4 +1,4 @@
-import { coats } from "./coats.mjs";
+import { coats, worn } from "./coats.mjs";
 import * as T from "/vendor/three-160.module.js";
 import { random } from "../../kit/run.mjs";
 import { R, HALF, WIDTH, CUP, LIFE, front } from "./water.mjs";
@@ -69,6 +69,7 @@ const paint = `
   uniform sampler2D currents, behind;
   uniform vec2 resolution;
   uniform vec3 swimmers[6], coats[6];
+  uniform float worn;
   uniform float time;
   uniform vec3 sun;
   uniform vec4 cups[6];
@@ -167,6 +168,7 @@ const paint = `
     float jet = smoothstep(.64,.94,strength + rough + .48 * flank * free);
     float spill = smoothstep(.85,1.025,strength + rough);
     float broken = smoothstep(.25,.82,curl * free * (.40 + pool.g + .32 * salt.r));
+    red = max(red, worn);
     vec3 pigment = hue/max(.001,max(foam.x,foam.y));
     vec3 ink = mix(vec3(.0,.11,.21),pigment*.22,red);
     vec3 sea = mix(vec3(.02,.58,.67),pigment*.90,red);
@@ -213,7 +215,7 @@ export function ocean() {
   };
   const resolution = new T.Vector2();
   const spray = surfSpray(wakes, resolution, LIMIT);
-  const uniforms = { ...common, coats: { value: coats }, wakes: { value: wakes },
+  const uniforms = { ...common, coats: { value: coats }, worn, wakes: { value: wakes },
     swimmers: { value: swimmers }, cups: { value: cups }, count: { value: 0 },
     behind: { value: target.texture }, resolution: { value: resolution } };
   const material = new T.ShaderMaterial({

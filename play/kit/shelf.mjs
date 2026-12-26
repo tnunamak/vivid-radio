@@ -45,14 +45,16 @@ export function shelfOf(keep) {
   return Object.assign(shelf, { stamp: () => consent.stamp(), told });
 }
 
+// The shelf for a game with a page of its own. The page around the game has it, since only that one knows
+// of every switch.
+export function shelfHere() { let around; try { around = parent !== self && parent.shelf; } catch { /* Somebody else's page. */ } return around || shelfOf(phone); }
+
 // For a game with a page of its own: the level of the match that is about to begin. Call anew() for
 // each match and look() right before the first touch or tick, for recording may have been switched
 // since. Both say the level, and look() says undefined while it is still the same. reach() is for a
 // match that has ended. falls: a level that also goes down, so the last one counts and not the highest.
-// The page around the game has the shelf, since only it knows of every switch.
 export function ladder(name, { from = 1, most, falls = false }) {
-  let around; try { around = parent !== self && parent.shelf; } catch { /* Somebody else's page. */ }
-  const shelf = around || shelfOf(phone), key = "level:" + name, whole = v => Math.max(from, Math.min(most, Math.trunc(v?.at ?? v) || from)); let stamp;
+  const shelf = shelfHere(), key = "level:" + name, whole = v => Math.max(from, Math.min(most, Math.trunc(v?.at ?? v) || from)); let stamp;
   const take = () => whole(shelf(stamp = shelf.stamp()).get(key, from));
   return { anew: take, look: () => shelf.stamp() === stamp ? undefined : take(), reach(level) { const mine = shelf(stamp), to = whole(level); if (falls) mine.set(key, { at: to }); else if (to > whole(mine.get(key, from))) mine.set(key, to); } };
 }

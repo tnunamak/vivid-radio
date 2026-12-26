@@ -27,44 +27,32 @@ async function firstRace(name, options) {
   return { page, press, until, pull };
 }
 
-test("the hand shows the stroke until two schools are caught with a lift the player aimed", async () => {
+test("the hand shows the stroke, leaves with the finger, and comes back only when it is needed", async () => {
   const { page, press, until, pull } = await firstRace("shown");
   const race = () => page.playing.s, fish = () => race().players[0];
+  const unseen = n => { for (let i = 0; i < n; i++) { page.frame(); assert.equal(press.hidden, true); } };
   assert.equal(race().tick, 0);
   until(() => !press.hidden, 90);
   assert.equal(race().tick, 0, "before anybody has touched the sea");
-  page.down(200);
-  page.up(200);
-  until(() => fish().launches === 1 && !press.hidden);
-  until(() => fish().wet);
-  assert.equal(race().score[0], 1, "the free opening");
-  // Hold on every landing. The fish goes by itself, so there is still
-  // something to show, whoever eats.
+  // A finger that rests sends the fish. It ate, so the hand has done its work.
   pull();
-  const leaps = fish().launches;
-  until(() => !press.hidden, 60);
-  until(() => fish().launches > leaps);
-  until(() => fish().wet && !press.hidden);
+  unseen(5);
+  until(() => race().score[0] === 1);
   page.up(200);
-  // Now lift each time. One catch can be luck, the second ends the lesson.
-  let caught = race().score[0], shown = 0, still = false;
-  for (let i = 0; i < 12 && shown < 2; i++) {
-    until(() => fish().wet);
-    caught = race().score[0];
-    pull();
-    for (let j = 0; j < 12; j++) { page.frame(); still ||= shown === 1 && !press.hidden; }
-    page.up(200);
-    until(() => !fish().wet || race().over);
-    until(() => fish().wet || race().over);
-    shown += race().score[0] > caught;
-  }
-  assert.ok(still, "after one catch the hand still comes");
-  assert.equal(shown, 2);
-  for (let i = 0; i < 400 && !race().over; i++) {
-    if (i === 100) page.down(200);
-    page.frame();
-    assert.equal(press.hidden, true);
-  }
+  unseen(120);
+  // Three seconds without a finger, and it is back.
+  until(() => !press.hidden, 400);
+  // A stroke that points away from the gold brings it back at once.
+  const wrong = await firstRace("wrong"), gold = shoal(wrong.page.playing.s);
+  let pointerId;
+  document.querySelector("canvas").setPointerCapture = id => { pointerId = id; };
+  wrong.page.down(200);
+  document.querySelector("canvas").onpointermove({ pointerId, clientX: 200 + (gold.x > 0 ? -80 : 80), clientY: 390 });
+  wrong.until(() => wrong.page.playing.s.players[0].launches === 1);
+  assert.equal(wrong.press.hidden, true);
+  wrong.page.up(200);
+  wrong.until(() => !wrong.press.hidden, 200);
+  assert.equal(wrong.page.playing.s.score[0], 0);
 });
 
 test("the hand comes back in the next first race for somebody who never got that far", async () => {
@@ -140,7 +128,7 @@ test("the hand follows the level across the recording switch", async () => {
     const keep = new Map(), consent = consentOf(keep), shelf = shelfOf(keep);
     consent.turn(false);
     shelf(shelf.stamp()).set("level:secondsplash", { at: 3 });
-    const { page, press, until, pull } = await firstRace("switch-" + how, { parent: { shelf } });
+    const { page, press } = await firstRace("switch-" + how, { parent: { shelf } });
     const cross = () => {
       if (how === "rematch") {
         const { s } = page.playing;
@@ -159,14 +147,10 @@ test("the hand follows the level across the recording switch", async () => {
       if (how === "rematch") page.again();
       if (how === "touch") { page.down(200); page.up(200); }
     };
-    // The hand shows itself on some landing, or on none of them.
+    // The hand shows itself before the first touch, or to a finger that stays away.
     const shows = () => {
-      if (!page.playing.log.length) { page.down(200); page.up(200); }
-      until(() => page.playing.s.players[0].launches && page.playing.s.players[0].wet);
-      pull();
       let seen = false;
-      for (let i = 0; i < 40; i++) { page.frame(); seen ||= !press.hidden; }
-      page.up(200);
+      for (let i = 0; i < (page.playing.log.length ? 500 : 90); i++) { page.frame(); seen ||= !press.hidden; }
       return seen;
     };
     assert.equal(page.playing.s.level, 3);

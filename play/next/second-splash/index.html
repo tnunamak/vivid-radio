@@ -5,7 +5,22 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#082232">
 <meta name="robots" content="noindex">
-<link rel="icon" href="data:,">
+<meta name="description" content="Leap across the lagoon, ride your own wave and eat the gold before your rivals do.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Second Splash">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta property="og:title" content="Second Splash">
+<meta property="og:description" content="Leap across the lagoon, ride your own wave and eat the gold before your rivals do.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://jellyfishjam.vivid.fish/play/art/splashshare.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A white flying fish leaps over the rings of its own splash, next to the name Second Splash.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../../art/splashtouch.png">
+<link rel="apple-touch-icon" href="../../art/splashtouch.png">
 <title>Second Splash</title>
 <style>
 *{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -45,12 +60,72 @@ header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0
 .crowd #white{gap:clamp(3px,1vw,8px)}
 @media(prefers-reduced-motion:no-preference){output i.caught{animation:catch .55s ease-out}}
 @keyframes catch{0%{scale:.65}27%{scale:1.82;box-shadow:0 0 18px 4px #ffe786}100%{scale:1}}
-#end{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;background:radial-gradient(ellipse 67% 24% at 50% 50%,#031631cf,transparent);font:750 clamp(26px,7.5vw,43px)/1.25 system-ui;text-align:center;text-shadow:0 2px 9px #062138;pointer-events:none}
-small{font:600 16px system-ui;display:block;margin-top:9px}
+#end{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:min(2.1vh,16px);padding:calc(env(safe-area-inset-top) + 70px) 20px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(transparent,#031631d9 17%,#031631e6 82%,#03163199);font:700 16px/1.25 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;text-align:center;text-shadow:0 2px 9px #062138;pointer-events:none}
+#end p,#end ul,.season p{margin:0;padding:0}
+#result{color:#bfeaf2;font-size:clamp(15px,4.2vw,19px)}
+#end.won #result{color:#ffd45a}
+#end strong{font-weight:850;font-size:clamp(28px,8.8vw,46px);line-height:1.04;letter-spacing:-.02em;text-wrap:balance;max-width:11em}
+#print svg{display:block;width:min(39vw,20vh,190px);overflow:visible}
+#print svg>circle{fill:#0b557b80;stroke:#a8efff;stroke-width:1}
+#print .gold{fill:#ffc63a;stroke:none}
+#print path[pathLength]:not(.best){stroke-width:.9;stroke:#dffaff;opacity:.6}
+#print path[pathLength]{fill:none;stroke-dasharray:1}
+#print path.best{stroke:#ffcf4d;stroke-width:1.9;opacity:1}
+#feats{list-style:none;display:grid;gap:min(.9vh,7px);text-align:left;font-size:clamp(14px,3.9vw,17px);color:#cfeef4}
+#feats li{padding-left:25px;position:relative}
+#feats li::before{content:"";position:absolute;left:2px;top:.22em;width:11px;height:11px;transform:rotate(45deg);border-radius:60% 10% 60% 10%;border:1.6px solid #8fd3e2}
+#feats .done,#feats .gift{color:#ffe08a}
+#feats .done::before,#feats .gift::before{background:#ffc63a;border-color:#fff1b5;box-shadow:0 0 9px #ffc63a}
+.season{font:700 16px/1.25 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;text-align:center;text-shadow:0 2px 9px #062138;pointer-events:none}
+.season .tide{font-size:13px;color:#a9dbe6}
+.season .row{display:flex;justify-content:center;align-items:center;gap:clamp(5px,2vw,12px);margin:4px 0 5px!important}
+.season i{display:block;width:clamp(36px,11vw,50px);position:relative}
+.season i svg{display:block;width:100%;overflow:visible}
+.season .far{opacity:.36}
+.season .next{scale:1.32;margin:0 7px;filter:drop-shadow(0 0 8px var(--dye))}
+.season .won{opacity:.62}
+.season .won::after{content:"";position:absolute;left:18%;top:52%;width:64%;height:3.5px;border-radius:9px;background:#ffd45a;transform:rotate(-24deg);box-shadow:0 0 0 1.5px #04182c}
+.season .against{font-size:clamp(17px,5vw,22px)}
+#home{position:fixed;left:0;right:0;top:63%}
+#coat{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 12px);width:60px;height:60px}
+#coat span{display:block;width:54px;padding:9px 5px;border-radius:50%;background:#04203ab8;border:2px solid var(--wake)}
+#coat svg{display:block;width:100%;height:auto;stroke:none}
+@media(prefers-reduced-motion:no-preference){
+#print path[pathLength]{animation:swim .8s .25s ease-out backwards}#print path.best[pathLength]{animation-delay:.6s}
+#feats .done,#feats .gift,.season .new{animation:gain .6s .9s ease-out backwards}}
+@keyframes swim{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes gain{0%{opacity:0;scale:.7}55%{scale:1.12}100%{opacity:1}}
+#name{position:fixed;left:50%;top:42.5%;width:min(96.1vw,64.8vh,820px);transform:translate(-50%,-50%);pointer-events:none}
+#name svg{display:block;width:100%}
+.ready #name{display:none}
+#show{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#show>*{opacity:0;fill:none;stroke-linecap:round}
+#ghost{filter:drop-shadow(0 0 9px #dffcff)}
+#say{position:fixed;left:50%;top:52%;translate:-50% 0;width:88vw;margin:0;text-align:center;pointer-events:none;font:850 clamp(29px,8.6vw,44px)/1.1 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;color:#fff;paint-order:stroke;-webkit-text-stroke:5px #04182c;text-shadow:0 2px 12px #02142a}
+#say.low{top:64.5%}
+#say.goal,#say.now{color:#ffd45a}
+#say.now{font-size:clamp(36px,11vw,56px)}
+#say.right{color:#ffe9a0}
+#yes{position:fixed;left:50%;top:40%;translate:-50% -50%;width:min(56vw,300px);pointer-events:none}
+#yes svg{display:block;width:100%}
+output.first i:first-child{background:#ffc63a;border-color:#fff4b8;box-shadow:0 0 12px #ffcf4d;scale:1.7}
+small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
 </style>
 </head>
 <body>
 <canvas aria-label="Second Splash. You are white. Lift to leap. Press again in the air to catch your wave on the far side. Drag to steer. In a crowd, lift when a rival has a white edge to knock a catch loose. Gold tips mean you can take it. First to five golden schools wins."></canvas>
+<div id="name" aria-hidden="true"></div>
+<svg id="show" aria-hidden="true">
+  <line id="path" stroke="#ffe69a" stroke-width="5" stroke-dasharray=".5 12"/>
+  <line id="went" stroke="#e7fbff" stroke-width="3" stroke-dasharray="3 9"/>
+  <line id="miss" stroke="#ffcf3f" stroke-width="5"/>
+  <circle id="ring" stroke="#ffd75c" stroke-width="3.5"/>
+  <circle id="mark" stroke="#ffd75c" stroke-width="3"/>
+  <circle id="burst" stroke="#fff3bd" stroke-width="6"/>
+  <g id="ghost"></g>
+</svg>
+<div id="yes" hidden></div>
+<p id="say" role="status" hidden></p>
 <div id="press" aria-hidden="true" hidden><svg viewBox="0 0 92 102">
   <line x1="31" y1="28" x2="31" y2="28" stroke="#ebffff" stroke-width="3" stroke-linecap="round" stroke-dasharray=".5 8"/>
   <circle cx="31" cy="28" r="19" fill="#7ffaff2b" stroke="#c8ffff" stroke-width="2"/>
@@ -76,7 +151,21 @@ small{font:600 16px system-ui;display:block;margin-top:9px}
     </svg>
   </button>
 </header>
-<div id="end" role="status" hidden><strong></strong><small>Tap to race again</small></div>
+<div id="home" class="season" hidden></div>
+<div id="end" role="status" hidden>
+  <p id="result"></p>
+  <strong></strong>
+  <div id="print"></div>
+  <ul id="feats"></ul>
+  <div id="next" class="season"></div>
+  <small>Tap to race</small>
+</div>
+<button id="coat" type="button" aria-label="Change fins" hidden></button>
+<script type="module">
+// The name needs none of the sea, so it stands there while that loads.
+import { svg } from "./letters.mjs";
+document.querySelector("#name").innerHTML = svg();
+</script>
 <script type="module" src="page.mjs"></script>
 </body>
 </html>

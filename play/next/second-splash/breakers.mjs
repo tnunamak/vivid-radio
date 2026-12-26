@@ -1,5 +1,5 @@
 import * as T from "/vendor/three-160.module.js";
-import { coats } from "./coats.mjs";
+import { coats, worn } from "./coats.mjs";
 import { R } from "./water.mjs";
 
 // The incoming edge breaks just outside the landing. The placing of
@@ -55,7 +55,7 @@ export function breakers() {
     if (!mesh.visible) return;
     mesh.rotation.z = face.a;
     uniforms.time.value = time;
-    uniforms.ink.value = face.wave.who ? coats[face.wave.who] : white;
+    uniforms.ink.value = face.wave.who || worn.value ? coats[face.wave.who] : white;
     uniforms.eta.value = (face.t - tick) / 120;
     uniforms.side.value = face.dir;
     uniforms.heat.value = Math.min(1, (face.peak - 10.75) / 3.85) *

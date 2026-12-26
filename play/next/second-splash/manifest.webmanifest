@@ -1,0 +1,1 @@
+{"name":"Second Splash","short_name":"Second Splash","start_url":"./","scope":"./","display":"fullscreen","orientation":"portrait","background_color":"#082232","theme_color":"#082232","icons":[{"src":"../../art/splashicon.png","sizes":"512x512","type":"image/png","purpose":"any"},{"src":"../../art/splashicon.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}

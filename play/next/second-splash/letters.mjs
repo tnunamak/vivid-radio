@@ -1,0 +1,135 @@
+// The name of the game, drawn for it. Every stroke is a fin: thin where
+// it leaves the body, full in the middle, cut to a point. The first word
+// stands on the waterline and the second hangs under it, like the splash
+// and the one that answers it from the far shore.
+// Nothing here needs the 3D library, so the name is up before the sea.
+
+// Points on the middle of a stroke with its width there. Boxes are one
+// unit high. Curves run through every point.
+const S = [[[.60, .77, .03], [.50, .91, .13], [.30, .94, .17], [.12, .78, .19], [.18, .59, .21], [.42, .46, .23], [.54, .27, .21], [.40, .08, .17], [.19, .05, .14], [.0, .22, .03]]];
+const LETTERS = {
+  S: { w: .60, strokes: S },
+  E: { w: .56, strokes: [
+    [[.17, 1.0, .10], [.10, .75, .20], [.09, .5, .21], [.10, .25, .20], [.17, .0, .10]],
+    [[.08, .90, .16], [.32, .91, .17], [.60, .99, .02]],
+    [[.08, .50, .14], [.28, .51, .15], [.51, .56, .02]],
+    [[.08, .10, .16], [.34, .08, .18], [.63, .15, .02]],
+  ] },
+  C: { w: .58, strokes: [[[.61, .78, .03], [.49, .92, .14], [.30, .93, .18], [.12, .74, .21], [.08, .46, .22], [.16, .19, .20], [.34, .06, .17], [.51, .10, .12], [.63, .26, .02]]] },
+  O: { w: .66, strokes: [[...Array.from({ length: 17 }, (_, i) => {
+    const a = i / 16 * Math.PI * 2 + .7;
+    return [.33 + .25 * Math.sin(a), .5 + .42 * Math.cos(a), .195 + .03 * Math.cos(2 * a + 1.2)];
+  })]], drop: [.33, .5] },
+  N: { w: .66, strokes: [
+    [[.09, -.04, .08], [.11, .3, .19], [.11, .7, .19], [.08, 1.0, .12]],
+    [[.05, .99, .10], [.22, .70, .21], [.42, .34, .21], [.59, .02, .12]],
+    [[.56, .0, .12], [.55, .35, .18], [.55, .7, .18], [.60, 1.06, .03]],
+  ] },
+  D: { w: .64, strokes: [
+    [[.11, .0, .13], [.10, .3, .20], [.10, .7, .20], [.11, 1.0, .13]],
+    [[.04, .94, .11], [.27, .92, .16], [.50, .74, .20], [.55, .48, .21], [.47, .22, .20], [.26, .07, .16], [.03, .07, .11]],
+  ] },
+  P: { w: .58, strokes: [
+    [[.13, -.05, .04], [.10, .25, .19], [.10, .65, .21], [.11, 1.0, .13]],
+    [[.04, .93, .11], [.28, .94, .16], [.49, .82, .19], [.49, .61, .19], [.31, .46, .15], [.08, .46, .06]],
+  ] },
+  L: { w: .52, strokes: [
+    [[.13, 1.03, .06], [.10, .7, .20], [.09, .35, .21], [.11, .07, .16]],
+    [[.05, .09, .13], [.27, .07, .18], [.44, .12, .13], [.60, .27, .02]],
+  ] },
+  A: { w: .68, strokes: [
+    [[.36, 1.04, .09], [.27, .72, .19], [.16, .36, .20], [.02, -.02, .07]],
+    [[.33, 1.04, .10], [.42, .72, .20], [.52, .36, .21], [.67, -.02, .08]],
+    [[.15, .29, .09], [.30, .25, .13], [.44, .31, .12], [.54, .30, .07]],
+  ] },
+  H: { w: .66, strokes: [
+    [[.13, 1.02, .07], [.10, .7, .20], [.10, .3, .20], [.12, .0, .11]],
+    [[.08, .50, .10], [.26, .46, .15], [.42, .53, .15], [.58, .50, .10]],
+    [[.60, 1.08, .02], [.55, .75, .18], [.55, .35, .20], [.62, -.02, .06]],
+  ] },
+};
+// Only for the answer to a good stroke.
+LETTERS.Y = { w: .60, strokes: [
+  [[.02, 1.04, .05], [.13, .82, .18], [.24, .62, .20], [.33, .45, .17]],
+  [[.62, 1.08, .02], [.52, .84, .17], [.41, .60, .20], [.32, .40, .21], [.27, .18, .19], [.20, -.05, .05]],
+] };
+export const WORDS = ["SECOND", "SPLASH"];
+const GAP = .075;
+
+function along(points, t) {
+  const n = points.length - 1, i = Math.min(n - 1, Math.floor(t * n)), u = t * n - i;
+  const [a, b, c, d] = [points[Math.max(0, i - 1)], points[i], points[i + 1], points[Math.min(n, i + 2)]];
+  return b.map((_, k) => .5 * (2 * b[k] + (c[k] - a[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u * u
+    + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * u * u * u));
+}
+
+// The water between the words, and the eye-shaped edge round them both.
+const line = x => .034 * Math.sin(x * 4.4 + .5);
+const crown = x => .50 + .16 * (1 - x * x);
+// From the box of a word to the shape of the whole: x from -1 to 1.
+function bend(word, x, y) {
+  const mid = line(x);
+  return word ? [x, mid - .045 - (1 - y) * crown(x) * 1.06] : [x, mid + .045 + y * crown(x)];
+}
+
+// Both edges of every stroke. grow makes the darker body behind it.
+export function strokes(grow = 0, steps = 11, words = WORDS) {
+  const out = [];
+  words.forEach((name, word) => {
+    const total = [...name].reduce((sum, c) => sum + LETTERS[c].w + GAP, -GAP);
+    let at = 0;
+    [...name].forEach((c, letter) => {
+      const { w, strokes } = LETTERS[c], tall = 1.35;
+      const place = (x, y) => bend(word, 2 * (at + x) / total - 1, y);
+      strokes.forEach((points, stroke) => {
+        const n = (points.length - 1) * (points.length > 6 ? Math.ceil(steps * .55) : steps), left = [], right = [];
+        for (let i = 0; i <= n; i++) {
+          const t = i / n, [x, y, width] = along(points, t);
+          const [x0, y0] = along(points, Math.max(0, t - .002)), [x1, y1] = along(points, Math.min(1, t + .002));
+          // Letters are narrower than their boxes are high.
+          const dx = x1 - x0, dy = (y1 - y0) * tall, far = Math.hypot(dx, dy) || 1;
+          const half = Math.max(.004, width) / 2 + grow;
+          const cap = grow * (i === 0 ? -1 : i === n ? 1 : 0);
+          const px = x + cap * dx / far, py = y + cap * dy / far / tall;
+          left.push(place(px - dy / far * half, py + dx / far * half / tall));
+          right.push(place(px + dy / far * half, py - dx / far * half / tall));
+        }
+        out.push({ word, letter, stroke, left, right });
+      });
+      at += w + GAP;
+    });
+  });
+  return out;
+}
+
+// The drop inside the O, the gold in the middle of the ring.
+export function drop() {
+  const total = [..."SECOND"].reduce((sum, c) => sum + LETTERS[c].w + GAP, -GAP);
+  const at = [..."SEC"].reduce((sum, c) => sum + LETTERS[c].w + GAP, 0);
+  const [x, y] = bend(0, 2 * (at + LETTERS.O.drop[0]) / total - 1, LETTERS.O.drop[1]);
+  return { x, y, r: .034 };
+}
+
+// Where the name lies on the glass, in points: its middle and half its
+// width. It leaves the gold above it and the fish below it alone.
+export function room(w, h) {
+  const half = Math.min(.445 * w, .30 * h, 380);
+  return { x: w / 2, y: h * .425, half };
+}
+
+const path = ({ left, right }) => "M" + [...left, ...right.toReversed()]
+  .map(([x, y]) => (x * 100).toFixed(1) + " " + (-y * 100).toFixed(1)).join("L") + "Z";
+export function svg(attributes = "") {
+  const { x, y, r } = drop(), word = q => strokes().filter(s => s.word === q).map(path).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-108 -74 216 148" ${attributes}>
+<defs><linearGradient id="n0" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="-66" y2="0"><stop offset=".1" stop-color="#fffdf0"/><stop offset=".55" stop-color="#e2ffff"/><stop offset="1" stop-color="#6fd6ea"/></linearGradient>
+<linearGradient id="n1" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="4" y2="72"><stop offset="0" stop-color="#fff6c4"/><stop offset=".45" stop-color="#ffd45a"/><stop offset="1" stop-color="#ff9a2e"/></linearGradient></defs>
+<path fill="#04182c" d="${strokes(.062).map(path).join("")}"/><path fill="url(#n0)" d="${word(0)}"/><path fill="url(#n1)" d="${word(1)}"/>
+<circle cx="${(x * 100).toFixed(1)}" cy="${(-y * 100).toFixed(1)}" r="${r * 100}" fill="#ffc63a"/></svg>`;
+}
+
+// One short word in the same letters, for a moment of the race.
+export function shout(word) {
+  const d = grow => strokes(grow, 9, [word]).map(path).join("");
+  return `<svg viewBox="-112 -78 224 90" aria-hidden="true"><path fill="#04182c" d="${d(.075)}"/><path fill="#ffd45a" d="${d(0)}"/></svg>`;
+}

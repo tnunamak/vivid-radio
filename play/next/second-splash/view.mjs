@@ -14,8 +14,10 @@ import { reflection } from "./reflection.mjs";
 import { spray } from "./spray.mjs";
 import { slipstreams } from "./silk.mjs";
 import { thread } from "./throw.mjs";
+import { title } from "./name.mjs";
+import { look } from "./looks.mjs";
 
-export function createView(canvas, params) {
+export function createView(canvas, params, calm = false) {
   const context = canvas.getContext("webgl2", { antialias: true, alpha: false });
   if (!context) return null;
   const renderer = new T.WebGLRenderer({ canvas, context, antialias: true, alpha: false });
@@ -31,7 +33,9 @@ export function createView(canvas, params) {
   const school = fry(), light = reflection(), mist = spray(), trails = slipstreams();
   const budget = pace(), guide = sight();
   scene.add(sea.mesh, school.group, light.group, mist.points, trails.mesh);
-  let x, y;
+  const name = title(calm), above = new T.Scene();
+  above.add(name.group);
+  let x, y, targets = [];
   function size() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -51,6 +55,7 @@ export function createView(canvas, params) {
         renderer.compileAsync(scene, camera),
         renderer.compileAsync(near, camera),
         renderer.compileAsync(white, camera),
+        renderer.compileAsync(above, camera),
       ]);
     },
     performance: budget.read,
@@ -60,7 +65,12 @@ export function createView(canvas, params) {
       return { x: (1 + p.x) * canvas.clientWidth / 2, y: (1 - p.y) * canvas.clientHeight / 2 };
     },
     measure(ms) { if (budget.measure(ms)) size(); },
-    reset(s, coming) {
+    // The rivals a lift would hit now.
+    get targets() { return targets; },
+    get named() { return name.up; },
+    wear: style => look(fish[0], style),
+    reset(s, coming, named = false) {
+      name.reset(named);
       x = s.players[0].x; y = s.players[0].y;
       guide.reset();
       sea.reset(s, coming);
@@ -72,6 +82,7 @@ export function createView(canvas, params) {
     tick(s) {
       x += (s.players[0].x - x) * .065; y += (s.players[0].y - y) * .065;
       guide.tick(s);
+      name.tick(s);
       fish.forEach((b, i) => b.tick(s.players[i], s.tick, s.players, i ? null : rest(s), shoal(s)));
       rolls.tick(s);
       mist.tick(s);
@@ -85,7 +96,8 @@ export function createView(canvas, params) {
       const tick = s.tick + after / STEP;
       const water = after ? { ...s, tick, waves: s.waves.filter(w => tick - w.tick <= LIFE) } : s;
       camera.updateMatrixWorld();
-      const { aim, leader, claims, targets } = guide.read(s);
+      const seen = guide.read(s), { aim, leader, claims } = seen;
+      targets = seen.targets;
       sea.draw(water, time, renderer, camera, waiting, aim);
       const pulse = guide.pulse(tick + fraction);
       fish.forEach((b, i) => {
@@ -107,6 +119,8 @@ export function createView(canvas, params) {
       rolls.draw(s, after);
       renderer.clear();
       renderer.render(scene, camera);
+      name.draw(tick + fraction, time, this.screen(f), canvas.clientWidth, canvas.clientHeight, renderer.getPixelRatio());
+      if (name.group.visible) renderer.render(above, camera);
       renderer.clearDepth();
       renderer.render(near, camera);
       // At a crowded landing another fish can roll right through the

@@ -8,7 +8,10 @@ import { meals, rest, shoal, WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
 import { onWater } from "./lens.mjs";
 import { beside, clearance, CLEAR, place, PULL } from "./hint.mjs";
-import { firstPress, firstTurn, invite, ready, steering, tempo } from "./pace.mjs";
+import { firstPress, tempo } from "./pace.mjs";
+import { teacher } from "./teacher.mjs";
+import { after as settle, careers, change, choices, moment, open, witness } from "./career.mjs";
+import { button, feats, print, season } from "./card.mjs";
 
 const canvas = document.querySelector("canvas");
 const press = document.querySelector("#press");
@@ -16,7 +19,8 @@ const finger = press.querySelector("path"), ring = press.querySelector("circle")
 const stroke = press.querySelector("line");
 const params = new URLSearchParams(location.search);
 const calm = params.has("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
-const view = createView(canvas, params);
+const view = createView(canvas, params, calm);
+const teach = teacher(view, calm);
 const sound = oceanSound(), speaker = document.querySelector("#speaker");
 let visible = !document.hidden, graphics = true, active = visible;
 let muted = params.has("quiet");
@@ -42,10 +46,12 @@ const levels = fixed ? null : ladder("secondsplash", { from: 0, most: RIVALS.len
 const preset = clamp(parseInt(params.get("level")) || 1, 1, RIVALS.length);
 let upcoming = draw();
 let s, log, due, pointer, anchor, then, debt, tape, finished, seen, readyAt, idle;
-// Schools caught with a lift the player aimed. One can be luck. With two
-// the lift is known, until a lost first or second race says otherwise.
-const KNOWN = 2;
-let lifts = 0, aimed = false, aimedFlight = -1;
+// The name stands over the first race of a visit, and the first tape.
+let opening = true, taped = null;
+// What has been won between races. A set level is practice and keeps none.
+const kept = careers(fixed ? null : "secondsplash"), race = witness();
+const find = q => document.querySelector(q), home = find("#home"), coat = find("#coat");
+let career, coming = preset;
 let spot = null; // Where the drawn hand is on this landing, from the fish.
 
 function score(catches = []) {
@@ -81,15 +87,41 @@ function score(catches = []) {
     if (s.splash?.tick === s.tick && !tape && !calm) {
       end.animate([{ opacity: 0 }, { opacity: 1 }], { delay: 360, duration: 180, fill: "backwards" });
     }
-    end.querySelector("strong").textContent = names[s.winner] + " won " + s.score[s.winner] + "–" + other;
+    find("#result").textContent = names[s.winner] + " won " + s.score[s.winner] + "–" + other;
     // A win brings a bigger field. A close loss keeps the same race.
     if (!tape) {
-      levels?.reach(Math.max(1, s.level + (s.winner === 0 ? 1 : s.score[0] < 3 ? -1 : 0)));
-      if (s.winner !== 0 && s.level < 3) lifts = 0;
+      coming = clamp(s.level + (s.winner === 0 ? 1 : s.score[0] < 3 ? -1 : 0), 1, RIVALS.length);
+      levels?.reach(coming);
+      if (s.winner !== 0 && s.level < 3) teach.forget();
     }
     finished = performance.now();
   }
 }
+
+// The race is over: say the best thing that happened in it, and what it won.
+function card() {
+  const r = race.read, was = career, { career: now, news } = settle(was, r), best = moment(r, was.said);
+  end.classList.toggle("won", r.won);
+  end.querySelector("strong").textContent = best.line;
+  find("#print").innerHTML = print(r.flights, tape ? {} : was.look);
+  find("#feats").innerHTML = tape ? "" : feats(open(was, s.level), news);
+  // A season that has just been won is shown full, once.
+  find("#next").innerHTML = tape ? "" : season(now, RIVALS[coming - 1], news.beaten);
+  if (tape) return;
+  career = kept.save({ ...now, said: best.said, skills: teach.skills });
+  if (news.looks.length) view?.wear(career.look);
+  wardrobe(true);
+}
+// Coats are changed between races, on the fish itself.
+function wardrobe(shown) {
+  coat.hidden = !shown || !!tape || choices(career) < 2;
+  if (!coat.hidden) coat.innerHTML = button(career);
+}
+coat.onclick = () => {
+  career = kept.save(change(career));
+  view.wear(career.look);
+  wardrobe(true);
+};
 
 // Has the recording switch moved since the last race? The first race of
 // a visit counts too. Asking ladder twice would hide the answer.
@@ -99,17 +131,25 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   sound.reset();
   const saved = recording ? null : levels?.anew();
   s = start(seed, recording ? { league: 0, ...recording } : { mode, level: saved || preset });
-  // Each side of the switch has its own level, and so its own lesson.
-  // Somebody who comes back to a bigger field has lifted often enough.
-  if (fresh) lifts = s.level > 2 ? KNOWN : 0;
-  aimed = false; aimedFlight = -1; spot = null;
+  spot = null;
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = seen = 0;
   if (upcoming === seed) {
     upcoming = draw();
     if (upcoming === seed) upcoming ^= 1;
   }
-  view?.reset(s, recording || mode === "solo" ? null : upcoming);
+  if (recording) taped ??= recording.log;
+  career = kept.load(s.level); race.reset();
+  // A tape is swum in the plain coat, on whatever phone it is shown.
+  view?.wear(recording ? {} : career.look);
+  const known = career.beaten || career.feats.length || career.season > 1;
+  home.hidden = !!recording || !opening || !known;
+  if (!home.hidden) home.innerHTML = season(career, s.players.length - 1);
+  wardrobe(!home.hidden);
+  // Each side of the switch has its own level, and so its own lesson.
+  const named = recording ? recording.log === taped : opening;
+  teach.reset(s, { fresh: recording ? 1 : fresh ? 2 : null, taught: !recording || named, skills: recording ? [] : career.skills });
+  view?.reset(s, recording || mode === "solo" ? null : upcoming, named);
   score();
 }
 reset(Number(params.get("seed") ?? draw()) | 0);
@@ -182,19 +222,9 @@ function tick() {
     finger = { down: key === "d" || key === "m", cancel: key === "c", x, y };
     if (key !== "m") break;
   }
-  const [you] = s.players;
-  if (finger) aimed = !finger.down && !finger.cancel && you.launches && steering(you);
-  // The full cup can beat a slow thumb by a moment. That is still a lift.
-  if (aimed && !you.wet && you.launches > 1 && s.tick - you.since < 30) aimedFlight = you.launches;
+  teach.touch(s, finger);
   const events = step(s, finger);
   const catches = events.filter(e => e.kind === "scatter");
-  // The free opening, a bounce and a leap that went by itself don't count.
-  if (lifts < KNOWN && !tape) {
-    if (events.some(e => e.kind === "leap" && !e.who)) aimedFlight = aimed ? you.launches : -1;
-    if (catches.some(e => e.who === 0) && you.launches === aimedFlight) lifts++;
-  }
-  // In the air it is over, unless the lift waits for the landing.
-  aimed &&= you.wet || !!you.early;
   if (catches.length || events.some(e => e.kind === "take" || e.meal)) score(catches);
   if (!tape) {
     sound.hit(s, pressed);
@@ -202,14 +232,25 @@ function tick() {
       navigator.vibrate?.(14);
     }
   }
+  if (!tape && events.some(e => e.kind === "leap" && !e.who)) opening = false;
+  race.tick(s, events);
+  if (s.over) card();
+  const said = teach.tick(s, events);
+  if (said && !tape && !s.over) sound.answer(s, said.kind === "right");
+  if (s.tick === 1) { home.hidden = true; wardrobe(false); }
   view.tick(s);
 }
 
 function showPress(waiting) {
-  const f = s.players[0], teach = !tape && lifts < KNOWN && s.league > 2;
-  const turn = !tape && ready(s, teach) || teach && (log.length ? firstTurn(s) : invite(waiting));
-  let t = turn || teach && firstPress(s);
-  if (!t || t >= 1) { press.hidden = true; return; }
+  const f = s.players[0], turn = teach.stroke(s, waiting);
+  let t = turn || teach.hand && firstPress(s);
+  if (!t || t >= 1) {
+    // Under a finger the hand fades. Otherwise its stroke is over.
+    const left = f.hand && !calm && !press.hidden ? press.style.opacity * .78 : 0;
+    press.style.opacity = left;
+    press.hidden = !(left > .05);
+    return;
+  }
   if (calm) t = turn ? .69 : .41;
   const a = view.screen(f), b = view.screen(shoal(s));
   const dx = b.x - a.x, dy = b.y - a.y, far = Math.max(1, Math.hypot(dx, dy));
@@ -264,7 +305,7 @@ function frame(now) {
   if (!s.over && (tape ? s.tick < tape.ticks : due.length || log.length)) {
     const ms = now - (then ?? now);
     if (!tape) view.measure(ms);
-    debt += Math.min(.1, ms / 1000) * (calm ? 1 : tempo(s, view.slow));
+    debt += Math.min(.1, ms / 1000) * (calm ? 1 : tempo(s, view.slow) * teach.pace(s.tick));
     // A lift during a slow opening still leaves the hand immediately.
     if (!tape && pointer === null && due.length && s.tick < view.slow) debt = Math.max(debt, STEP);
     while (debt >= STEP && !s.over && (!tape || s.tick < tape.ticks)) {
@@ -285,6 +326,8 @@ function frame(now) {
   const waiting = !s.tick && !tape ? Math.max(0, (now - readyAt) / 1000) : 0;
   const aim = view.draw(s, time, after, waiting, calm ? 0 : debt / STEP);
   showPress(waiting);
+  // A line that has gone gold means a lift now would reach the school.
+  teach.draw(s, waiting, aim, s.level === 1 && home.hidden);
   if (!tape) sound.fly(s, aim);
 }
 
