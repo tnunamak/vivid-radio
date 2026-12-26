@@ -44,13 +44,16 @@ export function create(ctx) {
     if (frame.t > plan.times[0] && !kit.guests.length && !["wonder", "meet"].includes(water.stage?.focus)) { plan.times.shift(); plan.list.shift(); if (next && ready(...next).state === "ready") kit.call(...next) }
   }
 
-  // A place in open country ahead for what stands still
-  const ahead = (g, r, L) => { let best = null, top = -1e9; const need = r * .75 + 2; for (let i = 0; i < 15; i++) { const w = i * 2.39996 + g.n, ring = .16 + .055 * i, far = 14 + r * 1.9 + i % 3 * 5; at.copy(view.B).addScaledVector(view.R, Math.cos(w) * ring).addScaledVector(view.U, Math.sin(w) * ring * .7).normalize().multiplyScalar(far).add(L); const open = Math.min(0, (water.clear?.(at.x, at.y, at.z) ?? 60) - need), score = open * 3 - ring * 4; if (score > top) { top = score; best = [at.clone(), open > -.5] } } return best[1] ? best[0] : null }
-  const clear = water.clear // the lead and the camera keep out of what stands
+  const clear = water.clear // how far the nearest wall is from a place, as the rest of the world says it
+  // Does the eye see this place? As far as the nearest wall is off, one may step without asking again.
+  const seen = p => { const e = camera.position, x = p.x - e.x, y = p.y - e.y, z = p.z - e.z, all = Math.hypot(x, y, z); for (let d = 1.5, n = 0; d < all && n < 40; n++) { const c = clear ? clear(e.x + x * d / all, e.y + y * d / all, e.z + z * d / all) : 60; if (c < .35) return false; d += Math.max(.4, c * .9) } return true }
+  // A place in open country ahead for what stands still, where one can see it
+  const ahead = (g, r, L) => { let best = null, top = -1e9; const need = r * .75 + 2; for (let i = 0; i < 15; i++) { const w = i * 2.39996 + g.n, ring = .16 + .055 * i, far = 14 + r * 1.9 + i % 3 * 5; at.copy(view.B).addScaledVector(view.R, Math.cos(w) * ring).addScaledVector(view.U, Math.sin(w) * ring * .7).normalize().multiplyScalar(far).add(L); const open = Math.min(0, (water.clear?.(at.x, at.y, at.z) ?? 60) - need), score = open * 3 - ring * 4 - (seen(at) ? 0 : 6); if (score > top) { top = score; best = [at.clone(), open > -.5] } } return best[1] ? best[0] : null }
+  // the lead and the camera keep out of what stands
   if (clear) water.clear = (x, y, z) => { let c = clear(x, y, z); for (const s of slots) { const g = s.guest; if (g?.home === "stand" && g.show > .1) c = Math.min(c, Math.hypot(x - g.pos.x, y - g.pos.y, z - g.pos.z) - g.wide * .8) } return c }
 
   function begin(g, s, L) {
-    const {d, got} = g.dish, side_ = hash(g.n, seed, 1) < .5 ? -1 : 1; g.d = d; g.home = g.o.home ?? d.lives.home; g.size = d.size; g.wide = got.reach * d.size + got.company.reach; g.side = g.o.side ?? side_; g.stay = g.o.stay ?? d.lives.stay; g.high = (hash(g.n, seed, 2) - .35) * .5; g.yaw = hash(g.n, seed, 3) * TAU
+    const {d, got} = g.dish, side_ = hash(g.n, seed, 1) < .5 ? -1 : 1; g.d = d; g.home = g.o.home ?? d.lives.home; g.size = d.size; g.wide = got.reach * d.size + got.company.reach; g.side = g.o.side ?? side_; g.stay = g.o.stay ?? d.lives.stay; g.high = g.wantHigh = (hash(g.n, seed, 2) - .35) * .5; g.near = g.wantNear = best(g); g.yaw = hash(g.n, seed, 3) * TAU
     if (g.home === "stand") { const p = ahead(g, g.wide, L); if (!p) return false; g.pos.copy(p) } else if (g.home === "pass") g.pos.copy(way(g, L, 0)); else g.pos.copy(L)
     g.copies = Array.from({length: got.company.n}, (_, i) => ({i, pos: V(), dir: V(1, 0, 0), size: 0, roll: 0, show: 0, seed: hash(i, 77, 1) * .999, beat: got.company.ways[i * 6 + 5] * TAU, form: undefined}))
     g.state = "here"; g.since = now; s.guest = g; g.slot = s; g.pour = s.fill(d, got); s.own.uFar.value = g.home === "field" ? 64 : 72; return true
@@ -58,14 +61,20 @@ export function create(ctx) {
   // How far off it is best seen: so that it fills about a third of the picture, and never nearer than its own arms reach
   const best = g => { const t = Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect * 1.15); return clamp(g.wide / (t * .62), g.wide + 4.5, 36) }
   // Past the lead: out of the far haze on one side, slowly across at its best distance, and away on the other
-  const way = (g, L, x) => { const near = smooth(0, .3, x) * smooth(1, .72, x), d = 62 + (best(g) - 62) * near, a = g.side * (1.05 - 2.1 * smooth(-.05, 1.05, x)) * (.55 + .45 * view.wide); return to.copy(view.B).multiplyScalar(Math.cos(a)).addScaledVector(view.R, Math.sin(a)).addScaledVector(view.U, g.high * (.4 + .6 * near)).normalize().multiplyScalar(d).add(L) }
+  const way = (g, L, x) => { const near = smooth(0, .3, x) * smooth(1, .72, x), d = 62 + (g.near - 62) * near, a = g.side * (1.05 - 2.1 * smooth(-.05, 1.05, x)) * (.55 + .45 * view.wide); return to.copy(view.B).multiplyScalar(Math.cos(a)).addScaledVector(view.R, Math.sin(a)).addScaledVector(view.U, g.high * (.4 + .6 * near)).normalize().multiplyScalar(d).add(L) }
+
+  // The world stands in between more often than not. So a guest that passes looks, four times a second, how far off the eye still sees it whole:
+  // it comes that near, and if it would have to come very near, it passes higher or lower. Never nearer than `best` allows its arms.
+  const open = (g, L, high) => { const a = g.side * (1.05 - 2.1 * smooth(-.05, 1.05, clamp(g.age / g.stay + .06))) * (.55 + .45 * view.wide), far = best(g), least = Math.min(far, g.wide + 4.5); dir.copy(view.B).multiplyScalar(Math.cos(a)).addScaledVector(view.R, Math.sin(a)).addScaledVector(view.U, high).normalize()
+    for (let d = far; ; d = Math.max(least, d - 3)) { at.copy(L).addScaledVector(dir, d); if (clear(at.x, at.y, at.z) > Math.min(3, g.wide * .4) && seen(at)) return d; if (d <= least) return 0 } }
+  const seek = (g, L) => { let d = open(g, L, g.high); if (d < best(g) * .6) for (const high of [.05, .3, -.2, .55, -.45]) { const e = open(g, L, high); if (e > d + 2) { d = e; g.wantHigh = high } } g.wantNear = d || Math.min(best(g), g.wide + 4.5) }
 
   function walk(g, frame) {
     const {dt, lead} = frame, L = lead.position, {d, got} = g.dish, C = got.company, A = d.answers, gone = g.state === "leaving", R = C.rows, n = C.n; g.age += dt
     const hear = a => a ? heard[a[0]] * a[1] : 0
     const want = A.open ? clamp(hear(A.open)) : 0; g.open += (want - g.open) * (1 - Math.exp(-dt * (want > g.open ? 3.2 : 1.1))); g.phase = (g.phase + dt / d.body.seconds * (1 + hear(A.hurry) * .9)) % 1; g.slow = (g.slow + dt / d.company.seconds * (1 + hear(A.hurry) * .5)) % 1
     if (!gone && g.age > g.stay) g.leave()
-    old.copy(g.pos); if (g.home === "pass") { const x = gone ? 1 : g.age / g.stay; way(g, L, clamp(x)); g.pos.addScaledVector(to.sub(g.pos), g.age <= dt ? 1 : 1 - Math.exp(-dt * 1.4)) } else if (g.home === "lead") g.pos.addScaledVector(to.copy(L).sub(g.pos), 1 - Math.exp(-dt * 6))
+    old.copy(g.pos); if (g.home === "pass") { const x = gone ? 1 : g.age / g.stay; if (clear && !gone && Math.floor(g.age * 4) !== Math.floor((g.age - dt) * 4)) seek(g, L); g.near += (g.wantNear - g.near) * (1 - Math.exp(-dt * .9)); g.high += (g.wantHigh - g.high) * (1 - Math.exp(-dt * .6)); way(g, L, clamp(x)); g.pos.addScaledVector(to.sub(g.pos), g.age <= dt ? 1 : 1 - Math.exp(-dt * 1.4)) } else if (g.home === "lead") g.pos.addScaledVector(to.copy(L).sub(g.pos), 1 - Math.exp(-dt * 6))
     if (dt > 0) g.vel.lerp(old.sub(g.pos).divideScalar(-dt), Math.min(1, dt * 2))
     g.show = clamp(g.show + (gone ? -dt / 5 : dt / (g.home === "field" ? 7 : 4))); if (gone && g.show <= 0) { g.state = "gone"; g.slot.guest = null; g.slot.crowd.begin(); g.slot.crowd.end(); return }
     // the company: its circles, added up here
