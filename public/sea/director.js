@@ -569,7 +569,19 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       reach.step(hand.zoom, 3, dt); comes.step(pull, 1.7, dt) // the animal answers at once, the camera follows it in
 
       { const at = dial * 2 - 1; bold += (at - bold) * (idea ? Math.min(1, dt * 1.1) : 1); water.bold = bold }
-      if (water.cues !== cuesOf) { if (cuesOf && !wondrous()) sinceWonder = 99; if (cuesOf) { medium.again(); almanac.turn(); song(Array.isArray(water.history) && water.history !== history ? history = water.history : water.record?.next, t - dt); ranks(wondersOf(number, shown0)[0]); record(`${order[0]} swim`); if (!guest.on) Object.assign(guest, {done: false, tries: 0}); casts.again(); began = t; peak = null } cuesOf = water.cues } // a new song: a new wonder is due
+      if (water.cues !== cuesOf) { // a new song: a new wonder is due
+        // A seek moves the chosen cue in place. A new score replaces it,
+        // so a waiting shot takes its normal turn on a beat instead.
+        if (act?.phase === 0) act.cue = null
+        if (cuesOf) {
+          if (!wondrous()) sinceWonder = 99
+          medium.again(); almanac.turn(); song(Array.isArray(water.history) && water.history !== history ? history = water.history : water.record?.next, t - dt)
+          ranks(wondersOf(number, shown0)[0]); record(`${order[0]} swim`)
+          if (!guest.on) Object.assign(guest, {done: false, tries: 0})
+          casts.again(); began = t; peak = null
+        }
+        cuesOf = water.cues
+      }
       // Life
       volume.step(m, dt, t); water.loud = volume.value; water.rose = volume.rose; const loudNow = volume.on
       const drawn0 = ear.energy * (1 - .4 * ear.inhale), goal0 = mix(drawn0 * .5, Math.max(drawn0, .7), volume.value); breathing = breathing < 0 ? goal0 : breathing + clamp(goal0 - breathing, -.5 * dt, 1.6 * dt) // the held breath before a section opens, and all of it within half a second when it does

@@ -579,9 +579,20 @@ async function flight({solid = []} = {}) {
   let n = 9; const random = () => (n = (n * 16807) % 2147483647) / 2147483647, frame = {t: 0, dt: 1 / 60, n: 0, life: .5, dial: .5, camera, lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
   const music = {kick: .3, low: .4, air: .3, pres: .3, beat: false, hitKick: 0, hitSnare: 0, hitSwell: 0, build: 0, after: 0, level: .7, intimacy: .3, harmonic: .5, spark: 0, airy: .4, gather: 0, release: 0, hush: 0}
   const director = (await load("director.js")).create({THREE, water, camera, random, seed: 5}), part = (await load("hand.js")).create({camera, water}), way = new THREE.Vector3()
-  return {THREE, camera, frame, water, hand: part.hand, heading() { camera.getWorldDirection(way); return way.clone() }, run(seconds, each) { for (let i = 0; i < seconds * 60; i++) { frame.n++; frame.t = frame.n / 60; frame.music = {...music, beat: frame.n % 30 === 0}; director.step(frame); part.step(frame); each?.() } }}
+  return {THREE, camera, frame, water, director, hand: part.hand, heading() { camera.getWorldDirection(way); return way.clone() }, run(seconds, each) { for (let i = 0; i < seconds * 60; i++) { frame.n++; frame.t = frame.n / 60; frame.music = {...music, beat: frame.n % 30 === 0}; director.step(frame); part.step(frame); each?.() } }}
 }
 const WORLDS = [{id: 1, kind: "world", x: 30, y: 2, z: -40, radius: 9, focus: .6}, {id: 2, kind: "world", x: -45, y: 6, z: -20, radius: 12, focus: .6}, {id: 3, kind: "world", x: 10, y: -4, z: 60, radius: 7, focus: .6}]
+test("a new song releases the opening shot held for a cue moved by a seek", async () => {
+  const f = await flight({solid: [{...WORLDS[0], kind: "wonder", id: "rooms"}]})
+  const cue = {t: 5.5, size: 1}; f.water.cues = [cue]
+  f.run(3); cue.t += 45; f.run(6)
+  assert.equal(f.director.act?.phase, 0, "still waiting for the moved release")
+  f.water.cues = []; f.run(10 / 60)
+  assert.equal(f.director.act?.phase, 1, "the ordinary timed turn can now begin")
+  const go = f.director.act.go
+  f.water.cues = [{t: 35, size: 1}]; f.run(1)
+  assert.equal(f.director.act.go, go, "the next song leaves an ongoing turn alone")
+})
 test("the view belongs to whoever touched it: nothing else turns it or brings it nearer, and it stays when the finger leaves", async () => {
   const f = await flight({solid: WORLDS}); f.run(6); const before = f.heading(); let own = 0; f.run(6, () => { own = Math.max(own, f.heading().angleTo(before)) }); assert.ok(own > .1, "the director does turn the untouched view, so this test can see it: " + own)
   f.hand.hold(); f.hand.move(.8, .1); f.run(3); const mine = f.heading(), far = f.camera.position.distanceTo(f.frame.lead.position); let off = 0, nearer = 0
