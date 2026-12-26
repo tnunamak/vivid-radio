@@ -164,40 +164,44 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     return last ? 3 : 1
   }
   const draftTile = (kind, inView) => {
-    const d = draft[kind]; let best = -1, near = -2
+    const d = draft[kind]; let best = -1, near = -2, remaining = 0
     if (d.carved === d.tiles.length) return 0
-    for (let i = 0; i < d.tiles.length; i++) if (!d.tiles[i] && (!inView || draftSeen[i])) { const x = facesView(draftWays, i); if (x > near) { near = x; best = i } }
+    for (let i = 0; i < d.tiles.length; i++) if (!d.tiles[i] && (!inView || draftSeen[i])) {
+      remaining++
+      const x = facesView(draftWays, i); if (x > near) { near = x; best = i }
+    }
     if (best < 0) return 0
     d.tiles[best] = 1
-    const mips = ++d.carved % 12 === 0
+    const mips = ++d.carved % 12 === 0 || (inView && remaining === 1)
     roughTile(kind, d.low, 6, best, mips)
     return mips ? 3 : 1
   }
   const finishDraft = (kind, now) => {
     const d = draft[kind]
-    if (d.guide < 6) {
-      const u = mat.uniforms; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
-      if (d.reach < 24) { ask(kind, d.reach++ & 3); return 3 }
-      const g = guides[kind], face = d.guide++
-      u.uReach.value = far1[kind].texture; u.uFace.value = face; u.uRays.value = 0; u.uSize.value = g.width
-      renderer.setRenderTarget(g, face); renderer.render(quad, eye)
-      if (d.guide === 6) {
-        d.guidedAt = now
-        u.uReach.value = null; far1[kind].dispose(); far1[kind] = null
+    if (d.copied < 6) {
+      const carve = draftTile(kind, false)
+      if (carve) return carve
+      const last = d.copied === 5, cube = cubes[kind]
+      copying = kind
+      copyFace(d.low, cube, d.copied++, tap, last)
+      if (last) {
+        publish(kind, cube); copy.uniforms.uLow.value = low.texture; d.low.dispose(); d.low = null
+        done[kind] = ROUGH; copying = -1
       }
-      return 1
+      return 3
     }
-    const carve = draftTile(kind, false)
-    if (carve) return carve
-    const last = d.copied === 5, cube = cubes[kind]
-    copying = kind
-    copyFace(d.low, cube, d.copied++, tap, last)
-    if (last) {
-      publish(kind, cube); copy.uniforms.uLow.value = low.texture; d.low.dispose(); d.low = null
-      done[kind] = ROUGH; copying = -1
+    const u = mat.uniforms; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
+    if (d.reach < 24) { ask(kind, d.reach++ & 3); return 3 }
+    const g = guides[kind], face = d.guide++
+    u.uReach.value = far1[kind].texture; u.uFace.value = face; u.uRays.value = 0; u.uSize.value = g.width
+    renderer.setRenderTarget(g, face); renderer.render(quad, eye)
+    if (d.guide === 6) {
+      d.guidedAt = now
+      u.uReach.value = null; far1[kind].dispose(); far1[kind] = null
     }
-    return 3
+    return 1
   }
+  const pending = kind => draft[kind].copied < 6 || draft[kind].guide < 6
   const AGAIN = 3, onward = now => { const {kind, i, fine, only, part} = begun, last = only && part === 3 && now - copied[kind] > AGAIN; if (last) copied[kind] = now; piece(kind, i, fine, last, part); if (++begun.part > 3) begun = null; return fine ? 2 : 1 }
   const work = (kind, level, edge, now) => { // begin the tile of this medium that is nearest the middle of the view
     const s = state[kind]; let best = -1, near = edge, left = 0; for (let i = 0; i < all; i++) if (s[i] < level) { const x = facesView(ways, i); if (x > edge) left++; if (x > near) { near = x; best = i } }
@@ -215,12 +219,12 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
       }
       // A full-size cube and its draft coexist only during the copy. Finish it before starting another.
       if (copying >= 0) return finishDraft(copying, now)
-      const missing = here.find(k => draft[k].copied < 6)
+      const missing = here.find(pending)
       if (missing !== undefined) return finishDraft(missing, now)
       for (const k of here) { const cost = work(k, 1, edge, now); if (cost) return cost }
       const next = kinds.find(k => draft[k].seeded < 6)
       if (next !== undefined) return sketch(next, now)
-      const rest = kinds.find(k => draft[k].copied < 6)
+      const rest = kinds.find(pending)
       if (rest !== undefined) return finishDraft(rest, now)
     } else {
       const next = kinds.find(k => done[k] < ROUGH); if (raw >= 0 && share[raw] <= .02 && share[next] > .02) { done[raw] = Math.min(6, done[raw]); raw = -1; bit = 0 }
@@ -458,12 +462,18 @@ vec4 guideAt(samplerCube G,vec3 v,float ready){
 // The soft lookups cover the same angle in the rough picture and the full one.
 float farMip(float mip,int kind){
 #if FAR_QUICK_OPEN
-  return max(0.,mip-uFarMipOffset[kind]);
-#else
-  return mip;
+  if(uFarMipOffset[kind]>0.)return max(1.,mip-uFarMipOffset[kind]);
 #endif
+  return mip;
 }
 vec4 soft(samplerCube F,vec3 v,float mip){vec3 a=normalize(cross(v,vec3(.31,.83,.46)))*.012,b=cross(normalize(v),a); return .25*(textureLod(F,v+a+.4*b,mip)+textureLod(F,v-.4*a+b,mip)+textureLod(F,v-a-.4*b,mip)+textureLod(F,v+.4*a-b,mip));}
+vec4 formsAt(samplerCube F,vec3 v,vec3 dx,vec3 dy,int kind){
+#if FAR_QUICK_OPEN
+  // The rough rays used to be softened by the copy to the full cube. While reading them directly, start one mip softer.
+  if(uFarMipOffset[kind]>0.)return textureLod(F,v,1.);
+#endif
+  return textureGrad(F,v,dx,dy);
+}
 vec3 follow(vec3 v,vec3 go,float by){go*=by; return normalize(v-go*(.22/(.22+length(go))));}
 // The far is lit by the medium its view ray ends up in, so the painting changes hands smoothly as the camera passes a plane.
 int farSide=0; float farOver=0.; vec4 farMix;
@@ -507,7 +517,7 @@ vec3 seaFar(vec3 rd){
   // There is already a shape in every direction while the light finds the crests.
   vec4 dim=smoothstep(0.,.8,uFarReady); cover=max(cover,.28*dim); shine=max(shine,.22*dim);
 #endif
-#define FAR(k,F,LIT) if(own[k]*cover[k]>.004){o=vec4(vec3(shine[k]),cover[k])*textureGrad(F,g.xyz,dx,dy); form[k]=o; if(shared){vec4 l=soft(F,g.xyz,farMip(SOFT,k))+dither; own[k]*=exp(4.5*(l.r+.5*l.b+.5*o.a));} lift[k]=LIT; path[k]=g.w;} else own[k]*=1.;
+#define FAR(k,F,LIT) if(own[k]*cover[k]>.004){o=vec4(vec3(shine[k]),cover[k])*formsAt(F,g.xyz,dx,dy,k); form[k]=o; if(shared){vec4 l=soft(F,g.xyz,farMip(SOFT,k))+dither; own[k]*=exp(4.5*(l.r+.5*l.b+.5*o.a));} lift[k]=LIT; path[k]=g.w;} else own[k]*=1.;
   float dither=(h3(vec3(floor(gl_FragCoord.xy),3.)).x-.5)*.005,spill=0.,inside=0.; bool shared=max(max(own.x,own.y),max(own.z,own.w))<.985; mat4 form=mat4(0.); vec4 lift=vec4(0.),path=vec4(0.);
   if(own.x>.01){g=guideAt(uGuide0,v,uGuideLight.x); float w=g.w; g.xyz=follow(v,g.xyz,uFarSong.x*(.14+.34*sin(w*1.1+uFarSeed.x))+.07*sin(w*.8+uTime*.13)); FAR(0,uFar0,1.+(.18+.42*uFarSong.x)*sin(w*2.1-uTime*.42)) rings.x=.5*beatPast(.6*abs(w)+1.2*(1.+v.y));}
   if(own.y>.01){g=guideAt(uGuide1,v,uGuideLight.y); float w=g.w; g.xyz=follow(v,g.xyz,.95*uFarSong.y+.08*sin(uTime*.17-w)); spill=1.-textureLod(uFar1,g.xyz,farMip(5.,1)).a; inside=1.-textureLod(uFar1,g.xyz,farMip(3.5,1)).a; FAR(1,uFar1,1.+.16*uFarSong.y*sin(w*2.-uTime*.5))
