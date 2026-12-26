@@ -1,5 +1,4 @@
 import { STEP, tenth, clamp } from "../../kit/run.mjs";
-import { ladder } from "../../kit/shelf.mjs";
 import { voice } from "./voice.mjs";
 import { GAMES } from "../games.mjs";
 import { start, step } from "./rules.mjs";
@@ -12,7 +11,7 @@ const canvas=document.querySelector("canvas"), result=document.querySelector("#r
 const again=document.querySelector("#again"), score=document.querySelector("#score");
 const footer=document.querySelector("footer");
 const soundButton=document.querySelector("#sound"), ask=new URLSearchParams(location.search);
-const sound=voice(), display=pace(), visits=ladder("hitch",{most:2});
+const sound=voice(), display=pace();
 const deal=()=>Math.floor(Math.random()*2147483647);
 const requested=ask.has("seed") && Number.isInteger(+ask.get("seed")) ? +ask.get("seed")|0 : deal();
 let gl, render, match, m, s, log, due, previous, debt, pointer, scale, replaying;
@@ -35,9 +34,9 @@ function resize() {
   if(ready && replaying)draw();
 }
 
-function open(seed,tune={}) {
+// Live hunts always use the first current. Only a recording supplies a level.
+function open(seed,tune={level:1}) {
   example=null;
-  if(!replaying)tune={level:visits.anew()};
   match=GAMES.hitch.begin({start,step},seed,tune); s=match.s;
   m=movement(innerWidth,innerHeight);
   m.tier=display.tier; m.quality=display.mode; move(m,s,0);
@@ -67,7 +66,6 @@ function signs() {
 
 function advance(audio) {
   match.step(due);
-  if(s.over && !replaying)visits.reach(2);
   move(m,s,STEP);
   if(audio && !muted) sound.play(s,m);
 }
@@ -174,12 +172,6 @@ canvas.addEventListener("pointerdown",e=>{
       model=following; following=null;
       open(model.seed); prefetch();
     } else restart();
-  }
-  // A switch before the first touch changes which matches this
-  // serpent can remember. Nothing about a replay changes the next one.
-  if(!log.length) {
-    const level=visits.look();
-    if(level && s.newcomer!==(level===1))open(s.seed);
   }
   pointer=e.pointerId; send("d",e);
   // Take the first press in the input event. A swipe while the

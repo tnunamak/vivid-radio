@@ -4,7 +4,7 @@ import { openPage } from "../../glass.mjs";
 import { GAMES } from "../games.mjs";
 import * as rules from "./rules.mjs";
 
-test("a private chase teaches only a private rematch", async () => {
+test("a loss never promotes the next hunt, even with an old level on the phone", async () => {
   const recorded=new Map(), apart=new Map();
   let current=apart;
   const shelf=Object.assign(stamp=>stamp,{stamp:()=>current});
@@ -14,13 +14,14 @@ test("a private chase teaches only a private rematch", async () => {
   page.down(201); page.up(201);
   for(let i=0;i<2300 && !playing.s.over;i++)page.frame();
   assert.equal(playing.s.winner,1);
-  assert.equal(apart.get("level:hitch"),2);
+  assert.equal(apart.size,0);
   assert.equal(recorded.size,0);
 
   page.again();
-  assert.equal(playing.s.newcomer,false);
+  assert.equal(playing.s.newcomer,true);
   const replay=game.begin(rules,playing.s.seed,game.tune(playing));
-  assert.equal(replay.s.newcomer,false);
+  assert.equal(replay.s.newcomer,true);
+  recorded.set("level:hitch",2);
   current=recorded;
   page.down(123);
   assert.equal(playing.s.newcomer,true);
@@ -29,6 +30,14 @@ test("a private chase teaches only a private rematch", async () => {
   page.frame();
   assert.equal(playing.s.newcomer,true);
   page.up(123);
+  current=recorded;
   page.again();
-  assert.equal(playing.s.newcomer,false);
+  assert.equal(playing.s.newcomer,true);
+  assert.equal(recorded.get("level:hitch"),2);
+  assert.equal(apart.size,0);
+  globalThis.hitch.replay({seed:8,tune:{level:2},log:[],ticks:1},1);
+  assert.equal(playing.s.newcomer,false,"a recorded harder hunt keeps its own rules");
+  page.down(220);
+  assert.equal(playing.s.newcomer,true);
+  page.up(220);
 });
