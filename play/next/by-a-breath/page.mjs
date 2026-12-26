@@ -178,4 +178,9 @@ function frame(now) {
 build();
 if (!muted) sound.prepare();
 frame(performance.now());
-if (!lost) globalThis.playing = { get s() { return game.s; }, get log() { return game.log; }, sound, get muted() { return muted; } };
+globalThis.playing = lost ? undefined : {
+  get s() { return game.s; },
+  get log() { return game.log; },
+  get muted() { return muted; },
+  sound,
+};
