@@ -3,7 +3,7 @@ import test from "node:test";
 import { K, wrap, start, step } from "./rules.mjs";
 import { lens, pairLens } from "./lens.mjs";
 import { choreography } from "./motion.mjs";
-import { arrange, rivals } from "./pairs.mjs";
+import { arrange, forward, rivals } from "./pairs.mjs";
 import { foreground } from "./picture.mjs";
 import { teamColour } from "./moon.mjs";
 
@@ -35,6 +35,28 @@ test("the winning bid has a continuous coloured thread all the way to the moon",
     for (const id of [t.by, t.id]) {
       const q = people[id].p;
       assert.ok(q.x > 0 && q.x < w && q.y > 0 && q.y < h);
+    }
+  }
+});
+
+test("hands that decide the race far away come forward above the water, near ones stay in place", () => {
+  const s = start(11), [me, p, b] = s.bodies;
+  for (const [w, h] of screens) for (const y of [3, 9, 21]) for (const dx of [-5, 0, 5]) {
+    Object.assign(me, { x: 0, y });
+    const v = lens(s, w, h);
+    for (const [away, near] of [[8, false], [1.5, true]]) {
+      const to = y > 12 ? y - away : y + away;
+      Object.assign(p, { x: near ? 0 : dx - 1, y: to });
+      Object.assign(b, { x: near ? .8 : dx + 1, y: to + .5 });
+      const { project } = pairLens(v, p, b), seen = forward(s, v, p, b, project);
+      for (const d of [p, b]) {
+        const q = seen(d.x, d.y);
+        if (near) assert.deepEqual(q, project(d.x, d.y));
+        else {
+          assert.ok(q.k > .5 * v.scale, "large enough to read");
+          assert.ok(q.x > 0 && q.x < w && q.y > 60 && q.y < Math.min(v.horizon, v.water));
+        }
+      }
     }
   }
 });

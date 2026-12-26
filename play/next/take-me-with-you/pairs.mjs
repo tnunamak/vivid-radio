@@ -1,9 +1,29 @@
-import { mix } from "../../kit/run.mjs";
+import { clamp, mix } from "../../kit/run.mjs";
 import { brush, glint } from "./brush.mjs";
 import { aim, paintDiver, pose, thread } from "./divers.mjs";
 import { pairLens, smooth } from "./lens.mjs";
+import { wrap } from "./meeting.mjs";
 import { race, teamColour } from "./moon.mjs";
 import { offer } from "./signals.mjs";
+
+// The hands that decide the race may meet far away or down behind the
+// swell. Bring that pair forward and above the water until Red is close
+// enough to touch them. There they are back at their true place.
+export function forward(s, v, p, b, project, shown = 1) {
+  const x = p.x + wrap(b.x - p.x) / 2, y = (p.y + b.y) / 2, me = s.bodies[0];
+  const far = shown * smooth(2.5, 5, Math.hypot(wrap(x - me.x), y - me.y));
+  if (!far) return project;
+  const c = project(x, y), size = 1 + far * Math.max(0, .66 * v.scale / c.k - 1), k = c.k * size;
+  const ends = [project(p.x, p.y), project(b.x, b.y)].map(q => (q.y - c.y) * size);
+  const top = 84 - Math.min(...ends) + 1.1 * k;
+  const low = Math.min(v.horizon, v.water) - Math.max(...ends) - 1.1 * k;
+  const side = Math.min(v.w / 2, 1.7 * k);
+  const to = { x: mix(c.x, clamp(c.x, side, v.w - side), far), y: mix(c.y, Math.min(Math.max(c.y, top), low), far) };
+  return (u, w) => {
+    const q = project(u, w);
+    return { x: to.x + (q.x - c.x) * size, y: to.y + (q.y - c.y) * size, k: q.k * size };
+  };
+}
 
 // Every body has one pose, even if the player grabs another racer.
 export function arrange(s, v, dancers, time) {
@@ -16,7 +36,8 @@ export function arrange(s, v, dancers, time) {
       // Even when Red is still holding somebody, keep both incoming
       // hands on the same side of the horizon as their thread.
       const b = s.bodies[s.contest.id], lens = pairLens(v, p, b);
-      views[p.id] = views[b.id] = { ...v, project: lens.project };
+      const shown = smooth(s.contest.since, s.contest.since + 24, s.tick);
+      views[p.id] = views[b.id] = { ...v, project: forward(s, v, p, b, lens.project, shown) };
       if (b.id !== s.focus && b.id !== s.other) intents[b.id] = r.id;
       continue;
     }
@@ -26,8 +47,13 @@ export function arrange(s, v, dancers, time) {
     if (!r.grip && (p.link != null || s.focus === p.id || s.other === p.id)) continue;
     const b = r.grip && s.bodies[r.grip.id], lens = pairLens(v, p, b);
     const bow = s.champion === r.id ? v.bow : 0;
-    const view = { ...v, lead: r.id, bow, opacity: lens.opacity, project(x, y) {
-      const q = lens.project(x, y);
+    // After the winning catch the pair goes back to its place in the sky.
+    const won = b && miss?.goal && miss.kind === "taken" && miss.by === r.id && miss.id === b.id;
+    const shown = won ? (1 - smooth(20, 84, s.tick - miss.tick)) * (1 - bow) : 0;
+    const project = shown ? forward(s, v, p, b, lens.project, shown) : lens.project;
+    const opacity = mix(lens.opacity, 1, shown);
+    const view = { ...v, lead: r.id, bow, opacity, project(x, y) {
+      const q = project(x, y);
       q.k *= mix(.85, 1, bow);
       return q;
     } };

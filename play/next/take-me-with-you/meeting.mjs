@@ -22,8 +22,10 @@ export function inMoon(s, b) {
   return Math.hypot(wrap(b.x - s.moon), b.y - altitude(s)) <= K.radius;
 }
 
+// The moon only finishes a leap Red has begun with a real throw. Anybody
+// who just bobs on the sea has to climb before it will carry them.
 export function drawnToBid(s) {
-  return !s.grip && !!s.contest?.goal && !s.contest.goal.free;
+  return !s.grip && !!s.flight && !!s.contest?.goal && !s.contest.goal.free;
 }
 
 // A rival telegraphs a future meeting. That wrist is a real choice
