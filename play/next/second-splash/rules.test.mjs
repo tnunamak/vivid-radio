@@ -337,7 +337,7 @@ test("different draws make different routes, and an idle player can lose", () =>
 
 test("the first opponent watches a long opening hold and gives the turn away before leaping", () => {
   for (const duration of [96, 154, 222]) {
-    const s = start(29);
+    const s = start(29, { league: 1 });
     let winding, away, first;
     for (let t = 0; t < 520; t++) {
       const events = step(s, t === 0 ? press() : t === duration ? press(0, false) : null);

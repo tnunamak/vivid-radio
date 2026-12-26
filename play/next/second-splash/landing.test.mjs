@@ -8,7 +8,7 @@ const release = { ...hold, down: false };
 
 test("a still first press fills the water, then leaves the landing in the hand", () => {
   for (const seed of [5, 68, 312, 1031, 4080, 6823]) {
-    const s = start(seed), f = s.players[0];
+    const s = start(seed, { league: 1 }), f = s.players[0];
     step(s, hold);
     while (s.tick < 228) step(s);
     assert.equal(f.launches, 0);
@@ -27,7 +27,7 @@ test("a still first press fills the water, then leaves the landing in the hand",
 test("cancel, a moving hand, practice and a harder race do not launch on a timer", () => {
   for (const condition of ["move", "cancel", "solo", "versus", "level"]) {
     const s = start(37, { mode: ["solo", "versus"].includes(condition) ? condition : "rival",
-      level: condition === "level" ? 2 : 1 });
+      level: condition === "level" ? 2 : 1, league: 1 });
     step(s, hold);
     while (s.tick < 108) step(s);
     if (condition === "move") step(s, { ...hold, y: hold.y - 67 });

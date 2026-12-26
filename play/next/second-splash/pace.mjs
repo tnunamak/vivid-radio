@@ -66,16 +66,20 @@ export function tempo(s, focusUntil = -1) {
   return 1 - slow * close * clamp((.41 - off) / .22, 0, 1);
 }
 
+// A first race has no words. Until somebody has caught a school with a
+// lift of their own, a hand shows the stroke: press, pull towards the
+// gold, let go. Each part says how far through it is, from 0 to 1.
+
+// Before the race the whole stroke comes round until the first touch.
+export const invite = waiting => waiting < .7 ? 0 : (waiting - .7) / 2.3 % 1;
+
 // Show the press while the fish is still crossing, early enough for
 // a late hand to act. It disappears the instant the player does it.
 export function firstPress(s) {
   const f = s.players[0];
-  if (s.over || !s.opening || f.hand || !f.launches) return 0;
+  if (s.over || s.level > 1 || f.hand || !f.launches || f.wet) return 0;
   // Missed it? The return can be twice as fast as the first flight.
-  if (f.launches > 1) {
-    if (f.wet) return 0;
-    return clamp(((s.tick - f.since) * STEP - .16) / .97, 0, 1);
-  }
+  if (f.launches > 1) return clamp(((s.tick - f.since) * STEP - .16) / .97, 0, 1);
   const wake = s.waves.find(w => !w.who);
   if (!wake) return 0;
   const seconds = (s.tick - wake.tick) * STEP;
@@ -86,10 +90,10 @@ export function steering(f) {
   return f.hand && (f.hand.spread > .2 || Math.hypot(f.hand.dx, f.hand.dy) > .12);
 }
 
-// Show one stroke per held landing. Any bank takes over at once.
+// A held fish. The hand pulls while the cup fills and lets go just
+// before it is full, so the lift and the leap are seen together.
 export function firstTurn(s) {
   const f = s.players[0];
-  if (s.over || s.mode !== "rival" || s.level > 1 || !f.launches ||
-      !f.wet || !f.hand || steering(f)) return 0;
-  return clamp(((s.tick - f.since) * STEP - .19) / 1.32, 0, 1);
+  if (s.over || s.league !== 3 || !f.wet || !f.hand) return 0;
+  return clamp(((f.hand.cup ?? 0) - .08) / .92, 0, 1);
 }

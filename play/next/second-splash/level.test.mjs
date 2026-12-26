@@ -5,73 +5,83 @@ import { consentOf } from "../../kit/consent.mjs";
 import { shelfOf } from "../../kit/shelf.mjs";
 import { shoal } from "./shoal.mjs";
 
-test("a late hold gets a stroke on each landing until a pull catches a school", async () => {
-  const page = await openPage(new URL("./page.mjs?late", import.meta.url).href, {
-    search: "?seed=1&quiet&calm",
+// Play the page itself. The finger aims at the gold on every landing.
+async function firstRace(name, options) {
+  const page = await openPage(new URL("./page.mjs?" + name, import.meta.url).href, {
+    // The pictures keep the time here. The real clock runs on when the computer is busy.
+    search: "?seed=1&quiet&calm", performance: { now: () => 0 }, ...options,
   });
-  const { s } = page.playing, f = s.players[0];
-  const press = document.querySelector("#press");
-  const at = tick => {
-    for (let i = 0; i < 300 && s.tick < tick; i++) page.frame();
-    assert.ok(s.tick >= tick && s.tick <= tick + 1);
+  const press = document.querySelector("#press"), canvas = document.querySelector("canvas");
+  const until = (what, most = 900) => {
+    for (let i = 0; i < most && !what(); i++) page.frame();
+    assert.ok(what(), String(what));
   };
+  function pull() {
+    const { s } = page.playing, f = s.players[0], g = shoal(s);
+    const far = Math.hypot(g.x - f.x, g.y - f.y) / 90;
+    let pointerId;
+    canvas.setPointerCapture = id => { pointerId = id; };
+    page.down(200);
+    canvas.onpointermove({ pointerId, clientX: 200 + (g.x - f.x) / far, clientY: 400 + (g.y - f.y) / far });
+  }
+  return { page, press, until, pull };
+}
+
+test("the hand shows the stroke until a school is caught with a lift the player aimed", async () => {
+  const { page, press, until, pull } = await firstRace("shown");
+  const race = () => page.playing.s, fish = () => race().players[0];
+  assert.equal(race().tick, 0);
+  until(() => !press.hidden, 90);
+  assert.equal(race().tick, 0, "before anybody has touched the sea");
   page.down(200);
   page.up(200);
-  at(307); // Miss the first landing and press on the way back.
-  assert.equal(f.launches, 2);
-  assert.equal(press.hidden, false);
-  assert.ok(Math.abs(parseFloat(press.style.left) - 50) > 22, "keep the hand off the return path");
-  page.down(200);
-  at(471);
-  assert.deepEqual(s.score, [1, 1]);
-  assert.equal(press.hidden, false, "show the pull on the second landing");
-  page.up(200); // Let the fish go straight. No new catch.
-  at(526);
-  page.down(200);
-  at(717);
-  assert.equal(f.launches, 3);
-  assert.equal(press.hidden, false, "try again on the third landing");
-  document.querySelector("canvas").onpointermove({ pointerId: 3, clientX: 289, clientY: 424 });
-  at(722);
-  assert.equal(press.hidden, true, "yield to the player's stroke");
-  at(756);
-  page.up(289);
-  at(797);
-  page.down(200);
-  at(898);
-  assert.deepEqual(s.score, [2, 1]);
-  assert.ok(f.wet && f.hand);
-  assert.equal(press.hidden, true, "the player caught a school with the pull");
+  until(() => fish().launches === 1 && !press.hidden);
+  until(() => fish().wet);
+  assert.equal(race().score[0], 1, "the free opening");
+  // Hold on every landing. The fish goes by itself, so there is still
+  // something to show, whoever eats.
+  pull();
+  const leaps = fish().launches;
+  until(() => !press.hidden, 60);
+  until(() => fish().launches > leaps);
+  until(() => fish().wet && !press.hidden);
+  page.up(200);
+  // Now lift each time, and the first catch ends the lesson for good.
+  let caught = race().score[0];
+  for (let i = 0; i < 12 && race().score[0] === caught; i++) {
+    until(() => fish().wet);
+    caught = race().score[0];
+    pull();
+    for (let j = 0; j < 12; j++) page.frame();
+    page.up(200);
+    until(() => !fish().wet || race().over);
+    until(() => fish().wet || race().over);
+  }
+  assert.ok(race().score[0] > caught);
+  for (let i = 0; i < 400 && !race().over; i++) {
+    if (i === 100) page.down(200);
+    page.frame();
+    assert.equal(press.hidden, true);
+  }
 });
 
-test("the stroke stays out of a second race even after losing at the first level", async () => {
+test("the hand comes back in the next first race for somebody who never got that far", async () => {
   const shelf = shelfOf(new Map());
-  const open = name => openPage(new URL("./page.mjs?" + name, import.meta.url).href, {
-    parent: { shelf },
-  });
-  const page = await open("lost");
+  const first = await firstRace("lost", { parent: { shelf } });
+  const { page } = first;
   page.down(200);
   page.up(200);
-  const first = page.playing.s;
-  first.score[1] = 4;
-  first.players[1].a = shoal(first).a;
-  for (let i = 0; i < 4 && !first.over; i++) page.frame();
-  assert.equal(first.winner, 1);
+  const { s } = page.playing;
+  s.score[1] = 4;
+  s.players[1].a = shoal(s).a;
+  for (let i = 0; i < 4 && !s.over; i++) page.frame();
+  assert.equal(s.winner, 1);
   assert.deepEqual(shelf(shelf.stamp()).get("level:secondsplash"), { at: 1 });
-  for (let i = 0; i < 50; i++) page.frame();
-  function tryAgain(game) {
-    game.down(200);
-    game.up(200);
-    const second = game.playing.s, f = second.players[0];
-    assert.equal(second.level, 1);
-    for (let i = 0; i < 160 && second.tick < 175; i++) game.frame();
-    game.down(200);
-    for (let i = 0; i < 240 && second.tick < 320; i++) game.frame();
-    assert.ok(f.launches === 1 && f.wet && f.hand);
-    assert.equal(document.querySelector("#press").hidden, true);
-  }
-  tryAgain(page);
-  tryAgain(await open("back"));
+  page.again();
+  first.until(() => !first.press.hidden, 90);
+  const back = await firstRace("back", { parent: { shelf } });
+  assert.equal(back.page.playing.s.level, 1);
+  back.until(() => !back.press.hidden, 90);
 });
 
 test("a press during warmup starts the race as soon as the recorder can see it", async () => {
@@ -126,6 +136,10 @@ test("a rematch uses the level earned on its side of the recording switch", asyn
     assert.equal(page.playing.s.seed, s.seed);
     assert.equal(page.playing.log.length, 0);
   }
+  assert.equal(level(), 1);
+  // The bigger field waits for the lift. Win without it and the first
+  // race comes once more, but never twice.
+  finish(0, 2);
   assert.equal(level(), 1);
   finish(0, 2);
   assert.equal(level(), 2);

@@ -7,7 +7,7 @@ import { RIVALS, start, step } from "./rules.mjs";
 import { shoal, WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
 import { onWater } from "./lens.mjs";
-import { firstPress, firstTurn, steering, tempo } from "./pace.mjs";
+import { firstPress, firstTurn, invite, steering, tempo } from "./pace.mjs";
 
 const canvas = document.querySelector("canvas");
 const press = document.querySelector("#press");
@@ -41,7 +41,8 @@ const levels = fixed ? null : ladder("secondsplash", { from: 0, most: RIVALS.len
 const preset = clamp(parseInt(params.get("level")) || 1, 1, RIVALS.length);
 let upcoming = draw();
 let s, log, due, pointer, anchor, then, debt, tape, finished, seen, readyAt, idle;
-let teach = true, aimedFlight = -1;
+// Known once a school is caught with a lift the player aimed.
+let learned = false, repeated = false, aimed = false, aimedFlight = -1;
 
 function score(caught) {
   document.body.classList.toggle("crowd", s.players.length > 2);
@@ -77,7 +78,13 @@ function score(caught) {
     }
     end.querySelector("strong").textContent = names[s.winner] + " won " + s.score[s.winner] + "–" + other;
     // A win brings a bigger field. A close loss keeps the same race.
-    if (!tape) levels?.reach(Math.max(1, s.level + (s.winner === 0 ? 1 : s.score[0] < 3 ? -1 : 0)));
+    // The bigger field waits for the lift. Somebody who won without it
+    // gets the first race, and the hand that shows it, once more.
+    const stay = s.winner === 0 && s.league === 3 && !learned && !repeated;
+    if (!tape) {
+      repeated ||= stay;
+      levels?.reach(Math.max(1, s.level + (stay ? 0 : s.winner === 0 ? 1 : s.score[0] < 3 ? -1 : 0)));
+    }
     finished = performance.now();
   }
 }
@@ -85,8 +92,8 @@ function score(caught) {
 function reset(seed, recording = null) {
   sound.reset();
   const saved = recording ? null : levels?.anew();
-  if (saved || (s?.tick && !tape)) teach = false;
   s = start(seed, recording ? { league: 0, ...recording } : { mode, level: saved || preset });
+  aimed = false; aimedFlight = -1;
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = seen = 0;
   if (upcoming === seed) {
@@ -166,15 +173,17 @@ function tick() {
     finger = { down: key === "d" || key === "m", cancel: key === "c", x, y };
     if (key !== "m") break;
   }
+  const [you] = s.players;
+  if (finger) aimed = !finger.down && !finger.cancel && you.launches && steering(you);
+  // The full cup can beat a slow thumb by a moment. That is still a lift.
+  if (aimed && !you.wet && you.launches > 1 && s.tick - you.since < 30) aimedFlight = you.launches;
+  aimed &&= you.wet;
   const events = step(s, finger);
   const catchEvent = events.find(e => e.kind === "scatter");
-  if (teach && !tape) {
-    // A pull can catch the school along the shore or on the leap it aims.
-    // The free opening point and a later unsteered bounce don't count.
-    const f = s.players[0];
-    if (f.launches && f.wet && steering(f)) aimedFlight = f.launches + 1;
-    if (catchEvent?.who === 0 && (f.launches === aimedFlight ||
-        (f.wet && f.launches + 1 === aimedFlight))) teach = false;
+  // The free opening, a bounce and a leap that went by itself don't count.
+  if (!learned && !tape) {
+    if (events.some(e => e.kind === "leap" && !e.who)) aimedFlight = aimed ? you.launches : -1;
+    if (catchEvent?.who === 0 && you.launches === aimedFlight) learned = true;
   }
   if (catchEvent || events.some(e => e.kind === "take" || e.meal)) score(catchEvent);
   if (!tape) {
@@ -186,19 +195,27 @@ function tick() {
   view.tick(s);
 }
 
-function showPress() {
-  const turn = tape ? 0 : firstTurn(s);
-  let t = tape ? 0 : turn || firstPress(s);
-  if (!teach || t <= 0 || t >= 1) {
+function showPress(waiting) {
+  const f = s.players[0], teach = !tape && !learned && s.league === 3;
+  const turn = teach && (log.length ? firstTurn(s) : invite(waiting));
+  let t = turn || teach && firstPress(s);
+  if (!t || t >= 1) {
     if (!press.hidden) press.hidden = true;
     return;
   }
   if (calm) t = turn ? .69 : .41;
   press.hidden = false;
-  const f = s.players[0];
-  if (turn || f.launches === 1) {
+  const a = view.screen(f), b = view.screen(shoal(s));
+  const dx = b.x - a.x, dy = b.y - a.y, far = Math.max(1, Math.hypot(dx, dy));
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (turn) {
+    // Beside the line, on the side with more room, next to the fish.
+    const side = dy * (w / 2 - a.x) - dx * (h / 2 - a.y) >= -far ? 1 : -1;
+    press.style.left = a.x + dx * .12 + dy / far * side * 62 + "px";
+    press.style.top = a.y + dy * .12 - dx / far * side * 62 + "px";
+  } else if (f.launches === 1) {
     press.style.left = "49%";
-    press.style.top = turn ? "40%" : f.vy > 0 ? "34%" : "61%";
+    press.style.top = f.vy > 0 ? "34%" : "61%";
   } else {
     // A free fish flies a straight chord. Put the hand perpendicular
     // to that chord, on the side with more room, for the whole flight.
@@ -209,21 +226,19 @@ function showPress() {
   }
   const down = clamp((t - .11) / .23, 0, 1), touch = 1 - (1 - down) ** 2;
   const pulse = clamp((t - .29) / .61, 0, 1);
-  let x = 0, y = 0;
   const up = turn ? clamp((t - .76) / .16, 0, 1) : 0;
-  if (turn) {
-    const a = view.screen(f), b = view.screen(shoal(s));
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const travel = clamp((t - .27) / .43, 0, 1);
-    const gain = 92 * travel * (2 - travel) / Math.max(1, Math.hypot(dx, dy));
-    x = dx * gain; y = dy * gain;
-  }
+  // On a return flight the gold is waiting, so the pull is shown there too.
+  const travel = turn || f.launches > 1 ? clamp((t - .27) / .43, 0, 1) : 0;
+  const gain = 92 * travel * (2 - travel) / far;
+  const x = dx * gain, y = dy * gain;
   stroke.setAttribute("x2", 31 + x);
   stroke.setAttribute("y2", 28 + y);
   press.style.opacity = .91 * Math.min(1, t * 7, (1 - t) * 9);
   finger.style.transform = `translate(${x}px,${y + (1 - touch - up) * 23}px) rotate(-15deg) scale(${1.09 - .23 * (touch - up)})`;
-  ring.style.transform = `scale(${.71 + 1.05 * Math.sqrt(pulse)})`;
-  ring.style.opacity = 1 - .92 * pulse;
+  // The ring opens under the press, and again where the finger lets go.
+  const gone = up > 0;
+  ring.style.transform = `translate(${gone ? x : 0}px,${gone ? y : 0}px) scale(${.71 + 1.05 * Math.sqrt(gone ? up : pulse)})`;
+  ring.style.opacity = 1 - .92 * (gone ? up : pulse);
 }
 
 function frame(now) {
@@ -252,7 +267,7 @@ function frame(now) {
   const time = s.tick * STEP + after + idle * Math.max(0, 1 - s.tick / 96);
   const waiting = !s.tick && !tape ? Math.max(0, (now - readyAt) / 1000) : 0;
   const aim = view.draw(s, time, after, waiting, calm ? 0 : debt / STEP);
-  showPress();
+  showPress(waiting);
   if (!tape) sound.fly(s, aim);
 }
 
