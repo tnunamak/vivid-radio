@@ -121,16 +121,30 @@ vec3 trace(vec3 o,vec3 rd,out float T){
 }
 `
 
-export const FOREST = /* glsl */`
+export const TRUNK_SHAPE = /* glsl */`
+vec4 trunkShape(vec4 a){
+  float h=fract(a.x*17.31+a.y*43.17);
+  return vec4(h,sin(h*40.),cos(h*70.),a.w-4.8-4.*fract(h*7.7));
+}
+`
+export const FOREST = TRUNK_SHAPE + /* glsl */`
 uniform highp sampler2D uTrunks; uniform float uTowns; vec4 gA; vec2 gE; float gK,gN,gTY; // the trunk we stand before: its row, the offset from its axis, what was met, its number, its town
+#ifdef TRUNK_SHEET
+uniform highp sampler2D uTrunkShape;
+#endif
 float map(vec3 q){
   if(q.y>19.)return q.y-17.4;
   vec2 b=floor(q.xz/7.); float d=3.2;
   for(int n=0;n<4;n++){ ivec2 i=ivec2(b)+ivec2(n&1,n>>1); vec4 a=texelFetch(uTrunks,i&31,0); if(a.z<=0.)continue;
     vec2 e=q.xz-(vec2(i)+a.xy)*7.; if(length(e)>a.z*2.4+d+2.9)continue; // it sways by less than 2.3
-    float h=fract(a.x*17.31+a.y*43.17),up=a.w-q.y; e-=vec2(sin(q.y*.17+h*40.)-sin(h*40.),cos(q.y*.14+h*70.)-cos(h*70.))*.8; float l=length(e);
+    #ifdef TRUNK_SHEET
+    vec4 pose=texelFetch(uTrunkShape,i&31,0);
+    #else
+    vec4 pose=trunkShape(a);
+    #endif
+    float h=pose.x,up=a.w-q.y; e-=(vec2(sin(q.y*.17+h*40.),cos(q.y*.14+h*70.))-pose.yz)*.8; float l=length(e);
     if(l>a.z*2.4+d+.6)continue;
-    float r=a.z*(1.-.018*q.y)*sqrt(clamp(up/4.,0.,1.)),ty=a.w-4.8-4.*fract(h*7.7),yy=(q.y-ty)/1.05,row=floor(yy+.5),in1=2.6-abs(row)-.01; bool town=in1>0.&&h>uTowns;
+    float r=a.z*(1.-.018*q.y)*sqrt(clamp(up/4.,0.,1.)),ty=pose.w,yy=(q.y-ty)/1.05,row=floor(yy+.5),in1=2.6-abs(row)-.01; bool town=in1>0.&&h>uTowns;
     float least=max(l-max(r*1.07+.03,town?a.z*2.3:0.),-up-.2); if(least>.9){d=min(d,least);continue;} // too far for its bark and its houses to matter
     float ang=atan(e.y,e.x);
     float s=max(l-r-.07*r*sin(ang*7.+q.y*.5+h*30.+2.*sin(q.y*.3))-.03*sin(ang*17.-q.y*.8),-up-.2);
