@@ -282,13 +282,16 @@ void main(){
     const kind = KINDS[name], material = new THREE.ShaderMaterial({side: THREE.DoubleSide, vertexShader: plantVertex, fragmentShader: plantFragment,
       uniforms: {...shared, uBody, uTip, uLamp, uBend: {value: kind.bend}, uWiggle: {value: kind.wiggle}, uReach: {value: kind.reach}, uLayer: {value: kind.skin}, uGrain: {value: kind.grain}, uRough: {value: kind.rough}, uDots: {value: kind.dots}, uLit: {value: kind.lit ?? 0}, uPaper: {value: kind.paper ?? 0}}})
     const looks = [0, 1].flatMap(v => [2, 1, 0].map(q => { const g = buildForm(THREE, FORMS[name], q, v * 3 + i % 3 + 1), mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.renderOrder = 2 - q; object.add(mesh)
-      const look = {g, mesh, room: 0, n: 0, buffer: null, shadow: null}; growPlants(THREE, look, 1024)
-      if (quality.name === "phone") mesh.userData.shadowForm = plantShadows(look, kind)
+      const look = {g, mesh, room: 0, n: 0, buffer: null, shadow: null, view: null}; growPlants(THREE, look, 1024)
+      if (quality.name === "phone") {
+        look.select = plantPicture(look, kind)
+        mesh.userData.shadowForm = (_, texel, sees) => look.select("shadow", sees, texel)
+      }
       return look }))
     return {name, kind, material, looks}
   })
-  function plantShadows(look, kind) {
-    const pos = new THREE.Vector3(), turn = new THREE.Quaternion(), ids = []
+  function plantPicture(look, kind) {
+    const pos = new THREE.Vector3(), turn = new THREE.Quaternion(); let ids = []
     // At o=1.12 the Bernstein-like pose weights can be negative. Their absolute sum is below 2.08
     // on the whole allowed interval. Keep that much reach, including the extra sway of the tips.
     let length = 0
@@ -297,7 +300,7 @@ void main(){
       for (let i = 0; i < p.length; i += 3) length = Math.max(length, Math.hypot(p[i], p[i + 1], p[i + 2]))
     }
     const reach = 2.08 * length + 1.5 * kind.wiggle + (kind.lit ? .14 : 0)
-    return (original, texel, sees) => {
+    return (picture, sees, slack) => {
       ids.length = 0
       const data = look.buffer.array, drag = kind.bend * (.79 + 1.02 * Math.abs(shared.uRoll.value)), swell = 1 + drag + .5 * drag * drag
       let last = -1, centre = 0, form = 0, lit = 0, shown, rose
@@ -327,23 +330,44 @@ void main(){
         const tall = seed * 5.3 % 1
         const over = !kind.lit && (tall <= 1e-4 || tall >= .8 - 1e-4) ? (kind.paper ? 1.55 : 2.25) : 1
         const radius = reach * swell * size * shown * (meeting ? 1.25 : 1) * (kind.lit ? 1 : 1.25 * over)
-        if (sees(pos, radius + .02 + texel)) ids.push(i)
+        if (sees(pos, radius + .02 + slack)) ids.push(i)
       }
-      if (ids.length === look.n) return original
-      let shadow = look.shadow
-      if (!shadow) {
+      if (ids.length === look.n) return look.g
+      let visible = look[picture]
+      if (!visible) {
+        const original = look.g
         const g = new THREE.InstancedBufferGeometry()
         g.setIndex(original.index)
         for (const [key, attr] of Object.entries(original.attributes)) if (!attr.isInterleavedBufferAttribute) g.setAttribute(key, attr)
-        shadow = look.shadow = {g, buffer: null, room: 0}
+        visible = look[picture] = {g, buffer: null, room: 0, ids: [], source: null, version: -1}
       }
-      shadow.g.instanceCount = ids.length
-      if (!ids.length) return shadow.g
-      if (shadow.room < ids.length) growPlants(THREE, shadow, Math.max(128, shadow.room * 2, ids.length))
-      const target = shadow.buffer.array
+      visible.g.instanceCount = ids.length
+      if (!ids.length) return visible.g
+      const source = look.buffer
+      if (visible.source === source && visible.version === source.version && ids.length === visible.ids.length && ids.every((id, i) => id === visible.ids[i])) return visible.g
+      if (visible.room < ids.length) growPlants(THREE, visible, Math.max(128, visible.room * 2, ids.length))
+      const target = visible.buffer.array
       for (let i = 0; i < ids.length; i++) for (let c = 0; c < 12; c++) target[i * 12 + c] = data[ids[i] + c]
-      shadow.buffer.clearUpdateRanges(); shadow.buffer.addUpdateRange(0, ids.length * 12); shadow.buffer.needsUpdate = true
-      return shadow.g
+      visible.buffer.clearUpdateRanges(); visible.buffer.addUpdateRange(0, ids.length * 12); visible.buffer.needsUpdate = true
+      visible.source = source; visible.version = source.version
+      const used = visible.ids; visible.ids = ids; ids = used
+      return visible.g
+    }
+  }
+  const plantLens = new THREE.Frustum(), plantSight = new THREE.Matrix4()
+  const seesPlant = (pos, radius) => {
+    // The portal can move the near plane of a copy of this camera. The four side planes are shared.
+    for (let i = 0; i < 4; i++) if (plantLens.planes[i].distanceToPoint(pos) < -radius) return false
+    return true
+  }
+  const drawPlants = () => {
+    plantLens.setFromProjectionMatrix(plantSight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    const slack = camera.position.length() * 1e-6
+    for (const bed of beds) for (const look of bed.looks) {
+      const {mesh, n} = look
+      mesh.geometry = n ? look.select("view", seesPlant, slack) : look.g
+      mesh.visible = n > 0 && mesh.geometry.instanceCount > 0
+      mesh.userData.casting = n > 0 && !mesh.visible // keep the full seed list for the light's own view
     }
   }
 
@@ -601,7 +625,7 @@ void main(){
       for (let n = water.dive?.covered ? 9 : 1; n--;) if (job) { if (job.next().done) job = null } else next(p) // nobody sees the scene while the dive covers it: a good time to build the new place
       gather(beds[turn++ % beds.length])
     },
-    draw() { cull() },
-    dispose() { alone(); for (const w of slots) if (w) drop(w); under.material.dispose(); for (const m of spare) m.material.dispose(); nothing.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) { l.shadow?.g.dispose(); l.g.dispose() } } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
+    draw() { cull(); if (quality.name === "phone") drawPlants() },
+    dispose() { alone(); for (const w of slots) if (w) drop(w); under.material.dispose(); for (const m of spare) m.material.dispose(); nothing.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) { l.view?.g.dispose(); l.shadow?.g.dispose(); l.g.dispose() } } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
   }
 }
