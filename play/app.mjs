@@ -1,6 +1,7 @@
 // The lab on a phone. It shows what the desk says and passes on what a thumb does.
 // It decides nothing: every button is one of the desk's commands.
 import { ORIGINALS, EARLIER, CLASSICS, load } from "./games/index.mjs";
+import { consentOf } from "./kit/consent.mjs";
 import { FEELINGS, createDesk } from "./kit/desk.mjs";
 import { createLens } from "./kit/lens.mjs";
 import { createMatch } from "./kit/match.mjs";
@@ -20,17 +21,20 @@ const keep = {
   get(name) { try { return JSON.parse(localStorage.getItem("lab:" + name)) ?? undefined; } catch { return undefined; } },
   set(name, value) { try { localStorage.setItem("lab:" + name, JSON.stringify(value)); } catch { /* Private windows forget. */ } },
 };
+const consent = consentOf(keep);
 // How smoothly this phone drew the match goes with it, since nothing else can tell us.
-const post = (kind, body) => (recorder ? !recorder.on : keep.get("quiet") === true) ? Promise.resolve(true) : fetch("api/" + kind, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(kind === "play" ? { ...body, ...(body.log && { log: pack(body.log) }), ...(recorder?.visit && { visit: recorder.visit, run: recorder.run }), fps: Math.round(drawn / (spent || 1)), jolts, sharp } : body) }).then(r => r.status < 500 && r.status !== 429, () => false);
-// What somebody said is too dear to lose to a bad signal, so it waits here until it is taken.
-const unsent = keep.get("unsent") ?? []; let sending = Promise.resolve();
-const flush = () => { sending = sending.then(async () => { while (unsent.length && await post("feel", unsent[0])) { unsent.shift(); keep.set("unsent", unsent); } }); };
+const post = (kind, body) => fetch("api/" + kind, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(kind === "play" ? { ...body, ...(body.log && { log: pack(body.log) }), ...(recorder?.visit && { visit: recorder.visit, run: recorder.run }), fps: Math.round(drawn / (spent || 1)), jolts, sharp } : body) }).then(r => r.status < 500 && r.status !== 429, () => false);
+// What somebody said is too dear to lose to a bad signal, so it waits on the phone until it is
+// taken, each with the stamp of when it was said (kit/consent.mjs). Every page of this phone
+// shares the list, so it is read again before each change. `spare` is for a phone that keeps nothing.
+let spare = [], sending = Promise.resolve(); const unsent = () => keep.get("unsent") ?? spare, change = f => { spare = f(unsent()); keep.set("unsent", spare); }, tidy = () => change(list => list.filter(q => consent.good(q.stamp)));
+const flush = () => { sending = sending.then(async () => { for (;;) { tidy(); const [first] = unsent(); if (!first) return; const { stamp, id, ...body } = first; if (!await post("feel", body)) return; const same = JSON.stringify(first); change(list => list.filter(q => JSON.stringify(q) !== same)); if (JSON.stringify(unsent()[0]) === same) return; } }); }; // A phone that will not let go of it must not send it for ever.
+// The desk tells only what may be told. Without the recorder the page cannot say that plays are recorded, so no match is sent.
 const tell = (kind, body) => {
-  // Without the recorder nobody knows whether a match ran while recording was off, so it is not sent.
-  if (kind !== "feel") return recorder?.hears(desk, body.seed) ? post(kind, body) : Promise.resolve(true);
-  if (recorder ? !recorder.on : keep.get("quiet") === true) return; if (keep.get("hushed")) body = { ...body, score: undefined, plays: undefined }; unsent.push(body); keep.set("unsent", unsent); flush();
+  if (kind !== "feel") { if (recorder) post(kind, body); return; }
+  if (consent.on) { change(list => [...list, { ...body, stamp: consent.stamp(), id: crypto.getRandomValues(new Uint32Array(1))[0] }]); flush(); }
 };
-const turn = (it, on, told) => { it?.turn(on, told); if (!on) { unsent.length = 0; keep.set("unsent", unsent); } };
+const turn = (it, on, told) => { it?.turn(on, told); tidy(); };
 // Asked for beside the games, so that it never makes anybody wait.
 const watching = location.hash === "#watch", recording = watching ? Promise.resolve(null) : import("./kit/recorder.mjs").catch(() => null), named = fetch("stamp.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(q => q?.rules, () => null);
 const [games, pairs] = await Promise.all([load(), loadPairs()]);
@@ -185,8 +189,9 @@ for (const b of all(".home")) b.onclick = () => inside ? lab.out?.() : history.s
 addEventListener("popstate", () => { const id = location.hash.slice(1); id === "choose" ? go("choose", {}, { push: false }) : games.some(q => q.id === id) ? go("open", { game: id }, { push: false }) : go("home"); });
 // A tap on nothing often means that something looked like a button.
 document.addEventListener("click", e => { if (e.target !== field && !e.target.closest?.("button")) recorder?.idle(e.target.closest?.("#home, #choose, #title, #over, #pause")?.id ?? "stage", e.clientX, e.clientY); });
-$("#record button").onclick = () => { turn(recorder, !recorder.on); show(); };
-addEventListener("storage", e => { if (e.key === "lab:quiet") { turn(recorder ?? parked, e.newValue !== "true", true); if (desk.screen === "home") show(); } });
+// Both switches do what they say, even if another page was quicker.
+$("#record button").onclick = e => { turn(recorder, e.target.textContent === "Turn on"); show(); };
+addEventListener("storage", e => { if (e.key === "lab:quiet") { turn(recorder ?? parked, null, true); if (desk.screen === "home") show(); } });
 addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno)); addEventListener("unhandledrejection", e => recorder?.fault(e.reason?.message ?? "A promise failed", String(e.reason?.stack ?? "").split("\n")[1]?.trim().split("/").pop()));
 const pause = () => { if (desk.screen === "play") { thumb = null; go("pause"); } };
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); recorder?.away(document.hidden); });
@@ -202,5 +207,5 @@ globalThis.lab = { desk, go, get recorder() { return recorder; },
   async enter() { rest = false; recorder ??= parked ?? await record(); document.documentElement.classList.remove("peek"); if (desk.screen !== "title") return; go("open", { game: desk.game.id }); if (ready(desk.game)) $("#title").onclick(); },
 };
 if (inside) { for (const b of all(".home")) b.textContent = "Back to the sea"; $("#pause").append(Object.assign(document.createElement("p"), { id: "told", className: "tip" })); $("#told").innerHTML = "Plays are recorded without names, to make the games better. <button></button>";
-  const said = () => { $("#told button").textContent = (keep.get("quiet") === true) ? "Turn on" : "Turn off"; }; said(); $("#told button").onclick = () => { if (recorder) turn(recorder, !recorder.on); said(); }; }
+  const said = () => { $("#told button").textContent = consent.on ? "Turn off" : "Turn on"; }; said(); $("#told button").onclick = () => { if (recorder) turn(recorder, $("#told button").textContent === "Turn on"); said(); }; }
 if (watching) globalThis.lab.viewer = await import("./kit/viewer.mjs").then(m => m.open()); else requestAnimationFrame(frame);

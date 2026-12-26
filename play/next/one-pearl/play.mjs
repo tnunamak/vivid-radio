@@ -29,7 +29,12 @@ audio.onclick = () => { muted = !muted; sound.on(!muted); audio.textContent = mu
 function send(e, key) {
   const rect = canvas.getBoundingClientRect();
   const x = tenth((e.clientX-rect.left)*400/rect.width), y = tenth((e.clientY-rect.top)*760/rect.height);
+  take(key,x,y);
+}
+// Written down at once and not when a tick takes it, or the page around this one hears of it too late.
+function take(key,x,y) {
   queued.push([key,x,y]);
+  if (!s.over) log.push([s.tick,key,x,y]);
 }
 canvas.onpointerdown = e => {
   if (pointer !== null || e.button !== 0) return;
@@ -47,7 +52,7 @@ function release(e) {
 canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = release;
 document.onvisibilitychange = () => {
   last = undefined;
-  if (document.hidden && pointer !== null) { queued.push(["c",0,0]); pointer = null; }
+  if (document.hidden && pointer !== null) { take("c",0,0); pointer = null; }
 };
 
 // A local tape for replay or filming. No requests leave the page.
@@ -61,7 +66,7 @@ canvas.ondragover = canvas.ondrop = e => e.preventDefault();
 function tick() {
   while (film ? film.log[log.length]?.[0] <= s.tick : queued.length) {
     const [key,x,y] = film ? film.log[log.length].slice(1) : queued.shift();
-    log.push([s.tick,key,x,y]);
+    if (film) log.push([s.tick,key,x,y]);
     finger = { down: key === "d" || key === "m", cancel: key === "c", x, y };
     if (key === "d") swipe.length = 0;
     if (key !== "m") break;

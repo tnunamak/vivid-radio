@@ -41,7 +41,7 @@ function waitingFish() {
   if (s.phase !== "aim") return waiting = null; const at = spot(s), id = s.throws; if (waiting?.id !== id || waiting.side !== s.turn) { waiting = { ...at, vx: 0, vy: 0, id, side: s.turn, breath: true }; looks.set(id, createLook(waiting)); looks.get(id).born = 0; } return waiting;
 }
 
-const at = e => ({ x: (e.clientX - left) / scale, y: (e.clientY - top) / scale }), send = (type, e) => news.push({ type, ...at(e) });
+const at = e => ({ x: (e.clientX - left) / scale, y: (e.clientY - top) / scale }), send = (type, e) => { const did = { type, ...at(e) }; news.push(did); note(log, s.tick, 0, did); }; // Written down at once, for the page around this one.
 canvas.addEventListener("pointerdown", e => { wake(); juice.touch = e.pointerType === "touch"; if (s.phase === "over") { if (performance.now() - ended > 450) restart(); return; } if (mine !== null) return; mine = e.pointerId; canvas.setPointerCapture(mine); send("down", e); });
 canvas.addEventListener("pointermove", e => { if (e.pointerId === mine) send("move", e); });
 canvas.addEventListener("pointerup", e => { if (e.pointerId === mine) { mine = null; send("up", e); } });
@@ -74,7 +74,7 @@ function heard(e) {
 }
 
 function run(dt) {
-  const hands = [news, house(s)]; news = []; for (const side of [0, 1]) for (const e of hands[side]) note(log, s.tick, side, e);
+  const hands = [news, house(s)]; news = []; for (const e of hands[1]) note(log, s.tick, 1, e);
   seen.fish = s.fish; if (s.tick === 0) seen.laid = t; step(s, hands); for (const e of s.events) heard(e);
   const w = waitingFish(); let fast = 0;
   for (const f of s.fish) { const l = lookOf(f), v = Math.hypot(f.vx, f.vy); fast = Math.max(fast, v); moveLook(l, f, dt, 0, t); if (v > 170 && Math.random() < v / 2600) bubble(f.x - Math.cos(l.a) * 22, f.y - Math.sin(l.a) * 22, (Math.random() - .5) * 26, (Math.random() - .5) * 26, 1 + Math.random() * 2.4, .7); }

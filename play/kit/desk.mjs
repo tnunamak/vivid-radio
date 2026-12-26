@@ -1,6 +1,7 @@
 // The lab itself, without a page: which games there are, which one is open, how it is going
 // and what was said about it. The phone, the command line and an agent all give it the same
 // commands and read the same answers. Anything that only the page could do is a mistake.
+import { consentOf } from "./consent.mjs";
 import { mark, openSession, replay } from "./session.mjs";
 
 export const COMMANDS = {
@@ -20,8 +21,9 @@ export const FEELINGS = ["hooked", "fine", "no"], SIDES = ["first", "second"];
 
 export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {}, begin = (game, options) => options.from ? replay(game, options.from) : openSession(game, options), chance = Math.random } = {}) {
   const byId = Object.fromEntries(games.map(game => [game.id, game]));
-  const recall = (name, other) => keep.get(name) ?? other;
-  const desk = { screen: "home", game: null, match: null, last: null, turn: null, muted: recall("muted", false) };
+  const recall = (name, other) => keep.get(name) ?? other, consent = consentOf(keep);
+  // permit is the stamp of the match (consent.mjs), and asked is whether the last choice may be told.
+  const desk = { screen: "home", game: null, match: null, permit: null, asked: false, last: null, turn: null, muted: recall("muted", false) };
   const need = screens => { if (!screens.includes(desk.screen)) throw new Error("Not now: the lab is showing " + desk.screen + "."); };
   const session = () => desk.match?.session ?? desk.match;
   // A game whose scoring changed says so with edition: 2, then 3. Its best, level and run start
@@ -40,7 +42,7 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
   const named = (pair, side) => { const { first } = sheet(pair); return side === "first" ? first : Object.keys(pair.rules).find(name => name !== first); };
   const own = () => desk.turn ? desk.turn.pair.id + ":" + named(desk.turn.pair, desk.turn.side) : desk.game?.id;
   const mine = () => desk.turn ? own() : desk.game && scored(desk.game);
-  const had = () => { const { pair, side } = desk.turn, { played } = sheet(pair); if (!played.includes(side)) note(pair, { played: [...played, side] }); };
+  const had = () => { const { pair, side } = desk.turn, { played } = sheet(pair); if (!played.includes(side)) note(pair, { played: [...played, side], stamps: { ...sheet(pair).stamps, [side]: desk.permit } }); };
   const choosing = () => {
     const pair = asking(), it = desk.turn && desk.game; if (!pair) return { left: 0 };
     return { left: pairs.filter(q => !sheet(q).answer).length, of: pairs.length, name: byId[pair.game].name, played: sheet(pair).played, ...(it && { side: desk.turn.side, how: it.how, tip: it.tip, waiting: !!recall("run:" + mine(), null) }) };
@@ -49,24 +51,25 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
   // A long run is written down whenever it is put down, so closing the page does not lose it.
   // Both versions of a pair wait alike, or the one that did not would give itself away.
   // The finger that was on the glass will not be there when it is picked up.
+  const written = () => ({ ...session().record(), stamp: desk.permit });
   const waits = () => !!(desk.turn || desk.game?.ladder);
-  const putDown = () => { const q = session(); if (!q || q.s.over) return; q.send("cancel"); if (waits() && q.s.woke) keep.set("run:" + mine(), q.record()); };
-  const report = record => tell("play", { ...record, ...(desk.turn ? { version: named(desk.turn.pair, desk.turn.side) } : { edition: edition(desk.game) }), log: record.log?.length < 150000 ? record.log : null });
+  const putDown = () => { const q = session(); if (!q || q.s.over) return; q.send("cancel"); if (waits() && q.s.woke) keep.set("run:" + mine(), written()); };
+  const report = ({ stamp, ...record }) => { if (consent.good(stamp)) tell("play", { ...record, ...(desk.turn ? { version: named(desk.turn.pair, desk.turn.side) } : { edition: edition(desk.game) }), log: record.log?.length < 150000 ? record.log : null }); };
   // Walking away is worth as much as a score to whoever is trying to make the game better.
   // Its finger is kept too: a run somebody left is the one most worth watching.
   const dropped = (record, more) => { if (record) report({ ...record, quit: true, ...more }); };
-  const unfinished = () => { const q = session(); return q?.s.woke && !q.s.over ? q.record() : null; };
+  const unfinished = () => { const q = session(); return q?.s.woke && !q.s.over ? written() : null; };
   // However somebody leaves, a long run waits for them and a short one is over. A long one says
   // `down`, because the same seed may be reported again, further on, by whoever carries it on.
   // A match that ended as they left still counts.
-  const leave = () => { desk.settle(); const left = unfinished(); if (waits()) putDown(); dropped(left && waits() ? session().record() : left, waits() && { down: true }); };
+  const leave = () => { desk.settle(); const left = unfinished(); if (waits()) putDown(); dropped(left && waits() ? written() : left, waits() && { down: true }); };
   const forget = () => { if (waits()) keep.set("run:" + mine(), null); };
   const show = (game, turn) => { desk.game = game; desk.turn = turn; desk.match = null; desk.last = null; desk.screen = "title"; };
 
   // The two games to choose between, once two have been played that were never put together.
   // Not kept, because an answer about "right now" means nothing days later.
   let recent = [];
-  const pair = () => { const two = recent; return two.length === 2 && !recall("asked", []).includes(two.slice().sort().join(" ")) ? two : null; };
+  const pair = () => { const two = recent.map(q => q.id); return two.length === 2 && !recall("asked", []).includes(two.slice().sort().join(" ")) ? two : null; };
 
   const does = {
     games: () => games.map(card),
@@ -87,13 +90,13 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
       need(["title", "play", "pause", "over"]);
       if (level > recall("level:" + mine(), 0)) throw new Error("Finish the level before it first.");
       dropped(unfinished() ?? (desk.screen === "title" && waits() ? recall("run:" + mine(), null) : null));
-      desk.match = begin(desk.game, { seed, tune, level: desk.game.ladder ? level : 0 }); forget(); desk.last = null; desk.screen = "play";
+      desk.match = begin(desk.game, { seed, tune, level: desk.game.ladder ? level : 0 }); desk.permit = consent.stamp(); forget(); desk.last = null; desk.screen = "play";
       keep.set("plays:" + own(), recall("plays:" + own(), 0) + 1);
       return does.look();
     },
     // The same finger is played back at once. If the rules have changed since, the run is gone.
     carry() {
-      need(["title"]); const from = recall("run:" + mine(), null); if (!from) throw new Error("There is no run to carry on.");
+      need(["title"]); const kept = recall("run:" + mine(), null); if (!kept) throw new Error("There is no run to carry on."); const { stamp = "", ...from } = kept; desk.permit = stamp;
       let match = null; try { match = begin(desk.game, { ...from, from }); if (mark((match.session ?? match).s) !== from.mark) match = null; } catch { /* Rules that cannot play it have changed. */ }
       if (!match) { forget(); throw new Error("That run was played by older rules."); }
       desk.match = match; desk.last = null; desk.screen = "play"; return does.look();
@@ -103,20 +106,22 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
     resume() { need(["pause"]); desk.screen = "play"; },
     rate({ feel }) {
       if (desk.turn) throw new Error("Choose between the two instead."); if (!desk.game || !FEELINGS.includes(feel)) throw new Error("Say " + FEELINGS.join(", ") + ".");
-      keep.set("feel:" + desk.game.id, feel); tell("feel", { game: desk.game.id, edition: edition(desk.game), feel, score: desk.last?.score, plays: recall("plays:" + desk.game.id, 0) });
+      keep.set("feel:" + desk.game.id, feel); tell("feel", { game: desk.game.id, edition: edition(desk.game), feel, score: consent.good(desk.permit) ? desk.last?.score : undefined, plays: consent.ever ? undefined : recall("plays:" + desk.game.id, 0) });
       return card(desk.game);
     },
-    // Choosing between two is easier and truer than giving either a mark.
+    // Choosing between two is easier and truer than giving either a mark. It names both, so it is
+    // told only when both were played under the stamp the phone still has.
     prefer({ game, side }) {
+      desk.asked = false;
       if (side !== undefined) {
         const pair = asking(); if (desk.screen !== "choose" || !pair || sheet(pair).played.length < 2) throw new Error("Play both first."); if (![...SIDES, "neither"].includes(side)) throw new Error("Say " + SIDES.join(", ") + " or neither.");
-        const [first, second] = SIDES.map(q => named(pair, q)), chosen = side === "neither" ? null : named(pair, side);
+        desk.asked = SIDES.every(q => consent.good(sheet(pair).stamps?.[q])); const [first, second] = SIDES.map(q => named(pair, q)), chosen = side === "neither" ? null : named(pair, side);
         note(pair, { answer: side }); for (const name of [first, second]) keep.set("run:" + pair.id + ":" + name, null);
-        tell("feel", { game: pair.game, feel: "version", chosen, other: chosen && (chosen === first ? second : first), first, second }); return choosing();
+        if (desk.asked) tell("feel", { game: pair.game, feel: "version", chosen, other: chosen && (chosen === first ? second : first), first, second }); return choosing();
       }
       const two = pair(); if (!two?.includes(game)) throw new Error("Choose one of the two you played last.");
-      keep.set("asked", [...recall("asked", []).slice(-99), two.slice().sort().join(" ")]); recent = [];
-      tell("feel", { game, feel: "again", over: two.find(id => id !== game) });
+      desk.asked = recent.every(q => consent.good(q.stamp)); keep.set("asked", [...recall("asked", []).slice(-99), two.slice().sort().join(" ")]); recent = [];
+      if (desk.asked) tell("feel", { game, feel: "again", over: two.find(id => id !== game) });
     },
     mute() { desk.muted = !desk.muted; keep.set("muted", desk.muted); return { muted: desk.muted }; },
     next() { if (!desk.game || desk.turn) throw new Error("Open a game from the list first."); const i = games.indexOf(desk.game); return does.open({ game: games[(i + 1) % games.length].id }); },
@@ -129,10 +134,10 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
     if (desk.screen !== "play" || !session().s.over) return false;
     const id = own(), at = mine(), record = session().record(), beat = recall("best:" + at, 0), best = Math.max(beat, record.score);
     if (best > beat) keep.set("best:" + at, best); if (desk.game.form) keep.set("form:" + at, desk.game.form(recall("form:" + at, undefined), session().s)); forget();
-    if (desk.turn) had(); else recent = [...recent.filter(q => q !== id), id].slice(-2);
+    if (desk.turn) had(); else recent = [...recent.filter(q => q.id !== id), { id, stamp: desk.permit }].slice(-2);
     const climbed = !desk.turn && record.won && record.level === recall("level:" + at, 0) && record.level < desk.game.ladder.length; if (climbed) keep.set("level:" + at, record.level + 1);
     desk.last = { ...record, beat, best, climbed: !!climbed }; desk.screen = "over";
-    report(record);
+    report({ ...record, stamp: desk.permit });
     return true;
   };
   return desk;
