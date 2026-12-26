@@ -1,0 +1,157 @@
+// A match is a seed and strokes, in the order they were made. To play
+// any one fall, the same strokes act in a different order, by star time.
+import { Math } from "../../kit/maths.mjs";
+import { W, clamp } from "../../kit/run.mjs";
+import { END, SPAN, closest, fall, moment, openings, put, ribbon, stroke } from "./fall.mjs";
+import { choose, LEVELS } from "./rival.mjs";
+
+export const SLOW = 4, WIND = 47, POINT = 144, TO_WIN = 3;
+export const isRival = s => !s.pair && s.turn === 1;
+export const canTake = s => !isRival(s) && (s.phase === "ready" || (s.phase === "fall" && s.point === -1));
+
+function begin(s) {
+  s.world = moment((s.seed + Math.imul(s.round, 0x9e3779b1)) | 0);
+  s.moves = [];
+  s.free = openings(s.moves);
+  fall(s.world, s.moves, s.path);
+  // The opening belongs to the player who needs to change it. Alternate
+  // the serve. The left shore gets the first touch on a fresh phone.
+  s.turn = s.round % 2;
+  if (s.path.side === s.turn) {
+    s.world.x = W - s.world.x;
+    s.world.vx *= -1;
+    for (const b of s.world.bells) b.x = W - b.x;
+    fall(s.world, s.moves, s.path);
+  }
+  s.phase = "fall";
+  s.rate = s.round === 0 ? 1 : 2;
+  s.age = s.cursor = 0;
+  s.point = -1;
+}
+
+export function start(seed = 1, { level = 1, pair = false } = {}) {
+  const s = {
+    seed: seed >>> 0, pair: !!pair, level: clamp(level | 0, 1, LEVELS),
+    tick: 0, round: 0, score: [0, 0], winner: -1, past: [],
+    path: ribbon(), grab: null, plan: null, events: [],
+  };
+  begin(s);
+  return s;
+}
+
+function take(s, x, y) {
+  const { at } = closest(s.path, s.free, x, y);
+  s.grab = { startX: x, startY: y, x, y, move: stroke(s.path, at, s.turn) };
+  s.age = 0;
+  s.phase = "hold";
+  s.cursor = at;
+  s.events.push({ kind: "catch", at, side: s.turn, x, y });
+  sweep(s, x, y, true);
+}
+
+function sweep(s, x, y, first = false) {
+  const g = s.grab, m = g.move, sample = Math.min(SPAN - 1, Math.floor(s.age / SLOW));
+  s.cursor = m.at + sample;
+  if (!first && x === g.x && y === g.y) return;
+  g.x = x; g.y = y;
+  // The still-unwritten part carries the hand forward at the place it
+  // would stop if lifted now. Lifting never changes the forecast.
+  put(m, sample, x - g.startX, y - g.startY);
+  const old = s.path.side;
+  fall(s.world, [...s.moves, m], s.path);
+  if (old !== s.path.side) s.events.push({ kind: "turn", side: s.path.side, x: s.path.x[END] });
+}
+
+function release(s) {
+  const m = s.grab.move;
+  s.moves.push(m);
+  s.grab = s.plan = null;
+  s.free = openings(s.moves);
+  s.point = s.turn !== s.path.side || !s.free.length ? s.path.side : -1;
+  s.turn = 1 - s.path.side;
+  s.age = s.cursor = 0;
+  s.phase = "fall";
+  s.rate = s.round === 0 && s.moves.length === 1 ? 1 : s.point === -1 ? 3 : 2;
+  s.events.push({ kind: "release", side: m.side, at: m.at, x: m.x, y: m.y });
+}
+
+function landed(s) {
+  s.age = 0;
+  s.events.push({ kind: "land", x: s.path.x[END], side: s.path.side });
+  if (s.point !== -1) {
+    s.score[s.point]++;
+    if (s.score[s.point] === TO_WIN) {
+      s.winner = s.point;
+      s.phase = "over";
+    } else s.phase = "point";
+    s.events.push({ kind: s.phase, side: s.point });
+  } else if (isRival(s)) {
+    s.phase = "wind";
+    s.plan = choose(s);
+  } else s.phase = "ready";
+}
+
+function next(s) {
+  s.past.push(...s.moves);
+  s.round++;
+  begin(s);
+  s.events.push({ kind: "rise" });
+}
+
+// A link carries no positions, turns, score or declaration of a winner.
+// Rebuild each past grip on the ribbon the player actually touched.
+export function restore(seed, strokes) {
+  const s = start(seed, { pair: true });
+  for (const { at, hand } of strokes) {
+    if (s.point !== -1) {
+      landed(s);
+      if (s.phase === "over") throw new Error("Match already finished");
+      next(s);
+    }
+    if (!s.free.some(([a, b]) => at >= a && at + SPAN <= b)) throw new Error("Instant already held");
+    const move = stroke(s.path, at, s.turn);
+    move.hand.set(hand);
+    s.grab = { move };
+    fall(s.world, [...s.moves, move], s.path);
+    release(s);
+  }
+  s.events.length = 0;
+  return s;
+}
+
+// Rows are [letter, x, y] as in the theatre. Going down, moving and
+// lifting between two frames must still make one complete stroke.
+export function step(s, due = []) {
+  s.events.length = 0;
+  if (s.phase === "over") return;
+  s.tick++;
+  s.age++;
+  if (s.phase === "fall") {
+    const from = s.cursor;
+    s.cursor = Math.min(END, from + s.rate);
+    for (const hit of s.path.hits) if (hit.t > from && hit.t <= s.cursor) s.events.push(hit);
+    for (const pull of s.path.pulls) {
+      if (pull.power >= 30 && pull.when > from && pull.when <= s.cursor) {
+        s.events.push({ kind: "echo", side: pull.side, x: s.path.x[pull.when], y: s.path.y[pull.when], power: pull.power });
+      }
+    }
+    if (s.cursor === END) landed(s);
+  } else if (s.phase === "point" && s.age >= POINT) next(s);
+  else if (s.phase === "wind" && s.age >= WIND) take(s, s.plan.aimX, s.plan.aimY);
+  else if (s.phase === "hold") {
+    const g = s.grab;
+    if (s.plan) {
+      const i = 2 * Math.min(SPAN - 1, Math.floor(s.age / SLOW));
+      sweep(s, g.startX + s.plan.move.hand[i], g.startY + s.plan.move.hand[i + 1]);
+    } else sweep(s, g.x, g.y);
+    if (s.age >= SLOW * (s.plan?.length ?? SPAN)) release(s);
+  }
+  for (const [letter, x, y] of due) {
+    if (letter === "d" && canTake(s)) take(s, x, y);
+    else if (s.grab && !s.plan) {
+      if (letter !== "c") sweep(s, x, y);
+      if (letter === "u" || letter === "c") release(s);
+    }
+  }
+  due.length = 0;
+}

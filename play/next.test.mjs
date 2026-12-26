@@ -74,15 +74,18 @@ test("on a phone the page opens into a game, goes to the others and back, and ev
   const hand = await context.newCDPSession(page), touch = (type, x, y) => hand.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] }), playing = () => page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing?.s), state = () => page.evaluate(() => { const { s, log } = document.querySelector("iframe").contentWindow.playing; return { tick: s.tick, log: log.length }; });
   const swipe = async n => { for (let i = 0; i < n; i++) { const x = 90 + i * 67 % 200, y = 420 + i * 41 % 150; await touch("touchStart", x, y); for (let k = 1; k < 6; k++) { await touch("touchMove", x + k * 9 * (i % 2 ? 1 : -1), y - k * 14); await page.waitForTimeout(16); } await touch("touchEnd"); await page.waitForTimeout(120); } };
   await page.addInitScript(() => { try { localStorage.getItem("lab:first") ?? localStorage.setItem("lab:first", JSON.stringify("doublecross")); } catch { /* A blank page keeps nothing. */ } }); await page.goto(url); await playing();
-  assert.equal(await page.title(), "Double Cross"); assert.deepEqual(await page.locator("nav button").allTextContents(), ["Whiptail", "One Pearl", "Puff"]);
-  for (const id of ids) {
+  assert.equal(await page.title(), "Double Cross");
+  assert.deepEqual(await page.locator("nav button").allTextContents(), ids.slice(1).map(id => GAMES[id].name));
+  const order = [...ids.filter(id => id !== "puff"), "puff"];
+  for (const id of order) {
     if (id !== ids[0]) { await page.tap("nav button:text-is('" + GAMES[id].name + "')"); await playing(); } await page.waitForTimeout(300); if (shots) await page.screenshot({ path: join(shots, id + "-start.png") });
     await swipe(5); assert.ok((await state()).log > 10, id + " did not take the touches"); if (shots) await page.screenshot({ path: join(shots, id + "-play.png") });
   }
   await page.frameLocator("iframe").locator("button").tap(); await swipe(3); // Puff's only button starts it over.
   await page.tap("nav button:text-is('Double Cross')"); await playing(); await swipe(2); await page.waitForTimeout(100); await page.goto("about:blank"); await page.goto(url); await playing(); assert.equal(await page.title(), "Double Cross", "a phone opens with the game it opened with before");
-  if (!lab) return; let visit; for (const end = Date.now() + 10000; Date.now() < end; await new Promise(r => setTimeout(r, 100))) { visit = gather({ trace: rowsOf(await readFile(join(data, "trace.jsonl"), "utf8").catch(() => "")), play: [] })[0]; if (visit?.runs.length === 6) break; }
-  assert.deepEqual(visit.runs.map(r => [r.game, r.end?.how]), [["doublecross", "open"], ["whiptail", "open"], ["onepearl", "open"], ["puff", "start"], ["puff", "open"], ["doublecross", undefined]]); assert.deepEqual(await sure(visit), Array(6).fill("exact"), "the page and the rules played different games");
+  const expected = [...order.map(id => [id, id === "puff" ? "start" : "open"]), ["puff", "open"], ["doublecross", undefined]];
+  if (!lab) return; let visit; for (const end = Date.now() + 10000; Date.now() < end; await new Promise(r => setTimeout(r, 100))) { visit = gather({ trace: rowsOf(await readFile(join(data, "trace.jsonl"), "utf8").catch(() => "")), play: [] })[0]; if (visit?.runs.length === expected.length) break; }
+  assert.deepEqual(visit.runs.map(r => [r.game, r.end?.how]), expected); assert.deepEqual(await sure(visit), Array(expected.length).fill("exact"), "the page and the rules played different games");
   assert.deepEqual(visit.missing, []); assert.deepEqual(wrong, []); await context.close();
 });
 test("a finished match is followed by a new draw, a restart keeps its own, and turning it off sends nothing", { skip: !existsSync(browserAt) && "no browser here" }, async t => {

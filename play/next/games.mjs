@@ -25,6 +25,12 @@ export const GAMES = {
     name: "One Pearl", folder: "one-pearl", load: () => import("./one-pearl/rules.mjs"), tune: ({ s }) => ({ solo: +(s.mode === "solo") }), says: practice,
     begin: ({ start, step }, seed, { solo = 0 }) => singly(start(seed, { mode: solo ? "solo" : "rival" }), step),
   },
+  unfell: {
+    name: "Unfell", folder: "unfell", load: () => import("./unfell/rules.mjs"),
+    tune: ({ s }) => ({ level: s.level, pair: +s.pair }),
+    says: ({ level, pair }) => pair ? "with two hands" : "against tide " + level,
+    begin({ start, step }, seed, tune) { const s = start(seed, tune); return { s, step: due => step(s, due) }; },
+  },
   puff: {
     name: "Puff", folder: "puff", load: async () => ({ ...await import("./puff/rules.mjs"), ...await import("./puff/house.mjs") }), tune: ({ level }) => ({ house: level }), says: ({ house }) => "against House " + house,
     own: ([tick, side, letter, x, y]) => side === 0 ? [tick, letter, x, y] : null,
