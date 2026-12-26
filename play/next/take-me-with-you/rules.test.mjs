@@ -124,6 +124,19 @@ test("with two offers a press on either side picks that hand. A lone hand works 
   }
 });
 
+test("lifting and pressing again between pictures cannot take the same departing hand twice", () => {
+  for (const lift of ["u", "c"]) {
+    const s = start(111);
+    s.bodies.length = 2;
+    step(s, [["d", 110, 426]]);
+    assert.equal(s.grip.id, 1);
+    step(s, [[lift, 110, 426], ["d", 204, 416]]);
+    assert.equal(s.grip, null);
+    assert.equal(s.finger.spent, false);
+    assert.equal(s.catches, 1);
+  }
+});
+
 test("a diver who reaches the end of a resting arm takes the lead", () => {
   const after = silk => {
     const s = start(23), [p, b] = s.bodies;

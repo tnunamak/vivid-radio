@@ -1,12 +1,45 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mark } from "../../kit/session.mjs";
-import { K, start, step, wrap } from "./rules.mjs";
+import { company, K, start, step, wrap } from "./rules.mjs";
 import { choreography } from "./motion.mjs";
 import { lens } from "./lens.mjs";
 import { aim, pose } from "./divers.mjs";
 import { surface } from "./water.mjs";
-import { lesson } from "./signals.mjs";
+import { lesson, opening } from "./signals.mjs";
+import { arc } from "./spray.mjs";
+import { swells } from "./tide.mjs";
+import { random } from "../../kit/run.mjs";
+
+test("a star's flight through the sky passes through the recorded position at the recorded speed", () => {
+  const launches = new Set();
+  for (const b of company) {
+    const [base, span, height, frequency] = new Float32Array(arc(b));
+    const duration = K.step * 120 / frequency;
+    const f = .5 - b.vy / (K.gravity * duration);
+    assert.ok(f > 0 && f < 1);
+    assert.ok(Math.abs(b.x - (base + span * f)) < .00001);
+    assert.ok(Math.abs(b.y - height * 4 * f * (1 - f)) < .00001);
+    assert.ok(Math.abs(b.vx - span / duration) < .00001);
+    assert.ok(Math.abs(b.vy - height * 4 * (1 - 2 * f) / duration) < .00001);
+    launches.add(Math.round(span * 10));
+  }
+  assert.ok(launches.size >= 5);
+});
+
+test("tall barrels and low breaking lips change places across seeds", () => {
+  const shapes = [];
+  for (let seed = 1; seed <= 16; seed++) {
+    const v = lens(start(seed), 400, 731);
+    const { near, far } = swells(v, 0, random(seed)() * 6.28, 0, 0);
+    assert.ok(near.form[2] > 0 && far.form[2] < 0);
+    shapes.push([near.form[3] / near.form[2], -far.form[3] / far.form[2], near.form[3] / far.form[3]]);
+  }
+  for (let i = 0; i < 3; i++) {
+    const values = shapes.map(shape => shape[i]);
+    assert.ok(Math.max(...values) - Math.min(...values) > .22);
+  }
+});
 
 test("copying the opening dot makes a full throw, even a little off beat and to either side", () => {
   for (const pace of [.82, 1, 1.22]) for (const offset of [-14, 0, 16]) {
@@ -23,6 +56,24 @@ test("copying the opening dot makes a full throw, even a little off beat and to 
       assert.ok(p.vy > 0 && p.y + p.vy ** 2 / (2 * K.gravity) > 10);
     }
   }
+});
+
+test("the clasp opens to cue a lift on the way up and stays closed for a paired arrival", () => {
+  const s = start(5);
+  let lit = 0;
+  while (s.tick < 63) {
+    const { down, distance } = lesson(s.tick / 120);
+    step(s, [[!s.tick ? "d" : down ? "m" : "u", 220, 420 + distance]]);
+    if (s.tick < 8) assert.equal(opening(s), 0);
+    if (opening(s) > .6) lit++;
+  }
+  assert.ok(lit >= 16);
+  assert.equal(opening(s), 0);
+  const [p, b] = s.bodies;
+  Object.assign(p, { x: s.moon, y: 19, vx: 0, vy: 17 });
+  Object.assign(b, { x: s.moon, y: 20, vx: 0, vy: 7 });
+  s.grip = { id: b.id, loaded: s.tick, pull: 4 };
+  assert.equal(opening(s), 0);
 });
 
 test("the whole moon is in the opening picture and the nearest two metres stay undistorted", () => {

@@ -7,6 +7,12 @@ const detail = [
   { ratio: .84, spray: .3, reflection: false, far: false },
 ];
 
+export function elapsed(ticks) {
+  const hundredths = Math.round(ticks * 100 / 120);
+  const digits = n => String(n).padStart(2, "0");
+  return Math.floor(hundredths / 6000) + ":" + digits(Math.floor(hundredths / 100) % 60) + "." + digits(hundredths % 100);
+}
+
 export function pace() {
   let tier = 0, count = 0, elapsed = 0, long = 0, cooling = 0;
   function pause() { count = elapsed = long = cooling = 0; }
@@ -16,7 +22,7 @@ export function pace() {
     if (cooling > 0) { cooling -= ms; return false; }
     count++;
     elapsed += ms;
-    if (ms > 21) long++;
+    if (ms > 18.75) long++;
     // Step in quickly under real strain. One skipped frame after a resize
     // or while sound starts should never cost a whole level of detail.
     if (count < 30 && (count < 9 || long < 7)) return false;

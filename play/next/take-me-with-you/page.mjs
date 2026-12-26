@@ -1,6 +1,7 @@
 import { STEP, tenth } from "../../kit/run.mjs";
 import { prepare } from "../../kit/sound.mjs";
-import { pace } from "./pace.mjs";
+import { elapsed, pace } from "./pace.mjs";
+import { throwPower } from "./motion.mjs";
 import { instrument } from "./instrument.mjs";
 import { start, step } from "./rules.mjs";
 import { picture } from "./picture.mjs";
@@ -12,7 +13,9 @@ const calm = query.has("calm") || matchMedia("(prefers-reduced-motion: reduce)")
 let scene = picture(gl, calm), s, log, queued, pointer, width, height, unit;
 let last = null, owed = 0, ended = 0, time = 0, muted = query.has("quiet");
 const sound = instrument(), speaker = document.querySelector("#sound"), rate = pace();
-const echo = document.querySelector("#echo");
+const echo = document.querySelector("#echo"), arrival = document.querySelector("#arrival");
+const firstLight = document.querySelector("#first-light");
+let glass = false, paused = false;
 function volume() {
   sound.on(!muted);
   speaker.setAttribute("aria-pressed", String(!muted));
@@ -21,6 +24,7 @@ function begin(seed) {
   s = start(seed);
   scene.reset(s);
   pointer = null; queued = []; log = []; last = null; owed = ended = 0;
+  arrival.hidden = true;
   rate.pause(); sound.reset();
 }
 function size() {
@@ -41,7 +45,9 @@ function touch(e, key) {
 canvas.oncontextmenu = e => e.preventDefault();
 canvas.onpointerdown = e => {
   if (pointer !== null || e.button !== 0) return;
+  if (paused) resume();
   if (s.over) begin(chance());
+  glass = e.pointerType === "touch";
   if (!muted) sound.ready();
   pointer = e.pointerId; canvas.setPointerCapture(pointer);
   touch(e, "d");
@@ -57,9 +63,9 @@ function cancel() {
   pointer = null; last = null;
   rate.pause();
 }
-function pause() { cancel(); sound.on(false); }
+function pause() { paused = true; cancel(); sound.on(false); }
 function resume() {
-  last = null;
+  paused = false; last = null;
   sound.on(!muted && !document.hidden);
   if (s.awake && !muted && !document.hidden) sound.ready();
 }
@@ -69,7 +75,10 @@ document.onvisibilitychange = () => document.hidden ? pause() : resume();
 document.querySelector("#again").onclick = () => begin(s.seed);
 addEventListener("keydown", e => { if (e.key === "r" && !e.metaKey && !e.ctrlKey && !e.altKey) begin(s.seed); });
 speaker.onclick = () => { muted = !muted; volume(); if (!muted) sound.ready(); };
-addEventListener("resize", size);
+addEventListener("resize", () => {
+  if (pointer !== null && Math.abs(innerWidth - width * unit) > 1) cancel();
+  size();
+});
 canvas.onwebglcontextlost = e => { e.preventDefault(); pause(); };
 canvas.onwebglcontextrestored = () => { scene = picture(gl, calm); scene.reset(s); size(); resume(); };
 
@@ -78,11 +87,18 @@ function run() {
   scene.tick(s);
   queued.length = 0;
   sound.tick(s);
+  if (glass && !calm && !muted && s.events.length && navigator.userActivation?.hasBeenActive) {
+    for (const e of s.events) {
+      const buzz = e.kind === "moon" ? [15, 45, 15] : e.kind === "taut" ? 6
+        : e.kind === "release" && throwPower(e) > .7 ? 12 : 0;
+      if (buzz) try { navigator.vibrate?.(buzz); } catch { glass = false; }
+    }
+  }
 }
 
 function frame(now) {
   requestAnimationFrame(frame);
-  if (document.hidden || gl.isContextLost() || !width) return;
+  if (paused || document.hidden || gl.isContextLost() || !width) return;
   if (last !== null && s.awake && !s.over && rate.frame(now - last)) size();
   const dt = last == null ? STEP : Math.min(.1, (now - last) / 1000);
   last = now;
@@ -92,8 +108,14 @@ function frame(now) {
     owed += dt;
     while (owed >= STEP && !s.over) { run(); owed -= STEP; }
   }
-  if (echo.hidden === !!s.bodies.at(-1).hand) echo.hidden = !echo.hidden;
+  if (s.over && ended >= 1.25 && arrival.hidden) {
+    arrival.textContent = elapsed(s.tick);
+    arrival.hidden = false;
+  }
+  const returning = !!(s.rising || s.bodies.at(-1).hand);
+  if (echo.hidden === returning) echo.hidden = !returning;
   scene.draw(s, width, height, time, ended, rate.detail);
+  if (!firstLight.hidden) firstLight.hidden = true;
 }
 size(); volume(); begin(query.has("seed") ? Number(query.get("seed")) | 0 : chance());
 globalThis.playing = { get s() { return s; }, get log() { return log; }, get muted() { return muted; }, get detail() { return rate.tier; }, sound };

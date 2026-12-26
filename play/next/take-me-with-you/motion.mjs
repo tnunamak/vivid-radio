@@ -3,6 +3,7 @@ import { wrap, tucked } from "./rules.mjs";
 import { smooth, turn } from "./lens.mjs";
 
 const length = 13;
+export const measure = 236;
 function make(b) {
   const player = b.id === 0, pair = b.id < 2;
   const phase = b.x * .47 + b.y * .27 + b.id * 3.32;
@@ -17,7 +18,7 @@ function make(b) {
   return {
     b, angle, spin: 0, x, y, lastX: x.slice(), lastY: y.slice(),
     px: b.x, py: b.y, light: b.id <= 1 ? 1 : 0,
-    folded: pair ? 0 : .4 + .4 * Math.sin(phase * 2), stretch: 0, flare: 0, glide: 0, hit: 0,
+    folded: pair ? 0 : .4 + .4 * Math.sin(phase * 2), stretch: 0, flare: 0, glide: 0, hit: 0, caught: 0,
   };
 }
 
@@ -118,7 +119,7 @@ export function choreography() {
         for (const m of [dancers[0], dancers[e.id]]) {
           if (!m) continue;
           if (e.kind === "release") m.flare = 1;
-          else m.hit = 1;
+          else { m.hit = 1; m.caught = s.tick; }
         }
       }
     }

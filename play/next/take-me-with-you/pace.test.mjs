@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pace } from "./pace.mjs";
+import { elapsed, pace } from "./pace.mjs";
+
+test("the time in the light is the length of the replay, including every fall", () => {
+  assert.equal(elapsed(405), "0:03.38");
+  assert.equal(elapsed(7199), "0:59.99");
+  assert.equal(elapsed(7200), "1:00.00");
+  assert.equal(elapsed(648000), "90:00.00");
+});
 
 test("small work for the first picture, less when late, never more while playing", () => {
   const clock = pace(), size = () => clock.size(448, 819, 2.25), full = clock.detail;
@@ -33,4 +40,10 @@ test("a backgrounded phone or interrupted resize does not count as a run of bad 
   clock.pause();
   for (let i = 0; i < 180; i++) clock.frame(16.67);
   assert.equal(clock.tier, 0);
+});
+
+test("a steady fifty pictures a second is slow even without a single severe stall", () => {
+  const clock = pace();
+  for (let i = 0; i < 31; i++) clock.frame(20);
+  assert.equal(clock.tier, 1);
 });

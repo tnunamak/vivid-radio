@@ -33,6 +33,11 @@ vec2 current(float u,float v) {
       mix(vec2(.283,-.387),vec2(.228,-.445),u),(v-.68)/.32);
   }
   float phase=flow.y+flow.x*1.11;
+  // Some crests curl under themselves. Others stretch into a ledge.
+  float tongue=smoothstep(.66,1.,v), leaning=sin(flow.y*2.-.7);
+  float wind=cos(flow.y+.9);
+  p.x+=.037*leaning*smoothstep(.28,.72,v)*(1.-.65*u)+.066*wind*tongue;
+  p.y+=.045*leaning*sin(3.14159*v)*smoothstep(.45,.81,v)-.076*wind*tongue*(.62+.38*u);
   float lift=smoothstep(.12,.83,v);
   p+=lift*vec2(.025*sin(phase+v*2.)+.052*flow.z,
     .028*sin(phase-.6)+.018*cos(phase*1.5+u*1.6)-.027*flow.z);
@@ -120,12 +125,13 @@ export function swells(view, t, phase, pulse, pan) {
   const breathe = .03 * Math.sin(t * .82 + phase);
   const drift = Math.sin(pan * .13 + phase) * size * .045;
   const height = size * (1 - sky * .22 + bow * .37);
+  const current = Math.cos(phase * 2 - .67), wind = Math.sin(phase + .3);
   const near = {
-    form: [w * .052 + drift, base, size * .98, height * (1 + breathe)],
+    form: [w * .052 + drift, base, size * (.948 + .085 * current), height * (1 + breathe + wind * .127)],
     flow: [t, phase, pulse, 0],
   };
   const far = {
-    form: [w - drift + size * .038, base - .037 * size, -size * .67, height * (.54 - breathe)],
+    form: [w - drift + size * .038, base - .037 * size, -size * (.68 - wind * .102), height * (.54 - breathe - current * .128)],
     flow: [t * .87, phase + 2.73, pulse, .65],
   };
   return { near, far, base, size };

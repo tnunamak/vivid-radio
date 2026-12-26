@@ -1,7 +1,17 @@
 import { random } from "../../kit/run.mjs";
 import { program } from "./ink.mjs";
 import { curl } from "./tide.mjs";
-import { K } from "./rules.mjs";
+import { company, K } from "./rules.mjs";
+
+// Extend an actual throw back to the sea. In the far fountains each tile
+// gets its own depth, slant and phase, but the departure and flight time
+// are the ones from rehearsal. The lip reflects the very same figures.
+export function arc({ x, y, vx, vy }) {
+  const speed = Math.sqrt(vy * vy + 2 * K.gravity * y);
+  const period = 2 * speed / K.gravity;
+  return [x - vx * (speed - vy) / K.gravity, vx * period,
+    speed * speed / (2 * K.gravity), K.step * 120 / period];
+}
 
 // A distant body is a four-vertex square. At the horizon it covers a fleck
 // of light. As it gets closer, the same mark opens into head, arms and knees.
@@ -13,46 +23,51 @@ uniform vec4 place; // horizon, longitude, altitude, first light
 uniform vec4 shore;
 uniform sampler2D ripples;
 uniform vec3 moon;
-uniform vec3 clock; // seconds, phase, light on the surface
+uniform vec4 clock; // seconds, phase, light on the surface, beat
+uniform vec4 flights[${company.length}];
 uniform int region;
 out vec2 local;
 flat out vec4 pigment;
 flat out vec3 pose;
 ${curl}
 const float turn=6.2831853;
+vec3 fountain(float seed,float wobble) {
+  vec4 path=flights[gl_InstanceID % ${company.length}];
+  float f=fract(a.x+seed*b.y+clock.x*path.w);
+  float x=path.x+path.y*f, y=path.z*4.*f*(1.-f);
+  float lane=fract(b.x+seed*.47);
+  float depth=.49+.58*b.y;
+  float height=y*(.036+.023*b.y+.013*wobble);
+  float px;
+  if(lane<.43) {
+    px=.06+.14*wobble+.026*x*depth+height*(.25+.23*seed);
+  } else if(lane<.73) {
+    px=1.02+.115*wobble+.025*x*depth-height*(.36+.17*sin(seed*11.));
+  } else {
+    px=fract(b.z+depth*x*.051);
+  }
+  vec2 q=vec2(px*size.x,place.x*(1.024-height));
+  q.x-=sin(place.y*.08)*(10.+15.*a.z);
+  q.y+=place.z*(1.+b.y*.8);
+  return vec3(q,smoothstep(.0,.09,f)*(1.-smoothstep(.91,1.,f)));
+}
 void main() {
   float t=clock.x, seed=clock.y;
   float k=fract(a.z+a.y*seed);
   float wobble=a.w+b.w-1.;
-  float now=fract(a.x+seed*b.y+t*(.031+.045*b.x));
   float angle=turn*(a.y+t*(b.z-.5)*.26);
   float radius=.5, alpha=1.;
   vec3 c=vec3(.67,.85,.99);
   vec2 q;
   if(region==0) {
     // Crossing fountains. The top of each arc hangs almost still.
-    float u=4.*now*(1.-now);
-    float lane=fract(b.x+seed*.47);
-    float px,py;
-    if(lane<.43) {
-      px=.065+now*(.58+.29*sin(seed*11.))+.17*wobble+.08*a.z;
-      py=.93-u*(.74+.24*seed+.22*wobble);
-    } else if(lane<.73) {
-      px=1.1-1.34*now+.115*wobble;
-      py=1.12-u*(.68+.17*wobble+.06*sin(seed*17.));
-    } else {
-      px=fract(b.z+now*(a.y-.5)*.38);
-      py=1.06-u*(.25+1.24*b.y);
-    }
-    q=vec2(px*size.x,py*place.x);
-    q.x+=sin(seed*13.+now*5.)*size.x*.06-sin(place.y*.08)*(10.+15.*a.z);
-    if(lane>.73) q.x=fract(q.x/size.x)*size.x;
-    q.y+=place.z*(1.+b.y*.8);
+    vec3 star=fountain(seed,wobble);
+    q=star.xy;
     radius=.5+.56*a.z+pow(b.z,14.)*(1.8+4.7*b.y);
-    alpha=(.14+.48*k)*smoothstep(-.03,.16,u);
+    alpha=(.14+.48*k)*star.z;
     alpha*=.58+.42*sin(a.y*turn+t*(.9+1.4*b.z));
     c=mix(vec3(.32,.62,1.),vec3(1.,.884,.604),b.x*b.x);
-    if(b.w>.977) {alpha+=.36;c=vec3(.95,.94,.78);}
+    if(b.w>.977) {alpha+=.36*star.z;c=vec3(.95,.94,.78);}
   } else if(region==1) {
     // A travelling break in the continuous sheet of airborne spray.
     float age=fract(a.x+t*(.18+.23*b.z));
@@ -91,20 +106,26 @@ void main() {
     // show through the translucent roof of the barrel.
     bool inside=a.z<.36;
     float v=fract(a.x+t*(.084+.09*b.z));
-    float u=inside?.18+.72*b.x:.1*pow(b.y,3.);
-    if(inside) v=.36+.6*fract(a.x-t*(.035+.035*b.w));
+    float u=.1*pow(b.y,3.);
+    float reflection=1.;
+    if(inside) {
+      vec3 star=fountain(seed,wobble);
+      vec2 uv=star.xy/vec2(size.x,place.x);
+      v=.35+.6*clamp(uv.x,0.,1.);
+      u=.16+.74*clamp(1.-uv.y,0.,1.);
+      reflection=star.z*smoothstep(-.08,.02,min(uv.x,uv.y))*(1.-smoothstep(.98,1.08,max(uv.x,uv.y)));
+    }
     q=current(u,v);
-    angle+=v*turn;
-    if(inside) angle=3.14159-angle;
+    angle=inside?3.14159-angle:angle+v*turn;
     radius=.62+pow(b.w,6.)*(inside?8.2:4.8);
     alpha=(.32+.65*b.x)*smoothstep(.06,.41,v)*(1.-smoothstep(.94,1.,v));
-    if(inside) alpha*=.66;
+    if(inside) alpha*=.8*reflection;
     c=mix(vec3(.212,.54,.985),vec3(.941,.98,1.),b.y);
   }
   float dropped=((q.x-shore.x)/shore.y+shore.z)/shore.w;
   vec2 gust=texture(ripples,vec2(dropped+.5/128.,.5)).rg;
   q.y-=(gust.x-.502)*(region==0?12.:23.);
-  float pulse=max(0.,1.-abs(fract(t*.51+b.y*.06-q.y/size.y*.69)-.54)*11.);
+  float pulse=max(0.,1.-abs(fract(clock.w+b.y*.06-q.y/size.y*.69)-.54)*11.);
   float silver=min(1.,pulse*(.41+clock.z*.54)+gust.y*.51);
   c=mix(c,vec3(.96,.99,1.),silver);
   alpha*=1.+.62*silver;
@@ -172,6 +193,7 @@ export function spray(gl) {
   const wave = at("wave"), flow = at("flow"), region = at("region"), shore = at("shore");
   gl.useProgram(p);
   gl.uniform1i(at("ripples"), 1);
+  gl.uniform4fv(at("flights[0]"), new Float32Array(company.flatMap(arc)));
   function draw(v, t, seed, pulse, pan, type, bank, n) {
     gl.useProgram(p); gl.bindVertexArray(vao);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -179,7 +201,7 @@ export function spray(gl) {
     gl.uniform3f(moon, v.moon.x, v.moon.y, v.moon.r);
     gl.uniform4f(place, v.horizon, pan, v.eyeY, v.bow);
     gl.uniform4f(shore, v.x, v.scale, v.eyeX, K.width);
-    gl.uniform3f(clock, t, seed, pulse);
+    gl.uniform4f(clock, t, seed, pulse, v.beat);
     gl.uniform4fv(wave, bank.form); gl.uniform4fv(flow, bank.flow);
     gl.uniform1i(region, type);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);

@@ -2,11 +2,10 @@ import { createSound } from "../../kit/sound.mjs";
 import { clamp, random } from "../../kit/run.mjs";
 import { handOf, stroke } from "./hands.mjs";
 import { K, inMoon, tucked, wrap } from "./rules.mjs";
-import { throwPower } from "./motion.mjs";
+import { measure, throwPower } from "./motion.mjs";
 
 const scale = [0, 2, 4, 7, 9];
 const pitch = i => 146.83 * 2 ** (Math.floor(i / 5) + scale[(i + 5) % 5] / 12);
-export const measure = 236;
 
 // A taut line has a pitch. The pitch bends with the hand on the other end.
 // A deliberate fold silences it even when the other hand keeps pulling.
@@ -105,6 +104,7 @@ function air(ac) {
 // The context is only opened by a gesture. The game also works in silence.
 export function instrument(context = null) {
   let ac, kit, room, enabled = true, failed = false, lastDrop = -200, solo = false;
+  let suspend;
   function ready() {
     if (!enabled || failed) return false;
     try {
@@ -130,6 +130,12 @@ export function instrument(context = null) {
   function on(value) {
     enabled = value;
     kit?.on(value); room?.on(value);
+    if (!ac || context) return;
+    clearTimeout(suspend);
+    // Give the gain a moment to fade before stopping the audio thread.
+    if (!value) suspend = setTimeout(() => {
+      if (!enabled && ac.state === "running") ac.suspend().catch(() => {});
+    }, 35);
   }
   function tick(s) {
     if (!enabled || !room || failed || (!context && ac.state !== "running")) return;

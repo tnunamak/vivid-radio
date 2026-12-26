@@ -40,7 +40,7 @@ function stage(seed) {
 // Phase a house record anywhere between the actual lift and the sea. All
 // four components of its departure survive. From the first meeting onwards
 // its trajectory is free to change, just like the player's.
-const company = recordings(stage, step);
+export const company = Object.freeze(recordings(stage, step).map(Object.freeze));
 export function start(seed = 1) {
   const s = stage(seed), r = random(seed ^ 83468);
   for (const { id, x, y, vx, vy, height, silk, rows } of company) {
@@ -133,7 +133,9 @@ function offers(s) {
 }
 function catchHand(s) {
   const id = s.focus;
-  if (id == null || inMoon(s, s.bodies[0]) || inMoon(s, s.bodies[id]) || approach(s.bodies[0], s.bodies[id]) !== 0) return;
+  // A lift and a fresh press can both arrive before offers runs again.
+  const p = s.bodies[0], b = s.bodies[id];
+  if (!b || b.wait > s.tick || inMoon(s, p) || inMoon(s, b) || approach(p, b) !== 0) return;
   s.other = null;
   s.grip = { id, loaded: -1, x: 0, y: 0, nx: 0, ny: 0, pull: 0, effort: 0, following: true, rows: [], peak: 0 };
   if (s.finger.flying) s.finger.sx = s.finger.x;

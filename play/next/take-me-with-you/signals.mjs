@@ -93,14 +93,28 @@ export function lesson(seconds) {
   };
 }
 
-// Once a real stroke starts the bead gives way to the actual finger.
+// A good throw is already moving. The ring opens as the other person's
+// feet swing past. Keep it closed if we have the speed to arrive together.
+export function opening(s) {
+  const g = s.grip;
+  if (!g?.pull || s.over) return 0;
+  const p = s.bodies[0], b = s.bodies[g.id];
+  if (course(s, b) === "moon") return 0;
+  return smooth(6.5, 12.2, p.vy) * smooth(.3, 7, p.vy - b.vy) * smooth(.22, 1.4, g.pull);
+}
+
+// A stationary thumb sees the motion again. Once the player starts a
+// real stroke the bead gives way to the path of that finger.
 export function gesture(g, s, v, d, time, calm) {
   if (s.over) return;
   const f = s.finger, colour = 0xffe3a4;
-  if (!s.awake) {
-    const cue = lesson(calm ? .31 : ((time + .27) % 1.98) - .55);
-    const { distance, opacity: fade, lift, press } = cue;
-    const x = d.p.x + v.scale * 1.46, y = d.p.y - .62 * v.scale, run = 100;
+  const trying = s.grip && s.grip.peak < 1 && s.high < 9 && s.catches < 5;
+  if (!s.awake || trying) {
+    const age = (s.tick - d.m.caught) / 120;
+    const cue = lesson(calm ? .31 : trying ? age : ((time + .27) % 1.98) - .55);
+    const { distance, lift, press } = cue;
+    const fade = cue.opacity * (trying ? 1 - s.grip.peak : 1);
+    const x = v.w / 2 - 20 + Math.min(48, v.h * .061) * 1.46, y = v.h * .641, run = 100;
     const r = 15 - press * 5 + lift * 14, hand = y + distance;
     g.disc(x, hand, 29, 0x162247, .46 * fade, 20, 0);
     g.disc(x, hand, 22, colour, (cue.down ? .54 : .24) * fade, 20, 0);
@@ -111,7 +125,7 @@ export function gesture(g, s, v, d, time, calm) {
     for (let i = 1; i < 7; i++) g.disc(x, y + run * i / 7, 1.1, colour, .68 * fade, 6);
     ring(g, x, hand, r, 1.7, colour, fade);
     g.disc(x, hand, 3.4 + 1.55 * press, 0xfff3cc, fade * (1 - lift), 14);
-    return;
+    if (!s.awake) return;
   }
   if (!f || f.spent && !s.grip) return;
   const x = v.w / 2 + f.x - 200, sx = v.w / 2 + f.sx - 200;
@@ -121,7 +135,15 @@ export function gesture(g, s, v, d, time, calm) {
     g.line(sx, f.sy, x, f.y, 1.7, tint, .37, 1);
     ring(g, sx, f.sy, 4, .91, tint, .72);
   }
-  const size = 17.5 + 4.5 * (s.grip?.effort ?? 0);
+  const ready = opening(s), size = 17.5 + 4.5 * (s.grip?.effort ?? 0) + 7 * ready;
+  if (ready > 0) {
+    const q = d.hand, wide = 6 + ready * 11;
+    for (const side of [-1, 1]) {
+      const a = side < 0 ? Math.PI : 0;
+      ring(g, q.x + side * ready * 4, q.y, wide, 1.8, 0xffdf80, ready, a - 1.19, a + 1.19, 15);
+    }
+    glint(g, q.x, q.y - wide, 3 + 6 * ready, 0xfffacc, ready);
+  }
   ring(g, x, f.y, size, 1.2, tint, .63);
   ring(g, x, f.y, size + 3.1, 1.5, tint, .85, -Math.PI / 2,
     Math.PI * (Math.min(1, reach / 100) * 2 - .5));

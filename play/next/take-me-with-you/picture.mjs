@@ -8,7 +8,7 @@ import { wake, flight } from "./wake.mjs";
 import { tucked, wrap } from "./rules.mjs";
 import { crossing, gesture, tell } from "./signals.mjs";
 import { lens } from "./lens.mjs";
-import { choreography } from "./motion.mjs";
+import { choreography, measure } from "./motion.mjs";
 import { aim, paintDiver, pose, thread } from "./divers.mjs";
 
 export function picture(gl, calm = false) {
@@ -37,6 +37,7 @@ export function picture(gl, calm = false) {
     if (calm) time *= .18;
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     const v = lens(s, w, h, end, calm ? null : group.camera);
+    v.beat = s.awake && !calm ? (s.tick + end * 120) / measure : time * 120 / measure;
     const { near, far } = swells(v, time, seed * 6.28, pulse, pan);
     sea.upload();
     sky(v, time, seed, pulse, pan);
