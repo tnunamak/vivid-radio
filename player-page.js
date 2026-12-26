@@ -40,6 +40,9 @@ function opensSea(req) {
 function installPlayerPage(app) {
   app.get(["/", "/index.html", "/tv"], (req, res, next) => {
     if (!opensSea(req)) return next();
+    // Start the file list and the largest module while the stylesheets
+    // still hold up the inline script that asks for the sea.
+    res.set("Link", "</sea/early.js>; rel=preload; as=script, </vendor/three-160.module.js>; rel=modulepreload");
     res.send(sea);
   });
 }
