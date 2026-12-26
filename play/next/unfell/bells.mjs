@@ -9,6 +9,7 @@ const form = `
 uniform vec4 bell; // centre, radii
 uniform vec4 pose; // seed, tilt, local time, number of ribs
 uniform vec4 shell; // depth of skirt, warmth, length of arms, sway
+uniform vec2 stream; // wheel spin or lantern slope
 uniform vec4 strike; // place of contact, indentation, light
 mat2 turn(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
 vec2 body(vec2 p){return bell.xy+bell.zw*(turn(pose.y)*p);}
@@ -20,6 +21,77 @@ void main(){
   xy=(vec2((gl_VertexID<<1)&2,gl_VertexID&2)-.5)*2.8;
   at=body(xy);
   gl_Position=project(at);
+}`;
+
+const comb = optics + weather + form + `
+// In the wheel, the whole bell is visible. The comb rows run forwards
+// from the throat. Sweeping plumes trail the rotation of the rim.
+in vec2 xy, at;
+out vec4 pixel;
+uniform sampler2D sky, light;
+void main(){
+  vec2 hit=turn(-pose.y)*strike.xy;
+  float close=exp2(-13.*dot(xy-hit,xy-hit));
+  vec2 p=xy+hit*strike.z*close;
+  float seed=pose.x, t=pose.z, signum=stream.x;
+  vec2 fold=noise2(2.2*p+seed);
+  p+=.038*(fold-.5);
+  float a=atan(p.y,p.x)*signum;
+  float swept=a-t*.68-.14*sin(t+seed);
+  float r=length(p);
+  float shellEdge=sin(17.*swept+seed)+.45*cos(35.*swept-seed);
+  float lobe=cos(7.*swept+seed+r*1.4);
+  float edge=1.-r+.019*shellEdge+.028*lobe;
+  if(edge<-.27)discard;
+  float z=sqrt(max(.0001,1.-r*r));
+  vec2 detail=noise2(21.*p+seed+fold*2.);
+  vec2 flake=noise2(46.*p+seed+detail*2.);
+  float curl=swept-2.11*r-.67*z+.26*sin(4.8*r+seed);
+  float row=7.*curl+seed;
+  float panel=cos(row);
+  float stripe=sin(.5*row);
+  float fin=soft((stripe+.32*(1.-r))*9.);
+  float comb=soft(sin(row*1.5+.76*r)*7.);
+  float reach=smoothstep(.13,.42,r)*(1.-smoothstep(.84,1.09,r));
+  float pulse=pow(.5+.5*cos(13.*r-.82*t+seed+2.*panel),2.);
+  vec3 norm=normalize(vec3(p+.088*vec2(cos(row),sin(row))*reach,z));
+  vec2 bent=coord(at-(norm.xy*28.+9.*(fold-.5))*z);
+  vec3 underwater=texture(sky,bent).rgb;
+  vec3 beam=texture(light,coord(at+norm.xy*12.)).rgb;
+  float bite=strike.w;
+  float shine=.27+.62*detail.x+.23*fold.y;
+  vec3 ice=vec3(.58,.96,.99), deep=vec3(.023,.32,.64);
+  vec3 blue=mix(vec3(.024,.45,.73),vec3(.09,.72,.65),.17+.75*shell.y);
+  vec3 vein=mix(blue,ice,.28+.39*pulse);
+  vec3 hot=mix(vec3(.72,.31,.83),vec3(1.,.65,.53),shell.y);
+  vec3 c=underwater*(.39+.42*z)+vec3(.012,.026,.067);
+  c+=deep*(.1+.17*detail.y+.24*pow(1.-z,2.));
+  c+=blue*(.06+.103*panel+.086*comb)*reach;
+  c+=vein*(.25*comb*(.47+pulse)+.57*fin)*reach*shine;
+  c+=hot*soft((stripe-.15)*8.)*shine*reach*(.11+.21*bite+.22*pulse);
+  float dots=soft(sin(r*79.+3.*cos(row))*4.);
+  c+=ice*dots*fin*reach*(.38+.62*pulse);
+  vec2 heart=p+.042*vec2(cos(seed),sin(seed));
+  float petal=cos(4.*atan(heart.y,heart.x)*signum-1.3*t+seed);
+  float cell=length(heart)-.196-.076*petal;
+  c+=hot*soft(cell*22.)*(.49+.55*bite)*shine+blue*soft((cell-.081)*23.)*.43;
+  c+=mix(hot,ice,.45)*soft(r*8.)*(.55+bite*.43);
+  float flash=dot(norm,normalize(vec3(-.39,-.67,.68)));
+  float rim=edge*bell.w;
+  float fleck=smoothstep(.8,.985,flake.x);
+  float run=fract((swept-.41*t)*.47746483+shell.y);
+  float wave=pow(run,4.)*(1.-smoothstep(.91,1.,run));
+  float tide=.5+.5*cos(swept*41.+r*17.+seed);
+  c+=ice*(.42*smoothstep(.952,.998,flash)+.28*soft((flash-.937)*97.))*shine;
+  c+=blue*soft((rim-3.)*.15)*(.21+.16*tide+.47*wave);
+  c+=vein*(.68*soft(rim*1.06)+.48*soft((rim-4.-1.4*lobe)*1.24))*shine;
+  c+=ice*soft((rim-1.8)*.51)*tide*(.18+.72*wave);
+  c+=ice*fleck*(.24+.42*pulse)*shine;
+  c+=beam*(.16+.14*comb+.25*reach);
+  c+=vec3(.7,.97,1.)*bite*(.71*close+.23*soft(rim*.18));
+  float cover=smoothstep(-1.1,.67,rim)*(.7+.22*fin+.19*(1.-z));
+  float halo=(.26+.27*wave)*soft(min(0.,rim)*.26)*smoothstep(-.25,-.04,edge);
+  pixel=vec4(mix(blue,c,sat(cover*2.)),sat(cover+halo*(1.-cover)));
 }`;
 
 const silk = optics + weather + form + `
@@ -35,6 +107,10 @@ void main(){
   p.x+=.023*(weave.x-.5);
   p.y+=.04*(weave.y-.5);
   float skirt=shell.x;
+  float jet=smoothstep(.3,.5,abs(stream.y));
+  float mouth=clamp(p.y+.37,0.,1.);
+  p.x-=jet*stream.y*mouth*mouth*.24;
+  p.x*=1.+jet*(.12+.2*mouth-.09*cos(p.y*4.));
   float blush=shell.y;
   p.x*=1.+(.5-skirt)*.27*p.y+.026*cos(8.*p.y+seed);
   float row=sqrt(max(0.,1.-p.x*p.x));
@@ -43,6 +119,7 @@ void main(){
   float fringe=theta*count+phase;
   float flare=sin(fringe)*(.06-.037*skirt)+sin(3.*fringe)*.009;
   float rim=(.14+.61*skirt+flare)*row+.03+.08*cos(fringe*.25);
+  rim+=jet*(-.22+.44*soft(p.x*4.)+.086*stream.y*p.x);
   float lip=(p.y-rim)*bell.w;
   float back=(p.y+.31*row+.024*cos(fringe*1.3)) * bell.w;
   float radius=length(p);
@@ -78,6 +155,8 @@ void main(){
   float jelly=(.29+.46*gauze.x+.25*weave.x);
   vec3 cyan=mix(vec3(.024,.54,.61),vec3(.51,.27,.53),blush);
   vec3 rose=mix(vec3(.66,.16,.39),vec3(1.,.42,.27),blush);
+  cyan=mix(cyan,vec3(.44,.09,.3),jet);
+  rose=mix(rose,vec3(.98,.18,.24),jet);
   vec3 pearl=vec3(.88,1.,.91);
   float pigment=.3+.5*hitLight+.2*weave.x;
   vec3 c=refracted*(.38+.34*z)+vec3(.015,.028,.076);
@@ -95,6 +174,18 @@ void main(){
   float heart=soft(ring*15.)*soft(core.y*.95);
   c+=mix(rose,pearl,.25)*heart*jelly*(.12+.22*tide+.24*lit);
   c+=rose*soft(length(core)*5.)*(.22+.21*blush+.35*lit);
+  if(jet>.5){
+    float canal=(p.x-.085*stream.y*mouth-.051*sin(p.y*4.+seed))*1.63;
+    float drop=length(vec2(canal,.62*(p.y-.16)));
+    float flame=soft(drop*4.);
+    float neck=soft((abs(canal)-.18+.095*mouth)*11.);
+    float flow=.5+.5*cos(12.*p.y-5.*t+cos(9.*canal+seed));
+    float ridges=soft((abs(canal)-.48+.22*mouth+.086*cos(p.y*8.+seed))*32.);
+    float ember=(neck*flow*.44+flame*.41)*(.55+.45*gauze.y);
+    c+=vec3(.98,.29,.21)*(ember+.23*neck+.16*flame+.28*ridges*flow);
+    c+=vec3(1.,.56,.45)*(.42*neck+.32*ridges)*y*jelly;
+    c+=vec3(.98,.76,.56)*flame*flow*(.52+.59*hitLight);
+  }
   float flash=dot(norm,normalize(vec3(-.38,-.65,.71)));
   float glint=smoothstep(.968,.999,flash)*(.34+.56*weave.x);
   c+=vec3(.48,.79,.86)*glint*jelly*.63;
@@ -122,6 +213,16 @@ float hash(float i){return fract(sin(i*31.197+11.)*4417.517);}
 vec2 armAt(float u,vec3 rand,float arm,float from,float k){
   float a=rand.x,b=rand.y,c=rand.z;
   float age=pose.z;
+  if(abs(stream.x)>.5){
+    float side=stream.x;
+    float group=mix(k,(k-pose.x)*.8976,arm);
+    float radius=.84+.16*c-.18*arm+u*(.19+.23*b+.056*sin(k+8.*u));
+    float path=group+age*.68-u*(.64+1.45*a)-arm*.16*u;
+    path+=.08*sin(u*7.+k+age*.75)*u;
+    float delta=u*(.036+.12*c)*sin(13.*u+age+a*7.);
+    radius+=delta*(.39+.4*arm)+.08*strike.z*sin(8.*u-3.*age);
+    return body(vec2(cos(path),side*sin(path))*radius);
+  }
   float root=mix(.14+.13*shell.x-.22*c,.025,arm);
   float reach=mix(.84+2.18*a,1.38+b*1.08,arm)*shell.z;
   float pulse=cos(u*4.-age*1.56+pose.x*.71);
@@ -134,6 +235,15 @@ vec2 armAt(float u,vec3 rand,float arm,float from,float k){
   p.x+=.07*sin(u*7.3+age+pose.x)*u;
   p.x+=strike.z*strike.x*(u-.4)*pulse;
   p.y+=strike.z*(.5+.5*sin(u*6.+age*3.))*(.5+u*.67);
+  if(abs(stream.y)>.25){
+    float hanging=(.52+u*.48);
+    float ease=1.-.45*arm;
+    p.y=root+u*reach*1.03+.052*bend;
+    p.x=from*(.88-.46*arm-.47*u)+wave*.58*ease+curl*.94;
+    p.x+=stream.y*(.04+(.84+.14*arm)*p.y*bell.w/bell.z)*hanging;
+    p.x+=.14*sin(7.*u-age*1.7+pose.x)*u;
+    p.y+=.13*strike.z*sin(4.*u-age*2.);
+  }
   return body(p);
 }
 void main(){
@@ -149,6 +259,7 @@ void main(){
   vec2 tangent=normalize(armAt(u+.002,vec3(a,b,c),arm,from,k)-p);
   float width=mix(1.4+.81*b,(.042+.072*b+.015*pulse)*bell.z,arm);
   width*=mix(.58,1.,.5+.5*sin(3.1*spin+1.2))*pow(1.001-u,.33);
+  if(abs(stream.x)>.5) width*=mix(.77,1.09,arm);
   at=p+vec2(tangent.y,-tangent.x)*(side*width);
   uv=vec2(side,u);
   dye=vec4(a,c,arm,spin);
@@ -171,6 +282,17 @@ void main(){
   float flare=.22*pow(.51+.49*cos(dye.w*3.),3.)+.24*sparse;
   vec3 base=mix(vec3(.08,.48,.57),vec3(.94,.32,.47),dye.x*.56+shell.y*.44);
   vec3 tint=mix(base,vec3(.51,.63,.86),.24*arm);
+  if(abs(stream.x)>.5){
+    float flow=pow(.5+.5*cos(29.*u+pose.z*3.25+7.*dye.x),5.);
+    tint=mix(vec3(.038,.4,.54),vec3(.23,.87,.91),.16+.37*dye.x+.38*flow);
+    tint+=vec3(.4,.21,.54)*(.2+.45*arm+.6*flow);
+    strip*=.81+.43*flow;
+  }else if(abs(stream.y)>.25){
+    float wave=pow(.5+.5*cos(15.*u-5.*pose.z+2.5*dye.x),3.);
+    tint=mix(vec3(.65,.07,.23),vec3(1.,.38,.29),.26+.44*dye.x+.24*wave);
+    tint+=vec3(.47,.42,.38)*(wave*arm+.7*border);
+    strip+=.28*wave*thread;
+  }
   tint+=(.22+.36*arm)*beam;
   tint+=vec3(1.,.7,.59)*(.34*strike.w+.5*flare+.15*border);
   float fade=(.71+.29*dye.y)*(1.-smoothstep(.48,1.,u))*(.92+.24*cos(dye.w*2.));
@@ -179,7 +301,8 @@ void main(){
 }`;
 
 export function medusae(gl, noise) {
-  const skin = program(gl, cap, silk), filaments = program(gl, threads, lace);
+  const skin = program(gl, cap, silk), wheel = program(gl, cap, comb);
+  const filaments = program(gl, threads, lace);
   let previous, shapes;
   return (s, across, sky, light) => {
     if (s.world !== previous) {
@@ -204,18 +327,21 @@ export function medusae(gl, noise) {
       const dent = h ? force * .07 + .17 * energy * Math.cos(age * 21) : 0;
       const lit = h ? force * .47 + .45 * energy : 0;
       const t = s.cursor / 120;
-      const tilt = m.tilt + .044 * Math.sin(2 * t + m.seed);
+      const spin = b.kind === "wheel" ? b.spin : 0;
+      const jet = b.kind === "jet" ? b.slope : 0;
+      const tilt = (jet ? -.11 * jet : spin ? 0 : m.tilt) + .044 * Math.sin(2 * t + m.seed);
       function bind(u) {
         gl.uniform1f(u.across, across);
         gl.uniform4f(u.bell, b.x, b.y, b.rx, b.ry);
         gl.uniform4f(u.pose, m.seed, tilt, t, m.ribs);
-        gl.uniform4f(u.shell, m.skirt, m.blush, m.arms, m.sway);
+        gl.uniform4f(u.shell, jet ? .87 : m.skirt, m.blush, m.arms, m.sway);
+        gl.uniform2f(u.stream, spin, jet);
         gl.uniform4f(u.strike, h ? (h.x - b.x) / b.rx : 0, h ? (h.y - b.y) / b.ry : 0, dent, lit);
         sample(gl, 1, light, u.light);
       }
       bind(filaments.use());
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 130, b.rx > 68 ? 38 : 23);
-      const u = skin.use();
+      const u = (spin ? wheel : skin).use();
       bind(u);
       sample(gl, 0, sky, u.sky);
       sample(gl, 2, noise, u.lattice);

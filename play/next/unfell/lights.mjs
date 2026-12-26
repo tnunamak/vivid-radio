@@ -132,7 +132,7 @@ export function beacons(gl) {
       if (h.t > end) continue;
       const dt = t - h.t;
       const flash = dt >= 0 ? Math.exp(-dt / 18) : 0;
-      if (h.kind === "skip") continue;
+      if (h.vx != null) continue;
       sign(1, h.x, h.y, 16 + flash * 25, STAR, .75 + .57 * flash);
       if (flash > .065) sign(2, h.x, h.y, 6 + dt * .88, STAR, .61 * flash);
     }
@@ -189,10 +189,10 @@ export function beacons(gl) {
     for (let side = 0; side < 2; side++) {
       const c = SIDE[side];
       for (let i = 0; i < 3; i++) {
-        const x = side ? W - 44 - i * 28 : 44 + i * 28;
+        const x = side ? W - 30 - i * 23 : 30 + i * 23;
         const on = i < s.score[side];
-        sign(3, x, 674, 15, c, on ? 1 : .79, on ? 1 : 0);
-        if (on) sign(1, x, 674, 23, c, .58);
+        sign(3, x, 698, 15, c, on ? 1 : .79, on ? 1 : 0);
+        if (on) sign(1, x, 698, 23, c, .58);
       }
     }
     flush(across);

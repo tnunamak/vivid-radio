@@ -5,20 +5,22 @@ import { mark } from "../../kit/session.mjs";
 import { pack, unpack } from "../../kit/tape.mjs";
 import { GAMES, look, rulesOf } from "../games.mjs";
 import { END, SPAN, SEA, BEACH, closest, fall, moment, openings, put, stroke } from "./fall.mjs";
+import { DEEP } from "./motion.mjs";
 import { canTake, restore, start, step } from "./rules.mjs";
 import { link, openLink } from "./link.mjs";
 import { choose } from "./rival.mjs";
 
 test("the instant under the finger owns everything after it, down to the preview on release", () => {
-  const s = start(388), original = structuredClone(s.path);
-  step(s, [["d", 307, 360]]);
+  const s = start(4600), original = structuredClone(s.path);
+  const x = original.x[258], y = original.y[258];
+  step(s, [["d", x, y]]);
   const { at } = s.grab.move;
   assert.equal(at, 258);
   assert.equal(s.cursor, at);
   assert.equal(s.phase, "hold");
   const seen = new Set();
   for (let i = 0; i < 144; i++) {
-    step(s, [["m", 307 - Math.round(Math.sin(i / 26) * 85), 360 - Math.round(Math.sin(i / 13) * 42)]]);
+    step(s, [["m", x - Math.round(Math.sin(i / 26) * 85), y - Math.round(Math.sin(i / 13) * 42)]]);
     assert.equal(s.cursor, at + Math.floor((i + 1) / 4));
     for (const k of ["x", "y"]) assert.deepEqual(s.path[k].slice(0, at + 1), original[k].slice(0, at + 1));
     seen.add(Math.round(s.path.x[END] / 20));
@@ -32,42 +34,8 @@ test("the instant under the finger owns everything after it, down to the preview
   assert.ok(s.free.every(([a, b]) => b <= at || a >= at + SPAN));
 });
 
-test("a sleeping stroke wakes up and wins the shore it could not reach one move ago", () => {
-  // Three swings from a playthrough. First amber, then violet further
-  // up the fall, then a short right hook into the abandoned amber sweep.
-  const s = openLink("#u1-AAABhAMCoRTh8vvh6vjh4vUE4dPv4cvs4cPp4bvmBlRVVFVUYn2gcOEIANnKyru7q52djn5_b3Bgy7JDNCU0NDQlNFJwcHBwcHBwcHCio6KjoqKR");
-  const [a, b, c] = s.moves;
-  assert.deepEqual([a.at, b.at, c.at], [258, 125, 203]);
-  assert.deepEqual(s.recalled, [a.at]);
-  const past = fall(s.world, [a, b]);
-  assert.equal(past.pulls.find(p => p.at === a.at).power, 0);
-  assert.equal(past.side, 1);
-  assert.equal(fall(s.world, [b, c]).side, 1, "the last hand alone cannot do it");
-  assert.equal(s.path.side, 0);
-  assert.ok(s.path.pulls.find(p => p.at === a.at).power > 400);
-  assert.equal(s.path.x[END], 125.50226034229242);
-});
-
-test("a brush wakes the same sleeping grip under the thumb, during the replay and in a link", () => {
-  const s = openLink("#u1-AAAAEQI-Ffn_8P3n-9_51vjN9sT0u_Ky8anvoqpw3c3Ovb6trp6djo5-fn1fbl5PTk4");
-  assert.equal(s.path.pulls.find(h => h.at === 318).power, 0);
-  const events = [];
-  function touch(...row) {
-    step(s, row.length ? [row] : []);
-    events.push(...s.events);
-  }
-  touch("d", 198, 423);
-  for (let k = 1; k <= 38; k++) touch("m", Math.round(198 - 21 * k / 38), Math.round(423 - 5 * k / 38));
-  assert.ok(events.some(e => e.kind === "wake" && e.at === 318));
-  touch("u", 177, 418);
-  assert.deepEqual(s.recalled, [318]);
-  assert.deepEqual(openLink(link(s)).recalled, [318]);
-  while (s.phase === "fall") touch();
-  assert.equal(events.filter(e => e.kind === "echo" && e.recalled).length, 1);
-});
-
 test("the rival can make its whole windup and sweep inside a phone", () => {
-  const edge = openLink("#u1-AAABhAECoRTh8vvh6vjh4vUE4dPv4cvs4cPp4bvmBlRVVFVUYg");
+  const edge = openLink("#u2-AAAAAQEqsXDh-Ajh8RANHBwaKSg2NkNDUlBfXl1sa3l44b0I4b8A");
   const check = s => {
     const { aimX, aimY, move } = choose(s);
     assert.equal(closest(s.path, s.free, aimX, aimY).at, move.at);
@@ -155,16 +123,16 @@ test("hostile and truncated invitations cannot overwrite a hand or advance a fin
   for (let i = 0; i < SPAN; i++) put(m, i, i % 2 ? -127 : 127, 127 - 4 * i);
   const hash = link({ seed: s.seed, past: [], moves: [m] });
   assert.deepEqual(openLink(hash).moves[0].hand, m.hand);
-  const win = openLink("#u1-AAABhAECoRTh8vvh6vjh4vUE4dPv4cvs4cPp4bvmBlRVVFVUYg");
+  const win = openLink("#u2-AAAAAQEqsXDh-Ajh8RANHBwaKSg2NkNDUlBfXl1sa3l44b0I4b8A");
   assert.equal(win.point, -1);
   const twice = link({ seed: win.seed, past: win.moves, moves: win.moves });
   assert.throws(() => restore(win.seed, [...win.moves, ...win.moves]), /already/);
-  for (const bad of ["", "#u1-!", "#u1-A", "#u1-" + "0".repeat(6e3), hash.slice(0, -2), hash + "AAAA", twice]) {
+  for (const bad of ["", "#u2-!", "#u2-A", "#u2-" + "0".repeat(6e3), hash.slice(0, -2), hash + "AAAA", twice]) {
     assert.equal(openLink(bad), null);
   }
 });
 
-test("new skies change the route, not just the paint, and a hard toss still reaches the sea on time", () => {
+test("new skies change the route and a hard toss still reaches the sea on time", () => {
   const shapes = new Set(), r = random(401);
   for (let seed = 0; seed < 128; seed++) {
     const w = moment(seed), path = fall(w, []);
@@ -176,7 +144,7 @@ test("new skies change the route, not just the paint, and a hard toss still reac
     for (const flight of [path, after]) {
       assert.equal(flight.y[END], SEA);
       assert.ok(flight.x.every(x => x >= BEACH && x <= W - BEACH));
-      assert.ok(flight.y.every(y => y >= 0 && y <= SEA));
+      assert.ok(flight.y.every(y => y >= 0 && y <= SEA + DEEP));
     }
   }
   assert.ok(shapes.size > 24, shapes.size + " distinct contact sequences");

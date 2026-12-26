@@ -16,7 +16,26 @@ export function score(s, play) {
       const b = s.world.bells[e.k];
       const pitch = root + MODE[6 - Math.floor(b.rx / 24)];
       play("bell", pitch, volume * (.23 + .27 * power), x);
-      play("pearl", pitch + 12, volume * .102, x, .052);
+      if (b.kind === "wheel") {
+        // Follow the turning rim. The two coasts hear the same notes
+        // in reverse order when the wheel spins the other way.
+        for (let j = 0; j < 4; j++) {
+          const pan = x + b.spin * b.rx * (.86 - j * .54);
+          play("pearl", pitch + (b.spin > 0 ? [7, 10, 14, 19] : [19, 14, 10, 7])[j],
+            volume * (.16 - .023 * j), pan, .035 + .051 * j);
+        }
+      } else if (b.kind === "jet") {
+        play("wash", pitch - 7, volume * .35, x);
+        play("thread", pitch - 12, volume * .25, b.x + b.rx * b.slope, .1);
+      } else play("pearl", pitch + 12, volume * .102, x, .052);
+    } else if (e.kind === "dive") {
+      play("splash", root - 8, volume * (.26 + .17 * power), x);
+      play("depth", root - 5, volume * .32, x);
+      play("drop", root - 2, volume * .25, x + e.vx * .14, .088);
+    } else if (e.kind === "breach") {
+      play("splash", root + 9, volume * .28, x);
+      play("pearl", root + 14, volume * .21, x);
+      play("drop", root + 17, volume * .16, x + e.vx * .12, .076);
     } else if (e.kind === "skip") {
       play("splash", root + 4, volume * (.21 + .2 * power), x);
       play("drop", root + 7, volume * .31, x);

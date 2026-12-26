@@ -16,14 +16,14 @@ const signature = s => {
 };
 
 test("the empty sky and both bars of its echo ring the actual contacts in order", () => {
-  const s = start(388);
+  const s = start(62872);
   const bells = [], rests = [];
   for (let t = 1; t < END * 2; t++) {
     step(s);
     const notes = signature(s);
     for (const h of s.path.hits) {
       if (t % END !== h.t) continue;
-      const kind = { bank: "knock", skip: "splash", bell: "bell" }[h.kind];
+      const kind = { bank: "knock", skip: "splash", dive: "splash", breach: "splash", bell: "bell" }[h.kind];
       const note = notes.find(q => q[0] === kind && q[2] === Math.round(h.x));
       assert.ok(note, h.kind + " was silent at " + t);
       (t < END ? bells : rests).push([h.t, note]);

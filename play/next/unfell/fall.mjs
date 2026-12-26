@@ -3,7 +3,10 @@
 import { Math } from "../../kit/maths.mjs";
 import { W, STEP, clamp, random } from "../../kit/run.mjs";
 
-export const END = 480, SPAN = 54, SEA = 624, BEACH = 26, REACH = 59;
+import { END, SEA, BEACH, G, current, fly, star, wet } from "./motion.mjs";
+
+export { END, SEA, BEACH };
+export const SPAN = 54, REACH = 59;
 export const shore = x => +(x >= W / 2);
 
 // Half-open intervals. A touch spends .45 seconds wherever it lands, even
@@ -48,18 +51,17 @@ export function ribbon() {
   return { x: new Float64Array(END + 1), y: new Float64Array(END + 1), hits: [], pulls: [], side: -1 };
 }
 
-const G = 480, R = 8;
-
 export function fall(world, strokes, path = ribbon()) {
-  let { x, y, vx, vy, bells } = world;
+  const body = star(world);
   const { hits, pulls } = path;
   hits.length = pulls.length = 0;
-  path.x[0] = x; path.y[0] = y;
-  let struck = 0, skips = 0;
+  path.x[0] = body.x; path.y[0] = body.y;
   const order = [...strokes].sort((a, b) => a.at - b.at);
   let next = 0, move = order[next], pull;
   for (let t = 0; t < END; t++) {
+    current(body, t);
     if (move && t >= move.at) {
+      const { x, y } = body;
       const i = 2 * (t - move.at);
       if (i === 0) {
         pull = { at: t, power: 0, peak: 0, grip: 0, caught: -1, when: t, side: move.side };
@@ -73,55 +75,19 @@ export function fall(world, strokes, path = ribbon()) {
       if (pull.caught === -1 && pull.grip > .15) pull.caught = t;
       const u = dx - (x - move.x) * .67 + 3 * (dx - (move.hand[i - 6] || 0));
       const v = dy - (y - move.y) * .67 + 3 * (dy - (move.hand[i - 5] || 0));
-      const force = STEP * 3 * G * pull.grip * Math.max(0, 1 - d2 / 44000) / Math.sqrt(52 ** 2 + u * u + v * v);
+      const pressure = (1 - 0.45 * wet(y)) * STEP * 3 * G;
+      const force = pressure * pull.grip * Math.max(0, 1 - d2 / 44000) / Math.sqrt(52 ** 2 + u * u + v * v);
       const power = force * Math.hypot(u, v);
       if (power > pull.peak) { pull.peak = power; pull.when = t; }
       pull.power += power;
-      vx += force * u;
-      vy += force * v;
+      body.vx += force * u;
+      body.vy += force * v;
       if (i === 2 * SPAN - 2) move = order[++next];
     }
-    vx *= .995;
-    vy += STEP * (G - 1.02 * vy);
-    x += STEP * vx;
-    y += STEP * vy;
-    if (x < BEACH || x > W - BEACH) {
-      x = clamp(x, BEACH, W - BEACH);
-      if (Math.abs(vx) > 16) hits.push({ kind: "bank", t: t + 1, x, y, speed: Math.abs(vx) });
-      vx *= -.63;
-    }
-    if (y < R) { y = R; vy = Math.abs(vy) * .48; }
-    // The bell gives way when it rings. A second pass through it is clear.
-    for (let k = 0; k < bells.length; k++) {
-      if (struck & (1 << k)) continue;
-      const b = bells[k];
-      const dx = x - b.x, dy = y - b.y;
-      if (Math.abs(dx) >= b.rx || Math.abs(dy) >= b.ry) continue;
-      const a = dx / b.rx, c = dy / b.ry;
-      if (a * a + c * c >= 1) continue;
-      const len = Math.hypot(a / b.rx, c / b.ry) || 1;
-      const nx = a / b.rx / len, ny = c / b.ry / len;
-      const speed = -(nx * vx + ny * vy);
-      if (speed <= 0) continue;
-      const impulse = speed * 1.63;
-      vx += impulse * nx; vy += impulse * ny;
-      struck |= 1 << k;
-      hits.push({ kind: "bell", k, t: t + 1, x, y, speed, nx, ny });
-    }
-    // The tide takes the star in the last second. Even a throw towards
-    // the sky must touch the same water at exactly four seconds.
-    const left = END - t;
-    if (left <= 108) y += (SEA - y) * (108 - left) / (107 * left);
-    if (y >= SEA) {
-      y = SEA;
-      if (vy > 45 && skips < 2 && left > 14) {
-        hits.push({ kind: "skip", t: t + 1, x, y, speed: vy, vx });
-        vy *= skips++ ? -.25 : -.69;
-      } else vy = 0;
-    }
-    path.x[t + 1] = x; path.y[t + 1] = y;
+    fly(body, world, t, hits);
+    path.x[t + 1] = body.x; path.y[t + 1] = body.y;
   }
-  path.side = shore(x);
+  path.side = shore(body.x);
   return path;
 }
 
@@ -138,7 +104,16 @@ function sky(r) {
       bells.push({ x, y, rx, ry });
     }
   }
-  return { x, y: 9, vx, vy: r.in(70, 161), bells };
+  const wind = r.pick([-1, 1]) * r.in(93, 223), swell = r.in(-1, 1);
+  const species = ["moon", "wheel", "jet"];
+  const first = r.int(species.length);
+  for (let i = 0; i < bells.length; i++) {
+    const b = bells[i];
+    b.kind = species[(first + i) % species.length];
+    b.spin = r.pick([-1, 1]);
+    b.slope = b.spin * r.in(.51, 1.08);
+  }
+  return { wind, swell, x, y: 9, vx, vy: r.in(70, 161), bells };
 }
 
 export function moment(seed) {
@@ -148,11 +123,11 @@ export function moment(seed) {
     const world = sky(r);
     fall(world, [], path);
     const margin = Math.abs(path.x[END] - W / 2);
-    const skip = path.hits.find(h => h.kind === "skip");
+    const skip = path.hits.find(h => h.kind === "skip" || h.kind === "dive");
     const arc = skip && Math.abs(skip.x - path.x[END]);
     const rank = 4 * path.hits.some(h => h.kind === "bell" && h.speed > 84) +
-      3 * (margin > 45 && margin < 162) + 2 * !!(skip && skip.t > 244 && skip.t < 412) +
-      !!(arc > 46) + (world.bells.length >= 3);
+      3 * (margin > 33 && margin < 136) + 2 * !!(skip && skip.t > 196 && skip.t < 430) +
+      !!(arc > 49) + (world.bells.length >= 3);
     if (rank > high) { high = rank; best = world; }
     if (rank === 11) break;
   }

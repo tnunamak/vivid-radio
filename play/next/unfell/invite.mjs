@@ -4,14 +4,17 @@ import { W, clamp } from "../../kit/run.mjs";
 // Find room to show one gesture, with a thumb's width clear of both
 // shore and glass. This never simulates a move or inspects its result.
 export function invitation(s) {
-  const p = s.path;
+  const p = s.path, first = !s.round && !s.moves.length;
   let high = -Infinity, spot;
   for (const [a, b] of s.free) {
     for (let i = a; i <= b - SPAN; i += 3) {
       const x = p.x[i], y = p.y[i], room = s.turn ? W - x : x;
-      let rank = -Math.abs(i - 276) - .5 * Math.abs(y - 487) - 1.25 * Math.max(0, y - 572);
-      rank -= 1.5 * Math.max(0, 133 - room) + Math.max(0, room - 325);
-      rank += .7 * Math.min(16, Math.abs(p.y[i + 8] - y));
+      // Leave time to swing, but on the first pull stay near the sea.
+      // An extra bank on the way down can reverse the obvious direction.
+      let rank = -Math.abs(i - (first ? 346 : 276)) - .41 * Math.abs(y - 525);
+      rank -= .58 * Math.max(0, 133 - room) + .4 * Math.max(0, room - 325);
+      rank -= .52 * Math.max(0, y - 611);
+      rank += .38 * Math.min(16, Math.abs(p.y[i + 8] - y));
       for (const b of s.world.bells) {
         if (Math.hypot((x - b.x) / b.rx, (y - b.y) / b.ry) < 1.12) rank -= 24;
       }

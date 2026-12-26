@@ -4,7 +4,7 @@ import { Math } from "../../kit/maths.mjs";
 import { END, SPAN } from "./fall.mjs";
 import { restore, TO_WIN } from "./rules.mjs";
 
-const PREFIX = "#u1-", LIMIT = Math.floor(END / SPAN) * (2 * TO_WIN - 1);
+const PREFIX = "#u2-", LIMIT = Math.floor(END / SPAN) * (2 * TO_WIN - 1);
 
 export function link(s) {
   const moves = [...s.past, ...s.moves];

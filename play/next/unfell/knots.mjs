@@ -86,7 +86,7 @@ export function imprints(gl) {
     for (let side = 0; side < 2; side++) {
       const active = side === (s.point >= 0 ? s.point : s.turn);
       const pulse = .5 + .5 * Math.cos(s.tick / 22);
-      mark(side ? W - 139 : 139, 674, active ? 33 + 2 * pulse : 28,
+      mark(side ? W - 106 : 106, 698, active ? 29 + 2 * pulse : 24,
         SIDE[side], active ? 1 : .58, 0, 0, +active, active ? pulse * .35 : 0, s.tick / 150);
     }
     for (const m of s.moves) {

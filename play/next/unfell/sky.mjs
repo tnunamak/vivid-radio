@@ -1,3 +1,4 @@
+import { SEA } from "./fall.mjs";
 import { random } from "../../kit/run.mjs";
 import { optics, program, sample, screen, target } from "./gl.mjs";
 
@@ -90,6 +91,9 @@ in vec2 uv, at;
 uniform sampler2D sky, glow;
 out vec4 pixel;
 void main() {
+  // Leave transparent water in the scene. Below the surface the
+  // ribbon can now be read back through the waves in the same pass.
+  if(at.y>=${SEA}.){pixel=vec4(0.);return;}
   vec4 base=texture(sky,uv);
   vec3 illumination=texture(glow,uv).rgb;
   vec3 c=base.rgb+illumination*(.27+.68*base.a);

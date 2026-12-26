@@ -11,7 +11,8 @@ uniform vec2 key;
 uniform vec2 home;
 uniform vec4 sun;
 uniform vec3 amber, violet;
-uniform vec3 splash[2];
+uniform vec3 splash[4];
+uniform vec2 current;
 out vec4 pixel;
 
 float ripple(vec2 p,vec3 wave) {
@@ -24,12 +25,14 @@ vec3 tide(float depth){
   float z=depth/136.;
   float close=1./(.3+z);
   vec2 plane=vec2(.014*(at.x-200.)*close,24.*close)+key;
+  float set=current.x*sin((at.x-200.)*.018);
+  plane.x-=clock*set*.35;
   vec2 swell=noise2(plane*vec2(.7,.82)+clock*vec2(.31,-.62));
   vec2 wave=noise2(plane*vec2(1.6,2.52)+swell*.91-clock*.61);
   vec2 chop=noise2(plane*vec2(4.2,6.2)+wave*.75+clock*.67);
   vec2 bubbles=noise2(at*vec2(.24,.56)+swell*2.);
   vec2 p=vec2(at.x,depth);
-  float ring=ripple(p,splash[0])+ripple(p,splash[1])+ripple(p,vec3(sun.x,sun.y*.77,38.));
+  float ring=ripple(p,splash[0])+ripple(p,splash[1])+ripple(p,splash[2])+ripple(p,splash[3])+ripple(p,vec3(sun.x,sun.y*.77,38.));
   vec2 slope=(swell-.5)*.67+(wave-.5)*.75+(chop-.5)*.45+(bubbles-.5)*.2;
   slope.y+=ring*.145;
   vec2 distort=slope*vec2(28.+48.*z,40.+172.*z)*smoothstep(0.,9.,depth);
@@ -63,6 +66,14 @@ vec3 tide(float depth){
   float line=soft(depth*1.3);
   c+=line*(vec3(.12,.32,.26)*(.28+chop.y)+sun.y*color*.41*bloom);
   c+=line*shore*coast*(.22+.51*call);
+  // Stitch faint runs of foam to the tide. They stream away from
+  // the centre in an ebb and towards it in a flood.
+  vec2 run=vec2(.026*at.x-clock*set,.48*depth)+key;
+  float lace=noise(run+vec2(.4,.73)*wave.x);
+  float lace2=noise(2.7*run+.57*chop);
+  c+=vec3(.16,.41,.44)*smoothstep(.74,1.,.72*lace+.28*lace2)*soft((depth-12.)*.059);
+  c+=vec3(.021,.065,.065)*current.y*soft(depth*.041);
+
   c*=1.-.89*smoothstep(.19,1.09,z);
   return c;
 }
@@ -94,6 +105,13 @@ void main(){
   if(d<0.) c=texture(scene,uv).rgb;
   else c=tide(d);
   if(d> -45. && abs(at.x-200.)>87.) c=shore(c,d);
+  if(d>=0.){
+    vec4 under=texture(scene,uv);
+    vec2 cell=noise2(.12*at+vec2(.31,-.64)*clock+key);
+    vec3 refraction=mix(under.rgb,under.rgb*vec3(.64,.95,1.38),smoothstep(0.,21.,d));
+    vec3 haze=texture(light,uv).rgb*vec3(.076,.16,.23);
+    c=c*(1.-.81*sat(under.a))+refraction*(.9+.26*cell.x)+haze;
+  }
   float vignette=1.-.26*smoothstep(.84,1.48,length((uv-.5)*vec2(1.8,1.8)));
   c*=vignette;
   c+=grain(gl_FragCoord.xy)*(.011+.014*sat((.38-c.g)*3.));
@@ -102,13 +120,14 @@ void main(){
 
 export function reflection(gl, noise) {
   const shader = program(gl, screen, water);
-  const wakes = new Float32Array(6);
+  const wakes = new Float32Array(12);
   return (s, across, scene, light, key) => {
     const p = s.path, end = limit(s);
     const u = shader.use();
     gl.uniform1f(u.across, across);
     gl.uniform1f(u.clock, s.cursor / 120);
     gl.uniform1f(u.sea, SEA);
+    gl.uniform2f(u.current, s.world.wind / 200, s.world.swell);
     const turn = s.point >= 0 ? s.point : s.turn;
     const call = .77 + .13 * Math.sin(s.tick / 23);
     gl.uniform2f(u.home, turn ? .12 : call, turn ? call : .12);
@@ -119,7 +138,7 @@ export function reflection(gl, noise) {
     let n = 0;
     wakes.fill(0);
     for (const hit of p.hits) {
-      if (hit.kind !== "skip" || hit.t > end) continue;
+      if (hit.vx == null || hit.t > end) continue;
       const age = Math.max(0, (s.cursor - hit.t) / 120);
       wakes[n++] = hit.x;
       wakes[n++] = .45 + .46 * Math.exp(-age * 2);

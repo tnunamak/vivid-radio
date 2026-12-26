@@ -49,7 +49,8 @@ export function radiance(gl) {
       const j = Math.min(i + 12, end);
       const size = Math.hypot(p.x[j] - p.x[i], p.y[j] - p.y[i]);
       const energy = (s.phase === "fall" && i > t ? .0012 : .0026) * Math.min(60, size);
-      add((p.x[j] + p.x[i]) / 2, (p.y[j] + p.y[i]) / 2, 132, STAR, energy);
+      const y = (p.y[j] + p.y[i]) / 2;
+      add((p.x[j] + p.x[i]) / 2, y, 132, y > SEA ? [.37, .92, 1] : STAR, energy);
     }
     for (const hit of p.hits) {
       if (hit.t > end || hit.kind === "bank") continue;

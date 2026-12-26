@@ -21,7 +21,11 @@ function begin(s) {
   if (s.path.side === s.turn) {
     s.world.x = W - s.world.x;
     s.world.vx *= -1;
-    for (const b of s.world.bells) b.x = W - b.x;
+    for (const b of s.world.bells) {
+      b.x = W - b.x;
+      b.spin *= -1;
+      b.slope *= -1;
+    }
     fall(s.world, s.moves, s.path);
   }
   s.phase = "fall";
