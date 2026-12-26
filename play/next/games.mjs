@@ -12,7 +12,7 @@ import { mark } from "../kit/session.mjs";
 // others can still be opened by whoever has their address.
 export const SHOWN = [
   ["secondsplash", "Leap across the lagoon. Beat Red to the gold."],
-  ["takeme", "Catch a hand, throw yourself higher, be first at the moon."],
+  ["takeme", "Grab a hand, pull, let go. Be first at the moon."],
   ["doublecross", "Cross your own trail around fish to catch them."],
   ["unfell", "Swing a falling star on the threads of jellyfish."],
   ["byabreath", "Two rings of breath race for the surface."],

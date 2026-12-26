@@ -1,0 +1,45 @@
+// What the first flight of Take Me With You has to teach: hold a hand, pull down, let go, and you fly
+// up. ../../kit/lesson.mjs shows it.
+import { clamp } from "../../kit/run.mjs";
+import { K, course, inMoon, start } from "./rules.mjs";
+
+// The same sea, with Gold in it who does not reach for anybody.
+export const practice = seed => start(seed, { level: 1 });
+export function asleep(s) { for (const r of s.crew) { r.ready = Infinity; r.plan = null; } }
+
+export const say = s => s.grip ? "Pull, let go!" : "Grab a hand!";
+
+// at gives a place of the sea on the glass, and h, how tall the glass is.
+export function path(s, at) {
+  if (s.grip) {
+    const { x, y } = s.finger ?? { x: 200, y: 300 }, low = y + 100;
+    return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: 200 }, { x, y: low, down: true, even: true, ms: 420 }, { x, y: low - 24, down: false, ms: 260 }];
+  }
+  const b = s.bodies[s.focus] ?? s.bodies.slice(1).filter(b => b.link == null).sort((a, b) => far(a, s.bodies[0]) - far(b, s.bodies[0]))[0], q = at(b), x = clamp(q.x, 50, 350), y = clamp(q.y, 150, q.h - 190);
+  return [{ x, y: y + 34, down: false, ms: 0 }, { x, y, down: true, ms: 330 }, { x, y, down: true, ms: 1000 }];
+}
+const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+export function judge(s, how) {
+  const p = s.bodies[0], end = s.events.find(e => e.kind === "release"), arc = [];
+  if (s.events.some(e => e.kind === "moon")) return { yes: "Into the moon!", x: p.x, y: p.y, all: true };
+  if (end && end.who !== "cancel") {
+    if (end.who === "them") return { no: "Let go sooner!", x: p.x, y: p.y };
+    if (end.vy < RISE || how.far < PULL) return { no: how.far > 70 ? "Let go sooner!" : "Pull further down!", x: p.x, y: p.y };
+    for (let t = 0; t <= end.vy / K.gravity; t += .05) arc.push({ x: p.x + end.vx * t, y: p.y + (end.vy - K.gravity * t / 2) * t });
+    return { yes: "You flew!", x: p.x, y: p.y, shape: arc };
+  }
+  if (s.events.some(e => e.kind === "catch")) return { step: "Caught a hand" };
+  return !s.grip && how.up === 45 ? { no: "Press and hold!", x: p.x, y: p.y } : null;
+}
+// Metres a second upwards that anybody would call flying, and how far a finger goes in a pull. Two who
+// only hang on each other can swing up too, and that is not the move.
+export const RISE = 3, PULL = 30;
+
+// What the next matches teach, one in each.
+const event = (s, kind) => s.events.some(e => e.kind === kind);
+export const ideas = [
+  { id: "two", text: "Bring a hand!", when: s => !s.over && !s.grip && inMoon(s, s.bodies[0]), did: s => event(s, "moon") },
+  { id: "keep", text: "Keep holding on!", when: s => !s.over && !!s.grip && course(s, s.bodies[s.grip.id]) === "moon", did: s => event(s, "moon") },
+  { id: "throw", text: "Throw Gold down!", when: s => !s.over && !!s.grip && s.bodies[s.grip.id].badge === 1, did: s => event(s, "throw") },
+];

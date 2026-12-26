@@ -24,6 +24,7 @@ footer { position:fixed; bottom:max(24px,env(safe-area-inset-bottom)); left:max(
 button { display:grid; place-items:center; cursor:pointer; pointer-events:auto; color:inherit; background:none; border:0; width:48px; height:48px }
 footer::before { content:""; position:fixed; left:0; right:0; bottom:0; height:calc(104px + env(safe-area-inset-bottom)); background:linear-gradient(transparent,#06133399 69%,#061333bb); pointer-events:none }
 footer > * { position:relative }
+#how { font:700 19px/1 system-ui,sans-serif }
 button:active { color:white }
 button:focus-visible { outline:2px solid #ffdc78; outline-offset:-5px; border-radius:50% }
 svg { fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 1px 2px #061231) }
@@ -51,6 +52,7 @@ footer > span { text-align:center; line-height:1.35 }
     <path d="M5 4v6h6M5 10a7.6 7.6 0 1 1 .5 6"/>
   </svg>
 </button>
+<button id="how" type="button">?</button>
 <span id="company" hidden>Gold and crew use house-made strokes</span>
 <button id="sound" type="button" aria-label="Sound" aria-pressed="true">
   <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">

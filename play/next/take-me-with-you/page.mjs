@@ -6,6 +6,8 @@ import { throwPower } from "./motion.mjs";
 import { instrument } from "./instrument.mjs";
 import { start, step } from "./rules.mjs";
 import { picture } from "./picture.mjs";
+import { createLesson } from "../../kit/lesson.mjs";
+import * as first from "./first.mjs";
 
 const query = new URLSearchParams(location.search), canvas = document.querySelector("canvas");
 const gl = canvas.getContext("webgl2", { alpha: false, depth: false, antialias: true });
@@ -45,13 +47,21 @@ function play() {
   const winner = document.querySelector("#winner"), margin = document.querySelector("#margin");
   const firstLight = document.querySelector("#first-light");
   const names = ["You", "Gold", "Jade", "Iris"];
-  let glass = false, paused = false;
+  let glass = false, paused = false, real = null; // The race that waits while the first one teaches.
+  const none = [], silks = ["#ffe9c9", "#ffd45e", "#7ff0c0", "#c9b4ff"], badge = id => s.bodies[id]?.badge ?? 0;
+  const lesson = createLesson({
+    name: "takeme", canvas: () => canvas, calm, wake: "Reach the moon!", say: first.say, judge: first.judge, ideas: first.ideas,
+    path: q => first.path(q, b => { const p = scene.at(b.x, b.y); return { x: 200 + p.x - width / 2, y: p.y, h: height }; }),
+    place(x, y) { const p = scene.at(x, y); return [p.x * unit, p.y * unit]; },
+    glass: (x, y) => [innerWidth / 2 + (x - 200) * unit, y * unit],
+    begin() { begin(s.seed); real = s; s = first.practice(s.seed); scene.reset(s); }, done: () => begin(s.seed),
+  });
   function volume() {
     sound.on(!muted && !paused && !document.hidden);
     speaker.setAttribute("aria-pressed", String(!muted));
   }
   function begin(seed, level = rungs.anew()) {
-    s = start(seed, { level });
+    s = start(seed, { level }); real = null; lesson.hush();
     scene.reset(s);
     pointer = null; queued = []; log = []; last = null; owed = ended = 0;
     arrival.hidden = company.hidden = true;
@@ -69,8 +79,8 @@ function play() {
   function touch(e, key) {
     if (s.over) return;
     const row = [key, tenth(200 + (e.clientX - innerWidth / 2) / unit), tenth(e.clientY / unit)];
-    log.push([s.tick, ...row]);
-    queued.push(row);
+    if (!real) log.push([s.tick, ...row]);
+    queued.push(row); lesson.touch(...row);
   }
   canvas.oncontextmenu = e => e.preventDefault();
   canvas.onpointerdown = e => {
@@ -79,7 +89,7 @@ function play() {
     // A last reach can land just after the winning catch.
     if (s.over && ended < .8) return;
     if (s.over) begin(chance());
-    if (!log.length) {
+    if (!log.length && !real) {
       // Recording might have changed while the starting pair waited.
       const level = rungs.look();
       if (level !== undefined && level !== s.level) begin(s.seed, level);
@@ -111,8 +121,9 @@ function play() {
   addEventListener("pagehide", pause); addEventListener("pageshow", resume);
   document.addEventListener("freeze", pause); document.addEventListener("resume", resume);
   document.onvisibilitychange = () => document.hidden ? pause() : resume();
-  button(document.querySelector("#again"), () => begin(s.seed));
-  addEventListener("keydown", e => { if (e.key === "r" && !e.metaKey && !e.ctrlKey && !e.altKey) begin(s.seed); });
+  button(document.querySelector("#again"), again);
+  addEventListener("keydown", e => { if (e.key === "r" && !e.metaKey && !e.ctrlKey && !e.altKey) again(); });
+  function again() { if (lesson.on) lesson.first(); else begin(s.seed); }
   button(speaker, () => { muted = !muted; volume(); if (!muted) sound.ready(); });
   addEventListener("resize", () => {
     if (pointer !== null && Math.abs(innerWidth - width * unit) > 1) cancel();
@@ -127,8 +138,10 @@ function play() {
   });
 
   function run() {
+    if (real) first.asleep(s);
     step(s, queued);
-    if (s.over) rungs.reach(s.level + (s.winner === 0 ? 1 : -1));
+    if (real) lesson.saw(s); else tell();
+    if (s.over && !real) rungs.reach(s.level + (s.winner === 0 ? 1 : -1));
     scene.tick(s, queued);
     queued.length = 0;
     sound.tick(s);
@@ -139,6 +152,19 @@ function play() {
         if (buzz) try { navigator.vibrate?.(buzz); } catch { glass = false; }
       }
     }
+  }
+
+  // Why a race turned, and what a new moment in it is good for.
+  function tell() {
+    const red = s.bodies[0];
+    for (const e of s.events) {
+      const b = s.bodies[e.id ?? e.by];
+      if (e.kind === "throw") lesson.why("You threw " + names[badge(e.id)] + " down", b, silks[0]);
+      if (e.kind === "taken") lesson.why(names[badge(e.by)] + " took that hand", b, silks[badge(e.by)]);
+      if (e.kind === "beaten" && s.crew) lesson.why(names[badge(e.by)] + " got in hand in hand", { x: s.moon, y: s.bodies[e.by].y }, silks[badge(e.by)]);
+      if (e.kind === "moon") lesson.why("In, hand in hand!", red, silks[0]);
+    }
+    lesson.watch(s);
   }
 
   function frame(now) {
@@ -153,7 +179,7 @@ function play() {
       owed += dt;
       while (owed >= STEP && !s.over) { run(); owed -= STEP; }
     }
-    if (s.over && ended >= 1.25 && arrival.hidden) {
+    if (s.over && !real && ended >= 1.25 && arrival.hidden) {
       const won = s.winner === 0;
       const next = won ? s.crew.reduce((a, b) => (a.nearest ?? Infinity) <= (b.nearest ?? Infinity) ? a : b) : s;
       const name = id => names[s.bodies[id].badge ?? 0];
@@ -165,11 +191,13 @@ function play() {
       arrival.hidden = company.hidden = false;
     }
     scene.draw(s, width, height, time, ended, rate.detail);
+    lesson.draw(s);
     if (!firstLight.hidden) firstLight.hidden = true;
   }
   size(); volume(); begin(query.has("seed") ? Number(query.get("seed")) | 0 : chance());
+  if (lesson.wanted) lesson.first();
   sound.warm();
   requestAnimationFrame(frame);
   if (!muted && globalThis.AudioBuffer) requestAnimationFrame(() => setTimeout(() => prepare("string"), 0));
-  return { get s() { return s; }, get log() { return log; }, get muted() { return muted; }, get detail() { return rate.tier; }, sound };
+  return { get s() { return real ?? s; }, get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, get muted() { return muted; }, get detail() { return rate.tier; }, sound };
 }
