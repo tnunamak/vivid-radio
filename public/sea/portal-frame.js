@@ -115,7 +115,7 @@ export function createFrame(ctx, gate, own) {
   const copies = (p, ix, names, max) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); names.forEach(n => g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4))); return g }
   const skins = KINDS.map(([n, m, k], kind) => { const [p, ix] = sheet(n, m), g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.setAttribute("iStrand", new THREE.InstancedBufferAttribute(Float32Array.from({length: k}, (_, i) => i), 1)); g.instanceCount = k; return mesh(g, kind, SKIN, SKIN_FRAG) })
   const LIMBS = 900, LEAVES = quality.name === "phone" ? 700 : 2600, names = ["iFrom", "iWay", "iBend"], stem = copies(...sheet(quality.name === "phone" ? 6 : 10, quality.name === "phone" ? 4 : 6), names, LIMBS), blade = (() => { const p = [], ix = []; for (let i = 0; i <= 7; i++) for (let j = 0; j <= 2; j++) p.push(1 - (1 - i / 7) ** 1.6, j - 1, 0); for (let i = 0; i < 7; i++) for (let j = 0; j < 2; j++) { const a = i * 3 + j, b = a + 3; ix.push(a, b, a + 1, b, b + 1, a + 1) } return copies(p, ix, names, LEAVES) })()
-  const limbs = [0, 1, 2].map(k => mesh(stem, k, LIMB, LIMB_FRAG, {TIP: ["0.22", "0.16", "0.45"][k], FLAT: ["0.72", "1.0", "1.0"][k]})), leaves = mesh(blade, 0, LEAF, LEAF_FRAG)
+  const limbs = [0, 1].map(k => mesh(stem, k, LIMB, LIMB_FRAG, {TIP: ["0.22", "0.16"][k], FLAT: ["0.72", "1.0"][k]})), leaves = mesh(blade, 0, LEAF, LEAF_FRAG)
 
   // Where the limbs and petals stand on this one. Drawn once, when the opening is made.
   function grow(seed, kind) {
