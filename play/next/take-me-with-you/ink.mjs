@@ -34,7 +34,7 @@ export function ink(gl) {
   gl.bufferData(gl.ARRAY_BUFFER, bytes.length, gl.DYNAMIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 12, 0);
   gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, 12, 8);
-  let n = 0, width, height;
+  let n = 0, width, height, opacity = 1;
   function draw() {
     if (!n) return;
     gl.useProgram(p); gl.bindVertexArray(vao);
@@ -50,7 +50,7 @@ export function ink(gl) {
     data[n++] = x; data[n++] = y;
     const i = n++ * 4;
     bytes[i] = c >> 16; bytes[i + 1] = c >> 8; bytes[i + 2] = c;
-    bytes[i + 3] = Math.max(0, Math.min(1, a)) * 255 + .5;
+    bytes[i + 3] = Math.max(0, Math.min(1, a * opacity)) * 255 + .5;
   }
   function tri(x, y, u, v, h, k, c, a = 1) {
     vertex(x, y, c, a); vertex(u, v, c, a); vertex(h, k, c, a);
@@ -73,5 +73,5 @@ export function ink(gl) {
       px = bx; py = by;
     }
   }
-  return { begin(w, h) { width = w; height = h; }, vertex, tri, quad, line, disc, draw };
+  return { begin(w, h) { width = w; height = h; opacity = 1; }, alpha(a) { opacity = a; }, vertex, tri, quad, line, disc, draw };
 }

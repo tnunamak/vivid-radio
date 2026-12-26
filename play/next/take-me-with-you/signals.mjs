@@ -1,0 +1,128 @@
+import { clamp, mix } from "../../kit/run.mjs";
+import { approach, course, inMoon, K, tucked, wrap } from "./rules.mjs";
+import { handOf, stroke } from "./hands.mjs";
+import { brush, glint, ring } from "./brush.mjs";
+import { smooth } from "./lens.mjs";
+
+const lights = { moon: 0xffcd4c, rise: 0x80ffe3, fall: 0xb7c5fb };
+
+// A moving bead visits the next third of a second of the other stroke.
+// A player can see the turn, pause and second pull while still in the air.
+export function tell(g, s, d, time) {
+  const b = d.b, hand = d.hand, grip = s.grip, p = s.bodies[0];
+  const loaded = grip?.loaded >= 0, age = loaded ? s.tick - grip.loaded : 0;
+  const eta = grip ? 0 : approach(p, b);
+  const at = Number.isFinite(eta) ? eta : 0;
+  const x = wrap(p.x - b.x) + (p.vx - b.vx) * at, y = p.y - b.y + (p.vy - b.vy) * at;
+  const length = Math.hypot(x, y) || 1;
+  const nx = loaded ? grip.nx : x / length, ny = loaded ? grip.ny : y / length;
+  const tape = handOf(b), scale = clamp(d.k * .28, 7, 15);
+  const arc = course(s, b), cue = lights[arc], pulse = (1 + Math.sin(time * 7)) / 2;
+  if (!grip) {
+    const near = 1 - clamp(at / (K.step * K.preview), 0, 1);
+    const radius = 8 + pulse * 2 + 4 * (1 - near);
+    g.disc(hand.x, hand.y, 25 + 7 * pulse, cue, .52 + .23 * near, 22, 0);
+    ring(g, hand.x, hand.y, radius, 1.2 + .7 * near, cue, .89);
+    if (arc === "moon") {
+      ring(g, hand.x, hand.y, radius + 4, 1.2, 0xffce77, .8, time, time + 4.9);
+      glint(g, hand.x, hand.y, 11.5, 0xfff3b0);
+    } else glint(g, hand.x, hand.y, arc === "rise" ? 8.5 : 4.2, 0xfffce3);
+  }
+  const start = stroke(tape, age, nx, ny);
+  if (!start) return;
+  let px, py;
+  const bead = Math.floor((time * 1.6 % 1) * 20) * 2;
+  for (let i = 0; i <= 40; i += 2) {
+    const q = stroke(tape, age + i, nx, ny);
+    if (!q) break;
+    const u = hand.x + (q.x - start.x) * scale, v = hand.y - 10 - (q.y - start.y) * scale;
+    if (i) {
+      g.line(px, py + .6, u, v + .6, 2.6, 0x50351e, .31);
+      g.line(px, py, u, v, 1.48, 0xffd57c, 1 - i * .01, 1.15);
+    }
+    if (i % 10 === 0) g.disc(u, v, 1.4, 0xffeda5, .96, 7);
+    if (i === bead) glint(g, u, v, 4.6, 0xffffdf);
+    px = u; py = v;
+  }
+  glint(g, px, py, 3.4, 0xffffda);
+}
+
+export function crossing(g, s, v, a, b, time) {
+  if (!s.awake || s.over) return;
+  const { moon } = v;
+  if (a.dark && inMoon(s, a.b)) {
+    ring(g, moon.x, moon.y, moon.r + 3, 1.4, 0xffdb7e, .85, time, time + 4.2, 96);
+    return;
+  }
+  if (!b || tucked(s.finger)) return;
+  const good = course(s, b.b) === "moon", grasp = b.joined;
+  if (good) {
+    // A warm hair goes all the way up to the rim when the pair have the
+    // speed. Keeping it means not spending all their speed on a throw.
+    const hand = b.hand, angle = Math.atan2(hand.y - moon.y, hand.x - moon.x);
+    const target = { x: moon.x + Math.cos(angle) * moon.r, y: moon.y + Math.sin(angle) * moon.r };
+    const u = mix(hand.x, target.x, .5), y = mix(hand.y, target.y, .5);
+    const band = grasp ? .85 : .42;
+    brush(g, hand, { x: u + 18, y }, target, 1.2, .58, .94, 0xfac267, band, 24);
+    glint(g, target.x, target.y, 7.3 + 2 * Math.sin(time * 7), 0xffe18d, band);
+    if (grasp) ring(g, moon.x, moon.y, moon.r + 5, .95, 0xffdc71, .8, angle - .8, angle + .8, 54);
+  }
+  if (grasp) return;
+  const p = a.hand, q = b.hand, hold = s.finger && !s.finger.spent, shade = lights[course(s, b.b)];
+  if (Math.hypot(q.x - p.x, q.y - p.y) < 12) return;
+  const dx = q.x - p.x, dy = q.y - p.y;
+  const steps = clamp(Math.round(Math.hypot(dx, dy) / 10), 3, 28);
+  for (let i = 0; i < steps; i++) {
+    const t = (i + time * 2.6 % 1) / steps;
+    const x = p.x + dx * t + 3 * Math.sin(t * Math.PI), y = p.y + dy * t + 5 * Math.sin(t * Math.PI);
+    const a = .32 + (.4 + .27 * Math.sin(t * 5.3 + time * 6)) * t;
+    g.disc(x, y, (hold ? 1.37 : .92) + .38 * t, shade, hold ? a : .8 * a, 6);
+  }
+}
+
+// The dot touches down at zero. Give the player enough time to see the
+// starting place, then show the throw at the speed that actually works.
+export function lesson(seconds) {
+  const tick = seconds * 120;
+  return {
+    down: tick >= 0 && tick < 62,
+    distance: 100 * smooth(0, 38, tick),
+    opacity: smooth(-62, -33, tick) * (1 - smooth(72, 115, tick)),
+    press: smooth(-15, 0, tick),
+    lift: smooth(62, 82, tick),
+  };
+}
+
+// Once a real stroke starts the bead gives way to the actual finger.
+export function gesture(g, s, v, d, time, calm) {
+  if (s.over) return;
+  const f = s.finger, colour = 0xffe3a4;
+  if (!s.awake) {
+    const cue = lesson(calm ? .31 : ((time + .27) % 1.98) - .55);
+    const { distance, opacity: fade, lift, press } = cue;
+    const x = d.p.x + v.scale * 1.46, y = d.p.y - .62 * v.scale, run = 100;
+    const r = 15 - press * 5 + lift * 14, hand = y + distance;
+    g.disc(x, hand, 29, 0x162247, .46 * fade, 20, 0);
+    g.disc(x, hand, 22, colour, (cue.down ? .54 : .24) * fade, 20, 0);
+    if (distance > .5) g.line(x, y, x, hand, 1.1, colour, fade * .65, 1.7);
+    for (const side of [-1, 1]) {
+      g.line(x + 4.7 * side, y + run - 4, x, y + run + .5, 1.3, colour, .81 * fade);
+    }
+    for (let i = 1; i < 7; i++) g.disc(x, y + run * i / 7, 1.1, colour, .68 * fade, 6);
+    ring(g, x, hand, r, 1.7, colour, fade);
+    g.disc(x, hand, 3.4 + 1.55 * press, 0xfff3cc, fade * (1 - lift), 14);
+    return;
+  }
+  if (!f || f.spent && !s.grip) return;
+  const x = v.w / 2 + f.x - 200, sx = v.w / 2 + f.sx - 200;
+  const reach = Math.hypot(f.x - f.sx, f.y - f.sy);
+  const tint = tucked(f) ? 0xa8f2f4 : colour;
+  if (reach > 8) {
+    g.line(sx, f.sy, x, f.y, 1.7, tint, .37, 1);
+    ring(g, sx, f.sy, 4, .91, tint, .72);
+  }
+  const size = 17.5 + 4.5 * (s.grip?.effort ?? 0);
+  ring(g, x, f.y, size, 1.2, tint, .63);
+  ring(g, x, f.y, size + 3.1, 1.5, tint, .85, -Math.PI / 2,
+    Math.PI * (Math.min(1, reach / 100) * 2 - .5));
+}

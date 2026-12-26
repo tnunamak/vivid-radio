@@ -4,16 +4,20 @@ import { turn } from "./lens.mjs";
 
 const length = 13;
 function make(b) {
-  const player = b.id === 0, angle = player ? -.29 : b.id === 1 ? 2.78 : Math.atan2(b.vx, b.vy);
+  const player = b.id === 0, pair = b.id < 2;
+  const phase = b.x * .47 + b.y * .27 + b.id * 3.32;
+  const angle = player ? -.29 : b.id === 1 ? 2.78 : Math.atan2(b.vx, b.vy) + 1.08 * Math.sin(phase);
+  const tail = Math.atan2(-b.vx, b.vy) + Math.sin(phase * 1.7) * .94;
   const x = new Float32Array(length), y = new Float32Array(length);
   for (let i = 1; i < length; i++) {
-    x[i] = .13 * i * (player ? -1 : 1);
-    y[i] = .125 * Math.sin(i * .45) + (player ? 1 : -1) * i * .061;
+    const theta = tail + Math.sin(i * .41 + phase) * .55;
+    x[i] = pair ? .13 * i * (player ? -1 : 1) : x[i - 1] + .118 * Math.sin(theta);
+    y[i] = pair ? .125 * Math.sin(i * .45) + (player ? 1 : -1) * i * .061 : y[i - 1] + .118 * Math.cos(theta);
   }
   return {
     b, angle, spin: 0, x, y, lastX: x.slice(), lastY: y.slice(),
     px: b.x, py: b.y, light: b.id <= 1 ? 1 : 0,
-    folded: 0, stretch: 0, flare: 0, glide: 0, hit: 0,
+    folded: pair ? 0 : .4 + .4 * Math.sin(phase * 2), stretch: 0, flare: 0, glide: 0, hit: 0,
   };
 }
 

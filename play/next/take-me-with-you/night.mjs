@@ -90,17 +90,17 @@ void main() {
   if(h>.995) {
     float depth=clamp((h-1.)*2.45,0.,1.);
     float f=1.-depth;
-    vec2 point=vec2((x.x-place.z*2.)/(16.+depth*47.),(x.y-place.x)/(1.8+depth*6.));
+    vec2 point=vec2((x.x-place.z*2.)/(14.+depth*35.),(x.y-place.x)/(1.2+depth*3.6));
     vec2 sea=wash(point+vec2(t*.16,t*.49));
     vec2 sheen=wash(point*vec2(2.,2.25)+vec2(-t*.35,t*.61)+sea*.8);
     float path=abs((x.x-moon.x)/moon.z+(sea.y-.5)*(.29+depth*.72));
-    float gloss=(1.-smoothstep(.12,.42+depth*.66,path))*smoothstep(.59,.85,sheen.x+.3*sea.y);
+    float gloss=(1.-smoothstep(.093,.33+depth*.56,path))*smoothstep(.67,.87,sheen.x+.3*sea.y);
     vec3 water=mix(vec3(.165,.33,.61),vec3(.024,.048,.203),depth);
     water+=vec3(.05,.12,.22)*(sea.x+.4*sheen.x-.7);
-    water+=vec3(.80,.66,.38)*gloss*(.25+.75*f*f);
-    water+=vec3(.61,.63,.61)*smoothstep(.78,.98,sheen.y)*f*f;
+    water+=vec3(.90,.57,.17)*gloss*(.21+.77*f*f);
+    water+=vec3(.63,.64,.61)*smoothstep(.78,.98,sheen.y)*f*f;
     water+=vec3(.25,.166,.157)*pow(f,6.);
-    air=mix(air,water,smoothstep(.997,1.01,h));
+    air=mix(air,water,smoothstep(.997,1.014,h));
   }
   float sun=1.-smoothstep(-.62,.62,(r-1.)*moon.z+(fibre.y-.5)*.48);
   if(sun>0.) air=mix(air,lunar(d/moon.z,r,1.-smoothstep(.0,2.,rim),grit),sun);

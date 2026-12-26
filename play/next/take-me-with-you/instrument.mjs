@@ -1,0 +1,151 @@
+import { createSound } from "../../kit/sound.mjs";
+import { clamp, random } from "../../kit/run.mjs";
+import { handOf, stroke } from "./hands.mjs";
+import { K, inMoon, tucked, wrap } from "./rules.mjs";
+
+const scale = [0, 2, 4, 7, 9];
+const pitch = i => 146.83 * 2 ** (Math.floor(i / 5) + scale[(i + 5) % 5] / 12);
+export const measure = 236;
+
+// A taut line has a pitch. The pitch bends with the hand on the other end.
+// A deliberate fold silences it even when the other hand keeps pulling.
+export function tension(s) {
+  const g = s.grip;
+  if (!g || g.loaded < 0 || s.over || !g.effort) return null;
+  const p = s.bodies[0], b = s.bodies[g.id], t = s.tick - g.loaded;
+  const pull = stroke(handOf(b), t, g.nx, g.ny);
+  const length = Math.hypot(wrap(p.x - b.x), p.y - b.y);
+  const lift = clamp((pull.x * g.nx + pull.y * g.ny) * .12, -.47, .47);
+  const level = clamp(Math.floor(p.y / 5), 0, 5);
+  return {
+    hz: pitch(level) * (1.7 - .66 * length / K.arm + lift),
+    bow: g.effort * (.22 + .78 * clamp(g.pull / 2.6, 0, 1)),
+    pan: clamp(wrap(b.x - p.x) / 3, -.8, .8),
+  };
+}
+
+function air(ac) {
+  // One stream of rough silk feeds the wind and the hiss of the water.
+  const tape = ac.createBuffer(1, Math.round(ac.sampleRate * 1.7), ac.sampleRate);
+  const r = random(7786), samples = tape.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = r() * 2 - 1;
+  const src = ac.createBufferSource(); src.buffer = tape; src.loop = true;
+  const bus = ac.createGain(); bus.connect(ac.destination);
+  function branch(node, hz) {
+    const gain = ac.createGain(), pan = ac.createStereoPanner();
+    gain.gain.value = 0;
+    node.connect(gain).connect(pan).connect(bus);
+    return { gain: gain.gain, hz, pan: pan.pan };
+  }
+  function noise(type, resonance) {
+    const f = ac.createBiquadFilter(); f.type = type; f.Q.value = resonance;
+    src.connect(f); return branch(f, f.frequency);
+  }
+  function tone() {
+    const o = ac.createOscillator();
+    const v = branch(o, o.frequency);
+    o.start(); return v;
+  }
+  const wind = noise("bandpass", .73), surf = noise("lowpass", .66);
+  const bow = tone(), overtone = tone(), bass = tone();
+  src.start();
+  function set(voice, hz, level, pan, lag) {
+    const t = ac.currentTime;
+    voice.hz.setTargetAtTime(hz, t, lag);
+    voice.gain.setTargetAtTime(level, t, lag);
+    voice.pan.setTargetAtTime(pan, t, lag);
+  }
+  function on(yes) {
+    const t = ac.currentTime;
+    bus.gain.cancelScheduledValues(t);
+    bus.gain.setTargetAtTime(yes ? 1 : 0, t, .004);
+    if (!yes) reset();
+  }
+  function reset() {
+    for (const v of [wind, surf, bow, overtone, bass]) {
+      v.gain.cancelScheduledValues(ac.currentTime);
+      v.gain.setTargetAtTime(0, ac.currentTime, .008);
+    }
+  }
+  function tick(s) {
+    if (s.over) { reset(); return; }
+    const b = s.bodies[0], speed = clamp(Math.hypot(b.vx, b.vy) / 18, 0, 1), line = tension(s);
+    const atSea = clamp(1 - b.y / 14, 0, 1), slip = tucked(s.finger) ? .056 : 0;
+    const phase = (s.tick % measure) / measure, swell = .5 - .5 * Math.cos(phase * Math.PI * 2);
+    const drag = .074 * speed * speed + .06 * (line?.bow ?? 0) + slip;
+    set(wind, 330 + 1970 * speed + slip * 12000, drag, clamp(-b.vx / 9, -.7, .7), .047);
+    set(surf, 380 + 270 * swell, .011 + atSea * (.027 + .023 * swell), -.14, .13);
+    set(bass, pitch((Math.floor(s.tick / measure) % 3 === 2) ? 3 : 0) / 2,
+      .012 + .028 * swell * swell + (line?.bow ?? 0) * .019, .06, .067);
+    set(bow, line?.hz ?? 185, (line?.bow ?? 0) * .046, line?.pan ?? 0, .014);
+    set(overtone, (line?.hz ?? 185) * 2.01, (line?.bow ?? 0) * .018, -(line?.pan ?? 0), .017);
+  }
+  return { tick, on, reset };
+}
+
+// The kit's struck instruments and the moving string use one audio clock.
+// The context is only opened by a gesture. The game also works in silence.
+export function instrument(context = null) {
+  let ac, kit, room, enabled = true, failed = false, lastDrop = -200, solo = false;
+  function ready() {
+    if (!enabled || failed) return false;
+    try {
+      if (!ac) {
+        const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
+        if (!Audio && !context) return false;
+        ac = context ?? new Audio({ latencyHint: "interactive" });
+        kit = createSound({ context: ac }); kit.from({ material: "string", music: { root: 2 } });
+        room = air(ac);
+      }
+      if (!context && ac.state !== "running") ac.resume().catch(() => {});
+      return true;
+    } catch {
+      failed = true;
+      return false;
+    }
+  }
+  function reset() {
+    lastDrop = -200; solo = false;
+    kit?.from({ material: "string", music: { root: 2 } });
+    room?.reset();
+  }
+  function on(value) {
+    enabled = value;
+    kit?.on(value); room?.on(value);
+  }
+  function tick(s) {
+    if (!enabled || !room || failed || (!context && ac.state !== "running")) return;
+    const p = s.bodies[0], level = clamp(Math.floor(p.y / 4.5), 0, 6);
+    for (const e of s.events) {
+      const q = s.bodies[e.id], side = e.kind === "splash" ? e.x : q?.x ?? p.x;
+      kit.place(wrap(side - p.x) / 5);
+      if (e.kind === "catch") {
+        kit.play("snap", .34);
+        kit.play("pluck", level + (q.hand ? 5 : q.silk), .18);
+      } else if (e.kind === "taut") {
+        kit.play("string", level - 2, .48);
+      } else if (e.kind === "release" && e.who !== "cancel") {
+        kit.play("swish", clamp(Math.hypot(e.vx, e.vy) / 15, .18, 1));
+        if (e.vy > 6) kit.play("pluck", level + 4, .14);
+      } else if (e.kind === "moon") {
+        kit.play("chord", [0, 3, 5, 7, 9, 13], .155, .123);
+      } else if (e.kind === "echo") {
+        kit.play("chord", [level + 5, level], .086, .166);
+      } else if (e.kind === "splash") {
+        if (e.id === 0) {
+          kit.play("thud", clamp(e.impact / 18, .3, 1));
+          kit.play("gulp", .82);
+          kit.play("drop", 1, .23);
+        } else if (s.tick - lastDrop > 48 && p.y < 8 && Math.abs(wrap(side - p.x)) < 4) {
+          kit.play("drop", (e.id % 5) - 1, .082);
+          lastDrop = s.tick;
+        }
+      }
+    }
+    const inside = !s.grip && inMoon(s, p);
+    if (inside && !solo) { kit.place(0); kit.play("chord", [8, 6], .081, .16); }
+    solo = inside;
+    if (s.tick % 2 === 0 || s.over || s.events.length) room.tick(s);
+  }
+  return { ready, on, tick, reset, heard: () => ac ? [ac.state, ac.currentTime] : ["none", 0] };
+}

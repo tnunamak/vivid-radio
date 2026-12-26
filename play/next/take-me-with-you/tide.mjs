@@ -11,15 +11,26 @@ vec2 bezier(vec2 a,vec2 b,vec2 c,vec2 d,float t) {
 }
 vec2 current(float u,float v) {
   vec2 p;
-  vec2 top=mix(vec2(.006,-.748),vec2(.035,-.457),u);
-  if(v<.68) {
+  vec2 top=mix(vec2(-.01,-.77),vec2(.035,-.457),u);
+  if(flow.w>.4) {
+    top=mix(vec2(.056,-.49),vec2(.2,-.21),u);
+    if(v<.68) {
+      p=bezier(mix(vec2(-.68,.51),vec2(1.64,.17),u),
+        mix(vec2(-.59,-.27),vec2(.91,.11),u),
+        mix(vec2(-.37,-.53),vec2(-.19,-.17),u),top,v/.68);
+    } else {
+      p=bezier(top,mix(vec2(.375,-.44),vec2(.42,-.22),u),
+        mix(vec2(.48,-.19),vec2(.39,-.013),u),
+        mix(vec2(.69,-.09),vec2(.67,-.056),u),(v-.68)/.32);
+    }
+  } else if(v<.68) {
     p=bezier(mix(vec2(-.84,.45),vec2(1.18,.013),u),
       mix(vec2(-.35,-.13),vec2(.67,-.003),u),
       mix(vec2(-.48,-.718),vec2(-.21,.043),u),top,v/.68);
   } else {
-    p=bezier(top,mix(vec2(.25,-.77),vec2(.098,-.59),u),
-      mix(vec2(.414,-.562),vec2(.266,-.54),u),
-      mix(vec2(.286,-.425),vec2(.218,-.416),u),(v-.68)/.32);
+    p=bezier(top,mix(vec2(.254,-.796),vec2(.098,-.59),u),
+      mix(vec2(.408,-.553),vec2(.266,-.54),u),
+      mix(vec2(.283,-.387),vec2(.228,-.445),u),(v-.68)/.32);
   }
   float phase=flow.y+flow.x*1.11;
   float lift=smoothstep(.12,.83,v);
@@ -27,6 +38,10 @@ vec2 current(float u,float v) {
     .028*sin(phase-.6)+.018*cos(phase*1.5+u*1.6)-.027*flow.z);
   p+=vec2(.005,.007)*sin(v*23.-flow.x*2.6+u*6.+flow.y);
   p.y+=.006*sin(v*41.-flow.x*3.+u*5.)*smoothstep(.6,1.,u);
+  float fringe=smoothstep(.38,.68,v)*(1.-u)*(1.-u);
+  float gust=sin(v*38.-phase*3.6)+.52*sin(v*83.-phase*5.7)+.31*sin(v*135.-phase*5.1);
+  p+=fringe*vec2(.012*gust,.019*gust-.021*sin(v*16.+phase));
+  p+=vec2(.031,.045)*smoothstep(.855,1.,v)*sin(u*9.+phase*2.1);
   return wave.xy+p*wave.zw;
 }`;
 
@@ -58,7 +73,7 @@ void main() {
   vec2 blot=noise(k), trace=noise(k*vec2(5.,2.5)+blot*.74);
   float phase=v-t*.14;
   float band=u+(.026*sin(phase*13.+u*6.)+.013*sin(phase*27.+u*19.))*(1.-u);
-  float rake=band*21.+blot.x*.65+trace.x*.52;
+  float rake=band*18.+blot.x*1.3+trace.x*.61;
   vec2 flake=noise(vec2(3.*rake,phase*17.));
   float paperGrain=noise(gl_FragCoord.xy*.51).r;
   float crest=smoothstep(.22,.87,v);
@@ -72,24 +87,27 @@ void main() {
   c+=vec3(.011,.135,.194)*smoothstep(.24,.82,v)*trace.g;
   c+=vec3(.025,.153,.143)*smoothstep(.18,.23,fract(rake*.3))*crest*(1.-u);
   c+=vec3(.032,.175,.203)*smoothstep(.7,.78,fract(rake*.67)+.26*trace.x)*crest;
-  c+=vec3(.027,.095,.21)*stripe(rake*.81,.13)*(.27+trace.x);
-  c+=vec3(.046,.213,.198)*stripe(rake*1.64+flake.g*.16,.038)*smoothstep(.17,.62,trace.x);
+  c+=vec3(.027,.095,.21)*stripe(rake*.81,.085)*(.09+trace.x);
+  c+=vec3(.046,.213,.198)*stripe(rake*1.64+flake.g*.16,.032)*smoothstep(.17,.62,trace.x);
   c+=vec3(.028,.132,.157)*stripe(u*81.+2.1*trace.g,.081)*crest*flake.g;
   // A dark fold under the lip, then the band that catches the sky.
   c*=1.-.34*inner*(1.-smoothstep(.59,.86,v));
   c=mix(c,vec3(.076,.702,.84),edge*crest*(.46+.45*blot.y));
+  c+=vec3(.018,.189,.079)*smoothstep(.4,.46,blot.y+.2*trace.x)*crest*(1.-depth);
   c+=vec3(.16,.35,.29)*pow(1.-u,15.)*crest;
   float rim=1.-smoothstep(.32,.99,(1.-u)*30.+trace.x-.36);
   c+=vec3(.078,.328,.275)*rim*(.4+.6*crest);
-  float cap=smoothstep(.84,1.,v+trace.g*.036);
+  float cap=smoothstep(.80,1.,v+trace.g*.075-.047*blot.r);
   c=mix(c,vec3(.27,.774,.873),cap*.73);
   vec2 froth=noise(vec2(u*135.,v*88.-t*14.)+trace*2.);
   float foam=smoothstep(.46,.66,froth.x*.68+froth.y*.24+paperGrain*.13);
-  float white=clamp((pow(1.-u,5.)*crest+.39*rim+cap)*(.25+1.25*foam),0.,1.);
+  vec2 lather=noise(vec2(v*41.-t*3.1,36.*u)+trace*4.);
+  float lace=smoothstep(-.03,.045,(lather.r-.28)*.22+trace.g*.16-u*.49);
+  float white=clamp((pow(1.-u,5.)*crest+.39*rim+cap)*(.29+1.45*foam)+.65*lace*crest,0.,1.);
   c=mix(c,vec3(.785,.943,.938),white);
   c+=vec3(.37,.55,.63)*stripe(rake,.018)*smoothstep(.64,.89,flake.x);
   c+=flow.z*vec3(.04,.12,.11)*crest;
-  c=mix(c,vec3(.20,.34,.55),z*.55);
+  c=mix(c,vec3(.20,.34,.55),z*.51);
   c+=(paperGrain-.5)*.047;
   colour=vec4(c,smoothstep(.014,.19,v)*(.99-.16*z));
 }`;
@@ -107,7 +125,7 @@ export function swells(view, t, phase, pulse, pan) {
     flow: [t, phase, pulse, 0],
   };
   const far = {
-    form: [w - drift - size * .044, base - .075 * size, -size * .60, height * (.61 - breathe)],
+    form: [w - drift + size * .038, base - .037 * size, -size * .67, height * (.54 - breathe)],
     flow: [t * .87, phase + 2.73, pulse, .65],
   };
   return { near, far, base, size };
@@ -117,7 +135,7 @@ export function tide(gl, paper) {
   const p = program(gl, vertex, fragment), vao = gl.createVertexArray();
   const size = gl.getUniformLocation(p, "size"), wave = gl.getUniformLocation(p, "wave");
   const flow = gl.getUniformLocation(p, "flow"), grid = [];
-  const across = 27, along = 80;
+  const across = 29, along = 118;
   for (let i = 0; i < across; i++) {
     const a = i / across, b = (i + 1) / across;
     if (i) grid.push(a, 1, a, 0);

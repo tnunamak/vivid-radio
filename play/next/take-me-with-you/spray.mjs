@@ -1,6 +1,7 @@
 import { random } from "../../kit/run.mjs";
 import { program } from "./ink.mjs";
 import { curl } from "./tide.mjs";
+import { K } from "./rules.mjs";
 
 // A distant body is a four-vertex square. At the horizon it covers a fleck
 // of light. As it gets closer, the same mark opens into head, arms and knees.
@@ -9,6 +10,8 @@ layout(location=0) in vec4 a;
 layout(location=1) in vec4 b;
 uniform vec2 size;
 uniform vec4 place; // horizon, longitude, altitude, first light
+uniform vec4 shore;
+uniform sampler2D ripples;
 uniform vec3 moon;
 uniform vec3 clock; // seconds, phase, light on the surface
 uniform int region;
@@ -42,14 +45,14 @@ void main() {
       py=1.06-u*(.25+1.24*b.y);
     }
     q=vec2(px*size.x,py*place.x);
-    q.x+=sin(seed*13.+now*5.)*size.x*.06-place.y*(.75+1.32*a.z);
+    q.x+=sin(seed*13.+now*5.)*size.x*.06-sin(place.y*.08)*(10.+15.*a.z);
     if(lane>.73) q.x=fract(q.x/size.x)*size.x;
     q.y+=place.z*(1.+b.y*.8);
-    radius=.45+.48*a.z+pow(b.z,14.)*(1.1+4.*b.y);
-    alpha=(.07+.44*k)*smoothstep(-.03,.16,u);
+    radius=.5+.56*a.z+pow(b.z,14.)*(1.8+4.7*b.y);
+    alpha=(.14+.48*k)*smoothstep(-.03,.16,u);
     alpha*=.58+.42*sin(a.y*turn+t*(.9+1.4*b.z));
     c=mix(vec3(.32,.62,1.),vec3(1.,.884,.604),b.x*b.x);
-    if(b.w>.977) {alpha+=.28;c=vec3(.95,.94,.78);}
+    if(b.w>.977) {alpha+=.36;c=vec3(.95,.94,.78);}
   } else if(region==1) {
     // A travelling break in the continuous sheet of airborne spray.
     float age=fract(a.x+t*(.18+.23*b.z));
@@ -65,6 +68,24 @@ void main() {
     alpha=roll*(.12+.74*k);
     c=mix(vec3(.16,.55,.96),vec3(.887,.99,.976),k*.82+.18);
     if(radius>2.8&&b.w<.32) c=vec3(.044,.117,.34);
+  } else if(region==3) {
+    // Several families leave the same crest in succession. Some skim the
+    // wave. Others pass over the viewer's head before coming down again.
+    float age=fract(a.x+t*(.061+.049*b.z)+.38*seed);
+    float climb=4.*age*(1.-age);
+    vec2 at=current(.06,.62+.29*a.w);
+    float centre=b.y-.5;
+    float leap=.11+.41*a.z+.69*pow(b.y,1.3);
+    float travel=mix(-.45,.95,a.y)+.51*centre;
+    q=at+vec2(wave.z*travel*age,wave.w*(-climb*leap+.61*age));
+    q.x-=sin(place.y*.14)*13.;
+    radius=2.4+2.*a.y+pow(b.w,3.)*8.;
+    angle=turn*(b.x+age*(a.y*2.-.9));
+    alpha=(.42+.56*k)*smoothstep(0.,.088,age)*(1.-smoothstep(.67,.97,age));
+    float distanceToHand=length((q-vec2(shore.x,size.y*.58))*vec2(1.,.76));
+    alpha*=.26+.74*smoothstep(42.,149.,distanceToHand);
+    c=mix(vec3(.21,.56,.96),vec3(.997,.938,.685),pow(k,1.4));
+    if(b.w>.89) c=mix(vec3(.04,.09,.26),vec3(.16,.57,.83),b.x);
   } else {
     // Silver bodies ride up the face. Their much slower, inverted echoes
     // show through the translucent roof of the barrel.
@@ -75,18 +96,21 @@ void main() {
     q=current(u,v);
     angle+=v*turn;
     if(inside) angle=3.14159-angle;
-    radius=.62+pow(b.w,6.)*(inside?3.8:2.6);
+    radius=.62+pow(b.w,6.)*(inside?8.2:4.8);
     alpha=(.32+.65*b.x)*smoothstep(.06,.41,v)*(1.-smoothstep(.94,1.,v));
-    if(inside) alpha*=.46;
+    if(inside) alpha*=.66;
     c=mix(vec3(.212,.54,.985),vec3(.941,.98,1.),b.y);
   }
+  float dropped=((q.x-shore.x)/shore.y+shore.z)/shore.w;
+  vec2 gust=texture(ripples,vec2(dropped+.5/128.,.5)).rg;
+  q.y-=(gust.x-.502)*(region==0?12.:23.);
   float pulse=max(0.,1.-abs(fract(t*.51+b.y*.06-q.y/size.y*.69)-.54)*11.);
-  float silver=pulse*(.41+clock.z*.54);
+  float silver=min(1.,pulse*(.41+clock.z*.54)+gust.y*.51);
   c=mix(c,vec3(.96,.99,1.),silver);
   alpha*=1.+.62*silver;
   alpha*=smoothstep(moon.z-.55,moon.z+14.,length(q-moon.xy));
   float along=region==0?0.:flow.w;
-  alpha*=1.-.53*along;
+  alpha*=(1.-.53*along)*(1.-.55*place.w);
   radius*=1.-.4*along;
   bool small=radius<1.51;
   if(small) radius=max(radius,.57);
@@ -145,13 +169,16 @@ export function spray(gl) {
   }
   const at = name => gl.getUniformLocation(p, name);
   const size = at("size"), place = at("place"), moon = at("moon"), clock = at("clock");
-  const wave = at("wave"), flow = at("flow"), region = at("region");
+  const wave = at("wave"), flow = at("flow"), region = at("region"), shore = at("shore");
+  gl.useProgram(p);
+  gl.uniform1i(at("ripples"), 1);
   function draw(v, t, seed, pulse, pan, type, bank, n) {
     gl.useProgram(p); gl.bindVertexArray(vao);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform2f(size, v.w, v.h);
     gl.uniform3f(moon, v.moon.x, v.moon.y, v.moon.r);
     gl.uniform4f(place, v.horizon, pan, v.eyeY, v.bow);
+    gl.uniform4f(shore, v.x, v.scale, v.eyeX, K.width);
     gl.uniform3f(clock, t, seed, pulse);
     gl.uniform4fv(wave, bank.form); gl.uniform4fv(flow, bank.flow);
     gl.uniform1i(region, type);
