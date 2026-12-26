@@ -14,7 +14,7 @@
 // water.dive.next = seconds of frame.t when that will be, or null.
 // water.leap = {count, x, y, z}: the director moves the lead there when count changes. Pure from the seed, so the place can be found again.
 import {createInside} from "./dive-places.js"
-import {createLens, FULL_VIEW, VISIBLE_WINDOW} from "./dive-eye.js"
+import {createDiveDepth, createLens, FULL_VIEW, VISIBLE_WINDOW} from "./dive-eye.js"
 
 export const TEST = {at: null} // seconds of frame.t: dive then, whatever the music does
 export const END = 8.4, SPECK = .03, STAND = 2.1445 // STAND = 1 / tan(half of 50 degrees): the inside eye's distance
@@ -42,6 +42,8 @@ export function placeOf(seed, n) {
 export function create(ctx) {
   const {THREE, water, post, camera, seed} = ctx, V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion()
   const inside = createInside(ctx, END), lens = createLens(ctx), object = new THREE.Group(); ctx.aside?.(ctx.late, inside.target, [...inside.passes, lens.pass]); ctx.late?.push([inside.scene, inside.eye, inside.target])
+  // Strong's refracting bell samples the ordinary picture well beyond the phone contact margin.
+  const depth = ctx.quality.name === "phone" ? createDiveDepth(ctx, object) : null
   const dive = water.dive = {k: 0, active: false, covered: false, stage: null, x: 0, y: 0, z: 0, age: 0, count: 0, next: null}
   water.leap = {count: 0, x: 0, y: 0, z: 0}
   const leadAt = V(), speck = V(), hold = V(), axis = V(), dir = V(), from = V(), pos = V(), tmp = V(), side = V(), lead_ = V(), up = new THREE.Vector3(0, 1, 0), look = Q(), turn = Q(), set = Q(), turned = Q(), m4 = new THREE.Matrix4()
@@ -159,15 +161,18 @@ export function create(ctx) {
   return {
     object, step,
     draw() {
-      restoreCameraLayers()
+      restoreCameraLayers(); depth?.hide()
       if (!object.parent) return
       if (dive.covered) { object.parent.visible = false; return }
+      if (!dive.active || Z >= .5) return
+      const h0 = Math.fround(outline(Math.exp(Z))), h1 = Math.fround(outline(Math.exp(Z - END)))
+      side.copy(speck).applyMatrix4(camera.matrixWorldInverse)
+      if (!(side.z <= -.01 && h1 <= Math.fround(VISIBLE_WINDOW))) return
       // The lens has already replaced both colour and depth in the last pictures of the fall.
-      if (dive.active && Z < .5 && Math.fround(outline(Math.exp(Z))) > Math.fround(FULL_VIEW) &&
-          Math.fround(outline(Math.exp(Z - END))) <= Math.fround(VISIBLE_WINDOW) && side.copy(speck).applyMatrix4(camera.matrixWorldInverse).z <= -.01) {
+      if (h0 > Math.fround(FULL_VIEW)) {
         cameraLayers = camera.layers.mask; camera.layers.mask = 0
-      }
+      } else if (!given && speed > 0) depth?.draw(speck, h0, -side.z)
     },
-    dispose() { restoreCameraLayers(); post.draw = draw0; inside.dispose(); lens.dispose() },
+    dispose() { restoreCameraLayers(); post.draw = draw0; depth?.dispose(); inside.dispose(); lens.dispose() },
   }
 }

@@ -108,6 +108,7 @@ test("on the phone, contact and shafts share the last picture's colour and depth
     assert.ok(finish.includes("contactAt(v,d,scene)"))
     assert.equal(finish.includes("texelFetch(shade,"), phone)
     assert.equal(lens.pass.fragmentShader.includes("contactAt(s)"), phone)
+    assert.equal(lens.pass.fragmentShader.includes("deep=uH0>=.3?w:"), phone)
     if (phone) {
       assert.equal(lens.pass.uniforms.uContactDepth.value, post.scene.depthTexture)
       assert.equal(lens.pass.uniforms.uContactScene.value, post.scene.texture)
@@ -116,6 +117,40 @@ test("on the phone, contact and shafts share the last picture's colour and depth
     }
     lens.dispose(); contact.dispose(); post.dispose()
   }
+})
+test("the dive only stamps depth in clear water close to the eye", async () => {
+  const THREE = await import("three"), {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const {clearForDisc, createDiveDepth, discDepth} = await import("../public/sea/dive-eye.js"); hooks.deregister()
+  const eye = new THREE.Vector3(), lead = new THREE.Vector3(3, 0, 0)
+  const material = {uniforms: {
+    uProfile: {value: {image: {width: 1, data: [.5, 0, 0, 0]}}}, uBend: {value: new THREE.Vector2()}, uFlick: {value: 0},
+    uStrands: {value: {image: {width: 2, height: 2, data: [0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}}}, uStrandBase: {value: lead},
+  }}
+  const empty = {clear: () => 3}, check = water => clearForDisc({...empty, ...water}, eye, lead, material)
+  assert.ok(discDepth(.06, .05) > .08)
+  assert.equal(discDepth(.14, .05), null)
+  assert.equal(discDepth(.01, .05), null)
+  assert.equal(check({}), true)
+  assert.equal(check({clear: () => .38}), false)
+  assert.equal(check({clear: undefined}), false)
+  assert.equal(check({plane: {active: true}}), false)
+  assert.equal(check({portal: {state: "open"}}), false)
+  assert.equal(check({looks: true}), false)
+  assert.equal(check({kit: {guests: [{state: "here", dish: {got: {reach: 1}}, copies: [{size: .3, show: 1, pos: new THREE.Vector3(.65, 0, 0)}]}]}}), false)
+  assert.equal(clearForDisc(empty, new THREE.Vector3(2.4, 0, 0), lead, material), false)
+  const camera = new THREE.PerspectiveCamera(50, 372 / 678, .05, 220), post = {scene: {width: 372, height: 678}}, scene = new THREE.Scene(), group = new THREE.Group(), back = []
+  const renderer = {getRenderTarget: () => post.scene, state: {buffers: {color: {setMask: on => back.push(on)}, depth: {setFunc: func => back.push(func)}}}}
+  const hero = new THREE.Group(); hero.userData.lead = true; hero.add(Object.assign(new THREE.Object3D(), {material})); scene.add(group, hero)
+  const water = {...empty, uniforms: {uHeroPos: {value: lead}}}, depth = createDiveDepth({THREE, renderer, camera, post, water}, group), [stamp] = group.children
+  depth.draw(new THREE.Vector3(0, 0, -.06), 1.5, .06); stamp.onBeforeRender(renderer, scene, camera)
+  assert.ok(stamp.material.uniforms.uDisc.value.w > 0)
+  depth.hide() // an error can skip onAfterRender
+  assert.deepEqual(back, [true, THREE.LessEqualDepth])
+  assert.equal(stamp.visible, false)
+  water.clear = () => { throw new Error("no clearance") }
+  depth.draw(new THREE.Vector3(0, 0, -.06), 1.5, .06); stamp.onBeforeRender(renderer, scene, camera)
+  assert.equal(stamp.material.uniforms.uDisc.value.w, 0)
+  depth.dispose()
 })
 test("the new sea opens only when it is asked for, and the usual world is still behind it", () => {
   const page = readFileSync("public/index.html", "utf8")
