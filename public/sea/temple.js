@@ -5,8 +5,10 @@
 //
 // The music does it. On a phrase a front starts at the jellyfish, each beat pushes it further, and the fourth pushes it home: inside it stands the temple, outside the free
 // sea, and of the two the nearer thing is seen. It goes the same way, back into the jellyfish. Whoever steers has the free sea at once.
+// One mirror, and no more: half of the picture stays the true sea, and so it stays a place. Three that meet in the middle, or one more like still water, left a
+// sixth or a quarter of it, repeated: a toy.
 // Nobody moves the camera. The mirror follows the look, softly near the middle and quicker the further off it is, and never leaves the middle third.
-export const BEATS = 4, FAR = 260, STANDS = 3, OPENS = .35, REST = 5, MOST = 1.2, LEAST = .6, NEAR = 60 // beats that push the front, metres it goes, phrases it stays, seconds in which it opens for whoever steers, songs from one to the next, how much must stand near early in a song and at its end, and within how many metres
+export const BEATS = 4, FAR = 260, STANDS = 3, OPENS = .35, REST = 5, MOST = 1.2, LEAST = .6, NEAR = 60, PHRASE = 13, LONGEST = 30 // beats that push the front, metres it goes, phrases it stays, seconds in which it opens for whoever steers, songs from one to the next, how much must stand near early in a song and at its end, and within how many metres, seconds after which a phrase is over without the song saying so, and after which it goes whatever the music does
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 
 export function create(ctx) {
@@ -35,7 +37,7 @@ void main(){
   quad.frustumCulled = false; quad.renderOrder = -1e6; stage.matrixWorldAutoUpdate = false
   ctx.aside?.(ctx.late, bare, [material]) // the shader and the picture are there before the first temple
   const right = new V(), tmp = new V()
-  let phrase = null, beats = 0, last = 0, left = 0, reach = 0, side = 1, quick = false, song = null, since = 0
+  let phrase = null, turnedAt = 0, stood = 0, last = 0, left = 0, reach = 0, side = 1, quick = false, song = null, since = 0
   const temple = water.temple = {
     on: false, state: "away", k: 0, normal: new V(1, 0, 0), stands: 0, full: 0, // on: the picture is mirrored. k: how far the front has come, 0..1. normal: level, into the half that is kept. stands: phrases since it came. full: how much stood near when it came
     asked: 0, call() { temple.asked = 90 }, // on the next phrase that is free; the portal lets it go first, for so many seconds
@@ -70,19 +72,20 @@ void main(){
   return {
     object,
     step({t, dt, music, lead}) {
-      const beat = music.beat || t - last > 1.6; if (beat) { last = t; beats++; if (left > 0) left-- } // where a song has no beat, a slow one is thought
-      const now = water.song?.phrase ?? Math.floor(beats / 8), turned = phrase !== null && now !== phrase; phrase = now
+      // Nothing here waits for the music for ever: beats may stop, and the song's phrases with them. Then a slow beat and a long phrase are thought.
+      if (music.beat || t - last > 1.6) { last = t; if (left > 0) left-- }
+      const now = water.song?.phrase ?? 0, turned = phrase !== null && (now !== phrase || t - turnedAt > PHRASE); if (turned || phrase === null) turnedAt = t; phrase = now
       const may = free(t)
       if (temple.state === "away") {
         temple.asked = Math.max(0, temple.asked - dt); if (!turned || !may || soon(t)) return; const wish = wished(t); if (!wish && !temple.asked) return
         temple.full = around(); if (!temple.asked && temple.full < MOST + (LEAST - MOST) * clamp((t - since) / Math.max(30, (water.ends ?? since + 180) - 24 - since))) return
         temple.asked = 0; temple.on = true; temple.k = temple.stands = 0; level(right); side = halves[0] >= halves[1] ? 1 : -1; go("comes")
       } else if (!may && !quick) { temple.state = "goes"; quick = true } // the way is free at once
-      else if (turned && temple.state === "stands" && ++temple.stands >= STANDS) go("goes")
+      else if (temple.state === "stands" && (turned && ++temple.stands >= STANDS || t - stood > LONGEST)) go("goes")
       // No beat can be foretold, so none is: each one pushes, and between them the front creeps on, so that it never stands.
       const pushed = Math.min(1, .28 + .72 * (1 - left / BEATS) + (left ? Math.min(.14, (t - last) * .09) : 0)), to = temple.state === "goes" ? 1 - pushed : temple.state === "comes" ? pushed : 1
       if (quick) temple.k = Math.max(0, temple.k - dt / OPENS); else { const by = (to - temple.k) * (1 - Math.exp(-dt / (left ? .22 : .13))); temple.k += Math.abs(to - temple.k) < .01 ? to - temple.k : by }
-      if (temple.state === "comes" && temple.k === 1) { temple.state = "stands"; water.almanac?.note("temple") }
+      if (temple.state === "comes" && temple.k === 1) { temple.state = "stands"; stood = t; water.almanac?.note("temple") }
       if (temple.state === "goes" && temple.k === 0) { temple.state = "away"; temple.on = false; temple.k = 0; return }
       reach = 2 * Math.pow(FAR / 2, temple.k)
       // The mirror follows the look. A little more than half is kept, so that the mirrored half finds all it needs in the picture.

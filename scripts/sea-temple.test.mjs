@@ -3,14 +3,14 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {registerHooks} from "node:module"
 const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
-const THREE = await import("three"), {create, BEATS, FAR, OPENS, STANDS} = await import("../public/sea/temple.js"), portal = await import("../public/sea/portal.js"), {createPost} = await import("../public/sea/post.js"), {createWater} = await import("../public/sea/water.js"), {createHelper} = await import("../public/sea/helper.js"), {createAlmanac} = await import("../public/sea/almanac.js"), {REST, MOST, LEAST} = await import("../public/sea/temple.js"), {createInk} = await import("../public/sea/ink.js"), {createGate} = await import("../public/sea/portal-gate.js"); hooks.deregister()
+const THREE = await import("three"), {create, BEATS, FAR, OPENS, STANDS} = await import("../public/sea/temple.js"), portal = await import("../public/sea/portal.js"), builder = await import("../public/sea/song.js"), {createPost} = await import("../public/sea/post.js"), {createWater} = await import("../public/sea/water.js"), {createHelper} = await import("../public/sea/helper.js"), {createAlmanac} = await import("../public/sea/almanac.js"), {REST, MOST, LEAST, PHRASE, LONGEST} = await import("../public/sea/temple.js"), {createInk} = await import("../public/sea/ink.js"), {createGate} = await import("../public/sea/portal-gate.js"); hooks.deregister()
 const GAP = 30 // steps between two beats
 // A camera that looks along yaw(step) and a song whose phrases are eight beats long.
-const bench = ({yaw = () => 0, uneven = () => 0, water = createWater()} = {}) => {
+const bench = ({beats: sounds = () => true, yaw = () => 0, uneven = () => 0, water = createWater()} = {}) => {
   const drawn = [], renderer = {target: null, getRenderTarget() { return this.target }, setRenderTarget(t) { this.target = t }, clear() {}, render(what) { drawn.push([this.target, what, what.children.filter(o => o.visible)]) }}
   const post = createPost(renderer, 372, 678, {name: "phone", samples: 0, glowMips: 5}), camera = new THREE.PerspectiveCamera(50, .55, .05, 220); water.song = {phrase: 0}
   const it = create({THREE, water, renderer, post, camera}), temple = water.temple, lead = {position: new THREE.Vector3(0, 0, -7)}; let n = 0, next = GAP, beats = 0
-  const step = () => { const beat = n === next; if (beat) { next += GAP + uneven(beats); beats++; if (beats % 8 === 0) water.song.phrase++ } camera.rotation.set(0, yaw(n), 0); camera.updateMatrixWorld(); it.step({t: n / 60, dt: 1 / 60, music: {beat}, lead}); n++; return beat }
+  const step = () => { const due = n === next, beat = due && sounds(temple.state, n); if (due && !beat) next += GAP; if (beat) { next += GAP + uneven(beats); beats++; if (beats % 8 === 0) water.song.phrase++ } camera.rotation.set(0, yaw(n), 0); camera.updateMatrixWorld(); it.step({t: n / 60, dt: 1 / 60, music: {beat}, lead}); n++; return beat }
   const until = (test, most = 6000) => { let k = 0; for (; k < most && !test(); k++) step(); assert.ok(test(), "it comes to that"); return k }
   return {it, water, temple, camera, renderer, post, drawn, step, until, get n() { return n }}
 }
@@ -65,4 +65,23 @@ test("no temple begins that the next great change would cut short, and one that 
 test("a drawing does not begin in the song of a temple", () => {
   const camera = new THREE.PerspectiveCamera(50, .55, .05, 220), post = createPost({setRenderTarget() {}, render() {}}, 372, 678, {name: "phone", samples: 0, glowMips: 5}), wishes = met => { let n = 0; for (let songs = 40; songs < 140; songs++) { const water = createWater(); water.almanac = createAlmanac(songs, ["@20813", `*1 20800 20812 5 ${songs}|`]); if (met) water.almanac.note("temple"); const ink = createInk({THREE, water, post, camera}, createGate(THREE)); n += !!ink.wish(70) } return n }
   assert.ok(wishes(false) > 10); assert.equal(wishes(true), 0)
+})
+test("no state waits for a beat that never comes", () => {
+  const most = {comes: 4 * 1.6 + 2, stands: LONGEST + .1, goes: 4 * 1.6 + 2}
+  for (const silent of ["comes", "stands", "goes"]) { // the beats stop when this state begins, and the song's phrases with them
+    let over = false; const b = bench({beats: state => !(over ||= state === silent)}); b.temple.call(); b.until(() => b.temple.state === silent); const from = b.n; let was = silent, at = from
+    for (; b.temple.on && b.n < from + 60 * 300;) { b.step(); if (b.temple.state !== was) { assert.ok((b.n - at) / 60 <= most[was], `${was} lasts ${(b.n - at) / 60} s when beats stop in ${silent}`); was = b.temple.state; at = b.n } }
+    assert.equal(b.temple.on, false, "it is still there after five minutes, beats stopped in " + silent); b.it.dispose()
+  }
+  const none = bench({beats: () => false}); none.temple.call(); assert.ok(none.until(() => none.temple.state === "stands") < 60 * (PHRASE + 10), "a song without a beat has phrases too"); none.until(() => !none.temple.on, 60 * (LONGEST + 10)); none.it.dispose()
+  const steady = bench(); steady.temple.call(); steady.until(() => steady.temple.state === "stands"); const from = steady.n; steady.until(() => steady.temple.state === "goes"); assert.ok((steady.n - from) / 60 < 13, "with beats the phrases decide"); steady.it.dispose()
+  const stuck = bench(); stuck.temple.call(); stuck.until(() => stuck.temple.state === "stands"); stuck.water.song = {get phrase() { return 7 }, set phrase(x) {}}; const k = stuck.until(() => !stuck.temple.on, 60 * 60); assert.ok(k / 60 < LONGEST + 4, "beats alone do not hold it either"); stuck.it.dispose()
+})
+test("with the song as it is: its beats stop, and the temple goes all the same", () => {
+  const water = createWater(), camera = new THREE.PerspectiveCamera(50, .55, .05, 220), post = createPost({setRenderTarget() {}, render() {}}, 372, 678, {name: "phone", samples: 0, glowMips: 5})
+  const ctx = {THREE, water, camera, post, late: [], early: [], aside() {}, quality: {name: "phone", amount: .4, detail: .55, samples: 0}, seed: 7, random: () => .5, renderer: {}, make: createHelper(false)}, house = builder.create(ctx), it = create(ctx), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -3), forward: new THREE.Vector3(0, 0, -1)}
+  water.temple.call(); let left = null, stood = false; for (let n = 0; n < 60 * 300 && left === null; n++) { const t = n / 60, sounds = !stood; lead.position.z -= .05; camera.position.set(0, 1, lead.position.z + 7); camera.lookAt(lead.position); camera.updateMatrixWorld()
+    const music = {beat: sounds && n % 30 === 0, kick: sounds ? .6 : 0, level: sounds ? .6 : .23, low: .3, air: .2, pres: .2, release: 0, hush: 0, intimacy: .2, harmonic: .5, airy: .5, spark: .3}
+    house.step({t, dt: 1 / 60, music, lead, camera}); it.step({t, dt: 1 / 60, music, lead}); if (stood && !water.temple.on) left = t - stood; stood ||= water.temple.state === "stands" && t }
+  assert.ok(stood, "it came"); assert.ok(left !== null && left < LONGEST + 9, "it is gone after " + left); it.dispose(); house.dispose()
 })
