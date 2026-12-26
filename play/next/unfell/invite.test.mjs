@@ -39,12 +39,12 @@ test("the invitation neither spends a turn nor competes with a real hand", () =>
 
 // Follow only the displayed arrow, with a quarter-second reaction time.
 // No inspection of the destination or correction after the pull begins.
-test("a new player can win a match by following the arrows", () => {
+function guidedWins(level) {
   let wins = 0;
   for (let i = 0; i < 60; i++) {
-    const s = start(1951 + 108887 * i);
+    const s = start(1951 + 108887 * i, { level });
     while (s.tick < 32000 && s.phase !== "over") {
-      const cueAt = s.round || s.moves.length ? 98 : 113;
+      const cueAt = !s.round && !s.moves.length ? 113 : level === 1 ? 98 : 234;
       if (s.phase !== "ready" || s.age < cueAt) {
         step(s);
         continue;
@@ -65,5 +65,11 @@ test("a new player can win a match by following the arrows", () => {
     assert.equal(s.phase, "over");
     if (s.winner === 0) wins++;
   }
-  assert.ok(wins >= 52, "only " + wins + " of 60 first matches won by following the guide");
+  return wins;
+}
+
+test("following the arrows wins a first match but leaves room to learn the next one", () => {
+  const first = guidedWins(1), next = guidedWins(2);
+  assert.ok(first >= 55, "only " + first + " of 60 first matches won by following the guide");
+  assert.ok(next > 10 && next < 45, next + " of 60 rematches won without a change of aim");
 });

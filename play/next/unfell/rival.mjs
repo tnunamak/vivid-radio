@@ -4,7 +4,7 @@ import { Math } from "../../kit/maths.mjs";
 import { W, H, clamp, random } from "../../kit/run.mjs";
 import { END, SPAN, closest, fall, openings, ribbon, stroke } from "./fall.mjs";
 
-const LOOKS = [3, 5, 8, 15, 26], SLIP = [.162, .121, .087, .059, .035];
+const LOOKS = [2, 3, 8, 15, 26], SLIP = [.162, .162, .087, .059, .035];
 export const LEVELS = LOOKS.length;
 
 function repeat(past, moves, side) {

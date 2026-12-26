@@ -20,7 +20,7 @@ const play = [
 ];
 
 test("a buried catch wakes, saves violet and then violet's own last swing gives amber the match", () => {
-  const s = start(62872), turns = [], wakes = [], echoes = [];
+  const s = start(62872, { level: 2 }), turns = [], wakes = [], echoes = [];
   function tick(...row) {
     step(s, row.length ? [row] : []);
     for (const e of s.events) {
