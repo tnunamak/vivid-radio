@@ -221,8 +221,14 @@ function swing(s, p, b, actor = s) {
   g.pull = clamp(pull - K.slack, 0, 5);
   if (g.pull) g.following = false;
   g.effort = 0;
-  if (g.loaded < 0) {
-    if (!g.pull && length < K.arm - .005) return;
+  // A resting hand draws both wrists in near the rim. Two divers flying
+  // side by side can tuck in without ever loading the recorded stroke.
+  let gather = 0;
+  if (g.following && s.crew) {
+    const distance = Math.hypot(wrap(p.x + x / 2 - s.moon), p.y + y / 2 - K.moon);
+    gather = clamp((5.7 - distance) / 2.8, 0, 1);
+  }
+  if (g.loaded < 0 && (g.pull || length >= K.arm - .005)) {
     if (!g.pull && s.crew && actor === s && s.catches === 1 && b.id === 1) b.tape = patient;
     g.loaded = s.tick;
     g.x = x; g.y = y;
@@ -230,21 +236,16 @@ function swing(s, p, b, actor = s) {
     g.ny = length ? -y / length : 1;
     if (actor === s) s.events.push({ kind: "taut", id: b.id });
   }
-  const tug = stroke(handOf(b), s.tick - g.loaded, g.nx, g.ny);
+  const loaded = g.loaded >= 0;
+  if (!loaded && !gather) return;
+  const tug = loaded ? stroke(handOf(b), s.tick - g.loaded, g.nx, g.ny) : { x: 0, y: 0 };
   if (!tug) return letGo(s, "them", actor);
   const scale = pull ? g.pull / pull : 0;
-  if (actor === s) remember(g, dx * scale, dy * scale);
+  if (actor === s && loaded) remember(g, dx * scale, dy * scale);
   // A straight, resting arm follows the partner. Give the arm back after
   // starting a sweep and it folds. This is how to skip one beat of a tug.
   if (!g.pull && !g.following) return;
-  // Holding still at the rim draws both wrists in. A sweep remains
-  // entirely in the player's hands. Neither action steers the centre.
-  let gather = 0;
-  if (g.following && s.crew) {
-    const distance = Math.hypot(wrap(p.x + x / 2 - s.moon), p.y + y / 2 - K.moon);
-    gather = clamp((5.7 - distance) / 2.8, 0, 1);
-  }
-  const stiff = 1 + 3.2 * gather, damping = K.damp + 15 * gather;
+  const stiff = (loaded ? 1 : 0) + 3.2 * gather, damping = (loaded ? K.damp : 0) + 15 * gather;
   const ax = K.spring * (stiff * x - g.x - dx * scale + tug.x) + damping * (b.vx - p.vx);
   const ay = K.spring * (stiff * y - g.y - dy * scale + tug.y) + damping * (b.vy - p.vy);
   const force = Math.hypot(ax, ay), strength = g.following ? .78 : 1;

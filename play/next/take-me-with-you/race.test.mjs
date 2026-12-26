@@ -3,7 +3,7 @@ import test from "node:test";
 import { mark } from "../../kit/session.mjs";
 import { GAMES, look, rulesOf } from "../games.mjs";
 import { move, strokeFor } from "./climbers.mjs";
-import { approach, inMoon, K, step, start, wrap } from "./rules.mjs";
+import { approach, course, inMoon, K, step, start, wrap } from "./rules.mjs";
 
 const race = (seed, level = 1) => start(seed, { level, shared: true });
 const tap = [["d", 165, 450], ["u", 165, 450]];
@@ -39,6 +39,22 @@ test("a still wrist brings both chests inside the rim without steering their fli
     }
     assert.equal(s.winner, 0);
     assert.ok(inMoon(s, p) && inMoon(s, b));
+  }
+});
+
+test("a gold crossing can close even while the arm is slack, without starting the other tug", () => {
+  for (const side of [-1, 1]) {
+    const s = race(35), [p, b] = s.bodies;
+    s.crew = []; s.bodies.length = 2; s.moon = 6.67 * side; s.catches = 2;
+    Object.assign(p, { x: wrap(s.moon + .82 * side), y: 19.9, vx: 0, vy: 10 });
+    Object.assign(b, { x: wrap(s.moon + 2.92 * side), y: 19.9, vx: 0, vy: 10 });
+    assert.equal(course(s, b), "moon");
+    step(s, [["d", 200, 440]]);
+    while (!s.over && s.tick < 176) step(s);
+    assert.equal(s.winner, 0);
+    assert.equal(s.grip.loaded, -1);
+    assert.equal(s.grip.rows.length, 0);
+    assert.ok(Math.abs(p.vx + b.vx) < 1e-9);
   }
 });
 
