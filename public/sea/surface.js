@@ -218,6 +218,12 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
       if (mask ? mask[i] : x > edge) { left++; if (x > near) { near = x; best = i } }
     }
     if (best < 0) return 0; begun = {kind, i: best, fine: level === 2, only: left === 1, part: 0}; return onward(now) } // the smaller copies cost more than a tile: only with the last
+  const sharpen = (kind, now) => {
+    const d = draft[kind]
+    if (d.seeded < 6) return sketch(kind, now)
+    if (d.copied < 6) return draftTile(kind, true) || finishDraft(kind, now)
+    return work(kind, 1, -2, now, fullView.seen)
+  }
   const view = camera => { camera.getWorldDirection(toward); return Math.cos(Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .25) }
   // All of this is taken from the pictures, so it is done in small pieces, and only as many in a picture as the card has time for (spare). A piece is
   // no smaller than a strip: the longest ray decides what it costs, and a sixteenth of a tile took the card as long.
@@ -231,10 +237,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
       if (copying >= 0) return finishDraft(copying, now)
       if (refining) {
         const lead = here[0]
-        if (lead !== undefined) {
-          if (draft[lead].copied < 6) return finishDraft(lead, now)
-          const cost = work(lead, 1, -2, now, fullView.seen); if (cost) return cost
-        }
+        if (lead !== undefined) { const cost = sharpen(lead, now); if (cost) return cost }
         refining = false; return 99
       }
       for (const k of here) {
@@ -258,16 +261,36 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     for (const [some, level, from] of opening ? [[here, 1, edge]] : phone ? [[here, 1, edge], [here, 2, edge], [kinds, 1, edge], [here, 1, -2]] : [[here, 1, edge], [kinds, 1, edge], [here, 1, -2], [kinds, 1, -2], [here, 2, edge], [here, 2, -2], [kinds, 2, -2]]) for (const k of some) { const cost = work(k, level, from, now); if (cost) return cost }
     if (opening) { opening = false; return 99 } // nothing in view is left
     const old = here.find(k => stale[k] && now - copied[k] > AGAIN); if (old !== undefined) { copied[old] = now; const i = state[old].indexOf(2); piece(old, Math.max(0, i), true, true) } return 99 } // what it cost, a strip that is carved once being 1; 99: nothing left to do
-  const tendFor = (now, camera, left) => {
-    if (left <= 0) return left
-    const before = renderer.getRenderTarget(), edge = view(camera), share = shares()
+  const tendFor = (now, camera, earned, balance = 0) => {
+    let left = Math.min(balance + earned, pace.batch)
+    const canReserve = quickOpen && !opening && !refining && earned < 1
+    if (left <= 0 && !canReserve) return left
+    const edge = view(camera), share = shares()
     // The portal fills the other medium's rows before its room is visible. Keep its forms ready, but sharpen the camera's side first.
     const u = water.uniforms, p = u.uPlane.value, at = camera.position
     const other = u.uPlaneOn.value > 0 && (p.x * at.x + p.y * at.y + p.z * at.z + p.w < 0 || (water.portal?.cam === 1 && !water.plane?.active))
     const priority = quickOpen ? u.uShare.value[+other].toArray() : share
     const kinds = [0, 1, 2, 3].sort((a, b) => priority[b] - priority[a] || share[b] - share[a]), here = kinds.filter(k => share[k] > .02)
+    const lead = here[0]
+    let reserve = false
+    if (canReserve && lead !== undefined) {
+      reserve = draft[lead].copied < 6
+      if (!reserve && state[lead].includes(0)) {
+        markView(camera, fullView)
+        reserve = fullView.seen.some((seen, i) => seen && state[lead][i] < 1)
+      }
+      // One unit a picture at most when the normal budget falls behind. Larger pieces still borrow from the next picture.
+      if (reserve) left = balance + 1
+    }
+    if (left <= 0) return left
+    const before = renderer.getRenderTarget()
     if (quickOpen && here.some(k => draft[k].carved < draft[k].tiles.length)) markView(camera, draftView)
     if (refining) markView(camera, fullView)
+    if (reserve) {
+      const cost = begun ? onward(now) : copying >= 0 ? finishDraft(copying, now) : sharpen(lead, now)
+      renderer.setRenderTarget(before)
+      return left - cost
+    }
     while (left > 0) { const cost = tend(now, edge, share, kinds, here); left = cost === 99 ? 0 : left - cost }
     renderer.setRenderTarget(before)
     return left
@@ -302,7 +325,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     // For a patient sea, what the card has time for in each picture: a slow device must not owe more work the slower it is.
     draw(t, camera) {
       const owed = Math.ceil(t * 60) + 1
-      if (patient && first >= 0) owing = tendFor(t, camera, Math.min(owing + pace.strips(opening || refining), pace.batch))
+      if (patient && first >= 0) owing = tendFor(t, camera, pace.strips(opening || refining), owing)
       else if (!patient && steps < owed && done.some(n => n < total)) { const before = renderer.getRenderTarget(); while (steps < owed && done.some(n => n < total)) carve(steps++ / 60); renderer.setRenderTarget(before) }
       if (quickOpen) draft.forEach((d, i) => own.uGuideLight.value.setComponent(i, THREE.MathUtils.smoothstep(t - d.guidedAt, 0, .8)))
       listen(t); born.forEach((b, i) => ready.setComponent(i, b < 0 ? -1 : b < .02 ? t - b + (phone ? 1 : 1.5) : Math.min((t - b) * 4, t - b + 1.3))) // seconds of light
