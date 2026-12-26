@@ -18,6 +18,8 @@ function confidence(s, r) {
 
 function eligible(s, p, b) {
   if (!b || !b.id || b === p || b.link != null || b.wait > s.tick || inMoon(s, b)) return false;
+  const t = s.contest;
+  if (t?.goal && t.by !== p.id && (t.id === b.id || t.by === b.id)) return false;
   if (b.id === s.escape?.id && s.tick < s.escape.until) return false;
   if (learning(s) && here(s, b.id)) return false;
   if (b.id === s.fountain && s.tick < 405) return false;
@@ -58,6 +60,10 @@ export function releasePlan(s, r) {
 
 // A hand taken or thrown down cannot also make its own catch on this tick.
 export function interrupted(s, p, b) {
+  const t = s.contest;
+  if (t?.goal && !p.id && (t.id === b.id || t.by === b.id)) {
+    s.events.push({ kind: "save", by: t.by, id: b.id, age: s.tick - t.since, duration: t.at - t.since });
+  }
   for (const r of s.crew) {
     if (!r.plan || (r.plan.id !== b.id && r.id !== b.id && r.plan.id !== p.id)) continue;
     const lost = !p.id && s.contest?.by === r.id && r.plan.id === b.id;
@@ -70,7 +76,8 @@ export function interrupted(s, p, b) {
       s.events.push({ kind: "steal", by: r.id, id: b.id, age: s.tick - since, until: r.ready });
     }
   }
-  if (!p.id) s.contest = s.escape = null;
+  // Choosing another route leaves the rival's winning bid intact.
+  if (!p.id && !s.contest?.goal) s.contest = s.escape = null;
 }
 
 // Jade cuts across the player's next flight. Break for the moon when
@@ -208,6 +215,13 @@ export function bid(s, r, first, second) {
   if (!plan) return;
   const p = s.bodies[r.id], b = s.bodies[plan.id];
   if (p.link != null || !eligible(s, p, b) || inMoon(s, p) || s.escape?.id === p.id) return releasePlan(s, r);
+  if (s.contest?.goal && s.contest.by === r.id) {
+    if (s.tick < plan.at) return;
+    if (approach(p, b) !== 0) return releasePlan(s, r);
+    s.events.push({ kind: "taken", id: b.id, by: r.id, age: s.tick - s.contest.since, goal: true });
+    releasePlan(s, r);
+    return b;
+  }
   const shown = here(s, b.id);
   if (challenge(s, r, p, b, shown)) return;
   if (!shown && s.contest?.by === r.id) s.contest = null;

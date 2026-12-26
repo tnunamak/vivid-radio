@@ -55,10 +55,10 @@ test("preparing the room once keeps sound asleep until the first touch", t => {
   t.after(() => { globalThis.AudioContext = original; });
   let opened = 0, started = 0, buffers = 0, stopped = 0;
   const node = () => ({
-    connect(target) { return target; }, start() {},
+    connect(target) { return target; }, start() {}, stop() {}, disconnect() {}, playbackRate: {},
     gain: { cancelScheduledValues() {}, setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {} },
     threshold: {}, knee: {}, ratio: {}, attack: {}, release: {},
-    pan: {}, frequency: {}, Q: {},
+    pan: { setTargetAtTime() {} }, frequency: { setTargetAtTime() {} }, Q: {},
   });
   globalThis.AudioContext = function () {
     opened++;
@@ -97,4 +97,11 @@ test("preparing the room once keeps sound asleep until the first touch", t => {
   assert.equal(started, 2);
   assert.equal(opened, 1);
   assert.equal(buffers, prepared);
+  // The last reach has no spare wrist to pan to when the rival takes it.
+  const s = start(42);
+  for (const kind of ["challenge", "save", "taken"]) {
+    s.events = [{ kind, id: 2, by: s.crew[0].id, goal: true }];
+    sound.tick(s);
+  }
+  assert.ok(buffers > prepared);
 });

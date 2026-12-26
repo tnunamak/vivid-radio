@@ -1,12 +1,20 @@
 import { clamp, mix } from "../../kit/run.mjs";
 import { approach, choosing, course, duel, inMoon, K, throwPath, tucked, wrap } from "./rules.mjs";
-import { horizon, onLeft } from "./meeting.mjs";
+import { drawnToBid, horizon, onLeft } from "./meeting.mjs";
 import { handOf, stroke } from "./hands.mjs";
 import { brush, glint, ring } from "./brush.mjs";
 import { smooth } from "./lens.mjs";
 import { teamColour } from "./moon.mjs";
 
 const lights = { moon: 0xffcd4c, rise: 0x80ffe3, fall: 0xb7c5fb };
+
+// On the final approach the moon bends Red's flight. Count down the
+// remaining gap instead of extrapolating the current velocity.
+function proximity(s, b, eta) {
+  if (!drawnToBid(s)) return 1 - clamp(eta / (K.preview * K.step), 0, 1);
+  const p = s.bodies[0], d = Math.hypot(wrap(b.x - p.x), b.y - p.y);
+  return 1 - smooth(K.reach, K.reach + 4, d);
+}
 
 // A wrist can cross the middle when the camera follows a throw. Keep the
 // offer on the half a thumb can press to take it. A short piece of silk
@@ -34,7 +42,7 @@ export function tell(g, s, v, d, time) {
   const tape = handOf(b), scale = clamp(d.k * .28, 7, 15);
   const arc = course(s, b), cue = lights[arc], pulse = (1 + Math.sin(time * 7)) / 2;
   if (!grip) {
-    const near = 1 - clamp(at / (K.step * K.preview), 0, 1);
+    const near = proximity(s, b, at);
     const contested = s.contest?.id === b.id;
     const radius = (contested ? 15 : 11) + pulse * 2 + 6 * (1 - near);
     if (hand !== d.hand) {
@@ -145,7 +153,7 @@ function reach(g, s, p, q, b, hold) {
   const steps = clamp(Math.round(Math.hypot(dx, dy) / 10), 3, 28);
   if (hold) brush(g, p, { x: p.x + dx / 2 + 6, y: p.y + dy / 2 + 10 }, q, .82, 1.2, .67, shade, .76);
   const at = approach(s.bodies[0], b, horizon(s, b));
-  const bead = 1 - clamp(at / (K.preview * K.step), 0, 1);
+  const bead = proximity(s, b, at);
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
     const x = p.x + dx * t, y = p.y + dy * t + 20 * t * (1 - t);

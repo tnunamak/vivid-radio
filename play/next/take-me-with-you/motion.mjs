@@ -59,8 +59,9 @@ function follow(camera, s) {
     if (e.kind === "release") camera.rush = throwPower(e);
     if (e.kind === "catch") camera.rush = 0;
   }
-  const contested = !grip && s.contest && bodies[s.contest.id];
-  const want = grip ? .49 + .48 * grip.effort : contested ? .86 : 0;
+  const contested = !grip && s.contest && !s.contest.goal?.free && bodies[s.contest.id];
+  const zoom = s.contest?.goal ? .86 * smooth(s.contest.since, s.contest.at - 25, s.tick) : .86;
+  const want = grip ? .49 + .48 * grip.effort : contested ? zoom : 0;
   camera.close = mix(camera.close, want, grip ? .13 : .066 + .078 * camera.rush);
   const hand = partner || contested;
   const x = hand ? .38 * wrap(hand.x - p.x) : -.038 * p.vx * camera.rush;
@@ -91,7 +92,8 @@ export function choreography() {
         : b.link != null && s.crew.find(r => r.grip && (r.id === i || r.grip.id === i))?.grip;
       const paired = !!hold;
       const other = b.link != null ? bodies[b.link] : i ? player : bodies[s.focus];
-      const prominent = !i || b.badge || (i === s.focus || i === s.other) && !s.over || paired;
+      const wanted = s.contest?.goal && i === s.contest.id;
+      const prominent = !i || b.badge || (i === s.focus || i === s.other || wanted) && !s.over || paired;
       const side = i % 2 === 0 ? 1 : -1;
       const speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
       const theta = Math.atan2(b.vx + side * (1.2 + 1.1 * Math.cos(b.y * .7 + i)), b.vy + 1.6);
@@ -134,7 +136,8 @@ export function choreography() {
       me.lastAlone = s.tick;
     }
     for (const e of s.events) {
-      if (e.kind === "taken" || e.kind === "steal") me.contest = { ...e, tick: s.tick };
+      if (e.kind === "save") me.save = { ...e, tick: s.tick };
+      if (e.kind === "taken" || e.kind === "steal" || e.kind === "save") me.contest = { ...e, tick: s.tick };
       if (e.kind === "release" || e.kind === "catch") {
         // The two wrists remember who opened first. Only a real lift
         // leaves a print under the thumb, even on a tap between pictures.

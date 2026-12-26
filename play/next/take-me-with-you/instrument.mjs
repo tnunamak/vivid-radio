@@ -174,14 +174,15 @@ export function instrument(context = null) {
         kit.play("pluck", level + (q.hand ? 5 : q.silk), .18);
       } else if (e.kind === "challenge") {
         kit.place(wrap(s.bodies[e.by].x - p.x) / 4);
-        kit.play("string", level + 3, .24);
-      } else if (e.kind === "steal") {
+        if (e.goal) kit.play("chord", [level + 1, level + 3, level + 6], .125, .16);
+        else kit.play("string", level + 3, .24);
+      } else if (e.kind === "steal" || e.kind === "save" && e.id === e.by) {
         kit.play("chord", [level + 2, level + 5, level + 7], .092, .069);
       } else if (e.kind === "throw" && e.push >= 3) {
         kit.play("chord", [level + 6, level + 2, level - 2], .071, .085);
       } else if (e.kind === "taken") {
         kit.play("snap", .27);
-        kit.place(wrap(s.bodies[e.next].x - p.x) / 4);
+        if (e.next != null) kit.place(wrap(s.bodies[e.next].x - p.x) / 4);
         kit.play("chord", [level + 4, level + 1], .109, .12);
       } else if (e.kind === "taut") {
         kit.play("string", level - 2, .48);
