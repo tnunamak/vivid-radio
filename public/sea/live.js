@@ -73,16 +73,31 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
   try { quiet = store?.getItem(key) === "1" } catch { /* private window */ }
   const say = (what, more) => { if (!quiet && events.length < 200) events.push([Math.max(0, Math.round(clock())), what, ...(more ? [more] : [])]) }
   const cut = () => { if (count > 4) say("pace", {pictures: count, worst: Math.round(worst), pixels: size, ...Object.fromEntries(Object.entries(sums).filter(([k]) => samples[k]).map(([k, x]) => [k, Math.round(x / samples[k] * 10) / 10])), intervals: intervals.slice(), stepCounts: steps.slice()}); for (const k in sums) sums[k] = samples[k] = 0; intervals.fill(0); steps.fill(0); count = worst = 0; since = clock() }
+  // A second picture can already be on the card when the first one stalls. Keep
+  // the last submission of each kind across that pair, without logging normal frames.
+  const work = {}, when = {}
+  let picture = 0, stalls = 0, last = "", previous = null
+  const note = (kind, value = true) => { if (!quiet && stalls < 40) { work[kind] = value; when[kind] = picture; last = kind } }
+  const gap = (ms, now) => {
+    const hidden = when.hidden === picture && previous !== null
+    const elapsed = hidden ? now - previous : ms.every
+    if (elapsed > 100 && stalls < 40) {
+      const detail = {gap: Math.round(elapsed), last: hidden ? "hidden" : when[last] >= picture - 1 ? last : "none"}
+      for (const kind in work) if (when[kind] >= picture - 1) detail[kind] = work[kind]
+      say("stall", detail); stalls++
+    }
+    picture++; previous = now
+  }
   say("visit", {where: "sea", ...about})
   return {
-    say, get quiet() { return quiet },
+    say, work: note, get quiet() { return quiet },
     /** What was counted until now stands for itself: the pictures of an opening are not those of a world that stands. */
     part() { cut() },
     /** The page has said that it does this. Before that nothing leaves, nor while the way to stop it is out of reach. */
     open() { told = true },
     canvas(preserved) { if (!sawCanvas && typeof preserved === "boolean") { sawCanvas = true; say("canvas", {preserved: Number(preserved)}) } },
     /** @param {{every: number, steps: number, moving: number, drawing: number, card: number|null}} ms how long the parts took */
-    picture(ms, pixels, ticks = 0) { if (quiet) return; count++; worst = Math.max(worst, ms.every); size = pixels; for (const k in ms) if (Number.isFinite(ms[k])) { sums[k] = (sums[k] ?? 0) + ms[k]; samples[k] = (samples[k] ?? 0) + 1 } if (ticks > 0) intervals[Math.min(3, ticks - 1)]++; steps[Math.min(4, Math.max(0, Math.round(ms.steps)))]++; if (clock() - since > 15000) { cut(); this.send() } },
+    picture(ms, pixels, ticks = 0) { if (quiet) return; const now = clock(); gap(ms, now); count++; worst = Math.max(worst, ms.every); size = pixels; for (const k in ms) if (Number.isFinite(ms[k])) { sums[k] = (sums[k] ?? 0) + ms[k]; samples[k] = (samples[k] ?? 0) + 1 } if (ticks > 0) intervals[Math.min(3, ticks - 1)]++; steps[Math.min(4, Math.max(0, Math.round(ms.steps)))]++; if (now - since > 15000) { cut(); this.send() } },
     send() { if (!told || quiet || !stoppable()) return; cut(); if (!events.length) return; const text = JSON.stringify({v: 1, visit, phone: visit, n: n++, events}); events = []; try { post(text) } catch { /* the picture matters more */ } },
     stop() { quiet = true; events = []; try { store?.setItem(key, "1") } catch { /* for this visit then */ } },
   }
@@ -216,7 +231,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     next.setAttribute("aria-hidden", "true")
     world?.dispose(); world = null // its last picture stays on the page meanwhile, and its memory is free for the next
     const breathe = breather(() => next.getContext("webgl2")), key = id, planned = !!rows, from = place()
-    const made = await openSea({canvas: next, width, height, scale, steady, quality: weak ? "phone" : "strong",
+    const made = await openSea({canvas: next, width, height, scale, steady, work: report.work, quality: weak ? "phone" : "strong",
       seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : [seen.today(), ...seen.read(store)], doors: games?.parts}, breathe) // the same song built again opens the same way
     report.say("made", {heard}); const at = place(); made.shift(from - at) // the song went on while the sea was built
     const last = canvas
@@ -315,7 +330,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     since0 += elapsed; owed ||= steps > 0
     if (steps) {
       const playing = !audio.paused && !!rows, a = place()
-      if (changed && playing) { world.next(since(a), [seen.today(), ...seen.read(store)]); offset = a - world.frame.t; changed = false; fresh = true } // another song: the world goes on
+      if (changed && playing) { report.work("song"); world.next(since(a), [seen.today(), ...seen.read(store)]); offset = a - world.frame.t; changed = false; fresh = true } // another song: the world goes on
       else if (playing) {
         const drift = a - world.frame.t - offset
         if (Math.abs(drift) > .12) { world.shift(-drift); offset += drift } // a pause, a stall or a seek moves the releases, it is not a new song
@@ -326,7 +341,10 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
       if (fresh) { fresh = false; remember() }
     }
     if (owed && pictures.size < 2 && (!cut || arriving || !pictures.size)) { // two pictures may wait on the card, never three
-      const began = performance.now(); if (cut && !arriving) { cut = false; const [w, h] = measure(); if (w !== canvas.width || h !== canvas.height) world.resize(w, h) } world.draw(); doors?.picture(world, canvas); const mark = gl.fenceSync(37143, 0); gl.flush(); const drawn = performance.now()
+      const began = performance.now(); if (cut && !arriving) { cut = false; const [w, h] = measure(); if (w !== canvas.width || h !== canvas.height) world.resize(w, h) }
+      if (world.water.kit) for (const guest of world.water.kit.guests) if (guest.pour || guest.state === "making") report.work("guest", guest.pour ? "pour" : "making")
+      world.draw(); if (world.pace.uploaded) report.work("upload", world.pace.uploaded)
+      doors?.picture(world, canvas); const mark = gl.fenceSync(37143, 0); gl.flush(); const drawn = performance.now()
       settled(gl); if (lost) { if (mark) gl.deleteSync(mark); return } if (!pictures.add(mark, drawn)) { if (mark) gl.deleteSync(mark); stop(); return } ask(gl)
       report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, canvas.width * canvas.height, ticks)
       moving = walked = 0; ticks = 0; pictured = true
@@ -339,7 +357,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     wake()
   }
   function wake() { if (!frameId && !lost && !building && !document.hidden) frameId = requestAnimationFrame(frame) }
-  document.addEventListener("visibilitychange", () => { if (document.hidden) { report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } clock.reset(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } clock.reset(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
   addEventListener("jam:world-wake", wake)
   await new Promise(done => setTimeout(done, 60)) // let the notice show
   try { await new Promise((ok, no) => { opened = ok; build().catch(error => world ? stop() : no(error)) }) }

@@ -58,7 +58,7 @@ export async function openSea(options, breathe) {
   catch (error) { for (const thing of owned.reverse()) try { thing.dispose?.() } catch { /* the rest goes all the same */ } throw error } // nobody holds the half-made sea: its workers and pictures go with it
   return r.value
 }
-function* making({canvas, width, height, scale, steady, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = []}) {
+function* making({canvas, width, height, scale, steady, work, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = []}) {
   const q = QUALITY[quality], pace = createPace({phone: q.name === "phone", scale, steady})
   const renderer = new THREE.WebGLRenderer({canvas, alpha: !!doors, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: !patient}) // films read the canvas later. A page does not, and keeping it costs a copy of every picture
   renderer.setPixelRatio(1); renderer.setSize(width, height, false)
@@ -98,13 +98,20 @@ function* making({canvas, width, height, scale, steady, quality = "strong", seed
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null; if (lit) owned.push(lit) // before the parts: it adds its words to water.glsl
   const air = createAir(renderer, water); owned.push(air); ctx.aside(ctx.early, null, [air.material])
   const names = {director, dive, hand, ...(doors && {door: doors.door}), ...(doors?.pearls && {pearls: doors.pearls}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song, kit, temple} // dive, the listener's hand and pulse run right after the director
+  // Only names from the part list go to the page. A material or a guest can carry
+  // a name from outside, and two parts can share the same material.
+  const owners = new WeakMap([[sky, "sky"], [scene, "light"]])
+  for (const [thing] of ctx.early) owners.set(thing, "light")
+  const owner = o => { for (; o; o = o.parent) if (owners.has(o)) return owners.get(o); return "post" }
   const parts = []; let touch = null
   const compile = (o, root, lens, target) => { const before = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile({traverse: f => f(o), traverseVisible() {}}, lens, root); renderer.setRenderTarget(before) }
   const early = function* () { // the card starts on the first picture's shaders while the rest of the world is still being worked out here
     for (const [root, target] of [[scene, null], [parts.at(-1).object, null], ...ctx.early.map(([thing, , target]) => [thing, target])]) { const all = []; root.traverse(o => { if (o.material) all.push(o) }); for (const o of all) { compile(o, root === parts.at(-1).object ? scene : root, camera, target); yield true } } }
   ctx.aside(ctx.early, post.scene, post.passes); ctx.aside(ctx.early, null, [post.last])
   for (const [name, part] of Object.entries(names)) if (name === "director" || !only || only.includes(name)) {
-    yield; parts.push(part.create({...ctx, random: stream([...name].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7))})); owned.push(parts.at(-1)); if (name === "hand") touch = parts.at(-1).hand
+    yield; const start = ctx.late.length; parts.push(part.create({...ctx, random: stream([...name].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7))})); owned.push(parts.at(-1)); if (name === "hand") touch = parts.at(-1).hand
+    if (parts.at(-1).object) owners.set(parts.at(-1).object, name)
+    for (let i = start; i < ctx.late.length; i++) owners.set(ctx.late[i][0], name)
     if (patient && name === "hero") yield* early()
   }
   yield
@@ -124,15 +131,15 @@ function* making({canvas, width, height, scale, steady, quality = "strong", seed
   const join = dark => { if (joined !== pictures) { joined = pictures; room = pace.uploadBytes; fresh = pace.newShaders }
     for (const o of hidden.keys()) { const t = dark?.of.get(o), stands = o => isReady(o) && isReady(t)
       if (room > 0 && o.met && !hidden.has(o.parent) && stands(o)) { const look = warm.cold(o, post.scene), cast = t ? warm.cold(t, dark.map.target) : 0
-        if (look || cast) { if (Math.max(look, cast) === 2) { if (!fresh) continue; fresh-- } if (look) warm.draw(o, camera, post.scene); if (cast) warm.draw(t, dark.map.cam, dark.map.target) }
+        if (look || cast) { if (Math.max(look, cast) === 2) { if (!fresh) continue; fresh-- } work?.("warm", owner(o)); if (look) warm.draw(o, camera, post.scene); if (cast) warm.draw(t, dark.map.cam, dark.map.target) }
         room -= weight(o); free(o) } } }
   const meet = async (o, dark, breathe) => { // its picture and its shadow go to the card together: two waits for each thing would let the card idle
     const had = renderer.info.programs.length, t = dark?.of.get(o); compile(o, scene, camera, null); if (t) compile(t, dark.all, dark.map.cam, dark.map.target)
-    if (renderer.info.programs.length > had) await breathe(); o.met = true; join(dark) }
+    if (renderer.info.programs.length > had) { work?.("shader", owner(o)); await breathe() } o.met = true; join(dark) }
   const opening = breathe => {
-    const hand = async (all, root, lens, target) => { for (const o of all) { const had = renderer.info.programs.length; compile(o, root, lens, target); if (renderer.info.programs.length > had) await breathe() } }
+    const hand = async (all, root, lens, target) => { for (const o of all) { const had = renderer.info.programs.length; compile(o, root, lens, target); if (renderer.info.programs.length > had) { work?.("shader", owner(o)); await breathe() } } }
     const until = async (test, most = 400) => { for (let i = 0; i < most && !test(); i++) await breathe() }
-    const dark = lit?.parts?.shadow?.twinned?.(), shade = async list => { if (!dark) return; for (const o of list ?? dark.of.keys()) { const t = dark.of.get(o); if (t) await hand([t], dark.all, dark.map.cam, dark.map.target) } } // the same shapes as the light sees them
+    const dark = lit?.parts?.shadow?.twinned?.(), shade = async list => { if (!dark) return; for (const o of list ?? dark.of.keys()) { const t = dark.of.get(o); if (t) { owners.set(t, owner(o)); await hand([t], dark.all, dark.map.cam, dark.map.target) } } } // the same shapes as the light sees them
     const late = async () => { for (const [thing, lens, target] of ctx.late) await hand(within(thing), thing, lens, target); await until(() => renderer.info.programs.every(p => p.isReady())); ctx.built.whole = true; ctx.make.close() }
     return {hand, until, dark, shade, late}
   }
@@ -197,7 +204,7 @@ function* making({canvas, width, height, scale, steady, quality = "strong", seed
         say("far"); await until(() => ctx.make.idle); say("helper"); dawn = 2; return
       }
       await shade(); await first(); await hand(everything, scene, camera, null); await until(standing)
-      for (const o of everything) { if (warm.cold(o, post.scene)) { warm.draw(o, camera, post.scene); await breathe() } }
+      for (const o of everything) { if (warm.cold(o, post.scene)) { work?.("warm", owner(o)); warm.draw(o, camera, post.scene); await breathe() } }
       for (const _ of far.open(camera, true)) await breathe()
       await until(() => ctx.make.idle); await late()
     },

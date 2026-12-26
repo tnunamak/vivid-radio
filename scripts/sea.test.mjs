@@ -854,3 +854,25 @@ test("a steady size lasts a day without extending the simpler water or a later v
   fits.keep(store, .5, 6000)
   assert.equal(fits.steady(store, 7000), false); assert.equal(fits.steady(null, 7000), false)
 })
+
+test("stall notes name recent work, forget stale work, and stop after forty even across reports", async () => {
+  const {createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
+  let now = 0
+  const sent = [], report = createReport({store: null, clock: () => now, post: text => sent.push(JSON.parse(text))})
+  const picture = every => { now += every; report.picture({every, steps: 1, moving: 3, drawing: 5, card: 18}, 700000) }
+  report.work("shader", "garden"); picture(20); report.work("warm", "garden"); picture(101)
+  report.send(); assert.equal(sent.length, 0); report.open(); report.send()
+  picture(16); picture(16); picture(200)
+  report.work("song"); report.work("guest", "making"); report.work("upload", 65536); picture(100); picture(150)
+  report.work("hidden"); now += 6000; picture(0)
+  for (let i = 0; i < 60; i++) { picture(111); if (i % 10 === 0) report.send() }
+  report.send()
+  const notes = sent.flatMap(x => x.events).filter(e => e[1] === "stall").map(e => e[2])
+  assert.ok(sent.every(pieceOk)); assert.equal(notes.length, 40)
+  assert.equal(notes[0].shader, "garden"); assert.equal(notes[0].last, "warm"); assert.equal(notes[0].gap, 101)
+  assert.equal(notes[1].last, "none"); assert.equal(notes[1].shader, undefined)
+  assert.equal(notes[2].upload, 65536); assert.equal(notes[2].guest, "making"); assert.equal(notes[2].song, true)
+  assert.equal(notes[3].last, "hidden"); assert.equal(notes[3].gap, 6000)
+  const count = sent.length; report.stop(); report.work("shader", "garden"); picture(700); report.send()
+  assert.equal(sent.length, count)
+})

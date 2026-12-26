@@ -57,18 +57,19 @@ export function createPace({phone = false, scale = 1, steady = false, least = .3
   // battery, and there every picture on time comes after more than 24 ms. The page is called at the screen's own beat even while the card is behind.
   let screen = 1000 / 60; const beats = []
   const uploadBytes = 300000
-  let uploadRoom = uploadBytes
+  let uploadRoom = uploadBytes, uploaded = 0
   const fit = fitPicture({scale, steady, least, soft, smooth, slow, rest})
   let wait = settle, time = 0, drawing = 0, count = 0, samples = 0, mean = 0, bad = 0, last = 0
   return {
     // A picture owes the viewer fresh shadows. Scenery joins in bounded amounts, and the far learns how much
     // fits beside both. Keep these in their own units: a byte of mesh and a strip of rays have no fixed exchange rate.
     uploadBytes, newShaders: 1, shaderInterval: 5,
-    beginUploads(playing = true) { uploadRoom = playing ? uploadBytes : 0 },
+    get uploaded() { return uploaded },
+    beginUploads(playing = true) { uploaded = 0; uploadRoom = playing ? uploadBytes : 0 },
     /** Share the picture's room for scenery that can be sent before its first draw. */
     claimUpload(want, alignment) {
       const bytes = Math.floor(Math.min(want, uploadRoom) / alignment) * alignment
-      uploadRoom -= bytes
+      uploadRoom -= bytes; uploaded += bytes
       return bytes
     },
     /** Bit 0: near map. Bit 1: wide map. Age in steps of the music, even when a picture took several steps. */
