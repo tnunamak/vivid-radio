@@ -1,5 +1,5 @@
 import { STEP, tenth, clamp } from "../../kit/run.mjs";
-import { createSound } from "../../kit/sound.mjs";
+import { voice, prepare } from "./voice.mjs";
 import { GAMES } from "../games.mjs";
 import { start, step } from "./rules.mjs";
 import { move, movement, refit } from "./motion.mjs";
@@ -9,7 +9,7 @@ const canvas=document.querySelector("canvas"), result=document.querySelector("#r
 const again=document.querySelector("#again"), score=document.querySelector("#score");
 const soundButton=document.querySelector("#sound"), ask=new URLSearchParams(location.search);
 const gl=canvas.getContext("webgl2",{alpha:false,antialias:true,depth:true,powerPreference:"low-power"});
-const sound=createSound();
+const sound=voice();
 const deal=()=>Math.floor(Math.random()*2147483647);
 const requested=ask.has("seed") && Number.isInteger(+ask.get("seed")) ? +ask.get("seed")|0 : deal();
 let render, match, m, s, log, due, previous, debt, pointer, ended, scale, replaying;
@@ -27,7 +27,7 @@ function open(seed,tune={}) {
   match=GAMES.hitch.begin({start,step},seed,tune); s=match.s;
   m=movement(innerWidth,innerHeight); move(m,s,0);
   log=[]; due=[]; pointer=null; ended=0; previous=0; debt=0; shown=""; elapsed=0;
-  sound.from({material:"water",music:{root:-3}});
+  sound.reset();
 }
 
 function signs() {
@@ -45,25 +45,10 @@ function signs() {
   again.classList.toggle("shine",s.over&&!ending);
 }
 
-function listen() {
-  for(const {kind} of s.events) {
-    const light=kind==="dive"||kind==="lift"||kind==="slip";
-    sound.place(2*((light ? s.sun : s.animal.p[0]).x-m.x)/m.size);
-    if (kind==="dive") sound.play("drop",1,.12);
-    if (kind==="lift") sound.play("drop",6,.16);
-    if (kind==="grab") sound.play("snap",.68);
-    if (kind==="slip") sound.play("string",8,.74);
-    if (kind==="strike") sound.play("swish",.72);
-    if (kind==="thread") sound.play("string",3,.77);
-    if (kind==="knot") sound.play("chord",[4,7,11,14],.17,.069);
-    if (kind==="caught") sound.play("gulp",.8);
-  }
-}
-
 function advance(audio) {
   match.step(due);
   move(m,s,STEP);
-  if(audio && !muted && s.events.length) listen();
+  if(audio && !muted) sound.play(s,m);
   if (s.over) ended=performance.now();
 }
 
@@ -156,6 +141,7 @@ resize(); volume(); open(requested);
 if(gl) {
   render=paint(gl);
   requestAnimationFrame(frame);
+  if(!muted) (globalThis.requestIdleCallback ?? setTimeout)(prepare);
 } else {
   result.textContent="WebGL 2 is unavailable\nTry a browser with graphics acceleration.";
   result.classList.add("show");

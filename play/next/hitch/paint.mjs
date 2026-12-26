@@ -126,7 +126,7 @@ export function paint(gl) {
     gl.uniform1i(loc("lightPass"),+(pass===shadow));
     gl.uniform3f(loc("aim"),h.x-p.x,h.y-p.y,h.z-p.z);
     gl.uniform4f(loc("face"),m.bite,m.blink,s.grab?.closed ?? s.brain.jaw,m.cheek);
-    gl.uniform4f(loc("urge"),m.turn,b.radius/.263,b.squeeze,s.brain.caution);
+    gl.uniform4f(loc("urge"),m.turn,b.radius/.263,m.charge,s.brain.caution);
     gl.uniform3f(loc("scars"),m.marks[0] ?? -4,m.marks[1] ?? -4,m.marks[2] ?? -4);
     gl.bindVertexArray(VAO);
     gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0);

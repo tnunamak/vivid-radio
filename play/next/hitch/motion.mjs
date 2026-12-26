@@ -2,13 +2,14 @@
 // tight. Nothing in the rules depends on the shape of the screen.
 import { clamp, mix } from "../../kit/run.mjs";
 import { COUNT } from "./body.mjs";
+import { opening } from "./signals.mjs";
 const { sin, cos, exp, min, max, abs, hypot, sqrt } = Math;
 const stride = 4*(COUNT+1);
 
 export function movement(width,height) {
   return {
-    width,height, time:0, round:0, x:0,y:0, size:0, roll:0, bite:0, cheek:0,
-    wake:0, charge:0, turn:0, blink:0, flash:0, pop:0,
+    width,height, time:0, round:0, x:0,y:0, size:0, roll:0, bite:0, cheek:0, pad:0,
+    charge:0, turn:0, blink:0, flash:0, pop:0, gate:null, signal:0, castAt:0,
     spine:new Float32Array(3*stride), trail:[], bursts:[], marks:[],
   };
 }
@@ -39,7 +40,28 @@ function lens(m,s,dt,fresh) {
     y=mix(y,(tie.a.y+tie.b.y+tie.c.y)/3,pull);
     size=mix(size,max(5.85,ratio*6.65),pull);
   }
-  const chase=fresh ? 1 : 1-exp(-dt*(tie ? 7.6 : 9.7));
+  // A press anywhere catches the light. If a thumb lands directly
+  // on it, let the view rise above the pad. Keep the face on screen.
+  const held=a.down && !done;
+  if (held) {
+    const unit=m.width/size/(1-a.z*.052);
+    const scale=Math.min(m.width/400,m.height/590);
+    const dx=.5*m.width+(a.x-x)*unit-a.fx*scale;
+    const dy=.5*m.height+(a.y-y)*unit-a.fy*scale;
+    const pupil=s.animal.p[1], view=m.width/size/(1-pupil.z*.052);
+    const ex=.5*m.width+(pupil.x-x)*view-a.fx*scale;
+    const ey=.5*m.height+(pupil.y-y)*view-a.fy*scale;
+    const pass=clamp((164-abs(dx))/75,0,1);
+    const clear=clamp((127-abs(ex))/59,0,1)*clamp((201-ey)/95,0,1);
+    const room=max(0,(.5*m.height-52)/unit+top-y);
+    y+=min(room,.26*m.height/unit,max(0,(dy+89)/unit*pass,(ey+77)/view*clear));
+    if (ratio>1.1) {
+      if(!m.pad) m.pad=dx<0 ? -1 : 1;
+      const close=clamp((133-abs(dy))/60,0,1);
+      x-=m.pad*min(.18*m.width,max(0,104-dx*m.pad)*pass*close)/unit;
+    }
+  } else m.pad=0;
+  const chase=fresh ? 1 : 1-exp(-dt*(held ? 14.4 : tie ? 7.6 : 9.7));
   m.x=mix(m.x,x,chase); m.y=mix(m.y,y,chase);
   m.size=mix(m.size,size,fresh ? 1 : 1-exp(-dt*(size>m.size ? 9.4 : 4.75)));
   if (!done) {
@@ -61,6 +83,7 @@ export function move(m,s,dt) {
   if(fresh) {
     m.round=s.round; m.trail.length=m.bursts.length=0;
     m.roll=-b.sign*.94; m.bite=.27; m.turn=0; m.cheek=0; m.charge=0;
+    m.signal=0; m.gate=null; m.castAt=t;
     m.pop=s.tick ? 1 : 0;
   }
   lens(m,s,dt,fresh);
@@ -75,10 +98,18 @@ export function move(m,s,dt) {
   m.turn=mix(m.turn,b.turn/4.7,1-exp(-dt*7));
   const twist=-b.sign*(.999-.6*m.cheek)+.33*m.turn+.14*sin(t*2.3);
   m.roll=mix(m.roll,twist,1-exp(-dt*6));
-  m.blink=s.tick ? min(1,.4+s.roundTick/24) : .87+.11*sin(t*3.4);
+  m.blink=s.tick ? min(1,.12+s.roundTick/18) :
+    max(.035,.78+.11*sin(t*2.2)-.96*exp(-128*((t+2)%5.7-3.4)**2));
+  const flashed=m.gate?.lift;
+  m.gate=opening(s);
+  if (m.gate?.lift && !flashed) {
+    m.bursts.push({kind:"surface",x:a.x,y:a.y,z:a.z,at:t});
+  }
+  m.signal=mix(m.signal,m.gate?.lift ? 1 : 0,1-exp(-dt*22));
   m.flash*=exp(-dt*2.4); m.pop*=exp(-dt*6.6);
   if (!s.tick) return;
   for(const e of s.events) {
+    if (e.kind==="ready") m.castAt=t;
     if (["dive","lift","slip","grab","knot","caught","strike"].includes(e.kind)) {
       const q=e.kind==="strike" ? p : e.kind==="knot" ? s.knot.b : a;
       m.bursts.push({kind:e.kind,x:q.x,y:q.y,z:q.z ?? 0,at:t,vx:a.vx,vy:a.vy});

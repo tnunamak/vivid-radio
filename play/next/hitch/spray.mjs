@@ -1,6 +1,7 @@
 import { view } from "./skin.mjs";
 import { random, TAU } from "../../kit/run.mjs";
 const { sin, cos, min, max, atan2, hypot } = Math;
+const clamp01=x=>max(0,min(x,1));
 const vertex=`#version 300 es
 precision highp float;
 layout(location=0) in vec4 pos;
@@ -18,7 +19,7 @@ void main() {
   vec2 xy=pos.xy+mat2(c,s,-s,c)*size;
   kind=int(shape.z);
   gl_Position=project(vec3(xy,pos.z));
-  if(kind==5||kind==6) gl_Position.z=-.75*gl_Position.w;
+  if(kind==5||kind==6||kind==7) gl_Position.z=-.75*gl_Position.w;
   alpha=shape.w;
   tint=ink;
 }
@@ -53,14 +54,18 @@ void main(){
     a=soft(abs(d-.9),.012,.029);
     a*=.53+.47*cos(atan(uv.y,uv.x)*4.+tint.a);
     light=a*.87;
-  } else if(kind==4) {
+  } else if(kind==4||kind==7) {
     vec2 q=uv;
     q.y+=tint.a*pow(max(0.,-q.x),2.);
     float body=length((q-vec2(.14,.0))*vec2(1.38,2.85));
     a=soft(body,.95,.16);
     float tail=max(abs(q.y)+.84*(q.x+.33),-q.x-.88);
     a=max(a,.92*soft(tail,.042,.057));
-    rgb=mix(rgb,vec3(.96,1.,.75),.42*soft(q.y,-.08,.13));
+    rgb=mix(rgb,vec3(.96,1.,.75),.56*soft(q.y,-.08,.13));
+    if(kind==7) {
+      rgb*=1.-.91*soft(length(q-vec2(.53,-.055)),.101,.044);
+      light=a*.45;
+    }
   }
   color=vec4(rgb*alpha*(a+light),a*alpha);
 }
@@ -108,11 +113,59 @@ export function spray(gl,program) {
       const slope=.6*cos(x*.46+.18*t+j);
       spot(x,y,-4.97-f*2,size,size*.62,atan2(slope*d,d),4,.42+.25*g,.18,.59,.67,sin(t*13+u*99)*.37);
     }
+    // The little fish leave by the opening on the far side. When
+    // the bigger fish gets a mouthful they scatter out of its gills.
+    const gate=m.gate;
+    if (gate && !s.grab && s.phase==="hunt") {
+      const u=m.time-m.castAt;
+      const idle=s.tick===0;
+      const elapsed=idle ? (u+.23)%3.65 : s.hunt.strikes ? u : s.roundTick/120;
+      const angle=atan2(gate.y-p.y,gate.x-p.x);
+      for(let i=0;i<8;i++) {
+        const age=elapsed-i*.071;
+        if(age<0 || age>1.28) continue;
+        const f=age/1.28, walk=.075+(1-(1-f)**1.7)*3.26;
+        const z=idle ? .02-sin(f*3.32)*1.2 : -.83;
+        const yaw=angle+.15*sin(i*53.)+.15*cos(t*5.+i*.42);
+        const x=gate.x+walk*cos(yaw), y=gate.y+walk*sin(yaw);
+        const size=.11+.057*(i%3);
+        spot(x,y,z,size,size*.86,yaw,4,.72*sin(Math.PI*f),1,.736,.185,.48*sin(i+t*25.));
+      }
+    }
+    if (s.grab) {
+      const g=s.grab, face=atan2(g.y,g.x);
+      for(const side of [-1,1]) {
+        const blocked=side*g.closed>.34, theta=face+side*Math.PI*.5;
+        if (blocked) {
+          for(let i=0;i<3;i++) {
+            const x=p.x+.48*cos(theta)-i*.125*g.x, y=p.y+.48*sin(theta)-i*.125*g.y;
+            spot(x,y,p.z+.27,.072,.22,face-.35*side,0,.84,1,.086,.013);
+          }
+          continue;
+        }
+        for(let i=0;i<6;i++) {
+          const f=(g.ticks/94+i*.17)%1;
+          const push=.35+1.45*f;
+          const alpha=.95*sin(f*Math.PI)**.46;
+          const bend=.17*sin(t*7.+i)*f;
+          const yaw=theta+bend;
+          const x=p.x+push*cos(yaw)-.12*g.x, y=p.y+push*sin(yaw)-.12*g.y;
+          spot(x,y,p.z+.54,.27,.18,yaw,0,.48*alpha,1,.63,.12);
+          spot(x,y,p.z+.57,.164,.14,yaw,7,alpha,1,.653,.145,sin(t*21.+i)*.4);
+        }
+      }
+    }
     for(const q of m.bursts) {
       const u=t-q.at, burst=q.kind==="slip"||q.kind==="knot";
       const v=1-u/(burst ? 1.61 : .69);
       if(v<=0)continue;
       const radius=.13+(1-v*v)*(burst ? 2.4 : 1.18);
+      if(q.kind==="surface") {
+        for(let i=0;i<3;i++) {
+          const rise=radius*(.6+i*.34);
+          spot(a.x,a.y,-1+u*3+i*.24,rise,rise*.78,.15,6,v*.72,1,.83,.21,t+i);
+        }
+      }
       spot(q.x,q.y,q.z,radius,radius*(q.kind==="dive" ? .64 : .88),-.25,3,.64*v,1,.87,.53,t);
       for(let i=0;i<(burst ? 48 : 19);i++) {
         const [k,l,f,j]=dust[i+73], angle=k*TAU;
@@ -123,19 +176,29 @@ export function spray(gl,program) {
     }
     for(let i=1;i<m.trail.length;i++) {
       const q=m.trail[i], b=m.trail[i-1], dx=q.x-b.x,dy=q.y-b.y;
-      const age=(t-q.at)/.65, v=1-age, length=hypot(dx,dy);
+      const age=(t-q.at)/.65, v=1-age, length=hypot(dx,dy), heat=clamp01((q.z+1.25)*.49);
       if(length<.006)continue;
-      spot((q.x+b.x)*.5,(q.y+b.y)*.5,q.z,.077+length,.037+.059*v,atan2(dy,dx),0,v*.9,1,.67+.24*v,.24+.39*v);
+      spot((q.x+b.x)*.5,(q.y+b.y)*.5,q.z,.077+length,.037+.059*v,atan2(dy,dx),0,v*.95,.15+heat*.85,.66+.29*v,1.-.57*heat);
       if(i%2===0) {
         const w=.052*(.2+v), curl=sin(q.at*31)*age*.19;
         spot(q.x+curl,q.y-age*.28+curl,q.z,w,w,0,1,v*.83,.98,.94,.62);
       }
     }
-    const lit=s.phase==="hunt" ? 1 : s.last ? max(0,1-s.rest/52) : .84;
-    const r=(.84+.061*sin(t*4.)+.27*a.lift)*max(.83,m.size/8.4);
-    spot(a.x,a.y,a.z,r,r,.13*sin(t*3.),2,lit,1,.71,.23);
+    const lit=s.phase==="hunt" ? (s.grab ? .72 : 1) : s.last ? max(0,1-s.rest/52) : .84;
+    const high=clamp01((a.z+1.01)*.68+m.signal);
+    const r=(.66+.22*high+.058*sin(t*5.)+.24*a.lift+.31*m.signal)*max(.9,m.size/8.4);
+    const red=.14+high*.86, green=.90-.195*high, blue=1.-.78*high;
+    spot(a.x,a.y,a.z,r,r,.13*sin(t*3.),2,lit,red,green,blue);
     // A small four-point glint still shines through the nearest coil.
-    spot(a.x,a.y,a.z,r*.51,r*.51,.48,5,lit*.53,1,.77,.25);
+    spot(a.x,a.y,a.z,r*.51,r*.51,.48,5,lit*.59,red,green,blue);
+    if(m.signal>.04) {
+      for(let i=0;i<6;i++) {
+        const f=(t*1.5+i*.162)%1, angle=TAU*f+t*2;
+        const wide=.22+f*.29;
+        spot(a.x+wide*cos(angle),a.y+wide*sin(angle),a.z+f*2.7,
+          .053,.107,angle,0,lit*m.signal*1.16,1,.93,.41);
+      }
+    }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     pass.use(m,s);

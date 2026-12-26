@@ -60,3 +60,36 @@ test("different bodies have different fins and leave different silhouettes", () 
   assert.ok(shapes.size>4);
   assert.equal(tails.size,2);
 });
+
+test("pressing right on the sun leaves it above a thumb by the time it can move", () => {
+  const w=390,h=760,m=movement(w,h),s=start(2);
+  move(m,s,0);
+  const xy=()=>[w/2+(s.sun.x-m.x)*w/(m.size*(1-s.sun.z*.052)),
+    h/2+(s.sun.y-m.y)*w/(m.size*(1-s.sun.z*.052))];
+  const [x,y]=xy();
+  for (let i=0;i<30;i++) {
+    step(s,{down:true,x:x*400/w,y:y*400/w}); move(m,s,1/120);
+  }
+  assert.ok(y-xy()[1]>57);
+  assert.ok(inView(m,s.animal.p[0]));
+});
+
+test("late hands can follow the flare on a real underpass", () => {
+  for (const delay of [24,30,36]) {
+    const m=movement(390,760), s=start(delay);
+    let lift=Infinity, threaded=false;
+    for(let i=0;i<300;i++) {
+      const along=Math.max(0,Math.min(146,(i-delay)*2))-61;
+      step(s,{down:i<lift,x:200+along*s.hunt.x,y:530+along*s.hunt.y});
+      move(m,s,1/120);
+      if (m.gate?.lift && !Number.isFinite(lift)) {
+        assert.equal(m.gate.entered.over,-1);
+        assert.equal(m.gate.loop.over,1);
+        lift=i+delay;
+      }
+      threaded ||= !!s.knot;
+    }
+    assert.ok(Number.isFinite(lift));
+    assert.ok(threaded);
+  }
+});

@@ -25,6 +25,8 @@ uniform highp sampler2D spine;
 uniform vec4 face;
 uniform vec4 urge;
 uniform bool lightPass;
+uniform vec3 aim;
+out vec2 glance;
 out vec3 world;
 out vec3 normal;
 out vec2 uv;
@@ -33,6 +35,7 @@ flat out int kind;
 `+view+`
 void main() {
   float k=max(0.,skin.x);
+  glance=vec2(0.);
   // Linear filtering of float textures is not guaranteed on a phone.
   ivec2 j=ivec2(int(k),0), next=ivec2(min(120,j.x+1),0);
   vec4 link=mix(texelFetch(spine,j,0),texelFetch(spine,next,0),fract(k));
@@ -44,20 +47,28 @@ void main() {
   float flex=motion.x, side=motion.y;
   float loose=1.-smoothstep(.18,.61,face.z*side);
   if (skin.x<0.) {
-    if (kind==4||kind==5||kind==10) {
+    if (kind==4||kind==5||kind==10||kind==13) {
       float a=face.x*flex;
       mat2 hinge=mat2(cos(a),-sin(a),sin(a),cos(a));
       p.xz=hinge*(p.xz+vec2(.60,.07))-vec2(.60,.07);
       n.xz=hinge*n.xz;
     }
-    if (kind==7) p.z-=(1.-face.y)*.044;
+    if (kind==7) {
+      p.z-=(1.-face.y)*.043;
+      vec3 stare=transpose(basis)*normalize(aim+vec3(.001,0.,0.));
+      glance=vec2(stare.x,dot(stare,vec3(0.,-side*.61,.79)))*.28;
+    }
     if (kind==12) {
-      p.y+=side*flex*(.04+.026*sin(time*5.+at.x*4.)+.22*loose*face.w);
+      p.y+=side*flex*(.027+.036*sin(time*5.+at.x*4.)+.25*loose*face.w)*sin(3.14159*skin.z);
       p.x+=flex*loose*.06*face.w;
     }
     if (kind==11) {
       p.y+=side*flex*(.21*sin(time*4.-skin.z*6.)+.14*urge.x);
       p.z+=flex*(.2*cos(time*4.+skin.z*6.)-.2*face.x);
+      vec3 probe=transpose(basis)*aim;
+      float reach=min(1.,2.1/(.01+length(probe)));
+      vec3 tip=probe*reach+vec3(0.,side*.23,.12);
+      p+=flex*smoothstep(.18,.98,urge.z)*(tip-vec3(-1.53,side*.72,.33))*.91;
     }
     p*=urge.y;
   } else {
@@ -88,6 +99,7 @@ void main() {}
 export const fragment = `#version 300 es
 precision highp float;
 precision highp int;
+in vec2 glance;
 in vec3 world;
 in vec3 normal;
 in vec2 uv;
@@ -176,24 +188,24 @@ void main() {
     albedo=mix(vec3(.418,.15,.22),vec3(.94,.693,.48),1.-smoothstep(-.41,-.24,crown));
     emission+=vec3(.93,.34,.051)*heat;
   } else if(kind==5) {
-    albedo=vec3(.198,.017,.053);
+    albedo=mix(vec3(.079,.008,.038),vec3(.414,.061,.117),.5*(1.+cos(u*6.28)));
     gloss=.14;
   } else if(kind==6) {
     albedo=vec3(.026,.014,.07);
     gloss=.2;
   } else if(kind==7) {
-    vec2 q=uv+vec2(-.12-.026*aim.z,.08);
+    vec2 q=uv-glance;
     float r=length(q);
     float iris=disk(q,.84);
-    float pupil=disk(q*vec2(1.9,1.),.514);
+    float pupil=disk(q*vec2(1.67+.79*urge.z,1.),.589);
     float grain=.5+.5*sin(atan(q.y,q.x)*44.+r*14.);
     vec3 amber=mix(vec3(1.,.39,.041),vec3(1.,.93,.35),.21+.51*r+grain*.32);
     amber=mix(amber,glacial,urge.w*.46);
-    float open=1.-smoothstep(face.y-.035,face.y+.035,abs(q.y)+.32*q.x*q.x);
+    float open=1.-smoothstep(face.y-.035,face.y+.035,abs(uv.y+.21*uv.x)+.45*uv.x*uv.x);
     albedo=mix(blue,amber,iris*(1.-pupil)*open);
     emission=albedo*.19+vec3(1.)*(1.4*disk(q-vec2(.16,.30),.15)+disk(q+vec2(.255,.32),.061))*open;
     gloss=.4;
-  } else if(kind==8) {
+  } else if(kind==8||kind==13) {
     albedo=mix(vec3(.162,.315,.38),mix(glacial,gold,.34+heat*.63),smoothstep(.03,.73,u));
     emission+=albedo*.11;
   } else if(kind==9||kind==10) {
@@ -204,10 +216,11 @@ void main() {
     albedo=gold;
     emission+=mix(copper,vec3(1.,.845,.479),u)*(.4+u*u*.47);
   } else {
-    float rim=stripe(v-1.,.14);
+    float rim=stripe(v-1.,.115);
     float belief=clamp(.41+.7*dot(normalize(aim+vec3(0.,.0001,0.)),N),0.,1.);
     float pulse=(.15+.85*heat)*belief;
-    albedo=mix(blue,glacial,.54*v);
+    albedo=mix(blue,vec3(.16,.703,.675),.72*v);
+    albedo+=glacial*(.09+.09*cos(u*33.+v*6.));
     albedo=mix(albedo,gold,rim*.81);
     emission+=mix(copper,gold,belief)*pulse*(v+rim*.7);
     emission+=face.w*(1.-v*.27)*mix(vec3(.89,.045,.015),vec3(1.,.89,.33),loose);
@@ -228,7 +241,7 @@ void main() {
   float mirror=max(0.,dot(N,H));
   rgb+=gloss*(.5*pow(mirror,22.)+.8*pow(mirror,108.)+.34*fine)*sh*vec3(1.,.967,.86);
   rgb+=gloss*vec3(.20,.58,.64)*pow(max(0.,dot(N,normalize(vec3(.6,.63,.4)))),9.);
-  vec3 lamp=vec3(1.,.657,.213)*(1.4+.13*sun.w)/(d2+.3);
+  vec3 lamp=mix(vec3(.063,.674,1.),vec3(1.,.635,.14),smoothstep(-1.3,.43,sun.z))*(1.2+.53*sun.w)/(d2+.47);
   rgb+=lamp*(.2+1.07*max(0.,dot(N,normalize(ray))));
   rgb+=emission;
   float mist=clamp(.08-.176*world.z,0.,.65);

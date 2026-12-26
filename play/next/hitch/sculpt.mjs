@@ -107,10 +107,16 @@ export function sculpt(seed) {
     });
   }
   for (const d of [-1,1]) {
+    // The mouth darkens towards the hinge. Its sides follow the jaw
+    // instead of leaving a slice of water between the tooth rows.
+    patch(10,5,(u,t) => {
+      const x=.222-.87*u, y=.118+.2*u, z=.012-.093*t;
+      v([x,d*y*(.2+.8*u),z],[0,d,0],-1,5,u,t,t,d);
+    });
     const side = [0,d*.79,.613], up = [0,-d*.613,.79];
-    const eye = [-.292,d*.317,.262];
-    oval(add(eye,side,-.02),[X,up,side],[.17,.146,.088],6,d);
-    oval(add(eye,side,.021),[X,up,side],[.125,.116,.085],7,d,24,14);
+    const eye = [-.288,d*.312,.25];
+    oval(add(eye,side,-.02),[X,up,side],[.184,.143,.093],6,d);
+    oval(add(eye,side,.021),[X,up,side],[.129,.102,.074],7,d,24,14);
     oval([.149,d*.123,.149],[X,Y,Z],[.063,.048,.038],6,d,10,6);
     sweep([[.13,d*.15,.146,.015],[.025,d*.204,.171,.029],[-.10,d*.228,.263,.041],
       [-.232,d*.251,.369,.054],[-.393,d*.235,.42,.063],[-.589,d*.262,.409,.034],
@@ -131,6 +137,10 @@ export function sculpt(seed) {
       sweep([[x,y,.003,.032],[x-.006,y,-.038,.024],[x-.014,y,-length,.001]],10,d,0,6);
       sweep([[x-.039,y,-.117,.026],[x-.01,y,-.051,.001]],10,d,1,6);
     }
+    // A cutwater along the jaw catches the glancing light.
+    sweep([[.242,d*.096,-.137,.012],[.124,d*.18,-.147,.021],
+      [-.068,d*.241,-.174,.03],[-.238,d*.297,-.211,.026],
+      [-.41,d*.368,-.17,.022],[-.63,d*.423,-.054,.001]],13,d,1);
     const whisker = [];
     for (let j=0;j<=22;j++) {
       const u=j/22;
@@ -142,8 +152,8 @@ export function sculpt(seed) {
     // Three overlapping bony covers on either side of the throat.
     for (let k=0;k<3;k++) {
       patch(10,6,(u,t) => {
-        const arch=sin(u*PI), x=-.43-k*.147+.15*arch;
-        const p=[x-t*(.22+arch*.16),d*(.285+.144*arch+t*.073),.33-u*.575+.028*arch];
+        const arch=sin(u*PI), x=-.43-k*.123+.115*arch;
+        const p=[x-t*(.07+.38*arch),d*(.243+.198*arch+t*.092*arch),.374-u*.65+.036*arch];
         v(p,unit([.25,d,1-2*u]),-1,12,u,t,t,d);
       });
     }
