@@ -80,8 +80,10 @@ test("on a phone the page opens into a game, goes to the others and back, and ev
   const swipe = async n => { for (let i = 0; i < n; i++) { const x = 90 + i * 67 % 200, y = 420 + i * 41 % 150; await touch("touchStart", x, y); for (let k = 1; k < 6; k++) { await touch("touchMove", x + k * 9 * (i % 2 ? 1 : -1), y - k * 14); await page.waitForTimeout(16); } await touch("touchEnd"); await page.waitForTimeout(120); } };
   await page.addInitScript(() => { try { localStorage.getItem("lab:first") ?? localStorage.setItem("lab:first", JSON.stringify("doublecross")); } catch { /* A blank page keeps nothing. */ } }); await page.goto(url); await playing();
   assert.equal(await page.title(), "Double Cross"); assert.deepEqual(await page.locator("nav button").allTextContents(), ids.slice(1).map(id => GAMES[id].name));
+  // A finger on moving names only stops them. So the name is there and at rest before it is tapped.
+  const still = name => page.evaluate(name => new Promise(done => { [...document.querySelectorAll("nav button")].find(b => b.textContent === name).scrollIntoView({ inline: "center" }); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 200))); }), name);
   for (const id of ids) {
-    if (id !== ids[0]) { await page.tap("nav button:text-is('" + GAMES[id].name + "')"); await page.waitForFunction(name => document.title === name, GAMES[id].name); await playing(); } await page.waitForTimeout(300); if (shots) await page.screenshot({ path: join(shots, id + "-start.png") });
+    if (id !== ids[0]) { await still(GAMES[id].name); await page.tap("nav button:text-is('" + GAMES[id].name + "')"); await page.waitForFunction(name => document.title === name, GAMES[id].name); await playing(); } await page.waitForTimeout(300); if (shots) await page.screenshot({ path: join(shots, id + "-start.png") });
     await swipe(5); assert.ok((await state()).log > 10, id + " did not take the touches"); if (shots) await page.screenshot({ path: join(shots, id + "-play.png") });
   }
   await page.frameLocator("iframe").locator("button").tap(); await swipe(3); // Puff's only button starts it over.
