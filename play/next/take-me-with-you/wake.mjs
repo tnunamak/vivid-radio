@@ -3,6 +3,7 @@ import { K, wrap } from "./rules.mjs";
 import { brush, glint, ring } from "./brush.mjs";
 import { smooth } from "./lens.mjs";
 import { throwPower } from "./motion.mjs";
+import { scatter, shower } from "./shower.mjs";
 
 const aspect = (s, id) => !id ? 0xff6848 : s.bodies[id]?.hand ? 0xff8195 : 0xffedb1;
 
@@ -110,13 +111,15 @@ export function wake() {
       } else if (other) {
         const middle = e.kind === "echo" ? 1 : .5;
         const x = p.x + wrap(other.x - p.x) * middle, y = mix(p.y, other.y, middle);
-        touches.push({ tick: s.tick, kind: e.kind, x, y, force: e.kind === "release" ? throwPower(e) : 0 });
+        const force = e.kind === "release" ? throwPower(e) : 0;
+        const stars = e.who === "you" ? shower(p, other, force, s.seed ^ Math.imul(91, s.tick)) : null;
+        touches.push({ tick: s.tick, kind: e.kind, x, y, force, stars });
       }
     }
     while (splashes.length && s.tick - splashes[0].tick > 140) splashes.shift();
     while (touches.length && s.tick - touches[0].tick > 86) touches.shift();
   }
-  function air(g, s, v, end, rush, pan) {
+  function air(g, s, v, end, rush, pan, calm) {
     const now = s.tick + end / STEP;
     // Drops have their own speed and world position. Catch up with the
     // falling spray and it hangs still. Fly through it and it streams back.
@@ -132,6 +135,7 @@ export function wake() {
       const streak = 1.57 * rush * drop.z;
       g.line(x + hero.vx * streak * .75, y - speed * streak, x, y, .14, drop.colour, .62 * a, 1.21);
     }
+    if (!calm) for (const q of touches) if (q.stars) scatter(g, v, q, now - q.tick);
     for (let id = 0; id < tracks.length; id++) {
       const b = s.bodies[id], track = tracks[id];
       if (!track?.length || now - track.at(-1).tick > 2) continue;

@@ -6,8 +6,46 @@ import { choreography } from "./motion.mjs";
 import { engraving } from "./moon.mjs";
 import { K, start, step } from "./rules.mjs";
 import { offer, parting } from "./signals.mjs";
+import { shower } from "./shower.mjs";
+import { wake } from "./wake.mjs";
 
 const noop = () => {};
+
+test("the handful of stars follows the released pair around the seam, a whip throws a wider fan", () => {
+  const p = { x: 7.4, y: 4, vx: -1.2, vy: 8 };
+  const b = { x: -7.4, y: 6, vx: 2, vy: 5.4 };
+  const soft = shower(p, b, 0, 338), hard = shower(p, b, 1, 338);
+  assert.ok(soft.length >= 6 && hard.length > 2 * soft.length);
+  const span = stars => Math.max(...stars.map(q => Math.hypot(q.vx - .4, q.vy - 6.7)));
+  assert.ok(span(hard) > 1.4 * span(soft));
+  for (const stars of [soft, hard]) for (let i = 0; i < stars.length; i += 2) {
+    assert.ok(Math.abs(stars[i].vx + stars[i + 1].vx - (p.vx + b.vx)) < 1e-8);
+    assert.ok(Math.abs(stars[i].vy + stars[i + 1].vy - (p.vy + b.vy)) < 1e-8);
+  }
+  const central = shower({ ...p, x: 0 }, { ...b, x: .2 }, 0, 338);
+  for (const [i, q] of soft.entries()) {
+    assert.ok(Math.abs(q.vx - central[i].vx) < 1e-9);
+    assert.ok(Math.abs(q.vy - central[i].vy) < 1e-9);
+  }
+  assert.notDeepEqual(soft, shower(p, b, 0, 339));
+});
+
+test("a tap between pictures sends out tumblers. A cancellation and reduced motion do not", () => {
+  function count(letter, calm, ticks) {
+    const s = start(478), water = wake();
+    step(s, [["d", 200, 480], [letter, 200, 480]]);
+    water.tick(s);
+    for (let i = 0; i < ticks; i++) { step(s); water.tick(s); }
+    let heads = 0;
+    const g = { line: noop, disc(x, y, r, c, alpha, sides) { if (sides === 7) heads++; } };
+    water.air(g, s, lens(s, 400, 731), 0, 0, 0, calm);
+    return heads;
+  }
+  assert.ok(count("u", false, 32) >= 4);
+  assert.equal(count("u", false, 86), 0);
+  assert.equal(count("c", false, 32), 0);
+  assert.equal(count("u", true, 32), 0);
+});
 
 test("a lift marks the exact spot where I let go, even between pictures. A partner letting go does not", () => {
   for (const who of ["you", "them", "cancel"]) {

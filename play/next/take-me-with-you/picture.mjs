@@ -75,7 +75,7 @@ export function picture(gl, calm = false) {
     }
     if (!beaten) rival.draw(g, s, v, time, a.p);
     g.alpha(1 - v.bow);
-    flying.air(g, s, v, end, calm ? 0 : group.camera.rush, pan);
+    flying.air(g, s, v, end, calm ? 0 : group.camera.rush, pan, calm);
     flight(g, s, v);
     crossing(g, s, v, a, b, time, people[s.other]);
     g.alpha(beaten ? crowd : 1);
