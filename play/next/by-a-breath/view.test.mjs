@@ -13,6 +13,23 @@ function look(s, t, w = 448, h = 819) {
   return arrival(frame(s, w, h, 30 + t, t, false, 0), s);
 }
 
+test("a caught curl jumps up the glass, reduced motion keeps the eye steady", () => {
+  const s = start(414, { height: 78 });
+  s.tick = 830;
+  const eye = (kick, calm) => {
+    s.rings[0].kick = kick;
+    return frame(s, 448, 819, 8, 0, calm, 0);
+  };
+  const still = eye(0, false), leap = eye(7, false);
+  assert.ok((still.centre - leap.centre) * leap.tall > 45);
+  assert.ok(leap.eye > still.eye);
+  assert.equal(leap.surge, 1);
+  const quiet = eye(0, true), fast = eye(7, true);
+  assert.equal(quiet.centre, fast.centre);
+  assert.equal(quiet.eye, fast.eye);
+  assert.equal(fast.surge, 1);
+});
+
 test("daylight expands with the nearer centre and rushes up in the last exchange", () => {
   const s = start(15, { height: 80 });
   s.tick = 404;

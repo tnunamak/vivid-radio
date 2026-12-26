@@ -8,7 +8,7 @@ uniform vec4 body;     // x, height, radius, bank
 uniform vec4 motion;   // contraction, displaced lip, bank input, opening
 uniform vec4 bubbles;  // spin, tube radius, incoming, outgoing
 uniform vec4 colour;   // which racer, distant fog, spill, opacity
-uniform vec4 touch;    // angle on the rim, age of touch, force, roll
+uniform vec4 touch;    // angle on the rim, age of touch, force, squeeze
 const vec3 foam = vec3(.77,1.,.99);
 vec3 centre(float q, vec3 radius, vec3 up, float turn) {
   float d = abs(arc(q-touch.x));
@@ -107,6 +107,7 @@ void main() {
   } else {
     float heat=sat(1.-abs(length((world-vec3(red.xy,0.)))-red.z)/.64);
     c+=vec3(.72,.26,.16)*sq(heat)*(.1+.35*edge+.34*reflection);
+    c+=vec3(.36,.92,1.)*touch.w*(.12+.34*vein+.43*edge+.38*streak);
   }
   float lit=sin(q*2.+turn*.78);
   float returning=bubbles.z*(.44+.56*lit);
@@ -218,7 +219,7 @@ export function racetrack(gl) {
     resin.four("motion", squash, pulse, r.bank, r.open * 3);
     resin.four("bubbles", spin, size, inbound, pulse);
     resin.four("colour", id, wake ? .23 : Math.min(.77, (r.far || 0) * .084), r.spill || 0, opacity);
-    resin.four("touch", f.touchAngle, heat, id === 0 ? 1 : 0, 0);
+    resin.four("touch", f.touchAngle, heat, id === 0 ? 1 : 0, id === 0 ? f.surge : 0);
     const hand = id === 0 ? f.grab : null;
     resin.four("tug", hand?.x ?? 0, hand?.h ?? 0, hand?.z ?? 0, hand?.strength ?? 0);
     draw();

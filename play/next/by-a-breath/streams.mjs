@@ -71,7 +71,7 @@ void main() {
     size=(.005+.046*pow(d,4.3))*(1.-.4*age);
     paint=mix(paint,vec3(1.,.875,.48),.52*c);
     flare=brightness*.4;
-  } else {
+  } else if(stream.w<3.5) {
     // Marine snow. Little parallax near the window, fast motes at the eye.
     float h = mod(19.*a-camera.y+.071*t,19.)-3.;
     float z = c*8.-5.5;
@@ -81,6 +81,20 @@ void main() {
     opacity*=(1.-smoothstep(life.y-.9,life.y,h))*heat;
     paint=mix(vec3(.58,.91,1.),vec3(.91,.83,.48),a*.5);
     flare=pow(d,12.)*.86;
+  } else {
+    // Air squeezed out through the inner wall rolls under the rim.
+    // Each strand runs backwards, opposite the forward feelers above.
+    float fall=fract(a+life.x*(1.76+.35*c));
+    float lane=floor(b*11.)*.5712;
+    float q=lane+sweep.z*.19-2.1*fall+(d-.5)*(.34+.57*fall);
+    vec4 rim=points[0];
+    float r=rim.z*(.83+.41*fall)+.07*sin(lane+9.*fall)+fall*c*.42;
+    float down=fall*(1.29+.96*c);
+    p=vec3(rim.xy,0.)+r*spoke(rim.w,q)-axis(rim.w)*down;
+    size=.008+.019*sq(c)+.032*pow(d,9.);
+    opacity=heat*(.46+.48*c)*(1.-smoothstep(.04,.93,fall));
+    paint=mix(vec3(.31,.86,1.),vec3(1.,1.,.86),sq(d));
+    flare=.14+.46*sq(d);
   }
   vec4 place=project(p);
   float width=screen.z*camera.w*size/max(.18,place.w);
@@ -135,6 +149,7 @@ export function streams(gl) {
     gl.enable(gl.DEPTH_TEST);
     const follow = Math.max(0, 1 - f.end * 1.47);
     strip(f.rings, 0, 1 - .68 * f.break, 3, 2180, 0, 0);
+    if (!f.calm) strip(f.rings, 0, f.surge * follow, 4, 1130, 0, f.spin[0]);
     for (let id = 0; id < 2 && follow > 0; id++) {
       const body = f.rings[id], fired = +(f.who === id) * f.pass;
       const intensity = clamp((body.dh - .61) * .61, 0, 1) + .39 * fired;

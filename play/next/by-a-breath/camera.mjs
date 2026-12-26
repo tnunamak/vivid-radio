@@ -27,10 +27,14 @@ export function frame(s, w, tall, time, end, calm, pass) {
   const near = smooth(sat(1 - left / 13)), touch = smooth(sat(1 - left / 4.2));
   const breaking = smooth(sat(end / .53));
   const slide = smooth(sat(1 - left / 6.1));
+  // The first moment of a squeeze outruns the eye. Let the swimmer
+  // shoot upwards on the glass as well as in the water.
+  const surge = sat(a.kick / 6.5) * Math.exp(-5 * end);
+  const jump = calm ? 0 : surge * (1 - .73 * touch);
   const angle = .5935 + start * .74 + (calm ? 0 : slide * .095 + breaking * .123);
   const sin = Math.sin(angle), cos = Math.cos(angle);
   const up = .78 + .31 * start, across = .66 - .37 * start;
-  const centre = .594 - .032 * near - .067 * touch - .063 * breaking;
+  const centre = .594 - .032 * near - .067 * touch - .063 * breaking - .065 * jump;
   const space = w / unit * (.492 + .061 * start);
   let eye = 3.64 - .72 * start + .35 * Math.max(0, dy - 1.6);
   for (const r of rings) {
@@ -48,7 +52,7 @@ export function frame(s, w, tall, time, end, calm, pass) {
     const reach = r.r * Math.hypot(vertical * Math.sin(r.a), across - k * sin);
     eye = Math.max(eye, reach - vertical * (r.h - h) + .13);
   }
-  eye += .14 * Math.max(0, dx - 1.6);
+  eye += .14 * Math.max(0, dx - 1.6) + .31 * jump;
   const seed = ((s.seed * 7919) % 6607) / 6607;
   const skyX = .087 * Math.sin(seed * 13 + .037 * h) - x * .036;
   const skyY = (.311 - .046 * climb - .009 * near - .049 * touch + .081 * breaking) * tall / unit;
@@ -57,7 +61,7 @@ export function frame(s, w, tall, time, end, calm, pass) {
     w, tall, unit, focus, eye, x, h, rings, time, end, seed, pass, calm, sin, cos, up, across,
     height: s.height, centre,
     climb, rise, skyX, skyY, window, warm: .5 + .4 * Math.sin(seed * 6.28),
-    break: breaking, near, touch, left,
+    break: breaking, near, touch, left, surge,
   };
 }
 

@@ -170,6 +170,7 @@ function instrument(ac, sounds) {
 export function song({ context = null } = {}) {
   let ac = context, audio, sounds, enabled = true, unsupported = false, started = false;
   let root, beat, phrase, r, previous, previousCall, previousLift, previousTouch, lastRoll, lastFollow, lastPull;
+  let lastKick, primed;
   function device() {
     if (!ac || ac.state === "closed") {
       ac = new (globalThis.AudioContext || globalThis.webkitAudioContext)({ latencyHint: "interactive" });
@@ -212,7 +213,8 @@ export function song({ context = null } = {}) {
     root = r.pick([98, 110, 116.54, 130.813]);
     beat = (s.sea?.beat ?? 74) / 120;
     phrase = r.pick([[0, 5, 9, 7], [0, -3, 4, 7], [0, 7, 9, 4]]);
-    previousCall = previousLift = previousTouch = lastRoll = lastFollow = -5;
+    previousCall = previousLift = previousTouch = lastRoll = lastFollow = lastKick = -5;
+    primed = true;
     lastPull = 0;
   }
   function tick(s, at) {
@@ -234,6 +236,14 @@ export function song({ context = null } = {}) {
       rush(t, .22, .16, 580, 2300, side);
     }
     lastPull = a.pull;
+    if (a.pull > -.28) primed = true;
+    if (primed && a.kick > 1.65 && t > lastKick + .48) {
+      primed = false;
+      lastKick = t;
+      rush(t, .47, .46, 720, 4200, side);
+      sing(t, .41, .21, [root*.67, root*1.1, root*2, root*3], side, true);
+      plink(t + .087, root * 6, .14, side);
+    }
     if (Math.abs(a.da) > 2.75 && t > lastRoll + .29) {
       lastRoll = t;
       rush(t, .19, .16, 930, 3100, a.bank * .63);
