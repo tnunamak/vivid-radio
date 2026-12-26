@@ -83,21 +83,21 @@ test("riding the second tug works in both directions. Staying taut or swapping t
 });
 
 test("a double pull can save a real crossing from the opening pair", () => {
-  const s = start(210085), [p] = s.bodies;
+  const s = start(387503), [p] = s.bodies;
   const one = [[0, 0, 0], [20, -12, 100], [51, -12, 100]];
-  const two = [[258, 0, 0], [276, 0, 0], [296, 17.1, 100], [315, 17.1, 100]];
-  while (s.tick < 366 && !s.over) step(s, finger(s.tick, s.tick < 258 ? one : two));
+  const two = [[231, 0, 0], [275, 0, 0], [295, 2.7, 100], [306, 2.7, 100]];
+  while (s.tick < 341 && !s.over) step(s, finger(s.tick, s.tick < 231 ? one : two));
   const id = 11, b = s.bodies[id];
   assert.ok(!s.over && !s.grip && (s.focus === id || s.other === id));
   assert.equal(handOf(b), HOUSE[1]);
   assert.ok(wrap(b.x - p.x) < 0 && b.y < p.y && b.vy > p.vy);
-  // The left sleeve is about half a second from meeting us. Press after
-  // a quarter second. On contact, pull across, give it back, then pull again.
+  // The left sleeve rises from below. Wait 300 ms before reaching for
+  // it. On contact, pull across, give it back, then pull again.
   function finish(tape, fold) {
     const q = structuredClone(s);
     q.bodies[id].tape = tape;
-    const trace = [[396, -46, 0], [430, -46, 0], [438, -20, 2], [447, fold, 0],
-      [488, fold, 0], [512, 9, 0], [595, 9, 0]];
+    const trace = [[377, -46, 0], [385, -72, 2], [394, fold, 0],
+      [435, fold, 0], [459, -101, 0], [542, -101, 0]];
     let slack = false, swept = false;
     while (!q.over && q.tick < 600) {
       step(q, finger(q.tick, trace));
@@ -113,7 +113,7 @@ test("a double pull can save a real crossing from the opening pair", () => {
     return q.over;
   }
   assert.ok(finish(HOUSE[1], -46));
-  assert.ok(!finish(HOUSE[1], -20));
+  assert.ok(!finish(HOUSE[1], -72));
   for (const i of [0, 2, 3]) assert.ok(!finish(HOUSE[i], -46));
 });
 

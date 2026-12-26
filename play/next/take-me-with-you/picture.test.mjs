@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mark } from "../../kit/session.mjs";
-import { company, K, start, step, wrap } from "./rules.mjs";
+import { company, course, K, start, step, wrap } from "./rules.mjs";
 import { choreography } from "./motion.mjs";
 import { lens } from "./lens.mjs";
 import { aim, pose } from "./divers.mjs";
@@ -9,7 +9,7 @@ import { surface, water } from "./water.mjs";
 import { gesture, lesson, opening } from "./signals.mjs";
 import { arc } from "./spray.mjs";
 import { swells } from "./tide.mjs";
-import { random } from "../../kit/run.mjs";
+import { random, tenth } from "../../kit/run.mjs";
 
 test("a star's flight through the sky passes through the recorded position at the recorded speed", () => {
   const launches = new Set();
@@ -47,8 +47,8 @@ test("copying the opening dot makes a full throw, even a little off beat and to 
       const s = start(13), interval = 120 / rate;
       while (s.tick < 120) {
         if (s.tick % interval) { step(s); continue; }
-        const { down, distance } = lesson(s.tick / 120 * pace);
-        step(s, [[!s.tick ? "d" : down ? "m" : "u", 240 + distance * offset / 100, 395 + depth * distance]]);
+        const { down, distance, across } = lesson(s.tick / 120 * pace, s.moon);
+        step(s, [[!s.tick ? "d" : down ? "m" : "u", 240 + across + distance * offset / 100, 395 + depth * distance]]);
         if (!down) break;
       }
       const [p] = s.bodies;
@@ -56,6 +56,33 @@ test("copying the opening dot makes a full throw, even a little off beat and to 
       assert.ok(p.vy > 0 && p.y + p.vy ** 2 / (2 * K.gravity) > 10);
     }
   }
+});
+
+test("aiming at the rebound opens a two-hand route that a straight pull misses", () => {
+  const run = factor => {
+    const s = start(775817830);
+    const rebound = s.bodies.at(-1);
+    let lit;
+    while (!s.over && s.tick < 400) {
+      const t = s.tick, rows = [];
+      if (t <= 62 && !(t % 2)) {
+        const { down, distance, across } = lesson(t / 120, factor * s.moon);
+        rows.push([!t ? "d" : down ? "m" : "u", tenth(240 + across), tenth(421 + distance)]);
+      }
+      if (t > 62 && !s.grip && !lit && !(t % 3) &&
+          (s.focus === rebound.id || s.other === rebound.id) && course(s, rebound) === "moon") lit = t;
+      if (lit && t === lit + 30) rows.push(["d", 247, 421]);
+      step(s, rows);
+    }
+    return { lit, s, rebound };
+  };
+  const { lit, s, rebound } = run(1);
+  assert.ok(rebound.wet > 0 && rebound.wet < lit);
+  assert.equal(s.grip.id, rebound.id);
+  assert.equal(s.catches, 2);
+  assert.equal(s.winner, 0);
+  assert.equal(run(0).lit, undefined);
+  assert.equal(run(-1).s.winner, null);
 });
 
 test("the clasp opens to cue a lift on the way up and stays closed for a paired arrival", () => {

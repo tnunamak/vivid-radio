@@ -131,11 +131,12 @@ function leadingSilk(g, hero, x, y, a) {
 
 // The dot touches down at zero. Give the player enough time to see the
 // starting place, then show the throw at the speed that actually works.
-export function lesson(seconds) {
+export function lesson(seconds, longitude = 0) {
   const tick = seconds * 120;
+  const distance = 100 * smooth(0, 38, tick), bearing = -1.5 * longitude;
   return {
     down: tick >= 0 && tick < 62,
-    distance: 100 * smooth(0, 38, tick),
+    distance, bearing, across: bearing * distance / 100,
     opacity: smooth(-62, -33, tick) * (1 - smooth(72, 115, tick)),
     press: smooth(-15, 0, tick),
     lift: smooth(62, 82, tick),
@@ -162,22 +163,23 @@ export function gesture(g, s, v, d, time, calm) {
   const invite = s.tick - d.m.invite;
   if (!s.awake || trying || learning && !f && invite < 145) {
     const age = trying ? s.tick - d.m.caught : invite - 30;
-    const cue = lesson(calm ? .31 : s.awake ? age / 120 : ((time + .27) % 1.98) - .55);
-    const { distance, lift, press } = cue;
+    const longitude = wrap(s.moon - s.bodies[0].x);
+    const cue = lesson(calm ? .31 : s.awake ? age / 120 : ((time + .27) % 1.98) - .55, longitude);
+    const { distance, lift, press, across, bearing } = cue;
     const fade = cue.opacity * (trying ? 1 - s.grip.peak : 1);
     const x = v.w / 2 - 20 + Math.min(48, v.h * .061) * 1.46, y = v.h * .641, run = 100;
     const r = 15 - press * 5 + lift * 14, hand = y + distance;
-    if (!s.awake) leadingSilk(g, d, x, hand, .89 * fade);
-    g.disc(x, hand, 29, 0x162247, .46 * fade, 20, 0);
-    g.disc(x, hand, 22, colour, (cue.down ? .54 : .24) * fade, 20, 0);
-    if (distance > .5) g.line(x, y, x, hand, 1.1, colour, fade * .65, 1.7);
+    if (!s.awake) leadingSilk(g, d, x + across, hand, .89 * fade);
+    g.disc(x + across, hand, 29, 0x162247, .46 * fade, 20, 0);
+    g.disc(x + across, hand, 22, colour, (cue.down ? .54 : .24) * fade, 20, 0);
+    if (distance > .5) g.line(x, y, x + across, hand, 1.1, colour, fade * .65, 1.7);
     for (const side of [-1, 1]) {
-      g.line(x + 4.7 * side, y + run - 4, x, y + run + .5, 1.3, colour, .81 * fade);
+      g.line(x + bearing + 4.7 * side, y + run - 4, x + bearing, y + run + .5, 1.3, colour, .81 * fade);
     }
-    for (let i = 1; i < 7; i++) g.disc(x, y + run * i / 7, 1.1, colour, .68 * fade, 6);
-    ring(g, x, hand, r, 1.7, colour, fade);
-    g.disc(x, hand, 5 + 2 * press, 0xff593b, fade * (1 - lift), 14);
-    g.disc(x, hand, 2.6 + 1.25 * press, 0xfff3cc, fade * (1 - lift), 14);
+    for (let i = 1; i < 7; i++) g.disc(x + bearing * i / 7, y + run * i / 7, 1.1, colour, .68 * fade, 6);
+    ring(g, x + across, hand, r, 1.7, colour, fade);
+    g.disc(x + across, hand, 5 + 2 * press, 0xff593b, fade * (1 - lift), 14);
+    g.disc(x + across, hand, 2.6 + 1.25 * press, 0xfff3cc, fade * (1 - lift), 14);
     if (!s.awake) return;
   }
   if (!f) return;

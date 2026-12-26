@@ -20,7 +20,7 @@ function diver(id, silk, x, y, vx, vy, leap) {
   return { id, silk, x, y, vx, vy, leap, wait: 0, wet: 0 };
 }
 function stage(seed) {
-  const r = random(seed), moon = r.in(1.5, 3.2);
+  const r = random(seed), moon = r.in(3.45, 5.15);
   const bodies = [diver(0, -1, 0, 2.6, 0, 5.4, 8.7), diver(1, 0, .5, 4.9, 0, 7.7, 11)];
   // Divers arrive at different points in their own leaps. Spread the apexes
   // as well as the launch times so the first empty hand has somewhere to go.
@@ -34,7 +34,7 @@ function stage(seed) {
   return {
     seed, tick: 0, awake: false, over: false, winner: null, score: [0, 0], moon, bodies,
     finger: null, grip: null, focus: 1, other: null, high: 2.6, catches: 0, splashes: 0, events: [],
-    flight: null, rising: null, nearest: null, together: 0,
+    flight: null, rising: null, nearest: null,
   };
 }
 
@@ -51,6 +51,13 @@ export function ocean(seed) {
     b.tape = rows;
     s.bodies[id] = b;
   }
+  // One high diver is already coming down under the moon. Aim across
+  // on the first throw to meet the rebound. The water, not the player,
+  // sets the time of the meeting. Miss and this hand continues its arc.
+  const turn = random(seed ^ 7123205), time = turn.in(.5, .92);
+  const x = s.moon + turn.in(-1.25, 1.25), leap = turn.in(24.2, 26.2);
+  const y = (leap - K.gravity * time / 2) * time;
+  s.bodies.push(diver(s.bodies.length, turn.pick([1, 2, 3]), x, y, 0, K.gravity * time - leap, leap));
   return s;
 }
 
@@ -308,7 +315,6 @@ export function step(s, due = []) {
   }
   if (s.grip) {
     const b = s.bodies[s.grip.id];
-    s.together = Math.max(s.together, Math.min(p.y, b.y));
     const gap = a => Math.hypot(wrap(a.x - s.moon), a.y - K.moon) - K.radius;
     const miss = Math.max(gap(p), gap(b), 0);
     s.nearest = Math.min(s.nearest ?? miss, miss);
