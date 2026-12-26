@@ -1,0 +1,86 @@
+{
+ "kit": 1,
+ "id": "nest-doors",
+ "name": "A door that opens on a door",
+ "about": "A lone door stands in the air. As the song gathers it swings open on a smaller door, which opens on a smaller one, and so on into nowhere.",
+ "kind": "place",
+ "size": 4,
+ "colours": [
+  ["#c8321e", "#ffd36b", "#2ad4c0"],
+  ["#1f4fd8", "#ff8ad0", "#f6f08a"],
+  ["#e9e2cc", "#ff6a2a", "#5a2be0"]
+ ],
+ "body": {
+  "seconds": 6,
+  "parts": [
+   {
+    "name": "leaf",
+    "copies": 4,
+    "grid": [14, 22],
+    "thin": 0.2,
+    "lines": [
+     "s = pow(.7, k)",
+     "a = smooth(k*.12, .5 + k*.12, loud)*1.9 + .04*sin(w)",
+     "px = u*.5*s",
+     "x = -.25*s + px*cos(a)",
+     "z = px*sin(a) - k*.16",
+     "y = (v - .5)*.9*s - (1 - s)*.45"
+    ],
+    "skin": [
+     "edge = 1 - smooth(.02,.08, min(min(u,1-u), min(v,1-v)*1.8))",
+     "panel = line(u*2,.06) + line(v*3,.05)",
+     "knob = bell(sqrt((u-.86)^2*4 + (v-.48)^2*12)*14)",
+     "body = 1 - .4*panel",
+     "hot = edge*.7",
+     "gem = knob",
+     "spark = knob*1.5",
+     "glow = edge*.8",
+     "wait = k*.2"
+    ]
+   },
+   {
+    "name": "frame",
+    "copies": 4,
+    "as": "tube",
+    "grid": [6, 40],
+    "thin": 0.1,
+    "lines": [
+     "s = pow(.7, k)",
+     "t = v*3",
+     "x = s*.27*if(t < 1, -1, if(t < 2, mix(-1,1,t-1), 1))",
+     "y = s*(-.45 + .92*if(t < 1, t, if(t < 2, 1, 3 - t))) - (1 - s)*.45",
+     "z = -k*.16",
+     "r = .02*s"
+    ],
+    "skin": [
+     "body = .5",
+     "hot = .8",
+     "glow = .5",
+     "wait = k*.2"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": ["gather", 1],
+  "glow": ["burst", 0.8],
+  "beat": 0.2
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": ["gather", "release"],
+  "stay": 40
+ },
+ "meets": {
+  "skins": [
+   "any"
+  ],
+  "companies": [
+   "any"
+  ]
+ },
+ "rare": "seldom"
+}

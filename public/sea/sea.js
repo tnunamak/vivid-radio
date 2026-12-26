@@ -38,6 +38,7 @@ import * as morph from "./morph.js"
 import * as portal from "./portal.js"
 import * as dream from "./dream.js"
 import * as song from "./song.js"
+import * as kit from "./kit.js"
 
 export const QUALITY = {
   strong: {name: "strong", samples: 4, glowMips: 7, amount: 1, shaftSteps: 24, detail: 1},
@@ -86,7 +87,7 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
   owned.push({dispose: ctx.make.stop})
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null; if (lit) owned.push(lit) // before the parts: it adds its words to water.glsl
   const air = createAir(renderer, water); owned.push(air); ctx.aside(ctx.early, null, [air.material])
-  const names = {director, dive, hand, ...(doors && {door: doors.door}), ...(doors?.pearls && {pearls: doors.pearls}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song} // dive, the listener's hand and pulse run right after the director
+  const names = {director, dive, hand, ...(doors && {door: doors.door}), ...(doors?.pearls && {pearls: doors.pearls}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song, kit} // dive, the listener's hand and pulse run right after the director
   const parts = []; let touch = null
   const compile = (o, root, lens, target) => { const before = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile({traverse: f => f(o), traverseVisible() {}}, lens, root); renderer.setRenderTarget(before) }
   const early = function* () { // the card starts on the first picture's shaders while the rest of the world is still being worked out here

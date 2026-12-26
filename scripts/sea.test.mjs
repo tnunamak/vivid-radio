@@ -120,7 +120,8 @@ test("a stored score becomes one row for each sixtieth of a second", {skip: !exi
 test("the openings a listener saw last survive on the device, and damage counts as none", async () => {
   const {seen} = await import("data:text/javascript," + encodeURIComponent(files["live.js"].replace(/^import .*$/m, "const createSea = null, SILENCE = null")))
   const store = (kept => ({getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v }, kept}))({})
-  assert.deepEqual(seen.read(store), []); seen.keep(store, [..."abcdefghij"]); assert.deepEqual(seen.read(store), [..."cdefghij"])
+  assert.deepEqual(seen.read(store), []); const many = Array.from({length: 30}, (_, i) => "rooms far " + i); seen.keep(store, many); assert.deepEqual(seen.read(store), many.slice(-24))
+  seen.keep(store, ["@20812", "*1 20800 20812 3 40|giant:39", ...many]); assert.deepEqual(seen.read(store), ["*1 20800 20812 3 40|giant:39", ...many.slice(-24)], "the journal stays first, and no day is written beside it")
   for (const bad of ["{", "7", '{"a":1}', "null"]) { store.kept[seen.key] = bad; assert.deepEqual(seen.read(store), []) }
   store.kept[seen.key] = '["rooms swim", 4, null]'; assert.deepEqual(seen.read(store), ["rooms swim"])
   seen.keep(store, undefined); assert.deepEqual(seen.read(store), ["rooms swim"]); assert.deepEqual(seen.read(null), []); seen.keep(null, ["x"])
@@ -264,7 +265,7 @@ test("a flight round the giant or the stair is planned after they have taken the
 const alone = name => import("data:text/javascript," + encodeURIComponent(files[name].replace(/^import .*$/m, "const THREE = null, openSea = null, SILENCE = null")))
 // The real director and the real hand, among a few round worlds, without a picture.
 async function flight({solid = []} = {}) {
-  const THREE = await import("three"), load = name => import("data:text/javascript," + encodeURIComponent(files[name].replace(/^import .*$/m, `import * as THREE from "${import.meta.resolve("three")}"`)))
+  const THREE = await import("three"), load = name => import("data:text/javascript," + encodeURIComponent(files[name].replace(/^import .*$/m, `import * as THREE from "${import.meta.resolve("three")}"; import {createAlmanac, openingsIn} from "${new URL("../public/sea/almanac.js", import.meta.url)}"`)))
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, .05, 220), u = {}; for (const k of ["uWave"]) u[k] = {value: new THREE.Vector4()}; u.uWaveFade = {value: 0}
   const water = {uniforms: u, cues: [], clear: (x, y, z) => solid.reduce((n, w) => Math.min(n, Math.hypot(x - w.x, y - w.y, z - w.z) - w.radius), 60), places: (x, y, z, r, out) => { out.length = 0; out.push(...solid); return out.length }}
   let n = 9; const random = () => (n = (n * 16807) % 2147483647) / 2147483647, frame = {t: 0, dt: 1 / 60, n: 0, life: .5, dial: .5, camera, lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
