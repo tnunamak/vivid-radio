@@ -1,7 +1,7 @@
 import * as T from "/vendor/three-160.module.js";
 import { R, HALF, WIDTH, CUP, front } from "./water.mjs";
 import { launch, shadow } from "./rules.mjs";
-import { shoal } from "./shoal.mjs";
+import { fry } from "./fry.mjs";
 
 function ocean() {
   const waves = Array.from({ length: 10 }, () => new T.Vector4());
@@ -12,11 +12,11 @@ function ocean() {
       uniform vec4 waves[10];
       uniform int count;
       varying vec3 p;
-      varying float foam;
+      varying vec2 foam;
       void main() {
         p = normalize(position);
         float h = 0.;
-        foam = 0.;
+        foam = vec2(0.);
         for (int i = 0; i < 10; i++) {
           if (i >= count) break;
           vec4 w = waves[i];
@@ -26,21 +26,23 @@ function ocean() {
           float x = (d - abs(w.z)) / ${WIDTH};
           float y = max(0., 1. - x*x);
           h += w.w * y*y*y;
-          if (y*y*y > abs(foam)) foam = sign(w.z) * y*y*y;
+          if (w.z < 0.) foam.y = max(foam.y, y*y*y);
+          else foam.x = max(foam.x, y*y*y);
         }
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p * (${R.toFixed(1)} - h), 1.);
       }`,
     fragmentShader: `
       varying vec3 p;
-      varying float foam;
+      varying vec2 foam;
       void main() {
         float lat = asin(clamp(p.y,-1.,1.)) * 5.;
         float line = 1. - smoothstep(.0, .045, abs(fract(lat) - .5));
         float rim = 1. - smoothstep(.002, .025, abs(p.z));
         vec3 c = mix(vec3(.06, .10, .15), vec3(.25, .37, .42), .5 + p.y*.45);
         c += line*.1 + rim*.27;
-        vec3 tint = foam < 0. ? vec3(1., .34, .24) : vec3(.68,.94,1.);
-        c = mix(c, tint, .37 * abs(foam) + .57 * smoothstep(.84, .99, abs(foam)));
+        vec3 tint = mix(vec3(.68,.94,1.), vec3(1., .34, .24), foam.y / max(.001, foam.x + foam.y));
+        float strength = max(foam.x, foam.y);
+        c = mix(c, tint, .37 * strength + .57 * smoothstep(.84, .99, strength));
         gl_FragColor = vec4(c, 1.);
       }`,
   });
@@ -88,7 +90,7 @@ function fishBody(red) {
 }
 
 function lens(camera, kind, x, y, aspect) {
-  const [z, track, tangent] = kind === "still" ? [28, 0, 1.5] : [23, .37, 1.82];
+  const [z, track, tangent] = kind === "still" ? [R * .875, 0, 1.5] : [R * .72, .37, 1.82];
   const r = track * Math.hypot(x, y);
   const tilt = .5 * (Math.atan((R + r) / z) - Math.atan((R - r) / z));
   const gain = track * (1 - z * Math.tan(tilt) / (r || 1));
@@ -101,16 +103,14 @@ function lens(camera, kind, x, y, aspect) {
 
 export function createView(canvas, params) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
-  const scene = new T.Scene(), camera = new T.PerspectiveCamera(75, 1, .1, 120);
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(75, 1, .1, 240);
   const sea = ocean(), fish = [fishBody(false), fishBody(true)], kind = params.get("lens");
   const dot = object(new T.SphereGeometry(.15, 6, 4), 0xa1daeb);
   const path = Array.from({ length: 33 }, () => dot.clone());
-  const patch = object(new T.SphereGeometry(1, 16, 12), 0xffbc32);
-  const after = object(new T.TorusGeometry(1, .08, 6, 36), 0xc5a974);
+  const school = fry();
   const mark = object(new T.TorusGeometry(1.68, .25, 6, 36), 0xf9ffff);
   const edge = object(new T.TorusGeometry(1.68, .48, 6, 36), 0x092237);
-  scene.add(sea.mesh, ...fish.map(b => b.body), ...path, patch, after, mark, edge);
-  patch.scale.set(4, 1.62, 1.2); after.scale.set(3.5, 1.4, 1);
+  scene.add(sea.mesh, ...fish.map(b => b.body), ...path, school.group, mark, edge);
   let x, y;
   function size() {
     renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
@@ -120,7 +120,7 @@ export function createView(canvas, params) {
   return {
     reset(s) { x = s.players[0].x; y = s.players[0].y; },
     tick(s) { x += (s.players[0].x - x) * .065; y += (s.players[0].y - y) * .065; },
-    draw(s) {
+    draw(s, time) {
       const f = s.players[0];
       lens(camera, kind, x, y, canvas.clientWidth / canvas.clientHeight);
       sea.draw(s);
@@ -128,11 +128,7 @@ export function createView(canvas, params) {
         model.body.visible = !!s.players[i];
         if (model.body.visible) model.draw(s.players[i]);
       }
-      for (const [i, blob] of [patch, after].entries()) {
-        const spot = shoal(s, i);
-        blob.position.set(spot.x, -spot.y, -1.2);
-        blob.rotation.z = spot.a;
-      }
+      school.draw(s, time);
       const aim = shadow(s);
       mark.position.set(aim.x, -aim.y, 1.08);
       edge.position.set(aim.x, -aim.y, .7);

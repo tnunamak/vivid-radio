@@ -24,7 +24,7 @@ export function start(seed = 1, { mode = "rival", level = 1 } = {}) {
   const dice = random(seed);
   const s = {
     seed, mode, level, tick: 0, players: [swimmer(0)], waves: [], events: [],
-    score: [0, 0], winner: null, over: false,
+    score: [0, 0], winner: null, over: false, gather: null,
   };
   if (mode !== "solo") s.players.push(swimmer(dice.pick([-1, 1]) * dice.in(.72, .97)));
   if (mode === "rival") s.mind = mind(seed, level);
@@ -102,7 +102,8 @@ function ride(s, f, i) {
 function fly(s, f, i) {
   if (f.hand) {
     const speed = Math.hypot(f.vx, f.vy);
-    const turn = (f.hand.dy * f.vx - f.hand.dx * f.vy) * K.wing * STEP / (speed * speed);
+    const spread = Math.hypot(f.hand.dx, f.hand.dy);
+    const turn = (f.hand.dy * f.vx - f.hand.dx * f.vy) * spread * K.wing * STEP / (speed * speed);
     const c = Math.cos(turn), b = Math.sin(turn), x = f.vx;
     f.vx = c * x - b * f.vy; f.vy = b * x + c * f.vy;
   }

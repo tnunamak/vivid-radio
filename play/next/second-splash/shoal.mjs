@@ -5,12 +5,13 @@ import { random, STEP, TAU } from "../../kit/run.mjs";
 import { R, point, water, wrap } from "./water.mjs";
 
 export const WIN = 5, REACH = 4.65;
+const FRY_SPEED = 78;
 
 function school(s, previous, n) {
   const dice = random(s.seed ^ Math.imul(n + 1, 0x3e742f8b));
   const side = dice.pick([-1, 1]);
   const span = n === 1 ? Math.PI - dice.in(.45, .8)
-    : dice() < .48 ? Math.PI - dice.in(.08, .74) : dice.in(.8, 2.28);
+    : dice() < .48 ? Math.PI - dice.in(.08, .74) : dice.in(1.12, 2.28);
   const a = previous ? wrap(previous.a + side * span) : Math.PI;
   return {
     n, a, phase: dice() * TAU, rate: dice.in(.54, 1.21),
@@ -31,6 +32,16 @@ export function shoal(s, index = 0, tick = s.tick) {
   return { ...point(u, R - depth - water(s, u, tick).height), a: u, n };
 }
 
+// A school cannot scatter again on the next tick. Its gold runs under
+// the water to the next shoal. A fast crossing can overtake the fry.
+export function migration(s, goal = shoal(s)) {
+  if (!s.gather) return null;
+  const { a, tick, side } = s.gather, shortest = wrap(goal.a - a);
+  const turn = side * shortest < 0 ? shortest + side * TAU : shortest;
+  const travelled = FRY_SPEED * STEP * (s.tick - tick);
+  return { a, turn, part: Math.min(1, travelled / (R * Math.abs(turn))) };
+}
+
 // First crossing of the school, even when both noses enter on this tick.
 // The hand that happens to run first has no priority.
 function crossing(body, before, after) {
@@ -46,10 +57,18 @@ function crossing(body, before, after) {
 
 export function scatter(s, before) {
   const after = shoal(s);
+  if (s.gather) {
+    if (migration(s, after).part < 1) return;
+    s.gather = null;
+  }
   const a = crossing(s.players[0], before, after);
   const b = s.players[1] ? crossing(s.players[1], before, after) : Infinity;
   if (a === Infinity && b === Infinity) return;
-  const who = a === b ? null : a < b ? 0 : 1;
+  // If the school arrived between two waiting fish, the closest nose
+  // gets it. A dead heat scatters it without scoring.
+  const range = f => Math.hypot(f.x - after.x, f.y - after.y);
+  const lead = a === b ? range(s.players[0]) - range(s.players[1]) : a - b;
+  const who = lead === 0 ? null : lead < 0 ? 0 : 1;
   s.events.push({ kind: "scatter", who, ...after });
   if (who !== null) {
     s.score[who]++;
@@ -60,4 +79,5 @@ export function scatter(s, before) {
   }
   const next = s.grounds[1];
   s.grounds = [next, school(s, next, next.n + 1)];
+  s.gather = { a: after.a, tick: s.tick, side: Math.sign(wrap(shoal(s).a - after.a)) };
 }

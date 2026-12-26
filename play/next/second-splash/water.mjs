@@ -4,7 +4,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { clamp, STEP, TAU } from "../../kit/run.mjs";
 
-export const R = 32, HALF = Math.PI * R, C = 60, WIDTH = 6.5;
+export const R = 40, HALF = Math.PI * R, C = 60, WIDTH = 6.5;
 export const CUP = 8;
 export const LIFE = Math.ceil((HALF + WIDTH) / (C * STEP));
 export const wrap = a => a - TAU * Math.floor((a + Math.PI) / TAU);

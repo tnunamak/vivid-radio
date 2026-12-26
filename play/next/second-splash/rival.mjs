@@ -32,7 +32,10 @@ function read(s, side, mind) {
   const flight = 2 * R * Math.sin(.5 * span) / speed;
   const dice = random(s.seed + Math.imul(f.launches + 7, 0x4b158e7f));
   const aim = shoal(s, goal, s.tick + mind.delay + flight * mind.lead / STEP);
-  return { tick: s.tick + mind.delay, n: aim.n, a: aim.a + dice.in(-mind.miss, mind.miss) * 2 };
+  // A long-range misread mustn't remain a permanent blind spot once
+  // red can see the individual fry and steer through them.
+  const error = dice.in(-mind.miss, mind.miss) * 2 * clamp((span - .21) / .67, 0, 1);
+  return { tick: s.tick + mind.delay, n: aim.n, a: aim.a + error };
 }
 
 const hand = (offset, a, down) => ({
@@ -55,7 +58,7 @@ export function rival(s, side, k) {
   if (!f.hand) return hand(0, 0, true);
   const delta = wrap(b.choice.a - f.a), near = Math.abs(delta) < .8;
   const target = .5 * (Math.PI * Math.sign(delta) - delta);
-  const wanted = near ? Math.sign(delta) : clamp((target - f.lean - f.bank) / k.maxBank, -1, 1);
+  const wanted = near ? clamp(delta * 3.6, -1, 1) : clamp((target - f.lean - f.bank) / k.maxBank, -1, 1);
   const offset = wanted * k.reach + 3 * Math.sign(wanted);
   b.aim += clamp(offset - b.aim, -3.3, 3.3);
   const ready = s.tick - f.since > b.pause + (f.launches ? 0 : 54);

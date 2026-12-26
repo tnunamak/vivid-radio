@@ -4,7 +4,8 @@ import { mark } from "../../kit/session.mjs";
 import { STEP } from "../../kit/run.mjs";
 import { rulesOf, look } from "../games.mjs";
 import { K, start, step, shadow } from "./rules.mjs";
-import { C, HALF, LIFE, R, water } from "./water.mjs";
+import { C, HALF, LIFE, R, water, wrap } from "./water.mjs";
+import { migration, shoal } from "./shoal.mjs";
 
 const press = (dx = 0, down = true) => ({ x: 200 + dx, y: 500, down });
 
@@ -26,11 +27,13 @@ test("the circle closes at the opposite pole, from every takeoff", () => {
 // equator. Ease off before contact. No sideways input on the way out.
 function bank(dx, delay, flat = false) {
   const s = start(7, { mode: "solo" }), f = s.players[0], first = 2 + Math.round(HALF / 2 / C / STEP) + delay;
+  const arrivalTime = 2 + Math.round(2 * (R - K.depth) / K.speed / STEP);
+  const release = 2 + Math.round(HALF / C / STEP) + 2;
   let arrival, leap;
   const log = [];
-  for (let i = 0; i < 510; i++) {
-    const turn = dx * Math.max(0, Math.min(1, (i - first) / 15, (181 - i) / 14));
-    const hand = i < 2 ? press(0, !i) : i >= first && i <= 204 ? press(turn, i !== 204) : null;
+  for (let i = 0; i < 620; i++) {
+    const turn = dx * Math.max(0, Math.min(1, (i - first) / 15, (arrivalTime - 8 - i) / 14));
+    const hand = i < 2 ? press(0, !i) : i >= first && i <= release ? press(turn, i !== release) : null;
     if (hand) log.push([i, !hand.down ? "u" : i === first || !i ? "d" : "m", hand.x, hand.y]);
     if (flat) s.waves.length = 0;
     for (const e of step(s, hand)) {
@@ -48,7 +51,7 @@ test("beat the wave, then take either shoulder to reach a different patch", () =
   assert.ok(straight.leap.speed > K.speed * 1.6 && Math.abs(straight.f.x) < .01);
   for (const lag of [24, 30, 36]) for (const side of [-1, 1]) {
     const run = bank(side * 48, lag), still = bank(side * 48, lag, true);
-    assert.ok(Math.abs(run.f.x + 20 * side) < 5 && run.f.y > 16, run.f.x);
+    assert.ok(Math.abs(run.f.x + .625 * R * side) < 5 && run.f.y > R * .5, run.f.x);
     assert.ok(Math.abs(still.f.x) < 4);
     assert.ok(run.s.tick + 55 < still.s.tick);
   }
@@ -69,13 +72,13 @@ test("the shadow forecasts actual contact without changing the match", () => {
 
 test("lifting on each frame of the rising bank takes you where the shadow said", () => {
   const s = start(7, { mode: "solo" });
-  const actions = new Map([[0, press()], [1, press(0, false)], [120, press()], [149, press(35)], [180, press()]]);
-  for (let i = 0; i < 203; i++) {
+  const actions = new Map([[0, press()], [1, press(0, false)], [156, press()], [177, press(50)], [218, press()]]);
+  for (let i = 0; i < 254; i++) {
     step(s, actions.get(i));
-    if (i < 190) continue;
+    if (i < 238) continue;
     const copy = structuredClone(s), f = copy.players[0], aim = shadow(s);
     step(copy, press(0, false));
-    while (!f.wet && copy.tick < 500) step(copy);
+    while (!f.wet && copy.tick < 600) step(copy);
     assert.deepEqual([aim.tick, aim.x, aim.y], [copy.tick, f.x, f.y]);
   }
 });
@@ -92,7 +95,7 @@ test("a held rival can ride the same rising face", () => {
   f.a = Math.PI;
   step(s, press(), press());
   step(s, press(0, false));
-  for (let i = 2; i < 203; i++) step(s);
+  for (let i = 2; i < 254; i++) step(s);
   const leap = step(s, null, press(0, false)).find(e => e.kind === "leap" && e.who === 1);
   assert.equal(leap.from, 0);
   assert.ok(leap.speed > 65);
@@ -111,4 +114,37 @@ test("different draws make different routes, and an idle player can lose", () =>
     assert.equal(mark(s), end);
   }
   assert.ok(draws.size >= 4);
+});
+
+test("red can correct a bad first read when the school is close", () => {
+  const s = start(1363);
+  for (let i = 0; i < 120 * 40 && !s.over; i++) step(s, i ? null : press());
+  assert.equal(s.winner, 1);
+});
+
+test("the scattered school has to reach the next feeding ground before another point", () => {
+  const s = start(431, { mode: "versus" });
+  for (const [i, f] of s.players.entries()) {
+    const p = shoal(s, i);
+    Object.assign(f, { a: p.a, x: p.x, y: p.y });
+  }
+  step(s, press(), press());
+  assert.deepEqual(s.score, [1, 0]);
+  for (let t = 0; t < 45; t++) step(s);
+  assert.deepEqual(s.score, [1, 0]);
+});
+
+test("a tide carrying the destination past the opposite pole doesn't flip the migrating fry", () => {
+  const s = start(3, { mode: "solo" });
+  s.gather = { a: 0, tick: 0, side: 1 };
+  let previous = 0;
+  for (let i = 1; i < 180; i++) {
+    s.tick = i;
+    const goal = { a: wrap(Math.PI + (i - 72) * .001) };
+    const { a, turn, part } = migration(s, goal);
+    const now = a + turn * part;
+    assert.ok(now >= previous && now - previous < .017, previous + " to " + now);
+    previous = now;
+  }
+  assert.ok(previous > 2.8);
 });
