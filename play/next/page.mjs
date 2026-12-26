@@ -20,7 +20,7 @@ const desk = createDesk({ keep }), page = () => frame?.contentWindow?.playing;
 // under the finger. A click by key or by a screen reader has no lift before it. A finger that scrolls
 // the names is cancelled and never lifts here, and one that only stops them opens nothing.
 let lifted = -Infinity, owed = false, moved = -Infinity, pressed = null;
-nav.addEventListener("scroll", e => { moved = e.timeStamp; });
+nav.addEventListener("scroll", () => { moved = performance.now(); }); // When it is heard of. On a busy phone it happened long before.
 addEventListener("pointerdown", () => { owed = false; }, true);
 function press(button, act) {
   button.addEventListener("pointerdown", e => { pressed = e.isPrimary && !e.button && !(nav.contains(button) && e.timeStamp - moved < 120) ? button : null; });
