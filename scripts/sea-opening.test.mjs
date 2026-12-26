@@ -171,7 +171,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || fault === "clip" || fault === "tv")) continue
     const which = Number(rebuild), label = fault + (rebuild ? " on rebuild" : " at opening")
     const failures = [], draws = [], disposed = [], noop = () => {}
-    let turn, programs, firstCount, idle, fallback = 0, now = 0, lost = false
+    let turn, programs, firstCount, idle, resize, resume, fallback = 0, now = 0, lost = false
     const old = {replaceWith(next) { assert.equal(this, shown, label); shown = next }}
     let shown = old
     const lose = () => shown.dispatchEvent(new Event("webglcontextlost"))
@@ -193,9 +193,11 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
       programs = n === which && ["reset", "empty", "shader"].includes(fault) ? [{program: {}, isReady: () => true}] : []
       const pace = createPace()
       return {renderer: {getContext: () => gl, info: {programs}}, frame: {t: 0}, water: {}, pace: rebuild ? {tick: noop, card: 90} : pace,
+        resize(width, height) { Object.assign(canvas, {width, height}) },
         spare(ms, card, loading) { if (!loading) firstCount ??= now; return rebuild ? quality === "strong" : pace.picture(ms, 10, loading) },
         draw() {
           draws[n]++
+          if (fault === "tv" && draws[n] === 1) { window.innerWidth = 800; window.innerHeight = 1100 }
           if (n !== which) return
           if (fault === "first" && draws[n] === 1 || fault === "second" && draws[n] === 2) throw Error(label)
           if (fault === "after" && draws[n] === 2) lost = true
@@ -203,6 +205,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
         async begin(row, breathe, present) {
           if (n === which && fault === "before") throw Error(label)
           await present?.()
+          if (fault === "tv") await new Promise(done => { resume = done })
         }, shift: noop, async rest(breathe, settled) {
           // The queue can report settled while the remaining jobs await a hidden page.
           settled(); if (drain) await new Promise(noop)
@@ -211,15 +214,21 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     const window = {console, document: {querySelector: () => null, body: {appendChild: noop, classList: {contains: () => false}}, createElement: element, addEventListener: noop},
       innerWidth: 1100, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({matches: false}),
       location: {search: ""}, navigator: {}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {},
-      localStorage: {getItem: () => "1"}, addEventListener: noop, createWorldClock: () => ({reset: noop, advance: () => ({steps: 1, elapsed: interval})}),
+      localStorage: {getItem: () => "1"}, addEventListener(name, f) { if (name === "resize") resize = f }, createWorldClock: () => ({reset: noop, advance: () => ({steps: 1, elapsed: interval})}),
       requestAnimationFrame(f) { turn = f; return 1 }, cancelAnimationFrame: noop,
-      setTimeout(f, ms) { if (!ms || ms === 60 || ms === 50) queueMicrotask(f) }, clearTimeout: noop}
+      setTimeout(f, ms) { if (!ms || ms === 60 || ms === 50 || ms === 250) queueMicrotask(f) }, clearTimeout: noop}
     window.window = window
     const mount = runInNewContext(live + "\nmountSea", window)
     const audio = element()
     const ready = mount({audio, $: id => id === "abyss" ? old : element()}, {}, () => fallback++, {failed: loss => failures.push(!!loss)})
     if (fault === "tv") {
       await ready
+      assert.deepEqual([shown.width, shown.height], [800, 1100], "turned while the first draw was on the card")
+      window.innerWidth = 1100; window.innerHeight = 800; resize()
+      await new Promise(setImmediate)
+      turn(17)
+      assert.deepEqual([shown.width, shown.height], [1100, 800], "turned again before the scenery arrived")
+      resume()
       window.document.hidden = false
       audio.paused = true
       assert.equal(idle(), false, "the welcome is in sight before Listen")

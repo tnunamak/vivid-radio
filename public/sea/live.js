@@ -168,6 +168,7 @@ export function listenToHands(page, {over, hand, pad = () => false, tap = () => 
   }
   page.addEventListener("pointerdown", e => {
     const ring = fly && swimmer === null && pad(e); if (e.button || !ring && !over(e)) return
+    hand()?.touch?.()
     if (ring) e.preventDefault?.()
     const at = {x: e.clientX, y: e.clientY}; down.set(e.pointerId, at)
     if (ring) { swim(e.pointerId, at, e.pointerType); return }
@@ -201,6 +202,7 @@ export function listenToHands(page, {over, hand, pad = () => false, tap = () => 
   page.addEventListener("keydown", e => {
     const known = WAYS[e.code] || e.code === "KeyW" || e.code === "KeyR" || /^Shift/.test(e.code)
     if (!known || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.target !== page.document.body && e.target?.id !== "playBtn" || !hand()) return
+    hand().touch?.()
     if (e.code === "KeyR") { hand().home(); used("home"); return }
     if (!/^Shift/.test(e.code)) { e.preventDefault(); if (!e.repeat && (e.code !== "KeyW" || swims())) used(e.code === "KeyW" ? "swim" : "look") }
     keys.add(e.code); press()
@@ -313,6 +315,11 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), k = Math.min(devicePixelRatio || 1, Math.sqrt((weak ? 700000 : 1500000) * scale / (w * h)))
     return [Math.round(w * k / 2) * 2, Math.round(h * k / 2) * 2]
   }
+  const fitCanvas = (sea, target) => {
+    const [w, h] = measure()
+    if (w !== target.width || h !== target.height) sea.resize(w, h)
+    cut = false
+  }
   // The attached canvas belongs to the page as soon as it replaces its
   // predecessor. The build keeps its renderer until the second draw succeeds.
   function showCanvas(next) {
@@ -342,6 +349,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
         if (made.renderer.getContext().isContextLost()) { dropped(); throw Error("The graphics card dropped the picture") }
       }
       check(); made.draw(); await breathe(); check()
+      fitCanvas(made, next) // the phone can turn while the first picture is being prepared
       next.id = "abyss"; showCanvas(next)
       made.draw(); check() // a canvas that joins the page starts empty
       next.addEventListener("webglcontextlost", event => { if (next !== canvas) return; event.preventDefault(); dropped(); stop() })
@@ -462,8 +470,8 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       moving += performance.now() - began; walked += steps
       if (fresh) { fresh = false; remember() }
     }
-    if (owed && pictures.size < 2 && (!cut || arriving || !pictures.size)) { // two pictures may wait on the card, never three
-      const began = performance.now(); if (cut && !arriving) { cut = false; const [w, h] = measure(); if (w !== canvas.width || h !== canvas.height) world.resize(w, h) }
+    if (owed && pictures.size < 2 && (!cut || !pictures.size)) { // two pictures may wait on the card, never three
+      const began = performance.now(); if (cut) fitCanvas(world, canvas)
       if (world.water.kit) for (const guest of world.water.kit.guests) if (guest.pour || guest.state === "making") report.work("guest", guest.pour ? "pour" : "making")
       world.draw()
       if (window.drawJamFilm) window.drawJamFilm(canvas) // after the grade, before the drawing buffer is discarded

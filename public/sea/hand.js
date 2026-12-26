@@ -12,15 +12,18 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = x => (x = clamp
 export function createHand() {
   const look = {yaw: 0, pitch: 0}, coast = {yaw: 0, pitch: 0}, stick = {x: 0, y: 0}; let held = false, taken = false, fresh = false, swims = false, swum = false, quick = false, thrust = 0, idle = 0, want = WIDE, wide = WIDE
   const over = () => Math.cos(look.pitch) < 0 ? -1 : 1 // upside down, left is still left on the screen
-  const take = () => { idle = 0; if (!taken) { taken = fresh = true; swum = false; look.yaw = look.pitch = coast.yaw = coast.pitch = 0 } }
+  let touched = false
+  const touch = () => { touched = true }
+  const take = () => { touch(); idle = 0; if (!taken) { taken = fresh = true; swum = false; look.yaw = look.pitch = coast.yaw = coast.pitch = 0 } }
   return {
+    touch, get touched() { return touched },
     look, get held() { return held }, get taken() { return taken }, get swims() { return swims }, get swum() { return swum }, get thrust() { return thrust }, get wide() { return wide },
     /** Once after each taking: the view the lens had then. What the finger did meanwhile is added to it. */
     from(yaw, pitch) { if (!fresh) return false; fresh = false; look.yaw += yaw; look.pitch += pitch; return true },
     hold() { held = true; take(); coast.yaw = coast.pitch = 0 },
     /** The view goes where the finger goes, at once: whatever is smoothed here is felt as a pull. */
     move(turn, tilt) { take(); look.yaw += turn * over(); look.pitch -= tilt },
-    zoom(times) { if (!(times > 0 && times < 1e6)) return; idle = 0; want = clamp(want + Math.log(times), -2, 2.4) },
+    zoom(times) { if (!(times > 0 && times < 1e6)) return; touch(); idle = 0; want = clamp(want + Math.log(times), -2, 2.4) },
     /** @param {number} turn @param {number} tilt how fast the finger was going, in radians a second: a flick glides on a little */
     release(turn = 0, tilt = 0) { if (!held) return; held = false; idle = 0; coast.yaw = clamp(turn, -5, 5) * over(); coast.pitch = -clamp(tilt, -4, 4) },
     /** Swim where the lens looks. x to the right and y up steer it, -1..1. Null: the lead rests where it is. */
@@ -38,7 +41,7 @@ export function createHand() {
   }
 }
 
-export function create({camera, water}) {
+export function create({camera, water, reduced}) {
   const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), hand = createHand(), angles = new THREE.Euler(0, 0, 0, "YXZ")
   // own = the listener's lens. rel = where the lead stands in its picture, as a direction. at = what it holds on to: the lead, without its strokes
   const own = {p: V(), q: Q(), rel: V(), at: V(), v: V(), far: 6, zoom: 0, roll: 0}, shown = {p: V(), q: Q()}, dir = V(), to = V(), turn = Q(), none = Q(), pilot = {taken: false, swims: false, swum: false, thrust: 0, q: own.q}
@@ -64,9 +67,12 @@ export function create({camera, water}) {
       // Like a turn by hand, this leaves the director's flight intact.
       if (frame.greeting) {
         const weight = 1 - smooth((frame.t - .45) / 2)
-        if (!weight || hand.taken) frame.greeting = false
+        if (!weight || reduced || hand.touched) frame.greeting = false
         else {
           camera.position.lerp(to.set(0, 0, 26.1).applyQuaternion(camera.quaternion).add(P), weight)
+          // The blended line can meet a rock even if both endpoints are clear.
+          const reach = to.subVectors(camera.position, P).length(), safe = free(P, to.normalize(), reach)
+          if (safe < reach) camera.position.copy(P).addScaledVector(to, safe)
           turn.setFromUnitVectors(frame.lead.forward, to.set(-.45, .82, .35).normalize().applyQuaternion(camera.quaternion))
           frame.lead.forward.applyQuaternion(turn.slerp(none.identity(), 1 - weight))
         }
