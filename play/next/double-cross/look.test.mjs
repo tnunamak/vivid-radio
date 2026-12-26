@@ -6,7 +6,8 @@ import test from "node:test";
 import { W, H, random } from "../../kit/run.mjs";
 import { N, start, step } from "./rules.mjs";
 import { offer } from "./wake.mjs";
-import { createScene, lampX } from "./scene.mjs";
+import { SLOW, createPace } from "./pace.mjs";
+import { WAY, createScene, lampX } from "./scene.mjs";
 import { draw } from "./water.mjs";
 
 const nothing = () => {};
@@ -98,4 +99,28 @@ test("every point to win has its lamp, inside the picture and on its own side", 
     assert.ok(lampX(0, i) > 8 && lampX(0, i) < W / 2 - 10);
     assert.ok(lampX(1, i) < W - 8 && lampX(1, i) > W / 2 + 10);
   }
+});
+
+test("the finger's hint lies clear of every little fish and of the first loop", () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const scene = createScene({ getContext: () => card().gl, width: W, height: H }, pencil()), s = start(seed);
+    scene.ready();
+    scene.draw(s, { clock: 0, tails: [0, 0], started: false, calm: false, near: -1, spines: s.needles.map(n => Array(7).fill(n.angle)), effects: [], hints: [] }, 0);
+    const { x, y } = scene.spot, [ox, oy] = N.opening;
+    for (const f of s.fish) assert.ok(Math.hypot(Math.max(x - f.x, 0, f.x - x - WAY), f.y - y) > 20, `seed ${seed}`);
+    assert.ok(y - oy > N.radius + 12 && y < N.bottom && x > N.left && x + WAY < N.right, `seed ${seed}`);
+  }
+});
+
+test("only a phone that is busy drawing gets fewer dots, not one that shows thirty pictures a second", () => {
+  const dropped = (gap, busy) => {
+    const pace = createPace();
+    for (let t = 0, i = 0; t < 30; t += gap, i++) { if (pace.note(gap)) pace.answer(!busy(i)); if (pace.drop()) return t; }
+    return null;
+  };
+  assert.equal(dropped(1 / 60, () => true), null, "a quick phone");
+  assert.equal(dropped(1 / 30, () => false), null, "a phone that saves its battery");
+  assert.equal(dropped(1 / 30, i => i % 3 === 0), null, "a hiccup now and then");
+  assert.ok(dropped(1 / 30, () => true) < 3, "a phone that can't keep up");
+  assert.ok(SLOW > 1 / 60);
 });

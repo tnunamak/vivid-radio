@@ -147,7 +147,8 @@ function frame(now) {
     if (started && !s.over) tick();
     owed -= STEP;
   }
-  if (effects.length) effects = effects.filter(e => clock - e.at < 1.45 || s.over && (e.kind === "end" || e.finish));
+  const stays = e => clock - e.at < 1.45 || s.over && (e.kind === "end" || e.finish);
+  if (effects.length && !effects.every(stays)) effects = effects.filter(stays);
   for (const e of effects) if (e.catch?.length && e.sounded < Math.min(6, e.catch.length) && clock - e.at >= .12 + .065 * e.sounded) {
     sound.place(e.x / 200 - 1);
     sound.play("drop", (e.side ? 2 : 7) + e.sounded++, .15);
