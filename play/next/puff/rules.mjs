@@ -16,7 +16,7 @@
 // Changed after trying it:
 // - A puff reaches 56 and not 80. The wide ring forgave a bad brake and hid when to press.
 // - A puff first stems the speed of what is coming at it, then pushes. With the push alone, a
-//   puff in good time only slowed the shot, while it still blew the owner's pearl away.
+//   puff in good time only slowed the shot. Only contact can move the pearl.
 import { Math } from "../../kit/maths.mjs";
 import { STEP, random, tenth } from "../../kit/run.mjs";
 export { STEP };
@@ -95,7 +95,7 @@ export function flow(list, dt, told) {
 export const push = (d, r) => { if (d >= N.RING) return 0; const t = Math.min(1, (N.RING - d) / (N.RING - N.FISH - r)); return N.KICK * t * (1 + N.FIRM * (1 - t)); };
 // The fish that puff stop first; then all kicks are measured from the same places.
 export function blow(s, sides) {
-  const out = sides.map(side => breath(s, side)).filter(Boolean), all = [s.pearl, ...s.fish], kicks = [], came = new Set(s.fish.filter(b => out.some(f => f !== b && (b.x - f.x) * (b.vx - f.vx) + (b.y - f.y) * (b.vy - f.vy) < 0)));
+  const out = sides.map(side => breath(s, side)).filter(Boolean), all = s.fish, kicks = [], came = new Set(all.filter(b => out.some(f => f !== b && (b.x - f.x) * (b.vx - f.vx) + (b.y - f.y) * (b.vy - f.vy) < 0)));
   for (const f of out) for (const b of all) {
     if (b === f) continue; const x = b.x - f.x, y = b.y - f.y, d = Math.hypot(x, y), k = push(d, b.r); if (!k) continue; const nx = d ? x / d : 0, ny = d ? y / d : -1, coming = out.includes(b) ? 0 : Math.max(0, -(b.vx * nx + b.vy * ny)), total = k + coming * N.STEM; kicks.push([b, nx * total, ny * total]);
   }
