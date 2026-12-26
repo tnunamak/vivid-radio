@@ -75,6 +75,9 @@ function point(letter, event) {
 function begin(id) {
   if (lost || asleep) return false;
   ready();
+  // A hand still steering at the finish must not wipe the result away.
+  // Once the picture rests there is no more to see.
+  if (game.s.over && ending < 1.2 && !still) return false;
   if (game.s.over) reset(drawSeed());
   if (owner !== null || game.s.over) return false;
   owner = id;

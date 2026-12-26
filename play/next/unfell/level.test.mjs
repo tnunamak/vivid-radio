@@ -39,6 +39,7 @@ test("a private win cannot raise the level of the next recorded match", async ()
   land(page, 0);
   assert.equal(keep.get("level:unfell"), 2);
   assert.equal(keep.get("apart:level:unfell"), 5);
+  for (let i = 0; i < 50; i++) page.frame();
   page.down(280);
   assert.equal(page.playing.s.level, 2);
   page.again();
