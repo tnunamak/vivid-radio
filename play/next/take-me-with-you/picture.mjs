@@ -62,14 +62,15 @@ export function picture(gl, calm = false) {
     for (const d of people) aim(s, d, d === a ? b : a, d === a ? people[s.other] : null);
     const crowd = 1 - smooth(0, .52, v.bow);
     const print = engraving(g, s, v, a.m, time);
+    const hush = Math.max(print, smooth(14, 20, s.rival.sea.bodies[0].y), .74);
     for (let i = people.length - 1; i > 0; i--) {
       const d = people[i];
       if (i === s.focus || i === s.other || d.p.x < -116 || d.p.x > w + 116 || d.p.y < -116 || d.p.y > h + 116) continue;
       if (!crowd) continue;
       const space = q => Math.hypot(q.p.x - d.p.x, q.p.y - d.p.y) / (q.k + d.k);
       const clear = smooth(.17, .94, Math.min(space(a), b ? space(b) : 2));
-      const eclipse = print ? smooth(.86, 1.34, Math.hypot(d.p.x - v.moon.x, d.p.y - v.moon.y) / v.moon.r) : 1;
-      g.alpha(crowd * (1 - print * (1 - eclipse)) * (.13 + clear * (.48 + .08 * d.m.early)));
+      const eclipse = smooth(.96, 1.43, Math.hypot(d.p.x - v.moon.x, d.p.y - v.moon.y) / v.moon.r);
+      g.alpha(crowd * (1 - hush * (1 - eclipse)) * (.13 + clear * (.48 + .08 * d.m.early)));
       paintDiver(g, d, time, !s.awake);
     }
     if (!beaten) rival.draw(g, s, v, time);

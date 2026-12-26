@@ -9,13 +9,13 @@ import { K, wrap } from "./rules.mjs";
 // share one scale over the whole reach of their arms.
 export function distance(q, v, bow) {
   const p = q.bodies[0], { w, h, moon } = v;
-  const rise = smooth(0, K.moon, p.y), join = smooth(12, K.moon, p.y);
+  const rise = p.y / K.moon, join = smooth(12, K.moon, p.y);
   const far = Math.min(24, .032 * h), k = mix(far, v.scale, bow);
   const lane = w / 2 - Math.min(126, w * .304) + .74 * far * Math.sin(p.x * 2 * Math.PI / K.width);
   const home = clamp(moon.x + wrap(p.x - q.moon) * far * .54, 38, w - 38);
   const x = mix(lane, home, join);
-  const horizon = h * (.329 + v.sky * .23);
-  const y = mix(horizon, moon.y + far * .57 * (K.moon - p.y), rise);
+  const horizon = Math.max(h * (.356 + v.sky * .25), moon.y + .13 * h);
+  const y = clamp(mix(horizon, moon.y, rise), 29, h - 91);
   function project(u, a) {
     const dx = wrap(u - p.x), dy = p.y - a;
     const z = 1 / (1 + Math.max(0, Math.hypot(dx, dy) - K.arm) * .19);

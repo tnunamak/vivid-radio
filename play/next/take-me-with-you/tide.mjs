@@ -127,7 +127,7 @@ export function swells(view, t, phase, pulse, pan) {
   const height = size * (1 - sky * .22 + bow * .37);
   const current = Math.cos(phase * 2 - .67), wind = Math.sin(phase + .3);
   const near = {
-    form: [w * .052 + drift, base, size * (.948 + .085 * current), height * (1 + breathe + wind * .127)],
+    form: [w * .052 + drift - bow * size * .197, base, size * (.948 + .085 * current), height * (1 + breathe + wind * .127)],
     flow: [t, phase, pulse, 0],
   };
   const far = {

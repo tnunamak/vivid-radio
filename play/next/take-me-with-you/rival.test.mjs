@@ -8,6 +8,23 @@ import { crossings } from "./rival.mjs";
 import { inMoon, ocean, start, step } from "./rules.mjs";
 
 const tap = [["d", 165, 450], ["u", 165, 450]];
+test("every metre Gold climbs takes the pair up the picture and closer to the same moon", () => {
+  const s = start(1), q = s.rival.sea, gold = q.bodies[0];
+  for (const height of [2.6, 11, 20]) {
+    s.bodies[0].y = height;
+    const v = lens(s, 400, 731);
+    let last = v.h;
+    gold.x = q.moon;
+    for (let y = 0; y <= 24; y++) {
+      gold.y = y;
+      const p = distance(q, v, 0).project(gold.x, y);
+      assert.ok(p.y < last);
+      last = p.y;
+    }
+    assert.ok(Math.abs(last - v.moon.y) < 1e-8);
+  }
+});
+
 test("both gold divers are in the sky before the first touch, and wait for me", () => {
   for (const [w, h] of [[400, 600], [400, 731], [400, 890], [1040, 600]]) {
     const s = start(85), q = s.rival.sea, v = lens(s, w, h), side = distance(q, v, 0);
