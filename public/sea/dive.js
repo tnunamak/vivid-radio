@@ -13,6 +13,7 @@
 // The skin of the speck is pierced exactly at the largest of water.cues. It hangs for a breath before each skin, then drops.
 // water.dive.next = seconds of frame.t when that will be, or null.
 // water.leap = {count, x, y, z}: the director moves the lead there when count changes. Pure from the seed, so the place can be found again.
+import {firstView} from "./cues.js"
 import {createInside} from "./dive-places.js"
 import {createDiveDepth, createLens, FULL_VIEW, VISIBLE_WINDOW} from "./dive-eye.js"
 
@@ -51,8 +52,8 @@ export function create(ctx) {
 
   // The score can name a release before the first picture. The lens, cells
   // and dust can show at once. Forest and storm first appear during the fall.
-  let waiting = false
-  const approach = ctx.prepare?.([lens.pass, ...inside.approach], () => waiting ? 0 : dive.next === null ? 24 : 1)
+  const first = firstView()
+  const approach = ctx.prepare?.([lens.pass, ...inside.approach], () => first.cue ? 0 : dive.next === null ? 24 : 1)
   const ready = ctx.prepare?.(object, () => !approach() ? Infinity : dive.active ? 0 : dive.next === null ? 24 : 1)
   const aim = (eye, at, out) => out.setFromRotationMatrix(m4.lookAt(eye, at, up))
   function begin(frame) {
@@ -74,16 +75,18 @@ export function create(ctx) {
     was = m.release
     if (!dive.active) {
       // The song's plan names its releases before the first note: take the first of the largest, and a second if it is great and a minute away.
-      if (cues !== water.cues) { waiting = false; songAt = cues ? t : 0; cues = water.cues; chosen = null } // another song: choose again
+      if (cues !== water.cues) { first.clear(); songAt = cues ? t : 0; cues = water.cues; chosen = null } // another song: choose again
       tempo = mix(.80, 1.05, frame.dial ?? .5)
       // Keep the releases themselves. A pause or seek moves their times in place,
       // and the director reads the next one before this part takes its step.
       if (!chosen && cues?.length) { chosen = []; const open = cues.filter(c => c.t > songAt + 14), top = Math.max(...open.map(c => c.size)), first = open.find(c => c.size > top - .06); for (const c of [first, ...open.sort((a, b) => b.size - a.size)]) if (c && chosen.length < 2 && (!chosen.length || c.size > .8) && chosen.every(x => Math.abs(x.t - c.t) > 60)) chosen.push(c); chosen.sort((a, b) => a.t - b.t) }
-      while (chosen?.length && chosen[0].t < t - .1) chosen.shift()
+      while (chosen?.length && chosen[0] !== first.cue && chosen[0].t < t - .1) chosen.shift()
       const far = Math.log(SPECK * STAND / Math.max(1, camera.position.distanceTo(lead_.copy(lead.position)) - .6)), free = !((water.free ?? 0) > .02 || water.looks) // worlds that meet do not stop it: it falls from among them
-      const great = TEST.at !== null ? t >= TEST.at && dive.count === 0 : water.cues?.length ? dive.next !== null && dive.next - t < 9 && dive.next - t <= fallTime(far, tempo) : release && (planned?.size ?? promised) > .78 && t - last > 55 && t > 12
-      if (!free) waiting = false
-      else if (great || waiting) { waiting = approach?.() === false; if (!waiting) begin(frame) }
+      const scored = TEST.at === null && cues?.length
+      const signal = TEST.at !== null ? t >= TEST.at && dive.count === 0 : !scored && release && (planned?.size ?? promised) > .78 && t - last > 55 && t > 12
+      const cue = first.cue ?? (scored ? chosen[0] : signal ? {t} : null)
+      if (!free || !cue || cue.t - t >= 9) first.clear()
+      else if (first.start(cue, t, scored ? fallTime(far, tempo) : 0, approach) !== null) begin(frame)
     }
     if (colour) { // the new place has its own medium. It gives way to the song's choice over half a minute
       colourAge += dt; const k = 1 - smooth(18, 48, colourAge), M = water.medium

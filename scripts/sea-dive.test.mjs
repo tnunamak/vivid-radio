@@ -5,6 +5,8 @@ import {registerHooks} from "node:module"
 const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
 const THREE = await import("three"), {create} = await import("../public/sea/dive.js")
 const {create: song} = await import("../public/sea/song.js"), {createPlane} = await import("../public/sea/geometry-plane.js")
+const {create: director} = await import("../public/sea/director.js"), {create: portal} = await import("../public/sea/portal.js")
+const {createWater} = await import("../public/sea/water.js"), {createPost} = await import("../public/sea/post.js"), {createHelper} = await import("../public/sea/helper.js")
 hooks.deregister()
 
 function bench(prepare) {
@@ -75,3 +77,67 @@ test("a surprise dive waits for its first view, then falls while the forest is b
     assert.equal(water.leap.count, 1)
   } finally { dispose() }
 })
+
+// A shift changes the release itself. A song change replaces the score.
+// Only the dive and the plane crossing wait for both a release and a shader.
+for (const [change, by] of [["seek back", 45], ["seek forward", -5], ["pause", 8], ["new song", null]]) {
+  test("a waiting view follows the music across a " + change, () => {
+    const shift = water => { if (by === null) water.cues = []; else for (const c of water.cues) c.t += by }
+    let ready = false
+    const prepare = () => () => ready, dive = bench(prepare)
+    const camera = new THREE.PerspectiveCamera(50, .55, .05, 220), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0)}
+    camera.position.z = 8
+    const music = {level: .7, intimacy: .3, harmonic: .5, kick: .3, low: .4, air: .3, pres: .3, airy: .4, hitKick: 0, hitSnare: 0, hitSwell: 0, build: 0, after: 0, spark: 0, gather: 0, release: 0, hush: 0}
+    const frame = {t: 1, dt: 1 / 60, lead, camera, music, life: .5, dial: .5}
+    const water = createWater(), quality = {name: "phone", amount: .3, detail: .4, samples: 0}
+    water.cues = [{t: 32, size: 1}, {t: 70, size: .5}]
+    const ctx = {THREE, camera, water, quality, seed: 7, random: () => .5, make: createHelper(false), prepare}
+    const plane = createPlane(ctx), building = song(ctx)
+    try {
+      building.object.traverse(o => { o.layers.mask = 0 }) // the ribs have yet to join the picture
+      building.step(frame); plane.step(frame); dive.step(1)
+      frame.t = 18; plane.step(frame); dive.step(21.5)
+      assert.deepEqual([water.plane.active, dive.water.dive.active], [false, false])
+      shift(water); shift(dive.water)
+      ready = true; frame.t += frame.dt; plane.step(frame); dive.step(21.5 + frame.dt); building.step(frame)
+      assert.deepEqual([water.plane.active, dive.water.dive.active], [by < 0, by < 0], "a moved approach must wait, an expired one may start late")
+      assert.equal(water.song.next, by === null ? undefined : 70 + by, "the flight follows its own release while the ribs are hidden")
+      assert.ok(water.song.arches.length, "the song keeps building while hidden")
+      if (by > 0) {
+        assert.equal(water.plane.at, 32 + by); assert.equal(dive.water.dive.next, 24 + by)
+        frame.t = 18 + by; plane.step(frame); dive.step(21.5 + by)
+        assert.ok(water.plane.active && dive.water.dive.active)
+      } else if (by === null) assert.deepEqual([water.plane.at, dive.water.dive.next], [null, null])
+      if (water.plane.active) { const pinned = water.plane.at; shift(water); assert.equal(water.plane.at, pinned) }
+    } finally { dive.dispose(); plane.dispose(); building.dispose() }
+
+    // A portal has no release of its own. A dive coming within twelve
+    // seconds can still replace a gate whose first view has yet to stand.
+    ready = false; frame.t = 1; camera.position.set(0, 0, 8)
+    const room = createWater(), post = createPost({setRenderTarget() {}, render() {}}, 372, 678, quality)
+    room.cues = [{t: 16, size: 1}]; room.dive = {get next() { return room.cues[0]?.t ?? null }}
+    const gate = portal({...ctx, water: room, post, renderer: {}})
+    new THREE.Scene().add(gate.object)
+    try {
+      room.portal.call()
+      for (let i = 0; i < 24; i++) { gate.step(frame); frame.t += frame.dt }
+      assert.equal(room.portal.state, "open"); assert.equal(gate.gate.open, 0)
+      shift(room); ready = true; gate.step(frame)
+      assert.equal(room.portal.state, by < 0 ? "away" : "open")
+    } finally { gate.dispose(); post.dispose() }
+
+    // The opening shot waits on the score alone. On an empty replacement
+    // score it falls back to its ordinary timed turn.
+    const stage = createWater(), w = {id: "rooms", kind: "wonder", x: 30, y: 2, z: -40, radius: 9, focus: .6}
+    stage.cues = [{t: 5.5, size: 1}]; stage.places = (x, y, z, r, out) => { out.length = 0; return out.push(w) }
+    stage.clear = (x, y, z) => Math.min(60, Math.hypot(x - w.x, y - w.y, z - w.z) - w.radius)
+    let n = 9
+    const view = director({THREE, water: stage, camera, random: () => (n = n * 16807 % 2147483647) / 2147483647, seed: 5})
+    lead.position.set(0, 0, 0); lead.velocity.set(0, 0, 0); lead.forward.set(0, 1, 0)
+    for (let i = 1; i <= 360; i++) {
+      if (i === 181) shift(stage)
+      frame.t = i / 60; frame.n = i; music.beat = i % 30 === 0; view.step(frame)
+    }
+    assert.equal(view.act?.phase, by > 0 ? 0 : 1)
+  })
+}

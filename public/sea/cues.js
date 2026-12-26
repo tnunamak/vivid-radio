@@ -15,3 +15,21 @@ export function cuesFrom(rows, apart = 6) {
 }
 /** When its beats fall, in seconds. */
 export const beatsFrom = rows => rows.flatMap((r, n) => r.beat ? [n / 60] : [])
+
+// While a first view waits for the card, keep its release, never a copy of
+// its seconds. A seek can move it out of reach again. If it passed while
+// waiting, start the whole approach now. Only the start fixes the time.
+export function firstView() {
+  let waiting = null
+  return {
+    get cue() { return waiting },
+    clear() { waiting = null },
+    start(cue, now, lead, ready) {
+      if (!cue || cue.t - now > lead) { waiting = null; return null }
+      if (ready?.() === false) { waiting = cue; return null }
+      const at = waiting === cue ? now + lead : cue.t
+      waiting = null
+      return at
+    },
+  }
+}
