@@ -61,6 +61,7 @@ export function createView(canvas, params) {
       renderer.render(scene, camera);
       renderer.clearDepth();
       renderer.render(near, camera);
+      return aim;
     },
   };
 }
