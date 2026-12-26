@@ -183,3 +183,14 @@ test("a tap in flight leaves the invitation open, a held press leads to a turn",
     assert.equal(firstTurn(s), 0);
   }
 });
+
+test("a phone that draws only a few pictures a second gets to the last step within seconds, and one stall costs none", () => {
+  for (const ms of [150, 350, 700]) {
+    const frames = pace(); let n = 0;
+    while (frames.read().tier < 3 && n < 100) { frames.measure(ms); n++; }
+    assert.equal(n, 12, ms + " ms");
+  }
+  const frames = pace();
+  for (let i = 0; i < 200; i++) frames.measure(i === 60 || i === 130 ? 700 : 16.7);
+  assert.equal(frames.read().tier, 0);
+});
