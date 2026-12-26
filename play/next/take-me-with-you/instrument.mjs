@@ -177,6 +177,8 @@ export function instrument(context = null) {
         kit.play("string", level + 3, .24);
       } else if (e.kind === "steal") {
         kit.play("chord", [level + 2, level + 5, level + 7], .092, .069);
+      } else if (e.kind === "throw" && e.push >= 3) {
+        kit.play("chord", [level + 6, level + 2, level - 2], .071, .085);
       } else if (e.kind === "taken") {
         kit.play("snap", .27);
         kit.place(wrap(s.bodies[e.next].x - p.x) / 4);

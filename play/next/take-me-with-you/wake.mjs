@@ -4,6 +4,7 @@ import { brush, glint, ring } from "./brush.mjs";
 import { smooth } from "./lens.mjs";
 import { throwPower } from "./motion.mjs";
 import { scatter, shower } from "./shower.mjs";
+import { teamColour } from "./moon.mjs";
 
 const aspect = (s, id) => !id ? 0xff6848 : s.bodies[id]?.hand ? 0xff8195 : 0xffedb1;
 
@@ -83,16 +84,21 @@ function trail(g, v, history, now, colour, speed, opacity) {
 
 export function wake() {
   const tracks = [], splashes = [], touches = [];
+  let thrown;
   const r = random(76077);
   const rain = Array.from({ length: 138 }, () => ({
     x: r(), y: r(), z: r.in(.4, 1.4), speed: r.in(1, 8), colour: r() < .25 ? 0xffdc8c : 0xbadfff,
   }));
-  function reset() { tracks.length = splashes.length = touches.length = 0; }
+  function reset() { tracks.length = splashes.length = touches.length = 0; thrown = null; }
   function tick(s) {
     const p = s.bodies[0];
+    for (const e of s.events) {
+      if (e.kind === "throw" && e.push >= 3) thrown = { id: e.id, at: s.tick };
+    }
+    if (thrown && (s.tick - thrown.at > 105 || s.bodies[thrown.id].link != null)) thrown = null;
     tracks.length = s.bodies.length;
     for (const b of s.bodies) {
-      if (b.id && b.id !== s.grip?.id && b.id !== s.focus && b.id !== s.other) continue;
+      if (b.id && b.id !== s.grip?.id && b.id !== s.focus && b.id !== s.other && b.id !== thrown?.id) continue;
       const track = tracks[b.id] ?? (tracks[b.id] = []);
       if (track.length && s.tick - track.at(-1).tick > 3) track.length = 0;
       track.push({ tick: s.tick, x: b.x, y: b.y });
@@ -107,8 +113,10 @@ export function wake() {
           const side = r.in(-1, 1), height = (1.12 - Math.abs(side) * .71) * force;
           jets.push({ u: side * r.in(2.2, 6), v: r.in(3.75, 9.4) * height, r: r.in(.38, me ? 2.4 : 1.6) });
         }
-        splashes.push({ x: e.x, tick: s.tick, force, jets, me });
-      } else if (other && e.by == null) {
+        const colour = thrown?.id === e.id ? teamColour(other.badge) : null;
+        splashes.push({ x: e.x, tick: s.tick, force, jets, me, colour });
+        if (colour) thrown = null;
+      } else if (other && e.by == null && e.kind !== "throw") {
         const middle = e.kind === "echo" ? 1 : .5;
         const x = p.x + wrap(other.x - p.x) * middle, y = mix(p.y, other.y, middle);
         const force = e.kind === "release" ? throwPower(e) : 0;
@@ -140,8 +148,8 @@ export function wake() {
       const b = s.bodies[id], track = tracks[id];
       if (!track?.length || now - track.at(-1).tick > 2) continue;
       const speed = smooth(3, 13, Math.hypot(b.vx, b.vy));
-      const focus = !id || id === s.grip?.id;
-      trail(g, v, track, now, aspect(s, id), speed, focus ? 1 : .35);
+      const falling = id === thrown?.id, focus = !id || id === s.grip?.id || falling;
+      trail(g, v, track, now, falling ? teamColour(b.badge) : aspect(s, id), speed, focus ? 1 : .35);
     }
     for (const q of splashes) {
       const t = (now - q.tick) * STEP;
@@ -152,7 +160,7 @@ export function wake() {
         if (y < 0) continue;
         const p = v.project(q.x + jet.u * t, y), streak = clamp(.032 - t * .035, 0, .04);
         const x = p.x - jet.u * p.k * streak, z = p.y + (jet.v - t * 19.4) * p.k * streak;
-        g.line(x, z, p.x, p.y, .3, 0xd8faff, a * .91, jet.r);
+        g.line(x, z, p.x, p.y, .3, q.colour ?? 0xd8faff, a * .91, jet.r);
         g.disc(p.x, p.y, jet.r * .77, q.me ? 0xffffe7 : 0x94eafc, a, 5);
       }
       const p = v.project(q.x, 0);

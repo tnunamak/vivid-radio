@@ -116,6 +116,22 @@ export function rivals(g, s, v, people, time) {
     const age = smooth(t.since, t.at, s.tick);
     reach(g, a.hand, offer(s, v, b), teamColour(a.b.badge), age);
   }
+  // On a steal the broken line curls back to the hand that lost it.
+  // Draw behind Red so even a close pass leaves the coat in full view.
+  const cut = people[0].m.contest;
+  if (cut?.kind === "steal" && !s.over && s.tick - cut.tick < 66) {
+    const missed = people[cut.by], knot = people[cut.id];
+    if (!knot) return;
+    const a = missed.hand, b = knot.hand, colour = teamColour(missed.b.badge);
+    const fly = smooth(0, 62, s.tick - cut.tick);
+    if (Math.abs(b.x - a.x) > v.w * .84) return;
+    const tip = { x: mix(b.x, a.x, fly), y: mix(b.y, a.y, fly) - 116 * fly * (1 - fly) };
+    const bend = { x: mix(a.x, tip.x, .5), y: mix(a.y, tip.y, .5) + 8 + 47 * fly };
+    brush(g, a, bend, tip, 5.4, 4, 2.3, 0x091334, .74 * (1 - fly));
+    brush(g, a, bend, tip, 2.8, 2.2, 1, colour, 1 - fly);
+    glint(g, tip.x, tip.y, 12 * (1 - fly), colour);
+    glint(g, a.x, a.y, 13 * Math.sin(fly * Math.PI), 0xffedd0);
+  }
 }
 
 // The spent thread snaps at the clasp. Sparks fall towards the other

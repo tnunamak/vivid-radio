@@ -3,7 +3,8 @@ import test from "node:test";
 import { K, wrap, start, step } from "./rules.mjs";
 import { lens, pairLens } from "./lens.mjs";
 import { choreography } from "./motion.mjs";
-import { arrange } from "./pairs.mjs";
+import { arrange, rivals } from "./pairs.mjs";
+import { foreground } from "./picture.mjs";
 
 const screens = [[400, 600], [400, 760], [400, 930], [968, 600]];
 
@@ -88,4 +89,32 @@ test("every pair has exactly one knot and the eye comes in for a contested hand"
   const d = Math.hypot(b.p.x - a.p.x, b.p.y - a.p.y);
   assert.ok(d > 130 && d < 180);
   assert.equal(a.b, hero);
+});
+
+test("three pairs fade behind Red and two offered racers still leave Red in front", () => {
+  const s = start(171, { level: 18 }), group = choreography();
+  const [red] = s.bodies;
+  for (const r of s.crew) {
+    Object.assign(s.bodies[r.id], { x: red.x, y: red.y });
+    Object.assign(s.bodies[r.grip.id], { x: red.x + .4, y: red.y + 2.2 });
+  }
+  group.reset(s);
+  const v = lens(s, 400, 720), people = arrange(s, v, group.dancers, 0);
+  const paint = [], coats = people.map(d => d.c.silk);
+  let opacity = 1;
+  const ink = {
+    line() {}, tri() {}, disc() {}, alpha(a) { opacity = a; },
+    quad(...p) { if (coats.includes(p[8])) paint.push({ silk: p[8], opacity }); },
+  };
+  rivals(ink, s, v, people, 0);
+  for (const r of s.crew) assert.ok(paint.find(q => q.silk === coats[r.id])?.opacity < .32);
+  for (const r of s.crew) {
+    s.bodies[r.grip.id].link = s.bodies[r.id].link = null;
+    r.grip = null;
+  }
+  s.focus = s.crew[0].id; s.other = s.crew[1].id;
+  paint.length = 0;
+  foreground(ink, s, v, arrange(s, v, group.dancers, 0), 0);
+  for (const i of [s.focus, s.other]) assert.ok(paint.some(q => q.silk === coats[i]));
+  assert.equal(paint.at(-1).silk, coats[0]);
 });

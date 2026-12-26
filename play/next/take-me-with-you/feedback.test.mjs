@@ -221,6 +221,21 @@ test("two crossing wrists keep separate lights on the two playable halves of the
   }
 });
 
+test("a lone rival puts the lit wrist on the side that can catch it", () => {
+  for (const sign of [-1, 1]) {
+    const s = start(918), [r] = s.crew, gold = s.bodies[r.id], p = s.bodies[0];
+    for (const b of s.bodies) { b.link = null; b.wait = 400; }
+    r.grip = null; r.ready = 300;
+    s.awake = true; s.focus = gold.id;
+    Object.assign(gold, { x: p.x + sign * 1.4, y: p.y + 1, wait: 0 });
+    const v = lens(s, 400, 686), hand = { x: 200 - sign * 26, y: 244 };
+    const point = offer(s, v, { b: gold, hand });
+    assert.ok(sign * (point.x - 200) >= 26);
+    step(s, [["d", point.x, point.y]]);
+    assert.equal(s.grip?.id, gold.id);
+  }
+});
+
 test("both lights and both arms stay in view while a pressed thumb can change its choice", () => {
   const s = start(73), [p, left, right] = s.bodies, group = choreography();
   s.awake = true; s.focus = left.id; s.other = right.id;

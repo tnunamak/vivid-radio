@@ -3,7 +3,7 @@ import test from "node:test";
 import { mark } from "../../kit/session.mjs";
 import { GAMES, look, rulesOf } from "../games.mjs";
 import { move, strokeFor } from "./climbers.mjs";
-import { approach, course, inMoon, K, step, start, wrap } from "./rules.mjs";
+import { approach, course, inMoon, K, step, start, throwPath, wrap } from "./rules.mjs";
 
 const race = (seed, level = 1) => start(seed, { level, shared: true });
 const tap = [["d", 165, 450], ["u", 165, 450]];
@@ -254,6 +254,41 @@ test("a growing thread shows the choice before the two flights meet", () => {
   assert.equal(press.events.find(e => e.kind === "steal")?.age, s.contest.at - s.contest.since - 1);
 });
 
+test("a hand hanging open cannot take a contested wrist or pull a rival down by accident", () => {
+  const s = fork();
+  step(s, [["d", 200, 420]]);
+  while (!s.grip && s.tick < 94) step(s);
+  assert.equal(s.grip?.id, 2);
+  assert.ok(!s.events.some(e => e.kind === "steal"));
+
+  const lone = crossing(), [r] = lone.crew, gold = lone.bodies[r.id];
+  r.plan = null;
+  r.ready = 300;
+  for (const b of lone.bodies) b.wait = 500;
+  Object.assign(gold, { x: 1, y: 10, wait: 0 });
+  lone.focus = gold.id;
+  step(lone, [["d", 200, 400]]);
+  assert.equal(lone.focus, gold.id);
+  assert.equal(lone.grip, null);
+  step(lone, [["m", 180, 400]]);
+  assert.equal(lone.grip, null);
+  step(lone, [["m", 221, 400]]);
+  assert.equal(lone.grip?.id, gold.id);
+  assert.equal(lone.finger.sx, 221);
+});
+
+test("a rival starts no duel over an arm the player has already picked", () => {
+  const s = crossing(), b = s.bodies[1];
+  Object.assign(b, { x: 3.6, y: 9.5, vx: -2.65 });
+  s.focus = 1;
+  step(s, [["d", 240, 420]]);
+  assert.equal(s.grip, null);
+  assert.equal(s.contest, null);
+  while (!s.grip && s.tick < 88) step(s);
+  assert.equal(s.grip?.id, 1);
+  assert.ok(!s.events.some(e => e.kind === "steal"));
+});
+
 test("slide to change hands after a slow look, then start the throw from the new wrist", () => {
   const s = fork();
   step(s, [["d", 150, 450]]);
@@ -346,7 +381,7 @@ test("a rival cannot close their own lit arm on a different hand without warning
   step(s);
   assert.equal(s.focus, r.id);
   assert.equal(gold.link, null);
-  step(s, [["d", 200, 410]]);
+  step(s, [["d", 240, 410]]);
   assert.equal(s.grip.id, r.id);
 });
 
@@ -354,6 +389,9 @@ test("pushing off a rival who was about to catch someone costs that rival the sa
   const s = crossing(), [p] = s.bodies, [r] = s.crew, gold = s.bodies[r.id];
   Object.assign(gold, { x: .5, y: p.y + 2.3, vy: 5 });
   s.focus = gold.id;
+  const before = structuredClone(s), preview = throwPath(s, gold);
+  assert.deepEqual(s, before);
+  assert.ok(preview && preview.push > 3);
   step(s, [["d", 214, 420]]);
   assert.equal(s.grip.id, gold.id);
   assert.equal(r.plan, null);
@@ -364,10 +402,27 @@ test("pushing off a rival who was about to catch someone costs that rival the sa
     assert.ok(Math.abs(p.vy + gold.vy - (9 - 2 * s.tick * K.gravity * K.step)) < 1e-9);
     assert.ok(Math.hypot(wrap(p.x - gold.x), p.y - gold.y) <= K.arm + 1e-8);
   }
+  for (const [body, end] of [[p, preview.red], [gold, preview.rival]]) {
+    for (const k of ["x", "y", "vx", "vy"]) assert.ok(Math.abs(body[k] - end[k]) < 1e-9, k);
+  }
   step(s, [["u", 214, 525]]);
   assert.ok(p.vy > 8 && gold.vy < -3);
   assert.equal(gold.link, null);
   assert.equal(p.link, null);
+  const shove = s.events.find(e => e.kind === "throw");
+  assert.equal(shove.id, r.id);
+  assert.ok(Math.abs(shove.push - preview.push) < 1e-9);
+});
+
+test("a passing rival does not promise a push after a splash, and an empty release has no kick", () => {
+  const s = crossing(), [p] = s.bodies, [r] = s.crew, gold = s.bodies[r.id];
+  Object.assign(gold, { x: .5, y: 1.8, vy: -6 });
+  Object.assign(p, { y: 1, vy: -5 });
+  s.focus = gold.id;
+  assert.equal(throwPath(s, gold), null);
+  step(s, [["d", 255, 380], ["u", 255, 380]]);
+  assert.ok(s.events.some(e => e.kind === "catch" && e.id === gold.id));
+  assert.ok(!s.events.some(e => e.kind === "throw"));
 });
 
 test("the same shared race comes back from the recording, including the rival's decision", async () => {

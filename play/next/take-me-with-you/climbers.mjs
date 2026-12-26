@@ -172,6 +172,7 @@ function escape(s, by, id) {
 
 function challenge(s, r, p, b, shown) {
   if (s.grip || s.contest || s.escape || learning(s)) return false;
+  if (s.finger && !s.finger.spent && !s.finger.open && s.focus === b.id) return false;
   const hero = s.bodies[0], at = Math.max(r.plan.at, s.tick + warning);
   const ticks = at - s.tick;
   if (!shown) {

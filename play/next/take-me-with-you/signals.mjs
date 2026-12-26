@@ -1,9 +1,10 @@
 import { clamp, mix } from "../../kit/run.mjs";
-import { approach, choosing, course, inMoon, K, tucked, wrap } from "./rules.mjs";
+import { approach, choosing, course, duel, inMoon, K, throwPath, tucked, wrap } from "./rules.mjs";
 import { horizon, onLeft } from "./meeting.mjs";
 import { handOf, stroke } from "./hands.mjs";
 import { brush, glint, ring } from "./brush.mjs";
 import { smooth } from "./lens.mjs";
+import { teamColour } from "./moon.mjs";
 
 const lights = { moon: 0xffcd4c, rise: 0x80ffe3, fall: 0xb7c5fb };
 
@@ -12,7 +13,7 @@ const lights = { moon: 0xffcd4c, rise: 0x80ffe3, fall: 0xb7c5fb };
 // connects it to the real wrist when they part.
 export function offer(s, v, d) {
   if (s.grip) return d.hand;
-  const choose = choosing(s) || s.contest?.id === d.b.id;
+  const choose = choosing(s) || duel(s, d.b.id);
   const left = onLeft(s, d.b);
   const lo = choose && !left ? v.w / 2 + 28 : 28;
   const hi = choose && left ? v.w / 2 - 28 : v.w - 28;
@@ -45,6 +46,14 @@ export function tell(g, s, v, d, time) {
     g.disc(hand.x, hand.y, 32 + 7 * pulse, cue, mix(.31, .65 + .24 * near, clear), 22, 0);
     ring(g, hand.x, hand.y, radius, 4.1, 0x091341, .56);
     ring(g, hand.x, hand.y, radius, 1.55 + .82 * near, cue, 1);
+    if (duel(s, d.b.id)) {
+      // The side to reach for wears the colour of the racer we can stop.
+      const rival = contested ? s.bodies[s.contest.by] : d.b;
+      const side = onLeft(s, d.b) ? Math.PI : 0;
+      const start = side - 1.16, end = side + 1.16;
+      ring(g, hand.x, hand.y, radius + 6, 5.6, 0x131738, .86, start, end, 15);
+      ring(g, hand.x, hand.y, radius + 6, 2.6, teamColour(rival.badge), 1, start, end, 15);
+    }
     if (arc === "moon") {
       ring(g, hand.x, hand.y, radius + 4, 1.2, 0xffce77, .8, time, time + 4.9);
       glint(g, hand.x, hand.y, 11.5, 0xfff3b0);
@@ -90,9 +99,37 @@ export function crossing(g, s, v, a, b, time, other) {
     if (grasp) ring(g, moon.x, moon.y, moon.r + 5, .95, 0xffdc71, .8, angle - .8, angle + .8, 54);
   }
   if (grasp) return;
-  const hold = s.finger && !s.finger.spent;
+  const hold = s.finger && !s.finger.spent && (!duel(s, b.b.id) || s.finger.aim === b.b.id);
+  if (!good) {
+    const rival = b.b.badge ? b : other?.b.badge ? other : null;
+    if (rival) split(g, s, v, rival);
+  }
   reach(g, s, a.hand, offer(s, v, b), b.b, hold);
   if (other && a.second) reach(g, s, a.second, offer(s, v, other), other.b, false);
+}
+
+// Two tapered strokes peel away from the rival's palm. Only show them
+// if pulling down really would send one chest up and the other down.
+function split(g, s, v, d) {
+  const path = throwPath(s, d.b);
+  if (!path || path.push < 3 || path.red.vy <= 0 || path.rival.vy >= 0) return;
+  const hand = offer(s, v, d);
+  for (const b of [path.red, path.rival]) {
+    const up = b === path.red, colour = teamColour(b.badge ?? 0);
+    const next = v.project(b.x + b.vx * .12, Math.max(0, b.y + .12 * (b.vy - K.gravity * .06)));
+    const dx = next.x - hand.x, dy = next.y - hand.y, length = Math.hypot(dx, dy);
+    if (length < 25 || Math.abs(dx) > v.w * .68) continue;
+    const run = Math.min(1, 94 / length);
+    const tip = { x: hand.x + run * dx, y: hand.y + run * dy };
+    const bend = { x: mix(hand.x, tip.x, .5) + (up ? -11 : 11), y: mix(hand.y, tip.y, .5) };
+    brush(g, hand, bend, tip, .4, 4, 1, 0x121739, .7);
+    brush(g, hand, bend, tip, .3, 3.1, .8, colour, .94);
+    const u = tip.x - bend.x, w = tip.y - bend.y, k = 1 / Math.hypot(u, w);
+    for (const side of [-1, 1]) {
+      g.line(tip.x - k * (10 * u + side * 4 * w), tip.y - k * (10 * w - side * 4 * u),
+        tip.x, tip.y, .6, colour, .94, 2.7);
+    }
+  }
 }
 
 // Red's bead travels the dotted line in the last half-second before
