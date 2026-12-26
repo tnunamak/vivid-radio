@@ -630,24 +630,31 @@ test("the greeting respects reduced motion, the way through solids and an immedi
   const THREE = await import("three")
   const {create} = await import("data:text/javascript," + encodeURIComponent(files["hand.js"].replace("/vendor/three-160.module.js", import.meta.resolve("three"))))
   const {listenToHands} = await alone("live.js")
-  function view({reduced, wall = 99, input} = {}) {
+  function view({reduced, wall = 99, input, tick = -120, after = 0} = {}) {
     const camera = new THREE.PerspectiveCamera(), water = {clear: (x, y, z) => wall - z}
     const part = create({camera, water, reduced}), lead = {position: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0)}
     const frame = {greeting: true, dt: 1 / 60, t: .1, lead}
-    camera.position.z = 8
+    const step = () => { camera.position.z = 8; lead.forward.set(0, 1, 0); part.step(frame); frame.t += frame.dt }
+    if (after) step()
     if (input) {
       const on = {}, page = {document: {body: {}}, addEventListener(type, f) { on[type] = f }}
       listenToHands(page, {over: () => true, hand: () => part.hand})
-      on[input]({target: page.document.body, code: "KeyR", deltaY: -120, preventDefault() {}})
+      on[input]({target: page.document.body, code: "KeyR", deltaY: tick, preventDefault() {}})
     }
-    part.step(frame)
+    for (let i = 0; i < (after || 1); i++) step()
     return camera.position.z
   }
   assert.equal(view(), 26.1)
   assert.equal(view({reduced: true}), 8 * 1.45)
   assert.equal(view({wall: 12}), 10.5)
   assert.ok(view({input: "wheel"}) < 8 * 1.45)
-  for (const input of ["pointerdown", "keydown"]) assert.equal(view({input}), 8 * 1.45)
+  for (const input of ["pointerdown", "keydown"]) {
+    assert.equal(view({input}), 8 * 1.45)
+    assert.ok(Math.abs(view({input, after: 1}) - 26.1) < .1, "a tap must not cut the distance in half")
+    assert.equal(view({input, after: 90}), 8 * 1.45)
+  }
+  const tick = view({input: "wheel", tick: -1, after: 1})
+  assert.ok(tick < view({input: "pointerdown", after: 1}) && tick > 26, "a tiny wheel tick acts immediately and moves a little")
 })
 test("the ride is seen from further back than the director films it", async () => {
   const {WIDE} = await alone("hand.js"), away = async near => { const f = await flight(); if (near) f.hand.zoom(Math.exp(-WIDE)); f.run(10); assert.ok(!f.hand.taken, "coming nearer is not taking the lens"); return f.camera.position.distanceTo(f.frame.lead.position) }

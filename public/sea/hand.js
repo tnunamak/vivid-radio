@@ -45,7 +45,7 @@ export function create({camera, water, reduced}) {
   const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), hand = createHand(), angles = new THREE.Euler(0, 0, 0, "YXZ")
   // own = the listener's lens. rel = where the lead stands in its picture, as a direction. at = what it holds on to: the lead, without its strokes
   const own = {p: V(), q: Q(), rel: V(), at: V(), v: V(), far: 6, zoom: 0, roll: 0}, shown = {p: V(), q: Q()}, dir = V(), to = V(), turn = Q(), none = Q(), pilot = {taken: false, swims: false, swum: false, thrust: 0, q: own.q}
-  let k = 0, started = false, room = 1 // k: 0 the director's lens, 1 the listener's
+  let farewell = 0, k = 0, started = false, room = 1 // k: 0 the director's lens, 1 the listener's
   // From the lead outwards: the lens stops in front of whatever stands there, soon when it nears and slowly when it opens again.
   const free = (P, d, far) => { for (let r = Math.min(2, far); r < far; r += .5) if ((water.clear?.(P.x + d.x * r, P.y + d.y * r, P.z + d.z * r) ?? 99) < BARE) return Math.max(NEAR, r - .5); return far }
   const softly = () => { let reach = -1; return {from(x) { reach = x }, at(P, d, far, dt) { const now = free(P, d, far); if (reach < 0) reach = now; reach += (now - reach) * (1 - Math.exp(-dt * (now < reach ? 6 : 1.2))); return Math.min(far, reach) }} }, his = softly(), hers = softly(), theirs = softly() // the director's line, the listener's, and the one between them on the way home
@@ -66,10 +66,14 @@ export function create({camera, water, reduced}) {
       // view, before the song takes the lens. Hold through the dissolve.
       // Like a turn by hand, this leaves the director's flight intact.
       if (frame.greeting) {
-        const weight = 1 - smooth((frame.t - .45) / 2)
-        if (!weight || reduced || hand.touched) frame.greeting = false
+        // A drag inherits the whole view below. A tap starts the return
+        // from where it is now. A wheel tick moves both ends of the blend.
+        farewell = hand.touched ? farewell + dt / 1.25 : Math.max(0, (frame.t - .45) / 2)
+        const weight = 1 - smooth(farewell)
+        if (!weight || reduced || hand.taken || hand.touched && !started) frame.greeting = false
         else {
-          camera.position.lerp(to.set(0, 0, 26.1).applyQuaternion(camera.quaternion).add(P), weight)
+          const distance = clamp(26.1 * Math.exp(hand.wide - WIDE), NEAR, FAR)
+          camera.position.lerp(to.set(0, 0, distance).applyQuaternion(camera.quaternion).add(P), weight)
           // The blended line can meet a rock even if both endpoints are clear.
           const reach = to.subVectors(camera.position, P).length(), safe = free(P, to.normalize(), reach)
           if (safe < reach) camera.position.copy(P).addScaledVector(to, safe)
