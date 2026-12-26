@@ -15,13 +15,20 @@
 <style>
 html,body { margin:0; height:100%; overflow:hidden; background:#02080c; color:#fff9e7; overscroll-behavior:none; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent }
 :root { --safe:max(24px,env(safe-area-inset-bottom)) }
-canvas,#dawn { display:block; position:fixed; top:0; left:0; width:100%; height:calc(100% - var(--safe)); touch-action:none; cursor:grab }
+/* The score sits at 698 out of 760. Leave the bottom of each pearl
+   clear of the buttons on shorter screens and in an embedded game. */
+canvas,#dawn { display:block; position:fixed; top:0; left:0; width:100%; height:min(calc(100% - var(--safe)),calc((100% - var(--safe) - 64px) * 760 / 698)); touch-action:none; cursor:grab }
 #dawn { pointer-events:none; overflow:hidden; background:radial-gradient(ellipse 72% 48% at 50% 83%,#13606600 85%,#040e1eb0),linear-gradient(#041228,#0c333f 68%,#25746c 82%,#06212b 82.2%,#02080c); transition:opacity .15s }
 #dawn.lit { opacity:0; visibility:hidden; transition:opacity .15s,visibility 0s .15s }
 #first-beam { stroke:#ffdf8b; stroke-width:2; filter:drop-shadow(0 0 4px #ffac48) }
 #first-star { stroke:none; fill:#fffce9; filter:drop-shadow(0 0 7px #ffe58d) }
 canvas:active { cursor:grabbing }
 nav { position:fixed; bottom:var(--safe); left:50%; transform:translateX(-50%); display:flex; gap:9px }
+@media (min-aspect-ratio:6/5) and (min-height:280px) {
+  canvas,#dawn { height:calc(100% - var(--safe)) }
+  nav { flex-direction:column; left:auto; right:max(24px,env(safe-area-inset-right)); bottom:50%; transform:translateY(50%) }
+}
+@media (prefers-reduced-motion:reduce) { #dawn,#dawn.lit { transition:none } }
 button { width:46px; height:46px; display:grid; place-items:center; background:none; border:0; padding:0; color:#e5ffffb0; cursor:pointer; touch-action:manipulation }
 button:active,button:focus-visible { color:white }
 #mute[aria-pressed="false"] .off,#mute[aria-pressed="true"] .on { display:none }
