@@ -2,7 +2,6 @@
 // only the HLS channel. Neither the phone nor the TV needs to render WebGL.
 const {chromium}=require("playwright-core");
 const {spawn,execFile}=require("node:child_process");
-const probe=require("node:util").promisify(execFile);
 const fs=require("node:fs");
 const path=require("node:path");
 const os=require("node:os");
@@ -31,29 +30,66 @@ module.exports={tune,record,watchPictures};
 
 // Count the video packets that actually made it into the closed segments.
 // MPEG-TS timestamps have 90 ticks per millisecond and wrap after 33 bits.
-async function timestamps(file){
-  try{
-    const {stdout}=await probe("ffprobe",["-v","error","-select_streams","v:0","-show_entries","packet=pts","-of","json",file],{timeout:1200});
-    return JSON.parse(stdout).packets.map(p=>p.pts).sort((a,b)=>a-b);
-  }catch{return null;} // losing a measurement must never interrupt a song
-}
 function watchPictures(){
-  let seconds=0,encoded=0,late=0,longest=0,last=null,complete=true;
+  let elapsed=0,seconds=0,encoded=0,late=0,longest=0,last=null;
   return (duration,points)=>{
-    seconds+=duration;
-    if(!points || !points.every(Number.isFinite)){complete=false;last=null;}
-    else for(const pts of points){
-      if(last!==null){
-        const gap=(pts-last+2**33)%2**33;
-        if(gap>4500)late++;
-        longest=Math.max(longest,gap);
+    elapsed+=duration;
+    if(Array.isArray(points) && points.length && points.every((pts,i)=>
+      Number.isSafeInteger(pts) && Math.abs(pts)<2**33 && (!i || pts>points[i-1]))){
+      seconds+=duration;
+      for(const pts of points){
+        if(last!==null){
+          const gap=(pts-last+2**33)%2**33;
+          if(gap>4500)late++;
+          longest=Math.max(longest,gap);
+        }
+        last=pts;encoded++;
       }
-      last=pts;encoded++;
-    }
-    if(seconds<30)return;
-    const report=complete?{seconds:+seconds.toFixed(2),encoded,late,longestMs:Math.round(longest/90),slow:encoded<24*seconds}:null;
-    seconds=encoded=late=longest=0;complete=true;
+    }else last=null; // never count a missed sample as a gap in the picture
+    if(elapsed<30)return;
+    const report=seconds>=30?{seconds:+seconds.toFixed(2),encoded,late,longestMs:Math.round(longest/90),slow:encoded<24*seconds}:null;
+    elapsed=seconds=encoded=late=longest=0;
     return report;
+  };
+}
+
+// A viewer needs three segments to start. Never hold one back for a probe,
+// or queue work behind a slow probe. Feed it the bytes already read for the
+// upload, since the encoder can unlink the segment at any time.
+function measurePictures(report){
+  const count=watchPictures();
+  let running,skipped=0;
+  function observe(duration,points){
+    const stats=count(duration,points);
+    if(stats!==undefined)report(stats);
+  }
+  return {
+    sample(duration,bytes){
+      if(running){skipped+=duration;return;}
+      let child,failed=false;
+      function finish(error,stdout,stderr){
+        if(running!==child)return;
+        running=null;
+        let points;
+        if(!failed && !error && !stderr){
+          try{points=JSON.parse(stdout).packets.map(p=>p.pts).sort((a,b)=>a-b);}
+          catch{} // unreadable output leaves this interval unmeasured
+        }
+        observe(duration,points);
+        if(skipped){observe(skipped,null);skipped=0;}
+      }
+      try{
+        child=execFile("ffprobe",["-v","error","-select_streams","v:0","-show_entries","packet=pts","-of","json","-f","mpegts","pipe:0"],
+          {timeout:1200,killSignal:"SIGKILL"},finish);
+        running=child;
+        child.stdin?.on("error",()=>{failed=true;}); // probe exited before reading the whole segment
+        child.stdin?.end(bytes);
+      }catch{
+        running?.kill("SIGKILL");running=null;
+        observe(duration,null);
+      }
+    },
+    stop(){running?.kill("SIGKILL");running=null;},
   };
 }
 
@@ -136,7 +172,7 @@ function record(){
 
 async function render(){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"jam-tv-"));
-  let browser,ff;
+  let browser,ff,pictures;
   try{
     browser=await chromium.launch({executablePath:process.env.CHROME_PATH||"/usr/bin/google-chrome",
       chromiumSandbox:true,args:["--enable-gpu","--use-angle=gl","--autoplay-policy=no-user-gesture-required","--disable-background-timer-throttling"]});
@@ -156,8 +192,13 @@ async function render(){
       {cwd:dir,stdio:["pipe","ignore","inherit"]});
     ff.stdin.on("error",()=>{});
     ff.on("error",e=>console.warn(e.message));
-    const pictures=watchPictures();
     let latest,previous={drawn:0,ms:0},slow=false;
+    pictures=measurePictures(stats=>{
+      console.log("TV pictures",JSON.stringify({sea:latest.sea,size:latest.size,drawn:latest.drawn-previous.drawn,
+        drawnMs:latest.ms-previous.ms,...(stats??{encoded:"unavailable"})}));
+      previous=latest;
+      if(stats?.slow)slow=true;
+    });
     await page.exposeFunction("writeChunk",async (bytes,stats)=>{
       latest=stats;
       if(!ff.stdin.writable)return;
@@ -179,20 +220,15 @@ async function render(){
       for(const [,duration,name,n] of fs.readFileSync(file,"utf8").matchAll(/#EXTINF:([\d.]+),\s*(live(\d+)\.ts)/g)){
         if(+n<=sent)continue;
         const segment=path.join(dir,name);
-        const [pts]=await Promise.all([timestamps(segment),
-          channel("segment?duration="+duration+"&first="+Number(sent<0),fs.readFileSync(segment))]);
-        const stats=pictures(+duration,pts);
-        if(stats!==undefined){
-          console.log("TV pictures",JSON.stringify({sea:latest.sea,size:latest.size,drawn:latest.drawn-previous.drawn,
-            drawnMs:latest.ms-previous.ms,...(stats??{encoded:"unavailable"})}));
-          previous=latest;
-          if(stats?.slow)slow=true;
-        }
+        const bytes=fs.readFileSync(segment);
+        await channel("segment?duration="+duration+"&first="+Number(sent<0),bytes);
+        pictures.sample(+duration,bytes);
         sent=+n; last=Date.now();
       }
     }
     throw Error("TV encoder stopped");
   }finally{
+    pictures?.stop();
     ff?.kill("SIGKILL");
     await browser?.close();
     fs.rmSync(dir,{recursive:true,force:true});

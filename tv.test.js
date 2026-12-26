@@ -195,6 +195,69 @@ test("the TV recorder starts its own audio capture after tuning the player",asyn
   assert.ok(vm.runInContext("analyser",p.window));
 });
 
+// Run the publisher itself. Each trip through the poll loop reveals one more
+// closed segment. A viewer needs the first three before playback can start.
+async function publishWithProbe(packets){
+  const sent=[],probes=[],switches=[];
+  let tick=0,write;
+  const page={goto(){},locator:()=>({click(){}}),waitForFunction(){},route(){},on(){},
+    exposeFunction(_,fn){write=fn;},evaluate:()=>"hardware"};
+  const browser={newPage:()=>page,isConnected:()=>true,close(){}};
+  const encoder={exitCode:null,on(){},kill(){},stdin:{on(){},writable:true,write(_,done){done();}}};
+  const files={mkdtempSync:()=>"fixture",rmSync(){},existsSync:()=>true,readFileSync:file=>
+    file.endsWith(".m3u8")?"#EXTINF:1.5,\nlive"+tick+".ts":Buffer.from([tick])};
+  function execFile(name,args,options,done){
+    const child={options,kill(signal){this.killed=signal;},stdin:{on(){},end(bytes){child.bytes=bytes;}}};
+    probes.push(child);
+    if(packets)queueMicrotask(()=>done(null,JSON.stringify({packets})));
+    return child;
+  }
+  const mocks={"playwright-core":{chromium:{launch:()=>browser}},"node:fs":files,
+    "node:child_process":{spawn:()=>encoder,execFile},
+    "node:timers/promises":{async setTimeout(){
+      switches.push(await write("",{ms:tick*1500,drawn:tick*45,sea:true}));
+      tick++;
+    }}};
+  const source=require("node:fs").readFileSync("scripts/tv.cjs","utf8");
+  const run=vm.runInNewContext(source+"\nrender()",{
+    require:id=>mocks[id]??require(id),module:{},process:{env:{}},Buffer,AbortSignal,
+    Date:{now:()=>tick*1500},console:{log(){}},
+    fetch:async(_,options)=>{
+      if(options.body)sent.push([tick,options.body[0]]);
+      return {ok:true,json:()=>({watching:tick<24})};
+    },
+  });
+  await Promise.race([run,settle()]);
+  assert.deepEqual(sent,Array.from({length:24},(_,i)=>[i+1,i+1]),"post every segment on its first poll");
+  await run;
+  return {probes,switched:switches.some(Boolean)};
+}
+
+test("TV keeps publishing while a probe never returns and ends it with the viewing",async()=>{
+  const {probes,switched}=await publishWithProbe();
+  assert.equal(switched,false);
+  assert.equal(probes.length,1);
+  assert.ok(probes[0].options.timeout>0 && probes[0].options.timeout<1500);
+  assert.equal(probes[0].options.killSignal,"SIGKILL");
+  assert.equal(probes[0].bytes[0],1,"probe owns the closed segment even after it leaves the playlist");
+  assert.equal(probes[0].killed,"SIGKILL");
+});
+
+test("TV probes trigger a switch only on measured slow video",async()=>{
+  assert.equal((await publishWithProbe([])).switched,false);
+  assert.equal((await publishWithProbe([{pts:"invalid"}])).switched,false);
+  assert.equal((await publishWithProbe(Array.from({length:30},(_,i)=>({pts:i*4500})))).switched,true);
+});
+
+test("TV never switches on empty or malformed measurements",()=>{
+  const {watchPictures}=require("./scripts/tv.cjs");
+  for(const points of [[],[undefined],[NaN],[1.2],[42,42],"invalid"]){
+    const count=watchPictures();
+    for(let i=0;i<19;i++)count(1.5,points);
+    assert.equal(count(1.5,points),null,"no verdict for "+JSON.stringify(points));
+  }
+});
+
 test("TV counts encoded pictures across segment boundaries and timestamp wrap",()=>{
   const {watchPictures}=require("./scripts/tv.cjs");
   const window=watchPictures();
@@ -205,6 +268,12 @@ test("TV counts encoded pictures across segment boundaries and timestamp wrap",(
   assert.equal(window(30,frames(720)).slow,false,"24 fps is enough");
   assert.equal(window(30,frames(719)).slow,true);
   assert.equal(window(30,null),null,"a failed probe is not evidence of slow drawing");
+  window(1.5,null);
+  assert.equal(window(28.5,frames(600)),null,"a missed segment leaves less than 30 seconds measured");
+  window(1,null);
+  const measured=window(30,frames(720));
+  assert.equal(measured.seconds,30);
+  assert.equal(measured.slow,false,"skipped time cannot reduce the rate");
   const wrap=watchPictures();
   wrap(15,[2**33-3000]);
   assert.equal(wrap(15,[0]).longestMs,33);
