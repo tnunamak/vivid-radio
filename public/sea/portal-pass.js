@@ -48,6 +48,7 @@ void main(){
   }
   let scene = null, hook = null, busy = false, put = []
   const pass = {
+    picture: target, // temple.js draws into it as well, at other times
     plan: {on: false, look: true, cross: 0, plane: false}, // set before each picture by portal.js
     attach() {
       if (scene || !object.parent) return

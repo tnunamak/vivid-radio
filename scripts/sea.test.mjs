@@ -273,7 +273,8 @@ async function phoneFar(pace = {strips: () => 2, batch: 16}, beforeDraw = () => 
   const stillOnPrevious = () => target === previous && face === 4 && mip === 2 && renderer.autoClear
   const renderer = {
     autoClear: true,
-    compile() {}, getContext: () => ({flush() {}}), getRenderTarget: () => target, getActiveCubeFace: () => face, getActiveMipmapLevel: () => mip,
+    compile() {}, getContext: () => ({flush() {}, generateMipmap() {}}), getRenderTarget: () => target, getActiveCubeFace: () => face, getActiveMipmapLevel: () => mip,
+    state: {bindTexture() {}, unbindTexture() {}}, properties: {get() { return {} }},
     setRenderTarget(to, f = 0, l = 0) { target = to; face = f; mip = l },
     render(quad) { const u = quad.material.uniforms; draws++; beforeDraw(target, face, u)
     if (!forms.has(target.texture)) forms.set(target.texture, Array.from({length: 6}, () => new Map()))
@@ -432,11 +433,23 @@ test("a phone sharpens a late turn before carving the rough tiles behind it", as
 test("a small world whose first picture failed is drawn whole when somebody falls into it", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   const THREE = await import("three"), {createInside} = await import("../public/sea/dive-places.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
-  const home = {}, seen = []; let to = home, failed = false
-  const renderer = {extensions: {has: () => true}, getRenderTarget: () => to, setRenderTarget(t) { to = t }, clear() {}, render() { if (to !== inside.target) return; if (!failed) { failed = true; throw Error("the card said no") } seen.push([to.scissorTest, ...to.scissor.toArray()].join()) }}
+  const home = {}, seen = []; let to = home, failed = false, sheetDraws = 0
+  const renderer = {extensions: {has: () => true}, getRenderTarget: () => to, setRenderTarget(t) { to = t }, clear() {}, render() {
+    if (to?.texture === stormSheet) sheetDraws++
+    if (to !== inside.target) return
+    if (!failed) { failed = true; throw Error("the card said no") }
+    seen.push([to.scissorTest, ...to.scissor.toArray()].join())
+  }}
   const inside = createInside({renderer, post: {scene: {width: 372, height: 678}, fit(f) { f(372, 678) }}, camera: new THREE.PerspectiveCamera(50, 372 / 678, .05, 220), water: createWater(), quality: {name: "phone", detail: .55}}, 8.4)
+  const stormSheet = inside.scene.children[2].material.uniforms.uStormSheet?.value
+  assert.ok(stormSheet, "the phone prepares the storm's noise once")
   assert.throws(() => inside.warm(11), /said no/); assert.equal(to, home, "the next picture goes where it belongs")
-  inside.warm(11); for (let i = 0; i < 5; i++) inside.draw(4 + i / 60, i / 60); assert.deepEqual([...new Set(seen)], [`false,0,0,${inside.target.width},${inside.target.height}`]); inside.dispose()
+  const cells = inside.scene.children[0].material.uniforms.uCells.value, prepared = cells.version
+  inside.begin(11, 1); assert.equal(cells.version, prepared, "the first fall uses the same cells")
+  inside.begin(11, 2); assert.equal(cells.version, prepared + 1, "another fall has its own cells")
+  inside.warm(11); for (let i = 0; i < 5; i++) inside.draw(4 + i / 60, i / 60); assert.deepEqual([...new Set(seen)], [`false,0,0,${inside.target.width},${inside.target.height}`])
+  assert.equal(sheetDraws, 1, "a different fall reuses the same noise")
+  inside.dispose()
 })
 test("a failed draw retries the same piece of the phone's distance", async () => {
   const pieces = [
@@ -504,12 +517,18 @@ test("a portal leaves the sea visible while its compositor waits for its shader"
 test("a desktop's far is carved where the listener looks before the world is shown, and all of it in time", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   const THREE = await import("three"), {createFar} = await import("../public/sea/surface.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
-  const water = createWater(), camera = new THREE.PerspectiveCamera(50, 1.1), fine = new Map(); let target = null, face = 0, carved = 0
-  const renderer = {compile() {}, getContext: () => ({flush() {}}), getRenderTarget: () => null, setRenderTarget(to, f = 0) { target = to; face = f }, render(quad) { const u = quad.material.uniforms; if (u.uLow || target?.width !== 1536) return
-    const {x, y, w, z} = target.scissor; carved += z * w; if (u.uRays.value > 1) for (let i = 0; i < w; i += 32) fine.set([u.uKind.value, face, x, y + i].join(), 1) }}
+  const water = createWater(), camera = new THREE.PerspectiveCamera(50, 1.1), fine = new Map(); let target = null, face = 0, carved = 0, refreshed = 0
+  const renderer = {compile() {}, getContext: () => ({flush() {}, generateMipmap() { refreshed++ }}), getRenderTarget: () => null, setRenderTarget(to, f = 0) { target = to; face = f },
+    state: {bindTexture() {}, unbindTexture() {}}, properties: {get() { return {} }}, render(quad) { const u = quad.material.uniforms; if (u.uLow || target?.width !== 1536) return
+    const {x, y, w, z} = target.scissor; carved += z * w; if (u.uRays.value > 1) {
+      const strip = i => [u.uKind.value, face, x, y + i].join()
+      if (w === 128) assert.ok(!fine.has(strip(0)), "refreshing the smaller copies does not recarve a finished tile")
+      for (let i = 0; i < w; i += 32) fine.set(strip(i), 1)
+    } }}
   const pace = createPace(), far = createFar(water, 7, {name: "strong"}, renderer, true, pace); water.uniforms.uShare.value[0].fromArray([1, 0, 0, 0]); water.uniforms.uPlaneOn.value = 0; for (const _ of far.open(camera, true))
   ; const sky = 6 * 1536 ** 2; assert.ok(carved > sky * .08 && carved < sky * .5, "before the first whole picture: what is in view, once " + carved / sky)
   let t = 0; const go = n => { while (n--) { far.draw(t += 1 / 60, camera); pace.picture(16.7, null) } }; carved = 0; go(60 * 20); assert.ok(carved > sky * 3.5, "every direction once, before anything is refined for long " + carved / sky); go(60 * 90); assert.equal(fine.size, 4 * 6 * 144 * 4, "all four media are fine in every direction")
+  assert.ok(refreshed > 0, "the smaller copies are refreshed after the last tile")
 })
 test("a sea that is thrown away while its far is carved lets go of whoever waits for it", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
@@ -673,6 +692,21 @@ test("finding a world leaves its form to a closer visit", async () => {
     assert.deepEqual(found[0].turn, expected[0].turn)
   }
 })
+test("looking for nearby reefs builds only the ones the camera can reach", async () => {
+  const {createAtlas} = await import("../public/sea/garden-worlds.js")
+  const wanted = w => w.vast && Math.abs(w.x) < 130
+  const found = [], deferred = [], expected = []
+  const identity = w => [w.id, w.recipe, w.bound]
+  createAtlas(11).each(0, 0, 0, 172, w => found.push(identity(w)), w => {
+    if (wanted(w)) return true
+    deferred.push(w)
+    return false
+  })
+  createAtlas(11).each(0, 0, 0, 172, w => { if (wanted(w)) expected.push(identity(w)) })
+  assert.ok(found.length > 0 && deferred.length > 0)
+  assert.deepEqual(found, expected)
+  assert.ok(deferred.every(w => w.form === null))
+})
 test("the helper means the same world as the page, and carves the same mesh", async () => {
   const {createAtlas, carve} = await import("../public/sea/garden-worlds.js"), run = work => { let r; do r = work.next(); while (!r.done); return r.value }
   const page = createAtlas(11), near = []; page.each(0, 0, 0, 90, w => near.push(w)); const w = near.find(w => !w.vast && w.recipe !== w.kind), told = JSON.parse(JSON.stringify(w.cell)), sent = []
@@ -732,7 +766,7 @@ test("no part takes a name that the shared shader words already use: its shader 
   // water.glsl is made by the water, and the pulse and the light add to it. A browser compiles the whole; here the names are compared.
   const givers = ["water.js", "pulse.js", "light-keys.js", "light-shadow.js"], shared = new Set(givers.flatMap(name => taken(files[name]))); for (const word of ["uSun", "uBuoy", "uKeyOn", "uShadeA"]) assert.ok(shared.has(word), word)
   // These shaders are drawn without water.glsl, so they say such a name themselves (uEye is only in the light's own screen, never in water.glsl). Before you add one, make sure that it is so.
-  const without = {"dive-carve.js": "uEye uMid", "dive-eye.js": "uPale", "geometry-stairs.js": "uEye", "life-school.js": "uWave", "light-contact.js": "uEye uHeroPos uHaze uAir", "motes-dust.js": "uPale", "portal-pass.js": "uEye", "portal-unicorn.js": "uTime", "post.js": "uAir uLife uPale", "surface.js": "uLow uSun"}
+  const without = {"dive-carve.js": "uEye uMid", "dive-eye.js": "uPale", "geometry-stairs.js": "uEye", "life-school.js": "uWave", "light-contact.js": "uEye uHeroPos uHaze uAir", "motes-dust.js": "uPale", "portal-pass.js": "uEye", "portal-unicorn.js": "uTime", "post.js": "uAir uLife uPale", "surface.js": "uLow uSun", "temple.js": "uSunColor"}
   for (const [name, code] of Object.entries(files)) if (name.endsWith(".js") && !givers.includes(name)) assert.deepEqual([...new Set(taken(code))].filter(x => shared.has(x) && !(without[name] ?? "").split(" ").includes(x)), [], name)
 })
 test("what belongs to an opening stays with it, and a glow keeps its halo", () => {

@@ -1,0 +1,137 @@
+{
+ "kit": 1,
+ "id": "gravity-abacus",
+ "name": "An abacus whose beads float uphill",
+ "about": "A wooden abacus counts the song with enormous bright beads that slide together as their rigid frame bows into an impossible curve.",
+ "kind": "effect",
+ "rare": "sometimes",
+ "size": 8.5,
+ "colours": [
+  [
+   "#a85f32",
+   "#ff6d50",
+   "#51ffd9"
+  ],
+  [
+   "#b6dbed",
+   "#ffaf32",
+   "#fff1a1"
+  ],
+  [
+   "#f5e2ff",
+   "#df46bc",
+   "#87f6d2"
+  ]
+ ],
+ "body": {
+  "seconds": 5,
+  "parts": [
+   {
+    "name": "frame",
+    "grid": [
+     10,
+     36
+    ],
+    "lines": [
+     "t = min(v*4,3.999999)",
+     "side = floor(min(t,3.999))",
+     "q = t - side",
+     "px = if(side < 1, mix(-.40,.40,q), if(side < 2,.40,if(side < 3,mix(.40,-.40,q),-.40)))",
+     "py = if(side < 1,-.38,if(side < 2,mix(-.38,.38,q),if(side < 3,.38,mix(.38,-.38,q))))",
+     "x = px*(1+.18*loud)",
+     "y = py",
+     "z = .27*loud*cos(px*6) + .09*loud*sin(py*7)",
+     "r = .055"
+    ],
+    "skin": [
+     "stripe = line(v*4,.14)",
+     "body = .88-.35*stripe",
+     "hot = .3*stripe",
+     "gem = .55*stripe+.10",
+     "glow = .16 + .20*stripe",
+     "shine = .35"
+    ],
+    "thin": 0,
+    "as": "tube"
+   },
+   {
+    "name": "rail",
+    "grid": [
+     10,
+     22
+    ],
+    "lines": [
+     "x = mix(-.4,.4,v)*(1+.18*loud)",
+     "y = -.18+.36*k",
+     "z = .27*loud*cos(x/(1+.18*loud)*6) + .09*loud*sin(y*7)",
+     "r = .022"
+    ],
+    "skin": [
+     "body = .2",
+     "gem = .94",
+     "glow = .22",
+     "shine = .6"
+    ],
+    "copies": 2,
+    "thin": 0.2,
+    "as": "tube"
+   },
+   {
+    "name": "beads",
+    "grid": [
+     24,
+     14
+    ],
+    "lines": [
+     "row = floor(k/2)",
+     "col = mod(k,2)",
+     "center = (col*2-1)*mix(.25,.13,loud) + .085*loud*sin(w+row*pi)",
+     "yy = -.18+.36*row",
+     "a = u*tau",
+     "rad = .135*sin(v*pi)",
+     "x = center + .10*cos(v*pi)",
+     "y = yy + rad*cos(a)",
+     "z = .27*loud*cos(center/(1+.18*loud)*6)+.09*loud*sin(yy*7)+rad*sin(a)"
+    ],
+    "skin": [
+     "rim = smooth(.2,.36,abs(v-.5))",
+     "band = smooth(.07,.03,abs(v-.5))",
+     "body = .75*rim",
+     "hot = .85*(1-rim)*(1-band)",
+     "gem = .7*band + .2*rim",
+     "glow = .17*(1-rim)",
+     "spark = .45*band",
+     "shine = .7",
+     "wait = .3*k"
+    ],
+    "copies": 4,
+    "thin": 0.35
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.4
+  ],
+  "beat": 0.3
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 45
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}

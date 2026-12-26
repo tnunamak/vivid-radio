@@ -1,0 +1,177 @@
+{
+ "kit": 1,
+ "kind": "place",
+ "rare": "sometimes",
+ "size": 9.5,
+ "company": {
+  "count": 1,
+  "seconds": 55,
+  "face": "same",
+  "lines": [
+   "x = 0",
+   "y = .15*sin(w)",
+   "z = 0"
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "voice",
+   0.45
+  ],
+  "beat": 0.25
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 48
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "id": "armadillo-stair",
+ "name": "The stair that curls around itself",
+ "about": "A wide stone staircase unrolls from a spiral like a pillbug, curling around itself as the song swells and straightening when the phrase empties.",
+ "colours": [
+  [
+   "#86c5c7",
+   "#e2694e",
+   "#fff4c2"
+  ],
+  [
+   "#9dd7ca",
+   "#fb9750",
+   "#fef1c8"
+  ],
+  [
+   "#c9b9ed",
+   "#ff5868",
+   "#ffefbc"
+  ]
+ ],
+ "body": {
+  "seconds": 9,
+  "parts": [
+   {
+    "name": "treads",
+    "grid": [
+     12,
+     72
+    ],
+    "thin": 0.08,
+    "lines": [
+     "f = fract(v*6)",
+     "s = (floor(v*6)+min(2*f,1))/6",
+     "j = (floor(v*6)+max(0,2*f-1))/6",
+     "ang = 5.7*(s-.5)",
+     "h = mix(-.30 + .53*j, -.40 + .78*j,loud)",
+     "r = .30 + .46*(u-.5)",
+     "x = mix(1.04*(s-.5),r*cos(ang),loud)",
+     "y = h",
+     "z = mix(.46*(u-.5),r*sin(ang),loud)"
+    ],
+    "skin": [
+     "riser = smooth(.43,.55,fract(v*6))",
+     "tile = line(v*6,.07)",
+     "edge = smooth(.37,.48,abs(u-.5))",
+     "body = .94 - .6*riser",
+     "hot = .65*riser + .35*edge",
+     "gem = .65*edge + .15*tile",
+     "glow = .42*edge + .10*tile",
+     "spark = .22*tile",
+     "wait = .8*v"
+    ]
+   },
+   {
+    "name": "skirt",
+    "copies": 2,
+    "grid": [
+     8,
+     72
+    ],
+    "thin": 0.05,
+    "lines": [
+     "f = fract(v*6)",
+     "s = (floor(v*6)+min(2*f,1))/6",
+     "j = (floor(v*6)+max(0,2*f-1))/6",
+     "ang = 5.7*(s-.5)",
+     "h = mix(-.30 + .53*j, -.40 + .78*j,loud)",
+     "r = .30 + .23*(2*k-1)",
+     "x = mix(1.04*(s-.5),r*cos(ang),loud)",
+     "y = h - u*.17",
+     "z = mix(.23*(2*k-1),r*sin(ang),loud)"
+    ],
+    "skin": [
+     "block = line(v*6,.08)",
+     "body = .8 + .14*block",
+     "hot = .22 + .35*block",
+     "gem = .25*smooth(.86,.98,u)",
+     "glow = .30*block",
+     "wait = v*.55"
+    ]
+   },
+   {
+    "name": "keel",
+    "grid": [
+     10,
+     72
+    ],
+    "thin": 0.06,
+    "lines": [
+     "f = fract(v*6)",
+     "s = (floor(v*6)+min(2*f,1))/6",
+     "j = (floor(v*6)+max(0,2*f-1))/6",
+     "ang = 5.7*(s-.5)",
+     "h = mix(-.30 + .53*j, -.40 + .78*j,loud)",
+     "r = .30 + .46*(u-.5)",
+     "x = mix(1.04*(s-.5),r*cos(ang),loud)",
+     "y = h - .17",
+     "z = mix(.46*(u-.5),r*sin(ang),loud)"
+    ],
+    "skin": [
+     "band = line(v*6,.08)",
+     "body = .75",
+     "hot = .35+.4*band",
+     "gem = .35*band",
+     "glow = .40*band",
+     "wait = v*.8"
+    ]
+   },
+   {
+    "name": "ends",
+    "copies": 2,
+    "grid": [
+     10,
+     6
+    ],
+    "thin": 0.03,
+    "lines": [
+     "s = k",
+     "ang = 5.7*(s-.5)",
+     "h = mix(-.30 + .53*s, -.40 + .78*s,loud)",
+     "r = .30 + .46*(u-.5)",
+     "x = mix(1.04*(s-.5),r*cos(ang),loud)",
+     "y = h - .17*v",
+     "z = mix(.46*(u-.5),r*sin(ang),loud)"
+    ],
+    "skin": [
+     "rim = smooth(.38,.48,abs(u-.5))",
+     "body = .79",
+     "hot = .25 + .4*rim",
+     "gem = .6*rim",
+     "glow = .45*rim",
+     "wait = .1+v*.3"
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,81 @@
+import assert from "node:assert/strict"
+import {registerHooks} from "node:module"
+import test from "node:test"
+import * as THREE from "three"
+import {WebGLUtils} from "three/src/renderers/webgl/WebGLUtils.js"
+
+const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+const {createPost} = await import("../public/sea/post.js"); hooks.deregister()
+
+function picture({name = "phone", colour = true, samples = [4, 2], door = false, width = 372} = {}) {
+  const gl = {
+    RGB: 6407, RGBA: 6408, UNSIGNED_INT_2_10_10_10_REV: 33640, HALF_FLOAT: 5131, UNSIGNED_INT_10F_11F_11F_REV: 35899, R11F_G11F_B10F: 35898,
+    RENDERBUFFER: 36161, SAMPLES: 32937,
+    getInternalformatParameter(target, format, ask) {
+      assert.deepEqual([target, format, ask], [gl.RENDERBUFFER, gl.R11F_G11F_B10F, gl.SAMPLES])
+      return new Int32Array(samples)
+    },
+  }
+  const targets = [], renderer = {getContext: () => gl, extensions: {has: key => key === "EXT_color_buffer_float" && colour}, setRenderTarget(t) { targets.push(t) }, render() {}}
+  const post = createPost(renderer, width, 678, {name, samples: 4, glowMips: 5}, door)
+  return {gl, post, targets, convert: WebGLUtils(gl, renderer.extensions, {isWebGL2: true}).convert}
+}
+
+test("glow needs no alpha, but the page must still show through a door and the scene must keep all four samples", () => {
+  for (const options of [{}, {door: true}, {samples: [2]}, {colour: false}, {name: "strong"}]) {
+    const {gl, post, targets, convert} = picture(options)
+    const glow = options.name !== "strong" && options.colour !== false, opaque = glow && !options.door && !options.samples
+    function check({texture}, packed) {
+      assert.equal(texture.internalFormat, packed ? "R11F_G11F_B10F" : null)
+      assert.equal(convert(texture.format), packed ? gl.RGB : gl.RGBA)
+      assert.equal(convert(texture.type), packed ? gl.UNSIGNED_INT_10F_11F_11F_REV : gl.HALF_FLOAT)
+    }
+    try {
+      post.resize(377, 689); post.hole = !!options.door; post.draw(1)
+      check(post.scene, opaque)
+      assert.equal(post.scene.samples, 4)
+      assert.ok(post.scene.depthBuffer && post.scene.depthTexture.isDepthTexture)
+      assert.equal(post.last.uniforms.world.value, post.scene.texture)
+      assert.equal(post.last.uniforms.uHole.value, +!!options.door)
+      for (const t of targets.slice(0, -2)) { check(t, glow); assert.equal(t.depthBuffer, false) }
+      assert.equal(targets.at(-1), null)
+    } finally { post.dispose() }
+  }
+})
+
+test("the edge filter sees the full brightness of a drawing and returns to ordinary colour", () => {
+  for (const name of ["phone", "strong"]) {
+    const {gl, post, targets, convert} = picture({name}), phone = name === "phone"
+    const ink = post.another({glsl: "", call: "c=vec3(1.8);", uniforms: {}})
+    try {
+      for (const drawing of [null, ink, null]) {
+        post.drawing = drawing; post.draw(7)
+        const {texture} = targets.at(-2)
+        assert.equal(texture, post.last.uniforms.a.value)
+        assert.equal(texture.internalFormat, phone ? "RGB10_A2" : null)
+        assert.equal(convert(texture.type), phone ? gl.UNSIGNED_INT_2_10_10_10_REV : gl.HALF_FLOAT)
+        assert.equal(post.last.uniforms.uRange.value, phone && drawing ? 2 : 1)
+      }
+      assert.equal(ink.fragmentShader.includes("c=vec3(1.8); c*=.5;"), phone)
+      assert.equal(post.last.fragmentShader.includes("s.a=dot(s.rgb,"), phone, "two alpha bits cannot carry luminance")
+    } finally { ink.dispose(); post.dispose() }
+  }
+})
+
+test("five sizes of light feed both halos with one return pass on the phone", () => {
+  for (const [options, sizes] of [[{}, [1, 2, 3, 4, 5, 3]], [{name: "strong"}, [1, 2, 3, 4, 5, 4, 3, 2, 1]], [{width: 140}, [1, 2, 3, 2, 1]]]) {
+    const {post, targets} = picture(options), joined = sizes.length === 6
+    try {
+      post.resize(377, 689); post.draw(1)
+      const glow = targets.slice(0, -2)
+      assert.deepEqual(glow.map(t => [t.width, t.height]), sizes.map(i => [377 >> i, 689 >> i]))
+      const finish = post.passes.at(-1).uniforms
+      assert.equal(finish.tight.value, glow.at(joined ? 0 : -1).texture)
+      assert.equal(finish.glow.value, glow.at(joined ? -1 : -2).texture)
+      if (joined) {
+        assert.equal(finish.quarter.value, glow[1].texture)
+        assert.deepEqual(Object.values(post.passes[1].uniforms).map(u => u.value), glow.slice(2, 5).map(t => t.texture))
+      }
+    } finally { post.dispose() }
+  }
+})

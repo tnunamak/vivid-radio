@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync, readdirSync} from "node:fs"
-import {execFileSync} from "node:child_process"
+import {execFileSync, spawnSync} from "node:child_process"
 const {read, run, WORDS} = await import("../public/sea/kit-words.js"), {check, goes, NEW, pair, standing, tidy, unlike} = await import("../public/sea/kit-check.js"), {bake, MOST} = await import("../public/sea/kit-make.js")
 const files = dir => Object.fromEntries(readdirSync(dir).filter(f => f.endsWith(".json") && f !== "shelf.json").map(f => [f.slice(0, -5), JSON.parse(readFileSync(dir + "/" + f, "utf8"))]))
 const out = files("public/kit"), held = files("scripts/kit/held"), ours = {...out, ...held}, known = files("scripts/kit/known"), shelf = JSON.parse(readFileSync("public/kit/shelf.json", "utf8")), copy = x => JSON.parse(JSON.stringify(x)), small = {kit: 1, id: "drop", name: "Drop", about: "A drop.", kind: "creature", size: 1, colours: [["#102040", "#ff8030", "#40e0d0"]],
@@ -41,7 +41,7 @@ test("a damaged description is answered, never a crash", () => {
 })
 test("what is on the shelf stands there as it was judged, and all differ from each other and from what the sea had", () => {
   assert.deepEqual(shelf.items.map(x => x.id), Object.keys(out).sort()); assert.deepEqual(shelf.sea.map(x => x.id), Object.keys(known).sort())
-  const marks = {}; for (const [id, d] of Object.entries(ours)) { assert.equal(d.id, id); const r = check(d, [...shelf.sea, ...shelf.items]); assert.equal(r.ok, true, id + ": " + r.says.filter(s => s.ok === false).map(s => s.text)); marks[id] = r.mark; if (out[id]) assert.deepEqual(r.mark, shelf.items.find(x => x.id === id).mark, id + ": run node scripts/kit.mjs --shelf") }
+  const marks = {}; for (const [id, d] of Object.entries(ours)) { assert.equal(d.id, id); const r = check(d, out[id] ? [...shelf.sea, ...shelf.items] : shelf.sea) /* what is held is held against the shelf on the day it wants to go there */; assert.equal(r.ok, true, id + ": " + r.says.filter(s => s.ok === false).map(s => s.text)); marks[id] = r.mark; if (out[id]) assert.deepEqual(r.mark, shelf.items.find(x => x.id === id).mark, id + ": run node scripts/kit.mjs --shelf") }
   const forms = [...Object.keys(out).filter(id => ours[id].kind !== "material").map(id => ({id, mark: marks[id]})), ...shelf.sea]; for (const a of forms) for (const b of forms) if (a !== b) assert.ok(unlike(a.mark, b.mark) > NEW, a.id + " and " + b.id)
 })
 test("a copy in other colours is no new thing", () => {
@@ -65,7 +65,15 @@ test("a disturbed or silent clock of the chip gives no number, and every questio
   assert.deepEqual((await go({})).ms, Array(12).fill(2)); assert.ok((await go({disjoint: n => n === 0})).ms, "what happened before does not count")
   for (const [o, why, draw] of [[{ext: false}, /no clock/], [{disjoint: n => n === 1}, /disturbed/], [{ready: () => false}, /no answer/], [{took: 0}, /stood still/], [{}, /lost/, () => { throw Error("lost") }]]) { const got = await go(o, draw); assert.match(got.why, why); assert.equal(got.ms, undefined) }
 })
+test("what glows all over is told that it will look like plastic, and what has one lamp in it is not", () => {
+  const says = only => { const d = copy(ours["stilt-chairs"]); for (const [i, p] of d.body.parts.entries()) if (only(i)) p.skin = p.skin.map(l => l.replace("glow =", "glow = .25 +")); return check(d).says.filter(s => /plastic/.test(s.text)).map(s => s.ok) }
+  assert.deepEqual(says(() => true), [null]); assert.deepEqual(says(i => i === 0), []); for (const x of shelf.items) assert.ok(!check(ours[x.id]).says.some(s => /plastic/.test(s.text)), x.id)
+})
 test("whoever goes on finds in the guide how to film, what the bar is, and what each waiting one still needs", () => {
   const held = JSON.parse(readFileSync("scripts/kit/held.json", "utf8")), text = execFileSync(process.execPath, ["scripts/kit.mjs", "--words"], {encoding: "utf8"}); assert.deepEqual(Object.keys(held).sort(), readdirSync("scripts/kit/held").map(f => f.slice(0, -5)).sort(), "one line in held.json for each file in held/")
   for (const [id, needs] of Object.entries(held)) assert.ok(needs.length > 20 && text.includes(needs), id); for (const word of ["--sketch", "--sea", "--shelf", "THE BAR", ...Object.keys(out)]) assert.ok(text.includes(word), word)
+})
+test("a slip in how a film is ordered is told as a slip, and never as a failure of what was to be filmed", () => {
+  const ask = (...more) => spawnSync(process.execPath, ["scripts/kit.mjs", "public/kit/fans.json", ...more], {encoding: "utf8", env: {...process.env, VK_ICD_FILENAMES: ""}})
+  for (const more of [["--late", "ten"], ["--late", "-3"], ["--late", "1e9"], ["--late", "500"], ["--late"], ["--drawn", "red"], ["--drawn"]]) { const got = ask(...more); assert.equal(got.status, 1, more.join(" ")); assert.match(got.stdout, /Nothing was filmed/, more.join(" ")); assert.doesNotMatch(got.stdout, /PASSED|REFUSED|NO /) }
 })

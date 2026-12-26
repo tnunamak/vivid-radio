@@ -1,0 +1,132 @@
+{
+ "kit": 1,
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 7.8,
+ "company": {
+  "count": 1,
+  "seconds": 55,
+  "face": "same",
+  "lines": [
+   "x = 0",
+   "y = .15*sin(w)",
+   "z = 0"
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "voice",
+   0.35
+  ],
+  "beat": 0.12
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 48
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "id": "slinky-bow",
+ "name": "The spring that folds into a wheel",
+ "about": "A huge striped toy spring stands upright in the hush; the music curls its still-visible coils into a wheel with both ends almost meeting overhead.",
+ "colours": [
+  [
+   "#142c56",
+   "#ffce42",
+   "#fff6d4"
+  ],
+  [
+   "#31144c",
+   "#e5e8b0",
+   "#ffa65b"
+  ],
+  [
+   "#173f3a",
+   "#ffbc6c",
+   "#f7f2df"
+  ]
+ ],
+ "body": {
+  "seconds": 10,
+  "parts": [
+   {
+    "name": "spring",
+    "as": "tube",
+    "grid": [
+     10,
+     180
+    ],
+    "thin": 0.08,
+    "lines": [
+     "a = v*tau*6",
+     "b = v*tau*.94+pi",
+     "arc = .43 + .045*sin(w)",
+     "cx = arc*sin(b)*loud",
+     "cy = mix(-.43+.86*v,-.03-arc*cos(b),loud)",
+     "cz = .06*loud*sin(w)+.10*loud*cos(b)",
+     "rad = mix(.24,.20,loud)",
+     "x = cx + rad*cos(a)*mix(1,cos(b),loud)",
+     "y = cy + rad*cos(a)*sin(b)*loud",
+     "z = cz + rad*sin(a)",
+     "r = .043 + .002*loud"
+    ],
+    "skin": [
+     "stripe = smooth(.07,.14,abs(u-.5))*smooth(.45,.38,abs(u-.5))",
+     "seam = smooth(.07,.02,abs(fract(v*6)-.5))",
+     "body = (1-stripe)*.92*(1-.6*seam)",
+     "hot = stripe*.99*(1-.6*seam)",
+     "gem = seam*.85",
+     "glow = .35*seam",
+     "spark = .18*seam",
+     "shine = .16",
+     "wait = v*.95"
+    ]
+   },
+   {
+    "name": "ends",
+    "copies": 2,
+    "as": "tube",
+    "grid": [
+     10,
+     10
+    ],
+    "thin": 0.07,
+    "lines": [
+     "t = k",
+     "a = t*tau*6",
+     "b = t*tau*.94+pi",
+     "arc = .43+.045*sin(w)",
+     "cx = arc*sin(b)*loud",
+     "cy = mix(-.43+.86*t,-.03-arc*cos(b),loud)",
+     "cz = .06*loud*sin(w)+.10*loud*cos(b)",
+     "rad = mix(.24,.20,loud)",
+     "x = cx+rad*cos(a)*mix(1,cos(b),loud)",
+     "y = cy+rad*cos(a)*sin(b)*loud",
+     "z = cz + rad*sin(a) + .065*(v-.5)",
+     "r = .05"
+    ],
+    "skin": [
+     "rim = smooth(.33,.47,abs(v-.5))",
+     "body = .2",
+     "hot = .65",
+     "gem = .6*rim",
+     "glow = .35*rim",
+     "spark = .2*rim",
+     "wait = .15"
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,119 @@
+{
+ "kit": 1,
+ "kind": "place",
+ "size": 5,
+ "rare": "seldom",
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.5
+  ],
+  "beat": 0.35,
+  "hurry": [
+   "loud",
+   0.25
+  ]
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 45
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "id": "storm-chambers",
+ "name": "The storm with rooms",
+ "about": "A solid cloud opens its three hollow rooms and lowers one massive golden lightning bolt, then gathers itself whole again.",
+ "colours": [
+  [
+   "#869fca",
+   "#ffc94c",
+   "#3ce8f4"
+  ],
+  [
+   "#c7bdff",
+   "#ff8c29",
+   "#87e9ff"
+  ],
+  [
+   "#c9e4f0",
+   "#ffd76c",
+   "#a6fff1"
+  ]
+ ],
+ "body": {
+  "seconds": 12,
+  "parts": [
+   {
+    "name": "rooms",
+    "copies": 3,
+    "grid": [
+     30,
+     18
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a = u*tau",
+     "b = mix((v - .5)*pi, -.5*pi + v*pi*.69, loud)",
+     "bearing = k*tau/3 + .2",
+     "R = mix(.22, .30, loud)",
+     "lift = .20*loud + if(k > .5, if(k > 1.5, .025, .11), .06)",
+     "bulge = mix(.29,.22,loud)*(1 + .11*cos(a*3)*cos(b)^2)",
+     "rr = bulge*cos(b)",
+     "xx = rr*cos(a)",
+     "yy = .24*sin(b)",
+     "zz = rr*sin(a)",
+     "tilt = loud*1.15",
+     "x = R*cos(bearing) + (xx*cos(tilt)+yy*sin(tilt))*cos(bearing) - zz*sin(bearing)",
+     "y = lift + .025*sin(w + k) + .075*loud + yy*cos(tilt)-xx*sin(tilt)",
+     "z = R*sin(bearing) + (xx*cos(tilt)+yy*sin(tilt))*sin(bearing) + zz*cos(bearing)"
+    ],
+    "skin": [
+     "rim = smooth(.84,.99,v)",
+     "vein = line(sin(u*tau*3)*.3 + v*3,.045)",
+     "body = 1-.65*rim",
+     "hot = .80*rim + .16*vein",
+     "gem = .08",
+     "glow = .12 + .36*rim",
+     "shine = .35"
+    ]
+   },
+   {
+    "name": "bolt",
+    "as": "tube",
+    "grid": [
+     12,
+     48
+    ],
+    "thin": 0,
+    "lines": [
+     "bend = if(v < .24, .02 + v*.70, if(v < .53, .188 - (v-.24)*1.40, -.218 + (v-.53)*.76))",
+     "x = mix(.035,1.35,loud)*bend",
+     "y = mix(.09,-.28,loud) + (.5-v)*mix(.16,1.28,loud)",
+     "z = .055*sin(v*pi)*loud",
+     "r = mix(.04,.175,loud)*(1-.96*smooth(.55,1,v))/sqrt(sqrt(cos(u*tau)^4 + sin(u*tau)^4))"
+    ],
+    "skin": [
+     "body = .15",
+     "hot = 1",
+     "gem = .065",
+     "glow = .27 + .45*line(v*4,.05)",
+     "spark = .10",
+     "shine = .45",
+     "wait = v*.8"
+    ]
+   }
+  ]
+ }
+}

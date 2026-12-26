@@ -10,12 +10,21 @@ export function createPace({phone = false, scale = 1, least = .3, soft = .5, set
   // A picture is late when the screen had to show the one before again. Some screens show only 30 or 40 a second, such as a phone that saves its
   // battery, and there every picture on time comes after more than 24 ms. The page is called at the screen's own beat even while the card is behind.
   let screen = 1000 / 60; const beats = []
+  const uploadBytes = 300000
+  let uploadRoom = uploadBytes
   let wait = settle, time = 0, drawing = 0, count = 0, samples = 0, mean = 0, bad = 0, idle = 0, pause = rest, way = -1, from = null, last = 0
   const size = x => Math.min(1, Math.max(least, x)), go = (to, card) => { if (to === scale) return ""; from = {scale, card}; scale = to; wait = 500; return "size" }
   return {
     // A picture owes the viewer fresh shadows. Scenery joins in bounded amounts, and the far learns how much
     // fits beside both. Keep these in their own units: a byte of mesh and a strip of rays have no fixed exchange rate.
-    uploadBytes: 3e5, newShaders: 1, shaderInterval: 5,
+    uploadBytes, newShaders: 1, shaderInterval: 5,
+    beginUploads(playing = true) { uploadRoom = playing ? uploadBytes : 0 },
+    /** Share the picture's room for scenery that can be sent before its first draw. */
+    claimUpload(want, alignment) {
+      const bytes = Math.floor(Math.min(want, uploadRoom) / alignment) * alignment
+      uploadRoom -= bytes
+      return bytes
+    },
     /** Bit 0: near map. Bit 1: wide map. Age in steps of the music, even when a picture took several steps. */
     shadows(n, near, wide) {
       const a = n - near, b = n - wide

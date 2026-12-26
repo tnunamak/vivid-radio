@@ -4,6 +4,7 @@
 // last as one thick lens: it reads the finished picture behind it, bends and softens it, then adds its own lit gel.
 import {createShape, shapeGlsl} from "./hero-shape.js"
 import {ARM_FRAG, ARM_VERT, ARMS, createStrands, TENT_FRAG, TENT_VERT} from "./hero-strands.js"
+import {geometryUpload} from "./gpu-upload.js"
 import {gelGlsl, lookGlsl} from "./hero-look.js"
 
 function grid(THREE, along, around, closed = true) {
@@ -191,9 +192,30 @@ export function create(ctx) {
   const armGeo = STEPS.map(s => many(grid(THREE, Math.round(620 * detail * Math.max(s, .4)), 2 * Math.round(10 * detail * s)), 0, ARMS)), tentGeo = STEPS.map(s => many(grid(THREE, Math.round(200 * detail * s), 1), ARMS, strands.chains - ARMS))
   const arms = swap(add(armGeo[0], material(water.glsl + ARM_VERT, frag + ARM_FRAG, {side: THREE.DoubleSide, blending: THREE.NoBlending}), -28, root), armGeo)
   const tents = swap(add(tentGeo[0], material(water.glsl + TENT_VERT, frag + TENT_FRAG, {side: THREE.DoubleSide}), -27, root), tentGeo)
+  // The first picture puts its own grid on the card. Pour the other grids during
+  // the approach, before a close pass or a turn can call for one all at once.
+  const resident = ctx.patient && ctx.pace ? new Set() : null
+  const atLevel = STEPS.map((_, i) => levels.map(({forms}) => forms[i]))
+  if (resident) for (const geos of atLevel) for (const g of geos) g.index.onUpload(() => resident.add(g))
+  let pictures = 0, pending = null
+  const pour = want => {
+    if (!pending) {
+      const g = [want, 0, 1, 2].map(i => atLevel[i].find(geo => !resident.has(geo))).find(Boolean)
+      if (!g) return
+      pending = {g, upload: geometryUpload(ctx, g)}
+    }
+    const {g, upload} = pending
+    upload.draw()
+    if (!upload.ready) return
+    resident.add(g); pending = null
+  }
   // The same closed bell and strands, but with the detail of a light texel. The finer picture of
   // the light still sees the medium grid, so gills and small ripples keep their near shadows.
-  if (!strong) for (const {mesh, forms} of levels) mesh.userData.shadowForm = (geometry, texel) => forms[Math.max(forms.indexOf(geometry), texel >= .12 ? 2 : 1)]
+  if (!strong) for (const {mesh, forms} of levels) mesh.userData.shadowForm = (geometry, texel) => {
+    const i = Math.max(forms.indexOf(geometry), texel >= .12 ? 2 : 1)
+    if (!resident || pictures <= 1 || resident.has(forms[i])) return forms[i]
+    return forms.slice(i + 1).find(g => resident.has(g)) ?? geometry
+  }
   const roots = strands.info.map(() => ({p: new THREE.Vector3(), d: new THREE.Vector3(), side: new THREE.Vector3()}))
   const hold = t => strands.info.forEach((s, c) => {
     const {p, d, side} = roots[c], a = s.angle, cos = Math.cos(a), sin = Math.sin(a), b = own.uBend.value
@@ -215,10 +237,13 @@ export function create(ctx) {
   }
 
   const up = new THREE.Vector3(0, 1, 0), trail = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), roll = new THREE.Quaternion(), facing = new THREE.Quaternion(), pointed = new THREE.Vector3(0, 1, 0), back = new THREE.Quaternion()
-  let level = 0
+  let level = 0, shown = 0
   const fit = () => { // coarser with distance, and a little slack so it never flickers between two
     const d = camera.position.distanceTo(animal.position); while (level < 2 && d > [7.5, 17][level]) level++; while (level > 0 && d < [6.8, 15.5][level - 1]) level--
-    for (const {mesh, forms} of levels) mesh.geometry = forms[level]
+    if (resident && pictures) pour(level)
+    if (!resident || !pictures || atLevel[level].every(g => resident.has(g))) shown = level
+    for (const {mesh, forms} of levels) mesh.geometry = forms[shown]
+    pictures++
   }
   let first = true, warm = .5, glow = .4, hits = 0
   return {

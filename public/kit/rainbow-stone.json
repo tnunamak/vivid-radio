@@ -1,0 +1,94 @@
+{
+ "kit": 1,
+ "kind": "place",
+ "size": 6,
+ "rare": "seldom",
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.5
+  ],
+  "beat": 0.35,
+  "hurry": [
+   "loud",
+   0.25
+  ]
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 45
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "id": "rainbow-stone",
+ "name": "The rainbow of stone",
+ "about": "Three thick stone rainbows stand touching and curl into three interlocked hoops as the song rises.",
+ "colours": [
+  [
+   "#f4b84a",
+   "#f14c75",
+   "#36dbea"
+  ],
+  [
+   "#f6d66a",
+   "#fb8153",
+   "#2ec9ff"
+  ],
+  [
+   "#efd66a",
+   "#d25af4",
+   "#42e0b6"
+  ]
+ ],
+ "body": {
+  "seconds": 12,
+  "parts": [
+   {
+    "name": "arch",
+    "copies": 3,
+    "as": "tube",
+    "grid": [
+     14,
+     56
+    ],
+    "thin": 0,
+    "lines": [
+     "R = .29 + .103*k",
+     "angle = (v - .5)*mix(pi*1.015, tau*.87,loud)",
+     "xx = R*sin(angle)",
+     "yy = R*cos(angle) - mix(.15,.04,loud)",
+     "turn = (k-1)*loud*1.04 + .10*sin(w+k)*loud",
+     "x = xx*cos(turn)",
+     "y = yy",
+     "z = xx*sin(turn) + (k-1)*mix(.065,.08,loud)",
+     "r = (.056 + .015*loud)/sqrt(sqrt(cos(u*tau)^4 + sin(u*tau)^4))",
+     "flat = 1.25"
+    ],
+    "skin": [
+     "band1 = step(.5,k)*step(k,1.5)",
+     "band2 = step(1.5,k)",
+     "body = .92*(1-band1)*(1-band2)",
+     "hot = .92*band1 + .16*(1-band1)*(1-band2)",
+     "gem = .95*band2",
+     "glint = line(u*4,.055) + .6*line(v*8,.045)",
+     "glow = .34*glint",
+     "spark = .22*glint*band2",
+     "shine = .25",
+     "wait = v*.8"
+    ]
+   }
+  ]
+ }
+}

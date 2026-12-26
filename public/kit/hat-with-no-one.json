@@ -1,0 +1,116 @@
+{
+ "kit": 1,
+ "id": "hat-with-no-one",
+ "name": "A hat with nobody in it",
+ "about": "An empty plum felt top hat turns its crown inside out into a broad open bowl, its brim rising in a pair of curling waves on the music.",
+ "kind": "creature",
+ "size": 4.8,
+ "rare": "sometimes",
+ "colours": [
+  [
+   "#59346c",
+   "#e6aa5b",
+   "#f7ecd0"
+  ]
+ ],
+ "body": {
+  "seconds": 14,
+  "parts": [
+   {
+    "name": "crown",
+    "grid": [
+     40,
+     24
+    ],
+    "thin": 0.3,
+    "lines": [
+     "a=u*tau",
+     "R=mix(.27-.035*v,.27+.13*v,loud)",
+     "x=R*cos(a)",
+     "z=R*sin(a)",
+     "y=-.14+mix(.53,-0.47,loud)*v"
+    ],
+    "skin": [
+     "band=smooth(.02,.10,v)*smooth(.24,.18,v)",
+     "rim=smooth(.90,.98,v)",
+     "body=.91-.72*band",
+     "hot=.87*band",
+     "gem=.65*rim",
+     "glow=.25*rim+.14*band",
+     "shine=.14"
+    ]
+   },
+   {
+    "name": "crown-end",
+    "grid": [
+     32,
+     16
+    ],
+    "thin": 0.3,
+    "lines": [
+     "a=u*tau",
+     "R=mix(.235,.40,loud)*v",
+     "x=R*cos(a)",
+     "z=R*sin(a)",
+     "y=-.14+mix(.53,-0.47,loud)+.07*loud*sin(pi*v)"
+    ],
+    "skin": [
+     "rim=smooth(.86,.98,v)",
+     "body=.88-.53*rim",
+     "hot=.11",
+     "gem=.76*rim",
+     "glow=.24*rim",
+     "shine=.18"
+    ]
+   },
+   {
+    "name": "brim",
+    "grid": [
+     44,
+     18
+    ],
+    "thin": 0.3,
+    "lines": [
+     "a=u*tau",
+     "R=mix(.27,.46,v)",
+     "x=R*cos(a)",
+     "z=R*sin(a)",
+     "y=-.14+(.035+0.376*loud*cos(a*2))*v*v+.035*loud*sin(a*3)*v"
+    ],
+    "skin": [
+     "rim=smooth(.86,.98,v)",
+     "body=.88-.49*rim",
+     "hot=.18",
+     "gem=.65*rim",
+     "glow=.24*rim",
+     "shine=.18"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.2
+  ],
+  "beat": 0.15
+ },
+ "lives": {
+  "home": "pass",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 38
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}

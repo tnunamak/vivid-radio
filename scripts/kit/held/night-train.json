@@ -1,0 +1,224 @@
+{
+ "kit": 1,
+ "id": "night-train",
+ "name": "The night train",
+ "kind": "creature",
+ "about": "A train of long seed pods with lit windows winds through the open with no rails and nobody in it. When the song opens, carriage after carriage falls open like a flower, and lanterns on stems rise out of it.",
+ "size": 3.9,
+ "colours": [
+  [
+   "#352a9e",
+   "#ff8a4a",
+   "#ffe0a0"
+  ],
+  [
+   "#6d2378",
+   "#ff9d52",
+   "#ffeab8"
+  ],
+  [
+   "#17597f",
+   "#ff8f7a",
+   "#ffe6ac"
+  ]
+ ],
+ "body": {
+  "seconds": 2.4,
+  "parts": [
+   {
+    "name": "side",
+    "copies": 2,
+    "grid": [
+     12,
+     32
+    ],
+    "thin": 0.8,
+    "lines": [
+     "side = 1 - 2*k",
+     "end = hump(.05 + .90*v, .34)",
+     "rib = 1 + .03*cos(v*tau*8)",
+     "r = .20*end*rib",
+     "b = 2.0*(1 - u)",
+     "dz = r*sin(b) - r*.909",
+     "dy = r*cos(b) + r*.416",
+     "out = loud*(1.75 - .35*hump(v, 1)) + (.02 + .16*loud)*sin(w - v*2.4)",
+     "big = 1 + .55*loud*u",
+     "x = (v - .5)*(1 + .22*loud*u)",
+     "y = -r*.416 + (dy*cos(out) - dz*sin(out))*big",
+     "z = side*(r*.909 + (dz*cos(out) + dy*sin(out))*big)"
+    ],
+    "skin": [
+     "row = v*7",
+     "at = (fract(row) - .5)/.30",
+     "high = (u - .42)/.15",
+     "pane = smooth(1.12, .88, sqrt(at^4 + high^4))*step(.10, v)*step(v, .90)",
+     "bar = line(u*0 + row*2 + .5, .05)*pane",
+     "frame = smooth(1.45, 1.2, sqrt(at^4 + high^4))*step(.10, v)*step(v, .90) - pane",
+     "vein = line(u*6 + .35*sin(v*tau*2), .07)*(1 - pane)*(1 - frame)",
+     "hem = smooth(.93, .98, u)",
+     "body = (.95 - .45*v*v)*(1 - pane)",
+     "hot = .30*v*v*(1 - pane) + .8*pane + .5*frame + .5*hem",
+     "gem = .45*pane + .30*vein",
+     "glow = 1.0*pane*(1 - bar) + .22*frame + .35*hem",
+     "spark = .5*pane*(1 - bar) + .10*vein",
+     "wait = v*.9",
+     "shine = .2"
+    ]
+   },
+   {
+    "name": "hull",
+    "grid": [
+     10,
+     28
+    ],
+    "thin": 0.6,
+    "lines": [
+     "end = hump(.05 + .90*v, .34)",
+     "rib = 1 + .03*cos(v*tau*8)",
+     "b = 2.0 + u*(tau - 4.0)",
+     "r = .198*end*rib",
+     "x = (v - .5)*1.0",
+     "y = r*cos(b)",
+     "z = r*sin(b)"
+    ],
+    "skin": [
+     "vein = line(u*6 + .35*sin(v*tau*2), .07)",
+     "keel = bell((u - .5)*14)",
+     "body = .9 - .3*keel",
+     "hot = .45*keel",
+     "gem = .25*vein",
+     "glow = .18*keel",
+     "spark = .08*vein",
+     "wait = v*.9"
+    ]
+   },
+   {
+    "name": "lantern",
+    "as": "tube",
+    "copies": 6,
+    "grid": [
+     8,
+     26
+    ],
+    "thin": 0.7,
+    "lines": [
+     "high = mix(.16, .50 + .16*r1, loud)*(1 - .35*abs(k - 2.5)/2.5)",
+     "bow = (r2 - .5)*.30*loud",
+     "x = (k - 2.5)*.135 + bow*v*v + .02*sin(w + k)*v",
+     "y = -.13 + high*v",
+     "z = (mod(k, 2) - .5)*.10*(1 + 2*loud*v) + .02*sin(w + k*2)*v",
+     "r = .009 + (.026 + .030*loud)*hump(clamp((v - .62)/.38), .7)"
+    ],
+    "skin": [
+     "t = clamp((v - .62)/.38)",
+     "ball = step(.02, t)",
+     "ribs = line(u*6, .09)*ball",
+     "body = .7*(1 - ball)",
+     "hot = .9*ball*(1 - .5*t)",
+     "gem = .5*ball*t + .3*ribs",
+     "glow = .75*ball*(1 - .6*ribs)",
+     "spark = .45*ball*hump(t, 2)",
+     "wait = .3 + v*.6"
+    ]
+   },
+   {
+    "name": "wheel",
+    "as": "tube",
+    "copies": 8,
+    "grid": [
+     5,
+     22
+    ],
+    "thin": 0.2,
+    "lines": [
+     "side = 1 - 2*mod(k, 2)",
+     "n4 = floor(k/2)",
+     "a = v*tau*1.35",
+     "s = .082*(1 - .62*v)",
+     "x = (n4 - 1.5)*.21 + s*cos(a - w)",
+     "y = -.215 + s*sin(a - w)",
+     "z = side*(.085 + .02*v)",
+     "r = .016*(1 - .45*v)"
+    ],
+    "skin": [
+     "body = .4*(1 - v)",
+     "hot = .3 + .6*v",
+     "gem = .3*v",
+     "glow = .10 + .45*v*v",
+     "wait = k/8"
+    ]
+   },
+   {
+    "name": "tendril",
+    "as": "tube",
+    "copies": 2,
+    "grid": [
+     6,
+     24
+    ],
+    "thin": 0.2,
+    "lines": [
+     "e = 1 - 2*k",
+     "c = v*v*5.2",
+     "x = e*(.47 + .20*v - .055*v*sin(c))",
+     "y = .02 + .07*v*sin(c) + .02*sin(w + k*2)*v",
+     "z = .03*sin(w*1 + v*3)*v",
+     "r = .030*(1 - v)^1.5 + .009 + .016*bell((v - .97)*18)"
+    ],
+    "skin": [
+     "tip = smooth(.88, .96, v)",
+     "body = .9*(1 - v)",
+     "hot = .8*v",
+     "gem = tip",
+     "glow = .15*v + .4*tip",
+     "spark = .9*tip",
+     "wait = v*.5"
+    ]
+   }
+  ]
+ },
+ "company": {
+  "count": 7,
+  "seconds": 44,
+  "face": "way",
+  "lines": [
+   "a = w - i*.80",
+   "x = 3.0*sin(2*a)",
+   "y = 5.4*cos(a)",
+   "z = 2.6*sin(a)",
+   "size = if(i < .5, 1.08, .96)",
+   "late = fract(1 - i*.09)"
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "voice",
+   0.6
+  ],
+  "beat": 0.4,
+  "hurry": [
+   "life",
+   0.4
+  ]
+ },
+ "lives": {
+  "home": "pass",
+  "air": [
+   "night",
+   "violet"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 44
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "rare": "sometimes"
+}

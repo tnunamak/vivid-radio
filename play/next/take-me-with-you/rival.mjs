@@ -1,14 +1,19 @@
 import { Math } from "../../kit/maths.mjs";
 import { clamp, tenth } from "../../kit/run.mjs";
 
-// These tides have been climbed by a house hand with a human delay.
+// Keep the original draw order for recordings made before the ladder.
 // Only the starting seas are saved. Every catch and miss happens again.
-// The house has to bring both bodies inside the moon just as we do.
 export const crossings = Object.freeze([
   858876444, 370794717, 586674779, 66922915, 196746048, 894540847,
   426457035, 398315351, 780545780, 1003988524, 699698742, 114304718,
   164497278, 907345951, 1062240937, 864441933, 408515231, 29145568,
 ]);
+
+// Slowest first, measured by the tick both divers reach the moon. Two
+// finishes are just one tick apart. The race test runs all eighteen.
+export const bySpeed = Object.freeze([
+  15, 16, 14, 13, 12, 8, 11, 17, 1, 7, 6, 5, 3, 4, 2, 10, 9, 0,
+].map(i => crossings[i]));
 
 // A house climber races in the far column of the same fountain. A plan
 // is a press, a wait for the chosen hand, a sweep and a lift. It can

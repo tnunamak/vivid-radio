@@ -104,6 +104,16 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     const u = mat.uniforms, at = i % (row * row), face = Math.floor(i / (row * row)), cube = cubes[kind]; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
     u.uFace.value = face; u.uRays.value = fine ? fineRays : 1; u.uSize.value = size; cube.scissorTest = true; const x = at % row * tile, y = Math.floor(at / row) * tile, high = tile / 4; if (part < 0) cube.scissor.set(x, y, tile, tile); else cube.scissor.set(x, y + part * high, tile, high)
     cube.texture.generateMipmaps = last; renderer.setRenderTarget(cube, face); renderer.render(quad, eye); stale[kind] = +!last; if (part < 0 || part === 3) state[kind][i] = fine ? 2 : 1 }
+  const refresh = (kind, now) => {
+    if (state[kind].includes(2)) {
+      // This cube already holds the ray results. Refresh the smaller copies directly.
+      const gl = renderer.getContext(), texture = renderer.properties.get(cubes[kind].texture).__webglTexture
+      renderer.state.bindTexture(gl.TEXTURE_CUBE_MAP, texture)
+      try { gl.generateMipmap(gl.TEXTURE_CUBE_MAP) } finally { renderer.state.unbindTexture() }
+      stale[kind] = 0
+    } else piece(kind, 0, true, true)
+    copied[kind] = now
+  }
   let begun = null, raw = -1, bit = 0, quota = -1 // the tile that is being carved; the medium whose rough picture is being made (they share one: it is finished, or begun anew, never handed on half done), and how far it is
   const little = kind => { // desktop: the way to its forms in quarters of a face, its guide face by face, its forms in 36ths, then the copy
     const u = mat.uniforms, n = done[kind]; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
@@ -306,7 +316,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     }
     for (const [some, level, from] of opening ? [[here, 1, edge]] : phone ? [[here, 1, edge], [here, 2, edge], [kinds, 1, edge], [here, 1, -2]] : [[here, 1, edge], [kinds, 1, edge], [here, 1, -2], [kinds, 1, -2], [here, 2, edge], [here, 2, -2], [kinds, 2, -2]]) for (const k of some) { const cost = work(k, level, from, now); if (cost) return cost }
     if (opening) { opening = false; return 99 } // nothing in view is left
-    const old = here.find(k => stale[k] && now - copied[k] > AGAIN); if (old !== undefined) { const i = state[old].indexOf(2); piece(old, Math.max(0, i), true, true); copied[old] = now } return 99 } // what it cost, a strip that is carved once being 1; 99: nothing left to do
+    const old = here.find(k => stale[k] && now - copied[k] > AGAIN); if (old !== undefined) refresh(old, now); return 99 } // what it cost, a strip that is carved once being 1; 99: nothing left to do
   const tendFor = (now, camera, earned, balance = 0) => {
     let left = Math.min(balance + earned, pace.batch)
     const canReserve = quickOpen && !opening && !refining && earned < 1
@@ -580,6 +590,10 @@ vec4 formsAt(samplerCube F,vec3 v,vec3 dx,vec3 dy,int kind){
 #if FAR_QUICK_OPEN
   // The rough rays used to be softened by the copy to the full cube. While reading them directly, start one mip softer.
   if(uFarMipOffset[kind]>0.)return textureLod(F,v,1.);
+#endif
+#if !FAR_FINE
+  // The night cuts need a wider footprint on a phone. The cube projects the same derivatives against a shorter ray.
+  if(kind==0)return textureGrad(F,v/2.25,dx,dy);
 #endif
   return textureGrad(F,v,dx,dy);
 }

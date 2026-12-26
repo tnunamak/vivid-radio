@@ -5,5 +5,7 @@ let atlas = null
 globalThis.onmessage = ({data: {seed, season, n, cell, fineness, sun}}) => {
   if (atlas?.seed !== seed || atlas.season !== season) atlas = createAtlas(seed, season)
   const work = carve(atlas.cell(...cell).form, fineness, {sun}); let r; do r = work.next(); while (!r.done)
-  const s = r.value; globalThis.postMessage({n, solid: s}, [s.position.buffer, s.normal.buffer, s.info.buffer, s.index.buffer])
+  const s = r.value, buffers = [s.position.buffer, s.normal.buffer, s.info.buffer, s.index.buffer]
+  if (s.lightBlocks) buffers.push(s.lightBlocks.runs.buffer)
+  globalThis.postMessage({n, solid: s}, buffers)
 }

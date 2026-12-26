@@ -275,7 +275,7 @@ export function createAtlas(seed, season = 0) {
   // The cells that could have a world within reach, in the same order for both kinds of query.
   const scan = (x, y, z, reach, go) => { for (let vast = 0; vast < 2; vast++) { const s = vast ? FAR : NEAR, j0 = Math.ceil((y - reach) / s / .92 - .5), j1 = floor((y + reach) / s / .92 + .5)
     for (let j = j0; j <= j1; j++) { const o = (j & 1) * .5; for (let i = Math.ceil((x - reach) / s - o - .5); i <= floor((x + reach) / s - o + .5); i++) for (let k = Math.ceil((z - reach) / s - o - .5); k <= floor((z + reach) / s - o + .5); k++) { const w = locate(vast, i, j, k); if (w) go(w) } } } }
-  const each = (x, y, z, reach, go) => scan(x, y, z, reach, w => go(shape(w)))
+  const each = (x, y, z, reach, go, wanted) => scan(x, y, z, reach, w => { if (!wanted || wanted(w)) go(shape(w)) })
   const centres = (x, y, z, reach, t, go) => scan(x, y, z, reach, w => {
     if (w.form) pose(w, t); else move(w, t, 1 / (1 + w.R * .09), w.phase)
     go(w)
@@ -312,18 +312,21 @@ export function* carve(form, h, {sun}) {
     for (let q = 0; q < 8; q++) for (let t = 1; t < 8; t <<= 1) if (!(q & t)) { const r = q | t, u = V[e + (q & 1) + (q >> 1 & 1) * sy + (q >> 2) * sz], v = V[e + (r & 1) + (r >> 1 & 1) * sy + (r >> 2) * sz]; if (u < 0 === v < 0) continue; const w = u / (u - v); x += (q & 1) + (t === 1 ? w : 0); y += (q >> 1 & 1) + (t === 2 ? w : 0); z += (q >> 2) + (t === 4 ? w : 0); m++ }
     slot[e] = P.length / 3; P.push(o[0] + (i + x / m) * h, o[1] + (j + y / m) * h, o[2] + (k + z / m) * h) } }
   yield
-  const I = [], quad = (a, b, c, d, flip) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; flip ? I.push(a, c, b, b, c, d) : I.push(a, b, c, b, d, c) }
-  for (let l = 0; l < live.length; l += 3) { if (l % 120 === 117) yield; for (let c = 0; c < B; c++) for (let b = 0; b < B; b++) for (let a = 0; a < B; a++) { const i = live[l] + a, j = live[l + 1] + b, k = live[l + 2] + c, e = k * sz + j * sy + i, s = V[e] < 0
+  const I = [], blocks = !form.fold && P.length >= 12000 ? [] : null, quad = (a, b, c, d, flip) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; flip ? I.push(a, c, b, b, c, d) : I.push(a, b, c, b, d, c) }
+  for (let l = 0; l < live.length; l += 3) { if (l % 120 === 117) yield; const first = I.length; for (let c = 0; c < B; c++) for (let b = 0; b < B; b++) for (let a = 0; a < B; a++) { const i = live[l] + a, j = live[l + 1] + b, k = live[l + 2] + c, e = k * sz + j * sy + i, s = V[e] < 0
     if (j && k && s !== V[e + sx] < 0) quad(slot[e - sy - sz], slot[e - sz], slot[e - sy], slot[e], !s)
     if (i && k && s !== V[e + sy] < 0) quad(slot[e - sx - sz], slot[e - sx], slot[e - sz], slot[e], !s)
-    if (i && j && s !== V[e + sz] < 0) quad(slot[e - sx - sy], slot[e - sy], slot[e - sx], slot[e], !s) } }
+    if (i && j && s !== V[e + sz] < 0) quad(slot[e - sx - sy], slot[e - sy], slot[e - sx], slot[e], !s) }
+    if (blocks && I.length > first) blocks.push(I.length, o[0] + live[l] * h + (B - 1) * h / 2, o[1] + live[l + 1] * h + (B - 1) * h / 2, o[2] + live[l + 2] * h + (B - 1) * h / 2) }
   for (let l = 0; l < live.length; l += 3) { if (l % 600 === 597) yield; for (let c = 0; c <= B; c++) for (let b = 0; b <= B; b++) { const e = ((live[l + 2] + c) * ny + live[l + 1] + b) * nx + live[l]; V.fill(1e3, e, e + B + 1); slot.fill(-1, e, e + B + 1) } } lent.dirty = false
   yield
   const count = P.length / 3, pos = new Float32Array(P), nor = new Float32Array(count * 3), info = new Float32Array(count * 4); let radius2 = 0
   for (let v = 0; v < count; v++) { const e = v * 3, s = surface(form, pos[e], pos[e + 1], pos[e + 2], h, sun); pos[e] = s.x; pos[e + 1] = s.y; pos[e + 2] = s.z; nor[e] = s.nx; nor[e + 1] = s.ny; nor[e + 2] = s.nz
     radius2 = max(radius2, pos[e] * pos[e] + pos[e + 1] * pos[e + 1] + pos[e + 2] * pos[e + 2])
     info[v * 4] = s.ao; info[v * 4 + 1] = s.sun; info[v * 4 + 2] = form.mat ? form.mat(s.x, s.y, s.z) : 0; info[v * 4 + 3] = form.stripe ? form.stripe(s.x, s.y, s.z) : 0; if (v % few === few - 1) yield }
-  return {position: pos, normal: nor, info, index: count > 65535 ? new Uint32Array(I) : new Uint16Array(I), count, radius: sqrt(radius2)}
+  // A block reaches one cell toward its neighbours. Surface settling can move each vertex another cell in any direction.
+  const lightBlocks = blocks && {runs: new Float64Array(blocks), radius: Math.sqrt(3) * (B + 3) * h / 2}
+  return {position: pos, normal: nor, info, index: count > 65535 ? new Uint32Array(I) : new Uint16Array(I), count, radius: sqrt(radius2), lightBlocks}
 }
 // Settle a point on to the surface, and learn which way it faces, how sheltered it is and whether the sun reaches it.
 const S = {x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, ao: 1, sun: 1}
@@ -336,3 +339,55 @@ export function surface(form, x, y, z, h, sun) {
 }
 
 function hypot(a, b, c = 0, d = 0) { return Math.sqrt(a * a + b * b + c * c + d * d) }
+
+// The reef was carved a block at a time. Send the light only the blocks that touch its picture.
+export function rockShadows(THREE, world) {
+  const centre = new THREE.Vector3(), point = new THREE.Vector3(), turn = new THREE.Quaternion(), pictures = new WeakMap()
+  let visible = []
+  return (source, texel, sees, picture) => {
+    const blocks = source.userData.lightBlocks
+    if (!blocks) return source
+    const {runs, radius} = blocks, shown = world.shown
+    const scale = shown > 0 ? shown * shown * (3 - 2 * shown) : 1
+    centre.fromArray(world.at); turn.fromArray(world.turn)
+    const reach = radius * scale + Math.min(world.R * .035, 1.1) + texel + .02 + centre.length() * 1e-6
+    let lights = pictures.get(source), selected = lights?.[picture]
+    const previous = selected?.blocks, margin = 16 * texel // half a snapped step of this light
+    visible.length = 0
+    let next = 0, leaves = 0, enters = false
+    for (let i = 0; i < runs.length; i += 4) {
+      point.fromArray(runs, i + 1).multiplyScalar(scale).applyQuaternion(turn).add(centre)
+      const kept = previous?.[next] === i
+      if (kept) next++
+      if (sees(point, reach + margin)) {
+        visible.push(i)
+        if (previous && !kept && sees(point, reach)) enters = true
+      } else if (kept) leaves++
+    }
+    if (visible.length * 4 === runs.length) return source
+    // Add a newly needed block at once. Keep a few departing blocks until their removal is worth an upload.
+    if (previous && !enters && leaves <= previous.length / 8) return selected.geometry
+    if (!selected) {
+      const geometry = new THREE.BufferGeometry(), index = new THREE.BufferAttribute(new source.index.array.constructor(source.index.count), 1)
+      index.setUsage(THREE.DynamicDrawUsage)
+      for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, attr)
+      geometry.boundingSphere = source.boundingSphere
+      geometry.setIndex(index)
+      geometry.setDrawRange(0, 0)
+      if (!lights) { lights = []; pictures.set(source, lights) }
+      selected = lights[picture] = {geometry, blocks: []}
+      const release = () => { geometry.dispose(); source.removeEventListener("dispose", release) }
+      source.addEventListener("dispose", release)
+    }
+    const geometry = selected.geometry
+    const from = source.index.array, to = geometry.index.array; let end = 0
+    for (const block of visible) {
+      const start = block ? runs[block - 4] : 0, stop = runs[block]
+      to.set(from.subarray(start, stop), end); end += stop - start
+    }
+    geometry.setDrawRange(0, end)
+    if (end) { geometry.index.clearUpdateRanges(); geometry.index.addUpdateRange(0, end); geometry.index.needsUpdate = true }
+    const used = selected.blocks; selected.blocks = visible; visible = used
+    return geometry
+  }
+}

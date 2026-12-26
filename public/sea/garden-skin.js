@@ -1,6 +1,7 @@
 // Surface detail, made once: four repeating tiles in one stacked texture.
 // Each texel: height, slope along u, slope along v, cell number. Tiles: 0 rock, 1 polyps, 2 brain valleys, 3 pores.
 import {hash} from "./garden-forms.js"
+import {bindUploadTexture, UPLOAD_STRIP} from "./gpu-upload.js"
 const S = 256, at = (x, y) => (y & S - 1) * S + (x & S - 1)
 export const ROCK = 0, POLYPS = 1, VALLEYS = 2, PORES = 3
 
@@ -32,9 +33,52 @@ export function skinTexels() {
   return data
 }
 
-export function createSkin(THREE, make) {
-  const t = new THREE.DataArrayTexture(new Uint8Array(S * S * 4 * 4).fill(127), S, S, 4)
+export function createSkin({THREE, make, renderer, pace, patient}) {
+  const t = new THREE.DataArrayTexture(null, S, S, 4), staged = patient && pace
   t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4
-  make("skin", [], data => { t.image.data = data; t.needsUpdate = true })
-  return t
+  let pending = null, texture = null, row = 0
+  make("skin", [], data => {
+    if (staged) pending = data
+    else { t.image.data = data; t.needsUpdate = true }
+  })
+  return {
+    texture: t,
+    draw() {
+      if (!pending) return
+      const gl = renderer.getContext(), target = gl.TEXTURE_2D_ARRAY, stride = S * 4
+      let bound = false
+      try {
+        while (row < 4 * S) {
+          const y = row % S, layer = Math.floor(row / S)
+          const bytes = pace.claimUpload(Math.min(UPLOAD_STRIP, (S - y) * stride), stride)
+          if (!bytes) return
+          bound = true
+          if (!texture) {
+            const created = gl.createTexture()
+            try {
+              bindUploadTexture(renderer, target, created)
+              gl.texStorage3D(target, Math.log2(S) + 1, gl.RGBA8, S, S, 4)
+              gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+              gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+              gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.REPEAT)
+              const ext = gl.getExtension("EXT_texture_filter_anisotropic")
+              if (ext) gl.texParameterf(target, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(t.anisotropy, renderer.capabilities.getMaxAnisotropy()))
+              texture = created
+            } catch (error) {
+              gl.deleteTexture(created)
+              throw error
+            }
+          } else bindUploadTexture(renderer, target, texture)
+          const height = bytes / stride
+          gl.texSubImage3D(target, 0, 0, y, layer, S, height, 1, gl.RGBA, gl.UNSIGNED_BYTE, pending, row * stride)
+          row += height
+        }
+        gl.generateMipmap(target)
+        // Three starts sampling this texture when all four layers and their mips stand.
+        renderer.properties.get(t).__webglTexture = texture
+        pending = null
+      } finally { if (bound) renderer.state.unbindTexture() }
+    },
+    dispose() { if (texture) renderer.getContext().deleteTexture(texture); t.dispose() },
+  }
 }

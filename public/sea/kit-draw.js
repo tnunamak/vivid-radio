@@ -4,8 +4,9 @@
 import * as THREE from "/vendor/three-160.module.js"
 import {MOST, ROWS, SHEET} from "./kit-make.js"
 import {forms} from "./life-sight.js"
+import {bindUploadTexture, UPLOAD_STRIP as STRIP} from "./gpu-upload.js"
 
-const {WIDE, POSES, CIRCLES, TURNS, FACE} = SHEET, STRIP = 1 << 17 // at most so many bytes go to the card with one picture
+const {WIDE, POSES, CIRCLES, TURNS, FACE} = SHEET
 const VERT = /* glsl */`
 attribute vec4 aAt,iPos,iDir,iMove; uniform highp sampler2D uBody; uniform int uCircles;
 varying vec3 vP,vN; varying vec4 vA; varying vec2 vS;
@@ -57,7 +58,7 @@ export function createSlot(ctx) {
     const X = levels > 1 && gl.getExtension("EXT_texture_filter_anisotropic"); if (X) gl.texParameterf(target, X.TEXTURE_MAX_ANISOTROPY_EXT, 4)
     const mine = flat ? new THREE.DataTexture(null, ...size) : new THREE.DataArrayTexture(null, ...size); renderer.properties.get(mine).__webglTexture = t; own[kind].value = mine; T.push([kind, t, target]); return t }
   let face = 0
-  const write = (kind, put) => { const [, t, target] = T.find(x => x[0] === kind); renderer.state.bindTexture(target, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); put(target) }
+  const write = (kind, put) => { const [, t, target] = T.find(x => x[0] === kind); bindUploadTexture(renderer, target, t); put(target) }
   return {
     object: crowd.object, own, crowd, material,
     /** Everything the card needs of a dish, in pieces small enough to go with one picture each. */

@@ -15,6 +15,25 @@ float deep(vec2 l){
 }
 vec3 onSkin(vec2 l,float w){return uFoot+uAxisX*l.x+uAxisY*l.y-uAxisN*w;}
 `
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), soft = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
+/** How much of what is at `at` the skin takes from the eye, 0..1. The same shape, tear, spread and thin places as in the shaders of this file: who changes one changes the other. */
+export function coverOf(own, {uTime, uPlane}, eye, at) {
+  const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z, less = (a, b) => ({x: a.x - b.x, y: a.y - b.y, z: a.z - b.z}), {sin, cos, hypot, atan2, abs} = Math
+  const N = own.uAxisN.value, X = own.uAxisX.value, Y = own.uAxisY.value, Q = own.uQ.value, press = own.uPress.value, ring = own.uRing.value, hole = own.uHole.value, time = uTime.value, from = less(eye, own.uFoot.value), way = less(at, eye), all = hypot(way.x, way.y, way.z)
+  const e = [from, way].map(v => [dot(v, X), dot(v, Y), dot(v, N)]), pressed = r => (1 + r * r / (press.y * press.y)) ** -.72
+  const deep = (x, y) => { const a = x + Q.x, b = y + Q.y, r = hypot(x, y), k = pressed(r), far = 1 - soft(300, 2000, r), t = ring.x * 3.1 - r
+    const f = 1.7 * sin(a * .061 + 1.6 * sin(b * .043)) * sin(b * .052 + 1.1 * sin(a * .031) + 1) + .55 * sin(a * .17 + b * .13 + 1.8 * sin(b * .11)) + .16 * sin(a * .55 - b * .41 + 1.5 * sin(a * .23)) + .05 * own.uBeat.value * sin(a * .9 + time * 1.3) * sin(b * .8 - time)
+    return f * far * (1 - k) + press.x * k + ring.y * .62 * sin(t * 1.5) * soft(0, 2.5, t) * Math.exp(-Math.max(t, 0) * .16) * Math.exp(-ring.x * .16) / (1 + r * .03) }
+  // The sheet stays within so many metres of its plane. Only there does the line of sight have to be looked at closely
+  const most = 3.2 + abs(press.x), near = e[1][2] ? [(-e[0][2] - most) / e[1][2], (-e[0][2] + most) / e[1][2]].map(t => clamp(t)).sort((a, b) => a - b) : [0, abs(e[0][2]) < most ? 1 : 0]; if (near[1] <= near[0]) return 0
+  const over = t => { const x = e[0][0] + e[1][0] * t, y = e[0][1] + e[1][1] * t; return e[0][2] + e[1][2] * t + deep(x, y) }
+  let left = 1, t0 = near[0], h0 = over(t0); for (let i = 1; i <= 24; i++) { const t1 = near[0] + (near[1] - near[0]) * i / 24, h1 = over(t1); if (h0 < 0 !== h1 < 0) { const t = t0 + (t1 - t0) * h0 / (h0 - h1), x = e[0][0] + e[1][0] * t - hole.x, y = e[0][1] + e[1][1] * t - hole.y, a = atan2(y, x)
+      if (hole.z <= 0 || hypot(x, y) > hole.z * (1 + .13 * sin(a * 3 + 1) + .08 * sin(a * 7 + time * .4) + .05 * sin(a * 13))) { // beside the tear
+        const graze = abs(e[1][2]) / all, g = atan2(e[1][1], e[1][0]), front = own.uReach.value * (.8 + .2 * sin(g * 5 + 2 * sin(g * 2))) + .0012, tongue = .5 + .3 * sin(g * 5 + 1.7 * sin(g * 2) + 1) + .2 * sin(g * 11 + 2 * sin(g * 3)), P = uPlane.value
+        const edge = graze > front ? 0 : soft(front, front * .35, graze) * soft(.07 + .07 * tongue, .24 + .24 * tongue, graze) * (.3 + .7 * soft(1, 9, abs(dot(eye, P) + P.w))); left *= 1 - edge * edge } }
+    t0 = t1; h0 = h1 }
+  return 1 - left
+}
 export function createSkin(ctx) {
   const {THREE, water, quality, random} = ctx, phone = quality.detail < 1, v2 = () => ({value: new THREE.Vector2()}), v3 = () => ({value: new THREE.Vector3()}), v4 = () => ({value: new THREE.Vector4()}), f = (x = 0) => ({value: x})
   const tex = grain(THREE, random, ctx.make); tex.anisotropy = 8
@@ -24,6 +43,7 @@ export function createSkin(ctx) {
   const uniforms = {...water.uniforms, ...own}, object = new THREE.Group(); object.visible = false; object.name = "plane"
   // Rings of a web, fine at the wound and as wide as the horizon at the end. No level of detail is needed.
   const RINGS = phone ? 96 : 150, SPOKES = phone ? 96 : 160, P = [], I = []
+  const radii = Array.from({length: RINGS + 1}, (_, i) => .12 * Math.expm1(12 * i / RINGS)), chord = Math.cos(Math.PI / SPOKES), indicesPerRing = SPOKES * 6
   for (let i = 0; i <= RINGS; i++) for (let j = 0; j <= SPOKES; j++) P.push(i / RINGS, j / SPOKES * Math.PI * 2, i)
   for (let i = 0; i < RINGS; i++) for (let j = 0; j < SPOKES; j++) { const a = i * (SPOKES + 1) + j, b = a + SPOKES + 1; I.push(a, b, a + 1, a + 1, b, b + 1) }
   const web = new THREE.BufferGeometry(); web.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); web.setIndex(I)
@@ -83,6 +103,26 @@ void main(){
 }`, fragmentShader: water.glsl + BODY + /* glsl */`varying vec3 p,n; varying vec4 D; varying float v,S,A; uniform sampler2D uGrain;
 void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N=-N; float h=smoothstep(.55,.75,v); vec4 a=texture2D(uGrain,vec2(A*.955+D.x+.12*sin(v*9.),D.y+v*.35)),b=texture2D(uGrain,vec2(A*2.865,D.y+v*.9)),wide=texture2D(uGrain,vec2(A*.1592,v*.8+D.w)); float strand=a.r*.6+b.r*.4; N=normalize(N+cross(N,vec3(.3,.9,.2))*(strand-.42)*1.5);
   vec3 alb=mix(vec3(.20,.03,.17),mix(vec3(.80,.30,.16),vec3(.10,.32,.34),smoothstep(.35,.7,D.z*.5+wide.a*.6)),h)*(.12+1.7*strand*strand+.3*strand); alb=mix(alb,vec3(.95,.82,.62),smoothstep(.93,1.,v)*.7); vec3 c=seaLight(alb,N,V,p,.30+.25*h,mix(.25,1.,smoothstep(0.,.3,v))*mix(.45,1.,smoothstep(.15,.6,strand)))+alb*pow(1.-abs(dot(N,V)),2.5)*uSunColor*.5; gl_FragColor=vec4(seaFog(c,p),1.); }`})
-  for (const g of [buds, giants]) { const m = new THREE.Mesh(g, flesh); m.frustumCulled = false; m.userData.shadow = false; object.add(m) }
-  return {object, own, order() {}, dispose() { web.dispose(); buds.dispose(); giants.dispose(); stuff.dispose(); flesh.dispose(); tex.dispose() }}
+  const [short, tall] = [buds, giants].map(g => { const m = new THREE.Mesh(g, flesh); m.frustumCulled = false; m.userData.shadow = false; object.add(m); return m })
+  const eye = new THREE.Vector3()
+  const draw = () => {
+    if (!object.visible) return
+    short.visible = own.uGrow.value > 0; tall.visible = own.uTall.value > 0
+    const camera = ctx.camera.position, hole = own.uHole.value, reach = own.uReach.value
+    eye.copy(camera).sub(own.uFoot.value)
+    const x = eye.dot(own.uAxisX.value), y = eye.dot(own.uAxisY.value), z = eye.dot(own.uAxisN.value)
+    // The fragment fades out below .07 at the horizon and above at most reach + .0012.
+    // Bound the world-space ray for a whole ring, including the chord between its vertices.
+    const grazing = .06999, front = reach + .00121, slack = .02 + camera.length() * 1e-6
+    const depth = Math.max(2.46, Math.abs(own.uPress.value.x)) + .62 + 1.10 + slack // folds, travelling ring and rolled lip
+    const apart = Math.hypot(x - hole.x, y - hole.y) + .55 + slack
+    const outer = (Math.abs(z) + depth) * Math.sqrt(1 / (grazing * grazing) - 1)
+    const inner = front < 1 ? Math.max(0, Math.abs(z) - depth) * Math.sqrt(1 / (front * front) - 1) : 0
+    let end = front > grazing ? RINGS : 0, first = 0
+    while (end > 0 && chord * (radii[end - 1] * .99999 + .74 * hole.z) - apart > outer) end--
+    while (first < end && radii[first + 1] * 1.00001 + 1.26 * hole.z + apart < inner) first++
+    mesh.visible = first < end
+    web.setDrawRange(first * indicesPerRing, (end - first) * indicesPerRing)
+  }
+  return {object, own, draw, dispose() { web.dispose(); buds.dispose(); giants.dispose(); stuff.dispose(); flesh.dispose(); tex.dispose() }}
 }

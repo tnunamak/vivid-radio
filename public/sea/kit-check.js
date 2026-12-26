@@ -117,7 +117,7 @@ export function check(raw, shelf) {
   if (all > MOST.points) say("size", false, `${all} points and ${MOST.points} are allowed. The heaviest is body.${d.body.parts[points.indexOf(Math.max(...points))].name} with ${Math.max(...points)}: give it a smaller grid or fewer copies.`)
   if (faces > MOST.tiles) say("size", false, `${faces} skins and ${MOST.tiles} are allowed. A skin that uses k or r1 is painted up to 4 times: leave them out where you can.`)
   if (steps > 2.5e8) say("time", false, `It takes ${(steps / 1e6).toFixed(0)} million steps to work out and 250 are allowed. Use noise, cloud and cells only in the skin, or smaller grids.`)
-  if (!says.every(s => s.ok !== false)) return end({d: null}); say("size", true, `${all} points, ${faces} skins, ${(steps / 1e6).toFixed(0)} million steps`)
+  if (!says.every(s => s.ok !== false)) return end({d: null}); say("size", true, `${all} points (${d.body.parts.map((p, i) => `${p.name ?? i} ${points[i]}`).join(", ")}), ${faces} skins, ${(steps / 1e6).toFixed(0)} million steps`)
 
   // does every loop end where it began, and go on as it did? sin(w*1.5) comes back to its place but turns round there, so three moments are asked
   const ends = (go, louds, n) => { let worst = 0, name = "", when = 0; for (const loud of louds) for (const w of [0, .7, 2.3]) { const a = Object.fromEntries(Object.entries(go({w, loud})).map(([k, x]) => [k, x.slice()])), b = go({w: w + Math.PI * 2, loud}); for (const k in a) for (let q = 0; q < n; q++) { const e = Math.abs(a[k][q] - b[k][q]); if (e > worst) { worst = e; name = k; when = loud } } } return [worst, name, when] }
@@ -154,6 +154,9 @@ export function check(raw, shelf) {
   { const p = b.levels[1], n = p.length / 4; let glow = 0; for (let i = 0; i < n; i++) glow += (p[i * 4] / 255) ** 2 * 2 + (p[i * 4 + 1] / 255) ** 2 * 2; glow /= n
     const c = Array(3).fill(0), q = b.levels[0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) c[k] += (q[i * 4 + k] / 255) ** 2 * 1.5 / n
     if (glow > 1.1) say("light", false, `It glows ${glow.toFixed(2)} on the average and 1.1 is the most: it would be a white blot. Let glow and spark lie in lines, edges and spots.`)
+    // Light from nowhere fills every shade, and the thing lies on the picture like plastic. A lamp or an ember may shine all over, so this is a word and not a refusal. least: what nine tenths of a part exceed, in the darkest square of all its skins
+    const s = 32, small = b.levels[Math.log2(b.face / s) * 2 + 1], least = b.squares.map(([first], i) => Math.min(...Array.from({length: (b.squares[i + 1]?.[0] ?? b.tiles) - first}, (_, t) => { const o = (first + t) * s * s * 4; return Array.from({length: s * s}, (_, i) => (small[o + i * 4] / 255) ** 2 * 2 + (small[o + i * 4 + 1] / 255) ** 2 * 2).sort((x, y) => x - y)[s * s / 10 | 0] })))
+    if (d.kind !== "material" && Math.min(...least) > .1) say("light", null, `Every part glows all over, ${Math.min(...least).toFixed(2)} at the least. Unless it is a lamp or an ember, it will look like plastic laid over the picture: leave the body dark and let glow and spark lie in rims, veins, tips and seams.`)
     if (c[0] + c[1] + c[2] < .12 && glow < .1) say("light", false, "Its skin is all but black. Give body, hot or gem more weight, or some glow.")
     if (c[0] + c[1] + c[2] > 1.9) say("light", null, "body, hot and gem add up to more than 1.9: the colours will wash out.")
     const big = d.lives.home === "field" || d.size > 8; if (big && a.beat * glow > .25) say("light", false, `So large a thing must not flash with each beat (beat ${a.beat} times glow ${glow.toFixed(2)}). Lower answers.beat to ${(.25 / glow).toFixed(2)}.`)

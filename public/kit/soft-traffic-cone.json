@@ -1,0 +1,142 @@
+{
+ "kit": 1,
+ "id": "soft-traffic-cone",
+ "name": "A soft traffic cone",
+ "about": "A giant striped street cone stands on its square foot; as the song swells the rubber cone folds down and flares upside out into a wide glowing funnel.",
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 4.8,
+ "colours": [
+  [
+   "#ff642c",
+   "#fff5c7",
+   "#314580"
+  ],
+  [
+   "#e94752",
+   "#fff5de",
+   "#267d8a"
+  ],
+  [
+   "#e88a24",
+   "#fff2c4",
+   "#5d43a7"
+  ]
+ ],
+ "body": {
+  "seconds": 5,
+  "parts": [
+   {
+    "name": "cone",
+    "grid": [
+     48,
+     24
+    ],
+    "thin": 0.55,
+    "lines": [
+     "a = u*tau",
+     "quiet = .285*(1-v)+.055*v",
+     "open = .30*(1-v)^2 + .33*v^2 + .035 + .025*sin(pi*v*3)^2",
+     "rad = mix(quiet,open,loud)",
+     "x = rad*cos(a)*(1+.035*sin(2*a+w)*v*loud)",
+     "z = rad*sin(a)*(1+.035*sin(2*a+w)*v*loud)",
+     "y = -.25 + v*mix(.72,.42,loud) + .085*loud*v*v*sin(3*a+w)"
+    ],
+    "skin": [
+     "band = max(smooth(.28,.31,v)*(1-smooth(.45,.48,v)),smooth(.66,.69,v)*(1-smooth(.81,.84,v)))",
+     "rim = smooth(.94,.985,v)",
+     "body = .95*(1-max(band,rim))",
+     "hot = .95*max(band,rim)",
+     "gem = .1*line(u*8,.06)",
+     "glow = .28*band + .5*rim",
+     "spark = .1*rim",
+     "shine = .35"
+    ]
+   },
+   {
+    "name": "base-edge",
+    "grid": [
+     32,
+     6
+    ],
+    "thin": 0.08,
+    "lines": [
+     "a = u*tau",
+     "rad = .35/max(abs(cos(a)),abs(sin(a)))",
+     "x = rad*cos(a)",
+     "z = rad*sin(a)",
+     "y = -.38 + .135*v"
+    ],
+    "skin": [
+     "body = .15",
+     "gem = .9",
+     "hot = .5*max(1-smooth(.06,.18,v),smooth(.82,.94,v))",
+     "glow = .23",
+     "shine = .3"
+    ]
+   },
+   {
+    "name": "base-face",
+    "copies": 2,
+    "grid": [
+     32,
+     8
+    ],
+    "thin": 0.08,
+    "lines": [
+     "a = u*tau",
+     "rad = .35*v/max(abs(cos(a)),abs(sin(a)))",
+     "x = rad*cos(a)",
+     "z = rad*sin(a)",
+     "y = -.38 + .135*k"
+    ],
+    "skin": [
+     "edge = smooth(.81,.95,v)",
+     "body = .18*(1-edge)",
+     "gem = .9*(1-edge)",
+     "hot = .8*edge",
+     "glow = .27*edge",
+     "shine = .25"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.4
+  ],
+  "beat": 0.2,
+  "hurry": [
+   "life",
+   0.35
+  ]
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 40
+ },
+ "company": {
+  "count": 3,
+  "seconds": 44,
+  "face": "same",
+  "lines": [
+   "x = if(i < 1.5, 2.8*(i-.5), 0)",
+   "y = .3*sin(w+i) + .4*if(i>1.5,1,0)",
+   "z = if(i>1.5,2.35,-.6)",
+   "size = .86 + .09*r1",
+   "roll = .12*sin(w+i)",
+   "late = i/3"
+  ]
+ }
+}

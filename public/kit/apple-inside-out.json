@@ -1,0 +1,140 @@
+{
+ "kit": 1,
+ "id": "apple-inside-out",
+ "name": "An apple with its inside outside",
+ "about": "A red apple splits into five broad curved slabs as an impossible ivory core swells larger than the original fruit and floats beside its skin.",
+ "kind": "effect",
+ "rare": "sometimes",
+ "size": 4.7,
+ "colours": [
+  [
+   "#a62036",
+   "#f2dd9c",
+   "#f9a95a"
+  ]
+ ],
+ "body": {
+  "seconds": 12,
+  "parts": [
+   {
+    "name": "five-apple-skins",
+    "grid": [
+     16,
+     28
+    ],
+    "thin": 0.1,
+    "lines": [
+     "a0 = tau*k/5",
+     "a = a0+(u-.5)*tau/5*.97",
+     "h = pi*v",
+     "R = .40*sin(h)^.76*(1+.08*cos(5*a))",
+     "s = loud*.37",
+     "x = .88*(R*cos(a)+s*cos(a0)*sin(h*.75)-.35*loud)",
+     "z = .88*(R*sin(a)+s*sin(a0)*sin(h*.75))",
+     "y = .88*(.43*cos(h)-loud*.75*sin(h)^2-.29*loud*(1-v))"
+    ],
+    "skin": [
+     "rim = smooth(.12,.01,u)+smooth(.89,.99,u)",
+     "body = .98-.52*rim",
+     "hot = .33*rim",
+     "gem = .58*rim",
+     "glow = .28*rim",
+     "shine = .25"
+    ],
+    "copies": 5
+   },
+   {
+    "name": "core",
+    "grid": [
+     28,
+     16
+    ],
+    "thin": 0.1,
+    "lines": [
+     "a = tau*u",
+     "h = pi*v",
+     "R = mix(.16,.41,loud)*sin(h)^.7",
+     "x = .88*(R*cos(a)+.99*loud)",
+     "y = .88*(mix(.20,.48,loud)*cos(h)+.52*loud)",
+     "z = .88*(R*sin(a)+.18*loud)"
+    ],
+    "skin": [
+     "edge = max(smooth(.12,.02,v),smooth(.88,.98,v))",
+     "body = .08",
+     "hot = .92-.42*edge",
+     "gem = .58*edge",
+     "glow = .25*edge",
+     "shine = .18"
+    ]
+   },
+   {
+    "name": "stem",
+    "grid": [
+     9,
+     20
+    ],
+    "thin": 0.1,
+    "lines": [
+     "x = .88*(.06*v*v+.99*loud)",
+     "y = .88*(mix(.36,.99,loud)+.16*v)",
+     "z = .88*(.02*v+.18*loud)",
+     "r = .88*(.04*(1-.75*v*v))"
+    ],
+    "skin": [
+     "edge = max(smooth(.12,.02,v),smooth(.88,.98,v))",
+     "body = .94-.44*edge",
+     "hot = .28*edge",
+     "gem = .65*edge",
+     "glow = .28*edge",
+     "shine = .2"
+    ],
+    "as": "tube"
+   },
+   {
+    "name": "leaf",
+    "grid": [
+     12,
+     16
+    ],
+    "thin": 0.6,
+    "lines": [
+     "x = .88*(.03+.99*loud+.18*v)",
+     "y = .88*(mix(.43,1.05,loud)+.15*v+(u-.5)*.10*sin(pi*v))",
+     "z = .88*(.18*loud+(u-.5)*.13*sin(pi*v))"
+    ],
+    "skin": [
+     "body = .18",
+     "hot = .12",
+     "gem = .86",
+     "glow = .07",
+     "shine = .15"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.18
+  ],
+  "beat": 0.22
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 38
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}

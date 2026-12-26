@@ -39,6 +39,7 @@ import * as portal from "./portal.js"
 import * as dream from "./dream.js"
 import * as song from "./song.js"
 import * as kit from "./kit.js"
+import * as temple from "./temple.js"
 
 export const QUALITY = {
   strong: {name: "strong", samples: 4, glowMips: 7, amount: 1, shaftSteps: 24, detail: 1},
@@ -63,8 +64,17 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
   renderer.setPixelRatio(1); renderer.setSize(width, height, false)
   renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false; renderer.setClearAlpha(1)
   renderer.debug.checkShaderErrors = !patient // asking a phone for a shader's errors makes it wait for the answer. Films and checks ask
+  // The first step can compile and draw too. Unwind once the whole pass
+  // has escaped, including any nested render. resetState clears the raw
+  // framebuffer and clear colour, but leaves the cached viewport stale.
+  const failed = error => {
+    renderer.resetState()
+    renderer.setRenderTarget(null)
+    renderer.setClearAlpha(renderer.getClearAlpha())
+    throw error
+  }
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, width / height, .05, 220)
-  const water = createWater(), caustics = createCaustics(renderer, water, q.name === "phone" ? 256 : 512), post = createPost(renderer, width, height, q); owned.push(renderer, caustics, post)
+  const water = createWater(), caustics = createCaustics(renderer, water, q.name === "phone" ? 256 : 512), post = createPost(renderer, width, height, q, !!doors); owned.push(renderer, caustics, post)
   let s = seed >>> 0
   const random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
   const heardIn = plan => { const o = {}; for (const k of ["level", "airy", "harmonic", "low", "intimacy"]) { let sum = 0; for (const m of plan) sum += m[k] ?? 0; o[k] = sum / Math.max(1, plan.length) } return o } // the character of a song, over the whole of it: its first moment is often silence
@@ -87,7 +97,7 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
   owned.push({dispose: ctx.make.stop})
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null; if (lit) owned.push(lit) // before the parts: it adds its words to water.glsl
   const air = createAir(renderer, water); owned.push(air); ctx.aside(ctx.early, null, [air.material])
-  const names = {director, dive, hand, ...(doors && {door: doors.door}), ...(doors?.pearls && {pearls: doors.pearls}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song, kit} // dive, the listener's hand and pulse run right after the director
+  const names = {director, dive, hand, ...(doors && {door: doors.door}), ...(doors?.pearls && {pearls: doors.pearls}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song, kit, temple} // dive, the listener's hand and pulse run right after the director
   const parts = []; let touch = null
   const compile = (o, root, lens, target) => { const before = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile({traverse: f => f(o), traverseVisible() {}}, lens, root); renderer.setRenderTarget(before) }
   const early = function* () { // the card starts on the first picture's shaders while the rest of the world is still being worked out here
@@ -99,15 +109,15 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
   }
   yield
   for (const part of parts) if (part.object) scene.add(part.object)
-  const forget = () => { // the four samples of each dot are one dot now. Unless the card is told, it writes all of them to memory after every picture
-    const from = renderer.properties.get(post.scene).__webglMultisampledFramebuffer; if (!from) return
+  const forget = target => { // the four samples of each dot are one dot now. Unless the card is told, it writes all of them to memory after every picture
+    const from = renderer.properties.get(target).__webglMultisampledFramebuffer; if (!from) return
     const gl = renderer.getContext(); renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, from); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
   }
   // The opening of a page. `hidden`: what stands in the scene and may not be drawn yet, with the layers it had.
   const hidden = new Map(), warm = createWarm(renderer); owned.push(warm); let gone = false
   const within = root => { const all = []; root.traverse(o => { if (o.material) all.push(o) }); return all }
   const sighted = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true } // some part has put it into the picture
-  const isReady = o => !o || [o.material].flat().every(m => renderer.properties.get(m).currentProgram?.isReady() ?? true)
+  const isReady = o => !o || !o.geometry.userData.uploading && [o.material].flat().every(m => renderer.properties.get(m).currentProgram?.isReady() ?? true)
   const free = o => { if (!hidden.has(o)) return; o.layers.mask = hidden.get(o); hidden.delete(o); delete o.met }
   // What joins is sent to the card with the next picture, and that picture waits for it: so much with one picture and no more, one new shader at most, but always something.
   let joined = -1, room = 0, fresh = 0; const weight = o => Object.values(o.geometry.attributes).reduce((n, a) => n + (a.array ?? a.data.array).byteLength, o.geometry.index?.array.byteLength ?? 0)
@@ -160,7 +170,7 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
     get hand() { return touch }, // hold, move, zoom, release: the listener looks round (hand.js)
     get record() { return water.record }, // {seed, history, opening, next}: keep next for this listener, there from the first step
     next(plan, history) { if (history) water.history = [...history]; water.heard = heardIn(plan); water.ends = frame.t + plan.length / 60; water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})); if (doors) water.beats = beatsFrom(plan).map(t => t + frame.t) }, // call before the first step of the next song: the world goes on, only the releases are new
-    step(music = SILENCE) { for (const _ of stepping(music)); },
+    step(music = SILENCE) { try { for (const _ of stepping(music)); } catch (error) { failed(error) } },
     /** The first step and all that the first picture needs, in small pieces. For openSea only. */
     async begin(music, breathe, show, say) { for (const small of stepping(music)) await breathe(small); await this.ready(breathe, show, say) },
     // A patient sea needs this between its first step and its first picture: the shaders are handed to the card one thing at a time.
@@ -206,15 +216,18 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
       for (const o of [...hidden.keys()]) free(o); await late()
     },
     draw() {
-      renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
-      caustics.draw(); air.draw(); far.draw(frame.t, camera)
-      for (const part of parts) part.draw?.(frame)
-      lit?.draw?.(frame) // the light's own view of the finished shapes
-      renderer.setRenderTarget(post.scene); renderer.clear(); renderer.render(scene, camera); forget()
-      lit?.after?.(frame)
-      for (const part of parts) part.after?.(frame) // passes that need the finished depth, such as shafts
-      post.look?.({near: camera.near, far: camera.far, lead: frame.lead.position, camera, medium: water.medium, stage: water.stage, frame})
-      post.draw(pictures++)
+      try {
+        pace.beginUploads(pictures > 1) // the first two draws put the lead on the page
+        renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
+        caustics.draw(); air.draw(); far.draw(frame.t, camera)
+        for (const part of parts) part.draw?.(frame)
+        lit?.draw?.(frame) // the light's own view of the finished shapes
+        renderer.setRenderTarget(post.scene); renderer.clear(); if (water.temple?.on) water.temple.draw(scene, forget); else renderer.render(scene, camera); forget(post.scene)
+        lit?.after?.(frame)
+        for (const part of parts) part.after?.(frame) // passes that need the finished depth, such as shafts
+        post.look?.({near: camera.near, far: camera.far, lead: frame.lead.position, camera, medium: water.medium, stage: water.stage, frame})
+        post.draw(pictures); pictures++
+      } catch (error) { failed(error) }
     },
     dispose() { gone = true; warm.dispose(); ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
   }

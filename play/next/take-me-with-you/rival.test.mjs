@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mark } from "../../kit/session.mjs";
-import { look, rulesOf } from "../games.mjs";
+import { GAMES, look, rulesOf } from "../games.mjs";
 import { distance } from "./distance.mjs";
 import { lens } from "./lens.mjs";
 import { rim } from "./moon.mjs";
 import { crossings } from "./rival.mjs";
-import { inMoon, ocean, start, step } from "./rules.mjs";
+import { inMoon, start, step } from "./rules.mjs";
 
 const tap = [["d", 165, 450], ["u", 165, 450]];
 test("the two stars start on opposite rims and meet only at a paired finish", () => {
@@ -57,13 +57,16 @@ test("both gold divers are in the sky before the first touch, and wait for me", 
   }
 });
 
-test("every house climb can beat an idle hand and must arrive with two people inside", () => {
-  const end = new Set();
-  for (const tide of crossings) {
-    const s = start(23), q = s.rival.sea = ocean(tide);
+test("every step up brings a faster Gold, with two people in the moon every time", () => {
+  const seen = new Set();
+  let previous = Infinity;
+  for (let level = 1; level <= 18; level++) {
+    const s = start(23, { level }), q = s.rival.sea;
+    assert.equal(s.level, level);
+    seen.add(q.seed);
     step(s, tap);
     while (!s.over && s.tick < 140 * 120) step(s);
-    assert.equal(s.winner, 1, "unfinished tide " + tide);
+    assert.equal(s.winner, 1, "unfinished tide " + q.seed);
     assert.equal(q.winner, 0);
     assert.ok(s.tick > 42 * 120 && s.tick === q.tick);
     assert.ok(q.grip && inMoon(q, q.bodies[0]) && inMoon(q, q.bodies[q.grip.id]));
@@ -71,17 +74,19 @@ test("every house climb can beat an idle hand and must arrive with two people in
     assert.equal(q.nearest, 0);
     assert.equal(s.events.at(-1).kind, "beaten");
     assert.deepEqual(s.score, [0, 1]);
-    end.add(s.tick);
+    assert.ok(s.tick < previous, "a win must bring a faster pair");
+    previous = s.tick;
   }
-  assert.equal(end.size, crossings.length);
+  assert.deepEqual(seen, new Set(crossings));
 });
 
-test("a lost race replays from only my finger and seed, including the last house grip", async () => {
-  const s = start(972);
+test("the recorded draw carries Gold through the last grip, even away from the player's phone", async () => {
+  const s = start(972, { level: 7 }), tune = GAMES.takeme.tune({ s });
+  assert.deepEqual(tune, { level: 7, gold: s.rival.sea.seed });
   step(s, tap);
   while (!s.over && s.tick < 140 * 120) step(s);
   const { game, replay } = await rulesOf("takeme");
-  const playing = replay(game, { seed: s.seed, log: tap.map(row => [0, ...row]), ticks: s.tick });
+  const playing = replay(game, { seed: s.seed, tune, log: tap.map(row => [0, ...row]), ticks: s.tick });
   assert.equal(playing.s.won, false);
   assert.equal(playing.s.over, true);
   assert.equal(playing.record().mark, mark(look(s)));
@@ -89,4 +94,23 @@ test("a lost race replays from only my finger and seed, including the last house
   const at = s.tick;
   step(s, tap);
   assert.equal(s.tick, at);
+});
+
+test("recordings from before the ladder keep their seeded opponent and their original marks", async () => {
+  const { game, replay } = await rulesOf("takeme"), log = tap.map(row => [0, ...row]);
+  for (const [seed, gold, ticks, end] of [[895, 858876444, 5757, "6e59b5d6"], [972, 894540847, 8615, "14c35062"]]) {
+    for (const tune of [undefined, {}]) {
+      const old = replay(game, { seed, ticks, log, tune });
+      assert.equal(old.s.state.rival.sea.seed, gold);
+      assert.equal(old.record().mark, end);
+    }
+  }
+});
+
+test("the saved opponent takes precedence over the current order of the ladder", async () => {
+  const { game, replay } = await rulesOf("takeme");
+  const tune = { level: 9, gold: 398315351 };
+  assert.notEqual(start(1, { level: 9 }).rival.sea.seed, tune.gold);
+  const restored = replay(game, { seed: 1, tune, log: [], ticks: 0 }).s.state;
+  assert.deepEqual(GAMES.takeme.tune({ s: restored }), tune);
 });

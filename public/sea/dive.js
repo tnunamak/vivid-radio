@@ -146,7 +146,7 @@ export function create(ctx) {
   post.draw = function (n) {
     restoreCameraLayers()
     if (object.parent) object.parent.visible = true
-    if (ctx.built?.whole !== false) inside.warm(seed) // a page still building its world has better things to do
+    if (!dive.count && ctx.built?.whole !== false) inside.warm(seed) // a page still building its world has better things to do
     if (!dive.active || Math.exp(Z - END) > STAND * .74) return draw0.call(this, n)
     const h0 = outline(Math.exp(Z)), h1 = outline(Math.exp(Z - END)), away = Z < .5
     side.copy(speck).applyMatrix4(camera.matrixWorldInverse); if (away && side.z > -.01) return draw0.call(this, n) // somebody looks the other way
@@ -157,8 +157,8 @@ export function create(ctx) {
     const mid = h0 > .012 ? inside.draw(Z, now, away ? null : turned.copy(set).invert().multiply(camera.quaternion)) : null, wx = mid && !away ? mid.x : 0, wy = mid && !away ? mid.y : 0
     tmp.copy(speck).project(camera)
     lens.draw({x: away ? tmp.x : 0, y: away ? tmp.y : 0, wx, wy, depth: away ? -side.z : 0, h0, h1, glow: smooth(0, .9, dive.age), picture: inside.target, reach, ember: inside.ember})
-    this.layer = this.shade = null; draw0.call(this, n)
-    } finally { this.layer = layer; this.shade = shade; P0.value = was0; P1.value = was1 } // also when a picture fails
+    this.layer = this.shade = null; this.fall = {eye: inside.eye, shown: lens.shown, Z, reach, x: away ? tmp.x : 0, y: away ? tmp.y : 0, h0, wx, wy, h1}; draw0.call(this, n) // fall: for ink.js, which draws strokes on what stands in there
+    } finally { this.fall = null; this.layer = layer; this.shade = shade; P0.value = was0; P1.value = was1 } // also when a picture fails
   }
   return {
     object, step,

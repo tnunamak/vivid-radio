@@ -649,9 +649,9 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       const flight = water.song?.next ?? -99, flown = t > flight - 22 && t < flight + 14 // the building's flight rules this release
       // THE WHITE ROOM. A glad song goes in once, soon after its first act: the opening is called, everything else waits, the lead swims in and on
       // for STAY seconds, turns, and comes out by the same door. It takes about VISIT seconds, so it begins only where that long is left before the
-      // song's last 20 s, and never when a dive would cut it short. water.ends (sea.js) = when the song is over; without it nobody knows, and it goes.
+      // song's last 20 s, and never when a dive would cut it short, nor while the sea is a drawing (ink.js). water.ends (sea.js) = when the song is over; without it nobody knows, and it goes.
       const room0 = water.portal, dives = water.dive?.next > t ? water.dive.next - t : 99
-      if (room0?.call && !guest.on && !guest.done && !act && medium.glad > 3 && t - began > 9 && !dived && !flown && !landing && mode !== "meet" && mode !== "song" && !room0.lead && !water.plane?.active && dives > VISIT && (water.ends ?? 1e9) - 20 - t > VISIT && guest.tries < 3) {
+      if (room0?.call && !room0.drawing?.on && !guest.on && !guest.done && !act && medium.glad > 3 && t - began > 9 && !dived && !flown && !landing && mode !== "meet" && mode !== "song" && !room0.lead && !water.plane?.active && dives > VISIT && (water.ends ?? 1e9) - 20 - t > VISIT && guest.tries < 3) {
         Object.assign(guest, {on: true, from: t, entered: 0, gate: -1, met: 0}); guest.tries++; room0.mood = "white"; room0.call(); if (wondrous()) { if (!been.includes(visit.id)) been.push(visit.id); setVisit(pickWorld(P, "far")); setMode("far"); moved = true } }
       if (guest.on) {
         if (room0.lead && !guest.entered) guest.entered = t

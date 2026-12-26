@@ -1,0 +1,190 @@
+{
+ "kit": 1,
+ "id": "walking-metronome",
+ "name": "Metronomes that outgrow their cases",
+ "about": "Three giant clockwork metronomes count the song with pendulums that grow longer than their cases and swing out below their pivots when the song opens.",
+ "kind": "effect",
+ "rare": "sometimes",
+ "size": 8.5,
+ "colours": [
+  [
+   "#81513c",
+   "#fba943",
+   "#d7fff1"
+  ],
+  [
+   "#b6dbed",
+   "#ffaf32",
+   "#fff1a1"
+  ],
+  [
+   "#f5e2ff",
+   "#df46bc",
+   "#87f6d2"
+  ]
+ ],
+ "body": {
+  "seconds": 6,
+  "parts": [
+   {
+    "name": "case",
+    "grid": [
+     40,
+     14
+    ],
+    "lines": [
+     "a = u*tau",
+     "rad = .30*(1 - .83*v)",
+     "x = rad*sign(cos(a))*abs(cos(a))^.3",
+     "z = rad*.72*sign(sin(a))*abs(sin(a))^.3",
+     "y = -.43 + .78*v"
+    ],
+    "skin": [
+     "panel = smooth(.8,.97,abs(sin(u*tau)))",
+     "rim = max(smooth(.05,0,v),smooth(.9,1,v))",
+     "edge = smooth(.14,.035,abs(abs(sin(u*tau))-.707))",
+     "ticks = line(v*8,.13)*panel",
+     "body = .93 - .62*panel-.4*edge",
+     "hot = .60*panel*(1-rim)",
+     "gem = .75*rim+.62*ticks+.4*edge",
+     "glow = .23*rim+.15*ticks+.14*edge",
+     "shine = .4"
+    ],
+    "thin": 0.15
+   },
+   {
+    "name": "pendulum",
+    "grid": [
+     12,
+     22
+    ],
+    "lines": [
+     "a = mix(.18,1.95,loud)*sin(w)",
+     "len = mix(.56,.84,loud)",
+     "x = v*len*sin(a)",
+     "y = -.30 + v*len*cos(a)",
+     "z = (1-2*k)*(.25 + .05*loud)",
+     "r = .022 + .025*smooth(.78,.85,v)"
+    ],
+    "skin": [
+     "body = .15",
+     "hot = .2",
+     "gem = .85",
+     "glow = .15",
+     "spark = .35",
+     "wait = v*.6"
+    ],
+    "copies": 2,
+    "thin": 0,
+    "as": "tube"
+   },
+   {
+    "name": "weight",
+    "grid": [
+     12,
+     10
+    ],
+    "lines": [
+     "a = mix(.18,1.95,loud)*sin(w)",
+     "len = mix(.56,.84,loud)",
+     "x = len*sin(a) + .065*sin(v*pi)*cos(u*tau)",
+     "y = -.30 + len*cos(a) + .12*cos(v*pi)",
+     "z = (1-2*k)*(.25 + .05*loud) + .065*sin(v*pi)*sin(u*tau)"
+    ],
+    "skin": [
+     "band = smooth(.10,.04,abs(v-.5))",
+     "body = .15",
+     "hot = .85*(1-band)",
+     "gem = .8*band + .12",
+     "glow = .3",
+     "shine = .85"
+    ],
+    "copies": 2,
+    "thin": 0.25
+   },
+   {
+    "name": "end-caps",
+    "copies": 2,
+    "grid": [
+     32,
+     4
+    ],
+    "thin": 0.1,
+    "lines": [
+     "a = u*tau",
+     "rad = v*.30*(1-.83*k)",
+     "x = rad*sign(cos(a))*abs(cos(a))^.3",
+     "z = rad*.72*sign(sin(a))*abs(sin(a))^.3",
+     "y = -.43+.78*k"
+    ],
+    "skin": [
+     "rim = smooth(.78,.92,v)",
+     "body = .9-.5*rim",
+     "gem = .7*rim",
+     "glow = .23*rim",
+     "shine = .3"
+    ]
+   },
+   {
+    "name": "pivot",
+    "copies": 2,
+    "grid": [
+     16,
+     8
+    ],
+    "thin": 0,
+    "lines": [
+     "a = u*tau",
+     "rad = .065*sin(pi*v)",
+     "x = rad*cos(a)",
+     "y = -.30 + rad*sin(a)",
+     "z = (1-2*k)*(.25 + .05*loud + .055*cos(pi*v))"
+    ],
+    "skin": [
+     "body = .25",
+     "hot = .7",
+     "gem = .4",
+     "glow = .3",
+     "shine = .8"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.4
+  ],
+  "beat": 0.3
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 45
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "company": {
+  "count": 3,
+  "seconds": 32,
+  "face": "same",
+  "lines": [
+   "x = (i-1)*4.5 + (i-1)*1.3*loud",
+   "y = .8*cos(i*pi) + .2*sin(w+i)",
+   "z = -1.3*abs(i-1)",
+   "size = if(i < .5,.7,if(i < 1.5,1,.7))",
+   "late = i*.2"
+  ]
+ }
+}

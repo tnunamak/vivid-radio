@@ -14,14 +14,26 @@ const SHAFT = `vec3 shaftAt(vec2 v,float z){
  for(int x=0;x<2;x++) for(int y=0;y<2;y++){vec4 t=texture2D(layer,base+vec2(x,y)/size); float w=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)*(1./(abs(t.a-z)/(z*.04+.03)+1.)+1e-4); sum+=t.rgb*w; total+=w;}
  return sum/total;}`
 
-export function createPost(renderer, width, height, quality) {
+export function createPost(renderer, width, height, quality, doors = false) {
   const phone = quality.name === "phone", half = {type: THREE.HalfFloatType, depthBuffer: false}
-  const scene = new THREE.WebGLRenderTarget(width, height, {type: THREE.HalfFloatType, samples: quality.samples})
+  // Glow and the opaque sea need only positive light. A door needs the fourth channel to let the page
+  // show through. A renderable format may still lack four samples, so ask once before choosing the scene.
+  const packed = phone && renderer.extensions?.has("EXT_color_buffer_float")
+  const light = packed ? {format: "RGB", type: "UNSIGNED_INT_10F_11F_11F_REV", internalFormat: "R11F_G11F_B10F", depthBuffer: false} : half
+  const gl = packed && !doors && renderer.getContext?.()
+  const colour = gl && (!quality.samples || gl.getInternalformatParameter(gl.RENDERBUFFER, gl.R11F_G11F_B10F, gl.SAMPLES)?.includes(quality.samples)) ? light : half
+  const scene = new THREE.WebGLRenderTarget(width, height, {...colour, depthBuffer: true, samples: quality.samples})
   scene.depthTexture = new THREE.DepthTexture(width, height, THREE.UnsignedIntType)
-  const toned = new THREE.WebGLRenderTarget(width, height, half)
+  // Graded light fits in ten bits. Its two remaining alpha bits cannot carry brightness for edge
+  // detection, so the phone takes brightness from the filtered RGB, which is the same linear sum.
+  const toned = new THREE.WebGLRenderTarget(width, height, phone ? {type: "UNSIGNED_INT_2_10_10_10_REV", internalFormat: "RGB10_A2", depthBuffer: false} : half)
   const mips = []
   for (let i = 0, w = width >> 1, h = height >> 1; i < quality.glowMips && Math.min(w, h) > 8; i++, w >>= 1, h >>= 1)
-    mips.push({down: new THREE.WebGLRenderTarget(w, h, half), up: new THREE.WebGLRenderTarget(w, h, half)})
+    mips.push({down: new THREE.WebGLRenderTarget(w, h, light)})
+  // On the phone the three smallest sizes make one picture at eighth size. Grading reads the
+  // other two directly. A short chain on a small canvas and the longer film chain rise as before.
+  const joined = phone && mips.length === 5
+  for (const [i, m] of mips.entries()) if (joined ? i === 2 : i < mips.length - 1) m.up = new THREE.WebGLRenderTarget(m.down.width, m.down.height, light)
   const fitted = [] // who else keeps pictures of this size
   const cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
   quad.frustumCulled = false
@@ -35,7 +47,14 @@ vec3 s(vec2 o){vec3 c=texture2D(a,v+o*px).rgb; if(first<.5)return c;
 void main(){vec3 c=s(vec2(0.))*.25; c+=(s(vec2(1.,1.))+s(vec2(-1.,1.))+s(vec2(1.,-1.))+s(vec2(-1.,-1.)))*.125;
 c+=(s(vec2(2.,0.))+s(vec2(-2.,0.))+s(vec2(0.,2.))+s(vec2(0.,-2.)))*.0625; gl_FragColor=vec4(c,1.);}`,
   {a: {value: null}, layer: {value: null}, px: {value: new THREE.Vector2()}, first: {value: 0}})
-  const up = pass(`varying vec2 v; uniform sampler2D a,b; uniform vec2 px; uniform float mixUp;
+  // Four bilinear samples half a texel away give the 1:2:1 tent. The smaller two sizes spread
+  // a little further to include the blur they used to pick up on the way back up.
+  const up = joined ? pass(`varying vec2 v; uniform sampler2D a,b,c;
+vec3 tent(sampler2D t,float r){vec2 e=r/vec2(textureSize(t,0)),f=vec2(e.x,-e.y);
+ return .25*(texture2D(t,v+e).rgb+texture2D(t,v-e).rgb+texture2D(t,v+f).rgb+texture2D(t,v-f).rgb);}
+void main(){gl_FragColor=vec4(mix(tent(a,.5),mix(tent(b,.72),tent(c,.8),.68),.68),1.);}`,
+  {a: {value: mips[2].down.texture}, b: {value: mips[3].down.texture}, c: {value: mips[4].down.texture}}) :
+  pass(`varying vec2 v; uniform sampler2D a,b; uniform vec2 px; uniform float mixUp;
 vec3 s(vec2 o){return texture2D(b,v+o*px).rgb;}
 void main(){vec3 c=s(vec2(0.))*4.+(s(vec2(1.,0.))+s(vec2(-1.,0.))+s(vec2(0.,1.))+s(vec2(0.,-1.)))*2.+s(vec2(1.,1.))+s(vec2(-1.,1.))+s(vec2(1.,-1.))+s(vec2(-1.,-1.));
 gl_FragColor=vec4(mix(texture2D(a,v).rgb,c/16.,mixUp),1.);}`,
@@ -51,7 +70,7 @@ gl_FragColor=vec4(mix(texture2D(a,v).rgb,c/16.,mixUp),1.);}`,
   // What a colour leans to as it loses strength: a little of its medium, never grey.
   const AIR = {night: [.72, 1.02, 1.45], white: [1.04, 1, .97], gold: [1.3, .96, .62], violet: [1.15, .9, 1.5]}
   let clock = null
-  const finish = pass(`varying vec2 v; uniform sampler2D a,glow,tight,layer,shade; uniform highp sampler2D depth; uniform vec3 uLens,uLead,uTail,uAir; uniform vec4 uStage[2]; uniform vec2 uView,uStaged;
+  const finish = pass(`varying vec2 v; uniform sampler2D a,glow,tight,quarter,layer,shade; uniform highp sampler2D depth; uniform vec3 uLens,uLead,uTail,uAir; uniform vec4 uStage[2]; uniform vec2 uView,uStaged;
 uniform float uExposure,uGlow,uTight,uSaturation,uVignette,uLife,uPale,uContrast,uApart,uRank,uMood,uViolet;
 const vec3 Y=vec3(.2126,.7152,.0722);
 ${SOFT}
@@ -66,7 +85,9 @@ ${phone ? SHAFT : ""}
 void main(){
  float d=uLens.x*uLens.y/(uLens.y-texture2D(depth,v).r*(uLens.y-uLens.x));
  vec3 scene=texture2D(a,v).rgb,wide=texture2D(glow,v).rgb,c=scene*contactAt(v,d,scene)+soft(${phone ? "shaftAt(v,d)" : "texture2D(layer,v).rgb"})*(1.-.85*uPale);
- vec3 near=texture2D(tight,v).rgb; c+=near*uTight*(1.-.70*uPale)+wide*uGlow*(1.-.85*uPale);
+ vec3 near=texture2D(tight,v).rgb;
+ ${joined ? "vec3 qLight=texture2D(quarter,v).rgb; near=mix(near,qLight,.5); wide=mix(qLight,wide,.68);" : ""}
+ c+=near*uTight*(1.-.70*uPale)+wide*uGlow*(1.-.85*uPale);
  // Lit walls must not bloom, or white turns to milk; what burns far brighter than any wall must, or it is orange paint and no light.
  c+=uPale*(max(near-1.15,0.)*.42+max(wide-.95,0.)*.34);
  // 0 at the lead and nearer, 1 from about nine times as far. Whatever writes no depth counts as far away.
@@ -101,22 +122,25 @@ void main(){
  c=reef(c);
  c=clamp(c,0.,1.); c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));
  gl_FragColor=vec4(c,dot(c,vec3(.299,.587,.114)));}`,
-  {a: {value: scene.texture}, depth: {value: scene.depthTexture}, uLens: lens, ...seen, glow: {value: null}, tight: {value: null}, layer: {value: null}, shade: {value: null}, ...grade})
+  {a: {value: scene.texture}, depth: {value: scene.depthTexture}, uLens: lens, ...seen, glow: {value: null}, tight: {value: null}, quarter: {value: joined ? mips[1].down.texture : null}, layer: {value: null}, shade: {value: null}, ...grade})
   // Samples are averaged before the curve, so an edge between bright and dark is still a stair afterwards. This pass
-  // smooths along such edges on the screen colours, then adds the dither.
+  // smooths along such edges on the screen colours, then adds the dither. Light ink on dark paper
+  // can reach twice white. Store it at half strength in another() and restore it before judging edges.
   const clean = pass(`varying vec2 v; uniform sampler2D a,world; uniform vec2 px; uniform float uSeed,uHole;
-float L(vec2 o){return texture2D(a,v+o*px).a;}
+uniform float uRange;
+vec4 printAt(vec2 p){vec4 s=texture2D(a,p); ${phone ? "s.rgb*=uRange; s.a=dot(s.rgb,vec3(.299,.587,.114));" : ""} return s;}
+float L(vec2 o){return printAt(v+o*px).a;}
 float h(vec3 p){p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z);}
-void main(){vec4 m=texture2D(a,v); vec3 c=m.rgb;
+void main(){vec4 m=printAt(v); vec3 c=m.rgb;
  float nw=L(vec2(-.5,.5)),ne=L(vec2(.5,.5)),sw=L(vec2(-.5,-.5)),se=L(vec2(.5,-.5));
  float lo=min(m.a,min(min(nw,ne),min(sw,se))),hi=max(m.a,max(max(nw,ne),max(sw,se)));
  if(hi-lo>max(.035,hi*.09)){
   vec2 d=vec2((sw+se)-(nw+ne),(nw+sw)-(ne+se)); float small=1./(min(abs(d.x),abs(d.y))+max((nw+ne+sw+se)*.03,.008));
   d=clamp(d*small,-6.,6.);
-  vec3 A=.5*(texture2D(a,v+d*px*(-1./6.)).rgb+texture2D(a,v+d*px*(1./6.)).rgb),B=A*.5+.25*(texture2D(a,v-d*px*.5).rgb+texture2D(a,v+d*px*.5).rgb);
+  vec3 A=.5*(printAt(v+d*px*(-1./6.)).rgb+printAt(v+d*px*(1./6.)).rgb),B=A*.5+.25*(printAt(v-d*px*.5).rgb+printAt(v+d*px*.5).rgb);
   float b=dot(B,vec3(.299,.587,.114)); c=b<lo||b>hi?A:B;}
  vec3 g=vec3(gl_FragCoord.xy,uSeed); c+=(vec3(h(g),h(g+57.3),h(g+113.1))+vec3(h(g+171.7),h(g+231.9),h(g+297.1))-1.)/255.; gl_FragColor=vec4(c,uHole>.5?clamp(texture2D(world,v).a,0.,1.):1.);}`, // through a hole in the scene the page behind the picture shows, and what glows here still glows over it
-  {a: {value: toned.texture}, world: {value: scene.texture}, uHole: {value: 0}, px: {value: new THREE.Vector2(1 / width, 1 / height)}, uSeed: {value: 0}})
+  {a: {value: toned.texture}, world: {value: scene.texture}, uHole: {value: 0}, uRange: {value: 1}, px: {value: new THREE.Vector2(1 / width, 1 / height)}, uSeed: {value: 0}})
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true
   const clear = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); clear.needsUpdate = true
   const run = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quad, cam) }
@@ -144,7 +168,7 @@ void main(){vec4 m=texture2D(a,v); vec3 c=m.rgb;
     },
     // Every picture that has to be as large as this one is made in fit(use): called at once, and again whenever the size changes.
     fit(use) { fitted.push(use); use(scene.width, scene.height) },
-    resize(w, h) { scene.setSize(w, h); toned.setSize(w, h); mips.forEach((m, i) => { for (const t of [m.down, m.up]) t.setSize(Math.max(1, w >> i + 1), Math.max(1, h >> i + 1)) }); clean.uniforms.px.value.set(1 / w, 1 / h); for (const use of fitted) use(w, h) },
+    resize(w, h) { scene.setSize(w, h); toned.setSize(w, h); mips.forEach((m, i) => { for (const t of [m.down, m.up]) t?.setSize(Math.max(1, w >> i + 1), Math.max(1, h >> i + 1)) }); clean.uniforms.px.value.set(1 / w, 1 / h); for (const use of fitted) use(w, h) },
     passes: [down, up, finish], last: clean, // for sea.js, which has their shaders built early
     scene, grade, set hole(on) { clean.uniforms.uHole.value = on ? 1 : 0 }, layer: null, shade: null, contact: null, // shade: multipliers, or the little depth picture on phone
     contactLift(glsl, uniforms) {
@@ -159,17 +183,29 @@ vec3 contactAt(vec2 v){
       finish.fragmentShader = finish.fragmentShader.replace(CONTACT, glsl)
       finish.needsUpdate = true
     },
+    fall: null, drawing: null, // stands in for the last curve while it is set: made with another()
+    // The same curve with something more done to the finished colour. call = one line of GLSL that may use v, c, near, d and own
+    another({glsl, call, uniforms}) { const s = finish.fragmentShader, at = s.lastIndexOf(" gl_FragColor="), main = s.lastIndexOf("void main(){"); return pass(s.slice(0, main) + glsl + s.slice(main, at) + " " + call + (phone ? " c*=.5;" : "") + s.slice(at), {...finish.uniforms, ...uniforms}) },
     draw(frameNumber) {
       const layer = this.layer ?? black
       let src = scene
       down.uniforms.layer.value = layer
-      mips.forEach((m, i) => { down.uniforms.a.value = src.texture; down.uniforms.px.value.set(1 / src.width, 1 / src.height); down.uniforms.first.value = i ? 0 : 1; run(down, m.down); src = m.down })
-      for (let i = mips.length - 2; i >= 1; i--) src = rise(i, src, .68)         // the wide halo stops at a quarter size
-      const tight = rise(0, mips[1].down, .5)                                     // the narrow one is its own pair of steps
+      for (let i = 0; i < mips.length; i++) {
+        const radius = joined && i === 1 ? 1.625 : 1 // spread the quarter-size light here instead of blurring it again at half size
+        down.uniforms.a.value = src.texture; down.uniforms.px.value.set(radius / src.width, radius / src.height); down.uniforms.first.value = i ? 0 : 1
+        src = mips[i].down; run(down, src)
+      }
+      let tight = mips[0].down
+      if (joined) { src = mips[2].up; run(up, src) }
+      else {
+        for (let i = mips.length - 2; i >= 1; i--) src = rise(i, src, .68)
+        tight = rise(0, mips[1].down, .5)
+      }
       finish.uniforms.glow.value = src.texture; finish.uniforms.tight.value = tight.texture; finish.uniforms.layer.value = layer; finish.uniforms.shade.value = this.shade ?? clear
       if (this.contact) this.contact.uniforms.uContactOn.value = this.shade ? 1 : 0
-      run(finish, toned); clean.uniforms.uSeed.value = frameNumber % 64; run(clean, null)
+      clean.uniforms.uRange.value = phone && this.drawing ? 2 : 1
+      run(this.drawing ?? finish, toned); clean.uniforms.uSeed.value = frameNumber % 64; run(clean, null)
     },
-    dispose() { scene.dispose(); toned.dispose(); mips.forEach(m => { m.down.dispose(); m.up.dispose() }); for (const m of [down, up, finish, clean]) m.dispose(); quad.geometry.dispose(); black.dispose(); clear.dispose() },
+    dispose() { scene.dispose(); toned.dispose(); mips.forEach(m => { m.down.dispose(); m.up?.dispose() }); for (const m of [down, up, finish, clean]) m.dispose(); quad.geometry.dispose(); black.dispose(); clear.dispose() },
   }
 }

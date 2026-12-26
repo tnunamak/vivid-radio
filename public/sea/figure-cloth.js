@@ -319,3 +319,66 @@ vec4 smallWorld(vec3 P,vec3 o,vec3 r,vec3 sun,float L){
 }
 `
 
+// Bounds for patches of the two sheets. The height envelopes cover every pose and both cached breaths.
+const PATCHES = 8
+const squares = (lo, hi) => [lo <= 0 && hi >= 0 ? 0 : Math.min(lo * lo, hi * hi), Math.max(lo * lo, hi * hi)]
+const product = (lo, hi, a, b) => [Math.min(lo * a, lo * b, hi * a, hi * b), Math.max(lo * a, lo * b, hi * a, hi * b)]
+
+function patchBounds(fromX, toX, fromY, toY, bowl) {
+  const x0 = fromX * 2 - 1, x1 = toX * 2 - 1, y0 = fromY * 2 - 1, y1 = toY * 2 - 1
+  const [xx0, xx1] = squares(x0, x1), [yy0, yy1] = squares(y0, y1)
+  const a = .8 + .3 * (xx0 + yy0), b = .8 + .3 * (xx1 + yy1)
+  const [left, right] = product(x0, x1, a, b).map(x => x * 3.45 + .1)
+  const [bottom, top] = product(y0, y1, a, b).map(y => y * 3.45 - 1.2)
+  if (bowl) {
+    const [u, v] = squares((left - .1) / 3.45, (right - .1) / 3.45), [s, t] = squares((bottom + 1.2) / 3.45, (top + 1.2) / 3.45)
+    const near = Math.sqrt(u + s), far = Math.sqrt(v + t), slim = .97 - .10 * far, wide = .97 - .10 * near
+    return [...product(left, right, slim, wide), ...product(bottom, top, slim, wide), -2.185 + 1.55 * near ** 3, -1.715 + 1.55 * far ** 3]
+  }
+  const [u, v] = squares(left - .25, right - .25), [s, t] = squares(bottom + .75, top + .75)
+  const hoodMin = .15 - .05 * (right - .06) / .545, hoodMax = .61 - .05 * (left - .06) / .545
+  const hillMin = .02 - .085 * (v + t) - .275, hillMax = .56 - .085 * (u + s) + .275
+  // The fold, breath and rent together can move the rest of the surface down by .365 or up by .43.
+  return [left, right, bottom, top, Math.min(-.75, Math.min(hoodMin, hillMin) - .365), Math.max(-.75, Math.max(hoodMax, hillMax) + .43)]
+}
+
+export function clothVisibility(THREE) {
+  const view = new THREE.Frustum(), transform = new THREE.Matrix4(), grids = new WeakMap()
+  return {
+    begin(camera, root) { view.setFromProjectionMatrix(transform.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(root.matrixWorld)) },
+    use(geometry, part) {
+      let grid = grids.get(geometry)
+      const {widthSegments, heightSegments} = geometry.parameters
+      if (!grid) {
+        const by = Array.from({length: PATCHES + 1}, (_, i) => Math.floor(heightSegments * i / PATCHES))
+        const bx = Array.from({length: PATCHES + 1}, (_, i) => Math.floor(widthSegments * i / PATCHES)), boxes = []
+        for (let j = 0; j < PATCHES; j++) for (let i = 0; i < PATCHES; i++) boxes.push(patchBounds(bx[i] / widthSegments, bx[i + 1] / widthSegments, 1 - by[j + 1] / heightSegments, 1 - by[j] / heightSegments, part === 1))
+        grid = {bx, by, boxes, shown: new Uint8Array(boxes.length).fill(1), original: null}
+        grids.set(geometry, grid)
+      }
+      const {bx, by, boxes, shown} = grid
+      let changed = false, kept = 0
+      for (let i = 0; i < boxes.length; i++) {
+        const [x0, x1, y0, y1, z0, z1] = boxes[i]; let show = 1
+        // The portal may change the near plane. The camera's side planes still bound both pictures.
+        for (let k = 0; k < 4; k++) {
+          const {normal: n, constant} = view.planes[k]
+          if (constant + n.x * (n.x >= 0 ? x1 : x0) + n.y * (n.y >= 0 ? y1 : y0) + n.z * (n.z >= 0 ? z1 : z0) < -.005) { show = 0; break }
+        }
+        changed ||= shown[i] !== show; shown[i] = show; kept += show
+      }
+      if (!changed) return kept > 0
+      const index = geometry.index, all = grid.original ??= index.array.slice(); let end = 0
+      // Keep the grid's vertex IDs, and keep triangle order for the translucent layers.
+      for (let j = 0; j < PATCHES; j++) for (let row = by[j]; row < by[j + 1]; row++) {
+        for (let i = 0; i < PATCHES; i++) if (shown[j * PATCHES + i]) {
+          const first = (row * widthSegments + bx[i]) * 6, after = (row * widthSegments + bx[i + 1]) * 6
+          index.array.set(all.subarray(first, after), end); end += after - first
+        }
+      }
+      if (end) { index.clearUpdateRanges(); index.addUpdateRange(0, end); index.needsUpdate = true }
+      geometry.setDrawRange(0, end)
+      return end > 0
+    },
+  }
+}

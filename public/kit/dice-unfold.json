@@ -1,0 +1,209 @@
+{
+ "kit": 1,
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 7.1,
+ "company": {
+  "count": 1,
+  "seconds": 55,
+  "face": "same",
+  "lines": [
+   "x = 0",
+   "y = .15*sin(w)",
+   "z = 0"
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "voice",
+   0.35
+  ],
+  "beat": 0.12
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 48
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "id": "dice-unfold",
+ "name": "The die with a die inside",
+ "about": "An enormous ivory die holds its faces shut in the hush; the music turns and floats the six dotted panels outward to reveal a smaller die spinning independently within.",
+ "colours": [
+  [
+   "#f2dfb4",
+   "#18282f",
+   "#ffc759"
+  ],
+  [
+   "#f5efdc",
+   "#3c1537",
+   "#f7ac41"
+  ],
+  [
+   "#d7edf0",
+   "#113e3c",
+   "#ffbb65"
+  ]
+ ],
+ "body": {
+  "seconds": 9,
+  "parts": [
+   {
+    "name": "faces-a",
+    "copies": 3,
+    "grid": [
+     16,
+     16
+    ],
+    "thin": 0.04,
+    "lines": [
+     "g = floor(k/2)",
+     "s = 1-2*mod(k,2)",
+     "a = (u-.5)*.64",
+     "b = (v-.5)*.64",
+     "turn = s*loud*(.94+.10*sin(w+k))",
+     "p = turnx(a,b,turn)",
+     "q = turny(a,b,turn)",
+     "d = .32+.29*loud+s*.025*sin(w)*loud",
+     "x = if(g < .5,s*d,if(g < 1.5,p,p))",
+     "y = if(g < .5,p,if(g < 1.5,s*d,q))",
+     "z = if(g < .5,q,if(g < 1.5,q,s*d))"
+    ],
+    "skin": [
+     "center = sqrt((u-.5)^2+(v-.5)^2)",
+     "diagonal = min(sqrt((u-.27)^2+(v-.27)^2),sqrt((u-.73)^2+(v-.73)^2))",
+     "other = min(sqrt((u-.27)^2+(v-.73)^2),sqrt((u-.73)^2+(v-.27)^2))",
+     "side = min(sqrt((u-.27)^2+(v-.5)^2),sqrt((u-.73)^2+(v-.5)^2))",
+     "r = if(k < .5,center,if(k < 1.5,min(diagonal,min(other,side)),diagonal))",
+     "pip = smooth(.09,.075,r)",
+     "rim = smooth(.44,.49,max(abs(u-.5),abs(v-.5)))",
+     "body = (1-pip)*(1-.65*rim)",
+     "hot = pip",
+     "gem = .85*rim*(1-pip)",
+     "glow = .32*rim",
+     "spark = .12*rim",
+     "shine = .12",
+     "wait = (u+v)*.3"
+    ]
+   },
+   {
+    "name": "faces-b",
+    "copies": 3,
+    "grid": [
+     16,
+     16
+    ],
+    "thin": 0.04,
+    "lines": [
+     "g = floor((k+3)/2)",
+     "s = 1-2*mod(k+3,2)",
+     "a = (u-.5)*.64",
+     "b = (v-.5)*.64",
+     "turn = s*loud*(.94+.10*sin(w+k+3))",
+     "p = turnx(a,b,turn)",
+     "q = turny(a,b,turn)",
+     "d = .32+.29*loud+s*.025*sin(w)*loud",
+     "x = if(g < .5,s*d,if(g < 1.5,p,p))",
+     "y = if(g < .5,p,if(g < 1.5,s*d,q))",
+     "z = if(g < .5,q,if(g < 1.5,q,s*d))"
+    ],
+    "skin": [
+     "center = sqrt((u-.5)^2+(v-.5)^2)",
+     "diagonal = min(sqrt((u-.27)^2+(v-.27)^2),sqrt((u-.73)^2+(v-.73)^2))",
+     "other = min(sqrt((u-.27)^2+(v-.73)^2),sqrt((u-.73)^2+(v-.27)^2))",
+     "side = min(sqrt((u-.27)^2+(v-.5)^2),sqrt((u-.73)^2+(v-.5)^2))",
+     "r = if(k < .5,min(diagonal,min(other,center)),if(k < 1.5,min(diagonal,center),min(diagonal,other)))",
+     "pip = smooth(.09,.075,r)",
+     "rim = smooth(.44,.49,max(abs(u-.5),abs(v-.5)))",
+     "body = (1-pip)*(1-.65*rim)",
+     "hot = pip",
+     "gem = .85*rim*(1-pip)",
+     "glow = .32*rim",
+     "spark = .12*rim",
+     "shine = .12",
+     "wait = (u+v)*.3"
+    ]
+   },
+   {
+    "name": "core",
+    "copies": 6,
+    "grid": [
+     6,
+     6
+    ],
+    "thin": 0.05,
+    "lines": [
+     "g = floor(k/2)",
+     "s = 1-2*mod(k,2)",
+     "a = (u-.5)*(.06+.27*loud)",
+     "b = (v-.5)*(.06+.27*loud)",
+     "d = .03+.135*loud",
+     "px = if(g < .5,s*d,a)",
+     "y = if(g < .5,a,if(g < 1.5,s*d,b))",
+     "pz = if(g < .5,b,if(g < 1.5,b,s*d))",
+     "x = turnx(px,pz,w + loud*.7)",
+     "z = turny(px,pz,w + loud*.7)"
+    ],
+    "skin": [
+     "pip = smooth(.13,.10,min(sqrt((u-.5)^2+(v-.5)^2),min(sqrt((u-.25)^2+(v-.25)^2),sqrt((u-.75)^2+(v-.75)^2))))",
+     "rim = smooth(.39,.49,max(abs(u-.5),abs(v-.5)))",
+     "body = .8*(1-pip)*(1-rim)",
+     "hot = pip",
+     "gem = .95*rim",
+     "spark = .32*rim",
+     "glow = .25*rim",
+     "wait = .3"
+    ]
+   },
+   {
+    "name": "edge-frame",
+    "copies": 6,
+    "as": "tube",
+    "grid": [
+     9,
+     24
+    ],
+    "thin": 0.04,
+    "lines": [
+     "g = floor(k/2)",
+     "s = 1-2*mod(k,2)",
+     "t = v*tau",
+     "c = cos(t)",
+     "sn = sin(t)",
+     "den = max(abs(c),abs(sn))",
+     "a = .32*c/den",
+     "b = .32*sn/den",
+     "turn = s*loud*(.94+.10*sin(w+k))",
+     "p = turnx(a,b,turn)",
+     "q = turny(a,b,turn)",
+     "d = .32+.29*loud+s*.025*sin(w)*loud",
+     "x = if(g < .5,s*d,p)",
+     "y = if(g < .5,p,if(g < 1.5,s*d,q))",
+     "z = if(g < .5,q,if(g < 1.5,q,s*d))",
+     "r = .02"
+    ],
+    "skin": [
+     "body = .7",
+     "hot = .10",
+     "gem = .65",
+     "glow = .20",
+     "spark = .08",
+     "shine = .10"
+    ]
+   }
+  ]
+ }
+}
