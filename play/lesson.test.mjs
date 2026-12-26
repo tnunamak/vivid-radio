@@ -13,16 +13,16 @@ const rules = folder => import("./next/" + folder + "/rules.mjs"), first = folde
 // Follows the hand as somebody would who saw it once: from where it is shown, with fresh rows each time
 // it starts again. Gives what the lesson answered, until it worked or the time was up.
 function follow({ s, step, say, path, judge }, { ticks = 1800, still = false, broken = null } = {}) {
-  let how = { up: 0, far: 0, ticks: 0 }, way = null, ms = 0, down = false, last = null, at = null; const heard = [];
+  let how = { up: 0, far: 0, still: 0 }, way = null, ms = 0, down = false, last = null, at = null; const heard = [];
   for (let i = 0; i < ticks; i++) {
     const due = []; if (!still) {
       if (!way) { way = path(s); ms = 0; } const p = way && along(way, ms); ms += TICK; if (broken && p) { if (p.down) at ??= { x: p.x, y: p.y }; if (at && (p.down || broken === "holds")) Object.assign(p, at, { down: true }); }
-      if (p) { if (p.down) { due.push([down ? "m" : "d", p.x, p.y]); if (!down) how = { up: 0, far: 0, ticks: 0 }; else how.far += Math.hypot(p.x - last.x, p.y - last.y); last = p; } else if (down) { due.push(["u", last.x, last.y]); how.up = 1; } down = !!p.down; }
+      if (p) { if (p.down) { due.push([down ? "m" : "d", p.x, p.y]); if (!down) how = { up: 0, far: 0, still: 0 }; else { const far = Math.hypot(p.x - last.x, p.y - last.y); how.far += far; if (far > 1) how.still = 0; } last = p; } else if (down) { due.push(["u", last.x, last.y]); how.up = 1; } down = !!p.down; }
       else if (way && ms > 900) { if (down) { due.push(["u", last.x, last.y]); how.up = 1; down = false; } way = null; }
     }
-    step(due); how.ticks++; if (how.up) how.up++;
+    step(due); how.still++; if (how.up) how.up++;
     const words = say(s); assert.ok(!words || words.split(" ").length <= 3, words);
-    const v = judge(s, how); if (v) { heard.push(v); if (v.yes || v.again) return { v, heard, i }; if (v.step) way = null; if (v.no) how = { up: 0, far: 0, ticks: 0 }; }
+    const v = judge(s, how); if (v) { heard.push(v); if (v.yes || v.again) return { v, heard, i }; if (v.step) way = null; if (v.no) how = { up: 0, far: 0, still: 0 }; }
   }
   return { v: null, heard, i: ticks };
 }

@@ -30,7 +30,8 @@
 //            { no, x, y }          it did not, and no names what was missing, in three words
 //          again: ms, with yes or no, asks renew() for a fresh start after that time.
 //          x, y and shape may be getters, where the thing moves on while its answer is shown.
-//          how.up is how many ticks the finger has been off the glass, how.far is how far it went.
+//          how.up is how many ticks the finger has been off the glass, how.far is how far it went,
+//          how.still how many ticks it has rested.
 // place    (x, y, z) => [x, y] on the page, for what is in the picture. glass does so for the hand.
 // begin    () => {} the page puts the first match on. done() puts the real one on.
 // renew    uses => {} the page puts a fresh start of the first match on.
@@ -109,16 +110,16 @@ export function createLesson({ name, canvas, wake, say, path, judge, place, glas
     // What a finger did, in the game's own coordinates of the glass.
     touch(letter, x, y) {
       const now = clock(); if (words?.until === Infinity) words = null;
-      if (letter === "d") { gone = hand && spot && { ...spot, at: now }; hand = null; asked = false; how = { up: 0, far: 0, ticks: 0, x, y }; acted = now; if (on && !leaving) row("touch"); }
-      if (!how) return; const far = Math.hypot(x - how.x, y - how.y); how.far += far; how.x = x; how.y = y; if (far > 1) acted = now; if (hand && (hand.moved = (hand.moved ?? 0) + far) > 16) hand = null;
+      if (letter === "d") { gone = hand && spot && { ...spot, at: now }; hand = null; asked = false; how = { up: 0, far: 0, still: 0, x, y }; acted = now; if (on && !leaving) row("touch"); }
+      if (!how) return; const far = Math.hypot(x - how.x, y - how.y); how.far += far; how.x = x; how.y = y; if (far > 1) { acted = now; how.still = 0; } if (hand && (hand.moved = (hand.moved ?? 0) + far) > 16) hand = null;
       if (letter === "u" || letter === "c") { how.up = 1; acted = now; }
     },
     // After every step of the first match.
     saw(s) {
-      if (!on || leaving || later) return; if (how) { how.ticks++; if (how.up) how.up++; }
-      const v = judge(s, how ?? { up: 0, far: 0, ticks: 0 }); if (!v) return; const now = clock(); if (v.again) later = now + v.again;
+      if (!on || leaving || later) return; if (how) { how.still++; if (how.up) how.up++; }
+      const v = judge(s, how ?? { up: 0, far: 0, still: 0 }); if (!v) return; const now = clock(); if (v.again) later = now + v.again;
       if (v.yes) { uses = v.all ? needs : uses + 1; row("right", v.yes, { alone: !helped }); helped = false; answer = { v, at: now, big: uses >= needs }; words = null; hand = null; how = null; acted = told = now + (uses === 1 ? YES : 0); fresh = false; chime("yes", uses); if (v.all || uses >= needs) leaving = now + WAKE; }
-      else if (v.step) { row("step", v.step); how = { ...how, far: 0, ticks: 0 }; acted = told = now; if (!uses) { fresh = true; help(now + 250); } chime("step"); }
+      else if (v.step) { row("step", v.step); how = { ...how, far: 0, still: 0 }; acted = told = now; if (!uses) { fresh = true; help(now + 250); } chime("step"); }
       else { row("wrong", v.no); words = { text: v.no, until: now + 2600, no: true }; how = null; if (later) hand = null; else help(now + 350); told = now; chime("no"); }
     },
     // After every step of a real match.
