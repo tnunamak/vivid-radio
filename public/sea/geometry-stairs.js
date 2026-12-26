@@ -120,16 +120,73 @@ void main(){
       for (let j = 0; j < nz; j++) { const e = s + j * 2; I.push(e, e + 1, e + 2, e + 2, e + 1, e + 3) } }
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("kind", new THREE.Float32BufferAttribute(K, 2)); g.setAttribute("turn", turns(COUNT)); g.setIndex(I); g.instanceCount = 0
     const mesh = new THREE.Mesh(g, stone); mesh.frustumCulled = false; mesh.userData.shadow = false; return mesh }
+  // A sphere round a whole turn leaves a lot of stone beyond the edge. Bound the curved
+  // path in short slices. A triangle can bridge slices, so one plane has to exclude them
+  // ALL. The flowers have their own reach and keep the original test.
+  const slices = 16, bounds = new WeakMap(), view = new THREE.Frustum(), sight = new THREE.Matrix4(), localEye = new THREE.Vector3()
+  const measure = g => {
+    g.computeBoundingBox()
+    const {min: lo, max: hi} = g.boundingBox, dx = (hi.x - lo.x) / slices, du = dx / (L * COUNT)
+    const bands = Array.from({length: slices}, (_, i) => ({start: (.5 + (lo.x + dx * (i + .5)) / L) / COUNT, bottom: Infinity, top: -Infinity, width: 0}))
+    const v = g.attributes.position.array
+    for (let i = 0; i < v.length; i += 3) {
+      const b = bands[min(slices - 1, floor((v[i] - lo.x) / dx))]
+      b.bottom = min(b.bottom, v[i + 1]); b.top = max(b.top, v[i + 1]); b.width = max(b.width, abs(v[i + 2]))
+    }
+    // Over half a slice the radius of the path changes by at most 2π R1 du and
+    // the angle by π(3 + .82)du. The offset across the path is purely horizontal.
+    const p = [], turns = Array.from({length: COUNT}, (_, t) => {
+      const span = []
+      for (const b of bands) if (b.top >= b.bottom) {
+        const u = t / COUNT + b.start; path(u, p)
+        const across = b.width + PI * hypot(2 * R1, (R0 + R1) * 3.82) * du, up = (b.top - b.bottom) / 2 + TAU * UP * du
+        span.push({u, c: new THREE.Vector3(p[0], p[1] + (b.bottom + b.top) / 2, p[2]), across, up})
+      }
+      return span
+    })
+    const shape = {turns, du}; bounds.set(g, shape); return shape
+  }
+  const look = camera => {
+    view.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(ask))
+    localEye.copy(eye).applyMatrix4(inverse)
+  }
+  const inside = (g, t, light = false) => {
+    const {turns, du} = bounds.get(g) ?? measure(g), group = floor(t / GROUP), k = (group + .5) * GROUP / COUNT
+    const base = 1 - own.uTrue.value.x * (k - .5) + own.uTrue.value.y * own.uBroke.value[group], slope = own.uTrue.value.x * .6
+    // The caster clamps to the near plane (last in Three), even from behind the light.
+    planes: for (let i = 0; i < (light ? 5 : 6); i++) {
+      const plane = view.planes[i], d = plane.distanceToPoint(localEye), y = abs(plane.normal.y), horizontal = sqrt(max(0, 1 - y * y))
+      for (const b of turns[t]) {
+        // bend() slides away from the eye by a positive affine factor K. Test the
+        // more visible endpoint of its range, including the torn ends of this turn.
+        const reach = plane.distanceToPoint(b.c) + horizontal * b.across + y * b.up - d
+        const K = base - slope * (b.u - k)
+        if (d + K * reach + slope * du * .5 * abs(reach) >= -.02) continue planes
+      }
+      return false
+    }
+    return true
+  }
   // only the lengths the lens can see, and only the near ones in full
   // Only the near ones, whose folds fill the picture, are worth drawing twice (outline.js). The far ones are drawn once, the nearest first, so most of what lies behind is still never coloured.
   const FINE = 26, ball = new THREE.Sphere(new THREE.Vector3(), 12), order = [], away = new Float32Array(COUNT), nearer = (a, b) => away[a] - away[b]
   const seat = t => { const e = (t * 4 + 2) * 5, K = slide((t + .5) / COUNT); ball.center.set(spot[e], spot[e + 1], spot[e + 2]).applyMatrix4(ask).sub(eye).multiplyScalar(K).add(eye); ball.radius = 11 * max(1, K); return ball }
-  const put = (form, buds, i, t) => { form.attributes.turn.array[i] = t; const f = buds?.attributes.turn.array; if (f) for (let k = 0; k < HEADS; k++) f[i * HEADS + k] = t * HEADS + k }
   const refine = () => { body.geometry.dispose(); body.geometry = fine; fine = null }
-  const choose = (lens, frustum) => { if (fine && ticks - drawn > 30) refine(); drawn = ticks; let near = 0, far = 0; order.length = 0
+  const choose = (lens, frustum) => { if (fine && ticks - drawn > 30) refine(); drawn = ticks; order.length = 0
     for (let t = 0; t < COUNT; t++) { seat(t); const seen = throwing[t] = frustum.intersectsSphere(ball); if (!seen) throwing[t] = !!water.throwsInto?.(ball.center, ball.radius); else { away[t] = ball.center.distanceTo(lens.position); order.push(t) } }
-    for (const t of order.sort(nearer)) if (away[t] < FINE) put(body.geometry, flower, near++, t); else put(farBody.geometry, farFlower, far++, t)
-    for (const [m, f, n] of [[body, flowers, near], [farBody, farFlowers, far]]) { m.visible = f.visible = n > 0; m.geometry.instanceCount = n; f.geometry.instanceCount = n * HEADS; m.geometry.attributes.turn.needsUpdate = f.geometry.attributes.turn.needsUpdate = true } if (fine && !near) refine() }
+    order.sort(nearer); look(lens)
+    for (const [m, f, close] of [[body, flowers, true], [farBody, farFlowers, false]]) {
+      let stone = 0, buds = 0
+      for (const t of order) if ((away[t] < FINE) === close) {
+        if (inside(m.geometry, t)) m.geometry.attributes.turn.array[stone++] = t
+        for (let k = 0; k < HEADS; k++) f.geometry.attributes.turn.array[buds++] = t * HEADS + k
+      }
+      m.visible = stone > 0; f.visible = buds > 0
+      m.geometry.instanceCount = stone; f.geometry.instanceCount = buds
+      m.geometry.attributes.turn.needsUpdate = f.geometry.attributes.turn.needsUpdate = true
+    }
+    if (fine && !flowers.visible) refine()
+  }
   // Flowering seed heads: rings of petals round a glowing heart, on stalks from the lip. They open as the world wakes.
   const HEADS = 5, PETALS = 17, flower = new THREE.InstancedBufferGeometry(), turns = n => new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage)
   const weave = (flower, na, nt) => { const F = [], FI = []
@@ -162,7 +219,16 @@ void main(){ float g=turn,t=floor(g/${HEADS}.),k=mod(g,${HEADS}.),slope; vec3 T;
   // In the wide one a dot is a quarter of a metre, so there a plainer carving does.
   const throwing = new Array(COUNT).fill(false), castNear = new THREE.Mesh(farBody.geometry.clone(), stone), castFlowers = new THREE.Mesh(farFlower.clone(), petal), castWide = solidLength(toEnd(carved(.5)), 1)
   for (const [m, wide, copies] of [[castNear, false, 1], [castWide, true, 1], [castFlowers, false, HEADS]]) { m.visible = m.frustumCulled = false; m.userData.shadow = true; m.userData.casting = true; object.add(m)
-    m.userData.sift = (sees, far) => { if (far !== wide) return 0; let n = 0; const {turn} = m.geometry.attributes; for (let t = 0; t < COUNT; t++) if (throwing[t] && sees(seat(t).center, ball.radius)) { for (let k = 0; k < copies; k++) turn.array[n * copies + k] = t * copies + k; n++ } turn.needsUpdate = n > 0; return n * copies } }
+    m.userData.sift = (sees, far, camera) => {
+      if (far !== wide) return 0
+      if (copies === 1) look(camera)
+      let n = 0; const {turn} = m.geometry.attributes
+      for (let t = 0; t < COUNT; t++) if (throwing[t] && sees(seat(t).center, ball.radius) && (copies > 1 || inside(m.geometry, t, true))) {
+        for (let k = 0; k < copies; k++) turn.array[n++] = t * copies + k
+      }
+      turn.needsUpdate = n > 0; return n
+    }
+  }
 
   const centre = new THREE.Vector3(), spin = new THREE.Quaternion(), ask = own.uAsk.value, inverse = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(), eye = own.uEye.value, from = new THREE.Vector3()
   let climb = 0, wanted = 0, count = 0, free = 0, out = false

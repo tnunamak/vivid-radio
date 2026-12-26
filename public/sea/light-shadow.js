@@ -68,7 +68,7 @@ float seaShade(vec3 p,vec3 N){
   const warp = {value: 1}, casters = [], away = new THREE.Vector3(), z = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), at = new THREE.Vector3(), white = new THREE.Color(1, 1, 1), was = new THREE.Color()
   const casts = (mesh, lead) => { const m = mesh.material; return m?.isShaderMaterial && m.depthWrite && m.side !== THREE.BackSide && (!m.transparent || lead) && mesh.userData.shadow !== false && !(m.uniforms.uScales && !m.defines?.SCHOOL) } // single small fish are too slight to be worth their triangles
   const gather = (o, lead) => { if (!o.visible && !(o.userData.casting > 0)) return; lead = lead || o.userData.lead; if (o.isMesh && o.layers.mask && casts(o, lead)) casters.push(o); for (const c of o.children) gather(c, lead) }
-  // A thing with userData.sift(sees, wide) answers with what of it to draw: true, false, or a number
+  // A thing with userData.sift(sees, wide, camera) answers with what of it to draw: true, false, or a number
   // of copies. Do not cull at the light's near plane: the caster shader clamps to it.
   let looking = null; const sees = (at, radius) => { const {half, range} = looking; z.subVectors(at, lightAt); return Math.abs(z.dot(lightX)) <= half + radius && Math.abs(z.dot(lightY)) <= half + radius && z.dot(lightZ) >= -range - radius }
   const lightAt = new THREE.Vector3(), lightX = new THREE.Vector3(), lightY = new THREE.Vector3(), lightZ = new THREE.Vector3()
@@ -130,7 +130,7 @@ float seaShade(vec3 p,vec3 N){
             m.material = twin(mat); m.layers.enable(LAYER)
             // A mesh prepared for the light can supply a grid in shadow texels instead of screen pixels.
             m.geometry = m.userData.shadowForm?.(geo, map.half * 2 / RES, sees, i) ?? geo
-            const n = m.userData.sift?.(sees, i === 1)
+            const n = m.userData.sift?.(sees, i === 1, map.cam)
             m.visible = n === undefined ? shown || casting > 0 : n !== false && n !== 0
             if (m.geometry.isInstancedBufferGeometry) {
               if (typeof n === "number") m.geometry.instanceCount = n
