@@ -11,7 +11,7 @@ import { breakOn, landings, recover } from "./contact.mjs";
 export const RIVALS = [1, 2, 3, 5];
 export const K = Object.freeze({
   speed: 40, loaded: 41.65, low: 36, high: 72, maxBank: 1.18, reach: 88,
-  spill: 248, skip: 15, settle: 64, skate: 23, wing: 41, depth: .65, roll: 5,
+  spill: 248, skip: 15, settle: 64, skate: 23, wing: 41, depth: .65, roll: 5, curl: 39,
 });
 const decay = Math.pow(.85, STEP / .5);
 
@@ -23,14 +23,16 @@ function swimmer(a) {
   };
 }
 
-export function start(seed = 1, { mode = "rival", level = 1, league = 1 } = {}) {
+export function start(seed = 1, { mode = "rival", level = 1, league = 2 } = {}) {
   const dice = random(seed);
   level = clamp(Math.trunc(level) || 1, 1, mode === "rival" && league ? RIVALS.length : 3);
   const s = {
     seed, mode, level, tick: 0, players: [swimmer(0)], waves: [], events: [],
     score: [0, 0], winner: null, over: false, gather: null,
   };
-  if (mode === "rival" && league) s.league = 1;
+  // Record the sea that the tape was made on. Original duels have no
+  // league, the first fleet has 1. Only a new crowd has breaking throws.
+  if (mode === "rival" && league) s.league = league === 2 && level > 1 ? 2 : 1;
   if (mode !== "solo") {
     const side = dice.pick([-1, 1]);
     s.players.push(swimmer(side * dice.in(.72, .97)));
@@ -126,14 +128,26 @@ export function launch(f) {
   return { vx: -speed * Math.sin(f.a - turn), vy: -speed * Math.cos(f.a - turn), turn, speed };
 }
 
+// The leading edge brightens as the fin opens. On entry the water it
+// holds drains away, even if the hand keeps drawing for a long crossing.
+export const finLoad = f => clamp(((f.hand?.spread ?? 0) - .15) / .65, 0, 1);
+export const waterLeft = (f, tick) => clamp((K.curl - (tick - f.since)) / 10, 0, 1);
+
 function depart(s, f, i) {
   const { vx, vy, speed, turn } = launch(f);
   // A crest kicks a free fish open. On a held stroke the hand sets
   // the spread. A running rider has already opened both fins.
   if (s.league && f.launches) f.span = f.riding ? 1 : (f.hand?.draw ?? f.kick / (K.high - K.low));
   if (f.sweep) delete f.sweep;
-  f.vx = vx; f.vy = vy; f.wet = f.riding = false; f.since = s.tick; f.launches++;
   const wave = { a: f.a, tick: s.tick, who: i };
+  // Open fins on entry cup the water. Kick off before it drains to
+  // send a steeper ring. Waiting builds a longer reach for your own bite.
+  if (f.curl && f.hand?.lift && s.tick - f.since < K.curl) {
+    wave.swell = 1.17 * f.curl * waterLeft(f, s.tick);
+    wave.side = Math.sin(turn);
+  }
+  if (f.curl) delete f.curl;
+  f.vx = vx; f.vy = vy; f.wet = f.riding = false; f.since = s.tick; f.launches++;
   s.waves.push(wave);
   s.events.push({ kind: "leap", who: i, ...point(f.a), speed, turn, kick: f.kick, from: f.from });
 }
@@ -142,6 +156,7 @@ function board(s, f, i) {
   const radial = f.vx * Math.sin(f.a) + f.vy * Math.cos(f.a);
   const across = f.vx * Math.cos(f.a) - f.vy * Math.sin(f.a);
   const speed = Math.hypot(radial, across);
+  if (s.league === 2 && f.hand?.spread > .15) f.curl = finLoad(f);
   f.wet = true; f.since = s.tick;
   f.coast = clamp(across, -C, C);
   f.lean = Math.atan2(across, Math.abs(radial)) * .68;

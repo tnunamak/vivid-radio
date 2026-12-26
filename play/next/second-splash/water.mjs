@@ -14,13 +14,13 @@ const smooth = x => x * x * (3 - 2 * x);
 
 // The same envelope is used by the surface and by the fish. The front
 // grows at the far pole, where the whole circumference is coming together.
-export function front(age) {
+export function front(age, swell = 0) {
   const arc = age * STEP * C;
   const grow = clamp(arc / 8, 0, 1), close = clamp(1 - (HALF - arc) / 38, 0, 1);
-  const high = .72 + 2.48 * smooth(close);
+  const high = .72 + swell + (2.48 - swell) * smooth(close);
   return {
     arc, height: smooth(grow) * high,
-    rise: C * 6 * (grow * (1 - grow) * high / 8 + close * (1 - close) * 2.48 / 38),
+    rise: C * 6 * (grow * (1 - grow) * high / 8 + close * (1 - close) * (2.48 - swell) / 38),
   };
 }
 
@@ -35,7 +35,7 @@ export function water(s, a, tick = s.tick) {
     const k = Math.min(1, edge / CUP), at = HALF - edge * k * (2 - k);
     const x = (at - age * STEP * C) / WIDTH;
     if (Math.abs(x) >= 1) continue;
-    const f = front(age), y = 1 - x * x, crest = y * y * y;
+    const f = front(age, wake.swell), y = 1 - x * x, crest = y * y * y;
     const grad = -6 * x * y * y * f.height / WIDTH;
     const speed = f.rise * crest - C * grad;
     height += f.height * crest;
