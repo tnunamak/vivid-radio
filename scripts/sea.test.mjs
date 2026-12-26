@@ -314,6 +314,36 @@ test("the phone refines the camera's medium before the far side of a plane", asy
     assert.equal(fullCopies[0], side, "the visible medium refines before the one across the plane")
   }
 })
+test("a portal leaves the sea visible while its compositor waits for its shader", async () => {
+  const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const THREE = await import("three"), {createPass} = await import("../public/sea/portal-pass.js"), {createGate} = await import("../public/sea/portal-gate.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, .5)
+  const gate = createGate(THREE), room = new THREE.Group(), outside = new THREE.Group(), hidden = new THREE.Group(), lead = new THREE.Group()
+  hidden.visible = false; lead.userData.lead = true; scene.add(room, outside, hidden, lead)
+  const water = createWater(), post = {scene: {width: 32, height: 64}, grade: {uPale: {value: 0}}, fit() {}}
+  const pass = createPass({THREE, water, post, quality: {samples: 0}, camera}, gate, {}, room)
+  pass.attach(); pass.plan.on = true; pass.plan.look = true
+  const compositor = room.children[0]
+  let passes = 0
+  const renderer = {setRenderTarget() {}, clear() {}, render() { passes++; assert.equal(lead.visible, false) }}
+  const before = () => scene.onBeforeRender(renderer, scene, camera, post.scene)
+  const after = () => scene.onAfterRender(renderer, scene, camera, post.scene)
+  compositor.layers.disableAll(); before()
+  assert.equal(outside.visible, true, "the sea is still in the main picture")
+  assert.equal(lead.visible, true)
+  assert.equal(passes, 0, "the cold portal has no picture to composite")
+  after()
+  compositor.layers.enable(0); before()
+  assert.equal(outside.visible, false, "the ready compositor takes over the background")
+  assert.equal(compositor.visible, true)
+  assert.equal(lead.visible, true)
+  assert.equal(passes, 1)
+  after()
+  assert.equal(outside.visible, true)
+  assert.equal(hidden.visible, false)
+  assert.equal(compositor.visible, false)
+  pass.dispose()
+})
 test("a desktop's far is carved where the listener looks before the world is shown, and all of it in time", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   const THREE = await import("three"), {createFar} = await import("../public/sea/surface.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
