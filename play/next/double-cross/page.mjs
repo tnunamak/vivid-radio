@@ -114,6 +114,7 @@ function tick() {
 }
 
 function frame(now) {
+  requestAnimationFrame(frame); // First, so that one bad picture is only one.
   const dt = Math.min((now - (previous ?? now)) / 1000, 1 / 12);
   previous = now;
   owed += dt;
@@ -128,7 +129,6 @@ function frame(now) {
     sound.play("drop", (e.side ? 2 : 7) + e.sounded++, .15);
   }
   draw(g, s, { clock, spines, tails, effects, hints, started, calm });
-  requestAnimationFrame(frame);
 }
 
 restart();

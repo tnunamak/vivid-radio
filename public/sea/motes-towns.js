@@ -5,8 +5,8 @@ import {HEAD, FRAG, heartGLSL} from "./motes-dust.js"
 
 const FAR = 64 // past this a cloud is gone, so one can come and go without being seen to
 
-// One world in unit size: solid pieces, and the lights that sit on them.
-function build(THREE, type, random) {
+// One world in unit size: solid pieces, and the lights that sit on them. In small pieces of work: one house or a few between two pauses.
+function* build(THREE, type, random) {
   const pos = [], nor = [], tone = [], lights = []
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
   const anyDir = () => { const z = random() * 2 - 1, a = random() * 6.283, r = Math.sqrt(1 - z * z); return V(Math.cos(a) * r, z, Math.sin(a) * r) }
@@ -47,13 +47,13 @@ function build(THREE, type, random) {
     if (roof > .4) light(at(0, y + wide * (roof > .75 ? .9 : 3), 0), 1.5, 0)
   }
   const ball = (r, t) => add(new THREE.IcosahedronGeometry(r, 4), t)
-  const hoop = (R, thick, q, towers, lamps) => {
+  const hoop = function* (R, thick, q, towers, lamps) {
     const g = new THREE.TorusGeometry(R, thick, 6, 80); g.applyQuaternion(q); add(g, random())
     for (let i = 0; i < lamps; i++) { const a = i / lamps * 6.283; light(V(Math.cos(a) * (R + thick * 1.3), Math.sin(a) * (R + thick * 1.3), 0).applyQuaternion(q), .8, 0) }
     for (let i = 0; i < towers; i++) {
       const a = (i + random() * .7) / towers * 6.283, out = V(Math.cos(a), Math.sin(a), 0), axis = V(0, 0, random() < .5 ? 1 : -1)
       const up = (random() < .55 ? axis : out.clone().multiplyScalar(random() < .7 ? 1 : -1)).applyQuaternion(q).normalize()
-      tower(out.multiplyScalar(R).applyQuaternion(q), up, .05 + random() * random() * .3, .018 + random() * .028)
+      tower(out.multiplyScalar(R).applyQuaternion(q), up, .05 + random() * random() * .3, .018 + random() * .028); yield
     }
   }
   const turned = () => new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), anyDir())
@@ -64,30 +64,31 @@ function build(THREE, type, random) {
       const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d), at = y => d.clone().multiplyScalar(.415 + y)
       const place = (g, y) => { g.applyQuaternion(q); const c = at(y); add(g.translate(c.x, c.y, c.z), random()) }
       place(new THREE.BoxGeometry(w * 2, h, w * 1.6), h / 2); place(new THREE.ConeGeometry(w * 1.5, w * 1.6, 4), h + w * .7)
+      if (i % 8 === 7) yield
       if (random() < .55) light(at(h * .5).add(V(w, 0, 0).applyQuaternion(q).multiplyScalar(1.1)), .6 + .4 * random())
     }
-    for (let i = 0; i < 55; i++) { const d = anyDir(); tower(d.clone().multiplyScalar(.4), d, .04 + random() ** 4 * .3, .024 + random() * .035) }
+    for (let i = 0; i < 55; i++) { const d = anyDir(); tower(d.clone().multiplyScalar(.4), d, .04 + random() ** 4 * .3, .024 + random() * .035); yield }
     for (let j = 0; j < 4; j++) { const q = turned(); for (let i = 0; i < 46; i++) { const a = i / 46 * 6.283; light(V(Math.cos(a) * .428, Math.sin(a) * .428, 0).applyQuaternion(q), .6, 0) } }
     const q = turned(); for (let i = 0; i < 90; i++) { const a = random() * 6.283, r = .9 + random() * .12; light(V(Math.cos(a) * r, Math.sin(a) * r, (random() - .5) * .03).applyQuaternion(q), .5, 0) }
   } else if (type === 1) {     // nested ring streets round a lamp
     ball(.13, 1); for (let i = 0; i < 24; i++) light(anyDir().multiplyScalar(.15), 1.3, 0)
     const q = turned(), tilt = () => q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), (random() - .5) * .9))
-    hoop(.92, .035, q, 44, 60); hoop(.62, .028, tilt(), 24, 34); hoop(.36, .018, tilt(), 9, 16)
+    yield* hoop(.92, .035, q, 44, 60); yield* hoop(.62, .028, tilt(), 24, 34); yield* hoop(.36, .018, tilt(), 9, 16)
   } else if (type === 2) {     // an island with a town above and its mirror hanging below
     for (const [r, y, h] of [[.72, 0, .1], [.5, -.1, .12], [.28, -.23, .15]]) add(new THREE.CylinderGeometry(r, r * .62, h, 13, 1).translate(0, y, 0), .2 + random() * .2)
-    for (let i = 0; i < 46; i++) { const a = random() * 6.283, r = Math.sqrt(random()) * .66; tower(V(Math.cos(a) * r, .04, Math.sin(a) * r), V(0, 1, 0), .06 + (1 - r) * random() * .7, .025 + random() * .035) }
-    for (let i = 0; i < 16; i++) { const a = random() * 6.283, r = Math.sqrt(random()) * .45; tower(V(Math.cos(a) * r, -.08 - (.5 - r) * .25, Math.sin(a) * r), V(0, -1, 0), .08 + random() * .45, .02 + random() * .03) }
+    for (let i = 0; i < 46; i++) { const a = random() * 6.283, r = Math.sqrt(random()) * .66; tower(V(Math.cos(a) * r, .04, Math.sin(a) * r), V(0, 1, 0), .06 + (1 - r) * random() * .7, .025 + random() * .035); yield }
+    for (let i = 0; i < 16; i++) { const a = random() * 6.283, r = Math.sqrt(random()) * .45; tower(V(Math.cos(a) * r, -.08 - (.5 - r) * .25, Math.sin(a) * r), V(0, -1, 0), .08 + random() * .45, .02 + random() * .03); yield }
     for (let i = 0; i < 40; i++) { const a = random() * 6.283; light(V(Math.cos(a) * (.5 + random() * .25), -.12 - random() * .5, Math.sin(a) * (.5 + random() * .25)), .8, 0) }
   } else if (type === 3) {     // spires every way at once from one knot
     ball(.2, .6)
     for (let i = 0; i < 17; i++) { const d = anyDir(); tower(d.clone().multiplyScalar(.14), d, .25 + random() * .65, .035 + random() * .05)
-      if (random() < .6) { const side = anyDir().cross(d).normalize(); tower(d.clone().multiplyScalar(.3 + random() * .2), side, .08 + random() * .2, .018 + random() * .02) } }
+      if (random() < .6) { const side = anyDir().cross(d).normalize(); tower(d.clone().multiplyScalar(.3 + random() * .2), side, .08 + random() * .2, .018 + random() * .02) } yield }
   } else {                     // a long stairway of houses winding on itself
     const turns = 2.2 + random(), lean = random() * .3
     const at = t => V(Math.cos(t * turns * 6.283) * (.62 - .4 * t), t * 1.7 - .85, Math.sin(t * turns * 6.283) * (.62 - .4 * t) + lean * t)
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({length: 40}, (_, i) => at(i / 39))), 160, .032, 6), .35)
     add(new THREE.CylinderGeometry(.015, .05, 1.9, 7), .5)
-    for (let i = 0; i < 58; i++) { const t = (i + random() * .5) / 59, p = at(t); tower(p, V(p.x * .25, random() < .75 ? 1 : -1, p.z * .25).normalize(), .06 + random() * random() * .3, .02 + random() * .034) }
+    for (let i = 0; i < 58; i++) { const t = (i + random() * .5) / 59, p = at(t); tower(p, V(p.x * .25, random() < .75 ? 1 : -1, p.z * .25).normalize(), .06 + random() * random() * .3, .02 + random() * .034); yield }
     light(V(0, 1.05, 0), 3, 0)
   }
   const solid = new THREE.BufferGeometry()
@@ -172,16 +173,26 @@ void main(){
 
 export function createTowns({THREE, water, quality, random}, shared, plane) {
   const object = new THREE.Group()
-  const types = 5, variants = 2, plans = []
-  for (let v = 0; v < variants; v++) for (let t = 0; t < types; t++) {
-    const {solid, lights} = build(THREE, t, random), count = Math.round(lights.length * Math.min(1, .45 + quality.amount * .55))
-    const geo = new THREE.InstancedBufferGeometry(), a = new Float32Array(count * 4), b = new Float32Array(count * 4)
+  // A town is worked out while the one before it is still far from its turn, one small piece for each step, and no two are the same.
+  // Ten of them used to stand ready before the first picture, and only those ten ever came.
+  const TYPES = 5, order = Math.floor(random() * TYPES), salt = Math.floor(random() * 2 ** 32); let built = 0, job = null
+  const stream = n => { let s = Math.imul(salt ^ n, 0x9E3779B1); return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
+  const lampsOf = lights => {
+    const count = Math.round(lights.length * Math.min(1, .45 + quality.amount * .55)), geo = new THREE.InstancedBufferGeometry(), a = new Float32Array(count * 4), b = new Float32Array(count * 4)
     for (let i = 0; i < count; i++) { a.set(lights[i].slice(0, 4), i * 4); b.set(lights[i].slice(4), i * 4) }
     geo.index = plane.index; geo.setAttribute("position", plane.attributes.position)
     geo.setAttribute("aSeed", new THREE.InstancedBufferAttribute(a, 4)); geo.setAttribute("bSeed", new THREE.InstancedBufferAttribute(b, 4))
-    geo.instanceCount = count
-    plans.push({solid, lamps: geo})
+    geo.instanceCount = count; return geo
   }
+  const bare = new THREE.BufferGeometry(); for (const [name, n] of [["position", 3], ["normal", 3], ["aTone", 1]]) bare.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(3 * n), n)) // stands in until the first is needed, so that its shader can be built
+  let plan = {solid: bare, lamps: lampsOf([[0, 0, 0, 0, 0, 0, 0, 0]])}, coming = null
+  const work = all => { // the coming town: a piece of it, or all that is left
+    if (coming) return
+    job ??= build(THREE, (order + built * 2) % TYPES, stream(built++)); let r; do r = job.next(); while (all && !r.done)
+    if (r.done) { job = null; coming = {solid: r.value.solid, lamps: lampsOf(r.value.lights)} }
+  }
+  const letGo = p => { if (!p) return; p.solid.dispose(); p.lamps.index = null; p.lamps.deleteAttribute("position"); p.lamps.dispose() } // the plane belongs to all the dust
+  const put = () => { work(true); const old = plan; plan = coming; coming = null; solid.geometry = plan.solid; lamps.geometry = plan.lamps; letGo(old) }
   const solidMat = own => new THREE.ShaderMaterial({uniforms: {...water.uniforms, ...own}, side: THREE.DoubleSide,
     vertexShader: water.glsl + `attribute float aTone; uniform float uScale; varying vec3 p,n,local; varying float tone;
 void main(){local=position; tone=aTone; vec4 w=modelMatrix*vec4(position,1.); p=w.xyz; n=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*viewMatrix*w;}`,
@@ -206,8 +217,8 @@ void main(){
 }`})
   const own = {uScale: {value: 1}, uHue: {value: 0}, uSeed: {value: 0}, uCentre: {value: new THREE.Vector3()}, uIn: {value: 0}}
   shared.uBeatAge = {value: 9}; shared.uBeat = {value: 0}
-  const solid = new THREE.Mesh(plans[0].solid, solidMat(own))
-  const lamps = new THREE.Mesh(plans[0].lamps, new THREE.ShaderMaterial({uniforms: {...shared, ...own}, vertexShader: water.glsl + heartGLSL(water) + HEAD + LIGHTS, fragmentShader: FRAG,
+  const solid = new THREE.Mesh(plan.solid, solidMat(own))
+  const lamps = new THREE.Mesh(plan.lamps, new THREE.ShaderMaterial({uniforms: {...shared, ...own}, vertexShader: water.glsl + heartGLSL(water) + HEAD + LIGHTS, fragmentShader: FRAG,
     transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor}))
   solid.frustumCulled = lamps.frustumCulled = false; lamps.renderOrder = 19
@@ -249,13 +260,13 @@ void main(){
     cloud.uHueA.value.fromArray(tint, 0); cloud.uHueB.value.fromArray(tint, 3)
     cloud.uBasis.value.setFromMatrix4(spin.makeRotationFromEuler(euler.set(random() * 1.4 - .7, random() * 6.283, random() * 1.4 - .7)))
     next = (next + 1) % 3
-    return {kind, R, at, side, lift, size: 2.6 + .8 * random(), plan: Math.floor(random() * plans.length), hue: random(), spin: (random() - .5) * .1, tilt: random() - .5, turn: random() * 6.283}
+    return {kind, R, at, side, lift, size: 2.6 + .8 * random(), hue: random(), spin: (random() - .5) * .1, tilt: random() - .5, turn: random() * 6.283}
   }
   function show(w) {
     flyers.visible = true; cloud.uKind.value = w.kind; cloud.uR.value = w.R
     geo.instanceCount = Math.min(N, Math.round(COUNTS[w.kind] * quality.amount))
     group.visible = w.kind === 2
-    solid.geometry = plans[w.plan].solid; lamps.geometry = plans[w.plan].lamps
+    if (w.kind === 2) put()
     group.position.copy(w.at); group.scale.setScalar(w.size)
     own.uScale.value = w.size; own.uHue.value = w.hue; own.uSeed.value = w.hue * 97; own.uCentre.value.copy(w.at)
     base.setFromAxisAngle(tip.set(Math.cos(w.turn), 0, Math.sin(w.turn)), w.tilt * .9)
@@ -276,6 +287,7 @@ void main(){
       here += ((rest ? 0 : 1) - here) * Math.min(1, dt * .8)
       const busy = rest || water.stage && (water.stage.focus === "wonder" || water.stage.focus === "meet") // one great thing at a time
       if (!town && !busy && t >= wait) { town = send(camera, lead); if (town) { show(town); born = t } }
+      if (next === 2 && !coming) work(false)
       if (!town) return
       // Dust far off, a flock, a city or swimmers as it closes, then it slides out past the edge and fades.
       const age = t - born, come = Math.min(1, age / 16), go = Math.min(1, Math.max(0, (age - 16) / 8))
@@ -286,6 +298,6 @@ void main(){
       own.uIn.value = here * Math.min(1, age / 3) * Math.min(1, Math.max(0, (24 - age) / 3))
       group.quaternion.setFromAxisAngle(up.set(0, 1, 0), town.turn + t * town.spin).premultiply(base)
     },
-    dispose() { for (const p of plans) { p.solid.dispose(); p.lamps.dispose() } solid.material.dispose(); lamps.material.dispose(); geo.dispose(); flyers.material.dispose() },
+    dispose() { letGo(plan); letGo(coming); solid.material.dispose(); lamps.material.dispose(); geo.dispose(); flyers.material.dispose() },
   }
 }
