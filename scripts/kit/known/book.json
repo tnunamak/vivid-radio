@@ -1,0 +1,9 @@
+{"kit": 1, "id": "book", "name": "Book", "kind": "growth", "about": "A book that stands shut in the quiet and falls open at the release.",
+ "size": 2, "colours": [["#5a1420", "#f3dfb6", "#f0a63c"], ["#143a4a", "#f1e6cc", "#ff8a5a"]],
+ "body": {"seconds": 10, "parts": [
+  {"name": "cover", "copies": 2, "grid": [16, 10], "thin": 0.1, "lines": ["way = 1 - 2*k", "a = mix(.06, 1.38, loud)", "bend = .12*loud", "p = u*tau", "h = .018*sign(sin(p))*abs(sin(p))^.3", "l = v*.74", "e = a + bend*v", "x = way*(.03 + arcy(a, bend, l) + h*cos(e))", "y = arcx(a, bend, l) - h*sin(e)", "z = .52*sign(cos(p))*abs(cos(p))^.3"],
+   "skin": ["c = abs(abs(u - .25) - .25)*4", "edge = step(.9, v)", "body = 1 - .6*edge", "gem = .5*line(v*3, .06) + .6*edge", "glow = .1", "shine = .5"]},
+  {"name": "leaf", "copies": 14, "grid": [6, 14], "thin": 0.8, "lines": ["q = (k + .5)/n*2 - 1", "a = q*mix(.05, 1.28, loud) + .05*loud*sin(w + k*1.7)", "bend = -q*mix(0, 1.1, loud)*(1 - .5*abs(q)) + .1*loud*sin(w + k)", "l = v*.68", "x = q*.025 + arcy(a, bend, l)", "y = arcx(a, bend, l) + .01", "z = (u - .5)*.96 + 0*k"],
+   "skin": ["row = line(v*13, .12)*step(.1, v)*step(v, .9)*step(.08, u)*step(u, .92)", "ink = row*step(.28, hash(floor(u*34), floor(v*13), k))", "hot = 1.1 - .7*ink", "body = .5*ink", "glow = .5*(1 - v)^2", "wait = v*.3"]}]},
+ "company": {"count": 5, "seconds": 60, "face": "same", "lines": ["x = 2.2*(i - 2) + r1", "y = .5*r2 + .06*sin(w + i)", "z = 2*r3", "size = .7 + .6*r2", "roll = .2*(r1 - .5)"]},
+ "answers": {"open": ["burst", 1], "glow": ["burst", 0.6], "beat": 0.2}, "lives": {"home": "stand", "air": ["gold"], "moments": ["release"], "stay": 50}, "meets": {"skins": ["any"], "companies": []}, "rare": "sometimes"}

@@ -1,24 +1,28 @@
-// Ordinary things whose nature has changed. One stands in each cell the garden leaves for dreams, always the same one there.
+// Ordinary things whose nature has changed, and machines that do nothing. One stands in each cell the garden leaves for dreams. Which one is
+// settled when the cell is first come near: whatever this listener has not met for longest (almanac.js). It stays there as long as the sea does.
 //   piano   a spiral stair of 88 keys that the song plays
 import {grain} from "./dream-kit.js"
 import {createPiano} from "./dream-piano.js"
 import {createLamp} from "./dream-lamp.js"
 import {createCup} from "./dream-cup.js"
+import {createMachines} from "./dream-machines.js"
 
 const CELL = 104, RISE = 95.68, SEEN = 150, MAKERS = [createPiano, createLamp, createCup]
 const mod = (a, n) => ((a % n) + n) % n, hash = (i, j, k, s) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 2147483647) ^ Math.imul(s, 1274126177); h = Math.imul(h ^ h >>> 13, 1103515245); return ((h ^ h >>> 16) >>> 0) / 4294967296 }
 
 export function create(ctx) {
   const {THREE, water, seed} = ctx, object = new THREE.Group(), share = {uGrain: {value: grain(THREE, ctx.random)}, uAt: {value: new THREE.Vector3()}, uSize: {value: 20}, uWake: {value: .5}, uPulse: {value: 0}, uAside: {value: 0}}
-  const things = MAKERS.map(make => make(ctx, share)), at = share.uAt.value, back = new THREE.Quaternion(), v = new THREE.Vector3(), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
+  const things = [...MAKERS.map(make => make(ctx, share)), ...createMachines(ctx, share)], NAMES = ["piano", "lamp", "cup"], rows = things.map((t, i) => ({name: t.name ??= NAMES[i], i})), stands = new Map(), at = share.uAt.value, back = new THREE.Quaternion(), v = new THREE.Vector3(), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
   for (const t of things) { object.add(t.object); t.object.visible = false }
-  const heard = {}; let aside = 0, it = null, id = 0, own = 0, n = 0, far = 1e9
+  const heard = {}; let noted = false, aside = 0, it = null, id = 0, own = 0, n = 0, far = 1e9
+  const enter = i => { it = things[i]; it.enter?.(own); water.dreaming = {id, name: it.name}; share.uSize.value = it.size; noted = false; for (const t of things) t.object.visible = false }
+  object.userData = {names: rows.map(r => r.name), at, show(name) { const {position: p, quaternion: q} = it.object; enter(rows.find(r => r.name === name).i); it.object.position.copy(p); it.object.quaternion.copy(q); it.object.updateMatrixWorld(true) }} // for contact sheets
   // The nearest cell of ours: i and j are 1 and k is 0, counted in threes. They stand 312 m apart, so there is never more than one to draw.
   const survey = p => { let best = null, bd = 1e18; const J = Math.round(p.y / RISE)
     for (let j = J - 3; j <= J + 3; j++) if (mod(j, 3) === 1) { const o = (j & 1) * .5, I = Math.round(p.x / CELL - o), K = Math.round(p.z / CELL - o); for (let i = I - 2; i <= I + 2; i++) if (mod(i, 3) === 1) for (let k = K - 2; k <= K + 2; k++) if (mod(k, 3) === 0) { const x = (i + o) * CELL, y = j * RISE, z = (k + o) * CELL, d = (x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2; if (d < bd) { bd = d; best = {i, j, k, x, y, z} } } }
     if (!best) return; const name = 3e11 + (best.i + 500) * 1e6 + (best.j + 500) * 1e3 + best.k + 500; if (name === id) return
-    id = name; own = hash(best.i, best.j, best.k, seed + 11); it = things[Math.floor(hash(best.i, best.j, best.k, seed + 5) * things.length)]; at.set(best.x, best.y, best.z); share.uSize.value = it.size
-    for (const t of things) t.object.visible = false; it.object.position.copy(at); it.object.rotation.set((own - .5) * .34, own * 6.283, (hash(best.j, best.i, best.k, seed + 3) - .5) * .30); it.object.updateMatrixWorld(true); back.copy(it.object.quaternion).invert() }
+    id = name; own = hash(best.i, best.j, best.k, seed + 11); if (!stands.has(id)) { const row = water.almanac?.pick(rows.filter(r => r.name !== it?.name), "dream" + id) ?? rows[Math.floor(hash(best.i, best.j, best.k, seed + 5) * rows.length)]; stands.set(id, row.i) }
+    at.set(best.x, best.y, best.z); enter(stands.get(id)); it.object.position.copy(at); it.object.rotation.set((own - .5) * .34, own * 6.283, (hash(best.j, best.i, best.k, seed + 3) - .5) * .30); it.object.updateMatrixWorld(true); back.copy(it.object.quaternion).invert() }
   survey(ctx.camera.position)
 
   const clear = water.clear, places = water.places
@@ -32,7 +36,8 @@ export function create(ctx) {
     step(frame) {
       if (n++ % 30 === 0) survey(frame.camera.position); far = at.distanceTo(frame.camera.position); share.uWake.value = frame.life; share.uPulse.value = water.heart?.pulse ?? frame.music.hitKick ?? 0
       // The stage: full when it is ours, half back when the lead has it, aside for another wonder. It takes 3 s from end to end.
-      const stage = water.stage, aim = !stage || stage.id === id || stage.id === undefined ? 0 : stage.focus === "lead" ? .35 : 1, most = frame.dt / 3
+      const stage = water.stage; if (!noted && stage?.id === id && stage.focus !== "lead") { noted = true; water.almanac?.note(it.name) }
+      const aim = !stage || stage.id === id || stage.id === undefined ? 0 : stage.focus === "lead" ? .35 : 1, most = frame.dt / 3
       aside += Math.max(-most, Math.min(most, aim - aside)); const k = share.uAside.value = aside * aside * (3 - 2 * aside); share.uPulse.value *= 1 - .7 * k
       if (it && far < SEEN + 40) { // aside, it hears the same song from further off, so it calms by its own laws
         for (const name in frame.music) { const x = frame.music[name]; heard[name] = typeof x === "number" && name !== "beat" ? x * (1 - .65 * k) : x }

@@ -191,6 +191,9 @@ export function create(ctx) {
   const armGeo = STEPS.map(s => many(grid(THREE, Math.round(620 * detail * Math.max(s, .4)), 2 * Math.round(10 * detail * s)), 0, ARMS)), tentGeo = STEPS.map(s => many(grid(THREE, Math.round(200 * detail * s), 1), ARMS, strands.chains - ARMS))
   const arms = swap(add(armGeo[0], material(water.glsl + ARM_VERT, frag + ARM_FRAG, {side: THREE.DoubleSide, blending: THREE.NoBlending}), -28, root), armGeo)
   const tents = swap(add(tentGeo[0], material(water.glsl + TENT_VERT, frag + TENT_FRAG, {side: THREE.DoubleSide}), -27, root), tentGeo)
+  // The same closed bell and strands, but with the detail of a light texel. The finer picture of
+  // the light still sees the medium grid, so gills and small ripples keep their near shadows.
+  if (!strong) for (const {mesh, forms} of levels) mesh.userData.shadowForm = (geometry, texel) => forms[Math.max(forms.indexOf(geometry), texel >= .12 ? 2 : 1)]
   const roots = strands.info.map(() => ({p: new THREE.Vector3(), d: new THREE.Vector3(), side: new THREE.Vector3()}))
   const hold = t => strands.info.forEach((s, c) => {
     const {p, d, side} = roots[c], a = s.angle, cos = Math.cos(a), sin = Math.sin(a), b = own.uBend.value

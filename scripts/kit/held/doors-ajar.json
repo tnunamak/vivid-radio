@@ -1,0 +1,175 @@
+{
+ "kit": 1,
+ "id": "doors-ajar",
+ "name": "Doors standing in nothing",
+ "kind": "place",
+ "about": "Shut doors hang everywhere with no walls; at the release they all swing open and each rolls out a long tongue of light.",
+ "size": 2.6,
+ "colours": [
+  [
+   "#2e7d6b",
+   "#ffb000",
+   "#ff4f8b"
+  ],
+  [
+   "#8c2f39",
+   "#7de2ff",
+   "#fff27a"
+  ],
+  [
+   "#32408f",
+   "#ff7b39",
+   "#b8ff6a"
+  ]
+ ],
+ "body": {
+  "seconds": 5,
+  "parts": [
+   {
+    "name": "frame",
+    "as": "tube",
+    "grid": [
+     6,
+     48
+    ],
+    "thin": 0,
+    "lines": [
+     "s = v*3",
+     "x = if(s < 1, -.24, if(s < 2, -.24 + .48*(s - 1), .24))",
+     "y = if(s < 1, -.46 + .93*s, if(s < 2, .47, .47 - .93*(s - 2)))",
+     "z = 0",
+     "r = .022"
+    ],
+    "skin": [
+     "body = 1",
+     "hot = .35",
+     "shine = .4",
+     "glow = .15"
+    ]
+   },
+   {
+    "name": "inside",
+    "grid": [
+     16,
+     32
+    ],
+    "thin": 1,
+    "lines": [
+     "x = (u - .5)*.45",
+     "y = v*.91 - .45",
+     "z = -.015"
+    ],
+    "skin": [
+     "sx = (u - .5)*.5",
+     "sy = v*.91 - .5",
+     "r = sqrt(sx*sx + sy*sy)",
+     "sun = smooth(.11, .095, r)",
+     "sea = step(v, .42)",
+     "ripple = line(v*v*60 + .15*sin(u*19), .2)*sea",
+     "ray = line(atan(sy, sx)*14/tau, .12)*(1 - sea)*smooth(.11, .16, r)",
+     "hot = (1 - sea)*(1 - .6*v) + .25*ripple",
+     "body = .1 + .3*sea",
+     "gem = sun*(1 - sea) + .8*ripple + .5*ray",
+     "glow = .3*sun*(1 - sea) + .15*ripple + .1*ray",
+     "wait = r"
+    ]
+   },
+   {
+    "name": "leaf",
+    "grid": [
+     16,
+     32
+    ],
+    "thin": 0,
+    "lines": [
+     "a = mix(.06, 2.1, loud) + .05*sin(w)",
+     "x = -.22 + u*.44*cos(a)",
+     "z = u*.44*sin(a)",
+     "y = v*.90 - .45"
+    ],
+    "skin": [
+     "pu = abs(u - .5)",
+     "pv = abs(fract(v*2) - .5)",
+     "panel = step(pu, .32)*step(pv, .34)",
+     "rim = panel*(1 - step(pu, .27)*step(pv, .30))",
+     "knob = bell(((u - .86)^2 + ((v - .47)*2)^2)*400)",
+     "body = 1 - .25*panel - .2*rim",
+     "hot = .7*rim",
+     "gem = knob",
+     "spark = knob",
+     "glow = .25*rim",
+     "wait = u*.6"
+    ]
+   },
+   {
+    "name": "spill",
+    "grid": [
+     8,
+     32
+    ],
+    "thin": 1,
+    "lines": [
+     "reach = .04 + 1.0*loud",
+     "x = -.22 + .44*u + (u - .5)*.5*v*loud",
+     "y = -.46 - .25*v*v*loud + .03*sin(w + v*6)*v",
+     "z = v*reach"
+    ],
+    "skin": [
+     "edge = smooth(.38, .5, abs(u - .5))",
+     "fade = 1 - v",
+     "hot = .9*fade + .2",
+     "gem = .7*edge",
+     "glow = .5*fade*fade + .15*edge*fade",
+     "clear = .15 + .75*v",
+     "wait = v"
+    ]
+   }
+  ]
+ },
+ "company": {
+  "count": 70,
+  "seconds": 60,
+  "face": "same",
+  "lines": [
+   "x = r1*56 - 28",
+   "y = r2*56 - 28 + .4*sin(w*3 + i)",
+   "z = r3*56 - 28",
+   "size = .7 + .6*hash(i, 2, 7)",
+   "roll = .12*sin(w*2 + i*1.7)",
+   "late = fract(x/20)"
+  ]
+ },
+ "answers": {
+  "open": [
+   "burst",
+   1
+  ],
+  "glow": [
+   "voice",
+   0.4
+  ],
+  "beat": 0.3
+ },
+ "lives": {
+  "home": "field",
+  "air": [
+   "night",
+   "violet",
+   "white"
+  ],
+  "moments": [
+   "release",
+   "after"
+  ],
+  "stay": 45
+ },
+ "meets": {
+  "skins": [
+   "any"
+  ],
+  "companies": [
+   "any"
+  ]
+ },
+ "rare": "seldom"
+}
