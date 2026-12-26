@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { FAULTS, RUBRIC, judge, lean, planted, prompt, read, rulesOf, score, trust } from "./design.mjs";
-import { climbs, fell, lifts } from "./evolve.mjs";
+import { RULER, brief, climbs, fell, lifts } from "./evolve.mjs";
 
 const all = (better, sure = 90) => Object.fromEntries([...Object.keys(RUBRIC), "again"].map(k => [k, { better, sure, why: "" }])), source = id => readFileSync(new URL("./games/" + id + ".mjs", import.meta.url), "utf8");
 test("every planted fault still changes the rules it names, and twins are twins", () => {
@@ -28,6 +28,10 @@ test("no praise lets a change through that makes lazy play pay or puts a beginne
 
 test("a new rule has to add to what was reached without it, held against the game the climb began with", () => {
   assert.ok(climbs(31, 0)); assert.ok(!climbs(34, 31)); assert.ok(climbs(39, 31)); // 31, 34 and 36 were the first climb's three steps
+});
+test("in Whole Root a climb counts how far somebody came, not how many points the last pull brought", () => {
+  const { far, of } = RULER.root; assert.equal(far({ stage: 1, goal: 80, got: 0, score: 0 }), 0); assert.equal(far({ stage: 4, goal: 65000, got: 32500, score: 9e6 }), 3.5); assert.equal(far({ stage: 4, goal: 65000, got: 9e6, score: 9e9 }), 4); assert.equal(far({ stage: 9, goal: 0, got: 0, score: 1 }), 8); assert.equal(far({ won: true, stage: 9, goal: 0, got: 0 }), 9);
+  assert.ok(brief("", {}, ["", ""], [], "", "", of).includes("counted in fields")); assert.ok(!brief("", {}, ["", ""], [], "").includes("counted in"));
 });
 test("a climb for somebody new keeps nothing that leaves them where they were", () => {
   const got = newcomer => ({ score: { newcomer } }); assert.ok(lifts(got(36), got(23))); assert.ok(!lifts(got(30), got(23))); assert.ok(!lifts(got(23), got(23)));

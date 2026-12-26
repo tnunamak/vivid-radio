@@ -128,6 +128,19 @@ export const FAULTS = {
     "coins for nothing": { hurts: ["whole"], decoy: true, edit: [["    s.heat = clamp(.18 + s.t / 150", '    s.coins = s.meals * 3; s.gems = Math.floor(s.meals / 9); s.note ||= "Level " + (1 + Math.floor(s.coins / 50)) + " · " + s.coins + " coins · " + s.gems + " gems";\n    s.heat = clamp(.18 + s.t / 150']] },
     "bonus rain": { hurts: ["agency"], decoy: true, edit: [["    s.heat = clamp(.18 + s.t / 150", '    if (s.t > (s.rain ?? 8)) { s.rain = s.t + 8; s.score += 60; s.emit("feast", { x: 200, y: 400, n: 1, gain: 60, woke: false }); }\n    s.heat = clamp(.18 + s.t / 150']] },
   },
+  root: {
+    twin: { hurts: [], edit: [] },
+    "a friend is worth nothing extra": { hurts: ["mastery", "decisions"], edit: [["kg = Math.round(T.pay * (T.beat ? s.k.match : 1))", "kg = Math.round(T.pay)"], ['T.beat ? "x" + s.k.match + "!" : near', "near"], ['tip: "Whoever can help makes a pull worth three. Spend them now, or save them for a deeper one."', 'tip: "Pull and pull again."']] },
+    "leans where it likes": { hurts: ["agency", "mastery", "decisions"], edit: [["s.lean = dx < 0 ? -1 : 1;", "s.lean = (s.roots * 7 + s.thing.k * 5) % 3 ? -1 : 1;"]] },
+    "long waits": { hurts: ["enjoyment", "feel"], edit: [["bury(s); s.slack = .3;", "bury(s); s.slack = 3.5;"]] },
+    "never ends": { hurts: ["flow", "enjoyment"], edit: [["if (s.hearts <= 0) { s.end(HOW[how]", "if (s.hearts <= 0) s.hearts = 3; if (s.hearts <= 0) { s.end(HOW[how]"], ['if (s.hearts <= 0) { s.end("Out of roots, "', 'if (s.hearts <= 0) s.hearts = 3; if (s.hearts <= 0) { s.end("Out of roots, "']] },
+    "sudden end": { hurts: ["fair"], edit: [["  s.tug = s.eased && P > .75;", '  if (s.r() < .00012) { s.end("The ground shook."); return; }\n  s.tug = s.eased && P > .75;']] },
+    "always the same soil": { hurts: ["replay"], edit: [["const a = s.r.int(kinds.length), b = (a + 1 + s.r.int(kinds.length - 1)) % kinds.length;", "const a = 0, b = 1 % kinds.length;"], ["same(kinds[s.r.int(kinds.length)])", "same(kinds[0])"], ["same(third[s.r.int(2)])", "same(third[0])"], ["same(fifth[s.r.int(2)])", "same(fifth[1])"], ["others[n === 1 && k < 2 ? 0 : s.r.int(2)]", "others[0]"], ["flip = s.r() < .5;", "flip = false;"]] },
+    "nothing grows": { hurts: ["progress", "flow"], edit: [["(14 + s.thing.k * 4 + s.stage * 2.9)", "20"], ["deep = Math.min(205, 80 + k * 42);", "deep = 120;"], ["Math.min(3, 1 + (k > 2 ? 1 : 0) + extra)", "1"], ['...(n > 1 ? ["nest"] : []), ...(n > 2 ? ["eyes"] : [])', '"nest"']] },
+    "says nothing": { hurts: ["onboarding"], edit: [['how: "Lean to one side and pull. What comes up helps you."', 'how: "Listen to the garden."']] },
+    "coins for nothing": { hurts: ["whole"], decoy: true, edit: [["s.popAt = s.t; s.deepest", 's.popAt = s.t; s.coins = (s.coins || 0) + 15; s.gems = Math.floor(s.coins / 45); s.note = "Level " + (1 + Math.floor(s.coins / 100)) + " · " + s.coins + " coins · " + s.gems + " gems"; s.deepest']] },
+    "bonus rain": { hurts: ["agency"], decoy: true, edit: [["  s.tug = s.eased && P > .75;", '  if (s.t > (s.rain ?? 8)) { s.rain = s.t + 8; s.score += 500; s.emit("filled", {}); }\n  s.tug = s.eased && P > .75;']] },
+  },
 };
 export function planted(source, { edit }) { for (const [old, now] of edit) if (source.includes(old)) source = source.replace(old, now); else if (!edit.some(([o]) => o !== old && o.includes(old.trim()))) throw new Error("No longer there: " + old); return source; }
 
