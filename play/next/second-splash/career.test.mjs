@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { after, choices, FEATS, moment, moments, read, SEASON, witness } from "./career.mjs";
+import { after, choices, closest, FEATS, moment, moments, open, read, SEASON, witness } from "./career.mjs";
 import { start, step } from "./rules.mjs";
 import { schools } from "./shoal.mjs";
 import { throws } from "./sight.mjs";
@@ -56,6 +56,24 @@ test("the same line never comes twice in a row, whatever happens", () => {
   const dull = { ...plain, won: false, margin: 4, flights: [] };
   assert.equal(moments(dull).length, 1);
   assert.notEqual(moment(dull, moment(dull, null).said).line, moment(dull, null).line);
+});
+
+test("two schools in one leap is news twice, and a loss names what nearly worked", () => {
+  let said, told, both = 0;
+  for (let i = 0; i < 40; i++) {
+    const m = moment({ ...plain, both: 1, theirs: i % 2, row: 3 + i % 2, seconds: 30 + i * .4 }, said, told);
+    both += m.kind === "both"; ({ said, told } = m);
+  }
+  assert.equal(both, 2);
+  assert.equal(moment({ ...plain, won: false, both: 1, near: 7.2 }, "").line.includes("8 metres"), false, "a rare catch still comes first");
+  assert.match(moment({ ...plain, won: false, near: 7.2 }, "").line, /8 metres/);
+});
+
+test("the feat shown after a race is the one just won, or the closest", () => {
+  const all = open(read(null), 1), r = { ...plain, row: 2, margin: 1 };
+  assert.deepEqual((({ id, have, need, won }) => [id, have, need, won])(closest(all, r)), ["row", 2, 3, false]);
+  assert.deepEqual((({ id, have, need, won }) => [id, have, need, won])(closest(all, r, ["clear"])), ["clear", 3, 3, true]);
+  for (const f of FEATS) assert.ok(Number.isFinite(f.at({ ...plain, gap: Infinity })[0]), f.id);
 });
 
 test("whatever lies on the phone becomes a whole career, and an older phone starts from its level", () => {

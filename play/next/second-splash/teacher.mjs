@@ -1,5 +1,6 @@
 import { ready, steering } from "./pace.mjs";
-import { coach, ease, judge, showing, skill } from "./lesson.mjs";
+import { STEP } from "../../kit/run.mjs";
+import { coach, ease, HOLD, judge, showing, skill } from "./lesson.mjs";
 import { teller } from "./tell.mjs";
 
 // Everything the page knows of teaching. The page tells it of each race,
@@ -12,7 +13,7 @@ const KNOWN = 2;
 export function teacher(view, calm) {
   const tell = view && teller(view, calm), judged = judge(), help = coach();
   let skills = [];
-  let lifts = 0, thumb = -1, sent = null, verdict = null, on = true, live = true, begun = false;
+  let theirs = false, lifts = 0, thumb = -1, sent = null, verdict = null, on = true, live = true, begun = false;
   return {
     // fresh: this phone's level has just been read, and says who is here.
     // Somebody who comes back to a bigger field has lifted often enough.
@@ -20,7 +21,7 @@ export function teacher(view, calm) {
     reset(s, { fresh, taught = true, skills: had = [] }) {
       skills = had.slice();
       if (fresh !== null) lifts = s.level > fresh ? KNOWN : 0;
-      begun = false; thumb = -1; sent = verdict = null; live = taught; on = taught && s.league > 2;
+      begun = theirs = false; thumb = -1; sent = verdict = null; live = taught; on = taught && s.league > 2;
       judged.reset(); help.reset(); tell?.clear();
     },
     get on() { return on && lifts < KNOWN; },
@@ -31,6 +32,8 @@ export function teacher(view, calm) {
       const [you] = s.players;
       if (finger) {
         begun = true;
+        // The next stroke has begun, so nothing about the last one stays.
+        if (finger.down && verdict?.kind === "wrong") verdict = null;
         const up = !finger.down && !finger.cancel;
         sent = up ? steering(you) ? "aimed" : "tap" : null;
         // The full cup can beat a slow thumb by a moment. That is still a lift.
@@ -60,7 +63,13 @@ export function teacher(view, calm) {
         said = loose && !skills.includes("knock") ? { kind: "right", big: true, x: loose.x, y: loose.y, say: events.some(e => e.stolen && !e.who) ? "Stolen!" : "Knocked loose!" } : null;
         if (said) skills.push("knock");
       }
-      if (said) verdict = { ...said, tick: s.tick };
+      if (said) verdict = said.kind === "wrong" && you.hand ? null : { ...said, tick: s.tick };
+      // Where the first point of a rival goes, once.
+      const point = !said && teach && !theirs && events.find(e => e.kind === "scatter" && e.who > 0);
+      if (point && !(verdict && (s.tick - verdict.tick) * STEP < HOLD)) {
+        theirs = true;
+        verdict = { kind: "theirs", who: point.who, x: point.x, y: point.y, tick: s.tick };
+      }
       return said;
     },
     // How far through its stroke the shown hand is, or 0. Before the first
@@ -77,9 +86,10 @@ export function teacher(view, calm) {
     // The race slows down for a moment while an answer is read.
     pace: tick => ease(verdict, tick),
     // aim.pass: letting go now reaches the gold. goal: show what it is all about.
-    draw(s, waiting, aim, goal) {
+    // finger: where it is on the glass, if it is down.
+    draw(s, waiting, aim, goal, finger) {
       const next = this.on ? null : skill(s, skills, view.targets), pass = !!next || !!aim?.pass;
-      tell.draw({ s, waiting, verdict, word: next ? "Let go!" : this.on ? help.word(s, pass) : "", pass, mark: next, newcomer: this.on && goal });
+      tell.draw({ s, waiting, verdict, word: next ? "Let go!" : this.on ? help.word(s, pass) : "", pass, mark: next, newcomer: this.on && goal, finger });
     },
   };
 }

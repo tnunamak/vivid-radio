@@ -290,7 +290,7 @@ test("finishing, starting over and changing game each leave a playable race", as
 });
 
 test("a hand still steering at the last catch leaves the result on the screen", async () => {
-  const page = await openPage(new URL("./page.mjs?linger", import.meta.url).href);
+  const page = await openPage(new URL("./page.mjs?linger", import.meta.url).href, { parent: { shelf: shelfOf(new Map()) } });
   page.down(200);
   page.up(200);
   const { s } = page.playing;
@@ -304,6 +304,8 @@ test("a hand still steering at the last catch leaves the result on the screen", 
   steer();
   assert.equal(page.playing.s, s, "the result is still there");
   for (let i = 0; i < 15; i++) page.frame();
+  steer();
+  assert.equal(page.playing.s, s, "this one passes what has just been won");
   steer();
   assert.notEqual(page.playing.s, s, "the next press starts a new race");
 });

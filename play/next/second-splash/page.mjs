@@ -7,16 +7,18 @@ import { RIVALS, launch, start, step } from "./rules.mjs";
 import { meals, rest, shoal, WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
 import { onWater } from "./lens.mjs";
-import { beside, clearance, CLEAR, place, PULL } from "./hint.mjs";
+import { clearance, CLEAR, PULL } from "./hint.mjs";
 import { firstPress, tempo } from "./pace.mjs";
 import { teacher } from "./teacher.mjs";
-import { after as settle, careers, change, choices, moment, open, witness } from "./career.mjs";
-import { button, feats, print, season } from "./card.mjs";
+import { after as settle, careers, change, choices, closest, moment, open, witness } from "./career.mjs";
+import { button, feat, feats, gifts, next, season } from "./card.mjs";
+import { tally } from "./letters.mjs";
+import { closing } from "./closing.mjs";
 
 const canvas = document.querySelector("canvas");
 const press = document.querySelector("#press");
-const finger = press.querySelector("path"), ring = press.querySelector("circle");
-const stroke = press.querySelector("line");
+const finger = press.querySelector("#palm"), ring = press.querySelector("#tap");
+const trail = press.querySelector("#trail"), tip = press.querySelector("#head"), spark = press.querySelector("#spark"), hold = press.querySelector("#hold");
 const params = new URLSearchParams(location.search);
 const calm = params.has("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const view = createView(canvas, params, calm);
@@ -52,7 +54,8 @@ let opening = true, taped = null;
 const kept = careers(fixed ? null : "secondsplash"), race = witness();
 const find = q => document.querySelector(q), home = find("#home"), coat = find("#coat");
 let career, coming = preset;
-let spot = null; // Where the drawn hand is on this landing, from the fish.
+const close = closing(view, calm);
+let thumb = null; // Where the finger is on the glass.
 
 function score(catches = []) {
   document.body.classList.toggle("crowd", s.players.length > 2);
@@ -74,7 +77,7 @@ function score(catches = []) {
       const x = p.x - box.left - box.width / 2, y = p.y - box.top - box.height / 2;
       fin.animate([
         { translate: x + "px " + y + "px", backgroundColor: "#ffb512", scale: 1.52, offset: 0 },
-        { translate: (x * .42 + (i ? 38 : -38)) + "px " + y * .41 + "px", backgroundColor: "#fff489", scale: 1.13, offset: .43 },
+        { translate: (x * .42 + (i ? 38 : -38)) + "px " + y * .41 + "px", backgroundColor: "#ffc63a", scale: 1.13, offset: .43 },
         { translate: "0 0", scale: 1.65, offset: .76 },
         { translate: "0 0", scale: 1 }
       ], { duration: 510, easing: "ease-out" });
@@ -84,10 +87,9 @@ function score(catches = []) {
   end.hidden = !s.over;
   if (s.over) {
     const other = s.winner === 0 ? Math.max(...s.score.slice(1)) : s.score[0];
-    if (s.splash?.tick === s.tick && !tape && !calm) {
-      end.animate([{ opacity: 0 }, { opacity: 1 }], { delay: 360, duration: 180, fill: "backwards" });
-    }
-    find("#result").textContent = names[s.winner] + " won " + s.score[s.winner] + "–" + other;
+    const best = s.winner || Math.max(1, s.score.indexOf(other, 1));
+    find("#score").innerHTML = tally(s.score[0], s.score[best], colours[best]);
+    find("#score").setAttribute("aria-label", names[s.winner] + " won " + s.score[s.winner] + "–" + other);
     // A win brings a bigger field. A close loss keeps the same race.
     if (!tape) {
       coming = clamp(s.level + (s.winner === 0 ? 1 : s.score[0] < 3 ? -1 : 0), 1, RIVALS.length);
@@ -100,24 +102,33 @@ function score(catches = []) {
 
 // The race is over: say the best thing that happened in it, and what it won.
 function card() {
-  const r = race.read, was = career, { career: now, news } = settle(was, r), best = moment(r, was.said);
-  end.classList.toggle("won", r.won);
+  const r = race.read, was = career, { career: now, news } = settle(was, r), best = moment(r, was.said, was.told);
   end.querySelector("strong").textContent = best.line;
-  find("#print").innerHTML = print(r.flights, tape ? {} : was.look);
-  find("#feats").innerHTML = tape ? "" : feats(open(was, s.level), news);
-  // A season that has just been won is shown full, once.
-  find("#next").innerHTML = tape ? "" : season(now, RIVALS[coming - 1], news.beaten);
+  find("#feat").innerHTML = tape ? "" : feat(closest(open(was, s.level), r, news.feats));
+  find("#who").innerHTML = tape ? "" : next(now, RIVALS[coming - 1]);
+  find("#port").style.setProperty("--dye", colours[now.beaten + 1]);
+  find("#gift").textContent = tape ? "" : gifts(news.looks, now.look);
+  close.begin(s, tape ? null : now.beaten + 1, !tape && news.looks.length > 0);
   if (tape) return;
-  career = kept.save({ ...now, said: best.said, skills: teach.skills });
-  if (news.looks.length) view?.wear(career.look);
+  career = kept.save({ ...now, said: best.said, told: best.told, skills: teach.skills });
+  if (news.looks.length) view?.wear(career.look, true);
   wardrobe(true);
+}
+// The whole season and all the open feats, behind the badge with the fins.
+function sheet(shown) {
+  close.open = shown;
+  home.classList.toggle("whole", shown);
+  home.hidden = !shown && !(opening && !s.tick);
+  if (shown) home.innerHTML = season(career, s.over ? RIVALS[coming - 1] : s.players.length - 1) + feats(open(career, s.over ? coming : s.level));
 }
 // Coats are changed between races, on the fish itself.
 function wardrobe(shown) {
-  coat.hidden = !shown || !!tape || choices(career) < 2;
+  coat.hidden = !shown || !!tape;
   if (!coat.hidden) coat.innerHTML = button(career);
 }
 coat.onclick = () => {
+  if (!close.open) return sheet(true);
+  if (choices(career) < 2) return sheet(false);
   career = kept.save(change(career));
   view.wear(career.look);
   wardrobe(true);
@@ -131,7 +142,6 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   sound.reset();
   const saved = recording ? null : levels?.anew();
   s = start(seed, recording ? { league: 0, ...recording } : { mode, level: saved || preset });
-  spot = null;
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = seen = 0;
   if (upcoming === seed) {
@@ -139,11 +149,12 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
     if (upcoming === seed) upcoming ^= 1;
   }
   if (recording) taped ??= recording.log;
-  career = kept.load(s.level); race.reset();
+  career = kept.load(s.level); race.reset(); close.reset();
   // A tape is swum in the plain coat, on whatever phone it is shown.
   view?.wear(recording ? {} : career.look);
   const known = career.beaten || career.feats.length || career.season > 1;
   home.hidden = !!recording || !opening || !known;
+  home.classList.remove("whole");
   if (!home.hidden) home.innerHTML = season(career, s.players.length - 1);
   wardrobe(!home.hidden);
   // Each side of the switch has its own level, and so its own lesson.
@@ -171,14 +182,18 @@ canvas.onpointerdown = e => {
   if (!active || pointer !== null || e.button !== 0) return;
   // A hand still steering at the last catch must not wipe the result away.
   if (s.over && !tape && seen < .8) return;
+  // A touch passes what has just been won, or closes the sheet.
+  if (s.over && !tape && close.pass()) return;
+  if (s.over && close.open) return sheet(false);
   if (s.over || tape) reset(s.over ? upcoming : s.seed);
   // The switch on the surrounding page may have changed while we waited.
   else if (!log.length && switched()) reset(s.seed, null, true);
   sound.ready(); pointer = e.pointerId;
   canvas.setPointerCapture(pointer);
+  thumb = { x: e.clientX, y: e.clientY };
   send("d", e);
 };
-canvas.onpointermove = e => { if (e.pointerId === pointer) send("m", e); };
+canvas.onpointermove = e => { if (e.pointerId === pointer) { thumb = { x: e.clientX, y: e.clientY }; send("m", e); } };
 canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e => {
   if (e.pointerId !== pointer) return;
   if (e.type === "pointerup") sound.ready();
@@ -237,7 +252,7 @@ function tick() {
   if (s.over) card();
   const said = teach.tick(s, events);
   if (said && !tape && !s.over) sound.answer(s, said.kind === "right");
-  if (s.tick === 1) { home.hidden = true; wardrobe(false); }
+  if (s.tick === 1) { sheet(false); wardrobe(false); }
   view.tick(s);
 }
 
@@ -262,14 +277,8 @@ function showPress(waiting) {
   const face = view.screen({ x: f.x + way.vx * ahead, y: f.y + way.vy * ahead });
   let at;
   if (turn) {
-    // Next to the fish, clear of its face for the whole stroke. It keeps
-    // that place until the fish leaps or the gold moves on.
-    const n = shoal(s).n;
-    if (spot?.n !== n || spot.launches !== f.launches) {
-      const p = place(beside(a, line, w, h), { x: line.x * PULL, y: line.y * PULL }, [face], w, h);
-      spot = { n, launches: f.launches, x: p.x - a.x, y: p.y - a.y };
-    }
-    at = { x: a.x + spot.x, y: a.y + spot.y };
+    // The touch begins on the fish itself, and goes to the gold.
+    at = { x: a.x - line.x * 8, y: a.y - line.y * 8 };
   } else if (f.launches === 1) at = { x: .49 * w, y: (f.vy > 0 ? .34 : .61) * h };
   else {
     // A free fish flies a straight chord. Put the hand perpendicular
@@ -286,13 +295,21 @@ function showPress(waiting) {
   const gain = PULL * travel * (2 - travel);
   const x = line.x * gain, y = line.y * gain;
   // A fish can still slide or turn under the hand. Then the hand goes.
-  press.hidden = clearance({ x: at.x + x, y: at.y + y }, { x: 0, y: 0 }, [face]) < CLEAR;
+  press.hidden = !turn && clearance({ x: at.x + x, y: at.y + y }, { x: 0, y: 0 }, [face]) < CLEAR;
   press.style.left = at.x + "px";
   press.style.top = at.y + "px";
-  stroke.setAttribute("x2", 31 + x);
-  stroke.setAttribute("y2", 28 + y);
-  press.style.opacity = .91 * Math.min(1, t * 7, (1 - t) * 9);
-  finger.style.transform = `translate(${x}px,${y + (1 - touch - up) * 23}px) rotate(-15deg) scale(${1.09 - .23 * (touch - up)})`;
+  // Three moments, and a still of each explains itself: the touch on the
+  // fish, the line that is drawn from there with its head at the finger,
+  // and the finger off the glass with a burst where it was.
+  const long = Math.hypot(x, y), way2 = Math.atan2(line.y, line.x) * 180 / Math.PI;
+  for (const it of trail.children) { it.setAttribute("x2", 31 + x); it.setAttribute("y2", 28 + y); }
+  trail.style.opacity = long > 12 ? 1 : 0;
+  tip.setAttribute("transform", `translate(${31 + x + line.x * 20} ${28 + y + line.y * 20}) rotate(${way2}) scale(${clamp(long / 40, 0, 1)})`);
+  hold.style.opacity = touch;
+  spark.setAttribute("transform", `translate(${31 + x} ${28 + y}) scale(${.6 + .75 * up})`);
+  spark.style.opacity = up > 0 ? 1 - .5 * up : 0;
+  press.style.opacity = Math.min(1, t * 9, (1 - t) * 14);
+  finger.style.transform = `translate(${x + (1 - touch + up) * 9}px,${y + (1 - touch + up) * 30}px) rotate(-15deg) scale(${1.12 - .2 * (touch - up)})`;
   // The ring opens under the press, and again where the finger lets go.
   const gone = up > 0;
   ring.style.transform = `translate(${gone ? x : 0}px,${gone ? y : 0}px) scale(${.71 + 1.05 * Math.sqrt(gone ? up : pulse)})`;
@@ -322,12 +339,14 @@ function frame(now) {
   if (!s.tick && !tape) idle = .31 * Math.sin((now - readyAt) * .00174);
   const elapsed = s.over && !tape ? Math.max(0, now - finished) / 1000 : 0;
   const after = !calm && s.splash?.tick === s.tick ? elapsed - Math.min(.29, .73 * elapsed) : elapsed;
+  const podium = s.over ? close.frame(seen) : null;
   const time = s.tick * STEP + after + idle * Math.max(0, 1 - s.tick / 96);
   const waiting = !s.tick && !tape ? Math.max(0, (now - readyAt) / 1000) : 0;
-  const aim = view.draw(s, time, after, waiting, calm ? 0 : debt / STEP);
+  const aim = view.draw(s, time, after, waiting, calm ? 0 : debt / STEP, podium);
+  if (podium?.news) sound.answer(s, true);
   showPress(waiting);
   // A line that has gone gold means a lift now would reach the school.
-  teach.draw(s, waiting, aim, s.level === 1 && home.hidden);
+  teach.draw(s, waiting, aim, s.level === 1 && home.hidden, pointer === null || tape ? null : thumb);
   if (!tape) sound.fly(s, aim);
 }
 

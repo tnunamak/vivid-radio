@@ -42,7 +42,7 @@ function beads(n = 1500) {
 
 const place = `
   uniform vec2 size, middle, from;
-  uniform float half_, time, age, calm;
+  uniform float half_, time, age, calm, thin;
   vec4 glass(vec2 p) {
     vec2 at = middle + p * half_;
     return vec4(at / size * 2. - 1., 0., 1.);
@@ -62,7 +62,7 @@ export function title(calm) {
   const uniforms = {
     size: { value: new T.Vector2(1, 1) }, middle: { value: new T.Vector2() }, from: { value: new T.Vector2() },
     half_: { value: 1 }, time: { value: 0 }, age: { value: -9 }, calm: { value: +calm }, ratio: { value: 1 },
-    gold: { value: new T.Vector3() },
+    gold: { value: new T.Vector3() }, thin: { value: 0 },
   };
   const { x, y, r } = drop();
   uniforms.gold.value.set(x, y, r);
@@ -83,6 +83,7 @@ export function title(calm) {
         float t = since(p) + .055 * sin(p.x * 21. + 3. * sin(p.y * 13.)) * (1. - calm);
         float left = calm > .5 ? 1. - smoothstep(0.,.35,age) : 1. - smoothstep(-.012,.012,t);
         if (left <= 0.) discard;
+        left *= 1. - .86 * thin;
         if (kind.z > .5) { gl_FragColor = vec4(.012,.082,.16, .93 * left); return; }
         // Light comes from above the waterline, for both words.
         float lift = kind.x > .5 ? clamp(-p.y / .70, 0., 1.) : clamp(p.y / .66, 0., 1.);
@@ -143,7 +144,7 @@ export function title(calm) {
       void main() {
         float r = length(q), left = calm > .5 ? 1. - smoothstep(0.,.35,age) : step(since(gold.xy), 0.);
         vec3 c = mix(vec3(1.,.97,.70), vec3(1.,.70,.15), smoothstep(-.9,.7,q.x * .5 - q.y));
-        gl_FragColor = vec4(mix(c, vec3(.012,.082,.16), smoothstep(.93,1.02,r)), left * (1. - smoothstep(1.24,1.33,r)));
+        gl_FragColor = vec4(mix(c, vec3(.012,.082,.16), smoothstep(.93,1.02,r)), left * (1. - .86 * thin) * (1. - smoothstep(1.24,1.33,r)));
       }`,
   }));
   letters.frustumCulled = spray.frustumCulled = seed.frustumCulled = false;
@@ -154,8 +155,14 @@ export function title(calm) {
   return { group,
     get up() { return standing && broken === null; },
     // Only the first race of a visit has it, and a recording that is opened.
-    reset(shown) { standing = shown; broken = null; },
-    tick(s) { if (broken === null && s.players[0].launches) broken = s.tick; },
+    reset(shown) { standing = shown; broken = null; uniforms.thin.value = 0; },
+    // Under a finger it thins, so that the line and the gold are free. The
+    // leap finds it whole again and breaks it.
+    tick(s) {
+      const { thin } = uniforms, f = s.players[0];
+      if (broken === null && f.launches) broken = s.tick;
+      thin.value += ((broken === null && f.hand ? 1 : 0) - thin.value) * (broken === null ? .14 : .3);
+    },
     draw(tick, time, fish, w, h, ratio) {
       const age = broken === null ? -9 : (tick - broken) * STEP;
       group.visible = standing && age < GONE;

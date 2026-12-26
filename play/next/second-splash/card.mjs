@@ -1,35 +1,25 @@
 import { RIVALS, tide } from "./career.mjs";
 import { colours } from "./crew.mjs";
 import { fish } from "./badge.mjs";
-import { dress, rival, wake } from "./looks.mjs";
-import { R } from "./water.mjs";
+import { COATS, dress, rival, wake } from "./looks.mjs";
 
-// What stands between two races: the season, the three open feats and a
-// print of the race that has just been swum.
-const next = c => c.beaten + 1;
-export function season(c, field, fresh = null) {
+// What stands between two races.
+export function season(c, field) {
   const row = RIVALS.map((name, i) => {
     const state = i < c.beaten ? "won" : i === c.beaten ? "next" : "far";
-    return `<i class="${state}${fresh === i ? " new" : ""}" style="--dye:${colours[i + 1]}">${fish(rival(i + 1))}</i>`;
+    return `<i class="${state}" style="--dye:${colours[i + 1]}">${fish(rival(i + 1))}</i>`;
   }).join("");
   const name = RIVALS[c.beaten];
   return `<p class="tide">${tide(c)}</p><p class="row" aria-hidden="true">${row}</p>
-    <p class="against">${next(c) <= field ? "Beat" : "Win to meet"} <b style="color:${colours[next(c)]}">${name}</b></p>`;
+    <p class="against">${c.beaten + 1 <= field ? "Beat" : "Win to meet"} <b style="color:${colours[c.beaten + 1]}">${name}</b></p>`;
 }
 
-export const feats = (open, news) => open.map(f => `<li class="${news.feats.includes(f.id) ? "done" : ""}">${f.name}</li>`).join("")
-  + news.looks.map(k => `<li class="gift">New ${k === "coat" ? "fins" : "wake"}</li>`).join("");
-
-// The lagoon from above with each leap that ate, the longest one in gold.
-export function print(flights, look = {}) {
-  if (!flights.length) return "";
-  const best = flights.reduce((a, b) => b.far > a.far ? b : a), n = v => v.toFixed(1);
-  const line = f => `<path class="${f === best ? "best" : ""}" pathLength="1" d="M${n(f.x0)} ${n(f.y0)}L${n(f.x1)} ${n(f.y1)}"/>`;
-  const a = Math.atan2(best.x1 - best.x0, best.y0 - best.y1) * 180 / Math.PI;
-  return `<svg viewBox="${-R - 6} ${-R - 6} ${2 * R + 12} ${2 * R + 12}" aria-hidden="true"><circle r="${R}"/>
-    ${flights.filter(f => f !== best).map(line).join("")}${line(best)}${flights.map(f => `<circle class="gold" cx="${n(f.x1)}" cy="${n(f.y1)}" r="2.2"/>`).join("")}
-    <g transform="translate(${n(best.x0 + (best.x1 - best.x0) * .55)} ${n(best.y0 + (best.y1 - best.y0) * .55)}) rotate(${n(a)}) scale(.16)">${fish(dress(look.coat ?? 0)).replace(/^<svg[^>]*>|<\/svg>$/g, "")}</g></svg>`;
-}
+// Everything that can be won now, behind the badge with the fins.
+export const feats = open => `<ul>${open.map(f => `<li>${f.name}</li>`).join("")}</ul>`;
+// After a race only one of them: just won, or the closest.
+export const feat = f => !f ? "" : `<span class="pips">${Array.from({ length: f.need }, (_, i) => `<i class="${i < f.have ? "full" : ""}"></i>`).join("")}</span>${f.name}`;
+export const next = (c, field) => `<p>${c.beaten + 1 <= field ? "Beat" : "Win to meet"}</p><b style="color:${colours[c.beaten + 1]}">${RIVALS[c.beaten]}</b>`;
+export const gifts = (looks, look) => looks.map(k => k === "coat" ? COATS[look.coat].name : looks.length > 1 ? "a new wake" : "New wake").join(" and ") + "!";
 
 // One button turns through everything that has been won.
 export const button = ({ look }) => `<span style="--wake:${wake(look.wake)}">${fish(dress(look.coat))}</span>`;

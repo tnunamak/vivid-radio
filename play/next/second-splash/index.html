@@ -36,9 +36,9 @@ body:not(.ready)::after{animation-delay:-1s}
 canvas{display:block;width:100%;height:100%;cursor:grab;opacity:0}
 .ready canvas{opacity:1}
 canvas:active{cursor:grabbing}
-#press{position:fixed;left:49%;top:61%;width:clamp(56px,19vmin,89px);transform:translate(-32%,-30%);overflow:visible;pointer-events:none;filter:drop-shadow(0 2px 3px #02182a99)}
+#press{position:fixed;left:49%;top:61%;width:clamp(104px,31vmin,150px);transform:translate(-33.7%,-27.5%);overflow:visible;pointer-events:none;filter:drop-shadow(0 3px 4px #02182acc)}
 #press svg{display:block;overflow:visible}
-#press path,#press circle{transform-origin:31px 28px}
+#press>svg>path,#press>svg>circle{transform-origin:31px 28px}
 header{position:fixed;inset:0 0 auto;display:flex;justify-content:center;align-items:center;gap:clamp(12px,7vw,38px);pointer-events:none;background:linear-gradient(#021632a6,transparent);padding:calc(env(safe-area-inset-top) + 5px) 0 24px;height:calc(env(safe-area-inset-top) + 76px)}
 button{width:48px;height:48px;pointer-events:auto;color:inherit;background:none;border:none;cursor:pointer;position:absolute;display:grid;place-items:center;filter:drop-shadow(0 1px 3px #062138)}
 button svg{stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65;width:22px;height:22px}
@@ -60,22 +60,35 @@ header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0
 .crowd #white{gap:clamp(3px,1vw,8px)}
 @media(prefers-reduced-motion:no-preference){output i.caught{animation:catch .55s ease-out}}
 @keyframes catch{0%{scale:.65}27%{scale:1.82;box-shadow:0 0 18px 4px #ffe786}100%{scale:1}}
-#end{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:min(2.1vh,16px);padding:calc(env(safe-area-inset-top) + 70px) 20px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(transparent,#031631d9 17%,#031631e6 82%,#03163199);font:700 16px/1.25 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;text-align:center;text-shadow:0 2px 9px #062138;pointer-events:none}
-#end p,#end ul,.season p{margin:0;padding:0}
-#result{color:#bfeaf2;font-size:clamp(15px,4.2vw,19px)}
-#end.won #result{color:#ffd45a}
-#end strong{font-weight:850;font-size:clamp(28px,8.8vw,46px);line-height:1.04;letter-spacing:-.02em;text-wrap:balance;max-width:11em}
-#print svg{display:block;width:min(39vw,20vh,190px);overflow:visible}
-#print svg>circle{fill:#0b557b80;stroke:#a8efff;stroke-width:1}
-#print .gold{fill:#ffc63a;stroke:none}
-#print path[pathLength]:not(.best){stroke-width:.9;stroke:#dffaff;opacity:.6}
-#print path[pathLength]{fill:none;stroke-dasharray:1}
-#print path.best{stroke:#ffcf4d;stroke-width:1.9;opacity:1}
-#feats{list-style:none;display:grid;gap:min(.9vh,7px);text-align:left;font-size:clamp(14px,3.9vw,17px);color:#cfeef4}
-#feats li{padding-left:25px;position:relative}
-#feats li::before{content:"";position:absolute;left:2px;top:.22em;width:11px;height:11px;transform:rotate(45deg);border-radius:60% 10% 60% 10%;border:1.6px solid #8fd3e2}
-#feats .done,#feats .gift{color:#ffe08a}
-#feats .done::before,#feats .gift::before{background:#ffc63a;border-color:#fff1b5;box-shadow:0 0 9px #ffc63a}
+.over output{visibility:hidden}
+.over header{background:none}
+/* The sea stays bright. Only the words have a little shade behind them. */
+#end{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 18px);font:750 16px/1.25 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;text-align:center;text-shadow:0 1px 3px #02142a,0 2px 14px #02142a;pointer-events:none}
+#end p{margin:0}
+#end::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 74% 15% at 50% 15%,#031a33a6,#031a3300);opacity:0;transition:opacity .4s}
+#end.scored::before{opacity:1}
+#end.aside::before{opacity:0}
+#feat,#who{background:#031a3385;box-shadow:0 0 16px 9px #031a3385;border-radius:18px}
+.over #yes,.over #say,.over #show{opacity:0!important}
+#end>*{position:relative;opacity:0}
+#end #hero{flex:1;min-height:0;width:100%}
+#score{width:min(58vw,27vh,300px);filter:drop-shadow(0 3px 8px #02142a99)}
+#score svg{display:block;width:100%}
+.scored #score{opacity:1}
+#end strong{font-weight:850;font-size:clamp(25px,7.7vw,42px);line-height:1.04;letter-spacing:-.015em;text-wrap:balance;max-width:12em;margin-top:.2em}
+.settled strong,.settled #feat,.settled #next{opacity:1!important}
+.aside #feat,.aside #next,.aside #gift{opacity:0!important}
+#end #gift{position:absolute;left:0;right:0;bottom:19%;font-weight:850;font-size:clamp(34px,10.4vw,58px);line-height:1.05;color:#ffe08a}
+.giving #gift{opacity:1!important}
+#feat{display:flex;align-items:center;gap:10px;font-size:clamp(15px,4.1vw,18px);color:#ffe9b0;margin-bottom:min(2vh,16px)!important;text-align:left}
+.pips{display:flex;gap:5px}
+.pips i{display:block;width:13px;aspect-ratio:1;transform:rotate(45deg);border-radius:60% 10% 60% 10%;border:1.8px solid #ffe08a;background:#06213888}
+.pips .full{background:#ffc63a;box-shadow:0 0 9px #ffc63a}
+#next{display:flex;align-items:center;gap:16px;padding-right:44px;text-align:left}
+#port{width:min(29vw,17vh,140px);aspect-ratio:1;border-radius:50%;border:4px solid var(--dye);box-shadow:0 0 0 3px #04182c,0 0 22px var(--dye),inset 0 0 10px #02142866}
+#who p{font-size:16px;color:#cfeef4}
+#who b{display:block;font-weight:850;font-size:clamp(30px,9vw,46px);line-height:1}
+#next small{margin-top:9px;padding:7px 14px;border-radius:99px;background:#ffd45a;color:#04182c;text-shadow:none;font-size:15px;width:max-content}
 .season{font:700 16px/1.25 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;text-align:center;text-shadow:0 2px 9px #062138;pointer-events:none}
 .season .tide{font-size:13px;color:#a9dbe6}
 .season .row{display:flex;justify-content:center;align-items:center;gap:clamp(5px,2vw,12px);margin:4px 0 5px!important}
@@ -90,11 +103,20 @@ header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0
 #coat{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 12px);width:60px;height:60px}
 #coat span{display:block;width:54px;padding:9px 5px;border-radius:50%;background:#04203ab8;border:2px solid var(--wake)}
 #coat svg{display:block;width:100%;height:auto;stroke:none}
+.over #coat{opacity:0;pointer-events:none}
+.told #coat{opacity:1;pointer-events:auto}
+#home.whole{top:auto;bottom:calc(env(safe-area-inset-bottom) + 20px);padding:14px 74px 14px 14px;background:radial-gradient(ellipse at 45% 50%,#031a33e6 45%,#031a3300 75%)}
+#home ul{list-style:none;margin:9px 0 0;padding:0;display:grid;gap:4px;width:max-content;max-width:100%;margin-inline:auto;text-align:left;font-size:14.5px;color:#cfeef4}
+#home li{padding-left:21px;position:relative}
+#home li::before{content:"";position:absolute;left:2px;top:.25em;width:9px;height:9px;transform:rotate(45deg);border-radius:60% 10% 60% 10%;border:1.6px solid #ffe08a}
 @media(prefers-reduced-motion:no-preference){
-#print path[pathLength]{animation:swim .8s .25s ease-out backwards}#print path.best[pathLength]{animation-delay:.6s}
-#feats .done,#feats .gift,.season .new{animation:gain .6s .9s ease-out backwards}}
-@keyframes swim{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
-@keyframes gain{0%{opacity:0;scale:.7}55%{scale:1.12}100%{opacity:1}}
+.scored #score{animation:gain .5s ease-out}
+.settled strong,.settled #feat{animation:rise .35s ease-out}
+.giving #gift{animation:gain .45s ease-out}
+.settled #next{animation:rise .4s .12s ease-out backwards}
+.settled .full{animation:catch .6s .35s ease-out backwards}}
+@keyframes rise{from{opacity:0;translate:0 12px}}
+@keyframes gain{0%{opacity:0;scale:.5}55%{scale:1.12}100%{opacity:1}}
 #name{position:fixed;left:50%;top:42.5%;width:min(96.1vw,64.8vh,820px);transform:translate(-50%,-50%);pointer-events:none}
 #name svg{display:block;width:100%}
 .ready #name{display:none}
@@ -104,11 +126,17 @@ header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0
 #say{position:fixed;left:50%;top:52%;translate:-50% 0;width:88vw;margin:0;text-align:center;pointer-events:none;font:850 clamp(29px,8.6vw,44px)/1.1 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;color:#fff;paint-order:stroke;-webkit-text-stroke:5px #04182c;text-shadow:0 2px 12px #02142a}
 #say.low{top:64.5%}
 #say.goal,#say.now{color:#ffd45a}
+#say.here{width:max-content;translate:-50% -50%}
+#say.goal.here{width:200vw;display:grid;grid-template-columns:1fr 1fr;gap:104px}
+#say.goal span:first-child{text-align:right}
+#say.goal span:last-child{text-align:left}
+#say.now.here{padding:3px 20px 6px;border-radius:99px;background:#04182ce0;-webkit-text-stroke:0;translate:-50% -100%}
+#say.theirs{color:#ff8060}
 #say.now{font-size:clamp(36px,11vw,56px)}
 #say.right{color:#ffe9a0}
-#yes{position:fixed;left:50%;top:40%;translate:-50% -50%;width:min(56vw,300px);pointer-events:none}
+#yes{position:fixed;left:50%;top:40%;translate:-50% -50%;width:min(44vw,260px);pointer-events:none}
 #yes svg{display:block;width:100%}
-output.first i:first-child{background:#ffc63a;border-color:#fff4b8;box-shadow:0 0 12px #ffcf4d;scale:1.7}
+output.first i:first-child{box-shadow:0 0 14px currentColor;scale:1.7}
 small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
 </style>
 </head>
@@ -117,7 +145,7 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
 <div id="name" aria-hidden="true"></div>
 <svg id="show" aria-hidden="true">
   <line id="path" stroke="#ffe69a" stroke-width="5" stroke-dasharray=".5 12"/>
-  <line id="went" stroke="#e7fbff" stroke-width="3" stroke-dasharray="3 9"/>
+  <line id="went" stroke="#e7fbff" stroke-width="5"/>
   <line id="miss" stroke="#ffcf3f" stroke-width="5"/>
   <circle id="ring" stroke="#ffd75c" stroke-width="3.5"/>
   <circle id="mark" stroke="#ffd75c" stroke-width="3"/>
@@ -127,10 +155,13 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
 <div id="yes" hidden></div>
 <p id="say" role="status" hidden></p>
 <div id="press" aria-hidden="true" hidden><svg viewBox="0 0 92 102">
-  <line x1="31" y1="28" x2="31" y2="28" stroke="#ebffff" stroke-width="3" stroke-linecap="round" stroke-dasharray=".5 8"/>
-  <circle cx="31" cy="28" r="19" fill="#7ffaff2b" stroke="#c8ffff" stroke-width="2"/>
-  <path fill="#edffff" stroke="#08354a" stroke-width="2.7" stroke-linejoin="round"
+  <circle id="hold" cx="31" cy="28" r="13" fill="#ffd45a66" stroke="#ffd45a" stroke-width="4"/>
+  <g id="trail" stroke-linecap="round"><line x1="31" y1="28" x2="31" y2="28" stroke="#04182c" stroke-width="12"/><line x1="31" y1="28" x2="31" y2="28" stroke="#ffd45a" stroke-width="7"/></g>
+  <g id="spark" stroke="#fff6cf" stroke-width="5" stroke-linecap="round" opacity="0"><path d="M0 -17V-29" transform="rotate(22)"/><path d="M0 -17V-29" transform="rotate(67)"/><path d="M0 -17V-29" transform="rotate(112)"/><path d="M0 -17V-29" transform="rotate(157)"/><path d="M0 -17V-29" transform="rotate(202)"/><path d="M0 -17V-29" transform="rotate(247)"/><path d="M0 -17V-29" transform="rotate(292)"/><path d="M0 -17V-29" transform="rotate(337)"/></g>
+  <circle id="tap" cx="31" cy="28" r="19" fill="#7ffaff2b" stroke="#c8ffff" stroke-width="2.4"/>
+  <path id="palm" fill="#ffffff" stroke="#08354a" stroke-width="2.7" stroke-linejoin="round"
     d="M30 61 19 51c-7-5-13 1-8 8l20 25c5 6 10 8 17 8h11c11 0 18-7 18-19V53c0-8-9-10-12-5v7-11c0-8-11-10-13-3v10-12c0-8-11-9-13-3v11-24c0-9-13-9-13 0z"/>
+  <path id="head" d="M-8 -14L14 0L-8 14Z" fill="#ffd45a" stroke="#04182c" stroke-width="2.6" stroke-linejoin="round" style="transform-origin:0 0"/>
 </svg></div>
 <header>
   <button id="speaker" type="button" aria-label="Mute sound">
@@ -153,14 +184,14 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
 </header>
 <div id="home" class="season" hidden></div>
 <div id="end" role="status" hidden>
-  <p id="result"></p>
+  <div id="score" role="img"></div>
   <strong></strong>
-  <div id="print"></div>
-  <ul id="feats"></ul>
-  <div id="next" class="season"></div>
-  <small>Tap to race</small>
+  <div id="hero"></div>
+  <p id="feat"></p>
+  <div id="next"><div id="port"></div><div><div id="who"></div><small>Touch to race</small></div></div>
+  <p id="gift"></p>
 </div>
-<button id="coat" type="button" aria-label="Change fins" hidden></button>
+<button id="coat" type="button" aria-label="Fins, feats and season" hidden></button>
 <script type="module">
 // The name needs none of the sea, so it stands there while that loads.
 import { svg } from "./letters.mjs";

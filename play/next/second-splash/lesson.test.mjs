@@ -72,7 +72,7 @@ test("help leaves with the first right stroke, and returns when it is needed", (
   help.tick(s, { kind: "right" });
   assert.deepEqual([help.yes, help.hand, help.word(s, false), help.word(s, true)], [1, false, "", ""]);
   help.tick(s, { kind: "wrong", why: "aim" });
-  assert.deepEqual([help.hand, help.word(s, false)], [true, WRONG.aim]);
+  assert.deepEqual([help.hand, help.word(s, false), help.word(s, true)], [true, "", "Let go!"], "the correction does not stay over the next stroke");
   help.tick(s, { kind: "right" });
   assert.deepEqual([help.yes, help.hand, help.word(s, false)], [2, false, ""]);
   f.hand = null;

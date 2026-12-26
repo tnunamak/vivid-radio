@@ -128,9 +128,15 @@ const finPaint = `
   varying vec2 st;
   varying float part;
   uniform vec3 dye;
+  uniform vec3 before;
+  uniform float early, grown;
   uniform float scarlet, taut, time, level, rush, edge, loaded;
   void main() {
     float u = st.x, v = st.y;
+    // New fins run out over the old ones, from the body to the tips.
+    float on = smoothstep(-.09,.09,grown - v);
+    vec3 tint = mix(before,dye,on);
+    float share = mix(early,scarlet,on);
     float rays = abs(part) < 1.5 ? 9. : 5.;
     float rib = abs(fract(u * rays + .5) - .5);
     float line = 1. - smoothstep(.0, min(.48, .055 + .62 * fwidth(rib)), rib);
@@ -138,30 +144,31 @@ const finPaint = `
     float ink = 1. - smoothstep(.002, .022 + .65 * fwidth(hem), hem);
     float stripe = 1. - smoothstep(.005,.06,abs(v - .79 - .045 * cos(u * 7.)));
     float shine = smoothstep(.67,1.,sin(8. * v + 3. * u + 2. * time));
-    vec3 sea = mix(vec3(.026,.40,.69),dye*.76,scarlet);
-    vec3 milk = mix(vec3(.87,1.,1.),dye*.9+.17,scarlet);
-    vec3 spar = mix(vec3(1.,.89,.39),mix(dye,vec3(1.),.53),scarlet);
+    vec3 sea = mix(vec3(.026,.40,.69),tint*.76,share);
+    vec3 milk = mix(vec3(.87,1.,1.),tint*.9+.17,share);
+    vec3 spar = mix(vec3(1.,.89,.39),mix(tint,vec3(1.),.53),share);
     vec3 c = mix(sea,milk,.32 + .46 * v + .17 * shine);
     c = mix(c,sea,.69 * stripe);
     float bars = step(1.5,level) * (1. - smoothstep(.0,.035,abs(v - .67)));
     bars += step(2.5,level) * (1. - smoothstep(.0,.035,abs(v - .55)));
-    c = mix(c,spar,scarlet * bars * .89);
+    c = mix(c,spar,share * bars * .89);
     c = mix(c,spar,line * (.47 + .46 * v));
     c += ((1. - rib * 2.) * .06 + .23 * taut) * vec3(.70,.82,.82);
     c = mix(c,vec3(1.,.93,.54),rush * (.49 + .37 * line) * smoothstep(.05,.85,v));
     c = mix(c,spar,1. - smoothstep(.024,.079,u));
     c = mix(c,vec3(.013,.092,.17), ink * .91);
-    float alpha = clamp(.64 + .22 * v + .26 * line + .46 * ink + .13 * scarlet, 0., 1.);
+    float alpha = clamp(.64 + .22 * v + .26 * line + .46 * ink + .13 * share, 0., 1.);
     if (loaded > .0 && abs(part) < 1.5) {
       // A band builds from the body to both wingtips in flight. Rose
       // carries her own colour when she prepares the same stroke.
       float span = 1. - smoothstep(loaded - .16, loaded + .08, v);
       float lip = 1. - smoothstep(.055,.145,u);
-      vec3 foam = mix(vec3(.87,1.,1.), dye + .24, scarlet);
+      vec3 foam = mix(vec3(.87,1.,1.), tint + .24, share);
       c = mix(c, vec3(.02,.17,.29), span * (1. - smoothstep(.13,.23,u)));
       c = mix(c, foam, lip * span);
       alpha = max(alpha, lip * span);
     }
+    c = mix(c, vec3(1.,.97,.70), step(grown,2.) * (1. - smoothstep(.02,.17,abs(v - grown))));
     if (edge > .5) {
       // Keep the colour through the middle so the rival is still theirs.
       float tip = step(1.5, edge) * smoothstep(.62,.89,v);
@@ -204,7 +211,7 @@ function wetSkin(geometry, vertexShader, u) {
 
 function model(red, i) {
   const body = new T.Group(), hide = skin();
-  const uniforms = { scarlet: { value: +red }, dye: { value: coats[i] } }, flesh = { value: +red };
+  const uniforms = { scarlet: { value: +red }, dye: { value: coats[i] }, before: { value: coats[i] }, early: { value: +red }, grown: { value: 9 } }, flesh = { value: +red };
   for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush", "edge", "outline", "loaded"]) uniforms[name] = { value: 0 };
   body.add(new T.Mesh(hide, new T.ShaderMaterial({
     uniforms: { ...uniforms, scarlet: flesh, border: { value: 0 } }, vertexShader: bodyVertex, fragmentShader: bodyPaint,
@@ -242,21 +249,28 @@ function heading(f) {
 // Without a finger White looks at the gold with his fins folded. Once in a
 // while of waiting he lifts his nose and looks at the player.
 const GLANCE = { from: 170, ticks: 130 };
+// From tip to tip of wide open wings.
+const WINGS = 13.4, CLOSE = 21, LEVEL = new T.Quaternion();
 
 export function flier(i) {
   const red = i !== 0;
   const { body, mirror, uniforms: u, flesh } = model(red, i);
   const root = new T.Group(), frame = new T.Group();
-  const nose = new T.Vector3(), centre = new T.Vector3();
+  const nose = new T.Vector3(), centre = new T.Vector3(), place = new T.Vector3();
   root.add(frame); frame.add(body);
-  let bearing, spread, lean, tension, size, fold, hit, crowd, calm, glance;
+  let bearing, spread, lean, tension, size, fold, hit, crowd, calm, glance, here = false;
   return { root, mirror,
     // Another dye on the fins, and a little of it on the body.
-    wear(dye, fin, share) { u.dye.value = dye; u.scarlet.value = fin; flesh.value = share; },
+    // gift: they are new, and wait for hero() to grow them.
+    wear(dye, fin, share, gift = false) {
+      if (gift) { u.before.value = u.dye.value; u.early.value = u.scarlet.value; }
+      u.grown.value = gift ? 0 : 9;
+      u.dye.value = dye; u.scarlet.value = fin; flesh.value = share;
+    },
     reset(f, level = 1, count = 2) {
       crowd = count > 2;
       size = !red ? 1 : crowd ? .635 : .84;
-      root.visible = !!f; mirror.visible = !!f?.wet;
+      root.visible = here = !!f; mirror.visible = !!f?.wet;
       if (!f) return;
       u.level.value = level;
       bearing = heading(f); spread = .56; lean = tension = fold = calm = glance = 0;
@@ -346,6 +360,34 @@ export function flier(i) {
       u.time.value = time + (red ? 1.4 : 0);
       u.beat.value = slap + (f.wet ? .3 + tension * .4 : .06);
       u.lift.value = f.wet ? .46 + tension : -1.96 * slap;
+    },
+    // Close to the glass, swimming on the spot. k: how far it has come from
+    // its place in the race. x, y and wide are in points. grown: how far
+    // new fins have run out, and past 2 they are simply worn.
+    hero({ k, x, y, wide, grown = 9 }, time, camera, w, h) {
+      if (!(k > 0)) { if (!here) root.visible = false; return; }
+      const e = k * k * (3 - 2 * k), spring = grown < 2 ? Math.sin(Math.PI * clamp(grown / 1.5, 0, 1)) : 0;
+      const roam = 1 - .8 * spring;
+      root.visible = true; mirror.visible = false;
+      nose.set(0, 0, -1).applyQuaternion(camera.quaternion);
+      place.set(2 * (x + .055 * wide * roam * Math.sin(time * .8)) / w - 1, 1 - 2 * (y + .03 * wide * Math.sin(time * 1.6)) / h, .5).unproject(camera).sub(camera.position);
+      place.multiplyScalar(CLOSE / place.dot(nose)).add(camera.position);
+      if (!here) { root.position.copy(place); root.scale.setScalar(.001); body.rotation.set(0, 0, 0, "ZXY"); u.open.value = .5; }
+      const scale = wide * (1 + .16 * spring) / WINGS * 2 * CLOSE * Math.tan(camera.fov * Math.PI / 360) / h;
+      root.position.lerp(place, e);
+      root.quaternion.copy(camera.quaternion);
+      place.set(scale * camera.aspect * h / w, scale, scale);
+      root.scale.lerp(place, e);
+      frame.quaternion.copy(camera.quaternion).invert().slerp(LEVEL, e);
+      const to = -.24 * roam * Math.cos(time * .8), turn = to - body.rotation.z;
+      body.rotation.set(mix(body.rotation.x, .1 + .1 * Math.sin(time * 1.6), e), mix(body.rotation.y, .32 * roam * Math.sin(time * .8 + .6), e),
+        body.rotation.z + Math.atan2(Math.sin(turn), Math.cos(turn)) * e, "ZXY");
+      u.edge.value = u.loaded.value = u.rush.value = 0;
+      u.outline.value = .126; u.time.value = time * .62; u.beat.value = .12; u.taut.value = .25;
+      u.bend.value = mix(u.bend.value, .3 * Math.cos(time * .8), e);
+      u.open.value = mix(u.open.value, .93 + .09 * Math.sin(time * 2.3) + .2 * spring, e);
+      u.lift.value = mix(u.lift.value, .35 + .75 * Math.sin(time * 2.3), e);
+      u.grown.value = grown;
     },
   };
 }

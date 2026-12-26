@@ -8,10 +8,10 @@ import { schools, until } from "./shoal.mjs";
 
 // Before the first touch the whole move is shown over and over: the hand
 // makes the stroke, and when it lets go a pale fish flies and eats.
-const STROKE = 2.3, FLIGHT = .95, REST = 1.1;
+const STROKE = 2.6, FLIGHT = .95, REST = 1.1;
 export function showing(waiting) {
   if (waiting < .7) return { stroke: 0, flight: 0 };
-  const t = (waiting - .7) % (STROKE + FLIGHT + REST), gone = t - STROKE * .84;
+  const t = (waiting - .7) % (STROKE + FLIGHT + REST), gone = t - STROKE;
   return { stroke: t < STROKE ? t / STROKE : 0, flight: gone > 0 ? Math.min(2, gone / FLIGHT) : 0 };
 }
 
@@ -31,7 +31,7 @@ export function judge() {
     // Nobody sent a fish that only bounced.
     return !it.done && it.hand ? { kind: "wrong", why, from: { x: it.x, y: it.y }, went: it.went, gold: it.goal } : null;
   }
-  const right = e => ({ kind: "right", launch: flight.launch, hand: flight.hand, own: flight.own, x: e.x, y: e.y });
+  const right = e => ({ kind: "right", launch: flight.launch, hand: flight.hand, own: flight.own, from: { x: flight.x, y: flight.y }, x: e.x, y: e.y });
   return {
     reset() { flight = bite = null; },
     // hand: "aimed" when a lift with a real pull sent the fish, "tap" when
@@ -92,7 +92,8 @@ export function coach() {
       if (s.over || !s.tick) return "";
       if (still >= HESITATE) return "Press and pull";
       if (!commands && !missing || !f.hand || !f.wet) return "";
-      return pass ? "Let go!" : WRONG[missing] ?? WRONG.pull;
+      // What was wrong with the last stroke has been said. It goes at once.
+      return pass ? "Let go!" : missing ? "" : WRONG.pull;
     },
   };
 }
