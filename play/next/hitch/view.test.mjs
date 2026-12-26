@@ -76,6 +76,22 @@ test("pressing right on the sun leaves it above a thumb by the time it can move"
   assert.ok(inView(m,s.animal.p[0]));
 });
 
+test("the school points across the water to a real scale away from the snout", () => {
+  for(const seed of [1,2,3,4,5,108,642,8472]) {
+    const s=start(seed), m=movement(448,819);
+    move(m,s,0);
+    const {gate,rim}=m;
+    const p=s.animal.p[rim.i];
+    assert.ok(rim.i>gate.loop.i && rim.i<gate.loop.j);
+    assert.deepEqual([rim.x,rim.y,rim.z],[p.x,p.y,p.z]);
+    const x=rim.x-s.sun.x, y=rim.y-s.sun.y;
+    const along=x*s.hunt.x+y*s.hunt.y;
+    assert.ok(along>1.56 && along/Math.hypot(x,y)>.95);
+    assert.ok(inView(m,rim));
+    assert.equal(gate.lift,false);
+  }
+});
+
 test("late hands can follow the flare on a real underpass", () => {
   for (const delay of [24,30,36]) {
     const m=movement(390,760), s=start(delay);

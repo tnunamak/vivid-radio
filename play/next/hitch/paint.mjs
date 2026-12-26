@@ -6,16 +6,16 @@ import { LONG } from "./body.mjs";
 import { spray } from "./spray.mjs";
 import { reef } from "./reef.mjs";
 
-function program(gl,vert,frag) {
-  const id=gl.createProgram();
+function link(gl,vert,frag,pending) {
+  const id=gl.createProgram(), shaders=[];
   for(const [kind,src] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,frag]]) {
     const shader=gl.createShader(kind);
     gl.shaderSource(shader,src); gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+    shaders.push(shader);
     gl.attachShader(id,shader); gl.deleteShader(shader);
   }
   gl.linkProgram(id);
-  if(!gl.getProgramParameter(id,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(id));
+  pending.push({id,shaders});
   const keys={};
   const loc=k=>k in keys ? keys[k] : (keys[k]=gl.getUniformLocation(id,k));
   return {
@@ -23,6 +23,7 @@ function program(gl,vert,frag) {
       gl.useProgram(id);
       const a=s.sun;
       gl.uniform1f(loc("time"),m.time);
+      gl.uniform1f(loc("tier"),m.tier||0);
       gl.uniform4f(loc("camera"),m.x,m.y,2/m.size,2*m.width/(m.height*m.size));
       const c=Math.cos(m.tilt), r=Math.sin(m.tilt);
       gl.uniform4f(loc("axis"),c,r,-r,c);
@@ -33,7 +34,22 @@ function program(gl,vert,frag) {
   };
 }
 
-export function paint(gl) {
+export function paint(gl,{waves,parallel}={}) {
+  const pending=[];
+  const program=(context,v,f)=>link(context,v,f,pending);
+  // Start all links before checking any status. On a parallel compiler
+  // the picture behind the canvas keeps moving while we wait.
+  function ready() {
+    if(parallel && pending.some(p=>!gl.getProgramParameter(p.id,parallel.COMPLETION_STATUS_KHR)))return false;
+    for(const {id,shaders} of pending) {
+      if(!gl.getProgramParameter(id,gl.LINK_STATUS)) {
+        const messages=shaders.map(s=>gl.getShaderInfoLog(s)).join(" ");
+        throw Error(gl.getProgramInfoLog(id)+" "+messages);
+      }
+    }
+    pending.length=0;
+    return true;
+  }
   const draw=program(gl,vertex,fragment), shadow=program(gl,vertex,depth);
   const water=program(gl,surface,sea), glass=program(gl,surface,lens);
   const VAO=gl.createVertexArray(), skin=gl.createBuffer(), triangles=gl.createBuffer();
@@ -58,7 +74,7 @@ export function paint(gl) {
     gl.texImage2D(target,0,format,w,h,0,format===gl.DEPTH_COMPONENT24 ? gl.DEPTH_COMPONENT : gl.RGBA,type,raw);
   }
   texture(0,gl.NEAREST,gl.RGBA32F,LONG+1,3,gl.FLOAT,null);
-  texture(2,gl.LINEAR,gl.RGBA8,256,256,gl.UNSIGNED_BYTE,currents(),gl.REPEAT);
+  texture(2,gl.LINEAR,gl.RGBA8,256,256,gl.UNSIGNED_BYTE,waves??currents(),gl.REPEAT);
   gl.generateMipmap(target);
   gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
 
@@ -89,12 +105,13 @@ export function paint(gl) {
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,target,distant,0);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   const pulses=new Float32Array(16);
-  let width,height,bw,bh,seed,count;
-  function background(m,s) {
-    if(width!==gl.canvas.width || height!==gl.canvas.height) {
+  let width,height,bw,bh,seed,count,tier;
+  function background(m,s,model) {
+    if(width!==gl.canvas.width || height!==gl.canvas.height || tier!==m.tier) {
+      tier=m.tier;
       width=gl.canvas.width; height=gl.canvas.height;
       gl.activeTexture(gl.TEXTURE3);
-      const scale=Math.min(.69,620/Math.sqrt(width*height));
+      const scale=Math.min(m.quality?.sea??.66,Math.sqrt((m.quality?.area??374000)/(width*height)));
       bw=Math.max(2,Math.round(width*scale)); bh=Math.max(2,Math.round(height*scale));
       gl.texImage2D(target,0,gl.RGBA8,bw,bh,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
     }
@@ -102,10 +119,11 @@ export function paint(gl) {
     gl.bindFramebuffer(gl.FRAMEBUFFER,back);
     gl.viewport(0,0,bw,bh);
     water.use(m,s);
+    gl.uniform3f(water.loc("tide"),(s.seed&255)/255,((s.seed>>8)&255)/255,((s.seed>>16)&255)/255);
     const knot=s.finish||s.knot?.b;
     gl.uniform4f(water.loc("glint"),knot?.x||0,knot?.y||0,0,m.flash);
     gl.drawArrays(gl.TRIANGLES,0,3);
-    garden(m,s);
+    garden(m,s,model?.reef);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     gl.viewport(0,0,width,height);
     gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -128,17 +146,20 @@ export function paint(gl) {
     gl.uniform1i(loc("spine"),0); gl.uniform1i(loc("shadows"),1);
     gl.uniform1i(loc("lightPass"),+(pass===shadow));
     gl.uniform3f(loc("aim"),h.x-p.x,h.y-p.y,h.z-p.z);
+    const eye=s.hunt.cast ?? h;
+    gl.uniform4f(loc("focus"),eye.x-p.x,eye.y-p.y,(eye.z??s.sun.z)-p.z,eye.z??s.sun.z);
     gl.uniform4f(loc("face"),m.bite,m.blink,s.grab?.closed ?? s.brain.jaw,m.cheek);
     gl.uniform4f(loc("urge"),m.turn,b.radius/.263,m.charge,s.brain.caution);
+    gl.uniform4f(loc("route"),m.rim?.i ?? -90,m.signal,m.thread,s.tight/48);
     gl.uniform3f(loc("scars"),m.marks[0] ?? -4,m.marks[1] ?? -4,m.marks[2] ?? -4);
     gl.bindVertexArray(VAO);
     gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0);
     gl.bindVertexArray(null);
   }
-  return (m,s)=>{
+  function render(m,s,model) {
     if(s.seed!==seed) {
       seed=s.seed;
-      const {vertices,indices}=sculpt(seed); count=indices.length;
+      const {vertices,indices}=model?.body ?? sculpt(seed); count=indices.length;
       gl.bindVertexArray(VAO);
       gl.bindBuffer(gl.ARRAY_BUFFER,skin);
       gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
@@ -147,11 +168,16 @@ export function paint(gl) {
     }
     gl.activeTexture(gl.TEXTURE0);
     gl.texSubImage2D(target,0,0,0,LONG+1,3,gl.RGBA,gl.FLOAT,bones(m,s));
-    gl.enable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER,caster);
-    gl.viewport(0,0,SW,SH); gl.clear(gl.DEPTH_BUFFER_BIT);
-    animal(m,s,shadow);
-    background(m,s);
+    if((m.tier??0)<3) {
+      gl.enable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER,caster);
+      gl.viewport(0,0,SW,SH); gl.clear(gl.DEPTH_BUFFER_BIT);
+      animal(m,s,shadow);
+    }
+    background(m,s,model);
     animal(m,s,draw);
     flecks(m,s);
-  };
+  }
+  if(!parallel)ready();
+  render.ready=ready;
+  return render;
 }

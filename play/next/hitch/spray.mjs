@@ -96,7 +96,9 @@ export function spray(gl,program) {
     n=0;
     const t=m.time, a=s.sun, p=s.animal.p[0], float=m.size*m.height/m.width;
     const w=max(11,m.size*1.42), h=max(15,float*1.42);
-    for (const [u,v,f,k,g] of dust) {
+    const motes=m.quality?.dust ?? dust.length;
+    for(let i=0;i<motes;i++) {
+      const [u,v,f,k,g]=dust[i];
       const depth=10*f-7, speed=.97-.063*depth;
       const x=m.x+wrap(u*w+t*.056+.23*sin(4*g+t*.6)-m.x/speed,w);
       const y=m.y+wrap(v*h-(.13+k*.21)*t+.12*cos(t*.68+f)-m.y/speed,h);
@@ -104,7 +106,8 @@ export function spray(gl,program) {
       const light=.27+.27*sin(k*74+t*(.6+g*1.31));
       spot(x,y,depth,size,size*1.35,k*TAU,0,light,.79,1.,.95);
     }
-    for(let j=0;j<3;j++) for (let i=0;i<23;i++) {
+    const shoal=m.quality?.shoal ?? 23;
+    for(let j=0;j<3;j++) for (let i=0;i<shoal;i++) {
       const [u,v,f,k,g]=dust[i+j*23];
       const d=j===1 ? -1 : 1;
       const x=m.x+wrap((t*.52+5.5*j+u*3.62)*d-m.x*.41,w);
@@ -116,20 +119,33 @@ export function spray(gl,program) {
     // The little fish leave by the opening on the far side. When
     // the bigger fish gets a mouthful they scatter out of its gills.
     const gate=m.gate;
-    if (gate && !s.grab && s.phase==="hunt") {
-      const u=m.time-m.castAt;
+    if(gate && m.rim) {
+      const {angle,reach}=m.rim;
       const idle=s.tick===0;
-      const elapsed=idle ? (u+.23)%3.65 : s.hunt.strikes ? u : s.roundTick/120;
-      const angle=atan2(gate.y-p.y,gate.x-p.x);
-      for(let i=0;i<8;i++) {
-        const age=elapsed-i*.071;
-        if(age<0 || age>1.28) continue;
-        const f=age/1.28, walk=.075+(1-(1-f)**1.7)*3.26;
-        const z=idle ? .02-sin(f*3.32)*1.2 : -.83;
-        const yaw=angle+.15*sin(i*53.)+.15*cos(t*5.+i*.42);
+      const elapsed=idle ? (t+.82)%2.92 : s.hunt.strikes ? t-m.castAt : s.roundTick/120;
+      for(let i=0;i<7;i++) {
+        const age=elapsed-i*.112;
+        if(age<0 || age>1.46)continue;
+        const f=age/1.46, lead=i===0;
+        const walk=reach*(.04+1.94*f-.37*f*f);
+        const rise=clamp01((f-.42)*4.46);
+        const z=-1.01+rise*2.38;
+        const yaw=angle+.1*sin(i*53.)+.11*cos(t*4.+i*.54);
         const x=gate.x+walk*cos(yaw), y=gate.y+walk*sin(yaw);
-        const size=.11+.057*(i%3);
-        spot(x,y,z,size,size*.86,yaw,4,.72*sin(Math.PI*f),1,.736,.185,.48*sin(i+t*25.));
+        const size=(lead ? .213 : .108+.049*(i%3))*(.76+.5*rise);
+        const fade=min(1,age*5.4,(1.46-age)*3.7);
+        const alpha=fade*(lead ? .97 : .78);
+        const red=.22+.78*rise, green=.94-.19*rise, blue=1.-.83*rise;
+        spot(x,y,z,size*2.3,size*1.27,yaw,0,alpha*.29,red,green,blue);
+        spot(x,y,z,size,size*.86,yaw,4,alpha,red,green,blue,.46*sin(i+t*25.));
+      }
+      if(m.signal>.04) {
+        for(let i=0;i<7;i++) {
+          const w=m.rim, f=(.14*i+2*t)%1, side=sin(i*4.)*.59;
+          const x=w.x+f*.39*cos(angle)-side*sin(angle), y=w.y+f*.39*sin(angle)+side*cos(angle);
+          const a=sin(Math.PI*f)*m.signal;
+          spot(x,y,w.z+.3+f*1.5,.024+.047*f,.067+.081*f,angle+1.57,0,a,1.,.82,.21);
+        }
       }
     }
     if (s.grab && s.phase==="hunt") {
@@ -160,6 +176,11 @@ export function spray(gl,program) {
       const v=1-u/(burst ? 1.61 : .69);
       if(v<=0)continue;
       const radius=.13+(1-v*v)*(burst ? 2.4 : 1.18);
+      if(q.kind==="thread") {
+        spot(q.x,q.y,q.z,.89*v,.89*v,.1,0,.63*v,1.,.54,.096);
+        spot(q.x,q.y,q.z,radius,radius,.1,3,.85*v,1.,.796,.28,t);
+        continue;
+      }
       if(q.kind==="surface") {
         for(let i=0;i<3;i++) {
           const rise=radius*(.6+i*.34);
@@ -185,9 +206,9 @@ export function spray(gl,program) {
       }
     }
     const lit=s.phase==="hunt" ? (s.grab ? .72 : 1) : s.last ? max(0,1-s.rest/52) : .84;
-    const high=clamp01((a.z+1.01)*.68+m.signal);
+    const high=clamp01((a.z+1.01)*.68);
     const r=(.66+.22*high+.058*sin(t*5.)+.24*a.lift+.31*m.signal)*max(.9,m.size/8.4);
-    const red=.14+high*.86, green=.90-.195*high, blue=1.-.78*high;
+    const red=.093+high*.907, green=.929-.225*high, blue=1.-.81*high;
     spot(a.x,a.y,a.z,r,r,.13*sin(t*3.),2,lit,red,green,blue);
     // A small four-point glint still shines through the nearest coil.
     spot(a.x,a.y,a.z,r*.51,r*.51,.48,5,lit*.59,red,green,blue);

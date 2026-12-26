@@ -2,14 +2,14 @@
 // tight. Nothing in the rules depends on the shape of the screen.
 import { clamp, mix } from "../../kit/run.mjs";
 import { LONG } from "./body.mjs";
-import { opening } from "./signals.mjs";
+import { opening, farRim } from "./signals.mjs";
 const { sin, cos, exp, min, max, abs, hypot, sqrt } = Math;
 const stride = 4*(LONG+1);
 
 export function movement(width,height) {
   return {
     width,height, time:0, round:0, x:0,y:0, size:0, tilt:0, spin:null, roll:0, bite:0, cheek:0, pad:0,
-    charge:0, turn:0, blink:0, flash:0, pop:0, gate:null, signal:0, castAt:0,
+    charge:0, turn:0, blink:0, flash:0, pop:0, gate:null, signal:0, castAt:0, rim:null, heading:0, thread:0,
     spine:new Float32Array(3*stride), trail:[], bursts:[], marks:[],
   };
 }
@@ -121,8 +121,16 @@ function lens(m,s,dt,fresh) {
     const ey=.5*m.height+(pupil.y-y)*view-a.fy*scale;
     const pass=clamp((164-abs(dx))/75,0,1);
     const clear=clamp((127-abs(ex))/59,0,1)*clamp((201-ey)/95,0,1);
+    let lift=max(0,(dy+89)/unit*pass,(ey+77)/view*clear);
+    if(m.rim) {
+      const k=m.width/size/(1-m.rim.z*.052);
+      const rimX=.5*m.width+(m.rim.x-x)*k-a.fx*scale;
+      const rimY=.5*m.height+(m.rim.y-y)*k-a.fy*scale;
+      const cover=clamp((146-abs(rimX))/88,0,1)*clamp((170-rimY)/87,0,1);
+      lift=max(lift,(rimY+77)/k*cover);
+    }
     const room=max(0,(.5*m.height-52)/unit+top-y);
-    y+=min(room,.26*m.height/unit,max(0,(dy+89)/unit*pass,(ey+77)/view*clear));
+    y+=min(room,.26*m.height/unit,lift);
     if (ratio>1.1) {
       if(!m.pad) m.pad=dx<0 ? -1 : 1;
       const close=clamp((133-abs(dy))/60,0,1);
@@ -133,11 +141,17 @@ function lens(m,s,dt,fresh) {
   m.x=mix(m.x,x,chase); m.y=mix(m.y,y,chase);
   m.size=mix(m.size,size,fresh ? 1 : 1-exp(-dt*(size>m.size ? 9.4 : 4.75)));
   if (!done) {
-    // Keep the sun inside both thumb margins even on a full wake launch.
-    const room=.384*m.size*(1-.052*a.z);
-    const nose=.404*m.size*(1-.052*p.z);
-    m.x=clamp(m.x,max(a.x-room,p.x-nose),min(a.x+room,p.x+nose));
-    m.y=clamp(m.y,max(a.y-room/ratio,p.y-nose/ratio),min(a.y+room/ratio,p.y+nose/ratio));
+    // Enlarge the view just enough for both edges to be possible,
+    // even on a wake launch faster than the lens can catch.
+    const eye=s.animal.p[1], edge=m.rim || a;
+    const x0=min(a.x,p.x,eye.x,edge.x), x1=max(a.x,p.x,eye.x,edge.x);
+    const y0=min(a.y,p.y,eye.y,edge.y), y1=max(a.y,p.y,eye.y,edge.y);
+    const near=1-.052*max(a.z,p.z,eye.z,edge.z);
+    const fit=.398*near;
+    m.size=max(m.size,(x1-x0)*.5/fit,(y1-y0)*ratio*.5/fit);
+    const room=fit*m.size;
+    m.x=clamp(m.x,x1-room,x0+room);
+    m.y=clamp(m.y,y1-room/ratio,y0+room/ratio);
   }
 }
 
@@ -152,12 +166,17 @@ export function move(m,s,dt) {
   if(fresh) {
     m.round=s.round; m.trail.length=m.bursts.length=0;
     m.roll=-b.sign*.94; m.bite=.27; m.turn=0; m.cheek=0; m.charge=0;
-    m.signal=0; m.gate=null; m.castAt=t;
+    m.signal=0; m.gate=null; m.castAt=t; m.rim=null; m.thread=0;
+    m.heading=Math.atan2(h.y,h.x);
     m.pop=s.tick ? 1 : 0;
   }
+  const flashed=m.gate?.lift, waiting=h.mode==="wind";
+  m.gate=opening(s);
+  if(waiting && h.strikes)m.heading=Math.atan2(a.y-p.y,a.x-p.x);
+  const cleared=m.gate?.entered && !a.down && a.z>.35;
+  m.rim=m.gate && !cleared && (waiting || h.mode==="charge") ? farRim(s,m.gate,m.heading) : null;
   lens(m,s,dt,fresh);
   const near=h.mode==="cast" ? 0 : clamp(1.24-d*.27,0,1);
-  const waiting=h.mode==="wind";
   const effort=min(1,abs(b.whip)), slack=s.finish ? clamp((s.rest-211)/102,0,1) : 0;
   const power=s.finish ? (.27+.73*effort)*(1-slack) :
     waiting ? min(1,h.since/42) : h.mode==="charge" ? 1 : near*.6;
@@ -173,8 +192,7 @@ export function move(m,s,dt) {
   m.blink=s.tick ? min(1,.12+s.roundTick/18) :
     max(.035,.78+.11*sin(t*2.2)-.96*exp(-128*((t+2)%5.7-3.4)**2));
   if(s.finish) m.blink=max(.05,1-.59*effort-.94*slack);
-  const flashed=m.gate?.lift;
-  m.gate=opening(s);
+  m.thread=mix(m.thread,s.knot && s.phase==="hunt" ? 1 : 0,1-exp(-dt*9));
   if (m.gate?.lift && !flashed) {
     m.bursts.push({kind:"surface",x:a.x,y:a.y,z:a.z,at:t});
   }
@@ -183,6 +201,13 @@ export function move(m,s,dt) {
   if (!s.tick) return;
   for(const e of s.events) {
     if (e.kind==="ready") m.castAt=t;
+    if (e.kind==="thread") {
+      const {a,b,c,d}=s.knot;
+      for(const q of [a,b,c,d]) if(q) {
+        const z=s.animal.p[Math.round(q.over>0 ? q.i : q.j)].z;
+        m.bursts.push({kind:"thread",x:q.x,y:q.y,z:z+.24,at:t});
+      }
+    }
     if (["dive","lift","slip","grab","knot","caught","strike"].includes(e.kind)) {
       const q=e.kind==="strike" ? p : e.kind==="knot" ? s.knot.b : a;
       m.bursts.push({kind:e.kind,x:q.x,y:q.y,z:q.z ?? 0,at:t,vx:a.vx,vy:a.vy});

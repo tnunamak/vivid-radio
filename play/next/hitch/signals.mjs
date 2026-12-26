@@ -33,3 +33,20 @@ export function opening(s) {
   return {loop,outer,entered,x:x/n,y:y/n,distance,below,
     lift:s.sun.down && (!!entered || diving)};
 }
+
+// Follow a launch line out through the moving rim. The small fish
+// cross the actual skin. On a bent loop the far point can be off centre.
+export function farRim(s,gate,angle) {
+  const {loop,outer}=gate, p=s.animal.p;
+  const left=outer ? loop.j : loop.i, right=outer ? outer.j : loop.j;
+  const x=Math.cos(angle),y=Math.sin(angle);
+  let best=-Infinity, i;
+  for(let k=Math.ceil(left);k<right;k++) {
+    const q=p[k], dx=q.x-gate.x,dy=q.y-gate.y;
+    const projection=x*dx+y*dy-1.25*Math.abs(dx*y-dy*x);
+    if(projection>best) { best=projection; i=k; }
+  }
+  if(best<.61)return;
+  const q=p[i];
+  return {i,x:q.x,y:q.y,z:q.z,angle:Math.atan2(q.y-gate.y,q.x-gate.x),reach:Math.hypot(q.x-gate.x,q.y-gate.y)};
+}

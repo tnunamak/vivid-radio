@@ -42,6 +42,7 @@ precision highp float;
 in vec2 screen;
 uniform sampler2D waves;
 uniform vec4 glint;
+uniform vec3 tide;
 out vec4 color;
 `+view+`
 float cloud(vec2 p) {return texture(waves,p).r;}
@@ -55,20 +56,25 @@ void main(){
   float iso=camera.w/camera.z;
   vec2 plane=vec2(nd.x*iso,nd.y);
   float y=uv.y, t=time*.017;
-  vec2 well=xy*.061+camera.xy*.017;
+  vec2 well=xy*.056+camera.xy*.017+tide.xy*.19;
   float cloudiness=cloud(.24*well+vec2(t*.19,-.04));
-  vec3 top=mix(vec3(.046,.595,.75),vec3(.113,.798,.754),cloudiness);
-  vec3 deep=mix(vec3(.023,.112,.245),vec3(.014,.256,.368),cloud(well*.34));
+  vec3 top=mix(vec3(.054,.539,.687),vec3(.153,.761,.715),cloudiness);
+  vec3 deep=mix(vec3(.016,.089,.209),vec3(.012,.24,.36),cloud(well*.34));
+  top+=tide.z*vec3(.024,.062,.008);
+  deep+=tide.y*vec3(.002,.013,.034);
   vec3 rgb=mix(top,deep,smoothstep(.02,.99,y));
-  vec2 seaLight=plane-vec2(-.34,-1.19);
+  vec2 seaLight=plane-vec2(-.285-.125*tide.x,-1.246);
   float halo=dot(seaLight,seaLight);
   float angle=seaLight.x/(seaLight.y+.17);
   float smudge=cloud(well*.61+t*.3);
   vec2 st=vec2(angle*.34+smudge*.038,t*.16+uv.y*.011);
   float rays=cloud(st)*.67+cloud(st*3.27)*.24+cloud(st*6.6)*.09;
-  float shaft=pow(rays,2.)*(1.-.86*y);
-  rgb+=vec3(.41,.442,.297)*(shaft-.12);
-  rgb+=vec3(.89,.666,.29)*(.206/(.311+halo));
+  float shaft=pow(rays,2.26)*(1.-.86*y);
+  rgb+=vec3(.36,.401,.267)*(shaft-.126);
+  rgb+=vec3(.814,.591,.23)*(.221/(.395+halo));
+  float veilRay=cloud(vec2(angle*.213+tide.x*.14,.05+t*.17));
+  rgb+=vec3(.53,.379,.116)*smoothstep(.39,.91,veilRay)*(.143/(.37+halo));
+  rgb+=vec3(.11,.25,.45)*.094*cloud(well*.09+vec2(t*.37,-.423));
 
   // Look up through the moving skin of the sea. Wave crests recede
   // towards the bright opening.
@@ -76,30 +82,32 @@ void main(){
   vec2 curl=texture(waves,cap*.27+t*.71).rb;
   vec4 w=texture(waves,cap+curl*.087+vec2(-t,t*.42));
   float lip=texture(waves,(cap+curl*.093)*1.84+vec2(t*.43,.004)).g;
-  float veil=1.-smoothstep(.0,.27+.093*w.r,y);
-  rgb+=vec3(.65,.62,.41)*veil*(.45*w.g+.22*lip+.4*(w.r-.34));
-  rgb=mix(rgb,vec3(.928,.99,.803),min(1.,veil*.4*max(0.,1.-halo*3.)));
+  float veil=1.-smoothstep(.0,.22+.093*w.r,y);
+  rgb+=vec3(.77,.64,.39)*veil*(.36*w.g+.19*lip+.41*(w.r-.51));
+  rgb=mix(rgb,vec3(1.,.946,.756),min(1.,veil*.6*max(0.,1.-halo*3.)));
 
   // Folds in the far reef. The player can leave the opening in any
   // direction. Each plane moves a different fraction of the distance.
   for(int i=0;i<3;i++) {
+    if(tier>1.5 && i==1) continue;
     float k=float(i);
-    vec2 p=vec2(plane.x+camera.x*(.017+k*.012),plane.y+camera.y*(.012+k*.009));
-    p*=.135+k*.039;
-    float hill=ridge(vec2(p.x*.41,.21+.21*k+.034*p.y));
-    float edge=.9-abs(nd.x+.23*sin(camera.x*.28+.9*k+1.5));
-    float shelf=y+.36*(hill-.5)-.19*edge-(.38+.159*k);
-    float rim=smoothstep(-.063,.0,shelf)*(1.-smoothstep(.01,.046,shelf));
-    vec3 rock=mix(vec3(.062,.437,.532),vec3(.023,.095,.22),k*.5);
-    rock=mix(rock,vec3(.053,.52,.54),.24*hill+.68*shaft);
-    rock+=vec3(.12,.179,.10)*rim;
-    rgb=mix(rgb,rock,smoothstep(-.052,.032,shelf)*(.23+k*.18));
+    vec2 p=vec2(plane.x+camera.x*(.019+k*.017),plane.y+camera.y*(.012+k*.009));
+    p*=.153+k*.059;
+    float hill=ridge(vec2(p.x*.51+tide.z*.13,.18+.245*k+.051*p.y));
+    float edge=.94-abs(nd.x+.25*sin(camera.x*.28+.97*k+1.5+tide.y));
+    float shelf=y+.275*(hill-.5)-.178*edge-(.436+.149*k);
+    float rim=smoothstep(-.072,.0,shelf)*(1.-smoothstep(.01,.112,shelf));
+    vec3 rock=mix(vec3(.029,.313,.438),vec3(.019,.096,.217),k*.5);
+    rock=mix(rock,vec3(.053,.464,.516),.12*hill+.66*shaft);
+    rock+=vec3(.069,.172,.127)*rim*(.32+.63*veilRay);
+    rgb=mix(rgb,rock,smoothstep(-.076,.047,shelf)*(.216+k*.18));
   }
   vec2 delta=sun.xy-unpose(xy)*(1.-sun.z*.052)-camera.xy;
   float light=1./(1.4+dot(delta,delta));
   rgb+=vec3(.75,.48,.092)*light*(.43+.12*sun.z);
   rgb+=glint.w*vec3(.97,.53,.16)/(1.+dot(glint.xy-unpose(xy)-camera.xy,glint.xy-unpose(xy)-camera.xy));
-  rgb*=1.-.14*smoothstep(.67,1.61,length(nd));
+  rgb*=1.-.125*smoothstep(.71,1.61,length(nd));
+  rgb=rgb/(1.+max(vec3(.0),rgb-.85)*.66);
   rgb+=.013*(texture(waves,gl_FragCoord.xy/256.).a-.5);
   color=vec4(rgb,1.);
 }
@@ -117,6 +125,10 @@ out vec4 color;
 `+view+`
 void main(){
   vec2 uv=vec2(screen.x,1.-screen.y);
+  if(tier>1.5) {
+    color=vec4(texture(distanceMap,uv).rgb,1.);
+    return;
+  }
   vec2 p=vec2(uv.x*camera.w/camera.z,uv.y);
   vec2 bend=texture(waves,p*.31+time*vec2(.019,-.011)).rb;
   uv+=(bend-.37)*.0033;
@@ -133,6 +145,12 @@ void main(){
     flash+=amp*.2;
   }
   vec3 col=texture(distanceMap,uv).rgb;
+  if(screen.y>.652 && tier<.5) {
+    vec2 stepUV=vec2(.89)/vec2(textureSize(distanceMap,0));
+    vec3 blur=texture(distanceMap,uv+stepUV).rgb+texture(distanceMap,uv-stepUV).rgb
+       +texture(distanceMap,uv+stepUV*vec2(-1.,1.)).rgb+texture(distanceMap,uv+stepUV*vec2(1.,-1.)).rgb;
+    col=mix(col,blur*.25,.72*smoothstep(.66,.85,screen.y));
+  }
   col+=flash*vec3(.53,.96,1.);
   col+=.015*(texture(waves,gl_FragCoord.xy/256.).a-.5);
   color=vec4(col,1.);

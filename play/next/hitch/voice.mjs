@@ -23,7 +23,8 @@ function breath() {
   return out;
 }
 
-export function prepare() {
+export function prepare(samples) {
+  if(samples)bank=samples;
   if (!bank) {
     const r=noise(214);
     bank={
@@ -191,14 +192,28 @@ export function voice({context}={}) {
     try {
       if(!ac) ac=new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint:"interactive"});
       if(!context && ac.state!=="running") ac.resume().catch(()=>{});
+      // An early press unlocks the context while the worker finishes.
+      // Only the offline instrument prepares its own samples here.
+      if(!bank && !context)return false;
       if(!sound) sound=instrument(ac);
       return true;
     } catch { failed=true; return false; }
   }
   return {
     ready,
+    load(samples) {prepare(samples); if(ac) ready();},
     heard:()=>[ac?.state ?? "none",ac?.currentTime ?? 0],
-    on(value) {active=value; sound?.volume(value);},
+    on(value) {
+      active=value;
+      sound?.volume(value);
+      if(!ac || context)return;
+      if(active)ready();
+      else if(ac.state==="running")ac.suspend().catch(()=>{});
+    },
+    close() {
+      failed=true;
+      if(ac && !context && ac.state!=="closed")ac.close().catch(()=>{});
+    },
     reset() {sound?.reset();},
     play(s,m,t) {if(active) sound?.play(s,m,t);},
   };

@@ -7,6 +7,7 @@ uniform vec4 axis;
 vec2 pose(vec2 p) {return mat2(axis)*p;}
 vec2 unpose(vec2 p) {return transpose(mat2(axis))*p;}
 uniform float time;
+uniform float tier;
 vec4 project(vec3 p) {
   vec2 q = pose(p.xy-camera.xy)*camera.zw;
   return vec4(q.x,-q.y,-.067*p.z,1.-p.z*.052);
@@ -29,6 +30,7 @@ uniform vec4 urge;
 uniform bool lightPass;
 uniform float links;
 uniform vec3 aim;
+uniform vec4 focus;
 out vec2 glance;
 out vec3 world;
 out vec3 normal;
@@ -59,8 +61,8 @@ void main() {
     }
     if (kind==7) {
       p.z-=(1.-face.y)*.043;
-      vec3 stare=transpose(basis)*normalize(aim+vec3(.001,0.,0.));
-      glance=vec2(stare.x,dot(stare,vec3(0.,-side*.61,.79)))*.28;
+      vec3 stare=transpose(basis)*normalize(focus.xyz+vec3(.001,0.,0.));
+      glance=vec2(stare.x,dot(stare,vec3(0.,-side*.61,.79)))*.409;
     }
     if (kind==12) {
       p.y+=side*flex*(.027+.036*sin(time*5.+at.x*4.)+.25*loose*face.w)*sin(3.14159*skin.z);
@@ -69,7 +71,7 @@ void main() {
     if (kind==11) {
       p.y+=side*flex*(.21*sin(time*4.-skin.z*6.)+.14*urge.x);
       p.z+=flex*(.2*cos(time*4.+skin.z*6.)-.2*face.x);
-      vec3 probe=transpose(basis)*aim;
+      vec3 probe=transpose(basis)*focus.xyz;
       float reach=min(1.,2.1/(.01+length(probe)));
       vec3 tip=probe*reach+vec3(0.,side*.23,.12);
       p+=flex*smoothstep(.18,.98,urge.z)*(tip-vec3(-1.53,side*.72,.33))*.91;
@@ -114,8 +116,9 @@ uniform sampler2D waves;
 uniform vec4 face;
 uniform vec4 urge;
 uniform vec3 aim;
-uniform vec3 nose;
+uniform vec4 focus;
 uniform vec3 scars;
+uniform vec4 route;
 out vec4 color;
 `+view+`
 const vec3 blue=vec3(.056,.093,.22), plum=vec3(.32,.14,.36);
@@ -126,9 +129,16 @@ float sq(float f){return f*f;}
 float disk(vec2 q,float r) { return 1.-smoothstep(r-.036,r+.036,length(q)); }
 float stripe(float f, float w){return 1.-smoothstep(w*.43,w,abs(f));}
 float shade(vec3 p,float bias) {
+  if(tier>2.5) {
+    // Keep the far side of a tight crossing dark even on a device
+    // without the second geometry pass.
+    float near=smoothstep(-1.01,.54,p.z);
+    return .55+.41*near-.27*muscle.y*(1.-near);
+  }
   vec3 st=shadePosition(p).xyz*.5+.5;
   vec2 dx=vec2(.00097,.00064);
   st.z-=bias;
+  if(tier>.5) return texture(shadows,st);
   return .25*(texture(shadows,st+vec3( dx,0.))+texture(shadows,st+vec3(-dx,0.))
              +texture(shadows,st+vec3(-dx.x,dx.y,0.))+texture(shadows,st+vec3(dx.x,-dx.y,0.)));
 }
@@ -172,6 +182,12 @@ void main() {
     fine=scale*.24;
     emission+=(dots*.14+stripe(band,.059)*.2)*mix(glacial,gold,heat);
     emission+=heat*vec3(.33,.088,.008)*(.45+.55*scale);
+    float away=abs(u-route.x);
+    float rimLight=(1.-smoothstep(.28,5.2,away))*(.35+.24*cos(time*7.-away)+route.y);
+    vec3 glow=mix(vec3(.09,.82,.78),vec3(1.,.727,.115),route.y);
+    emission+=glow*rimLight*(.31+.63*scale+.34*stripe(band,.17));
+    float tight=route.z*smoothstep(.21,.97,squeeze);
+    emission+=tight*(.6+.4*route.w)*mix(copper,gold,sin(time*8.)*.41+.51);
   } else if(kind==1) {
     float spots=sin(24.*u-3.*sin(17.*v))+sin(39.*u+v*20.);
     albedo=mix(vec3(.247,.152,.34),vec3(.126,.50,.59),smoothstep(-.5,1.25,spots));
@@ -200,14 +216,17 @@ void main() {
   } else if(kind==7) {
     vec2 q=uv-glance;
     float r=length(q);
-    float iris=disk(q,.84);
-    float pupil=disk(q*vec2(1.67+.79*urge.z,1.),.589);
+    float iris=disk(q,.819);
+    float pupil=disk(q*vec2(1.54+.74*urge.z,1.),.58);
     float grain=.5+.5*sin(atan(q.y,q.x)*44.+r*14.);
     vec3 amber=mix(vec3(1.,.39,.041),vec3(1.,.93,.35),.21+.51*r+grain*.32);
-    amber=mix(amber,glacial,urge.w*.46);
+    float low=1.-smoothstep(-.67,.64,focus.w);
+    vec3 ice=mix(vec3(.025,.579,.769),mint,.27+.46*r+grain*.32);
+    amber=mix(amber,ice,low*(.17+.83*urge.z));
+    amber+=.29*stripe(r-.743,.075);
     float open=1.-smoothstep(face.y-.035,face.y+.035,abs(uv.y+.21*uv.x)+.45*uv.x*uv.x);
     albedo=mix(blue,amber,iris*(1.-pupil)*open);
-    emission=albedo*.19+vec3(1.)*(1.4*disk(q-vec2(.16,.30),.15)+disk(q+vec2(.255,.32),.061))*open;
+    emission=albedo*(.25+.24*urge.z)+vec3(1.)*(1.4*disk(q-vec2(.178,.28),.139)+disk(q+vec2(.225,.32),.061))*open;
     gloss=.4;
   } else if(kind==8||kind==13) {
     albedo=mix(vec3(.162,.315,.38),mix(glacial,gold,.34+heat*.63),smoothstep(.03,.73,u));
@@ -217,8 +236,9 @@ void main() {
     albedo=mix(vec3(.61,.275,.105),vec3(1.,.927,.733),kind==10 ? 1. : smoothstep(.05,.9,u))+ridge;
     gloss=.77;
   } else if(kind==11) {
-    albedo=gold;
-    emission+=mix(copper,vec3(1.,.845,.479),u)*(.4+u*u*.47);
+    float low=(1.-smoothstep(-.57,.72,focus.w))*urge.z;
+    albedo=mix(gold,glacial,low);
+    emission+=mix(mix(copper,vec3(1.,.845,.479),u),glacial,low)*(.4+u*u*.56);
   } else {
     float rim=stripe(v-1.,.115);
     float belief=clamp(.41+.7*dot(normalize(aim+vec3(0.,.0001,0.)),N),0.,1.);
@@ -226,7 +246,8 @@ void main() {
     albedo=mix(blue,vec3(.16,.703,.675),.72*v);
     albedo+=glacial*(.09+.09*cos(u*33.+v*6.));
     albedo=mix(albedo,gold,rim*.81);
-    emission+=mix(copper,gold,belief)*pulse*(v+rim*.7);
+    vec3 intention=mix(glacial,mix(copper,gold,belief),smoothstep(-.68,.54,focus.w));
+    emission+=intention*pulse*(v+rim*.7);
     emission+=face.w*(1.-v*.27)*mix(vec3(.89,.045,.015),vec3(1.,.89,.33),loose);
   }
   float ndl=dot(N,key), ndv=clamp(dot(N,eye),0.,1.);

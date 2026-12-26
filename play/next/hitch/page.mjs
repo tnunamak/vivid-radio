@@ -1,38 +1,47 @@
 import { STEP, tenth, clamp } from "../../kit/run.mjs";
-import { voice, prepare } from "./voice.mjs";
+import { voice } from "./voice.mjs";
 import { GAMES } from "../games.mjs";
 import { start, step } from "./rules.mjs";
 import { move, movement, refit } from "./motion.mjs";
 import { paint } from "./paint.mjs";
+import { pace, viewSize } from "./pace.mjs";
 
 const canvas=document.querySelector("canvas"), result=document.querySelector("#result");
 const again=document.querySelector("#again"), score=document.querySelector("#score");
 const soundButton=document.querySelector("#sound"), ask=new URLSearchParams(location.search);
-const gl=canvas.getContext("webgl2",{alpha:false,antialias:true,depth:true,powerPreference:"low-power"});
-const sound=voice();
+const sound=voice(), display=pace();
 const deal=()=>Math.floor(Math.random()*2147483647);
 const requested=ask.has("seed") && Number.isInteger(+ask.get("seed")) ? +ask.get("seed")|0 : deal();
-let render, match, m, s, log, due, previous, debt, pointer, ended, scale, replaying;
-let muted=ask.has("quiet"), lost=false, shown="", elapsed=0;
+let gl, render, match, m, s, log, due, previous, debt, pointer, scale, replaying;
+let muted=ask.has("quiet"), lost=false, shown="", elapsed=0, asleep=false, ready=false;
+let maker, model, following, waves;
+
+function buffer() {
+  const size=viewSize(innerWidth||1,innerHeight||1,devicePixelRatio||1,display.tier);
+  if(canvas.width!==size.width)canvas.width=size.width;
+  if(canvas.height!==size.height)canvas.height=size.height;
+  m.tier=display.tier; m.quality=display.mode;
+}
 
 function resize() {
   const w=innerWidth||1,h=innerHeight||1;
-  const density=Math.min(devicePixelRatio||1,2.5,Math.sqrt(1300000/(w*h)));
-  canvas.width=Math.round(w*density); canvas.height=Math.round(h*density);
   scale=Math.min(w/400,h/590);
-  if (m) refit(m,s,w,h);
+  buffer(); refit(m,s,w,h);
+  previous=0; display.reset();
+  if(ready && replaying)draw();
 }
 
 function open(seed,tune={}) {
   match=GAMES.hitch.begin({start,step},seed,tune); s=match.s;
-  m=movement(innerWidth,innerHeight); move(m,s,0);
-  log=[]; due=[]; pointer=null; ended=0; previous=0; debt=0; shown=""; elapsed=0;
-  sound.reset();
+  m=movement(innerWidth,innerHeight);
+  m.tier=display.tier; m.quality=display.mode; move(m,s,0);
+  log=[]; due=[]; pointer=null; previous=0; debt=0; shown=""; elapsed=0;
+  display.reset(); sound.reset();
 }
 
 function signs() {
-  const ending=s.over && elapsed>=15;
-  const key=s.score.join()+s.phase+ending;
+  const words=s.over && elapsed>=15;
+  const key=s.score.join()+s.phase+words;
   if(shown===key)return;
   shown=key;
   score.classList.toggle("live",s.score[0]+s.score[1]>0);
@@ -40,31 +49,44 @@ function signs() {
   for(const [i,team] of [...score.children].entries()) {
     for(const [j,pearl] of [...team.children].entries()) pearl.classList.toggle("lit",j<s.score[i]);
   }
-  result.textContent=ending ? (s.winner ? "Caught" : "Tied in knots")+"\nTap to play again" : "";
-  result.classList.toggle("show",ending);
-  again.classList.toggle("shine",s.over&&!ending);
+  const count=s.score.join(" – "), verdict=s.winner ? "You lost" : "You won";
+  result.textContent=!s.over ? "" : words ? verdict+"   "+count+"\nTouch to play again" : count;
+  result.setAttribute("aria-label",s.over ? verdict+" "+count+". Touch to play again." : "");
+  result.classList.toggle("show",s.over);
+  result.classList.toggle("loss",s.winner===1);
+  again.classList.toggle("shine",s.over&&!words);
 }
 
 function advance(audio) {
   match.step(due);
   move(m,s,STEP);
   if(audio && !muted) sound.play(s,m);
-  if (s.over) ended=performance.now();
 }
+
+function draw() { render(m,s,model?.seed===s.seed ? model : undefined); }
 
 function frame(now) {
   requestAnimationFrame(frame);
-  if(lost||document.hidden||replaying)return;
-  const dt=previous ? clamp((now-previous)/1000,0,.1) : STEP;
+  if(lost||document.hidden||asleep||!render)return;
+  if(!ready) {
+    if(!render.ready())return;
+    draw(); signs(); ready=true;
+    document.body.classList.add("awake");
+    if(replaying && replaying.at<0)seek(replaying.tick);
+    return;
+  }
+  if(replaying)return;
+  const ms=previous ? now-previous : 1000*STEP;
+  const dt=clamp(ms/1000,0,.1);
   previous=now;
-  if (log.length) elapsed+=dt;
+  if(log.length)elapsed+=dt;
   if(!log.length) move(m,s,dt);
-  else if (!s.over) {
+  else if(!s.over) {
+    if(display.sample(ms))buffer();
     debt+=dt;
     while(debt>=STEP&&!s.over) { advance(true); debt-=STEP; }
   } else m.time+=dt;
-  signs();
-  render(m,s);
+  signs(); draw();
 }
 
 function send(letter,e) {
@@ -82,16 +104,24 @@ function restart() {
   replaying=null; open(s.seed);
 }
 function volume() {
-  sound.on(!muted&&!document.hidden);
+  sound.on(!muted&&!document.hidden&&!asleep&&!lost);
   soundButton.setAttribute("aria-pressed",String(!muted));
+}
+function sleep(value) {
+  asleep=value; previous=0; debt=0; display.reset();
+  if(value)cancel();
+  volume();
 }
 canvas.addEventListener("pointerdown",e=>{
   if(pointer!==null || e.button!==0 || lost)return;
+  if(asleep)sleep(false);
   if (!muted) sound.ready();
   if(replaying) restart();
   if(s.over) {
-    if(performance.now()-ended<360)return;
-    open(deal());
+    if(following) {
+      model=following; following=null;
+      open(model.seed); prefetch();
+    } else restart();
   }
   pointer=e.pointerId; canvas.setPointerCapture(pointer);
   send("d",e);
@@ -105,17 +135,32 @@ canvas.addEventListener("lostpointercapture",e=>{ if(e.pointerId===pointer) canc
 document.querySelector("#restart").onclick=restart;
 soundButton.onclick=()=>{ muted=!muted; volume(); if(!muted) sound.ready(); };
 addEventListener("keydown",e=>{ if(e.key==="r") restart(); });
-addEventListener("resize",()=>{ cancel(); resize(); });
-addEventListener("blur",cancel);
-document.addEventListener("visibilitychange",()=>{ cancel(); previous=0; debt=0; volume(); });
-canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();lost=true; cancel();sound.on(false);});
-canvas.addEventListener("webglcontextrestored",()=>{render=paint(gl);previous=0;lost=false;volume();});
+addEventListener("contextmenu",e=>e.preventDefault());
+addEventListener("resize",()=>{ if(innerWidth!==m.width) cancel(); resize(); });
+addEventListener("blur",()=>sleep(true));
+addEventListener("focus",()=>sleep(false));
+addEventListener("pageshow",()=>sleep(false));
+addEventListener("pagehide",e=>{
+  sleep(true);
+  if(!e.persisted) { maker?.terminate(); sound.close(); }
+});
+document.addEventListener("visibilitychange",()=>sleep(document.hidden));
+canvas.addEventListener("webglcontextlost",e=>{
+  e.preventDefault(); lost=true; ready=false;
+  document.body.classList.remove("awake");
+  cancel(); volume();
+});
+canvas.addEventListener("webglcontextrestored",()=>{
+  lost=false; previous=0;
+  if(waves)compile();
+  volume();
+});
 
 // Play a recorded hand under the live rules. A frame is addressed by
 // tick, including all earlier gestures, reactions and water movement.
 function seek(tick) {
   const reader=replaying;
-  if(!reader || lost) return;
+  if(!reader || lost || !ready) return;
   const {tape}=reader, end=Math.min(tape.ticks,Math.max(0,Math.floor(tick)));
   if(reader.at===-1 || end<s.tick) {
     open(tape.seed,tape.tune); reader.at=0;
@@ -127,22 +172,54 @@ function seek(tick) {
     }
     advance(false);
   }
-  elapsed=s.tick*STEP; signs(); render(m,s);
+  elapsed=s.tick*STEP; signs(); draw();
 }
 
-globalThis.playing = { get s(){return s;},get log(){return log;},get muted(){return muted;},sound };
+globalThis.playing = {
+  get s(){return s;}, get log(){return log;}, get muted(){return muted;},
+  get ready(){return ready;}, performance:display.report, sound,
+};
 globalThis.hitch = {
   tape:()=>({seed:s.seed,tune:GAMES.hitch.tune(globalThis.playing),ticks:s.tick,log:log.slice()}),
-  replay(tape,tick=0) { replaying={tape,at:-1}; seek(tick); },
+  replay(tape,tick=0) { replaying={tape,at:-1,tick}; seek(tick); },
   seek, restart,
 };
 
-resize(); volume(); open(requested);
-if(gl) {
-  render=paint(gl);
-  requestAnimationFrame(frame);
-  if(!muted) (globalThis.requestIdleCallback ?? setTimeout)(prepare);
-} else {
-  result.textContent="WebGL 2 is unavailable\nTry a browser with graphics acceleration.";
-  result.classList.add("show");
+// One worker, one specimen at a time. A browser that blocks module
+// workers gets the same material, spread over several animation frames.
+const nextFrame=()=>new Promise(requestAnimationFrame);
+async function grow(seed,world=false) {
+  try {
+    maker ??= new Worker(new URL("./make.mjs",import.meta.url),{type:"module"});
+    return await new Promise((resolve,reject)=>{
+      maker.onmessage=e=>resolve(e.data);
+      maker.onerror=e=>{e.preventDefault();reject(e);};
+      maker.postMessage({seed,world});
+    });
+  } catch {
+    maker?.terminate(); maker=null;
+    const {make}=await import("./make.mjs");
+    return make(seed,world,nextFrame);
+  }
 }
+async function prefetch() { following=await grow(deal()); }
+function compile() { render=paint(gl,{waves,parallel:gl.getExtension("KHR_parallel_shader_compile")}); }
+
+async function boot() {
+  const fresh=grow(requested,true);
+  await nextFrame();
+  gl=canvas.getContext("webgl2",{alpha:false,antialias:true,depth:true,powerPreference:"low-power"});
+  if(!gl) {
+    result.textContent="WebGL 2 is unavailable\nTry a browser with graphics acceleration.";
+    result.classList.add("show"); maker?.terminate();
+    return;
+  }
+  model=await fresh; waves=model.waves;
+  sound.load(model.samples);
+  if(!lost)compile();
+  requestAnimationFrame(frame);
+  prefetch();
+}
+
+open(requested); resize(); volume();
+boot();
