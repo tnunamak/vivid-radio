@@ -38,13 +38,13 @@ void main() {
     float around=b*TAU+sweep.z*.059;
     if(future) {
       float lane=mod(id,3.);
-      float radius=.069+(.19+.055*c)*(1.-at)+.019*sin(t*3.+b*4.);
+      float radius=.042+(.47+.071*c)*sq(1.-at)+.019*sin(t*3.+b*4.);
       float phase=lane*2.09439+t*3.-at*5.+.28*b;
       float scatter=(d-.5)*(.11*at+.027);
       vec3 offset=spoke(weir.w,phase)*(radius*weir.z+scatter);
       p=hub+offset;
-      opacity=heat*(.35+.65*b)*smoothstep(.0,.13,at)*(1.-smoothstep(.52,1.,at));
-      size=.012+.038*pow(c,5.)+.005*d;
+      opacity=heat*(.43+.57*b)*smoothstep(.0,.13,at)*(1.-smoothstep(.52,1.,at));
+      size=.017+.047*pow(c,5.)+.005*d;
       paint=mix(paint,vec3(1.,.89,.55),.28*b);
       if(redSide) paint=vec3(1.,.097+.29*c,.064);
       flare=.29*heat;
@@ -78,7 +78,7 @@ void main() {
     p=vec3((b-.5)*13.+.15*sin(h*.5+t*.41),h+camera.y,z);
     size=.002+.026*pow(d,7.);
     opacity=(.13+.57*c)*smoothstep(-3.,-1.8,h)*(1.-smoothstep(7.,14.,h));
-    opacity*=1.-smoothstep(life.y-.9,life.y,h);
+    opacity*=(1.-smoothstep(life.y-.9,life.y,h))*heat;
     paint=mix(vec3(.58,.91,1.),vec3(.91,.83,.48),a*.5);
     flare=pow(d,12.)*.86;
   }
@@ -133,16 +133,17 @@ export function streams(gl) {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
     gl.depthMask(false);
     gl.enable(gl.DEPTH_TEST);
-    strip(f.rings, 0, 1, 3, 2180, 0, 0);
-    for (let id = 0; id < 2; id++) {
+    const follow = Math.max(0, 1 - f.end * 1.47);
+    strip(f.rings, 0, 1 - .68 * f.break, 3, 2180, 0, 0);
+    for (let id = 0; id < 2 && follow > 0; id++) {
       const body = f.rings[id], fired = +(f.who === id) * f.pass;
       const intensity = clamp((body.dh - .61) * .61, 0, 1) + .39 * fired;
-      strip(f.past[id], id, intensity * .74, 0, 743, 0, f.spin[id]);
+      strip(f.past[id], id, intensity * .74 * follow, 0, 743, 0, f.spin[id]);
       const pull = f.coming === id ? f.promise : 0;
       const guide = id ? pull * .95 : Math.max(pull, .52 * Math.abs(body.bank));
       if (!f.end && !body.far) strip(f.forecast.line[id], id, guide, 1, 327, 0, f.spin[id]);
     }
-    for (const burst of f.bursts) strip(burst.at, burst.side, burst.power, 2, 930, burst.age, 0);
+    for (const burst of f.bursts) strip(burst.at, burst.side, burst.power * follow, 2, 930, burst.age, 0);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
   };

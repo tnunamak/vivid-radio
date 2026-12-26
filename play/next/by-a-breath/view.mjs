@@ -9,6 +9,9 @@ import { whales } from "./whales.mjs";
 import { school } from "./shoal.mjs";
 import { racetrack } from "./rings.mjs";
 import { streams } from "./streams.mjs";
+import { arrival, burst } from "./arrival.mjs";
+import { kelp } from "./kelp.mjs";
+import { jet } from "./throat.mjs";
 
 export function motion() {
   const past = [[], []], spin = [0, 1.8], bursts = [];
@@ -46,7 +49,7 @@ export function motion() {
     f.spin = spin.map(h => h + (time - s.tick * STEP) * 2.9);
     f.bursts = bursts;
     for (const burst of bursts) burst.age = (s.tick - burst.tick) * STEP + end;
-    return f;
+    return arrival(f, s);
   }
   return { watch, look };
 }
@@ -54,14 +57,17 @@ export function motion() {
 export function ocean(gl) {
   waves(gl);
   const back = backdrop(gl), sky = daylight(gl), pod = whales(gl), shoal = school(gl);
-  const rings = racetrack(gl), trace = streams(gl);
+  const rings = racetrack(gl), trace = streams(gl), finish = burst(gl), forest = kelp(gl), line = jet(gl);
   return (f, s) => {
     back.begin(f.w, f.tall);
-    sky(f);
+    sky(f, s);
+    forest(f, s);
     pod(f, s);
     shoal(f, s);
     back.show(f);
     rings(f, s);
+    line(f);
     trace(f);
+    finish(f);
   };
 }

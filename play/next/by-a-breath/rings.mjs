@@ -5,19 +5,19 @@ const rim = `
 uniform vec4 body;     // x, height, radius, bank
 uniform vec4 motion;   // contraction, displaced lip, bank input, opening
 uniform vec4 bubbles;  // spin, tube radius, incoming, outgoing
-uniform vec4 colour;   // which racer, distant fog, reflection, opacity
+uniform vec4 colour;   // which racer, distant fog, spill, opacity
 uniform vec4 touch;    // angle on the rim, age of touch, force, roll
 const vec3 foam = vec3(.77,1.,.99);
 float distAngle(float a) { return abs(fract(a/TAU+.5)-.5)*TAU; }
 vec3 centre(float q, vec3 radius, vec3 up, float turn) {
   float d = distAngle(q-touch.x);
   float swell = exp(-3.2*touch.y-4.8*abs(d-4.7*touch.y));
-  float shift = touch.z*.102*exp(-4.7*touch.y-3.3*d*d);
+  float shift = touch.z*.157*exp(-4.7*touch.y-2.5*d*d);
   float ripple = sin(4.*q+turn*.46) + .65*cos(7.*q+turn*.32);
   float wave = (.008+.004*motion.y)*ripple + .005*cos(13.*q-turn*.36);
-  float warp = .014*cos(3.*q-turn*.22)+.008*sin(8.*q+turn*.31);
+  float warp = .021*cos(3.*q-turn*.22)+.013*sin(8.*q+turn*.31);
   float steer = -.07*motion.z*cos(q) - .052*motion.w*sin(q);
-  float curl = (.026+.06*bubbles.w)*swell*touch.z;
+  float curl = (.051+.06*bubbles.w)*swell*touch.z;
   return vec3(body.xy,0.) + (body.z + wave - shift + curl)*radius
        + (warp + steer + curl*.71)*up;
 }
@@ -36,11 +36,13 @@ void main() {
   vec3 core = centre(q, radius, up, turn);
   float spin = theta - turn + .52*sin(5.*q-.41*turn);
   float roll = cos(3.*spin+8.*q), lip = cos(2.*spin-6.*q);
-  float thickness = (1. + .075*roll+.084*lip+.087*sin(11.*q+.46*turn)+.072*sin(22.*q+.4*turn));
-  thickness *= 1. + .065*sin(q) + .054*motion.w*sin(q*3.-turn);
-  float slope = .19*sin(3.*spin+8.*q)+.11*sin(2.*spin-6.*q);
+  float thickness = (1. + .101*roll+.10*lip+.103*sin(11.*q+.46*turn)+.091*sin(22.*q+.4*turn));
+  thickness *= 1. + .127*sin(q) + .054*motion.w*sin(q*3.-turn);
+  float slope = .22*sin(3.*spin+8.*q)+.16*sin(2.*spin-6.*q);
   vec3 air = cos(theta)*radius + sin(theta)*up;
   vec3 p = core + bubbles.y*thickness*air;
+  float torn = .52 + .29*cos(19.*q+1.4*spin) + .18*sin(41.*q);
+  p += colour.z * ((.39*torn+.21)*radius + (torn-.28)*up*.61);
   normal = cos(theta+slope)*radius + sin(theta+slope)*up;
   world = p;
   pose = vec4(q,spin,theta,thickness);
@@ -61,7 +63,7 @@ void main() {
   vec3 ax=axis(body.w), radius=spoke(body.w,q);
   vec3 tangent=normalize(cross(radius,ax));
   vec3 detail=texture(ripples,vec2(q*.53,.213*pose.y)).rgb-.5;
-  vec3 n = normalize(normal+detail.r*tangent*.42+detail.g*ax*.33);
+  vec3 n = normalize(normal+detail.r*tangent*.57+detail.g*ax*.43);
   float face=abs(dot(n,V)), fresnel=1.-face;
   if (dot(n,V)<0.) n=-n;
   vec3 refl=reflect(-V,n);
@@ -69,39 +71,58 @@ void main() {
   vec2 uv=gl_FragCoord.xy/screen.xy;
   float patina=texture(ripples,vec2(q*1.3+.017*turn,pose.y*.075)).g-.5;
   vec2 shift = screenNormal * screen.z / screen.xy;
-  vec3 deep=texture(behind,uv+shift*(.10+.1*face+.056*patina)).rgb;
-  vec3 ceiling=texture(behind,.5+(sun.xy+vec2(refl.x,refl.z)*sun.z*.94)*screen.z/screen.xy).rgb;
+  // A thick cylinder of water folds the band of daylight over itself.
+  // Let the water behind it show through between the two caustics.
+  vec3 deep=texture(behind,uv+shift*(.16+.11*face+.13*patina)).rgb;
+  vec2 window = sun.xy + vec2(refl.x,refl.z*.61)*sun.z*1.08;
+  vec3 ceiling=texture(behind,.5+window*screen.z/screen.xy).rgb;
   float sky = refl.y+.062*detail.b;
   float roll = sin(9.*pose.y+6.*q+detail.b*3.5);
-  float edge=smoothstep(.43,.79,fresnel);
-  float vein=1.-smoothstep(.018,.088,abs(face-.74-.05*patina));
-  float shine=1.-smoothstep(.021,.16,abs(face-.46));
-  float reflection=smoothstep(.51,.62,sky);
-  float gleam=1.-smoothstep(.025,.13,abs(sky-.19));
+  float edge=smoothstep(.39,.87,fresnel);
+  float vein=1.-smoothstep(.012,.060,abs(face-.79-.09*patina));
+  float shine=1.-smoothstep(.016,.098,abs(face-.54-.12*patina-.14*detail.b));
+  float reflection=smoothstep(.23,.52,sky);
+  float gleam=1.-smoothstep(.025,.15,abs(sky-.18));
   float streak=smoothstep(.67,.998,roll)*(.34+.62*sat(.7+detail.g));
   float spark=pow(sat(dot(refl,normalize(vec3(.21,.91,-.4)))),39.);
-  vec3 c=mix(deep*.86+vec3(.01,.073,.11),ceiling*1.28,reflection);
-  c=mix(c,mix(vec3(.005,.097,.13),vec3(.32,.87,.96),.29+.26*patina+.33*roll),.38);
-  c+=foam*(edge*.88+shine*.71+vein*.25+.15*streak);
-  c+=vec3(1.,.88,.52)*(gleam*.47+spark*1.43);
-  float caustic=smoothstep(.69,.96,face)*(.54+.3*patina);
-  c=mix(c,deep*1.04+vec3(.035,.14,.19),caustic);
+  vec3 clear=mix(deep*vec3(.71,.86,.97)+vec3(.021,.11,.136),ceiling*1.06,reflection*.81);
+  vec3 prism=mix(vec3(.013,.16,.22),vec3(.48,.92,1.),sat(.54+.46*patina+.38*roll));
+  vec3 c=mix(clear,prism,.28+.22*detail.b);
+  float skyRim=smoothstep(.17,.87,sky+.23*patina);
+  float caustic=smoothstep(.74,.98,face)*(.52+.51*patina);
+  c=mix(c,deep*1.12+vec3(.047,.18,.23),caustic);
+  c+=foam*(edge*(.19+.59*skyRim)+shine*.56+vein*.21+.17*streak);
+  c+=vec3(1.,.89,.61)*(gleam*.56+spark*1.43);
   if(rival) {
-    vec3 scarlet=mix(vec3(.31,.004,.053),vec3(1.,.08,.038),sat(.27+.55*c.g+.14*roll));
-    c=scarlet+vec3(.14,.062,.04)*c;
-    c+=vec3(.95,.21,.036)*(.33*streak+.98*edge+.56*vein+.51*reflection+.77*shine);
-    c+=vec3(1.,.93,.58)*(gleam*.39+spark*1.5+shine*.19);
+    float ember=sat(.19+.66*clear.g+.22*roll+.19*patina);
+    vec3 scarlet=mix(vec3(.29,.009,.076),vec3(1.,.116,.044),ember);
+    vec3 blood=deep*vec3(.67,.22,.28)+scarlet*.95;
+    float under=sat(.11+.36*caustic+.37*edge+.41*skyRim+.13*patina);
+    c=mix(blood,clear,under);
+    c+=vec3(1.,.21,.043)*(.34*streak+.27*edge+.41*vein+.32*reflection+.26*shine);
+    c+=vec3(1.,.87,.61)*(gleam*.59+spark*1.42+shine*.37+.19*edge*skyRim);
   } else {
     float heat=sat(1.-abs(length((world-vec3(red.xy,0.)))-red.z)/.64);
     c+=vec3(.72,.26,.16)*sq(heat)*(.1+.35*edge+.34*reflection);
   }
   float lit=sin(q*2.+turn*.78);
-  float returning=bubbles.z*(.59+.41*lit);
-  c+=mix(vec3(.32,.52,.53),vec3(.71,.32,.065),float(rival))*(returning+.6*bubbles.w);
+  float returning=bubbles.z*(.44+.56*lit);
+  c+=mix(vec3(.21,.36,.39),vec3(.44,.18,.056),float(rival))*(returning+.45*bubbles.w);
+  // Keep a slice of deep water when a body passes over the sun. The
+  // streaks still reflect it, so the bright crest turns with the ring.
+  float broad=smoothstep(.39,.91,deep.g+.18*deep.r);
+  float stripe=smoothstep(.25,.72,face+.14*detail.b+.13*patina);
+  vec3 ink=mix(vec3(.016,.24,.34),vec3(.66,.045,.059),float(rival));
+  c=mix(c,ink,broad*stripe*(.54+.29*roll)*(1.-.87*reflection)*(1.-.65*vein));
+  c=c/(1.+.31*max(vec3(.0),c-.85));
   float alpha=colour.w;
   if (milk) {
-    c=mix(c,vec3(.87,1.,.88),.78);
-    alpha*=sat(.47+.38*patina+.58*cos(q*3.-turn)+.23*roll);
+    float gust=cos(q*3.-turn*.69);
+    float wool=smoothstep(.16,.59,face+.22*patina+.34*detail.b+.09*sin(7.*q+turn));
+    vec3 jade=mix(vec3(.019,.24,.247),vec3(.87,.98,.71),wool);
+    c=mix(c,jade,.52)+(.17+.72*bubbles.z)*vec3(.85,.91,.57)*streak;
+    c+=bubbles.z*vec3(.42,.28,.073)*(.78+.34*roll+.31*gust);
+    alpha*=sat(.54+.41*patina+.45*gust+.39*roll+.27*bubbles.z);
   }
   c=mix(c,vec3(.06,.41,.44),colour.y);
   outColor=vec4(c,alpha);
@@ -130,10 +151,11 @@ void main() {
   float distance = .63 + .75*c+.46*c*c*c;
   float tail = step(.74,b)*lifeTime;
   distance += (.87 + bubbles.w)*tail + (.44+.37*a)*motion.y;
-  float size = .074+.78*pow(d,6.);
+  float size = .063+.77*pow(d,7.)+.21*pow(1.-a,4.)*pow(c,7.);
   float released = tail*tail*(.41+.55*c+.29*bubbles.w);
   vec3 p = core + bubbles.y*distance*(radius*cos(theta)+up*sin(theta));
   p += (c-.5)*.2*released*radius - up*released;
+  p += colour.z * ((.17+.71*b)*radius + (a-.47)*up*1.31);
   vec4 at=project(p);
   float k = bubbles.y * screen.z * camera.w / at.w;
   float pixels = k*size*(.83+.32*sin(q))*(1.-.77*tail);
@@ -173,15 +195,17 @@ export function racetrack(gl) {
   const mesh = grid(gl, around, sections);
   function draw(f, resin, id, r, draw, opacity = 1) {
     const wake = id > 1, heat = wake ? 0 : f.touchAge;
-    const inbound = !wake && f.coming === id ? f.promise : 0;
+    const water = f.forecast.wake;
+    const inbound = wake ? (water?.id === id ? 1 - water.time * .47 : 0)
+      : f.coming === id && !f.end ? f.promise : 0;
     const pulse = !wake && f.who === id ? f.pass : 0;
-    const size = (wake ? .045 : .088) / Math.sqrt(Math.max(r.r, .63));
+    const size = (wake ? .055 + .026 * inbound : .105) / Math.sqrt(Math.max(r.r, .63));
     const spin = wake ? f.time * 3.2 + id : f.spin[id];
     const squash = Math.min(1, Math.max(0, -r.dr - .08));
     resin.four("body", r.x, r.h, r.r, r.a);
     resin.four("motion", squash, pulse, r.bank, r.open * 3);
     resin.four("bubbles", spin, size, inbound, pulse);
-    resin.four("colour", id, wake ? .36 : Math.min(.77, (r.far || 0) * .084), 0, opacity);
+    resin.four("colour", id, wake ? .23 : Math.min(.77, (r.far || 0) * .084), r.spill || 0, opacity);
     resin.four("touch", f.touchAngle, heat, id === 0 ? 1 : 0, 0);
     draw();
   }
@@ -192,22 +216,32 @@ export function racetrack(gl) {
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
-    for (let i = 0; i < 2; i++) draw(f, surface, i, f.rings[i], mesh);
+    for (let i = 0; i < 2; i++) {
+      if (f.rings[i].glass === 1) draw(f, surface, i, f.rings[i], mesh);
+    }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    for (let i = 2; i < s.rings.length; i++) {
+    for (let i = 0; i < 2; i++) {
+      const r = f.rings[i];
+      if (r.glass < 1 && r.glass > .005) draw(f, surface, i, r, mesh, r.glass * r.glass);
+    }
+    const milk = Math.max(0, 1 - f.touch - f.end * 4);
+    for (let i = 2; milk > 0 && i < s.rings.length; i++) {
       const w = s.rings[i], rel = w.h - f.h;
       if (rel > 5.6 || rel < -1.65 || w.h > f.height) continue;
-      const alpha = Math.min(.68, (5.6 - rel) * .3, (rel + 1.65) * .56);
+      const alpha = milk * Math.min(.93, (5.6 - rel) * .46, (rel + 1.65) * .69);
       draw(f, surface, w.id, w, mesh, alpha);
     }
     dots.use(f);
-    for (let i = 0; i < 2; i++) draw(f, dots, i, f.rings[i], () => gl.drawArrays(gl.POINTS, 0, Math.round(1670 * detail)));
-    for (let i = 2; detail > .5 && i < s.rings.length; i++) {
+    for (let i = 0; i < 2; i++) {
+      const r = f.rings[i];
+      if (r.glass > .005) draw(f, dots, i, r, () => gl.drawArrays(gl.POINTS, 0, Math.round(1670 * detail)), r.glass);
+    }
+    for (let i = 2; milk > 0 && detail > .5 && i < s.rings.length; i++) {
       const w = s.rings[i], rel = w.h - f.h;
       if (rel > 5.6 || rel < -1.65 || w.h > f.height) continue;
-      const alpha = Math.min(.81, (5.6 - rel) * .4, (rel + 1.65) * .56);
+      const alpha = milk * Math.min(.91, (5.6 - rel) * .4, (rel + 1.65) * .56);
       draw(f, dots, w.id, w, () => gl.drawArrays(gl.POINTS, 0, Math.round(1030 * detail)), alpha);
     }
     gl.disable(gl.BLEND);
