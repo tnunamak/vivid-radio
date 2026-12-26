@@ -1,4 +1,5 @@
 import { STEP, tenth } from "../../kit/run.mjs";
+import { ladder } from "../../kit/shelf.mjs";
 import { start, step, TO_WIN } from "./rules.mjs";
 import { link, openLink } from "./link.mjs";
 import { painter } from "./paint.mjs";
@@ -18,6 +19,7 @@ if (!gl) {
 }
 let draw, stage, s, log, due, mine = null, then, owed, noticeTimer;
 const sound = soundscape(), pace = meter();
+const rungs = ladder("unfell", { most: LEVELS });
 const dawn = $("#dawn"), beam = $("#first-beam"), star = $("#first-star");
 const mute = $("#mute"), pair = $("#pair");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -63,6 +65,8 @@ function reset(match) {
   sound.halt();
   $("#notice").textContent = "";
   s = match;
+  const level = rungs.anew();
+  s.level = s.pair ? 1 : level;
   log = [];
   due = [];
   mine = then = null;
@@ -72,6 +76,11 @@ function reset(match) {
   pair.title = s.pair ? "New game against Violet" : "New game for two";
   copy.hidden = result.hidden = true;
 }
+// Recording may have changed since the board appeared. Fix the rival
+// at the first touch or tick and keep it for the whole match.
+function settle() {
+  if (!s.tick && !log.length && !s.pair) s.level = rungs.look() ?? s.level;
+}
 function open() {
   const incoming = openLink(location.hash, { show: true });
   const initial = url.searchParams.has("seed") ? Number(url.searchParams.get("seed")) : seed();
@@ -79,8 +88,7 @@ function open() {
   if (location.hash && !incoming) say("This link is incomplete. A new fall has started.");
 }
 function again(keep) {
-  const level = keep || s.pair ? s.level : Math.min(LEVELS, s.level + (s.winner === 0 ? 1 : 0));
-  reset(start(keep ? s.seed : seed(), { level, pair: s.pair }));
+  reset(start(keep ? s.seed : seed(), { pair: s.pair }));
   if (location.hash) history.replaceState(null, "", location.pathname);
 }
 pair.onclick = () => {
@@ -92,7 +100,7 @@ pair.onclick = () => {
     return;
   }
   if (location.hash) history.replaceState(null, "", location.pathname);
-  reset(start(s.phase === "over" ? seed() : s.seed, { level: s.level, pair: !s.pair }));
+  reset(start(s.phase === "over" ? seed() : s.seed, { pair: !s.pair }));
   say(s.pair ? "Two players. Amber pulls left first." : "You play amber. Pull left.");
 };
 
@@ -115,6 +123,7 @@ canvas.addEventListener("pointerdown", e => {
     sound.ready();
     return;
   }
+  settle();
   mine = e.pointerId;
   canvas.setPointerCapture(mine);
   send("d", e);
@@ -183,6 +192,7 @@ $("#send").onclick = async () => {
 };
 
 function finish() {
+  if (!s.pair && s.winner === 0) rungs.reach(s.level + 1);
   mine = null;
   result.querySelector("strong").textContent = s.pair ? (s.winner ? "Violet wins" : "Amber wins") : s.winner ? "Violet wins" : "You win";
   result.querySelector("span").textContent = s.score.join(" – ");
@@ -196,6 +206,7 @@ function frame(now) {
   then = now;
   while (owed >= STEP && s.phase !== "over") {
     owed -= STEP;
+    settle();
     step(s, due);
     sound.tick(s);
     if (s.phase === "over") finish();
