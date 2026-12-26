@@ -243,7 +243,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const light = $("seaDawn") // what the sea comes out of. It stands since the page began (index.html)
   // Said where nothing else stands, and for as long as it is true: a slow phone needs longer than a passing notice lasts.
   const notice = document.createElement("div"); notice.setAttribute("role", "status"); notice.textContent = "Opening the new sea…"
-  notice.style.cssText = "position:fixed;left:0;right:0;top:42%;z-index:3;text-align:center;pointer-events:none;color:var(--sand);font:550 15px/1.4 var(--font);transition:opacity .8s;opacity:0;text-shadow:0 0 3px rgba(0,0,0,.9),0 1px 14px rgba(0,0,0,.9),0 0 34px rgba(0,0,0,.7)"
+  notice.style.cssText = "position:fixed;left:0;right:0;top:31%;z-index:3;text-align:center;pointer-events:none;color:var(--sand);font:550 15px/1.4 var(--font);transition:opacity .8s;opacity:0;text-shadow:0 0 3px rgba(0,0,0,.9),0 1px 14px rgba(0,0,0,.9),0 0 34px rgba(0,0,0,.7)"
   document.body.appendChild(notice); const soon = setTimeout(() => { notice.style.opacity = "1" }, 3500) // most phones never need the words
   await Promise.race([follow() ?? 0, new Promise(done => setTimeout(done, 4000))])
   const heard = Math.round(performance.now())

@@ -100,6 +100,8 @@ test("an interrupted sea picture gives back every render list and the screen", a
 
 test("no part waits for a shader it has not asked for, even on a hidden mesh", async t => {
   t.mock.method(console, "assert", (condition, message) => assert.ok(condition, message))
+  // This page has no origin. A relative shelf URL would retry for minutes.
+  t.mock.method(globalThis, "fetch", async () => Response.json({items: []}))
   const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   globalThis.WebGL2RenderingContext = class WebGL2RenderingContext {}
   globalThis.self = {cancelAnimationFrame(){}}
@@ -116,7 +118,17 @@ test("no part waits for a shader it has not asked for, even on a hidden mesh", a
     if (stepping && object.isMaterial) assert.ok(props.currentProgram, "a part checked an unsubmitted material during a step")
     return props
   }
-  await sea.begin(SILENCE, async () => { if (shown) sea.draw() }, async () => { shown = true; sea.draw() })
+  await sea.begin(SILENCE, async () => { if (shown) sea.draw() }, async () => {
+    shown = true; sea.draw()
+    // The still in the welcome and the first real bell share one lens.
+    // A song-specific pan or zoom here would jump at the dissolve.
+    const {camera, frame: {lead}} = sea
+    const bell = lead.position.clone().applyMatrix4(camera.matrixWorldInverse)
+    assert.ok(Math.hypot(bell.x, bell.y, bell.z + 26.1) < 1e-5)
+    assert.equal(camera.fov, 50)
+    const up = lead.forward.clone().applyQuaternion(camera.quaternion.clone().invert())
+    assert.ok(up.distanceTo(up.clone().set(-.45, .82, .35).normalize()) < 1e-5)
+  })
   let complete = false
   const done = sea.rest(breathe).then(() => { complete = true })
   const picture = async () => {

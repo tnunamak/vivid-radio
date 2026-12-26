@@ -248,7 +248,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     next(plan, history) { if (history) water.history = [...history]; water.heard = heardIn(plan); water.ends = frame.t + plan.length / 60; water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})); if (doors) water.beats = beatsFrom(plan).map(t => t + frame.t) }, // call before the first step of the next song: the world goes on, only the releases are new
     step(music = SILENCE) { try { for (const _ of stepping(music)); } catch (error) { failed(error) } },
     /** The first step and all that the first picture needs, in small pieces. For openSea only. */
-    async begin(music, breathe, show, say) { for (const small of stepping(music)) await breathe(small); await this.ready(breathe, show, say) },
+    async begin(music, breathe, show, say) { frame.greeting = !!show; for (const small of stepping(music)) await breathe(small); await this.ready(breathe, show, say) },
     // A patient sea needs this between its first step and its first picture: the shaders are handed to the card one thing at a time.
     // With `show` the page need not wait for all of it. First come the light and the lead, `show` is called, and from then on the page may
     // step and draw between any two pieces. What is in sight joins when its shader stands, nearest first and still hidden in the light,

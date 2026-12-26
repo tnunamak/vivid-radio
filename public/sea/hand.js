@@ -59,6 +59,18 @@ export function create({camera, water}) {
       dir.divideScalar(d); const far = clamp(d * Math.exp(hand.wide * room * (1 - plunge)), Math.min(d, NEAR), Math.max(d, FAR)), ride = far > d ? Math.max(d, his.at(P, dir, far, dt)) : far
       if (!hand.taken && k > 0) k = Math.max(0, k - dt / HOME)
       if (!hand.taken && k === 0) camera.position.copy(P).addScaledVector(dir, ride)
+      // The swimmer on the welcome is this pose at a 50 degree field of
+      // view, before the song takes the lens. Hold through the dissolve.
+      // Like a turn by hand, this leaves the director's flight intact.
+      if (frame.greeting) {
+        const weight = 1 - smooth((frame.t - .45) / 2)
+        if (!weight || hand.taken) frame.greeting = false
+        else {
+          camera.position.lerp(to.set(0, 0, 26.1).applyQuaternion(camera.quaternion).add(P), weight)
+          turn.setFromUnitVectors(frame.lead.forward, to.set(-.45, .82, .35).normalize().applyQuaternion(camera.quaternion))
+          frame.lead.forward.applyQuaternion(turn.slerp(none.identity(), 1 - weight))
+        }
+      }
       if (hand.taken) {
         const from = started ? shown : {p: camera.position, q: camera.quaternion}; angles.setFromQuaternion(from.q, "YXZ")
         if (hand.from(angles.y, angles.x)) { own.roll = angles.z; own.at.copy(P); own.v.copy(frame.lead.velocity); own.rel.subVectors(P, from.p); own.far = Math.max(NEAR, own.rel.length()); own.rel.normalize().applyQuaternion(turn.copy(from.q).invert()); own.zoom = hand.wide; hers.from(own.far) }

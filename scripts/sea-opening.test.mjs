@@ -125,8 +125,13 @@ test("neither the player nor its worker requests the usual world until the new s
     await page.waitForFunction(() => window.recover && navigator.serviceWorker.controller)
     // The rendering stub never makes a picture. The first swimmer must
     // already be on screen, even if the card never answers.
-    const swimmer = page.locator("#seaDawn svg")
+    const swimmer = page.locator("#seaDawn img")
+    await swimmer.evaluate(s => s.decode())
     assert.ok(await swimmer.isVisible())
+    const form = await swimmer.boundingBox(), sea = await page.locator("#abyss").boundingBox()
+    assert.ok(Math.abs(form.x + form.width / 2 - sea.x - sea.width / 2) < 1)
+    assert.ok(Math.abs(form.y + form.height / 4 - sea.y - sea.height / 2) < 1)
+    assert.ok(Math.abs(form.height / sea.height - .4) < .02)
     assert.ok(await swimmer.evaluate(s => s.getAnimations({subtree:true}).length > 0))
     await page.emulateMedia({reducedMotion: "reduce"})
     assert.equal(await swimmer.evaluate(s => s.getAnimations({subtree:true}).length), 0)
