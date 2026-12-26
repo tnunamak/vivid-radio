@@ -56,39 +56,6 @@ export function createPictureQueue() {
   }
 }
 
-/** Is this device keeping up, and how large a picture does it bear? Pictures are counted against the clock, so a device that hangs is noticed
- * as soon as a slow one. Another size costs one picture, so it is tried: a smaller one stays only if the card gains by it, a larger one only
- * if the card does not notice. Many phones are slow for other reasons than the number of dots, and a coarse picture would be given for nothing.
- * What did not help is left alone for a while, longer each time. */
-export function createPace({scale = 1, least = .3, soft = .5, settle = 3000, window = 2500, smooth = 15, slow = 70, hopeless = 160, rest = 8000} = {}) {
-  let wait = settle, time = 0, drawing = 0, count = 0, samples = 0, mean = 0, bad = 0, idle = 0, pause = rest, way = -1, from = null, last = 0
-  const size = x => Math.min(1, Math.max(least, x)), go = (to, card) => { if (to === scale) return ""; from = {scale, card}; scale = to; wait = 500; return "size" }
-  return {
-    /** @param {number} ms since the picture before @param {number|null} cardMs a new card measurement, if any @returns {"" | "size" | "hopeless"} size: draw at `scale` from now on */
-    picture(ms, cardMs) {
-      if (wait > 0) { wait -= Math.max(ms, 1); return "" }
-      time += ms; count++; if (cardMs !== null && Number.isFinite(cardMs) && cardMs > 0) { drawing += cardMs; samples++ }
-      if (time < window) return ""
-      const measured = samples > 0, card = measured ? last = drawing / samples : last, passed = time; mean = time / count; bad = mean > hopeless ? bad + 1 : 0; time = drawing = count = samples = 0
-      if (bad > (card > slow ? 5 : 2)) return "hopeless"
-      if (!measured) return ""
-      if (from) { // the size on trial
-        const was = from, kept = scale < was.scale ? card < was.card * .92 : card <= Math.max(smooth, was.card * 1.03); from = null
-        if (!kept) { way = scale < was.scale ? 1 : -1; scale = was.scale; idle = pause; pause = Math.min(pause * 2, 12e4); wait = 500; return "size" }
-        pause = rest; if (scale > was.scale && card < smooth * .8) idle = 0 // there is more to have
-      }
-      if ((idle -= passed) > 0) return ""
-      if (card > slow && way < 0 && scale > least) return go(size(scale * .6), card)
-      if (card <= smooth) return card < smooth * .8 ? go(size(scale * Math.min(2, smooth * .9 / card)), card) : ""
-      if (way < 0 && scale <= soft) way = 1
-      if (way > 0 && scale === 1) way = -1
-      return way < 0 ? go(size(Math.max(soft, scale * .72)), card) : go(size(scale * 1.25), card)
-    },
-    get scale() { return scale }, get trying() { return !!from }, get mean() { return mean }, get card() { return last },
-    rest() { time = drawing = count = samples = 0; wait = settle; if (from) { scale = from.scale; from = null; return true } return false }, // the page was hidden: what was measured says nothing
-  }
-}
-
 /** How the device kept up, so a phone that struggles can be understood without asking its owner. Only numbers about pictures: a new random
  * number for every visit, no name, no song, no words. Kept beside the visits to the phone games (play-records.js). One tap stops it for good. */
 export function createReport({store, post, stoppable = () => true, clock = () => performance.now(), about = {}, hex = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("")}) {
@@ -99,6 +66,8 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
   say("visit", {where: "sea", ...about})
   return {
     say, get quiet() { return quiet },
+    /** What was counted until now stands for itself: the pictures of an opening are not those of a world that stands. */
+    part() { cut() },
     /** The page has said that it does this. Before that nothing leaves, nor while the way to stop it is out of reach. */
     open() { told = true },
     canvas(preserved) { if (!sawCanvas && typeof preserved === "boolean") { sawCanvas = true; say("canvas", {preserved: Number(preserved)}) } },
@@ -208,7 +177,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   await Promise.race([follow() ?? 0, new Promise(done => setTimeout(done, 4000))])
   const heard = Math.round(performance.now())
   const old = $("abyss"), place = () => audio.currentTime || 0, since = n => rows ? rows.slice(Math.max(0, Math.round(n * HZ))) : []
-  let world = null, canvas = null, offset = 0, frameId = 0, pace = createPace(), building = false, arriving = false, opened = () => {}, since0 = 0, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, cut = false, lost = false
+  let world = null, canvas = null, offset = 0, frameId = 0, building = false, arriving = false, resting = false, restBy = 0 /* a device that is still busy with the rest by then is judged all the same */, opened = () => {}, since0 = 0, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, cut = false, lost = false
   const store = (() => { try { return localStorage } catch { return null } })()
   scale = fits.read(store, Date.now()); let fit = scale, plain = fits.plain(store, Date.now()); weak ||= plain > 0
   const report = createReport({store, about: {wide: innerWidth, high: innerHeight, density: devicePixelRatio || 1, cores: navigator.hardwareConcurrency ?? 0, memory: navigator.deviceMemory ?? 0, weak},
@@ -237,7 +206,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     next.setAttribute("aria-hidden", "true")
     world?.dispose(); world = null // its last picture stays on the page meanwhile, and its memory is free for the next
     const breathe = breather(() => next.getContext("webgl2")), key = id, planned = !!rows, from = place()
-    const made = await openSea({canvas: next, width, height, quality: weak ? "phone" : "strong",
+    const made = await openSea({canvas: next, width, height, scale, quality: weak ? "phone" : "strong",
       seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : seen.read(store), doors: games?.parts}, breathe) // the same song built again opens the same way
     report.say("made", {heard}); const at = place(); made.shift(from - at) // the song went on while the sea was built
     const last = canvas
@@ -252,9 +221,11 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     }
     // The first time, the lead swims as soon as it can, and the world grows round it. Later there is a whole picture to keep until the next.
     arriving = !last; let kept = false
-    try { await made.begin(rows?.[Math.round(at * HZ)] ?? SILENCE, breathe, last ? undefined : present); if (last) await present() }
+    try { await made.begin(rows?.[Math.round(at * HZ)] ?? SILENCE, breathe, last ? undefined : present, last ? undefined : report.say); if (last) await present() }
     catch (error) { if (!kept) made.dispose(); throw error } // it never came onto the page, so nothing else lets it go
-    arriving = false; pace = createPace({scale}); cut = true; since0 = 0; report.say("whole") // cut: the phone may have been turned meanwhile
+    arriving = false; cut = true; since0 = 0; report.part(); report.say("whole") // cut: the phone may have been turned meanwhile
+    resting = !last; restBy = performance.now() + 15000; if (resting) await made.rest(breathe).catch(() => { if (world === made) stop() }); if (world !== made) return
+    resting = false; report.part(); report.say("rest") // what a picture costs says little until then
   }
   function stop() { // the usual world takes over
     if (lost) return
@@ -327,7 +298,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     const gl = world.renderer.getContext()
     settled(gl); if (lost) return
     if (pictured) ticks++
-    const {steps, elapsed} = clock.advance(now)
+    const {steps, elapsed} = clock.advance(now); world.pace.tick(elapsed)
     follow(); controls(now)
     since0 += elapsed; owed ||= steps > 0
     if (steps) {
@@ -345,9 +316,9 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     if (owed && pictures.size < 2 && (!cut || arriving || !pictures.size)) { // two pictures may wait on the card, never three
       const began = performance.now(); if (cut && !arriving) { cut = false; const [w, h] = measure(); if (w !== canvas.width || h !== canvas.height) world.resize(w, h) } world.draw(); doors?.picture(world, canvas); const mark = gl.fenceSync(37143, 0); gl.flush(); const drawn = performance.now()
       settled(gl); if (lost) { if (mark) gl.deleteSync(mark); return } if (!pictures.add(mark, drawn)) { if (mark) gl.deleteSync(mark); stop(); return } ask(gl)
-      if (!arriving) report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, canvas.width * canvas.height, ticks)
+      report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, canvas.width * canvas.height, ticks)
       moving = walked = 0; ticks = 0; pictured = true
-      world.spare(since0); const word = arriving ? "" : pace.picture(since0, sample); sample = null; since0 = 0; owed = false
+      const pace = world.pace, word = world.spare(since0, sample, arriving || resting && began < restBy); sample = null; since0 = 0; owed = false
       if (word === "hopeless") { stop(); return } // it may be slow, but not a slide show
       if (word && !weak && pace.card > 70) { weak = true; plain = Date.now(); scale = 1; fits.keep(store, fit = 1, Date.now(), plain); again(); return } // simpler water, once. That does take a new world
       if (word) { scale = pace.scale; cut = true; report.say("size", {scale: Math.round(scale * 100) / 100}) }
@@ -356,7 +327,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     wake()
   }
   function wake() { if (!frameId && !lost && !building && !document.hidden) frameId = requestAnimationFrame(frame) }
-  document.addEventListener("visibilitychange", () => { if (document.hidden) report.send(); clock.reset(); if (pace.rest()) { scale = pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
+  document.addEventListener("visibilitychange", () => { if (document.hidden) report.send(); clock.reset(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
   addEventListener("jam:world-wake", wake)
   await new Promise(done => setTimeout(done, 60)) // let the notice show
   try { await new Promise((ok, no) => { opened = ok; build().catch(error => world ? stop() : no(error)) }) }
@@ -365,6 +336,6 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   if (light) { light.style.opacity = "0"; setTimeout(() => light.remove(), 1500) }
   if (games) doors = games.createDoors({reduced, wake, setImmersive, visible: () => $("tune")?.style.display === "none"})
   tell(); wake()
-  window.__sea = {get arriving() { return arriving }, get frame() { return world?.frame }, get cues() { return world?.water.cues }, get pictureMs() { return pace.mean }, get memory() { return world && {...world.renderer.info.memory, programs: world.renderer.info.programs.length} }, get heard() { return {id, rows: rows?.length ?? 0, full} }, get size() { return [canvas.width, canvas.height, weak, scale] }}
+  window.__sea = {get arriving() { return arriving }, get frame() { return world?.frame }, get cues() { return world?.water.cues }, get pictureMs() { return world?.pace.mean ?? 0 }, get memory() { return world && {...world.renderer.info.memory, programs: world.renderer.info.programs.length} }, get heard() { return {id, rows: rows?.length ?? 0, full} }, get size() { return [canvas.width, canvas.height, weak, scale] }}
   return {followAudio: follow}
 }

@@ -6,6 +6,14 @@ const VERT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1
 // A ceiling on the light other modules lay over the picture, so many shafts together cannot fog the sea.
 const SOFT = "vec3 soft(vec3 c){return c/(1.+3.5*max(c.r,max(c.g,c.b)));}"
 
+// On a phone the last pass lifts both small pictures against the same depth it uses to grade the colour.
+const CONTACT = "vec3 contactAt(vec2 v,float z,vec3 c){return texture2D(shade,v).rgb;}"
+const SHAFT = `vec3 shaftAt(vec2 v,float z){
+ vec2 size=vec2(textureSize(layer,0)),at=v*size-.5,f=fract(at),base=(floor(at)+.5)/size;
+ vec3 sum=vec3(0.); float total=0.;
+ for(int x=0;x<2;x++) for(int y=0;y<2;y++){vec4 t=texture2D(layer,base+vec2(x,y)/size); float w=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)*(1./(abs(t.a-z)/(z*.04+.03)+1.)+1e-4); sum+=t.rgb*w; total+=w;}
+ return sum/total;}`
+
 export function createPost(renderer, width, height, quality) {
   const phone = quality.name === "phone", half = {type: THREE.HalfFloatType, depthBuffer: false}
   const scene = new THREE.WebGLRenderTarget(width, height, {type: THREE.HalfFloatType, samples: quality.samples})
@@ -53,12 +61,16 @@ ${SOFT}
 vec3 reef(vec3 c){float x=min(c.r,min(c.g,c.b)); c-=x<.08?x-6.25*x*x:.04; float p=max(c.r,max(c.g,c.b)); if(p<1e-5)return c; vec3 r=c/p;
  float hot=max(p-.42,0.)/.56,n=p<.42?p:.42+.56*mix(1.-exp(-hot*.82),hot/(hot+1.3),.55),over=max(p-.9,0.),open=.45*over/(over+3.2);
  return n*mix(r,sqrt(r),open);}
-void main(){vec3 wide=texture2D(glow,v).rgb,c=texture2D(a,v).rgb*texture2D(shade,v).rgb+soft(texture2D(layer,v).rgb)*(1.-.85*uPale);
+${CONTACT}
+${phone ? SHAFT : ""}
+void main(){
+ float d=uLens.x*uLens.y/(uLens.y-texture2D(depth,v).r*(uLens.y-uLens.x));
+ vec3 scene=texture2D(a,v).rgb,wide=texture2D(glow,v).rgb,c=scene*contactAt(v,d,scene)+soft(${phone ? "shaftAt(v,d)" : "texture2D(layer,v).rgb"})*(1.-.85*uPale);
  vec3 near=texture2D(tight,v).rgb; c+=near*uTight*(1.-.70*uPale)+wide*uGlow*(1.-.85*uPale);
  // Lit walls must not bloom, or white turns to milk; what burns far brighter than any wall must, or it is orange paint and no light.
  c+=uPale*(max(near-1.15,0.)*.42+max(wide-.95,0.)*.34);
  // 0 at the lead and nearer, 1 from about nine times as far. Whatever writes no depth counts as far away.
- float d=uLens.x*uLens.y/(uLens.y-texture2D(depth,v).r*(uLens.y-uLens.x)),away=smoothstep(.46,.10,uLens.z/(uLens.z+d))*uApart;
+ float away=smoothstep(.46,.10,uLens.z/(uLens.z+d))*uApart;
  // Who may be loud. 1 on the lead and its arms; 1 on the thing on stage; and how far a colour belongs to a large area of the same colour.
  vec3 P=vec3((v*2.-1.)*uView*d,-d),arm=uTail-uLead; float own=1.-smoothstep(1.3,2.8,distance(P,uLead+arm*clamp(dot(P-uLead,arm)/dot(arm,arm),0.,1.)));
  float star=max(uStaged.x*(1.-smoothstep(1.05,1.45,distance(P,uStage[0].xyz)/uStage[0].w)),uStaged.y*(1.-smoothstep(1.05,1.45,distance(P,uStage[1].xyz)/uStage[1].w))),large=1.-smoothstep(.15,.7,distance(c/max(max(c.r,max(c.g,c.b)),1e-4),wide/max(max(wide.r,max(wide.g,wide.b)),1e-4)));
@@ -90,12 +102,6 @@ void main(){vec3 wide=texture2D(glow,v).rgb,c=texture2D(a,v).rgb*texture2D(shade
  c=clamp(c,0.,1.); c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));
  gl_FragColor=vec4(c,dot(c,vec3(.299,.587,.114)));}`,
   {a: {value: scene.texture}, depth: {value: scene.depthTexture}, uLens: lens, ...seen, glow: {value: null}, tight: {value: null}, layer: {value: null}, shade: {value: null}, ...grade})
-  if (phone) finish.fragmentShader = finish.fragmentShader.replace("void main(){vec3 wide", `vec3 shaftAt(vec2 v){
- float z=uLens.x*uLens.y/(uLens.y-texture2D(depth,v).r*(uLens.y-uLens.x)); vec2 size=vec2(textureSize(layer,0)),at=v*size-.5,f=fract(at),base=(floor(at)+.5)/size;
- vec3 sum=vec3(0.); float total=0.;
- for(int x=0;x<2;x++) for(int y=0;y<2;y++){vec4 t=texture2D(layer,base+vec2(x,y)/size); float w=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)*(1./(abs(t.a-z)/(z*.04+.03)+1.)+1e-4); sum+=t.rgb*w; total+=w;}
- return sum/total;}
-void main(){vec3 wide`).replace("soft(texture2D(layer,v).rgb)", "soft(shaftAt(v))")
   // Samples are averaged before the curve, so an edge between bright and dark is still a stair afterwards. This pass
   // smooths along such edges on the screen colours, then adds the dither.
   const clean = pass(`varying vec2 v; uniform sampler2D a,world; uniform vec2 px; uniform float uSeed,uHole;
@@ -109,7 +115,7 @@ void main(){vec4 m=texture2D(a,v); vec3 c=m.rgb;
   d=clamp(d*small,-6.,6.);
   vec3 A=.5*(texture2D(a,v+d*px*(-1./6.)).rgb+texture2D(a,v+d*px*(1./6.)).rgb),B=A*.5+.25*(texture2D(a,v-d*px*.5).rgb+texture2D(a,v+d*px*.5).rgb);
   float b=dot(B,vec3(.299,.587,.114)); c=b<lo||b>hi?A:B;}
- vec3 g=vec3(gl_FragCoord.xy,uSeed); c+=(vec3(h(g),h(g+57.3),h(g+113.1))+vec3(h(g+171.7),h(g+231.9),h(g+297.1))-1.)/255.; gl_FragColor=vec4(c,mix(1.,clamp(texture2D(world,v).a,0.,1.),uHole));}`, // through a hole in the scene the page behind the picture shows, and what glows here still glows over it
+ vec3 g=vec3(gl_FragCoord.xy,uSeed); c+=(vec3(h(g),h(g+57.3),h(g+113.1))+vec3(h(g+171.7),h(g+231.9),h(g+297.1))-1.)/255.; gl_FragColor=vec4(c,uHole>.5?clamp(texture2D(world,v).a,0.,1.):1.);}`, // through a hole in the scene the page behind the picture shows, and what glows here still glows over it
   {a: {value: toned.texture}, world: {value: scene.texture}, uHole: {value: 0}, px: {value: new THREE.Vector2(1 / width, 1 / height)}, uSeed: {value: 0}})
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true
   const clear = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); clear.needsUpdate = true
@@ -142,8 +148,15 @@ void main(){vec4 m=texture2D(a,v); vec3 c=m.rgb;
     passes: [down, up, finish], last: clean, // for sea.js, which has their shaders built early
     scene, grade, set hole(on) { clean.uniforms.uHole.value = on ? 1 : 0 }, layer: null, shade: null, contact: null, // shade: multipliers, or the little depth picture on phone
     contactLift(glsl, uniforms) {
-      this.contact = {glsl, uniforms}; Object.assign(finish.uniforms, uniforms)
-      finish.fragmentShader = finish.fragmentShader.replace("void main(){vec3 wide", glsl + "\nvoid main(){vec3 wide").replace("texture2D(shade,v).rgb", "contactAt(v)")
+      // A dive looks through a bent window. There the sample can be anywhere in the scene.
+      this.contact = {uniforms: {...uniforms, uContactDepth: {value: scene.depthTexture}, uContactScene: {value: scene.texture}}, glsl: glsl + `
+uniform highp sampler2D uContactDepth; uniform sampler2D uContactScene;
+vec3 contactAt(vec2 v){
+ float raw=texture2D(uContactDepth,v).r,z=uContactLens.z*uContactLens.w/(uContactLens.w-raw*(uContactLens.w-uContactLens.z));
+ return contactAt(v,z,texture2D(uContactScene,v).rgb);
+}`}
+      Object.assign(finish.uniforms, uniforms)
+      finish.fragmentShader = finish.fragmentShader.replace(CONTACT, glsl)
       finish.needsUpdate = true
     },
     draw(frameNumber) {

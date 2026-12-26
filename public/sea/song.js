@@ -10,6 +10,7 @@
 // form on the card (song-form.js). Published: water.song = {x, y, z, radius, ready 0..1, from: a good place for the lens, flying 0..1}.
 import * as THREE from "/vendor/three-160.module.js"
 import {createForms, N, ROWS} from "./song-form.js"
+import {detailScale, level} from "./life-sight.js"
 const {sin, cos, min, max, abs, PI, floor, exp, sqrt, atan2, pow} = Math, hypot = (a, b, c = 0) => sqrt(a * a + b * b + c * c)
 const clamp = (x, a = 0, b = 1) => min(b, max(a, x)), ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }, mix = (a, b, k) => a + (b - a) * k
 const rnd = (i, k) => { const x = sin(i * 127.1 + k * 311.7) * 43758.5453; return x - floor(x) }
@@ -138,17 +139,19 @@ export function create(ctx) {
 
   function draw({camera, lead}) {
     camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); forms.begin(); score.needsUpdate = true
-    const eye = camera.position, cap = phone ? 24 : 42, tower = phone ? 60 : 200
+    const eye = camera.position, cap = phone ? 24 : 42, scale = detailScale(ctx)
     for (let k = 0; k < arches.length; k++) { const a = arches[k]; if (a.grow < .02 && !a.wing || a.gone > .99) continue
       ball.center.set(a.px, a.py + a.crown * .3, a.pz); const far = ball.center.distanceTo(eye); ball.radius = 22 + (a.tower ? 20 : 0) + a.wing * 26; if (far > 215 || far + 40 < give || !lens.intersectsSphere(ball)) continue
-      const near = far < cap, mid = far < cap * 2.2, fade = 1 - a.gone
+      const apparent = scale / max(far, .1), fade = 1 - a.gone
+      a.ribLevel = level(a.ribLevel, apparent, [1 / cap]); a.bloomLevel = level(a.bloomLevel, apparent, [1 / (cap * .6)])
+      const near = a.ribLevel === 0
       for (const x of a.items) { let name = x[0], w = fade
         if (name === "rib") { name = near ? "rib" : "ribFar"; if (a.id % 3) w *= 1 - .72 * a.wing }
         else if (name === "lace") { if (a.set < .3 || far > cap + 14) continue; w *= 1 - ss(cap, cap + 12, far) }
         else if (name === "spire") { if (a.set < .4) continue; name = near ? "spire" : "spireFar"; if (x[4] < 0) w *= 1 - a.wing; else w *= 1 - a.wing * (x[3] > 0 ? 1 : .2); if (w < .02) continue }
         else if (name === "lamp") { if (far > 110) continue; w *= (1 - ss(85, 108, far)) * (1 - a.wing) }
         else if (name === "stair") w *= 1 - a.wing
-        else if (name === "bloom") { if (a.set < .5 || far > cap * 2.6) continue; w *= 1 - ss(cap * 2, cap * 2.6, far); name = far < cap * .6 ? "bloom" : "bloomFar" }
+        else if (name === "bloom") { if (a.set < .5 || far > cap * 2.6) continue; w *= 1 - ss(cap * 2, cap * 2.6, far); name = a.bloomLevel === 0 ? "bloom" : "bloomFar" }
         if (name === "stair" && w < .02) continue; forms.put(name, x[1], x[2], x[3], x[4], x[5], x[6], x[7], w) }
       if (a.wing > .05 && a.miss && k + 1 < arches.length && arches[k + 1].wing > .05) for (const [side, from, to] of a.miss) forms.put("wall", a.i, side, from, to, 3, a.h, .03, a.wing * fade) }
     forms.end()

@@ -291,8 +291,10 @@ export function createAir(renderer, water) {
 // Real caustics: a sheet of water bends a grid of light onto the floor, and light gathers where the grid folds.
 // Drawn once a frame into a small repeating texture whose mean is 1.
 export function createCaustics(renderer, water, size = 512) {
-  const cells = Math.round(size * .44)
-  const target = new THREE.WebGLRenderTarget(size, size, {type: THREE.HalfFloatType, generateMipmaps: true, anisotropy: 4,
+  // The sheet measures one intensity. Every ray and surface reads only red, including the blurred copies.
+  // A device with just half-float colour buffers may only be able to draw to all four channels.
+  const cells = Math.round(size * .44), format = renderer.extensions.has("EXT_color_buffer_float") ? THREE.RedFormat : THREE.RGBAFormat
+  const target = new THREE.WebGLRenderTarget(size, size, {type: THREE.HalfFloatType, format, generateMipmaps: true, anisotropy: 4,
     minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false})
   water.uniforms.uCaustic.value = target.texture
   const mat = new THREE.ShaderMaterial({depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: {uTime: water.uniforms.uTime},
