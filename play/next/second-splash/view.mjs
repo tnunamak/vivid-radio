@@ -5,7 +5,7 @@ import { STEP } from "../../kit/run.mjs";
 import { LIFE } from "./water.mjs";
 import { ocean } from "./sea.mjs";
 import { flier } from "./fish.mjs";
-import { shadow } from "./rules.mjs";
+import { sight } from "./sight.mjs";
 import { fry } from "./fry.mjs";
 import { reflection } from "./reflection.mjs";
 import { spray } from "./spray.mjs";
@@ -21,9 +21,9 @@ export function createView(canvas, params) {
   near.add(...fish.map(b => b.root));
   renderer.autoClear = false;
   const school = fry(), light = reflection(), mist = spray(), trails = slipstreams();
-  const budget = pace();
+  const budget = pace(), guide = sight();
   scene.add(sea.mesh, school.group, light.group, mist.points, trails.mesh);
-  let x, y, redHit;
+  let x, y;
   function size() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -48,7 +48,7 @@ export function createView(canvas, params) {
     measure(ms) { if (budget.measure(ms)) size(); },
     reset(s, coming) {
       x = s.players[0].x; y = s.players[0].y;
-      redHit = undefined;
+      guide.reset();
       sea.reset(s, coming);
       mist.reset(s);
       trails.reset();
@@ -56,9 +56,7 @@ export function createView(canvas, params) {
     },
     tick(s) {
       x += (s.players[0].x - x) * .065; y += (s.players[0].y - y) * .065;
-      // Red commits to a straight flight. A new wave or a change of
-      // school is the only thing that can change that forecast.
-      if (s.events.some(e => e.kind === "leap" || e.kind === "scatter")) redHit = undefined;
+      guide.tick(s);
       fish.forEach((b, i) => b.tick(s.players[i], s.tick));
       mist.tick(s);
       trails.tick(s);
@@ -72,11 +70,8 @@ export function createView(canvas, params) {
       const water = after ? { ...s, tick, waves: s.waves.filter(w => tick - w.tick <= LIFE) } : s;
       sea.draw(water, time, renderer, camera);
       fish.forEach((b, i) => b.draw(s.players[i], s.tick, time, camera, aspect));
-      const red = s.players[1];
-      if (!red || red.wet || s.over) redHit = null;
-      else if (redHit === undefined || s.mode === "versus") redHit = shadow(s, 1).hit;
-      const aim = s.over ? null : shadow(s, 0, redHit);
-      school.draw(s, time, aim?.hit, canvas.height, !!redHit, after);
+      const { aim, claimed } = guide.read(s);
+      school.draw(s, time, aim?.hit, canvas.height, claimed, after);
       mist.draw(s, canvas.height, after);
       trails.draw(s, after);
       if (aim) light.draw(f, aim, time, renderer.getPixelRatio());
