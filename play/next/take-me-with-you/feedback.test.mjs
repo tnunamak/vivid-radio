@@ -3,6 +3,7 @@ import test from "node:test";
 import { aim, paintDiver, pose } from "./divers.mjs";
 import { lens } from "./lens.mjs";
 import { choreography } from "./motion.mjs";
+import { engraving } from "./moon.mjs";
 import { K, start, step } from "./rules.mjs";
 import { parting } from "./signals.mjs";
 
@@ -79,4 +80,36 @@ test("the red scarf stays red when the moon turns a lone diver into a shadow", (
   }
   assert.equal(red(hero), true);
   assert.equal(red(stranger), false);
+});
+
+test("the pair in the moon returns after a solo pass and makes way for a real catch", () => {
+  const s = start(277), [p, b] = s.bodies, group = choreography();
+  group.reset(s);
+  const marks = [], g = { line: noop, disc(x, y) { marks.push({ x, y }); }, tri: noop };
+  const look = () => {
+    marks.length = 0;
+    return engraving(g, s, lens(s, 400, 731), group.dancers[0], 1.83);
+  };
+  assert.equal(look(), 1);
+  assert.equal(marks.length, 6);
+  assert.equal(marks[2].x, marks[5].x);
+  s.bodies.length = 2;
+  s.awake = true; s.tick = 400; s.focus = null;
+  const advance = (n, touch) => {
+    for (let i = 0; i < n; i++) {
+      step(s, i ? [] : touch); group.tick(s);
+    }
+  };
+  assert.equal(look(), 0);
+  Object.assign(p, { x: s.moon, y: K.moon, vx: 0, vy: 0 });
+  advance(55);
+  assert.equal(look(), 1);
+  assert.ok(!s.over);
+  p.y = 15;
+  advance(48);
+  assert.ok(look() > .8);
+  Object.assign(b, { x: p.x, y: p.y + 1, vx: 0, vy: p.vy });
+  advance(1); advance(1, [["d", 222, 444]]);
+  assert.ok(s.grip);
+  assert.equal(look(), 0);
 });

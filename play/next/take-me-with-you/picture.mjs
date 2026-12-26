@@ -10,6 +10,7 @@ import { beckon, crossing, gesture, parting, tell } from "./signals.mjs";
 import { lens, smooth } from "./lens.mjs";
 import { choreography, measure } from "./motion.mjs";
 import { aim, paintDiver, pose, thread } from "./divers.mjs";
+import { engraving } from "./moon.mjs";
 
 export function picture(gl, calm = false) {
   const g = ink(gl), group = choreography();
@@ -56,13 +57,15 @@ export function picture(gl, calm = false) {
     const people = group.dancers.map(m => pose(s, v, m, time)), a = people[0], b = people[s.focus];
     for (const d of people) aim(s, d, d === a ? b : a, d === a ? people[s.other] : null);
     const crowd = 1 - smooth(0, .52, v.bow);
+    const print = engraving(g, s, v, a.m, time);
     for (let i = people.length - 1; i > 0; i--) {
       const d = people[i];
       if (i === s.focus || i === s.other || d.p.x < -116 || d.p.x > w + 116 || d.p.y < -116 || d.p.y > h + 116) continue;
       if (!crowd) continue;
       const space = q => Math.hypot(q.p.x - d.p.x, q.p.y - d.p.y) / (q.k + d.k);
       const clear = smooth(.17, .94, Math.min(space(a), b ? space(b) : 2));
-      g.alpha(crowd * (.19 + clear * (.59 + .22 * d.m.early)));
+      const eclipse = print ? smooth(.86, 1.34, Math.hypot(d.p.x - v.moon.x, d.p.y - v.moon.y) / v.moon.r) : 1;
+      g.alpha(crowd * (1 - print * (1 - eclipse)) * (.19 + clear * (.59 + .22 * d.m.early)));
       paintDiver(g, d, time, !s.awake);
       if (!s.over && !d.dark && d.m.early > .3) beckon(g, a, d, time);
     }

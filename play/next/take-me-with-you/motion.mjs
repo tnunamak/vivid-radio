@@ -1,5 +1,5 @@
 import { clamp, mix, STEP } from "../../kit/run.mjs";
-import { approach, wrap, tucked } from "./rules.mjs";
+import { approach, inMoon, wrap, tucked } from "./rules.mjs";
 import { smooth, turn } from "./lens.mjs";
 
 const length = 13;
@@ -19,7 +19,7 @@ function make(b) {
     b, angle, spin: 0, x, y, lastX: x.slice(), lastY: y.slice(),
     px: b.x, py: b.y, light: b.id <= 1 ? 1 : 0, early: 0,
     folded: pair ? 0 : .4 + .4 * Math.sin(phase * 2), stretch: 0, flare: 0, glide: 0, hit: 0, caught: 0,
-    released: -Infinity, invite: -Infinity, parted: null,
+    released: -Infinity, invite: -Infinity, parted: null, alone: -Infinity, lastAlone: -Infinity,
   };
 }
 
@@ -122,6 +122,12 @@ export function choreography() {
       silk(m, s.tick * STEP);
     }
     const me = dancers[0];
+    if (grip) {
+      me.alone = me.lastAlone = -Infinity;
+    } else if (inMoon(s, player)) {
+      if (me.lastAlone !== s.tick - 1) me.alone = s.tick;
+      me.lastAlone = s.tick;
+    }
     for (const e of s.events) {
       if (e.kind === "release" || e.kind === "catch") {
         // The two wrists remember who opened first. Only a real lift
