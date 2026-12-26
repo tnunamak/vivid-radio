@@ -94,3 +94,69 @@ test("the light names the same moving lip that a held fish meets", () => {
   }
   assert.equal(seen.size, 2);
 });
+
+test("a rival wave can take away a bite, or a prepared fish can ride it through the school", () => {
+  function attempt(wave, stroke) {
+    const s = start(74);
+    delete s.mind;
+    const [f, red] = s.players;
+    s.tick = 156;
+    Object.assign(f, { since: s.tick, launches: 1 });
+    red.a = 1.4;
+    s.grounds[0].a = s.grounds[0].drift = 0;
+    s.gather = { a: -1, tick: 156, side: 1 };
+    if (wave) s.waves.push({ tick: 0, a: -2.78, who: 1 });
+    step(s, press);
+    const warning = shadow(s).face;
+    if (wave) {
+      assert.equal(warning.wave.who, 1);
+      assert.equal(warning.dir, 1);
+      assert.ok(warning.t - s.tick > 50);
+    }
+    const events = [];
+    while (s.tick < 247) {
+      // An eye 416 ms behind can already see the incoming side.
+      const left = s.tick === 207 && stroke !== "still";
+      const right = s.tick === 214 && stroke === "turn";
+      const hand = left || right ? { ...press, x: left ? 111 : 289 } : null;
+      events.push(...step(s, hand));
+    }
+    return { won: s.score[0], events, metres: f.a * R };
+  }
+  const flat = attempt(false, "left"), rolled = attempt(true, "left");
+  assert.equal(flat.won, 1);
+  assert.equal(rolled.won, 0);
+  assert.ok(rolled.metres - flat.metres > 12);
+  assert.deepEqual(rolled.events.filter(e => e.kind === "spill").map(e => [e.from, e.who]), [[1, 0]]);
+  const save = attempt(true, "turn");
+  assert.equal(save.won, 1);
+  assert.ok(save.events.some(e => e.kind === "surf" && e.from === 1));
+  assert.equal(attempt(true, "still").won, 1);
+});
+
+test("a taken landing repels one arrival, a running rider can unseat the holder", () => {
+  function meet(holder, riding = false) {
+    const s = start(6);
+    delete s.mind;
+    s.tick = 128;
+    const a = .5;
+    for (const [i, f] of s.players.entries()) {
+      f.launches = 1;
+      f.a = i === holder ? a : a + .05;
+      f.since = i === holder ? 32 : 129;
+      f.riding = i !== holder && riding;
+      f.coast = f.riding ? -55 : 0;
+    }
+    const first = step(s, press, press).filter(e => e.kind === "bump");
+    assert.equal(first.length, 1);
+    const event = first[0];
+    assert.equal(event.who, riding ? holder : 1 - holder);
+    assert.equal(event.from, riding ? 1 - holder : holder);
+    for (let i = 0; i < 50; i++) assert.ok(!step(s).some(e => e.kind === "bump"));
+    assert.ok(R * Math.abs(wrap(s.players[0].a - s.players[1].a)) > 7);
+  }
+  for (const holder of [0, 1]) {
+    meet(holder);
+    meet(holder, true);
+  }
+});

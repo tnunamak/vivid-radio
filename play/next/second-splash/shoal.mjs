@@ -67,6 +67,15 @@ export function scatter(s, before) {
   let first = Infinity, nearest = Infinity, who = null;
   for (let i = 0; i < s.players.length; i++) {
     const f = s.players[i], part = crossing(f, before, after);
+    // A sideways fish has its fins, not its nose, in the school.
+    // Report a real missed bite only when the two paths intersect.
+    if (f.sweep && part !== Infinity) {
+      if (f.sweep.missed !== after.n) {
+        f.sweep.missed = after.n;
+        s.events.push({ kind: "spill", who: i, from: f.sweep.from, side: f.sweep.side, ...after });
+      }
+      continue;
+    }
     if (part === Infinity || part > first) continue;
     const distance = Math.hypot(f.x - after.x, f.y - after.y);
     if (part < first || distance < nearest) {

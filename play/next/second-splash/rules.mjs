@@ -6,6 +6,7 @@ import { STEP, clamp, random, tenth } from "../../kit/run.mjs";
 import { R, C, LIFE, angle, point, water, wrap } from "./water.mjs";
 import { grounds, shoal, scatter, crossing, migration, swimOn, WIN } from "./shoal.mjs";
 import { mind, rival } from "./rival.mjs";
+import { breakOn, landings, recover } from "./contact.mjs";
 
 export const K = Object.freeze({
   speed: 40, loaded: 41.65, low: 36, high: 72, maxBank: 1.18, reach: 88,
@@ -108,6 +109,7 @@ export function launch(f) {
 
 function depart(s, f, i) {
   const { vx, vy, speed, turn } = launch(f);
+  if (f.sweep) delete f.sweep;
   f.vx = vx; f.vy = vy; f.wet = f.riding = false; f.since = s.tick; f.launches++;
   const wave = { a: f.a, tick: s.tick, who: i };
   s.waves.push(wave);
@@ -131,6 +133,7 @@ function ride(s, f, i) {
   if (t) {
     const skating = f.coast * pull > K.skate;
     f.coast += (pull * glide(f) * K.skate - f.coast) * (f.hand ? skating ? .018 : .074 : .01);
+    if (f.sweep) recover(f, s.tick, pull, glide(f));
     f.a = wrap(f.a + f.coast * STEP / R);
     f.lean *= .982;
     if (f.launches) f.spring = K.low + (f.spring - K.low) * decay;
@@ -142,6 +145,7 @@ function ride(s, f, i) {
   // Fin flat to the beach, going with the rising face. Keep turning
   // with the wall to ride the front. Open the fins to let it run past.
   const along = w.source ? Math.sign(wrap(f.a - w.source.a)) : 0;
+  if (s.league) breakOn(s, f, i, w, along, pull, glide(f));
   const grip = clamp((pull * along - .46) / .5, 0, 1) * clamp(-along * w.slope * 8, 0, 1);
   if (grip) {
     const run = Math.min(C, K.skate + .94 * w.rise + 1.85 * Math.max(0, f.spring - K.speed));
@@ -207,7 +211,7 @@ function move(s, f, i) {
 function incoming(s, body, face = null) {
   if (!body.wet || !body.launches) return null;
   const f = { ...body, hand: body.hand && { ...body.hand } };
-  const sea = { tick: s.tick, waves: s.waves.slice(), events: [], watch: true, face };
+  const sea = { tick: s.tick, league: s.league, waves: s.waves.slice(), events: [], watch: true, face };
   while (f.wet && sea.tick - s.tick < K.settle) {
     sea.tick++;
     ride(sea, f, 0);
@@ -221,6 +225,7 @@ function incoming(s, body, face = null) {
 export function shadow(s, i = 0, rivalHit = null) {
   const body = s.players[i], f = { ...body, hand: body.hand && { ...body.hand } };
   const sea = { seed: s.seed, tick: s.tick, waves: s.waves.slice(), events: [], grounds: s.grounds, gather: s.gather };
+  sea.league = s.league;
   sea.watch = !i && !body.wet;
   const flight = f.launches + (f.wet ? 1 : 0);
   // A finger on the water sees where lifting now would send the fish.
@@ -236,7 +241,7 @@ export function shadow(s, i = 0, rivalHit = null) {
       const after = shoal(sea);
       if (!sea.gather || migration(sea, after).part === 1) {
         sea.gather = null;
-        const part = crossing(f, before, after);
+        const part = f.sweep ? Infinity : crossing(f, before, after);
         if (rivalHit?.tick === sea.tick && rivalHit.part <= part) {
           if (s.score[rivalHit.who ?? (1 - i)] >= WIN - 1) decided = true;
           else swimOn(sea, after);
@@ -280,6 +285,7 @@ export function step(s, hand, other) {
     stroke(f, i === 0 ? hand : hands ? hands[i - 1] : other);
     move(s, f, i);
   }
+  if (s.league) landings(s);
   // The opening lasts until White has held its fins open in flight.
   // A late press can finish opening them on the shore it came down on.
   if (s.opening) {
