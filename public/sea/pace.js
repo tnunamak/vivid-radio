@@ -7,6 +7,9 @@ export function createPace({phone = false, scale = 1, least = .3, soft = .5, set
   // a picture that came on time. Use the gap to judge lateness, and the card to compare two sizes when one is tried.
   const most = phone ? 16 : 48
   let strips = phone ? 4 : 8, good = strips * 2, late = 0
+  // A picture is late when the screen had to show the one before again. Some screens show only 30 or 40 a second, such as a phone that saves its
+  // battery, and there every picture on time comes after more than 24 ms. The page is called at the screen's own beat even while the card is behind.
+  let screen = 1000 / 60; const beats = []
   let wait = settle, time = 0, drawing = 0, count = 0, samples = 0, mean = 0, bad = 0, idle = 0, pause = rest, way = -1, from = null, last = 0
   const size = x => Math.min(1, Math.max(least, x)), go = (to, card) => { if (to === scale) return ""; from = {scale, card}; scale = to; wait = 500; return "size" }
   return {
@@ -23,9 +26,11 @@ export function createPace({phone = false, scale = 1, least = .3, soft = .5, set
     },
     // Until the first view is carved it must make progress even on a slow phone. With no picture due, a full batch.
     strips(opening) { return opening ? Math.max(2, strips) : strips }, batch: most,
+    /** The page was called for a picture, `ms` after the last call, whether it drew one or not. */
+    tick(ms) { if (!(ms > 4)) return; beats.push(ms); if (beats.length === 60) { screen = Math.min(34, beats.sort((a, b) => a - b)[5]); beats.length = 0 } },
     /** @param {number} ms since the picture before @param {number|null} cardMs a new card measurement, if any @returns {"" | "size" | "hopeless"} size: draw at `scale` from now on */
     picture(ms, cardMs, loading = false, opening = loading) {
-      const missed = ms > 24
+      const missed = ms > Math.max(24, 1.45 * screen)
       if (missed) { good = Math.max(opening ? 2 : .1, strips * .75); strips = good * .6 }
       else strips = Math.min(most, strips + (strips < good ? .2 : .02 * strips + .01))
       if (loading) return "" // warm-up and its pauses say nothing about the size to keep

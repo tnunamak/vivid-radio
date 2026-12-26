@@ -150,6 +150,12 @@ test("shadow pictures are reused by age in music steps, even if the display skip
   assert.deepEqual(turns(true, [1, 3, 5, 7, 9, 2]), [3, 1, 1, 1, 3, 3])
   assert.deepEqual(turns(false, [1, 1, 2, 3, 9, 2]), [3, 1, 1, 3, 3, 3])
 })
+test("a screen that shows only thirty or forty pictures a second is not taken for a slow card", () => {
+  const pieces = (beat, gap, seconds, phone = true) => { const pace = createPace({phone}); let sum = 0, owed = 0; for (let t = 0; t < seconds * 1000; t += beat) { pace.tick(beat); if ((owed += beat) < gap - 1) continue; pace.picture(owed, 9); owed = 0; sum += pace.strips(false) } return sum }
+  for (const beat of [1000 / 60, 25, 1000 / 30]) for (const phone of [true, false]) assert.ok(pieces(beat, beat, 20, phone) > 1500, `a fast card carves the far on a screen of ${beat} ms`)
+  for (const beat of [1000 / 120, 1000 / 60, 25, 1000 / 30]) assert.ok(pieces(beat, beat * 2 > 24 ? beat * 2 : beat * 4, 20) < 120, `every second picture missing is late on a screen of ${beat} ms`)
+  const pace = createPace({phone: true}); for (let i = 0; i < 1200; i++) { pace.tick(1000 / 30); assert.equal(pace.picture(1000 / 30, 28), "", "nor is its picture made smaller") } assert.equal(pace.scale, 1)
+})
 test("a rough far picture never mixes the forms of two media", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   const THREE = await import("three"), {createFar} = await import("../public/sea/surface.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
