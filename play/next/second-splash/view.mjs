@@ -12,7 +12,9 @@ import { spray } from "./spray.mjs";
 import { slipstreams } from "./silk.mjs";
 
 export function createView(canvas, params) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  const context = canvas.getContext("webgl2", { antialias: true, alpha: false });
+  if (!context) return null;
+  const renderer = new T.WebGLRenderer({ canvas, context, antialias: true, alpha: false });
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(75, 1, .1, 240);
   const sea = ocean(), fish = [flier(false), flier(true)], kind = params.get("lens");
   const near = new T.Scene();

@@ -1,4 +1,7 @@
 import { STEP, tenth, clamp } from "../../kit/run.mjs";
+import { consentOf } from "../../kit/consent.mjs";
+import { keep } from "../../kit/keep.mjs";
+import { ladder } from "./level.mjs";
 import { oceanSound } from "./sound.mjs";
 import { prepare } from "./voices.mjs";
 import { start, step } from "./rules.mjs";
@@ -31,10 +34,9 @@ const end = document.querySelector("#end"), outputs = [...document.querySelector
 const draw = () => crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
 const mode = params.has("solo") ? "solo" : "rival";
 const fixed = params.has("level") || mode === "solo";
-let nextLevel = clamp(parseInt(params.get("level")) || 1, 1, 3);
-if (!fixed) {
-  try { nextLevel = clamp(parseInt(localStorage.getItem("second-splash:level")) || 1, 1, 3); } catch { /* First visit. */ }
-}
+const levels = fixed ? null : ladder(keep, parent === self ? null : consentOf(keep));
+const preset = { level: clamp(parseInt(params.get("level")) || 1, 1, 3) };
+let entry;
 let upcoming = draw();
 let s, log, due, pointer, anchor, then, debt, tape, finished, readyAt, idle;
 
@@ -53,17 +55,16 @@ function score(catcher) {
   if (s.over) {
     end.querySelector("strong").textContent = (s.winner === 0 ? "You won " : "Red won ") +
       s.score[s.winner] + "–" + s.score[1 - s.winner];
-    if (!tape && !fixed) {
-      // A close loss earns another try against the same opponent.
-      nextLevel = clamp(s.level + (s.winner === 0 ? 1 : s.score[0] < 3 ? -1 : 0), 1, 3);
-      try { localStorage.setItem("second-splash:level", nextLevel); } catch { /* This visit only. */ }
-    }
+    if (!tape) levels?.save(entry, s);
     finished = performance.now();
   }
 }
 
-function reset(seed, recording = null, level = nextLevel) {
+function reset(seed, recording = null, restart = false) {
   sound.reset();
+  const next = levels?.read() ?? preset;
+  const level = restart && entry.stamp === next.stamp ? s.level : next.level;
+  entry = next;
   s = start(seed, recording ?? { mode, level });
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = 0;
@@ -71,11 +72,11 @@ function reset(seed, recording = null, level = nextLevel) {
     upcoming = draw();
     if (upcoming === seed) upcoming ^= 1;
   }
-  view.reset(s, recording || mode === "solo" ? null : upcoming);
+  view?.reset(s, recording || mode === "solo" ? null : upcoming);
   score();
 }
 reset(Number(params.get("seed") ?? draw()) | 0);
-document.querySelector("#restart").onclick = () => reset(s.seed, null, s.level);
+document.querySelector("#restart").onclick = () => reset(s.seed, null, true);
 function enqueue(key, x, y) {
   if (s.over) return;
   log.push([s.tick, key, x, y]);
@@ -92,6 +93,8 @@ function send(key, e) {
 canvas.onpointerdown = e => {
   if (!active || pointer !== null || e.button !== 0) return;
   if (s.over || tape) reset(s.over ? upcoming : s.seed);
+  // The switch on the surrounding page may have changed while we waited.
+  else if (!log.length && levels && entry.stamp !== levels.read().stamp) reset(s.seed);
   sound.ready(); pointer = e.pointerId;
   canvas.setPointerCapture(pointer);
   send("d", e);
@@ -153,7 +156,8 @@ function tick() {
 }
 
 function frame(now) {
-  if (!active) { requestAnimationFrame(frame); return; }
+  requestAnimationFrame(frame);
+  if (!active) return;
   if (!s.over && (tape ? s.tick < tape.ticks : due.length || log.length)) {
     const ms = now - (then ?? now);
     if (!tape) view.measure(ms);
@@ -171,20 +175,26 @@ function frame(now) {
   const time = s.tick * STEP + after + idle * Math.max(0, 1 - s.tick / 96);
   const aim = view.draw(s, time, after);
   if (!tape) sound.fly(s, aim);
-  requestAnimationFrame(frame);
 }
-prepare();
-await view.prepare(s);
-view.draw(s, 0);
-document.body.classList.add("ready");
-requestAnimationFrame(frame);
 
-// The page, the recorder and a local replay all use the same finger.
-globalThis.playing = {
+// The containing page looks for the log on load, while the shaders warm up.
+globalThis.playing = view && {
   get s() { return s; }, get log() { return log; }, sound,
   get muted() { return muted; }, performance: view.performance,
 };
-globalThis.secondSplash = {
+if (!view) {
+  document.body.className = "unavailable";
+  document.body.textContent = "Second Splash needs WebGL 2 to draw the sea.";
+} else {
+  prepare();
+  await view.prepare(s);
+  view.draw(s, 0);
+  document.body.classList.add("ready");
+  requestAnimationFrame(frame);
+}
+
+// The page, the recorder and a local replay all use the same finger.
+globalThis.secondSplash = view && {
   record: () => ({ seed: s.seed, mode: s.mode, level: s.level, ticks: s.tick, log: log.slice() }),
   replay: recording => reset(recording.seed, { ...recording }),
   seek(ticks) {

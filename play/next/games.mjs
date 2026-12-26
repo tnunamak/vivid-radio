@@ -26,7 +26,7 @@ export const GAMES = {
     begin: ({ start, step }, seed, { solo = 0 }) => singly(start(seed, { mode: solo ? "solo" : "rival" }), step),
   },
   secondsplash: {
-    name: "Second Splash", folder: "second-splash", load: () => import("./second-splash/rules.mjs"), tune: ({ s }) => ({ solo: +(s.mode === "solo"), level: s.level }),
+    name: "Second Splash", folder: "second-splash", load: () => import("./second-splash/rules.mjs"), tune: ({ s }) => ({ solo: +(s.mode === "solo"), level: s.level }), says: ({ solo, level }) => solo ? "alone" : "against Red at level " + level,
     begin: ({ start, step }, seed, { solo = 0, level = 1 }) => singly(start(seed, { mode: solo ? "solo" : "rival", level }), step),
   },
   puff: {
