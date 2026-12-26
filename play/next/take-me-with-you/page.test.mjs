@@ -11,15 +11,18 @@ test("a phone without WebGL 2 gets an explanation instead of a motionless moon",
       body: screen, querySelector: key => key === "canvas" ? canvas : {},
       createElement: () => ({}),
     },
-    location: { search: "" }, matchMedia: () => ({ matches: false }), playing: undefined,
+    location: { search: "" }, matchMedia: () => ({ matches: false }),
   };
   for (const [key, value] of Object.entries(globalPage)) {
     const old = Object.getOwnPropertyDescriptor(globalThis, key);
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   }
+  const before = Object.getOwnPropertyDescriptor(globalThis, "playing");
+  t.after(() => before ? Object.defineProperty(globalThis, "playing", before) : delete globalThis.playing);
+  delete globalThis.playing;
   await import("./page.mjs?unsupported");
-  assert.equal(globalThis.playing, undefined);
+  assert.equal("playing" in globalThis, false);
   assert.match(screen.children[0].textContent, /WebGL 2/);
 });
 
@@ -68,20 +71,25 @@ test("a hidden page releases the finger once, ignores further touches and keeps 
   assert.equal(page.playing.s, s);
 });
 
-test("the race names Gold once after the wordless opening, never across restarts", async () => {
+test("even a returning throw leaves the opening wordless, then Gold and the echo take turns", async () => {
   const page = await openPage(new URL("./page.mjs?race", import.meta.url).href);
   page.frame();
-  const line = document.querySelector("#race"), s = page.playing.s;
+  const line = document.querySelector("#race"), echo = document.querySelector("#echo"), s = page.playing.s;
   assert.equal(line.hidden, true);
   page.down(180); page.frame(); page.up(180); page.frame();
+  s.rising = { ...s.bodies[0], at: 20 * 120 };
   s.tick = 14 * 120; page.frame();
   assert.equal(line.hidden, true);
+  assert.equal(echo.hidden, true);
   s.tick = 15 * 120; page.frame();
   assert.equal(line.hidden, false);
+  assert.equal(echo.hidden, true);
   s.tick = 19 * 120; page.frame();
   assert.equal(line.hidden, true);
+  assert.equal(echo.hidden, false);
   page.again();
   assert.equal(line.hidden, true);
+  assert.equal(echo.hidden, true);
 });
 
 test("a touch lift can restart or mute on its own, and a following click cannot do it twice", async () => {

@@ -9,7 +9,8 @@ import { picture } from "./picture.mjs";
 
 const query = new URLSearchParams(location.search), canvas = document.querySelector("canvas");
 const gl = canvas.getContext("webgl2", { alpha: false, depth: false, antialias: true });
-globalThis.playing = gl ? play() : unavailable();
+if (gl) globalThis.playing = play();
+else unavailable();
 
 function unavailable() {
   const line = document.createElement("p");
@@ -154,7 +155,7 @@ function play() {
     // things the stars and the engraved hands have been showing.
     const nameRace = !s.over && s.tick >= 15 * 120 && s.tick < 19 * 120;
     if (race.hidden === nameRace) race.hidden = !nameRace;
-    const visible = !nameRace && !!(returning(s) || s.bodies.at(-1).hand && !s.over);
+    const visible = !s.over && s.tick >= 19 * 120 && !!(returning(s) || s.bodies.at(-1).hand);
     if (echo.hidden === visible) echo.hidden = !visible;
     scene.draw(s, width, height, time, ended, rate.detail);
     if (!firstLight.hidden) firstLight.hidden = true;
