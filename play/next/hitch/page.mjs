@@ -135,6 +135,12 @@ function frame(now) {
 function send(letter,e) {
   const row=[letter,tenth(e.clientX/scale),tenth(e.clientY/scale)];
   log.push([s.tick,...row]); due.push(row);
+  if(!ready && !lost) {
+    const [,,x,y]=log[0];
+    const well=document.querySelector("#well");
+    well.style.setProperty("--dx",clamp((row[1]-x)*scale,-73,73)+"px");
+    well.style.setProperty("--dy",clamp((row[2]-y)*scale,-96,96)+"px");
+  }
 }
 function cancel() {
   if(pointer!==null && !s.over) {
@@ -176,6 +182,10 @@ canvas.addEventListener("pointerdown",e=>{
     if(level && s.newcomer!==(level===1))open(s.seed);
   }
   pointer=e.pointerId; send("d",e);
+  // Take the first press in the input event. A swipe while the
+  // water is loading moves its light too. The hunt waits on this
+  // first pose until the pool can actually be seen.
+  if(!s.tick) { advance(ready); debt-=STEP; }
   if(e.isTrusted) canvas.setPointerCapture(pointer);
 });
 canvas.addEventListener("pointermove",e=>{ if(e.pointerId===pointer && !s.over) send("m",e); });
@@ -228,11 +238,14 @@ function seek(tick) {
 }
 
 globalThis.playing = {
-  get s(){return s;}, get log(){return log;}, get muted(){return muted;},
+  // The shell looks for this handle on load. Only show it a match
+  // after the first picture or an actual first press. In the latter
+  // case it must see the gesture before recording can be switched.
+  get s(){return ready || s.tick ? s : null;}, get log(){return log;}, get muted(){return muted;},
   get ready(){return ready;}, get showing(){return !!example;}, performance:display.report, sound,
 };
 globalThis.hitch = {
-  tape:()=>({seed:s.seed,tune:GAMES.hitch.tune(globalThis.playing),ticks:s.tick,log:log.slice()}),
+  tape:()=>({seed:s.seed,tune:GAMES.hitch.tune({s}),ticks:s.tick,log:log.slice()}),
   replay(tape,tick=0) { introduced=true; example=null; replaying={tape,at:-1,tick}; seek(tick); },
   seek, restart,
 };

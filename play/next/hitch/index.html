@@ -15,7 +15,7 @@
   .awake canvas{opacity:1}
   #well{position:fixed;inset:0;background:radial-gradient(ellipse 70% 41% at 24% 0,#fbffce8c,transparent),linear-gradient(165deg,#40d4c8,#106d8b 49%,#082b4c);overflow:hidden}
   #well::before{content:"";position:absolute;inset:-28%;transform-origin:28% 14%;background:repeating-conic-gradient(from 139deg at 28% 13%,transparent 3deg,#b2ffc21a 5deg,transparent 11deg);animation:tide 3.2s ease-in-out infinite alternate}
-  #well::after{content:"";position:absolute;left:calc(50% - 6px);top:51%;width:12px;height:12px;background:#ffffdf;border-radius:100%;box-shadow:0 0 8px 5px #ffe179,0 0 36px 17px #efb53e98,0 0 81px 38px #eca64144;animation:breathe .85s ease-in-out infinite alternate}
+  #well::after{content:"";position:absolute;left:calc(50% - 6px + var(--dx,0px));top:calc(51% + var(--dy,0px));transition:left .085s ease-out,top .085s ease-out;width:12px;height:12px;background:#ffffdf;border-radius:100%;box-shadow:0 0 8px 5px #ffe179,0 0 36px 17px #efb53e98,0 0 81px 38px #eca64144;animation:breathe .85s ease-in-out infinite alternate}
   .awake #well{display:none}
   @keyframes tide{to{transform:rotate(-6deg)}}
   @keyframes breathe{to{transform:translate(3px,-9px) scale(.71)}}
