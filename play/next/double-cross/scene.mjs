@@ -223,7 +223,7 @@ export function createScene(canvas, paper) {
     const close = clamp(1 - far / N.reach, 0, 1), beat = .5 + .5 * Math.cos(t * (5 + 7 * close));
     if (near) area(h.polygon, 0, 0, 0, 0, .42 + .16 * close + .16 * beat, side, side);
     if (far < 14) return;
-    const show = near ? 1 : .55;
+    const show = near || !side ? 1 : .6; // My own chance is never dim.
     for (let d = 20 + (calm ? 0 : t * 46 % 15); d < far - 9; d += 15) {
       put(ARROW, n.x + dx * d / far, n.y + dy * d / far, 6.5, a, side, show * soft(16, 30, d) * soft(far - 8, far - 20, d), 0);
     }
@@ -275,9 +275,9 @@ export function createScene(canvas, paper) {
     }
     loose();
     const show = soft(.12, .22, age) * (1 - soft(1.0, 1.25, age));
-    // Beside the catch, on the side away from the one who made it.
-    const by = s.needles[e.side], dx = midX - by.x, dy = midY - by.y, far = Math.hypot(dx, dy) || 1;
-    const off = 44 + 12 * soft(.1, .6, age);
+    // Beside the catch, on the far side of the closing point.
+    const dx = midX - e.x, dy = midY - e.y, far = Math.hypot(dx, dy) || 1;
+    const off = 82 + 8 * soft(.1, .6, age);
     const x = clamp(midX + dx / far * off, 44, W - 44), y = clamp(midY + dy / far * off, N.top + 24, N.bottom - 24);
     number(caught, x + 1.2, y + 2, 36, 3, show * .75, true);
     number(caught, x, y, 36, e.side, show, true);
