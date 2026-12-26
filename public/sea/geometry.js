@@ -57,7 +57,7 @@ export function create(ctx) {
       for (const w of things) { w.far = w.at.distanceTo(camera.position); ball.center.copy(w.at); ball.radius = w.part.size + 12; w.seen = w.far < SEEN && lens.intersectsSphere(ball); w.part.object.visible = w.seen || !!water.throwsInto?.(ball.center, ball.radius) }
       openingRoom ??= rooms.seen
       rooms.part.draw(openingRoom); plane.draw()
-      rooms.part.far(rooms.far > 40, rooms.seen)
+      rooms.part.far(rooms.far > 40, rooms.seen, lens)
       if (stairs.part.object.visible) stairs.part.choose(camera, lens)
     },
     dispose() { plane.dispose(); if (clear) water.clear = clear; if (places) water.places = places; for (const t of things) t.part.dispose() },

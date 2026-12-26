@@ -160,6 +160,13 @@ void main(){
   const released = mesh => mesh.layers.mask && mesh.children[0].layers.mask
 
   const centre = new THREE.Vector3(), spin = new THREE.Quaternion(), one = new THREE.Vector3(SIZE, SIZE, SIZE), rest = new THREE.Matrix4(), step4 = new THREE.Matrix4(), inverse = new THREE.Matrix4(), v = new THREE.Vector4(), p3 = new THREE.Vector3()
+  // Stone and petals both start on the unit sphere. The eighth norm of q is
+  // least at four equal magnitudes, so swell cannot exceed r. After any turn,
+  // sqrt(r²-w²)/(EYE-w) is greatest at w=r²/EYE. Leave room for rounding.
+  const r = 1 - BULGE + BULGE * .5 * 4 ** (3 / 8)
+  const bounds = new THREE.Sphere(centre, SIZE * r / sqrt(EYE * EYE - r * r) + .2)
+  const casts = sees => sees(centre, bounds.radius)
+  for (const mesh of [body, farBody, flowers]) mesh.userData.sift = casts
   // One quarter turn after another, each in a plane that holds the fourth direction. Then the pose is the same building again.
   let part = 0, axis = 0, along = 1
   const plane = (m, i, a) => { m.identity(); const e = m.elements, c = cos(a), s = sin(a); e[i * 5] = c; e[15] = c; e[12 + i] = s; e[i * 4 + 3] = -s; return m }
@@ -169,14 +176,20 @@ void main(){
     turnBy(d) { part += d; while (part >= 1) { part -= 1; plane(step4, axis, along * PI / 2); rest.premultiply(step4); axis = (axis + 1) % 3 }
       const s = part * part * (3 - 2 * part); plane(step4, axis, along * mix(part, s, .7) * PI / 2); turn.multiplyMatrices(step4, rest)
       for (let i = 0; i < 8; i++) { const w = turn.elements[(i >> 1) * 4 + 3] * (i & 1 ? -1 : 1); own.uGlow.value[i] = .22 + .78 * ss(.92, -.1, w) } },
-    far(yes, seen = true) {
+    far(yes, seen = true, lens) {
       // The opening releases one wall detail before the other. Until the wanted one may draw, the other stands in.
       if (seen && !released(yes ? farBody : body) && released(yes ? body : farBody)) yes = !yes
-      body.visible = seen && !yes; farBody.visible = seen && yes
-      body.userData.casting = false; farBody.userData.casting = !seen
       // The opening may release the two materials on different pictures. Wait
       // for both their colour and depth passes before showing a room in view.
       const joined = !seen || released(yes ? farBody : body) && released(flowers)
+      // Visibility also decides which shader warms next. Until both passes
+      // join, leave that order alone. Afterwards keep the same wall detail
+      // for the light even when the lens can skip both passes.
+      const visible = !joined || !lens || lens.intersectsSphere(bounds)
+      body.visible = visible && seen && !yes; farBody.visible = visible && seen && yes; flowers.visible = visible
+      body.userData.casting = !visible && seen && !yes
+      farBody.userData.casting = !seen || !visible && yes
+      flowers.userData.casting = !flowers.visible
       shape.setDrawRange(0, joined ? shape.index?.count ?? 0 : 0)
       farShape.setDrawRange(0, joined ? farShape.index?.count ?? 0 : 0)
       petalShape.setDrawRange(0, joined && shape.index ? Infinity : 0)
