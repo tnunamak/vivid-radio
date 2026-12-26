@@ -50,7 +50,7 @@ export function create(ctx) {
 
   function begin(g, s, L) {
     const {d, got} = g.dish, side_ = hash(g.n, seed, 1) < .5 ? -1 : 1; g.d = d; g.home = g.o.home ?? d.lives.home; g.size = d.size; g.wide = got.reach * d.size + got.company.reach; g.side = g.o.side ?? side_; g.stay = g.o.stay ?? d.lives.stay; g.high = g.wantHigh = (hash(g.n, seed, 2) - .35) * .36; g.yaw = hash(g.n, seed, 3) * TAU; g.cover = g.seconds = g.waited = 0
-    { const f = shelf.marks.find(x => x.id === g.id)?.mark.full; g.fills = Array.isArray(f) && f.length === 14 && f.every(x => x >= 0 && x <= 1 && typeof x === "number") ? [0, 7].map(i => f.slice(i, i + 7).reduce((a, x) => a + x, 0) / 7) : [.2, .2] } // of its own square, quiet and loud
+    { const f = shelf.marks.find(x => x.id === g.id)?.mark.full; g.fills = Array.isArray(f) && f.length === 14 && f.every(x => Number.isFinite(x) && x >= 0 && x <= 1) ? [0, 7].map(i => f.slice(i, i + 7).reduce((a, x) => a + x, 0) / 7) : [.2, .2] } // of its own square, quiet and loud
     g.worth = 0; for (let i = 0; i < got.company.n; i++) g.worth += got.company.ways[i * 6 + 3] ** 2 // as many whole ones as the company comes to, for a small one covers little
     g.near = g.wantNear = best(g); g.grow = clamp(camera.position.distanceTo(L) / 8, 1, 2)
     if (g.home === "stand") { const p = ahead(g, g.wide, L); if (!p) return false; g.pos.copy(p) } else if (g.home === "pass") g.pos.copy(way(g, L, 0)); else g.pos.copy(L)
