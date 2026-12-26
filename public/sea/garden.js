@@ -43,6 +43,7 @@ const KINDS = {
   sapling: {size: [.8, 1.9], room: .34, reach: 80, bend: .02, wiggle: .002, skin: ROCK, grain: 2.6, rough: .5, dots: 0, near: 9, far: 24, known: 1, upright: 1},
 }
 const NAMES = Object.keys(KINDS)
+const KEEP_RISE = .25 // the most a world can put back in one second when it returns from the hush
 // One world, one growth: a chief kind and a lesser one, how much ground they take, and what the ground between them is.
 const CORAL = 0, MOSS = 1, MINERAL = 2, LICHEN = 3, WOVEN = 4, TILLED = 5
 const GROWTHS = {
@@ -257,11 +258,75 @@ void main(){
     const kind = KINDS[name], material = new THREE.ShaderMaterial({side: THREE.DoubleSide, vertexShader: plantVertex, fragmentShader: plantFragment,
       uniforms: {...shared, uBody, uTip, uLamp, uBend: {value: kind.bend}, uWiggle: {value: kind.wiggle}, uReach: {value: kind.reach}, uLayer: {value: kind.skin}, uGrain: {value: kind.grain}, uRough: {value: kind.rough}, uDots: {value: kind.dots}, uLit: {value: kind.lit ?? 0}, uPaper: {value: kind.paper ?? 0}}})
     const looks = [0, 1].flatMap(v => [2, 1, 0].map(q => { const g = buildForm(THREE, FORMS[name], q, v * 3 + i % 3 + 1), mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.renderOrder = 2 - q; object.add(mesh)
-      const look = {g, mesh, room: 0, n: 0, buffer: null}; grow(look, 1024); return look }))
+      const look = {g, mesh, room: 0, n: 0, buffer: null, shadow: null}; grow(look, 1024)
+      if (quality.name === "phone") mesh.userData.shadowForm = plantShadows(look, kind)
+      return look }))
     return {name, kind, material, looks}
   })
   function grow(look, room) { const old = look.buffer?.array, b = new THREE.InstancedInterleavedBuffer(new Float32Array(room * 12), 12); b.setUsage(THREE.DynamicDrawUsage); if (old) b.array.set(old)
-    look.buffer = b; look.room = room; ["iPos", "iTurn", "iMeta"].forEach((k, i) => look.g.setAttribute(k, new THREE.InterleavedBufferAttribute(b, 4, i * 4))) }
+    look.buffer = b; look.room = room; ["iPos", "iTurn", "iMeta"].forEach((k, i) => look.g.setAttribute(k, new THREE.InterleavedBufferAttribute(b, 4, i * 4)))
+    delete look.g._maxInstanceCount // Three r160 keeps the capacity from the first binding
+  }
+
+  function plantShadows(look, kind) {
+    const pos = new THREE.Vector3(), turn = new THREE.Quaternion(), ids = []
+    // At o=1.12 the Bernstein-like pose weights can be negative. Their absolute sum is below 2.08
+    // on the whole allowed interval. Keep that much reach, including the extra sway of the tips.
+    let length = 0
+    for (const name of ["p0", "p1", "position"]) {
+      const p = look.g.attributes[name].array
+      for (let i = 0; i < p.length; i += 3) length = Math.max(length, Math.hypot(p[i], p[i + 1], p[i + 2]))
+    }
+    const reach = 2.08 * length + 1.5 * kind.wiggle + (kind.lit ? .14 : 0)
+    return (original, texel, sees) => {
+      ids.length = 0
+      const data = look.buffer.array, drag = kind.bend * (.79 + 1.02 * Math.abs(shared.uRoll.value)), swell = 1 + drag + .5 * drag * drag
+      let last = -1, centre = 0, form = 0, lit = 0, shown, rose
+      for (let i = 0; i < look.n * 12; i += 12) {
+        const slot = Math.trunc(data[i + 11]), size = data[i + 3], seed = data[i + 9]
+        if (slot !== last) {
+          last = slot; centre = slot * 4; form = (2 * SLOTS + slot) * 4; lit = (4 * SLOTS + slot) * 4
+          shown = sheet[centre + 3]; rose = shown * shown * (3 - 2 * shown)
+          turn.fromArray(sheet, (SLOTS + slot) * 4)
+        }
+        const chance = seed * 13.7 % 1
+        if (shown === 0 || size === 0 || chance < 1 - 1e-4 && sheet[lit + 1] * 1.18 + 1e-4 < chance) continue
+        pos.fromArray(data, i)
+        // Same root as the vertex shader, before adding the plant. Folding preserves its length.
+        const fold = sheet[form + 1], side = Math.hypot(pos.x, pos.z)
+        if (fold >= .001 && side >= .001) {
+          const l = pos.length(), angle = fold * ss(sheet[form] * .1, sheet[form] * .6, l) * ss(-.35, -.02, pos.y / l), c = Math.cos(angle), s = Math.sin(angle)
+          pos.set(pos.x * (c - pos.y / side * s), pos.y * c + side * s, pos.z * (c - pos.y / side * s))
+        }
+        pos.multiplyScalar(rose).applyQuaternion(turn); pos.x += sheet[centre]; pos.y += sheet[centre + 1]; pos.z += sheet[centre + 2]
+        const away = pos.distanceTo(camera.position)
+        if (away > kind.reach + .01) continue
+        const meeting = sheet[form + 2] >= .5, guest = data[i + 8] > 9
+        if (guest && !meeting) continue
+        // The opening spring stays below 1.25, even at its overshoot. The few giant plants use the
+        // same seeded size multiplier as the shader, with a margin for float arithmetic at its edge.
+        const tall = seed * 5.3 % 1
+        const over = !kind.lit && (tall <= 1e-4 || tall >= .8 - 1e-4) ? (kind.paper ? 1.55 : 2.25) : 1
+        const radius = reach * swell * size * shown * (meeting ? 1.25 : 1) * (kind.lit ? 1 : 1.25 * over)
+        if (sees(pos, radius + .02 + texel)) ids.push(i)
+      }
+      if (ids.length === look.n) return original
+      let shadow = look.shadow
+      if (!shadow) {
+        const g = new THREE.InstancedBufferGeometry()
+        g.setIndex(original.index)
+        for (const [key, attr] of Object.entries(original.attributes)) if (!attr.isInterleavedBufferAttribute) g.setAttribute(key, attr)
+        shadow = look.shadow = {g, buffer: null, room: 0}
+      }
+      shadow.g.instanceCount = ids.length
+      if (!ids.length) return shadow.g
+      if (shadow.room < ids.length) grow(shadow, Math.max(128, shadow.room * 2, ids.length))
+      const target = shadow.buffer.array
+      for (let i = 0; i < ids.length; i++) for (let c = 0; c < 12; c++) target[i * 12 + c] = data[ids[i] + c]
+      shadow.buffer.clearUpdateRanges(); shadow.buffer.addUpdateRange(0, ids.length * 12); shadow.buffer.needsUpdate = true
+      return shadow.g
+    }
+  }
 
 
   const crossing = createCrossing(THREE, {shared, glsl: water.glsl, skin: SKIN}), flights = createFlights(THREE, {shared, glsl: water.glsl, skin: SKIN}); object.add(crossing.object, flights.mesh)
@@ -279,8 +344,10 @@ void main(){
     if (w.mesh) { w.coarse = w.mesh.geometry; w.fine = g; return } // both stay: draw() takes the fine one only near by
     const [a, b, c] = w.families.map(i => FAMILIES[i]), [ka, kb] = w.form.mats
     if (spare.length) { const mesh = w.mesh = spare.pop(), u = mesh.material.uniforms; mesh.geometry = g; u.uSlot.value = w.slot; u.uKindA.value = ka; u.uKindB.value = kb; u.uWindows.value = w.form.windows ?? 0; u.uCore.value = w.form.core ?? 0; u.uR.value = w.R; u.uSeed.value = w.seed % 97; u.uGround.value = w.growth.ground
-      for (const [f, n] of [[a, "A"], [b, "B"], [c, "C"]]) { u["uBody" + n].value.set(...f.body); u["uTip" + n].value.set(...f.tip); u["uLamp" + n]?.value.set(...f.light) } object.add(mesh); return }
-    w.mesh = rock(g, w.slot, [a, b, c], ka, kb, w.form, w.R, w.seed, w.growth.ground)
+      for (const [f, n] of [[a, "A"], [b, "B"], [c, "C"]]) { u["uBody" + n].value.set(...f.body); u["uTip" + n].value.set(...f.tip); u["uLamp" + n]?.value.set(...f.light) } object.add(mesh) }
+    else w.mesh = rock(g, w.slot, [a, b, c], ka, kb, w.form, w.R, w.seed, w.growth.ground)
+    // A mesh from the spare pile now casts at the new world, not at its previous home.
+    w.mesh.userData.sift = sees => sees(here.set(...w.at), w.bound + 1.5)
   }
   function rock(g, slot, [a, b, c], ka, kb, form, R, seed, ground) {
     const v = c => ({value: new THREE.Vector3(...c)}), mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({side: THREE.DoubleSide, vertexShader: rockVertex, fragmentShader: rockFragment, uniforms: {...shared, uSlot: {value: slot}, uKindA: {value: ka}, uKindB: {value: kb}, uWindows: {value: form.windows ?? 0}, uCore: {value: form.core ?? 0}, uR: {value: R}, uSeed: {value: seed % 97}, uGround: {value: ground},
@@ -401,8 +468,16 @@ void main(){
       here.set(p.x - w.at[0], p.y - w.at[1], p.z - w.at[2]); const D = here.length(), B = w.bound + 4; if (D - B > kind.reach) continue
       const along = -here.dot(eye); if (D > B && along < D * edge - B * 1.3 && along * edge + Math.sqrt(Math.max(0, D * D - along * along)) * -wide < -B) continue
       q0.set(...w.turn).invert(); here.applyQuaternion(q0); ahead.copy(eye).applyQuaternion(q0); const hx = here.x, hy = here.y, hz = here.z, ax = ahead.x, ay = ahead.y, az = ahead.z, loose = w.form.fold ? w.R * .8 * (1 - w.open) + 2 : 0
+      // A kind is gathered again within NAMES.length ticks. Skip only those that would have zero
+      // scale in the vertex shader for that whole time, even if the song calls them back now.
+      const keepThroughNextGather = (w.keep + KEEP_RISE * NAMES.length / 60) * 1.18 + 1e-4
       for (let part = 0; part < 2; part++) { const a = part ? w.guests?.[i] : w.plants[i]; if (!a) continue
-        for (let e = 0; e < a.length; e += 13) { const dx = a[e] - hx, dy = a[e + 1] - hy, dz = a[e + 2] - hz, d = Math.sqrt(dx * dx + dy * dy + dz * dz), r = a[e + 3] * 2.5 + loose; if (d > kind.reach + loose || d > r + 2 && dx * ax + dy * ay + dz * az < d * edge - r) continue
+        for (let e = 0; e < a.length; e += 13) {
+          if (keepThroughNextGather < 1 - 1e-4) {
+            const chance = Math.fround(a[e + 9]) * 13.7 % 1
+            if (chance > keepThroughNextGather && chance < 1 - 1e-4) continue
+          }
+          const dx = a[e] - hx, dy = a[e + 1] - hy, dz = a[e + 2] - hz, d = Math.sqrt(dx * dx + dy * dy + dz * dz), r = a[e + 3] * 2.5 + loose; if (d > kind.reach + loose || d > r + 2 && dx * ax + dy * ay + dz * az < d * edge - r) continue
           const big = .6 + .4 * a[e + 3] / kind.size[1], l = looks[a[e + 12] * 3 + (d < near * big ? 0 : d < far * big ? 1 : 2)]; if (l.n === l.room) grow(l, l.room * 2)
           const b = l.buffer.array, o = l.n++ * 12; for (let c = 0; c < 12; c++) b[o + c] = a[e + c] } } }
     for (const l of looks) { l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; l.buffer.clearUpdateRanges(); l.buffer.addUpdateRange(0, l.n * 12); l.buffer.needsUpdate = true }
@@ -427,7 +502,7 @@ void main(){
       w.front += Math.min((w.goal - w.front) * Math.min(1, dt * 3.2), dt * .36); w.sprout = clamp01(w.sprout + dt * (born || bursting ? .16 : d < close + 25 ? .03 : 0) * (1 - hold) - dt * .12 * hold * (w.sprout > .4 ? 1 : 0))
       if (dt > 1) { w.goal = w.front = born ? Math.min(cap, .22) : 0; w.sprout = born ? .6 : 0 } // the first picture: a world that has only begun
       // thin out around what the camera is looking at
-      const keep = !stage || w.vast || w.id === stage.id || silent ? 1 : mix(.38, 1, clamp01(stage.crowd * 1.4)) * ss(.15, .3, stage.crowd); w.keep += Math.max(-dt * .5, Math.min(dt * .25, (keep - w.keep) * Math.min(1, dt * 1.5))) // in the rest after a release only the world on stage stays dressed
+      const keep = !stage || w.vast || w.id === stage.id || silent ? 1 : mix(.38, 1, clamp01(stage.crowd * 1.4)) * ss(.15, .3, stage.crowd); w.keep += Math.max(-dt * .5, Math.min(dt * KEEP_RISE, (keep - w.keep) * Math.min(1, dt * 1.5))) // in the rest after a release only the world on stage stays dressed
       // never the lead's own colour close behind it
       const bx = w.at[0] - C.x, by = w.at[1] - C.y, bz = w.at[2] - C.z, D = Math.hypot(bx, by, bz) || 1, behind = Math.acos(Math.max(-1, Math.min(1, (bx * hx + by * hy + bz * hz) / D / hl))) < Math.asin(Math.min(1, w.R * 1.2 / D)) + .12 && D < 100, shy = d < (w.vast ? 30 : 14) || behind ? 1 : 0; w.shy += (shy - w.shy) * Math.min(1, dt * (shy ? .9 : .25))
       // small worlds drift out of the line from the lens to its subject
@@ -453,7 +528,7 @@ void main(){
     const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05
     for (const w of slots) { if (!w?.mesh) continue; here.set(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z); const D = here.length(), B = w.bound + 1.5
       w.mesh.visible = w.shown > 0 && (D < B + 6 || Math.acos(Math.max(-1, Math.min(1, here.dot(eye) / D))) < half + Math.asin(Math.min(1, B / D))); w.mesh.userData.casting = !w.mesh.visible && w.shown > 0 && !!water.throwsInto?.(here.add(p), B)
-      w.mesh.renderOrder = D / 400; w.mesh.userData.sift ??= sees => sees(here.set(...w.at), w.bound + 1.5) // the nearest first, so what it hides is never coloured
+      w.mesh.renderOrder = D / 400 // the nearest first, so what it hides is never coloured
       if (w.fine) { const d = D - w.R, near = w.vast ? 36 : 16; if (d < near) w.mesh.geometry = w.fine; else if (d > near + 4 || w.mesh.geometry !== w.fine) w.mesh.geometry = w.coarse } } }
   let turn = 0, first = true, prepared = false
   const fill = (within = 50) => { waits = false; const p = camera.position; if (p.distanceTo(heldAt) > 6) look(p); if (job) { while (!job.next().done); job = null } while (next(p) < within) while (!job.next().done); job = null; for (const w of slots) if (w && !w.mesh) drop(w) }
@@ -479,6 +554,6 @@ void main(){
       gather(beds[turn++ % beds.length])
     },
     draw() { cull() },
-    dispose() { alone(); for (const w of slots) if (w) drop(w); for (const m of spare) m.material.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) l.g.dispose() } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
+    dispose() { alone(); for (const w of slots) if (w) drop(w); for (const m of spare) m.material.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) { l.shadow?.g.dispose(); l.g.dispose() } } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
   }
 }
