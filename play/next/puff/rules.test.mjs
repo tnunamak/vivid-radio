@@ -57,18 +57,18 @@ test("a crowded pool stays inside its banks and unmixed", () => {
 
 test("two puffs in one step come from the same places, whoever is counted first", () => {
   const make = () => scene([still(180, 400, { breath: true }), still(214, 396, { side: 1, breath: true, vx: -300, vy: 40 })], { pearl: [197, 372] }), a = make(), b = make(); blow(a, [0, 1]); blow(b, [1, 0]);
-  assert.deepEqual([a.pearl, a.fish], [b.pearl, b.fish]); assert.ok(a.fish[0].vx < -50 && a.fish[1].vx > 50, "each is pushed by the other"); assert.ok(a.pearl.vy < 0);
+  assert.deepEqual([a.pearl, a.fish], [b.pearl, b.fish]); assert.ok(a.fish[0].vx < -50 && a.fish[1].vx > 50, "each is pushed by the other"); assert.deepEqual([a.pearl.vx, a.pearl.vy], [0, 0]);
   const c = make(); step(c, [tap, tap]); assert.ok(c.fish.every(f => !f.breath)); assert.equal(c.events.filter(e => e.kind === "puff").length, 2);
 });
 
 test("one breath: a brake stops dead and leaves none; a coast keeps it for the other's throw", () => {
   const s = scene([still(200, 420, { side: 1 }), still(200, 500, { vy: -400, breath: true })], { last: 0 }); step(s, [tap]); assert.equal(Math.hypot(s.fish[1].vx, s.fish[1].vy), 0); assert.equal(breath(s, 0), null); assert.ok(s.pearl.vy === 0, "the pearl is out of reach");
-  const d = scene([still(200, 340, { breath: true }), still(200, 374, { side: 1, vy: -200, breath: true })]), held = copy(d); step(d, [tap]); assert.ok(d.fish[1].vy > 0, "a soft shot is thrown back"); assert.ok(d.pearl.vy < 0, "and the pearl does not stay out of it"); rest(held); assert.ok(breath(held, 0), "nothing is spent by waiting");
-  launch(held, 0, { a: 0, v: N.SOFT }); assert.equal(held.fish.filter(f => f.side === 0 && f.breath).length, 1); assert.equal(newest(held, 0).breath, true);
+  const d = scene([still(200, 340, { breath: true }), still(200, 374, { side: 1, vy: -200, breath: true })]), held = copy(d); step(d, [tap]); assert.ok(d.fish[1].vy > 0, "a soft shot is thrown back"); assert.equal(d.pearl.vy, 0, "a guard can defend without moving the pearl"); rest(held); assert.ok(breath(held, 0), "nothing is spent by waiting");
+  launch(held, 0, { a: 0, v: N.SOFT }); assert.equal(held.fish.filter(f => f.side === 0 && f.breath).length, 2); assert.equal(newest(held, 0).breath, true);
 });
 
 test("a touch means one thing: a puff while a breath is held, else the start of an aim", () => {
-  const s = scene([still(200, 340, { breath: true }), still(200, 600, { side: 1, vy: -200 })]); step(s, [tap]); step(s, [[{ type: "move", x: 200, y: 500 }]]); assert.equal(aimOf(s.fingers[0]), null, "the finger that puffed throws nothing");
+  const s = scene([still(200, 340, { breath: true }), still(200, 395, { side: 1, vy: -200 })]); step(s, [tap]); step(s, [[{ type: "move", x: 200, y: 500 }]]); assert.equal(aimOf(s.fingers[0]), null, "the finger that puffed throws nothing");
   const q = start(4, { opens: 0 }); step(q, [[{ type: "down", x: 100, y: 500 }, { type: "up", x: 104, y: 490 }]]); assert.equal(q.throws, 0, "a short touch throws nothing"); step(q, [[{ type: "down", x: 100, y: 500 }, { type: "move", x: 100, y: 440 }, { type: "cancel", x: 100, y: 440 }]]); assert.equal(q.throws, 0, "a touch the phone took away throws nothing");
   const up = aimOf({ down: true, sx: 100, sy: 500, x: 120, y: 420 }), sling = aimOf({ down: true, sx: 100, sy: 500, x: 80, y: 580 }); assert.deepEqual(up, sling);
 });
@@ -76,4 +76,71 @@ test("a touch means one thing: a puff while a breath is held, else the start of 
 test("the guide, the hand and the house speak of the same water", () => {
   const s = start(5, { opens: 0 }); s.pearl.x = 40; const aim = { a: .3, v: 700 }, end = guide(s, aim).at(-1), to = dragOf(aim); step(s, [[{ type: "down", x: 200, y: 600 }, { type: "up", x: 200 + to.x, y: 600 + to.y }]]); rest(s);
   assert.ok(Math.hypot(s.fish[0].x - end.x, s.fish[0].y - end.y) < 4, "the mark is where it stops in empty water");
+});
+
+test("a puff can dislodge a guard touching the pearl, and a fish can still knock the pearl away", () => {
+  for (const side of [0, 1]) {
+    const s = scene([still(227, 300, { side: 1 - side, breath: true }), still(200, 334, { side, vy: -300, breath: true })], { last: side });
+    const coast = copy(s);
+    blow(s, [side]);
+    assert.equal(rest(s).lead, side);
+    assert.deepEqual([s.pearl.x, s.pearl.y], [200, 300]);
+    assert.ok(rest(coast).pearl.y < 250, "actual contact moves it");
+  }
+});
+
+test("an old miss can bend the next shot without spending the shooter's brake", () => {
+  const s = scene([still(160, 420, { breath: true }), still(200, 410, { vy: -320, breath: true })], { last: 0 });
+  const straight = copy(s);
+  step(s, [[{ type: "down", x: 165, y: 420 }]]);
+  assert.ok(s.fish[1].vx > 100 && s.fish[1].vy < -320);
+  assert.deepEqual(s.fish.map(f => f.breath), [false, true]);
+  assert.equal(s.events.find(e => e.kind === "puff").id, 0);
+  step(straight, [tap]);
+  assert.deepEqual(straight.fish.map(f => f.breath), [true, false]);
+  assert.equal(straight.fish[1].vy, 0);
+});
+
+test("an early drag carries into the next aim, but a premature block can still miss", () => {
+  const s = scene([still(200, 520, { breath: true, vy: -34 }), still(200, 340, { side: 1 })]);
+  step(s, [tap]);
+  rest(s);
+  assert.ok(breath(s, 0));
+  step(s, [[{ type: "up", x: 200, y: 520 }]]);
+  assert.equal(s.throws, 3, "the drag launched the next fish");
+  const early = scene([still(200, 340, { breath: true }), still(200, 430, { side: 1, vy: -400 })]);
+  step(early, [tap]);
+  assert.equal(breath(early, 0), null);
+  assert.ok(early.fish[1].vy < 0, "the attacker is still outside the ring");
+});
+
+test("a rival can reach back to defend with an earlier fish", () => {
+  const s = scene([
+    still(200, 340, { side: 1, breath: true }),
+    still(330, 465, { side: 1, breath: true }),
+    still(200, 610, { vy: -510, breath: true }),
+  ], { last: 0 });
+  const rival = createHouse({ seed: 11, LATE: 0 });
+  for (let i = 0; i < 200 && s.phase === "slide"; i++) step(s, [[], rival(s)]);
+  assert.deepEqual(s.fish.slice(0, 2).map(f => f.breath), [false, true]);
+  assert.equal(s.lead, 1);
+});
+
+test("the guide stops at the first fish, even around a bank, without playing the shot", () => {
+  const s = start(5, { opens: 0 });
+  const aim = { a: .8, v: 770 };
+  const path = guide(s, aim);
+  const rail = path.findIndex(p => p.x === N.RIGHT - N.FISH);
+  assert.ok(rail > 0);
+  const target = path[rail + 12];
+  s.fish.push(still(target.x, target.y, { side: 1 }));
+  s.throws++;
+  const before = copy(s), end = guide(s, aim).at(-1);
+  assert.deepEqual(plain(s), plain(before));
+  assert.deepEqual(end.hit, { x: target.x, y: target.y, r: N.FISH });
+  assert.ok(Math.abs(Math.hypot(end.x - target.x, end.y - target.y) - 2 * N.FISH) < 1e-6);
+  launch(s, 0, aim);
+  let bump;
+  while (s.phase === "slide" && !bump) bump = step(s).events.find(e => e.kind === "bump");
+  assert.ok(Math.hypot(bump.x - (target.x + end.x) / 2, bump.y - (target.y + end.y) / 2) < 1e-6);
 });

@@ -5,7 +5,7 @@ import { big as words, disc, glow, ring, rounded, text } from "../../kit/ink.mjs
 import { createSound } from "../../kit/sound.mjs";
 import { createJuice } from "../../kit/juice.mjs";
 import { noise } from "../../kit/room.mjs";
-import { N, aimOf, breath, guide, measure, note, spot, start, step } from "./rules.mjs";
+import { N, aimOf, breath, guide, measure, note, ready, spot, start, step } from "./rules.mjs";
 import { LEVELS, createHouse } from "./house.mjs";
 import { SKIN, createLook, drawFish, moveLook } from "./fish.mjs";
 const W = 400, H = 760, ask = new URLSearchParams(location.search);
@@ -29,11 +29,11 @@ function wake() {
 createSound().prepare("skin");
 const play = (name, ...a) => juice.sound(name, ...a), from = x => kit?.place((x / W * 2 - 1) * .8);
 
-// The house grows steadier with every match won, and says so. It stays where it is after a loss.
-const saved = () => { try { return clamp(+(localStorage.getItem("puff:level") ?? 1) || 1, 1, LEVELS.length); } catch { return 1; } };
+// A win brings the next opponent. A loss keeps the same one for a rematch.
+const saved = () => { try { return clamp(Math.trunc(localStorage.getItem("puff:level")) || 1, 1, LEVELS.length); } catch { return 1; } };
 const climb = () => { try { if (!ask.has("level")) localStorage.setItem("puff:level", Math.min(LEVELS.length, level + 1)); } catch { /* A private window forgets. */ } };
 function restart() {
-  const seed = ask.has("seed") && !log?.length ? +ask.get("seed") : Math.random() * 2 ** 31 | 0; s = start(seed); level = ask.has("level") ? clamp(+ask.get("level"), 1, LEVELS.length) : saved(); house = createHouse({ side: 1, seed, level }); log = []; news = []; mine = null; looks = new Map(); wakes = []; blots = []; bubbles = []; ghosts = []; thread = null; notch = 0; path = null; lastMuch = null; seen = {}; hold = 0; ended = 0; swing = 0; waiting = null; juice.clear();
+  const seed = ask.has("seed") && !log?.length ? +ask.get("seed") : Math.random() * 2 ** 31 | 0; s = start(seed); level = ask.has("level") ? clamp(Math.trunc(+ask.get("level")) || 1, 1, LEVELS.length) : saved(); house = createHouse({ side: 1, seed, level }); log = []; news = []; mine = null; looks = new Map(); waiting = null; wakes = []; blots = []; bubbles = []; ghosts = []; thread = null; notch = 0; path = null; lastMuch = null; seen = {}; hold = 0; ended = 0; swing = 0; juice.clear();
 }
 const lookOf = f => { let l = looks.get(f.id); if (!l) looks.set(f.id, l = createLook(f)); return l; };
 // The fish that waits to be thrown is only a picture until it is let go.
@@ -59,7 +59,7 @@ function heard(e) {
     for (let i = 0; i < 9 + p * 10; i++) bubble(e.x + (Math.random() - .5) * 16, e.y + 14, (Math.random() - .5) * 90 - Math.sin(e.a) * 60, 40 + Math.random() * 90 * (1 + p), 1.5 + Math.random() * 3, .5 + Math.random() * .4);
     if (!e.side) { did.throw++; lastMuch = p; }
   } else if (e.kind === "puff") {
-    const l = looks.get(e.id); l.hold = .2; l.bigv += 24; hold = Math.max(hold, .05); from(e.x); play("gulp", 1.1); play("thud", 1.15); juice.shake(e.side ? 4 : 5.5); juice.buzz(24);
+    const l = lookOf(s.fish.find(f => f.id === e.id)); l.hold = .2; l.bigv += 24; hold = Math.max(hold, .05); from(e.x); play("gulp", 1.1); play("thud", 1.15); juice.shake(e.side ? 4 : 5.5); juice.buzz(24);
     blots.push({ x: e.x, y: e.y, side: e.side, t: 0 }); for (let i = 0; i < 34; i++) { const a = i / 34 * TAU + Math.random() * .1, v = 210 + Math.random() * 50; bubble(e.x + Math.cos(a) * 30, e.y + Math.sin(a) * 30, Math.cos(a) * v, Math.sin(a) * v, 2 + Math.random() * 3.5, .35 + Math.random() * .3); }
     if (!e.side) did[e.own ? "brake" : "guard"]++;
     if (!e.own && e.turned) { if (!e.side) juice.say(e.x, e.y - 58, "Swatted!", SKIN[e.side].line, 22); hold = .085; play("snap", 1); }
@@ -105,13 +105,36 @@ function drawThread(m) {
   for (const [color, w] of [["#5b3b0a88", 5], ["#ffe08a", 2.6]]) { g.beginPath(); g.moveTo(p.x, p.y); g.quadraticCurveTo(x - dy / d * sag, y + dx / d * sag, thread.x, thread.y); g.strokeStyle = color; g.lineWidth = w; g.lineCap = "round"; g.stroke(); }
   if (d < 230) { g.save(); g.globalAlpha = .8 * clamp((230 - d) / 60, 0, 1); g.setLineDash([6, 7]); g.lineDashOffset = -t * 6; ring(g, p.x, p.y, d, "#ffe08a", 2.2); g.restore(); }
 }
-function drawAim() {
-  const w = waiting; if (!w) return; const l = looks.get(w.id), f = s.fingers[w.side], aim = aimOf(f), c = SKIN[w.side];
+// The board is at rest throughout an aim. Keep the line until the hand moves.
+function aiming() {
+  if (!waiting) return null;
+  const aim = aimOf(s.fingers[waiting.side]);
+  if (!aim) return null;
+  if (!path || path.id !== waiting.id || path.a !== aim.a || path.v !== aim.v) {
+    path = { ...aim, id: waiting.id, pts: guide(s, aim) };
+  }
+  return path;
+}
+function drawAim(aim) {
+  const w = waiting; if (!w) return; const l = looks.get(w.id), c = SKIN[w.side];
   if (aim) {
-    const pts = guide(s, aim); let run = 0; const near = [pts[0]]; for (let i = 1; i < pts.length && run < 150; i++) { run += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); near.push(pts[i]); }
+    const pts = aim.pts; let run = 0; const near = [pts[0]]; for (let i = 1; i < pts.length && run < 150; i++) { run += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); near.push(pts[i]); }
     dashed(near.slice(2), "#0d3b42", 7, [1, 9 + aim.much * 10], .35); dashed(near.slice(2), "#fff", 4.5, [1, 9 + aim.much * 10], .95);
-    // Where it would come to rest in empty water. A help for the first round only: after that, weight is learnt.
-    if (!w.side && !s.round) { const z = pts.at(-1); g.save(); g.globalAlpha = .55; g.setLineDash([4, 6]); ring(g, z.x, z.y, N.FISH, "#fff", 2); g.restore(); }
+    if (!w.side) {
+      const z = pts.at(-1);
+      dashed(pts.slice(near.length - 1), "#fff", 3, [1, 10], .7);
+      g.save();
+      g.setLineDash([4, 5]);
+      ring(g, z.x, z.y, N.FISH, "#fff", 2);
+      g.restore();
+      if (z.hit) {
+        const h = z.hit, length = N.FISH + h.r;
+        const beyond = d => ({ x: h.x + (h.x - z.x) * d / length, y: h.y + (h.y - z.y) * d / length });
+        const leg = [beyond(h.r + 3), beyond(h.r + 37)];
+        dashed(leg, "#0d3b42", 5, [], .65);
+        dashed(leg, "#fff", 2.5, [], 1);
+      }
+    }
     g.save(); g.lineCap = "round"; g.globalAlpha = .3; g.beginPath(); g.arc(w.x, w.y, 31, Math.PI * .75, Math.PI * 2.25); g.strokeStyle = "#0d3b42"; g.lineWidth = 5; g.stroke(); g.globalAlpha = 1; g.beginPath(); g.arc(w.x, w.y, 31, Math.PI * .75, Math.PI * (.75 + 1.5 * Math.max(.02, aim.much))); g.strokeStyle = c.line; g.stroke();
     if (!w.side && lastMuch !== null) { const a = Math.PI * (.75 + 1.5 * lastMuch); g.beginPath(); g.moveTo(w.x + Math.cos(a) * 27, w.y + Math.sin(a) * 27); g.lineTo(w.x + Math.cos(a) * 36, w.y + Math.sin(a) * 36); g.strokeStyle = "#fff"; g.lineWidth = 3; g.stroke(); } g.restore();
   } else if (!w.side && !did.throw) { const k = t % 1.7 / 1.7, y = w.y - 10 - Math.min(1, k * 1.5) * 95; g.save(); g.globalAlpha = k < .7 ? .8 : Math.max(0, .8 - (k - .7) * 3.2); dashed([{ x: w.x + 44, y: w.y - 10 }, { x: w.x + 44, y }], "#fff", 5, [1, 10], g.globalAlpha); disc(g, w.x + 44, y, 13, "#ffffffcc"); ring(g, w.x + 44, y, 13 + k * 8, "#fff", 2); g.restore(); }
@@ -119,45 +142,94 @@ function drawAim() {
 }
 function drawTop() {
   for (const side of [0, 1]) {
-    const x = side ? W - 14 : 14, d = side ? -1 : 1, c = SKIN[side]; text(g, side ? "House " + level : "You", x, 24, 17, c.line, side ? "right" : "left");
+    const x = side ? W - 14 : 14, d = side ? -1 : 1, c = SKIN[side]; text(g, side ? level + " · " + LEVELS[level - 1].name : "You", x, 24, 17, c.line, side ? "right" : "left");
     for (let i = 0; i < N.ROUNDS; i++) { const px = x + d * ((side ? 84 : 56) + i * 26); disc(g, px, 24, 9.5, "#0006"); if (i < s.score[side]) { disc(g, px, 24, 8, c.line); disc(g, px - 2, 22, 3, "#fff"); } else ring(g, px, 24, 8, "#ffffff44", 1.5); }
     const spare = s.left[side]; for (let i = 0; i < N.EACH; i++) { const px = x + d * (10 + i * 27), on = i < spare; g.save(); g.globalAlpha = on ? 1 : .22; g.translate(px, 55); g.fillStyle = on ? c.body : "#fff"; g.beginPath(); g.ellipse(0, 0, 9, 7.5, 0, 0, TAU); g.fill(); g.beginPath(); g.moveTo(-d * 7, 0); g.lineTo(-d * 14, -5); g.lineTo(-d * 14, 5); g.fill(); disc(g, d * 4, -2, 1.8, "#14202e"); g.restore(); }
   }
 }
 function say() {
-  if (s.phase === "over") return ""; const again = s.last === s.turn; if (s.phase === "aim") return s.turn ? (s.lead < 0 ? "Closest to the pearl wins" : again ? "House is farther. It throws again" : "You lead. House throws") : !did.throw ? "Drag toward the pearl, let go" : again && s.lead === 1 ? "Still farther. Throw again" : "Your throw";
-  if (s.phase === "slide") return !breath(s, 0) ? "" : s.last === 0 ? (did.brake < 2 ? "Tap to puff" : "") : did.guard < 3 ? "Tap when it comes close" : ""; return "";
+  if (s.phase === "over") return "";
+  const again = s.last === s.turn, name = LEVELS[level - 1].name;
+  if (s.phase === "aim") {
+    if (s.turn) {
+      if (s.lead < 0) return "Closest to the pearl wins";
+      return again ? name + " throws again" : "You lead. " + name + " throws";
+    }
+    if (!did.throw) return "Drag toward the pearl, let go";
+    if (again && s.fish.some(f => !f.side && f.breath)) return "Throw again. You kept a puff";
+    return again ? "Still farther. Throw again" : "Your throw";
+  }
+  if (s.phase === "slide") {
+    const latest = breath(s, 0);
+    if (s.fish.some(f => !f.side && f !== latest && ready(s, f))) return "Tap a ringed fish to puff";
+    if (latest && ready(s, latest)) return !s.last ? (did.brake < 2 ? "Tap to stop or shove" : "") : did.guard < 3 ? "Tap when it comes close" : "";
+  }
+  return "";
 }
 function draw() {
   pool ??= water(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(pool, 0, 0); const [jx, jy] = juice.offset(), k = scale * dpr; g.setTransform(k, 0, 0, k, (left + jx * scale) * dpr, (top + jy * scale) * dpr);
   const m = measure(s), over = s.phase === "shown" || s.phase === "over";
   for (const w of wakes) dashed(w.pts, SKIN[w.side].line, 3, [], over ? .5 : .2); for (const b of blots) { g.save(); g.globalAlpha = over ? .6 : .22; g.setLineDash([2, 7]); ring(g, b.x, b.y, N.RING, SKIN[b.side].line, 2.5); g.restore(); }
   for (const b of blots) if (b.t < .3) { const e = 1 - (1 - b.t / .3) ** 3; g.save(); g.globalAlpha = 1 - b.t / .3; ring(g, b.x, b.y, 20 + (N.RING - 20) * e, "#fff", 9 * (1 - b.t / .3) + 1); g.restore(); }
-  // A held breath shows how far it would reach. It wakes when something of the other side is inside.
-  for (const side of [0, 1]) { const f = breath(s, side); if (!f || over || s.phase === "aim" && s.turn === side) continue; const danger = s.phase === "slide" && s.last !== side, q = s.fish.some(o => o.side !== side && (o.vx || o.vy) && Math.hypot(o.x - f.x, o.y - f.y) < N.RING), mineNow = danger || s.last === side && s.phase === "slide"; g.save(); g.globalAlpha = q ? .3 : danger ? .15 : .08; disc(g, f.x, f.y, N.RING, SKIN[side].line); g.globalAlpha = q ? 1 : mineNow ? .75 : .38; ring(g, f.x, f.y, N.RING + (danger ? Math.sin(t * 14) * 1.5 : 0), SKIN[side].line, q ? 4.5 : 2); g.restore(); }
+  // Show which saved breaths cross the planned throw. As the shot arrives,
+  // the full ring lights only while a tap will actually shove a fish.
+  const aim = aiming();
+  if (!over) for (const f of s.fish) {
+    if (!f.breath) continue;
+    const inside = o => o !== f && Math.hypot(o.x - f.x, o.y - f.y) < N.RING;
+    const pass = !s.turn && aim?.pts.some(inside);
+    const close = s.phase === "slide" && s.fish.some(inside);
+    const brake = !f.side && s.phase === "slide" && (f.vx || f.vy) &&
+      ready(s, f) && inside(s.pearl);
+    const active = f === breath(s, f.side) && (s.phase !== "slide" || ready(s, f));
+    const r = active || close || brake || pass || lookOf(f).swell > .15 ? N.RING : 23;
+    g.save();
+    g.globalAlpha = close ? .24 : .08;
+    disc(g, f.x, f.y, r, SKIN[f.side].line);
+    g.globalAlpha = close || pass ? 1 : active && s.phase === "aim" ? .5 : .8;
+    ring(g, f.x, f.y, r, SKIN[f.side].line, close || brake || pass ? 4 : 2);
+    if (brake) ring(g, f.x, f.y, r - 4, "#fff", 2);
+    if (!f.side && (close || pass)) ring(g, f.x, f.y, 21, "#fff", 2.5);
+    g.restore();
+  }
   drawThread(m); for (const o of ghosts) { g.save(); g.globalAlpha = Math.max(0, 1 - o.t / .3); drawFish(g, o.look, o.f, { t }); g.restore(); }
   const arrive = clamp((t - (seen.laid ?? 0)) / .3, 0, 1); drawPearl(s.pearl, .2 + .8 * (1 - (1 - arrive) ** 3) + (arrive < 1 ? Math.sin(arrive * Math.PI) * .5 : 0));
   const slider = s.fish.reduce((a, f) => Math.hypot(f.vx, f.vy) > Math.hypot(a?.vx ?? 0, a?.vy ?? 0) ? f : a, null), order = [...s.fish].sort((a, b) => lookOf(b).big - lookOf(a).big);
   for (const f of order) drawFish(g, lookOf(f), f, { t, look: slider && slider !== f ? slider : s.pearl });
-  drawAim(); for (const b of bubbles) { g.globalAlpha = Math.min(1, (1 - b.t / b.life) * 1.6) * .8; ring(g, b.x, b.y, b.r, "#eafff8", 1.4); } g.globalAlpha = 1; juice.draw(g); drawTop();
+  drawAim(aim); for (const b of bubbles) { g.globalAlpha = Math.min(1, (1 - b.t / b.life) * 1.6) * .8; ring(g, b.x, b.y, b.r, "#eafff8", 1.4); } g.globalAlpha = 1; juice.draw(g); drawTop();
   const line = say(); if (line) { const quick = s.phase === "slide"; text(g, line, W / 2, 729 + 1.5, quick ? 21 : 18, "#0008"); text(g, line, W / 2, 729, quick ? 21 : 18, "#fff"); }
   if (over && (rested += pace) > .3) {
     const f = m.who[1 - m.lead]; if (f) dashed([s.pearl, f], "#fff", 2, [3, 6], .6); const by = Math.abs(m.best[0] - m.best[1]) / (N.FISH * 2), why = !Number.isFinite(by) ? "" : by < .15 ? "by a whisker" : by < .95 ? "by " + Math.round(by * 100) + "% of a fish" : by < 1.1 ? "by a whole fish" : "by " + by.toFixed(1) + " fish", won = m.lead === 0, all = s.phase === "over", y = s.pearl.y > 330 ? 170 : 560;
-    words(g, all ? (won ? "You win" : "House wins") : won ? "Your round" : "House's round", W / 2, y, all ? 50 : 38, SKIN[m.lead].line, 9, "#0d2b33e6"); words(g, why + (all ? "   " + s.score.join(" to ") : ""), W / 2, y + 42, 20, "#fff", 6, "#0d2b33e6"); if (all) words(g, won && level < LEVELS.length ? "Touch to meet House " + (level + 1) : "Touch to play again", W / 2, 722, 19, "#fff", 6, "#0d2b33e6");
+    const name = LEVELS[level - 1].name;
+    words(g, all ? (won ? "You win" : name + " wins") : won ? "Your round" : name + " wins the round", W / 2, y, all ? 50 : 38, SKIN[m.lead].line, 9, "#0d2b33e6"); words(g, why + (all ? "   " + s.score.join(" to ") : ""), W / 2, y + 42, 20, "#fff", 6, "#0d2b33e6"); if (all) words(g, won && level < LEVELS.length ? "Touch to meet " + LEVELS[level].name : "Touch to play again", W / 2, 722, 19, "#fff", 6, "#0d2b33e6");
   }
 }
-// While a shot closes in on my held breath, the moment stretches a little and the fish swells.
-// Only the page's clock slows. The rules count the same steps.
-let calm = 1, closing = 0;
-function lean(dt) {
-  const f = s.phase === "slide" && s.last === 1 ? breath(s, 0) : null; let near = 0;
-  if (f) for (const o of s.fish) if (o.side === 1 && (o.x - f.x) * o.vx + (o.y - f.y) * o.vy < 0) near = Math.max(near, clamp((135 - Math.hypot(o.x - f.x, o.y - f.y)) / 60, 0, 1));
-  closing += (near - closing) * Math.min(1, dt * 16); calm += (1 - .38 * near - calm) * Math.min(1, dt * 18); if (f && looks.has(f.id)) looks.get(f.id).swell = closing; return calm;
+// Stretch only a fast approach with a live choice. At 700 units/s there would otherwise
+// be just two frames between entering a ring and impact. Only the page clock changes.
+function lean() {
+  if (s.phase !== "slide") { for (const l of looks.values()) l.swell = 0; return 1; }
+  let pace = 1;
+  for (const f of s.fish) {
+    if (f.side || !f.breath) continue;
+    let swell = 0;
+    for (const o of [s.pearl, ...s.fish]) {
+      if (o === f) continue;
+      const x = o.x - f.x, y = o.y - f.y, vx = o.vx - f.vx, vy = o.vy - f.vy;
+      const speed = Math.hypot(vx, vy), d = Math.hypot(x, y);
+      if (speed < 115 || d > 115 || x * vx + y * vy >= 0) continue;
+      if (Math.abs(x * vy - y * vx) > N.RING * speed) continue;
+      const near = clamp((115 - d) / 50, 0, 1);
+      swell = Math.max(swell, near);
+      pace = Math.min(pace, 1 - near * (1 - Math.max(.18, 115 / speed)));
+    }
+    looks.get(f.id).swell = swell;
+  }
+  return pace;
 }
 let before = 0, owed = 0;
 function frame(now) {
   requestAnimationFrame(frame); // First, so that one bad picture is only one.
-  let dt = Math.min((now - before) / 1000, 1 / 12); before = now; t += dt; pace = dt; if (hold > 0) { hold -= dt; if (hiss) hiss.out.gain.setTargetAtTime(0, ac.currentTime, .004); for (const l of looks.values()) if (l.hold > 0) l.big = Math.min(1, l.big + dt * 22); } else { owed = Math.min(owed + dt * lean(dt), 1 / 12); while (owed >= STEP) { owed -= STEP; run(STEP); if (hold > 0) { owed = 0; break; } } }
+  let dt = Math.min((now - before) / 1000, 1 / 12); before = now; t += dt; pace = dt; if (hold > 0) { hold -= dt; if (hiss) hiss.out.gain.setTargetAtTime(0, ac.currentTime, .004); for (const l of looks.values()) if (l.hold > 0) l.big = Math.min(1, l.big + dt * 22); } else { owed = Math.min(owed + dt * lean(), 1 / 12); while (owed >= STEP) { owed -= STEP; run(STEP); if (hold > 0) { owed = 0; break; } } }
   for (const b of bubbles) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; const d = Math.exp(-4 * dt); b.vx *= d; b.vy *= d; } bubbles = bubbles.filter(b => b.t < b.life); for (const b of blots) b.t += dt; for (const o of ghosts) o.t += dt; ghosts = ghosts.filter(o => o.t < .3);
   juice.step(dt); draw();
 }

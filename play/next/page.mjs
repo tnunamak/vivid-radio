@@ -9,7 +9,9 @@ const keep = {
   set(name, value) { try { localStorage.setItem("lab:" + name, JSON.stringify(value)); } catch { /* Private windows forget. */ } },
 };
 // Chance decides once which game this phone opens with. What somebody goes to from there is their choice.
-let first = keep.get("first"); if (!ids.includes(first)) keep.set("first", first = ids[chance(ids.length)]);
+// A link may name a game: ?game=puff.
+const asked = new URLSearchParams(location.search).get("game");
+let first = ids.includes(asked) ? asked : keep.get("first"); if (!ids.includes(first)) keep.set("first", first = ids[chance(ids.length)]);
 let frame = null, desk = null, recorder = null, game = null, last = 0;
 const page = () => frame?.contentWindow?.playing;
 
