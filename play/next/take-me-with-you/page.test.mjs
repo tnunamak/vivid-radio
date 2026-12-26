@@ -74,25 +74,20 @@ test("a hidden page releases the finger once, ignores further touches and keeps 
   assert.equal(page.playing.s, s);
 });
 
-test("even a returning throw leaves the opening wordless, then Gold and the echo take turns", async () => {
+test("a returning throw leaves the whole flight wordless, including a long first race", async () => {
   const page = await openPage(new URL("./page.mjs?race", import.meta.url).href);
   page.frame();
-  const line = document.querySelector("#race"), echo = document.querySelector("#echo"), s = page.playing.s;
-  assert.equal(line.hidden, true);
+  const line = document.querySelector("#company"), end = document.querySelector("#arrival"), s = page.playing.s;
   page.down(180); page.frame(); page.up(180); page.frame();
-  s.rising = { ...s.bodies[0], at: 20 * 120 };
-  s.tick = 14 * 120; page.frame();
-  assert.equal(line.hidden, true);
-  assert.equal(echo.hidden, true);
-  s.tick = 15 * 120; page.frame();
-  assert.equal(line.hidden, false);
-  assert.equal(echo.hidden, true);
-  s.tick = 19 * 120; page.frame();
-  assert.equal(line.hidden, true);
-  assert.equal(echo.hidden, false);
+  s.rising = { ...s.bodies[0], rows: [[0, 0, 0], [19, 1, 0]], at: 20 * 120 };
+  for (const seconds of [2, 14, 15, 19, 20, 50]) {
+    s.tick = seconds * 120; page.frame();
+    assert.equal(line.hidden, true);
+    assert.equal(end.hidden, true);
+  }
   page.again();
   assert.equal(line.hidden, true);
-  assert.equal(echo.hidden, true);
+  assert.equal(end.hidden, true);
 });
 
 test("a touch lift can restart or mute on its own, and a following click cannot do it twice", async () => {

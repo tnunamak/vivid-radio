@@ -33,7 +33,6 @@ svg { fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; s
 #company { display:inline-block; text-align:center }
 #company[hidden] { display:none }
 footer > span { text-align:center; line-height:1.35 }
-#race { color:#ffde8a }
 @media (prefers-reduced-motion:no-preference) {
   #first-light::before { animation:rise 2s ease-in-out infinite alternate }
   @keyframes rise { to { transform:translate(-50%,-54%) scale(1.035) } }
@@ -43,7 +42,7 @@ footer > span { text-align:center; line-height:1.35 }
 </style>
 </head>
 <body>
-<canvas aria-label="Take Me With You. You wear red with an ivory ribbon. Race the house divers to the moon. Pull down to throw the other diver. Lift to fly. Press on the side of a lit hand, or slide to change sides before the catch. Keep a gold hand still to enter the moon together."></canvas>
+<canvas aria-label="Take Me With You. You wear red with an ivory ribbon. Race the house divers to the moon. Pull down to throw the other diver. Lift to fly. A pink star brings back your leap. Press on the side of a lit hand or slide to choose it. A coloured arc marks a rival or the wrist they want. Keep a gold hand still to enter the moon together."></canvas>
 <div id="first-light" aria-hidden="true"></div>
 <output id="arrival" aria-live="polite" hidden><span id="winner"></span><span id="margin"></span></output>
 <footer>
@@ -52,11 +51,7 @@ footer > span { text-align:center; line-height:1.35 }
     <path d="M5 4v6h6M5 10a7.6 7.6 0 1 1 .5 6"/>
   </svg>
 </button>
-<span>
-  <span id="company" hidden>Gold and crew use house-made strokes</span>
-  <span id="echo" hidden style="color:#ffaaa5">Your echo</span>
-  <span id="race" hidden>Beat Gold to the moon, hand in hand</span>
-</span>
+<span id="company" hidden>Gold and crew use house-made strokes</span>
 <button id="sound" type="button" aria-label="Sound" aria-pressed="true">
   <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
     <path d="M3 9h4l5-4v14l-5-4H3z"/>

@@ -3,7 +3,6 @@ import { ladder } from "../../kit/shelf.mjs";
 import { prepare } from "../../kit/sound.mjs";
 import { elapsed, pace } from "./pace.mjs";
 import { throwPower } from "./motion.mjs";
-import { returning } from "./wake.mjs";
 import { instrument } from "./instrument.mjs";
 import { start, step } from "./rules.mjs";
 import { picture } from "./picture.mjs";
@@ -42,8 +41,7 @@ function play() {
   let last = null, owed = 0, ended = 0, time = 0, muted = query.has("quiet");
   const sound = instrument(), speaker = document.querySelector("#sound"), rate = pace();
   const rungs = ladder("takeme", { most: 18, falls: true });
-  const echo = document.querySelector("#echo"), arrival = document.querySelector("#arrival");
-  const company = document.querySelector("#company"), race = document.querySelector("#race");
+  const arrival = document.querySelector("#arrival"), company = document.querySelector("#company");
   const winner = document.querySelector("#winner"), margin = document.querySelector("#margin");
   const firstLight = document.querySelector("#first-light");
   const names = ["You", "Gold", "Jade", "Iris"];
@@ -56,8 +54,7 @@ function play() {
     s = start(seed, { level });
     scene.reset(s);
     pointer = null; queued = []; log = []; last = null; owed = ended = 0;
-    arrival.hidden = company.hidden = race.hidden = echo.hidden = true;
-    race.textContent = s.crew.length > 1 ? "Reach the moon first, hand in hand" : "Beat Gold to the moon, hand in hand";
+    arrival.hidden = company.hidden = true;
     rate.pause(); sound.reset();
   }
   function size() {
@@ -165,12 +162,6 @@ function play() {
         : name(next.id ?? 0) + " got within " + (Math.ceil(gap * 10) / 10).toFixed(1) + " m";
       arrival.hidden = company.hidden = false;
     }
-    // Leave the opening wordless. If the race is still on, name the two
-    // things the stars and the engraved hands have been showing.
-    const nameRace = !s.over && s.tick >= 15 * 120 && s.tick < 19 * 120;
-    if (race.hidden === nameRace) race.hidden = !nameRace;
-    const visible = !s.over && s.tick >= 19 * 120 && !!(returning(s) || s.bodies.at(-1).hand);
-    if (echo.hidden === visible) echo.hidden = !visible;
     scene.draw(s, width, height, time, ended, rate.detail);
     if (!firstLight.hidden) firstLight.hidden = true;
   }
