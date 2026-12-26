@@ -3,7 +3,7 @@
 // takeoff red is committed to the chord until it spreads its fins to land.
 import { Math } from "../../kit/maths.mjs";
 import { clamp, random, STEP, tenth } from "../../kit/run.mjs";
-import { R, wrap } from "./water.mjs";
+import { C, R, wrap } from "./water.mjs";
 import { shoal } from "./shoal.mjs";
 
 // Red learns to give up a losing race earlier, point further into
@@ -14,51 +14,105 @@ const styles = [
   { skill: 3, windup: 5, nerve: [1.10, 2.10], lead: 8, swim: .64 },
 ];
 
-export function mind(seed, level) {
+// Adding Rose splits the middle pace into two steps. The original
+// one-rival recordings still use all three paces at their old levels.
+function paceAt(level, crowd) {
+  const rank = crowd && level > 2 ? level - 1 : level;
+  return styles[rank - 1];
+}
+
+// The same five rivals keep their habits across draws. Rose rushes
+// the present school. Violet cuts ahead and waits on the next beach.
+// Jade takes the first shoulder running the right way. Blue loads a
+// full stroke even at the cost of losing a close race.
+const fleet = [
+  { name: "red",    wait: 81, error: .13, yieldAt: 1.00, swim: .81, cup: 1.52 },
+  { name: "rose",   wait: 43, error: .18, yieldAt: .18,  swim: .65, cup: Infinity },
+  { name: "violet", wait: 72, error: .14, yieldAt: 1.92, swim: 1.06, cup: 1.91 },
+  { name: "jade",   wait: 61, error: .15, yieldAt: .56,  swim: 1.18, cup: Infinity },
+  { name: "blue",   wait: 98, error: .08, yieldAt: 1.31, swim: .63, cup: .85 },
+];
+
+export function mind(seed, level, lane = 0) {
   const dice = random(seed ^ 0x75b52612);
-  const { skill, windup, nerve } = styles[level - 1];
-  return {
+  const { skill, windup, nerve } = paceAt(level, lane);
+  const b = {
     delay: Math.round(dice.in(27, 34)),
     pause: Math.round(dice.in(86, 104) - skill * 18 + windup),
     miss: dice.in(.12, .17) / skill, lead: dice.in(.32, .68) + (skill - 1) * .15,
     nerve: dice.in(...nerve),
     queue: [], aim: 0, next: 0, choice: null,
   };
+  if (lane) {
+    const style = fleet[lane - 1];
+    b.seed = seed;
+    b.next = [0, 19, 59, 86, 123][lane - 1];
+    b.pause = Math.round(style.wait + dice.in(-9, 9));
+    b.miss = style.error * dice.in(.85, 1.15);
+    b.nerve = style.yieldAt * dice.in(.89, 1.11);
+  }
+  return b;
+}
+
+// Jade sees only waves already in the water. Give the hand time to
+// turn with one, and commit to the stroke until it should have passed.
+function shoulder(s, f, angle, delay) {
+  const to = wrap(angle - f.a);
+  if (!f.wet || !f.launches || Math.abs(to) > 1.98 || Math.abs(to) < .2) return;
+  for (const wave of s.waves) {
+    const arc = wrap(f.a - wave.a) * R;
+    if (arc * to <= 0 || Math.abs(arc) < 83) continue;
+    const due = wave.tick + Math.abs(arc) / (STEP * C);
+    if (due > s.tick + delay && due < s.tick + delay + 67) {
+      return { side: Math.sign(arc), until: Math.ceil(due) + 32 };
+    }
+  }
 }
 
 // Is that fish already on a line through this school? If so, sometimes
 // give it up and turn early towards the next one.
 function read(s, side, mind) {
-  const f = s.players[side], other = s.players[1 - side];
-  const gold = shoal(s), dx = gold.x - other.x, dy = gold.y - other.y;
-  const v2 = other.vx * other.vx + other.vy * other.vy;
-  const time = (other.vx * dx + other.vy * dy) / (v2 || 1);
+  const f = s.players[side], gold = shoal(s);
+  const style = s.minds && fleet[side - 1];
   const distance = Math.hypot(gold.x - f.x, gold.y - f.y);
   const ours = distance / Math.max(36, f.spring + f.kick);
-  const ahead = time < ours + .36 && !other.wet && time > 0 && time < mind.nerve &&
-    Math.hypot(dx - other.vx * time, dy - other.vy * time) < 5.8 &&
-    distance > 9 && s.score[1 - side] < 4;
+  const ahead = s.players.some((other, i) => {
+    if (i === side || distance <= 9 || s.score[i] >= 4) return false;
+    if (other.wet) {
+      if (style?.name !== "violet" || !other.launches) return false;
+      const gap = R * wrap(gold.a - other.a);
+      return Math.abs(gap) < 12 && gap * other.coast > 0;
+    }
+    const dx = gold.x - other.x, dy = gold.y - other.y;
+    const v2 = other.vx * other.vx + other.vy * other.vy;
+    const time = (other.vx * dx + other.vy * dy) / (v2 || 1);
+    return time < ours + .36 && time > 0 && time < mind.nerve &&
+      Math.hypot(dx - other.vx * time, dy - other.vy * time) < 5.8;
+  });
   const goal = ahead ? 1 : 0;
   const now = goal ? shoal(s, goal) : gold;
   const span = Math.abs(wrap(now.a - f.a));
   const speed = Math.min(72, f.spring + f.kick);
   const flight = 2 * R * Math.sin(.5 * span) / speed;
-  const dice = random(s.seed + Math.imul(f.launches + 7, 0x4b158e7f));
-  const aim = shoal(s, goal, s.tick + mind.delay + styles[s.level - 1].lead + flight * mind.lead / STEP);
+  const dice = random((mind.seed ?? s.seed) + Math.imul(f.launches + 7, 0x4b158e7f));
+  const aim = shoal(s, goal, s.tick + mind.delay + paceAt(s.level, s.minds).lead + flight * mind.lead / STEP);
   // A long-range misread mustn't remain a permanent blind spot once
   // red can see the individual fry and steer through them.
-  const error = dice.in(-mind.miss, mind.miss) * 2 * clamp((span - .21) / .67, 0, 1);
-  const plan = { tick: s.tick + mind.delay, n: aim.n, a: aim.a + error, away: other.launches > 0 };
+  const racing = s.league && s.level === 1 && !s.opening && f.launches;
+  const error = dice.in(-mind.miss, mind.miss) * (racing ? 1.45 : 2) * clamp((span - .21) / .67, 0, 1);
+  const plan = { tick: s.tick + mind.delay, n: aim.n, a: aim.a + error, away: s.players[0].launches > 0 };
+  if (style?.name === "jade") plan.ride = shoulder(s, f, aim.a, mind.delay);
   if (s.opening) plan.learning = true;
   return plan;
 }
 
-const hand = (offset, a, down) => ({
-  down, x: tenth(200 + offset * Math.cos(a)), y: tenth(500 - offset * Math.sin(a)),
+const hand = (offset, a, down, press = 0) => ({
+  down, x: tenth(200 + offset * Math.cos(a) - press * Math.sin(a)),
+  y: tenth(500 - offset * Math.sin(a) - press * Math.cos(a)),
 });
 
-export function rival(s, side, k) {
-  const f = s.players[side], b = s.mind;
+export function rival(s, side, k, b = s.mind) {
+  const f = s.players[side];
   if (s.tick >= b.next) {
     b.queue.push(read(s, side, b));
     b.next = s.tick + 9;
@@ -66,6 +120,8 @@ export function rival(s, side, k) {
   while (b.queue.length && b.queue[0].tick <= s.tick) b.choice = b.queue.shift();
   if (!f.wet) {
     b.aim = 0;
+    if (s.league) b.draw = 0;
+    if (b.ride) delete b.ride;
     if (!f.hand && f.x * f.vx + f.y * f.vy > 0 && Math.hypot(f.x, f.y) > R * .56) return hand(0, 0, true);
     return;
   }
@@ -79,17 +135,29 @@ export function rival(s, side, k) {
     }
     return hand(0, 0, true);
   }
-  const delta = wrap(b.choice.a - f.a), near = Math.abs(delta) < styles[s.level - 1].swim;
+  const style = s.minds && fleet[side - 1];
+  if (b.choice.ride && !b.ride) b.ride = b.choice.ride;
+  if (b.ride && s.tick >= b.ride.until) delete b.ride;
+  const delta = wrap(b.choice.a - f.a), span = Math.abs(delta);
+  const near = span < (style ?? paceAt(s.level, s.minds)).swim;
   const target = .5 * (Math.PI * Math.sign(delta) - delta);
   // With practice Red learns how far a fully open fin will turn.
-  const turn = k.maxBank * (f.launches && s.level > 1 ? 1.08 : 1);
-  const wanted = near ? clamp(delta * 3.6, -1, 1) : clamp((target - f.lean - f.bank) / turn, -1, 1);
+  const brace = s.league && f.launches && !b.choice.learning && span > (style?.cup ?? 1.45);
+  const turn = k.maxBank * (f.launches && (s.level > 1 || brace) ? 1.08 : 1);
+  // The order of the two subtractions is part of the original duel's recording.
+  const bank = (brace ? target - (f.lean + f.bank) * .64 : target - f.lean - f.bank) / turn;
+  const wanted = b.ride?.side ?? clamp(near ? delta * 3.6 : bank, -1, 1);
   // After the first jump, paddle a shorter stroke for an extra second
   // until we have seen White spread its wings on the crossing.
   const gentle = b.choice.learning && f.launches && s.tick - f.since < b.pause + 128;
   const offset = (wanted * k.reach + 3 * Math.sign(wanted)) * (gentle ? .56 : 1);
   b.aim += clamp(offset - b.aim, -3.3, 3.3);
-  const ready = s.tick >= (b.windup ?? 0) && s.tick - f.since > b.pause + (f.launches ? 0 : 54);
-  const wait = gentle || near || !ready || Math.abs(offset - b.aim) > 9;
-  return hand(b.aim, f.a, wait);
+  if (s.league) {
+    const draw = brace ? (k.reach + 3) * Math.sqrt(1 - wanted * wanted) : 0;
+    b.draw = (b.draw ?? 0) + clamp(draw - (b.draw ?? 0), -3.3, 3.3);
+  }
+  const waitFor = s.league && s.level === 1 && !b.choice.learning && f.launches > 1 ? .72 * b.pause : b.pause;
+  const ready = s.tick >= (b.windup ?? 0) && s.tick - f.since > waitFor + (f.launches ? 0 : 54);
+  const wait = gentle || !!b.ride || near || !ready || Math.abs(offset - b.aim) > 9;
+  return hand(b.aim, f.a, wait, b.draw);
 }

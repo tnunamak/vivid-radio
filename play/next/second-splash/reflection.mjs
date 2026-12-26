@@ -1,10 +1,14 @@
 import * as T from "/vendor/three-160.module.js";
+import { coats } from "./coats.mjs";
 
 // A dark fish on the far wall. The light and the beads turn gold along
 // a line through the school. They cannot predict another fish's jump.
 export function reflection() {
   const group = new T.Group();
-  const uniforms = { time: { value: 0 }, through: { value: 0 }, guide: { value: -1 }, density: { value: 1 }, lift: { value: 0 } };
+  const uniforms = {
+    dye: { value: coats[0] }, time: { value: 0 }, through: { value: 0 }, caught: { value: 0 },
+    guide: { value: -1 }, density: { value: 1 }, lift: { value: 0 },
+  };
   const image = new T.Mesh(new T.PlaneGeometry(11, 8.4), new T.ShaderMaterial({
     uniforms, transparent: true, depthTest: false, depthWrite: false,
     vertexShader: `
@@ -14,7 +18,8 @@ export function reflection() {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
       }`,
     fragmentShader: `
-      uniform float time, through, lift;
+      uniform vec3 dye;
+      uniform float time, through, lift, caught;
       varying vec2 v;
       void main() {
         vec2 p = vec2(abs(v.x), v.y);
@@ -36,12 +41,16 @@ export function reflection() {
         float crest = 1. - smoothstep(.051,.14,abs(d - .83 - .056 * roll));
         float wing = smoothstep(.33,.61,abs(v.x)) * charge;
         float glow = wing * (1. - smoothstep(.07,.2,abs(d - .81)));
-        vec3 colour = lift < .0 ? vec3(1.,.32,.21) : vec3(.03,.93,1.);
+        vec3 colour = dye;
         float edge = crest * wing;
         vec3 band = mix(colour,vec3(1.),edge * .95);
         band = mix(vec3(.015,.065,.18),band,.24 + .76 * smoothstep(.1,.97,crest));
         c = mix(c,band,glow);
         c += colour * max(0.,charge * shade * (.46 + .18 * roll));
+        // A broken gold edge fills in when the cup holds the angle.
+        float set = caught * (1. - smoothstep(.015,.095,abs(d-.69)));
+        c = mix(c,vec3(1.,.77,.09),set);
+        a = max(a,set);
         gl_FragColor = vec4(c,max(max(.92 * a,.82 * ring),glow));
       }`,
   }));
@@ -51,7 +60,7 @@ export function reflection() {
   const beads = new T.Points(path, new T.ShaderMaterial({
     uniforms, transparent: true, depthTest: false, depthWrite: false,
     vertexShader: `
-      uniform float time, density, guide;
+      uniform float time, density, guide, caught;
       varying float gleam;
       void main() {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, 0., 1.);
@@ -60,7 +69,7 @@ export function reflection() {
           float dist = guide - position.z;
           gleam = sin(3.14159 * clamp(dist / .30, .0, 1.));
           gl_PointSize = density * (2.2 + 4.85 * gleam);
-        } else gl_PointSize = density * (3.8 + 2.3 * gleam);
+        } else gl_PointSize = density * (3.8 + 2.3 * gleam + caught * 2.1);
       }`,
     fragmentShader: `
       uniform float through;
@@ -85,8 +94,10 @@ export function reflection() {
     uniforms.guide.value = idle ? guide : -1;
     uniforms.time.value = time;
     uniforms.density.value = density;
-    uniforms.lift.value = (aim.from ? -1 : 1) * (aim.kick || 0) / 36;
+    uniforms.lift.value = (aim.kick || 0) / 36;
+    uniforms.dye.value = coats[aim.from ?? 0];
     uniforms.through.value = idle ? Math.min(1,guide) : +aim.pass;
+    uniforms.caught.value = +(!!f.hand?.seat && aim.pass);
     image.position.set(aim.x, -aim.y, 0);
     image.rotation.z = aim.a;
     const size = (aim.pass ? .69 : .92) + .175 * Math.abs(uniforms.lift.value);

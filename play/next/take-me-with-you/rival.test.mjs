@@ -6,7 +6,11 @@ import { distance } from "./distance.mjs";
 import { lens } from "./lens.mjs";
 import { rim } from "./moon.mjs";
 import { crossings } from "./rival.mjs";
-import { inMoon, start, step } from "./rules.mjs";
+import { inMoon, start as begin, step } from "./rules.mjs";
+
+// These are the archived two-column races. Their input and saved finish
+// must keep the old interpretation after the switch to shared hands.
+const start = (seed, tuning) => begin(seed, { ...tuning, shared: false });
 
 const tap = [["d", 165, 450], ["u", 165, 450]];
 test("the two stars start on opposite rims and meet only at a paired finish", () => {

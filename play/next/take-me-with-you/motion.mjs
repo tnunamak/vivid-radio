@@ -29,7 +29,7 @@ function silk(m, t) {
   const { b, x, y, lastX, lastY } = m;
   const dx = wrap(b.x - m.px), dy = m.py - b.y;
   m.px = b.x; m.py = b.y;
-  const span = b.id === 0 ? .166 : b.id === 1 ? .149 : .124;
+  const span = b.id === 0 ? .166 : b.badge ? .158 : b.id === 1 ? .149 : .124;
   const breeze = Math.sin(t * 3.2 + b.id * 7.4);
   for (let i = 1; i < length; i++) {
     const u = x[i], v = y[i];
@@ -59,10 +59,12 @@ function follow(camera, s) {
     if (e.kind === "release") camera.rush = throwPower(e);
     if (e.kind === "catch") camera.rush = 0;
   }
-  const want = grip ? .49 + .48 * grip.effort : 0;
+  const contested = !grip && s.contest && bodies[s.contest.id];
+  const want = grip ? .49 + .48 * grip.effort : contested ? .86 : 0;
   camera.close = mix(camera.close, want, grip ? .13 : .066 + .078 * camera.rush);
-  const x = partner ? .38 * wrap(partner.x - p.x) : -.038 * p.vx * camera.rush;
-  const y = partner ? .35 * (partner.y - p.y) : -.053 * p.vy * camera.rush;
+  const hand = partner || contested;
+  const x = hand ? .38 * wrap(hand.x - p.x) : -.038 * p.vx * camera.rush;
+  const y = hand ? .35 * (hand.y - p.y) : -.053 * p.vy * camera.rush;
   camera.x = mix(camera.x, clamp(x, -.96, .96), .15);
   camera.y = mix(camera.y, clamp(y, -1.05, .96), .14);
 }
@@ -85,8 +87,11 @@ export function choreography() {
     dancers.length = bodies.length;
     for (const b of bodies) {
       const i = b.id, m = dancers[i]?.b === b ? dancers[i] : (dancers[i] = make(b));
-      const paired = grip && (!i || i === grip.id), other = i ? player : bodies[s.focus];
-      const prominent = !i || (i === s.focus || i === s.other) && !s.over || paired;
+      const hold = grip && (!i || i === grip.id) ? grip
+        : b.link != null && s.crew.find(r => r.grip && (r.id === i || r.grip.id === i))?.grip;
+      const paired = !!hold;
+      const other = b.link != null ? bodies[b.link] : i ? player : bodies[s.focus];
+      const prominent = !i || b.badge || (i === s.focus || i === s.other) && !s.over || paired;
       const side = i % 2 === 0 ? 1 : -1;
       const speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
       const theta = Math.atan2(b.vx + side * (1.2 + 1.1 * Math.cos(b.y * .7 + i)), b.vy + 1.6);
@@ -94,7 +99,7 @@ export function choreography() {
       if (paired) {
         const x = wrap(other.x - b.x), y = other.y - b.y, a = Math.atan2(x, y);
         const rotation = ((other.vx - b.vx) * y - (other.vy - b.vy) * x) / (.86 + x * x + y * y);
-        const spring = clamp(.76 + grip.pull * .04, .76, .92);
+        const spring = clamp(.76 + hold.pull * .04, .76, .92);
         // The shoulders trade places before the feet do. Turn both torsos
         // the same way around the clasp so the heads pass on opposite sides.
         const curl = clamp(1.78 - .72 * Math.sqrt(x * x + y * y), .31, 1.65);
@@ -114,7 +119,7 @@ export function choreography() {
       const light = prominent ? 1 : b.hand ? .32 : incoming ? .14 : 0;
       m.light = mix(m.light, light, prominent ? .23 : .095);
       m.glide = mix(m.glide, !i && tucked(finger) ? 1 : 0, .24);
-      m.folded = mix(m.folded, paired ? clamp(grip.effort * .6 + Math.abs(spin) * .08, 0, 1)
+      m.folded = mix(m.folded, paired ? clamp(hold.effort * .6 + Math.abs(spin) * .08, 0, 1)
         : clamp(1 - speed / 6, 0, 1), .14);
       m.stretch = mix(m.stretch, clamp(speed / 13, 0, 1), .11);
       m.flare *= .975;
@@ -129,6 +134,7 @@ export function choreography() {
       me.lastAlone = s.tick;
     }
     for (const e of s.events) {
+      if (e.kind === "taken" || e.kind === "steal") me.contest = { ...e, tick: s.tick };
       if (e.kind === "release" || e.kind === "catch") {
         // The two wrists remember who opened first. Only a real lift
         // leaves a print under the thumb, even on a tap between pictures.

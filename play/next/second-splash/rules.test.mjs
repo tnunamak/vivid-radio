@@ -226,13 +226,29 @@ test("a recorded bank reaches the exact same wave, speed and shore", async () =>
   assert.notEqual(replay(game, { ...tape, log: log.slice(0, 2) }).record().mark, mark(look(s)));
 });
 
+test("a duel aimed at seven shores keeps its mark from the one-rival release", async () => {
+  // Recorded on 594881a. Even regrouping Red's lean and bank changes this mark.
+  const log = [
+    [0, "d", 200, 465], [19, "m", 198, 378], [62, "u", 198, 378],
+    [292, "d", 200, 465], [311, "m", 235, 545], [354, "u", 235, 545],
+    [471, "d", 200, 465], [490, "m", 124, 507], [533, "u", 124, 507],
+    [589, "d", 200, 465], [608, "m", 169, 384], [651, "u", 169, 384],
+    [765, "d", 200, 465], [784, "m", 195, 552], [827, "u", 195, 552],
+    [921, "d", 200, 465], [940, "m", 147, 396], [983, "u", 147, 396],
+    [1072, "d", 200, 465], [1091, "m", 266, 521], [1134, "u", 266, 521],
+  ];
+  const { game, replay } = await rulesOf("secondsplash");
+  const race = replay(game, { seed: 9, tune: { level: 1 }, ticks: 1285, log });
+  assert.equal(race.record().mark, "e8e8561a");
+});
+
 test("a complete tap between frames and a cancelled stroke arrive in order", async () => {
   const log = [
     [0, "d", 221, 500], [0, "m", 212.5, 488], [0, "u", 212.5, 488],
     [4, "d", 72, 641], [5, "m", 59, 620], [5, "m", 52, 616], [5, "c", 0, 0],
     [130, "d", 200, 500], [138, "m", 236, 492], [167, "u", 234, 493],
   ];
-  const expected = start(390, { level: 2 });
+  const expected = start(390, { level: 2, league: 0 });
   const inputs = new Map([
     [0, { down: true, x: 221, y: 500 }], [1, { down: false, x: 212.5, y: 488 }],
     [4, { down: true, x: 72, y: 641 }], [5, { cancel: true }],
@@ -242,6 +258,9 @@ test("a complete tap between frames and a cancelled stroke arrive in order", asy
   const { game, replay } = await rulesOf("secondsplash");
   const tape = { seed: 390, ticks: 365, log, tune: { solo: 0, level: 2 } };
   assert.equal(replay(game, tape).record().mark, mark(look(expected)));
+  for (const [i, old] of ["d301626e", "2d02363c", "ecf36026"].entries()) {
+    assert.equal(replay(game, { ...tape, ticks: 1290, tune: { level: i + 1 } }).record().mark, old);
+  }
   assert.notEqual(replay(game, { ...tape, tune: { level: 1 } }).record().mark, mark(look(expected)));
 });
 

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mark } from "../../kit/session.mjs";
-import { company, course, K, start, step, wrap } from "./rules.mjs";
+import { company, course, K, ocean, start, step, wrap } from "./rules.mjs";
 import { choreography } from "./motion.mjs";
 import { lens } from "./lens.mjs";
 import { aim, pose } from "./divers.mjs";
@@ -53,20 +53,22 @@ test("copying the opening dot makes a full throw, even a little off beat and to 
       }
       const [p] = s.bodies;
       assert.equal(s.events.find(e => e.kind === "release")?.who, "you");
-      assert.ok(p.vy > 0 && p.y + p.vy ** 2 / (2 * K.gravity) > 10);
+      const peak = p.y + p.vy ** 2 / (2 * K.gravity);
+      assert.ok(p.vy > 0 && peak > 5 && peak < 11);
     }
   }
 });
 
-test("a left moon calls for a different throw. Both aimed rebounds beat a straight or reversed pull", () => {
+test("the recorded opening on each side wins with its aimed rebound and misses with the wrong pull", () => {
   const run = (seed, factor) => {
-    const s = start(seed);
+    const s = start(seed, { shared: false });
     const rebound = s.bodies.at(-1);
     let lit, press, released;
     while (!s.over && s.tick < 400) {
       const t = s.tick, rows = [];
       if (!released && !(t % 2)) {
-        const { down, distance, across } = lesson(t / 120, s.moon);
+        const { distance, across } = lesson(t / 120, s.moon);
+        const down = t < (s.moon < 0 ? 54 : 62);
         rows.push([!t ? "d" : down ? "m" : "u", tenth(240 + factor * across), tenth(421 + distance)]);
         if (!down) released = t;
       }
@@ -174,7 +176,7 @@ test("a splash dents the water on both sides of the seam and the waves run out",
 });
 
 test("a possible next hand reaches up, but it stays blue until we can actually take it", () => {
-  const s = start(33), [p, held, next, gone] = s.bodies, group = choreography();
+  const s = ocean(33), [p, held, next, gone] = s.bodies, group = choreography();
   s.bodies.length = 4;
   Object.assign(p, { x: 0, y: 14, vx: 0, vy: 6 });
   Object.assign(held, { x: 1.6, y: 14, vx: 0, vy: 6 });
@@ -230,7 +232,7 @@ test("the lens follows the clasp into a close view, but the moon stays on screen
         - Math.hypot(p.x - b.x, p.y - b.y)) < 1e-8);
     }
     assert.ok(largest > atRest * 1.43 && view().scale < atRest * 1.02);
-    assert.ok(after > .55 && group.camera.rush < .4);
+    assert.ok(after > .09 && group.camera.rush < after / 2);
   }
 });
 

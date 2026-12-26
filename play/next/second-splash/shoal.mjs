@@ -42,12 +42,13 @@ export function migration(s, goal = shoal(s)) {
   return { a, turn, part: Math.min(1, travelled / (R * Math.abs(turn))) };
 }
 
-// First crossing of the school, even when both noses enter on this tick.
+// First crossing of the school, even when several noses enter on this tick.
 // The hand that happens to run first has no priority.
 export function crossing(body, before, after) {
   const x = body.px - before.x, y = body.py - before.y;
   const dx = body.x - after.x - x, dy = body.y - after.y - y;
-  const reach = after.n === 0 ? 6.2 : REACH;
+  const reach = after.n === 0 ? 6.2 : body.span == null ? REACH :
+    body.wet ? (body.riding ? 6.2 : 3.1) : 2.5 + 5.4 * body.span;
   const c = x * x + y * y - reach * reach;
   if (c <= 0) return 0;
   const a = dx * dx + dy * dy, b = x * dx + y * dy;
@@ -62,14 +63,27 @@ export function scatter(s, before) {
     if (migration(s, after).part < 1) return;
     s.gather = null;
   }
-  const a = crossing(s.players[0], before, after);
-  const b = s.players[1] ? crossing(s.players[1], before, after) : Infinity;
-  if (a === Infinity && b === Infinity) return;
-  // If the school arrived between two waiting fish, the closest nose
-  // gets it. A dead heat scatters it without scoring.
-  const range = f => Math.hypot(f.x - after.x, f.y - after.y);
-  const lead = a === b ? range(s.players[0]) - range(s.players[1]) : a - b;
-  const who = lead === 0 ? null : lead < 0 ? 0 : 1;
+  // If the school arrives among waiting fish, the closest nose gets it.
+  // A tie stays a tie unless somebody else has a strictly better claim.
+  let first = Infinity, nearest = Infinity, who = null;
+  for (let i = 0; i < s.players.length; i++) {
+    const f = s.players[i], part = crossing(f, before, after);
+    // A sideways fish has its fins, not its nose, in the school.
+    // Report a real missed bite only when the two paths intersect.
+    if (f.sweep && part !== Infinity) {
+      if (f.sweep.missed !== after.n) {
+        f.sweep.missed = after.n;
+        s.events.push({ kind: "spill", who: i, from: f.sweep.from, side: f.sweep.side, ...after });
+      }
+      continue;
+    }
+    if (part === Infinity || part > first) continue;
+    const distance = Math.hypot(f.x - after.x, f.y - after.y);
+    if (part < first || distance < nearest) {
+      first = part; nearest = distance; who = i;
+    } else if (distance === nearest) who = null;
+  }
+  if (first === Infinity) return;
   s.events.push({ kind: "scatter", who, ...after });
   if (who !== null) {
     s.score[who]++;

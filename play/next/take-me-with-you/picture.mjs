@@ -5,13 +5,29 @@ import { swells, tide } from "./tide.mjs";
 import { spray } from "./spray.mjs";
 import { water } from "./water.mjs";
 import { wake, flight } from "./wake.mjs";
-import { tucked, wrap } from "./rules.mjs";
+import { choosing, tucked, wrap } from "./rules.mjs";
 import { crossing, gesture, parting, tell } from "./signals.mjs";
 import { lens, smooth } from "./lens.mjs";
 import { choreography, measure } from "./motion.mjs";
 import { aim, paintDiver, pose, thread } from "./divers.mjs";
 import { engraving } from "./moon.mjs";
 import { farPair } from "./distance.mjs";
+import { arrange, exchange, rivals } from "./pairs.mjs";
+
+export function foreground(g, s, v, people, time) {
+  const a = people[0], b = people[s.focus], other = people[s.other];
+  const show = s.awake && !s.over && !tucked(s.finger);
+  if (other) paintDiver(g, other, time, !s.awake);
+  if (b) paintDiver(g, b, time, !s.awake);
+  if (show && s.grip && b) tell(g, s, v, b, time);
+  paintDiver(g, a, time, !s.awake);
+  if (b && a.joined) thread(g, a, b, s.grip);
+  // An open hand can pass right behind the player before the catch.
+  if (show && !s.grip) {
+    if (other && choosing(s)) tell(g, s, v, other, time);
+    if (b) tell(g, s, v, b, time);
+  }
+}
 
 export function picture(gl, calm = false) {
   const g = ink(gl), group = choreography(), rival = farPair();
@@ -20,14 +36,14 @@ export function picture(gl, calm = false) {
   let seed, pan, lastX, pulse;
   function reset(s) {
     group.reset(s);
-    rival.reset(s);
+    if (!s.crew) rival.reset(s);
     sea.reset(); flying.reset();
     pan = pulse = 0; lastX = s.bodies[0].x;
     seed = random(s.seed)();
   }
   function tick(s, touches) {
     group.tick(s, touches);
-    rival.tick(s);
+    if (!s.crew) rival.tick(s);
     sea.tick(s); flying.tick(s);
     pan += wrap(s.bodies[0].x - lastX);
     lastX = s.bodies[0].x;
@@ -58,37 +74,40 @@ export function picture(gl, calm = false) {
     }
     g.begin(w, h);
     const beaten = s.winner === 1, front = beaten ? { ...v, bow: 0 } : v;
-    const people = group.dancers.map(m => pose(s, front, m, time)), a = people[0], b = people[s.focus];
-    for (const d of people) aim(s, d, d === a ? b : a, d === a ? people[s.other] : null);
+    const people = s.crew ? arrange(s, v, group.dancers, time) : group.dancers.map(m => pose(s, front, m, time));
+    const a = people[0], b = people[s.focus];
+    if (!s.crew) for (const d of people) aim(s, d, d === a ? b : a, d === a ? people[s.other] : null);
     const crowd = 1 - smooth(0, .52, v.bow);
     const print = engraving(g, s, v, a.m, time);
-    const hush = Math.max(print, smooth(14, 20, s.rival.sea.bodies[0].y), .74);
+    const high = s.crew ? Math.max(...s.crew.map(r => s.bodies[r.id].y)) : s.rival.sea.bodies[0].y;
+    const hush = Math.max(print, smooth(14, 20, high), .74);
     for (let i = people.length - 1; i > 0; i--) {
       const d = people[i];
       if (i === s.focus || i === s.other || d.p.x < -116 || d.p.x > w + 116 || d.p.y < -116 || d.p.y > h + 116) continue;
-      if (!crowd) continue;
+      if (!crowd || d.b.badge || d.b.link != null) continue;
       const space = q => Math.hypot(q.p.x - d.p.x, q.p.y - d.p.y) / (q.k + d.k);
       const clear = smooth(.17, .94, Math.min(space(a), b ? space(b) : 2));
       const eclipse = smooth(.96, 1.43, Math.hypot(d.p.x - v.moon.x, d.p.y - v.moon.y) / v.moon.r);
       g.alpha(crowd * (1 - hush * (1 - eclipse)) * (.13 + clear * (.48 + .08 * d.m.early)));
       paintDiver(g, d, time, !s.awake);
     }
-    if (!beaten) rival.draw(g, s, v, time, a.p);
+    if (!beaten) {
+      if (s.crew) rivals(g, s, v, people, time);
+      else rival.draw(g, s, v, time, a.p);
+    }
     g.alpha(1 - v.bow);
     flying.air(g, s, v, end, calm ? 0 : group.camera.rush, pan, calm);
     flight(g, s, v);
     crossing(g, s, v, a, b, time, people[s.other]);
     g.alpha(beaten ? crowd : 1);
-    for (const d of [people[s.other], b]) {
-      if (!d) continue;
-      paintDiver(g, d, time, !s.awake);
-      if (s.awake && !s.over && !tucked(s.finger) && (d === b || !s.finger)) tell(g, s, v, d, time);
-    }
-    paintDiver(g, a, time, !s.awake);
-    if (b && a.joined) thread(g, a, b, s.grip);
+    foreground(g, s, v, people, time);
+    if (s.crew) exchange(g, s, v, people);
     parting(g, s, v, people);
     flying.sparks(g, s, v, end);
-    if (beaten) rival.draw(g, s, v, time, a.p);
+    if (beaten) {
+      if (s.crew) rivals(g, s, v, people, time);
+      else rival.draw(g, s, v, time, a.p);
+    }
     g.alpha(1);
     sea.edge(g, v, time);
     gesture(g, s, v, a, time, calm);

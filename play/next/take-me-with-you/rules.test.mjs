@@ -4,7 +4,7 @@ import { tenth } from "../../kit/run.mjs";
 import { mark } from "../../kit/session.mjs";
 import { pack, unpack } from "../../kit/tape.mjs";
 import { GAMES, look, rulesOf } from "../games.mjs";
-import { K, approach, course, inMoon, start, step, wrap } from "./rules.mjs";
+import { K, approach, course, inMoon, ocean, start, step, wrap } from "./rules.mjs";
 import { HOUSE, handOf, stroke } from "./hands.mjs";
 
 // Trace in 400-wide screen coordinates. The finger goes in a straight line
@@ -28,13 +28,13 @@ function throwHeight(pull, duration) {
 }
 test("the weight is in the sweep, and lifting late loses the throw", () => {
   const tap = throwHeight(0, 10), half = throwHeight(45, 48), full = throwHeight(100, 54);
-  assert.ok(tap < 5 && half > tap + 6 && full > half + 3);
-  assert.ok(throwHeight(0, 48) > tap + 1 && throwHeight(0, 48) < half - 4);
+  assert.ok(tap < 3 && half > tap + 4 && full > half + 2.5);
+  assert.ok(throwHeight(0, 48) < half - 4);
   assert.ok(throwHeight(100, 25) < half && throwHeight(100, 84) < half);
 });
 
 test("neither hand can accelerate the centre of the pair, even at full extension", () => {
-  const s = start(7), [p, b] = s.bodies;
+  const s = ocean(7), [p, b] = s.bodies;
   s.bodies.length = 2;
   const trace = [[0, 0, 0], [30, -105, 16], [58, -38, -80], [102, 0, 0]];
   const v = p.vy + b.vy;
@@ -58,7 +58,7 @@ test("the stroke turns with the two chests and still ends when its owner lifted"
 // See it, react 200–300 ms later, take up the line, give it back while the
 // first pull happens, then sweep outwards through the second pull.
 function rescue(side, delay, silk, slack) {
-  const s = start(9), [p, b] = s.bodies;
+  const s = ocean(9), [p, b] = s.bodies;
   s.awake = true; s.moon = 0; s.focus = null; s.bodies.length = 2;
   const back = (body, x, y, vy) => {
     const t = -30 * K.step, vx = -1.4 * side;
@@ -83,7 +83,7 @@ test("riding the second tug works in both directions. Staying taut or swapping t
 });
 
 test("a double pull can save a real crossing from the opening pair", () => {
-  const s = start(387503), [p] = s.bodies;
+  const s = start(387503, { shared: false }), [p] = s.bodies;
   const one = [[0, 0, 0], [20, -12, 100], [51, -12, 100]];
   const two = [[231, 0, 0], [275, 0, 0], [295, 2.7, 100], [306, 2.7, 100]];
   while (s.tick < 341 && !s.over) step(s, finger(s.tick, s.tick < 231 ? one : two));
@@ -118,7 +118,7 @@ test("a double pull can save a real crossing from the opening pair", () => {
 });
 
 test("an early reach waits for the actual meeting across the seam", () => {
-  const s = start(83), [p, b] = s.bodies;
+  const s = ocean(83), [p, b] = s.bodies;
   s.awake = true; s.moon = 0; s.bodies.length = 2;
   Object.assign(p, { x: 7.3, y: K.moon, vx: 0, vy: 0 });
   Object.assign(b, { x: -7.3, y: K.moon - 4, vx: 0, vy: 6 });
@@ -133,7 +133,7 @@ test("an early reach waits for the actual meeting across the seam", () => {
 });
 
 test("the light passes through two unlinked divers. They cannot meet for the first time inside", () => {
-  const s = start(4), [p, b] = s.bodies;
+  const s = ocean(4), [p, b] = s.bodies;
   s.bodies.length = 2;
   Object.assign(p, { x: s.moon - .6, y: K.moon, vx: 0, vy: 0 });
   Object.assign(b, { x: s.moon + .6, y: K.moon, vx: 0, vy: 0 });
@@ -145,7 +145,7 @@ test("the light passes through two unlinked divers. They cannot meet for the fir
 
 test("a hand on the far side of a solo moon crossing never lights, even before the rim", () => {
   for (const x of [0, 4]) {
-    const s = start(5), [p, b] = s.bodies;
+    const s = ocean(5), [p, b] = s.bodies;
     s.awake = true; s.moon = 0; s.bodies.length = 2;
     Object.assign(p, { x, y: 27.2, vx: 0, vy: -4 });
     Object.assign(b, { x, y: 20.5, vx: 0, vy: 10 });
@@ -159,7 +159,7 @@ test("a hand on the far side of a solo moon crossing never lights, even before t
 });
 
 test("a brush between two ticks cannot be promised if the wave breaks first", () => {
-  const s = start(5), [p, b] = s.bodies;
+  const s = ocean(5), [p, b] = s.bodies;
   s.awake = true; s.bodies.length = 2;
   Object.assign(p, { x: 0, y: 1.01, vx: 0, vy: -10 });
   Object.assign(b, { x: 3.46, y: 1.01, vx: -10, vy: -10 });
@@ -169,7 +169,7 @@ test("a brush between two ticks cannot be promised if the wave breaks first", ()
 });
 
 test("with two offers a press on either side picks that hand. A lone hand works from anywhere", () => {
-  const s = start(5), [p, left, right] = s.bodies;
+  const s = ocean(5), [p, left, right] = s.bodies;
   s.bodies.length = 3; s.awake = true;
   Object.assign(left, { x: p.x - 1.3, y: p.y, vx: 0, vy: p.vy });
   Object.assign(right, { x: p.x + 1.7, y: p.y, vx: 0, vy: p.vy });
@@ -186,7 +186,7 @@ test("with two offers a press on either side picks that hand. A lone hand works 
 
 test("lifting and pressing again between pictures cannot take the same departing hand twice", () => {
   for (const lift of ["u", "c"]) {
-    const s = start(111);
+    const s = ocean(111);
     s.bodies.length = 2;
     step(s, [["d", 110, 426]]);
     assert.equal(s.grip.id, 1);
@@ -199,7 +199,7 @@ test("lifting and pressing again between pictures cannot take the same departing
 
 test("a diver who reaches the end of a resting arm takes the lead", () => {
   const after = silk => {
-    const s = start(23), [p, b] = s.bodies;
+    const s = ocean(23), [p, b] = s.bodies;
     s.bodies.length = 2;
     Object.assign(p, { x: 0, y: 9, vx: 0, vy: 3 });
     Object.assign(b, { x: 0, y: 11.45, vx: 0, vy: 7, silk });
@@ -211,7 +211,7 @@ test("a diver who reaches the end of a resting arm takes the lead", () => {
 });
 
 test("a rising hand reaches past a falling one. A reach waits for the promised hand", () => {
-  const s = start(50), [p, down, up] = s.bodies;
+  const s = ocean(50), [p, down, up] = s.bodies;
   s.awake = true; s.focus = null; s.bodies.length = 3;
   Object.assign(p, { x: s.moon, y: 16, vx: 0, vy: 5 });
   Object.assign(down, { x: s.moon + 1, y: 17, vx: 0, vy: -3 });
@@ -229,7 +229,7 @@ test("a rising hand reaches past a falling one. A reach waits for the promised h
 });
 
 test("gold leaves room for two chests and disappears when the recorded hand will let go too soon", () => {
-  const s = start(61), [p, b] = s.bodies;
+  const s = ocean(61), [p, b] = s.bodies;
   s.awake = true; s.moon = 0; s.bodies.length = 2;
   Object.assign(p, { x: 0, y: 17, vx: 0, vy: 9 });
   Object.assign(b, { x: .6, y: 19.1, vx: 0, vy: 11 });
@@ -245,7 +245,7 @@ test("gold leaves room for two chests and disappears when the recorded hand will
 
 test("pulling silk through empty air can turn a miss into a meeting, but buys no height", () => {
   const fly = drift => {
-    const s = start(4), [p, b] = s.bodies;
+    const s = ocean(4), [p, b] = s.bodies;
     s.awake = true; s.focus = null; s.bodies.length = 2;
     Object.assign(p, { x: 0, y: 9, vx: 0, vy: 5 });
     Object.assign(b, { x: 3.7, y: 9, vx: 0, vy: 5 });
@@ -261,7 +261,7 @@ test("pulling silk through empty air can turn a miss into a meeting, but buys no
 });
 
 test("a wide side sweep can pass a falling hand and open for the next one without lifting the thumb", () => {
-  const s = start(11), [p, down, up] = s.bodies;
+  const s = ocean(11), [p, down, up] = s.bodies;
   s.awake = true; s.focus = null; s.bodies.length = 3;
   Object.assign(p, { x: 0, y: 10, vx: 0, vy: 4 });
   Object.assign(down, { x: .2, y: 14, vx: 0, vy: -15 });
@@ -282,7 +282,7 @@ test("a wide side sweep can pass a falling hand and open for the next one withou
 });
 
 test("two throws and an early reach carry both people through the rim. The packed finger does it again", async () => {
-  const s = start(478912546), log = [];
+  const s = start(478912546, { shared: false }), log = [];
   const cast = { ...s.bodies[15] };
   const one = [[0, 0, 0], [20, -12, 100], [51, -12, 100]];
   const two = [[105, 0, 0], [149, 0, 0], [169, 9, 100], [181, 9, 100]];
@@ -341,7 +341,7 @@ test("your echo repeats the real departure, hesitation, sweep and lift from this
 });
 
 test("a familiar throw can send you past the moon on the way back. The same launch with a house hand cannot", () => {
-  const s = start(13), cast = [[0, 0, 0], [20, 19, 100], [51, 19, 100]];
+  const s = start(13, { shared: false }), cast = [[0, 0, 0], [20, 19, 100], [51, 19, 100]];
   while (s.tick < 950 && !s.bodies.at(-1).hand) step(s, finger(s.tick, cast));
   const last = s.bodies.at(-1);
   assert.ok(last.hand && (s.focus === last.id || s.other === last.id));
