@@ -106,7 +106,7 @@ test("a page writes a guest to the card in strips, one with each picture, and a 
 })
 test("the shelf as the net gives it keeps guests coming for hundreds of songs, and a chooser that fails leaves the sea going", async () => {
   const {guestOf} = await import("../public/sea/guests.js"), {createAlmanac} = await import("../public/sea/almanac.js"), net = createShelf("/kit/", async () => ({ok: true, json: async () => shelf})); await net.open()
-  const a = createAlmanac(5, []), times = {}, dressed = new Set(); for (let i = 0; i < 400; i++) { const g = guestOf(net.list, a); if (g) { const [id, o] = g, n = "kit-" + id; times[id] = (times[id] ?? 0) + 1; if (!a.met.has(n)) a.note("kit-new"); a.note(n); a.note(n + (o.skin ? "-in-" + o.skin : o.company ? "-by-" + o.company : "-bare")); if (o.skin || o.company) dressed.add(id) } a.turn() }
+  const a = createAlmanac(5, []), times = {}, dressed = new Set(); for (let i = 0; i < 20 * shelf.items.length; i++) { const g = guestOf(net.list, a); if (g) { const [id, o] = g, n = "kit-" + id; times[id] = (times[id] ?? 0) + 1; if (!a.met.has(n)) a.note("kit-new"); a.note(n); a.note(n + (o.skin ? "-in-" + o.skin : o.company ? "-by-" + o.company : "-bare")); if (o.skin || o.company) dressed.add(id) } a.turn() }
   for (const x of shelf.items) assert.ok(times[x.id] > 3, `${x.id} came ${times[x.id]} times`); assert.ok(dressed.size > 0, "nobody ever changed its dress")
   const s = stage(); s.kit.choose = () => { throw Error("lost") }; s.step(3); assert.equal(s.kit.choose, null); assert.match(s.kit.missed.join(), /lost/)
 })

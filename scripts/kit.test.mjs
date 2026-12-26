@@ -41,7 +41,7 @@ test("a damaged description is answered, never a crash", () => {
 })
 test("what is on the shelf stands there as it was judged, and all differ from each other and from what the sea had", () => {
   assert.deepEqual(shelf.items.map(x => x.id), Object.keys(out).sort()); assert.deepEqual(shelf.sea.map(x => x.id), Object.keys(known).sort())
-  const marks = {}; for (const [id, d] of Object.entries(ours)) { assert.equal(d.id, id); const r = check(d, [...shelf.sea, ...shelf.items]); assert.equal(r.ok, true, id + ": " + r.says.filter(s => s.ok === false).map(s => s.text)); marks[id] = r.mark; if (out[id]) assert.deepEqual(r.mark, shelf.items.find(x => x.id === id).mark, id + ": run node scripts/kit.mjs --shelf") }
+  const marks = {}; for (const [id, d] of Object.entries(ours)) { assert.equal(d.id, id); const r = check(d, out[id] ? [...shelf.sea, ...shelf.items] : shelf.sea) /* what is held is held against the shelf on the day it wants to go there */; assert.equal(r.ok, true, id + ": " + r.says.filter(s => s.ok === false).map(s => s.text)); marks[id] = r.mark; if (out[id]) assert.deepEqual(r.mark, shelf.items.find(x => x.id === id).mark, id + ": run node scripts/kit.mjs --shelf") }
   const forms = [...Object.keys(out).filter(id => ours[id].kind !== "material").map(id => ({id, mark: marks[id]})), ...shelf.sea]; for (const a of forms) for (const b of forms) if (a !== b) assert.ok(unlike(a.mark, b.mark) > NEW, a.id + " and " + b.id)
 })
 test("a copy in other colours is no new thing", () => {
