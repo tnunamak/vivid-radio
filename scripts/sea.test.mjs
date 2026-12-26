@@ -19,6 +19,23 @@ test("the new sea hears only its fixed list, and keeps no clock, chance or spect
   assert.deepEqual(strangers({"a.js": "x = frame.music.bass"}), ["a.js reads music.bass"])
   assert.deepEqual(clocks({"a.js": "seed = Math.random()"}), ["a.js"])
 })
+test("swimmers stop looking for walls beyond their reach and let go of a previous push", async () => {
+  const THREE = await import("three"), {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const {createHost} = await import("../public/sea/life-host.js"), {dreams} = await import("../public/sea/life-dream.js"); hooks.deregister()
+  const checks = [], water = {clear(x, y, z) { if (y === 0 && z === 0) checks.push(x); return .1 }}
+  const host = createHost({water, quality: {amount: .4}, random: () => .4}, dreams)
+  const view = {wide: 1, B: new THREE.Vector3(0, 0, -1), U: new THREE.Vector3(0, 1, 0), R: new THREE.Vector3(1, 0, 0)}
+  const frame = {lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3()}, camera: new THREE.PerspectiveCamera(), dt: 1 / 60, n: 1, t: 0}
+  host.step(frame, view)
+  const i = host.list.findIndex(f => !f.star), fish = host.list[i]
+  const swim = x => {
+    checks.length = 0; fish.pos.set(x, 0, 0); frame.n = 100 - i; host.step(frame, view)
+    return checks.includes(x)
+  }
+  assert.ok(swim(39)); assert.ok(fish.push > 0)
+  assert.equal(swim(40), false); assert.equal(fish.push, 0)
+  assert.ok(swim(39)); assert.ok(fish.push > 0)
+})
 test("the tip of one strand cannot pull the next rope along with it", async () => {
   const THREE = await import("three"), {createStrands, NODES, ARMS} = await import("../public/sea/hero-strands.js")
   const ropes = createStrands(THREE, () => .4, 3), other = createStrands(THREE, () => .4, 3)
