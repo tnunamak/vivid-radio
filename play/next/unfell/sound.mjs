@@ -159,15 +159,33 @@ export function orchestra(ac) {
 
 export function soundscape() {
   let ac, music, muted = false;
+  function open() {
+    const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
+    return new Audio({ latencyHint: "interactive" });
+  }
+  // Asking the system for its output device can take several pictures.
+  // Do it while the sky opens, with no voices attached. A browser that
+  // requires a gesture will get its first chance again in ready().
+  function prime() {
+    if (muted || ac) return;
+    try {
+      ac = open();
+      ac.suspend().catch(() => {});
+    } catch {
+      ac?.close?.().catch(() => {});
+      ac = null;
+    }
+  }
   function ready() {
     if (muted) return;
     try {
-      if (!music || ac.state === "closed") {
-        const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
-        ac = new Audio({ latencyHint: "interactive" });
-        music = orchestra(ac);
+      if (!ac || ac.state === "closed") {
+        ac = open();
+        music = null;
       }
-      if (ac.state !== "running") ac.resume().catch(() => {});
+      const first = !music;
+      if (first) music = orchestra(ac);
+      if (first || ac.state !== "running") ac.resume().catch(() => {});
     } catch {
       // A busy audio device can be available at the next gesture.
       ac?.close?.().catch(() => {});
@@ -175,7 +193,7 @@ export function soundscape() {
     }
   }
   return {
-    ready,
+    prime, ready,
     heard: () => ac ? [ac.state, ac.currentTime] : ["none", 0],
     get muted() { return muted; },
     mute(value) {
@@ -186,7 +204,7 @@ export function soundscape() {
     },
     halt() { music?.stop(); },
     visible(value) {
-      if (value) { if (ac) ready(); }
+      if (value) { if (music) ready(); }
       else { music?.stop(); ac?.suspend().catch(() => {}); }
     },
     tick(s) { if (music && !muted && ac.state !== "closed" && ac.state !== "interrupted") music.tick(s); },

@@ -221,6 +221,7 @@ function frame(now) {
 size();
 open();
 prepare();
+if (!document.hidden) sound.prime();
 requestAnimationFrame(frame);
 globalThis.playing = { get s() { return s; }, get log() { return log; }, sound, get muted() { return sound.muted; },
   get detail() { return pace.level; }, get lit() { return dawn.classList.contains("lit"); } };

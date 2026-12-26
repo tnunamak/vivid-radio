@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { openPage } from "../../glass.mjs";
 import { start, step } from "./rules.mjs";
 import { END } from "./fall.mjs";
 import { score } from "./score.mjs";
@@ -133,4 +134,39 @@ test("the next gesture can recover from an unavailable or closed sound device", 
   music.mute(false);
   assert.equal(attempts, 3);
   assert.equal(music.heard()[0], "running");
+});
+
+test("the first finger only wakes the device, and a silent visit never plays a note", async () => {
+  const opened = [];
+  class AudioContext {
+    constructor() {
+      const ac = device();
+      opened.push(ac);
+      return ac;
+    }
+  }
+  const game = await openPage(new URL("./page.mjs?wake", import.meta.url), { AudioContext });
+  assert.equal(opened.length, 1, "opening the audio device can stall the first pull");
+  const [ac] = opened;
+  game.playing.sound.visible(false);
+  game.playing.sound.visible(true);
+  game.frame();
+  game.frame();
+  assert.equal(ac.state, "suspended");
+  assert.equal(ac.tones, 0);
+  game.down(300);
+  game.frame();
+  assert.equal(opened.length, 1);
+  assert.equal(ac.state, "running");
+  assert.ok(ac.tones > 4);
+  game.up(300);
+
+  const muted = await openPage(new URL("./page.mjs?mute", import.meta.url), {
+    AudioContext, localStorage: { getItem: key => key === "unfell:mute" ? "yes" : null },
+  });
+  muted.down(100);
+  muted.frame();
+  muted.up(100);
+  assert.equal(muted.playing.muted, true);
+  assert.equal(opened.length, 1, "a muted visit touched the device");
 });
