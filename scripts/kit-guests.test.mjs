@@ -51,7 +51,12 @@ test("a page writes a guest to the card in strips, one with each picture, and a 
   assert.ok(Math.max(...s.sent) <= 1 << 17, "a strip of " + Math.max(...s.sent)); assert.equal(s.kit.guests.length, 1); assert.equal(s.kit.missed.length, 2); assert.match(s.kit.missed.join(), /nobody.*not on the shelf.*bad.*line 1/)
   const asked = [], net = createShelf("/kit/", async path => { asked.push(path); return path.endsWith("shelf.json") ? {ok: true, json: async () => shelf} : path.includes("peel") ? {ok: true, json: async () => ours.peel} : {ok: false, status: 404} })
   await net.open(); assert.equal(net.list.length, shelf.items.length); assert.deepEqual(asked, ["/kit/shelf.json"], "only the shelf is read"); assert.equal((await net.take("peel")).raw.id, "peel"); assert.equal(await net.take("knot"), undefined); assert.equal(net.has("knot"), false)
-  const none = createShelf("/kit/", async () => { throw Error("no net") }); await none.open(); assert.deepEqual(none.list, [])
+  const none = createShelf("/kit/", async () => { throw Error("no net") }); await none.open([]); assert.deepEqual(none.list, [])
+  // The net fails now and then: nobody leaves the shelf for that. What is broken or not there does
+  let down = true, how = () => { throw TypeError("fetch failed") }; const weak = createShelf("/kit/", async path => down ? how() : {ok: true, json: async () => path.endsWith("shelf.json") ? shelf : ours[path.slice(5, -5)]})
+  const opened = weak.open([.02, .02, .02]); setTimeout(() => { down = false }, 30); await opened; assert.equal(weak.list.length, shelf.items.length, "the shelf is asked for again")
+  for (const fails of [how, () => ({ok: false, status: 503}), () => ({ok: false, status: 429})]) { down = true; how = fails; assert.equal(await weak.take("peel"), undefined); assert.ok(weak.has("peel")) } down = false; assert.equal((await weak.take("peel")).raw.id, "peel")
+  for (const [id, fails] of [["knot", () => ({ok: false, status: 404})], ["shards", () => ({ok: true, json: async () => JSON.parse("{")})]]) { down = true; how = fails; assert.equal(await weak.take(id), undefined); assert.equal(weak.has(id), false) }
 })
 test("the shelf as the net gives it keeps guests coming for hundreds of songs, and a chooser that fails leaves the sea going", async () => {
   const {guestOf} = await import("../public/sea/guests.js"), {createAlmanac} = await import("../public/sea/almanac.js"), net = createShelf("/kit/", async () => ({ok: true, json: async () => shelf})); await net.open()

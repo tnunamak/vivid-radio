@@ -69,7 +69,7 @@ export function read(lines, {known, wanted = [], may = [], where = "", most = 40
     if (at < signs.length) say(i, `after a whole sum comes \`${signs[at]}\`. Is a * missing?`); names.set(name, out)
   })
   for (const name of wanted) if (!names.has(name)) say(undefined, `no line gives \`${name}\`. Wanted: ${wanted.join(", ")}${may.length ? ". It may also give " + may.join(", ") : ""}.`)
-  const out = Object.fromEntries([...wanted, ...may].filter(n => names.has(n)).map(n => [n, names.get(n)])), used = new Set(), mark = k => { if (used.has(k)) return; used.add(k); steps[k].args.forEach(mark) }; Object.values(out).forEach(mark)
+  const out = Object.fromEntries([...wanted, ...may].filter(n => names.has(n)).map(n => [n, names.get(n)])), used = new Set(Object.values(out)); for (let k = steps.length - 1; k >= 0; k--) if (used.has(k)) for (const a of steps[k].args) used.add(a) // a step needs only earlier ones, and a chain of sums may be thousands long
   const price = [...used].reduce((a, k) => a + (SIGNS[steps[k].kind] ? 1 : WORDS[steps[k].kind]?.[2] ?? 0), 0)
   if (price > most) say(undefined, `it costs ${price} steps for each point and ${most} are allowed. noise costs 9, cells 24, cloud 27: use fewer of those first.`)
   return {steps, out, price, order: [...used].sort((a, b) => a - b), needs: new Set(Object.values(out).flatMap(k => [...steps[k].needs]))}

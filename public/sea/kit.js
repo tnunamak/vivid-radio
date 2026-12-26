@@ -23,10 +23,10 @@ export function create(ctx) {
   let now = 0, count = 0, awake = -1 // until when somebody is expected
   const nameOf = (id, o = {}) => [id, o.skin ?? "", o.company ?? ""].join("|"), miss = (dish, why) => { dish.state = "no"; kit.missed.push(dish.name + ": " + why) }
   // From the shelf through the kitchen: a dish is numbers, ready for a slot
-  const ready = (id, o = {}) => { awake = now + 5; const name = nameOf(id, o), had = dishes.get(name); if (had) return had; const dish = {state: "making", name}; dishes.set(name, dish)
-    const make = all => { const [a, skin, company] = all; if (!a || o.skin && !skin || o.company && !company) return miss(dish, "not on the shelf"); const raw = skin || company ? pair(a.raw, {skin: skin?.raw, company: company?.raw}) : a.raw
+  const ready = (id, o = {}) => { awake = now + 5; const name = nameOf(id, o), had = dishes.get(name); if (had && !(had.again < now)) return had; const dish = {state: "making", name}; dishes.set(name, dish)
+    const ids = [id, o.skin, o.company], make = all => { const [a, skin, company] = all; if (!a || o.skin && !skin || o.company && !company) { if (ids.every(x => !x || shelf.has(x))) dish.again = now + 4; return miss(dish, dish.again ? "the net failed" : "not on the shelf") } const raw = skin || company ? pair(a.raw, {skin: skin?.raw, company: company?.raw}) : a.raw
       kitchen.cook(raw, fine, all.every(x => !x || x.passed), shelf.marks, ({wrong, d, got}) => { if (wrong) return miss(dish, wrong[0]); Object.assign(dish, {state: "ready", d, got}) }) }
-    const ids = [id, o.skin, o.company]; if (!ctx.patient) make(ids.map(x => x && shelf.now(x))); else Promise.all(ids.map(x => x && shelf.take(x))).then(make); return dish }
+    if (!ctx.patient) make(ids.map(x => x && shelf.now(x))); else Promise.all(ids.map(x => x && shelf.take(x))).then(make); return dish }
   const free = () => slots.find(s => !s.guest)
   object.visible = false; object.matrixAutoUpdate = object.matrixWorldAutoUpdate = false // an empty place is not even walked through
   const choose = frame => { try { kit.choose?.(frame, kit) } catch (error) { kit.choose = null; kit.missed.push("nobody chooses any more: " + error.message) } } // a guest never stops the sea
