@@ -4,6 +4,7 @@ import { aim, paintDiver, pose } from "./divers.mjs";
 import { lens } from "./lens.mjs";
 import { choreography } from "./motion.mjs";
 import { engraving } from "./moon.mjs";
+import { foreground } from "./picture.mjs";
 import { K, start, step } from "./rules.mjs";
 import { offer, parting } from "./signals.mjs";
 import { shower } from "./shower.mjs";
@@ -118,6 +119,34 @@ test("the red scarf stays red when the moon turns a lone diver into a shadow", (
   }
   assert.equal(red(hero), true);
   assert.equal(red(stranger), false);
+});
+
+test("an open wrist crossing the red coat keeps its ring without washing out the coat", () => {
+  const s = start(11), [p, b] = s.bodies, group = choreography();
+  s.awake = true; s.focus = b.id;
+  const v = lens(s, 400, 731);
+  function paint(dx) {
+    Object.assign(b, { x: p.x + dx, y: p.y + .24, vy: 6 });
+    group.reset(s);
+    const pair = group.dancers.slice(0, 2).map(m => pose(s, v, m, 0));
+    aim(s, pair[0], pair[1]); aim(s, pair[1], pair[0]);
+    const layers = [];
+    let glow;
+    foreground({
+      tri: noop, line: noop,
+      quad(...points) { if (points[8] === pair[0].c.silk) layers.push("red"); },
+      disc(x, y, r, c, alpha) {
+        if (r < 30) return;
+        glow = alpha;
+        layers.push("ring");
+      },
+    }, s, v, pair, 0);
+    assert.ok(layers.includes("red"));
+    assert.equal(layers.at(-1), "ring");
+    return glow;
+  }
+  assert.ok(paint(.14) < .4);
+  assert.ok(paint(2.4) > .7);
 });
 
 test("two crossing wrists keep separate lights on the two playable halves of the screen", () => {

@@ -38,7 +38,9 @@ export function tell(g, s, v, d, time) {
       const bend = { x: (hand.x + d.hand.x) * .5, y: (hand.y + d.hand.y) * .5 + 4 };
       brush(g, d.hand, bend, hand, 2.6, 1.6, .7, cue, .94);
     }
-    g.disc(hand.x, hand.y, 32 + 7 * pulse, cue, .65 + .24 * near, 22, 0);
+    const red = v.project(p.x, p.y);
+    const clear = smooth(.52, 1.16, Math.hypot(hand.x - red.x, hand.y - red.y) / red.k);
+    g.disc(hand.x, hand.y, 32 + 7 * pulse, cue, mix(.31, .65 + .24 * near, clear), 22, 0);
     ring(g, hand.x, hand.y, radius, 4.1, 0x091341, .56);
     ring(g, hand.x, hand.y, radius, 1.55 + .82 * near, cue, 1);
     if (arc === "moon") {

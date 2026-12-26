@@ -13,6 +13,21 @@ import { aim, paintDiver, pose, thread } from "./divers.mjs";
 import { engraving } from "./moon.mjs";
 import { farPair } from "./distance.mjs";
 
+export function foreground(g, s, v, people, time) {
+  const a = people[0], b = people[s.focus], other = people[s.other];
+  const show = s.awake && !s.over && !tucked(s.finger);
+  if (other) paintDiver(g, other, time, !s.awake);
+  if (b) paintDiver(g, b, time, !s.awake);
+  if (show && s.grip && b) tell(g, s, v, b, time);
+  paintDiver(g, a, time, !s.awake);
+  if (b && a.joined) thread(g, a, b, s.grip);
+  // An open hand can pass right behind the player before the catch.
+  if (show && !s.grip) {
+    if (other && !s.finger) tell(g, s, v, other, time);
+    if (b) tell(g, s, v, b, time);
+  }
+}
+
 export function picture(gl, calm = false) {
   const g = ink(gl), group = choreography(), rival = farPair();
   const texture = paper(gl), sky = night(gl, texture), wave = tide(gl, texture), stars = spray(gl);
@@ -79,13 +94,7 @@ export function picture(gl, calm = false) {
     flight(g, s, v);
     crossing(g, s, v, a, b, time, people[s.other]);
     g.alpha(beaten ? crowd : 1);
-    for (const d of [people[s.other], b]) {
-      if (!d) continue;
-      paintDiver(g, d, time, !s.awake);
-      if (s.awake && !s.over && !tucked(s.finger) && (d === b || !s.finger)) tell(g, s, v, d, time);
-    }
-    paintDiver(g, a, time, !s.awake);
-    if (b && a.joined) thread(g, a, b, s.grip);
+    foreground(g, s, v, people, time);
     parting(g, s, v, people);
     flying.sparks(g, s, v, end);
     if (beaten) rival.draw(g, s, v, time, a.p);
