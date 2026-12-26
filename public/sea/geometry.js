@@ -49,6 +49,7 @@ export function create(ctx) {
     },
     // Just before the picture, when the camera stands still: draw only what the lens can see, and finely only what is near.
     draw({camera}) {
+      rooms.part.draw()
       plane.draw()
       camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
       for (const w of things) { w.far = w.at.distanceTo(camera.position); ball.center.copy(w.at); ball.radius = w.part.size + 12; w.seen = w.far < SEEN && lens.intersectsSphere(ball); w.part.object.visible = w.seen || !!water.throwsInto?.(ball.center, ball.radius) }

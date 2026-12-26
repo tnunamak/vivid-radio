@@ -4,8 +4,9 @@
 import * as THREE from "/vendor/three-160.module.js"
 import {MOST, ROWS, SHEET} from "./kit-make.js"
 import {forms} from "./life-sight.js"
+import {UPLOAD_STRIP as STRIP} from "./mesh-upload.js"
 
-const {WIDE, POSES, CIRCLES, TURNS, FACE} = SHEET, STRIP = 1 << 17 // at most so many bytes go to the card with one picture
+const {WIDE, POSES, CIRCLES, TURNS, FACE} = SHEET
 const VERT = /* glsl */`
 attribute vec4 aAt,iPos,iDir,iMove; uniform highp sampler2D uBody; uniform int uCircles;
 varying vec3 vP,vN; varying vec4 vA; varying vec2 vS;

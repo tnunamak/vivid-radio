@@ -99,7 +99,7 @@ export function hand(x, y, z) {
 
 // Surface nets over a sparse grid: blocks far from the skin are never looked at.
 // It stops to breathe after every small piece of work, so the caller can spread it over many steps.
-export function* sculpt(THREE, field, lo, hi, cell, info) {
+export function* sculpt(THREE, field, lo, hi, cell, info, outlineReady) {
   const n = [0, 1, 2].map(i => Math.ceil((hi[i] - lo[i]) / cell / 8) * 8 + 1), [nx, ny, nz] = n, grid = new Float32Array(nx * ny * nz).fill(9), at = (i, j, k) => i + nx * (j + ny * k)
   const reach = cell * 4 * 1.7321 * 1.55, blocks = []
   for (let k = 0; k < nz - 1; k += 8) for (let j = 0; j < ny - 1; j += 8) for (let i = 0; i < nx - 1; i += 8) {
@@ -122,6 +122,8 @@ export function* sculpt(THREE, field, lo, hi, cell, info) {
       const A = own[q], B = own[q - u], C = own[q - u - v], D = own[q - v]; if (B === undefined || C === undefined || D === undefined || B < 0 || C < 0 || D < 0) continue
       s0 ? I.push(A, B, C, A, C, D) : I.push(A, C, B, A, D, C) } }
   const N = new Float32Array(P.length), S = new Float32Array(P.length / 3 * 4), e = cell * .6
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("info", new THREE.BufferAttribute(S, 4)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(I), 1))
+  outlineReady?.(g)
   for (let q = 0; q < P.length; q += 3) {
     if (q % 480 === 0) yield
     const x = P[q], y = P[q + 1], z = P[q + 2]; let a = field(x + e, y, z) - field(x - e, y, z), b = field(x, y + e, z) - field(x, y - e, z), c = field(x, y, z + e) - field(x, y, z - e); const l = hypot(a, b, c) || 1; a /= l; b /= l; c /= l
@@ -130,7 +132,6 @@ export function* sculpt(THREE, field, lo, hi, cell, info) {
     let thin = 0; for (const r of [.06, .13]) thin += .5 * min(1, max(0, 1 + field(x - a * r, y - b * r, z - c * r) / r))                       // and how little flesh is under it
     S[q / 3 * 4] = ao; S[q / 3 * 4 + 1] = thin; if (info) info(x, y, z, S, q / 3 * 4 + 2)
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("info", new THREE.BufferAttribute(S, 4)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(I), 1))
   return g
 }
 // Which finger a point of the hand moves with, and how far along it lies.

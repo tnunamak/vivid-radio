@@ -371,6 +371,7 @@ export function rockShadows(THREE, world) {
       const geometry = new THREE.BufferGeometry(), index = new THREE.BufferAttribute(new source.index.array.constructor(source.index.count), 1)
       index.setUsage(THREE.DynamicDrawUsage)
       for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, attr)
+      geometry.boundingSphere = source.boundingSphere
       geometry.setIndex(index)
       geometry.setDrawRange(0, 0)
       if (!lights) { lights = []; pictures.set(source, lights) }
