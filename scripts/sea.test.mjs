@@ -683,6 +683,21 @@ test("finding a world leaves its form to a closer visit", async () => {
     assert.deepEqual(found[0].turn, expected[0].turn)
   }
 })
+test("looking for nearby reefs builds only the ones the camera can reach", async () => {
+  const {createAtlas} = await import("../public/sea/garden-worlds.js")
+  const wanted = w => w.vast && Math.abs(w.x) < 130
+  const found = [], deferred = [], expected = []
+  const identity = w => [w.id, w.recipe, w.bound]
+  createAtlas(11).each(0, 0, 0, 172, w => found.push(identity(w)), w => {
+    if (wanted(w)) return true
+    deferred.push(w)
+    return false
+  })
+  createAtlas(11).each(0, 0, 0, 172, w => { if (wanted(w)) expected.push(identity(w)) })
+  assert.ok(found.length > 0 && deferred.length > 0)
+  assert.deepEqual(found, expected)
+  assert.ok(deferred.every(w => w.form === null))
+})
 test("the helper means the same world as the page, and carves the same mesh", async () => {
   const {createAtlas, carve} = await import("../public/sea/garden-worlds.js"), run = work => { let r; do r = work.next(); while (!r.done); return r.value }
   const page = createAtlas(11), near = []; page.each(0, 0, 0, 90, w => near.push(w)); const w = near.find(w => !w.vast && w.recipe !== w.kind), told = JSON.parse(JSON.stringify(w.cell)), sent = []

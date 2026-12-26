@@ -529,7 +529,12 @@ void main(){
   const nearby = [], obstacle = w => ({at: w.at, bound: w.bound, fur: w.fur, world: w})
   let known = [], heldAt = new THREE.Vector3(1e9, 0, 0), job = null, jobFor = null, now = 0
   const AWAY = w => w.vast ? 112 : 72, away = (w, p) => Math.hypot(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z) - w.R
-  const look = p => { heldAt.copy(p); known.length = nearby.length = 0; atlas.each(p.x, p.y, p.z, 172, w => { if (Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < AWAY(w) + 12) { colour(w); atlas.pose(w, now); known.push(w); nearby.push(obstacle(w)) } }) }
+  const look = p => {
+    heldAt.copy(p); known.length = nearby.length = 0
+    // The reef's home position tells us whether to make its form.
+    const close = w => Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < AWAY(w) + 12
+    atlas.each(p.x, p.y, p.z, 172, w => { colour(w); atlas.pose(w, now); known.push(w); nearby.push(obstacle(w)) }, close)
+  }
   const drop = w => { if (job && jobFor === w) { job.return(); job = null } if (w.mesh) { object.remove(w.mesh); w.mesh.geometry.dispose(); w.coarse?.dispose(); w.fine?.dispose(); w.coarse = w.fine = null; w.mesh.geometry = nothing; spare.push(w.mesh) } w.tinted = undefined; slots[w.slot] = null; w.slot = undefined; w.kept = false; w.mesh = w.plants = w.solid = w.feet = w.guests = null; w.state = 0; w.shown = 0 }
   const next = p => { let best = null, score = 1e9; if (waits) camera.getWorldDirection(eye)
     for (const w of known) { const d = away(w, p), wants = !w.state ? d * (w.vast ? .6 : 1) : w.state === 1 && d < (w.vast ? 44 : 26) ? d * .8 + 14 : null; if (wants === null) continue // it stands, as fine as it need be
