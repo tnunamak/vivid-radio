@@ -33,7 +33,7 @@ const play = (name, ...a) => juice.sound(name, ...a), from = x => kit?.place((x 
 const saved = () => { try { return clamp(Math.trunc(localStorage.getItem("puff:level")) || 1, 1, LEVELS.length); } catch { return 1; } };
 const climb = () => { try { if (!ask.has("level")) localStorage.setItem("puff:level", Math.min(LEVELS.length, level + 1)); } catch { /* A private window forgets. */ } };
 function restart() {
-  const seed = ask.has("seed") && !log?.length ? +ask.get("seed") : Math.random() * 2 ** 31 | 0; s = start(seed); level = ask.has("level") ? clamp(Math.trunc(+ask.get("level")) || 1, 1, LEVELS.length) : saved(); house = createHouse({ side: 1, seed, level }); log = []; news = []; mine = null; looks = new Map(); wakes = []; blots = []; bubbles = []; ghosts = []; thread = null; notch = 0; path = null; lastMuch = null; seen = {}; hold = 0; ended = 0; swing = 0; juice.clear();
+  const seed = ask.has("seed") && !log?.length ? +ask.get("seed") : Math.random() * 2 ** 31 | 0; s = start(seed); level = ask.has("level") ? clamp(Math.trunc(+ask.get("level")) || 1, 1, LEVELS.length) : saved(); house = createHouse({ side: 1, seed, level }); log = []; news = []; mine = null; looks = new Map(); waiting = null; wakes = []; blots = []; bubbles = []; ghosts = []; thread = null; notch = 0; path = null; lastMuch = null; seen = {}; hold = 0; ended = 0; swing = 0; juice.clear();
 }
 const lookOf = f => { let l = looks.get(f.id); if (!l) looks.set(f.id, l = createLook(f)); return l; };
 // The fish that waits to be thrown is only a picture until it is let go.
@@ -106,10 +106,20 @@ function drawThread(m) {
   for (const [color, w] of [["#5b3b0a88", 5], ["#ffe08a", 2.6]]) { g.beginPath(); g.moveTo(p.x, p.y); g.quadraticCurveTo(x - dy / d * sag, y + dx / d * sag, thread.x, thread.y); g.strokeStyle = color; g.lineWidth = w; g.lineCap = "round"; g.stroke(); }
   if (d < 230) { g.save(); g.globalAlpha = .8 * clamp((230 - d) / 60, 0, 1); g.setLineDash([6, 7]); g.lineDashOffset = -t * 6; ring(g, p.x, p.y, d, "#ffe08a", 2.2); g.restore(); }
 }
-function drawAim() {
-  const w = waiting; if (!w) return; const l = looks.get(w.id), f = s.fingers[w.side], aim = aimOf(f), c = SKIN[w.side];
+// The board is at rest throughout an aim. Keep the line until the hand moves.
+function aiming() {
+  if (!waiting) return null;
+  const aim = aimOf(s.fingers[waiting.side]);
+  if (!aim) return null;
+  if (!path || path.id !== waiting.id || path.a !== aim.a || path.v !== aim.v) {
+    path = { ...aim, id: waiting.id, pts: guide(s, aim) };
+  }
+  return path;
+}
+function drawAim(aim) {
+  const w = waiting; if (!w) return; const l = looks.get(w.id), c = SKIN[w.side];
   if (aim) {
-    const pts = guide(s, aim); let run = 0; const near = [pts[0]]; for (let i = 1; i < pts.length && run < 150; i++) { run += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); near.push(pts[i]); }
+    const pts = aim.pts; let run = 0; const near = [pts[0]]; for (let i = 1; i < pts.length && run < 150; i++) { run += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); near.push(pts[i]); }
     dashed(near.slice(2), "#0d3b42", 7, [1, 9 + aim.much * 10], .35); dashed(near.slice(2), "#fff", 4.5, [1, 9 + aim.much * 10], .95);
     if (!w.side) {
       const z = pts.at(-1);
@@ -139,7 +149,17 @@ function drawTop() {
   }
 }
 function say() {
-  if (s.phase === "over") return ""; const again = s.last === s.turn, name = LEVELS[level - 1].name; if (s.phase === "aim") return s.turn ? (s.lead < 0 ? "Closest to the pearl wins" : again ? name + " is farther. Throws again" : "You lead. " + name + " throws") : !did.throw ? "Drag toward the pearl, let go" : again && s.lead === 1 ? "Still farther. Throw again" : "Your throw";
+  if (s.phase === "over") return "";
+  const again = s.last === s.turn, name = LEVELS[level - 1].name;
+  if (s.phase === "aim") {
+    if (s.turn) {
+      if (s.lead < 0) return "Closest to the pearl wins";
+      return again ? name + " throws again" : "You lead. " + name + " throws";
+    }
+    if (!did.throw) return "Drag toward the pearl, let go";
+    if (again && s.fish.some(f => !f.side && f.breath)) return "Throw again. You kept a puff";
+    return again ? "Still farther. Throw again" : "Your throw";
+  }
   if (s.phase === "slide") {
     const latest = breath(s, 0);
     if (s.fish.some(f => !f.side && f !== latest && ready(s, f))) return "Tap a ringed fish to puff";
@@ -152,28 +172,32 @@ function draw() {
   const m = measure(s), over = s.phase === "shown" || s.phase === "over";
   for (const w of wakes) dashed(w.pts, SKIN[w.side].line, 3, [], over ? .5 : .2); for (const b of blots) { g.save(); g.globalAlpha = over ? .6 : .22; g.setLineDash([2, 7]); ring(g, b.x, b.y, N.RING, SKIN[b.side].line, 2.5); g.restore(); }
   for (const b of blots) if (b.t < .3) { const e = 1 - (1 - b.t / .3) ** 3; g.save(); g.globalAlpha = 1 - b.t / .3; ring(g, b.x, b.y, 20 + (N.RING - 20) * e, "#fff", 9 * (1 - b.t / .3) + 1); g.restore(); }
-  // The newest fish has the open-water shortcut. Older fish keep a small, tappable halo.
+  // Show which saved breaths cross the planned throw. As the shot arrives,
+  // the full ring lights only while a tap will actually shove a fish.
+  const aim = aiming();
   if (!over) for (const f of s.fish) {
     if (!f.breath) continue;
-    const active = f === breath(s, f.side) && (s.phase !== "slide" || ready(s, f));
-    const close = s.phase === "slide" && s.fish.some(o => o !== f &&
-      (o.vx || o.vy || f.vx || f.vy) && Math.hypot(o.x - f.x, o.y - f.y) < N.RING);
+    const inside = o => o !== f && Math.hypot(o.x - f.x, o.y - f.y) < N.RING;
+    const pass = !s.turn && aim?.pts.some(inside);
+    const close = s.phase === "slide" && s.fish.some(inside);
     const brake = !f.side && s.phase === "slide" && (f.vx || f.vy) &&
-      Math.hypot(f.x - s.pearl.x, f.y - s.pearl.y) < N.RING;
-    const r = active || close || brake || lookOf(f).swell > .15 ? N.RING : 23;
+      ready(s, f) && inside(s.pearl);
+    const active = f === breath(s, f.side) && (s.phase !== "slide" || ready(s, f));
+    const r = active || close || brake || pass || lookOf(f).swell > .15 ? N.RING : 23;
     g.save();
-    g.globalAlpha = close ? .3 : .09;
+    g.globalAlpha = close ? .24 : .08;
     disc(g, f.x, f.y, r, SKIN[f.side].line);
-    g.globalAlpha = close ? 1 : active && s.phase === "aim" ? .5 : .8;
-    ring(g, f.x, f.y, r, SKIN[f.side].line, close || brake ? 4.5 : 2);
+    g.globalAlpha = close || pass ? 1 : active && s.phase === "aim" ? .5 : .8;
+    ring(g, f.x, f.y, r, SKIN[f.side].line, close || brake || pass ? 4 : 2);
     if (brake) ring(g, f.x, f.y, r - 4, "#fff", 2);
+    if (!f.side && (close || pass)) ring(g, f.x, f.y, 21, "#fff", 2.5);
     g.restore();
   }
   drawThread(m); for (const o of ghosts) { g.save(); g.globalAlpha = Math.max(0, 1 - o.t / .3); drawFish(g, o.look, o.f, { t }); g.restore(); }
   const arrive = clamp((t - (seen.laid ?? 0)) / .3, 0, 1); drawPearl(s.pearl, .2 + .8 * (1 - (1 - arrive) ** 3) + (arrive < 1 ? Math.sin(arrive * Math.PI) * .5 : 0));
   const slider = s.fish.reduce((a, f) => Math.hypot(f.vx, f.vy) > Math.hypot(a?.vx ?? 0, a?.vy ?? 0) ? f : a, null), order = [...s.fish].sort((a, b) => lookOf(b).big - lookOf(a).big);
   for (const f of order) drawFish(g, lookOf(f), f, { t, look: slider && slider !== f ? slider : s.pearl });
-  drawAim(); for (const b of bubbles) { g.globalAlpha = Math.min(1, (1 - b.t / b.life) * 1.6) * .8; ring(g, b.x, b.y, b.r, "#eafff8", 1.4); } g.globalAlpha = 1; juice.draw(g); drawTop();
+  drawAim(aim); for (const b of bubbles) { g.globalAlpha = Math.min(1, (1 - b.t / b.life) * 1.6) * .8; ring(g, b.x, b.y, b.r, "#eafff8", 1.4); } g.globalAlpha = 1; juice.draw(g); drawTop();
   const line = say(); if (line) { const quick = s.phase === "slide"; text(g, line, W / 2, 729 + 1.5, quick ? 21 : 18, "#0008"); text(g, line, W / 2, 729, quick ? 21 : 18, "#fff"); }
   if (over && (rested += pace) > .3) {
     const f = m.who[1 - m.lead]; if (f) dashed([s.pearl, f], "#fff", 2, [3, 6], .6); const by = Math.abs(m.best[0] - m.best[1]) / (N.FISH * 2), why = !Number.isFinite(by) ? "" : by < .15 ? "by a whisker" : by < .95 ? "by " + Math.round(by * 100) + "% of a fish" : by < 1.1 ? "by a whole fish" : "by " + by.toFixed(1) + " fish", won = m.lead === 0, all = s.phase === "over", y = s.pearl.y > 330 ? 170 : 560;
