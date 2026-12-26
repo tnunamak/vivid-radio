@@ -129,7 +129,7 @@ function show() {
     $("#rung p").textContent = rung ? "Level " + (rung + 1) + ". " + mine.ladder[rung - 1] : "Level 1. The way it began.";
   }
   if (screen === "over") {
-    const { score, beat, why, climbed, level } = desk.last; $("#over .why").textContent = why + (climbed ? " Level " + (level + 2) + " is open: " + mine.ladder[level] : ""); const board = desk.match?.s.board; $("#over .big").textContent = board ?? score; $("#over .again").textContent = climbed ? "Play level " + (level + 2) : "Play again"; $("#over .tip").textContent = mine.tip;
+    const { score, beat, why, level } = desk.last, climbed = desk.last.climbed && mine.level > level; $("#over .why").textContent = why + (climbed ? " Level " + (level + 2) + " is open: " + mine.ladder[level] : ""); const board = desk.match?.s.board; $("#over .big").textContent = board ?? score; $("#over .again").textContent = climbed ? "Play level " + (level + 2) : "Play again"; $("#over .tip").textContent = mine.tip;
     $("#over .best").textContent = board != null ? "" : score > beat ? beat ? "New best! It was " + beat + "." : "First score on the board." : !beat ? "" : "Best " + beat + (beat - score < beat * .12 ? ". So close." : "");
   }
   if (screen === "over" && desk.turn) $("#over .onward").textContent = choose.played.length < 2 ? "Now play " + (choose.side === "first" ? "Second" : "First") : "Pick one";
@@ -184,11 +184,13 @@ addEventListener("popstate", () => { const id = location.hash.slice(1); id === "
 // A tap on nothing often means that something looked like a button.
 document.addEventListener("click", e => { if (e.target !== field && !e.target.closest?.("button")) recorder?.idle(e.target.closest?.("#home, #choose, #title, #over, #pause")?.id ?? "stage", e.clientX, e.clientY); });
 // Both switches do what they say, even if another page was quicker.
-const tap = e => { if (recorder) turn(recorder, e.target.textContent === "Turn on"); says(); }; $("#record button").onclick = tap;
+const tap = e => { if (recorder) turn(recorder, e.target.textContent === "Turn on"); says(); afresh(); }; $("#record button").onclick = tap;
 // What the page says of recording is what it does. A page that comes back from sleep was told nothing,
 // so it asks again then, and at every picture (frame).
 const says = () => { let news = false; const now = words(consent); for (const line of all("#record, #told")) [...line.children].forEach((it, i) => { if (it.textContent !== now[i]) { it.textContent = now[i]; news = true; } }); return news; };
-const agree = () => { if (says()) turn(recorder ?? parked, null, true); };
+const agree = () => { if (says()) { turn(recorder ?? parked, null, true); afresh(); } };
+// Best scores and levels made in private are only there while recording is off.
+const afresh = () => { rung = null; if (desk.screen !== "play") show(); };
 addEventListener("storage", agree); addEventListener("pageshow", agree);
 addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno)); addEventListener("unhandledrejection", e => recorder?.fault(e.reason?.message ?? "A promise failed", String(e.reason?.stack ?? "").split("\n")[1]?.trim().split("/").pop()));
 const pause = () => { if (desk.screen === "play") { thumb = null; go("pause"); } };
