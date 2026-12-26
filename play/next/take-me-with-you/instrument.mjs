@@ -101,21 +101,37 @@ function air(ac) {
 }
 
 // The kit's struck instruments and the moving string use one audio clock.
-// The context is only opened by a gesture. The game also works in silence.
+// Build the noise, room and filters behind the first moon. Only a gesture
+// starts the clock. Browsers that require a gesture to build retry then.
 export function instrument(context = null) {
   let ac, kit, room, enabled = true, failed = false, lastDrop = -200, solo = false;
-  let suspend;
-  function ready() {
+  let suspend, resting = false;
+  function warm() {
     if (!enabled || failed) return false;
+    if (room) return true;
     try {
-      if (!ac) {
-        const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
-        if (!Audio && !context) return false;
-        ac = context ?? new Audio({ latencyHint: "interactive" });
-        kit = createSound({ context: ac }); kit.from({ material: "string", music: { root: 2 } });
-        room = air(ac);
+      const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (!Audio && !context) return false;
+      ac = context ?? new Audio({ latencyHint: "interactive" });
+      if (!context && ac.state === "running") {
+        resting = true;
+        ac.suspend().catch(() => {});
       }
-      if (!context && ac.state !== "running") ac.resume().catch(() => {});
+      kit = createSound({ context: ac }); kit.from({ material: "string", music: { root: 2 } });
+      kit.ready();
+      room = air(ac);
+      return true;
+    } catch {
+      if (!context) ac?.close?.().catch(() => {});
+      ac = kit = null;
+      return false;
+    }
+  }
+  function ready() {
+    if (!warm()) return false;
+    try {
+      if (!context && (resting || ac.state !== "running")) ac.resume().catch(() => {});
+      resting = false;
       return true;
     } catch {
       failed = true;
@@ -138,7 +154,11 @@ export function instrument(context = null) {
     }, 35);
   }
   function tick(s) {
-    if (!enabled || !room || failed || (!context && ac.state !== "running")) return;
+    if (!enabled || !room || failed) return;
+    // A slow resume may still be in flight when the two wrists meet.
+    // Save that first snap, never a backlog of sounds from an interruption.
+    if (!context && ac.state !== "running" &&
+        !(s.catches === 1 && s.events.some(e => e.kind === "catch"))) return;
     const p = s.bodies[0], level = clamp(Math.floor(p.y / 4.5), 0, 6);
     for (const e of s.events) {
       const q = s.bodies[e.id], side = e.kind === "splash" ? e.x : q?.x ?? p.x;
@@ -172,5 +192,5 @@ export function instrument(context = null) {
     solo = inside;
     if (s.tick % 2 === 0 || s.over || s.events.length) room.tick(s);
   }
-  return { ready, on, tick, reset, heard: () => ac ? [ac.state, ac.currentTime] : ["none", 0] };
+  return { warm, ready, on, tick, reset, heard: () => ac ? [ac.state, ac.currentTime] : ["none", 0] };
 }

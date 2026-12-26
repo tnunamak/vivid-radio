@@ -49,3 +49,42 @@ test("declining sound never opens an audio clock", t => {
   assert.deepEqual(silent.heard(), ["none", 0]);
   assert.doesNotThrow(() => silent.tick(start(3)));
 });
+
+test("preparing the room once keeps sound asleep until the first touch", t => {
+  const original = globalThis.AudioContext;
+  t.after(() => { globalThis.AudioContext = original; });
+  let opened = 0, started = 0, buffers = 0;
+  const node = () => ({
+    connect(target) { return target; }, start() {},
+    gain: {}, threshold: {}, knee: {}, ratio: {}, attack: {}, release: {},
+    pan: {}, frequency: {}, Q: {},
+  });
+  globalThis.AudioContext = function () {
+    opened++;
+    return {
+      currentTime: 0, state: "suspended", sampleRate: 24000, destination: node(),
+      createGain: node, createWaveShaper: node, createDynamicsCompressor: node, createConvolver: node,
+      createBiquadFilter: node, createStereoPanner: node, createOscillator: node, createBufferSource: node,
+      createBuffer(channels, length) {
+        buffers++;
+        return { length, getChannelData: () => new Float32Array(length), copyToChannel() {} };
+      },
+      async resume() { started++; this.state = "running"; },
+    };
+  };
+  const sound = instrument();
+  sound.on(false);
+  assert.equal(sound.warm(), false);
+  assert.equal(opened, 0);
+  sound.on(true);
+  assert.ok(sound.warm());
+  assert.equal(started, 0);
+  assert.deepEqual(sound.heard(), ["suspended", 0]);
+  assert.ok(buffers >= 2);
+  const prepared = buffers;
+  assert.ok(sound.ready());
+  assert.ok(sound.ready());
+  assert.equal(opened, 1);
+  assert.equal(started, 1);
+  assert.equal(buffers, prepared);
+});
