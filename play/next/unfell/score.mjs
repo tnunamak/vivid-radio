@@ -76,6 +76,9 @@ export function score(s, play) {
     if (e.kind === "catch") {
       play("knock", root - 3, .46, e.x);
       play("thread", root + (e.side ? 10 : 3), .43, e.x);
+    } else if (e.kind === "pluck") {
+      // Pluck high in the fall for a high note. This spends no time.
+      play("pearl", root + MODE[Math.floor(8 * (1 - e.at / END))], .32, e.x);
     } else if (e.kind === "turn") {
       play("drop", root + (e.side ? 10 : 3), .28, e.x);
     } else if (e.kind === "release") {

@@ -6,12 +6,14 @@ import { END, SPAN, closest, fall, moment, openings, put, ribbon, stroke } from 
 import { choose, LEVELS } from "./rival.mjs";
 
 export const SLOW = 4, WIND = 47, POINT = 144, TO_WIN = 3;
+const PULL = 9; // A resting thumb can wander a little on glass.
 export const isRival = s => !s.pair && s.turn === 1;
 export const canTake = s => !isRival(s) && (s.phase === "ready" || (s.phase === "fall" && s.point === -1));
 
 function begin(s) {
   s.world = moment((s.seed + Math.imul(s.round, 0x9e3779b1)) | 0);
   s.moves = [];
+  s.offer = null;
   s.recalled = [];
   s.save = null;
   s.free = openings(s.moves);
@@ -54,10 +56,10 @@ function memory(p) {
 
 function take(s, x, y) {
   if (!s.plan) s.waiting = null;
+  s.offer = null;
   const recorded = s.plan?.recorded && s.plan.move;
   const { at } = recorded || closest(s.path, s.free, x, y);
-  s.grab = { startX: x, startY: y, x, y, move: stroke(s.path, at, s.turn), memory: memory(s.path) };
-  s.free = openings([...s.moves, s.grab.move]);
+  s.grab = { startX: x, startY: y, x, y, move: stroke(s.path, at, s.turn), memory: memory(s.path), pulled: false };
   s.age = 0;
   s.phase = "hold";
   s.cursor = at;
@@ -68,12 +70,25 @@ function take(s, x, y) {
 
 function sweep(s, x, y, first = false) {
   const g = s.grab, m = g.move, sample = Math.min(SPAN - 1, Math.floor(s.age / SLOW));
-  s.cursor = m.at + sample;
+  if (g.pulled) s.cursor = m.at + sample;
   if (!first && x === g.x && y === g.y) return;
   g.x = x; g.y = y;
   // The still-unwritten part carries the hand forward at the place it
   // would stop if lifted now. Lifting never changes the forecast.
-  put(m, sample, x - g.startX, y - g.startY);
+  // A whole flick may arrive before the second sample. Preserve its
+  // starting contact so the first displacement cannot jump the star.
+  const dx = x - g.startX, dy = y - g.startY;
+  const pulled = !!s.plan || g.pulled || Math.hypot(dx, dy) >= PULL;
+  put(m, !s.plan && pulled ? Math.max(1, sample) : sample, dx, dy);
+  if (!g.pulled) {
+    // Catch immediately, but let a tap go free. Until the player pulls,
+    // the star stays in their hand and the future has not changed.
+    // A recording has already spent its turn, including its first sample.
+    if (!pulled) return;
+    g.pulled = true;
+    s.free = openings([...s.moves, m]);
+    s.cursor = m.at + sample;
+  }
   const old = s.path.side;
   fall(s.world, [...s.moves, m], s.path);
   if (old !== s.path.side) s.events.push({ kind: "turn", side: s.path.side, x: s.path.x[END] });
@@ -90,8 +105,17 @@ function sweep(s, x, y, first = false) {
   }
 }
 
-function release(s) {
+function release(s, cancelled = false) {
   const m = s.grab.move;
+  if (!s.grab.pulled) {
+    s.offer = { at: m.at, x: s.grab.x, y: s.grab.y };
+    if (!cancelled) s.events.push({ kind: "pluck", at: m.at, x: m.x });
+    s.grab = null;
+    s.cursor = END;
+    s.age = 0;
+    s.phase = "ready";
+    return;
+  }
   s.recalled = s.grab.memory.filter(q => q.slept && s.path.pulls.some(h => h.at === q.at && h.power >= 60)).map(q => q.at);
   s.save = decidingCatch(s, m);
   s.moves.push(m);
@@ -158,20 +182,20 @@ function input(s, letter, x, y) {
     const p = s.waiting;
     if (letter !== "m") s.waiting = null;
     else if (!canTake(s)) { p.x = x; p.y = y; }
-    else if (Math.hypot(x - p.x, y - p.y) > 7) {
+    else if (Math.hypot(x - p.x, y - p.y) >= PULL) {
       take(s, p.x, p.y);
       sweep(s, x, y);
     }
   } else if (s.grab && !s.plan) {
     // A thumb rolls as it lifts. Keep the last sweep the player saw.
-    // If the entire gesture fit in one tick, its lift is the sweep.
-    if (letter === "m" || (letter === "u" && !s.age)) sweep(s, x, y);
-    if (letter === "u" || letter === "c") release(s);
+    // A short flick can arrive entirely between pictures.
+    if (letter === "m" || (letter === "u" && (!s.age || !s.grab.pulled))) sweep(s, x, y);
+    if (letter === "u" || letter === "c") release(s, letter === "c");
   }
 }
 
 function applyStroke(s, move) {
-  s.grab = { move, memory: s.grab?.memory ?? memory(s.path) };
+  s.grab = { move, memory: s.grab?.memory ?? memory(s.path), pulled: true };
   fall(s.world, [...s.moves, move], s.path);
   release(s);
 }
@@ -225,6 +249,9 @@ export function step(s, due = []) {
   else if (s.phase === "wind" && s.age >= WIND) take(s, s.plan.aimX, s.plan.aimY);
   else if (s.phase === "hold") {
     const g = s.grab;
+    // Keep the shape of a quick attack. Someone who pauses to find
+    // their bearings can hold a knot indefinitely before that attack.
+    if (!g.pulled) s.age = Math.min(s.age, 4 * SLOW);
     if (s.plan) {
       const i = 2 * Math.min(SPAN - 1, Math.floor(s.age / SLOW));
       sweep(s, g.startX + s.plan.move.hand[i], g.startY + s.plan.move.hand[i + 1]);

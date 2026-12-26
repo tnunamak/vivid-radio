@@ -223,18 +223,28 @@ export function beacons(gl) {
     }
     if (s.grab) {
       const g = s.grab;
-      const left = 1 - s.age / (SLOW * SPAN);
+      const left = g.pulled ? 1 - s.age / (SLOW * SPAN) : 1;
       sign(2, g.x, g.y, 56, c, .99, left);
       sign(4, g.x, g.y, 13, c, .92);
-      if (first && p.side !== s.turn) {
+      if ((!g.pulled || first) && p.side !== s.turn) {
         const pull = Math.max(.14, 1 - Math.hypot(g.x - g.startX, g.y - g.startY) / 53);
         sign(5, g.x + dir * 53, g.y, 23, c, pull, dir);
         sign(5, g.x + dir * 65, g.y, 20, c, pull * .64, dir);
       }
       // The knot running out under the finger is also visible on the
       // actual flight, where the hand may be far from the moving star.
-      const t = g.move.at + SPAN;
+      const t = g.move.at + (g.pulled ? SPAN : 0);
       sign(2, p.x[t], p.y[t], 18, c, .79, left);
+    }
+    if (s.offer != null && s.age < 74) {
+      // The star springs back to the touched place. Keep the gesture
+      // invitation alive so the player has somewhere to go from here.
+      const a = s.offer, u = s.age / 74, x = p.x[a.at], y = p.y[a.at];
+      const travel = quiet ? 1 : 1 - Math.max(0, 1 - s.age / 32) ** 2;
+      const atX = a.x + (x - a.x) * travel, atY = a.y + (y - a.y) * travel;
+      sign(2, a.x, a.y, 24 + u * 40, c, .87 * (1 - u) ** 2);
+      sign(2, x, y, 21 + u * 34, c, .95 * (1 - u));
+      sign(0, atX, atY, 35, STAR, 1 - u);
     }
     if (s.phase === "wind") {
       const r = s.age / WIND;

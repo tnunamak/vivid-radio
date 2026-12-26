@@ -98,10 +98,10 @@ test("real fingers and rivals survive the theatre and a handoff after every stro
   }
 });
 
-test("a compressed tap, a phone interruption and a thumb held past the limit each spend one turn", () => {
-  for (const how of ["tap", "cancel", "hold"]) {
+test("a compressed flick, an interrupted pull and a pull held past the limit each spend one turn", () => {
+  for (const how of ["flick", "cancel", "hold"]) {
     const s = start(3);
-    if (how === "tap") step(s, [["d", 250, 500], ["m", 221, 510], ["u", 213, 508]]);
+    if (how === "flick") step(s, [["d", 250, 500], ["m", 221, 510], ["u", 213, 508]]);
     else {
       step(s, [["d", 250, 500], ["m", 213, 508]]);
       if (how === "cancel") step(s, [["c", 0, 0]]);
@@ -262,16 +262,18 @@ test("pressing through a replay speeds up the wait and leaves the other hand int
   assert.equal(tap.s.grab, null);
 });
 
-test("the grip spends its whole instant on contact, even before the finger moves", () => {
+test("the first real pull spends its whole instant even if the finger comes back", () => {
   for (const [seed, at] of [[73, 0], [388, 266], [684109, END], [3007, 425]]) {
     const s = start(seed);
     step(s, [["d", s.path.x[at], s.path.y[at]]]);
     const move = s.grab.move;
     const expected = openings([move]);
-    assert.deepEqual(s.free, expected);
+    assert.deepEqual(s.free, [[0, END]]);
     step(s, [["m", s.grab.x - 24, s.grab.y + 30]]);
     assert.deepEqual(s.free, expected);
+    step(s, [["m", s.grab.startX, s.grab.startY]]);
     step(s, [["u", s.grab.x, s.grab.y]]);
+    assert.equal(s.moves.length, 1);
     assert.deepEqual(s.free, expected);
     assert.deepEqual(openLink(link(s)).free, expected);
   }

@@ -56,6 +56,18 @@ test("a buried catch wakes, saves violet and then violet's own last swing gives 
   assert.equal(omit(last, 121).side, 1);
   assert.equal(last.save, 121);
   assert.equal(last.path.side, 0);
+  // One grip left at two points each. Touch it, let it go, then
+  // handle an interruption. Both must leave the winning swing open.
+  const decider = turns.at(-2), waiting = link(decider);
+  assert.equal(decider.free.length, 1);
+  for (const kind of ["u", "c"]) {
+    step(decider, [["d", 91, 46], [kind, 91, 46]]);
+    assert.equal(link(decider), waiting);
+    assert.deepEqual(decider.score, [2, 2]);
+    assert.equal(decider.phase, "ready");
+    assert.equal(decider.turn, 0);
+    assert.equal(decider.free.length, 1);
+  }
   assert.deepEqual(last.free, []);
   assert.deepEqual(last.path, s.path);
   while (last.phase === "fall") step(last);

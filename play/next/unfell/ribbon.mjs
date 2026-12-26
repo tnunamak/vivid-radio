@@ -140,7 +140,7 @@ export function strands(gl) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     n = 0;
-    const strokes = s.grab ? [...s.moves, s.grab.move] : s.moves;
+    const strokes = s.grab?.pulled ? [...s.moves, s.grab.move] : s.moves;
     for (const m of strokes) {
       const h = p.pulls.find(k => k.at === m.at);
       const c = SIDE[m.side], strength = .61 + .39 * h.grip;
@@ -161,12 +161,15 @@ export function strands(gl) {
         tether(m.x + m.hand[i], m.y + m.hand[i + 1], p.x[h.when], p.y[h.when], c, strength);
       } else missed(m, p, c);
     }
+    if (s.grab && !s.grab.pulled) {
+      tether(s.grab.x, s.grab.y, p.x[s.cursor], p.y[s.cursor], SIDE[s.turn], 1);
+    }
     open.fill(0);
     // A short unclaimed interval still has to stand out when it
     // crosses three old hands. Light it right up to the last knot.
     for (const [a, b] of s.free) open.fill(b - a < SPAN * 3 ? 2 : 1, a, b + 1);
     for (const m of s.moves) open.fill(-1 - m.side, m.at, m.at + SPAN);
-    if (s.grab) open.fill(1, s.cursor, s.grab.move.at + SPAN);
+    if (s.grab?.pulled) open.fill(1, s.cursor, s.grab.move.at + SPAN);
     line(p.x, p.y, end, 0, SIDE[p.side], 13, 1, s.phase === "fall" ? s.cursor : END);
     draw(n * 10, gl.TRIANGLE_STRIP);
     gl.disable(gl.BLEND);
