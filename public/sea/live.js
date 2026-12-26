@@ -210,7 +210,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   await Promise.race([follow() ?? 0, new Promise(done => setTimeout(done, 4000))])
   const heard = Math.round(performance.now())
   const old = $("abyss"), place = () => audio.currentTime || 0, since = n => rows ? rows.slice(Math.max(0, Math.round(n * HZ))) : []
-  let world = null, canvas = null, offset = 0, frameId = 0, pace = createPace(), building = false, arriving = false, opened = () => {}, since0 = 0, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, cut = false, lost = false
+  let world = null, canvas = null, offset = 0, frameId = 0, pace = createPace(), building = false, arriving = false, resting = false, opened = () => {}, since0 = 0, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, cut = false, lost = false
   const store = (() => { try { return localStorage } catch { return null } })()
   scale = fits.read(store, Date.now()); let fit = scale, plain = fits.plain(store, Date.now()); weak ||= plain > 0
   const report = createReport({store, about: {wide: innerWidth, high: innerHeight, density: devicePixelRatio || 1, cores: navigator.hardwareConcurrency ?? 0, memory: navigator.deviceMemory ?? 0, weak},
@@ -256,7 +256,9 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     arriving = !last; let kept = false
     try { await made.begin(rows?.[Math.round(at * HZ)] ?? SILENCE, breathe, last ? undefined : present, last ? undefined : report.say); if (last) await present() }
     catch (error) { if (!kept) made.dispose(); throw error } // it never came onto the page, so nothing else lets it go
-    arriving = false; pace = createPace({scale}); cut = true; since0 = 0; report.part(); report.say("whole") // cut: the phone may have been turned meanwhile
+    arriving = false; cut = true; since0 = 0; report.part(); report.say("whole") // cut: the phone may have been turned meanwhile
+    resting = !last; if (resting) await made.rest(breathe).catch(() => { if (world === made) stop() }); if (world !== made) return
+    resting = false; pace = createPace({scale}); report.part(); report.say("rest") // what a picture costs says little until then
   }
   function stop() { // the usual world takes over
     if (lost) return
@@ -349,7 +351,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
       settled(gl); if (lost) { if (mark) gl.deleteSync(mark); return } if (!pictures.add(mark, drawn)) { if (mark) gl.deleteSync(mark); stop(); return } ask(gl)
       report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, canvas.width * canvas.height, ticks)
       moving = walked = 0; ticks = 0; pictured = true
-      world.spare(since0); const word = arriving ? "" : pace.picture(since0, sample); sample = null; since0 = 0; owed = false
+      world.spare(since0); const word = arriving || resting ? "" : pace.picture(since0, sample); sample = null; since0 = 0; owed = false
       if (word === "hopeless") { stop(); return } // it may be slow, but not a slide show
       if (word && !weak && pace.card > 70) { weak = true; plain = Date.now(); scale = 1; fits.keep(store, fit = 1, Date.now(), plain); again(); return } // simpler water, once. That does take a new world
       if (word) { scale = pace.scale; cut = true; report.say("size", {scale: Math.round(scale * 100) / 100}) }
