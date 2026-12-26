@@ -6,9 +6,11 @@ import { start, step } from "./rules.mjs";
 import { WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
 import { onWater } from "./lens.mjs";
-import { tempo } from "./pace.mjs";
+import { firstPress, tempo } from "./pace.mjs";
 
 const canvas = document.querySelector("canvas");
+const press = document.querySelector("#press");
+const finger = press.querySelector("path"), ring = press.querySelector("circle");
 const params = new URLSearchParams(location.search);
 const calm = params.has("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const view = createView(canvas, params);
@@ -150,6 +152,20 @@ function tick() {
   view.tick(s);
 }
 
+function showPress(t) {
+  if (t <= 0 || t >= 1) {
+    if (!press.hidden) press.hidden = true;
+    return;
+  }
+  press.hidden = false;
+  const down = clamp((t - .11) / .23, 0, 1), touch = 1 - (1 - down) ** 2;
+  const pulse = clamp((t - .29) / .61, 0, 1);
+  press.style.opacity = .91 * Math.min(1, t * 7, (1 - t) * 9);
+  finger.style.transform = `translateY(${(1 - touch) * 23}px) rotate(-15deg) scale(${1.09 - .23 * touch})`;
+  ring.style.transform = `scale(${.71 + 1.05 * Math.sqrt(pulse)})`;
+  ring.style.opacity = 1 - .92 * pulse;
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
   if (!active) return;
@@ -169,6 +185,7 @@ function frame(now) {
   const after = s.over && !tape ? Math.max(0, now - finished) / 1000 : 0;
   const time = s.tick * STEP + after + idle * Math.max(0, 1 - s.tick / 96);
   const aim = view.draw(s, time, after);
+  showPress(tape || calm ? 0 : firstPress(s));
   if (!tape) sound.fly(s, aim);
 }
 

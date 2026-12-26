@@ -47,7 +47,8 @@ export function migration(s, goal = shoal(s)) {
 export function crossing(body, before, after) {
   const x = body.px - before.x, y = body.py - before.y;
   const dx = body.x - after.x - x, dy = body.y - after.y - y;
-  const c = x * x + y * y - REACH * REACH;
+  const reach = after.n === 0 ? 6.2 : REACH;
+  const c = x * x + y * y - reach * reach;
   if (c <= 0) return 0;
   const a = dx * dx + dy * dy, b = x * dx + y * dy;
   if (b >= 0 || b * b < a * c) return Infinity;

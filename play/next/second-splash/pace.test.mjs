@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { pace, tempo } from "./pace.mjs";
+import { firstPress, pace, tempo } from "./pace.mjs";
 import { start, step } from "./rules.mjs";
 import { lens } from "./lens.mjs";
 import { R, point } from "./water.mjs";
@@ -104,5 +104,28 @@ test("the first close return slows together, the actual wave releases it", () =>
     }
     assert.ok(lifted);
     assert.ok(level === 1 ? slow >= 40 : !slow);
+  }
+});
+
+test("the first flight shows a press in time to catch the crest and the hand dismisses it", () => {
+  for (const level of [1, 2]) for (const delay of [0, 60, 108]) {
+    const s = start(37, { level }), f = s.players[0];
+    let began, landed, slow = 0;
+    while (s.tick < 300) {
+      const down = s.tick === 0 || (delay && s.tick === began + delay);
+      if (tempo(s) < .4) slow++;
+      step(s, down || s.tick === 1 ? { down: !!down, x: 190, y: 460 } : null);
+      if (firstPress(s)) {
+        began ??= s.tick;
+        assert.ok(!f.hand && f.launches === 1 && level === 1);
+      }
+      if (f.wet && f.launches) landed ??= s.tick;
+    }
+    if (level === 1) {
+      assert.ok(landed - began > 108);
+      if (delay) assert.ok(f.wet && f.hand && f.kick > 20);
+      else assert.ok(f.launches === 2 && slow >= 20);
+    } else assert.equal(began, undefined);
+    assert.equal(firstPress(s), 0);
   }
 });

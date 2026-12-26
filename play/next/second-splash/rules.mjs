@@ -1,6 +1,6 @@
 // A hand is {down, x, y} in the lab's 400-wide picture. Drag in the
 // direction of the turn, anywhere. Hold to skim. Lift to jump. Hands off,
-// a fish springs back as soon as the water has taken its weight.
+// a crest throws the fish. Flat water gives the hand time to catch up.
 import { Math } from "../../kit/maths.mjs";
 import { STEP, clamp, random, tenth } from "../../kit/run.mjs";
 import { R, C, LIFE, angle, point, water, wrap } from "./water.mjs";
@@ -9,7 +9,7 @@ import { mind, rival } from "./rival.mjs";
 
 export const K = Object.freeze({
   speed: 40, loaded: 41.65, low: 36, high: 72, maxBank: 1.18, reach: 88,
-  skip: 15, skate: 23, wing: 41, depth: .65, roll: 5,
+  spill: 248, skip: 15, settle: 64, skate: 23, wing: 41, depth: .65, roll: 5,
 });
 const decay = Math.pow(.85, STEP / .5);
 
@@ -49,7 +49,10 @@ function stroke(f, input) {
   if (input) {
     const dx = tenth(input.x) - h.x, dy = tenth(input.y) - h.y;
     const distance = Math.hypot(dx, dy);
-    const gain = clamp((distance - 3) / K.reach, 0, 1) / (distance || 1);
+    // Ignore a little tremor in the first press, tapering to the
+    // usual stroke by 28 points. A full skate keeps its full travel.
+    const slack = f.launches ? 0 : clamp((28 - distance) * .25, 0, 5);
+    const gain = clamp((distance - 3 - slack) / K.reach, 0, 1) / (distance || 1);
     h.dx = dx * gain; h.dy = dy * gain;
   }
   if (h.recent.length === K.roll) h.recent.shift();
@@ -73,8 +76,12 @@ function trim(f) {
 export function launch(f) {
   // A braced fish can keep its bearing through a breaking wave.
   // The water still gives it the full push.
-  const drift = (f.lean + f.bank) * glide(f);
-  const turn = clamp(drift + trim(f) * K.maxBank, -K.maxBank, K.maxBank);
+  const slip = glide(f), drift = (f.lean + f.bank) * slip;
+  // Ignore a slight wobble during the first inward press. A full
+  // stroke along the beach still has its whole range of motion.
+  const raw = trim(f);
+  const bank = f.launches ? raw : raw * Math.min(1, .18 + .82 * Math.abs(raw) + .76 * slip);
+  const turn = clamp(drift + bank * K.maxBank, -K.maxBank, K.maxBank);
   // Pressing down helps a slow fish. A fast one has more to lose by
   // waiting for the cup to fill than it can take out of still water.
   const push = f.pressure * Math.max(0, K.loaded - f.spring);
@@ -135,7 +142,18 @@ function ride(s, f, i) {
     f.bank = -.72 * Math.atan(w.slope);
     f.from = w.source.who;
   }
-  if (f.hand?.lift || (!f.hand && f.launches && t >= K.skip)) depart(s, f, i);
+  // A small, still first press can fill the cup to overflowing.
+  // A deliberate turn keeps it in the hand. After the first leap
+  // the same finger is already there to steer and pin the landing.
+  if (i === 0 && !f.launches && s.mode === "rival" && s.level === 1 && f.hand && !f.hand.lift) {
+    const h = f.hand;
+    h.still = Math.hypot(h.dx, h.dy) < .12 ? (h.still ?? 0) + 1 : 0;
+    if (h.still >= K.spill) return depart(s, f, i);
+  }
+  // Still water takes the weight before the next leap. On a rising
+  // wave, the crest throws a free fish while the water is still high.
+  const bounce = f.kick >= 12 ? K.skip : K.settle;
+  if (f.hand?.lift || (!f.hand && f.launches && t >= bounce)) depart(s, f, i);
 }
 
 function fly(s, f, i) {
@@ -164,11 +182,11 @@ function move(s, f, i) {
 export function shadow(s, i = 0, rivalHit = null) {
   const body = s.players[i], f = { ...body, hand: body.hand && { ...body.hand } };
   const sea = { seed: s.seed, tick: s.tick, waves: s.waves.slice(), events: [], grounds: s.grounds, gather: s.gather };
-  if (f.wet) {
-    // Let go on the next tick, just as the page will. Even one tick of
-    // missing slope at the closing pole can send the shadow metres away.
-    f.hand = release(f.hand);
-  }
+  const flight = f.launches + (f.wet ? 1 : 0);
+  // A finger on the water sees where lifting now would send the fish.
+  // A free fish first has to ride out the landing. Catch the actual
+  // launch, including the slope of the wave that is still on its way.
+  if (f.wet && (f.hand || !f.launches)) f.hand = release(f.hand);
   const dots = [];
   let hit = null, decided = false, before = shoal(sea);
   do {
@@ -190,8 +208,19 @@ export function shadow(s, i = 0, rivalHit = null) {
       before = sea.grounds[0].n === after.n ? after : shoal(sea);
     }
     if ((sea.tick - s.tick) % 8 === 0) dots.push({ x: f.x, y: f.y });
-  } while (!f.wet && sea.tick - s.tick < 360);
-  return { x: f.x, y: f.y, a: f.a, tick: sea.tick, dots, hit, pass: !!hit };
+  } while ((!f.wet || f.launches < flight) && sea.tick - s.tick < 360 + K.settle);
+  const aim = { x: f.x, y: f.y, a: f.a, tick: sea.tick, dots, hit, pass: !!hit };
+  if (i || !f.wet) return aim;
+  // Will the rising face catch open fins? Follow the actual short
+  // skip through the sideways slide and any overlapping waves.
+  f.hand = null;
+  while (f.wet && sea.tick - aim.tick < K.settle) {
+    sea.tick++;
+    ride(sea, f, i);
+  }
+  aim.kick = f.kick;
+  aim.from = f.from;
+  return aim;
 }
 
 export function step(s, hand, other) {

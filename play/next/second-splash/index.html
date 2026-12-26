@@ -21,6 +21,9 @@ body:not(.ready)::after{animation-delay:-1s}
 canvas{display:block;width:100%;height:100%;cursor:grab;opacity:0}
 .ready canvas{opacity:1}
 canvas:active{cursor:grabbing}
+#press{position:fixed;left:49%;top:61%;width:clamp(56px,19vmin,89px);transform:translate(-32%,-30%);overflow:visible;pointer-events:none;filter:drop-shadow(0 2px 3px #02182a99)}
+#press svg{display:block;overflow:visible}
+#press path,#press circle{transform-origin:31px 28px}
 header{position:fixed;inset:0 0 auto;display:flex;justify-content:center;align-items:center;gap:clamp(12px,7vw,38px);pointer-events:none;background:linear-gradient(#021632a6,transparent);padding:calc(env(safe-area-inset-top) + 5px) 0 24px;height:calc(env(safe-area-inset-top) + 76px)}
 button{width:48px;height:48px;pointer-events:auto;color:inherit;background:none;border:none;cursor:pointer;position:absolute;display:grid;place-items:center;filter:drop-shadow(0 1px 3px #062138)}
 button svg{stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65;width:22px;height:22px}
@@ -38,7 +41,12 @@ small{font:600 16px system-ui;display:block;margin-top:9px}
 </style>
 </head>
 <body>
-<canvas aria-label="Second Splash. You are white. Hold to surf, drag to steer and lift to leap. Catch your wave on the other side. First to five golden schools wins."></canvas>
+<canvas aria-label="Second Splash. You are white. Lift to leap. Press again in the air to catch your wave on the far side. Drag to steer. First to five golden schools wins."></canvas>
+<div id="press" aria-hidden="true" hidden><svg viewBox="0 0 92 102">
+  <circle cx="31" cy="28" r="19" fill="#7ffaff2b" stroke="#c8ffff" stroke-width="2"/>
+  <path fill="#edffff" stroke="#08354a" stroke-width="2.7" stroke-linejoin="round"
+    d="M30 61 19 51c-7-5-13 1-8 8l20 25c5 6 10 8 17 8h11c11 0 18-7 18-19V53c0-8-9-10-12-5v7-11c0-8-11-10-13-3v10-12c0-8-11-9-13-3v11-24c0-9-13-9-13 0z"/>
+</svg></div>
 <header>
   <button id="speaker" type="button" aria-label="Mute sound">
     <svg viewBox="0 0 24 24" aria-hidden="true">
