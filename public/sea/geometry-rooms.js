@@ -9,6 +9,7 @@
 // column ever comes near that point and nothing grows without end.
 import {FIRM, outline} from "./outline.js"
 import {SLOPE, WINDOWS, solid} from "./geometry-walls.js"
+import {meshUpload} from "./gpu-upload.js"
 const {sin, cos, abs, max, min, sqrt, hypot, atan2, acos, PI} = Math, TAU = PI * 2
 const mix = (a, b, x) => a + (b - a) * x, ss = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * .25 }, smax = (a, b, k) => -smin(-a, -b, k)
@@ -34,7 +35,8 @@ vec3 carry(vec3 c,vec3 p){float l=min(distance(p,cameraPosition),75.); return c*
 const ROOMS = [[[1., .42, .16], [2.8, .85, .16]], [[.62, .22, .80], [1.5, .34, 2.6]], [[1., .66, .20], [2.9, 1.5, .24]], [[.95, .20, .40], [2.7, .30, .85]],
   [[.34, .58, .44], [.55, 1.35, .62]], [[1., .46, .40], [2.8, .8, .55]], [[1., .72, .46], [2.7, 1.5, .55]], [[.34, .30, .90], [.6, .45, 2.8]]]
 
-export function createRooms({THREE, water, quality, random, make}) {
+export function createRooms(ctx) {
+  const {THREE, water, quality, random, make} = ctx
   const detail = quality.detail, ROUND = 8 * Math.round(18 * (detail < 1 ? .6 : 1)), DEEP = Math.round(28 * (detail < 1 ? .6 : 1))
   const ph = Array.from({length: 12}, () => random() * TAU)
 
@@ -91,9 +93,19 @@ void main(){
 }`})
   const shape = new THREE.BufferGeometry(), farShape = new THREE.BufferGeometry(), dot = new THREE.BufferAttribute(new Float32Array(3), 3) // empty until the walls are worked out
   for (const g of [shape, farShape]) { g.setAttribute("position", dot); g.setDrawRange(0, 0); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6) }
+  let upload = null, wallsReady = false
+  const walls = ([q4, n4, info, uv, index, thin]) => {
+    for (const [g, list] of [[shape, index], [farShape, thin]]) {
+      g.setAttribute("q4", q4); g.setAttribute("n4", n4); g.setAttribute("info", info); g.setAttribute("uv", uv)
+      g.setIndex(list); g.setDrawRange(0, list.count)
+    }
+    wallsReady = true
+  }
   make("walls", [ROUND, DEEP, ph], ({pos, nor, info, uv, index, thin}) => {
-    const words = {q4: new THREE.BufferAttribute(pos, 4), n4: new THREE.BufferAttribute(nor, 4), info: new THREE.BufferAttribute(info, 4), uv: new THREE.BufferAttribute(uv, 2)}
-    for (const [g, list] of [[shape, index], [farShape, thin]]) { for (const k in words) g.setAttribute(k, words[k]); g.setIndex(new THREE.BufferAttribute(list, 1)); g.setDrawRange(0, list.length) } })
+    const attributes = [pos, nor, info, uv, index, thin].map((array, i) => new THREE.BufferAttribute(array, i < 3 ? 4 : i === 3 ? 2 : 1))
+    if (ctx.patient && ctx.pace) upload = meshUpload(ctx, attributes)
+    else walls(attributes)
+  })
   // ---- a flower lives in every window. Its petals shut the room at night, and fold back when it wakes or when the lead comes near
   const PETALS = detail < 1 ? 26 : 38, petalShape = new THREE.InstancedBufferGeometry(), pp = [], pi = [], LONG = detail < 1 ? 6 : 8, WIDE = detail < 1 ? 2 : 4
   for (let i = 0; i <= LONG; i++) for (let j = 0; j <= WIDE; j++) pp.push(i / LONG, j / WIDE * 2 - 1, 0)
@@ -153,7 +165,12 @@ void main(){
     turnBy(d) { part += d; while (part >= 1) { part -= 1; plane(step4, axis, along * PI / 2); rest.premultiply(step4); axis = (axis + 1) % 3 }
       const s = part * part * (3 - 2 * part); plane(step4, axis, along * mix(part, s, .7) * PI / 2); turn.multiplyMatrices(step4, rest)
       for (let i = 0; i < 8; i++) { const w = turn.elements[(i >> 1) * 4 + 3] * (i & 1 ? -1 : 1); own.uGlow.value[i] = .22 + .78 * ss(.92, -.1, w) } },
-    far(yes, seen = true) { body.visible = seen && !yes; farBody.visible = seen && yes; body.userData.casting = false; farBody.userData.casting = !seen },
+    far(yes, seen = true) { body.visible = seen && !yes; farBody.visible = seen && yes; flowers.visible = wallsReady; body.userData.casting = false; farBody.userData.casting = !seen },
+    draw() {
+      if (!upload || upload.ready) return
+      upload.draw()
+      if (upload.ready) walls(upload.attributes)
+    },
     // metres from a point in space to the nearest wall
     clear(x, y, z) {
       p3.set(x, y, z).applyMatrix4(inverse); const l = p3.lengthSq(); if (l > 9) return (sqrt(l) - 1.44) * SIZE
@@ -170,7 +187,7 @@ void main(){
       // from outside, the projection makes the way look longer than it is: no wall reaches past the ball, so never promise more than the way to the ball
       return l > 2.1 ? min(best, max(.3, (sqrt(l) - 1.44) * SIZE)) : best
     },
-    dispose() { shape.dispose(); farShape.dispose(); stone.dispose(); petalShape.dispose(); petal.dispose(); own.uGrain.value.dispose() },
+    dispose() { shape.dispose(); farShape.dispose(); upload?.dispose(); stone.dispose(); petalShape.dispose(); petal.dispose(); own.uGrain.value.dispose() },
   }
 }
 

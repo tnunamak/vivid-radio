@@ -3,6 +3,7 @@
 import {FINGERS, face, grip, hand, sculpt} from "./figure-form.js"
 import {breathAt, cellTable, clothCorners, clothVisibility, CLOTH, CLOTH_CORNERS, LOOK} from "./figure-cloth.js"
 import {body, dwell} from "./figure-place.js"
+import {geometryUpload} from "./gpu-upload.js"
 
 export const SIZE = 14 // metres in one unit: the face is 28 m from chin to crown, and all of it would be near 200 m
 
@@ -38,8 +39,9 @@ void main(){
   gl_FragColor=land(vP,vL,vH,N,V,L,ao,thin);
 }`
   const headGroup = new THREE.Group(), handGroup = new THREE.Group(); root.add(headGroup, handGroup)
-  const headWork = sculpt(THREE, face, [-.8, -1.85, -.45], [.8, .95, 1.0], .0155 * k), handWork = sculpt(THREE, hand, [-1, -1.2, -.35], [.6, 1.85, .5], .0158 * k, grip)
-  const headRough = sculpt(THREE, face, [-.8, -1.85, -.45], [.8, .95, 1.0], .030 * k), handRough = sculpt(THREE, hand, [-1, -1.2, -.35], [.6, 1.85, .5], .026 * k, grip)
+  const carve = (field, lo, hi, cell, info) => sculpt(THREE, field, lo, hi, cell, info, g => { if (uploads && pictures) stage(g, false) })
+  const headWork = carve(face, [-.8, -1.85, -.45], [.8, .95, 1.0], .0155 * k), handWork = carve(hand, [-1, -1.2, -.35], [.6, 1.85, .5], .0158 * k, grip)
+  const headRough = carve(face, [-.8, -1.85, -.45], [.8, .95, 1.0], .030 * k), handRough = carve(hand, [-1, -1.2, -.35], [.6, 1.85, .5], .026 * k, grip)
   const turned = () => ({uOwn: {value: new THREE.Matrix3()}, uRotOwn: {value: new THREE.Matrix3()}})
   const headMat = material(FLESH_VERT, FLESH_FRAG, {transparent: true, defines: {FACE: 1, PART: 8, FACING: "true"}})
   const handMat = material(FLESH_VERT, FLESH_FRAG, {transparent: true, defines: {HAND: 1, PART: 9, FACING: "true"}})
@@ -47,9 +49,28 @@ void main(){
   handMat.uniforms.uRootF = {value: FINGERS.map(f => new THREE.Vector4(...f.p, f.l))}; handMat.uniforms.uDirF = {value: FINGERS.map(f => new THREE.Vector4(...f.d, 0))}; handMat.uniforms.uCurl = {value: [0, 0, 0, 0, 0]}
   const empty = new THREE.BufferGeometry(), head = add(empty, headMat, headGroup), palm = add(empty, handMat, handGroup)
   const form = {head: [empty, empty], palm: [empty, empty]} // near, far
+  const uploads = ctx.patient && ctx.pace ? new WeakMap() : null, preparing = []
+  let pictures = 0
+  const stage = (geometry, done, indices = true) => {
+    const work = {geometry, upload: geometryUpload(ctx, geometry, indices), done}
+    uploads.set(geometry, work); preparing.push(work)
+  }
+  const stands = geometry => !uploads?.has(geometry) || uploads.get(geometry).upload.ready
   let ready = false, shown = 0; const coarse = () => form.head[1] !== empty && form.palm[1] !== empty
   const sculptSome = () => { // a few thousandths of a second of carving in each step, until there is a face and a hand
-    for (let i = 0; i < (strong ? 4 : 2); i++) for (const [o, i, w] of [[form.head, 1, headRough], [form.palm, 1, handRough], [form.head, 0, headWork], [form.palm, 0, handWork]]) { if (o[i] !== empty) continue; const r = w.next(); if (r.done) o[i] = r.value; break }
+    for (let i = 0; i < (strong ? 4 : 2); i++) for (const [o, i, w] of [[form.head, 1, headRough], [form.palm, 1, handRough], [form.head, 0, headWork], [form.palm, 0, handWork]]) {
+      if (o[i] !== empty) continue
+      const r = w.next()
+      if (r.done) {
+        o[i] = r.value
+        if (uploads && pictures) {
+          const work = uploads.get(r.value)
+          if (work) work.done = true
+          else stage(r.value, true)
+        }
+      }
+      break
+    }
     ready = form.head[0] !== empty && form.palm[0] !== empty }
   // the left hand lies open beside it, palm to the light, and its fingers are the first coast one comes to
   const y = new THREE.Vector3(.80, -.52, .10).normalize(), z = new THREE.Vector3(.04, .10, 1); z.addScaledVector(y, -z.dot(y)).normalize()
@@ -57,8 +78,16 @@ void main(){
 
   // ---- the folds
   const corners = clothCorners(ctx), patches = strong ? null : clothVisibility(THREE)
-  const sheet = (a, b) => { const g = new THREE.PlaneGeometry(1, 1, a, b); g.translate(.5, .5, 0); if (patches) g.index.setUsage(THREE.DynamicDrawUsage); return g }
+  const sheet = (a, b) => {
+    const g = new THREE.PlaneGeometry(1, 1, a, b); g.translate(.5, .5, 0)
+    // The cloth shader makes the normal and surface coordinates from its grid position.
+    g.deleteAttribute("normal"); g.deleteAttribute("uv")
+    if (patches) g.index.setUsage(THREE.DynamicDrawUsage)
+    return g
+  }
   const robeGeo = sheet(Math.round(290 / k), Math.round(290 / k)), liningGeo = sheet(Math.round(190 / k), Math.round(190 / k)), robeFar = sheet(Math.round(230 / k), Math.round(230 / k)), robeLast = sheet(Math.round(130 / k), Math.round(130 / k)), bowlGeo = sheet(Math.round(90 / k), Math.round(90 / k))
+  let robeResident = false
+  if (uploads) robeGeo.index.onUpload(() => { robeResident = true })
   const clothMat = (part, side, lined) => material(CLOTH_CORNERS + /* glsl */`
 varying vec3 vP,vN,vH; varying vec4 vC; varying vec2 vU;
 void main(){
@@ -160,10 +189,26 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
     },
     // Once the lens is where it will be: hide what is behind it, and draw what is far with fewer pieces.
     draw({n}) {
+      if (uploads) {
+        // The largest sheet still edits its index as the view turns. Prepare just its vertices.
+        if (pictures === 1 && !robeResident) stage(robeGeo, true, false)
+        pictures++
+        // Send the outline while the sculptor is still shading its surfaces.
+        const work = preparing[0]
+        if (work) { work.upload.draw(work.done ? undefined : 2); if (work.upload.ready) preparing.shift() }
+      }
       if (!root.visible) return
       camera.updateMatrixWorld(); lens.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
       const off = (x, y, z, r) => { ball.center.set(x, y, z).applyMatrix4(root.matrixWorld); ball.radius = r * SIZE; return lens.intersectsSphere(ball) ? Math.max(0, camera.position.distanceTo(ball.center) - ball.radius) : -1 }
-      const put = (o, d, forms, steps) => { o.visible = d >= 0; if (d >= 0) { let i = 0; while (i < steps.length && d > steps[i]) i++; while (forms[i] === empty && i < forms.length - 1) i++; o.geometry = forms[i] } }
+      const put = (o, d, forms, steps) => {
+        o.visible = d >= 0
+        if (d < 0) return
+        let i = 0
+        while (i < steps.length && d > steps[i]) i++
+        while ((forms[i] === empty || !stands(forms[i])) && i < forms.length - 1) i++
+        if (stands(forms[i])) o.geometry = forms[i]
+        else o.visible = forms.includes(o.geometry) && stands(o.geometry)
+      }
       // the sheet has two sides, and only in the rent can one see both
       v.copy(camera.position).applyMatrix4(own.uRootI.value); const over = v.z > inside.height(v.x, v.y), near = Math.hypot(v.x + 1.55, v.y + 2, v.z) < 1.9, below = v.z < -1.6 + 1.3 * Math.min(1.2, Math.hypot(v.x, v.y + 1.2) / 3.45) ** 3
       ;(over ? above : under).forEach((o, i) => { o.renderOrder = -50 + .01 * i }) // before the lead, whose glass and threads show what lies behind them
@@ -175,6 +220,6 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
       patches?.begin(camera, root)
       for (const [mesh, part, passes] of cloth) if (passes.some(inPicture) && (!patches || patches.use(mesh.geometry, part))) corners?.use(mesh, part, n)
     },
-    dispose() { home.dispose(); corners?.dispose(); own.uCells3.value.dispose(); delete water.figure; for (const x of [empty, ...form.head, ...form.palm, robeGeo, liningGeo, robeFar, robeLast, bowlGeo, ballGeo, ballMat, ...skins, ...fronts.flatMap(([o, , edge]) => [o.material, edge.material])]) x.dispose() },
+    dispose() { home.dispose(); corners?.dispose(); own.uCells3.value.dispose(); delete water.figure; for (const work of preparing) if (!work.done) work.geometry.dispose(); for (const x of [empty, ...form.head, ...form.palm, robeGeo, liningGeo, robeFar, robeLast, bowlGeo, ballGeo, ballMat, ...skins, ...fronts.flatMap(([o, , edge]) => [o.material, edge.material])]) x.dispose() },
   }
 }

@@ -116,7 +116,7 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
   const hidden = new Map(), warm = createWarm(renderer); owned.push(warm); let gone = false
   const within = root => { const all = []; root.traverse(o => { if (o.material) all.push(o) }); return all }
   const sighted = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true } // some part has put it into the picture
-  const isReady = o => !o || [o.material].flat().every(m => renderer.properties.get(m).currentProgram?.isReady() ?? true)
+  const isReady = o => !o || !o.geometry.userData.uploading && [o.material].flat().every(m => renderer.properties.get(m).currentProgram?.isReady() ?? true)
   const free = o => { if (!hidden.has(o)) return; o.layers.mask = hidden.get(o); hidden.delete(o); delete o.met }
   // What joins is sent to the card with the next picture, and that picture waits for it: so much with one picture and no more, one new shader at most, but always something.
   let joined = -1, room = 0, fresh = 0; const weight = o => Object.values(o.geometry.attributes).reduce((n, a) => n + (a.array ?? a.data.array).byteLength, o.geometry.index?.array.byteLength ?? 0)
@@ -216,6 +216,7 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
     },
     draw() {
       try {
+        pace.beginUploads(pictures > 1) // the first two draws put the lead on the page
         renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
         caustics.draw(); air.draw(); far.draw(frame.t, camera)
         for (const part of parts) part.draw?.(frame)
