@@ -36,9 +36,12 @@ export function opening(s) {
   const unassisted=!s.wave;
   const diving=!!outer && distance<1 && below>1.02 && charging;
   const wind=s.sun.age-s.hunt.since/120;
-  const late=!s.hunt.strikes || wind<.324;
-  const call=unassisted && late && !under && !outer && charging
-    && distance<(s.hunt.strikes ? 1.4 : 1.3) && below>.12;
+  // A late press needs an earlier flash. In a first hunt let the
+  // warning distance shrink gradually as the hand gets quicker.
+  // One tick of difference used to cost the entire warning.
+  const warning=s.newcomer ? Math.max(0,Math.min(1.4,(.46-wind)*10)) : wind<.324 ? 1.4 : 0;
+  const call=unassisted && !under && !outer && charging
+    && distance<(s.hunt.strikes ? warning : 1.3) && below>.12;
   // A low shoulder reverses the route. The light needs a little
   // time to shed upward speed before it can dive.
   const high=under && (s.hunt.mode==="wind" || s.hunt.mode==="charge")

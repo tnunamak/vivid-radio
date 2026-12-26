@@ -116,7 +116,7 @@ function lunge(seed,lag) {
 }
 
 test("there is room to answer the blue fins before committing to a long swipe",()=>{
-  for(const [seed,lag] of [[1,30],[2,50],[3,51]]) {
+  for(const [seed,lag] of [[1,30],[1,38],[2,50],[3,51]]) {
     const q=lunge(seed,lag);
     assert.ok(q.first<720,`no first knot after ${lag} ticks of delay`);
     assert.equal(q.winner,0);
