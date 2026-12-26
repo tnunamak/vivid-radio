@@ -197,8 +197,8 @@ test("the TV recorder starts its own audio capture after tuning the player",asyn
 
 // Run the publisher itself. Each trip through the poll loop reveals one more
 // closed segment. A viewer needs the first three before playback can start.
-async function publishWithProbe(packets){
-  const sent=[],probes=[],switches=[];
+async function publishWithProbe(packets,length=24){
+  const sent=[],probes=[],switches=[],logs=[];
   let tick=0,write;
   const page={goto(){},locator:()=>({click(){}}),waitForFunction(){},route(){},on(){},
     exposeFunction(_,fn){write=fn;},evaluate:()=>"hardware"};
@@ -209,7 +209,8 @@ async function publishWithProbe(packets){
   function execFile(name,args,options,done){
     const child={options,kill(signal){this.killed=signal;},stdin:{on(){},end(bytes){child.bytes=bytes;}}};
     probes.push(child);
-    if(packets)queueMicrotask(()=>done(null,JSON.stringify({packets})));
+    const sample=typeof packets==="function"?packets(tick):packets;
+    if(sample)queueMicrotask(()=>done(null,JSON.stringify({packets:sample})));
     return child;
   }
   const mocks={"playwright-core":{chromium:{launch:()=>browser}},"node:fs":files,
@@ -221,16 +222,16 @@ async function publishWithProbe(packets){
   const source=require("node:fs").readFileSync("scripts/tv.cjs","utf8");
   const run=vm.runInNewContext(source+"\nrender()",{
     require:id=>mocks[id]??require(id),module:{},process:{env:{}},Buffer,AbortSignal,
-    Date:{now:()=>tick*1500},console:{log(){}},
+    Date:{now:()=>tick*1500},console:{log(label,data){if(label==="TV pictures")logs.push(JSON.parse(data));}},
     fetch:async(_,options)=>{
       if(options.body)sent.push([tick,options.body[0]]);
-      return {ok:true,json:()=>({watching:tick<24})};
+      return {ok:true,json:()=>({watching:tick<length})};
     },
   });
   await Promise.race([run,settle()]);
-  assert.deepEqual(sent,Array.from({length:24},(_,i)=>[i+1,i+1]),"post every segment on its first poll");
+  assert.deepEqual(sent,Array.from({length},(_,i)=>[i+1,i+1]),"post every segment on its first poll");
   await run;
-  return {probes,switched:switches.some(Boolean)};
+  return {probes,switched:switches.some(Boolean),firstSwitch:switches.indexOf(true),logs};
 }
 
 test("TV keeps publishing while a probe never returns and ends it with the viewing",async()=>{
@@ -249,6 +250,21 @@ test("TV probes trigger a switch only on measured slow video",async()=>{
   assert.equal((await publishWithProbe(Array.from({length:30},(_,i)=>({pts:i*4500})))).switched,true);
 });
 
+for(const every of [20,2])for(const fps of [20,30]){
+  test(`TV measures ${fps} fps with 1 in ${every} segments unreadable`,async()=>{
+    const result=await publishWithProbe(tick=>tick%every===0?[]:
+      Array.from({length:fps*1.5},(_,i)=>({pts:(tick-1)*135000+i*90000/fps})),100);
+    // The next write after 20 measured segments carries the decision.
+    assert.equal(result.firstSwitch,fps===30?-1:every===20?21:39);
+    assert.equal(result.logs.length,5);
+    for(const log of result.logs){
+      assert.equal(log.seconds,30*(1-1/every));
+      assert.equal(log.encoded,log.seconds*fps);
+      assert.equal(log.late,0,"a missing measurement is not a gap in the film");
+    }
+  });
+}
+
 test("TV never switches on empty or malformed measurements",()=>{
   const {watchPictures}=require("./scripts/tv.cjs");
   for(const points of [[],[undefined],[NaN],[1.2],[42,42],"invalid"]){
@@ -258,22 +274,45 @@ test("TV never switches on empty or malformed measurements",()=>{
   }
 });
 
+test("TV drops stale measurements but keeps recent ones and resets after each decision",()=>{
+  const {watchPictures}=require("./scripts/tv.cjs");
+  let slow=0;
+  const observe=watchPictures(()=>slow++);
+  const segment=Array.from({length:30},(_,i)=>i*4500);
+  function feed(n,points){for(let i=0;i<n;i++)observe(1.5,points);}
+  feed(10,segment);feed(30,null);feed(9,segment);feed(11,null);
+  // At 90 seconds we have 19 good segments. The next ten displace the
+  // oldest ten one by one, leaving the nine recent ones in the count.
+  feed(10,segment);
+  assert.equal(slow,0);
+  feed(1,segment);
+  assert.equal(slow,1);
+  feed(19,segment);
+  assert.equal(slow,1,"the last decision spent its samples");
+  feed(1,segment);
+  assert.equal(slow,2);
+});
+
 test("TV counts encoded pictures across segment boundaries and timestamp wrap",()=>{
   const {watchPictures}=require("./scripts/tv.cjs");
-  const window=watchPictures();
+  let slow=0;
+  const window=watchPictures(()=>slow++);
   const frames=n=>Array.from({length:n},(_,i)=>i*3000);
   assert.equal(window(15,frames(450)),undefined);
   const after=frames(449).map(t=>t+451*3000);
-  assert.deepEqual(window(15,after),{seconds:30,encoded:899,late:1,longestMs:67,slow:false});
-  assert.equal(window(30,frames(720)).slow,false,"24 fps is enough");
-  assert.equal(window(30,frames(719)).slow,true);
+  assert.deepEqual(window(15,after),{seconds:30,encoded:899,late:1,longestMs:67});
+  window(30,frames(720));
+  assert.equal(slow,0,"24 fps is enough");
+  window(30,frames(719));
+  assert.equal(slow,1);
   assert.equal(window(30,null),null,"a failed probe is not evidence of slow drawing");
   window(1.5,null);
-  assert.equal(window(28.5,frames(600)),null,"a missed segment leaves less than 30 seconds measured");
+  assert.equal(window(28.5,frames(600)).seconds,28.5);
+  assert.equal(slow,1,"less than 30 measured seconds cannot trigger a switch");
   window(1,null);
-  const measured=window(30,frames(720));
+  const measured=window(30,frames(900));
   assert.equal(measured.seconds,30);
-  assert.equal(measured.slow,false,"skipped time cannot reduce the rate");
+  assert.equal(slow,1,"skipped time cannot reduce the rate");
   const wrap=watchPictures();
   wrap(15,[2**33-3000]);
   assert.equal(wrap(15,[0]).longestMs,33);

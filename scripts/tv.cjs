@@ -28,14 +28,39 @@ async function tune(page,origin){
 }
 module.exports={tune,record,watchPictures};
 
+// A missing probe should neither lower the measured rate nor erase the
+// other measurements at the next log line. Decide once per 30 measured
+// seconds, keeping only whole segments from the last 90 seconds of film.
+function pictureRate(onSlow){
+  const samples=[];
+  let film=0;
+  return (duration,frames)=>{
+    film+=duration;
+    while(samples.length && samples[0].start<film-90)samples.shift();
+    if(!frames)return;
+    samples.push({start:film-duration,duration,frames});
+    let seconds=0,encoded=0;
+    for(const sample of samples){
+      seconds+=sample.duration;
+      encoded+=sample.frames;
+    }
+    if(seconds<30)return;
+    samples.length=0;
+    if(encoded<24*seconds)onSlow();
+  };
+}
+
 // Count the video packets that actually made it into the closed segments.
 // MPEG-TS timestamps have 90 ticks per millisecond and wrap after 33 bits.
-function watchPictures(){
+function watchPictures(onSlow=()=>{}){
+  const rate=pictureRate(onSlow);
   let elapsed=0,seconds=0,encoded=0,late=0,longest=0,last=null;
   return (duration,points)=>{
     elapsed+=duration;
-    if(Array.isArray(points) && points.length && points.every((pts,i)=>
-      Number.isSafeInteger(pts) && Math.abs(pts)<2**33 && (!i || pts>points[i-1]))){
+    const valid=Array.isArray(points) && points.length && points.every((pts,i)=>
+      Number.isSafeInteger(pts) && Math.abs(pts)<2**33 && (!i || pts>points[i-1]));
+    rate(duration,valid?points.length:0);
+    if(valid){
       seconds+=duration;
       for(const pts of points){
         if(last!==null){
@@ -47,7 +72,7 @@ function watchPictures(){
       }
     }else last=null; // never count a missed sample as a gap in the picture
     if(elapsed<30)return;
-    const report=seconds>=30?{seconds:+seconds.toFixed(2),encoded,late,longestMs:Math.round(longest/90),slow:encoded<24*seconds}:null;
+    const report=seconds?{seconds:+seconds.toFixed(2),encoded,late,longestMs:Math.round(longest/90)}:null;
     elapsed=seconds=encoded=late=longest=0;
     return report;
   };
@@ -56,8 +81,8 @@ function watchPictures(){
 // A viewer needs three segments to start. Never hold one back for a probe,
 // or queue work behind a slow probe. Feed it the bytes already read for the
 // upload, since the encoder can unlink the segment at any time.
-function measurePictures(report){
-  const count=watchPictures();
+function measurePictures(report,onSlow){
+  const count=watchPictures(onSlow);
   let running,skipped=0;
   function observe(duration,points){
     const stats=count(duration,points);
@@ -197,8 +222,7 @@ async function render(){
       console.log("TV pictures",JSON.stringify({sea:latest.sea,size:latest.size,drawn:latest.drawn-previous.drawn,
         drawnMs:latest.ms-previous.ms,...(stats??{encoded:"unavailable"})}));
       previous=latest;
-      if(stats?.slow)slow=true;
-    });
+    },()=>{slow=true;});
     await page.exposeFunction("writeChunk",async (bytes,stats)=>{
       latest=stats;
       if(!ff.stdin.writable)return;
