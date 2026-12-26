@@ -591,7 +591,12 @@ test("when every world near a still camera stands, no more are built", async () 
     camera.position.set(60, 0, 8); camera.lookAt(60, 0, 0); camera.updateMatrixWorld()
     const part = garden.create({THREE, water, camera, quality: {name: "phone", amount: .1, detail: .3}, seed: 11, patient: true, random: () => .5, make: createHelper(false), renderer: {properties: {get: () => ({currentProgram: {isReady: () => true}})}}}), step = n => { for (; n--;) { frame.n++; frame.t += frame.dt; part.step(frame) } }, forms = () => new THREE.BufferGeometry().id
     let last = -1; for (let k = 0; k < 60 && last !== jobs; k++) { last = jobs; step(400) }
-    assert.ok(jobs > 10 && jobs < 300 && last === jobs, "it comes to rest: " + jobs); const had = forms(); step(600); assert.equal(jobs, last, "no new job"); assert.equal(forms(), had + 1, "no new geometry"); part.dispose()
+    assert.ok(jobs > 10 && jobs < 300 && last === jobs, "it comes to rest: " + jobs); const had = forms(); step(600); assert.equal(jobs, last, "no new job"); assert.equal(forms(), had + 1, "no new geometry")
+    const under = part.object.children.find(o => o.material?.colorWrite === false), worlds = part.object.userData.worlds(), w = worlds.find(w => !/maze|bloom/.test(w.recipe) && w.mesh.geometry.index.count < 2e5), [x, y, z] = w.at
+    camera.position.set(x + w.R * 3, y, z); camera.lookAt(x, y, z); camera.updateMatrixWorld(); for (const o of worlds) if (o !== w) o.shown = 0; part.draw(frame)
+    assert.ok(under.visible && under.geometry === w.mesh.geometry && under.material.uniforms.uSlot.value === w.slot && under.renderOrder < w.mesh.renderOrder, "the nearest world has its depth laid down first"); assert.equal(under.material.vertexShader, w.mesh.material.vertexShader, "and in the same place")
+    const kept = w.recipe; w.recipe = "maze"; part.draw(frame); assert.ok(!under.visible, "a maze would lose by it"); w.recipe = kept
+    w.mesh.layers.mask = 0; part.draw(frame); assert.ok(!under.visible, "a world that is held back leaves no hole"); part.dispose()
   } finally { delete globalThis.Worker }
 })
 test("sums done beside the page come out as they do on it, and none is lost when the worker breaks", async () => {

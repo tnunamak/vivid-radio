@@ -115,6 +115,7 @@ export function create(ctx) {
   // ---- what the worlds are made of
   const rockVertex = water.glsl + WAKE + /* glsl */`
 attribute vec4 info; uniform float uSlot; varying vec3 vP,vN,vL,vM; varying vec4 vInfo; varying vec4 vWoken; flat varying vec4 vTurn; varying float vNear; varying vec3 vForm;
+invariant gl_Position; // UNDER draws the same triangles a second time, and they must fall on the same depth
 void main(){
   int slot=int(uSlot); vec4 shape=row(2,slot),fold=foldTurn(position,shape); vTurn=join(row(1,slot),fold);
   vec2 sprung=grown(position,row(3,slot),.35*sin(position.x*1.1+2.*sin(position.y*.7))*sin(position.z*.9)); float opened=min(sprung.y,1.);
@@ -427,6 +428,12 @@ void main(){
     close.material.defines = soften; first.visible = close.visible = false; spare.push(close, first)
     if (ctx.patient) dressed = () => !!ctx.renderer.properties.get(first.material).currentProgram?.isReady()
   }
+  // UNDER: the bare depth of one world, laid down before its colours. In a world of storeys one roof is painted over another many times;
+  // with the depth there first, only what is seen gets a colour. For the nearest world only. It costs
+  // one more pass over the triangles: a maze, a flower of thin petals, and what is cut very fine, lose by it. Never for a world that is held back (layers 0): its depth alone would be a hole.
+  const hides = w => !/maze|bloom/.test(w.recipe) && w.mesh.geometry.index?.count < 2e5
+  const under = new THREE.Mesh(nothing, new THREE.ShaderMaterial({side: THREE.DoubleSide, colorWrite: false, vertexShader: rockVertex, fragmentShader: "void main(){gl_FragColor=vec4(0.);}", uniforms: {...shared, uSlot: {value: 0}}}))
+  under.frustumCulled = under.visible = under.userData.shadow = false; object.add(under)
   // Several thousand checks a step just need the centre and radius. Keep those together regardless of
   // how much of the world is built. Its centre moves in place, so the same list follows every bob and push.
   const nearby = [], obstacle = w => ({at: w.at, bound: w.bound, fur: w.fur, world: w})
@@ -541,7 +548,7 @@ void main(){
 
   const vast = [], soar = dt => { vast.length = 0; for (const w of slots) if (w?.vast && w.shown > .5) vast.push(w); vast.sort((a, b) => away(a, camera.position) - away(b, camera.position)); flights.step(vast, dt, w => FAMILIES[w.families[2]].tip) }
   const cull = () => { // nothing behind the lens, and the fine form only close by. What is near the lens stays, for the shadow it throws into the picture
-    const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05, scale = detailScale(ctx)
+    const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05, scale = detailScale(ctx); let storeys = null, close = 1e9
     for (const w of slots) { if (!w?.mesh) continue; here.set(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z); const D = here.length(), B = w.bound + 1.5
       w.mesh.visible = w.shown > 0 && (D < B + 6 || Math.acos(Math.max(-1, Math.min(1, here.dot(eye) / D))) < half + Math.asin(Math.min(1, B / D))); w.mesh.userData.casting = !w.mesh.visible && w.shown > 0 && !!water.throwsInto?.(here.add(p), B)
       w.mesh.renderOrder = D / 400; // the nearest first, so what it hides is never coloured
@@ -550,7 +557,9 @@ void main(){
       const radius = w.mesh.geometry.userData.fadeRadius, slack = .01 + Math.max(p.length(), D, radius) * 1e-6
       const material = w.mesh.material, words = D > radius + slack ? opaque : soften
       if (material.defines !== words) { material.defines = words; material.needsUpdate = true }
-    } }
+      if (hides(w) && w.mesh.visible && w.mesh.layers.mask && words === opaque && D < Math.min(close, w.R * 5)) { close = D; storeys = w }
+    }
+    under.visible = !!storeys; if (storeys) { under.geometry = storeys.mesh.geometry; under.material.uniforms.uSlot.value = storeys.slot; under.renderOrder = storeys.mesh.renderOrder - 1e-4 } else under.geometry = nothing }
   let turn = 0, first = true, prepared = false
   const fill = (within = 50) => { waits = false; const p = camera.position; if (p.distanceTo(heldAt) > 6) look(p); if (job) { while (!job.next().done); job = null } while (next(p) < within) while (!job.next().done); job = null; for (const w of slots) if (w && !w.mesh) drop(w) }
   object.userData.garden = (front = 1.3) => { // inspection only: finish everything that is wanted from where the camera now stands
@@ -575,6 +584,6 @@ void main(){
       gather(beds[turn++ % beds.length])
     },
     draw() { cull() },
-    dispose() { alone(); for (const w of slots) if (w) drop(w); for (const m of spare) m.material.dispose(); nothing.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) { l.shadow?.g.dispose(); l.g.dispose() } } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
+    dispose() { alone(); for (const w of slots) if (w) drop(w); under.material.dispose(); for (const m of spare) m.material.dispose(); nothing.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) { l.shadow?.g.dispose(); l.g.dispose() } } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
   }
 }
