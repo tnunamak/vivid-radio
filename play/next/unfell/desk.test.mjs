@@ -4,8 +4,23 @@ import { createRecorder } from "../../kit/recorder.mjs";
 import { mark } from "../../kit/session.mjs";
 import { tapeOf, visits } from "../../kit/tape.mjs";
 import { createDesk } from "../desk.mjs";
-import { look, rulesOf } from "../games.mjs";
+import { GAMES, look, rulesOf } from "../games.mjs";
 import { canTake, start, step } from "./rules.mjs";
+
+test("a recording made before quick rallies keeps the old second serve and return", async () => {
+  const game = await rulesOf("unfell");
+  const tape = { seed: 103, tune: { level: 1, pair: 0 }, log: [[0, "d", 278, 449], [0, "u", 190, 454]] };
+  // The same score at the end can hide a different clock in the middle.
+  const serve = game.replay(game.game, { ...tape, ticks: 628 });
+  assert.equal(serve.s.state.cursor, 108);
+  assert.equal(serve.record().mark, "20425e9b");
+  const answer = game.replay(game.game, { ...tape, ticks: 798 });
+  assert.equal(answer.s.state.rate, 2);
+  assert.equal(answer.record().mark, "c3d4fc97");
+  const tune = GAMES.unfell.tune({ s: start(tape.seed) });
+  const today = game.replay(game.game, { ...tape, tune, ticks: 628 });
+  assert.equal(today.s.state.cursor, 243);
+});
 
 test("the desk keeps a mid-swing restart, a complete match and a final touch before leaving", async () => {
   const keep = new Map(), rows = [];
@@ -64,7 +79,11 @@ test("the desk keeps a mid-swing restart, a complete match and a final touch bef
   assert.deepEqual(visit.missing, []);
   assert.deepEqual(visit.runs.map(r => r.end.how), ["start", "over", "open"]);
   assert.deepEqual(visit.runs.map(r => r.end.mark), [held, final, left]);
-  assert.deepEqual(visit.runs.map(r => r.tune), [{ level: 2, pair: 0 }, { level: 2, pair: 0 }, { level: 1, pair: 1 }]);
+  assert.deepEqual(visit.runs.map(r => r.tune), [
+    { level: 2, pair: 0, quickRallies: 1 },
+    { level: 2, pair: 0, quickRallies: 1 },
+    { level: 1, pair: 1, quickRallies: 1 },
+  ]);
   assert.deepEqual(tapeOf(visit.runs[2]).log, [[2, "d", 76, 88]]);
   for (const run of visit.runs) {
     const tape = tapeOf(run);
@@ -75,5 +94,5 @@ test("the desk keeps a mid-swing restart, a complete match and a final touch bef
     }
   }
   const tape = tapeOf(visit.runs[1]);
-  assert.notEqual(game.replay(game.game, { ...tape, tune: { pair: 1 } }).record().mark, final);
+  assert.notEqual(game.replay(game.game, { ...tape, tune: { ...tape.tune, pair: 1 } }).record().mark, final);
 });

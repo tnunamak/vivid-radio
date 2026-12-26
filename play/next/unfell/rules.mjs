@@ -6,6 +6,7 @@ import { END, SPAN, closest, fall, moment, openings, put, ribbon, stroke } from 
 import { choose, LEVELS } from "./rival.mjs";
 
 export const SLOW = 4, WIND = 47, POINT = 120, TO_WIN = 3;
+const HURRY = 9;
 const PULL = 9; // A resting thumb can wander a little on glass.
 export const isRival = s => !s.pair && s.turn === 1;
 export const canTake = s => !isRival(s) && (s.phase === "ready" || (s.phase === "fall" && s.point === -1));
@@ -32,17 +33,20 @@ function begin(s) {
     fall(s.world, s.moves, s.path);
   }
   s.phase = "fall";
-  s.rate = s.round === 0 ? 1 : 4;
+  s.rate = s.round === 0 ? 1 : s.quickRallies ? HURRY : 4;
   s.age = s.cursor = 0;
   s.point = -1;
 }
 
-export function start(seed = 1, { level = 1, pair = false } = {}) {
+export function start(seed = 1, { level = 1, pair = false, quickRallies = true } = {}) {
   const s = {
     seed: seed >>> 0, pair: !!pair, level: clamp(level | 0, 1, LEVELS),
     tick: 0, round: 0, score: [0, 0], winner: -1, past: [],
     path: ribbon(), grab: null, plan: null, waiting: null, fast: false, events: [],
   };
+  // A recording's mark includes the names of its fields. Old matches
+  // have no speed setting, so leave it absent when playing them back.
+  if (quickRallies) s.quickRallies = true;
   begin(s);
   return s;
 }
@@ -119,7 +123,6 @@ function release(s, cancelled = false) {
   s.recalled = s.grab.memory.filter(q => q.slept && s.path.pulls.some(h => h.at === q.at && h.power >= 60)).map(q => q.at);
   s.save = decidingCatch(s, m);
   s.moves.push(m);
-  s.grab = s.plan = null;
   s.free = openings(s.moves);
   s.point = s.turn !== s.path.side || !s.free.length ? s.path.side : -1;
   s.turn = 1 - s.path.side;
@@ -129,7 +132,12 @@ function release(s, cancelled = false) {
   s.age = 0;
   s.cursor = first ? 0 : Math.max(0, m.at - 12);
   s.phase = "fall";
-  s.rate = first ? 1 : Math.max(1, Math.round((END - s.cursor) / (s.point === -1 ? 68 : 86)));
+  // After the first point a rally runs at tap speed. Give the scoring
+  // stroke and a friend's recorded swing their full time in the light.
+  if (first) s.rate = 1;
+  else if (s.quickRallies && s.round && s.point < 0 && !s.plan?.recorded) s.rate = HURRY;
+  else s.rate = Math.max(1, Math.round((END - s.cursor) / (s.point < 0 ? 68 : 86)));
+  s.grab = s.plan = null;
   s.events.push({ kind: "release", side: m.side, at: m.at, x: m.x, y: m.y });
 }
 
@@ -208,7 +216,7 @@ function applyStroke(s, move) {
 // Rebuild each past grip on the ribbon the player actually touched.
 // On the phone leave the last one for the friend to see it being made.
 export function restore(seed, strokes, show = false) {
-  const s = start(seed, { pair: true });
+  const s = start(seed, { pair: true, quickRallies: false });
   for (const entry of strokes) {
     const { at, hand } = entry;
     if (s.point !== -1) {
@@ -225,6 +233,8 @@ export function restore(seed, strokes, show = false) {
       s.plan = { recorded: true, move, aimX: move.x, aimY: move.y, length: Math.min(SPAN, (entry.length ?? SPAN) + 6) };
     } else applyStroke(s, move);
   }
+  // Only live replies get the new timing. The incoming hand keeps its pace.
+  s.quickRallies = true;
   s.events.length = 0;
   return s;
 }
@@ -277,6 +287,6 @@ export function step(s, due = []) {
   for (const [letter, x, y] of due) {
     if (letter !== "m" || !shown || s.grab !== shown) input(s, letter, x, y);
   }
-  if (s.fast && s.phase === "fall") s.rate = 9;
+  if (s.fast && s.phase === "fall") s.rate = HURRY;
   due.length = 0;
 }
