@@ -58,6 +58,13 @@ export function createPictureQueue() {
   }
 }
 
+/** One mistake somewhere in the world must not stop the picture for good. After each it goes on with the next picture; when it happens again and again, more
+ * than `most` times within ten seconds, there is no picture worth keeping, and `over` hands the page to the usual world. */
+export function createFaults({say, over, most = 12}) {
+  const at = []; let told = 0
+  return (error, now) => { while (at.length && now - at[0] > 1e4) at.shift(); at.push(now); if (told++ < 5) say(error); if (at.length <= most) return true; over(); return false }
+}
+
 /** How the device kept up, so a phone that struggles can be understood without asking its owner. Only numbers about pictures: a new random
  * number for every visit, no name, no song, no words. Kept beside the visits to the phone games (play-records.js). One tap stops it for good. */
 export function createReport({store, post, stoppable = () => true, clock = () => performance.now(), about = {}, hex = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("")}) {
@@ -293,7 +300,9 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   const settled = gl => { const observation = pictures.settle(performance.now(), mark => gl.getSyncParameter(mark, 37140) === 37145, mark => gl.deleteSync(mark)); if (observation !== null) card = sample = observation }
   // Poll between display ticks too; never count two coalesced signals as a zero-time picture.
   const ask = gl => { if (poll || !pictures.size) return; poll = setTimeout(() => { poll = 0; if (building || lost || world?.renderer.getContext() !== gl) return; settled(gl); if (!lost) ask(gl) }, 3) }
-  function frame(now) {
+  const goOn = createFaults({over: () => stop(), say: error => { console.warn("[jam] the sea stumbled", error); report.say("fault", {what: String(error?.message ?? error).slice(0, 100)}) }})
+  function frame(now) { try { picture(now) } catch (error) { if (!lost && goOn(error, now)) wake() } }
+  function picture(now) {
     frameId = 0
     if (document.hidden || lost || building) return
     if (host.playing?.() || doors?.inside) { clock.reset(); ticks = 0; pictured = false; wake(); return }
