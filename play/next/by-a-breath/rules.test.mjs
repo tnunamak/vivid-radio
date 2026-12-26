@@ -316,3 +316,29 @@ test("pressing again before the spring recovers cannot keep a free contraction",
     assert.ok(s.rings[0].h < 500 * STEP * rise(1) * 1.11);
   }
 });
+
+test("from the same last seven metres an aligned pursuer can catch a cautious finish", () => {
+  function pursue(bold) {
+    const s = start(147), seen = [], changes = [];
+    let x = 0, side = 0, from;
+    while (!s.over && s.tick < 10000) {
+      const [you, red] = s.rings;
+      if (s.height - red.h < 7) {
+        from ??= s.tick;
+        s.red.bold = bold;
+      }
+      seen.push(red.x - you.x);
+      if (s.tick > 30 && s.tick % 14 === 0) side = Math.max(-1, Math.min(1, seen[s.tick - 30] * 1.44));
+      x += Math.max(-.05, Math.min(.05, side - x));
+      step(s, { down: true, x: 192 + x * REACH, y: 480 });
+      if (from && s.events[0]?.kind === "through") changes.push(s.events[0].who);
+    }
+    return { from, changes, winner: s.winner };
+  }
+  const cautious = pursue(.89), bold = pursue(1.37);
+  assert.equal(cautious.from, bold.from);
+  assert.deepEqual(cautious.changes, [1, 0]);
+  assert.deepEqual(bold.changes, [1, 0, 1]);
+  assert.equal(cautious.winner, 0);
+  assert.equal(bold.winner, 1);
+});

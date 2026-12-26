@@ -47,7 +47,11 @@ function choose(red, v) {
   const intercept = x + v.dx * red.read;
   const draw = intercept * 1.45 - side * .19;
   const shelter = Math.abs(intercept) < 1.12;
-  const nearing = left < 5.9 * red.patience;
+  // Watch the breaks on the way up. The bolder swimmer who keeps
+  // trying to shake us will risk one more exchange near the surface.
+  // A cautious one guards an early lead and can be caught in the act.
+  const risk = red.bold > 1.27;
+  const nearing = left < (risk ? 5.9 : 5.2) * red.patience;
   // A lone leader has nobody to pull it through the next opening.
   // Come back across silver's path with an open lip. The wider turn
   // when far ahead is a visible offer. Race flat out at the surface.
@@ -60,8 +64,8 @@ function choose(red, v) {
   // Catch the last squeeze. Further down, arrange another one by giving
   // way in front or refusing the first hole offered from above.
   if (nearing) {
-    if (left < 4.58 && h < .26 && r < .94 && v.speed > 1.87) return [draw, -1, 0];
-    const enough = left > 2.45 * red.patience;
+    if (left < (risk ? 4.58 : 2.65) && h < .26 && r < .94 && v.speed > 1.87) return [draw, -1, 0];
+    const enough = left > (risk ? 2.45 : 4.12) * red.patience;
     if (h < -.08 && h > -1.85 && enough && shelter) return [draw, 1, 0];
     if (h > .08 && h < 1.85 && enough && shelter && v.size > 1.18) {
       return [draw, left > 4.3 && v.dr < 0 && r < 1.05 ? .57 : 0, 0];
