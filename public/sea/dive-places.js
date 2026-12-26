@@ -6,7 +6,7 @@
 // the eye stands STAND from its middle. The eye does not fall straight: path(Z) says from which side it looks, and it swings round as it falls.
 // Each ball has a skin with thickness, which tears open from the middle when we come near.
 import * as THREE from "/vendor/three-160.module.js"
-import {NOISE, SHARED, TISSUE, FOREST, STORM} from "./dive-carve.js"
+import {NOISE, SHARED, CELL_SHAPE, TISSUE, FOREST, STORM} from "./dive-carve.js"
 export const LAYERS = [0, 2.9, 5.7]
 const STAND = 2.1445, SIZE = [7.3, 40, 1], TILE = 2.3, WOOD = 7, BLOCK = 8 // points of the picture in one side of a tile that shares its first steps
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
@@ -26,16 +26,27 @@ export function createInside({renderer, post, quality, water}, END) {
   const trunks = new THREE.DataTexture(new Float32Array(32 * 32 * 4), 32, 32, THREE.RGBAFormat, THREE.FloatType)
   const all = {uEye: {value: E}, uCam: {value: new THREE.Matrix3()}, uAspect: {value: W / H}, uT: {value: 0}, uBeats: {value: 0}, uBeat: {value: 0}, uE: {value: V()}, uAxis: {value: axis}, uCells: {value: cells}, uTrunks: {value: trunks}, uTall: {value: H}, uTowns: {value: .25}, uWin: {value: V().set(.3, .7, 1.3)}, uSeed: {value: 0}}
   const quad = new THREE.PlaneGeometry(2, 2), steps = strong ? [54, 96, 64] : [34, 56, 36]
+  // Every ray in the tissue sees the same division of a cell. Work it out once per cell for this beat.
+  const cellShape = renderer.extensions.has("EXT_color_buffer_float") ? new THREE.WebGLRenderTarget(256, 16, {type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false}) : null
+  const divide = cellShape && new THREE.Mesh(quad, new THREE.ShaderMaterial({uniforms: all, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+    vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
+    fragmentShader: CELL_SHAPE + /* glsl */`
+precision highp sampler3D;
+uniform sampler3D uCells; uniform float uBeats;
+void main(){ivec2 p=ivec2(gl_FragCoord.xy); gl_FragColor=cellShape(texelFetch(uCells,ivec3(p.x&15,p.x>>4,p.y),0),uBeats);}
+`}))
+  if (divide) { divide.frustumCulled = false; all.uCellShape = {value: cellShape.texture} }
   post.fit((w, h) => { target.setSize(w, h); eye.aspect = all.uAspect.value = w / h; eye.updateProjectionMatrix(); all.uTall.value = h })
   const places = [TISSUE, FOREST, STORM].map((body, k) => {
     const own = {uR: {value: 1}, uScale: {value: 1}, uIn: {value: 0}, uH: {value: 0}, uNextH: {value: 0}, uNext: {value: SIZE[k] * Math.exp((LAYERS[k]) - (LAYERS[k + 1] ?? END))}, ...Object.fromEntries(["uDark", "uMid", "uLit", "uLamp", "uOuter", "uNextC"].map(n => [n, {value: V()}]))}
+    const cellSheet = k === 0 && divide ? {CELL_SHEET: 1} : {}
     let first = null, scout = null
     if (k < 2) {
       first = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false})
-      scout = new THREE.Mesh(quad, new THREE.ShaderMaterial({defines: {K: k, STEPS: 1, FIRST: 1}, uniforms: {...all, ...own, uGrid: {value: new THREE.Vector2()}, uCone: {value: 0}}, vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: NOISE + SHARED + body, blending: THREE.NoBlending, depthTest: false, depthWrite: false}))
+      scout = new THREE.Mesh(quad, new THREE.ShaderMaterial({defines: {K: k, STEPS: 1, FIRST: 1, ...cellSheet}, uniforms: {...all, ...own, uGrid: {value: new THREE.Vector2()}, uCone: {value: 0}}, vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: NOISE + SHARED + body, blending: THREE.NoBlending, depthTest: false, depthWrite: false}))
       scout.frustumCulled = false; post.fit((w, h) => { first.setSize(Math.ceil(w / BLOCK), Math.ceil(h / BLOCK)); const u = scout.material.uniforms; u.uGrid.value.set(BLOCK / w, BLOCK / h); u.uCone.value = BLOCK * Math.SQRT2 * .4663 / h }); own.uFirst = {value: first.texture}
     }
-    const mat = new THREE.ShaderMaterial({defines: {K: k, STEPS: steps[k], TILE: BLOCK}, uniforms: {...all, ...own}, vertexShader: "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: NOISE + SHARED + body, blending: THREE.NoBlending, depthFunc: THREE.LessEqualDepth})
+    const mat = new THREE.ShaderMaterial({defines: {K: k, STEPS: steps[k], TILE: BLOCK, ...cellSheet}, uniforms: {...all, ...own}, vertexShader: "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: NOISE + SHARED + body, blending: THREE.NoBlending, depthFunc: THREE.LessEqualDepth})
     const mesh = new THREE.Mesh(quad, mat); mesh.frustumCulled = false; mesh.renderOrder = k; scene.add(mesh)
     return {own, mesh, mat, first, scout, at: LAYERS[k], next: LAYERS[k + 1] ?? END}
   })
@@ -68,7 +79,7 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
 
   let warm = false
   return {
-    target, ember, scene, eye, passes: places.map(p => p.scout?.material),
+    target, ember, scene, eye, passes: [divide?.material, ...places.map(p => p.scout?.material)],
     window(r, g, b) { all.uWin.value.set(r, g, b) },
     begin(seed, n) {
       let s = (seed * 7919 + n * 104729) >>> 0; const random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
@@ -111,9 +122,11 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
         p.mesh.visible = R > .004 && !(k < 2 && N > STAND * .985); if (!p.mesh.visible) return
         o.uR.value = R; o.uScale.value = SIZE[k] / R; o.uIn.value = R > STAND * .999 ? 1 : 0; o.uH.value = outline(R); o.uNextH.value = outline(N)
       })
-      const old = renderer.getRenderTarget(); for (const q of places) if (q.scout && q.mesh.visible) { renderer.setRenderTarget(q.first); renderer.render(q.scout, eye) }
+      const old = renderer.getRenderTarget()
+      if (divide && places[0].mesh.visible) { renderer.setRenderTarget(cellShape); renderer.render(divide, eye) }
+      for (const q of places) if (q.scout && q.mesh.visible) { renderer.setRenderTarget(q.first); renderer.render(q.scout, eye) }
       renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(old); return tmp.set(0, 0, 0).project(eye)
     },
-    dispose() { target.depthTexture.dispose(); target.dispose(); quad.dispose(); gg.dispose(); dust.material.dispose(); cells.dispose(); trunks.dispose(); for (const p of places) { p.mat.dispose(); p.scout?.material.dispose(); p.first?.dispose() } },
+    dispose() { target.depthTexture.dispose(); target.dispose(); cellShape?.dispose(); divide?.material.dispose(); quad.dispose(); gg.dispose(); dust.material.dispose(); cells.dispose(); trunks.dispose(); for (const p of places) { p.mat.dispose(); p.scout?.material.dispose(); p.first?.dispose() } },
   }
 }
