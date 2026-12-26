@@ -50,7 +50,7 @@ export function create(ctx) {
 
   function begin(g, s, L) {
     const {d, got} = g.dish, side_ = hash(g.n, seed, 1) < .5 ? -1 : 1; g.d = d; g.home = g.o.home ?? d.lives.home; g.size = d.size; g.wide = got.reach * d.size + got.company.reach; g.side = g.o.side ?? side_; g.stay = g.o.stay ?? d.lives.stay; g.high = g.wantHigh = (hash(g.n, seed, 2) - .35) * .36; g.yaw = hash(g.n, seed, 3) * TAU; g.cover = g.seconds = g.waited = 0
-    { const f = shelf.marks.find(x => x.id === g.id)?.mark.full; g.fills = f ? [0, 7].map(i => f.slice(i, i + 7).reduce((a, x) => a + x, 0) / 7) : [.2, .2] } // of its own square, quiet and loud
+    { const f = shelf.marks.find(x => x.id === g.id)?.mark.full; g.fills = Array.isArray(f) && f.length === 14 && f.every(x => x >= 0 && x <= 1 && typeof x === "number") ? [0, 7].map(i => f.slice(i, i + 7).reduce((a, x) => a + x, 0) / 7) : [.2, .2] } // of its own square, quiet and loud
     g.worth = 0; for (let i = 0; i < got.company.n; i++) g.worth += got.company.ways[i * 6 + 3] ** 2 // as many whole ones as the company comes to, for a small one covers little
     g.near = g.wantNear = best(g); g.grow = clamp(camera.position.distanceTo(L) / 8, 1, 2)
     if (g.home === "stand") { const p = ahead(g, g.wide, L); if (!p) return false; g.pos.copy(p) } else if (g.home === "pass") g.pos.copy(way(g, L, 0)); else g.pos.copy(L)
@@ -85,7 +85,7 @@ export function create(ctx) {
   // it comes that near, and if it would have to come very near, it passes higher or lower. Never nearer than `best` allows its arms.
   const along = g => g.home === "stand" ? .31 + .08 * clamp(g.age / g.stay) : clamp(g.age / g.stay) // how far along its way past us. What stands is always a little to one side
   const open = (g, L, high) => { const a = across(g, clamp(along(g) + (g.home === "stand" ? 0 : .06))), far = best(g), least = Math.min(far, g.wide + 2.5)
-    for (let d = far; ; d = Math.max(least, d - 2.5)) { place(at, g, L, a, high, d); if (clear(at.x, at.y, at.z) > Math.min(3, g.wide * .4) && seen(at)) return d; if (d <= least) return 0 } }
+    for (let d = far; ; d = Math.max(least, d - 2.5)) { place(at, g, L, a, high, d); if (clear(at.x, at.y, at.z) > Math.min(3, g.wide * .4) && seen(at)) return d; if (!(d > least)) return 0 } } // written so that a broken number ends it too
   const seek = (g, L) => { let d = open(g, L, g.high); if (d < best(g) * .6) for (const high of [.05, .2, -.18, .34, -.32]) { const e = open(g, L, high); if (e > d + 2) { d = e; g.wantHigh = high } } g.wantNear = d || Math.min(best(g), g.wide + 2.5) }
 
   function walk(g, frame) {
