@@ -338,7 +338,7 @@ float nightRun(vec3 q){return dot(cos(q*.71+.9),sin(q.zxy*.71+.3))+.95*dot(q,vec
 float whiteG(vec3 p){vec3 s=uFarSeed,q=TURN*p*2.7+.55*sin(p.yzx*.9+s)+s; return cos(q.x)+cos(q.y)+cos(q.z)+.38+.30*sin(p.x*.7+s.y)*sin(p.y*.8+s.z);}
 vec3 goldQ(vec3 p){vec3 s=uFarSeed; return TURN*p*1.15+.70*sin(p.yzx*1.05+s)+.16*sin(p.zxy*2.9+s.yzx)+s;}
 float goldL(vec3 p){vec3 q=goldQ(p); return 1.75*(sin(q.x)*cos(q.y)+sin(q.y)*cos(q.z)+sin(q.z)*cos(q.x))+.6*sin(dot(q,vec3(.5,.3,-.4)));}
-float along,rimAt; vec3 zAt; // for the skin: the hem or hole nearest, and where on its shell a point lies
+float along,rimAt,nightHem; vec3 zAt; // for the skin: the hem or hole nearest, and where on its shell a point lies
 float holes(vec3 z){return sin(z.x*3.1+1.3*sin(z.z*2.1))+sin(z.y*3.4+1.1*sin(z.x*1.7+1.))+sin(z.z*2.9+1.2*sin(z.y*2.3+2.));}
 float waves(vec3 p){return dot(sin(p.yzx+1.3*sin(p.zxy*.83)),vec3(1.));}
 float inner; // which side of its shell the last point asked about lies on, 1 = the lit inside
@@ -370,7 +370,7 @@ float field(vec3 p){
     vec3 q=nightQ(p); float g=dot(sin(q),cos(q.yzx)),run=nightRun(q);
     float u=run*9.+.8*sin(g*2.3+q.x),big=sin(u),mid=sin(u*3.1+big*.9)*smoothstep(6.,3.2,length(p)),f=(.16+.12*open-abs(g+.30+.17*big+.045*mid))*.27;
     if(f<-.10)return f;
-    float hem=(open+.015+.022*waves(q*3.1)+.05*big+.018*mid)*.55;
+    float hem=(open+.015+.022*waves(q*3.1)+.05*big+.018*mid)*.55; nightHem=hem;
     float win=(1.62-holes(q*.62))*.10; hem=min(hem,win); rimAt=hem; return min(f,hem);
   }
   if(uKind==1){
@@ -432,14 +432,16 @@ vec4 march(vec2 v){
     }
     if(f>0.){ // settle exactly on the surface, or a sheet shades itself in specks
       float out_=was,in_=t; for(int k=0;k<6;k++){float mid=.5*(out_+in_); if(shape(rd*mid)>0.)in_=mid; else out_=mid;}
-      t=in_; p=rd*t; f=shape(p); float deep=inner,rimHere=rimAt,h=.005; vec3 n=f-vec3(shape(p+vec3(h,0.,0.)),shape(p+vec3(0.,h,0.)),shape(p+vec3(0.,0.,h))); n/=max(length(n),1e-6); if(dot(n,rd)>0.)n-=rd*dot(n,rd)*1.05;
+      t=in_; p=rd*t; f=shape(p); float deep=inner,rimHere=rimAt,hemHere=uKind==0?nightHem:0.,h=.005; vec3 n=f-vec3(shape(p+vec3(h,0.,0.)),shape(p+vec3(0.,h,0.)),shape(p+vec3(0.,0.,h))); n/=max(length(n),1e-6); if(dot(n,rd)>0.)n-=rd*dot(n,rd)*1.05;
       vec3 q=p+n*.016; float g=clamp((f-shape(p+L*.022))/.022*1.1+.12,0.,1.),shade=0.,far=.035;
       for(int k=0;k<6;k++){ shade+=body(q+L*far)*(.35+.25*float(k)); far*=1.75; }
       float lit=g*exp(-shade*1.5),fill=(.18+.82*exp(-body(q+M*.05)*.9-body(q+M*.16)*1.1))*(.45+.55*clamp((f-shape(p+M*.03))/.03+.5,0.,1.));
       rimAt=rimHere; vec2 k=skin(p,n,t*2./uSize); float through_=exp(-max(rimHere,0.)*16.); // light sinks into what is thin
       float glow=k.y+(uKind==3?deep*.95:uKind==2?deep*.10:0.),dim=exp(-(t-1.9)*(uKind==0?.55:uKind==3?.055:.38));
       if(uKind==3)return vec4(dim*lit*k.x,dim*(fill*(.45+.55*k.x)+.22*through_+.35*deep),exp(-(t-1.9)*.035)*glow,exp(-max(t-3.,0.)*.052)); // the height is far deeper than the others
-      return vec4(dim*lit*k.x,dim*(fill*(.45+.55*k.x)+.22*through_),exp(-(t-1.9)*.17-.16*max(t-3.8,0.))*glow,exp(-max(t-4.2,0.)*.20));
+      // The cut through a night fold is a thin fringe. Its light can reach past the opaque part without a hard silhouette.
+      float solid=uKind==0?smoothstep(-.002,.027,hemHere):1.;
+      return vec4(dim*lit*k.x,dim*(fill*(.45+.55*k.x)+.22*through_),exp(-(t-1.9)*.17-.16*max(t-3.8,0.))*glow,exp(-max(t-4.2,0.)*.20))*vec4(vec3(sqrt(solid)),solid);
     }
     was2=was; was=t; f2=f1; f1=f; t+=(uKind==3?clamp(-f*.76,.003+.0016*t,1.6):clamp(-f*.8,(.004+.0035*t+.004*max(t-5.,0.))*mix(.5,1.,smoothstep(2.3,2.8,t)),.13+.03*max(t-5.,0.)))*(.75+.5*fract(own+.618*float(i))); if(t>(uKind==3?32.:10.5))break;
   }
