@@ -170,6 +170,8 @@ void main(){
       const s = part * part * (3 - 2 * part); plane(step4, axis, along * mix(part, s, .7) * PI / 2); turn.multiplyMatrices(step4, rest)
       for (let i = 0; i < 8; i++) { const w = turn.elements[(i >> 1) * 4 + 3] * (i & 1 ? -1 : 1); own.uGlow.value[i] = .22 + .78 * ss(.92, -.1, w) } },
     far(yes, seen = true) {
+      // The opening releases one wall detail before the other. Until the wanted one may draw, the other stands in.
+      if (seen && !released(yes ? farBody : body) && released(yes ? body : farBody)) yes = !yes
       body.visible = seen && !yes; farBody.visible = seen && yes
       body.userData.casting = false; farBody.userData.casting = !seen
       // The opening may release the two materials on different pictures. Wait

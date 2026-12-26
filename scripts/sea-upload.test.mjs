@@ -74,11 +74,19 @@ test("room flowers can warm during upload and first draw with the walls and both
     flowers.children[0].layers.mask = 1; rooms.far(false)
     assert.equal(wall.geometry.drawRange.count, 6)
     assert.equal(flowers.geometry.drawRange.count, Infinity, "the same draw publishes the petals")
-    distantWall.layers.mask = 0
-    rooms.far(true)
-    assert.equal(wall.visible, false)
+    // The opening releases the two details of the walls at different times. A room on show never goes away over that.
+    for (const [far, wanted, other, count] of [[true, distantWall, wall, 6], [false, wall, distantWall, 3]]) for (const part of [wanted, wanted.children[0]]) {
+      part.layers.mask = 0; rooms.far(far)
+      assert.deepEqual([wanted.visible, other.visible, other.geometry.drawRange.count], [false, true, count], "the other detail stands in")
+      assert.equal(flowers.geometry.drawRange.count, Infinity, "with its petals")
+      part.layers.mask = 1; rooms.far(far)
+      assert.deepEqual([wanted.visible, other.visible], [true, false], "until the wanted one may draw")
+    }
+    wall.layers.mask = distantWall.layers.mask = 0; rooms.far(true)
     assert.equal(distantWall.visible, true)
     assert.equal(flowers.geometry.drawRange.count, 0, "the flowers wait for the stone on a later approach")
+    wall.layers.mask = 1; distantWall.layers.mask = 0; rooms.far(true, false)
+    assert.deepEqual([wall.visible, distantWall.visible, distantWall.userData.casting], [false, false, true], "out of sight it only throws its shadow")
     distantWall.layers.mask = 1; rooms.far(true)
     assert.equal(distantWall.geometry.drawRange.count, 3)
     assert.equal(flowers.geometry.drawRange.count, Infinity)
