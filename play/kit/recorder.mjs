@@ -135,7 +135,7 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
   // Off means off: what was not sent is thrown away, and so is this phone's number.
   // A page that was `told` by another only looks at what the phone has written down.
   function turn(on, told = false) {
-    try { if (on) strikes = 0; if (!told) { if (!on) for (const name of stored()) shelf.removeItem(name); consent.turn(on); } attend(); } catch { strikes++; }
+    try { if (on) strikes = 0; if (!told) { try { if (!on) for (const name of stored()) shelf.removeItem(name); } finally { consent.turn(on); } } attend(); } catch { strikes++; }
   }
   const recorder = Object.fromEntries(Object.entries(does).map(([name, work]) => [name, safe(work)]));
   every(() => recorder.tick(), EVERY); safe(() => {})();

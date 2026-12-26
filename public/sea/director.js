@@ -5,6 +5,7 @@
 // gather is a 2 s ramp whose height says how big the coming moment is. release starts exactly on the downbeat.
 // hitSwell stays on through a whole chorus, so it is no use as a trigger.
 
+import {createAlmanac, openingsIn} from "./almanac.js"
 const TAU = Math.PI * 2
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 const mix = (a, b, k) => a + (b - a) * k
@@ -224,6 +225,7 @@ const WONDERS = ["giant", "rooms", "dream", "stairs"], KEPT = 24, APART = 4
 // THE HISTORY. What this listener has seen is an input, never hidden here: ctx.history (or water.history) = the openings of the last songs,
 // oldest first, one string each: "wonder move part course look side reach". After the first step water.record = {seed, history, opening, next}:
 // the same song, seed and history always give the same picture, and next is the history to hand to the following song.
+// Two more strings may ride along, today and the journal: almanac.js says what they are. next then carries the journal as it stands when it is read.
 // THE FLIGHT. A move is an idea, not a path. Each time it is flown anew from five choices, which the song's own great moments lean on:
 //   part    which end of the wonder: its top, its side, its foot
 //   course  where the lead goes: it rises, falls or passes across; through a wonder it comes out to us, or in to us
@@ -246,9 +248,10 @@ function flights(h, cues, move, history, heard = {}) {
   const sizes = cues.map(c => c.size), half = Math.ceil(sizes.length / 2), mean = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length), grows = sizes.length > 1 ? mean(sizes.slice(half)) - mean(sizes.slice(0, half)) : 0, first = sizes[0] ?? .5
   const at = (x, middle, width) => clamp(((x ?? middle) - middle) / width, -1, 1), full = at(heard.level, .7, .2), air = at(heard.airy, .5, .4), warm = at(heard.harmonic, .55, .25), deep = at(heard.low, .4, .4), close = at(heard.intimacy, .35, .35), voice = [full, air, warm, deep, close].map(x => Math.round(x * 6)).join(",")
   const climbs = clamp(grows + .5 * air - .4 * deep, -1, 1), wide = clamp(.6 * full - .6 * close + (sizes.length > 1 ? .7 - first : 0), -1, 1), high = clamp(.6 * air - .6 * deep + .3 * warm, -1, 1) // light music climbs and is seen from high up, deep music sinks, close music stays near
+  // Only the last flight of this move pushes the next one away from it. The older ones just may not come again: if all of them pushed, two opposite flights would take turns.
   const all = []; for (const part of PARTS) for (const course of move === "through" ? ["out", "in"] : COURSES) for (const look of LOOKS) for (const side of [1, -1]) for (const reach of REACH) {
     const own = [part, course, look, String(side), reach]; let score = 1.4 * chance(h, move, voice, ...own) + .15 * (course === "rise" ? climbs : course === "fall" ? -climbs : 0) + .1 * (reach === "vast" ? wide : -wide) + .1 * (look === "over" ? high : look === "under" ? -high : 0) + .075 * (part === "top" ? high : part === "foot" ? -high : 0)
-    before.forEach((x, k) => { const same = own.filter((v, i) => v === x[i + 2]).length; score -= (same > 2 ? 4 : .25 * same) / (1 + .15 * k) }); if (last?.[5] === String(side)) score -= .3
+    before.forEach((x, k) => { const same = own.filter((v, i) => v === x[i + 2]).length; score -= (k ? same > 3 ? 4 : 0 : same > 2 ? 4 : .25 * same) / (1 + .02 * k) }); if (last?.[5] === String(side)) score -= .3
     all.push({move, part, course, look, side, reach, score}) }
   return all.sort((a, b) => b.score - a.score)
 }
@@ -300,11 +303,11 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
   const lead0 = () => water.dive ? 10 : 0
   let first = null, act = null; const guest = {on: false, done: false, from: 0, entered: 0, gate: -1, tries: 0, met: 0}; const FREE = {x: 0, v: 0}, doorway = V(); let apart = 0; let began = 0, peak = null, main = null, saving = false; const met = [], order = []
   // WHICH OPENING. A whole number from the song's own great moments and the seed: the same song with the same seed always opens alike, another song elsewhere.
-  let number = 0, ranked = [], shown0 = [], hand0 = 1; const given = x => Array.isArray(x) ? x.filter(o => typeof o === "string").slice(-KEPT) : []
+  let number = 0, ranked = [], shown0 = [], hand0 = 1; const given = x => openingsIn(x).slice(-KEPT), almanac = water.almanac = createAlmanac(seed, history)
   const ranks = first => { order.length = 0; order.push(first); for (const w of wondersOf(number, shown0)) if (!order.includes(w)) order.push(w) }
-  const record = opening => { water.record = {seed, history: shown0, opening, next: [...shown0, opening].slice(-KEPT)} }
+  const record = opening => { const list = [...shown0, opening].slice(-KEPT); water.record = {seed, history: almanac.kept ? whole : shown0, opening, get next() { return almanac.kept ? [almanac.text(), ...list] : list }} }; let whole = []
   function song(seen, from = 0) { // from = when this song began
-    shown0 = given(seen); let h = Math.imul(2166136261 ^ seed, 16777619); const cues = water.cues ?? []; for (const c of cues) for (const x of [Math.round(c.size * 20), Math.round((c.t - cues[0].t) * 4), cues.length === 1 ? Math.round((c.t - from) * 60) : 0]) h = Math.imul(h ^ x, 16777619)
+    whole = Array.isArray(seen) ? seen.filter(x => typeof x === "string") : []; shown0 = given(seen); let h = Math.imul(2166136261 ^ seed, 16777619); const cues = water.cues ?? []; for (const c of cues) for (const x of [Math.round(c.size * 20), Math.round((c.t - cues[0].t) * 4), cues.length === 1 ? Math.round((c.t - from) * 60) : 0]) h = Math.imul(h ^ x, 16777619)
     h = Math.imul(h ^ h >>> 15, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); h = number = (h ^ h >>> 16) >>> 0
     water.opening = h % 9973 + seed % 9973; ranked = openings(h, shown0); hand0 = chance(h, "hand") < .5 ? 1 : -1 // which side of the picture the lead opens on
     ranks(reduced ? wondersOf(h, shown0)[0] : ranked[0].wonder)
@@ -566,7 +569,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       reach.step(hand.zoom, 3, dt); comes.step(pull, 1.7, dt) // the animal answers at once, the camera follows it in
 
       { const at = dial * 2 - 1; bold += (at - bold) * (idea ? Math.min(1, dt * 1.1) : 1); water.bold = bold }
-      if (water.cues !== cuesOf) { if (cuesOf && !wondrous()) sinceWonder = 99; if (cuesOf) { medium.again(); song(Array.isArray(water.history) && water.history !== history ? history = water.history : water.record?.next, t - dt); ranks(wondersOf(number, shown0)[0]); record(`${order[0]} swim`); if (!guest.on) Object.assign(guest, {done: false, tries: 0}); casts.again(); began = t; peak = null } cuesOf = water.cues } // a new song: a new wonder is due
+      if (water.cues !== cuesOf) { if (cuesOf && !wondrous()) sinceWonder = 99; if (cuesOf) { medium.again(); almanac.turn(); song(Array.isArray(water.history) && water.history !== history ? history = water.history : water.record?.next, t - dt); ranks(wondersOf(number, shown0)[0]); record(`${order[0]} swim`); if (!guest.on) Object.assign(guest, {done: false, tries: 0}); casts.again(); began = t; peak = null } cuesOf = water.cues } // a new song: a new wonder is due
       // Life
       volume.step(m, dt, t); water.loud = volume.value; water.rose = volume.rose; const loudNow = volume.on
       const drawn0 = ear.energy * (1 - .4 * ear.inhale), goal0 = mix(drawn0 * .5, Math.max(drawn0, .7), volume.value); breathing = breathing < 0 ? goal0 : breathing + clamp(goal0 - breathing, -.5 * dt, 1.6 * dt) // the held breath before a section opens, and all of it within half a second when it does

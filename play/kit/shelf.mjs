@@ -8,7 +8,13 @@
 //
 // A nearly full phone may have no room for a second name. Then both numbers share the first one, as
 // hidden text, "open,private". Where that does not fit either, a number that only tells of the past gives
-// up its open half, "private": from then on nobody knows what may be told, so nothing is.
+// up its open half, "private": nobody knows then what may be told, so nothing is, until an open match beats it.
+//
+// To see a number is not to tell it. A best score or a count is told only while "told" holds the same
+// number for it, and only a match that may be told writes that, after the number itself is safe. So whatever else is in the open set is seen
+// and not told: what a page of the version before wrote, which did not always know that recording was
+// off, or what a run has won that waited while it was off. An open match that beats such a score is
+// told again. A count is not, for nobody knows what is in it.
 import { consentOf } from "./consent.mjs";
 import { keep as phone } from "./keep.mjs";
 
@@ -18,7 +24,9 @@ export function shelfOf(keep) {
     const text = keep.hidden?.(name), apart = keep.get("apart:" + name) ?? undefined; if (text === undefined) return { open: keep.get(name) ?? undefined, apart };
     const half = text.split(",").map(Number), lost = half.length < 2, open = lost ? undefined : half[0]; return { open, apart: Math.max(half.at(-1), apart ?? 0), shared: true, lost };
   }
-  const shelf = stamp => ({
+  const told = name => { const { open, lost } = both(name); return !lost && open === undefined ? 0 : open === keep.get("told")?.[name] ? open : undefined; };
+  const take = write => write() || keep.yield?.() && write();
+  const shelf = (stamp, silent = false) => ({
     get(name, other) {
       const { open, apart } = both(name); if (consent.good(stamp)) return open ?? other;
       return typeof apart === "number" && typeof open === "number" ? Math.max(apart, open) : apart ?? open ?? other;
@@ -26,12 +34,15 @@ export function shelfOf(keep) {
     // past: it only tells of the past, so on a full phone the newer one is worth more than the open one.
     set(name, value, { past = false } = {}) {
       const { open, apart, shared, lost } = both(name);
-      if (!consent.good(stamp)) return void (keep.set("apart:" + name, value) || typeof value === "number" && (!lost && open !== undefined && keep.hide?.(name, open + "," + value) || past && keep.hide?.(name, String(value))));
-      if (lost) return; if (!shared || keep.set("apart:" + name, apart)) keep.set(name, value); else keep.hide(name, value + "," + apart);
+      if (!consent.good(stamp)) return void take(() => keep.set("apart:" + name, value) || typeof value === "number" && (!lost && open !== undefined && keep.hide?.(name, open + "," + value) || past && keep.hide?.(name, String(value))));
+      if (lost && !(value > apart)) return;
+      const tells = past && !silent && (told(name) !== undefined || name.startsWith("best:") && value > (open ?? 0));
+      const safe = take(() => !shared || keep.set("apart:" + name, apart) ? keep.set(name, value) : keep.hide(name, value + "," + apart));
+      if (safe && tells) keep.set("told", { ...keep.get("told"), [name]: value });
     },
   });
-  // The stamp of now, and what the records may say: undefined where nobody knows any more.
-  return Object.assign(shelf, { stamp: () => consent.stamp(), told(name) { const { open, lost } = both(name); return lost ? undefined : open ?? 0; } });
+  // The stamp of now, and what the records may say: undefined where nobody knows.
+  return Object.assign(shelf, { stamp: () => consent.stamp(), told });
 }
 
 // For a game with a page of its own: the level of the match that is about to begin. Call anew() for
