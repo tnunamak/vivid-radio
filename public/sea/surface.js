@@ -39,7 +39,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   const LOW = phone ? 192 : 320, low = new THREE.WebGLCubeRenderTarget(LOW, {depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter})
   const tap = +(2 / LOW).toFixed(5)
   const copy = new THREE.ShaderMaterial({depthTest: false, depthWrite: false, uniforms: {uLow: {value: low.texture}, uFace: mat.uniforms.uFace, uTap: {value: tap}}, vertexShader: mat.vertexShader,
-    fragmentShader: "varying vec2 v; uniform samplerCube uLow; uniform int uFace; uniform float uTap;\n" + FACE + "void main(){if(uTap==0.){gl_FragColor=textureCube(uLow,faceRay(v));return;} vec4 s=vec4(0.); for(int i=0;i<9;i++){vec2 o=vec2(float(i%3),float(i/3))-1.; s+=textureCube(uLow,faceRay(v+o*uTap))*(2.-abs(o.x))*(2.-abs(o.y));} gl_FragColor=s/16.;}"}) // softly: a form that is still rough is out of focus, not cut in steps
+    fragmentShader: "varying vec2 v; uniform samplerCube uLow; uniform int uFace; uniform float uTap;\n" + FACE + "void main(){vec4 s=vec4(0.); for(int i=0;i<9;i++){vec2 o=vec2(float(i%3),float(i/3))-1.; s+=textureCube(uLow,faceRay(v+o*uTap))*(2.-abs(o.x))*(2.-abs(o.y));} gl_FragColor=s/16.;}"}) // softly: a form that is still rough is out of focus, not cut in steps
   // How far it is to the form, once for every direction. A guide asks for that 24 times a point, over a wide patch, and its neighbour for nearly the same.
   const FAR = 96, far1 = cubes.map(() => new THREE.WebGLCubeRenderTarget(FAR, {type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter})), asked = [0, 0, 0, 0]
   const ask = (kind, part = -1) => { const u = mat.uniforms, a = far1[kind], half = FAR / 2; u.uFace.value = asked[kind]; u.uRays.value = -1; u.uReach.value = null; a.scissorTest = part >= 0; a.scissor.set((part & 1) * half, (part >> 1) * half, half, half); renderer.setRenderTarget(a, asked[kind]); renderer.render(quad, eye); if (part < 0 || part === 3) asked[kind]++ }
@@ -156,7 +156,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     if (d.blocks < 24) { d.sketch ??= draftCube(SKETCH); roughTile(kind, d.sketch, 2, d.blocks++, false); return 1 }
     d.low ??= draftCube(LOW)
     const last = d.seeded === 5
-    copyFace(d.sketch, d.low, d.seeded++, 0, last)
+    copyFace(d.sketch, d.low, d.seeded++, 2 / SKETCH, last)
     if (last) {
       publish(kind, d.low); born[kind] = now
       copy.uniforms.uLow.value = low.texture; d.sketch.dispose(); d.sketch = null
@@ -213,15 +213,15 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     if (quickOpen) {
       const bare = here.find(k => draft[k].seeded < 6)
       if (bare !== undefined) return sketch(bare, now)
-      if (opening) {
-        for (const k of here) { const cost = draftTile(k, true); if (cost) return cost }
-        opening = false; return 99
-      }
+      for (const k of here) { const cost = draftTile(k, true); if (cost) return cost }
+      if (opening) { opening = false; return 99 }
       // A full-size cube and its draft coexist only during the copy. Finish it before starting another.
       if (copying >= 0) return finishDraft(copying, now)
-      const missing = here.find(pending)
-      if (missing !== undefined) return finishDraft(missing, now)
-      for (const k of here) { const cost = work(k, 1, edge, now); if (cost) return cost }
+      for (const k of here) {
+        if (draft[k].copied < 6) return finishDraft(k, now)
+        const cost = work(k, 1, edge, now); if (cost) return cost
+        if (draft[k].guide < 6) return finishDraft(k, now)
+      }
       const next = kinds.find(k => draft[k].seeded < 6)
       if (next !== undefined) return sketch(next, now)
       const rest = kinds.find(pending)
@@ -242,7 +242,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     if (left <= 0) return left
     const before = renderer.getRenderTarget(), edge = view(camera), share = shares()
     const kinds = [0, 1, 2, 3].sort((a, b) => share[b] - share[a]), here = kinds.filter(k => share[k] > .02)
-    if (quickOpen && opening) markView(camera)
+    if (quickOpen && here.some(k => draft[k].carved < draft[k].tiles.length)) markView(camera)
     while (left > 0) { const cost = tend(now, edge, share, kinds, here); left = cost === 99 ? 0 : left - cost }
     renderer.setRenderTarget(before)
     return left

@@ -211,6 +211,7 @@ async function phoneFar() {
     const tiles = forms.get(target.texture)[face]
     if (u.uLow) {
       const source = forms.get(u.uLow.value), count = target.width === 192 ? 4 : 36
+      if (target.width === 192) assert.ok(u.uTap.value > 0, "the small sketch is softened before it shows")
       assert.ok(source?.every(f => f.size === count && !f.has("draft")), "a filtered copy needs every face of its source")
       const kinds = new Set(source.flatMap(f => [...f.values()]))
       assert.equal(kinds.size, 1, "a filtered copy must read a single medium")
@@ -267,9 +268,21 @@ test("a quick turn during the opening always has the far, and draws the new view
   for (let i = 0; i < 45 && far.opening; i++) go(1)
   assert.equal(opening.next().done, true)
   assert.equal(far.uniforms.uGuideLight.value.x, 0, "the guide waits until it is complete")
-  go(350); assert.equal(far.uniforms.uFar0.value.image[0].width, 768, "the full cube eventually takes over")
+  go(900); assert.equal(far.uniforms.uFar0.value.image[0].width, 768, "the full cube eventually takes over")
   assert.equal(far.uniforms.uFarMipOffset.value.x, 0)
   assert.equal(far.uniforms.uGuideLight.value.x, 1)
+})
+test("newly visible rough tiles are drawn before other directions after the phone's opening", async () => {
+  const {far, camera, share, go, rough} = await phoneFar()
+  share(.6, .4, 0, 0); camera.lookAt(0, 0, -1)
+  const opening = far.open(camera); opening.next()
+  for (let i = 0; i < 80 && far.opening; i++) go(1)
+  assert.equal(opening.next().done, true)
+  const before = rough.length
+  camera.lookAt(0, 0, 1); go(40)
+  const after = rough.slice(before)
+  assert.equal(after[0]?.face, 4)
+  assert.ok(after.some(tile => tile.kind === 1 && tile.face === 4), "both visible media fill the new view before the old medium's other faces")
 })
 test("only one full-size copy of the phone's far can be in flight", async () => {
   const {far, camera, share, go, fullCopies} = await phoneFar()
