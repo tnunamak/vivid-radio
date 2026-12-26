@@ -1,14 +1,14 @@
 // The colossal being: a thin land wrapped round a night. It lies back asleep, and it is never seen whole:
 // a brow that goes up into cloud, a hand like a coast, and slopes of folded ground with a night and one small world inside.
 import {FINGERS, face, grip, hand, sculpt} from "./figure-form.js"
-import {CLOTH, LOOK} from "./figure-cloth.js"
+import {cellTable, CLOTH, LOOK} from "./figure-cloth.js"
 import {body, dwell} from "./figure-place.js"
 
 export const SIZE = 14 // metres in one unit: the face is 28 m from chin to crown, and all of it would be near 200 m
 
 export function create({THREE, water, quality, camera, random}) {
   const strong = quality.name !== "phone", k = strong ? 1 : 1.5, root = new THREE.Group(); root.userData.figure = true; root.scale.setScalar(SIZE)
-  const own = {uSize: {value: SIZE}, uBreath: {value: 0}, uHeart1: {value: .5}, uOpen1: {value: 0}, uGift: {value: new THREE.Vector3()}, uGiftGlow: {value: .6}, uTo: {value: new THREE.Matrix3()}, uLift: {value: 0}, uFade: {value: 1}, uAside: {value: 0}, uRootI: {value: new THREE.Matrix4()}, uGrey: {value: 0}}
+  const own = {uSize: {value: SIZE}, uBreath: {value: 0}, uHeart1: {value: .5}, uOpen1: {value: 0}, uGift: {value: new THREE.Vector3()}, uGiftGlow: {value: .6}, uTo: {value: new THREE.Matrix3()}, uLift: {value: 0}, uFade: {value: 1}, uAside: {value: 0}, uRootI: {value: new THREE.Matrix4()}, uGrey: {value: 0}, uCells3: {value: cellTable(THREE)}}
   const material = (vertexShader, fragmentShader, more = {}) => new THREE.ShaderMaterial({uniforms: {...water.uniforms, ...own, uOwn: {value: null}, uRotOwn: {value: null}, uCut: {value: 0}}, vertexShader: water.glsl + CLOTH + vertexShader, fragmentShader: (strong ? "" : "#define PHONE\n") + water.glsl + LOOK + fragmentShader, ...more})
   const add = (g, m, parent = root) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; parent.add(o); return o }
 
@@ -169,6 +169,6 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
       const solid = own.uFade.value > .998; // stepped aside it pales into the haze, but stays whole
        for (const [o, mesh, edge] of fronts) { o.visible = edge.visible = solid && mesh.visible; o.geometry = edge.geometry = mesh.geometry; mesh.material.uniforms.uCut.value = solid ? 1 : 0 }
     },
-    dispose() { home.dispose(); delete water.figure; for (const x of [empty, ...form.head, ...form.palm, robeGeo, liningGeo, robeFar, robeLast, bowlGeo, ballGeo, ballMat, ...skins, ...fronts.flatMap(([o, , edge]) => [o.material, edge.material])]) x.dispose() },
+    dispose() { home.dispose(); own.uCells3.value.dispose(); delete water.figure; for (const x of [empty, ...form.head, ...form.palm, robeGeo, liningGeo, robeFar, robeLast, bowlGeo, ballGeo, ballMat, ...skins, ...fronts.flatMap(([o, , edge]) => [o.material, edge.material])]) x.dispose() },
   }
 }

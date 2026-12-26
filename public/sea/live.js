@@ -315,7 +315,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   let shapeTimer = 0, fresh = false
   addEventListener("resize", () => { clearTimeout(shapeTimer); shapeTimer = setTimeout(() => { cut = true; wake() }, 250) }) // the page fits the picture at once; its true size follows
 
-  const pictures = createPictureQueue(); let poll = 0, card = 0, sample = null, took = 20, moving = 0, walked = 0, owed = false, ticks = 0, pictured = false
+  const pictures = createPictureQueue(); let poll = 0, card = 0, sample = null, moving = 0, walked = 0, owed = false, ticks = 0, pictured = false
   const clearPictures = () => { clearTimeout(poll); poll = 0; const gl = world?.renderer.getContext(); pictures.clear(mark => gl?.deleteSync(mark)); card = 0; sample = null; ticks = 0; pictured = false }
   const settled = gl => { const observation = pictures.settle(performance.now(), mark => gl.getSyncParameter(mark, 37140) === 37145, mark => gl.deleteSync(mark)); if (observation !== null) card = sample = observation }
   // Poll between display ticks too; never count two coalesced signals as a zero-time picture.
@@ -347,7 +347,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
       settled(gl); if (lost) { if (mark) gl.deleteSync(mark); return } if (!pictures.add(mark, drawn)) { if (mark) gl.deleteSync(mark); stop(); return } ask(gl)
       if (!arriving) report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, canvas.width * canvas.height, ticks)
       moving = walked = 0; ticks = 0; pictured = true
-      if (card > 0) took += (card - took) * .1; world.spare(took); const word = arriving ? "" : pace.picture(since0, sample); sample = null; since0 = 0; owed = false
+      world.spare(since0); const word = arriving ? "" : pace.picture(since0, sample); sample = null; since0 = 0; owed = false
       if (word === "hopeless") { stop(); return } // it may be slow, but not a slide show
       if (word && !weak && pace.card > 70) { weak = true; plain = Date.now(); scale = 1; fits.keep(store, fit = 1, Date.now(), plain); again(); return } // simpler water, once. That does take a new world
       if (word) { scale = pace.scale; cut = true; report.say("size", {scale: Math.round(scale * 100) / 100}) }

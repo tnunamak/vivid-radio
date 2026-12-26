@@ -1,14 +1,29 @@
 // The ground that lies over the sleeper, and what all of the being is made of.
+const HASH = "float hash3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z);}\n"
+// In the corners' own order: r here, g one along x, b one along y, a both.
+const COMPUTED = HASH + /* glsl */`float noise3(vec3 p){vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(mix(hash3(i),hash3(i+vec3(1,0,0)),f.x),mix(hash3(i+vec3(0,1,0)),hash3(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(hash3(i+vec3(0,0,1)),hash3(i+vec3(1,0,1)),f.x),mix(hash3(i+vec3(0,1,1)),hash3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+`
+// The same numbers for the shading, which asks for noise some thirty times a point: read from a table, eight corners in two looks instead of eight sums.
+const N = 64
+export function cellTable(THREE) {
+  const fract = x => x - Math.floor(x), one = new Uint8Array(N ** 3), four = new Uint8Array(N ** 3 * 4), wrap = x => x & N - 1
+  for (let z = 0, n = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, n++) { const a = fract((x - N / 2) * .1031), b = fract((y - N / 2) * .1030), c = fract((z - N / 2) * .0973), d = a * (b + 33.33) + b * (a + 33.33) + c * (c + 33.33); one[n] = Math.round(fract((a + b + 2 * d) * (c + d)) * 255) }
+  for (let z = 0, n = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) four[n++] = one[(z * N + wrap(y + j)) * N + wrap(x + i)]
+  const t = new THREE.Data3DTexture(four, N, N, N); t.format = THREE.RGBAFormat; t.unpackAlignment = 1; t.needsUpdate = true; return t
+}
+const READ = HASH + /* glsl */`
+precision highp sampler3D; uniform sampler3D uCells3;
+void corners(vec3 i,out vec4 a,out vec4 b){ivec3 c=ivec3(i)+${N / 2}; a=texelFetch(uCells3,c&${N - 1},0); c.z++; b=texelFetch(uCells3,c&${N - 1},0);}
+float noise3(vec3 p){vec3 i=floor(p),f=p-i; f=f*f*(3.-2.*f); vec4 a,b; corners(i,a,b); a=mix(a,b,f.z); a.xy=mix(a.xy,a.zw,f.y); return mix(a.x,a.y,f.x);}
+`
 const NOISE = /* glsl */`
 uniform float uLift,uFade,uAside; uniform float uSize,uBreath,uHeart1,uOpen1,uGiftGlow; uniform vec3 uGift; uniform mat3 uTo,uOwn,uRotOwn; uniform mat4 uRootI;
 const vec3 HEART=vec3(-1.55,-1.95,-1.05),KEY=vec3(.757,.547,.357); // where its own light comes from, low over the brow
-float hash3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z);}
-float noise3(vec3 p){vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-  return mix(mix(mix(hash3(i),hash3(i+vec3(1,0,0)),f.x),mix(hash3(i+vec3(0,1,0)),hash3(i+vec3(1,1,0)),f.x),f.y),
-             mix(mix(hash3(i+vec3(0,0,1)),hash3(i+vec3(1,0,1)),f.x),mix(hash3(i+vec3(0,1,1)),hash3(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float relief(vec3 d){float a=noise3(d*2.3+4.),b=noise3(d*5.1),c=noise3(d*12.); return .055*smoothstep(.40,.62,a)+.035*b*b+.008*c;}
 `
-export const CLOTH = NOISE + /* glsl */`
+export const CLOTH = COMPUTED + NOISE + /* glsl */`
 vec2 where; // threads run by this: units around and along the sheet
 float crease(float x){float s=sin(x); return sqrt(s*s+.07)*.98;} // round ridges with tight valleys between them
 // c: how far to the rent, how far out, fold depth. In its own space the face looks along +z, and that is nearly up.
@@ -30,7 +45,7 @@ vec3 sheet(float u,float v,int part,out vec4 c){
   where=p; c=vec4(hole,far,mix(f,1.,.35*smoothstep(1.4,1.,E))*smoothstep(.84,1.02,E),0.); return vec3(p,z);
 }
 `
-export const LOOK = NOISE + /* glsl */`
+export const LOOK = READ + NOISE + /* glsl */`
 // Something this large is seen from far, so its own light carries: haze takes it at a quarter of the usual rate.
 vec3 farFog(vec3 col,vec3 p){vec3 d=p-cameraPosition; float L=length(d); return max(col,0.)*exp(-(uAbsorb*.11+uHaze*.10)*L)*(1.+.004*L)+seaScatter(d/max(L,1e-4))*(1.-exp(-uHaze*L*mix(.10,.055,uPale)));}
 // Stars in families, of every size, at three depths, so the night slides behind its own nearer stars as one moves.
@@ -48,7 +63,7 @@ vec3 night(vec3 d,vec3 h){
 vec3 gifts(vec3 h,vec3 n,float wrap){vec3 a=uGift-h; float r=dot(a,a); vec3 c=vec3(2.5,1.30,.55)*uGiftGlow*max((dot(n,a)/sqrt(r)+wrap)/(1.+wrap),0.)/(.55+r*.62);
   vec3 b=HEART-h; r=dot(b,b); return c+vec3(2.8,.75,.5)*uHeart1*(.35+uLife)*max((dot(n,b)/sqrt(r)+wrap)/(1.+wrap),0.)/(.4+r*.75);}
 vec4 slope3(vec3 p){vec3 i=floor(p),f=fract(p),u=f*f*(3.-2.*f),du=6.*f*(1.-f); // noise and its slope for the price of one
-  float a=hash3(i),b=hash3(i+vec3(1,0,0)),c=hash3(i+vec3(0,1,0)),d=hash3(i+vec3(1,1,0)),e=hash3(i+vec3(0,0,1)),g=hash3(i+vec3(1,0,1)),h=hash3(i+vec3(0,1,1)),k=hash3(i+1.);
+  vec4 A,B; corners(i,A,B); float a=A.x,b=A.y,c=A.z,d=A.w,e=B.x,g=B.y,h=B.z,k=B.w;
   float k1=b-a,k2=c-a,k3=e-a,k4=a-b-c+d,k5=a-c-e+h,k6=a-b-e+g,k7=-a+b+c-d+e-g-h+k;
   return vec4(a+k1*u.x+k2*u.y+k3*u.z+k4*u.x*u.y+k5*u.y*u.z+k6*u.z*u.x+k7*u.x*u.y*u.z,du*vec3(k1+k4*u.y+k6*u.z+k7*u.y*u.z,k2+k5*u.z+k4*u.x+k7*u.z*u.x,k3+k6*u.x+k5*u.y+k7*u.x*u.y));}
 vec3 hash33(vec3 p){p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx);}

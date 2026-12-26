@@ -17,7 +17,7 @@
 // lead  = {position, velocity, forward (unit, where the bell points), pulse 0..1 (phase of the stroke), squeeze 0..1}
 import * as THREE from "/vendor/three-160.module.js"
 import {createHelper} from "./helper.js"
-import {createCaustics, createWater} from "./water.js"
+import {createAir, createCaustics, createWater} from "./water.js"
 import {createPost} from "./post.js"
 import {createFar} from "./surface.js"
 import {beatsFrom, cuesFrom} from "./cues.js"
@@ -83,6 +83,7 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
     lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
   owned.push({dispose: ctx.make.stop})
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null; if (lit) owned.push(lit) // before the parts: it adds its words to water.glsl
+  const air = createAir(renderer, water); owned.push(air); ctx.aside(ctx.early, null, [air.material])
   const names = {director, dive, hand, ...(doors && {door: doors.door}), ...(doors?.pearls && {pearls: doors.pearls}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song} // dive, the listener's hand and pulse run right after the director
   const parts = []; let touch = null
   const compile = (o, root, lens, target) => { const before = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile({traverse: f => f(o), traverseVisible() {}}, lens, root); renderer.setRenderTarget(before) }
@@ -125,8 +126,8 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
     /** The picture in another size or shape, at once: the world stays as it is. Draw right after it, for the canvas is empty until then. */
     resize(w, h) { renderer.setSize(w, h, false); post.resize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix() },
     renderer, scene, camera, water, post, frame, lit,
-    /** The page says how long the card took for the last pictures (milliseconds), so that work which can wait does. */
-    spare(card) { far.spare(card) },
+    /** The page says how long it was from the last picture to this one (milliseconds), so that work which can wait does. */
+    spare(ms) { far.spare(ms) },
     set dial(x) { frame.dial = Math.min(1, Math.max(0, x)) },
     get dial() { return frame.dial },
     shift(seconds) { for (const c of water.cues) c.t += seconds; water.beats = water.beats.map(t => t + seconds); water.pearls?.rules.shift(seconds); if (water.ends) water.ends += seconds }, // the song moved against the picture (a pause or a seek): the same releases, later or sooner
@@ -161,11 +162,13 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
         const others = everything.filter(o => !firsts.has(o)); for (const o of others) { hidden.set(o, o.layers.mask); o.layers.mask = 0 }
         await show()
         const how = new Map(others.map(o => { const d = far_(o); return [o, Number.isFinite(d) ? d : 1e3] })); others.sort((a, b) => how.get(a) - how.get(b))
-        const join = () => { for (const [o, mask] of hidden) if (o.met && !hidden.has(o.parent) && stands(o)) { o.layers.mask = mask; hidden.delete(o); delete o.met } }
-        const carving = far.open(camera); // the far is work for the card, and the parts are mostly work for the page: side by side
+        // What joins is sent to the card with the next picture, and that picture waits for it: so much with one picture and no more, but always something.
+        let joined = -1, room = 0; const weight = o => Object.values(o.geometry.attributes).reduce((n, a) => n + (a.array ?? a.data.array).byteLength, o.geometry.index?.array.byteLength ?? 0)
+        const join = () => { if (joined !== pictures) { joined = pictures; room = 3e5 } for (const [o, mask] of hidden) if (room > 0 && o.met && !hidden.has(o.parent) && stands(o)) { room -= weight(o); o.layers.mask = mask; hidden.delete(o); delete o.met } }
+        const carving = far.open(camera); carving.next() // from here on every picture carves some of the far, as much as it has time for, while the parts are made ready
         for (const o of others) { // its picture and its shadow go to the card together: two waits for each thing would let the card idle
           const had = renderer.info.programs.length, t = dark?.of.get(o); compile(o, scene, camera, null); if (t) compile(t, dark.all, dark.map.cam, dark.map.target)
-          if (renderer.info.programs.length > had) { carving.next(); await breathe() } o.met = true; join() }
+          if (renderer.info.programs.length > had) await breathe(); o.met = true; join() }
         await until(() => { join(); return !hidden.size }); for (const [o, mask] of hidden) { o.layers.mask = mask; delete o.met }
         for (const _ of carving) await breathe()
         await until(() => ctx.make.idle); dawn = 2; await late(); return
@@ -173,12 +176,12 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
       await shade(); for (const [thing, lens, target] of ctx.early) await hand(within(thing), thing, lens, target)
       await hand(everything, scene, camera, null)
       await until(() => renderer.info.programs.every(p => p.isReady()))
-      for (const _ of far.open(camera)) await breathe()
+      for (const _ of far.open(camera, true)) await breathe()
       await until(() => ctx.make.idle); await late()
     },
     draw() {
       renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
-      caustics.draw(); far.draw(frame.t, camera)
+      caustics.draw(); air.draw(); far.draw(frame.t, camera)
       for (const part of parts) part.draw?.(frame)
       lit?.draw?.(frame) // the light's own view of the finished shapes
       renderer.setRenderTarget(post.scene); renderer.clear(); renderer.render(scene, camera); forget()
@@ -187,6 +190,6 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
       post.look?.({near: camera.near, far: camera.far, lead: frame.lead.position, camera, medium: water.medium, stage: water.stage, frame})
       post.draw(pictures++)
     },
-    dispose() { ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
+    dispose() { ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
   }
 }

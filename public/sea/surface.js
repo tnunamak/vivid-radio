@@ -32,12 +32,15 @@ export function createFar(water, seed, quality, renderer, patient = false) {
   // its forms reads as a hole with a hard edge. A film carves finely at once. A page carves what is in view coarsely first, one ray a
   // point, and refines (tend). The rest follows in small tiles, so many for each sixtieth of a second of the scene's own time, outward
   // from where the camera looks; after a jump in time the missing tiles come at once.
-  const mat = new THREE.ShaderMaterial({depthTest: false, depthWrite: false, defines: {STEPS: 260}, uniforms: {uGrain: own.uGrain, uFarSeed: own.uFarSeed, uSun: {value: new THREE.Vector3()}, uFace: {value: 0}, uKind: {value: 0}, uRays: {value: 1}, uSize: {value: size}},
+  const mat = new THREE.ShaderMaterial({depthTest: false, depthWrite: false, defines: {STEPS: 260}, uniforms: {uGrain: own.uGrain, uFarSeed: own.uFarSeed, uSun: {value: new THREE.Vector3()}, uFace: {value: 0}, uKind: {value: 0}, uRays: {value: 1}, uSize: {value: size}, uReach: {value: null}},
     vertexShader: "varying vec2 v; void main(){v=position.xy; gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: GRAIN + carveGLSL})
   // Every medium has a small rough picture of its forms in the first second, long before its fine one: whichever comes, and whenever, it never comes empty.
   const LOW = phone ? 192 : 320, low = new THREE.WebGLCubeRenderTarget(LOW, {depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter})
   const copy = new THREE.ShaderMaterial({depthTest: false, depthWrite: false, uniforms: {uLow: {value: low.texture}, uFace: mat.uniforms.uFace}, vertexShader: mat.vertexShader,
     fragmentShader: "varying vec2 v; uniform samplerCube uLow; uniform int uFace;\n" + FACE + "void main(){vec4 s=vec4(0.); for(int i=0;i<9;i++){vec2 o=vec2(float(i%3),float(i/3))-1.; s+=textureCube(uLow,faceRay(v+o*" + (2 / LOW).toFixed(5) + "))*(2.-abs(o.x))*(2.-abs(o.y));} gl_FragColor=s/16.;}"}) // softly: a form that is still rough is out of focus, not cut in steps
+  // How far it is to the form, once for every direction. A guide asks for that 24 times a point, over a wide patch, and its neighbour for nearly the same.
+  const FAR = 96, far1 = cubes.map(() => new THREE.WebGLCubeRenderTarget(FAR, {type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter})), asked = [0, 0, 0, 0]
+  const ask = (kind, part = -1) => { const u = mat.uniforms, a = far1[kind], half = FAR / 2; u.uFace.value = asked[kind]; u.uRays.value = -1; u.uReach.value = null; a.scissorTest = part >= 0; a.scissor.set((part & 1) * half, (part >> 1) * half, half, half); renderer.setRenderTarget(a, asked[kind]); renderer.render(quad, eye); if (part < 0 || part === 3) asked[kind]++ }
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), eye = new THREE.Camera(); quad.frustumCulled = false; quad.material = copy; renderer.compile(quad, eye); quad.material = mat; renderer.compile(quad, eye)
   const tile = phone ? 64 : 128, row = size / tile, all = 6 * row * row, ROUGH = 12, coarse = ROUGH + all, total = coarse + all, fineRays = 2
   const THEN = phone ? 6 : 4, FINE = phone ? 1 : 1 // jobs in each sixtieth of a second
@@ -47,11 +50,12 @@ export function createFar(water, seed, quality, renderer, patient = false) {
     const to = water.uniforms.uHeroPos.value, from = water.eye ?? to, d = [to.x - from.x, to.y - from.y, to.z - from.z], near = i => { const n = i % (row * row), v = facing(Math.floor(i / (row * row)), (n % row + .5) / row * 2 - 1, (Math.floor(n / row) + .5) / row * 2 - 1); return (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / Math.hypot(...v) }
     order = Array.from({length: all}, (_, i) => i).map(i => [i, near(i)]).sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(x => x[0])
   }
-  const BIT = LOW / 6, job = (kind, part = -1) => { // part: one of the 36 pieces of a rough face. The job is done with the last
-    const whole = part < 0 || part === 35, n = whole ? done[kind]++ : done[kind], u = mat.uniforms; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
-    if (n < 6) { u.uFace.value = n; u.uRays.value = 0; u.uSize.value = guides[kind].width; renderer.setRenderTarget(guides[kind], n) }
-    else if (n < ROUGH) { u.uFace.value = n - 6; u.uRays.value = 1; u.uSize.value = LOW; low.scissorTest = part >= 0; low.scissor.set(part % 6 * BIT, Math.floor(part / 6) * BIT, BIT, BIT); renderer.setRenderTarget(low, n - 6)
-      if (n === ROUGH - 1 && whole) { renderer.render(quad, eye); quad.material = copy; const cube = cubes[kind]; cube.scissorTest = false
+  const BIT = LOW / 6, job = kind => {
+    const n = done[kind]++, u = mat.uniforms; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
+    while (asked[kind] < 6) ask(kind)
+    if (n < 6) { u.uReach.value = far1[kind].texture; u.uFace.value = n; u.uRays.value = 0; u.uSize.value = guides[kind].width; renderer.setRenderTarget(guides[kind], n) }
+    else if (n < ROUGH) { u.uFace.value = n - 6; u.uRays.value = 1; u.uSize.value = LOW; renderer.setRenderTarget(low, n - 6)
+      if (n === ROUGH - 1) { renderer.render(quad, eye); quad.material = copy; const cube = cubes[kind]; cube.scissorTest = false
         for (let f = 0; f < 6; f++) { u.uFace.value = f; cube.texture.generateMipmaps = f === 5; renderer.setRenderTarget(cube, f); renderer.render(quad, eye) }
         quad.material = mat; return } }
     else {
@@ -75,27 +79,41 @@ export function createFar(water, seed, quality, renderer, patient = false) {
   }
   // A patient sea carves only where somebody looks, so what is seen gets fine sooner and the work ends. Order: the forms in view,
   // then their fine pass, then the view of the media that are not here yet, then what lies behind. A turn of the head starts it again.
-  const state = cubes.map(() => new Uint8Array(all)), copied = [-9, -9, -9, -9], stale = [0, 0, 0, 0], toward = new THREE.Vector3(), ways = Float32Array.from({length: all * 3}), list = [] // 0 only the small rough picture, 1 carved, 2 fine
+  const state = cubes.map(() => new Uint8Array(all)), copied = [-9, -9, -9, -9], stale = [0, 0, 0, 0], toward = new THREE.Vector3(), ways = Float32Array.from({length: all * 3}) // 0 only the small rough picture, 1 carved, 2 fine
   for (let i = 0; i < all; i++) { const n = i % (row * row), v = facing(Math.floor(i / (row * row)), (n % row + .5) / row * 2 - 1, (Math.floor(n / row) + .5) / row * 2 - 1), l = Math.hypot(...v); for (let k = 0; k < 3; k++) ways[i * 3 + k] = v[k] / l }
   const shares = () => { const a = water.uniforms.uShare.value[0].toArray(), b = water.uniforms.uShare.value[1].toArray(), on = water.uniforms.uPlaneOn.value; return a.map((x, i) => Math.max(x, b[i] * on)) }
   const piece = (kind, i, fine, last, part = -1) => { // part: one of its four strips. Without it the whole tile
     const u = mat.uniforms, at = i % (row * row), face = Math.floor(i / (row * row)), cube = cubes[kind]; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
     u.uFace.value = face; u.uRays.value = fine ? fineRays : 1; u.uSize.value = size; cube.scissorTest = true; const x = at % row * tile, y = Math.floor(at / row) * tile, high = tile / 4; if (part < 0) cube.scissor.set(x, y, tile, tile); else cube.scissor.set(x, y + part * high, tile, high)
     cube.texture.generateMipmaps = last; stale[kind] = +!last; renderer.setRenderTarget(cube, face); renderer.render(quad, eye); if (part < 0 || part === 3) state[kind][i] = fine ? 2 : 1 }
-  let begun = null, raw = -1, bit = 0, idle = 0, rest = 1, strips = phone ? 1 : 4 // the medium whose rough picture is being made (they share one: it is finished, or begun anew, never handed on half done), the tile that is being carved, and how many pictures go by before its next strip
-  const AGAIN = 3, onward = now => { const {kind, i, fine, only, part} = begun, last = only && part === 3 && now - copied[kind] > AGAIN; if (last) copied[kind] = now; piece(kind, i, fine, last, part); if (!fine) idle = phone ? idle >> 1 : 0; if (++begun.part > 3) begun = null; return fine ? 4 : 1 } // what is seen and still rough comes twice as soon as what is only being refined
-  const work = (kind, level, edge, count, now, slowly = false) => { // up to so many tiles of this medium, nearest the middle of the view first
-    list.length = 0; const s = state[kind]; for (let i = 0; i < all; i++) if (s[i] < level) { const near = ways[i * 3] * toward.x + ways[i * 3 + 1] * toward.y + ways[i * 3 + 2] * toward.z; if (near > edge) list.push([near, i]) }
-    if (!list.length) return 0; if (slowly) { let best = list[0]; for (const x of list) if (x[0] > best[0]) best = x; begun = {kind, i: best[1], fine: level === 2, only: list.length === 1, part: 0}; return onward(now) } list.sort((a, b) => b[0] - a[0]); const n = Math.min(count, list.length); for (let k = 0; k < n; k++) { const last = n === list.length && k === n - 1 && now - copied[kind] > 1; if (last) copied[kind] = now; piece(kind, list[k][1], level === 2, last) } return n } // the smaller copies cost more than a tile: once a second at most
+  let begun = null, raw = -1, bit = 0, quota = -1 // the tile that is being carved; the medium whose rough picture is being made (they share one: it is finished, or begun anew, never handed on half done), and how far it is
+  const little = kind => { // the next small piece of a rough picture: the way to its forms in quarters of a face, its guide face by face, its forms in 36ths, then one face at a time onto its cube. Answers with what it cost
+    const u = mat.uniforms, n = done[kind]; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
+    if (asked[kind] < 6) { ask(kind, bit); bit = bit + 1 & 3; return 3 }
+    if (n < 6) { const g = guides[kind]; u.uReach.value = far1[kind].texture; u.uFace.value = n; u.uRays.value = 0; u.uSize.value = g.width; renderer.setRenderTarget(g, n); renderer.render(quad, eye); done[kind]++; return phone ? 1 : 3 }
+    if (n < ROUGH - 1 || bit < 36) { u.uFace.value = n - 6; u.uRays.value = 1; u.uSize.value = LOW; low.scissorTest = true; low.scissor.set(bit % 6 * BIT, Math.floor(bit / 6) * BIT, BIT, BIT); renderer.setRenderTarget(low, n - 6); renderer.render(quad, eye); if (++bit === 36 && n < ROUGH - 1) { bit = 0; done[kind]++ } return phone ? 1 : 2 }
+    const cube = cubes[kind], f = bit - 36; cube.scissorTest = false; u.uFace.value = f; quad.material = copy; cube.texture.generateMipmaps = f === 5; renderer.setRenderTarget(cube, f); renderer.render(quad, eye); quad.material = mat
+    if (++bit === 42) { bit = 0; done[kind] = ROUGH } return 3 }
+  const AGAIN = 3, onward = now => { const {kind, i, fine, only, part} = begun, last = only && part === 3 && now - copied[kind] > AGAIN; if (last) copied[kind] = now; piece(kind, i, fine, last, part); if (++begun.part > 3) begun = null; return fine ? 2 : 1 }
+  const work = (kind, level, edge, now) => { // begin the tile of this medium that is nearest the middle of the view
+    const s = state[kind]; let best = -1, near = edge, left = 0; for (let i = 0; i < all; i++) if (s[i] < level) { const x = ways[i * 3] * toward.x + ways[i * 3 + 1] * toward.y + ways[i * 3 + 2] * toward.z; if (x > edge) left++; if (x > near) { near = x; best = i } }
+    if (best < 0) return 0; begun = {kind, i: best, fine: level === 2, only: left === 1, part: 0}; return onward(now) } // the smaller copies cost more than a tile: only with the last
   const view = camera => { camera.getWorldDirection(toward); return Math.cos(Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .25) }
-  // Work that is taken from the pictures, for minutes. The longest ray decides what a piece costs: on the same card a small picture took 5.3 ms, with a
-  // sixteenth of a tile 10, with a strip 8.6, with a tile 11, with eight tiles 55. So no smaller than a strip, and on a phone never two at once, and seldom.
-  const tend = (now, camera) => { if (idle-- > 0) return 99; idle = rest; if (begun) return onward(now); const edge = view(camera), share = shares(), kinds = [0, 1, 2, 3].sort((a, b) => share[b] - share[a]), here = kinds.filter(k => share[k] > .02)
-    const next = kinds.find(k => done[k] < ROUGH); if (raw >= 0 && share[raw] <= .02 && share[next] > .02) { done[raw] = Math.min(6, done[raw]); raw = -1; bit = 0 } const bare = raw >= 0 ? raw : next; if (bare !== undefined) { raw = bare; if (done[bare] < 6) { jobs(bare, 1, ROUGH, now); return 8 } job(bare, bit); bit = (bit + 1) % 36; if (done[bare] >= ROUGH) raw = -1; if (!phone || share[bare] > .02) idle = 0; jobs(bare, 0, ROUGH, now); return 1 }
-    for (const [some, level, from] of phone ? [[here, 1, edge], [here, 2, edge], [kinds, 1, edge], [here, 1, -2]] : [[here, 1, edge], [kinds, 1, edge], [here, 1, -2], [kinds, 1, -2], [here, 2, edge], [here, 2, -2], [kinds, 2, -2]]) for (const k of some) { const cost = work(k, level, from, 1, now, true); if (cost) return cost }
-    const old = here.find(k => stale[k] && now - copied[k] > AGAIN); if (old !== undefined) { copied[old] = now; const i = state[old].indexOf(2); piece(old, Math.max(0, i), true, true) } return 99 } // what it cost, a strip that is carved once being 1; 99: enough for this picture
+  // All of this is taken from the pictures, so it is done in small pieces, and only as many in a picture as the card has time for (spare). A piece is
+  // no smaller than a strip: the longest ray decides what it costs, and a sixteenth of a tile took the card as long.
+  const tend = (now, camera) => { if (begun) return onward(now); const edge = view(camera), share = shares(), kinds = [0, 1, 2, 3].sort((a, b) => share[b] - share[a]), here = kinds.filter(k => share[k] > .02)
+    const next = kinds.find(k => done[k] < ROUGH); if (raw >= 0 && share[raw] <= .02 && share[next] > .02) { done[raw] = Math.min(6, done[raw]); raw = -1; bit = 0 }
+    const bare = raw >= 0 ? raw : next
+    if (bare !== undefined && (raw >= 0 || !opening || share[bare] > .02)) { raw = bare; const cost = little(bare); if (done[bare] >= ROUGH) { raw = -1; if (born[bare] < 0) born[bare] = now } return cost }
+    if (opening) { // the lens moves on meanwhile and there is always more: enough is as much as was in view when the forms were first there
+      if (quota < 0) { quota = 0; for (const k of here) state[k].forEach((x, i) => { if (x < 1 && ways[i * 3] * toward.x + ways[i * 3 + 1] * toward.y + ways[i * 3 + 2] * toward.z > edge) quota++ }) }
+      if (quota-- <= 0) { opening = false; return 99 } }
+    for (const [some, level, from] of opening ? [[here, 1, edge]] : phone ? [[here, 1, edge], [here, 2, edge], [kinds, 1, edge], [here, 1, -2]] : [[here, 1, edge], [kinds, 1, edge], [here, 1, -2], [kinds, 1, -2], [here, 2, edge], [here, 2, -2], [kinds, 2, -2]]) for (const k of some) { const cost = work(k, level, from, now); if (cost) return cost }
+    if (opening) { opening = false; return 99 } // nothing in view is left
+    const old = here.find(k => stale[k] && now - copied[k] > AGAIN); if (old !== undefined) { copied[old] = now; const i = state[old].indexOf(2); piece(old, Math.max(0, i), true, true) } return 99 } // what it cost, a strip that is carved once being 1; 99: nothing left to do
   // What the song asks of the far: x the long climb to a release and the slow settling after it, y the singing, z the low notes
   // now. All of it eased over seconds: something this large never throbs.
+  const LATE = 24, LEAST = .1, MOST = phone ? 16 : 48; let many = phone ? 4 : 8, good = many * 2, owing = 0 // how many pieces go with a picture now, and how many went well for long
   const word = {}, over = (key, from, length) => { let sum = 0, all = 0; for (let i = 0; i < 24; i++) { const x = (i + .5) / 24, w = x * (1 - x) * (1 - x); sum += w * Math.max(0, water.pulse.at(from + x * length, word)[key]); all += w } return sum / all }
   let last = 0, hush = 0, opening = false
   const listen = t => {
@@ -109,25 +127,25 @@ export function createFar(water, seed, quality, renderer, patient = false) {
   }
   return {
     uniforms: {...water.uniforms, ...own}, glsl: `#define FAR_FINE ${phone ? 0 : 1}\n#define RIM 1.6\n#define SOFT ${phone ? "3.5" : "4.5"}\n#define LAGS ${LAGS}\n#define BEATS ${BEATS}\n#define RING .7\n#define GUIDE ${phone ? .026 : .013}\n` + GRAIN + farGLSL,
-    // The first carving for a page: what is in view, a few pieces at a time.
-    // Pictures may be drawn between two pieces, so draw() leaves the carving alone until this is done.
+    /** A page opens: until what is in view is carved, the pictures carve nothing else. */
     wait() { opening = true },
-    /** How long the card takes for a picture: the less it has to spare, the seldomer the far is worked on. */
-    spare(card) { rest = card < 9 ? 0 : card < 14 ? 1 : card < 25 ? 3 : 5; strips = phone ? 1 : card < 9 ? 16 : card < 14 ? 8 : 4 },
-    *open(camera) {
-      if (first >= 0) return
-      if (patient) { plan(); first = 1; steps = 1; const edge = view(camera), share = shares()
-        for (let i = 0; i < 4; i++) if (share[i] > .03) for (let more = 1; more;) { const before = renderer.getRenderTarget(); if (done[i] < ROUGH) jobs(i, 3, ROUGH, 0); else more = work(i, 1, edge, phone ? 4 : 6, 0); if (born[i] < 0) born[i] = last; renderer.setRenderTarget(before); yield }
-        opening = false; return }
+    /** Milliseconds between the last two pictures. The far gets what is left of the time for one, and the only honest sign of that is whether pictures come late:
+     * a card that waits for the screen looks as busy as one that is. So a little more goes with each picture until one is late, then less, and for long no more than went well. */
+    spare(ms) { if (ms > LATE) { good = Math.max(LEAST, opening ? 2 : 0, many * .75); many = good * .6 } else many = Math.min(MOST, many + (many < good ? .2 : .02 * many + .01)) },
+    /** alone: nobody draws meanwhile, so nothing has to be left for a picture, and the pieces are done here. */
+    *open(camera, alone) {
+      if (first >= 0 || !patient) return
+      plan(); first = 1; steps = 1; opening = true
+      while (opening) { if (alone) { const before = renderer.getRenderTarget(); for (let left = MOST; left > 0;) left -= tend(last, camera); renderer.setRenderTarget(before) } yield }
     },
     // Before each picture, with the scene's own time.
-    // For a patient sea on a small card, a fixed share of each picture: a slow device must not owe more work the slower it is.
+    // For a patient sea, what the card has time for in each picture: a slow device must not owe more work the slower it is.
     draw(t, camera) {
       const owed = Math.ceil(t * 60) + 1
-      if (opening) { /* open() is at work */ } else if (patient && first >= 0) { const before = renderer.getRenderTarget(); for (let left = strips; left > 0;) left -= tend(t, camera); renderer.setRenderTarget(before) } else if (steps < owed && done.some(n => n < total)) { const before = renderer.getRenderTarget(); while (steps < owed && done.some(n => n < total)) carve(steps++ / 60); renderer.setRenderTarget(before) }
+      if (patient && first >= 0) { const before = renderer.getRenderTarget(); owing = Math.min(owing + Math.max(many, opening ? 2 : 0), MOST); while (owing > 0) { const cost = tend(t, camera); owing = cost === 99 ? 0 : owing - cost } renderer.setRenderTarget(before) } else if (patient) { /* open() has not begun */ } else if (steps < owed && done.some(n => n < total)) { const before = renderer.getRenderTarget(); while (steps < owed && done.some(n => n < total)) carve(steps++ / 60); renderer.setRenderTarget(before) }
       listen(t); born.forEach((b, i) => ready.setComponent(i, b < 0 ? -1 : b < .02 ? t - b + (phone ? 1 : 1.5) : Math.min((t - b) * 4, t - b + 1.3))) // seconds of light
     },
-    dispose() { mat.dispose(); copy.dispose(); low.dispose(); quad.geometry.dispose(); noise.dispose(); for (const c of [...cubes, ...guides]) c.dispose() },
+    dispose() { mat.dispose(); copy.dispose(); low.dispose(); quad.geometry.dispose(); noise.dispose(); for (const c of [...cubes, ...guides, ...far1]) c.dispose() },
   }
 }
 const LAGS = 14
@@ -269,17 +287,18 @@ vec2 reach(vec3 rd){ // how far to the form, and whether there is any
     was=f; back=t; t+=clamp(-f*.8,.006+.003*t,.10); if(t>7.)break; }
   bool miss=t>7.; return vec2(at<0.?min(t,7.):at,miss?0.:1.);
 }
+uniform highp samplerCube uReach;
 vec4 guide(vec2 v){
   vec3 rd=normalize(faceRay(v)); vec2 to; float at; bool miss=false;
   { // a wall slides as one piece: its distance is taken over a wide patch, or near and far would tear apart where they overlap
-    vec3 a=normalize(cross(rd,vec3(.31,.83,.46))),b=cross(rd,a); at=0.; for(int i=0;i<24;i++){float k=float(i)+.5,x=k*2.39996,y=.17*sqrt(k/24.); at+=1./reach(normalize(rd+y*(cos(x)*a+sin(x)*b))).x;} at=24./at; }
+    vec3 a=normalize(cross(rd,vec3(.31,.83,.46))),b=cross(rd,a); at=0.; for(int i=0;i<24;i++){float k=float(i)+.5,x=k*2.39996,y=.17*sqrt(k/24.); at+=1./textureLod(uReach,rd+y*(cos(x)*a+sin(x)*b),0.).r;} at=24./at; }
   vec3 p=rd*at,go; float w;
     { float h=.01,s0=slider(p); vec3 g=vec3(slider(p+vec3(h,0.,0.)),slider(p+vec3(0.,h,0.)),slider(p+vec3(0.,0.,h))); g=(g-s0)/h; go=g/max(dot(g,g),uKind==1?3.:.5); if(uKind==1)go=-go;
     if(miss)go*=0.; w=uKind==0?s0:uKind==1?at:uKind==2?s0/4.:rd.y*2.2+.35*sin(rd.x*3.1+rd.z*2.3); }
   go-=rd*dot(go,rd); return vec4(go/at,w);
 }
 void main(){ // several rays for each point of the picture, so that every edge is clean
-  if(uRays==0){gl_FragColor=guide(v);return;}
+  if(uRays<0){gl_FragColor=vec4(reach(normalize(faceRay(v))).x);return;} if(uRays==0){gl_FragColor=guide(v);return;}
   float px=2./uSize; vec4 sum=vec4(0.);
   for(int i=0;i<uRays;i++)sum+=march(v+(uRays==1?vec2(0.):px*(i==0?vec2(.25):vec2(-.25))))/float(uRays); // one call: the card's compiler copies the whole march for each
   gl_FragColor=vec4(sqrt(clamp(sum.rgb,0.,1.)),sum.a);
