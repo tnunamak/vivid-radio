@@ -19,9 +19,12 @@ export async function open({W, H, all, inSea}) {
 }
 
 export async function show({id, at, inSea}) {
-  const s = window.stage, {sea, K} = s, C = sea.camera, start = at * s.ROUND, until = t => { while (s.i < start + t * 60) { s.step(Math.min(20, start + t * 60 - s.i)); sea.draw() } }, pictures = [], times = []
-  until(.1); const g = K.call(id, {stay: 19, side: 1}); K.missed.length = 0; until(.5); if (!g.copies) return {missed: K.missed}
-  if (inSea) { for (const t of [4, 8.5, 11, 14, 19]) { until(t); pictures.push([t + " s", s.shot()]); if (t === 11) times.push(["loud, in the whole sea", await s.cost()]) } return {pictures, times} }
+  const s = window.stage, {sea, K} = s, C = sea.camera; let start = at * s.ROUND; const until = t => { while (s.i < start + t * 60) { s.step(Math.min(20, start + t * 60 - s.i)); sea.draw() } }, pictures = [], times = []
+  until(.1); if (inSea) for (let n = 0; n < 480 && ["wonder", "meet"].includes(sea.water.stage?.focus); n++) s.step(1) // as guests.js does
+  start = Math.max(start, s.i - 6); const g = K.call(id, {stay: inSea ? 26 : 19, side: 1}); K.missed.length = 0; until(.5); if (!g.copies) return {missed: K.missed}
+  if (inSea) { // and how much of the picture is really the guest: the same moment drawn with it and without it
+    const dots = on => { K.object.visible = on; sea.draw(); const X = sea.renderer.getContext(), a = new Uint8Array(X.drawingBufferWidth * X.drawingBufferHeight * 4); X.bindFramebuffer(X.FRAMEBUFFER, null); X.readPixels(0, 0, X.drawingBufferWidth, X.drawingBufferHeight, X.RGBA, X.UNSIGNED_BYTE, a); K.object.visible = true; return a }, share = () => { const a = dots(false), b = dots(true); let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 36) n++; return n / a.length * 400 }, seen = [], P = g.pos.clone()
+    for (let t = 2; t <= 25; t++) { until(t); P.copy(g.pos).project(C); seen.push([t, share(), g.cover * 100, g.pos.distanceTo(C.position), P.x, P.y, sea.water.stage?.focus ?? "", g.near]); if ([6, 10, 14, 18, 22].includes(t)) pictures.push([`${t} s ${seen.at(-1)[1].toFixed(1)} %`, s.shot()]) } return {pictures, times, seen, met: g.met} }
   // a field stands round the camera, wherever that is: there the camera only turns its head
   const field = g.home === "field", look = (far, a, b, turn = 0) => () => { if (field) { C.rotateY(turn); C.updateMatrixWorld(); return } const r = g.wide * far, q = g.pos; C.position.set(q.x + Math.sin(a) * Math.cos(b) * r, q.y + Math.sin(b) * r, q.z + Math.cos(a) * Math.cos(b) * r); C.lookAt(q.x, q.y, q.z); C.updateMatrixWorld() }
   const close = () => { let one = g.copies[0], d = 1e9; for (const c of g.copies) { const e = c.pos.distanceTo(field ? sea.frame.lead.position : g.pos); if (c.show > .4 && e < d) { d = e; one = c } } const r = Math.max(.25, one.size * g.dish.got.reach), p = one.pos; C.position.set(p.x + r * 1.15, p.y + r * .45, p.z + r * 1.25); C.lookAt(p.x, p.y, p.z); C.updateMatrixWorld() }

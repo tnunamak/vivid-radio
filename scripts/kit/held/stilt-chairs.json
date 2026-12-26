@@ -1,0 +1,151 @@
+{
+ "kit": 1,
+ "id": "stilt-chairs",
+ "name": "Chairs on growing legs",
+ "kind": "creature",
+ "about": "A procession of empty kitchen chairs walks through the air; when the song gets full their legs shoot out into long bending stilts.",
+ "size": 1.7,
+ "colours": [
+  [
+   "#d9482b",
+   "#ffd23f",
+   "#3fe0c5"
+  ],
+  [
+   "#2f6fd0",
+   "#ff7ab8",
+   "#fff1a8"
+  ],
+  [
+   "#3f8f4a",
+   "#ff9f43",
+   "#d6a8ff"
+  ]
+ ],
+ "body": {
+  "seconds": 1.6,
+  "parts": [
+   {
+    "name": "seat",
+    "grid": [
+     8,
+     8
+    ],
+    "thin": 0,
+    "lines": [
+     "sy = -.12 + .50*loud + .012*sin(2*w)",
+     "x = (u - .5)*.34",
+     "z = (v - .5)*.34",
+     "y = sy + .025*hump(u, 1)*hump(v, 1)"
+    ],
+    "skin": [
+     "edge = smooth(.8, .95, max(abs(u*2 - 1), abs(v*2 - 1)))",
+     "body = 1 - .5*edge",
+     "hot = edge",
+     "glow = .25*edge"
+    ]
+   },
+   {
+    "name": "back",
+    "grid": [
+     20,
+     16
+    ],
+    "thin": 0,
+    "lines": [
+     "sy = -.12 + .50*loud + .012*sin(2*w)",
+     "x = -.17 - .08*v*v*(1 + loud)",
+     "z = (u - .5)*.34",
+     "y = sy + v*.36 + .05*hump(u, 1)*v"
+    ],
+    "skin": [
+     "slat = step(.5, fract(u*3.5 + .25))",
+     "inner = step(.12, v)*step(v, .78)*step(.08, u)*step(u, .92)",
+     "clear = slat*inner",
+     "body = .9",
+     "hot = smooth(.82, .9, v)",
+     "glow = .3*smooth(.9, 1, v)",
+     "wait = v*.5"
+    ]
+   },
+   {
+    "name": "leg",
+    "as": "tube",
+    "copies": 4,
+    "grid": [
+     6,
+     32
+    ],
+    "thin": 0,
+    "lines": [
+     "sy = -.12 + .50*loud + .012*sin(2*w)",
+     "ex = 1 - 2*mod(k, 2)",
+     "ez = 1 - 2*floor(k/2)",
+     "long = .18 + .95*loud",
+     "step1 = sin(w + pi*mod(k + floor(k/2), 2))",
+     "knee = max(0, 1 - abs(v - .5)*2.4)",
+     "x = ex*.15*(1 + 1.2*loud*v) + .16*step1*v - .22*loud*knee",
+     "z = ez*.15*(1 + 1.0*loud*v)",
+     "y = sy - long*v + .10*max(0, step1)*v",
+     "r = .022 - .009*v + .016*bell((v - .5)*30) + .026*bell((v - 1)*30)"
+    ],
+    "skin": [
+     "foot = smooth(.9, .94, v)",
+     "ring = line(v*5, .1)",
+     "body = .8",
+     "gem = foot + ring",
+     "glow = .5*foot + .15*ring",
+     "wait = v"
+    ]
+   }
+  ]
+ },
+ "company": {
+  "count": 28,
+  "seconds": 40,
+  "face": "way",
+  "lines": [
+   "s = i/n",
+   "a = s*tau + w",
+   "x = 9*cos(a)",
+   "z = 5*sin(a)",
+   "y = 1.6*sin(2*a) + .5*sin(3*w + i)",
+   "size = .7 + .5*r1",
+   "late = fract(i*.13)"
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "voice",
+   0.4
+  ],
+  "beat": 0.4,
+  "hurry": [
+   "life",
+   0.5
+  ]
+ },
+ "lives": {
+  "home": "pass",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 40
+ },
+ "meets": {
+  "skins": [
+   "any"
+  ],
+  "companies": [
+   "any"
+  ]
+ },
+ "rare": "sometimes"
+}

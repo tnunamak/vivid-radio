@@ -2,7 +2,7 @@
 //
 //   water.kit.shelf             what there is, with place, size, rarity and whom it goes with (kit-shelf.js)
 //   water.kit.ready(id, {skin, company})   have it worked out, so that it can come at once
-//   water.kit.call(id, {skin, company, stay, side})   let it come. -> guest {id, state: making | here | leaving | gone, met: t when it was first plainly seen, leave()}
+//   water.kit.call(id, {skin, company, stay, side})   let it come. -> guest {id, state: making | here | leaving | gone, met: t when it had been plainly seen for six seconds, cover: how much of the picture it covers now, leave()}
 //   water.kit.choose            who comes and when: a function (frame, kit) called each step. guests.js; null = nobody
 //
 // Two guests at most. One that is not there costs nothing. One that cannot be made in time, or at all, does not come, and nobody is told but `kit.missed`.
@@ -19,45 +19,80 @@ const TAU = Math.PI * 2, PLACES = 2, clamp = (x, a = 0, b = 1) => Math.min(b, Ma
 export function create(ctx) {
   const {THREE, water, camera, seed, quality} = ctx, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), object = new THREE.Group(), fine = quality.detail > .8 ? 1 : .75
   const slots = Array.from({length: PLACES}, () => { const s = createSlot(ctx); object.add(s.object); return {...s, guest: null} }), kitchen = createKitchen(ctx.patient), dishes = new Map(), shelf = createShelf()
-  const view = {B: null, U: V(), R: V(), wide: 1}, to = V(), at = V(), old = V(), sight = V(), up = V(), dir = V(), side = V(), sum = new Float64Array(10), trig = new Float64Array(10), heard = Object.fromEntries(["loud", "burst", "low", "air", "voice", "gather", "breath", "hush", "life"].map(k => [k, 0]))
-  let now = 0, count = 0
+  const view = {B: null, U: V(), R: V(), wide: 1}, to = V(), at = V(), old = V(), sight = V(), aim = V(), was = V(), up = V(), dir = V(), side = V(), sum = new Float64Array(10), trig = new Float64Array(10), heard = Object.fromEntries(["loud", "burst", "low", "air", "voice", "gather", "breath", "hush", "life"].map(k => [k, 0]))
+  let now = 0, count = 0, awake = -1 // until when somebody is expected
   const nameOf = (id, o = {}) => [id, o.skin ?? "", o.company ?? ""].join("|"), miss = (dish, why) => { dish.state = "no"; kit.missed.push(dish.name + ": " + why) }
   // From the shelf through the kitchen: a dish is numbers, ready for a slot
-  const ready = (id, o = {}) => { const name = nameOf(id, o), had = dishes.get(name); if (had) return had; const dish = {state: "making", name}; dishes.set(name, dish)
+  const ready = (id, o = {}) => { awake = now + 5; const name = nameOf(id, o), had = dishes.get(name); if (had) return had; const dish = {state: "making", name}; dishes.set(name, dish)
     const make = all => { const [a, skin, company] = all; if (!a || o.skin && !skin || o.company && !company) return miss(dish, "not on the shelf"); const raw = skin || company ? pair(a.raw, {skin: skin?.raw, company: company?.raw}) : a.raw
       kitchen.cook(raw, fine, all.every(x => !x || x.passed), shelf.marks, ({wrong, d, got}) => { if (wrong) return miss(dish, wrong[0]); Object.assign(dish, {state: "ready", d, got}) }) }
     const ids = [id, o.skin, o.company]; if (!ctx.patient) make(ids.map(x => x && shelf.now(x))); else Promise.all(ids.map(x => x && shelf.take(x))).then(make); return dish }
   const free = () => slots.find(s => !s.guest)
+  object.visible = false; object.matrixAutoUpdate = object.matrixWorldAutoUpdate = false // an empty place is not even walked through
   const kit = water.kit = {shelf, object, missed: [], guests: [], ready, heard, choose: createHosting(water, seed),
     call(id, o = {}) { const guest = {id, o, state: "making", n: ++count, since: now, dish: ready(id, o), pos: V(), vel: V(), yaw: 0, show: 0, open: 0, phase: 0, slow: 0, age: 0, met: null, copies: null, leave() { if (this.state === "here") { this.state = "leaving"; this.left = now } else if (this.state === "making") this.state = "gone" }}; kit.guests.push(guest); return guest }}
   if (ctx.patient && typeof fetch === "function") shelf.open()
 
-  // A place in open country ahead for what stands still
-  const ahead = (g, r, L) => { let best = null, top = -1e9; const need = r * .75 + 2; for (let i = 0; i < 15; i++) { const w = i * 2.39996 + g.n, ring = .16 + .055 * i, far = 14 + r * 1.9 + i % 3 * 5; at.copy(view.B).addScaledVector(view.R, Math.cos(w) * ring).addScaledVector(view.U, Math.sin(w) * ring * .7).normalize().multiplyScalar(far).add(L); const open = Math.min(0, (water.clear?.(at.x, at.y, at.z) ?? 60) - need), score = open * 3 - ring * 4; if (score > top) { top = score; best = [at.clone(), open > -.5] } } return best[1] ? best[0] : null }
-  const clear = water.clear // the lead and the camera keep out of what stands
-  if (clear) water.clear = (x, y, z) => { let c = clear(x, y, z); for (const s of slots) { const g = s.guest; if (g?.home === "stand" && g.show > .1) c = Math.min(c, Math.hypot(x - g.pos.x, y - g.pos.y, z - g.pos.z) - g.wide * .8) } return c }
+  const clear = water.clear // how far the nearest wall is from a place, as the rest of the world says it
+  // Does the eye see this place? As far as the nearest wall is off, one may step without asking again.
+  const seen = p => { const e = camera.position, x = p.x - e.x, y = p.y - e.y, z = p.z - e.z, all = Math.hypot(x, y, z); for (let d = 1.5, n = 0; d < all && n < 40; n++) { const c = clear ? clear(e.x + x * d / all, e.y + y * d / all, e.z + z * d / all) : 60; if (c < .35) return false; d += Math.max(.4, c * .9) } return true }
+  // A place in open country ahead for what stands still, where one can see it
+  const ahead = (g, r, L) => { let best = null, top = -1e9; const need = r * .75 + 2; for (let i = 0; i < 15; i++) { const w = i * 2.39996 + g.n, ring = .06 + .022 * i, far = g.near * (1 + i % 3 * .15); at.copy(view.B).addScaledVector(view.R, Math.cos(w) * ring).addScaledVector(view.U, Math.sin(w) * ring * .7).normalize().multiplyScalar(far).add(camera.position); const open = Math.min(0, (clear?.(at.x, at.y, at.z) ?? 60) - need), score = open * 3 - ring * 4 - (seen(at) ? 0 : 6) - 2 * Math.max(0, r * .8 + 1.6 - at.distanceTo(L)); if (score > top) { top = score; best = [at.clone(), open > -.5] } } return best[1] ? best[0] : null }
+  // The lead and the camera keep out of what stands. Every swimmer asks water.clear many times in a step, so our word is in it only while something stands
+  const wary = (x, y, z) => { let c = clear(x, y, z); for (const s of slots) { const g = s.guest; if (g?.home === "stand" && g.show > .1) c = Math.min(c, Math.hypot(x - g.pos.x, y - g.pos.y, z - g.pos.z) - g.wide * .8) } return c }
+  const attend = () => { object.visible = slots.some(s => s.guest); if (!clear) return; const stands = slots.some(s => s.guest?.home === "stand"); if (stands && water.clear === clear) water.clear = wary; else if (!stands && water.clear === wary) water.clear = clear }
 
   function begin(g, s, L) {
-    const {d, got} = g.dish, side_ = hash(g.n, seed, 1) < .5 ? -1 : 1; g.d = d; g.home = g.o.home ?? d.lives.home; g.size = d.size; g.wide = got.reach * d.size + got.company.reach; g.side = g.o.side ?? side_; g.stay = g.o.stay ?? d.lives.stay; g.high = (hash(g.n, seed, 2) - .35) * .5; g.yaw = hash(g.n, seed, 3) * TAU
+    const {d, got} = g.dish, side_ = hash(g.n, seed, 1) < .5 ? -1 : 1; g.d = d; g.home = g.o.home ?? d.lives.home; g.size = d.size; g.wide = got.reach * d.size + got.company.reach; g.side = g.o.side ?? side_; g.stay = g.o.stay ?? d.lives.stay; g.high = g.wantHigh = (hash(g.n, seed, 2) - .35) * .36; g.yaw = hash(g.n, seed, 3) * TAU; g.cover = g.seconds = g.waited = 0
+    { const f = shelf.marks.find(x => x.id === g.id)?.mark.full; g.fills = f ? [0, 7].map(i => f.slice(i, i + 7).reduce((a, x) => a + x, 0) / 7) : [.2, .2] } // of its own square, quiet and loud
+    g.near = g.wantNear = best(g); g.grow = clamp(camera.position.distanceTo(L) / 8, 1, 2)
     if (g.home === "stand") { const p = ahead(g, g.wide, L); if (!p) return false; g.pos.copy(p) } else if (g.home === "pass") g.pos.copy(way(g, L, 0)); else g.pos.copy(L)
     g.copies = Array.from({length: got.company.n}, (_, i) => ({i, pos: V(), dir: V(1, 0, 0), size: 0, roll: 0, show: 0, seed: hash(i, 77, 1) * .999, beat: got.company.ways[i * 6 + 5] * TAU, form: undefined}))
-    g.state = "here"; g.since = now; s.guest = g; g.slot = s; g.pour = s.fill(d, got); s.own.uFar.value = g.home === "field" ? 64 : 72; return true
+    g.state = "here"; g.since = now; s.guest = g; g.slot = s; g.pour = s.fill(d, got); s.own.uFar.value = g.home === "field" ? 64 : 72; attend(); return true
   }
-  // How far off it is best seen: so that it fills about a third of the picture, and never nearer than its own arms reach
-  const best = g => { const t = Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect * 1.15); return clamp(g.wide / (t * .62), g.wide + 4.5, 36) }
+  // How much of the picture one copy covers from `far` metres off, 0..1, and how far from the eye all of them together cover an eighth of it: enough to be
+  // an event, and not the whole view. The lens may be 5 m from the lead or 25, so nothing here is measured from the lead.
+  const share = (g, size, far) => { const t = Math.tan(camera.fov * Math.PI / 360), r = g.dish.got.reach * size; return (g.fills[0] + (g.fills[1] - g.fills[0]) * g.open) * r * r / (t * t * camera.aspect * Math.max(.5, far) ** 2) }
+  const best = g => { const {reach} = g.dish.got.company; return clamp(Math.sqrt((g.fills[0] + g.fills[1]) / 2 * (g.dish.got.reach * g.size / Math.tan(camera.fov * Math.PI / 360)) ** 2 / camera.aspect * g.dish.got.company.n * .85 / .13), g.wide + 2.5 - .2 * reach, 30) }
+  // Is it really there for somebody who watches? Worked out four times a second from places, sizes and the line of sight. It is met when for six seconds
+  // on end it covered a twenty-fifth to a quarter of the picture, not hidden and not in the lead's way. Nobody should know what they never saw.
+  function notice(g, L) {
+    const T = Math.tan(camera.fov * Math.PI / 360), n = g.copies.length, every = Math.max(1, Math.floor(n / 12)); sight.set(0, 0, -1).applyQuaternion(camera.quaternion); up.set(0, 1, 0).applyQuaternion(camera.quaternion); side.set(1, 0, 0).applyQuaternion(camera.quaternion); let all = 0, asked = 0, free = 0
+    for (const c of g.copies) { old.copy(c.pos).sub(camera.position); const z = old.dot(sight), r = c.size * g.dish.got.reach; if (z < .5 || c.show < .3) continue; const h = r / (z * T), within = (x, half) => clamp((Math.min(half, x + h) - Math.max(-half, x - h)) / (2 * h)), part = within(old.dot(up) / (z * T), 1) * within(old.dot(side) / (z * T), camera.aspect); if (!part) continue
+      all += Math.min(1, share(g, c.size, z)) * part * clamp((48 - z) / 28) /* the haze takes the rest */; if (c.i % every === 0) { asked++; if (seen(c.pos)) free++ } }
+    const dive = water.dive, away = dive?.covered || dive?.k > .3 || water.portal?.k > .5 // the picture shows another place
+    g.cover = away ? 0 : (1 - Math.exp(-all)) * (asked ? free / asked : 1) * (g.home === "field" ? .4 : 1); const way = g.home === "stand" || g.home === "pass" ? g.pos.distanceTo(L) - g.wide * .8 : 2
+    g.seconds = g.cover >= .05 && g.cover <= .25 && way > 1 && !g.pour ? g.seconds + .25 : 0; if (g.met === null && g.seconds >= 6) g.met = now
+  }
+  // The angle from the middle of the picture at which it crosses: quick at the sides, slow in the middle, so that it is seen for most of its stay
+  const across = (g, x) => { const s = 1 - 2 * x; return g.side * 1.1 * (.55 + .45 * view.wide) * (.25 * s + .75 * s * s * s) }
   // Past the lead: out of the far haze on one side, slowly across at its best distance, and away on the other
-  const way = (g, L, x) => { const near = smooth(0, .3, x) * smooth(1, .72, x), d = 62 + (best(g) - 62) * near, a = g.side * (1.05 - 2.1 * smooth(-.05, 1.05, x)) * (.55 + .45 * view.wide); return to.copy(view.B).multiplyScalar(Math.cos(a)).addScaledVector(view.R, Math.sin(a)).addScaledVector(view.U, g.high * (.4 + .6 * near)).normalize().multiplyScalar(d).add(L) }
+  const way = (g, L, x) => { const near = smooth(0, .2, x) * smooth(1, .8, x); place(to, g, L, across(g, x), g.high * (.4 + .6 * near), 62 + (g.near - 62) * near); return to }
+  // So far from the eye, in that direction, and never so near to the lead that it would have to swim round it
+  const place = (p, g, L, a, high, far) => { p.copy(view.B).multiplyScalar(Math.cos(a)).addScaledVector(view.R, Math.sin(a)).addScaledVector(view.U, high).normalize().multiplyScalar(far).add(camera.position); const need = g.wide * .8 + 1.6; aim.copy(p).sub(L); const d = aim.length(); if (d < need) { if (d < .01) aim.copy(view.B); p.addScaledVector(aim.normalize(), need - d) } }
+
+  // The world stands in between more often than not. So a guest that passes looks, four times a second, how far off the eye still sees it whole:
+  // it comes that near, and if it would have to come very near, it passes higher or lower. Never nearer than `best` allows its arms.
+  const along = g => g.home === "stand" ? .22 + .12 * clamp(g.age / g.stay) : clamp(g.age / g.stay) // how far along its way past us. What stands is always a little to one side
+  const open = (g, L, high) => { const a = across(g, clamp(along(g) + (g.home === "stand" ? 0 : .06))), far = best(g), least = Math.min(far, g.wide + 2.5)
+    for (let d = far; ; d = Math.max(least, d - 2.5)) { place(at, g, L, a, high, d); if (clear(at.x, at.y, at.z) > Math.min(3, g.wide * .4) && seen(at)) return d; if (d <= least) return 0 } }
+  const seek = (g, L) => { let d = open(g, L, g.high); if (d < best(g) * .6) for (const high of [.05, .2, -.18, .34, -.32]) { const e = open(g, L, high); if (e > d + 2) { d = e; g.wantHigh = high } } g.wantNear = d || Math.min(best(g), g.wide + 2.5) }
 
   function walk(g, frame) {
-    const {dt, lead} = frame, L = lead.position, {d, got} = g.dish, C = got.company, A = d.answers, gone = g.state === "leaving", R = C.rows, n = C.n; g.age += dt
+    const {dt, lead} = frame, L = lead.position, {d, got} = g.dish, C = got.company, A = d.answers, gone = g.state === "leaving", R = C.rows, n = C.n; // While something larger holds the picture, a guest that has not been seen yet waits: its time goes slowly
+    const busy = g.met === null && g.age > g.stay * .15 && g.waited < 45 && (water.dive?.active || water.stage?.focus && water.stage.focus !== "lead"); if (busy) g.waited += dt; g.age += busy ? dt * .3 : dt
     const hear = a => a ? heard[a[0]] * a[1] : 0
     const want = A.open ? clamp(hear(A.open)) : 0; g.open += (want - g.open) * (1 - Math.exp(-dt * (want > g.open ? 3.2 : 1.1))); g.phase = (g.phase + dt / d.body.seconds * (1 + hear(A.hurry) * .9)) % 1; g.slow = (g.slow + dt / d.company.seconds * (1 + hear(A.hurry) * .5)) % 1
     if (!gone && g.age > g.stay) g.leave()
-    old.copy(g.pos); if (g.home === "pass") { const x = gone ? 1 : g.age / g.stay; way(g, L, clamp(x)); g.pos.addScaledVector(to.sub(g.pos), g.age <= dt ? 1 : 1 - Math.exp(-dt * 1.4)) } else if (g.home === "lead") g.pos.addScaledVector(to.copy(L).sub(g.pos), 1 - Math.exp(-dt * 6))
+    old.copy(g.pos); if (g.home === "pass" || g.home === "stand") { const stands = g.home === "stand", x = gone && !stands ? 1 : along(g); if (clear && !gone && Math.floor(g.age * 4) !== Math.floor((g.age - dt) * 4)) seek(g, L); g.near += (g.wantNear - g.near) * (1 - Math.exp(-dt * .9)); g.high += (g.wantHigh - g.high) * (1 - Math.exp(-dt * .6)); way(g, L, x)
+      // What stands, stands while it is well in the picture. The lead never waits, so when it would be left behind, it comes along. What passes drifts the same way
+      let pull = 0; { at.copy(g.pos).sub(camera.position); const far = at.length(), z = at.dot(sight.set(0, 0, -1).applyQuaternion(camera.quaternion)), t = Math.tan(camera.fov * Math.PI / 360) * Math.max(.1, z), off = z < 1 ? 2 : Math.max(Math.abs(at.dot(up.set(0, 1, 0).applyQuaternion(camera.quaternion))) / t, Math.abs(at.dot(side.set(1, 0, 0).applyQuaternion(camera.quaternion))) / t / camera.aspect); pull = (stands ? 0 : .5) + 2 * smooth(.35, .95, Math.max(off, far / best(g) / 1.6, best(g) * .5 / Math.max(.1, far))) }
+      g.pos.addScaledVector(to.sub(g.pos), !stands && g.age <= dt ? 1 : 1 - Math.exp(-dt * pull))
+      const need = g.wide * .8 + 1.6, d = aim.copy(g.pos).sub(L).length(); if (d < need && d > .01) g.pos.addScaledVector(aim, (need - d) / d * (1 - Math.exp(-dt * 4))) /* it makes way for the lead */ } else if (g.home === "lead") g.pos.addScaledVector(to.copy(L).sub(g.pos), 1 - Math.exp(-dt * 6))
     if (dt > 0) g.vel.lerp(old.sub(g.pos).divideScalar(-dt), Math.min(1, dt * 2))
-    g.show = clamp(g.show + (gone ? -dt / 5 : dt / (g.home === "field" ? 7 : 4))); if (gone && g.show <= 0) { g.state = "gone"; g.slot.guest = null; g.slot.crowd.begin(); g.slot.crowd.end(); return }
+    g.show = clamp(g.show + (gone ? -dt / 5 : dt / (g.home === "field" ? 7 : 4))); if (gone && g.show <= 0) { g.state = "gone"; g.slot.guest = null; g.slot.crowd.begin(); g.slot.crowd.end(); attend(); return }
     // the company: its circles, added up here
-    const x = C.poses > 1 ? g.open * 2 : 0, k = Math.min(C.poses > 1 ? 1 : 0, Math.floor(x)), f = x - k, W = C.ways, cs = sum, swell = 1 + hear(A.swell), field = g.home === "field", grown = smooth(0, 1, g.show); for (let r = 1; r < R; r += 2) { const a = (r + 1 >> 1) * g.slow * TAU; cs[r >> 1] = Math.cos(a); trig[r >> 1] = Math.sin(a) }
+    const x = C.poses > 1 ? g.open * 2 : 0, k = Math.min(C.poses > 1 ? 1 : 0, Math.floor(x)), f = x - k, W = C.ways, cs = sum, swell = (1 + hear(A.swell)) * (g.home === "lead" ? g.grow += (clamp(camera.position.distanceTo(L) / 8, 1, 2) - g.grow) * Math.min(1, dt) : 1), field = g.home === "field", grown = smooth(0, 1, g.show); for (let r = 1; r < R; r += 2) { const a = (r + 1 >> 1) * g.slow * TAU; cs[r >> 1] = Math.cos(a); trig[r >> 1] = Math.sin(a) }
     const cy = Math.cos(g.yaw), sy = Math.sin(g.yaw), tx = Math.max(.05, g.vel.length()); if (g.home === "pass" && d.company.face === "way" && tx > .2) { dir.copy(g.vel).divideScalar(tx) } else dir.set(cy, 0, sy)
     side.crossVectors(dir, up.set(0, 1, 0)).normalize(); up.crossVectors(side, dir); sight.copy(camera.position).sub(L); const len = Math.max(.1, sight.length()); sight.divideScalar(len); const cell = 60, eye = camera.position, room = g.home === "lead" ? 0 : 1.8 + got.reach * g.size * .55
     for (const c of g.copies) {
@@ -70,17 +105,18 @@ export function create(ctx) {
       c.pos.copy(to); c.size = Math.max(0, size) * g.size * swell; c.roll = roll; c.show = show
       const face = d.company.face; if (face === "same") c.dir.copy(dir); else { if (face === "way") { const w = TAU / d.company.seconds; at.copy(dir).multiplyScalar(vx * w + (g.home === "pass" ? tx : 0)).addScaledVector(up, vy * w).addScaledVector(side, vz * w) } else at.copy(to).sub(g.pos).multiplyScalar(face === "in" ? -1 : 1); const m = at.length(); if (m > .02) { at.divideScalar(m); at.y = clamp(at.y, -.9, .9); c.dir.lerp(at, g.age <= dt * 2 ? 1 : Math.min(1, dt * 3)).normalize() } }
     }
-    if (g.met === null && g.show > .9 && (g.home !== "pass" || g.age / g.stay > .22)) g.met = now
+    if (Math.floor(g.age * 4) !== Math.floor((g.age - dt) * 4)) notice(g, L)
     g.slot.own.uGlow.value = clamp(hear(A.glow)); g.slot.own.uBeat.value = A.beat * (ctx.reduced ? .3 : 1) * 1.1
   }
   return {
     object,
     step(frame) {
-      const {dt, music: m, lead, life} = frame, P = water.pulse; now = frame.t
+      const {dt, music: m, lead, life} = frame, P = water.pulse; now = frame.t; if (!kit.guests.length && now > awake) { view.B = null; kit.choose?.(frame, kit); return } // nobody here, nobody expected
       const w = {loud: water.loud ?? m.level, burst: water.burst ?? m.release, low: m.low, air: m.air, voice: P?.sing ?? m.pres, gather: m.gather, breath: P ? clamp(P.breath) : m.gather, hush: m.hush, life}; for (const k in heard) heard[k] += (clamp(w[k] ?? 0) - heard[k]) * (1 - Math.exp(-dt * (w[k] > heard[k] ? 9 : 3)))
       to.set(0, 0, -1).applyQuaternion(camera.quaternion); up.set(0, 1, 0).applyQuaternion(camera.quaternion); view.wide = clamp(camera.aspect / 1.6, .42, 1)
-      if (!view.B) { view.B = to.clone(); view.U.copy(up) } else { view.B.addScaledVector(to.sub(view.B), dt * .5).normalize(); view.U.addScaledVector(up.sub(view.U), dt * .5) } view.U.addScaledVector(view.B, -view.U.dot(view.B)).normalize(); view.R.crossVectors(view.B, view.U)
+      if (!view.B) { view.B = to.clone(); view.U.copy(up) } else { view.B.addScaledVector(to.sub(view.B), dt * 1.4).normalize(); view.U.addScaledVector(up.sub(view.U), dt * 1.4) } view.U.addScaledVector(view.B, -view.U.dot(view.B)).normalize(); view.R.crossVectors(view.B, view.U)
       kit.choose?.(frame, kit); if (!kit.guests.length) return
+      aim.copy(camera.position).sub(was); was.copy(camera.position); if (aim.length() > 6) { view.B.copy(to.set(0, 0, -1).applyQuaternion(camera.quaternion)); view.U.set(0, 1, 0).applyQuaternion(camera.quaternion); view.R.crossVectors(view.B, view.U); for (const s of slots) if (s.guest) s.guest.pos.add(aim) } // the lens has jumped, as into a small world: they stay where they were in the picture
       for (const g of kit.guests) { if (g.state === "making") { if (g.dish.state === "no" || now - g.since > 30) g.state = "gone"; else if (g.dish.state === "ready" && ctx.built?.whole !== false /* a page that still opens has better things to do */) { const s = free(); if (s && !begin(g, s, lead.position) && now - g.since > 12) g.state = "gone" } } if (g.slot && g.state !== "gone") walk(g, frame) /* also while the card is still being told: its life hangs on the song, not on the pictures */ }
       if (kit.guests.some(g => g.state === "gone")) kit.guests = kit.guests.filter(g => g.state !== "gone")
     },
@@ -89,6 +125,6 @@ export function create(ctx) {
         if (g.pour) { if (ctx.patient) { if (g.pour.next().done) g.pour = null; continue } while (!g.pour.next().done); g.pour = null } // one strip with each picture. A film pours it all
         const {got} = g.dish, C = s.crowd; look(ctx, camera); C.begin(); for (const c of g.copies) { const z = c.size * c.show; if (z > .001) C.put(c, c.pos.x, c.pos.y, c.pos.z, z, z * got.reach * 1.6, z * got.reach, c.dir.x, c.dir.y, c.dir.z, c.roll, g.phase * TAU + c.beat, g.open, c.seed, smooth(0, .6, c.show)) } C.end() }
     },
-    dispose() { kitchen.dispose(); for (const s of slots) s.dispose(); if (clear) water.clear = clear; delete water.kit },
+    dispose() { kitchen.dispose(); for (const s of slots) s.dispose(); if (water.clear === wary) water.clear = clear; delete water.kit },
   }
 }

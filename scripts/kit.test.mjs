@@ -43,8 +43,8 @@ test("what is on the shelf stands there as it was judged, and all differ from ea
   const forms = [...Object.keys(ours).filter(id => ours[id].kind !== "material").map(id => ({id, mark: marks[id]})), ...shelf.sea]; for (const a of forms) for (const b of forms) if (a !== b) assert.ok(unlike(a.mark, b.mark) > NEW * 1.5, a.id + " and " + b.id)
 })
 test("a copy in other colours is no new thing", () => {
-  const fans = ours.fans, nudged = JSON.parse(JSON.stringify(fans).replace(/\d*\.\d+/g, x => String(+(x * 1.08).toFixed(4)))); refused({...pair(fans, {skin: ours.contour}), id: "fans-two"}, "new", /fans again/, shelf.items)
-  nudged.id = "fans-three"; nudged.answers = fans.answers; refused(nudged, "new", /fans again/, shelf.items)
+  const fans = ours.fans, there = [{id: "fans", kind: fans.kind, mark: check(fans).mark}], nudged = JSON.parse(JSON.stringify(fans).replace(/\d*\.\d+/g, x => String(+(x * 1.08).toFixed(4)))); refused({...pair(fans, {skin: ours.contour}), id: "fans-two"}, "new", /fans again/, there)
+  nudged.id = "fans-three"; nudged.answers = fans.answers; refused(nudged, "new", /fans again/, there)
 })
 test("what may go together does, and is judged like any other", () => {
   const t = Object.fromEntries([...Object.values(ours), known.embers].map(d => [d.id, tidy(d).d])); assert.ok(goes(t.fans, t.contour, "skin")); assert.ok(goes(t.peel, t.fans, "company")); assert.ok(!goes(t.loom, t.contour, "skin")); assert.ok(!goes(t.fans, t.contour, "company")); assert.ok(!goes(t.fans, t.fans, "skin"))
