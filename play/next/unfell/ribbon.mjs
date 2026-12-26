@@ -1,6 +1,6 @@
 import { END, SPAN } from "./fall.mjs";
 import { mesh, program, projection, optics } from "./gl.mjs";
-import { limit, SIDE } from "./light.mjs";
+import { limit, SIDE, replay } from "./light.mjs";
 
 // All three materials share the centre line that the fingers and physics
 // use. The wide margin on either side holds the soft light, not a hit box.
@@ -24,6 +24,7 @@ in vec2 uv;
 in vec2 state;
 in vec4 tint;
 uniform float now;
+uniform vec2 wake;
 out vec4 pixel;
 void main(){
   float x=uv.x,t=uv.y;
@@ -48,6 +49,13 @@ void main(){
     float memory=soft(x*7.);
     beam+=spent*c*(.26*core+.47*memory+.082*flare);
     beam+=shortRun*vec3(.63,.53,.24)*(.24*flare+.68*warmth);
+    if(wake.y>0. && t>=wake.x) {
+      float lit=smoothstep(wake.x,wake.x+.04,t)*(1.-smoothstep(now-.03,now+.04,t));
+      float rush=soft((t-now)*7.);
+      float stripe=soft((x-.21-.035*cos(t*7.))*16.);
+      vec3 body=mix(c,vec3(1.),.36)*core+c*(warmth*.86+flare*.36+stripe*.73);
+      beam=mix(beam,body,wake.y*lit*.91)+rush*lit*c*(.69*flare+.37*warmth);
+    }
     pixel=vec4(beam,(.64*core+.32*warmth+.13*flare))*tint.a*edge;
   }else if(state.x<1.5){
     float fold=sin(t*6.7+.59);
@@ -81,7 +89,7 @@ export function strands(gl) {
   const lengths = new Float32Array(SPAN + 1);
   const x = new Float32Array(SPAN + 1), y = new Float32Array(SPAN + 1);
   const open = new Int8Array(END + 1);
-  let n, type, color, width;
+  let n, type, color, width, story;
   function point(i, xx, yy, u, v, free, opacity) {
     const k = i * 10;
     data[k] = xx; data[k + 1] = yy;
@@ -112,7 +120,11 @@ export function strands(gl) {
     if (!last) return;
     width = r; type = mode; color = rgb;
     for (let i = 0; i <= last; i++) {
-      if (mode === 0) color = open[i] < 0 ? SIDE[-1 - open[i]] : rgb;
+      if (mode === 0) {
+        if (story && i >= story.last.at) {
+          color = SIDE[story.saved && i >= story.saved.when ? story.saved.side : story.last.side];
+        } else color = open[i] < 0 ? SIDE[-1 - open[i]] : rgb;
+      }
       const v = mode ? lengths[i] / lengths[last] : i / 120;
       join(xx, yy, i, last, v, mode ? 0 : open[i], mode || i <= to ? tint : tint * .49);
     }
@@ -137,13 +149,16 @@ export function strands(gl) {
     const u = fibre.use(), p = s.path, end = limit(s);
     gl.uniform1f(u.across, across);
     gl.uniform1f(u.now, s.cursor / 120);
+    story = replay(s);
+    gl.uniform2f(u.wake, (story?.last.at ?? 0) / 120, story?.strength ?? 0);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     n = 0;
     const strokes = s.grab?.pulled ? [...s.moves, s.grab.move] : s.moves;
     for (const m of strokes) {
       const h = p.pulls.find(k => k.at === m.at);
-      const c = SIDE[m.side], strength = .61 + .39 * h.grip;
+      const light = story && m.at !== story.lead.at ? 1 - .56 * story.strength : 1;
+      const c = SIDE[m.side], strength = (.61 + .39 * h.grip) * light;
       x[0] = m.x; y[0] = m.y;
       let last = 0;
       for (let k = 0; k < SPAN; k++) {

@@ -16,6 +16,21 @@ export function sinceCatch(s, h) {
   return (s.cursor - h.when) / s.rate + (s.phase === "fall" ? 0 : s.age);
 }
 
+// The light reaches the winning shore before passing to the next hand.
+export const shoreLight = s => s.point >= 0 || (s.phase === "fall" && s.moves.length) ? s.path.side : s.turn;
+
+// Keep the last hand in view until the star reaches the old catch
+// that changed the result. A sleeping hand never gets the credit.
+export function replay(s) {
+  const last = s.moves.at(-1);
+  if (!last || s.grab || s.offer != null || s.phase === "wind") return;
+  const strength = s.phase === "fall" ? 1 : s.phase === "over" ? .76 : Math.max(0, 1 - s.age / 108);
+  if (!strength) return;
+  const saved = s.save == null ? null : s.path.pulls.find(h => h.at === s.save);
+  const lead = saved && s.cursor >= saved.when ? saved : last;
+  return { last, lead, saved, strength };
+}
+
 // A narrow, bright strand and a broad, dim glow need different scales.
 // The low resolution field is also sampled on the glass and the water.
 export function radiance(gl) {

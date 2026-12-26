@@ -1,7 +1,7 @@
 import { W } from "../../kit/run.mjs";
 import { SPAN } from "./fall.mjs";
 import { mesh, optics, program, projection } from "./gl.mjs";
-import { SIDE, sinceCatch } from "./light.mjs";
+import { SIDE, sinceCatch, replay, shoreLight } from "./light.mjs";
 
 const vertex = projection + `
 layout(location=0) in vec2 point;
@@ -32,19 +32,23 @@ void main(){
   vec3 hot=mix(vec3(1.,.97,.85),c,.19);
   vec3 v;
   float cover;
-  if (state.x<.5) {
+  if (state.x<.5 || state.x>1.5) {
+    bool kite=state.x>1.5;
+    float shape=kite?.69*(abs(x)+1.08*abs(y)):d;
     float a=atan(y,x);
-    float rim=soft((d-.447)*45.);
-    float bead=1.-smoothstep(.408,.493,d);
+    float rim=soft((shape-.447)*45.);
+    float bead=1.-smoothstep(.408,.493,shape);
     float arc=sin(2.*a-2.2*state.w);
     float outside=soft((d-.61-.044*arc)*48.)*smoothstep(-.68,.58,arc);
-    float shell=soft((d-.35)*16.)*(.66+.29*sin(a*2.));
+    if(kite) outside=soft((shape-.581)*46.)*smoothstep(.10,.55,abs(x));
+    float shell=soft((shape-.35)*16.)*(.66+.29*sin(a*2.));
     float wing=1.-smoothstep(.32,.49,abs(x));
     float bend=.127*(sq(x/.42)-1.);
+    if(kite) bend=.33*abs(x)-.143;
     float top=soft((y-bend-.091*(1.-live))*45.);
     float bottom=soft((y+bend*live-bend*(1.-live)-.091*(1.-live))*31.);
     float open=soft(d*7.)*live;
-    float glint=soft(length(uv+vec2(.18,.22))*18.);
+    float glint=soft(length(uv+(kite?vec2(0.,.5):vec2(.18,.22)))*18.);
     float haze=soft(d*2.);
     float ray=soft(y*33.)*soft(x*1.6)+soft(x*41.)*soft(y*2.8);
     v=c*(.14*haze+.96*rim+.71*outside+.26*shell+.44*bottom*wing);
@@ -83,32 +87,36 @@ export function imprints(gl) {
   }
   return (s, across) => {
     n = 0;
+    const story = replay(s);
     for (let side = 0; side < 2; side++) {
-      const active = side === (s.point >= 0 ? s.point : s.turn);
+      const active = side === shoreLight(s);
       const pulse = .5 + .5 * Math.cos(s.tick / 22);
       mark(side ? W - 106 : 106, 698, active ? 29 + 2 * pulse : 24,
-        SIDE[side], active ? 1 : .58, 0, 0, +active, active ? pulse * .35 : 0, s.tick / 150);
+        SIDE[side], active ? 1 : .58, 0, 2 * side, +active, active ? pulse * .35 : 0, s.tick / 150);
     }
     for (const m of s.moves) {
       const p = s.path.pulls.find(p => p.at === m.at), c = SIDE[m.side];
       const live = Math.min(1, p.power / 121);
       const ageOfHit = sinceCatch(s, p);
       const save = !s.grab && s.save === m.at;
-      const flash = ageOfHit < 0 ? 0 : live * Math.exp(-ageOfHit / (save ? 58 : 28));
+      const focus = m.at === story?.lead.at;
+      const back = focus || !story ? 1 : 1 - (m === story.last ? .23 : .57) * story.strength;
+      const strike = ageOfHit < 0 ? 0 : live * Math.exp(-ageOfHit / (save ? 58 : 28));
+      const flash = focus ? Math.max(strike, .24 * story.strength) : strike;
       const age = s.phase === "fall" ? s.cursor / 120 : m.at / 120;
       const x = m.hand.at(-2), y = m.hand.at(-1);
       let j = SPAN * 2 - 4;
       while (j > 0 && Math.hypot(x - m.hand[j], y - m.hand[j + 1]) < 13) j -= 2;
       if (Math.hypot(x, y) > 21) {
         const angle = Math.atan2(y - m.hand[j + 1], x - m.hand[j]);
-        mark(m.x + x, m.y + y, 19, c, .73 + .27 * live, angle, 1, live, flash, age);
+        mark(m.x + x, m.y + y, 19, c, (.73 + .27 * live) * back, angle, 1, live, flash, age);
       }
-      mark(m.x, m.y, 31 + (save ? 17 : 7) * flash, c, .89 + .11 * live, 0, 0, live, flash, age);
+      mark(m.x, m.y, (focus ? 37 : 29) + (save ? 14 : 6) * flash, c, (.89 + .11 * live) * back, 0, 2 * m.side, live, flash, age);
       // During the replay the recorded thumb crosses the water in its
       // own place. A miss is just as visible as a hit.
       if (s.phase === "fall" && s.cursor >= m.at && s.cursor < m.at + SPAN) {
         const at = (s.cursor - m.at) * 2;
-        mark(m.x + m.hand[at], m.y + m.hand[at + 1], 43, c, .81, 0, 0, 1, .67, age);
+        mark(m.x + m.hand[at], m.y + m.hand[at + 1], 43, c, .81, 0, 2 * m.side, 1, .67, age);
       }
     }
     gl.enable(gl.BLEND);

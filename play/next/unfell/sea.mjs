@@ -1,7 +1,7 @@
 import { program, screen, optics, sample } from "./gl.mjs";
 import { weather } from "./sky.mjs";
 import { END, SEA } from "./fall.mjs";
-import { SIDE, limit } from "./light.mjs";
+import { SIDE, limit, shoreLight } from "./light.mjs";
 
 const water = optics + weather + `
 in vec2 uv, at;
@@ -139,7 +139,7 @@ export function reflection(gl, noise) {
     gl.uniform1f(u.clock, s.cursor / 120);
     gl.uniform1f(u.sea, SEA);
     gl.uniform2f(u.current, s.world.wind / 200, s.world.swell);
-    const turn = s.point >= 0 ? s.point : s.turn;
+    const turn = shoreLight(s);
     const urgent = s.grab || (!s.moves.length && s.phase === "ready");
     const call = (urgent ? 1.12 : .69) + .19 * Math.sin(s.tick / 23);
     gl.uniform2f(u.home, turn ? .06 : call, turn ? call : .06);

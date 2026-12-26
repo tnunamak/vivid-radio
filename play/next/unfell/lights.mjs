@@ -2,17 +2,17 @@ import { W } from "../../kit/run.mjs";
 import { SEA, SPAN, END, closest } from "./fall.mjs";
 import { SLOW, WIND, canTake } from "./rules.mjs";
 import { program, projection, optics, mesh } from "./gl.mjs";
-import { limit, SIDE, sinceCatch, STAR } from "./light.mjs";
+import { limit, SIDE, sinceCatch, STAR, replay } from "./light.mjs";
 import { invitation, invitationTime } from "./invite.mjs";
 
 const photometry = projection + `
 layout(location=0) in vec2 point;
 layout(location=1) in vec2 place;
 layout(location=2) in vec4 tint;
-layout(location=3) in vec2 data;
+layout(location=3) in vec3 data;
 out vec2 uv;
 out vec4 dye;
-out vec2 kind;
+out vec3 kind;
 void main(){
   uv=place;
   dye=tint;
@@ -23,7 +23,7 @@ void main(){
 const rays = optics + `
 in vec2 uv;
 in vec4 dye;
-in vec2 kind;
+in vec3 kind;
 out vec4 pixel;
 void main(){
   float d=length(uv);
@@ -47,17 +47,19 @@ void main(){
     alpha=.65*spike+.23*pin;
   }else if(kind.x<2.5){
     float t=fract(.5+atan(-uv.x,uv.y)*.159154943);
-    float dist=abs(d-.72);
+    float rimShape=kind.z>.5?.86*(x+1.04*y):d;
+    float dist=abs(rimShape-.72);
     float outside=.16+.84*(1.-smoothstep(kind.y-.01,kind.y+.003,t));
     float rim=1.-smoothstep(.016,.045,dist);
-    float reflection=soft((d-.64)*96.);
+    float reflection=soft((rimShape-.64)*96.);
     col=c*(.35*soft(dist*7.5)+.86*rim)+vec3(.41,.46,.4)*reflection;
     col*=outside;
     alpha=.79*rim*outside;
   }else if(kind.x<3.5){
-    float u=abs(x+.78*y-.46);
+    float shape=kind.z>.5 ? x+.78*y : d;
+    float u=abs(shape-.46);
     float cut=soft(u*14.);
-    float body=1.-smoothstep(.44,.51,x+.78*y);
+    float body=1.-smoothstep(.44,.51,shape);
     float bright=kind.y;
     col=(.2+.28*bright)*c*soft(d*2.)+(.58+.36*bright)*c*cut;
     col+=body*bright*(.61*c+vec3(.48,.47,.35));
@@ -92,16 +94,16 @@ void main(){
 // this side of the horizon. Their colours always come from the same shores.
 export function beacons(gl) {
   const dots = program(gl, photometry, rays);
-  const { data, draw } = mesh(gl, [2, 2, 4, 2], 1024 * 6);
+  const { data, draw } = mesh(gl, [2, 2, 4, 3], 1024 * 6);
   let n = 0;
-  function sign(mode, x, y, r, c, light, amount = 1) {
+  function sign(mode, x, y, r, c, light, amount = 1, pointed = c === SIDE[1]) {
     for (let j = 0; j < 6; j++) {
       const a = (j === 0 || j === 2 || j === 3) ? -1 : 1;
       const b = (j === 0 || j === 1 || j === 4) ? -1 : 1;
       data[n++] = x + a * r; data[n++] = y + b * r;
       data[n++] = a; data[n++] = b;
       data[n++] = c[0]; data[n++] = c[1]; data[n++] = c[2];
-      data[n++] = light; data[n++] = mode; data[n++] = amount;
+      data[n++] = light; data[n++] = mode; data[n++] = amount; data[n++] = +pointed;
     }
   }
   function flush(across) {
@@ -135,7 +137,7 @@ export function beacons(gl) {
     sign(5, at + dir * 46, height, 20, c, alpha * .74 * (1 - u), dir);
   }
   function flight(s, across) {
-    const p = s.path, end = limit(s), t = s.cursor;
+    const p = s.path, end = limit(s), t = s.cursor, story = replay(s);
     for (const h of p.hits) {
       if (h.t > end) continue;
       const dt = t - h.t;
@@ -148,6 +150,10 @@ export function beacons(gl) {
       const m = s.moves.find(m => m.at === h.at);
       if (!m) continue;
       const c = SIDE[h.side];
+      if (m === story?.last && s.phase === "fall" && s.age < 88) {
+        const u = s.age / 88;
+        sign(2, m.x, m.y, 28 + u * 43, c, (1 - u) * .97);
+      }
       if (h.caught === -1 || h.power < 26) {
         sign(4, p.x[m.at], p.y[m.at], 11, c, .87);
         continue;
@@ -185,7 +191,7 @@ export function beacons(gl) {
     flush(across);
   }
   // A pearl rolls along each stretch still long enough for a hand.
-  // One swing spends its full length the instant the player catches it.
+  // One swing spends its full length the instant the player pulls.
   function remaining(s, quiet) {
     if (s.moves.length < 2 || s.point !== -1 || s.phase === "over") return;
     const p = s.path;
@@ -207,6 +213,10 @@ export function beacons(gl) {
       const live = s.phase === "hold" || s.cursor === END;
       const close = 1 - Math.min(1, Math.abs(p.x[END] - W / 2) / 47);
       sign(0, p.x[END], SEA - 4, (live ? 56 : 43) - close * 7, SIDE[p.side], live ? 1 : .76);
+      if (s.grab || s.phase === "point") {
+        const glow = s.grab ? .85 : .85 * Math.max(0, 1 - s.age / 95);
+        sign(2, p.x[END], SEA - 4, 27 + 4 * close, SIDE[p.side], glow);
+      }
       // A narrow win can put the sun right on the dividing line. A
       // spray of light always leans towards the shore it belongs to.
       if (live) {
@@ -263,7 +273,7 @@ export function beacons(gl) {
         sign(5, x + dir * 53, y, 23, color, .93, dir);
       }
     }
-    if ((first && s.phase === "ready") || s.grab) {
+    if (first || s.grab) {
       const win = s.grab && p.side === s.turn;
       const t = (s.age % 130) / 130;
       const arc = Math.sin(Math.PI * t);
@@ -272,7 +282,7 @@ export function beacons(gl) {
       sign(5, x, y, 21, c, arc * (win ? .42 : .92), dir);
       sign(5, x - dir * 12, y, 17, c, arc * (win ? .27 : .67), dir);
     }
-    sign(3, 200, SEA + 13, 9, [.54, .81, .85], .82, .42);
+    sign(3, 200, SEA + 13, 9, [.54, .81, .85], .82, .42, true);
     const age = s.fast ? s.age * 2 : s.age;
     for (let side = 0; side < 2; side++) {
       const c = SIDE[side];

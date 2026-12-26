@@ -29,7 +29,8 @@ nav { position:fixed; bottom:var(--safe); left:50%; transform:translateX(-50%); 
   nav { flex-direction:column; left:auto; right:max(24px,env(safe-area-inset-right)); bottom:50%; transform:translateY(50%) }
 }
 @media (prefers-reduced-motion:reduce) { #dawn,#dawn.lit { transition:none } }
-button { width:46px; height:46px; display:grid; place-items:center; background:none; border:0; padding:0; color:#e5ffffb0; cursor:pointer; touch-action:manipulation }
+button { width:46px; height:46px; display:grid; place-items:center; background:none; border:0; padding:0; color:#cce1e574; cursor:pointer; touch-action:manipulation }
+canvas:active ~ nav button { color:#cce1e545 }
 button:active,button:focus-visible { color:white }
 #mute[aria-pressed="false"] .off,#mute[aria-pressed="true"] .on { display:none }
 #pair[aria-pressed="true"] svg > :first-child { stroke:#ffb056 }

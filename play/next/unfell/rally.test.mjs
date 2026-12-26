@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { END, fall } from "./fall.mjs";
 import { start, step } from "./rules.mjs";
+import { replay } from "./light.mjs";
 import { link, openLink } from "./link.mjs";
 
 // One actual match, played with a quarter-second delay. Each segment
@@ -53,6 +54,17 @@ test("a buried catch wakes, saves violet and then violet's own last swing gives 
   assert.deepEqual(echoes, [0, 1]);
   assert.equal(omit(saved, 335).side, 0);
   assert.equal(saved.path.side, 1);
+  // Light the new stroke first. Switch to the older one at impact,
+  // while the star is still on it, and keep it bright at the landing.
+  const hit = saved.path.pulls.find(h => h.at === saved.save);
+  while (saved.cursor + saved.rate < hit.when) step(saved);
+  assert.equal(replay(saved)?.lead.at, saved.moves.at(-1).at);
+  step(saved);
+  assert.equal(replay(saved)?.lead.at, 335);
+  while (saved.phase === "fall") step(saved);
+  assert.equal(replay(saved)?.lead.at, 335);
+  for (let i = 0; i < 110; i++) step(saved);
+  assert.equal(replay(saved), undefined);
   assert.equal(omit(last, 121).side, 1);
   assert.equal(last.save, 121);
   assert.equal(last.path.side, 0);
