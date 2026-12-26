@@ -1,0 +1,60 @@
+import { clamp, mix } from "../../kit/run.mjs";
+
+const sat = v => clamp(v, 0, 1);
+const smooth = t => (3 - 2 * t) * t * t;
+
+// A distant rival still has a place in the picture, without turning the
+// nearby ring into a dot. The compression begins outside the close race.
+function distant(a, b) {
+  const dx = b.x - a.x, dy = b.h - a.h;
+  const d = Math.hypot(dx, dy), far = Math.max(0, d - 2.2);
+  if (far === 0) return b;
+  const ratio = (2.2 + 2 * (1 - Math.exp(-far * .5))) / d;
+  return { ...b, x: a.x + dx * ratio, h: a.h + dy * ratio, r: b.r * (.18 + .82 / (1 + far * .28)), far };
+}
+
+export function frame(s, w, tall, time, end, calm, pass) {
+  const [a, rival] = s.rings, b = distant(a, rival), rings = [a, b];
+  const x = mix(a.x, b.x, .43), h = mix(a.h, b.h, .44);
+  const dx = Math.abs(a.x - b.x), dy = Math.abs(a.h - b.h);
+  const unit = Math.min(w, tall * .69), focus = 1.23;
+  const start = calm ? 0 : 1 - smooth(sat(s.tick / 219));
+  const angle = .5935 + start * .74;
+  const sin = Math.sin(angle), cos = Math.cos(angle);
+  const up = .78 + .31 * start, across = .66 - .37 * start;
+  const edge = .019 + .015 * Math.min(1, dy) + .044 * start, space = w / unit * (.5 + edge);
+  let eye = 3.64 - .72 * start + .35 * Math.max(0, dy - 1.6);
+  for (const r of rings) {
+    // Solve both horizontal frustum planes for the arc that projects
+    // furthest out. Include the tilt of the hole on the nearer side.
+    for (const sign of [1, -1]) {
+      const q = sign * focus / space;
+      const lip = r.r * Math.hypot(q * Math.cos(r.a) + up * Math.sin(r.a), across);
+      eye = Math.max(eye, q * (r.x - x) - up * (r.h - h) + lip + .09);
+    }
+  }
+  eye += .14 * Math.max(0, dx - 1.6);
+  const left = Math.max(.01, s.height - Math.max(a.h, rival.h));
+  const rise = smooth(sat(1 - left / s.height));
+  const near = smooth(sat(1 - left / 10)), touch = smooth(sat(1 - left / 3));
+  const breaking = smooth(sat(end / .42));
+  const seed = ((s.seed * 7919) % 6607) / 6607;
+  const skyX = .064 * Math.sin(seed * 13 + .037 * h) - x * .03;
+  const skyY = (.307 - .076 * near + .032 * touch) * tall / unit;
+  const window = .465 + .026 * rise + .15 * near + .19 * touch + .29 * breaking;
+  return {
+    w, tall, unit, focus, eye, x, h, rings, time, end, seed, pass, calm, sin, cos, up, across,
+    height: s.height, centre: .594 + .036 * near + .046 * breaking,
+    rise, skyX, skyY, window, warm: .5 + .4 * Math.sin(seed * 6.28),
+    break: breaking, near, touch, left,
+  };
+}
+
+export function project(f, x, h, z) {
+  const dh = h - f.h, d = f.eye + dh * f.up - z * f.across;
+  const k = f.unit * f.focus / d;
+  let y = (f.cos * dh + f.sin * z) * k;
+  const up = (f.centre - .23) * f.tall;
+  if (y > up && d > 0) y = up + .18 * f.tall * (1 - Math.exp((up - y) / (.18 * f.tall)));
+  return { x: f.w * .5 + (x - f.x) * k, y: f.tall * f.centre - y, k };
+}

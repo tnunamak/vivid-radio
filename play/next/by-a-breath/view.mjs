@@ -1,0 +1,67 @@
+// Presentation is deliberately not part of the recording. A missed frame
+// can drop a glint but never a stroke or a crossing.
+import { STEP, clamp } from "../../kit/run.mjs";
+import { ahead } from "./sight.mjs";
+import { frame } from "./camera.mjs";
+import { backdrop } from "./gl.mjs";
+import { daylight, waves } from "./daylight.mjs";
+import { whales } from "./whales.mjs";
+import { school } from "./shoal.mjs";
+import { racetrack } from "./rings.mjs";
+import { streams } from "./streams.mjs";
+
+export function motion() {
+  const past = [[], []], spin = [0, 1.8], bursts = [];
+  let tick = -18, forecast, passed = -120, who = -1, touched = -800, touchAngle = -.9;
+  function watch(s) {
+    for (let i = 0; i < 2; i++) {
+      const r = s.rings[i];
+      spin[i] += STEP * (2.1 + 3.8 * Math.sqrt(Math.max(.1, r.dh)) / Math.sqrt(r.r));
+      if (s.tick % 4 === 0) {
+        past[i].unshift({ x: r.x, h: r.h, r: r.r, a: r.a });
+        if (past[i].length > 25) past[i].pop();
+      }
+    }
+    if (s.hand?.tick === s.tick - 1) {
+      touched = s.tick;
+      touchAngle = Math.atan2(409 - s.hand.y, s.hand.x - 200);
+    }
+    for (const e of s.events) {
+      if (e.kind !== "through" && e.kind !== "wake") continue;
+      if (e.kind === "through") { passed = s.tick; who = e.who; }
+      const r = s.rings[e.who];
+      bursts.push({ tick: s.tick, at: [{ x: r.x, h: r.h, r: r.r, a: r.a }], side: e.who, power: e.kind === "wake" ? .49 : 1 });
+    }
+    while (bursts.length && s.tick - bursts[0].tick > 96) bursts.shift();
+  }
+  function look(s, w, tall, time, end, calm) {
+    if (tick < 0 || s.tick >= tick + 6) { forecast = ahead(s); tick = s.tick; }
+    const crossing = forecast.pass, age = (s.tick - passed) * STEP + end;
+    const into = crossing && crossing.clear > -.12 ? crossing.who : -1;
+    const strength = into < 0 ? 0 : clamp((1.32 - crossing.time) * 1.85, 0, 1) * clamp((crossing.clear + .12) * 2.7, 0, 1);
+    const f = frame(s, w, tall, time, end, calm, Math.max(0, 1 - age * 1.95));
+    f.coming = into; f.promise = strength; f.who = who;
+    f.touchAge = (s.tick - touched) * STEP + end; f.touchAngle = touchAngle;
+    f.forecast = forecast; f.past = past;
+    f.spin = spin.map(h => h + (time - s.tick * STEP) * 2.9);
+    f.bursts = bursts;
+    for (const burst of bursts) burst.age = (s.tick - burst.tick) * STEP + end;
+    return f;
+  }
+  return { watch, look };
+}
+
+export function ocean(gl) {
+  waves(gl);
+  const back = backdrop(gl), sky = daylight(gl), pod = whales(gl), shoal = school(gl);
+  const rings = racetrack(gl), trace = streams(gl);
+  return (f, s) => {
+    back.begin(f.w, f.tall);
+    sky(f);
+    pod(f, s);
+    shoal(f, s);
+    back.show(f);
+    rings(f, s);
+    trace(f);
+  };
+}

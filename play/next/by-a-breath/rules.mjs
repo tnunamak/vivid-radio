@@ -2,7 +2,7 @@
 // The same one-finger drag goes through this file on the phone and on tape.
 import { Math } from "../../kit/maths.mjs";
 import { STEP, clamp, random, tenth } from "../../kit/run.mjs";
-import { ring, flow } from "./water.mjs";
+import { ring, flow, breathe } from "./water.mjs";
 import { opponent, raceRed } from "./red.mjs";
 import { enter, tide, undertow } from "./sea.mjs";
 
@@ -36,17 +36,6 @@ function steer(s, finger) {
   s.hand.sx = x - body.bank * REACH;
   s.hand.sy = y - body.pull * REACH;
   s.hand.x = x; s.hand.y = y;
-}
-
-// Pulling down flares the lip. Only the rate of change displaces the rim.
-// Put it back at the same time as a pass and there is less hole to shoot
-// through. Holding it open can't reset a radius earned from the water.
-function breathe(a) {
-  a.rate += STEP * (121 * (.29 * a.pull - a.open) - 12.32 * a.rate);
-  const change = a.rate * STEP;
-  a.open += change;
-  const stretched = clamp((Math.abs(a.r - 1) - .35) / .15, 0, 1);
-  a.r = clamp(a.r + change * a.r + STEP * .24 * (1 + a.open - a.r) * stretched, .4, 1.9);
 }
 
 function outcome(s, h0, h1) {

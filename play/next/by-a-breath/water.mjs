@@ -17,6 +17,17 @@ export function ring(x, h, r = 1, g = 7, a = 0) {
 
 export const rise = (r, g = 7) => CLOCK * g * (Math.log(8 * r / CORE) - .25) / (2 * TAU * r);
 
+// Pulling down flares the lip. Only the rate of change displaces the rim.
+// Put it back at the same time as a pass and there is less hole to shoot
+// through. Holding it open can't reset a radius earned from the water.
+export function breathe(a) {
+  a.rate += STEP * (121 * (.29 * a.pull - a.open) - 12.32 * a.rate);
+  const change = a.rate * STEP;
+  a.open += change;
+  const stretched = clamp((Math.abs(a.r - 1) - .35) / .15, 0, 1);
+  a.r = clamp(a.r + change * a.r + STEP * .24 * (1 + a.open - a.r) * stretched, .4, 1.9);
+}
+
 // Project the current of each filament onto the other's centre, radius and
 // tilt. For each rim point sum dl × separation / (distance² + core²)^(3/2).
 // Reflection in the slice gives the other half of each rim for free. The two

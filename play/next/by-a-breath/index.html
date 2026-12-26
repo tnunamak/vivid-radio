@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#031924">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>By a Breath</title>
+<style>
+  * { box-sizing:border-box; touch-action:none; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none }
+  html,body { height:100%; margin:0; overflow:hidden; background:#031924; overscroll-behavior:none; color:#f2fbf9; font:500 14px system-ui,sans-serif }
+  canvas { display:block; width:100%; height:100%; cursor:grab }
+  canvas:active { cursor:grabbing }
+  button { display:grid; place-items:center; position:absolute; bottom:calc(6px + env(safe-area-inset-bottom)); width:48px; height:48px; padding:0; border:0; border-radius:50%; background:none; color:#e0fffad6; cursor:pointer }
+  button:focus-visible { outline:1px solid white; outline-offset:-5px }
+  button:active { background:#b1f6ff1c; color:white }
+  button svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 1px 3px #00283c) }
+  #again { left:calc(6px + env(safe-area-inset-left)) }
+  #sound { right:calc(6px + env(safe-area-inset-right)) }
+  #sound[aria-pressed=false] .on, #sound[aria-pressed=true] .off { display:none }
+  output, #problem { position:absolute; bottom:calc(env(safe-area-inset-bottom) + 5%); margin:0; padding:0 16px; width:100%; text-align:center; pointer-events:none }
+  output { opacity:0; text-shadow:0 1px 13px #012032; color:white }
+  output.shown { opacity:1; transition:opacity .45s }
+  strong { font:italic clamp(30px,8.3vw,46px)/1.12 Georgia,serif; letter-spacing:-.035em }
+  #margin { display:block; margin:6px auto 14px; font:500 15px/1.4 system-ui,sans-serif; letter-spacing:.025em }
+  #next { font:600 12px/1.2 system-ui,sans-serif; letter-spacing:.13em; color:#d1ede4 }
+  #problem { bottom:50%; line-height:1.5 }
+  @media (prefers-reduced-motion: reduce) { output.shown { transition:none } }
+</style>
+</head>
+<body>
+<canvas aria-label="Race the red ring to daylight. You are silver. Slide sideways to bank. Pull down to widen, then let go to close."></canvas>
+<output aria-live="polite"><strong></strong><span id="margin"></span><span id="next">TAP TO RACE AGAIN</span></output>
+<button id="again" aria-label="Restart" title="Restart">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1.9 7.3M3.75 4.7v5.7h5.7"/></svg>
+</button>
+<button id="sound" aria-label="Sound" aria-pressed="true" title="Sound">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="on" d="M15.8 8.1a6 6 0 0 1 0 7.8m2.9-10.6a10 10 0 0 1 0 13.4"/><path class="off" d="m16 9 5.5 6M16 15l5.5-6"/></svg>
+</button>
+<p id="problem" hidden></p>
+<script type="module" src="page.mjs"></script>
+</body>
+</html>

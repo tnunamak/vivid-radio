@@ -1,0 +1,140 @@
+import { random } from "../../kit/run.mjs";
+import { plane, program, space } from "./gl.mjs";
+
+// Periodic waves. Two independent slopes, a long swell and salt grain.
+// The water, the light passing through it and the reflection all sample
+// the same moving surface.
+export function waves(gl) {
+  const size = 256, r = random(43019);
+  const field = new Float32Array(size * size * 4), pixels = new Uint8Array(field.length);
+  for (const n of [8, 16, 32, 64, 128]) {
+    const step = size / n, mask = n - 1, coarse = n < 32;
+    const amp = (coarse ? .46 : .42) * (n === 16 || n === 64 ? .72 : n === 128 ? .37 : 1);
+    for (let ch = coarse ? 2 : 0; ch < (coarse ? 3 : 2); ch++) {
+      const a = Float32Array.from({ length: n * n }, () => 2 * r() - 1);
+      for (let y = 0; y < size; y++) {
+        const y0 = Math.floor(y / step), f = y / step - y0, v = f * f * (3 - 2 * f);
+        const i = y0 * n, j = ((y0 + 1) & mask) * n;
+        for (let x = 0; x < size; x++) {
+          const p = Math.floor(x / step), q = (p + 1) & mask;
+          const t = x / step - p, u = t * t * (3 - 2 * t);
+          const here = a[i + p] * (1 - u) + u * a[i + q], next = a[j + p] * (1 - u) + u * a[j + q];
+          field[4 * (size * y + x) + ch] += amp * (here * (1 - v) + v * next);
+        }
+      }
+    }
+  }
+  for (let i = 0; i < field.length; i++) pixels[i] = i % 4 === 3 ? r() * 255 : Math.min(255, Math.max(0, 128 + 156 * field[i]));
+  const texture = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  return texture;
+}
+
+const fragment = `#version 300 es
+${space}
+out vec4 outColor;
+uniform vec4 tide; // approach to land, contact, wave scale, boundary current
+
+vec3 water(vec2 p, vec2 q, float r, vec2 wind, float sky, float height) {
+  // Streaming light below the broken ring of the sky. Cones are fixed to
+  // the swell above us, so it is possible to swim in and out of their light.
+  float t = life.x*.031;
+  float spread = 1.29 + max(0.,-q.y)*.31;
+  vec2 along = vec2((q.x-.24+wind.x*.024)/spread + .135*height, .04*height);
+  vec3 rays = texture(ripples,along*vec2(.38,1.1)+vec2(t*.3,t*.08)).rgb;
+  float fine = noise(along*vec2(1.1,2.6)+vec2(-t*.31,t*.6));
+  float shaft = .38 + .65*rays.b + .69*sq(rays.r) + .16*rays.g + .35*sq(fine);
+  float fall = smoothstep(-1.22,1.4,p.y+.12) * .55;
+  float glow = 1./(1.+sq(length((q-vec2(.22,.12))*vec2(.77,.39)))*1.45);
+  float l = (.38 + .25*light.x + .65*tide.x + .62*light.z);
+  vec3 abyss = mix(vec3(.009,.032,.080),vec3(.012,.155,.205),fall+.15*light.x);
+  vec3 c = abyss + vec3(.016,.29,.30)*l*(.16+fall+sky*.83)*(.44+.56*shaft);
+  c += vec3(.0,.25,.32)*glow*(.28+shaft)*(.98+.34*light.x);
+  c += vec3(.94,.83,.53) * glow * smoothstep(.84,1.85,shaft) * (.5+.4*light.x);
+  c += vec3(.18,.42,.35) * exp(-1.9*abs(r-1.))*(.2+.8*sky);
+  c += (.22+tide.x*.26)*vec3(.2,.35,.25) * sky * (wind.y+.5);
+  return c;
+}
+
+// The distant coast sits all the way around the window. As the rings
+// ascend, a few spires grow separate from the silhouette and show trees.
+float headland(vec2 q, float arc, float k) {
+  vec2 uv = vec2(arc,life.z)*vec2(.87,4.);
+  vec4 v = texture(ripples,uv);
+  float land = v.b*.7 + .39*v.r+.15*noise(uv*1.93);
+  float mass = smoothstep(.16,.95,.13-.59*q.x+.86*q.y + .15*sin(life.z*9.));
+  float distant = mix(.974,.54, mass * land);
+  float forest = noise(uv*vec2(5.3,1.));
+  float trees = smoothstep(.41,.72,forest)*(.33+.67*forest);
+  return distant - k*.056*trees*(.1+1.3*mass);
+}
+
+void main() {
+  float t = life.x, rise = light.x, warm = sun.w, near = tide.x;
+  vec2 p = toScreen(gl_FragCoord.xy);
+  vec2 q = (p-sun.xy) / (sun.z*vec2(1.,.58+.075*near));
+  vec2 sea = vec2(p.x+.04*camera.x+.01*t, p.y*3.57-.024*t+.013*camera.y);
+  vec3 w0=texture(ripples,sea*vec2(.63,1.24)).rgb-.5;
+  vec3 w1=texture(ripples,sea*vec2(1.6,2.13)+vec2(-.031,.079)*t+w0.rg*.067).rgb-.5;
+  vec3 w2=texture(ripples,sea*vec2(.18,.34)-vec2(.015,.004)*t).rgb-.5;
+  vec2 wind=w0.rg+.43*w1.rg+1.36*w2.rg;
+  float strength=(.021+.057*min(2.,dot(q,q))+.066*near)*tide.z;
+  vec2 bend = wind*vec2(.66,1.58)*strength;
+  q+=bend;
+  float r=length(q), arc=atan(q.x,q.y)/TAU+.5;
+  float grain = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
+  float sky=smoothstep(-2.55,-.23,q.y) * (1.-.32*smoothstep(.45,1.9,abs(q.x)));
+  vec3 c=water(p,q,r,wind,sky,-q.y);
+  float shimmer=smoothstep(.62,1.24,r)*(1.-smoothstep(1.,2.95,r));
+  float prism = abs(w0.r+.44*w1.g+.76*w2.r);
+  float reef = 1.-smoothstep(.002,.038,abs(prism-.17));
+  vec3 gleam = vec3(.63,.96,.88);
+  float rim=abs(r-1.);
+  c += gleam * (.098+.22*reef+.4*sq(sat(wind.y+.07))) * shimmer * (.7+.4*rise);
+  c += vec3(.72,.64,.36)*smoothstep(.90,1.23,1.32-rim)*(1.-smoothstep(.05,.35,rim))*(.4+.7*wind.y);
+  vec2 star=vec2(.26+.06*sin(life.z*14.),-.23+.06*near);
+  vec2 dif=(q-star)*vec2(1.,.6);
+  float halo=dot(dif,dif);
+  if (r<1.31) {
+    vec3 bright = vec3(1.,.98,.85);
+    vec3 peach = mix(vec3(1.,.53,.39),vec3(1.,.675,.46),warm);
+    vec3 disc = mix(peach,bright,smoothstep(-.2,.99,q.y+.66-.68*r));
+    vec3 cloud=texture(ripples,vec2(q.x*.19,q.y*.57)+vec2(t*.003,life.z)).rgb;
+    float cloudiness = smoothstep(.64,.91,cloud.b*.82+cloud.r*.35+.24*q.y);
+    disc=mix(disc,vec3(.96,.44,.35),.38*cloudiness);
+    disc=mix(disc,vec3(.93,.995,.91),smoothstep(.15,.98,q.y-.17*q.x)*.77);
+    float coast=headland(q,arc,near);
+    vec3 rock=mix(vec3(.20,.33,.35),vec3(.68,.41,.38),.52+.42*wind.y);
+    rock=mix(rock,vec3(.043,.21,.23),smoothstep(coast+.02,coast+.17,r));
+    disc=mix(disc,mix(peach,rock,.35),smoothstep(coast-.08,coast-.07,r));
+    disc=mix(disc,rock,smoothstep(coast-.002,coast+.005,r));
+    disc=mix(disc,vec3(1.,.915,.64),.55*exp(-halo*7.));
+    disc+=vec3(1.,.95,.75)*.7*(1.-smoothstep(.0052,.0059,halo));
+    disc+=.27*vec3(1.,.66,.4)*reef*(.1+smoothstep(.4,1.,r));
+    float edge=1.-smoothstep(.97,1.012,r);
+    c=mix(c,disc,edge*.99);
+    c+=vec3(.84,.86,.66)*exp(-90.*rim)*.75;
+    c+=vec3(1.,.76,.43)*exp(-17.*halo)*.32;
+  }
+  c+=vec3(1.,.61,.28)*.115*exp(-1.6*halo);
+  float side=abs(p.x+camera.x*.06);
+  float shadow=smoothstep(.28,.89,side+.006*(wind.x+.2));
+  c *= 1.-shadow*(.15+.17*(1.-smoothstep(-.9,.2,p.y))+.2*tide.w);
+  c *= 1.-.28*smoothstep(.69,1.39,-p.y);
+  c+=vec3(grain*.015);
+  outColor=vec4(c,1.);
+}`;
+
+export function daylight(gl) {
+  const shader = program(gl, plane, fragment);
+  return f => {
+    shader.use(f);
+    shader.four("tide", f.near, f.touch, 1, Math.max(0, Math.abs(f.x) - 1.7));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+}

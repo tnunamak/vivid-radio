@@ -50,10 +50,10 @@ export function enter(s) {
 
 // The water outside the column rolls back down and in. The dark edge is
 // still swimmable, but a racer who keeps banking into it gives up height.
-export function undertow(a) {
+export function undertow(a, dt = STEP) {
   const outer = clamp((Math.abs(a.x) - 2.1) / .85, 0, 2);
   if (!outer) return;
   const dx = Math.sign(a.x) * outer, dh = outer * .32;
-  a.x -= STEP * dx; a.h -= STEP * dh;
+  a.x -= dt * dx; a.h -= dt * dh;
   a.dx -= dx; a.dh -= dh;
 }

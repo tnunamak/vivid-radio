@@ -1,0 +1,170 @@
+import { STEP } from "../../kit/run.mjs";
+import { race } from "./race.mjs";
+import { REACH } from "./rules.mjs";
+import { ocean } from "./view.mjs";
+import { song } from "./song.mjs";
+
+const ask = new URLSearchParams(location.search);
+const calm = ask.has("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+const canvas = document.querySelector("canvas"), problem = document.querySelector("#problem");
+const result = document.querySelector("output"), speaker = document.querySelector("#sound");
+const sound = song();
+let muted = ask.has("quiet");
+speaker.setAttribute("aria-pressed", String(!muted));
+const drawSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
+const first = ask.has("seed") && Number.isInteger(+ask.get("seed")) ? Number(ask.get("seed")) | 0 : drawSeed();
+let game = race(first), owner = null, time = 0, elapsed = 0, ending = 0, previous = null;
+let draw, gl, scale = 1, lost = false, resizing = false, adaptive = 1, cost = 0, measured = 0;
+const arrows = new Set();
+
+function size() {
+  resizing = false;
+  scale = Math.min(innerWidth, innerHeight * .69) / 400;
+  const density = Math.min(devicePixelRatio || 1, 2, Math.sqrt(1220000 / (innerWidth * innerHeight))) * adaptive;
+  canvas.width = Math.max(1, Math.round(innerWidth * density));
+  canvas.height = Math.max(1, Math.round(innerHeight * density));
+}
+function build() {
+  try {
+    gl = canvas.getContext("webgl2", { alpha: false, antialias: true, powerPreference: "low-power" });
+    if (!gl) throw new Error("WebGL 2 is unavailable");
+    draw = ocean(gl);
+    problem.hidden = true;
+    lost = false;
+    previous = null;
+    size();
+  } catch (error) {
+    lost = true;
+    problem.hidden = false;
+    problem.textContent = "This sea needs WebGL 2. Try a browser with graphics acceleration turned on.";
+    console.error(error);
+  }
+}
+function cancel() {
+  if (owner === null) return;
+  const last = game.log.at(-1);
+  if (last) game.send("c", last[2], last[3]);
+  owner = null;
+  arrows.clear();
+}
+function reset(seed) {
+  cancel();
+  sound.clear();
+  game = race(seed);
+  time = elapsed = ending = 0;
+  previous = null;
+  result.className = "";
+}
+function ready() { if (!muted) sound.ready(); }
+function soundSwitch() {
+  muted = !muted;
+  speaker.setAttribute("aria-pressed", String(!muted));
+  sound.on(!muted);
+  ready();
+}
+speaker.onclick = soundSwitch;
+document.querySelector("#again").onclick = () => { ready(); reset(game.s.seed); };
+function point(letter, event) {
+  game.send(letter, (event.clientX - innerWidth / 2) / scale + 200, (event.clientY - innerHeight / 2) / scale + 380);
+}
+function begin(id) {
+  if (lost) return false;
+  ready();
+  if (game.s.over && ending >= .65) reset(drawSeed());
+  if (owner !== null || game.s.over) return false;
+  owner = id;
+  return true;
+}
+canvas.addEventListener("pointerdown", e => {
+  if (e.button !== 0 || !begin(e.pointerId)) return;
+  canvas.setPointerCapture(e.pointerId);
+  point("d", e);
+});
+canvas.addEventListener("pointermove", e => { if (owner === e.pointerId) point("m", e); });
+canvas.addEventListener("pointerup", e => {
+  if (owner !== e.pointerId) return;
+  point("u", e);
+  owner = null;
+  ready();
+});
+for (const name of ["lostpointercapture", "pointercancel"]) {
+  canvas.addEventListener(name, e => { if (owner === e.pointerId) cancel(); });
+}
+function keys() {
+  const dx = +arrows.has("ArrowRight") - +arrows.has("ArrowLeft");
+  game.send("m", 200 + REACH * dx, 425 + REACH * +arrows.has("ArrowDown"));
+}
+addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  if (e.code === "KeyR") { reset(game.s.seed); return; }
+  if (e.code === "KeyM") { soundSwitch(); return; }
+  if (e.target instanceof HTMLButtonElement && e.code === "Space") return;
+  if (e.code !== "Space" && !e.code.startsWith("Arrow")) return;
+  e.preventDefault();
+  if (owner !== "keyboard") {
+    if (!begin("keyboard")) return;
+    game.send("d", 200, 425);
+  }
+  arrows.add(e.code);
+  keys();
+});
+addEventListener("keyup", e => {
+  if (owner !== "keyboard" || !arrows.delete(e.code)) return;
+  if (arrows.size) keys();
+  else { game.send("u", 200, 425); owner = null; }
+});
+// Setting either canvas dimension discards the picture. Wait until we can
+// paint the next one, even if several resize events arrive during a turn.
+addEventListener("resize", () => { resizing = true; });
+addEventListener("blur", cancel);
+document.addEventListener("visibilitychange", () => {
+  previous = null;
+  if (document.hidden) cancel();
+  sound.on(!document.hidden && !muted);
+});
+canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); lost = true; cancel(); sound.on(false); });
+canvas.addEventListener("webglcontextrestored", () => { build(); sound.on(!muted); });
+
+function announce(s) {
+  const metres = s.finish.margin;
+  const by = metres < .01 ? "less than a centimetre" : metres < 1
+    ? Math.round(metres * 100) + " cm" : metres.toFixed(2) + " m";
+  result.querySelector("strong").textContent = ["You won", "Red won"][s.winner] ?? "Together";
+  document.querySelector("#margin").textContent = (s.winner < 0 ? "" : "By " + by + "  ·  ") + s.finish.time.toFixed(2) + " s";
+  result.className = "shown";
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (lost || document.hidden) return;
+  if (resizing) size();
+  const dt = previous === null ? 0 : Math.max(0, Math.min((now - previous) / 1000, .1));
+  previous = now;
+  if (!game.s.over && game.log.length) {
+    elapsed += dt;
+    while (elapsed + 1e-10 >= STEP && !game.s.over) {
+      elapsed -= STEP;
+      game.tick();
+      if (!muted) sound.tick(game.s);
+    }
+  } else if (game.s.over) {
+    ending += dt;
+    if (ending > .68 && !result.className) announce(game.s);
+  }
+  time += dt * (calm && !game.log.length ? .18 : 1);
+  const f = game.look(game.s, canvas.width, canvas.height, time, ending, calm);
+  draw(f, game.s);
+  if (!muted) sound.follow(game.s, f);
+  // Under sustained load keep drawing at the display rate. Only the sea's
+  // resolution changes. The water and finger still take 120 steps a second.
+  if (game.s.tick > 80 && !game.s.over && dt > 0 && adaptive > .59) {
+    cost += Math.min(dt, .045);
+    if (++measured >= 100) {
+      if (cost > 2.15) { adaptive *= .82; resizing = true; }
+      cost = measured = 0;
+    }
+  }
+}
+
+build();
+requestAnimationFrame(frame);
+globalThis.playing = { get s() { return game.s; }, get log() { return game.log; }, sound, get muted() { return muted; } };
