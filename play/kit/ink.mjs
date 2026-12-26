@@ -16,7 +16,9 @@ export function glow(g, x, y, r, color, a = 1, add = true) { if (a <= 0) return;
 export function disc(g, x, y, r, fill) { g.beginPath(); g.arc(x, y, Math.max(0, r), 0, TAU); g.fillStyle = fill; g.fill(); }
 export function ring(g, x, y, r, color, w = 2) { g.beginPath(); g.arc(x, y, Math.max(0, r), 0, TAU); g.strokeStyle = color; g.lineWidth = w; g.stroke(); }
 export function line(g, pts, color, w, close) { if (pts.length < 2) return; g.beginPath(); g.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y); if (close) g.closePath(); g.strokeStyle = color; g.lineWidth = w; g.lineCap = g.lineJoin = "round"; g.stroke(); }
-export function box(g, x, y, w, h, r, fill) { g.beginPath(); g.roundRect(x, y, w, h, r); if (fill) { g.fillStyle = fill; g.fill(); } }
+// A rectangle with round corners, as a path. Older phones cannot draw one by themselves.
+export function rounded(g, x, y, w, h, r) { if (g.roundRect) return g.roundRect(x, y, w, h, r); r = Math.min(r, w / 2, h / 2); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+export function box(g, x, y, w, h, r, fill) { g.beginPath(); rounded(g, x, y, w, h, r); if (fill) { g.fillStyle = fill; g.fill(); } }
 export function text(g, str, x, y, size, color, align = "center", weight = 800) { g.font = weight + " " + size + "px ui-rounded, 'SF Pro Rounded', Nunito, system-ui, sans-serif"; g.textAlign = align; g.textBaseline = "middle"; g.fillStyle = color; g.fillText(str, x, y); }
 // A score short enough to read in passing: 950, 12,300, 340k, 1.25M.
 export const fmt = n => n < 99999.5 ? String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ",") : n < 999500 ? Math.round(n / 1000) + "k" : (n / 1e6).toFixed(n < 9.995e6 ? 2 : 1) + "M";

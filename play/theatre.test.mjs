@@ -55,7 +55,7 @@ test("a match is never said to be exact when it is not", async () => {
   assert.equal((await rulesFor({ ...old })).sure, "exact"); assert.equal((await rulesFor({ ...old, mark: "00000000" }, { deep: 1 })).sure, "differs");
 });
 test("the name of the rules changes with any rule, and with nothing else", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "stamp-")); t.after(() => rm(dir, { recursive: true })); for (const part of ["games", "kit", "versions"]) await cp(join(ROOT, part), join(dir, part), { recursive: true });
+  const dir = await mkdtemp(join(tmpdir(), "stamp-")); t.after(() => rm(dir, { recursive: true })); for (const part of ["games", "kit", "versions", "next"]) await cp(join(ROOT, part), join(dir, part), { recursive: true });
   assert.equal(stamp(dir), stamp()); await writeFile(join(dir, "app.mjs"), "x"); assert.equal(stamp(dir), stamp()); await writeFile(join(dir, "games/rally.mjs"), (await readFile(join(dir, "games/rally.mjs"), "utf8")) + " "); assert.notEqual(stamp(dir), stamp());
 });
 test("everybody who played one game is counted once, however often they came", async () => {

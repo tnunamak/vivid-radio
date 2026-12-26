@@ -48,12 +48,13 @@ const compared = c => [c.game + ": " + c.runs + " runs by " + (c.people ? c.peop
 
 export async function state(visit, n, second) {
   const run = match(visit, n), rules = await rulesFor(run.tape, { name: run.rules, at: run.when }), { view } = await import(pathToFileURL(join(rules.dir, "kit/desk.mjs")).href), tick = Math.min(run.tape.ticks, second == null ? run.tape.ticks : Math.round(second * 120));
-  return { match: n, game: run.game, second: at(tick), of: at(run.tape.ticks), sure: rules.sure, state: view(rules.replay(rules.game, { ...run.tape, ticks: tick, log: run.tape.log.filter(([t]) => t <= tick) })) };
+  return { match: n, game: run.game, second: at(tick), of: at(run.tape.ticks), sure: rules.sure, state: (rules.game.next ? q => q.s : view)(rules.replay(rules.game, { ...run.tape, ticks: tick, log: run.tape.log.filter(([t]) => t <= tick) })) };
 }
 
 // Fifteen pictures on one sheet, with the finger. A moment is shown a tenth of a second at a time.
 export async function film(visit, n, second, { out = process.env.SHOTS || join(homedir(), ".tmp/lab-shots") } = {}) {
-  const run = match(visit, n), rules = await rulesFor(run.tape, { name: run.rules, at: run.when }), q = second == null ? await study(run, { deep: false }) : null, end = run.tape.ticks, limit = t => Math.max(1, Math.min(end, Math.round(t)));
+  const run = match(visit, n), rules = await rulesFor(run.tape, { name: run.rules, at: run.when }); if (rules?.game.next) throw new Error("There are no pictures of this game yet. Say tell or state.");
+  const q = second == null ? await study(run, { deep: false }) : null, end = run.tape.ticks, limit = t => Math.max(1, Math.min(end, Math.round(t)));
   // Without a moment: how it began, what went wrong or best, and how it ended.
   const ticks = second != null ? Array.from({ length: 15 }, (_, i) => limit(second * 120 + (i - 7) * 12)) : [...new Set([1, limit((q.touched ?? 0) * 120 + 12), ...[q.scored, q.best?.at, ...q.losses.map(l => l.at), ...q.choices.map(c => c.at + .6)].filter(t => t != null).slice(0, 7).map(t => limit(t * 120)), ...[3, 2, 1, .5, 0].map(t => limit((q.over ?? end) - t * 120))])].sort((a, b) => a - b);
   for (let i = 1; second == null && ticks.length < 15; i++) { const t = limit(end * i / 16); if (!ticks.includes(t)) ticks.push(t); if (i > 15) break; } ticks.sort((a, b) => a - b);

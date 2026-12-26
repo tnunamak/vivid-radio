@@ -8,7 +8,7 @@
     "dev": "infisical run --env dev -- node server.js",
     "taste": "python3 scripts/build_taste.py",
     "index": "python3 scripts/index_styles.py",
-    "test": "node --test *.test.*js scripts/*.test.*js scripts/eval/*.test.*js scripts/radio/*.test.*js scripts/session/*.test.*js scripts/tuning-audit/*.test.*js scripts/writer/*.test.*js play/*.test.*js",
+    "test": "node --test *.test.*js scripts/*.test.*js scripts/eval/*.test.*js scripts/radio/*.test.*js scripts/session/*.test.*js scripts/tuning-audit/*.test.*js scripts/writer/*.test.*js play/*.test.*js play/next/*/*.test.*js",
     "world:build": "tsc -p world && tsc -p world/browser.json",
     "world:lab": "npm run world:build --silent && node scripts/world/lab.mjs",
     "world:relay": "npm run world:build --silent && node scripts/world/relay-check.mjs",

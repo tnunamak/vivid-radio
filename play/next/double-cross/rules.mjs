@@ -1,0 +1,147 @@
+// Double Cross. Coordinates are in the 400 x 760 pool. The clock starts
+// with the first step. The page holds the opening still until a touch.
+// A crossing happens as the bill comes out the other side, in travel
+// order within a tick. A knot expires at the instant either tail passes
+// it. A self-cross wins an exact tie with a shared cut. Simultaneous
+// shared closers wash out both lines, leaving the fish. The end of a
+// scoring tick settles the match. A tie at the horn is a draw so even
+// two parked fingers finish. A quick flick carries through on release.
+// Normally only the closer spends a wake. Set spendBoth to erase
+// the borrowed one as well, even on an empty cut.
+import { Math } from "../../kit/maths.mjs";
+import { W, H, STEP, TAU, clamp, dist, random, tenth } from "../../kit/run.mjs";
+import { unpack } from "../../kit/tape.mjs";
+import { resolve } from "./wake.mjs";
+import { steer } from "./rival.mjs";
+
+export const N = Object.freeze({
+  spendBoth: false, goal: 21, seconds: 40, gain: 2.2, give: .055, speed: 260, lead: 44, glide: 38, release: .018, rest: .025, length: 560,
+  left: 12, right: W - 12, top: 95, bottom: H - 52, rim: 35,
+  opening: [157, 511], radius: 56, startAngle: -.38, endAngle: .17, arcSteps: 55,
+  looseX: 37, looseY: -80, copper: [310, 318],
+  // Loose shoals. The opening four are always in reach of the first stroke.
+  schools: [[273, 251, 3], [205, 379, 5], [96, 210, 4], [322, 155, 3],
+    [308, 515, 4], [253, 630, 5], [69, 366, 3], [83, 634, 4], [175, 158, 3], [326, 390, 3]],
+  openingCount: 4, scatter: 24, inner: 13, outer: 25, slow: 8, fast: 18, drift: .14,
+  // Both the moving hint and the opponent look for these cuts.
+  sample: 14, reach: 200, follow: 26, commit: 70,
+  delay: 22, observe: 6, pace: 152, gather: 49, lap: 53, outside: 25,
+  waypoints: 18, contest: 175, interest: 1.15, rethink: 42,
+});
+
+function needle(points, angle) {
+  let d = 0;
+  const wake = points.map((p, i) => {
+    if (i) d += dist(p, points[i - 1]);
+    return { ...p, d };
+  });
+  const { x, y } = wake.at(-1);
+  return { x, y, tx: x, ty: y, angle, speed: 0, wake, finger: { down: false, x: 0, y: 0 } };
+}
+
+export function start(seed = 1, { cpu = true, spendBoth = N.spendBoth } = {}) {
+  const r = random(seed), [x, y] = N.opening;
+  const curl = [{ x: x + N.looseX, y: y + N.looseY }];
+  for (let i = 0; i <= N.arcSteps; i++) {
+    const a = N.startAngle + (TAU * .75 + N.endAngle - N.startAngle) * i / N.arcSteps;
+    curl.push({ x: x + N.radius * Math.cos(a), y: y + N.radius * Math.sin(a) });
+  }
+  const fish = [];
+  function school(cx, cy, count) {
+    const heading = r.in(0, TAU), phase = r.in(0, TAU), pace = r.in(N.slow, N.fast);
+    for (let i = 0; i < count; i++) {
+      const a = phase + TAU * i / count, radius = r.in(N.inner, N.outer);
+      const dir = heading + r.in(-N.drift, N.drift);
+      fish.push({ id: fish.length, x: cx + Math.cos(a) * radius, y: cy + Math.sin(a) * radius,
+        vx: pace * Math.cos(dir), vy: pace * Math.sin(dir) });
+    }
+  }
+  school(x, y, N.openingCount);
+  for (const [cx, cy, n] of N.schools) school(cx + r.in(-N.scatter, N.scatter), cy + r.in(-N.scatter, N.scatter), n);
+  return { seed, spendBoth, inbox: [], tick: 0, t: 0, over: false, winner: null, score: [0, 0], events: [], fish, pearl: null,
+    needles: [needle(curl, N.endAngle), needle([{ x: N.copper[0], y: N.copper[1] }], Math.PI)],
+    cpu: cpu ? { route: [], hand: { down: false } } : null };
+}
+
+// Wake nodes are immutable. Copy the arrays so a picture still shows
+// only what was there when it was taken. Neither thumb nor aim is visible.
+export function view(s) {
+  return { tick: s.tick, t: s.t, score: s.score.slice(), over: s.over, winner: s.winner, pearl: s.pearl,
+    needles: s.needles.map(({ x, y, angle, speed, wake }) => ({ x, y, angle, speed, wake: wake.slice() })),
+    fish: s.fish.map(({ id, x, y }) => ({ id, x, y })) };
+}
+
+function touch(n, report) {
+  const old = n.finger, down = !!report.down;
+  const x = tenth(report.x ?? old.x), y = tenth(report.y ?? old.y);
+  if (old.down) {
+    n.tx = clamp(n.tx + (x - old.x) * N.gain, N.left, N.right);
+    n.ty = clamp(n.ty + (y - old.y) * N.gain, N.top, N.bottom);
+    const dx = n.tx - n.x, dy = n.ty - n.y, far = Math.hypot(dx, dy), max = down ? N.lead : N.glide;
+    if (far > max) {
+      n.tx = n.x + dx * max / far;
+      n.ty = n.y + dy * max / far;
+    }
+  }
+  n.finger = { down, x, y };
+}
+
+function swim(n, reports) {
+  if (reports) for (const e of Array.isArray(reports) ? reports : [reports]) touch(n, e);
+  const dx = n.tx - n.x, dy = n.ty - n.y, far = Math.hypot(dx, dy);
+  if (far < N.rest) { n.speed = 0; n.tx = n.x; n.ty = n.y; return 0; }
+  const give = n.finger.down ? N.give : N.release;
+  const move = Math.min(N.speed * STEP, far * (1 - Math.exp(-STEP / give)));
+  n.angle = Math.atan2(dy, dx);
+  n.speed = move / STEP;
+  n.x += dx * move / far;
+  n.y += dy * move / far;
+  n.wake.push({ x: n.x, y: n.y, d: n.wake.at(-1).d + move });
+  return move;
+}
+
+// One fixed step. A hand is {down,x,y}, several reports in order, or
+// nothing for no change. Pass [silver, copper] with {cpu:false}.
+export function step(s, fingers = []) {
+  if (s.over) return s;
+  s.events = [];
+  const hands = Array.isArray(fingers) ? fingers : [fingers];
+  let copper = hands[1];
+  if (s.cpu) {
+    if (s.tick % N.observe === 0) s.inbox.push(view(s));
+    const picture = s.inbox[0]?.tick + N.delay <= s.tick ? s.inbox.shift() : null;
+    copper = steer(s.cpu, picture, N);
+  }
+  s.t = ++s.tick * STEP;
+  for (const f of s.fish) {
+    if (f.x < N.left + N.rim && f.vx < 0 || f.x > N.right - N.rim && f.vx > 0) f.vx *= -1;
+    if (f.y < N.top + N.rim && f.vy < 0 || f.y > N.bottom - N.rim && f.vy > 0) f.vy *= -1;
+    f.x += f.vx * STEP;
+    f.y += f.vy * STEP;
+  }
+  const moves = [swim(s.needles[0], hands[0]), swim(s.needles[1], copper)];
+  if (moves[0] || moves[1]) resolve(s, moves, N.length);
+  const [a, b] = s.score;
+  if (s.t >= N.seconds || Math.max(a, b) >= N.goal) {
+    s.over = true;
+    s.winner = a === b ? null : a > b ? 0 : 1;
+    s.events.push({ kind: "end", winner: s.winner });
+  }
+  return s;
+}
+
+// Kit logs are zero-based [tick, "d"|"m"|"u"|"c", x, y], plain or packed.
+// Omit the second log for the live opponent. A partial run can be resumed.
+export function run(seed, options, logs, ticks = N.seconds / STEP) {
+  const s = start(seed, options), at = [0, 0], tapes = logs.map(unpack);
+  while (!s.over && s.tick < ticks) step(s, tapes.map((log, i) => {
+    const news = [];
+    while (at[i] < log.length && log[at[i]][0] <= s.tick) {
+      const [, letter, x, y] = log[at[i]++];
+      if (letter === "w") continue;
+      news.push({ down: letter === "d" || letter === "m", x, y });
+    }
+    return news;
+  }));
+  return s;
+}

@@ -73,7 +73,7 @@ test("leaving any way keeps a long run, and lets go of the finger that was on th
 });
 test("a new edition of the scoring starts its own best, level and run, and the old ones stay stored", () => {
   // What a phone already holds today, written before there were editions.
-  const run = openSession(toy, { seed: 5 }); run.send("down", 200, 700); run.pass(.3); const held = { "best:toy": 900, "level:toy": 1, "run:toy": run.record(), "plays:toy": 7, "feel:toy": "hooked" }, keep = new Map(Object.entries(structuredClone(held)));
+  const run = openSession(toy, { seed: 5 }); run.send("down", 200, 700); run.pass(.3); const held = { "best:toy": 900, "level:toy": 1, "run:toy": { ...run.record(), stamp: "ab".repeat(8) }, phone: "ab".repeat(8), "plays:toy": 7, "feel:toy": "hooked" }, keep = new Map(Object.entries(structuredClone(held)));
   const told = [], lab = game => createDesk([game], { keep, tell: (kind, body) => told.push(body) }), shown = desk => { const [q] = desk.do("games"); return [q.best, q.level, q.waiting, q.plays, q.feel]; };
   const finish = (desk, score) => { desk.do("touch", { type: "down", x: 200, y: 700 }); desk.match.pass(.3); desk.match.s.score = score; desk.match.s.win("Won."); desk.settle(); };
   for (const game of [toy, { ...toy, edition: 1 }]) assert.deepEqual(shown(lab(game)), [900, 1, true, 7, "hooked"]);

@@ -1,0 +1,140 @@
+import { W, H, STEP, clamp, tenth } from "../../kit/run.mjs";
+import { pack } from "../../kit/tape.mjs";
+import { createSound } from "../../kit/sound.mjs";
+import { N, start, step, view } from "./rules.mjs";
+import { offer } from "./wake.mjs";
+import { draw } from "./water.mjs";
+
+const canvas = document.querySelector("canvas"), g = canvas.getContext("2d", { alpha: false });
+const sound = createSound(), audio = document.querySelector("#audio");
+const query = new URLSearchParams(location.search);
+let seed = query.has("seed") ? Number(query.get("seed")) | 0 : crypto.getRandomValues(new Uint32Array(1))[0];
+const options = { spendBoth: query.has("both") ? query.get("both") === "1" : N.spendBoth };
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let s, pointer, queue, log, started, effects, spines, tails, hints, clock, owed, previous, lastTurn;
+let audible = true;
+
+// These are the actual page strokes, in the same format as run().
+export function recording() { return { seed, options, logs: [pack(log)], ticks: s.tick }; }
+export function picture() { return view(s); }
+
+function restart() {
+  if (s?.over) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own.
+  s = start(seed, options);
+  pointer = null; queue = []; log = []; started = false;
+  effects = []; hints = []; clock = owed = lastTurn = 0;
+  spines = s.needles.map(n => Array(7).fill(n.angle));
+  tails = [0, 0];
+  sound.from({ material: "string" });
+}
+function resize() {
+  const ratio = clamp(canvas.clientWidth * devicePixelRatio / W, 1, 3);
+  canvas.width = Math.round(W * ratio);
+  canvas.height = Math.round(H * ratio);
+  g.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+}
+
+function send(e, letter) {
+  const rect = canvas.getBoundingClientRect();
+  const x = tenth((e.clientX - rect.left) * W / rect.width);
+  const y = tenth((e.clientY - rect.top) * H / rect.height);
+  log.push([s.tick, letter, x, y]);
+  queue.push({ down: letter === "d" || letter === "m", x, y });
+}
+document.addEventListener("pointerdown", e => {
+  if (e.target.closest("button") || e.button !== 0 || pointer !== null) return;
+  if (s.over) restart();
+  sound.ready();
+  pointer = e.pointerId;
+  canvas.setPointerCapture(pointer);
+  started = true;
+  send(e, "d");
+});
+document.addEventListener("pointermove", e => {
+  if (e.pointerId === pointer && !s.over) send(e, "m");
+});
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) document.addEventListener(type, e => {
+  if (pointer !== e.pointerId) return;
+  if (!s.over) {
+    if (type === "pointerup") send(e, "u");
+    else {
+      const [, , x, y] = log.at(-1);
+      log.push([s.tick, "c", x, y]);
+      queue.push({ down: false, x, y });
+    }
+  }
+  pointer = null;
+});
+document.querySelector("#again").onclick = restart;
+audio.onclick = () => {
+  audible = !audible;
+  sound.on(audible);
+  audio.setAttribute("aria-pressed", audible);
+  audio.textContent = audible ? "Sound on" : "Sound off";
+  if (audible) sound.play("drop", 7);
+};
+
+function tick() {
+  step(s, [queue]);
+  queue = [];
+  for (const [i, n] of s.needles.entries()) {
+    const spine = spines[i];
+    tails[i] += STEP * 13 * n.speed / N.speed;
+    spine[0] = n.angle;
+    for (let j = 1; j < spine.length; j++) {
+      const turn = spine[j - 1] - spine[j];
+      spine[j] += Math.atan2(Math.sin(turn), Math.cos(turn)) * .24;
+    }
+    if (!i && n.speed > 90 && clock - lastTurn > .24 && Math.cos(n.angle - spine.at(-1)) < .65) {
+      sound.place(n.x / 200 - 1);
+      sound.play("pluck", n.y < H / 2 ? 10 : 8, .075);
+      sound.play("swish", .22);
+      lastTurn = clock;
+    }
+  }
+  if (!s.pearl) hints = [];
+  else if (!hints.length || s.tick % 3 === 0) hints = [offer(s, 0, N), offer(s, 1, N)];
+  for (const e of s.events) {
+    sound.place(e.x / 200 - 1);
+    if (e.catch?.length) effects = effects.filter(old => !old.catch || old.at === clock);
+    if (e.kind === "pin") effects = effects.filter(old => !old.catch || clock - old.at < .55);
+    effects.push({ ...e, at: clock, sounded: 0, finish: s.over && e.catch?.length });
+    if (e.kind === "pin") sound.play("chord", [5, 9, 12], .09, .04);
+    if (e.kind === "drop") sound.play("drop", 1, .07);
+    if (e.kind === "loop") {
+      const note = e.side ? 1 : 6;
+      if (!e.catch.length) sound.play("pluck", -3, .12);
+      else {
+        sound.play("string", note, e.pearl ? 1 : .65);
+        if (e.pearl) sound.play("chord", [note, note + 3, note + 5], .1);
+      }
+    }
+    if (e.kind === "end") sound.play("chord", e.winner === 0 ? [5, 8, 10, 12] : [7, 5, 3, 1], .1, .11);
+  }
+}
+
+function frame(now) {
+  requestAnimationFrame(frame); // First, so that one bad picture is only one.
+  const dt = Math.min((now - (previous ?? now)) / 1000, 1 / 12);
+  previous = now;
+  owed += dt;
+  while (owed >= STEP) {
+    clock += STEP;
+    if (started && !s.over) tick();
+    owed -= STEP;
+  }
+  effects = effects.filter(e => clock - e.at < 1.45 || s.over && (e.kind === "end" || e.finish));
+  for (const e of effects) if (e.catch?.length && e.sounded < Math.min(6, e.catch.length) && clock - e.at >= .12 + .065 * e.sounded) {
+    sound.place(e.x / 200 - 1);
+    sound.play("drop", (e.side ? 2 : 7) + e.sounded++, .15);
+  }
+  draw(g, s, { clock, spines, tails, effects, hints, started, calm });
+}
+
+restart();
+resize();
+addEventListener("resize", resize);
+requestAnimationFrame(frame);
+sound.prepare("string");
+// For the page around this one, which records the match: ../desk.mjs.
+globalThis.playing = { get s() { return s; }, get log() { return log; }, sound, get muted() { return !audible; } };
