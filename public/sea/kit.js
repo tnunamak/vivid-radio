@@ -48,12 +48,14 @@ export function create(ctx) {
   const wary = (x, y, z) => { let c = clear(x, y, z); for (const s of slots) { const g = s.guest; if (g?.home === "stand" && g.show > .1) c = Math.min(c, Math.hypot(x - g.pos.x, y - g.pos.y, z - g.pos.z) - g.wide * .8) } return c }
   const attend = () => { object.visible = slots.some(s => s.guest); if (!clear) return; const stands = slots.some(s => s.guest?.home === "stand"); if (stands && water.clear === clear) water.clear = wary; else if (!stands && water.clear === wary) water.clear = clear }
 
+  // The turn at which what stands shows its front, the side that a sketch shows, to the lens
+  const front = g => Math.atan2(g.pos.x - camera.position.x, camera.position.z - g.pos.z)
   function begin(g, s, L) {
     const {d, got} = g.dish, side_ = hash(g.n, seed, 1) < .5 ? -1 : 1; g.d = d; g.home = g.o.home ?? d.lives.home; g.size = d.size; g.wide = got.reach * d.size + got.company.reach; g.side = g.o.side ?? side_; g.stay = g.o.stay ?? d.lives.stay; g.high = g.wantHigh = (hash(g.n, seed, 2) - .35) * .36; g.yaw = hash(g.n, seed, 3) * TAU; g.cover = g.seconds = g.waited = 0
     { const f = shelf.marks.find(x => x.id === g.id)?.mark.full; g.fills = f ? [0, 7].map(i => f.slice(i, i + 7).reduce((a, x) => a + x, 0) / 7) : [.2, .2] } // of its own square, quiet and loud
     g.worth = 0; for (let i = 0; i < got.company.n; i++) g.worth += got.company.ways[i * 6 + 3] ** 2 // as many whole ones as the company comes to, for a small one covers little
     g.near = g.wantNear = best(g); g.grow = clamp(camera.position.distanceTo(L) / 8, 1, 2)
-    if (g.home === "stand") { const p = ahead(g, g.wide, L); if (!p) return false; g.pos.copy(p) } else if (g.home === "pass") g.pos.copy(way(g, L, 0)); else g.pos.copy(L)
+    if (g.home === "stand") { const p = ahead(g, g.wide, L); if (!p) return false; g.pos.copy(p); if (d.company.face === "same") g.yaw = front(g) + (hash(g.n, seed, 3) - .5) * .9 } else if (g.home === "pass") g.pos.copy(way(g, L, 0)); else g.pos.copy(L)
     g.copies = Array.from({length: got.company.n}, (_, i) => ({i, pos: V(), dir: V(1, 0, 0), size: 0, roll: 0, show: 0, seed: hash(i, 77, 1) * .999, beat: got.company.ways[i * 6 + 5] * TAU, form: undefined}))
     g.state = "here"; g.since = now; s.guest = g; g.slot = s; g.pour = s.fill(d, got); s.own.uFar.value = g.home === "field" ? 64 : 72; attend(); return true
   }
@@ -103,6 +105,7 @@ export function create(ctx) {
     g.show = clamp(g.show + (gone ? -dt / 5 : dt / (g.home === "field" ? 7 : 4))); if (gone && g.show <= 0) { g.state = "gone"; g.slot.guest = null; g.slot.crowd.begin(); g.slot.crowd.end(); attend(); return }
     // the company: its circles, added up here
     const x = C.poses > 1 ? g.open * 2 : 0, k = Math.min(C.poses > 1 ? 1 : 0, Math.floor(x)), f = x - k, W = C.ways, cs = sum, swell = (1 + hear(A.swell)) * (g.home === "lead" ? g.grow += (clamp(camera.position.distanceTo(L) / 8, 1, 2) - g.grow) * Math.min(1, dt) : 1), field = g.home === "field", grown = smooth(0, 1, g.show); for (let r = 1; r < R; r += 2) { const a = (r + 1 >> 1) * g.slow * TAU; cs[r >> 1] = Math.cos(a); trig[r >> 1] = Math.sin(a) }
+    if (g.home === "stand" && d.company.face === "same") { const off = Math.atan2(Math.sin(front(g) - g.yaw), Math.cos(front(g) - g.yaw)); if (Math.abs(off) > .45) g.yaw += Math.sign(off) * dt * .1 * smooth(.45, .8, Math.abs(off)) } // it turns after the lens, too slowly to be caught at it
     const cy = Math.cos(g.yaw), sy = Math.sin(g.yaw), tx = Math.max(.05, g.vel.length()); if (g.home === "pass" && d.company.face === "way" && tx > .2) { dir.copy(g.vel).divideScalar(tx) } else dir.set(cy, 0, sy)
     side.crossVectors(dir, up.set(0, 1, 0)).normalize(); up.crossVectors(side, dir); sight.copy(camera.position).sub(L); const len = Math.max(.1, sight.length()); sight.divideScalar(len); const cell = 60, eye = camera.position, room = g.home === "lead" ? 0 : 1.8 + got.reach * g.size * .55
     for (const c of g.copies) {

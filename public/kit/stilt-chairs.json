@@ -1,71 +1,114 @@
 {
  "kit": 1,
  "id": "stilt-chairs",
- "name": "Chairs on growing legs",
+ "name": "Chairs grown from stems",
  "kind": "creature",
- "about": "A procession of empty kitchen chairs walks through the air; when the song gets full their legs shoot out into long bending stilts.",
+ "about": "A procession of empty chairs, bent from living stems with petals for seats, walks through the air; when the song gets full their legs shoot out into long swaying stilts.",
  "size": 4.8,
  "colours": [
   [
-   "#ff6f4a",
-   "#ffd23f",
-   "#3fe0c5"
+   "#c2407c",
+   "#ffa45c",
+   "#ff8fd0"
   ],
   [
-   "#6fb4ff",
-   "#ff7ab8",
-   "#fff1a8"
+   "#3f55c8",
+   "#ff7fb8",
+   "#8fb4ff"
   ],
   [
-   "#8fe08a",
-   "#ff9f43",
-   "#d6a8ff"
+   "#7a3fbe",
+   "#6fe6cf",
+   "#c79bff"
   ]
  ],
  "body": {
-  "seconds": 1.6,
+  "seconds": 2.4,
   "parts": [
    {
     "name": "seat",
     "grid": [
-     8,
+     24,
      8
     ],
-    "thin": 0,
+    "thin": 1,
     "lines": [
-     "sy = -.12 + .50*loud + .012*sin(2*w)",
-     "x = (u - .5)*.42",
-     "z = (v - .5)*.42",
-     "y = sy + .025*hump(u, 1)*hump(v, 1)"
+     "sy = -.05 + .50*loud + .012*sin(2*w)",
+     "a = u*tau",
+     "r0 = .27*v*(1 + .07*cos(a*5))",
+     "x = r0*cos(a)",
+     "z = r0*sin(a)",
+     "y = sy + .05*v*v + .03*v*v*cos(a*5 + w)"
     ],
     "skin": [
-     "edge = smooth(.8, .95, max(abs(u*2 - 1), abs(v*2 - 1)))",
-     "body = 1",
-     "hot = edge",
-     "glow = .3 + .3*edge"
+     "vein = line(u*20 + .25*sin(v*7), .07)*smooth(.1, .4, v)",
+     "ring = bell((v - .3)*9)",
+     "rim = smooth(.88, .98, v)",
+     "body = 1 - .5*v*v",
+     "hot = .55*v*v + .6*rim",
+     "gem = .5*vein",
+     "glow = .22*v*v + .5*rim + .15*ring",
+     "spark = .16*vein",
+     "clear = .22*(1 - rim)",
+     "wait = v*.4"
     ]
    },
    {
-    "name": "back",
+    "name": "petal",
     "grid": [
-     20,
-     16
+     12,
+     20
     ],
-    "thin": 0,
+    "thin": 1,
     "lines": [
-     "sy = -.12 + .50*loud + .012*sin(2*w)",
-     "x = -.21 - .08*v*v*(1 + loud)",
-     "z = (u - .5)*.42",
-     "y = sy + v*.5 + .06*hump(u, 1)*v"
+     "sy = -.05 + .50*loud + .012*sin(2*w)",
+     "h = .10 + .50*v",
+     "half = .19*hump(.18 + .82*v, .6)*(1 + .1*loud)",
+     "c = u*2 - 1",
+     "z = c*half",
+     "x = -.21 - .10*v*v*(1 + loud) + .06*c*c + .02*sin(w)*v",
+     "y = sy + h"
     ],
     "skin": [
-     "slat = step(.62, fract(u*3 + .3))",
-     "inner = step(.12, v)*step(v, .78)*step(.08, u)*step(u, .92)",
-     "clear = slat*inner",
-     "body = 1",
-     "hot = smooth(.82, .9, v)",
-     "glow = .25 + .4*smooth(.85, 1, v)",
-     "wait = v*.5"
+     "c = abs(u*2 - 1)",
+     "vein = line(c*3.5 + v*3, .06)",
+     "mid = smooth(.08, .02, c)",
+     "rim = smooth(.86, .97, c)",
+     "body = 1 - .6*v",
+     "hot = .65*v + .5*rim",
+     "gem = .5*vein + .5*mid",
+     "glow = .24*v*v + .45*rim",
+     "spark = .16*vein + .25*mid",
+     "clear = .25*(1 - rim)",
+     "wait = .3 + v*.5"
+    ]
+   },
+   {
+    "name": "hoop",
+    "as": "tube",
+    "grid": [
+     7,
+     36
+    ],
+    "thin": 0.3,
+    "lines": [
+     "sy = -.05 + .50*loud + .012*sin(2*w)",
+     "a = v*pi",
+     "up = hump(v, .55)",
+     "z = .215*cos(a)*(1 + .10*up)",
+     "x = -.17 - .04*up - .11*up*up*(1 + loud)",
+     "y = sy + .02 + .64*up",
+     "r = .024 - .006*up"
+    ],
+    "skin": [
+     "grain = line(u*4 + .4*sin(v*20), .13)",
+     "body = .9",
+     "hot = .35*hump(v, 2)",
+     "gem = .35*grain",
+     "glow = .25*hump(v, 2)",
+     "spark = .12*grain",
+     "shine = .25",
+     "wait = .4 + .5*hump(v, 1)"
     ]
    },
    {
@@ -73,28 +116,33 @@
     "as": "tube",
     "copies": 4,
     "grid": [
-     6,
-     32
+     7,
+     40
     ],
-    "thin": 0,
+    "thin": 0.3,
     "lines": [
-     "sy = -.12 + .50*loud + .012*sin(2*w)",
+     "sy = -.05 + .50*loud + .012*sin(2*w)",
      "ex = 1 - 2*mod(k, 2)",
      "ez = 1 - 2*floor(k/2)",
-     "long = .3 + .5*loud",
-     "step1 = sin(w + pi*mod(k + floor(k/2), 2))",
-     "knee = max(0, 1 - abs(v - .5)*2.4)",
-     "x = ex*.18*(1 + .5*loud*v) + .1*step1*v - .1*loud*knee",
-     "z = ez*.18*(1 + .5*loud*v)",
-     "y = sy - long*v + .10*max(0, step1)*v",
-     "r = .036 - .012*v + .03*bell((v - 1)*24)"
+     "long = .42 + .85*loud",
+     "st = sin(w + pi*mod(k + floor(k/2), 2))",
+     "bend = sin(v*pi*1.5 + .4*st)*(.05 + .13*loud)",
+     "x = ex*(.15 + .10*v*(1 + loud)) + .13*st*v*v + ex*bend",
+     "z = ez*(.15 + .07*v*(1 + loud)) - ez*.6*bend",
+     "y = sy + .02 - long*v + .10*max(0, st)*v*v",
+     "r = .040*(1 - v)^2 + .016 + .026*bell((v - .97)*22)"
     ],
     "skin": [
-     "foot = smooth(.9, .94, v)",
-     "body = 1",
-     "gem = foot",
-     "glow = .15 + .4*foot",
-     "wait = v"
+     "grain = line(u*4 + v*2 + .3*sin(v*17), .12)",
+     "knot = bell((fract(v*4) - .5)*14)",
+     "foot = smooth(.90, .96, v)",
+     "body = .95 - .5*v",
+     "hot = .55*v + .5*knot",
+     "gem = .35*grain + foot",
+     "glow = .22*knot + .22*v*v",
+     "spark = .10*grain + .7*foot",
+     "shine = .2",
+     "wait = .2 + v*.8"
     ]
    }
   ]
@@ -120,12 +168,12 @@
   ],
   "glow": [
    "voice",
-   0.4
+   0.6
   ],
   "beat": 0.4,
   "hurry": [
    "life",
-   0.5
+   0.4
   ]
  },
  "lives": {
