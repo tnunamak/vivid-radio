@@ -65,6 +65,10 @@ test("a disturbed or silent clock of the chip gives no number, and every questio
   assert.deepEqual((await go({})).ms, Array(12).fill(2)); assert.ok((await go({disjoint: n => n === 0})).ms, "what happened before does not count")
   for (const [o, why, draw] of [[{ext: false}, /no clock/], [{disjoint: n => n === 1}, /disturbed/], [{ready: () => false}, /no answer/], [{took: 0}, /stood still/], [{}, /lost/, () => { throw Error("lost") }]]) { const got = await go(o, draw); assert.match(got.why, why); assert.equal(got.ms, undefined) }
 })
+test("what glows all over is told that it will look like plastic, and what has one lamp in it is not", () => {
+  const says = only => { const d = copy(ours["stilt-chairs"]); for (const [i, p] of d.body.parts.entries()) if (only(i)) p.skin = p.skin.map(l => l.replace("glow =", "glow = .25 +")); return check(d).says.filter(s => /plastic/.test(s.text)).map(s => s.ok) }
+  assert.deepEqual(says(() => true), [null]); assert.deepEqual(says(i => i === 0), []); for (const x of shelf.items) assert.ok(!check(ours[x.id]).says.some(s => /plastic/.test(s.text)), x.id)
+})
 test("whoever goes on finds in the guide how to film, what the bar is, and what each waiting one still needs", () => {
   const held = JSON.parse(readFileSync("scripts/kit/held.json", "utf8")), text = execFileSync(process.execPath, ["scripts/kit.mjs", "--words"], {encoding: "utf8"}); assert.deepEqual(Object.keys(held).sort(), readdirSync("scripts/kit/held").map(f => f.slice(0, -5)).sort(), "one line in held.json for each file in held/")
   for (const [id, needs] of Object.entries(held)) assert.ok(needs.length > 20 && text.includes(needs), id); for (const word of ["--sketch", "--sea", "--shelf", "THE BAR", ...Object.keys(out)]) assert.ok(text.includes(word), word)

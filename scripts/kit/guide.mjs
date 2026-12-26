@@ -50,5 +50,15 @@ ${Object.keys(held).length ? `THESE WAIT IN scripts/kit/held, and this is what e
 ${Object.entries(held).map(([id, needs]) => `  ${id}: ${needs}`).join("\n")}
 ` : ""}WHAT IS GOOD: one idea that can be said in a sentence and seen in a second. Something it does when the song opens that nobody expects. Nothing from an aquarium. Uncanny as in a dream, never horror: no staring eyes, no wounds. Few parts, each with a reason.
 
+IT MUST BELONG TO THE WORLD. The first walking chairs were known at once and passed every number, and yet looked like plastic furniture laid over the picture. What made them so, and what made them good:
+  NO EVEN GLOW. They had "glow = .3" all over. That is light which comes from nowhere: it fills the shade, and the shape goes flat. Leave body without glow. Put light where it has a reason: rims, veins, tips, knots, a seam (smooth(.88, .98, v) for a rim, line(u*20, .07) for veins), at .1 to .3 for wide things and up to 1 for thin ones
+  SOMETHING RUNS THROUGH THE SKIN. An empty face is plastic. Give each part one drawing that follows its growth: veins from the middle outwards, grain along a stem with a little sin(v*17) in it, folds along a cloth. Not two that cross: a net looks like wire, and a grid like a tablecloth. Faint (spark .04 to .16): bright lines drown the shape
+  COLOUR WANDERS from body to hot along the part (body = 1 - .5*v*v, hot = .5*v*v). One even colour is a toy. body in deep, full hues that take the light of the water, pale ones look pasted on. gem near hot for veins, near white only for small bright things. A cool gem over a warm hot turns green
+  LIGHT COMES THROUGH what is thin: thin .85 to 1, clear about .2. More clear than .4 and only the veins are left
+  GROWN, NOT BUILT. What stands round it is stems, petals, folds. Bend a leg twice, let it taper, bring it out of the seat with a thicker root, let the edge of a sheet wave (r0*(1 + .07*cos(a*5))). No box, no straight bar, no flat board
+  ITS EVENT IS LARGE. The first zipper opened by a hand, and all one saw was cloth. What happens at the loud should take half of its body, be the brightest thing in it, and show a little already in the quiet, so that one waits for it. A hole cannot be cut into the world, but a lit sheet just behind an opening is another place to the eye
+  ITS FRONT is what the sketch shows: +z. What stands (home stand, face same) arrives with it towards the lens
+  FEW AND APART. Ten chairs with four long legs were a tangle, six are a procession
+
 ONE THAT PASSED:
 ${JSON.stringify(example, null, 1)}`
