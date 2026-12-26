@@ -8,6 +8,16 @@ import { mark } from "../kit/session.mjs";
 //        `due`, rows of [letter, x, y], exactly as the game's own page does.
 // own    the person's part of a log that holds both sides.
 // says   what is worth telling about the setting.
+// The games page shows these, in this order, with a picture (art/<name>.webp) and one line. The
+// others can still be opened by whoever has their address.
+export const SHOWN = [
+  ["secondsplash", "Leap across the lagoon. Beat Red to the gold."],
+  ["takeme", "Catch a hand, throw yourself higher, be first at the moon."],
+  ["doublecross", "Loop the fish before your rival loops them."],
+  ["unfell", "Swing a falling star on the threads of jellyfish."],
+  ["byabreath", "Two rings of breath race for the surface."],
+  ["hitch", "Tie a sea serpent in a knot."],
+];
 const down = letter => letter === "d" || letter === "m", WORD = { d: "down", m: "move", u: "up", c: "cancel" };
 // Takes every move, and at most one press or lift in a tick.
 const singly = (s, step) => { let finger; return { s, step(due) { while (due.length) { const [letter, x, y] = due.shift(); finger = { down: down(letter), cancel: letter === "c", x, y }; if (letter !== "m") break; } step(s, finger); } }; };

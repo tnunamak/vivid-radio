@@ -94,7 +94,7 @@ test("neither the player nor its worker requests the usual world until the new s
     if (req.url.startsWith("/vendor/three-")) libraries.push(req.url)
     next()
   })
-  player.installPlayerPage(app, "play/index.html")
+  player.installPlayerPage(app, "play/early.html")
   app.use("/play", express.static("play"))
   // Hold the picture open without a graphics card, then ask for the same
   // recovery as on context loss. Only replace the two drawing entry points.
