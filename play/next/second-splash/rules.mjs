@@ -8,7 +8,7 @@ import { grounds, shoal, scatter, crossing, migration } from "./shoal.mjs";
 import { mind, rival } from "./rival.mjs";
 
 export const K = Object.freeze({
-  speed: 40, low: 36, high: 72, maxBank: 1.18, reach: 88,
+  speed: 40, loaded: 41.65, low: 36, high: 72, maxBank: 1.18, reach: 88,
   skip: 15, skate: 23, wing: 41, depth: .65, roll: 5,
 });
 const decay = Math.pow(.85, STEP / .5);
@@ -16,7 +16,7 @@ const decay = Math.pow(.85, STEP / .5);
 function swimmer(a) {
   return {
     ...point(a, R - K.depth), a, vx: 0, vy: 0, wet: true, since: 0,
-    hand: null, launches: 0, coast: 0, riding: false,
+    hand: null, launches: 0, coast: 0, riding: false, pressure: 0,
     spring: K.speed, lean: 0, kick: 0, bank: 0, from: null,
   };
 }
@@ -64,7 +64,10 @@ function trim(f) {
 // beats its own wave by more, leaving time to skim into the rising lip.
 export function launch(f) {
   const turn = clamp(f.lean + f.bank + trim(f) * K.maxBank, -K.maxBank, K.maxBank);
-  const speed = clamp(Math.max(Math.abs(f.coast), f.spring + f.kick), K.low, K.high);
+  // Pressing down helps a slow fish. A fast one has more to lose by
+  // waiting for the cup to fill than it can take out of still water.
+  const push = f.pressure * Math.max(0, K.loaded - f.spring);
+  const speed = clamp(Math.max(Math.abs(f.coast), f.spring + f.kick + push), K.low, K.high);
   return { vx: -speed * Math.sin(f.a - turn), vy: -speed * Math.cos(f.a - turn), turn, speed };
 }
 
@@ -84,7 +87,7 @@ function board(s, f, i) {
   f.coast = clamp(across, -C, C);
   f.lean = Math.atan2(across, Math.abs(radial)) * .68;
   f.spring = K.low + .62 * (speed - K.low);
-  f.kick = f.bank = 0; f.from = null;
+  f.pressure = f.kick = f.bank = 0; f.from = null;
   s.events.push({ kind: "land", who: i, ...point(f.a), speed });
 }
 
@@ -98,8 +101,9 @@ function ride(s, f, i) {
     if (f.launches) f.spring = K.low + (f.spring - K.low) * decay;
     f.kick *= decay; f.bank *= decay;
   }
+  if (!f.hand?.lift) f.pressure += f.hand ? (1 - f.pressure) * .061 : -f.pressure * .16;
   const w = water(s, f.a);
-  Object.assign(f, point(f.a, R - K.depth - w.height));
+  Object.assign(f, point(f.a, R - K.depth - w.height + .53 * f.pressure));
   // Fin flat to the beach, going with the rising face. Keep turning
   // with the wall to ride the front. Open the fins to let it run past.
   const along = w.source ? Math.sign(wrap(f.a - w.source.a)) : 0;

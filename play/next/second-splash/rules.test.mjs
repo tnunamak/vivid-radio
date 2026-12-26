@@ -9,6 +9,24 @@ import { REACH, migration, shoal } from "./shoal.mjs";
 
 const press = (dx = 0, down = true) => ({ x: 200 + dx, y: 500, down });
 
+test("hold to press into quiet water, lift early to keep the speed of a hot landing", () => {
+  function jump(ticks, spring) {
+    const s = start(9, { mode: "solo" }), f = s.players[0];
+    if (spring) Object.assign(f, { spring, launches: 1 });
+    step(s, press());
+    while (s.tick < ticks) step(s);
+    const depth = f.y;
+    const leap = step(s, press(0, false)).find(e => e.kind === "leap");
+    while (f.launches === 1 && s.tick < ticks + 340) step(s);
+    return { depth, speed: leap.speed, rebound: Math.hypot(f.vx, f.vy) };
+  }
+  const tap = jump(2), hold = jump(72);
+  assert.ok(hold.depth > tap.depth + .4 && hold.speed > tap.speed + 1);
+  assert.ok(hold.rebound > 68 && tap.rebound > 68);
+  assert.ok(jump(72, 36).speed > jump(2, 36).speed + 4);
+  assert.ok(jump(72, 62).speed < jump(2, 62).speed - 3);
+});
+
 test("the circle closes at the opposite pole, from every takeoff", () => {
   for (const a of [-2.4, -.77, 0, 1.73, 3.04]) {
     const s = { waves: [{ tick: 1, a }] };

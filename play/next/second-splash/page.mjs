@@ -83,7 +83,7 @@ function frame(now) {
     }
   }
   then = now;
-  view.draw(s, tape ? s.tick * STEP : now / 1000);
+  view.draw(s, tape ? s.tick * STEP : now / 1000, s.over && !tape ? Math.max(0, now - finished) / 1000 : 0);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

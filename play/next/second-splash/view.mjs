@@ -5,6 +5,7 @@ import { flier } from "./fish.mjs";
 import { shadow } from "./rules.mjs";
 import { fry } from "./fry.mjs";
 import { reflection } from "./reflection.mjs";
+import { spray } from "./spray.mjs";
 
 function lens(camera, kind, x, y, aspect) {
   const [z, track, tangent] = kind === "still" ? [R * .875, 0, 1.5] : [R * .72, .37, 1.82];
@@ -25,8 +26,8 @@ export function createView(canvas, params) {
   const near = new T.Scene();
   near.add(...fish.map(b => b.root));
   renderer.autoClear = false;
-  const school = fry(), light = reflection();
-  scene.add(sea.mesh, school.group, light.group);
+  const school = fry(), light = reflection(), mist = spray();
+  scene.add(sea.mesh, school.group, light.group, mist.points);
   let x, y;
   function size() {
     renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
@@ -38,13 +39,15 @@ export function createView(canvas, params) {
     reset(s) {
       x = s.players[0].x; y = s.players[0].y;
       sea.reset(s);
+      mist.reset(s);
       fish.forEach((b, i) => b.reset(s.players[i]));
     },
     tick(s) {
       x += (s.players[0].x - x) * .065; y += (s.players[0].y - y) * .065;
       fish.forEach((b, i) => b.tick(s.players[i], s.tick));
+      mist.tick(s);
     },
-    draw(s, time) {
+    draw(s, time, after = 0) {
       const f = s.players[0];
       const aspect = canvas.clientWidth / canvas.clientHeight || 1;
       lens(camera, kind, x, y, aspect);
@@ -52,6 +55,7 @@ export function createView(canvas, params) {
       fish.forEach((b, i) => b.draw(s.players[i], s.tick, time, camera, aspect));
       const aim = shadow(s);
       school.draw(s, time, aim.pass);
+      mist.draw(s, canvas.height, after);
       light.draw(f, aim, time, renderer.getPixelRatio());
       renderer.clear();
       renderer.render(scene, camera);
