@@ -408,6 +408,9 @@ test("a small world whose first picture failed is drawn whole when somebody fall
   const renderer = {extensions: {has: () => true}, getRenderTarget: () => to, setRenderTarget(t) { to = t }, clear() {}, render() { if (to !== inside.target) return; if (!failed) { failed = true; throw Error("the card said no") } seen.push([to.scissorTest, ...to.scissor.toArray()].join()) }}
   const inside = createInside({renderer, post: {scene: {width: 372, height: 678}, fit(f) { f(372, 678) }}, camera: new THREE.PerspectiveCamera(50, 372 / 678, .05, 220), water: createWater(), quality: {name: "phone", detail: .55}}, 8.4)
   assert.throws(() => inside.warm(11), /said no/); assert.equal(to, home, "the next picture goes where it belongs")
+  const cells = inside.scene.children[0].material.uniforms.uCells.value, prepared = cells.version
+  inside.begin(11, 1); assert.equal(cells.version, prepared, "the first fall uses the same cells")
+  inside.begin(11, 2); assert.equal(cells.version, prepared + 1, "another fall has its own cells")
   inside.warm(11); for (let i = 0; i < 5; i++) inside.draw(4 + i / 60, i / 60); assert.deepEqual([...new Set(seen)], [`false,0,0,${inside.target.width},${inside.target.height}`]); inside.dispose()
 })
 test("a failed draw retries the same piece of the phone's distance", async () => {

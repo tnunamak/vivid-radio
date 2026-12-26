@@ -87,33 +87,40 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
     {dark: [.004, .010, .026], mid: [.050, .110, .250], lit: [1.70, 1.30, .92], lamp: [2.1, .90, .35]}, // blue shade, cream tops
   ]
 
-  let warm = false, trunksReady = false
+  let warm = false, trunksReady = false, readySeed, readyDive
+  const lensPath = k => Array.from({length: 60}, (_, i) => { const Z = LAYERS[k] + i * .06; return path(Z, V()).multiplyScalar(STAND * SIZE[k] * Math.exp(LAYERS[k] - Z)) })
+  const tissuePath = lensPath(0).map(at => ({at, pad: .12 * at.length()})), forestPath = lensPath(1)
   return {
     target, ember, scene, eye, passes: [divide?.mesh.material, trunksBase?.mesh.material, ...places.map(p => p.scout?.material)],
     window(r, g, b) { all.uWin.value.set(r, g, b) },
     begin(seed, n) {
+      if (seed === readySeed && n === readyDive) return
       let s = (seed * 7919 + n * 104729) >>> 0; const random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
       all.uSeed.value = random() * 40; const pick = [RED, COLD, SKY].map(list => list[Math.floor(random() * list.length)])
       places.forEach(({own}, k) => { const c = pick[k]; own.uDark.value.set(...c.dark); own.uMid.value.set(...c.mid); own.uLit.value.set(...c.lit); own.uLamp.value.set(...c.lamp); own.uOuter.value.set(...(k ? pick[k - 1] : c).lit); glow.uGrit.value[k].set(...c.lit) })
       places[0].own.uNextC.value.set(...pick[0].lamp); places[1].own.uNextC.value.set(...pick[1].lamp).multiplyScalar(1.5); ember.setRGB(...pick[0].lit)
       // The way through each place stays clear: what would stand on the eye's own path is left out.
-      const eyes = k => Array.from({length: 60}, (_, i) => { const Z = LAYERS[k] + i * .06; return path(Z, V()).multiplyScalar(STAND * SIZE[k] * Math.exp(LAYERS[k] - Z)) }), a = eyes(0), b = eyes(1)
+      const cellData = cells.image.data, trunkData = trunks.image.data
       for (let z = -8; z < 8; z++) for (let y = -8; y < 8; y++) for (let x = -8; x < 8; x++) {
-        const j = [random() * .5 - .25, random() * .5 - .25, random() * .5 - .25], r = .86 + .36 * random(); tmp.set(x + j[0], y + j[1], z + j[2]).multiplyScalar(TILE)
-        const far = tmp.length(), clear = far > 1.9 && far < SIZE[0] - r - .5 && a.every(e => tmp.distanceTo(e) > r + .42 + .12 * e.length())
-        cells.image.data.set([...j, clear ? r : 0], (((z + 16) % 16) * 256 + ((y + 16) % 16) * 16 + (x + 16) % 16) * 4)
+        const jx = random() * .5 - .25, jy = random() * .5 - .25, jz = random() * .5 - .25, r = .86 + .36 * random()
+        tmp.set(x + jx, y + jy, z + jz).multiplyScalar(TILE)
+        const far = tmp.length(), clear = far > 1.9 && far < SIZE[0] - r - .5 && tissuePath.every(e => tmp.distanceTo(e.at) > r + .42 + e.pad)
+        const i = (((z + 16) % 16) * 256 + ((y + 16) % 16) * 16 + (x + 16) % 16) * 4
+        cellData[i] = jx; cellData[i + 1] = jy; cellData[i + 2] = jz; cellData[i + 3] = clear ? r : 0
       }
       for (let z = -16; z < 16; z++) for (let x = -16; x < 16; x++) {
-        const j = [random() * .5 - .25, random() * .5 - .25], r = .75 + 1.0 * random() * random() + .2, top = 3 + 13 * random(), X = (x + j[0]) * WOOD, Y = (z + j[1]) * WOOD
-        const clear = Math.hypot(X, Y) > 5.2 && b.every(e => e.y > top + 3 || Math.hypot(X - e.x, Y - e.z) > r * 2 + 1.9)
-        trunks.image.data.set([...j, clear ? r : 0, top], (((z + 32) % 32) * 32 + (x + 32) % 32) * 4)
+        const jx = random() * .5 - .25, jz = random() * .5 - .25, r = .75 + 1.0 * random() * random() + .2, top = 3 + 13 * random(), X = (x + jx) * WOOD, Y = (z + jz) * WOOD
+        const clear = Math.hypot(X, Y) > 5.2 && forestPath.every(e => e.y > top + 3 || Math.hypot(X - e.x, Y - e.z) > r * 2 + 1.9)
+        const i = (((z + 32) % 32) * 32 + (x + 32) % 32) * 4
+        trunkData[i] = jx; trunkData[i + 1] = jz; trunkData[i + 2] = clear ? r : 0; trunkData[i + 3] = top
       }
       cells.needsUpdate = trunks.needsUpdate = true
       trunksReady = false
       for (let i = 0; i < GRIT; i++) { const c = 1 - 2 * random(), h = random() * 6.283, q = Math.sqrt(1 - c * c); gp.set([Math.cos(h) * q, Math.sin(h) * q, random()], i * 3); gs.set([c, random()], i * 2) }
       gg.attributes.position.needsUpdate = gg.attributes.more.needsUpdate = true
+      readySeed = seed; readyDive = n
     },
-    // Builds the three programs before the first song is a second old, so that nothing stalls when the fall begins.
+    // Prepare the places for the first fall after the sea has finished opening.
     warm(seed) { if (warm) return; warm = true; this.begin(seed, 1); target.scissorTest = true; target.scissor.set(0, 0, 4, 4)
       try { for (const Z of [2.4, 5.2]) this.draw(Z, 0) } finally { target.scissorTest = false; target.scissor.set(0, 0, target.width, target.height) } }, // tried once: if the card refuses, the fall itself builds them
     // turned: how far the listener has turned the camera since it was set, so that looking round works in here too. Gives back where the middle is seen.
