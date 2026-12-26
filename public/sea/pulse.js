@@ -91,6 +91,10 @@ export function create(ctx) {
   let age = -1, power = 0, mine = -1                          // the wave of waking
   const pulse = water.pulse = {mass: 0, sway: 0, heave: 0, rate: 1, lag: 0, sing: 0, spark: 0, breath: 0, fold: 0, toRelease: 9, count: 0, late: r => Math.max(0, r - FREE) / REACH,
     at(late, out = {}) { const i = ((u.uSongHead.value - Math.round(clamp(late, 0, 8) * 60)) % LONG + LONG) % LONG * 8; out.mass = past[i]; out.sing = past[i + 1]; out.breath = past[i + 2]; out.fold = past[i + 3]; out.spark = past[i + 4]; out.sway = past[i + 6]; out.heave = past[i + 7]; return out },
+    // The most carried() can move any point between near and far metres from the lead, for whoever leaves out what no lens can see.
+    reach(near, far) { if (far <= 4 || u.uCarry.value <= 0) return 0; const first = Math.floor(clamp(pulse.late(near), .04, 8) * 60) - 1, last = Math.min(LONG - 1, Math.ceil(clamp(pulse.late(far), .04, 8) * 60) + 1); let lift = 0, rock = 0, draw = 0
+      for (let k = first; k <= last; k++) { const i = ((u.uSongHead.value - k) % LONG + LONG) % LONG * 8; lift = Math.max(lift, Math.abs(past[i])); rock = Math.max(rock, Math.abs(past[i + 6]), Math.abs(past[i + 7])); draw = Math.max(draw, Math.abs(past[i + 2])) }
+      return (Math.min(far * .085, 7) * lift * u.uBuoy.value + Math.min(far * .017, 1.7) * Math.sqrt(3) * rock + Math.min(far, 60) * Math.hypot(.045, .05) * draw) * u.uCarry.value * 1.002 }, // half floats round
     get carry() { return u.uCarry.value }, set carry(x) { u.uCarry.value = x }}
   return {
     step(frame) {

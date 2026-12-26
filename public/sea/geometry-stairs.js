@@ -150,9 +150,11 @@ void main(){
     view.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(ask))
     localEye.copy(eye).applyMatrix4(inverse)
   }
+  // The low notes lift and rock the drawn stone after bend() (pulse.js). They leave the light's own view alone.
   const inside = (g, t, light = false) => {
     const {turns, du} = bounds.get(g) ?? measure(g), group = floor(t / GROUP), k = (group + .5) * GROUP / COUNT
     const base = 1 - own.uTrue.value.x * (k - .5) + own.uTrue.value.y * own.uBroke.value[group], slope = own.uTrue.value.x * .6
+    let song = 0; if (!light && water.pulse) { const {center, radius} = seat(t), r = center.distanceTo(water.uniforms.uHeroPos.value); song = water.pulse.reach(max(0, r - radius), r + radius) }
     // The caster clamps to the near plane (last in Three), even from behind the light.
     planes: for (let i = 0; i < (light ? 5 : 6); i++) {
       const plane = view.planes[i], d = plane.distanceToPoint(localEye), y = abs(plane.normal.y), horizontal = sqrt(max(0, 1 - y * y))
@@ -161,7 +163,7 @@ void main(){
         // more visible endpoint of its range, including the torn ends of this turn.
         const reach = plane.distanceToPoint(b.c) + horizontal * b.across + y * b.up - d
         const K = base - slope * (b.u - k)
-        if (d + K * reach + slope * du * .5 * abs(reach) >= -.02) continue planes
+        if (d + K * reach + slope * du * .5 * abs(reach) >= -.02 - song) continue planes
       }
       return false
     }

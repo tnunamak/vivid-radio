@@ -799,6 +799,31 @@ test("the low notes lift the worlds, but not into the lens and not for whoever a
   const line = lift(false).glsl.match(/up\*min\(r\*([.\d]+),([.\d]+)\)\*s\.x\*uBuoy\*lens/); assert.ok(line, "the lift follows the low notes and the distance to the lens")
   assert.ok(+line[1] >= .05 && +line[1] <= .1 && +line[2] <= 8, "seen, and never far from the place that flights are planned round"); assert.match(lift(false).glsl, /lens=smoothstep\(3\.,16\.,distance\(p,cameraPosition\)\)/)
 })
+test("whoever leaves out unseen stone can ask how far the song may move it", async () => {
+  const THREE = await import("three"), {create} = await alone("pulse.js")
+  const glsl = "float wakeAt(vec3 p){return 0.;}\nLit seaLit(vec3 N,vec3 V,vec3 p,float thin,float ao){return l;}\nvec3 seaDyed(Lit l,vec3 albedo){return albedo;}\n"
+  const value = x => ({value: x}), water = {glsl, heart: {count: 0, power: 1}, uniforms: {uHeart: value(0), uTime: value(0), uWave: value(new THREE.Vector4(0, 0, 0, -1)), uWaveFade: value(0)}}, part = create({THREE, water})
+  // Two numbers of the shader's law stand here again: change carried() and this says so.
+  assert.ok(water.glsl.includes("(up*min(r*.085,7.)*s.x*uBuoy*lens + way*min(r*.017,1.7)*sway + (cross(uSun,d)*.045-d*.05)*s.z*min(1.,60./r))*near*uCarry"))
+  const sun = new THREE.Vector3(.35, .9, .25).normalize(), d = new THREE.Vector3(), up = new THREE.Vector3(), way = new THREE.Vector3(), move = new THREE.Vector3(), row = {}
+  let most = 0, tightest = 0, seed = 7; const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
+  for (let n = 0; n < 1200; n++) {
+    if (n % 26 === 0) water.heart.count++
+    const gather = n % 400 > 260 && n % 400 < 390 ? ((n % 400 - 260) / 130) ** 1.6 : 0
+    part.step({n, t: n / 60, dt: 1 / 60, life: 1, music: {hitKick: n % 26 ? 0 : 1, hitSnare: 0, low: .9, pres: .5, intimacy: 0, after: 0, gather, release: 0, build: .5}})
+    for (let i = 0; i < 20; i++) {
+      d.set(random() - .5, random() - .5, random() - .5).normalize(); const r = 5 + 115 * random(), song = water.pulse.at(Math.max(.04, water.pulse.late(r)), row), slow = Math.min(1, Math.max(0, (r - 20) / 70))
+      up.set(.35 * (random() * 2 - 1), 1, .35 * (random() * 2 - 1)).normalize(); up.addScaledVector(d, -.8 * up.dot(d))
+      way.set(random() * 2 - 1, random() * 2 - 1, random() * 2 - 1); way.addScaledVector(d, -.7 * way.dot(d))
+      move.copy(up).multiplyScalar(Math.min(r * .085, 7) * song.mass).addScaledVector(way, Math.min(r * .017, 1.7) * (song.sway + (song.heave - song.sway) * slow))
+      move.addScaledVector(up.crossVectors(sun, d), r * .045 * song.breath * Math.min(1, 60 / r)).addScaledVector(d, -r * .05 * song.breath * Math.min(1, 60 / r))
+      const bound = water.pulse.reach(r - 3, r + 3), moved = move.length(); most = Math.max(most, moved); tightest = Math.max(tightest, moved / (bound || 1))
+      assert.ok(moved <= bound, `${moved} m at ${r} m, bound ${bound}`)
+    }
+  }
+  assert.ok(most > 4 && tightest > .6, `the song moved things ${most} m; the closest to its bound was ${tightest}`)
+  water.uniforms.uCarry.value = 0; assert.equal(water.pulse.reach(20, 40), 0); part.dispose()
+})
 test("no part takes a name that the shared shader words already use: its shader would not compile and the thing would be gone", () => {
   const taken = code => [...code.replace(/(^|\s)\/\/[^\n]*/g, "$1").matchAll(/uniform\s+(?:\w+p\s+)?\w+\s+([^;]+);/g)].flatMap(m => m[1].split(",").map(x => x.trim().replace(/\[.*/, "")))
   // water.glsl is made by the water, and the pulse and the light add to it. A browser compiles the whole; here the names are compared.

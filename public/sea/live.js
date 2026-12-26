@@ -141,7 +141,7 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
       if (now - since > 15000) { cut(); this.send() }
       else if (sizes.size >= 58) cut() // the station allows 60 rows, with room for both waiting fences
     },
-    send() { if (!told || quiet || !stoppable()) return; cut(); if (!events.length) return; 
+    send() { if (!told || quiet || !stoppable()) return; cut(); if (!events.length) return
       // A browser refuses to finish more than 64 KiB for a page that goes away. After a long welcome the oldest part leaves first, the rest with the next call.
       let many = 0, bytes = 200; while (many < events.length && (bytes += new TextEncoder().encode(JSON.stringify(events[many])).length + 1) <= 48000) many++
       const text = JSON.stringify({v: 1, visit, phone: visit, n: n++, events: events.splice(0, Math.max(1, many))}); try { post(text) } catch { /* the picture matters more */ } },
