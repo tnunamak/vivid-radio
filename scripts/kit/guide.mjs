@@ -12,7 +12,7 @@ export const guide = (example, others, held = {}, lock = "") => `AN INGREDIENT i
      FOLDER/ID-sea.jpg shows five moments of a phone's picture. A list tells for each second how much of the picture is really yours, where it is (0 0 is the middle, 1 the edge), what it hides and what it costs
   3  THE BAR: (a) it ends without a NO or a ?: 4 to 25 % of the picture for 6 s on end, the jellyfish hidden in 2 seconds at most, no more than 1.5 ms of the chip by sound readings
      (b) you looked at FOLDER/ID-sea.jpg and can say what it is without its name, quiet and loud look plainly different, and one wants to look longer. A number never outweighs the picture
-     Too small: size up, fewer in the company, nearer together. A phone's picture is tall and narrow. Too large or before the jellyfish: size down. Fine lines and dark skins vanish in the haze
+     Too small: size up, fewer in the company, nearer together. A phone's picture is tall and narrow: 20 m off it shows about 18 m of height and 10 m of width, and most stand 10 to 30 m off. Too large or before the jellyfish: size down. Fine lines and dark skins vanish in the haze
   4  only then:  git mv scripts/kit/held/ID.json public/kit/  , take its line out of scripts/kit/held.json, run  node scripts/kit.mjs --shelf  , then  node --test scripts/kit.test.mjs scripts/kit-guests.test.mjs
      From there listeners meet it, a new one about each evening. What does not reach the bar stays in held, with one line in scripts/kit/held.json that says what it needs
 
@@ -29,7 +29,7 @@ export const guide = (example, others, held = {}, lock = "") => `AN INGREDIENT i
             A skin has no w and no loud: it is painted once. Music lights it through answers.glow and answers.beat. Light in lines, edges and spots; .03 to .4 on the average is good
             SKINS: each part is one, or up to 4 if its skin uses k, r1, r2 or r3. At most ${MOST.tiles} in all. So many copies share four skins, painted for four of the k from first to last
   skin      {thin, lines}: one skin for all parts. A "material" is only this, for others to wear
-  company   {count to ${MOST.company}, seconds, face: way | out | in | same, lines}: x y z in metres for each i (0..n-1), size (a share, 1 if left out), roll (radians about the way it faces), late (0..1: when its loop begins; chance if left out. Give it from x or i and a wave runs through them all). Given: i n r1 r2 r3 w loud. Without it: one alone
+  company   {count to ${MOST.company}, seconds, face: way | out | in | same, lines}: x y z in metres for each i (0..n-1), size (a share, 1 if left out), roll (radians about the way it faces), late (0..1: when its loop begins; chance if left out. Give it from x or i and a wave runs through them all). Given: i n r1 r2 r3 w loud. Without it: one alone. y is up. The whole company is turned about the upright axis by chance, so it must look right from every side. All have the same form: they differ in size, colour row, late and place only
             face: way = along its own path | out, in = away from the middle, towards it | same = all alike. w is in both: one loop of body.seconds there, of company.seconds here
   answers   what it hears and how much: {open: [hears, 0..1], glow: [hears, 0..1], hurry: [hears, 0..1], swell: [hears, 0 to .3], beat: 0 to .8}. It can hear ${SOURCES.join(", ")}. open is what drives \`loud\` in your lines, hurry makes the loops run faster, swell makes all of it larger by that share, beat is how bright glow and spark flash with each beat
             loud: how full the song is | burst: a release and the seconds after | gather: the rise before one | low, air: bass, treble | voice: the tune | breath: each phrase | hush: silence | life: how lively the listener wants it
@@ -43,9 +43,9 @@ ${Object.entries(WORDS).map(([k, [a, b, price]]) => `  ${k.padEnd(7)} ${SAY[k] ?
 MAY BE LEFT OUT: company, answers.glow, hurry, swell and beat, meets, rare, and in a part copies (1), as ("sheet"), thin (.7)
 
 WHAT IS REFUSED: w that is not inside sin or cos times a whole number up to 4 (6 in company) | more than ${MOST.points} points or ${MOST.tiles} skins (one that uses k or r1 counts up to 4) |
-  a flat thing | a thing whose shape or company the music does not move (8 % of its size at least) | a blot of light | a copy: ${NEW} is the least distance from everything there is, and new paint does not count
+  a flat thing | a thing whose shape or company the music does not move (8 % of its size at least) | a blot of light | a copy: ${NEW} is the least distance from everything there is, and new paint does not count. It weighs the form quiet and loud, the outline from seven sides, how much it moves, and the company. If it says "again" for a thing that looks new, give it a company, another stance or another way of opening
 THERE ARE ALREADY: ${others.map(d => `${d.id} (${d.about.split(/[.:] /)[0]})`).join(" | ")}
-THE SKETCH shows one of them, in its first colours, five times: quiet, half, loud, loud from behind, loud and close. It shows no company, no movement and no answer to a beat. The pictures without --sketch do.
+THE SKETCH shows one of them, in its first colours, five times: quiet, half, loud, loud from behind, loud and close. It is fitted to its frame, so size is only seen in the film, and the shares named under "outline" are of that frame, not of a phone's picture. It shows no company, no movement and no answer to a beat. The pictures without --sketch do.
 ${Object.keys(held).length ? `THESE WAIT IN scripts/kit/held, and this is what each still needs. To mend one is as good as a new one:
 ${Object.entries(held).map(([id, needs]) => `  ${id}: ${needs}`).join("\n")}
 ` : ""}WHAT IS GOOD: one idea that can be said in a sentence and seen in a second. Something it does when the song opens that nobody expects. Nothing from an aquarium. Uncanny as in a dream, never horror: no staring eyes, no wounds. Few parts, each with a reason.

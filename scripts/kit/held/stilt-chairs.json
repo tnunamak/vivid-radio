@@ -4,7 +4,7 @@
  "name": "Chairs on growing legs",
  "kind": "creature",
  "about": "A procession of empty kitchen chairs walks through the air; when the song gets full their legs shoot out into long bending stilts.",
- "size": 1.7,
+ "size": 3.7,
  "colours": [
   [
    "#d9482b",
@@ -87,7 +87,7 @@
      "x = ex*.15*(1 + 1.2*loud*v) + .16*step1*v - .22*loud*knee",
      "z = ez*.15*(1 + 1.0*loud*v)",
      "y = sy - long*v + .10*max(0, step1)*v",
-     "r = .022 - .009*v + .016*bell((v - .5)*30) + .026*bell((v - 1)*30)"
+     "r = .042 - .016*v + .022*bell((v - .5)*30) + .040*bell((v - 1)*30)"
     ],
     "skin": [
      "foot = smooth(.9, .94, v)",
@@ -101,16 +101,16 @@
   ]
  },
  "company": {
-  "count": 28,
+  "count": 10,
   "seconds": 40,
   "face": "way",
   "lines": [
-   "s = i/n",
-   "a = s*tau + w",
-   "x = 9*cos(a)",
-   "z = 5*sin(a)",
-   "y = 1.6*sin(2*a) + .5*sin(3*w + i)",
-   "size = .7 + .5*r1",
+   "s = i/(n - 1)",
+   "a = s*tau*1.5 + w",
+   "x = 3.2*cos(a)",
+   "z = 3.2*sin(a)",
+   "y = mix(-4.5, 4.5, s) + .4*sin(3*w + i)",
+   "size = .85 + .3*r1",
    "late = fract(i*.13)"
   ]
  },
@@ -140,12 +140,8 @@
   "stay": 40
  },
  "meets": {
-  "skins": [
-   "any"
-  ],
-  "companies": [
-   "any"
-  ]
+  "skins": [],
+  "companies": []
  },
  "rare": "sometimes"
 }

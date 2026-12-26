@@ -3,8 +3,8 @@
  "id": "keyroad",
  "name": "A road of keys",
  "kind": "place",
- "about": "A long road of broad piano keys floats in nothing while a wave of pressed and lifted keys runs along it, and when the song opens the road rears up into a high bridge of stairs.",
- "size": 3.5,
+ "about": "A curved piano keyboard with nobody at it floats and plays itself, and when the song opens its twenty keys climb and wind into a steep spiral stair.",
+ "size": 7.2,
  "colours": [
   [
    "#fff4dc",
@@ -27,81 +27,85 @@
   "parts": [
    {
     "name": "ivory",
+    "copies": 12,
     "grid": [
      8,
      10
     ],
-    "thin": 0.0,
+    "thin": 0,
     "lines": [
-     "p = max(sin(w), 0)^2",
-     "up = max(-sin(w), 0)^2",
-     "lift = mix(.06, .30, loud)*(up - p)",
+     "s = k",
+     "q = s/11",
+     "th = (q - .5)*2.5",
+     "ph = q*tau*1.25 - 2.4",
      "a = u*tau + pi/4",
-     "end = if(v > .95, 0, 1)",
-     "t = min(v/.9, 1)",
-     "hw = 0.14",
-     "hh = mix(.055, .09, loud)",
-     "x = 0 + clamp(cos(a)*1.42, -1, 1)*hw*end",
-     "z = mix(-0.5, 0.5, t)",
-     "y = 0 + clamp(sin(a)*1.42, -1, 1)*hh*end + lift*(z + .5) + loud*.16*max(z - .2, 0)/.3"
+     "end = if(v > .95, 0, 1)*if(v < .05, 0, 1)",
+     "t = clamp((v - .1)/.8)",
+     "d = (t - .5)*0.46 + 0",
+     "cx = clamp(cos(a)*1.42, -1, 1)*end*mix(.056, .104, loud)",
+     "h = clamp(sin(a)*1.42, -1, 1)*end*0.036 + 0 - .07*max(sin(w - q*7), 0)^4*t",
+     "rq = .60 + d",
+     "xq = rq*sin(th) + cx*cos(th)",
+     "zq = .46 - rq*cos(th) + cx*sin(th)",
+     "rl = .31 + d",
+     "xl = rl*sin(ph) + cx*cos(ph)",
+     "zl = rl*cos(ph) - cx*sin(ph)",
+     "x = mix(xq, xl, loud)",
+     "y = mix(h*.8 - zq*.65, h + mix(-.75, .75, q), loud)",
+     "z = mix(zq*.8 + h*.65, zl, loud)"
     ],
     "skin": [
      "top = step(u,.25)",
-     "front = smooth(.86,.92,v)",
-     "rim = top*max(smooth(.09,.125,abs(u-.125)), front*smooth(.99,.9,v))",
+     "front = 1 - smooth(.1,.22,v)",
+     "rim = top*max(smooth(.075,.118,abs(u-.125)), front)",
      "under = 1 - top",
-     "body = 1.0 - .4*under - .3*front",
-     "hot = .9*front + .6*rim + .35*under",
-     "gem = .2*rim",
-     "glow = .45*rim + .4*front",
-     "wait = v*.3",
+     "body = 1.0 - .45*under - .3*front",
+     "hot = .9*front + .5*rim + .4*under",
+     "gem = .25*rim",
+     "glow = .4*rim + .35*front",
+     "wait = v*.5",
      "shine = .2"
     ]
    },
    {
     "name": "ebony",
+    "copies": 8,
     "grid": [
      8,
      10
     ],
-    "thin": 0.0,
+    "thin": 0,
     "lines": [
-     "p = max(sin(w), 0)^2",
-     "up = max(-sin(w), 0)^2",
-     "lift = mix(.06, .30, loud)*(up - p)",
+     "s = k + if(k > 1.5, 1, 0) + if(k > 4.5, 1, 0) + if(k > 6.5, 1, 0) + .5",
+     "q = s/11",
+     "th = (q - .5)*2.5",
+     "ph = q*tau*1.25 - 2.4",
      "a = u*tau + pi/4",
-     "end = if(v > .95, 0, 1)",
-     "t = min(v/.9, 1)",
-     "hw = 0.065",
-     "hh = mix(.055, .09, loud)",
-     "x = 0.17 + clamp(cos(a)*1.42, -1, 1)*hw*end",
-     "z = mix(-0.5, 0.06, t)",
-     "y = 0.13 + clamp(sin(a)*1.42, -1, 1)*hh*end + lift*(z + .5) + loud*.16*max(z - .2, 0)/.3"
+     "end = if(v > .95, 0, 1)*if(v < .05, 0, 1)",
+     "t = clamp((v - .1)/.8)",
+     "d = (t - .5)*0.27 + 0.095",
+     "cx = clamp(cos(a)*1.42, -1, 1)*end*mix(.031, .052, loud)",
+     "h = clamp(sin(a)*1.42, -1, 1)*end*0.034 + 0.095 - .07*max(sin(w - q*7), 0)^4*t",
+     "rq = .60 + d",
+     "xq = rq*sin(th) + cx*cos(th)",
+     "zq = .46 - rq*cos(th) + cx*sin(th)",
+     "rl = .31 + d",
+     "xl = rl*sin(ph) + cx*cos(ph)",
+     "zl = rl*cos(ph) - cx*sin(ph)",
+     "x = mix(xq, xl, loud)",
+     "y = mix(h*.8 - zq*.65, h + mix(-.75, .75, q), loud)",
+     "z = mix(zq*.8 + h*.65, zl, loud)"
     ],
     "skin": [
      "top = step(u,.25)",
-     "rim = max(top*smooth(.075,.12,abs(u-.125)), smooth(.84,.92,v))",
-     "body = .05",
+     "rim = max(top*smooth(.07,.115,abs(u-.125)), 1 - smooth(.1,.2,v))",
+     "body = .03",
      "gem = .95*rim",
      "spark = 1.2*rim",
-     "hot = .04",
+     "hot = .02",
      "shine = .5"
     ]
    }
-  ]
- },
- "company": {
-  "count": 41,
-  "seconds": 40,
-  "face": "same",
-  "lines": [
-   "s = i/(n - 1)",
-   "c = s - .5",
-   "x = c*mix(52, 40, loud)",
-   "y = mix(2*sin(s*tau + w), 21*sin(pi*s)^1.4 - 10, loud)",
-   "z = mix(7.0, 5.0, loud)*sin(s*tau + .3*sin(w))",
-   "roll = mix(.55, .75, loud)",
-   "late = fract(s*3)"
   ]
  },
  "answers": {
@@ -130,12 +134,8 @@
   "stay": 40
  },
  "meets": {
-  "skins": [
-   "any"
-  ],
-  "companies": [
-   "any"
-  ]
+  "skins": [],
+  "companies": []
  },
  "rare": "sometimes"
 }
