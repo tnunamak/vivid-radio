@@ -1,5 +1,6 @@
 // Looks at the game on the page and tells the recorder what is going on, in the words the lab's
 // own desk uses. It never touches the game. `page` is what a game page offers as `playing`.
+import { consentOf } from "../kit/consent.mjs";
 import { H } from "../kit/run.mjs";
 import { GAMES, look } from "./games.mjs";
 
@@ -8,22 +9,39 @@ function openSession(id, page) {
   return { seed: s.seed, height: H, tune: tune(page), get s() { return look(s); }, get log() { if (!own) return log; for (; at < log.length; at++) { const row = own(log[at]); if (row) mine.push(row); } return mine; } };
 }
 
-export function createDesk({ keep, recorder }) {
-  let held = null, waiting = null;
-  const plays = id => keep.get("plays:" + id) ?? 0;
+// The desk is there before the recorder, which joins it when it has loaded.
+export function createDesk({ keep, recorder = null }) {
+  const consent = consentOf(keep), plays = name => keep.get(name) ?? 0;
+  let early = [], held = null, waiting = null, begun = false, permit = null, stamp = consent.stamp();
   const desk = {
-    game: null, match: null, turn: null, screen: "title",
-    do: name => name === "games" ? Object.keys(GAMES).map(id => ({ id, plays: plays(id) })) : null,
-    // Somebody came to this game, perhaps out of the middle of another.
-    open(id) { see(0); held = waiting = desk.match = null; desk.game = { id }; desk.screen = "title"; recorder?.see(desk, "open", { game: id }); },
-    // Every picture. A match begins with the first touch, and a new state on the page is a new match.
+    game: null, match: null, permit: null, turn: null, screen: "title",
+    do: name => name === "games" ? Object.keys(GAMES).map(id => ({ id, told: { plays: plays("plays:" + id) } })) : null,
+    // Somebody came to this game, perhaps out of the middle of another, which `page` still shows.
+    open(id, page) { desk.look(page); held = waiting = desk.match = null; desk.game = { id }; desk.screen = "title"; tell("open", { game: id }); },
+    // Every picture, every touch and every switch. ms is how long since the picture before.
+    // A match begins with the first touch, and a new state on the page is a new match.
     look(page, ms) {
-      see(ms); if (!page?.s) return;
-      if (page.s !== held) { held = page.s; waiting = openSession(desk.game.id, page); if (desk.match) { desk.match = null; if (desk.screen === "play") { desk.screen = "title"; recorder?.see(desk, "start"); } } }
-      if (waiting?.log.length) { desk.match = waiting; waiting = null; desk.screen = "play"; keep.set("plays:" + desk.game.id, plays(desk.game.id) + 1); recorder?.see(desk, "start"); }
+      ends(ms); const before = stamp; stamp = consent.stamp(); if (!page?.s) return;
+      if (page.s !== held) {
+        begin(before); ends(); // The one before may have been touched since anybody looked.
+        held = page.s; waiting = openSession(desk.game.id, page); begun = false;
+        if (desk.match) { desk.match = null; if (desk.screen === "play") { desk.screen = "title"; if (consent.good(desk.permit)) tell("start"); } }
+      }
+      begin(before);
     },
+    // Hears first what it missed while it was loading, as far as that may still be told.
+    join(it) { const missed = early ?? []; early = null; recorder = it; if (it) for (const { was, name, more } of missed) if (consent.good(was.stamp)) { it.see(was, name, more); it.frame(was); } },
   };
+  // A match has the stamp of the last look at which nothing had happened in it. If recording was
+  // switched since, that stamp is old, and nobody has to know which of the two came first.
+  function begin(before) {
+    if (!waiting) return; const { log, s } = waiting;
+    if (!begun) { permit = before; begun = log.length > 0 || s.tick > 0; } // Puff goes by itself.
+    if (!log.length) return;
+    desk.match = waiting; desk.permit = permit; waiting = null; desk.screen = "play"; const count = (consent.good(permit) ? "plays:" : "apart:plays:") + desk.game.id; keep.set(count, plays(count) + 1); if (consent.good(permit)) tell("start");
+  }
   // The end is seen before anything newer, or a finished match would be told as one walked away from.
-  function see(ms) { recorder?.frame(desk, ms); if (desk.match?.s.over) desk.screen = "over"; }
+  function ends(ms) { recorder?.frame(desk, ms); if (desk.match?.s.over) desk.screen = "over"; }
+  function tell(name, more) { if (recorder) recorder.see(desk, name, more); else early?.push({ was: { ...desk, stamp: consent.stamp() }, name, more }); }
   return desk;
 }

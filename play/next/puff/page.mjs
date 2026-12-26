@@ -1,7 +1,7 @@
 // The page: a thumb or a mouse against the house, by the real rules. Restart: the button or R.
 // Open with ?seed=7 for one draw, ?quiet for no sound, ?calm for no shake.
 import { STEP, TAU, clamp } from "../../kit/run.mjs";
-import { big as words, disc, glow, ring, text } from "../../kit/ink.mjs";
+import { big as words, disc, glow, ring, rounded, text } from "../../kit/ink.mjs";
 import { createSound } from "../../kit/sound.mjs";
 import { createJuice } from "../../kit/juice.mjs";
 import { noise } from "../../kit/room.mjs";
@@ -10,7 +10,7 @@ import { LEVELS, createHouse } from "./house.mjs";
 import { SKIN, createLook, drawFish, moveLook } from "./fish.mjs";
 const W = 400, H = 760, ask = new URLSearchParams(location.search);
 const canvas = document.querySelector("canvas"), g = canvas.getContext("2d");
-let rested = 0, pace = 0;
+let rested = 0, pace = 0, waiting = null;
 let s, level, house, log, news, mine, looks, wakes, blots, bubbles, ghosts, scale = 1, left = 0, top = 0, dpr = 1, t = 0, hold = 0, ended = 0, thread, notch, path, lastMuch, seen, swing;
 // What a person has already done, so a hint goes away once it has worked.
 const did = { throw: 0, brake: 0, guard: 0 };
@@ -37,12 +37,11 @@ function restart() {
 }
 const lookOf = f => { let l = looks.get(f.id); if (!l) looks.set(f.id, l = createLook(f)); return l; };
 // The fish that waits to be thrown is only a picture until it is let go.
-let waiting = null;
 function waitingFish() {
   if (s.phase !== "aim") return waiting = null; const at = spot(s), id = s.throws; if (waiting?.id !== id || waiting.side !== s.turn) { waiting = { ...at, vx: 0, vy: 0, id, side: s.turn, breath: true }; looks.set(id, createLook(waiting)); looks.get(id).born = 0; } return waiting;
 }
 
-const at = e => ({ x: (e.clientX - left) / scale, y: (e.clientY - top) / scale }), send = (type, e) => news.push({ type, ...at(e) });
+const at = e => ({ x: (e.clientX - left) / scale, y: (e.clientY - top) / scale }), send = (type, e) => { const did = { type, ...at(e) }; news.push(did); note(log, s.tick, 0, did); }; // Written down at once, for the page around this one.
 canvas.addEventListener("pointerdown", e => { wake(); juice.touch = e.pointerType === "touch"; if (s.phase === "over") { if (performance.now() - ended > 450) restart(); return; } if (mine !== null) return; mine = e.pointerId; canvas.setPointerCapture(mine); send("down", e); });
 canvas.addEventListener("pointermove", e => { if (e.pointerId === mine) send("move", e); });
 canvas.addEventListener("pointerup", e => { if (e.pointerId === mine) { mine = null; send("up", e); } });
@@ -75,7 +74,7 @@ function heard(e) {
 }
 
 function run(dt) {
-  const hands = [news, house(s)]; news = []; for (const side of [0, 1]) for (const e of hands[side]) note(log, s.tick, side, e);
+  const hands = [news, house(s)]; news = []; for (const e of hands[1]) note(log, s.tick, 1, e);
   seen.fish = s.fish; if (s.tick === 0) seen.laid = t; step(s, hands); for (const e of s.events) heard(e);
   const w = waitingFish(); let fast = 0;
   for (const f of s.fish) { const l = lookOf(f), v = Math.hypot(f.vx, f.vy); fast = Math.max(fast, v); moveLook(l, f, dt, 0, t); if (v > 170 && Math.random() < v / 2600) bubble(f.x - Math.cos(l.a) * 22, f.y - Math.sin(l.a) * 22, (Math.random() - .5) * 26, (Math.random() - .5) * 26, 1 + Math.random() * 2.4, .7); }
@@ -87,12 +86,12 @@ function run(dt) {
 function water() {
   const c = document.createElement("canvas"), k = scale * dpr; c.width = canvas.width; c.height = canvas.height; const p = c.getContext("2d"), r = noise(77), u = () => (r() + 1) / 2; p.fillStyle = "#17343c"; p.fillRect(0, 0, c.width, c.height); p.setTransform(k, 0, 0, k, left * dpr, top * dpr);
   for (let i = 0; i < 150; i++) { const x = u() * 520 - 60, y = u() * 900 - 70, q = 14 + u() * 34; p.beginPath(); p.ellipse(x, y, q, q * (.6 + u() * .35), u() * 3, 0, TAU); p.fillStyle = ["#1d4049", "#214953", "#19383f", "#2a525a"][i % 4]; p.fill(); }
-  p.save(); p.beginPath(); p.roundRect(N.LEFT - 5, N.TOP - 5, N.RIGHT - N.LEFT + 10, N.BOTTOM - N.TOP + 10, 24); p.fillStyle = "#0d262d"; p.fill(); p.restore();
-  p.beginPath(); p.roundRect(N.LEFT, N.TOP, N.RIGHT - N.LEFT, N.BOTTOM - N.TOP, 20); p.clip(); const f = p.createLinearGradient(0, N.TOP, 0, N.BOTTOM); f.addColorStop(0, "#2c8f95"); f.addColorStop(.55, "#4fb3a9"); f.addColorStop(1, "#8accb0"); p.fillStyle = f; p.fillRect(0, 0, W, H);
+  p.save(); p.beginPath(); rounded(p, N.LEFT - 5, N.TOP - 5, N.RIGHT - N.LEFT + 10, N.BOTTOM - N.TOP + 10, 24); p.fillStyle = "#0d262d"; p.fill(); p.restore();
+  p.beginPath(); rounded(p, N.LEFT, N.TOP, N.RIGHT - N.LEFT, N.BOTTOM - N.TOP, 20); p.clip(); const f = p.createLinearGradient(0, N.TOP, 0, N.BOTTOM); f.addColorStop(0, "#2c8f95"); f.addColorStop(.55, "#4fb3a9"); f.addColorStop(1, "#8accb0"); p.fillStyle = f; p.fillRect(0, 0, W, H);
   for (let i = 0; i < 240; i++) { const x = u() * W, y = N.TOP + u() * (N.BOTTOM - N.TOP), q = 1 + u() * 3.4; p.globalAlpha = .1 + u() * .14; disc(p, x, y, q, i % 3 ? "#e9f3cf" : "#1c5f66"); }
   // Light through the surface, in soft rounded nets, and a darker middle for depth.
   p.filter = "blur(" + 1.6 * k + "px)"; p.globalAlpha = .13; p.strokeStyle = "#f4ffe9"; p.lineWidth = 3; for (let i = 0; i < 74; i++) { const x = u() * W, y = N.TOP + u() * (N.BOTTOM - N.TOP), q = 16 + u() * 26; p.beginPath(); p.ellipse(x, y, q, q * (.5 + u() * .4), u() * 3, 0, TAU); p.stroke(); } p.filter = "none";
-  p.globalAlpha = .35; p.strokeStyle = "#0d3b42"; p.lineWidth = 10; p.beginPath(); p.roundRect(N.LEFT - 2, N.TOP - 2, N.RIGHT - N.LEFT + 4, N.BOTTOM - N.TOP + 4, 22); p.stroke(); return c;
+  p.globalAlpha = .35; p.strokeStyle = "#0d3b42"; p.lineWidth = 10; p.beginPath(); rounded(p, N.LEFT - 2, N.TOP - 2, N.RIGHT - N.LEFT + 4, N.BOTTOM - N.TOP + 4, 22); p.stroke(); return c;
 }
 const dashed = (pts, color, w, dash, a) => { if (pts.length < 2) return; g.save(); g.globalAlpha = a; g.beginPath(); g.moveTo(pts[0].x, pts[0].y); for (const p of pts) g.lineTo(p.x, p.y); g.strokeStyle = color; g.lineWidth = w; g.lineCap = g.lineJoin = "round"; g.setLineDash(dash); g.stroke(); g.restore(); };
 function drawPearl(p, k) {
@@ -229,9 +228,10 @@ function lean() {
 }
 let before = 0, owed = 0;
 function frame(now) {
+  requestAnimationFrame(frame); // First, so that one bad picture is only one.
   let dt = Math.min((now - before) / 1000, 1 / 12); before = now; t += dt; pace = dt; if (hold > 0) { hold -= dt; if (hiss) hiss.out.gain.setTargetAtTime(0, ac.currentTime, .004); for (const l of looks.values()) if (l.hold > 0) l.big = Math.min(1, l.big + dt * 22); } else { owed = Math.min(owed + dt * lean(), 1 / 12); while (owed >= STEP) { owed -= STEP; run(STEP); if (hold > 0) { owed = 0; break; } } }
   for (const b of bubbles) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; const d = Math.exp(-4 * dt); b.vx *= d; b.vy *= d; } bubbles = bubbles.filter(b => b.t < b.life); for (const b of blots) b.t += dt; for (const o of ghosts) o.t += dt; ghosts = ghosts.filter(o => o.t < .3);
-  juice.step(dt); draw(); requestAnimationFrame(frame);
+  juice.step(dt); draw();
 }
 size(); restart(); requestAnimationFrame(now => { before = now; frame(now); });
 // For whoever looks at the page from outside: the match as it stands, and its log.

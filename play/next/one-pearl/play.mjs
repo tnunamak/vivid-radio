@@ -1,4 +1,5 @@
 import { STEP, TAU, dist, tenth } from "../../kit/run.mjs";
+import { rounded } from "../../kit/ink.mjs";
 import { createSound } from "../../kit/sound.mjs";
 import { K, start, step, launch, tight } from "./rules.mjs";
 
@@ -28,7 +29,12 @@ audio.onclick = () => { muted = !muted; sound.on(!muted); audio.textContent = mu
 function send(e, key) {
   const rect = canvas.getBoundingClientRect();
   const x = tenth((e.clientX-rect.left)*400/rect.width), y = tenth((e.clientY-rect.top)*760/rect.height);
+  take(key,x,y);
+}
+// Written down at once and not when a tick takes it, or the page around this one hears of it too late.
+function take(key,x,y) {
   queued.push([key,x,y]);
+  if (!s.over) log.push([s.tick,key,x,y]);
 }
 canvas.onpointerdown = e => {
   if (pointer !== null || e.button !== 0) return;
@@ -46,7 +52,7 @@ function release(e) {
 canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = release;
 document.onvisibilitychange = () => {
   last = undefined;
-  if (document.hidden && pointer !== null) { queued.push(["c",0,0]); pointer = null; }
+  if (document.hidden && pointer !== null) { take("c",0,0); pointer = null; }
 };
 
 // A local tape for replay or filming. No requests leave the page.
@@ -55,26 +61,12 @@ window.onePearl = {
   record: () => ({ seed:s.seed, mode:s.mode, ticks:s.tick, log:log.slice() }),
   replay: reset,
 };
-// A local recording dropped onto the pool plays once and holds the last
-// picture for inspection. The next press starts a live bout.
-canvas.ondragover = e => e.preventDefault();
-canvas.ondrop = async e => {
-  e.preventDefault();
-  const file = e.dataTransfer.files[0];
-  if (!file || !file.name.endsWith(".json")) return;
-  sound.ready();
-  try {
-    const tape = JSON.parse(await file.text());
-    if (Number.isInteger(tape.seed) && Number.isInteger(tape.ticks) &&
-        ["rival","solo"].includes(tape.mode) && Array.isArray(tape.log) &&
-        tape.log.every(row => Array.isArray(row) && Number.isInteger(row[0]) &&
-          ["d","m","u","c"].includes(row[1]) && Number.isFinite(row[2]) && Number.isFinite(row[3]))) reset(tape);
-  } catch { /* Ignore unrelated files. */ }
-};
+// A file let go over the pool must not take the place of the page.
+canvas.ondragover = canvas.ondrop = e => e.preventDefault();
 function tick() {
   while (film ? film.log[log.length]?.[0] <= s.tick : queued.length) {
     const [key,x,y] = film ? film.log[log.length].slice(1) : queued.shift();
-    log.push([s.tick,key,x,y]);
+    if (film) log.push([s.tick,key,x,y]);
     finger = { down: key === "d" || key === "m", cancel: key === "c", x, y };
     if (key === "d") swipe.length = 0;
     if (key !== "m") break;
@@ -137,7 +129,7 @@ function pool() {
   const water = g.createRadialGradient(x-30,y-65,0,x,y,r+straight);
   water.addColorStop(0,"#134565"); water.addColorStop(.83,"#0c304d"); water.addColorStop(1,"#09243f");
   const rim = (radius,color,width,fill) => {
-    g.beginPath(); g.roundRect(x-radius,y-straight-radius,2*radius,2*(straight+radius),radius);
+    g.beginPath(); rounded(g,x-radius,y-straight-radius,2*radius,2*(straight+radius),radius);
     if (fill) { g.fillStyle=fill; g.fill(); }
     g.strokeStyle=color; g.lineWidth=width; g.stroke();
   };
@@ -325,6 +317,7 @@ function pad() {
   }
 }
 function frame(now) {
+  requestAnimationFrame(frame); // First, so that one bad picture is only one.
   const dt = Math.min(1/12,(now-(last??now))/1000); last=now;
   if (running && !s.over && (!film || s.tick<film.ticks)) {
     owed += dt;
@@ -333,7 +326,7 @@ function frame(now) {
   if (s.over) finishAge += dt/STEP;
   pool(); score();
   s.players.forEach(wake); pearl(); silk(); s.players.forEach(dragon); tucked();
-  effects(); pad(); requestAnimationFrame(frame);
+  effects(); pad();
 }
 requestAnimationFrame(frame);
 // For the page around this one, which records the match: ../desk.mjs.

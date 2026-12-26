@@ -10,7 +10,7 @@ export function createShafts({THREE, renderer, camera, water, post, quality, asi
   post.fit((W, H) => { w = W >> 1; h = H >> 1; size.set(w, h); full?.setSize(W, H); half.setSize(w, h); soft.setSize(w, h) })
   const depth = {uDepth: {value: post.scene.depthTexture}, uNear: {value: camera.near}, uFar: {value: camera.far}}
   const LIN = "uniform sampler2D uDepth; uniform float uNear,uFar; float viewZ(vec2 v){float z=texture2D(uDepth,v).r; return 2.*uNear*uFar/(uFar+uNear-(z*2.-1.)*(uFar-uNear));}\n"
-  const pass = (fragmentShader, uniforms, defines) => new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false})
+  const pass = (fragmentShader, uniforms, defines = {}) => new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false})
   const own = {uInvProj: {value: new THREE.Matrix4()}, uCam: {value: new THREE.Matrix4()}, uStrength: {value: 0}, uWarm: {value: 0}, uTint: {value: new THREE.Vector3()}}
   const march = pass(water.glsl + BEAM + LIN + /* glsl */`
 varying vec2 v; uniform mat4 uInvProj,uCam; uniform float uStrength,uWarm; uniform vec3 uTint;
