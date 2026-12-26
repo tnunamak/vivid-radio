@@ -1,0 +1,22 @@
+// A hand is a stroke in its owner's coordinates. Each row holds a tick since
+// first tension, metres towards the other chest, metres across that line.
+// These are the house's strokes. They never claim to be somebody else's play.
+export const HOUSE = [
+  [[0, 0, 0], [12, 0, 0], [29, -1.5, .3], [41, -1.7, .7], [74, .5, 1], [102, 2, 1]],
+  [[0, 0, 0], [8, .4, .15], [22, 2.55, .75], [37, .15, 0], [55, 0, 0], [76, -3.8, .3], [89, -4.1, .4], [137, -3.3, 1]],
+  [[0, 0, 0], [19, .15, .4], [40, .5, 3.9], [66, 2.2, 3.7], [89, 3.6, .5], [112, 2, 0]],
+  [[0, 0, 0], [17, .1, -.2], [43, 2.2, -1.25], [61, 3.9, -.8], [78, 4, 0]],
+];
+
+// The preview and the other hand read the same clock. No seeking by distance:
+// a hesitation or a lift survives every change in the speed of the two bodies.
+export function stroke(rows, tick, nx, ny) {
+  for (let i = 1; i < rows.length; i++) {
+    const [end, a, b] = rows[i];
+    if (tick > end) continue;
+    const [start, u, v] = rows[i - 1], t = (tick - start) / (end - start);
+    const along = u + (a - u) * t, across = v + (b - v) * t;
+    return { x: nx * along - ny * across, y: ny * along + nx * across };
+  }
+  return null;
+}

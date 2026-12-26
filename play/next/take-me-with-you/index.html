@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0a132a">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>Take Me With You</title>
+<style>
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; touch-action:none }
+html,body { margin:0; width:100%; height:100%; overflow:hidden; overscroll-behavior:none; background:#0a132a; color:#fff4d1 }
+canvas { width:100%; height:100%; display:block; cursor:grab }
+canvas:active { cursor:grabbing }
+footer { position:fixed; inset:auto env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); pointer-events:none; display:flex; align-items:center; justify-content:space-between; font:500 11px/1.2 system-ui,sans-serif; color:#e1eeffcc }
+button { cursor:pointer; pointer-events:auto; color:inherit; background:none; border:0; width:48px; height:48px; font-size:23px }
+button:active { color:white }
+</style>
+</head>
+<body>
+<canvas aria-label="Take Me With You. Pull down to throw the other diver. Lift to fly. Press to catch a reaching hand. Take someone into the moon."></canvas>
+<footer>
+<button id="again" type="button" aria-label="Restart">↺</button>
+<span>House hands</span>
+<button id="sound" type="button" aria-label="Sound" aria-pressed="true">♫</button>
+</footer>
+<script type="module" src="page.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,170 @@
+// One finger steers a pair of equal masses. Metres, positive up, x wraps.
+// The clock of a hand is real time. The divers fall in three-quarter time.
+import { Math } from "../../kit/maths.mjs";
+import { STEP, random, clamp } from "../../kit/run.mjs";
+import { HOUSE, stroke } from "./hands.mjs";
+
+export const K = Object.freeze({
+  width: 15, gravity: 8, step: STEP * .75, bounce: .85,
+  reach: 2.5, arm: 2.6, slack: .25, gain: 2 / 45, force: 35, spring: 60, damp: 3.8,
+  preview: 65, moon: 24, radius: 2.5,
+});
+export const wrap = x => x - K.width * Math.floor(x / K.width + .5);
+export function inMoon(s, b) {
+  return Math.hypot(wrap(b.x - s.moon), b.y - K.moon) <= K.radius;
+}
+
+function diver(id, silk, x, y, vx, vy, leap) {
+  return { id, silk, x, y, vx, vy, leap, wait: 0, wet: 0 };
+}
+export function start(seed = 1) {
+  const r = random(seed), moon = r.in(1.5, 3.2);
+  const bodies = [diver(0, -1, 0, 2.6, 0, 5.4, 8.7), diver(1, 0, .5, 4.9, 0, 5.4, 11)];
+  // Divers arrive at different points in their own leaps. Spread the apexes
+  // as well as the launch times so the first empty hand has somewhere to go.
+  for (let i = 0; i < 12; i++) {
+    const silk = i % 3 + 1, apex = 4 + (i + r()) * 1.62;
+    const leap = Math.sqrt(2 * K.gravity * apex), vx = r.in(-2.3, 2.3);
+    const t = r.in(-1, 1) * leap / K.gravity;
+    bodies.push(diver(i + 2, silk, r.in(-7.5, 7.5), apex - K.gravity * t * t / 2, vx, -K.gravity * t, leap));
+  }
+  return {
+    seed, tick: 0, awake: false, over: false, winner: null, score: [0, 0], moon, bodies,
+    finger: null, grip: null, focus: 1, high: 2.6, catches: 0, splashes: 0, events: [],
+  };
+}
+
+// Both bodies have the same gravity. In their shared frame the next meeting
+// is a straight line. Don't promise one on the other side of a splash.
+export function approach(p, b) {
+  const x = wrap(b.x - p.x), y = b.y - p.y, d = Math.hypot(x, y);
+  if (d <= K.reach) return 0;
+  const u = b.vx - p.vx, v = b.vy - p.vy, dot = x * u + y * v;
+  if (dot >= 0) return Infinity;
+  const speed = u * u + v * v, disc = dot * dot - speed * (d * d - K.reach * K.reach);
+  if (disc < 0) return Infinity;
+  const t = (-dot - Math.sqrt(disc)) / speed;
+  const drop = K.gravity * t * t / 2;
+  return t <= K.preview * K.step && p.y + p.vy * t > drop && b.y + b.vy * t > drop ? t : Infinity;
+}
+function choose(s) {
+  const p = s.bodies[0];
+  let best = Infinity, id = null;
+  for (let i = 1; i < s.bodies.length; i++) {
+    const b = s.bodies[i];
+    if (b.wait > s.tick) continue;
+    const t = approach(p, b);
+    const value = t + .024 * Math.hypot(wrap(b.x - p.x), b.y - p.y) - (s.focus === i ? .13 : 0);
+    if (value < best) { best = value; id = i; }
+  }
+  return id;
+}
+function catchHand(s) {
+  const id = s.focus;
+  if (id == null || approach(s.bodies[0], s.bodies[id]) !== 0) return;
+  s.grip = { id, loaded: -1, x: 0, y: 0, nx: 0, ny: 0, pull: 0, effort: 0 };
+  s.finger.spent = true;
+  s.catches++;
+  s.events.push({ kind: "catch", id });
+}
+function letGo(s, who) {
+  if (!s.grip) return;
+  const { id } = s.grip, p = s.bodies[0];
+  s.bodies[id].wait = s.tick + 40;
+  s.events.push({ kind: "release", id, who, vx: p.vx, vy: p.vy });
+  s.grip = null;
+}
+function touch(s, [letter, x, y]) {
+  if (letter === "d" && !s.finger) {
+    s.awake = true;
+    s.finger = { x, y, sx: x, sy: y, spent: false };
+    catchHand(s);
+  } else if (letter === "m" && s.finger) {
+    s.finger.x = x;
+    s.finger.y = y;
+  } else if (letter === "u" || letter === "c") {
+    letGo(s, letter === "u" ? "you" : "cancel");
+    s.finger = null;
+  }
+}
+
+// Pulling changes the desired separation, never the speed of the pair's
+// centre. Returning the thumb to the start lets a tug go through empty silk.
+function swing(s, p, b) {
+  const g = s.grip, f = s.finger;
+  const x = wrap(b.x - p.x), y = b.y - p.y, length = Math.hypot(x, y);
+  const dx = (f.x - f.sx) * K.gain, dy = (f.sy - f.y) * K.gain;
+  const pull = Math.hypot(dx, dy);
+  g.pull = clamp(pull - K.slack, 0, 5);
+  g.effort = 0;
+  if (g.loaded < 0) {
+    if (!g.pull && length < K.arm - .005) return;
+    g.loaded = s.tick;
+    g.x = x; g.y = y;
+    g.nx = length ? -x / length : 0;
+    g.ny = length ? -y / length : 1;
+    s.events.push({ kind: "taut", id: b.id });
+  }
+  const tug = stroke(HOUSE[b.silk], s.tick - g.loaded, g.nx, g.ny);
+  if (!tug) return letGo(s, "them");
+  if (!g.pull) return;
+  const ax = K.spring * (x - g.x - dx * g.pull / pull + tug.x) + K.damp * (b.vx - p.vx);
+  const ay = K.spring * (y - g.y - dy * g.pull / pull + tug.y) + K.damp * (b.vy - p.vy);
+  const force = Math.hypot(ax, ay), dt = K.step / Math.max(1, force / K.force);
+  g.effort = Math.min(1, force / K.force);
+  p.vx += ax * dt; p.vy += ay * dt;
+  b.vx -= ax * dt; b.vy -= ay * dt;
+}
+
+// A straight arm can stop separation, never sideways motion. Correct both
+// chests by half, even across the seam. No stored charge is paid out on lift.
+function reach(p, b) {
+  const x = wrap(b.x - p.x), y = b.y - p.y, length = Math.hypot(x, y);
+  if (length <= K.arm) return;
+  const k = (length - K.arm) / (2 * length);
+  p.x += x * k; p.y += y * k;
+  b.x -= x * k; b.y -= y * k;
+  const radial = Math.max(0, (b.vx - p.vx) * x + (b.vy - p.vy) * y) / (2 * length * length);
+  p.vx += x * radial; p.vy += y * radial;
+  b.vx -= x * radial; b.vy -= y * radial;
+}
+function sea(s, b) {
+  b.x = wrap(b.x);
+  if (b.y > 0) return;
+  b.y = 0;
+  if (b.vy >= 0) return;
+  const impact = -b.vy;
+  b.vy = Math.max(b.leap, K.bounce * impact);
+  b.vx = b.vx * .7;
+  b.wet = s.tick;
+  if (b.id === 0) s.splashes++;
+  s.events.push({ kind: "splash", id: b.id, x: b.x, impact });
+}
+
+export function step(s, due = []) {
+  if (s.over) return;
+  s.events.length = 0;
+  for (const row of due) touch(s, row);
+  s.tick++;
+  if (!s.awake) return;
+  const p = s.bodies[0];
+  if (s.grip) swing(s, p, s.bodies[s.grip.id]);
+  for (const b of s.bodies) {
+    b.x += b.vx * K.step;
+    b.y += (b.vy - K.gravity * K.step / 2) * K.step;
+    b.vy -= K.gravity * K.step;
+  }
+  if (s.grip) reach(p, s.bodies[s.grip.id]);
+  for (const b of s.bodies) sea(s, b);
+  s.high = Math.max(s.high, p.y);
+  if (!s.grip) {
+    s.focus = choose(s);
+    if (s.finger && !s.finger.spent) catchHand(s);
+  }
+  if (s.grip && inMoon(s, p) && inMoon(s, s.bodies[s.grip.id])) {
+    s.over = true;
+    s.winner = 0;
+    s.score[0] = 1;
+    s.events.push({ kind: "moon", id: s.grip.id });
+  }
+}
