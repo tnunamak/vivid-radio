@@ -5,6 +5,37 @@ import { consentOf } from "../../kit/consent.mjs";
 import { shelfOf } from "../../kit/shelf.mjs";
 import { shoal } from "./shoal.mjs";
 
+test("a press during warmup starts the race as soon as the recorder can see it", async () => {
+  const frames = new Set();
+  let first;
+  const advance = ms => {
+    const due = [...frames];
+    frames.clear();
+    for (const fn of due) fn(ms);
+  };
+  const page = await openPage(new URL("./page.mjs?warm", import.meta.url).href, {
+    requestAnimationFrame(fn) {
+      frames.add(fn);
+      // Give the game a few pictures while it awaits the graphics card.
+      first ??= Promise.resolve().then(() => {
+        const canvas = document.querySelector("canvas");
+        const touch = { pointerId: 1, button: 0, clientX: 170, clientY: 430 };
+        const ready = playing.ready;
+        advance(0);
+        canvas.onpointerdown(touch);
+        advance(25);
+        canvas.onpointerup({ ...touch, type: "pointerup" });
+        advance(49);
+        return { ready, launches: playing.s.players[0].launches };
+      });
+      return frames.size;
+    },
+  });
+  assert.deepEqual(await first, { ready: false, launches: 1 });
+  assert.equal(page.playing.ready, true);
+  assert.deepEqual(page.playing.log.map(([tick, key]) => [tick, key]), [[0, "d"], [3, "u"]]);
+});
+
 test("a rematch uses the level earned on its side of the recording switch", async () => {
   const keep = new Map(), consent = consentOf(keep);
   const page = await openPage(new URL("./page.mjs?rematch", import.meta.url).href, {

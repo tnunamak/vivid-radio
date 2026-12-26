@@ -168,6 +168,7 @@ function showPress(t) {
     if (!press.hidden) press.hidden = true;
     return;
   }
+  if (calm) t = .41;
   press.hidden = false;
   const down = clamp((t - .11) / .23, 0, 1), touch = 1 - (1 - down) ** 2;
   const pulse = clamp((t - .29) / .61, 0, 1);
@@ -190,6 +191,7 @@ function frame(now) {
     }
   }
   then = now;
+  if (!document.body.classList.contains("ready")) return;
   // The whole sea follows the same clock as the race. Ease the small
   // movement of the resting fins into it, without jumping on touch.
   if (!s.tick && !tape) idle = .31 * Math.sin((now - readyAt) * .00174);
@@ -197,11 +199,16 @@ function frame(now) {
   const time = s.tick * STEP + after + idle * Math.max(0, 1 - s.tick / 96);
   const waiting = !s.tick && !tape ? Math.max(0, (now - readyAt) / 1000) : 0;
   const aim = view.draw(s, time, after, waiting);
-  showPress(tape || calm ? 0 : firstPress(s));
+  showPress(tape ? 0 : firstPress(s));
   if (!tape) sound.fly(s, aim);
 }
 
-// The containing page looks for the log on load, while the shaders warm up.
+// Start the race clock before offering the log to the enclosing page.
+// Even a press and release during shader compilation get their own ticks.
+if (view) {
+  prepare();
+  requestAnimationFrame(frame);
+}
 globalThis.playing = view && {
   get s() { return s; }, get log() { return log; }, sound,
   get ready() { return document.body.classList.contains("ready"); },
@@ -211,12 +218,10 @@ if (!view) {
   document.body.className = "unavailable";
   document.body.textContent = "Second Splash needs WebGL 2 to draw the sea.";
 } else {
-  prepare();
   await view.prepare(s);
   readyAt = performance.now();
-  view.draw(s, 0);
+  view.draw(s, s.tick * STEP);
   document.body.classList.add("ready");
-  requestAnimationFrame(frame);
 }
 
 // The page, the recorder and a local replay all use the same finger.
