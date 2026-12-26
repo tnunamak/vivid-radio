@@ -1,0 +1,173 @@
+{
+ "kit": 1,
+ "kind": "place",
+ "rare": "sometimes",
+ "size": 10,
+ "company": {
+  "count": 1,
+  "seconds": 55,
+  "face": "same",
+  "lines": [
+   "x = 0",
+   "y = .15*sin(w)",
+   "z = 0"
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "voice",
+   0.45
+  ],
+  "beat": 0.25
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 48
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "id": "inchworm-bridge",
+ "name": "The bridge with two backs",
+ "about": "A stone bridge on three heavy piers arches its two spans like a caterpillar when the music fills, then settles into a level crossing.",
+ "colours": [
+  [
+   "#a68073",
+   "#ff9b4e",
+   "#fff2bd"
+  ],
+  [
+   "#89d7cf",
+   "#f08a3c",
+   "#fff2b8"
+  ],
+  [
+   "#cfa4f3",
+   "#ff728a",
+   "#ffe7bd"
+  ]
+ ],
+ "body": {
+  "seconds": 8,
+  "parts": [
+   {
+    "name": "road",
+    "grid": [
+     12,
+     28
+    ],
+    "thin": 0.12,
+    "lines": [
+     "t = v*2 - 1",
+     "span = .60 - .10*loud",
+     "h = .04 + .39*loud",
+     "x = span*t",
+     "y = -.12 + h*sin(pi*(t+1))^2 + .012*sin(w)*hump(v,1)",
+     "z = (u - .5)*.48"
+    ],
+    "skin": [
+     "tiles = line(v*8,.06)",
+     "edge = smooth(.40,.49,abs(u-.5))",
+     "body = .83 - .38*tiles",
+     "hot = .4*tiles + .6*edge",
+     "gem = edge*.6",
+     "glow = .12 + .40*edge",
+     "spark = .15*edge",
+     "wait = v*.7"
+    ]
+   },
+   {
+    "name": "parapet",
+    "copies": 2,
+    "as": "tube",
+    "grid": [
+     10,
+     28
+    ],
+    "thin": 0.1,
+    "lines": [
+     "t = v*2 - 1",
+     "span = .60 - .10*loud",
+     "h = .04 + .39*loud",
+     "x = span*t",
+     "y = -.12 + h*sin(pi*(t+1))^2 + .012*sin(w)*hump(v,1) + .055",
+     "z = (2*k-1)*.23",
+     "r = .042"
+    ],
+    "skin": [
+     "brick = line(v*10,.09)",
+     "body = .95 - .33*brick",
+     "gem = .5*brick",
+     "hot = .35 + .20*brick",
+     "glow = .27 + .20*brick",
+     "wait = v*.8"
+    ]
+   },
+   {
+    "name": "pier",
+    "copies": 3,
+    "as": "tube",
+    "grid": [
+     12,
+     14
+    ],
+    "thin": 0.05,
+    "lines": [
+     "span = .60 - .10*loud",
+     "joint = (k-1)*span*.82",
+     "top = -.12+(.04+.39*loud)*sin(pi*(.82*(k-1)+1))^2",
+     "x = joint + .065*sin(w+k*pi)*(1-v)^2",
+     "z = 0",
+     "y = mix(-.47+.04*(.5+.5*sin(w+k*pi)),top,v)",
+     "r = .13+.06*(1-v)^3"
+    ],
+    "skin": [
+     "band = line(v*4,.08)",
+     "base = smooth(.18,.04,v)",
+     "body = .92 - .35*band",
+     "gem = .5*band + .5*base",
+     "hot = .27 + .35*base",
+     "glow = .2 + .2*base",
+     "wait = .1+v*.6"
+    ]
+   },
+   {
+    "name": "stone-side",
+    "copies": 2,
+    "grid": [
+     6,
+     28
+    ],
+    "thin": 0.04,
+    "lines": [
+     "t = v*2 - 1",
+     "span = .60 - .10*loud",
+     "h = .04 + .39*loud",
+     "x = span*t",
+     "y = -.12 + h*sin(pi*(t+1))^2 + .012*sin(w)*hump(v,1) - u*(.055+.13*hump(v,1))",
+     "z = (2*k-1)*.235"
+    ],
+    "skin": [
+     "band = line(v*8,.08)",
+     "body = .55 + .28*band",
+     "hot = .15 + .3*band",
+     "gem = .7*smooth(.85,.98,u)",
+     "glow = .15 + .22*band",
+     "spark = .25*gem",
+     "wait = v*.7"
+    ]
+   }
+  ]
+ }
+}

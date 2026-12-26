@@ -1,0 +1,185 @@
+{
+ "kit": 1,
+ "id": "rubber-alarm",
+ "name": "A rubber alarm clock",
+ "about": "A twin-bell alarm clock floats upright; when the phrase opens its hard case stretches into a deep accordion and its bells lean out.",
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 5.5,
+ "colours": [
+  [
+   "#e54a45",
+   "#fff4ce",
+   "#274ca6"
+  ],
+  [
+   "#2d87ae",
+   "#fff5c8",
+   "#9b354e"
+  ],
+  [
+   "#9d5ac7",
+   "#ffeeae",
+   "#275a67"
+  ]
+ ],
+ "body": {
+  "seconds": 5,
+  "parts": [
+   {
+    "name": "case",
+    "as": "tube",
+    "grid": [
+     32,
+     24
+    ],
+    "thin": 0.12,
+    "lines": [
+     "depth = .12 + .23*loud",
+     "z = (2*v - 1)*depth",
+     "x = 0",
+     "y = 0",
+     "r = .315*(.94 + .06*sin(pi*v))*(1 - .09*loud) + .033*loud*sin(v*pi*5)^2"
+    ],
+    "skin": [
+     "rim = max(1-smooth(.04,.13,v),smooth(.87,.96,v))",
+     "fold = line(v*5,.10)",
+     "body = .95 - .5*max(rim,fold)",
+     "hot = .8*rim + .23*fold",
+     "gem = .18*fold",
+     "glow = .24*rim + .2*fold",
+     "shine = .45"
+    ]
+   },
+   {
+    "name": "dial",
+    "copies": 2,
+    "grid": [
+     48,
+     12
+    ],
+    "thin": 0.05,
+    "lines": [
+     "s = 1 - 2*k",
+     "a = u*tau",
+     "rad = .296*v*(1 - .09*loud)",
+     "x = rad*cos(a)",
+     "y = rad*sin(a)",
+     "z = s*(.121 + .23*loud + .025*(1-v*v))"
+    ],
+    "skin": [
+     "a = u*tau",
+     "rim = smooth(.88,.96,v)",
+     "tick = line(u*12,.11)*smooth(.7,.78,v)*(1-rim)",
+     "minute = smooth(.09,.04,abs(sin(a-.75)))*if(cos(a-.75)>0,1,0)*(1-smooth(.71,.78,v))",
+     "hour = smooth(.13,.06,abs(sin(a-2.4)))*if(cos(a-2.4)>0,1,0)*(1-smooth(.48,.55,v))",
+     "hub = 1-smooth(.06,.1,v)",
+     "mark = max(max(tick,minute),max(hour,hub))",
+     "body = .9*rim",
+     "hot = .9*(1-max(rim,mark))",
+     "gem = .95*mark",
+     "glow = .17*rim + .07*(1-mark)",
+     "spark = .16*hub",
+     "shine = .22"
+    ]
+   },
+   {
+    "name": "bell",
+    "as": "tube",
+    "copies": 2,
+    "grid": [
+     20,
+     18
+    ],
+    "thin": 0.17,
+    "lines": [
+     "s = 1 - 2*k",
+     "x = s*(.17 + .14*loud*v + .02*sin(w+k*pi))",
+     "y = .24 + .18*v + .08*loud*v",
+     "z = 0",
+     "r = (.055 + .1*hump(v,.55))*(1+.14*loud)"
+    ],
+    "skin": [
+     "edge = 1-smooth(.11,.19,v)",
+     "cap = smooth(.8,.96,v)",
+     "body = .8*(1-max(edge,cap))",
+     "hot = .8*edge + .38*cap",
+     "gem = .25*(1-edge)*line(u*8,.07)",
+     "glow = .32*edge + .16*cap",
+     "shine = .55"
+    ]
+   },
+   {
+    "name": "foot",
+    "as": "tube",
+    "copies": 2,
+    "grid": [
+     10,
+     12
+    ],
+    "thin": 0.1,
+    "lines": [
+     "s = 1 - 2*k",
+     "x = s*(.13 + .095*v + .045*loud*v)",
+     "y = -.24 - .15*v + .045*loud*v",
+     "z = .035*v",
+     "r = .045 + .018*sin(pi*v)"
+    ],
+    "skin": [
+     "body = .9",
+     "hot = .42*smooth(.7,.9,v)",
+     "glow = .18*smooth(.7,.9,v)",
+     "shine = .4"
+    ]
+   },
+   {
+    "name": "stem",
+    "as": "tube",
+    "copies": 2,
+    "grid": [
+     10,
+     10
+    ],
+    "thin": 0.08,
+    "lines": [
+     "s = 1-2*k",
+     "x = s*(.13 + .055*v + .04*loud*v)",
+     "y = .20 + .13*v + .02*loud*v",
+     "z = 0",
+     "r = .034"
+    ],
+    "skin": [
+     "body = .85",
+     "hot = .45*smooth(.7,.97,v)",
+     "glow = .17*smooth(.7,.97,v)",
+     "shine = .45"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "breath",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.5
+  ],
+  "beat": 0.24,
+  "hurry": [
+   "life",
+   0.3
+  ]
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 40
+ }
+}
