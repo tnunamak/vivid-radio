@@ -20,7 +20,8 @@ export const glassGLSL = /* glsl */`
 #define cameraPosition uEyeAt
 uniform mat3 uEyeM; uniform vec3 uEyeAt,uLeadCol; uniform vec2 uGlassPx,uGlassTick; uniform vec3 uGlassKind; uniform vec4 uGlassFrom,uGlassPage; uniform float uGlassWorld,uGlassGate,uGlassAll,uGlassBeat,uGlassLoud; uniform vec4 uBall,uHole; uniform sampler2D uShown; uniform vec3 uFallAt; uniform mat3 uFallM; uniform vec2 uFall;
 ${gateGLSL}
-float glassDeep(vec2 w){return uLens.x*uLens.y/(uLens.y-texture2D(depth,w).r*(uLens.y-uLens.x));}
+// Some dots leave before these reads and their neighbours do not, so every read says its level itself.
+float glassDeep(vec2 w){return uLens.x*uLens.y/(uLens.y-textureLod(depth,w,0.).r*(uLens.y-uLens.x));}
 int gshows; int gshowing(){return uBall.w>.5?int(texelFetch(uShown,ivec2(gl_FragCoord.xy),0).a+.5):1;}
 vec2 gbent(vec2 w){ if(gshows<2)return w; vec2 k=vec2(uGlassPx.y/uGlassPx.x,1.),q=(w*2.-1.-uBall.xy)*k; if(gshows<3)return q/k*.5+.5; q-=uHole.xy*k; float h=uHole.z,M=h/pow(1.+h*h*h*h,.25),r=min(length(q)/h,1.); return q/M*(1.-.2*r*r*r*r)/k*.5+.5; }
 vec3 glassAt(vec2 w,float z){return vec3((gbent(w)*2.-1.)*uView*z,-z);}
@@ -46,12 +47,12 @@ vec3 leaded(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine){
   // The next cut runs out from the lead: behind its edge the pieces are new, on it the lead still glows.
   float edge=uGlassPage.w>0.?uGlassPage.w-distance(W,uGlassPage.xyz)+5.*gn3(W*.13):99.,cut=uGlassTick.y-(edge<0.?1.:0.),hot=uGlassPage.w>0.?exp(-abs(edge)*.35):0.;
   // A piece is as large at any distance. Coming nearer it breaks into smaller ones: their leads grow in it and take its colour over, one by one, before its own lead goes.
-  float o=log2(one*mix(46.,30.,step(.5,mine))),k=floor(o),soon=smoothstep(.45,.05,o-k),size=exp2(k+1.); Pane p=paned(Q,size,cut+k*3.+3.); float wide=.042+.018*uGlassBeat,aa=one/size*.9,seam;
+  float o=log2(one*mix(46.,30.,step(.5,mine))),k=floor(o),soon=1.-smoothstep(.05,.45,o-k),size=exp2(k+1.); Pane p=paned(Q,size,cut+k*3.+3.); float wide=.042+.018*uGlassBeat,aa=one/size*.9,seam;
   vec3 N=(fall?uFallM:uEyeM)*n; p.seam/=along(p.lean,N); float old=wide*(1.-smoothstep(.55,1.,soon)); seam=(1.-smoothstep(old-aa,old+aa,p.seam))*(1.-smoothstep(.8,1.,soon));
   if(soon>0.){Pane q=paned(Q,size*.5,cut+k*3.); q.seam/=along(q.lean,N); float w=wide*smoothstep(0.,.6,soon),a2=aa*2.; seam=max(seam,(1.-smoothstep(w-a2,w+a2,q.seam))*smoothstep(0.,.3,soon)); if(gh(vec3(q.id*91.,k,3.))<soon){p.site=q.site;p.id=q.id;p.seam=q.seam;p.lean=q.lean;}}
   // One piece has one colour: that of the picture at its middle, if the same form is there.
   vec3 back=mine>.5?uLead:-uEyeAt*uEyeM,m=p.site*uEyeM+back; vec2 at=m.xy/max(-m.z,.05)/uView*.5+.5; vec3 hue=c; float same=0.;
-  if(!fall&&!sky&&m.z<-.05){at=clamp(at,uGlassPx,1.-uGlassPx); float z=glassDeep(at); same=1.-smoothstep(size*.8,size*2.2,abs(z+m.z)); vec3 h=texture2D(a,at).rgb; h/=dot(h,vec3(.3,.55,.15))+.30; hue=mix(c,h,.86*same);}
+  if(!fall&&!sky&&m.z<-.05){at=clamp(at,uGlassPx,1.-uGlassPx); float z=glassDeep(at); same=1.-smoothstep(size*.8,size*2.2,abs(z+m.z)); vec3 h=textureLod(a,at,0.).rgb; h/=dot(h,vec3(.3,.55,.15))+.30; hue=mix(c,h,.86*same);}
   float top=max(hue.r,max(hue.g,hue.b)),low=min(hue.r,min(hue.g,hue.b)),l=clamp(dot(hue,vec3(.3,.55,.15)),0.,1.),own=gh(vec3(p.id*77.,3.,8.)),turn=gh(vec3(p.id*31.,uGlassTick.x,5.));
   vec3 dye=hue/max(top,.04); dye=mix(vec3(dot(dye,vec3(.33))),dye,1.+uGlassKind.y*(.5+.5*uGlassLoud)); dye=clamp(mix(dye,dye.gbr,.16*smoothstep(.72,1.,own)),0.,1.); dye=mix(dye,dye*dye,.55); dye=mix(dye,vec3(1.),uGlassKind.z*(.45+.4*own));
   // Light behind it: every piece a little different, brighter to its middle, with the streaks of blown glass. On the beat some pieces, others each time, flare up.

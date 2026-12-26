@@ -8,7 +8,7 @@ const THREE = await import("three"), {createGlass, GLASSES, glassGLSL} = await i
 const quiet = {hitKick: 0, level: .6, release: 0, beat: false}
 const post = () => createPost({setRenderTarget() {}, render() {}}, 372, 678, {name: "phone", samples: 0, glowMips: 5})
 const bench = (water = {}) => { const p = post(), gate = createGate(THREE), camera = new THREE.PerspectiveCamera(50, .55, .05, 220); return {p, gate, camera, glass: createGlass({THREE, water, post: p, camera}, gate), ink: createInk({THREE, water, post: p, camera}, gate), lead: {position: new THREE.Vector3(3, 0, 0)}} }
-const reads = glsl => (glsl.match(/texture2D\(depth|texture2D\(a,|texelFetch\(uShown/g) || []).length
+const reads = glsl => (glsl.match(/texture(?:2D|Lod)\((?:depth|a),|texelFetch\(uShown/g) || []).length
 test("glass costs no more reads a dot than ink in its strongest state, and ink's shader is unchanged", () => {
   assert.equal(createHash("sha256").update(inkGLSL).digest("hex"), "664f4629d714aed736e10261b20fbecd40f5b607e126ee75d7111d09d2776a6d", "inkGLSL byte for byte as at the base commit")
   assert.ok(reads(glassGLSL) <= reads(inkGLSL), reads(glassGLSL) + " glass reads against " + reads(inkGLSL) + " ink reads")
@@ -54,4 +54,21 @@ test("in the sea: the glass is seen in the frame, runs out, and the colours floo
   const go = until => { for (let n = 0; n < 6000 && !until(); n++) { t += 1 / 60; lead.position.addScaledVector(lead.velocity, 1 / 60); camera.position.copy(lead.position).add({x: 0, y: 1, z: 7}); camera.lookAt(lead.position); it.step({dt: 1 / 60, t, music: {...quiet, beat: n % 30 === 0}, lead, life: .5}); it.draw({camera, lead, t}); if (hall.ink === 1 && !glass.on) seen++ } assert.ok(until(), "it goes on") }
   hall.mood = "glass"; hall.call(); go(() => glass.run > 0); hall.mood = undefined; assert.ok(seen > 60, "first it is seen in the frame"); assert.equal(p.drawing, glass.material); assert.equal(hall.drawing, glass)
   go(() => glass.world === 1); go(() => hall.state === "open" && hall.ink === 1); go(() => glass.world === 0); go(() => hall.state === "away"); assert.equal(p.drawing, null); it.dispose()
+})
+test("no card is asked for a step with its edges the wrong way round", () => {
+  const wrong = glsl => [...glsl.matchAll(/smoothstep\((-?[\d.]+),(-?[\d.]+),/g)].filter(([, a, b]) => +a >= +b).map(m => m[0])
+  assert.deepEqual(wrong(glassGLSL), []); assert.equal(wrong("smoothstep(.45,.05,x)").length, 1); assert.doesNotMatch(glassGLSL, /texture2D\(/)
+})
+test("each rare world waits for its own program only, and the glass is prepared by nothing but its own frame", () => {
+  for (const kind of ["ink", "glass"]) {
+    const water = createWater(), camera = new THREE.PerspectiveCamera(50, .55, .05, 220), jobs = new Map(), stand = new Set()
+    const it = portal.create({THREE, water, camera, post: post(), quality: {name: "phone", amount: .3, detail: .4, samples: 0}, seed: 7, random: () => .5, renderer: {}, make: createHelper(false), prepare(o, due) { jobs.set(o, due); return () => stand.has(o) }})
+    const hall = water.portal, both = {ink: hall.drawing.material, glass: hall.glass.material}, other = kind === "ink" ? "glass" : "ink"
+    assert.equal(jobs.get(both.glass)(), Infinity, "nobody has asked for the glass"); for (const o of jobs.keys()) if (o !== both.ink && o !== both.glass) stand.add(o)
+    const lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -4), forward: new THREE.Vector3(0, 0, -1)}; let t = 0
+    const go = s => { for (let n = 0; n < s * 60; n++) { t += 1 / 60; lead.position.addScaledVector(lead.velocity, 1 / 60); camera.position.copy(lead.position).add({x: 0, y: 1, z: 7}); camera.lookAt(lead.position); water.uniforms.uHeroPos.value.copy(lead.position); it.step({dt: 1 / 60, t, music: quiet, lead, life: .5}); it.draw({camera, lead, t}) } }
+    hall.mood = kind; hall.call(); for (let n = 0; n < 60 && hall.state !== "open"; n++) go(.5); assert.equal(hall.state, "open"); assert.ok(jobs.get(both[kind])() < 5, kind + " is wanted now")
+    if (kind === "ink") assert.equal(jobs.get(both.glass)(), Infinity); stand.add(both[other]); go(.5); assert.equal(hall.gate.open, 0, kind + " waits closed for its own program")
+    stand.delete(both[other]); stand.add(both[kind]); go(9); assert.ok(hall.gate.open > 0, kind + " opens though the " + other + " is not ready"); it.dispose()
+  }
 })

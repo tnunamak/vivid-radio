@@ -45,14 +45,14 @@ export function create(ctx) {
   let pending = false
   const choices = []
   if (ready) {
-    const choice = (o, used) => {
-      const stands = ctx.prepare(o, () => info.state !== "away" && used() ? when() : 22)
+    const choice = (o, used, idle = 22) => { // idle = when it may be prepared though nothing asks for it yet
+      const stands = ctx.prepare(o, () => info.state !== "away" && used() ? when() : idle)
       choices.push(() => used() && !stands())
     }
     for (const o of frame.object.children) choice(o, () => o.visible)
     choice(room.unicorn, () => info.play)
-    if (ink.material) choice(ink.material, () => info.ink)
-    if (glass.material) choice(glass.material, () => info.ink && world === glass) // prepared lazily the same way, never in the first minute
+    if (ink.material) choice(ink.material, () => info.ink && world === ink)
+    if (glass.material) choice(glass.material, () => info.ink && world === glass, Infinity) // few visits meet it: only its own frame asks for it
   }
   const p = new V(), q = new V(), d = new V(), drift = new V(), nudge = new V(), nudgeV = new V(), camWas = new V(0, 0, 9), leadWas = new V(0, 0, 9), turn = new THREE.Quaternion(), dir = new V(0, 0, -1)
   const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
