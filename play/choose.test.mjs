@@ -6,6 +6,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createAgent } from "./agent.mjs";
 import { load } from "./games/index.mjs";
+import { consentOf } from "./kit/consent.mjs";
 import { createDesk } from "./kit/desk.mjs";
 import { createMatch } from "./kit/match.mjs";
 import { play } from "./kit/mind.mjs";
@@ -74,4 +75,12 @@ for (const { rules } of await loadPairs()) for (const [name, game] of Object.ent
   const match = createMatch(game, { recording: run }), g = canvas(); while (!match.finished) { match.run(1 / 30); match.draw(g); } assert.ok(match.s.score > 0);
   // The demo it was filmed with, when that is kept beside it, shows the kit still means the same.
   const demo = new URL("versions/" + name + ".json", import.meta.url); if (existsSync(demo)) { const tape = JSON.parse(await readFile(demo, "utf8")); assert.equal(replay(game, tape).record().mark, tape.mark); }
+});
+
+test("a choice between two versions is told only when both were played while recording was on", () => {
+  for (const [first, second, told] of [[true, true, 1], [false, true, 0], [true, false, 0], [false, false, 0]]) {
+    const keep = new Map(), consent = consentOf(keep), it = lab(0, keep), { desk } = it; let known = 0; desk.do("choose");
+    for (const [side, on] of [["first", first], ["second", second]]) { consent.turn(on); desk.do("open", { side }); desk.do("start", { seed: 2 }); tap(desk, 4); desk.do("choose"); if (on) known++; }
+    consent.turn(true); desk.do("prefer", { side: "first" }); assert.equal(it.told.filter(q => q.feel === "version").length, told, first + " " + second); assert.equal(it.told.filter(q => q.kind === "play").length, known);
+  }
 });
