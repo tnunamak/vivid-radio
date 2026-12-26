@@ -16,8 +16,8 @@ export function tide(seed, height) {
     const double = r() < .38;
     for (let side = 0; side <= +double; side++) {
       const x = side ? -lane * r.in(.72, 1.24) : lane;
-      const a = r.in(.065, .18) * drift * (side ? -1 : 1);
-      const size = r.in(1.02, 1.44), g = r.in(3.45, 4.78);
+      const a = r.in(.048, .144) * drift * (side ? -1 : 1);
+      const size = r.in(1.07, 1.49), g = r.in(4.12, 5.21);
       const ahead = rise(size, g) * 7;
       const b = ring(x - ahead * Math.sin(a), h - ahead * Math.cos(a) + (side ? r.in(-.8, .8) : 0), size, g, a);
       b.born = time - 7 * 120;
@@ -25,7 +25,7 @@ export function tide(seed, height) {
       births.push(b);
     }
     if (r() < .72) drift *= -1;
-    lane = clamp(.38 * lane + drift * r.in(.8, 1.76), -1.72, 1.72);
+    lane = clamp(.38 * lane + drift * r.in(.97, 1.77), -1.8, 1.8);
     bar += 2 + r.int(2);
   }
   return { beat, births, at: 0 };

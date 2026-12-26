@@ -22,7 +22,12 @@ export function frame(s, w, tall, time, end, calm, pass) {
   const angle = .5935 + start * .74;
   const sin = Math.sin(angle), cos = Math.cos(angle);
   const up = .78 + .31 * start, across = .66 - .37 * start;
-  const edge = .019 + .015 * Math.min(1, dy) + .044 * start, space = w / unit * (.5 + edge);
+  const left = Math.max(.01, s.height - Math.max(a.h, rival.h));
+  const rise = smooth(sat(1 - left / s.height));
+  const near = smooth(sat(1 - left / 10)), touch = smooth(sat(1 - left / 3));
+  const breaking = smooth(sat(end / .42));
+  const centre = .594 + .036 * near + .046 * breaking;
+  const space = w / unit * (.492 + .061 * start);
   let eye = 3.64 - .72 * start + .35 * Math.max(0, dy - 1.6);
   for (const r of rings) {
     // Solve both horizontal frustum planes for the arc that projects
@@ -32,19 +37,21 @@ export function frame(s, w, tall, time, end, calm, pass) {
       const lip = r.r * Math.hypot(q * Math.cos(r.a) + up * Math.sin(r.a), across);
       eye = Math.max(eye, q * (r.x - x) - up * (r.h - h) + lip + .09);
     }
+    // At a wide separation the trailing lip can reach the bottom of
+    // the glass first, especially with the phone turned on its side.
+    const k = unit * focus / ((.94 - centre) * tall);
+    const vertical = up + k * cos;
+    const reach = r.r * Math.hypot(vertical * Math.sin(r.a), across - k * sin);
+    eye = Math.max(eye, reach - vertical * (r.h - h) + .13);
   }
   eye += .14 * Math.max(0, dx - 1.6);
-  const left = Math.max(.01, s.height - Math.max(a.h, rival.h));
-  const rise = smooth(sat(1 - left / s.height));
-  const near = smooth(sat(1 - left / 10)), touch = smooth(sat(1 - left / 3));
-  const breaking = smooth(sat(end / .42));
   const seed = ((s.seed * 7919) % 6607) / 6607;
   const skyX = .064 * Math.sin(seed * 13 + .037 * h) - x * .03;
   const skyY = (.307 - .076 * near + .032 * touch) * tall / unit;
   const window = .465 + .026 * rise + .15 * near + .19 * touch + .29 * breaking;
   return {
     w, tall, unit, focus, eye, x, h, rings, time, end, seed, pass, calm, sin, cos, up, across,
-    height: s.height, centre: .594 + .036 * near + .046 * breaking,
+    height: s.height, centre,
     rise, skyX, skyY, window, warm: .5 + .4 * Math.sin(seed * 6.28),
     break: breaking, near, touch, left,
   };

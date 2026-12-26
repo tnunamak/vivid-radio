@@ -32,7 +32,7 @@ function steer(s, finger) {
   const x = tenth(finger.x), y = tenth(finger.y);
   s.hand ??= { sx: x, sy: y, x, y, tick: s.tick };
   body.bank = clamp((x - s.hand.sx) / REACH, -1, 1);
-  body.pull = clamp((y - s.hand.sy) / REACH, 0, 1);
+  body.pull = clamp((y - s.hand.sy) / REACH, -1, 1);
   s.hand.sx = x - body.bank * REACH;
   s.hand.sy = y - body.pull * REACH;
   s.hand.x = x; s.hand.y = y;
@@ -72,7 +72,7 @@ export function step(s, finger, other) {
   if (s.sea) enter(s);
   const [a, b] = s.rings;
   steer(s, finger);
-  if (other) { b.bank = clamp(other.bank, -1, 1); b.pull = clamp(other.pull ?? 0, 0, 1); }
+  if (other) { b.bank = clamp(other.bank, -1, 1); b.pull = clamp(other.pull ?? 0, -1, 1); }
   else raceRed(s);
   const h0 = a.h, h1 = b.h;
   breathe(a); breathe(b);

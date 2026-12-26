@@ -40,22 +40,28 @@ test("a bank tips a free ring and gives up height, lifting lets it coast", () =>
   near(solo.r, 1);
 });
 
-function race(offset, height, leave, chase = false) {
+function race(offset, height, leave, chase = false, wait = false) {
   const s = start(1, { offset, height, gap: 1.28, pair: true });
   const crossings = [];
-  const distance = [];
-  let bank = 0, direction = 0, target = 0;
+  const seen = [];
+  let bank = 0, direction = 0, target = 0, pull = 0, flare = 0;
   while (!s.over && s.tick < 2000) {
     const [a, b] = s.rings, t = s.tick;
-    distance.push(a.x - b.x);
+    seen.push({ x: b.x - a.x, dx: a.dx, side: b.dx, behind: b.h > a.h, left: height - a.h });
     // Same view of the water a quarter second late, same 133 ms sweep.
-    if (t >= 240 && t % 12 === 0) bank = distance[t - 30];
+    if (t >= 240 && t % 12 === 0) bank = -seen[t - 30].x;
     if (t >= 30 && t % 6 === 0) {
-      target = leave ? (t > 144 && t < 294 ? -Math.sign(offset || 1) : 0)
-        : t > 438 && !chase ? -1.6 * distance[t - 30] : 0;
+      const v = seen[t - 30];
+      if (leave) target = t > 144 && t < 294 ? -Math.sign(offset || 1) : 0;
+      else if (!chase && t > 432) {
+        target = (v.x + .19 * v.side) * 1.49 - .12 * v.dx;
+        flare = +(wait && v.behind && v.left < 7.4 && v.left > 3.7);
+      }
     }
-    direction += Math.min(1 / 16, Math.max(-1 / 16, Math.max(-1, Math.min(1, target)) - direction));
-    step(s, { down: true, x: 200 + REACH * direction, y: 450 }, chase ? { bank } : undefined);
+    const dx = Math.max(-1, Math.min(1, target)) - direction, dy = flare - pull;
+    const rate = .0625 / Math.max(.0625, Math.hypot(dx, dy));
+    direction += dx * rate; pull += dy * rate;
+    step(s, { down: true, x: 200 + REACH * direction, y: 450 + pull * REACH }, chase ? { bank } : undefined);
     for (const e of s.events) if (e.kind === "through") crossings.push(e.who);
   }
   assert.ok(s.over);
@@ -69,18 +75,20 @@ test("moving the ceiling one exchange changes which decision wins, even off axis
     assert.deepEqual(left.crossings, [0]);
     assert.equal(stayed.winner, 1);
     assert.equal(left.winner, 0);
-    const give = race(offset, 16, false, chase), refuse = race(offset, 16, true, chase);
+    const give = race(offset, 16, false, chase, true), refuse = race(offset, 16, true, chase);
     assert.deepEqual(give.crossings, [0, 1, 0]);
     assert.equal(give.winner, 0);
     assert.equal(refuse.winner, 1);
   }
 });
 
-test("a late thumb can realign with a banking rival from either side", () => {
-  for (const offset of [.55, -.58]) {
-    const s = race(offset, 16, false);
-    assert.equal(s.winner, 0);
-    assert.deepEqual(s.crossings, [0, 1, 0]);
+test("delaying the return beats chasing every hole, even from opposite edges of the wake", () => {
+  for (const offset of [0, .27, -.32, .55, -.58]) {
+    const wait = race(offset, 16, false, false, true), hurry = race(offset, 16, false);
+    assert.equal(wait.winner, 0);
+    assert.deepEqual(wait.crossings, [0, 1, 0]);
+    assert.equal(hurry.winner, 1);
+    assert.deepEqual(hurry.crossings, [0, 1, 0, 1]);
   }
 });
 
@@ -100,6 +108,34 @@ test("the lip flares under a pull and folds back on lift, even if the phone take
     assert.equal(a.pull, 0);
     for (let j = 0; j < 37; j++) step(s);
     assert.ok(a.r < 1 && a.dh > rise(1));
+  }
+});
+
+function carry(offset, when) {
+  const s = start(8, { pair: true, offset, gap: 1.28 });
+  const seen = [], times = [];
+  let x = 0, y = 0;
+  while (s.tick < 860) {
+    const t = s.tick, [a, b] = s.rings;
+    seen.push(b.x - a.x);
+    const side = seen[Math.max(0, t - 30)];
+    const dx = Math.max(-1, Math.min(1, 1.55 * side)) - x;
+    const dy = -(t >= when && t < when + 145) - y;
+    const rate = .055 / Math.max(.055, Math.hypot(dx, dy));
+    x += dx * rate; y += dy * rate;
+    step(s, { down: true, x: 200 + REACH * x, y: 450 + REACH * y }, { bank: -side });
+    if (s.events[0]?.kind === "through") times.push(s.tick);
+  }
+  return times;
+}
+
+test("curling early gives red a quicker return, curling as we pass carries the lead", () => {
+  for (const x of [-.32, 0, .27, .44]) {
+    const coast = carry(x, Infinity), early = carry(x, 42), just = carry(x, 189), late = carry(x, 222);
+    assert.equal(coast[0], just[0]);
+    assert.ok(early[1] < coast[1] - 110);
+    assert.ok(just[1] > coast[1] + 180);
+    assert.ok(late[1] > coast[1] + 90);
   }
 });
 
@@ -151,7 +187,7 @@ function chaseWithPull(seed, when) {
 }
 
 test("letting red through earlier wins the same full race by one final pass", () => {
-  const seed = 347700958;
+  const seed = 528834402;
   const follow = chaseWithPull(seed, 0), flare = chaseWithPull(seed, -1), late = chaseWithPull(seed, 1);
   assert.deepEqual(follow.last, [0, 1]);
   assert.equal(follow.s.winner, 1);

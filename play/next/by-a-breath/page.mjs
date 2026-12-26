@@ -92,7 +92,8 @@ for (const name of ["lostpointercapture", "pointercancel"]) {
 }
 function keys() {
   const dx = +arrows.has("ArrowRight") - +arrows.has("ArrowLeft");
-  game.send("m", 200 + REACH * dx, 425 + REACH * +arrows.has("ArrowDown"));
+  const dy = +arrows.has("ArrowDown") - +arrows.has("ArrowUp");
+  game.send("m", 200 + REACH * dx, 425 + REACH * dy);
 }
 addEventListener("keydown", e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;

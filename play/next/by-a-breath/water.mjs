@@ -12,16 +12,23 @@ const rim = Array.from({ length: N / 2 }, (_, i) => {
 });
 
 export function ring(x, h, r = 1, g = 7, a = 0) {
-  return { x, h, r, g, a, rest: r, bank: a / BANK, pull: 0, open: 0, rate: 0, dx: 0, dh: 0, dr: 0, da: 0 };
+  return { x, h, r, g, a, rest: r, bank: a / BANK, pull: 0, open: 0, rate: 0, twist: 0, dx: 0, dh: 0, dr: 0, da: 0 };
 }
 
 export const rise = (r, g = 7) => CLOCK * g * (Math.log(8 * r / CORE) - .25) / (2 * TAU * r);
 
-// Pulling down flares the lip. Only the rate of change displaces the rim.
-// Put it back at the same time as a pass and there is less hole to shoot
-// through. Holding it open can't reset a radius earned from the water.
+// Pull down to flare a hole or slide up to curl a squeezed rim under.
+// The current has to do the squeezing first. The curl spills away in
+// about a second, so the same upward stroke can be too early or too late.
+// Only the change displaces the lip. Holding the finger still cannot
+// keep a speed, reset the radius or set the result of a pass.
 export function breathe(a) {
-  a.rate += STEP * (121 * (.29 * a.pull - a.open) - 12.32 * a.rate);
+  const up = Math.max(0, -a.pull);
+  const curl = Math.max(0, up - a.twist);
+  a.twist += STEP * (up - a.twist) * (up > a.twist ? .94 : 1.49);
+  const squeeze = clamp((1.02 - a.r + .74 * a.open) * 3.35, 0, 1);
+  const target = .29 * Math.max(0, a.pull) - .36 * curl * squeeze;
+  a.rate += STEP * (121 * (target - a.open) - 12.32 * a.rate);
   const change = a.rate * STEP;
   a.open += change;
   const stretched = clamp((Math.abs(a.r - 1) - .35) / .15, 0, 1);
@@ -39,7 +46,7 @@ function pair(a, b) {
   const f = clamp((5 - d) / .8, 0, 1);
   // Oblique encounters lose coherent flow to turbulence. Taper smoothly
   // at the edge of the wake, so skimming it can give half a pass.
-  const wake = 1 / (1 + side * side * side * side);
+  const wake = 1 / (1 + side * side * side * side * 1.72);
   const coupling = f * f * (3 - 2 * f) * wake * CLOCK / (N * N);
   const near = clamp((1.9 - d) / .7, 0, 1) * wake;
   a.near = Math.max(a.near, near);
