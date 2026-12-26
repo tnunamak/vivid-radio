@@ -4,7 +4,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { clamp, random, STEP, tenth } from "../../kit/run.mjs";
 import { C, R, wrap } from "./water.mjs";
-import { both, breaks, meals, shoal, until } from "./shoal.mjs";
+import { both, breaks, idles, meals, rest, shoal, until } from "./shoal.mjs";
 
 // Red learns to give up a losing race earlier, point further into
 // the tide and jump gaps it used to swim. The eye stays just as late.
@@ -60,7 +60,7 @@ export function mind(seed, level, lane = 0, league = 0) {
     b.pause = Math.round(style.wait + dice.in(-9, 9));
     b.miss = style.error * dice.in(.85, 1.15);
     b.nerve = style.yieldAt * dice.in(.89, 1.11);
-    if (league > 5) {
+    if (both({ league })) {
       const { start, misread, wait, thieves } = crews[level];
       b.next += start;
       b.pause = Math.round(b.pause * wait);
@@ -173,9 +173,20 @@ const hand = (offset, a, down, press = 0) => ({
 // In a first race a lead goes to Red's head. He stays on the shore
 // for a moment to show off. Two behind, he hurries.
 export function swagger(s) {
-  if (s.league !== 3) return 0;
+  if (s.league !== 3 && s.league !== 7) return 0;
   const lead = s.score[1] - s.score[0];
   return lead > 1 ? 140 : lead > 0 ? 60 : lead > -2 ? 10 : -20;
+}
+
+// White lies there and nobody touches him. Red has no race to win then. He
+// hops about the lagoon and stays away from the gold. When it's even he
+// takes a school after a long while, to show what the gold is for.
+const BORED = 120, HUNGRY = 1000;
+const playing = s => idles(s, 24) || s.league === 7 && rest(s) > BORED && rest(s) < HUNGRY;
+function hop(s, f) {
+  const dice = random(s.seed + Math.imul(f.launches + 3, 0x2f6e2b1)), side = dice.pick([-1, 1]), gold = shoal(s).a;
+  const beaches = [1.2, 1.9, 2.6].map(by => wrap(f.a + side * (by + dice.in(-.2, .2))));
+  return beaches.concat(beaches.map(a => 2 * f.a - a)).map(wrap).find(a => Math.abs(wrap(a - gold)) > .6);
 }
 
 export function rival(s, side, k, b = s.mind) {
@@ -190,6 +201,7 @@ export function rival(s, side, k, b = s.mind) {
     b.aim = 0;
     if (s.league) b.draw = 0;
     if (b.ride) delete b.ride;
+    if (b.hop != null) delete b.hop;
     if (breaks(s) && steals(style, b) && f.hand) return hand(0, f.a, true, 33);
     if (!f.hand && f.x * f.vx + f.y * f.vy > 0 && Math.hypot(f.x, f.y) > R * .56) return hand(0, 0, true);
     return;
@@ -206,8 +218,10 @@ export function rival(s, side, k, b = s.mind) {
   }
   if (b.choice.ride && !b.ride) b.ride = b.choice.ride;
   if (b.ride && s.tick >= b.ride.until) delete b.ride;
+  const plays = playing(s);
+  if (plays) b.hop ??= hop(s, f);
   const attack = f.curl && s.tick - f.since < k.curl - 5 && b.choice.chase != null;
-  const delta = wrap((attack ? b.choice.chase : b.choice.a) - f.a), span = Math.abs(delta);
+  const delta = wrap((attack ? b.choice.chase : plays ? b.hop : b.choice.a) - f.a), span = Math.abs(delta);
   const near = span < (style ?? paceAt(s.level, s.minds)).swim;
   const target = .5 * (Math.PI * Math.sign(delta) - delta);
   // With practice Red learns how far a fully open fin will turn.
@@ -225,12 +239,12 @@ export function rival(s, side, k, b = s.mind) {
     const draw = brace ? (k.reach + 3) * Math.sqrt(1 - wanted * wanted) : 0;
     b.draw = (b.draw ?? 0) + clamp(draw - (b.draw ?? 0), -3.3, 3.3);
   }
-  const waitFor = swagger(s) +
+  const waitFor = (plays ? Math.max(90, swagger(s)) : swagger(s)) +
     (s.league && s.level === 1 && !b.choice.learning && f.launches > 1 ? .72 * b.pause : b.pause);
   const ready = s.tick >= (b.windup ?? 0) && s.tick - f.since > waitFor + (f.launches ? 0 : 54);
   // With a lead he struts, rocking from fin to fin, until it's time to aim.
-  const rest = s.tick - f.since;
-  if (swagger(s) > 30 && !near && rest > 12 && rest < waitFor - 34) return hand(46 * Math.sin(rest * .13), f.a, true);
+  const ashore = s.tick - f.since;
+  if ((plays || swagger(s) > 30) && !near && ashore > 12 && ashore < waitFor - 34) return hand(46 * Math.sin(ashore * .13), f.a, true);
   const wait = attack ? s.tick - f.since < 10 : gentle || !!b.ride || near || !ready || Math.abs(offset - b.aim) > 9;
   return hand(b.aim, f.a, wait, b.draw);
 }

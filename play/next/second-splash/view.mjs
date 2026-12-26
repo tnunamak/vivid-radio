@@ -8,6 +8,7 @@ import { LIFE } from "./water.mjs";
 import { ocean } from "./sea.mjs";
 import { flier } from "./fish.mjs";
 import { sight } from "./sight.mjs";
+import { rest, shoal } from "./shoal.mjs";
 import { fry } from "./fry.mjs";
 import { reflection } from "./reflection.mjs";
 import { spray } from "./spray.mjs";
@@ -71,7 +72,7 @@ export function createView(canvas, params) {
     tick(s) {
       x += (s.players[0].x - x) * .065; y += (s.players[0].y - y) * .065;
       guide.tick(s);
-      fish.forEach((b, i) => b.tick(s.players[i], s.tick, s.players));
+      fish.forEach((b, i) => b.tick(s.players[i], s.tick, s.players, i ? null : rest(s), shoal(s)));
       rolls.tick(s);
       mist.tick(s);
       trails.tick(s);

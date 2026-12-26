@@ -141,7 +141,8 @@ test("a turn started in flight opens the fins before the rising wave arrives", (
 test("Red can give up the first chase to meet the next school without knowing White's hand", () => {
   let cuts = 0, races = 0, steals = 0;
   for (let seed = 11; seed < 43; seed++) {
-    const s = start(seed);
+    // As it was when White bounced on by himself.
+    const s = start(seed, { league: 3 });
     let cut = false;
     while (s.tick < 550 && s.score[0] + s.score[1] < 2) {
       step(s, s.tick === 0 ? hold : s.tick === 24 ? release : null);
@@ -158,7 +159,7 @@ test("Red can give up the first chase to meet the next school without knowing Wh
 
 test("Red paddles after its first jump until White has held its wings open in the air", () => {
   function leaps(seed, held, level = 1) {
-    const s = start(seed, { level }), jumps = [];
+    const s = start(seed, { level, league: 6 }), jumps = [];
     const touches = new Map([[0, hold], [27, release]]);
     if (held) { touches.set(131, hold); touches.set(131 + held, release); }
     while (s.tick < 1200 && jumps.length < 2) {

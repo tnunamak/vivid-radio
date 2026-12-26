@@ -15,7 +15,8 @@ test("one finger records all six fish, including a win by a late rival", async (
   const { game, replay } = await rulesOf("secondsplash");
   const winners = new Set();
   for (const [level, rivals] of [[1, 1], [2, 2], [3, 3], [4, 5]]) for (const seed of [31, 831, 1279]) {
-    const s = start(seed, { level });
+    // In the newest first race Red would wait for the finger for ever.
+    const s = start(seed, { level, league: level > 1 ? 9 : 3 });
     assert.equal(s.players.length, rivals + 1);
     if (level > 1) assert.equal(GAMES.secondsplash.says(GAMES.secondsplash.tune({ s })), `against ${rivals} fish`);
     assert.equal(s.score.length, s.players.length);
