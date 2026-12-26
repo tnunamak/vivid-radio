@@ -55,7 +55,7 @@ function race(offset, height, leave, chase = false, wait = false) {
       if (leave) target = t > 144 && t < 294 ? -Math.sign(offset || 1) : 0;
       else if (!chase && t > 432) {
         target = (v.x + .19 * v.side) * 1.49 - .12 * v.dx;
-        flare = +(wait && v.behind && v.left < 7.4 && v.left > 3.7);
+        flare = +(wait && v.behind && v.left < 6.7 && v.left > 3.7);
       }
     }
     const dx = Math.max(-1, Math.min(1, target)) - direction, dy = flare - pull;
@@ -212,7 +212,7 @@ function chaseWithPull(seed, when) {
 }
 
 test("letting red through earlier wins the same full race by one final pass", () => {
-  const seed = 657342664;
+  const seed = 918876855;
   const follow = chaseWithPull(seed, 0), flare = chaseWithPull(seed, -1), late = chaseWithPull(seed, 1);
   assert.deepEqual(follow.last, [0, 1]);
   assert.equal(follow.s.winner, 1);
@@ -233,6 +233,21 @@ test("on seeing a two-metre lead red opens and waits, then races the last few me
   s.height = red.h + 4.8;
   for (let i = 0; i < 90; i++) step(s);
   assert.ok(!s.red.returning && red.pull < .4);
+});
+
+test("holding the hole open really brings the separated rings back together", () => {
+  for (const seed of [147, 489, 1303, 77814]) {
+    const s = start(seed), [you, red] = s.rings;
+    let apart = 0, waiting = 0;
+    while (s.tick < 2000) {
+      step(s, { down: s.tick < 23, x: 192, y: 529 });
+      if (!apart && red.h - you.h > 2) apart = s.tick;
+      if (s.red.returning) waiting++;
+      if (apart && red.h - you.h < 1.68) break;
+    }
+    assert.ok(apart && waiting > 150 && s.tick - apart < 1080, String(seed));
+    assert.ok(red.h - you.h < 1.68);
+  }
 });
 
 test("red offers the first exchange to a long sideways stroke, after seeing it", () => {

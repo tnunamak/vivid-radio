@@ -50,7 +50,9 @@ export function breathe(a, sea = false) {
   a.slack = clamp(a.slack + STEP * ((1 - effort) * .48 - effort * 4.4), 0, 1);
   const rest = clamp((a.slack - .21) / .79, 0, 1);
   const drag = sea ? rest * rest * (3 - 2 * rest) * clamp((a.h - 4) / 4, 0, 1) : 0;
-  a.g = 7 - 1.55 * drag + a.kick;
+  // An open lip costs circulation even after the radius has settled.
+  // Holding it wide lets the other ring catch us from open water.
+  a.g = 7 - 1.55 * drag + a.kick - 5 * Math.max(0, a.open);
 }
 
 // Project the current of each filament onto the other's centre, radius and
