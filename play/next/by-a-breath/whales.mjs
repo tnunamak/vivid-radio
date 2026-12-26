@@ -1,7 +1,8 @@
 // Build the animal in body lengths. The origin is midway from the flukes
 // to the tip of the snout. x runs towards the head, y up the back, z across.
 import { program, space } from "./gl.mjs";
-import { clamp, random, TAU } from "../../kit/run.mjs";
+import { clamp, TAU } from "../../kit/run.mjs";
+import { crossing, migration } from "./migration.mjs";
 
 // Stations from the tail stock to the lower jaw. Each gives the height
 // of the spine, depth to the belly, and half beam.
@@ -163,6 +164,7 @@ void main() {
 
 export function whales(gl) {
   const { vertices, triangles } = anatomy(), shader = program(gl, vertex, fragment);
+  let seed, visitors;
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -199,6 +201,11 @@ export function whales(gl) {
       animal(v, y - .14 + .16 * Math.sin(at * 3.9), .72, -.52 + .43 * Math.cos(t * .43),
         .8 - 1.4 * at, .43 - at * .35, t * 1.84, .13, Math.min(1, at * 6, (1 - at) * 6), .8);
     }
+    if (s.seed !== seed) {
+      visitors = migration(s);
+      seed = s.seed;
+    }
+    for (const whale of visitors) crossing(animal, whale, f);
     gl.bindVertexArray(null);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);

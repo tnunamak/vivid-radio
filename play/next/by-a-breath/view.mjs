@@ -2,7 +2,7 @@
 // can drop a glint but never a stroke or a crossing.
 import { STEP, clamp } from "../../kit/run.mjs";
 import { ahead } from "./sight.mjs";
-import { frame } from "./camera.mjs";
+import { frame, nearestLip } from "./camera.mjs";
 import { backdrop } from "./gl.mjs";
 import { daylight, waves } from "./daylight.mjs";
 import { whales } from "./whales.mjs";
@@ -12,10 +12,11 @@ import { streams } from "./streams.mjs";
 import { arrival, burst } from "./arrival.mjs";
 import { kelp } from "./kelp.mjs";
 import { jet } from "./throat.mjs";
+import { contact } from "./contact.mjs";
 
 export function motion() {
   const past = [[], []], spin = [0, 1.8], bursts = [];
-  let tick = -18, forecast, passed = -120, who = -1, touched = -800, touchAngle = -.9;
+  let tick = -18, forecast, passed = -120, who = -1, touched = -800, touchAngle = -.9, pressed;
   function watch(s) {
     for (let i = 0; i < 2; i++) {
       const r = s.rings[i];
@@ -27,7 +28,7 @@ export function motion() {
     }
     if (s.hand?.tick === s.tick - 1) {
       touched = s.tick;
-      touchAngle = Math.atan2(409 - s.hand.y, s.hand.x - 200);
+      pressed = { x: s.hand.x, y: s.hand.y };
     }
     for (const e of s.events) {
       if (e.kind !== "through" && e.kind !== "wake") continue;
@@ -43,6 +44,10 @@ export function motion() {
     const into = crossing && crossing.clear > -.12 ? crossing.who : -1;
     const strength = into < 0 ? 0 : clamp((1.32 - crossing.time) * 1.85, 0, 1) * clamp((crossing.clear + .12) * 2.7, 0, 1);
     const f = frame(s, w, tall, time, end, calm, Math.max(0, 1 - age * 1.95));
+    if (pressed) {
+      touchAngle = nearestLip(f, pressed);
+      pressed = null;
+    }
     f.coming = into; f.promise = strength; f.who = who;
     f.touchAge = (s.tick - touched) * STEP + end; f.touchAngle = touchAngle;
     f.forecast = forecast; f.past = past;
@@ -57,7 +62,8 @@ export function motion() {
 export function ocean(gl) {
   waves(gl);
   const back = backdrop(gl), sky = daylight(gl), pod = whales(gl), shoal = school(gl);
-  const rings = racetrack(gl), trace = streams(gl), finish = burst(gl), forest = kelp(gl), line = jet(gl);
+  const rings = racetrack(gl), trace = streams(gl), finish = burst(gl), forest = kelp(gl);
+  const line = jet(gl), dent = contact(gl);
   return (f, s) => {
     back.begin(f.w, f.tall);
     sky(f, s);
@@ -66,6 +72,7 @@ export function ocean(gl) {
     shoal(f, s);
     back.show(f);
     rings(f, s);
+    dent(f);
     line(f);
     trace(f);
     finish(f);

@@ -66,3 +66,30 @@ export function project(f, x, h, z) {
   if (y > up && d > 0) y = up + .18 * f.tall * (1 - Math.exp((up - y) / (.18 * f.tall)));
   return { x: f.w * .5 + (x - f.x) * k, y: f.tall * f.centre - y, k };
 }
+
+// The thumb is recorded in a 400-unit square centred on the phone. Search
+// the projected ring only when a contact starts. A polar angle in screen
+// space doesn't follow the low, tilted lip on a bank.
+export function nearestLip(f, at) {
+  const x = f.w * .5 + (at.x - 200) * f.unit / 400;
+  const y = f.tall * .5 + (at.y - 380) * f.unit / 400;
+  const r = f.rings[0], dx = r.r * Math.cos(r.a), dh = -r.r * Math.sin(r.a);
+  function distance(q) {
+    const p = project(f, r.x + dx * Math.cos(q), r.h + dh * Math.cos(q), r.r * Math.sin(q));
+    return (p.x - x) ** 2 + (p.y - y) ** 2;
+  }
+  let width = Math.PI / 18, best = 0, low = Infinity;
+  for (let i = 0; i < 36; i++) {
+    const q = i * width, d = distance(q);
+    if (d < low) { best = q; low = d; }
+  }
+  for (let i = 0; i < 6; i++) {
+    width *= .5;
+    const a = distance(best - width), b = distance(best + width);
+    if (a < low || b < low) {
+      best += a < b ? -width : width;
+      low = Math.min(a, b);
+    }
+  }
+  return best;
+}

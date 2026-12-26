@@ -122,7 +122,10 @@ void main() {
     vec3 jade=mix(vec3(.019,.24,.247),vec3(.87,.98,.71),wool);
     c=mix(c,jade,.52)+(.17+.72*bubbles.z)*vec3(.85,.91,.57)*streak;
     c+=bubbles.z*vec3(.42,.28,.073)*(.78+.34*roll+.31*gust);
-    alpha*=sat(.54+.41*patina+.45*gust+.39*roll+.27*bubbles.z);
+    float noon=smoothstep(.52,.92,texture(behind,uv).r);
+    float backlit=noon*smoothstep(.31,.87,face+.16*patina);
+    c=mix(c,vec3(.017,.191,.213),backlit*(.88-.37*streak));
+    alpha*=sat(.47+.41*patina+.41*gust+.34*roll+.23*bubbles.z+.24*noon);
   }
   c=mix(c,vec3(.06,.41,.44),colour.y);
   outColor=vec4(c,alpha);
@@ -156,6 +159,11 @@ void main() {
   vec3 p = core + bubbles.y*distance*(radius*cos(theta)+up*sin(theta));
   p += (c-.5)*.2*released*radius - up*released;
   p += colour.z * ((.17+.71*b)*radius + (a-.47)*up*1.31);
+  if (colour.x > 1.) {
+    float drift = (.35+1.05*lifeTime)*step(.51,b);
+    p+=drift*(.29*(a-.5)*radius-.52*up);
+    size*=1.05+.27*drift;
+  }
   vec4 at=project(p);
   float k = bubbles.y * screen.z * camera.w / at.w;
   float pixels = k*size*(.83+.32*sin(q))*(1.-.77*tail);
@@ -164,6 +172,7 @@ void main() {
   float alpha=min(1.,pixels*.75)*(1.-tail*tail);
   air=vec4(alpha*colour.w,a,c,pixels);
   tint=mix(vec3(.64,.95,1.),vec3(1.,.134,.035),float(colour.x==1.));
+  if (colour.x>1.) tint=mix(vec3(.61,.92,.81),vec3(1.,.81,.29),bubbles.z);
 }
 `;
 
