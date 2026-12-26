@@ -5,8 +5,39 @@ import { lens, pairLens } from "./lens.mjs";
 import { choreography } from "./motion.mjs";
 import { arrange, rivals } from "./pairs.mjs";
 import { foreground } from "./picture.mjs";
+import { teamColour } from "./moon.mjs";
 
 const screens = [[400, 600], [400, 760], [400, 930], [968, 600]];
+
+test("the winning bid has a continuous coloured thread all the way to the moon", () => {
+  const s = start(1, { level: 18 });
+  step(s, [["d", 165, 450], ["u", 165, 450]]);
+  while (!s.over && !s.contest?.goal && s.tick < 4000) step(s);
+  const t = s.contest, group = choreography();
+  assert.ok(t?.goal);
+  group.reset(s);
+  const colour = teamColour(s.bodies[t.by].badge);
+  // Red has not let go of the previous diver yet. Both hands at the
+  // other end of the thread must still be visible against the moon.
+  s.focus = s.bodies.find(b => b.id && b.id !== t.id && !b.badge && b.link == null).id;
+  s.other = null;
+  s.grip = { id: s.focus };
+  for (const [w, h] of screens) {
+    const v = lens(s, w, h), people = arrange(s, v, group.dancers, 0), strokes = [], silk = [];
+    rivals({ alpha() {}, tri() {}, disc() {}, quad(...p) { silk.push(p[8]); },
+      line(x, y, u, z, width, c) {
+        if (c === colour && width >= 1.5) strokes.push({ x, y, u, z });
+      },
+    }, s, v, people, 0);
+    const { x, y, r } = v.moon;
+    assert.ok(people[t.id].reaching && silk.includes(people[t.id].c.silk));
+    assert.ok(strokes.some(p => Math.abs(Math.hypot(p.u - x, p.z - y) - r) < .01));
+    for (const id of [t.by, t.id]) {
+      const q = people[id].p;
+      assert.ok(q.x > 0 && q.x < w && q.y > 0 && q.y < h);
+    }
+  }
+});
 
 test("the nearest two metres keep the same apparent reach, even during a close-up", () => {
   const s = start(11), [p] = s.bodies;

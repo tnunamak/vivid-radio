@@ -8,6 +8,35 @@ import { approach, course, inMoon, K, step, start, throwPath, wrap } from "./rul
 const race = (seed, level = 1) => start(seed, { level, shared: true });
 const tap = [["d", 165, 450], ["u", 165, 450]];
 
+test("a rival shows a real winning flight, and either wrist can stop it through the last tick", () => {
+  const s = race(7, 2);
+  step(s, tap);
+  while (!s.over && !s.contest?.goal && s.tick < 12000) step(s);
+  const t = s.contest;
+  assert.ok(t?.goal && t.at - t.since >= 120);
+  assert.ok(s.events.some(e => e.kind === "challenge" && e.goal && e.by === t.by));
+  while (!inMoon(s, s.bodies[0]) && s.tick < t.at) step(s);
+  assert.ok(s.tick < t.at - 30, "Red passes alone through the moon on the way");
+  assert.deepEqual([s.focus, s.other], [t.id, t.by]);
+  for (const last of [false, true]) for (const id of [t.id, t.by]) {
+    const q = structuredClone(s);
+    if (last) while (q.tick < t.at - 1) step(q);
+    const x = (id === t.id ? t.left : !t.left) ? 138 : 262;
+    step(q, [["d", x, 420]]);
+    while (!q.grip && q.tick < t.at) step(q);
+    assert.equal(q.grip?.id, id);
+    assert.equal(q.contest, null);
+    assert.ok(q.events.some(e => e.kind === "save" && e.id === id && e.by === t.by));
+    assert.ok(!q.crew.find(r => r.id === t.by).grip);
+  }
+  while (s.tick < t.at) step(s);
+  assert.ok(s.events.some(e => e.kind === "taken" && e.goal && e.age === t.at - t.since));
+  while (!s.over && s.tick < t.at + 160) step(s);
+  assert.equal(s.champion, t.by);
+  assert.equal(s.bodies[t.by].link, t.id);
+  assert.ok(inMoon(s, s.bodies[t.by]) && inMoon(s, s.bodies[t.id]));
+});
+
 test("a stranded rival looks farther afield only after twenty seconds without a plan", () => {
   const s = race(42), [r] = s.crew, p = s.bodies[r.id];
   r.grip = null; r.ready = 60;
@@ -200,6 +229,38 @@ function crossing(level = 4, spare = true) {
   r.plan = { id: b.id, at: 91, since: 0 };
   return s;
 }
+
+test("Red can keep a faster pair or break away to climb while Gold still goes for the moon", () => {
+  const s = crossing(), [p, b, partner, high] = s.bodies, [r] = s.crew;
+  s.moon = 0;
+  for (const [a, x] of [[p, -1.8], [partner, -1.2], [b, 1.2], [s.bodies[r.id], 1.8]]) {
+    Object.assign(a, { x, y: 17, vy: 13, vx: 0 });
+  }
+  s.focus = partner.id;
+  r.plan = { id: b.id, at: 40, since: 1 };
+  step(s, [["d", 200, 420]]);
+  const t = s.contest;
+  assert.ok(t?.goal && s.grip?.id === partner.id);
+  assert.equal(course(s, partner), "moon");
+  const stay = structuredClone(s);
+  while (!stay.over && stay.tick < t.at) step(stay);
+  assert.equal(stay.winner, 0);
+  // Two touches in one picture. Commit to Gold's left-hand target,
+  // then let it go. Red is free to fly past on another hand.
+  step(s, [["u", 200, 420], ["d", 140, 420]]);
+  assert.equal(s.finger.aim, b.id);
+  Object.assign(high, { x: -2, y: 17.9, vx: 0, vy: 13, wait: 0 });
+  step(s, [["u", 140, 420]]);
+  assert.equal(s.focus, high.id);
+  const alone = structuredClone(s);
+  step(s, [["d", 200, 420]]);
+  assert.equal(s.grip?.id, high.id);
+  assert.equal(s.contest, t);
+  while (!s.over && s.tick < t.at) step(s);
+  assert.equal(s.winner, 0);
+  while (!alone.over && alone.tick < t.at + 160) step(alone);
+  assert.equal(alone.champion, r.id);
+});
 
 test("an open palm takes the first wrist, a chosen reach lets it pass", () => {
   const s = crossing(), [p, high, low] = s.bodies;
@@ -480,13 +541,32 @@ test("a passing rival does not promise a push after a splash, and an empty relea
 
 test("the same shared race comes back from the recording, including the rival's decision", async () => {
   const s = race(435, 16), tune = GAMES.takeme.tune({ s });
-  assert.deepEqual(tune, { level: 16, shared: 1 });
+  assert.deepEqual(tune, { level: 16, shared: 2 });
   step(s, tap);
   while (!s.over && s.tick < 3600) step(s);
   const { game, replay } = await rulesOf("takeme");
   const copy = replay(game, { seed: s.seed, tune, ticks: s.tick, log: tap.map(row => [0, ...row]) });
   assert.equal(copy.record().mark, mark(look(s)));
   assert.deepEqual(copy.s.state, s);
+});
+
+test("the first shared races keep their finishes without a last chance at the moon", async () => {
+  const { game, replay } = await rulesOf("takeme");
+  const match = replay(game, { seed: 972, tune: { level: 7, shared: 1 },
+    ticks: 8972, log: tap.map(row => [0, ...row]) });
+  assert.equal(match.record().mark, "04478e3c");
+  assert.equal(match.s.state.winner, 1);
+});
+
+test("a recorded last-tick save against Iris plays through to the same win", async () => {
+  const { game, replay } = await rulesOf("takeme");
+  const log = [[0, "d", 165, 420], [0, "u", 165, 420], [939, "d", 260, 420]];
+  const tune = { level: 18, shared: 2 };
+  const catchUp = replay(game, { seed: 6, tune, ticks: 940, log });
+  assert.ok(catchUp.s.state.events.some(e => e.kind === "save" && e.age === 167));
+  const won = replay(game, { seed: 6, tune, ticks: 1023, log });
+  assert.equal(won.s.state.winner, 0);
+  assert.equal(won.record().mark, "48192561");
 });
 
 test("a ranked recording from before the shared race keeps its whole finish", async () => {

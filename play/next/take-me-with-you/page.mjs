@@ -76,6 +76,8 @@ function play() {
   canvas.onpointerdown = e => {
     if (pointer !== null || e.button !== 0 || document.hidden || gl.isContextLost()) return;
     if (paused) resume();
+    // A last reach can land just after the winning catch.
+    if (s.over && ended < .8) return;
     if (s.over) begin(chance());
     if (!log.length) {
       // Recording might have changed while the starting pair waited.
@@ -143,7 +145,7 @@ function play() {
     requestAnimationFrame(frame);
     if (paused || document.hidden || gl.isContextLost() || !width) return;
     if (last !== null && s.awake && !s.over && rate.frame(now - last)) size();
-    const dt = last == null ? STEP : Math.min(.1, (now - last) / 1000);
+    const dt = last == null ? (s.over ? 0 : STEP) : Math.min(.1, (now - last) / 1000);
     last = now;
     time += dt;
     if (s.over) ended += dt;
