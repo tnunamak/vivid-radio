@@ -14,9 +14,10 @@ const lift = { ...press, down: false };
 test("one finger records all six fish, including a win by a late rival", async () => {
   const { game, replay } = await rulesOf("secondsplash");
   const winners = new Set();
-  for (const level of [1, 2, 3]) for (const seed of [31, 831, 1279]) {
+  for (const [level, rivals] of [[1, 1], [2, 2], [3, 3], [4, 5]]) for (const seed of [31, 831, 1279]) {
     const s = start(seed, { level });
-    assert.equal(s.players.length, 2 * level);
+    assert.equal(s.players.length, rivals + 1);
+    if (level > 1) assert.equal(GAMES.secondsplash.says(GAMES.secondsplash.tune({ s })), `against ${rivals} fish`);
     assert.equal(s.score.length, s.players.length);
     step(s, press);
     step(s, lift);
@@ -38,10 +39,13 @@ test("one finger records all six fish, including a win by a late rival", async (
     assert.match(again.s.why, /rival won/i);
   }
   assert.ok([...winners].some(i => i >= 2));
+  const solo = start(14, { mode: "solo", level: 4 });
+  const tune = GAMES.secondsplash.tune({ s: solo });
+  assert.equal(replay(game, { seed: 14, tune, ticks: 0, log: [] }).record().mark, mark(look(solo)));
 });
 
 test("in a crowd, an earlier crossing beats a closer finish and a tie awards nobody", () => {
-  const s = start(9, { level: 3 });
+  const s = start(9, { level: 4 });
   const g = shoal(s);
   function path(i, from, to) {
     Object.assign(s.players[i], { px: g.x + from, py: g.y, x: g.x + to, y: g.y });
@@ -52,7 +56,7 @@ test("in a crowd, an earlier crossing beats a closer finish and a tie awards nob
   path(5, 6.5, 4);
   scatter(s, g);
   assert.deepEqual(s.score, [0, 0, 0, 0, 0, 1]);
-  const tied = start(9, { level: 3 });
+  const tied = start(9, { level: 4 });
   tied.players = s.players;
   path(1, -2, -1); path(4, 2, 1);
   scatter(tied, g);
@@ -217,7 +221,7 @@ test("Rose races the current school while Violet gives it up, except at match po
 });
 
 test("Jade commits a delayed stroke to a visible shoulder moving towards food", () => {
-  const s = start(310, { level: 3 });
+  const s = start(310, { level: 4 });
   s.tick = 150;
   const f = s.players[4], b = s.minds[3];
   f.a = wrap(shoal(s).a - 1.54);

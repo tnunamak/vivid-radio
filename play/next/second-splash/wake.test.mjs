@@ -61,7 +61,7 @@ test("the curl follows a wash past the pole but the lost bite stays at the gold"
   const wake = plumes(), { mesh } = wake;
   const { shore, dyes, bite } = mesh.geometry.attributes;
   for (const side of [-1, 1]) {
-    const s = start(19, { level: 3 }), f = s.players[5];
+    const s = start(19, { level: 4 }), f = s.players[5];
     s.tick = 700;
     f.a = side * (Math.PI - .08);
     f.sweep = { tick: s.tick, from: 0, side };

@@ -41,7 +41,7 @@ test("a new wave or school changes the shadow even between two pictures", () => 
 });
 
 test("the colour on a contested school belongs to the first nose across it", () => {
-  const s = start(17, { level: 3 }), guide = sight();
+  const s = start(17, { level: 4 }), guide = sight();
   for (const i of [1, 3, 5]) {
     Object.assign(s.players[i], {
       x: 0, y: -5 - 4 * i, vx: 0, vy: -42, wet: false, since: 0, launches: 1,
@@ -64,7 +64,7 @@ test("the next school brightens on a lost race unless the current one would end 
   await import("../../glass.mjs");
   const { fry } = await import("./fry.mjs");
   const { coats } = await import("./coats.mjs");
-  const s = start(340, { level: 3 });
+  const s = start(340, { level: 4 });
   s.players[0].launches = 2;
   const school = fry(), fish = school.group.children[0];
   const glance = (leader, hit) => {

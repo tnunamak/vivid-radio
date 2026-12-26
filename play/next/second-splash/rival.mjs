@@ -14,6 +14,13 @@ const styles = [
   { skill: 3, windup: 5, nerve: [1.10, 2.10], lead: 8, swim: .64 },
 ];
 
+// Adding Rose splits the middle pace into two steps. The original
+// one-rival recordings still use all three paces at their old levels.
+function paceAt(level, crowd) {
+  const rank = crowd && level > 2 ? level - 1 : level;
+  return styles[rank - 1];
+}
+
 // The same five rivals keep their habits across draws. Rose rushes
 // the present school. Violet cuts ahead and waits on the next beach.
 // Jade takes the first shoulder running the right way. Blue loads a
@@ -28,7 +35,7 @@ const fleet = [
 
 export function mind(seed, level, lane = 0) {
   const dice = random(seed ^ 0x75b52612);
-  const { skill, windup, nerve } = styles[level - 1];
+  const { skill, windup, nerve } = paceAt(level, lane);
   const b = {
     delay: Math.round(dice.in(27, 34)),
     pause: Math.round(dice.in(86, 104) - skill * 18 + windup),
@@ -88,7 +95,7 @@ function read(s, side, mind) {
   const speed = Math.min(72, f.spring + f.kick);
   const flight = 2 * R * Math.sin(.5 * span) / speed;
   const dice = random((mind.seed ?? s.seed) + Math.imul(f.launches + 7, 0x4b158e7f));
-  const aim = shoal(s, goal, s.tick + mind.delay + styles[s.level - 1].lead + flight * mind.lead / STEP);
+  const aim = shoal(s, goal, s.tick + mind.delay + paceAt(s.level, s.minds).lead + flight * mind.lead / STEP);
   // A long-range misread mustn't remain a permanent blind spot once
   // red can see the individual fry and steer through them.
   const racing = s.league && s.level === 1 && !s.opening && f.launches;
@@ -132,13 +139,14 @@ export function rival(s, side, k, b = s.mind) {
   if (b.choice.ride && !b.ride) b.ride = b.choice.ride;
   if (b.ride && s.tick >= b.ride.until) delete b.ride;
   const delta = wrap(b.choice.a - f.a), span = Math.abs(delta);
-  const near = span < (style ?? styles[s.level - 1]).swim;
+  const near = span < (style ?? paceAt(s.level, s.minds)).swim;
   const target = .5 * (Math.PI * Math.sign(delta) - delta);
   // With practice Red learns how far a fully open fin will turn.
   const brace = s.league && f.launches && !b.choice.learning && span > (style?.cup ?? 1.45);
   const turn = k.maxBank * (f.launches && (s.level > 1 || brace) ? 1.08 : 1);
-  const drift = (f.lean + f.bank) * (brace ? .64 : 1);
-  const wanted = b.ride?.side ?? clamp(near ? delta * 3.6 : (target - drift) / turn, -1, 1);
+  // The order of the two subtractions is part of the original duel's recording.
+  const bank = (brace ? target - (f.lean + f.bank) * .64 : target - f.lean - f.bank) / turn;
+  const wanted = b.ride?.side ?? clamp(near ? delta * 3.6 : bank, -1, 1);
   // After the first jump, paddle a shorter stroke for an extra second
   // until we have seen White spread its wings on the crossing.
   const gentle = b.choice.learning && f.launches && s.tick - f.since < b.pause + 128;

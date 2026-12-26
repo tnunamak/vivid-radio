@@ -130,6 +130,9 @@ test("a rematch uses the level earned on its side of the recording switch", asyn
   assert.equal(level(), 2);
   finish(0, 4, true);
   assert.equal(level(), 3);
+  finish(0, 4);
+  assert.equal(level(), 4);
+  assert.equal(page.playing.s.players.length, 6);
   consent.turn(true);
   page.down(210);
   assert.equal(level(), 2);
@@ -141,7 +144,10 @@ test("a rematch uses the level earned on its side of the recording switch", asyn
   assert.equal(level(), 1);
   consent.turn(false);
   page.again();
+  assert.equal(level(), 4);
+  finish(1, 2);
   assert.equal(level(), 3);
+  assert.equal(page.playing.s.players.length, 4);
 });
 
 // Include the surrounding page. It takes the level before the first

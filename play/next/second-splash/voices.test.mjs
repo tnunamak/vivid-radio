@@ -62,7 +62,7 @@ test("a muted game can take every action without opening an audio device", () =>
 });
 
 test("White hears the takeoff note on a distant knock and a fall only on the lost bite", () => {
-  const s = start(41, { level: 3 }), blue = s.players[5];
+  const s = start(41, { level: 4 }), blue = s.players[5];
   const listen = event => {
     const notes = [];
     s.events = [event];

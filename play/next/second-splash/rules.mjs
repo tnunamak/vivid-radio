@@ -8,6 +8,7 @@ import { grounds, shoal, scatter, crossing, migration, swimOn, REACH, WIN } from
 import { mind, rival } from "./rival.mjs";
 import { breakOn, landings, recover } from "./contact.mjs";
 
+export const RIVALS = [1, 2, 3, 5];
 export const K = Object.freeze({
   speed: 40, loaded: 41.65, low: 36, high: 72, maxBank: 1.18, reach: 88,
   spill: 248, skip: 15, settle: 64, skate: 23, wing: 41, depth: .65, roll: 5,
@@ -24,7 +25,7 @@ function swimmer(a) {
 
 export function start(seed = 1, { mode = "rival", level = 1, league = 1 } = {}) {
   const dice = random(seed);
-  level = clamp(Math.trunc(level) || 1, 1, 3);
+  level = clamp(Math.trunc(level) || 1, 1, mode === "rival" && league ? RIVALS.length : 3);
   const s = {
     seed, mode, level, tick: 0, players: [swimmer(0)], waves: [], events: [],
     score: [0, 0], winner: null, over: false, gather: null,
@@ -34,7 +35,7 @@ export function start(seed = 1, { mode = "rival", level = 1, league = 1 } = {}) 
     const side = dice.pick([-1, 1]);
     s.players.push(swimmer(side * dice.in(.72, .97)));
     if (s.league && level > 1) {
-      for (const a of [-.92, 1.77, -1.78, -.43].slice(0, 2 * level - 2)) {
+      for (const a of [-.92, 1.77, -1.78, -.43].slice(0, RIVALS[level - 1] - 1)) {
         s.players.push(swimmer(side * (a + dice.in(-.062, .062))));
         s.score.push(0);
       }

@@ -226,6 +226,22 @@ test("a recorded bank reaches the exact same wave, speed and shore", async () =>
   assert.notEqual(replay(game, { ...tape, log: log.slice(0, 2) }).record().mark, mark(look(s)));
 });
 
+test("a duel aimed at seven shores keeps its mark from the one-rival release", async () => {
+  // Recorded on 594881a. Even regrouping Red's lean and bank changes this mark.
+  const log = [
+    [0, "d", 200, 465], [19, "m", 198, 378], [62, "u", 198, 378],
+    [292, "d", 200, 465], [311, "m", 235, 545], [354, "u", 235, 545],
+    [471, "d", 200, 465], [490, "m", 124, 507], [533, "u", 124, 507],
+    [589, "d", 200, 465], [608, "m", 169, 384], [651, "u", 169, 384],
+    [765, "d", 200, 465], [784, "m", 195, 552], [827, "u", 195, 552],
+    [921, "d", 200, 465], [940, "m", 147, 396], [983, "u", 147, 396],
+    [1072, "d", 200, 465], [1091, "m", 266, 521], [1134, "u", 266, 521],
+  ];
+  const { game, replay } = await rulesOf("secondsplash");
+  const race = replay(game, { seed: 9, tune: { level: 1 }, ticks: 1285, log });
+  assert.equal(race.record().mark, "e8e8561a");
+});
+
 test("a complete tap between frames and a cancelled stroke arrive in order", async () => {
   const log = [
     [0, "d", 221, 500], [0, "m", 212.5, 488], [0, "u", 212.5, 488],
