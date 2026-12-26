@@ -17,6 +17,7 @@
 // lead  = {position, velocity, forward (unit, where the bell points), pulse 0..1 (phase of the stroke), squeeze 0..1}
 import * as THREE from "/vendor/three-160.module.js"
 import {createHelper} from "./helper.js"
+import {createWarm} from "./warm.js"
 import {createAir, createCaustics, createWater} from "./water.js"
 import {createPost} from "./post.js"
 import {createFar} from "./surface.js"
@@ -100,6 +101,29 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
     const from = renderer.properties.get(post.scene).__webglMultisampledFramebuffer; if (!from) return
     const gl = renderer.getContext(); renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, from); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
   }
+  // The opening of a page. `hidden`: what stands in the scene and may not be drawn yet, with the layers it had.
+  const hidden = new Map(), warm = createWarm(renderer); owned.push(warm); let gone = false
+  const within = root => { const all = []; root.traverse(o => { if (o.material) all.push(o) }); return all }
+  const sighted = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true } // some part has put it into the picture
+  const isReady = o => !o || [o.material].flat().every(m => renderer.properties.get(m).currentProgram?.isReady() ?? true)
+  const free = o => { if (!hidden.has(o)) return; o.layers.mask = hidden.get(o); hidden.delete(o); delete o.met }
+  // What joins is sent to the card with the next picture, and that picture waits for it: so much with one picture and no more, one new shader at most, but always something.
+  let joined = -1, room = 0, fresh = 0; const weight = o => Object.values(o.geometry.attributes).reduce((n, a) => n + (a.array ?? a.data.array).byteLength, o.geometry.index?.array.byteLength ?? 0)
+  const join = dark => { if (joined !== pictures) { joined = pictures; room = 3e5; fresh = 1 }
+    for (const o of hidden.keys()) { const t = dark?.of.get(o), stands = o => isReady(o) && isReady(t)
+      if (room > 0 && o.met && !hidden.has(o.parent) && stands(o)) { const look = warm.cold(o, post.scene), cast = t ? warm.cold(t, dark.map.target) : 0
+        if (look || cast) { if (Math.max(look, cast) === 2) { if (!fresh) continue; fresh = 0 } if (look) warm.draw(o, camera, post.scene); if (cast) warm.draw(t, dark.map.cam, dark.map.target) }
+        room -= weight(o); free(o) } } }
+  const meet = async (o, dark, breathe) => { // its picture and its shadow go to the card together: two waits for each thing would let the card idle
+    const had = renderer.info.programs.length, t = dark?.of.get(o); compile(o, scene, camera, null); if (t) compile(t, dark.all, dark.map.cam, dark.map.target)
+    if (renderer.info.programs.length > had) await breathe(); o.met = true; join(dark) }
+  const opening = breathe => {
+    const hand = async (all, root, lens, target) => { for (const o of all) { const had = renderer.info.programs.length; compile(o, root, lens, target); if (renderer.info.programs.length > had) await breathe() } }
+    const until = async (test, most = 400) => { for (let i = 0; i < most && !test(); i++) await breathe() }
+    const dark = lit?.parts?.shadow?.twinned?.(), shade = async list => { if (!dark) return; for (const o of list ?? dark.of.keys()) { const t = dark.of.get(o); if (t) await hand([t], dark.all, dark.map.cam, dark.map.target) } } // the same shapes as the light sees them
+    const late = async () => { for (const [thing, lens, target] of ctx.late) await hand(within(thing), thing, lens, target); await until(() => renderer.info.programs.every(p => p.isReady())); ctx.built.whole = true; ctx.make.close() }
+    return {hand, until, dark, shade, late}
+  }
   let pictures = 0, dawn = 0 // dawn: 0 the whole world stands there, 1 it is still being built round the lead, 2 it grows outwards
   // One sixtieth of a second. Only a patient sea's first one stops on the way, where a part has much to build for the first picture.
   function* stepping(music) {
@@ -120,7 +144,7 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
       }
     }
     water.stepMedium(frame.dt, camera.position); post.grade.uPale.value = water.medium.pale; u.uLife.value = post.grade.uLife.value = frame.life; u.uHeroPos.value.copy(frame.lead.position)
-    if (frame.n === 1 && !patient) { lit?.parts?.shadow?.warm?.(); for (const [thing, lens, target] of ctx.early) { renderer.setRenderTarget(target); renderer.compile(thing, lens) } renderer.setRenderTarget(null); renderer.compile(scene, camera) } // build every shader before the first picture, or a new thing arriving stalls the film
+    if (frame.n === 1 && !patient) { lit?.parts?.shadow?.warm?.(); for (const [thing, lens, target] of ctx.early) { renderer.setRenderTarget(target); renderer.compile(thing, lens) } renderer.setRenderTarget(null); renderer.compile(scene, camera); for (const o of within(scene)) if (warm.cold(o, post.scene)) warm.draw(o, camera, post.scene) } // build every shader before the first picture, or a new thing arriving stalls the film
   }
   return {
     /** The picture in another size or shape, at once: the world stays as it is. Draw right after it, for the canvas is empty until then. */
@@ -136,48 +160,45 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
     next(plan, history) { if (history) water.history = [...history]; water.heard = heardIn(plan); water.ends = frame.t + plan.length / 60; water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})); if (doors) water.beats = beatsFrom(plan).map(t => t + frame.t) }, // call before the first step of the next song: the world goes on, only the releases are new
     step(music = SILENCE) { for (const _ of stepping(music)); },
     /** The first step and all that the first picture needs, in small pieces. For openSea only. */
-    async begin(music, breathe, show) { for (const small of stepping(music)) await breathe(small); await this.ready(breathe, show) },
+    async begin(music, breathe, show, say) { for (const small of stepping(music)) await breathe(small); await this.ready(breathe, show, say) },
     // A patient sea needs this between its first step and its first picture: the shaders are handed to the card one thing at a time.
     // With `show` the page need not wait for all of it. First come the light and the lead, `show` is called, and from then on the page may
-    // step and draw between any two pieces. Everything else joins when its shader stands, nearest first and still hidden in the light,
-    // and at last the light draws back from the lead outwards. Nothing pops, and nothing is drawn before it can be drawn quickly.
-    async ready(breathe, show) {
-      const hand = async (all, root, lens, target) => {
-        for (const o of all) {
-          const had = renderer.info.programs.length; compile(o, root, lens, target)
-          if (renderer.info.programs.length > had) await breathe()
-        }
-      }
-      const within = root => { const all = []; root.traverse(o => { if (o.material) all.push(o) }); return all }
-      const ready = o => !o || [o.material].flat().every(m => renderer.properties.get(m).currentProgram?.isReady() ?? true), stands = o => ready(o) && ready(dark?.of.get(o))
-      const until = async test => { for (let i = 0; i < 400 && !test(); i++) await breathe() }
-      const dark = lit?.parts?.shadow?.twinned?.(), shade = async list => { if (!dark) return; for (const o of list ?? dark.of.keys()) { const t = dark.of.get(o); if (t) await hand([t], dark.all, dark.map.cam, dark.map.target) } } // the same shapes as the light sees them
-      const late = async () => { for (const [thing, lens, target] of ctx.late) await hand(within(thing), thing, lens, target); await until(() => renderer.info.programs.every(p => p.isReady())); ctx.built.whole = true; ctx.make.close() }
-      const everything = within(scene), lead = parts[Object.keys(names).indexOf("hero")]?.object
+    // step and draw between any two pieces. What is in sight joins when its shader stands, nearest first and still hidden in the light,
+    // and then the light draws back from the lead outwards. Nothing pops, and nothing is drawn before it can be drawn quickly. What
+    // nobody can see yet, such as a gate that comes with the song, is left to rest(), which the page calls next.
+    // `say` hears what has just come to its end, so a slow opening on somebody's phone can be told apart from another.
+    async ready(breathe, show, say = () => {}) {
+      const {hand, shade, until, late, dark} = opening(breathe), lead = parts[Object.keys(names).indexOf("hero")]?.object, everything = within(scene), standing = () => renderer.info.programs.every(p => p.isReady())
+      const first = async () => { for (const [thing, lens, target] of ctx.early) await hand(within(thing), thing, lens, target); await until(standing) }
       if (show && lead) {
-        const firsts = new Set([sky, ...within(lead)]), hidden = new Map(), P = frame.lead.position, at = new THREE.Vector3(), far_ = o => (o.geometry.boundingSphere || o.geometry.computeBoundingSphere(), at.copy(o.geometry.boundingSphere?.center ?? P).applyMatrix4(o.matrixWorld).distanceTo(P) - (o.geometry.boundingSphere?.radius || 0))
+        const firsts = new Set([sky, ...within(lead)]), P = frame.lead.position, at = new THREE.Vector3(), far_ = o => (o.geometry.boundingSphere || o.geometry.computeBoundingSphere(), at.copy(o.geometry.boundingSphere?.center ?? P).applyMatrix4(o.matrixWorld).distanceTo(P) - (o.geometry.boundingSphere?.radius || 0))
         dawn = 1; water.uniforms.uDawn.value = 5; far.wait()
-        await hand(firsts, scene, camera, null); await shade(firsts); for (const [thing, lens, target] of ctx.early) await hand(within(thing), thing, lens, target)
-        await until(() => renderer.info.programs.every(p => p.isReady()))
+        await hand(firsts, scene, camera, null); await shade(firsts); await first()
         const others = everything.filter(o => !firsts.has(o)); for (const o of others) { hidden.set(o, o.layers.mask); o.layers.mask = 0 }
         await show()
         const how = new Map(others.map(o => { const d = far_(o); return [o, Number.isFinite(d) ? d : 1e3] })); others.sort((a, b) => how.get(a) - how.get(b))
-        // What joins is sent to the card with the next picture, and that picture waits for it: so much with one picture and no more, but always something.
-        let joined = -1, room = 0; const weight = o => Object.values(o.geometry.attributes).reduce((n, a) => n + (a.array ?? a.data.array).byteLength, o.geometry.index?.array.byteLength ?? 0)
-        const join = () => { if (joined !== pictures) { joined = pictures; room = 3e5 } for (const [o, mask] of hidden) if (room > 0 && o.met && !hidden.has(o.parent) && stands(o)) { room -= weight(o); o.layers.mask = mask; hidden.delete(o); delete o.met } }
         const carving = far.open(camera); carving.next() // from here on every picture carves some of the far, as much as it has time for, while the parts are made ready
-        for (const o of others) { // its picture and its shadow go to the card together: two waits for each thing would let the card idle
-          const had = renderer.info.programs.length, t = dark?.of.get(o); compile(o, scene, camera, null); if (t) compile(t, dark.all, dark.map.cam, dark.map.target)
-          if (renderer.info.programs.length > had) await breathe(); o.met = true; join() }
-        await until(() => { join(); return !hidden.size }); for (const [o, mask] of hidden) { o.layers.mask = mask; delete o.met }
-        for (const _ of carving) await breathe()
-        await until(() => ctx.make.idle); dawn = 2; await late(); return
+        const near = others.filter(sighted); for (const o of near) { if (gone) return; await meet(o, dark, breathe) }
+        say("shaders", {programs: renderer.info.programs.length, waiting: hidden.size})
+        await until(() => { join(dark); return !near.some(o => hidden.has(o)) }); for (const o of near) free(o)
+        say("joined"); for (const _ of carving) await breathe()
+        say("far"); await until(() => ctx.make.idle); say("helper"); dawn = 2; return
       }
-      await shade(); for (const [thing, lens, target] of ctx.early) await hand(within(thing), thing, lens, target)
-      await hand(everything, scene, camera, null)
-      await until(() => renderer.info.programs.every(p => p.isReady()))
+      await shade(); await first(); await hand(everything, scene, camera, null); await until(standing)
+      for (const o of everything) { if (warm.cold(o, post.scene)) { warm.draw(o, camera, post.scene); await breathe() } }
       for (const _ of far.open(camera, true)) await breathe()
       await until(() => ctx.make.idle); await late()
+    },
+    /** What nobody could see when the world was shown: made ready with some pictures between two things, or at once what has come into sight meanwhile. */
+    async rest(breathe) {
+      const {late, until, dark} = opening(breathe)
+      while (!gone) {
+        const all = [...hidden.keys()].filter(o => !o.met); if (!all.length) break
+        const o = all.find(sighted) ?? all[0], from = pictures; await meet(o, dark, breathe)
+        await until(() => { join(dark); return gone || pictures - from >= 5 || [...hidden.keys()].some(o => !o.met && sighted(o)) }, 60)
+      }
+      await until(() => { join(dark); return gone || !hidden.size }); if (gone) return
+      for (const o of [...hidden.keys()]) free(o); await late()
     },
     draw() {
       renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
@@ -190,6 +211,6 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
       post.look?.({near: camera.near, far: camera.far, lead: frame.lead.position, camera, medium: water.medium, stage: water.stage, frame})
       post.draw(pictures++)
     },
-    dispose() { ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
+    dispose() { gone = true; warm.dispose(); ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
   }
 }

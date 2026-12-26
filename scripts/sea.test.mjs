@@ -134,6 +134,19 @@ test("a sea that is thrown away while its far is carved lets go of whoever waits
   water.uniforms.uShare.value[0].fromArray([1, 0, 0, 0]); const far = createFar(water, 7, {name: "phone"}, renderer, true), carving = far.open(new THREE.PerspectiveCamera(50, .5))
   for (let i = 0; i < 50; i++) assert.equal(carving.next().done, false, "the pictures do the work, and none is drawn"); far.dispose(); assert.equal(carving.next().done, true)
 })
+test("a thing is drawn once before it is wanted, and is left as it was", async () => {
+  const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const THREE = await import("three"), {createWarm} = await import("../public/sea/warm.js"); hooks.deregister()
+  const target = new THREE.WebGLRenderTarget(400, 800, {type: THREE.HalfFloatType, samples: 4}); target.depthTexture = new THREE.DepthTexture(400, 800)
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(90), 3)); g.setDrawRange(6, 12); g.instanceCount = 40
+  const o = new THREE.Mesh(g, new THREE.ShaderMaterial()), parent = new THREE.Group(), child = new THREE.Mesh(), lens = new THREE.PerspectiveCamera(); parent.add(o); o.add(child); o.visible = false; o.layers.mask = 0; lens.layers.enable(3); o.position.x = 5; o.updateMatrixWorld(true)
+  const asked = [], drawn = []; let now = "the page", broken = false
+  const renderer = {properties: {get: () => ({currentProgram: {id: 4}})}, getRenderTarget: () => now, setRenderTarget(t) { now = t }, render(scene, camera) { if (broken) throw Error("lost"); const [one] = scene.children
+    drawn.push([scene.children.length, one.isMesh, one.visible, one.frustumCulled, one.layers.test(camera.layers), one.children.length, one.geometry === g, one.material === o.material, one.matrixWorld === o.matrixWorld, scene.matrixWorldAutoUpdate]); assert.notEqual(now.depthTexture.source, real, "three.js gives both one depth memory, and the real one would shrink to four dots"); assert.notEqual(now.texture.source, target.texture.source); asked.push([g.drawRange.start, g.drawRange.count, g.instanceCount, now.width, now.height, now.samples, now.texture.type, !!now.depthTexture, now === target]) }}
+  const real = target.depthTexture.source, warm = createWarm(renderer), same = () => { assert.deepEqual([o.visible, o.layers.mask, o.parent === parent, o.children.length, g.drawRange.start, g.drawRange.count, g.instanceCount, now, target.width], [false, 0, true, 1, 6, 12, 40, "the page", 400]) }
+  assert.equal(warm.cold(o, target), 2); warm.draw(o, lens, target); same(); assert.equal(warm.cold(o, target), 0, "once is enough"); assert.equal(warm.cold(new THREE.Mesh(new THREE.BoxGeometry(), o.material), target), 1, "only its points are new"); assert.equal(warm.cold(o, target.clone()), 2, "another kind of picture"); broken = true; assert.throws(() => warm.draw(o, lens, target)); same()
+  assert.deepEqual(drawn, [[1, true, true, false, true, 0, true, true, true, false]]); assert.deepEqual(asked, [[0, 3, 1, 4, 4, 4, THREE.HalfFloatType, true, false]], "a few corners of one copy, into a tiny picture of the same kind")
+})
 test("whoever keeps a picture as large as the scene follows its size", () => {
   for (const [name, text] of Object.entries(files)) { if (["post.js", "live.js"].includes(name)) continue; const kept = /post\.scene\.(width|height)|= post\.scene\b/.test(text), follows = /post\.fit\(/.test(text); if (kept && !["hero.js"].includes(name)) assert.ok(follows, name + " keeps the size it was made with") }
   assert.match(files["hero.js"], /draw\(\) \{[^\n]*uPixel\.value\.set\(1 \/ post\.scene\.width/, "the lead reads the size at every picture"); assert.match(files["sea.js"], /resize\(w, h\) \{[^\n]*post\.resize\(w, h\)[^\n]*camera\.updateProjectionMatrix\(\)/)
@@ -227,7 +240,7 @@ test("the station takes what the sea notes about its pace, and after one tap the
   const kept = {}, store = {getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v }}, sent = []; let now = 0, reach = false
   const make = () => createReport({store, stoppable: () => reach, post: text => sent.push(JSON.parse(text)), clock: () => now, about: {wide: 412, weak: true}}), report = make(), picture = () => { now += 60; report.picture({every: 60, steps: 3.6, moving: 9, drawing: 4, card: 50}, 700000, 4) }
   report.canvas(false); report.canvas(true)
-  report.say("lead", {chip: "a chip"}); report.say("whole"); for (let i = 0; i < 300; i++) picture(); report.send()
+  report.say("lead", {chip: "a chip"}); report.say("shaders", {programs: 90, waiting: 3}); report.part(); report.say("whole"); for (let i = 0; i < 300; i++) picture(); report.send()
   assert.equal(sent.length, 0, "nothing leaves before the page has said so"); report.open(); for (let i = 0; i < 600; i++) picture()
   report.send(); assert.equal(sent.length, 0, "nor while the welcome still covers the way to stop it"); reach = true; for (let i = 0; i < 600; i++) picture()
   report.send(); assert.ok(sent.length >= 2 && sent.every(pieceOk), "the station would refuse this"); const paces = sent.flatMap(p => p.events).filter(e => e[1] === "pace"); assert.ok(paces.length >= 2 && paces.every(e => e[2].card === 50 && e[2].every === 60))
@@ -304,10 +317,10 @@ test("what belongs to an opening stays with it, and a glow keeps its halo", () =
   const most = +files["pulse.js"].match(/up\*min\(r\*[.\d]+,([.\d]+)\)/)[1] + 1.7, margin = +files["morph.js"].match(/ball\.radius = SIZE \* size \+ (\d+)/)[1]; assert.ok(margin >= most, "a shape that the song moves into the picture is drawn")
 })
 test("a sea that breaks while it opens leaves no worker behind", async () => {
-  const start = files["live.js"].indexOf("    try { await made.begin("), body = files["live.js"].slice(start, files["live.js"].indexOf("arriving = false; pace", start)); assert.ok(start > 0)
-  const open = new (Object.getPrototypeOf(async () => {}).constructor)("made", "kept", "last", "present", "rows", "at", "HZ", "SILENCE", "breathe", body)
+  const start = files["live.js"].indexOf("    try { await made.begin("), body = files["live.js"].slice(start, files["live.js"].indexOf("arriving = false; cut", start)); assert.ok(start > 0)
+  const open = new (Object.getPrototypeOf(async () => {}).constructor)("made", "kept", "last", "present", "rows", "at", "HZ", "SILENCE", "breathe", "report", body)
   for (const [shown, times] of [[false, 1], [true, 0]]) { let gone = 0; const made = {begin: async () => { throw Error("broken") }, dispose: () => gone++}
-    await assert.rejects(open(made, shown, null, null, null, 0, 60, {}, null), /broken/); assert.equal(gone, times, shown ? "the page itself lets go of a sea it shows" : "a sea never shown is thrown away") }
+    await assert.rejects(open(made, shown, null, null, null, 0, 60, {}, null, {}), /broken/); assert.equal(gone, times, shown ? "the page itself lets go of a sea it shows" : "a sea never shown is thrown away") }
   assert.match(files["sea.js"], /owned\.push\(\{dispose: ctx\.make\.stop\}\)/); assert.match(files["sea.js"], /owned\.push\(parts\.at\(-1\)\)/)
 })
 test("a beat travels through the distance and swells: no place in it flashes", async () => {
