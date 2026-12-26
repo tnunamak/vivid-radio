@@ -29,11 +29,11 @@ function wake() {
 createSound().prepare("skin");
 const play = (name, ...a) => juice.sound(name, ...a), from = x => kit?.place((x / W * 2 - 1) * .8);
 
-// The house grows steadier with every match won, and says so. It stays where it is after a loss.
-const saved = () => { try { return clamp(+(localStorage.getItem("puff:level") ?? 1) || 1, 1, LEVELS.length); } catch { return 1; } };
+// A win brings the next opponent. A loss keeps the same one for a rematch.
+const saved = () => { try { return clamp(Math.trunc(localStorage.getItem("puff:level")) || 1, 1, LEVELS.length); } catch { return 1; } };
 const climb = () => { try { if (!ask.has("level")) localStorage.setItem("puff:level", Math.min(LEVELS.length, level + 1)); } catch { /* A private window forgets. */ } };
 function restart() {
-  const seed = ask.has("seed") && !log?.length ? +ask.get("seed") : Math.random() * 2 ** 31 | 0; s = start(seed); level = ask.has("level") ? clamp(+ask.get("level"), 1, LEVELS.length) : saved(); house = createHouse({ side: 1, seed, level }); log = []; news = []; mine = null; looks = new Map(); wakes = []; blots = []; bubbles = []; ghosts = []; thread = null; notch = 0; path = null; lastMuch = null; seen = {}; hold = 0; ended = 0; swing = 0; juice.clear();
+  const seed = ask.has("seed") && !log?.length ? +ask.get("seed") : Math.random() * 2 ** 31 | 0; s = start(seed); level = ask.has("level") ? clamp(Math.trunc(+ask.get("level")) || 1, 1, LEVELS.length) : saved(); house = createHouse({ side: 1, seed, level }); log = []; news = []; mine = null; looks = new Map(); wakes = []; blots = []; bubbles = []; ghosts = []; thread = null; notch = 0; path = null; lastMuch = null; seen = {}; hold = 0; ended = 0; swing = 0; juice.clear();
 }
 const lookOf = f => { let l = looks.get(f.id); if (!l) looks.set(f.id, l = createLook(f)); return l; };
 // The fish that waits to be thrown is only a picture until it is let go.
@@ -120,13 +120,13 @@ function drawAim() {
 }
 function drawTop() {
   for (const side of [0, 1]) {
-    const x = side ? W - 14 : 14, d = side ? -1 : 1, c = SKIN[side]; text(g, side ? "House " + level : "You", x, 24, 17, c.line, side ? "right" : "left");
+    const x = side ? W - 14 : 14, d = side ? -1 : 1, c = SKIN[side]; text(g, side ? level + " · " + LEVELS[level - 1].name : "You", x, 24, 17, c.line, side ? "right" : "left");
     for (let i = 0; i < N.ROUNDS; i++) { const px = x + d * ((side ? 84 : 56) + i * 26); disc(g, px, 24, 9.5, "#0006"); if (i < s.score[side]) { disc(g, px, 24, 8, c.line); disc(g, px - 2, 22, 3, "#fff"); } else ring(g, px, 24, 8, "#ffffff44", 1.5); }
     const spare = s.left[side]; for (let i = 0; i < N.EACH; i++) { const px = x + d * (10 + i * 27), on = i < spare; g.save(); g.globalAlpha = on ? 1 : .22; g.translate(px, 55); g.fillStyle = on ? c.body : "#fff"; g.beginPath(); g.ellipse(0, 0, 9, 7.5, 0, 0, TAU); g.fill(); g.beginPath(); g.moveTo(-d * 7, 0); g.lineTo(-d * 14, -5); g.lineTo(-d * 14, 5); g.fill(); disc(g, d * 4, -2, 1.8, "#14202e"); g.restore(); }
   }
 }
 function say() {
-  if (s.phase === "over") return ""; const again = s.last === s.turn; if (s.phase === "aim") return s.turn ? (s.lead < 0 ? "Closest to the pearl wins" : again ? "House is farther. It throws again" : "You lead. House throws") : !did.throw ? "Drag toward the pearl, let go" : again && s.lead === 1 ? "Still farther. Throw again" : "Your throw";
+  if (s.phase === "over") return ""; const again = s.last === s.turn, name = LEVELS[level - 1].name; if (s.phase === "aim") return s.turn ? (s.lead < 0 ? "Closest to the pearl wins" : again ? name + " is farther. Throws again" : "You lead. " + name + " throws") : !did.throw ? "Drag toward the pearl, let go" : again && s.lead === 1 ? "Still farther. Throw again" : "Your throw";
   if (s.phase === "slide") {
     const latest = breath(s, 0);
     if (s.fish.some(f => !f.side && f !== latest && ready(s, f))) return "Tap a ringed fish to puff";
@@ -164,7 +164,8 @@ function draw() {
   const line = say(); if (line) { const quick = s.phase === "slide"; text(g, line, W / 2, 729 + 1.5, quick ? 21 : 18, "#0008"); text(g, line, W / 2, 729, quick ? 21 : 18, "#fff"); }
   if (over && (rested += pace) > .3) {
     const f = m.who[1 - m.lead]; if (f) dashed([s.pearl, f], "#fff", 2, [3, 6], .6); const by = Math.abs(m.best[0] - m.best[1]) / (N.FISH * 2), why = !Number.isFinite(by) ? "" : by < .15 ? "by a whisker" : by < .95 ? "by " + Math.round(by * 100) + "% of a fish" : by < 1.1 ? "by a whole fish" : "by " + by.toFixed(1) + " fish", won = m.lead === 0, all = s.phase === "over", y = s.pearl.y > 330 ? 170 : 560;
-    words(g, all ? (won ? "You win" : "House wins") : won ? "Your round" : "House's round", W / 2, y, all ? 50 : 38, SKIN[m.lead].line, 9, "#0d2b33e6"); words(g, why + (all ? "   " + s.score.join(" to ") : ""), W / 2, y + 42, 20, "#fff", 6, "#0d2b33e6"); if (all) words(g, won && level < LEVELS.length ? "Touch to meet House " + (level + 1) : "Touch to play again", W / 2, 722, 19, "#fff", 6, "#0d2b33e6");
+    const name = LEVELS[level - 1].name;
+    words(g, all ? (won ? "You win" : name + " wins") : won ? "Your round" : name + " wins the round", W / 2, y, all ? 50 : 38, SKIN[m.lead].line, 9, "#0d2b33e6"); words(g, why + (all ? "   " + s.score.join(" to ") : ""), W / 2, y + 42, 20, "#fff", 6, "#0d2b33e6"); if (all) words(g, won && level < LEVELS.length ? "Touch to meet " + LEVELS[level].name : "Touch to play again", W / 2, 722, 19, "#fff", 6, "#0d2b33e6");
   }
 }
 // Stretch only a fast approach with a live choice. At 700 units/s there would otherwise

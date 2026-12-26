@@ -115,7 +115,7 @@ export const push = (d, r) => { if (d >= N.RING) return 0; const t = Math.min(1,
 export function blow(s, sides) {
   puffFish(s, sides.map(side => breath(s, side)).filter(Boolean));
 }
-function puffFish(s, out) {
+export function puffFish(s, out) {
   const all = s.fish, kicks = [], came = new Set(all.filter(b => out.some(f => f !== b && (b.x - f.x) * (b.vx - f.vx) + (b.y - f.y) * (b.vy - f.vy) < 0)));
   for (const f of out) for (const b of all) {
     if (b === f) continue; const x = b.x - f.x, y = b.y - f.y, d = Math.hypot(x, y), k = push(d, b.r); if (!k) continue; const nx = d ? x / d : 0, ny = d ? y / d : -1, coming = out.includes(b) ? 0 : Math.max(0, -(b.vx * nx + b.vy * ny)), total = k + coming * N.STEM; kicks.push([b, nx * total, ny * total]);

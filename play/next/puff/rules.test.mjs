@@ -113,3 +113,15 @@ test("an early drag carries into the next aim, but a premature block can still m
   assert.equal(breath(early, 0), null);
   assert.ok(early.fish[1].vy < 0, "the attacker is still outside the ring");
 });
+
+test("a rival can reach back to defend with an earlier fish", () => {
+  const s = scene([
+    still(200, 340, { side: 1, breath: true }),
+    still(330, 465, { side: 1, breath: true }),
+    still(200, 610, { vy: -510, breath: true }),
+  ], { last: 0 });
+  const rival = createHouse({ seed: 11, LATE: 0 });
+  for (let i = 0; i < 200 && s.phase === "slide"; i++) step(s, [[], rival(s)]);
+  assert.deepEqual(s.fish.slice(0, 2).map(f => f.breath), [false, true]);
+  assert.equal(s.lead, 1);
+});
