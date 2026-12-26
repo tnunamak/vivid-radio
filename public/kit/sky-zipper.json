@@ -1,0 +1,192 @@
+{
+ "kit": 1,
+ "id": "sky-zipper",
+ "name": "The zipper in the sky",
+ "kind": "effect",
+ "about": "A seam hangs in the open with nothing round it. When the song opens it is unzipped, gapes, and another sky with a sun of its own shines out, brighter than anything here.",
+ "size": 9,
+ "colours": [
+  [
+   "#4a37a8",
+   "#ff9436",
+   "#fff3b8"
+  ],
+  [
+   "#1d6186",
+   "#ff7a62",
+   "#fff0c0"
+  ],
+  [
+   "#6d2d80",
+   "#ffa83c",
+   "#fbffd0"
+  ]
+ ],
+ "body": {
+  "seconds": 5,
+  "parts": [
+   {
+    "name": "cloth",
+    "copies": 2,
+    "grid": [
+     10,
+     48
+    ],
+    "thin": 0.85,
+    "lines": [
+     "side = 1 - 2*k",
+     "y = v - .5",
+     "p = mix(.10, -.30, loud)",
+     "q = clamp((y - p)/(.5 - p))",
+     "gap = .012 + mix(.10, .38, loud)*hump(q, .75)",
+     "wide = .05 + .23*hump(v, .6)",
+     "x = side*(gap + sin(u*(1 + .9*loud))*wide)",
+     "z = .16*loud*u*u*hump(q, 1) + .030*u*sin(v*tau*3 + w) + .03*sin(w + v*6 + k*2)*u"
+    ],
+    "skin": [
+     "flow = u*5 + .9*sin(v*tau*1.5) + .5*sin(v*tau*3.5 + 1)",
+     "thread = line(flow, .07)",
+     "fold = .5 + .5*cos(flow*tau)",
+     "rim = smooth(.14, 0, u)",
+     "hem = smooth(.90, .97, u)",
+     "body = (.22 + .70*fold)*(1 - .75*rim)",
+     "hot = .10*(1 - fold)*(1 - rim) + .7*hem",
+     "gem = .16*thread*(1 - rim)",
+     "glow = .5*hem",
+     "spark = .035*thread*(1 - rim)",
+     "clear = .15*u",
+     "wait = u*.4 + (1 - v)*.6"
+    ]
+   },
+   {
+    "name": "tooth",
+    "as": "tube",
+    "copies": 44,
+    "grid": [
+     6,
+     3
+    ],
+    "thin": 0,
+    "lines": [
+     "side = 1 - 2*mod(k, 2)",
+     "y = (floor(k/2) + .5*mod(k, 2))/22 - .49",
+     "p = mix(.10, -.30, loud)",
+     "q = clamp((y - p)/(.5 - p))",
+     "gap = .012 + mix(.10, .38, loud)*hump(q, .75)",
+     "x = side*(gap - .034 + .07*v)",
+     "z = .014 + .10*0",
+     "r = .0135*(1 + .4*smooth(.6, 1, 1 - v))"
+    ],
+    "skin": [
+     "gem = 1",
+     "hot = .25",
+     "shine = 1",
+     "spark = .45",
+     "wait = 1 - k/44"
+    ]
+   },
+   {
+    "name": "beyond",
+    "grid": [
+     14,
+     48
+    ],
+    "thin": 1,
+    "lines": [
+     "p = mix(.10, -.30, loud)",
+     "y = p + v*(.5 - p)",
+     "q = v",
+     "gap = .012 + mix(.10, .38, loud)*hump(q, .75)",
+     "x = (u*2 - 1)*gap",
+     "z = -.02 - .10*loud*hump(u, 1)*hump(v, 1) + .008*sin(w + v*5)"
+    ],
+    "skin": [
+     "sx = (u - .5)*.62",
+     "sy = v - .40",
+     "r = sqrt(sx*sx + sy*sy)",
+     "sun = smooth(.125, .105, r)",
+     "land = smooth(.30, .27, v + .025*sin(u*9) + .012*sin(u*23))",
+     "ray = line(atan(sy, sx)*22/tau, .10)*smooth(.13, .17, r)*smooth(.40, .20, r)*(1 - land)",
+     "cloud1 = smooth(.45, .75, noise(u*2.5, v*16, 2))*(1 - land)",
+     "wave = (.5 + .5*sin(v*v*330 + 1.6*sin(u*9 + v*6)))^2*land*smooth(.02, .14, v)",
+     "high = smooth(.35, 1, v)",
+     "hot = (.85 - .55*high)*(1 - .5*land) + .7*cloud1",
+     "gem = .9*sun + .75*high + .35*ray + .45*wave",
+     "body = .10*land",
+     "glow = 1.1*(1 - high)*(1 - .75*land) + .6*cloud1",
+     "spark = 2*sun + 1.0*high + 1.0*ray + .8*wave + .8*smooth(.30, .10, r)*(1 - land)",
+     "wait = r*.8"
+    ]
+   },
+   {
+    "name": "pull",
+    "as": "tube",
+    "grid": [
+     8,
+     32
+    ],
+    "thin": 0,
+    "lines": [
+     "p = mix(.10, -.30, loud)",
+     "a = v*tau",
+     "sway = .05*sin(w)",
+     "x = .035*cos(a)*(1 + .35*(1 - sin(a))) + sway*(1 - sin(a))*.5",
+     "y = p - .085 + .085*sin(a)",
+     "z = .04 + .03*(1 - sin(a))*loud",
+     "r = .013"
+    ],
+    "skin": [
+     "hot = .9",
+     "gem = .3",
+     "shine = 1",
+     "glow = .5"
+    ]
+   }
+  ]
+ },
+ "company": {
+  "count": 3,
+  "seconds": 50,
+  "face": "same",
+  "lines": [
+   "x = if(i < .5, 0, if(i < 1.5, -4, 4))",
+   "y = if(i < .5, 0, if(i < 1.5, 3, -3.5)) + .4*sin(w + i*2)",
+   "z = if(i < .5, 0, if(i < 1.5, -3, -4))",
+   "size = if(i < .5, 1, .42)",
+   "roll = if(i < .5, 0, if(i < 1.5, .5, -.4)) + .08*sin(w + i)",
+   "late = i/3"
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "loud",
+   1
+  ],
+  "beat": 0.3,
+  "swell": [
+   "low",
+   0.05
+  ]
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "night",
+   "violet"
+  ],
+  "moments": [
+   "gather",
+   "release"
+  ],
+  "stay": 40
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "rare": "seldom"
+}

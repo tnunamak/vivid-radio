@@ -4,12 +4,14 @@
 //
 // Waking: every plant has its own delay. It opens when the dial passes that delay, or in the seconds after a wave has gone by.
 // The wave's front is a place, so "how long ago did it pass me" is just distance. No plant needs a memory.
-import {FORMS as FIRST, buildForm, hash} from "./garden-forms.js"
+import {FORMS as FIRST, buildForm, growPlants, hash} from "./garden-forms.js"
 import {crystal, mushroom, house, sapling} from "./garden-growth.js"
 import {book, candle, door, lamp} from "./garden-library.js"
 import {createCrossing, createFlights} from "./garden-between.js"
 import {createSkin, ROCK, POLYPS, VALLEYS, PORES} from "./garden-skin.js"
 import {carve, createAtlas, foldAngle, reserve} from "./garden-worlds.js"
+import {detailScale, level as detailLevel} from "./life-sight.js"
+import {SEASONS} from "./almanac.js"
 
 const mix = (a, b, x) => a + (b - a) * x, ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 // Colour families: body, tip, light. Red is set high because the water eats it first.
@@ -43,6 +45,7 @@ const KINDS = {
   sapling: {size: [.8, 1.9], room: .34, reach: 80, bend: .02, wiggle: .002, skin: ROCK, grain: 2.6, rough: .5, dots: 0, near: 9, far: 24, known: 1, upright: 1},
 }
 const NAMES = Object.keys(KINDS)
+const KEEP_RISE = .25 // the most a world can put back in one second when it returns from the hush
 // One world, one growth: a chief kind and a lesser one, how much ground they take, and what the ground between them is.
 const CORAL = 0, MOSS = 1, MINERAL = 2, LICHEN = 3, WOVEN = 4, TILLED = 5
 const GROWTHS = {
@@ -53,6 +56,7 @@ const TAKES = { // which growths each kind of world will carry
   stone: ["library", "crystal", "fungus", "street", "flowers", "town"], planet: ["town", "flowers", "library", "fungus", "town"], towers: ["flowers", "street", "fungus", "crystal"], bridge: ["street", "flowers", "town", "library"], tree: ["flowers", "library", "town", "fungus"], fruit: ["crystal", "fungus", "library", "town"],
   bloom: ["flowers", "town", "street"], hall: ["crystal", "fungus", "library", "street"], cavern: ["town"], folds: ["town", "street", "flowers"], rings: ["town", "crystal", "flowers"], ribbon: ["town", "flowers", "street"],
   doorway: ["street", "town", "flowers"], parasol: ["flowers", "street"], egg: ["flowers", "fungus", "town"], cloud: ["flowers", "town"],
+  foam: ["crystal", "fungus"], urchin: ["fungus", "crystal", "flowers"], columns: ["town", "flowers", "crystal", "library"], pagoda: ["flowers", "street", "town"], maze: ["library", "fungus", "street", "flowers"], cascade: ["flowers", "fungus", "crystal"],
 }
 const SLOTS = 44
 
@@ -107,12 +111,13 @@ vec4 skin(vec3 p,vec3 n,float layer,out vec3 g){ // three flat projections, blen
 import {createGlow} from "./garden-glow.js"
 export function create(ctx) {
   const {THREE, water, camera, quality, seed} = ctx, amount = quality.amount, detail = quality.detail, HEART = water.heartGLSL ?? "float heart(float late){return 0.;}\n", WAKE = wakeCode("")
-  const skin = createSkin(THREE, ctx.make), atlas = createAtlas(seed), object = new THREE.Group(), sheet = new Float32Array(SLOTS * 5 * 4), slotSheet = new THREE.DataTexture(sheet, SLOTS, 5, THREE.RGBAFormat, THREE.FloatType)
+  const skin = createSkin(THREE, ctx.make), season = water.almanac?.season ?? 0, atlas = createAtlas(seed, season), wears = SEASONS[season].wears.map(n => FAMILIES.findIndex(f => f.name === n)), object = new THREE.Group(), sheet = new Float32Array(SLOTS * 5 * 4), slotSheet = new THREE.DataTexture(sheet, SLOTS, 5, THREE.RGBAFormat, THREE.FloatType)
   const shared = {...water.uniforms, uSkin: {value: skin}, uRoll: {value: 0}, uSlots: {value: slotSheet}, uMeet: {value: new THREE.Vector4()}}
 
   // ---- what the worlds are made of
   const rockVertex = water.glsl + WAKE + /* glsl */`
 attribute vec4 info; uniform float uSlot; varying vec3 vP,vN,vL,vM; varying vec4 vInfo; varying vec4 vWoken; flat varying vec4 vTurn; varying float vNear; varying vec3 vForm;
+invariant gl_Position; // UNDER draws the same triangles a second time, and they must fall on the same depth
 void main(){
   int slot=int(uSlot); vec4 shape=row(2,slot),fold=foldTurn(position,shape); vTurn=join(row(1,slot),fold);
   vec2 sprung=grown(position,row(3,slot),.35*sin(position.x*1.1+2.*sin(position.y*.7))*sin(position.z*.9)); float opened=min(sprung.y,1.);
@@ -122,7 +127,7 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
 }`
   const rockFragment = water.glsl + HEART + SKIN + /* glsl */`
-uniform float uSlot,uKindA,uKindB,uWindows,uCore,uR,uSeed,uGround; uniform vec3 uBodyA,uTipA,uLampA,uBodyB,uTipB,uBodyC,uTipC,uLampC;
+uniform float uSlot,uKindA,uKindB,uWindows,uCore,uR,uSeed,uGround,uWear; uniform vec3 uBodyA,uTipA,uLampA,uBodyB,uTipB,uBodyC,uTipC,uLampC;
 varying vec3 vP,vN,vL,vM; varying vec4 vInfo; varying vec4 vWoken; flat varying vec4 vTurn; varying vec3 vForm;
 vec3 spin(vec3 v,vec4 q){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))+uSeed)*43758.5453);}
@@ -130,9 +135,15 @@ float line(float x,float w){float f=abs(fract(x)-.5),e=fwidth(x); return smooths
 void main(){
   vec3 N=normalize(vN),V=normalize(cameraPosition-vP),M=normalize(vM),g=vec3(0.),g1,g2,g3; float wake=clamp(vWoken.x,0.,1.),met=clamp(vWoken.y,0.,1.);
   if(!gl_FrontFacing){N=-N;}
+#ifndef OPAQUE_ROCK
   if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>smoothstep(.5,3.,distance(vP,cameraPosition))*1.01) discard;
-  vec4 big=skin(vL*.13,M,0.,g1),fine=skin(vL*.7,M,0.,g2),dots=skin(vL*1.9,M,1.,g3); dots.x=mix(.62,dots.x,.30+.25*smoothstep(.35,.7,fine.x)); g3*=.5;
-  float patches=smoothstep(.40,.60,skin(vL*.031+.3,M,0.,g).x+.5*(big.x-.5)); g=vec3(0.);
+#endif
+  vec4 big=skin(vL*.13,M,0.,g1),fine=skin(vL*.7,M,0.,g2),dots=vec4(0.); g3=vec3(0.);
+  // Both material kinds are constant for the draw, so the texture gradients stay defined.
+  bool polypsA=uKindA==0.?uGround<1.5:uKindA<=4.,polypsB=uKindB==0.?uGround<1.5:uKindB<=4.;
+  if(polypsA||polypsB){dots=skin(vL*1.9,M,1.,g3); dots.x=mix(.62,dots.x,.30+.25*smoothstep(.35,.7,fine.x)); g3*=.5;}
+  float patches=0.;
+  if(uKindA==0.||uKindA==3.||uKindA==4.||uKindB==0.||uKindB==3.||uKindB==4.) patches=smoothstep(.40,.60,skin(vL*.031+.3,M,0.,g).x+.5*(big.x-.5)); g=vec3(0.);
   vec3 body=mix(uBodyA,uBodyB,patches),tip=mix(uTipA,uTipB,patches); body=mix(body,uBodyC,met); tip=mix(tip,uTipC,met);
   float ao=clamp(vInfo.x,0.,1.),sun=clamp(vInfo.y,0.,1.),l=length(vL),thin=0.,beat=.75+1.3*heart(distance(vP,uHeroPos)/25.);
   float kind=vInfo.z>.5?uKindB:uKindA; vec3 a=vec3(0.),glow=vec3(0.);
@@ -153,6 +164,20 @@ void main(){
     float freckle=smoothstep(.68,.78,dots.x)*smoothstep(.62,.25,s)*step(.45,dots.w); day=mix(day,uLampA*.5,freckle*.8);
     a=mix(mix(vec3(.05,.07,.30),vec3(.20,.10,.44),s)*(.75+.5*pores.x)+vein*vec3(.03,.06,.16),day,wake); thin=.85; g=g1*.35+g2*.18+g3*.10;
     glow=(uLampA*(clamp(vein,0.,1.)*.055*s+smoothstep(.93,1.0,s+wob*.05)*.16+smoothstep(.24,.04,s)*.35)*wake+freckle*uLampA*.18*wake)*beat+(vec3(.05,.20,.62)*(clamp(vein,0.,1.)*.22*s+freckle*.5+smoothstep(.93,1.,s)*.35)+uLampA*(.17+.03*sin(uTime*.35+uSeed))*smoothstep(.85,.1,s))*(1.-wake);
+  }else if(kind==2.&&uWear>.5){                                                  // shell in another dress (WEARS). Neighbours never wear the same
+    body=mix(uBodyA,uBodyC,met); tip=mix(uTipA,uTipC,met); float face=clamp(dot(N,V),0.,1.),edge=pow(1.-face,2.5); vec3 along=normalize(vec3(.31,.86,.40)); g=vec3(0.);
+    if(uWear<1.5){                                                        // ribs: fine round bars that follow one another over the whole form, and one in nine is a lamp
+      float x=dot(vL,along)*7./sqrt(uR)+.8*sin(dot(vL,vec3(.5,-.2,.6))/uR*3.),px=fwidth(x),seen=1.-smoothstep(.2,.6,px),bar=.5+.5*cos(6.2832*x),n=floor(x+.5),slow_=.5+.5*sin(n*.45); a=mix(mix(uBodyB,tip,.35)*.34,mix(body,tip,slow_),mix(.6,smoothstep(.0,.6,bar),seen))*.82; g=-along*sin(6.2832*x)*.55*seen;
+      ao*=mix(.85,.62+.38*bar,seen); thin=.4; glow=uLampA*step(.89,h1(vec2(n,5.)))*mix(.2,bar*bar,seen)*(.15+.35*wake)*beat;
+    }else if(uWear<2.5){                                                        // scales: shields in rows, each lying over the next, with a shade of its own and a lit lip
+      vec3 w=abs(M); vec2 q=(w.y>max(w.x,w.z)?vL.xz:w.x>w.z?vL.zy:vL.xy)*3.2/sqrt(uR); float seen=1.-smoothstep(.12,.45,max(fwidth(q.x),fwidth(q.y))),r=floor(q.y)+1.,o=.5*mod(r,2.),under=1.; vec2 c=vec2(floor(q.x-o)+.5+o,r); float d=length(q-c);
+      if(d>.8){ under=smoothstep(.78,1.02,d); r-=1.; o=.5*mod(r,2.); c=vec2(floor(q.x-o)+.5+o,r); d=length(q-c); } float t=clamp(d/.8,0.,1.); vec2 k=(q-c)*seen; vec3 e=w.y>max(w.x,w.z)?vec3(k.x,0.,k.y):w.x>w.z?vec3(0.,k.y,k.x):vec3(k,0.);
+      a=mix(mix(body,tip,.5)*.6,mix(body,tip,.15+.7*h1(c))*(.40+.45*t),seen)+.14*(.5+.5*cos(6.283*(face*1.2+h1(c+3.)+vec3(0.,.33,.62)))); ao*=mix(.9,.35+.65*under,seen); g=e*.45; thin=.35; glow=mix(tip,uLampA,.5)*smoothstep(.86,.97,t)*seen*(.10+.25*wake)*beat;
+    }else{                                                                      // calm: no pattern at all. One slow change of colour from the shadow over the light to the rim, with the open sea lying on it
+      float day=.5+.5*dot(N,uSun),x=dot(vL,along)/uR+.13*sin(dot(vL,vec3(.7,.1,-.6))/uR*4.)+.08,side=smoothstep(-.45,.45,x),px=fwidth(x); vec3 warm=mix(body,tip,smoothstep(.35,.95,day)),cool=mix(uBodyB*.45,uTipB,smoothstep(.55,1.,day)); a=mix(warm,cool,side)*mix(.30,.78,smoothstep(.05,.8,day)); thin=.6; g=g2*.03;
+      vec3 B=reflect(-V,N); glow=seaScatter(B)*(.10+.75*edge)*mix(vec3(1.),tip*1.4,.35)+uSunColor*pow(max(dot(B,uSun),0.),14.)*.35+mix(uLampA,tip,.4)*(pow(1.-face,4.)*.8+exp(-abs(x)*70.)*.55)*(.25+.6*wake)*beat;
+    }
+    a=mix(vec3(dot(a,vec3(.3,.5,.2)))*vec3(.55,.62,1.25),a,.25+.75*wake);
   }else if(kind==2.){                                                           // shell: growth lines, and colour that turns as you pass
     body=mix(uBodyA,uBodyC,met); tip=mix(uTipA,uTipC,met); float q=length(vL.xy),turnOf=atan(vL.y,vL.x),grow=log(max(q,.1))*9.+turnOf*1.5+wob_(big.x); float lines=.5+.5*sin(grow*22.+fine.x*3.),bands=smoothstep(.35,.65,.5+.5*sin(grow*2.7+big.x*5.));
     vec3 pearl=.5+.5*cos(6.283*(dot(N,V)*1.15+big.x*.5+vec3(0.,.33,.62)));
@@ -257,11 +282,70 @@ void main(){
     const kind = KINDS[name], material = new THREE.ShaderMaterial({side: THREE.DoubleSide, vertexShader: plantVertex, fragmentShader: plantFragment,
       uniforms: {...shared, uBody, uTip, uLamp, uBend: {value: kind.bend}, uWiggle: {value: kind.wiggle}, uReach: {value: kind.reach}, uLayer: {value: kind.skin}, uGrain: {value: kind.grain}, uRough: {value: kind.rough}, uDots: {value: kind.dots}, uLit: {value: kind.lit ?? 0}, uPaper: {value: kind.paper ?? 0}}})
     const looks = [0, 1].flatMap(v => [2, 1, 0].map(q => { const g = buildForm(THREE, FORMS[name], q, v * 3 + i % 3 + 1), mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.renderOrder = 2 - q; object.add(mesh)
-      const look = {g, mesh, room: 0, n: 0, buffer: null}; grow(look, 1024); return look }))
+      const look = {g, mesh, room: 0, n: 0, buffer: null, shadow: null}; growPlants(THREE, look, 1024)
+      if (quality.name === "phone") mesh.userData.shadowForm = plantShadows(look, kind)
+      return look }))
     return {name, kind, material, looks}
   })
-  function grow(look, room) { const old = look.buffer?.array, b = new THREE.InstancedInterleavedBuffer(new Float32Array(room * 12), 12); b.setUsage(THREE.DynamicDrawUsage); if (old) b.array.set(old)
-    look.buffer = b; look.room = room; ["iPos", "iTurn", "iMeta"].forEach((k, i) => look.g.setAttribute(k, new THREE.InterleavedBufferAttribute(b, 4, i * 4))) }
+  function plantShadows(look, kind) {
+    const pos = new THREE.Vector3(), turn = new THREE.Quaternion(), ids = []
+    // At o=1.12 the Bernstein-like pose weights can be negative. Their absolute sum is below 2.08
+    // on the whole allowed interval. Keep that much reach, including the extra sway of the tips.
+    let length = 0
+    for (const name of ["p0", "p1", "position"]) {
+      const p = look.g.attributes[name].array
+      for (let i = 0; i < p.length; i += 3) length = Math.max(length, Math.hypot(p[i], p[i + 1], p[i + 2]))
+    }
+    const reach = 2.08 * length + 1.5 * kind.wiggle + (kind.lit ? .14 : 0)
+    return (original, texel, sees) => {
+      ids.length = 0
+      const data = look.buffer.array, drag = kind.bend * (.79 + 1.02 * Math.abs(shared.uRoll.value)), swell = 1 + drag + .5 * drag * drag
+      let last = -1, centre = 0, form = 0, lit = 0, shown, rose
+      for (let i = 0; i < look.n * 12; i += 12) {
+        const slot = Math.trunc(data[i + 11]), size = data[i + 3], seed = data[i + 9]
+        if (slot !== last) {
+          last = slot; centre = slot * 4; form = (2 * SLOTS + slot) * 4; lit = (4 * SLOTS + slot) * 4
+          shown = sheet[centre + 3]; rose = shown * shown * (3 - 2 * shown)
+          turn.fromArray(sheet, (SLOTS + slot) * 4)
+        }
+        const chance = seed * 13.7 % 1
+        if (shown === 0 || size === 0 || chance < 1 - 1e-4 && sheet[lit + 1] * 1.18 + 1e-4 < chance) continue
+        pos.fromArray(data, i)
+        // Same root as the vertex shader, before adding the plant. Folding preserves its length.
+        const fold = sheet[form + 1], side = Math.hypot(pos.x, pos.z)
+        if (fold >= .001 && side >= .001) {
+          const l = pos.length(), angle = fold * ss(sheet[form] * .1, sheet[form] * .6, l) * ss(-.35, -.02, pos.y / l), c = Math.cos(angle), s = Math.sin(angle)
+          pos.set(pos.x * (c - pos.y / side * s), pos.y * c + side * s, pos.z * (c - pos.y / side * s))
+        }
+        pos.multiplyScalar(rose).applyQuaternion(turn); pos.x += sheet[centre]; pos.y += sheet[centre + 1]; pos.z += sheet[centre + 2]
+        const away = pos.distanceTo(camera.position)
+        if (away > kind.reach + .01) continue
+        const meeting = sheet[form + 2] >= .5, guest = data[i + 8] > 9
+        if (guest && !meeting) continue
+        // The opening spring stays below 1.25, even at its overshoot. The few giant plants use the
+        // same seeded size multiplier as the shader, with a margin for float arithmetic at its edge.
+        const tall = seed * 5.3 % 1
+        const over = !kind.lit && (tall <= 1e-4 || tall >= .8 - 1e-4) ? (kind.paper ? 1.55 : 2.25) : 1
+        const radius = reach * swell * size * shown * (meeting ? 1.25 : 1) * (kind.lit ? 1 : 1.25 * over)
+        if (sees(pos, radius + .02 + texel)) ids.push(i)
+      }
+      if (ids.length === look.n) return original
+      let shadow = look.shadow
+      if (!shadow) {
+        const g = new THREE.InstancedBufferGeometry()
+        g.setIndex(original.index)
+        for (const [key, attr] of Object.entries(original.attributes)) if (!attr.isInterleavedBufferAttribute) g.setAttribute(key, attr)
+        shadow = look.shadow = {g, buffer: null, room: 0}
+      }
+      shadow.g.instanceCount = ids.length
+      if (!ids.length) return shadow.g
+      if (shadow.room < ids.length) growPlants(THREE, shadow, Math.max(128, shadow.room * 2, ids.length))
+      const target = shadow.buffer.array
+      for (let i = 0; i < ids.length; i++) for (let c = 0; c < 12; c++) target[i * 12 + c] = data[ids[i] + c]
+      shadow.buffer.clearUpdateRanges(); shadow.buffer.addUpdateRange(0, ids.length * 12); shadow.buffer.needsUpdate = true
+      return shadow.g
+    }
+  }
 
 
   const crossing = createCrossing(THREE, {shared, glsl: water.glsl, skin: SKIN}), flights = createFlights(THREE, {shared, glsl: water.glsl, skin: SKIN}); object.add(crossing.object, flights.mesh)
@@ -270,20 +354,30 @@ void main(){
   reserve(2.6e6)
   const slots = Array(SLOTS).fill(null), slotOf = new Map(), sunAt = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3()
   const pick = roll => { roll *= SHARES; for (const f of FAMILIES) if ((roll -= f.share) <= 0) return f.i; return 0 }
-  const colour = w => { if (w.families) return; const a = pick(hash(w.seed, 1, 5)), list = TAKES[w.kind]; w.families = [a, KIN[a][hash(w.seed, 2, 5) < .5 ? 0 : 1], ACCENT[a]]; w.growth = GROWTHS[list[Math.floor(hash(w.seed, 3, 5) * list.length)]] }
+  // WEARS: what a shell is made of. 0 marbled lines, 1 ribs, 2 scales, 3 calm. By its place in the grid, so that no two beside each other are alike and one in four is marbled
+  const wearOf = ([vast, i, j, k]) => ((i + 2 * j + 3 * k + seed + (vast ? 2 : 0)) % 4 + 4) % 4
+  const colour = w => { if (w.families) return; w.wear = wearOf(w.cell); const worn = hash(w.seed, 7, 5), a = worn < .3 ? wears[worn < .15 ? 0 : 1] : pick(hash(w.seed, 1, 5)), list = TAKES[w.kind], one = GROWTHS[list[Math.floor(hash(w.seed, 3, 5) * list.length)]], other = GROWTHS[list[Math.floor(hash(w.seed, 4, 5) * list.length)]]; w.families = [a, KIN[a][hash(w.seed, 2, 5) < .5 ? 0 : 1], ACCENT[a]]; w.growth = hash(w.seed, 8, 5) < .45 ? one : {kinds: [one.kinds[0], other.kinds[other === one || hash(w.seed, 9, 5) < .5 ? 1 : 0]], cover: one.cover, ground: other.ground} } // one garden inside another: books among mushrooms, doors in a field of lilies
   const sunFor = w => { if (w.form.spin) return null; q0.set(...w.home).invert(); sunAt.copy(water.uniforms.uSun.value).normalize().applyQuaternion(q0); return [sunAt.x, sunAt.y, sunAt.z] }
   const fineness = (w, fine) => { const h = (fine ? Math.max(.13, w.R / 42) : Math.max(.24, w.R / 17)) / Math.sqrt(detail); return Math.max(w.R / (fine ? 60 : 46), Math.min(h, w.form.thin / (fine ? 1.6 : 1.05))) }
-  const spare = [], nothing = new THREE.BufferGeometry()
+  const spare = [], nothing = new THREE.BufferGeometry(), opaque = {OPAQUE_ROCK: 1}, soften = {}
+  // A single hidden triangle with the rock's attributes lets the opening draw both materials before a world needs them.
+  nothing.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, .1, 0, 0, 0, .1, 0], 3))
+  nothing.setAttribute("normal", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3))
+  nothing.setAttribute("info", new THREE.Float32BufferAttribute(new Float32Array(12), 4)); nothing.setIndex([0, 1, 2])
   const wear = (w, solid) => { // the solid takes its place in the world's slot
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(solid.position, 3)); g.setAttribute("normal", new THREE.BufferAttribute(solid.normal, 3)); g.setAttribute("info", new THREE.BufferAttribute(solid.info, 4)); g.setIndex(new THREE.BufferAttribute(solid.index, 1))
+    // The surface can swell by at most this much. The close fade reaches three metres beyond it.
+    g.userData.fadeRadius = solid.radius + Math.min(w.R * .035, 1.1) + 3
     if (w.mesh) { w.coarse = w.mesh.geometry; w.fine = g; return } // both stay: draw() takes the fine one only near by
     const [a, b, c] = w.families.map(i => FAMILIES[i]), [ka, kb] = w.form.mats
-    if (spare.length) { const mesh = w.mesh = spare.pop(), u = mesh.material.uniforms; mesh.geometry = g; u.uSlot.value = w.slot; u.uKindA.value = ka; u.uKindB.value = kb; u.uWindows.value = w.form.windows ?? 0; u.uCore.value = w.form.core ?? 0; u.uR.value = w.R; u.uSeed.value = w.seed % 97; u.uGround.value = w.growth.ground
-      for (const [f, n] of [[a, "A"], [b, "B"], [c, "C"]]) { u["uBody" + n].value.set(...f.body); u["uTip" + n].value.set(...f.tip); u["uLamp" + n]?.value.set(...f.light) } object.add(mesh); return }
-    w.mesh = rock(g, w.slot, [a, b, c], ka, kb, w.form, w.R, w.seed, w.growth.ground)
+    if (spare.length) { const mesh = w.mesh = spare.pop(), u = mesh.material.uniforms; mesh.geometry = g; u.uSlot.value = w.slot; u.uKindA.value = ka; u.uKindB.value = kb; u.uWindows.value = w.form.windows ?? 0; u.uCore.value = w.form.core ?? 0; u.uR.value = w.R; u.uSeed.value = w.seed % 97; u.uGround.value = w.growth.ground; u.uWear.value = w.wear
+      for (const [f, n] of [[a, "A"], [b, "B"], [c, "C"]]) { u["uBody" + n].value.set(...f.body); u["uTip" + n].value.set(...f.tip); u["uLamp" + n]?.value.set(...f.light) } object.add(mesh) }
+    else w.mesh = rock(g, w.slot, [a, b, c], ka, kb, w.form, w.R, w.seed, w.growth.ground, w.wear)
+    // A mesh from the spare pile now casts at the new world, not at its previous home.
+    w.mesh.userData.sift = sees => sees(here.set(...w.at), w.bound + 1.5)
   }
-  function rock(g, slot, [a, b, c], ka, kb, form, R, seed, ground) {
-    const v = c => ({value: new THREE.Vector3(...c)}), mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({side: THREE.DoubleSide, vertexShader: rockVertex, fragmentShader: rockFragment, uniforms: {...shared, uSlot: {value: slot}, uKindA: {value: ka}, uKindB: {value: kb}, uWindows: {value: form.windows ?? 0}, uCore: {value: form.core ?? 0}, uR: {value: R}, uSeed: {value: seed % 97}, uGround: {value: ground},
+  function rock(g, slot, [a, b, c], ka, kb, form, R, seed, ground, dress = 0) {
+    const v = c => ({value: new THREE.Vector3(...c)}), mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({side: THREE.DoubleSide, defines: opaque, vertexShader: rockVertex, fragmentShader: rockFragment, uniforms: {...shared, uSlot: {value: slot}, uKindA: {value: ka}, uKindB: {value: kb}, uWindows: {value: form.windows ?? 0}, uCore: {value: form.core ?? 0}, uR: {value: R}, uSeed: {value: seed % 97}, uGround: {value: ground}, uWear: {value: dress},
       uBodyA: v(a.body), uTipA: v(a.tip), uLampA: v(a.light), uBodyB: v(b.body), uTipB: v(b.tip), uBodyC: v(c.body), uTipC: v(c.tip), uLampC: v(c.light)}}))
     mesh.frustumCulled = false; mesh.renderOrder = 5; object.add(mesh); return mesh
   }
@@ -337,7 +431,7 @@ void main(){
   const alone = () => { helper?.terminate(); helper = null }
   if (ctx.patient && typeof Worker === "function") try { helper = new Worker(new URL("./garden-carver.js", import.meta.url), {type: "module"}); helper.onmessage = e => { answer = e.data }; helper.onerror = alone } catch { /* carved here then */ }
   function* carved(w, fine) { const fineness_ = fineness(w, fine), sun = sunFor(w)
-    if (helper && waits) { const n = ++asked_; answer = null; helper.postMessage({seed, n, cell: w.cell, fineness: fineness_, sun: sun && Array.from(sun)}); while (helper && waits) { yield; if (answer?.n === n) { const {solid} = answer; answer = null; return solid } } }
+    if (helper && waits) { const n = ++asked_; answer = null; helper.postMessage({seed, season, n, cell: w.cell, fineness: fineness_, sun: sun && Array.from(sun)}); while (helper && waits) { yield; if (answer?.n === n) { const {solid} = answer; answer = null; return solid } } }
     return yield* carve(w.form, fineness_, {sun}) }
   function* raise(w) { const solid = yield* carved(w, false); do yield; while (!dressed()); w.plants = yield* sow(w, solid); yield* shadeFeet(w, solid); yield; wear(w, solid); w.solid = solid; w.state = 1 }
   function* refine(w) { const solid = yield* carved(w, true); if (!w.mesh) return; yield* shadeFeet(w, solid); yield; wear(w, solid); w.state = 2 }
@@ -348,10 +442,22 @@ void main(){
 
   // ---- which worlds are up. known = every world near the camera, refreshed as it travels.
   let dressed = () => true // a page hands the worlds' shader to the card while it runs: no world shows itself before it stands
-  { const first = rock(nothing, 0, [FAMILIES[0], FAMILIES[0], FAMILIES[0]], 0, 0, {}, 1, 0, 0); first.visible = false; spare.push(first); if (ctx.patient) dressed = () => !!ctx.renderer.properties.get(first.material).currentProgram?.isReady() } // the first world to come wears this one: its shaders are there from the start
+  { const families = [FAMILIES[0], FAMILIES[0], FAMILIES[0]], first = rock(nothing, 0, families, 0, 0, {}, 1, 0, 0), close = rock(nothing, 0, families, 0, 0, {}, 1, 0, 0)
+    close.material.defines = soften; first.visible = close.visible = false; spare.push(close, first)
+    if (ctx.patient) dressed = () => !!ctx.renderer.properties.get(first.material).currentProgram?.isReady()
+  }
+  // UNDER: the bare depth of one world, laid down before its colours. In a world of storeys one roof is painted over another many times;
+  // with the depth there first, only what is seen gets a colour. For the nearest world only. It costs
+  // one more pass over the triangles: a maze, a flower of thin petals, and what is cut very fine, lose by it. Never for a world that is held back (layers 0): its depth alone would be a hole.
+  const hides = w => !/maze|bloom/.test(w.recipe) && w.mesh.geometry.index?.count < 2e5
+  const under = new THREE.Mesh(nothing, new THREE.ShaderMaterial({side: THREE.DoubleSide, colorWrite: false, vertexShader: rockVertex, fragmentShader: "void main(){gl_FragColor=vec4(0.);}", uniforms: {...shared, uSlot: {value: 0}}}))
+  under.frustumCulled = under.visible = under.userData.shadow = false; object.add(under)
+  // Several thousand checks a step just need the centre and radius. Keep those together regardless of
+  // how much of the world is built. Its centre moves in place, so the same list follows every bob and push.
+  const nearby = [], obstacle = w => ({at: w.at, bound: w.bound, fur: w.fur, world: w})
   let known = [], heldAt = new THREE.Vector3(1e9, 0, 0), job = null, jobFor = null, now = 0
   const AWAY = w => w.vast ? 112 : 72, away = (w, p) => Math.hypot(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z) - w.R
-  const look = p => { heldAt.copy(p); known.length = 0; atlas.each(p.x, p.y, p.z, 172, w => { if (Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < AWAY(w) + 12) { colour(w); atlas.pose(w, now); known.push(w) } }) }
+  const look = p => { heldAt.copy(p); known.length = nearby.length = 0; atlas.each(p.x, p.y, p.z, 172, w => { if (Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < AWAY(w) + 12) { colour(w); atlas.pose(w, now); known.push(w); nearby.push(obstacle(w)) } }) }
   const drop = w => { if (job && jobFor === w) job = null; if (w.mesh) { object.remove(w.mesh); w.mesh.geometry.dispose(); w.coarse?.dispose(); w.fine?.dispose(); w.coarse = w.fine = null; w.mesh.geometry = nothing; spare.push(w.mesh) } w.tinted = undefined; slots[w.slot] = null; w.slot = undefined; w.kept = false; w.mesh = w.plants = w.solid = w.feet = w.guests = null; w.state = 0; w.shown = 0 }
   const next = p => { let best = null, score = 1e9; if (waits) camera.getWorldDirection(eye)
     for (const w of known) { const d = away(w, p), wants = !w.state ? d * (w.vast ? .6 : 1) : w.state === 1 && d < (w.vast ? 44 : 26) ? d * .8 + 14 : null; if (wants === null) continue // it stands, as fine as it need be
@@ -363,13 +469,13 @@ void main(){
 
   // ---- what everyone else reads
   const extras = Array.from({length: 32}, () => ({x: 1e9, y: 0, z: 0, t: -1, used: 0, list: []})); let asked = 0 // far from the lens the crowd asks from many places in turn: each keeps its list
-  const listAt = (x, y, z) => { if ((x - heldAt.x) ** 2 + (y - heldAt.y) ** 2 + (z - heldAt.z) ** 2 < 1300) return known
+  const listAt = (x, y, z) => { if ((x - heldAt.x) ** 2 + (y - heldAt.y) ** 2 + (z - heldAt.z) ** 2 < 1300) return nearby
     let e = null, old = extras[0]; for (const o of extras) { if ((x - o.x) ** 2 + (y - o.y) ** 2 + (z - o.z) ** 2 <= 400) { e = o; break } if (o.used < old.used) old = o }
-    if (!e) { e = old; e.x = x; e.y = y; e.z = z; e.t = now; e.list.length = 0; atlas.each(x, y, z, 125, w => e.list.push(atlas.pose(w, now))) }
-    else if (now - e.t > .25) { e.t = now; for (const w of e.list) atlas.pose(w, now) }
+    if (!e) { e = old; e.x = x; e.y = y; e.z = z; e.t = now; e.list.length = 0; atlas.each(x, y, z, 125, w => e.list.push(obstacle(atlas.pose(w, now)))) }
+    else if (now - e.t > .25) { e.t = now; for (const o of e.list) atlas.pose(o.world, now) }
     e.used = ++asked; return e.list }
-  water.clear = (x, y, z) => { let best = 60; const list = listAt(x, y, z); for (let i = 0; i < list.length; i++) { const w = list[i], dx = x - w.at[0], dy = y - w.at[1], dz = z - w.at[2], r = w.bound + best + 2; if (dx * dx + dy * dy + dz * dz > r * r) continue; const d = atlas.distance(w, x, y, z) - w.fur; if (d < best) best = d } return best }
-  water.places = (x, y, z, reach, out) => { const found = []; atlas.each(x, y, z, reach, w => { atlas.pose(w, now); const d = Math.hypot(w.at[0] - x, w.at[1] - y, w.at[2] - z); if (d <= reach) found.push([d, w]) }); found.sort((a, b) => a[0] - b[0]); found.forEach(([, w], i) => { const o = out[i] ??= {}; o.id = w.id; o.x = w.at[0]; o.y = w.at[1]; o.z = w.at[2]; o.radius = w.R; o.kind = w.kind; o.seed = w.seed; o.focus = w.focus }); return found.length } // out is never shortened: read the count
+  water.clear = (x, y, z) => { let best = 60; const list = listAt(x, y, z); for (let i = 0; i < list.length; i++) { const o = list[i], dx = x - o.at[0], dy = y - o.at[1], dz = z - o.at[2], r = o.bound + best + 2; if (dx * dx + dy * dy + dz * dz > r * r) continue; const d = atlas.distance(o.world, x, y, z) - o.fur; if (d < best) best = d } return best }
+  water.places = (x, y, z, reach, out) => { const found = []; atlas.centres(x, y, z, reach, now, w => { const d = Math.hypot(w.at[0] - x, w.at[1] - y, w.at[2] - z); if (d <= reach) found.push([d, w]) }); found.sort((a, b) => a[0] - b[0]); found.forEach(([, w], i) => { const o = out[i] ??= {}; o.id = w.id; o.x = w.at[0]; o.y = w.at[1]; o.z = w.at[2]; o.radius = w.R; o.kind = w.kind; o.seed = w.seed; o.focus = w.focus }); return found.length } // out is never shortened: read the count
 
   // ---- two worlds meet. The director says who, where and how much: water.meet = {k, a, b, x, y, z}
   const pair = {a: null, b: null, k: 0}, P = [0, 0, 0]
@@ -392,18 +498,28 @@ void main(){
   }
 
   // ---- fill one kind's lists with the plants worth drawing from here, close ones in full detail
-  const eye = new THREE.Vector3(), here = new THREE.Vector3(), ahead = new THREE.Vector3()
+  const eye = new THREE.Vector3(), here = new THREE.Vector3(), ahead = new THREE.Vector3(), plantLevels = new WeakMap()
   const gather = bed => {
     const {kind, looks} = bed, p = camera.position; camera.getWorldDirection(eye)
-    const v = Math.tan(camera.fov * Math.PI / 360), half = Math.atan(v * Math.hypot(1, camera.aspect)) + .22, edge = Math.cos(half), wide = Math.sin(half), near = kind.near * detail, far = kind.far * detail, i = NAMES.indexOf(bed.name)
+    const v = Math.tan(camera.fov * Math.PI / 360), half = Math.atan(v * Math.hypot(1, camera.aspect)) + .22, edge = Math.cos(half), wide = Math.sin(half), scale = detailScale(ctx) * detail, borders = [1 / kind.near, 1 / kind.far], i = NAMES.indexOf(bed.name)
     for (const l of looks) l.n = 0
     for (const w of slots) { if (!w?.plants || w.front <= 0 && w.sprout <= .01 && !w.guests) continue
       here.set(p.x - w.at[0], p.y - w.at[1], p.z - w.at[2]); const D = here.length(), B = w.bound + 4; if (D - B > kind.reach) continue
       const along = -here.dot(eye); if (D > B && along < D * edge - B * 1.3 && along * edge + Math.sqrt(Math.max(0, D * D - along * along)) * -wide < -B) continue
       q0.set(...w.turn).invert(); here.applyQuaternion(q0); ahead.copy(eye).applyQuaternion(q0); const hx = here.x, hy = here.y, hz = here.z, ax = ahead.x, ay = ahead.y, az = ahead.z, loose = w.form.fold ? w.R * .8 * (1 - w.open) + 2 : 0
+      // A kind is gathered again within NAMES.length ticks. Skip only those that would have zero
+      // scale in the vertex shader for that whole time, even if the song calls them back now.
+      const keepThroughNextGather = (w.keep + KEEP_RISE * NAMES.length / 60) * 1.18 + 1e-4
       for (let part = 0; part < 2; part++) { const a = part ? w.guests?.[i] : w.plants[i]; if (!a) continue
-        for (let e = 0; e < a.length; e += 13) { const dx = a[e] - hx, dy = a[e + 1] - hy, dz = a[e + 2] - hz, d = Math.sqrt(dx * dx + dy * dy + dz * dz), r = a[e + 3] * 2.5 + loose; if (d > kind.reach + loose || d > r + 2 && dx * ax + dy * ay + dz * az < d * edge - r) continue
-          const big = .6 + .4 * a[e + 3] / kind.size[1], l = looks[a[e + 12] * 3 + (d < near * big ? 0 : d < far * big ? 1 : 2)]; if (l.n === l.room) grow(l, l.room * 2)
+        let levels = plantLevels.get(a); if (!levels) { levels = new Uint8Array(a.length / 13).fill(255); plantLevels.set(a, levels) }
+        for (let e = 0; e < a.length; e += 13) {
+          if (keepThroughNextGather < 1 - 1e-4) {
+            const chance = Math.fround(a[e + 9]) * 13.7 % 1
+            if (chance > keepThroughNextGather && chance < 1 - 1e-4) continue
+          }
+          const dx = a[e] - hx, dy = a[e + 1] - hy, dz = a[e + 2] - hz, d = Math.sqrt(dx * dx + dy * dy + dz * dz), r = a[e + 3] * 2.5 + loose; if (d > kind.reach + loose || d > r + 2 && dx * ax + dy * ay + dz * az < d * edge - r) continue
+          const big = .6 + .4 * a[e + 3] / kind.size[1], p = e / 13, before = levels[p]
+          const level = levels[p] = detailLevel(before === 255 ? undefined : before, big * scale / Math.max(.1, d), borders), l = looks[a[e + 12] * 3 + level]; if (l.n === l.room) growPlants(THREE, l, l.room * 2)
           const b = l.buffer.array, o = l.n++ * 12; for (let c = 0; c < 12; c++) b[o + c] = a[e + c] } } }
     for (const l of looks) { l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; l.buffer.clearUpdateRanges(); l.buffer.addUpdateRange(0, l.n * 12); l.buffer.needsUpdate = true }
   }
@@ -427,7 +543,7 @@ void main(){
       w.front += Math.min((w.goal - w.front) * Math.min(1, dt * 3.2), dt * .36); w.sprout = clamp01(w.sprout + dt * (born || bursting ? .16 : d < close + 25 ? .03 : 0) * (1 - hold) - dt * .12 * hold * (w.sprout > .4 ? 1 : 0))
       if (dt > 1) { w.goal = w.front = born ? Math.min(cap, .22) : 0; w.sprout = born ? .6 : 0 } // the first picture: a world that has only begun
       // thin out around what the camera is looking at
-      const keep = !stage || w.vast || w.id === stage.id || silent ? 1 : mix(.38, 1, clamp01(stage.crowd * 1.4)) * ss(.15, .3, stage.crowd); w.keep += Math.max(-dt * .5, Math.min(dt * .25, (keep - w.keep) * Math.min(1, dt * 1.5))) // in the rest after a release only the world on stage stays dressed
+      const keep = !stage || w.vast || w.id === stage.id || silent ? 1 : mix(.38, 1, clamp01(stage.crowd * 1.4)) * ss(.15, .3, stage.crowd); w.keep += Math.max(-dt * .5, Math.min(dt * KEEP_RISE, (keep - w.keep) * Math.min(1, dt * 1.5))) // in the rest after a release only the world on stage stays dressed
       // never the lead's own colour close behind it
       const bx = w.at[0] - C.x, by = w.at[1] - C.y, bz = w.at[2] - C.z, D = Math.hypot(bx, by, bz) || 1, behind = Math.acos(Math.max(-1, Math.min(1, (bx * hx + by * hy + bz * hz) / D / hl))) < Math.asin(Math.min(1, w.R * 1.2 / D)) + .12 && D < 100, shy = d < (w.vast ? 30 : 14) || behind ? 1 : 0; w.shy += (shy - w.shy) * Math.min(1, dt * (shy ? .9 : .25))
       // small worlds drift out of the line from the lens to its subject
@@ -450,11 +566,18 @@ void main(){
 
   const vast = [], soar = dt => { vast.length = 0; for (const w of slots) if (w?.vast && w.shown > .5) vast.push(w); vast.sort((a, b) => away(a, camera.position) - away(b, camera.position)); flights.step(vast, dt, w => FAMILIES[w.families[2]].tip) }
   const cull = () => { // nothing behind the lens, and the fine form only close by. What is near the lens stays, for the shadow it throws into the picture
-    const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05
+    const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05, scale = detailScale(ctx); let storeys = null, close = 1e9
     for (const w of slots) { if (!w?.mesh) continue; here.set(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z); const D = here.length(), B = w.bound + 1.5
       w.mesh.visible = w.shown > 0 && (D < B + 6 || Math.acos(Math.max(-1, Math.min(1, here.dot(eye) / D))) < half + Math.asin(Math.min(1, B / D))); w.mesh.userData.casting = !w.mesh.visible && w.shown > 0 && !!water.throwsInto?.(here.add(p), B)
-      w.mesh.renderOrder = D / 400; w.mesh.userData.sift ??= sees => sees(here.set(...w.at), w.bound + 1.5) // the nearest first, so what it hides is never coloured
-      if (w.fine) { const d = D - w.R, near = w.vast ? 36 : 16; if (d < near) w.mesh.geometry = w.fine; else if (d > near + 4 || w.mesh.geometry !== w.fine) w.mesh.geometry = w.coarse } } }
+      w.mesh.renderOrder = D / 400; // the nearest first, so what it hides is never coloured
+      if (w.fine) { const d = (D - w.R) / scale, near = w.vast ? 36 : 16; if (d < near) w.mesh.geometry = w.fine; else if (d > near + 4 || w.mesh.geometry !== w.fine) w.mesh.geometry = w.coarse }
+      // At this distance every fragment survives the fade, so depth can reject hidden fragments early.
+      const radius = w.mesh.geometry.userData.fadeRadius, slack = .01 + Math.max(p.length(), D, radius) * 1e-6
+      const material = w.mesh.material, words = D > radius + slack ? opaque : soften
+      if (material.defines !== words) { material.defines = words; material.needsUpdate = true }
+      if (hides(w) && w.mesh.visible && w.mesh.layers.mask && words === opaque && D < Math.min(close, w.R * 5)) { close = D; storeys = w }
+    }
+    under.visible = !!storeys; if (storeys) { under.geometry = storeys.mesh.geometry; under.material.uniforms.uSlot.value = storeys.slot; under.renderOrder = storeys.mesh.renderOrder - 1e-4 } else under.geometry = nothing }
   let turn = 0, first = true, prepared = false
   const fill = (within = 50) => { waits = false; const p = camera.position; if (p.distanceTo(heldAt) > 6) look(p); if (job) { while (!job.next().done); job = null } while (next(p) < within) while (!job.next().done); job = null; for (const w of slots) if (w && !w.mesh) drop(w) }
   object.userData.garden = (front = 1.3) => { // inspection only: finish everything that is wanted from where the camera now stands
@@ -479,6 +602,6 @@ void main(){
       gather(beds[turn++ % beds.length])
     },
     draw() { cull() },
-    dispose() { alone(); for (const w of slots) if (w) drop(w); for (const m of spare) m.material.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) l.g.dispose() } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
+    dispose() { alone(); for (const w of slots) if (w) drop(w); under.material.dispose(); for (const m of spare) m.material.dispose(); nothing.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) { l.shadow?.g.dispose(); l.g.dispose() } } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
   }
 }

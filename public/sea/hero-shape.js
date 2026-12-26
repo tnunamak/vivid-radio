@@ -13,7 +13,17 @@ export function createShape(THREE) {
   const data = new Float32Array(ROWS * 3 * 4)
   const texture = new THREE.DataTexture(data, ROWS, 3, THREE.RGBAFormat, THREE.FloatType)
   const past = new Float32Array(HISTORY), rest = new Float32Array(ROWS)
-  const mid = new Float32Array(ROWS * 3)
+  const mid = new Float32Array(ROWS * 3), ds = LENGTH / (ROWS - 1)
+  // The same rings bend at every stroke. Only the squeeze travelling down them changes.
+  const ring = s => ({delay: 17 * s * s + 2 * s, angle: .3 * s + 1.3 * Math.pow(s, 1.35) - .16 * smooth(.84, 1, s), bend: .8 * smooth(.12, .8, s) + .3 * smooth(.6, 1, s)})
+  const rings = [], halves = [], thick = []
+  for (let i = 0, q = 0; i < ROWS; i++) {
+    const s = i / (ROWS - 1), a = (i - .5) / (ROWS - 1)
+    rings.push(ring(s)); halves.push(i ? ring(s - .5 / (ROWS - 1)) : null)
+    thick.push(.013 + .2 * Math.pow(1 - s, .75) * (1 - .35 * smooth(.0, .5, s)))
+    if (i) q += Math.cos(.3 * a + 1.3 * Math.pow(a, 1.35)) * ds
+    rest[i] = q + 1e-3
+  }
   let head = 0, soft = 0, flick = 0, flickSpeed = 0, rim = 0, sink = 0
   const heard = ago => { const i = Math.floor(ago), f = ago - i, a = past[(head - i + HISTORY * 4) % HISTORY], b = past[(head - i - 1 + HISTORY * 4) % HISTORY]; return a + (b - a) * f }
   const shape = {
@@ -27,25 +37,16 @@ export function createShape(THREE) {
       flickSpeed += ((heard(15) - heard(23)) * 5.5 - flick) * 90 * dt - flickSpeed * 8 * dt; flick += flickSpeed * dt
       shape.flick = flick; shape.rimSqueeze = rim
       let r = 0, y = 0
-      const ds = LENGTH / (ROWS - 1)
-      const angle = s => {
-        const c = heard(17 * s * s + 2 * s)
-        return [.3 * s + 1.3 * Math.pow(s, 1.35) - .16 * smooth(.84, 1, s) + c * (.8 * smooth(.12, .8, s) + .3 * smooth(.6, 1, s)), c]
-      }
       for (let i = 0; i < ROWS; i++) {
-        const s = i / (ROWS - 1), [a, c] = angle(s)
-        if (i) { const [b] = angle(s - .5 / (ROWS - 1)); r += Math.cos(b) * ds; y -= Math.sin(b) * ds }
+        const point = rings[i], c = heard(point.delay), a = point.angle + c * point.bend
+        if (i) { const half = halves[i], b = half.angle + heard(half.delay) * half.bend; r += Math.cos(b) * ds; y -= Math.sin(b) * ds }
         mid[i * 3] = Math.max(r, 0); mid[i * 3 + 1] = y; mid[i * 3 + 2] = a
         data[(ROWS * 2 + i) * 4 + 1] = c
       }
-      if (!rest[1]) { // the resting ring sizes, once
-        let q = 0
-        for (let i = 0; i < ROWS; i++) { const s = (i - .5) / (ROWS - 1); if (i) q += Math.cos(.3 * s + 1.3 * Math.pow(s, 1.35)) * ds; rest[i] = q + 1e-3 }
-      }
       sink += ((-y) * .5 - sink) * Math.min(1, dt * 6); shape.height = -y
       for (let i = 0; i < ROWS; i++) {
-        const s = i / (ROWS - 1), rr = mid[i * 3], yy = mid[i * 3 + 1] + sink, a = mid[i * 3 + 2]
-        const h = (.013 + .2 * Math.pow(1 - s, .75) * (1 - .35 * smooth(.0, .5, s))) * Math.min(1.7, rest[i] / (rr + 1e-3)), nr = Math.sin(a), ny = Math.cos(a), o = i * 4, n = (ROWS + i) * 4
+        const rr = mid[i * 3], yy = mid[i * 3 + 1] + sink, a = mid[i * 3 + 2]
+        const h = thick[i] * Math.min(1.7, rest[i] / (rr + 1e-3)), nr = Math.sin(a), ny = Math.cos(a), o = i * 4, n = (ROWS + i) * 4
         data[o] = rr + nr * h * .5; data[o + 1] = yy + ny * h * .5; data[o + 2] = nr; data[o + 3] = ny
         data[n] = Math.max(0, rr - nr * h * .5); data[n + 1] = yy - ny * h * .5; data[n + 2] = nr; data[n + 3] = ny
         data[(ROWS * 2 + i) * 4] = h
