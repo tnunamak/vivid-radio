@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { start } from "./rules.mjs";
 import { frame, project, nearestLip } from "./camera.mjs";
 import { arrival } from "./arrival.mjs";
+import { motion } from "./view.mjs";
 import { shoreline } from "./coast.mjs";
 import { forest } from "./kelp.mjs";
 import { migration, crossing } from "./migration.mjs";
@@ -137,4 +138,28 @@ test("the pod changes size, direction and depth and passes the course before the
   assert.equal(count.size, 3);
   assert.equal(direction.size, 2);
   assert.ok(depths.size > 6);
+});
+
+test("a breakaway climbs into the sky while its own trail stays on the red rim", () => {
+  for (const x of [0, 1.2]) {
+    let last = 1;
+    for (const ahead of [2, 4, 6, 8, 11, 15, -3, -5, -8, -12]) {
+      const s = start(4378, { height: 75, pair: true }), camera = motion();
+      s.tick = 1200;
+      Object.assign(s.rings[0], { x: 0, h: 30 });
+      Object.assign(s.rings[1], { x, h: 30 + ahead });
+      camera.watch(s);
+      const f = camera.look(s, 448, 819, s.tick / 120, 0, false);
+      const r = f.rings[1], place = project(f, r.x, r.h, 0);
+      const trail = f.past[1][0];
+      assert.equal(trail.x, r.x);
+      assert.equal(trail.h, r.h);
+      assert.equal(trail.r, r.r);
+      if (ahead > 0) {
+        assert.ok(place.y < last * f.tall - 6);
+        if (ahead >= 8) assert.ok(place.y < f.tall * .29);
+        last = place.y / f.tall;
+      }
+    }
+  }
 });

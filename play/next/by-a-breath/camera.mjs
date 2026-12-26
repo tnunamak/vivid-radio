@@ -3,20 +3,23 @@ import { clamp, mix } from "../../kit/run.mjs";
 const sat = v => clamp(v, 0, 1);
 const smooth = t => (3 - 2 * t) * t * t;
 
-// A distant rival still has a place in the picture, without turning the
-// nearby ring into a dot. The compression begins outside the close race.
-function distant(a, b) {
+// Let a leader rise all the way into the window. A pursuer can run out
+// behind the eye, so fold only the sides and the water below the player.
+// Keep the wake in the same space as the rim that shed it.
+export function rivalInView(a, b) {
   const dx = b.x - a.x, dy = b.h - a.h;
-  const d = Math.hypot(dx, dy), far = Math.max(0, d - 2.2);
+  const d = Math.hypot(dx, Math.min(0, dy)), far = Math.max(0, d - 2.2);
   if (far === 0) return b;
   const ratio = (2.2 + 2 * (1 - Math.exp(-far * .5))) / d;
-  return { ...b, x: a.x + dx * ratio, h: a.h + dy * ratio, r: b.r * (.18 + .82 / (1 + far * .28)), far };
+  return { ...b, x: a.x + dx * ratio, h: dy > 0 ? b.h : a.h + dy * ratio, r: b.r * (.18 + .82 / (1 + far * .28)), far };
 }
 
 export function frame(s, w, tall, time, end, calm, pass) {
-  const [a, rival] = s.rings, b = distant(a, rival), rings = [a, b];
-  const x = mix(a.x, b.x, .43), h = mix(a.h, b.h, .44);
-  const dx = Math.abs(a.x - b.x), dy = Math.abs(a.h - b.h);
+  const [a, rival] = s.rings, b = rivalInView(a, rival), rings = [a, b];
+  const lead = b.h - a.h;
+  const follow = lead < 2.2 ? lead : 2.2 + 1.15 * (1 - Math.exp((2.2 - lead) / 1.15));
+  const x = mix(a.x, b.x, .43), h = a.h + follow * .44;
+  const dx = Math.abs(a.x - b.x), dy = Math.abs(follow);
   const unit = Math.min(w, tall * .69), focus = 1.23;
   const start = calm ? 0 : 1 - smooth(sat(s.tick / 219));
   const left = Math.max(0, s.height - Math.max(a.h, rival.h));

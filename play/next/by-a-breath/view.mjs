@@ -2,7 +2,7 @@
 // can drop a glint but never a stroke or a crossing.
 import { STEP, clamp } from "../../kit/run.mjs";
 import { ahead } from "./sight.mjs";
-import { frame, nearestLip } from "./camera.mjs";
+import { frame, nearestLip, rivalInView } from "./camera.mjs";
 import { backdrop } from "./gl.mjs";
 import { daylight, waves } from "./daylight.mjs";
 import { whales } from "./whales.mjs";
@@ -17,12 +17,16 @@ import { contact } from "./contact.mjs";
 export function motion() {
   const past = [[], []], spin = [0, 1.8], bursts = [];
   let tick = -18, forecast, passed = -120, who = -1, touched = -800, touchAngle = -.9, pressed;
+  function rim(s, i) {
+    const { x, h, r, a } = i ? rivalInView(s.rings[0], s.rings[1]) : s.rings[0];
+    return { x, h, r, a };
+  }
   function watch(s) {
     for (let i = 0; i < 2; i++) {
       const r = s.rings[i];
       spin[i] += STEP * (2.1 + 3.8 * Math.sqrt(Math.max(.1, r.dh)) / Math.sqrt(r.r));
       if (s.tick % 4 === 0) {
-        past[i].unshift({ x: r.x, h: r.h, r: r.r, a: r.a });
+        past[i].unshift(rim(s, i));
         if (past[i].length > 25) past[i].pop();
       }
     }
@@ -33,8 +37,7 @@ export function motion() {
     for (const e of s.events) {
       if (e.kind !== "through" && e.kind !== "wake") continue;
       if (e.kind === "through") { passed = s.tick; who = e.who; }
-      const r = s.rings[e.who];
-      bursts.push({ tick: s.tick, at: [{ x: r.x, h: r.h, r: r.r, a: r.a }], side: e.who, power: e.kind === "wake" ? .49 : 1 });
+      bursts.push({ tick: s.tick, at: [rim(s, e.who)], side: e.who, power: e.kind === "wake" ? .49 : 1 });
     }
     while (bursts.length && s.tick - bursts[0].tick > 96) bursts.shift();
   }
