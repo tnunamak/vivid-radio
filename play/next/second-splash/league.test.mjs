@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { mark } from "../../kit/session.mjs";
 import { GAMES, look, rulesOf } from "../games.mjs";
-import { start, step, shadow } from "./rules.mjs";
+import { K, start, step, shadow } from "./rules.mjs";
 import { crossing, scatter, shoal } from "./shoal.mjs";
+import { rival } from "./rival.mjs";
+import { tempo } from "./pace.mjs";
 import { R, water, wrap } from "./water.mjs";
 
 const press = { down: true, x: 200, y: 500 };
@@ -191,4 +193,64 @@ test("hold the line to open both fins and carry the deep cup through the flight"
   assert.ok(bite(skip, 0) < 1);
   assert.equal(bite({ ...full, wet: true }), Infinity);
   assert.ok(bite({ ...skip, wet: true, riding: true }) < 1);
+});
+
+test("Rose races the current school while Violet gives it up, except at match point", () => {
+  const s = start(27, { level: 3 }), [white] = s.players;
+  const g = shoal(s);
+  Object.assign(white, { wet: false, launches: 1, x: g.x, y: g.y + 30, vx: 0, vy: -40 });
+  function decide(side) {
+    const b = structuredClone(s.minds[side - 1]);
+    b.next = 0;
+    rival(s, side, K, b);
+    assert.equal(b.choice, null);
+    assert.ok(b.queue[0].tick >= 27);
+    return b.queue[0];
+  }
+  const violet = decide(3);
+  assert.equal(violet.n, 1);
+  assert.equal(decide(2).n, 0);
+  white.hand = { dx: .85, dy: -.2, spread: 1 };
+  assert.deepEqual(decide(3), violet, "the other hand is private");
+  s.score[0] = 4;
+  assert.equal(decide(3).n, 0);
+});
+
+test("Jade commits a delayed stroke to a visible shoulder moving towards food", () => {
+  const s = start(310, { level: 3 });
+  s.tick = 150;
+  const f = s.players[4], b = s.minds[3];
+  f.a = wrap(shoal(s).a - 1.54);
+  f.launches = 1;
+  const wake = { tick: 0, a: wrap(f.a - 2.7), who: 0 };
+  s.waves.push(wake);
+  rival(s, 4, K, b);
+  const plan = b.queue[0];
+  assert.equal(plan.ride.side, 1);
+  assert.ok(plan.ride.until > plan.tick);
+  assert.equal(b.aim, 0);
+  s.tick = plan.tick;
+  f.hand = { ...press };
+  rival(s, 4, K, b);
+  assert.equal(b.ride, plan.ride);
+  assert.ok(b.aim > 0);
+  s.waves[0].a = wrap(f.a + 2.7);
+  s.tick += 9;
+  rival(s, 4, K, b);
+  assert.equal(b.queue.at(-1).ride, undefined);
+  assert.equal(b.ride, plan.ride, "do not read the new wave instantly");
+});
+
+test("an aimed stroke gets one breath even in a crowd, then the whole sea runs free", () => {
+  const s = start(240, { level: 3 }), [f] = s.players;
+  f.launches = 2;
+  step(s, press);
+  for (let i = 0; i < 30; i++) step(s);
+  assert.equal(tempo(s), 1);
+  step(s, { ...press, y: 412 });
+  const moving = tempo(s);
+  for (let i = 0; i < 9; i++) step(s);
+  assert.ok(moving > .88 && tempo(s) < .5);
+  step(s, lift);
+  assert.equal(tempo(s), 1);
 });
