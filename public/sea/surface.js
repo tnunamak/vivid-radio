@@ -145,7 +145,7 @@ export function createFar(water, seed, quality, renderer, patient = false) {
       if (patient && first >= 0) { const before = renderer.getRenderTarget(); owing = Math.min(owing + Math.max(many, opening ? 2 : 0), MOST); while (owing > 0) { const cost = tend(t, camera); owing = cost === 99 ? 0 : owing - cost } renderer.setRenderTarget(before) } else if (patient) { /* open() has not begun */ } else if (steps < owed && done.some(n => n < total)) { const before = renderer.getRenderTarget(); while (steps < owed && done.some(n => n < total)) carve(steps++ / 60); renderer.setRenderTarget(before) }
       listen(t); born.forEach((b, i) => ready.setComponent(i, b < 0 ? -1 : b < .02 ? t - b + (phone ? 1 : 1.5) : Math.min((t - b) * 4, t - b + 1.3))) // seconds of light
     },
-    dispose() { mat.dispose(); copy.dispose(); low.dispose(); quad.geometry.dispose(); noise.dispose(); for (const c of [...cubes, ...guides, ...far1]) c.dispose() },
+    dispose() { opening = false; /* whoever waits for open() is let go */ mat.dispose(); copy.dispose(); low.dispose(); quad.geometry.dispose(); noise.dispose(); for (const c of [...cubes, ...guides, ...far1]) c.dispose() },
   }
 }
 const LAGS = 14

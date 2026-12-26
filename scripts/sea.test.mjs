@@ -112,9 +112,9 @@ test("a rough far picture never mixes the forms of two media", async () => {
   const renderer = {compile() {}, getContext: () => ({flush() {}}), getRenderTarget: () => null, setRenderTarget(to, f = 0) { target = to; face = f }, render(quad) { const u = quad.material.uniforms
     if (u.uLow) { if (face === 0) handed.push(new Set(rough.flat())); return }
     if (target?.width === 192) { const at = target.scissor.x / 32 + target.scissor.y / 32 * 6; (rough[face] ??= [])[at] = u.uKind.value } }}
-  const far = createFar(water, 7, {name: "phone"}, renderer, true); share(1, 0, 0, 0); for (const _ of far.open(camera)); handed.length = 0; rough.length = 0; far.spare(5)
+  const far = createFar(water, 7, {name: "phone"}, renderer, true); share(1, 0, 0, 0); for (const _ of far.open(camera, true)); handed.length = 0; rough.length = 0
   const go = n => { while (n--) far.draw(t += 1 / 60, camera) }; let t = 0
-  share(0, 1, 0, 0); go(100); share(0, 0, 1, 0); go(300); const soon = handed.map(s => [...s].join()); share(0, 1, 0, 0); go(700); share(0, 0, 0, 1); go(700)
+  share(0, 1, 0, 0); go(30); assert.ok(rough.length && !handed.length, "the view changes halfway"); share(0, 0, 1, 0); go(90); const soon = handed.map(s => [...s].join()); share(0, 1, 0, 0); go(700); share(0, 0, 0, 1); go(700)
   assert.deepEqual(soon, ["2"], "what comes into view is not kept waiting"); assert.deepEqual(handed.map(s => [...s].join()).sort(), ["1", "2", "3"])
 })
 test("a desktop's far is carved where the listener looks before the world is shown, and all of it in time", async () => {
@@ -123,9 +123,16 @@ test("a desktop's far is carved where the listener looks before the world is sho
   const water = createWater(), camera = new THREE.PerspectiveCamera(50, 1.1), fine = new Map(); let target = null, face = 0, carved = 0
   const renderer = {compile() {}, getContext: () => ({flush() {}}), getRenderTarget: () => null, setRenderTarget(to, f = 0) { target = to; face = f }, render(quad) { const u = quad.material.uniforms; if (u.uLow || target?.width !== 1536) return
     const {x, y, w, z} = target.scissor; carved += z * w; if (u.uRays.value > 1) for (let i = 0; i < w; i += 32) fine.set([u.uKind.value, face, x, y + i].join(), 1) }}
-  const far = createFar(water, 7, {name: "strong"}, renderer, true); water.uniforms.uShare.value[0].fromArray([1, 0, 0, 0]); water.uniforms.uPlaneOn.value = 0; for (const _ of far.open(camera))
+  const far = createFar(water, 7, {name: "strong"}, renderer, true); water.uniforms.uShare.value[0].fromArray([1, 0, 0, 0]); water.uniforms.uPlaneOn.value = 0; for (const _ of far.open(camera, true))
   ; const sky = 6 * 1536 ** 2; assert.ok(carved > sky * .08 && carved < sky * .5, "before the first whole picture: what is in view, once " + carved / sky)
-  let t = 0; const go = n => { while (n--) far.draw(t += 1 / 60, camera) }; far.spare(6); carved = 0; go(60 * 20); assert.ok(carved > sky * 3.5, "every direction once, before anything is refined for long " + carved / sky); go(60 * 90); assert.equal(fine.size, 4 * 6 * 144 * 4, "all four media are fine in every direction")
+  let t = 0; const go = n => { while (n--) { far.draw(t += 1 / 60, camera); far.spare(16.7) } }; carved = 0; go(60 * 20); assert.ok(carved > sky * 3.5, "every direction once, before anything is refined for long " + carved / sky); go(60 * 90); assert.equal(fine.size, 4 * 6 * 144 * 4, "all four media are fine in every direction")
+})
+test("a sea that is thrown away while its far is carved lets go of whoever waits for it", async () => {
+  const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const THREE = await import("three"), {createFar} = await import("../public/sea/surface.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
+  const water = createWater(), renderer = {compile() {}, getContext: () => ({flush() {}}), getRenderTarget: () => null, setRenderTarget() {}, render() {}}
+  water.uniforms.uShare.value[0].fromArray([1, 0, 0, 0]); const far = createFar(water, 7, {name: "phone"}, renderer, true), carving = far.open(new THREE.PerspectiveCamera(50, .5))
+  for (let i = 0; i < 50; i++) assert.equal(carving.next().done, false, "the pictures do the work, and none is drawn"); far.dispose(); assert.equal(carving.next().done, true)
 })
 test("whoever keeps a picture as large as the scene follows its size", () => {
   for (const [name, text] of Object.entries(files)) { if (["post.js", "live.js"].includes(name)) continue; const kept = /post\.scene\.(width|height)|= post\.scene\b/.test(text), follows = /post\.fit\(/.test(text); if (kept && !["hero.js"].includes(name)) assert.ok(follows, name + " keeps the size it was made with") }
