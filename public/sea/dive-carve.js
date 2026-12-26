@@ -66,15 +66,29 @@ void main(){
 #endif
 `
 
-export const TISSUE = /* glsl */`
+export const CELL_SHAPE = /* glsl */`
+float cellTone(vec4 a){return fract(a.x*17.3+a.y*31.7+a.z*7.9);}
+vec4 cellShape(vec4 a,float beats){ // it pinches, parts, and heals again, over four beats
+  float ph=fract(beats*.25+cellTone(a)),s=smoothstep(0.,.5,ph)*smoothstep(1.,.74,ph);
+  return vec4(normalize(a.zxy+vec3(.001,.002,.003))*s*.56*a.w,s);
+}
+`
+export const TISSUE = CELL_SHAPE + /* glsl */`
 uniform sampler3D uCells; vec3 gC; float gR,gH;
+#ifdef CELL_SHEET
+uniform highp sampler2D uCellShape;
+#endif
 float map(vec3 q){
   vec3 b=floor(q/2.3); float d=1.6;
   for(int n=0;n<8;n++){ ivec3 i=ivec3(b)+ivec3(n&1,(n>>1)&1,n>>2); vec4 a=texelFetch(uCells,i&15,0); if(a.w<=0.)continue;
-    vec3 e=q-(vec3(i)+a.xyz)*2.3; float l=length(e); if(l-a.w*1.35>d)continue;
-    float h=fract(a.x*17.3+a.y*31.7+a.z*7.9),ph=fract(uBeats*.25+h),s=smoothstep(0.,.5,ph)*smoothstep(1.,.74,ph); // it pinches, parts, and heals again, over four beats
-    vec3 ax=normalize(a.zxy+vec3(.001,.002,.003))*s*.56*a.w; float r=a.w*(1.-.23*s),d1=length(e-ax)-r,d2=length(e+ax)-r,dd=s>.01?smin(d1,d2,.05+.35*s*(1.-s)*2.):d1;
-    if(dd<d){gC=q-e+(d1<d2?ax:-ax); gR=r; gH=h;} d=smin(d,dd,.10);
+    vec3 e=q-(vec3(i)+a.xyz)*2.3; float limit=d+a.w*1.35; if(limit<0.||dot(e,e)>limit*limit)continue;
+    #ifdef CELL_SHEET
+    ivec3 cell=i&15; vec4 shape=texelFetch(uCellShape,ivec2(cell.x+16*cell.y,cell.z),0);
+    #else
+    vec4 shape=cellShape(a,uBeats);
+    #endif
+    vec3 ax=shape.xyz; float s=shape.w,r=a.w*(1.-.23*s),d1=length(e-ax)-r,d2=length(e+ax)-r,dd=s>.01?smin(d1,d2,.05+.35*s*(1.-s)*2.):d1;
+    if(dd<d){gC=q-e+(d1<d2?ax:-ax); gR=r; gH=cellTone(a);} d=smin(d,dd,.10);
   }
   return d;
 }
