@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {registerHooks} from "node:module"
 import {test} from "node:test"
 import * as THREE from "three"
 import {WebGLAttributes} from "three/src/renderers/webgl/WebGLAttributes.js"
@@ -37,6 +38,69 @@ function countUploads() {
   }
   return {gl, memory, writes, deleted, renderer: {getContext: () => gl}}
 }
+
+test("room flowers can warm during upload and first draw with the walls and both outlines", async () => {
+  const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  let createRooms
+  try { ({createRooms} = await import("../public/sea/geometry-rooms.js")) }
+  finally { hooks.deregister() }
+  const {renderer, writes, memory} = countUploads(), pace = createPace({phone: true})
+  const jobs = new Map()
+  const ctx = {THREE, renderer, pace, patient: true, random: () => .5,
+    quality: {detail: .65}, water: {glsl: "", uniforms: {}}, make: (name, args, done) => jobs.set(name, done)}
+  const source = {pos: new Float32Array(90000), nor: new Float32Array(90000),
+    info: new Float32Array(90000), uv: new Float32Array(45000),
+    index: new Uint32Array([0, 1, 2, 2, 1, 3]), thin: new Uint32Array([0, 1, 3])}
+  const rooms = createRooms(ctx)
+  const [wall, flowers, distantWall] = rooms.object.children
+  try {
+    rooms.far(false)
+    assert.equal(wall.visible, true)
+    assert.equal(flowers.visible, true, "the opening can discover the flower shader beside the stone shader")
+    assert.equal(wall.geometry.drawRange.count, 0)
+    assert.equal(flowers.geometry.drawRange.count, 0, "nothing draws ahead of the walls")
+    jobs.get("walls")(source)
+    pace.beginUploads(); rooms.draw()
+    assert.equal(writes.reduce((sum, n) => sum + n, 0), pace.uploadBytes)
+    assert.equal(wall.geometry.drawRange.count, 0)
+    assert.equal(flowers.geometry.drawRange.count, 0)
+    flowers.layers.mask = flowers.children[0].layers.mask = 0
+    for (let i = 0; i < 8 && !wall.geometry.index; i++) { pace.beginUploads(); rooms.draw() }
+    assert.ok(wall.geometry.index, "the walls have uploaded while the flower shaders warm")
+    rooms.far(false)
+    assert.equal(wall.geometry.drawRange.count, 0, "the walls wait for the flowers")
+    flowers.layers.mask = 1; rooms.far(false)
+    assert.equal(wall.geometry.drawRange.count, 0, "the flowers' depth pass also needs to be ready")
+    flowers.children[0].layers.mask = 1; rooms.far(false)
+    assert.equal(wall.geometry.drawRange.count, 6)
+    assert.equal(flowers.geometry.drawRange.count, Infinity, "the same draw publishes the petals")
+    distantWall.layers.mask = 0
+    rooms.far(true)
+    assert.equal(wall.visible, false)
+    assert.equal(distantWall.visible, true)
+    assert.equal(flowers.geometry.drawRange.count, 0, "the flowers wait for the stone on a later approach")
+    distantWall.layers.mask = 1; rooms.far(true)
+    assert.equal(distantWall.geometry.drawRange.count, 3)
+    assert.equal(flowers.geometry.drawRange.count, Infinity)
+  } finally {
+    rooms.dispose()
+  }
+  assert.equal(memory.size, 0)
+
+  const opening = createRooms(ctx)
+  const [, openingFlowers, openingWall] = opening.object.children
+  try {
+    jobs.get("walls")(source)
+    writes.length = 0; pace.beginUploads(false)
+    opening.draw(true); opening.far(true)
+    assert.equal(openingWall.geometry.index.isBufferAttribute, true)
+    assert.equal(openingWall.geometry.drawRange.count, 3)
+    assert.equal(openingFlowers.geometry.drawRange.count, Infinity)
+    assert.deepEqual(writes, [], "a room already in view uses the normal Three upload")
+  } finally {
+    opening.dispose()
+  }
+})
 
 test("preparing static meshes shares a frame budget and sends nothing on first draw", () => {
   const {gl, memory, writes, renderer} = countUploads(), pace = createPace({phone: true})
