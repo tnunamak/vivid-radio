@@ -42,13 +42,14 @@
 <body>
 <canvas aria-label="Race the red ring to daylight. You are silver. Slide sideways to bank. Pull down to widen. Slide up as you pass to stay small."></canvas>
 <output aria-live="polite"><strong></strong><span id="margin"></span><span id="next">TAP TO RACE AGAIN</span></output>
-<button id="again" aria-label="Restart" title="Restart">
+<button id="again" data-sign="again" aria-label="Restart" title="Restart">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1.9 7.3M3.75 4.7v5.7h5.7"/></svg>
 </button>
-<button id="sound" aria-label="Sound" aria-pressed="true" title="Sound">
+<button id="sound" data-sign="sound" aria-label="Sound" aria-pressed="true" title="Sound">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="on" d="M15.8 8.1a6 6 0 0 1 0 7.8m2.9-10.6a10 10 0 0 1 0 13.4"/><path class="off" d="m16 9 5.5 6M16 15l5.5-6"/></svg>
 </button>
 <p id="problem" hidden></p>
+<script type="module" src="../../kit/still.mjs"></script>
 <script type="module" src="page.mjs"></script>
 </body>
 </html>

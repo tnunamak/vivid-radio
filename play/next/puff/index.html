@@ -13,7 +13,8 @@ button{position:fixed;top:calc(max(4px,env(safe-area-inset-top)) + 8px);left:50%
 </head>
 <body>
 <canvas></canvas>
-<button type="button" aria-label="Restart">↺</button>
+<button type="button" data-sign="again" aria-label="Restart">↺</button><button id="sound" type="button" data-sign="sound" aria-label="Sound" hidden></button>
+<script type="module" src="../../kit/still.mjs"></script>
 <script type="module" src="page.mjs"></script>
 </body>
 </html>
