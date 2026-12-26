@@ -54,14 +54,20 @@ export function createSkin({THREE, make, renderer, pace, patient}) {
           if (!bytes) return
           bound = true
           if (!texture) {
-            texture = gl.createTexture()
-            bindUploadTexture(renderer, target, texture)
-            gl.texStorage3D(target, Math.log2(S) + 1, gl.RGBA8, S, S, 4)
-            gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-            gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-            gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.REPEAT)
-            const ext = gl.getExtension("EXT_texture_filter_anisotropic")
-            if (ext) gl.texParameterf(target, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(t.anisotropy, renderer.capabilities.getMaxAnisotropy()))
+            const created = gl.createTexture()
+            try {
+              bindUploadTexture(renderer, target, created)
+              gl.texStorage3D(target, Math.log2(S) + 1, gl.RGBA8, S, S, 4)
+              gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+              gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+              gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.REPEAT)
+              const ext = gl.getExtension("EXT_texture_filter_anisotropic")
+              if (ext) gl.texParameterf(target, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(t.anisotropy, renderer.capabilities.getMaxAnisotropy()))
+              texture = created
+            } catch (error) {
+              gl.deleteTexture(created)
+              throw error
+            }
           } else bindUploadTexture(renderer, target, texture)
           const height = bytes / stride
           gl.texSubImage3D(target, 0, 0, y, layer, S, height, 1, gl.RGBA, gl.UNSIGNED_BYTE, pending, row * stride)
