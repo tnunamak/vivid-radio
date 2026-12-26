@@ -1,0 +1,246 @@
+{
+ "kit": 1,
+ "id": "elephant-breath",
+ "name": "The elephant that breathes",
+ "about": "A dozing lavender elephant rocks gently on its feet; broad ears unfurl and the trunk curls up and slowly swings on a long breath.",
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 4.8,
+ "colours": [
+  [
+   "#817294",
+   "#cf806d",
+   "#f7e0b6"
+  ]
+ ],
+ "body": {
+  "seconds": 20,
+  "parts": [
+   {
+    "name": "body",
+    "grid": [
+     28,
+     20
+    ],
+    "thin": 0.2,
+    "lines": [
+     "a=u*tau",
+     "p=pi*v",
+     "R=sin(p)^.7",
+     "x=-.08+.31*R*cos(a)*(1+.07*sin(w)+.13*loud)",
+     "y=-.07+(.30+.08*loud^.65)*cos(p)+.015*sin(w)+.11*loud^.6",
+     "z=.29*R*sin(a)",
+     "twist=.31*(1-cos(w))",
+     "xnext=x*cos(twist)-(y-(-0.32))*sin(twist)",
+     "ynext=(y-(-0.32))*cos(twist)+x*sin(twist)+(-0.32)",
+     "x=xnext",
+     "y=ynext",
+     "x=x*0.77",
+     "y=y*0.77",
+     "z=z*0.77"
+    ],
+    "skin": [
+     "rim=max(smooth(.12,.02,v),smooth(.88,.98,v))",
+     "body=.92-.44*rim",
+     "hot=.13",
+     "gem=.62*rim",
+     "glow=.25*rim",
+     "shine=.2"
+    ]
+   },
+   {
+    "name": "head",
+    "grid": [
+     28,
+     16
+    ],
+    "thin": 0.2,
+    "lines": [
+     "a=u*tau",
+     "p=pi*v",
+     "R=sin(p)^.7",
+     "x=.21+.19*R*cos(a)",
+     "y=.12+.20*cos(p)+.08*loud+.11*loud^.6",
+     "z=.18*R*sin(a)",
+     "twist=.31*(1-cos(w))",
+     "xnext=x*cos(twist)-(y-(-0.32))*sin(twist)",
+     "ynext=(y-(-0.32))*cos(twist)+x*sin(twist)+(-0.32)",
+     "x=xnext",
+     "y=ynext",
+     "x=x*0.77",
+     "y=y*0.77",
+     "z=z*0.77"
+    ],
+    "skin": [
+     "rim=max(smooth(.12,.02,v),smooth(.88,.98,v))",
+     "body=.92-.44*rim",
+     "hot=.13",
+     "gem=.62*rim",
+     "glow=.25*rim",
+     "shine=.2"
+    ]
+   },
+   {
+    "name": "ears",
+    "grid": [
+     18,
+     24
+    ],
+    "thin": 0.55,
+    "lines": [
+     "s=1-2*k",
+     "h=v",
+     "ang=mix(.12,1.4,loud^.60)+.22*(1-cos(w))*(1-loud*.4)",
+     "width=.26*sin(pi*h)^.63",
+     "x=.19-.25*h*cos(ang)+.06*cos(u*pi)*h",
+     "y=.15+(u-.5)*width*1.8+.11*loud^.6",
+     "z=s*(.12+.44*h*sin(ang)+.04*cos(u*pi))",
+     "twist=.31*(1-cos(w))",
+     "xnext=x*cos(twist)-(y-(-0.32))*sin(twist)",
+     "ynext=(y-(-0.32))*cos(twist)+x*sin(twist)+(-0.32)",
+     "x=xnext",
+     "y=ynext",
+     "x=x*0.77",
+     "y=y*0.77",
+     "z=z*0.77"
+    ],
+    "skin": [
+     "rim=max(smooth(.12,.02,u),smooth(.88,.98,u))",
+     "body=.12",
+     "hot=.86-.54*rim",
+     "gem=.69*rim",
+     "glow=.23*rim",
+     "shine=.18"
+    ],
+    "copies": 2
+   },
+   {
+    "name": "trunk",
+    "grid": [
+     12,
+     36
+    ],
+    "thin": 0.2,
+    "lines": [
+     "t=v*mix(.40,3.1,loud^.60)",
+     "R=.21",
+     "x=.30+R*(1-cos(t))+.04*v",
+     "y=.13-.38*v+.52*loud^.60*v*v+.11*loud^.6",
+     "z=.025+.18*(1-cos(w))*v*v",
+     "r=.09*(1-.48*v)*smooth(1,.90,v)+.01",
+     "twist=.31*(1-cos(w))",
+     "xnext=x*cos(twist)-(y-(-0.32))*sin(twist)",
+     "ynext=(y-(-0.32))*cos(twist)+x*sin(twist)+(-0.32)",
+     "x=xnext",
+     "y=ynext",
+     "x=x*0.77",
+     "y=y*0.77",
+     "z=z*0.77",
+     "r=r*0.77"
+    ],
+    "skin": [
+     "band=line(v*4,.065)",
+     "body=.88-.4*band",
+     "hot=.16",
+     "gem=.54*band",
+     "glow=.16*band",
+     "shine=.2"
+    ],
+    "as": "tube"
+   },
+   {
+    "name": "feet",
+    "grid": [
+     10,
+     14
+    ],
+    "thin": 0.2,
+    "lines": [
+     "s=1-2*mod(k,2)",
+     "t=1-2*floor(k/2)",
+     "x=-.05+s*.17",
+     "z=t*.16",
+     "y=-.19-.20*v+.09*loud^.6",
+     "r=.105*(sin(pi*clamp(v,.04,.98))^.33)+.024",
+     "twist=.31*(1-cos(w))",
+     "xnext=x*cos(twist)-(y-(-0.32))*sin(twist)",
+     "ynext=(y-(-0.32))*cos(twist)+x*sin(twist)+(-0.32)",
+     "x=xnext",
+     "y=ynext",
+     "x=x*0.77",
+     "y=y*0.77",
+     "z=z*0.77",
+     "r=r*0.77"
+    ],
+    "skin": [
+     "rim=max(smooth(.12,.02,v),smooth(.88,.98,v))",
+     "body=.92-.44*rim",
+     "hot=.13",
+     "gem=.62*rim",
+     "glow=.25*rim",
+     "shine=.2"
+    ],
+    "copies": 4,
+    "as": "tube"
+   },
+   {
+    "name": "tail",
+    "grid": [
+     10,
+     24
+    ],
+    "thin": 0.2,
+    "lines": [
+     "s=v",
+     "x=-.35-.16*s",
+     "y=-.03-.20*s+.12*loud^.6*s",
+     "z=.04+.17*s*sin(w+.8*loud)",
+     "r=.044*(.65+.35*sin(pi*v))",
+     "twist=.31*(1-cos(w))",
+     "xnext=x*cos(twist)-(y+.32)*sin(twist)",
+     "ynext=(y+.32)*cos(twist)+x*sin(twist)-.32",
+     "x=xnext",
+     "y=ynext",
+     "x=x*0.77",
+     "y=y*0.77",
+     "z=z*0.77",
+     "r=r*0.77"
+    ],
+    "skin": [
+     "body=.83",
+     "hot=.12",
+     "gem=.21",
+     "glow=.06",
+     "shine=.12"
+    ],
+    "as": "tube"
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "breath",
+   1
+  ],
+  "glow": [
+   "hush",
+   0.2
+  ],
+  "beat": 0.08
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "quiet",
+   "after"
+  ],
+  "stay": 40
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}

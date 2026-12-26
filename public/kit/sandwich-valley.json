@@ -1,0 +1,180 @@
+{
+ "kit": 1,
+ "id": "sandwich-valley",
+ "name": "A sandwich with hills inside",
+ "about": "A toasted sandwich slowly turns to show its hidden valley: two thick bread cliffs swing aside as the green hills rise between.",
+ "kind": "place",
+ "rare": "sometimes",
+ "size": 4.8,
+ "colours": [
+  [
+   "#a95c37",
+   "#71ac60",
+   "#f6e1ad"
+  ]
+ ],
+ "body": {
+  "seconds": 14,
+  "parts": [
+   {
+    "name": "bread-crust",
+    "grid": [
+     32,
+     14
+    ],
+    "thin": 0.2,
+    "lines": [
+     "s=1-2*k",
+     "t=tau*u",
+     "R=.41",
+     "px=R*sign(cos(t))*abs(cos(t))^.52",
+     "z=R*.92*sign(sin(t))*abs(sin(t))^.52",
+     "py=(v-.5)*.13",
+     "turn=s*(loud*1.15+.34*(1-cos(w))*(.3+.7*loud))",
+     "x=px*cos(turn)-py*sin(turn)+s*.36*loud",
+     "y=s*(.145+.13*loud)+px*sin(turn)+py*cos(turn)",
+     "twist=.35*(1-cos(w))",
+     "xnext=x*cos(twist)-(y-(0))*sin(twist)",
+     "ynext=(y-(0))*cos(twist)+x*sin(twist)+(0)",
+     "x=xnext",
+     "y=ynext",
+     "x=x*0.7",
+     "y=y*0.7",
+     "z=z*0.7"
+    ],
+    "skin": [
+     "body=.91",
+     "hot=.07",
+     "gem=.13",
+     "glow=.06",
+     "shine=.12"
+    ],
+    "copies": 2
+   },
+   {
+    "name": "bread-faces",
+    "grid": [
+     32,
+     12
+    ],
+    "thin": 0.2,
+    "lines": [
+     "s=1-2*mod(k,2)",
+     "side=1-2*floor(k/2)",
+     "t=tau*u",
+     "R=.41*v",
+     "px=R*sign(cos(t))*abs(cos(t))^.52",
+     "z=R*.92*sign(sin(t))*abs(sin(t))^.52",
+     "py=side*.066",
+     "turn=s*(loud*1.15+.34*(1-cos(w))*(.3+.7*loud))",
+     "x=px*cos(turn)-py*sin(turn)+s*.36*loud",
+     "y=s*(.145+.13*loud)+px*sin(turn)+py*cos(turn)",
+     "twist=.35*(1-cos(w))",
+     "xnext=x*cos(twist)-(y-(0))*sin(twist)",
+     "ynext=(y-(0))*cos(twist)+x*sin(twist)+(0)",
+     "x=xnext",
+     "y=ynext",
+     "x=x*0.7",
+     "y=y*0.7",
+     "z=z*0.7"
+    ],
+    "skin": [
+     "rim=smooth(.84,.98,v)",
+     "body=.08+.63*rim",
+     "hot=.12",
+     "gem=.90-.55*rim",
+     "glow=.24*rim",
+     "shine=.11"
+    ],
+    "copies": 4
+   },
+   {
+    "name": "green-hills",
+    "grid": [
+     30,
+     18
+    ],
+    "thin": 0.2,
+    "lines": [
+     "t=u*tau",
+     "R=mix(.37,.28,loud)*v",
+     "x=R*cos(t)",
+     "z=R*sin(t)",
+     "y=.035+.32*loud*sin(pi*v)^.8*(.68+.32*cos(3*t))",
+     "twist=.35*(1-cos(w))",
+     "xnext=x*cos(twist)-(y-(0))*sin(twist)",
+     "ynext=(y-(0))*cos(twist)+x*sin(twist)+(0)",
+     "x=xnext",
+     "y=ynext",
+     "x=x*0.7",
+     "y=y*0.7",
+     "z=z*0.7"
+    ],
+    "skin": [
+     "edge=smooth(.82,.98,v)",
+     "vein=line(u*5+v*2,.07)",
+     "body=.08",
+     "hot=.9-.4*edge",
+     "gem=.55*edge+.16*vein",
+     "glow=.22*edge",
+     "shine=.17"
+    ]
+   },
+   {
+    "name": "filling",
+    "grid": [
+     28,
+     12
+    ],
+    "thin": 0.2,
+    "lines": [
+     "t=u*tau",
+     "R=mix(.35,.28,loud)*v",
+     "x=R*cos(t)",
+     "z=R*sin(t)",
+     "y=-.055-.17*loud*sin(pi*v)",
+     "twist=.35*(1-cos(w))",
+     "xnext=x*cos(twist)-(y-(0))*sin(twist)",
+     "ynext=(y-(0))*cos(twist)+x*sin(twist)+(0)",
+     "x=xnext",
+     "y=ynext",
+     "x=x*0.7",
+     "y=y*0.7",
+     "z=z*0.7"
+    ],
+    "skin": [
+     "body=.88",
+     "hot=.18",
+     "gem=.13",
+     "glow=.05",
+     "shine=.18"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.2
+  ],
+  "beat": 0.2
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 40
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}

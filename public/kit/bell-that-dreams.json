@@ -1,0 +1,178 @@
+{
+ "kit": 1,
+ "id": "bell-that-dreams",
+ "name": "The bell that dreams",
+ "about": "A slumbering bronze bell slowly swings from its crown. Its skirt breathes open and the clapper rises into an amber dream at half music.",
+ "kind": "effect",
+ "rare": "sometimes",
+ "size": 4.8,
+ "colours": [
+  [
+   "#ae784f",
+   "#e8b66e",
+   "#f6e3b2"
+  ]
+ ],
+ "body": {
+  "seconds": 24,
+  "parts": [
+   {
+    "name": "bell-skirt",
+    "grid": [
+     26,
+     18
+    ],
+    "thin": 0.2,
+    "lines": [
+     "a=k*tau/3+(u-.5)*tau/3*.98",
+     "R=mix(.13,.37,v^1.8)+.10*loud^.65*v^2",
+     "x=R*cos(a)+.24*loud*v*cos(k*tau/3)",
+     "z=R*sin(a)+.24*loud*v*sin(k*tau/3)",
+     "y=.34-v*mix(.61,.38,loud^.65)+.26*loud*v*cos(a*3)",
+     "twist=.47*(1-cos(w))",
+     "xnext=x*cos(twist)-(y-(0.32))*sin(twist)",
+     "ynext=(y-(0.32))*cos(twist)+x*sin(twist)+(0.32)",
+     "x=xnext",
+     "y=ynext",
+     "x=x*0.77",
+     "y=y*0.77",
+     "z=z*0.77"
+    ],
+    "skin": [
+     "rim=smooth(.86,.98,v)",
+     "edge=max(smooth(.12,.02,u),smooth(.88,.98,u))",
+     "body=.96-.44*max(rim,edge)",
+     "hot=.13+.39*edge",
+     "gem=.66*rim",
+     "glow=.24*rim+.12*edge",
+     "shine=.25"
+    ],
+    "copies": 3
+   },
+   {
+    "name": "crown",
+    "grid": [
+     28,
+     14
+    ],
+    "thin": 0.2,
+    "lines": [
+     "a=tau*u",
+     "p=pi*v",
+     "R=.12*sin(p)",
+     "x=R*cos(a)",
+     "z=R*sin(a)",
+     "y=.36+.12*cos(p)",
+     "twist=.47*(1-cos(w))",
+     "xnext=x*cos(twist)-(y-(0.32))*sin(twist)",
+     "ynext=(y-(0.32))*cos(twist)+x*sin(twist)+(0.32)",
+     "x=xnext",
+     "y=ynext",
+     "x=x*0.77",
+     "y=y*0.77",
+     "z=z*0.77"
+    ],
+    "skin": [
+     "body=.85",
+     "hot=.18",
+     "gem=.1",
+     "glow=.08",
+     "shine=.24"
+    ]
+   },
+   {
+    "name": "clapper",
+    "grid": [
+     28,
+     18
+    ],
+    "thin": 0.2,
+    "lines": [
+     "a=u*tau",
+     "p=pi*v",
+     "R=mix(.10,.24,loud^.58)*sin(p)^.7",
+     "x=R*cos(a)+.15*loud",
+     "z=R*sin(a)",
+     "y=-.30+.15*cos(p)+.78*loud^.58",
+     "twist=.47*(1-cos(w))",
+     "xnext=x*cos(twist)-(y-(0.32))*sin(twist)",
+     "ynext=(y-(0.32))*cos(twist)+x*sin(twist)+(0.32)",
+     "x=xnext",
+     "y=ynext",
+     "x=x*0.77",
+     "y=y*0.77",
+     "z=z*0.77"
+    ],
+    "skin": [
+     "rim=smooth(.12,.02,v)+smooth(.88,.98,v)",
+     "body=.12",
+     "hot=.86-.4*rim",
+     "gem=.68*rim",
+     "glow=.23*rim",
+     "shine=.27"
+    ]
+   },
+   {
+    "name": "inside-rim",
+    "grid": [
+     8,
+     26
+    ],
+    "thin": 0.2,
+    "lines": [
+     "a=k*tau/3+(v-.5)*tau/3*.98",
+     "R=.37+.10*loud^.65",
+     "x=R*cos(a)+.24*loud*cos(k*tau/3)",
+     "z=R*sin(a)+.24*loud*sin(k*tau/3)",
+     "y=.34-mix(.61,.38,loud^.65)+.26*loud*cos(a*3)",
+     "r=.04",
+     "twist=.47*(1-cos(w))",
+     "xnext=x*cos(twist)-(y-(0.32))*sin(twist)",
+     "ynext=(y-(0.32))*cos(twist)+x*sin(twist)+(0.32)",
+     "x=xnext",
+     "y=ynext",
+     "x=x*0.77",
+     "y=y*0.77",
+     "z=z*0.77",
+     "r=r*0.77"
+    ],
+    "skin": [
+     "rim=max(smooth(.12,.02,v),smooth(.88,.98,v))",
+     "body=.92-.44*rim",
+     "hot=.13",
+     "gem=.62*rim",
+     "glow=.25*rim",
+     "shine=.2"
+    ],
+    "as": "tube",
+    "copies": 3
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "breath",
+   1
+  ],
+  "glow": [
+   "hush",
+   0.2
+  ],
+  "beat": 0.08
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "quiet",
+   "after"
+  ],
+  "stay": 40
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}
