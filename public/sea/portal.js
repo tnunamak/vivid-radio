@@ -30,7 +30,7 @@ export function create(ctx) {
   const {THREE, water, camera, seed} = ctx, V = THREE.Vector3, object = new THREE.Group(), gate = createGate(THREE)
   const own = {uDark: {value: 0}, uRoomPulse: {value: 0}, uRoomTint: {value: new V(1, 1, 1)}, uGrow: {value: 0}, uDoor: {value: 0}, uKind: {value: 0}, uGateSeed: {value: 0}, uCross: {value: 0}, uPlay: {value: 0}, uWhite: {value: 0}, uWhiteSun: {value: new V(0, 1, 0)}, uRoomDeep: {value: new V(0, 0, -1)}, uRoomBurst: {value: 0}, uRoomFire: {value: .112}}
   const room = createToys(ctx, gate, own, roomGLSL), frame = createFrame(ctx, gate, own), pass = createPass(ctx, gate, own, object), ink = createInk(ctx, gate); object.add(room.object, frame.object); room.object.visible = frame.object.visible = false
-  let apart = 0, roomKey = 1, asked = false, home = null, grow = 0, since = 40, inside = 0, count = 0, fresh = true, tries = 0, age = 0, wasRelease = 0, released = -99, n = 0, liveliness = .4, leaps = 0, poured = false, weights = {white: 1}
+  let apart = 0, roomKey = 1, asked = false, home = null, grow = 0, since = 40, inside = 0, count = 0, fresh = true, tries = 0, age = 0, wasRelease = 0, released = -99, n = 0, liveliness = .4, leaps = 0, poured = false, due = null, song = null, songAt = 0, weights = {white: 1}
   const outerClear = water.clear, outerPlaces = water.places, outside = (x, y, z) => outerClear ? outerClear(x, y, z) : 60
   const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, drawing: ink, outside, call() { asked = true }}
   const p = new V(), q = new V(), d = new V(), drift = new V(), nudge = new V(), nudgeV = new V(), camWas = new V(0, 0, 9), leadWas = new V(0, 0, 9), turn = new THREE.Quaternion(), dir = new V(0, 0, -1)
@@ -49,7 +49,7 @@ export function create(ctx) {
   // A new opening: its kind, its outline, and the place behind it. keep = the same one again, for the way back.
   function make(key, at, facing, keep, back = false) {
     gate.at.copy(at); gate.face(facing); drift.set(0, 0, 0); fresh = true; count++; age = 0; if (keep) return
-    const drawn = back ? ink.paper : info.mood ? info.mood === "ink" && !ink.on ? ink.paper : null : ink.wish(key); info.ink = drawn ? 1 : 0; if (drawn && !back) ink.choose(drawn)
+    const drawn = back ? ink.paper : info.mood ? info.mood === "ink" && !ink.on ? ink.paper : null : due; info.ink = drawn ? 1 : 0; due = null; if (drawn && !back) ink.choose(drawn)
     const first = water.opening ?? null, kind = info.want ?? (first === null ? Math.floor(hash(key, seed + 1) * 3) : (Math.abs(first) + count) % 3), r = k => hash(key * 7 + k, seed + 5); own.uKind.value = info.kind = kind; own.uGateSeed.value = r(1) * 50
     gate.uniforms.uGateR.value = 7.6 + r(2) * 1.6; gate.uniforms.uRim.value.set(-.10 - .10 * r(3), kind === 2 ? .06 : -.07, .035 + .03 * r(4), r(5) * 6.28)
     const m = water.medium, mood = drawn ? "exact" : info.mood ?? (first !== null && count < 2 ? ["white", "exact", "dark", "play", "white"][Math.abs(first) * 2 % 5] : m.white + m.gold > .34 || liveliness > .62 ? (r(9) < .55 ? "white" : "play") : m.violet > .5 && r(6) < .6 ? "dark" : "exact"), dark = mood === "dark", door = mood === "door", white = mood === "white", play = white || mood === "play" // glad songs play or are white, heavy ones darken, the rest are exact
@@ -82,6 +82,17 @@ export function create(ctx) {
   // Has a thing that went from a to b, in the opening's own coordinates, gone through it in the proper direction?
   const went = (a, b, world) => { const s = world ? -1 : 1; if (gate.open < .4 || a.z * s <= 0 || b.z * s > 0) return false; const k = a.z / (a.z - b.z); return gate.within(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k) }
 
+  // The frame of a drawing is there to be looked through. While it is outside the picture nobody sees it move, so it goes to where the lens looks, past the lead;
+  // once some of it is in the picture it only drifts. It keeps out of what is solid, and it holds its open side towards the lens.
+  const eyes = new V(), goal = new V(), there = new V(), BEYOND = 25
+  const turned = () => eyes.set(0, 0, -1).applyQuaternion(camera.quaternion).dot(there.subVectors(gate.at, camera.position).normalize()) // 1 in the middle of the picture
+  const unseen = () => { const far = Math.max(1, gate.at.distanceTo(camera.position)), half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)); return Math.acos(clamp(turned(), -1, 1)) > half + Math.asin(Math.min(1, gate.R * 1.9 / far)) }
+  const seek = (P, dt) => {
+    const hidden = unseen(); goal.copy(P).addScaledVector(eyes, BEYOND).sub(gate.at); const L = goal.length(); goal.multiplyScalar(Math.min(hidden ? 16 : 4.5, L * (hidden ? 1.5 : .5)) / Math.max(L, .01)); drift.lerp(goal, Math.min(1, dt * (hidden ? 4 : drift.length() > 5 ? 8 : 1.2)))
+    const room = outside(gate.at.x, gate.at.y, gate.at.z) - gate.R - 1.5; there.copy(gate.at).addScaledVector(drift, .5); const next = outside(there.x, there.y, there.z) - gate.R - 1.5; if (next < 0 && next < room) drift.multiplyScalar(Math.max(0, 1 - dt * (hidden ? 6 : 12)))
+    there.subVectors(camera.position, gate.at).normalize(); if (hidden) gate.face(there); else if (there.dot(gate.N) < .98) gate.face(there.lerp(gate.N, 1 - dt * .5))
+  }
+
   const lets = () => !info.ink && (!info.door || info.enter) // door.js says who may go into a game
 
   // Some songs begin near one, so that it can be the first impossible thing anybody sees.
@@ -96,18 +107,23 @@ export function create(ctx) {
       const P = lead.position, speed = lead.velocity.length(), pulse = water.heart?.pulse ?? music.hitKick; own.uRoomPulse.value += (pulse - own.uRoomPulse.value) * Math.min(1, dt * 12)
       liveliness += (life - liveliness) * dt * .06; const opening = music.release > .05 && wasRelease <= .05; wasRelease = music.release; if (opening && t - released > 9) { released = t; room.release(t, P) }
 
+      // Is it time for a drawing? The journal says so. Then its frame opens ahead on the way that is being swum, never where one would only pass by.
+      const songs = water.almanac?.songs ?? null; if (songs !== song) { song = songs; songAt = t }
+      if (n % 20 === 2) due = info.lead || info.cam || info.mood || asked || info.ink === 1 && info.state !== "away" || busy(t) || water.meet?.k > .02 || water.free > .02 ? null : ink.wish(t - songAt)
+
       // When and where
       if (info.state === "away" && n % 20 === 2) {
-        tries++; const near = info.lead || asked || ink.on || busy(t) ? null : nearest(P)
+        tries++; const near = info.lead || asked || due || ink.on || busy(t) ? null : nearest(P)
         if (ink.on) { // the way back into the colours: ahead, as soon as there is room
           if (!ink.run && ink.age > STAY && !busy(t) && !asked) { const s = ahead(lead, clamp(speed * 11, 36, 52)); if (s) { make(Math.floor(t * 7) + 31, s.c, q.copy(s.g).negate(), false, true); home = null; info.state = "open"; grow = 0; tries = 0 } }
         } else if (near) { make(near.key, near.at, d.subVectors(P, near.at).setY((P.y - near.at.y) * .5)); home = near; info.state = "open"; grow = near.D > 90 ? 1 : 0; tries = 0 }
-        else if (info.lead || !busy(t) && (asked || since > 75 && t > 10 && !(water.meet?.k > .02) && (water.stage?.focus !== "wonder" || since > 84))) {
-          const s = info.mood === "door" && info.seat ? info.seat() : ahead(lead, info.lead || asked ? clamp(speed * 11, 36, 52) : 88)
+        else if (info.lead || !busy(t) && (asked || due || since > 75 && t > 10 && !(water.meet?.k > .02) && (water.stage?.focus !== "wonder" || since > 84))) {
+          const s = info.mood === "door" && info.seat ? info.seat() : ahead(lead, info.lead || asked || due ? clamp(speed * 11, 36, 52) : 88)
           if (s) { make(Math.floor(t * 7) + 31, s.c, q.copy(s.g).multiplyScalar(info.lead ? 1 : -1), info.lead); home = null; info.state = "open"; grow = 0; tries = 0; asked = false }
         }
       }
-      if (info.state === "open" && !info.lead && (grow < .02 && (asked || busy(t)) || asked && gate.at.distanceTo(P) > 70 && !object.visible)) { info.state = "away"; since = 60; grow = 0; home = null } // it steps back for another great change, or, far off and out of the picture, for one that is asked for here
+      if (info.state === "open" && !info.lead && (grow < .02 && (asked || due || busy(t)) || (asked || due) && gate.at.distanceTo(P) > 70 && !object.visible)) { info.state = "away"; since = 60; grow = 0; home = null } // it steps back for another great change, or, far off and out of the picture, for one that is asked for here
+      else if (info.state === "open" && !info.lead && !info.cam && due && !info.ink && gate.at.distanceTo(P) > 30) info.state = "shut" // it makes room for the drawing's
       else if (info.state === "open" && !info.lead && !info.cam && asked && gate.at.distanceTo(P) > 25 && (gate.at.distanceTo(P) > 70 || info.mood === "white" && !info.white)) info.state = "shut" // in sight, but too far off or not the room that was asked for: it closes, and the next one opens ahead
       const jumped = water.leap?.count ?? 0; if (jumped !== leaps) { leaps = jumped; ink.leapt(); poured = false; nudge.set(0, 0, 0); nudgeV.set(0, 0, 0); info.lead = info.cam = inside = 0; info.state = "away"; grow = 0; home = null; fresh = true; since = 66 } // the dive has taken us elsewhere
       const live = info.state !== "away"
@@ -116,7 +132,7 @@ export function create(ctx) {
       if (info.ink && info.state === "open" && !ink.ready) grow = Math.min(grow, .3) // it waits closed until the card can draw it
       own.uGrow.value = grow; gate.open = smooth(.35, 1, grow)
       // Near enough, in the picture, and on a beat, it runs out of the frame. Whoever asks for another place, or never came to the way back, gets the colours back from the lead outwards.
-      { const near = gate.at.distanceTo(P), faced = d.subVectors(gate.at, camera.position).normalize().dot(q.set(0, 0, -1).applyQuaternion(camera.quaternion)) > .87; if ((faced || near < 13) && info.ink === 1 && info.state === "open" && gate.open > .9 && !ink.run && near < 38 && (music.beat || near < 24)) ink.flood(gate.at) }
+      { const near = gate.at.distanceTo(P), faced = turned() > .88; if (faced && info.ink === 1 && info.state === "open" && gate.open > .9 && !ink.run && near < 38 && (music.beat || near < 24)) ink.flood(gate.at) }
       if (ink.world && !ink.run && (asked && ink.age > LEAST || ink.age > STAY * 3)) ink.flood(P)
       if (ink.run) poured = true; ink.step({dt, music, lead}, opening); if (!ink.run && poured) { poured = false; if (info.ink) { info.ink = 2; if (info.state === "open") info.state = "shut" } } // both sides are the same now, so the frame is only a frame
 
@@ -124,6 +140,7 @@ export function create(ctx) {
         // It leans toward whoever comes and slides onto their line, then holds still to be passed.
         gate.local(P, q); const s = info.lead ? -1 : 1, D = q.z * s
         if (info.door && info.carry && info.state === "open" && !info.lead && !info.cam) { info.carry(gate, dt); drift.set(0, 0, 0) } // door.js keeps it beside the picture
+        else if (info.ink === 1 && info.state === "open" && !ink.run && !(water.free > .3)) seek(P, dt) // whoever steers has the way to themselves
         else if (info.state === "open" && D > 0 && info.cam === info.lead) {
           if (D > 14) { d.subVectors(P, gate.at).normalize().multiplyScalar(s).lerp(gate.N, 1 - dt * (D > 60 ? .25 : .12)); gate.face(d) }
           d.copy(lead.velocity); const into = -d.dot(gate.N) * s
