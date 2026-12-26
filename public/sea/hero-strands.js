@@ -16,6 +16,7 @@ export function createStrands(THREE, random, tentacles) {
     const long = random()
     return {arm: false, angle: (tentacles <= 16 ? cleft : k % 16) * Math.PI / 8 + (Math.floor(k / 16) - 1) * .085 * (tentacles > 32 ? 1 : 0) + (random() - .5) * .03, length: 1.1 + 4.2 * long * long * long + random() * 1.3, drag: .2 + random() * .1, stiff: .02 + random() * .03, seed: random() * 40}
   })
+  const lengths = new Float64Array(chains)
   let started = false
   // roots[c] = {p, d, side}: where the strand is held, which way it leaves, and a sideways direction
   const step = (roots, lead, life, squeeze, t, dt) => {
@@ -26,6 +27,7 @@ export function createStrands(THREE, random, tentacles) {
     const f = lead.forward, reach = .72 + .28 * Math.min(1, life * 1.6)
     for (let c = 0; c < chains; c++) {
       const s = info[c], r = roots[c], o = c * NODES * 3, seg = s.length * reach / (NODES - 1)
+      lengths[c] = seg
       if (!started) for (let i = 0; i < NODES; i++) for (let k = 0; k < 3; k++) { const q = i * seg; x[o + i * 3 + k] = old[o + i * 3 + k] = r.p.getComponent(k) + r.d.getComponent(k) * q }
       for (let k = 0; k < 3; k++) { x[o + k] = r.p.getComponent(k); x[o + 3 + k] = x[o + k] + r.d.getComponent(k) * seg }
       for (let i = 2; i < NODES; i++) {
@@ -50,12 +52,14 @@ export function createStrands(THREE, random, tentacles) {
       const a = (c * NODES + i) * 3, b = (e * NODES + i) * 3, dx = x[a] - x[b], dy = x[a + 1] - x[b + 1], dz = x[a + 2] - x[b + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1, want = .3 + .3 * i / NODES
       if (d < want) { const g = (want - d) / d * .03; x[a] += dx * g; x[a + 1] += dy * g; x[a + 2] += dz * g; x[b] -= dx * g; x[b + 1] -= dy * g; x[b + 2] -= dz * g }
     }
-    for (let c = 0; c < chains; c++) {
-      const o = c * NODES * 3, seg = info[c].length * reach / (NODES - 1)
-      for (let pass = 0; pass < 9; pass++) for (let i = 2; i < NODES; i++) {
-        const a = o + i * 3, b = a - 3, dx = x[a] - x[b], dy = x[a + 1] - x[b + 1], dz = x[a + 2] - x[b + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6
-        const most = seg, least = seg * .8, want = d > most ? most : d < least ? least : d; if (want === d) continue
-        const last = pass === 8 || i === 2, g = (d - want) / d * (last ? 1 : .5)
+    // Each link needs the corrected position of its neighbour. Work across the ropes so those waits overlap.
+    // After the arms have parted the ropes are independent. Each still gets all nine passes, from root to tip.
+    for (let pass = 0; pass < 9; pass++) for (let i = 2; i < NODES; i++) {
+      const last = pass === 8 || i === 2
+      for (let c = 0, a = i * 3; c < chains; c++, a += NODES * 3) {
+        const seg = lengths[c], b = a - 3, dx = x[a] - x[b], dy = x[a + 1] - x[b + 1], dz = x[a + 2] - x[b + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6
+        const least = seg * .8, want = d > seg ? seg : d < least ? least : d; if (want === d) continue
+        const g = (d - want) / d * (last ? 1 : .5)
         x[a] -= dx * g; x[a + 1] -= dy * g; x[a + 2] -= dz * g
         if (!last) { x[b] += dx * g; x[b + 1] += dy * g; x[b + 2] += dz * g }
       }
