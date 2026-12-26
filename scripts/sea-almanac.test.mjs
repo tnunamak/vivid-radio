@@ -46,11 +46,12 @@ test("whatever may gather in the sea is made of things that exist, on hosts that
   for (const m of MEETINGS.filter(m => m.host)) { stand(m, {x: 0, y: 0, z: 0, radius: 20}, new V(1, 0, 0), new V(0, 0, -1), out); for (const a of out.axes) assert.ok(a.length() > 2 && a.length() < 60, m.name); assert.ok(out.at.length() < 45, m.name + " stands at its host") }
 })
 test("the listener's own town keeps every tower it had, and has more after weeks", async () => {
-  const THREE = await import("three"), {createTowns} = await import("../public/sea/motes-towns.js"), chance = () => { let n = 0; return () => (n = (n * 16807 + 11) % 2147483647) / 2147483647 }
-  const town = (first, days) => { const water = {glsl: "", uniforms: {}, almanac: createAlmanac(3, ["@" + (first + days), `*1 ${first} ${first + days - 1} ${days} 40|`])}, camera = new THREE.PerspectiveCamera(50, .6, .1, 500), lead = {position: new THREE.Vector3(0, 0, -7)}, t = createTowns({THREE, water, quality: {amount: 1}, random: chance()}, {}, new THREE.PlaneGeometry(2, 2).toNonIndexed())
+  const THREE = await import("three"), {createTowns} = await import("../public/sea/motes-towns.js"), chance = (n = 0) => () => (n = (n * 16807 + 11) % 2147483647) / 2147483647
+  const town = (first, days, song) => { const water = {glsl: "", uniforms: {}, almanac: createAlmanac(3, ["@" + (first + days), `*1 ${first} ${first + days - 1} ${days} 40|`])}, camera = new THREE.PerspectiveCamera(50, .6, .1, 500), lead = {position: new THREE.Vector3(0, 0, -7)}, t = createTowns({THREE, water, quality: {amount: 1}, random: chance(song)}, {}, new THREE.PlaneGeometry(2, 2).toNonIndexed())
     t.step({t: 1 / 60, dt: 1 / 60, music: {}, camera, lead}); t.object.userData.call("home"); for (let n = 2; n < 6; n++) t.step({t: n / 60, dt: 1 / 60, music: {}, camera, lead})
     const solid = t.object.children.flatMap(o => o.children).find(o => o.geometry.attributes.aTone); assert.match(water.towns[0].what, /^home/); return Array.from(solid.geometry.attributes.position.array) }
   const corners = list => new Set(Array.from({length: list.length / 3}, (_, i) => list.slice(i * 3, i * 3 + 3).map(x => x.toFixed(4)).join()))
   for (const first of [20800, 20801, 20802, 20803]) { const young = corners(town(first, 1)), old = corners(town(first, 9)), kept = [...young].filter(c => old.has(c)).length / young.size; assert.ok(old.size > young.size * 1.5, `${first}: ${young.size} to ${old.size}`); assert.ok(kept > .97, `${first}: kept ${kept}`) }
   const mine = corners(town(20800, 5)), yours = corners(town(20804, 5)); assert.ok([...mine].filter(c => yours.has(c)).length / mine.size < .5, "somebody who came on another day has another town of the same plan")
+  assert.ok(town(20801, 5, 777).join() === town(20801, 5, 90210).join(), "the song that plays does not change it")
 })

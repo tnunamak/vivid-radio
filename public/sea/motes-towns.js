@@ -166,7 +166,7 @@ export function createTowns({THREE, water, quality, random}, shared, plane) {
   // A town is worked out while the one before it is still far from its turn, one small piece for each step, and no two are the same.
   // Ten of them used to stand ready before the first picture, and only those ten ever came.
   const TYPES = 5, order = Math.floor(random() * TYPES), salt = Math.floor(random() * 2 ** 32); let built = 0, job = null
-  const stream = n => { let s = Math.imul(salt ^ n, 0x9E3779B1); return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
+  const stream = (n, song = salt) => { let s = Math.imul(song ^ n, 0x9E3779B1); return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
   const lampsOf = lights => {
     const count = Math.round(lights.length * Math.min(1, .45 + quality.amount * .55)), geo = new THREE.InstancedBufferGeometry(), a = new Float32Array(count * 4), b = new Float32Array(count * 4)
     for (let i = 0; i < count; i++) { a.set(lights[i].slice(0, 4), i * 4); b.set(lights[i].slice(4), i * 4) }
@@ -176,7 +176,7 @@ export function createTowns({THREE, water, quality, random}, shared, plane) {
   }
   const bare = new THREE.BufferGeometry(); for (const [name, n] of [["position", 3], ["normal", 3], ["aTone", 1]]) bare.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(3 * n), n)) // stands in until the first is needed, so that its shader can be built
   let plan = {solid: bare, lamps: lampsOf([[0, 0, 0, 0, 0, 0, 0, 0]])}, coming = null
-  const almanac = water.almanac, HOME = [0, 2, 3, 4], born0 = almanac?.born ?? 0, own_ = k => stream(Math.imul(born0 + 7, 48271) + k) // the home town has the seed of the day on which its listener first came
+  const almanac = water.almanac, HOME = [0, 2, 3, 4], born0 = almanac?.born ?? 0, own_ = k => stream(Math.imul(born0 + 7, 48271) + k, 0) // the home town has the seed of the day on which its listener first came, and nothing of the song
   const work = all => { // the coming town: a piece of it, or all that is left
     if (coming) return
     if (!job && (due || next?.town === "home")) job = build(THREE, HOME[born0 % HOME.length], own_, Math.min(1.7, .3 + .11 * (almanac?.days ?? 1)))
