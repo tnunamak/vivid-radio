@@ -72,17 +72,31 @@ const paint = `
     vec2 deflect = warp * .009 + (slope.xy - slope.z * plane) * .037;
     vec3 c = texture2D(behind, clamp(screen + deflect, vec2(.001), vec2(.999))).rgb;
     float nearWall = smoothstep(-.67,.18,p.z);
-    float fringe = smoothstep(-.21,.13,p.z);
-    vec3 surface = mix(vec3(.013,.086,.17), vec3(.013,.255,.32), .5 + .5 * p.y);
-    c = mix(c, surface, fringe * .46);
+    float fringe = smoothstep(-.09,.095,p.z);
+    vec3 surface = mix(vec3(.012,.083,.17), vec3(.005,.28,.38), .5 + .5 * p.y);
+    c = mix(c, surface, fringe * .58);
     float sheen = smoothstep(-.3,.84,p.y) * .62 + .26;
     float lace = (.25 + .76 * nearWall) * (pool.r * swell.g + .35 * swell.r * pool.b);
     float chop = (pool.g - .5) * .042 + (salt.g - .5) * .012;
-    float edge = abs(p.z + chop);
-    float lip = 1. - smoothstep(.0,.06,edge);
-    float line = 1. - smoothstep(.001,.016,edge);
+    // The shore is one continuous fold, even overhead. Submerged
+    // reefs show through the blue face. A fringe of white water and
+    // short, bent wind crests give both beaches a readable direction.
+    float beach = p.z + chop;
+    float edge = abs(beach);
+    float lip = 1. - smoothstep(.0,.11,edge);
+    float line = 1. - smoothstep(.001,.016,abs(beach + .019 * (salt.r - .5)));
     vec3 green = mix(vec3(.04,.43,.56),vec3(.43,.98,.81),sheen);
-    c += green * (.18 * lace + .36 * line * pool.g + .093 * lip);
+    float shoal = smoothstep(-.15,-.018,beach) * (1. - smoothstep(.0,.05,beach));
+    float surf = smoothstep(.22,.91,pool.g * .68 + .78 * salt.r + .27 * salt.g);
+    c *= 1. - .21 * smoothstep(.0,.039,beach) * lip;
+    c = mix(c,green * (.83 + .27 * salt.g),shoal * (.37 + .33 * salt.b));
+    c += green * (.23 * lace + .37 * line + .17 * lip);
+    c = mix(c,vec3(.85,1.,.93),clamp(surf * (line + .57 * shoal),0.,.92));
+    float latitude = asin(clamp(abs(p.y),0.,1.));
+    float wind = sin(latitude * 39. - .94 * time + 4.8 * warp.y + 1.8 * salt.g);
+    float whitecap = smoothstep(.62,1.,wind) * smoothstep(.46,.88,pool.b + .36 * salt.r);
+    float curlLight = smoothstep(.43,1.26,latitude) * (.46 + .54 * nearWall);
+    c += vec3(.44,.94,.84) * whitecap * curlLight * .43;
     c += nearWall * vec3(.019,.112,.116) * warp.x;
     float shine = max(0., dot(normalize(p + slope + vec3(warp * .29,0.)), sun));
     float glint = smoothstep(.52,.92,pool.g + .32 * salt.a) * smoothstep(.17,.89,shine);
@@ -143,6 +157,7 @@ export function ocean() {
   return { mesh,
     size(renderer, detail) {
       renderer.getDrawingBufferSize(resolution);
+      target.samples = detail.density > 1.3 ? Math.min(2, renderer.capabilities.maxSamples || 0) : 0;
       target.setSize(Math.ceil(resolution.x * detail.distant), Math.ceil(resolution.y * detail.distant));
       spray.density(detail.spray);
     },

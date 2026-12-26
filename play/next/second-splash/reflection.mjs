@@ -18,17 +18,20 @@ export function reflection() {
       varying vec2 v;
       void main() {
         vec2 p = vec2(abs(v.x), v.y);
-        float body = length(vec2(p.x * 2.6, p.y + .079)) - .38;
-        float sail = max(abs(p.y + .169 - .44 * p.x) - (.191 - .17 * p.x),p.x - .59);
-        float tail = max(abs(p.x - .70 * (p.y - .24)) - .066,abs(p.y - .36) - .13);
+        float flap = .024 * sin(time * 9.) * p.x;
+        float body = length(vec2(p.x * (3.27 + 2.26*p.y), p.y + .064)) - .41;
+        float sail = length(vec2((p.x - .27) * .68,p.y - .05 - flap - .31 * p.x*p.x)) - .227;
+        sail = max(sail, p.y - .14 - .29 * p.x + .017 * sin(51. * p.x));
+        float tail = max(abs(p.x - .86 * (p.y - .22)) - .065,abs(p.y - .37) - .16);
         float fish = min(body,min(sail,tail));
         float d = length(v) - .014 * sin(time * 6. + v.x * 8.);
-        float ring = 1. - smoothstep(.0,.075,abs(d-.73));
+        float ring = (1. - smoothstep(.0,.075,abs(d-.73))) * smoothstep(.18,.51,p.x);
         float shade = 1. - smoothstep(.0,.05,fish);
         vec3 pearl = mix(vec3(.67,1.,1.),vec3(1.,.88,.32),through);
         vec3 c = mix(pearl,vec3(.007,.067,.118),shade);
+        c = mix(c,pearl,1. - smoothstep(.02,.06,length(p - vec2(.099,-.27))));
         float a = 1. - smoothstep(.041,.15,fish);
-        gl_FragColor = vec4(c,max(.89 * a,.82 * ring));
+        gl_FragColor = vec4(c,max(.92 * a,.82 * ring));
       }`,
   }));
   image.renderOrder = 3;

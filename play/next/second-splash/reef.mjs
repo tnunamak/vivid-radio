@@ -50,7 +50,7 @@ function build(seed, stations) {
     const spread = rng.in(.39,.88), cup = rng.in(-.48, .48);
     const dark = colour(near ? 0x360e31 : 0x092846);
     const light = colour(near ? rng.pick([0xf8432c,0xe53231,0xff6941,0xe05b48]) : rng.pick([0x135676,0x0b445b,0x05635e]));
-    const seed = rng.in(0,6.28), count = near ? rng.pick([7,9,10]) : 7;
+    const seed = rng.in(0,6.28), lobes = rng.pick([2, 3, 5]);
     const shape = rng.in(.27,.78);
     function project(x, y) {
       const z = cup * x*x + .045 * sin(4 * y + seed) + lean * x;
@@ -62,7 +62,7 @@ function build(seed, stations) {
       for (let j = 0; j < points.length; j++) {
         const [x, y] = points[j], p = project(x, y);
         const [x1, y1] = points[Math.max(0,j - 1)], [x2,y2] = points[Math.min(j + 1,points.length - 1)];
-        const thickness = length * width * (1 - .74 * j / (points.length - 1));
+        const thickness = length * width * (1 - .37 * j / (points.length - 1));
         const offset = right.clone().multiplyScalar(y2 - y1).addScaledVector(up,x1 - x2)
           .normalize().multiplyScalar(thickness);
         const tint = dark.clone().lerp(light,clamp(.13 + 1.04 * y + .24 * Math.abs(x),0,1)).multiplyScalar(shine);
@@ -73,33 +73,32 @@ function build(seed, stations) {
         last = first;
       }
     }
-    function ray(u, t) {
-      const v = u * spread;
-      const y = t * (1 - shape * .63 * u*u);
-      const arc = t * (1.54 - .54 * t);
-      return [v * arc + .018 * sin(t * 14 + u * 9 + seed) * t, y];
-    }
-    for (let k = 0; k <= count; k++) {
-      const u = 2*k/count - 1, end = rng.in(.79,1.13);
-      const stem = [];
-      for (let n = 0; n <= 7; n++) {
-        const t = end * n / 7;
-        const p = ray(u,t);
-        stem.push(p);
-        if (n < 2 || n > 6) continue;
-        const d = (n + k) % 2 ? 1 : -1;
-        const fork = u + d * rng.in(.6,1.45) / count;
-        const size = rng.in(.13,.32);
-        const q = ray(fork,t + size * .42), tip = ray(fork,t + size);
-        strip([p,q,tip],.0092, .96);
-        if (near) {
-          const finger = ray(fork + d*.066,t + size * .84);
-          strip([q,finger],.0064,1.09);
-          if (n % 2) strip([q,ray(u + d * 2/count,t + size * .62)],.0058,.83);
-        }
+    // Each fork inherits part of the space at the crown. Branches
+    // divide at different heights, then meet again in a fine outer web.
+    const tips = [];
+    const depth = near ? rng.pick([5,6]) : 5;
+    function fork(start, left, rightEdge, level) {
+      const u = mix(left, rightEdge, rng.in(.33,.67)), t = (level + 1) / (depth + 1);
+      const lobe = .105 * sin(u * PI * lobes + seed) + .06 * cos(7 * u - seed);
+      const r = t * (1 + t * lobe);
+      const tip = [
+        spread * u * r * (1.26 - .26 * r) + .038 * sin(8 * t + seed) * t,
+        r * (1 - shape * .71 * u * u) + rng.in(-.025,.032),
+      ];
+      const elbow = [mix(start[0],tip[0],.4) + rng.in(-.022,.022), mix(start[1],tip[1],.64)];
+      const thickness = .005 + (near ? .026 : .04) * Math.sqrt((rightEdge - left) * .5);
+      strip([start, elbow, tip],thickness,rng.in(.84,1.11));
+      if (level === depth) {
+        const previous = tips.at(-1);
+        if (previous && rng() < .52) strip([elbow,previous],.0056,1.05);
+        tips.push(tip);
+      } else {
+        const mid = mix(left,rightEdge,rng.in(.35,.65));
+        fork(tip,left,mid,level + 1);
+        if (level < 2 || rng() > .07) fork(tip,mid,rightEdge,level + 1);
       }
-      strip(stem, near ? .017 : .022, rng.in(.71,1.16));
     }
+    fork([0,0],-1,1,0);
   }
 
   // The tall kelp fill gaps between fans, curving well behind the water.
@@ -122,10 +121,10 @@ function build(seed, stations) {
 
   const orientation = rng.pick([-1,1]);
   for (let j = 0; j < BANKS; j++) {
-    const a = orientation * ((j % 2 ? -1 : 1) * (.35 + Math.floor(j/2) * .39) + rng.in(-.15, .15));
+    const a = orientation * ((j % 2 ? -1 : 1) * (.27 + Math.floor(j/2) * .385) + rng.in(-.22, .18));
     stations[j] = a;
     const z = rng.in(-25,-7);
-    const size = rng.in(9,25) * (j < 3 ? 1.24 : 1);
+    const size = rng.in(9,23) * (j < 3 ? 1.22 : 1);
     for (let k = 0; k < 4; k++) {
       const u = a + rng.in(-.33,.33);
       frond(at(u,z-4,rng.in(1.02,1.26)),u,size * rng.in(.75,1.97),j);
@@ -134,8 +133,8 @@ function build(seed, stations) {
       const u = a + rng.in(-.28,.28);
       bush(at(u,z-33,rng.in(.80,.99)), u, size * rng.in(1.25,1.91), j, false);
     }
-    if (rng() > .27 || j < 3) {
-      bush(at(a,z,rng.in(.98,1.14)),a,size,j,true);
+    if (j < 3 || rng() > .39) {
+      bush(at(a,z,rng.in(1.045,1.18)),a,size,j,true);
       const u = a + rng.in(-.16,.16);
       bush(at(u,z+2,1.055),u,size * rng.in(.48,.83),j,true);
     }

@@ -49,7 +49,7 @@ export function createView(canvas, params) {
       sea.draw(s, time, renderer, camera);
       fish.forEach((b, i) => b.draw(s.players[i], s.tick, time, camera, aspect));
       const aim = shadow(s);
-      school.draw(s, time, aim.pass);
+      school.draw(s, time, aim.pass, canvas.height);
       mist.draw(s, canvas.height, after);
       light.draw(f, aim, time, renderer.getPixelRatio());
       renderer.clear();
