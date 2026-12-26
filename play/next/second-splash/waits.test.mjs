@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EARLY, MISSED, start, step } from "./rules.mjs";
+import { MISSED, start, step } from "./rules.mjs";
 import { FOLD, rest, shoal } from "./shoal.mjs";
 import { ready } from "./pace.mjs";
 
@@ -50,7 +50,7 @@ test("whatever a hand does, a leap and a catch are always its doing", () => {
   let seen = 0, caught = 0;
   for (const level of [1, 2, 3, 4]) for (let seed = 1; seed <= 12; seed++) {
     const s = start(seed, { level });
-    let r = seed * 71 + level, down = false, next = 0, last = -Infinity;
+    let r = seed * 71 + level, down = false, next = 0, last = -Infinity, leapt = 0;
     const dice = () => (r = r * 48271 % 2147483647) / 2147483647;
     while (!s.over && s.tick < 6000) {
       let touch;
@@ -62,7 +62,7 @@ test("whatever a hand does, a leap and a catch are always its doing", () => {
       if (down || touch) last = s.tick;
       const { wet, since } = s.players[0], score = s.score[0];
       step(s, touch);
-      if (leaps(s)) { seen++; assert.ok(s.tick - last <= EARLY + 1); }
+      if (leaps(s)) { seen++; assert.ok(last >= leapt - MISSED, "an old order"); leapt = s.tick; }
       // A catch counts up to half a second after the bite.
       if (s.score[0] > score) { caught++; assert.ok(!wet || last >= since || s.tick - since < FOLD + 70); }
     }
@@ -70,8 +70,8 @@ test("whatever a hand does, a leap and a catch are always its doing", () => {
   assert.ok(seen > 300 && caught > 40, `${seen} leaps, ${caught} catches`);
 });
 
-test("a lift just ahead of the landing leaps on at once, along the finger", () => {
-  for (const level of [1, 2, 3]) for (const [before, goes] of [[4, true], [20, true], [EARLY + 40, false]]) {
+test("a lift anywhere in the flight leaps on at the landing, along the finger", () => {
+  for (const level of [1, 2, 3]) for (const before of [4, 20, 60, 100, 140]) {
     const s = alone(level), f = s.players[0], over = Math.atan2(-f.x, -f.y);
     step(s, press());
     for (let i = 0; i < 8; i++) step(s, press(200 + 80 * Math.sin(over), 500 + 80 * Math.cos(over)));
@@ -83,12 +83,12 @@ test("a lift just ahead of the landing leaps on at once, along the finger", () =
     while (s.tick < until - 12) step(s);
     step(s, press());
     const g = Math.atan2(-f.x, -f.y);
-    while (s.tick < until) step(s, goes ? press(200 + 80 * Math.sin(g), 500 + 80 * Math.cos(g)) : press());
+    while (s.tick < until) step(s, press(200 + 80 * Math.sin(g), 500 + 80 * Math.cos(g)));
     step(s, lift);
     const from = s.tick;
     while (f.launches === 2 && s.tick < from + 400) step(s);
-    assert.equal(f.launches === 3, goes, `level ${level}, ${before} ticks before`);
-    if (goes) assert.ok(s.tick - from <= before + 6);
+    assert.equal(f.launches, 3, `level ${level}, ${before} ticks before`);
+    assert.ok(s.tick - from <= before + 6);
   }
 });
 

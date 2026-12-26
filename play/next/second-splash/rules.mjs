@@ -33,10 +33,10 @@ const FINGERS = {
 export const FINGER = Object.freeze({ ...FINGERS, 7: FINGERS[3], 8: FINGERS[4], 9: FINGERS[6] });
 // The leagues that each race has had, the newest last.
 const RACES = [[3, 7], [4, 8], [5, 6, 9], [5, 6, 9]];
-// Who puts the finger down in the air means the next leap. That lift may
-// come EARLY ticks before the landing. The end of the stroke that sent him
+// Who puts the finger down in the air means the next leap, however long
+// before the landing that lift comes. The end of the stroke that sent him
 // off is no new order, unless it is the landing it just missed.
-export const EARLY = 60, MISSED = 12;
+export const MISSED = 12;
 const NOSE = .33;
 const decay = Math.pow(.85, STEP / .5);
 
@@ -224,7 +224,7 @@ function board(s, f, i) {
   // The finger was a little ahead of the fish. He goes on at once.
   if (f.early) {
     const { tick, ...shot } = f.early;
-    if (s.tick - tick <= (shot.ahead ? EARLY : MISSED)) f.hand = shot;
+    if (shot.ahead || s.tick - tick <= MISSED) f.hand = shot;
     delete f.early;
   }
   f.wet = true; f.since = s.tick;
