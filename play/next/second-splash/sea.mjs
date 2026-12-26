@@ -167,11 +167,11 @@ export function ocean() {
       target.setSize(Math.ceil(resolution.x * detail.distant), Math.ceil(resolution.y * detail.distant));
       spray.density(detail.spray);
     },
-    reset(s) {
+    reset(s, coming) {
       const rand = random(s.seed ^ 0xa1be41ce);
       common.sun.value.set(rand.in(-.38,.38), rand.in(.64,.93), -.68).normalize();
       giant.reset(s.seed);
-      banks.reset(s);
+      banks.reset(s, coming);
     },
     draw(s, time, renderer, camera) {
       common.time.value = time;

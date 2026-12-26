@@ -1,21 +1,65 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import { pace, tempo } from "./pace.mjs";
 import { start, step } from "./rules.mjs";
 import { lens } from "./lens.mjs";
-import { R } from "./water.mjs";
+import { R, point } from "./water.mjs";
 
-test("the far shore clears both the score and the gesture edges on a short phone", () => {
-  const camera = {
-    position: { set(x, y, z) { this.z = z; } }, lookAt() {}, updateProjectionMatrix() {},
-  };
+const three = new URL("three.module.js", pathToFileURL(createRequire(import.meta.url).resolve("three"))).href;
+
+test("the entire shore clears both the score and the gesture edges during a turn", async () => {
+  const { PerspectiveCamera, Vector3 } = await import(three);
+  const camera = new PerspectiveCamera(75, 1, .1, 240), v = new Vector3();
   for (const [w, h] of [[320,568], [568,320], [360,800], [448,819], [819,448]]) {
-    lens(camera, "mid", 0, 0, w / h, h);
-    const height = R / (camera.position.z * Math.tan(camera.fov * Math.PI / 360));
-    assert.ok(w * .5 * (1 - height / camera.aspect) >= 24);
-    assert.ok(h * .5 * (1 - height) >= 52);
-    if (w === 448) assert.ok(height > .75);
+    for (const depth of [0, .5, 1]) for (let i = 0; i < 24; i++) {
+      const f = point(i * Math.PI / 12, R * depth);
+      lens(camera, "mid", f.x, f.y, w / h, h);
+      camera.updateMatrixWorld(true);
+      for (let j = 0; j < 72; j++) {
+        const p = point(j * Math.PI / 36);
+        v.set(p.x, -p.y, 0).project(camera);
+        assert.ok(w * .5 * (1 - Math.abs(v.x)) >= 24);
+        assert.ok(h * .5 * (1 - Math.abs(v.y)) >= 52);
+        if (!depth && w === 448 && !j) assert.ok(Math.abs(v.y) > .75);
+      }
+    }
   }
+});
+
+test("growing a new reef during a race leaves the old one intact and reproduces the draw", async () => {
+  // Use the browser's module with the matching local Three and game modules.
+  const at = path => new URL(path, import.meta.url);
+  const code = (await readFile(at("./reef.mjs"), "utf8"))
+    .replace("/vendor/three-160.module.js", three)
+    .replace("../../kit/run.mjs", at("../../kit/run.mjs").href)
+    .replace("./water.mjs", at("./water.mjs").href);
+  const { reef } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+  const ocean = reef({}), untouched = reef({}), shapes = new Set();
+  let disposed = 0;
+  for (const [i, frames] of [4, 15, 0, 32, 25].entries()) {
+    const s = start(i + 51);
+    ocean.reset(s, s.seed + 1);
+    const g = ocean.mesh.geometry;
+    g.addEventListener("dispose", () => disposed++);
+    assert.equal(disposed, i);
+    untouched.reset(s);
+    for (let j = 0; j < frames; j++) {
+      step(s);
+      ocean.draw(s);
+      if (j === 2) ocean.reset(s, s.seed + 1);
+      assert.equal(ocean.mesh.geometry, g);
+    }
+    assert.deepEqual(g.index.array, untouched.mesh.geometry.index.array);
+    for (const [key, a] of Object.entries(g.attributes)) {
+      assert.deepEqual(a.array, untouched.mesh.geometry.attributes[key].array);
+      assert.ok(a.array.every(Number.isFinite));
+    }
+    shapes.add(g.index.count);
+  }
+  assert.ok(shapes.size >= 4);
 });
 
 test("one pause or a sleeping tab does not blur the next frame", () => {

@@ -35,6 +35,7 @@ let nextLevel = clamp(parseInt(params.get("level")) || 1, 1, 3);
 if (!fixed) {
   try { nextLevel = clamp(parseInt(localStorage.getItem("second-splash:level")) || 1, 1, 3); } catch { /* First visit. */ }
 }
+let upcoming = draw();
 let s, log, due, pointer, anchor, then, debt, tape, finished, readyAt, idle;
 
 function score(catcher) {
@@ -66,7 +67,12 @@ function reset(seed, recording = null, level = nextLevel) {
   s = start(seed, recording ?? { mode, level });
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = 0;
-  view.reset(s); score();
+  if (upcoming === seed) {
+    upcoming = draw();
+    if (upcoming === seed) upcoming ^= 1;
+  }
+  view.reset(s, recording || mode === "solo" ? null : upcoming);
+  score();
 }
 reset(Number(params.get("seed") ?? draw()) | 0);
 document.querySelector("#restart").onclick = () => reset(s.seed, null, s.level);
@@ -85,7 +91,7 @@ function send(key, e) {
 }
 canvas.onpointerdown = e => {
   if (!active || pointer !== null || e.button !== 0) return;
-  if (s.over || tape) reset(s.over ? draw() : s.seed);
+  if (s.over || tape) reset(s.over ? upcoming : s.seed);
   sound.ready(); pointer = e.pointerId;
   canvas.setPointerCapture(pointer);
   send("d", e);

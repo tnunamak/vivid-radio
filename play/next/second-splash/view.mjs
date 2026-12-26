@@ -44,10 +44,10 @@ export function createView(canvas, params) {
     },
     performance: budget.read,
     measure(ms) { if (budget.measure(ms)) size(); },
-    reset(s) {
+    reset(s, coming) {
       x = s.players[0].x; y = s.players[0].y;
       redHit = undefined;
-      sea.reset(s);
+      sea.reset(s, coming);
       mist.reset(s);
       trails.reset();
       fish.forEach((b, i) => b.reset(s.players[i], s.level));

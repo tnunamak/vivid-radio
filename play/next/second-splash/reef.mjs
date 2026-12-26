@@ -7,7 +7,7 @@ const BANKS = 12;
 const colour = n => new T.Color(n).convertLinearToSRGB();
 const at = (a, z, r) => new V(1.54 * sin(a), -1.75 * cos(a), 0).multiplyScalar((29 - z) * r).setZ(z);
 
-function build(seed, stations) {
+function* grow(seed, stations) {
   const rng = random(seed ^ 0x71bcbc39), vertices = [], colours = [], growth = [], indices = [];
   // The weight of a tip on a moving branch is zero at its root.
   function vertex(p, hue, sway = 0, bed = 0, heat = 0) {
@@ -41,6 +41,7 @@ function build(seed, stations) {
   shelf(-104, .64, 0x033969, 0x097f98);
   shelf(-53, .83, 0x062541, 0x075666);
   shelf(-14, 1.16, 0x041327, 0x033144);
+  yield;
 
   function bush(base, a, length, id, near) {
     const tilt = rng.in(-.38,.38), lean = rng.in(-.28, .29);
@@ -138,6 +139,7 @@ function build(seed, stations) {
       const u = a + rng.in(-.16,.16);
       bush(at(u,z+2,1.055),u,size * rng.in(.48,.83),j,true);
     }
+    yield;
   }
   const g = new T.BufferGeometry();
   g.setIndex(indices);
@@ -147,8 +149,15 @@ function build(seed, stations) {
   return g;
 }
 
+// Grow the next draw one bank at a time. Swap the whole picture on
+// the next touch. A restart keeps both reefs.
+function plant(seed) {
+  const stations = [], work = grow(seed, stations);
+  return { seed, stations, work, geometry: null };
+}
+
 export function reef(common) {
-  const stations = [], pressure = new Float32Array(BANKS);
+  const pressure = new Float32Array(BANKS);
   const material = new T.ShaderMaterial({
     uniforms: { ...common, pressure: { value: pressure } },
     side: T.DoubleSide,
@@ -174,17 +183,21 @@ export function reef(common) {
       void main() { gl_FragColor = vec4(shade,1.); }`,
   });
   const mesh = new T.Mesh(new T.BufferGeometry(), material);
-  let seed;
+  let here, next;
   return { mesh,
-    reset(s) {
-      if (seed === s.seed) return;
-      seed = s.seed;
-      mesh.geometry.dispose();
-      mesh.geometry = build(seed, stations);
+    reset(s, coming) {
+      if (here?.seed !== s.seed) {
+        here = next?.seed === s.seed ? next : plant(s.seed);
+        while (!here.geometry) here.geometry = here.work.next().value;
+        mesh.geometry.dispose();
+        mesh.geometry = here.geometry;
+      }
+      if (coming != null && next?.seed !== coming) next = plant(coming);
     },
     draw(s) {
+      if (s.tick && next && !next.geometry) next.geometry = next.work.next().value;
       for (let i = 0; i < BANKS; i++) {
-        const a = stations[i];
+        const a = here.stations[i];
         pressure[i] = Math.min(1, water(s, a).height + .7 * water(s, a, s.tick - 12).height);
       }
     },
