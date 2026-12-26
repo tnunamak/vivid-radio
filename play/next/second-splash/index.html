@@ -36,9 +36,7 @@ body:not(.ready)::after{animation-delay:-1s}
 canvas{display:block;width:100%;height:100%;cursor:grab;opacity:0}
 .ready canvas{opacity:1}
 canvas:active{cursor:grabbing}
-#press{position:fixed;left:49%;top:61%;width:clamp(104px,31vmin,150px);transform:translate(-33.7%,-27.5%);overflow:visible;pointer-events:none;filter:drop-shadow(0 3px 4px #02182acc)}
-#press svg{display:block;overflow:visible}
-#press>svg>path,#press>svg>circle{transform-origin:31px 28px}
+#press{left:49%;top:61%}
 header{position:fixed;inset:0 0 auto;display:flex;justify-content:center;align-items:center;gap:clamp(12px,7vw,38px);pointer-events:none;background:linear-gradient(#021632a6,transparent);padding:calc(env(safe-area-inset-top) + 5px) 0 24px;height:calc(env(safe-area-inset-top) + 76px)}
 button{width:48px;height:48px;pointer-events:auto;color:inherit;background:none;border:none;cursor:pointer;position:absolute;display:grid;place-items:center;filter:drop-shadow(0 1px 3px #062138)}
 button svg{stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65;width:22px;height:22px}
@@ -154,15 +152,7 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
 </svg>
 <div id="yes" hidden></div>
 <p id="say" role="status" hidden></p>
-<div id="press" aria-hidden="true" hidden><svg viewBox="0 0 92 102">
-  <circle id="hold" cx="31" cy="28" r="13" fill="#ffd45a66" stroke="#ffd45a" stroke-width="4"/>
-  <g id="trail" stroke-linecap="round"><line x1="31" y1="28" x2="31" y2="28" stroke="#04182c" stroke-width="12"/><line x1="31" y1="28" x2="31" y2="28" stroke="#ffd45a" stroke-width="7"/></g>
-  <g id="spark" stroke="#fff6cf" stroke-width="5" stroke-linecap="round" opacity="0"><path d="M0 -17V-29" transform="rotate(22)"/><path d="M0 -17V-29" transform="rotate(67)"/><path d="M0 -17V-29" transform="rotate(112)"/><path d="M0 -17V-29" transform="rotate(157)"/><path d="M0 -17V-29" transform="rotate(202)"/><path d="M0 -17V-29" transform="rotate(247)"/><path d="M0 -17V-29" transform="rotate(292)"/><path d="M0 -17V-29" transform="rotate(337)"/></g>
-  <circle id="tap" cx="31" cy="28" r="19" fill="#7ffaff2b" stroke="#c8ffff" stroke-width="2.4"/>
-  <path id="palm" fill="#ffffff" stroke="#08354a" stroke-width="2.7" stroke-linejoin="round"
-    d="M30 61 19 51c-7-5-13 1-8 8l20 25c5 6 10 8 17 8h11c11 0 18-7 18-19V53c0-8-9-10-12-5v7-11c0-8-11-10-13-3v10-12c0-8-11-9-13-3v11-24c0-9-13-9-13 0z"/>
-  <path id="head" d="M-8 -14L14 0L-8 14Z" fill="#ffd45a" stroke="#04182c" stroke-width="2.6" stroke-linejoin="round" style="transform-origin:0 0"/>
-</svg></div>
+<div id="press" aria-hidden="true" hidden></div>
 <header>
   <button id="speaker" type="button" aria-label="Mute sound">
     <svg viewBox="0 0 24 24" aria-hidden="true">
