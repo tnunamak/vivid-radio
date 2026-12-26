@@ -37,7 +37,7 @@ test("the sea asks for the score reader and all its imports together", {
   }
   const asked = []
   runInNewContext(readFileSync("public/sea/early.js", "utf8"), {document: {
-    createElement: () => ({}), head: {append: ({rel, href}) => {
+    getElementById: () => null, createElement: () => ({}), head: {append: ({rel, href}) => {
       if (rel === "modulepreload" && href.startsWith("/api/direction-v1/")) asked.push(href)
     }},
   }})
@@ -48,27 +48,50 @@ const executablePath = process.env.CHROME || chromium.executablePath()
 test("neither the player nor its worker requests the usual world until the new sea fails", {
   skip: !existsSync(executablePath) && "no browser here",
 }, async t => {
-  const app = express(), requests = []
-  app.use((req, res, next) => { if (usual.includes(req.url)) requests.push(req.url); next() })
-  player.installPlayerPage(app)
+  const app = express(), requests = [], libraries = []
+  app.use((req, res, next) => {
+    if (usual.includes(req.url)) requests.push(req.url)
+    if (req.url.startsWith("/vendor/three-")) libraries.push(req.url)
+    next()
+  })
+  player.installPlayerPage(app, "play/index.html")
+  app.use("/play", express.static("play"))
   // Hold the picture open without a graphics card, then ask for the same
   // recovery as on context loss. Only replace the two drawing entry points.
-  app.get("/sea/live.js", (req, res) => res.type("js").send("export function mountSea(p, h, recover) { window.recover = recover; return {} }"))
+  app.get("/sea/live.js", (req, res) => res.type("js").send('import "./sea.js"; export function mountSea(p, h, recover) { window.recover = recover; return {} }'))
   app.get("/world.js", (req, res) => res.type("js").send("function mountWorld() { window.recovered = true }"))
   app.use(express.static("public"))
+  app.get("/vendor/three-160.module.js", (req, res) => res.sendFile("three.module.min.js", {root:"node_modules/three/build"}))
   app.get("/vendor/three-160.min.js", (req, res) => res.sendFile("three.min.js", {root:"node_modules/three/build"}))
   const server = app.listen(0, "127.0.0.1")
   t.after(() => server.close())
   await once(server, "listening")
-  const browser = await chromium.launch({executablePath, args:["--disable-gpu"]})
+  // Routing in the browser disables its HTTP cache. Leave it on so that
+  // the iframe can reuse the parent's immutable download.
+  const browser = await chromium.launch({executablePath, args:["--disable-gpu", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]})
   t.after(() => browser.close())
   for (const mode of ["new", "play"]) {
-    requests.length = 0
+    requests.length = libraries.length = 0
     const page = await browser.newPage()
-    await page.route("https://**", route => route.abort())
     const response = await page.goto("http://127.0.0.1:" + server.address().port + "/?sea=" + mode)
-    assert.equal(response.headers().link, "</sea/early.js>; rel=preload; as=script, </vendor/three-160.module.js>; rel=modulepreload")
+    const library = "/vendor/three-160.sea1.module.js"
+    assert.equal(response.headers().link, `</sea/early.js>; rel=preload; as=script, <${library}>; rel=modulepreload`)
     await page.waitForFunction(() => window.recover && navigator.serviceWorker.controller)
+    if (mode === "play") {
+      // Give the real door a gate already in sight. Its first game, Sun,
+      // imports the library from a second document.
+      await page.evaluate(async () => {
+        const {createDoors} = await import("/sea/doors.js")
+        const {PerspectiveCamera, Vector3} = await import("/vendor/three-160.module.js")
+        const gate = {at: new Vector3(0, 0, -5), R: 2, open: 1}
+        const world = {camera: new PerspectiveCamera(), water: {door: {}, portal: {state: "open", door: 1, gate}}}
+        createDoors({reduced: {matches: true}, setImmersive(){}, wake(){}}).picture(world, document.getElementById("abyss"))
+      })
+      await page.waitForFunction(() => document.getElementById("doorGame").contentWindow.lab?.desk.game?.id === "sun")
+      const door = page.frames().find(frame => frame.url().includes("/play/?inside"))
+      await door.evaluate(async () => { await import("./space/sun.mjs"); await import("./space/bowl.mjs") })
+    }
+    assert.deepEqual(libraries, [library], mode)
     assert.deepEqual(requests, [], mode)
     await page.evaluate(() => window.recover())
     const scripts = await page.evaluate(() => [...document.scripts].filter(s => s.src && !s.async).map(s => s.getAttribute("src")))
