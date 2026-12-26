@@ -620,6 +620,31 @@ test("long journeys cannot wrap one reef cache address onto another", async () =
     }
   }
 })
+test("finding a world leaves its form to a closer visit", async () => {
+  const {createAtlas} = await import("../public/sea/garden-worlds.js")
+  for (const seed of [11, 23]) {
+    const map = createAtlas(seed), built = createAtlas(seed), found = [], expected = []
+    map.centres(135, 197, -157, 130, 36, w => found.push(w))
+    built.each(135, 197, -157, 130, w => expected.push(built.pose(w, 36)))
+    const places = worlds => worlds.map(w => [w.id, w.kind, w.R, ...w.at])
+    assert.deepEqual(places(found), places(expected))
+    assert.ok(found.length > 100)
+    assert.ok(found.every(w => w.form === null))
+    for (let i = 0; i < found.length; i += 7) {
+      const w = found[i], before = expected[i]
+      map.pose(w, 36)
+      assert.equal(w.recipe, before.recipe)
+      assert.equal(w.bound, before.bound)
+      assert.deepEqual(w.turn, before.turn)
+      assert.deepEqual(w.form.ext, before.form.ext)
+    }
+    found[0].push[0] = expected[0].push[0] = 3
+    map.centres(135, 197, -157, 130, 38, () => {})
+    built.pose(expected[0], 38)
+    assert.deepEqual(found[0].at, expected[0].at)
+    assert.deepEqual(found[0].turn, expected[0].turn)
+  }
+})
 test("the helper means the same world as the page, and carves the same mesh", async () => {
   const {createAtlas, carve} = await import("../public/sea/garden-worlds.js"), run = work => { let r; do r = work.next(); while (!r.done); return r.value }
   const page = createAtlas(11), near = []; page.each(0, 0, 0, 90, w => near.push(w)); const w = near.find(w => !w.vast && w.recipe !== w.kind), told = JSON.parse(JSON.stringify(w.cell)), sent = []

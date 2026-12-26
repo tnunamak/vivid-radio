@@ -239,15 +239,20 @@ export function createAtlas(seed, season = 0) {
     let R = vast ? mix(20, 42, h(2) ** 1.3) : mix(1.8, 9.5, h(2) ** 1.2); if (kind === "bloom" && !vast) R = mix(4, 9.5, h(2)); R = max(R, LEAST[kind] ?? 0)
     const loose = size / 2 - R - 1.5, x = (i + (j & 1) * .5) * size + (h(3) * 2 - 1) * loose, y = j * size * .92 + (h(4) * 2 - 1) * loose, z = (k + (j & 1) * .5) * size + (h(5) * 2 - 1) * loose
     if (hypot(x, y, z) - R < REACH) return null                                     // every journey begins in open water
-    if (!vast) { const I = round(x / FAR), J = round(y / FAR / .92); for (let c = J - 1; c <= J + 1; c++) for (let a = I - 1; a <= I + 1; a++) { const K = round(z / FAR); for (let b = K - 1; b <= K + 1; b++) { if (wonder(a, c, b) && hypot((a + (c & 1) * .5) * FAR - x, c * FAR * .92 - y, (b + (c & 1) * .5) * FAR - z) < 50 + R) return null; const v = cell(1, a, c, b); if (v && hypot(v.x - x, v.y - y, v.z - z) < v.R + R + 5) return null } } }
+    if (!vast) { const I = round(x / FAR), J = round(y / FAR / .92); for (let c = J - 1; c <= J + 1; c++) for (let a = I - 1; a <= I + 1; a++) { const K = round(z / FAR); for (let b = K - 1; b <= K + 1; b++) { if (wonder(a, c, b) && hypot((a + (c & 1) * .5) * FAR - x, c * FAR * .92 - y, (b + (c & 1) * .5) * FAR - z) < 50 + R) return null; const v = locate(1, a, c, b); if (v && hypot(v.x - x, v.y - y, v.z - z) < v.R + R + 5) return null } } }
     // Rest it at its own slant. Planets, stones and rings may face anywhere. A flower mostly looks to the light.
     const free = kind === "bloom" || kind === "towers" || kind === "doorway" || kind === "parasol" || kind === "pagoda" || kind === "cascade" ? .5 : kind === "tree" || kind === "cavern" || kind === "folds" || kind === "egg" || kind === "cloud" || kind === "columns" ? .7 : 1.5, tilt = h(6) * free, dir = h(7) * TAU, yaw = h(8) * TAU, a = sin(tilt / 2), q = [a * cos(dir), 0, a * sin(dir), cos(tilt / 2)], t = [0, sin(yaw / 2), 0, cos(yaw / 2)]
     const w = {id: ((i + 2048) * 4096 + j + 2048) * 4096 + k + 2048 + (vast ? 6.9e10 : 0), cell: [vast, i, j, k], kind, x, y, z, R, seed: floor(h(9) * 1e6), focus: vast ? 1 : mix(.35, .9, R / 9.5), vast: L, phase: h(10) * TAU,
       home: [q[0] * t[3] + q[3] * t[0] + q[1] * t[2] - q[2] * t[1], q[1] * t[3] + q[3] * t[1] + q[2] * t[0] - q[0] * t[2], q[2] * t[3] + q[3] * t[2] + q[0] * t[1] - q[1] * t[0], q[3] * t[3] - q[0] * t[0] - q[1] * t[1] - q[2] * t[2]],
       turn: [0, 0, 0, 1], at: [x, y, z], push: [0, 0, 0], open: 0, form: null, bound: 0, fur: min(1.3, .12 * R + .2), side: 0, state: 0, shown: 0}
-    const composed = composeWorld(kind, R, n => hash(w.seed, n, 7), (k, Rr, off) => FAMILIES[k].make(Rr, n => hash(w.seed, n + off, 7), N), bent)
+    return w
+  }
+  // The director can choose a place from its moving centre. Make the form when the sea needs its surface.
+  const shape = w => {
+    if (!w || w.form) return w
+    const R = w.R, composed = composeWorld(w.kind, R, n => hash(w.seed, n, 7), (k, Rr, off) => FAMILIES[k].make(Rr, n => hash(w.seed, n + off, 7), N), bent)
     const f = composed.form; w.form = f; w.recipe = composed.recipe
-    w.bound = hypot(...f.ext.map(e => min(e, R * 1.2))) * .8 + R * .25; w.bound = min(w.bound, R * 1.38)
+    w.bound = min(hypot(...f.ext.map(e => min(e, R * 1.2))) * .8 + R * .25, R * 1.38)
     return w
   }
   // Ten bits per coordinate, and the sign for a giant. Outside that range keep the full address.
@@ -256,23 +261,31 @@ export function createAtlas(seed, season = 0) {
     const n = ((i + 512) * 1024 + j + 512) * 1024 + k + 512
     return vast ? -1 - n : n
   }
-  const cell = (vast, i, j, k) => { const key = address(vast, i, j, k); let w = kept.get(key); if (w === undefined) { if (kept.size > 6000) for (const [a, b] of kept) { if (!b || !b.kept) kept.delete(a); if (kept.size < 4000) break } kept.set(key, w = make(vast, i, j, k)) } return w }
+  const locate = (vast, i, j, k) => { const key = address(vast, i, j, k); let w = kept.get(key); if (w === undefined) { if (kept.size > 6000) for (const [a, b] of kept) { if (!b || !b.kept) kept.delete(a); if (kept.size < 4000) break } kept.set(key, w = make(vast, i, j, k)) } return w }
+  const cell = (vast, i, j, k) => shape(locate(vast, i, j, k))
   // Heavy things move slowly: a long bob and a few degrees of roll. A planet also turns.
-  const pose = (w, t) => { const heavy = 1 / (1 + w.R * .09), p = w.phase; if (w.when === t) return w; w.when = t
+  const move = (w, t, heavy, p) => {
     w.at[0] = w.x + w.push[0] + heavy * .9 * sin(t * .10 * heavy + p); w.at[1] = w.y + w.push[1] + heavy * 1.3 * sin(t * .17 * heavy + p * 2); w.at[2] = w.z + w.push[2] + heavy * .9 * cos(t * .12 * heavy + p)
+  }
+  const pose = (w, t) => { if (w.when === t) return w; shape(w); w.when = t; const heavy = 1 / (1 + w.R * .09), p = w.phase; move(w, t, heavy, p)
     const a = .06 * sin(t * .15 * heavy + p), b = .06 * cos(t * .12 * heavy + p * 3), c = (w.form.spin ?? 0) * t * .5, sc = sin(c), cc = cos(c), h = w.home, T = w.turn
     const x = a * cc - b * sc * 0, y = sc, z = b * cc, k = 1 / hypot(x, y, z, cc), X = x * k, Y = y * k, Z = z * k, W = cc * k // home, then the small roll in its own frame
     T[0] = h[3] * X + h[0] * W + h[1] * Z - h[2] * Y; T[1] = h[3] * Y - h[0] * Z + h[1] * W + h[2] * X; T[2] = h[3] * Z + h[0] * Y - h[1] * X + h[2] * W; T[3] = h[3] * W - h[0] * X - h[1] * Y - h[2] * Z
     return w }
-  // Every world whose middle lies within reach.
-  const each = (x, y, z, reach, go) => { for (let vast = 0; vast < 2; vast++) { const s = vast ? FAR : NEAR, j0 = Math.ceil((y - reach) / s / .92 - .5), j1 = floor((y + reach) / s / .92 + .5)
-    for (let j = j0; j <= j1; j++) { const o = (j & 1) * .5; for (let i = Math.ceil((x - reach) / s - o - .5); i <= floor((x + reach) / s - o + .5); i++) for (let k = Math.ceil((z - reach) / s - o - .5); k <= floor((z + reach) / s - o + .5); k++) { const w = cell(vast, i, j, k); if (w) go(w) } } } }
+  // The cells that could have a world within reach, in the same order for both kinds of query.
+  const scan = (x, y, z, reach, go) => { for (let vast = 0; vast < 2; vast++) { const s = vast ? FAR : NEAR, j0 = Math.ceil((y - reach) / s / .92 - .5), j1 = floor((y + reach) / s / .92 + .5)
+    for (let j = j0; j <= j1; j++) { const o = (j & 1) * .5; for (let i = Math.ceil((x - reach) / s - o - .5); i <= floor((x + reach) / s - o + .5); i++) for (let k = Math.ceil((z - reach) / s - o - .5); k <= floor((z + reach) / s - o + .5); k++) { const w = locate(vast, i, j, k); if (w) go(w) } } } }
+  const each = (x, y, z, reach, go) => scan(x, y, z, reach, w => go(shape(w)))
+  const centres = (x, y, z, reach, t, go) => scan(x, y, z, reach, w => {
+    if (w.form) pose(w, t); else move(w, t, 1 / (1 + w.R * .09), w.phase)
+    go(w)
+  })
   const distance = (w, x, y, z) => { // metres from a point to this world's surface
     const T = w.turn, px = x - w.at[0], py = y - w.at[1], pz = z - w.at[2], l = hypot(px, py, pz); if (l > w.bound + 6) return l - w.bound; const far = ss(w.bound + 1, w.bound + 6, l)
     const a = -T[0], b = -T[1], c = -T[2], d = T[3], u = 2 * (b * pz - c * py), v = 2 * (c * px - a * pz), s = 2 * (a * py - b * px); let X = px + d * u + b * s - c * v, Y = py + d * v + c * u - a * s, Z = pz + d * s + a * v - b * u
     if (w.form.fold) { const q = hypot(X, Z) || 1e-4, a0 = foldAngle(w, l); let g = 0; for (let i = 0; i < 3; i++) g = -a0 * ss(-.35, -.02, (Y * cos(g) + q * sin(g)) / (l + .01)); const n = q * cos(g) - Y * sin(g); Y = Y * cos(g) + q * sin(g); X *= n / q; Z *= n / q }
     const d1 = w.form.f(X, Y, Z); return far ? mix(d1, l - w.bound, far) : d1 }
-  return {seed, season, N, cell, pose, each, distance}
+  return {seed, season, N, cell, pose, each, centres, distance}
 }
 export const foldAngle = (w, l) => (1 - w.open) * .95 * ss(w.R * .1, w.R * .6, l)
 
