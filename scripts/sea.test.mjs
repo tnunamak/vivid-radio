@@ -971,6 +971,16 @@ test("stall notes name recent work, forget stale work, and stop after forty even
   assert.equal(sent.length, count)
 })
 
+test("a long wait leaves in parts a closing page may still send, in order and complete", async () => {
+  const {createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
+  const sent = [], report = createReport({store: null, clock: () => 5, post: text => sent.push(text)})
+  for (let i = 0; i < 190; i++) report.say("fault", {what: i + " " + "é".repeat(190)}) // two bytes each: letters are not bytes
+  report.open(); for (let i = 0; i < 6; i++) report.send()
+  assert.ok(sent.length > 1 && sent.every(x => Buffer.byteLength(x) < 64000), "the browser would refuse a part")
+  const pieces = sent.map(x => JSON.parse(x)); assert.ok(pieces.every(pieceOk)); assert.deepEqual(pieces.map(p => p.n), pieces.map((_, i) => i))
+  assert.deepEqual(pieces.flatMap(p => p.events).filter(e => e[1] === "fault").map(e => parseInt(e[2].what)), Array.from({length: 190}, (_, i) => i))
+})
+
 test("a slow foreground link leaves room for music, unless the picture is missing something", () => {
   const q = createPreparation(), picture = n => { for (let i = 0; i < n; i++) q.picture(25) }
   const unchosen = {due: () => Infinity}, later = {due: () => 20}, near = {due: () => 5}, event = {due: () => 0}, visible = {due: () => -1}
