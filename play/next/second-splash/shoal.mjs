@@ -274,14 +274,16 @@ function passes(f, g) {
 // comes to where he will land. Red lets it go by, but only for PATIENCE leaps.
 // Then it swims home, so that every race ends. s.eased is the tick it first came.
 const MISSES = 3, LONG = 2400, PATIENCE = 5, HASTE = 12, FRONT = [12, 7];
+// The first race of the second tide helps in the same way.
+const helps = s => s.league === 16 || s.league === 17;
 // Only a stroke at gold that lies there from the leap to the landing is a miss.
 // Gold on its way, or eaten by Red, says nothing about the aim, and a tap
 // says go, not where.
 export function aims(s, { hand }) {
-  if (s.league === 16 && s.grounds) s.aimed = s.gather || !hand || Math.hypot(hand.dx, hand.dy) < .25 ? null : s.grounds[0].n;
+  if (helps(s) && s.grounds) s.aimed = s.gather || !hand || Math.hypot(hand.dx, hand.dy) < .25 ? null : s.grounds[0].n;
 }
 export function help(s) {
-  if (s.league !== 16 || s.over) return;
+  if (!helps(s) || s.over) return;
   const [f] = s.players, [gold, next] = s.grounds, mine = kind => s.events.some(e => e.kind === kind && e.who === 0);
   if (mine("scatter")) { s.tries = 0; s.fed = s.tick; }
   if (mine("land")) {
