@@ -25,8 +25,8 @@ const DARKS = [
 ]
 const NIGHT = {...KEYS.night, tint: [0, 0, 0], shade: [0, 0, 0], rim: [0, 0, 0]}, NIGHT_SIDES = [[0, 0, 0], [0, 0, 0]]
 function mixNight(dark) { const w = dark ?? [1, 0, 0, 0]; for (const [to, name] of [[NIGHT.tint, "tint"], [NIGHT.shade, "shade"], [NIGHT.rim, "rim"], [NIGHT_SIDES[0], "lit"], [NIGHT_SIDES[1], "far"]]) for (let c = 0; c < 3; c++) { to[c] = 0; for (let i = 0; i < 4; i++) to[c] += DARKS[i][name][c] * w[i] } }
-const NAMES = Object.keys(KEYS), SLOTS = 3
-export const STUB = `void seaSet(inout vec3 sun,inout vec3 sky,float lit,vec3 p){sky*=mix(mix(vec3(.36,.38,.60),vec3(.46,.44,.70),uPale),vec3(1.),lit);}
+const NAMES = Object.keys(KEYS), SLOTS = 3, DEPTH = .62 // how much of its shade colour a shadow keeps: with all of it, one arch over another hardly showed
+export const STUB = `void seaSet(inout mediump vec3 sun,inout mediump vec3 sky,mediump float lit,vec3 p){sky*=mix(mix(vec3(.36,.38,.60),vec3(.46,.44,.70),uPale),vec3(1.),lit);}
 struct Lit{vec3 plain,rich,wet,glow; float ink,sung;}; // see seaLit
 Lit seaRim(vec3 N,vec3 V,vec3 p,float thin,float lit){return Lit(vec3(0.),vec3(0.),vec3(0.),vec3(0.),0.,0.);}
 float seaStage(vec3 p){return 1.;}
@@ -38,21 +38,21 @@ export function createKeys({THREE, water}) {
   const plain = water.uniforms.uSun.value.clone(), at = V(), state = {on: true, now: 0, key: null}
   const glsl = /* glsl */`
 uniform vec3 uKeyTint,uKeyShade,uKeyRim,uKeyShare,uFireCol; uniform vec4 uFireAt; uniform float uKeyOn,uFireWave; uniform vec4 uKeyPlace[${SLOTS}];
-float seaStage(vec3 p){ // whole inside the subject, then a long slope: a pool of day, not a lamp
-  float k=0.; for(int i=0;i<${SLOTS};i++){float r=uKeyPlace[i].w,d=distance(p,uKeyPlace[i].xyz); k+=uKeyShare[i]*smoothstep(r*2.4+34.,r*1.05+3.,d);} return k;}
-void seaSet(inout vec3 sun,inout vec3 sky,float lit,vec3 p){
+mediump float seaStage(vec3 p){ // whole inside the subject, then a long slope: a pool of day, not a lamp
+  mediump float k=0.; for(int i=0;i<${SLOTS};i++){float r=uKeyPlace[i].w,d=distance(p,uKeyPlace[i].xyz); k+=uKeyShare[i]*smoothstep(r*2.4+34.,r*1.05+3.,d);} return k;}
+void seaSet(inout mediump vec3 sun,inout mediump vec3 sky,mediump float lit,vec3 p){
   if(uKeyOn<.5){sky*=mix(mix(vec3(.36,.38,.60),vec3(.46,.44,.70),uPale),vec3(1.),lit);return;}
-  float k=seaStage(p),rest=mix(1.,.86,uPale); sun*=uKeyTint*mix(.88*rest,1.14,k); sky*=mix(uKeyShade,vec3(1.),lit)*mix(mix(.88,.97,uPale),1.02,k);
+  mediump float k=seaStage(p),rest=mix(1.,.86,uPale); sun*=uKeyTint*mix(.88*rest,1.14,k); sky*=mix(uKeyShade,vec3(1.),lit)*mix(mix(.88,.97,uPale),1.02,k);
 }
-struct Lit{vec3 plain,rich,wet,glow; float ink,sung;}; // see seaLit in water.js
-Lit seaRim(vec3 N,vec3 V,vec3 p,float thin,float lit){ // from behind, on the side the light already stands, so it belongs to the same source
+struct Lit{mediump vec3 plain,rich,wet,glow; mediump float ink,sung;}; // see seaLit in water.js
+Lit seaRim(vec3 N,vec3 V,vec3 p,mediump float thin,mediump float lit){ // from behind, on the side the light already stands, so it belongs to the same source
   if(uKeyOn<.5) return Lit(vec3(0.),vec3(0.),vec3(0.),vec3(0.),0.,0.);
   vec3 l=uFireAt.xyz-p; float d=length(l); l/=max(d,.01); float n=clamp(1.-abs(dot(N,V)),0.,1.),f=dot(N,l),through=max(-dot(V,l)*.5+.5,0.),reach=1./(1.+pow(d/(uFireAt.w*6.),2.)); // the burning body: rims, front and glow through
   reach*=1.+2.1*smoothstep(uFireWave,uFireWave*.45-1.,d); // the burst runs outward from it
-  vec3 fire=uFireCol*reach*mix(.55,1.,lit); float skirt=pow(n,2.4)*smoothstep(-.35,.45,f)*(.5+2.2*through),body=smoothstep(-.25,1.,f)*.55+.75*skirt+thin*through*through*.45;
+  mediump vec3 fire=uFireCol*reach*mix(.55,1.,lit); mediump float skirt=pow(n,2.4)*smoothstep(-.35,.45,f)*(.5+2.2*through),body=smoothstep(-.25,1.,f)*.55+.75*skirt+thin*through*through*.45;
   float nv=clamp(1.-abs(dot(N,V)),0.,1.),k=seaStage(p); vec3 b=uSun-V*1.15; b/=max(length(b),.2);
   float edge=nv*nv*smoothstep(.05,.85,dot(N,b)),toward=max(-dot(V,uSun)*.5+.5,0.);
-  vec3 rim=uKeyRim*(.25+.75*k)*mix(.45,1.,lit);
+  mediump vec3 rim=uKeyRim*(.25+.75*k)*mix(.45,1.,lit);
   return Lit(fire*body+rim*edge*.92,rim*thin*(.02+.20*toward*toward),fire*.10*(1.-uPale)*skirt+rim*edge*.069,vec3(0.),0.,0.);
 }
 `
@@ -83,7 +83,7 @@ vec3 seaHour(vec3 ray,float z){
       for (const n of NAMES) { const w = m[n], k = n === "night" ? NIGHT : KEYS[n]; at.x += k.at[0] * w; at.y += k.at[1] * w; at.z += k.at[2] * w; soft += k.soft * w
         tint.x += k.tint[0] * w; tint.y += k.tint[1] * w; tint.z += k.tint[2] * w; shade.x += k.shade[0] * w; shade.y += k.shade[1] * w; shade.z += k.shade[2] * w; rim.x += k.rim[0] * w; rim.y += k.rim[1] * w; rim.z += k.rim[2] * w }
       for (const n of NAMES) { const w = m[n], [lit, dark] = n === "night" ? NIGHT_SIDES : SIDES[n]; a.x += lit[0] * w; a.y += lit[1] * w; a.z += lit[2] * w; b.x += dark[0] * w; b.y += dark[1] * w; b.z += dark[2] * w }
-      own.uKeyPale.value = m.pale
+      shade.multiplyScalar(DEPTH); own.uKeyPale.value = m.pale
       own.uKeySoft.value = state.on ? soft : 1; own.uKeyOn.value = +state.on
       water.uniforms.uSun.value.copy(state.on ? at.normalize() : plain)
       if (!stage) return

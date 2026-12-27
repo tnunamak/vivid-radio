@@ -1,0 +1,37 @@
+// What the first race of By a Breath has to teach: bank towards red, go through its ring, and you
+// are ahead. ../../kit/lesson.mjs shows it.
+import { clamp } from "../../kit/run.mjs";
+import { REACH, start, step } from "./rules.mjs";
+
+const IDLE = { bank: 0, pull: 0 }, TAU = Math.PI * 2;
+export const ASIDE = .95, GAP = 1.5;
+
+// The same water without its loose rings, and red ahead to one side, who only rises. Nobody goes
+// through red from there without steering. The other side comes next.
+export function practice(seed, uses = 0) {
+  const side = (seed ^ uses) & 1 ? 1 : -1, s = start(seed, { offset: side * ASIDE, gap: GAP, height: 60, pair: true });
+  let finger; return { s, step(due) { while (due.length) { const [letter, x, y] = due.shift(); finger = { down: letter === "d" || letter === "m", cancel: letter === "c", x, y }; if (letter !== "m") break; } step(s, finger, IDLE); } };
+}
+
+export const say = () => "Steer through red!";
+
+// at gives the place of a ring on the glass. The thumb goes to red's side, stays there while the ring
+// swims over, and lets go. Then the ring glides on through red.
+export function path(s, at) {
+  const [a, b] = s.rings, p = at(a), way = (Math.sign(b.x - a.x) || 1) * REACH * .75, x = clamp(p.x, 90, 310), y = clamp(p.y + 40, 150, 640);
+  return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: 300 }, { x: x + way, y, down: true, ms: 450 }, { x: x + way, y, down: true, ms: 700 }, { x: x + way, y, down: false, ms: 0 }];
+}
+
+export const you = s => ({ x: s.rings[0].x, y: s.rings[0].h, get shape() { return hoop(s.rings[0]); } });
+
+const hoop = r => Array.from({ length: 33 }, (_, i) => { const q = i / 32 * TAU; return { x: r.x + r.r * Math.cos(r.a) * Math.cos(q), y: r.h - r.r * Math.sin(r.a) * Math.cos(q), z: r.r * Math.sin(q) }; });
+
+// Two seconds after the finger lifted, a ring that was steered at red is nearly there. One that was not never
+// comes, and says so at once, before the hand is back.
+const LONG = 240, OFF = .8;
+export function judge(s, how) {
+  const [a, b] = s.rings, e = s.events.find(e => !e.who && (e.kind === "through" || e.kind === "beside"));
+  if (e?.kind === "through") return { yes: "Through red!", get x() { return b.x; }, get y() { return b.h; }, get shape() { return hoop(b); }, again: 1700 };
+  if (e || Math.abs(a.x - b.x) > (how.up > LONG ? OFF : 2.6) || s.tick > 1500) return { no: "Aim for red!", x: b.x, y: b.h, again: 1100 };
+  return null;
+}
