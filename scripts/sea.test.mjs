@@ -1130,6 +1130,8 @@ test("colours take half the room on a phone's card, places and times stay exact,
   for (const name of ["uTime", "uDawn", "uPlane", "uWave", "uSun", "uHeroPos"]) assert.equal(said(name), "highp", name)
   for (const name of ["uMedium", "uTable", "uShare", "uLife", "uSunColor", "uAbsorb"]) assert.equal(said(name), "mediump", name)
   const stub = s => s.match(/const (?:KEY|STUB) = `([^`]*)`/)[1]; assert.equal(stub(water), stub(of("light-keys.js")), "light.js finds the stub by its text")
+  // Two media that share the sky evenly weigh less than 6e-5 before they are made to add up to one. A card that rounds such numbers to nothing would divide by it.
+  const front = water.match(/vec4 frontOf\([\s\S]*?\n}/)[0]; assert.match(front, /\n  vec4 w=uShare\[s\];/, "the raw weights of the front are exact")
   // A clock in half precision jumps after some minutes: it may stand inside sin() or noise, which are exact, but not be kept.
   const bare = text => { let depth = 0; for (let i = 0; i < text.length; i++) { const c = text[i]; if (c === "(") depth++; else if (c === ")") depth--; if (depth < 0 || c === ";") return false; if (!depth && text.startsWith("uTime", i)) return true } return false }
   assert.ok(bare("a=dot(p,q)*2.+uTime*.05;") && !bare("a=.5*sin(dot(p,q)+uTime);uTime"), "the guard itself")

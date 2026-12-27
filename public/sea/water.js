@@ -96,7 +96,7 @@ int sideOf(vec3 p){return uPlaneOn>0.&&dot(p,uPlane.xyz)+uPlane.w<0.?1:0;}
 // Media are never averaged in the distance. Each holds its own quarter of the sky, white by the light, and as its share grows
 // it pushes a wide folded front of colour across, so a mix shows two whole colours meeting. Shares of 1 fill everything.
 mediump vec4 frontOf(int s,vec3 rd){
-  mediump vec4 w=uShare[s]; if(max(max(w.x,w.y),max(w.z,w.w))>.997)return w;
+  vec4 w=uShare[s]; if(max(max(w.x,w.y),max(w.z,w.w))>.997)return w; // exact until the shares add up to one: before that all four can be too small for half precision
   vec3 q=rd+.30*sin(rd.yzx*2.7+vec3(.4,2.1,4.)+uTime*.011),f=sin(q.zxy*5.3+q.yzx*2.2+uTime*.017); q+=.13*f+.06*sin(q.yzx*13.+f*2.);
   const mat4x3 home=mat4x3(-.62,-.45,-.64, .75,.38,.54, -.70,.10,.70, .62,-.22,-.75);
   w=smoothstep(0.,.08,w)*exp(9.*(w-1.)+5.*(q*home)); /* the front moves in step with the share */ return w/(w.x+w.y+w.z+w.w);
