@@ -111,7 +111,13 @@ test("a surprise dive waits for its first view, then falls while the forest is b
     assert.equal(water.leap.count, 0, "the camera cannot pass into an unbuilt place")
     water.medium = {night: 1, white: 0, gold: 0, violet: 0}; water.setMedium = () => {}
     deep.ready = true
-    for (let i = 1; i <= 180; i++) step(29 + i / 60)
+    let slow = 0, covered = 0
+    for (let i = 1; i <= 180; i++) {
+      step(29 + i / 60)
+      if (water.dive.covered) covered++
+      if (water.dive.slow) { assert.ok(water.dive.covered); slow++ }
+    }
+    assert.ok(slow > 3 && slow < covered / 2, "only the lull while the old place is out of sight")
     assert.equal(water.leap.count, 1)
   } finally { dispose() }
 })

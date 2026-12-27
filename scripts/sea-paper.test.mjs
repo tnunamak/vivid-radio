@@ -42,7 +42,7 @@ test("the holes are closed where their rows change, and a star has a middle", ()
   assert.match(paperGLSL, /float w=atan\(q\.y,dot\(q,q\)>1e-8\?q\.x:1e-4\);/, "atan(0,0) is not defined")
 })
 test("the portal asks it like the others, and every paper comes in time", () => {
-  assert.match(source("portal.js"), /\{key: "paper", ctrl: paper, rows: PAPERSETS, seen: \(\) => "paper", lazy: true\}/); assert.match(source("early.js"), /\bpaper\.js\b/)
+  assert.match(source("portal.js"), /\{key: "paper", ctrl: paper, rows: PAPERSETS, seen: \(\) => "paper"\}/); assert.match(source("early.js"), /\bpaper\.js\b/)
   assert.equal(new Set(PAPERSETS.map(p => p.name)).size, PAPERSETS.length); assert.equal(bench().paper.wish(1), null, "without a journal there is none")
   const seen = new Set(); for (const seed of [1, 2, 3, 4]) { const almanac = createAlmanac(seed, ["@20812"]), {paper} = bench({almanac}); for (let song = 0; song < 600; song++) { const row = paper.wish(song * 7); if (row) { seen.add(row.name); paper.choose(row); paper.flood({x: 0, y: 0, z: 0}); paper.land(); paper.world = 0 } almanac.turn() } }
   assert.equal(seen.size, PAPERSETS.length, [...seen].join())
