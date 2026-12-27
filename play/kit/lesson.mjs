@@ -46,6 +46,8 @@
 // threat   how the rival scores and what that costs, shown once in the same frame after the band, while the match waits. A touch ends it.
 //          { copy, step, happens, lead, most, turns }  finds the moment under the rules: ./foresee.mjs, whose copy() gets the match before the rest, asked from the moment the band is there
 //          { after, begin, run, end }  begin(it) puts the copy on that was found, run(it) plays a tick of it, until `after` ticks behind the moment, and end() puts the match back
+//          { early }  yes: copy() needs only what the match has before the first one is played, so the moment is looked for from then on. That is for a long search on a slow phone.
+//          The page asks strained() before it judges how fast the phone is: the picture before gave some of its time to that search.
 //          { say, goes, top }  as in the match and the goal, but asked with the copy: the words, and the thing of the rival's that a ring in its colour follows
 // clear    s => { y, r } on the page: a disc that the words never lie on, as the goal itself. Or { top }: how far down they are now, as for the goal.
 // steady   yes: say() has the words for each moment, so they stay for the whole first match and not only while the hand is needed.
@@ -91,7 +93,7 @@ import { createHand, place as lay, turnFor, WIDE } from "./hand.mjs";
 import { LESSON, PLAYED, rolesOf } from "./roles.mjs";
 
 const SVG = "http://www.w3.org/2000/svg", HESITATE = 3000, LOST = 7000, YES = 1500, WAKE = 1500, FADE = 300;
-const TICK = 1000 / 120, RESTS = 8, SIGN = [950, 600], NAMED = 320, ALONE = NAMED + 800, TOUCH = 300, LIFT = 320, AFTER = 1500, SETTLE = 120, COUNTS = 1500, PATIENCE = 500, TURN = 1400, NOTED = 1700, MARKED = 1500, DUSK = 350, DAWN = 500, GONE = 700;
+const TICK = 1000 / 120, EARLY = .5, OVERDUE = 21, REST = 30, RESTS = 8, SIGN = [950, 600], NAMED = 320, ALONE = NAMED + 800, TOUCH = 300, LIFT = 320, AFTER = 1500, SETTLE = 120, COUNTS = 1500, PATIENCE = 500, TURN = 1400, NOTED = 1700, MARKED = 1500, DUSK = 350, DAWN = 500, GONE = 700;
 // The frame around the picture of the goal and of the rival, in parts of the glass, and its line.
 const FRAME = { top: .09, side: .06, bottom: .15, line: 5 }, INSET = `${FRAME.top * 100}% ${FRAME.side * 100}% ${FRAME.bottom * 100}%`;
 const LOOK = `
@@ -163,7 +165,7 @@ export const halfway = how => ({ ...press(how.x, how.y), up: how.up, half: true 
 export function createLesson({ name, canvas, wake, say, path, judge, you, named = true, alone = false, tag, opens = () => 0, lit, demo, place, goes = you, goal, threat, clear, gate, night = false, steady = false, rival, onward, glass = place, match = () => null, begin, done, renew = () => {}, rests: slow = () => false, chime = () => {}, calm = false, ideas = [], needs = 2, clock = () => performance.now() }) {
   let around; try { around = parent !== self && parent.shelf; } catch { /* Somebody else's page. */ }
   const shelf = around || shelfOf(keep), key = "learnt:" + name, rows = [], button = document.querySelector("#how"), notes = [];
-  let on = false, uses = 0, began = 0, told = 0, acted = 0, how = null, fresh = true, hand = null, words = null, answer = null, leaving = 0, later = 0, asked = false, helped = false, ui = null, seen = null, gone = null, open = null, run = null, shown = null, waits = false, pressed = false, trail = [], next = null, dream = null, idle = 0, counts = 0, seer = null, woke = -Infinity, bare = 0, yours = 0;
+  let on = false, uses = 0, began = 0, told = 0, acted = 0, how = null, fresh = true, hand = null, words = null, answer = null, leaving = 0, later = 0, asked = false, helped = false, ui = null, seen = null, gone = null, open = null, run = null, shown = null, waits = false, pressed = false, trail = [], next = null, dream = null, sought = null, spent = false, strain = false, rest = 0, slips = 0, idle = 0, counts = 0, seer = null, woke = -Infinity, bare = 0, yours = 0;
   const roles = PLAYED.includes(name) ? rolesOf(name) : { who: [] };
   // What this match teaches is kept, and told, as what it was when the match began: in private or not.
   let stamp = shelf.stamp(), untouched = true, wait = null;
@@ -187,7 +189,9 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
   // The copy goes, and the match itself is back.
   function stop() { const had = run, dreamt = dream; run = dream = seer = null; trail = []; if (had?.demo) demo.end(); if (answer?.copy) answer = null; if (dreamt?.on) dreamt.it.end(); }
   function drop() { hand = null; stop(); }
-  function first() { drop(); stamp = shelf.stamp(); pressed = helped = false; if (!on) wait = match(); on = waits = true; uses = counts = 0; next = null; how = answer = words = null; leaving = later = 0; asked = false; began = acted = told = clock(); yours = 0; fresh = true; begin(wait); row("begin"); help(began); dream = goal ? { it: goal, is: "The goal", say: () => goal.say, goes: s => goes?.(s), ms: 0, ticks: 0, long: goal.ms } : null; name_it(); }
+  const looks = from => foresee({ ...threat, copy: (...now) => threat.copy(from(), ...now) });
+  // The copies for that search are made at once, while the page is still loading, for they are its longest piece.
+  function first() { drop(); stamp = shelf.stamp(); pressed = helped = false; if (!on) { wait = match(); sought = threat?.early ? looks(() => wait) : null; sought?.(0); spent = false; rest = slips = 0; } on = waits = true; uses = counts = 0; next = null; how = answer = words = null; leaving = later = 0; asked = false; began = acted = told = clock(); yours = 0; fresh = true; begin(wait); row("begin"); help(began); dream = goal ? { it: goal, is: "The goal", say: () => goal.say, goes: s => goes?.(s), ms: 0, ticks: 0, long: goal.ms } : null; name_it(); }
   // The last picture lies over the first one of what comes next, and fades.
   function melt() {
     try { const from = canvas(), box = from.getBoundingClientRect(), copy = make("canvas"); copy.width = from.width; copy.height = from.height; copy.getContext("2d").drawImage(from, 0, 0); copy.className = "melting"; Object.assign(copy.style, { left: box.left + "px", top: box.top + "px", width: box.width + "px", height: box.height + "px" }); document.body.append(copy); requestAnimationFrame(() => requestAnimationFrame(() => { copy.style.opacity = 0; const fade = copy.getAnimations?.()[0]?.finished, gone = () => copy.remove(); if (fade) fade.then(gone, gone); else gone(); })); } catch { /* Then it is a cut. */ }
@@ -210,7 +214,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
     next = onward ? { left: onward.times } : null; if (why === "done") open = []; // The match right after has enough with the move itself.
   }
   // How the rival scores is looked for, and shown while the match waits for the first touch.
-  function meet() { ask(); if (threat) { const look = foresee({ ...threat, copy: (...now) => threat.copy(match(), ...now) }), until = clock() + COUNTS + PATIENCE; seer = ms => look(share(ms)) ?? (clock() > until ? null : undefined); } }
+  function meet() { ask(); if (threat) { const look = sought ?? looks(match), until = clock() + COUNTS + PATIENCE; seer = ms => look(share(ms)) ?? (clock() > until ? null : undefined); } sought = null; }
   // The match waits for the first touch, and says so.
   function ask() { words = { text: wake, until: Infinity }; }
   if (button) button.onclick = e => { e.stopPropagation?.(); if (on) leaving = -1; else { asked = true; help(clock()); if (words?.until === Infinity && !path(match())?.length) words = null; } }; // A move that this moment has no place for: the match goes on until it has one.
@@ -256,6 +260,10 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
     shows(s) {
       const now = clock(), ms = Math.min(100, now - (shown ?? now)); shown = now;
       if (waits) { waits = false; began = acted = told = now; if (hand) hand.from = now + Math.max(SETTLE, opens()); } // Where things are in the picture is known only once it was drawn.
+      // While the hand is shown or nothing moves, and nobody tries, a little of each picture goes to the search for the rival's moment, tick by tick. Smooth
+      // pictures come first: after a late one it rests, and after the second that it may have made late itself it is over until the band.
+      strain = spent; spent = false; if (ms > OVERDUE) { rest = REST; if (strain) slips++; } else if (rest) rest--;
+      if (sought && !rest && slips < 2 && on && !waits && !pressed && !dream && !leaving && !later && (hand || !how)) { spent = true; if (sought(EARLY, 1) !== undefined) slips = 2; } // Found: nothing more is spent.
       if (seer) { // Looked for under the band, and shown when that is gone. A phone too slow to find it soon after goes without, for the glass has no words meanwhile.
         const it = seer(ms); if (it === undefined || counts) return false; seer = null;
         if (it) { dream = { it: { top: threat.top, begin: () => threat.begin(it), step: () => threat.run(it), end: threat.end }, is: "Your rival", foe: true, say: () => threat.say(it), goes: () => threat.goes?.(it), ms: 0, ticks: 0, long: (threat.lead + threat.after) * TICK }; }
@@ -278,6 +286,8 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
       if (run.demo) for (const due = (run.ms - run.sign - TOUCH) / TICK; run && run.ticks < due; run.ticks++) { const rows = run.next(); tries(rows, demo.step([...rows])); } // A page empties what it is given.
       return !!run.demo;
     },
+    // Did the picture before this one give time to the early search? Then how long it took says nothing about the phone.
+    strained() { return strain; },
     // Before the page steps its first match. Yes: a finger rests, so let the match wait.
     waits(s) { return on && !leaving && !later && !!how && !how.up && !how.pull && !!slow(s, how); },
     // What a finger did, in the game's own coordinates of the glass.
@@ -301,7 +311,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
     // What it was worth, at a place that the game keeps free, and every time: a number is no word. The next one takes its place, and words down there cover it. pale: it was not the player's own doing.
     worth(text, spot, colour = "#fff", { pale = false, to } = {}) { quiet(n => n.pale === pale); notes.push({ text, spot, colour, pale, to, mark: true, at: clock() }); },
     // The page starts a match of its own choice.
-    quit() { if (!on) return; drop(); row("skip"); on = false; words = answer = null; leaving = later = 0; name_it(); },
+    quit() { if (!on) return; drop(); sought = null; row("skip"); on = false; words = answer = null; leaving = later = 0; name_it(); },
     // A new match, also one of the first match itself, which keeps what it was when it began.
     hush() { open = null; if (!on) stamp = shelf.stamp(); untouched = true; for (const n of notes.splice(0)) n.el?.remove(); if (!on) { words = next = null; counts = 0; drop(); } },
     // After every picture, in the same frame.
