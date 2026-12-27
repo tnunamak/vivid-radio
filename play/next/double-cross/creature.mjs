@@ -12,14 +12,14 @@ export function grid() {
 
 export const swimmer = [pool + `
 layout(location=0) in vec2 shape;
-uniform vec4 spine[${7 * MANY}], kind[${MANY}]; // whose, how solid, stroke, speed
+uniform vec4 spine[${7 * MANY}], kind[${MANY}], coat[${MANY}]; // whose, how solid, stroke, speed; size, scars, how fresh the last one is
 uniform vec2 shift;
-out vec2 q; out vec4 who;
+out vec2 q; out vec4 who, worn;
 void main() {
   float s = shape.x, k = s < ${BILL}. ? s/${BILL}. : 1.+(s-${BILL}.)/${JOINT}.;
   int i = int(min(floor(k), 5.)), first = gl_InstanceID*7;
   float f = k-float(i), size = i == 0 ? ${BILL}. : ${JOINT}.;
-  vec4 a = spine[first+i], b = spine[first+i+1];
+  vec4 a = spine[first+i], b = spine[first+i+1]; worn = coat[gl_InstanceID]; size *= worn.x;
   vec2 p, d;
   if (f <= 1.) {
     float g = f*f, h = g*f;
@@ -27,10 +27,13 @@ void main() {
     d = normalize(mix(a.zw, b.zw, f));
   } else { d = b.zw; p = b.xy-d*size*(f-1.); }
   q = vec2(s, shape.y*21.); who = kind[gl_InstanceID];
-  gl_Position = onto(p+vec2(-d.y, d.x)*q.y+shift);
+  gl_Position = onto(p+vec2(-d.y, d.x)*q.y*worn.x+shift);
 }`, pool + `
 uniform float px, shade;
-in vec2 q; in vec4 who; out vec4 color;
+in vec2 q; in vec4 who, worn; out vec4 color;
+// The marks that lost matches have left on Red, in the light of the line that made them.
+const vec4 SCARS[6] = vec4[6](vec4(27., -6., 33., 1.), vec4(38., 5.5, 43., -1.5), vec4(33., 7., 36., 1.5), vec4(45., -4.5, 49., 1.), vec4(39.5, -6.5, 41., -2.), vec4(24., 6.5, 28.5, 3.));
+float cutAt(vec2 p, vec4 c) { vec2 d = c.zw-c.xy; float f = clamp(dot(p-c.xy, d)/dot(d, d), 0., 1.); return length(p-c.xy-d*f)-1.15*(1.-pow(abs(2.*f-1.), 3.)*.8); }
 float leaf(vec2 p, vec2 from, vec2 to, float wide) {
   vec2 d = to-from; float f = clamp(dot(p-from, d)/dot(d, d), 0., 1.);
   return length(p-from-d*f)-wide*sqrt(f*3.+.25)*(1.-f*f)*1.05;
@@ -40,7 +43,7 @@ float fin(float s, float a, float root, float tip, float reach, float chord) {
   return max(max(lead-s, s-lead-chord*(1.-f*f*.86)), a-2.-reach);
 }
 void main() {
-  float s = q.x, a = abs(q.y), coral = who.x, soft = max(px, .35);
+  float s = q.x, a = abs(q.y), coral = who.x, soft = max(px, .35)/worn.x;
   float body = mix(7.8, 9.2, coral)*smoothstep(10., 30., s)*(1.-.92*smoothstep(27., 60., s));
   body = max(body, mix(.55, 2.2, s/16.)*step(s, 17.));
   float trunk = max(a-body, s-58.);
@@ -76,6 +79,13 @@ void main() {
   float alpha = line*.72;
   c = mix(c, web, cloth*.93); alpha = max(alpha, cloth*.93);
   c = mix(c, skin, inside); alpha = max(alpha, inside);
+  for (int i = 0; i < 6; i++) { // Each lies in a dark groove, and a fresh one glows.
+    float there = clamp(worn.y-float(i), 0., 1.)*coral; if (there <= 0.) break;
+    float far = cutAt(q, SCARS[i]), hot = float(i) >= worn.y-1. ? worn.z : 0.;
+    c = mix(c, vec3(.24, .02, .06), smoothstep(1.5, .2, far)*there*inside*.8);
+    c = mix(c, vec3(.74, .98, 1.), smoothstep(soft, -soft, far)*there*inside);
+    c += vec3(.5, .95, 1.)*exp(-max(far, 0.)*.35)*hot; alpha = max(alpha, exp(-max(far, 0.)*.35)*hot*.6);
+  }
   color = vec4(c, alpha)*who.y;
 }`];
 

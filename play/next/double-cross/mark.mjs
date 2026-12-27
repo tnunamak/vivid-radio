@@ -63,7 +63,7 @@ in vec2 at; in vec4 ink; out vec4 color;
 void main() { color = vec4(ink.rgb, 1.)*ink.a*texture(sheet, at).a; }`];
 
 const FONT = "system-ui, sans-serif", ROW = 72, WIDE = 1024;
-export const WORDS = ["You win", "Red wins", "Draw", "Touch to race again", "Level", "Next: level", "First to 21!"];
+export const WORDS = ["Won by", "Red won by", "Draw", "New best!", "Best", "Level", "First to 21!"];
 
 // All of them once, white on nothing. VEIL is a soft dark cushion.
 export function sheet(paper) {

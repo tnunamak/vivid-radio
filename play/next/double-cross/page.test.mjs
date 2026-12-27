@@ -22,6 +22,13 @@ test("a win goes one level up, two losses in a row go one down, a draw goes nowh
   const low = await open("levels-low", phone(knows)); assert.deepEqual([L, L, L].map(q => low.end(...q)), [1, 1, 1]);
 });
 
+test("the best lead over each Red is kept, and a touch in the first moment of the ending starts the next match", async () => {
+  const disk = phone(knows), it = await open("best", disk), best = () => [...disk.kept].filter(([k]) => k.endsWith("progress:doublecross")).map(([, v]) => JSON.parse(v).best).find(q => q); // It may lie on the private shelf.
+  it.end(21, 7); assert.deepEqual(best(), [14, 0, 0, 0, 0, 0, 0]); it.end(5, 21); it.end(20, 21); it.end(21, 9); assert.deepEqual(best(), [14, 0, 0, 0, 0, 0, 0], "a smaller lead took its place"); it.end(21, 2);
+  assert.deepEqual(best(), [14, 19, 0, 0, 0, 0, 0]); const { page, run } = it; page.down(195, 450); run(50); const { s } = page.playing; page.up(195, 450); s.score = [21, 1]; run(17); assert.ok(s.over);
+  page.down(195, 450); run(50); assert.ok(page.playing.s !== s && page.playing.s.tick > 0, "the touch had to wait"); page.up(195, 450);
+});
+
 test("an address that names a level always plays that one and keeps nothing", async () => {
   const disk = phone(["lab:level:doublecross", "3"]), it = await open("fixed", disk, { search: "?seed=5&quiet&level=5" }), before = [...disk.kept];
   assert.deepEqual([[21, 0], [0, 21], [0, 21]].map(q => it.end(...q)), [5, 5, 5]); assert.deepEqual([...disk.kept], before);

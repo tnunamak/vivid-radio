@@ -8,6 +8,7 @@ import { saved, whole } from "../../kit/progress.mjs";
 import { namesOf, rolesOf } from "../../kit/roles.mjs";
 import * as first from "./first.mjs";
 import { claims, steady } from "./wake.mjs";
+import { ending, tale } from "./drawing.mjs";
 import { FREE, marks } from "./sight.mjs";
 import { draw } from "./water.mjs";
 import { createScene, free } from "./scene.mjs";
@@ -18,16 +19,17 @@ const sound = createSound(), audio = document.querySelector("#audio");
 const query = new URLSearchParams(location.search);
 let seed = query.has("seed") ? Number(query.get("seed")) | 0 : crypto.getRandomValues(new Uint32Array(1))[0];
 // A win goes one level up, two losses in a row one down. cut: this phone has seen how a line is cut, so Red may do it too.
+// best: the best lead over each Red. One for all of them would stand for ever after the first evening, for the first Red is the weakest.
 const fixed = query.has("level") ? clamp(Math.trunc(+query.get("level")) || 1, 1, LEVELS) : null;
-const rungs = ladder("doublecross", { most: LEVELS, falls: true }), memory = saved(fixed ? null : "doublecross", 1, it => ({ lost: whole(it?.lost, 0, 1, 0), cut: whole(it?.cut, 0, 1, 0) }), (a, b) => ({ lost: a.lost, cut: Math.max(a.cut, b.cut) }));
+const rungs = ladder("doublecross", { most: LEVELS, falls: true }), memory = saved(fixed ? null : "doublecross", 1, it => ({ lost: whole(it?.lost, 0, 1, 0), cut: whole(it?.cut, 0, 1, 0), best: Array.from({ length: LEVELS }, (_, i) => whole(it?.best?.[i], 0, 99, 0)) }), (a, b) => ({ lost: a.lost, cut: Math.max(a.cut, b.cut), best: a.best.map((q, i) => Math.max(q, b.best[i])) }));
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let s, pointer, queue, log, started, effects, spines, tails, clock, owed, previous, lastTurn, hold = 0;
 let audible = true, bad = 0, kept = null, real = null; // The match that waits while the first one teaches.
 let lit = 0; // When the line that the first match gives to cut was laid. It catches fire before the eyes.
 let fresh = false; // Whoever has just learnt the move needs no hint in the picture, which looks as if the game played by itself.
 const none = [], names = namesOf("doublecross"), [ice, fire] = rolesOf("doublecross").who.map(it => it.colour);
-let calmly = steady(), watch = marks();
-const look = { clock: 0, spines: null, tails: null, effects: null, whose: null, marks: [], next: 1, started: false, calm };
+let calmly = steady(), watch = marks(), story = tale(); // What the drawing at the end is made of.
+const look = { clock: 0, spines: null, tails: null, effects: null, whose: null, marks: [], end: null, started: false, calm };
 
 // These are the actual page strokes, in the same format as run().
 export function recording() { return { seed, level: s.level, shy: s.shy, logs: [pack(log)], ticks: s.tick }; }
@@ -52,7 +54,9 @@ function learnt() { const now = memory.latest(); if (!now.cut) memory.save({ ...
 function settle() {
   const now = memory.latest(); let level = s.level, lost = s.winner === 1 ? now.lost + 1 : s.winner === 0 ? 0 : now.lost;
   if (s.winner === 0) level++; else if (lost === 2) { level--; lost = 0; }
-  look.next = clamp(level, 1, LEVELS); memory.save({ ...now, lost }); if (!fixed) rungs.reach(look.next);
+  const next = fixed ?? clamp(level, 1, LEVELS), at = s.level - 1, best = now.best.slice(), lead = s.score[0] - s.score[1];
+  look.end = ending(story, { winner: s.winner, score: s.score.slice(), was: s.level, next, best: best[at], calm }); best[at] = Math.max(best[at], lead);
+  memory.save({ ...now, lost, best }); if (!fixed) rungs.reach(next);
 }
 function copy(other) { kept = { s, queue, effects, spines, tails, started, clock, lastTurn }; s = other; queue = []; effects = effects.slice(); spines = spines.map(q => q.slice()); tails = tails.slice(); started = true; }
 function back() { ({ s, queue, effects, spines, tails, started, clock, lastTurn } = kept); kept = null; calmly = steady(); watch = marks(); look.marks = []; look.whose = calmly(claims(s), clock / STEP); }
@@ -66,7 +70,7 @@ function restart(wait = null, uses = 0) {
   if (s?.over && !real) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own, and so does the match that waits.
   const level = rungs.anew(); s = start(seed, { snap: true, level: fixed ?? level, shy: !fixed && !memory.load().cut }); real = null; fresh = false;
   if (wait) { real = wait; s = first.practice(seed, {}, uses); lit = performance.now(); } else lesson.hush();
-  pointer = null; queue = []; log = []; started = false;
+  pointer = null; queue = []; log = []; started = false; story = tale(); look.end = null;
   effects = []; calmly = steady(); watch = marks(); look.marks = []; look.whose = calmly(claims(s), 0); clock = owed = lastTurn = 0;
   spines = s.needles.map(n => Array(7).fill(n.angle));
   tails = [0, 0];
@@ -143,7 +147,7 @@ audio.onclick = () => {
 function tick(goes) {
   const had = look.whose; if (goes) goes(s); else step(s, [real ? first.follow(s, queue) : queue]);
   queue = [];
-  if (!kept) lesson.saw(s); if (real) first.wait(s);
+  if (!kept) lesson.saw(s); if (real) first.wait(s); if (!real && !kept) story.saw(s);
   for (const [i, n] of s.needles.entries()) {
     const spine = spines[i];
     tails[i] += STEP * 13 * n.speed / N.speed;

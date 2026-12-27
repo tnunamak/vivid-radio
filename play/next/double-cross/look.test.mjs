@@ -10,6 +10,7 @@ import { FREE, arrived, freed, marks, ripe } from "./sight.mjs";
 import { SLOW, createPace } from "./pace.mjs";
 import { BARS, WAY, barX, createScene, springs } from "./scene.mjs";
 import { draw } from "./water.mjs";
+import { ending } from "./drawing.mjs";
 
 const nothing = () => {}, begin = (seed, more) => start(seed, { snap: true, level: 1 + seed % LEVELS, ...more });
 // The plain picture bakes its glow on a second canvas.
@@ -72,7 +73,7 @@ test("the drawn wake stays where the rules have it, and the picture leaves the m
       for (const e of s.events) { effects.push({ ...e, at: s.t, ...(e.kind === "snap" && { free: [1, 2], from: 0, turn: 1 }) }); if (e.kind === "loop") nets++; if (e.kind === "snap") cuts++; }
       if (s.tick % 100 && !s.over) continue;
       effects = effects.filter(e => s.t - e.at < 1.45);
-      const seen = freeze(structuredClone(s)), look = { clock: s.t, tails: [s.t, s.t], started: true, calm: false, next: 1, marks: watch(s), whose: new Map(),
+      const seen = freeze(structuredClone(s)), look = { clock: s.t, tails: [s.t, s.t], started: true, calm: false, marks: watch(s), whose: new Map(),
         spines: seen.needles.map(n => Array(7).fill(n.angle)), effects: freeze(structuredClone(effects)) };
       made.sent.length = 0;
       scene.draw(seen, look, 1 / 60);
@@ -142,7 +143,7 @@ test("a fish has the colour of whoever is about to catch it, and is caught in th
 });
 
 const shoalOf = sent => { const [data, n] = sent.find(([d]) => d.length === 768); return Array.from({ length: n / 8 }, (_, i) => data.slice(i * 8, i * 8 + 8)); };
-const plainLook = s => ({ clock: 0, tails: [0, 0], started: true, calm: false, next: 1, marks: [], whose: new Map(), spines: s.needles.map(n => Array(7).fill(n.angle)), effects: [] });
+const plainLook = s => ({ clock: 0, tails: [0, 0], started: true, calm: false, marks: [], whose: new Map(), spines: s.needles.map(n => Array(7).fill(n.angle)), effects: [] });
 test("a caught fish swims to the bar of whoever caught it, and the bar grows when it is there", () => {
   const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(3); prepare(scene);
   for (const side of [0, 1]) {
@@ -212,4 +213,18 @@ test("with reduced motion a cut neither flickers nor whips", () => {
     const seen = new Set(); for (const age of ages) { scene.draw(s, { ...plainLook(s), calm, clock: 5 + age, effects: [{ kind: "snap", side: 0, by: 1, ...dead.at(-1), dead, at: 5, free: [], from: 0, turn: 1 }] }, 1 / 30); seen.add(made.kinds.filter((_, i) => i % 4 === 1).slice(0, 2).join()); }
     assert.equal(seen.size === 1, calm, calm + ": " + [...seen].slice(0, 4).join(" | "));
   }
+});
+
+test("the longest drawing gets onto the card whole, in the winner's rope, and the match has left the water", () => {
+  // Three rings, and between them a way as long as a match can be.
+  const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(3); prepare(scene); Object.assign(s, { over: true, winner: 1, score: [3, 21] });
+  const at = d => ({ x: 200 + 150 * Math.sin(d / 97), y: 400 + 230 * Math.sin(d / 71), d }), line = (a, b) => Array.from({ length: Math.ceil((b - a) / 5) + 1 }, (_, i) => at(Math.min(b, a + 5 * i))), ring = (from, n) => ({ side: 1, line: line(from, from + 540), from, to: from + 540, fish: s.fish.slice(0, n) });
+  const lost = { side: 0, line: line(100, 600), fish: s.fish.slice(5, 9) }, rings = [ring(0, 3), ring(3000, 5), ring(6400, 6)], end = ending({ way: [[], line(0, 7000)], rings, cuts: [lost] }, { winner: 1, score: s.score, was: 3, next: 3 });
+  const paint = age => { made.sent.length = 0; const look = { ...plainLook(s), end, clock: age, effects: [{ kind: "end", winner: 1, at: 0 }] }; scene.draw(s, look, 1 / 60); draw(pencil().getContext(), s, look); return made.sent; };
+  const [data, n] = paint(9)[0], far = [0, 0], burns = [0, 0]; let was = null; assert.ok(n < data.length * .97, "the ribbons are full");
+  for (let i = 0; i < n; i += 12) { const side = data[i + 8], p = { x: data[i], y: data[i + 1] }; if (was && was.side === side && Math.hypot(p.x - was.x, p.y - was.y) < 14) far[side] += Math.hypot(p.x - was.x, p.y - was.y); was = { ...p, side }; burns[side] = Math.max(burns[side], data[i + 11]); }
+  const real = q => q.reduce((all, p, i) => i ? all + Math.hypot(p.x - q[i - 1].x, p.y - q[i - 1].y) : 0, 0), all = end(9).lines.filter(q => q.side === 1).reduce((sum, q) => sum + real(q.line), 0);
+  assert.ok(Math.abs(far[1] / all - 1) < .03, `${Math.round(far[1])} of ${Math.round(all)} is drawn`); assert.equal(burns[1], 1); assert.ok(burns[0] < .01, "the lost ring glows once and not for ever");
+  assert.equal(shoalOf(made.sent).length, 3 + 5 + 6 + 4, "only the fish of the drawing are left"); assert.equal(made.kinds[1], 1); assert.equal(made.bent[0], end(9).red.x);
+  for (let age = 0; age < 6; age += .1) paint(age);
 });
