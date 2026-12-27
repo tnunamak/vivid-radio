@@ -100,6 +100,14 @@ test("the hand starts each time from the match itself, never from the last pictu
   assert.ok(from.length > 2 && from.every(q => q === "match"), "the hand was placed by " + from); assert.match(made[0].style.transform, /scale\(0\.48/, "words wider than the glass"); innerWidth = 400; document.createElement = make;
 });
 
+test("a try that comes late is not cut short by the hand, and the hand comes back when nothing came of it", async () => {
+  let clock = 0; await openPage(new URL("./next/double-cross/page.mjs?late", import.meta.url).href, { newcomer: true, performance: { now: () => clock }, localStorage: phone });
+  const lesson = createLesson({ name: "late", canvas() {}, wake: "", say: () => "Words", path: () => [{ x: 0, y: 0, ms: 0, down: true }, { x: 50, y: 0, ms: 100, down: true }, { x: 50, y: 0, ms: 0, down: false }], judge: () => null, you: () => ({ x: 0, y: 0 }), demo: { begin() {}, step() {}, end() {} }, place: () => [0, 0], begin() {}, done() {}, clock: () => clock });
+  const until = ms => { let waits = 0; while (clock < ms) { clock += 1000 / 60; waits += lesson.shows({}); lesson.saw({}); lesson.draw({}); } return waits; };
+  lesson.first(); until(6500); lesson.hold(); lesson.touch("d", 0, 0); until(6900); lesson.touch("u", 40, 0);
+  assert.equal(until(9700), 0, "the hand stopped the match while the try was still going on"); assert.ok(until(10500) > 0, "the hand did not come back");
+});
+
 test("a match says one new idea at most, and never one that was done unasked", async () => {
   await openPage(new URL("./next/double-cross/page.mjs?ideas", import.meta.url).href, { newcomer: true, localStorage: phone });
   const ideas = ["one", "two", "three"].map(id => ({ id, text: id, when: s => s.now.includes(id), did: s => s.did === id }));

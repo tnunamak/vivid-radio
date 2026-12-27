@@ -186,7 +186,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
       const now = clock(), g = glassware(); if (!seen) { seen = true; g.root.style.display = ""; }
       if (leaving && (leaving < 0 || now > leaving)) { leave(leaving < 0 ? "skip" : "done"); }
       if (on && !leaving && later && now > later) { later = 0; melt(); drop(); pressed = false; renew(uses); how = null; acted = told = now; if (fresh) help(now + 100); return; }
-      if (on && !leaving && !later && !hand) if (now - acted > HESITATE) help(now); else if (now - told > LOST) { fresh = true; told = now; if (!how || how.up) help(now); }
+      if (on && !leaving && !later && !hand) if (now - acted > HESITATE) help(now); else if (now - told > LOST) { fresh = true; told = now; if (!how) help(now); } // A try that is still going on is left alone. When nothing comes of it, that is hesitating.
       if (words && now > words.until) words = null;
       const text = words?.text ?? (on && !leaving && (fresh || hand) || asked && hand ? say(s) : null);
       show(g.command, !!text); if (text && (g.command.textContent !== text || g.wide !== innerWidth)) { g.command.textContent = text; g.wide = innerWidth; g.command.style.transform = `translateX(-50%) scale(${fit(g.command)})`; } g.command.className = words?.no ? "no" : "";
