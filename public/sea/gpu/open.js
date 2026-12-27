@@ -30,7 +30,7 @@ export async function openGpu({store, failed}) {
     },
     refuse(why) { if (!way.on) return; way.on = false; way.why ??= String(why?.message ?? why); memory.refuse(store, way.why); console.warn("The sea leaves WebGPU: " + way.why); translate?.stop(); layer?.webgpu.device.destroy() },
     /** Draws until nothing had to be left out: the first picture is whole or it is not shown. */
-    async whole(draw) { const {counts} = layer.webgpu; for (let i = 0; i < 1500 && way.on; i++) { const left = counts.left; draw(); layer.webgpu.submit(); if (counts.left === left) return; await new Promise(done => setTimeout(done, 20)) } throw Error("webgpu: the first picture never stood") },
+    async whole(draw) { const {counts} = layer.webgpu; for (let i = 0; i < 1500 && way.on; i++) { const left = counts.left; draw(); layer.webgpu.submit(); if (counts.left === left && !layer.webgpu.owed) return; await new Promise(done => setTimeout(done, 20)) } throw Error("webgpu: the first picture never stood") },
   }
   return way
 }
