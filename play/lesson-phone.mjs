@@ -19,6 +19,8 @@ async function patient(route) {
   const it = await route.fetch(), text = await it.text(); assert.equal(text.match(DEADLINE)?.length, 1, "the deadline of the search has another name now");
   await route.fulfill({ response: it, body: text.replace(DEADLINE, "PATIENCE = 1e9") });
 }
+// A page is given up only after so many pictures, too: a lesson goes on by at most a tenth of a second in each, however long that took to draw.
+export const PICTURES = 250;
 export async function glassOf(t) {
   const data = await mkdtemp(join(tmpdir(), "lab-lesson-")), lab = createLab({ data }); await new Promise(r => lab.listen(0, "127.0.0.1", r));
   const browser = await chromium.launch({ executablePath: browserAt }); t.after(async () => { await browser.close(); lab.close(); await rm(data, { recursive: true }); });
