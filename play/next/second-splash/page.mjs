@@ -4,7 +4,7 @@ import { colours, names } from "./coats.mjs";
 import { oceanSound } from "./sound.mjs";
 import { prepare } from "./voices.mjs";
 import { flights } from "./flights.mjs";
-import { JUMP } from "./hoard.mjs";
+import { rides } from "./hoard.mjs";
 import { reel } from "./reel.mjs";
 import { RIVALS, launch, learned, mercy, start, step } from "./rules.mjs";
 import { rest, shoal } from "./shoal.mjs";
@@ -108,9 +108,9 @@ function score(catches = []) {
     out.setAttribute("aria-label", names[i] + " " + s.score[i] + (held ? ", holding a catch" : ""));
   });
   numbers.reset();
-  // The gold of a catch goes from the mouth to the number. A stolen one first jumps over to the thief.
+  // The gold of a catch goes from the mouth to the number. A stolen one first rides home to the thief.
   // A catch on a throw of the own wave counts twice.
-  if (!s.over) for (const e of catches) if (e.who !== null) flying.send(e.who, () => view.mouth(e.who), e.second ? 2 : 1, s.tick, e.stolen && !calm ? JUMP : 0);
+  if (!s.over) for (const e of catches) if (e.who !== null) flying.send(e.who, () => view.mouth(e.who), e.second ? 2 : 1, s.tick, e.stolen && !calm ? rides(s, s.events.find(q => q.kind === "spill" && q.meal && q.n === e.n && q.from === e.who)) : 0);
   end.hidden = !s.over;
   if (s.over) {
     flying.reset();

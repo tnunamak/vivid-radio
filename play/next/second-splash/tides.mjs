@@ -29,6 +29,15 @@ export function ember(age, follow, who, players) {
   const flash = clamp(1 - age / FLASH, 0, 1) ** 2;
   return Math.max((who ? .30 : .9) * flash, follow ? (who ? .12 + .07 * follow : .24 + .19 * follow) : !who ? .24 : players > 2 ? .08 : .11);
 }
+// How bright a wave is, by day and by night. White's newest ring is the
+// brightest band until it closes, and so is an older one of his that can still
+// shake gold loose. A rival's is faint until it is about to reach White (hot)
+// or to strike a fish that holds gold (raid, see raid.mjs).
+export function bright({ age, who, newest, mine, hot, raid = 0, players, glow, hush = 0 }) {
+  const day = who ? Math.max(.05, raid) : players <= 2 || mine ? 1 : .54, born = Math.max(0, 1 - age / 34);
+  const dark = Math.max(ember(age, hot ? 2 : +!!newest, who, players), .38 * raid);
+  return mix(Math.max(hot ? 1 : day, (who ? .2 : .79) * born), dark, glow) * (hot || raid || mine ? 1 : 1 - hush);
+}
 const paint = c => new T.Color(c).convertLinearToSRGB();
 const mixed = w => ({ ...w, ...Object.fromEntries(["deep", "open", "light"].map(k => [k, paint(w[k] ?? "#000")])) });
 const waters = WATERS.map(mixed), evening = mixed(EVENING);
