@@ -323,7 +323,7 @@ test("the bare address is the front door: Second Splash under the line about rec
     await page.goto("about:blank"); await page.goto(url + "?game=unfell"); await page.waitForFunction(() => document.title === "Unfell"); await page.touchscreen.tap(195, 300); await page.goBack(); await list(); assert.equal(at(), "/?list"); await page.goBack(); await page.waitForURL("about:blank");
   });
   // Pictures come five times as fast here once the game has begun, so 25 seconds are five.
-  const quick = () => { const real = requestAnimationFrame.bind(globalThis); let more = 0, was = 0; globalThis.requestAnimationFrame = f => real(now => { if (now > was) { if (globalThis.document.querySelector("iframe")?.contentWindow.playing?.ready) more += 4 * (now - was); was = now; } f(now + more); }); };
+  const quick = () => { const real = requestAnimationFrame.bind(globalThis); let more = 0, was = 0; globalThis.requestAnimationFrame = f => real(now => { if (now > was) { if (globalThis.document.querySelector("iframe")?.contentWindow.playing?.ready) { more += 4 * (now - was); globalThis.drawn = (globalThis.drawn ?? 0) + Math.min(1000, 5 * (now - was)); } was = now; } f(now + more); }); };
   await t.test("the way to the other games comes after a race, and to somebody who gets nothing right", async () => {
     const { page, lagoon, list } = await visit(quick), shown = () => page.isVisible("#others"), set = work => page.evaluate(work), here = () => page.waitForFunction(() => !document.querySelector("#others").hidden, null, { timeout: 15000 });
     await page.goto(url); await lagoon(); await wait(1000); assert.equal(await shown(), false); await here(); const { width, height } = await page.locator("#others").boundingBox(); assert.ok(width >= 44 && height >= 44); await reach(page); assert.equal(await shown(), false, "it stands over the sheet"); await page.tap("#on");
@@ -333,8 +333,14 @@ test("the bare address is the front door: Second Splash under the line about rec
     await page.goto(url + "?game=secondsplash"); await lagoon(); await wait(7500); assert.equal(await shown(), false);
   });
   await t.test("somebody who puts the phone away starts from nothing", async () => {
-    const { page, lagoon } = await visit(quick), shown = () => page.isVisible("#others"); await page.goto(url); await lagoon(); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing.ready, null, { polling: 50 }); await wait(3500); assert.equal(await shown(), false);
-    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await wait(3000); assert.equal(await shown(), false, "the time from before still counts"); await page.waitForFunction(() => !document.querySelector("#others").hidden, null, { timeout: 8000 });
+    // The door counts pictures, so this does too: a slow machine draws fewer in the same time.
+    const { page, lagoon } = await visit(quick), shown = () => page.isVisible("#others"); await page.goto(url); await lagoon();
+    const draws = async ms => { const from = await page.evaluate(() => globalThis.drawn ?? 0); await page.waitForFunction(to => globalThis.drawn >= to, from + ms, { polling: 50, timeout: 30000 }); };
+    await draws(15000); assert.equal(await shown(), false);
+    // Some browsers go on drawing a page that nobody sees, so the pictures do not stop here either.
+    const away = gone => page.evaluate(gone => { Object.defineProperty(document, "hidden", { configurable: true, value: gone }); document.dispatchEvent(new Event("visibilitychange")); }, gone);
+    await away(true); await draws(30000); assert.equal(await shown(), false, "the time in the pocket counts");
+    await away(false); await draws(15000); assert.equal(await shown(), false, "the time from before still counts"); await draws(12000); assert.equal(await shown(), true);
   });
   // Another page is behind the door, so Back shows whether the dead game left a step.
   const shut = async (prepare, script) => { const it = await visit(script); await prepare?.(it.page); await it.page.goto(url + "climb.html"); await it.page.evaluate(() => { location.href = "/"; }); await it.page.waitForFunction(() => document.querySelector("iframe") || document.title === "Games"); return it; };
