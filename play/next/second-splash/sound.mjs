@@ -1,6 +1,6 @@
 import { RATE, chamber } from "../../kit/bodies.mjs";
 import { clamp, random } from "../../kit/run.mjs";
-import { air, sample, strikes } from "./voices.mjs";
+import { air, pitch, sample, strikes } from "./voices.mjs";
 
 // The room and the continuous rush between impacts share one context.
 // A supplied OfflineAudioContext runs the same mix against a recording.
@@ -111,6 +111,20 @@ export function oceanSound(context = null) {
       if (!enabled || !ac || broken || !context && ac.state !== "running" && voices.size > 2) return;
       strikes(s, pressed, (name,g,rate,pan,delay) => play(at,name,g,rate,pan,delay));
       if (s.over) calm(at);
+    },
+    // Two notes, a splash and the one that answers it. They are the sound
+    // of the name, and of a stroke that was right. A miss falls instead.
+    answer(s, right, at = ac?.currentTime) {
+      if (!enabled || !ac || broken || !context && ac.state !== "running") return;
+      const root = (s.seed % 5) - 2;
+      if (right) {
+        play(at, "string", .36, pitch(root), -.2);
+        play(at, "shell", .34, pitch(root + 7), .2, .15);
+        play(at, "swell", .16, 1.1, .2, .15);
+      } else {
+        play(at, "bead", .2, pitch(root + 3), 0);
+        play(at, "cup", .22, .62, 0, .13);
+      }
     },
     fly(s, aim, at = ac?.currentTime) {
       if (!enabled || !ac || broken || s.over || !s.tick) return;

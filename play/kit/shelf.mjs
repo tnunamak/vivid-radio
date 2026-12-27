@@ -31,28 +31,32 @@ export function shelfOf(keep) {
       const { open, apart } = both(name); if (consent.good(stamp)) return open ?? other;
       return typeof apart === "number" && typeof open === "number" ? Math.max(apart, open) : apart ?? open ?? other;
     },
+    // Says whether the phone took it.
     // past: it only tells of the past, so on a full phone the newer one is worth more than the open one.
     set(name, value, { past = false } = {}) {
       const { open, apart, shared, lost } = both(name);
-      if (!consent.good(stamp)) return void take(() => keep.set("apart:" + name, value) || typeof value === "number" && (!lost && open !== undefined && keep.hide?.(name, open + "," + value) || past && keep.hide?.(name, String(value))));
-      if (lost && !(value > apart)) return;
+      if (!consent.good(stamp)) return !!take(() => keep.set("apart:" + name, value) || typeof value === "number" && (!lost && open !== undefined && keep.hide?.(name, open + "," + value) || past && keep.hide?.(name, String(value))));
+      if (lost && !(value > apart)) return false;
       const tells = past && !silent && (told(name) !== undefined || name.startsWith("best:") && value > (open ?? 0));
       const safe = take(() => !shared || keep.set("apart:" + name, apart) ? keep.set(name, value) : keep.hide(name, value + "," + apart));
       if (safe && tells) keep.set("told", { ...keep.get("told"), [name]: value });
+      return !!safe;
     },
   });
   // The stamp of now, and what the records may say: undefined where nobody knows.
   return Object.assign(shelf, { stamp: () => consent.stamp(), told });
 }
 
+// The shelf for a game with a page of its own. The page around the game has it, since only that one knows
+// of every switch.
+export function shelfHere() { let around; try { around = parent !== self && parent.shelf; } catch { /* Somebody else's page. */ } return around || shelfOf(phone); }
+
 // For a game with a page of its own: the level of the match that is about to begin. Call anew() for
 // each match and look() right before the first touch or tick, for recording may have been switched
 // since. Both say the level, and look() says undefined while it is still the same. reach() is for a
 // match that has ended. falls: a level that also goes down, so the last one counts and not the highest.
-// The page around the game has the shelf, since only it knows of every switch.
 export function ladder(name, { from = 1, most, falls = false }) {
-  let around; try { around = parent !== self && parent.shelf; } catch { /* Somebody else's page. */ }
-  const shelf = around || shelfOf(phone), key = "level:" + name, whole = v => Math.max(from, Math.min(most, Math.trunc(v?.at ?? v) || from)); let stamp;
+  const shelf = shelfHere(), key = "level:" + name, whole = v => Math.max(from, Math.min(most, Math.trunc(v?.at ?? v) || from)); let stamp;
   const take = () => whole(shelf(stamp = shelf.stamp()).get(key, from));
   return { anew: take, look: () => shelf.stamp() === stamp ? undefined : take(), reach(level) { const mine = shelf(stamp), to = whole(level); if (falls) mine.set(key, { at: to }); else if (to > whole(mine.get(key, from))) mine.set(key, to); } };
 }

@@ -84,7 +84,7 @@ export function prepare() {
 }
 
 const notes = [0, 3, 5, 7, 10, 12, 15];
-const pitch = n => .84 * 2 ** (n / 12);
+export const pitch = n => .84 * 2 ** (n / 12);
 const key = a => notes[Math.round(3 + Math.sin(a) * 3)];
 export const RETURN = Math.round(HALF / C / STEP);
 

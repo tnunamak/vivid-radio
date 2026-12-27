@@ -1,0 +1,155 @@
+import { feats, looks, saved, season } from "../../kit/progress.mjs";
+import { STEP } from "../../kit/run.mjs";
+import { breaks } from "./shoal.mjs";
+import { names } from "./crew.mjs";
+
+// The career of Second Splash, put together from the pieces in
+// kit/progress.mjs: five rivals to a season, feats, what a fish can wear,
+// and the skills that have been learnt. It reads a race and never changes it.
+export const RIVALS = names.slice(1), SEASON = RIVALS.length;
+const TIDES = ["First Tide", "Spring Tide", "High Tide", "Storm Tide", "King Tide"];
+export const tide = c => TIDES[Math.min(c.season, TIDES.length) - 1] + (c.season > TIDES.length ? " " + (c.season - TIDES.length + 1) : "");
+
+// from: the smallest race it can happen in. at: how far a race came with it, and how far it is.
+export const FEATS = [
+  { id: "row", from: 1, name: "Eat three schools in three leaps", at: r => [r.row, 3], done: r => r.row >= 3 },
+  { id: "own", from: 1, name: "Let your own wave throw you to the gold", at: r => [r.own, 1], done: r => r.own >= 1 },
+  { id: "clear", from: 1, name: "Win by three", at: r => [r.won ? r.margin : 0, 3], done: r => r.won && r.margin >= 3 },
+  { id: "behind", from: 2, name: "Win from two behind", at: r => [r.won ? r.behind : 0, 2], done: r => r.won && r.behind >= 2 },
+  { id: "knock", from: 2, name: "Knock a catch loose", at: r => [r.knocks, 1], done: r => r.knocks >= 1 },
+  { id: "quick", from: 1, name: "Eat twice in one second", at: r => [1 / r.gap, 1], done: r => r.gap <= 1 },
+  { id: "steal", from: 2, name: "Steal a catch", at: r => [r.steals, 1], done: r => r.steals >= 1 },
+  { id: "ahead", from: 2, name: "Win without ever being behind", at: r => [r.won ? 1 / (1 + r.behind) : 0, 1], done: r => r.won && !r.behind },
+  { id: "theirs", from: 1, name: "Ride a rival's wave to the gold", at: r => [r.theirs, 1], done: r => r.theirs >= 1 },
+  { id: "both", from: 1, name: "Eat twice in one leap", at: r => [r.both, 1], done: r => r.both >= 1 },
+  { id: "last", from: 1, name: "Win five to four", at: r => [r.won ? 1 / r.margin : 0, 1], done: r => r.won && r.margin === 1 },
+  { id: "swift", from: 2, name: "Win inside twelve seconds", at: r => [r.won ? 12 / r.seconds : 0, 1], done: r => r.won && r.seconds <= 12 },
+  { id: "twice", from: 2, name: "Two second splashes in one race", at: r => [r.own, 2], done: r => r.own >= 2 },
+  { id: "five", from: 1, name: "Eat four schools in four leaps", at: r => [r.row, 4], done: r => r.row >= 4 },
+  { id: "thief", from: 2, name: "Steal two in one race", at: r => [r.steals, 2], done: r => r.steals >= 2 },
+  { id: "deep", from: 2, name: "Win from three behind", at: r => [r.won ? r.behind : 0, 3], done: r => r.won && r.behind >= 3 },
+];
+
+// Reads one race as it goes by.
+export function witness() {
+  let r, flight, ate;
+  const race = {
+    get read() { return r; },
+    reset() {
+      flight = null; ate = -Infinity;
+      r = { row: 0, far: 0, own: 0, theirs: 0, both: 0, knocks: 0, steals: 0, behind: 0, gap: Infinity, near: Infinity, from: null, flights: [], run: 0 };
+    },
+    tick(s, events) {
+      for (const e of events) {
+        if (e.kind === "leap" && !e.who) {
+          if (flight && !flight.count) r.run = 0;
+          flight = { x: e.x, y: e.y, wave: e.kick > 13 ? e.from : null, count: 0, down: false };
+        }
+        if (e.kind === "spill" && e.meal && !e.from && e.who) r.knocks++;
+        if (e.stolen && !e.who) { r.steals++; r.from = events.find(q => q.kind === "spill" && !q.from)?.who ?? r.from; }
+        // How far White still was when a rival took the gold it flew to.
+        if ((e.kind === "take" || e.kind === "scatter") && e.who && !e.stolen && flight && !flight.down) r.near = Math.min(r.near, Math.hypot(e.x - s.players[0].x, e.y - s.players[0].y));
+        // With breaking waves the bite comes first and counts later.
+        const bite = !e.who && e.who !== null && !e.stolen && (e.kind === "take" || e.kind === "scatter" && !(breaks(s) && e.n));
+        if (bite && flight) {
+          // A fish can also slide onto the gold after it has landed.
+          const far = flight.down ? 0 : Math.hypot(e.x - flight.x, e.y - flight.y);
+          flight.count++;
+          if (flight.count === 2) r.both++;
+          if (flight.count === 1) {
+            if (flight.wave === 0) r.own++; else if (flight.wave > 0) r.theirs++;
+            r.row = Math.max(r.row, ++r.run);
+          }
+          r.far = Math.max(r.far, far);
+          r.gap = Math.min(r.gap, (s.tick - ate) * STEP); ate = s.tick;
+          r.flights.push({ x0: flight.x, y0: flight.y, x1: e.x, y1: e.y, far, wave: flight.wave });
+        }
+        if (e.kind === "land" && !e.who && flight) flight.down = true;
+      }
+      r.behind = Math.max(r.behind, Math.max(...s.score.slice(1)) - s.score[0]);
+      if (s.over) {
+        const other = Math.max(...s.score.slice(1));
+        Object.assign(r, { over: true, won: s.winner === 0, margin: Math.abs(s.score[0] - other), seconds: s.tick * STEP, level: s.level, field: s.players.length - 1,
+          eaten: s.score[0], rival: names[s.winner || Math.max(1, s.score.indexOf(other, 1))] });
+      }
+    },
+  };
+  race.reset();
+  return race;
+}
+
+// Each rival who has ever been beaten leaves a coat, and feats bring wakes.
+const PRICE = [2, 5, 9];
+const wear = looks({
+  coat: c => 1 + (c.season > 1 ? SEASON : c.beaten),
+  wake: c => 1 + PRICE.filter(n => c.feats.length >= n).length,
+});
+const wish = feats(FEATS), year = season(SEASON);
+
+// Somebody from before careers starts with the rivals their level says
+// they have beaten.
+export function read(it, level = 1) {
+  const c = { ...year.read(it, level - 1), feats: wish.read(it?.feats) };
+  return { ...c, look: wear.read(it?.look, c), said: typeof it?.said === "string" ? it.said : "",
+    told: Object.fromEntries(Object.entries(it?.told ?? {}).filter(([, n]) => Number.isInteger(n) && n > 0)),
+    skills: ["own", "knock"].filter(k => Array.isArray(it?.skills) && it.skills.includes(k)) };
+}
+// Two careers of one phone. The one that has come further counts, and every
+// feat and skill of both is there.
+export function both(mine, theirs) {
+  const ahead = theirs.season > mine.season || theirs.season === mine.season && theirs.beaten > mine.beaten ? theirs : mine;
+  return read({ ...mine, season: ahead.season, beaten: ahead.beaten, feats: [...mine.feats, ...theirs.feats], skills: [...mine.skills, ...theirs.skills] });
+}
+export const careers = name => saved(name, 1, read, both);
+export const open = (c, level) => wish.open(c.feats, level);
+// The one worth showing after a race: just won, or else the closest.
+export function closest(open, r, won = []) {
+  if (!open.length) return null;
+  const here = open.filter(f => f.from <= r.level), all = here.length ? here : open;
+  const near = f => { const [have, need] = f.at(r); return Math.min(.99, have / need); };
+  const it = all.find(f => won.includes(f.id)) ?? all.reduce((a, b) => near(b) > near(a) ? b : a), [have, need] = it.at(r);
+  return { ...it, won: won.includes(it.id), have: won.includes(it.id) ? need : Math.min(need - 1, Math.floor(have)), need };
+}
+export const choices = c => wear.count(c);
+export const change = c => ({ ...c, look: wear.next(c.look, c) });
+
+// What one finished race adds, and what is new in it. A new look is put
+// on at once.
+export function after(c, r) {
+  const won = wish.won(c.feats, r.level, r), next = { ...c, feats: [...c.feats, ...won], ...(r.won && year.after(c, r.field)) };
+  const gained = wear.gained(c, next);
+  next.look = wear.newest(c.look, next, gained);
+  return { career: next, news: { feats: won, beaten: next.beaten === c.beaten && next.season === c.season ? null : c.beaten, looks: gained } };
+}
+
+// Every line is about something that happened. More than one way to say
+// it, so that the same words never come twice in a row.
+const say = (kind, weight, lines) => ({ kind, weight, lines });
+export function moments(r) {
+  const out = [], m = Math.round(r.far);
+  if (r.steals) out.push(say("steal", 9 + r.steals, r.steals > 1 ? [`${r.steals} catches stolen`, `You robbed them ${r.steals} times`] : [`Stolen from ${names[r.from] ?? r.rival}`, `${names[r.from] ?? r.rival} had it. You took it`]));
+  if (r.both) out.push(say("both", 11, ["Two schools, one leap", "Two bites in one flight"]));
+  if (r.won && r.behind >= 2) out.push(say("behind", 8 + r.behind, [`From ${r.behind} behind`, `${r.behind} down, and you won`]));
+  if (r.won && r.margin === 1) out.push(say("last", 8, ["Won on the last school", `One school ahead of ${r.rival}`]));
+  if (!r.won && r.near < 12 && r.near > 1) out.push(say("near", 10, [`${Math.ceil(r.near)} metres from the gold`, `${r.rival} by ${Math.ceil(r.near)} metres`]));
+  if (!r.won && r.margin === 1) out.push(say("close", 12, [`One school from beating ${r.rival}`, `${r.rival} by a single school`]));
+  if (r.own) out.push(say("own", 6 + r.own, r.own > 1 ? [`${r.own} second splashes`, `Your own wave threw you ${r.own} times`] : ["A second splash", "Thrown by your own wave"]));
+  if (r.row >= 3) out.push(say("row", 5 + r.row, [`${r.row} schools in ${r.row} leaps`, `${r.row} leaps, ${r.row} catches`]));
+  if (r.won && r.margin >= 3) out.push(say("clear", 6, [`${r.margin} schools clear`, `${r.rival} never got close`]));
+  if (r.knocks && !r.steals) out.push(say("knock", 6, ["A catch knocked loose", "Your wave shook one free"]));
+  if (r.theirs) out.push(say("theirs", 5, ["Thrown to the gold by a rival's wave", "Their wave, your catch"]));
+  if (r.gap <= 1.5) out.push(say("quick", 5, [`Two catches in ${r.gap.toFixed(1)} seconds`, `${r.gap.toFixed(1)} seconds between bites`]));
+  // A catch in the water has no length.
+  if (r.flights.length && m > 4) out.push(say("far", 3, [`A ${m} metre leap`, `${m} metres to the gold`, `Longest leap: ${m} metres`]));
+  out.push(say("plain", 1, r.won ? ["The lagoon is yours", "First to five"] : [`${r.rival} took this one`, "The gold was close"]));
+  return out;
+}
+// told: how often each kind has been said. What happens all the time makes
+// room for what is rarer, and two schools in one leap is news only twice.
+export function moment(r, said, told = {}) {
+  const worth = m => m.kind === "both" && told.both >= 2 ? .5 : m.weight / (1 + .3 * Math.min(9, told[m.kind] ?? 0));
+  const all = moments(r).sort((a, b) => worth(b) - worth(a)), [was, text] = (said ?? "").split("|");
+  const pick = all.find(m => m.kind !== was) ?? all[0];
+  const lines = pick.lines.filter(l => l !== text), line = lines[Math.floor(r.seconds * 120) % lines.length];
+  return { kind: pick.kind, line, said: pick.kind + "|" + line, told: { ...told, [pick.kind]: (told[pick.kind] ?? 0) + 1 } };
+}
