@@ -410,7 +410,7 @@ export function createScene(canvas, paper) {
       if (e.kind === "hold") held(e, age);
       if (e.kind === "rise") risen(e, age);
     }
-    for (const m of look.marks) warning(s, m, t);
+    if (left) for (const m of look.marks) warning(s, { ...m, show: m.show * left }, t);
     put(SPARK, 211, 82, 15 + 1.2 * Math.sin(t * 5.1) + .8 * Math.sin(t * 8.3), 0, 2, .85, 0); // The lantern of the boat.
     if (!look.practice) {
       shore(s, effects, clock, !look.started && !calm, look.quiet, calm, left, end?.board);

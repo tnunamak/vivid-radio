@@ -259,7 +259,7 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, s
     if (e.kind === "hold" && p < .5) { glow(g, e.x, e.y, 24, light[e.by], 1 - 2 * p); ring(g, e.x, e.y, 5 + 42 * p, color[e.by], 2.6 - 4 * p); }
     if (e.kind === "rise" && p < .95) { glow(g, e.x, e.y, 80, gold, .7 * (1 - p)); ring(g, e.x, e.y, 14 + 62 * p, gold, 3.4 - 3 * p); }
   }
-  for (const m of marks) warning(g, s, m, t);
+  if (left) for (const m of marks) warning(g, s, { ...m, show: m.show * left }, t);
   if (!practice) board(g, s, effects, clock, quiet, calm, left, over?.board);
   if (level && !practice) text(g, "Level " + s.level, W / 2, title ? 97 : 122, 18, "white");
   const tip = started && !practice && s.t < 8 ? "Circle fish to score" : NAME.toUpperCase();
