@@ -9,8 +9,8 @@ import { LEVELS, start, step } from "./rules.mjs";
 import { claims, inside } from "./wake.mjs";
 
 // A thumb that draws circles, so that there are rings to choose from.
-function whole(seed) {
-  const s = start(seed, { snap: true, level: 1 + seed % LEVELS }), kept = tale(), r = random(seed), events = [], leapt = []; let x = 200, y = 400, a = 0, bend = .05, until = 0, shown = claims(s);
+function whole(seed, more) {
+  const s = start(seed, { snap: true, level: 1 + seed % LEVELS, ...more }), kept = tale(), r = random(seed), events = [], leapt = []; let x = 200, y = 400, a = 0, bend = .05, until = 0, shown = claims(s);
   while (!s.over) {
     if (s.tick >= until) { until = s.tick + r.in(90, 200); bend = r.in(.015, .03) * (r.in(0, 1) < .5 ? -1 : 1); } a += bend; x += Math.cos(a) * 2; y += Math.sin(a) * 2;
     if (x < 40 || x > 360 || y < 120 || y > 660) a = Math.atan2(400 - y, 200 - x);
@@ -92,4 +92,20 @@ test("a knot is tied with its scar, and none is ever untied", () => {
 test("the result is there within a second, everything within two, and with reduced motion each part comes at once", () => {
   assert.equal(closing()(1).result, 1); assert.ok(Object.values(closing()(2)).every(p => p === 1)); assert.ok(Object.values(closing()(0)).every(p => p === 0));
   for (let age = 0; age < 3; age += .05) assert.ok(Object.values(closing(PARTS, true)(age)).every(p => p === 0 || p === 1));
+});
+
+test("a cut is told, too, when its line was just turning into a small ring of its own", () => {
+  const s = start(1, { snap: true, level: 4 }), kept = tale(), line = [{ x: 40, y: 300, d: 0 }]; for (const [x, y] of [[340, 300], [340, 500], [40, 500], [40, 380], [70, 380], [70, 390], [45, 390]]) { const a = line.at(-1), far = Math.hypot(x - a.x, y - a.y); for (let i = 5; i <= far; i += 5) line.push({ x: a.x + (x - a.x) * i / far, y: a.y + (y - a.y) * i / far, d: a.d + i }); }
+  s.fish.splice(5); s.fish.forEach((f, i) => Object.assign(f, { x: 150 + 20 * i, y: 400 })); s.needles[1].wake = line.slice(40); s.events = [{ kind: "snap", side: 1, by: 0, dead: line.slice(0, 41) }];
+  kept.saw(s, new Map(s.fish.map(f => [f.id, 1]))); const { turn } = drawing(kept, 0); assert.equal(turn?.fish.length, 5); assert.ok(turn.fish.every(f => inside(f, turn.line)), "its fish lie outside its ring");
+});
+
+test("in an evening the drawing tells of the dearest cut that took fish, and they are the winner's in the end", () => {
+  let told = 0; for (let seed = 1; seed <= 16; seed++) {
+    const { s, kept, events } = whole(seed, { evening: "loyal" }), took = events.filter(e => e.kind === "prize" && e.side === s.winner).map(e => e.catch.length), { turn } = drawing(kept, s.winner), dear = Math.max(0, ...took); if (s.winner === null) continue;
+    for (const calm of [true, false]) { const end = ending(kept, { winner: s.winner, score: s.score, had: LEVELS, scars: LEVELS, calm, evening: "loyal" })(9); assert.deepEqual(end.rope, rope(0), "an evening ties no knot"); assert.equal(end.red.scars, LEVELS);
+      if (dear < (s.winner ? 1 : 3)) { assert.equal(end.cut, null); continue; } told++;
+      assert.deepEqual([end.cut.by, end.cut.fish, end.cut.took], [s.winner, dear, true]); assert.equal(turn.fish.length, dear); assert.ok(end.fish.slice(-dear).every(f => f.side === s.winner), "nobody has them"); }
+  }
+  assert.ok(told > 8, told + " told");
 });

@@ -108,6 +108,16 @@ test("doublecross: scars and biggest wins of private matches stay private", asyn
   q.turn(true); wins(112, 21, 12); assert.deepEqual([side("lab:").scars, side("lab:").best], [1, 9], "the open side knows of the private win"); await q.leave();
   const [start] = q.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.deepEqual(Object.keys(start[2].tune).sort(), ["force", "level", "shy", "snap"]);
 });
+test("doublecross: what was won in private evenings changes nothing in the next open one", async () => {
+  const disk = new Disk(); for (const [k, v] of [["level:doublecross", 7], ["progress:doublecross", { cut: 1, scars: 7, v: 1 }], ["progress:doublecross:evening", { open: 1, on: 1, at: 5, lost: 0, best: 2, v: 1 }]]) disk.m.set("lab:" + k, JSON.stringify(v));
+  const q = phone("doublecross", { quiet: true, disk }), s = () => q.page.playing.s, side = name => JSON.parse(disk.m.get(name + "progress:doublecross:evening") ?? "{}"); q.ready(); q.frame(); const { force } = s(); assert.deepEqual([s().evening, s().level], ["loyal", 5]);
+  q.touch(111); q.frame(); s().score = [21, 2]; for (let i = 0; i < 40 && !s().over; i++) q.frame(); assert.ok(s().over); assert.deepEqual([side("lab:apart:").at, side("lab:apart:").best, side("lab:").at, side("lab:").best], [6, 19, 5, 2]);
+  q.again(); q.frame(); assert.ok(s().force > force, "in private it has to count, or this sees nothing"); q.turn(true); q.touch(112); q.frame(); await q.leave();
+  const starts = q.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.equal(starts.length, 1); assert.deepEqual(starts[0][2].tune, { snap: 2, level: 5, force, shy: 0, evening: 1 }); assert.deepEqual(q.fingers(), [112]);
+  // The water that somebody chose in private is theirs alone.
+  const other = new Disk(); other.m.set("lab:level:doublecross", "7"); other.m.set("lab:apart:progress:doublecross:evening", JSON.stringify({ open: 1, on: 1, at: 6, lost: 1, best: 9, v: 1 })); const p = phone("doublecross", { quiet: true, disk: other }); p.ready(); p.frame(); assert.equal(p.page.playing.s.evening, "loyal");
+  p.turn(true); p.touch(113); p.frame(); await p.leave(); const [start] = p.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.equal(start[2].tune.evening, undefined, "a private evening shows"); assert.equal(start[2].tune.level, 7);
+});
 test("a level that also falls keeps its last private step apart, and a ladder without a page around it still works", () => {
   const disk = new Disk(), keep = keepOn(disk); shelf = shelfOf(keep); globalThis.parent = around; try {
     const steps = ladder("toy", { most: 3, falls: true }), quiet = on => { disk.m.set("lab:quiet", on ? "true" : "false"); disk.m.set("lab:phone", on ? "null" : JSON.stringify(crypto.randomUUID().replaceAll("-", "").slice(16))); };

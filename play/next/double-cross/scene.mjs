@@ -2,7 +2,8 @@
 // looks at the match. What it remembers for itself (which way a little
 // fish faces, its colour) never goes back into the rules.
 import { W, H, TAU, clamp, mix } from "../../kit/run.mjs";
-import { LAST, SNAP as N } from "./rules.mjs";
+import { LAST, LEVELS, SNAP as N } from "./rules.mjs";
+import { STILL } from "./evening.mjs";
 import { arrived, curled, freed, ripe } from "./sight.mjs";
 import { programs, rows } from "./gl.mjs";
 import { createPace } from "./pace.mjs";
@@ -215,7 +216,7 @@ export function createScene(canvas, paper) {
   }
 
   // What was won on the water, the cut that decided most, what it came to, and Red, who shows what comes next.
-  function closes(it, t) {
+  function closes(it, t, says) {
     for (const q of [...it.lines, ...it.rope.lines]) {
       if (q.fill) area(q.line, 0, q.side, q.fill * q.solid);
       // No ribbon is longer than its share, so a long ring takes several.
@@ -226,7 +227,7 @@ export function createScene(canvas, paper) {
     for (const q of it.rope.open) put(RING, q.x, q.y, q.size, 0, 0, .75 * q.show, .8);
     for (const q of it.sparks) put(SPARK, q.x, q.y, q.size, 0, q.side, 1, 0);
     const { red, cut, touch } = it, won = it.winner === 0, ink = it.winner === null ? 2 : it.news ? 4 : it.winner; // What was won is ice, the biggest win is gold.
-    if (cut) line_(cut.by ? ["Red cut", cut.fish, "fish!"] : ["You cut", cut.fish, "!"], 200, PLACE.cut.words, 25, cut.by, cut.show);
+    if (cut) line_(cut.took ? [cut.by ? "Red took" : "You took", cut.fish, "fish!"] : cut.by ? ["Red cut", cut.fish, "fish!"] : ["You cut", cut.fish, "!"], 200, PLACE.cut.words, 25, cut.by, cut.show);
     line_(it.winner === null ? ["Draw"] : [won ? "Won by" : "Red won by", it.lead], 200, PLACE.result, 40, ink, it.words);
     for (const i of [0, 1]) line_([it.score[i]], i ? 232 : 168, PLACE.score, 26, i, it.words); line_([":"], 200, PLACE.score - 1, 24, 2, it.words * .8);
     if (it.news) { line_(["Your biggest win!"], 200, PLACE.best, 23, 4, it.second); for (let i = 0; i < 10; i++) { const a = (i % 2) * Math.PI + ((i >> 1) - 2) * .36; put(SPARK, 200 + (122 + 34 * it.second) * Math.cos(a), PLACE.result - 8 + (34 + 14 * it.second) * Math.sin(a), 13 + 5 * Math.sin(t * 4 + i * 2), 0, 2, it.second * .9, 0); } }
@@ -237,6 +238,7 @@ export function createScene(canvas, paper) {
       if (red.hot) put(SPARK, red.x - 31 * red.size, red.y, 90 * red.hot, 0, 0, red.hot * .8, 0);
     }
     if (it.tells) line_(["Red remembers."], PLACE.says.x, PLACE.says.y, 18, 1, it.tells);
+    if (says) line_([says.text], PLACE.rule.x, PLACE.rule.y, 15, 2, says.show);
     const { x, y } = PLACE.touch, beat = .5 + .5 * Math.sin(t * 4.2);
     if (touch) { put(SPARK, x, y, 62 + 8 * beat, 0, 2, touch * .75, 0); put(TOUCH, x, y, 16 - 2.5 * beat, 0, 2, touch, 0); put(RING, x, y, 18 + 12 * beat, 0, 2, touch * (1 - beat), 2.2); line_(["Again"], x, PLACE.again, 31, 4, touch); }
   }
@@ -401,9 +403,9 @@ export function createScene(canvas, paper) {
   }
 
   // The finger shows its way where no little fish is.
-  function clearing(s) {
+  function clearing(s, pool) { // The pool has its corner for itself.
     let best = Infinity;
-    for (let y = 588; y <= 690; y += 6) for (let x = 34; x <= 250; x += 8) {
+    for (let y = 588; y <= 690; y += 6) for (let x = pool ? 82 : 34; x <= 250; x += 8) {
       let cost = Math.abs(x - 120) * .02 + (y - 588) * .01;
       for (let i = 0; i < s.fish.length; i++) {
         const f = s.fish[i], dx = Math.max(x - f.x, 0, f.x - x - WAY), dy = Math.abs(f.y - y);
@@ -425,7 +427,7 @@ export function createScene(canvas, paper) {
     const { clock, calm, effects } = look, t = calm ? 0 : clock;
     edges = corners = fishes = signs_ = letters = swimmers = areas = 0; burns = look.burns ?? 1;
     loose();
-    if (match !== s) { match = s; known.fill(0); clearing(s); }
+    if (match !== s) { match = s; known.fill(0); clearing(s, look.pool); }
     let bright = [Infinity, Infinity]; broken.fill(null); tumbling.fill(0);
     for (const e of effects) if (e.kind === "snap") { const age = clock - e.at; if (age < 1.3 && s.needles[e.side].wake[0].d <= e.dead.at(-1).d + 1) broken[e.side] = e; if (age < .9) bright[e.by] = e.from; if (s.needles[e.side].still > 0) tumbling[e.side] = age; }
     const end = s.over && look.end?.(clock - effects.find(e => e.kind === "end")?.at), left = end ? end.left : 1; // How much of the match is still there.
@@ -435,7 +437,7 @@ export function createScene(canvas, paper) {
     }
     for (let i = 1; i >= 0; i--) {
       const n = s.needles[i], age = tumbling[i], roll = age && !calm ? TAU * soft(0, 1, n.still / (N.still * 120)) : 0;
-      if (left) creature(n.x, n.y, roll ? look.spines[i].map((a, j) => a + roll + .16 * j) : look.spines[i], n.angle, i, left * (!age ? 1 : calm ? .74 : .74 + .26 * Math.cos(age * 30)), (calm ? 0 : t * 5) + look.tails[i], n.speed / N.speed, i && !look.practice ? s.level - 1 : 0);
+      if (left) creature(n.x, n.y, roll ? look.spines[i].map((a, j) => a + roll + .16 * j) : look.spines[i], n.angle, i, left * (!age ? 1 : calm ? .74 : .74 + .26 * Math.cos(age * 30)), (calm ? 0 : t * 5) + look.tails[i], n.speed / N.speed, i && !look.practice ? s.evening ? LEVELS : s.level - 1 : 0);
     }
     if (left) shoaling(s, look, dt, t, left);
     for (let i = 0; i < effects.length; i++) {
@@ -452,9 +454,9 @@ export function createScene(canvas, paper) {
     put(SPARK, 211, 82, 15 + 1.2 * Math.sin(t * 5.1) + .8 * Math.sin(t * 8.3), 0, 2, .85, 0); // The lantern of the boat.
     if (!look.practice) {
       shore(s, effects, clock, !look.started && !calm, look.quiet, calm, left, end?.board);
-      if (!look.started && !look.quiet && !look.taught) line_(["Level", s.level], 200, 126, 19, 2);
+      if (!look.started && !look.quiet && !look.taught) line_(s.evening ? ["Loyal fish"] : ["Level", s.level], 200, 126, 19, 2);
     }
-    if (end) closes(end, t);
+    if (end) closes(end, t, look.says);
   }
 
   function bind(unit, id) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, id); }
@@ -548,6 +550,7 @@ export function createScene(canvas, paper) {
       bind(0, land); bind(1, waves); bind(2, glow);
       let p = inks.use("water");
       inks.texture(p, "land", 0); inks.texture(p, "waves", 1); inks.texture(p, "glow", 2); inks.set(p, "t", t);
+      const { x, y, r, was, is } = look.water ?? STILL; inks.set(p, "dusk", x, y, Math.min(r, 9999), is); inks.set(p, "before", was);
       // One slow visit now and then, up one side of the lagoon, then the other.
       const pass = look.calm ? 2 : t % 46 / 19, turn = Math.floor(t / 46) % 2 ? -1 : 1;
       inks.set(p, "ray", pass > 1 ? -999 : 200 + turn * (340 * pass - 290 - 24 * Math.sin(pass * 5)), 690 - 640 * pass, .47 * turn, -.88);

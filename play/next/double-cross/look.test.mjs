@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { W, H, random } from "../../kit/run.mjs";
-import { LEVELS, SNAP as N, start, step } from "./rules.mjs";
+import { EVENINGS, LEVELS, SNAP as N, start, step } from "./rules.mjs";
 import { red } from "./red.mjs";
 import { breaks, claims, inside } from "./wake.mjs";
 import { FREE, arrived, freed, marks, ripe } from "./sight.mjs";
@@ -12,6 +12,8 @@ import { SLOW, createPace } from "./pace.mjs";
 import { BARS, WAY, barX, createScene, springs } from "./scene.mjs";
 import { draw } from "./water.mjs";
 import { PLACE, ending } from "./drawing.mjs";
+import { sheet } from "./mark.mjs";
+import { RULES } from "./evening.mjs";
 
 const nothing = () => {}, begin = (seed, more) => start(seed, { snap: true, level: 1 + seed % LEVELS, force: 40 * (1 + seed % LEVELS), ...more });
 // The plain picture bakes its glow on a second canvas.
@@ -100,14 +102,16 @@ test("the drawn wake stays where the rules have it, and the picture leaves the m
   assert.ok(farthest < 2, `a wake is drawn ${farthest.toFixed(2)} from where it is`);
 });
 
-test("the finger's hint lies clear of every little fish and of the first loop", () => {
-  for (let seed = 1; seed <= 200; seed++) {
+test("the finger's hint lies clear of every little fish, of the first loop and of the pool where there is one", () => {
+  for (const pool of [false, true]) for (let seed = 1; seed <= 200; seed++) {
     const scene = createScene({ getContext: () => card().gl, width: W, height: H }, pencil()), s = begin(seed);
     prepare(scene);
-    scene.draw(s, { ...plainLook(s), started: false }, 0);
+    scene.draw(s, { ...plainLook(s), started: false, pool }, 0);
     const { x, y } = scene.spot, [ox, oy] = N.opening;
     for (const f of s.fish) assert.ok(Math.hypot(Math.max(x - f.x, 0, f.x - x - WAY), f.y - y) > 20, `seed ${seed}`);
-    assert.ok(y - oy > N.radius + 12 && y < N.bottom && x > N.left && x + WAY < N.right, `seed ${seed}`);
+    assert.ok(y - oy > N.radius + 12 && y < N.bottom && x > N.left && x + WAY < N.right, `seed ${seed}`); if (pool) assert.ok(x - 17 > PLACE.pool.x + 25, `seed ${seed}: it begins on the pool`);
+    if (seed > 9) continue; for (const [i, f] of s.fish.entries()) Object.assign(f, { x: 150 + 9 * (i % 20), y: 580 + 110 * (i % 7) / 6 }); // Only the corner of the pool is free.
+    const full = createScene({ getContext: () => card().gl, width: W, height: H }, pencil()); prepare(full); full.draw(s, { ...plainLook(s), started: false, pool }, 0); assert.equal(full.spot.x < 78, !pool, `seed ${seed}: ${full.spot.x}`);
   }
 });
 
@@ -225,9 +229,11 @@ test("whoever closes a ring gets exactly the fish that show the colour, but for 
 });
 
 // Whose colour is seen when a line has come along these corners.
-function on(...corners) {
+const LOYAL = EVENINGS.loyal.loyal; // How open a ring of an evening may be, where the colour also says what a cut takes.
+function on(...corners) { const plain = seen(corners), loyal = seen(corners, LOYAL); assert.deepEqual(loyal, plain, "an evening has other colours"); return plain; }
+function seen(corners, open) {
   const wake = [{ x: corners[0][0], y: corners[0][1], d: 0 }]; for (const [x, y] of corners.slice(1)) { const a = wake.at(-1), far = Math.hypot(x - a.x, y - a.y); for (let i = 5; i <= far; i += 5) wake.push({ x: a.x + (x - a.x) * i / far, y: a.y + (y - a.y) * i / far, d: a.d + i }); }
-  const all = [0, 1].map(side => { const needles = [{ wake: [{ x: 9, y: 700, d: 0 }], still: 0 }]; needles.splice(side, 0, { wake, ...wake.at(-1), still: 0 }); return [...claims({ fish: [{ id: 1, x: 150, y: 308 }, { id: 2, x: 280, y: 400 }], needles })].map(([id, whose]) => { assert.equal(whose, side); return id; }).sort(); });
+  const all = [0, 1].map(side => { const needles = [{ wake: [{ x: 9, y: 700, d: 0 }], still: 0 }]; needles.splice(side, 0, { wake, ...wake.at(-1), still: 0 }); return [...claims({ fish: [{ id: 1, x: 150, y: 308 }, { id: 2, x: 280, y: 400 }], needles }, [], open)].map(([id, whose]) => { assert.equal(whose, side); return id; }).sort(); });
   assert.deepEqual(all[0], all[1], "Red's line is read in another way"); return all[0];
 }
 test("a fish loses its colour as soon as the shortest way to close leaves it out", () => {
@@ -302,4 +308,15 @@ test("the longest drawing gets onto the card whole, in the winner's rope, and th
   assert.equal(shoalOf(made.sent).length, 3 + 5 + 6 + 11, "only the fish of the drawing are left"); assert.equal(made.kinds[1], 1); assert.equal(made.bent[0], Math.fround(end(9).red.x));
   const [words, letters] = made.sent.find(([d]) => d.length === 720); assert.ok(letters < words.length, "there is no room for all words");
   for (let age = 0; age < 3; age += .05) paint(age);
+});
+
+test("every word has its own place on the sheet, in a wide letter too, and what a water does fits between the pool and Again", () => {
+  for (const each of [.4, .5, .56]) { // The width of a letter in different phones' type.
+    const paper = pencil(), g = paper.getContext(); g.measureText = word => ({ width: word.length * each * 52 }); const cuts = [...sheet(paper)];
+    for (const [i, [word, a]] of cuts.entries()) {
+      assert.ok(a.x >= 0 && a.x + a.w <= 1 && a.y + a.h <= 1, `"${word}" runs off the sheet at ${each}`);
+      for (const [other, b] of cuts.slice(i + 1)) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y + 1e-9 || b.y + b.h <= a.y + 1e-9, `"${word}" lies on "${other}" at ${each}`);
+    }
+  }
+  for (const rule of RULES) { const half = rule.length * .45 * 15 / 2; assert.ok(PLACE.rule.x - half > PLACE.pool.x + 25 && PLACE.rule.x + half < PLACE.touch.x - 30, rule); }
 });

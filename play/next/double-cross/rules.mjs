@@ -37,6 +37,7 @@ export const N = Object.freeze({
 export const SNAP = Object.freeze({ ...N, gain: 2.5, lead: 18, glide: 18, speed: 175, long: 220, fresh: 80, still: .8, late: 10, big: 8, tight: 21 });
 export const LEVELS = RED.length;
 // The evenings after the seventh Red. Each changes one rule. loyal: whoever cuts a line gets the fish that show its colour. They show it from the moment that only so much of a ring is missing.
+// A recording holds only numbers, so it names an evening by its place in this list (named): a new one goes to the end.
 export const EVENINGS = Object.freeze({ loyal: Object.freeze({ ...SNAP, loyal: .64 }) });
 export const numbers = s => s.evening ? EVENINGS[s.evening] : s.snap ? SNAP : N;
 
@@ -98,7 +99,7 @@ export const LAST = 60; // The ids of the last school begin here.
 
 // The rules of this match and the numbers it began with, as they go into its recording. ../games.mjs begins one from them.
 // snap 1 had seven Reds. Since 2 one number says how strong it is.
-export const named = s => ({ snap: s.force === undefined ? 1 : 2, level: s.level, ...(s.force !== undefined && { force: s.force }), shy: +s.shy, ...(s.evening && { evening: s.evening }) });
+export const named = s => ({ snap: s.force === undefined ? 1 : 2, level: s.level, ...(s.force !== undefined && { force: s.force }), shy: +s.shy, ...(s.evening && { evening: 1 + Object.keys(EVENINGS).indexOf(s.evening) }) });
 
 // Wake nodes are immutable. Copy the arrays so a picture still shows
 // only what was there when it was taken. Neither thumb nor aim is visible.

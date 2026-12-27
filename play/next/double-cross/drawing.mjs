@@ -3,16 +3,16 @@
 // Both pictures paint the same list (ending), each with its own rope and thread.
 import { W, clamp, dist, mix } from "../../kit/run.mjs";
 import { closing } from "./closing.mjs";
-import { LEVELS } from "./rules.mjs";
+import { LEVELS, numbers } from "./rules.mjs";
 import { curled } from "./sight.mjs";
-import { closing as nearest } from "./wake.mjs";
+import { closing as nearest, ring } from "./wake.mjs";
 
-const MOST = 3, WORTH = 5, CATCHES = 260; // CATCHES: how far the pen is ahead when a closed ring is all on fire.
+const MOST = 3, WORTH = 5, TOOK = 3, CATCHES = 260; // CATCHES: how far the pen is ahead when a closed ring is all on fire.
 const SLASH = 62; // Half of the stroke that goes through a line.
 const soft = p => p * p * (3 - 2 * p), spin = a => Math.atan2(Math.sin(a), Math.cos(a));
 // Where everything of an ending lies. Red pulls the rope with the knots behind him.
 export const PLACE = { left: 40, right: W - 40, top: 100, bottom: 505, above: 280, cut: { y: 381, r: 82, words: 488 },
-  best: 535, result: 570, score: 607, red: { x: 264, y: 680, size: 2.15 }, says: { x: 172, y: 638 }, touch: { x: 330, y: 662 }, again: 700,
+  best: 535, result: 570, score: 607, red: { x: 264, y: 680, size: 2.15 }, says: { x: 172, y: 638 }, rule: { x: 180, y: 636 }, pool: { x: 36, y: 640 }, touch: { x: 330, y: 662 }, again: 700,
   rope: { from: -12, to: 200, y: 690, first: 12, step: 17, wide: 8.8, tall: 14.5 } };
 
 // Watches a match and keeps what its drawing may need. It only looks. whose: the colours that were seen right before this step, for
@@ -23,10 +23,12 @@ export function tale() {
     for (const e of s.events) {
       if (e.kind === "loop" && e.catch.length) rings.push({ side: e.side, line: e.polygon, fish: e.catch.map(f => ({ ...f })), at: s.tick });
       if (e.kind !== "snap") continue;
+      // Where a cut takes the fish, the rules say which, and they have left the water by now.
+      if (numbers(s).loyal) { const got = s.events.find(q => q.kind === "prize" && q.side === e.by); if (got?.polygon.length > 2) cuts.push({ side: e.side, took: true, line: got.polygon, at: e.dead.at(-1), fish: got.catch.map(f => ({ ...f })), angle: s.needles[e.by].angle }); continue; }
       // The line as it was right before the cut, and the ring that it had begun there.
       const wake = [...e.dead, ...s.needles[e.side].wake.slice(1)], needles = [], at = e.dead.at(-1); needles[e.side] = { wake };
-      const it = nearest({ needles, fish: s.fish }, e.side), fish = s.fish.filter(f => whose.get(f.id) === e.side).map(f => ({ ...f }));
-      if (it && fish.length && it.polygon[0].d < at.d) cuts.push({ side: e.side, line: it.polygon, at, fish, angle: s.needles[e.by].angle });
+      const it = [nearest, ring].map(f => f({ needles, fish: s.fish }, e.side, .62)).find(q => q?.polygon[0].d < at.d), fish = s.fish.filter(f => whose.get(f.id) === e.side).map(f => ({ ...f }));
+      if (it && fish.length) cuts.push({ side: e.side, line: it.polygon, at, fish, angle: s.needles[e.by].angle });
     }
   } };
 }
@@ -34,10 +36,10 @@ export function tale() {
 const biggest = (rings, side, n) => rings.filter(r => r.side === side).sort((a, b) => b.fish.length - a.fish.length || b.at - a.at).slice(0, n).sort((a, b) => a.at - b.at);
 
 // What is drawn, in the places of the match. turn: the dearest cut into the loser's line. A winner has to have cut well
-// for it, and to a loser it says what to do better.
+// for it, and to a loser it says what to do better. took: whoever cut got the fish, and that is worth more than fish set free.
 export function drawing({ rings, cuts }, winner) {
   if (winner === null) return { rings: [0, 1].flatMap(side => biggest(rings, side, 1)), turn: null };
-  const turn = cuts.filter(c => c.side !== winner && c.fish.length >= (winner ? 1 : WORTH)).reduce((best, c) => !best || c.fish.length >= best.fish.length ? c : best, null);
+  const turn = cuts.filter(c => c.side !== winner && c.fish.length >= (winner ? 1 : c.took ? TOOK : WORTH)).reduce((best, c) => !best || c.fish.length >= best.fish.length ? c : best, null);
   return { rings: biggest(rings, winner, MOST), turn };
 }
 
@@ -91,7 +93,7 @@ function play(turn) {
     const fish = turn.fish.map((f, i) => {
       const from = at(f), late = n > 1 ? i / (n - 1) : 0, q = soft(clamp(flee * 1.5 - .5 * late, 0, 1)) * (1 - .3 * late), fan = goal + ((i * .618 + .3) % 1 - .5) * 2.1, far = 44 + 20 * (i % 4), to = { x: gate.x + far * Math.cos(fan), y: gate.y + far * Math.sin(fan) };
       const go = u => ({ x: (1 - u) ** 2 * from.x + 2 * u * (1 - u) * gate.x + u * u * to.x, y: (1 - u) ** 2 * from.y + 2 * u * (1 - u) * gate.y + u * u * to.y }), here = go(q), next = go(Math.min(1.02, q + .02));
-      return { ...f, ...here, vx: q ? next.x - here.x : f.vx, vy: q ? next.y - here.y : f.vy, side: q < .45 ? turn.side : null, solid: show };
+      return { ...f, ...here, vx: q ? next.x - here.x : f.vx, vy: q ? next.y - here.y : f.vy, side: q < .45 ? turn.side : turn.took ? 1 - turn.side : null, solid: show };
     });
     return { lines, fish, sparks };
   };
@@ -112,8 +114,8 @@ export function rope(knots, x = 0) {
 }
 
 // Everything that an ending shows, for the seconds since the end. had, scars: how many scars Red had before this match, and has now.
-// best: the biggest win before this match, 0 if there was none. tell: nobody has said yet what a scar is.
-export function ending(kept, { winner, score, had, scars, best = 0, tell = false, calm = false }) {
+// best: the biggest win before this match, 0 if there was none. tell: nobody has said yet what a scar is. evening: such a match ties no knot, so there is no rope.
+export function ending(kept, { winner, score, had, scars, best = 0, tell = false, calm = false, evening = null }) {
   const { rings, turn } = drawing(kept, winner), lead = Math.abs(score[0] - score[1]), order = closing(undefined, calm), news = winner === 0 && best > 0 && lead > best, fresh = scars - had;
   const moves = shelve(rings.map(q => q.line), PLACE.top, turn ? PLACE.above : PLACE.bottom), again = turn && play(turn), long = rings.map(q => q.line.at(-1).d - q.line[0].d), all = long.reduce((a, b) => a + b, 0);
   return age => {
@@ -127,8 +129,8 @@ export function ending(kept, { winner, score, had, scars, best = 0, tell = false
     });
     if (again && on.drawing) { const it = again(on.turn, place, clamp(on.drawing * 3, 0, 1)); lines.push(...it.lines); fish.push(...it.fish); sparks.push(...it.sparks); }
     const come = soft(on.rival), k = PLACE.red;
-    return { left: 1 - on.clear, board: 1 - on.board, lines, rope: come ? rope(mix(had, scars, on.change), -(1 - come) * 330) : rope(0), fish, sparks, score, best: news ? lead : winner === 0 ? best : 0, news, lead, winner, words: on.result, second: on.best, touch: on.touch,
-      cut: turn ? { by: 1 - turn.side, fish: turn.fish.length, show: clamp((on.turn - .2) / .25, 0, 1) } : null, tells: tell && fresh ? on.change : 0,
+    return { left: 1 - on.clear, board: 1 - on.board, lines, rope: come && !evening ? rope(mix(had, scars, on.change), -(1 - come) * 330) : rope(0), fish, sparks, score, best: news ? lead : winner === 0 ? best : 0, news, lead, winner, words: on.result, second: on.best, touch: on.touch,
+      cut: turn ? { by: 1 - turn.side, fish: turn.fish.length, took: !!turn.took, show: clamp((on.turn - .2) / .25, 0, 1) } : null, tells: tell && fresh ? on.change : 0,
       // New scars open before the eyes, one after the other, each with one flash.
       red: come ? { x: k.x - (1 - come) * 330, y: k.y, size: k.size, show: Math.min(1, come * 3), swims: 1 - come, scars: mix(had, scars, on.change), hot: fresh && !calm ? Math.abs(Math.sin(on.change * fresh * Math.PI)) : 0, turn: soft(on.change) } : null };
   };

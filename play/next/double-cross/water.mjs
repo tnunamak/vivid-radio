@@ -1,12 +1,13 @@
 import { W, H, clamp, mix } from "../../kit/run.mjs";
 import { big, box, disc, glow, line, ring, sky, text } from "../../kit/ink.mjs";
-import { LAST, SNAP as N } from "./rules.mjs";
+import { LAST, LEVELS, SNAP as N } from "./rules.mjs";
 import { PLACE } from "./drawing.mjs";
+import { STILL } from "./evening.mjs";
 import { arrived, freed, ripe } from "./sight.mjs";
 
 const ice = "#88f5ff", fire = "#ff8b46", gold = "#ffe88b", deep = "#042534";
 const color = [ice, fire], light = ["#f7ffff", "#ffca7d"], name = ["YOU", "RED"];
-const pool = { W, H };
+const pool = { W, H }, WATERS = [["#041823", "#084458", "#063547", "#041823"], ["#170b25", "#3f1e5c", "#31184b", "#170b25"]]; // Plain and violet.
 function shape(g, points, fill) {
   g.beginPath();
   for (const p of points) g.lineTo(p.x, p.y);
@@ -195,14 +196,14 @@ function board(g, s, effects, clock, quiet, calm, time_ = 1, all = 1) { // How m
 }
 
 // What was won on the water, the cut that decided most, what it came to, and Red, who shows what comes next.
-function closes(g, it, t) {
+function closes(g, it, t, says) {
   const solid = (a, f) => { if (a <= 0) return; g.save(); g.globalAlpha = Math.min(1, a); f(); g.restore(); };
   for (const q of [...it.lines, ...it.rope.lines]) { solid(q.fill * q.solid * .3, () => shape(g, q.line, color[q.side])); solid(q.solid, () => { thread(g, q.line, q.side); if (q.fire) burning(g, q.line, q.side, t, q.fire); }); }
   for (const f of it.fish) solid(f.solid, () => fry(g, f.x, f.y, Math.atan2(f.vy, f.vx), Math.sin(f.id + t * 7) * 1.8, 1.1, color[f.side]));
   for (const q of it.rope.open) solid(.75 * q.show, () => ring(g, q.x, q.y, q.size - .7, ice, 1.5));
   for (const q of it.sparks) glow(g, q.x, q.y, q.size, light[q.side] ?? gold, 1);
   const { red, cut, touch } = it, won = it.winner === 0, tint = it.news ? gold : light[it.winner] ?? "white";
-  if (cut) solid(cut.show, () => big(g, cut.by ? `Red cut ${cut.fish} fish!` : `You cut ${cut.fish}!`, 200, PLACE.cut.words, 24, light[cut.by], 5, deep));
+  if (cut) solid(cut.show, () => big(g, cut.took ? `${cut.by ? "Red" : "You"} took ${cut.fish} fish!` : cut.by ? `Red cut ${cut.fish} fish!` : `You cut ${cut.fish}!`, 200, PLACE.cut.words, 24, light[cut.by], 5, deep));
   solid(it.words, () => { big(g, it.winner === null ? "Draw" : (won ? "Won by " : "Red won by ") + it.lead, 200, PLACE.result, 38, tint, 6, deep); for (const i of [0, 1]) big(g, String(it.score[i]), i ? 232 : 168, PLACE.score, 25, light[i], 5, deep); text(g, ":", 200, PLACE.score, 22, "white"); });
   if (it.news) solid(it.second, () => { big(g, "Your biggest win!", 200, PLACE.best, 22, gold, 5, deep); for (let i = 0; i < 10; i++) { const a = (i % 2) * Math.PI + ((i >> 1) - 2) * .36; glow(g, 200 + 156 * Math.cos(a), PLACE.result - 8 + 48 * Math.sin(a), 13 + 4 * Math.sin(t * 4 + i * 2), gold, 1); } });
   else if (it.best) solid(it.second * .85, () => text(g, "Your biggest win: " + it.best, 200, PLACE.best, 17, "#cfe9ee"));
@@ -211,14 +212,16 @@ function closes(g, it, t) {
     needle(g, { x: 0, y: 0, speed: N.speed * (.25 + .75 * red.swims) }, 1, Array.from({ length: 7 }, (_, i) => -.62 * red.turn * (1 - i / 6) ** 2), t * 5 + (1 - red.swims) * 14, red.scars, red.hot);
   });
   solid(it.tells, () => big(g, "Red remembers.", PLACE.says.x, PLACE.says.y, 17, light[1], 4, deep));
+  if (says) solid(says.show, () => big(g, says.text, PLACE.rule.x, PLACE.rule.y, 15, "white", 4, deep));
   const { x, y } = PLACE.touch, beat = .5 + .5 * Math.sin(t * 4.2);
   solid(touch, () => { glow(g, x, y, 60, gold, .7); disc(g, x, y, 16 - 2.5 * beat, "#ffffff38"); ring(g, x, y, 16 - 2.5 * beat, "white", 2); big(g, "Again", x, PLACE.again, 30, gold, 6, deep); });
   solid(touch * (1 - beat), () => ring(g, x, y, 18 + 12 * beat, gold, 2.2));
 }
 
-export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, started, taught, practice, quiet, calm, burns = 1 }) {
+export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, started, taught, practice, quiet, calm, burns = 1, water = STILL, says }) {
   const t = calm ? 0 : clock;
-  sky(g, pool, "#041823", "#084458", "#063547", "#041823");
+  const { x: fromX, y: fromY, r, was, is } = water; sky(g, pool, ...WATERS[r < Infinity ? was : is]);
+  if (r < Infinity) { g.save(); g.beginPath(); g.arc(fromX, fromY, r, 0, 7); g.clip(); sky(g, pool, ...WATERS[is]); g.restore(); ring(g, fromX, fromY, r, is ? "#c79bff" : "#8fe6f2", 5); }
   for (let i = 0; i < 88; i++) {
     const x = (i * 137.64 + 3 * Math.sin(t + i)) % W, y = 89 + (i * 76.37 + t * 3) % 604;
     disc(g, x, y, i % 3 * .4 + .6, "#86e5e92e");
@@ -243,7 +246,7 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, s
     for (const e of effects) if (e.kind === "loop") {
       breach(g, e, clock - e.at, calm, quiet);
     }
-    for (const [i, n] of s.needles.entries()) needle(g, n, i, spines[i], calm ? 0 : t * 5 + tails[i], i && !practice ? s.level - 1 : 0);
+    for (const [i, n] of s.needles.entries()) needle(g, n, i, spines[i], calm ? 0 : t * 5 + tails[i], i && !practice ? s.evening ? LEVELS : s.level - 1 : 0);
     g.restore();
   }
   for (const e of effects) { const p = clock - e.at; // A crossing where the line holds rings. The last school comes up out of a wide ring.
@@ -259,12 +262,12 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, s
     arrow(g, end, y - 55, 0, 8, "white");
     big(g, "Drag right to cross your wake", 196, y + 89, 18, "white", 5, deep);
     if (!started) {
-      if (!practice && !quiet && !taught) text(g, "Level " + s.level, W / 2, 122, 18, "white");
+      if (!practice && !quiet && !taught) text(g, s.evening ? "Loyal fish" : "Level " + s.level, W / 2, 122, 18, "white");
       text(g, "YOU", x - 8, y - 80, 13, ice);
       text(g, "RED", s.needles[1].x + 18, s.needles[1].y - 24, 13, light[1]);
     }
   }
   const tip = started && !taught && s.t < 8 ? "Circle fish to score" : "DOUBLE CROSS";
   if (!over) text(g, tip, 200, 704, 14, "#94cacc");
-  if (over) closes(g, over, t);
+  if (over) closes(g, over, t, says);
 }

@@ -38,6 +38,11 @@ export const station = (level, lost = 0) => Math.round(mix(STATIONS[level - 1], 
 // two are never skipped to: there a clear win says little, and somebody would stand before the strongest without having beaten the one before.
 export const CLEAR = 14, SKIPS = 5;
 export const after = (level, lead) => Math.min(STATIONS.length, level + (lead >= CLEAR && level + 2 <= SKIPS ? 2 : 1));
+// Where somebody stands after a match: a win goes up, a second loss in a row one down, and a draw goes nowhere.
+export function climb(level, lost, winner, lead) {
+  if (winner === 0) return { level: after(level, lead), lost: 0 };
+  return winner === null || !lost ? { level, lost: winner === 1 ? 1 : lost } : { level: level - 1, lost: 0 };
+}
 export const red = s => s.force === undefined ? RED[s.level - 1] : strength(s.force);
 
 // Where the fish of a cut ring go to whoever cut it (k.loyal), a cut is worth more to Red and so is the danger to its own ring. It looks at a

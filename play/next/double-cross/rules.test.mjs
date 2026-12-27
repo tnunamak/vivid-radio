@@ -394,7 +394,7 @@ test("whole matches of that evening: no fish is lost or counted twice, every cut
   const rules = await GAMES.doublecross.load(), hand = seed => { let a = seed, x = 200, y = 400; const r = random(seed); let bend = .02; return tick => { if (tick % 200 === 0) bend = r.in(.012, .034) * (r() < .5 ? 1 : -1); a += bend; x += Math.cos(a) * .6; y += Math.sin(a) * .6; return { down: true, x, y }; }; };
   const taken = [0, 0]; let cuts = 0, rich = 0, poor = 0;
   for (let seed = 1; seed <= 16; seed++) {
-    const s = start(seed, { ...EVENING, level: 6, force: 210 }), tune = JSON.parse(JSON.stringify(rules.named(s))), again = GAMES.doublecross.begin(rules, seed, tune).s, one = hand(seed), two = hand(seed), whole = s.fish.length; assert.deepEqual(tune, { snap: 2, level: 6, force: 210, shy: 0, evening: "loyal" });
+    const s = start(seed, { ...EVENING, level: 6, force: 210 }), tune = JSON.parse(JSON.stringify(rules.named(s))), again = GAMES.doublecross.begin(rules, seed, tune).s, one = hand(seed), two = hand(seed), whole = s.fish.length; assert.deepEqual(tune, { snap: 2, level: 6, force: 210, shy: 0, evening: 1 });
     let late = 0; while (!s.over) {
       const had = [0, 1].map(side => s.fish.filter(f => f.whose === side).map(f => f.id)); step(s, [one(s.tick)]); step(again, [two(again.tick)]); late += s.events.some(e => e.kind === "rise") ? s.fish.filter(f => f.id >= LAST).length : 0;
       for (const e of s.events) if (e.kind === "snap") { const won = s.events.find(q => q.kind === "prize" && q.side === e.by)?.catch ?? []; assert.deepEqual(won.map(f => f.id), had[e.side], "seed " + seed + ", " + s.t); taken[e.by] += won.length; cuts++; if (won.length) rich++; else poor++; }
