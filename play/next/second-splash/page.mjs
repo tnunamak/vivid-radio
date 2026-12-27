@@ -6,7 +6,7 @@ import { prepare } from "./voices.mjs";
 import { RIVALS, launch, start, step } from "./rules.mjs";
 import { meals, rest, shoal, WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
-import { onWater } from "./lens.mjs";
+import { onPicture, onWater } from "./lens.mjs";
 import { beside, clearance, CLEAR, place, PULL } from "./hint.mjs";
 import { firstPress, firstTurn, invite, ready, steering, tempo } from "./pace.mjs";
 
@@ -122,10 +122,10 @@ function enqueue(key, x, y) {
 function send(key, e) {
   if (key === "d") {
     const w = canvas.clientWidth, h = canvas.clientHeight;
-    anchor = { x: e.clientX, y: e.clientY, gain: 400 / Math.min(w, h), aspect: w / h };
+    anchor = { x: e.clientX, y: e.clientY, at: onPicture(e.clientX, e.clientY, w, h), gain: 400 / Math.min(w, h), aspect: w / h };
   }
   const bank = onWater(e.clientX - anchor.x, e.clientY - anchor.y, anchor.aspect);
-  enqueue(key, tenth((anchor.x + bank.x) * anchor.gain), tenth((anchor.y + bank.y) * anchor.gain));
+  enqueue(key, tenth(anchor.at.x + bank.x * anchor.gain), tenth(anchor.at.y + bank.y * anchor.gain));
 }
 canvas.onpointerdown = e => {
   if (!active || pointer !== null || e.button !== 0) return;
