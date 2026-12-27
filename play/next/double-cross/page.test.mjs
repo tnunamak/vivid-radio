@@ -158,7 +158,26 @@ test("on the first visit the name comes before every word, and the touch that se
   const { page, run } = await open("name-first", phone(), { newcomer: true }), { path } = await import("./first.mjs"), { picture } = await import("./page.mjs?name-first"), told = page.playing.lesson, what = () => told.map(r => r.what).join(); run(1500); assert.ok(named(page)); assert.equal(what(), "begin,hand", "the hand is there below it");
   const way = path(picture()); let last = way[0], t = 0; page.down(last.x, last.y); assert.equal(what(), "begin,hand,touch"); for (let q; (q = along(way, t))?.down; t += 16) { page.move(q.x, q.y); last = q; run(16); } page.up(last.x, last.y); run(100); assert.equal(what(), "begin,hand,touch,right"); assert.ok(!named(page)); assert.equal(page.playing.log.length, 0);
   // What hides the words is one line of the page's own style.
-  assert.match(await readFile(new URL("./index.html", import.meta.url), "utf8"), /\.opens \.lesson b \{ visibility: hidden \}/);
+  assert.match(await readFile(new URL("./index.html", import.meta.url), "utf8"), /\.opens:not\(\.stands\) \.lesson b \{ visibility: hidden \}/);
+});
+
+// The words as they are seen, and how far down they stand.
+const words = page => { const it = page.made.find(q => q.tagName === "B"), is = document.body.classList; return !it || it.style.display === "none" || is.contains("opens") && !is.contains("stands") ? null : { text: it.textContent, top: it.style.top }; };
+test("whoever only watches reads what the hand does, below the name and only once that stands", async () => {
+  for (const [key, disk, more] of [["words-new", phone(), { newcomer: true }], ["words-back", phone(knows), {}]]) {
+    const { page, run } = await open(key, disk, more), top = parseFloat; let first = null; const said = new Set();
+    for (let ms = 500; ms < 9000; ms += 1000 / 60) { const now = words(page); if (now) { first ??= ms; said.add(now.text); assert.ok(top(/[\d.]+/.exec(now.top)?.[0]) >= 590, "they stand at " + now.top); assert.ok(named(page)); } if (glass(page).hand) assert.ok(now, "the hand has no words at " + ms); run(1); }
+    assert.ok(first >= 1390 && first < 1600, "they came at " + first); assert.ok(said.has("Cross your trail!"), [...said].join());
+    page.down(195, 450); run(17); assert.equal(words(page), null, "they jump while the name leaves"); run(500); const now = words(page); if (more.newcomer) assert.equal(now?.top, "");
+  }
+});
+test("a tap before the first picture does not use up the name in the first lesson, and begins a match as in every game", async () => {
+  for (const newcomer of [true, false]) {
+    const waits = []; let hold = true, at = 0; const page = await openPage(new URL("./page.mjs?tap-early" + newcomer, import.meta.url).href, { newcomer, localStorage: newcomer ? phone() : phone(knows), requestAnimationFrame: f => { if (hold) waits.push(f); else requestIdleCallback(() => f(at += 1000 / 60)); } });
+    assert.ok(!named(page)); page.down(195, 450); page.up(195, 450); hold = false; for (const f of waits.splice(0)) f(at += 1000 / 60); for (let i = 0; i < 100; i++) page.frame();
+    assert.equal(named(page), newcomer); assert.equal(page.playing.log.length, newcomer ? 0 : 2); assert.equal(page.playing.s.tick > 0, !newcomer);
+    if (newcomer) { page.down(195, 450); for (let i = 0; i < 30; i++) page.frame(); assert.ok(!named(page), "it stays after a touch that saw it"); }
+  }
 });
 
 test("in the match Red wears the scars that the end counts, also when two losses have made it easier", async () => {
