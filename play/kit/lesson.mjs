@@ -1,0 +1,260 @@
+// The first match teaches the game. It is the same sea and the same rules, with nobody in it who can
+// win yet. There is one short command, and a hand (./hand.mjs) that shows the move at the place
+// where it is made. A soft ring first says which one is you. Then the hand touches, drags and lets go, and
+// the game really does what it shows: that happens in a copy of the match (`demo`), which is gone at the
+// first touch. The hand fades at a touch. It comes back when somebody hesitates, or after a try that
+// did not work, and then it starts from there. The first right move shows in the picture alone what it
+// did. The second, made without help, gets the big praise. Then the rival wakes, and the match that is
+// recorded begins.
+//
+// The first match is a state of its own, made by the page, so the rules, the rivals and the recordings
+// know nothing of it. What happened in it is told as short rows (`rows`), for the desk to pass on:
+//
+//   { game, what, why, uses, ms }   ms is the time since the first match began, uses the right moves so far.
+//                                   A row from a later match has neither, for they would tell of the first one.
+//   what   begin, hand (it was shown), touch, wrong or step or right (why says the words), skip, done,
+//          idea (a later match said one). Restart begins again, with a begin of its own.
+//   alone  with right: nobody had to show the hand since the right move before it.
+//
+// So a visit tells when somebody first touched the glass, when the first right move came, how many
+// tries went wrong before it, and whether the second one needed the hand.
+//
+// A game says only what is true of it: the words, the way of the hand, what is right and what was
+// missing. All behaviour is here, once.
+//
+// name     the game, as the recorder knows it.
+// canvas   () => the picture, which melts from the first match into the next.
+// wake     the words when the rival wakes, "Now beat orange!"
+// say      s => the command for this moment.
+// path     s => [{ x, y, down, ms }], where the hand goes now: down is a finger on the glass. Or null.
+//          It starts with the touch and has one lift.
+// you      s => { x, y, z } or null: the thing that the player moves, or takes hold of. With shape, a line of
+//          such places, the ring has that form.
+// demo     { begin, step, end }. begin() puts a copy of the match on, step(rows) gives it one step with these
+//          rows of the hand, and end() puts the match itself back as it was. after: ms that it goes on when the
+//          way of the hand is over, until everybody has seen what came of it.
+// judge    (s, how) => null, or one of
+//            { yes, x, y, shape }  it worked. yes says what did it, shape is the line that did. all: and that was everything
+//            { step }              half of it worked, and say() has the other half now
+//            { no, x, y }          it did not, and no names what was missing, in a few words
+//          again: ms, with yes or no, asks renew() for a fresh start after that time.
+//          x, y and shape may be getters, where the thing moves on while its answer is shown.
+//          how.up is how many ticks the finger has been off the glass, how.far is how far it went,
+//          how.still how many ticks it has rested, how.pull how many it has pulled, how.ticks how long it is
+//          there. After half of the move has worked, half is true and all of them count anew.
+// rests    (s, how) => yes, when the sea should wait for a finger that rests on the glass and has not pulled yet.
+//          Nobody's first move goes wrong because they took their time. The page asks waits().
+// place    (x, y, z) => [x, y] on the page, for what is in the picture. glass does so for the hand.
+// match    () => the state of the match that somebody came for: the one that waits while the first one is on.
+// begin    wait => {} the page puts the first match on. wait is that match, and it stays what `playing` shows.
+// renew    (uses, wait) => {} the page puts a fresh start of the first match on.
+// done     wait => {} the page puts the real one on, from wait and from nothing of the first match: the same
+//          seed, level and number of players. lesson.test.mjs asks this of every page that has a lesson.
+// ideas    [{ id, text, when, did }], what later matches teach, in order. when(s) is the moment one is
+//          good for something, and then its few words are said. did(s) sees somebody do it unasked, and
+//          then nobody has to say it. A match teaches one new idea at most, and
+//          the one right after the first match none.
+// needs    how many right moves wake the rival.
+import { keep } from "./keep.mjs";
+import { shelfOf } from "./shelf.mjs";
+import { createHand, WIDE } from "./hand.mjs";
+
+const SVG = "http://www.w3.org/2000/svg", HESITATE = 3000, LOST = 7000, YES = 1500, WAKE = 1500, FADE = 300;
+const TICK = 1000 / 120, RESTS = 8, SIGN = [950, 600], TOUCH = 300, LIFT = 320, AFTER = 1500, SETTLE = 120;
+const LOOK = `
+.lesson{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden;margin:0;padding:0;font:800 34px/1.1 system-ui,sans-serif;letter-spacing:0;text-align:center;color:#fff}
+.lesson>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.lesson b,.lesson i{position:absolute;left:0;top:0;width:max-content;font-style:normal;font-weight:800;white-space:nowrap;color:#fff;paint-order:stroke;-webkit-text-stroke:7px #06131f;text-shadow:0 2px 10px #06131fb0}
+.lesson b{left:50%;top:var(--say,17%);transform:translateX(-50%);font-size:min(38px,10vw)}
+.lesson b.no{color:#ffd9a8}
+.lesson i{font-size:26px;-webkit-text-stroke-width:6px}
+.lesson i.yes{font-size:min(44px,11.5vw);color:#fff3a6}
+.lesson [hidden]{display:none}
+.melting{position:fixed;z-index:4;pointer-events:none;transition:opacity .6s linear}
+#how{min-width:44px;font-weight:700}
+#how:not([data-sign]){color:#fff;opacity:1;text-shadow:0 1px 2px #04182c,0 0 6px #04182c}`;
+const make = tag => document.createElement(tag);
+const draw = (tag, facts) => { const it = document.createElementNS(SVG, tag); set(it, facts); return it; };
+const set = (it, facts) => { for (const [k, v] of Object.entries(facts)) it.setAttribute(k, v); };
+const show = (it, on) => { it.style.display = on ? "" : "none"; };
+const line = points => points.map(([x, y]) => x.toFixed(1) + "," + y.toFixed(1)).join(" ");
+const ROUND = Array.from({ length: 48 }, (_, i) => [40 * Math.cos(i * Math.PI / 24), 40 * Math.sin(i * Math.PI / 24)]);
+// Every phone has its own letters. Words that are too wide for the glass get smaller.
+const fit = (it, most = 1) => Math.min(most, (innerWidth - 12) / (it.offsetWidth || 1));
+const soft = u => u * u * (3 - 2 * u);
+
+// Where the hand is at this time of its way, and whether it touches the glass.
+export function along(path, ms) {
+  let i = 1; while (i < path.length && ms >= path[i].ms) ms -= path[i++].ms;
+  if (i >= path.length) return null;
+  const a = path[i - 1], b = path[i], u = b.ms ? ms / b.ms : 1, v = b.even ? u : soft(u);
+  return { x: a.x + (b.x - a.x) * v, y: a.y + (b.y - a.y) * v, down: !!a.down, at: i };
+}
+
+// The rows that a finger gives which goes this way: [["d", x, y]], and so on. Ask once in every step.
+export function follower(way) {
+  let ms = 0, last = null;
+  return () => {
+    const p = along(way, ms); ms += TICK;
+    if (p?.down) { const row = [last ? "m" : "d", p.x, p.y]; last = p; return [row]; }
+    const row = last && ["u", last.x, last.y]; last = null; return row ? [row] : [];
+  };
+}
+
+// What a finger does. One that rests trembles by a point or two, and that is no pull yet.
+export const press = (x = 0, y = 0) => ({ up: 0, far: 0, still: 0, ticks: 0, pull: 0, half: false, x, y, from: { x, y } });
+export const rests = (from, x, y) => Math.hypot(x - from.x, y - from.y) < RESTS;
+export function moves(how, x, y) {
+  const far = Math.hypot(x - how.x, y - how.y); how.x = x; how.y = y; if (far > 1) how.still = 0;
+  if (how.pull) how.far += far; else if (!rests(how.from, x, y)) { how.pull = 1; how.far = Math.hypot(x - how.from.x, y - how.from.y); }
+  return far;
+}
+export function ages(how) { how.ticks++; how.still++; if (how.up) how.up++; else if (how.pull) how.pull++; }
+export const halfway = how => ({ ...press(how.x, how.y), up: how.up, half: true });
+
+export function createLesson({ name, canvas, wake, say, path, judge, you, demo, place, glass = place, match = () => null, begin, done, renew = () => {}, rests: slow = () => false, chime = () => {}, calm = false, ideas = [], needs = 2, clock = () => performance.now() }) {
+  let around; try { around = parent !== self && parent.shelf; } catch { /* Somebody else's page. */ }
+  const shelf = around || shelfOf(keep), key = "learnt:" + name, rows = [], button = document.querySelector("#how"), notes = [];
+  let on = false, uses = 0, began = 0, told = 0, acted = 0, how = null, fresh = true, hand = null, words = null, answer = null, leaving = 0, later = 0, asked = false, helped = false, ui = null, seen = null, gone = null, open = null, run = null, shown = null, waits = false, pressed = false;
+  // What this match teaches is kept, and told, as what it was when the match began: in private or not.
+  let stamp = shelf.stamp(), untouched = true, wait = null;
+  // Whoever played the game before it had a first match knows it. A phone counts a match from its first touch.
+  const learnt = () => { const mine = shelf(shelf.stamp()); return !!mine.get(key, 0) || shelf.learnt?.get(key) === shelf.stamp() || mine.get("plays:" + name, 0) > 0; };
+  // The elements are made when they are first needed, so that whoever knows the game never waits for them.
+  function glassware() {
+    if (ui) return ui; const style = make("style"); style.textContent = LOOK;
+    const root = make("div"), svg = draw("svg", { "aria-hidden": "true" }), command = make("b"), yes = make("i"); root.className = "lesson"; command.setAttribute("role", "status"); yes.className = "yes";
+    const shape = [draw("polyline", { stroke: "#06131f", "stroke-width": 11, "stroke-opacity": .5 }), draw("polyline", { stroke: "#fff3a6", "stroke-width": 5 })], burst = draw("circle", { stroke: "#fff3a6" });
+    const sign = [draw("polygon", { stroke: "#06131f", "stroke-opacity": .4 }), draw("polygon", { stroke: "#fff", fill: "#fff", "fill-opacity": .16 })], hand = make("div"), pose = createHand(hand);
+    svg.append(...shape, burst, ...sign); root.append(svg, hand, command, yes); document.head.append(style); document.body.append(root);
+    return ui = { root, command, yes, shape, burst, sign, hand, pose };
+  }
+  const row = (what, why, more) => { if (rows.length < 60) rows.push({ game: name, what, ...(why && { why: String(why).slice(0, 60) }), ...more, ...(on && { uses, ms: Math.round(clock() - began) }) }); };
+  // Skip stands over the first match. Afterwards the sign is one of those that the page around shows over the stopped game (./still.mjs).
+  function name_it() { if (!button) return; button.textContent = on ? "Skip" : "?"; button.title = on ? "" : "Show me the move"; button.setAttribute("aria-label", on ? "Skip to the match" : button.title); if (on) button.removeAttribute("data-sign"); else button.setAttribute("data-sign", "more"); }
+  function help(now, live = false) { drop(); hand = { from: now, turns: 0, live }; }
+  // A hand that could be seen fades. One that had not come yet has nothing to fade.
+  function leaves() { if (run && run.ms >= run.sign) gone = { at: clock() }; }
+  // The copy goes, and the match itself is back.
+  function stop() { const had = run; run = null; if (had?.demo) demo.end(); }
+  function drop() { hand = null; stop(); }
+  function first() { drop(); stamp = shelf.stamp(); pressed = false; on = waits = true; uses = 0; how = answer = words = null; leaving = later = 0; asked = false; began = acted = told = clock(); fresh = true; wait = match(); begin(wait); row("begin"); help(began); name_it(); }
+  // The last picture lies over the first one of what comes next, and fades.
+  function melt() {
+    try { const from = canvas(), box = from.getBoundingClientRect(), copy = make("canvas"); copy.width = from.width; copy.height = from.height; copy.getContext("2d").drawImage(from, 0, 0); copy.className = "melting"; Object.assign(copy.style, { left: box.left + "px", top: box.top + "px", width: box.width + "px", height: box.height + "px" }); document.body.append(copy); requestAnimationFrame(() => requestAnimationFrame(() => { copy.style.opacity = 0; const fade = copy.getAnimations?.()[0]?.finished, gone = () => copy.remove(); if (fade) fade.then(gone, gone); else gone(); })); } catch { /* Then it is a cut. */ }
+  }
+  function leave(why) {
+    row(why); drop(); pressed = false; on = false; words = answer = null; leaving = later = 0; name_it();
+    // A phone that takes nothing knows it until the page around is closed.
+    if (!shelf(stamp).set(key, 1)) (shelf.learnt ??= new Map()).set(key, stamp);
+    melt(); done(wait); words = { text: wake, until: Infinity };
+    if (why === "done") open = []; // The match right after has enough with the move itself.
+  }
+  if (button) button.onclick = e => { e.stopPropagation?.(); if (on) leaving = -1; else { asked = true; help(clock()); } };
+  name_it();
+
+  return {
+    get on() { return on; }, rows, first, at: p => place(p.x, p.y, p.z),
+    // Has this phone still to learn the game?
+    get wanted() { return !learnt(); },
+    // Before the page takes a new finger, for the copy must not get it. No: there is no picture yet, so take none.
+    hold() { if (on && waits) return false; leaves(); stop(); return true; },
+    // Once in every picture, before the page steps its match. Yes: the hand is showing the move in a copy, so
+    // let the match itself wait.
+    shows(s) {
+      const now = clock(), ms = Math.min(100, now - (shown ?? now)); shown = now;
+      if (waits) { waits = false; began = acted = told = now; if (hand) hand.from = now + SETTLE; } // Where things are in the picture is known only once it was drawn.
+      if (hand?.turns && now < hand.from) return on && !!demo && !hand.live; // Between two turns the match waits too.
+      if (!hand || now < hand.from || leaving || later || pressed && !hand.live) { stop(); return false; }
+      if (run) run.ms += ms;
+      else {
+        const way = path(s); if (!way?.length) return false;
+        let lift = 0, i = 1; while (i < way.length && way[i].down) lift += way[i++].ms;
+        run = { way, ms: 0, sign: hand.live || !you ? 0 : SIGN[+!!hand.turns], lift, long: way.reduce((sum, p, i) => sum + (i ? p.ms : 0), 0), demo: on && demo && !hand.live, ticks: 0, next: follower(way) };
+        if (run.demo) demo.begin();
+      }
+      if (!hand.seen && run.ms > run.sign) { hand.seen = helped = true; row("hand"); } // It may have been called and never have come.
+      if (run.demo) for (const due = (run.ms - run.sign - TOUCH) / TICK; run && run.ticks < due; run.ticks++) demo.step(run.next());
+      return !!run.demo;
+    },
+    // Before the page steps its first match. Yes: a finger rests, so let the match wait.
+    waits(s) { return on && !leaving && !later && !!how && !how.up && !how.pull && !!slow(s, how); },
+    // What a finger did, in the game's own coordinates of the glass.
+    touch(letter, x, y) {
+      const now = clock(); if (words?.until === Infinity) words = null;
+      if (letter === "d") { if (!on && untouched) { untouched = false; const now = shelf.stamp(); if (now !== stamp) { stamp = now; if (open?.length) open = null; } } pressed = true; leaves(); drop(); asked = false; how = press(x, y); acted = now; if (on && !leaving) row("touch"); }
+      if (letter === "u" || letter === "c") pressed = false; // Also when the try was judged under the finger.
+      if (!how) return; const far = moves(how, x, y); if (far > 1) acted = now; if (hand?.live && (hand.moved = (hand.moved ?? 0) + far) > 16) drop();
+      if (letter === "u" || letter === "c") { how.up = 1; acted = now; }
+    },
+    // After every step of the first match.
+    saw(s) {
+      if (!on || leaving || later) return; if (how) ages(how);
+      const v = judge(s, how ?? press()); if (!v) return; const now = clock(); if (v.again) later = now + v.again;
+      if (v.yes) { uses = v.all ? needs : uses + 1; row("right", v.yes, { alone: !helped }); helped = false; answer = { v, at: now, big: uses >= needs }; words = null; drop(); how = null; acted = told = now + (uses === 1 ? YES : 0); fresh = false; chime("yes", uses); if (v.all || uses >= needs) leaving = now + WAKE; }
+      else if (v.step) { row("step", v.step); how = how && halfway(how); acted = told = now; if (!uses) { fresh = true; help(now + 250, true); } chime("step"); }
+      else { row("wrong", v.no); words = { text: v.no, until: now + 2600, no: true }; how = null; if (later) drop(); else help(now + 350); told = now; chime("no"); }
+    },
+    // After every step of a real match.
+    watch(s) {
+      if (on) return; const mine = shelf(stamp), at = idea => "idea:" + name + ":" + idea.id; open ??= ideas.filter(idea => !mine.get(at(idea), 0));
+      const did = open.filter(idea => idea.did?.(s)); for (const idea of did) { mine.set(at(idea), 1); open.splice(open.indexOf(idea), 1); }
+      const now = open.said ? null : open.find(idea => idea.when(s)); if (!now) return;
+      mine.set(at(now), 1); open.splice(open.indexOf(now), 1); open.said = true; words = { text: now.text, until: clock() + 2600 }; row("idea", now.text);
+    },
+    // Why somebody scored, at the place where it happened: { x, y, z }, or a thing that has them.
+    why(text, spot, colour = "#fff") { notes.push({ text, spot, colour, at: clock() }); if (notes.length > 4) notes.shift().el?.remove(); },
+    // The page starts a match of its own choice.
+    quit() { if (!on) return; drop(); row("skip"); on = false; words = answer = null; leaving = later = 0; name_it(); },
+    // A new match.
+    hush() { open = null; stamp = shelf.stamp(); untouched = true; for (const n of notes.splice(0)) n.el?.remove(); if (!on) { words = null; drop(); } },
+    // After every picture, in the same frame.
+    draw(s) {
+      if (!on && !hand && !words && !notes.length && !answer) { if (seen) { seen = null; glassware().root.style.display = "none"; } return; }
+      const now = clock(), g = glassware(); if (!seen) { seen = true; g.root.style.display = ""; }
+      if (leaving && (leaving < 0 || now > leaving)) { leave(leaving < 0 ? "skip" : "done"); }
+      if (on && !leaving && later && now > later) { later = 0; melt(); drop(); pressed = false; renew(uses, wait); how = null; acted = told = now; if (fresh) help(now + 100); return; }
+      if (on && !leaving && !later && !hand) if (now - acted > HESITATE) help(now); else if (now - told > LOST) { fresh = true; told = now; if (!how) help(now); } // A try that is still going on is left alone. When nothing comes of it, that is hesitating.
+      if (words && now > words.until) words = null;
+      const text = words?.text ?? (on && !leaving && (fresh || hand) || asked && hand ? say(s) : null);
+      show(g.command, !!text); if (text && (g.command.textContent !== text || g.wide !== innerWidth)) { g.command.textContent = text; g.wide = innerWidth; g.command.style.transform = `translateX(-50%) scale(${fit(g.command)})`; } g.command.className = words?.no ? "no" : "";
+
+      // This is you, then the touch, the way, and the lift. A new turn starts from what the picture is then.
+      if (run && run.ms > run.sign + TOUCH + run.long + (run.demo ? demo.after ?? AFTER : 400)) { if (run.demo) melt(); stop(); hand.from = now + SETTLE; if (++hand.turns > 1 && asked) { hand = null; asked = false; } } // The next turn is placed by a picture of the match itself, not by the last one of the copy.
+      const t = run ? run.ms - run.sign : -1, me = run && run.sign && t < TOUCH + 250 ? you(s) : null;
+      for (const it of g.sign) show(it, !!me);
+      if (me) {
+        const [x, y] = place(me.x, me.y, me.z), u = Math.min(1, run.ms / run.sign), r = calm ? 1 : 1 + (me.shape ? .4 : 1.15) * (1 - soft(Math.min(1, u * 1.6))) + (me.shape ? .02 : .07) * Math.sin(run.ms / 90), fade = Math.min(1, run.ms / 160) * Math.max(0, Math.min(1, (TOUCH + 250 - t) / 250));
+        const points = line(me.shape ? me.shape.map(p => place(p.x, p.y, p.z)).map(p => [x + (p[0] - x) * r, y + (p[1] - y) * r]) : ROUND.map(([a, b]) => [x + a * r, y + b * r]));
+        g.sign.forEach((it, i) => set(it, { points, "stroke-width": i ? 4 : 9, opacity: fade }));
+      }
+      const left = !run && gone ? 1 - (now - gone.at) / FADE : 0; if (left <= 0) gone = null;
+      show(g.hand, t >= 0 || left > 0);
+      if (t < 0) g.hand.style.opacity = Math.max(0, left);
+      else {
+        const { way, lift } = run, ms = Math.max(0, t - TOUCH), k = WIDE / g.hand.offsetWidth, [ax, ay] = glass(way[0].x, way[0].y), at = along(way, Math.min(ms, lift - .01)) ?? way[0], point = p => { const [x, y] = glass(p.x, p.y); return [(x - ax) * k, (y - ay) * k]; };
+        const line = way.slice(0, at.at ?? 1).map(point); line.push(point(at)); const [x, y] = line.at(-1);
+        // The head points where the last stretch of the line went.
+        let from = line.length - 2; while (from > 0 && Math.hypot(x - line[from][0], y - line[from][1]) < 12) from--;
+        const dx = x - line[from][0], dy = y - line[from][1], far = Math.hypot(dx, dy) || 1;
+        g.hand.style.left = ax + "px"; g.hand.style.top = ay + "px"; g.hand.style.opacity = Math.min(1, t / 120, Math.max(0, (lift + LIFT + 500 - ms) / 200));
+        g.pose({ x, y, way: line, ahead: { x: dx / far, y: dy / far }, touch: 1 - (1 - Math.min(1, t / TOUCH)) ** 2, pulse: Math.min(1, ms / 500), up: Math.max(0, Math.min(1, (ms - lift) / LIFT)) });
+      }
+
+      // The answer: the line that did it lights up, a ring goes out from it, and the words say what it was.
+      const age = answer ? (now - answer.at) / YES : 1; if (age >= 1) answer = null; show(g.yes, !!answer?.big); for (const it of g.shape) show(it, !!answer?.v.shape); show(g.burst, !!answer);
+      if (answer) {
+        const { v } = answer, [x, y] = place(v.x, v.y, v.z), fade = Math.min(1, (1 - age) * 3), grow = calm ? 1 : 1 + .7 * Math.exp(-age * 16);
+        if (answer.big) { g.yes.textContent = v.yes; g.yes.style.opacity = fade; const w = innerWidth, size = Math.min(grow, fit(g.yes, Infinity)), wide = Math.min(w / 2, g.yes.offsetWidth * size / 2 + 6);
+        g.yes.style.transform = `translate(${Math.max(wide, Math.min(w - wide, x)).toFixed(1)}px,${Math.max(80, Math.min(innerHeight - 104, y - 70)).toFixed(1)}px) translate(-50%,-50%) scale(${size.toFixed(3)})`; }
+        set(g.burst, { cx: x, cy: y, r: calm ? 60 : 20 + (answer.big ? 210 : 90) * Math.sqrt(age), "stroke-width": Math.max(.1, (answer.big ? 12 : 6) * (1 - age)), "stroke-opacity": fade });
+        const { shape } = v; if (shape) { const points = line(shape.map(p => place(p.x, p.y, p.z))); for (const it of g.shape) set(it, { points, opacity: fade }); }
+      }
+      for (let i = notes.length - 1; i >= 0; i--) {
+        const n = notes[i], old = (now - n.at) / 1700; if (old >= 1) { n.el?.remove(); notes.splice(i, 1); continue; }
+        if (!n.el) { n.el = make("i"); n.el.textContent = n.text; n.el.style.color = n.colour; g.root.append(n.el); n.half = n.el.offsetWidth / 2 + 6; }
+        const [x, y] = place(n.spot.x, n.spot.y, n.spot.z); n.el.style.opacity = Math.min(1, (1 - old) * 4); n.el.style.transform = `translate(${Math.max(n.half, Math.min(innerWidth - n.half, x)).toFixed(1)}px,${Math.max(90, Math.min(innerHeight - 80, y - (calm ? 0 : 24 * old))).toFixed(1)}px) translate(-50%,-50%)`;
+      }
+    },
+  };
+}
