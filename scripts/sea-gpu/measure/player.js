@@ -21,7 +21,7 @@ export function player(gl, {list, marks}) {
     if (name.startsWith("create")) { thing[a[0]] = gl[name](...a.slice(1)); return }
     if (name === "bufferData") { gl.bufferData(a[0], a[2], a[1]); return } if (name === "clearDepthf") { gl.clearDepth(a[0]); return }
     gl[name](...a.map((v, k) => sig[k] === "o" ? thing[v] ?? null : sig[k] === "L" ? place[v] : v)) }
-  const slice = async (work, breathe) => { let t = performance.now(); for (const x of work) { one(x); if (performance.now() - t > 6) { await breathe(); t = performance.now() } } }
+  const slice = async (work, breathe) => { let t = performance.now(); for (let i = 0; i < work.length; i++) { one(work[i]); if (performance.now() - t > 6) { await breathe(i, work.length); t = performance.now() } } }
   const kept = []
   return {pictures: marks.length - 1, texts: pair,
     programs: breathe => slice(list.filter(x => PROGRAM.test(x[0])), breathe),
