@@ -48,7 +48,7 @@ export function createView(canvas, params, calm = false) {
   let ghost = null, making = null, ghostly = null;
   const name = title(calm), above = new T.Scene();
   above.add(name.group);
-  let x, y, targets = [];
+  let x, y, targets = [], passer = null;
   function size() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -91,6 +91,9 @@ export function createView(canvas, params, calm = false) {
         renderer.compileAsync(deep, camera).then(() => { ghost = making; if (ghostly) ghost.reset(ghostly.s.players[0]); });
       }
     },
+    expect() { sea.expect(renderer, camera); },
+    // it: who comes by in the deep, or null. at: the sign it waits at.
+    visit(it, at) { passer = it && { it, at }; },
     // The rivals a lift would hit now.
     get targets() { return targets; },
     get named() { return name.up; },
@@ -143,6 +146,8 @@ export function createView(canvas, params, calm = false) {
       camera.updateMatrixWorld();
       const seen = guide.read(s), { aim, leader, claims } = seen;
       targets = seen.targets;
+      const w = canvas.clientWidth, h = canvas.clientHeight, sign = passer?.at;
+      sea.visit(passer?.it, sign && { x: (2 * sign.x - w) / h, y: 1 - 2 * sign.y / h, to: sign.x < w / 2 ? 1 : -1 }, time, camera, aspect);
       sea.draw(water, time, renderer, camera, waiting, aim);
       const pulse = guide.pulse(tick + fraction);
       fish.forEach((b, i) => {

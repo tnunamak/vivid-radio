@@ -12,10 +12,11 @@ import { firstPress, tempo } from "./pace.mjs";
 import { createHand } from "../../kit/hand.mjs";
 import { teacher } from "./teacher.mjs";
 import { after as settle, careers, change, choices, closest, moment, open, witness } from "./career.mjs";
-import { banner, button, door, feat, feats, gifts, next, season, target } from "./card.mjs";
+import { banner, button, door, feat, feats, follow, gifts, next, season, target } from "./card.mjs";
 import { clock, diary, FIELD, plain, said as compared, seedOf, shade, today } from "./daily.mjs";
 import { tally } from "./letters.mjs";
 import { closing } from "./closing.mjs";
+import { GAME, visitor } from "./visitor.mjs";
 
 const canvas = document.querySelector("canvas");
 const press = document.querySelector("#press");
@@ -70,6 +71,24 @@ let standing = preset;
 const timed = it => it && { ...it, time: clock(it.ticks) };
 const strip = () => day ? banner(timed(best)) : season(career, s.players.length - 1);
 const close = closing(view, calm);
+// Who comes by from another game, and the sign to follow it there.
+const trail = (() => { try { return parent !== self && parent.trail || null; } catch { return null; } })();
+const passer = visitor(fixed ? null : "secondsplash:visitor", fixed ? null : trail, calm), sign = find("#follow");
+let sinking = false, spotted = null;
+// The head rises behind the winner into the light water, and the sign lies beside it.
+function spot(y) {
+  if (spotted?.y !== y) { sign.style.top = y - 30 + "px"; spotted = { x: sign.offsetLeft + sign.offsetWidth + 54, y }; }
+  return spotted;
+}
+addEventListener("resize", () => { spotted = null; });
+sign.innerHTML = follow();
+sign.onclick = () => {
+  if (sinking) return;
+  sinking = true;
+  if (calm) return trail.follow(GAME);
+  document.body.classList.add("sinking");
+  setTimeout(() => trail.follow(GAME), 650);
+};
 let thumb = null; // Where the finger is on the glass.
 
 function score(catches = []) {
@@ -224,6 +243,7 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   view?.wear(recording ? {} : career.look);
   const known = career.beaten || career.feats.length || career.season > 1;
   home.hidden = !!recording || !(opening || entered) || !(known || day);
+  passer.reset(!!recording || !saved);
   home.classList.remove("whole");
   if (!home.hidden) home.innerHTML = strip();
   wardrobe(!home.hidden);
@@ -250,7 +270,7 @@ function send(key, e) {
   enqueue(key, tenth(anchor.at.x + bank.x * anchor.gain), tenth(anchor.at.y + bank.y * anchor.gain));
 }
 canvas.onpointerdown = e => {
-  if (!active || pointer !== null || e.button !== 0) return;
+  if (!active || sinking || pointer !== null || e.button !== 0) return;
   // A hand still steering at the last catch must not wipe the result away.
   if (s.over && !tape && seen < .8) return;
   // A touch passes what has just been won. Any other begins the race, also over the open season.
@@ -336,6 +356,7 @@ function tick() {
   const said = teach.tick(s, events);
   if (said && !tape && !s.over) sound.answer(s, said.kind === "right");
   if (s.tick === 1) { entered = false; sheet(false); wardrobe(false); }
+  if (passer.expected) { if (s.tick === 1) view.expect(); passer.tick(s); }
   view.tick(s);
 }
 
@@ -396,6 +417,7 @@ function frame(now) {
   }
   // Only pictures that were shown count, so a stall cannot use the time up.
   else if (s.over) seen += Math.min(.1, (now - (then ?? now)) / 1000);
+  const since = Math.min(.1, (now - (then ?? now)) / 1000);
   if (pointer === null) dawn();
   then = now;
   if (!document.body.classList.contains("ready")) return;
@@ -405,6 +427,9 @@ function frame(now) {
   const elapsed = s.over && !tape ? Math.max(0, now - finished) / 1000 : 0;
   const after = !calm && s.splash?.tick === s.tick ? elapsed - Math.min(.29, .73 * elapsed) : elapsed;
   const podium = s.over ? close.frame(seen) : null;
+  if (podium) passer.after(since, podium.settled);
+  sign.classList.toggle("here", passer.asks && !close.open);
+  view.visit(passer.read(s), podium && spot(podium.above));
   const time = s.tick * STEP + after + idle * Math.max(0, 1 - s.tick / 96);
   const waiting = !s.tick && !tape ? Math.max(0, (now - readyAt) / 1000) : 0;
   const aim = view.draw(s, time, after, waiting, calm ? 0 : debt / STEP, podium);

@@ -38,7 +38,9 @@ export function closing(view, calm) {
       meets = calm ? +settled : clamp(meets + (settled && !it.open ? dt * 2.4 : it.open ? -dt * 5 : 0), 0, 1);
       const { hero: a, port: b } = places, news = giving && !told;
       if (news) told = true;
-      return { stand, news, grown: !gift ? 9 : settled ? 9 : calm ? (t >= STAND ? 9 : 0) : clamp((t - STAND) / .8, 0, 1.9),
+      return { stand, news, settled, grown: !gift ? 9 : settled ? 9 : calm ? (t >= STAND ? 9 : 0) : clamp((t - STAND) / .8, 0, 1.9),
+        // The light water over the winner's fin, clear of the words.
+        above: a.y - .24 * a.h,
         hero: { x: a.x, y: a.y, wide: Math.min(a.w * .8, a.h * 1.05, 460) },
         next: { k: guest ? meets : 0, x: b.x, y: b.y, wide: b.w * .92 } };
     },

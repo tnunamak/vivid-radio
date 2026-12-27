@@ -51,6 +51,12 @@ function open(id, seen) {
   };
   stage.prepend(mine); place(); // Only now does the line about recording know that a game is there.
 }
+// The way from one game to another, for a game that has seen somebody of the other one come by. Back
+// leads to the game before, and the list stays where it was.
+globalThis.trail = {
+  shown(id) { desk.trail("beckon", id); },
+  follow(id) { if (!frame || !ids.includes(id)) return; desk.trail("follow", id); history.pushState(null, "", address(id)); open(id); },
+};
 // Back on the phone and All games lead to the same list, at the place where it was left.
 function home() {
   resting = false; ring.hidden = true;

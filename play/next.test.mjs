@@ -324,6 +324,13 @@ test("the bare address is the front door: Second Splash under the line about rec
     await page.tap("#mark"); await page.tap("#all"); await list(); await page.locator("#games a", { hasText: "Unfell" }).tap(); await page.waitForFunction(() => document.title === "Unfell"); assert.equal(at(), "/?game=unfell"); await page.tap("#mark"); await page.tap("#all"); await list(); assert.equal(at(), "/?list");
     assert.equal(await page.evaluate(() => history.length), steps + 3, "each turn left another step behind"); await page.goBack(); await lagoon(); await page.goBack(); await page.waitForURL(url + "climb.html");
   });
+  await t.test("somebody who follows the serpent finds the race behind them, and the list where it was", async () => {
+    const { page, asked, at, lagoon, list } = await visit(), hitch = () => page.waitForFunction(() => document.title === "Hitch" && document.querySelector("iframe")?.contentWindow.playing?.s);
+    await page.goto(url); await lagoon(); const steps = await page.evaluate(() => history.length); assert.ok(!asked.some(q => q.includes("/hitch/")), "Hitch was loaded before anybody followed");
+    const follow = async () => { await page.evaluate(() => { const game = document.querySelector("iframe").contentWindow; game.setTimeout(() => game.parent.trail.follow("hitch")); }); await hitch(); assert.equal(at(), "/?game=hitch"); };
+    await follow(); await page.goBack(); await lagoon(); assert.equal(at(), "/"); await follow(); assert.equal(await page.evaluate(() => history.length), steps + 1);
+    await page.tap("#mark"); await page.tap("#all"); await list(); assert.equal(at(), "/?list"); await page.goBack(); await lagoon(); assert.equal(at(), "/");
+  });
   await t.test("a reload keeps the place, and a link to one game never meets the door", async () => {
     const { page, at, lagoon, list } = await visit(); await page.goto(url); await lagoon(); await page.reload(); await lagoon(); await page.goto(url + "next/"); await lagoon(); assert.equal(at(), "/"); await page.goto(url + "?list"); await list(); await page.reload(); await list();
     await page.goto("about:blank"); await page.goto(url + "?game=unfell"); await page.waitForFunction(() => document.title === "Unfell"); await page.touchscreen.tap(195, 300); await page.goBack(); await list(); assert.equal(at(), "/?list"); await page.goBack(); await page.waitForURL("about:blank");

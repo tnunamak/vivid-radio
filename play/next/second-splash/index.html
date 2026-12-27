@@ -105,6 +105,17 @@ header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0
 #daily{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 84px);width:60px;height:60px;border-radius:50%;background:#04203ab8;border:2px solid #ffd45a;color:#ffe9b0;align-content:center;font:750 12px/1 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif}
 #daily svg{width:31px;height:31px;stroke-width:3.4}
 #daily .rising{fill:#ffc63a}
+#follow{visibility:hidden;position:fixed;left:max(12px,env(safe-area-inset-left));width:60px;height:60px;border-radius:50%;background:#04203ab8;border:2px solid #7fe3d2;color:#d8fff4;align-content:center;font:750 12px/1 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif}
+#follow.here{visibility:visible}
+#follow svg{width:33px;height:33px;stroke-width:4}
+#follow .head{fill:#0b5a62;stroke-width:2.6}
+#follow .eyes{stroke:#ffd45a;stroke-width:3.2}
+/* The picture sinks after whoever is followed. */
+.sinking canvas{animation:sink .65s ease-in forwards;transform-origin:50% 70%}
+.sinking::after{content:"";position:fixed;inset:0;background:#02101f;animation:dark .65s ease-in forwards;pointer-events:none}
+.sinking :is(#end,header,button){opacity:0!important;transition:opacity .2s;pointer-events:none!important}
+@keyframes sink{to{transform:translateY(-16%) scale(1.45)}}
+@keyframes dark{from{opacity:0}}
 .over #daily{opacity:0;pointer-events:none}
 .told #daily{opacity:1;pointer-events:auto}
 .today #port{display:none}
@@ -117,6 +128,7 @@ header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0
 #home li{padding-left:21px;position:relative}
 #home li::before{content:"";position:absolute;left:2px;top:.25em;width:9px;height:9px;transform:rotate(45deg);border-radius:60% 10% 60% 10%;border:1.6px solid #ffe08a}
 @media(prefers-reduced-motion:no-preference){
+#follow.here{animation:gain .45s ease-out}
 .scored #score{animation:gain .5s ease-out}
 .settled strong,.settled #feat{animation:rise .35s ease-out}
 .giving #gift{animation:gain .45s ease-out}
@@ -191,6 +203,7 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
   <div id="next"><div id="port"></div><div><div id="who"></div><small>Touch to race</small></div></div>
   <p id="gift"></p>
 </div>
+<button id="follow" type="button" aria-label="Follow the serpent to Hitch"></button>
 <button id="daily" type="button" hidden></button>
 <button id="coat" type="button" aria-label="Fins, feats and season" hidden></button>
 <script type="module">

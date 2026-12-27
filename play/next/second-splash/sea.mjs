@@ -6,6 +6,7 @@ import { lightMap, skylight } from "./sky.mjs";
 import { whale } from "./whale.mjs";
 import { BAND, whitecap } from "./wake.mjs";
 import { silver } from "./silver.mjs";
+import { serpent } from "./serpent.mjs";
 import { reef } from "./reef.mjs";
 import { surfSpray } from "./spray.mjs";
 import { beacon, BEACON } from "./beacon.mjs";
@@ -228,6 +229,7 @@ export function ocean() {
   mesh.add(spray.points);
   const giant = whale(common), banks = reef(common), shoal = silver(common);
   backdrop.add(skylight(common), giant.mesh, banks.mesh, shoal.mesh);
+  let passer = null, turn = 0;
   return { mesh,
     prepare(renderer, camera) {
       renderer.setRenderTarget(target);
@@ -235,6 +237,16 @@ export function ocean() {
       renderer.setRenderTarget(null);
       return ready;
     },
+    // Somebody may come by in this race. Its shape is made then, and not
+    // before the first picture.
+    expect(renderer, camera) {
+      if (passer) return;
+      passer = serpent(); passer.reset(turn);
+      renderer.setRenderTarget(target);
+      renderer.compileAsync(passer.mesh, camera, backdrop).then(() => { backdrop.add(passer.mesh); });
+      renderer.setRenderTarget(null);
+    },
+    visit(it, at, time, camera, aspect) { passer?.draw(it, at, time, camera, aspect); },
     size(renderer, detail) {
       renderer.getDrawingBufferSize(resolution);
       target.samples = detail.density > 1.3 ? Math.min(2, renderer.capabilities.maxSamples || 0) : 0;
@@ -247,6 +259,7 @@ export function ocean() {
       giant.reset(s.seed);
       banks.reset(s, coming);
       shoal.reset(s);
+      turn = s.seed; passer?.reset(turn);
       rests.reset();
     },
     tick(s) { rests.tick(s); },
