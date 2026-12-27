@@ -1,6 +1,7 @@
 // The real sea through the WebGPU layer, without a graphics card: every shader is translated, every call carried or refused. scripts/sea-gpu-whole.test.mjs runs it
 // against a stand-in. With Chrome's own WebGPU (npm package `webgpu`, not one of ours) every shader is compiled and every rule checked as well:
 //   WEBGPU=.../webgpu/index.js node scripts/sea-gpu/whole.mjs PLAN.json SEED SECONDS [phone|strong] [mood] [late ms]
+import {createHash} from "node:crypto"
 import {registerHooks} from "node:module"
 import {readFileSync} from "node:fs"
 import {fileURLToPath, pathToFileURL} from "node:url"
@@ -13,23 +14,28 @@ export function browser(more = {}) { // what Node lacks of a page
   for (const [, body] of dom.matchAll(/interface WebGL2?RenderingContext(?:Base|Overloads) \{([\s\S]*?)\n\}/g)) for (const [, name, call] of body.matchAll(/^ {4}(?:readonly )?([a-z]\w*)(\()?/gm)) if (!Object.hasOwn(WebGL2RenderingContext.prototype, name)) Object.defineProperty(WebGL2RenderingContext.prototype, name, call ? {value: strange, configurable: true} : {get: strange, set: strange, configurable: true})
   for (const [, k, v] of dom.matchAll(/readonly ([A-Z][A-Z\d_]+): (0x[\dA-F]+|\d+);/g)) WebGL2RenderingContext[k] ??= +v }
 
-/** @returns {Promise<{found: Map<string, number>, programs: number, counts: object, owed: number, door: string}>} found: what the layer could not carry, each once with how often */
-export async function runSea({device: given, rows, seed = 7, seconds = 20, quality = "phone", mood = "", late = 0, every = 15, tell = () => {}, learn = null}) {
-  const found = new Map(), wrong = what => { if (!found.has(what)) tell(what); found.set(what, (found.get(what) ?? 0) + 1) }, device = given ?? standIn({wrong, late})
-  const {createLayer} = await import(new URL("gpu/layer.js", SEA)), {translateWith} = await import(new URL("gpu/translate.js", SEA)), {createSea} = await import(new URL("sea.js", SEA))
+/** page: opened piece by piece as the page does it, and each text comes only so many milliseconds after the one before, with the pipelines that states.json foresees.
+ * @returns {Promise<{found: Map<string, number>, programs: number, counts: object, door: string}>} found: what the layer could not carry, each once with how often */
+export async function runSea({device: given, rows, seed = 7, seconds = 20, quality = "phone", mood = "", late = 0, page = 0, every = 15, tell = () => {}, learn = null}) {
+  const found = new Map(), rest = ms => new Promise(done => setTimeout(done, ms)), wrong = what => { if (!found.has(what)) tell(what); found.set(what, (found.get(what) ?? 0) + 1) }, device = given ?? standIn({wrong, late})
+  const {createLayer} = await import(new URL("gpu/layer.js", SEA)), {translateWith} = await import(new URL("gpu/translate.js", SEA)), {createSea, openSea} = await import(new URL("sea.js", SEA))
   device.addEventListener("uncapturederror", e => wrong("card: " + e.error.message.slice(0, 400)))
-  const one = translateWith((await WebAssembly.instantiate(readFileSync(new URL("gpu/translate.wasm", SEA)), {})).instance.exports), jobs = new Map()
-  const translate = (v, f) => { const k = v + "\0" + f; let j = jobs.get(k); if (!j) { try { const x = one(v, f); j = {...x, ready: Promise.resolve(x.code), learn: learn && (state => learn(k, state))} } catch (e) { wrong("text: " + e.message.slice(0, 300)); throw e } jobs.set(k, j) } return j }
+  const one = translateWith((await WebAssembly.instantiate(readFileSync(new URL("gpu/translate.wasm", SEA)), {})).instance.exports), jobs = new Map(), table = page && JSON.parse(readFileSync(new URL("gpu/states.json", SEA), "utf8")); let line = Promise.resolve()
+  const foreseen = k => (table.programs[createHash("sha256").update(k).digest("hex").slice(0, 12)] ?? []).map(([s, o, l, exact, mode]) => ({state: table.states[s], outline: table.outlines[o], layout: table.layouts[l], exact, mode}))
+  const translate = (v, f) => { const k = v + "\0" + f; let j = jobs.get(k); if (!j) { try { const x = one(v, f); j = page ? {parts: x.parts, ready: line = line.then(() => rest(page)).then(() => ({...x.code, states: foreseen(k)}))} : {...x, ready: Promise.resolve(x.code), learn: learn && (state => learn(k, state))} } catch (e) { wrong("text: " + e.message.slice(0, 300)); throw e } jobs.set(k, j) } return j }
   const canvas = Object.assign(new EventTarget(), {width: W, height: H, style: {}, getContext: () => gl}); let screen; globalThis.document ??= {createElementNS: () => canvas, createElement: () => canvas}
-  canvas.addEventListener("webgpufailed", e => wrong("pipeline: " + e.detail.slice(0, 400)))
-  const gl = createLayer({device, canvas, format: "bgra8unorm", translate, eager: !late, attributes: {}, context: {getCurrentTexture: () => screen ??= device.createTexture({size: [W, H, 1], format: "bgra8unorm", usage: 16})}}), rest = ms => new Promise(done => setTimeout(done, ms))
+  const gl = createLayer({device, canvas, format: "bgra8unorm", translate, eager: !late && !page, attributes: {}, failed: e => wrong(e.kind + ": " + e.message.slice(0, 400)), context: {getCurrentTexture: () => screen ??= device.createTexture({size: [W, H, 1], format: "bgra8unorm", usage: 16})}})
   let door = null, drawn = 0
-  try { const sea = createSea({canvas, width: W, height: H, quality, seed, plan: rows}); door = sea.water.portal
+  try { const given = {canvas, width: W, height: H, quality, seed, plan: rows}, breathe = async () => { if (over) throw Error("over"); gl.fenceSync(); await rest(0) }; let shown = !page, begun = null, over = false
+    const sea = page ? await openSea(given, breathe) : createSea(given); door = sea.water.portal
+    if (page) begun = sea.begin(rows[0], breathe, async () => { for (let left = -1; left !== gl.webgpu.counts.left || gl.webgpu.held; await rest(1)) { left = gl.webgpu.counts.left; sea.draw(); gl.webgpu.submit() } shown = true }, () => {}).then(() => sea.rest(breathe)).catch(e => over || wrong("opening: " + e.message.slice(0, 300) + String(e.stack).split("\n").slice(1, 6).map(l => l.trim().replace(/\(.*\//, "(")).join(" ")))
+    while (!shown && !found.size) await rest(2)
     for (let i = 0; i < seconds * 60; i++) { sea.step(rows[i % rows.length])
       if (mood && i > 300) { if (i === 301) { door.state = "away"; door.lead = door.cam = 0; door.mood = mood } if (door.state !== "open" && door.lead === 0 && i % 60 === 0) door.call(); if (door.state === "open" && i % 200 === 0) door.lead = door.cam = 1 }
       if (i % every === 0) { sea.draw(); gl.webgpu.submit(); drawn++; await rest(0) } }
-    for (let i = 0; late && i < 400 && (gl.webgpu.pending || gl.webgpu.owed); i++) { sea.draw(); gl.webgpu.submit(); await rest(5) } // what waits gets its turn
-    if (gl.webgpu.owed) wrong("still owed: " + gl.webgpu.owed)
+    for (let i = 0; (late || page) && i < 400 && (gl.webgpu.pending || gl.webgpu.held); i++) { sea.draw(); gl.webgpu.submit(); await rest(5) } // what waits gets its turn
+    if (gl.webgpu.held) wrong("it still waits: " + gl.webgpu.held)
+    if (page) { const counts = {...gl.webgpu.counts}, r = {found, programs: jobs.size, counts, drawn, door: door?.state, inside: door?.cam}; over = true; try { sea.dispose() } catch { /* three.js asks for a window at its very end */ } await Promise.race([begun, rest(2000)]); return r } // or it goes on preparing what nobody has seen yet
   } catch (e) { wrong("thrown: " + e.message.slice(0, 300) + " " + String(e.stack).split("\n").slice(1, 4).map(l => l.trim().replace(/\(.*\//, "(")).join(" ")) }
   return {found, programs: jobs.size, counts: {...gl.webgpu.counts}, drawn, door: door?.state, inside: door?.cam}
 }

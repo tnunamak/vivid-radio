@@ -1,0 +1,13 @@
+/** An error of a known kind. The kind decides whether it is remembered (open.js), and is all that the visit report hears of it. */
+export const fault = (kind, why) => Object.assign(Error(why), {kind})
+
+/** Calls `over` when so much time has passed for the page. A page that slept, or a hidden one whose clock is slowed down, is charged a second at most for each look at the clock. */
+export function deadline(ms, over, {now = () => performance.now(), every = 500} = {}) {
+  let left = ms, last = now(); const look = () => { const at = now(); left -= Math.min(at - last, 1000); last = at; if (left <= 0) { clearInterval(clock); over() } }, clock = setInterval(look, every)
+  return {again() { left = ms; last = now() }, stop() { clearInterval(clock) }}
+}
+
+/** The answer, or a fault when it takes too long. What comes later still goes to `late`, so that nothing is left lying. */
+export const within = (ms, what, answer, late = () => {}) => new Promise((ok, no) => {
+  let over = false; const end = deadline(ms, () => { over = true; no(fault("slow", what + " took too long")) })
+  answer.then(x => { end.stop(); if (over) late(x); else ok(x) }, e => { end.stop(); no(e) }) })

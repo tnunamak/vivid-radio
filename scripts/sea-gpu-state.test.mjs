@@ -77,7 +77,9 @@ test("equal min/max pipeline descriptions should have equal keys", () => {
 
 test("depth, winding, and triangle-only offset have concrete descriptions", () => {
   const s = set({depthMask:true,depthTest:false,depthFunc:0x203,offset:true,factor:1.5,units:2})
-  same(draw(s).depthStencil,{format:"depth24plus",depthCompare:"always",depthWriteEnabled:false,depthBias:2,depthBiasSlopeScale:1.5},{format:"depth24plus",depthCompare:"always",depthWriteEnabled:true,depthBias:2,depthBiasSlopeScale:1.5})
+  same(draw(s).depthStencil,{format:"depth24plus",depthCompare:"always",depthWriteEnabled:false},{format:"depth24plus",depthCompare:"always",depthWriteEnabled:false,depthBias:2,depthBiasSlopeScale:1.5}) // no test, no writing: nothing that an offset could change
+  same(draw({...s,depthTest:true}).depthStencil,{format:"depth24plus",depthCompare:"less-equal",depthWriteEnabled:true,depthBias:2,depthBiasSlopeScale:1.5},{format:"depth24plus",depthCompare:"less-equal",depthWriteEnabled:true})
+  equivalent(s,{...s,offset:false})
   same(draw({...s,depthTest:true}).depthStencil.depthCompare,"less-equal","always")
   same(draw({...s,depthTest:true}).depthStencil.depthWriteEnabled,true,false)
   same(draw({...s,depthTest:true,depthMask:false}).depthStencil.depthWriteEnabled,false,true)

@@ -8,7 +8,7 @@ const HEARD = "kick low air pres beat hitKick hitSnare hitSwell build after leve
 const missing = all => Object.entries(all).flatMap(([name, code]) => [...code.matchAll(/(?:^\s*import\s*|^\s*(?:import|export)\b[^"'`;]*\bfrom\s*|\bimport\(\s*)"([^"]+)"/gm)].map(m => m[1])
   .filter(path => path !== "/vendor/three-160.module.js" && !(path.startsWith("./") && all[name.replace(/[^/]*$/, "") + path.slice(2)])).map(path => name + " wants " + path))
 const strangers = all => Object.entries(all).flatMap(([name, code]) => [...code.matchAll(/\bmusic\??\.([A-Za-z]\w*)/g)].map(m => m[1]).filter(field => !HEARD.includes(field)).map(field => name + " reads music." + field))
-const clocks = all => Object.entries(all).filter(([name, code]) => name !== "live.js" && /Math\.random\(|Date\.now\(|performance\.now\(|getByteFrequencyData|getFloatFrequencyData|createAnalyser/.test(code.replace(/\/\/.*$/gm, ""))).map(([name]) => name)
+const clocks = all => Object.entries(all).filter(([name, code]) => !["live.js", "gpu/open.js", "gpu/wait.js"].includes(name) /* the page and its deadlines, not the sea */ && /Math\.random\(|Date\.now\(|performance\.now\(|getByteFrequencyData|getFloatFrequencyData|createAnalyser/.test(code.replace(/\/\/.*$/gm, ""))).map(([name]) => name)
 
 test("every part of the new sea finds the parts it imports", () => {
   assert.deepEqual(missing(files), [])

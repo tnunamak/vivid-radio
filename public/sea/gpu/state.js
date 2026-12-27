@@ -25,7 +25,7 @@ export const switches = () => ({blend: false, src: 1, dst: 0, srcAlpha: 1, dstAl
 export function switchKey(s) {
   const bare = op => op === 0x8007 || op === 0x8008, part = (a, b, op) => bare(op) ? op : a + "," + b + "," + op // the smaller and the larger of two take no factors
   return (s.blend ? part(s.src, s.dst, s.equation) + ";" + part(s.srcAlpha, s.dstAlpha, s.equationAlpha) : "") + "|" + s.mask + "|" +
-    (s.depthTest ? s.depthFunc + (s.depthMask ? "w" : "") : "") + "|" + (s.cull ? s.cullFace : "") + "|" + s.frontFace + "|" + (s.offset && (s.factor || s.units) ? s.factor + "," + s.units : "") + "|" + (s.coverage ? 1 : 0)
+    (s.depthTest ? s.depthFunc + (s.depthMask ? "w" : "") : "") + "|" + (s.cull ? s.cullFace : "") + "|" + s.frontFace + "|" + (s.depthTest && s.offset && (s.factor || s.units) ? s.factor + "," + s.units : "") + "|" + (s.coverage ? 1 : 0)
 }
 
 /** What a picture is drawn into, as far as a pipeline cares. @param {{colours: string[], depth: string | null, samples: number, upright: boolean}} t */
@@ -55,7 +55,7 @@ export function vertexLayout(wanted, held, points = false) {
 export function describe(s, target, buffers, mode, modules, layout) {
   const alone = [[s.src, s.dst, s.equation], [s.srcAlpha, s.dstAlpha, s.equationAlpha]].map(([a, b, op], alpha) => { const operation = need(EQUATION, op, "a blend equation"), word = f => alpha ? need(FACTOR, f, "a blend factor").replace(/^(one-minus-)?(src|dst)$/, "$1$2-alpha") : need(FACTOR, f, "a blend factor")
     return operation === "min" || operation === "max" ? {operation, srcFactor: "one", dstFactor: "one"} : {operation, srcFactor: word(a), dstFactor: word(b)} })
-  const topology = need(TOPOLOGY, mode, "a kind of drawing"), biased = s.offset && (s.factor || s.units) && /^tri/.test(topology)
+  const topology = need(TOPOLOGY, mode, "a kind of drawing"), biased = s.depthTest && s.offset && (s.factor || s.units) && /^tri/.test(topology)
   return {layout, vertex: {module: modules.vertex, entryPoint: "main", buffers},
     fragment: {module: modules.fragment, entryPoint: "main", targets: target.colours.map(format => ({format, writeMask: s.mask, ...(s.blend && {blend: {color: alone[0], alpha: alone[1]}})}))},
     primitive: {topology, frontFace: (s.frontFace === 0x901) === !!target.upright ? "ccw" : "cw", cullMode: !s.cull ? "none" : s.cullFace === 0x404 ? "front" : "back"},

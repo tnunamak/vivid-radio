@@ -1,12 +1,15 @@
 // The whole sea through the WebGPU layer, without a card. A new shader or call that the layer cannot carry fails here, before any browser.
-import test from "node:test"
+import test, {after} from "node:test"
 import assert from "node:assert/strict"
 import {standIn} from "./sea-gpu/device.mjs"
 import {runSea, song} from "./sea-gpu/whole.mjs"
+after(() => setTimeout(() => process.exit(), 300).unref()) // the shelf of games asks again a minute later, and nobody is there
 const rows = song(48), told = r => [...r.found].map(([what, n]) => `${n} x ${what}`)
 
 test("the sea on a phone, from its first picture, with pipelines that take their time", async () => {
   const r = await runSea({rows, seconds: 6, late: 300}); assert.deepEqual(told(r), []); assert.ok(r.programs > 100 && r.counts.draws > 1000, "it really drew"); assert.ok(r.counts.left > 0, "some things had to wait") })
+test("opened as the page opens it, while its programs are still being translated: what is drawn once waits, and all after it", async () => {
+  const r = await runSea({rows, seconds: 3, page: 20}); assert.deepEqual(told(r), []); assert.ok(r.counts.waited > 0, "something had to wait"); assert.ok(r.counts.draws > 500, "it really drew") })
 test("a room behind a gate, and full quality", async () => {
   const room = await runSea({rows, seconds: 24, seed: 11, mood: "exact"}); assert.deepEqual(told(room), []); assert.equal(room.inside, 1, "it went through the gate")
   assert.deepEqual(told(await runSea({rows, seconds: 5, quality: "strong"})), []) })

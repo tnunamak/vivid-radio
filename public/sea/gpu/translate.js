@@ -3,8 +3,9 @@
 //
 // This file is both ends: imported by the page it gives createTranslator(), started as a worker it does the work.
 import {lift} from "./lift.js"
+import {STATES, TEXTS, TRANSLATOR} from "./version.js"
+import {deadline, fault} from "./wait.js"
 
-const VERSION = 1 // of what is remembered. Raise it when lift.js or translate.wasm writes something else
 const HEAD = "diagnostic(off, derivative_uniformity);\n" // WebGL lets a shader ask for its neighbours anywhere, and so do these texts
 const WHOLE = /let \w+ = (global\.\w+);/g
 
@@ -21,36 +22,70 @@ export function translateWith(X) {
     return {parts, code} }
 }
 
-/** @returns translate(vertex, fragment) => {parts, ready, learn}: `parts` can be asked for at once, `ready` is a promise of {vertex, fragment, states}, learn(state) keeps one more wanted pipeline */
-export function createTranslator() {
-  const worker = new Worker(new URL("./translate.js", import.meta.url), {type: "module"}), open = new Map(); let n = 0
-  worker.onmessage = ({data}) => { const job = open.get(data.id); open.delete(data.id); if (!job) return; if (data.error) job.no(Error(data.error)); else { job.known = data.parts; job.key = data.key; for (const s of job.waiting) worker.postMessage({key: job.key, state: s}); job.waiting.length = 0; job.ok({...data.code, states: data.states}) } }
-  worker.onerror = e => { for (const job of open.values()) job.no(Error("the translator failed: " + e.message)); open.clear() }
+/** The page's end. When the worker says nothing for `patience` while something is asked of it, or dies, all that is open is refused, and so is whatever comes later.
+ * @returns translate(vertex, fragment) => {parts, ready, learn}: `parts` can be asked for at once, `ready` is a promise of {vertex, fragment, states}, learn(state) keeps one more wanted pipeline.
+ * translate.stop(forget) ends it, and throws away what is remembered if that may be the cause */
+export function createTranslator({patience = 12e3, every = 500, make = () => new Worker(new URL("./translate.js", import.meta.url), {type: "module"})} = {}) {
+  const open = new Map(); let n = 0, worker = null, clock = null, dead = null
+  const end = why => { if (dead) return; dead = why; clock?.stop(); worker?.terminate(); for (const job of open.values()) job.no(why); open.clear() }
+  const heard = () => { if (!open.size) { clock?.stop(); clock = null } else clock?.again() }
+  try { worker = make() } catch (e) { end(fault("worker", "no translator: " + e.message)) }
+  if (worker) {
+    worker.onmessage = ({data}) => { if (data.beat) return clock?.again(); if (data.version !== TEXTS) return end(fault("files", "the translator is of another version"))
+      const job = open.get(data.id); open.delete(data.id); heard(); if (!job) return; if (data.error) return job.no(fault(data.kind, data.error))
+      job.known = data.parts; job.key = data.key; for (const s of job.waiting) worker.postMessage({key: job.key, state: s}); job.waiting.length = 0; job.ok({...data.code, states: data.states}) }
+    worker.onerror = e => end(fault("worker", "the translator died: " + e.message)); worker.onmessageerror = () => end(fault("worker", "the translator cannot be understood"))
+  }
   const translate = (vertex, fragment) => {
-    const id = ++n, job = {known: null, key: "", waiting: [], get parts() { return this.known ??= lift(vertex, fragment) }, learn(state) { if (this.key) worker.postMessage({key: this.key, state}); else this.waiting.push(state) }}
-    job.ready = new Promise((ok, no) => { job.ok = ok; job.no = no }); open.set(id, job); worker.postMessage({id, vertex, fragment}); return job }
-  translate.stop = () => worker.terminate()
+    const id = ++n, job = {known: null, key: "", waiting: [], get parts() { return this.known ??= lift(vertex, fragment) }, learn(state) { if (dead) return; if (this.key) worker.postMessage({key: this.key, state}); else this.waiting.push(state) }}
+    job.ready = new Promise((ok, no) => { job.ok = ok; job.no = no }); if (dead) { job.no(dead); return job }
+    open.set(id, job); clock ??= deadline(patience, () => end(fault("slow", "the translator says nothing")), {every}); worker.postMessage({id, vertex, fragment}); return job }
+  translate.stop = forget => { end(fault("over", "the translator was stopped")); if (forget) try { globalThis.indexedDB?.deleteDatabase(SHELF) } catch { /* nothing was kept */ } }
   return translate
 }
 
-if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {
-  const asked = (r, then) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); if (then) then(r) })
-  // Without a memory (a private window, a full phone) it translates each time.
-  const shelf = asked(indexedDB.open("jj-sea-shaders", VERSION), r => { r.onupgradeneeded = () => { for (const name of r.result.objectStoreNames) r.result.deleteObjectStore(name); r.result.createObjectStore("programs") } }).catch(() => null)
-  const programs = async mode => (await shelf)?.transaction("programs", mode).objectStore("programs")
-  const work = fetch(new URL("./translate.wasm", import.meta.url)).then(r => { if (!r.ok) throw Error("no translator: " + r.status); return r.arrayBuffer() }).then(b => WebAssembly.instantiate(b, {})).then(r => translateWith(r.instance.exports)); work.catch(() => {})
-  const nameOf = async text => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))), b => b.toString(16).padStart(2, "0")).join("")
+// --- the worker's end ----------------------------------------------------------------------------------------------------
+
+const SHELF = "jj-sea-shaders", MOST = 700 // so many programs are kept: the sea has about 300. When it is full it begins afresh
+const asked = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = r.onblocked = () => no(r.error ?? Error("blocked")) })
+const soon = (p, ms = 2000) => Promise.race([p, new Promise((_, no) => { const t = setTimeout(() => no(Error("no answer")), ms); t.unref?.() })]) // a store that never answers is no store
+const whole = x => typeof x?.code?.vertex === "string" && typeof x.code.fragment === "string" && x.parts?.bytes > 0 && ["uniforms", "samplers", "attributes"].every(k => Array.isArray(x.parts[k])) && Array.isArray(x.states) && x.states.every(s => s?.state && s.outline && s.layout)
+
+/** What was translated before, on this device. The key begins with the version of everything that shapes an entry, so another version never meets it, and what is not whole counts as nothing. Without a store (a private window, a full phone) each visit translates. */
+export function createShelf(idb, version) {
+  const opened = async () => { if (!idb) return null; const d = await asked(Object.assign(idb.open(SHELF, 1), {onupgradeneeded() { this.result.createObjectStore("programs") }})); d.onversionchange = () => d.close(); return d }
+  let gone = false; const db = soon(opened()).catch(() => null), on = async mode => (await db)?.transaction("programs", mode).objectStore("programs"), own = key => version + ":" + key
+  const quietly = f => async (...a) => { if (gone) return null; try { return await soon(f(...a)) } catch { gone = true; return null } } // it is asked no more once it has failed: one wait is enough
+  const swept = quietly(async () => { const s = await on("readwrite"); if (!s) return; const keys = await asked(s.getAllKeys()), old = keys.filter(k => !String(k).startsWith(version + ":")); if (keys.length - old.length > MOST) await asked(s.clear()); else for (const k of old) s.delete(k) })()
+  return {swept,
+    get: quietly(async key => { const s = await on("readwrite"); if (!s) return null; const x = await asked(s.get(own(key))); if (x === undefined || whole(x)) return x ?? null; await asked(s.delete(own(key))); return null }),
+    put: quietly(async (key, x) => { const s = await on("readwrite"); if (s) await asked(s.put(x, own(key))) })}
+}
+
+/** @param {{post, shelf, translator, table, subtle}} given translator: a promise of what translateWith gives. table: a promise of states.json or null */
+export function createWork({post, shelf, translator, table, subtle}) {
+  const nameOf = async text => subtle ? Array.from(new Uint8Array(await subtle.digest("SHA-256", new TextEncoder().encode(text))), b => b.toString(16).padStart(2, "0")).join("") : "" // a page without a secure address has none, and then nothing is kept
   // Which pipelines the sea wants of each program, found out before anybody came (scripts/sea-gpu/states.mjs). Without it, or for a shader that is newer, they are learned here.
-  const table = fetch(new URL("./states.json", import.meta.url)).then(r => r.ok ? r.json() : null).catch(() => null)
-  const foreseen = async key => { const t = await table; return (t?.programs[key.slice(0, 12)] ?? []).map(([s, o, l, exact, mode]) => ({state: t.states[s], outline: t.outlines[o], layout: t.layouts[l], exact, mode})) }
-  let line = Promise.resolve()
-  const learn = async ({key, state}) => { const store = await programs("readwrite"); if (!store) return; const kept = await asked(store.get(key)); if (!kept || kept.states.length > 12) return; const word = JSON.stringify(state); if (kept.states.some(s => JSON.stringify(s) === word)) return; kept.states.push(state); await asked(store.put(kept, key)) }
+  const foreseen = async key => { const t = key ? await table : null; return (t?.programs[key.slice(0, 12)] ?? []).map(([s, o, l, exact, mode]) => ({state: t.states[s], outline: t.outlines[o], layout: t.layouts[l], exact, mode})) }
+  const learn = async ({key, state}) => { const kept = await shelf.get(key); if (!kept || kept.states.length > 12) return; const word = JSON.stringify(state); if (kept.states.some(s => JSON.stringify(s) === word)) return; kept.states.push(state); await shelf.put(key, kept) }
   const answer = async ({id, vertex, fragment}) => {
     try {
-      const key = await nameOf(vertex + "\0" + fragment); let kept = null; try { kept = await asked((await programs("readonly")).get(key)) } catch { /* translated afresh */ }
-      if (!kept) { kept = {...(await work)(vertex, fragment), states: []}; try { await asked((await programs("readwrite")).put(kept, key)) } catch { /* not remembered */ } }
+      const key = await nameOf(vertex + "\0" + fragment); let kept = key && await shelf.get(key)
+      if (!kept) { const work = await translator; try { kept = {...work(vertex, fragment), states: []} } catch (e) { throw fault("text", String(e?.message ?? e)) } if (key) shelf.put(key, kept) }
       const word = s => JSON.stringify([s.state, s.outline.upright, s.layout.key, s.exact, s.mode]), had = new Set(kept.states.map(word))
-      postMessage({id, key, ...kept, states: [...kept.states, ...(await foreseen(key)).filter(s => !had.has(word(s)))]})
-    } catch (error) { postMessage({id, error: String(error?.message ?? error)}) } }
-  onmessage = ({data}) => { line = line.then(() => data.state ? learn(data).catch(() => {}) : answer(data)) }
+      post({id, version: TEXTS, key, ...kept, states: [...kept.states, ...(await foreseen(key)).filter(s => !had.has(word(s)))]})
+    } catch (e) { post({id, version: TEXTS, error: String(e?.message ?? e), kind: e?.kind ?? "other"}) } }
+  let line = Promise.resolve(), later = Promise.resolve() // what is learned waits for no answer and holds none up
+  return ({data}) => { if (data.state) later = later.then(() => learn(data)).catch(() => {}); else line = line.then(() => answer(data)) }
+}
+
+if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {
+  const {subtle} = globalThis.crypto ?? {}, idb = (() => { try { return globalThis.indexedDB } catch { return null } })()
+  // The files of one release belong together. In the middle of a release a browser can get some of each.
+  const file = async (name, sum) => { const r = await fetch(new URL(name, import.meta.url)).catch(e => { throw fault("files", name + ": " + e.message) }); if (!r.ok) throw fault("files", name + ": " + r.status); const parts = [], from = r.body.getReader()
+    try { for (let x; !(x = await from.read()).done;) { parts.push(x.value); postMessage({beat: true}) } } catch (e) { throw fault("files", name + ": " + e.message) } // a slow line is not a silent worker
+    const b = await new Blob(parts).arrayBuffer()
+    if (subtle && Array.from(new Uint8Array(await subtle.digest("SHA-256", b)), x => x.toString(16).padStart(2, "0")).join("") !== sum) throw fault("files", name + " is of another version"); return b }
+  const translator = file("./translate.wasm", TRANSLATOR).then(b => WebAssembly.instantiate(b, {})).then(r => translateWith(r.instance.exports)); translator.catch(() => {})
+  onmessage = createWork({post: x => postMessage(x), shelf: createShelf(subtle && idb, TEXTS), translator, subtle, table: file("./states.json", STATES).then(b => JSON.parse(new TextDecoder().decode(b))).catch(() => null)})
 }

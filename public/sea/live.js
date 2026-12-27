@@ -363,15 +363,16 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     canvas = next === old ? null : next
     if (last !== old && next !== old) last.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
   }
-  // ?gpu=1: the same sea through WebGPU (gpu/open.js). When it fails there, the same picture is built once more with WebGL 2.
-  const {openGpu} = new URLSearchParams(location.search).get("gpu") === "1" ? await import("./gpu/open.js").catch(() => ({})) : {}
+  // ?gpu=1: the same sea through WebGPU (gpu/open.js). When it fails there, the same picture is built once more with WebGL 2. The report hears one word about why.
+  const webgpu = new URLSearchParams(location.search).get("gpu") !== "1" ? null : await import("./gpu/open.js").then(m => m.openGpu({store, failed: () => stop()})).catch(() => ({on: false, kind: "files"})), ruled = failed
+  const leftGpu = () => report.say("fault", {what: "webgpu " + webgpu.kind}); if (webgpu && !webgpu.on) leftGpu()
   let current = null, leaving = false
-  const webgpu = await openGpu?.({store, failed: () => stop()}) ?? null, ruled = failed; failed = lasting => { if (!webgpu?.on && !leaving) ruled(lasting) }
+  failed = lasting => { if (!webgpu?.on && !leaving) ruled(lasting) }
   async function build() {
     try { return await (current = make(webgpu?.on)) }
     catch (error) { if (leaving) return; if (!webgpu?.on || lost) throw error; refuse(error); return build() }
   }
-  const refuse = why => { webgpu.refuse(why); report.say("fault", {what: ("webgpu: " + webgpu.why).slice(0, 160)}) }
+  const refuse = why => { webgpu.refuse(why); leftGpu() }
   function leaveGpu() {
     if (leaving) return; leaving = true; refuse("the picture was lost"); clearPictures(); building = true
     world?.dispose(); world = null // its last picture stays, and whatever waited for the next one goes on and ends

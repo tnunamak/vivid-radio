@@ -3,7 +3,6 @@ import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {preprocess, lift, covered, filled} from "../public/sea/gpu/lift.js"
 import {translateWith} from "../public/sea/gpu/translate.js"
-import {memory} from "../public/sea/gpu/open.js"
 
 const vertex = body => "#version 300 es\n" + body
 const fragment = body => "#version 300 es\nprecision highp float;\n" + body
@@ -199,9 +198,4 @@ test("a whole array of uniforms is never read at once, because that hangs one ph
   const translate = await translator(), text = how => fragment("uniform vec4 row[3]; out vec4 paint; vec4 sum(vec4 a[3]){return a[0]+a[2];} void main(){paint=" + how + ";}")
   assert.doesNotThrow(() => translate(plainV, text("row[1]")))
   assert.throws(() => translate(plainV, text("sum(row)")), /a whole array is read at once: global.row/)
-})
-test("a browser that failed once is not asked again until its version changes", () => {
-  const kept = new Map(), store = {getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v)}
-  assert.equal(memory.refused(store, "one"), false); memory.refuse(store, Error("lost"), "one")
-  assert.equal(memory.refused(store, "one"), true); assert.equal(memory.refused(store, "two"), false); assert.equal(memory.refused(null, "one"), false)
 })
