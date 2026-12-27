@@ -31,8 +31,9 @@
 //          It starts with the touch and has one lift.
 // you      s => { x, y, z } or null: the thing that the player moves, or takes hold of. With shape, a line of
 //          such places, the ring has that form. The first ring of a first match says "You", unless named is false: there it is not the player.
-// alone    yes: the hand and its way are all that is drawn, and what the game itself does is the answer. No ring says who is
-//          who, none goes with the thing that moves, and none goes out from a right move. It is for a game that is itself made of lines and rings.
+// alone    yes: one thing at a time. In a first match the word "You" stands on the thing that moves, without a ring, before the hand comes, and is
+//          gone before that moves. The line that did it lights up. No ring goes with the thing that moves, and none goes out from a right
+//          move. It is for a game that is itself made of lines and rings.
 // opens    () => ms from the first picture until the hand may come, for a page that still writes its name.
 // lit      s => a line of places or null: what the words speak of. It glows for as long as they stand, and in the copy of the goal.
 // goes     s => the same for the thing that the move sends off, when that is not "you". While the copy plays,
@@ -89,7 +90,7 @@ import { createHand, place as lay, turnFor, WIDE } from "./hand.mjs";
 import { LESSON, PLAYED, rolesOf } from "./roles.mjs";
 
 const SVG = "http://www.w3.org/2000/svg", HESITATE = 3000, LOST = 7000, YES = 1500, WAKE = 1500, FADE = 300;
-const TICK = 1000 / 120, RESTS = 8, SIGN = [950, 600], TOUCH = 300, LIFT = 320, AFTER = 1500, SETTLE = 120, COUNTS = 1500, PATIENCE = 500, TURN = 1400, NOTED = 1700, MARKED = 1500, DUSK = 350, DAWN = 500, GONE = 700;
+const TICK = 1000 / 120, RESTS = 8, SIGN = [950, 600], NAMED = 320, ALONE = NAMED + 800, TOUCH = 300, LIFT = 320, AFTER = 1500, SETTLE = 120, COUNTS = 1500, PATIENCE = 500, TURN = 1400, NOTED = 1700, MARKED = 1500, DUSK = 350, DAWN = 500, GONE = 700;
 // The frame around the picture of the goal and of the rival, in parts of the glass, and its line.
 const FRAME = { top: .09, side: .06, bottom: .15, line: 5 }, INSET = `${FRAME.top * 100}% ${FRAME.side * 100}% ${FRAME.bottom * 100}%`;
 const LOOK = `
@@ -267,7 +268,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
       else {
         const way = path(s); if (!way?.length) return false;
         let lift = 0, i = 1; while (i < way.length && way[i].down) lift += way[i++].ms;
-        run = { way, ms: 0, sign: hand.live || !you || alone ? 0 : SIGN[+!!hand.turns], lift, long: way.reduce((sum, p, i) => sum + (i ? p.ms : 0), 0), demo: hand.copy, ticks: 0, next: follower(way) };
+        run = { way, ms: 0, sign: hand.live || !you ? 0 : alone ? on && !hand.turns && named ? ALONE : 0 : SIGN[+!!hand.turns], lift, long: way.reduce((sum, p, i) => sum + (i ? p.ms : 0), 0), demo: hand.copy, ticks: 0, next: follower(way) };
         if (run.demo) demo.begin();
       }
       if (!hand.seen && run.ms > run.sign) { hand.seen = helped = true; row("hand"); } // It may have been called and never have come.
@@ -330,9 +331,9 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
       // This is you, then the touch, the way, and the lift. A new turn starts from what the picture is then.
       if (run && run.ms > whole(run)) { const copy = run.demo; if (copy) cut(); stop(); hand.from = now + (copy ? TURN : SETTLE); if (++hand.turns > 1 && asked) { hand = null; asked = false; } } // The next turn is placed by a picture of the match itself, not by the last one of the copy.
       const t = run ? run.ms - run.sign : -1, me = run && run.sign && t < TOUCH + 250 ? you(s) : null;
-      for (const it of g.sign) show(it, !!me); const mine = !!me && on && named && !hand.turns; show(g.self, mine);
+      for (const it of g.sign) show(it, !!me && !alone); const mine = !!me && on && named && !hand.turns; show(g.self, mine);
       if (me) {
-        const [x, y] = place(me.x, me.y, me.z), u = Math.min(1, run.ms / run.sign), r = calm ? 1 : 1 + (me.shape ? .4 : 1.15) * (1 - soft(Math.min(1, u * 1.6))) + (me.shape ? .02 : .07) * Math.sin(run.ms / 90), fade = Math.min(1, run.ms / 160) * Math.max(0, Math.min(1, (TOUCH + 250 - t) / 250));
+        const [x, y] = place(me.x, me.y, me.z), u = Math.min(1, run.ms / run.sign), r = calm ? 1 : 1 + (me.shape ? .4 : 1.15) * (1 - soft(Math.min(1, u * 1.6))) + (me.shape ? .02 : .07) * Math.sin(run.ms / 90), fade = Math.max(0, Math.min(1, (run.ms - (alone ? NAMED : 0)) / 160)) * Math.max(0, Math.min(1, (TOUCH + 250 - t) / 250));
         if (mine) { g.self.style.transform = at(x, text ? beside(y, begins(), finish()) : y - 60, g.self.offsetWidth / 2 + 6); g.self.style.opacity = fade; }
         const points = joined(me.shape ? me.shape.map(p => place(p.x, p.y, p.z)).map(p => [x + (p[0] - x) * r, y + (p[1] - y) * r]) : ROUND.map(([a, b]) => [x + a * r, y + b * r]));
         g.sign.forEach((it, i) => set(it, { points, "stroke-width": i ? 4 : 9, opacity: fade }));
@@ -376,9 +377,9 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
       }
 
       // The answer: the line that did it lights up, a ring goes out from it, and the words say what it was.
-      const age = answer ? (now - answer.at) / YES : 1; if (age >= 1) answer = null; const glow = text && !words ? lit?.(s) : null; for (const it of g.shape) show(it, !!(answer ? answer.v.shape && !alone : glow)); show(g.burst, !!answer && !alone);
+      const age = answer ? (now - answer.at) / YES : 1; if (age >= 1) answer = null; const glow = text && !words ? lit?.(s) : null; for (const it of g.shape) show(it, !!(answer ? answer.v.shape : glow)); show(g.burst, !!answer && !alone);
       if (glow) { const points = joined(glow.map(p => place(p.x, p.y, p.z))); for (const it of g.shape) set(it, { points, opacity: calm ? .9 : .75 + .25 * Math.cos(now / 200) }); }
-      if (answer && !alone) {
+      if (answer) {
         const { v } = answer, [x, y] = place(v.x, v.y, v.z), fade = Math.min(1, (1 - age) * 3);
         set(g.burst, { cx: x, cy: y, r: calm ? 60 : 20 + (answer.big ? 210 : 90) * Math.sqrt(age), "stroke-width": Math.max(.1, (answer.big ? 12 : 6) * (1 - age)), "stroke-opacity": fade });
         const { shape } = v; if (shape) { const points = joined(shape.map(p => place(p.x, p.y, p.z))); for (const it of g.shape) set(it, { points, opacity: fade }); }
