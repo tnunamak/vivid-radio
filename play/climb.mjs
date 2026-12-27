@@ -39,7 +39,7 @@ for (const id of newer) {
   const [sheet, before] = sheetsOf(id), hands = told.hands[id], steps = stepsOf(id), FIRST = 3;
   const line = s => make("li", {}, make("span", { class: "end " + s.end }, STEP[s.end]), s.end === "waiting" ? make("span", { class: "yet" }, "Not live yet") : make("time", { datetime: s.at }, day(s.at)), make("strong", {}, s.what), ...[["before", "Viewers before: "], ["after", "Viewers after: "], ["why", ""]].filter(([k]) => s[k]).map(([k, lead]) => make("p", { class: "what" }, (s.before || k !== "after" ? lead : "Viewers: ") + s[k])));
   const list = some => make("ul", { class: "tries" }, ...some.map(line));
-  $("newer").append(make("section", { id, class: "game", "aria-labelledby": "h-" + id }, make("h2", { id: "h-" + id }, make("img", { src: "art/" + id + ".webp", alt: "" }), title(id)),
+  $("newer").append(make("section", { id, class: "game", "aria-labelledby": "h-" + id }, make("h2", { id: "h-" + id }, make("img", { loading: "lazy", src: "art/" + id + ".webp", alt: "" }), title(id)),
     make("p", {}, make("strong", {}, Math.round(total(sheet)) + " out of 100. "), "Marked " + day(sheet.at) + "."), make("p", {}, make("strong", {}, "What holds it down most: "), sheet.holds),
     make("h3", {}, "Clear at first sight?"), make("ul", { class: "gate" }, ...Object.entries(sheet.gate).map(([k, g]) => make("li", {}, make("b", {}, WHEN[k] + ": " + g.state), make("p", {}, (g.state === "not yet shown" ? "Both readers saw it: " : "") + g.why)))),
     make("h3", {}, "Does practice pay?"), make("div", { class: "key" }, make("span", {}, hands.of), make("span", {}, make("i", { class: "dot" }), "Clumsy hand"), make("span", {}, make("i", { class: "dot on" }), "Good hand")),
