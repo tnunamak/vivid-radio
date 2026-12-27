@@ -350,7 +350,8 @@ function depart(s, f, i, seen) {
   }
   if (f.curl) delete f.curl;
   if (owns(s) && !i) {
-    if (seen) f.second = true;
+    // A stroke made in the air lands and leaps in one moment, so what the last leap was ends here too.
+    if (seen) f.second = true; else delete f.second;
     if (f.lit) delete f.lit;
     f.ring = { a: wrap(f.a + Math.PI), tick: s.tick };
   }

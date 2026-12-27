@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { both, after, choices, closest, FEATS, lost, moment, moments, open, read, SEASON, ended, TIDES, witness } from "./career.mjs";
+import { both, after, careers, choices, closest, FEATS, lost, moment, moments, open, read, SEASON, ended, TIDES, witness } from "./career.mjs";
 import { TIDES as RULED } from "./ring.mjs";
 import { mercy, start, step } from "./rules.mjs";
 import { schools } from "./shoal.mjs";
+import { saved } from "../../kit/progress.mjs";
+import { shelfOf } from "../../kit/shelf.mjs";
 import { throws } from "./sight.mjs";
 
 // A quick hand that goes for either school and takes what a rival holds.
@@ -161,4 +163,26 @@ test("in the tide of the own wave only a throw that counts twice is a second spl
     w.tick(s, [{ kind: "scatter", who: 0, x: 30, y: 0 }]);
     assert.equal(w.read.own, own); assert.equal(w.read.last, own ? 0 : null);
   }
+});
+
+test("a page from before the nights, still open, takes none of them away, and its career is read whole", t => {
+  const shelf = shelfOf(new Map()), at = () => shelf(shelf.stamp()).get("progress:secondsplash"), { parent, self } = globalThis;
+  Object.assign(globalThis, { parent: { shelf }, self: globalThis }); t.after(() => { Object.assign(globalThis, { parent, self }); });
+  // It knows neither tides nor what is owned, and only the feats of its own time.
+  const known = FEATS.filter(f => f.tide === 1).map(f => f.id), before = it => ({ season: it.season ?? 1, beaten: it.beaten ?? 0, feats: (it.feats ?? []).filter(id => known.includes(id)), look: it.look ?? {} });
+  const old = saved("secondsplash", 1, before, (a, b) => a.season > b.season ? a : b), now = careers("secondsplash");
+  old.load(); old.save({ season: 2, beaten: 1, feats: ["row"], look: { coat: 1 } });
+  let c = now.load(); assert.deepEqual([c.season, c.beaten, c.feats, c.look.coat], [2, 1, ["row"], 1]);
+  for (let i = 0; i < 4; i++) c = now.save(after(now.latest(), { ...plain, level: 4, field: 5, last: i ? null : 0 }).career);
+  assert.ok(ended(c) && c.feats.includes("crest"));
+  old.save({ ...old.latest(), beaten: 3 }); old.load(); old.save(old.latest());
+  const kept = read(at()); assert.ok(ended(kept), "the nights are gone"); assert.ok(kept.feats.includes("crest"), "the goal is gone"); assert.deepEqual(kept.owned, c.owned);
+});
+
+test("a race counts for the tide it was swum in, whatever another page has won meanwhile", () => {
+  const night = read({ season: 2, beaten: 4, tides: 2, owned: { coat: 2, wake: 1 }, lost: { "2:4": 3 } }), day = { ...plain, behind: 1, level: 4, field: 5, last: 0, own: 2, both: 1, margin: 4 };
+  const by = after(night, { ...day, tide: 1 }); assert.ok(!ended(by.career), "a race by day won the last night"); assert.equal(by.news.beaten, null);
+  assert.deepEqual(by.news.feats, ["clear"]); assert.equal(lost(by.career, 4), 3);
+  const at = after(night, { ...day, tide: 2 }); assert.ok(ended(at.career)); assert.equal(lost(at.career, 4), 0); assert.ok(at.news.feats.includes("crest"));
+  const w = witness(), s = { tide: 2, tick: 9, score: [5, 0], players: [{ x: 0, y: 0 }, { x: 9, y: 9 }], level: 1, over: true, winner: 0 }; w.tick(s, []); assert.equal(w.read.tide, 2);
 });

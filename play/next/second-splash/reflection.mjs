@@ -1,12 +1,12 @@
 import * as T from "/vendor/three-160.module.js";
-import { coats } from "./coats.mjs";
+import { coats, night } from "./coats.mjs";
 
 // A dark fish on the far wall. The light and the beads turn gold along
 // a line through the school. They cannot predict another fish's jump.
 export function reflection() {
   const group = new T.Group();
   const uniforms = {
-    dye: { value: coats[0] }, time: { value: 0 }, through: { value: 0 }, caught: { value: 0 },
+    night, dye: { value: coats[0] }, time: { value: 0 }, through: { value: 0 }, caught: { value: 0 },
     guide: { value: -1 }, density: { value: 1 }, lift: { value: 0 },
   };
   const image = new T.Mesh(new T.PlaneGeometry(11, 8.4), new T.ShaderMaterial({
@@ -19,7 +19,7 @@ export function reflection() {
       }`,
     fragmentShader: `
       uniform vec3 dye;
-      uniform float time, through, lift, caught;
+      uniform float time, through, lift, caught, night;
       varying vec2 v;
       void main() {
         vec2 p = vec2(abs(v.x), v.y);
@@ -32,7 +32,7 @@ export function reflection() {
         float d = length(v) - .014 * sin(time * 6. + v.x * 8.);
         float ring = (1. - smoothstep(.0,.075,abs(d-.73))) * smoothstep(.18,.51,p.x);
         float shade = 1. - smoothstep(.0,.05,fish);
-        vec3 pearl = mix(vec3(.67,1.,1.),vec3(1.,.88,.32),through);
+        vec3 pearl = mix(mix(vec3(.67,1.,1.),vec3(1.,.96,.88),night),vec3(1.,.88,.32),through);
         vec3 c = mix(pearl,vec3(.007,.067,.118),shade);
         c = mix(c,pearl,1. - smoothstep(.02,.06,length(p - vec2(.099,-.27))));
         float a = 1. - smoothstep(.041,.15,fish);
@@ -72,11 +72,11 @@ export function reflection() {
         } else gl_PointSize = density * (3.8 + 2.3 * gleam + caught * 2.1);
       }`,
     fragmentShader: `
-      uniform float through;
+      uniform float through, night;
       varying float gleam;
       void main() {
         float r = length(gl_PointCoord - .5);
-        vec3 c = mix(vec3(.71,1.,1.),vec3(1.,.86,.22),through);
+        vec3 c = mix(mix(vec3(.71,1.,1.),vec3(1.,.96,.88),night),vec3(1.,.86,.22),through);
         c = mix(c, vec3(.02,.12,.19), smoothstep(.18,.38,r));
         gl_FragColor = vec4(c,(.62 + .38 * gleam) * (1. - smoothstep(.22,.49,r)));
       }`,
@@ -128,7 +128,7 @@ function ribbon({ time, through }) {
   shape.setAttribute("position", place);
   shape.setAttribute("along", along);
   shape.setIndex(Array.from({ length: (most - 1) * 6 }, (_, i) => 2 * Math.floor(i / 6) + [0, 1, 2, 2, 1, 3][i % 6]));
-  const uniforms = { time, through, cup: { value: 0 }, reach: { value: 1 } };
+  const uniforms = { night, time, through, cup: { value: 0 }, reach: { value: 1 } };
   const mesh = new T.Mesh(shape, new T.ShaderMaterial({
     uniforms, transparent: true, depthTest: false, depthWrite: false, side: T.DoubleSide,
     vertexShader: `
@@ -139,7 +139,7 @@ function ribbon({ time, through }) {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
       }`,
     fragmentShader: `
-      uniform float time, through, cup, reach;
+      uniform float time, through, cup, reach, night;
       varying vec2 v;
       void main() {
         float side = abs(v.y), d = v.x / reach;
@@ -148,7 +148,7 @@ function ribbon({ time, through }) {
         // Arrowheads run out along the band, the way the fish will go.
         float arrow = fract((v.x + side * 2.1) / 6.4 - time * 1.7);
         float head = smoothstep(.0, .09, arrow) * (1. - smoothstep(.34, .46, arrow));
-        vec3 dye = mix(vec3(.62, 1., 1.), vec3(1., .8, .16), through);
+        vec3 dye = mix(mix(vec3(.62, 1., 1.), vec3(1., .96, .88), night), vec3(1., .8, .16), through);
         float front = (1. - smoothstep(.0, 2.2, abs(d - cup) * reach)) * step(.001, cup);
         vec3 c = mix(dye, vec3(1.), max(front, full * (.72 - .5 * side)));
         float rim = smoothstep(.55, .8, side) * edge;

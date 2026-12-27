@@ -274,6 +274,11 @@ test("midnight also passes over an end card, a waiting start and the recording s
     // A start that waits is the new day's before anybody touches it.
     door.onclick(); finish(1, 2); page.again(); assert.equal(page.playing.day, 20270306);
     mock.timers.setTime(at(7, 0, 1)); page.frame(); assert.deepEqual([page.playing.day, page.playing.s.seed], [20270307, seedOf("2027-03-07")]);
+    // Who reads the whole season then goes on reading it over the new water.
+    const home = document.querySelector("#home"), coat = document.querySelector("#coat");
+    coat.onclick(); assert.ok(home.classList.contains("whole")); mock.timers.setTime(at(7, 23, 59)); page.frame();
+    mock.timers.setTime(at(8, 0, 1)); page.frame(); assert.equal(page.playing.day, 20270308); assert.ok(home.classList.contains("whole") && !home.hidden, "midnight closed the season");
+    coat.onclick(); mock.timers.setTime(at(7, 0, 1)); page.frame();
     // Midnight and the switch at once.
     mock.timers.setTime(at(8, 0, 1)); consent.turn(false); page.down(125);
     assert.deepEqual([page.playing.day, page.playing.s.seed], [20270308, seedOf("2027-03-08")]); page.up(125);

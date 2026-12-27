@@ -38,7 +38,8 @@ test("at night a wave flashes and is dim .4 s later, a rival's always below the 
     const own = ember(age, 1, 0, players), old = ember(age, 0, 0, players), theirs = ember(age, 0, 1, players);
     assert.ok(theirs < own && theirs <= old && old <= own, `at ${age} with ${players}: ${[own, old, theirs]}`);
     if (age) assert.ok(own <= ember(age - 1, 1, 0, players), "it lights up again");
-    if (age >= 48) assert.ok(own < .4 && theirs < .2, `still ${[own, theirs]} bright at ${age}`);
+    for (const follow of [1, 2]) assert.ok(age < 48 || ember(age, follow, 1, players) < ember(age, 0, 0, players) + .03, "a rival's wave outshines his own");
+    if (age >= 48) assert.ok(own < .45 && theirs < .2, `still ${[own, theirs]} bright at ${age}`);
   }
   assert.ok(ember(0, 1, 0, 3) > .8 && ember(300, 2, 0, 3) > ember(300, 1, 0, 3), "the wave he aims at does not show");
   const { set } = mood(); set(water(1)); assert.equal(night.value, 0); set(water(2)); assert.equal(night.value, 1); set(water(1));
@@ -80,4 +81,14 @@ test("who loses the same race of the second tide twice meets rested rivals, also
   assert.equal(finish(page, 1).mercy, 1); assert.equal(globalThis.secondSplash.record().mercy, 1);
   page = await come(); assert.equal(page.playing.s.mercy, 1, "the losses of the visit before are forgotten");
   assert.equal(finish(page, 0).mercy, undefined, "another race has its own losses");
+});
+
+test("at night White's water is pearl, by day it is what it was, and a wake that was won keeps its colour", async () => {
+  const { coats, dusk, PEARL, wake } = await import("./coats.mjs"), hex = c => c.getHexString(), [own] = coats, chosen = own.clone().set(1, .5, .2);
+  const plain = own.clone().set(.5, .9, 1), rivals = coats.slice(1).map(hex);
+  wake(plain, 0); dusk(0); assert.equal(hex(own), hex(plain));
+  dusk(1); assert.equal(hex(own), hex(PEARL)); assert.equal(coats[0], own, "the shaders hold another colour");
+  dusk(0); assert.equal(hex(own), hex(plain), "the night stays in the water");
+  wake(chosen, .8); dusk(1); assert.equal(hex(own), hex(chosen)); assert.deepEqual(coats.slice(1).map(hex), rivals);
+  wake(plain, 0); dusk(0);
 });

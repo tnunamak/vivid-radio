@@ -97,7 +97,7 @@ const hide = `
   varying float part;
   uniform sampler2D currents;
   uniform vec3 sun;
-  uniform float time;
+  uniform float time, glow;
   void main() {
     vec3 n = normalize(lightNormal), v = normalize(eye);
     if (dot(n,v) < 0.) n = -n;
@@ -126,33 +126,45 @@ const hide = `
     skin += vec3(.99,.95,.59) * pow(rim, 3.) * (.07 + .52 * key);
     if (part > 3.5) skin = vec3(.011,.027,.078);
     vec3 mist = vec3(.04,.54,.61);
-    gl_FragColor = vec4(mix(skin, mist, smoothstep(40.,190.,length(eye)) * .49),1.);
+    // Against the moon it is one dark shape.
+    gl_FragColor = vec4(mix(mix(skin, mist, smoothstep(40.,190.,length(eye)) * .49), vec3(.004,.016,.04), glow),1.);
   }`;
+
+const ease = (v, a, b) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
 
 export function whale(common) {
   const uniforms = { ...common, stroke: { value: 0 } };
   const mesh = new T.Mesh(skeleton(), new T.ShaderMaterial({
     uniforms, vertexShader: swimming, fragmentShader: hide, side: T.DoubleSide,
   }));
-  let side, x, y, z, velocity, pitch, beat;
+  let side, x, y, z, velocity, pitch, beat, length, moonlit, middle;
   return { mesh,
     reset(seed) {
       const rng = random(seed ^ 0x61a42e2d), sun = common.sun.value;
       side = rng.pick([-1, 1]); pitch = rng.in(-.19,.17);
       velocity = rng.in(10.7, 15.7); beat = rng.in(0, TAU);
-      const length = rng.in(109, 138);
+      // By night it is far away, so that the whole of it fits before the moon.
+      moonlit = common.glow.value > 0;
+      length = rng.in(109, 138) * (moonlit ? .3 : 1);
       mesh.scale.set(length * 1.38, length, length);
       z = rng.in(-61,-44);
       // Under the moon it comes a little later, so that the race begins with the moon alone.
-      x = sun.x / -sun.z * (29 - z) * side - rng.in(25,64) - 95 * common.glow.value;
-      y = sun.y / -sun.z * (29 - z) - rng.in(3,24);
+      middle = sun.x / -sun.z * (29 - z) * side;
+      x = middle - rng.in(25,64) - (moonlit ? 60 : 0);
+      y = sun.y / -sun.z * (29 - z) - (moonlit ? 1.5 : rng.in(3,24));
     },
-    draw(s, time) {
+    draw(s, time, camera) {
       const t = s.tick * STEP;
       const here = (t * velocity + x + 340) % 680 - 340;
       const stroke = uniforms.stroke.value = beat + time * 1.65;
-      mesh.position.set(here * side, y + Math.sin(stroke * .42) * 3 + here * pitch * .44,
-        z + 6 * Math.sin(.24 * t));
+      // It comes up out of the deep before the moon and goes down again behind
+      // it, so that no more and no less than a whole whale is ever on the light.
+      const off = here - middle, far = Math.abs(off), at = moonlit ? middle + Math.sign(off) * 18 * (1 - Math.exp(-far / 18)) : here;
+      if (moonlit) { const near = length * Math.max(.001, 1 - ease(far, 8, 42)); mesh.scale.set(near * 1.38, near, near); }
+      mesh.position.set(at * side, y + Math.sin(stroke * .42) * (moonlit ? .8 : 3) + (moonlit ? at - middle : here) * pitch * .44,
+        z + (moonlit ? 0 : 6 * Math.sin(.24 * t)));
+      // The moon goes along with whoever looks at it, and so does its whale.
+      if (moonlit) { mesh.position.x += camera.position.x; mesh.position.y += camera.position.y; }
       mesh.rotation.set(-.24 + .09 * Math.sin(stroke * .28), side < 0 ? Math.PI : 0,
         pitch + .06 * Math.cos(.53 * stroke), "YZX");
     },

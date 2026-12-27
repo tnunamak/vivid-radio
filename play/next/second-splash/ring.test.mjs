@@ -185,6 +185,28 @@ test("a throw that nobody saw coming does not count twice", () => {
   assert.ok(leaps > 200 && thrown > 20, `${leaps} leaps, ${thrown} thrown`);
 });
 
+test("a stroke made in the air that lands and leaps in one moment does not count twice again", () => {
+  let doubled = 0, atOnce = 0;
+  for (let i = 0; i < 40; i++) {
+    const s = start(900 + 11 * i, { level: 1 + i % 4, tide: 2 }), [f] = s.players, tap = down => ({ down, x: X, y: Y });
+    let was = false, press = 60, lift = 66, second = false;
+    while (!s.over && s.tick < 3000) {
+      step(s, s.tick === press ? tap(true) : s.tick === lift ? tap(false) : undefined);
+      const [leap] = own(s, "leap"), [land] = own(s, "land");
+      if (leap) {
+        if (second && land) atOnce++;
+        assert.equal(!!f.second, was, `seed ${s.seed} at ${s.tick}`);
+        second = was; press = lift = Infinity;
+        // After a second splash the next stroke ends just before the water.
+        if (second) { doubled++; const see = structuredClone(s); while (!see.over && !own(see, "land").length) step(see, undefined); press = see.tick - 12; lift = see.tick - 2; }
+      } else if (land) { press = s.tick + 1; lift = Infinity; }
+      if (f.wet && lift === Infinity && (ring(s)?.lit || s.tick - f.since > 380)) lift = s.tick + 8;
+      was = !!ring(s)?.lit;
+    }
+  }
+  assert.ok(doubled > 60 && atOnce > 30, `${doubled} counted twice, ${atOnce} of the next ones at once`);
+});
+
 test("a race of a later tide is refused, not played as this one", () => {
   assert.throws(() => start(5, { level: 2, tide: TIDES + 1 }), /no race with tide 3/);
   for (const odd of [null, 0, -4, NaN, "x"]) assert.throws(() => start(5, { level: 2, tide: odd }), RangeError);

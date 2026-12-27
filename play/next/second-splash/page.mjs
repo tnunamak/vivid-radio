@@ -2,7 +2,8 @@ import { STEP, tenth, clamp } from "../../kit/run.mjs";
 import { ladder } from "../../kit/shelf.mjs";
 import { colours, names } from "./coats.mjs";
 import { oceanSound } from "./sound.mjs";
-import { prepare, SECOND } from "./voices.mjs";
+import { prepare } from "./voices.mjs";
+import { flights } from "./flights.mjs";
 import { RIVALS, launch, learned, mercy, start, step } from "./rules.mjs";
 import { rest, shoal, WIN } from "./shoal.mjs";
 import { TIDES as RULED } from "./ring.mjs";
@@ -96,6 +97,8 @@ sign.onclick = () => {
 document.body.classList.toggle("framed", (globalThis.parent ?? globalThis) !== globalThis);
 let thumb = null; // Where the finger is on the glass.
 
+const flying = flights(find("#flights"), (who, j) => outputs[who]?.children[j], calm);
+
 function score(catches = []) {
   document.body.classList.toggle("crowd", s.players.length > 2);
   outputs.forEach((out, i) => {
@@ -103,32 +106,20 @@ function score(catches = []) {
     out.hidden = s.mode === "solo" || i >= s.players.length;
     if (out.hidden) return;
     if (i) out.style.color = colours[i];
-    // A catch on a throw of the own wave counts twice. Its marks light one after the other.
+    // A catch on a throw of the own wave counts twice.
     const first = caught?.second ? Math.max(out.querySelectorAll(".full").length, s.score[i] - 2) : s.score[i] - 1;
     out.replaceChildren(...Array.from({ length: WIN }, (_, j) => {
       const fin = document.createElement("i");
       if (j < s.score[i]) fin.className = "full";
       if (j >= s.score[i] && j < s.score[i] + held) fin.className = "loose";
-      if (caught && j >= first && j < s.score[i] && !tape) { fin.classList.add("caught"); fin.style.animationDelay = (j - first) * SECOND + "s"; }
       return fin;
     }));
-    if (caught && !calm && !tape && !out.hidden) {
-      const p = view.screen(caught);
-      for (let j = first; j < s.score[i]; j++) {
-        const fin = out.children[j], box = fin.getBoundingClientRect();
-        const x = p.x - box.left - box.width / 2, y = p.y - box.top - box.height / 2;
-        fin.animate([
-          { translate: x + "px " + y + "px", backgroundColor: "#ffb512", scale: 1.52, offset: 0 },
-          { translate: (x * .42 + (i ? 38 : -38)) + "px " + y * .41 + "px", backgroundColor: "#ffc63a", scale: 1.13, offset: .43 },
-          { translate: "0 0", scale: 1.65, offset: .76 },
-          { translate: "0 0", scale: 1 }
-        ], { duration: 510, easing: "ease-out", delay: (j - first) * SECOND * 1000, fill: "backwards" });
-      }
-    }
+    if (caught && !s.over) flying.send(i, view.screen(caught), first, s.score[i], s.tick, colours[i]);
     out.setAttribute("aria-label", names[i] + " " + s.score[i] + (held ? ", holding a catch" : ""));
   });
   end.hidden = !s.over;
   if (s.over) {
+    flying.reset();
     const other = s.winner === 0 ? Math.max(...s.score.slice(1)) : s.score[0];
     const best = s.winner || Math.max(1, s.score.indexOf(other, 1));
     find("#score").innerHTML = tally(s.score[0], s.score[best], colours[best]);
@@ -190,7 +181,12 @@ function verdict() {
 function dawn() {
   if (tape || !s.over && log.length || written === today()) return;
   written = today();
-  if (day && !s.over) return reset(following());
+  if (day && !s.over) {
+    // The new water comes in behind the open season.
+    const { open: reading } = close;
+    reset(following());
+    return reading && sheet(true);
+  }
   if (day) verdict();
   else if (onward) find("#who").innerHTML = target(timed(pages.load(today())));
   wardrobe(!coat.hidden);
@@ -264,7 +260,7 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
     if (upcoming === seed) upcoming ^= 1;
   }
   if (recording) taped ??= recording.log;
-  race.reset(); close.reset();
+  race.reset(); close.reset(); flying.reset();
   onward = false; document.body.classList.remove("onward");
   // A tape is swum in the plain coat, on whatever phone it is shown.
   view?.wear(recording ? {} : career.look);
@@ -464,6 +460,7 @@ function frame(now) {
   const time = s.tick * STEP + after + idle * Math.max(0, 1 - s.tick / 96);
   const waiting = !s.tick && !tape ? Math.max(0, (now - readyAt) / 1000) : 0;
   const aim = view.draw(s, time, after, waiting, calm ? 0 : debt / STEP, podium);
+  flying.draw(s.tick + (calm ? 0 : debt / STEP), canvas.clientWidth);
   if (podium?.news) sound.answer(s, true);
   showPress(waiting);
   // A line that has gone gold means a lift now would reach the school.
@@ -507,5 +504,6 @@ globalThis.secondSplash = view && {
     tape.ticks = ticks;
     while (!s.over && s.tick < ticks) tick();
     view.draw(s, s.tick * STEP);
+    flying.draw(s.tick, canvas.clientWidth);
   },
 };

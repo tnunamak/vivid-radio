@@ -81,7 +81,7 @@ export function witness() {
       r.behind = Math.max(r.behind, Math.max(...s.score.slice(1)) - s.score[0]);
       if (s.over) {
         const other = Math.max(...s.score.slice(1));
-        Object.assign(r, { fed: s.score.slice(1).filter(n => n > 0).length, over: true, won: s.winner === 0, margin: Math.abs(s.score[0] - other), seconds: s.tick * STEP, level: s.level, field: s.players.length - 1,
+        Object.assign(r, { tide: s.tide ?? 1, fed: s.score.slice(1).filter(n => n > 0).length, over: true, won: s.winner === 0, margin: Math.abs(s.score[0] - other), seconds: s.tick * STEP, level: s.level, field: s.players.length - 1,
           eaten: s.score[0], rival: names[s.winner || Math.max(1, s.score.indexOf(other, 1))] });
       }
     },
@@ -109,11 +109,11 @@ const own = (c, had) => Object.fromEntries(kinds.map(k => [k, Math.max(EARNED[k]
 const wear = looks(Object.fromEntries(kinds.map(k => [k, c => c.owned[k]])));
 // The goals of this tide first, then what is left of the earlier ones.
 const wish = feats(FEATS, 4), year = season(SEASON);
-const wishes = c => feats(FEATS.filter(f => f.tide <= tideOf(c)).sort((a, b) => (b.tide === tideOf(c)) - (a.tide === tideOf(c)) || a.tide - b.tide), 4);
+const wishes = (c, tide = tideOf(c)) => feats(FEATS.filter(f => f.tide <= tide).sort((a, b) => (b.tide === tide) - (a.tide === tide) || a.tide - b.tide), 4);
 
 // How often the same race was lost since it was last won, over all visits.
-const raceOf = (c, level) => tideOf(c) + ":" + level;
-export const lost = (c, level) => c.lost[raceOf(c, level)] ?? 0;
+const raceOf = (tide, level) => tide + ":" + level;
+export const lost = (c, level, tide = tideOf(c)) => c.lost[raceOf(tide, level)] ?? 0;
 const counts = it => Object.fromEntries(Object.entries(it ?? {}).filter(([, n]) => Number.isInteger(n) && n >= 0));
 
 // Somebody from before careers starts with the rivals their level says
@@ -134,7 +134,9 @@ export function both(mine, theirs) {
   const ahead = theirs.season > mine.season || theirs.season === mine.season && theirs.beaten > mine.beaten ? theirs : mine;
   return read({ ...mine, season: ahead.season, beaten: ahead.beaten, tides: RULED, owned: Object.fromEntries(kinds.map(k => [k, Math.max(mine.owned[k], theirs.owned[k])])), feats: [...mine.feats, ...theirs.feats], skills: [...mine.skills, ...theirs.skills], lost: { ...theirs.lost, ...mine.lost } });
 }
-export const careers = name => saved(name, 1, read, both);
+// Version 2 since there are nights. A page from before them reads such a career
+// and leaves it alone: it would write it back without the nights that were won.
+export const careers = name => saved(name, 2, read, both);
 export const open = (c, level) => wishes(c).open(c.feats, level);
 // The one worth showing after a race: just won, or else the closest.
 export function closest(open, r, won = []) {
@@ -148,9 +150,11 @@ export const choices = c => wear.count(c);
 export const change = c => ({ ...c, look: wear.next(c.look, c) });
 
 // What one finished race adds, and what is new in it. A new look is put
-// on at once.
+// on at once. The race counts for the tide it was swum in: another page may
+// have brought the career into the next one meanwhile.
 export function after(c, r) {
-  const won = wishes(c).won(c.feats, r.level, r), next = { ...c, feats: [...c.feats, ...won], lost: { ...c.lost, [raceOf(c, r.level)]: r.won ? 0 : lost(c, r.level) + 1 }, ...(r.won && !ended(c) && year.after(c, r.field)) };
+  const { tide = tideOf(c) } = r, won = wishes(c, tide).won(c.feats, r.level, r);
+  const next = { ...c, feats: [...c.feats, ...won], lost: { ...c.lost, [raceOf(tide, r.level)]: r.won ? 0 : lost(c, r.level, tide) + 1 }, ...(r.won && !ended(c) && tide === tideOf(c) && year.after(c, r.field)) };
   next.owned = own(next, c.owned);
   const gained = wear.gained(c, next);
   next.look = wear.newest(c.look, next, gained);

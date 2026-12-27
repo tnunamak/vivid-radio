@@ -349,7 +349,7 @@ export function flier(i, faint = null) {
       const over = struck ? (tick - splash.tick + 3) / 40 :
         hit && f.wet ? clamp((tick - hit.tick) * STEP / .325, 0, 1) : 0;
       const roll = over ? Math.sin(Math.PI * Math.pow(over, .67)) * (struck ? splash.side : hit.side) : 0;
-      const tuck = lit ? 0 : fold * (crowd ? (red ? .15 : .04) : (red ? .09 : .20));
+      const tuck = lit ? 0 : fold * (crowd ? (red ? .15 + .17 * night.value : .04) : (red ? .09 : .20));
       const scale = size * (1 + tension * .10 + slap * .1 + .06 * rush) * (lit ? 1.18 + .09 * pulse : 1 - tuck);
       // The wide-angle lens keeps both shores on a tall screen. Undo
       // its horizontal squeeze locally so a fish can flare both fins.

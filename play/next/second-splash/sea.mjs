@@ -178,7 +178,7 @@ const paint = TURN + POOL + BEACON + `
     }
     float free = smoothstep(1.2,10.7,distanceToFish);
     c *= .77 + .23 * free;
-    if (lagoon.w > 0.) c = pooled(c, p, pool, salt, warp, free);
+    if (lagoon.w > 0.) c = pooled(c, p, coats[0], pool, salt, warp, free);
     float strength = max(foam.x, foam.y) * (0.16 + 0.84 * free);
     float red = foam.y / max(.001, foam.x + foam.y);
     float rough = (salt.b - .5) * .30 + (pool.b - .5) * .23;
@@ -198,14 +198,17 @@ const paint = TURN + POOL + BEACON + `
     c = mix(c,flash,clamp(spill * (.52 + .48 * salt.a) + .37 * broken,0.,1.));
     c += flash * (.086 * jet + .42 * face * salt.r);
     if (glow > 0.) {
-      // At night a wave is living light in dark water: one torn, thin
-      // crest, sparks that stay behind it, and a shine that dies away.
+      // At night a wave is living light in dark water: one torn crest,
+      // sparks that stay behind it, and a shine that dies away. The own one
+      // is broad and has a warm rim. A rival's is a thread in his colour.
+      float mine = 1. - theirs;
       float x = flank / max(.02, max(foam.x,foam.y)) + .34 * (salt.g - .5) + .2 * (pool.b - .5);
-      float crest = strength * (1. - smoothstep(.0,.05 + .17 * strength * (1. - .4 * theirs),abs(x - .12)));
+      float crest = strength * (1. - smoothstep(.0,mix(.03 + .10 * strength,.10 + .26 * strength,mine),abs(x - .12)));
       float sparks = smoothstep(.42,.86,.62 * salt.r + .5 * pool.r + .2 * salt.a) * smoothstep(.02,.4,strength) * (1. - smoothstep(-.1,.5,x));
-      vec3 own = pigment * pigment;
+      vec3 own = mix(pigment * pigment, vec3(.56,.68,.92), mine);
       dark = dark * (1. - .5 * face) + own * (.30 * strength + .34 * face * smoothstep(-.9,.2,x));
-      dark += pigment * sparks * .85 + mix(pigment,vec3(1.),.5) * crest * (.62 + .75 * salt.r);
+      dark += pigment * sparks * mix(.3,.85,mine) + mix(pigment,vec3(1.),.5 * mine) * crest * (.62 + .75 * salt.r) * mix(.62,1.2,mine);
+      dark += vec3(1.,.74,.52) * mine * strength * (1. - smoothstep(.03,.17,abs(x + .24))) * (.42 + .6 * salt.r);
       c = mix(c,dark,glow);
     }
     c = rested(c, p, pool, salt, warp, free);
@@ -220,12 +223,12 @@ const paint = TURN + POOL + BEACON + `
         float loop = 1. - smoothstep(.03,.44,abs(d0 - r));
         float fan = 1. - smoothstep(.2,2.6,abs(d0 - r + .74));
         float shiver = sin(3.14159 * min(1.,t * 1.67 + .18));
-        c += vec3(.38,.95,1.) * (.43 * loop + .19 * fan) * shiver;
+        c += mix(vec3(.38,.95,1.),coats[0],glow) * (.43 * loop + .19 * fan) * shiver;
       } else if (d < 10.) {
         float r = d + .73 * warp.y;
         float rim = 1. - smoothstep(.06,.73,abs(r - 1.7 - 3.4 * cup.z - .91 * cup.w));
         float halo = 1. - smoothstep(1.,6.,d);
-        vec3 pearl = i == 0 ? vec3(.65,.98,1.) : coats[i];
+        vec3 pearl = i == 0 ? mix(vec3(.65,.98,1.),coats[0],glow) : coats[i];
         c *= 1. - .36 * halo;
         c += pearl * (rim * (.17 + .58 * cup.z + .32 * salt.r) + .44 * cup.w * halo);
       }
@@ -294,6 +297,8 @@ export function ocean() {
       banks.reset(s, coming);
       shoal.reset(s);
       turn = s.seed; passer?.reset(turn);
+      // Only one thing swims in front of the moon, and it is seen whole.
+      shoal.mesh.visible = !own.glow;
       rests.reset();
     },
     // The tide is over. seconds: since the end of the race.
@@ -308,7 +313,7 @@ export function ocean() {
       lit.draw();
       common.time.value = time;
       rests.draw(s.tick);
-      giant.draw(s, time);
+      giant.draw(s, time, camera);
       banks.draw(s);
       shoal.draw(s);
       for (let i = 0; i < cups.length; i++) {
@@ -322,7 +327,8 @@ export function ocean() {
         } else centre.set(-200, -200, 1);
         if (f?.wet) {
           const pulse = !i && !s.tick ? -1 - (.12 + waiting / 2.76) % 1 : f.kick / 36;
-          cups[i].set(Math.sin(f.a), -Math.cos(f.a), f.pressure, pulse);
+          // His own wave lifts the water under him as soon as it would throw him.
+          cups[i].set(Math.sin(f.a), -Math.cos(f.a), i ? f.pressure : Math.max(f.pressure, .85 * lit.lift), pulse);
         }
         else cups[i].set(0,0,0,0);
       }
