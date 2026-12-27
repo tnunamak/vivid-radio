@@ -294,9 +294,9 @@ test("while a game runs there is one sign over it, and the line about recording 
   // What only one game has stands behind the sign too, and one touch does it, also in the middle of a match.
   const wide = () => page.evaluate(() => { const [on, off] = ["#on", "#off"].map(q => { const { x, width } = document.querySelector(q).getBoundingClientRect(); return x + width / 2; }); return Math.abs(on - off); });
   await page.goto(url + "?game=unfell"); await ready(); await page.touchscreen.tap(195, 300); await page.waitForTimeout(400); await page.tap("#mark"); assert.ok(await wide() < 1, "the switch stands beside the middle");
-  assert.deepEqual(await page.locator("#sheet .more").allTextContents(), ["New game for two", "Share this fall"]); await page.locator("#sheet .more").first().tap();
+  assert.deepEqual(await page.locator("#sheet .more").allTextContents(), ["Show me the move", "New game for two", "Share this fall"]); await page.locator("#sheet .more").nth(1).tap();
   assert.ok(await page.evaluate(() => document.querySelector("iframe").contentWindow.playing.s.pair)); assert.deepEqual(await over(), ["mark"]);
-  await page.tap("#mark"); assert.equal(await page.locator("#sheet .more").first().textContent(), "New game against Violet"); await page.tap("#on");
+  await page.tap("#mark"); assert.equal(await page.locator("#sheet .more").nth(1).textContent(), "New game against Violet"); await page.tap("#on");
   for (const id of ["whiptail", "onepearl"]) for (const [says, mode] of [["Empty pool", "solo"], ["Face rival", "rival"]]) {
     if (mode === "solo") { await page.goto(url + "?game=" + id); await ready(); } await page.tap("#mark"); assert.deepEqual(await page.locator("#sheet .more").allTextContents(), [says], id);
     await page.locator("#sheet .more").tap(); assert.equal(await page.evaluate(() => document.querySelector("iframe").contentWindow.playing.s.mode), mode, id);
