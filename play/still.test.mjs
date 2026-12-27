@@ -66,6 +66,8 @@ test("every game truly stops, goes on without a jump, and its recording stays th
     // Nobody held it: it stands for half a second and then goes on alone.
     const [soon, late] = await page.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); still.stop(); still.go(500); await wait(250); const soon = still.stopped; await wait(600); return [soon, still.stopped]; }); assert.deepEqual([soon, late], [true, false]);
     await page.evaluate(() => { const { s } = globalThis.playing; globalThis.old = s; s.winner = 1; s.over = true; if (s.phase) s.phase = "over"; }); await page.waitForTimeout(2200);
+    // An end is over when it was seen, and a slow machine shows few pictures in that time.
+    await page.evaluate(async () => { for (let i = 0; i < 12; i++) await new Promise(requestAnimationFrame); });
     await page.touchscreen.tap(195, 420); await page.waitForTimeout(100); assert.ok(await page.evaluate(() => globalThis.playing.s !== globalThis.old), "one touch did not begin the next match"); await page.close();
   });
   await t.test("the check notices a game that only looks stopped", async () => {

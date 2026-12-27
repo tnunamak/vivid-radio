@@ -61,6 +61,8 @@ export function plumes() {
   mesh.renderOrder = 31;
   function tick(s) {
     for (const e of s.events) {
+      // It has shaken the gold out of a mouth: that is seen from anywhere.
+      if (e.kind === "spill" && e.meal && hits[e.who]) hits[e.who].gold = true;
       if (e.kind === "wash" || e.kind === "bump") {
         const f = s.players[e.who];
         hits[e.who] = { ...e, tick: s.tick, a: f.a, radius: Math.hypot(f.x, f.y) };
@@ -80,9 +82,9 @@ export function plumes() {
     for (const h of hits) {
       if (!h) continue;
       const t = (s.tick - h.tick)*STEP + after;
-      if (t > .51 || h.who && h.from) continue;
+      if (t > .51 || h.who && h.from && !h.gold) continue;
       shore.setXYZW(n, h.a, h.radius, h.side, t);
-      dyes.setXYZW(n++, h.from, h.who, h.from && h.who ? .55 : 1, +(h.kind === "wash"));
+      dyes.setXYZW(n++, h.from, h.who, h.gold ? 1.6 : h.from && h.who ? .55 : 1, +(h.kind === "wash"));
     }
     mesh.visible = n > 0;
     geometry.instanceCount = n;
