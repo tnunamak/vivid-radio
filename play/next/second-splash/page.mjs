@@ -171,7 +171,12 @@ function verdict() {
 function dawn() {
   if (tape || !s.over && log.length || written === today()) return;
   written = today();
-  if (day && !s.over) return reset(following());
+  if (day && !s.over) {
+    // The new water comes in behind the open season.
+    const { open: reading } = close;
+    reset(following());
+    return reading && sheet(true);
+  }
   if (day) verdict();
   else if (onward) find("#who").innerHTML = target(timed(pages.load(today())));
   wardrobe(!coat.hidden);
