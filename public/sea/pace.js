@@ -1,33 +1,40 @@
 // A faster scene can look like a faster size. Put the old size back for a second reading
 // and require the trial to beat both neighbours. The page only saves a confirmed result.
+// A card that waits for the screen reports a whole refresh however little it had to do, so
+// a size may also win by the share of pictures that came late.
 function fitPicture({scale, steady, comparedMs, least, soft, smooth, slow, rest}) {
-  let trial = null, idle = 0, misses = 0, cool = 0, strained = 0
+  const softest = soft
+  let trial = null, idle = 0, misses = 0, cool = 0, strained = 0, held = 0
   const change = to => { if (to === scale) return ""; scale = to; return "size" }
   const smaller = () => Math.max(least, scale * .6)
   return {
     get scale() { return scale }, get steady() { return steady }, get comparedMs() { return scale < 1 ? comparedMs : 0 }, get trying() { return !!trial },
     cancel() { cool = strained = 0; if (!trial) return false; const original = trial.original; trial = null; return !!change(original) },
-    judge(card, late, passed) {
+    judge(card, share, passed) {
+      const late = share > 0
+      // What a smaller size failed to gain in one scene it may gain in the next.
+      if (held > 0 && (held -= passed) <= 0) soft = softest
       if (trial) {
         if (!trial.sample) {
           // Still badly overloaded? Try a deeper cut now, then compare that with the original.
           if (!steady && scale < trial.original && card > slow && late && scale > least) return change(smaller())
-          trial.sample = card; trial.size = scale
+          trial.sample = card; trial.missed = share; trial.size = scale
           return change(trial.original)
         }
-        const {before, sample, size} = trial; trial = null
-        const down = size < scale, best = Math.min(before, card)
+        const {before, beforeShare, sample, missed, size} = trial; trial = null
+        const down = size < scale, best = Math.min(before, card), fewest = Math.min(beforeShare, share)
+        const punctual = sample <= best && missed <= fewest * .6 && fewest - missed >= .1
         // An older page may have saved an untested size. Compare it once
         // with full detail, requiring the same saving as a new reduction.
         const up = comparedMs ? best * 1.03 : best / .92
-        if (down ? sample < best * .92 : sample <= Math.max(smooth, up)) {
+        if (down ? sample < best * .92 || punctual : sample <= Math.max(smooth, up) && missed <= fewest + .1) {
           comparedMs = down && (scale === 1 || comparedMs) ? sample : 0
           steady = false; misses = 0; idle = rest
           return change(size)
         }
         // A smaller picture that once proved its worth can be at the limit of what
         // helps. A failed attempt to go further says nothing about the original gain.
-        if (down && scale < 1) soft = scale
+        if (down && scale < 1) { soft = scale; held = 60000 }
         if (down && scale === 1 && (steady || ++misses >= 2)) { steady = true; idle = 60000; return "" }
         if (!down) comparedMs = best
         idle = down ? rest : 60000
@@ -50,7 +57,7 @@ function fitPicture({scale, steady, comparedMs, least, soft, smooth, slow, rest}
       else if (scale < 1 && (cool >= 10000 || !comparedMs && scale <= soft)) to = 1
       else if (late && card > smooth && scale > soft) to = Math.max(soft, scale * Math.min(.625, smooth / card))
       if (to === scale) return ""
-      cool = 0; trial = {original: scale, before: card}
+      cool = 0; trial = {original: scale, before: card, beforeShare: share}
       return change(to)
     },
   }
@@ -71,7 +78,7 @@ export function createPace({phone = false, scale = 1, steady = false, comparedMs
   const uploadBytes = 300000
   let uploadRoom = uploadBytes, uploaded = 0
   const fit = fitPicture({scale, steady, comparedMs, least, soft, smooth, slow, rest})
-  let wait = settle, time = 0, drawing = 0, count = 0, samples = 0, mean = 0, bad = 0, last = 0
+  let wait = settle, time = 0, count = 0, cards = [], mean = 0, bad = 0, last = 0
   return {
     // A picture owes the viewer fresh shadows. Scenery joins in bounded amounts, and the far learns how much
     // fits beside both. Keep these in their own units: a byte of mesh and a strip of rays have no fixed exchange rate.
@@ -103,17 +110,18 @@ export function createPace({phone = false, scale = 1, steady = false, comparedMs
       else strips = Math.min(most, strips + (strips < good ? .2 : .02 * strips + .01))
       if (loading) return "" // warm-up and its pauses say nothing about the size to keep
       if (wait > 0) { wait -= Math.max(ms, 1); return "" }
-      time += ms; count++; if (missed) late++; if (cardMs !== null && Number.isFinite(cardMs) && cardMs > 0) { drawing += cardMs; samples++ }
+      time += ms; count++; if (missed) late++; if (cardMs !== null && Number.isFinite(cardMs) && cardMs > 0) cards.push(cardMs)
       if (time < window) return ""
-      const onTime = !late, measured = samples > 0, card = measured ? last = drawing / samples : last, passed = time; mean = time / count; bad = mean > hopeless ? bad + 1 : 0; time = drawing = count = samples = late = 0
+      // The middle one: a freeze while a program is built says nothing about the size.
+      const share = late / count, measured = cards.length > 0, card = measured ? last = cards.sort((a, b) => a - b)[cards.length >> 1] : last, passed = time; mean = time / count; bad = mean > hopeless ? bad + 1 : 0; time = count = late = cards.length = 0
       if (bad > (card > slow ? 5 : 2)) return "hopeless"
       if (!measured) return fit.cancel() ? "size" : ""
-      const action = fit.judge(card, !onTime, passed)
+      const action = fit.judge(card, share, passed)
       if (action) wait = 500 // let old-size fences clear
       return action
     },
     get scale() { return fit.scale }, get trying() { return fit.trying }, get steady() { return fit.steady }, get comparedMs() { return fit.comparedMs }, get mean() { return mean }, get card() { return last },
-    rest() { time = drawing = count = samples = late = 0; wait = settle; return fit.cancel() }, // the page was hidden: what was measured says nothing
+    rest() { time = count = late = cards.length = 0; wait = settle; return fit.cancel() }, // the page was hidden: what was measured says nothing
   }
 }
 

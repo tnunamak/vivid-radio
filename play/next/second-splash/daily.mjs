@@ -1,7 +1,7 @@
 import { LAGOONS } from "./days.mjs";
 import { saved, whole as count } from "../../kit/progress.mjs";
 import { clamp, STEP } from "../../kit/run.mjs";
-import { start, step } from "./rules.mjs";
+import { NEWEST, start, step } from "./rules.mjs";
 import { schools } from "./shoal.mjs";
 
 // Today's water: one lagoon a day, the same gold and the same two rivals for
@@ -28,10 +28,11 @@ export const better = (a, b) => !b || worth(a) > worth(b);
 // writing first. So a clock that is set back, or was wrong for a while,
 // neither takes a best away nor puts it on another day. A race knows its
 // lagoon: when a later version has another one for that day, it is gone.
+// One swum by newer rules than these cannot swim along either.
 const DAYS = 3;
 function whole(it) {
   const row = q => Array.isArray(q) && q.length === 4 && Number.isInteger(q[0]) && "dmuc".includes(q[1]) && Number.isFinite(q[2]) && Number.isFinite(q[3]);
-  return typeof it?.day === "string" && Number.isInteger(it.seed) && it.seed === seedOf(it.day) && count(it.ticks, 1, 120 * 1200) && count(it.league, 1, 9999) && count(it.score, 0, 9) != null && Array.isArray(it.log) && it.log.every(row);
+  return typeof it?.day === "string" && Number.isInteger(it.seed) && it.seed === seedOf(it.day) && count(it.ticks, 1, 120 * 1200) && count(it.league, 1, NEWEST) && count(it.score, 0, 9) != null && Array.isArray(it.log) && it.log.every(row);
 }
 const read = it => ({ races: (Array.isArray(it?.races) ? it.races : []).filter(whole).slice(0, DAYS)
   .map(({ day, seed, league, ticks, score, won, log }) => ({ day, seed, league, ticks, score, won: won === true, log })) });

@@ -3,6 +3,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { random, STEP, TAU } from "../../kit/run.mjs";
 import { R, point, water, wrap } from "./water.mjs";
+import { ASIDE, owns } from "./ring.mjs";
 
 export const WIN = 5, REACH = 4.65, SPLASH_TICKS = 52, SWALLOW = 68;
 const FRY_SPEED = 78, HURRY = 60;
@@ -24,14 +25,23 @@ export function rest(s) {
 }
 // While the first player only watches, Red plays with the water. A lead of
 // one is enough for him then, and he lets the gold go by.
-export const idles = (s, ticks) => waits(s) && alone(s) && s.score[1] > s.score[0] && rest(s) >= ticks;
+// In the second tide he does so too for somebody who has not leapt yet.
+const looks = s => owns(s) && !s.players[0].launches && !s.players[0].hand ? s.tick - (s.touched ?? 0) : rest(s);
+export const idles = (s, ticks) => waits(s) && alone(s) && s.score[1] > s.score[0] && looks(s) >= ticks;
+// There a rival who has eaten lies full on the shore. He has to leap before he
+// can eat again, so nobody wins by lying where the gold comes.
+export const sated = (s, f, i) => i > 0 && owns(s) && f.wet && f.ate === f.launches;
 export const meals = s => s.meals ?? (s.meal ? [s.meal] : []);
 
 function school(s, previous, n) {
   const dice = random(s.seed ^ Math.imul(n + 1, 0x3e742f8b));
   let side = dice.pick([-1, 1]);
   // Mix in short chases along one beach, always followed by a crossing.
-  const bay = breaks(s) && n > 1 && !previous.bay && (n === 2 || dice() < .67);
+  // Against two rivals in the second tide every other school lies across from
+  // the last, see across(). The rest stay as they were, or a wide shot would
+  // hardly ever hit.
+  const lesson = s.tide === 2 && s.level === 2 && n % 2 === 1;
+  const bay = breaks(s) && !lesson && n > 1 && !previous.bay && (n === 2 || dice() < .67);
   const span = bay ? dice.in(.65, 1.17) : n === 1 ? both(s) ? dice.in(.5, .75) : Math.PI - dice.in(.45, .8)
     : dice() < .48 ? Math.PI - dice.in(.08, .74) : dice.in(1.12, 2.28);
   // Before a race both lie across the ring, and the second one where no
@@ -40,7 +50,7 @@ function school(s, previous, n) {
     const room = way => Math.min(...s.players.map(f => Math.abs(wrap(previous.a + way * span - f.a))));
     if (room(-side) > room(side)) side = -side;
   }
-  const a = previous ? wrap(previous.a + side * span) : Math.PI;
+  const a = previous ? wrap(previous.a + side * (lesson ? Math.PI - dice.in(...ASIDE) / R : span)) : Math.PI;
   return {
     n, a, phase: dice() * TAU, rate: dice.in(.54, 1.21),
     drift: bay ? dice.in(.068, .12) : n ? dice.in(.10, .24) : .043,
@@ -93,7 +103,8 @@ export function until(s, goal) {
 }
 
 // For the picture: where on the shore each school on its way will come to
-// rest, and the ticks when it set out and when it can be eaten there.
+// rest, and the ticks when it set out and when it can be eaten there. Gold
+// that comes to help follows White, so ask again for every picture.
 export function pools(s) {
   return schools(s).flatMap((goal, i) => {
     if (!((migration(s, goal)?.part ?? 1) < 1)) return [];
@@ -131,10 +142,20 @@ export function crossing(body, before, after) {
   return at <= 1 ? at : Infinity;
 }
 
+// On a throw of his own wave a catch counts twice, as far as there is room.
+export const worth = (s, who, second) => Math.min(second ? 2 : 1, WIN - s.score[who]);
+const twice = (s, who) => who !== null && s.players[who].second && { second: true };
+// The events say `second` only for a catch that brings two points.
+const brings = (s, who) => {
+  const held = meals(s).filter(m => m.who === who).reduce((sum, m) => sum + (m.second ? 2 : 1), 0);
+  return who !== null && s.players[who].second && WIN - s.score[who] - held > 1 && { second: true };
+};
+
 function bite(s, who, at) {
-  s.events.push({ kind: "scatter", who, ...at });
+  const { second, ...where } = at, points = who === null ? 0 : worth(s, who, second);
+  s.events.push({ kind: "scatter", who, ...where, ...(points > 1 && { second }) });
   if (who === null) return;
-  s.score[who]++;
+  s.score[who] += points;
   if (s.score[who] === WIN && s.mode !== "solo") {
     s.winner = who; s.over = true;
   }
@@ -157,7 +178,7 @@ function spill(s, who, at, wave) {
 // face of a cupped stroke can shake it loose. Bank into that same side
 // of the ring and it comes back to the fish that made the splash.
 function swallow(s, meal) {
-  const { who, tick, n } = meal, f = s.players[who];
+  const { who, tick, n, second } = meal, f = s.players[who];
   const done = () => { if (s.meals) s.meals = s.meals.filter(m => m !== meal); else delete s.meal; };
   const at = { n, x: f.x, y: f.y, a: f.a };
   const roll = f.sweep;
@@ -169,9 +190,11 @@ function swallow(s, meal) {
     if (wave.side * roll.side > .08) bite(s, roll.from, { ...at, stolen: true });
   } else if (s.tick - tick >= SWALLOW) {
     done();
-    bite(s, who, at);
+    bite(s, who, { ...at, ...(second && { second }) });
   }
 }
+
+const eats = (s, who) => { if (who && owns(s)) s.players[who].ate = s.players[who].launches; };
 
 // The fish that gets this school on this tick, and how early in it.
 function claim(s, before, after) {
@@ -179,8 +202,9 @@ function claim(s, before, after) {
   // A tie stays a tie unless somebody else has a strictly better claim.
   let first = Infinity, nearest = Infinity, who = null;
   for (let i = 0; i < s.players.length; i++) {
-    if (i ? idles(s, 240) || after.front : rest(s) >= FOLD) continue;
-    const f = s.players[i], part = crossing(f, before, after);
+    const f = s.players[i];
+    if (i ? idles(s, 240) || after.front || sated(s, f, i) : rest(s) >= FOLD) continue;
+    const part = crossing(f, before, after);
     // A sideways fish has its fins, not its nose, in the school.
     // Report a real missed bite only when the two paths intersect.
     if (f.sweep && part !== Infinity) {
@@ -213,10 +237,11 @@ export function scatter(s, before) {
   }
   const { first, who } = claim(s, before[0], after);
   if (first === Infinity) return;
+  eats(s, who);
   if (breaks(s) && after.n && who !== null) {
-    s.meal = { who, tick: s.tick, n: after.n };
-    s.events.push({ kind: "take", who, ...after });
-  } else bite(s, who, after);
+    s.events.push({ kind: "take", who, ...after, ...brings(s, who) });
+    s.meal = { who, tick: s.tick, n: after.n, ...twice(s, who) };
+  } else bite(s, who, { ...after, ...twice(s, who) });
   if (!s.over) swimOn(s, after);
 }
 
@@ -233,17 +258,18 @@ function feed(s, before) {
     if (first !== Infinity) bites.push({ first, who, after });
   }
   for (const { who, after } of bites.sort((a, b) => a.first - b.first)) {
+    eats(s, who);
     if (who === null) bite(s, null, after);
     else {
-      s.meals = [...s.meals, { who, tick: s.tick, n: after.n }];
-      s.events.push({ kind: "take", who, ...after });
+      s.events.push({ kind: "take", who, ...after, ...brings(s, who) });
+      s.meals = [...s.meals, { who, tick: s.tick, n: after.n, ...twice(s, who) }];
     }
     swimOn(s, after);
   }
 }
 
 // Where a fish is on the shore, or will be if it flies straight on.
-function ashore(f) {
+export function ashore(f) {
   if (f.wet) return f.a;
   const along = f.x * f.vx + f.y * f.vy, v = f.vx * f.vx + f.vy * f.vy;
   const t = (Math.sqrt(Math.max(0, along * along - v * (f.x * f.x + f.y * f.y - R * R))) - along) / v;
@@ -264,14 +290,15 @@ function passes(f, g) {
 // comes to where he will land. Red lets it go by, but only for PATIENCE leaps.
 // Then it swims home, so that every race ends. s.eased is the tick it first came.
 const MISSES = 3, LONG = 2400, PATIENCE = 5, HASTE = 12, FRONT = [12, 7];
+const helps = s => s.league === 16;
 // Only a stroke at gold that lies there from the leap to the landing is a miss.
 // Gold on its way, or eaten by Red, says nothing about the aim, and a tap
 // says go, not where.
 export function aims(s, { hand }) {
-  if (s.league === 16 && s.grounds) s.aimed = s.gather || !hand || Math.hypot(hand.dx, hand.dy) < .25 ? null : s.grounds[0].n;
+  if (helps(s) && s.grounds) s.aimed = s.gather || !hand || Math.hypot(hand.dx, hand.dy) < .25 ? null : s.grounds[0].n;
 }
 export function help(s) {
-  if (s.league !== 16 || s.over) return;
+  if (!helps(s) || s.over) return;
   const [f] = s.players, [gold, next] = s.grounds, mine = kind => s.events.some(e => e.kind === kind && e.who === 0);
   if (mine("scatter")) { s.tries = 0; s.fed = s.tick; }
   if (mine("land")) {
@@ -302,6 +329,21 @@ export function help(s) {
   s.events.push({ kind: "help", who: 0, ...shoal(s) });
 }
 
+// The second tide teaches with the place of the gold. Who leaps nearly across
+// lands where his own wave closes, and it throws him back. So the next school
+// lies across from `from`, a little to one side. Which one, he has to see.
+// Where a rival lies or is about to land he has no use for it, so there it
+// goes to the other side, or somewhere halfway round. Five rivals leave at
+// least one of TRIES places free.
+const ROOM = 14, TRIES = 12;
+function across(s, next, from) {
+  const dice = random(s.seed ^ Math.imul(next.n + 1, 0x1e742f8b)), a = from + Math.PI;
+  const side = dice.pick([-1, 1]), by = dice.in(...ASIDE) / R, far = dice.in(1.12, 2.02);
+  const taken = s.players.slice(1).map(ashore), others = Array.from({ length: TRIES }, (_, i) => far + i * TAU / TRIES);
+  const off = [by, -by, far, -far, ...others].find(off => taken.every(f => R * Math.abs(wrap(a + side * off - f)) >= ROOM));
+  return { ...next, drift: .05, a: wrap(a + side * off) };
+}
+
 // A committed Red may scatter the school before the player's shadow
 // arrives. Its forecast must move the fry over exactly the same distance.
 export function swimOn(s, after) {
@@ -309,12 +351,14 @@ export function swimOn(s, after) {
     // The other school stays where it is. What is left of this one
     // swims to a new place, seen from the start, and is food once there.
     const rest = s.grounds.find(g => g.n !== after.n);
-    const next = school(s, rest, Math.max(rest.n, after.n) + 1);
+    let next = school(s, rest, Math.max(rest.n, after.n) + 1);
+    // By turns across from who ate the last one and from White himself.
+    if (owns(s)) next = across(s, next, next.n % 2 ? after.a : ashore(s.players[0]));
     next.run = { a: after.a, tick: s.tick, side: Math.sign(wrap(next.a - after.a)) || 1, loose: true };
     s.grounds = [rest, next];
     return;
   }
-  const next = s.grounds[1];
+  const next = owns(s) && alone(s) ? across(s, s.grounds[1], ashore(s.players[0])) : s.grounds[1];
   s.grounds = [next, school(s, next, next.n + 1)];
   s.gather = { a: after.a, tick: s.tick, side: Math.sign(wrap(shoal(s).a - after.a)) };
   if (breaks(s) && after.n) s.gather.loose = true;

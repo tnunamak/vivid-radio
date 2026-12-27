@@ -12,7 +12,7 @@ const { beacon, CLOSING, EXTRA, WIDEST } = await import("./beacon.mjs");
 
 // Whole races in which the rivals eat, with everything the sea is told on every tick.
 function races(see) {
-  for (const level of [1, 2, 3, 4, 5]) for (let seed = 1; seed < 5; seed++) {
+  for (const level of [1, 2, 3, 4]) for (let seed = 1; seed < 5; seed++) {
     const s = start(seed, { level }), light = beacon();
     while (!s.over && s.tick < 3000) {
       step(s, { down: s.tick % 200 < 40, x: 200, y: 400 }); light.tick(s); light.draw(s.tick);

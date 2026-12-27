@@ -22,7 +22,12 @@ export function path(s, at) {
   return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: 300 }, { x: x + way, y, down: true, ms: 450 }, { x: x + way, y, down: true, ms: 700 }, { x: x + way, y, down: false, ms: 0 }];
 }
 
+// The race goes on as the lesson did, for as long as red is ahead, until the player was through once.
+export const onward = { times: 1, say: s => s.over || s.rings[1].h <= s.rings[0].h ? "" : say(), did: s => s.events.some(e => e.kind === "through" && !e.who) };
+
 export const you = s => ({ x: s.rings[0].x, y: s.rings[0].h, get shape() { return hoop(s.rings[0]); } });
+
+export const rival = s => ({ x: s.rings[1].x, y: s.rings[1].h, get shape() { return hoop(s.rings[1]); } });
 
 const hoop = r => Array.from({ length: 33 }, (_, i) => { const q = i / 32 * TAU; return { x: r.x + r.r * Math.cos(r.a) * Math.cos(q), y: r.h - r.r * Math.sin(r.a) * Math.cos(q), z: r.r * Math.sin(q) }; });
 

@@ -2,17 +2,18 @@ import { STEP, tenth, clamp } from "../../kit/run.mjs";
 import { ladder } from "../../kit/shelf.mjs";
 import { colours, names } from "./coats.mjs";
 import { oceanSound } from "./sound.mjs";
-import { prepare } from "./voices.mjs";
-import { RIVALS, launch, learned, start, step } from "./rules.mjs";
-import { meals, rest, shoal, WIN } from "./shoal.mjs";
+import { prepare, SECOND } from "./voices.mjs";
+import { RIVALS, launch, learned, mercy, start, step } from "./rules.mjs";
+import { rest, shoal, WIN } from "./shoal.mjs";
+import { TIDES as RULED } from "./ring.mjs";
 import { createView } from "./view.mjs";
 import { onPicture, onWater } from "./lens.mjs";
 import { clearance, CLEAR, PULL } from "./hint.mjs";
 import { firstPress, tempo } from "./pace.mjs";
 import { createHand } from "../../kit/hand.mjs";
 import { teacher } from "./teacher.mjs";
-import { after as settle, careers, change, choices, closest, moment, open, witness } from "./career.mjs";
-import { banner, button, door, feat, feats, follow, gifts, next, season, target } from "./card.mjs";
+import { after as settle, tideOf, ended, careers, change, choices, closest, lost, moment, open, witness } from "./career.mjs";
+import { again, banner, button, carried, door, ENDED, feat, feats, follow, gifts, next, season, target } from "./card.mjs";
 import { clock, diary, FIELD, plain, said as compared, seedOf, shade, today } from "./daily.mjs";
 import { tally } from "./letters.mjs";
 import { closing } from "./closing.mjs";
@@ -57,12 +58,14 @@ let opening = true, taped = null;
 // What has been won between races. A set level is practice and keeps none.
 const kept = careers(fixed ? null : "secondsplash"), race = witness();
 const find = q => document.querySelector(q), home = find("#home"), coat = find("#coat"), daily = find("#daily");
-let career, coming = preset;
+let career, coming = preset, tide = 1;
 // Today's water. day: its date, while it is the one being swum.
 const pages = diary(fixed ? null : "secondsplash:today");
 let day = !fixed && params.has("today") ? today() : null, best = null, ghost = null;
 // Somebody has just gone to today's water or back, and sees where he is.
 let entered = false;
+// The last tide has just been won, and the next touch goes to today's water.
+let onward = false;
 // Whether the race on the glass is one of today's water, and for which date
 // the words around it were written.
 let dated = false, written = today(), result = null;
@@ -89,32 +92,38 @@ sign.onclick = () => {
   document.body.classList.add("sinking");
   setTimeout(() => trail.follow(GAME), 650);
 };
+// In the frame of the list its signs, pause and "All games", stand in the lowest row.
+document.body.classList.toggle("framed", (globalThis.parent ?? globalThis) !== globalThis);
 let thumb = null; // Where the finger is on the glass.
 
 function score(catches = []) {
   document.body.classList.toggle("crowd", s.players.length > 2);
   outputs.forEach((out, i) => {
-    const caught = catches.find(e => e.who === i), held = meals(s).filter(m => m.who === i).length;
+    const caught = catches.find(e => e.who === i), held = carried(s, i);
     out.hidden = s.mode === "solo" || i >= s.players.length;
     if (out.hidden) return;
     if (i) out.style.color = colours[i];
+    // A catch on a throw of the own wave counts twice. Its marks light one after the other.
+    const first = caught?.second ? Math.max(out.querySelectorAll(".full").length, s.score[i] - 2) : s.score[i] - 1;
     out.replaceChildren(...Array.from({ length: WIN }, (_, j) => {
       const fin = document.createElement("i");
       if (j < s.score[i]) fin.className = "full";
       if (j >= s.score[i] && j < s.score[i] + held) fin.className = "loose";
-      if (caught && j + 1 === s.score[i] && !tape) fin.classList.add("caught");
+      if (caught && j >= first && j < s.score[i] && !tape) { fin.classList.add("caught"); fin.style.animationDelay = (j - first) * SECOND + "s"; }
       return fin;
     }));
     if (caught && !calm && !tape && !out.hidden) {
       const p = view.screen(caught);
-      const fin = out.children[s.score[i] - 1], box = fin.getBoundingClientRect();
-      const x = p.x - box.left - box.width / 2, y = p.y - box.top - box.height / 2;
-      fin.animate([
-        { translate: x + "px " + y + "px", backgroundColor: "#ffb512", scale: 1.52, offset: 0 },
-        { translate: (x * .42 + (i ? 38 : -38)) + "px " + y * .41 + "px", backgroundColor: "#ffc63a", scale: 1.13, offset: .43 },
-        { translate: "0 0", scale: 1.65, offset: .76 },
-        { translate: "0 0", scale: 1 }
-      ], { duration: 510, easing: "ease-out" });
+      for (let j = first; j < s.score[i]; j++) {
+        const fin = out.children[j], box = fin.getBoundingClientRect();
+        const x = p.x - box.left - box.width / 2, y = p.y - box.top - box.height / 2;
+        fin.animate([
+          { translate: x + "px " + y + "px", backgroundColor: "#ffb512", scale: 1.52, offset: 0 },
+          { translate: (x * .42 + (i ? 38 : -38)) + "px " + y * .41 + "px", backgroundColor: "#ffc63a", scale: 1.13, offset: .43 },
+          { translate: "0 0", scale: 1.65, offset: .76 },
+          { translate: "0 0", scale: 1 }
+        ], { duration: 510, easing: "ease-out", delay: (j - first) * SECOND * 1000, fill: "backwards" });
+      }
     }
     out.setAttribute("aria-label", names[i] + " " + s.score[i] + (held ? ", holding a catch" : ""));
   });
@@ -144,11 +153,18 @@ function card() {
   const r = race.read, was = tape ? career : kept.latest(standing), { career: now, news } = settle(was, r), best = moment(r, was.said, was.told);
   end.querySelector("strong").textContent = best.line;
   find("#feat").innerHTML = tape ? "" : feat(closest(open(was, s.level), r, news.feats));
-  find("#who").innerHTML = tape ? "" : next(now, RIVALS[coming - 1]);
-  find("#port").style.setProperty("--dye", colours[now.beaten + 1]);
+  onward = !tape && ended(now) && !ended(was);
+  document.body.classList.toggle("onward", onward);
+  if (onward) end.querySelector("strong").textContent = ENDED;
+  // Who has nobody left to meet sees the hardest of this race again.
+  const guest = tape || onward ? null : ended(now) ? names.indexOf(r.rival) : now.beaten + 1;
+  find("#who").innerHTML = tape ? "" : onward ? target(timed(pages.load(today()))) : ended(now) ? again(r, guest) : next(now, RIVALS[coming - 1]);
+  if (guest) find("#port").style.setProperty("--dye", colours[guest]);
   find("#gift").textContent = tape ? "" : gifts(news.looks, now.look);
-  close.begin(s, tape ? null : now.beaten + 1, !tape && news.looks.length > 0);
+  close.begin(s, guest, !tape && news.looks.length > 0);
   if (tape) return;
+  // After the last night the sun comes up over the first water.
+  if (!fixed && (onward || tideOf(now) > tide)) view?.leave(onward ? 1 : tideOf(now));
   career = kept.save({ ...now, said: best.said, told: best.told, skills: [...now.skills, ...teach.skills] });
   if (news.looks.length) view?.wear(career.look, true);
   wardrobe(true);
@@ -176,6 +192,7 @@ function dawn() {
   written = today();
   if (day && !s.over) return reset(following());
   if (day) verdict();
+  else if (onward) find("#who").innerHTML = target(timed(pages.load(today())));
   wardrobe(!coat.hidden);
 }
 // The whole season and all the open feats, behind the badge with the fins.
@@ -211,12 +228,16 @@ daily.onclick = () => {
   reset(day ? seedOf(day) : upcoming);
 };
 // The race after this one. Another day has another lagoon.
-const following = () => day ? seedOf(day = today()) : upcoming;
+const following = () => {
+  if (onward) { day = today(); entered = true; }
+  return day ? seedOf(day = today()) : upcoming;
+};
 
 // Has the recording switch moved since the last race? The first race of
 // a visit counts too. Asking ladder twice would hide the answer.
 const switched = () => levels ? levels.look() !== undefined : !s;
 
+const taken = recording => ({ league: 0, ...recording });
 function reset(seed, recording = null, fresh = !recording && switched()) {
   sound.reset();
   const saved = recording ? null : levels?.anew();
@@ -225,7 +246,12 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   if (fresh) habit = undefined;
   standing = recording?.level || saved || preset;
   const level = day ? FIELD : standing;
-  s = start(seed, recording ? { league: 0, ...recording } : { mode, level, habit: day ? undefined : habit });
+  // The career says which tide it is, and the tide belongs to the race and its recording.
+  career = kept.load(standing);
+  tide = recording ? recording.tide ?? 1 : day ? 1 : fixed ? clamp(parseInt(params.get("tide")) || 1, 1, RULED) : tideOf(career);
+  // Who loses the same race again and again meets rivals that rest longer.
+  // Today's water is the same for everybody.
+  s = start(seed, recording ? taken(recording) : day ? { mode, level } : { mode, level, habit, tide, mercy: mercy(lost(career, level)) });
   dated = !!day && !recording;
   written = today();
   best = dated ? pages.load(day) : null;
@@ -238,7 +264,8 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
     if (upcoming === seed) upcoming ^= 1;
   }
   if (recording) taped ??= recording.log;
-  career = kept.load(standing); race.reset(); close.reset();
+  race.reset(); close.reset();
+  onward = false; document.body.classList.remove("onward");
   // A tape is swum in the plain coat, on whatever phone it is shown.
   view?.wear(recording ? {} : career.look);
   const known = career.beaten || career.feats.length || career.season > 1;
@@ -250,10 +277,14 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   // Each side of the switch has its own level, and so its own lesson.
   const named = recording ? recording.log === taped : opening;
   teach.reset(s, { level: standing, fresh: recording ? 1 : fresh ? 2 : null, taught: !recording || named, skills: recording ? [] : career.skills });
-  view?.reset(s, recording || mode === "solo" ? null : day ? seed : upcoming, named);
+  // The shown hand needs its way free, so the words are few and stand above it.
+  home.classList.toggle("brief", teach.shows);
+  view?.reset(s, recording || mode === "solo" ? null : day ? seed : upcoming, named, tide);
   view?.beside(ghost);
   score();
 }
+// Who has won every tide comes back to today's water. The nights are behind its other door.
+if (!fixed && ended(kept.load(preset))) day ??= today();
 reset(day ? seedOf(day) : Number(params.get("seed") ?? draw()) | 0);
 document.querySelector("#restart").onclick = () => reset(day && !tape ? following() : s.seed);
 function enqueue(key, x, y) {
@@ -460,8 +491,16 @@ if (!view) {
 
 // The page, the recorder and a local replay all use the same finger.
 globalThis.secondSplash = view && {
-  record: () => ({ seed: s.seed, mode: s.mode, level: s.level, league: s.league ?? 0, habit: s.habit, ...(playing.day && { day: playing.day }), ticks: s.tick, log: log.slice() }),
-  replay: recording => reset(recording.seed, { ...recording }),
+  record: () => ({ seed: s.seed, mode: s.mode, level: s.level, tide: s.tide, mercy: s.mercy, league: s.league ?? 0, habit: s.habit, ...(playing.day && { day: playing.day }), ticks: s.tick, log: log.slice() }),
+  // A race that these rules do not know would be another race here.
+  replay(recording) {
+    try { start(recording.seed, taken(recording)); } catch (e) {
+      if (!(e instanceof RangeError)) throw e;
+      home.hidden = false; home.className = "season"; home.innerHTML = '<p class="against">This recording needs a newer version of the game</p>';
+      return;
+    }
+    reset(recording.seed, { ...recording });
+  },
   seek(ticks) {
     if (!tape || !Number.isInteger(ticks) || ticks < 0 || ticks > 120 * 1200) return;
     if (ticks < s.tick) reset(tape.seed, tape);

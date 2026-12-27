@@ -408,3 +408,25 @@ test("a second finger on the sign stops the game at once, and no finger that lif
     const fine = await middle("#fine"); await hands(a); await hands(a, [2, ...fine]); await hands(a); await wait(200); assert.equal(await page.evaluate(() => localStorage.getItem("lab:notice")), "true"); assert.equal(await high(), top); await hands(); await wait(200); assert.equal(await high(), 0); await page.close();
   });
 });
+
+test("at the end of a race in Second Splash no sign lies over another", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
+  const { browser, url } = await lab(t);
+  for (const [width, height] of [[390, 844], [390, 664], [360, 640]]) {
+    const page = await (await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true })).newPage();
+    await page.goto(url + "?game=secondsplash"); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow.playing?.s && document.querySelector("iframe").contentDocument.body.classList.contains("ready"));
+    // The card as it stands when everything has come: the next rival, or today's water after the last tide.
+    const clash = (onward, broken = "") => page.evaluate(([onward, broken]) => {
+      const inner = document.querySelector("iframe").contentDocument, q = s => inner.querySelector(s), others = document.querySelector("#others"), style = inner.head.appendChild(inner.createElement("style"));
+      style.textContent = "*{animation:none!important}" + broken; inner.body.classList.add("over", "told"); inner.body.classList.toggle("onward", onward); q("#end").hidden = others.hidden = false; q("#end").className = "scored settled";
+      q("#feat").innerHTML = '<span class="pips"><i></i><i></i></span>Two second splashes in one race'; q("#who").innerHTML = onward ? "<p>First to five</p><b>Today</b>" : "<p>Win to meet</p><b>Violet</b>";
+      q("#daily").hidden = q("#coat").hidden = false;
+      // The game begins below the line about recording, so what is measured in it lies that much lower on the glass.
+      const down = document.querySelector("iframe").getBoundingClientRect().top, box = (name, it) => { const r = it.getBoundingClientRect(), y = it.ownerDocument === inner ? down : 0; return { name, left: r.left, right: r.right, top: r.top + y, bottom: r.bottom + y, width: r.width }; };
+      const signs = [box("All games", others), box("pause", document.querySelector("#mark")), box("today", q("#daily")), box("coat", q("#coat"))], card = [box("feat", q("#feat")), box("who", q("#who")), box("touch", q("#next small")), box("rival", q("#port"))].filter(it => it.width);
+      style.remove(); if (signs.some(it => !it.width)) return ["a sign is missing"]; return card.flatMap(a => signs.filter(b => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).map(b => `${a.name} under ${b.name}`));
+    }, [onward, broken]);
+    for (const onward of [false, true]) assert.deepEqual(await clash(onward), [], `${width} by ${height}, ${onward ? "today's water" : "the next rival"}`);
+    assert.ok((await clash(true, "#end{padding-bottom:18px!important}")).includes("touch under All games"), "the check sees nothing");
+    await page.close();
+  }
+});

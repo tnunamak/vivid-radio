@@ -5,10 +5,11 @@
 import { Math } from "../../kit/maths.mjs";
 import { STEP, TAU, clamp, random, tenth } from "../../kit/run.mjs";
 import { R, C, LIFE, angle, point, water, wrap } from "./water.mjs";
-import { aims, both, breaks, waits, grounds, help, meals, shoal, schools, scatter, settle, crossing, migration, swimOn, REACH, SWALLOW, WIN } from "./shoal.mjs";
+import { aims, both, breaks, waits, grounds, help, meals, sated, shoal, schools, scatter, settle, crossing, migration, swimOn, REACH, SWALLOW, WIN, worth } from "./shoal.mjs";
 import { mind, rival } from "./rival.mjs";
 import { seen } from "./glass.mjs";
 import { breakOn, landings, recover } from "./contact.mjs";
+import { inside, owns, ring, THROW, TIDES } from "./ring.mjs";
 
 export const RIVALS = [1, 2, 3, 5];
 export const K = Object.freeze({
@@ -43,8 +44,27 @@ export const FINGER = Object.freeze({
   16: Object.freeze({ ...FINGERS[3], reads: READS[1] }),
   ...Object.fromEntries(READS.flatMap((reads, j) => [3, 4, 6].map((race, i) => [10 + 3 * j + i, Object.freeze({ ...FINGERS[race], reads })]))),
 });
-// The leagues that each race has had, the newest last.
+// How a recording names its race. Plain values say which one it was: the
+// season (tide), the race (level), and the rest of the rivals (mercy, see
+// below). Season and rest are written only when they are not the usual ones,
+// so a tape without them plays as on the day it was made. The number of the
+// rules (league) goes up only when a race changes for everybody. Nothing else
+// gets a number, or every season would need one for each race and each rest.
+// What these rules do not know, they refuse: a guess would be another race.
+// Here are the leagues that each race has had, the newest last.
 const RACES = [[3, 7, 10, 13, 16], [4, 8, 11, 14], [5, 6, 9, 12, 15], [5, 6, 9, 12, 15]];
+export const NEWEST = Math.max(...RACES.flat());
+// The second season began with these. There is no race of it by older rules.
+const SECOND = [16, 14, 15, 15];
+function knows(name, value, least, most) {
+  if (!Number.isInteger(value) || value < least || value > most) throw new RangeError(`These rules know no race with ${name} ${value}, only ${least} to ${most}`);
+  return value;
+}
+// Whoever loses a race MERCY times in a row gets longer rests from the rivals
+// until he wins it, a second more each time. The first race of all has its
+// own help.
+const MERCY = 2, LONGEST = 3;
+export const mercy = losses => clamp(Math.floor(losses / MERCY), 0, LONGEST);
 // Who puts the finger down in the air means the next leap, however long
 // before the landing that lift comes. The end of the stroke that sent him
 // off is no new order, unless it is the landing it just missed.
@@ -60,9 +80,11 @@ function swimmer(a) {
   };
 }
 
-export function start(seed = 1, { mode = "rival", level = 1, league = 16, habit } = {}) {
+export function start(seed = 1, { mode = "rival", level = 1, league = NEWEST, tide = 1, habit, mercy: rests = 0 } = {}) {
   const dice = random(seed);
-  level = clamp(Math.trunc(level) || 1, 1, mode === "rival" && league ? RIVALS.length : 3);
+  knows("tide", tide, 1, TIDES); knows("level", level, 1, RIVALS.length); knows("mercy", rests, 0, LONGEST);
+  knows("league", league, tide > 1 && mode === "rival" ? SECOND[level - 1] : 0, NEWEST);
+  level = Math.min(level, mode === "rival" && league ? RIVALS.length : 3);
   const s = {
     seed, mode, level, tick: 0, players: [swimmer(0)], waves: [], events: [],
     score: [0, 0], winner: null, over: false, gather: null,
@@ -74,6 +96,8 @@ export function start(seed = 1, { mode = "rival", level = 1, league = 16, habit 
   // a second school that nobody can eat yet.
   if (mode === "rival" && league) {
     s.league = RACES[level - 1].findLast(own => own <= league) ?? (level > 1 ? Math.min(league, 2) : 1);
+    if (tide > 1) s.tide = tide;
+    if (rests && (tide > 1 || level > 1)) s.mercy = rests;
   }
   const known = habit && inherit(s, habit);
   if (known) { s.habit = known; s.players[0].habit = known; }
@@ -302,11 +326,13 @@ export function launch(f, food = null) {
 export const finLoad = f => clamp(((f.hand?.spread ?? 0) - .15) / .65, 0, 1);
 export const waterLeft = (f, tick) => clamp((K.curl - (tick - f.since)) / 10, 0, 1);
 
-function depart(s, f, i) {
+function depart(s, f, i, seen) {
   // Only a finger that lifts sends the fish. One that just rests gets no
-  // lean, and the forecast of the beach alone has no food in it.
+  // lean, and the forecast of the beach alone has no food in it. Where White
+  // has his own wave a tap goes straight: that lean reaches wider than the
+  // ring, so whoever only tapped would meet all the gold in it unseen.
   if (!i) aims(s, f);
-  const sent = f.hand?.points && f.hand.lift && !f.hand.full && f.launches && s.grounds;
+  const sent = f.hand?.points && f.hand.lift && !f.hand.full && f.launches && s.grounds && !owns(s);
   const { vx, vy, speed, turn } = launch(f, sent ? schools(s).map(g => reaching(f, g)) : null);
   // A crest kicks a free fish open. On a held stroke the hand sets
   // the spread. A running rider has already opened both fins.
@@ -323,6 +349,11 @@ function depart(s, f, i) {
     wave.side = Math.sin(turn);
   }
   if (f.curl) delete f.curl;
+  if (owns(s) && !i) {
+    if (seen) f.second = true;
+    if (f.lit) delete f.lit;
+    f.ring = { a: wrap(f.a + Math.PI), tick: s.tick };
+  }
   f.vx = vx; f.vy = vy; f.wet = f.riding = false; f.since = s.tick; f.launches++;
   s.waves.push(wave);
   s.events.push({ kind: "leap", who: i, ...point(f.a), speed, turn, kick: f.kick, from: f.from });
@@ -349,8 +380,10 @@ function board(s, f, i) {
 }
 
 function ride(s, f, i) {
-  const t = s.tick - f.since, pull = trim(f);
+  // What he saw counts, not what the water does in the tick of the leap.
+  const t = s.tick - f.since, pull = trim(f), seen = !!f.lit;
   if (t) {
+    if (f.second) delete f.second;
     const skating = f.coast * pull > K.skate;
     f.coast += (pull * glide(f) * K.skate - f.coast) * (f.hand ? skating ? .018 : .074 : .01);
     if (f.sweep) recover(f, s.tick, pull, glide(f));
@@ -393,13 +426,21 @@ function ride(s, f, i) {
     f.bank = -.72 * Math.atan(w.slope);
     f.from = w.source.who;
   }
+  // In his own ring the throw is his, also when he only glides into it.
+  if (inside(s, f, i) && f.kick > THROW) {
+    f.from = 0;
+    if (!f.lit) {
+      f.lit = true;
+      s.events.push({ kind: "lit", who: 0, x: f.x, y: f.y });
+    }
+  } else if (f.lit) delete f.lit;
   // A small, still first press can fill the cup to overflowing.
   // A deliberate turn keeps it in the hand. After the first leap
   // the same finger is already there to steer and pin the landing.
   if (i === 0 && !f.launches && s.mode === "rival" && s.level === 1 && f.hand && !f.hand.lift) {
     const h = f.hand;
     h.still = Math.hypot(h.dx, h.dy) < .12 ? (h.still ?? 0) + 1 : 0;
-    if (h.still >= K.spill) return depart(s, f, i);
+    if (h.still >= K.spill) return depart(s, f, i, seen);
   }
   // A full cup carries the fish off along its line, with the finger
   // still there to steer. Where it cannot point, a surfing fish is busy enough.
@@ -411,7 +452,7 @@ function ride(s, f, i) {
     if (f.hand.cup >= 1) {
       const { x, y, dx, dy, way, read, doubts, raw, rest, from } = f.hand;
       f.hand = { ...release(f.hand), full: true };
-      depart(s, f, i);
+      depart(s, f, i, seen);
       f.hand = { x, y, dx, dy, ...(way && { way }), ...(read && { read, doubts, raw, rest }), ...(from && { from }), ...(points && { points }), recent: [] };
       return;
     }
@@ -420,7 +461,7 @@ function ride(s, f, i) {
   // wave, the crest throws a free fish while the water is still high.
   // White on the newer tapes stays where he is until the finger sends him.
   const bounce = f.kick >= 12 ? K.skip : K.settle;
-  if (f.hand?.lift || (!f.hand && f.launches && t >= bounce && (i || !waits(s)))) depart(s, f, i);
+  if (f.hand?.lift || (!f.hand && f.launches && t >= bounce && (i || !waits(s)))) depart(s, f, i, seen);
 }
 
 function fly(s, f, i) {
@@ -453,7 +494,7 @@ function move(s, f, i) {
 function incoming(s, body, face = null) {
   if (!body.wet || !body.launches) return null;
   const f = { ...body, hand: body.hand && { ...body.hand } };
-  const sea = { tick: s.tick, league: s.league, waves: s.waves.slice(), events: [], watch: true, face };
+  const sea = { tick: s.tick, league: s.league, waves: s.waves.slice(), events: [], watch: true, face, ...(s.tide && { tide: s.tide }) };
   while (f.wet && sea.tick - s.tick < K.settle) {
     sea.tick++;
     ride(sea, f, 0);
@@ -468,6 +509,7 @@ function incoming(s, body, face = null) {
 export function shadow(s, i = 0, rivals = []) {
   const body = s.players[i], f = { ...body, hand: body.hand && { ...body.hand } };
   const sea = { seed: s.seed, tick: s.tick, waves: s.waves.slice(), events: [], grounds: s.grounds, gather: s.gather };
+  if (s.tide) Object.assign(sea, { tide: s.tide, players: s.players.map((p, j) => j === i ? f : p) });
   sea.league = s.league;
   sea.watch = !i && !body.wet;
   const flight = f.launches + (f.wet ? 1 : 0);
@@ -479,8 +521,8 @@ export function shadow(s, i = 0, rivals = []) {
   if (f.early) delete f.early;
   const dots = [];
   // A race can be over before the fish gets there.
-  const full = who => s.score[who] >= WIN - 1;
-  let end = both(s) ? Math.min(...meals(s).filter(m => m.who !== i && full(m.who)).map(m => m.tick + SWALLOW)) : Infinity;
+  const full = (who, second) => s.score[who] + worth(s, who, second) >= WIN;
+  let end = both(s) ? Math.min(...meals(s).filter(m => m.who !== i && full(m.who, m.second)).map(m => m.tick + SWALLOW)) : Infinity;
   let hit = null, decided = false, before = schools(sea);
   do {
     sea.tick++;
@@ -493,7 +535,7 @@ export function shadow(s, i = 0, rivals = []) {
       for (const after of now) {
         if (both(s) ? sea.grounds.find(g => g.n === after.n).run : sea.gather && migration(sea, after).part < 1) continue;
         sea.gather = null;
-        const part = f.sweep || i && after.front ? Infinity : crossing(f, before.find(b => b.n === after.n) ?? after, after);
+        const part = f.sweep || i && after.front || sated(s, f, i) ? Infinity : crossing(f, before.find(b => b.n === after.n) ?? after, after);
         const rival = rivals.find(r => r.tick === sea.tick && (!both(s) || r.n === after.n));
         if (rival && rival.part <= part) {
           if (!full(rival.who ?? (1 - i))) swimOn(sea, after);

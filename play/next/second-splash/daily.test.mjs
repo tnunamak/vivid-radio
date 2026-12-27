@@ -9,7 +9,7 @@ import { better, clock, diary, FIELD, plain, room, said, seedOf, shade, today } 
 import { LAGOONS } from "./days.mjs";
 import { wins } from "./fair.mjs";
 import { GAMES } from "../games.mjs";
-import { start, step } from "./rules.mjs";
+import { NEWEST, start, step } from "./rules.mjs";
 import { shoal } from "./shoal.mjs";
 
 const race = (won, ticks, score = won ? 5 : 2) => ({ won, ticks, score });
@@ -111,8 +111,8 @@ test("three older days swum in private do not push today's open best away", asyn
 });
 
 // Somebody at the fourth race of the season.
-async function veteran(name, { shelf = shelfOf(new Map()), search } = {}) {
-  shelf(shelf.stamp()).set("progress:secondsplash", { v: 1, season: 1, beaten: 3 }); shelf(shelf.stamp()).set("level:secondsplash", { at: 4 });
+async function veteran(name, { shelf = shelfOf(new Map()), search, at = 4 } = {}) {
+  shelf(shelf.stamp()).set("progress:secondsplash", { v: 1, season: 1, beaten: 3 }); shelf(shelf.stamp()).set("level:secondsplash", { at });
   const page = await openPage(new URL("page.mjs?" + name, import.meta.url).href, { parent: { shelf }, ...(search && { search }) }), q = id => document.querySelector(id);
   const finish = (who, mine = 0) => {
     page.down(125); page.up(125); const { s } = page.playing; s.score[0] = mine; s.score[who] = 4; s.players[who].a = shoal(s).a;
@@ -121,6 +121,21 @@ async function veteran(name, { shelf = shelfOf(new Map()), search } = {}) {
   };
   return { page, shelf, finish, door: q("#daily"), coat: q("#coat"), home: q("#home"), press: q("#press") };
 }
+
+test("the words at the start make way for the shown hand, and stand whole without it", async t => {
+  t.mock.method(performance, "now", () => 0);
+  for (const at of [1, 4]) {
+    const { page, door, home, press } = await veteran("daily-brief" + at, { at });
+    for (const side of ["season", "today", "season again"]) {
+      let hand = false; for (let i = 0; i < 300; i++) { page.frame(); hand ||= !press.hidden; }
+      assert.equal(hand, at === 1, side); assert.equal(home.classList.contains("brief"), hand, side); door.onclick();
+    }
+    // Who pulls back like a slingshot never sees the hand, so nothing has to make way.
+    const pull = () => { const { s } = page.playing, [f] = s.players, g = shoal(s), a = Math.atan2(g.x - f.x, g.y - f.y); page.down(200); for (let i = 1; i < 14; i++) { page.move(200 - 7 * i * Math.sin(a), 400 - 7 * i * Math.cos(a)); page.frame(); } page.up(200 - 91 * Math.sin(a), 400 - 91 * Math.cos(a)); for (let i = 0; i < 40; i++) page.frame(); };
+    pull(); door.onclick(); let hand = false; for (let i = 0; i < 300; i++) { page.frame(); hand ||= !press.hidden; }
+    assert.ok(!home.hidden && !hand && !home.classList.contains("brief"), "the row stays hidden for a hand that never comes");
+  }
+});
 
 test("whoever loses in today's water has not forgotten the season", async t => {
   // The shown hand comes round by the clock of the pictures.
@@ -157,6 +172,14 @@ test("one pale fish, however often he goes in and out, and it leaves with its ra
   page.down(125); page.up(125); until(200); assert.ok(drawn > 0, "no pale fish was drawn");
   until(500); drawn = 0; until(540);
   assert.equal(drawn, 0, "it stands in the lagoon after its race");
+});
+
+test("a best race of newer rules does not swim along, and the page still opens", async () => {
+  const shelf = shelfOf(new Map()), day = today(), it = { day, seed: seedOf(day), ticks: 240, score: 5, won: true, log: [] };
+  const there = league => { shelf(shelf.stamp()).set("progress:secondsplash:today", { v: 1, races: [{ ...it, league }] }); return !!diary("secondsplash:today").load(day); };
+  const { page, door } = await veteran("daily-newer", { shelf });
+  assert.ok(there(NEWEST)); assert.ok(!there(NEWEST + 1));
+  door.onclick(); assert.ok(page.playing.day);
 });
 
 test("today's water leaves the season alone, brings the best race back, and one press leads out again", async () => {

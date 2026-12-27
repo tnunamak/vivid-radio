@@ -9,6 +9,7 @@ import { ocean } from "./sea.mjs";
 import { flier } from "./fish.mjs";
 import { sight } from "./sight.mjs";
 import { rest, shoal } from "./shoal.mjs";
+import { resting } from "./rival.mjs";
 import { room } from "./daily.mjs";
 import { fry } from "./fry.mjs";
 import { reflection } from "./reflection.mjs";
@@ -48,7 +49,7 @@ export function createView(canvas, params, calm = false) {
   let ghost = null, making = null, ghostly = null;
   const name = title(calm), above = new T.Scene();
   above.add(name.group);
-  let x, y, targets = [], passer = null;
+  let x, y, targets = [], next = 0, passer = null;
   function size() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -100,11 +101,14 @@ export function createView(canvas, params, calm = false) {
     // gift: the look is new, and shows when the fish stands close.
     wear(style, gift = false) { was.copy(coats[0]); look(fish[0], style, gift); if (!gift) was.copy(coats[0]); },
     meet(who) { guest.wear(coats[who], 1, 1); },
-    reset(s, coming, named = false) {
+    // The race that has just ended was the last one of its tide.
+    leave(tide) { next = tide; },
+    reset(s, coming, named = false, tide = 1) {
+      next = 0;
       name.reset(named);
       x = s.players[0].x; y = s.players[0].y;
       guide.reset();
-      sea.reset(s, coming);
+      sea.reset(s, coming, tide);
       mist.reset(s);
       trails.reset();
       rolls.reset();
@@ -114,7 +118,7 @@ export function createView(canvas, params, calm = false) {
       x += (s.players[0].x - x) * .065; y += (s.players[0].y - y) * .065;
       guide.tick(s);
       name.tick(s);
-      fish.forEach((b, i) => b.tick(s.players[i], s.tick, s.players, i ? null : rest(s), shoal(s)));
+      fish.forEach((b, i) => b.tick(s.players[i], s.tick, s.players, i ? 0 : rest(s), shoal(s), !!s.players[i] && resting(s, i)));
       if (ghost && ghostly) ghost.tick(ghostly.s.players[0], ghostly.s.tick, []);
       rolls.tick(s);
       sea.tick(s);
@@ -146,6 +150,7 @@ export function createView(canvas, params, calm = false) {
       camera.updateMatrixWorld();
       const seen = guide.read(s), { aim, leader, claims } = seen;
       targets = seen.targets;
+      if (next && podium) sea.leave(next, podium.t);
       const w = canvas.clientWidth, h = canvas.clientHeight, sign = passer?.at;
       sea.visit(passer?.it, sign && { x: (2 * sign.x - w) / h, y: 1 - 2 * sign.y / h, to: sign.x < w / 2 ? 1 : -1 }, time, camera, aspect);
       sea.draw(water, time, renderer, camera, waiting, aim);

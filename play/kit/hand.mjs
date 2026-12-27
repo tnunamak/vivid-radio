@@ -12,7 +12,29 @@
 //   touch   0 above the glass, 1 on it.
 //   pulse   0 to 1, the ring that opens under the press.
 //   up      0 to 1, how far the finger has let go.
+//   turn    degrees that the hand is turned about its finger tip, which stays where it is. turnFor() gives them.
 export const WIDE = 92;
+// The sign that stops a game (../index.html) has this corner of the glass at the lower left, with a little room around it.
+export const CORNER = { right: 60, high: 62 };
+// How the hand lies: how far it is off the glass there, its turn and its size.
+const lie = (touch, up, turn) => { const off = 1 - touch + up, a = turn * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return { x: off * (9 * c - 30 * s), y: off * (9 * s + 30 * c), angle: turn - 15, size: 1.12 - .2 * (touch - up) }; };
+// The palm with its fingers, seen from the tip, in the drawing's points and with its outline.
+const PALM = [-24, -14, 48, 66];
+// The upright box around the hand on the glass, as a browser gives it: left, top, right, bottom. The tip is at x, y, and k points of the glass are one of the drawing.
+export function handBox(x, y, k, touch, up, turn = 0) {
+  const at = lie(touch, up, turn), a = at.angle * Math.PI / 180, c = Math.cos(a) * at.size, s = Math.sin(a) * at.size, xs = [], ys = [];
+  for (const p of [PALM[0], PALM[2]]) for (const q of [PALM[1], PALM[3]]) { xs.push(x + k * (at.x + c * p - s * q)); ys.push(y + k * (at.y + s * p + c * q)); }
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+// Every box that the hand has on a way of its tip: it comes down at the first point and leaves the glass at the last.
+export const handBoxes = (points, k, turn) => points.flatMap(([x, y], i) => [[1, 0], ...(i ? [] : [[0, 0], [.5, 0]]), ...(i < points.length - 1 ? [] : [[1, .5], [1, 1]])].map(([touch, up]) => handBox(x, y, k, touch, up, turn)));
+const under = (boxes, height) => boxes.reduce((sum, [x, , , y]) => sum + Math.max(0, CORNER.right - x) * Math.max(0, y - height + CORNER.high), 0);
+// How far to turn the hand, for the whole of a way, so that it never lies under the sign: as little as will do.
+export function turnFor(points, k, height) {
+  let best = 0, least = Infinity;
+  for (const turn of [0, -20, -40, -60, -80, -100, -120, -140, -160, -180]) { const lies = under(handBoxes(points, k, turn), height); if (lies < least) { least = lies; best = turn; } if (!lies) break; }
+  return best;
+}
 const RAYS = Array.from({ length: 8 }, (_, i) => `<path d="M0 -17V-29" transform="rotate(${22 + 45 * i})"/>`).join("");
 const HAND = `<svg viewBox="0 0 92 102" style="display:block;width:100%;height:auto;overflow:visible">
 <circle class="hand-hold" cx="31" cy="28" r="13" fill="#ffd45a66" stroke="#ffd45a" stroke-width="4"/>
@@ -27,7 +49,7 @@ export function createHand(host) {
   host.innerHTML = HAND;
   Object.assign(host.style, { position: "fixed", width: "clamp(104px,31vmin,150px)", transform: "translate(-33.7%,-27.5%)", overflow: "visible", pointerEvents: "none", filter: "drop-shadow(0 3px 4px #02182acc)" });
   const [hold, trail, under, over, spark, tap, palm, head] = ["hold", "trail", "under", "over", "spark", "tap", "palm", "head"].map(q => host.querySelector(".hand-" + q));
-  return function pose({ x, y, way = [[0, 0], [x, y]], ahead, touch, pulse, up }) {
+  return function pose({ x, y, way = [[0, 0], [x, y]], ahead, touch, pulse, up, turn = 0 }) {
     let long = 0; for (let i = 1; i < way.length; i++) long += Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]);
     const points = way.map(p => (31 + p[0]).toFixed(2) + "," + (28 + p[1]).toFixed(2)).join(" "), gone = up > 0;
     under.setAttribute("points", points); over.setAttribute("points", points);
@@ -36,7 +58,7 @@ export function createHand(host) {
     hold.style.opacity = touch;
     spark.setAttribute("transform", `translate(${31 + x} ${28 + y}) scale(${.6 + .75 * up})`);
     spark.style.opacity = gone ? 1 - .5 * up : 0;
-    palm.style.transform = `translate(${x + (1 - touch + up) * 9}px,${y + (1 - touch + up) * 30}px) rotate(-15deg) scale(${1.12 - .2 * (touch - up)})`;
+    const at = lie(touch, up, turn); palm.style.transform = `translate(${x + at.x}px,${y + at.y}px) rotate(${at.angle}deg) scale(${at.size})`;
     // The ring opens under the press, and again where the finger lets go.
     tap.style.transform = `translate(${gone ? x : 0}px,${gone ? y : 0}px) scale(${.71 + 1.05 * Math.sqrt(gone ? up : pulse)})`;
     tap.style.opacity = 1 - .92 * (gone ? up : pulse);

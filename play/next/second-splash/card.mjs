@@ -1,14 +1,22 @@
-import { RIVALS, tide } from "./career.mjs";
+import { ended, RIVALS, tide } from "./career.mjs";
 import { colours } from "./crew.mjs";
 import { fish } from "./badge.mjs";
+import { meals, WIN } from "./shoal.mjs";
 import { COATS, dress, rival, wake } from "./looks.mjs";
+
+// How many marks are still in the mouth of a fish: two for a catch that counts twice, if both still count.
+export const carried = (s, who) => Math.min(WIN - s.score[who], meals(s).reduce((n, m) => n + (m.who !== who ? 0 : m.second ? 2 : 1), 0));
+
+// The last race of the last tide has been won.
+export const ENDED = "Both tides are yours";
 
 // What stands between two races.
 export function season(c, field) {
   const row = RIVALS.map((name, i) => {
-    const state = i < c.beaten ? "won" : i === c.beaten ? "next" : "far";
+    const state = i < c.beaten || ended(c) ? "won" : i === c.beaten ? "next" : "far";
     return `<i class="${state}" style="--dye:${colours[i + 1]}">${fish(rival(i + 1))}</i>`;
   }).join("");
+  if (ended(c)) return `<p class="row" aria-hidden="true">${row}</p><p class="against">${ENDED}</p>`;
   const name = RIVALS[c.beaten];
   return `<p class="tide">${tide(c)}</p><p class="row" aria-hidden="true">${row}</p>
     <p class="against">${c.beaten + 1 <= field ? "Beat" : "Win to meet"} <b style="color:${colours[c.beaten + 1]}">${name}</b></p>`;
@@ -19,6 +27,8 @@ export const feats = open => `<ul>${open.map(f => `<li>${f.name}</li>`).join("")
 // After a race only one of them: just won, or the closest.
 export const feat = f => !f ? "" : `<span class="pips">${Array.from({ length: f.need }, (_, i) => `<i class="${i < f.have ? "full" : ""}"></i>`).join("")}</span>${f.name}`;
 export const next = (c, field) => `<p>${c.beaten + 1 <= field ? "Beat" : "Win to meet"}</p><b style="color:${colours[c.beaten + 1]}">${RIVALS[c.beaten]}</b>`;
+// After the last tide the night stays open: against whoever was the hardest this time.
+export const again = (r, who) => `<p>${r.won ? "Race" : "Beat"}</p><b style="color:${colours[who]}">${RIVALS[who - 1]}</b>`;
 export const gifts = (looks, look) => looks.map(k => k === "coat" ? COATS[look.coat].name : looks.length > 1 ? "a new wake" : "New wake").join(" and ") + "!";
 
 // The way to today's water, and from there back to the season. The sun is

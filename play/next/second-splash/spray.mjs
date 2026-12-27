@@ -113,7 +113,7 @@ export function spray() {
   function burst(s, e) {
     const f = s.players[e.who ?? 0];
     const gold = e.kind === "scatter", up = e.kind === "leap";
-    const driven = e.kind === "wash" || e.kind === "bump" || e.kind === "spill";
+    const driven = e.kind === "wash" || e.kind === "bump" || e.kind === "spill" || e.kind === "hold";
     const front = driven && (!e.who || !e.from);
     const radius = up || gold ? 3.5 : 2.2;
     const r = Math.hypot(e.x,e.y), nx = e.x / r, ny = e.y / r;
@@ -124,7 +124,7 @@ export function spray() {
       const lateral = side * dice.in(7,23) + (driven ? e.side * 34 : 0);
       const vx = lateral * ny - impulse * nx + (up ? f.vx * .16 : 0);
       const vy = -lateral * nx - impulse * ny + (up ? f.vy * .16 : 0);
-      const dye = driven && i % 3 ? e.from : e.who;
+      const dye = driven && i % 3 ? e.from ?? 0 : e.who;
       bead(s.tick, gold || e.kind === "spill" ? -1 : dye,
         e.x + shift * ny - nx, e.y - shift * nx - ny, dice.in(-1.7,1.7),
         vx, vy, dice.in(-12,12), high * (front ? .53 : gold ? .34 : .32), dice.in(.24,.83));

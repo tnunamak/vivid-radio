@@ -8,8 +8,8 @@ import { GAMES } from "../games.mjs";
 // Somebody who aims at the gold he saw 0.4 s ago, and is off by off(n) at leap
 // n. slingshot: he pulls back instead. air: he swipes in every flight, so he
 // leaps again on each landing, late: from so many ticks into it. tap: he does not aim at all.
-function* race(seed, off, { league, slingshot, air, late = 20, tap, ticks = 7200 } = {}) {
-  const s = start(seed, { level: 1, league }), f = s.players[0], seen = [];
+function* race(seed, off, { league, tide, slingshot, air, late = 20, tap, ticks = 7200 } = {}) {
+  const s = start(seed, { level: 1, league, tide }), f = s.players[0], seen = [];
   let down = 0, next = 60, flight = 0;
   while (!s.over && s.tick < ticks) {
     seen.push(shoal(s));
@@ -68,20 +68,21 @@ test("who leaps while the gold is still on its way, or only taps, has not missed
 
 test("every first race ends, also for a hand that never pauses, and nobody stays without a catch", () => {
   const wild = seed => n => 2 * Math.PI * ((Math.imul(n + 1, 0x9e3779b1) ^ Math.imul(seed, 0x85ebca6b)) >>> 0) / 2 ** 32;
-  for (const air of [false, true]) {
+  for (const tide of [1, 2]) for (const air of [false, true]) {
     let none = 0;
     for (let i = 0; i < 30; i++) {
       let s, ate = 0, under = 0;
-      for (s of race(900 + 13 * i, wild(i), { air, ticks: 10800 })) {
+      for (s of race(900 + 13 * i, wild(i), { tide, air, ticks: 10800 })) {
         ate += +mine(s, "scatter");
         // The gold never sets out under a finger.
         if (mine(s, "help") && (s.players[0].hand || s.players[0].early)) under++;
       }
-      assert.ok(s.over, `race ${i} is not over after 90 s, air: ${air}`);
+      assert.ok(s.over, `race ${i} is not over after 90 s, tide ${tide}, air: ${air}`);
       assert.equal(under, 0);
       none += +!ate;
     }
-    assert.ok(none <= 1, `${none} of 30 without a catch, air: ${air}`);
+    // Whoever got as far as the second tide faces a quicker Red.
+    assert.ok(none <= (tide > 1 ? 2 : 1), `${none} of 30 without a catch, tide ${tide}, air: ${air}`);
   }
 });
 

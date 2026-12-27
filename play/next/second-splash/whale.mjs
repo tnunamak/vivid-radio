@@ -143,7 +143,8 @@ export function whale(common) {
       const length = rng.in(109, 138);
       mesh.scale.set(length * 1.38, length, length);
       z = rng.in(-61,-44);
-      x = sun.x / -sun.z * (29 - z) * side - rng.in(25,64);
+      // Under the moon it comes a little later, so that the race begins with the moon alone.
+      x = sun.x / -sun.z * (29 - z) * side - rng.in(25,64) - 95 * common.glow.value;
       y = sun.y / -sun.z * (29 - z) - rng.in(3,24);
     },
     draw(s, time) {

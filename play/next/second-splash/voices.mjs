@@ -1,6 +1,7 @@
 import { BLOWS, RATE, even, sung } from "../../kit/bodies.mjs";
 import { clamp, random, STEP, TAU } from "../../kit/run.mjs";
 import { HALF, R, C, wrap } from "./water.mjs";
+import { ring } from "./ring.mjs";
 
 // An impact starts wide and noisy, then breaks into air pockets of
 // decreasing size. Each bubble bends a little higher as it rings out.
@@ -86,6 +87,8 @@ export function prepare() {
 const notes = [0, 3, 5, 7, 10, 12, 15];
 export const pitch = n => .84 * 2 ** (n / 12);
 const key = a => notes[Math.round(3 + Math.sin(a) * 3)];
+// A catch that counts twice sounds twice, a step higher, this many seconds later.
+export const SECOND = .26;
 export const RETURN = Math.round(HALF / C / STEP);
 
 // Emit the same score into the live room or into an offline recording.
@@ -144,19 +147,30 @@ export function strikes(s, pressed, play) {
       // notes that belong to whoever eventually gets the school.
       play("bead", .15, pitch(root + 10), pan);
       play("shell", .112, pitch(root - 2), clamp(pan + e.side * .24, -1, 1), .052);
+    } else if (e.kind === "hold") {
+      // A rival runs against the ring from outside and is turned away.
+      play("cup", .3, .58, pan);
+      play("shell", .12, pitch(root - 5), pan, .012);
+      play("swell", .13, 1.24, pan, .02);
+    } else if (e.kind === "lit" && ring(s)?.lit) {
+      // The own wave has him, unless he leaps in this very tick: the two notes of the name, close together.
+      play("string", .2, pitch(root), pan);
+      play("shell", .19, pitch(root + 7), pan, .075);
     } else if (e.kind === "take" && !e.who) {
       // A bite on the wing. Save the chord until it counts.
       play("bead", .12, pitch(root + 10), pan);
     } else if (e.kind === "scatter") {
       const winner = e.who !== null && s.over;
-      const base = root + notes[((s.score[e.who] || 1) - 1) % notes.length];
-      const steps = e.who ? [0,-5,-9] : [0,7,12];
-      for (const [n, interval] of steps.entries()) {
-        play(n === 0 ? "string" : "shell", (.19 - .031 * n) * (e.who ? .79 : 1),
-          pitch(base + interval), pan * (1 - .18 * n), n * .063);
+      const steps = e.who ? [0,-5,-9] : [0,7,12], twice = e.second ? 1 : 0;
+      for (let k = 0; k <= twice; k++) {
+        const base = root + notes[Math.max(0, (s.score[e.who] || 1) - 1 - twice + k) % notes.length];
+        for (const [n, interval] of steps.entries()) {
+          play(n === 0 ? "string" : "shell", (.19 - .031 * n) * (e.who ? .79 : 1),
+            pitch(base + interval), pan * (1 - .18 * n), n * .063 + k * SECOND);
+        }
       }
       if (winner) for (const [n, interval] of [0,3,7,12,19].entries()) {
-        play("shell", .128, pitch(root + interval - (e.who ? 12 : 0)), (n - 2) * .33, .22 + .105 * n);
+        play("shell", .128, pitch(root + interval - (e.who ? 12 : 0)), (n - 2) * .33, .22 + .105 * n + twice * SECOND);
       }
     }
   }
