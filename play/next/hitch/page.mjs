@@ -6,6 +6,8 @@ import { move, movement, refit } from "./motion.mjs";
 import { show } from "./show.mjs";
 import { paint } from "./paint.mjs";
 import { pace, viewSize } from "./pace.mjs";
+import { createLesson } from "../../kit/lesson.mjs";
+import * as first from "./first.mjs";
 
 const canvas=document.querySelector("canvas"), result=document.querySelector("#result");
 const again=document.querySelector("#again"), score=document.querySelector("#score");
@@ -16,7 +18,18 @@ const deal=()=>Math.floor(Math.random()*2147483647);
 const requested=ask.has("seed") && Number.isInteger(+ask.get("seed")) ? +ask.get("seed")|0 : deal();
 let gl, render, match, m, s, log, due, previous, debt, pointer, scale, replaying;
 let muted=ask.has("quiet"), lost=false, shown="", elapsed=0, seen=0, asleep=false, ready=false;
-let maker, model, following, waves, example, introduced=false;
+let maker, model, following, waves, example, introduced=false, real=null; // The match that waits while the first one teaches.
+const none=[];
+const lesson=createLesson({
+  name:"hitch", canvas:()=>canvas, calm:matchMedia("(prefers-reduced-motion: reduce)").matches, wake:"Beat the serpent!", say:first.say, judge:first.judge, you:first.you, goes:first.goes, rests:first.rests,
+  path() { if(log.length)return null; const [x,y]=lesson.at(s.sun); return first.path(s.seed,{x:x/scale,y:y/scale}); },
+  // The hand hunts in the hunt of show.mjs, which makes the same stroke.
+  demo:{ begin() { exhibit(); example.m.lesson=false; example.m.taught=true; }, step() { if(!example.done)example.done=example.next(); move(example.m,example.s,STEP); }, end() { example=null; } },
+  place(x,y,z=0) { const v=example?.m ?? m, u=v.width/v.size/(1-z*.052), dx=(x-v.x)*u, dy=(y-v.y)*u, c=Math.cos(v.tilt), r=Math.sin(v.tilt); return [v.width/2+c*dx-r*dy, v.height/2+r*dx+c*dy]; },
+  glass:(x,y)=>[x*scale,y*scale],
+  match:()=>real??s, begin:({seed})=>open(seed,{level:1},true), renew:(uses,{seed})=>open(seed,{level:1},true),
+  done({seed}) { introduced=true; open(seed); },
+});
 
 function buffer() {
   const size=viewSize(innerWidth||1,innerHeight||1,devicePixelRatio||1,display.tier);
@@ -35,8 +48,10 @@ function resize() {
 }
 
 // Live hunts always use the first current. Only a recording supplies a level.
-function open(seed,tune={level:1}) {
-  example=null;
+function open(seed,tune={level:1},teach=false) {
+  example=null; lesson.hush();
+  if(teach) first.stroke(seed);
+  real=teach ? GAMES.hitch.begin({start,step},seed,tune).s : null;
   match=GAMES.hitch.begin({start,step},seed,tune); s=match.s;
   m=movement(innerWidth,innerHeight);
   m.tier=display.tier; m.quality=display.mode; move(m,s,0);
@@ -49,7 +64,7 @@ function signs() {
   const key=s.score.join()+s.phase+words;
   if(shown===key)return;
   shown=key;
-  score.classList.toggle("live",s.score[0]+s.score[1]>0);
+  score.classList.toggle("live",!real&&s.score[0]+s.score[1]>0); // The first match teaches and counts nothing.
   score.setAttribute("aria-label",s.score[0]+" knots, "+s.score[1]+" catches");
   for(const [i,team] of [...score.children].entries()) {
     for(const [j,pearl] of [...team.children].entries()) pearl.classList.toggle("lit",j<s.score[i]);
@@ -68,21 +83,34 @@ function advance(audio) {
   match.step(due);
   move(m,s,STEP);
   if(audio && !muted) sound.play(s,m);
+  if(real) lesson.saw(s); else if(audio) tell();
+}
+
+// Why somebody scored.
+function tell() {
+  for(const e of s.events) {
+    if(e.kind==="knot") lesson.why("You tied it! +1",{x:s.finish.x,y:s.finish.y,z:.4},"#ffe27a");
+    if(e.kind==="caught") lesson.why("It swallowed you. +1",s.animal.p[0],"#ffb0a0");
+  }
 }
 
 function draw() {
   render(example?.m ?? m, example?.s ?? s, model?.seed===s.seed ? model : undefined);
+  if(!replaying) lesson.draw(example?.s ?? s);
+}
+
+function exhibit() {
+  const view=movement(m.width,m.height);
+  view.tier=m.tier;view.quality=m.quality;view.lesson=true;view.time=m.time;
+  example={...show(s.seed),m:view,debt:0};
+  move(view,example.s,0);
 }
 
 function idle(dt,ms) {
   move(m,s,dt);
   if(introduced || !s.newcomer || m.time<.84)return;
-  if(!example) {
-    const view=movement(m.width,m.height);
-    view.tier=m.tier;view.quality=m.quality;view.lesson=true;view.time=m.time;
-    example={...show(s.seed),m:view,debt:0};
-    move(view,example.s,0);
-  }
+  if(real)return;
+  if(!example)exhibit();
   if(display.sample(ms)) {
     buffer();
     example.m.tier=m.tier;example.m.quality=m.quality;
@@ -99,7 +127,7 @@ function idle(dt,ms) {
 }
 
 function takeover() {
-  introduced=true;
+  introduced=!real;
   if(!example)return;
   example=null;
   m.bursts.push({kind:"handoff",x:s.sun.x,y:s.sun.y,z:s.sun.z,at:m.time});
@@ -122,7 +150,8 @@ function frame(now) {
   const dt=clamp(ms/1000,0,.1);
   previous=now;
   if(log.length)elapsed+=dt;
-  if(!log.length) idle(dt,ms);
+  if(lesson.shows(example?.s ?? s)) { if(display.sample(ms))buffer(); }
+  else if(!log.length || lesson.waits(s)) idle(dt,ms);
   else if(!s.over) {
     if(display.sample(ms))buffer();
     debt+=dt;
@@ -133,7 +162,7 @@ function frame(now) {
 
 function send(letter,e) {
   const row=[letter,tenth(e.clientX/scale),tenth(e.clientY/scale)];
-  log.push([s.tick,...row]); due.push(row);
+  log.push([s.tick,...row]); due.push(row); lesson.touch(...row);
   if(!ready && !lost) {
     const [,,x,y]=log[0];
     const well=document.querySelector("#well");
@@ -146,11 +175,12 @@ function cancel() {
     // A blur can arrive after a move and before its first physics tick.
     const [,,x,y]=log.at(-1);
     const row=["c",x,y];
-    log.push([s.tick,...row]); due.push(row);
+    log.push([s.tick,...row]); due.push(row); lesson.touch(...row);
   }
   pointer=null;
 }
 function restart() {
+  if(lesson.on) { lesson.first(); return; }
   introduced=true; replaying=null; open(s.seed);
 }
 function volume() {
@@ -163,7 +193,7 @@ function sleep(value) {
   volume();
 }
 canvas.addEventListener("pointerdown",e=>{
-  if(pointer!==null || e.button!==0 || lost)return;
+  if(pointer!==null || e.button!==0 || lost || !lesson.hold())return;
   // A hand still pulling at the last knot must not wipe the result away.
   if(s.over && !replaying && !asleep && seen<.8)return;
   if(asleep)sleep(false);
@@ -234,7 +264,7 @@ function seek(tick) {
 
 globalThis.hitch = {
   tape:()=>({seed:s.seed,tune:GAMES.hitch.tune({s}),ticks:s.tick,log:log.slice()}),
-  replay(tape,tick=0) { introduced=true; example=null; replaying={tape,at:-1,tick}; seek(tick); },
+  replay(tape,tick=0) { lesson.quit(); introduced=true; example=null; replaying={tape,at:-1,tick}; seek(tick); },
   seek, restart,
 };
 
@@ -276,11 +306,12 @@ async function boot() {
 }
 
 open(requested); resize(); volume();
+if(lesson.wanted) lesson.first();
 // Publish only once a press can run its first step. The recorder
 // gets the match on that press or on the first picture, whichever
 // comes first, even if recording changes while the pool is loading.
 globalThis.playing = {
-  get s(){return ready || s.tick ? s : null;}, get log(){return log;}, get muted(){return muted;},
+  get s(){return ready || s.tick ? real ?? s : null;}, get log(){return real ? none : log;}, get lesson(){return lesson.rows;}, get muted(){return muted;},
   get ready(){return ready;}, get showing(){return !!example;}, performance:display.report, sound,
 };
 boot();

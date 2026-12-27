@@ -388,7 +388,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
       if (patient && first >= 0) owing = tendFor(t, camera, pace.strips(opening || refining), owing)
       else if (!patient && steps < owed && done.some(n => n < total)) { const before = renderer.getRenderTarget(); while (steps < owed && done.some(n => n < total)) carve(steps++ / 60); renderer.setRenderTarget(before) }
       if (quickOpen) draft.forEach((d, i) => own.uGuideLight.value.setComponent(i, THREE.MathUtils.smoothstep(t - d.guidedAt, 0, .8)))
-      listen(t); born.forEach((b, i) => ready.setComponent(i, b < 0 ? -1 : b < .02 ? t - b + (phone ? 1 : 1.5) : Math.min((t - b) * 4, t - b + 1.3))) // seconds of light
+      listen(t); born.forEach((b, i) => ready.setComponent(i, b < 0 ? -1 : Math.min(9, b < .02 ? t - b + (phone ? 1 : 1.5) : Math.min((t - b) * 4, t - b + 1.3)))) // seconds of light. All is lit after three, and half precision ends at 65504
     },
     dispose() {
       opening = refining = false // whoever waits for the visible picture is let go
@@ -565,9 +565,9 @@ void main(){ // several rays for each point of the picture, so that every edge i
 }`
 
 const farGLSL = /* glsl */`
-uniform samplerCube uFar0,uFar1,uFar2,uFar3; uniform highp samplerCube uGuide0,uGuide1,uGuide2,uGuide3; uniform vec4 uFarReady,uFarSong,uGuideLight,uFarMipOffset; uniform float uFarBurst; uniform float uFarLow[LAGS],uFarBeat[BEATS];
-float beatPast(float late){late=clamp(late/.1+2.5,0.,float(BEATS)-1.01); int i=int(late); return mix(uFarBeat[i],uFarBeat[i+1],fract(late));}
-float lowPast(float late){late=clamp(late/.4,0.,float(LAGS)-1.01); int i=int(late); return mix(uFarLow[i],uFarLow[i+1],smoothstep(0.,1.,fract(late)));}
+uniform samplerCube uFar0,uFar1,uFar2,uFar3; uniform highp samplerCube uGuide0,uGuide1,uGuide2,uGuide3; uniform mediump vec4 uFarReady,uFarSong,uGuideLight,uFarMipOffset; uniform mediump float uFarBurst,uFarLow[LAGS],uFarBeat[BEATS];
+mediump float beatPast(float late){late=clamp(late/.1+2.5,0.,float(BEATS)-1.01); int i=int(late); return mix(uFarBeat[i],uFarBeat[i+1],fract(late));}
+mediump float lowPast(float late){late=clamp(late/.4,0.,float(LAGS)-1.01); int i=int(late); return mix(uFarLow[i],uFarLow[i+1],smoothstep(0.,1.,fract(late)));}
 // Read softly, between its points, or its small squares show at every edge.
 vec4 guideAt(samplerCube G,vec3 v,float ready){
 #if FAR_QUICK_OPEN
@@ -579,14 +579,14 @@ vec4 guideAt(samplerCube G,vec3 v,float ready){
   return .25*(textureLod(G,v+a+.4*b,0.)+textureLod(G,v-.4*a+b,0.)+textureLod(G,v-a-.4*b,0.)+textureLod(G,v+.4*a-b,0.))*ready;
 }
 // The soft lookups cover the same angle in the rough picture and the full one.
-float farMip(float mip,int kind){
+mediump float farMip(mediump float mip,int kind){
 #if FAR_QUICK_OPEN
   if(uFarMipOffset[kind]>0.)return max(1.,mip-uFarMipOffset[kind]);
 #endif
   return mip;
 }
-vec4 soft(samplerCube F,vec3 v,float mip){vec3 a=normalize(cross(v,vec3(.31,.83,.46)))*.012,b=cross(normalize(v),a); return .25*(textureLod(F,v+a+.4*b,mip)+textureLod(F,v-.4*a+b,mip)+textureLod(F,v-a-.4*b,mip)+textureLod(F,v+.4*a-b,mip));}
-vec4 formsAt(samplerCube F,vec3 v,vec3 dx,vec3 dy,int kind){
+mediump vec4 soft(samplerCube F,vec3 v,float mip){vec3 a=normalize(cross(v,vec3(.31,.83,.46)))*.012,b=cross(normalize(v),a); return .25*(textureLod(F,v+a+.4*b,mip)+textureLod(F,v-.4*a+b,mip)+textureLod(F,v-a-.4*b,mip)+textureLod(F,v+.4*a-b,mip));}
+mediump vec4 formsAt(samplerCube F,vec3 v,vec3 dx,vec3 dy,int kind){
 #if FAR_QUICK_OPEN
   // The rough rays used to be softened by the copy to the full cube. While reading them directly, start one mip softer.
   if(uFarMipOffset[kind]>0.)return textureLod(F,v,1.);
@@ -599,99 +599,99 @@ vec4 formsAt(samplerCube F,vec3 v,vec3 dx,vec3 dy,int kind){
 }
 vec3 follow(vec3 v,vec3 go,float by){go*=by; return normalize(v-go*(.22/(.22+length(go))));}
 // The far is lit by the medium its view ray ends up in, so the painting changes hands smoothly as the camera passes a plane.
-int farSide=0; float farOver=0.; vec4 farMix;
-vec3 far_(int row){return rowOf(row,farMix);}
+int farSide=0; mediump float farOver=0.; mediump vec4 farMix;
+mediump vec3 far_(int row){return rowOf(row,farMix);}
 void farAim(vec3 rd){farSide=sideOf(cameraPosition); farOver=beyondPlane(farSide,rd); farMix=frontOf(farSide,rd); if(farOver>0.)farMix=mix(farMix,frontOf(1-farSide,rd),farOver);}
 // Tiny lights at a true distance: the shell of view slides through a fixed field, so nearer ones pass sooner, for ever.
 const mat3 TILT=mat3(.36,.48,-.80,-.80,.60,0.,.48,.64,.60);
-vec3 lights(vec3 rd,float S,float reach,float pix,float amount,float day){
+mediump vec3 lights(vec3 rd,float S,float reach,mediump float pix,mediump float amount,float day){
   rd=TILT*rd; vec3 o=TILT*cameraPosition*(S/reach)+uFarSeed,p=rd*S+o,i=floor(p),r=h3(i);
-  float drift=n3(p*4./S+7.)*.55+n3(p*11./S)*.30+n3(p*29./S+2.)*.15; drift=smoothstep(.50,.80,drift);
+  mediump float drift=n3(p*4./S+7.)*.55+n3(p*11./S)*.30+n3(p*29./S+2.)*.15; drift=smoothstep(.50,.80,drift);
   if(r.x>amount*(.012+1.5*drift*drift))return vec3(0.);      // crowded in the drifts, almost none between
   vec3 q=i+.1+.8*h3(i+19.)-o; float L=length(q),near=smoothstep(.48,.25,abs(L-S)); if(near<=0.)return vec3(0.);
   float big=pow(r.y,40.),w=max(pix*S*.95,.014+.075*big),e=length(cross(rd,q))/w;
-  float beat=.75+.25*sin(uTime*(.25+.5*r.z)+r.y*40.);
-  vec3 tint=r.z<.66?vec3(.50,.78,1.25):r.z<.9?vec3(1.25,.84,.50):vec3(1.2,.42,.62);
+  mediump float beat=.75+.25*sin(uTime*(.25+.5*r.z)+r.y*40.);
+  mediump vec3 tint=r.z<.66?vec3(.50,.78,1.25):r.z<.9?vec3(1.25,.84,.50):vec3(1.2,.42,.62);
   return mix(vec3(.45,.65,1.2),tint,.25+.75*day)*((exp(-e*e*1.6)+.10*big*exp(-e*.7))*(.035+.5*pow(r.y,9.)+4.5*big)*near*beat);
 }
 
 // The living star. Its filaments sway like an anemone's.
-vec3 farLight(vec3 rd,float day){
-  float c=dot(rd,uSun); if(c<.5)return vec3(0.);
+mediump vec3 farLight(vec3 rd,float day){
+  mediump float c=dot(rd,uSun); if(c<.5)return vec3(0.);
   vec3 s=normalize(cross(uSun,vec3(0.,0.,1.))),u=cross(s,uSun); vec2 q=vec2(dot(rd,s),dot(rd,u)); float r=length(q); vec2 dir=q/max(r,1e-4);
   float sway=.5*sin(r*9.-uTime*.18),cs=cos(sway),sn=sin(sway); dir=mat2(cs,-sn,sn,cs)*dir;
   float f=n3(vec3(dir*6.,r*3.-uTime*.05)),g=n3(vec3(dir*17.,r*7.-uTime*.09+4.));
   float R=.040*(1.+.05*uLow),body=exp(-r*r/(R*R)*1.1),arm=pow(f,3.)*(.35+.9*g)*exp(-r*8.)*smoothstep(.95,.35,r);
-  vec3 warm=mix(far_(M_moon)*1.15,far_(M_sun)*vec3(.62,.52,.36),day),edge=mix(far_(M_moon)*vec3(.5,.7,1.1),far_(M_beam)*vec3(.35,.48,.62),day);
+  mediump vec3 warm=mix(far_(M_moon)*1.15,far_(M_sun)*vec3(.62,.52,.36),day),edge=mix(far_(M_moon)*vec3(.5,.7,1.1),far_(M_beam)*vec3(.35,.48,.62),day);
   return warm*(body*(2.2+1.6*day)+arm*1.5+exp(-r*20.)*.6)+edge*arm*.9;
 }
 
 
-vec3 seaFar(vec3 rd){
-  farAim(rd); float day=smoothstep(0.,.85,uLife),pix=length(fwidth(rd))*.75; vec3 water=seaScatter(rd),how=far_(M_far); float pale=how.z,toward=dot(rd,uSun);
+mediump vec3 seaFar(vec3 rd){
+  farAim(rd); mediump float day=smoothstep(0.,.85,uLife),pix=length(fwidth(rd))*.75; mediump vec3 water=seaScatter(rd),how=far_(M_far); mediump float pale=how.z,toward=dot(rd,uSun);
   // Behind the lead the painting rests: less light on it, and a plain value set against the lead. In a pale medium that is a deeper blue.
-  float calm=exp(-pow(acos(clamp(dot(rd,normalize(uHeroPos-cameraPosition)),-1.,1.))/.36,2.));
+  mediump float calm=exp(-pow(acos(clamp(dot(rd,normalize(uHeroPos-cameraPosition)),-1.,1.))/.36,2.));
   // The far slides a little as we travel, and breathes: a slow swell bends it, wider when the music swells.
   vec3 v=normalize(rd+cameraPosition/(1500.+length(cameraPosition))+.011*(1.+uFarSong.y)*sin(rd.yzx*3.1+uTime*vec3(.07,.05,.06)));
-  vec3 dx=dFdx(v),dy=dFdy(v); vec4 own=farMix*farMix; own*=own; own/=own.x+own.y+own.z+own.w; vec4 m=vec4(0.),g,o; float beam=0.,lamp=0.; vec4 rings=vec4(0.); // where two media meet, one form gives way to the other
+  vec3 dx=dFdx(v),dy=dFdy(v); mediump vec4 own=farMix*farMix; own*=own; own/=own.x+own.y+own.z+own.w; mediump vec4 m=vec4(0.),o; highp vec4 g; mediump float beam=0.,lamp=0.; mediump vec4 rings=vec4(0.); // where two media meet, one form gives way to the other
   // Light finds the far: it spreads from the star, and forms stand dark against it a moment before they are lit.
-  float from=acos(clamp(toward,-1.,1.))+.55*(n3(v*2.3+9.)-.5); vec4 cover=smoothstep(-.15,.75,uFarReady*1.9-from),shine=smoothstep(.05,1.5,uFarReady*1.9-from); cover*=step(0.,uFarReady); shine*=cover;
+  mediump float from=acos(clamp(toward,-1.,1.))+.55*(n3(v*2.3+9.)-.5); mediump vec4 cover=smoothstep(-.15,.75,uFarReady*1.9-from),shine=smoothstep(.05,1.5,uFarReady*1.9-from); cover*=step(0.,uFarReady); shine*=cover;
 #if FAR_QUICK_OPEN
   // There is already a shape in every direction while the light finds the crests.
-  vec4 dim=smoothstep(0.,.8,uFarReady); cover=max(cover,.28*dim); shine=max(shine,.22*dim);
+  mediump vec4 dim=smoothstep(0.,.8,uFarReady); cover=max(cover,.28*dim); shine=max(shine,.22*dim);
 #endif
-#define FAR(k,F,LIT) if(own[k]*cover[k]>.004){o=vec4(vec3(shine[k]),cover[k])*formsAt(F,g.xyz,dx,dy,k); form[k]=o; if(shared){vec4 l=soft(F,g.xyz,farMip(SOFT,k))+dither; own[k]*=exp(4.5*(l.r+.5*l.b+.5*o.a));} lift[k]=LIT; path[k]=g.w;} else own[k]*=1.;
-  float dither=(h3(vec3(floor(gl_FragCoord.xy),3.)).x-.5)*.005,spill=0.,inside=0.; bool shared=max(max(own.x,own.y),max(own.z,own.w))<.985; mat4 form=mat4(0.); vec4 lift=vec4(0.),path=vec4(0.);
-  if(own.x>.01){g=guideAt(uGuide0,v,uGuideLight.x); float w=g.w; g.xyz=follow(v,g.xyz,uFarSong.x*(.14+.34*sin(w*1.1+uFarSeed.x))+.07*sin(w*.8+uTime*.13)); FAR(0,uFar0,1.+(.18+.42*uFarSong.x)*sin(w*2.1-uTime*.42)) rings.x=.5*beatPast(.6*abs(w)+1.2*(1.+v.y));}
-  if(own.y>.01){g=guideAt(uGuide1,v,uGuideLight.y); float w=g.w; g.xyz=follow(v,g.xyz,.95*uFarSong.y+.08*sin(uTime*.17-w)); spill=1.-textureLod(uFar1,g.xyz,farMip(5.,1)).a; inside=1.-textureLod(uFar1,g.xyz,farMip(3.5,1)).a; FAR(1,uFar1,1.+.16*uFarSong.y*sin(w*2.-uTime*.5))
+#define FAR(k,F,LIT) if(own[k]*cover[k]>.004){o=vec4(vec3(shine[k]),cover[k])*formsAt(F,g.xyz,dx,dy,k); form[k]=o; if(shared){mediump vec4 l=soft(F,g.xyz,farMip(SOFT,k))+dither; own[k]*=exp(4.5*(l.r+.5*l.b+.5*o.a));} lift[k]=LIT; path[k]=g.w;} else own[k]*=1.;
+  mediump float dither=(h3(vec3(floor(gl_FragCoord.xy),3.)).x-.5)*.005,spill=0.,inside=0.; bool shared=max(max(own.x,own.y),max(own.z,own.w))<.985; mediump mat4 form=mat4(0.); mediump vec4 lift=vec4(0.),path=vec4(0.);
+  if(own.x>.01){g=guideAt(uGuide0,v,uGuideLight.x); mediump float w=g.w; g.xyz=follow(v,g.xyz,uFarSong.x*(.14+.34*sin(w*1.1+uFarSeed.x))+.07*sin(w*.8+uTime*.13)); FAR(0,uFar0,1.+(.18+.42*uFarSong.x)*sin(w*2.1-uTime*.42)) rings.x=.5*beatPast(.6*abs(w)+1.2*(1.+v.y));}
+  if(own.y>.01){g=guideAt(uGuide1,v,uGuideLight.y); mediump float w=g.w; g.xyz=follow(v,g.xyz,.95*uFarSong.y+.08*sin(uTime*.17-w)); spill=1.-textureLod(uFar1,g.xyz,farMip(5.,1)).a; inside=1.-textureLod(uFar1,g.xyz,farMip(3.5,1)).a; FAR(1,uFar1,1.+.16*uFarSong.y*sin(w*2.-uTime*.5))
 #if !FAR_FINE
   if(own.y*cover.y>.004){vec4 r=vec4(vec3(shine.y),cover.y)*textureLod(uFar1,g.xyz,farMip(RIM,1)); vec4 e=abs(o-r); r.b=o.b; form[1]=mix(o,r,smoothstep(.03,.14,max(max(e.x,e.y),e.w)));} // a rim of light shows the grid of a small painting: there, and only there, it is read soft. The veins stay fine
 #endif
   }
-  if(own.z>.01){g=guideAt(uGuide2,v,uGuideLight.z); float w=g.w; g.xyz=follow(v,g.xyz,.16*sin(uTime*.12-w*2.)+.62*uFarSong.x); float up=smoothstep(.12,-.12,w+1.05-2.3*uFarSong.x); lamp=up; rings.z=.55*beatPast(1.4*abs(w)+1.5*(1.+v.y)); FAR(2,uFar2,.82+.42*up)} // walls this wide would flash if they took it: only their veins do
-  if(own.w>.01){g=guideAt(uGuide3,v,uGuideLight.w); float past=lowPast(2.4+1.1*g.w); g.xyz=follow(v,g.xyz,.085*past-.015); rings.w=beatPast(1.15*(g.w+1.25)); FAR(3,uFar3,(.80+.80*past)*(1.+RING*rings.w))} // each beat climbs the towers, tier by tier
+  if(own.z>.01){g=guideAt(uGuide2,v,uGuideLight.z); mediump float w=g.w; g.xyz=follow(v,g.xyz,.16*sin(uTime*.12-w*2.)+.62*uFarSong.x); mediump float up=smoothstep(.12,-.12,w+1.05-2.3*uFarSong.x); lamp=up; rings.z=.55*beatPast(1.4*abs(w)+1.5*(1.+v.y)); FAR(2,uFar2,.82+.42*up)} // walls this wide would flash if they took it: only their veins do
+  if(own.w>.01){g=guideAt(uGuide3,v,uGuideLight.w); mediump float past=lowPast(2.4+1.1*g.w); g.xyz=follow(v,g.xyz,.085*past-.015); rings.w=beatPast(1.15*(g.w+1.25)); FAR(3,uFar3,(.80+.80*past)*(1.+RING*rings.w))} // each beat climbs the towers, tier by tier
   // Where two media meet, whichever form is brighter there stands in front, so the border is made of whole crests and hems, not of blur.
   own/=max(max(own.x,own.y),max(own.z,own.w)); own=smoothstep(.42,1.,own); /* against the strongest, which stays 1 */ own/=own.x+own.y+own.z+own.w; m=form*own; beam=dot(lift,own); farMix=mix(farMix,own,m.a);
   m.rgb*=m.rgb; m*=how.x;
 #if FAR_FINE
-  g=n4(v*95.); vec4 g2=n4(v*230.); m.r*=(.30+.75*m.r)*mix(.95+.07*g.r+.03*g2.g,1.,pale); // grain finer than the picture holds
+  g=n4(v*95.); mediump vec4 g2=n4(v*230.); m.r*=(.30+.75*m.r)*mix(.95+.07*g.r+.03*g2.g,1.,pale); // grain finer than the picture holds
 #endif
   // Light crosses the far slowly, as cloud shadow crosses hills, and lifts a little with the low notes.
-  float sweep=.62+.38*sin(dot(v,vec3(2.3,-1.7,2.9))+1.4*sin(v.y*2.+uTime*.05)-uTime*.16); sweep*=1.+.55*uFarSong.z;
-  vec3 wall=far_(M_wall),crest=far_(M_crest),sun=mix(far_(M_moon)*2.1,far_(M_sun)*.95,day),fill=mix(far_(M_nightBright)*.55,far_(M_high)+far_(M_low),day);
+  mediump float sweep=.62+.38*sin(dot(v,vec3(2.3,-1.7,2.9))+1.4*sin(v.y*2.+uTime*.05)-uTime*.16); sweep*=1.+.55*uFarSong.z;
+  mediump vec3 wall=far_(M_wall),crest=far_(M_crest),sun=mix(far_(M_moon)*2.1,far_(M_sun)*.95,day),fill=mix(far_(M_nightBright)*.55,far_(M_high)+far_(M_low),day);
   // A second hue lies over some of the folds, and the third waits in the depth: what stands far behind a hole turns to it.
-  vec3 heart=far_(M_heart); float deepIn=smoothstep(.22,.66,1.-m.a)*(1.-farMix.w),other=smoothstep(.50,.68,n3(v*1.9+uFarSeed.zxy+3.))*(1.-pale);
+  mediump vec3 heart=far_(M_heart); mediump float deepIn=smoothstep(.22,.66,1.-m.a)*(1.-farMix.w),other=smoothstep(.50,.68,n3(v*1.9+uFarSeed.zxy+3.))*(1.-pale);
   crest=mix(crest,heart*.75,max(.85*deepIn,.42*other)*(1.-pale)); wall=mix(wall,heart*.22,max(.8*deepIn,.55*other)*(1.-pale));
   // White is mother-of-pearl where the star meets it: cream, blush and lilac slide over it, and the song brings them out.
-  float turn=dot(path,own)*1.6+dot(v,vec3(3.1,-2.3,2.7))+2.2*m.r+uTime*.05; vec3 pearl=mix(mix(vec3(.83,.76,1.04),vec3(1.06,.79,.80),.5+.5*sin(turn)),vec3(1.05,.96,.80),smoothstep(.2,.9,sin(turn*1.7+1.)));
+  float turn=dot(path,own)*1.6+dot(v,vec3(3.1,-2.3,2.7))+2.2*m.r+uTime*.05; mediump vec3 pearl=mix(mix(vec3(.83,.76,1.04),vec3(1.06,.79,.80),.5+.5*sin(turn)),vec3(1.05,.96,.80),smoothstep(.2,.9,sin(turn*1.7+1.)));
   crest*=mix(vec3(1.),pearl*.94,pale*min(1.,.62+.38*uFarSong.y+.3*uFarBurst));
   // Its shade is stained light, aqua on one flank and rose on the next, as white walls take the colour of what they face. Neutral shade is concrete.
   wall*=mix(vec3(1.),mix(vec3(.52,1.16,1.52),vec3(1.60,.70,1.16),smoothstep(-.5,.5,sin(dot(v,vec3(2.1,2.9,-1.7))+.8*sin(turn*.6)+uFarSeed.y)))*1.15,pale);
   // One great light stands in the white room. Whole halls turn toward it or away: cream and gold there, deep stained colour here, and beams cross between.
-  float faces=smoothstep(-.35,.75,toward+.55*(m.r-.45)+.22*sin(dot(v,vec3(2.7,1.9,-3.1))+uFarSeed.z)),shaft=smoothstep(.55,.95,.5+.5*sin(atan(dot(v,cross(uSun,normalize(vec3(.31,.83,.47)))),dot(v,normalize(vec3(.31,.83,.47))))*9.+1.5*n3(v*3.+uTime*.02)))*smoothstep(-.3,.8,toward);
+  mediump float faces=smoothstep(-.35,.75,toward+.55*(m.r-.45)+.22*sin(dot(v,vec3(2.7,1.9,-3.1))+uFarSeed.z)),shaft=smoothstep(.55,.95,.5+.5*sin(atan(dot(v,cross(uSun,normalize(vec3(.31,.83,.47)))),dot(v,normalize(vec3(.31,.83,.47))))*9.+1.5*n3(v*3.+uTime*.02)))*smoothstep(-.3,.8,toward);
   wall*=mix(vec3(1.),mix(vec3(.24,.19,.56),vec3(.82,.70,.74),faces),pale); crest*=mix(vec3(1.),mix(vec3(.42,.36,.70),vec3(1.22,1.08,.90),faces)*(1.+.55*shaft),pale);
-  vec3 lit=crest*sun*m.r*beam*mix(sweep,.75+.25*sweep,pale)*(1.-.70*calm),shade=wall*fill*m.g*mix(.16+.90*m.g,.46+.54*m.g,pale)*(.5+.5*beam);
+  mediump vec3 lit=crest*sun*m.r*beam*mix(sweep,.75+.25*sweep,pale)*(1.-.70*calm),shade=wall*fill*m.g*mix(.16+.90*m.g,.46+.54*m.g,pale)*(.5+.5*beam);
   // Behind the white halls burns the light itself. Windows toward it blaze gold and pour over the wall round them; the others stand open on deep violet and blue.
   if(pale>.002){ // elsewhere there are no white halls to light
-  float burns=pale*smoothstep(-.12,.16,toward*.45+.9*(n3(v*1.7+uFarSeed.yzx)-.42)),open=smoothstep(.15,.75,1.-m.a);
+  mediump float burns=pale*smoothstep(-.12,.16,toward*.45+.9*(n3(v*1.7+uFarSeed.yzx)-.42)),open=smoothstep(.15,.75,1.-m.a);
   water*=mix(vec3(1.),mix(vec3(.10,.16,.62),vec3(.34,.09,.52),.5+.5*sin(dot(v,vec3(1.9,-2.4,2.2))+uFarSeed.x)),pale*open*.9);
-  float fierce=burns*(.62+.30*day)*(.75+.40*uFarSong.y+.7*uFarBurst)*(1.-.75*calm); vec3 blaze=mix(vec3(5.6,2.9,.62),vec3(11.,8.8,4.8),smoothstep(.40,.92,inside)*(.6+.4*n3(v*5.+uTime*.03)));
-  water=mix(water,blaze*fierce,open*burns); vec3 poured=vec3(3.6,1.75,.52)*fierce*pow(smoothstep(.02,.80,spill),1.7)*3.2; lit+=poured*wall*(.35+m.g+m.r)*m.a; }
-  vec3 c=water*(1.-m.a)+heart*(1.-pale)*(1.-m.a)*(.018+.13*smoothstep(.40,.75,n3(v*1.3+uFarSeed+uTime*.01)))*(.6+.4*day)+water*m.a*mix(.05,.12,pale)+shade+lit; // The seams: fine light of its own, that runs along the form, rises with the singing, and spreads outward from the star when the song comes back.
-  float woken=smoothstep(0.,.55,1.7*uFarBurst-.40*from),run=.62+.38*dot(sin(path*3.1-uTime*.55+from*2.),own); // each form its own wave: a blended place would race through many of them at a border
-  vec3 seam=far_(M_bright); seam=mix(seam,seam*seam/max(max(seam.r,max(seam.g,seam.b)),1e-3),.35); seam=mix(seam,heart,max(.7*deepIn+.35*other*(1.-deepIn),.9*farMix.w));
+  mediump float fierce=burns*(.62+.30*day)*(.75+.40*uFarSong.y+.7*uFarBurst)*(1.-.75*calm); mediump vec3 blaze=mix(vec3(5.6,2.9,.62),vec3(11.,8.8,4.8),smoothstep(.40,.92,inside)*(.6+.4*n3(v*5.+uTime*.03)));
+  water=mix(water,blaze*fierce,open*burns); mediump vec3 poured=vec3(3.6,1.75,.52)*fierce*pow(smoothstep(.02,.80,spill),1.7)*3.2; lit+=poured*wall*(.35+m.g+m.r)*m.a; }
+  mediump vec3 c=water*(1.-m.a)+heart*(1.-pale)*(1.-m.a)*(.018+.13*smoothstep(.40,.75,n3(v*1.3+uFarSeed+uTime*.01)))*(.6+.4*day)+water*m.a*mix(.05,.12,pale)+shade+lit; // The seams: fine light of its own, that runs along the form, rises with the singing, and spreads outward from the star when the song comes back.
+  mediump float woken=smoothstep(0.,.55,1.7*uFarBurst-.40*from),run=.62+.38*dot(sin(path*3.1-uTime*.55+from*2.),own); // each form its own wave: a blended place would race through many of them at a border
+  mediump vec3 seam=far_(M_bright); seam=mix(seam,seam*seam/max(max(seam.r,max(seam.g,seam.b)),1e-3),.35); seam=mix(seam,heart,max(.7*deepIn+.35*other*(1.-deepIn),.9*farMix.w));
   seam=mix(crest*1.35+wall*.6,seam,smoothstep(.10,.55,m.b)); // the wide glow round a seam is the fold's own colour, only the thin core burns in the other
   seam+=vec3(.75,.80,.85)*m.r*smoothstep(.05,.4,m.b); // hotter where the star already lights the skin, or they would drown in it
-  float power=m.b*(run*(.56+.45*uFarSong.y+.50*lamp*own.z+1.15*woken)+2.6*dot(rings,own))*(1.-.62*calm); // a beat on its way through lights them from inside
+  mediump float power=m.b*(run*(.56+.45*uFarSong.y+.50*lamp*own.z+1.15*woken)+2.6*dot(rings,own))*(1.-.62*calm); // a beat on its way through lights them from inside
   c+=seam*power*(1.-pale); c=mix(c,vec3(.92,.42,.20)*(.55+.45*day),clamp(m.b*(.50+.35*run)*(1.-.5*calm),0.,.85)*pale); // on white they are inlaid copper
   c*=mix(vec3(1.),mix(vec3(.60,.60,.66),vec3(.70,.78,.94),pale),calm*.8);
   // Behind a warm lead a warm medium steps back into its own shadow, plum, so the lead never swims on its own colour.
-  float behind=exp(-pow(acos(clamp(dot(rd,normalize(uHeroPos-cameraPosition)),-1.,1.))/.46,2.))*farMix.z; c=mix(c,dot(c,vec3(.30,.55,.15))*vec3(.62,.30,1.35),.82*behind);
-  vec3 st=lights(v,44.,1700.,pix,.75,day)+lights(v,15.,520.,pix,.16,day)*1.5;
+  mediump float behind=exp(-pow(acos(clamp(dot(rd,normalize(uHeroPos-cameraPosition)),-1.,1.))/.46,2.))*farMix.z; c=mix(c,dot(c,vec3(.30,.55,.15))*vec3(.62,.30,1.35),.82*behind);
+  mediump vec3 st=lights(v,44.,1700.,pix,.75,day)+lights(v,15.,520.,pix,.16,day)*1.5;
 #if FAR_FINE
   st+=lights(v,120.,5200.,pix,1.,day)*.75;
 #endif
-  st*=(1.-m.a)*how.x*(1.-.8*calm)*(1.-.6*smoothstep(.72,1.,.5+.5*toward)*day); float most=max(st.r,max(st.g,st.b));
+  st*=(1.-m.a)*how.x*(1.-.8*calm)*(1.-.6*smoothstep(.72,1.,.5+.5*toward)*day); mediump float most=max(st.r,max(st.g,st.b));
   c+=st*(1.-pale)-c*(1.-st/max(most,1e-4)*.8)*min(most,1.)*pale*.6; // on white they are specks of colour
   c*=1.-.34*uFarSong.w*mix(1.,.35,pale);
   return c+farLight(rd,day)*mix(1.,.16,pale);

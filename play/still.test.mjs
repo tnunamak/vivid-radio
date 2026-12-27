@@ -26,6 +26,8 @@ test("every game truly stops, goes on without a jump, and its recording stays th
   const data = await mkdtemp(join(tmpdir(), "lab-still-")), lab = createLab({ data }); await new Promise(r => lab.listen(0, "127.0.0.1", r));
   const browser = await chromium.launch({ executablePath: browserAt }); t.after(async () => { await browser.close(); lab.close(); await rm(data, { recursive: true }); });
   const context = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
+  // These phones have learnt every game. lesson.test.mjs stops a first match.
+  await context.addInitScript(ids => { for (const id of ids) localStorage.setItem("lab:learnt:" + id, "1"); }, Object.keys(GAMES));
   await context.addInitScript(() => { globalThis.heard = []; const Voice = globalThis.AudioContext; globalThis.AudioContext = class extends Voice { constructor(...a) { super(...a); heard.push(this); } }; });
   async function open(id) {
     const page = await context.newPage(), hand = await context.newCDPSession(page); page.setDefaultTimeout(20000);

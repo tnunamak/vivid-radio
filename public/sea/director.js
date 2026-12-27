@@ -351,6 +351,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
   // the camera
   let seenYaw = 0, circling = 0, stale = 0, news = 0, space0 = 9, idea = null, age = 0, length = 24; const past = []
   const turn = glide(0), rise = glide(0), away = glide(Math.log(6)), ax = glide(0), ay = glide(0), lean = glide(.6)
+  let hidden = 0 // seconds something solid has stood before the lead
   const psi = spring(0), slant = spring(0), bearing = spring(0), lift = spring(0), dolly = spring(0), bank = spring(0), room = spring(1), space = spring(1), px = spring(0), py = spring(0), beside = spring(1)
   const follow = {p: V(), v: V()}, shove = {p: V(), v: V()}, guard = {p: V(), v: V()}
 
@@ -878,14 +879,14 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       let d = Math.exp(away.x + dolly.x); d *= bold < 0 ? mix(1, 1.6, -bold) : mix(1, .92, bold); d = mix(d, 4.6 + d * .86, tall); if (comes.x > 1e-3) d = mix(d, Math.max(2.4, 6.4 * Math.exp(-reach.x * .95)), comes.x)
       const el = 1.05 * Math.tanh((rise.x + tipped(shot).x + hump()) / 1.05), A = swing(turn.x + from(shot).x, pull > .05 ? 1.2 : .42, dt, fresh0), sx = Math.sin(A), cz = Math.cos(A); let flat = Math.cos(el) * d
       const c = camera.position, q = follow.p, sy = Math.sin(el), cy = Math.cos(el)
-      // Something solid may come between. Then draw in along the same line, early and gently, and drift back out when it has passed.
-      let free = d
-      for (const soon of act ? [0, .7] : [0, 1.5, 3, 4.5]) for (let far = 2.5; far < free; far += 1.2) {
-        const x = q.x + follow.v.x * soon + sx * cy * far, y = q.y + follow.v.y * soon + sy * far, z = q.z + follow.v.z * soon + cz * cy * far
-        if (clear(x, y, z) < 1.5) { free = Math.max(mix(3.6, 5.8, tall), far - 1.2); break }
-      }
+      // Something solid may come between. It is let pass: the lens keeps its distance, and steps aside below. Only where the lead stays
+      // hidden, or the lens has no room of its own to step to, does it draw in along the same line, slowly, and drift back out later.
+      let free = d, first = 0; const line = (far, soon = 0) => clear(q.x + follow.v.x * soon + sx * cy * far, q.y + follow.v.y * soon + sy * far, q.z + follow.v.z * soon + cz * cy * far)
+      for (let far = 2.5; far < d - 1.5; far += 1.2) if (line(far) < .3) { first = far; break }
+      hidden = first ? hidden + dt : Math.max(0, hidden - 3 * dt)
+      if (hidden > 2 || line(d) < -1.5) for (let far = 2.5; far < d; far += 1.2) if (line(far) < 1.5) { free = Math.max(mix(3.6, 5.8, tall), far - 1.2); break }
       if (fresh0) room.x = space.x = free / d
-      space.step(free / d, free / d < space.x ? 2.6 : .8, dt); room.step(space.x, 1.8, dt); { const x = Math.min(1, room.x), f = Math.min(.9, mix(3.6, 5.2, apart) / d), k = Math.min(1, .5 * (x + f + Math.sqrt((x - f) ** 2 + .003))); d *= k; flat *= k } // a soft floor: it never stops dead
+      space.step(free / d, .8, dt); room.step(space.x, 1.8, dt); { const x = Math.min(1, room.x), f = Math.min(.9, mix(3.6, 5.2, apart) / d), k = Math.min(1, .5 * (x + f + Math.sqrt((x - f) ** 2 + .003))); d *= k; flat *= k } // a soft floor: it never stops dead
       c.set(q.x + sx * flat, q.y + Math.sin(el) * d, q.z + cz * flat)
       // Move aside, in good time, from anything solid that would touch the lens now or soon, or stand between it and the lead.
       want.set(0, 0, 0); let weight = .4; const berth = (act ? 1.7 : 2.4) + 2.2 * clamp(meetSpeed * 9) // wider while worlds are on the move

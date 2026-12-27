@@ -106,6 +106,9 @@ export function fry() {
   const dye = { value: coats[1] }, dye2 = { value: coats[1] };
   const group = new T.Group(), fish = minnows(dye, dye2), light = glints(dye, dye2);
   group.add(fish, light.points);
+  // Gold that is only on its way is dim, most of all where it was just eaten.
+  // The light on the water where it will rest is what to look at.
+  const dim = part => .3 + .7 * part * part;
   const pivot = new T.Object3D(), tint = new T.Color();
   // Two staggered ranks turn from the leader back. Keep a little
   // clear water between the noses and the tails as they wheel.
@@ -186,7 +189,7 @@ export function fry() {
         const u = a + t * turn + .04 * Math.sin(phase) * (1 - part);
         const shore = R - 2.86 - water(s, u).height, r = mix(back ? R - back : shore, front ? R - front : shore, t ** 3), swing = Math.sin(phase * 1.7);
         add(u, r + swing * (1.28 + Math.sin(part * Math.PI)), Math.sin(j) * 1.3,
-          (turn < 0 ? Math.PI : 0) + .37 * swing, (1.18 - .019 * j) * (.5 + .5 * faint), (1.3 - .019 * j) * faint, .49 * faint * swing * swing);
+          (turn < 0 ? Math.PI : 0) + .37 * swing, (1.18 - .019 * j) * (.3 + .7 * faint * dim(part)), (1.3 - .019 * j) * faint * dim(part), .49 * faint * dim(part) * swing * swing);
       }
     }
     light.height.value = height;

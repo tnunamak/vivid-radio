@@ -12,11 +12,11 @@ import { mark } from "../kit/session.mjs";
 // others can still be opened by whoever has their address.
 export const SHOWN = [
   ["secondsplash", "Leap across the lagoon. Beat Red to the gold."],
-  ["takeme", "Catch a hand, throw yourself higher, be first at the moon."],
-  ["doublecross", "Loop the fish before your rival loops them."],
-  ["unfell", "Swing a falling star on the threads of jellyfish."],
-  ["byabreath", "Two rings of breath race for the surface."],
-  ["hitch", "Tie a sea serpent in a knot."],
+  ["takeme", "Grab a hand, pull, let go. Be first at the moon."],
+  ["doublecross", "Cross your own trail around fish to catch them."],
+  ["unfell", "Pull the star's trail so it lands on your side."],
+  ["byabreath", "Steer your ring through red. Surface first."],
+  ["hitch", "Swim through its loop to knot the serpent."],
 ];
 const down = letter => letter === "d" || letter === "m", WORD = { d: "down", m: "move", u: "up", c: "cancel" };
 // Takes every move, and at most one press or lift in a tick. In a tick without a touch
@@ -36,9 +36,10 @@ export const GAMES = {
   },
   secondsplash: {
     name: "Second Splash", folder: "second-splash", load: () => import("./second-splash/rules.mjs"),
-    // The last three are what the race before had learned of how this finger aims.
-    tune: ({ s }) => ({ solo: +(s.mode === "solo"), level: s.level, league: s.league ?? 0, ...(s.mercy && { mercy: s.mercy }), ...s.habit }),
-    says: ({ solo, level, league }) => solo ? "alone" : league && level > 1 ? "against " + (level === 4 ? 5 : level) + " fish" : "against Red at level " + level,
+    // Then the rest of the rivals, what the race before had learned of how this finger aims, and the date if it was
+    // today's water. The date decides nothing: the seed is already the one of that day.
+    tune: ({ s, day }) => ({ solo: +(s.mode === "solo"), level: s.level, league: s.league ?? 0, ...(s.mercy && { mercy: s.mercy }), ...s.habit, ...(day && { day }) }),
+    says: ({ solo, level, league, day }) => solo ? "alone" : day ? "in the water of " + String(day).replace(/(....)(..)(..)/, "$1-$2-$3") : league && level > 1 ? "against " + (level === 4 ? 5 : level) + " fish" : "against Red at level " + level,
     // Earlier tapes had a single opponent at every level.
     begin: ({ start, step }, seed, { solo = 0, level = 1, league = 0, mercy, points, back, eye }) => singly(start(seed, { mode: solo ? "solo" : "rival", level, league, mercy, habit: { points, back, eye } }), step, { fresh: true }),
   },

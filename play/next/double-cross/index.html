@@ -20,12 +20,14 @@
   button:active { color: white }
   #audio { left: 0 }
   #again { right: 0 }
+  #how { left: 50%; transform: translateX(-50%) }
 </style>
 </head>
 <body>
 <main>
   <canvas width="400" height="760" aria-label="Double Cross. Drag anywhere to swim. Circle the little fish. After your wakes meet, cross the other wake again to steal the catch."></canvas>
   <button id="audio" data-sign="sound" aria-pressed="true">Sound on</button>
+  <button id="how">?</button>
   <button id="again" data-sign="again">Restart</button>
 </main>
 <script type="module" src="./page.mjs"></script>

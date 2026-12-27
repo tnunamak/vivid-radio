@@ -14,17 +14,17 @@ import { engraving } from "./moon.mjs";
 import { farPair } from "./distance.mjs";
 import { arrange, exchange, rivals } from "./pairs.mjs";
 
-export function foreground(g, s, v, people, time) {
+export function foreground(g, s, v, people, time, first = false) {
   const a = people[0], b = people[s.focus], other = people[s.other];
   const show = s.awake && !s.over && !tucked(s.finger);
-  if (other) paintDiver(g, other, time, !s.awake);
+  if (other && !first) paintDiver(g, other, time, !s.awake);
   if (b) paintDiver(g, b, time, !s.awake);
   if (show && s.grip && b) tell(g, s, v, b, time);
   paintDiver(g, a, time, !s.awake);
   if (b && a.joined) thread(g, a, b, s.grip);
   // An open hand can pass right behind the player before the catch.
   if (show && !s.grip) {
-    if (other && choosing(s)) tell(g, s, v, other, time);
+    if (other && !first && choosing(s)) tell(g, s, v, other, time);
     if (b) tell(g, s, v, b, time);
   }
 }
@@ -33,7 +33,7 @@ export function picture(gl, calm = false) {
   const g = ink(gl), group = choreography(), rival = farPair();
   const texture = paper(gl), sky = night(gl, texture), wave = tide(gl, texture), stars = spray(gl);
   const sea = water(gl), flying = wake();
-  let seed, pan, lastX, pulse;
+  let seed, pan, lastX, pulse, seen;
   function reset(s) {
     group.reset(s);
     if (!s.crew) rival.reset(s);
@@ -53,10 +53,13 @@ export function picture(gl, calm = false) {
       if (e.kind === "release") pulse = Math.max(pulse, group.camera.rush * .57);
     }
   }
-  function draw(s, w, h, time, end, detail) {
+  // first: somebody learns the move, so whoever has no part in it stands back. own: the game's own sign for the finger.
+  function draw(s, w, h, time, end, detail, first = false, own = true) {
+    const back = first ? .3 : 1;
     if (calm) time *= .18;
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     const v = lens(s, w, h, end, calm ? null : group.camera);
+    seen = v;
     v.beat = s.awake && !calm ? (s.tick + end * 120) / measure : time * 120 / measure;
     const { near, far } = swells(v, time, seed * 6.28, pulse, pan);
     sea.upload();
@@ -89,11 +92,11 @@ export function picture(gl, calm = false) {
       const space = q => Math.hypot(q.p.x - d.p.x, q.p.y - d.p.y) / (q.k + d.k);
       const clear = smooth(.17, .94, Math.min(space(a), b ? space(b) : 2));
       const eclipse = smooth(.96, 1.43, Math.hypot(d.p.x - v.moon.x, d.p.y - v.moon.y) / v.moon.r);
-      g.alpha(crowd * (1 - hush * (1 - eclipse)) * (.13 + clear * (.48 + .08 * d.m.early)));
+      g.alpha(back * crowd * (1 - hush * (1 - eclipse)) * (.13 + clear * (.48 + .08 * d.m.early)));
       paintDiver(g, d, time, !s.awake);
     }
     if (!beaten) {
-      if (s.crew) rivals(g, s, v, people, time);
+      if (s.crew) rivals(g, s, v, people, time, back);
       else rival.draw(g, s, v, time, a.p);
     }
     g.alpha(1 - v.bow);
@@ -101,7 +104,7 @@ export function picture(gl, calm = false) {
     flight(g, s, v);
     crossing(g, s, v, a, b, time, people[s.other]);
     g.alpha(beaten ? crowd : 1);
-    foreground(g, s, v, people, time);
+    foreground(g, s, v, people, time, first);
     if (s.crew) exchange(g, s, v, people);
     parting(g, s, v, people);
     flying.sparks(g, s, v, end);
@@ -111,8 +114,9 @@ export function picture(gl, calm = false) {
     }
     g.alpha(1);
     sea.edge(g, v, time);
-    gesture(g, s, v, a, time, calm);
+    if (own) gesture(g, s, v, a, time, calm);
     g.draw();
   }
-  return { draw, reset, tick };
+  // Where something in the sea is in the picture that was drawn last.
+  return { draw, reset, tick, get moon() { return seen?.moon ?? { x: 0, y: 0, r: 0 }; }, at: (x, y) => seen?.project(x, y) ?? { x: 0, y: 0 } };
 }

@@ -8,6 +8,8 @@ import { limit } from "./light.mjs";
 import { LEVELS } from "./rival.mjs";
 import { prepare, soundscape } from "./sound.mjs";
 import { budget, meter } from "./pace.mjs";
+import { createLesson } from "../../kit/lesson.mjs";
+import * as first from "./first.mjs";
 
 const $ = selector => document.querySelector(selector);
 const canvas = $("canvas"), result = $("#result"), copy = $("#copy");
@@ -23,7 +25,23 @@ const rungs = ladder("unfell", { most: LEVELS });
 const dawn = $("#dawn"), beam = $("#first-beam"), star = $("#first-star");
 const mute = $("#mute"), pair = $("#pair");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-let changeUntil = 0, failures = 0;
+let changeUntil = 0, failures = 0, kept = null, real = null; // The match that waits while the first one teaches.
+const none = [];
+const place = (x, y) => [canvas.clientWidth * (.5 + (x - 200) / stage.across), y * canvas.clientHeight / 760];
+const lesson = createLesson({
+  name: "unfell", canvas: () => canvas, calm: calm.matches, wake: "Now beat Violet!", say: first.say, path: first.path, judge: first.judge, you: first.you, goes: first.goes, place,
+  // The hand pulls in a copy.
+  demo: { after: 2200, begin() { kept = s; s = structuredClone(s); }, step(rows) { fly(rows); }, end() { s = kept; kept = null; } },
+  match: () => real ?? s, begin(wait) { teach(wait, 0); }, renew(uses, wait) { teach(wait, uses); }, done({ seed, pair }) { reset(start(seed, { pair })); },
+});
+function teach(wait, uses) { reset(first.practice(wait.seed, uses)); real = wait; s.taught = true; }
+// Why somebody scored. The one who pulled last did not bring the star over.
+function tell() {
+  for (const e of s.events) if (e.kind === "land" && s.point >= 0) {
+    const mine = s.point === 0, text = s.pair ? (mine ? "Amber +1" : "Violet +1") : mine ? "Violet missed. You +1" : "You missed. Violet +1";
+    lesson.why(text, { x: e.x, y: 640 }, mine ? "#ffcf82" : "#ddc7ff");
+  }
+}
 function setMuted(value) {
   sound.mute(value);
   mute.setAttribute("aria-pressed", String(value));
@@ -62,6 +80,7 @@ function say(text) {
   noticeTimer = setTimeout(() => { $("#notice").textContent = ""; }, 2400);
 }
 function reset(match) {
+  real = null; lesson.hush();
   sound.halt();
   $("#notice").textContent = "";
   s = match;
@@ -79,9 +98,10 @@ function reset(match) {
 // Recording may have changed since the board appeared. Fix the rival
 // at the first touch or tick and keep it for the whole match.
 function settle() {
-  if (!s.tick && !log.length && !s.pair) s.level = rungs.look() ?? s.level;
+  if (!real && !s.tick && !log.length && !s.pair) s.level = rungs.look() ?? s.level;
 }
 function open() {
+  lesson.quit();
   const incoming = openLink(location.hash, { show: true });
   const initial = url.searchParams.has("seed") ? Number(url.searchParams.get("seed")) : seed();
   reset(incoming || start(initial, { pair: url.searchParams.has("pair") }));
@@ -93,29 +113,30 @@ function again(keep) {
 }
 pair.onclick = () => {
   if (mine !== null) return;
-  const now = performance.now();
+  const now = performance.now(), { seed: same } = real ?? s;
   // Whoever chose it over the stopped game has already said so.
-  if (!globalThis.still?.stopped && s.phase !== "over" && (s.round || s.moves.length || s.grab || s.plan?.recorded || due.length) && now >= changeUntil) {
+  if (!globalThis.still?.stopped && !real && s.phase !== "over" && (s.round || s.moves.length || s.grab || s.plan?.recorded || due.length) && now >= changeUntil) {
     changeUntil = now + 2400;
     say(s.pair ? "Tap again to start over against Violet." : "Tap again to start a game for two.");
     return;
   }
   if (location.hash) history.replaceState(null, "", location.pathname);
-  reset(start(s.phase === "over" ? seed() : s.seed, { pair: !s.pair }));
+  lesson.quit();
+  reset(start(s.phase === "over" ? seed() : same, { pair: !(real ?? s).pair }));
   say(s.pair ? "Two players. Amber pulls left first." : "You play amber. Pull left.");
 };
 
 function queue(letter, x, y) {
   const row = [letter, tenth(x), tenth(y)];
-  log.push([s.tick, ...row]);
-  due.push(row);
+  if (!real) log.push([s.tick, ...row]);
+  due.push(row); lesson.touch(...row);
 }
 function send(letter, e) {
   const [x, y] = stage.point(e.clientX, e.clientY);
   queue(letter, x, y);
 }
 canvas.addEventListener("pointerdown", e => {
-  if (mine !== null || e.button !== 0) return;
+  if (mine !== null || e.button !== 0 || !lesson.hold()) return;
   changeUntil = 0;
   $("#notice").textContent = "";
   copy.hidden = true;
@@ -168,13 +189,13 @@ canvas.addEventListener("webglcontextrestored", () => { failures = 0; draw = pai
 addEventListener("resize", size);
 calm.addEventListener("change", size);
 addEventListener("hashchange", open);
-$("#restart").onclick = () => { if (mine === null) again(true); };
+$("#restart").onclick = () => { if (mine !== null) return; if (lesson.on) lesson.first(); else again(true); };
 $("#send").onclick = async () => {
   if (mine !== null) return;
   // The lift may have arrived between pictures. Account for it here
   // without advancing the real clock or consuming the recorder's rows.
-  const sent = due.length ? structuredClone(s) : s;
-  if (due.length) step(sent, due.slice());
+  const sent = real ?? (due.length ? structuredClone(s) : s);
+  if (!real && due.length) step(sent, due.slice());
   const target = new URL(location.pathname, location.href);
   target.hash = link(sent);
   const color = sent.turn ? "violet shore on the right" : "amber shore on the left";
@@ -202,6 +223,14 @@ function finish() {
   result.dataset.side = s.winner;
   result.hidden = false;
 }
+function fly(due) {
+  settle();
+  step(s, due);
+  sound.tick(s);
+  if (!real) tell();
+  else { first.hurry(s); if (!kept) lesson.saw(s); }
+  if (s.phase === "over") finish();
+}
 function frame(now) {
   requestAnimationFrame(frame);
   if (document.hidden || gl.isContextLost()) return;
@@ -210,15 +239,13 @@ function frame(now) {
   // Only pictures that were shown count, so a stall cannot use the time up.
   if (s.phase === "over") seen += Math.min(.1, passed);
   then = now;
+  if (lesson.shows(s)) owed = 0;
   while (owed >= STEP && s.phase !== "over") {
     owed -= STEP;
-    settle();
-    step(s, due);
-    sound.tick(s);
-    if (s.phase === "over") finish();
+    fly(due);
   }
   if (dawn.classList.contains("lit") && s.phase !== "over" && pace.sample(now)) size();
-  if (failures > 2) { firstLight(); return; }
+  if (failures > 2) { firstLight(); lesson.draw(s); return; }
   try {
     if (!draw) {
       firstLight();
@@ -231,11 +258,13 @@ function frame(now) {
     if (++failures > 2) say("The detailed picture could not start. The fall can still be played.");
     console.warn(error);
   }
+  lesson.draw(s);
 }
 size();
 open();
+if (lesson.wanted && !s.pair && !location.hash) lesson.first();
 prepare();
 if (!document.hidden) sound.prime();
 requestAnimationFrame(frame);
-globalThis.playing = { get s() { return s; }, get log() { return log; }, sound, get muted() { return sound.muted; },
+globalThis.playing = { get s() { return real ?? s; }, get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, sound, get muted() { return sound.muted; },
   get detail() { return pace.level; }, get lit() { return dawn.classList.contains("lit"); } };
