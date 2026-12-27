@@ -224,7 +224,8 @@ function frame(now) {
     try { scene.draw(s, look, dt); bad = 0; }
     catch (e) { if (++bad > 2) plain(); globalThis.reportError?.(e); } // One bad picture is only one.
   } else draw(g, s, look);
-  if (real) names.hide(); else for (const i of [0, 1]) names.put(i, ...place(i ? W - 78 : 78, 34)); // Beside the numbers.
+  // Beside the numbers. Where the frame around the picture of the rival leaves those out, there is nothing to name either.
+  const framed = lesson.frame; for (const i of [0, 1]) { const [x, y] = place(i ? W - 78 : 78, 34); if (real || framed && (y < framed.top || y > framed.bottom || x < framed.left || x > framed.right)) names.hide(i); else names.put(i, x, y, { within: framed }); }
   lesson.draw(s);
 }
 

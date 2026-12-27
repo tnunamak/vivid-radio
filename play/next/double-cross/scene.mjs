@@ -36,6 +36,8 @@ export function free({ catch: caught, x, y }, needles) {
   return best;
 }
 
+// How far the loose ends of a broken line have sprung open. calm: they open once, and do not whip.
+export const springs = (age, calm) => age <= 0 ? 0 : 1 - Math.exp(-age * 13) * (calm ? 1 : Math.cos(age * 17));
 export function createScene(canvas, paper) {
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
   if (!gl) return null;
@@ -257,14 +259,13 @@ export function createScene(canvas, paper) {
     }
     return young ? all.reverse() : all;
   }
-  const springs = age => age <= 0 ? 0 : 1 - Math.exp(-age * 13) * Math.cos(age * 17);
   function broke(e, age, s, t, calm) {
-    const last = e.dead.at(-1).d, first = e.dead[0].d, eaten = soft(.3, 1.15, age) * (last - first), rest = e.dead.filter(p => p.d <= last - eaten);
+    const swing = calm ? 0 : age, last = e.dead.at(-1).d, first = e.dead[0].d, eaten = soft(.3, 1.15, age) * (last - first), rest = e.dead.filter(p => p.d <= last - eaten);
     if (rest.length > 2 && age < 1.15) {
-      const shape = curled(rest, true, springs(age), e.turn), tip = shape.at(-1);
+      const shape = curled(rest, true, springs(age, calm), e.turn), tip = shape.at(-1);
       ribbon(shape, e.side, 1 - .45 * soft(.2, 1.1, age), age < .3 ? -1 : Infinity, true, 0, .5 * (1 - soft(0, .5, age)));
       put(SPARK, tip.x, tip.y, 20, 0, e.side, .95, 0);
-      for (let i = 1; i < 5; i++) { const p = rest.at(-1 - Math.min(rest.length - 1, i * 5)); put(SPARK, p.x + 7 * Math.sin(i * 9 + age * 11), p.y + 7 * Math.cos(i * 5 + age * 13), 9 - i, 0, e.side, .7, 0); }
+      for (let i = 1; i < 5; i++) { const p = rest.at(-1 - Math.min(rest.length - 1, i * 5)); put(SPARK, p.x + 7 * Math.sin(i * 9 + swing * 11), p.y + 7 * Math.cos(i * 5 + swing * 13), 9 - i, 0, e.side, .7, 0); }
     }
     if (age < .5) { put(SPARK, e.x, e.y, 46 * (1 - age / .5) + 10, 0, 2, 1 - soft(.2, .5, age), 0); put(RING, e.x, e.y, 10 + 95 * age, 0, 2, 1 - age / .5, 2.6); }
     const lost = s.needles[e.side], won = s.needles[e.by];
@@ -337,9 +338,9 @@ export function createScene(canvas, paper) {
     number(caught, x, y, 36, e.side, show, true);
   }
 
-  function shore(s, effects, clock, waits, quiet) {
+  function shore(s, effects, clock, waits, quiet, calm) {
     // What both bars run to: a gold ring that they reach. It beats when somebody is near, and says at the start what it is.
-    const near = Math.max(...s.score) >= N.goal - 6 && !s.over, begins = s.t < 2.4, throb = near || begins ? .5 + .5 * Math.sin(clock * 9) : 0;
+    const near = Math.max(...s.score) >= N.goal - 6 && !s.over, begins = s.t < 2.4, throb = near || begins ? .5 + (calm ? 0 : .5 * Math.sin(clock * 9)) : 0;
     put(RING, W / 2, BARS.y + 1, 16 + 2 * throb, 0, 2, 1, 2 + throb); glyph(cuts.get("veil"), W / 2, BARS.y + 1, 17, 17, 3, 1); number(N.goal, W / 2, BARS.y + 2, 19, 4, 1, false);
     if (s.t && !quiet && !s.over) { const show = 1 - soft(1.9, 2.4, s.t); glyph(cuts.get("veil"), W / 2, 97, 130, 27, 3, show * .8); say("First to 21!", W / 2, 97, 27, 4, show); }
     const time = Math.max(0, Math.ceil(N.seconds - s.t)), last = time <= 5 && !s.over, bright = waits ? .55 + .35 * Math.cos(clock * 4) : .9; // A clock that waits for the finger breathes.
@@ -391,11 +392,11 @@ export function createScene(canvas, paper) {
     for (const e of effects) if (e.kind === "snap") { const age = clock - e.at; if (age < 1.3 && s.needles[e.side].wake[0].d <= e.dead.at(-1).d + 1) broken[e.side] = e; if (age < .9) bright[e.by] = e.from; if (s.needles[e.side].still > 0) tumbling[e.side] = age; }
     for (let i = 1; i >= 0; i--) if (s.needles[i].wake.length > 1) {
       const e = broken[i], age = e ? clock - e.at : 0, back = 1 - soft(.8, 1.3, age);
-      ribbon(e ? curled(s.needles[i].wake, false, springs(age) * back, -e.turn) : s.needles[i].wake, i, 1, bright[i], false, e ? 900 * back : 0);
+      ribbon(e ? curled(s.needles[i].wake, false, springs(age, calm) * back, -e.turn) : s.needles[i].wake, i, 1, bright[i], false, e ? 900 * back : 0);
     }
     for (let i = 1; i >= 0; i--) {
       const n = s.needles[i], age = tumbling[i], roll = age && !calm ? TAU * soft(0, 1, n.still / (N.still * 120)) : 0;
-      creature(n.x, n.y, roll ? look.spines[i].map((a, j) => a + roll + .16 * j) : look.spines[i], n.angle, i, age ? .74 + .26 * Math.cos(age * 30) : 1, (calm ? 0 : t * 5) + look.tails[i], n.speed / N.speed);
+      creature(n.x, n.y, roll ? look.spines[i].map((a, j) => a + roll + .16 * j) : look.spines[i], n.angle, i, !age ? 1 : calm ? .74 : .74 + .26 * Math.cos(age * 30), (calm ? 0 : t * 5) + look.tails[i], n.speed / N.speed);
     }
     shoaling(s, look, dt, t);
     for (let i = 0; i < effects.length; i++) {
@@ -410,7 +411,7 @@ export function createScene(canvas, paper) {
     if (!look.taught && (!look.started || !s.score[0] && s.t < 3 && Math.hypot(n.x - 166, n.y - 456) < 34)) opening(s, calm ? .9 : t);
     put(SPARK, 211, 82, 15 + 1.2 * Math.sin(t * 5.1) + .8 * Math.sin(t * 8.3), 0, 2, .85, 0); // The lantern of the boat.
     if (!look.practice) {
-      shore(s, effects, clock, !look.started && !calm, look.quiet);
+      shore(s, effects, clock, !look.started && !calm, look.quiet, calm);
       if (!look.started && !look.quiet && !look.taught) level("Level", s.level, 126, 19);
     }
     if (s.over) for (let i = 0; i < effects.length; i++) if (effects[i].kind === "end") {

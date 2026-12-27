@@ -3,6 +3,7 @@
 // it may go and cut that line. First it stops and looks at the place (`eye`), for as long as the other needs to
 // see it and to answer: close the ring, or go another way. Then it swims there, and gives up when there is nothing left to cut.
 // It breaks no line in any other way. A line that is in its way it goes round, and where there is no way round it looks first.
+// While it may cut nothing it swims somewhere else then, for it never waits in front of a line.
 import { Math } from "../../kit/maths.mjs";
 import { STEP, TAU, W, H, clamp, dist } from "../../kit/run.mjs";
 import { breaks, ring } from "./wake.mjs";
@@ -20,8 +21,9 @@ export const RED = [
   { pace: 230, delay: 12, blur: 1.5, laps: [38, 53, 70, 84], cut: 1.5, wait: 34 },
 ];
 const BEYOND = 26, AGAIN = 600; // How far through the line it swims, and the ticks from one look to the next.
+const SCHOOLS = 12; // It thinks about so many schools, one in a tick, for the way round a line is the longest thought of all.
 
-export const mind = seed => ({ hand: { down: false, x: W / 2, y: H / 2 }, route: [], value: 0, plan: null, eye: null, until: 0, rand: seed | 0 });
+export const mind = seed => ({ hand: { down: false, x: W / 2, y: H / 2 }, route: [], value: 0, plan: null, eye: null, think: null, until: 0, rand: seed | 0 });
 function chance(m) { let t = m.rand = m.rand + 0x6D2B79F5 | 0; t = Math.imul(t ^ t >>> 15, 1 | t); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
 
 // The fish that a ring gets for the way it takes. Best first.
@@ -72,14 +74,23 @@ function round(w, me, to, k) {
   return best;
 }
 
+// Somewhere else, as far as it can get without breaking anything. from: the first of the 16 ways that it tries.
+function away(w, me, from, k) {
+  for (const far of [170, 110, 65, 35]) for (let i = 0; i < 16; i++) {
+    const a = TAU * (from + i * 7) / 16, to = { x: clamp(me.x + far * Math.cos(a), k.left, k.right), y: clamp(me.y + far * Math.sin(a), k.top, k.bottom) };
+    if (dist(me, to) > far * .7 && !across(w, [me, to], k)) return [to];
+  }
+  return [];
+}
+
 // last: what happened in the tick before.
 export function play(s, board, last, k) {
   const m = s.cpu, r = RED[s.level - 1], me = s.needles[1], shy = s.shy && !s.broke, off = () => (chance(m) - .5) * 2 * r.blur;
-  const box = (x, y) => ({ x: clamp(x, k.left, k.right), y: clamp(y, k.top, k.bottom) }), rest = () => { m.plan = m.eye = null; m.route = []; };
+  const box = (x, y) => ({ x: clamp(x, k.left, k.right), y: clamp(y, k.top, k.bottom) }), rest = () => { m.plan = m.eye = m.think = null; m.route = []; };
   const through = at => { const far = Math.max(1, dist(me, at)); return [box(at.x + (at.x - me.x) * BEYOND / far, at.y + (at.y - me.y) * BEYOND / far)]; };
   // A short pull back of the finger, and it stops where it is instead of gliding on over the line.
   const halt = () => { m.hand.x += (me.x - me.tx) / k.gain; m.hand.y += (me.y - me.ty) / k.gain; };
-  const see = at => { halt(); m.plan = "look"; m.eye = { x: at.x, y: at.y, since: s.tick }; m.route = []; m.until = s.tick + AGAIN; };
+  const see = at => { halt(); m.plan = "look"; m.eye = { x: at.x, y: at.y, since: s.tick }; m.think = null; m.route = []; m.until = s.tick + AGAIN; };
   if (!m.hand.down) { if (board) m.hand.down = true; return m.hand; }
   if (me.still > 0) { rest(); return m.hand; }
   if (last.some(e => e.kind === "loop" && e.side || e.kind === "snap" && e.by)) rest(); // Done.
@@ -89,26 +100,29 @@ export function play(s, board, last, k) {
       if (!at) { halt(); rest(); }
       else { m.eye = { x: at.x, y: at.y, since: m.eye.since }; if (m.plan === "cut" && dist(me, at) > 40) m.route = through(at); }
     } else if (at && s.tick >= m.until && at.count * r.cut / (at.far + r.wait * STEP * r.pace * .5 + 40) > (m.plan ? m.value : 0)) see(at);
-    if (!m.plan) {
-      const all = schools(board, me, r, k); let wall = null;
-      for (const { c, lap, value } of all.slice(0, 12)) {
-        const a = Math.atan2(me.y - c.y, me.x - c.x), way = Math.cos(me.angle) * (c.y - me.y) - Math.sin(me.angle) * (c.x - me.x) > 0 ? -1 : 1, circle = [];
-        // It crosses the ring's own line on its way there, so that once around closes it, from inside as from outside.
-        const over = dist(me, c) > lap ? -10 : 10;
-        for (let i = 0; i < 19; i++) { const b = a + way * TAU * i / 16, far = lap + (i ? i > 16 ? -over : 0 : over); circle.push(box(c.x + Math.cos(b) * far + off(), c.y + Math.sin(b) * far + off())); }
-        const by = round(w, me, circle[0], k), stop = by ? across(w, circle, k) : across(w, [me, circle[0]], k);
-        if (stop || !by) { wall ??= stop; continue; }
-        m.plan = "ring"; m.value = value; m.route = [...by, ...circle]; break;
-      }
-      if (!m.plan && wall && !shy) see(wall);
-    }
+    if (!m.plan) m.think ??= { schools: schools(board, me, r, k).slice(0, SCHOOLS), line: w, wall: null };
+  }
+  if (m.think && !m.plan) {
+    const it = m.think.schools.shift(), w = m.think.line;
+    if (it) {
+      const { c, lap, value } = it, a = Math.atan2(me.y - c.y, me.x - c.x), way = Math.cos(me.angle) * (c.y - me.y) - Math.sin(me.angle) * (c.x - me.x) > 0 ? -1 : 1, circle = [];
+      // It crosses the ring's own line on its way there, so that once around closes it, from inside as from outside.
+      const over = dist(me, c) > lap ? -10 : 10;
+      for (let i = 0; i < 19; i++) { const b = a + way * TAU * i / 16, far = lap + (i ? i > 16 ? -over : 0 : over); circle.push(box(c.x + Math.cos(b) * far + off(), c.y + Math.sin(b) * far + off())); }
+      const by = round(w, me, circle[0], k), stop = by ? across(w, circle, k) : across(w, [me, circle[0]], k);
+      if (stop || !by) m.think.wall ??= stop;
+      else { m.plan = "ring"; m.value = value; m.route = [...by, ...circle]; m.think = null; }
+    } else if (m.think.wall && !shy) see(m.think.wall);
+    else { m.route = away(w, me, Math.floor(chance(m) * 16), k); m.plan = m.route.length ? "away" : null; m.value = 0; m.think = null; }
   }
   if (m.plan === "look" && s.tick - m.eye.since >= r.wait) { m.plan = "cut"; m.route = through(m.eye); }
-  if (!m.route.length) return m.hand;
-  const to = m.route[0], x = to.x - me.tx, y = to.y - me.ty, far = Math.hypot(x, y), step = Math.min(1, r.pace * STEP / (far || 1));
+  // The swimmer still glides when the finger is there. A cut is done when the swimmer has come to rest.
+  if (!m.route.length && m.plan === "cut" && Math.hypot(me.tx - me.x, me.ty - me.y) < k.rest) rest();
+  const to = m.route[0] ?? { x: me.tx, y: me.ty }, x = to.x - me.tx, y = to.y - me.ty, far = Math.hypot(x, y), step = Math.min(1, r.pace * STEP / (far || 1)), on = far ? 8 / far : 0;
   // Close by it sees at once that a line has come into its way, and stops.
-  if (m.plan === "ring" && far && across(s.needles[0].wake, [me, { x: me.tx + x * step + x * 8 / far, y: me.ty + y * step + y * 8 / far }], k)) { halt(); rest(); return m.hand; }
+  if (m.plan !== "cut" && across(s.needles[0].wake, [me, { x: me.tx + x * (step + on), y: me.ty + y * (step + on) }], k)) { halt(); if (m.plan !== "look") rest(); return m.hand; }
+  if (!m.route.length) return m.hand;
   m.hand.x += x * step / k.gain; m.hand.y += y * step / k.gain;
-  if (step === 1) { m.route.shift(); if (!m.route.length) rest(); }
+  if (step === 1) { m.route.shift(); if (!m.route.length && m.plan !== "cut") rest(); }
   return m.hand;
 }

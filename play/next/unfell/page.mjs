@@ -272,7 +272,7 @@ function frame(now) {
     console.warn(error);
   }
   // Each row of lamps says whose it is, and the name of the one whose turn it is shines.
-  for (const i of [0, 1]) names.put(i, ...place(i ? 347 : 53, 672), { lit: real ? null : i === shoreLight(s), ...(s.pair && !real && !i && { name: "Amber" }) });
+  for (const i of [0, 1]) names.put(i, ...place(i ? 347 : 53, 672), { within: lesson.frame, lit: real ? null : i === shoreLight(s), ...(s.pair && !real && !i && { name: "Amber" }) });
   lesson.draw(s);
 }
 size();

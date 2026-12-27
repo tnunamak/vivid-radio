@@ -82,3 +82,20 @@ test("\"Close it fast!\" is there while Red is after the ring, and gone as soon 
   page.down(150, 450); while (!says() && i++ < 60) run(50); assert.ok(i < 60 && page.playing.s.cpu.eye, "Red never came for it"); run(300); assert.ok(says());
   for (let x = 150; x < 200 && !page.playing.s.score[0]; x += 3) { page.move(x, 452); run(17); } run(200); assert.ok(page.playing.s.score[0] > 0, "it did not close"); assert.ok(!says(), "it is still said"); page.up(200, 452);
 });
+
+test("a touch counts from the first moment that \"Your turn!\" stands there, for the ring and for the cut", async () => {
+  const { page, run } = await open("counts", phone(), { newcomer: true }), now = () => page.made.filter(q => q.style.display !== "none").map(q => q.textContent), { path } = await import("./first.mjs"), { picture } = await import("./page.mjs?counts"), told = page.playing.lesson, right = () => told.filter(r => r.what === "right");
+  for (const cut of [false, true]) {
+    let ms = 0; while (!now().includes("Your turn!") && ms < 12000) { run(50); ms += 50; } assert.ok(ms < 6000, "it came after " + ms + " ms"); const way = path({ ...picture(), cut }); let last = way[0], t = 0; page.down(last.x, last.y);
+    for (let q; (q = along(way, t))?.down; t += 16) { page.move(q.x, q.y); last = q; run(16); } page.up(last.x, last.y); run(100); assert.equal(right().length, 1 + cut, told.map(r => r.what).join()); run(1700);
+  }
+  assert.ok(right()[0].ms < 6000, "the first right move came after " + right()[0].ms + " ms");
+});
+
+test("while the rival is shown, a name is there only where its number is, too", async () => {
+  // Here the score always stands 34 from the top, and the frame begins at 9 hundredths of the glass.
+  for (const [height, there] of [[300, true], [760, false]]) {
+    const { page, run, end } = await open("names" + height, phone(), { innerHeight: height }), shown = name => page.made.filter(q => q.className === name && q.style.display !== "none").length; assert.equal(shown("who"), 2);
+    end(3, 21); page.down(195, 450); page.up(195, 450); let i = 0; while (!shown("frame") && i++ < 200) run(50); assert.ok(i < 200, "the rival was never shown"); run(100); assert.equal(shown("who"), there ? 2 : 0, "glass of " + height);
+  }
+});

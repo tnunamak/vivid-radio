@@ -87,6 +87,8 @@ import { LESSON, PLAYED, rolesOf } from "./roles.mjs";
 
 const SVG = "http://www.w3.org/2000/svg", HESITATE = 3000, LOST = 7000, YES = 1500, WAKE = 1500, FADE = 300;
 const TICK = 1000 / 120, RESTS = 8, SIGN = [950, 600], TOUCH = 300, LIFT = 320, AFTER = 1500, SETTLE = 120, COUNTS = 1500, PATIENCE = 500, TURN = 1400, NOTED = 1700, MARKED = 1500, DUSK = 350, DAWN = 500, GONE = 700;
+// The frame around the picture of the goal and of the rival, in parts of the glass, and its line.
+const FRAME = { top: .09, side: .06, bottom: .15, line: 5 }, INSET = `${FRAME.top * 100}% ${FRAME.side * 100}% ${FRAME.bottom * 100}%`;
 const LOOK = `
 .lesson{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden;margin:0;padding:0;font:800 34px/1.1 system-ui,sans-serif;letter-spacing:0;text-align:center;color:#fff}
 .lesson>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
@@ -101,7 +103,7 @@ const LOOK = `
 .lesson b.big{font-size:min(44px,11.5vw)}
 .lesson i.go{left:50%;font-size:min(28px,7.4vw);color:#fff3a6}
 .lesson strong{position:absolute;left:0;right:0;top:36%;padding:20px 0;background:#06131fe0;border:solid #fff3a6;border-width:3px 0;color:#fff3a6;font:800 min(46px,11.5vw)/1.1 system-ui,sans-serif;letter-spacing:0;white-space:nowrap}
-.lesson .frame{position:absolute;inset:9% 6% 15%;border:5px solid #e9fbff;border-radius:24px;box-shadow:0 0 0 200vmax #06131fe6}
+.lesson .frame{position:absolute;inset:${INSET};border:${FRAME.line}px solid #e9fbff;border-radius:24px;box-shadow:0 0 0 200vmax #06131fe6}
 .lesson .frame::before{content:attr(data-is);position:absolute;left:50%;top:0;transform:translate(-50%,-58%);padding:5px 14px;border-radius:99px;background:#e9fbff;color:#06131f;font-size:16px;white-space:nowrap}
 .lesson [hidden]{display:none}
 .melting{position:fixed;z-index:4;pointer-events:none;transition:opacity .6s linear}
@@ -226,6 +228,8 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
   }
 
   return {
+    // While a framed picture is shown: the glass inside its line. A name of the game that is cut off by it says nothing.
+    get frame() { return dream && { left: innerWidth * FRAME.side + FRAME.line, right: innerWidth * (1 - FRAME.side) - FRAME.line, top: innerHeight * FRAME.top + FRAME.line, bottom: innerHeight * (1 - FRAME.bottom) - FRAME.line }; },
     get on() { return on; }, rows, first, at: p => place(p.x, p.y, p.z),
     // Has this phone still to learn the game?
     get wanted() { return !learnt(); },
@@ -304,7 +308,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
       if (counts && now > counts + COUNTS) counts = 0;
       const still = counts || seer || now < bare; // Between the band and the sight of the rival nothing flashes up, and that is gone, frame, picture and words, before the match has words of its own.
       const text = still || noted && !dream && !(asked && hand) ? null : dream ? dream.say() : answer ? answer.v.yes : words?.text ?? (on && now < yours && !leaving && !later ? "Your turn!" : null) ?? (on && hand?.copy && hand.turns && !run && now < hand.from ? "Your turn!" : on && !leaving && (fresh || hand || steady) || asked && hand ? say(s) : next ? next.left <= 0 && onward.ever ? onward.ever(s) : (!onward.stuck || now - idle > (next.left > 0 ? HESITATE : LOST) ? onward.say(s) : null) : on && uses && !how && !leaving && !later ? "Once more!" : null);
-      show(g.frame, !!dream); if (dream && g.frame.dataset.is !== dream.is) g.frame.dataset.is = dream.is; g.svg.style.clipPath = dream ? "inset(9% 6% 15% round 24px)" : ""; // What is played there is a picture, and nobody's try. Nothing of it leaves the frame.
+      show(g.frame, !!dream); if (dream && g.frame.dataset.is !== dream.is) g.frame.dataset.is = dream.is; g.svg.style.clipPath = dream ? `inset(${INSET} round 24px)` : ""; // What is played there is a picture, and nobody's try. Nothing of it leaves the frame.
       const kind = text && answer ? answer.big ? "yes big" : "yes" : words?.no ? "no" : "", within = dream ? g.frame.offsetWidth - 34 : innerWidth - 12, look = [text, kind, within].join(); show(g.command, !!text);
       if (text && g.look !== look) { g.look = look; g.command.textContent = text; g.command.className = kind; g.size = fit(g.command, within); }
       show(g.band, !!counts); if (counts) { const u = (now - counts) / COUNTS, slide = calm ? 0 : soft(Math.min(1, u * 6)) - 1 + soft(Math.max(0, u * 6 - 5)); g.band.style.transform = `translateX(${(slide * 100).toFixed(1)}%)`; }

@@ -8,7 +8,7 @@ import { LEVELS, SNAP as N, start, step } from "./rules.mjs";
 import { breaks, claims, steady } from "./wake.mjs";
 import { FREE, arrived, freed, marks, ripe } from "./sight.mjs";
 import { SLOW, createPace } from "./pace.mjs";
-import { BARS, WAY, barX, createScene } from "./scene.mjs";
+import { BARS, WAY, barX, createScene, springs } from "./scene.mjs";
 import { draw } from "./water.mjs";
 
 const nothing = () => {}, begin = (seed, more) => start(seed, { snap: true, level: 1 + seed % LEVELS, ...more });
@@ -16,16 +16,16 @@ const nothing = () => {}, begin = (seed, more) => start(seed, { snap: true, leve
 globalThis.document = { createElement: () => pencil() };
 function card() {
   const sent = [], numbers = new Map();
-  let bent = null;
+  let bent = null, kinds = null;
   const known = { getExtension: () => null, getProgramParameter: () => true, getShaderParameter: () => true,
     getUniformLocation: (_, name) => name, bufferSubData: (_, __, data, ___, n) => sent.push([data, n]),
-    uniform4fv: (name, list) => { if (name === "spine") bent = list; } };
+    uniform4fv: (name, list) => { if (name === "spine") bent = list; if (name === "kind") kinds = Array.from(list); } };
   const gl = new Proxy(known, { get(o, name) {
     if (name in o) return o[name];
     if (/^[A-Z]/.test(name)) return numbers.get(name) ?? numbers.set(name, numbers.size + 1).get(name);
     return name.startsWith("create") ? () => ({}) : nothing;
   } });
-  return { gl, sent, get bent() { return bent; } };
+  return { gl, sent, get bent() { return bent; }, get kinds() { return kinds; } };
 }
 function pencil() {
   const g = new Proxy({}, { get: (o, name) => name in o ? o[name] : name === "measureText" ? () => ({ width: 30 }) :
@@ -202,4 +202,14 @@ test("the colour of a fish stays for a quarter of a second at least, comes at on
   let seen = 0, short = 0;
   for (let seed = 3; seed < 9; seed++) { const s = begin(seed), hand = thumb(seed), show = steady(), since = new Map(); for (let i = 0; i < 3000 && !s.over; i++) { step(s, [hand(s.tick)]); if (s.tick % 3) continue; const now = show(claims(s), s.tick); for (const [id, q] of since) if (now.get(id) !== q.side) { seen++; if (s.tick - q.at < 30) short++; since.delete(id); } for (const [id, side] of now) if (!since.has(id)) since.set(id, { side, at: s.tick }); } }
   assert.ok(seen > 20, seen + " colours"); assert.equal(short, 0);
+});
+
+test("with reduced motion a cut neither flickers nor whips", () => {
+  const ages = Array.from({ length: 24 }, (_, i) => .03 * (i + 1)), turns = calm => ages.filter((q, i) => i && springs(q, calm) < springs(ages[i - 1], calm)).length; assert.equal(turns(true), 0); assert.ok(turns(false) > 3);
+  for (const calm of [true, false]) {
+    const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()); prepare(scene);
+    const s = begin(2), hand = thumb(2); for (let i = 0; i < 240; i++) step(s, [hand(i)]); const dead = s.needles[0].wake.slice(0, 40); s.needles[0].still = 60;
+    const seen = new Set(); for (const age of ages) { scene.draw(s, { ...plainLook(s), calm, clock: 5 + age, effects: [{ kind: "snap", side: 0, by: 1, ...dead.at(-1), dead, at: 5, free: [], from: 0, turn: 1 }] }, 1 / 30); seen.add(made.kinds.filter((_, i) => i % 4 === 1).slice(0, 2).join()); }
+    assert.equal(seen.size === 1, calm, calm + ": " + [...seen].slice(0, 4).join(" | "));
+  }
 });

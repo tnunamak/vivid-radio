@@ -321,3 +321,24 @@ test("Red looks at a line before it breaks it, and breaks none of somebody who h
   for (const [i, all] of times.entries()) if (all.length > 5) assert.ok(all.sort((a, b) => a - b)[all.length >> 1] >= RED[i].wait, "level " + (i + 1));
   for (let i = 1; i < LEVELS; i++) assert.ok(RED[i].pace > RED[i - 1].pace && RED[i].delay < RED[i - 1].delay && RED[i].wait < RED[i - 1].wait, "a level that is not harder");
 });
+
+// Wide rings by a slow finger wall Red in while it may cut nothing.
+test("Red never waits in front of a line", () => {
+  const idle = [];
+  for (const seed of [2, 5, 9, 14, 17]) {
+    const level = 1 + seed % LEVELS, s = start(seed, { snap: true, level, shy: true }), red = s.needles[1]; let a = seed, x = 200, y = 400, from = null, still = 0;
+    while (!s.over) {
+      a += .0125; x += Math.cos(a) * .5 + .15 * Math.cos(seed + s.tick / 700); y += Math.sin(a) * .5 + .15 * Math.sin(seed + s.tick / 500); step(s, [{ down: true, x, y }]);
+      if (!from || s.cpu.eye || red.still || dist(red, from) > 6) { from = { x: red.x, y: red.y }; still = 0; } else if (++still === 150) idle.push([seed, level, s.tick].join("/"));
+    }
+  }
+  assert.deepEqual(idle, [], "it stood still for more than a second");
+});
+test("Red's look lasts until it has cut, also when its finger is there before the swimmer", () => {
+  for (const early of [0, 6, 12, 16]) {
+    const s = start(3, { snap: true, level: 5 }), m = s.cpu; s.needles = [swum(Array.from({ length: 91 }, (_, i) => [20 + 4 * i, 460])), swum([[270, 600], [270, 498]])]; s.fish = [];
+    Object.assign(m, { plan: "cut", eye: { x: 270, y: 460 + early, since: 0 }, route: [{ x: 270, y: 434 + early }], until: 1e9 }); m.hand = { down: true, x: 270, y: 498 }; s.needles[1].finger = { ...m.hand }; let cut = false, plan;
+    for (let i = 0; i < 90 && !cut; i++) { plan = m.plan; step(s, []); cut = s.events.some(e => e.kind === "snap" && e.by); }
+    assert.ok(cut, "no cut from " + early); assert.equal(plan, "cut", early + " short of the line it came without a look");
+  }
+});

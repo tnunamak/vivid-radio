@@ -161,11 +161,11 @@ function breach(g, e, age, calm, quiet) {
   g.restore();
 }
 
-function board(g, s, effects, clock, quiet) {
+function board(g, s, effects, clock, quiet, calm) {
   const time = Math.max(0, Math.ceil(N.seconds - s.t));
   text(g, "0:" + String(time).padStart(2, "0"), W / 2, 31, 27, time <= 5 ? gold : "#fff");
   const begins = s.t && s.t < 2.4 && !quiet, near = Math.max(...s.score) >= N.goal - 6 && !s.over; if (begins) big(g, "First to " + N.goal + "!", W / 2, 100, 23, gold, 5, deep);
-  ring(g, W / 2, 62, 14 + (begins || near ? 1.5 * Math.sin(clock * 9) : 0), gold, 2.2); text(g, N.goal, W / 2, 63, 15, "white");
+  ring(g, W / 2, 62, 14 + (!calm && (begins || near) ? 1.5 * Math.sin(clock * 9) : 0), gold, 2.2); text(g, N.goal, W / 2, 63, 15, "white");
   for (const i of [0, 1]) {
     const x = i ? 365 : 35;
     const hit = effects.some(e => e.side === i && e.catch?.length && clock - e.at < .55);
@@ -207,7 +207,7 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, next, 
     if (e.kind === "rise" && p < .95) { glow(g, e.x, e.y, 80, gold, .7 * (1 - p)); ring(g, e.x, e.y, 14 + 62 * p, gold, 3.4 - 3 * p); }
   }
   for (const m of marks) warning(g, s, m, t);
-  if (!practice) board(g, s, effects, clock, quiet);
+  if (!practice) board(g, s, effects, clock, quiet, calm);
   if (!taught && (!started || !s.score[0] && s.t < 3 && Math.hypot(s.needles[0].x - 166, s.needles[0].y - 456) < 34)) {
     const [x, y] = N.opening;
     const end = x + 92 + Math.sin(t * 5) * 8;

@@ -45,6 +45,7 @@
   #result::first-line{color:#fff3af;font:italic 600 clamp(28px,8vw,44px)/1.6 Georgia,serif;letter-spacing:-.025em}
   #again{display:none}
   #again.shine{display:block;flex-basis:100%;height:34px;filter:drop-shadow(0 0 13px #ffdf79)}
+  @media (max-height:545px){#score [data-who]::after{top:auto;bottom:calc(100% + 2px)}} /* Below the marks a name would lie on the line of the lesson's frame. */
   @media (max-height:480px){footer{bottom:max(29px,env(safe-area-inset-bottom))} #result::first-line{font-size:25px}}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 </style>
