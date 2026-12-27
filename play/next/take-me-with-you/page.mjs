@@ -6,6 +6,8 @@ import { throwPower } from "./motion.mjs";
 import { instrument } from "./instrument.mjs";
 import { start, step } from "./rules.mjs";
 import { picture } from "./picture.mjs";
+import { createLesson } from "../../kit/lesson.mjs";
+import * as first from "./first.mjs";
 
 const query = new URLSearchParams(location.search), canvas = document.querySelector("canvas");
 const gl = canvas.getContext("webgl2", { alpha: false, depth: false, antialias: true });
@@ -45,12 +47,32 @@ function play() {
   const winner = document.querySelector("#winner"), margin = document.querySelector("#margin");
   const firstLight = document.querySelector("#first-light");
   const names = ["You", "Gold", "Jade", "Iris"];
-  let glass = false, paused = false;
+  let glass = false, paused = false, kept = null, real = null; // The race that waits while the first one teaches.
+  const none = [], silks = ["#ffe9c9", "#ffd45e", "#7ff0c0", "#c9b4ff"], badge = id => s.bodies[id]?.badge ?? 0;
+  const lesson = createLesson({
+    name: "takeme", canvas: () => canvas, calm, wake: "Reach the moon!", say: first.say, judge: first.judge, you: first.you, rests: first.rests, ideas: first.ideas, onward: first.onward, steady: true,
+    path: q => first.path(q, b => { const p = scene.at(b.x, b.y); return { x: 200 + p.x - width / 2, y: p.y, h: height }; }),
+    place(x, y) { const p = scene.at(x, y); return [p.x * unit, p.y * unit]; },
+    glass: (x, y) => [innerWidth / 2 + (x - 200) * unit, y * unit],
+    // The hand flies with a copy.
+    demo: {
+      begin() { copy(structuredClone(s)); },
+      step(rows) { run(rows); },
+      end: back,
+    },
+    goal: { say: "Reach the moon!", top: "68%", ms: 1900, begin() { copy(first.goal(s)); }, step() { run([]); }, end: back },
+    clear() { const { x, y, r } = scene.moon; return { x: x * unit, y: y * unit, r: r * unit }; },
+    match: () => real ?? s, begin(wait) { teach(wait, 0); }, renew(uses, wait) { teach(wait, uses); }, done(wait) { begin(wait.seed); },
+  });
+  function copy(other) { kept = { s, owed, ended }; s = other; scene.reset(s); }
+  function back() { ({ s, owed, ended } = kept); kept = null; scene.reset(s); }
+  function teach(wait, uses) { begin(wait.seed); real = wait; s = first.practice(wait.seed, uses); scene.reset(s); }
   function volume() {
     sound.on(!muted && !paused && !document.hidden);
     speaker.setAttribute("aria-pressed", String(!muted));
   }
   function begin(seed, level = rungs.anew()) {
+    real = null; lesson.hush(); // It may still have a copy of the last match on.
     s = start(seed, { level });
     scene.reset(s);
     pointer = null; queued = []; log = []; last = null; owed = ended = 0;
@@ -69,17 +91,18 @@ function play() {
   function touch(e, key) {
     if (s.over) return;
     const row = [key, tenth(200 + (e.clientX - innerWidth / 2) / unit), tenth(e.clientY / unit)];
-    log.push([s.tick, ...row]);
-    queued.push(row);
+    if (!real) log.push([s.tick, ...row]);
+    queued.push(row); lesson.touch(...row);
   }
   canvas.oncontextmenu = e => e.preventDefault();
   canvas.onpointerdown = e => {
     if (pointer !== null || e.button !== 0 || document.hidden || gl.isContextLost()) return;
     if (paused) resume();
+    if (!lesson.hold()) return;
     // A last reach can land just after the winning catch.
     if (s.over && ended < .8) return;
     if (s.over) begin(chance());
-    if (!log.length) {
+    if (!log.length && !real) {
       // Recording might have changed while the starting pair waited.
       const level = rungs.look();
       if (level !== undefined && level !== s.level) begin(s.seed, level);
@@ -111,8 +134,9 @@ function play() {
   addEventListener("pagehide", pause); addEventListener("pageshow", resume);
   document.addEventListener("freeze", pause); document.addEventListener("resume", resume);
   document.onvisibilitychange = () => document.hidden ? pause() : resume();
-  button(document.querySelector("#again"), () => begin(s.seed));
-  addEventListener("keydown", e => { if (e.key === "r" && !e.metaKey && !e.ctrlKey && !e.altKey) begin(s.seed); });
+  button(document.querySelector("#again"), again);
+  addEventListener("keydown", e => { if (e.key === "r" && !e.metaKey && !e.ctrlKey && !e.altKey) again(); });
+  function again() { if (lesson.on) lesson.first(); else begin(s.seed); }
   button(speaker, () => { muted = !muted; volume(); if (!muted) sound.ready(); });
   addEventListener("resize", () => {
     if (pointer !== null && Math.abs(innerWidth - width * unit) > 1) cancel();
@@ -126,9 +150,11 @@ function play() {
     scene.reset(s); size(); resume();
   });
 
-  function run() {
+  function run(queued) {
+    if (real || kept) first.asleep(s);
     step(s, queued);
-    if (s.over) rungs.reach(s.level + (s.winner === 0 ? 1 : -1));
+    if (!kept) if (real) lesson.saw(s); else tell();
+    if (s.over && !real && !kept) rungs.reach(s.level + (s.winner === 0 ? 1 : -1));
     scene.tick(s, queued);
     queued.length = 0;
     sound.tick(s);
@@ -141,6 +167,19 @@ function play() {
     }
   }
 
+  // Why a race turned, and what a new moment in it is good for.
+  function tell() {
+    const red = s.bodies[0];
+    for (const e of s.events) {
+      const b = s.bodies[e.id ?? e.by];
+      if (e.kind === "throw") lesson.why("You threw " + names[badge(e.id)] + " down", b, silks[0]);
+      if (e.kind === "taken") lesson.why(names[badge(e.by)] + " took that hand", b, silks[badge(e.by)]);
+      if (e.kind === "beaten" && s.crew) lesson.why(names[badge(e.by)] + " got in hand in hand", { x: s.moon, y: s.bodies[e.by].y }, silks[badge(e.by)]);
+      if (e.kind === "moon") lesson.why("In, hand in hand!", red, silks[0]);
+    }
+    lesson.watch(s);
+  }
+
   function frame(now) {
     requestAnimationFrame(frame);
     if (paused || document.hidden || gl.isContextLost() || !width) return;
@@ -149,11 +188,13 @@ function play() {
     last = now;
     time += dt;
     if (s.over) ended += dt;
+    if (s.over && !kept) owed = 0;
+    else if (lesson.shows(s) || lesson.waits(s)) owed = 0;
     else if (s.awake || queued.length) {
       owed += dt;
-      while (owed >= STEP && !s.over) { run(); owed -= STEP; }
+      while (owed >= STEP && !s.over) { run(queued); owed -= STEP; }
     }
-    if (s.over && ended >= 1.25 && arrival.hidden) {
+    if (s.over && !real && ended >= 1.25 && arrival.hidden) {
       const won = s.winner === 0;
       const next = won ? s.crew.reduce((a, b) => (a.nearest ?? Infinity) <= (b.nearest ?? Infinity) ? a : b) : s;
       const name = id => names[s.bodies[id].badge ?? 0];
@@ -164,12 +205,14 @@ function play() {
         : name(next.id ?? 0) + " got within " + (Math.ceil(gap * 10) / 10).toFixed(1) + " m";
       arrival.hidden = company.hidden = false;
     }
-    scene.draw(s, width, height, time, ended, rate.detail);
+    scene.draw(s, width, height, time, ended, rate.detail, !!real, !lesson.guides);
+    lesson.draw(s);
     if (!firstLight.hidden) firstLight.hidden = true;
   }
   size(); volume(); begin(query.has("seed") ? Number(query.get("seed")) | 0 : chance());
+  if (lesson.wanted) lesson.first();
   sound.warm();
   requestAnimationFrame(frame);
   if (!muted && globalThis.AudioBuffer) requestAnimationFrame(() => setTimeout(() => prepare("string"), 0));
-  return { get s() { return s; }, get log() { return log; }, get muted() { return muted; }, get detail() { return rate.tier; }, sound };
+  return { get s() { return real ?? kept?.s ?? s; }, get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, get muted() { return muted; }, get detail() { return rate.tier; }, sound };
 }

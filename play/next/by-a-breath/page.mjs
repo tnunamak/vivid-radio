@@ -5,6 +5,9 @@ import { ocean } from "./view.mjs";
 import { readyToPaint } from "./gl.mjs";
 import { song } from "./song.mjs";
 import { pace } from "./pace.mjs";
+import { project } from "./camera.mjs";
+import { createLesson } from "../../kit/lesson.mjs";
+import * as first from "./first.mjs";
 
 const ask = new URLSearchParams(location.search);
 const calm = ask.has("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -14,11 +17,35 @@ const sound = song(), budget = pace();
 let muted = ask.has("quiet");
 speaker.setAttribute("aria-pressed", String(!muted));
 const drawSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
-const first = ask.has("seed") && Number.isInteger(+ask.get("seed")) ? Number(ask.get("seed")) | 0 : drawSeed();
-let game = race(first), owner = null, time = 0, elapsed = 0, ending = 0, previous = null;
+const opening = ask.has("seed") && Number.isInteger(+ask.get("seed")) ? Number(ask.get("seed")) | 0 : drawSeed();
+let game = race(opening), kept = null, tries = 0, real = null, seen = null, // real is the race that waits while the first one teaches.
+   owner = null, time = 0, elapsed = 0, ending = 0, previous = null;
 let draw, gl, preparing, waited = 0, late = false, scale = 1, lost = false, resizing = false, still = false;
 let asleep = document.hidden;
-const arrows = new Set();
+const arrows = new Set(), none = [], silver = "#d9fbff", red = "#ff9a7d";
+const place = (x, h, z = 0) => { if (!seen) return [innerWidth / 2, innerHeight / 2]; const p = project(seen, x, h, z); return [p.x * innerWidth / seen.w, p.y * innerHeight / seen.tall]; };
+const glass = (x, y) => [innerWidth / 2 + (x - 200) * scale, innerHeight / 2 + (y - 380) * scale];
+const lesson = createLesson({
+  name: "byabreath", canvas: () => canvas, calm, wake: "First to the top!", say: first.say, judge: first.judge, you: first.you, rival: first.rival, onward: first.onward, place, glass,
+  path: s => first.path(s, r => { const [x, y] = place(r.x, r.h); return { x: 200 + (x - innerWidth / 2) / scale, y: 380 + (y - innerHeight / 2) / scale }; }),
+  // The hand steers a race of its own from the same start.
+  demo: {
+    after: 2300,
+    begin() { kept = { game, elapsed, time }; game = race(real.s.seed, first.practice(real.s.seed, tries)); },
+    step(rows) { for (const row of rows) game.send(...row); game.tick(); if (!muted) sound.tick(game.s); time += STEP; },
+    end() { ({ game, elapsed, time } = kept); kept = null; },
+  },
+  match: () => (real ?? game).s, begin() { teach(real ?? game, 0); }, renew(uses) { teach(real, uses); }, done({ seed }) { reset(seed); },
+});
+function teach(wait, uses) { const { seed } = wait.s; tries = uses; reset(seed); real = wait; game = race(seed, first.practice(seed, uses)); }
+function send(letter, x, y) { game.send(letter, x, y); lesson.touch(letter, x, y); }
+// Why the lead changed.
+function tell(s) {
+  lesson.watch(s);
+  for (const e of s.events) if (e.kind === "through" || e.kind === "beside") {
+    const r = s.rings[e.who]; lesson.why((e.who ? "Red" : "You") + (e.kind === "through" ? " went through " + (e.who ? "you" : "red") : " slipped past"), { get x() { return r.x; }, get y() { return r.h; } }, e.who ? red : silver);
+  }
+}
 
 function size() {
   resizing = false;
@@ -52,14 +79,14 @@ function build() {
 function cancel() {
   if (owner === null) return;
   const last = game.log.at(-1);
-  if (last) game.send("c", last[2], last[3]);
+  if (last) send("c", last[2], last[3]);
   owner = null;
   arrows.clear();
 }
 function reset(seed) {
   cancel();
   sound.clear();
-  game = race(seed);
+  game = race(seed); real = null; lesson.hush();
   time = elapsed = ending = 0;
   previous = null;
   budget.clear();
@@ -74,12 +101,13 @@ function soundSwitch() {
   ready();
 }
 speaker.onclick = soundSwitch;
-document.querySelector("#again").onclick = () => { ready(); reset(game.s.seed); };
+function again() { if (lesson.on) lesson.first(); else reset(game.s.seed); }
+document.querySelector("#again").onclick = () => { ready(); again(); };
 function point(letter, event) {
-  game.send(letter, (event.clientX - innerWidth / 2) / scale + 200, (event.clientY - innerHeight / 2) / scale + 380);
+  send(letter, (event.clientX - innerWidth / 2) / scale + 200, (event.clientY - innerHeight / 2) / scale + 380);
 }
 function begin(id) {
-  if (lost || asleep) return false;
+  if (lost || asleep || !lesson.hold()) return false;
   ready();
   // A hand still steering at the finish must not wipe the result away.
   // Once the picture rests there is no more to see.
@@ -108,18 +136,18 @@ for (const name of ["lostpointercapture", "pointercancel"]) {
 function keys() {
   const dx = +arrows.has("ArrowRight") - +arrows.has("ArrowLeft");
   const dy = +arrows.has("ArrowDown") - +arrows.has("ArrowUp");
-  game.send("m", 200 + REACH * dx, 425 + REACH * dy);
+  send("m", 200 + REACH * dx, 425 + REACH * dy);
 }
 addEventListener("keydown", e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-  if (e.code === "KeyR") { reset(game.s.seed); return; }
+  if (e.code === "KeyR") { again(); return; }
   if (e.code === "KeyM") { soundSwitch(); return; }
   if (e.target instanceof HTMLButtonElement && e.code === "Space") return;
   if (e.code !== "Space" && !e.code.startsWith("Arrow")) return;
   e.preventDefault();
   if (owner !== "keyboard") {
     if (!begin("keyboard")) return;
-    game.send("d", 200, 425);
+    send("d", 200, 425);
   }
   arrows.add(e.code);
   keys();
@@ -127,7 +155,7 @@ addEventListener("keydown", e => {
 addEventListener("keyup", e => {
   if (owner !== "keyboard" || !arrows.delete(e.code)) return;
   if (arrows.size) keys();
-  else { game.send("u", 200, 425); owner = null; }
+  else { send("u", 200, 425); owner = null; }
 });
 // Setting either canvas dimension discards the picture. Wait until we can
 // paint the next one, even if several resize events arrive during a turn.
@@ -178,11 +206,13 @@ function frame(now) {
       return;
     }
   }
-  if (!game.s.over && game.log.length) {
+  if (lesson.shows(game.s)) dt = 0;
+  else if (!game.s.over && game.log.length) {
     elapsed += dt;
     while (elapsed + 1e-10 >= STEP && !game.s.over) {
       elapsed -= STEP;
       game.tick();
+      if (real) lesson.saw(game.s); else tell(game.s);
       if (!muted) sound.tick(game.s);
     }
   } else if (game.s.over) {
@@ -192,7 +222,8 @@ function frame(now) {
   time += dt * (calm && !game.log.length ? .18 : 1);
   const f = game.look(game.s, canvas.width, canvas.height, time, ending, calm);
   f.detail = budget.detail;
-  draw(f, game.s);
+  draw(f, game.s); seen = f;
+  if (!f.replay) lesson.draw(game.s);
   if (f.replay && result.className === "shown") result.className = "shown replay";
   still = f.still;
   if (!canvas.className) canvas.className = "ready";
@@ -203,11 +234,13 @@ function frame(now) {
 }
 
 build();
+if (!lost && lesson.wanted) lesson.first();
 if (!muted) sound.prepare();
 frame(performance.now());
 globalThis.playing = lost ? undefined : {
-  get s() { return game.s; },
-  get log() { return game.log; },
+  get s() { return (real ?? game).s; },
+  get log() { return real ? none : game.log; },
+  get lesson() { return lesson.rows; },
   get muted() { return muted; },
   sound,
 };

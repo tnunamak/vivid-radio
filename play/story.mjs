@@ -4,6 +4,9 @@
 import { at, smooth } from "./study.mjs";
 
 const NAMES = { home: "the list", choose: "the two-version choice", title: "its first page", play: "the game", pause: "the pause page", over: "the result page", stage: "the game" };
+// What a first match, which teaches the game and is not recorded, has to tell (kit/lesson.mjs).
+const LESSON = { begin: "The first match began", hand: "The hand showed the move", wrong: "Tried, and was told \"$\"", step: "Did the first half, \"$\"", right: "Did it: \"$\"", skip: "Skipped the first match", done: "The rival woke", idea: "Was told a new idea, \"$\"" };
+
 export const clock = ms => { const s = Math.max(0, Math.round(ms / 1000)); return (s >= 3600 ? Math.floor(s / 3600) + ":" + String(Math.floor(s % 3600 / 60)).padStart(2, "0") : Math.floor(s / 60)) + ":" + String(s % 60).padStart(2, "0"); };
 export const span = s => s < 10 ? (Math.round(s * 10) / 10) + " s" : s < 90 ? Math.round(s) + " s" : s < 5400 ? (Math.round(s / 6) / 10) + " min" : (Math.round(s / 360) / 10) + " h";
 const times = n => n === 1 ? "once" : n === 2 ? "twice" : n + " times", some = (n, one) => n + " " + one + (n === 1 ? "" : "s"), count = list => list.reduce((all, k) => ({ ...all, [k]: (all[k] ?? 0) + 1 }), {});
@@ -27,6 +30,7 @@ export function story(visit, studies) {
       if (e.screen !== seen) { seen = e.screen; since = e.t; }
     } else if (e.kind === "hidden") say(e.t, "away", "Left the page or locked the phone.", { away: true });
     else if (e.kind === "shown") { const gone = events.findLast(q => q.kind === "hidden" && q.t <= e.t); say(e.t, "back", "Came back after " + span((e.t - (gone?.t ?? e.t)) / 1000) + "."); }
+    else if (e.kind === "lesson") { const text = LESSON[e.what]; if (text) say(e.t, "lesson", text.replace("$", e.why ?? "") + (e.what === "right" ? e.alone ? ", without the hand" : ", after the hand showed it" : "") + (e.ms === undefined ? " in " : " (" + (e.ms / 1000).toFixed(1) + " s into the first match of ") + (titles[e.game] ?? e.game) + (e.ms === undefined ? "." : ").")); }
     else if (e.kind === "idle") dead.push({ ...e, where: String(e.where) });
     else if (e.kind === "fault") say(e.t, "fault", "The page failed: " + e.what + " (" + e.where + ").");
     else if (e.kind === "sound" && !["running", "muted"].includes(e.state)) say(e.t, "sound", "The sound was on but the phone was not playing it (" + e.state + ").");

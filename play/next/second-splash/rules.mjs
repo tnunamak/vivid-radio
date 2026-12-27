@@ -42,14 +42,28 @@ const READS = [Object.freeze({ sure: 14 }), Object.freeze({ sure: 5, once: 2 })]
 export const FINGER = Object.freeze({
   ...FINGERS, 7: FINGERS[3], 8: FINGERS[4], 9: FINGERS[6],
   16: Object.freeze({ ...FINGERS[3], reads: READS[1] }),
-  ...Object.fromEntries([3, 4, 6].map((race, i) => [17 + i, Object.freeze({ ...FINGERS[race], reads: READS[1] })])),
   ...Object.fromEntries(READS.flatMap((reads, j) => [3, 4, 6].map((race, i) => [10 + 3 * j + i, Object.freeze({ ...FINGERS[race], reads })]))),
 });
-// The leagues that each race has had, the newest last.
+// How a recording names its race. Plain values say which one it was: the
+// season (tide), the race (level), and the rest of the rivals (mercy, see
+// below). Season and rest are written only when they are not the usual ones,
+// so a tape without them plays as on the day it was made. The number of the
+// rules (league) goes up only when a race changes for everybody. Nothing else
+// gets a number, or every season would need one for each race and each rest.
+// What these rules do not know, they refuse: a guess would be another race.
+// Here are the leagues that each race has had, the newest last.
 const RACES = [[3, 7, 10, 13, 16], [4, 8, 11, 14], [5, 6, 9, 12, 15], [5, 6, 9, 12, 15]];
-// The same for the second tide. Whoever loses a race there MERCY times gets
-// longer rests from the rivals until he wins it, a second more each time.
-const SECOND = [[17], [18], [19], [19]], MERCY = 2, LONGEST = 3;
+export const NEWEST = Math.max(...RACES.flat());
+// The second season began with these. There is no race of it by older rules.
+const SECOND = [16, 14, 15, 15];
+function knows(name, value, least, most) {
+  if (!Number.isInteger(value) || value < least || value > most) throw new RangeError(`These rules know no race with ${name} ${value}, only ${least} to ${most}`);
+  return value;
+}
+// Whoever loses a race MERCY times in a row gets longer rests from the rivals
+// until he wins it, a second more each time. The first race of all has its
+// own help.
+const MERCY = 2, LONGEST = 3;
 export const mercy = losses => clamp(Math.floor(losses / MERCY), 0, LONGEST);
 // Who puts the finger down in the air means the next leap, however long
 // before the landing that lift comes. The end of the stroke that sent him
@@ -66,9 +80,11 @@ function swimmer(a) {
   };
 }
 
-export function start(seed = 1, { mode = "rival", level = 1, league = 19, habit, tide = 1, mercy: rests = 0 } = {}) {
+export function start(seed = 1, { mode = "rival", level = 1, league = NEWEST, tide = 1, habit, mercy: rests = 0 } = {}) {
   const dice = random(seed);
-  level = clamp(Math.trunc(level) || 1, 1, mode === "rival" && league ? RIVALS.length : 3);
+  knows("tide", tide, 1, TIDES); knows("level", level, 1, RIVALS.length); knows("mercy", rests, 0, LONGEST);
+  knows("league", league, tide > 1 && mode === "rival" ? SECOND[level - 1] : 0, NEWEST);
+  level = Math.min(level, mode === "rival" && league ? RIVALS.length : 3);
   const s = {
     seed, mode, level, tick: 0, players: [swimmer(0)], waves: [], events: [],
     score: [0, 0], winner: null, over: false, gather: null,
@@ -79,13 +95,9 @@ export function start(seed = 1, { mode = "rival", level = 1, league = 19, habit,
   // A bigger race with 5 still has the older aim, the older rivals and
   // a second school that nobody can eat yet.
   if (mode === "rival" && league) {
-    // A race of a later tide has other rules. Played by these it would be a
-    // different race, and nobody would know.
-    if (tide > TIDES) throw new RangeError(`tide ${tide} is newer than these rules`);
-    tide = Math.max(1, Math.trunc(tide) || 1);
-    rests = clamp(Math.trunc(rests) || 0, 0, LONGEST);
-    if (tide > 1) { s.tide = tide; if (rests) s.mercy = rests; }
-    s.league = tide > 1 ? SECOND[level - 1].findLast(own => own <= league) ?? SECOND[level - 1][0] : RACES[level - 1].findLast(own => own <= league) ?? (level > 1 ? Math.min(league, 2) : 1);
+    s.league = RACES[level - 1].findLast(own => own <= league) ?? (level > 1 ? Math.min(league, 2) : 1);
+    if (tide > 1) s.tide = tide;
+    if (rests && (tide > 1 || level > 1)) s.mercy = rests;
   }
   const known = habit && inherit(s, habit);
   if (known) { s.habit = known; s.players[0].habit = known; }

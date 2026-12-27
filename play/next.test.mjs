@@ -72,7 +72,13 @@ test("a page opened and never touched is a visit without a match", async () => {
   const [visit] = gather({ trace: q.rows, play: [] }); assert.equal(visit.runs.length, 0); assert.ok(visit.events.some(e => e.kind === "do" && e.game === "puff"));
 });
 
-const { chromium } = need("playwright-core"), browserAt = process.env.CHROME || chromium.executablePath(), shots = process.env.SHOTS;
+const { chromium: plain } = need("playwright-core");
+// These phones have learnt every game, so the match begins with the first touch (lesson.test.mjs has the others).
+const chromium = { executablePath: () => plain.executablePath(), async launch(how) {
+  const browser = await plain.launch(how), open = browser.newContext.bind(browser);
+  browser.newContext = async how => { const context = await open(how); await context.addInitScript(ids => { try { for (const id of ids) localStorage.setItem("lab:learnt:" + id, "1"); } catch { /* A blank page keeps nothing. */ } }, ids); return context; }; return browser;
+} };
+const browserAt = process.env.CHROME || chromium.executablePath(), shots = process.env.SHOTS;
 test("on a phone the list leads into every game, back to the list and on, and every match arrives", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
   const data = await mkdtemp(join(tmpdir(), "next-page-")), lab = process.env.SITE ? null : createLab({ data }); if (lab) await new Promise(r => lab.listen(0, "127.0.0.1", r));
   const url = (process.env.SITE ?? "http://127.0.0.1:" + lab.address().port) + "/", browser = await chromium.launch({ executablePath: browserAt }); t.after(async () => { await browser.close(); lab?.close(); await rm(data, { recursive: true }); });
@@ -288,9 +294,9 @@ test("while a game runs there is one sign over it, and the line about recording 
   // What only one game has stands behind the sign too, and one touch does it, also in the middle of a match.
   const wide = () => page.evaluate(() => { const [on, off] = ["#on", "#off"].map(q => { const { x, width } = document.querySelector(q).getBoundingClientRect(); return x + width / 2; }); return Math.abs(on - off); });
   await page.goto(url + "?game=unfell"); await ready(); await page.touchscreen.tap(195, 300); await page.waitForTimeout(400); await page.tap("#mark"); assert.ok(await wide() < 1, "the switch stands beside the middle");
-  assert.deepEqual(await page.locator("#sheet .more").allTextContents(), ["New game for two", "Share this fall"]); await page.locator("#sheet .more").first().tap();
+  assert.deepEqual(await page.locator("#sheet .more").allTextContents(), ["Show me the move", "New game for two", "Share this fall"]); await page.locator("#sheet .more").nth(1).tap();
   assert.ok(await page.evaluate(() => document.querySelector("iframe").contentWindow.playing.s.pair)); assert.deepEqual(await over(), ["mark"]);
-  await page.tap("#mark"); assert.equal(await page.locator("#sheet .more").first().textContent(), "New game against Violet"); await page.tap("#on");
+  await page.tap("#mark"); assert.equal(await page.locator("#sheet .more").nth(1).textContent(), "New game against Violet"); await page.tap("#on");
   for (const id of ["whiptail", "onepearl"]) for (const [says, mode] of [["Empty pool", "solo"], ["Face rival", "rival"]]) {
     if (mode === "solo") { await page.goto(url + "?game=" + id); await ready(); } await page.tap("#mark"); assert.deepEqual(await page.locator("#sheet .more").allTextContents(), [says], id);
     await page.locator("#sheet .more").tap(); assert.equal(await page.evaluate(() => document.querySelector("iframe").contentWindow.playing.s.mode), mode, id);
@@ -323,7 +329,7 @@ test("the bare address is the front door: Second Splash under the line about rec
     await page.goto("about:blank"); await page.goto(url + "?game=unfell"); await page.waitForFunction(() => document.title === "Unfell"); await page.touchscreen.tap(195, 300); await page.goBack(); await list(); assert.equal(at(), "/?list"); await page.goBack(); await page.waitForURL("about:blank");
   });
   // Pictures come five times as fast here once the game has begun, so 25 seconds are five.
-  const quick = () => { const real = requestAnimationFrame.bind(globalThis); let more = 0, was = 0; globalThis.requestAnimationFrame = f => real(now => { if (now > was) { if (globalThis.document.querySelector("iframe")?.contentWindow.playing?.ready) more += 4 * (now - was); was = now; } f(now + more); }); };
+  const quick = () => { const real = requestAnimationFrame.bind(globalThis); let more = 0, was = 0; globalThis.requestAnimationFrame = f => real(now => { if (now > was) { if (globalThis.document.querySelector("iframe")?.contentWindow.playing?.ready) { more += 4 * (now - was); globalThis.drawn = (globalThis.drawn ?? 0) + Math.min(1000, 5 * (now - was)); } was = now; } f(now + more); }); };
   await t.test("the way to the other games comes after a race, and to somebody who gets nothing right", async () => {
     const { page, lagoon, list } = await visit(quick), shown = () => page.isVisible("#others"), set = work => page.evaluate(work), here = () => page.waitForFunction(() => !document.querySelector("#others").hidden, null, { timeout: 15000 });
     await page.goto(url); await lagoon(); await wait(1000); assert.equal(await shown(), false); await here(); const { width, height } = await page.locator("#others").boundingBox(); assert.ok(width >= 44 && height >= 44); await reach(page); assert.equal(await shown(), false, "it stands over the sheet"); await page.tap("#on");
@@ -333,8 +339,14 @@ test("the bare address is the front door: Second Splash under the line about rec
     await page.goto(url + "?game=secondsplash"); await lagoon(); await wait(7500); assert.equal(await shown(), false);
   });
   await t.test("somebody who puts the phone away starts from nothing", async () => {
-    const { page, lagoon } = await visit(quick), shown = () => page.isVisible("#others"); await page.goto(url); await lagoon(); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing.ready, null, { polling: 50 }); await wait(3500); assert.equal(await shown(), false);
-    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await wait(3000); assert.equal(await shown(), false, "the time from before still counts"); await page.waitForFunction(() => !document.querySelector("#others").hidden, null, { timeout: 8000 });
+    // The door counts pictures, so this does too: a slow machine draws fewer in the same time.
+    const { page, lagoon } = await visit(quick), shown = () => page.isVisible("#others"); await page.goto(url); await lagoon();
+    const draws = async ms => { const from = await page.evaluate(() => globalThis.drawn ?? 0); await page.waitForFunction(to => globalThis.drawn >= to, from + ms, { polling: 50, timeout: 30000 }); };
+    await draws(15000); assert.equal(await shown(), false);
+    // Some browsers go on drawing a page that nobody sees, so the pictures do not stop here either.
+    const away = gone => page.evaluate(gone => { Object.defineProperty(document, "hidden", { configurable: true, value: gone }); document.dispatchEvent(new Event("visibilitychange")); }, gone);
+    await away(true); await draws(30000); assert.equal(await shown(), false, "the time in the pocket counts");
+    await away(false); await draws(15000); assert.equal(await shown(), false, "the time from before still counts"); await draws(12000); assert.equal(await shown(), true);
   });
   // Another page is behind the door, so Back shows whether the dead game left a step.
   const shut = async (prepare, script) => { const it = await visit(script); await prepare?.(it.page); await it.page.goto(url + "climb.html"); await it.page.evaluate(() => { location.href = "/"; }); await it.page.waitForFunction(() => document.querySelector("iframe") || document.title === "Games"); return it; };

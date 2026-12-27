@@ -39,15 +39,15 @@ float seaShadeAir(vec3 p){ // the same for a point in the open medium, in one lo
 }
 // The lead is a lamp: a glowing bell about a metre across, so its light starts at its skin and wraps round what it passes.
 uniform vec3 uLampNow; uniform float uLampOn;
-vec3 seaLamp(vec3 p,vec3 N){
+mediump vec3 seaLamp(vec3 p,vec3 N){
   vec3 h=uHeroPos-p; float r=length(h),d=max(r-.9,0.),wrap=max((dot(N,h)/max(r,1e-3)+.35)/1.35,0.);
   return uLampOn<.5?vec3(0.):uLampNow*wrap*wrap/(.45+d*d*.42)*smoothstep(26.,8.,r);
 }
-float seaShade(vec3 p,vec3 N){
+mediump float seaShade(vec3 p,vec3 N){
   if(uShadeOn<.5) return 1.;
   p+=N*(.02+${(32 / RES * 2.2).toFixed(4)}*(1.-clamp(dot(N,uSun),0.,1.))); vec3 a=(uShadeMA*vec4(p+uSun*${strong ? ".05" : ".2"},1.)).xyz,b=(uShadeMB*vec4(p+uSun*.55+N*.1,1.)).xyz; // slack: a swimmer moves on before its picture is drawn again
   vec2 e=abs(a.xy-.5)*2.,f=abs(b.xy-.5)*2.;
-  float near=smoothstep(.98,.86,max(e.x,e.y)),far=smoothstep(.98,.8,max(f.x,f.y)); float s=1.;
+  float near=smoothstep(.98,.86,max(e.x,e.y)),far=smoothstep(.98,.8,max(f.x,f.y)); mediump float s=1.;
   if(near<1.&&far>0.) s=mix(1.,shadeIn(uShadeB,b,${maps[1].half * 2}.,${maps[1].range.toFixed(1)},${bend(maps[1].range).toFixed(2)}),far);
   if(near>0.) s=mix(s,shadeIn(uShadeA,a,${maps[0].half * 2}.,${maps[0].range.toFixed(1)},${bend(maps[0].range).toFixed(2)}),near);
   return s;

@@ -272,7 +272,7 @@ export function beacons(gl) {
       sign(4, s.plan.aimX, s.plan.aimY, 14, SIDE[s.turn], .87);
     }
     remaining(s, quiet);
-    if (!s.waiting) suggest(s);
+    if (!s.waiting) { if (!s.taught) suggest(s); }
     else {
       const { x, y } = s.waiting, ready = canTake(s);
       const color = SIDE[ready ? s.turn : s.pair ? (s.round + 1) % 2 : 0];

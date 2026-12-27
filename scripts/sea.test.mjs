@@ -634,6 +634,22 @@ test("on the way home the lens passes in front of what stands between the two vi
     for (const [c] of await fly(w)) { const gap = Math.hypot(c.x - w.x, c.y - w.y, c.z - w.z) - w.radius; if (last) jump = Math.max(jump, last.distanceTo(c)); last = c; if (gap < 1.2) met++; if (gap < 0) inside++ } }
   assert.ok(inside < 6, `${inside} pictures inside the solid (${met} close to it)`); assert.ok(jump < 1.2, jump + " m in one picture")
 })
+test("what passes between lens and lead does not bring the lens nearer, and a pinch still does", async () => {
+  // Tim, Dec 26: "the camera zooming up when something obscured the character"
+  const pillar = {id: 9, kind: "world", x: 0, y: 0, z: 999, radius: 1.2, focus: .6}, f = await flight(); f.run(4); f.hand.hold(); f.run(1)
+  const away = () => f.camera.position.distanceTo(f.frame.lead.position), start = away(), at = new f.THREE.Vector3(), side = new f.THREE.Vector3(); let hid = 0, i = 0, least = 9, most = 0
+  f.water.clear = (x, y, z) => Math.hypot(x - pillar.x, y - pillar.y, z - pillar.z) - pillar.radius
+  f.run(4, () => { side.set(1, 0, 0).applyQuaternion(f.camera.quaternion); at.lerpVectors(f.frame.lead.position, f.camera.position, .5).addScaledVector(side, -6 + 12 * i++ / 240); Object.assign(pillar, {x: at.x, y: at.y, z: at.z}); if (Math.abs(i - 120) < 20) hid++; least = Math.min(least, away() / start); most = Math.max(most, away() / start) })
+  assert.ok(hid > 30 && least > .85 && most < 1.2, `the distance went from ${least} to ${most} of what it was`)
+  pillar.z = 999; f.run(3); const before = away(); f.hand.zoom(.6); f.run(.5); assert.ok(away() < before * .7, "two fingers bring it nearer at once")
+  // A rock behind the lens: backing off stops before it. One in front: coming nearer goes past it. Neither ends inside.
+  const hold = async (rock, times, seconds) => { const g = await flight(); g.run(4); g.hand.hold(); g.run(1); const P = g.frame.lead.position, d = g.camera.position.clone().sub(P), l = d.length(); d.normalize(); let inside = 0, longest = 0
+    g.water.clear = (x, y, z) => Math.hypot(x - P.x - d.x * l * rock, y - P.y - d.y * l * rock, z - P.z - d.z * l * rock) - 2
+    for (let k = 0; k < 7; k++) { g.hand.zoom(times); g.run(seconds / 7, () => { const r = g.camera.position.distanceTo(P); longest = Math.max(longest, r / l); if (g.water.clear(...g.camera.position.toArray()) < 0) inside++ }) } g.run(4, () => { if (g.water.clear(...g.camera.position.toArray()) < 0) inside++ })
+    return {inside, longest, end: g.camera.position.distanceTo(P) / l} }
+  const back = await hold(1.6, Math.exp(.192), .7); assert.equal(back.inside, 0, JSON.stringify(back)); assert.ok(back.longest < 1.6, "it stays on this side of the rock")
+  const near = await hold(.6, .8, .7); assert.ok(near.end < .6 && near.inside < 20, JSON.stringify(near))
+})
 test("the greeting respects reduced motion, the way through solids and an immediate zoom", async () => {
   const THREE = await import("three")
   const {create} = await import("data:text/javascript," + encodeURIComponent(files["hand.js"].replace("/vendor/three-160.module.js", import.meta.resolve("three"))))
@@ -680,10 +696,11 @@ test("one finger turns, two fingers zoom, a tap is not a drag, and buttons keep 
   const key = (type, code) => on[type]({type, code, target: page.document.body, preventDefault() {}}); key("keydown", "KeyW"); key("keydown", "KeyD"); assert.deepEqual(said.at(-1), ["swim", {x: 1, y: 0}]); key("keyup", "KeyW"); assert.deepEqual(said.slice(-2), [["swim", null], ["steer", 1, 0]]); key("keydown", "KeyW"); on.blur(); assert.deepEqual(said.filter(x => x[0] !== "release").slice(-2), [["swim", null], ["steer", 0, 0]], "a key let go elsewhere does not swim on")
   may = false; const before = said.length; key("keydown", "KeyW"); on.blur(); assert.ok(!said.slice(before).some(x => x[0] === "swim"), "where the lead is not the listener's to take, W does nothing")
 })
-test("a thumb on the ring swims while another finger looks round", async () => {
+test("a finger that stays swims while another looks round, and no button is needed for it", async () => {
   const {listenToHands} = await alone("live.js"), on = {}, flown = [], turned = [], page = {innerWidth: 400, innerHeight: 800, document: {body: {}}, addEventListener: (type, f) => { on[type] = f }}, hand = {held: false, hold() { this.held = true }, move: a => turned.push(a), zoom: () => assert.fail("two fingers with two jobs are not a pinch"), release() { this.held = false }}
-  listenToHands(page, {over: e => e.target === "sea", pad: e => e.target === "ring", hand: () => hand, fly: (at, from) => flown.push(at && [at.x - from.x, at.y - from.y])}); const at = (type, id, x, y, t, target) => on[type]({type, pointerId: id, clientX: x, clientY: y, timeStamp: t, target, button: 0, pointerType: "touch"})
-  at("pointerdown", 1, 60, 600, 0, "ring"); assert.deepEqual(flown.at(-1), [0, 0]); at("pointermove", 1, 90, 580, 20); assert.deepEqual(flown.at(-1), [30, -20])
+  listenToHands(page, {over: e => e.target === "sea", hand: () => hand, fly: (at, from) => flown.push(at && [at.x - from.x, at.y - from.y])}); const at = (type, id, x, y, t, target) => on[type]({type, pointerId: id, clientX: x, clientY: y, timeStamp: t, target, button: 0, pointerType: "touch"})
+  at("pointerdown", 1, 60, 600, 0, "button"); await new Promise(done => setTimeout(done, 300)); assert.equal(flown.length, 0, "a finger on a button does not swim"); at("pointerup", 1, 60, 600, 1)
+  at("pointerdown", 1, 60, 600, 0, "sea"); await new Promise(done => setTimeout(done, 300)); assert.deepEqual(flown.at(-1), [0, 0]); at("pointermove", 1, 90, 580, 20); assert.deepEqual(flown.at(-1), [30, -20])
   at("pointerdown", 2, 300, 300, 30, "sea"); at("pointermove", 2, 340, 300, 50); assert.equal(turned.length, 1); assert.ok(turned[0] < 0); at("pointerup", 2, 340, 300, 60); assert.ok(flown.at(-1), "still swimming"); at("pointerup", 1, 90, 580, 70); assert.equal(flown.at(-1), null)
   at("pointerdown", 3, 200, 300, 1000, "sea"); await new Promise(done => setTimeout(done, 300)); assert.deepEqual(flown.at(-1), [0, 0], "a finger that stays swims too"); at("pointercancel", 3, 200, 300, 1400); assert.equal(flown.at(-1), null)
 })
@@ -869,7 +886,7 @@ test("a page lets the helper raise its first worlds, and none shows before its s
 })
 test("the low notes lift the worlds, but not into the lens and not for whoever asked for less motion", async () => {
   const THREE = await import("three"), {create} = await alone("pulse.js")
-  const anchors = "float wakeAt(vec3 p){return 0.;}\nLit seaLit(vec3 N,vec3 V,vec3 p,float thin,float ao){return l;}\nvec3 seaDyed(Lit l,vec3 albedo){return albedo;}\n"
+  const anchors = "mediump float wakeAt(vec3 p){return 0.;}\nLit seaLit(vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao){return l;}\nmediump vec3 seaDyed(Lit l,mediump vec3 albedo){return albedo;}\n"
   const lift = reduced => { const water = {glsl: anchors, uniforms: {uHeart: {value: 0}}}; create({THREE, water, reduced}); return water }
   assert.equal(lift(false).uniforms.uBuoy.value, 1); assert.equal(lift(true).uniforms.uBuoy.value, 0)
   const line = lift(false).glsl.match(/up\*min\(r\*([.\d]+),([.\d]+)\)\*s\.x\*uBuoy\*lens/); assert.ok(line, "the lift follows the low notes and the distance to the lens")
@@ -877,7 +894,7 @@ test("the low notes lift the worlds, but not into the lens and not for whoever a
 })
 test("whoever leaves out unseen stone can ask how far the song may move it", async () => {
   const THREE = await import("three"), {create} = await alone("pulse.js")
-  const glsl = "float wakeAt(vec3 p){return 0.;}\nLit seaLit(vec3 N,vec3 V,vec3 p,float thin,float ao){return l;}\nvec3 seaDyed(Lit l,vec3 albedo){return albedo;}\n"
+  const glsl = "mediump float wakeAt(vec3 p){return 0.;}\nLit seaLit(vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao){return l;}\nmediump vec3 seaDyed(Lit l,mediump vec3 albedo){return albedo;}\n"
   const value = x => ({value: x}), water = {glsl, heart: {count: 0, power: 1}, uniforms: {uHeart: value(0), uTime: value(0), uWave: value(new THREE.Vector4(0, 0, 0, -1)), uWaveFade: value(0)}}, part = create({THREE, water})
   // Two numbers of the shader's law stand here again: change carried() and this says so.
   assert.ok(water.glsl.includes("(up*min(r*.085,7.)*s.x*uBuoy*lens + way*min(r*.017,1.7)*sway + (cross(uSun,d)*.045-d*.05)*s.z*min(1.,60./r))*near*uCarry"))
@@ -1037,6 +1054,26 @@ test("a size trial has to beat the scene on both sides, even when the scene chan
   assert.ok(p.scale === 1 && !p.trying && p.steady)
 })
 
+test("a smaller picture that comes on time wins although the card's clock stops at one refresh, and a freeze does not decide", () => {
+  // Tim's phone, Dec 26: at .72 four pictures in five came late, at .5 one in five, and the card's clock read 18 and 16.7 ms.
+  const visit = ({late, card, seconds = 60, freeze = 0}) => {
+    const pace = createPace({phone: true, scale: .72, comparedMs: 21}), beat = 1000 / 60; let owed = 0, sizes = [], since = 0
+    for (let t = 0; t < seconds * 1000;) {
+      owed += late(pace.scale, t); const miss = owed >= 1; if (miss) owed--
+      let ms = miss ? 2 * beat : beat, clock = card(pace.scale, t)
+      if (freeze && (since += ms) > 2000) { since = 0; ms = freeze; clock = freeze }
+      if (pace.picture(ms, clock) === "size") sizes.push(pace.scale)
+      t += ms
+    }
+    return {scale: pace.scale, sizes}
+  }
+  const clock = s => s > .6 ? 18 : 16.7
+  for (const freeze of [0, 600]) assert.equal(visit({late: s => s > .6 ? .79 : .22, card: clock, freeze}).scale, .5, `freeze ${freeze}`)
+  assert.ok(visit({late: () => .5, card: clock}).scale >= .72, "as late as before: the detail stays")
+  const quietFirst = visit({late: (s, t) => t < 40000 ? .5 : s > .8 ? .95 : s > .6 ? .79 : .22, card: (s, t) => t < 40000 ? 20 : s > .8 ? 24 : clock(s), seconds: 150})
+  assert.equal(quietFirst.scale, .5, "a cut that failed once is tried again: " + quietFirst.sizes)
+})
+
 test("a steady size lasts a day without extending the simpler water or a later visit", async () => {
   const {fits} = await alone("live.js")
   let saved
@@ -1121,4 +1158,18 @@ test("an approaching program cannot starve between recurring stalls", () => {
       if (job) { requests.delete(job); queue.linked(); waited = 0 }
     }
   }
+})
+test("colours take half the room on a phone's card, places and times stay exact, and the key light finds its place", async () => {
+  const {readFileSync, readdirSync} = await import("node:fs"), dir = new URL("../public/sea/", import.meta.url), all = readdirSync(dir).filter(f => f.endsWith(".js")).map(f => [f, readFileSync(new URL(f, dir), "utf8")]), of = name => all.find(([f]) => f === name)[1]
+  for (const [f, s] of all) assert.ok(!/mediump\s+(mediump|highp)|highp\s+mediump/.test(s), f + " names two precisions")
+  const water = of("water.js"), said = name => water.match(new RegExp(`uniform (highp|mediump) \\w+ [^;]*\\b${name}\\b`))?.[1]
+  for (const name of ["uTime", "uDawn", "uPlane", "uWave", "uSun", "uHeroPos"]) assert.equal(said(name), "highp", name)
+  for (const name of ["uMedium", "uTable", "uShare", "uLife", "uSunColor", "uAbsorb"]) assert.equal(said(name), "mediump", name)
+  const stub = s => s.match(/const (?:KEY|STUB) = `([^`]*)`/)[1]; assert.equal(stub(water), stub(of("light-keys.js")), "light.js finds the stub by its text")
+  // Two media that share the sky evenly weigh less than 6e-5 before they are made to add up to one. A card that rounds such numbers to nothing would divide by it.
+  const front = water.match(/vec4 frontOf\([\s\S]*?\n}/)[0]; assert.match(front, /\n  vec4 w=uShare\[s\];/, "the raw weights of the front are exact")
+  // A clock in half precision jumps after some minutes: it may stand inside sin() or noise, which are exact, but not be kept.
+  const bare = text => { let depth = 0; for (let i = 0; i < text.length; i++) { const c = text[i]; if (c === "(") depth++; else if (c === ")") depth--; if (depth < 0 || c === ";") return false; if (!depth && text.startsWith("uTime", i)) return true } return false }
+  assert.ok(bare("a=dot(p,q)*2.+uTime*.05;") && !bare("a=.5*sin(dot(p,q)+uTime);uTime"), "the guard itself")
+  for (const [f, s] of all) for (const m of s.matchAll(/(?<!uniform )mediump (?:float|vec[234]) (?=\w+=)/g)) assert.ok(!bare(s.slice(m.index + m[0].length, m.index + 4000)), `${f}: ${s.slice(m.index, m.index + 90)}`)
 })
