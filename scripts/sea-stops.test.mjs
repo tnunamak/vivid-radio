@@ -91,3 +91,35 @@ test("what turns into anything has its shaders before it is seen", async t => {
   assert.ok(morph.on, "it never came"); for (let i = 0; i < 100; i++) await picture()
   assert.ok(had > 0 && made() === had, `${made() - had} of its shaders were still made when it was in the picture`)
 })
+
+test("a gate that would not be there yet is not offered", async t => {
+  const {sea, picture} = await open(t, {only: [...LEAD, "portal"]}), {water} = sea, {portal} = water, P = sea.frame.lead.position, all = []
+  const offered = () => { const n = water.places(P.x, P.y, P.z, 420, all) ?? all.length; return all.slice(0, n).some(w => Math.floor(w.id / 1e11) === 4) }
+  portal.call(); let blank = 0
+  for (let i = 0; i < 600 && !offered(); i++) { await picture(); if (portal.state === "open" && !offered()) blank++ }
+  assert.ok(portal.gate.at.distanceTo(P) < 70 && blank > 0, "this gate had no shaders to wait for")
+  assert.ok(portal.ready(portal.kind), "a gate close by was offered while its shaders were still missing")
+})
+
+test("a gate that the ride has chosen is made ready, however far off", async t => {
+  const {sea, links, picture} = await open(t, {only: [...LEAD, "portal"], seed: 10, view: [9, 0, 60]}), {water} = sea, {portal} = water, all = [], P = sea.frame.lead.position // the lens looks down, past every gate
+  for (let i = 0; i < 3000 && portal.state !== "open"; i++) sea.step()
+  const it = all.slice(0, water.places(P.x, P.y, P.z, 420, all) ?? all.length).find(w => Math.floor(w.id / 1e11) === 4)
+  Object.defineProperty(water, "stage", {get: () => ({id: it.id, crowd: 1, focus: "wonder"}), set() {}})
+  // Its shaders come about one a second.
+  for (let i = 0; i < 400 && !links.some(text => text.includes("vec3 framed(")); i++) await picture()
+  assert.ok(links.some(text => text.includes("vec3 framed(")), "the ride flies to a gate that is not there")
+  assert.ok(portal.gate.at.distanceTo(P) > 90, "it was only made ready close by")
+})
+
+test("the light goes over into the other water as slowly as one swims through", async t => {
+  const {sea, picture} = await open(t, {only: [...LEAD, "light", "geometry"]}), {water} = sea, {uSun, uKeyTint} = water.uniforms, was = uSun.value.clone(), tint = uKeyTint.value.clone()
+  for (let i = 0; i < 40; i++) await picture()
+  water.plane.call(sea.frame.t + 15); let most = 0, through = false
+  for (let i = 0; i < 60 * 34; i++) {
+    was.copy(uSun.value); tint.copy(uKeyTint.value); if (i % 3) sea.step(); else await picture(1)
+    if (water.plane.active) most = Math.max(most, was.distanceTo(uSun.value), tint.distanceTo(uKeyTint.value)); through ||= water.plane.phase === "beyond"
+  }
+  assert.ok(through, "nobody went through")
+  assert.ok(most < .05, `the light jumped by ${most.toFixed(2)} from one step to the next`)
+})

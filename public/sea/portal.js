@@ -67,12 +67,13 @@ export function create(ctx) {
   // Most openings are never seen: the ride stays far off, or a dive takes everybody elsewhere first. So nothing is made before the lead is
   // near one, or a far one stands in the picture. Waiting until a near one is in the picture as well would be too late: its shaders, one at
   // a time, take some nine seconds, and by then the ride has gone past.
+  const chosen = () => water.stage?.id === ID + count * 2 + info.lead // the ride is on its way to this one
   const when = t => {
     if (info.state === "away") return asked || due ? 1 : Infinity
     if (called || info.door || info.ink || info.lead || info.cam) return 0
     const fall = water.dive?.next
     if (falling() || fall > t && fall - t < 6) return Infinity
-    return gate.at.distanceTo(water.uniforms.uHeroPos.value) < 72 || grow && inPicture() ? 4 : Infinity
+    return chosen() ? 1 : gate.at.distanceTo(water.uniforms.uHeroPos.value) < 72 || grow && inPicture() ? 4 : Infinity
   }
   const ready = ctx.prepare?.(object, when)
   let pending = false, called = false /* somebody asked for this one: it opens wherever it stands */, forecast = null, look = true, changeUntil = -1
@@ -104,11 +105,11 @@ export function create(ctx) {
     return gate.at.distanceTo(camera.position) < 165 && lens.intersectsSphere(ball)
   }
 
-  const hoop = (x, y, z) => { if (grow < .05) return 99; gate.local(p.set(x, y, z), q); return Math.hypot(Math.hypot(q.x, q.y) - gate.R * 1.12, q.z) - gate.R * .2 }
+  const hoop = (x, y, z) => { if (grow < .05 || pending) return 99; gate.local(p.set(x, y, z), q); return Math.hypot(Math.hypot(q.x, q.y) - gate.R * 1.12, q.z) - gate.R * .2 }
   water.clear = (x, y, z) => Math.min(hoop(x, y, z), info.lead ? room.clear(x, y, z) : outside(x, y, z))
   water.places = (x, y, z, reach, out) => {
     let many = info.lead ? room.places(x, y, z, reach, out) : outerPlaces ? outerPlaces(x, y, z, reach, out) ?? out.length : 0
-    const far = gate.at.distanceTo(p.set(x, y, z)); if (info.state !== "open" || info.door || far > reach) return many // a door comes along by itself, so nobody has to fly there
+    const far = gate.at.distanceTo(p.set(x, y, z)); if (info.state !== "open" || info.door || far > reach || pending && (far < 70 || water.plane?.active) && !chosen()) return many // nor is one offered that would not be there yet when one arrives; a door comes along by itself, so nobody has to fly there
     const o = out[many] ?? {}, s = info.lead ? 1 : -1; o.id = ID + count * 2 + info.lead; o.x = gate.at.x; o.y = gate.at.y; o.z = gate.at.z; o.radius = gate.R * 1.5; o.kind = "wonder"; o.seed = own.uGateSeed.value; o.focus = 1; o.hold = 0
     o.through = {x: gate.N.x * s, y: gate.N.y * s, z: gate.N.z * s}
     let i = many++; for (; i > 0 && Math.hypot(out[i - 1].x - x, out[i - 1].y - y, out[i - 1].z - z) > far; i--) out[i] = out[i - 1]; out[i] = o; return many
@@ -227,7 +228,8 @@ export function create(ctx) {
       // arch can start full size), but let nobody see or enter it yet.
       // Nor does it open in the middle of a crossing into other water, which may begin while a gate still waits.
       const held = pending; pending = ready && info.state === "open" && (!ready() || held && !!water.plane?.active || choices.some(missing => missing()))
-      if (pending) { info.gate = gate; gate.open = 0; if (gate.at.distanceTo(P) > 175 || age > 150) { info.state = "away"; home = null; grow = 0 } return } // nobody ever saw it
+      info.waits = pending && when(t) < Infinity // geometry-plane.js: no crossing begins meanwhile
+      if (pending) { info.gate = gate; gate.open = 0; const D = gate.at.distanceTo(P), missed = chosen() && D < 24; if (missed) info.missed = water.stage.id /* the director looks elsewhere: nobody waits at an empty place */; if (missed || D > 175 || age > 150) { info.state = "away"; home = null; grow = 0; since = 40 } return } // nobody ever saw it
       if (held && grow === 1 && inPicture()) grow = .01 // a far one opens, where it would else be there from one picture to the next
       const live = info.state !== "away"
       if (info.state === "open") { if (grow || gate.at.distanceTo(P) < 60) grow = Math.min(1, grow + dt / (info.door ? 3 : 7)) } // unseen until someone comes

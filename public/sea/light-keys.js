@@ -79,10 +79,10 @@ vec3 seaHour(vec3 ray,float z){
     },
     step(dt) {
       const m = water.medium, stage = water.stage, tint = own.uKeyTint.value.set(0, 0, 0), shade = own.uKeyShade.value.set(0, 0, 0), rim = own.uKeyRim.value.set(0, 0, 0), a = own.uSideLit.value.set(0, 0, 0), b = own.uSideDark.value.set(0, 0, 0)
-      let soft = 0; at.set(0, 0, 0); mixNight(m.dark)
-      for (const n of NAMES) { const w = m[n], k = n === "night" ? NIGHT : KEYS[n]; at.x += k.at[0] * w; at.y += k.at[1] * w; at.z += k.at[2] * w; soft += k.soft * w
+      let soft = 0; at.set(0, 0, 0); mixNight(m.dark); const share = water.plane?.light ?? m // while one goes through a skin into other water, geometry-plane.js says how far the light has come along
+      for (const n of NAMES) { const w = share[n], k = n === "night" ? NIGHT : KEYS[n]; at.x += k.at[0] * w; at.y += k.at[1] * w; at.z += k.at[2] * w; soft += k.soft * w
         tint.x += k.tint[0] * w; tint.y += k.tint[1] * w; tint.z += k.tint[2] * w; shade.x += k.shade[0] * w; shade.y += k.shade[1] * w; shade.z += k.shade[2] * w; rim.x += k.rim[0] * w; rim.y += k.rim[1] * w; rim.z += k.rim[2] * w }
-      for (const n of NAMES) { const w = m[n], [lit, dark] = n === "night" ? NIGHT_SIDES : SIDES[n]; a.x += lit[0] * w; a.y += lit[1] * w; a.z += lit[2] * w; b.x += dark[0] * w; b.y += dark[1] * w; b.z += dark[2] * w }
+      for (const n of NAMES) { const w = share[n], [lit, dark] = n === "night" ? NIGHT_SIDES : SIDES[n]; a.x += lit[0] * w; a.y += lit[1] * w; a.z += lit[2] * w; b.x += dark[0] * w; b.y += dark[1] * w; b.z += dark[2] * w }
       shade.multiplyScalar(DEPTH); own.uKeyPale.value = m.pale
       own.uKeySoft.value = state.on ? soft : 1; own.uKeyOn.value = +state.on
       water.uniforms.uSun.value.copy(state.on ? at.normalize() : plain)
