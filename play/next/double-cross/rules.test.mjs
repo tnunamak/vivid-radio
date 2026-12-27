@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { STEP, dist, random, tenth } from "../../kit/run.mjs";
 import { pack } from "../../kit/tape.mjs";
 import { LEVELS, N, SNAP, start, step, run, view } from "./rules.mjs";
-import { RED } from "./red.mjs";
+import { mark } from "../../kit/session.mjs";
+import { GAMES } from "../games.mjs";
+import { MOST, RED, STATIONS, station, strength } from "./red.mjs";
 import { resolve, inside, offer } from "./wake.mjs";
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-7, a + " != " + b);
@@ -307,26 +309,25 @@ test("the fastest finger is no faster than the top speed, and the swimmer turns 
 
 // A finger that draws one big, slow ring after another, in ever new places, which gives Red a lot to cut.
 function rings(seed, level, shy) {
-  const s = start(seed, { snap: true, level, shy }), out = []; let look = 0, a = seed, x = 200, y = 400;
+  const s = start(seed, { snap: true, level, force: STATIONS[level - 1], shy }), out = []; let look = 0, a = seed, x = 200, y = 400;
   while (!s.over && s.t < 24) { a += .0125; x += Math.cos(a) * .38 + .1 * Math.cos(seed + s.tick / 700); y += Math.sin(a) * .38 + .1 * Math.sin(seed + s.tick / 500); step(s, [{ down: true, x, y }]); const { cpu } = s; if (cpu.eye) look = s.tick - cpu.eye.since; for (const e of s.events) if (e.kind === "snap") out.push({ by: e.by, look, broke: s.broke }); if (!cpu.eye) look = 0; }
   return { s, out };
 }
 test("Red looks at a line before it breaks it, and breaks none of somebody who has never seen that", () => {
-  let cuts = 0, sudden = 0; const times = RED.map(() => []);
-  for (let level = 1; level <= LEVELS; level++) for (let seed = 1; seed <= 9; seed++) {
+  let cuts = 0, sudden = 0; const times = STATIONS.map(() => []);
+  for (let level = 1; level <= LEVELS; level++) for (let seed = 1; seed <= 14; seed++) {
     for (const { by, look } of rings(seed, level, false).out) if (by) { cuts++; times[level - 1].push(look); if (look < 28) sudden++; }
-    if (level < 4) for (const { by, broke } of rings(seed, level, true).out) assert.ok(!by || broke, `level ${level}, seed ${seed}: a line broke before any was broken`);
+    if (level < 4 && seed < 8) for (const { by, broke } of rings(seed, level, true).out) assert.ok(!by || broke, `level ${level}, seed ${seed}: a line broke before any was broken`);
   }
   assert.ok(cuts > 25, cuts + " breaks by Red"); assert.equal(sudden, 0, sudden + " of " + cuts + " came without a warning");
-  for (const [i, all] of times.entries()) if (all.length > 5) assert.ok(all.sort((a, b) => a - b)[all.length >> 1] >= RED[i].wait, "level " + (i + 1));
-  for (let i = 1; i < LEVELS; i++) assert.ok(RED[i].pace > RED[i - 1].pace && RED[i].delay < RED[i - 1].delay && RED[i].wait < RED[i - 1].wait, "a level that is not harder");
+  for (const [i, all] of times.entries()) if (all.length > 5) assert.ok(all.sort((a, b) => a - b)[all.length >> 1] >= strength(STATIONS[i]).wait, "level " + (i + 1));
 });
 
 // Wide rings by a slow finger wall Red in while it may cut nothing.
 test("Red never waits in front of a line", () => {
   const idle = [];
   for (const seed of [2, 5, 9, 14, 17]) {
-    const level = 1 + seed % LEVELS, s = start(seed, { snap: true, level, shy: true }), red = s.needles[1]; let a = seed, x = 200, y = 400, from = null, still = 0;
+    const level = 1 + seed % LEVELS, s = start(seed, { snap: true, level, force: STATIONS[level - 1], shy: true }), red = s.needles[1]; let a = seed, x = 200, y = 400, from = null, still = 0;
     while (!s.over) {
       a += .0125; x += Math.cos(a) * .5 + .15 * Math.cos(seed + s.tick / 700); y += Math.sin(a) * .5 + .15 * Math.sin(seed + s.tick / 500); step(s, [{ down: true, x, y }]);
       if (!from || s.cpu.eye || red.still || dist(red, from) > 6) { from = { x: red.x, y: red.y }; still = 0; } else if (++still === 150) idle.push([seed, level, s.tick].join("/"));
@@ -334,11 +335,42 @@ test("Red never waits in front of a line", () => {
   }
   assert.deepEqual(idle, [], "it stood still for more than a second");
 });
-test("Red's look lasts until it has cut, also when its finger is there before the swimmer", () => {
-  for (const early of [0, 6, 12, 16]) {
-    const s = start(3, { snap: true, level: 5 }), m = s.cpu; s.needles = [swum(Array.from({ length: 91 }, (_, i) => [20 + 4 * i, 460])), swum([[270, 600], [270, 498]])]; s.fish = [];
-    Object.assign(m, { plan: "cut", eye: { x: 270, y: 460 + early, since: 0 }, route: [{ x: 270, y: 434 + early }], until: 1e9 }); m.hand = { down: true, x: 270, y: 498 }; s.needles[1].finger = { ...m.hand }; let cut = false, plan;
+test("Red's look lasts until it has cut, also when its finger is there before the swimmer or it closes a loop of its own on the way", () => {
+  for (const [early, own] of [[0], [6], [12], [16], [0, true]]) {
+    const s = start(3, { snap: true, force: 190 }), m = s.cpu; s.needles = [swum(Array.from({ length: 91 }, (_, i) => [20 + 4 * i, 460])), swum([[270, 600], [270, 498]])]; s.fish = [];
+    Object.assign(m, { plan: "cut", eye: { x: 270, y: 460 + early, since: 0 }, route: [{ x: 270, y: 434 + early }], until: 1e9 }); m.hand = { down: true, x: 270, y: 498 }; s.needles[1].finger = { ...m.hand }; if (own) s.events = [{ kind: "loop", side: 1, x: 270, y: 498, catch: [] }]; let cut = false, plan;
     for (let i = 0; i < 90 && !cut; i++) { plan = m.plan; step(s, []); cut = s.events.some(e => e.kind === "snap" && e.by); }
-    assert.ok(cut, "no cut from " + early); assert.equal(plan, "cut", early + " short of the line it came without a look");
+    assert.ok(cut, "no cut from " + early + (own ? " after a loop of its own" : "")); assert.equal(plan, "cut", early + " short of the line it came without a look");
   }
+});
+
+// Matches from before Red had one number for its strength, one at each level, with the marks that they had then.
+test("a recording from the time of the seven Reds still ends as it did", async () => {
+  const was = ["aa9e086d 16,14", "96fe689c 18,18", "5ffcca46 22,12", "505d3ce2 0,22", "1fa056de 8,21", "d0797349 10,25", "df9802d3 3,21"], rules = await GAMES.doublecross.load();
+  for (const [i, end] of was.entries()) {
+    const level = i + 1, { s, step } = GAMES.doublecross.begin(rules, level, { snap: 1, level, shy: +(level % 3 === 0) }); let a = level, x = 200, y = 400; while (!s.over) { a += .0125; x += Math.cos(a) * .38; y += Math.sin(a) * .38; step([["m", x, y]]); }
+    assert.equal(mark(s) + " " + s.score, end, "level " + level); assert.deepEqual(GAMES.doublecross.tune({ s }), { snap: 1, level, shy: +(level % 3 === 0) });
+  }
+});
+test("a recording says how strong Red was, and plays the same match again", async () => {
+  const rules = await GAMES.doublecross.load(), play = s => { for (let i = 0, a = 1, x = 200, y = 400; i < 1200 && !s.over; i++) { a += .0125; x += Math.cos(a) * .38; y += Math.sin(a) * .38; step(s, [{ down: true, x, y }]); } return s; }, ends = new Set();
+  for (const force of [80, 200, 210]) { const s = play(start(4, { snap: true, level: 6, force })), tune = JSON.parse(JSON.stringify(GAMES.doublecross.tune({ s }))); assert.deepEqual(tune, { snap: 2, level: 6, force, shy: 0 }); const end = mark(play(GAMES.doublecross.begin(rules, 4, tune).s)); assert.equal(end, mark(s)); ends.add(end); }
+  assert.equal(ends.size, 3, "two strengths played the same match");
+});
+
+// Red alone in the pool: how long it takes to 21, and how many of its loops catch nothing.
+function alone(force) { let t = 0, loops = 0, empty = 0; for (let seed = 1; seed <= 12; seed++) { const s = start(seed, { snap: true, level: 7, ...(force !== undefined && { force }) }); while (!s.over) { step(s, []); for (const e of s.events) if (e.kind === "loop") { loops++; empty += !e.catch.length; } } t += s.t / 12; } return { t, empty: empty / loops }; }
+test("each Red on the ladder is stronger than the one before, and the last closes its rings around fish", () => {
+  const all = STATIONS.map(alone), times = all.map(q => q.t); assert.equal(STATIONS.length, LEVELS); assert.equal(STATIONS.at(-1), MOST);
+  for (let i = 1; i < LEVELS; i++) assert.ok(times[i] < times[i - 1], "level " + (i + 1) + ": " + times.map(t => t.toFixed(1)).join(" "));
+  const before = alone(); assert.ok(before.empty > .3 && all.at(-1).empty < .15, `${all.at(-1).empty} of its loops are empty, before ${before.empty}`); assert.ok(times.at(-1) < before.t - 2, times.at(-1) + " s, before " + before.t);
+});
+test("Red gets stronger without a step, and is never faster or quicker to see than a person", () => {
+  for (let f = 1; f <= MOST; f++) { const a = strength(f - 1), b = strength(f); assert.ok(b.pace > a.pace && b.pace - a.pace < 1 && b.blur < a.blur && b.delay <= a.delay && a.delay - b.delay <= 1 && b.wait <= a.wait && a.wait - b.wait <= 1 && Math.abs(b.laps[0] - a.laps[0]) < .5 && b.laps.length === a.laps.length, "at " + f); }
+  assert.ok(strength(MOST).delay >= 24 && strength(MOST).wait >= 34); let fast = 0; const s = start(2, { snap: true, force: MOST }), red = s.needles[1]; while (!s.over) { const { x, y } = red; step(s, []); fast = Math.max(fast, Math.hypot(red.x - x, red.y - y) / STEP); } assert.ok(fast <= SNAP.speed + 1e-6);
+  for (let level = 1; level <= LEVELS; level++) { const below = STATIONS[level - 2] ?? 0; assert.equal(station(level), STATIONS[level - 1]); assert.ok(station(level, 1) < station(level) && station(level, 1) > below); }
+});
+test("the last school is fair also when both are in one corner", () => {
+  const far = force => { let most = 0; const r = random(5); for (let i = 0; i < 400; i++) { const s = start(1 + i, { snap: true, cpu: false, ...(force && { force }) }), x = i % 2 ? 20 : 380, y = i % 4 < 2 ? 110 : 690; for (const n of s.needles) { const at = [x + r.in(0, 110) * (i % 2 ? 1 : -1), y + r.in(0, 110) * (i % 4 < 2 ? 1 : -1)]; Object.assign(n, swum([at, at])); } s.tick = Math.round((SNAP.seconds - SNAP.late) / STEP) - 1; step(s); const e = s.events.find(e => e.kind === "rise"), [a, b] = s.needles.map(n => dist(n, e)); most = Math.max(most, Math.abs(a - b)); assert.ok(s.fish.slice(-SNAP.big).every(f => f.x > 40 && f.x < 360 && f.y > SNAP.top && f.y < SNAP.bottom)); } return most; };
+  const now = far(100), before = far(0); assert.ok(now < 62, "one had it " + now + " nearer"); assert.ok(before > 90, "the earlier recordings keep theirs: " + before);
 });

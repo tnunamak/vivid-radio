@@ -2,7 +2,7 @@
 // it, and the fish that go free. All of it follows the rules, and none of it goes back into them.
 import { clamp, dist, mix } from "../../kit/run.mjs";
 import { SNAP as N } from "./rules.mjs";
-import { RED } from "./red.mjs";
+import { red } from "./red.mjs";
 import { breaks } from "./wake.mjs";
 
 // How a line burns at d: 1 where it can break, 0 where it can't. The change lies inside the part that can.
@@ -22,7 +22,7 @@ export function marks() {
   let was = null;
   return s => {
     const eye = !s.over && s.cpu?.eye, w = s.needles[0].wake;
-    if (eye && w.length > 1) { const f = was && dist(was, eye) < 60 ? .3 : 1; was = { side: 1, x: mix(was?.x ?? eye.x, eye.x, f), y: mix(was?.y ?? eye.y, eye.y, f), along: along(w, eye), sure: s.cpu.plan === "cut" ? 1 : clamp((s.tick - eye.since) / RED[s.level - 1].wait, 0, 1), show: Math.min(1, (was?.show ?? 0) + .12) }; }
+    if (eye && w.length > 1) { const f = was && dist(was, eye) < 60 ? .3 : 1; was = { side: 1, x: mix(was?.x ?? eye.x, eye.x, f), y: mix(was?.y ?? eye.y, eye.y, f), along: along(w, eye), sure: s.cpu.plan === "cut" ? 1 : clamp((s.tick - eye.since) / red(s).wait, 0, 1), show: Math.min(1, (was?.show ?? 0) + .12) }; }
     else if (was) was = was.show > .1 ? { ...was, show: was.show - .1 } : null;
     return was ? [was] : [];
   };

@@ -6,6 +6,8 @@ import { createLesson } from "../../kit/lesson.mjs";
 import { ladder } from "../../kit/shelf.mjs";
 import { saved, whole } from "../../kit/progress.mjs";
 import { namesOf, rolesOf } from "../../kit/roles.mjs";
+import { after, station } from "./red.mjs";
+import * as rank from "./rank.mjs";
 import * as first from "./first.mjs";
 import { claims, steady } from "./wake.mjs";
 import { FREE, marks } from "./sight.mjs";
@@ -17,9 +19,10 @@ let canvas = document.querySelector("canvas"), scene = null, g = null;
 const sound = createSound(), audio = document.querySelector("#audio");
 const query = new URLSearchParams(location.search);
 let seed = query.has("seed") ? Number(query.get("seed")) | 0 : crypto.getRandomValues(new Uint32Array(1))[0];
-// A win goes one level up, two losses in a row one down. cut: this phone has seen how a line is cut, so Red may do it too.
+// A win goes one level up, a clear one two, and two losses in a row one down. cut: this phone has seen how a line is cut, so Red may do it too.
+// rank: how strong this hand is (./rank.mjs), which nobody sees yet.
 const fixed = query.has("level") ? clamp(Math.trunc(+query.get("level")) || 1, 1, LEVELS) : null;
-const rungs = ladder("doublecross", { most: LEVELS, falls: true }), memory = saved(fixed ? null : "doublecross", 1, it => ({ lost: whole(it?.lost, 0, 1, 0), cut: whole(it?.cut, 0, 1, 0) }), (a, b) => ({ lost: a.lost, cut: Math.max(a.cut, b.cut) }));
+const rungs = ladder("doublecross", { most: LEVELS, falls: true }), memory = saved(fixed ? null : "doublecross", 1, it => ({ lost: whole(it?.lost, 0, 1, 0), cut: whole(it?.cut, 0, 1, 0), rank: rank.read(it?.rank) }), (a, b) => ({ lost: a.lost, cut: Math.max(a.cut, b.cut), rank: rank.both(a.rank, b.rank) }));
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let s, pointer, queue, log, started, effects, spines, tails, clock, owed, previous, lastTurn, hold = 0;
 let audible = true, bad = 0, kept = null, real = null; // The match that waits while the first one teaches.
@@ -30,7 +33,7 @@ let calmly = steady(), watch = marks();
 const look = { clock: 0, spines: null, tails: null, effects: null, whose: null, marks: [], next: 1, started: false, calm };
 
 // These are the actual page strokes, in the same format as run().
-export function recording() { return { seed, level: s.level, shy: s.shy, logs: [pack(log)], ticks: s.tick }; }
+export function recording() { return { seed, level: s.level, force: s.force, shy: s.shy, logs: [pack(log)], ticks: s.tick }; }
 export function picture() { return { ...view(s), whose: look.whose }; }
 
 const place = (x, y) => { const box = canvas.getBoundingClientRect(); return [box.left + x * box.width / W, box.top + y * box.height / H]; };
@@ -51,21 +54,22 @@ const lesson = createLesson({
 function learnt() { const now = memory.latest(); if (!now.cut) memory.save({ ...now, cut: 1 }); const it = kept?.s; if (it?.shy && !it.tick) it.shy = false; }
 function settle() {
   const now = memory.latest(); let level = s.level, lost = s.winner === 1 ? now.lost + 1 : s.winner === 0 ? 0 : now.lost;
-  if (s.winner === 0) level++; else if (lost === 2) { level--; lost = 0; }
-  look.next = clamp(level, 1, LEVELS); memory.save({ ...now, lost }); if (!fixed) rungs.reach(look.next);
+  if (s.winner === 0) level = after(level, s.score[0] - s.score[1]); else if (lost === 2) { level--; lost = 0; }
+  look.next = clamp(level, 1, LEVELS); memory.save({ ...now, lost, rank: rank.after(now.rank, s.force, s.winner === null ? .5 : 1 - s.winner) }); if (!fixed) rungs.reach(look.next);
 }
 function copy(other) { kept = { s, queue, effects, spines, tails, started, clock, lastTurn }; s = other; queue = []; effects = effects.slice(); spines = spines.map(q => q.slice()); tails = tails.slice(); started = true; }
 function back() { ({ s, queue, effects, spines, tails, started, clock, lastTurn } = kept); kept = null; calmly = steady(); watch = marks(); look.marks = []; look.whose = calmly(claims(s), clock / STEP); }
 // The next match. After a whole one without any cut, Red's is shown before it, and it waits for another touch: yes.
+// Only a cut that has been seen counts, so whoever goes on before it comes is shown it another time.
 function another() {
   const whole = s.over; restart(); if (!whole || !s.shy) return false;
-  lesson.meet(); learnt(); s.shy = false; return true;
+  lesson.meet(); return true;
 }
 const beside = e => ({ x: clamp(e.x, 110, W - 110), y: clamp(e.y - 56, N.top + 20, N.bottom - 40) }); // Where a word about it stands.
 function restart(wait = null, uses = 0) {
   if (!wait) lesson.hush(); // First, for a copy that is still shown gives the page its old match back.
   if (s?.over && !real) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own, and so does the match that waits.
-  const level = rungs.anew(); s = start(seed, { snap: true, level: fixed ?? level, shy: !fixed && !memory.load().cut }); real = null; fresh = false;
+  const level = fixed ?? rungs.anew(), { lost, cut } = memory.load(); s = start(seed, { snap: true, level, force: station(level, fixed ? 0 : lost), shy: !fixed && !cut }); real = null; fresh = false;
   if (wait) { real = wait; s = first.practice(seed, {}, uses); lit = performance.now(); }
   pointer = null; queue = []; log = []; started = false;
   effects = []; calmly = steady(); watch = marks(); look.marks = []; look.whose = calmly(claims(s), 0); clock = owed = lastTurn = 0;

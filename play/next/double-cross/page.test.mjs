@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { openPage } from "../../glass.mjs";
 import { along } from "../../kit/lesson.mjs";
+import { station } from "./red.mjs";
 
 // This phone has met a cut before, so its matches follow each other without a word about it.
 const knows = ["lab:progress:doublecross", { cut: 1, v: 1 }].map(q => typeof q === "string" ? q : JSON.stringify(q));
@@ -14,12 +15,20 @@ async function open(name, disk, more = {}) {
   run(500); return { page, run, end };
 }
 
-test("a win goes one level up, two losses in a row go one down, a draw goes nowhere, and the phone remembers it", async () => {
-  const disk = phone(knows), it = await open("levels", disk), W = [21, 3], L = [3, 21], D = [21, 21];
+test("a win goes one level up, a clear one two, two losses in a row go one down, a draw goes nowhere, and the phone remembers it", async () => {
+  const disk = phone(knows), it = await open("levels", disk), W = [21, 12], C = [21, 7], L = [3, 21], D = [21, 21];
   const levels = [W, W, L, D, L, L, W, L, W].map(q => it.end(...q)); assert.deepEqual(levels, [1, 2, 3, 3, 3, 2, 2, 3, 3]);
   assert.equal((await open("levels-later", disk)).end(...L), 4); // A loss before a win does not count any more.
+  assert.equal(JSON.parse(disk.kept.get("lab:progress:doublecross")).rank.played, 10); // Nobody sees how strong this hand is, but each match is counted.
+  const clear = await open("levels-clear", phone(knows)); assert.deepEqual([C, C, C, C, C].map(q => clear.end(...q)), [1, 3, 5, 6, 7]); const four = await open("levels-four", phone(knows, ["lab:level:doublecross", "4"])); assert.deepEqual([C, C].map(q => four.end(...q)), [4, 5]);
   const top = await open("levels-top", phone(knows, ["lab:level:doublecross", "7"])); assert.deepEqual([W, L, L, L].map(q => top.end(...q)), [7, 7, 7, 6]);
   const low = await open("levels-low", phone(knows)); assert.deepEqual([L, L, L].map(q => low.end(...q)), [1, 1, 1]);
+});
+
+test("after a loss Red is half a step easier, and the strength goes into the recording", async () => {
+  const it = await open("easier", phone(knows, ["lab:level:doublecross", "4"])), { recording } = await import("./page.mjs?easier"), now = () => { assert.equal(recording().force, it.page.playing.s.force); return it.page.playing.s.force; };
+  const goes = (...score) => { it.end(...score); it.page.again(); return now(); }; assert.equal(now(), station(4)); assert.equal(goes(3, 21), station(4, 1)); assert.equal(goes(3, 21), station(3)); assert.equal(goes(3, 21), station(3, 1)); assert.equal(goes(21, 12), station(4));
+  const fixed = await open("easier-fixed", phone(), { search: "?seed=5&quiet&level=5" }); fixed.end(3, 21); fixed.page.again(); assert.equal(fixed.page.playing.s.force, station(5));
 });
 
 test("an address that names a level always plays that one and keeps nothing", async () => {
@@ -50,13 +59,15 @@ test("the first visit: a ring, then a cut whose fish stay free, and after that R
 
 test("whoever plays a whole match without any cut sees Red's before the second one, and that match waits for a touch", async () => {
   const disk = phone(), { page, run, end } = await open("second", disk), told = page.playing.lesson; end(3, 21);
-  page.down(195, 450); page.up(195, 450); const { s } = page.playing; assert.ok(!s.over && !s.shy); const words = new Set();
+  page.down(195, 450); page.up(195, 450); const { s } = page.playing; assert.ok(!s.over && s.shy, "it counts before it was shown"); const words = new Set();
   for (let i = 0; i < 60; i++) { run(100); for (const q of page.made) if (q.style.display !== "none" && /Red/.test(q.textContent)) words.add(q.textContent); }
-  assert.ok(words.has("Red cuts too!") && words.has("Red cut your line!"), [...words].join()); assert.equal(s.tick, 0, "the match ran under it"); assert.equal(told.length, 0);
+  assert.ok(words.has("Red cuts too!") && words.has("Red cut your line!"), [...words].join()); assert.equal(s.tick, 0, "the match ran under it"); assert.equal(s.shy, false); assert.equal(told.length, 0);
   page.down(195, 450); run(100); assert.ok(page.playing.s === s && s.tick > 0); page.up(195, 450); s.score = [3, 21]; run(400);
   page.down(195, 450); run(100); assert.ok(page.playing.s !== s && page.playing.s.tick > 0, "the third match waited too"); page.up(195, 450);
   // The button for another match shows it as well, and half way through a match it does not.
-  const other = await open("second-button", phone()); other.end(3, 21); other.page.again(); assert.equal(other.page.playing.s.shy, false);
+  const other = await open("second-button", phone()); other.end(3, 21); other.page.again(); const waits = other.page.playing.s; assert.equal(waits.shy, true); other.run(6000); assert.equal(waits.shy, false);
+  // Whoever goes on before the cut comes has not seen it. Red still cuts nothing, and it is shown after that match.
+  const hasty = await open("second-hasty", phone()); hasty.end(3, 21); hasty.page.again(); hasty.run(300); hasty.end(3, 21); assert.equal(hasty.page.playing.s.shy, true); hasty.page.again(); assert.equal(hasty.page.playing.s.shy, true, "it counts although it was never seen"); hasty.run(6000); assert.equal(hasty.page.playing.s.shy, false);
   const half = await open("second-half", phone()); half.page.down(195, 450); half.run(100); half.page.up(195, 450); half.page.again(); assert.equal(half.page.playing.s.shy, true);
 });
 
@@ -78,9 +89,12 @@ test("whoever touches while the hand's cut is still seen to work is told that it
 });
 
 test("\"Close it fast!\" is there while Red is after the ring, and gone as soon as that is closed", async () => {
-  const { page, run } = await open("close", phone(knows)), says = () => page.made.find(q => q.className === "lesson")?.style.display !== "none" && page.made.some(q => q.style.display !== "none" && q.textContent === "Close it fast!"); let i = 0;
-  page.down(150, 450); while (!says() && i++ < 60) run(50); assert.ok(i < 60 && page.playing.s.cpu.eye, "Red never came for it"); run(300); assert.ok(says());
-  for (let x = 150; x < 200 && !page.playing.s.score[0]; x += 3) { page.move(x, 452); run(17); } run(200); assert.ok(page.playing.s.score[0] > 0, "it did not close"); assert.ok(!says(), "it is still said"); page.up(200, 452);
+  const { page, run } = await open("close", phone(knows, ["lab:level:doublecross", "7"])), says = () => page.made.find(q => q.className === "lesson")?.style.display !== "none" && page.made.some(q => q.style.display !== "none" && q.textContent === "Close it fast!"); let i = 0;
+  // Three quarters of a wide ring around four fish, and Red right beside it: it has the time to come.
+  page.down(150, 450); run(50); const { s } = page.playing, [me, red] = s.needles, at = a => ({ x: 200 + 85 * Math.cos(a), y: 400 + 85 * Math.sin(a) }), lie = (n, wake) => { const { x, y } = wake.at(-1); Object.assign(n, { wake, x, y, tx: x, ty: y }); };
+  s.fish = [1, 2, 3, 4].map(id => ({ id, x: 185 + 6 * id, y: 400, vx: 0, vy: 0 })); lie(me, Array.from({ length: 93 }, (_, i) => ({ ...at(i / 20), d: i * 4.25 }))); lie(red, [{ x: 200, y: 506, d: 0 }, { x: 200, y: 505, d: 1 }]); s.inbox = [];
+  while (!says() && i++ < 60) run(50); assert.ok(i < 60 && s.cpu.eye, "Red never came for it"); s.cpu.eye.since = 1e9; run(300); assert.ok(says());
+  for (let x = 150, y = 450; i++ < 200 && !s.score[0]; ) { const far = Math.hypot(292 - me.tx, 408 - me.ty) || 1; x += 2 * (292 - me.tx) / far; y += 2 * (408 - me.ty) / far; page.move(x, y); run(17); } run(200); assert.ok(s.score[0] > 0, "it did not close"); assert.ok(!says(), "it is still said"); page.up(200, 452);
 });
 
 test("a touch counts from the first moment that \"Your turn!\" stands there, for the ring and for the cut", async () => {

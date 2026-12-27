@@ -25,10 +25,10 @@ const singly = (s, step, { fresh = false } = {}) => { let finger; return { s, st
 const practice = ({ solo }) => solo ? "in the empty pool" : "";
 export const GAMES = {
   doublecross: {
-    name: "Double Cross", folder: "double-cross", load: () => import("./double-cross/rules.mjs"), // Before a line could break (snap) there were no levels, and two crossings tied a net. Those tapes keep their rules.
-    tune: ({ s }) => s.snap ? { snap: 1, level: s.level, shy: +s.shy } : { both: +s.spendBoth },
+    name: "Double Cross", folder: "double-cross", load: () => import("./double-cross/rules.mjs"), // Before a line could break (snap) there were no levels, and two crossings tied a net. Those tapes keep their rules. In snap 1 there were seven Reds, since snap 2 one number says how strong it is.
+    tune: ({ s }) => s.snap ? { snap: s.force === undefined ? 1 : 2, level: s.level, ...(s.force !== undefined && { force: s.force }), shy: +s.shy } : { both: +s.spendBoth },
     says: ({ snap, level } = {}) => snap ? "against Red at level " + level : "with tied trails",
-    begin({ start, step }, seed, { both = 0, snap = 0, level = 1, shy = 0 }) { const s = start(seed, { spendBoth: !!both, snap: !!snap, level, shy: !!shy }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ down: down(letter), x, y }))]) }; },
+    begin({ start, step }, seed, { both = 0, snap = 0, level = 1, force = null, shy = 0 }) { const s = start(seed, { spendBoth: !!both, snap: !!snap, level, force, shy: !!shy }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ down: down(letter), x, y }))]) }; },
   },
   takeme: {
     name: "Take Me With You", folder: "take-me-with-you", load: () => import("./take-me-with-you/rules.mjs"),
