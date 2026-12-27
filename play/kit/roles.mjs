@@ -7,7 +7,7 @@
 export const LESSON = { order: "#ffffff", good: "#fff3a6", wrong: "#ffa6dc", hand: "#ffd45a" };
 
 const GAMES = {
-  secondsplash: { who: [["You", "#81f5ff"], ["Red", "#ff3821"], ["Rose", "#f12b92"], ["Violet", "#ac69ff"], ["Jade", "#29f7ad"], ["Blue", "#329aff"]] },
+  secondsplash: { who: [["You", "#81f5ff"], ["Red", "#ff3821"], ["Violet", "#ac69ff"], ["Rose", "#f12b92"], ["Jade", "#29f7ad"], ["Blue", "#329aff"]] },
   doublecross: { who: [["You", "#a5f6ff"], ["Red", "#ff8a5c"]] },
   takeme: { who: [["You", "#ff8466"], ["Gold", "#ffb42c"], ["Jade", "#55ffd0"], ["Iris", "#c8a3ff"]], more: { rise: "#ffffff", moon: "#fff3a6", fall: "#8fb4ff" } }, // Where a hand would take you.
   byabreath: { who: [["You", "#a5eaff"], ["Red", "#ff8466"]], more: { pass: "#6dff9a" } }, // The way through.

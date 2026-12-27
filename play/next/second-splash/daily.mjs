@@ -25,7 +25,8 @@ const worth = r => r.won ? 1e6 - r.ticks : 1000 * r.score - r.ticks / 1000;
 export const better = (a, b) => !b || worth(a) > worth(b);
 
 // The best race of each of the last few days that were swum, the newest
-// writing first. So a clock that is set back, or was wrong for a while,
+// writing first. Since gold counts at home it is another race, so one from before
+// stays beside it, is shown as such and is never compared. So a clock that is set back, or was wrong for a while,
 // neither takes a best away nor puts it on another day. A race knows its
 // lagoon: when a later version has another one for that day, it is gone.
 // One swum by newer rules than these cannot swim along either.
@@ -35,25 +36,29 @@ function whole(it) {
   return typeof it?.day === "string" && Number.isInteger(it.seed) && it.seed === seedOf(it.day) && count(it.ticks, 1, 120 * 1200) && count(it.league, 1, NEWEST) && count(it.score, 0, 9) != null && Array.isArray(it.log) && it.log.every(row);
 }
 const read = it => ({ races: (Array.isArray(it?.races) ? it.races : []).filter(whole).slice(0, DAYS)
-  .map(({ day, seed, league, ticks, score, won, log }) => ({ day, seed, league, ticks, score, won: won === true, log })) });
-const put = (races, now) => [now, ...races.filter(r => r.day !== now.day)].slice(0, DAYS);
+  .map(({ day, seed, league, ticks, score, won, home, log }) => ({ day, seed, league, ticks, score, won: won === true, ...(home === true && { home }), log })) });
+const same = (a, b) => a.day === b.day && !a.home === !b.home;
+const put = (races, now) => [now, ...races.filter(r => !same(r, now))].slice(0, DAYS);
 // The newest of each side come first, so that neither pushes the other out.
 function both(mine, theirs) {
   const races = [];
   for (let i = 0; i < Math.max(mine.races.length, theirs.races.length); i++) for (const r of [mine.races[i], theirs.races[i]]) {
-    const at = r ? races.findIndex(q => q.day === r.day) : -1;
+    const at = r ? races.findIndex(q => same(q, r)) : -1;
     if (at >= 0) { if (better(r, races[at])) races[at] = r; }
     else if (r) races.push(r);
   }
   return { races };
 }
 export function diary(name) {
-  const kept = saved(name, 1, read, both), of = ({ races }, day) => races.find(r => r.day === day) ?? null;
+  // Version 2 since gold counts at home. A page from before would take such a race for one of its own.
+  const kept = saved(name, 2, read, both), of = ({ races }, day, home = true) => races.find(r => same(r, { day, home })) ?? null;
   return {
     load: day => of(kept.load(), day),
+    // The best of that day under the rule from before.
+    old: day => of(kept.latest(), day, false),
     // After a race: the best before it, and whether this one is better.
     after(day, s, log) {
-      const all = kept.latest(), was = of(all, day), now = { day, seed: s.seed, league: s.league, ticks: s.tick, score: s.score[0], won: s.winner === 0, log };
+      const all = kept.latest(), was = of(all, day), now = { day, seed: s.seed, league: s.league, ticks: s.tick, score: s.score[0], won: s.winner === 0, ...(s.home && { home: true }), log };
       const best = better(now, was);
       if (best) kept.save({ races: put(all.races, now) });
       return { was, now, best };
@@ -62,8 +67,8 @@ export function diary(name) {
 }
 
 // The same race again from its strokes, one tick for each tick of the live one.
-export function shade({ seed, league, ticks, log }) {
-  const s = start(seed, { level: FIELD, league });
+export function shade({ seed, league, ticks, home, log }) {
+  const s = start(seed, { level: FIELD, league, home });
   let at = 0;
   return { s, get over() { return s.over || s.tick >= ticks; },
     tick() {

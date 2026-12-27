@@ -3,7 +3,9 @@ import test from "node:test";
 import { openPage } from "../../glass.mjs";
 import { consentOf } from "../../kit/consent.mjs";
 import { shelfOf } from "../../kit/shelf.mjs";
+import { carries } from "./carry.mjs";
 import { shoal } from "./shoal.mjs";
+import { win } from "./winning.mjs";
 
 // Play the page itself. The finger aims at the gold on every landing.
 async function firstRace(name, options) {
@@ -82,9 +84,7 @@ test("the hand comes back in the next first race for somebody who never got that
   page.down(200);
   page.up(200);
   const { s } = page.playing;
-  s.score[1] = 4;
-  s.players[1].a = shoal(s).a;
-  for (let i = 0; i < 4 && !s.over; i++) page.frame();
+  win(page, 1);
   assert.equal(s.winner, 1);
   assert.deepEqual(shelf(shelf.stamp()).get("level:secondsplash"), { at: 1 });
   page.again();
@@ -102,12 +102,7 @@ test("the hand goes along to the second race, and comes back after a lost one", 
     const { s } = page.playing;
     // White catches nothing on the shore without a finger.
     if (who === 0) page.down(200);
-    // In a crowd a catch counts half a second later. A fish in the air lands first.
-    for (let i = 0; i < 400 && !s.over; i++) {
-      s.score = s.score.map((_, j) => j === who ? 4 : 0);
-      if (s.players[who].wet) s.players[who].a = shoal(s).a;
-      page.frame();
-    }
+    win(page, who, s.score.map(() => 0));
     assert.ok(s.over);
     assert.equal(s.winner, who);
     if (who === 0) page.up(200);
@@ -116,18 +111,20 @@ test("the hand goes along to the second race, and comes back after a lost one", 
   last(0);
   assert.equal(race().level, 2);
   until(() => !press.hidden, 90);
-  // Two aimed lifts that catch. Put the gold on the way of each.
+  // Two aimed lifts, one that catches and one that brings it home. Put the fish there.
   page.down(200);
   page.up(200);
   for (let i = 0; i < 2; i++) {
-    until(() => fish().wet && fish().launches && !race().meal && !race().gather, 1500);
+    until(() => fish().wet && fish().launches && !race().gather, 1500);
+    // The free opening has caught some already.
+    if (!i) race().held = [];
     pull();
     for (let j = 0; j < 12; j++) page.frame();
     page.up(200);
-    const { score } = race(), before = score[0];
     until(() => !fish().wet, 9);
-    Object.assign(fish(), { x: shoal(race()).x, y: shoal(race()).y });
-    until(() => score[0] > before || race().meal?.who === 0, 9);
+    if (!i) { Object.assign(fish(), { x: shoal(race()).x, y: shoal(race()).y }); until(() => carries(race(), 0), 9); continue; }
+    const [home] = race().home.at, at = r => ({ x: r * Math.sin(home), y: r * Math.cos(home) }), out = at(38);
+    Object.assign(fish(), out, { vx: out.x, vy: out.y }); until(() => race().score[0] === 1, 90);
   }
   const quiet = () => { for (let i = 0; i < 90; i++) { page.frame(); assert.equal(press.hidden, true); } };
   quiet();
@@ -155,11 +152,7 @@ test("the hand follows the level across the recording switch", async () => {
         page.down(200);
         page.up(200);
         // A close win keeps the level above on this side.
-        s.score = s.score.map((_, i) => i ? 3 : 4);
-        for (let i = 0; i < 400 && !s.over; i++) {
-          if (s.players[0].wet) s.players[0].a = shoal(s).a;
-          page.frame();
-        }
+        win(page, 0, s.score.map((_, i) => i && 3));
         assert.ok(s.over);
       }
       consent.turn(!consent.on);
@@ -167,10 +160,10 @@ test("the hand follows the level across the recording switch", async () => {
       if (how === "rematch") page.again();
       if (how === "touch") { page.down(200); page.up(200); }
     };
-    // The hand shows itself before the first touch, or to a finger that stays away.
+    // The hand shows itself before the first touch, once in a whole round, or to a finger that stays away.
     const shows = () => {
       let seen = false;
-      for (let i = 0; i < (page.playing.log.length ? 500 : 90); i++) { page.frame(); seen ||= !press.hidden; }
+      for (let i = 0; i < (page.playing.log.length ? 500 : 300); i++) { page.frame(); seen ||= !press.hidden; }
       return seen;
     };
     assert.equal(page.playing.s.level, 3);
@@ -227,12 +220,8 @@ test("a rematch uses the level earned on its side of the recording switch", asyn
     page.down(125);
     page.up(125);
     const { s } = page.playing;
-    s.score[who] = 4;
-    s.score[1 - who] = points;
-    // Put the leading fish on the last school and play the catch.
-    s.players[who].a = shoal(s).a;
     if (switchOff) consent.turn(false);
-    for (let i = 0; i < 120 && !s.over; i++) page.frame();
+    win(page, who, { [1 - who]: points });
     assert.equal(s.winner, who);
     page.again();
     assert.equal(page.playing.s.seed, s.seed);
@@ -314,9 +303,7 @@ test("a hand still steering at the last catch leaves the result on the screen", 
   page.down(200);
   page.up(200);
   const { s } = page.playing;
-  s.score[0] = 4;
-  s.players[0].a = shoal(s).a;
-  for (let i = 0; i < 120 && !s.over; i++) page.frame();
+  win(page, 0);
   assert.equal(s.winner, 0);
   const steer = () => { page.down(125); page.up(125); };
   steer();

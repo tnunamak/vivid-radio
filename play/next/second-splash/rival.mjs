@@ -4,7 +4,8 @@
 import { Math } from "../../kit/maths.mjs";
 import { clamp, random, STEP, tenth } from "../../kit/run.mjs";
 import { C, R, wrap } from "./water.mjs";
-import { alone, both, breaks, idles, meals, rest, sated, shoal, until, waits } from "./shoal.mjs";
+import { carries } from "./carry.mjs";
+import { alone, ashore, both, breaks, idles, meals, migration, rest, sated, shoal, until, waits } from "./shoal.mjs";
 
 // Red learns to give up a losing race earlier, point further into
 // the tide and jump gaps it used to swim. The eye stays just as late.
@@ -26,6 +27,7 @@ function paceAt(level, crowd) {
 // Jade takes the first shoulder running the right way. Blue loads a
 // full stroke even at the cost of losing a close race.
 // Where both schools are food they all choose by time: see choose().
+// The names are from before the homes. Since then the third fish is Violet, and the habits stay with the place.
 const fleet = [
   { name: "red",    wait: 81, error: .13, yieldAt: 1.00, swim: .81, cup: 1.52 },
   { name: "rose",   wait: 43, error: .18, yieldAt: .18,  swim: .65, cup: Infinity },
@@ -74,6 +76,8 @@ export function mind(seed, level, lane = 0, league = 0) {
 // Seconds. What a rival gives for its first idea, for room at a school,
 // and for one that is as good as gone.
 const KEEP = .3, CROWD = 1.2, LOST = 2;
+// Metres in a second, for a rough guess at who is there first.
+const PACE = 45;
 
 // Rose always was a thief.
 const steals = (style, mind) => mind.thief ?? style.name === "rose";
@@ -152,13 +156,25 @@ function read(s, side, mind) {
   // A long-range misread mustn't remain a permanent blind spot once
   // red can see the individual fry and steer through them.
   const racing = s.league && s.level === 1 && !s.opening && f.launches;
-  const error = dice.in(-mind.miss, mind.miss) * (racing ? 1.45 : 2) * clamp((span - .21) / .67, 0, 1);
+  const error = (s.home?.eye ?? 1) * dice.in(-mind.miss, mind.miss) * (racing ? 1.45 : 2) * clamp((span - .21) / .67, 0, 1);
   const plan = { tick: s.tick + mind.delay, n: aim.n, a: aim.a + error, away: s.players[0].launches > 0 };
   // A thief sees the same loose gold as the player. By the time this read
   // arrives, the fish carrying it might already be out of reach.
-  if (style && steals(style, mind)) for (const { who } of meals(s)) {
+  if (style && steals(style, mind) && !s.home) for (const { who } of meals(s)) {
     const other = s.players[who];
     if (who !== side && plan.chase == null && Math.hypot(other.x - f.x, other.y - f.y) < 48) plan.chase = other.a;
+  }
+  if (carries(s, side)) {
+    // Close to his own place he swims there, and that he never misses.
+    const to = s.home.at[side];
+    plan.home = true; plan.a = f.wet && Math.abs(wrap(to - f.a)) < 1 ? to : wrap(to + error * s.home.sure);
+  } else if (s.home && f.wet && style && steals(style, mind)) {
+    // A thief goes for a fish with gold, if he is there sooner than at the school.
+    let least = distance / PACE + (migration(s) ? .8 : .2);
+    for (const { who } of s.held) {
+      const o = s.players[who], a = ashore(o), far = o.wet ? Math.hypot(o.x - f.x, o.y - f.y) : Math.hypot(R * Math.sin(a) - f.x, R * Math.cos(a) - f.y), time = far / PACE;
+      if (!(o.wet && s.tick - o.since > 90) && time > .35 && time < least) { least = time; plan.a = a; }
+    }
   }
   if (style?.name === "jade") plan.ride = shoulder(s, f, aim.a, mind.delay);
   if (s.opening) plan.learning = true;
@@ -171,8 +187,10 @@ const hand = (offset, a, down, press = 0) => ({
 });
 
 // In a first race a lead goes to Red's head. He stays on the shore
-// for a moment to show off. Two behind, he hurries.
-export function swagger(s) {
+// for a moment to show off. Two behind, he hurries. Where there are homes,
+// others two ahead show off as well, but never with gold in the mouth.
+export function swagger(s, side = 1) {
+  if (s.home?.strut) return s.score[side] - s.score[0] > 1 && !carries(s, side) ? s.home.strut : 0;
   if (!alone(s)) return 0;
   const lead = s.score[1] - s.score[0];
   return lead > 1 ? 140 : lead > 0 ? 60 : lead > -2 ? 10 : -20;
@@ -207,7 +225,7 @@ export function rival(s, side, k, b = s.mind) {
     if (s.league) b.draw = 0;
     if (b.ride) delete b.ride;
     if (b.hop != null) delete b.hop;
-    if (breaks(s) && steals(style, b) && f.hand) return hand(0, f.a, true, 33);
+    if (breaks(s) && style && steals(style, b) && f.hand) return hand(0, f.a, true, 33);
     if (!f.hand && f.x * f.vx + f.y * f.vy > 0 && Math.hypot(f.x, f.y) > R * .56) return hand(0, 0, true);
     return;
   }
@@ -231,7 +249,7 @@ export function rival(s, side, k, b = s.mind) {
   if (plays) b.hop ??= hop(s, f);
   const attack = f.curl && s.tick - f.since < k.curl - 5 && b.choice.chase != null;
   const delta = wrap((attack ? b.choice.chase : plays ? b.hop : b.choice.a) - f.a), span = Math.abs(delta);
-  const near = span < (style ?? paceAt(s.level, s.minds)).swim && !sated(s, f, side);
+  const near = span < (style ?? paceAt(s.level, s.minds)).swim && (!sated(s, f, side) || !!b.choice.home);
   const target = .5 * (Math.PI * Math.sign(delta) - delta);
   // With practice Red learns how far a fully open fin will turn.
   const brace = s.league && f.launches && !b.choice.learning && span > (style?.cup ?? 1.45);
@@ -248,12 +266,13 @@ export function rival(s, side, k, b = s.mind) {
     const draw = brace ? (k.reach + 3) * Math.sqrt(1 - wanted * wanted) : 0;
     b.draw = (b.draw ?? 0) + clamp(draw - (b.draw ?? 0), -3.3, 3.3);
   }
-  const waitFor = (plays ? Math.max(90, swagger(s)) : swagger(s)) +
-    (s.league && s.level === 1 && !b.choice.learning && f.launches > 1 ? .72 * b.pause : b.pause);
+  const strut = swagger(s, side);
+  const waitFor = (plays ? Math.max(90, strut) : strut) +
+    (s.league && s.level === 1 && !b.choice.learning && f.launches > 1 ? .72 * b.pause : b.pause) * (s.home?.haste ?? 1);
   const ready = s.tick >= (b.windup ?? 0) && s.tick - landed > waitFor + (f.launches ? 0 : 54);
   // With a lead he struts, rocking from fin to fin, until it's time to aim.
   const ashore = s.tick - landed;
-  if ((plays || swagger(s) > 30) && !near && ashore > 12 && ashore < waitFor - 34) return hand(46 * Math.sin(ashore * .13), f.a, true);
+  if ((plays || strut > 30) && !near && ashore > 12 && ashore < waitFor - 34) return hand(46 * Math.sin(ashore * .13), f.a, true);
   const wait = attack ? s.tick - f.since < 10 : gentle || !!b.ride || near || !ready || Math.abs(offset - b.aim) > 9;
   return hand(b.aim, f.a, wait, b.draw);
 }

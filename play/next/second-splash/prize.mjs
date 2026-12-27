@@ -10,7 +10,7 @@ import { home } from "./raid.mjs";
 // it across the mouth, White and every rival alike: one gold fish for
 // every point, one behind the other. A stolen one rides home to
 // the thief on the wave that shook it loose. One that is only knocked loose falls away.
-const SEATS = 6, MOUTH = [2.75, 4.05, 5.35, 6.65, 7.95], TAIL = 14, WIDE = 2.1, WAKE = 2.8;
+const SEATS = 6, MOUTH = [2.75, 4.05, 5.35, 6.65, 7.95], TAIL = 14, WIDE = 2.1, WAKE = 2.8, HOME = 1.3;
 // How the light falls off across the way: the place, and how much is there.
 const ACROSS = [[-1, 0], [-.45, .22], [0, 1], [.45, .22], [1, 0]];
 
@@ -39,7 +39,9 @@ export function prize(fish, calm = false) {
   const seat = new T.Object3D(), mouth = new T.Vector3(), white = new T.Color();
   const world = new T.Matrix4();
   // big: the size of the gold on White. On a rival it is a little smaller, but never too small to see.
-  const size = who => who ? 1.24 / fish[who].size : 1.54;
+  // Where it is carried home it is what the race is about, and larger.
+  let more = 1;
+  const size = who => more * (who ? 1.24 / fish[who].size : 1.54);
   function put(matrix, glow, spark = .3) {
     const j = gold.count++;
     gold.setMatrixAt(j, matrix); gold.setColorAt(j, white.setRGB(glow, 0, 0));
@@ -78,10 +80,10 @@ export function prize(fish, calm = false) {
     // Everything that is drawn once in a race, for the graphics card to know it.
     show() { gold.count = 0; put(world.identity(), 1); wake.mesh.visible = trail.mesh.visible = group.visible = true; light.points.geometry.setDrawRange(0, 1); },
     draw(s, tick, time, height, hidden) {
-      gold.count = 0; wake.mesh.visible = trail.mesh.visible = false;
+      gold.count = 0; wake.mesh.visible = trail.mesh.visible = false; more = s.home ? HOME : 1;
       group.visible = !hidden;
       if (hidden) return;
-      const held = s.players.map((f, who) => { fish[who].body.updateWorldMatrix(true, false); return Math.min(MOUTH.length, carried(s, who)); });
+      const held = s.players.map((f, who) => { fish[who].body.updateWorldMatrix(true, false); return this.jumping?.(who) ? 0 : Math.min(MOUTH.length, carried(s, who)); });
       for (const m of what.moves) {
         const age = tick - m.tick;
         if (m.kind === "jump" && age < m.last) ride(m, age);

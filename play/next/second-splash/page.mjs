@@ -1,12 +1,14 @@
 import { STEP, tenth, clamp } from "../../kit/run.mjs";
 import { ladder } from "../../kit/shelf.mjs";
-import { colours, names } from "./coats.mjs";
+import { colours, lineup, names } from "./coats.mjs";
 import { oceanSound } from "./sound.mjs";
 import { prepare } from "./voices.mjs";
 import { flights } from "./flights.mjs";
 import { rides } from "./hoard.mjs";
 import { reel } from "./reel.mjs";
 import { RIVALS, launch, learned, mercy, start, step } from "./rules.mjs";
+import { carries } from "./carry.mjs";
+import { point } from "./water.mjs";
 import { rest, shoal } from "./shoal.mjs";
 import { TIDES as RULED } from "./ring.mjs";
 import { createView } from "./view.mjs";
@@ -57,6 +59,11 @@ let upcoming = draw();
 let s, log, used, shown = null, reshown = false, rode = 0, pointer, anchor, then, debt, tape, finished, seen, readyAt, idle;
 // How the finger of this visit aims, as far as the last race has learned it.
 let habit;
+// Seconds for which the race stands still when gold is robbed from White or by
+// him: long until he has SEEN it so often in his life, then only a wink. blink:
+// what is left of it. robs: how many he has seen. A recording begins with none.
+const SEEN = 3, LONG = .5, SHORT = .15;
+let blink = 0, robs = 0;
 // The name stands over the first race of a visit, and the first tape.
 let opening = true, taped = null;
 // What has been won between races. A set level is practice and keeps none.
@@ -76,7 +83,7 @@ let dated = false, written = today(), result = null;
 // The race of the season he has come to, also while he swims somewhere else.
 let standing = preset;
 const timed = it => it && { ...it, time: clock(it.ticks) };
-const strip = () => day ? banner(timed(best)) : season(career, s.players.length - 1);
+const strip = () => day ? banner(timed(best), timed(pages.old(day))) : season(career, s.players.length - 1);
 const close = closing(view, calm), leap = reel(calm);
 // In the frame of the list its signs, pause and "All games", stand in the lowest row.
 document.body.classList.toggle("framed", (globalThis.parent ?? globalThis) !== globalThis);
@@ -93,7 +100,8 @@ const numbers = figures(outputs, calm), header = find("header");
 function count(tick) {
   flying.draw(tick, canvas.clientWidth);
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  if (s.mode === "solo") return;
+  // Where gold is brought home, the places there are the number.
+  if (s.mode === "solo" || s.home) return;
   numbers.show(s.score, flying.due);
   header.classList.toggle("through", numbers.over(s, view.screen, w, h));
 }
@@ -110,7 +118,7 @@ function score(catches = []) {
   numbers.reset();
   // The gold of a catch goes from the mouth to the number. A stolen one first rides home to the thief.
   // A catch on a throw of the own wave counts twice.
-  if (!s.over) for (const e of catches) if (e.who !== null) flying.send(e.who, () => view.mouth(e.who), e.second ? 2 : 1, s.tick, e.stolen && !calm ? rides(s, s.events.find(q => q.kind === "spill" && q.meal && q.n === e.n && q.from === e.who)) : 0);
+  if (!s.over && !s.home) for (const e of catches) if (e.who !== null) flying.send(e.who, () => view.mouth(e.who), e.second ? 2 : 1, s.tick, e.stolen && !calm ? rides(s, s.events.find(q => q.kind === "spill" && q.meal && q.n === e.n && q.from === e.who)) : 0);
   end.hidden = !s.over;
   if (s.over) {
     flying.reset();
@@ -244,12 +252,15 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   tide = recording ? recording.tide ?? 1 : day ? 1 : fixed ? clamp(parseInt(params.get("tide")) || 1, 1, RULED) : tideOf(career);
   // Who loses the same race again and again meets rivals that rest longer.
   // Today's water is the same for everybody.
-  s = start(seed, recording ? taken(recording) : day ? { mode, level } : { mode, level, habit, tide, mercy: mercy(lost(career, level)) });
+  s = start(seed, recording ? taken(recording) : day ? { mode, level, home: true } : { mode, level, home: true, habit, tide, mercy: mercy(lost(career, level)) });
+  lineup(!!s.home);
   dated = !!day && !recording;
   written = today();
   best = dated ? pages.load(day) : null;
   ghost = best && shade(best);
   document.body.classList.toggle("today", dated);
+  document.body.classList.toggle("homes", !!s.home);
+  blink = 0; robs = recording ? 0 : career.robs;
   used = 0; shown = null; reshown = false; rode = 0; leap.reset(); log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = seen = 0;
   if (upcoming === seed) {
@@ -373,7 +384,7 @@ function tick() {
   const events = step(s, finger);
   ghost?.tick();
   const catches = events.filter(e => e.kind === "scatter");
-  if (catches.length || events.some(e => e.kind === "take" || e.meal)) score(catches);
+  if (catches.length || events.some(e => e.kind === "take" || e.kind === "rob" || e.meal)) score(catches);
   if (!tape) {
     sound.hit(s, pressed);
     if (!muted && !calm && events.some(e => !e.who && e.kind === "leap" && e.kick > 16)) {
@@ -390,6 +401,11 @@ function tick() {
   if (said && !tape && !s.over) sound.answer(s, said.kind === "right");
   if (s.tick === 1) { entered = false; sheet(false); wardrobe(false); }
   view.tick(s);
+  // The race stands still for a robbery that White has part in, never for one between two others.
+  for (const e of events) if (e.kind === "rob" && (!e.who || !e.from) && !s.over) {
+    blink = robs < SEEN ? LONG : SHORT;
+    if (robs++ < SEEN && !tape) career = kept.save({ ...kept.latest(standing), robs });
+  }
 }
 
 function showPress(waiting) {
@@ -398,12 +414,12 @@ function showPress(waiting) {
   // Never two hands on the glass.
   if (!t || t >= 1 || pointer !== null) { press.hidden = true; return; }
   if (calm) t = turn ? .69 : .41;
-  const a = view.screen(f), b = view.screen(shoal(s));
+  const goal = carries(s, 0) ? point(s.home.at[0]) : shoal(s), a = view.screen(f), b = view.screen(goal);
   const dx = b.x - a.x, dy = b.y - a.y, far = Math.max(1, Math.hypot(dx, dy));
   const w = canvas.clientWidth, h = canvas.clientHeight;
   // A fish that waits looks at the gold.
   const line = { x: dx / far, y: dy / far };
-  const way = !f.wet ? f : rest(s) ? { vx: shoal(s).x - f.x, vy: shoal(s).y - f.y } : launch(f);
+  const way = !f.wet ? f : rest(s) ? { vx: goal.x - f.x, vy: goal.y - f.y } : launch(f);
   const ahead = 4.5 / (Math.hypot(way.vx, way.vy) || 1);
   const face = view.screen({ x: f.x + way.vx * ahead, y: f.y + way.vy * ahead });
   let at;
@@ -443,12 +459,14 @@ function frame(now) {
   if (!s.over && (tape ? s.tick < tape.ticks : log.length)) {
     const ms = now - (then ?? now);
     if (!tape) view.measure(ms);
-    debt += Math.min(.1, ms / 1000) * (calm ? 1 : tempo(s, view.slow) * teach.pace(s.tick));
+    if (blink > 0) { const dt = Math.min(blink, .1, ms / 1000); blink -= dt; view.hold(dt); debt = 0; }
+    else debt += Math.min(.1, ms / 1000) * (calm ? 1 : tempo(s, view.slow) * teach.pace(s.tick));
     // A lift during a slow opening still leaves the hand immediately.
     if (!tape && pointer === null && log.length > used && s.tick < view.slow) debt = Math.max(debt, STEP);
     while (debt >= STEP && !s.over && (!tape || s.tick < tape.ticks)) {
       tick();
       debt -= STEP;
+      if (blink > 0) { debt = 0; break; }
     }
     if (s.over) shown = leap.show(s, (copy, n) => { const it = take(log, n, copy.tick); step(copy, it.finger); return it.used; }, view);
     if (shown) press.hidden = true;
@@ -503,7 +521,7 @@ if (!view) {
 
 // The page, the recorder and a local replay all use the same finger.
 globalThis.secondSplash = view && {
-  record: () => ({ seed: s.seed, mode: s.mode, level: s.level, tide: s.tide, mercy: s.mercy, league: s.league ?? 0, habit: s.habit, ...(playing.day && { day: playing.day }), ticks: s.tick, log: log.slice() }),
+  record: () => ({ seed: s.seed, mode: s.mode, level: s.level, tide: s.tide, mercy: s.mercy, league: s.league ?? 0, ...(s.home && { home: true }), habit: s.habit, ...(playing.day && { day: playing.day }), ticks: s.tick, log: log.slice() }),
   // A race that these rules do not know would be another race here.
   replay(recording) {
     try { start(recording.seed, taken(recording)); } catch (e) {
@@ -513,6 +531,7 @@ globalThis.secondSplash = view && {
     }
     reset(recording.seed, { ...recording });
   },
+  run(ticks) { while (!s.over && s.tick < ticks) tick(); view.draw(s, s.tick * STEP); count(s.tick); },
   seek(ticks) {
     if (!tape || !Number.isInteger(ticks) || ticks < 0 || ticks > 120 * 1200) return;
     if (ticks < s.tick) reset(tape.seed, tape);

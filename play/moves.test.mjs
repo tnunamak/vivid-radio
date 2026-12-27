@@ -28,7 +28,8 @@ function watcher() {
     const first = new Map();
     for (const { target, oldValue, attributeName } of changes) if (attributeName === "style" && !first.has(target)) first.set(target, oldValue);
     // A line drawn by numbers is painted anew by each of them. The hand that teaches a newcomer the move draws
-    // lines that grow with its pull, small ones and only until the move is known. Nothing else may.
+    // lines that grow with its pull, small ones and only until the move is known. The ring of the same lesson
+    // comes back in a later race for a new skill. Nothing else may.
     for (const { target: it, oldValue, attributeName: name } of changes) if (name !== "style" && it.isConnected && !it.closest(".lesson, #show, #press") && it.getAttribute(name) !== oldValue && often(say(it) + " " + name)) wrong.add(`${say(it)} changes its ${name} in every picture`);
     for (const [it, old] of first) {
       if (!it.isConnected || it.tagName === "CANVAS") continue;
@@ -82,8 +83,9 @@ test("the watcher sees every way to move what a phone must paint anew", { skip: 
 test("the words at the finger follow it by place alone", { skip: !existsSync(browserAt) && "no browser here" }, () => browse(async (browser, url) => {
   const page = await browser.newPage({ viewport: { width: 300, height: 560 } }); page.setDefaultTimeout(60000); await page.addInitScript(watcher);
   await page.goto(`${url}next/${GAMES.secondsplash.folder}/index.html?quiet&seed=3`); await page.waitForFunction(() => globalThis.playing?.s);
+  // The fish and the gold are far below, for the words make way for both.
   const { places, wrong } = await page.evaluate(async () => {
-    const at = location.pathname.replace(/[^/]*$/, ""), { teller } = await import(at + "tell.mjs"), { s } = playing, tell = teller({ screen: p => ({ x: 150 + p.x, y: 280 + p.y }) }), say = document.querySelector("#say"), places = new Set();
+    const at = location.pathname.replace(/[^/]*$/, ""), { teller } = await import(at + "tell.mjs"), { s } = playing, tell = teller({ screen: p => ({ x: 150 + p.x, y: 540 + p.y }) }), say = document.querySelector("#say"), places = new Set();
     window.requestAnimationFrame = () => 0; watch.begin();
     for (let i = 0; i < 14; i++) { tell.draw({ s, waiting: 0, word: "Let go!", pass: true, finger: { x: 100 + 6 * i, y: 300 + 4 * i } }); const r = say.getBoundingClientRect(); places.add(r.x + " " + r.y); watch.step(16); }
     return { places: places.size, wrong: watch.wrong };

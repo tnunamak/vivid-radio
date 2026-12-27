@@ -1,6 +1,7 @@
 import { ready, steering } from "./pace.mjs";
 import { STEP } from "../../kit/run.mjs";
-import { coach, ease, HOLD, judge, showing, skill } from "./lesson.mjs";
+import { coach, ease, HOLD, judge, showing, skill, task, TWICE } from "./lesson.mjs";
+import { calls } from "./calls.mjs";
 import { owns } from "./ring.mjs";
 import { teller } from "./tell.mjs";
 
@@ -12,8 +13,8 @@ import { teller } from "./tell.mjs";
 // the lift is known, until a lost first or second race says otherwise.
 const KNOWN = 2;
 export function teacher(view, calm) {
-  const tell = view && teller(view, calm), judged = judge(), help = coach();
-  let skills = [];
+  const tell = view && teller(view, calm), judged = judge(), help = coach(), call = calls();
+  let skills = [], asked = null, robbed = -Infinity;
   let slung = false, theirs = false, lifts = 0, thumb = -1, offered = null, sent = null, verdict = null, on = true, live = true, begun = false;
   return {
     // fresh: this phone's level has just been read, and says who is here.
@@ -24,8 +25,8 @@ export function teacher(view, calm) {
     reset(s, { fresh, knows = false, level = s.level, taught = true, skills: had = [] }) {
       skills = had.slice();
       if (fresh !== null) { lifts = level > fresh ? KNOWN : 0; help.meet(); }
-      begun = theirs = false; thumb = -1; offered = null; sent = verdict = null; live = taught; on = taught && s.league > 2 && !knows;
-      judged.reset(); help.reset(); tell?.clear();
+      begun = theirs = false; thumb = -1; asked = null; robbed = -Infinity; offered = null; sent = verdict = null; live = taught; on = taught && s.league > 2 && !knows;
+      judged.reset(); help.reset(); call.reset(); tell?.clear();
     },
     get on() { return on && lifts < KNOWN; },
     forget() { lifts = 0; },
@@ -54,18 +55,25 @@ export function teacher(view, calm) {
       // The free opening, a bounce and a leap that went by itself don't count.
       if (said?.kind === "right" && said.launch > 1 && (said.hand === "aimed" || said.launch === thumb)) lifts++;
       // A catch by a fish that nobody sent is luck, unless its own wave threw it.
-      if (said?.kind === "right" && !said.hand && !said.own) said = null;
+      if (said?.kind === "right" && !said.hand && !said.own && !said.did) said = null;
       // A tap that ate is answered too, but the stroke is still to be learnt.
       const right = said?.kind === "right", tapped = right && said.hand === "tap" && !said.own;
+      if (events.some(e => e.kind === "rob" && (!e.who || !e.from))) robbed = s.tick;
+      const learnt = said?.did && !skills.includes(said.did);
+      const again = !learnt && said?.did && !skills.includes(said.did + TWICE), done = learnt || again;
+      if (done) skills.push(learnt ? said.did : said.did + TWICE);
+      call.tick(s);
       help.tick(s, teach && !tapped ? said : null, judged.sent, judged.sent === "held" ? !!you.hand?.way?.back : slung);
       const own = owns(s) ? "ring" : "own";
-      if (right && (owns(s) ? said.second : said.own) && !skills.includes(own) && !(teach && help.yes < 3)) {
+      // A point is said at home, see calls.mjs.
+      if (done) Object.assign(said, said.did === "home" ? { say: "" } : { big: true, say: "You took it!" });
+      else if (right && (owns(s) ? said.second : said.own) && !skills.includes(own) && !(teach && help.yes < 3)) {
         skills.push(own);
         Object.assign(said, { big: true, say: "Second splash!" });
       } else if (teach && right) Object.assign(said, { first: !tapped && help.yes === 1, big: !tapped && help.yes === 2, say: "" });
       else if (!teach) {
         const loose = events.find(e => e.kind === "spill" && e.meal && !e.from);
-        said = loose && !skills.includes("knock") ? { kind: "right", big: true, x: loose.x, y: loose.y, say: events.some(e => e.stolen && !e.who) ? "Stolen!" : "Knocked loose!" } : null;
+        said = loose && !s.home && !skills.includes("knock") ? { kind: "right", big: true, x: loose.x, y: loose.y, say: events.some(e => e.stolen && !e.who) ? "Stolen!" : "Knocked loose!" } : null;
         if (said) skills.push("knock");
       }
       // "Pull to gold" is the wrong way for a slingshot.
@@ -100,8 +108,11 @@ export function teacher(view, calm) {
       let next = this.on ? null : skill(s, skills, view.targets);
       // The night says it on one shore. After that the light under him is enough.
       if (next && owns(s) && next === s.players[0] && (offered ??= next.launches) !== next.launches) next = null;
+      // Shown for as long as a fish carries it, and said long enough to be read.
+      const now = task(s, skills, robbed, asked);
+      if (now?.who !== asked?.who || now?.did !== asked?.did) asked = now && { ...now, tick: s.tick };
       const pass = !!next || !!aim?.pass;
-      tell.draw({ s, waiting, verdict, word: next ? "Let go!" : this.on ? help.word(s, pass) : "", pass, mark: next === s.players[0] && owns(s) ? null : next, newcomer: this.on && goal, finger, land: aim?.a });
+      tell.draw({ s, waiting, verdict, word: next ? "Let go!" : this.on ? help.word(s, pass) : "", pass, mark: next === s.players[0] && owns(s) ? null : next, task: asked, call: call.read(s), newcomer: this.on && goal, finger, land: aim?.a });
     },
   };
 }

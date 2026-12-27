@@ -297,9 +297,9 @@ export function flier(i, faint = null) {
       u.grown.value = gift ? 0 : 9;
       u.dye.value = dye; u.scarlet.value = fin; flesh.value = share;
     },
-    reset(f, level = 1, count = 2) {
+    reset(f, level = 1, count = 2, more = 1) {
       crowd = count > 2;
-      size = !red ? 1 : crowd ? .635 : .84;
+      size = more * (!red ? 1 : crowd ? .635 : .84);
       root.visible = here = !!f; mirror.visible = !!f?.wet;
       if (!f) return;
       u.level.value = level;

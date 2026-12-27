@@ -1,32 +1,39 @@
 import { clamp, STEP } from "../../kit/run.mjs";
 import { badge } from "./badge.mjs";
 import { colours, names } from "./crew.mjs";
+import { point, R } from "./water.mjs";
 import { GOAL, HOLD, PRAISE, showing, WRONG } from "./lesson.mjs";
 import { shoal } from "./shoal.mjs";
-import { busy, clear, spot } from "./spot.mjs";
+import { busy, clear, inside, spot } from "./spot.mjs";
+import { CALL } from "./calls.mjs";
 
 // Draws the lesson on the glass over the sea: the pale fish that shows the
 // goal, one line of words, and the answer to each stroke. Praise is small and
 // short, for the race goes on under it: the gold that flies to the score says the rest.
 const find = q => document.querySelector(q);
+// Half the width of a line in the large letters, which stop shrinking on a narrow glass. What to do now is written larger still.
+const SIZE = { now: [12, .036], hint: [7.3, .0205], last: [8.6, .027], call: [12, .0365] };
+const across = (text, w, kind) => { const [least, part] = SIZE[kind] ?? [10, .024]; return text.length * Math.max(least, part * w); };
+// Seconds for which the words of a task stand there. The ring stays.
+const READ = 1.4;
 export function teller(view, calm) {
-  const say = find("#say"), layer = find("#show"), praise = find("#praise"), white = find("#white");
+  const say = find("#say"), layer = find("#show"), praise = find("#praise"), shout = find("#call"), white = find("#white");
   const [ring, burst, went, miss] = ["#ring", "#burst", "#went", "#miss"].map(q => layer.querySelector(q));
   const ghost = layer.querySelector("#ghost");
   ghost.innerHTML = '<ellipse rx="34" ry="30" fill="url(#halo)"/>' + badge({ fin: "#c9f6ff" });
-  let words = "", said = null, place = null;
+  let words = "", said = null, place = null, called = null, spoken = null, stands = null;
   // at: where on the glass it belongs. Without one it has its usual place.
   const write = (text, tone = "", at = null) => {
     // Below the name, as long as that stands in the sea.
     tone += at ? " here" : view.named ? " low" : "";
     if (at && text) {
-      const w = layer.clientWidth, half = Math.min(w / 2, 24 + text.length * w * .024);
+      const w = layer.clientWidth, half = Math.min(w / 2, 24 + across(text, w, tone.split(" ")[0]));
       say.style.transform = `translate(${clamp(at.x, half, w - half)}px,${Math.max(at.y, 74)}px)`;
     } else if (text) say.style.transform = "";
     const now = text + "|" + tone;
     if (now === words) return;
     words = now;
-    say.textContent = text; if (tone.startsWith("goal")) say.innerHTML = "<span>Eat the</span><span>gold!</span>";
+    say.textContent = text; if (tone.startsWith("goal")) say.innerHTML = "<span>Catch</span><span>gold!</span>";
     say.className = tone; say.hidden = !text;
   };
   const line = (it, a, b, from = 0, to = 1) => {
@@ -60,7 +67,7 @@ export function teller(view, calm) {
   // stays there, and goes at once when the race comes to it.
   function cheer(s, verdict, age, finger, land) {
     const w = layer.clientWidth, h = layer.clientHeight, all = busy(s, view.screen, finger, w, h, land);
-    const text = verdict.kind === "theirs" ? names[verdict.who] + "!" : verdict.say || (verdict.big ? "Yes!" : ""), wide = 6 + text.length * 5.8, tall = 15;
+    const text = verdict.kind === "theirs" ? names[verdict.who] + "!" : verdict.say || (verdict.big ? "Yes!" : ""), wide = 6 + text.length * Math.max(8.9, .0264 * w), tall = 21;
     if (said !== verdict) {
       said = verdict;
       const me = view.screen(s.players[0]), off = wide + .12 * w;
@@ -75,11 +82,48 @@ export function teller(view, calm) {
     praise.style.opacity = clamp((PRAISE - age) * 6, 0, 1);
   }
 
-  function draw({ s, waiting, verdict, word, pass, mark: at, newcomer, finger, land }) {
+  // What to do with the gold that somebody has now: a ring where to go, and the words beside it, clear of the fish.
+  // They are read once and do not move. The ring stays with the fish.
+  function errand(s, asked, finger, land, still) {
+    const { did, who } = asked, w = layer.clientWidth, h = layer.clientHeight, home = did === "home", text = home ? "Carry it home!" : `Ram ${names[who]}!`;
+    const at = view.screen(home ? point(s.home.at[0], R) : s.players[who]), wide = Math.min(w / 2 - 6, 18 + across(text, w, "hint")), up = at.y < h / 2 ? 1 : -1;
+    circle(ring, at, (home ? 52 : 38) + (calm ? 0 : 5 * Math.sin(s.tick * .12)), 1);
+    if (still || (s.tick - asked.tick) * STEP > READ) return write("");
+    if (spoken !== asked) {
+      spoken = asked;
+      const all = [...busy(s, view.screen, finger, w, h, land), ...(home ? [] : [{ ...at, r: 34 }])];
+      stands = spot([{ x: at.x, y: at.y + up * 82 }, { x: w / 2, y: .4 * h }, { x: w / 2, y: .6 * h }, { x: at.x, y: at.y + up * 140 }], wide, 18, all, w, h) ?? { x: w / 2, y: (at.y < h / 2 ? .62 : .38) * h };
+    }
+    write(text, "hint", stands);
+  }
+
+  // What the whole sea says about the score. It pops up at the home it is about, and stays there.
+  function proclaim(s, call) {
+    shout.hidden = !call;
+    if (!call) { called = null; return; }
+    const age = (s.tick - call.tick) * STEP, w = layer.clientWidth, h = layer.clientHeight;
+    if (called?.now !== call) {
+      const big = call.kind !== "last" || !call.who, wide = Math.min(w / 2 - 6, 8 + across(call.text, w, big ? "call" : "last")), own = view.screen(point(s.home.at[call.who], R));
+      const near = { x: own.x, y: own.y + (own.y > h / 2 ? -1 : 1) * .15 * h };
+      // Clear of White, also where he flies while it is read.
+      const [f] = s.players, all = busy(s, view.screen, null, w, h);
+      if (!f.wet) for (const t of [.25, .5]) all.push({ ...view.screen({ ...f, x: f.x + f.vx * t, y: f.y + f.vy * t }), r: .1 * w });
+      const free = [near, { x: w / 2, y: .4 * h }, { x: w / 2, y: .6 * h }, { x: w / 2, y: .3 * h }];
+      called = { now: call, at: spot(free, wide, 26, all, w, h) ?? inside(near, wide, 26, w, h) };
+      shout.textContent = call.text; shout.className = big ? "big" : ""; shout.style.color = call.who ? colours[call.who] : "";
+    }
+    // Whole at once, for the race may stand still in this very moment.
+    const pop = calm ? 1 : 1 + .2 * clamp(1 - age / .2, 0, 1);
+    shout.style.transform = `translate(${called.at.x}px,${called.at.y}px) scale(${pop})`;
+    shout.style.opacity = clamp((CALL * STEP - age) * 5, 0, 1);
+  }
+
+  function draw({ s, waiting, verdict, word, pass, mark: at, newcomer, finger, land, task, call = null }) {
+    proclaim(s, call);
     if (!s.tick && newcomer) return goal(s, waiting);
     const age = verdict ? (s.tick - verdict.tick) * STEP : 9, wrong = verdict?.kind === "wrong";
     off(ring, burst, went, miss, ghost);
-    if (wrong || age >= PRAISE || s.over) { praise.hidden = true; said = null; }
+    if (wrong || call || age >= PRAISE || s.over) { praise.hidden = true; said = null; }
     else cheer(s, verdict, age, finger, land);
     // Over the finger, and never under the thumb.
     const command = word && (() => {
@@ -91,7 +135,8 @@ export function teller(view, calm) {
       } else write(word, pass ? "now" : "", { x: layer.clientWidth / 2, y: h * (low ? .7 : .3) });
     });
     if (!wrong || age >= HOLD || s.over) {
-      if (command) command(); else write("");
+      if (task && !(finger && pass)) return errand(s, task, finger, land, !!call);
+      if (command && !call) command(); else write("");
       if (at) circle(ring, view.screen(at), 40 + (calm ? 0 : 4 * Math.sin(s.tick * .12)), 1);
       return;
     }
@@ -104,5 +149,5 @@ export function teller(view, calm) {
     circle(ring, gold, 43, drawn);
     write(WRONG[verdict.why], "wrong");
   }
-  return { draw, clear() { praise.hidden = true; said = null; off(ring, burst, went, miss, ghost); write(""); } };
+  return { draw, clear() { praise.hidden = shout.hidden = true; said = called = spoken = null; off(ring, burst, went, miss, ghost); write(""); } };
 }
