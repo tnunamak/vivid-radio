@@ -20,7 +20,8 @@ const address = (id, race = false) => { const url = new URL(location.href), q = 
 // The sea of the radio may show this page in a frame, with one game in the address: somebody touched its picture there.
 // It offers seaDoor before the frame: drawn() is told once, when the game can be seen or cannot start, and leave() when
 // somebody wants out. The phone's Back belongs to the sea then, so nothing here adds a step to it. The radio plays on.
-const sea = (() => { try { return parent !== globalThis && parent.seaDoor || null; } catch { return null; } })(); globalThis.music = !!sea;
+// A strange page may have a frame by that name, so only what can do both is the sea.
+const sea = (() => { try { const it = parent !== globalThis && parent.seaDoor; return typeof it?.leave === "function" && typeof it.drawn === "function" ? it : null; } catch { return null; } })(); globalThis.music = !!sea;
 const consent = consentOf(keep), since = consent.stamp();
 let frame = null, recorder = null, last = 0, spent = 0, ended = 0, right = false, stood = 0, begun = false, shut = false, awake = false; const others = find("#others"); globalThis.shelf = shelfOf(keep); // Games with levels ask for it (ladder).
 // The desk looks on from the start, so it knows of each touch whether recording was on at the time.
@@ -136,7 +137,8 @@ press(find("#fine"), saw);
 
 // The front door stays behind the list, so Back leads there again and from there off the page.
 function leave() { if (sea) return out(); if (history.state?.list) return history.back(); if (front()) history.pushState(null, "", address()); else history.replaceState(null, "", address()); home(); }
-// Back to the sea. The game stands still and is silent until the sea has taken the frame away.
+// Back to the sea. The game stands still and is silent until the sea has taken the frame away, also one whose
+// own page arrives only now.
 let away = false, drawn = false;
 function out() { if (away) return; away = true; still()?.stop(); desk.home(page()); recorder?.flush(); sheet.hidden = true; stage.inert = true; sea.leave(); }
 // Whoever came by the front door has not seen that there are other games. The way to them stands beside
@@ -151,7 +153,7 @@ function door(ms) {
     if (!sea && !begun && (game === null || stood >= STARTS)) { shut = true; recorder?.fault("The front door stayed shut", game === null ? "it cannot" : "too slow"); go(); }
     return;
   }
-  const it = game.s; if (game.ready) spent += ms; ended = it.over ? ended + ms : 0; right ||= it.score?.[0] > 0; others.hidden = it.over ? ended < SETTLED : right || spent < LOST;
+  const it = game?.s; if (!it) return; if (game.ready) spent += ms; ended = it.over ? ended + ms : 0; right ||= it.score?.[0] > 0; others.hidden = it.over ? ended < SETTLED : right || spent < LOST;
 }
 // Every game has its own place on the list, and keeps it. The pictures come with the first look at the list, not
 // behind the front door, where the game needs the line for itself.
@@ -177,10 +179,10 @@ function draw() {
 }
 function go() { if (sea && !asked()) return out(); if (front() && shut) history.replaceState(null, "", address()); const id = asked() ?? (front() ? DOOR : null); if (id) open(id); else home(); }
 // Whoever comes by a link to one game finds the list behind it, so the phone's Back button leads there too.
-if (sea) others.textContent = find("#all").textContent = "Back to the sea"; else if (first && !history.state?.list) { const to = address(first, query().has("today")); history.replaceState(null, "", address()); history.pushState({ list: true }, "", to); }
+if (sea) others.textContent = find("#all").textContent = "To the sea"; else if (first && !history.state?.list) { const to = address(first, query().has("today")); history.replaceState(null, "", address()); history.pushState({ list: true }, "", to); }
 addEventListener("popstate", go); go();
 // A stopped game shows no pictures, so the recorder counts none.
-requestAnimationFrame(function look(now) { requestAnimationFrame(look); if (!sheet.hidden) { still()?.stop(); hears(); } goes(); below(); desk.look(page(), resting ? 0 : now - last); if (!document.hidden) door(awake ? Math.min(1000, now - last) : 0); awake = true; last = now; if (recorder && says()) agree(); });
+requestAnimationFrame(function look(now) { requestAnimationFrame(look); if (away) return still()?.stop(); if (!sheet.hidden) { still()?.stop(); hears(); } goes(); below(); desk.look(page(), resting ? 0 : now - last); if (!document.hidden) door(awake ? Math.min(1000, now - last) : 0); awake = true; last = now; if (recorder && says()) agree(); });
 // Another page of this phone turned it off or on. What is written down counts, not the news: a page
 // that comes back from sleep was told nothing. So it asks then, and at every picture.
 function agree() { desk.look(page()); recorder?.turn(null, true); desk.look(page()); says(); if (!list.hidden) draw(); }

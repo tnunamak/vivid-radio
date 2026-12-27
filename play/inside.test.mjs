@@ -22,12 +22,22 @@ test("out of the sea every game opens at once, takes no step in the history, lea
     await page.evaluate(id => into("game=" + id), id); await said("drawn");
     const now = await page.evaluate(() => { const view = document.querySelector("iframe").contentWindow, game = view.document.querySelector("iframe").contentWindow; return { list: !view.document.querySelector("#list").hidden, music: game.parent.music, plays: game.playing === null || game.playing.ready }; });
     assert.deepEqual(now, { list: false, music: true, plays: true }, id); assert.equal(await steps(), was, id);
-    await inside.locator("#mark").tap(); assert.equal(await inside.locator("#all").textContent(), "Back to the sea"); await inside.locator("#all").tap(); await said("leave");
+    await inside.locator("#mark").tap(); assert.equal(await inside.locator("#all").textContent(), "To the sea"); await inside.locator("#all").tap(); await said("leave");
     assert.deepEqual(await page.evaluate(() => said), ["drawn", "leave"], id); assert.equal(await steps(), was, id);
     assert.equal(await page.evaluate(() => document.querySelector("iframe").contentDocument.querySelector("iframe").contentWindow.still?.stopped), true, id + " stands still");
   }
+  // Somebody goes back before the game's own page has come. It comes all the same, and stands still.
+  let come; const held = new Promise(r => { come = r; }); await page.route("**/next/hitch/index.html*", async route => { await held; await route.continue(); });
+  await page.evaluate(() => into("game=hitch")); await inside.locator("#mark").tap(); await inside.locator("#all").tap(); await said("leave"); come();
+  await page.waitForFunction(() => document.querySelector("iframe").contentDocument.querySelector("iframe").contentWindow.playing !== undefined); await page.waitForTimeout(2000);
+  assert.deepEqual(await page.evaluate(() => [said, document.querySelector("iframe").contentDocument.querySelector("iframe").contentWindow.still.stopped]), [["leave"], true]); await page.unroute("**/next/hitch/index.html*");
+  // The phone takes the graphics away before the first touch: the game has no state then, and the page goes on.
+  await page.evaluate(() => into("game=hitch")); await said("drawn"); await page.evaluate(() => { const game = document.querySelector("iframe").contentDocument.querySelector("iframe").contentWindow; Object.defineProperty(game, "playing", { value: { ready: true, s: null } }); }); await page.waitForTimeout(300); assert.deepEqual(wrong, []);
   // A sea older than the page may ask for a game that is gone.
   await page.evaluate(() => into("game=nothing")); await said("leave"); assert.deepEqual(await page.evaluate(() => said), ["leave"]);
+  // A strange page with a frame by the name of the sea's hand is no sea.
+  await page.route("**/strange", route => route.fulfill({ contentType: "text/html", body: `<!doctype html><iframe name="seaDoor"></iframe><iframe id="games" src="/?game=hitch"></iframe>` }));
+  await page.goto(url + "strange"); await page.waitForFunction(() => document.querySelector("#games").contentDocument?.querySelector("iframe")); assert.deepEqual(await page.evaluate(() => { const view = document.querySelector("#games").contentWindow; return [view.music, view.document.querySelector("#all").textContent]; }), [false, "All games"]);
   // By itself the page is as ever.
   await page.goto(url + "?game=hitch"); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow.playing?.ready); assert.equal(await page.evaluate(() => globalThis.music), false); assert.equal(await page.locator("#all").textContent(), "All games"); assert.deepEqual(wrong, []);
 });
