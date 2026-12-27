@@ -18,6 +18,7 @@ import { draw } from "./water.mjs";
 import { createScene, free } from "./scene.mjs";
 import { ended, finale } from "./last.mjs";
 import { NAME } from "./name.mjs";
+import { MADE } from "./notes.mjs";
 import { STANDS, opening } from "./title.mjs";
 
 const RISES = [1, 3, 5, 6, 8, 10, 13]; // The rings of the last ending, each higher than the one before.
@@ -130,7 +131,7 @@ function restart(wait = null, uses = 0) {
   effects = []; watch = marks(); look.marks = []; clock = owed = lastTurn = 0; look.whose = mine();
   spines = s.needles.map(n => Array(7).fill(n.angle));
   tails = [0, 0];
-  sound.from({ material: "string" });
+  sound.from(MADE);
   tide.turn(!!s.evening);
   if (evening && !real) lesson.why(dusk.SAYS.news, { x: W / 2, y: 194 }, undefined, { cause: evening, stays: () => !started }); // All that is said of its rule before the first touch.
   look.scars = s.evening ? LEVELS : Math.max(memory.latest().scars, s.level - 1); // As the end counts them, also for an easier Red after two losses.

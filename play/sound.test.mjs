@@ -7,6 +7,7 @@ import { load } from "./games/index.mjs";
 import { BLOWS, COMMON, MATERIALS, OCTAVES, RATE, chamber, sung } from "./kit/bodies.mjs";
 import { createMatch } from "./kit/match.mjs";
 import { MOST, ceiling, createSound } from "./kit/sound.mjs";
+import { MADE } from "./next/double-cross/notes.mjs";
 
 // A context that makes no sound but remembers everything asked of it, with a clock the test moves.
 function stand() {
@@ -34,6 +35,10 @@ test("every body is finite, begins and ends at nothing, and survives a small spe
 test("nothing can come out above full, whatever is asked", () => {
   for (let x = -40; x <= 40; x += .01) assert.ok(Math.abs(ceiling(x)) <= .8); assert.equal(ceiling(.4), .4);
   const q = stand(); q.sound.play("thud", 1); const last = q.all.filter(n => n.to.includes(q.context.destination)); assert.equal(last.length, 1, "one way out"); const [gate] = last, before = q.all.filter(n => n.to.includes(gate)); assert.deepEqual(before.map(n => n.kind), ["WaveShaper"]); assert.ok(before[0].curve.every(v => Math.abs(v) <= .8)); assert.equal(gate.gain.value, 1);
+});
+test("a game of light sounds may come out stronger, and the next game does not", () => {
+  const q = stand(), into = () => { const top = q.all.find(n => n.kind === "WaveShaper"); return q.all.find(n => n.to.includes(top)).gain.value; };
+  q.sound.from(MADE); q.sound.play("pluck", 8, .075); assert.equal(MADE.loud, 3); assert.equal(into(), 1.5); q.sound.from({ material: "wood" }); assert.equal(into(), .5); q.sound.from(MADE); assert.equal(into(), 1.5);
 });
 test("twenty of anything in two seconds never pile up, and all of it is let go", () => {
   for (const [name, args] of Object.entries(FEED)) { const q = stand(); q.sound.play("tick"); q.pass(1); const still = q.all.length; let most = 0; for (let n = 0; n < 20; n++) { q.sound.play(name, ...args); most = Math.max(most, q.ringing()); q.pass(.1); } assert.ok(most <= MOST + 6, name + " " + most); q.pass(4); assert.equal(q.ringing(), 0, name); assert.equal(q.all.slice(still).filter(n => n.kind === "Gain" && !n.gone).length, 0, name + " leaves nodes behind"); }
