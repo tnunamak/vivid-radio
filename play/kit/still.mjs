@@ -36,7 +36,8 @@ hear(["pointerdown"], e => fingers.set(e.pointerId, e));
 hear(["pointerup", "pointercancel"], e => fingers.delete(e.pointerId));
 hear(["keydown"], e => keys.set(e.code, e));
 hear(["keyup"], e => keys.delete(e.code));
-hear(["pointermove", "lostpointercapture", "blur", "focus"], quiet);
+// A page that comes into sight again is a new beginning for some games, and worth a tick to them.
+hear(["pointermove", "lostpointercapture", "blur", "focus", "visibilitychange"], quiet);
 
 view.still = {
   get stopped() { return stopped; },
