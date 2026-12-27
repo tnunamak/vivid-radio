@@ -63,10 +63,10 @@ export const say = s => s.cut ? "Cut Red's burning line!" : ready(s) ? "Cross yo
 const ready = s => !s.score[0] && s.needles[0].wake.at(-1).d < 420;
 
 // Where the hand goes, from the fish itself: right through the trail in the opening, and else around the
-// nearest school and out across the line that led there. The finger is off the glass before the fish leave the ring, so
-// that nobody waits for them with the finger down.
+// nearest school and out across the line that led there. The ring closes under the finger, then the finger leaves
+// the glass, and then the fish leave the ring, so that nobody waits for them with the finger down.
 export function path(s) {
-  const n = s.needles[0]; if (s.cut) return through(s); if (ready(s)) return [{ x: n.x, y: n.y, down: true, ms: 0 }, { x: n.x, y: n.y, down: true, ms: 300 }, { x: n.x + 78, y: n.y + 6, down: true, ms: 600 }, { x: n.x + 78, y: n.y + 6, down: false, end: true, ms: 120 }];
+  const n = s.needles[0]; if (s.cut) return through(s); if (ready(s)) return [{ x: n.x, y: n.y, down: true, ms: 0 }, { x: n.x, y: n.y, down: true, ms: 300 }, { x: n.x + 52, y: n.y + 4, down: true, ms: 600 }, { x: n.x + 52, y: n.y + 4, down: false, end: true, ms: 120 }];
   let best = null, value = -Infinity;
   for (const f of s.fish) {
     const near = s.fish.filter(q => Math.hypot(q.x - f.x, q.y - f.y) < 34), x = near.reduce((a, q) => a + q.x, 0) / near.length, y = near.reduce((a, q) => a + q.y, 0) / near.length, far = Math.hypot(x - n.x, y - n.y);

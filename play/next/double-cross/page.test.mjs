@@ -128,13 +128,16 @@ const glass = page => {
   for (const name of ["spark", "tap"]) if (on && seen(part(name))) drawn.push(name); if (page.made.some(q => q.textContent === "You" && q.className !== "who" && seen(q))) drawn.push("You");
   return { hand: on, down: on && +part("hold").style.opacity > .9, drawn };
 };
-test("the first lesson shows one thing at a time: the name, then nothing but the hand, and the fish leave when the finger is up", async () => {
-  const { page, run } = await open("one-thing", phone(), { newcomer: true }), { picture } = await import("./page.mjs?one-thing"), start = page.playing.s; let came = null, up = null, gone = null, touched = false;
-  for (let ms = 500; ms < 9000; ms += 1000 / 60) {
-    const now = glass(page); assert.deepEqual(now.drawn, [], "beside the hand at " + ms); if (now.hand) came ??= ms; if (now.down) touched = true; if (touched && !now.down) up ??= ms;
-    if (picture().needles[0].x > 215) gone ??= ms; run(1);
+test("the first lesson shows one thing at a time: the name, the words, \"You\", the hand, its way, the closed ring, the lift, and then the fish leave", async () => {
+  const { page, run } = await open("one-thing", phone(), { newcomer: true }), { picture } = await import("./page.mjs?one-thing"), start = page.playing.s, at = {}, x = start.needles[0].x; let you = null;
+  const hand = () => page.made.find(q => q.innerHTML?.includes?.("hand-palm")).querySelector(".hand-palm").style.transform.match(/scale\((.+)\)/)[1];
+  for (let ms = 500; ms < 4600; ms += 1000 / 60) {
+    const now = glass(page), has = (key, is) => { if (is) at[key] ??= ms; }, rest = now.drawn.filter(q => q !== "You"); has("words", words(page)); has("hand", now.hand);
+    if (now.drawn.includes("You") && +page.made.find(q => q.textContent === "You" && q.className !== "who").style.opacity > 0) { at.you ??= ms; you = ms; }
+    assert.ok(!rest.length || rest.every(q => q === "POLYLINE"), "beside the hand at " + ms + ": " + rest); has("down", now.down); has("ring", rest.length); has("moves", picture().needles[0].x > x + 1); has("up", at.down && !now.down); has("high", at.up && hand() > 1.19); run(1);
   }
-  assert.ok(came >= 1390 && came < 1600, "the hand came at " + came); assert.ok(up && gone, "no finger was lifted or nobody swam"); assert.equal(start.tick, 0);
+  const order = [at.words, at.you, at.hand, at.down, you, at.moves, at.ring, at.up, at.high, at.ring + 500]; assert.ok(order.every(q => q), JSON.stringify([at, you]));
+  assert.ok(order.every((q, i) => !i || q >= order[i - 1] - (i === 9 ? 0 : -1)), "not one after the other: " + order.map(Math.round)); assert.ok(at.words >= 1390 && at.you - at.words > 300 && at.hand - at.you > 700, "too close together: " + order.map(Math.round)); assert.equal(start.tick, 0);
   // The ring stands for half a second before its fish swim off (SHUT in ./scene.mjs).
   const { path, practice, follow } = await import("./first.mjs"), { step } = await import("./rules.mjs"), { follower } = await import("../../kit/lesson.mjs");
   for (const uses of [0, 1]) for (const seed of [1, 7, 7920]) { const s = practice(seed, {}, uses), next = follower(path(s)); let off = null, done = null, moves = null, pulls = null; const x = s.needles[0].x, y = s.needles[0].y;
@@ -144,7 +147,7 @@ test("the first lesson shows one thing at a time: the name, then nothing but the
 
 test("whoever knows the game and opens it again sees the same hand twice over the match that waits, and nothing of it counts", async () => {
   const disk = phone(knows), { page, run } = await open("again-hand", disk), { picture, recording } = await import("./page.mjs?again-hand"), { s } = page.playing, before = JSON.stringify(s), kept = JSON.stringify([...disk.kept]); let times = 0, was = false, swam = 0, first = null;
-  for (let ms = 500; ms < 14000; ms += 50) { const now = glass(page), it = picture(); assert.deepEqual(now.drawn, []); if (now.hand && !was) { times++; first ??= ms; } was = now.hand; swam = Math.max(swam, it.needles[0].x - s.needles[0].x); assert.deepEqual(it.score, [0, 0]); assert.equal(it.t, 0); assert.ok(it.needles[1].x === s.needles[1].x, "Red woke"); run(50); }
+  for (let ms = 500; ms < 14000; ms += 50) { const now = glass(page), it = picture(); assert.ok(now.drawn.every(q => q === "POLYLINE") && (!now.drawn.length || swam > 25), "beside the hand at " + ms + ": " + now.drawn); if (now.hand && !was) { times++; first ??= ms; } was = now.hand; swam = Math.max(swam, it.needles[0].x - s.needles[0].x); assert.deepEqual(it.score, [0, 0]); assert.equal(it.t, 0); assert.ok(it.needles[1].x === s.needles[1].x, "Red woke"); run(50); }
   assert.equal(times, 2); assert.ok(first >= 1390, "it came over the name, at " + first); assert.ok(swam > 40, "nobody swam"); assert.ok(!was); assert.equal(JSON.stringify(s), before); assert.equal(page.playing.s, s); assert.equal(page.playing.lesson.length, 0, "it was told"); assert.equal(JSON.stringify([...disk.kept]), kept); assert.equal(recording().ticks, 0);
 });
 
@@ -155,7 +158,7 @@ test("the name comes when the game is opened, not before the next match, and a b
 });
 
 test("on the first visit the name comes before every word, and the touch that sends it away already counts in the lesson", async () => {
-  const { page, run } = await open("name-first", phone(), { newcomer: true }), { path } = await import("./first.mjs"), { picture } = await import("./page.mjs?name-first"), told = page.playing.lesson, what = () => told.map(r => r.what).join(); run(1500); assert.ok(named(page)); assert.equal(what(), "begin,hand", "the hand is there below it");
+  const { page, run } = await open("name-first", phone(), { newcomer: true }), { path } = await import("./first.mjs"), { picture } = await import("./page.mjs?name-first"), told = page.playing.lesson, what = () => told.map(r => r.what).join(); run(3000); assert.ok(named(page)); assert.equal(what(), "begin,hand", "the hand is there below it");
   const way = path(picture()); let last = way[0], t = 0; page.down(last.x, last.y); assert.equal(what(), "begin,hand,touch"); for (let q; (q = along(way, t))?.down; t += 16) { page.move(q.x, q.y); last = q; run(16); } page.up(last.x, last.y); run(100); assert.equal(what(), "begin,hand,touch,right"); assert.ok(!named(page)); assert.equal(page.playing.log.length, 0);
   // What hides the words is one line of the page's own style.
   assert.match(await readFile(new URL("./index.html", import.meta.url), "utf8"), /\.opens:not\(\.stands\) \.lesson b \{ visibility: hidden \}/);

@@ -14,7 +14,8 @@
 //   up      0 to 1, how far the finger has let go.
 //   turn    degrees that the hand is turned about its finger tip, which stays where it is. turnFor() gives them.
 //
-// alone: no ring and no burst, for a game whose own picture is full of rings. A pale spot goes with the finger for as long as it is on the glass.
+// alone: no ring and no burst, for a game whose own picture is full of rings. A pale spot goes with the finger for as long as it is on the glass,
+// and then the hand rises further, away from its shadow.
 export const WIDE = 92;
 // The sign that stops a game (../index.html) has this corner of the glass at the lower left, with a little room around it.
 export const CORNER = { right: 60, high: 62 };
@@ -67,7 +68,7 @@ export function createHand(host, alone = false) {
     hold.style.opacity = alone ? touch * (1 - clamp(4 * up)) : touch; if (alone) hold.setAttribute("transform", `translate(${x} ${y})`);
     spark.setAttribute("transform", `translate(${31 + x} ${28 + y}) scale(${.6 + .75 * up})`);
     spark.style.opacity = gone ? 1 - .5 * up : 0;
-    const at = lie(touch, up, turn); const lies = down => `translate(${x + at.x}px,${y + at.y + down}px) rotate(${at.angle}deg) scale(${at.size})`; palm.style.transform = lies(0); shade.style.transform = lies(3.5);
+    const at = lie(touch, alone ? 1.4 * up : up, turn); const lies = down => `translate(${x + at.x}px,${y + at.y + down}px) rotate(${at.angle}deg) scale(${at.size})`; palm.style.transform = lies(0); shade.style.transform = lies(alone ? 3.5 + 16 * up : 3.5);
     // The ring opens under the press, and again where the finger lets go.
     tap.style.transform = `translate(${gone ? x : 0}px,${gone ? y : 0}px) scale(${.71 + 1.05 * Math.sqrt(gone ? up : pulse)})`;
     tap.style.opacity = 1 - .92 * (gone ? up : pulse);
