@@ -432,7 +432,8 @@ test("on the end card of Second Splash nothing that can be touched reaches anoth
   const { browser, url } = await lab(t), page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage(); page.setDefaultTimeout(30000);
   await page.goto(url + "?game=secondsplash"); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow.playing?.s && document.querySelector("iframe").contentDocument.body.classList.contains("ready"));
   // The card as it stands when everything has come. broken: a rule of style that brings an old mistake back.
-  const clash = (broken = "") => page.evaluate(async broken => {
+  // letters: how much wider and higher than here. Every phone has a type of its own.
+  const clash = (broken = "", letters = 1) => page.evaluate(async ([broken, letters]) => {
     const frame = document.querySelector("iframe"), inner = frame.contentDocument, q = s => inner.querySelector(s), find = id => document.querySelector(id), was = inner.querySelector("#proof"), style = was ?? inner.head.appendChild(Object.assign(inner.createElement("style"), { id: "proof" })), found = [];
     const at = name => import(new URL(name, frame.src).href), { nose, head } = await at("closing.mjs"), { next, target, again, feat } = await at("card.mjs"), { RIVALS } = await at("career.mjs");
     style.textContent = "*{animation:none!important;transition:none!important}" + broken; inner.body.classList.add("over", "told"); q("#end").hidden = find("#others").hidden = false; q("#end").className = "scored settled"; q("#daily").hidden = q("#coat").hidden = false;
@@ -440,6 +441,8 @@ test("on the end card of Second Splash nothing that can be touched reaches anoth
     const cards = [...RIVALS.flatMap((name, i) => [["", name, next({ beaten: i }, 0)], ["", "again " + name, again({}, i + 1)]]), ...[null, { won: true, time: "1:23.4" }, { score: 3 }].flatMap(best => ["onward", "today"].map(state => [state, state + " " + JSON.stringify(best), target(best)]))];
     for (const [state, name, words] of cards) {
       for (const it of ["onward", "today"]) inner.body.classList.toggle(it, it === state); q("#who").innerHTML = words;
+      const texts = [find("#others"), ...["#end", "#daily", "#follow"].flatMap(id => [...q(id).querySelectorAll("*")])]; for (const it of texts) it.style.fontSize = "";
+      const sizes = texts.map(it => parseFloat(getComputedStyle(it).fontSize) * letters); if (letters !== 1) texts.forEach((it, i) => { it.style.fontSize = sizes[i] + "px"; });
       const a = q("#hero").getBoundingClientRect(), place = head(nose({ x: a.x + a.width / 2, y: a.y + a.height / 2, w: a.width, h: a.height })); for (const side in place) q("#follow").style[side] = place[side] + "px";
       // The game begins below the line about recording, so what is measured in it lies that much lower on the glass.
       const down = frame.getBoundingClientRect().top, box = (name, it) => { const r = it.getBoundingClientRect(), y = it.ownerDocument === inner ? down : 0; return { name, left: r.left, right: r.right, top: r.top + y, bottom: r.bottom + y, width: r.width }; };
@@ -454,9 +457,9 @@ test("on the end card of Second Splash nothing that can be touched reaches anoth
       for (const a of card) for (const b of touch.slice(0, 4)) if (meet(a, b, 0)) say(a.name + " under " + b.name);
     }
     return found;
-  }, broken);
+  }, [broken, letters]);
   for (const [width, height] of [[300, 650], [300, 540], [360, 640], [360, 780], [390, 664], [390, 844], [568, 320]]) {
-    await page.setViewportSize({ width, height }); const wrong = []; for (const it of await clash()) wrong.push(it); assert.deepEqual(wrong, [], width + " by " + height);
+    await page.setViewportSize({ width, height }); for (const letters of [1, 1.1]) assert.deepEqual(await clash("", letters), [], width + " by " + height + ", letters " + letters);
     // On its side the phone has the card at the left and All games far from it.
     if (width < height) assert.ok((await clash(".framed #end{padding-bottom:18px!important}")).some(it => it.endsWith("All games reaches race")), "it does not see a card that hangs too low");
   }
