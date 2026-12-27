@@ -9,7 +9,7 @@ import { marks, standing } from "./standing.mjs";
 import { gone, way } from "./way.mjs";
 
 const HERE = new URL("./", import.meta.url), ART = new URL("../art/", HERE), ids = Object.keys(GAMES), find = q => document.querySelector(q);
-const stage = find("main"), list = find("#list"), header = find("header"), sheet = find("#sheet"), told = find("#told"), chance = most => crypto.getRandomValues(new Uint32Array(1))[0] % most;
+const stage = find("main"), list = find("#list"), header = find("header"), title = find("#title"), sheet = find("#sheet"), told = find("#told"), chance = most => crypto.getRandomValues(new Uint32Array(1))[0] % most;
 // The address names the game: ?game=puff. ?list is the list of games, and so is a name that no game
 // has. Without either it is the front door: the game itself, with the list behind its sign. Which one
 // a link named is told only while the stamp of that moment is good.
@@ -123,7 +123,7 @@ addEventListener("keydown", e => { if (e.key === "Escape") if (sheet.hidden) res
 let news = keep.get("notice") !== true;
 function place() {
   if (!sheet.hidden) sheet.firstElementChild.append(told); else header.prepend(told);
-  header.hidden = !sheet.hidden || !!frame && !news && (header.hidden || !still()?.down); find("#fine").hidden = !frame;
+  title.hidden = !!frame; header.hidden = !sheet.hidden || !!frame && !news && (header.hidden || !still()?.down); find("#fine").hidden = !frame;
 }
 function saw() { if (recorder && news) { news = false; keep.set("notice", true); } place(); }
 function below() { const { s, log } = page() ?? {}; if (news && recorder && log?.length && (s.phase ? s.phase === "over" : s.over) && !still()?.down) saw(); else if (!news && frame && !header.hidden && sheet.hidden) place(); }
@@ -160,6 +160,7 @@ const cards = SHOWN.map(([id, , { at }]) => {
 find("#games").replaceChildren(...cards);
 // What somebody has done stands where the words for a newcomer were, so neither crosses the name.
 function draw() {
+  if (!title.dataset.name) { title.dataset.name = "asked"; import("./wordmark.mjs").then(it => { title.querySelector("span").innerHTML = it.default; }, () => { title.querySelector("span").textContent = "Jellyfish Jam"; }); }
   standing(shelf(shelf.stamp()), SHOWN).forEach(({ id, line, it: { sign }, n, have, says, tells, fresh }, i) => {
     const card = cards[i], [picture, words] = card.children; if (!picture.src) picture.src = new URL(id + ".webp", ART).href;
     words.lastChild.innerHTML = (n && sign ? marks(sign, have) : "") + says; card.className = fresh ? "new" : "";

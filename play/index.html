@@ -19,12 +19,17 @@
   [hidden] { display:none!important }
   #list { flex:1; min-height:0; overflow:hidden auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; color:#f3f1e9; font-family:ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif }
   /* All games at once, also on a small phone. A lower screen scrolls. */
-  #list > div { box-sizing:border-box; min-height:100%; max-width:760px; margin:0 auto; padding:6px 14px 0; display:flex; flex-direction:column }
+  #list > div { box-sizing:border-box; min-height:100%; max-width:760px; margin:0 auto; padding:2px 14px 0; display:flex; flex-direction:column }
   #list a { color:inherit; text-decoration:none }
-  #list nav { display:flex; justify-content:space-between }
-  #list nav a { padding:13px 4px; color:#ffffffa6; font-size:14px; line-height:18px; font-weight:600 }
-  h1 { position:absolute; width:1px; height:1px; margin:0; overflow:hidden; clip-path:inset(50%) }
-  #games { flex:1; max-height:900px; display:grid; grid-template-columns:1fr 1fr; grid-auto-rows:minmax(136px,1fr); gap:10px }
+  #list nav { text-align:center }
+  #list nav a { display:inline-block; padding:13px 16px; color:#ffffffa6; font-size:14px; line-height:18px; font-weight:600 }
+  /* The name of the whole, and the way back to its radio. The line about recording stands right under it. */
+  #title { flex:none; margin:0 }
+  #title a { display:inline-flex; align-items:center; gap:9px; height:44px; padding:0 14px 0 12px; color:#f3f1e9 }
+  #title a:focus-visible { outline:3px solid #ffd84f; outline-offset:-3px }
+  #title svg { flex:none; width:10px; height:17px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round }
+  #title span, #title span svg { display:block; width:142px; height:28px; fill:currentColor; stroke:none }
+  #games { flex:1; max-height:900px; display:grid; grid-template-columns:1fr 1fr; grid-auto-rows:minmax(126px,1fr); gap:10px }
   #games a { position:relative; display:block; overflow:hidden; border-radius:20px; background:#0e2742 }
   #games a:active { transform:scale(.98) }
   #games a:focus-visible { outline:3px solid #ffd84f; outline-offset:3px }
@@ -38,6 +43,7 @@
   #games g { fill:#ffffff24; stroke:#ffffffa6; stroke-width:.8; transform-box:view-box }
   #games .lit { fill:currentColor; stroke:#04182c; stroke-width:.5 }
   #games .ring .lit { fill:none; stroke:currentColor; stroke-width:2.2 }
+  @media (max-width:345px) { #games span { padding:36px 8px 8px 10px } #games b { margin-bottom:3px } #games i { line-height:16px } }
   @media (min-width:560px) { #games { grid-template-columns:repeat(3,1fr) } }
   #way { position:fixed; z-index:3; overflow:hidden; pointer-events:none; transform-origin:0 0; will-change:transform }
   #way img { position:absolute; left:0; top:0; max-width:none; transform-origin:0 0; will-change:transform }
@@ -76,13 +82,13 @@
 </style>
 </head>
 <body>
+<h1 id="title" hidden><a href="/" aria-label="Jellyfish Jam, back to the radio"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg><span></span></a></h1>
 <header class="without">
   <div id="told"><p id="record">Plays are recorded without names, to make the games better.</p><button id="off" type="button">Turn off</button></div><button id="fine" type="button">OK</button>
 </header>
 <div id="list" hidden><div>
-  <h1>Games</h1>
   <div id="games"></div>
-  <nav><a href="/">Jellyfish Jam</a><a href="early.html?alone#swallow">Swallow Me</a></nav>
+  <nav><a href="early.html?alone#swallow">Swallow Me</a></nav>
 </div></div>
 <main hidden><button id="mark" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="4" width="4.6" height="16" rx="1.6"/><rect x="13.9" y="4" width="4.6" height="16" rx="1.6"/></svg></button><button id="others" type="button" hidden>All games</button><i id="ring" hidden></i></main>
 <div id="sheet" role="dialog" aria-modal="true" aria-labelledby="name" hidden><div>
