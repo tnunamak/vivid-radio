@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { both, after, choices, closest, FEATS, lost, moment, moments, open, read, SEASON, TIDES, witness } from "./career.mjs";
+import { both, after, choices, closest, FEATS, lost, moment, moments, open, read, SEASON, ended, TIDES, witness } from "./career.mjs";
+import { TIDES as RULED } from "./ring.mjs";
 import { mercy, start, step } from "./rules.mjs";
 import { schools } from "./shoal.mjs";
 import { throws } from "./sight.mjs";
@@ -41,15 +42,15 @@ test("the first win leaves a coat, every later tide one more, and each tide a wa
   assert.deepEqual([won.news.beaten, won.news.looks, won.career.look.coat], [0, ["coat"], 1]);
   const coats = [], wakes = [];
   let c = read(null);
-  for (let i = 0; i < TIDES.length; i++) { c = wins(c, SEASON, all); coats.push(c.owned.coat); wakes.push(c.owned.wake); }
-  assert.deepEqual(coats, [2, 3, 4, 5, 6]);
-  assert.deepEqual(wakes, [2, 3, 4, 5, 6]);
-  assert.equal(c.season, 1 + TIDES.length);
-  c = wins(c, 4, all);
-  assert.equal(c.feats.length, FEATS.length, "no goal excludes the others for good");
-  assert.equal(choices(c), 36);
+  for (let i = 0; i < RULED; i++) { c = wins(c, SEASON, all); coats.push(c.owned.coat); wakes.push(c.owned.wake); }
+  assert.deepEqual([coats, wakes], [[2, 3], [2, 3]]);
+  assert.ok(ended(c)); assert.equal(c.season, 1 + RULED);
+  // The night stays open, but it is won only once, and no goal of a tide without rules is asked.
+  c = wins(c, 9, all); assert.deepEqual([c.season, c.beaten, c.owned.coat], [1 + RULED, 0, 3]);
+  assert.deepEqual(c.feats.length, FEATS.filter(f => f.tide <= RULED).length, "no goal excludes the others for good");
+  assert.equal(choices(c), 9);
   // Whoever only wins still gets every coat, but no wake.
-  assert.deepEqual(wins(read(null), 25, { ...plain, level: 4, field: 5, behind: 1, margin: 2, fed: 0 }).owned.coat, 6);
+  assert.deepEqual(wins(read(null), 25, { ...plain, level: 4, field: 5, behind: 1, margin: 2, fed: 0 }).owned.coat, 3);
 });
 
 test("four goals open in a tide, one that is too hard blocks nothing, and what is left stays open", () => {
@@ -117,6 +118,14 @@ test("the feat shown after a race is the one just won, or the closest", () => {
   assert.deepEqual((({ id, have, need, won }) => [id, have, need, won])(closest(all, r)), ["row", 2, 3, false]);
   assert.deepEqual((({ id, have, need, won }) => [id, have, need, won])(closest(all, r, ["clear"])), ["clear", 3, 3, true]);
   for (const f of FEATS) assert.ok(Number.isFinite(f.at({ ...plain, gap: Infinity })[0]), f.id);
+});
+
+test("seasons that were counted by day lead to the first night, and a night that was won stays won", () => {
+  const old = read({ season: 6, beaten: 3, feats: ["row"], owned: { coat: 4, wake: 2 } });
+  assert.deepEqual([old.season, old.beaten, old.owned.coat, old.feats], [2, 0, 4, ["row"]]); assert.ok(!ended(old));
+  assert.deepEqual((({ season, beaten }) => [season, beaten])(read({ season: 2, beaten: 3 })), [2, 3]);
+  const won = read(JSON.parse(JSON.stringify(wins(old, SEASON, all)))); assert.ok(ended(won));
+  for (const c of [both(won, old), both(old, won)]) assert.ok(ended(read(JSON.parse(JSON.stringify(c)))));
 });
 
 test("whatever lies on the phone becomes a whole career, and an older phone starts from its level", () => {

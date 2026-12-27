@@ -10,17 +10,18 @@ import { shelfOf } from "../../kit/shelf.mjs";
 const page = await openPage(new URL("page.mjs", import.meta.url).href), { ember, WATERS, mood, water } = await import("./tides.mjs"), { WAKES } = await import("./looks.mjs"), { night } = await import("./coats.mjs");
 
 test("the tide follows the seasons and stays at the last one", () => {
-  assert.deepEqual([1, 2, 3, 4, 5, 6, 40].map(season => tideOf({ season })), [1, 2, 3, 4, 5, 5, 5]);
+  assert.deepEqual([1, 2, 3, 4, 40].map(season => tideOf({ season })), [1, 2, 2, 2, 2]);
   assert.equal(WATERS.length, TIDES.length, "a tide without a water");
 });
 
 test("a recording plays in the water of its own race, and an old one in the first", () => {
   const { playing } = page, game = globalThis.secondSplash, now = game.record();
-  assert.equal(playing.s.tide, undefined); assert.equal(now.tide, 1);
-  // The rules know two tides so far, the water knows five.
-  game.replay({ ...now, tide: 3, mercy: 2 }); assert.equal(playing.s.tide, 2); assert.equal(playing.s.mercy, 2);
-  const again = game.record(); assert.deepEqual([again.tide, again.mercy], [3, 2]);
-  const { tide, mercy, ...old } = now; game.replay(old); assert.deepEqual([playing.s.tide, playing.s.mercy, game.record().tide], [undefined, undefined, 1]);
+  assert.equal(playing.s.tide, undefined); assert.equal(now.tide, undefined);
+  game.replay({ ...now, tide: 2, mercy: 2 }); assert.deepEqual([playing.s.tide, playing.s.mercy], [2, 2]);
+  const again = game.record(), { s } = playing; assert.deepEqual([again.tide, again.mercy], [2, 2]);
+  // A race of a later tide is not swum as another one. The page says why.
+  game.replay({ ...now, tide: 3 }); assert.equal(playing.s, s); assert.match(document.querySelector("#home").textContent + document.querySelector("#home").innerHTML, /newer version/);
+  const { tide, mercy, ...old } = now; game.replay(old); assert.deepEqual([playing.s.tide, playing.s.mercy, game.record().tide], [undefined, undefined, undefined]);
 });
 
 test("the first water is the painted one, and its evening ends in a night without a moon", () => {

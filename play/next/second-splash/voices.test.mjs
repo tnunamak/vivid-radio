@@ -99,6 +99,9 @@ test("a catch that counts twice sounds twice, the second time higher, and a riva
 
 test("the own wave is heard as it takes White", () => {
   const s = start(3), notes = []; s.events = [{ kind: "lit", who: 0, x: 9, y: 9 }];
-  strikes(s, false, (...n) => notes.push(n));
+  const heard = () => { notes.length = 0; strikes(s, false, (...n) => notes.push(n)); };
+  // He leapt in the tick in which it came: nothing counts twice, and nothing says so.
+  s.players[0].ring = { a: 0, tick: s.tick }; heard(); assert.equal(notes.length, 0);
+  s.players[0].lit = true; heard();
   assert.equal(notes.length, 2); assert.ok(notes[1][2] > notes[0][2]);
 });

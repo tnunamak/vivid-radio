@@ -45,6 +45,11 @@ export function mood() {
     // The light goes over to the next tide. k: how far, from 0 to 1. After the
     // first one the sun sets, and the night waits for its moon.
     leave(from, to, k) {
+      // And after the last one the moon sets, and a morning comes up in its place.
+      if (to === waters[0] && from.glow) {
+        const shine = clamp((.5 - k) / .15, 0, 1);
+        return k < .5 ? this.set({ ...from, glow: shine }, { ...evening, glow: shine }, k / .5) : this.set(evening, to, (k - .5) / .5);
+      }
       if (from !== waters[0]) return this.set(from, to, k);
       if (k < .55) this.set(from, evening, k / .55); else this.set(evening, { ...to, glow: 0 }, (k - .55) / .45);
     },

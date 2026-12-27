@@ -1,6 +1,7 @@
 import { BLOWS, RATE, even, sung } from "../../kit/bodies.mjs";
 import { clamp, random, STEP, TAU } from "../../kit/run.mjs";
 import { HALF, R, C, wrap } from "./water.mjs";
+import { ring } from "./ring.mjs";
 
 // An impact starts wide and noisy, then breaks into air pockets of
 // decreasing size. Each bubble bends a little higher as it rings out.
@@ -151,8 +152,8 @@ export function strikes(s, pressed, play) {
       play("cup", .3, .58, pan);
       play("shell", .12, pitch(root - 5), pan, .012);
       play("swell", .13, 1.24, pan, .02);
-    } else if (e.kind === "lit") {
-      // The own wave has him: the two notes of the name, close together.
+    } else if (e.kind === "lit" && ring(s)?.lit) {
+      // The own wave has him, unless he leaps in this very tick: the two notes of the name, close together.
       play("string", .2, pitch(root), pan);
       play("shell", .19, pitch(root + 7), pan, .075);
     } else if (e.kind === "take" && !e.who) {

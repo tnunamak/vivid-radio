@@ -1,6 +1,6 @@
 import { feats, looks, saved, season, whole } from "../../kit/progress.mjs";
 import { clamp, STEP } from "../../kit/run.mjs";
-import { owns } from "./ring.mjs";
+import { owns, TIDES as RULED } from "./ring.mjs";
 import { breaks } from "./shoal.mjs";
 import { names } from "./crew.mjs";
 
@@ -9,8 +9,10 @@ import { names } from "./crew.mjs";
 // and the skills that have been learnt. It reads a race and never changes it.
 export const RIVALS = names.slice(1), SEASON = RIVALS.length;
 export const TIDES = ["First Tide", "Spring Tide", "High Tide", "Storm Tide", "King Tide"];
-export const tideOf = c => Math.min(c.season, TIDES.length);
-export const tide = c => TIDES[tideOf(c) - 1] + (c.season > TIDES.length ? " " + (c.season - TIDES.length + 1) : "");
+// The career goes as far as there are rules. After the last race it rests, and goes on when the next tide comes.
+export const tideOf = c => Math.min(c.season, RULED);
+export const ended = c => c.season > RULED;
+export const tide = c => TIDES[tideOf(c) - 1];
 
 // Four goals in each tide. tide: when it opens. from: the smallest race it can happen in.
 // at: how far a race came with it, and how far it is.
@@ -115,9 +117,12 @@ export const lost = (c, level) => c.lost[raceOf(c, level)] ?? 0;
 const counts = it => Object.fromEntries(Object.entries(it ?? {}).filter(([, n]) => Number.isInteger(n) && n >= 0));
 
 // Somebody from before careers starts with the rivals their level says
-// they have beaten.
+// they have beaten. tides: how many there were when it was written. Seasons
+// were once counted on by day without an end, and nobody has won a night
+// that he never swam.
 export function read(it, level = 1) {
-  const c = { ...year.read(it, level - 1), feats: wish.read(it?.feats) };
+  const c = { ...year.read(it, level - 1), feats: wish.read(it?.feats), tides: RULED }, most = whole(it?.tides, 1, RULED, 1) + 1;
+  if (c.season > most) Object.assign(c, { season: most, beaten: 0 });
   c.owned = own(c, it?.owned ?? Object.fromEntries(kinds.map(k => [k, BEFORE[k](c)])));
   return { ...c, look: wear.read(it?.look, c), said: typeof it?.said === "string" ? it.said : "",
     told: counts(it?.told), lost: counts(it?.lost),
@@ -127,7 +132,7 @@ export function read(it, level = 1) {
 // feat and skill of both is there.
 export function both(mine, theirs) {
   const ahead = theirs.season > mine.season || theirs.season === mine.season && theirs.beaten > mine.beaten ? theirs : mine;
-  return read({ ...mine, season: ahead.season, beaten: ahead.beaten, owned: Object.fromEntries(kinds.map(k => [k, Math.max(mine.owned[k], theirs.owned[k])])), feats: [...mine.feats, ...theirs.feats], skills: [...mine.skills, ...theirs.skills], lost: { ...theirs.lost, ...mine.lost } });
+  return read({ ...mine, season: ahead.season, beaten: ahead.beaten, tides: RULED, owned: Object.fromEntries(kinds.map(k => [k, Math.max(mine.owned[k], theirs.owned[k])])), feats: [...mine.feats, ...theirs.feats], skills: [...mine.skills, ...theirs.skills], lost: { ...theirs.lost, ...mine.lost } });
 }
 export const careers = name => saved(name, 1, read, both);
 export const open = (c, level) => wishes(c).open(c.feats, level);
@@ -145,7 +150,7 @@ export const change = c => ({ ...c, look: wear.next(c.look, c) });
 // What one finished race adds, and what is new in it. A new look is put
 // on at once.
 export function after(c, r) {
-  const won = wishes(c).won(c.feats, r.level, r), next = { ...c, feats: [...c.feats, ...won], lost: { ...c.lost, [raceOf(c, r.level)]: r.won ? 0 : lost(c, r.level) + 1 }, ...(r.won && year.after(c, r.field)) };
+  const won = wishes(c).won(c.feats, r.level, r), next = { ...c, feats: [...c.feats, ...won], lost: { ...c.lost, [raceOf(c, r.level)]: r.won ? 0 : lost(c, r.level) + 1 }, ...(r.won && !ended(c) && year.after(c, r.field)) };
   next.owned = own(next, c.owned);
   const gained = wear.gained(c, next);
   next.look = wear.newest(c.look, next, gained);

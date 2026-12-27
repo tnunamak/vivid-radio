@@ -288,6 +288,7 @@ export function ocean() {
       const k = clamp((seconds - .5) / 5, 0, 1), to = tideWater(next);
       tide.leave(own, to, k);
       if (own.glow < to.glow) common.sun.value.setY(high - .62 * k * k);
+      if (own.glow > to.glow) common.sun.value.setY(high - .62 * (k < .5 ? 4 * k * k : (2 - 2 * k) ** 2));
     },
     tick(s) { lit.tick(s); rests.tick(s); },
     draw(s, time, renderer, camera, waiting, aim) {
