@@ -134,12 +134,14 @@ function dressed(it) {
 }
 function exhibit() { example=staged(); }
 
+// Is the phone too slow for this quality? A picture that also looked for the rival's moment does not count.
+function late(ms) { if(lesson.strained()) { display.reset(); return false; } return display.sample(ms); }
 function idle(dt,ms) {
   move(m,s,dt);
   if(introduced || !s.newcomer || m.time<.84)return;
   if(real)return;
   if(!example)exhibit();
-  if(display.sample(ms)) {
+  if(late(ms)) {
     buffer();
     example.m.tier=m.tier;example.m.quality=m.quality;
   }
@@ -178,10 +180,11 @@ function frame(now) {
   const dt=clamp(ms/1000,0,.1);
   previous=now;
   if(log.length)elapsed+=dt;
-  if(lesson.shows(example?.s ?? s)) { if(display.sample(ms))buffer(); }
+  const shown=lesson.shows(example?.s ?? s);
+  if(shown) { if(late(ms))buffer(); }
   else if(!log.length || lesson.waits(s)) idle(dt,ms);
   else if(!s.over) {
-    if(display.sample(ms))buffer();
+    if(late(ms))buffer();
     debt+=dt;
     while(debt>=STEP&&!s.over) { advance(true); debt-=STEP; }
   } else { m.time+=dt; seen+=dt; }

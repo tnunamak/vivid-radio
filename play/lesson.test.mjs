@@ -448,16 +448,16 @@ test("a phone that does not find the rival's score in time says how to win, half
 });
 
 // The search for that moment takes 1300 ms here: too long for the time under the band, so it has to begin in the practice.
-test("a slow phone finds the rival's score during the practice, in the quiet moments of it and with less of each picture than under the band", async t => {
-  const see = async early => {
-    let cpu = 0, used = 0, most = 0, down = false, busy = 0;
-    const { lesson, run, made, gone, world, over } = await plain(() => ({ judge: s => s.v, threat: { early, copy: () => ({ n: 0 }), step() { cpu += .5; used += .5; }, happens: it => it.n++ >= 2600, lead: 2600, after: 200, most: Infinity, say: () => "It scores!", begin() {}, run() {}, end() {} } }), "b"), said = new Set(); t.mock.method(performance, "now", () => cpu); // After the page, which has a clock of its own.
-    let was = 0; const each = () => { most = Math.max(most, used); if (used && (down || world.x !== was)) busy++; used = 0; was = world.x; };
-    lesson.first(); run(9000, each); lesson.hold(); lesson.touch("d", 0, 0); down = true; run(500, each); lesson.touch("u", 90, 0); down = false; const practice = most; lesson.saw({ v: { yes: "Yes!", x: 0, y: 0 } });
-    run(6000, () => { if (!gone()) for (const q of made) if (q.style.display !== "none") said.add(q.textContent); }); over(); return { found: said.has("It scores!"), practice, busy };
+test("a slow phone finds the rival's score during the practice, with a sliver of each picture and never under a finger", async t => {
+  const see = async (early, rests = 20000) => {
+    let cpu = 0, used = 0, most = 0, down = false, busy = 0, shy = 0, before = 0, moving = 0, was = 0;
+    const { lesson, run, made, gone, world, over } = await plain(() => ({ judge: s => s.v, threat: { early, copy: () => ({ n: 0 }), step() { cpu += .7; used += .7; }, happens: it => it.n++ >= 1000, lead: 1000, after: 200, most: Infinity, say: () => "It scores!", begin() {}, run() {}, end() {} } }), "b"), said = new Set(); t.mock.method(performance, "now", () => cpu); // After the page, which has a clock of its own.
+    const each = () => { most = Math.max(most, used); if (used && down) busy++; if (!before !== !lesson.strained()) shy++; if (used && world.x !== was) moving++; was = world.x; before = used; used = 0; };
+    lesson.first(); run(rests, each); lesson.hold(); lesson.touch("d", 0, 0); down = true; run(500, each); lesson.touch("u", 90, 0); down = false; const practice = most; lesson.saw({ v: { yes: "Yes!", x: 0, y: 0 } });
+    run(6000, () => { if (!gone()) for (const q of made) if (q.style.display !== "none") said.add(q.textContent); }); over(); return { found: said.has("It scores!"), practice, busy, shy, moving };
   };
-  const early = await see(true), late = await see(false); assert.deepEqual([early.found, late.found], [true, false]); assert.equal(late.practice, 0);
-  assert.equal(early.busy, 0, "it was looked for while something moved"); assert.ok(early.practice > 0 && early.practice <= share(17) / 2 + 4.5, "a picture gave " + early.practice + " ms"); // One piece of eight ticks may run over.
+  const early = await see(true), late = await see(false), touched = await see(true, 5000); assert.deepEqual([early.found, late.found], [true, false]); assert.equal(late.practice, 0);
+  assert.deepEqual([early.busy, early.shy, touched.busy, touched.shy], [0, 0, 0, 0], "it was looked for under a finger, or in secret"); assert.ok(early.moving > 0, "it waited while the hand moved, and there is too little time without that"); assert.ok(early.practice > 0 && early.practice < 1.5, "a picture gave " + early.practice + " ms");
 });
 test("hitch: the rival's picture is the same whether it was found in the practice or after it", async () => {
   // Where the ring that follows the serpent is on the glass in each picture. Two openings may start a part of a picture apart, which the ring forgets as it swims along.
@@ -468,10 +468,27 @@ test("hitch: the rival's picture is the same whether it was found in the practic
 });
 // Whoever finds it early finds it before a slow phone has given up its finest picture.
 test("hitch: the rival's picture is as light as the phone needs by then", async () => {
-  let at = 0, gap = 1000 / 60, light = null; const it = await waits("hitch", "found-light", { requestAnimationFrame: f => requestIdleCallback(() => f(at += gap)) }), gl = it.page.find("canvas").getContext("webgl2");
+  let at = 0, gap = 1000 / 60, light = null; const it = await waits("hitch", "found-light", { performance: { now: () => at }, requestAnimationFrame: f => requestIdleCallback(() => f(at += gap)) }), gl = it.page.find("canvas").getContext("webgl2");
   gl.uniform1f = (spot, value) => { if (spot?.name === "tier") light = value; };
   it.run(6000); const fine = light; gap = 45; it.run(2500); gap = 1000 / 60; it.run(500); it.skip(); const seen = new Set(); it.run(6000, () => { if (it.frame() === "Your rival") seen.add(light); });
   assert.equal(fine, 0); assert.deepEqual([...seen], [3]);
+});
+
+// Hitch on a phone that needs so many ms for a picture, and so many for a tick of the search. The page asks the clock once after every piece of that (kit/foresee.mjs), and
+// a picture that is not ready waits for the next beat of the glass. own: pictures that are late by themselves, after each one that the search made late. first: so many late ones long before the search, which move the spans in which the page judges the phone.
+async function onPhone(tag, { picture, tick, own = 0, first = 0 }) {
+  const beat = 1000 / 60, load = [1, .8, .62, .5]; let cpu = 0, at = 0, nth = 0, asked = 0, few = 1, late = 0, owes = 0, seen = false, hasty = 0, since = 99;
+  const it = await waits("hitch", tag, { requestAnimationFrame: f => requestIdleCallback(() => f(at)), performance: { now() { if (new Error().stack.includes("foresee.mjs") && asked++) cpu += tick * few; return cpu; } } }), tier = () => it.page.playing.performance.tier;
+  const step = () => { asked = 0; const from = cpu = Math.max(cpu, at); it.page.frame(); const mine = cpu - from, need = mine + (owes || ++nth % 30 === 0 && nth <= first * 30 ? 40 : picture * load[tier()]), beats = Math.max(1, Math.ceil(need / beat - 1e-9)); if (owes) owes--; else if (mine && beats > 1) owes = own; if (mine && since < 29) hasty++; since = beats > 1 ? 0 : since + 1; at = cpu = at + beats * beat; return beats - 1; };
+  const start = at; while (at - start < 6000) late += step(); const quality = tier(), early = hasty; it.skip(); few = 8; for (const end = at + 5000; at < end;) { step(); seen ||= it.frame() === "Your rival"; } return { late, quality, seen, hasty: early };
+}
+test("hitch: the early search makes no picture late and costs no quality, and a phone that is too slow without it still gets a lighter picture", async () => {
+  for (const picture of [10, 14, 16]) assert.deepEqual(await onPhone("smooth" + picture, { picture, tick: .6 }), { late: 0, quality: 0, seen: true, hasty: 0 }, "a picture of " + picture + " ms");
+  const slow = await onPhone("smooth20", { picture: 20, tick: .6 }); assert.equal(slow.quality, 1); assert.ok(slow.late <= 14 && slow.seen, slow.late + " late pictures"); // As many as without a search.
+});
+test("hitch: where even one tick of the search is too long, two pictures are late and then it is over, and neither says that the phone is slow", async () => {
+  const { late, quality } = await onPhone("heavy", { picture: 16, tick: 5 }); assert.deepEqual([late, quality], [2, 0]);
+  for (const first of [0, 1, 2, 3, 4]) { const own = await onPhone("heavy-own" + first, { picture: 16, tick: 25, own: 3, first }); assert.equal(own.quality, 0, "a late picture of the search was held against the phone"); assert.equal(own.hasty, 0, "it went on right after a late picture"); }
 });
 
 // What a page shows once the band is gone, picture by picture. A frame says that nobody plays there.
