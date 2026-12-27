@@ -126,6 +126,25 @@ test("the line shows where a lift sends him, with every finger", () => {
   });
 });
 
+test("before a stroke is clear the line turns nowhere, and a slingshot never starts the wrong way", () => {
+  const ahead = s => { const f = s.players[0], [dot] = shadow(s).dots; return Math.atan2(dot.y - f.y, dot.x - f.x); };
+  every([1, 2, 3], [0, 1.3, -2.4], [0, 35, -35], ({ level, a, aside, name }) => {
+    for (const error of [0, 25, -25]) {
+      const pulled = landed(a, { level, aside }), rests = landed(a, { level, aside }), f = pulled.players[0];
+      const from = { x: 200, y: 430 }, back = gold(pulled) + Math.PI + degrees(error);
+      let unclear = 0;
+      step(pulled, { down: true, ...from }); step(rests, { down: true, ...from });
+      for (let i = 1; i <= 24; i++) {
+        step(pulled, on(from, back, i)); step(rests);
+        if (f.hand.way) { assert.ok(f.hand.way.back, `${name}: ${i} points along`); continue; }
+        unclear++;
+        assert.ok(Math.abs(inDegrees(turn(ahead(pulled) - ahead(rests)))) < 3, `${name}: ${i} points along`);
+      }
+      assert.ok(unclear > 5 && unclear < 15);
+    }
+  });
+});
+
 test("while the finger is still, the reading stays, however far the fish slides", () => {
   every([1, 3], [-.8, 2], [0, 40], ({ level, a, aside, name }) => {
     for (const thumb of [THUMBS[1], THUMBS[6], THUMBS[11]]) for (let i = 0; i < 24; i++) for (const coast of [0, 35, -35]) {
