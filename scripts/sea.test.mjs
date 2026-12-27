@@ -1038,6 +1038,26 @@ test("a size trial has to beat the scene on both sides, even when the scene chan
   assert.ok(p.scale === 1 && !p.trying && p.steady)
 })
 
+test("a smaller picture that comes on time wins although the card's clock stops at one refresh, and a freeze does not decide", () => {
+  // Tim's phone, Dec 26: at .72 four pictures in five came late, at .5 one in five, and the card's clock read 18 and 16.7 ms.
+  const visit = ({late, card, seconds = 60, freeze = 0}) => {
+    const pace = createPace({phone: true, scale: .72, comparedMs: 21}), beat = 1000 / 60; let owed = 0, sizes = [], since = 0
+    for (let t = 0; t < seconds * 1000;) {
+      owed += late(pace.scale, t); const miss = owed >= 1; if (miss) owed--
+      let ms = miss ? 2 * beat : beat, clock = card(pace.scale, t)
+      if (freeze && (since += ms) > 2000) { since = 0; ms = freeze; clock = freeze }
+      if (pace.picture(ms, clock) === "size") sizes.push(pace.scale)
+      t += ms
+    }
+    return {scale: pace.scale, sizes}
+  }
+  const clock = s => s > .6 ? 18 : 16.7
+  for (const freeze of [0, 600]) assert.equal(visit({late: s => s > .6 ? .79 : .22, card: clock, freeze}).scale, .5, `freeze ${freeze}`)
+  assert.ok(visit({late: () => .5, card: clock}).scale >= .72, "as late as before: the detail stays")
+  const quietFirst = visit({late: (s, t) => t < 40000 ? .5 : s > .8 ? .95 : s > .6 ? .79 : .22, card: (s, t) => t < 40000 ? 20 : s > .8 ? 24 : clock(s), seconds: 150})
+  assert.equal(quietFirst.scale, .5, "a cut that failed once is tried again: " + quietFirst.sizes)
+})
+
 test("a steady size lasts a day without extending the simpler water or a later visit", async () => {
   const {fits} = await alone("live.js")
   let saved
