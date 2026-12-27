@@ -19,6 +19,14 @@ test("the new sea hears only its fixed list, and keeps no clock, chance or spect
   assert.deepEqual(strangers({"a.js": "x = frame.music.bass"}), ["a.js reads music.bass"])
   assert.deepEqual(clocks({"a.js": "seed = Math.random()"}), ["a.js"])
 })
+test("where the bell hides the night its stars cost nothing, with derivatives still defined at the edge", async () => {
+  const {gelGlsl} = await import("../public/sea/hero-look.js")
+  const night = gelGlsl.split("vec3 nightInside(")[1].split("\n}")[0]
+  const skip = night.search(/if\s*\(open==0\.\)\s*return vec3\(0\.\)/)
+  assert.ok(skip >= 0 && night.slice(0, skip).includes("dFdx(") && night.slice(0, skip).includes("dFdy("))
+  assert.ok(skip < night.indexOf("noise3(") && skip < night.indexOf("starsAt("))
+  assert.match(files["hero.js"], /nightInside\(.*?,open\)/)
+})
 test("swimmers stop looking for walls beyond their reach and let go of a previous push", async () => {
   const THREE = await import("three"), {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   const {createHost} = await import("../public/sea/life-host.js"), {dreams} = await import("../public/sea/life-dream.js"); hooks.deregister()
@@ -699,9 +707,9 @@ test("sea pace counts per-picture draws, triangles and places without extending 
   const sent = [], report = createReport({store: null, clock: () => 0, post: text => sent.push(JSON.parse(text))})
   report.open()
   const ms = {every: 20, steps: 1, moving: 2, drawing: 4, card: 9}
-  report.picture(ms, 500000, 1, 10, 100, picturePlace({plane:{active:true}}))
-  report.picture(ms, 500000, 1, 30, 500, picturePlace({portal:{cam:1}}))
-  report.picture(ms, 500000, 1, 0, 0, picturePlace({portal:{cam:0}}, {drawing:{}}))
+  report.picture({...ms, drawing: 18.73}, 500000, 1, 10, 100, picturePlace({plane:{active:true}}), {mainTriangles: 70, shadowTriangles: 23})
+  report.picture({...ms, moving: 5}, 500000, 1, 30, 500, picturePlace({portal:{cam:1}}), {mainTriangles: 320, shadowTriangles: 160})
+  report.picture({...ms, moving: 0, drawing: 0}, 500000, 1, 0, 0, picturePlace({portal:{cam:0}}, {drawing:{}}), {mainTriangles: 0, shadowTriangles: 0})
   report.picture(ms, 500000, 1, undefined, undefined, picturePlace({dive:{active:true}}))
   report.picture(ms, 500000, 1, 20, 200, picturePlace({}))
   report.send()
@@ -709,11 +717,15 @@ test("sea pace counts per-picture draws, triangles and places without extending 
   const pace = sent.flatMap(p => p.events).find(e => e[1] === "pace")[2]
   assert.deepEqual(pace.drawCalls, [4, 15, 30])
   assert.deepEqual(pace.triangles, [4, 200, 500])
+  assert.deepEqual(pace.mainTriangles, [3, 130, 320])
+  assert.deepEqual(pace.shadowTriangles, [3, 61, 160])
+  assert.deepEqual(pace.pageMs, [6, 20.7])
   assert.deepEqual(pace.places, [1,1,1,1,1])
   assert.ok(Buffer.byteLength(JSON.stringify(sent[0])) < 48000)
   report.picture(ms, 500000, 1, 5, 10, picturePlace({}))
   report.send()
   const next = sent.flatMap(p => p.events).filter(e => e[1] === "pace").at(-1)[2]
+  assert.deepEqual(next.pageMs, [6, 6]); assert.equal(next.mainTriangles, undefined); assert.equal(next.shadowTriangles, undefined)
   assert.deepEqual(next.drawCalls,[1,5,5]); assert.deepEqual(next.places,[0,0,0,0,1])
   const before=sent.length; report.stop(); report.picture(ms,500000,1,99,99,4); report.send(); assert.equal(sent.length,before)
 })
@@ -833,6 +845,10 @@ test("when every world near a still camera stands, no more are built", async () 
     camera.position.set(x + w.R * 3, y, z); camera.lookAt(x, y, z); camera.updateMatrixWorld(); for (const o of worlds) if (o !== w) o.shown = 0; part.draw(frame)
     assert.ok(under.visible && under.geometry === w.mesh.geometry && under.material.uniforms.uSlot.value === w.slot && under.renderOrder < w.mesh.renderOrder, "the nearest world has its depth laid down first"); assert.equal(under.material.vertexShader, w.mesh.material.vertexShader, "and in the same place")
     const kept = w.recipe; w.recipe = "maze"; part.draw(frame); assert.ok(!under.visible, "a maze would lose by it"); w.recipe = kept
+    camera.lookAt(x + w.R * 3 - 1, y, z - 1); part.draw(frame)
+    assert.equal(w.mesh.geometry.drawRange.count, 0, "outside the narrow view the stone costs no triangles")
+    assert.ok(w.mesh.userData.shadowForm(w.mesh.geometry, .05, () => true, 0).drawRange.count > 0, "it still casts into the picture")
+    camera.lookAt(x, y, z); part.draw(frame); assert.ok(under.visible && w.mesh.visible, "turning back restores both passes")
     w.mesh.layers.mask = 0; part.draw(frame); assert.ok(!under.visible, "a world that is held back leaves no hole"); part.dispose()
   } finally { delete globalThis.Worker }
 })

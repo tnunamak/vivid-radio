@@ -13,14 +13,14 @@ const KNOWN = 2;
 export function teacher(view, calm) {
   const tell = view && teller(view, calm), judged = judge(), help = coach();
   let skills = [];
-  let theirs = false, lifts = 0, thumb = -1, sent = null, verdict = null, on = true, live = true, begun = false;
+  let slung = false, theirs = false, lifts = 0, thumb = -1, sent = null, verdict = null, on = true, live = true, begun = false;
   return {
     // fresh: this phone's level has just been read, and says who is here.
     // Somebody who comes back to a bigger field has lifted often enough.
     // taught: false for a tape that is not the first one of a visit.
     reset(s, { fresh, taught = true, skills: had = [] }) {
       skills = had.slice();
-      if (fresh !== null) lifts = s.level > fresh ? KNOWN : 0;
+      if (fresh !== null) { lifts = s.level > fresh ? KNOWN : 0; help.meet(); }
       begun = theirs = false; thumb = -1; sent = verdict = null; live = taught; on = taught && s.league > 2;
       judged.reset(); help.reset(); tell?.clear();
     },
@@ -36,6 +36,7 @@ export function teacher(view, calm) {
         if (finger.down && verdict?.kind === "wrong") verdict = null;
         const up = !finger.down && !finger.cancel;
         sent = up ? steering(you) ? "aimed" : "tap" : null;
+        slung = up && !!you.hand?.way?.back;
         // The full cup can beat a slow thumb by a moment. That is still a lift.
         if (up && !you.wet && s.tick - you.since < 30 && steering(you)) thumb = you.launches;
       }
@@ -53,7 +54,7 @@ export function teacher(view, calm) {
       if (said?.kind === "right" && !said.hand && !said.own) said = null;
       // A tap that ate is answered too, but the stroke is still to be learnt.
       const right = said?.kind === "right", tapped = right && said.hand === "tap" && !said.own;
-      help.tick(s, teach && !tapped ? said : null);
+      help.tick(s, teach && !tapped ? said : null, judged.sent, judged.sent === "held" ? !!you.hand?.way?.back : slung);
       if (right && said.own && !skills.includes("own") && !(teach && help.yes < 3)) {
         skills.push("own");
         Object.assign(said, { big: true, say: "Second splash!" });
@@ -63,6 +64,8 @@ export function teacher(view, calm) {
         said = loose && !skills.includes("knock") ? { kind: "right", big: true, x: loose.x, y: loose.y, say: events.some(e => e.stolen && !e.who) ? "Stolen!" : "Knocked loose!" } : null;
         if (said) skills.push("knock");
       }
+      // "Pull to gold" is the wrong way for a slingshot.
+      if (said?.why === "pull" && help.slings) said.why = "aim";
       if (said) verdict = said.kind === "wrong" && you.hand ? null : { ...said, tick: s.tick };
       // Where the first point of a rival goes, once.
       const point = !said && teach && !theirs && events.find(e => e.kind === "scatter" && e.who > 0);
@@ -76,7 +79,7 @@ export function teacher(view, calm) {
     // touch and on still water the whole stroke comes round.
     stroke(s, waiting) {
       const f = s.players[0];
-      if (!live || f.hand) return 0;
+      if (!live || f.hand || help.slings) return 0;
       if (!begun) return this.on ? showing(waiting).stroke : 0;
       // Soon for somebody who needs it, after a long pause for anybody.
       return ready(s, this.on && help.hand);

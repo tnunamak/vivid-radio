@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
 <title>Whiptail</title>
+<script src="../../kit/still.mjs"></script>
 <style>
   * { box-sizing:border-box; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent }
   html,body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; background:#07162a; color:#ddf9ff; font-family:system-ui,sans-serif }
@@ -16,11 +17,12 @@
   footer { position:absolute; bottom:1%; width:100%; display:flex; justify-content:space-around; pointer-events:none }
   button { pointer-events:auto; color:#96c3d4; background:none; border:0; padding:14px 8px; font:600 13px system-ui }
   button:active { color:white }
+  #restart { order:-1 }
 </style>
 <main>
   <canvas width="800" height="1520" aria-label="Whiptail. Drag to swing your pearl into the other face. Lift to reel toward your pearl."></canvas>
   <footer>
-    <button id="mode">Empty pool</button><button id="restart">Restart</button><button id="audio">Sound on</button>
+    <button id="mode" data-sign="more">Empty pool</button><button id="restart" data-sign="again">Restart</button><button id="audio" data-sign="sound">Sound on</button>
   </footer>
 </main>
 <script type="module" src="play.mjs"></script>

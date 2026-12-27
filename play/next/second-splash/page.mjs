@@ -6,7 +6,7 @@ import { prepare } from "./voices.mjs";
 import { RIVALS, launch, start, step } from "./rules.mjs";
 import { meals, rest, shoal, WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
-import { onWater } from "./lens.mjs";
+import { onPicture, onWater } from "./lens.mjs";
 import { clearance, CLEAR, PULL } from "./hint.mjs";
 import { firstPress, tempo } from "./pace.mjs";
 import { createHand } from "../../kit/hand.mjs";
@@ -102,7 +102,8 @@ function score(catches = []) {
 
 // The race is over: say the best thing that happened in it, and what it won.
 function card() {
-  const r = race.read, was = career, { career: now, news } = settle(was, r), best = moment(r, was.said, was.told);
+  // Another page of the game may have won something during this race.
+  const r = race.read, was = tape ? career : kept.latest(s.level), { career: now, news } = settle(was, r), best = moment(r, was.said, was.told);
   end.querySelector("strong").textContent = best.line;
   find("#feat").innerHTML = tape ? "" : feat(closest(open(was, s.level), r, news.feats));
   find("#who").innerHTML = tape ? "" : next(now, RIVALS[coming - 1]);
@@ -110,7 +111,7 @@ function card() {
   find("#gift").textContent = tape ? "" : gifts(news.looks, now.look);
   close.begin(s, tape ? null : now.beaten + 1, !tape && news.looks.length > 0);
   if (tape) return;
-  career = kept.save({ ...now, said: best.said, told: best.told, skills: teach.skills });
+  career = kept.save({ ...now, said: best.said, told: best.told, skills: [...now.skills, ...teach.skills] });
   if (news.looks.length) view?.wear(career.look, true);
   wardrobe(true);
 }
@@ -129,7 +130,7 @@ function wardrobe(shown) {
 coat.onclick = () => {
   if (!close.open) return sheet(true);
   if (choices(career) < 2) return sheet(false);
-  career = kept.save(change(career));
+  career = kept.save(change(kept.latest(s.level)));
   view.wear(career.look);
   wardrobe(true);
 };
@@ -173,22 +174,21 @@ function enqueue(key, x, y) {
 function send(key, e) {
   if (key === "d") {
     const w = canvas.clientWidth, h = canvas.clientHeight;
-    anchor = { x: e.clientX, y: e.clientY, gain: 400 / Math.min(w, h), aspect: w / h };
+    anchor = { x: e.clientX, y: e.clientY, at: onPicture(e.clientX, e.clientY, w, h), gain: 400 / Math.min(w, h), aspect: w / h };
   }
   const bank = onWater(e.clientX - anchor.x, e.clientY - anchor.y, anchor.aspect);
-  enqueue(key, tenth((anchor.x + bank.x) * anchor.gain), tenth((anchor.y + bank.y) * anchor.gain));
+  enqueue(key, tenth(anchor.at.x + bank.x * anchor.gain), tenth(anchor.at.y + bank.y * anchor.gain));
 }
 canvas.onpointerdown = e => {
   if (!active || pointer !== null || e.button !== 0) return;
   // A hand still steering at the last catch must not wipe the result away.
   if (s.over && !tape && seen < .8) return;
-  // A touch passes what has just been won, or closes the sheet.
+  // A touch passes what has just been won. Any other begins the race, also over the open season.
   if (s.over && !tape && close.pass()) return;
-  if (s.over && close.open) return sheet(false);
   if (s.over || tape) reset(s.over ? upcoming : s.seed);
   // The switch on the surrounding page may have changed while we waited.
   else if (!log.length && switched()) reset(s.seed, null, true);
-  sound.ready(); pointer = e.pointerId;
+  sound.ready(); pointer = e.pointerId; press.hidden = true;
   canvas.setPointerCapture(pointer);
   thumb = { x: e.clientX, y: e.clientY };
   send("d", e);
@@ -215,18 +215,27 @@ window.addEventListener("pagehide", e => {
 });
 window.addEventListener("pageshow", () => attention(!document.hidden));
 window.addEventListener("focus", () => { if (active && !muted && log.length) sound.ready(); });
+// Each picture is prepared for itself. One that was lost while it was being
+// prepared must not say that the next one is ready.
+let picture = 0;
+async function show() {
+  const mine = ++picture;
+  await view.prepare(s);
+  if (mine !== picture) return;
+  graphics = true;
+  attention(visible);
+  readyAt = performance.now();
+  view.draw(s, s.tick * STEP);
+  document.body.classList.add("ready");
+}
 canvas.addEventListener("webglcontextlost", e => {
   e.preventDefault();
+  picture++;
   graphics = false;
   document.body.classList.remove("ready");
   attention(visible);
 });
-canvas.addEventListener("webglcontextrestored", async () => {
-  await view.prepare(s);
-  graphics = true;
-  attention(visible);
-  document.body.classList.add("ready");
-});
+canvas.addEventListener("webglcontextrestored", show);
 
 function tick() {
   let finger, pressed = false;
@@ -259,13 +268,8 @@ function tick() {
 function showPress(waiting) {
   const f = s.players[0], turn = teach.stroke(s, waiting);
   let t = turn || teach.hand && firstPress(s);
-  if (!t || t >= 1) {
-    // Under a finger the hand fades. Otherwise its stroke is over.
-    const left = f.hand && !calm && !press.hidden ? press.style.opacity * .78 : 0;
-    press.style.opacity = left;
-    press.hidden = !(left > .05);
-    return;
-  }
+  // Never two hands on the glass.
+  if (!t || t >= 1 || pointer !== null) { press.hidden = true; return; }
   if (calm) t = turn ? .69 : .41;
   const a = view.screen(f), b = view.screen(shoal(s));
   const dx = b.x - a.x, dy = b.y - a.y, far = Math.max(1, Math.hypot(dx, dy));
@@ -350,12 +354,7 @@ globalThis.playing = view && {
 if (!view) {
   document.body.className = "unavailable";
   document.body.textContent = "Second Splash needs WebGL 2 to draw the sea.";
-} else {
-  await view.prepare(s);
-  readyAt = performance.now();
-  view.draw(s, s.tick * STEP);
-  document.body.classList.add("ready");
-}
+} else await show();
 
 // The page, the recorder and a local replay all use the same finger.
 globalThis.secondSplash = view && {

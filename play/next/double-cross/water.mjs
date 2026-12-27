@@ -191,7 +191,7 @@ function board(g, s, effects, clock) {
   }
 }
 
-export function draw(g, s, { clock, spines, tails, effects, hints, started, taught, calm }) {
+export function draw(g, s, { clock, spines, tails, effects, hints, started, taught, practice, calm }) {
   const t = calm ? 0 : clock;
   sky(g, pool, "#041823", "#084458", "#063547", "#041823");
   for (let i = 0; i < 88; i++) {
@@ -226,7 +226,7 @@ export function draw(g, s, { clock, spines, tails, effects, hints, started, taug
       disc(g, n.x, n.y, 3.5, deep); disc(g, n.x, n.y, 2.5, color[i]);
     }
   }
-  board(g, s, effects, clock);
+  if (!practice) board(g, s, effects, clock);
   if (!taught && (!started || !s.score[0] && s.t < 3 && Math.hypot(s.needles[0].x - 166, s.needles[0].y - 456) < 34)) {
     const [x, y] = N.opening;
     const end = x + 92 + Math.sin(t * 5) * 8;

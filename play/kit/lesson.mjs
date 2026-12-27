@@ -64,7 +64,8 @@ const LOOK = `
 .lesson i.yes{font-size:min(44px,11.5vw);color:#fff3a6}
 .lesson [hidden]{display:none}
 .melting{position:fixed;z-index:4;pointer-events:none;transition:opacity .6s linear}
-#how{min-width:44px;font-weight:700}`;
+#how{min-width:44px;font-weight:700}
+#how:not([data-sign]){color:#fff;opacity:1;text-shadow:0 1px 2px #04182c,0 0 6px #04182c}`;
 const make = tag => document.createElement(tag);
 const draw = (tag, facts) => { const it = document.createElementNS(SVG, tag); set(it, facts); return it; };
 const set = (it, facts) => { for (const [k, v] of Object.entries(facts)) it.setAttribute(k, v); };
@@ -108,7 +109,8 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
     return ui = { root, command, yes, shape, burst, sign, hand, pose };
   }
   const row = (what, why, more) => { if (rows.length < 60) rows.push({ game: name, what, ...(why && { why: String(why).slice(0, 60) }), ...more, uses, ms: Math.round(clock() - began) }); };
-  function name_it() { if (button) { button.textContent = on ? "Skip" : "?"; button.setAttribute("aria-label", on ? "Skip to the match" : "Show me the move"); } }
+  // Skip stands over the first match. Afterwards the sign is one of those that the page around shows over the stopped game (./still.mjs).
+  function name_it() { if (!button) return; button.textContent = on ? "Skip" : "?"; button.title = on ? "" : "Show me the move"; button.setAttribute("aria-label", on ? "Skip to the match" : button.title); if (on) button.removeAttribute("data-sign"); else button.setAttribute("data-sign", "more"); }
   function help(now, live = false) { drop(); hand = { from: now, turns: 0, live }; helped = true; row("hand"); }
   // A hand that could be seen fades. One that had not come yet has nothing to fade.
   function leaves() { if (run && run.ms >= run.sign) gone = { at: clock() }; }
@@ -118,7 +120,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
   function first() { drop(); pressed = false; on = waits = true; uses = 0; how = answer = words = null; leaving = later = 0; asked = false; began = acted = told = clock(); fresh = true; begin(); row("begin"); help(began); name_it(); }
   // The last picture lies over the first one of what comes next, and fades.
   function melt() {
-    try { const from = canvas(), box = from.getBoundingClientRect(), copy = make("canvas"); copy.width = from.width; copy.height = from.height; copy.getContext("2d").drawImage(from, 0, 0); copy.className = "melting"; Object.assign(copy.style, { left: box.left + "px", top: box.top + "px", width: box.width + "px", height: box.height + "px" }); document.body.append(copy); requestAnimationFrame(() => requestAnimationFrame(() => { copy.style.opacity = 0; })); setTimeout(() => copy.remove(), 800); } catch { /* Then it is a cut. */ }
+    try { const from = canvas(), box = from.getBoundingClientRect(), copy = make("canvas"); copy.width = from.width; copy.height = from.height; copy.getContext("2d").drawImage(from, 0, 0); copy.className = "melting"; Object.assign(copy.style, { left: box.left + "px", top: box.top + "px", width: box.width + "px", height: box.height + "px" }); document.body.append(copy); requestAnimationFrame(() => requestAnimationFrame(() => { copy.style.opacity = 0; const fade = copy.getAnimations?.()[0]?.finished, gone = () => copy.remove(); if (fade) fade.then(gone, gone); else gone(); })); } catch { /* Then it is a cut. */ }
   }
   function leave(why) {
     row(why); drop(); pressed = false; on = false; words = answer = null; leaving = later = 0; shelf(shelf.stamp()).set(key, 1); name_it();
@@ -129,7 +131,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
   name_it();
 
   return {
-    get on() { return on; }, rows, first,
+    get on() { return on; }, rows, first, at: p => place(p.x, p.y, p.z),
     // Has this phone still to learn the game?
     get wanted() { return !learnt(); },
     // Before the page takes a new finger, for the copy must not get it. No: there is no picture yet, so take none.
@@ -218,7 +220,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
       if (answer) {
         const { v } = answer, [x, y] = place(v.x, v.y, v.z), fade = Math.min(1, (1 - age) * 3), grow = calm ? 1 : 1 + .7 * Math.exp(-age * 16);
         if (answer.big) { g.yes.textContent = v.yes; g.yes.style.opacity = fade; const w = innerWidth, size = Math.min(grow, fit(g.yes, Infinity)), wide = Math.min(w / 2, g.yes.offsetWidth * size / 2 + 6);
-        g.yes.style.transform = `translate(${Math.max(wide, Math.min(w - wide, x)).toFixed(1)}px,${Math.max(80, Math.min(innerHeight - 90, y - 70)).toFixed(1)}px) translate(-50%,-50%) scale(${size.toFixed(3)})`; }
+        g.yes.style.transform = `translate(${Math.max(wide, Math.min(w - wide, x)).toFixed(1)}px,${Math.max(80, Math.min(innerHeight - 104, y - 70)).toFixed(1)}px) translate(-50%,-50%) scale(${size.toFixed(3)})`; }
         set(g.burst, { cx: x, cy: y, r: calm ? 60 : 20 + (answer.big ? 210 : 90) * Math.sqrt(age), "stroke-width": Math.max(.1, (answer.big ? 12 : 6) * (1 - age)), "stroke-opacity": fade });
         const { shape } = v; if (shape) { const points = line(shape.map(p => place(p.x, p.y, p.z))); for (const it of g.shape) set(it, { points, opacity: fade }); }
       }

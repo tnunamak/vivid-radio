@@ -160,6 +160,47 @@ void main(){
   const released = mesh => mesh.layers.mask && mesh.children[0].layers.mask
 
   const centre = new THREE.Vector3(), spin = new THREE.Quaternion(), one = new THREE.Vector3(SIZE, SIZE, SIZE), rest = new THREE.Matrix4(), step4 = new THREE.Matrix4(), inverse = new THREE.Matrix4(), v = new THREE.Vector4(), p3 = new THREE.Vector3()
+  // Stone and petals both start on the unit sphere. The eighth norm of q is
+  // least at four equal magnitudes, so swell cannot exceed r. After any turn,
+  // sqrt(r²-w²)/(EYE-w) is greatest at w=r²/EYE. Leave room for rounding.
+  const r = 1 - BULGE + BULGE * .5 * 4 ** (3 / 8)
+  const radius = SIZE * r / sqrt(EYE * EYE - r * r) + .2, bounds = new THREE.Sphere(centre, radius)
+  // A sphere wastes most of its width beside a flat wall. Pull each side
+  // plane back through fold4. EYE - y.w is positive, so a point can reach
+  // the plane only if dot(v, y) >= d * EYE. Before the turn, y is a sum of
+  // a unit vector and an eighth-norm unit vector, with the weights in swell.
+  // Their greatest dot products are the dual norms 2 and 8/7 respectively.
+  const back = new THREE.Matrix4(), lightLens = new THREE.Frustum(), sight = new THREE.Matrix4()
+  const reaches = (lens, motion) => {
+    if (quality.name !== "phone") return true
+    for (let i = 0; i < 4; i++) { // shared sides even when the portal or the light moves the near plane
+      const plane = lens.planes[i], d = -plane.distanceToPoint(centre) - motion - .2
+      if (d <= 0) continue
+      p3.copy(plane.normal).transformDirection(inverse).multiplyScalar(SIZE)
+      v.set(p3.x, p3.y, p3.z, d).applyMatrix4(back)
+      const dual = (abs(v.x) ** (8/7) + abs(v.y) ** (8/7) + abs(v.z) ** (8/7) + abs(v.w) ** (8/7)) ** (7/8)
+      if (d * EYE > (1 - BULGE) * v.length() + BULGE * .5 * dual) return false
+    }
+    return true
+  }
+  // Only the lens moves with the music. Ask how far the room can sway
+  // only if that could bring it back into the picture.
+  const inView = lens => {
+    bounds.radius = radius
+    if (lens.intersectsSphere(bounds) && reaches(lens, 0)) return true
+    if (!water.pulse) return false
+    const d = centre.distanceTo(water.uniforms.uHeroPos.value)
+    const motion = water.pulse.reach(max(0, d - radius), d + radius)
+    bounds.radius += motion
+    return motion > 0 && lens.intersectsSphere(bounds) && reaches(lens, motion)
+  }
+  const casts = (sees, wide, camera) => {
+    if (!sees(centre, radius)) return false
+    if (!camera || wide || quality.name !== "phone") return true
+    lightLens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    return reaches(lightLens, 0)
+  }
+  for (const mesh of [body, farBody, flowers]) mesh.userData.sift = casts
   // One quarter turn after another, each in a plane that holds the fourth direction. Then the pose is the same building again.
   let part = 0, axis = 0, along = 1
   const plane = (m, i, a) => { m.identity(); const e = m.elements, c = cos(a), s = sin(a); e[i * 5] = c; e[15] = c; e[12 + i] = s; e[i * 4 + 3] = -s; return m }
@@ -167,16 +208,22 @@ void main(){
     object, own, size: SIZE * 1.42,
     place(x, y, z, q) { centre.set(x, y, z); spin.copy(q); base.compose(centre, spin, one); inverse.copy(base).invert() },
     turnBy(d) { part += d; while (part >= 1) { part -= 1; plane(step4, axis, along * PI / 2); rest.premultiply(step4); axis = (axis + 1) % 3 }
-      const s = part * part * (3 - 2 * part); plane(step4, axis, along * mix(part, s, .7) * PI / 2); turn.multiplyMatrices(step4, rest)
+      const s = part * part * (3 - 2 * part); plane(step4, axis, along * mix(part, s, .7) * PI / 2); turn.multiplyMatrices(step4, rest); back.copy(turn).transpose()
       for (let i = 0; i < 8; i++) { const w = turn.elements[(i >> 1) * 4 + 3] * (i & 1 ? -1 : 1); own.uGlow.value[i] = .22 + .78 * ss(.92, -.1, w) } },
-    far(yes, seen = true) {
+    far(yes, seen = true, lens) {
       // The opening releases one wall detail before the other. Until the wanted one may draw, the other stands in.
       if (seen && !released(yes ? farBody : body) && released(yes ? body : farBody)) yes = !yes
-      body.visible = seen && !yes; farBody.visible = seen && yes
-      body.userData.casting = false; farBody.userData.casting = !seen
       // The opening may release the two materials on different pictures. Wait
       // for both their colour and depth passes before showing a room in view.
       const joined = !seen || released(yes ? farBody : body) && released(flowers)
+      // Visibility also decides which shader warms next. Until both passes
+      // join, leave that order alone. Afterwards keep the same wall detail
+      // for the light even when the lens can skip both passes.
+      const visible = !joined || !lens || inView(lens)
+      body.visible = visible && seen && !yes; farBody.visible = visible && seen && yes; flowers.visible = visible
+      body.userData.casting = !visible && seen && !yes
+      farBody.userData.casting = !seen || !visible && yes
+      flowers.userData.casting = !flowers.visible
       shape.setDrawRange(0, joined ? shape.index?.count ?? 0 : 0)
       farShape.setDrawRange(0, joined ? farShape.index?.count ?? 0 : 0)
       petalShape.setDrawRange(0, joined && shape.index ? Infinity : 0)

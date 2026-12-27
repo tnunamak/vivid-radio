@@ -52,6 +52,7 @@ test("an interrupted sea picture gives back every render list and the screen", a
   t.after(() => sea.dispose())
   const {renderer, scene, camera} = sea, gl = renderer.getContext(), {log, drawElements} = gl, viewport = new Vector4()
   const clean = () => {
+    assert.equal(scene.matrixWorldAutoUpdate, true)
     assert.deepEqual(renderer.stacks(), [0, 0, null, null, -1, null])
     assert.equal(renderer.getRenderTarget(), null)
     assert.equal(log.target, null)
@@ -68,6 +69,16 @@ test("an interrupted sea picture gives back every render list and the screen", a
   material.onBeforeCompile = compile
   sea.step(); sea.draw()
   clean()
+  // A portal draws the same world from a second lens in the middle of a picture.
+  const update = scene.updateMatrixWorld
+  let walks = 0
+  scene.updateMatrixWorld = function (...args) { walks++; return update.apply(this, args) }
+  scene.onBeforeRender = () => { scene.onBeforeRender = () => {}; renderer.render(scene, camera) }
+  camera.position.x = -10
+  sea.draw()
+  assert.equal(walks, 1)
+  assert.equal(scene.children[0].matrixWorld.elements[12], camera.position.x, "the sky followed the camera before either lens")
+  scene.updateMatrixWorld = update
   const nested = new Scene(), get = renderer.renderLists.get, list = get(scene, 0)
   nested.onAfterRender = fail
   let pass = 0, at = -1, depth = 0

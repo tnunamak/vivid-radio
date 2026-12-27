@@ -16,6 +16,7 @@ const options = { spendBoth: query.has("both") ? query.get("both") === "1" : N.s
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let s, pointer, queue, log, started, effects, spines, tails, hints, clock, owed, previous, lastTurn;
 let audible = true, bad = 0, kept = null, real = null; // The match that waits while the first one teaches.
+let fresh = false; // Whoever has just learnt the move needs no hint in the picture, which looks as if the game played by itself.
 const none = [], ice = "#a5f6ff", fire = "#ffb27a";
 const look = { clock: 0, spines: null, tails: null, effects: null, hints: null, started: false, calm, near: -1 };
 
@@ -26,7 +27,7 @@ export function picture() { return view(s); }
 const lesson = createLesson({
   name: "doublecross", canvas: () => canvas, calm, wake: "Now beat orange!", ...first, say: s => first.say(kept?.s ?? s),
   place(x, y) { const box = canvas.getBoundingClientRect(); return [box.left + x * box.width / W, box.top + y * box.height / H]; },
-  begin: () => restart(true), done: () => restart(),
+  begin: () => restart(true), done() { restart(); fresh = true; },
   // The hand swims with a copy of the sea.
   demo: {
     begin() { kept = { s, queue, effects, hints, spines, tails, started, clock, lastTurn }; s = structuredClone(s); queue = []; effects = effects.slice(); spines = spines.map(q => q.slice()); tails = tails.slice(); started = true; },
@@ -37,7 +38,7 @@ const lesson = createLesson({
 });
 function restart(teach = false) {
   if (s?.over) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own.
-  s = start(seed, options); real = null;
+  s = start(seed, options); real = null; fresh = false;
   if (teach === true) { real = s; s = first.practice(seed, options); } else lesson.hush();
   pointer = null; queue = []; log = []; started = false;
   effects = []; hints = []; clock = owed = lastTurn = 0;
@@ -176,7 +177,7 @@ function frame(now) {
     sound.play("drop", (e.side ? 2 : 7) + e.sounded++, .15);
   }
   look.clock = clock; look.spines = spines; look.tails = tails;
-  look.effects = effects; look.hints = hints; look.started = started || !!real; look.taught = !!real;
+  look.effects = effects; look.hints = hints; look.started = started || !!real; look.taught = !!real || fresh; look.practice = !!real; // A score that falls back to nothing would look lost.
   if (scene) {
     scene.pace(gap);
     try { scene.draw(s, look, dt); bad = 0; }

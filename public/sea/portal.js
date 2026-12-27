@@ -9,7 +9,11 @@
 //   portal-unicorn.js
 //   portal-frame.js  what the opening has grown in
 //   ink.js           instead of a room: the same sea as a drawing, which runs out of the opening
-//   glass.js         the same sea as cut glass in lead, by the same way in and out; the two share one rarity
+//   glass.js         the same sea as cut glass in lead, by the same way in and out
+//   woven.js         the same sea as cloth, threads over and under, by the same way in and out
+//   paper.js         the same sea cut from paper, sheet on sheet before a lamp, by the same way in and out
+//   The rare worlds are a list below and share one rarity: together they come no oftener than the drawing alone did,
+//   never two at once and never the same twice; the one unseen for longest comes next. A fourth world is one more line.
 //
 // Here: when one opens, how it meets the lead, who has gone through, and the way back.
 //
@@ -22,19 +26,39 @@ import {createToys} from "./portal-toys.js"
 import {createFrame} from "./portal-frame.js"
 import {createPass} from "./portal-pass.js"
 import {createInk, LEAST, PAPERS, STAY} from "./ink.js"
-import {createGlass} from "./glass.js"
+import {createGlass, GLASSES} from "./glass.js"
+import {createWoven, WEAVES} from "./woven.js"
+import {createPaper, PAPERSETS} from "./paper.js"
 
 const CELL = 104, RISE = 95.68, ID = 4e11, mod = (a, n) => ((a % n) + n) % n
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 const hash = (a, b) => { let h = Math.imul(a + 77, 374761393) ^ Math.imul(b + 13, 668265263); h = Math.imul(h ^ h >>> 13, 1103515245); return ((h ^ h >>> 16) >>> 0) / 4294967296 }
 
+// Which rare world comes next: of those that wish to, the one unseen for longest. While some have never been seen, the
+// journal's chance chooses among those alone, so the first turns are not always in list order. Never the same twice falls
+// out of it: the one that came last has been unseen for the shortest time of all.
+export function chooseRare(cands, chance) {
+  const may = cands.filter(c => c.row); if (!may.length) return null
+  const top = Math.max(...may.map(c => c.ago))
+  if (top === Infinity) { const unseen = may.filter(c => c.ago === Infinity); return unseen[Math.min(unseen.length - 1, Math.floor(chance * unseen.length))] }
+  return may.find(c => c.ago === top)
+}
+
 export function create(ctx) {
   const {THREE, water, camera, seed} = ctx, V = THREE.Vector3, object = new THREE.Group(), gate = createGate(THREE)
   const own = {uDark: {value: 0}, uRoomPulse: {value: 0}, uRoomTint: {value: new V(1, 1, 1)}, uGrow: {value: 0}, uDoor: {value: 0}, uKind: {value: 0}, uGateSeed: {value: 0}, uCross: {value: 0}, uPlay: {value: 0}, uWhite: {value: 0}, uWhiteSun: {value: new V(0, 1, 0)}, uRoomDeep: {value: new V(0, 0, -1)}, uRoomBurst: {value: 0}, uRoomFire: {value: .112}}
-  const room = createToys(ctx, gate, own, roomGLSL), frame = createFrame(ctx, gate, own), pass = createPass(ctx, gate, own, object), ink = createInk(ctx, gate), glass = createGlass(ctx, gate); let world = ink /* the rare world that is coming, or is on */; object.add(room.object, frame.object); room.object.visible = frame.object.visible = false
+  const room = createToys(ctx, gate, own, roomGLSL), frame = createFrame(ctx, gate, own), pass = createPass(ctx, gate, own, object), ink = createInk(ctx, gate), glass = createGlass(ctx, gate), woven = createWoven(ctx, gate), paper = createPaper(ctx, gate)
+  // seen = the journal words that say when this world last came.
+  const worlds = [
+    {key: "ink", ctrl: ink, rows: PAPERS, seen: r => r.name},
+    {key: "glass", ctrl: glass, rows: GLASSES, seen: () => "glass"},
+    {key: "woven", ctrl: woven, rows: WEAVES, seen: () => "woven"},
+    {key: "paper", ctrl: paper, rows: PAPERSETS, seen: () => "paper"},
+  ]
+  let world = ink /* the rare world that is coming, or is on */; object.add(room.object, frame.object); room.object.visible = frame.object.visible = false
   let apart = 0, roomKey = 1, asked = false, home = null, grow = 0, since = 40, inside = 0, count = 0, fresh = true, tries = 0, age = 0, wasRelease = 0, released = -99, n = 0, liveliness = .4, leaps = 0, poured = false, due = null, song = null, songAt = 0, weights = {white: 1}
   const outerClear = water.clear, outerPlaces = water.places, outside = (x, y, z) => outerClear ? outerClear(x, y, z) : 60
-  const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, outside, picture: pass.picture, call() { asked = true }}
+  const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, paper, outside, picture: pass.picture, call() { asked = true }}
   // grow() selects the skin and the branches before they come into view.
   // Waiting for every variation here would cost more than the opening itself.
   const when = () => {
@@ -42,17 +66,25 @@ export function create(ctx) {
     return home || info.door || gate.at.distanceTo(water.uniforms.uHeroPos.value) < 60 ? 0 : 4
   }
   const ready = ctx.prepare?.(object, when)
-  let pending = false
+  let pending = false, forecast = null, look = true, changeUntil = -1
   const choices = []
   if (ready) {
-    const choice = (o, used, idle = 22) => { // idle = when it may be prepared though nothing asks for it yet
-      const stands = ctx.prepare(o, () => info.state !== "away" && used() ? when() : idle)
+    const choice = (o, used, rare) => {
+      const stands = ctx.prepare(o, (t, hidden) => {
+        // Even a short spell in the pocket can buy the one the journal wants.
+        // In sight, borrow only the change of song or the lull inside a dive.
+        if (rare && rare === forecast && !info.mood) {
+          if (hidden) return -2
+          if (water.dive?.slow || t < changeUntil) return 0
+        }
+        if (info.state !== "away" && used()) return when()
+        return rare ? Infinity : 22
+      })
       choices.push(() => used() && !stands())
     }
     for (const o of frame.object.children) choice(o, () => o.visible)
     choice(room.unicorn, () => info.play)
-    if (ink.material) choice(ink.material, () => info.ink && world === ink)
-    if (glass.material) choice(glass.material, () => info.ink && world === glass, Infinity) // few visits meet it: only its own frame asks for it
+    for (const w of worlds) if (w.ctrl.material) choice(w.ctrl.material, () => info.ink && world === w.ctrl, w.ctrl)
   }
   const p = new V(), q = new V(), d = new V(), drift = new V(), nudge = new V(), nudgeV = new V(), camWas = new V(0, 0, 9), leadWas = new V(0, 0, 9), turn = new THREE.Quaternion(), dir = new V(0, 0, -1)
   const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
@@ -67,20 +99,18 @@ export function create(ctx) {
     let i = many++; for (; i > 0 && Math.hypot(out[i - 1].x - x, out[i - 1].y - y, out[i - 1].z - z) > far; i--) out[i] = out[i - 1]; out[i] = o; return many
   }
 
-  // One gate for both rare worlds: ink.wish and glass.wish read the same odds and rest ("drawn"), so asking
-  // both and taking one keeps the two together no oftener than the drawing alone was. Never the same twice:
-  // the journal says which kind came last (glass notes "glass"; a paper's name says ink came).
+  // One gate for every rare world: each wish reads the same odds and rest ("drawn"), so asking them all and taking one
+  // keeps them together no oftener than the drawing alone was. The journal says when each kind last came (a paper's name
+  // says the drawing came; glass and woven note their own word), and the longest unseen of them comes next.
   function rareWish(into) {
-    if (ink.on || glass.on) return null
-    const paper = ink.wish(into), pane = glass.wish(into); if (!paper && !pane) return null
-    const a = water.almanac, lastGlass = a.ago("glass") < Math.min(...PAPERS.map(r => a.ago(r.name)))
-    const neither = a.ago("glass") === Infinity && PAPERS.every(r => a.ago(r.name) === Infinity), ctrl = neither ? (a.chance("drawn kind") < .5 && pane ? glass : ink) : lastGlass ? ink : pane ? glass : ink
-    return {row: ctrl === glass ? pane : paper, ctrl}
+    if (worlds.some(w => w.ctrl.on)) return null
+    const a = water.almanac; if (!a) return null
+    return chooseRare(worlds.map(w => ({ctrl: w.ctrl, row: w.ctrl.wish(into), ago: Math.min(...w.rows.map(r => a.ago(w.seen(r))))})), a.chance("drawn kind"))
   }
   // A new opening: its kind, its outline, and the place behind it. keep = the same one again, for the way back.
   function make(key, at, facing, keep, back = false) {
     gate.at.copy(at); gate.face(facing); drift.set(0, 0, 0); fresh = true; count++; age = 0; if (keep) return
-    const drawn = back ? {row: world.paper, ctrl: world} : info.mood ? info.mood === "ink" && !ink.on && !glass.on ? {row: ink.paper, ctrl: ink} : info.mood === "glass" && !glass.on && !ink.on ? {row: glass.paper, ctrl: glass} : null : due; info.ink = drawn ? 1 : 0; due = null; if (drawn && !back) { world = drawn.ctrl; world.choose(drawn.row) }
+    const askedWorld = info.mood && !worlds.some(w => w.ctrl.on) ? worlds.find(w => w.key === info.mood) : null, drawn = back ? {row: world.paper, ctrl: world} : info.mood ? askedWorld ? {row: askedWorld.ctrl.paper, ctrl: askedWorld.ctrl} : null : due; info.ink = drawn ? 1 : 0; due = null; if (drawn && !back) { world = drawn.ctrl; world.choose(drawn.row) }
     const first = water.opening ?? null, kind = info.want ?? (first === null ? Math.floor(hash(key, seed + 1) * 3) : (Math.abs(first) + count) % 3), r = k => hash(key * 7 + k, seed + 5); own.uKind.value = info.kind = kind; own.uGateSeed.value = r(1) * 50
     gate.uniforms.uGateR.value = 7.6 + r(2) * 1.6; gate.uniforms.uRim.value.set(-.10 - .10 * r(3), kind === 2 ? .06 : -.07, .035 + .03 * r(4), r(5) * 6.28)
     const m = water.medium, mood = drawn ? "exact" : info.mood ?? (first !== null && count < 2 ? ["white", "exact", "dark", "play", "white"][Math.abs(first) * 2 % 5] : m.white + m.gold > .34 || liveliness > .62 ? (r(9) < .55 ? "white" : "play") : m.violet > .5 && r(6) < .6 ? "dark" : "exact"), dark = mood === "dark", door = mood === "door", white = mood === "white", play = white || mood === "play" // glad songs play or are white, heavy ones darken, the rest are exact
@@ -151,7 +181,15 @@ export function create(ctx) {
       liveliness += (life - liveliness) * dt * .06; const opening = music.release > .05 && wasRelease <= .05; wasRelease = music.release; if (opening && t - released > 9) { released = t; room.release(t, P) }
 
       // Is it time for a drawing? The journal says so. Then its frame opens ahead on the way that is being swum, never where one would only pass by.
-      const songs = water.almanac?.songs ?? null; if (songs !== song) { song = songs; songAt = t }
+      const songs = water.almanac?.songs ?? null
+      if (songs !== song) {
+        changeUntil = song === null ? -1 : t + .5
+        song = songs; songAt = t; look = true
+      }
+      // Look ahead without choosing a row or marking a visit. A dive can
+      // cancel a waiting gate, so never delay the real wish to catch one.
+      // Look again three times a second: a temple, or a song that ends sooner, can take the visit away.
+      if (ready && (look || n % 20 === 2)) { forecast = rareWish((water.ends ?? Infinity) - songAt)?.ctrl; look = false }
       if (n % 20 === 2) due = info.lead || info.cam || info.mood || asked || info.ink === 1 && info.state !== "away" || busy(t) || water.meet?.k > .02 || water.free > .02 ? null : rareWish(t - songAt)
 
       // When and where
@@ -239,6 +277,7 @@ export function create(ctx) {
       camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
       const live = !pending && info.state !== "away", plan = pass.plan; ball.center.copy(gate.at); ball.radius = gate.R * 1.9 + 11
       const seen = live && grow > .001 && gate.at.distanceTo(camera.position) < 165 && lens.intersectsSphere(ball)
+      if (seen) frame.fit(lens)
       frame.object.visible = seen; plan.on = !info.ink && seen || info.cam === 1 || info.lead === 1; object.visible = plan.on || seen; world.draw(seen && info.ink === 1 && gate.open > .004); plan.look = seen && gate.open > .004
       gate.local(camera.position, q); const by = q.z, wide = gate.R * 1.3, close = live && Math.hypot(q.x, q.y) < wide && Math.abs(by) < 5
       plan.cross = close ? clamp(.5 - by / 4) : info.cam; own.uCross.value = plan.cross
@@ -247,6 +286,6 @@ export function create(ctx) {
       room.object.visible = plan.on && !info.door && !info.ink && (info.cam === 1 || seen && by > 0 && gate.open > .004)
       if (room.object.visible) { room.lay(camera, lens, ball, !info.cam, t, own.uRoomPulse.value) }
     },
-    dispose() { ink.dispose(); glass.dispose(); pass.dispose(); room.dispose(); frame.dispose(); water.clear = outerClear; water.places = outerPlaces },
+    dispose() { for (const w of worlds) w.ctrl.dispose(); pass.dispose(); room.dispose(); frame.dispose(); water.clear = outerClear; water.places = outerPlaces },
   }
 }

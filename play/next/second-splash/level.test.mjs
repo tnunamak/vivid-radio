@@ -16,9 +16,10 @@ async function firstRace(name, options) {
     for (let i = 0; i < most && !what(); i++) page.frame();
     assert.ok(what(), String(what));
   };
-  function pull() {
+  // The other way about, it is a slingshot.
+  function pull(way = 1) {
     const { s } = page.playing, f = s.players[0], g = shoal(s);
-    const far = Math.hypot(g.x - f.x, g.y - f.y) / 90;
+    const far = way * Math.hypot(g.x - f.x, g.y - f.y) / 90;
     let pointerId;
     canvas.setPointerCapture = id => { pointerId = id; };
     page.down(200);
@@ -36,13 +37,14 @@ test("the hand shows the stroke, leaves with the finger, and comes back only whe
   assert.equal(race().tick, 0, "before anybody has touched the sea");
   // A finger that rests sends the fish. It ate, so the hand has done its work.
   pull();
+  assert.equal(press.hidden, true, "gone at the touch, before the next picture");
   unseen(5);
   until(() => race().score[0] === 1);
   page.up(200);
   unseen(120);
-  // Three seconds without a finger, and it is back.
+  // Three seconds without a stroke, and it is back.
   until(() => !press.hidden, 400);
-  // A stroke that points away from the gold brings it back at once.
+  // A stroke that misses the gold is a try. The hand waits as long after it.
   const wrong = await firstRace("wrong"), gold = shoal(wrong.page.playing.s);
   let pointerId;
   document.querySelector("canvas").setPointerCapture = id => { pointerId = id; };
@@ -51,8 +53,26 @@ test("the hand shows the stroke, leaves with the finger, and comes back only whe
   wrong.until(() => wrong.page.playing.s.players[0].launches === 1);
   assert.equal(wrong.press.hidden, true);
   wrong.page.up(200);
-  wrong.until(() => !wrong.press.hidden, 200);
+  for (let i = 0; i < 120; i++) { wrong.page.frame(); assert.equal(wrong.press.hidden, true); }
+  wrong.until(() => !wrong.press.hidden, 400);
   assert.equal(wrong.page.playing.s.score[0], 0);
+});
+
+test("a player who pulls back like a slingshot never sees the hand, and is told when to let go", async () => {
+  const { page, press, until, pull } = await firstRace("band"), say = document.querySelector("#say"), words = new Set();
+  const race = () => page.playing.s, fish = () => race().players[0];
+  until(() => !press.hidden, 90);
+  for (let n = 0; n < 2; n++) {
+    until(() => fish().wet, 400);
+    pull(-1);
+    for (let i = 0; i < 20 && fish().wet; i++) { page.frame(); assert.equal(press.hidden, true); if (!say.hidden) words.add(say.textContent); }
+    if (!n) assert.ok(fish().hand.way.back, "a slingshot");
+    page.up(200);
+    until(() => !fish().wet, 9);
+    for (let i = 0; i < (n ? 700 : 60) && !race().over; i++) { page.frame(); assert.equal(press.hidden, true); }
+  }
+  assert.ok(words.has("Let go!"), [...words].join());
+  assert.ok(!words.has("Pull to gold"));
 });
 
 test("the hand comes back in the next first race for somebody who never got that far", async () => {

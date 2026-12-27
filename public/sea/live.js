@@ -98,7 +98,10 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
   const countRender = (bucket, value) => {
     if (Number.isSafeInteger(value) && value >= 0) { bucket[0]++; bucket[1] += value; bucket[2] = Math.max(bucket[2], value) }
   }
-  const renderSummary = bucket => [bucket[0], Math.round(bucket[1] / bucket[0] * 10) / 10, bucket[2]]
+  const main = [0, 0, 0], shadows = [0, 0, 0], page = []
+  // Nearest rank: always a time that a picture really took. Of 4 and 20 ms the middle one is 4.
+  const percentile = p => Math.round(page[Math.ceil(page.length * p) - 1] * 10) / 10
+  const renderSummary = bucket => bucket[0] ? [bucket[0], Math.round(bucket[1] / bucket[0] * 10) / 10, bucket[2]] : undefined
   const cut = () => {
     if (sizes.size) {
       const rows = [], queued = []
@@ -107,9 +110,15 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
         if (s.pairs) queued.push([pixels, s.pairs, Math.round(s.ms * 10) / 10])
       }
       const averages = Object.fromEntries(Object.entries(sums).filter(([k]) => samples[k]).map(([k, x]) => [k, Math.round(x / samples[k] * 10) / 10]))
-      say("pace", {pictures: count, worst: Math.round(worst), pixels: rows.length === 1 ? rows[0][0] : undefined, ...averages, intervals: intervals.slice(), stepCounts: steps.slice(), sizes: rows, queued, ...(calls[0] ? {drawCalls: renderSummary(calls)} : {}), ...(triangles[0] ? {triangles: renderSummary(triangles)} : {}), ...(places.some(x => x) ? {places: places.slice()} : {})})
+      // Pair the time for all steps since the last picture with its submission.
+      // Waiting for a refresh or a fence belongs to neither. Sort once per window.
+      page.sort((a, b) => a - b)
+      say("pace", {pictures: count, worst: Math.round(worst), pixels: rows.length === 1 ? rows[0][0] : undefined, ...averages,
+        intervals: intervals.slice(), stepCounts: steps.slice(), sizes: rows, queued, pageMs: page.length ? [percentile(.5), percentile(.95)] : undefined,
+        drawCalls: renderSummary(calls), triangles: renderSummary(triangles), mainTriangles: renderSummary(main), shadowTriangles: renderSummary(shadows),
+        places: places.some(x => x) ? places.slice() : undefined})
     }
-    sizes.clear()
+    sizes.clear(); page.length = 0; main.fill(0); shadows.fill(0)
     for (const k in sums) sums[k] = samples[k] = 0
     intervals.fill(0); steps.fill(0); calls.fill(0); triangles.fill(0); places.fill(0); count = worst = 0; since = clock()
   }
@@ -142,12 +151,15 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
       if (spacing !== null) { s.pairs++; s.ms += spacing }
     },
     /** @param {{every: number, steps: number, moving: number, drawing: number, card: number|null}} ms how long the parts took */
-    picture(ms, pixels, ticks = 0, drawCalls, drawnTriangles, place) {
+    picture(ms, pixels, ticks = 0, drawCalls, drawnTriangles, place, frame) {
       if (quiet) return
       const now = clock(); gap(ms, now)
       if (ticks > 1 && size) atSize(size).skipped += ticks - 1
       atSize(pixels).pictures++
       countRender(calls, drawCalls); countRender(triangles, drawnTriangles)
+      countRender(main, frame?.mainTriangles); countRender(shadows, frame?.shadowTriangles)
+      const elapsed = ms.moving + ms.drawing
+      if (Number.isFinite(elapsed)) page.push(elapsed)
       if (Number.isInteger(place) && place >= 0 && place < places.length) places[place]++
       count++; worst = Math.max(worst, ms.every); size = pixels
       for (const k in ms) if (Number.isFinite(ms[k])) { sums[k] = (sums[k] ?? 0) + ms[k]; samples[k] = (samples[k] ?? 0) + 1 }
@@ -160,7 +172,7 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
       // A browser refuses to finish more than 64 KiB for a page that goes away. After a long welcome the oldest part leaves first, the rest with the next call.
       let many = 0, bytes = 200; while (many < events.length && (bytes += new TextEncoder().encode(JSON.stringify(events[many])).length + 1) <= 48000) many++
       const text = JSON.stringify({v: 1, visit, phone: visit, n: n++, events: events.splice(0, Math.max(1, many))}); try { post(text) } catch { /* the picture matters more */ } },
-    stop() { quiet = true; events = []; try { store?.setItem(key, "1") } catch { /* for this visit then */ } },
+    stop() { quiet = true; events = []; page.length = 0; try { store?.setItem(key, "1") } catch { /* for this visit then */ } },
   }
 }
 
@@ -257,7 +269,8 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   }
   for (const event of ["playing", "emptied", "loadedmetadata"]) audio.addEventListener(event, follow)
 
-  const light = $("seaDawn") // what the sea comes out of. It stands since the page began (index.html)
+  let light = $("seaDawn") // what the sea comes out of. It stands since the page began (index.html)
+  const clearLight = () => { light?.remove(); light = null }
   // Said where nothing else stands, and for as long as it is true: a slow phone needs longer than a passing notice lasts.
   const notice = document.createElement("div"); notice.setAttribute("role", "status"); notice.textContent = "Opening the new sea…"
   notice.style.cssText = "position:fixed;left:0;right:0;top:31%;z-index:3;text-align:center;pointer-events:none;color:var(--sand);font:550 15px/1.4 var(--font);transition:opacity .8s;opacity:0;text-shadow:0 0 3px rgba(0,0,0,.9),0 1px 14px rgba(0,0,0,.9),0 0 34px rgba(0,0,0,.7)"
@@ -371,7 +384,9 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       report.canvas(made.renderer.getContext().getContextAttributes()?.preserveDrawingBuffer); doors?.built(made, next)
       world = made; kept = true; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); building = false; clock.reset(); remember(); opened(); wake()
       const gl = made.renderer.getContext()
-      report.say("lead", {chip: String(chipOf(gl)).slice(0, 120), parallel: !!gl.getExtension("KHR_parallel_shader_compile")})
+      const since = !last && light?.dataset?.since
+      report.say("lead", {chip: String(chipOf(gl)).slice(0, 120), parallel: !!gl.getExtension("KHR_parallel_shader_compile"),
+        ...(since && {dawnMs: Math.round(performance.now() - since)})})
     }
     // The first time, the lead swims as soon as it can, and the world grows round it. Later there is a whole picture to keep until the next.
     arriving = !last
@@ -385,7 +400,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   }
   function stop(recover = true) { // the usual world takes over
     if (lost) return
-    lensRow.hidden = false; window.jamFilmReady = false; light?.remove()
+    lensRow.hidden = false; window.jamFilmReady = false; clearLight()
     clearTimeout(timer); id = ""
     for (const event of ["playing", "emptied", "loadedmetadata"]) audio.removeEventListener(event, follow)
     lost = true; arriving = false; building = false; clearPictures(); hint?.remove(); ring?.remove(); back.remove(); ways.innerHTML = oldWays; delete window.__sea; doors?.dispose(); doors = null; cancelAnimationFrame(frameId); if (canvas) showCanvas(old); world?.dispose(); world = null; if (recover) fallback()
@@ -499,7 +514,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       doors?.picture(world, canvas); const mark = gl.fenceSync(37143, 0); gl.flush(); const drawn = performance.now()
       const pixels = canvas.width * canvas.height
       settled(gl); if (lost) { if (mark) gl.deleteSync(mark); return } if (!pictures.add(mark, drawn, pixels)) { if (mark) gl.deleteSync(mark); stop(); return } ask(gl)
-      report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, pixels, ticks, drawCalls, drawnTriangles, drawnPlace)
+      report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, pixels, ticks, drawCalls, drawnTriangles, drawnPlace, world.frame)
       moving = walked = 0; ticks = 0; pictured = true
       // A new scene can start links long after the scenery reported ready.
       // The gap after the last such picture still belongs to it.
@@ -522,7 +537,11 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   try { await new Promise((ok, no) => { opened = ok; build().catch(error => world ? stop() : no(error)) }) }
   catch (error) { stop(false); throw error }
   finally { clearTimeout(soon); notice.style.opacity = "0"; setTimeout(() => notice.remove(), 900) }
-  if (light) { light.style.opacity = "0"; setTimeout(() => light.remove(), 1500) }
+  if (light) {
+    light.addEventListener("transitionend", clearLight, {once: true})
+    light.style.opacity = "0"
+    setTimeout(clearLight, 750) // a hidden page may never start the dissolve
+  }
   if (games) doors = games.createDoors({reduced, wake, setImmersive, visible: () => $("tune")?.style.display === "none"})
   window.jamFilmReady = true; tell(); wake()
   window.__sea = {useOriginal: () => stop(), get arriving() { return arriving }, get frame() { return world?.frame }, get cues() { return world?.water.cues }, get pictureMs() { return world?.pace.mean ?? 0 }, get memory() { return world && {...world.renderer.info.memory, programs: world.renderer.info.programs.length} }, get heard() { return {id, rows: rows?.length ?? 0, full} }, get size() { return [canvas.width, canvas.height, weak, scale] }}

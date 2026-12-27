@@ -17,10 +17,10 @@ let s, level, house, log, news, mine, looks, wakes, blots, bubbles, ghosts, scal
 const did = { throw: 0, brake: 0, guard: 0 };
 
 // The kit's sound on a clock of our own, so the hiss of a sliding fish can share it.
-let ac = null, kit = null, hiss = null;
+let ac = null, kit = null, hiss = null, quiet = ask.has("quiet");
 const juice = createJuice({ play: (...a) => kit?.play(...a) }, { calm: ask.has("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches });
 function wake() {
-  if (ask.has("quiet")) return; if (ac) { if (ac.state !== "running") ac.resume().catch(() => {}); return; }
+  if (quiet) return; if (ac) { if (ac.state !== "running") ac.resume().catch(() => {}); return; }
   try {
     ac = new (globalThis.AudioContext || globalThis.webkitAudioContext)({ latencyHint: "interactive" }); ac.resume?.().catch(() => {}); kit = createSound({ context: ac }); kit.from({ material: "skin" });
     const b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), d = b.getChannelData(0), r = noise(5); for (let i = 0; i < d.length; i++) d[i] = r();
@@ -50,6 +50,7 @@ canvas.addEventListener("pointermove", e => { if (e.pointerId === mine) send("mo
 canvas.addEventListener("pointerup", e => { if (e.pointerId === mine) { mine = null; send("up", e); } });
 canvas.addEventListener("pointercancel", e => { if (e.pointerId === mine) { mine = null; send("cancel", e); } });
 document.querySelector("button").onclick = () => { wake(); restart(); };
+document.querySelector("#sound").onclick = () => { quiet = !quiet; if (quiet) ac?.suspend().catch(() => {}); else wake(); };
 addEventListener("keydown", e => { if (e.key === "r") restart(); });
 let pool = null;
 function size() { dpr = Math.min(2.5, devicePixelRatio || 1); scale = Math.min(innerWidth / W, innerHeight / H); left = (innerWidth - W * scale) / 2; top = (innerHeight - H * scale) / 2; canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr; pool = null; }
@@ -240,4 +241,4 @@ size(); restart(); requestAnimationFrame(now => { before = now; frame(now); });
 // For whoever looks at the page from outside: the match as it stands, and its log.
 globalThis.puff = { get s() { return s; }, get log() { return { seed: s.seed, log, ticks: s.tick }; } };
 // For the page around this one, which records the match: ../desk.mjs.
-globalThis.playing = { get s() { return s; }, get log() { return log; }, get level() { return level; }, sound: { ready: wake, heard: () => ac ? [ac.state, ac.currentTime] : ["none", 0] }, muted: false };
+globalThis.playing = { get s() { return s; }, get log() { return log; }, get level() { return level; }, sound: { ready: wake, heard: () => ac ? [ac.state, ac.currentTime] : ["none", 0] }, get muted() { return quiet; } };

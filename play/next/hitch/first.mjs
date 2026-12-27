@@ -6,17 +6,22 @@ import { show } from "./show.mjs";
 
 export const practice = seed => start(seed);
 export const you = s => s.phase === "hunt" ? s.sun : null;
-export const say = s => opening(s)?.lift && s.sun.down ? "Let go now!" : s.knot ? "Pull it tight!" : "Swim through it!";
+// Once the light was let go the serpent follows it and ties itself, so there is nothing to say. The words are
+// back when it does not come.
+const FOLLOWS = 1.6;
+export const say = s => s.sun.down ? opening(s)?.lift ? "Let go now!" : "Pull the light through!" : s.knot || s.sun.fx && s.sun.age < FOLLOWS ? "" : "Pull the light through!";
 
 // The hand makes the first stroke of the demonstration that runs in the picture, then waits, lifted,
-// for the knot. After a touch there is no demonstration.
-export function path(seed) {
+// for the knot. After a touch there is no demonstration. at is the place of the light on the glass, where the
+// finger goes down: the rules only ask how far it moves.
+export function path(seed, at) {
   const { s, next } = show(seed), way = []; let ticks = 0, lift = null;
   while (!next()) {
     ticks++; const { down, fx: x, fy: y } = s.sun;
     if (!lift && down) { if (!way.length) way.push({ x, y, down, ms: 0 }); else if (ticks % 6 === 0) way.push({ x, y, down, even: true, ms: 50 }); }
     else if (!lift && way.length) lift = ticks;
   }
+  const dx = at.x - way[0].x, dy = at.y - way[0].y; for (const p of way) { p.x += dx; p.y += dy; }
   const { x, y } = way.at(-1); way.push({ x, y: y - 26, down: false, ms: 200 }, { x, y: y - 26, down: false, ms: (ticks - lift) / .12 }); return way;
 }
 

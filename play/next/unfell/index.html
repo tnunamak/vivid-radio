@@ -12,6 +12,7 @@
 <link rel="modulepreload" href="./sound.mjs">
 <link rel="modulepreload" href="./bells.mjs">
 <title>Unfell</title>
+<script src="../../kit/still.mjs"></script>
 <style>
 html,body { margin:0; height:100%; overflow:hidden; background:#02080c; color:#fff9e7; overscroll-behavior:none; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent }
 :root { --safe:max(24px,env(safe-area-inset-bottom)) }
@@ -51,11 +52,11 @@ output { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(var(-
 <canvas aria-label="Unfell. Drag the star's trail to land it on your shore. Each stroke stays. Win three falls."></canvas>
 <svg id="dawn" viewBox="0 0 400 760" preserveAspectRatio="none" aria-hidden="true"><path id="first-beam"/><circle id="first-star" cx="200" cy="0" r="6"/></svg>
 <nav aria-label="Match">
-<button id="mute" type="button" aria-label="Mute" aria-pressed="false" title="Mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="on" d="M16 9q2.5 3 0 6M19 6q5 6 0 12"/><path class="off" d="m16 10 5 5m-5 0 5-5"/></svg></button>
-<button id="restart" type="button" aria-label="Restart" title="Restart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8.5 8.5 0 1 1 2.1 6M4 4v7h7"/></svg></button>
+<button id="mute" data-sign="sound" type="button" aria-label="Mute" aria-pressed="false" title="Mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="on" d="M16 9q2.5 3 0 6M19 6q5 6 0 12"/><path class="off" d="m16 10 5 5m-5 0 5-5"/></svg></button>
+<button id="restart" data-sign="again" type="button" aria-label="Restart" title="Restart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8.5 8.5 0 1 1 2.1 6M4 4v7h7"/></svg></button>
 <button id="how" type="button">?</button>
-<button id="pair" type="button" aria-label="Two players on this phone" aria-pressed="false" title="Two players"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 19a5.5 5.5 0 0 1 11 0M9.6 8a3.1 3.1 0 1 1-6.2 0 3.1 3.1 0 1 1 6.2 0"/><path d="M14 14.6a5.5 5.5 0 0 1 9 4.4M20.6 8a3.1 3.1 0 1 1-6.2 0 3.1 3.1 0 1 1 6.2 0"/></svg></button>
-<button id="send" type="button" aria-label="Share this fall with another player" title="Share this fall"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2M7 7l5-5 5 5M7 11H4v10h16V11h-3"/></svg></button>
+<button id="pair" data-sign="more" type="button" aria-label="Two players on this phone" aria-pressed="false" title="Two players"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 19a5.5 5.5 0 0 1 11 0M9.6 8a3.1 3.1 0 1 1-6.2 0 3.1 3.1 0 1 1 6.2 0"/><path d="M14 14.6a5.5 5.5 0 0 1 9 4.4M20.6 8a3.1 3.1 0 1 1-6.2 0 3.1 3.1 0 1 1 6.2 0"/></svg></button>
+<button id="send" data-sign="more" type="button" aria-label="Share this fall with another player" title="Share this fall"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2M7 7l5-5 5 5M7 11H4v10h16V11h-3"/></svg></button>
 </nav>
 <output id="notice" aria-live="polite"></output>
 <output id="result" aria-live="polite" hidden><strong></strong><span></span><small>Touch to play again</small></output>

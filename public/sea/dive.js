@@ -45,7 +45,9 @@ export function create(ctx) {
   const inside = createInside(ctx, END), lens = createLens(ctx), object = new THREE.Group(); ctx.aside?.(ctx.late, inside.target, ctx.prepare ? [lens.pass, ...inside.passes] : [...inside.passes, lens.pass]); ctx.late?.push([inside.scene, inside.eye, inside.target])
   // Strong's refracting bell samples the ordinary picture well beyond the phone contact margin.
   const depth = ctx.quality.name === "phone" ? createDiveDepth(ctx, object) : null
-  const dive = water.dive = {k: 0, active: false, covered: false, stage: null, x: 0, y: 0, z: 0, age: 0, count: 0, get next() { return chosen?.[0]?.t ?? null }}
+  const dive = water.dive = {k: 0, active: false, covered: false, stage: null, x: 0, y: 0, z: 0, age: 0, count: 0, get next() { return chosen?.[0]?.t ?? null },
+    // The ordinary sea is hidden and the fall hangs at the next skin.
+    get slow() { return dive.covered && speed < .6 * TOP * tempo }}
   water.leap = {count: 0, x: 0, y: 0, z: 0}
   const leadAt = V(), speck = V(), hold = V(), axis = V(), dir = V(), from = V(), pos = V(), tmp = V(), side = V(), lead_ = V(), up = new THREE.Vector3(0, 1, 0), look = Q(), turn = Q(), set = Q(), turned = Q(), m4 = new THREE.Matrix4()
   let Z = -9, speed = 0, last = -99, promised = 0, was = 0, now = 0, wantPull = 24, pull = 24, colour = null, colourAge = 99, landed = 0, chosen = null, cues = null, songAt = 0, tempo = 1, words = null, given = false

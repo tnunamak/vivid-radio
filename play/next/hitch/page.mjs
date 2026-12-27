@@ -22,7 +22,7 @@ let maker, model, following, waves, example, introduced=false, real=null; // The
 const none=[];
 const lesson=createLesson({
   name:"hitch", canvas:()=>canvas, calm:matchMedia("(prefers-reduced-motion: reduce)").matches, wake:"Beat the serpent!", say:first.say, judge:first.judge, you:first.you,
-  path:()=>log.length ? null : first.path(s.seed),
+  path() { if(log.length)return null; const [x,y]=lesson.at(s.sun); return first.path(s.seed,{x:x/scale,y:y/scale}); },
   // The hand hunts in the hunt of show.mjs, which makes the same stroke.
   demo:{ begin() { exhibit(); example.m.lesson=false; example.m.taught=true; }, step() { if(!example.done)example.done=example.next(); move(example.m,example.s,STEP); }, end() { example=null; } },
   place(x,y,z=0) { const v=example?.m ?? m, u=v.width/v.size/(1-z*.052), dx=(x-v.x)*u, dy=(y-v.y)*u, c=Math.cos(v.tilt), r=Math.sin(v.tilt); return [v.width/2+c*dx-r*dy, v.height/2+r*dx+c*dy]; },
@@ -63,7 +63,7 @@ function signs() {
   const key=s.score.join()+s.phase+words;
   if(shown===key)return;
   shown=key;
-  score.classList.toggle("live",s.score[0]+s.score[1]>0);
+  score.classList.toggle("live",!real&&s.score[0]+s.score[1]>0); // The first match teaches and counts nothing.
   score.setAttribute("aria-label",s.score[0]+" knots, "+s.score[1]+" catches");
   for(const [i,team] of [...score.children].entries()) {
     for(const [j,pearl] of [...team.children].entries()) pearl.classList.toggle("lit",j<s.score[i]);
@@ -144,7 +144,8 @@ function frame(now) {
     return;
   }
   if(replaying)return;
-  const ms=previous ? now-previous : 1000*STEP;
+  // A stopped game that is only drawn again, on a phone that was turned, takes no step.
+  const ms=previous ? now-previous : globalThis.still?.stopped ? 0 : 1000*STEP;
   const dt=clamp(ms/1000,0,.1);
   previous=now;
   if(log.length)elapsed+=dt;

@@ -1,33 +1,40 @@
 // What somebody has won over many matches, in small pieces. A game takes the ones it has a use for: one
 // that only keeps a best result needs saved() and nothing else. The pieces do not know of each other. Apart from
 // saved() they are plain functions of plain data, so a game puts them together as it likes.
-import { shelfHere } from "./shelf.mjs";
+import { holder, shelfHere } from "./shelf.mjs";
 
 export const whole = (v, a, b, other) => Number.isInteger(v) && v >= a && v <= b ? v : other;
 
 // One thing a game remembers between visits. It lies on the phone's shelf (shelf.mjs), so what is won in private
 // is only seen in private. read(it, ...more) turns whatever lies there into something the game can use:
 // nothing, a damaged one or one of an older version, which says so in it.v. name: null keeps nothing.
-export function saved(name, version, read) {
-  const shelf = name === null ? null : shelfHere(), key = "progress:" + name; let stamp, held, heldAt, later = false;
-  return {
+// both(mine, theirs) puts two of them together so that nothing won is lost: what the phone did not take
+// and what another page of the game has written since, or in private the private one and the open one.
+// Without it mine counts.
+export function saved(name, version, read, both = mine => mine) {
+  const shelf = name === null ? null : shelfHere(), key = "progress:" + name, hold = holder(shelf, key); let stamp, later = false;
+  const it = {
     // Called for each match, since recording may have been switched after the last one.
-    load(...more) {
-      stamp = shelf?.stamp(); const kept = shelf?.(stamp).get(key); later = kept?.v > version;
-      // A phone that keeps nothing still has it until the page is closed.
-      return read(held && heldAt === stamp && (!kept || later) ? held : kept && typeof kept === "object" ? kept : {}, ...more);
+    load(...more) { stamp = shelf?.stamp(); return it.latest(...more); },
+    // What there is now, for the match that was loaded. Another page may have won something meanwhile, so a
+    // game asks again right before it adds to it and saves.
+    latest(...more) {
+      const mine = hold.get(stamp), at = shelf?.(stamp), kept = (at?.all?.(key) ?? [at?.get(key)]).filter(q => q && typeof q === "object"); later = kept[0]?.v > version;
+      const all = [...(mine ? [mine] : []), ...(mine && later ? [] : kept)].map(q => read(q, ...more));
+      const now = all.length ? all.reduce((a, b) => both(a, b)) : read({}, ...more); if (mine && !later) it.save(now); return now;
     },
     // What a later version has written is read as far as it goes, and never written over.
-    save(it) { held = { ...it, v: version }; heldAt = stamp; if (!later) shelf?.(stamp).set(key, held); return it; },
+    save(now) { hold.set(stamp, { ...now, v: version }, !later); return now; },
   };
+  return it;
 }
 
 // Wishes about how somebody plays: [{ id, name, from, done(match) }]. from is the lowest level it can happen
-// on. A few are open at a time, those of this level first, and only an open one can be won.
+// on, and nobody wins it below that. A few are open at a time, those of this level first, and only an open one can be won.
 export const feats = (all, few = 3) => ({
   read: ids => all.map(f => f.id).filter(id => Array.isArray(ids) && ids.includes(id)),
   open(won, level) { const left = all.filter(f => !won.includes(f.id)); return [...left.filter(f => f.from <= level), ...left.filter(f => f.from > level)].slice(0, few); },
-  won(won, level, match) { return this.open(won, level).filter(f => f.done(match)).map(f => f.id); },
+  won(won, level, match) { return this.open(won, level).filter(f => f.from <= level && f.done(match)).map(f => f.id); },
 });
 
 // Rivals beaten one after the other, count of them to a season. A win takes the next one, if they were in the match.

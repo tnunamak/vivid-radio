@@ -1,0 +1,148 @@
+{
+ "kit": 1,
+ "id": "snowflake-quilt",
+ "name": "A snowflake knitted open",
+ "about": "A thick six-armed snow crystal is folded into a knot of icy wool and stretches its broad branches into a star with every swelling phrase.",
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 5.3,
+ "colours": [
+  [
+   "#4f97c1",
+   "#88c9e6",
+   "#f2f6ff"
+  ],
+  [
+   "#7a8dbf",
+   "#c7b5e9",
+   "#f8ffff"
+  ],
+  [
+   "#5ba9b8",
+   "#b5dfcb",
+   "#fff7d8"
+  ]
+ ],
+ "body": {
+  "seconds": 4.5,
+  "parts": [
+   {
+    "name": "snow-centre",
+    "grid": [
+     20,
+     12
+    ],
+    "thin": 0.3,
+    "lines": [
+     "a=u*tau",
+     "b=v*pi",
+     "r=(.14-.025*loud)*(1+.09*cos(a*6))",
+     "x=r*sin(b)*cos(a)",
+     "y=r*sin(b)*sin(a)",
+     "z=.12*cos(b)"
+    ],
+    "skin": [
+     "stitch=line(u*10+.14*sin(v*8),.055)",
+     "body=.75",
+     "hot=.16*v",
+     "gem=.11*stitch",
+     "glow=.06*stitch",
+     "spark=.05*stitch",
+     "shine=.2"
+    ]
+   },
+   {
+    "name": "broad-ice-arms",
+    "grid": [
+     10,
+     20
+    ],
+    "thin": 0.45,
+    "lines": [
+     "a=k*tau/6",
+     "reach=.19+.35*loud",
+     "turn=(1-loud)*.85*v+.24*sin(w)*v",
+     "d=.12+v*reach",
+     "x=d*cos(a+turn)",
+     "y=d*sin(a+turn)",
+     "z=.31*(1-loud)*sin(v*pi*.75)+.08*sin(w+a)*v",
+     "r=mix(.072,.093,hump(v,.6))*(1-.68*v)",
+     "flat=.05"
+    ],
+    "skin": [
+     "stitch=line(v*8+.13*sin(u*tau*3),.06)",
+     "rim=smooth(.87,.98,v)",
+     "body=.80-.32*v",
+     "hot=.18*v",
+     "gem=.25*rim+.08*stitch",
+     "glow=.22*rim",
+     "spark=.05*stitch",
+     "shine=.16"
+    ],
+    "copies": 6,
+    "as": "tube"
+   },
+   {
+    "name": "snowflake-branches",
+    "grid": [
+     8,
+     14
+    ],
+    "thin": 0.5,
+    "lines": [
+     "arm=floor(k/2)",
+     "s=2*mod(k,2)-1",
+     "a=arm*tau/6+(1-loud)*.85*.64+.24*sin(w)*.64",
+     "d=.12+.64*(.19+.35*loud)",
+     "turn=a+s*(.67+.32*loud)",
+     "reach=.105+.13*loud",
+     "x=d*cos(a)+v*reach*cos(turn+.26*sin(w)*v)",
+     "y=d*sin(a)+v*reach*sin(turn+.26*sin(w)*v)",
+     "z=.31*(1-loud)*sin(.64*pi*.75)+.08*sin(w+arm*tau/6)*.64+.10*(1-loud)*v",
+     "r=.066*(1-.75*v)",
+     "flat=.10"
+    ],
+    "skin": [
+     "stitch=line(v*5+.10*sin(u*tau*2),.06)",
+     "tip=smooth(.83,.97,v)",
+     "body=.73-.20*v",
+     "hot=.22*v",
+     "gem=.36*tip+.08*stitch",
+     "glow=.27*tip",
+     "spark=.05*stitch"
+    ],
+    "copies": 12,
+    "as": "tube"
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "breath",
+   1
+  ],
+  "glow": [
+   "breath",
+   0.4
+  ],
+  "beat": 0.25,
+  "hurry": [
+   "loud",
+   0.45
+  ]
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 35
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}

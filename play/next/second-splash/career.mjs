@@ -94,11 +94,18 @@ export function read(it, level = 1) {
     told: Object.fromEntries(Object.entries(it?.told ?? {}).filter(([, n]) => Number.isInteger(n) && n > 0)),
     skills: ["own", "knock"].filter(k => Array.isArray(it?.skills) && it.skills.includes(k)) };
 }
-export const careers = name => saved(name, 1, read);
+// Two careers of one phone. The one that has come further counts, and every
+// feat and skill of both is there.
+export function both(mine, theirs) {
+  const ahead = theirs.season > mine.season || theirs.season === mine.season && theirs.beaten > mine.beaten ? theirs : mine;
+  return read({ ...mine, season: ahead.season, beaten: ahead.beaten, feats: [...mine.feats, ...theirs.feats], skills: [...mine.skills, ...theirs.skills] });
+}
+export const careers = name => saved(name, 1, read, both);
 export const open = (c, level) => wish.open(c.feats, level);
 // The one worth showing after a race: just won, or else the closest.
-export function closest(all, r, won = []) {
-  if (!all.length) return null;
+export function closest(open, r, won = []) {
+  if (!open.length) return null;
+  const here = open.filter(f => f.from <= r.level), all = here.length ? here : open;
   const near = f => { const [have, need] = f.at(r); return Math.min(.99, have / need); };
   const it = all.find(f => won.includes(f.id)) ?? all.reduce((a, b) => near(b) > near(a) ? b : a), [have, need] = it.at(r);
   return { ...it, won: won.includes(it.id), have: won.includes(it.id) ? need : Math.min(need - 1, Math.floor(have)), need };

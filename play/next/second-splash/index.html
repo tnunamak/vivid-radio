@@ -22,6 +22,7 @@
 <link rel="icon" href="../../art/splashtouch.png">
 <link rel="apple-touch-icon" href="../../art/splashtouch.png">
 <title>Second Splash</title>
+<script src="../../kit/still.mjs"></script>
 <style>
 *{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
@@ -123,6 +124,7 @@ header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0
 #ghost{filter:drop-shadow(0 0 9px #dffcff)}
 #say{position:fixed;left:50%;top:52%;translate:-50% 0;width:88vw;margin:0;text-align:center;pointer-events:none;font:850 clamp(29px,8.6vw,44px)/1.1 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;color:#fff;paint-order:stroke;-webkit-text-stroke:5px #04182c;text-shadow:0 2px 12px #02142a}
 #say.low{top:64.5%}
+[data-waits] #say{visibility:hidden}
 #say.goal,#say.now{color:#ffd45a}
 #say.here{width:max-content;translate:-50% -50%}
 #say.goal.here{width:200vw;display:grid;grid-template-columns:1fr 1fr;gap:104px}
@@ -154,7 +156,7 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
 <p id="say" role="status" hidden></p>
 <div id="press" aria-hidden="true" hidden></div>
 <header>
-  <button id="speaker" type="button" aria-label="Mute sound">
+  <button id="speaker" data-sign="sound" type="button" aria-label="Mute sound">
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M3 9h4l5-4v14l-5-4H3z"/><path class="rays" d="M16 9q2 3 0 6M19 6q5 6 0 12"/>
       <path class="mute" d="m16 10 5 5m0-5-5 5"/>
@@ -166,7 +168,7 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
     <output hidden></output><output hidden></output>
     <output hidden></output><output hidden></output>
   </div>
-  <button id="restart" type="button" aria-label="Restart">
+  <button id="restart" data-sign="again" type="button" aria-label="Restart">
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M5 6.8A8.5 8.5 0 1 1 3.6 14M5 2v5.5h5.5"/>
     </svg>

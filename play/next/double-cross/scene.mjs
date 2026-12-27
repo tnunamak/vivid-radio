@@ -358,7 +358,7 @@ export function createScene(canvas, paper) {
     const n = s.needles[0];
     if (!look.taught && (!look.started || !s.score[0] && s.t < 3 && Math.hypot(n.x - 166, n.y - 456) < 34)) opening(s, calm ? .9 : t);
     put(SPARK, 211, 82, 15 + 1.2 * Math.sin(t * 5.1) + .8 * Math.sin(t * 8.3), 0, 2, .85, 0); // The lantern of the boat.
-    shore(s, effects, clock);
+    if (!look.practice) shore(s, effects, clock);
     if (s.over) for (let i = 0; i < effects.length; i++) if (effects[i].kind === "end") {
       const show = soft(.65, .8, clock - effects[i].at), y = s.needles[s.winner ?? 0].y > H / 2 ? 216 : 545, side = s.winner ?? 2;
       if (!show) continue;

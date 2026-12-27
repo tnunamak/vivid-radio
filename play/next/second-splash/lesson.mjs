@@ -17,7 +17,7 @@ export function showing(waiting) {
 
 export const GOAL = "Eat the gold!";
 // What a stroke that missed was missing.
-export const WRONG = { pull: "Pull to gold", aim: "Point at gold", early: "Wait for gold", beaten: "Go sooner!" };
+export const WRONG = { pull: "Pull to gold", aim: "Aim at gold", early: "Wait for gold", beaten: "Go sooner!" };
 
 // Ticks in which a fish that has landed can still slide onto the gold, and
 // in which one that bites in the water can still leap with the same stroke.
@@ -25,7 +25,7 @@ const SLIDE = 36, BITE = 60;
 
 // Follows each leap of White from the water back to the water.
 export function judge() {
-  let flight = null, bite = null;
+  let flight = null, bite = null, sent = null;
   function miss() {
     const it = flight, why = it.hand === "tap" ? "pull" : it.taker ? "beaten" : it.late ? "early" : "aim";
     // Nobody sent a fish that only bounced.
@@ -33,12 +33,15 @@ export function judge() {
   }
   const right = e => ({ kind: "right", launch: flight.launch, hand: flight.hand, own: flight.own, from: { x: flight.x, y: flight.y }, x: e.x, y: e.y });
   return {
-    reset() { flight = bite = null; },
+    reset() { flight = bite = sent = null; },
+    // How the leap of the last step was sent, if there was one.
+    get sent() { return sent; },
     // hand: "aimed" when a lift with a real pull sent the fish, "tap" when
     // a lift without one did. A finger that rests can also send it, and
     // then the fish goes with the finger still down.
     tick(s, events, hand) {
       let said = null;
+      sent = null;
       for (const e of events) {
         if (e.kind === "leap" && !e.who) {
           if (flight?.down != null) said = miss();
@@ -46,6 +49,7 @@ export function judge() {
           const off = g => Math.abs(wrap(Math.atan2(g.x - e.x, g.y - e.y) - Math.atan2(f.vx, f.vy)));
           const goal = schools(s).sort((a, b) => off(a) - off(b))[0];
           const by = hand ?? (f.hand ? Math.hypot(f.hand.dx, f.hand.dy) > .12 ? "held" : "tap" : null);
+          sent = by;
           flight = { x: e.x, y: e.y, launch: f.launches, hand: by, goal: { n: goal.n, x: goal.x, y: goal.y },
             late: until(s, goal) > Math.hypot(goal.x - e.x, goal.y - e.y) / v, taker: null, own: e.from === 0 && e.kick > 13 };
           if (bite && s.tick - bite.tick < BITE) { flight.done = true; said = right(bite); }
@@ -70,22 +74,32 @@ export function judge() {
   };
 }
 
-// When to help. The hand goes with every touch, and for good after the
-// first stroke that worked. It comes back after three seconds without a
-// finger, or after a stroke that missed.
-const HESITATE = 3 / STEP;
+// When to help. The hand goes with every touch. It comes back when the
+// finger has been gone for a moment, and for three seconds nobody has
+// pulled the fish anywhere or caught a thing. A tap is no pull. Who pulls
+// back like a slingshot has understood the game in another way, so nothing
+// may tell them to pull towards the gold.
+const HESITATE = 3 / STEP, GONE = 1 / STEP;
 export function coach() {
-  let commands = true, missing = null, still = 0, yes = 0;
+  let commands = true, missing = null, still = 0, idle = 0, yes = 0, slings = 0;
   return {
-    reset() { commands = true; missing = null; still = yes = 0; },
-    tick(s, said) {
-      still = s.players[0].hand ? 0 : still + 1;
+    reset() { commands = true; missing = null; still = idle = yes = 0; },
+    // Somebody else may be here.
+    meet() { slings = 0; },
+    // sent: how the finger sent the fish in this step, if it did. back: and
+    // whether that was a slingshot.
+    tick(s, said, sent, back) {
+      const f = s.players[0], pulled = sent === "aimed" || sent === "held";
+      still = f.hand ? 0 : still + 1;
+      idle = pulled || said?.kind === "right" ? 0 : idle + 1;
+      if (pulled) slings += back ? 1 : -1;
       if (said?.kind === "right") { commands = false; missing = null; yes++; }
       else if (said) missing = said.why;
     },
     get yes() { return yes; },
     get stuck() { return still >= HESITATE; },
-    get hand() { return still >= HESITATE || !!missing && missing !== "beaten"; },
+    get slings() { return slings > 0; },
+    get hand() { return still >= GONE && idle >= HESITATE && slings <= 0; },
     // The command for this moment. pass: letting go now reaches the gold.
     word(s, pass) {
       const f = s.players[0];
@@ -93,7 +107,7 @@ export function coach() {
       if (still >= HESITATE) return "Press and pull";
       if (!commands && !missing || !f.hand || !f.wet) return "";
       // What was wrong with the last stroke has been said. It goes at once.
-      return pass ? "Let go!" : missing ? "" : WRONG.pull;
+      return pass ? "Let go!" : missing || slings > 0 || f.hand.way?.back ? "" : WRONG.pull;
     },
   };
 }

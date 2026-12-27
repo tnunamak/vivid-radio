@@ -1,0 +1,182 @@
+{
+ "kit": 1,
+ "id": "ironfruit",
+ "name": "An iron grown like a seed pod",
+ "about": "A close triangular cluster carries three ripe clothes irons; each hinged soleplate opens away from its handle to display pale kernels.",
+ "kind": "growth",
+ "rare": "sometimes",
+ "size": 4,
+ "colours": [
+  [
+   "#b74237",
+   "#67bf91",
+   "#fff2bd"
+  ],
+  [
+   "#d87922",
+   "#77ac65",
+   "#fff4cf"
+  ]
+ ],
+ "body": {
+  "seconds": 4.6,
+  "parts": [
+   {
+    "name": "wedge",
+    "grid": [
+     32,
+     26
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=u*tau",
+     "cap=hump(v,.26)",
+     "cx=-.43+.80*v",
+     "h=(.035+.23*v)*cap",
+     "xx=cx",
+     "yy=-.11+h*(1+sign(cos(a))*pow(abs(cos(a)),.55))",
+     "z=(.07+.16*v)*cap*sign(sin(a))*pow(abs(sin(a)),.55)",
+     "t=-.30+.55*loud+.06*sin(w)",
+     "x=turnx(xx,yy,t)",
+     "y=turny(xx,yy,t)"
+    ],
+    "skin": [
+     "rim=smooth(.88,.99,abs(2*v-1))",
+     "body=0.92",
+     "hot=0.08",
+     "gem=0.05",
+     "glow=0.11*rim",
+     "shine=.25",
+     "body=.93",
+     "glow=.1*rim"
+    ]
+   },
+   {
+    "name": "stalk-handle",
+    "grid": [
+     14,
+     30
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=pi*v",
+     "xx=.07+.23*cos(a)",
+     "yy=.10+.32*sin(a)+.13*loud*sin(a)+.025*loud",
+     "z=.0",
+     "r=.068",
+     "t=-.30+.55*loud+.06*sin(w)",
+     "x=turnx(xx,yy,t)",
+     "y=turny(xx,yy,t)"
+    ],
+    "skin": [
+     "rim=smooth(.87,.99,abs(2*v-1))",
+     "body=.09",
+     "hot=.84",
+     "gem=.10+.1*rim",
+     "glow=.12*rim",
+     "shine=.12"
+    ],
+    "as": "tube"
+   },
+   {
+    "name": "soleplate",
+    "grid": [
+     32,
+     25
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=u*tau",
+     "r=hump(v,.20)",
+     "px=.82*v",
+     "py=.020*cos(a)*r",
+     "t=-.16-1.22*loud",
+     "x=-.43+turnx(px,py,t)",
+     "y=-.10+turny(px,py,t)",
+     "z=(.07+.19*v)*r*sign(sin(a))*pow(abs(sin(a)),.40)"
+    ],
+    "skin": [
+     "rim=smooth(.88,.99,abs(2*v-1))",
+     "body=0.06",
+     "hot=0.13",
+     "gem=0.88",
+     "glow=0.14*rim",
+     "shine=.25"
+    ]
+   },
+   {
+    "name": "kernels",
+    "grid": [
+     18,
+     12
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=u*tau",
+     "b=v*pi",
+     "px=.26+.18*k",
+     "py=.055+.087*sin(b)*cos(a)",
+     "t=-.16-1.22*loud",
+     "x=-.43+turnx(px,py,t)",
+     "y=-.1+turny(px,py,t)+.055*cos(b)",
+     "z=.105*sin(b)*sin(a)"
+    ],
+    "skin": [
+     "rim=smooth(.88,.99,abs(2*v-1))",
+     "body=0.06",
+     "hot=0.58",
+     "gem=0.45",
+     "glow=0.12*rim",
+     "shine=.25"
+    ],
+    "copies": 3
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "air",
+   0.35
+  ],
+  "hurry": [
+   "low",
+   0.65
+  ],
+  "swell": [
+   "low",
+   0.12
+  ],
+  "beat": 0.25
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 35
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "company": {
+  "count": 3,
+  "seconds": 24,
+  "face": "same",
+  "lines": [
+   "x=sin(i*tau/3)*2.3",
+   "y=cos(i*tau/3)*1.8",
+   "z=.4*i",
+   "size=.8+.15*(1-abs(i-1))",
+   "roll=.18*sin(w+i)",
+   "late=i*.18"
+  ]
+ }
+}
