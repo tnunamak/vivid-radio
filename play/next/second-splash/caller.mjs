@@ -25,15 +25,18 @@ export function moves(since, gone, calm, near = 0) {
 // gl: the brush of the game. The shape is fetched and made ready after the race
 // in which somebody was seen in the deep, so no race ever waits for it.
 export function caller(gl, calm) {
-  let fetched = null, make = null, it = null, never = false;
+  let fetched = null, make = null, it = null, fine = false, never = false;
   const call = () => { fetched ??= import("../hitch/guest.mjs").then(all => { make = all.createGuest; }, () => { never = true; }); };
   return {
     // Whether it can come up. drawn: called after somebody else has used the brush.
     ready(drawn) {
       call();
+      if (fine) return true;
       if (never || !make) return false;
-      try { if (!it) { it = make(gl); drawn(); } return it.ready(); } catch (e) { never = true; console.warn(e); return false; }
+      try { if (!it) { it = make(gl); drawn(); } return fine = it.ready(); } catch (e) { never = true; console.warn(e); return false; }
     },
+    // The phone took all pictures away, and what was made for them. It is made again when somebody asks for it.
+    lost() { it = null; fine = false; },
     // place: where the nose waits, in points of a glass w wide and h high.
     draw(place, { since, near }, gone, time, w, h, pixels) {
       const m = moves(since, gone, calm, near);

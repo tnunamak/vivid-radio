@@ -57,6 +57,15 @@ test("a match that was played in private is not counted in what is told, also on
   const later = phone("whiptail", { disk }); later.ready(); match(later, 114); await later.leave(); assert.deepEqual(later.fingers(), [114]); assert.deepEqual(later.sent.flatMap(b => b.events).filter(e => e[1] === "start").map(e => e[2].plays), [2]);
 });
 
+// A sign that is asked for only at the end of a race would tell that a race had just ended.
+test("that somebody was called from one game to another is not told after a race played in private, also when recording is on again", async () => {
+  const signs = q => q.sent.flatMap(b => b.events).filter(e => e[1] === "do" && ["beckon", "follow"].includes(e[2].name)).map(e => e[2].name);
+  for (const quiet of [true, false]) {
+    const q = phone("secondsplash", { quiet }); q.ready(); q.frame(); q.touch(111); q.frame(); if (quiet) q.turn(true);
+    q.desk.trail("beckon", "hitch"); q.desk.trail("follow", "hitch"); await q.leave(); assert.deepEqual(signs(q), quiet ? [] : ["beckon", "follow"]);
+  }
+});
+
 // Puff's next house is stronger after a win. Its number goes with every match, so a private win must not show in it.
 test("the house a recorded match of Puff is against is the one that open wins have earned, in every order", async t => {
   const STEPS = ["win", "turn", "other", "again", "touch", "frame"]; let all = 0, told = 0;

@@ -79,6 +79,29 @@ test("who has followed it three times within a week knows the way, and it never 
   const shelf = shelfOf(new Map()), kept = { shelf, name: "back" }; life(60, { ...kept, follow: day }); assert.deepEqual(life(60, kept), []);
 });
 
+test("a clock that was set back does not silence it", async () => {
+  await come(); // The page brings the window that all this asks for.
+  const day = 864e5, known = times => {
+    const shelf = shelfOf(new Map()), name = "clock" + ++visit; globalThis.parent = { shelf };
+    const it = visitor(name, { follow() {} }); for (const at of times) it.follow(at * day); return shelf(shelf.stamp()).get("progress:" + name).known;
+  };
+  assert.equal(known([400, 401, 30]), false); assert.equal(known([400, 30, 31]), false); assert.equal(known([32, 30, 31]), true, "three times within some days");
+});
+
+test("when the phone takes the pictures away it is made anew, and the sign does not stand there without it", async () => {
+  const { race, end, here, run } = await come(), canvas = document.querySelector("canvas"), gl = canvas.getContext("webgl2"), tell = type => Promise.all(canvas.told[type].map(f => f({ preventDefault() {} })));
+  race(); await end(); assert.ok(here());
+  await tell("webglcontextlost"); await tell("webglcontextrestored");
+  // A card that is still at work on it.
+  const make = gl.createProgram, ask = gl.getProgramParameter, more = gl.getExtension; let made = 0, busy = true;
+  gl.createProgram = () => { made++; return make.call(gl); }; gl.getProgramParameter = (p, what) => busy && what === 0x91B1 ? false : ask.call(gl, p, what);
+  gl.getExtension = name => name === "KHR_parallel_shader_compile" ? { COMPLETION_STATUS_KHR: 0x91B1 } : more.call(gl, name);
+  try {
+    run(2); assert.ok(made > 0, "what was made for the lost pictures is used again"); assert.ok(!here(), "the sign stands there alone");
+    busy = false; run(2); assert.ok(here());
+  } finally { gl.createProgram = make; gl.getProgramParameter = ask; gl.getExtension = more; }
+});
+
 test("no sign without the shadow", async () => {
   for (const [why, how, play] of [
     ["a first race", { level: 0, due: 0, newcomer: true }], ["a race before its time", { due: 10 }], ["somebody always has gold", {}, { busy: true }], ["a race that ended too early", {}, { seconds: 2 }],

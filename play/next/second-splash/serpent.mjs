@@ -52,6 +52,8 @@ export function serpent() {
   }
   return { mesh,
     reset(seed) { const rand = random(seed ^ 0x5e27e47); side = rand.pick([-1, 1]); tilt = rand.in(-.08, .12); mesh.visible = false; },
+    // It covers the whole glass and cannot be seen.
+    first() { [-9, -9, 0, 9, -9, 0, 0, 9, 0].forEach((q, i) => { places.array[i] = q; }); places.needsUpdate = mesh.visible = true; uniforms.k.value = 0; },
     // it: visitor.read().
     draw(it, camera, aspect) {
       mesh.visible = !!it && it.k > 0;

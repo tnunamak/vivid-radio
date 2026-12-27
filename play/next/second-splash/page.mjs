@@ -384,6 +384,7 @@ canvas.addEventListener("webglcontextlost", e => {
   e.preventDefault();
   picture++;
   graphics = false;
+  view.lost();
   document.body.classList.remove("ready");
   attention(visible);
 });
@@ -424,7 +425,6 @@ function tick() {
   if (!tape && teach.skills.some(k => !career.skills.includes(k))) career = kept.save({ ...kept.latest(standing), skills: [...career.skills, ...teach.skills] });
   if (said && !tape && !s.over) sound.answer(s, said.kind === "right");
   if (s.tick === 1) { entered = false; sheet(false); wardrobe(false); }
-  if (passer.expected && s.tick === 1) view.expect();
   passer.tick(s);
   view.tick(s);
   // The race stands still for a robbery that White has part in, never for one between two others.
@@ -524,7 +524,8 @@ function frame(now) {
   // A finger that was already on its way to the next race gets there.
   called = passer.asks ? called + since : 0;
   if (passer.asks && podium) spot(podium.guest);
-  sign.classList.toggle("here", passer.asks && !close.open); sign.classList.toggle("open", called > .4); sign.classList.toggle("said", called > 1);
+  // It is no sign without the serpent.
+  sign.classList.toggle("here", passer.asks && !close.open && view.awaited); sign.classList.toggle("open", called > .4); sign.classList.toggle("said", called > 1);
   leans += clamp((touched || sinking) - leans, -since * 4, since * 7);
   const come = podium && close.open ? null : passer.read(s);
   view.visit(come && { ...come, near: calm ? 0 : leans }, dived);

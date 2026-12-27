@@ -5,15 +5,18 @@ import { keep } from "../kit/keep.mjs";
 import { shelfOf } from "../kit/shelf.mjs";
 import { createDesk } from "./desk.mjs";
 import { GAMES, SHOWN } from "./games.mjs";
+import { marks, standing } from "./standing.mjs";
+import { gone, way } from "./way.mjs";
 
 const HERE = new URL("./", import.meta.url), ART = new URL("../art/", HERE), ids = Object.keys(GAMES), find = q => document.querySelector(q);
-const stage = find("main"), list = find("#list"), header = find("header"), sheet = find("#sheet"), told = find("#told"), chance = most => crypto.getRandomValues(new Uint32Array(1))[0] % most;
+const stage = find("main"), list = find("#list"), header = find("header"), title = find("#title"), sheet = find("#sheet"), told = find("#told"), chance = most => crypto.getRandomValues(new Uint32Array(1))[0] % most;
 // The address names the game: ?game=puff. ?list is the list of games, and so is a name that no game
-// has. Without either it is the front door: the game itself, with the list behind its sign. Which one
+// has. Without either it is the front door: the game itself, with the list behind its sign. &today asks a
+// game for its race of today. Which one
 // a link named is told only while the stamp of that moment is good.
 const DOOR = "secondsplash", query = () => new URLSearchParams(location.search), front = () => !query().has("game") && !query().has("list");
 const asked = () => { const id = query().get("game"); return ids.includes(id) ? id : null; }, first = asked();
-const address = id => { const url = new URL(location.href); url.searchParams.delete(id ? "list" : "game"); url.searchParams.set(id ? "game" : "list", id ?? ""); return url.pathname + url.search.replace(/\blist=(?=&|$)/, "list"); };
+const address = (id, race = false) => { const url = new URL(location.href), q = url.searchParams; q.delete(id ? "list" : "game"); q.delete("today"); q.set(id ? "game" : "list", id ?? ""); if (race) q.set("today", ""); return url.pathname + url.search.replace(/\b(list|today)=(?=&|$)/g, "$1"); };
 const consent = consentOf(keep), since = consent.stamp();
 let frame = null, recorder = null, last = 0, spent = 0, ended = 0, right = false, stood = 0, begun = false, shut = false, awake = false; const others = find("#others"); globalThis.shelf = shelfOf(keep); // Games with levels ask for it (ladder).
 // The desk looks on from the start, so it knows of each touch whether recording was on at the time.
@@ -36,20 +39,23 @@ function press(button, act) {
 // The list may come up under a finger that has just lifted from All games. That click opens nothing.
 list.addEventListener("click", e => { if (left(e) && !list.contains(began)) { e.preventDefault(); e.stopPropagation(); } }, true);
 function open(id, seen, sinks = 0) {
+  const from = list.hidden ? null : cardOf(id), box = from?.getBoundingClientRect(); gone();
   desk.open(id, page(), seen); before?.remove(); before = null; if (sinks && frame) { lets(frame, sinks); frame = null; } resting = false; ring.hidden = others.hidden = true; spent = ended = stood = 0; right = begun = false; frame?.remove(); const { name, folder } = GAMES[id]; document.title = find("#name").textContent = name;
   list.hidden = true; stage.hidden = false; sheet.hidden = true; stage.inert = false;
   // A new frame each time leaves nothing behind for the Back button.
-  const mine = frame = Object.assign(document.createElement("iframe"), { title: name, src: new URL(folder + "/index.html?seed=", HERE).href + chance(2 ** 31) });
+  const mine = frame = Object.assign(document.createElement("iframe"), { title: name, src: new URL(folder + "/index.html?seed=", HERE).href + chance(2 ** 31) + (query().has("today") ? "&today" : "") });
   mine.onload = () => {
     if (mine !== frame) return; const view = mine.contentWindow, colour = view.getComputedStyle(view.document.body).backgroundColor; document.body.style.background = colour; document.querySelector("[name=theme-color]").content = colour;
     if (!page()) recorder?.fault("The game did not start", folder); // Without it nothing would be recorded, and nobody would know.
     view.addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno));
     fingers(view, ["touchend"]); // A stopped game lets no lift through, but this one.
     for (const type of ["pointerdown", "pointerup", "click"]) view.addEventListener(type, () => desk.look(page())); // After the game has taken it.
+    view.addEventListener("pointerdown", gone); // Whoever touches it wants to see it.
     view.addEventListener("pointerup", () => { if (!page()?.muted) page()?.sound.ready(); }); // An iPhone only wakes its sound as a finger lifts.
     view.addEventListener("keydown", e => { if (e.key === "Escape") rest(); });
   };
   stage.prepend(mine); place(); // Only now does the line about recording know that a game is there.
+  if (from) way(from, box, stage.getBoundingClientRect(), { ready: () => mine !== frame || page() === null || page()?.ready });
 }
 // A game that somebody leaves by following another one sinks on over it, for ms at least and until the
 // other one has drawn itself. Then it fades, and the two are one sea.
@@ -71,8 +77,9 @@ globalThis.trail = {
 };
 // Back on the phone and All games lead to the same list, at the place where it was left.
 function home() {
-  resting = false; ring.hidden = true;
-  desk.home(page()); before?.remove(); before = null; frame?.remove(); frame = null; stage.hidden = sheet.hidden = true; list.hidden = false; place();
+  const from = frame && desk.game && cardOf(desk.game.id), whole = stage.getBoundingClientRect(); resting = false; ring.hidden = true;
+  desk.home(page()); before?.remove(); before = null; frame?.remove(); frame = null; stage.hidden = sheet.hidden = true; draw(); list.hidden = false; place();
+  if (from) way(from, from.getBoundingClientRect(), whole, { back: true });
   document.title = "Games"; document.body.style.background = ""; find("[name=theme-color]").content = "#07162a";
 }
 
@@ -117,7 +124,7 @@ addEventListener("keydown", e => { if (e.key === "Escape") if (sheet.hidden) res
 let news = keep.get("notice") !== true;
 function place() {
   if (!sheet.hidden) sheet.firstElementChild.append(told); else header.prepend(told);
-  header.hidden = !sheet.hidden || !!frame && !news && (header.hidden || !still()?.down); find("#fine").hidden = !frame;
+  title.hidden = !!frame; header.hidden = !sheet.hidden || !!frame && !news && (header.hidden || !still()?.down); find("#fine").hidden = !frame;
 }
 function saw() { if (recorder && news) { news = false; keep.set("notice", true); } place(); }
 function below() { const { s, log } = page() ?? {}; if (news && recorder && log?.length && (s.phase ? s.phase === "over" : s.over) && !still()?.down) saw(); else if (!news && frame && !header.hidden && sheet.hidden) place(); }
@@ -139,26 +146,37 @@ function door(ms) {
   }
   const it = game.s; if (game.ready) spent += ms; ended = it.over ? ended + ms : 0; right ||= it.score?.[0] > 0; others.hidden = it.over ? ended < SETTLED : right || spent < LOST;
 }
-function card([id, line, href]) {
-  const it = document.createElement("a"), picture = Object.assign(new Image(), { loading: "lazy", src: new URL(id + ".webp", ART).href, alt: "" }), words = document.createElement("span"), name = document.createElement("b");
-  name.textContent = GAMES[id]?.name ?? "Swallow Me"; words.append(name, line); it.append(picture, words); it.href = href ?? address(id);
-  if (!href) it.onclick = e => {
+// Every game has its own place on the list, and keeps it. The pictures come with the first look at the list, not
+// behind the front door, where the game needs the line for itself.
+const cardOf = id => cards[SHOWN.findIndex(([it]) => it === id)];
+const cards = SHOWN.map(([id, , { at }]) => {
+  const it = document.createElement("a"), picture = Object.assign(new Image(), { alt: "" }), words = document.createElement("span"), name = document.createElement("b"), under = document.createElement("i");
+  picture.style.objectPosition = at; name.textContent = GAMES[id].name; words.append(name, under); it.append(picture, words);
+  it.onclick = e => {
     if (e.button || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); saw(); const far = list.scrollHeight - list.clientHeight;
-    history.pushState({ list: true }, "", address(id)); open(id, far > 0 ? Math.round(Math.min(1, list.scrollTop / far) * 100) / 100 : 1);
+    history.pushState({ list: true }, "", it.href); open(id, far > 0 ? Math.round(Math.min(1, list.scrollTop / far) * 100) / 100 : 1);
   };
   return it;
+});
+find("#games").replaceChildren(...cards);
+// What somebody has done stands where the words for a newcomer were, so neither crosses the name.
+function draw() {
+  if (!title.dataset.name) { title.dataset.name = "asked"; import("./wordmark.mjs").then(it => { title.querySelector("span").innerHTML = it.default; }, () => { title.querySelector("span").textContent = "Jellyfish Jam"; }); }
+  standing(shelf(shelf.stamp()), SHOWN).forEach(({ id, line, it: { sign }, n, have, says, tells, fresh, race }, i) => {
+    const card = cards[i], [picture, words] = card.children; if (!picture.src) picture.src = new URL(id + ".webp", ART).href;
+    words.lastChild.innerHTML = (n && sign ? marks(sign, have) : "") + says; card.className = fresh ? "new" : ""; card.href = address(id, race);
+    card.setAttribute("aria-label", [GAMES[id].name + ".", fresh && "New.", line, tells].filter(Boolean).join(" "));
+  });
 }
-// The last one has the page of the earlier games, and comes back here.
-find("#games").replaceChildren(...SHOWN.map(card), card(["swallow", "Swim to your finger. Get eaten, nose first.", "early.html?alone#swallow"]));
 function go() { if (front() && shut) history.replaceState(null, "", address()); const id = asked() ?? (front() ? DOOR : null); if (id) open(id); else home(); }
 // Whoever comes by a link to one game finds the list behind it, so the phone's Back button leads there too.
-if (first && !history.state?.list) { history.replaceState(null, "", address()); history.pushState({ list: true }, "", address(first)); }
+if (first && !history.state?.list) { const to = address(first, query().has("today")); history.replaceState(null, "", address()); history.pushState({ list: true }, "", to); }
 addEventListener("popstate", go); go();
 // A stopped game shows no pictures, so the recorder counts none.
 requestAnimationFrame(function look(now) { requestAnimationFrame(look); if (!sheet.hidden) { still()?.stop(); hears(); } goes(); below(); desk.look(page(), resting ? 0 : now - last); if (!document.hidden) door(awake ? Math.min(1000, now - last) : 0); awake = true; last = now; if (recorder && says()) agree(); });
 // Another page of this phone turned it off or on. What is written down counts, not the news: a page
 // that comes back from sleep was told nothing. So it asks then, and at every picture.
-function agree() { desk.look(page()); recorder?.turn(null, true); desk.look(page()); says(); }
+function agree() { desk.look(page()); recorder?.turn(null, true); desk.look(page()); says(); if (!list.hidden) draw(); }
 addEventListener("storage", agree); addEventListener("pageshow", agree);
 
 // The recorder only watches. The game is already there, and goes on without it.
@@ -173,7 +191,7 @@ recorder = await recording; desk.join(recorder); header.className = recorder ? "
 // The same words and the same switch as on the page of the live games.
 function says() { let news = false; words(consent).forEach((now, i) => { const it = document.querySelector(["#record", "#off"][i]); if (it.textContent !== now) { it.textContent = now; news = true; } }); return news; }
 // It does what it says, even if another page was quicker.
-press(document.querySelector("#off"), () => { desk.look(page()); recorder.turn(document.querySelector("#off").textContent === "Turn on"); desk.look(page()); says(); });
+press(document.querySelector("#off"), () => { desk.look(page()); recorder.turn(document.querySelector("#off").textContent === "Turn on"); desk.look(page()); says(); if (!list.hidden) draw(); });
 document.addEventListener("visibilitychange", () => { awake = false; spent = ended = 0; agree(); recorder?.away(document.hidden); });
 addEventListener("pagehide", () => { desk.look(page()); recorder?.flush(); });
 addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno));

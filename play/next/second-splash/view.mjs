@@ -26,6 +26,7 @@ import { coats, night } from "./coats.mjs";
 import { caller, moves } from "./caller.mjs";
 import { proud } from "./proud.mjs";
 import { nests } from "./nests.mjs";
+import { firsts } from "./firsts.mjs";
 
 // Where gold is carried everybody has to see at a glance who has it, so all are
 // LARGE there, and in a robbery a rival is about as large as White.
@@ -63,6 +64,7 @@ export function createView(canvas, params, calm = false) {
   let ghost = null, making = null, ghostly = null;
   const name = title(calm), above = new T.Scene();
   above.add(name.group);
+  const early = firsts(renderer, [scene, near, white, above, behind, shore, crown]);
   let x, y, targets = [], next = 0, passer = null, followed = null;
   // Whose number stands beside White's: he keeps his full colour, and the
   // other rivals wear theirs a little darker, unless they have or lose gold now.
@@ -96,6 +98,8 @@ export function createView(canvas, params, calm = false) {
   return {
     // The race stood still, and what happens on the glass went on.
     hold(seconds) { bays.hold(seconds / STEP); },
+    // The phone took all pictures away.
+    lost() { from.lost(); },
     prepare(s) {
       // Include the shadow, the first boost and the colours of the
       // instanced fry, even though some are hidden until the first leap.
@@ -109,7 +113,7 @@ export function createView(canvas, params, calm = false) {
         renderer.compileAsync(above, camera),
         renderer.compileAsync(behind, camera),
         renderer.compileAsync(shore, camera),
-      ]);
+      ]).then(() => { early.watch(); });
     },
     performance: budget.read,
     get slow() { return guide.slow; },
@@ -135,7 +139,6 @@ export function createView(canvas, params, calm = false) {
         renderer.compileAsync(deep, camera).then(() => { ghost = making; if (ghostly) ghost.reset(ghostly.s.players[0]); });
       }
     },
-    expect() { sea.expect(renderer, camera); },
     // it: who comes by in the deep, or null. gone: the seconds since it was followed.
     visit(it, gone = null) { passer = it; followed = gone; },
     // Whether whoever came by can also come up.
@@ -201,6 +204,7 @@ export function createView(canvas, params, calm = false) {
       if (next && podium) sea.leave(next, podium.t);
       const w = canvas.clientWidth, h = canvas.clientHeight, sunk = followed ? moves(0, followed, calm).sunk : 0;
       sea.visit(passer?.swim === undefined ? null : passer, camera, aspect);
+      if (waiting) sea.first();
       // What stands in full colour concerns White now: his own wave, or one that is about to reach him.
       // No wave takes gold where it is carried home, so there the waves of others all stay faint.
       const soon = close || s.home ? null : warned.read(s, aim), still = quiet.at(tick, night.value), coup = s.home ? bays.focus(tick) : null;
@@ -232,6 +236,7 @@ export function createView(canvas, params, calm = false) {
       breaking.draw(s.home ? null : soon ? { ...soon, dir: soon.side, peak: 15, push: soon.kind === "push", from: SOON } : aim?.face?.wave.who ? null : aim?.face, s.tick);
       rolls.draw(s, after);
       renderer.clear();
+      if (waiting) early.next();
       renderer.render(scene, camera);
       name.draw(tick + fraction, time, this.screen(f), canvas.clientWidth, canvas.clientHeight, renderer.getPixelRatio());
       if (name.group.visible) renderer.render(above, camera);
@@ -251,7 +256,7 @@ export function createView(canvas, params, calm = false) {
         renderer.render(marked, camera);
       }
       if (glory.mesh.visible) renderer.render(behind, camera);
-      const guest = passer?.up !== undefined && podium && (() => { from.draw(podium.guest, passer, followed, time, w, h, canvas); renderer.resetState(); });
+      const guest = passer?.up !== undefined && podium && this.awaited && (() => { from.draw(podium.guest, passer, followed, time, w, h, canvas); renderer.resetState(); });
       // While it waits it is behind the winner, and then it comes past.
       if (guest && !followed) guest();
       renderer.clearDepth();

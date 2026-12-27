@@ -176,6 +176,13 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
   }
 }
 
+/** Whether this device could draw through WebGPU, the family its chip belongs to (some browsers keep that empty), and two abilities a faster sea would use:
+ * numbers of half the size, and the time each picture takes. Of all that an adapter tells, only this may leave the page. */
+export async function adapterOf(gpu) {
+  try { const adapter = await gpu?.requestAdapter(); return adapter ? {adapter: true, family: String(adapter.info?.architecture ?? "").slice(0, 40), half: !!adapter.features?.has("shader-f16"), times: !!adapter.features?.has("timestamp-query")} : {adapter: false} }
+  catch { return {adapter: false} }
+}
+
 /** Fingers, mouse and keys, told to whoever turns the view (hand.js). One finger or the mouse turns, two fingers or the wheel zoom.
  * A finger that stays where it is swims, and steers by how far it slides from there. Another finger may look round meanwhile.
  * @param {{over: (e: Event) => boolean, hand: () => object | null, tap?: (e: Event) => void, used?: (what: string, pointer?: string) => void, fly?: (at: {x: number, y: number} | null, from?: {x: number, y: number}) => void}} to over: did this start on the picture? */
@@ -273,6 +280,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const notice = document.createElement("div"); notice.setAttribute("role", "status"); notice.textContent = "Opening the new sea…"
   notice.style.cssText = "position:fixed;left:0;right:0;top:31%;z-index:3;text-align:center;pointer-events:none;color:var(--sand);font:550 15px/1.4 var(--font);transition:opacity .8s;opacity:0;text-shadow:0 0 3px rgba(0,0,0,.9),0 1px 14px rgba(0,0,0,.9),0 0 34px rgba(0,0,0,.7)"
   document.body.appendChild(notice); const soon = setTimeout(() => { notice.style.opacity = "1" }, 3500) // most phones never need the words
+  const adapter = adapterOf(navigator.gpu) // the question may cost the chip a moment, so it is put while the page still waits for the score and nothing moves
   await Promise.race([follow() ?? 0, new Promise(done => setTimeout(done, 4000))])
   const heard = Math.round(performance.now())
   const old = $("abyss"), place = () => audio.currentTime || 0, since = n => rows ? rows.slice(Math.max(0, Math.round(n * HZ))) : []
@@ -282,6 +290,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const report = createReport({store, about: {wide: innerWidth, high: innerHeight, density: devicePixelRatio || 1, cores: navigator.hardwareConcurrency ?? 0, memory: navigator.deviceMemory ?? 0, weak},
     stoppable: () => $("tune")?.style.display === "none", // the welcome covers the settings until somebody listens
     post: text => fetch("/play/api/trace", {method: "POST", headers: {"content-type": "application/json"}, body: text, keepalive: true}).catch(() => {})})
+  adapter.then(answer => report.say("webgpu", answer))
   let shown = "", before = [] // the recording whose opening is already remembered, and what had been seen before it
   const remember = () => { if (id && world.record) { shown = id; before = world.record.history; seen.keep(store, world.record.next) } }
 

@@ -113,7 +113,9 @@ const LOOK = `
 .lesson [hidden]{display:none}
 .melting{position:fixed;z-index:4;pointer-events:none;transition:opacity .6s linear}
 #how{min-width:44px;font-weight:700}
-#how:not([data-sign]){width:max-content;padding:0 4px;white-space:nowrap;color:#fff;opacity:1;text-shadow:0 1px 2px #04182c,0 0 6px #04182c}`;
+#how:not([data-sign]){display:flex;flex:none;align-items:center;justify-content:center;gap:4px;width:max-content;min-height:44px;padding:0 6px;border-radius:0;white-space:nowrap;color:#fff;opacity:1;font:800 20px/1 system-ui,sans-serif;letter-spacing:0;paint-order:stroke;-webkit-text-stroke:5px #06131f;text-shadow:0 2px 10px #06131fb0}
+#how:not([data-sign]) svg{flex:none;width:21px;height:18px;overflow:visible;fill:none;filter:none;stroke-linecap:round;stroke-linejoin:round}`;
+const ONWARD = [["#06131f", 7.5], ["#fff", 3]].map(([colour, wide]) => `<path d="M3 3 9 9 3 15M11 3 17 9 11 15" stroke="${colour}" stroke-width="${wide}"/>`).join(""); // Two arrows: on to the match. Drawn as the hand is, white with a dark rim.
 const make = tag => document.createElement(tag);
 const draw = (tag, facts) => { const it = document.createElementNS(SVG, tag); set(it, facts); return it; };
 const set = (it, facts) => { for (const [k, v] of Object.entries(facts)) it.setAttribute(k, v); };
@@ -178,7 +180,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
   }
   const row = (what, why, more) => { if (rows.length < 60) rows.push({ game: name, what, ...(why && { why: String(why).slice(0, 60) }), ...more, ...(on && { uses, ms: Math.round(clock() - began) }) }); };
   // Skip stands over the first match. Afterwards the sign is one of those that the page around shows over the stopped game (./still.mjs).
-  function name_it() { if (!button) return; button.textContent = on ? "Skip practice" : "?"; button.title = on ? "" : "Show me the move"; button.setAttribute("aria-label", on ? "Skip practice, start the match" : button.title); if (on) button.removeAttribute("data-sign"); else button.setAttribute("data-sign", "more"); }
+  function name_it() { if (!button) return; button.textContent = on ? "Skip" : "?"; if (on) { const sign = draw("svg", { viewBox: "0 0 21 18", "aria-hidden": "true" }); sign.innerHTML = ONWARD; button.append(sign); } button.title = on ? "" : "Show me the move"; button.setAttribute("aria-label", on ? "Skip practice, start the match" : button.title); if (on) button.removeAttribute("data-sign"); else button.setAttribute("data-sign", "more"); }
   function help(now, live = false, copy = on) { drop(); hand = { from: now, turns: 0, live, copy: copy && !live && !!demo }; }
   // A hand that could be seen fades. One that had not come yet has nothing to fade.
   function leaves() { if (run && run.ms >= run.sign) gone = { at: clock() }; }

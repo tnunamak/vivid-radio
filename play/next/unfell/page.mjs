@@ -18,7 +18,7 @@ const canvas = $("canvas"), result = $("#result"), copy = $("#copy");
 const url = new URL(location.href), seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const gl = canvas.getContext("webgl2", { alpha: false, depth: false, antialias: false, powerPreference: "low-power" });
 if (!gl) {
-  $("#notice").textContent = "Unfell needs WebGL 2 to draw the sea.";
+  $("#notice").textContent = "Unfell needs WebGL 2 to draw the sea."; globalThis.playing = null;
   throw new Error("WebGL 2 unavailable");
 }
 let draw, stage, s, log, due, mine = null, then, owed, seen, noticeTimer;
@@ -281,5 +281,5 @@ if (lesson.wanted && !s.pair && !location.hash) lesson.first();
 prepare();
 if (!document.hidden) sound.prime();
 requestAnimationFrame(frame);
-globalThis.playing = { get s() { return real ?? kept ?? s; }, get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, sound, get muted() { return sound.muted; },
+globalThis.playing = { get ready() { return then != null; }, get s() { return real ?? kept ?? s; }, get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, sound, get muted() { return sound.muted; },
   get detail() { return pace.level; }, get lit() { return dawn.classList.contains("lit"); } };

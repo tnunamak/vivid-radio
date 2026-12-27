@@ -322,7 +322,7 @@ async function boot() {
   gl=canvas.getContext("webgl2",{alpha:false,antialias:true,depth:true,powerPreference:"low-power"});
   if(!gl) {
     result.textContent="WebGL 2 is unavailable\nTry a browser with graphics acceleration.";
-    result.classList.add("show"); maker?.terminate();
+    result.classList.add("show"); maker?.terminate(); globalThis.playing=null;
     return;
   }
   sound.prime();

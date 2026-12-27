@@ -51,10 +51,10 @@ export function visitor(name, trail, calm = false, chance = Math.random) {
       if (from === null && quiet(s)) from = s.tick;
       if (from !== null && (s.tick - from) * STEP >= SEEN) { seen = true; const now = kept.latest(); kept.save({ ...now, due: now.races + draw(GAP, chance) }); }
     },
-    // Somebody goes after it now, a time in milliseconds.
+    // Somebody goes after it now, a time in milliseconds. A clock may have been set back since the last time.
     follow(now) {
       const was = kept.latest(), follows = [...was.follows, now].slice(-OFTEN);
-      kept.save({ ...was, follows, known: was.known || follows.length === OFTEN && now - follows[0] < WEEK });
+      kept.save({ ...was, follows, known: was.known || follows.length === OFTEN && Math.max(...follows) - Math.min(...follows) < WEEK });
       trail.follow(GAME, calm ? 0 : DIVE * 1000);
     },
     // The race is over, for dt seconds more. ready: whether its result has been

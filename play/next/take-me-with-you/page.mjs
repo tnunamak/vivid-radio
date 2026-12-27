@@ -14,12 +14,12 @@ import * as first from "./first.mjs";
 const query = new URLSearchParams(location.search), canvas = document.querySelector("canvas");
 const gl = canvas.getContext("webgl2", { alpha: false, depth: false, antialias: true });
 globalThis.playing = gl ? play() : unavailable();
-if (!gl) delete globalThis.playing;
 
 function unavailable() {
   const line = document.createElement("p");
   line.textContent = "Take Me With You needs WebGL 2. This browser couldn’t start it.";
   document.body.replaceChildren(line);
+  return null;
 }
 
 // A browser can deliver the whole touch to a button in a frame and
@@ -229,5 +229,5 @@ function play() {
   sound.warm();
   requestAnimationFrame(frame);
   if (!muted && globalThis.AudioBuffer) requestAnimationFrame(() => setTimeout(() => prepare("string"), 0));
-  return { get s() { return real ?? kept?.s ?? s; }, get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, get muted() { return muted; }, get detail() { return rate.tier; }, sound };
+  return { get ready() { return firstLight.hidden; }, get s() { return real ?? kept?.s ?? s; }, get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, get muted() { return muted; }, get detail() { return rate.tier; }, sound };
 }

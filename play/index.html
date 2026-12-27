@@ -18,20 +18,35 @@
   body { position:fixed; inset:0; box-sizing:border-box; display:flex; flex-direction:column; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
   [hidden] { display:none!important }
   #list { flex:1; min-height:0; overflow:hidden auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; color:#f3f1e9; font-family:ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif }
-  #list > div { max-width:760px; margin:0 auto; padding:26px 14px 30px }
+  /* All games at once, also on a small phone. A lower screen scrolls. */
+  #list > div { box-sizing:border-box; min-height:100%; max-width:760px; margin:0 auto; padding:2px 14px 0; display:flex; flex-direction:column }
   #list a { color:inherit; text-decoration:none }
-  #list > div > a { display:inline-block; padding:10px 4px; margin:-10px 0 0; color:#ffffffa6; font-size:15px; font-weight:600 }
-  h1 { margin:0 4px 18px; font-size:44px; line-height:1; font-weight:800; letter-spacing:-.02em }
-  #games { display:grid; grid-template-columns:1fr 1fr; gap:12px }
-  #games a { position:relative; display:block; overflow:hidden; border-radius:20px; aspect-ratio:3/4.3; background:#0e2742 }
-  #games a:first-child { grid-column:1/-1; aspect-ratio:1/1.06 }
+  #list nav { text-align:center }
+  #list nav a { display:inline-block; padding:13px 16px; color:#ffffffa6; font-size:14px; line-height:18px; font-weight:600 }
+  /* The name of the whole, and the way back to its radio. The line about recording stands right under it. */
+  #title { flex:none; margin:0 }
+  #title a { display:inline-flex; align-items:center; gap:9px; height:44px; padding:0 14px 0 12px; color:#f3f1e9 }
+  #title a:focus-visible { outline:3px solid #ffd84f; outline-offset:-3px }
+  #title svg { flex:none; width:10px; height:17px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round }
+  #title span, #title span svg { display:block; width:142px; height:28px; fill:currentColor; stroke:none }
+  #games { flex:1; max-height:900px; display:grid; grid-template-columns:1fr 1fr; grid-auto-rows:minmax(126px,1fr); gap:10px }
+  #games a { position:relative; display:block; overflow:hidden; border-radius:20px; background:#0e2742 }
   #games a:active { transform:scale(.98) }
   #games a:focus-visible { outline:3px solid #ffd84f; outline-offset:3px }
+  #games .new::after { content:""; position:absolute; inset:0; border:3px solid #ffd84f; border-radius:inherit }
+  #games .new::before { content:"New"; position:absolute; z-index:1; left:0; top:0; padding:5px 12px 5px 13px; border-radius:0 0 12px 0; background:#ffd84f; color:#04182c; font:750 13px/15px system-ui,sans-serif }
   #games img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
-  #games span { position:absolute; inset:auto 0 0; padding:64px 14px 14px; background:linear-gradient(#03101f00,#03101fd9 60%); font-size:15px; line-height:1.3; font-weight:600 }
-  #games b { display:block; margin-bottom:3px; font-size:21px; line-height:1.1; font-weight:800 }
-  #games a:first-child b { font-size:30px }
-  @media (min-width:640px) { #games { grid-template-columns:repeat(3,1fr) } #games a:first-child { grid-column:span 2; aspect-ratio:auto } }
+  #games span { position:absolute; inset:auto 0 0; padding:36px 9px 12px 13px; background:linear-gradient(#03101f00,#03101fd9 60%) }
+  #games b { display:block; margin-bottom:5px; font-size:clamp(16px,4.4vw,21px); line-height:1.1; font-weight:800 }
+  #games i { display:block; min-height:18px; font:600 14px/18px system-ui,sans-serif; text-wrap:balance }
+  #games svg { display:block; width:100%; height:auto; margin:4px 0; overflow:visible }
+  #games g { fill:#ffffff24; stroke:#ffffffa6; stroke-width:.8; transform-box:view-box }
+  #games .lit { fill:currentColor; stroke:#04182c; stroke-width:.5 }
+  #games .ring .lit { fill:none; stroke:currentColor; stroke-width:2.2 }
+  @media (max-width:345px) { #games span { padding:36px 8px 8px 10px } #games b { margin-bottom:3px } #games i { line-height:16px } }
+  @media (min-width:560px) { #games { grid-template-columns:repeat(3,1fr) } }
+  #way { position:fixed; z-index:3; overflow:hidden; pointer-events:none; transform-origin:0 0; will-change:transform }
+  #way img { position:absolute; left:0; top:0; max-width:none; transform-origin:0 0; will-change:transform }
   button { font:inherit; color:inherit; border:0; background:none; cursor:pointer; touch-action:manipulation }
   button:focus-visible { outline:3px solid #ffd84f; outline-offset:2px }
   header { flex:none; display:flex; align-items:center; color:#ffffffb8; font:12px/16px system-ui,sans-serif }
@@ -67,13 +82,13 @@
 </style>
 </head>
 <body>
+<h1 id="title" hidden><a href="/" aria-label="Jellyfish Jam, back to the radio"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg><span></span></a></h1>
 <header class="without">
   <div id="told"><p id="record">Plays are recorded without names, to make the games better.</p><button id="off" type="button">Turn off</button></div><button id="fine" type="button">OK</button>
 </header>
 <div id="list" hidden><div>
-  <a href="/">Jellyfish Jam</a>
-  <h1>Games</h1>
   <div id="games"></div>
+  <nav><a href="early.html?alone#swallow">Swallow Me</a></nav>
 </div></div>
 <main hidden><button id="mark" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="4" width="4.6" height="16" rx="1.6"/><rect x="13.9" y="4" width="4.6" height="16" rx="1.6"/></svg></button><button id="others" type="button" hidden>All games</button><i id="ring" hidden></i></main>
 <div id="sheet" role="dialog" aria-modal="true" aria-labelledby="name" hidden><div>

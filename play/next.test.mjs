@@ -87,8 +87,8 @@ test("on a phone the list leads into every game, back to the list and on, and ev
   const hand = await context.newCDPSession(page), touch = (type, x, y) => hand.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] }), playing = () => page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing?.s), state = () => page.evaluate(() => { const { s, log } = document.querySelector("iframe").contentWindow.playing; return { tick: s.tick, log: log.length }; });
   const swipe = async n => { for (let i = 0; i < n; i++) { const x = 90 + i * 67 % 200, y = 420 + i * 41 % 150; await touch("touchStart", x, y); for (let k = 1; k < 6; k++) { await touch("touchMove", x + k * 9 * (i % 2 ? 1 : -1), y - k * 14); await page.waitForTimeout(16); } await touch("touchEnd"); await page.waitForTimeout(120); } };
   const listed = () => page.waitForFunction(() => !document.querySelector("#list").hidden && !document.querySelector("iframe") && document.title === "Games");
-  await page.goto(url + "?list"); await listed(); assert.deepEqual(await page.locator("#games b").allTextContents(), [...SHOWN.map(([id]) => GAMES[id].name), "Swallow Me"]);
-  await page.waitForFunction(() => { for (const it of document.images) it.loading = "eager"; return [...document.images].every(i => i.naturalWidth); }, null, { timeout: 8000 }).catch(() => assert.fail("a picture is missing")); if (shots) await page.screenshot({ path: join(shots, "list.png") });
+  await page.goto(url + "?list"); await listed(); assert.deepEqual(await page.locator("#games b").allTextContents(), SHOWN.map(([id]) => GAMES[id].name));
+  await page.waitForFunction(() => document.images.length === 6 && [...document.images].every(i => i.naturalWidth), null, { timeout: 8000 }).catch(() => assert.fail("a picture is missing")); if (shots) await page.screenshot({ path: join(shots, "list.png") });
   const pick = async id => { await page.locator("#games a", { hasText: GAMES[id].name }).tap(); await page.waitForFunction(name => document.title === name, GAMES[id].name); await playing(); };
   await pick("doublecross"); const out = async () => { await page.tap("#mark"); await page.tap("#all"); await listed(); };
   for (const id of ids) {
@@ -270,10 +270,10 @@ test("old addresses still lead to their games, and every way out leads to the li
   await page.goto(url + "?game=hitch"); await game("Hitch"); await page.evaluate(() => { for (const kind of ["pointerdown", "pointerup"]) document.querySelector("#all").dispatchEvent(new PointerEvent(kind, { bubbles: true, isPrimary: true, button: 0 })); }); await list(); await click(1); await page.waitForTimeout(300); assert.equal(at(), "/?list", "a late click left the page");
   await page.goto(url + "next/?list"); await list(); assert.equal(at(), "/?list"); await page.goto(url + "?game=nosuch"); await list(); await page.goto("about:blank");
   await page.goto(url + "#root"); await page.waitForFunction(() => globalThis.lab?.desk.game?.id === "root"); assert.equal(at(), "/early.html#root"); await page.goto(url + "?inside"); await page.waitForFunction(() => globalThis.lab); await page.goto("about:blank");
-  // From the list into a game and back with the phone: the list is where it was left.
-  await page.goto(url + "?list"); await list(); await page.evaluate(() => { document.querySelector("#list").scrollTop = 400; }); await page.locator("#games a", { hasText: "Hitch" }).tap(); await game("Hitch"); await page.goBack(); await list(); assert.ok(await page.evaluate(() => document.querySelector("#list").scrollTop) > 300);
+  // From the list into a game and back with the phone: the list is where it was left. Only a low screen has to scroll.
+  await page.setViewportSize({ width: 568, height: 320 }); await page.goto(url + "?list"); await list(); await page.evaluate(() => { document.querySelector("#list").scrollTop = 50; }); await page.locator("#games a", { hasText: "Hitch" }).tap(); await game("Hitch"); await page.goBack(); await list(); assert.ok(await page.evaluate(() => document.querySelector("#list").scrollTop) > 40); await page.setViewportSize({ width: 390, height: 664 });
   await page.goForward(); await game("Hitch"); await out(); assert.equal(at(), "/?list");
-  await page.goto("about:blank"); await page.goto(url + "?list"); await list(); await page.locator("#games a", { hasText: "Swallow Me" }).tap(); await page.waitForFunction(() => globalThis.lab?.desk.game?.id === "swallow"); await page.evaluate(() => { setTimeout(() => globalThis.lab.go("home"), 50); }); await list(); assert.equal(at(), "/?list"); await page.evaluate(() => { setTimeout(() => history.back(), 50); }); await page.waitForURL("about:blank"); // Not a second list, and not the earlier page.
+  await page.goto("about:blank"); await page.goto(url + "?list"); await list(); await page.locator("#list a", { hasText: "Swallow Me" }).tap(); await page.waitForFunction(() => globalThis.lab?.desk.game?.id === "swallow"); await page.evaluate(() => { setTimeout(() => globalThis.lab.go("home"), 50); }); await list(); assert.equal(at(), "/?list"); await page.evaluate(() => { setTimeout(() => history.back(), 50); }); await page.waitForURL("about:blank"); // Not a second list, and not the earlier page.
   await page.goto(url + "early.html?alone#swallow"); await page.waitForFunction(() => globalThis.lab?.desk.game?.id === "swallow"); await page.evaluate(() => { setTimeout(() => globalThis.lab.go("home"), 50); }); await list(); assert.equal(at(), "/?list");
 });
 // What a player may count on while a game runs. It throws when the line about recording cannot be read
@@ -292,7 +292,7 @@ test("while a game runs there is one sign over it, and the line about recording 
   // The first game on a phone, opened by a link, stands under the line until it was read or a match was played.
   await page.goto(url + "?game=doublecross"); await ready(); assert.deepEqual(await over(), ["", "told", "record", "off", "fine", "mark"]); await page.tap("#fine"); assert.deepEqual(await over(), ["mark"]);
   // Nobody who came by the list sees it again, for it stood over the list.
-  await page.evaluate(() => localStorage.clear()); await page.goto(url + "?list"); await page.waitForFunction(() => !document.querySelector("header").className); assert.ok(await page.isVisible("#record") && await page.isVisible("#off")); await page.locator("#games a").first().tap(); await ready(); assert.deepEqual(await over(), ["mark"]);
+  await page.evaluate(() => localStorage.clear()); await page.goto(url + "?list"); await page.waitForFunction(() => !document.querySelector("header").className); assert.ok(await page.isVisible("#record") && await page.isVisible("#off")); await page.locator("#games a").first().tap(); await ready(); await page.waitForFunction(() => !document.querySelector("#way")); assert.deepEqual(await over(), ["mark"]);
   const places = new Set();
   for (const [id, { name }] of Object.entries(GAMES)) {
     await page.goto(url + "?game=" + id); await ready(); assert.deepEqual(await over(), ["mark"], id);
@@ -421,33 +421,67 @@ test("a second finger on the sign stops the game at once, and no finger that lif
   });
 });
 
+test("every shader of a race in Second Splash has reached a dot of the glass before the first touch, by day and at night", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
+  // Some phones finish a shader only when it reaches a dot for the first time.
+  const { browser, url } = await lab(t);
+  for (const tide of [1, 2]) {
+    const page = await (await browser.newContext({ viewport: { width: 195, height: 350 } })).newPage(); page.setDefaultTimeout(60000);
+    await page.addInitScript(() => {
+      const P = WebGL2RenderingContext.prototype, { useProgram, linkProgram } = P, all = window.shaders = []; let now = null;
+      P.linkProgram = function (it) { all.push(Object.assign(it, { asked: [], card: this })); linkProgram.call(this, it); }; P.useProgram = function (it) { now = it; useProgram.call(this, it); };
+      for (const f of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"]) { const draw = P[f]; P[f] = function (...a) {
+        if (!now || now.asked.length > 59) return draw.apply(this, a); const q = this.createQuery(); this.beginQuery(this.ANY_SAMPLES_PASSED, q); draw.apply(this, a); this.endQuery(this.ANY_SAMPLES_PASSED); now.asked.push(q);
+      }; }
+    });
+    await page.goto(url + "next/second-splash/index.html?seed=5&quiet&level=4&tide=" + tide); await page.waitForFunction(() => document.body.classList.contains("ready") && shaders.filter(it => it.asked.length).length > 20);
+    await page.waitForFunction(() => { const { length } = shaders.filter(it => it.asked.length), was = window.was; window.was = length; return was === length; }, null, { polling: 4000 });
+    const dry = await page.evaluate(() => shaders.filter(it => it.asked.length && !it.asked.some(q => it.card.getQueryParameter(q, it.card.QUERY_RESULT))).length); assert.equal(dry, 0, dry + " reached none in tide " + tide); await page.close();
+  }
+});
+
 test("on the end card of Second Splash nothing that can be touched reaches another, with every rival and with the serpent there", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
   const { browser, url } = await lab(t), page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage(); page.setDefaultTimeout(30000);
   await page.goto(url + "?game=secondsplash"); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow.playing?.s && document.querySelector("iframe").contentDocument.body.classList.contains("ready"));
   // The card as it stands when everything has come. broken: a rule of style that brings an old mistake back.
-  const clash = (broken = "") => page.evaluate(async broken => {
+  // letters: how much wider and higher than the type of this machine. face: another type. Every phone has a type of its own.
+  // BROAD makes the words equally broad on every machine: "Touch to race" of 100 pixels in height comes to ACROSS.
+  const BROAD = "broad", ACROSS = 867;
+  const clash = (broken = "", letters = 1, face = "") => page.evaluate(async ([broken, letters, face, BROAD, ACROSS]) => {
     const frame = document.querySelector("iframe"), inner = frame.contentDocument, q = s => inner.querySelector(s), find = id => document.querySelector(id), was = inner.querySelector("#proof"), style = was ?? inner.head.appendChild(Object.assign(inner.createElement("style"), { id: "proof" })), found = [];
     const at = name => import(new URL(name, frame.src).href), { nose, head } = await at("closing.mjs"), { next, target, again, feat } = await at("card.mjs"), { RIVALS } = await at("career.mjs");
-    style.textContent = "*{animation:none!important;transition:none!important}" + broken; inner.body.classList.add("over", "told"); q("#end").hidden = find("#others").hidden = false; q("#end").className = "scored settled"; q("#daily").hidden = q("#coat").hidden = false;
+    style.textContent = "*{animation:none!important;transition:none!important}" + (face && "*{font-family:" + face + "!important}") + broken; find("#others").style.fontFamily = face; inner.body.classList.add("over", "told"); q("#end").hidden = find("#others").hidden = false; q("#end").className = "scored settled"; q("#daily").hidden = q("#coat").hidden = false;
+    if (letters === BROAD) { const { fontWeight, fontFamily } = getComputedStyle(q("#next small")), pen = document.createElement("canvas").getContext("2d"); pen.font = fontWeight + " 100px " + fontFamily; letters = Math.max(1.1, ACROSS / pen.measureText(q("#next small").textContent).width); }
     q("strong").textContent = "Caught and home in one leap"; q("#feat").innerHTML = feat({ name: "Two second splashes in one race", need: 2, have: 0 }); q("#follow").className = "here open said";
     const cards = [...RIVALS.flatMap((name, i) => [["", name, next({ beaten: i }, 0)], ["", "again " + name, again({}, i + 1)]]), ...[null, { won: true, time: "1:23.4" }, { score: 3 }].flatMap(best => ["onward", "today"].map(state => [state, state + " " + JSON.stringify(best), target(best)]))];
     for (const [state, name, words] of cards) {
       for (const it of ["onward", "today"]) inner.body.classList.toggle(it, it === state); q("#who").innerHTML = words;
+      const texts = [find("#others"), ...["#end", "#daily", "#follow"].flatMap(id => [...q(id).querySelectorAll("*")])]; for (const it of texts) it.style.fontSize = "";
+      const sizes = texts.map(it => parseFloat(getComputedStyle(it).fontSize) * letters); if (letters !== 1) texts.forEach((it, i) => { it.style.fontSize = sizes[i] + "px"; });
       const a = q("#hero").getBoundingClientRect(), place = head(nose({ x: a.x + a.width / 2, y: a.y + a.height / 2, w: a.width, h: a.height })); for (const side in place) q("#follow").style[side] = place[side] + "px";
       // The game begins below the line about recording, so what is measured in it lies that much lower on the glass.
       const down = frame.getBoundingClientRect().top, box = (name, it) => { const r = it.getBoundingClientRect(), y = it.ownerDocument === inner ? down : 0; return { name, left: r.left, right: r.right, top: r.top + y, bottom: r.bottom + y, width: r.width }; };
-      const touch = [box("All games", find("#others")), box("pause", find("#mark")), box("today", q("#daily")), box("coat", q("#coat")), box("race", q("#next small")), box("follow", q("#follow b")), box("serpent", q("#follow"))], card = [box("feat", q("#feat")), box("who", q("#who")), box("rival", q("#port"))].filter(it => it.width);
+      // What can be touched of the serpent may be larger than its head.
+      const serpent = box("serpent", q("#follow")), room = getComputedStyle(q("#follow"), "::before"), [left, top] = room.content === "none" ? [0, 0] : [parseFloat(room.left), parseFloat(room.top)];
+      Object.assign(serpent, { left: serpent.left + left, right: serpent.right - left, top: serpent.top + top, bottom: serpent.bottom - top }); if (Math.min(serpent.right - serpent.left, serpent.bottom - serpent.top) < 43.9) say("serpent is too small for a finger");
+      const touch = [box("All games", find("#others")), box("pause", find("#mark")), box("today", q("#daily")), box("coat", q("#coat")), box("race", q("#next small")), box("follow", q("#follow b")), serpent], card = [box("feat", q("#feat")), box("who", q("#who")), box("rival", q("#port"))].filter(it => it.width);
       const GAP = 6, meet = (a, b, gap) => a.left < b.right + gap && b.left < a.right + gap && a.top < b.bottom + gap && b.top < a.bottom + gap, say = what => found.push(name + ": " + what);
       for (const it of touch) { if (!it.width) say(it.name + " is missing"); if (it.name !== "serpent" && (it.left < 0 || it.right > innerWidth || it.top < 0 || it.bottom > innerHeight)) say(it.name + " leaves the glass"); }
       // The word of the serpent belongs to its head, and the two signs of the list are neighbours.
       touch.forEach((a, i) => { for (const b of touch.slice(i + 1)) if (!(a.name === "follow" && b.name === "serpent") && meet(a, b, a.name === "All games" && b.name === "pause" ? 0 : GAP)) say(a.name + " reaches " + b.name); });
+      if (!state && !(q("#port").getBoundingClientRect().width >= 40)) say("rival has no picture");
       for (const a of card) for (const b of touch.slice(0, 4)) if (meet(a, b, 0)) say(a.name + " under " + b.name);
     }
     return found;
-  }, broken);
-  for (const [width, height] of [[300, 650], [300, 540], [360, 640], [360, 780], [390, 664], [390, 844]]) {
-    await page.setViewportSize({ width, height }); const wrong = []; for (const it of await clash()) wrong.push(it); assert.deepEqual(wrong, [], width + " by " + height);
-    assert.ok((await clash(".framed #end{padding-bottom:18px!important}")).some(it => it.endsWith("All games reaches race")), "it does not see a card that hangs too low");
+  }, [broken, letters, face, BROAD, ACROSS]);
+  const WIDE = "'DejaVu Sans',Verdana,sans-serif", faults = [];
+  for (const [width, height] of [[300, 650], [300, 540], [360, 640], [360, 780], [390, 664], [390, 844], [568, 320]]) {
+    await page.setViewportSize({ width, height });
+    // The last two are broader than any type a phone has. On its side the title alone is then higher than the glass.
+    for (const [letters, face] of [[1], [1.1], [1, WIDE], [1.1, WIDE], ...width < height ? [[BROAD], [BROAD, WIDE]] : []]) for (const it of await clash("", letters, face)) faults.push(width + " by " + height + ", letters " + letters + (face ? " wide, " : ", ") + it);
+    // On its side the phone has the card at the left and All games far from it.
+    if (width < height) assert.ok((await clash(".framed #end{padding-bottom:18px!important}")).some(it => it.endsWith("All games reaches race")), "it does not see a card that hangs too low");
   }
-  await page.setViewportSize({ width: 300, height: 650 }); assert.ok((await clash("#next{gap:16px!important;padding-right:44px!important}#port{width:29vw!important}#next small{padding:7px 14px!important;font-size:15px!important}")).includes("Violet: today reaches race"), "it does not see the button under today's water");
+  assert.deepEqual(faults, []);
+  await page.setViewportSize({ width: 300, height: 650 }); assert.ok((await clash("#next{max-width:none!important;padding-right:44px!important}#port{flex:none!important;width:29vw!important}#next small{padding:7px 14px!important;font-size:15px!important}")).includes("Violet: today reaches race"), "it does not see the button under today's water");
+  assert.ok((await clash("#port{width:auto!important}")).includes("Violet: rival has no picture"), "it does not see that the picture is gone");
 });

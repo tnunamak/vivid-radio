@@ -9,15 +9,28 @@ import { NAME as DOUBLECROSS } from "./double-cross/name.mjs";
 //        `due`, rows of [letter, x, y], exactly as the game's own page does.
 // own    the person's part of a log that holds both sides.
 // says   what is worth telling about the setting.
+// A game on this list offers ready beside its state: whether it has drawn itself. Until then its picture lies over it.
+// One that cannot start on this phone says why on its page, and playing is null.
 // The games page shows these, in this order, with a picture (art/<name>.webp) and one line. The
-// others can still be opened by whoever has their address.
+// others can still be opened by whoever has their address. All that the page knows of a game is here:
+// brief  two to four words, for whoever has not played it yet. A screen reader hears the whole line.
+// at     which part of the picture stays, where the card is lower than the picture.
+// sign   what somebody has done, in marks: how many there are (most), and the numbers on the phone that say how
+//        many are lit. Each is [its name, the field in it, how much to add, and how much for each of another
+//        field], and the greatest counts. Without a sign the card says how often it was played.
+// daily  where the race of each day lies, for a game that has one. It waits for whoever has a mark there, and
+//        its card then opens the game with ?today.
 export const SHOWN = [
-  ["secondsplash", "Catch gold and carry it home. Rivals ram you for it."],
-  ["takeme", "Grab a hand, pull, let go. Reach the moon as two."],
-  ["doublecross", "Loop the fish. Cut Red's line before it closes."],
-  ["byabreath", "Steer your ring through red. Surface first."],
-  ["hitch", "Swim through its loop to knot the serpent."],
-  ["unfell", "Pull the star's trail so it lands on your side."],
+  ["secondsplash", "Catch gold and carry it home. Rivals ram you for it.", { brief: "Catch gold. Get home.", at: "50% 40%", daily: "progress:secondsplash:today",
+    sign: { mark: "dot", most: 10, what: "rivals beaten", colours: ["#ff6a4d", "#b78cff", "#ff8fc0", "#5fd39a", "#6fa8ff"], from: [["progress:secondsplash", "beaten", -5, [5, "season"]]] } }],
+  ["takeme", "Grab a hand, pull, let go. Reach the moon as two.", { brief: "Pull. Let go. Fly.", at: "50% 0%",
+    sign: { mark: "dot", most: 18, what: "steps to the moon", colours: ["#ffe9a8"], from: [["level:takeme", "at"]] } }],
+  ["doublecross", "Loop the fish. Cut Red's line before it closes.", { brief: "Cut your rival's line.", at: "50% 62%",
+    sign: { mark: "ring", most: 7, what: "Reds beaten", colours: ["#8fe6ff"], from: [["progress:doublecross", "scars"], ["level:doublecross", "at", -1]] } }],
+  ["byabreath", "Steer your ring through red. Surface first.", { brief: "Steer through. Surface first.", at: "50% 60%" }],
+  ["hitch", "Swim through its loop to knot the serpent.", { brief: "Knot the serpent.", at: "50% 30%" }],
+  ["unfell", "Pull the star's trail so it lands on your side.", { brief: "Steer the falling star.", at: "50% 45%",
+    sign: { mark: "star", most: 5, what: "tides reached", colours: ["#ffe08a"], from: [["level:unfell", "at"]] } }],
 ];
 const down = letter => letter === "d" || letter === "m", WORD = { d: "down", m: "move", u: "up", c: "cancel" };
 // Takes every move, and at most one press or lift in a tick. In a tick without a touch
@@ -41,7 +54,7 @@ export const GAMES = {
     name: "Second Splash", folder: "second-splash", load: () => import("./second-splash/rules.mjs"),
     // Since gold is carried home its page says itself what a race began with (named, in its rules), and the date if it was
     // today's water. The date decides nothing: the seed is already the one of that day.
-    tune: ({ s, day }) => ({ solo: +(s.mode === "solo"), level: s.level, league: s.league ?? 0, ...(s.tide && { tide: s.tide }), ...(s.mercy && { mercy: s.mercy }), ...s.habit, ...(day && { day }) }),
+    tune: ({ s, day }) => ({ solo: +(s.mode === "solo"), level: s.level, league: s.league ?? 0, ...(s.home && { home: 1 }), ...(s.tide && { tide: s.tide }), ...(s.mercy && { mercy: s.mercy }), ...s.habit, ...(day && { day }) }),
     says: ({ solo, level, league, day }) => solo ? "alone" : day ? "in the water of " + String(day).replace(/(....)(..)(..)/, "$1-$2-$3") : league && level > 1 ? "against " + (level === 4 ? 5 : level) + " fish" : "against Red at level " + level,
     // Earlier tapes had a single opponent at every level.
     begin: ({ start, step }, seed, { solo = 0, level = 1, league = 0, home, tide, mercy, points, back, eye }) => singly(start(seed, { mode: solo ? "solo" : "rival", level, league, home, tide, mercy, habit: { points, back, eye } }), step, { fresh: true }),
