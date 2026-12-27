@@ -13,7 +13,7 @@ export function asleep(s) { for (const r of s.crew) { r.ready = Infinity; r.plan
 export const say = s => s.over || !s.grip && (s.flight && s.bodies[0].vy > 0 || s.focus == null) ? "" : "Pull down, let go!";
 
 // How far it still is, in whole metres. It shrinks while a throw carries the player up.
-export const far = s => Math.max(0, Math.ceil(Math.hypot(wrap(s.bodies[0].x - s.moon), s.bodies[0].y - altitude(s)) - K.radius));
+export const far = (s, b = s.bodies[0]) => Math.max(0, Math.ceil(Math.hypot(wrap(b.x - s.moon), b.y - altitude(s)) - K.radius));
 
 // What it is all about: these two, hand in hand, up to the moon. They get the speed of the high diver, who
 // comes out of the sea fast enough to pass it. All the rest is the rules, which also say that they are in.
@@ -49,7 +49,8 @@ export function judge(s, how) {
   if (end && end.who !== "cancel") {
     if (end.who === "them" || !flew(p, end.vy) || how.far < PULL) return { no: missing(how, end.who === "them"), x: p.x, y: p.y, again: 1100 };
     for (let t = 0; t <= end.vy / K.gravity; t += .05) arc.push({ x: p.x + end.vx * t, y: p.y + (end.vy - K.gravity * t / 2) * t });
-    return { yes: "You flew!", x: p.x, y: p.y, shape: arc, again: 1700 };
+    // The moon is still far away, so the praise says what this throw is worth on the way there, and stands until its top.
+    return { yes: far(s, start(s.seed, { level: 1 }).bodies[0]) - Math.min(...arc.map(q => far(s, q))) + " m closer!", x: p.x, y: p.y, shape: arc, again: Math.max(1700, end.vy / K.gravity * 1000 + 700) };
   }
   if (s.events.some(e => e.kind === "catch")) return { step: "Caught a hand" };
   return !s.grip && how.up === 45 ? { no: "Press and hold!", x: p.x, y: p.y } : null;
@@ -71,7 +72,7 @@ function missing({ far, pull, still, x, y, from }, gone) {
 }
 
 // The first race goes on as the lesson did, from hand to hand, until the player has flown twice.
-export const onward = { times: 2, hand: true, say, did: s => s.events.some(e => e.kind === "release" && e.who !== "cancel" && e.who !== "them" && flew(s.bodies[0], e.vy)) };
+export const onward = { times: 2, say, did: s => s.events.some(e => e.kind === "release" && e.who !== "cancel" && e.who !== "them" && flew(s.bodies[0], e.vy)) };
 
 // What the next matches teach, one in each.
 const event = (s, kind) => s.events.some(e => e.kind === kind);

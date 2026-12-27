@@ -212,14 +212,15 @@ export function beacons(gl) {
       sign(6, p.x[t], p.y[t], 16 + 5 * k, STAR, gain);
     }
   }
-  function shore(s, across, quiet) {
+  function shore(s, across, quiet, only) {
     const p = s.path, end = limit(s);
     const first = !s.round && !s.moves.length;
     const c = SIDE[s.turn], dir = s.turn ? 1 : -1;
     if (end === END) {
       const live = s.phase === "hold" || s.cursor === END;
+      const low = only && s.phase === "ready" ? .4 : 1; // While somebody is told to pull, the star where it lies is not the place.
       const close = 1 - Math.min(1, Math.abs(p.x[END] - W / 2) / 47);
-      sign(0, p.x[END], SEA - 4, (live ? 56 : 43) - close * 7, SIDE[p.side], live ? 1 : .76);
+      sign(0, p.x[END], SEA - 4, (live ? 56 : 43) - close * 7, SIDE[p.side], (live ? 1 : .76) * low);
       if (s.grab || s.phase === "point") {
         const glow = s.grab ? .85 : .85 * Math.max(0, 1 - s.age / 95);
         sign(2, p.x[END], SEA - 4, 27 + 4 * close, SIDE[p.side], glow);
@@ -234,7 +235,7 @@ export function beacons(gl) {
           const u = i / 14;
           const dx = way * (.16 + .81 * u) * width;
           const dy = 6 + 16 * Math.sin(u * 3.14) * (.54 + .46 * Math.sin(41 * i));
-          sign(1, p.x[END] + dx, SEA + dy, 7 + 11 * (1 - u), SIDE[p.side], gain * (1 - u));
+          sign(1, p.x[END] + dx, SEA + dy, 7 + 11 * (1 - u), SIDE[p.side], gain * low * (1 - u));
         }
       }
     }

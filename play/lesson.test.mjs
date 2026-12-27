@@ -13,7 +13,8 @@ import { keepIn } from "./kit/keep.mjs";
 import { consentOf } from "./kit/consent.mjs";
 import { shelfOf } from "./kit/shelf.mjs";
 import { createDesk } from "./next/desk.mjs";
-import { GAMES } from "./next/games.mjs";
+import { GAMES, look, rulesOf } from "./next/games.mjs";
+import { mark } from "./kit/session.mjs";
 import { createLab } from "./serve.mjs";
 
 const kept = new Map(), phone = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: k => void kept.delete(k) }, TICK = 1000 / 120, { pieceOk } = createRequire(import.meta.url)("../play-records.js");
@@ -70,7 +71,7 @@ for (const id of Object.keys(TAUGHT)) test(id + ": the first match is not record
   const page = await openPage(new URL("./next/" + folder + "/" + "page.mjs?first", import.meta.url).href, { newcomer: true, performance: { now: () => clock }, localStorage: phone });
   const run = n => { for (let i = 0; i < n; i++) { clock += 1000 / 60; page.frame(); } }, { playing } = page, skip = document.querySelector("#how"), waiting = playing.s;
   // Long enough for the hand to play the move in its copy of the match.
-  run(200); page.down(120); run(4); page.up(220); run(30);
+  run(230); page.down(120); run(4); page.up(220); run(30);
   assert.deepEqual([playing.s === waiting, playing.s.tick, playing.log.length], [true, 0, 0], "the match that waits was touched");
   const told = playing.lesson; assert.deepEqual(told.slice(0, 2).map(r => r.what), ["begin", "hand"]); assert.ok(told.some(r => r.what === "touch")); assert.equal(skip.textContent, "Skip practice"); assert.ok(skip.getAttribute?.("aria-label")?.startsWith("Skip practice") ?? true);
   assert.ok(pieceOk({ v: 1, n: 0, phone: "0".repeat(16), visit: "0".repeat(16), events: told.map(r => [r.ms, "lesson", r]) }), "the site would not take what the lesson says");
@@ -100,6 +101,15 @@ for (const id of LESSONS) test(id + ": after the first match, tried twice, comes
   assert.deepEqual(facts(playing.s), before); assert.equal(playing.log.length, 0);
 });
 
+// The recording is checked by playing it again and comparing the whole match, so a page that notes something for its picture in there makes every recording worthless.
+// Two older games have their page in index.html; still.test.mjs asks them the same in a browser.
+for (const id of Object.keys(GAMES).filter(id => existsSync(new URL("./next/" + GAMES[id].folder + "/page.mjs", import.meta.url)))) test(id + ": the page leaves nothing of its own in the match, so the recording plays again to the same mark", async () => {
+  let clock = 0; const { folder, own, tune } = GAMES[id], page = await openPage(new URL("./next/" + folder + "/page.mjs?mark", import.meta.url).href, { performance: { now: () => clock } }), run = ms => { for (const end = clock + ms; clock < end;) { clock += 1000 / 60; page.frame(); } };
+  run(500); for (let i = 0; i < 4; i++) { page.down(195, 450); run(120); page.move(230, 380); run(120); page.up(230, 380); run(600); }
+  const { s, log, level } = page.playing, rows = own ? log.map(own).filter(Boolean) : log.slice(); assert.ok(s.tick > 100 && rows.length > 3, id + ": nobody played");
+  assert.equal((await rulesOf(id)).replay(null, { seed: s.seed ?? 5, tune: tune({ s, level }), log: rows, ticks: s.tick }).record().mark, mark(look(s)));
+});
+
 test("unfell: somebody who came for a game for two gets it, without a first match against nobody", async () => {
   const page = await openPage(new URL("./next/unfell/page.mjs?two", import.meta.url).href, { newcomer: true, search: "?seed=5&quiet&pair", localStorage: { getItem: () => null, setItem() {}, removeItem() {} } }); for (let i = 0; i < 30; i++) page.frame();
   assert.deepEqual([page.playing.s.pair, page.playing.lesson.length], [true, 0]);
@@ -114,20 +124,29 @@ test("doublecross: a slow, careful loop catches, and a small curl far from every
   assert.ok(seas.every(seed => !curl(seed).length), "a small curl got a comment");
 });
 
+test("takeme: the metres that are praised are those that the picture shows at the top of the flight", async () => {
+  const f = await first("take-me-with-you"), { step } = await rules("take-me-with-you");
+  for (const seed of [1, 5, 7920, 15839]) {
+    const s = f.practice(seed), from = f.far(s), next = follower(f.path(s, () => ({ x: 200, y: 400, h: 760 }))); let how = press(), v = null, low = from;
+    for (let i = 0; i < 1500 && !v?.yes; i++) { const rows = next(); for (const [letter, x, y] of rows) if (letter === "d") how = press(x, y); else { moves(how, x, y); if (letter === "u") how.up = 1; } f.asleep(s); step(s, rows); ages(how); v = f.judge(s, how); if (v?.step) how = halfway(how); }
+    for (let i = 0; i < 240; i++) { low = Math.min(low, f.far(s)); f.asleep(s); step(s, []); } assert.ok(from > low); assert.equal(v?.yes, from - low + " m closer!");
+  }
+});
+
 test("takeme: a pull that did not fly is told what was missing, and whoever does that flies", async () => {
   const { open } = await TAUGHT.takeme(), pull = (seed, far, took, hold) => {
     const g = open(seed), [a] = g.path(g.s); let how = press(a.x, a.y), at = 0, due = [["d", a.x, a.y]];
     for (let i = 0; i < 1500; i++) {
       if (how.half && how.ticks >= 42 || at) { at++; if (at <= took) { const y = a.y + far * at / took; moves(how, a.x, y); due.push(["m", a.x, y]); } if (at === took + hold) { due.push(["u", a.x, a.y + far]); how.up = 1; } }
-      g.step(due.splice(0)); ages(how); const v = g.judge(g.s, how); if (v?.step) how = halfway(how); else if (v) return v.yes ?? v.no;
+      g.step(due.splice(0)); ages(how); const v = g.judge(g.s, how); if (v?.step) how = halfway(how); else if (v) return v.yes ? (/^[1-9] m closer!$/.test(v.yes) ? "Closer!" : v.yes) : v.no;
     }
   };
   for (const seed of [1, 7920, 15839]) {
-    for (const took of [30, 38]) assert.equal(pull(seed, 130, took, 1), "You flew!", "a pull at the hand's speed and a little faster");
+    for (const took of [30, 38]) assert.equal(pull(seed, 130, took, 1), "Closer!", "a pull at the hand's speed and a little faster");
     // A quick one lifts by less than a body, and that is no flight. It needs only to be held a little longer.
-    for (const took of [8, 19]) { assert.equal(pull(seed, 130, took, 1), "Let go later!"); assert.equal(pull(seed, 130, took, 24), "You flew!"); } assert.equal(pull(seed, 130, 8, 24), "You flew!"); assert.equal(pull(seed, 130, 38, 60), "Let go sooner!"); assert.equal(pull(seed, 20, 20, 1), "Pull further down!");
+    for (const took of [8, 19]) { assert.equal(pull(seed, 130, took, 1), "Let go later!"); assert.equal(pull(seed, 130, took, 24), "Closer!"); } assert.equal(pull(seed, 130, 8, 24), "Closer!"); assert.equal(pull(seed, 130, 38, 60), "Let go sooner!"); assert.equal(pull(seed, 20, 20, 1), "Pull further down!");
     // Long enough in time, and too short. Then the whole way, but at half the hand's speed and slower.
-    for (const far of [35, 40]) assert.equal(pull(seed, far, 36, 1), "Pull further down!"); assert.equal(pull(seed, 130, 36, 1), "You flew!");
+    for (const far of [35, 40]) assert.equal(pull(seed, far, 36, 1), "Pull further down!"); assert.equal(pull(seed, 130, 36, 1), "Closer!");
     for (const took of [77, 100, 160]) assert.equal(pull(seed, 130, took, 1), "Pull faster!");
   }
 });
@@ -181,7 +200,7 @@ test("hitch: the finger goes down on the light, and only two commands are said, 
     const [p] = f.path(seed, LIGHT); assert.ok(Math.hypot(p.x - LIGHT.x, p.y - LIGHT.y) < .01, "the hand goes down beside the light");
     const { s, step } = GAMES.hitch.begin(r, seed, { level: 1 }), next = follower(f.path(seed, LIGHT)), said = []; let tied = false;
     for (let i = 0; i < 1800 && !tied; i++) { const words = f.say(s); if (words && words !== said.at(-1)) said.push(words); step(next()); tied = !!f.judge(s, { up: 0, far: 99, still: 0 })?.yes; }
-    assert.ok(tied); assert.deepEqual(said, ["Through the loop!", "Let go now!"]);
+    assert.ok(tied); assert.deepEqual(said, ["Pull to tie it!", "Let go now!"]);
   }
 });
 
@@ -189,7 +208,7 @@ test("hitch: a finger that stays down after the head went through hears nothing 
   const f = await first("hitch"), r = await GAMES.hitch.load();
   for (const seed of [1, 5, 7920]) {
     const way = f.path(seed, LIGHT).map(p => ({ ...p })); way.find((p, i) => i && !p.down).ms += 1500; const { s, step } = GAMES.hitch.begin(r, seed, { level: 1 }), next = follower(way), said = []; let tied = false;
-    for (let i = 0; i < 1800 && !tied; i++) { const words = f.say(s); if (words !== said.at(-1)) said.push(words); step(next()); tied = !!f.judge(s, { up: 0, far: 99, still: 0 })?.yes; } assert.ok(tied); assert.deepEqual(said, ["Through the loop!", "Let go now!", ""]);
+    for (let i = 0; i < 1800 && !tied; i++) { const words = f.say(s); if (words !== said.at(-1)) said.push(words); step(next()); tied = !!f.judge(s, { up: 0, far: 99, still: 0 })?.yes; } assert.ok(tied); assert.deepEqual(said, ["Pull to tie it!", "Let go now!", ""]);
   }
 });
 
@@ -246,12 +265,12 @@ test("takeme on every glass: the words of the lesson never lie on the moon", asy
     const [{ lens }, unit] = [await import("./next/take-me-with-you/lens.mjs"), Math.min(w / 400, h / 600)], seen = new Set();
     for (let i = 0; i < 700; i++) {
       clock += 1000 / 60; page.frame(); const it = made[0]; if (!it || it.style.display === "none") continue; seen.add(it.textContent);
-      if (it.textContent === "Reach the moon!") { assert.equal(it.style.top, "81%"); continue; } // Low down, while the two fly.
+      if (it.textContent === "Reach the moon!") { assert.match(it.style.top, /^min\(81%, /); continue; } // Low down, while the two fly.
       const { moon } = lens(page.playing.s, w / unit, h / unit), top = parseFloat(it.style.top); assert.ok(top >= 0 && top + 42 < h); if (page.playing.s.tick === 0 && i > 130 && i < 200) assert.ok(top >= (moon.y + moon.r) * unit - 1 || top + 42 <= (moon.y - moon.r) * unit + 1, top + " on " + w);
     }
     assert.deepEqual([...seen].slice(0, 2), ["Reach the moon!", "Pull down, let go!"]);
     // And in the race that follows, where nobody touches.
-    document.querySelector("#how").onclick({}); clock += 20; page.frame(); const later = new Set(), waited = page.playing.s; for (let i = 0; i < 400; i++) { clock += 1000 / 60; page.frame(); if (made[0].style.display !== "none") later.add(made[0].textContent); if (made[0].style.display !== "none") assert.ok(made[0].style.top.endsWith("px")); } assert.deepEqual([...later].slice(0, 2), ["Reach the moon!", "Pull down, let go!"]); document.querySelector("#again").onclick({ timeStamp: 1e9 }); const anew = page.playing.s; for (let i = 0; i < 30; i++) { clock += 1000 / 60; page.frame(); } assert.ok(page.playing.s === anew && anew !== waited, "Restart brought the old match back"); assert.deepEqual([page.playing.s.tick, page.playing.log.length], [0, 0]); document.createElement = make; Object.assign(globalThis, { innerWidth: size[0], innerHeight: size[1] });
+    document.querySelector("#how").onclick({}); clock += 20; page.frame(); const later = new Set(), waited = page.playing.s; for (let i = 0; i < 400; i++) { clock += 1000 / 60; page.frame(); if (made[0].style.display !== "none") later.add(made[0].textContent); if (made[0].style.display !== "none") assert.ok(made[0].style.top.endsWith("px")); } assert.deepEqual([...later], ["Reach the moon!"], "it says more than whose turn it is"); document.querySelector("#again").onclick({ timeStamp: 1e9 }); const anew = page.playing.s; for (let i = 0; i < 30; i++) { clock += 1000 / 60; page.frame(); } assert.ok(page.playing.s === anew && anew !== waited, "Restart brought the old match back"); assert.deepEqual([page.playing.s.tick, page.playing.log.length], [0, 0]); document.createElement = make; Object.assign(globalThis, { innerWidth: size[0], innerHeight: size[1] });
   }
 });
 
@@ -271,16 +290,60 @@ test("what a game is about is shown once, before the hand, in a copy that a touc
   lesson.first(); run(600); assert.deepEqual([text(), world.copies], ["Look!", 1]); assert.ok(lesson.hold()); lesson.touch("d", 0, 0); assert.deepEqual([world.copies, world.x], [0, 0], "the finger got the copy"); run(300); assert.equal(text(), "Go!"); over();
 });
 
-test("whoever reads the wake words and does nothing sees the move again, in a copy, and a touch before that keeps the hand away", async () => {
-  for (const touches of [false, true]) {
-    const { lesson, world, run, text, over } = await plain(() => ({ judge: s => s.v, onward: { times: 1, hand: true, say: () => "Again!", did: s => s.did } })); lesson.first(); run(100); lesson.saw({ v: { yes: "Yes!", x: 0, y: 0 } }); run(1600); assert.deepEqual([lesson.on, text()], [false, ""]); run(1600); assert.equal(text(), "Win!");
-    if (touches) { lesson.hold(); lesson.touch("d", 0, 0); lesson.touch("u", 0, 0); } const hands = () => lesson.rows.filter(q => q.what === "hand").length, before = hands(); let copies = 0; run(3500, () => { copies = Math.max(copies, world.copies); }); assert.deepEqual([hands() - before, copies], touches ? [0, 0] : [1, 1]);
-    run(9000); assert.deepEqual([text(), world.copies, lesson.guides], ["Again!", 0, true]); lesson.watch({ did: true }); run(50); assert.deepEqual([text(), lesson.guides], ["", false]); over();
+test("the hand never plays in the match that counts, which waits for the finger and then says what comes next", async () => {
+  const { lesson, world, run, text, over } = await plain(() => ({ judge: s => s.v, onward: { times: 1, say: () => "Again!", did: s => s.did } })); lesson.first(); run(100); lesson.saw({ v: { yes: "Yes!", x: 0, y: 0 } }); run(1600); assert.equal(lesson.on, false);
+  const hands = () => lesson.rows.filter(q => q.what === "hand").length, before = hands(); let copies = 0; run(20000, () => { copies = Math.max(copies, world.copies); }); assert.deepEqual([hands() - before, copies, text()], [0, 0, "Win!"]);
+  lesson.hold(); lesson.touch("d", 0, 0); lesson.touch("u", 0, 0); run(50); assert.deepEqual([text(), lesson.guides], ["Again!", true]); lesson.watch({ did: true }); run(50); assert.deepEqual([text(), lesson.guides], ["", false]); over();
+});
+
+test("words for somebody who is stuck come to nobody else, and after a right move only to who does nothing for long", async () => {
+  const { lesson, world, run, text, over } = await plain(() => ({ judge: s => s.v, start: "", onward: { times: 1, stuck: true, say: () => world.turn ? "Again!" : "", did: s => s.did } })); lesson.first(); run(100); lesson.saw({ v: { yes: "Yes!", x: 0, y: 0 } }); run(12000); assert.equal(text(), "", "it is not the player's turn");
+  world.turn = true; run(2500); assert.equal(text(), ""); run(1000); assert.equal(text(), "Again!"); lesson.hold(); lesson.touch("d", 0, 0); run(50); assert.equal(text(), "", "it stays under the finger"); lesson.touch("u", 0, 0);
+  lesson.watch({ did: true }); run(5000); assert.deepEqual([text(), lesson.guides], ["", false], "it nags"); run(3000); assert.equal(text(), "Again!"); over();
+});
+
+test("the hand's own try gets its verdict, then the turn is the player's, and a touch ends both", async () => {
+  const yes = { yes: "Yes!", x: 0, y: 0 }, it = () => plain(({ world }) => ({ demo: { begin() {}, step() { return { v: ++world.x === 60 ? yes : null }; }, end() { world.x = 0; } }, judge: s => s.v }));
+  { const { lesson, run, text, over } = await it(), said = []; lesson.first(); run(5500, () => { if (text() !== said.at(-1)) said.push(text()); }); assert.deepEqual(said.slice(0, 4), ["Go!", "Yes!", "Your turn!", "Go!"]); assert.ok(lesson.on && !lesson.rows.some(q => q.what === "right"), "the hand did the player's work"); over(); }
+  { const { lesson, run, text, over } = await it(); lesson.first(); for (let i = 0; i < 300 && text() !== "Yes!"; i++) run(20); assert.equal(text(), "Yes!"); lesson.hold(); lesson.touch("d", 0, 0); run(20); assert.notEqual(text(), "Yes!", "the player is praised for what the hand did"); over(); }
+});
+
+// In the page itself, for a verdict needs the state that its copy gives back.
+for (const id of LESSONS) test(id + ": the page shows how the hand's own move is judged, before its copy goes away", async () => {
+  for (const seed of [5, 6, 7919]) {
+    let clock = 0; const page = await openPage(new URL("./next/" + GAMES[id].folder + "/page.mjs?tried" + seed, import.meta.url).href, { search: "?quiet&seed=" + seed, newcomer: true, performance: { now: () => clock }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} } }); const said = []; for (let i = 0; i < 1200 && said.at(-1) !== "Your turn!"; i++) { clock += 1000 / 60; page.frame(); const it = page.made.find(q => q.tagName === "B"), text = it?.style.display === "none" ? "" : it?.textContent; if (text && text !== said.at(-1)) said.push(it.className === "yes" ? "+" + text : text); }
+    assert.equal(said.at(-1), "Your turn!", said.join()); assert.ok(said.at(-2)?.startsWith("+"), id + " " + seed + " gave the hand no verdict: " + said); assert.ok(!page.playing.lesson.some(q => q.what === "right"));
   }
 });
 
+test("a gate stands as long as the words ask for the move, and an arrow points into it only after a try went past", async () => {
+  const gate = { x: 50, y: 60, shape: [{ x: 40, y: 60 }, { x: 60, y: 60 }] }, look = async tag => { const it = await plain(() => ({ gate: () => gate, judge: s => s.v, needs: 2 }), tag); it.lesson.first(); it.run(50); it.shown = points => it.made.some(q => q.points?.startsWith(points) && q.style.display !== "none"); return it; };
+  { const { lesson, run, shown, over } = await look("polygon"); assert.ok(shown("40.0,60.0")); lesson.saw({ v: { yes: "Yes!", x: 0, y: 0 } }); run(50); assert.ok(!shown("40.0,60.0"), "it lies over the praise"); over(); }
+  for (const way of [-1, 1]) { const { lesson, run, shown, over } = await look("polyline"), arrow = (50 - 95 * way).toFixed(1) + ",60.0 50.0,60.0"; assert.ok(!shown(arrow)); lesson.saw({ v: { no: "No!", x: 0, y: 0, way, again: 600 } }); run(50); assert.ok(shown(arrow)); run(800); assert.ok(!shown(arrow), "it points on in the next try"); over(); }
+});
+
+test("the picture of the goal may take several pictures to make, and its time begins when it is there", async () => {
+  let asked = 0, steps = 0, ends = 0; const { lesson, run, text, over } = await plain(() => ({ goal: { say: "This!", top: "", ms: 500, begin: () => ++asked > 6, step() { steps++; }, end() { ends++; } } })); lesson.first();
+  run(90); assert.deepEqual([asked, steps, ends, text()], [6, 0, 0, "This!"]); run(400); assert.equal(text(), "This!"); assert.ok(steps > 30); run(400); assert.deepEqual([asked, ends], [7, 1]); assert.notEqual(text(), "This!");
+  // Gone before it was there: there is nothing to put away.
+  asked = -99; lesson.first(); run(60); lesson.hold(); lesson.touch("d", 0, 0); run(60); assert.equal(ends, 1); over();
+});
+
+// How much a page plays in one picture, told by how often the hunt went on: a slow phone must not stand still for it.
+test("hitch: no picture plays more than a small part of the hunt that the goal shows", () => {
+  const page = readFileSync(new URL("./next/hitch/page.mjs", import.meta.url), "utf8"); assert.ok(+page.match(/PART=(\d+)/)[1] <= 40); assert.match(page, /if\(ahead\.left>0\)return false;/);
+});
+
+test("a picture that starts over does so in the dark, where the game asks for a night, and nobody else has one", async () => {
+  for (const night of [true, false]) {
+    let kept = 0; const { lesson, world, run, over } = await plain(() => ({ night, canvas() { kept++; }, judge: s => s.v, needs: 2, renew() { world.dark = dark(); } })), dark = () => { const it = veil(); return it && it.style.display !== "none" ? +it.style.opacity : 0; }, all = [], veil = () => all.find(q => q.className === "night"), make = document.createElement; document.createElement = tag => { const it = make(tag); all.push(it); return it; };
+    lesson.first(); run(50); assert.equal(dark(), 0); lesson.saw({ v: { yes: "Yes!", x: 0, y: 0, again: 1000 } }); run(500); assert.equal(dark(), 0); run(400); assert.equal(dark() > 0, night); run(200); assert.equal(world.dark > .9, night); assert.equal(kept, night ? 0 : 1); run(600); assert.equal(dark(), 0); over();
+  }
+  assert.match(readFileSync(new URL("./next/take-me-with-you/page.mjs", import.meta.url), "utf8"), /night: true/);
+});
+
 test("the words come back at once after a right move where a game has some for each moment, and elsewhere only with the hand", async () => {
-  for (const steady of [true, false]) { const { lesson, run, text, over } = await plain(() => ({ steady, needs: 2, judge: s => s.v })); lesson.first(); run(100); lesson.saw({ v: { yes: "Yes!", x: 0, y: 0, again: 300 } }); run(600); assert.equal(text(), "Yes!"); run(1000); assert.equal(text(), steady ? "Go!" : "Once more!"); run(5000); assert.equal(text(), "Go!"); over(); }
+  for (const steady of [true, false]) { const { lesson, run, text, over } = await plain(() => ({ steady, needs: 2, judge: s => s.v })); lesson.first(); run(100); lesson.saw({ v: { yes: "Yes!", x: 0, y: 0, again: 300 } }); run(600); assert.equal(text(), "Yes!"); run(1000); assert.equal(text(), steady ? "Go!" : "Once more!"); run(3000); assert.equal(text(), "Go!"); over(); }
   assert.match(readFileSync(new URL("./next/take-me-with-you/page.mjs", import.meta.url), "utf8"), /steady: true/);
 });
 
@@ -320,8 +383,8 @@ test("takeme: whoever pulls to the side or up hears that it goes down, and nobod
 });
 
 test("byabreath: a missed ring says which way it lay", async () => {
-  const { judge } = await first("by-a-breath"), miss = (a, b) => judge({ rings: [{ x: a, h: 1 }, { x: b, h: 1 }], events: [{ kind: "beside", who: 0 }], tick: 9 }, press()).no;
-  assert.deepEqual([miss(2, 1), miss(1, 2)], ["Further left!", "Further right!"]);
+  const { judge } = await first("by-a-breath"), miss = (a, b) => judge({ rings: [{ x: a, h: 1 }, { x: b, h: 1 }], events: [{ kind: "beside", who: 0 }], tick: 9 }, press());
+  assert.deepEqual([miss(2, 1), miss(1, 2)].map(v => [v.no, v.way]), [["Further left!", -1], ["Further right!", 1]]);
 });
 
 test("the line of the result fades as soon as the game says that all is done", async () => {
@@ -429,7 +492,8 @@ async function glassOf(t) {
     })();
   }), ms);
   const now = page => page.evaluate(() => { const view = document.querySelector("iframe").contentWindow, root = view.document.querySelector(".lesson"); return { time: view.performance.now(), rows: view.playing.lesson.length, tick: view.playing.s.tick, drawn: root.innerHTML + [...root.children].map(it => it.style.cssText).join() }; });
-  const open = async (id, viewport) => { const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true }); await context.addInitScript(sea => { const chance = crypto.getRandomValues.bind(crypto); crypto.getRandomValues = all => all instanceof Uint32Array ? all.fill(sea) : chance(all); }, SEA[id] ?? 5); const page = await context.newPage(); page.setDefaultTimeout(40000); await page.goto("http://127.0.0.1:" + lab.address().port + "/?game=" + id); await page.waitForFunction(() => { const view = document.querySelector("iframe")?.contentWindow, hand = view?.document.querySelector(".lesson>div"); return hand && hand.style.display !== "none" && +hand.style.opacity > .9; }); return { page, close: () => context.close() }; };
+  const start = async (id, viewport) => { const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true }); await context.addInitScript(sea => { const chance = crypto.getRandomValues.bind(crypto); crypto.getRandomValues = all => all instanceof Uint32Array ? all.fill(sea) : chance(all); }, SEA[id] ?? 5); const page = await context.newPage(); page.setDefaultTimeout(40000); await page.goto("http://127.0.0.1:" + lab.address().port + "/?game=" + id); return { page, close: () => context.close() }; };
+  const open = async (id, viewport) => { const { page, close } = await start(id, viewport); await page.waitForFunction(() => { const view = document.querySelector("iframe")?.contentWindow, hand = view?.document.querySelector(".lesson>div"); return hand && hand.style.display !== "none" && +hand.style.opacity > .9; }); return { page, close }; };
   // A phone with recording off, on a slow line. The sheet is open as soon as the practice has begun.
   const slow = async id => {
     const context = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true }), page = await context.newPage(), sent = [], at = "http://127.0.0.1:" + lab.address().port + "/"; page.setDefaultTimeout(40000);
@@ -440,7 +504,7 @@ async function glassOf(t) {
     await page.goto(at + "?game=" + id); await begun(); const early = await page.evaluate(() => !document.querySelector("iframe").contentWindow.playing.s); sent.length = 0; await page.tap("#mark");
     return { page, sent, early };
   };
-  return { covered, now, open, slow };
+  return { covered, now, start, open, slow };
 }
 const real = { skip: !existsSync(browserAt) && "no browser here" };
 // Always the same sea (the numbers of a phone and a visit stay random), so that a run says the same as the last one. In these two the hand lay under the sign once; hand.test.mjs tries many more.
@@ -457,8 +521,30 @@ for (const id of Object.keys(TAUGHT)) test(id + " on a phone: the sign that stop
     await page.tap("#mark"); await page.tap(".more:text-is('Show me the move')"); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing.lesson.at(-1).what === "hand"); assert.equal(await page.evaluate(() => document.querySelector("iframe").contentWindow.playing.log.length), 0); await close();
   }
 });
+// All that a small phone shows of the lesson, from the goal to the hand and then to the match that waits for a touch: do two of its words lie on each other, or one on the button?
+const crowd = (page, late = false) => page.evaluate(late => new Promise((done, fail) => {
+  const view = document.querySelector("iframe").contentWindow, inside = view.document, found = new Set(), all = new Set(), limit = performance.now() + 35000; let since = 0, band = false;
+  (function look() {
+    const seen = []; for (const it of inside.querySelectorAll(".lesson b, .lesson i, .who, #how")) { const text = it.textContent, b = it.getBoundingClientRect(); if (text && b.width && it.checkVisibility({ opacityProperty: true })) { seen.push({ text, b }); all.add(text); } }
+    seen.forEach((p, i) => seen.slice(0, i).forEach(q => { if (Math.min(p.b.right, q.b.right) - Math.max(p.b.left, q.b.left) > 3 && Math.min(p.b.bottom, q.b.bottom) - Math.max(p.b.top, q.b.top) > 3) found.add(q.text + " / " + p.text); }));
+    const counts = inside.querySelector(".lesson strong")?.checkVisibility(), hand = inside.querySelector(".lesson>div"); band ||= counts; if (!since && (late ? band && !counts : hand && hand.style.display !== "none")) since = performance.now();
+    if (since && performance.now() > since + 900) done({ found: [...found], all: [...all] }); else if (performance.now() > limit) fail(new Error("it never came so far: " + [...all])); else requestAnimationFrame(look);
+  })();
+}), late);
+const NARROW = [[300, 533], [320, 460], [360, 640], [430, 800]];
+for (const id of LESSONS) test(id + " on a phone: no word of the lesson lies on another or on the button, however small the glass", real, async t => {
+  const { start } = await glassOf(t); await Promise.all(NARROW.map(async ([width, height]) => {
+    const { page, close } = await start(id, { width, height }); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.document.querySelector(".lesson"));
+    const first = await crowd(page); assert.deepEqual(first.found, [], `the lesson at ${width}x${height}`); assert.ok(first.all.includes("Skip practice") && first.all.length > 2, "it was not looked at: " + first.all);
+    await page.frameLocator("iframe").locator("#how").tap(); const then = await crowd(page, true); assert.deepEqual(then.found, [], `the match that waits at ${width}x${height}`); await close();
+  }));
+});
+test("the check on crowded words notices a command that lies on the button", real, async t => {
+  const { start } = await glassOf(t), { page, close } = await start("hitch", { width: 390, height: 664 }); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.document.querySelector(".lesson"));
+  await page.evaluate(() => { const inside = document.querySelector("iframe").contentWindow.document, { left, top } = inside.querySelector("#how").getBoundingClientRect(), it = inside.createElement("style"); it.textContent = `.lesson b{left:${left}px!important;top:${top}px!important;transform:none!important}`; inside.head.append(it); }); assert.ok((await crowd(page)).found.some(q => q.includes("Skip practice"))); await close();
+});
 test("the check on the phone notices a command in that corner, and a lesson that only looks stopped", real, async t => {
-  const { covered, now, open } = await glassOf(t), { page, close } = await open("hitch", { width: 390, height: 664 }); await page.evaluate(() => { const view = document.querySelector("iframe").contentWindow; view.document.documentElement.style.setProperty("--say", "94%"); view.still.stop = () => {}; });
+  const { covered, now, open } = await glassOf(t), { page, close } = await open("hitch", { width: 390, height: 664 }); await page.evaluate(() => { const view = document.querySelector("iframe").contentWindow; const it = view.document.createElement("style"); it.textContent = ".lesson b{left:0!important;top:94%!important;transform:none!important}"; view.document.head.append(it); view.still.stop = () => {}; });
   assert.deepEqual((await covered(page, 300)).found, [".lesson b"]); const was = await now(page); await page.tap("#mark"); await page.waitForTimeout(600); assert.notDeepEqual(await now(page), was); await close();
 });
 test("on a phone nothing of a first match is sent that began while recording was off, and Restart is told of again", real, async t => {

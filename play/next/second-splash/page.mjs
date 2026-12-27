@@ -10,6 +10,7 @@ import { onPicture, onWater } from "./lens.mjs";
 import { clearance, CLEAR, PULL } from "./hint.mjs";
 import { firstPress, tempo } from "./pace.mjs";
 import { createHand } from "../../kit/hand.mjs";
+import { namesOf } from "../../kit/roles.mjs";
 import { teacher } from "./teacher.mjs";
 import { after as settle, careers, change, choices, closest, lost, moment, open, witness } from "./career.mjs";
 import { banner, button, door, feat, feats, gifts, next, season, target } from "./card.mjs";
@@ -41,6 +42,7 @@ speaker.onclick = () => {
   try { localStorage.setItem("second-splash:mute", muted ? "1" : "0"); } catch { /* This visit only. */ }
 };
 const end = document.querySelector("#end"), outputs = [...document.querySelectorAll("output")];
+const tags = namesOf("secondsplash"); outputs.forEach((out, i) => tags.name(out, i));
 const draw = () => crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
 const mode = params.has("solo") ? "solo" : "rival";
 const fixed = params.has("level") || mode === "solo";

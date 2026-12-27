@@ -32,7 +32,7 @@ for (const never of [false, true]) test("the first touch is recorded while the p
   const problem = {}, result = {className:""}, button = {setAttribute:noop};
   const old = new Map();
   const globals = {
-    document:{ hidden:false, querySelector:q=>q==="canvas"?canvas:q==="#problem"?problem:q==="output"?result:button, addEventListener:noop },
+    document:{ hidden:false, createElement:()=>({ style:{}, setAttribute:noop }), head:{ append:noop }, body:{ append:noop }, querySelector:q=>q==="canvas"?canvas:q==="#problem"?problem:q==="output"?result:button, addEventListener:noop },
     location:{search:"?seed=23&quiet"},
     // Somebody who knows the game, for the first race that teaches is not recorded.
     localStorage:{getItem:k=>k.startsWith("lab:learnt:") ? "1" : null,setItem:noop,removeItem:noop},

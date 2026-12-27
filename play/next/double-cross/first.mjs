@@ -32,7 +32,7 @@ export function follow(s, rows) {
 const AHEAD = 17, NEAR = 5;
 export const you = s => s.needles[0], rival = s => s.needles[1];
 
-export const say = s => ready(s) ? "Close the loop!" : "Loop the fish!";
+export const say = s => ready(s) ? "Cross your trail!" : "Loop the fish!";
 // The loop that the match opens with, three quarters round its fish, and nobody has swum yet.
 const ready = s => !s.score[0] && s.needles[0].wake.at(-1).d < 420;
 
