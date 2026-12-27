@@ -634,6 +634,22 @@ test("on the way home the lens passes in front of what stands between the two vi
     for (const [c] of await fly(w)) { const gap = Math.hypot(c.x - w.x, c.y - w.y, c.z - w.z) - w.radius; if (last) jump = Math.max(jump, last.distanceTo(c)); last = c; if (gap < 1.2) met++; if (gap < 0) inside++ } }
   assert.ok(inside < 6, `${inside} pictures inside the solid (${met} close to it)`); assert.ok(jump < 1.2, jump + " m in one picture")
 })
+test("what passes between lens and lead does not bring the lens nearer, and a pinch still does", async () => {
+  // Tim, Dec 26: "the camera zooming up when something obscured the character"
+  const pillar = {id: 9, kind: "world", x: 0, y: 0, z: 999, radius: 1.2, focus: .6}, f = await flight(); f.run(4); f.hand.hold(); f.run(1)
+  const away = () => f.camera.position.distanceTo(f.frame.lead.position), start = away(), at = new f.THREE.Vector3(), side = new f.THREE.Vector3(); let hid = 0, i = 0, least = 9, most = 0
+  f.water.clear = (x, y, z) => Math.hypot(x - pillar.x, y - pillar.y, z - pillar.z) - pillar.radius
+  f.run(4, () => { side.set(1, 0, 0).applyQuaternion(f.camera.quaternion); at.lerpVectors(f.frame.lead.position, f.camera.position, .5).addScaledVector(side, -6 + 12 * i++ / 240); Object.assign(pillar, {x: at.x, y: at.y, z: at.z}); if (Math.abs(i - 120) < 20) hid++; least = Math.min(least, away() / start); most = Math.max(most, away() / start) })
+  assert.ok(hid > 30 && least > .85 && most < 1.2, `the distance went from ${least} to ${most} of what it was`)
+  pillar.z = 999; f.run(3); const before = away(); f.hand.zoom(.6); f.run(.5); assert.ok(away() < before * .7, "two fingers bring it nearer at once")
+  // A rock behind the lens: backing off stops before it. One in front: coming nearer goes past it. Neither ends inside.
+  const hold = async (rock, times, seconds) => { const g = await flight(); g.run(4); g.hand.hold(); g.run(1); const P = g.frame.lead.position, d = g.camera.position.clone().sub(P), l = d.length(); d.normalize(); let inside = 0, longest = 0
+    g.water.clear = (x, y, z) => Math.hypot(x - P.x - d.x * l * rock, y - P.y - d.y * l * rock, z - P.z - d.z * l * rock) - 2
+    for (let k = 0; k < 7; k++) { g.hand.zoom(times); g.run(seconds / 7, () => { const r = g.camera.position.distanceTo(P); longest = Math.max(longest, r / l); if (g.water.clear(...g.camera.position.toArray()) < 0) inside++ }) } g.run(4, () => { if (g.water.clear(...g.camera.position.toArray()) < 0) inside++ })
+    return {inside, longest, end: g.camera.position.distanceTo(P) / l} }
+  const back = await hold(1.6, Math.exp(.192), .7); assert.equal(back.inside, 0, JSON.stringify(back)); assert.ok(back.longest < 1.6, "it stays on this side of the rock")
+  const near = await hold(.6, .8, .7); assert.ok(near.end < .6 && near.inside < 20, JSON.stringify(near))
+})
 test("the greeting respects reduced motion, the way through solids and an immediate zoom", async () => {
   const THREE = await import("three")
   const {create} = await import("data:text/javascript," + encodeURIComponent(files["hand.js"].replace("/vendor/three-160.module.js", import.meta.resolve("three"))))
@@ -1036,6 +1052,26 @@ test("a size trial has to beat the scene on both sides, even when the scene chan
   sample(20); assert.ok(p.scale === 1 && !p.trying && !p.steady)
   sample(20, 100); sample(20); sample(32)
   assert.ok(p.scale === 1 && !p.trying && p.steady)
+})
+
+test("a smaller picture that comes on time wins although the card's clock stops at one refresh, and a freeze does not decide", () => {
+  // Tim's phone, Dec 26: at .72 four pictures in five came late, at .5 one in five, and the card's clock read 18 and 16.7 ms.
+  const visit = ({late, card, seconds = 60, freeze = 0}) => {
+    const pace = createPace({phone: true, scale: .72, comparedMs: 21}), beat = 1000 / 60; let owed = 0, sizes = [], since = 0
+    for (let t = 0; t < seconds * 1000;) {
+      owed += late(pace.scale, t); const miss = owed >= 1; if (miss) owed--
+      let ms = miss ? 2 * beat : beat, clock = card(pace.scale, t)
+      if (freeze && (since += ms) > 2000) { since = 0; ms = freeze; clock = freeze }
+      if (pace.picture(ms, clock) === "size") sizes.push(pace.scale)
+      t += ms
+    }
+    return {scale: pace.scale, sizes}
+  }
+  const clock = s => s > .6 ? 18 : 16.7
+  for (const freeze of [0, 600]) assert.equal(visit({late: s => s > .6 ? .79 : .22, card: clock, freeze}).scale, .5, `freeze ${freeze}`)
+  assert.ok(visit({late: () => .5, card: clock}).scale >= .72, "as late as before: the detail stays")
+  const quietFirst = visit({late: (s, t) => t < 40000 ? .5 : s > .8 ? .95 : s > .6 ? .79 : .22, card: (s, t) => t < 40000 ? 20 : s > .8 ? 24 : clock(s), seconds: 150})
+  assert.equal(quietFirst.scale, .5, "a cut that failed once is tried again: " + quietFirst.sizes)
 })
 
 test("a steady size lasts a day without extending the simpler water or a later visit", async () => {

@@ -26,7 +26,7 @@ const arrows = new Set(), none = [], silver = "#d9fbff", red = "#ff9a7d";
 const place = (x, h, z = 0) => { if (!seen) return [innerWidth / 2, innerHeight / 2]; const p = project(seen, x, h, z); return [p.x * innerWidth / seen.w, p.y * innerHeight / seen.tall]; };
 const glass = (x, y) => [innerWidth / 2 + (x - 200) * scale, innerHeight / 2 + (y - 380) * scale];
 const lesson = createLesson({
-  name: "byabreath", canvas: () => canvas, calm, wake: "First to the top!", say: first.say, judge: first.judge, you: first.you, place, glass,
+  name: "byabreath", canvas: () => canvas, calm, wake: "First to the top!", say: first.say, judge: first.judge, you: first.you, rival: first.rival, onward: first.onward, place, glass,
   path: s => first.path(s, r => { const [x, y] = place(r.x, r.h); return { x: 200 + (x - innerWidth / 2) / scale, y: 380 + (y - innerHeight / 2) / scale }; }),
   // The hand steers a race of its own from the same start.
   demo: {
@@ -41,6 +41,7 @@ function teach(wait, uses) { const { seed } = wait.s; tries = uses; reset(seed);
 function send(letter, x, y) { game.send(letter, x, y); lesson.touch(letter, x, y); }
 // Why the lead changed.
 function tell(s) {
+  lesson.watch(s);
   for (const e of s.events) if (e.kind === "through" || e.kind === "beside") {
     const r = s.rings[e.who]; lesson.why((e.who ? "Red" : "You") + (e.kind === "through" ? " went through " + (e.who ? "you" : "red") : " slipped past"), { get x() { return r.x; }, get y() { return r.h; } }, e.who ? red : silver);
   }

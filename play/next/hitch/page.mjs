@@ -21,7 +21,7 @@ let muted=ask.has("quiet"), lost=false, shown="", elapsed=0, seen=0, asleep=fals
 let maker, model, following, waves, example, introduced=false, real=null; // The match that waits while the first one teaches.
 const none=[];
 const lesson=createLesson({
-  name:"hitch", canvas:()=>canvas, calm:matchMedia("(prefers-reduced-motion: reduce)").matches, wake:"Beat the serpent!", say:first.say, judge:first.judge, you:first.you, rests:first.rests,
+  name:"hitch", canvas:()=>canvas, calm:matchMedia("(prefers-reduced-motion: reduce)").matches, wake:"Beat the serpent!", say:first.say, judge:first.judge, you:first.you, goes:first.goes, rests:first.rests,
   path() { if(log.length)return null; const [x,y]=lesson.at(s.sun); return first.path(s.seed,{x:x/scale,y:y/scale}); },
   // The hand hunts in the hunt of show.mjs, which makes the same stroke.
   demo:{ begin() { exhibit(); example.m.lesson=false; example.m.taught=true; }, step() { if(!example.done)example.done=example.next(); move(example.m,example.s,STEP); }, end() { example=null; } },

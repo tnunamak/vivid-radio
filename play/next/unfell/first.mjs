@@ -24,6 +24,9 @@ export const say = s => s.phase === "ready" || s.phase === "hold" ? "Pull the st
 // On the trail and not on the light where the star lies, for that is violet until it is pulled across.
 export const you = s => s.phase === "ready" ? pull(s) : null;
 
+// The star, from the place where its trail was pulled.
+export const goes = s => { const i = Math.min(END, Math.floor(s.cursor)); return s.moves.length && i >= s.moves[0].at && (s.phase === "fall" || s.phase === "point") ? { x: s.path.x[i], y: s.path.y[i] } : null; };
+
 export function path(s) {
   if (s.phase !== "ready" || s.moves.length) return null;
   const { x, y, dx, dy } = pull(s), way = [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: 350 }];

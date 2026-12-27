@@ -30,6 +30,18 @@
 //          It starts with the touch and has one lift.
 // you      s => { x, y, z } or null: the thing that the player moves, or takes hold of. With shape, a line of
 //          such places, the ring has that form.
+// goes     s => the same for the thing that the move sends off, when that is not "you". While the copy plays,
+//          a pale ring stays with it and draws its way (a thing with a shape is the ring itself). The rules make that way, so it is always a true one.
+//          null: it is not there now, and its line stays. false: all is done, and the line fades.
+// goal     { say, ms, begin, step, end }  what the game is about, shown once before the first hand, also in a copy: begin() puts
+//          it on, step() goes on with it under the rules, and end() puts the match itself back. A touch ends it. say: its words, and top: how far
+//          down the glass they are.
+// clear    s => { y, r } on the page: a disc that the words never lie on, as the goal itself.
+// steady   yes: say() has the words for each moment, so they stay for the whole first match and not only while the hand is needed.
+// rival    s => such a place: whom the player races. It is marked as the rival wakes.
+// onward   { say, did, times }  what to do next in the match right after the first one: say(s) are the words,
+//          until did(s) was true so many times. hand: when nobody touches after the wake words, the hand shows the move again,
+//          and its copy is then one of the match that waits for the first touch.
 // demo     { begin, step, end }. begin() puts a copy of the match on, step(rows) gives it one step with these
 //          rows of the hand, and end() puts the match itself back as it was. after: ms that it goes on when the
 //          way of the hand is over, until everybody has seen what came of it.
@@ -57,10 +69,10 @@
 // needs    how many right moves wake the rival.
 import { keep } from "./keep.mjs";
 import { shelfOf } from "./shelf.mjs";
-import { createHand, WIDE } from "./hand.mjs";
+import { createHand, turnFor, WIDE } from "./hand.mjs";
 
 const SVG = "http://www.w3.org/2000/svg", HESITATE = 3000, LOST = 7000, YES = 1500, WAKE = 1500, FADE = 300;
-const TICK = 1000 / 120, RESTS = 8, SIGN = [950, 600], TOUCH = 300, LIFT = 320, AFTER = 1500, SETTLE = 120;
+const TICK = 1000 / 120, RESTS = 8, SIGN = [950, 600], TOUCH = 300, LIFT = 320, AFTER = 1500, SETTLE = 120, READ = 2000;
 const LOOK = `
 .lesson{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden;margin:0;padding:0;font:800 34px/1.1 system-ui,sans-serif;letter-spacing:0;text-align:center;color:#fff}
 .lesson>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
@@ -77,7 +89,7 @@ const make = tag => document.createElement(tag);
 const draw = (tag, facts) => { const it = document.createElementNS(SVG, tag); set(it, facts); return it; };
 const set = (it, facts) => { for (const [k, v] of Object.entries(facts)) it.setAttribute(k, v); };
 const show = (it, on) => { it.style.display = on ? "" : "none"; };
-const line = points => points.map(([x, y]) => x.toFixed(1) + "," + y.toFixed(1)).join(" ");
+const joined = points => points.map(([x, y]) => x.toFixed(1) + "," + y.toFixed(1)).join(" ");
 const ROUND = Array.from({ length: 48 }, (_, i) => [40 * Math.cos(i * Math.PI / 24), 40 * Math.sin(i * Math.PI / 24)]);
 // Every phone has its own letters. Words that are too wide for the glass get smaller.
 const fit = (it, most = 1) => Math.min(most, (innerWidth - 12) / (it.offsetWidth || 1));
@@ -112,10 +124,10 @@ export function moves(how, x, y) {
 export function ages(how) { how.ticks++; how.still++; if (how.up) how.up++; else if (how.pull) how.pull++; }
 export const halfway = how => ({ ...press(how.x, how.y), up: how.up, half: true });
 
-export function createLesson({ name, canvas, wake, say, path, judge, you, demo, place, glass = place, match = () => null, begin, done, renew = () => {}, rests: slow = () => false, chime = () => {}, calm = false, ideas = [], needs = 2, clock = () => performance.now() }) {
+export function createLesson({ name, canvas, wake, say, path, judge, you, demo, place, goes = you, goal, clear, steady = false, rival, onward, glass = place, match = () => null, begin, done, renew = () => {}, rests: slow = () => false, chime = () => {}, calm = false, ideas = [], needs = 2, clock = () => performance.now() }) {
   let around; try { around = parent !== self && parent.shelf; } catch { /* Somebody else's page. */ }
   const shelf = around || shelfOf(keep), key = "learnt:" + name, rows = [], button = document.querySelector("#how"), notes = [];
-  let on = false, uses = 0, began = 0, told = 0, acted = 0, how = null, fresh = true, hand = null, words = null, answer = null, leaving = 0, later = 0, asked = false, helped = false, ui = null, seen = null, gone = null, open = null, run = null, shown = null, waits = false, pressed = false;
+  let on = false, uses = 0, began = 0, told = 0, acted = 0, how = null, fresh = true, hand = null, words = null, answer = null, leaving = 0, later = 0, asked = false, helped = false, ui = null, seen = null, gone = null, open = null, run = null, shown = null, waits = false, pressed = false, trail = [], next = null, dream = null, calls = 0;
   // What this match teaches is kept, and told, as what it was when the match began: in private or not.
   let stamp = shelf.stamp(), untouched = true, wait = null;
   // Whoever played the game before it had a first match knows it. A phone counts a match from its first touch.
@@ -125,20 +137,20 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
     if (ui) return ui; const style = make("style"); style.textContent = LOOK;
     const root = make("div"), svg = draw("svg", { "aria-hidden": "true" }), command = make("b"), yes = make("i"); root.className = "lesson"; command.setAttribute("role", "status"); yes.className = "yes";
     const shape = [draw("polyline", { stroke: "#06131f", "stroke-width": 11, "stroke-opacity": .5 }), draw("polyline", { stroke: "#fff3a6", "stroke-width": 5 })], burst = draw("circle", { stroke: "#fff3a6" });
-    const sign = [draw("polygon", { stroke: "#06131f", "stroke-opacity": .4 }), draw("polygon", { stroke: "#fff", fill: "#fff", "fill-opacity": .16 })], hand = make("div"), pose = createHand(hand);
-    svg.append(...shape, burst, ...sign); root.append(svg, hand, command, yes); document.head.append(style); document.body.append(root);
-    return ui = { root, command, yes, shape, burst, sign, hand, pose };
+    const way = [draw("path", { stroke: "#06131f", "stroke-width": 9, "stroke-opacity": .45 }), draw("path", { stroke: "#e9fbff", "stroke-width": 4 })], other = [draw("polygon", { stroke: "#06131f", "stroke-width": 10, "stroke-opacity": .5 }), draw("polygon", { stroke: "#ffab7a", "stroke-width": 5 })], sign = [draw("polygon", { stroke: "#06131f", "stroke-opacity": .4 }), draw("polygon", { stroke: "#fff", fill: "#fff", "fill-opacity": .16 })], hand = make("div"), pose = createHand(hand);
+    const foe = make("i"); foe.textContent = "Your rival"; foe.style.color = "#ffab7a"; svg.append(...shape, burst, ...way, ...other, ...sign); root.append(svg, hand, command, yes, foe); document.head.append(style); document.body.append(root);
+    return ui = { root, command, yes, shape, burst, way, other, foe, sign, hand, pose };
   }
   const row = (what, why, more) => { if (rows.length < 60) rows.push({ game: name, what, ...(why && { why: String(why).slice(0, 60) }), ...more, ...(on && { uses, ms: Math.round(clock() - began) }) }); };
   // Skip stands over the first match. Afterwards the sign is one of those that the page around shows over the stopped game (./still.mjs).
   function name_it() { if (!button) return; button.textContent = on ? "Skip" : "?"; button.title = on ? "" : "Show me the move"; button.setAttribute("aria-label", on ? "Skip to the match" : button.title); if (on) button.removeAttribute("data-sign"); else button.setAttribute("data-sign", "more"); }
-  function help(now, live = false) { drop(); hand = { from: now, turns: 0, live }; }
+  function help(now, live = false, copy = on) { drop(); hand = { from: now, turns: 0, live, copy: copy && !live && !!demo }; }
   // A hand that could be seen fades. One that had not come yet has nothing to fade.
   function leaves() { if (run && run.ms >= run.sign) gone = { at: clock() }; }
   // The copy goes, and the match itself is back.
-  function stop() { const had = run; run = null; if (had?.demo) demo.end(); }
+  function stop() { const had = run, dreamt = dream; run = dream = null; trail = []; if (had?.demo) demo.end(); if (dreamt?.on) goal.end(); }
   function drop() { hand = null; stop(); }
-  function first() { drop(); stamp = shelf.stamp(); pressed = helped = false; if (!on) wait = match(); on = waits = true; uses = 0; how = answer = words = null; leaving = later = 0; asked = false; began = acted = told = clock(); fresh = true; begin(wait); row("begin"); help(began); name_it(); }
+  function first() { drop(); stamp = shelf.stamp(); pressed = helped = false; if (!on) wait = match(); on = waits = true; uses = 0; next = null; how = answer = words = null; leaving = later = 0; asked = false; began = acted = told = clock(); fresh = true; begin(wait); row("begin"); help(began); dream = goal ? { ms: 0, ticks: 0 } : null; name_it(); }
   // The last picture lies over the first one of what comes next, and fades.
   function melt() {
     try { const from = canvas(), box = from.getBoundingClientRect(), copy = make("canvas"); copy.width = from.width; copy.height = from.height; copy.getContext("2d").drawImage(from, 0, 0); copy.className = "melting"; Object.assign(copy.style, { left: box.left + "px", top: box.top + "px", width: box.width + "px", height: box.height + "px" }); document.body.append(copy); requestAnimationFrame(() => requestAnimationFrame(() => { copy.style.opacity = 0; const fade = copy.getAnimations?.()[0]?.finished, gone = () => copy.remove(); if (fade) fade.then(gone, gone); else gone(); })); } catch { /* Then it is a cut. */ }
@@ -148,7 +160,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
     // A phone that takes nothing knows it until the page around is closed.
     if (!shelf(stamp).set(key, 1)) (shelf.learnt ??= new Map()).set(key, stamp);
     melt(); done(wait); words = { text: wake, until: Infinity };
-    if (why === "done") open = []; // The match right after has enough with the move itself.
+    next = onward ? { left: onward.times } : null; calls = onward?.hand ? clock() + READ : 0; if (why === "done") open = []; // The match right after has enough with the move itself.
   }
   if (button) button.onclick = e => { e.stopPropagation?.(); if (on) leaving = -1; else { asked = true; help(clock()); } };
   name_it();
@@ -157,6 +169,8 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
     get on() { return on; }, rows, first, at: p => place(p.x, p.y, p.z),
     // Has this phone still to learn the game?
     get wanted() { return !learnt(); },
+    // Does it tell somebody what to do? Then no other sign of the game should.
+    get guides() { return on || !!hand || !!next; },
     // Before the page takes a new finger, for the copy must not get it. No: there is no picture yet, so take none.
     hold() { if (on && waits) return false; leaves(); stop(); return true; },
     // Once in every picture, before the page steps its match. Yes: the hand is showing the move in a copy, so
@@ -164,13 +178,18 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
     shows(s) {
       const now = clock(), ms = Math.min(100, now - (shown ?? now)); shown = now;
       if (waits) { waits = false; began = acted = told = now; if (hand) hand.from = now + SETTLE; } // Where things are in the picture is known only once it was drawn.
-      if (hand?.turns && now < hand.from) return on && !!demo && !hand.live; // Between two turns the match waits too.
+      if (dream && on) { // What it is all about comes first.
+        if (!dream.on) { dream.on = true; goal.begin(); } dream.ms += ms;
+        if (dream.ms < goal.ms) { for (; dream.ticks < dream.ms / TICK; dream.ticks++) goal.step(); return true; }
+        melt(); stop(); acted = told = now; if (hand) hand.from = now + SETTLE; return true;
+      }
+      if (hand?.turns && now < hand.from) return hand.copy; // Between two turns the match waits too.
       if (!hand || now < hand.from || leaving || later || pressed && !hand.live) { stop(); return false; }
       if (run) run.ms += ms;
       else {
         const way = path(s); if (!way?.length) return false;
         let lift = 0, i = 1; while (i < way.length && way[i].down) lift += way[i++].ms;
-        run = { way, ms: 0, sign: hand.live || !you ? 0 : SIGN[+!!hand.turns], lift, long: way.reduce((sum, p, i) => sum + (i ? p.ms : 0), 0), demo: on && demo && !hand.live, ticks: 0, next: follower(way) };
+        run = { way, ms: 0, sign: hand.live || !you ? 0 : SIGN[+!!hand.turns], lift, long: way.reduce((sum, p, i) => sum + (i ? p.ms : 0), 0), demo: hand.copy, ticks: 0, next: follower(way) };
         if (run.demo) demo.begin();
       }
       if (!hand.seen && run.ms > run.sign) { hand.seen = helped = true; row("hand"); } // It may have been called and never have come.
@@ -197,7 +216,8 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
     },
     // After every step of a real match.
     watch(s) {
-      if (on) return; const mine = shelf(stamp), at = idea => "idea:" + name + ":" + idea.id; open ??= ideas.filter(idea => !mine.get(at(idea), 0));
+      if (on) return; if (next && onward.did(s) && --next.left <= 0) next = null;
+      const mine = shelf(stamp), at = idea => "idea:" + name + ":" + idea.id; open ??= ideas.filter(idea => !mine.get(at(idea), 0));
       const did = open.filter(idea => idea.did?.(s)); for (const idea of did) { mine.set(at(idea), 1); open.splice(open.indexOf(idea), 1); }
       const now = open.said ? null : open.find(idea => idea.when(s)); if (!now) return;
       mine.set(at(now), 1); open.splice(open.indexOf(now), 1); open.said = true; words = { text: now.text, until: clock() + 2600 }; row("idea", now.text);
@@ -207,17 +227,20 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
     // The page starts a match of its own choice.
     quit() { if (!on) return; drop(); row("skip"); on = false; words = answer = null; leaving = later = 0; name_it(); },
     // A new match, also one of the first match itself, which keeps what it was when it began.
-    hush() { open = null; if (!on) stamp = shelf.stamp(); untouched = true; for (const n of notes.splice(0)) n.el?.remove(); if (!on) { words = null; drop(); } },
+    hush() { open = null; if (!on) stamp = shelf.stamp(); untouched = true; for (const n of notes.splice(0)) n.el?.remove(); if (!on) { words = next = null; drop(); } },
     // After every picture, in the same frame.
     draw(s) {
-      if (!on && !hand && !words && !notes.length && !answer) { if (seen) { seen = null; glassware().root.style.display = "none"; } return; }
+      if (!on && !hand && !words && !next && !notes.length && !answer) { if (seen) { seen = null; glassware().root.style.display = "none"; } return; }
       const now = clock(), g = glassware(); if (!seen) { seen = true; g.root.style.display = ""; }
       if (leaving && (leaving < 0 || now > leaving)) { leave(leaving < 0 ? "skip" : "done"); }
       if (on && !leaving && later && now > later) { later = 0; melt(); drop(); pressed = false; renew(uses, wait); how = null; acted = told = now; if (fresh) help(now + 100); return; }
       if (on && !leaving && !later && !hand) if (now - acted > HESITATE) help(now); else if (now - told > LOST) { fresh = true; told = now; if (!how) help(now); } // A try that is still going on is left alone. When nothing comes of it, that is hesitating.
       if (words && now > words.until) words = null;
-      const text = words?.text ?? (on && !leaving && (fresh || hand) || asked && hand ? say(s) : null);
+      if (calls && now > calls) { calls = 0; if (!on && words?.until === Infinity) { words = null; asked = true; help(now, false, true); } }
+      const text = dream ? goal.say : words?.text ?? (on && !leaving && (fresh || hand || steady) || asked && hand ? say(s) : next ? onward.say(s) : null);
       show(g.command, !!text); if (text && (g.command.textContent !== text || g.wide !== innerWidth)) { g.command.textContent = text; g.wide = innerWidth; g.command.style.transform = `translateX(-50%) scale(${fit(g.command)})`; } g.command.className = words?.no ? "no" : "";
+      // Under the disc while that is high up, and over it once it has come down.
+      const disc = text && !dream && clear?.(s); g.command.style.top = dream ? goal.top : ""; if (disc) { const high = g.command.offsetHeight || 40, under = disc.y + disc.r + 10, over = disc.y - disc.r - 10 - high; g.command.style.top = (over < 6 || under < innerHeight * .35 ? under : over).toFixed(1) + "px"; }
 
       // This is you, then the touch, the way, and the lift. A new turn starts from what the picture is then.
       if (run && run.ms > run.sign + TOUCH + run.long + (run.demo ? demo.after ?? AFTER : 400)) { if (run.demo) melt(); stop(); hand.from = now + SETTLE; if (++hand.turns > 1 && asked) { hand = null; asked = false; } } // The next turn is placed by a picture of the match itself, not by the last one of the copy.
@@ -225,20 +248,33 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
       for (const it of g.sign) show(it, !!me);
       if (me) {
         const [x, y] = place(me.x, me.y, me.z), u = Math.min(1, run.ms / run.sign), r = calm ? 1 : 1 + (me.shape ? .4 : 1.15) * (1 - soft(Math.min(1, u * 1.6))) + (me.shape ? .02 : .07) * Math.sin(run.ms / 90), fade = Math.min(1, run.ms / 160) * Math.max(0, Math.min(1, (TOUCH + 250 - t) / 250));
-        const points = line(me.shape ? me.shape.map(p => place(p.x, p.y, p.z)).map(p => [x + (p[0] - x) * r, y + (p[1] - y) * r]) : ROUND.map(([a, b]) => [x + a * r, y + b * r]));
+        const points = joined(me.shape ? me.shape.map(p => place(p.x, p.y, p.z)).map(p => [x + (p[0] - x) * r, y + (p[1] - y) * r]) : ROUND.map(([a, b]) => [x + a * r, y + b * r]));
         g.sign.forEach((it, i) => set(it, { points, "stroke-width": i ? 4 : 9, opacity: fade }));
       }
+      // What the move does: the thing goes on, and its ring and its line go with it, until the copy melts away.
+      const it = dream?.on || run?.demo && t >= TOUCH ? goes?.(s) : null, whole = run ? run.sign + TOUCH + run.long + (demo?.after ?? AFTER) : 0; if (run && it === false) run.over ??= run.ms;
+      const bright = dream?.on ? Math.max(0, Math.min(1, dream.ms / 250, (goal.ms - dream.ms) / 300)) : run ? Math.max(0, Math.min(1, (t - TOUCH) / 250, (whole - run.ms) / 300, 1 - (run.ms - (run.over ?? run.ms)) / 300)) : 0;
+      if (it) { const last = trail.at(-1); if (!last || Math.hypot(it.x - last.x, it.y - last.y) > .01) trail.push({ x: it.x, y: it.y, z: it.z }); if (trail.length > 600) trail.splice(1, 1); }
+      for (const q of g.way) show(q, trail.length > 1 && bright > 0);
+      if (trail.length > 1 && bright > 0) {
+        const at = trail.map(p => place(p.x, p.y, p.z)), [x, y] = at.at(-1), round = it?.shape ? it.shape.map(p => place(p.x, p.y, p.z)) : ROUND.map(([a, b]) => [x + a * .7, y + b * .7]);
+        const d = (it?.shape ? "" : "M" + joined(at)) + "M" + joined(round) + "Z"; // A thing with a form of its own goes without a line.
+         for (const q of g.way) set(q, { d, opacity: bright });
+      }
+      const foe = !on && words?.until === Infinity ? rival?.(s) : null; for (const q of g.other) show(q, !!foe); show(g.foe, !!foe);
+      if (foe) { const [x, y] = place(foe.x, foe.y, foe.z), points = joined(foe.shape ? foe.shape.map(p => place(p.x, p.y, p.z)) : ROUND.map(([a, b]) => [x + a, y + b])), half = g.foe.offsetWidth / 2 + 6; for (const q of g.other) set(q, { points }); g.foe.style.transform = `translate(${Math.max(half, Math.min(innerWidth - half, x)).toFixed(1)}px,${Math.max(90, Math.min(innerHeight - 80, y - 60)).toFixed(1)}px) translate(-50%,-50%)`; }
       const left = !run && gone ? 1 - (now - gone.at) / FADE : 0; if (left <= 0) gone = null;
       show(g.hand, t >= 0 || left > 0);
       if (t < 0) g.hand.style.opacity = Math.max(0, left);
       else {
         const { way, lift } = run, ms = Math.max(0, t - TOUCH), k = WIDE / g.hand.offsetWidth, [ax, ay] = glass(way[0].x, way[0].y), at = along(way, Math.min(ms, lift - .01)) ?? way[0], point = p => { const [x, y] = glass(p.x, p.y); return [(x - ax) * k, (y - ay) * k]; };
         const line = way.slice(0, at.at ?? 1).map(point); line.push(point(at)); const [x, y] = line.at(-1);
+        run.turn ??= turnFor(way.filter((p, i) => p.down || way[i - 1]?.down).map(p => glass(p.x, p.y)), 1 / k, innerHeight); // It never lies under the sign that stops the game.
         // The head points where the last stretch of the line went.
         let from = line.length - 2; while (from > 0 && Math.hypot(x - line[from][0], y - line[from][1]) < 12) from--;
         const dx = x - line[from][0], dy = y - line[from][1], far = Math.hypot(dx, dy) || 1;
         g.hand.style.left = ax + "px"; g.hand.style.top = ay + "px"; g.hand.style.opacity = Math.min(1, t / 120, Math.max(0, (lift + LIFT + 500 - ms) / 200));
-        g.pose({ x, y, way: line, ahead: { x: dx / far, y: dy / far }, touch: 1 - (1 - Math.min(1, t / TOUCH)) ** 2, pulse: Math.min(1, ms / 500), up: Math.max(0, Math.min(1, (ms - lift) / LIFT)) });
+        g.pose({ x, y, way: line, ahead: { x: dx / far, y: dy / far }, turn: run.turn, touch: 1 - (1 - Math.min(1, t / TOUCH)) ** 2, pulse: Math.min(1, ms / 500), up: Math.max(0, Math.min(1, (ms - lift) / LIFT)) });
       }
 
       // The answer: the line that did it lights up, a ring goes out from it, and the words say what it was.
@@ -248,7 +284,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
         if (answer.big) { g.yes.textContent = v.yes; g.yes.style.opacity = fade; const w = innerWidth, size = Math.min(grow, fit(g.yes, Infinity)), wide = Math.min(w / 2, g.yes.offsetWidth * size / 2 + 6);
         g.yes.style.transform = `translate(${Math.max(wide, Math.min(w - wide, x)).toFixed(1)}px,${Math.max(80, Math.min(innerHeight - 104, y - 70)).toFixed(1)}px) translate(-50%,-50%) scale(${size.toFixed(3)})`; }
         set(g.burst, { cx: x, cy: y, r: calm ? 60 : 20 + (answer.big ? 210 : 90) * Math.sqrt(age), "stroke-width": Math.max(.1, (answer.big ? 12 : 6) * (1 - age)), "stroke-opacity": fade });
-        const { shape } = v; if (shape) { const points = line(shape.map(p => place(p.x, p.y, p.z))); for (const it of g.shape) set(it, { points, opacity: fade }); }
+        const { shape } = v; if (shape) { const points = joined(shape.map(p => place(p.x, p.y, p.z))); for (const it of g.shape) set(it, { points, opacity: fade }); }
       }
       for (let i = notes.length - 1; i >= 0; i--) {
         const n = notes[i], old = (now - n.at) / 1700; if (old >= 1) { n.el?.remove(); notes.splice(i, 1); continue; }
