@@ -10,6 +10,7 @@ import { reef } from "./reef.mjs";
 import { surfSpray } from "./spray.mjs";
 import { pool, POOL } from "./pool.mjs";
 import { mood, TURN, water as tideWater } from "./tides.mjs";
+import { beacon, BEACON } from "./beacon.mjs";
 
 // Even if every fish could leap again on tick nine, all its waves fit.
 const LIMIT = coats.length * (1 + Math.floor(LIFE / 9));
@@ -63,7 +64,7 @@ const vertex = `
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p * (${R.toFixed(1)} - h), 1.);
   }`;
 
-const paint = TURN + POOL + `
+const paint = TURN + POOL + BEACON + `
   varying vec3 p, slope;
   varying vec2 foam;
   varying vec3 hue;
@@ -205,6 +206,7 @@ const paint = TURN + POOL + `
       dark += pigment * sparks * .85 + mix(pigment,vec3(1.),.5) * crest * (.62 + .75 * salt.r);
       c = mix(c,dark,glow);
     }
+    c = rested(c, p, pool, salt, warp, free);
     for (int i = 0; i < 6; i++) {
       vec4 cup = cups[i];
       vec3 offset = p - vec3(cup.xy,0.);
@@ -243,9 +245,9 @@ export function ocean() {
   const common = { ...tide.uniforms,
     currents: { value: lightMap() }, time: { value: 0 }, sun: { value: new T.Vector3() },
   };
-  const resolution = new T.Vector2(), moon = new T.Vector3();
+  const resolution = new T.Vector2(), moon = new T.Vector3(), rests = beacon();
   const spray = surfSpray(wakes, resolution, LIMIT);
-  const uniforms = { ...common, ...lit.uniforms, moon: { value: moon }, coats: { value: coats }, worn, wakes: { value: wakes },
+  const uniforms = { ...common, ...lit.uniforms, ...rests.uniforms, moon: { value: moon }, coats: { value: coats }, worn, wakes: { value: wakes },
     swimmers: { value: swimmers }, cups: { value: cups }, count: { value: 0 },
     behind: { value: target.texture }, resolution: { value: resolution } };
   const material = new T.ShaderMaterial({
@@ -278,6 +280,7 @@ export function ocean() {
       giant.reset(s.seed);
       banks.reset(s, coming);
       shoal.reset(s);
+      rests.reset();
     },
     // The tide is over. seconds: since the end of the race.
     leave(next, seconds) {
@@ -285,10 +288,11 @@ export function ocean() {
       tide.leave(own, to, k);
       if (own.glow < to.glow) common.sun.value.setY(high - .62 * k * k);
     },
-    tick(s) { lit.tick(s); },
+    tick(s) { lit.tick(s); rests.tick(s); },
     draw(s, time, renderer, camera, waiting, aim) {
       lit.draw();
       common.time.value = time;
+      rests.draw(s.tick);
       giant.draw(s, time);
       banks.draw(s);
       shoal.draw(s);
