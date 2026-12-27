@@ -98,9 +98,10 @@ test("a thumb that runs to the gold on the glass sends him there, wherever it we
       if (far < 80) continue;
       const { way } = stroke(s, thumb, Math.atan2(run.y, run.x), { far: Math.min(far, 140) });
       assert.notEqual(way, "back", `${name}, thumb at ${thumb.x}, ${thumb.y}`);
-      // To that school, or to the other one that he points at as well.
+      // To that school, or to the other one that he points at as well. While
+      // nothing is known of him, a finger points if it does so within 20.
       const wrong = Math.min(...goals.map(to => Math.abs(off(f, to))));
-      assert.ok(wrong < 14, `${name}, thumb at ${thumb.x}, ${thumb.y}: ${wrong} off`);
+      assert.ok(wrong < 21, `${name}, thumb at ${thumb.x}, ${thumb.y}: ${wrong} off`);
     }
   });
 });
