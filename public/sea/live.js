@@ -257,7 +257,8 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   }
   for (const event of ["playing", "emptied", "loadedmetadata"]) audio.addEventListener(event, follow)
 
-  const light = $("seaDawn") // what the sea comes out of. It stands since the page began (index.html)
+  let light = $("seaDawn") // what the sea comes out of. It stands since the page began (index.html)
+  const clearLight = () => { light?.remove(); light = null }
   // Said where nothing else stands, and for as long as it is true: a slow phone needs longer than a passing notice lasts.
   const notice = document.createElement("div"); notice.setAttribute("role", "status"); notice.textContent = "Opening the new sea…"
   notice.style.cssText = "position:fixed;left:0;right:0;top:31%;z-index:3;text-align:center;pointer-events:none;color:var(--sand);font:550 15px/1.4 var(--font);transition:opacity .8s;opacity:0;text-shadow:0 0 3px rgba(0,0,0,.9),0 1px 14px rgba(0,0,0,.9),0 0 34px rgba(0,0,0,.7)"
@@ -371,7 +372,9 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       report.canvas(made.renderer.getContext().getContextAttributes()?.preserveDrawingBuffer); doors?.built(made, next)
       world = made; kept = true; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); building = false; clock.reset(); remember(); opened(); wake()
       const gl = made.renderer.getContext()
-      report.say("lead", {chip: String(chipOf(gl)).slice(0, 120), parallel: !!gl.getExtension("KHR_parallel_shader_compile")})
+      const since = !last && light?.dataset?.since
+      report.say("lead", {chip: String(chipOf(gl)).slice(0, 120), parallel: !!gl.getExtension("KHR_parallel_shader_compile"),
+        ...(since && {dawnMs: Math.round(performance.now() - since)})})
     }
     // The first time, the lead swims as soon as it can, and the world grows round it. Later there is a whole picture to keep until the next.
     arriving = !last
@@ -385,7 +388,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   }
   function stop(recover = true) { // the usual world takes over
     if (lost) return
-    lensRow.hidden = false; window.jamFilmReady = false; light?.remove()
+    lensRow.hidden = false; window.jamFilmReady = false; clearLight()
     clearTimeout(timer); id = ""
     for (const event of ["playing", "emptied", "loadedmetadata"]) audio.removeEventListener(event, follow)
     lost = true; arriving = false; building = false; clearPictures(); hint?.remove(); ring?.remove(); back.remove(); ways.innerHTML = oldWays; delete window.__sea; doors?.dispose(); doors = null; cancelAnimationFrame(frameId); if (canvas) showCanvas(old); world?.dispose(); world = null; if (recover) fallback()
@@ -522,7 +525,11 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   try { await new Promise((ok, no) => { opened = ok; build().catch(error => world ? stop() : no(error)) }) }
   catch (error) { stop(false); throw error }
   finally { clearTimeout(soon); notice.style.opacity = "0"; setTimeout(() => notice.remove(), 900) }
-  if (light) { light.style.opacity = "0"; setTimeout(() => light.remove(), 1500) }
+  if (light) {
+    light.addEventListener("transitionend", clearLight, {once: true})
+    light.style.opacity = "0"
+    setTimeout(clearLight, 750) // a hidden page may never start the dissolve
+  }
   if (games) doors = games.createDoors({reduced, wake, setImmersive, visible: () => $("tune")?.style.display === "none"})
   window.jamFilmReady = true; tell(); wake()
   window.__sea = {useOriginal: () => stop(), get arriving() { return arriving }, get frame() { return world?.frame }, get cues() { return world?.water.cues }, get pictureMs() { return world?.pace.mean ?? 0 }, get memory() { return world && {...world.renderer.info.memory, programs: world.renderer.info.programs.length} }, get heard() { return {id, rows: rows?.length ?? 0, full} }, get size() { return [canvas.width, canvas.height, weak, scale] }}
