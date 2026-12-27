@@ -6,6 +6,8 @@ import { show } from "./show.mjs";
 
 export const practice = seed => start(seed);
 export const you = s => s.phase === "hunt" ? s.sun : null;
+// The pale line ends with the knot. After it the light swims to another place, and that is not of the move.
+export const goes = s => you(s) ?? false;
 // Once the light was let go the serpent follows it and ties itself, so there is nothing to say. The words are
 // back when it does not come.
 const FOLLOWS = 1.6;
