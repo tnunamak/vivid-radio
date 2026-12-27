@@ -293,11 +293,15 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
       for (const o of [...hidden.keys()]) free(o); await late(); settled()
     },
     draw() {
+      const auto = scene.matrixWorldAutoUpdate
       try {
         pace.beginUploads(pictures > 1) // the first two draws put the lead on the page
         renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
         caustics.draw(); air.draw(); far.draw(frame.t, camera)
         for (const part of parts) part.draw?.(frame)
+        // The lights, the portal and the main lens change what is visible,
+        // never where it stands. Walk the finished scene once for them all.
+        if (auto) { scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false }
         // Count both lenses of a portal and both temple passes in the view.
         // The earlier water maps and later grading remain in the total alone.
         const render = renderer.info.render, beforeLight = render.triangles
@@ -311,6 +315,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
         post.look?.({near: camera.near, far: camera.far, lead: frame.lead.position, camera, medium: water.medium, stage: water.stage, frame})
         post.draw(pictures); pictures++
       } catch (error) { failed(error) }
+      finally { scene.matrixWorldAutoUpdate = auto }
     },
     dispose() { gone = true; resume?.(); warm.dispose(); ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
   }
