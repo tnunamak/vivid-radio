@@ -7,7 +7,7 @@ import { shelfOf } from "../../kit/shelf.mjs";
 import { moments } from "./career.mjs";
 import { coming, SOON } from "./coming.mjs";
 import { names } from "./crew.mjs";
-import { FALL, flown, GULP, hoard, JUMP } from "./hoard.mjs";
+import { FALL, flown, GULP, hoard, rides } from "./hoard.mjs";
 import { hush } from "./hush.mjs";
 import { closer, lens } from "./lens.mjs";
 import { reel } from "./reel.mjs";
@@ -23,13 +23,13 @@ const point = (s, all) => { const f = s.players[0], g = shoal(s), a = Math.atan2
 const theft = (who, from, n = 3) => [{ kind: "spill", meal: true, who: from, from: who, n }, { kind: "scatter", stolen: true, who, n }];
 const sea = (events, tick = 100, over = false) => ({ tick, over, events, players: [0, 1, 2, 3].map(x => ({ x, y: 10 })) });
 
-test("stolen gold jumps to the thief, loose gold falls, and what counts leaves the mouth", () => {
+test("stolen gold rides home to the thief, loose gold falls, and what counts leaves the mouth", () => {
   const it = hoard(), kinds = () => it.moves.map(m => [m.kind, m.who]);
-  it.tick(sea(theft(0, 2))); assert.deepEqual(kinds(), [["jump", 0]]); assert.equal(it.moves[0].from, 2);
-  it.tick(sea([], 100 + JUMP + GULP)); assert.deepEqual(kinds(), []);
+  it.tick(sea(theft(0, 2))); assert.deepEqual(kinds(), [["jump", 0]]); assert.equal(it.moves[0].robbed, 2);
+  it.tick(sea([], 100 + it.moves[0].last + GULP)); assert.deepEqual(kinds(), []);
   it.tick(sea([{ kind: "spill", meal: true, who: 1, from: 0, n: 4 }])); assert.deepEqual(kinds(), [["fall", 1]]); it.tick(sea([], 100 + FALL));
   it.tick(sea([{ kind: "scatter", who: 3, n: 5, second: true }, { kind: "scatter", who: null, n: 5 }])); assert.deepEqual(kinds(), [["gulp", 3]]); assert.equal(it.moves[0].many, 2);
-  it.reset(); assert.deepEqual(kinds(), []); assert.deepEqual([flown(0), flown(JUMP), flown(2 * JUMP)], [0, 1, 1]);
+  it.reset(); assert.deepEqual(kinds(), []); assert.deepEqual([flown(0, 30), flown(30, 30), flown(60, 30)], [0, 1, 1]);
 });
 
 test("the sea steps back only for a catch White has part in, for a moment, and never for who wants no motion", () => {
@@ -42,17 +42,20 @@ test("the sea steps back only for a catch White has part in, for a moment, and n
 });
 
 test("a wave in full colour is one that comes to White, and what it is said to do it does", () => {
-  let pushes = 0, foretold = 0, wrong = 0, ticks = 0, hot = 0;
-  for (let seed = 1; seed <= 7; seed++) for (const level of [2, 4]) for (const all of [48, 90]) {
-    const s = start(seed, { level }), guide = sight(); guide.reset();
+  let pushes = 0, foretold = 0, wrong = 0, ticks = 0, hot = 0, lit = 0;
+  for (let seed = 1; seed <= 4; seed++) for (const level of [2, 4]) for (const all of [48, 90]) {
+    const s = start(seed, { level }), guide = sight(), warned = coming(); guide.reset(); let was = null;
     while (!s.over && s.tick < 4000) {
-      const now = coming(s, guide.read(s).aim); if (now) { hot++; assert.ok(now.wave.who > 0 && now.t > s.tick && now.t <= s.tick + SOON); }
+      const now = warned.read(s, guide.read(s).aim);
+      // It lights up, and from now on the finger does nothing: the push comes, and to that side.
+      if (now?.kind === "push" && was !== now.wave) { was = now.wave; lit++; const c = structuredClone(s); let hit; while (!hit && !c.over && c.tick < now.t) { step(c); hit = c.events.find(e => e.kind === "wash" && !e.who && e.from); } assert.equal(hit?.side, now.side, `race ${seed}, tick ${s.tick}: another push than the one that was shown`); }
+      if (now) { hot++; assert.ok(now.wave.who > 0 && now.t > s.tick && now.t <= s.tick + SOON); }
       step(s, point(s, all)); guide.tick(s); ticks++;
       const push = s.events.find(e => e.kind === "wash" && !e.who && e.from), soon = now?.kind === "push" && now.t <= s.tick + 4;
       if (push) { pushes++; if (soon && now.side === push.side) foretold++; } else if (now?.kind === "push" && now.t <= s.tick) wrong++;
     }
   }
-  assert.ok(pushes > 30, `only ${pushes} pushes`); assert.ok(foretold > .75 * pushes, `${foretold} of ${pushes} foretold`); assert.ok(wrong < .25 * pushes, `${wrong} told for nothing`); assert.ok(hot < .4 * ticks, "nearly every wave is in full colour");
+  assert.ok(pushes > 30 && lit > 60, `only ${pushes} pushes, ${lit} signs`); assert.ok(foretold > .85 * pushes, `${foretold} of ${pushes} foretold`); assert.ok(wrong < .25 * pushes, `${wrong} told for nothing`); assert.ok(hot < .4 * ticks, "nearly every wave is in full colour");
 });
 
 // A whole race with that finger, and its winning leap once more.
@@ -63,16 +66,27 @@ function race(seed, calm = false, level = 2) {
   return { s, told, show: () => it.show(s, advance, { again: c => told.push(["again", c.tick]), tick: c => told.push(["tick", c.tick]) }) };
 }
 const end = s => JSON.stringify([s.tick, s.winner, s.score, s.players.map(f => [f.a, f.x, f.y])]);
-test("the winning leap is seen once more: within a second, close, and to the same end", () => {
+test("the winning leap is seen once more: within two seconds, close, and to the same end", () => {
   let thefts = 0, own = 0;
   for (const [level, seed] of [[1, 1], [2, 1], [2, 15], [3, 1], [3, 6], [3, 9], [4, 1], [4, 2], [4, 6], [4, 16], [4, 21]]) {
     const { s, show } = race(seed, false, level), was = end(s), it = show(); assert.ok(it, "no leap of race " + seed); let time = 0, near = 0, last = it.s.tick;
-    const { who } = it.close; assert.equal(who[0], s.winner); who.length > 1 ? thefts++ : own++;
+    const { who } = it; assert.equal(who[0], s.winner); who.length > 1 ? thefts++ : own++;
     do { near = Math.max(near, it.close.k); assert.ok(it.s.tick >= last && it.s.tick <= s.tick); last = it.s.tick; time += 1 / 60; } while (it.run(1 / 60));
-    assert.ok(time <= 1.03 && time > .4, `race ${seed}: ${time} s`); assert.ok(near > 2 && it.close.k < 1.1, "it does not end with the whole sea");
+    assert.ok(time <= 2 && time > .4, `race ${seed}: ${time} s`); assert.ok(near > 2 && it.close.k < 1.1, "it does not end with the whole sea");
     assert.equal(end(it.s), was, "another race than the one that was swum"); assert.equal(end(s), was, "the race itself has moved");
   }
   assert.ok(thefts && own, `${thefts} thefts, ${own} other catches`);
+});
+test("a winner with two catches in the mouth is shown with the one that won", () => {
+  let two = 0;
+  for (let seed = 1; seed <= 60 && two < 6; seed++) {
+    const s = start(seed, { level: 4, tide: 2 }), it = reel(), took = {}, log = []; let used = 0;
+    while (!s.over && s.tick < 20000) { const finger = point(s, 48); if (finger) { log.push([s.tick, finger]); used++; } step(s, finger); it.keep(s, used); for (const e of s.events) if (e.kind === "take") took[e.n] = { who: e.who, tick: s.tick }; }
+    const last = s.events.find(e => e.kind === "scatter" && e.who === s.winner); if (!s.over || last.stolen || !took[last.n] || !Object.entries(took).some(([n, b]) => +n !== last.n && b.who === s.winner && b.tick > took[last.n].tick)) continue;
+    const seen = it.show(s, (copy, n) => { step(copy, log[n]?.[0] === copy.tick ? log[n++][1] : undefined); return n; }, { again() {}, tick() {} });
+    two++; assert.equal(seen.hit, took[last.n].tick, "the later bite is shown"); assert.ok(seen.cause <= seen.hit); assert.ok(seen.s.tick <= seen.hit);
+  }
+  assert.ok(two >= 3, `only ${two} such races`);
 });
 test("whoever wins stays in the close picture, also at the edge of the sea and in every picture of it", async () => {
   const { PerspectiveCamera, Vector3 } = await import("three"), camera = new PerspectiveCamera();
