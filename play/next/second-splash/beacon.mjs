@@ -4,16 +4,20 @@ import { clamp, STEP } from "../../kit/run.mjs";
 import { pools } from "./shoal.mjs";
 import { R } from "./water.mjs";
 
-// Gold light on the water where the gold will come to rest, from the moment
-// it sets out. The middle says where. The skirt around it closes at one speed
-// in every race, so the same size always means the same time left.
-export const CORE = 4.4, CLOSING = 4, WIDEST = 6;
-const COMES = 14, GOES = 34, PLACES = 4;
+// Gold light on the water where the gold will come to rest. It says: here, go
+// now. So it stands there at once as the gold sets out, brighter than the gold
+// that swims, and brightest at first. A leap while the gold is still on its
+// way is the good one, so nothing here may look like a clock to wait for:
+// only a narrow glow around the light draws in at the very end.
+export const CORE = 4.8, CLOSING = 3.2, WIDEST = 2.4, EXTRA = .3;
+const COMES = 10, CALMS = 60, GOES = 34, EATEN = 8, PLACES = 4;
 
-// How far the skirt reaches beyond the middle, in metres, and the light.
-export function shine({ from, to }, tick) {
+// How far the glow reaches beyond the middle, in metres, and the light.
+// gone: the tick when somebody ate that gold.
+export function shine({ from, to, gone = Infinity }, tick) {
+  const first = 1 + EXTRA * clamp(1 - (tick - from - COMES) / CALMS, 0, 1);
   return { skirt: clamp((to - tick) * STEP * CLOSING, 0, WIDEST),
-    k: clamp((tick - from) / COMES, 0, 1) * clamp(1 - (tick - to) / GOES, 0, 1) };
+    k: first * clamp((tick - from) / COMES, 0, 1) * clamp(1 - (tick - to) / GOES, 0, 1) * clamp(1 - (tick - gone) / EATEN, 0, 1) };
 }
 
 export function beacon() {
@@ -24,11 +28,13 @@ export function beacon() {
     reset() { lit = []; known = null; },
     // A light that has done its work stays a moment and goes out where it is.
     tick(s) {
-      lit = lit.filter(p => s.tick - p.to < GOES);
+      lit = lit.filter(p => s.tick - p.to < GOES && !(s.tick - p.gone >= EATEN));
       // Gold sets out only when a new school takes the place of an eaten one.
       const here = s.grounds.map(g => g.n).join();
       if (here === known) return;
       known = here;
+      // Where gold was just eaten nothing may hold the eye.
+      for (const p of lit) if (!s.grounds.some(g => g.n === p.n)) p.gone ??= s.tick;
       for (const p of pools(s)) if (!lit.some(old => old.n === p.n)) lit.push(p);
     },
     draw(tick) {
@@ -58,8 +64,8 @@ export const BEACON = `
       float light = rest.w * (.55 + .45 * free);
       // A little darker first, so that it also shows on bright water.
       c *= 1. - light * (.34 * middle + .26 * inside);
-      vec3 lit = middle * (vec3(.80,.50,.07) + vec3(.55,.55,.38) * net);
-      lit += (.34 * inside + .8 * front) * (vec3(.40,.25,.02) + vec3(.60,.50,.17) * net);
+      vec3 lit = middle * (vec3(.96,.66,.12) + vec3(.50,.55,.50) * net);
+      lit += (.40 * inside + .3 * front) * (vec3(.40,.25,.02) + vec3(.60,.50,.17) * net);
       c = 1. - (1. - min(c,1.)) * (1. - min(lit * light,1.));
     }
     return c;
