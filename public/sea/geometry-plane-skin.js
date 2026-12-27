@@ -39,7 +39,7 @@ export function createSkin(ctx) {
   const tex = grain(THREE, random, ctx.make); tex.anisotropy = 8
   const own = {uFoot: v3(), uTail: v3(), uAxisN: v3(), uAxisX: v3(), uAxisY: v3(), uHole: v4(), uPress: v4(), uRing: v4(), uEyeFoot: v4(), uQ: v2(), uReach: f(), uLine: f(), uSide: f(), uTall: f(), uBare: f(), uBeat: f(), uGrow: f(), uSlack: f(), uOther: f(1), uGrain: f(tex)}
   // The common shade is drawn too coarsely for a face this wide and close. The lead's own, bell and long tail, is worked out here instead and is soft.
-  const softly = water.glsl.replace("mediump float lit=seaShade(p,N);", "mediump float lit=1.; for(int i=0;i<5;i++){ float back=float(i)*1.05; vec3 q=uHeroPos-uTail*back-p; float s=dot(q,uSun),d=length(q-uSun*s),r=1.-.17*float(i); lit*=1.-(.86-.12*float(i))*smoothstep(0.,.6,s)*exp(-max(s,0.)*.045)*(1.-smoothstep(r*.45,r*1.15+s*.16,d)); }").replace("mediump float seaShade(", "uniform vec3 uTail;\nmediump float seaShade(")
+  const softly = "uniform vec3 uTail;\n" + water.glsl.replace("mediump float lit=seaShade(p,N);", "mediump float lit=1.; for(int i=0;i<5;i++){ float back=float(i)*1.05; vec3 q=uHeroPos-uTail*back-p; float s=dot(q,uSun),d=length(q-uSun*s),r=1.-.17*float(i); lit*=1.-(.86-.12*float(i))*smoothstep(0.,.6,s)*exp(-max(s,0.)*.045)*(1.-smoothstep(r*.45,r*1.15+s*.16,d)); }")
   const uniforms = {...water.uniforms, ...own}, object = new THREE.Group(); object.visible = false; object.name = "plane"
   // Rings of a web, fine at the wound and as wide as the horizon at the end. No level of detail is needed.
   const RINGS = phone ? 96 : 150, SPOKES = phone ? 96 : 160, P = [], I = []

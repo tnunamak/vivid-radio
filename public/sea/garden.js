@@ -187,7 +187,7 @@ void main(){
     a=mix(a,uBodyB*.45*(.5+.5*dots.x),smoothstep(.62,.76,big.x)*wake*.55); glow=uLampA*smoothstep(.55,.2,ao)*.10*wake*beat+vec3(.10,.12,.55)*smoothstep(.93,1.,lines)*.20*(1.-wake);
   }else if(kind==3.){                                                           // masonry, worn, with lamps behind the windows
     mediump vec3 side=normalize(cross(vec3(0.,1.,0.),M)+vec3(1e-4,0.,0.)); float up=1.-smoothstep(.35,.6,abs(M.y)),room=clamp(uR*.05,.34,1.15),fl=vL.y/1.05/room,u=dot(vL,side)/.62/room; vec2 cell=floor(vec2(u,fl)),f=vec2(fract(u),fract(fl));
-    vec2 ew=vec2(fwidth(u),fwidth(fl)); mediump float seen=smoothstep(.9,.25,max(ew.x,ew.y)); 
+    vec2 ew=vec2(fwidth(u),fwidth(fl)); mediump float seen=smoothstep(.9,.25,max(ew.x,ew.y));
     float arch=length(vec2((f.x-.5)*1.05,max(f.y-.56,0.)))-.24,hole=smoothstep(ew.x,-ew.x,arch)*smoothstep(.16-ew.y,.16+ew.y,f.y)*up*uWindows; mediump float lit=step(.38,h1(cell)),warm=h1(cell+7.);
     mediump float blocks=1.-.35*max(line(fl*2.5,.03),line(u*.78+.5*floor(fl*2.5),.02))*up;
     mediump vec3 stone=mix(vec3(.34,.27,.36),vec3(.78,.60,.50),fine.x*.7+big.x*.5)*blocks; mediump float moss=smoothstep(.57,.70,big.x+.3*(fine.x-.5)+.12*smoothstep(.2,.9,M.y));
@@ -243,7 +243,7 @@ void main(){
   vec3 flow=current(root+r*.6); flow=(flow-axis*dot(flow,axis))*uBend*lively*tall*smoothstep(0.,1.,length(q)); r+=flow-axis*dot(flow,flow)/(2.*max(tall,.05));
   vP=root+r; vN=spin(normalize(n+1e-5),turn); vTurn=turn; vRest=position*iPos.w; vRestN=n2.xyz;
   int f=int(mod(iMeta.x,10.)+.5); float s=iMeta.y; if(met>.35+.4*fract(s*9.1)&&!guest)f=int(shape.w+.5);
-  vec3 body=mix(uBody[f],uBody[SHY[f]],lives.z),tip=mix(uTip[f],uTip[SHY[f]],lives.z); body=mix(body,body.gbr*.8+.1,(s-.5)*.12+.02)*(.82+.36*fract(s*7.3)); 
+  vec3 body=mix(uBody[f],uBody[SHY[f]],lives.z),tip=mix(uTip[f],uTip[SHY[f]],lives.z); body=mix(body,body.gbr*.8+.1,(s-.5)*.12+.02)*(.82+.36*fract(s*7.3));
   vec3 night=mix(vec3(.045,.075,.30),vec3(.20,.06,.36),fract(s*3.7));
   float flood=smoothstep(t*.7,t*.7+.32,w*1.05);                       // colour climbs from root to tip
   if(uLit>.5){ flood=.35+.65*flood; tip=body; if(t<.5){ body=mix(vec3(.86,.66,.50),vec3(.74,.56,.66),fract(s*5.3)); tip=body; } }

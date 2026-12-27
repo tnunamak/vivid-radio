@@ -388,7 +388,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
       if (patient && first >= 0) owing = tendFor(t, camera, pace.strips(opening || refining), owing)
       else if (!patient && steps < owed && done.some(n => n < total)) { const before = renderer.getRenderTarget(); while (steps < owed && done.some(n => n < total)) carve(steps++ / 60); renderer.setRenderTarget(before) }
       if (quickOpen) draft.forEach((d, i) => own.uGuideLight.value.setComponent(i, THREE.MathUtils.smoothstep(t - d.guidedAt, 0, .8)))
-      listen(t); born.forEach((b, i) => ready.setComponent(i, b < 0 ? -1 : b < .02 ? t - b + (phone ? 1 : 1.5) : Math.min((t - b) * 4, t - b + 1.3))) // seconds of light
+      listen(t); born.forEach((b, i) => ready.setComponent(i, b < 0 ? -1 : Math.min(9, b < .02 ? t - b + (phone ? 1 : 1.5) : Math.min((t - b) * 4, t - b + 1.3)))) // seconds of light. All is lit after three, and half precision ends at 65504
     },
     dispose() {
       opening = refining = false // whoever waits for the visible picture is let go
