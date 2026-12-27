@@ -35,6 +35,10 @@ test("the lamp follows the beat, the shadows follow the loudness", () => {
 test("the holes are closed where their rows change, and a star has a middle", () => {
   const at = paperGLSL.match(/step\((\.\d+),soon\)\),open_=smoothstep\(\.0,(\.\d+),abs\(soon-(\.\d+)\)\)/); assert.ok(at, "the rows and the closing"); assert.equal(at[1], at[3], "closed exactly at the change")
   assert.ok(+at[2] < +at[1] && +at[1] + +at[2] < 1, "open again before the sheets themselves change"); assert.match(paperGLSL, /r=\.24\*open_/)
+  // At the change open_ is 0, so every kind of hole has no size: only the bias keeps its softened edge from leaving a dot. The softest edge (fine rows, on the lead) is .06 of a row wide.
+  const bias = paperGLSL.match(/shape\+=(\.\d+)\*\(1\.-open_\)/), soft = paperGLSL.match(/smoothstep\(-(\.\d+)\/dots,(\.\d+)\/dots,shape\)/), wave = paperGLSL.match(/h\.x\+=(\.\d+)\*(open_)\*sin/)
+  const dots = +soft[2] / .06, mask = shape => { const k = Math.min(1, Math.max(0, (shape * dots + +soft[1]) / (+soft[1] + +soft[2]))); return 1 - k * k * (3 - 2 * k) }
+  assert.equal(mask(bias ? +bias[1] : 0), 0, "a closed hole is gone"); assert.ok(mask(0) > .5, "without the bias it would be a dot"); assert.ok(wave, "the ripple of the lace goes to nothing there too")
   assert.match(paperGLSL, /float w=atan\(q\.y,dot\(q,q\)>1e-8\?q\.x:1e-4\);/, "atan(0,0) is not defined")
 })
 test("the portal asks it like the others, and every paper comes in time", () => {
