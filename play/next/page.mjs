@@ -5,6 +5,7 @@ import { keep } from "../kit/keep.mjs";
 import { shelfOf } from "../kit/shelf.mjs";
 import { createDesk } from "./desk.mjs";
 import { GAMES, SHOWN } from "./games.mjs";
+import { marks, standing } from "./standing.mjs";
 
 const HERE = new URL("./", import.meta.url), ART = new URL("../art/", HERE), ids = Object.keys(GAMES), find = q => document.querySelector(q);
 const stage = find("main"), list = find("#list"), header = find("header"), sheet = find("#sheet"), told = find("#told"), chance = most => crypto.getRandomValues(new Uint32Array(1))[0] % most;
@@ -72,7 +73,7 @@ globalThis.trail = {
 // Back on the phone and All games lead to the same list, at the place where it was left.
 function home() {
   resting = false; ring.hidden = true;
-  desk.home(page()); before?.remove(); before = null; frame?.remove(); frame = null; stage.hidden = sheet.hidden = true; list.hidden = false; place();
+  desk.home(page()); before?.remove(); before = null; frame?.remove(); frame = null; stage.hidden = sheet.hidden = true; draw(); list.hidden = false; place();
   document.title = "Games"; document.body.style.background = ""; find("[name=theme-color]").content = "#07162a";
 }
 
@@ -139,17 +140,26 @@ function door(ms) {
   }
   const it = game.s; if (game.ready) spent += ms; ended = it.over ? ended + ms : 0; right ||= it.score?.[0] > 0; others.hidden = it.over ? ended < SETTLED : right || spent < LOST;
 }
-function card([id, line, href]) {
-  const it = document.createElement("a"), picture = Object.assign(new Image(), { loading: "lazy", src: new URL(id + ".webp", ART).href, alt: "" }), words = document.createElement("span"), name = document.createElement("b");
-  name.textContent = GAMES[id]?.name ?? "Swallow Me"; words.append(name, line); it.append(picture, words); it.href = href ?? address(id);
-  if (!href) it.onclick = e => {
+// Every game has its own place on the list, and keeps it. The pictures come with the first look at the list, not
+// behind the front door, where the game needs the line for itself.
+const cards = SHOWN.map(([id, , { at }]) => {
+  const it = document.createElement("a"), picture = Object.assign(new Image(), { alt: "" }), words = document.createElement("span"), name = document.createElement("b"), under = document.createElement("i");
+  picture.style.objectPosition = at; name.textContent = GAMES[id].name; words.append(name, under); it.append(picture, words); it.href = address(id);
+  it.onclick = e => {
     if (e.button || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); saw(); const far = list.scrollHeight - list.clientHeight;
     history.pushState({ list: true }, "", address(id)); open(id, far > 0 ? Math.round(Math.min(1, list.scrollTop / far) * 100) / 100 : 1);
   };
   return it;
+});
+find("#games").replaceChildren(...cards);
+// What somebody has done stands where the words for a newcomer were, so neither crosses the name.
+function draw() {
+  standing(shelf(shelf.stamp()), SHOWN).forEach(({ id, line, it: { sign }, n, have, says, tells, fresh }, i) => {
+    const card = cards[i], [picture, words] = card.children; if (!picture.src) picture.src = new URL(id + ".webp", ART).href;
+    words.lastChild.innerHTML = (n && sign ? marks(sign, have) : "") + says; card.className = fresh ? "new" : "";
+    card.setAttribute("aria-label", [GAMES[id].name + ".", fresh && "New.", line, tells].filter(Boolean).join(" "));
+  });
 }
-// The last one has the page of the earlier games, and comes back here.
-find("#games").replaceChildren(...SHOWN.map(card), card(["swallow", "Swim to your finger. Get eaten, nose first.", "early.html?alone#swallow"]));
 function go() { if (front() && shut) history.replaceState(null, "", address()); const id = asked() ?? (front() ? DOOR : null); if (id) open(id); else home(); }
 // Whoever comes by a link to one game finds the list behind it, so the phone's Back button leads there too.
 if (first && !history.state?.list) { history.replaceState(null, "", address()); history.pushState({ list: true }, "", address(first)); }
@@ -158,7 +168,7 @@ addEventListener("popstate", go); go();
 requestAnimationFrame(function look(now) { requestAnimationFrame(look); if (!sheet.hidden) { still()?.stop(); hears(); } goes(); below(); desk.look(page(), resting ? 0 : now - last); if (!document.hidden) door(awake ? Math.min(1000, now - last) : 0); awake = true; last = now; if (recorder && says()) agree(); });
 // Another page of this phone turned it off or on. What is written down counts, not the news: a page
 // that comes back from sleep was told nothing. So it asks then, and at every picture.
-function agree() { desk.look(page()); recorder?.turn(null, true); desk.look(page()); says(); }
+function agree() { desk.look(page()); recorder?.turn(null, true); desk.look(page()); says(); if (!list.hidden) draw(); }
 addEventListener("storage", agree); addEventListener("pageshow", agree);
 
 // The recorder only watches. The game is already there, and goes on without it.
@@ -173,7 +183,7 @@ recorder = await recording; desk.join(recorder); header.className = recorder ? "
 // The same words and the same switch as on the page of the live games.
 function says() { let news = false; words(consent).forEach((now, i) => { const it = document.querySelector(["#record", "#off"][i]); if (it.textContent !== now) { it.textContent = now; news = true; } }); return news; }
 // It does what it says, even if another page was quicker.
-press(document.querySelector("#off"), () => { desk.look(page()); recorder.turn(document.querySelector("#off").textContent === "Turn on"); desk.look(page()); says(); });
+press(document.querySelector("#off"), () => { desk.look(page()); recorder.turn(document.querySelector("#off").textContent === "Turn on"); desk.look(page()); says(); if (!list.hidden) draw(); });
 document.addEventListener("visibilitychange", () => { awake = false; spent = ended = 0; agree(); recorder?.away(document.hidden); });
 addEventListener("pagehide", () => { desk.look(page()); recorder?.flush(); });
 addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno));
