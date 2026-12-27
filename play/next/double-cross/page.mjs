@@ -164,7 +164,7 @@ audio.onclick = () => {
 function tick(goes) {
   const had = look.whose; if (goes) goes(s); else step(s, [real ? first.follow(s, queue) : queue]);
   queue = [];
-  if (!kept) lesson.saw(s); if (real) first.wait(s); if (!real && !kept) story.saw(s);
+  if (!kept) lesson.saw(s); if (real) first.wait(s); if (!real && !kept) story.saw(s, had);
   for (const [i, n] of s.needles.entries()) {
     const spine = spines[i];
     tails[i] += STEP * 13 * n.speed / N.speed;

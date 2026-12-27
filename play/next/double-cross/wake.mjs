@@ -247,12 +247,21 @@ export function ring(board, side, open = .4) {
 // The ring that closes if this swimmer now goes to its own line by the shortest way. Not the one with the most fish, as in ring():
 // a fish that is out of the ring that closes has to be seen to be out before it closes. Behind the swimmer 30 of its line are too fresh.
 export function closing(board, side, open = .4) {
-  const w = board.needles[side].wake, head = w.at(-1); let best = null;
+  const w = board.needles[side].wake, head = w.at(-1); let best = null, wide = null, left = 0;
   for (let j = w.length - 1; j >= 0; j--) {
-    const long = head.d - w[j].d, left = dist(head, w[j]);
-    if (long >= 30 && left <= long * open && (!best || left < best.left)) best = { left, j };
+    const long = head.d - w[j].d, was = left; left = dist(head, w[j]); if (long < 30 || left > long * open) continue;
+    if (!best || left < best.left) best = { left, j };
+    if (long >= TURN && left <= was && (!wide || left < wide.left)) wide = { left, j }; // Where the line still leads away, it is the end of the turn.
   }
+  // In a sharp turn a swimmer comes near the line right behind it, mostly to go on along it. Such a ring with one fish or none in
+  // it counts only when it is about to run into that line. Otherwise all the fish of the big ring would turn gold for a moment.
+  if (wide && head.d - w[best.j].d < TURN && !hits(w)) { const small = w.slice(best.j); if (board.fish.filter(f => inside(f, small)).length < 2) best = wide; }
   return best && { polygon: w.slice(best.j), ...best };
+}
+const TURN = 130, AHEAD = 8; // A ring shorter than TURN may be nothing but a turn.
+function hits(w) { // Whether it crosses its own turn if it goes straight on for AHEAD.
+  const head = w.at(-1), was = w.at(-2), far = dist(was, head); if (!far) return false; const to = lerp(was, head, 1 + AHEAD / far);
+  for (let j = w.length - 1; j > 0 && head.d - w[j].d < TURN; j--) if (head.d - w[j].d > AHEAD && intersection(head, to, w[j - 1], w[j], was, w[j - 2])) return true; return false;
 }
 
 // Whose fish are these, if everybody closed their loop now by the shortest way? While two lines are tied, a cut

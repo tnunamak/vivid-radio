@@ -1,4 +1,4 @@
-import { W, H, clamp } from "../../kit/run.mjs";
+import { W, H, clamp, mix } from "../../kit/run.mjs";
 import { big, box, disc, glow, line, ring, sky, text } from "../../kit/ink.mjs";
 import { LAST, SNAP as N } from "./rules.mjs";
 import { PLACE } from "./drawing.mjs";
@@ -18,6 +18,12 @@ function arrow(g, x, y, a, r, fill) {
   g.save(); g.translate(x, y); g.rotate(a);
   shape(g, [{ x: r, y: 0 }, { x: -r, y: -r * .79 }, { x: -r * .45, y: 0 }, { x: -r, y: r * .79 }], fill);
   g.restore();
+}
+// A colour comes and goes softly, as in the full picture. hue: how far each fish has it, -1 yours, 1 Red's.
+const hue = new Map(), GOLD = [255, 240, 174], TINTS = [[136, 245, 255], [255, 139, 70]]; let painted = 0;
+function tint(id, side, ease) {
+  const goal = side === undefined ? 0 : side ? 1 : -1, was = hue.get(id) ?? goal, h = was + (goal - was) * ease, on = Math.abs(h); hue.set(id, h);
+  return `rgb(${GOLD.map((v, i) => Math.round(mix(v, TINTS[+(h > 0)][i], on)))})`;
 }
 function fry(g, x, y, a, wag, scale = 1, tint = "#fff0ae") {
   g.save(); g.translate(x, y); g.rotate(a); g.scale(scale, scale);
@@ -224,13 +230,13 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, s
   }
   if (left) {
     g.save(); g.globalAlpha = left;
-    const loose = freed(effects, clock);
+    const loose = freed(effects, clock), gone = clock - painted, ease = gone < 0 || gone > .5 ? 1 : 1 - Math.exp(-gone * 14); painted = clock;
     for (const f of s.fish) {
       const p = loose.get(f.id), up = p === undefined ? 0 : Math.sin(p * Math.PI); // Its loop was cut: it leaps up, gold again.
       if (up) ring(g, f.x, f.y, 6 + 13 * p, gold, 2.4 * (1 - p));
       const a = Math.atan2(f.vy, f.vx), wag = Math.sin(f.id + t * 9) * 1.8;
       fry(g, f.x, f.y + 4, a, wag, 1, "#031c2e77");
-      fry(g, f.x, f.y - (calm ? 0 : 9 * up), a, wag, (f.id >= LAST ? 1.4 : 1) + .7 * up, whose?.has(f.id) ? color[whose.get(f.id)] : undefined);
+      fry(g, f.x, f.y - (calm ? 0 : 9 * up), a, wag, (f.id >= LAST ? 1.4 : 1) + .7 * up, tint(f.id, whose?.get(f.id), ease));
     }
     for (const i of [1, 0]) wake(g, s.needles[i].wake, i, t, burns);
     for (const e of effects) if (e.kind === "snap") broken(g, e, clock - e.at, s);
