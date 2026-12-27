@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { END, fall } from "./fall.mjs";
 import { start, step } from "./rules.mjs";
-import { replay } from "./light.mjs";
+import { replay, short } from "./light.mjs";
+import { arc, invitation } from "./invite.mjs";
 import { link, openLink } from "./link.mjs";
 
 // One actual match, played with a quarter-second delay. Each segment
@@ -86,4 +87,22 @@ test("a buried catch wakes, saves violet and then violet's own last swing gives 
   assert.deepEqual(last.score, s.score);
   assert.equal(replay(last).settled, true);
   assert.equal(replay(last).lead.at, 121);
+});
+
+test("after a pull that was not enough the picture knows whose it was and how far the middle still was", () => {
+  let misses = 0, kept = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const s = start(seed, { level: 1 }); let pull = null, times = 0;
+    for (let t = 0; t < 20000 && s.phase !== "over"; t++) {
+      let rows = [];
+      if (s.phase === "ready" && !s.turn && !pull && s.age > 30) pull = { g: invitation(s), i: 0, k: times++ % 3 ? 1 : .4 };
+      if (pull) { const { g, k } = pull, i = pull.i++, u = Math.min(1, i / 60) * k; rows = [[i ? i > 60 ? "u" : "m" : "d", g.x + g.dx * u, g.y + arc(g.dy, u)]]; if (i > 60) pull = null; }
+      step(s, rows);
+      if (!s.events.some(e => e.kind === "land") || s.point < 0) { if (s.phase !== "point") assert.equal(short(s), null); continue; }
+      const it = short(s), by = s.moves.at(-1).side;
+      if (by === s.point) { kept++; assert.equal(it, null); assert.equal(s.free.length, 0, "a point with trail left to pull"); continue; }
+      misses++; assert.equal(it.side, by); assert.ok(it.far * (s.point ? -1 : 1) >= 0, "the middle lies towards whoever missed"); assert.equal(it.x + it.far, 200);
+    }
+  }
+  assert.ok(misses > 20 && kept, misses + " misses, " + kept + " without a trail");
 });

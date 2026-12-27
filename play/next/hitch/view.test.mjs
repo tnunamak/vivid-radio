@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { LONG } from "./body.mjs";
-import { diagram, overhand } from "./knot.mjs";
+import { diagram, overhand, seeming } from "./knot.mjs";
 import { start, step } from "./rules.mjs";
 import { bones, movement, move, refit } from "./motion.mjs";
 import { sculpt } from "./sculpt.mjs";
 import { garden } from "./reef.mjs";
+import { out, tied } from "./signals.mjs";
 
 function inView(m,p) {
   const zoom=(1-p.z*.052)*m.size*.5;
@@ -196,4 +197,59 @@ test("the eye light follows the present pose even on the first frame", () => {
     const r=Math.hypot(m.iris.x-x,m.iris.y-y,m.iris.z-z)*.263/s.animal.radius;
     assert.ok(Math.abs(r-Math.hypot(.288,.37,.295))<1e-5);
   }
+});
+
+// Every knot that forms while the light swims about, up to its end. After it formed the light swims on by its own plan (way).
+function* knots(way,most=12) {
+  for(let seed=1;most>0 && seed<60;seed++) {
+    const s=start(500+seed*31), m=movement(390,760); let x=200,y=460,q=null; move(m,s,0);
+    for(let t=0;t<1500 && !s.over && most>0;t++) {
+      const [h]=s.animal.p, a=s.sun, l=Math.hypot(a.x-h.x,a.y-h.y)||1, k=s.knot && !s.grab ? way*1.5/l : 0, u=t%240;
+      if(!s.knot && u<60) { if(!u) { x=200;y=460; } x+=1.5*Math.cos(seed+Math.floor(t/240)*2); y+=1.5*Math.sin(seed+Math.floor(t/240)*2); }
+      x+=(a.x-h.x)*k; y+=(a.y-h.y)*k;
+      step(s,{down:s.knot || u<150,x,y}); move(m,s,1/120);
+      if(s.knot && s.phase==="hunt")(q??=[]).push(tied(s));
+      const made=s.events.some(e=>e.kind==="knot");
+      if(q && (made || m.opened || s.phase!=="hunt")) { yield {values:q,made,opened:m.opened,round:m.hold}; q=null; most--; }
+    }
+  }
+}
+
+test("the ring on the knot meets the small one only when it is a knot, and flies apart when it opens", () => {
+  let made=0, opened=0;
+  for(const way of [1,-1]) for(const q of knots(way)) {
+    const from=q.values[0], end=q.values.at(-1);
+    assert.ok(q.values.every(v=>v>=0 && v<=1));
+    if(q.made) { made++; assert.ok(end>.9 && end>from+.25,"it closes: "+from+" to "+end); assert.equal(q.opened,null,"a knot was called loose"); assert.equal(q.round,null); }
+    else if(q.opened && !q.opened.eaten) { opened++; assert.ok(end<.62,"it was nearly closed when it opened: "+end); }
+  }
+  assert.ok(made>=8 && opened>=4,made+" knots, "+opened+" that opened");
+});
+
+test("what looks like a knot and is none keeps an open ring for as long as it does, and a knot never has one", () => {
+  let open=0, longest=0;
+  for(let seed=1;seed<16;seed++) {
+    const s=start(seed*13,{newcomer:true}), m=movement(400,720); let run=0;
+    for(let t=0;t<4000 && !s.over;t++) {
+      const a=t/40+seed; step(s,{down:t%90<70,x:200+90*Math.cos(a),y:380+90*Math.sin(a)}); move(m,s,1/120);
+      if(m.slack) { run++; assert.ok(!s.grab || m.time-m.slack.at<.5); assert.ok(s.phase==="hunt" && !s.knot,"an open ring on a knot that counts"); }
+      else { if(run>30)open++; longest=Math.max(longest,run); run=0; }
+      if(s.phase==="hunt" && !s.grab && !s.knot && seeming(s.crossings))assert.ok(m.slack,"it looks like a knot and has no ring");
+    }
+  }
+  assert.ok(open>=3,open+" open rings, the longest "+longest);
+});
+
+test("the arrow points where the light gets out of the jaws", () => {
+  let shut=0;
+  for(let seed=1;seed<30;seed++) for(const newcomer of [true,false]) {
+    const s=start(seed*13,{newcomer}); while(!s.grab && s.tick<1500)step(s,{down:false,x:200,y:460});
+    if(!s.grab)continue;
+    if(s.grab.closed)shut++;
+    const frees=way=>{ const c=structuredClone(s), to=out(c); let x=200,y=460;
+      for(let t=0;t<174 && c.grab;t++) { x+=way*to.x*4; y+=way*to.y*4; step(c,{down:t<45,x,y}); if(c.events.some(e=>e.kind==="slip"))return c.events.some(e=>e.kind==="spit") ? 999 : t; } return 999; };
+    const there=frees(1); assert.ok(there<60,"it does not get out there, seed "+seed);
+    if(Math.abs(s.grab.closed)>.34)assert.ok(frees(-1)>there,"the other side is the better one, seed "+seed);
+  }
+  assert.ok(shut>4);
 });

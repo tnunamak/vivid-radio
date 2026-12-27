@@ -1,7 +1,7 @@
 // The whole picture of a match, drawn by the graphics card. It only ever
 // looks at the match. What it remembers for itself (which way a little
 // fish faces, how silver it is) never goes back into the rules.
-import { W, H, TAU, clamp } from "../../kit/run.mjs";
+import { W, H, TAU, clamp, mix } from "../../kit/run.mjs";
 import { N } from "./rules.mjs";
 import { programs, rows } from "./gl.mjs";
 import { createPace } from "./pace.mjs";
@@ -14,13 +14,23 @@ import { ARROW, KNOT, LAMP, RING, SPARK, TOUCH, letter, mark, sheet } from "./ma
 const MAP = [200, 380], LAND = [800, 1520], WAVES = 256;
 const EDGE = 12, STRANDS = 10, FANS = 6000, FISH = 96, MARKS = 256, LETTERS = 24;
 const FINEST = [2, 1.5, 1];
-const SNAP = .2, SHUT = .5, HOME = .4; // Seconds: the net changes hands, closes, the catch flies to the shore.
+const SNAP = .2, SHUT = .5, HOME = .5; // Seconds: the net changes hands, closes, the catch flies to the shore.
 const square = new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]);
 const soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const spin = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export const lampX = (side, i) => side ? W - 17 - i * 7.7 : 17 + i * 7.7;
 export const WAY = 92; // How long the finger's hint is.
+// Where the water beside a catch is free for its number and a word under it: nobody swims there, and nobody was caught there.
+export function free({ catch: caught, x, y }, needles) {
+  const midX = caught.reduce((n, f) => n + f.x, 0) / caught.length, midY = caught.reduce((n, f) => n + f.y, 0) / caught.length; let best = null;
+  for (let i = 0; i < 12; i++) {
+    const q = { x: clamp(midX + 92 * Math.cos(i * TAU / 12), 76, W - 76), y: clamp(midY + 92 * Math.sin(i * TAU / 12), N.top + 24, N.bottom - 60) };
+    const room = Math.min(90, Math.hypot(q.x - midX, q.y + 14 - midY), ...[{ x, y }, ...needles].map(p => Math.hypot((q.x - p.x) * .7, q.y + 14 - p.y)));
+    if (!best || room > best.room) best = { ...q, room };
+  }
+  return best;
+}
 const lampY = i => 59 + 2.5 * Math.sin(i * .16);
 
 export function createScene(canvas, paper) {
@@ -35,7 +45,7 @@ export function createScene(canvas, paper) {
   const fish = new Float32Array(FISH * 8), sign = new Float32Array(MARKS * 8), word = new Float32Array(LETTERS * 12);
   const spine = new Float32Array(MANY * 28), kind = new Float32Array(MANY * 4);
   const line = strand(), pools = Array.from({ length: 12 }, () => new Float32Array(8));
-  const face = new Float32Array(FISH), silver = new Float32Array(FISH), known = new Uint8Array(FISH);
+  const face = new Float32Array(FISH), silver = new Float32Array(FISH), hue = new Float32Array(FISH), known = new Uint8Array(FISH);
   let edges = 0, corners = 0, fishes = 0, signs_ = 0, letters = 0, swimmers = 0, areas = 0;
   let land, waves, glow, map, page, cuts, digit, match = null, stolen = false, painted = false;
   let tier = 0, wanted = 1, ask = false, asking = null, since = 0;
@@ -198,25 +208,18 @@ export function createScene(canvas, paper) {
         const n = need[j], dx = f.x - n.x, dy = f.y - n.y, near = 1 - Math.hypot(dx, dy) / 62;
         if (near > scare && n.speed > 25) { scare = near; a = Math.atan2(dy, dx); }
       }
-      if (!known[id]) { face[id] = a; silver[id] = 0; known[id] = 1; }
+      if (!known[id]) { face[id] = a; silver[id] = hue[id] = 0; known[id] = 1; }
       const turn = spin(a - face[id]) * (1 - Math.exp(-dt * (3 + 16 * scare)));
       face[id] = spin(face[id] + turn);
       silver[id] = Math.max(silver[id] * Math.exp(-dt * 3.2), clamp(Math.abs(turn) / (dt + .001) * .34 - .12, 0, 1), scare * .8);
       // A dart to the side is for the eye only, and stays under three units.
       const dart = scare * 2.6, wave = clamp(Math.sin(t * .9 + f.x * .012 + f.y * .017) * 6 - 5, 0, 1) * .7;
-      let light = -1;
-      for (let h = 0; h < look.hints.length; h++) if (look.hints[h] && h === look.near && within(f, look.hints[h].polygon)) light = h;
+      // Whoever would get it now gives it a colour, which comes and goes softly.
+      const side = look.whose?.get(f.id), goal = side === undefined ? 0 : side ? 1 : -1;
+      hue[id] += (goal - hue[id]) * (1 - Math.exp(-dt * 14));
       little(f.x + Math.cos(a) * dart, f.y + Math.sin(a) * dart, face[id], 1, f.id * 1.7 + t * (9 + scare * 16),
-        Math.max(silver[id], wave), light, 1);
+        Math.max(silver[id], wave) * (1 - Math.abs(hue[id])), hue[id], 1);
     }
-  }
-  function within(p, loop) {
-    let hit = false;
-    for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
-      const a = loop[i], b = loop[j];
-      if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) hit = !hit;
-    }
-    return hit;
   }
 
   // A cut that is open right now: arrows to the place, a ring on it, and
@@ -260,29 +263,29 @@ export function createScene(canvas, paper) {
   function haul(e, age, s, calm, quiet) {
     const caught = e.catch.length;
     if (!caught) return;
+    const own = e.side ? 1 : -1;
     gather(e, age, calm);
     for (let j = 0; j < caught; j++) {
       const f = e.catch[j], late = SHUT + .022 * j, a = Math.atan2(f.vy, f.vx);
       if (age < late) {
         const x = pulledX(f.x, f.y), y = pulledY(f.x, f.y), home = Math.atan2(midY - f.y, midX - f.x);
-        little(x, y, a + spin(home - a) * soft(0, .15, age), 1.12 - .35 * pull, age * 40 + j, soft(0, .1, age), e.side, 1);
+        little(x, y, a + spin(home - a) * soft(0, .15, age), 1.12 - .2 * pull, age * 40 + j, 0, mix(hue[f.id % FISH], own, soft(0, .16, age)), 1);
         continue;
       }
       const p = (age - late) / HOME;
       if (p >= 1) continue;
       const i = clamp(s.score[e.side] - caught + j, 0, N.goal - 1), tx = lampX(e.side, i), ty = lampY(i);
       for (let k = 0; k < 4; k++) {
-        const q = clamp(p - k * .05, 0, 1), g = q * q * (3 - 2 * q), out = Math.sin(q * Math.PI) * (18 + j % 4 * 9) * (j % 2 ? 1 : -1);
-        put(SPARK, midX + (tx - midX) * g + out, midY + (ty - midY) * g, 9 - k * 1.8, 0, e.side, (1 - k * .22) * .95, 0);
+        const at = q => { const g = q * q * (3 - 2 * q); return [midX + (tx - midX) * g + Math.sin(q * Math.PI) * (18 + j % 4 * 9) * (j % 2 ? 1 : -1), midY + (ty - midY) * g]; };
+        const q = clamp(p - k * .05, 0, 1), [x, y] = at(q), [nextX, nextY] = at(q + .02);
+        put(SPARK, x, y, 11 - k * 2, 0, e.side, (1 - k * .22) * .95, 0);
+        if (!k) little(x, y, Math.atan2(nextY - y, nextX - x), 1.12, age * 40 + j, 0, own, 1);
       }
     }
     loose();
     if (quiet) return;
     const show = soft(.12, .22, age) * (1 - soft(1.0, 1.25, age));
-    // Beside the catch, on the far side of the closing point.
-    const dx = midX - e.x, dy = midY - e.y, far = Math.hypot(dx, dy) || 1;
-    const off = 82 + 8 * soft(.1, .6, age);
-    const x = clamp(midX + dx / far * off, 44, W - 44), y = clamp(midY + dy / far * off, N.top + 24, N.bottom - 24);
+    const { x, y } = e.spot ?? free(e, s.needles);
     number(caught, x + 1.2, y + 2, 36, 3, show * .75, true);
     number(caught, x, y, 36, e.side, show, true);
   }

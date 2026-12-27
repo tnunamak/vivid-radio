@@ -25,6 +25,9 @@ export function pairLens(v, p, b) {
   return { project, opacity };
 }
 
+// They are in: the pair turns once around each other in the light, and then the page says who won.
+export const DANCED = 2.3;
+
 // The hand lives in an undistorted band around the eye. Above that the
 // cylinder curves away from the viewer, so the crest and the moon stay in
 // the picture together. One body length always means the same near a catch.
@@ -57,7 +60,7 @@ export function lens(s, w, h, end = 0, camera) {
   const moon = project(s.moon, height);
   moon.r = K.radius * moon.k;
   const { y: water, k: shore } = project(eyeX, 0);
-  const v = { w, h, x, y, eyeX, eyeY, scale, horizon, sky, moon, water, shore, project, bow, dx, dy, side };
+  const v = { w, h, x, y, eyeX, eyeY, scale, horizon, sky, moon, water, shore, project, bow, dx, dy, side, dance: camera && s.winner === 0 ? 2 * Math.PI * smooth(.85, 2.05, end) : 0 };
   if (s.crew && s.tick > 30 && bow < 1) {
     // Keep both race lights in view more often on a narrow screen.
     // Never bend the rim when either chest could be inside it.

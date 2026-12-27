@@ -18,7 +18,7 @@ export function path(Z, out) {
 }
 
 export function createInside({renderer, post, quality, water}, END) {
-  const strong = quality.name === "strong", W = post.scene.width, H = post.scene.height
+  const strong = quality.name === "strong", SHARE = strong ? 1 : .7, small = n => Math.max(1, Math.round(n * SHARE)), W = small(post.scene.width), H = small(post.scene.height) // a phone needs 28 ms for the whole storm, so it draws half the dots; the lens lays them over the picture smoothly
   const target = new THREE.WebGLRenderTarget(W, H, {type: THREE.HalfFloatType}); target.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType)
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, W / H, .03, 90), ember = new THREE.Color(1, .7, .4), V = () => new THREE.Vector3()
   const E = path(0, V()), axis = path(END, V()).normalize(), tmp = V(), beats = {now: 0, seen: 0}
@@ -48,7 +48,8 @@ uniform highp sampler2D uTrunks;
 void main(){gl_FragColor=trunkShape(texelFetch(uTrunks,ivec2(gl_FragCoord.xy),0));}
 `)
   const stormSheet = quality.name === "phone" ? shapeSheet(STORM_SHEET_SIZE, STORM_SHEET_SIZE, "uStormSheet", STORM_SHEET) : null
-  post.fit((w, h) => { target.setSize(w, h); eye.aspect = all.uAspect.value = w / h; eye.updateProjectionMatrix(); all.uTall.value = h })
+  const fitted = f => post.fit((w, h) => f(small(w), small(h)))
+  fitted((w, h) => { target.setSize(w, h); eye.aspect = all.uAspect.value = w / h; eye.updateProjectionMatrix(); all.uTall.value = h })
   const places = [TISSUE, FOREST, STORM].map((body, k) => {
     const own = {uR: {value: 1}, uScale: {value: 1}, uIn: {value: 0}, uH: {value: 0}, uNextH: {value: 0}, uNext: {value: SIZE[k] * Math.exp((LAYERS[k]) - (LAYERS[k + 1] ?? END))}, ...Object.fromEntries(["uDark", "uMid", "uLit", "uLamp", "uOuter", "uNextC"].map(n => [n, {value: V()}]))}
     const shape = k === 0 && divide ? {CELL_SHEET: 1} : k === 1 && trunksBase ? {TRUNK_SHEET: 1} : k === 2 && stormSheet ? {STORM_SHEET: 1} : {}
@@ -56,7 +57,7 @@ void main(){gl_FragColor=trunkShape(texelFetch(uTrunks,ivec2(gl_FragCoord.xy),0)
     if (k < 2) {
       first = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false})
       scout = new THREE.Mesh(quad, new THREE.ShaderMaterial({defines: {K: k, STEPS: 1, FIRST: 1, ...shape}, uniforms: {...all, ...own, uGrid: {value: new THREE.Vector2()}, uCone: {value: 0}}, vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: NOISE + SHARED + body, blending: THREE.NoBlending, depthTest: false, depthWrite: false}))
-      scout.frustumCulled = false; post.fit((w, h) => { first.setSize(Math.ceil(w / BLOCK), Math.ceil(h / BLOCK)); const u = scout.material.uniforms; u.uGrid.value.set(BLOCK / w, BLOCK / h); u.uCone.value = BLOCK * Math.SQRT2 * .4663 / h }); own.uFirst = {value: first.texture}
+      scout.frustumCulled = false; fitted((w, h) => { first.setSize(Math.ceil(w / BLOCK), Math.ceil(h / BLOCK)); const u = scout.material.uniforms; u.uGrid.value.set(BLOCK / w, BLOCK / h); u.uCone.value = BLOCK * Math.SQRT2 * .4663 / h }); own.uFirst = {value: first.texture}
     }
     const mat = new THREE.ShaderMaterial({defines: {K: k, STEPS: steps[k], TILE: BLOCK, ...shape}, uniforms: {...all, ...own}, vertexShader: "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: NOISE + SHARED + body, blending: THREE.NoBlending, depthFunc: THREE.LessEqualDepth})
     const mesh = new THREE.Mesh(quad, mat); mesh.frustumCulled = false; mesh.renderOrder = k; scene.add(mesh)

@@ -28,25 +28,31 @@ const arrows = new Set(), none = [], names = namesOf("byabreath"), [mine, theirs
 const place = (x, h, z = 0) => { if (!seen) return [innerWidth / 2, innerHeight / 2]; const p = project(seen, x, h, z); return [p.x * innerWidth / seen.w, p.y * innerHeight / seen.tall]; };
 const glass = (x, y) => [innerWidth / 2 + (x - 200) * scale, innerHeight / 2 + (y - 380) * scale];
 const lesson = createLesson({
-  name: "byabreath", canvas: () => canvas, calm, wake: "First to the top!", say: first.say, judge: first.judge, you: first.you, rival: first.rival, onward: first.onward, gate: first.gate, place, glass,
+  name: "byabreath", canvas: () => canvas, calm, wake: "First to the top!", say: first.say, judge: first.judge, you: first.you, rival: first.rival, onward: first.onward, gate: s => first.gate(s, seen?.forecast), place, glass,
   path: s => first.path(s, r => { const [x, y] = place(r.x, r.h); return { x: 200 + (x - innerWidth / 2) / scale, y: 380 + (y - innerHeight / 2) / scale }; }),
   // The hand steers a race of its own from the same start.
   demo: {
     after: 2300,
-    begin() { kept = { game, elapsed, time }; game = race(real.s.seed, first.practice(real.s.seed, tries)); },
+    begin() { copy(race(real.s.seed, first.practice(real.s.seed, tries))); },
     step(rows) { for (const row of rows) game.send(...row); game.tick(); if (!muted) sound.tick(game.s); time += STEP; return game.s; },
-    end() { ({ game, elapsed, time } = kept); kept = null; },
+    end: back,
   },
+  // Its race begins with a touch, as every one does.
+  threat: { ...first.threat, copy({ seed }) { const it = race(seed); it.send("c", 200, 400); return it; }, begin: copy, run(it) { it.tick(); if (!muted) sound.tick(it.s); time += STEP; }, end: back },
   match: () => (real ?? game).s, begin() { teach(real ?? game, 0); }, renew(uses) { teach(real, uses); }, done({ seed }) { reset(seed); },
 });
+function copy(other) { kept = { game, elapsed, time }; game = other; }
+function back() { ({ game, elapsed, time } = kept); kept = null; }
 function teach(wait, uses) { const { seed } = wait.s; tries = uses; reset(seed); real = wait; game = race(seed, first.practice(seed, uses)); }
 function send(letter, x, y) { game.send(letter, x, y); lesson.touch(letter, x, y); }
-// Why the lead changed.
+// Why the lead changed, what that was worth, and what to do when red comes. Words stand over the ring and the number in it, but Red's is under his, whose opening is where to go next.
+let measure = first.worth(), warned = false;
+const over = r => ({ get x() { return r.x; }, get y() { return r.h; }, get z() { return r.r * 1.5; } }), within = r => ({ get x() { return r.x; }, get y() { return r.h; } }), under = r => ({ get x() { return r.x; }, get y() { return r.h; }, get z() { return -r.r * 1.6; } });
 function tell(s) {
-  lesson.watch(s);
-  for (const e of s.events) if (e.kind === "through" || e.kind === "beside") {
-    const r = s.rings[e.who]; lesson.why((e.who ? "Red" : "You") + (e.kind === "through" ? " went through " + (e.who ? "you" : "Red") : " slipped past"), { get x() { return r.x; }, get y() { return r.h; } }, (e.who ? theirs : mine).colour);
-  }
+  for (const e of s.events) if (e.kind === "through" || e.kind === "beside")
+    lesson.why((e.who ? "Red" : "You") + (e.kind === "through" ? " went through " + (e.who ? "you" : "Red") : " slipped past"), over(s.rings[e.who]), (e.who ? theirs : mine).colour, { cause: e.kind + e.who });
+  const won = measure(s); if (won) lesson.worth(won.text, (won.who ? under : within)(s.rings[won.who]), (won.who ? theirs : mine).colour, { pale: !!won.who, to: () => { const m = marks(seen, s); return [m.x * innerWidth / seen.w, m.mid * innerHeight / seen.tall]; } });
+  const comes = first.comes(s, seen?.forecast); if (comes && !warned) lesson.why(first.ANSWER, over(s.rings[0]), mine.colour, { cause: "comes" }); warned = comes;
 }
 
 function size() {
@@ -88,7 +94,7 @@ function cancel() {
 function reset(seed) {
   cancel();
   sound.clear();
-  game = race(seed); real = null; lesson.hush();
+  game = race(seed); real = null; lesson.hush(); measure = first.worth(); warned = false;
   time = elapsed = ending = 0;
   previous = null;
   budget.clear();
@@ -176,11 +182,11 @@ document.addEventListener("visibilitychange", () => rest(document.hidden));
 canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); lost = true; cancel(); sound.on(false); });
 canvas.addEventListener("webglcontextrestored", () => { build(); sound.on(!muted); });
 
-// Whose drop is whose on the line that says how far it still is.
+// Whose drop is whose, and by how many metres the first one leads.
 function label(f, s) {
   if (f.practice || s.over || f.replay) return names.hide();
-  const m = marks(f, s), k = innerHeight / f.tall, x = (m.x - 40 * m.unit) * innerWidth / f.w, you = m.silver * k, red = m.red * k, off = Math.max(0, 16 - Math.abs(you - red)) / 2, way = you > red ? 1 : -1;
-  names.put(0, x, you + off * way); names.put(1, x, red - off * way);
+  const m = marks(f, s), k = innerHeight / f.tall, lead = m.gap < 0 ? 1 : 0, by = Math.abs(m.gap).toFixed(1) + " m ahead", apart = Math.max(0, 16 - Math.abs(m.silver - m.red) * k) / 2;
+  for (const i of [0, 1]) names.put(i, (m.x - (i === lead ? 72 : 30) * m.unit) * innerWidth / f.w, (i ? m.red : m.silver) * k + (i === lead ? -apart : apart), i === lead ? { more: by } : {});
 }
 function announce(s) {
   const metres = s.finish.margin;
@@ -220,7 +226,7 @@ function frame(now) {
     while (elapsed + 1e-10 >= STEP && !game.s.over) {
       elapsed -= STEP;
       game.tick();
-      if (real) lesson.saw(game.s); else tell(game.s);
+      if (!real) tell(game.s); lesson.saw(game.s);
       if (!muted) sound.tick(game.s);
     }
   } else if (game.s.over) {
@@ -246,8 +252,8 @@ if (!lost && lesson.wanted) lesson.first();
 if (!muted) sound.prepare();
 frame(performance.now());
 globalThis.playing = lost ? undefined : {
-  get s() { return (real ?? game).s; },
-  get log() { return real ? none : game.log; },
+  get s() { return (real ?? kept?.game ?? game).s; },
+  get log() { return real ? none : (kept?.game ?? game).log; },
   get lesson() { return lesson.rows; },
   get muted() { return muted; },
   sound,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { both, after, careers, choices, closest, FEATS, lost, moment, moments, open, read, SEASON, ended, TIDES, witness } from "./career.mjs";
+import { both, after, careers, choices, closest, FEATS, lost, moment, moments, open, read, SEASON, ended, TIDES, watched, witness } from "./career.mjs";
 import { TIDES as RULED } from "./ring.mjs";
 import { mercy, start, step } from "./rules.mjs";
 import { schools } from "./shoal.mjs";
@@ -102,6 +102,15 @@ test("the same line never comes twice in a row, whatever happens", () => {
   const dull = { ...plain, won: false, margin: 4, flights: [] };
   assert.equal(moments(dull).length, 1);
   assert.notEqual(moment(dull, moment(dull, null).said).line, moment(dull, null).line);
+});
+
+test("the line under a recording speaks of White, and never to the one who watches", () => {
+  const much = { ...plain, steals: 3, robbed: [1, 3], both: 1, behind: 3, own: 2, knocks: 1, theirs: 1, row: 3, gap: 1 };
+  const lines = [much, { ...much, steals: 1, own: 1, margin: 1 }, { ...much, steals: 0, won: false }].flatMap(r => moments(r).flatMap(m => m.lines));
+  assert.ok(lines.filter(l => /you/i.test(l)).length >= 7, "no line speaks to the player any more");
+  for (const line of lines) assert.doesNotMatch(watched(line), /\byou/i);
+  assert.equal(watched("You robbed Red and Rose 3 times"), "White robbed Red and Rose 3 times");
+  assert.equal(watched("Your own wave threw you 2 times"), "White's own wave threw White 2 times");
 });
 
 test("two schools in one leap is news twice, and a loss names what nearly worked", () => {

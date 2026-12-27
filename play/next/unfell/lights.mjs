@@ -2,9 +2,10 @@ import { W } from "../../kit/run.mjs";
 import { SEA, SPAN, END, closest } from "./fall.mjs";
 import { SLOW, WIND, canTake } from "./rules.mjs";
 import { program, projection, optics, mesh } from "./gl.mjs";
-import { limit, SIDE, sinceCatch, STAR, replay } from "./light.mjs";
+import { limit, SIDE, short, sinceCatch, STAR, replay } from "./light.mjs";
 import { arc, invitation, invitationTime } from "./invite.mjs";
 
+const PALE = [1, .97, .88];
 const photometry = projection + `
 layout(location=0) in vec2 point;
 layout(location=1) in vec2 place;
@@ -292,6 +293,14 @@ export function beacons(gl) {
       const y = SEA + 30 + 4 * arc;
       sign(5, x, y, 21, c, arc * (win ? .42 : .92), dir);
       sign(5, x - dir * 12, y, 17, c, arc * (win ? .27 : .67), dir);
+    }
+    // What the pull was short of: a line on the water that runs from the star to the middle and stops there. It lies below the glare of the star.
+    const miss = short(s), went = s.phase === "over" ? 1 : Math.min(1, s.age / 30);
+    if (miss) {
+      const way = Math.sign(miss.far) || 1, far = Math.max(12, Math.abs(miss.far)), from = 200 - way * far, y = SEA + 30;
+      for (let i = 0; i <= 11; i++) { sign(1, 200, SEA - 6 + i * 4, 7, PALE, 1); if (i > 5) sign(1, from, SEA - 6 + i * 4, 6, PALE, 1); }
+      for (let x = 0; x <= far * went; x += 3) sign(1, from + way * x, y, 6, PALE, 1);
+      if (far > 26) sign(5, from + way * (far * went - 7), y, 17, PALE, 1, way);
     }
     sign(3, 200, SEA + 13, 9, [.54, .81, .85], .82, .42, true);
     const age = s.fast ? s.age * 2 : s.age;

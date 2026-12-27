@@ -1,6 +1,6 @@
 // What the first hunt of Hitch has to teach: press and pull the light through the serpent's loop,
 // let go so that it rises, and the serpent ties itself. ../../kit/lesson.mjs shows it, and the serpent in the picture follows the hand of show.mjs.
-import { start } from "./rules.mjs";
+import { start, step } from "./rules.mjs";
 import { opening } from "./signals.mjs";
 import { show } from "./show.mjs";
 
@@ -37,6 +37,13 @@ export function stroke(seed) {
   }
   return last = { seed, way, after: (ticks - lift) / .12, tied };
 }
+
+// What the serpent wants: a light that nobody pulls away. next() goes on with it, as in show.mjs.
+export function idle(seed) { const s = start(seed); return { s, next() { step(s, { down: false, x: 200, y: 482 }); } }; }
+export const threat = {
+  happens: ({ s }) => s.score[1] > 0, lead: 220, after: 90,
+  say: ({ s }) => s.score[1] ? "Serpent +1" : "It wants your light!", goes: ({ s }) => s.animal.p[0],
+};
 
 // The serpent waits as long as a finger only rests on the light. The hand pulls after as many ticks.
 export const rests = (s, how) => s.sun.down && !how.half && how.ticks >= 30;

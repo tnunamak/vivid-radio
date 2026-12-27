@@ -3,10 +3,12 @@ import test from "node:test";
 import { aim, paintDiver, pose } from "./divers.mjs";
 import { lens } from "./lens.mjs";
 import { choreography } from "./motion.mjs";
-import { engraving, teamColour } from "./moon.mjs";
+import { engraving, OPEN, teamColour, triangles } from "./moon.mjs";
+import { silkOf } from "./divers.mjs";
+import { asleep, call, far, heedless, leads, practice, say, slide, worth } from "./first.mjs";
 import { foreground } from "./picture.mjs";
 import { K, ocean, start, step, throwPath } from "./rules.mjs";
-import { crossing, offer, parting } from "./signals.mjs";
+import { carried, crossing, offer, parting } from "./signals.mjs";
 import { shower } from "./shower.mjs";
 import { wake } from "./wake.mjs";
 
@@ -285,34 +287,61 @@ test("both lights and both arms stay in view while a pressed thumb can change it
   assert.equal(past.x, 228);
 });
 
-test("the pair in the moon returns after a solo pass and makes way for a real catch", () => {
-  const s = ocean(277), [p, b] = s.bodies, group = choreography();
-  group.reset(s);
-  const marks = [], g = { line: noop, disc(x, y) { marks.push({ x, y }); }, tri: noop };
-  const look = () => {
-    marks.length = 0;
-    return engraving(g, s, lens(s, 400, 731), group.dancers[0], 1.83);
-  };
-  assert.equal(look(), 1);
-  assert.equal(marks.length, 6);
-  assert.equal(marks[2].x, marks[5].x);
-  s.bodies.length = 2;
-  s.awake = true; s.tick = 400; s.focus = null;
-  const advance = (n, touch) => {
-    for (let i = 0; i < n; i++) {
-      step(s, i ? [] : touch); group.tick(s);
+test("the moon keeps two places for the whole race, and each is filled only while its body is in", () => {
+  const s = start(277, { level: 1 }), [p, b] = s.bodies, group = choreography(); group.reset(s);
+  const colours = () => { const inside = [new Map(), new Map()], v = lens(s, 400, 731), g = { line: noop, disc: noop, tri(ax, ay, bx, by, cx, cy, c) { const side = inside[+(ax + bx + cx > 3 * v.moon.x)]; side.set(c, (side.get(c) ?? 0) + Math.abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax))); for (const [x, y] of [[ax, ay], [bx, by], [cx, cy]]) assert.ok(Math.hypot(x - v.moon.x, y - v.moon.y) < v.moon.r, "a dancer sticks out of the moon"); } };
+    assert.equal(engraving(g, s, v, group.dancers[0], 1.83), 1); return inside.map(m => [...m].sort((a, b) => b[1] - a[1])[0][0]); };
+  const suit = 0xff5935, partner = silkOf(b), put = (q, y) => Object.assign(q, { x: s.moon, y, vx: 0, vy: 0 });
+  assert.deepEqual(colours(), [OPEN, OPEN]); s.awake = true; s.tick = 900; assert.deepEqual(colours(), [OPEN, OPEN], "also long after the start");
+  put(p, K.moon); let now = colours(); assert.equal(now[0], suit); assert.notEqual(now[1], partner, "alone, the other stays empty");
+  put(b, K.moon); assert.notEqual(colours()[1], partner, "a stranger fills nothing"); s.grip = { id: 1 }; assert.deepEqual(colours(), [suit, partner]); put(p, 12); assert.deepEqual(colours(), [OPEN, partner]);
+});
+
+test("sliding back is told once where it ends, by as much as the metres at the moon grew, and a short slide is not", () => {
+  const s = start(277, { level: 1 }), [p] = s.bodies, slid = slide(), at = (y, ...events) => { Object.assign(p, { x: s.moon, y }); s.events = events; return [slid(s), far(s)]; };
+  const [, top] = at(9); assert.equal(at(6)[0], 0, "it is told while it still goes on"); const [lost, low] = at(1, { kind: "splash", id: 0 }); assert.equal(lost, low - top); assert.ok(lost >= 5);
+  assert.equal(at(1, { kind: "catch", id: 2 })[0], 0, "told twice"); at(3); assert.equal(at(1, { kind: "splash", id: 0 })[0], 0, "a short one"); at(9); assert.equal(at(1, { kind: "splash", id: 3 })[0], 0, "somebody else fell"); assert.ok(at(1, { kind: "release", who: "them" })[0] >= 5);
+});
+
+test("over many races nobody is scolded for a throw that the page has just ordered, and its metres are told", () => {
+  let scolded = 0, saved = 0;
+  for (let i = 0; i < 40; i++) {
+    let r = i * 31 + 7; const rnd = () => (r = r * 1103515245 + 12345 & 0x7fffffff) / 0x7fffffff, s = start(100005 + i * 7919, { level: 1 + i % 18 }), left = heedless(); let stage = 0, t = 0, wait, far, long, thrown = -999;
+    while (!s.over && s.tick < 9000) {
+      const rows = []; t++;
+      if (!stage && !s.grip && s.focus != null) { rows.push(["d", 200, 400]); stage = 1; t = 0; wait = 6 + rnd() * 120; far = 50 + rnd() * 110; long = 12 + rnd() * 30; }
+      else if (stage === 1) { if (s.grip) { stage = 2; t = 0; } else if (t > 150) { rows.push(["u", 200, 400]); stage = 0; } }
+      else if (stage && !s.grip) { rows.push(["u", 200, 400]); stage = 0; }
+      else if (stage && t > wait) { const u = Math.min(1, (t - wait) / long); rows.push(["m", 200, 400 + far * u]); if (u === 1) { rows.push(["u", 200, 400 + far]); stage = 0; } }
+      if (say(s) === "Pull down, let go!") thrown = s.tick; const ordered = s.tick - thrown < 50; step(s, rows); const e = s.events.find(e => e.kind === "release" && e.who === "you"), no = left(s);
+      if (no) { scolded++; assert.ok(e && !ordered, "scolded for what it ordered, seed " + s.seed); } else if (e && ordered && leads(s, e.id) && worth(s, s.bodies[0], e) > 0) saved++;
     }
-  };
-  assert.equal(look(), 0);
-  Object.assign(p, { x: s.moon, y: K.moon, vx: 0, vy: 0 });
-  advance(55);
-  assert.equal(look(), 1);
-  assert.ok(!s.over);
-  p.y = 15;
-  advance(48);
-  assert.ok(look() > .8);
-  Object.assign(b, { x: p.x, y: p.y + 1, vx: 0, vy: p.vy });
-  advance(1); advance(1, [["d", 222, 444]]);
-  assert.ok(s.grip);
-  assert.equal(look(), 0);
+  }
+  assert.ok(scolded >= 3 && saved >= 3, scolded + " scolded, " + saved + " told their metres");
+});
+
+test("a figure is cut into triangles that cover it once, whichever way round it is drawn", () => {
+  const comb = [[0, 0], [6, 0], [6, 4], [5, 4], [5, 1], [4, 1], [4, 4], [3, 4], [3, 1], [1, 1], [1, 4], [0, 4]], area = 6 + 3 + 3 + 3;
+  for (const points of [comb, comb.slice().reverse()]) { const cut = triangles(points).flat(2), all = []; for (let i = 0; i < cut.length; i += 3) { const [a, b, c] = cut.slice(i, i + 3).map(q => typeof q === "number" ? points[q] : q); all.push(Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2); } assert.equal(all.length, comb.length - 2); assert.ok(Math.abs(all.reduce((a, b) => a + b) - area) < 1e-9); }
+});
+
+test("alone in the moon, the hand that is ringed is the one that the race then brings", () => {
+  let found = 0;
+  for (let seed = 1; seed < 60 * 7919 && found < 12; seed += 7919) {
+    const s = start(seed, { level: 1 }), group = choreography(); s.awake = true; s.bodies[1].wait = 9999; Object.assign(s.bodies[0], { x: s.moon, y: K.moon - 1, vx: 0, vy: 9 }); group.reset(s); let told = null;
+    for (let i = 0; i < 300 && s.focus == null | i < 2; i++) { step(s); group.tick(s); const { next } = group.dancers[0]; if (next != null) told = next; if (told != null && s.focus != null) break; }
+    if (told != null && s.focus != null) { found++; assert.equal(told, s.focus, "seed " + seed); }
+  }
+  assert.ok(found >= 8, "found " + found);
+});
+
+test("holding on that leads to the moon lights the way there, and a hand that leads elsewhere does not", () => {
+  const s = practice(1, 1), lines = q => { let n = 0, last = null; const v = lens(q, 400, 731), g = { line(a, b, x, y) { n++; last = [x, y]; }, disc: noop, tri: noop }; carried(g, q, v, q.bodies[1], 0); return { n, near: Math.hypot(last[0] - v.moon.x, last[1] - v.moon.y) / v.moon.r }; };
+  asleep(s); step(s, [["d", 200, 400]]); assert.ok(leads(s)); for (let i = 0; i < 90; i++) { asleep(s); step(s, []); assert.ok(leads(s)); assert.ok(lines(s).near < .8, "it ends inside, not at " + lines(s).near); }
+  const q = practice(1); asleep(q); step(q, [["d", 200, 400]]); assert.ok(q.grip && !leads(q));
+});
+
+test("the word for the empty place stays off the hand that is coming, and does not move once that is known", () => {
+  const s = start(1, { level: 1 }); let next = null; const above = call(s, () => next), below = call(s, () => next); assert.ok(above.y > K.moon);
+  next = 3; s.bodies[3].y = 30; assert.ok(above.y < K.moon - K.radius); s.bodies[3].y = 3; assert.ok(above.y < K.moon - K.radius); assert.ok(below.y > K.moon + K.radius);
 });

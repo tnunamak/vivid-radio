@@ -161,6 +161,8 @@ export function rivals(g, s, v, people, time, back = 1) {
   race(g, s, v, people[0].p, people[s.crew[0].id].p, time);
   for (let i = s.crew.length - 1; i >= 0; i--) {
     const r = s.crew[i], a = people[r.id], b = r.grip && people[r.grip.id];
+    // Whoever races stands in a glow of their colour, also where the rest of them is faint.
+    if (s.champion !== r.id) { g.alpha(a.opacity * fade); g.disc(a.p.x, a.p.y, 1.3 * a.k, teamColour(a.b.badge), .62, 24, 0); }
     if (a.b.link != null && !b || a.b.id === s.focus || a.b.id === s.other) continue;
     const won = s.champion === r.id;
     const opaque = won ? mix(a.opacity, 1, v.bow) : a.opacity * fade * back;

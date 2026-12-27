@@ -83,16 +83,17 @@ export function picture(gl, calm = false) {
     const crowd = 1 - smooth(0, .52, v.bow);
     const print = engraving(g, s, v, a.m, time);
     const high = s.crew ? Math.max(...s.crew.map(r => s.bodies[r.id].y)) : s.rival.sea.bodies[0].y;
-    const hush = Math.max(print, smooth(14, 20, high), .74);
+    const hush = Math.max(print, // Nobody without a part in it lies on the two places.
+      smooth(14, 20, high), .74);
     for (let i = people.length - 1; i > 0; i--) {
       const d = people[i];
       if (i === s.focus || i === s.other || d.p.x < -116 || d.p.x > w + 116 || d.p.y < -116 || d.p.y > h + 116) continue;
       if (!s.over && s.contest?.goal && i === s.contest.id) continue;
       if (!crowd || d.b.badge || d.b.link != null) continue;
       const space = q => Math.hypot(q.p.x - d.p.x, q.p.y - d.p.y) / (q.k + d.k);
-      const clear = smooth(.17, .94, Math.min(space(a), b ? space(b) : 2));
+      const next = i === a.m.next, clear = smooth(.17, .94, Math.min(space(a), b ? space(b) : 2));
       const eclipse = smooth(.96, 1.43, Math.hypot(d.p.x - v.moon.x, d.p.y - v.moon.y) / v.moon.r);
-      g.alpha(back * crowd * (1 - hush * (1 - eclipse)) * (.13 + clear * (.48 + .08 * d.m.early)));
+      g.alpha(next ? 1 : back * crowd * (1 - hush * (1 - eclipse)) * (.13 + clear * (.48 + .08 * d.m.early)));
       paintDiver(g, d, time, !s.awake);
     }
     if (!beaten) {
@@ -102,7 +103,7 @@ export function picture(gl, calm = false) {
     g.alpha(1 - v.bow);
     flying.air(g, s, v, end, calm ? 0 : group.camera.rush, pan, calm);
     flight(g, s, v);
-    crossing(g, s, v, a, b, time, people[s.other]);
+    crossing(g, s, v, a, b, time, people[s.other], people[a.m.next]);
     g.alpha(beaten ? crowd : 1);
     foreground(g, s, v, people, time, first);
     if (s.crew) exchange(g, s, v, people);
@@ -118,5 +119,5 @@ export function picture(gl, calm = false) {
     g.draw();
   }
   // Where something in the sea is in the picture that was drawn last.
-  return { draw, reset, tick, get moon() { return seen?.moon ?? { x: 0, y: 0, r: 0 }; }, at: (x, y) => seen?.project(x, y) ?? { x: 0, y: 0 } };
+  return { draw, reset, tick, get next() { return group.dancers[0]?.next; }, get moon() { return seen?.moon ?? { x: 0, y: 0, r: 0 }; }, at: (x, y) => seen?.project(x, y) ?? { x: 0, y: 0 } };
 }

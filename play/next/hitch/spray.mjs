@@ -1,6 +1,7 @@
 import { view } from "./skin.mjs";
 import { random, TAU } from "../../kit/run.mjs";
-const { sin, cos, min, max, atan2, hypot } = Math;
+import { out } from "./signals.mjs";
+const { sin, cos, min, max, atan2, hypot, abs } = Math;
 const clamp01=x=>max(0,min(x,1));
 const vertex=`#version 300 es
 precision highp float;
@@ -54,6 +55,15 @@ void main(){
     a=soft(abs(d-.9),.012,.029);
     a*=.53+.47*cos(atan(uv.y,uv.x)*4.+tint.a);
     light=a*.87;
+  } else if(kind==10) {
+    a=soft(abs(d-.93),.022,.018);
+    light=a*.3;
+  } else if(kind==9) {
+    // An arrow with a dark rim, so that it stands out from scales and light alike.
+    float shaft=max(abs(uv.y)-.24,max(uv.x-.1,-.85-uv.x)), head=max(-uv.x,(abs(uv.y)+(uv.x-.88)*.95)*.72);
+    float edge=min(shaft,head);
+    a=soft(edge,.07,.03);
+    rgb*=soft(edge,-.02,.03);
   } else if (kind==8) {
     // A fingertip pressed into the surface. The contact, nail and
     // two creases share one curve. It fades into the water at the base.
@@ -198,6 +208,7 @@ export function spray(gl,program) {
       const flare=s.grab ? 1 : m.warning*.76;
       const scale=min(1.78,max(1,m.size/5.62));
       for(const side of [-1,1]) {
+        if(s.grab && side===-out(s).side && side*g.closed<=.34)continue; // One way is shown, not two.
         const blocked=side*g.closed>.34, theta=face+side*Math.PI*.5;
         if (blocked) {
           for(let i=0;i<3;i++) {
@@ -218,6 +229,25 @@ export function spray(gl,program) {
         }
       }
     }
+    // How far the knot is tied: the wide ring closes on the small one, and they meet when it is a knot.
+    if(m.hold) {
+      const q=m.hold, k=max(1,m.size/10), r=.5*k, wide=r+(1-q.tied)*1.5*k;
+      spot(q.x,q.y,q.z,r,r,0,10,.9,1,.76,.23);
+      spot(q.x,q.y,q.z,wide,wide,0,10,.95,1,.93,.7);
+    }
+    // What does not count as a knot, for as long as it looks like one: a ring with a gap, that does not close.
+    if(m.slack && t-m.slack.since>.2) {
+      const q=m.slack, k=1.35*max(1,m.size/10), show=min(1,(t-m.slack.since-.2)*4);
+      for(let i=0;i<30;i++) { const angle=-.6+i/29*5; spot(q.x+k*cos(angle),q.y+k*sin(angle),q.z,.15*k,.07*k,angle+1.57,0,show,1,.93,.7); }
+    }
+    // The way out of the jaws.
+    const way=out(s);
+    if(way && s.phase==="hunt") {
+      // At the edge of the glass it is shorter, and still whole.
+      const half=.48*m.size, high=half*m.height/m.width, room=min((way.x>0 ? half-(a.x-m.x) : half+(a.x-m.x))/max(.01,abs(way.x)),(way.y>0 ? high-(a.y-m.y) : high+(a.y-m.y))/max(.01,abs(way.y)));
+      const full=max(1,m.size/7), k=min(full,max(.5*full,room/2.11)), go=1.15+.16*sin(t*9.);
+      spot(a.x+way.x*go*k,a.y+way.y*go*k,a.z,.8*k,.52*k,atan2(way.y,way.x),9,1,1,.8,.25);
+    }
     // A travelling glint joins the glass to the light. It runs
     // towards the light even when the press started far away.
     if(!m.lesson && a.down && s.phase==="hunt" && !s.grab && m.pressure>.06) {
@@ -236,13 +266,18 @@ export function spray(gl,program) {
       }
     }
     for(const q of m.bursts) {
-      const u=t-q.at, burst=q.kind==="slip"||q.kind==="knot";
+      const u=t-q.at, burst=["slip","knot","opened"].includes(q.kind);
       const v=1-u/(burst ? 1.61 : .69);
       if(v<=0)continue;
       const radius=.13+(1-v*v)*(burst ? 2.4 : 1.18);
       if(q.kind==="thread") {
         spot(q.x,q.y,q.z,.89*v,.89*v,.1,0,.63*v,1.,.54,.096);
         spot(q.x,q.y,q.z,radius,radius,.1,3,.85*v,1.,.796,.28,t);
+        continue;
+      }
+      if(q.kind==="opened") {
+        // The ring flies apart where the knot was.
+        for(let i=0;i<12;i++) { const angle=i*TAU/12+.2, far=.6+(1-v*v)*2; spot(q.x+far*cos(angle),q.y+far*sin(angle),q.z,.24*v,.07,angle+1.57,0,v,1,.4,.3); }
         continue;
       }
       if(q.kind==="surface" || q.kind==="plunge") {

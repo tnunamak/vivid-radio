@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { W, H, random } from "../../kit/run.mjs";
 import { N, start, step } from "./rules.mjs";
-import { offer } from "./wake.mjs";
+import { claims, offer, steady } from "./wake.mjs";
 import { SLOW, createPace } from "./pace.mjs";
 import { WAY, createScene, lampX } from "./scene.mjs";
 import { draw } from "./water.mjs";
@@ -127,4 +127,46 @@ test("only a phone that is busy drawing gets fewer dots, not one that shows thir
   assert.equal(dropped(1 / 30, i => i % 3 === 0), null, "a hiccup now and then");
   assert.ok(dropped(1 / 30, () => true) < 3, "a phone that can't keep up");
   assert.ok(SLOW > 1 / 60);
+});
+
+// Who would get a fish now gives it a colour, so that a theft is seen before and as it happens.
+test("a fish has the colour of whoever is about to catch it, and is caught in that colour", () => {
+  let caught = 0, told = 0, shown = 0, kept = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const s = start(seed), hand = thumb(seed), got = new Map(), rows = []; let before = claims(s), hints = [];
+    assert.deepEqual([...before.values()], [0, 0, 0, 0], "the opening loop is three quarters round its fish");
+    while (!s.over) {
+      step(s, [hand(s.tick)]);
+      for (const e of s.events) if (e.kind === "loop") for (const f of e.catch) { got.set(f.id, [s.tick, e.side]); if (e.side) { caught++; told += before.get(f.id) === 1; } }
+      if (s.tick % 3) continue;
+      hints = s.pearl ? [offer(s, 0, N), offer(s, 1, N)] : []; before = claims(s, hints);
+      for (const [id, side] of before) if (side) rows.push([id, s.tick]);
+    }
+    for (const [id, tick] of rows) { shown++; const g = got.get(id); kept += !!g && g[1] === 1 && g[0] - tick < 240; }
+  }
+  assert.ok(caught > 90 && told > caught * .93, `${told} of ${caught} were red before Red had them`);
+  assert.ok(kept > shown * .6, `${kept} of ${shown} red fish were Red's within two seconds`);
+});
+
+test("a stolen fish turns from Red's colour to yours and swims to your number, and Red's stays as it is", () => {
+  const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = start(3); prepare(scene);
+  const [f] = s.fish, polygon = [[-30, -30], [30, -30], [30, 30], [-30, 30]].map(([x, y], d) => ({ x: f.x + x, y: f.y + y, d }));
+  const look = { tails: [0, 0], started: true, calm: false, near: -1, spines: s.needles.map(n => Array(7).fill(n.angle)), effects: [], hints: [] };
+  const shoal = () => { const [data, n] = made.sent.find(([d]) => d.length === 768); return Array.from({ length: n / 8 }, (_, i) => data.slice(i * 8, i * 8 + 8)); };
+  for (let i = 0; i < 30; i++) { made.sent.length = 0; scene.draw(s, { ...look, clock: i / 60, whose: new Map([[f.id, 1]]) }, 1 / 60); }
+  assert.ok(shoal()[0][6] > .9, "red while Red has it"); assert.equal(shoal().at(-1)[6], 0);
+  s.fish.shift(); s.score = [1, 0]; const others = s.fish.length;
+  const at = age => { made.sent.length = 0; scene.draw(s, { ...look, clock: 1 + age, whose: new Map(), effects: [{ kind: "loop", side: 0, catch: [f], polygon, paths: [polygon, []], pearl: { x: f.x, y: f.y }, x: f.x, y: f.y, at: 1 }] }, 1 / 60); const all = shoal(); return all.length > others ? all[others] : null; };
+  assert.ok(at(0)[6] > .9); assert.ok(at(.2)[6] < -.9);
+  const far = age => { const q = at(age); return Math.hypot(q[0] - lampX(0, 0), q[1] - 59); };
+  assert.ok(far(.6) > far(.75) && far(.75) > far(.9) && far(.98) < 12, "it swims to its lamp"); assert.equal(at(1.1), null);
+});
+
+test("the colour of a fish stays for a quarter of a second at least, comes at once, and is the true one after that", () => {
+  const show = steady(), at = (tick, side) => show(new Map(side == null ? [] : [[7, side]]), tick).get(7);
+  assert.equal(at(0, 0), 0); assert.equal(at(3), 0, "it flickered"); assert.equal(at(27, 1), 0); assert.equal(at(30, 1), 1); assert.equal(at(57), 1); assert.equal(at(60), undefined); assert.equal(at(61, 1), 1);
+  // In whole matches, too, nothing that is shown is shorter.
+  let seen = 0, short = 0;
+  for (let seed = 3; seed < 9; seed++) { const s = start(seed), hand = thumb(seed), show = steady(), since = new Map(); for (let i = 0; i < 3000 && !s.over; i++) { step(s, [hand(s.tick)]); if (s.tick % 3) continue; const now = show(claims(s), s.tick); for (const [id, q] of since) if (now.get(id) !== q.side) { seen++; if (s.tick - q.at < 30) short++; since.delete(id); } for (const [id, side] of now) if (!since.has(id)) since.set(id, { side, at: s.tick }); } }
+  assert.ok(seen > 20, seen + " colours"); assert.equal(short, 0);
 });

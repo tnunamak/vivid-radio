@@ -1,7 +1,6 @@
-import { W } from "../../kit/run.mjs";
 import { SPAN } from "./fall.mjs";
 import { mesh, optics, program, projection } from "./gl.mjs";
-import { SIDE, sinceCatch, replay, shoreLight } from "./light.mjs";
+import { SIDE, sinceCatch, replay } from "./light.mjs";
 
 const vertex = projection + `
 layout(location=0) in vec2 point;
@@ -85,15 +84,9 @@ export function imprints(gl) {
       data[n++] = mode; data[n++] = live; data[n++] = flash; data[n++] = clock;
     }
   }
-  return (s, across, only) => {
+  return (s, across) => {
     n = 0;
     const story = replay(s);
-    for (let side = 0; side < 2; side++) {
-      const active = !s.taught && !only && side === shoreLight(s);
-      const pulse = .5 + .5 * Math.cos(s.tick / 22);
-      mark(side ? W - 106 : 106, 698, active ? 29 + 2 * pulse : 24,
-        SIDE[side], active ? 1 : .58, 0, 2 * side, +active, active ? pulse * .35 : 0, s.tick / 150);
-    }
     for (const m of s.moves) {
       const p = s.path.pulls.find(p => p.at === m.at), c = SIDE[m.side];
       const live = Math.min(1, p.power / 121);

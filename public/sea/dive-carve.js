@@ -29,6 +29,7 @@ float ns(vec3 p){vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   corners(i,low,high);
   vec4 h=mix(low,high,f.z); vec2 g=mix(h.xy,h.zw,f.y); return mix(g.x,g.y,f.x);}
 float fbm(vec3 p){return ns(p)*.55+ns(p*2.1+7.)*.28+ns(p*4.3+3.)*.17;}
+vec3 corner(int j){return vec3(j==0||j==3?1.:-1.,j>1?1.:-1.,j==1||j==3?1.:-1.);} // of a tetrahedron, 0..3
 float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25;}
 `
 // The same lattice values for every storm and time. Store four corners in a texel, one slice per tile.
@@ -120,7 +121,8 @@ float map(vec3 q){
   }
   return d;
 }
-float fuzz(vec3 q){float d=map(q); return d<.25?d+.06*(ns(q*3.1)-.5)+.022*(ns(q*13.)-.5):d;}
+float rough(vec3 q,float d){return d<.25?d+.06*(ns(q*3.1)-.5)+.022*(ns(q*13.)-.5):d;}
+float fuzz(vec3 q){return rough(q,map(q));}
 float bare(vec3 q){return (map(q)-.045)*.86;}
 vec3 back(vec3 o,vec3 rd,float R){
   float n=fbm(rd*3.4+uSeed),m=1.-abs(2.*fbm(rd*7.+9.+uSeed)-1.); vec3 c=mix(uDark,uMid*.55,smoothstep(.35,.75,n))+uMid*.45*pow(m,7.);
@@ -129,9 +131,9 @@ vec3 back(vec3 o,vec3 rd,float R){
 vec3 trace(vec3 o,vec3 rd,out float T){
   float R=length(o),t=max(gFrom,0.),far=min(16.,gFar); bool got=false; for(int i=0;i<STEPS;i++){if(t>far)break; float d=fuzz(o+rd*t); if(d<.0015*t+.002){got=true;break;} t+=d*.86;}
   vec3 bg=back(o,rd,R),c=bg; T=1e4;
-  if(got){ T=t; vec3 q=o+rd*t; float e=.012+.001*t; map(q); vec3 cc=gC; float r=gR,h=gH; vec2 k=vec2(1.,-1.);
-    vec3 N=normalize(k.xyy*fuzz(q+k.xyy*e)+k.yyx*fuzz(q+k.yyx*e)+k.yxy*fuzz(q+k.yxy*e)+k.xxx*fuzz(q+k.xxx*e));
-    float mu=clamp(dot(N,-rd),0.,1.),f=pow(1.-mu,3.),ao=clamp(map(q+N*.45)/.45,0.,1.); vec3 L=normalize(-q),key=normalize(uCam*vec3(-.5,.7,.25));
+  if(got){ T=t; vec3 q=o+rd*t; float e=.012+.001*t; vec3 cc=vec3(0.); float r=0.,h=0.,ao=0.;
+    vec3 N=vec3(0.); for(int j=0;j<6;j++){vec3 w=corner(j); float m=map(q+(j<4?w*e:j==4?vec3(0.):N*.45)); if(j<4)N+=w*rough(q+w*e,m); else if(j==4){cc=gC;r=gR;h=gH;N=normalize(N);} else ao=clamp(m/.45,0.,1.);} // one place asks, see the storm
+    float mu=clamp(dot(N,-rd),0.,1.),f=pow(1.-mu,3.); vec3 L=normalize(-q),key=normalize(uCam*vec3(-.5,.7,.25));
     vec3 rr=refract(rd,N,.90); float chord=2.*max(-dot(rr,q-cc),.02)*1.; vec2 nu=ball(q-cc,rr,r*.44);
     float g1=fbm((q+rr*.18)*vec3(3.,5.,3.)+h*9.),g2=fbm((q+rr*.55)*2.6+h*5.); vec3 hue=mix(mix(uLit,uLamp,h*h*.5),uMid*2.6+uLit*.25,step(.62,fract(h*5.3))*.75); float dots=smoothstep(.74,.90,ns((q+rr*.10)*15.))+.7*smoothstep(.76,.9,ns((q+rr*.35)*11.)); // grains swim at two depths under the wall
     float inside=nu.x<1e5?max(nu.x,0.):chord,thick=1.-exp(-inside*1.35*(.45+1.2*g2*g2));
@@ -193,9 +195,9 @@ vec3 trace(vec3 o,vec3 rd,out float T){
   float R=length(o),t=0.,far=R*1.5+42.; bool got=false; if(o.y>19.&&rd.y<0.)t=(o.y-18.)/-rd.y;
   t=max(t,gFrom); far=min(far,gFar); for(int i=0;i<STEPS;i++){if(t>far)break; float d=map(o+rd*t); if(d<.0011*t+.002){got=true;break;} t+=d*.80;}
   vec3 bg=back(o,rd,R),c=bg; T=1e4; if(!got)return c;
-  T=t; vec3 q=o+rd*t; float e=.01+.0011*t; map(q); vec4 a=gA; vec2 ax=gE; float kind=gK,h=gN,ty=gTY; vec2 k=vec2(1.,-1.);
-  vec3 N=normalize(k.xyy*map(q+k.xyy*e)+k.yyx*map(q+k.yyx*e)+k.yxy*map(q+k.yxy*e)+k.xxx*map(q+k.xxx*e));
-  float ang=atan(ax.y,ax.x),l=length(ax),ao=clamp(map(q+N*.7)/.7,0.,1.)*.75+.25,mu=clamp(dot(N,-rd),0.,1.),f=pow(1.-mu,3.);
+  T=t; vec3 q=o+rd*t; float e=.01+.0011*t; vec4 a=vec4(0.); vec2 ax=vec2(0.); float kind=0.,h=0.,ty=0.,ao=0.;
+  vec3 N=vec3(0.); for(int j=0;j<6;j++){vec3 w=corner(j); float m=map(q+(j<4?w*e:j==4?vec3(0.):N*.7)); if(j<4)N+=w*m; else if(j==4){a=gA;ax=gE;kind=gK;h=gN;ty=gTY;N=normalize(N);} else ao=clamp(m/.7,0.,1.)*.75+.25;} // one place asks, see the storm
+  float ang=atan(ax.y,ax.x),l=length(ax),mu=clamp(dot(N,-rd),0.,1.),f=pow(1.-mu,3.);
   float px=t*.0013; vec3 moon=normalize(vec3(-.5,.75,.35)),L=-q; float dl=length(L); L/=dl;
   float bark=fbm(vec3(ang*5.*a.z,q.y*.55,h*30.)),hair=ns(vec3(ang*34.*a.z,q.y*1.3,h*9.)),moss=smoothstep(.45,.7,fbm(q*.45+h*3.));
   vec3 skin=mix(uDark*4.+uMid*.35,mix(uMid*1.2,uLit*.42,moss),bark*.9)*(.55+.75*hair);
@@ -238,10 +240,15 @@ vec3 trace(vec3 o,vec3 rd,out float T){
   vec3 bg=back(rd)+mix(uMid,uLit,.35)*exp(-max(ca-RP,0.)/.035)*(.12+.95*day),c=bg; if(b.y<0.)return c;
   float t=max(b.x,0.),d=1.,far=min(b.y,gFar); bool got=false; for(int i=0;i<STEPS;i++){if(t>far)break; d=map(o+rd*t,1); if(d<.0008*t+.00015){got=true;break;} t+=d*.72;}
   if(!got&&t<far&&d<.05)got=true; if(!got)return c;
-  T=t; vec3 q=o+rd*t; float s=.0006+.0016*t; vec2 k=vec2(1.,-1.); vec3 N=normalize(k.xyy*map(q+k.xyy*s,2)+k.yyx*map(q+k.yyx*s,2)+k.yxy*map(q+k.yxy*s,2)+k.xxx*map(q+k.xxx*s,2)),n=normalize(q-C);
-  float h=cloud(n,1),hole=well(n),wrap=max(dot(normalize(N+n*.45),sun)*.62+.38,0.),up=dot(n,sun),dusk=smoothstep(-.18,.35,up),sh=1.;
-  float d0=map(q,0); for(int i=1;i<6;i++){float g=.010+.0052*float(i)*float(i); sh=min(sh,clamp(.72+(map(q+sun*g,0)-d0)/g*1.1,0.,1.));} // from the coarse surface under us, or its difference from the fine one paints patches
-  float hollow=clamp((map(q+n*.03,1)-d)/.03,0.,1.);
+  T=t; vec3 q=o+rd*t; float s=.0006+.0016*t; // One place asks for the cloud's height near the point met, eleven times: a phone's compiler copies all of the cloud for each place that asks.
+  vec3 N=vec3(0.),n=normalize(q-C); float d0=0.,sh=1.,hollow=0.;
+  for(int j=0;j<11;j++){
+    vec3 w=corner(j); float i=float(j-4),g=.010+.0052*i*i; // 0..3 the slope, 4..9 the shade from the coarse surface under us, or its difference from the fine one paints patches, 10 the hollow
+    float m=map(q+(j<4?w*s:j==4?vec3(0.):j<10?sun*g:n*.03),j<4?2:j<10?0:1);
+    if(j<4)N+=w*m; else if(j==4)d0=m; else if(j<10)sh=min(sh,clamp(.72+(m-d0)/g*1.1,0.,1.)); else hollow=clamp((m-d)/.03,0.,1.);
+  }
+  N=normalize(N);
+  float h=cloud(n,1),hole=well(n),wrap=max(dot(normalize(N+n*.45),sun)*.62+.38,0.),up=dot(n,sun),dusk=smoothstep(-.18,.35,up);
   sh=sh*sh*(3.-2.*sh)*(1.-.88*smoothstep(.25,.8,hole)); vec3 tq=swirl(q,1.3*log(max(length(q),.03))); float fluff=ns(tq*34.)*.45+ns(tq*83.+3.)*.33+ns(tq*190.)*.22; vec3 tops=mix(uLit,vec3(1.35,1.22,1.15),.40)*.60*mix(vec3(1.),vec3(1.08,.62,.55),smoothstep(.55,.0,up)),shade=(uMid*1.2+uLit*.05)*(.7+.7*hollow);
   vec3 cl=mix(shade*(.22+.5*dusk),tops*.80,wrap*sqrt(wrap)*sh*dusk*(.55+.60*fluff))*(.70+.50*fluff)*(.35+.65*hollow)*(.62+.38*max(smoothstep(.0,1.3,h),hole)); cl+=uLit*.22*pow(1.-max(dot(N,-rd),0.),3.)*dusk;
   // Under the cloud: a dark sea, shores, and the lamps of towns along them.

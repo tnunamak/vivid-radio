@@ -118,7 +118,7 @@ export function spray() {
     const front = driven && (!e.who || !e.from);
     const radius = up || gold ? 3.5 : 2.2;
     const r = Math.hypot(e.x,e.y), nx = e.x / r, ny = e.y / r;
-    const count = gold ? 35 : up ? 47 : front ? 37 : e.kind === "land" ? 27 : 16;
+    const count = .4 * (gold ? 35 : up ? 47 : front ? 37 : e.kind === "land" ? 27 : 16);
     for (let i = 0; i < count; i++) {
       const side = dice.in(-1,1), out = dice.in(0,1), high = dice.in(.33,1);
       const shift = radius * side, impulse = out * (gold ? 19 : 29);
@@ -136,15 +136,16 @@ export function spray() {
     tick(s) {
       for (const e of s.events) burst(s,e);
       for (let i = 0; i < s.players.length; i++) {
-        const f = s.players[i], nx = Math.sin(f.a), ny = Math.cos(f.a);
-        if (f.wet && f.hand && s.tick % 3 === i % 3) {
+        // A rival draws fewer behind him than White, so that six of them do not fill the sea.
+        const f = s.players[i], nx = Math.sin(f.a), ny = Math.cos(f.a), due = i ? s.tick % 8 === i : s.tick % 3 === 0;
+        if (f.wet && f.hand && due) {
           for (const side of [-1,1]) {
             const d = side * (1.29 + 3.24 * f.pressure + dice.in(-.7,.7));
             const run = f.coast * .66 + d * 1.6;
             bead(s.tick,i,f.x + ny*d - nx,f.y - nx*d - ny,dice.in(-1,1),
               ny * run - nx * 6,-nx * run - ny * 6,dice.in(-4,4),dice.in(.06,.23),.37);
           }
-        } else if (!f.wet && s.tick % 3 === i % 3 && s.tick - f.since < 180) {
+        } else if (!f.wet && due && s.tick - f.since < 180) {
           const d = dice.in(-1,1), v = Math.hypot(f.vx,f.vy);
           bead(s.tick,i,f.x + (d*f.vy - f.vx*3.2)/v,f.y - (d*f.vx + f.vy*3.2)/v,
             dice.in(-.6,.6), f.vx * .21 + dice.in(-3,3),f.vy * .21 + dice.in(-3,3),

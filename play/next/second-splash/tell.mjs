@@ -13,7 +13,7 @@ export function teller(view, calm) {
   const say = find("#say"), layer = find("#show"), praise = find("#praise"), white = find("#white");
   const [ring, burst, went, miss] = ["#ring", "#burst", "#went", "#miss"].map(q => layer.querySelector(q));
   const ghost = layer.querySelector("#ghost");
-  ghost.innerHTML = badge({ fin: "#c9f6ff" });
+  ghost.innerHTML = '<ellipse rx="34" ry="30" fill="url(#halo)"/>' + badge({ fin: "#c9f6ff" });
   let words = "", said = null, place = null;
   // at: where on the glass it belongs. Without one it has its usual place.
   const write = (text, tone = "", at = null) => {
@@ -21,8 +21,8 @@ export function teller(view, calm) {
     tone += at ? " here" : view.named ? " low" : "";
     if (at && text) {
       const w = layer.clientWidth, half = Math.min(w / 2, 24 + text.length * w * .024);
-      say.style.left = clamp(at.x, half, w - half) + "px"; say.style.top = Math.max(at.y, 74) + "px";
-    } else if (text) say.style.left = say.style.top = "";
+      say.style.transform = `translate(${clamp(at.x, half, w - half)}px,${Math.max(at.y, 74)}px)`;
+    } else if (text) say.style.transform = "";
     const now = text + "|" + tone;
     if (now === words) return;
     words = now;
@@ -71,20 +71,16 @@ export function teller(view, calm) {
     if (place && !clear(place, wide, tall, all)) place = null;
     praise.hidden = !place;
     if (!place) return;
-    praise.style.left = place.x + "px"; praise.style.top = place.y + "px";
+    praise.style.transform = `translate(${place.x}px,${place.y}px)`;
     praise.style.opacity = clamp((PRAISE - age) * 6, 0, 1);
   }
 
   function draw({ s, waiting, verdict, word, pass, mark: at, newcomer, finger, land }) {
-    white.classList.remove("first");
     if (!s.tick && newcomer) return goal(s, waiting);
     const age = verdict ? (s.tick - verdict.tick) * STEP : 9, wrong = verdict?.kind === "wrong";
     off(ring, burst, went, miss, ghost);
     if (wrong || age >= PRAISE || s.over) { praise.hidden = true; said = null; }
-    else {
-      if (verdict.first) white.classList.add("first");
-      cheer(s, verdict, age, finger, land);
-    }
+    else cheer(s, verdict, age, finger, land);
     // Over the finger, and never under the thumb.
     const command = word && (() => {
       // Without a finger the hand shows it at the fish, and the words keep off.
@@ -108,5 +104,5 @@ export function teller(view, calm) {
     circle(ring, gold, 43, drawn);
     write(WRONG[verdict.why], "wrong");
   }
-  return { draw, clear() { praise.hidden = true; said = null; white.classList.remove("first"); off(ring, burst, went, miss, ghost); write(""); } };
+  return { draw, clear() { praise.hidden = true; said = null; off(ring, burst, went, miss, ghost); write(""); } };
 }

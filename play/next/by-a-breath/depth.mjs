@@ -1,28 +1,26 @@
-// A sounding line hangs down from a little sunrise. Two drops climb it
-// in the same units, including while the camera turns or a distant rival
-// has to be brought back into view. The larger silver drop is the hand.
+// Who is ahead, and by how much: the two drops stand as far apart as the rings are, close enough to
+// see what one pass is worth. The short line beside them is the whole way to daylight, with the leader on it.
 import { clamp } from "../../kit/run.mjs";
 import { program } from "./gl.mjs";
 
+const HALF = 62, NEAR = 44; // Points: half the height of it all, and one metre between the two.
 export function marks(f, s) {
-  const unit = f.unit / 400, x = f.w - 37 * unit;
-  const top = f.tall * .16, bottom = f.tall * .816, step = (bottom - top) / s.height;
-  const left = i => s.over
-    ? s.winner < 0 || s.winner === i ? 0 : s.finish.margin
-    : s.height - s.rings[i].h;
-  const y = i => top + step * clamp(left(i), 0, s.height);
-  return { x, top, bottom, unit, silver: y(0), red: y(1), step };
+  const unit = f.unit / 400, x = f.w - 50 * unit, mid = f.tall * .7, [a, b] = s.rings;
+  const gap = s.over ? s.finish.margin * [1, -1][s.winner] || 0 : a.h - b.h;
+  const apart = Math.tanh(gap * NEAR / (2 * HALF)) * HALF * unit; // More than three metres look like three.
+  const left = s.over ? 0 : clamp(1 - Math.max(a.h, b.h) / s.height, 0, 1);
+  return { x, mid, unit, half: HALF * unit, silver: mid - apart, red: mid + apart, gap, left };
 }
 
 const vertex = `#version 300 es
 precision highp float;
-uniform vec4 area;  // centre x, top and bottom in pixels, pixels per point
-uniform vec4 glass; // width, height, life of the marker, metres per point
+uniform vec4 area;  // centre x, middle and half the height in pixels, pixels per point
+uniform vec4 glass; // width, height, life of the marker, the way that is left, from 1 to 0
 out vec2 p;
 void main() {
   vec2 uv=vec2(gl_VertexID%2,gl_VertexID/2);
-  vec2 q=vec2(area.x,mix(area.y,area.z,uv.y))+area.w*(uv-.5)*vec2(43.,54.);
-  p=(q-area.xy)/area.w;
+  p=mix(vec2(-24.,-86.),vec2(48.,84.),uv);
+  vec2 q=area.xy+area.w*p;
   gl_Position=vec4((q/glass.xy-.5)*vec2(2.,-2.),0.,1.);
 }`;
 
@@ -32,7 +30,7 @@ in vec2 p;
 out vec4 outColor;
 uniform vec4 area;
 uniform vec4 glass;
-uniform vec4 drops; // silver height, red height, time, first touch
+uniform vec4 drops; // silver and red, in points under the middle, time, first touch
 const vec3 shadow=vec3(.018,.123,.18);
 const vec3 ivory=vec3(.91,1.,1.);
 const vec3 coral=vec3(1.,.16,.054);
@@ -65,58 +63,43 @@ void bead(vec2 q, float size, vec3 dye, float turn, float lead) {
 void main(){
   aa=.61/area.w;
   result=vec4(0.);
-  float h=(area.z-area.y)/area.w;
-  float x=abs(p.x), y=p.y;
-  float above=clamp(drops.y-drops.x,-1.,1.);
-  if(x<3.8&&y>=0.&&y<h+1.1){
-    float mark=abs(fract(y*glass.w*.1+.5)-.5)*10./glass.w;
-    float line=ink(x-.48);
-    float dot=ink(length(vec2(p.x,mark))-1.68);
-    float a=clamp(y*.11,.0,1.);
-    paint(shadow,ink(x-1.3)*.31*a);
-    paint(ivory,max(.41*line,.82*dot)*a);
-  }
-  if(y<10.) {
-    vec2 q=p+vec2(0.,3.);
-    float sun=max(length(q)-6.9,q.y);
-    float water=abs(p.y-.36*sin(p.x*.43+drops.z));
-    float horizon=min(max(water-.76,x-10.7),max(abs(p.y-3.)-.47,x-6.3));
-    paint(shadow,ink(min(sun,horizon)-1.15)*.58);
-    paint(warm,ink(sun));
-    paint(ivory,ink(horizon));
-  }
-  if(y>h-4.) {
-    paint(shadow,ink(length(p-vec2(0.,h))-3.)*.59);
-    paint(ivory,ink(abs(length(p-vec2(0.,h))-1.8)-.56)*.69);
-  }
+  float h=area.z/area.w, above=clamp(drops.y-drops.x,-1.,1.);
+  // The way: a short line up to the sun, with the leader on it.
+  vec2 q=p-vec2(35.,0.);
+  float line=max(abs(q.x)-.8,abs(q.y)-h);
+  paint(shadow,.5*ink(line-1.2));
+  paint(ivory,.6*ink(line));
+  float sun=max(length(q+vec2(0.,h+3.))-6.9,q.y+h+3.);
+  float horizon=max(abs(q.y+h+2.)-.76,abs(q.x)-10.);
+  paint(shadow,.58*ink(min(sun,horizon)-1.15));
+  paint(warm,ink(sun));
+  paint(ivory,ink(horizon));
+  float at=length(q-vec2(0.,h*(2.*glass.w-1.)));
+  paint(shadow,.8*ink(at-4.6));
+  paint(above>0.?silver:coral,ink(at-3.4));
+  // The two, and what lies between them.
+  float top=min(drops.x,drops.y), bottom=max(drops.x,drops.y);
+  float between=max(abs(p.x)-1.7,max(top-p.y,p.y-bottom));
+  paint(shadow,.7*ink(between-1.4));
+  paint(above>0.?silver:coral,ink(between));
   for(int i=0;i<2;i++){
     bool own=i==0;
-    vec3 c=own?silver:coral;
-    float dist=y-(own?drops.x:drops.y);
-    float lead=own?max(0.,above):max(0.,-above);
-    float side=own?-1.:1.;
-    vec2 q=vec2(p.x-side*6.7,dist);
-    if (dist>0.&&dist<45.&&y<h) {
-      float t=dist/45.;
-      float d=abs(q.x+side*(t*3.7+.67*sin(t*6.3+drops.z)));
-      paint(c,ink(d-1.3*(1.-t))*(1.-t)*.78);
-    }
-    bead(q,own?6.4+drops.w*1.36:5.34,c,drops.z+side,lead);
+    bead(vec2(p.x,p.y-(own?drops.x:drops.y)),own?7.6+drops.w*1.4:7.6,own?silver:coral,drops.z+(own?-1.:1.),own?max(0.,above):max(0.,-above));
   }
   outColor=result*glass.z;
 }`;
 
 export function sounding(gl) {
-  const shader = program(gl, vertex, fragment, "depth 1");
+  const shader = program(gl, vertex, fragment, "depth 2");
   return (f, s) => {
     const visible = clamp(1 - (f.end - .17) * 3.68, 0, 1);
     if (!visible || f.practice) return;
-    const { x, top, bottom, unit, silver, red, step } = marks(f, s);
+    const { x, mid, half, unit, silver, red, left } = marks(f, s);
     const tap = Math.max(0, 1 - f.touchAge * 3.68);
     shader.use();
-    shader.four("area", x, top, bottom, unit);
-    shader.four("glass", f.w, f.tall, visible, unit / step);
-    shader.four("drops", (silver - top) / unit, (red - top) / unit, f.time * 4.1, tap);
+    shader.four("area", x, mid, half, unit);
+    shader.four("glass", f.w, f.tall, visible, left);
+    shader.four("drops", (silver - mid) / unit, (red - mid) / unit, f.time * 4.1, tap);
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

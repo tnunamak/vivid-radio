@@ -19,6 +19,12 @@ export function sinceCatch(s, h) {
 // The light reaches the winning shore before passing to the next hand.
 export const shoreLight = s => s.point >= 0 || (s.phase === "fall" && s.moves.length) ? s.path.side : s.turn;
 
+// Whoever pulled last without bringing the star over, once it has come down: their side, and how far the middle still was. Else null.
+export function short(s) {
+  const by = s.moves.at(-1)?.side; if (s.phase !== "point" && s.phase !== "over" || s.point < 0 || by == null || by === s.point) return null;
+  return { side: by, x: s.path.x[END], far: 200 - s.path.x[END] };
+}
+
 // Keep the last hand in view until the star reaches the old catch
 // that changed the result. A sleeping hand never gets the credit.
 export function replay(s) {

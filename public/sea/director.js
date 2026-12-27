@@ -557,7 +557,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       // The dive comes out somewhere else. Nobody sees us go: everything is set up there afresh, as at the start of a song.
       landing = !!water.leap && water.leap.count !== leaps
       if (landing) { leaps = water.leap.count; P.set(water.leap.x, water.leap.y, water.leap.z); lead.velocity.set(0, 0, 0); surge.set(0, 0, 0); wayTurn.set(0, 0, 0); idea = null; visit = null; act = null; next = null; mode = "far"; modeAge = wide = stay = understood = 0; sinceWonder = 12; opened = 0; passed = false
-        meet.k = meetGoal = meetSpeed = 0; meetAge = 30; been.length = 0; seenAt.clear(); past.length = 0; shove.p.set(0, 0, 0); shove.v.set(0, 0, 0); guard.p.set(0, 0, 0); guard.v.set(0, 0, 0); camera.position.copy(P) }
+        meet.k = meetGoal = meetSpeed = 0; meetAge = 30; been.length = 0; seenAt.clear(); past.length = 0; shove.p.set(0, 0, 0); shove.v.set(0, 0, 0); guard.p.set(0, 0, 0); guard.v.set(0, 0, 0); hidden = 0; camera.position.copy(P) }
       fresh0 = !idea
       ear.step(m, dt, catching)
       const pilot = frame.pilot, swims = !!pilot?.swum, st = swims ? null : frame.steer, touch = swims ? 1 : st ? Math.max(Math.abs(st.x || 0), Math.abs(st.y || 0), Math.abs(st.zoom || 0)) : 0

@@ -1,42 +1,27 @@
 import * as T from "/vendor/three-160.module.js";
 import { coats, night } from "./coats.mjs";
 import { R, water } from "./water.mjs";
-import { both, meals, shoal, migration, WIN } from "./shoal.mjs";
+import { FACES } from "./minnow.mjs";
+import { both, shoal, migration, WIN } from "./shoal.mjs";
 
 const COUNT = 88;
-// How far a stream has come when the first of it stand, and how dark a shadow is.
-const HERE = .82, SHADOW = .1;
+// How far a stream has come when the first of it stand, how dark a shadow is,
+// and how dark gold is that stands there but may not be eaten yet.
+const HERE = .82, SHADOW = .1, ALMOST = .55;
 // The first of the leagues that are swum today, see RACES in rules.mjs.
 const NOW = 14;
 
 // The dorsal fin, dark back and bright flank turn with each fish.
 // The travelling school uses the same little bodies as the feeding one.
-function minnows(dye, dye2) {
+function minnows(dye, dye2, count) {
   const geometry = new T.BufferGeometry(), vertices = [], colors = [];
-  function facet(tone, ...corners) {
+  for (const [tone, ...corners] of FACES) {
     const c = new T.Color(tone);
     for (const point of corners) {
       vertices.push(...point);
       colors.push(c.r, c.g, c.b);
     }
   }
-  const nose = [1, 0, 0], spine = [.27, .41, 0], root = [-.27, .30, 0];
-  const chin = [.50, -.27, 0], belly = [-.1, -.34, 0], fin = [-.64, 0, 0];
-  const gill = [.32, .033, .18], side = [-.22, 0, .14];
-  facet(0xe37805, spine, [-.19, .62, -.1], root);
-  facet(0xad4205, nose, [.24, .5, -.02], root);
-  facet(0xffdb25, nose, spine, gill);
-  facet(0xffbd09, gill, spine, root);
-  facet(0xff9e01, gill, root, side);
-  facet(0xf17703, side, root, fin);
-  facet(0xffe860, nose, gill, chin);
-  facet(0xfff8ab, chin, gill, side);
-  facet(0xffcd1c, side, belly, chin);
-  facet(0xfff38e, side, belly, fin);
-  facet(0xff8a04, gill, [-.44, -.27, .21], side);
-  facet(0xf67f04, fin, [-1.28, .61, .06], [-1.01, -.04, .08]);
-  facet(0xffc918, fin, [-1.01, -.04, .08], [-1.25, -.54, .06]);
-  facet(0x1d111b, [.79, .11, .17], [.44, .21, .19], [.54, -.095, .19]);
   geometry.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   geometry.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   // A fish can see another nose about to reach the gold first.
@@ -60,7 +45,7 @@ function minnows(dye, dye2) {
         #include <colorspace_fragment>
       }`,
   });
-  const mesh = new T.InstancedMesh(geometry, material, COUNT);
+  const mesh = new T.InstancedMesh(geometry, material, count);
   mesh.frustumCulled = false;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   return mesh;
@@ -68,10 +53,10 @@ function minnows(dye, dye2) {
 
 // Submerged shafts of light follow individual fry. A dark outer penumbra
 // keeps their warm sides visible even when they swim across the sun.
-function glints(dye, dye2) {
+function glints(dye, dye2, count) {
   const geometry = new T.BufferGeometry();
-  const position = new T.BufferAttribute(new Float32Array(COUNT * 3), 3).setUsage(T.DynamicDrawUsage);
-  const shine = new T.BufferAttribute(new Float32Array(COUNT * 3), 3).setUsage(T.DynamicDrawUsage);
+  const position = new T.BufferAttribute(new Float32Array(count * 3), 3).setUsage(T.DynamicDrawUsage);
+  const shine = new T.BufferAttribute(new Float32Array(count * 3), 3).setUsage(T.DynamicDrawUsage);
   geometry.setAttribute("position", position);
   geometry.setAttribute("shine", shine);
   const height = { value: 1 };
@@ -114,10 +99,16 @@ function glints(dye, dye2) {
   return { points, position, shine, height };
 }
 
-export function fry() {
+// Gold fish with the light of each. The same drawing for a school and a catch.
+export function shine(count) {
   const dye = { value: coats[1] }, dye2 = { value: coats[1] };
-  const group = new T.Group(), fish = minnows(dye, dye2), light = glints(dye, dye2);
+  const group = new T.Group(), fish = minnows(dye, dye2, count), light = glints(dye, dye2, count);
   group.add(fish, light.points);
+  return { group, fish, light, dye, dye2 };
+}
+
+export function fry() {
+  const { group, fish, light, dye, dye2 } = shine(COUNT);
   // Gold that is only on its way is dim, most of all where it was just eaten.
   // The light on the water where it will rest is what to look at.
   const mix = (a, b, t) => a + (b - a) * t;
@@ -137,21 +128,22 @@ export function fry() {
     light.position.setXYZ(j, pivot.position.x, pivot.position.y, z - .59);
     light.shine.setXYZ(j, glow, spark, alert);
   }
-  return { group, draw(s, time, hit, height, leader, after = 0, claims = []) {
+  return { group, draw(s, time, hit, height, leader, claims = []) {
     fish.count = 0;
-    // The next school can already be swimming when the last bite counts.
-    const finish = s.over && s.events.find(e => e.kind === "scatter");
-    const target = finish || shoal(s), equal = both(s);
+    // The last bite of a race is in a mouth, and there is nothing left to eat.
+    group.visible = !s.over;
+    if (s.over) return;
+    const target = shoal(s), equal = both(s);
     const journeys = [], claimed = n => equal ? claims.find(c => c.n === n)?.who : leader;
     dye.value = coats[claimed(target.n) || 1];
     let cut = false;
-    for (let i = 0; i < (s.over ? 1 : 2); i++) {
+    for (let i = 0; i < 2; i++) {
       const g = i ? shoal(s, 1) : target;
       // There is one brightness for what can be eaten now. A school on its way
       // is only the stream that swims there, and stands there when that is in.
       // The one after the next, in a race for one school, is a shadow.
       const main = equal || !i, who = main && claimed(g.n);
-      const journey = main && !finish && migration(s, g);
+      const journey = main && migration(s, g);
       if (journey) journeys.push({ ...journey, front: g.front, back: !both(s) && s.gather.front });
       if (i) dye2.value = coats[who || 1];
       const warning = who && hit?.n !== g.n, last = warning && s.score[who] === WIN - 1;
@@ -159,7 +151,7 @@ export function fry() {
       const come = journey ? Math.max(0, journey.part - HERE) / (1 - HERE) : 1;
       // Only older tapes light the next one up when this one is lost.
       const invite = !main && cut && !(s.league >= NOW);
-      const r = Math.hypot(g.x, g.y), n = !main ? 3 : !come ? 0 : s.over ? 16 : 5;
+      const r = Math.hypot(g.x, g.y), n = !main ? 3 : !come ? 0 : 5;
       const pass = hit?.n === g.n;
       // At match point the current school is the last possible
       // chance to intercept. Do not invite a cut to the next one.
@@ -170,28 +162,15 @@ export function fry() {
         const t = time * 1.74 + g.n + .19 * rank[j % 5] + .07 * j;
         const phase = 2.4 * j + time * 2.16;
         const u = Math.sin(t), v = Math.cos(t);
-        const burst = Math.min(1, after * 2.3);
-        const arc = (5.82 * rank[j % 5] + 1.17 * u + .41 * Math.sin(phase)
-          + 12 * burst * Math.sin(phase)) * scale;
-        const d = ((j < 3 ? 1.67 : -1.94) + .57 * Math.cos(phase) + .38 * v
-          + 9.8 * burst * Math.cos(phase) - 3.8 * burst) * scale;
+        const arc = (5.82 * rank[j % 5] + 1.17 * u + .41 * Math.sin(phase)) * scale;
+        const d = ((j < 3 ? 1.67 : -1.94) + .57 * Math.cos(phase) + .38 * v) * scale;
         const yaw = Math.atan2(.23 * u, v) + .108 * Math.cos(14 * time + j);
         const size = (2.31 + .19 * Math.sin(j * 3.7) + .09 * v) * scale;
         const spark = Math.pow(.5 + .5 * Math.cos(j * 1.1 + time * 6), 7);
         const alert = main && warning && (j === 1 || j === 4) ? 1 + i : 0;
-        const glow = !main ? (invite ? .95 + .23 * spark : SHADOW) : 1.08 + .37 * spark;
+        const glow = !main ? (invite ? .95 + .23 * spark : SHADOW) : (1.08 + .37 * spark) * (journey && journey.part < 1 ? ALMOST : 1);
         add(g.a + arc / R, r + d, .71 * Math.sin(j * 3.7), yaw, size, glow,
-          !main && !invite ? 0 : spark * (pass ? 1 : .68), alert);
-      }
-    }
-    // A mouthful curls round the carrier's fins before the score settles.
-    for (const meal of meals(s)) {
-      const f = s.players[meal.who], age = s.tick - meal.tick;
-      for (let j = 0; j < 3; j++) {
-        const a = age * .089 + j * .84, radius = 5.7 - .022 * age + j * .52;
-        const x = f.x + radius * Math.sin(a), y = f.y + radius * Math.cos(a);
-        const bearing = Math.atan2(x, y);
-        add(bearing, Math.hypot(x, y), 1.3, a - bearing, 1.52 + .21 * j, 1.65, .96);
+          !main && !invite || journey?.part < 1 ? 0 : spark * (pass ? 1 : .68), alert);
       }
     }
     // With two schools to eat, the gold that is only on its way must not

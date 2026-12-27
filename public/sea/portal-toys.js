@@ -62,7 +62,8 @@ void main(){
 }`
 export const softGLSL = /* glsl */`
 float hh(vec3 p){uvec3 q=uvec3(ivec3(floor(p)))*uvec3(1597334673U,3812015801U,2798796415U); uint n=(q.x^q.y^q.z)*1597334673U; return float(n^(n>>16))*2.3283064e-10;}
-float vn(vec3 p){vec3 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}
+// The eight corners are worked out together: asked for one by one, a phone's compiler copied the corner two hundred times into one program.
+float vn(vec3 p){vec3 i=floor(p),f=p-i; f=f*f*(3.-2.*f); highp uvec3 K=uvec3(1597334673U,3812015801U,2798796415U),a=uvec3(ivec3(i))*K,b=a+K; highp uvec4 n=uvec4(a.x,b.x,a.x,b.x)^uvec4(a.yy,b.yy),l=(n^a.z)*K.x,m=(n^b.z)*K.x; vec4 h=mix(vec4(l^(l>>16)),vec4(m^(m>>16)),f.z)*2.3283064e-10; vec2 g=mix(h.xz,h.yw,f.x); return mix(g.x,g.y,f.y);}
 // how much of a wide sun is hidden from p by a ball, and how much of the sky
 float dim(vec3 p,vec3 rd,vec4 s){vec3 o=p-s.xyz; float b=dot(o,rd),h=b*b-dot(o,o)+s.w*s.w,d=sqrt(max(s.w*s.w-h,0.))-s.w,t=-b; return t<0.?1.:smoothstep(-.35,1.,d/max(t,.01)*2.2+.35);}
 float shut(vec3 p,vec3 n,vec4 s){vec3 r=s.xyz-p; float l=length(r); return clamp(.5+.5*dot(n,r)/l,0.,1.)*min(s.w*s.w/(l*l),1.);}
@@ -118,7 +119,7 @@ void main(){
   if(uWhite>.5){ // white on white
     float pick_=fract(vLook.y*7.13); vec3 hue=pick_<.38?vec3(1.7,.50,.36):pick_<.70?vec3(1.7,1.0,.30):pick_<.86?vec3(1.6,.42,.80):vec3(.30,1.35,1.05); float way=.62+.35*uRoomPulse+.5*burst_,inlay=0.,edge_=0.,wall_=0.,u=1.;
     if(k>6.5){ vec2 p=L.xy,hh2=vSize.xy; wall_=1.; u=hand_(hh2); int kind=int(k-6.5); float dh=holeAt(p/hh2,kind,hh2),hand=fract(vLook.y*3.7),near_=smoothstep(230.*u,90.*u,D),e=max(.05*u,px*1.2); vec2 b=(hh2-abs(p))/u;
-      if(m.z>.6&&near_>.0){ float h0=plaster(p,hh2,dh,hand,u),hx=plaster(p+vec2(e,0.),hh2,holeAt((p+vec2(e,0.))/hh2,kind,hh2),hand,u),hy=plaster(p+vec2(0.,e),hh2,holeAt((p+vec2(0.,e))/hh2,kind,hh2),hand,u);
+      if(m.z>.6&&near_>.0){ vec3 at=vec3(0.); for(int i=0;i<3;i++){vec2 o=p+e*vec2(i==1,i==2); at[i]=plaster(o,hh2,holeAt(o/hh2,kind,hh2),hand,u);} float h0=at.x,hx=at.y,hy=at.z;
         vec3 Yv=normalize(cross(N,vX))*sign(vM.z); N=normalize(N-near_*(vX*(hx-h0)+Yv*(hy-h0))/e*.8); ao*=mix(1.,hand<.36?clamp(1.+h0/u*.80,.55,1.):clamp(.84+.45*h0/u,.6,1.),near_);
         if(hand<.36){vec2 n=max(floor(hh2/(1.7*u)+.5),1.),s2=hh2/n,id=floor((p+hh2)/(2.*s2)),q=(s2-abs(mod(p+hh2,2.*s2)-s2))/u; float r=hh(vec3(id,floor(vLook.y*511.))); glow+=hue*smoothstep(.84,1.,min(q.x,q.y))*step(r,.035)*step(3.6,dh/u)*way*.7*near_;} // a few of them are lit from behind
       }
@@ -126,7 +127,7 @@ void main(){
       inlay=max(smoothstep(.93,1.,vForm.x)*.55,smoothstep(.075*u+px,.035*u,abs(dh-.62*u))*step(.6,m.z)); c=mix(c,c*hue/1.55,.16*exp(-max(dh,0.)/(.9*u))*(.7+.6*burst_)); } // a thin bright line round the way through
     // The plaster itself: worked by hand, never quite even.
     if(white>.5&&D<70.){vec3 q=vP*1.7; float a0=vn(q)+.4*vn(vP*7.); vec3 bump=vec3(vn(q+vec3(.35,0.,0.))+.4*vn(vP*7.+vec3(.6,0.,0.)),vn(q+vec3(0.,.35,0.))+.4*vn(vP*7.+vec3(0.,.6,0.)),vn(q+vec3(0.,0.,.35))+.4*vn(vP*7.+vec3(0.,0.,.6)))-a0; N=normalize(N-bump*.16*smoothstep(70.,15.,D));}
-    float facing=dot(N,sunDir()),thin_=0.; vec3 s_=vec3(0.); float nl=smoothstep(-.06-.5*plump,.85,facing); if(nl>0.)s_=whiteSun(vP,normalize(vN)*(gl_FrontFacing?1.:-1.))*sun; else if(wall_>.5)thin_=whiteSun(vP-normalize(vN)*vSize.z*2.2,-N).g;
+    float facing=dot(N,sunDir()),thin_=0.; vec3 s_=vec3(0.); float nl=smoothstep(-.06-.5*plump,.85,facing); bool day=nl>0.; if(day||wall_>.5){vec3 n_=normalize(vN),in_=whiteSun(day?vP:vP-n_*vSize.z*2.2,day?n_*(gl_FrontFacing?1.:-1.):-N); if(day)s_=in_*sun; else thin_=in_.g;}
     vec3 body=mix(c*c*.35+c*.65,c,nl),shade_=whiteShade(vP,N,In); float hold=mix(1.,open*ao,.82); shade_*=mix(shade_*1.15,vec3(1.),clamp(hold*1.2,0.,1.))*hold;
     lit=glow+body*(vec3(1.66,1.57,1.38)*nl*s_+shade_)+c*vec3(.60,.20,.12)*4.*s_.g*(1.-s_.g)*nl*.14+c*vec3(1.25,.62,.36)*thin_*(.015+.50*edge_*edge_)*(.8+.6*burst_); lit=mix(lit,hue*way*1.25,inlay*.88); } // sun on the far side shines through where the plaster is thin
   vec3 R=reflect(rd,N);

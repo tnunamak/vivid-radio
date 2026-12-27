@@ -8,7 +8,8 @@ import {roomGLSL} from "./portal-room.js"
 
 const NOISE = /* glsl */`
 float hh(vec3 p){uvec3 q=uvec3(ivec3(floor(p)))*uvec3(1597334673U,3812015801U,2798796415U); uint n=(q.x^q.y^q.z)*1597334673U; return float(n^(n>>16))*2.3283064e-10;}
-float vn(vec3 p){vec3 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}
+// The eight corners are worked out together: asked for one by one, a phone's compiler copied the corner two hundred times into one program.
+float vn(vec3 p){vec3 i=floor(p),f=p-i; f=f*f*(3.-2.*f); highp uvec3 K=uvec3(1597334673U,3812015801U,2798796415U),a=uvec3(ivec3(i))*K,b=a+K; highp uvec4 n=uvec4(a.x,b.x,a.x,b.x)^uvec4(a.yy,b.yy),l=(n^a.z)*K.x,m=(n^b.z)*K.x; vec4 h=mix(vec4(l^(l>>16)),vec4(m^(m>>16)),f.z)*2.3283064e-10; vec2 g=mix(h.xz,h.yw,f.x); return mix(g.x,g.y,f.y);}
 float fb(vec3 p){return vn(p)*.55+vn(p*2.13+3.1)*.29+vn(p*4.37+7.7)*.16;}
 `
 // How far the growth has come at this height: from the foot up both sides.
@@ -17,7 +18,7 @@ const LIGHT = /* glsl */`
 varying vec3 vP,vN,vQ; varying vec4 vS; uniform float uCross;
 vec3 framed(vec3 albedo,vec3 N,float thin,float ao){
   vec3 d=vP-cameraPosition; float D=length(d); vec3 rd=d/D,V=-rd; vec2 r=vQ.xy; float R=length(r),k=smoothstep(1.3,-1.3,vQ.z);
-  uSide=0; vec3 a=seaLight(albedo,N,V,vP,thin,ao); uSide=1; vec3 b=seaLight(albedo,N,V,vP,thin,ao); vec3 c=mix(a,b,k);
+  vec3 c=vec3(0.); for(int i=0;i<2;i++){ uSide=i; vec3 one=seaLight(albedo,N,V,vP,thin,ao); c=i==0?one:mix(c,one,k); }
   // the room's own light falls out through the opening and catches the inner side of the frame
   vec3 toMid=normalize(uGate*vec3(-r/max(R,.01)*.8,-.35)); float near=exp(-max(R-uGateR,0.)*.42),spill=max(dot(N,toMid)*.75+.25,0.)*near*uGateOpen;
   c+=albedo*mix(vec3(1.25,1.32,1.6),vec3(1.5,.42,.10),uDark)*spill*mix(1.,ao,.6)*(KIND==2?1.7:1.)*(1.-.75*k)+albedo*sqrt(albedo)*thin*mix(vec3(1.3),vec3(1.,.3,.08),uDark)*near*.4;

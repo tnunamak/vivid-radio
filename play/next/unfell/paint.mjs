@@ -44,7 +44,7 @@ export function painter(gl) {
     gl.viewport(0, 0, w, h);
     water(s, across, skyAndGlass.texture, field.texture, key);
     drops(s, across, skyAndGlass.texture, level);
-    hands(s, across, only);
+    hands(s, across);
     lights.shore(s, across, quiet, only);
     return true;
   };

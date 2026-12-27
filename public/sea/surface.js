@@ -489,12 +489,12 @@ vec2 cells(vec3 p){
 }
 float vein(float x,float g,float w,float px){float d=abs(fract(x)-.5)/max(g,1e-4),W=max(w,.85*px); return (1.-smoothstep(W*.45,W*1.5,d))*min(1.,1.3*w/W)*smoothstep(3.5,9.,1./max(g*px,1e-5))*smoothstep(2.,5.,g);}
 vec2 skin(vec3 p,vec3 n,float px){ // x how much of the light it keeps, y its own light
-  float shell=uKind==2?floor(goldL(p)):0.,rim=max(rimAt,0.),h=.003; vec3 a=normalize(cross(n,vec3(.31,.83,.46))),b=cross(n,a),c=places(p,shell),da=places(p+a*h,shell)-c,db=places(p+b*h,shell)-c;
+  float shell=uKind==2?floor(goldL(p)):0.,rim=max(rimAt,0.),h=.003; vec3 a=normalize(cross(n,vec3(.31,.83,.46))),b=cross(n,a),c,da,db; for(int k=0;k<3;k++){vec3 x=places(k==0?p:p+(k==1?a:b)*h,shell); if(k==0)c=x; else if(k==1)da=x-c; else db=x-c;}
   da-=floor(da+.5); db-=floor(db+.5); vec3 g=sqrt(da*da+db*db)/h; vec4 z=n4(p*2.3+uFarSeed),y=n4(p*7.+uFarSeed);
   // Few strong veins, swelling and dying away along their run; between them a net of cells, and in that a finer one near the eye.
   float run=smoothstep(.22,.72,z.r),swell=.35+1.3*smoothstep(.2,.8,y.r),near=exp(-rim*20.),lip=exp(-rim*75.),dist=length(p);
   float one=vein(c.x,g.x,.0085*swell,px)*(.15+.85*smoothstep(.30,.60,z.g)),two=vein(c.y,g.y,.0030,px)*smoothstep(.45,.75,z.b);
-  vec3 w=p+.16*(y.xyz-.5)+.10*(z.xyz-.5); w=TURN*w*vec3(1.,.55,.8); float s1=uKind==1?3.6:uKind==3?7.:5.2; vec2 k1=cells(w*s1),k2=dist<5.?cells(w*s1*2.9+7.):vec2(1.,0.);
+  vec3 w=p+.16*(y.xyz-.5)+.10*(z.xyz-.5); w=TURN*w*vec3(1.,.55,.8); float s1=uKind==1?3.6:uKind==3?7.:5.2; vec2 k1,k2=vec2(1.,0.); for(int k=0;k<(dist<5.?2:1);k++){vec2 x=cells(k==0?w*s1:w*s1*2.9+7.); if(k==0)k1=x; else k2=x;}
   float W1=max(.0052,.9*px),W2=max(.0024,.8*px),n1=(1.-smoothstep(W1*.4,W1*1.6,k1.x/s1))*min(1.,.0062/W1),n2=(1.-smoothstep(W2*.4,W2*1.6,k2.x/s1/2.9))*min(1.,.0030/W2)*smoothstep(5.,2.6,dist);
   float net=n1*(.25+.75*smoothstep(.35,.65,y.b))+.45*n2*smoothstep(.4,.7,z.a),pane=(.72+.28*smoothstep(0.,.16,k1.x))*(.78+.44*k1.y);
   float silk=.5+.5*sin(c.y*6.2832); silk=mix(.5,silk,smoothstep(4.,12.,1./max(g.y*px,1e-5))*(uKind==1?.15:.32));
@@ -509,16 +509,24 @@ vec4 march(vec2 v){
   float was=t,was2=t,f1=-1.,f2=-1.;
   for(int i=0;i<STEPS;i++){
     vec3 p=rd*t; float f=shape(p);
-    if(f<=0.&&f1>f&&f1>=f2&&f1>-.02){ // the last two steps may straddle something thin: look for its middle
-      float a=was2,b=t; for(int k=0;k<7;k++){float m1=mix(a,b,.4),m2=mix(a,b,.6); if(shape(rd*m1)>shape(rd*m2))b=m2; else a=m1;}
-      float m=.5*(a+b),fm=shape(rd*m); if(fm>0.){was=was2;t=m;f=fm;}
+    // One place asks for the form here, and one below: a phone's compiler copies the whole form for each place that asks.
+    int k=f<=0.&&f1>f&&f1>=f2&&f1>-.02?0:f>0.?15:21; float a=was2,b=t,fa=0.;
+    for(;k<21;k++){ // 0..14 the last two steps may straddle something thin: look for its middle. 15..20 settle exactly on the surface, or a sheet shades itself in specks
+      if(k==15){a=was;b=t;} float m=k<14?mix(a,b,(k&1)==0?.4:.6):.5*(a+b),fm=shape(rd*m);
+      if(k<14){if((k&1)==0)fa=fm; else if(fa>fm)b=m; else a=mix(a,b,.4);}
+      else if(k==14){if(fm>0.){was=was2;t=m;f=fm;}else break;}
+      else if(fm>0.)b=m; else a=m;
     }
-    if(f>0.){ // settle exactly on the surface, or a sheet shades itself in specks
-      float out_=was,in_=t; for(int k=0;k<6;k++){float mid=.5*(out_+in_); if(shape(rd*mid)>0.)in_=mid; else out_=mid;}
-      t=in_; p=rd*t; f=shape(p); float deep=inner,rimHere=rimAt,hemHere=uKind==0?nightHem:0.,h=.005; vec3 n=f-vec3(shape(p+vec3(h,0.,0.)),shape(p+vec3(0.,h,0.)),shape(p+vec3(0.,0.,h))); n/=max(length(n),1e-6); if(dot(n,rd)>0.)n-=rd*dot(n,rd)*1.05;
-      vec3 q=p+n*.016; float g=clamp((f-shape(p+L*.022))/.022*1.1+.12,0.,1.),shade=0.,far=.035;
-      for(int k=0;k<6;k++){ shade+=body(q+L*far)*(.35+.25*float(k)); far*=1.75; }
-      float lit=g*exp(-shade*1.5),fill=(.18+.82*exp(-body(q+M*.05)*.9-body(q+M*.16)*1.1))*(.45+.55*clamp((f-shape(p+M*.03))/.03+.5,0.,1.));
+    if(f>0.){
+      t=b; p=rd*t; float deep=0.,rimHere=0.,hemHere=0.,h=.005,g=0.,shade=0.,far=.035,sky=0.,near=0.; vec3 n=vec3(0.),q=p; vec2 on=vec2(0.);
+      for(int k=0;k<(uKind==0?16:14);k++){
+        vec3 at=k==0?p:k<4?p+h*vec3(k==1,k==2,k==3):k==4?p+L*.022:k==5?p+M*.03:k<12?q+L*far:k<14?q+M*(k==12?.05:.16):rd*(t+.035*float(k-13)); float s=shape(at);
+        if(k==0){f=s;deep=inner;rimHere=rimAt;hemHere=uKind==0?nightHem:0.;}
+        else if(k<4){n[k-1]=f-s; if(k==3){n/=max(length(n),1e-6); if(dot(n,rd)>0.)n-=rd*dot(n,rd)*1.05; q=p+n*.016;}}
+        else if(k==4)g=clamp((f-s)/.022*1.1+.12,0.,1.); else if(k==5)near=clamp((f-s)/.03+.5,0.,1.);
+        else { float solid_=smoothstep(-.003,.012,s); if(k<12){shade+=solid_*(.35+.25*float(k-6));far*=1.75;} else if(k<14)sky+=solid_*(k==12?.9:1.1); else on[k-14]=s; }
+      }
+      float lit=g*exp(-shade*1.5),fill=(.18+.82*exp(-sky))*(.45+.55*near);
       rimAt=rimHere; vec2 k=skin(p,n,t*2./uSize); float through_=exp(-max(rimHere,0.)*16.); // light sinks into what is thin
       float glow=k.y+(uKind==3?deep*.95:uKind==2?deep*.10:0.),dim=exp(-(t-1.9)*(uKind==0?.55:uKind==3?.055:.38));
       if(uKind==3)return vec4(dim*lit*k.x,dim*(fill*(.45+.55*k.x)+.22*through_+.35*deep),exp(-(t-1.9)*.035)*glow,exp(-max(t-3.,0.)*.052)); // the height is far deeper than the others
@@ -527,8 +535,7 @@ vec4 march(vec2 v){
       if(uKind==0){
         float width=clamp(t*1.1/uSize,.0015,.009);
         if(hemHere<width){
-          float a=shape(rd*(t+.035)),b=shape(rd*(t+.070));
-          solid=mix(.5,1.,smoothstep(-.002,width,max(hemHere,max(a,b))));
+                    solid=mix(.5,1.,smoothstep(-.002,width,max(hemHere,max(on.x,on.y))));
           glow*=1.+.22*(1.-solid);
         }
       }

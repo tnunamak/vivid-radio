@@ -37,8 +37,6 @@ export const door = (there, swum) => `<svg viewBox="0 0 48 48" aria-hidden="true
   ? '<path d="M29 13 17 24l12 11"/>'
   : (swum ? '<circle cx="24" cy="18" r="8"/>' : '<path class="rising" d="M14.5 26a9.5 9.5 0 0 1 19 0z"/><path d="M24 7.5v4M9.5 13.5l3.2 2.9M38.5 13.5l-3.2 2.9"/>')
     + '<path d="M5 34q4.8-4.5 9.5 0t9.5 0 9.5 0 9.5 0"/>'}</svg><b>${there ? "Season" : "Today"}</b>`;
-// Whoever waits in the deep looks out of the sign.
-export const follow = () => '<svg viewBox="0 0 48 48" aria-hidden="true"><path class="neck" d="M24 26q-1 7-6 9t-5 9"/><path class="head" d="M24 5c6 0 9 6 8 12-1 5-5 9-8 10-3-1-7-5-8-10-1-6 2-12 8-12z"/><path class="eyes" d="m18.6 17 3 3.4M29.4 17l-3 3.4"/></svg><b>Follow</b>';
 // What there is to beat: a time, or before the first win the gold he got.
 const mark = best => best?.won ? ["Beat", best.time] : best?.score ? ["Your best", best.score + " of 5"] : null;
 export const banner = best => `<p class="tide">Today's water</p><p class="against">${mark(best) ? `${mark(best)[0]} <b>${mark(best)[1]}</b>` : "The same for everybody"}</p>`;

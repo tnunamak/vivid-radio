@@ -1,6 +1,7 @@
 // What the first race of By a Breath has to teach: bank towards the green opening in red's ring, go
 // through, and you are ahead. ../../kit/lesson.mjs shows it.
 import { clamp } from "../../kit/run.mjs";
+import { rolesOf } from "../../kit/roles.mjs";
 import { REACH, start, step } from "./rules.mjs";
 
 const IDLE = { bank: 0, pull: 0 }, TAU = Math.PI * 2;
@@ -30,9 +31,36 @@ export const you = s => ({ x: s.rings[0].x, y: s.rings[0].h, get shape() { retur
 export const rival = s => ({ x: s.rings[1].x, y: s.rings[1].h, get shape() { return hoop(s.rings[1]); } });
 
 // The opening in red's ring, which is what the move goes through. Red itself is the rival, here and in the race.
-export const gate = s => s.rings[1].h > s.rings[0].h ? { x: s.rings[1].x, y: s.rings[1].h, get shape() { return hoop(s.rings[1], .7); } } : null;
+// In the race it stays marked for as long as red is ahead. Whoever leads sees where red is about to come through.
+export const gate = (s, soon) => {
+  const [a, b] = s.rings, stays = !!s.sea; if (b.h > a.h) return { x: b.x, y: b.h, stays, get shape() { return hoop(b, .7); } };
+  return stays && comes(s, soon) ? { x: a.x, y: a.h, stays, colour: RED, get shape() { return hoop(a, .7); } } : null;
+};
+const RED = rolesOf("byabreath").who[1].colour, SOON = 1.32;
+// Whether red is about to dive through the player, by the forecast of ./sight.mjs.
+export const comes = (s, soon) => !s.over && s.rings[0].h > s.rings[1].h && soon?.pass?.who === 1 && soon.pass.clear > -.12 && soon.pass.time < SOON;
+// He gets through whichever way one swims. But who pulls down meanwhile is wide and slow, and soon through him again: that wins twice
+// as many races as doing nothing (race.test.mjs).
+export const ANSWER = "Pull down!";
+
+// What a pass was worth, by the race itself: how far the two moved against each other from half a second before it until half a
+// second after. feed it after every step.
+export function worth() {
+  const AROUND = 60, gaps = []; let open = [];
+  return s => {
+    gaps[s.tick] = s.rings[0].h - s.rings[1].h; for (const e of s.events) if (e.kind === "through") open.push({ who: e.who, at: s.tick });
+    const done = open.find(q => s.tick >= q.at + AROUND); if (!done || s.over) return null; open = open.filter(q => q !== done);
+    const won = (gaps[s.tick] - (gaps[Math.max(0, done.at - AROUND)] ?? gaps.find(g => g != null))) * (done.who ? -1 : 1); return won >= .1 ? { who: done.who, won, text: "+" + won.toFixed(1) + " m" } : null;
+  };
+}
 
 const hoop = (r, part = 1) => Array.from({ length: 33 }, (_, i) => { const q = i / 32 * TAU; const w = r.r * part; return { x: r.x + w * Math.cos(r.a) * Math.cos(q), y: r.h - w * Math.sin(r.a) * Math.cos(q), z: w * Math.sin(q) }; });
+
+// How Red gets ahead: from the start on, against somebody who only rises. it is the race of ./race.mjs.
+export const threat = {
+  step: it => it.tick(), happens: ({ s }) => s.events.some(e => e.kind === "through" && e.who), lead: 200, after: 120,
+  say: ({ s }) => s.rings[1].h > s.rings[0].h && s.passes > 1 ? "Now Red leads!" : "Red dives through you!", goes: ({ s }) => rival(s),
+};
 
 // Two seconds after the finger lifted, a ring that was steered at red is nearly there. One that was not never
 // comes, and says so at once, before the hand is back.

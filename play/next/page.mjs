@@ -35,8 +35,8 @@ function press(button, act) {
 }
 // The list may come up under a finger that has just lifted from All games. That click opens nothing.
 list.addEventListener("click", e => { if (left(e) && !list.contains(began)) { e.preventDefault(); e.stopPropagation(); } }, true);
-function open(id, seen) {
-  desk.open(id, page(), seen); resting = false; ring.hidden = others.hidden = true; spent = ended = stood = 0; right = begun = false; frame?.remove(); const { name, folder } = GAMES[id]; document.title = find("#name").textContent = name;
+function open(id, seen, sinks = 0) {
+  desk.open(id, page(), seen); before?.remove(); before = null; if (sinks && frame) { lets(frame, sinks); frame = null; } resting = false; ring.hidden = others.hidden = true; spent = ended = stood = 0; right = begun = false; frame?.remove(); const { name, folder } = GAMES[id]; document.title = find("#name").textContent = name;
   list.hidden = true; stage.hidden = false; sheet.hidden = true; stage.inert = false;
   // A new frame each time leaves nothing behind for the Back button.
   const mine = frame = Object.assign(document.createElement("iframe"), { title: name, src: new URL(folder + "/index.html?seed=", HERE).href + chance(2 ** 31) });
@@ -51,16 +51,28 @@ function open(id, seen) {
   };
   stage.prepend(mine); place(); // Only now does the line about recording know that a game is there.
 }
+// A game that somebody leaves by following another one sinks on over it, for ms at least and until the
+// other one has drawn itself. Then it fades, and the two are one sea.
+let before = null; const LATE = 8000, FADE = 350;
+function lets(old, ms) {
+  before = old; old.inert = true; old.style.pointerEvents = "none"; let lasted = 0, then = null;
+  requestAnimationFrame(function wait(now) {
+    if (before !== old) return; lasted += Math.min(100, now - (then ?? now)); then = now;
+    if (lasted < ms || !page()?.ready && lasted < LATE) return requestAnimationFrame(wait);
+    old.style.transition = `opacity ${FADE}ms`; old.style.opacity = 0; setTimeout(() => { old.remove(); if (before === old) before = null; }, FADE + 50);
+  });
+}
 // The way from one game to another, for a game that has seen somebody of the other one come by. Back
 // leads to the game before, and the list stays where it was.
 globalThis.trail = {
   shown(id) { desk.trail("beckon", id); },
-  follow(id) { if (!frame || !ids.includes(id)) return; desk.trail("follow", id); history.pushState(null, "", address(id)); open(id); },
+  // ms: how long the picture of this game goes on over the other one.
+  follow(id, ms = 0) { if (!frame || !ids.includes(id)) return; desk.trail("follow", id); history.pushState(null, "", address(id)); open(id, undefined, ms); },
 };
 // Back on the phone and All games lead to the same list, at the place where it was left.
 function home() {
   resting = false; ring.hidden = true;
-  desk.home(page()); frame?.remove(); frame = null; stage.hidden = sheet.hidden = true; list.hidden = false; place();
+  desk.home(page()); before?.remove(); before = null; frame?.remove(); frame = null; stage.hidden = sheet.hidden = true; list.hidden = false; place();
   document.title = "Games"; document.body.style.background = ""; find("[name=theme-color]").content = "#07162a";
 }
 

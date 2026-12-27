@@ -37,52 +37,46 @@ body:not(.ready)::after{animation-delay:-1s}
 canvas{display:block;width:100%;height:100%;cursor:grab;opacity:0}
 .ready canvas{opacity:1}
 canvas:active{cursor:grabbing}
-#press{left:49%;top:61%}
 header{position:fixed;inset:0 0 auto;display:flex;justify-content:center;align-items:center;gap:clamp(12px,7vw,38px);pointer-events:none;background:linear-gradient(#021632a6,transparent);padding:calc(env(safe-area-inset-top) + 5px) 62px 0;height:calc(env(safe-area-inset-top) + 76px)}
 button{width:48px;height:48px;pointer-events:auto;color:inherit;background:none;border:none;cursor:pointer;position:absolute;display:grid;place-items:center;filter:drop-shadow(0 1px 3px #062138)}
 button svg{stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65;width:22px;height:22px}
 #speaker{left:max(14px,env(safe-area-inset-left))}
 #restart{right:max(14px,env(safe-area-inset-right))}
 #speaker.off .rays,#speaker:not(.off) .mute{display:none}
-/* My number against that of the rival who leads. Everybody's five catches are
-   one bar, and the other rivals have only that, in the row below. */
-header{flex-wrap:wrap;align-content:flex-start;column-gap:clamp(8px,2.6vw,13px);row-gap:7px}
+/* My number against that of the rival who leads. Of the others, whoever is close
+   to winning has a small one in the row below. */
+header{flex-wrap:wrap;align-content:flex-start;column-gap:clamp(8px,2.6vw,13px);row-gap:3px}
 header::after{content:"";order:3;flex-basis:100%}
 #field{display:contents}
-output{display:grid;grid-template-columns:repeat(5,1fr);order:4;width:33px;border-radius:9px;background:#04182c73;box-shadow:0 0 0 1.5px currentColor,0 0 0 3px #04182ca6;transition:opacity .2s;color:#fffdf0;filter:drop-shadow(0 1px 2px #011e30)}
+output{display:block;order:4;width:22px;transition:opacity .2s;color:#fffdf0}
 #white{order:0}
 .lead{order:2;position:relative}
-#white,.lead{width:46px;gap:2px;margin:0 9px;background:none;box-shadow:none}
+#white,.lead{width:46px;margin:0 9px}
 .lead::before{content:"";position:absolute;left:calc(-18px - clamp(8px,2.6vw,13px)/2);top:19px;width:18px;height:6px;border-radius:9px;background:#a9dbe6;box-shadow:0 0 0 2px #04182c}
-output b{display:none;grid-area:1/1/2/6;height:44px;margin:0 -9px 1px}
-#white b,.lead b{display:block}
-output b svg{display:block;width:100%;height:100%;fill:none;stroke:none;stroke-width:0}
-output i{display:block;height:7px}
-output i:first-child{border-radius:9px 0 0 9px}
-output i:nth-child(5){border-radius:0 9px 9px 0}
-#white i,.lead i{height:6px;background:#04182cd9;box-shadow:0 0 0 1px #04182c99}
-#field i.full,#white i.full{background:currentColor}
-#field i.loose,#white i.loose{background:#ffc21f;box-shadow:0 0 7px #ffb020}
+output b{display:block;height:26px;margin:0 -4px;position:relative}
+#white b,.lead b{height:44px;margin:0 -9px 1px}
+output b svg{display:block;position:relative;width:100%;height:100%;fill:none;stroke:none;stroke-width:0}
 #field .none:not(.lead){opacity:0}
 /* Something to eat lies there, and nothing may hide it. */
 header.through{background:none}
 .through output{opacity:.42}
 /* One catch from the end of the race. */
+/* What moves over the sea moves by place, size and opacity alone. A shadow or a
+   filter in motion makes a phone paint it anew for every picture. */
 .near b{animation:near .62s ease-in-out infinite alternate}
-@keyframes near{to{scale:1.13;filter:drop-shadow(0 0 7px currentColor)}}
-@media(prefers-reduced-motion:reduce){.near b{animation:none;filter:drop-shadow(0 0 7px currentColor)}}
-/* What a catch brought flies to its mark, which is empty until then. */
-output i.coming{background:#04182cd9!important;box-shadow:none!important}
+.near b::before{content:"";position:absolute;inset:-9px -5px;background:radial-gradient(closest-side,currentColor 35%,transparent);opacity:.12;animation:halo .62s ease-in-out infinite alternate}
+@keyframes near{to{scale:1.13}}
+@keyframes halo{to{opacity:.55}}
+@media(prefers-reduced-motion:reduce){.near b,.near b::before{animation:none}.near b::before{opacity:.4}}
+/* What a catch brought flies to the number it changes. */
 #flights{position:fixed;inset:0;pointer-events:none;overflow:hidden}
-#flights i{position:absolute;left:0;top:0;width:38px;margin:-12px -19px;color:#ffc21f;filter:drop-shadow(0 0 7px #ffb000)}
-#flights .theirs{width:21px;margin:-7px -10.5px;filter:drop-shadow(0 0 3px #02142a)}
-#flights svg{display:block;width:100%;stroke:#fffbe6;stroke-width:1.5;fill:currentColor}
-#flights .theirs svg{stroke:none}
-#flights circle{fill:#04182c;stroke:none}
-#twice{position:fixed;left:0;top:0;width:44px;margin:-15px -22px;font:850 26px/30px ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;text-align:center;color:#ffd45a;pointer-events:none;-webkit-text-stroke:4px #04182c;paint-order:stroke}
-#praise{position:fixed;margin:0;translate:-50% -50%;white-space:nowrap;font:850 20px/1.2 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;color:#ffe9a0;pointer-events:none;-webkit-text-stroke:4px #04182c;paint-order:stroke}
-@keyframes catch{0%{scale:.65}27%{scale:1.82;box-shadow:0 0 18px 4px #ffe786}100%{scale:1}}
+#flights i{position:absolute;left:0;top:0;width:42px;margin:-13px -22px;will-change:transform}
+#flights .theirs{width:26px;margin:-8px -14px}
+#flights svg{display:block;width:100%}
+#praise{position:fixed;left:0;top:0;margin:0;translate:-50% -50%;white-space:nowrap;font:850 20px/1.2 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;color:#ffe9a0;pointer-events:none;-webkit-text-stroke:4px #04182c;paint-order:stroke}
+@keyframes catch{0%{scale:.65}27%{scale:1.82}100%{scale:1}}
 .over output{visibility:hidden}
+.over .near b,.over .near b::before{animation:none}
 .over header{background:none}
 /* The sea stays bright. Only the words have a little shade behind them. */
 #end{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 18px);font:750 16px/1.25 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;text-align:center;text-shadow:0 1px 3px #02142a,0 2px 14px #02142a;pointer-events:none}
@@ -96,7 +90,8 @@ output i.coming{background:#04182cd9!important;box-shadow:none!important}
 #end #hero{flex:1;min-height:0;width:100%}
 #score{width:min(58vw,27vh,300px);filter:drop-shadow(0 3px 8px #02142a99)}
 #score svg{display:block;width:100%}
-.scored #score{opacity:1}
+.scored #score,.scored #won{opacity:1}
+#end #won{font-weight:850;font-size:clamp(22px,6.4vw,32px);line-height:1.15}
 #end strong{font-weight:850;font-size:clamp(25px,7.7vw,42px);line-height:1.04;letter-spacing:-.015em;text-wrap:balance;max-width:12em;margin-top:.2em}
 .settled strong,.settled #feat,.settled #next{opacity:1!important}
 .aside #feat,.aside #next,.aside #gift{opacity:0!important}
@@ -128,17 +123,13 @@ output i.coming{background:#04182cd9!important;box-shadow:none!important}
 #daily{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 84px);width:60px;height:60px;border-radius:50%;background:#04203ab8;border:2px solid #ffd45a;color:#ffe9b0;align-content:center;font:750 12px/1 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif}
 #daily svg{width:31px;height:31px;stroke-width:3.4}
 #daily .rising{fill:#ffc63a}
-#follow{visibility:hidden;position:fixed;left:max(12px,env(safe-area-inset-left));width:60px;height:60px;border-radius:50%;background:#04203ab8;border:2px solid #7fe3d2;color:#d8fff4;align-content:center;font:750 12px/1 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif}
+#follow{visibility:hidden;position:fixed;pointer-events:none;filter:none}
 #follow.here{visibility:visible}
-#follow svg{width:33px;height:33px;stroke-width:4}
-#follow .head{fill:#0b5a62;stroke-width:2.6}
-#follow .eyes{stroke:#ffd45a;stroke-width:3.2}
-/* The picture sinks after whoever is followed. */
-.sinking canvas{animation:sink .65s ease-in forwards;transform-origin:50% 70%}
-.sinking::after{content:"";position:fixed;inset:0;background:#02101f;animation:dark .65s ease-in forwards;pointer-events:none}
+#follow.open{pointer-events:auto}
+#follow b{position:absolute;left:92%;bottom:-6%;padding:9px 15px;border-radius:4px 99px 99px 99px;background:#ffe9b0;color:#04182c;font:850 15px/1 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 9px #02142a99;opacity:0}
+#follow.said b{opacity:1}
+.met.met #score{opacity:.45}
 .sinking :is(#end,header,button){opacity:0!important;transition:opacity .2s;pointer-events:none!important}
-@keyframes sink{to{transform:translateY(-16%) scale(1.45)}}
-@keyframes dark{from{opacity:0}}
 .over #daily{opacity:0;pointer-events:none}
 .told #daily{opacity:1;pointer-events:auto}
 .today #port,.onward #port{display:none}
@@ -152,7 +143,12 @@ output i.coming{background:#04182cd9!important;box-shadow:none!important}
 #home.brief:not(.whole) .row,body:not(.today) #home.brief:not(.whole) .tide{display:none}
 #home.brief:not(.whole) p{display:inline;margin:0 3px;white-space:nowrap}
 /* On a short glass the hand reaches the name. There the line stands below the score. */
-@media(max-height:739px),(min-aspect-ratio:1/2){#home.brief:not(.whole){top:calc(env(safe-area-inset-top) + 50px)}
+@media(max-height:739px),(min-aspect-ratio:1/2){
+/* Without the hand there is room for two lines between the name and the fish. The row is behind the badge. */
+#home:not(.whole){top:calc(42.5% + min(32.9vw,22.2vh) + 6px)}
+#home:not(.whole) .row{display:none}
+#home:not(.whole) p{margin:0}
+#home.brief:not(.whole){top:calc(env(safe-area-inset-top) + 50px)}
 #home.brief:not(.whole) .tide{font-size:11.5px}
 #home.brief:not(.whole) .against{font-size:clamp(14.5px,4.8vw,20px)}}
 /* On a low glass held sideways there is only room beside the name. */
@@ -163,8 +159,9 @@ output i.coming{background:#04182cd9!important;box-shadow:none!important}
 #home li{padding-left:21px;position:relative}
 #home li::before{content:"";position:absolute;left:2px;top:.25em;width:9px;height:9px;transform:rotate(45deg);border-radius:60% 10% 60% 10%;border:1.6px solid #ffe08a}
 @media(prefers-reduced-motion:no-preference){
-#follow.here{animation:gain .45s ease-out}
-.scored #score{animation:gain .5s ease-out}
+#follow.said b{animation:gain .45s ease-out}
+#end #won,#score{transition:opacity .6s}
+.scored #score,.scored #won{animation:gain .5s ease-out}
 .settled strong,.settled #feat{animation:rise .35s ease-out}
 .giving #gift{animation:gain .45s ease-out}
 .settled #next{animation:rise .4s .12s ease-out backwards}
@@ -176,18 +173,16 @@ output i.coming{background:#04182cd9!important;box-shadow:none!important}
 .ready #name{display:none}
 #show{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 #show>*{opacity:0;fill:none;stroke-linecap:round}
-#ghost{filter:drop-shadow(0 0 9px #dffcff)}
 #say{position:fixed;left:50%;top:52%;translate:-50% 0;width:88vw;margin:0;text-align:center;pointer-events:none;font:850 clamp(29px,8.6vw,44px)/1.1 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;color:#fff;paint-order:stroke;-webkit-text-stroke:5px #04182c;text-shadow:0 2px 12px #02142a}
 #say.low{top:64.5%}
 [data-waits] #say{visibility:hidden}
 #say.goal,#say.now{color:#ffd45a}
-#say.here{width:max-content;translate:-50% -50%}
+#say.here{left:0;top:0;width:max-content;translate:-50% -50%}
 #say.goal.here{width:200vw;display:grid;grid-template-columns:1fr 1fr;gap:104px}
 #say.goal span:first-child{text-align:right}
 #say.goal span:last-child{text-align:left}
 #say.now.here{padding:3px 20px 6px;border-radius:99px;background:#04182ce0;-webkit-text-stroke:0;translate:-50% -100%}
 #say.now{font-size:clamp(36px,11vw,56px)}
-output.first i:first-child{box-shadow:0 0 14px currentColor;scale:1.7}
 small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
 </style>
 </head>
@@ -199,6 +194,7 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
   <line id="miss" stroke="#ffcf3f" stroke-width="5"/>
   <circle id="ring" stroke="#ffd75c" stroke-width="3.5"/>
   <circle id="burst" stroke="#fff3bd" stroke-width="6"/>
+  <defs><radialGradient id="halo"><stop offset=".45" stop-color="#dffcff" stop-opacity=".45"/><stop offset="1" stop-color="#dffcff" stop-opacity="0"/></radialGradient></defs>
   <g id="ghost"></g>
 </svg>
 <p id="praise" role="status" hidden></p>
@@ -224,9 +220,9 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
   </button>
 </header>
 <div id="flights" aria-hidden="true"></div>
-<div id="twice" aria-hidden="true" hidden>×2</div>
 <div id="home" class="season" hidden></div>
 <div id="end" role="status" hidden>
+  <p id="won"></p>
   <div id="score" role="img"></div>
   <strong></strong>
   <div id="hero"></div>
@@ -234,7 +230,7 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
   <div id="next"><div id="port"></div><div><div id="who"></div><small>Touch to race</small></div></div>
   <p id="gift"></p>
 </div>
-<button id="follow" type="button" aria-label="Follow the serpent to Hitch"></button>
+<button id="follow" type="button" aria-label="Follow the serpent to Hitch"><b>Follow it</b></button>
 <button id="daily" type="button" hidden></button>
 <button id="coat" type="button" aria-label="Fins, feats and season" hidden></button>
 <script type="module">
