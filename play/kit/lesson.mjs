@@ -97,7 +97,7 @@ const FRAME = { top: .09, side: .06, bottom: .15, line: 5 }, INSET = `${FRAME.to
 const LOOK = `
 .lesson{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden;margin:0;padding:0;font:800 34px/1.1 system-ui,sans-serif;letter-spacing:0;text-align:center;color:#fff}
 .lesson>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
-.lesson b,.lesson i{position:absolute;left:0;top:0;width:max-content;font-style:normal;font-weight:800;white-space:nowrap;color:#fff;paint-order:stroke;-webkit-text-stroke:7px #06131f;text-shadow:0 2px 10px #06131fb0}
+.lesson b,.lesson i{position:absolute;left:0;top:0;width:max-content;font-style:normal;font-weight:800;white-space:pre;color:#fff;paint-order:stroke;-webkit-text-stroke:7px #06131f;text-shadow:0 2px 10px #06131fb0}
 .lesson b{left:50%;top:var(--say,17%);transform:translateX(-50%);font-size:min(38px,10vw)}
 .lesson b.no{color:${LESSON.wrong}}
 .lesson i{font-size:26px;-webkit-text-stroke-width:6px}

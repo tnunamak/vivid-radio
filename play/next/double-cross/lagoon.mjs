@@ -143,7 +143,7 @@ void main() {
 }`];
 
 export const water = [whole, pool + `
-uniform sampler2D land, waves, glow; uniform float t; uniform vec4 ray;
+uniform sampler2D land, waves, glow; uniform float t, before; uniform vec4 ray, dusk; // dusk: the water that runs from a place, how far, and whether it is the violet one. before: the one that was there.
 in vec2 p; out vec4 color;
 // A great ray, far below. Its wings beat slowly.
 float wings(vec2 v) {
@@ -161,6 +161,8 @@ void main() {
   vec4 near = texture(glow, q+slope*.004), far = texture(glow, q+vec2(-.022, .032)+slope*.010);
   float net = (one.b*.5+two.b*.5)*(.35+1.3*one.a), wet = smoothstep(0., .25, low.a), shallow = 1.-smoothstep(.56, .80, low.a);
   vec3 c = low.rgb;
+  float front = distance(p, dusk.xy)+(slope.x-slope.y)*26.-dusk.z, rim = exp(-front*front/150.)*wet;
+  c = mix(c, vec3(.80*c.g+.10*c.b, .38*c.g+.05*c.b, 1.05*c.b), mix(before, dusk.w, 1.-smoothstep(-14., 14., front))*wet);
   // On the floor: shadows, the last daylight, and the light of the wakes.
   c *= 1.-.58*smoothstep(8., -10., wings(p-ray.xy+slope*5.))*smoothstep(.58, .74, low.a);
   c *= 1.-.60*far.a*wet;
@@ -180,6 +182,7 @@ void main() {
   float edge = low.a+.035*sin(t*.9+p.x*.045);
   float foam = smoothstep(.22, .30, edge)*smoothstep(.50, .36, edge)*(.30+1.1*one.a*two.a*2.);
   c += vec3(.42, .33, .33)*foam*mix(1., .55, q.y < .5 ? 1. : 0.);
+  c += mix(vec3(.30, .75, .80), vec3(.72, .42, 1.), dusk.w)*rim*.75;
   color = vec4(c, 1.);
 }`];
 export const painted = { land, waves };

@@ -60,12 +60,23 @@
   #audio { left: 0 }
   #again { right: 0 }
   #again.away { opacity: 0; pointer-events: none }
+  /* One sign with both waters. The one that is chosen is bright and has a ring round it. A touch anywhere on it takes the other. */
+  #water { left: 2.5%; bottom: auto; top: 80.5%; width: 25%; min-width: 80px; height: 6.9%; padding: 0; display: flex; align-items: center; justify-content: space-evenly;
+    border-radius: 99px; background: #0b0a1ccc; box-shadow: 0 0 0 1.5px #ffffff59; transition: opacity .3s, visibility .3s, scale .15s }
+  #water.away { opacity: 0; visibility: hidden; pointer-events: none }
+  #water:active { scale: .94 }
+  #water i { display: grid; place-items: center; width: 36%; aspect-ratio: 1; border-radius: 50%; opacity: .42; scale: .84; transition: opacity .3s, scale .3s, box-shadow .3s }
+  #water .plain { color: #a5f8ff; background: radial-gradient(circle at 40% 30%, #3fa3b4, #11617a 55%, #07384e) }
+  #water .violet { color: #ff8b46; background: radial-gradient(circle at 40% 30%, #a566d8, #6a35a0 55%, #3a1860) }
+  #water:not([aria-pressed=true]) .plain, #water[aria-pressed=true] .violet { opacity: 1; scale: 1; box-shadow: 0 0 0 2.5px #fff, 0 0 13px 4px #ffffff8c }
+  #water svg { display: block; width: 72%; fill: currentColor; stroke: #1b0b28; stroke-width: 1.4; stroke-linejoin: round; paint-order: stroke }
   .opens:not(.stands) .lesson b { visibility: hidden } /* First the name of the game is written, then the words come below it. */
   #how { left: 50%; transform: translateX(-50%) }
   /* On a phone held sideways the words are wide for the picture, and there is room beside it. */
   @media (max-height: 500px) and (min-aspect-ratio: 5/4) {
     #audio { left: auto; right: 100%; white-space: nowrap }
     #again { right: auto; left: 100% }
+    #water { left: auto; right: calc(100% + 12px); top: auto; bottom: 52px }
     main:has(#again.away) #how { opacity: 0; pointer-events: none }
   }
 </style>
@@ -74,6 +85,7 @@
 <main>
   <canvas width="400" height="760" aria-label="Drag anywhere to swim. Circle the little fish to catch them. Swim through Red's line where it burns to cut it, before Red closes its circle."></canvas>
   <button id="audio" data-sign="sound" aria-pressed="true">Sound on</button>
+  <button id="water" class="away" aria-label="Violet water" aria-pressed="false"><i class="plain"><svg viewBox="-12 -8 21 16" aria-hidden="true"><path id="fish" d="M7.5 0Q3 -7 -5 -1L-11 -5L-9.2 0L-11 5L-5 1Q3 7 7.5 0Z"/></svg></i><i class="violet"><svg viewBox="-12 -8 21 16" aria-hidden="true"><use href="#fish"/></svg></i></button>
   <button id="how">?</button>
   <button id="again" data-sign="again">Restart</button>
 </main>
