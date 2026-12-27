@@ -25,8 +25,8 @@ vec3 roomFar(vec3 rd){
 vec3 roomHalo(vec3 rd){if(uWhite>.5)return vec3(0.); float w=dot(rd,roomHeart()); if(w<.2)return vec3(0.); float e=sqrt(max(2.-2.*w,0.))/uRoomFire;
   vec3 a=mix(mix(vec3(1.5,.62,.20),vec3(1.55,.52,.30),uPlay),vec3(1.4,.38,.07),uDark),b=mix(mix(vec3(.62,.09,.20),vec3(.70,.10,.34),uPlay),vec3(.55,.05,.07),uDark),v=vec3(.16,.05,.34);
   return (a*exp(-e*1.05)*.95+b*exp(-e*.52)*.40+v*exp(-e*.27)*.22)*(.55+.80*uRoomBurst+.15*uRoomPulse);}
-float rmH(vec3 p){uvec3 q=uvec3(ivec3(p))*uvec3(1597334673U,3812015801U,2798796415U); uint n=(q.x^q.y^q.z)*1597334673U; return float(n^(n>>16))*2.3283064e-10;}
-float rmN(vec3 p){vec3 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return mix(mix(mix(rmH(i),rmH(i+vec3(1,0,0)),f.x),mix(rmH(i+vec3(0,1,0)),rmH(i+vec3(1,1,0)),f.x),f.y),mix(mix(rmH(i+vec3(0,0,1)),rmH(i+vec3(1,0,1)),f.x),mix(rmH(i+vec3(0,1,1)),rmH(i+vec3(1,1,1)),f.x),f.y),f.z);}
+// The eight corners are worked out together: asked for one by one, a phone's compiler copied the corner two hundred times into one program.
+float rmN(vec3 p){vec3 i=floor(p),f=p-i; f=f*f*(3.-2.*f); highp uvec3 K=uvec3(1597334673U,3812015801U,2798796415U),a=uvec3(ivec3(i))*K,b=a+K; highp uvec4 n=uvec4(a.x,b.x,a.x,b.x)^uvec4(a.yy,b.yy),l=(n^a.z)*K.x,m=(n^b.z)*K.x; vec4 h=mix(vec4(l^(l>>16)),vec4(m^(m>>16)),f.z)*2.3283064e-10; vec2 g=mix(h.xz,h.yw,f.x); return mix(g.x,g.y,f.y);}
 // The sky itself, asked for once a pixel: banks of lit vapour, and in the heart of it a burning blossom, petal behind petal, that opens with the song.
 vec3 roomSky(vec3 rd){
   if(uWhite>.5)return whiteAir(rd);

@@ -83,8 +83,9 @@ Skin skin(int id,int o,float u,float v,float s,float x,float r,float role,float 
 void main(){
   if(uInk>.5){ gl_FragColor=vec4(vec3(0.),1.); return; }
   vec3 V=normalize(cameraPosition-p),N=normalize(n); float u=q.x,v=q.y,role=floor(g.z+.5),face=h.x,front=smoothstep(0.,.22,g.x*1.24-u);
-  Skin k; if(front<=0.) k=skin(uFrom,0,u,v,q.z,q.w,g.y,role,face); else if(front>=1.) k=skin(uTo,4,u,v,q.z,q.w,g.y,role,face);
-  else{ k=skin(uFrom,0,u,v,q.z,q.w,g.y,role,face); Skin m=skin(uTo,4,u,v,q.z,q.w,g.y,role,face); k.alb=mix(k.alb,m.alb,front); k.height=mix(k.height,m.height,front); k.thin=mix(k.thin,m.thin,front); k.gloss=mix(k.gloss,m.gloss,front); k.glow=mix(k.glow,m.glow,front)+mix(k.alb,vec3(1.,.8,.5),.6)*front*(1.-front)*(1.2+2.*uWake); }
+  // One place asks for the skin, twice while one form turns into the other: a phone's compiler copies every kind of skin for each place that asks.
+  Skin k; for(int i=0;i<2;i++){ if(i==0?front>=1.:front<=0.) continue; Skin m=skin(i==0?uFrom:uTo,4*i,u,v,q.z,q.w,g.y,role,face); if(i==0||front>=1.){ k=m; continue; }
+    k.alb=mix(k.alb,m.alb,front); k.height=mix(k.height,m.height,front); k.thin=mix(k.thin,m.thin,front); k.gloss=mix(k.gloss,m.gloss,front); k.glow=mix(k.glow,m.glow,front)+mix(k.alb,vec3(1.,.8,.5),.6)*front*(1.-front)*(1.2+2.*uWake); }
   vec3 dx=dFdx(p),dy=dFdy(p),r1=cross(dy,N),r2=cross(N,dx); float det=dot(dx,r1); N=normalize(abs(det)*N-sign(det)*(dFdx(k.height)*r1+dFdy(k.height)*r2)*clamp(1.3-length(fwidth(p))*5.,0.,1.));
   vec3 rel=(p-uAt)/(22.*uSize),AB=uCoreB.xyz-uCoreA.xyz,c=uCoreA.xyz+AB*clamp(dot(p-uCoreA.xyz,AB)/max(dot(AB,AB),1e-3),0.,1.)-p; float d=length(c); c/=max(d,1e-3);
   float ao=mix(.35,1.,min(g.w,1.))*mix(.55,1.,smoothstep(0.,.35,u)*.6+.4); ao=mix(ao,ao*ao*mix(.45,1.,smoothstep(.0,.8,u)),uPale); k.thin*=1.-.7*uPale; k.alb=mix(k.alb,pow(max(k.alb,0.),vec3(1.9))*.62,uPale); // cream on white is nothing: there it is inked

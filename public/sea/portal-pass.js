@@ -18,11 +18,13 @@ varying vec2 q; uniform sampler2D uOut; uniform highp sampler2D uOutDepth; unifo
 void main(){
   vec3 dir=vec3(q*uRay,-1.); float len=length(dir); vec3 rd=uEye*(dir/len); ivec2 px=ivec2(gl_FragCoord.xy); float L=gateHit(rd);
   if(uDoor>.5&&uWorld>.5&&L<0.){gl_FragColor=vec4(0.); gl_FragDepth=1.; return;} // a door: the place behind it is not drawn here at all
-  if(uWorld>.5&&L<0.){gl_FragColor=vec4(uWhite>.5?whiteEndless(cameraPosition,rd,0.):roomSky(rd),1.); gl_FragDepth=1.; return;}
   vec3 c=texelFetch(uOut,px,0).rgb; float z=texelFetch(uOutDepth,px,0).r,n=z*2.-1.;
   float far=uLens.y,near=uLens.x,w=z>=1.?1e5:uCutOn>.5?uCut.w/min(n+1.-dot(uCut.xyz,dir),-1e-6):2.*far*near/(far+near-n*(far-near)); // metres ahead
-  if(uDoor>.5){if(uWorld<.5&&L>=0.&&w*len>L){gl_FragColor=vec4(0.); gl_FragDepth=1.; return;}}
-  else if(uWorld<.5&&L>=0.&&w*len>L){c=toRoom(uWhite>.5?whiteEndless(cameraPosition,rd,L):roomSky(rd),rd,L); z=1.;}
+  bool bare=uWorld>.5&&L<0.,past=uWorld<.5&&L>=0.&&w*len>L; vec3 open_=vec3(0.);
+  if(bare||past&&uDoor<.5)open_=uWhite>.5?whiteEndless(cameraPosition,rd,max(L,0.)):roomSky(rd); // asked for in one place: a phone copies the whole place behind for each
+  if(bare){gl_FragColor=vec4(open_,1.); gl_FragDepth=1.; return;}
+  if(uDoor>.5){if(past){gl_FragColor=vec4(0.); gl_FragDepth=1.; return;}}
+  else if(past){c=toRoom(open_,rd,L); z=1.;}
   else if(uWorld>.5){c=roomSeen(c,rd,L); z=w>=far?1.:clamp(.5+.5*((far+near)/(far-near)-2.*far*near/((far-near)*w)),0.,1.);}
   gl_FragColor=vec4(c,1.); gl_FragDepth=z;
 }`}))

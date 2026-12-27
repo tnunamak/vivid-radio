@@ -95,6 +95,6 @@ vec3 one(float k,vec4 a,vec4 b,float t){
 }
 vec3 formation(vec4 a,vec4 b,float t){
   float s=smoothstep(b.x*.5,b.x*.5+.5,uTurned);
-  return s<=0.?one(uKind,a,b,t):s>=1.?one(uNext,a,b,t):mix(one(uKind,a,b,t),one(uNext,a,b,t),s);
+  vec3 at=vec3(0.); for(int i=0;i<2;i++){ if(i==0?s>=1.:s<=0.) continue; vec3 o=one(i==0?uKind:uNext,a,b,t); at=i==0||s>=1.?o:mix(at,o,s); } return at;
 }
 `

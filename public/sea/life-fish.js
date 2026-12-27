@@ -121,35 +121,35 @@ float n1(vec2 p){vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec4 h=fract(sin(v
 SKIN
 void main(){
   vec3 V=normalize(cameraPosition-vP),N=normalize(vN+V*1e-3); if(dot(N,V)<0.) N=-N;
-  float s=vA.x,v=vA.y,wake=wakeAt(vP); vec3 col;
+  float s=vA.x,v=vA.y,wake=wakeAt(vP),thin=.9,ao=.9; vec3 a,col=vec3(0.); // each part says what it is made of, and the light falls on it once, below: a phone copies the light for each place that asks
   vec3 sunHere=uSunColor*exp(-uAbsorb*16.*.55)*(.35+.9*uLife);
   if(vPart>4.5){ // silk or leaf: thin, threaded, lit through, with a sheen that slides as it turns
-    float px=fwidth(vA.w),th=mix(.5,smoothstep(.3,1.,abs(fract(vA.w)-.5)*2.),1.-smoothstep(.2,.6,px)),cloud=n1(vec2(s*4.+vSeed*30.,v*2.)); vec3 a=finskin(5.,s,v,vA.z,vSeed)*(.78+.3*cloud)*(1.-.28*th);
-    col=seaLight(a,N,V,vP,.95,.75+.25*vA.z); vec3 r=reflect(-V,N); float up=max(dot(r,uSun),0.),face=1.-abs(dot(N,V)); vec3 film=mix(vec3(1.),hue(face*.8+s*.3+vSeed*.3+.4)*1.4,.5);
+    float px=fwidth(vA.w),th=mix(.5,smoothstep(.3,1.,abs(fract(vA.w)-.5)*2.),1.-smoothstep(.2,.6,px)),cloud=n1(vec2(s*4.+vSeed*30.,v*2.)); a=finskin(5.,s,v,vA.z,vSeed)*(.78+.3*cloud)*(1.-.28*th);
+    thin=.95; ao=.75+.25*vA.z; vec3 r=reflect(-V,N); float up=max(dot(r,uSun),0.),face=1.-abs(dot(N,V)); vec3 film=mix(vec3(1.),hue(face*.8+s*.3+vSeed*.3+.4)*1.4,.5);
     col+=uSilver*film*(.7+.5*cloud)*(seaScatter(r)*.9+sunHere*caustic(vP)*(pow(up,8.)*.4+pow(up,46.)*1.5)); col+=a*seaScatter(-N)*(.25+.35*vA.z);
   }else if(vPart<.5){
-    float shine=uSilver,ao=.62+.38*smoothstep(-1.,.4,v); vec3 a=skin(s,v,vSeed,shine);
+    float shine=uSilver; ao=.62+.38*smoothstep(-1.,.4,v); a=skin(s,v,vSeed,shine);
     // scales: rows of overlapping arcs. They fade out before they become smaller than a pixel.
     vec2 g=vec2(s*uScales,vO.y*uScales*1.15); g.x+=mod(floor(g.y),2.)*.5; vec2 f=fract(g)-.5; float px=max(fwidth(s),fwidth(vO.y))*uScales,near=PLAIN*(1.-smoothstep(.16,.5,px))*smoothstep(.16,.3,s);
     float d=length(vec2(f.x*.9+.32,f.y)); float lip=smoothstep(.5,.72,d); a*=1.-near*lip*.32;
     N=normalize(N+near*vec3(0.,1.,0.)*f.y*.45);
     // gill cover and mouth
     float gill=length(vec2((s-.13)*1.5,vO.y*.9)); a*=1.-PLAIN*.35*smoothstep(.012,.0,abs(gill-.17))*step(.13,s); 
-    col=seaLight(a,N,V,vP,.12,ao);
+    thin=.12;
     // flanks are mirrors laid in scales: they show the water, then the sun as the body turns
     vec3 r=reflect(-V,N); float up=max(dot(r,uSun),0.),face=1.-max(dot(N,V),0.); vec3 film=mix(vec3(1.),hue(face*.9+s*.35+vSeed*.25+.45)*1.5,.45);
     float glint=.7+.6*near*n1(g*3.1)+.3*n1(vec2(s*9.,v*5.+vSeed*40.));
     col+=shine*film*glint*(seaScatter(r)*1.1+sunHere*caustic(vP)*(pow(up,7.)*.35+pow(up,60.)*1.6));
     col+=a*uAir*shine*.12*pow(n1(vec2(s*22.+uTime*3.,vSeed*70.+v*8.)),4.);
   }else if(vPart>3.5){
-    float r=length(vA.xy); vec3 iris=eyeskin(vSeed); vec3 a=mix(vec3(.006),iris,smoothstep(.5,.58,r)); a=mix(a,vec3(.01),smoothstep(.86,.98,r));
-    vec3 h=normalize(V+uSun); col=seaLight(a,N,V,vP,0.,1.)+sunHere*pow(max(dot(N,h),0.),180.)*2.2+seaScatter(reflect(-V,N))*.22;
+    float r=length(vA.xy); vec3 iris=eyeskin(vSeed); a=mix(vec3(.006),iris,smoothstep(.5,.58,r)); a=mix(a,vec3(.01),smoothstep(.86,.98,r));
+    vec3 h=normalize(V+uSun); thin=0.; ao=1.; col+=sunHere*pow(max(dot(N,h),0.),180.)*2.2+seaScatter(reflect(-V,N))*.22;
   }else{
     float px=fwidth(vA.w),ray=abs(fract(vA.w)-.5)*2.; ray=mix(.5,smoothstep(.55,.95,ray),1.-smoothstep(.2,.6,px));
-    vec3 a=finskin(vPart,s,vA.w,vA.z,vSeed)*(1.-.4*ray*(1.-vA.z*.5));
-    col=seaLight(a,N,V,vP,.9,.9); vec3 r=reflect(-V,N); col+=sunHere*pow(max(dot(r,uSun),0.),20.)*.12;
+    a=finskin(vPart,s,vA.w,vA.z,vSeed)*(1.-.4*ray*(1.-vA.z*.5));
+    vec3 r=reflect(-V,N); col+=sunHere*pow(max(dot(r,uSun),0.),20.)*.12;
   }
-  col=seaFog(col,vP); float L=distance(vP,cameraPosition); col=mix(col,seaScatter((vP-cameraPosition)/L),smoothstep(uFar*.68,uFar,L));
+  col+=seaLight(a,N,V,vP,thin,ao); col=seaFog(col,vP); float L=distance(vP,cameraPosition); col=mix(col,seaScatter((vP-cameraPosition)/L),smoothstep(uFar*.68,uFar,L));
   gl_FragColor=vec4(clamp(col,0.,60.),1.);
 }`
 
