@@ -40,13 +40,17 @@ if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScop
   const programs = async mode => (await shelf)?.transaction("programs", mode).objectStore("programs")
   const work = fetch(new URL("./translate.wasm", import.meta.url)).then(r => { if (!r.ok) throw Error("no translator: " + r.status); return r.arrayBuffer() }).then(b => WebAssembly.instantiate(b, {})).then(r => translateWith(r.instance.exports)); work.catch(() => {})
   const nameOf = async text => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))), b => b.toString(16).padStart(2, "0")).join("")
+  // Which pipelines the sea wants of each program, found out before anybody came (scripts/sea-gpu/states.mjs). Without it, or for a shader that is newer, they are learned here.
+  const table = fetch(new URL("./states.json", import.meta.url)).then(r => r.ok ? r.json() : null).catch(() => null)
+  const foreseen = async key => { const t = await table; return (t?.programs[key.slice(0, 12)] ?? []).map(([s, o, l, exact, mode]) => ({state: t.states[s], outline: t.outlines[o], layout: t.layouts[l], exact, mode})) }
   let line = Promise.resolve()
   const learn = async ({key, state}) => { const store = await programs("readwrite"); if (!store) return; const kept = await asked(store.get(key)); if (!kept || kept.states.length > 12) return; const word = JSON.stringify(state); if (kept.states.some(s => JSON.stringify(s) === word)) return; kept.states.push(state); await asked(store.put(kept, key)) }
   const answer = async ({id, vertex, fragment}) => {
     try {
       const key = await nameOf(vertex + "\0" + fragment); let kept = null; try { kept = await asked((await programs("readonly")).get(key)) } catch { /* translated afresh */ }
       if (!kept) { kept = {...(await work)(vertex, fragment), states: []}; try { await asked((await programs("readwrite")).put(kept, key)) } catch { /* not remembered */ } }
-      postMessage({id, key, ...kept})
+      const word = s => JSON.stringify([s.state, s.outline.upright, s.layout.key, s.exact, s.mode]), had = new Set(kept.states.map(word))
+      postMessage({id, key, ...kept, states: [...kept.states, ...(await foreseen(key)).filter(s => !had.has(word(s)))]})
     } catch (error) { postMessage({id, error: String(error?.message ?? error)}) } }
   onmessage = ({data}) => { line = line.then(() => data.state ? learn(data).catch(() => {}) : answer(data)) }
 }

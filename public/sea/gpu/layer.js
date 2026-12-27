@@ -226,7 +226,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     const state = {...s}, [, x, fresh] = pipelineOf(p, state, outline, stateId, layout, exact, mode); if (fresh) p.job.learn?.({state, outline: {colours: outline.colours, depth: outline.depth, samples: outline.samples, upright: outline.upright}, layout: {key: layout.key, buffers: layout.buffers, fixed: layout.fixed}, exact, mode})
     p.lastState = stateId; p.lastOutline = outline; p.lastLayout = layout; p.lastExact = exact; p.lastMode = mode; return p.last = x
   }
-  const expect = (p, states) => { partsOf(p); for (const x of states ?? []) pipelineOf(p, x.state, outlineOf(x.outline.colours, x.outline.depth, x.outline.samples, x.outline.upright), idOf(stateIds, switchKey(x.state)), {...x.layout, id: idOf(layoutIds, x.layout.key)}, x.exact, x.mode, true) }
+  const expect = (p, states) => { partsOf(p); for (const x of states ?? []) pipelineOf(p, x.state, outlineOf(x.outline.upright ? [format] : x.outline.colours, x.outline.depth, x.outline.samples, x.outline.upright), idOf(stateIds, switchKey(x.state)), {...x.layout, id: idOf(layoutIds, x.layout.key)}, x.exact, x.mode, true) }
 
   function groupFor(p) {
     const {samplers: list} = p.parts; let exact = 0, changed = !p.group; const now = p.looks ??= []
@@ -273,8 +273,9 @@ export function createLayer({device, canvas, context, format, family = "", attri
   const matrices = n => (l, turned, v) => { if (!l) return; if (turned) cannot("a turned matrix"); const {p, u, at} = l, many = Math.min(u.count || 1, v.length / (n * n)), gap = u.stride / 4 || n * 4
     for (let m = 0; m < many; m++) for (let c = 0; c < n; c++) for (let r = 0; r < n; r++) p.f[at + m * gap + c * 4 + r] = v[m * n * n + c * n + r]; p.touched = true }
 
-  // The card's own process reads each text when it comes, and draws nothing meanwhile. So programs come one by one, with pictures between them.
-  let line = Promise.resolve(); const turn = () => eager || globalThis.document?.hidden ? null : line = line.then(() => new Promise(done => setTimeout(done, 12)))
+  // The card's own process reads each text when it comes, and draws nothing meanwhile; the page itself stands still when too much waits there.
+  // So programs come one by one: the next when the last has been read, and a picture can come between them.
+  let line = Promise.resolve(); const inTurn = work => { if (eager) return Promise.resolve(work()); const mine = line.then(work); line = mine.then(modules => Promise.all(modules.map(m => m.getCompilationInfo?.()))).then(() => globalThis.document?.hidden ? null : new Promise(done => setTimeout(done, 4))).catch(() => {}); return mine }
 
   // --- framebuffers and buffers -------------------------------------------------------------------------------------------
   const framed = target => target === 0x8ca8 ? readFrom : drawTo, changed = f => { f.outline = null; if (pass?.f === f) closePass() }
@@ -369,7 +370,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     linkProgram(p) { p.job = translate(p.shaders[0x8b31], p.shaders[0x8b30]); p.building++; pending++
       const take = code => { const modules = {}, made = (stage, text) => modules[stage] ??= device.createShaderModule({code: text}); return p.code = (cover, fixed) => ({vertex: fixed ? made(JSON.stringify(fixed), filled(code.vertex, fixed)) : made("vertex", code.vertex), fragment: cover ? made("cover", covered(code.fragment)) : made("fragment", code.fragment)}) }
       if (p.job.code) take(p.job.code)
-      p.standing = p.job.ready.then(async code => { if (!p.code) await turn(); return p.code ?? take(code) })
+      p.standing = p.job.ready.then(async code => { if (!p.code) await inTurn(() => { if (p.gone || lost) return []; const c = take(code)(false, null); return [c.vertex, c.fragment] }); return p.code ?? take(code) })
       p.standing.then(async () => { expect(p, (await p.job.ready).states); p.building--; pending-- }).catch(e => { p.building--; pending--; if (lost || p.gone) return; p.failed = String(e?.message ?? e); failures.push(p.failed); canvas.dispatchEvent(new CustomEvent("webgpufailed", {detail: p.failed})) }) },
     useProgram(p) { program = p }, deleteProgram(p) { if (p) p.gone = true }, getProgramInfoLog: p => p.failed ?? "", validateProgram: nothing,
     getProgramParameter(p, k) { switch (k) { case 0x91b1: return !p.building || !!p.failed; case 0x8b82: return !p.failed; case 0x8b86: { const x = partsOf(p); return x.uniforms.length + x.samplers.length } case 0x8b89: return partsOf(p).attributes.length } return cannot("the program fact 0x" + k.toString(16)) },
