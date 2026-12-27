@@ -6,7 +6,7 @@
 // A sign on the page that the page around has too says so: data-sign="again" or "sound".
 const view = globalThis, quiet = () => {};
 const native = { ask: view.requestAnimationFrame.bind(view), drop: view.cancelAnimationFrame.bind(view), now: performance.now.bind(performance) };
-let stopped = false, stood = 0, lost = 0, latest = 0, asked = 0, moving = [];
+let stopped = false, stood = 0, lost = 0, latest = 0, shown = 0, asked = 0, moving = [];
 const waits = new Map(), fingers = new Map(), keys = new Map(), voices = new Map();
 
 // The game's time is the real one without the time it stood. It never runs back.
@@ -15,7 +15,8 @@ performance.now = () => time(native.now());
 
 function ask(id) {
   const wait = waits.get(id); if (wait.real) return;
-  wait.real = native.ask(at => { waits.delete(id); wait.f(time(at)); });
+  // A picture that is drawn again while the game stands has the time of the last one, so no tick runs.
+  wait.real = native.ask(at => { waits.delete(id); if (!stopped || !shown) shown = time(at); wait.f(shown); });
 }
 view.requestAnimationFrame = f => { waits.set(++asked, { f, real: 0 }); if (!stopped) ask(asked); return asked; };
 view.cancelAnimationFrame = id => { const wait = waits.get(id); waits.delete(id); if (wait?.real) native.drop(wait.real); };

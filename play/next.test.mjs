@@ -284,7 +284,7 @@ test("while a game runs there is one sign over it, and the line about recording 
   }
   assert.equal(places.size, 1, "the sign is not at the same place in every game");
   // The check has teeth. Each of these takes the line, the switch or the way to them.
-  for (const broken of ["#told{display:none!important}", "#record{visibility:hidden}", "#sheet #told{transform:translateY(900px)}", "#off{pointer-events:none}", "#mark{display:none}", "#off{min-height:0;height:20px}", "iframe{z-index:2}"]) {
+  for (const broken of ["#told{display:none!important}", "#record{visibility:hidden}", "#sheet #told{transform:translateY(900px)}", "#off{pointer-events:none}", "#mark{display:none}", "#off{min-height:0!important;height:20px!important}", "iframe{z-index:2}"]) {
     await page.goto(url + "?game=onepearl"); await ready(); await page.addStyleTag({ content: broken }); await assert.rejects(reach(page), undefined, broken + " was not noticed");
   }
 });
