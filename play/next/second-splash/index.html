@@ -126,6 +126,7 @@ header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0
 #ghost{filter:drop-shadow(0 0 9px #dffcff)}
 #say{position:fixed;left:50%;top:52%;translate:-50% 0;width:88vw;margin:0;text-align:center;pointer-events:none;font:850 clamp(29px,8.6vw,44px)/1.1 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;color:#fff;paint-order:stroke;-webkit-text-stroke:5px #04182c;text-shadow:0 2px 12px #02142a}
 #say.low{top:64.5%}
+[data-waits] #say{visibility:hidden}
 #say.goal,#say.now{color:#ffd45a}
 #say.here{width:max-content;translate:-50% -50%}
 #say.goal.here{width:200vw;display:grid;grid-template-columns:1fr 1fr;gap:104px}

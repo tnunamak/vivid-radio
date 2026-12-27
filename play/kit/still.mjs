@@ -35,7 +35,7 @@
   };
 
   const hear = (types, work) => { for (const type of types) view.addEventListener(type, e => { if (stopped) e.stopImmediatePropagation(); else work(e); }, true); };
-  // After Go on the still picture stands for a breath. Whoever puts a finger down sooner is ready, and
+  // After Resume the still picture stands for a breath. Whoever puts a finger down sooner is ready, and
   // the game gets that very touch.
   for (const type of ["pointerdown", "keydown"]) view.addEventListener(type, () => { if (breath !== null) wake(); }, true);
   hear(["pointerdown"], e => fingers.set(e.pointerId, e));
@@ -46,12 +46,14 @@
   // A page that comes into sight again is a new beginning for some games, and worth a tick to them.
   hear(["lostpointercapture", "blur", "focus", "visibilitychange"], quiet);
 
+  // While it waits for the finger the page says so, and a game can hide what would say otherwise.
+  const calls = on => document.documentElement.toggleAttribute("data-waits", on);
   view.still = {
     get stopped() { return stopped; },
     // Where the finger was that held the game as it was stopped. The game waits until one is down again.
     get held() { return held; },
     stop() {
-      clearTimeout(breath); breath = null; if (stopped) return;
+      clearTimeout(breath); breath = null; calls(false); if (stopped) return;
       const [finger] = fingers.values(); held = finger ? { x: finger.clientX, y: finger.clientY } : null;
       // The game sees every finger leave without a throw, for none will be there when it goes on.
       for (const { target, pointerId, pointerType, clientX, clientY } of [...fingers.values()]) target.dispatchEvent(new PointerEvent("pointercancel", { pointerId, pointerType, clientX, clientY, bubbles: true, isPrimary: true }));
@@ -67,11 +69,11 @@
       if (!stopped) return; clearTimeout(breath); breath = null; if (!rest) return wake();
       // A phone that was put away meanwhile gets its breath when it is back.
       const over = () => { if (document.hidden) breath = setTimeout(over, rest); else wake(); };
-      breath = held ? 0 : setTimeout(over, rest);
+      breath = held ? 0 : setTimeout(over, rest); calls(!!held);
     },
   };
   function wake() {
-    clearTimeout(breath); breath = held = null;
+    clearTimeout(breath); breath = held = null; calls(false);
     lost += native.now() - stood; stopped = false;
     for (const id of [...waits.keys()]) ask(id);
     for (const [voice, on] of voices) if (on) voice.hold(false).catch(quiet);

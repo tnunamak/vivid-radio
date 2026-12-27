@@ -51,13 +51,15 @@ test("every game truly stops, goes on without a jump, and its recording stays th
     const again = (await rulesOf(id)).replay(null, { ...own, log });
     assert.equal(again.record().mark, own.mark, "the recording is another match"); await page.close();
   });
-  // After Go on: a breath over the still picture, or until a finger is down, and that touch counts.
+  // After Resume: a breath over the still picture, or until a finger is down, and that touch counts.
   for (const id of Object.keys(GAMES)) await t.test(GAMES[id].name + " takes a breath, loses no touch, and begins again with one", async () => {
     const { page, touch } = await open(id), tick = () => page.evaluate(() => globalThis.playing.s.tick), stopped = () => page.evaluate(() => still.stopped);
     // It was held by a finger, so it waits for one however long that takes.
     await page.evaluate(() => still.stop()); await touch("touchEnd"); assert.ok(await page.evaluate(() => still.held)); let was = await now(page);
     await page.evaluate(() => still.go(500)); await page.waitForTimeout(900); assert.ok(await stopped(), "it did not wait for the finger"); assert.equal(await tick(), was.tick);
-    await touch("touchStart", 180, 440); assert.equal(await stopped(), false); await page.waitForFunction(tick => globalThis.playing.s.tick > tick, was.tick);
+    // No word of the game may ask to let go while the finger is asked for.
+    const words = () => page.evaluate(() => { const say = document.querySelector("#say"); return say ? getComputedStyle(say).visibility : "none"; }); if (id === "secondsplash") assert.equal(await words(), "hidden", "the game still talks to the finger");
+    await touch("touchStart", 180, 440); assert.equal(await stopped(), false); if (id === "secondsplash") assert.equal(await words(), "visible"); await page.waitForFunction(tick => globalThis.playing.s.tick > tick, was.tick);
     const row = await page.evaluate(({ rows }) => globalThis.playing.log.slice(rows).map(row => row.filter(it => typeof it === "string")[0]), was); assert.equal(row[0], "d", "the touch was lost"); await touch("touchEnd"); await page.waitForTimeout(100);
     // Nobody held it: it stands for half a second and then goes on alone.
     const [soon, late] = await page.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); still.stop(); still.go(500); await wait(250); const soon = still.stopped; await wait(600); return [soon, still.stopped]; }); assert.deepEqual([soon, late], [true, false]);
