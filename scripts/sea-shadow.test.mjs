@@ -17,12 +17,14 @@ test("a caster can use its own geometry without changing the visible picture", (
   const mesh = new THREE.Mesh(geo, mat), frames = [], order = [], refreshed = new Set(), pictures = []
   mesh.userData.shadowForm = (_, texel, sees, picture) => { pictures.push(picture); return filtered }
   scene.add(mesh)
+  const tops = [], handles = new Map(), made = new Map(); let bound
+  const handle = texture => { if (!handles.has(texture)) { const h = {}; handles.set(texture, h); made.set(h, texture) } return handles.get(texture) }
   const renderer = {
     extensions: {has: () => true}, domElement: new EventTarget(),
     getRenderTarget: () => null, setRenderTarget() {}, getClearAlpha: () => 1,
     getClearColor() {}, setClearColor() {}, clear() {},
-    getContext: () => ({invalidateFramebuffer: () => order.push("discard depth"), generateMipmap: () => order.push("make mips")}),
-    state: {bindTexture() {}, unbindTexture() {}}, properties: {get: () => ({})},
+    getContext: () => ({invalidateFramebuffer: () => order.push("discard depth"), generateMipmap: () => order.push("make mips"), texParameteri: (_, name, level) => tops.push([level, made.get(bound)])}),
+    state: {bindTexture(_, t) { bound = t }, unbindTexture() {}}, properties: {get: texture => ({__webglTexture: handle(texture)})},
     render(scene, cam) { refreshed.add(cam); order.push("draw"); frames.push([mesh.geometry, mesh.geometry.instanceCount, mesh.layers.mask, mesh.material.defines.CASTS]) },
   }
   const shadow = createShadow({THREE, camera, renderer, water, quality: {name: "phone"}, pace: createPace({phone: true})}, scene)
@@ -45,6 +47,10 @@ test("a caster can use its own geometry without changing the visible picture", (
     assert.strictEqual(mesh.material, mat)
     assert.equal(mesh.geometry.instanceCount, 9)
     assert.equal(mesh.layers.mask, 1)
+    // No smaller copy is made than a shader can ask for, said once per texture and again after a lost context
+    assert.deepEqual(tops.map(([level]) => level), [6, 4])
+    handles.clear(); shadow.draw({n: 15}); shadow.draw({n: 17}); shadow.draw({n: 19}); shadow.draw({n: 21})
+    assert.deepEqual(tops.map(([level]) => level).sort(), [4, 4, 6, 6])
   } finally { shadow.dispose() }
 })
 
