@@ -11,6 +11,7 @@
 //   ink.js           instead of a room: the same sea as a drawing, which runs out of the opening
 //   glass.js         the same sea as cut glass in lead, by the same way in and out
 //   woven.js         the same sea as cloth, threads over and under, by the same way in and out
+//   paper.js         the same sea cut from paper, sheet on sheet before a lamp, by the same way in and out
 //   The rare worlds are a list below and share one rarity: together they come no oftener than the drawing alone did,
 //   never two at once and never the same twice; the one unseen for longest comes next. A fourth world is one more line.
 //
@@ -27,6 +28,7 @@ import {createPass} from "./portal-pass.js"
 import {createInk, LEAST, PAPERS, STAY} from "./ink.js"
 import {createGlass, GLASSES} from "./glass.js"
 import {createWoven, WEAVES} from "./woven.js"
+import {createPaper, PAPERSETS} from "./paper.js"
 
 const CELL = 104, RISE = 95.68, ID = 4e11, mod = (a, n) => ((a % n) + n) % n
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
@@ -45,18 +47,19 @@ export function chooseRare(cands, chance) {
 export function create(ctx) {
   const {THREE, water, camera, seed} = ctx, V = THREE.Vector3, object = new THREE.Group(), gate = createGate(THREE)
   const own = {uDark: {value: 0}, uRoomPulse: {value: 0}, uRoomTint: {value: new V(1, 1, 1)}, uGrow: {value: 0}, uDoor: {value: 0}, uKind: {value: 0}, uGateSeed: {value: 0}, uCross: {value: 0}, uPlay: {value: 0}, uWhite: {value: 0}, uWhiteSun: {value: new V(0, 1, 0)}, uRoomDeep: {value: new V(0, 0, -1)}, uRoomBurst: {value: 0}, uRoomFire: {value: .112}}
-  const room = createToys(ctx, gate, own, roomGLSL), frame = createFrame(ctx, gate, own), pass = createPass(ctx, gate, own, object), ink = createInk(ctx, gate), glass = createGlass(ctx, gate), woven = createWoven(ctx, gate)
+  const room = createToys(ctx, gate, own, roomGLSL), frame = createFrame(ctx, gate, own), pass = createPass(ctx, gate, own, object), ink = createInk(ctx, gate), glass = createGlass(ctx, gate), woven = createWoven(ctx, gate), paper = createPaper(ctx, gate)
   // The rare worlds. seen = the journal words that say when it last came; lazy = only its own frame asks for its program
   // (due Infinity until then), where the drawing keeps its old way and may be prepared ahead.
   const worlds = [
     {key: "ink", ctrl: ink, rows: PAPERS, seen: r => r.name},
     {key: "glass", ctrl: glass, rows: GLASSES, seen: () => "glass", lazy: true},
     {key: "woven", ctrl: woven, rows: WEAVES, seen: () => "woven", lazy: true},
+    {key: "paper", ctrl: paper, rows: PAPERSETS, seen: () => "paper", lazy: true},
   ]
   let world = ink /* the rare world that is coming, or is on */; object.add(room.object, frame.object); room.object.visible = frame.object.visible = false
   let apart = 0, roomKey = 1, asked = false, home = null, grow = 0, since = 40, inside = 0, count = 0, fresh = true, tries = 0, age = 0, wasRelease = 0, released = -99, n = 0, liveliness = .4, leaps = 0, poured = false, due = null, song = null, songAt = 0, weights = {white: 1}
   const outerClear = water.clear, outerPlaces = water.places, outside = (x, y, z) => outerClear ? outerClear(x, y, z) : 60
-  const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, outside, picture: pass.picture, call() { asked = true }}
+  const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, paper, outside, picture: pass.picture, call() { asked = true }}
   // grow() selects the skin and the branches before they come into view.
   // Waiting for every variation here would cost more than the opening itself.
   const when = () => {

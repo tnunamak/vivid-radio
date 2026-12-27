@@ -1,0 +1,40 @@
+// The paper sea (public/sea/paper.js): the fourth rare world, by the same rules as the drawing, the glass and the cloth.
+import test from "node:test"
+import assert from "node:assert/strict"
+import {registerHooks} from "node:module"
+import {readFileSync} from "node:fs"
+const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+const THREE = await import("three"), {createPaper, PAPERSETS, paperGLSL} = await import("../public/sea/paper.js"), {glassGLSL} = await import("../public/sea/glass.js"), {wovenGLSL} = await import("../public/sea/woven.js"), {createGate} = await import("../public/sea/portal-gate.js"), {createPost} = await import("../public/sea/post.js"), {createAlmanac} = await import("../public/sea/almanac.js")
+hooks.deregister()
+const quiet = {hitKick: 0, level: .6, release: 0, beat: false}, source = name => readFileSync(new URL("../public/sea/" + name, import.meta.url), "utf8")
+const bench = (water = {}) => { const post = createPost({setRenderTarget() {}, render() {}}, 372, 678, {name: "phone", samples: 0, glowMips: 5}), camera = new THREE.PerspectiveCamera(50, .55, .05, 220); return {post, paper: createPaper({THREE, water, post, camera}, createGate(THREE)), lead: {position: new THREE.Vector3(3, 0, 0)}} }
+const count = (text, what) => (text.match(what) || []).length
+// Seven depths, the picture once, the dive's lens once.
+const dotReads = glsl => count(glsl, /paperDeep\(/g) - 1 + count(glsl, /textureLod\(a,/g) + count(glsl, /texelFetch\(uShown/g)
+// Words that GLSL keeps for itself: a phone refuses the whole picture for one of them.
+const KEPT = /\b(?:float|vec[234]|int|bool|mat3)\s+(?:[\w.=()*+\-/,]*,)?(cast|input|output|half|fixed|sample|filter|common|partition|active|noise|template|this|union|using|goto|inline|long|short|double|smooth|flat|patch|resource|shared)\b/
+const falling = glsl => [...glsl.matchAll(/smoothstep\((-?[\d.]+),(-?[\d.]+),/g)].filter(m => +m[1] >= +m[2]).map(m => m[0])
+test("a sheet costs no more reads a dot than the drawing", () => {
+  assert.equal(dotReads(paperGLSL), 9); assert.ok(dotReads(paperGLSL + "float x(vec2 w){return paperDeep(w)+paperDeep(w);}") > 10, "a greedier one is counted")
+  assert.doesNotMatch(paperGLSL, /texture2D\(|dFdx|dFdy|fwidth/, "after an early return every read must say its level")
+})
+test("no rare world uses a word that GLSL keeps, or a smoothstep that falls", () => {
+  for (const glsl of [paperGLSL, glassGLSL, wovenGLSL]) { assert.doesNotMatch(glsl, KEPT); assert.deepEqual(falling(glsl), []) }
+  assert.match("float z2=1.,cast=(.6)", KEPT, "the word that broke the first paper"); assert.equal(falling("smoothstep(.4,.1,x)").length, 1)
+})
+test("nothing of the paper costs anything while there is none; it floods out and back", () => {
+  const {post, paper, lead} = bench(); paper.draw(false); assert.equal(post.drawing, null); paper.draw(true); assert.equal(post.drawing, paper.material)
+  paper.flood({x: 0, y: 0, z: 0}); let n = 0; while (paper.run) { paper.step({dt: 1 / 60, music: quiet, lead}, false); n++ } assert.ok(n > 150 && n < 420, n + " steps"); assert.equal(paper.world, 1)
+  paper.flood(lead.position); while (paper.run) paper.step({dt: 1 / 60, music: quiet, lead}, false); assert.equal(paper.world, 0); paper.draw(false); assert.equal(post.drawing, null); paper.dispose()
+})
+test("the lamp follows the beat, the shadows follow the loudness", () => {
+  const {paper, lead} = bench(), run = music => { for (let n = 0; n < 240; n++) paper.step({dt: 1 / 60, music, lead}, false); return [paper.uniforms.uPaperBeat.value, paper.uniforms.uPaperLoud.value] }
+  const loud = run({hitKick: 1, level: 1}), still = run({hitKick: 0, level: 0}); assert.ok(loud[0] > .9 && loud[1] > .9, loud.join()); assert.ok(still[0] < .05 && still[1] < .05, still.join())
+  assert.match(paperGLSL, /beat=uPaperBeat; out_\+=uPaperLamp/); assert.match(paperGLSL, /len=\([^;]*uPaperLoud\)/)
+})
+test("the portal asks it like the others, and every paper comes in time", () => {
+  assert.match(source("portal.js"), /\{key: "paper", ctrl: paper, rows: PAPERSETS, seen: \(\) => "paper", lazy: true\}/); assert.match(source("early.js"), /\bpaper\.js\b/)
+  assert.equal(new Set(PAPERSETS.map(p => p.name)).size, PAPERSETS.length); assert.equal(bench().paper.wish(1), null, "without a journal there is none")
+  const seen = new Set(); for (const seed of [1, 2, 3, 4]) { const almanac = createAlmanac(seed, ["@20812"]), {paper} = bench({almanac}); for (let song = 0; song < 600; song++) { const row = paper.wish(song * 7); if (row) { seen.add(row.name); paper.choose(row); paper.flood({x: 0, y: 0, z: 0}); paper.land(); paper.world = 0 } almanac.turn() } }
+  assert.equal(seen.size, PAPERSETS.length, [...seen].join())
+})
