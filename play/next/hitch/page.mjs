@@ -117,7 +117,8 @@ function frame(now) {
     return;
   }
   if(replaying)return;
-  const ms=previous ? now-previous : 1000*STEP;
+  // A stopped game that is only drawn again, on a phone that was turned, takes no step.
+  const ms=previous ? now-previous : globalThis.still?.stopped ? 0 : 1000*STEP;
   const dt=clamp(ms/1000,0,.1);
   previous=now;
   if(log.length)elapsed+=dt;
