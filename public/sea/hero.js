@@ -32,11 +32,11 @@ void main(){
 const WALL_FRAG = /* glsl */`
 varying vec3 vP,vN,vL; varying vec2 vS; varying vec4 vW;
 uniform sampler2D uBehind; uniform vec2 uPixel; uniform float uLens;
-vec3 behind(vec3 N,vec3 rd,float path){
+mediump vec3 behind(vec3 N,vec3 rd,float path){
   vec2 uv=gl_FragCoord.xy*uPixel; float far=length(vP-cameraPosition);
   vec3 vn=mat3(viewMatrix)*N; float scale=projectionMatrix1/far;
   vec2 bend=-vn.xy*path*.34*scale*vec2(uPixel.x/uPixel.y,1.); float blur=path*.028*scale;
-  vec3 c=vec3(0.); float sum=0.;
+  mediump vec3 c=vec3(0.); mediump float sum=0.;
   for(int i=0;i<TAPS;i++){float r=sqrt((float(i)+.5)/float(TAPS)),t=float(i)*2.399963; vec2 o=vec2(cos(t),sin(t))*r*blur*vec2(uPixel.x/uPixel.y,1.);
     c+=min(texture2D(uBehind,uv+bend+o).rgb,vec3(12.)); sum+=1.;}
   return c/sum;
@@ -59,39 +59,39 @@ void main(){
 #else
   float a2=a,s2=s;
 #endif
-  float fw=length(vec2(length(dx),length(dy)))*.8; vec4 g=pigment(s2,a2,fw,fw/max(s,.03));
+  float fw=length(vec2(length(dx),length(dy)))*.8; mediump vec4 g=pigment(s2,a2,fw,fw/max(s,.03));
   float rim=smoothstep(.93,1.,s),lappet=smoothstep(.8,.97,s);
   // colours: amber gel, crimson flames, gold canals. Asleep it is rose and violet.
-  vec3 gel=mix(vec3(.62,.36,.68),vec3(1.,.26,.07),uWarm),flame=mix(vec3(.36,.06,.38),vec3(.72,.018,.045),uWarm),gold=mix(vec3(.8,.62,.85),vec3(1.,.66,.24),uWarm);
-  float out1=smoothstep(.45,1.,s2); gel=mix(gel,mix(vec3(.5,.3,.85),vec3(.86,.10,.30),uWarm),out1*.85); flame=mix(flame,mix(vec3(.28,.05,.5),vec3(.40,.012,.24),uWarm),out1);
+  mediump vec3 gel=mix(vec3(.62,.36,.68),vec3(1.,.26,.07),uWarm),flame=mix(vec3(.36,.06,.38),vec3(.72,.018,.045),uWarm),gold=mix(vec3(.8,.62,.85),vec3(1.,.66,.24),uWarm);
+  mediump float out1=smoothstep(.45,1.,s2); gel=mix(gel,mix(vec3(.5,.3,.85),vec3(.86,.10,.30),uWarm),out1*.85); flame=mix(flame,mix(vec3(.28,.05,.5),vec3(.40,.012,.24),uWarm),out1);
   gel=mix(gel,mix(vec3(.55,.4,.8),vec3(1.,.44,.16),uWarm),smoothstep(.5,.0,s)*.6);
-  vec3 pig=mix(gel,flame,g.x*.88); pig=mix(pig,gold,g.y*.42*(1.-g.x*.5)); pig*=.82+.36*g.z;
+  mediump vec3 pig=mix(gel,flame,g.x*.88); pig=mix(pig,gold,g.y*.42*(1.-g.x*.5)); pig*=.82+.36*g.z;
   // the crown wears a star, so that from above it is not one plain dome
   float star=.235+.06*cos(a2*8.)+.022*cos(a2*16.),crown=smoothstep(star+.012+fw,star-.012-fw,s2),line=exp(-pow((s2-star)/(.010+fw),2.)),pip=smoothstep(.052+fw,.036-fw,s2);
-  vec3 wine=mix(vec3(.20,.05,.42),vec3(.42,.008,.12),uWarm); pig=mix(pig,wine*(.75+.5*g.z),crown*.82*(1.-pip)); pig=mix(pig,gold,line*.75+pip*.6); gel=mix(gel,wine,crown*.9*(1.-pip));
-  float dens=crown*7.*(1.-pip)+line*4.+(mix(1.1,2.7,smoothstep(.12,.6,s))+2.2*out1+g.x*11.+g.y*3.+(g.z-.5)*1.6+g.w*1.4*(.3+vW.y))*(1.+lappet*2.2)*(1.+1.3*uPale*smoothstep(.05,.4,s));
+  mediump vec3 wine=mix(vec3(.20,.05,.42),vec3(.42,.008,.12),uWarm); pig=mix(pig,wine*(.75+.5*g.z),crown*.82*(1.-pip)); pig=mix(pig,gold,line*.75+pip*.6); gel=mix(gel,wine,crown*.9*(1.-pip));
+  mediump float dens=crown*7.*(1.-pip)+line*4.+(mix(1.1,2.7,smoothstep(.12,.6,s))+2.2*out1+g.x*11.+g.y*3.+(g.z-.5)*1.6+g.w*1.4*(.3+vW.y))*(1.+lappet*2.2)*(1.+1.3*uPale*smoothstep(.05,.4,s));
   float tau=path*dens;
-  vec3 T=exp(-tau*mix(vec3(.55,.75,.6),vec3(.20,1.35,.80),uWarm)); // thin gel swallows the green, so the sea seen through it turns violet and never grey
+  mediump vec3 T=exp(-tau*mix(vec3(.55,.75,.6),vec3(.20,1.35,.80),uWarm)); // thin gel swallows the green, so the sea seen through it turns violet and never grey
   // light: the sun straight on, the sun through the body, the sky, and the animal's own lamp
   vec3 sun=sunHere(vP),L=uSun; float nl=dot(N,L);
 #if WALL==1
   nl=-nl; // the lit face of this wall is its outer one
 #endif
   float reach=exp(-h*dens*.35/max(abs(nl),.25));
-  float front=pow(max((nl+.35)/1.35,0.),1.5),through=max(-nl,0.)*.55+.18,forwardS=pow(max(dot(rd,L)*.5+.5,0.),3.);
-  vec3 deep=pig*pig*1.3; // light that crossed more pigment is more saturated
-  vec3 col=pig*sun*front*.42+mix(pig,deep,.7)*sun*through*(.22+1.5*forwardS)*reach;
+  mediump float front=pow(max((nl+.35)/1.35,0.),1.5),through=max(-nl,0.)*.55+.18,forwardS=pow(max(dot(rd,L)*.5+.5,0.),3.);
+  mediump vec3 deep=pig*pig*1.3; // light that crossed more pigment is more saturated
+  mediump vec3 col=pig*sun*front*.42+mix(pig,deep,.7)*sun*through*(.22+1.5*forwardS)*reach;
 #if WALL==1
   col=deep*sun*(.10+.42*front*reach+.25*through*forwardS); // light here has already crossed the wall
 #endif
   col+=pig*skyHere(N)*(WALL==1?.10:.20);
 #if WALL==1
   // The quiet impossibility: between the flames the hollow opens on a night far deeper than the animal.
-  float open=smoothstep(.8,.5,s)*(1.-.92*g.x)*(1.-.7*g.y)*smoothstep(.12,.3,mu); vec3 night=nightInside(normalize(ro+vL*.07),open);
+  mediump float open=smoothstep(.8,.5,s)*(1.-.92*g.x)*(1.-.7*g.y)*smoothstep(.12,.3,mu); mediump vec3 night=nightInside(normalize(ro+vL*.07),open);
   col*=mix(.35,1.,smoothstep(.1,.95,s)); // the hollow is lit from its mouth
 #endif
   col+=mix(pig,gel,.65)*innerLight(vL)*(WALL==1?.45:.72*(1.-.45*crown*(1.-pip)));
-  vec3 body=col*(1.-exp(-tau*1.15));
+  mediump vec3 body=col*(1.-exp(-tau*1.15));
   // the skin
   vec3 q3=vec3(vS*34.,s*9.); vec3 dent=vec3(noise3(q3),noise3(q3+7.3),noise3(q3+15.1))-.5; vec3 Ns=normalize(N+dent*.16);
   vec3 H=normalize(L-rd); float wet=pow(max(dot(Ns,H),0.),240.)*.42*(.4+.6*caustic(vP))+pow(max(dot(N,H),0.),16.)*.022, f=pow(1.-mu,3.);
@@ -99,14 +99,14 @@ void main(){
   body+=sun*wet+skyHere(reflect(rd,N))*f*.4+mix(vec3(.5,.45,.9),vec3(1.,.55,.4),uWarm)*f*.3*(.3+uGlow)*carry(vP);
 #endif
   // rim: a fine bright seam, and sixteen small lamps that answer the hits
-  float seam=smoothstep(.965,.992,s); float bead=smoothstep(.13,.02,abs(sin(a*8.)))*smoothstep(.93,.985,s);
+  mediump float seam=smoothstep(.965,.992,s); mediump float bead=smoothstep(.13,.02,abs(sin(a*8.)))*smoothstep(.93,.985,s);
   body+=gold*seam*(.12+.5*uLife)*(.4+uGlow)*carry(vP)+vec3(1.,.72,.38)*bead*(.35+1.3*uGlow+1.6*uHits)*carry(vP);
 #if WALL==1
   body=mix(body,body*.3+night,open*.85); T*=1.-open*.85;
 #endif
   // on white it is drawn in ink: a dark wine edge, and a heart that light does not get through
-  float ink=uPale*pow(1.-mu,1.6); body=mix(body,body*vec3(.50,.16,.34)+vec3(.05,.004,.045),ink*.85); T*=mix(vec3(1.),vec3(.42,.16,.34),ink);
-  float dist=distance(vP,cameraPosition); vec3 keep=exp(-(uAbsorb+uHaze*.6)*dist*.8); vec3 haze=seaScatter(rd)*(1.-exp(-uHaze*dist*1.25));
+  mediump float ink=uPale*pow(1.-mu,1.6); body=mix(body,body*vec3(.50,.16,.34)+vec3(.05,.004,.045),ink*.85); T*=mix(vec3(1.),vec3(.42,.16,.34),ink);
+  float dist=distance(vP,cameraPosition); mediump vec3 keep=exp(-(uAbsorb+uHaze*.6)*dist*.8); mediump vec3 haze=seaScatter(rd)*(1.-exp(-uHaze*dist*1.25));
   body=body*keep+haze*(1.-dot(T,vec3(.333)));
 #if TAPS>0
   gl_FragColor=vec4(behind(N,rd,path)*T+body,1.);
@@ -143,12 +143,12 @@ const ORGAN_FRAG = /* glsl */`
 varying vec3 vP,vN,vL,vC;
 void main(){
   vec3 rd=normalize(vP-cameraPosition),N=normalize(vN); N*=sign(dot(-rd,N)+1e-5); float mu=clamp(dot(-rd,N),0.,1.),sac=step(3.5,vC.z);
-  float grain=noise3(vL*46.),fold=noise3(vL*17.);
-  vec3 skin=mix(mix(vec3(.75,.45,.8),vec3(1.,.36,.22),uWarm),mix(vec3(.6,.4,.75),vec3(1.,.34,.2),uWarm),sac);
-  skin*=.7+.5*grain; vec3 sun=sunHere(vP)*vec3(.8,.4,.2)*.5;
-  float nl=dot(N,uSun); vec3 c=skin*(sun*max((nl+.4)/1.4,0.)+skyHere(N)*.2);
+  mediump float grain=noise3(vL*46.),fold=noise3(vL*17.);
+  mediump vec3 skin=mix(mix(vec3(.75,.45,.8),vec3(1.,.36,.22),uWarm),mix(vec3(.6,.4,.75),vec3(1.,.34,.2),uWarm),sac);
+  skin*=.7+.5*grain; mediump vec3 sun=sunHere(vP)*vec3(.8,.4,.2)*.5;
+  float nl=dot(N,uSun); mediump vec3 c=skin*(sun*max((nl+.4)/1.4,0.)+skyHere(N)*.2);
   // they glow from within: brightest where the eye looks deepest into them
-  vec3 ember=mix(mix(vec3(.75,.35,.8),vec3(3.6,1.9,.72),uWarm),mix(vec3(.5,.25,.6),vec3(1.7,.34,.12),uWarm),sac);
+  mediump vec3 ember=mix(mix(vec3(.75,.35,.8),vec3(3.6,1.9,.72),uWarm),mix(vec3(.5,.25,.6),vec3(1.7,.34,.12),uWarm),sac);
   c=mix(c,c*vec3(.75,.35,.4),uPale); c+=ember*mix(vec3(1.),vec3(.62,.26,.30),uPale)*uGlow*carry(vP)*(.16+.8*mu*mu)*(.65+.6*fold)*mix(1.,mix(1.1,1.0,smoothstep(.1,.9,vC.x)),sac);
   gl_FragColor=vec4(seaFog(c,vP),1.);
 }`

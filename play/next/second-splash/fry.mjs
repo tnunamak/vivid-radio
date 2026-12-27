@@ -106,10 +106,14 @@ export function fry() {
   const dye = { value: coats[1] }, dye2 = { value: coats[1] };
   const group = new T.Group(), fish = minnows(dye, dye2), light = glints(dye, dye2);
   group.add(fish, light.points);
+  // Gold that is only on its way is dim, most of all where it was just eaten.
+  // The light on the water where it will rest is what to look at.
+  const dim = part => .3 + .7 * part * part;
   const pivot = new T.Object3D(), tint = new T.Color();
   // Two staggered ranks turn from the leader back. Keep a little
   // clear water between the noses and the tails as they wheel.
   const rank = [-1, 0, 1, -.5, .5];
+  const mix = (a, b, t) => a + (b - a) * t;
   function add(a, r, z, yaw, size, glow, spark, alert = 0) {
     const j = fish.count++;
     pivot.position.set(Math.sin(a) * r, -Math.cos(a) * r, z);
@@ -135,7 +139,7 @@ export function fry() {
       // is still filling up is dim.
       const main = equal || !i, who = main && claimed(g.n);
       const journey = main && !finish && migration(s, g);
-      if (journey) journeys.push(journey);
+      if (journey) journeys.push({ ...journey, front: g.front, back: !both(s) && s.gather.front });
       if (i) dye2.value = coats[who || 1];
       const warning = who && hit?.n !== g.n, last = warning && s.score[who] === WIN - 1;
       if (!i) cut = warning && !last && !equal;
@@ -178,14 +182,14 @@ export function fry() {
     // With two schools to eat, the gold that is only on its way must not
     // outshine them.
     const faint = equal ? .62 : 1;
-    for (const { a, turn, part } of journeys) {
+    for (const { a, turn, part, front, back } of journeys) {
       for (let j = 0; j < 24; j++) {
         const t = part * (1 - .76 * j / 24 * (1 - part));
         const phase = j * 2.4 + t * 8;
         const u = a + t * turn + .04 * Math.sin(phase) * (1 - part);
-        const r = R - 2.86 - water(s, u).height, swing = Math.sin(phase * 1.7);
+        const shore = R - 2.86 - water(s, u).height, r = mix(back ? R - back : shore, front ? R - front : shore, t ** 3), swing = Math.sin(phase * 1.7);
         add(u, r + swing * (1.28 + Math.sin(part * Math.PI)), Math.sin(j) * 1.3,
-          (turn < 0 ? Math.PI : 0) + .37 * swing, (1.18 - .019 * j) * (.5 + .5 * faint), (1.3 - .019 * j) * faint, .49 * faint * swing * swing);
+          (turn < 0 ? Math.PI : 0) + .37 * swing, (1.18 - .019 * j) * (.3 + .7 * faint * dim(part)), (1.3 - .019 * j) * faint * dim(part), .49 * faint * dim(part) * swing * swing);
       }
     }
     light.height.value = height;

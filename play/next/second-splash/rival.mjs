@@ -180,9 +180,10 @@ export function swagger(s) {
 
 // White lies there and nobody touches him. Red has no race to win then. He
 // hops about the lagoon and stays away from the gold. When it's even he
-// takes a school after a long while, to show what the gold is for.
+// takes a school after a long while, to show what the gold is for. Gold
+// that has come to help White is not for him either.
 const BORED = 120, HUNGRY = 1000;
-const playing = s => idles(s, 24) || waits(s) && alone(s) && rest(s) > BORED && rest(s) < HUNGRY;
+const playing = s => idles(s, 24) || !!s.grounds[0].front || waits(s) && alone(s) && rest(s) > BORED && rest(s) < HUNGRY;
 function hop(s, f) {
   const dice = random(s.seed + Math.imul(f.launches + 3, 0x2f6e2b1)), side = dice.pick([-1, 1]), gold = shoal(s).a;
   const beaches = [1.2, 1.9, 2.6].map(by => wrap(f.a + side * (by + dice.in(-.2, .2))));

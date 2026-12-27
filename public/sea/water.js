@@ -51,7 +51,7 @@ float seaShadeAir(vec3 p){return 1.;}
 vec3 seaLamp(vec3 p,vec3 N){vec3 h=uHeroPos-p; float r2=dot(h,h); return uHeroGlow*max((dot(N,h)/sqrt(r2+1e-4)+.4)/1.4,0.)/(1.+r2*.35);}`
 
 // light.js also swaps this for its own: the light of each medium, and the soft key on the subject.
-const KEY = `void seaSet(inout vec3 sun,inout vec3 sky,float lit,vec3 p){sky*=mix(mix(vec3(.36,.38,.60),vec3(.46,.44,.70),uPale),vec3(1.),lit);}
+const KEY = `void seaSet(inout mediump vec3 sun,inout mediump vec3 sky,mediump float lit,vec3 p){sky*=mix(mix(vec3(.36,.38,.60),vec3(.46,.44,.70),uPale),vec3(1.),lit);}
 struct Lit{vec3 plain,rich,wet,glow; float ink,sung;}; // see seaLit
 Lit seaRim(vec3 N,vec3 V,vec3 p,float thin,float lit){return Lit(vec3(0.),vec3(0.),vec3(0.),vec3(0.),0.,0.);}
 float seaStage(vec3 p){return 1.;}
@@ -83,9 +83,11 @@ export function createWater() {
   }
   const glsl = /* glsl */`
 #define AIR_IN ${(.5 - 2 / AIR).toFixed(6)}
-uniform float uDawn,uTime,uLife,uWaveFade,uHaze,uPale,uPlaneOn,uSurfaceY,uKick,uLow,uAir,uPres,uSwell;
-uniform vec4 uWave,uPlane; uniform vec3 uMedium[${COUNT * 2}],uTable[${COUNT * 4}]; uniform vec4 uShare[2];
-uniform vec3 uSun,uSunColor,uMoonColor,uDeep,uMid,uShallow,uNightDeep,uNightMid,uNightShallow,uAbsorb,uSunAbsorb,uHeroPos,uHeroGlow;
+// Places, times and directions are exact. Colours, shares and what the music says are half as fine (mediump): a phone's card has room for few
+// exact numbers at once, and spills the rest to its slow memory. The distance alone waited 100 cycles a dot for it.
+uniform highp float uDawn,uTime,uSurfaceY; uniform mediump float uLife,uWaveFade,uHaze,uPale,uPlaneOn,uKick,uLow,uAir,uPres,uSwell;
+uniform highp vec4 uWave,uPlane; uniform mediump vec3 uMedium[${COUNT * 2}],uTable[${COUNT * 4}]; uniform mediump vec4 uShare[2];
+uniform highp vec3 uSun,uHeroPos; uniform mediump vec3 uSunColor,uMoonColor,uDeep,uMid,uShallow,uNightDeep,uNightMid,uNightShallow,uAbsorb,uSunAbsorb,uHeroGlow;
 uniform sampler2D uCaustic;
 ${ROWS.map((name, i) => `#define M_${name} ${i}`).join("\n")}
 #define ROWS ${COUNT}
@@ -93,14 +95,14 @@ ${ROWS.map((name, i) => `#define M_${name} ${i}`).join("\n")}
 int sideOf(vec3 p){return uPlaneOn>0.&&dot(p,uPlane.xyz)+uPlane.w<0.?1:0;}
 // Media are never averaged in the distance. Each holds its own quarter of the sky, white by the light, and as its share grows
 // it pushes a wide folded front of colour across, so a mix shows two whole colours meeting. Shares of 1 fill everything.
-vec4 frontOf(int s,vec3 rd){
-  vec4 w=uShare[s]; if(max(max(w.x,w.y),max(w.z,w.w))>.997)return w;
+mediump vec4 frontOf(int s,vec3 rd){
+  vec4 w=uShare[s]; if(max(max(w.x,w.y),max(w.z,w.w))>.997)return w; // exact until the shares add up to one: before that all four can be too small for half precision
   vec3 q=rd+.30*sin(rd.yzx*2.7+vec3(.4,2.1,4.)+uTime*.011),f=sin(q.zxy*5.3+q.yzx*2.2+uTime*.017); q+=.13*f+.06*sin(q.yzx*13.+f*2.);
   const mat4x3 home=mat4x3(-.62,-.45,-.64, .75,.38,.54, -.70,.10,.70, .62,-.22,-.75);
   w=smoothstep(0.,.08,w)*exp(9.*(w-1.)+5.*(q*home)); /* the front moves in step with the share */ return w/(w.x+w.y+w.z+w.w);
 }
-vec3 rowOf(int row,vec4 w){return uTable[row]*w.x+uTable[row+ROWS]*w.y+uTable[row+2*ROWS]*w.z+uTable[row+3*ROWS]*w.w;}
-float inPale=0.; // how pale the distance was that scatterOf last looked at
+mediump vec3 rowOf(int row,mediump vec4 w){return uTable[row]*w.x+uTable[row+ROWS]*w.y+uTable[row+2*ROWS]*w.z+uTable[row+3*ROWS]*w.w;}
+mediump float inPale=0.; // how pale the distance was that scatterOf last looked at
 vec3 scatterNow(int s,vec3 rd){
   vec4 w=frontOf(s,rd); vec3 look=rowOf(M_far,w); inPale=look.z;
   float toward=dot(rd,uSun),day=smoothstep(0.,.85,uLife),pale=look.z;
@@ -120,53 +122,53 @@ vec3 scatterNow(int s,vec3 rd){
 // Everything in the picture stands before this air and asks for it, some of it many times a point. So it is worked out once a picture for every
 // direction (createAir): a sphere opened into a square, this side of the plane on the left and the other on the right.
 uniform highp sampler2D uAirMap;
-vec3 scatterOf(int s,vec3 rd){
+mediump vec3 scatterOf(int s,vec3 rd){
   vec3 a=rd/(abs(rd.x)+abs(rd.y)+abs(rd.z)); vec2 e=a.y>=0.?a.xz:(1.-abs(a.zx))*vec2(a.x<0.?-1.:1.,a.z<0.?-1.:1.);
-  vec4 c=textureLod(uAirMap,vec2((e.x*AIR_IN+(s==0?.5:1.5))*.5,e.y*AIR_IN+.5),0.); inPale=c.a; return c.rgb;
+  mediump vec4 c=textureLod(uAirMap,vec2((e.x*AIR_IN+(s==0?.5:1.5))*.5,e.y*AIR_IN+.5),0.); inPale=c.a; return c.rgb;
 }
-float hazeOf(int s,float L){vec3 a=MED(M_air,s); return 1.-exp(-pow(a.x*L*1.25,a.y));}
+mediump float hazeOf(int s,float L){vec3 a=MED(M_air,s); return 1.-exp(-pow(a.x*L*1.25,a.y));}
 // White is rich: it lays a thin veil over what stands in it, dyed by the thing itself, and never more than a part of it, so far
 // things keep their form and their colour. A full haze would leave them as blank paper in front of a painted distance.
-vec3 through(int s,vec3 col,vec3 rd,float L){
-  vec3 air=scatterOf(s,rd),left=exp(-(MED(M_absorb,s)+MED(M_air,s).x*.6)*L); float h=hazeOf(s,L),k=smoothstep(.08,.60,inPale);
-  vec3 dye=clamp((col+.03)/(dot(col,vec3(.2126,.7152,.0722))+.03),0.,2.5);
+mediump vec3 through(int s,mediump vec3 col,vec3 rd,float L){
+  mediump vec3 air=scatterOf(s,rd),left=exp(-(MED(M_absorb,s)+MED(M_air,s).x*.6)*L); float h=hazeOf(s,L),k=smoothstep(.08,.60,inPale);
+  mediump vec3 dye=clamp((col+.03)/(dot(col,vec3(.2126,.7152,.0722))+.03),0.,2.5);
   h*=1.-.62*k; return col*mix(left,vec3(1.-h),k)+air*mix(vec3(1.),.62*mix(vec3(1.),dye,.6),k)*h;
 }
 // Metres along rd from the camera to the plane between the two media, or -1.
 float toPlane(vec3 rd){float a=dot(rd,uPlane.xyz),L=-(dot(cameraPosition,uPlane.xyz)+uPlane.w)/(abs(a)<1e-4?1e-4:a); return uPlaneOn>0.&&L>0.?L:-1.;}
 // How much of the distance along rd is the other medium's. Close to the plane its horizon is wide and soft, never a line, and the
 // two sides always add up to one as the camera goes through.
-float beyondPlane(int s,vec3 rd){
+mediump float beyondPlane(int s,vec3 rd){
   if(uPlaneOn<=0.)return 0.; float at=dot(cameraPosition,uPlane.xyz)+uPlane.w,h=abs(at),a=dot(rd,uPlane.xyz)*(at<0.?1.:-1.)+.05*sin(rd.x*5.+rd.z*3.)*sin(rd.y*6.-rd.z*4.)*(at<0.?1.:-1.),w=max(.18*exp(-h*h/8.),.001);
   return smoothstep(-w,w,a)*(1.-hazeOf(s,min(h/max(a+w,1e-3),1e5)))*uPlaneOn;
 }
-vec3 seaScatter(vec3 rd){
-  int s=sideOf(cameraPosition); vec3 c=scatterOf(s,rd); float k=beyondPlane(s,rd);
+mediump vec3 seaScatter(vec3 rd){
+  int s=sideOf(cameraPosition); mediump vec3 c=scatterOf(s,rd); mediump float k=beyondPlane(s,rd);
   return k<=0.?c:mix(c,scatterOf(1-s,rd),k);
 }
 // While a page opens, the world comes out of the light round the lead: what lies further than uDawn is still only light.
 float seaDawn(vec3 p){return uDawn>999.?0.:smoothstep(uDawn*.72,uDawn,distance(p,uHeroPos)+.06*uDawn*sin(p.x*.9+2.*sin(p.y*.7))*sin(p.z*.8+p.y*.5));}
-vec3 seaFade(vec3 col,vec3 p){return col*exp(-(uAbsorb+uHaze)*distance(p,cameraPosition))*(1.-seaDawn(p));}
-vec3 seaFog(vec3 col,vec3 p){
+mediump vec3 seaFade(mediump vec3 col,vec3 p){return col*exp(-(uAbsorb+uHaze)*distance(p,cameraPosition))*(1.-seaDawn(p));}
+mediump vec3 seaFog(mediump vec3 col,vec3 p){
   vec3 d=p-cameraPosition; float L=length(d); d/=max(L,1e-4); int s=sideOf(cameraPosition);
   float X=toPlane(d); if(X>0.&&X<L){col=mix(col,through(1-s,col,d,L-X),uPlaneOn); L=X;}
-  float hid=seaDawn(p); return hid<=0.?through(s,col,d,L):mix(through(s,col,d,L),seaScatter(d),hid);
+  mediump float hid=seaDawn(p); return hid<=0.?through(s,col,d,L):mix(through(s,col,d,L),seaScatter(d),hid);
 }
-vec4 seaGlow(vec3 e){float m=max(e.r,max(e.g,e.b)); return vec4(e*mix(1.,.8,uPale),uPale*m/(m+.30));}
-float caustic(vec3 p){
-  vec2 q=p.xz-vec2(.389,.278)*p.y; float ripple=MED(M_air,sideOf(p)).z;
+mediump vec4 seaGlow(vec3 e){mediump float m=max(e.r,max(e.g,e.b)); return vec4(e*mix(1.,.8,uPale),uPale*m/(m+.30));}
+mediump float caustic(vec3 p){
+  vec2 q=p.xz-vec2(.389,.278)*p.y; mediump float ripple=MED(M_air,sideOf(p)).z;
   // One net bent by a slow swell, and a second at another scale and turn that brightens and hides it, so no tile repeats.
   vec2 bend=vec2(sin(q.y*.31+uTime*.10),sin(q.x*.27-uTime*.08))*.35;
   float a=texture2D(uCaustic,(q+bend)*.082).r;
   float b=texture2D(uCaustic,mat2(.80,.60,-.60,.80)*q*.033+.37).r;
-  float net=a*(.45+.55*b);
+  mediump float net=a*(.45+.55*b);
   net=max(net-.30,0.)*1.45; net=net*4.2/(net+3.2);                   // soft top: the brightest folds stay near 3
   // Wide slow pools of light and shade, metres across.
-  float pool=.5+.25*sin(q.x*.36+1.3*sin(q.y*.21+uTime*.05)+uTime*.11)+.25*sin(q.y*.43-1.1*sin(q.x*.17-uTime*.04)-uTime*.09+2.);
+  mediump float pool=.5+.25*sin(q.x*.36+1.3*sin(q.y*.21+uTime*.05)+uTime*.11)+.25*sin(q.y*.43-1.1*sin(q.x*.17-uTime*.04)-uTime*.09+2.);
   pool=mix(1.,mix(.42,1.5,smoothstep(.22,.80,pool)),min(.55+.7*ripple,1.));
   return mix(1.,net,min(ripple,1.)*.91*(.45+.55*smoothstep(0.,.7,uLife)))*pool;
 }
-float wakeAt(vec3 p){
+mediump float wakeAt(vec3 p){
   float d=distance(p,uWave.xyz);
   float behind=uWave.w<0.?0.:smoothstep(uWave.w,uWave.w-3.,d)*uWaveFade;
   return clamp(max(uLife,behind),0.,1.);
@@ -174,34 +176,34 @@ float wakeAt(vec3 p){
 ${SHADE}
 ${KEY}// The light of a place, before anybody asks for its colour: plain (times the colour), rich (times the colour and its root), wet (as it is), ink for pale edges; and what the song adds over the ink (pulse.js): glow, and sung through the colour.
 // All of it changes slowly over a surface, so a body of tiny triangles may ask at their corners.
-Lit seaLit(vec3 N,vec3 V,vec3 p,float thin,float ao){
-  float wake=mix(uLife,wakeAt(p),.7),day=smoothstep(0.,.9,wake); int s=sideOf(p);
+Lit seaLit(vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao){
+  mediump float wake=mix(uLife,wakeAt(p),.7),day=smoothstep(0.,.9,wake); int s=sideOf(p);
   // Antialiasing reads a normal just outside each triangle, so at the very edge of a shape it may flip.
   // There both sides are averaged, which makes the light continuous and keeps outlines free of sparkle.
   float nv=dot(N,V),edge=.5+.5*smoothstep(0.,.14,abs(nv)),nl=dot(N,uSun);
-  float lit=seaShade(p,N);
+  mediump float lit=seaShade(p,N);
   // The net falls on what faces the light. Turned away, a form gets only soft light, so undersides stay calm.
-  vec3 sun=mix(MED(M_moon,s),MED(M_sun,s),day)*exp(-MED(M_sunAbsorb,s)*16.)*mix(.8,caustic(p),smoothstep(-.25,.30,nl*(edge*2.-1.)))*lit;
-  float front=mix(max((.22-nl)/1.22,0.),max((nl+.22)/1.22,0.),edge); front*=1.-exp(-front*6.); // a soft shoulder, so night comes on gently round a form
-  float back=mix(max(nl,0.),max(-nl,0.),edge),toward=max(.5-.5*dot(V,uSun),0.);
-  float passed=thin*(back*.9+.30)*(.35+1.5*toward*toward)*(.72+.5*(1.-min(abs(nv),1.)));
+  mediump vec3 sun=mix(MED(M_moon,s),MED(M_sun,s),day)*exp(-MED(M_sunAbsorb,s)*16.)*mix(.8,caustic(p),smoothstep(-.25,.30,nl*(edge*2.-1.)))*lit;
+  mediump float front=mix(max((.22-nl)/1.22,0.),max((nl+.22)/1.22,0.),edge); front*=1.-exp(-front*6.); // a soft shoulder, so night comes on gently round a form
+  mediump float back=mix(max(nl,0.),max(-nl,0.),edge),toward=max(.5-.5*dot(V,uSun),0.);
+  mediump float passed=thin*(back*.9+.30)*(.35+1.5*toward*toward)*(.72+.5*(1.-min(abs(nv),1.)));
   float ny=nl*(edge*2.-1.); // the fill comes from where the distance is bright, which is around the light
-  vec3 sky=mix(mix(MED(M_nightMid,s)*1.6,MED(M_nightBright,s)*1.5,ny*.5+.5),mix(MED(M_low,s),MED(M_high,s),ny*.5+.5),day);
+  mediump vec3 sky=mix(mix(MED(M_nightMid,s)*1.6,MED(M_nightBright,s)*1.5,ny*.5+.5),mix(MED(M_low,s),MED(M_high,s),ny*.5+.5),day);
   seaSet(sun,sky,lit,p); // the hour of this medium, its shade, and who the picture is about: light-keys.js
-  vec3 lamp=seaLamp(p,N*(edge*2.-1.))*mix(1.,ao,.6)*(.25+.75*lit); // the lead must not wash out its own shadow
+  mediump vec3 lamp=seaLamp(p,N*(edge*2.-1.))*mix(1.,ao,.6)*(.25+.75*lit); // the lead must not wash out its own shadow
   // Wet sheen: a broad glint of the light and a thin film of sky at grazing angles.
   float shine=max(dot(N,normalize(V+uSun)),0.),graze=1.-clamp(abs(nv),0.,1.); shine*=shine; shine*=shine; shine*=shine; shine*=shine*shine;
-  float pale=MED(M_far,s).z,film=graze*graze*graze*.22*edge*(1.-pale);
-  vec3 wet=(sun*shine*.16*step(0.,nl)+sky*film)*(.5+.5*thin)*ao;
-  Lit o=seaRim(N,V,p,thin,lit); float held=mix(1.,ao,.7); // light that crossed a petal comes out richer
+  mediump float pale=MED(M_far,s).z,film=graze*graze*graze*.22*edge*(1.-pale);
+  mediump vec3 wet=(sun*shine*.16*step(0.,nl)+sky*film)*(.5+.5*thin)*ao;
+  Lit o=seaRim(N,V,p,thin,lit); mediump float held=mix(1.,ao,.7); // light that crossed a petal comes out richer
   return Lit(sun*front*mix(1.,ao,.35)+sky*ao+lamp+o.plain*held,sun*passed+o.rich*held,wet+o.wet*held,vec3(0.),pale*graze*graze*edge,0.);
 }
-vec3 seaDyed(Lit l,vec3 albedo){
-  vec3 root=sqrt(max(albedo,0.)),c=albedo*(l.plain+root*l.rich)+l.wet;
+mediump vec3 seaDyed(Lit l,mediump vec3 albedo){
+  mediump vec3 root=sqrt(max(albedo,0.)),c=albedo*(l.plain+root*l.rich)+l.wet;
   // In a pale medium an edge turns to its own deep tone, as if drawn in coloured ink.
   return c*mix(vec3(1.),mix(vec3(.62,.50,.78),vec3(1.),root),l.ink)+l.glow+albedo*uSunColor*l.sung;
 }
-vec3 seaLight(vec3 albedo,vec3 N,vec3 V,vec3 p,float thin,float ao){return seaDyed(seaLit(N,V,p,thin,ao),albedo);}
+mediump vec3 seaLight(mediump vec3 albedo,vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao){return seaDyed(seaLit(N,V,p,thin,ao),albedo);}
 `
   const weights = [[1, 0, 0, 0], [1, 0, 0, 0]], spice = {turn: 0, haze: 1, ripple: 1}, clock = {t: 0}, table = NAMES.map(n => ROWS.map(r => MEDIA[n][r])), darks = [1, 0, 0, 0]
   const plain = t => Array.isArray(t) ? t : NAMES.map(n => t?.[n] ?? 0), lerp = (a, b, k) => a + (b - a) * k

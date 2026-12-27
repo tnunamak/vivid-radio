@@ -26,9 +26,10 @@ export function createDesk({ keep, recorder = null }) {
     // Every picture, every touch and every switch. ms is how long since the picture before.
     // A match begins with the first touch, and a new state on the page is a new match.
     look(page, ms) {
-      ends(ms); const before = stamp; stamp = consent.stamp(); if (!page?.s || !desk.game) return;
+      ends(ms); const before = stamp; stamp = consent.stamp(); if (!page || !desk.game) return;
       if (page.lesson !== taught) { taught = page.lesson; lessons = 0; practice = undefined; }
       while (lessons < (taught?.length ?? 0)) learns(taught[lessons++], before);
+      if (!page.s) return; // Its match is still loading, and its first match may have begun: that has the stamp of now, not of the first picture.
       if (page.s !== held) {
         begin(before); ends(); // The one before may have been touched since anybody looked.
         held = page.s; waiting = openSession(desk.game.id, page); begun = false;
