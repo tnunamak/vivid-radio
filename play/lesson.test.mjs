@@ -447,9 +447,36 @@ test("a phone that does not find the rival's score in time says how to win, half
   lesson.first(); run(100); lesson.saw({ v: { yes: "Yes!", x: 0, y: 0 } }); run(1700); assert.equal(text(), ""); run(1900); const said = text(); assert.ok(said && said !== "It scores!", "the glass has no words"); over();
 });
 
+// The search for that moment takes 1300 ms here: too long for the time under the band, so it has to begin in the practice.
+test("a slow phone finds the rival's score during the practice, in the quiet moments of it and with less of each picture than under the band", async t => {
+  const see = async early => {
+    let cpu = 0, used = 0, most = 0, down = false, busy = 0;
+    const { lesson, run, made, gone, world, over } = await plain(() => ({ judge: s => s.v, threat: { early, copy: () => ({ n: 0 }), step() { cpu += .5; used += .5; }, happens: it => it.n++ >= 2600, lead: 2600, after: 200, most: Infinity, say: () => "It scores!", begin() {}, run() {}, end() {} } }), "b"), said = new Set(); t.mock.method(performance, "now", () => cpu); // After the page, which has a clock of its own.
+    let was = 0; const each = () => { most = Math.max(most, used); if (used && (down || world.x !== was)) busy++; used = 0; was = world.x; };
+    lesson.first(); run(9000, each); lesson.hold(); lesson.touch("d", 0, 0); down = true; run(500, each); lesson.touch("u", 90, 0); down = false; const practice = most; lesson.saw({ v: { yes: "Yes!", x: 0, y: 0 } });
+    run(6000, () => { if (!gone()) for (const q of made) if (q.style.display !== "none") said.add(q.textContent); }); over(); return { found: said.has("It scores!"), practice, busy };
+  };
+  const early = await see(true), late = await see(false); assert.deepEqual([early.found, late.found], [true, false]); assert.equal(late.practice, 0);
+  assert.equal(early.busy, 0, "it was looked for while something moved"); assert.ok(early.practice > 0 && early.practice <= share(17) / 2 + 4.5, "a picture gave " + early.practice + " ms"); // One piece of eight ticks may run over.
+});
+test("hitch: the rival's picture is the same whether it was found in the practice or after it", async () => {
+  // Where the ring that follows the serpent is on the glass in each picture. Two openings may start a part of a picture apart, which the ring forgets as it swims along.
+  const look = async (tag, wait) => { const it = await waits("hitch", tag), seen = [], heads = () => it.page.made.filter(q => /path/i.test(q.tagName)); it.run(100); it.run(wait); it.skip(); for (let i = 0; i < 400; i++) { for (const q of heads()) q.setAttribute = (k, v) => { q[k] = v; }; it.run(16); if (it.frame() === "Your rival") seen.push([it.words(), ...(/([\d.-]+),([\d.-]+)M/.exec(heads()[0].d ?? "") ?? [, 0, 0]).slice(1).map(Number)]); } return seen; };
+  const late = await look("found-late", 0), early = await look("found-early", 9000); assert.ok(late.length > 100 && Math.abs(early.length - late.length) < 3 && Math.max(...late.map(q => q[1])) - Math.min(...late.slice(3).map(q => q[1])) > 50, "nothing is seen here");
+  const off = (a, b) => Math.hypot(a[1] - b[1], a[2] - b[2]);
+  for (let i = 2; i < late.length - 3; i++) { assert.ok(off(early[i], late[i]) <= (i < 40 ? off(late[i - 1], late[i]) + .3 : .3), "picture " + i + ": " + early[i] + " and " + late[i]); assert.ok(late.slice(i - 1, i + 2).some(q => q[0] === early[i][0])); }
+});
+// Whoever finds it early finds it before a slow phone has given up its finest picture.
+test("hitch: the rival's picture is as light as the phone needs by then", async () => {
+  let at = 0, gap = 1000 / 60, light = null; const it = await waits("hitch", "found-light", { requestAnimationFrame: f => requestIdleCallback(() => f(at += gap)) }), gl = it.page.find("canvas").getContext("webgl2");
+  gl.uniform1f = (spot, value) => { if (spot?.name === "tier") light = value; };
+  it.run(6000); const fine = light; gap = 45; it.run(2500); gap = 1000 / 60; it.run(500); it.skip(); const seen = new Set(); it.run(6000, () => { if (it.frame() === "Your rival") seen.add(light); });
+  assert.equal(fine, 0); assert.deepEqual([...seen], [3]);
+});
+
 // What a page shows once the band is gone, picture by picture. A frame says that nobody plays there.
-async function waits(id, tag) {
-  let clock = 0; const page = await openPage(new URL("./next/" + GAMES[id].folder + "/page.mjs?" + tag, import.meta.url).href, { newcomer: true, performance: { now: () => clock }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} } }), seen = (tag, name) => { const it = page.made.find(q => q.tagName === tag && (!name || q.className === name)); return it && it.style.display !== "none" && page.made.find(q => q.className === "lesson").style.display !== "none" ? it : null; };
+async function waits(id, tag, more) {
+  let clock = 0; const page = await openPage(new URL("./next/" + GAMES[id].folder + "/page.mjs?" + tag, import.meta.url).href, { newcomer: true, performance: { now: () => clock }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, ...more }), seen = (tag, name) => { const it = page.made.find(q => q.tagName === tag && (!name || q.className === name)); return it && it.style.display !== "none" && page.made.find(q => q.className === "lesson").style.display !== "none" ? it : null; };
   return { page, run(ms, each = () => {}) { for (const end = clock + ms; clock < end;) { clock += 1000 / 60; page.frame(); each(); } }, words: () => seen("B")?.textContent ?? "", frame: () => seen("SPAN", "frame")?.dataset.is ?? "", skip() { document.querySelector("#how").onclick({}); } };
 }
 for (const id of LESSONS) test(id + ": the match waits while the page shows once, in a frame, how the rival scores, and a touch ends that", async () => {
