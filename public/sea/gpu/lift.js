@@ -122,12 +122,12 @@ function declarations(t) {
   return list
 }
 
-/** Only what main reaches: a shared helper that nobody calls must not ask for its textures. */
+/** Only what main reaches: a shared helper that nobody calls must not ask for its textures. A local value may bear a function's name, so only a call reaches one. */
 function reached(list) {
   const named = new Map(); for (const d of list) named.set(d.name, [...named.get(d.name) ?? [], d])
-  const keep = new Set(), todo = ["main"]
-  while (todo.length) for (const d of named.get(todo.pop()) ?? []) if (!keep.has(d)) { keep.add(d)
-    for (const t of [...d.tokens ?? [], ...d.size ?? [], ...d.value ?? [], ...(d.type ? tokens(d.type) : [])]) if (word(t) && t !== d.name && named.has(t)) todo.push(t) }
+  const keep = new Set(), todo = named.get("main") ?? []
+  const look = t => t.forEach((q, i) => { if (word(q)) for (const d of named.get(q) ?? []) if (!keep.has(d) && (d.kind !== "function" || t[i + 1] === "(")) todo.push(d) })
+  while (todo.length) { const d = todo.pop(); if (keep.has(d)) continue; keep.add(d); for (const t of [d.tokens, d.size, d.value, d.type && tokens(d.type)]) if (t) look(t) }
   return list.filter(d => keep.has(d))
 }
 

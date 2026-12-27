@@ -104,6 +104,12 @@ test("sampler arguments split at definitions and at every live call; unreachable
   says(r.fragment,"texture(sampler2D(image_t,image_s),uv)","textureLod(sampler2D(image_t,image_s),uv,0.)")
 })
 
+test("a value with the name of a function does not bring that function, nor what it reads", () => { // three.js holds an empty value for what no program reads
+  const text = call => fragment(`uniform mat3 turn; uniform float k; out vec4 o; vec3 land(vec3 n){return n*turn;} void main(){float land=k; o=vec4(${call});}`)
+  const names = call => lift(plainV, text(call)).uniforms.map(u => u.name).sort()
+  same(names("land"), ["k"], ["k", "turn"])
+  const called = fragment("uniform mat3 turn; out vec4 o; vec3 land(vec3 n){return n*turn;} void main(){o=vec4(land(vec3(1.)),1.);}"); same(lift(plainV, called).uniforms.map(u => u.name), ["turn"], [])
+})
 test("local shadow names stay local and a bool uniform is stored as int and read as bool", () => {
   const v=vertex([
     "uniform float scale;","uniform bool ready;","void main(){",

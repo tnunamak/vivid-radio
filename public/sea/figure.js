@@ -11,8 +11,7 @@ export function create(ctx) {
   const {THREE, water, quality, camera} = ctx
   const strong = quality.name !== "phone", k = strong ? 1 : 1.5, root = new THREE.Group(); root.userData.figure = true; root.scale.setScalar(SIZE)
   const own = {uSize: {value: SIZE}, uBreath: {value: 0}, uHeart1: {value: .5}, uOpen1: {value: 0}, uGift: {value: new THREE.Vector3()}, uGiftGlow: {value: .6}, uTo: {value: new THREE.Matrix3()}, uLift: {value: 0}, uFade: {value: 1}, uAside: {value: 0}, uRootI: {value: new THREE.Matrix4()}, uGrey: {value: 0}, uCells3: {value: cellTable(THREE)}}
-  const turned = () => ({uOwn: {value: new THREE.Matrix3()}, uRotOwn: {value: new THREE.Matrix3()}})
-  const material = (vertexShader, fragmentShader, more = {}) => new THREE.ShaderMaterial({uniforms: {...water.uniforms, ...own, ...turned(), uCut: {value: 0}}, vertexShader: water.glsl + CLOTH + vertexShader, fragmentShader: (strong ? "" : "#define PHONE\n") + water.glsl + LOOK + fragmentShader, ...more})
+  const material = (vertexShader, fragmentShader, more = {}) => new THREE.ShaderMaterial({uniforms: {...water.uniforms, ...own, uOwn: {value: null}, uRotOwn: {value: null}, uCut: {value: 0}}, vertexShader: water.glsl + CLOTH + vertexShader, fragmentShader: (strong ? "" : "#define PHONE\n") + water.glsl + LOOK + fragmentShader, ...more})
   const add = (g, m, parent = root) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; parent.add(o); return o }
 
   // ---- the head
@@ -43,8 +42,10 @@ void main(){
   const carve = (field, lo, hi, cell, info) => sculpt(THREE, field, lo, hi, cell, info, g => { if (uploads && pictures) stage(g, false) })
   const headWork = carve(face, [-.8, -1.85, -.45], [.8, .95, 1.0], .0155 * k), handWork = carve(hand, [-1, -1.2, -.35], [.6, 1.85, .5], .0158 * k, grip)
   const headRough = carve(face, [-.8, -1.85, -.45], [.8, .95, 1.0], .030 * k), handRough = carve(hand, [-1, -1.2, -.35], [.6, 1.85, .5], .026 * k, grip)
+  const turned = () => ({uOwn: {value: new THREE.Matrix3()}, uRotOwn: {value: new THREE.Matrix3()}})
   const headMat = material(FLESH_VERT, FLESH_FRAG, {transparent: true, defines: {FACE: 1, PART: 8, FACING: "true"}})
   const handMat = material(FLESH_VERT, FLESH_FRAG, {transparent: true, defines: {HAND: 1, PART: 9, FACING: "true"}})
+  Object.assign(headMat.uniforms, turned()); Object.assign(handMat.uniforms, turned())
   handMat.uniforms.uRootF = {value: FINGERS.map(f => new THREE.Vector4(...f.p, f.l))}; handMat.uniforms.uDirF = {value: FINGERS.map(f => new THREE.Vector4(...f.d, 0))}; handMat.uniforms.uCurl = {value: [0, 0, 0, 0, 0]}
   const empty = new THREE.BufferGeometry(), head = add(empty, headMat, headGroup), palm = add(empty, handMat, handGroup)
   const form = {head: [empty, empty], palm: [empty, empty]} // near, far
