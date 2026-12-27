@@ -9,6 +9,7 @@ import { ocean } from "./sea.mjs";
 import { flier } from "./fish.mjs";
 import { sight } from "./sight.mjs";
 import { rest, shoal } from "./shoal.mjs";
+import { room } from "./daily.mjs";
 import { fry } from "./fry.mjs";
 import { reflection } from "./reflection.mjs";
 import { spray } from "./spray.mjs";
@@ -166,8 +167,8 @@ export function createView(canvas, params, calm = false) {
       if (name.group.visible) renderer.render(above, camera);
       renderer.clearDepth();
       if (ghost && ghostly) {
-        // It gives way where White is, and leaves when its race is over.
-        const g = ghostly.players[0], clear = Math.min(1, Math.max(0, (Math.hypot(g.x - f.x, g.y - f.y) - 4) / 9));
+        // It gives way to whoever is there, and leaves when its race is over.
+        const g = ghostly.players[0], clear = room(g, s);
         faint.value += ((s.over || ghostly.over ? 0 : clear) - faint.value) * (calm ? 1 : .14);
         if (faint.value > .01) { ghost.draw(g, ghostly.tick, time, camera, aspect); renderer.render(deep, camera); }
       }

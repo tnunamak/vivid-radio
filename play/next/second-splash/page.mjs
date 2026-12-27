@@ -187,7 +187,7 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   if (fresh) habit = undefined;
   standing = recording?.level || saved || preset;
   const level = day ? FIELD : standing;
-  s = start(seed, recording ? { league: 0, ...recording } : { mode, level, habit });
+  s = start(seed, recording ? { league: 0, ...recording } : { mode, level, habit: day ? undefined : habit });
   best = day && !recording ? pages.load(day) : null;
   ghost = best && shade(best);
   document.body.classList.toggle("today", !!day && !recording);

@@ -4,22 +4,35 @@ import assert from "node:assert/strict";
 import { openPage } from "../../glass.mjs";
 import { mark } from "../../kit/session.mjs";
 import { shelfOf } from "../../kit/shelf.mjs";
-import { better, clock, diary, FIELD, said, seedOf, shade, today } from "./daily.mjs";
+import { better, clock, diary, FIELD, room, said, seedOf, shade, today } from "./daily.mjs";
+import { LAGOONS } from "./days.mjs";
+import { wins } from "./fair.mjs";
 import { start, step } from "./rules.mjs";
 import { shoal } from "./shoal.mjs";
 
-// The lagoon of the first day of 2027, on every phone.
-const SEED = 705252444;
 const race = (won, ticks, score = won ? 5 : 2) => ({ won, ticks, score });
 
 test("a date is one lagoon, and every date another", () => {
   assert.equal(today(new Date(2027, 0, 5, 23, 59)), "2027-01-05"); assert.equal(today(new Date(2027, 0, 6, 0, 0)), "2027-01-06");
-  const seeds = Array.from({ length: 800 }, (_, i) => seedOf(today(new Date(2027, 0, 1 + i))));
-  assert.equal(new Set(seeds).size, 800); assert.ok(seeds.every(n => Number.isInteger(n) && n >= 0 && n <= 0x7fffffff));
-  assert.equal(seedOf("2027-01-01"), SEED, "phones with different versions would get different lagoons");
+  const seeds = Array.from({ length: LAGOONS.length }, (_, i) => seedOf(today(new Date(2027, 0, 1 + i))));
+  assert.ok(LAGOONS.length > 180); assert.equal(new Set(seeds).size, LAGOONS.length, "a lagoon came back before all the others had their day");
   // One day after the other must not give the same first gold again and again.
   const sides = seeds.slice(0, 60).map(seed => { const s = start(seed, { level: FIELD }); return Math.sign(shoal(s).x); });
   assert.ok(sides.filter(x => x > 0).length > 12 && sides.filter(x => x < 0).length > 12, sides.join());
+});
+
+// With other luck than the one they were chosen by.
+test("aiming decides in today's water, on every day", () => {
+  const some = LAGOONS.filter((_, i) => i % Math.ceil(LAGOONS.length / 12) === 0), of = (name, tries) => some.map(seed => wins(seed, name, tries, 5000));
+  const mean = all => all.reduce((a, b) => a + b, 0) / all.length, steady = of("steady", 12), tap = of("tap", 12);
+  assert.ok(mean(steady) > 62 && mean(steady) < 88 && Math.min(...steady) > 25, "steady " + steady); assert.ok(mean(tap) < 25, "only tapping " + tap);
+});
+
+test("the pale fish makes room for everybody", () => {
+  const s = start(6, { level: FIELD }), [white, red, rose] = s.players;
+  Object.assign(white, { x: 0, y: 40 }); Object.assign(red, { x: -40, y: 0 }); Object.assign(rose, { x: 40, y: 0 });
+  assert.equal(room({ x: 0, y: 0 }, s), 1);
+  assert.equal(room(white, s), 0); assert.ok(room(red, s) < .3 && room(rose, s) < .3 && room(shoal(s), s) < .3);
 });
 
 test("a win beats every loss, a quick one a slow one, and the words tell which", () => {
@@ -48,7 +61,7 @@ function live(day, late) {
 }
 
 test("the pale fish swims the kept race stroke for stroke, tick for tick", () => {
-  const day = "2027-03-04", { s, log } = live(day, 30), again = shade({ day, league: s.league, habit: s.habit, ticks: s.tick, log });
+  const day = "2027-03-04", { s, log } = live(day, 30), again = shade({ day, league: s.league, ticks: s.tick, log });
   assert.ok(s.players[0].launches > 5);
   for (let i = 0; i < s.tick; i++) { assert.ok(!again.over); again.tick(); }
   assert.equal(mark(again.s), mark(s)); assert.ok(again.over);
@@ -71,7 +84,9 @@ test("today's water leaves the season alone, brings the best race back, and one 
   let visit = 0; const come = () => openPage(new URL("page.mjs?daily" + ++visit, import.meta.url).href, { parent: { shelf } });
   let page = await come(); const door = document.querySelector("#daily"), coat = document.querySelector("#coat");
   assert.equal(door.hidden, false); assert.equal(page.playing.s.level, 4);
+  page.playing.s.players[0].habit = { points: 1, back: 0, eye: 0 };
   door.onclick(); const seed = seedOf(today());
+  assert.equal(page.playing.s.habit, undefined, "the rivals know him already, so it is not the same water for everybody");
   assert.deepEqual([page.playing.s.seed, page.playing.s.level, page.playing.s.players.length, page.playing.s.tide], [seed, FIELD, 3, undefined]);
   const home = document.querySelector("#home"); assert.ok(!home.hidden && home.innerHTML.includes("Today's water"));
   coat.onclick(); assert.ok(home.classList.contains("whole") && !home.innerHTML.includes("Today's water"), "the coats did not open");
