@@ -102,7 +102,8 @@ function score(catches = []) {
 
 // The race is over: say the best thing that happened in it, and what it won.
 function card() {
-  const r = race.read, was = career, { career: now, news } = settle(was, r), best = moment(r, was.said, was.told);
+  // Another page of the game may have won something during this race.
+  const r = race.read, was = tape ? career : kept.latest(s.level), { career: now, news } = settle(was, r), best = moment(r, was.said, was.told);
   end.querySelector("strong").textContent = best.line;
   find("#feat").innerHTML = tape ? "" : feat(closest(open(was, s.level), r, news.feats));
   find("#who").innerHTML = tape ? "" : next(now, RIVALS[coming - 1]);
@@ -110,7 +111,7 @@ function card() {
   find("#gift").textContent = tape ? "" : gifts(news.looks, now.look);
   close.begin(s, tape ? null : now.beaten + 1, !tape && news.looks.length > 0);
   if (tape) return;
-  career = kept.save({ ...now, said: best.said, told: best.told, skills: teach.skills });
+  career = kept.save({ ...now, said: best.said, told: best.told, skills: [...now.skills, ...teach.skills] });
   if (news.looks.length) view?.wear(career.look, true);
   wardrobe(true);
 }
@@ -129,7 +130,7 @@ function wardrobe(shown) {
 coat.onclick = () => {
   if (!close.open) return sheet(true);
   if (choices(career) < 2) return sheet(false);
-  career = kept.save(change(career));
+  career = kept.save(change(kept.latest(s.level)));
   view.wear(career.look);
   wardrobe(true);
 };
@@ -215,18 +216,27 @@ window.addEventListener("pagehide", e => {
 });
 window.addEventListener("pageshow", () => attention(!document.hidden));
 window.addEventListener("focus", () => { if (active && !muted && log.length) sound.ready(); });
+// Each picture is prepared for itself. One that was lost while it was being
+// prepared must not say that the next one is ready.
+let picture = 0;
+async function show() {
+  const mine = ++picture;
+  await view.prepare(s);
+  if (mine !== picture) return;
+  graphics = true;
+  attention(visible);
+  readyAt = performance.now();
+  view.draw(s, s.tick * STEP);
+  document.body.classList.add("ready");
+}
 canvas.addEventListener("webglcontextlost", e => {
   e.preventDefault();
+  picture++;
   graphics = false;
   document.body.classList.remove("ready");
   attention(visible);
 });
-canvas.addEventListener("webglcontextrestored", async () => {
-  await view.prepare(s);
-  graphics = true;
-  attention(visible);
-  document.body.classList.add("ready");
-});
+canvas.addEventListener("webglcontextrestored", show);
 
 function tick() {
   let finger, pressed = false;
@@ -364,12 +374,7 @@ globalThis.playing = view && {
 if (!view) {
   document.body.className = "unavailable";
   document.body.textContent = "Second Splash needs WebGL 2 to draw the sea.";
-} else {
-  await view.prepare(s);
-  readyAt = performance.now();
-  view.draw(s, s.tick * STEP);
-  document.body.classList.add("ready");
-}
+} else await show();
 
 // The page, the recorder and a local replay all use the same finger.
 globalThis.secondSplash = view && {

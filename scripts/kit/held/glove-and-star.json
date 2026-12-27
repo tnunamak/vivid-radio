@@ -1,0 +1,207 @@
+{
+ "kit": 1,
+ "id": "glove-and-star",
+ "name": "Three gloves and their stars",
+ "about": "Three near-touching wool gloves rise in a little procession, each curling its thick fingers around a golden star in time with the phrase.",
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 4.1,
+ "colours": [
+  [
+   "#a54c6e",
+   "#f4b65b",
+   "#fff1ad"
+  ],
+  [
+   "#7979a8",
+   "#f6a973",
+   "#ffe8b4"
+  ],
+  [
+   "#488d9c",
+   "#e5a83d",
+   "#fff7c8"
+  ]
+ ],
+ "body": {
+  "seconds": 4.0,
+  "parts": [
+   {
+    "name": "glove-palm",
+    "grid": [
+     28,
+     16
+    ],
+    "thin": 0.3,
+    "lines": [
+     "a=u*tau",
+     "b=v*pi",
+     "x=-.12+.29*sin(b)*cos(a)",
+     "y=-.15+.29*cos(b)",
+     "z=.02+.25*sin(b)*sin(a)"
+    ],
+    "skin": [
+     "stitch=line(v*8+.12*sin(u*tau*2),.055)",
+     "rim=smooth(.87,.98,v)",
+     "body=.90-.25*v",
+     "hot=.13*v",
+     "gem=.07*stitch+.09*rim",
+     "glow=.13*rim",
+     "spark=.05*stitch",
+     "shine=.10"
+    ]
+   },
+   {
+    "name": "glove-fingers",
+    "as": "tube",
+    "copies": 4,
+    "grid": [
+     12,
+     20
+    ],
+    "thin": 0.35,
+    "lines": [
+     "base=-.31+.127*k",
+     "len=.30+.14*sin(k*pi/3)",
+     "bend=loud*v*v",
+     "x=base+(.04+.025*k)*sin(v*pi)+.20*bend",
+     "y=.025+len*v*(1-.67*bend)",
+     "z=.015+.38*bend+.026*sin(w+k)*v",
+     "r=(.080+.018*hump(v,.5))*pow(max(.002,1-v^6),.5)",
+     "flat=.08"
+    ],
+    "skin": [
+     "stitch=line(v*8+.12*sin(u*tau*2),.055)",
+     "rim=smooth(.87,.98,v)",
+     "body=.90-.25*v",
+     "hot=.13*v",
+     "gem=.07*stitch+.09*rim",
+     "glow=.13*rim",
+     "spark=.05*stitch",
+     "shine=.10"
+    ]
+   },
+   {
+    "name": "glove-thumb",
+    "as": "tube",
+    "grid": [
+     12,
+     18
+    ],
+    "thin": 0.35,
+    "lines": [
+     "x=.07+.23*v-.17*loud*v*v",
+     "y=-.12+.30*v+.06*loud*v",
+     "z=.08+.19*loud*v*v",
+     "r=(.105+.015*hump(v,.6))*pow(max(.002,1-v^6),.5)",
+     "flat=.10"
+    ],
+    "skin": [
+     "stitch=line(v*8+.12*sin(u*tau*2),.055)",
+     "rim=smooth(.87,.98,v)",
+     "body=.90-.25*v",
+     "hot=.13*v",
+     "gem=.07*stitch+.09*rim",
+     "glow=.13*rim",
+     "spark=.05*stitch",
+     "shine=.10"
+    ]
+   },
+   {
+    "name": "star",
+    "grid": [
+     48,
+     14
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=u*tau",
+     "b=v*pi",
+     "rot=.35*sin(w)+.52*loud",
+     "rad=(.19+.16*pow(abs(cos(a*2.5)),4))*sin(b)",
+     "x=.28-.18*loud+rad*cos(a+rot)",
+     "y=.24+.13*loud+rad*sin(a+rot)",
+     "z=.17+.18*loud+.20*cos(b)"
+    ],
+    "skin": [
+     "rim=pow(abs(cos(u*tau*2.5)),8)",
+     "body=.04",
+     "hot=.87-.23*v",
+     "gem=.28+.15*rim",
+     "glow=.28*rim",
+     "spark=.16*rim",
+     "shine=.38"
+    ]
+   },
+   {
+    "name": "knitted-cuff",
+    "as": "tube",
+    "grid": [
+     16,
+     14
+    ],
+    "thin": 0.3,
+    "lines": [
+     "x=-.12+.022*v*sin(w)",
+     "y=-.36-.14*v",
+     "z=.02",
+     "r=.18+.019*v",
+     "flat=.25"
+    ],
+    "skin": [
+     "rib=line(u*11,.07)",
+     "rim=smooth(.86,.98,v)",
+     "body=.8+.1*rib",
+     "hot=.17*v",
+     "gem=.16*rim+.05*rib",
+     "glow=.14*rim",
+     "spark=.06*rib",
+     "shine=.1"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "breath",
+   1
+  ],
+  "glow": [
+   "breath",
+   0.4
+  ],
+  "beat": 0.25,
+  "hurry": [
+   "loud",
+   0.45
+  ]
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 35
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "company": {
+  "count": 3,
+  "seconds": 9,
+  "face": "same",
+  "lines": [
+   "q=i-1",
+   "x=q*(2.9-.35*loud)+.16*sin(w+i)",
+   "y=.33*abs(q)+.17*sin(w+i)",
+   "z=-.58*abs(q)",
+   "size=.82+.14*(1-abs(q))",
+   "roll=.18*q*sin(w)",
+   "late=i*.12"
+  ]
+ }
+}

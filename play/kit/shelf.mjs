@@ -31,14 +31,16 @@ export function shelfOf(keep) {
       const { open, apart } = both(name); if (consent.good(stamp)) return open ?? other;
       return typeof apart === "number" && typeof open === "number" ? Math.max(apart, open) : apart ?? open ?? other;
     },
+    // Says whether the phone took it.
     // past: it only tells of the past, so on a full phone the newer one is worth more than the open one.
     set(name, value, { past = false } = {}) {
       const { open, apart, shared, lost } = both(name);
-      if (!consent.good(stamp)) return void take(() => keep.set("apart:" + name, value) || typeof value === "number" && (!lost && open !== undefined && keep.hide?.(name, open + "," + value) || past && keep.hide?.(name, String(value))));
-      if (lost && !(value > apart)) return;
+      if (!consent.good(stamp)) return !!take(() => keep.set("apart:" + name, value) || typeof value === "number" && (!lost && open !== undefined && keep.hide?.(name, open + "," + value) || past && keep.hide?.(name, String(value))));
+      if (lost && !(value > apart)) return false;
       const tells = past && !silent && (told(name) !== undefined || name.startsWith("best:") && value > (open ?? 0));
       const safe = take(() => !shared || keep.set("apart:" + name, apart) ? keep.set(name, value) : keep.hide(name, value + "," + apart));
       if (safe && tells) keep.set("told", { ...keep.get("told"), [name]: value });
+      return !!safe;
     },
   });
   // The stamp of now, and what the records may say: undefined where nobody knows.
