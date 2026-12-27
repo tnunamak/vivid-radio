@@ -33,17 +33,20 @@ const lesson = createLesson({
   // The hand steers a race of its own from the same start.
   demo: {
     after: 2300,
-    begin() { kept = { game, elapsed, time }; game = race(real.s.seed, first.practice(real.s.seed, tries)); },
+    begin() { copy(race(real.s.seed, first.practice(real.s.seed, tries))); },
     step(rows) { for (const row of rows) game.send(...row); game.tick(); if (!muted) sound.tick(game.s); time += STEP; return game.s; },
-    end() { ({ game, elapsed, time } = kept); kept = null; },
+    end: back,
   },
+  // Its race begins with a touch, as every one does.
+  threat: { ...first.threat, copy({ seed }) { const it = race(seed); it.send("c", 200, 400); return it; }, begin: copy, run(it) { it.tick(); if (!muted) sound.tick(it.s); time += STEP; }, end: back },
   match: () => (real ?? game).s, begin() { teach(real ?? game, 0); }, renew(uses) { teach(real, uses); }, done({ seed }) { reset(seed); },
 });
+function copy(other) { kept = { game, elapsed, time }; game = other; }
+function back() { ({ game, elapsed, time } = kept); kept = null; }
 function teach(wait, uses) { const { seed } = wait.s; tries = uses; reset(seed); real = wait; game = race(seed, first.practice(seed, uses)); }
 function send(letter, x, y) { game.send(letter, x, y); lesson.touch(letter, x, y); }
 // Why the lead changed.
 function tell(s) {
-  lesson.watch(s);
   for (const e of s.events) if (e.kind === "through" || e.kind === "beside") {
     const r = s.rings[e.who]; lesson.why((e.who ? "Red" : "You") + (e.kind === "through" ? " went through " + (e.who ? "you" : "Red") : " slipped past"), { get x() { return r.x; }, get y() { return r.h; } }, (e.who ? theirs : mine).colour);
   }
@@ -220,7 +223,7 @@ function frame(now) {
     while (elapsed + 1e-10 >= STEP && !game.s.over) {
       elapsed -= STEP;
       game.tick();
-      if (real) lesson.saw(game.s); else tell(game.s);
+      if (!real) tell(game.s); lesson.saw(game.s);
       if (!muted) sound.tick(game.s);
     }
   } else if (game.s.over) {
@@ -246,8 +249,8 @@ if (!lost && lesson.wanted) lesson.first();
 if (!muted) sound.prepare();
 frame(performance.now());
 globalThis.playing = lost ? undefined : {
-  get s() { return (real ?? game).s; },
-  get log() { return real ? none : game.log; },
+  get s() { return (real ?? kept?.game ?? game).s; },
+  get log() { return real ? none : (kept?.game ?? game).log; },
   get lesson() { return lesson.rows; },
   get muted() { return muted; },
   sound,

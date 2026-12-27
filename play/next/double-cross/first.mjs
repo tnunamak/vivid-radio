@@ -3,7 +3,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { H, W, TAU, clamp } from "../../kit/run.mjs";
 import { rests } from "../../kit/lesson.mjs";
-import { N, start } from "./rules.mjs";
+import { N, start, step } from "./rules.mjs";
 
 // The same sea with red asleep in it, a clock that waits, and schools that hardly drift, so that they are
 // still there when a careful loop comes round.
@@ -61,6 +61,12 @@ export function judge(s, how) {
   if (e) return { no: "Fish go inside!", x: e.x, y: e.y };
   return how.up >= 75 && how.far > 30 && !s.line?.way.length ? { no: "Cross your trail!", x: n.x, y: n.y } : null;
 }
+
+// What the rival does with the same move: from the opening on, while nobody swims against it.
+export const threat = {
+  copy: from => structuredClone(from), step: s => step(s, [[]]), happens: s => s.score[1] > 0, lead: 210, after: 110, part: 20,
+  say: s => s.score[1] ? "Red +" + s.score[1] : "Red loops fish too!", goes: s => s.needles[1],
+};
 
 // What the next matches teach, one in each.
 const mine = s => s.events.find(e => e.kind === "loop" && !e.side), knot = s => !s.over && s.events.some(e => e.kind === "pin");

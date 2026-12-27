@@ -9,6 +9,8 @@ test("an invitation sent between a lift and the next frame carries that lift exa
     search: "?seed=684109&pair", navigator: { share: async message => { sent = message; } },
   });
   const share = document.querySelector("#send");
+  page.down(200);
+  page.up(200);
   page.frame();
   page.down(291);
   page.up(204);
@@ -33,6 +35,8 @@ test("sharing the last point while the star is still falling promises a replay",
   });
   const share = document.querySelector("#send");
   const { s } = page.playing;
+  page.down(200);
+  page.up(200);
   for (let i = 0; i < 5000 && s.phase !== "over"; i++) {
     page.frame();
     if (s.phase === "ready") {

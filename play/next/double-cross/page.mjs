@@ -32,12 +32,15 @@ const lesson = createLesson({
   match: () => real ?? s, begin: wait => restart(wait), done() { restart(); fresh = true; },
   // The hand swims with a copy of the sea.
   demo: {
-    begin() { kept = { s, queue, effects, hints, spines, tails, started, clock, lastTurn }; s = structuredClone(s); queue = []; effects = effects.slice(); spines = spines.map(q => q.slice()); tails = tails.slice(); started = true; },
+    begin() { copy(structuredClone(s)); },
     step(rows) { clock += STEP; queue = rows.map(([k, x, y]) => ({ down: k !== "u", x, y })); tick(); return s; },
-    end() { ({ s, queue, effects, hints, spines, tails, started, clock, lastTurn } = kept); kept = null; },
+    end: back,
   },
+  threat: { ...first.threat, begin: copy, run() { clock += STEP; tick(); }, end: back },
   chime(kind, n) { if (kind === "yes") sound.play("chord", n > 1 ? [6, 9, 11, 13, 16] : [6, 9], .16, .07); if (kind === "no") sound.play("drop", 0, .1); },
 });
+function copy(other) { kept = { s, queue, effects, hints, spines, tails, started, clock, lastTurn }; s = other; queue = []; effects = effects.slice(); spines = spines.map(q => q.slice()); tails = tails.slice(); started = true; }
+function back() { ({ s, queue, effects, hints, spines, tails, started, clock, lastTurn } = kept); kept = null; }
 function restart(wait = null) {
   if (s?.over && !real) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own, and so does the match that waits.
   s = start(seed, options); real = null; fresh = false;
@@ -117,7 +120,7 @@ audio.onclick = () => {
 function tick() {
   step(s, [real ? first.follow(s, queue) : queue]);
   queue = [];
-  if (real) { if (!kept) lesson.saw(s); first.wait(s); } else lesson.watch(s);
+  if (!kept) lesson.saw(s); if (real) first.wait(s);
   for (const [i, n] of s.needles.entries()) {
     const spine = spines[i];
     tails[i] += STEP * 13 * n.speed / N.speed;
@@ -140,7 +143,7 @@ function tick() {
     if (e.catch?.length) effects = effects.filter(old => !old.catch || old.at === clock);
     if (e.kind === "pin") effects = effects.filter(old => !old.catch || clock - old.at < .55);
     effects.push({ ...e, at: clock, sounded: 0, finish: s.over && e.catch?.length });
-    if (e.catch?.length && !real) lesson.why(e.pearl ? (e.side ? "Red stole " : "You stole ") + e.catch.length : (e.side ? "Red looped " : "You looped ") + e.catch.length, e, e.side ? fire : ice);
+    if (e.catch?.length && !real && !kept) lesson.why(e.pearl ? (e.side ? "Red stole " : "You stole ") + e.catch.length : (e.side ? "Red looped " : "You looped ") + e.catch.length, e, e.side ? fire : ice);
     if (e.kind === "pin") sound.play("chord", [5, 9, 12], .09, .04);
     if (e.kind === "drop") sound.play("drop", 1, .07);
     if (e.kind === "loop") {
@@ -200,4 +203,4 @@ addEventListener("resize", resize);
 requestAnimationFrame(frame);
 sound.prepare("string");
 // For the page around this one, which records the match: ../desk.mjs.
-globalThis.playing = { get s() { return real ?? s; }, get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, sound, get muted() { return !audible; } };
+globalThis.playing = { get s() { return real ?? kept?.s ?? s; }, get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, sound, get muted() { return !audible; } };

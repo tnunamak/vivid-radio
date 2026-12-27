@@ -155,6 +155,9 @@ test("the first finger only wakes the device, and a silent visit never plays a n
   assert.equal(ac.state, "suspended");
   assert.equal(ac.tones, 0);
   game.down(300);
+  game.up(300);
+  game.frame();
+  game.down(300);
   game.frame();
   assert.equal(opened.length, 1);
   assert.equal(ac.state, "running");
