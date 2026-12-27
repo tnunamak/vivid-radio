@@ -18,11 +18,13 @@ const LIGHT = /* glsl */`
 varying vec3 vP,vN,vQ; varying vec4 vS; uniform float uCross;
 vec3 framed(vec3 albedo,vec3 N,float thin,float ao){
   vec3 d=vP-cameraPosition; float D=length(d); vec3 rd=d/D,V=-rd; vec2 r=vQ.xy; float R=length(r),k=smoothstep(1.3,-1.3,vQ.z);
-  vec3 c=vec3(0.); for(int i=0;i<2;i++){ uSide=i; vec3 one=seaLight(albedo,N,V,vP,thin,ao); c=i==0?one:mix(c,one,k); }
+  // Most of it stands wholly in one medium. The light of the other is not asked for there: it would count for nothing.
+  vec3 c=vec3(0.); for(int i=k<1.?0:1;i<(k>0.?2:1);i++){ uSide=i; vec3 one=seaLight(albedo,N,V,vP,thin,ao); c=i==0||k>=1.?one:mix(c,one,k); }
   // the room's own light falls out through the opening and catches the inner side of the frame
   vec3 toMid=normalize(uGate*vec3(-r/max(R,.01)*.8,-.35)); float near=exp(-max(R-uGateR,0.)*.42),spill=max(dot(N,toMid)*.75+.25,0.)*near*uGateOpen;
   c+=albedo*mix(vec3(1.25,1.32,1.6),vec3(1.5,.42,.10),uDark)*spill*mix(1.,ao,.6)*(KIND==2?1.7:1.)*(1.-.75*k)+albedo*sqrt(albedo)*thin*mix(vec3(1.3),vec3(1.,.3,.08),uDark)*near*.4;
-  return mix(through(0,c,rd,D*.8),roomSeen(c,rd,D),uCross);
+  if(uCross<=0.)return through(0,c,rd,D*.8);
+  vec3 room=roomSeen(c,rd,D); return uCross>=1.?room:mix(through(0,c,rd,D*.8),room,uCross);
 }`
 const SKIN = /* glsl */`
 attribute float iStrand; varying vec3 vP,vN,vQ; varying vec4 vS;
@@ -58,7 +60,13 @@ void main(){
 }`
 const SKIN_FRAG = /* glsl */`
 void main(){
-  vec3 N=normalize(vN),rd=normalize(vP-cameraPosition); if(!gl_FrontFacing)N=-N; vec3 q=vQ; float far=length(vP-cameraPosition),fine=1.-smoothstep(25.,60.,far);
+  vec3 N=normalize(vN),rd=normalize(vP-cameraPosition);
+#if KIND==1
+  if(!gl_FrontFacing)N=-N;
+#elif KIND==2
+  N=-N; // its sheet runs the other way round, so that what one sees is always the back of it
+#endif
+  vec3 q=vQ; float far=length(vP-cameraPosition),fine=1.-smoothstep(25.,60.,far);
   vec3 g=vec3(fb(q*3.1+vec3(.13,0.,0.)),fb(q*3.1+vec3(0.,.13,0.)),fb(q*3.1+vec3(0.,0.,.13)))-fb(q*3.1); float t=fb(q*1.1+5.),m=fb(q*7.); vec3 c; float ao=1.,thin=0.;
 #if KIND==0
   float joint=exp(-vS.x*vS.x*900.); c=mix(vec3(.80,.66,.50),vec3(.96,.88,.76),t); c=mix(c,vec3(.52,.25,.26),smoothstep(.45,.78,m)*.42); c=mix(c,vec3(.42,.22,.34),smoothstep(.28,0.,vS.x)*.38); float pore=smoothstep(.62,.80,vn(q*17.))*fine; c*=1.-.45*pore; ao=1.-.75*joint-.25*pore; thin=.22;
@@ -110,11 +118,16 @@ export function createFrame(ctx, gate, own) {
   const {THREE, water, quality} = ctx, d = quality.detail, object = new THREE.Group(), petalA = {value: new THREE.Color()}, petalB = {value: new THREE.Color()}
   const uniforms = {...water.uniforms, ...gate.uniforms, ...own, uPetalA: petalA, uPetalB: petalB}
   const sea = water.glsl.replace(/int sideOf\(vec3 p\)\{[^}]*\}/, "int uSide=0; int sideOf(vec3 p){return uSide;}") // the frame stands in both media, so it asks for each in turn
+    // The shadow on a dot is the same in both, and the dearest thing it reads: it is looked up for the first and kept for the second.
+    .replace("float seaShade(vec3 p,vec3 N){", "float shadeKept=-1.; mediump float shadeOnce(vec3 p,vec3 N); mediump float seaShade(vec3 p,vec3 N){if(shadeKept<0.)shadeKept=shadeOnce(p,N); return shadeKept;}\nmediump float shadeOnce(vec3 p,vec3 N){")
   const sheet = (n, m) => { const p = [], ix = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) p.push(i / n, j / m, 0); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * (m + 1) + j, b = a + m + 1; ix.push(a, b, a + 1, b, b + 1, a + 1) } return [p, ix] }
   const made = [], KINDS = [[Math.round(900 * d), Math.round(40 * d), 1], [Math.round(520 * d), Math.round(20 * d), 6], [Math.round(900 * d), Math.round(76 * d), 1]]
-  const mesh = (geo, kind, vert, frag, more = {}) => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({uniforms, defines: {STILL: 1, KIND: kind, ...more} /* the opening is found ray by ray at its resting place (portal-pass.js): its frame stays there with it */, vertexShader: water.glsl + gateGLSL + GROW + "uniform float uRoomPulse;\n" + NOISE + vert, fragmentShader: sea + gateGLSL + roomGLSL + NOISE + LIGHT + frag, side: THREE.DoubleSide})); m.frustumCulled = false; m.userData.shadow = false; m.renderOrder = -55; object.add(m); made.push(m); return m }
+  const mesh = (geo, kind, vert, frag, more = {}, side = THREE.DoubleSide) => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({uniforms, defines: {STILL: 1, KIND: kind, ...more} /* the opening is found ray by ray at its resting place (portal-pass.js): its frame stays there with it */, vertexShader: water.glsl + gateGLSL + GROW + "uniform float uRoomPulse;\n" + NOISE + vert, fragmentShader: sea + gateGLSL + roomGLSL + NOISE + LIGHT + frag, side})); m.frustumCulled = false; m.userData.shadow = false; m.renderOrder = -55; object.add(m); made.push(m); return m }
   const copies = (p, ix, names, max) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); names.forEach(n => g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4))); return g }
-  const skins = KINDS.map(([n, m, k], kind) => { const [p, ix] = sheet(n, m), g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.setAttribute("iStrand", new THREE.InstancedBufferAttribute(Float32Array.from({length: k}, (_, i) => i), 1)); g.instanceCount = k; return mesh(g, kind, SKIN, SKIN_FRAG) })
+  // Bone and shell are closed all round, so their far side is never seen: coloured first and painted over, it cost a third more.
+  // The trunks of wood fold over themselves at their knots, and there the far side does show.
+  const SIDES = [THREE.FrontSide, THREE.DoubleSide, THREE.BackSide]
+  const skins = KINDS.map(([n, m, k], kind) => { const [p, ix] = sheet(n, m), g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.setAttribute("iStrand", new THREE.InstancedBufferAttribute(Float32Array.from({length: k}, (_, i) => i), 1)); g.instanceCount = k; return mesh(g, kind, SKIN, SKIN_FRAG, {}, SIDES[kind]) })
   const LIMBS = 900, LEAVES = quality.name === "phone" ? 700 : 2600, names = ["iFrom", "iWay", "iBend"], stem = copies(...sheet(quality.name === "phone" ? 6 : 10, quality.name === "phone" ? 4 : 6), names, LIMBS), blade = (() => { const p = [], ix = []; for (let i = 0; i <= 7; i++) for (let j = 0; j <= 2; j++) p.push(1 - (1 - i / 7) ** 1.6, j - 1, 0); for (let i = 0; i < 7; i++) for (let j = 0; j < 2; j++) { const a = i * 3 + j, b = a + 3; ix.push(a, b, a + 1, b, b + 1, a + 1) } return copies(p, ix, names, LEAVES) })()
   const limbs = [0, 1].map(k => mesh(stem, k, LIMB, LIMB_FRAG, {TIP: ["0.22", "0.16"][k], FLAT: ["0.72", "1.0"][k]})), leaves = mesh(blade, 0, LEAF, LEAF_FRAG)
 

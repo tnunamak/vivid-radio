@@ -43,4 +43,6 @@ test("the moving picture never stops for two things at once, nor for a gate nobo
   // The one that is asked for still gets its shaders, and opens.
   covered = false; portal.call(); await run(24, () => { if (portal.gate?.open > .5) shown++ })
   assert.ok(gates() > before && shown > 0, "a gate that was called did not open")
+  const frames = links.filter(text => text.includes("vec3 framed(")) // its skin, its branches and its leaves stand in two media at once
+  assert.ok(frames.length && frames.every(text => text.includes("shadeOnce")), "the frame of a gate looks its shadow up once for each medium: portal-frame.js no longer finds seaShade")
 })
