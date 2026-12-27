@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#100f20">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
-<title>Double Cross</title>
+<title></title>
 <script src="../../kit/still.mjs"></script>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
@@ -21,12 +21,19 @@
   #audio { left: 0 }
   #again { right: 0 }
   #again.away { opacity: 0; pointer-events: none }
+  .opens .lesson b { visibility: hidden } /* The name of the game stands there until the first touch. */
   #how { left: 50%; transform: translateX(-50%) }
+  /* On a phone held sideways the words are wide for the picture, and there is room beside it. */
+  @media (max-height: 500px) and (min-aspect-ratio: 5/4) {
+    #audio { left: auto; right: 100%; white-space: nowrap }
+    #again { right: auto; left: 100% }
+    main:has(#again.away) #how { opacity: 0; pointer-events: none }
+  }
 </style>
 </head>
 <body>
 <main>
-  <canvas width="400" height="760" aria-label="Double Cross. Drag anywhere to swim. Circle the little fish to catch them. Swim through Red's line where it burns to cut it, before Red closes its circle."></canvas>
+  <canvas width="400" height="760" aria-label="Drag anywhere to swim. Circle the little fish to catch them. Swim through Red's line where it burns to cut it, before Red closes its circle."></canvas>
   <button id="audio" data-sign="sound" aria-pressed="true">Sound on</button>
   <button id="how">?</button>
   <button id="again" data-sign="again">Restart</button>

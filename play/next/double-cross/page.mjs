@@ -14,6 +14,8 @@ import { ending, tale } from "./drawing.mjs";
 import { FREE, marks } from "./sight.mjs";
 import { draw } from "./water.mjs";
 import { createScene, free } from "./scene.mjs";
+import { NAME } from "./name.mjs";
+import { opening } from "./title.mjs";
 
 const HOLD = .22; // Seconds: a break stops the picture.
 const SHOWS = 2; // Whoever goes on before Red's cut comes is asked to wait for it so many times and no more.
@@ -38,6 +40,10 @@ let fresh = false; // Whoever has just learnt the move needs no hint in the pict
 const none = [], names = namesOf("doublecross"), [ice, fire] = rolesOf("doublecross").who.map(it => it.colour);
 let calmly = steady(), watch = marks(), story = tale(); // What the drawing at the end is made of.
 const look = { clock: 0, spines: null, tails: null, effects: null, whose: null, marks: [], end: null, started: false, calm };
+// The name is written once, when the page is opened, and leaves at the first touch, which counts for the match or the lesson as if no name were there.
+const title = opening(NAME); let shown = 0, left = null; // Seconds of it that were seen, and how many when it was touched.
+document.title = NAME; canvas.setAttribute("aria-label", NAME + ". " + canvas.getAttribute("aria-label"));
+for (const type of ["pointerdown", "click"]) document.addEventListener(type, () => { left ??= shown; }, true); // Also for a button, and before it is heard there.
 
 // These are the actual page strokes, in the same format as run().
 export function recording() { return { seed, level: s.level, force: s.force, shy: s.shy, logs: [pack(log)], ticks: s.tick }; }
@@ -87,6 +93,7 @@ function restart(wait = null, uses = 0) {
   spines = s.needles.map(n => Array(7).fill(n.angle));
   tails = [0, 0];
   sound.from({ material: "string" });
+  look.scars = Math.max(memory.latest().scars, s.level - 1); // As the end counts them, also for an easier Red after two losses.
 }
 // Without a graphics card, or when it is taken away in the middle of a
 // match, the match goes on in the plain picture. A canvas can only ever be
@@ -232,6 +239,7 @@ function frame(now) {
     sound.place(e.x / 200 - 1);
     sound.play("drop", (e.side ? 2 : 7) + e.sounded++, .15);
   }
+  shown += dt; look.title = s.evening ? null : title(shown, left === null ? null : shown - left, calm); /* An evening says its own rule there. */ document.body.classList.toggle("opens", !!look.title);
   look.clock = clock; look.spines = spines; look.tails = tails;
   look.effects = effects; look.started = started || !!real; look.burns = s.cut ? clamp((performance.now() - lit - 450) / 700, 0, 1) : +!real; // Nothing burns before that is taught.
   look.taught = !!real || fresh; look.practice = !!real; look.quiet = !!real || !!kept; // A score that falls back to nothing would look lost, and what the hand catches in its copy is nobody's.

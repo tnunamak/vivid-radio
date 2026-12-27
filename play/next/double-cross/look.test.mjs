@@ -12,6 +12,9 @@ import { SLOW, createPace } from "./pace.mjs";
 import { BARS, WAY, barX, createScene, springs } from "./scene.mjs";
 import { draw } from "./water.mjs";
 import { PLACE, ending } from "./drawing.mjs";
+import { NAME } from "./name.mjs";
+import { ABC, write } from "./letters.mjs";
+import { opening } from "./title.mjs";
 
 const nothing = () => {}, begin = (seed, more) => start(seed, { snap: true, level: 1 + seed % LEVELS, force: 40 * (1 + seed % LEVELS), ...more });
 // The plain picture bakes its glow on a second canvas.
@@ -239,4 +242,13 @@ test("the longest drawing gets onto the card whole, in the winner's rope, and th
   assert.equal(shoalOf(made.sent).length, 3 + 5 + 6 + 11, "only the fish of the drawing are left"); assert.equal(made.kinds[1], 1); assert.equal(made.bent[0], Math.fround(end(9).red.x));
   const [words, letters] = made.sent.find(([d]) => d.length === 720); assert.ok(letters < words.length, "there is no room for all words");
   for (let age = 0; age < 3; age += .05) paint(age);
+});
+
+test("the name of the game can be written, and a name of 15 letters is still big enough to read", () => {
+  assert.match(NAME, /^[a-z]+( [a-z]+)*$/i); assert.ok(NAME.replaceAll(" ", "").length <= 15, "too long a name"); assert.equal(Object.keys(ABC).join(""), "abcdefghijklmnopqrstuvwxyz");
+  for (const name of [NAME, "Vex Fjord Waltz", "Big Pack Hymn Quiz", "Mmmmmmmm Wwwwwww"]) {
+    const { strokes, k } = write(name, { left: 30, right: 370, top: 116, bottom: 282 }); assert.ok(k > (name[0] === "M" ? 20 : 30), name + " is only " + k); const all = opening(name)(9, null, false);
+    for (const { points, dot } of strokes) for (const { x, y } of points ?? [dot]) assert.ok(x > 29 && x < 371 && y > 115 && y < 283, name + " leaves its place");
+    assert.equal(all.lines.length, strokes.filter(q => !q.dot).length); assert.equal(opening(name)(9, .4, false), null);
+  }
 });

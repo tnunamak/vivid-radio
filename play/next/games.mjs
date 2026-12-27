@@ -1,6 +1,7 @@
 // The newer games. Each lives in a folder with its own page and its own rules. This says what
 // a recording must hold for each, and how one is played again from its seed and one finger.
 import { mark } from "../kit/session.mjs";
+import { NAME as DOUBLECROSS } from "./double-cross/name.mjs";
 
 // load   the files that decide a match.
 // tune   what else decided it, as numbers: the recorder keeps only those.
@@ -25,7 +26,7 @@ const singly = (s, step, { fresh = false } = {}) => { let finger; return { s, st
 const practice = ({ solo }) => solo ? "in the empty pool" : "";
 export const GAMES = {
   doublecross: {
-    name: "Double Cross", folder: "double-cross", load: () => import("./double-cross/rules.mjs"), // Before a line could break (snap) there were no levels, and two crossings tied a net. Those tapes keep their rules. Since snap 2 its page says itself what a match began with (named, in its rules).
+    name: DOUBLECROSS, folder: "double-cross", load: () => import("./double-cross/rules.mjs"), // Before a line could break (snap) there were no levels, and two crossings tied a net. Those tapes keep their rules. Since snap 2 its page says itself what a match began with (named, in its rules).
     tune: ({ s }) => s.snap ? { snap: 1, level: s.level, shy: +s.shy } : { both: +s.spendBoth },
     says: ({ snap, level } = {}) => snap ? "against Red at level " + level : "with tied trails",
     begin({ start, step }, seed, { both = 0, snap = 0, level = 1, force = null, shy = 0 }) { const s = start(seed, { spendBoth: !!both, snap: !!snap, level, force, shy: !!shy }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ down: down(letter), x, y }))]) }; },
