@@ -66,7 +66,7 @@ export function create(ctx) {
     return home || info.door || gate.at.distanceTo(water.uniforms.uHeroPos.value) < 60 ? 0 : 4
   }
   const ready = ctx.prepare?.(object, when)
-  let pending = false, forecast = null, changeUntil = -1
+  let pending = false, forecast = null, look = true, changeUntil = -1
   const choices = []
   if (ready) {
     const choice = (o, used, rare) => {
@@ -183,12 +183,13 @@ export function create(ctx) {
       // Is it time for a drawing? The journal says so. Then its frame opens ahead on the way that is being swum, never where one would only pass by.
       const songs = water.almanac?.songs ?? null
       if (songs !== song) {
-        // Look ahead without choosing a row or marking a visit. A dive can
-        // cancel a waiting gate, so never delay the real wish to catch one.
-        if (ready) forecast = rareWish((water.ends ?? Infinity) - t)?.ctrl
         changeUntil = song === null ? -1 : t + .5
-        song = songs; songAt = t
+        song = songs; songAt = t; look = true
       }
+      // Look ahead without choosing a row or marking a visit. A dive can
+      // cancel a waiting gate, so never delay the real wish to catch one.
+      // Look again three times a second: a temple, or a song that ends sooner, can take the visit away.
+      if (ready && (look || n % 20 === 2)) { forecast = rareWish((water.ends ?? Infinity) - songAt)?.ctrl; look = false }
       if (n % 20 === 2) due = info.lead || info.cam || info.mood || asked || info.ink === 1 && info.state !== "away" || busy(t) || water.meet?.k > .02 || water.free > .02 ? null : rareWish(t - songAt)
 
       // When and where
