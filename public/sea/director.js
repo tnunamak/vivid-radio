@@ -672,7 +672,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
         if (landing || guest.entered && !room0.lead && !room0.cam) { Object.assign(guest, {on: false, done: true}); room0.mood = undefined } // out again
         else if (!guest.entered && t - guest.from > 32) { guest.on = false; room0.mood = undefined } // it never opened, or was missed
       }
-      if (wondrous() && visit.id === room0?.missed) { been.push(visit.id); if (been.length > 6) been.shift(); setVisit(pickWorld(P, "far")); setMode("far"); moved = true } // the opening could not be made ready in time
+      if (wondrous() && visit.id === room0?.missed) { if (!been.includes(visit.id)) been.push(visit.id); if (been.length > 6) been.shift(); if (next?.id === visit.id) next = null; setVisit(pickWorld(P, "far")); setMode("far"); moved = true } // the opening could not be made ready in time
       const door = guest.on && !dived && room0.state === "open" && (guest.entered || room0.white) && wonders.find(w => familyOf(w) === "portal" && Math.hypot(w.x - P.x, w.y - P.y, w.z - P.z) < 100 && (!guest.entered || room0.lead && t - guest.entered > STAY))
       const come = door || !wondrous() && !flown && sinceWonder > 12 && t > 16 && !(main && main.t > t && main.t - lead0() - t < 24) && wonders.find(w => w.comes && !been.includes(w.id))
       const flies = water.song?.flying > 0 && water.song.flying < .9 && !dived && mode !== "song" && !(main && Math.abs(main.t - t) < 9)

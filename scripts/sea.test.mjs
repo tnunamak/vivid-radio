@@ -601,6 +601,14 @@ test("a new song releases the opening shot held for a cue moved by a seek", asyn
   f.water.cues = [{t: 35, size: 1}]; f.run(1)
   assert.equal(f.director.act.go, go, "the next song leaves an ongoing turn alone")
 })
+test("a gate that was not ready in time is left once, not flown to again and again", async () => {
+  const gate = {id: 4e11 + 7, kind: "wonder", x: 70, y: 0, z: 0, radius: 9, focus: .6}, f = await flight({solid: WORLDS}), {water, frame} = f
+  f.run(6); const P = frame.lead.position; Object.assign(gate, {x: P.x + 70, y: P.y, z: P.z}); water.places = (x, y, z, r, out) => { out.length = 0; out.push(...WORLDS, gate); return out.length }
+  water.portal = {state: "open", missed: null}; water.cues = [{t: 34, size: 1}]
+  for (let i = 0; i < 60 && water.stage.id !== gate.id; i++) f.run(1)
+  assert.equal(water.stage.id, gate.id, "the ride never chose it"); water.portal.missed = gate.id; water.portal.state = "away"
+  f.run(.1); let again = 0; f.run(20, () => { again += water.stage.id === gate.id }); assert.equal(again, 0, "it flies to the empty place again")
+})
 test("the view belongs to whoever touched it: nothing else turns it or brings it nearer, and it stays when the finger leaves", async () => {
   const f = await flight({solid: WORLDS}); f.run(6); const before = f.heading(); let own = 0; f.run(6, () => { own = Math.max(own, f.heading().angleTo(before)) }); assert.ok(own > .1, "the director does turn the untouched view, so this test can see it: " + own)
   f.hand.hold(); f.hand.move(.8, .1); f.run(3); const mine = f.heading(), far = f.camera.position.distanceTo(f.frame.lead.position); let off = 0, nearer = 0
