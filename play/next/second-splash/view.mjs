@@ -45,7 +45,7 @@ export function createView(canvas, params, calm = false) {
   // The best race of the day, drawn only while there is one. It is made when
   // it is first asked for, so nobody else waits for it.
   const deep = new T.Scene(), faint = { value: 0 };
-  let ghost = null, ghostly = null;
+  let ghost = null, making = null, ghostly = null;
   const name = title(calm), above = new T.Scene();
   above.add(name.group);
   let x, y, targets = [];
@@ -79,15 +79,17 @@ export function createView(canvas, params, calm = false) {
       return { x: (1 + p.x) * canvas.clientWidth / 2, y: (1 - p.y) * canvas.clientHeight / 2 };
     },
     measure(ms) { if (budget.measure(ms)) size(); },
-    // s: the state of the race that swims along, or null.
-    beside(s) {
-      ghostly = s; faint.value = 0;
-      if (!s) return;
-      if (!ghost) {
-        const made = flier(0, faint);
-        deep.add(made.root);
-        renderer.compileAsync(deep, camera).then(() => { ghost = made; if (ghostly) ghost.reset(ghostly.players[0]); });
-      } else ghost.reset(s.players[0]);
+    // it: the kept race that swims along, or null.
+    beside(it) {
+      ghostly = it; faint.value = 0;
+      if (!it) return;
+      if (ghost) ghost.reset(it.s.players[0]);
+      // Whoever goes in and out meanwhile waits for the same one.
+      else if (!making) {
+        making = flier(0, faint);
+        deep.add(making.root);
+        renderer.compileAsync(deep, camera).then(() => { ghost = making; if (ghostly) ghost.reset(ghostly.s.players[0]); });
+      }
     },
     // The rivals a lift would hit now.
     get targets() { return targets; },
@@ -110,7 +112,7 @@ export function createView(canvas, params, calm = false) {
       guide.tick(s);
       name.tick(s);
       fish.forEach((b, i) => b.tick(s.players[i], s.tick, s.players, i ? null : rest(s), shoal(s)));
-      if (ghost && ghostly) ghost.tick(ghostly.players[0], ghostly.tick, []);
+      if (ghost && ghostly) ghost.tick(ghostly.s.players[0], ghostly.s.tick, []);
       rolls.tick(s);
       sea.tick(s);
       mist.tick(s);
@@ -168,9 +170,9 @@ export function createView(canvas, params, calm = false) {
       renderer.clearDepth();
       if (ghost && ghostly) {
         // It gives way to whoever is there, and leaves when its race is over.
-        const g = ghostly.players[0], clear = room(g, s);
+        const g = ghostly.s.players[0], clear = room(g, s);
         faint.value += ((s.over || ghostly.over ? 0 : clear) - faint.value) * (calm ? 1 : .14);
-        if (faint.value > .01) { ghost.draw(g, ghostly.tick, time, camera, aspect); renderer.render(deep, camera); }
+        if (faint.value > .01) { ghost.draw(g, ghostly.s.tick, time, camera, aspect); renderer.render(deep, camera); }
       }
       renderer.render(near, camera);
       // At a crowded landing another fish can roll right through the

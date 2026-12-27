@@ -62,6 +62,9 @@ const pages = diary(fixed ? null : "secondsplash:today");
 let day = !fixed && params.has("today") ? today() : null, best = null, ghost = null;
 // Somebody has just gone to today's water or back, and sees where he is.
 let entered = false;
+// Whether the race on the glass is one of today's water, and for which date
+// the words around it were written.
+let dated = false, written = today(), result = null;
 // The race of the season he has come to, also while he swims somewhere else.
 let standing = preset;
 const timed = it => it && { ...it, time: clock(it.ticks) };
@@ -108,8 +111,8 @@ function score(catches = []) {
       if (!day) {
         coming = clamp(s.level + (s.winner === 0 ? 1 : s.score[0] < 3 ? -1 : 0), 1, RIVALS.length);
         levels?.reach(coming);
+        if (s.winner !== 0 && s.level < 3) teach.forget();
       }
-      if (s.winner !== 0 && s.level < 3) teach.forget();
     }
     finished = performance.now();
   }
@@ -132,22 +135,38 @@ function card() {
   wardrobe(true);
 }
 function daycard() {
-  const it = pages.after(day, s, log.slice()), line = compared(it);
+  result = pages.after(day, s, log.slice());
   career = kept.latest(standing);
-  end.querySelector("strong").textContent = line ?? moment(race.read, "").line;
-  best = it.best ? it.now : it.was;
+  best = result.best ? result.now : result.was;
+  verdict();
   find("#feat").innerHTML = "";
-  find("#who").innerHTML = target(timed(best));
   find("#gift").textContent = "";
   close.begin(s, null, false);
   wardrobe(true);
+}
+// What the race was, and what there is to beat in the next one. After
+// midnight that is another lagoon.
+function verdict() {
+  const still = day === today();
+  end.querySelector("strong").textContent = compared(result, still) ?? moment(race.read, "").line;
+  find("#who").innerHTML = target(timed(still ? best : pages.load(today())));
+}
+// Midnight has passed over a page on which nobody is racing.
+function dawn() {
+  if (tape || !s.over && log.length || written === today()) return;
+  written = today();
+  if (day && !s.over) return reset(following());
+  if (day) verdict();
+  wardrobe(!coat.hidden);
 }
 // The whole season and all the open feats, behind the badge with the fins.
 function sheet(shown) {
   close.open = shown;
   home.classList.toggle("whole", shown);
   home.hidden = !shown && !((opening || entered) && !s.tick);
-  home.innerHTML = !shown ? strip() : season(career, s.over ? RIVALS[coming - 1] : s.players.length - 1) + feats(open(career, s.over ? coming : s.level));
+  // From today's water he sees his own place in the season.
+  const place = day ? standing : s.over ? coming : s.level;
+  home.innerHTML = !shown ? strip() : season(career, day || s.over ? RIVALS[place - 1] : s.players.length - 1) + feats(open(career, place));
 }
 // Coats are changed between races, on the fish itself.
 function wardrobe(shown) {
@@ -182,15 +201,17 @@ const switched = () => levels ? levels.look() !== undefined : !s;
 function reset(seed, recording = null, fresh = !recording && switched()) {
   sound.reset();
   const saved = recording ? null : levels?.anew();
-  if (s && !tape) habit = learned(s);
+  if (s && !tape && !dated) habit = learned(s);
   // Nothing goes along from one side of the recording switch to the other.
   if (fresh) habit = undefined;
   standing = recording?.level || saved || preset;
   const level = day ? FIELD : standing;
   s = start(seed, recording ? { league: 0, ...recording } : { mode, level, habit: day ? undefined : habit });
-  best = day && !recording ? pages.load(day) : null;
+  dated = !!day && !recording;
+  written = today();
+  best = dated ? pages.load(day) : null;
   ghost = best && shade(best);
-  document.body.classList.toggle("today", !!day && !recording);
+  document.body.classList.toggle("today", dated);
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = seen = 0;
   if (upcoming === seed) {
@@ -208,9 +229,9 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   wardrobe(!home.hidden);
   // Each side of the switch has its own level, and so its own lesson.
   const named = recording ? recording.log === taped : opening;
-  teach.reset(s, { fresh: recording ? 1 : fresh ? 2 : null, taught: !recording || named, skills: recording ? [] : career.skills });
+  teach.reset(s, { level: standing, fresh: recording ? 1 : fresh ? 2 : null, taught: !recording || named, skills: recording ? [] : career.skills });
   view?.reset(s, recording || mode === "solo" ? null : day ? seed : upcoming, named);
-  view?.beside(ghost?.s ?? null);
+  view?.beside(ghost);
   score();
 }
 reset(day ? seedOf(day) : Number(params.get("seed") ?? draw()) | 0);
@@ -235,10 +256,11 @@ canvas.onpointerdown = e => {
   // A touch passes what has just been won. Any other begins the race, also over the open season.
   if (s.over && !tape && close.pass()) return;
   if (s.over || tape) reset(s.over ? following() : s.seed);
+  // Midnight has passed over a race that nobody had begun. This looks at the
+  // switch as well.
+  else if (!log.length && day && day !== today()) reset(following());
   // The switch on the surrounding page may have changed while we waited.
   else if (!log.length && switched()) reset(s.seed, null, true);
-  // Midnight has passed over a race that nobody had begun.
-  else if (!log.length && day && day !== today()) reset(following());
   sound.ready(); pointer = e.pointerId; press.hidden = true;
   canvas.setPointerCapture(pointer);
   thumb = { x: e.clientX, y: e.clientY };
@@ -374,6 +396,7 @@ function frame(now) {
   }
   // Only pictures that were shown count, so a stall cannot use the time up.
   else if (s.over) seen += Math.min(.1, (now - (then ?? now)) / 1000);
+  if (pointer === null) dawn();
   then = now;
   if (!document.body.classList.contains("ready")) return;
   // The whole sea follows the same clock as the race. Ease the small
