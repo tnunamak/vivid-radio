@@ -21,15 +21,15 @@ import { NAME as DOUBLECROSS } from "./double-cross/name.mjs";
 // daily  where the race of each day lies, for a game that has one. It waits for whoever has a mark there, and
 //        its card then opens the game with ?today.
 export const SHOWN = [
-  ["secondsplash", "Catch gold and carry it home. Rivals ram you for it.", { brief: "Catch gold. Get home.", at: "50% 40%", daily: "progress:secondsplash:today",
+  ["secondsplash", "Catch gold and carry it home. Rivals ram you for it.", { brief: "Catch gold. Get home.", at: "50% 20%", daily: "progress:secondsplash:today",
     sign: { mark: "dot", most: 10, what: "rivals beaten", colours: ["#ff6a4d", "#b78cff", "#ff8fc0", "#5fd39a", "#6fa8ff"], from: [["progress:secondsplash", "beaten", -5, [5, "season"]]] } }],
-  ["takeme", "Grab a hand, pull, let go. Reach the moon as two.", { brief: "Pull. Let go. Fly.", at: "50% 0%",
+  ["takeme", "Grab a hand, pull, let go. Reach the moon as two.", { brief: "Pull. Let go. Fly.", at: "50% 65%",
     sign: { mark: "dot", most: 18, what: "steps to the moon", colours: ["#ffe9a8"], from: [["level:takeme", "at"]] } }],
-  ["doublecross", "Loop the fish. Cut Red's line before it closes.", { brief: "Cut your rival's line.", at: "50% 62%",
+  ["doublecross", "Loop the fish. Cut Red's line before it closes.", { brief: "Cut your rival's line.", at: "50% 0%",
     sign: { mark: "ring", most: 7, what: "Reds beaten", colours: ["#8fe6ff"], from: [["progress:doublecross", "scars"], ["level:doublecross", "at", -1]] } }],
-  ["byabreath", "Steer your ring through red. Surface first.", { brief: "Steer through. Surface first.", at: "50% 60%" }],
-  ["hitch", "Swim through its loop to knot the serpent.", { brief: "Knot the serpent.", at: "50% 30%" }],
-  ["unfell", "Pull the star's trail so it lands on your side.", { brief: "Steer the falling star.", at: "50% 45%",
+  ["byabreath", "Steer your ring through red. Surface first.", { brief: "Steer through. Surface first.", at: "50% 25%" }],
+  ["hitch", "Swim through its loop to knot the serpent.", { brief: "Knot the serpent.", at: "50% 10%" }],
+  ["unfell", "Pull the star's trail so it lands on your side.", { brief: "Steer the falling star.", at: "50% 35%",
     sign: { mark: "star", most: 5, what: "tides reached", colours: ["#ffe08a"], from: [["level:unfell", "at"]] } }],
 ];
 const down = letter => letter === "d" || letter === "m", WORD = { d: "down", m: "move", u: "up", c: "cancel" };
