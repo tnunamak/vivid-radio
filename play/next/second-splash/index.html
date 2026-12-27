@@ -117,7 +117,7 @@ header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0
 #home.brief:not(.whole) .row,body:not(.today) #home.brief:not(.whole) .tide{display:none}
 #home.brief:not(.whole) p{display:inline;margin:0 3px;white-space:nowrap}
 /* On a short glass the hand reaches the name. There the line stands below the score. */
-@media(max-height:739px){#home.brief:not(.whole){top:calc(env(safe-area-inset-top) + 50px)}
+@media(max-height:739px),(min-aspect-ratio:1/2){#home.brief:not(.whole){top:calc(env(safe-area-inset-top) + 50px)}
 #home.brief:not(.whole) .tide{font-size:11.5px}
 #home.brief:not(.whole) .against{font-size:clamp(14.5px,4.8vw,20px)}}
 #home.whole{top:auto;bottom:calc(env(safe-area-inset-bottom) + 20px);padding:14px 74px 14px 14px;background:radial-gradient(ellipse at 45% 50%,#031a33e6 45%,#031a3300 75%)}
