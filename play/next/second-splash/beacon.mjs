@@ -29,13 +29,19 @@ export function beacon() {
     // A light that has done its work stays a moment and goes out where it is.
     tick(s) {
       lit = lit.filter(p => s.tick - p.to < GOES && !(s.tick - p.gone >= EATEN));
-      // Gold sets out only when a new school takes the place of an eaten one.
+      // Sixty times a second is enough. Gold can also set out again under its
+      // old number, and its place can still move: gold that comes to help
+      // stays in front of a fish that slides.
       const here = s.grounds.map(g => g.n).join();
-      if (here === known) return;
+      if (here === known && s.tick % 2) return;
       known = here;
-      // Where gold was just eaten nothing may hold the eye.
-      for (const p of lit) if (!s.grounds.some(g => g.n === p.n)) p.gone ??= s.tick;
-      for (const p of pools(s)) if (!lit.some(old => old.n === p.n)) lit.push(p);
+      const now = pools(s), same = (p, q) => p.n === q.n && p.from === q.from;
+      // Where gold was just eaten, or has left, nothing may hold the eye.
+      for (const p of lit) if (!s.grounds.some(g => g.n === p.n) || now.some(q => q.n === p.n && !same(p, q))) p.gone ??= s.tick;
+      for (const p of now) {
+        const old = lit.find(old => same(old, p));
+        if (old) Object.assign(old, p); else lit.push(p);
+      }
     },
     draw(tick) {
       at.forEach((v, i) => {

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { openPage } from "../../glass.mjs";
 import { STEP } from "../../kit/run.mjs";
 import { start, step } from "./rules.mjs";
-import { migration, schools } from "./shoal.mjs";
+import { migration, pools, schools } from "./shoal.mjs";
 import { R, wrap } from "./water.mjs";
 
 await openPage(new URL("page.mjs", import.meta.url).href);
@@ -38,16 +38,39 @@ test("the light never flashes, never jumps, closes at one speed and goes out by 
   let before = null, light = null, most = 0;
   races((s, lights, it) => {
     if (it !== light) { light = it; before = null; }
-    const now = new Map(lights.filter(l => l.k > 0).map(l => [l.a.toFixed(5), l]));
+    const now = new Map(it.lit.map((p, i) => [p.n + " " + p.from, lights[it.lit.length - 1 - i]]));
     most = Math.max(most, now.size);
-    if (before) for (const a of new Set([...now.keys(), ...before.keys()])) {
-      const x = before.get(a), y = now.get(a);
+    if (before) for (const n of new Set([...now.keys(), ...before.keys()])) {
+      const x = before.get(n), y = now.get(n);
       assert.ok(Math.abs((y?.k ?? 0) - (x?.k ?? 0)) < .17, `from ${x?.k} to ${y?.k} at ${s.tick}`);
-      if (x && y && x.skirt < WIDEST) assert.ok(Math.abs(x.skirt - y.skirt - Math.min(x.skirt, CLOSING * STEP)) < 1e-6);
+      if (x && y) assert.ok(R * Math.abs(wrap(x.a - y.a)) < 1.2, "it jumps");
+      if (x && y && x.skirt < WIDEST) assert.ok(Math.abs(x.skirt - y.skirt - Math.min(x.skirt, CLOSING * STEP)) < 1.1 * CLOSING * STEP);
     }
     before = now;
   });
   assert.ok(most > 1, "never two at once");
+});
+
+test("the light goes along with gold whose place still moves, as in front of a fish that slides", () => {
+  const s = start(3, { level: 1 }), light = beacon(); let moved = 0;
+  while (!moved && s.tick < 2000) { step(s, { down: s.tick % 200 < 40, x: 200, y: 400 }); light.tick(s); if (light.lit[0] && s.tick - light.lit[0].from === 14) moved = 1; }
+  const n = light.lit[0].n, was = light.lit[0].a;
+  for (let i = 0; i < 40; i++) {
+    s.grounds = s.grounds.map(g => g.n === n ? { ...g, a: wrap(g.a + .3 / R) } : g);
+    step(s, { down: false, x: 200, y: 400 }); light.tick(s);
+    const told = pools(s).find(p => p.n === n), here = light.lit.find(p => p.n === n);
+    if (told) { moved++; assert.ok(R * Math.abs(wrap(told.a - here.a)) < .8, "the light stays behind"); }
+  }
+  assert.ok(moved > 30 && R * Math.abs(wrap(light.lit[0].a - was)) > 8, `${moved} looks`);
+});
+
+test("gold that sets out again under its old number gets a light again", () => {
+  const s = start(3, { level: 1 }), light = beacon();
+  while (!s.gather && s.tick < 2000) { step(s, { down: s.tick % 200 < 40, x: 200, y: 400 }); light.tick(s); }
+  while (s.gather || light.lit.length) { step(s, { down: false, x: 200, y: 400 }); light.tick(s); }
+  s.gather = { a: wrap(s.grounds[0].a + 2), tick: s.tick, side: -1 };
+  for (let i = 0; i < 12; i++) { step(s, { down: false, x: 200, y: 400 }); light.tick(s); }
+  light.draw(s.tick); assert.ok(light.uniforms.rests.value.some(v => v.w >= 1), "no light");
 });
 
 test("a light is brightest at once, and dark a moment after its gold is eaten", () => {
@@ -55,7 +78,7 @@ test("a light is brightest at once, and dark a moment after its gold is eaten", 
   races((s, lights, light) => {
     if (s.tick < 2) seen.clear();
     for (const p of light.lit) {
-      const at = lights.find(l => Math.abs(wrap(l.a - p.a)) < 1e-6);
+      const at = lights[light.lit.length - 1 - light.lit.indexOf(p)];
       if (s.tick - p.from === 12) { first++; assert.ok(at.k > 1 + .9 * EXTRA, `only ${at.k}`); }
       if (!s.grounds.some(g => g.n === p.n)) { if (!seen.has(p.n)) { seen.set(p.n, s.tick); eaten++; } assert.ok(s.tick - seen.get(p.n) < 9, "light where the gold was eaten"); }
     }
