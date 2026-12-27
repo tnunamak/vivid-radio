@@ -461,9 +461,9 @@ export function createScene(canvas, paper) {
     if (look.title) names(look.title, t);
     for (let i = 0; i < effects.length; i++) {
       const e = effects[i], age = clock - e.at;
-      const its = last?.number && e === last.deed ? last : null, quiet = look.quiet || e === last?.deed; // The score says it already.
-      if (e.kind === "loop") { moment(e, age, calm, quiet || !!s.evening, near); haul(e, age, s, calm, quiet, left, near, its); }
-      if (e.kind === "prize") haul(e, age, s, calm, quiet, left, near, its);
+      const its = last?.number && e === last.deed ? last : null;
+      if (e.kind === "loop") { moment(e, age, calm, look.quiet || !!s.evening, near); haul(e, age, s, calm, look.quiet, left, near, its); }
+      if (e.kind === "prize") haul(e, age, s, calm, look.quiet, left, near, its);
       if (e.kind === "snap") broke(e, age, s, t, calm);
       if (e.kind === "hold") held(e, age);
       if (e.kind === "rise") risen(e, age);

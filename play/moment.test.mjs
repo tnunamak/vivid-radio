@@ -7,10 +7,10 @@ import { CLOSE, EARLY, WAYS, moment, seen, under, view, wayOf } from "./kit/mome
 
 const steps = (to, f) => { for (let i = 0; i * STEP <= to; i++) f(i * STEP); }, READ = .7;
 
-test("only a rare, a first or a close win takes the long way, and whoever lost waits least", () => {
-  const of = more => wayOf({ won: true, lead: 9, rare: false, first: false, calm: false, ...more });
-  assert.deepEqual([{}, { rare: true }, { first: true }, { lead: CLOSE }, { lead: CLOSE + 1 }, { won: false }, { won: false, rare: true, first: true, lead: 1 }, { won: null, first: true }, { calm: true, rare: true }, { calm: true, won: false }].map(of), ["short", "long", "long", "long", "short", "lost", "lost", "time", "calm", "time"]);
-  assert.ok(WAYS.long.wait <= 1.1 && WAYS.short.wait <= .5 && Math.max(WAYS.lost.wait, WAYS.time.wait, WAYS.calm.wait) <= .3);
+test("only a rare, a first or a close win takes the long way, and where nobody did it the result waits least", () => {
+  const of = more => wayOf({ done: true, lead: 9, rare: false, first: false, calm: false, ...more });
+  assert.deepEqual([{}, { rare: true }, { first: true }, { lead: CLOSE }, { lead: CLOSE + 1 }, { done: false, first: true }, { calm: true, rare: true }, { calm: true, done: false }].map(of), ["short", "long", "long", "long", "short", "time", "calm", "time"]);
+  assert.ok(WAYS.long.wait <= .85 && WAYS.short.wait <= .5 && Math.max(WAYS.time.wait, WAYS.calm.wait) <= .3);
 });
 
 test("the deed is seen whole before anything counts, everything has arrived when the result comes, and then the picture stands as always", () => {
@@ -40,7 +40,7 @@ test("the light has closed the ring while the world still stands, and then goes 
 });
 
 test("with reduced motion nothing flies, beats, swells or comes near, and the number is there at once", () => {
-  for (const way of [wayOf({ won: true, lead: 1, calm: true }), "time"]) { const it = moment({ way, deed: .5, from: 18, gain: 5, goal: 21 }); if (way === "time") continue; steps(2, t => { const { near, dark, strike, swell, number, gain } = it.at(t); assert.deepEqual([near, dark, strike, swell, number.beat, number.burst], [1, 0, 1, 0, 0, 0]); assert.ok(gain(3) === 0 || gain(3) === 1); assert.ok([18, 23].includes(number.n)); }); assert.equal(it.at(.15).number.n, 23); }
+  for (const way of [wayOf({ done: true, lead: 1, calm: true }), "time"]) { const it = moment({ way, deed: .5, from: 18, gain: 5, goal: 21 }); if (way === "time") continue; steps(2, t => { const { near, dark, strike, swell, number, gain } = it.at(t); assert.deepEqual([near, dark, strike, swell, number.beat, number.burst], [1, 0, 1, 0, 0, 0]); assert.ok(gain(3) === 0 || gain(3) === 1); assert.ok([18, 23].includes(number.n)); }); assert.equal(it.at(.15).number.n, 23); }
 });
 
 test("a touch that was still meant for the match does nothing, the next one leads to the result, and one after that goes on", () => {

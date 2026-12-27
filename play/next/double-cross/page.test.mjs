@@ -41,7 +41,12 @@ test("the finger that still plays when the match ends skips nothing, the next to
   const it = await open("last-touch", phone(knows)), read = reads(it), { page } = it, touch = () => { page.down(195, 450); page.up(195, 450); }; page.down(195, 450); it.run(100); const { s } = page.playing, tape = page.playing.log.length; s.score = [21, 12];
   let said = read(100); assert.ok(s.over && !said.has("Won by 9")); page.up(195, 450); touch(); said = read(200); assert.ok(page.playing.s === s && !said.has("Won by 9"), "an excited finger skipped it"); assert.ok(!said.has("Again"));
   touch(); said = read(50); assert.ok(page.playing.s === s, "it lost its result"); assert.ok(said.has("Won by 9"), "the touch did not lead to the result: " + [...said].join()); assert.equal(page.playing.log.length, tape, "it went into the recording"); touch(); it.run(50); assert.ok(page.playing.s !== s && page.playing.s.tick > 0);
-  const held = await open("last-held", phone(knows)), sees = reads(held); held.page.down(195, 450); held.run(100); held.page.playing.s.score = [3, 21]; assert.ok(!sees(600).has("Red won by 18")); assert.ok(sees(600).has("Red won by 18"), "the result waits for the finger");
+  const held = await open("last-held", phone(knows)), sees = reads(held); held.page.down(195, 450); held.run(100); held.page.playing.s.score = [21, 3]; assert.ok(!sees(600).has("Won by 18")); assert.ok(sees(600).has("Won by 18"), "the result waits for the finger");
+});
+
+test("after a loss nothing slows the picture, the result comes at once, and a touch before it already starts the next match", async () => {
+  const it = await open("lost", phone(knows)), read = reads(it), { page } = it; page.down(195, 450); it.run(100); const { s } = page.playing; s.score = [3, 21]; it.run(17); assert.ok(s.over); assert.ok(!read(400).has("Red won by 18")); assert.ok(read(150).has("Red won by 18"), "the result is late");
+  page.up(195, 450); page.down(195, 450); it.run(50); page.up(195, 450); const next = page.playing.s; assert.ok(next !== s); page.down(195, 450); it.run(50); page.up(195, 450); next.score = [3, 21]; it.run(100); assert.ok(next.over); page.down(195, 450); it.run(50); assert.ok(page.playing.s !== next, "a touch is held back");
 });
 
 test("the last ring is saved at once, each of its fish sounds as it reaches the number, and the chord comes with the one that is enough", async () => {
@@ -342,7 +347,7 @@ test("the pool changes the water and starts nothing, at the end and before the f
   it.run(100); assert.ok(shown(it) && !loyal(it)); assert.notEqual(pool.facts["aria-pressed"], true);
   press(); assert.ok(loyal(it) && !it.page.playing.s.tick); assert.equal(it.page.playing.s.level, 5); assert.ok(says().includes("Violet water:\na cut takes the fish!"), says().join()); assert.equal(pool.facts["aria-pressed"], true); assert.equal(level(), false, "the name of the water stands there twice");
   press(); assert.ok(!loyal(it) && !it.page.playing.s.tick); assert.equal(it.page.playing.s.level, 7); assert.equal(pool.facts["aria-pressed"], false); assert.equal(level(), true); assert.ok(says().includes("Plain water:\na cut frees the fish."), says().join());
-  it.end(3, 21); it.run(300); assert.ok(!shown(it)); pool.onclick({}); assert.equal(lies(disk, EVE).on, 0, "it can be touched before it is there"); it.run(1000); const { s } = it.page.playing; press(); assert.ok(it.page.playing.s === s && s.over, "it began a match"); assert.equal(lies(disk, EVE).on, 1); assert.ok(card().includes("Violet water:"), card().join()); press(); assert.ok(card().includes("Plain water:"), card().join()); press(); touch(it); assert.ok(loyal(it));
+  it.end(3, 21); assert.ok(!shown(it)); pool.onclick({}); assert.equal(lies(disk, EVE).on, 0, "it can be touched before it is there"); it.run(1000); const { s } = it.page.playing; press(); assert.ok(it.page.playing.s === s && s.over, "it began a match"); assert.equal(lies(disk, EVE).on, 1); assert.ok(card().includes("Violet water:"), card().join()); press(); assert.ok(card().includes("Plain water:"), card().join()); press(); touch(it); assert.ok(loyal(it));
   assert.ok(loyal(await open("pool-later", disk)));
 });
 

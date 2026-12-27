@@ -1,5 +1,5 @@
-// The last touch of a match, before its result: a ring that closes, a cut that takes the last fish, or only the clock. Whoever wins
-// sees the picture go there, the fish leap into a number that counts, and Red give up. When Red wins the place is shown and no more.
+// The last touch of a match that was won, before its result: a ring that closes, a cut that takes the last fish, or only the clock.
+// The picture goes there, the fish leap into a number that counts, and Red gives up. When Red wins the result comes as it always did.
 // The match is over by then, and nothing of this goes back into it.
 import { H, W, clamp, dist } from "../../kit/run.mjs";
 import { moment, seen, view, wayOf } from "../../kit/moment.mjs";
@@ -22,10 +22,11 @@ function beside(at, others) {
 }
 // effects: what the picture shows, with the deed that ended the match among it. first: the first win of this visit. crown: the last Red is beaten.
 export function finale(s, effects, { first = false, crown = false, calm = false } = {}) {
-  const e = s.winner === null ? null : effects.findLast(e => e.finish && e.side === s.winner) ?? null, won = e && s.winner === 0, gain = e?.catch.length ?? 0;
-  const way = wayOf({ won, lead: Math.abs(s.score[0] - s.score[1]), rare: crown || e?.kind === "prize" || gain >= MANY, first, calm }), it = moment({ way, deed: DEED, from: won ? s.score[0] - gain : 0, gain: won ? gain : 0, goal: N.goal });
+  const e = effects.findLast(e => e.finish && e.side === s.winner) ?? null, gain = e?.catch.length ?? 0;
+  const way = wayOf({ done: !!e, lead: Math.abs(s.score[0] - s.score[1]), rare: crown || e?.kind === "prize" || gain >= MANY, first, calm }), it = moment({ way, deed: DEED, from: s.score[0] - gain, gain, goal: N.goal });
   const all = e ? [...e.polygon, ...e.catch, e] : [{ x: W / 2, y: H / 2 }], xs = all.map(p => p.x), ys = all.map(p => p.y), box = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
-  const most = it.at(it.all).near, look = view(box, won ? s.needles[1] : undefined, most, { W, H }), there = p => seen(look(most), p), spot = won ? beside(there({ x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 }), [...e.catch, ...s.needles, ...s.needles.map(tail)].map(there)) : null;
+  const look = view(box, s.needles[1], it.near, { W, H }), views = [look(it.near), look(it.at(it.all).near)]; // As near as it goes, and where the last fish lands: the picture is on its way back by then.
+  const spot = e ? beside(seen(views[0], { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 }), views.flatMap(v => [...e.catch, ...s.needles, ...s.needles.map(tail)].map(p => seen(v, p)))) : null;
   return {
     way, wait: it.wait, all: it.all, runs: it.runs, touch: since => it.touch(since, READ),
     at(since) {

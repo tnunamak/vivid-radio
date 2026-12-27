@@ -145,7 +145,8 @@ export function ending(kept, { winner, score, had, scars, best = 0, tell = false
     if (again && on.drawing) { const it = again(on.turn, place, clamp(on.drawing * 3, 0, 1)); lines.push(...it.lines); fish.push(...it.fish); sparks.push(...it.sparks); }
     const come = soft(on.rival), k = PLACE.red;
     return { left: 1 - on.clear, board: 1 - on.board, lines, rope: come && !evening ? rope(mix(had, scars, on.change), -(1 - come) * 330) : rope(0), fish, sparks, score, best: news ? lead : winner === 0 ? best : 0, news, lead, winner, words: on.result, second: on.best, touch: on.touch,
-      cut: turn ? { by: 1 - turn.side, fish: turn.fish.length, took: !!turn.took, show: clamp((on.turn - .2) / .25, 0, 1) } : null, tells: tell && fresh ? on.change : 0,
+      // Whoever lost sees Red's cut happen, and nobody counts it for them.
+      cut: turn && winner !== 1 ? { by: 1 - turn.side, fish: turn.fish.length, took: !!turn.took, show: clamp((on.turn - .2) / .25, 0, 1) } : null, tells: tell && fresh ? on.change : 0,
       // New scars open before the eyes, one after the other, each with one flash.
       red: come ? { x: k.x - (1 - come) * 330, y: k.y, size: k.size, show: Math.min(1, come * 3), swims: 1 - come, scars: mix(had, scars, on.change), hot: fresh && !calm ? Math.abs(Math.sin(on.change * fresh * Math.PI)) : 0, turn: soft(on.change) } : null };
   };

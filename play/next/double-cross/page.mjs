@@ -41,7 +41,7 @@ const waters = saved(fixed || wished ? null : "doublecross:evening", 1, dusk.rea
 const tells = asked(); // Whether the page around can say how strong Red was. If not, Red is as it was in the time of that page.
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let s, pointer, queue, log, started, effects, spines, tails, clock, owed, previous, lastTurn, hold = 0;
-let finish = null, since = 0, landed = 0, wins = 0; // The moment of the last touch, how long ago it was, how many of its fish are heard in the number, and the wins of this visit.
+let finish = null, since = 0, landed = 0, wins = 0; // The moment of the last touch of a win, how long ago it was, how many of its fish are heard in the number, and the wins of this visit.
 let hint = false; // The hand shows the move over the match that waits.
 let audible = true, bad = 0, kept = null, real = null; // The match that waits while the first one teaches.
 let lit = 0; // When the line that the first match gives to cut was laid. It catches fire before the eyes.
@@ -257,7 +257,7 @@ function tick(goes) {
       else sound.play("string", note, .65);
     }
     if (e.kind === "prize") { sound.play("string", e.side ? 1 : 9, .7); if (!real && !kept && !s.over) lesson.why(e.side ? "Red took your fish!" : "You took Red's fish!", beside(e), e.side ? fire : ice, { cause: "took" + e.side }); }
-    if (e.kind === "end" && !real && !kept) { settle(); finish = finale(s, effects, { first: s.winner === 0 && !wins, crown: opens, calm }); since = landed = 0; wins += s.winner === 0; }
+    if (e.kind === "end" && !real && !kept) { settle(); if (s.winner === 0) finish = finale(s, effects, { first: !wins++, crown: opens, calm }); since = landed = 0; }
     if (e.kind === "end" && !finish?.at(0).number) sound.play("chord", e.winner === 0 ? WON : [7, 5, 3, 1], .1, .11);
   }
 }

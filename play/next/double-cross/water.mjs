@@ -279,7 +279,7 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, s
     for (const i of [1, 0]) { g.globalAlpha = left * (1 - .55 * dim) * (i === beaten ? 1 - .6 * last.fall : 1); wake(g, s.needles[i].wake, i, t, burns); } g.globalAlpha = left;
     for (const e of effects) if (e.kind === "snap") broken(g, e, clock - e.at, s);
     for (const e of effects) if (e.kind === "loop") {
-      if (last?.number && e === last.deed) continue; breach(g, e, clock - e.at, calm, quiet || e === last?.deed);
+      if (last?.number && e === last.deed) continue; breach(g, e, clock - e.at, calm, quiet);
     }
     for (const [i, n] of s.needles.entries()) if (i === beaten) { // Its light goes out, it rolls over and sinks a little.
       const p = last.fall; g.globalAlpha = left * (1 - .62 * p); needle(g, { ...n, speed: 0, y: n.y + 9 * p * !calm }, i, spines[i].map((a, j) => a + (Math.PI * 1.1 + .22 * j) * p * !calm), tails[i], scars); g.globalAlpha = left;

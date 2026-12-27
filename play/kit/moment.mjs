@@ -1,14 +1,14 @@
 // The moment between the last deed of a match and its result. It says when what is seen, knows no game and paints nothing.
 // A game tells how its match ended. Then it asks with the seconds since the end, and gets how fast its picture runs, where that stands,
 // what the number shows, and since when the result has been coming. The rules have stopped before, so nothing here can change a match.
+// It is for a win. A lost match has no such moment: there, slow time feels like mockery or like a picture that hangs.
 import { clamp } from "./run.mjs";
 
 // wait: how much later the result comes. stop: the world stands, and only the deed itself glows, once through. done: then the deed has been seen.
 // near: how much closer the picture goes. land: how long after each other the gains reach the number, and how long each is on its way.
 export const WAYS = {
-  long:  { wait: 1.1, stop: .20, done: .92, near: 1.5,  land: [.28, .20] },
+  long:  { wait: .85, stop: .20, done: .84, near: 1.5,  land: [.24, .18] },
   short: { wait: .5,  stop: .10, done: .59, near: 1.25, land: [.16, .16] },
-  lost:  { wait: .3,  stop: .08, done: .58, near: 1.15 },
   time:  { wait: .3,  stop: .08, done: .58, near: 1 }, // Nobody did it: the clock ran out.
   calm:  { wait: .3,  stop: 0,   done: .5,  near: 1,    land: [0, 0] },
 };
@@ -16,8 +16,8 @@ export const CLOSE = 3, EARLY = .25; // A win by so little is a close one. A tou
 const IN = .33, OUT = [.18, .50], GONE = [.47, .62], FALL = .45, STANDS = .15; // OUT and GONE count from the beginning of the result.
 const soft = (from, to, x) => { x = to > from ? clamp((x - from) / (to - from), 0, 1) : +(x >= to); return x * x * (3 - 2 * x); };
 
-// won: true, false, or null if nobody did it. rare: this deed is worth the long way by itself. first: the first win of this visit.
-export const wayOf = ({ won, lead, rare, first, calm }) => won === null ? "time" : calm ? won ? "calm" : "time" : !won ? "lost" : rare || first || lead <= CLOSE ? "long" : "short";
+// done: a deed won it, and not only the clock. rare: this deed is worth the long way by itself. first: the first win of this visit.
+export const wayOf = ({ done, lead, rare, first, calm }) => !done ? "time" : calm ? "calm" : rare || first || lead <= CLOSE ? "long" : "short";
 
 // deed: how many seconds the game takes to show its deed. from, gain: the number before, and how much came. goal: from there on it is gold.
 export function moment({ way, deed, from = 0, gain = 0, goal = Infinity }) {
@@ -25,7 +25,7 @@ export function moment({ way, deed, from = 0, gain = 0, goal = Infinity }) {
   const off = i => start + (gain > 1 ? land?.[0] * i / (gain - 1) : 0), on = i => off(i) + land?.[1], all = counts ? on(gain - 1) : done;
   const slow = .15, pace = (deed - slow * stop) / (done - stop), runs = since => since < stop ? slow : since < done ? pace : 1;
   return {
-    way, wait, all,
+    way, wait, all, near,
     // How far the picture of the game goes on in one step.
     runs,
     at(since) {

@@ -14,22 +14,23 @@ function whole(seed, evening) {
   const s = start(seed, { snap: true, cpu: false, evening }), hands = [thumb(random(seed)), thumb(random(seed + 500))], r = random(seed + 900); s.score = [Math.round(r.in(16, 20)), Math.round(r.in(4, 20))]; while (!s.over) step(s, hands.map(q => q(s.tick)));
   return { s, effects: s.events.map(e => ({ ...e, at: 0, finish: s.over && e.catch?.length })) };
 }
-const matches = Array.from({ length: 48 }, (_, i) => whole(i + 1, i % 2 ? "loyal" : null)), glass = p => p.x >= 0 && p.x <= 400 && p.y >= 0 && p.y <= 760;
+const matches = Array.from({ length: 96 }, (_, i) => whole(i + 1, i % 2 ? "loyal" : null)).filter(q => q.s.winner === 0), glass = p => p.x >= 0 && p.x <= 400 && p.y >= 0 && p.y <= 760;
 
-test("the number ends at the true score, belongs only to the winner's own hand, and the match itself is left as it was", () => {
+test("the number ends at the true score, a clock that ran out has none, and the match itself is left as it was", () => {
   const ways = {}; for (const { s, effects } of matches) {
     const before = JSON.stringify(s), it = finale(s, effects), last = effects.find(e => e.finish && e.side === s.winner), now = it.at(it.all); ways[it.way] = (ways[it.way] ?? 0) + 1; for (let t = 0; t < 3; t += .05) it.at(t); assert.equal(JSON.stringify(s), before);
-    if (s.winner === 0 && last) { assert.ok(it.all < it.wait + .45, "the result speaks before the last fish is there"); assert.equal(now.number.n, s.score[0]); assert.equal(it.at(0).number.n, s.score[0] - last.catch.length); assert.ok(now.fall > 0); assert.equal(now.deed, last); assert.equal(it.way === "long", last.kind === "prize" || last.catch.length >= 8 || Math.abs(s.score[0] - s.score[1]) <= 3); }
-    else { for (let t = 0; t < 3; t += .05) { assert.equal(it.at(t).number, null); assert.equal(it.at(t).fall, 0, "your own fish gives up"); } assert.ok(it.wait <= .3); assert.equal(it.way, last ? "lost" : "time"); }
+    if (last) { assert.ok(it.all < it.wait + .45, "the result speaks before the last fish is there"); assert.equal(now.number.n, s.score[0]); assert.equal(it.at(0).number.n, s.score[0] - last.catch.length); assert.ok(now.fall > 0); assert.equal(now.deed, last); assert.equal(it.way === "long", last.kind === "prize" || last.catch.length >= 8 || Math.abs(s.score[0] - s.score[1]) <= 3); }
+    else { for (let t = 0; t < 3; t += .05) { assert.equal(it.at(t).number, null); assert.equal(it.at(t).fall, 0); } assert.ok(it.wait <= .3); assert.equal(it.way, "time"); }
   }
-  assert.ok(ways.long && ways.short && ways.lost, JSON.stringify(ways));
+  { const { s } = matches[0], it = finale(s, [], { first: true }); assert.equal(it.way, "time"); assert.equal(it.at(1).number, null); assert.equal(it.wait, .3); } // Only the clock ended it.
+  assert.ok(ways.long && ways.short, JSON.stringify(ways));
 });
 
 test("the whole ring is seen from near by, and the number stands on the glass, clear of the place and of Red", () => {
   let n = 0; for (const { s, effects } of matches) {
-    const it = finale(s, effects, { first: true }), now = it.at(it.all); if (!now.deed) continue; for (const p of [...now.deed.polygon, ...now.deed.catch, now.deed]) assert.ok(glass(seen(now.view, p)), "a part of it is cut off"); if (!now.number) continue; n++;
+    const it = finale(s, effects, { first: true }), now = it.at(it.all); if (!now.deed) continue; for (let t = 0; t < 2; t += .05) for (const p of [...now.deed.polygon, ...now.deed.catch, now.deed]) { const q = seen(it.at(t).view, p); assert.ok(q.x > -.5 && q.x < 400.5 && q.y > -.5 && q.y < 760.5, "a part of it is cut off"); } if (!now.number) continue; n++;
     const { x, y } = now.number, fish = now.deed.catch, mid = seen(now.view, { x: fish.reduce((a, f) => a + f.x, 0) / fish.length, y: fish.reduce((a, f) => a + f.y, 0) / fish.length }); assert.ok(x > BIG * .7 && x < 400 - BIG * .7 && y > 120 && y < 760 - BIG, `the number stands at ${x}, ${y}`);
-    assert.ok(dist(now.number, mid) > 60, "it lies on its fish"); for (const n of [...s.needles, ...s.needles.map(tail)]) { const p = seen(now.view, n); assert.ok(Math.hypot(.75 * (now.number.x - p.x), now.number.y - p.y) > 60, "it lies on a swimmer"); }
+    assert.ok(dist(now.number, mid) > 60, "it lies on its fish"); for (const { view } of [it.at(.8), now]) for (const n of [...s.needles, ...s.needles.map(tail)]) { const p = seen(view, n); assert.ok(Math.hypot(.75 * (now.number.x - p.x), now.number.y - p.y) > 60, "it lies on a swimmer"); }
   }
   assert.ok(n > 8, n + " wins are too few");
 });
