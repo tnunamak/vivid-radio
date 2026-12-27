@@ -13,8 +13,9 @@ export const read = it => { const open = whole(it?.open, 0, 1, 0); return { open
 export const both = (a, b) => ({ ...a, open: Math.max(a.open, b.open), on: a.open ? a.on : b.on, best: Math.max(a.best, b.best) });
 export const force = ({ at, lost }) => Math.max(station(FIRST), station(at, lost));
 
-// What a water does with the fish of a line that is cut. The first list is for the drawing at the end, the other for before the first touch.
-export const RULES = ["Plain water: a cut frees the fish.", "Loyal fish: a cut takes them!"], SAYS = { loyal: "Cut Red's line, take its red fish!" };
+// What a water does with the fish of a line that is cut. The first list is for the drawing at the end, where one line has room between the pool and Again. The other is for before the
+// first touch, in big letters, of which a narrow phone has room for about twenty in a line.
+export const RULES = ["Plain water: a cut frees them.", "Loyal fish: a cut takes them!"], SAYS = { plain: "Plain water:\na cut frees the fish.", loyal: "Cut Red's line,\ntake its red fish!" };
 
 // Seconds since the end: the last scar is open at 1.95 (./closing.mjs), then comes a breath, and then the violet. Whoever goes on before
 // that has a plain match and sees it at the next end. The pool comes last.

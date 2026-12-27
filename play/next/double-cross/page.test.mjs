@@ -181,7 +181,7 @@ test("a match begun by the button while Red's cut is shown is recorded with all 
 
 test("an evening says its rule before the first touch, and a cut says whose fish they were", async () => {
   const { page, run } = await open("evening", phone(knows), { search: "?seed=5&level=4&evening=loyal" }), { picture } = await import("./page.mjs?evening"), says = () => page.made.filter(q => q.style.display !== "none" && q.isConnected !== false).map(q => q.textContent), said = new Set(), look = ms => { for (let i = 0; i < ms; i += 50) { run(50); for (const w of says()) said.add(w); } };
-  run(4000); look(100); assert.ok(said.has("Cut Red's line, take its red fish!"), [...said].join()); assert.deepEqual(page.playing.tune(), { snap: 2, level: 4, force: station(4), shy: 0, evening: 1 });
+  run(4000); look(100); assert.ok(said.has("Cut Red's line,\ntake its red fish!"), [...said].join()); assert.deepEqual(page.playing.tune(), { snap: 2, level: 4, force: station(4), shy: 0, evening: 1 });
   page.down(195, 450); run(50); const { s } = page.playing, [me, red] = s.needles, all = s.fish.length, cx = me.x, cy = me.y - 110; said.clear();
   // Red is about to close a ring right above this swimmer, and has four fish in it.
   const ring = Array.from({ length: 80 }, (_, i) => { const a = Math.PI * 1.75 - i / 79 * 5; return { x: cx + 60 * Math.cos(a), y: cy + 60 * Math.sin(a) }; }), tail = Array.from({ length: 60 }, (_, i) => ({ x: ring[0].x + 240 - 4 * i, y: ring[0].y - 100 + 1.6 * i })), line = [...tail, ...ring]; let d = 0;
@@ -210,8 +210,8 @@ test("whoever goes on before the violet has a plain match and sees it at the nex
 test("the pool changes the water and starts nothing, at the end and before the first touch, and the phone keeps the last one", async () => {
   const disk = top([ "lab:" + EVE, JSON.stringify({ open: 1, on: 0, at: 5, lost: 0, best: 3, v: 1 })]), it = await open("pool", disk), pool = it.page.find("#water"), press = () => { it.page.frame(); pool.onclick({}); it.run(1500); }, says = () => it.page.made.filter(q => q.style.display !== "none" && q.isConnected !== false).map(q => q.textContent);
   it.run(100); assert.ok(shown(it) && !loyal(it)); assert.ok(!pool.classList.contains("plain")); assert.match(pool.facts["aria-label"] ?? "Water of the loyal fish", /loyal/);
-  press(); assert.ok(loyal(it) && !it.page.playing.s.tick); assert.equal(it.page.playing.s.level, 5); assert.ok(says().includes("Cut Red's line, take its red fish!"), says().join()); assert.ok(pool.classList.contains("plain")); assert.equal(pool.facts["aria-label"], "Plain water");
-  press(); assert.ok(!loyal(it) && !it.page.playing.s.tick); assert.equal(it.page.playing.s.level, 7); assert.ok(says().includes("Plain water: a cut frees the fish."), says().join());
+  press(); assert.ok(loyal(it) && !it.page.playing.s.tick); assert.equal(it.page.playing.s.level, 5); assert.ok(says().includes("Cut Red's line,\ntake its red fish!"), says().join()); assert.ok(pool.classList.contains("plain")); assert.equal(pool.facts["aria-label"], "Plain water");
+  press(); assert.ok(!loyal(it) && !it.page.playing.s.tick); assert.equal(it.page.playing.s.level, 7); assert.ok(says().includes("Plain water:\na cut frees the fish."), says().join());
   it.end(3, 21); it.run(600); assert.ok(!shown(it)); pool.onclick({}); assert.equal(lies(disk, EVE).on, 0, "it can be touched before it is there"); it.run(1000); const { s } = it.page.playing; press(); assert.ok(it.page.playing.s === s && s.over, "it began a match"); assert.equal(lies(disk, EVE).on, 1); touch(it); assert.ok(loyal(it));
   assert.ok(loyal(await open("pool-later", disk)));
 });

@@ -87,7 +87,7 @@ function swaps() {
   if (pool.classList.contains("away")) return;
   let now = waters.load(); if (now.open) now = waters.save({ ...now, on: 1 - now.on }); else opened = Infinity;
   sound.ready(); sound.play("drop", now.on ? 2 : 7, .2); turn(!!now.on, PLACE.pool); if (s.over) return;
-  restart(); lesson.why(s.evening ? dusk.SAYS[s.evening] : dusk.RULES[0], { x: W / 2, y: 178 }, undefined, { stays: () => !started });
+  restart(); lesson.why(dusk.SAYS[s.evening ?? "plain"], { x: W / 2, y: 194 }, undefined, { stays: () => !started });
 }
 function copy(other) { kept = { s, queue, effects, spines, tails, started, clock, lastTurn }; s = other; queue = []; effects = effects.slice(); spines = spines.map(q => q.slice()); tails = tails.slice(); started = true; }
 function back() { ({ s, queue, effects, spines, tails, started, clock, lastTurn } = kept); kept = null; watch = marks(); look.marks = []; look.whose = mine(); }
@@ -112,7 +112,7 @@ function restart(wait = null, uses = 0) {
   tails = [0, 0];
   sound.from({ material: "string" });
   tide.turn(!!s.evening);
-  if (evening && !real) lesson.why(dusk.SAYS[evening], { x: W / 2, y: 178 }, undefined, { cause: evening, stays: () => !started }); // All that is said of its rule before the first touch.
+  if (evening && !real) lesson.why(dusk.SAYS[evening], { x: W / 2, y: 194 }, undefined, { cause: evening, stays: () => !started }); // All that is said of its rule before the first touch.
 }
 // Without a graphics card, or when it is taken away in the middle of a
 // match, the match goes on in the plain picture. A canvas can only ever be

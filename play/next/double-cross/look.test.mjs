@@ -13,7 +13,7 @@ import { BARS, WAY, barX, createScene, springs } from "./scene.mjs";
 import { draw } from "./water.mjs";
 import { PLACE, ending } from "./drawing.mjs";
 import { sheet } from "./mark.mjs";
-import { RULES } from "./evening.mjs";
+import { RULES, SAYS } from "./evening.mjs";
 
 const nothing = () => {}, begin = (seed, more) => start(seed, { snap: true, level: 1 + seed % LEVELS, force: 40 * (1 + seed % LEVELS), ...more });
 // The plain picture bakes its glow on a second canvas.
@@ -318,5 +318,7 @@ test("every word has its own place on the sheet, in a wide letter too, and what 
       for (const [other, b] of cuts.slice(i + 1)) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y + 1e-9 || b.y + b.h <= a.y + 1e-9, `"${word}" lies on "${other}" at ${each}`);
     }
   }
-  for (const rule of RULES) { const half = rule.length * .45 * 15 / 2; assert.ok(PLACE.rule.x - half > PLACE.pool.x + 25 && PLACE.rule.x + half < PLACE.touch.x - 30, rule); }
+  // The pool is never smaller than a fingertip, so on a small phone it reaches 34 to the side.
+  for (const rule of RULES) { const half = rule.length * .5 * 15 / 2; assert.ok(PLACE.rule.x - half > PLACE.pool.x + 34 && PLACE.rule.x + half < PLACE.touch.x - 30, rule); }
+  for (const line of Object.values(SAYS).flatMap(q => q.split("\n"))) assert.ok(line.length * .58 * 26 < 320, `"${line}" runs off a narrow phone`);
 });
