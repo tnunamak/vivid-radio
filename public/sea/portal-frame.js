@@ -61,10 +61,10 @@ void main(){
 const SKIN_FRAG = /* glsl */`
 void main(){
   vec3 N=normalize(vN),rd=normalize(vP-cameraPosition);
-#if KIND==1
-  if(!gl_FrontFacing)N=-N;
-#elif KIND==2
+#if KIND==2
   N=-N; // its sheet runs the other way round, so that what one sees is always the back of it
+#else
+  if(!gl_FrontFacing)N=-N;
 #endif
   vec3 q=vQ; float far=length(vP-cameraPosition),fine=1.-smoothstep(25.,60.,far);
   vec3 g=vec3(fb(q*3.1+vec3(.13,0.,0.)),fb(q*3.1+vec3(0.,.13,0.)),fb(q*3.1+vec3(0.,0.,.13)))-fb(q*3.1); float t=fb(q*1.1+5.),m=fb(q*7.); vec3 c; float ao=1.,thin=0.;
@@ -124,9 +124,9 @@ export function createFrame(ctx, gate, own) {
   const made = [], KINDS = [[Math.round(900 * d), Math.round(40 * d), 1], [Math.round(520 * d), Math.round(20 * d), 6], [Math.round(900 * d), Math.round(76 * d), 1]]
   const mesh = (geo, kind, vert, frag, more = {}, side = THREE.DoubleSide) => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({uniforms, defines: {STILL: 1, KIND: kind, ...more} /* the opening is found ray by ray at its resting place (portal-pass.js): its frame stays there with it */, vertexShader: water.glsl + gateGLSL + GROW + "uniform float uRoomPulse;\n" + NOISE + vert, fragmentShader: sea + gateGLSL + roomGLSL + NOISE + LIGHT + frag, side})); m.frustumCulled = false; m.userData.shadow = false; m.renderOrder = -55; object.add(m); made.push(m); return m }
   const copies = (p, ix, names, max) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); names.forEach(n => g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4))); return g }
-  // Bone and shell are closed all round, so their far side is never seen: coloured first and painted over, it cost a third more.
-  // The trunks of wood fold over themselves at their knots, and there the far side does show.
-  const SIDES = [THREE.FrontSide, THREE.DoubleSide, THREE.BackSide]
+  // The shell is closed all round, so its far side is never seen: coloured first and painted over, it cost a third more.
+  // Bone and wood fold over themselves, at the ends of each vertebra and at the knots. There the far side does show, most of all at a slant.
+  const SIDES = [THREE.DoubleSide, THREE.DoubleSide, THREE.BackSide]
   const skins = KINDS.map(([n, m, k], kind) => { const [p, ix] = sheet(n, m), g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.setAttribute("iStrand", new THREE.InstancedBufferAttribute(Float32Array.from({length: k}, (_, i) => i), 1)); g.instanceCount = k; return mesh(g, kind, SKIN, SKIN_FRAG, {}, SIDES[kind]) })
   const LIMBS = 900, LEAVES = quality.name === "phone" ? 700 : 2600, names = ["iFrom", "iWay", "iBend"], stem = copies(...sheet(quality.name === "phone" ? 6 : 10, quality.name === "phone" ? 4 : 6), names, LIMBS), blade = (() => { const p = [], ix = []; for (let i = 0; i <= 7; i++) for (let j = 0; j <= 2; j++) p.push(1 - (1 - i / 7) ** 1.6, j - 1, 0); for (let i = 0; i < 7; i++) for (let j = 0; j < 2; j++) { const a = i * 3 + j, b = a + 3; ix.push(a, b, a + 1, b, b + 1, a + 1) } return copies(p, ix, names, LEAVES) })()
   const limbs = [0, 1].map(k => mesh(stem, k, LIMB, LIMB_FRAG, {TIP: ["0.22", "0.16"][k], FLAT: ["0.72", "1.0"][k]})), leaves = mesh(blade, 0, LEAF, LEAF_FRAG)
