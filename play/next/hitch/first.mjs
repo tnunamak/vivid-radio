@@ -15,15 +15,24 @@ export const say = s => s.sun.down ? opening(s)?.lift ? "Let go now!" : "Pull th
 // for the knot. After a touch there is no demonstration. at is the place of the light on the glass, where the
 // finger goes down: the rules only ask how far it moves.
 export function path(seed, at) {
+  const { way, after } = stroke(seed), dx = at.x - way[0].x, dy = at.y - way[0].y, went = way.map(p => ({ ...p, x: p.x + dx, y: p.y + dy }));
+  const { x, y } = went.at(-1); return [...went, { x, y: y - 26, down: false, ms: 200 }, { x, y: y - 26, down: false, ms: after }];
+}
+// A whole hunt is played to find it, which takes longer than a picture may. So the page asks for it before the first one.
+let last = null;
+export function stroke(seed) {
+  if (last?.seed === seed) return last;
   const { s, next } = show(seed), way = []; let ticks = 0, lift = null;
   while (!next()) {
     ticks++; const { down, fx: x, fy: y } = s.sun;
     if (!lift && down) { if (!way.length) way.push({ x, y, down, ms: 0 }); else if (ticks % 6 === 0) way.push({ x, y, down, even: true, ms: 50 }); }
     else if (!lift && way.length) lift = ticks;
   }
-  const dx = at.x - way[0].x, dy = at.y - way[0].y; for (const p of way) { p.x += dx; p.y += dy; }
-  const { x, y } = way.at(-1); way.push({ x, y: y - 26, down: false, ms: 200 }, { x, y: y - 26, down: false, ms: (ticks - lift) / .12 }); return way;
+  return last = { seed, way, after: (ticks - lift) / .12 };
 }
+
+// The serpent waits as long as a finger only rests on the light. The hand pulls after as many ticks.
+export const rests = (s, how) => s.sun.down && !how.half && how.ticks >= 30;
 
 export function judge(s, how) {
   const head = s.animal.p[0], e = kind => s.events.some(e => e.kind === kind);

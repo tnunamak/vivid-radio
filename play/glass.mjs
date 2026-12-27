@@ -86,7 +86,7 @@ export async function openPage(address, { search = "?seed=5&quiet", newcomer = f
   const fire = (type, x, y) => { take(); const e = { type, pointerId: pointer, isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, pointerType: "touch", pressure: .5, clientX: x, clientY: y, offsetX: x, offsetY: y, timeStamp: now, target: canvas, currentTarget: canvas, getCoalescedEvents: () => [], preventDefault: nothing, stopPropagation: nothing }; canvas["on" + type]?.(e); for (const f of [...canvas.told[type] ?? [], ...told[type] ?? [], ...document.told[type] ?? []]) f(e); };
   return {
     get playing() { return world.playing; },
-    down(x) { pointer++; fire("pointerdown", x, 400); }, up(x) { fire("pointerup", x, 400); },
+    down(x, y = 400) { pointer++; fire("pointerdown", x, y); }, move(x, y = 400) { fire("pointermove", x, y); }, up(x, y = 400) { fire("pointerup", x, y); },
     frame() { take(); picture(); }, again() { take(); found.get(button).onclick({ preventDefault: nothing }); },
   };
 }

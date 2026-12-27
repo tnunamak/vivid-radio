@@ -2,6 +2,7 @@
 // and the fish inside it are yours. ../../kit/lesson.mjs shows it.
 import { Math } from "../../kit/maths.mjs";
 import { H, W, TAU, clamp } from "../../kit/run.mjs";
+import { rests } from "../../kit/lesson.mjs";
 import { N, start } from "./rules.mjs";
 
 // The same sea with orange asleep in it, a clock that waits, and schools that hardly drift, so that they are
@@ -11,12 +12,14 @@ export function wait(s) { s.tick = 0; s.t = 0; }
 
 // In a match the fish swims further than the finger does, so a loop that is drawn with care comes out
 // wide, misses the fish and is longer than the trail. Here it swims exactly where the finger went, at its
-// own pace, however slowly somebody draws, and it finishes the line after the finger is gone.
+// own pace, however slowly somebody draws, and it finishes the line after the finger is gone. It waits until the
+// finger pulls, or it would swim after every tremble and tie its own trail in knots.
 export function follow(s, rows) {
-  const n = s.needles[0], q = s.line ??= { way: [], from: null };
+  const n = s.needles[0], q = s.line ??= { way: [], from: null, at: null };
   for (const { down, x, y } of rows) {
-    if (!down) { q.from = null; continue; }
-    if (!q.from) { q.way = []; q.from = { x: n.x - x, y: n.y - y }; }
+    if (!down) { q.from = q.at = null; continue; }
+    q.at ??= { x, y }; if (!q.from && rests(q.at, x, y)) continue;
+    if (!q.from) { q.way = []; q.from = { x: n.x - q.at.x, y: n.y - q.at.y }; }
     const p = { x: clamp(x + q.from.x, N.left, N.right), y: clamp(y + q.from.y, N.top, N.bottom) }, last = q.way.at(-1) ?? n;
     for (let k = Math.ceil(Math.hypot(p.x - last.x, p.y - last.y) / NEAR), i = 1; i <= k; i++) q.way.push({ x: last.x + (p.x - last.x) * i / k, y: last.y + (p.y - last.y) * i / k });
   }

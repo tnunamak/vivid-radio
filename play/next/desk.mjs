@@ -13,7 +13,7 @@ function openSession(id, page) {
 // The desk is there before the recorder, which joins it when it has loaded.
 export function createDesk({ keep, recorder = null }) {
   const consent = consentOf(keep), shelf = shelfOf(keep);
-  let early = [], lessons = 0, taught = null, held = null, waiting = null, begun = false, permit = null, stamp = consent.stamp();
+  let early = [], lessons = 0, taught = null, practice, held = null, waiting = null, begun = false, permit = null, stamp = consent.stamp();
   const desk = {
     game: null, match: null, permit: null, turn: null, screen: "title",
     do: name => name === "games" ? Object.keys(GAMES).map(id => ({ id, told: { plays: shelf.told("plays:" + id) } })) : null,
@@ -27,8 +27,8 @@ export function createDesk({ keep, recorder = null }) {
     // A match begins with the first touch, and a new state on the page is a new match.
     look(page, ms) {
       ends(ms); const before = stamp; stamp = consent.stamp(); if (!page?.s || !desk.game) return;
-      if (page.lesson !== taught) { taught = page.lesson; lessons = 0; }
-      while (lessons < (taught?.length ?? 0)) tell("lesson", taught[lessons++]); // What the first match, which is not recorded, has shown.
+      if (page.lesson !== taught) { taught = page.lesson; lessons = 0; practice = undefined; }
+      while (lessons < (taught?.length ?? 0)) learns(taught[lessons++], before);
       if (page.s !== held) {
         begin(before); ends(); // The one before may have been touched since anybody looked.
         held = page.s; waiting = openSession(desk.game.id, page); begun = false;
@@ -47,6 +47,14 @@ export function createDesk({ keep, recorder = null }) {
     if (!begun) { permit = before; begun = log.length > 0 || s.tick > 0; } // Puff goes by itself.
     if (!log.length) return;
     desk.match = waiting; desk.permit = permit; waiting = null; desk.screen = "play"; const count = "plays:" + desk.game.id, learnt = shelf(permit); learnt.set(count, learnt.get(count, 0) + 1, { past: true }); if (consent.good(permit)) tell("start");
+  }
+  // What the first match, which is not recorded, has shown. It has the stamp from when it began, as a match has, so
+  // one that began in private is never told of, however the switch is moved. What a later match shows is told
+  // like that match, and one that nobody has touched yet like the time since the last look.
+  function learns(row, before) {
+    if (row.what === "begin") practice = before;
+    if (consent.good(practice !== undefined ? practice : begun ? permit : before)) tell("lesson", row);
+    if (row.what === "skip" || row.what === "done") practice = undefined;
   }
   // The end is seen before anything newer, or a finished match would be told as one walked away from.
   function ends(ms) { recorder?.frame(desk, ms); if (desk.match?.s.over) desk.screen = "over"; }

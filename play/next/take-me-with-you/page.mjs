@@ -50,7 +50,7 @@ function play() {
   let glass = false, paused = false, kept = null, real = null; // The race that waits while the first one teaches.
   const none = [], silks = ["#ffe9c9", "#ffd45e", "#7ff0c0", "#c9b4ff"], badge = id => s.bodies[id]?.badge ?? 0;
   const lesson = createLesson({
-    name: "takeme", canvas: () => canvas, calm, wake: "Reach the moon!", say: first.say, judge: first.judge, you: first.you, ideas: first.ideas,
+    name: "takeme", canvas: () => canvas, calm, wake: "Reach the moon!", say: first.say, judge: first.judge, you: first.you, rests: first.rests, ideas: first.ideas,
     path: q => first.path(q, b => { const p = scene.at(b.x, b.y); return { x: 200 + p.x - width / 2, y: p.y, h: height }; }),
     place(x, y) { const p = scene.at(x, y); return [p.x * unit, p.y * unit]; },
     glass: (x, y) => [innerWidth / 2 + (x - 200) * unit, y * unit],
@@ -60,8 +60,9 @@ function play() {
       step(rows) { run(rows); },
       end() { ({ s, owed } = kept); kept = null; scene.reset(s); },
     },
-    begin() { begin(s.seed); real = s; s = first.practice(s.seed); scene.reset(s); }, renew(uses) { const wait = real; begin(wait.seed); real = wait; s = first.practice(wait.seed, uses); scene.reset(s); }, done: () => begin(s.seed),
+    match: () => real ?? s, begin(wait) { teach(wait, 0); }, renew(uses, wait) { teach(wait, uses); }, done(wait) { begin(wait.seed); },
   });
+  function teach(wait, uses) { begin(wait.seed); real = wait; s = first.practice(wait.seed, uses); scene.reset(s); }
   function volume() {
     sound.on(!muted && !paused && !document.hidden);
     speaker.setAttribute("aria-pressed", String(!muted));
@@ -182,7 +183,7 @@ function play() {
     last = now;
     time += dt;
     if (s.over) ended += dt;
-    else if (lesson.shows(s)) owed = 0;
+    else if (lesson.shows(s) || lesson.waits(s)) owed = 0;
     else if (s.awake || queued.length) {
       owed += dt;
       while (owed >= STEP && !s.over) { run(queued); owed -= STEP; }

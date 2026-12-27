@@ -27,7 +27,7 @@ export function picture() { return view(s); }
 const lesson = createLesson({
   name: "doublecross", canvas: () => canvas, calm, wake: "Now beat orange!", ...first, say: s => first.say(kept?.s ?? s),
   place(x, y) { const box = canvas.getBoundingClientRect(); return [box.left + x * box.width / W, box.top + y * box.height / H]; },
-  begin: () => restart(true), done() { restart(); fresh = true; },
+  match: () => real ?? s, begin: wait => restart(wait), done() { restart(); fresh = true; },
   // The hand swims with a copy of the sea.
   demo: {
     begin() { kept = { s, queue, effects, hints, spines, tails, started, clock, lastTurn }; s = structuredClone(s); queue = []; effects = effects.slice(); spines = spines.map(q => q.slice()); tails = tails.slice(); started = true; },
@@ -36,10 +36,10 @@ const lesson = createLesson({
   },
   chime(kind, n) { if (kind === "yes") sound.play("chord", n > 1 ? [6, 9, 11, 13, 16] : [6, 9], .16, .07); if (kind === "no") sound.play("drop", 0, .1); },
 });
-function restart(teach = false) {
-  if (s?.over) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own.
+function restart(wait = null) {
+  if (s?.over && !real) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own, and so does the match that waits.
   s = start(seed, options); real = null; fresh = false;
-  if (teach === true) { real = s; s = first.practice(seed, options); } else lesson.hush();
+  if (wait) { real = wait; s = first.practice(seed, options); } else lesson.hush();
   pointer = null; queue = []; log = []; started = false;
   effects = []; hints = []; clock = owed = lastTurn = 0;
   spines = s.needles.map(n => Array(7).fill(n.angle));
