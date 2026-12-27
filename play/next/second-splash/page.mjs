@@ -188,7 +188,7 @@ canvas.onpointerdown = e => {
   if (s.over || tape) reset(s.over ? upcoming : s.seed);
   // The switch on the surrounding page may have changed while we waited.
   else if (!log.length && switched()) reset(s.seed, null, true);
-  sound.ready(); pointer = e.pointerId;
+  sound.ready(); pointer = e.pointerId; press.hidden = true;
   canvas.setPointerCapture(pointer);
   thumb = { x: e.clientX, y: e.clientY };
   send("d", e);
@@ -259,13 +259,8 @@ function tick() {
 function showPress(waiting) {
   const f = s.players[0], turn = teach.stroke(s, waiting);
   let t = turn || teach.hand && firstPress(s);
-  if (!t || t >= 1) {
-    // Under a finger the hand fades. Otherwise its stroke is over.
-    const left = f.hand && !calm && !press.hidden ? press.style.opacity * .78 : 0;
-    press.style.opacity = left;
-    press.hidden = !(left > .05);
-    return;
-  }
+  // Never two hands on the glass.
+  if (!t || t >= 1 || pointer !== null) { press.hidden = true; return; }
   if (calm) t = turn ? .69 : .41;
   const a = view.screen(f), b = view.screen(shoal(s));
   const dx = b.x - a.x, dy = b.y - a.y, far = Math.max(1, Math.hypot(dx, dy));

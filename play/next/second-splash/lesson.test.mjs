@@ -4,6 +4,7 @@ import { STEP } from "../../kit/run.mjs";
 import { coach, GOAL, judge, showing, WRONG } from "./lesson.mjs";
 import { start, step } from "./rules.mjs";
 import { shoal } from "./shoal.mjs";
+import { teacher } from "./teacher.mjs";
 
 // The opening stroke of a first race, off the gold by TURN.
 function stroke(seed, turn) {
@@ -63,8 +64,9 @@ test("a bite right before the leap belongs to that stroke", () => {
   assert.equal(judged.tick(s, [], null), null, "and is not a miss as well");
 });
 
-test("help leaves with the first right stroke, and returns when it is needed", () => {
+test("help leaves with the first right stroke, and returns after three seconds without a pull", () => {
   const s = start(5, { level: 1 }), f = s.players[0], help = coach();
+  const wait = (seconds, sent) => { for (let i = 0; i < seconds / STEP; i++) help.tick(s, null, sent); };
   s.tick = 10; f.hand = { dx: 0, dy: 0 };
   help.tick(s, null);
   assert.equal(help.hand, false, "no hand under a finger");
@@ -72,14 +74,58 @@ test("help leaves with the first right stroke, and returns when it is needed", (
   help.tick(s, { kind: "right" });
   assert.deepEqual([help.yes, help.hand, help.word(s, false), help.word(s, true)], [1, false, "", ""]);
   help.tick(s, { kind: "wrong", why: "aim" });
-  assert.deepEqual([help.hand, help.word(s, false), help.word(s, true)], [true, "", "Let go!"], "the correction does not stay over the next stroke");
+  assert.deepEqual([help.hand, help.word(s, false), help.word(s, true)], [false, "", "Let go!"], "the correction does not stay over the next stroke");
   help.tick(s, { kind: "right" });
   assert.deepEqual([help.yes, help.hand, help.word(s, false)], [2, false, ""]);
   f.hand = null;
-  for (let i = 0; i < 2.9 / STEP; i++) help.tick(s, null);
+  help.tick(s, null, "aimed");
+  wait(2.9);
   assert.equal(help.hand, false);
-  for (let i = 0; i < .2 / STEP; i++) help.tick(s, null);
-  assert.equal(help.hand, true, "three seconds without a finger");
+  wait(.2);
+  assert.equal(help.hand, true, "three seconds without a pull");
+  f.hand = { dx: 0, dy: 0 };
+  wait(9);
+  assert.equal(help.hand, false, "never while a finger is down");
+  f.hand = null;
+  help.tick(s, { kind: "wrong", why: "pull" }, "tap");
+  assert.equal(help.hand, false, "not in the moment he lets go");
+  wait(1);
+  assert.equal(help.hand, true, "a tap pulls nothing");
+  help.tick(s, { kind: "wrong", why: "aim" }, "aimed");
+  assert.equal(help.hand, false, "a pull that missed is a try");
+});
+
+test("who pulls back like a slingshot is never told to pull towards the gold", () => {
+  for (const [out, taught] of [[1, false], [-1, true]]) {
+    const s = start(5, { level: 1 }), f = s.players[0], teach = teacher(null, false);
+    delete s.mind; s.players.length = 1;
+    teach.reset(s, { fresh: 1 });
+    const play = hand => { teach.touch(s, hand); return teach.tick(s, step(s, hand)); };
+    const pull = i => ({ down: true, x: 200 + 8 * i * out * Math.sin(f.a + .5), y: 400 + 8 * i * out * Math.cos(f.a + .5) });
+    assert.ok(teach.stroke(s, 2) > 0, "before the first touch the hand shows a stroke");
+    for (let i = 0; i <= 10; i++) { play(pull(i)); assert.equal(teach.stroke(s, 2), 0); }
+    play({ down: false });
+    let shown = false;
+    for (let i = 0; i < 12 / STEP; i++) {
+      play();
+      shown ||= teach.stroke(s, 0) > 0;
+      if (i < 2.9 / STEP) assert.equal(shown, false, "he has only just let go");
+    }
+    assert.equal(shown, taught);
+    // A new race on the same phone does not teach him again.
+    const next = start(6, { level: 1 });
+    teach.reset(next, { fresh: null });
+    assert.equal(teach.stroke(next, 2) > 0, taught);
+    teach.reset(next, { fresh: 1 });
+    assert.ok(teach.stroke(next, 2) > 0, "somebody else may");
+  }
+  const s = start(5, { level: 1 }), help = coach();
+  s.tick = 10;
+  s.players[0].hand = { dx: 0, dy: 0 };
+  help.tick(s, null);
+  assert.equal(help.word(s, false), WRONG.pull);
+  s.players[0].hand.way = { x: -1, y: 0, back: true };
+  assert.deepEqual([help.word(s, false), help.word(s, true)], ["", "Let go!"]);
 });
 
 test("the shown stroke comes round, and a pale fish follows it to the gold", () => {
