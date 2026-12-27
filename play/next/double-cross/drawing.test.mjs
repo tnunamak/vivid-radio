@@ -48,7 +48,7 @@ test("in the end all of it stands on the glass, no ring lies on another, and the
     whole.forEach((a, i) => { for (const b of whole.slice(i + 1)) assert.ok(a.r < b.l || b.r < a.l || a.b < b.t || b.b < a.t, "two rings lie on each other"); if (turn) assert.ok(a.b <= PLACE.above + 1); });
     for (const q of end.lines.slice(0, rings.length)) assert.equal(q.fire, 1); assert.equal(at(0).lines.length, 0); assert.equal(at(0).left, 1); assert.equal(at(0).board, 1); assert.equal(end.board, 0);
     if (!turn) { assert.equal(end.cut, null); continue; } cuts++;
-    assert.deepEqual([end.cut.by, end.cut.fish], [s.winner, turn.fish.length]); const [ring, stroke] = end.lines.slice(-2), a = ring.line[0], b = ring.line.at(-1);
+    if (s.winner) assert.equal(end.cut, null, "a loss is counted out"); else assert.deepEqual([end.cut.by, end.cut.fish], [0, turn.fish.length]); const [ring, stroke] = end.lines.slice(-2), a = ring.line[0], b = ring.line.at(-1);
     assert.equal(stroke.side, s.winner); assert.ok(!ring.fill && ring.fire < .5, "it looks like a catch"); assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 20, "it is still closed");
     const out = end.fish.slice(-turn.fish.length); assert.ok(out.every(f => f.side === null), "somebody still has them"); assert.ok(out.filter(f => !inside(f, ring.line)).length >= out.length * .7, "they did not get out");
   }
@@ -105,7 +105,7 @@ test("in an evening the drawing tells of the dearest cut that took fish, and the
     const { s, kept, events } = whole(seed, { evening: "loyal" }), took = events.filter(e => e.kind === "prize" && e.side === s.winner).map(e => e.catch.length), { turn } = drawing(kept, s.winner), dear = Math.max(0, ...took); if (s.winner === null) continue;
     for (const calm of [true, false]) { const end = ending(kept, { winner: s.winner, score: s.score, had: LEVELS, scars: LEVELS, calm, evening: "loyal" })(9); assert.deepEqual(end.rope, rope(0), "an evening ties no knot"); assert.equal(end.red.scars, LEVELS);
       if (dear < (s.winner ? 1 : 3)) { assert.equal(end.cut, null); continue; } told++;
-      assert.deepEqual([end.cut.by, end.cut.fish, end.cut.took], [s.winner, dear, true]); assert.equal(turn.fish.length, dear); assert.ok(end.fish.slice(-dear).every(f => f.side === s.winner), "nobody has them"); }
+      if (s.winner) assert.equal(end.cut, null, "a loss is counted out"); else assert.deepEqual([end.cut.by, end.cut.fish, end.cut.took], [0, dear, true]); assert.equal(turn.fish.length, dear); assert.ok(end.fish.slice(-dear).every(f => f.side === s.winner), "nobody has them"); }
   }
   assert.ok(told > 8, told + " told");
 });

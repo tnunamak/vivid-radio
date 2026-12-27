@@ -106,13 +106,13 @@ test("doublecross: a match lost and a line cut in private change nothing in the 
 });
 // A cut that is shown because of a private match would let Red cut in the first open one, although nothing open came before it.
 test("doublecross: after a private match the first open one begins at once and says nothing of it", async () => {
-  const disk = new Disk(), q = phone("doublecross", { quiet: true, disk }), s = () => q.page.playing.s; q.ready(); q.frame(); q.touch(111); q.frame(); s().score = [3, 21]; for (let i = 0; i < 4 && !s().over; i++) q.frame(); assert.ok(s().over);
+  const disk = new Disk(), q = phone("doublecross", { quiet: true, disk }), s = () => q.page.playing.s; q.ready(); q.frame(); q.touch(111); q.frame(); s().score = [3, 21]; for (let i = 0; i < 4 && !s().over; i++) q.frame(); assert.ok(s().over); for (let i = 0; i < 90; i++) q.frame(); // Its result is there, and a touch goes on.
   q.turn(true); q.touch(112); for (let i = 0; i < 900; i++) q.frame(); assert.ok(s().tick > 0, "it waits for a cut to be shown"); await q.leave();
   const starts = q.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.equal(starts.length, 1); assert.equal(starts[0][2].tune.shy, 1, "a private match shows");
 });
 test("doublecross: scars and biggest wins of private matches stay private", async () => {
   const disk = new Disk(), q = phone("doublecross", { quiet: true, disk }), s = () => q.page.playing.s, side = name => JSON.parse(disk.m.get(name + "progress:doublecross") ?? "{}"); q.ready(); q.frame();
-  const wins = (x, you, red) => { q.touch(x); q.frame(); s().score = [you, red]; for (let i = 0; i < 4 && !s().over; i++) q.frame(); assert.ok(s().over); };
+  const wins = (x, you, red) => { q.touch(x); q.frame(); s().score = [you, red]; for (let i = 0; i < 4 && !s().over; i++) q.frame(); assert.ok(s().over); for (let i = 0; i < 90; i++) q.frame(); };
   wins(111, 21, 2); assert.deepEqual([side("lab:apart:").scars, side("lab:apart:").best, side("lab:apart:").told], [2, 19, 1]); assert.equal(side("lab:").scars, undefined);
   q.turn(true); wins(112, 21, 12); assert.deepEqual([side("lab:").scars, side("lab:").best], [1, 9], "the open side knows of the private win"); await q.leave();
   const [start] = q.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.deepEqual(Object.keys(start[2].tune).sort(), ["force", "level", "shy", "snap"]);
