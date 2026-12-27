@@ -10,7 +10,7 @@ import { onPicture, onWater } from "./lens.mjs";
 import { clearance, CLEAR, PULL } from "./hint.mjs";
 import { firstPress, tempo } from "./pace.mjs";
 import { teacher } from "./teacher.mjs";
-import { after as settle, careers, change, choices, closest, moment, open, witness } from "./career.mjs";
+import { after as settle, TIDES, tideOf, careers, change, choices, closest, moment, open, witness } from "./career.mjs";
 import { button, feat, feats, gifts, next, season } from "./card.mjs";
 import { tally } from "./letters.mjs";
 import { closing } from "./closing.mjs";
@@ -113,6 +113,7 @@ function card() {
   find("#gift").textContent = tape ? "" : gifts(news.looks, now.look);
   close.begin(s, tape ? null : now.beaten + 1, !tape && news.looks.length > 0);
   if (tape) return;
+  if (!fixed && tideOf(now) > s.tide) view?.leave(tideOf(now));
   career = kept.save({ ...now, said: best.said, told: best.told, skills: [...now.skills, ...teach.skills] });
   if (news.looks.length) view?.wear(career.look, true);
   wardrobe(true);
@@ -147,7 +148,11 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   if (s && !tape) habit = learned(s);
   // Nothing goes along from one side of the recording switch to the other.
   if (fresh) habit = undefined;
-  s = start(seed, recording ? { league: 0, ...recording } : { mode, level: saved || preset, habit });
+  // The career says which tide it is, and the tide belongs to the race and its recording.
+  career = kept.load(saved || recording?.level || preset);
+  const tide = recording ? recording.tide ?? 1 : fixed ? clamp(parseInt(params.get("tide")) || 1, 1, TIDES.length) : tideOf(career);
+  s = start(seed, recording ? { league: 0, ...recording, tide } : { mode, level: saved || preset, habit, tide });
+  s.tide ??= tide;
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = seen = 0;
   if (upcoming === seed) {
@@ -155,7 +160,7 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
     if (upcoming === seed) upcoming ^= 1;
   }
   if (recording) taped ??= recording.log;
-  career = kept.load(s.level); race.reset(); close.reset();
+  race.reset(); close.reset();
   // A tape is swum in the plain coat, on whatever phone it is shown.
   view?.wear(recording ? {} : career.look);
   const known = career.beaten || career.feats.length || career.season > 1;
@@ -377,7 +382,7 @@ if (!view) {
 
 // The page, the recorder and a local replay all use the same finger.
 globalThis.secondSplash = view && {
-  record: () => ({ seed: s.seed, mode: s.mode, level: s.level, league: s.league ?? 0, habit: s.habit, ticks: s.tick, log: log.slice() }),
+  record: () => ({ seed: s.seed, mode: s.mode, level: s.level, tide: s.tide, league: s.league ?? 0, habit: s.habit, ticks: s.tick, log: log.slice() }),
   replay: recording => reset(recording.seed, { ...recording }),
   seek(ticks) {
     if (!tape || !Number.isInteger(ticks) || ticks < 0 || ticks > 120 * 1200) return;

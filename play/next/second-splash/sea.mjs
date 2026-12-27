@@ -1,6 +1,6 @@
 import { coats, worn } from "./coats.mjs";
 import * as T from "/vendor/three-160.module.js";
-import { random } from "../../kit/run.mjs";
+import { clamp, mix, random } from "../../kit/run.mjs";
 import { R, HALF, WIDTH, CUP, LIFE, front } from "./water.mjs";
 import { lightMap, skylight } from "./sky.mjs";
 import { whale } from "./whale.mjs";
@@ -8,6 +8,7 @@ import { BAND, whitecap } from "./wake.mjs";
 import { silver } from "./silver.mjs";
 import { reef } from "./reef.mjs";
 import { surfSpray } from "./spray.mjs";
+import { mood, TURN, water as tideWater } from "./tides.mjs";
 
 // Even if every fish could leap again on tick nine, all its waves fit.
 const LIMIT = coats.length * (1 + Math.floor(LIFE / 9));
@@ -61,7 +62,7 @@ const vertex = `
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p * (${R.toFixed(1)} - h), 1.);
   }`;
 
-const paint = `
+const paint = TURN + `
   varying vec3 p, slope;
   varying vec2 foam;
   varying vec3 hue;
@@ -71,7 +72,7 @@ const paint = `
   uniform vec3 swimmers[6], coats[6];
   uniform float worn;
   uniform float time;
-  uniform vec3 sun;
+  uniform vec3 sun, moon;
   uniform vec4 cups[6];
   void main() {
     vec2 screen = gl_FragCoord.xy / resolution;
@@ -150,6 +151,19 @@ const paint = `
     float glint = smoothstep(.52,.92,pool.g + .32 * salt.a) * smoothstep(.17,.89,shine);
     c += vec3(.87,.84,.48) * glint * (.22 + .44 * pool.r) * nearWall;
 
+    c = turned(c);
+    if (glow > 0.) {
+      // The full moon, seen from below. It is placed on the glass, where the
+      // wide lens cannot stretch it. What swims in front of it is dark.
+      vec2 to = (gl_FragCoord.xy - moon.xy) / moon.z + warp * .05;
+      float away = length(to);
+      float clearSky = smoothstep(.16,.5,dot(texture2D(behind,screen).rgb,vec3(.33)));
+      float seas = smoothstep(.47,.66,texture2D(currents,to * .17 + .23).g);
+      vec3 pearl = mix(vec3(1.,1.,.965),vec3(.66,.74,.88),seas * .8) * (1. - .13 * away * away);
+      c += glow * vec3(.27,.36,.60) * (.62 * exp(-1.5 * max(0.,away - 1.)) + .2 * exp(-.45 * away)) * (.35 + .65 * clearSky);
+      c = mix(c,pearl,glow * clearSky * (1. - smoothstep(.96,1.02,away)));
+    }
+
     // The moving face stands proud of the darker trough behind it.
     // Light through the broken edge is strongest on the leading slope.
     // Keep the light coming through the fins dark enough to see
@@ -168,15 +182,27 @@ const paint = `
     float jet = smoothstep(.64,.94,strength + rough + .48 * flank * free);
     float spill = smoothstep(.85,1.025,strength + rough);
     float broken = smoothstep(.25,.82,curl * free * (.40 + pool.g + .32 * salt.r));
-    red = max(red, worn);
+    red = max(red, max(worn, glow));
     vec3 pigment = hue/max(.001,max(foam.x,foam.y));
     vec3 ink = mix(vec3(.0,.11,.21),pigment*.22,red);
     vec3 sea = mix(vec3(.02,.58,.67),pigment*.90,red);
     vec3 flash = mix(vec3(.9,1.,.98),mix(pigment,vec3(1.),.41),red);
+    vec3 dark = c;
     c = mix(c,ink,face * clamp(.53 - 2. * flank,.05,.79));
     c = mix(c,sea,clamp(.45 * jet + .31 * face + .28 * broken,0.,1.));
     c = mix(c,flash,clamp(spill * (.52 + .48 * salt.a) + .37 * broken,0.,1.));
     c += flash * (.086 * jet + .42 * face * salt.r);
+    if (glow > 0.) {
+      // At night a wave is living light in dark water: one torn, thin
+      // crest, sparks that stay behind it, and a shine that dies away.
+      float x = flank / max(.02, max(foam.x,foam.y)) + .34 * (salt.g - .5) + .2 * (pool.b - .5);
+      float crest = strength * (1. - smoothstep(.0,.21,abs(x - .12)));
+      float sparks = smoothstep(.42,.86,.62 * salt.r + .5 * pool.r + .2 * salt.a) * smoothstep(.02,.4,strength) * (1. - smoothstep(-.1,.5,x));
+      vec3 own = pigment * pigment;
+      dark = dark * (1. - .5 * face) + own * (.30 * strength + .34 * face * smoothstep(-.9,.2,x));
+      dark += pigment * sparks * .85 + mix(pigment,vec3(1.),.5) * crest * (.62 + .75 * salt.r);
+      c = mix(c,dark,glow);
+    }
     for (int i = 0; i < 6; i++) {
       vec4 cup = cups[i];
       vec3 offset = p - vec3(cup.xy,0.);
@@ -210,12 +236,14 @@ export function ocean() {
   const wakes = new T.DataTexture(data, 2, LIMIT, T.RGBAFormat, T.FloatType);
   const cups = coats.map(() => new T.Vector4());
   const swimmers = coats.map(() => new T.Vector3());
-  const common = {
+  const tide = mood();
+  let own = tideWater(1), high = 0;
+  const common = { ...tide.uniforms,
     currents: { value: lightMap() }, time: { value: 0 }, sun: { value: new T.Vector3() },
   };
-  const resolution = new T.Vector2();
+  const resolution = new T.Vector2(), moon = new T.Vector3();
   const spray = surfSpray(wakes, resolution, LIMIT);
-  const uniforms = { ...common, coats: { value: coats }, worn, wakes: { value: wakes },
+  const uniforms = { ...common, moon: { value: moon }, coats: { value: coats }, worn, wakes: { value: wakes },
     swimmers: { value: swimmers }, cups: { value: cups }, count: { value: 0 },
     behind: { value: target.texture }, resolution: { value: resolution } };
   const material = new T.ShaderMaterial({
@@ -241,10 +269,19 @@ export function ocean() {
     },
     reset(s, coming) {
       const rand = random(s.seed ^ 0xa1be41ce);
-      common.sun.value.set(rand.in(-.38,.38), rand.in(.64,.93), -.68).normalize();
+      own = tideWater(s.tide);
+      tide.set(own);
+      common.sun.value.set(rand.in(-.38,.38), rand.in(...own.high), -.68).normalize();
+      high = common.sun.value.y;
       giant.reset(s.seed);
       banks.reset(s, coming);
       shoal.reset(s);
+    },
+    // The tide is over. seconds: since the end of the race.
+    leave(next, seconds) {
+      const k = clamp((seconds - .5) / 5, 0, 1), to = tideWater(next);
+      tide.leave(own, to, k);
+      if (own.glow < to.glow) common.sun.value.setY(high - .62 * k * k);
     },
     draw(s, time, renderer, camera, waiting, aim) {
       common.time.value = time;
@@ -266,14 +303,21 @@ export function ocean() {
         }
         else cups[i].set(0,0,0,0);
       }
+      moon.copy(common.sun.value).multiplyScalar(100).add(camera.position).project(camera);
+      moon.set((1 + moon.x) * .5 * resolution.x, (1 + moon.y) * .5 * resolution.y, .058 * resolution.y);
       uniforms.count.value = s.waves.length;
       spray.draw(s.waves.length);
+      const latest = s.waves.findLast(w => !w.who);
       for (let i = 0; i < s.waves.length; i++) {
         const w = s.waves[i], f = front(s.tick - w.tick, w.swell);
-        const usable = whitecap(s, w, f.arc);
+        // In the dark White can follow the own ring until it closes, also where nobody can reach it.
+        const usable = own.glow && !w.who ? +(f.arc > 0 && f.arc < HALF) : whitecap(s, w, f.arc);
         const newborn = Math.max(0, 1 - (s.tick - w.tick) / 34);
         const hot = aim?.face?.wave === w && aim.face.peak >= 11.5;
-        const strength = hot || s.players.length <= 2 ? 1 : !w.who ? .54 : .104;
+        const day = s.players.length <= 2 ? 1 : !w.who ? .54 : .104;
+        // White's newest ring is the one to follow. All others stay behind it.
+        const night = w === latest ? 1 : !w.who ? .38 : s.players.length <= 2 ? .42 : .2;
+        const strength = hot ? 1 : mix(day, night, own.glow);
         const light = usable * Math.max(strength, .79 * newborn);
         const j = i * 8;
         data[j] = Math.sin(w.a); data[j + 1] = -Math.cos(w.a);

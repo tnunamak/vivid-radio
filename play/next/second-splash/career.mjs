@@ -7,8 +7,9 @@ import { names } from "./crew.mjs";
 // kit/progress.mjs: five rivals to a season, feats, what a fish can wear,
 // and the skills that have been learnt. It reads a race and never changes it.
 export const RIVALS = names.slice(1), SEASON = RIVALS.length;
-const TIDES = ["First Tide", "Spring Tide", "High Tide", "Storm Tide", "King Tide"];
-export const tide = c => TIDES[Math.min(c.season, TIDES.length) - 1] + (c.season > TIDES.length ? " " + (c.season - TIDES.length + 1) : "");
+export const TIDES = ["First Tide", "Spring Tide", "High Tide", "Storm Tide", "King Tide"];
+export const tideOf = c => Math.min(c.season, TIDES.length);
+export const tide = c => TIDES[tideOf(c) - 1] + (c.season > TIDES.length ? " " + (c.season - TIDES.length + 1) : "");
 
 // from: the smallest race it can happen in. at: how far a race came with it, and how far it is.
 export const FEATS = [

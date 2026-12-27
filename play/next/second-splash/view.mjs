@@ -43,7 +43,7 @@ export function createView(canvas, params, calm = false) {
   scene.add(sea.mesh, school.group, light.group, mist.points, trails.mesh);
   const name = title(calm), above = new T.Scene();
   above.add(name.group);
-  let x, y, targets = [];
+  let x, y, targets = [], next = 0;
   function size() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -80,7 +80,10 @@ export function createView(canvas, params, calm = false) {
     // gift: the look is new, and shows when the fish stands close.
     wear(style, gift = false) { was.copy(coats[0]); look(fish[0], style, gift); if (!gift) was.copy(coats[0]); },
     meet(who) { guest.wear(coats[who], 1, 1); },
+    // The race that has just ended was the last one of its tide.
+    leave(tide) { next = tide; },
     reset(s, coming, named = false) {
+      next = 0;
       name.reset(named);
       x = s.players[0].x; y = s.players[0].y;
       guide.reset();
@@ -124,6 +127,7 @@ export function createView(canvas, params, calm = false) {
       camera.updateMatrixWorld();
       const seen = guide.read(s), { aim, leader, claims } = seen;
       targets = seen.targets;
+      if (next && podium) sea.leave(next, podium.t);
       sea.draw(water, time, renderer, camera, waiting, aim);
       const pulse = guide.pulse(tick + fraction);
       fish.forEach((b, i) => {
