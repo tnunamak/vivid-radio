@@ -64,7 +64,6 @@ export function createWater() {
     uWave: {value: new THREE.Vector4(0, 0, 0, -1)}, // origin, radius of the wave of waking. radius<0 = none
     uWaveFade: {value: 0},       // strength of what the wave leaves behind
     uSun: {value: new THREE.Vector3(.35, .9, .25).normalize()}, // toward the light
-    uMedium: {value: Array.from({length: COUNT * 2}, () => new THREE.Vector3())}, // the rows above, for this side of the plane and the other
     uTable: {value: Array.from({length: COUNT * 4}, () => new THREE.Vector3())}, // the same rows for each pure medium
     uShare: {value: [new THREE.Vector4(1, 0, 0, 0), new THREE.Vector4(1, 0, 0, 0)]}, // how much of each, this side and the other
     uPlane: {value: new THREE.Vector4(0, 1, 0, 0)}, uPlaneOn: {value: 0},
@@ -81,12 +80,16 @@ export function createWater() {
     uHeroGlow: {value: new THREE.Color(0, 0, 0)},  // light the lead throws on its surroundings
     uKick: {value: 0}, uLow: {value: 0}, uAir: {value: 0}, uPres: {value: 0}, uSwell: {value: 0},
   }
+  // uMedium holds the rows above, for this side of the plane and the other. It is the same for every program and changes once a
+  // step, so it goes to the card once a picture as a block (createMedium). Not enumerable: a material made with
+  // {...water.uniforms} does not take it, and three.js does not send it once for each program that draws.
+  Object.defineProperty(u, "uMedium", {value: {value: Array.from({length: COUNT * 2}, () => new THREE.Vector3())}})
   const glsl = /* glsl */`
 #define AIR_IN ${(.5 - 2 / AIR).toFixed(6)}
 // Places, times and directions are exact. Colours, shares and what the music says are half as fine (mediump): a phone's card has room for few
 // exact numbers at once, and spills the rest to its slow memory. The distance alone waited 100 cycles a dot for it.
 uniform highp float uDawn,uTime,uSurfaceY; uniform mediump float uLife,uWaveFade,uHaze,uPale,uPlaneOn,uKick,uLow,uAir,uPres,uSwell;
-uniform highp vec4 uWave,uPlane; uniform mediump vec3 uMedium[${COUNT * 2}],uTable[${COUNT * 4}]; uniform mediump vec4 uShare[2];
+uniform highp vec4 uWave,uPlane; layout(std140) uniform seaMedium {mediump vec3 uMedium[${COUNT * 2}];}; uniform mediump vec3 uTable[${COUNT * 4}]; uniform mediump vec4 uShare[2];
 uniform highp vec3 uSun,uHeroPos; uniform mediump vec3 uSunColor,uMoonColor,uDeep,uMid,uShallow,uNightDeep,uNightMid,uNightShallow,uAbsorb,uSunAbsorb,uHeroGlow;
 uniform sampler2D uCaustic;
 ${ROWS.map((name, i) => `#define M_${name} ${i}`).join("\n")}
@@ -270,6 +273,22 @@ export function mediumFrom(seed, mood = {}) {
   const w = [sharp(1.15 - bright * .8 - warm * .35 - wild * .15, 1), sharp(bright * 1.15 - .12 - wild * .2, 2), sharp(warm * .85 + .12 - Math.abs(bright - .5) * .3, 3), sharp(wild + .10 - bright * .45 - warm * .1, 4)]
   const sum = w.reduce((a, b) => a + b, 0), out = {turn: (r(5) - .5) * .7, haze: .8 + .5 * r(6), ripple: .6 + .7 * r(7) * (.4 + .6 * wild)}
   NAMES.forEach((n, i) => { out[n] = w[i] / sum }); return out
+}
+
+// The card's copy of uMedium. A program reads its blocks from binding point 0 unless told otherwise, so no program has to be
+// told. Call draw once a picture, before anything that uses water.glsl is drawn. Only uMedium: a phone's card keeps loose
+// uniforms at hand and fetches a block's from memory, which made the far distance a third dearer when uTable was in too.
+export function createMedium(renderer, water) {
+  const gl = renderer.getContext(), list = water.uniforms.uMedium.value, data = new Float32Array(list.length * 4) // std140: each place takes four numbers
+  let buffer = null
+  const draw = () => {
+    list.forEach((v, i) => { data[i * 4] = v.x; data[i * 4 + 1] = v.y; data[i * 4 + 2] = v.z })
+    gl.bindBuffer(gl.UNIFORM_BUFFER, buffer); gl.bufferData(gl.UNIFORM_BUFFER, data, gl.DYNAMIC_DRAW) // a new store each time: the last picture may still be reading the old one
+  }
+  const make = () => { buffer = gl.createBuffer(); draw(); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buffer) }
+  make()
+  renderer.domElement?.addEventListener("webglcontextrestored", make)
+  return {draw, dispose() { renderer.domElement?.removeEventListener("webglcontextrestored", make); gl.deleteBuffer(buffer) }}
 }
 
 // The colour of the open medium in every direction, for scatterOf. Two points beyond each edge of the square belong to the other side of the fold, so it can be read softly up to the edge.
