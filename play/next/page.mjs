@@ -15,7 +15,7 @@ const DOOR = "secondsplash", query = () => new URLSearchParams(location.search),
 const asked = () => { const id = query().get("game"); return ids.includes(id) ? id : null; }, first = asked();
 const address = id => { const url = new URL(location.href); url.searchParams.delete(id ? "list" : "game"); url.searchParams.set(id ? "game" : "list", id ?? ""); return url.pathname + url.search.replace(/\blist=(?=&|$)/, "list"); };
 const consent = consentOf(keep), since = consent.stamp();
-let frame = null, recorder = null, last = 0, spent = 0, ended = 0, right = false; const others = find("#others"); globalThis.shelf = shelfOf(keep); // Games with levels ask for it (ladder).
+let frame = null, recorder = null, last = 0, spent = 0, ended = 0, right = false, stood = 0, begun = false, shut = false, awake = false; const others = find("#others"); globalThis.shelf = shelfOf(keep); // Games with levels ask for it (ladder).
 // The desk looks on from the start, so it knows of each touch whether recording was on at the time.
 const desk = createDesk({ keep }), page = () => frame?.contentWindow?.playing;
 
@@ -36,7 +36,7 @@ function press(button, act) {
 // The list may come up under a finger that has just lifted from All games. That click opens nothing.
 list.addEventListener("click", e => { if (left(e) && !list.contains(began)) { e.preventDefault(); e.stopPropagation(); } }, true);
 function open(id, seen) {
-  desk.open(id, page(), seen); resting = false; ring.hidden = others.hidden = true; spent = ended = 0; right = false; frame?.remove(); const { name, folder } = GAMES[id]; document.title = find("#name").textContent = name;
+  desk.open(id, page(), seen); resting = false; ring.hidden = others.hidden = true; spent = ended = stood = 0; right = begun = false; frame?.remove(); const { name, folder } = GAMES[id]; document.title = find("#name").textContent = name;
   list.hidden = true; stage.hidden = false; sheet.hidden = true; stage.inert = false;
   // A new frame each time leaves nothing behind for the Back button.
   const mine = frame = Object.assign(document.createElement("iframe"), { title: name, src: new URL(folder + "/index.html?seed=", HERE).href + chance(2 ** 31) });
@@ -109,11 +109,17 @@ press(find("#fine"), saw);
 function leave() { if (history.state?.list) return history.back(); if (front()) history.pushState(null, "", address()); else history.replaceState(null, "", address()); home(); }
 // Whoever came by the front door has not seen that there are other games. The way to them stands beside
 // the sign when a race is over, and for somebody who has got nothing right for a while, so nobody is
-// held in a game they cannot play.
-const LOST = 25000, SETTLED = 2500; // milliseconds. The end of a race has the picture to itself first.
-function offer(ms) {
-  const it = page()?.s; if (!frame || resting || !it || !front()) { others.hidden = true; return; }
-  spent += ms; ended = it.over ? ended + ms : 0; right ||= it.score?.[0] > 0; others.hidden = it.over ? ended < SETTLED : right || spent < LOST;
+// held in a game they cannot play. A game that says it cannot start, or has drawn nothing for a while,
+// makes room for the list, and is not in the door again on this page. Once it has drawn it stays.
+const STARTS = 8000, LOST = 25000, SETTLED = 2500; // milliseconds, and only those that somebody could watch. The end of a race has the picture to itself first.
+function door(ms) {
+  if (!frame || resting || !front()) { others.hidden = true; return; } const game = page();
+  if (!begun) {
+    others.hidden = true; begun = !!game?.ready; stood += ms;
+    if (!begun && (game === null || stood >= STARTS)) { shut = true; recorder?.fault("The front door stayed shut", game === null ? "it cannot" : "too slow"); go(); }
+    return;
+  }
+  const it = game.s; if (game.ready) spent += ms; ended = it.over ? ended + ms : 0; right ||= it.score?.[0] > 0; others.hidden = it.over ? ended < SETTLED : right || spent < LOST;
 }
 function card([id, line, href]) {
   const it = document.createElement("a"), picture = Object.assign(new Image(), { loading: "lazy", src: new URL(id + ".webp", ART).href, alt: "" }), words = document.createElement("span"), name = document.createElement("b");
@@ -126,12 +132,12 @@ function card([id, line, href]) {
 }
 // The last one has the page of the earlier games, and comes back here.
 find("#games").replaceChildren(...SHOWN.map(card), card(["swallow", "Swim to your finger. Get eaten, nose first.", "early.html?alone#swallow"]));
-const go = () => { const id = asked() ?? (front() ? DOOR : null); if (id) open(id); else home(); };
+function go() { if (front() && shut) history.replaceState(null, "", address()); const id = asked() ?? (front() ? DOOR : null); if (id) open(id); else home(); }
 // Whoever comes by a link to one game finds the list behind it, so the phone's Back button leads there too.
 if (first && !history.state?.list) { history.replaceState(null, "", address()); history.pushState({ list: true }, "", address(first)); }
 addEventListener("popstate", go); go();
 // A stopped game shows no pictures, so the recorder counts none.
-requestAnimationFrame(function look(now) { requestAnimationFrame(look); if (!sheet.hidden) { still()?.stop(); hears(); } goes(); below(); desk.look(page(), resting ? 0 : now - last); offer(Math.min(1000, now - last)); last = now; if (recorder && says()) agree(); });
+requestAnimationFrame(function look(now) { requestAnimationFrame(look); if (!sheet.hidden) { still()?.stop(); hears(); } goes(); below(); desk.look(page(), resting ? 0 : now - last); door(awake ? Math.min(1000, now - last) : 0); awake = true; last = now; if (recorder && says()) agree(); });
 // Another page of this phone turned it off or on. What is written down counts, not the news: a page
 // that comes back from sleep was told nothing. So it asks then, and at every picture.
 function agree() { desk.look(page()); recorder?.turn(null, true); desk.look(page()); says(); }
@@ -150,6 +156,6 @@ recorder = await recording; desk.join(recorder); header.className = recorder ? "
 function says() { let news = false; words(consent).forEach((now, i) => { const it = document.querySelector(["#record", "#off"][i]); if (it.textContent !== now) { it.textContent = now; news = true; } }); return news; }
 // It does what it says, even if another page was quicker.
 press(document.querySelector("#off"), () => { desk.look(page()); recorder.turn(document.querySelector("#off").textContent === "Turn on"); desk.look(page()); says(); });
-document.addEventListener("visibilitychange", () => { agree(); recorder?.away(document.hidden); });
+document.addEventListener("visibilitychange", () => { awake = false; spent = ended = 0; agree(); recorder?.away(document.hidden); });
 addEventListener("pagehide", () => { desk.look(page()); recorder?.flush(); });
 addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno));
