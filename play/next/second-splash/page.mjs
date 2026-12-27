@@ -9,6 +9,7 @@ import { createView } from "./view.mjs";
 import { onPicture, onWater } from "./lens.mjs";
 import { clearance, CLEAR, PULL } from "./hint.mjs";
 import { firstPress, tempo } from "./pace.mjs";
+import { createHand } from "../../kit/hand.mjs";
 import { teacher } from "./teacher.mjs";
 import { after as settle, careers, change, choices, closest, moment, open, witness } from "./career.mjs";
 import { button, feat, feats, gifts, next, season } from "./card.mjs";
@@ -17,8 +18,7 @@ import { closing } from "./closing.mjs";
 
 const canvas = document.querySelector("canvas");
 const press = document.querySelector("#press");
-const finger = press.querySelector("#palm"), ring = press.querySelector("#tap");
-const trail = press.querySelector("#trail"), tip = press.querySelector("#head"), spark = press.querySelector("#spark"), hold = press.querySelector("#hold");
+const pose = createHand(press);
 const params = new URLSearchParams(location.search);
 const calm = params.has("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const view = createView(canvas, params, calm);
@@ -307,22 +307,8 @@ function showPress(waiting) {
   press.hidden = !turn && clearance({ x: at.x + x, y: at.y + y }, { x: 0, y: 0 }, [face]) < CLEAR;
   press.style.left = at.x + "px";
   press.style.top = at.y + "px";
-  // Three moments, and a still of each explains itself: the touch on the
-  // fish, the line that is drawn from there with its head at the finger,
-  // and the finger off the glass with a burst where it was.
-  const long = Math.hypot(x, y), way2 = Math.atan2(line.y, line.x) * 180 / Math.PI;
-  for (const it of trail.children) { it.setAttribute("x2", 31 + x); it.setAttribute("y2", 28 + y); }
-  trail.style.opacity = long > 12 ? 1 : 0;
-  tip.setAttribute("transform", `translate(${31 + x + line.x * 20} ${28 + y + line.y * 20}) rotate(${way2}) scale(${clamp(long / 40, 0, 1)})`);
-  hold.style.opacity = touch;
-  spark.setAttribute("transform", `translate(${31 + x} ${28 + y}) scale(${.6 + .75 * up})`);
-  spark.style.opacity = up > 0 ? 1 - .5 * up : 0;
   press.style.opacity = Math.min(1, t * 9, (1 - t) * 14);
-  finger.style.transform = `translate(${x + (1 - touch + up) * 9}px,${y + (1 - touch + up) * 30}px) rotate(-15deg) scale(${1.12 - .2 * (touch - up)})`;
-  // The ring opens under the press, and again where the finger lets go.
-  const gone = up > 0;
-  ring.style.transform = `translate(${gone ? x : 0}px,${gone ? y : 0}px) scale(${.71 + 1.05 * Math.sqrt(gone ? up : pulse)})`;
-  ring.style.opacity = 1 - .92 * (gone ? up : pulse);
+  pose({ x, y, ahead: line, touch, pulse, up });
 }
 
 function frame(now) {

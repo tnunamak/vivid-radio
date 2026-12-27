@@ -31,6 +31,7 @@ function race(level, seed, hand, { habit, held } = {}) {
     return to(fish, gold) - to({ x: 0, y: 0 }, seen(fish, gold, finger.x, finger.y));
   };
   while (!s.over && s.tick < 9000) {
+    for (const g of schools(s)) places.set(g.n, g);
     views.push({ x: f.x, y: f.y, golds: schools(s).map(({ n, x, y }) => ({ n, x, y })) });
     const view = views[Math.max(0, views.length - 1 - LATE)];
     if (!finger && wait-- <= 0) {
@@ -53,7 +54,6 @@ function race(level, seed, hand, { habit, held } = {}) {
     const { launches } = f;
     step(s, { down: true, x: finger.x + finger.dx, y: finger.y + finger.dy });
     if (f.launches !== launches) done();
-    for (const g of schools(s)) places.set(g.n, g);
     const { way } = f.hand ?? {}, at = places.get(gold.n);
     if (!way || Math.hypot(finger.dx, finger.dy) < 40) continue;
     // A finger still on its way to another gold, or a fish that has arrived,

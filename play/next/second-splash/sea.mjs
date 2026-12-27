@@ -8,6 +8,7 @@ import { BAND, whitecap } from "./wake.mjs";
 import { silver } from "./silver.mjs";
 import { reef } from "./reef.mjs";
 import { surfSpray } from "./spray.mjs";
+import { beacon, BEACON } from "./beacon.mjs";
 
 // Even if every fish could leap again on tick nine, all its waves fit.
 const LIMIT = coats.length * (1 + Math.floor(LIFE / 9));
@@ -61,7 +62,7 @@ const vertex = `
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p * (${R.toFixed(1)} - h), 1.);
   }`;
 
-const paint = `
+const paint = BEACON + `
   varying vec3 p, slope;
   varying vec2 foam;
   varying vec3 hue;
@@ -177,6 +178,7 @@ const paint = `
     c = mix(c,sea,clamp(.45 * jet + .31 * face + .28 * broken,0.,1.));
     c = mix(c,flash,clamp(spill * (.52 + .48 * salt.a) + .37 * broken,0.,1.));
     c += flash * (.086 * jet + .42 * face * salt.r);
+    c = rested(c, p, pool, salt, warp, free);
     for (int i = 0; i < 6; i++) {
       vec4 cup = cups[i];
       vec3 offset = p - vec3(cup.xy,0.);
@@ -213,9 +215,9 @@ export function ocean() {
   const common = {
     currents: { value: lightMap() }, time: { value: 0 }, sun: { value: new T.Vector3() },
   };
-  const resolution = new T.Vector2();
+  const resolution = new T.Vector2(), rests = beacon();
   const spray = surfSpray(wakes, resolution, LIMIT);
-  const uniforms = { ...common, coats: { value: coats }, worn, wakes: { value: wakes },
+  const uniforms = { ...common, ...rests.uniforms, coats: { value: coats }, worn, wakes: { value: wakes },
     swimmers: { value: swimmers }, cups: { value: cups }, count: { value: 0 },
     behind: { value: target.texture }, resolution: { value: resolution } };
   const material = new T.ShaderMaterial({
@@ -245,9 +247,12 @@ export function ocean() {
       giant.reset(s.seed);
       banks.reset(s, coming);
       shoal.reset(s);
+      rests.reset();
     },
+    tick(s) { rests.tick(s); },
     draw(s, time, renderer, camera, waiting, aim) {
       common.time.value = time;
+      rests.draw(s.tick);
       giant.draw(s, time);
       banks.draw(s);
       shoal.draw(s);

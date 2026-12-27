@@ -33,7 +33,7 @@ export function picture(gl, calm = false) {
   const g = ink(gl), group = choreography(), rival = farPair();
   const texture = paper(gl), sky = night(gl, texture), wave = tide(gl, texture), stars = spray(gl);
   const sea = water(gl), flying = wake();
-  let seed, pan, lastX, pulse;
+  let seed, pan, lastX, pulse, seen;
   function reset(s) {
     group.reset(s);
     if (!s.crew) rival.reset(s);
@@ -57,6 +57,7 @@ export function picture(gl, calm = false) {
     if (calm) time *= .18;
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     const v = lens(s, w, h, end, calm ? null : group.camera);
+    seen = v;
     v.beat = s.awake && !calm ? (s.tick + end * 120) / measure : time * 120 / measure;
     const { near, far } = swells(v, time, seed * 6.28, pulse, pan);
     sea.upload();
@@ -114,5 +115,6 @@ export function picture(gl, calm = false) {
     gesture(g, s, v, a, time, calm);
     g.draw();
   }
-  return { draw, reset, tick };
+  // Where something in the sea is in the picture that was drawn last.
+  return { draw, reset, tick, at: (x, y) => seen?.project(x, y) ?? { x: 0, y: 0 } };
 }

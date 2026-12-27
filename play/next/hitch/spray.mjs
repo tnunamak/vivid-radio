@@ -232,7 +232,7 @@ export function spray(gl,program) {
         const w=unit*(1.14+glow*2.52);
         const lift=sin(u*Math.PI)*.054*sin(4.*u+5.8*t);
         const px=a.x+x*u+lift*sin(angle), py=a.y+y*u-lift*cos(angle);
-        spot(px,py,a.z,length/count*.94,w,angle,0,m.pressure*(.29+.6*glow)*v,.57,.949,1.);
+        spot(px,py,a.z,length/count*.94,w,angle,0,m.pressure*(.29+.6*glow)*v,1.,.82,.4);
       }
     }
     for(const q of m.bursts) {
@@ -263,7 +263,7 @@ export function spray(gl,program) {
     }
     for(let i=1;i<m.trail.length;i++) {
       const q=m.trail[i], b=m.trail[i-1], dx=q.x-b.x,dy=q.y-b.y;
-      const age=(t-q.at)/.65, v=1-age, length=hypot(dx,dy), heat=clamp01((q.z+1.25)*.49);
+      const age=(t-q.at)/.65, v=1-age, length=hypot(dx,dy), heat=.8;
       if(length<.006)continue;
       spot((q.x+b.x)*.5,(q.y+b.y)*.5,q.z,.077+length,.037+.059*v,atan2(dy,dx),0,v*.95,.15+heat*.85,.66+.29*v,1.-.57*heat);
       if(i%2===0) {
@@ -274,7 +274,8 @@ export function spray(gl,program) {
     const lit=s.phase==="hunt" ? (s.grab ? .72 : 1) : s.last ? max(0,1-s.rest/52) : .84;
     const high=clamp01((a.z+1.01)*.68);
     const r=(.66+.22*high+.058*sin(t*5.)+.24*a.lift+.31*m.signal)*max(.9,m.size/8.4);
-    const red=.093+high*.907, green=.929-.225*high, blue=1.-.81*high;
+    // The player's light has one colour, high and low, so that it stays one thing.
+    const red=1, green=.76, blue=.23;
     spot(a.x,a.y,a.z,r,r,.13*sin(t*3.),2,lit,red,green,blue);
     // A small four-point glint still shines through the nearest coil.
     spot(a.x,a.y,a.z,r*.51,r*.51,.48,5,lit*.59,red,green,blue);
@@ -290,7 +291,7 @@ export function spray(gl,program) {
     // Show the release at the light itself. As the head goes
     // beneath the real rim the print rises towards the viewer.
     const spent=s.wave?.rise && !s.wave.spent;
-    if(s.phase==="hunt" && !s.grab && !s.knot && (m.lesson || s.newcomer || m.signal>.05 || m.buoy>.04)) {
+    if(!m.taught && s.phase==="hunt" && !s.grab && !s.knot && (m.lesson || s.newcomer || m.signal>.05 || m.buoy>.04)) {
       const since=t-m.flare, after=t-m.liftAt;
       // One gesture per crossing. Taking a finger off mid-gesture
       // must not restart the lifted print back at the point of contact.

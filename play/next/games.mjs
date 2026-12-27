@@ -12,11 +12,11 @@ import { mark } from "../kit/session.mjs";
 // others can still be opened by whoever has their address.
 export const SHOWN = [
   ["secondsplash", "Leap across the lagoon. Beat Red to the gold."],
-  ["takeme", "Catch a hand, throw yourself higher, be first at the moon."],
-  ["doublecross", "Loop the fish before your rival loops them."],
-  ["unfell", "Swing a falling star on the threads of jellyfish."],
-  ["byabreath", "Two rings of breath race for the surface."],
-  ["hitch", "Tie a sea serpent in a knot."],
+  ["takeme", "Grab a hand, pull, let go. Be first at the moon."],
+  ["doublecross", "Cross your own trail around fish to catch them."],
+  ["unfell", "Pull the star's trail so it lands on your side."],
+  ["byabreath", "Steer your ring through red. Surface first."],
+  ["hitch", "Swim through its loop to knot the serpent."],
 ];
 const down = letter => letter === "d" || letter === "m", WORD = { d: "down", m: "move", u: "up", c: "cancel" };
 // Takes every move, and at most one press or lift in a tick. In a tick without a touch
