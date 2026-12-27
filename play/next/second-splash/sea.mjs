@@ -282,25 +282,20 @@ export function ocean() {
   mesh.frustumCulled = false;
   mesh.add(spray.points);
   const giant = whale(common), banks = reef(common), shoal = silver(common);
-  backdrop.add(skylight(common), giant.mesh, banks.mesh, shoal.mesh);
-  let passer = null, course = 0;
+  const passer = serpent(); let known = false, due = false;
+  backdrop.add(skylight(common), giant.mesh, banks.mesh, shoal.mesh, passer.mesh);
   return { mesh,
     prepare(renderer, camera) {
+      known = false;
       renderer.setRenderTarget(target);
       const ready = renderer.compileAsync(backdrop, camera);
       renderer.setRenderTarget(null);
       return ready;
     },
-    // Somebody may come by in this race. Its shape is made then, and not
-    // before the first picture.
-    expect(renderer, camera) {
-      if (passer) return;
-      passer = serpent(); passer.reset(course);
-      renderer.setRenderTarget(target);
-      renderer.compileAsync(passer.mesh, camera, backdrop).then(() => { backdrop.add(passer.mesh); });
-      renderer.setRenderTarget(null);
-    },
-    visit(it, camera, aspect) { passer?.draw(it, camera, aspect); },
+    // One picture of whoever may come by, without any light, and one of the whale, which the deep
+    // covers at once, for the graphics card to know them (firsts.mjs).
+    first() { if (!known) { known = due = true; passer.first(); } },
+    visit(it, camera, aspect) { passer.draw(it, camera, aspect); },
     size(renderer, detail) {
       renderer.getDrawingBufferSize(resolution);
       target.samples = detail.density > 1.3 ? Math.min(2, renderer.capabilities.maxSamples || 0) : 0;
@@ -316,7 +311,7 @@ export function ocean() {
       giant.reset(s.seed);
       banks.reset(s, coming);
       shoal.reset(s);
-      course = s.seed; passer?.reset(course);
+      passer.reset(s.seed);
       // Only one thing swims in front of the moon, and it is seen whole.
       shoal.mesh.visible = !own.glow;
       rests.reset();
@@ -334,6 +329,7 @@ export function ocean() {
       lit.draw();
       common.time.value = time;
       rests.draw(s.tick, s.home ? 0 : 1);
+      if (due) { due = false; giant.first(camera); renderer.setRenderTarget(target); renderer.clear(); renderer.render(giant.mesh, camera); }
       giant.draw(s, time, camera);
       banks.draw(s);
       shoal.draw(s);
