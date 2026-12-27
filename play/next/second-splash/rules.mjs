@@ -45,6 +45,10 @@ export const FINGER = Object.freeze({
 });
 // The leagues that each race has had, the newest last.
 const RACES = [[3, 7, 10, 13, 16], [4, 8, 11, 14], [5, 6, 9, 12, 15], [5, 6, 9, 12, 15]];
+// Whoever loses a race MERCY times in a row gets longer rests from the rivals
+// until he wins it, a second more each time. The first race has its own help.
+const MERCY = 2, LONGEST = 3;
+export const mercy = losses => clamp(Math.floor(losses / MERCY), 0, LONGEST);
 // Who puts the finger down in the air means the next leap, however long
 // before the landing that lift comes. The end of the stroke that sent him
 // off is no new order, unless it is the landing it just missed.
@@ -60,7 +64,7 @@ function swimmer(a) {
   };
 }
 
-export function start(seed = 1, { mode = "rival", level = 1, league = 16, habit } = {}) {
+export function start(seed = 1, { mode = "rival", level = 1, league = 16, habit, mercy: rests = 0 } = {}) {
   const dice = random(seed);
   level = clamp(Math.trunc(level) || 1, 1, mode === "rival" && league ? RIVALS.length : 3);
   const s = {
@@ -74,6 +78,8 @@ export function start(seed = 1, { mode = "rival", level = 1, league = 16, habit 
   // a second school that nobody can eat yet.
   if (mode === "rival" && league) {
     s.league = RACES[level - 1].findLast(own => own <= league) ?? (level > 1 ? Math.min(league, 2) : 1);
+    rests = clamp(Math.trunc(rests) || 0, 0, LONGEST);
+    if (rests && level > 1) s.mercy = rests;
   }
   const known = habit && inherit(s, habit);
   if (known) { s.habit = known; s.players[0].habit = known; }
