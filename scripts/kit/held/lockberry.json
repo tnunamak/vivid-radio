@@ -1,0 +1,180 @@
+{
+ "kit": 1,
+ "id": "lockberry",
+ "name": "A lock ripened on a branch",
+ "about": "Three golden padlocks ripen on a diagonal branch, their green shackle stalks arching as uneven rind cheeks open around swelling ivory seeds and a dark keyhole seal.",
+ "kind": "growth",
+ "rare": "sometimes",
+ "size": 4.15,
+ "colours": [
+  [
+   "#e8b34b",
+   "#56b98d",
+   "#fff0bc"
+  ],
+  [
+   "#d66d37",
+   "#70bd8d",
+   "#fff0bb"
+  ]
+ ],
+ "body": {
+  "seconds": 4.3,
+  "parts": [
+   {
+    "name": "rind-cheeks",
+    "grid": [
+     28,
+     18
+    ],
+    "thin": 0.15,
+    "lines": [
+     "side=2*k-1",
+     "a=u*tau",
+     "b=v*pi",
+     "s=pow(max(0,sin(b)),.55)",
+     "nx=sign(cos(a))*pow(abs(cos(a)),.55)*s",
+     "ny=sign(cos(b))*pow(abs(cos(b)),.55)",
+     "nz=sign(sin(a))*pow(abs(sin(a)),.55)*s",
+     "ang=side*(.04+(.82+.25*k)*loud)",
+     "px=(.22-.045*k)*nx",
+     "py=-.24+.25*ny",
+     "x=side*(.15+.25*loud)+turnx(px,py,ang)",
+     "y=.08+turny(px,py,ang)",
+     "z=.18*nz"
+    ],
+    "skin": [
+     "rim=smooth(.78,.99,abs(2*v-1))",
+     "body=.93-.12*rim",
+     "hot=.08+.12*rim",
+     "gem=.04+.24*rim",
+     "glow=.12*rim",
+     "shine=.24"
+    ],
+    "copies": 2
+   },
+   {
+    "name": "shackle-stalk",
+    "grid": [
+     14,
+     36
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=pi*v",
+     "x=(.20+.30*loud)*cos(a)",
+     "y=.13+(.33+.11*loud)*sin(a)",
+     "z=.07*loud*sin(a*2)",
+     "r=.06+.015*sin(a)"
+    ],
+    "skin": [
+     "rim=smooth(.88,.99,abs(2*v-1))",
+     "body=0.08",
+     "hot=0.8",
+     "gem=0.12",
+     "glow=0.2*rim",
+     "shine=.25"
+    ],
+    "as": "tube"
+   },
+   {
+    "name": "seeds",
+    "grid": [
+     18,
+     12
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=u*tau",
+     "b=v*pi",
+     "s=pow(max(0,sin(b)),0.95)",
+     "nx=sign(cos(a))*pow(abs(cos(a)),0.95)*s",
+     "ny=sign(cos(b))*pow(abs(cos(b)),0.95)",
+     "nz=sign(sin(a))*pow(abs(sin(a)),0.95)*s",
+     "x=((k-1)*.20*loud)+(.064+.085*loud)*nx",
+     "y=(-.16+.12*k-.11*loud)+(.071+.022*loud)*ny",
+     "z=(0)+(.08)*nz"
+    ],
+    "skin": [
+     "body=.04",
+     "hot=.08",
+     "gem=.85",
+     "glow=.10*bell((v-.5)*4)",
+     "spark=.15*bell((v-.5)*4)"
+    ],
+    "copies": 3
+   },
+   {
+    "name": "keyhole-seal",
+    "grid": [
+     22,
+     16
+    ],
+    "thin": 0.1,
+    "lines": [
+     "a=u*tau",
+     "b=pi*v",
+     "ang=-.04-.82*loud",
+     "px=.045*sin(b)*cos(a)",
+     "py=-.24+.072*cos(b)",
+     "x=-(.15+.25*loud)+turnx(px,py,ang)",
+     "y=.08+turny(px,py,ang)",
+     "z=.184+.021*sin(b)*sin(a)"
+    ],
+    "skin": [
+     "body=.05",
+     "hot=.04",
+     "gem=.05",
+     "spark=.16*bell((v-.28)*14)",
+     "shine=.12"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "air",
+   0.35
+  ],
+  "hurry": [
+   "low",
+   0.65
+  ],
+  "swell": [
+   "low",
+   0.12
+  ],
+  "beat": 0.25
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 35
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "company": {
+  "count": 3,
+  "seconds": 24,
+  "face": "same",
+  "lines": [
+   "x=(i-1)*1.55+.14*sin(w+i)",
+   "y=(i-1)*1.68+.20*loud*(i-1)",
+   "z=.5*abs(i-1)",
+   "size=1-.18*abs(i-1)",
+   "roll=(i-1)*.20+.08*sin(w+i)",
+   "late=fract(i*.21)"
+  ]
+ }
+}

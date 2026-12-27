@@ -1,0 +1,240 @@
+{
+ "kit": 1,
+ "id": "guitar-that-breathes",
+ "name": "A guitar with a breathing sound hole",
+ "about": "A close trio of amber guitars with large round sound holes and thick bridges; their bodies swell and their short headstocks nod in turn.",
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 3.95,
+ "colours": [
+  [
+   "#c8893f",
+   "#6c3848",
+   "#ffe6a4"
+  ],
+  [
+   "#d2a34b",
+   "#8e3b57",
+   "#f8e5ba"
+  ]
+ ],
+ "body": {
+  "seconds": 3.5,
+  "parts": [
+   {
+    "name": "bout",
+    "grid": [
+     36,
+     30
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=u*tau",
+     "cap=hump(v,.55)",
+     "r=(.23+.18*bell((v-.27)*3.8)+.10*bell((v-.76)*4)-.06*bell((v-.56)*6))*cap",
+     "xx=r*cos(a)*(1+.30*loud)",
+     "yy=-.42+.61*v",
+     "z=.12*sin(a)*cap*(1+.30*loud)",
+     "t=-.48+.66*loud+.07*sin(w)",
+     "x=turnx(xx,yy,t)",
+     "y=turny(xx,yy,t)"
+    ],
+    "skin": [
+     "rim=smooth(.86,.99,abs(cos(u*tau)))",
+     "body=.98-.12*rim",
+     "hot=.05",
+     "gem=.1*rim",
+     "glow=.09*rim",
+     "shine=.40"
+    ]
+   },
+   {
+    "name": "neck",
+    "grid": [
+     24,
+     14
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=u*tau",
+     "b=v*pi",
+     "s=pow(max(0,sin(b)),0.45)",
+     "nx=sign(cos(a))*pow(abs(cos(a)),0.45)*s",
+     "ny=sign(cos(b))*pow(abs(cos(b)),0.45)",
+     "nz=sign(sin(a))*pow(abs(sin(a)),0.45)*s",
+     "xx=(0)+(.066)*nx",
+     "yy=(.25)+(.17)*ny",
+     "z=(0)+(.055)*nz",
+     "t=-.48+.66*loud+.07*sin(w)",
+     "x=turnx(xx,yy,t)",
+     "y=turny(xx,yy,t)"
+    ],
+    "skin": [
+     "rim=smooth(.88,.99,abs(2*v-1))",
+     "body=0.12",
+     "hot=0.81",
+     "gem=0.07",
+     "glow=0.04*rim",
+     "shine=.25"
+    ]
+   },
+   {
+    "name": "headstock",
+    "grid": [
+     20,
+     14
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=u*tau",
+     "b=v*pi",
+     "s=pow(max(0,sin(b)),0.55)",
+     "nx=sign(cos(a))*pow(abs(cos(a)),0.55)*s",
+     "ny=sign(cos(b))*pow(abs(cos(b)),0.55)",
+     "nz=sign(sin(a))*pow(abs(sin(a)),0.55)*s",
+     "xx=(.035*sin(w))+(.105)*nx",
+     "yy=(.48)+(.10)*ny",
+     "z=(0)+(.075)*nz",
+     "t=-.48+.66*loud+.07*sin(w)",
+     "x=turnx(xx,yy,t)",
+     "y=turny(xx,yy,t)"
+    ],
+    "skin": [
+     "rim=smooth(.88,.99,abs(2*v-1))",
+     "body=0.14",
+     "hot=0.82",
+     "gem=0.12",
+     "glow=0.1*rim",
+     "shine=.25"
+    ]
+   },
+   {
+    "name": "sound-hole",
+    "grid": [
+     36,
+     13
+    ],
+    "thin": 0.1,
+    "lines": [
+     "a=u*tau",
+     "r=(.075+.07*loud)*v",
+     "xx=r*cos(a)",
+     "yy=-.12+r*sin(a)",
+     "z=.162+.05*loud+.009*v",
+     "t=-.48+.66*loud+.07*sin(w)",
+     "x=turnx(xx,yy,t)",
+     "y=turny(xx,yy,t)"
+    ],
+    "skin": [
+     "rim=smooth(.77,.98,v)",
+     "body=.05+.14*rim",
+     "hot=.12",
+     "gem=.56*rim",
+     "glow=.22*rim",
+     "clear=.0"
+    ]
+   },
+   {
+    "name": "bridge",
+    "grid": [
+     20,
+     12
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=u*tau",
+     "b=v*pi",
+     "s=pow(max(0,sin(b)),0.4)",
+     "nx=sign(cos(a))*pow(abs(cos(a)),0.4)*s",
+     "ny=sign(cos(b))*pow(abs(cos(b)),0.4)",
+     "nz=sign(sin(a))*pow(abs(sin(a)),0.4)*s",
+     "xx=(0)+(.115)*nx",
+     "yy=(-.29)+(.038)*ny",
+     "z=(.12+.04*loud)+(.030)*nz",
+     "t=-.48+.66*loud+.07*sin(w)",
+     "x=turnx(xx,yy,t)",
+     "y=turny(xx,yy,t)"
+    ],
+    "skin": [
+     "rim=smooth(.88,.99,abs(2*v-1))",
+     "body=0.1",
+     "hot=0.8",
+     "gem=0.12",
+     "glow=0.13*rim",
+     "shine=.25"
+    ]
+   },
+   {
+    "name": "three-wide-strings",
+    "as": "tube",
+    "copies": 3,
+    "grid": [
+     8,
+     14
+    ],
+    "thin": 0.1,
+    "lines": [
+     "xx=(k-1)*.048+.013*sin(w)*sin(pi*v)",
+     "yy=-.26+.68*v",
+     "z=.170+.05*loud+.015*sin(pi*v)",
+     "r=.009",
+     "t=-.48+.66*loud+.07*sin(w)",
+     "x=turnx(xx,yy,t)",
+     "y=turny(xx,yy,t)"
+    ],
+    "skin": [
+     "body=.03",
+     "hot=.08",
+     "gem=.96",
+     "glow=.12*sin(pi*v)"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "air",
+   0.35
+  ],
+  "hurry": [
+   "air",
+   0.65
+  ],
+  "swell": [
+   "low",
+   0.12
+  ],
+  "beat": 0.25
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 35
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "company": {
+  "count": 3,
+  "seconds": 24,
+  "face": "same",
+  "lines": [
+   "x=(i-1)*2.2",
+   "y=-.33*abs(i-1)+.24*loud*i",
+   "z=1.16*abs(i-1)",
+   "size=1-.21*abs(i-1)",
+   "roll=(i-1)*.14+.08*sin(w+i)",
+   "late=i*.22"
+  ]
+ }
+}

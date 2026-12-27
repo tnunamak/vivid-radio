@@ -1,0 +1,238 @@
+{
+ "kit": 1,
+ "id": "sponge-frog",
+ "name": "A frog of kitchen sponge",
+ "about": "A small close chorus of three kitchen-sponge frogs lifts and compresses broad yellow bodies on green knees, with a large central frog and two companions.",
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 3.7,
+ "colours": [
+  [
+   "#e6cf4c",
+   "#45a167",
+   "#fff0b0"
+  ],
+  [
+   "#e3ae43",
+   "#66b58a",
+   "#ffedab"
+  ]
+ ],
+ "body": {
+  "seconds": 3.8,
+  "parts": [
+   {
+    "name": "sponge-body",
+    "grid": [
+     28,
+     18
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=u*tau",
+     "b=v*pi",
+     "s=pow(max(0,sin(b)),0.56)",
+     "nx=sign(cos(a))*pow(abs(cos(a)),0.56)*s",
+     "ny=sign(cos(b))*pow(abs(cos(b)),0.56)",
+     "nz=sign(sin(a))*pow(abs(sin(a)),0.56)*s",
+     "x=(0)+(.28+.04*loud)*nx",
+     "y=(-.08+.15*loud)+(.20+.055*loud)*ny",
+     "z=(0)+(.20)*nz"
+    ],
+    "skin": [
+     "top=smooth(.67,.21,v)",
+     "pore=bell((fract(u*6+.4*floor(v*5))-.5)*6)*bell((fract(v*5)-.5)*6)",
+     "body=(.89-.66*top)*(.9-.63*pore)",
+     "hot=.06+.87*top",
+     "gem=.02",
+     "glow=.08*top"
+    ]
+   },
+   {
+    "name": "eye-lobes",
+    "grid": [
+     24,
+     16
+    ],
+    "thin": 0.15,
+    "lines": [
+     "side=2*k-1",
+     "a=u*tau",
+     "b=v*pi",
+     "s=pow(max(0,sin(b)),0.8)",
+     "nx=sign(cos(a))*pow(abs(cos(a)),0.8)*s",
+     "ny=sign(cos(b))*pow(abs(cos(b)),0.8)",
+     "nz=sign(sin(a))*pow(abs(sin(a)),0.8)*s",
+     "x=(side*.17)+(.105)*nx",
+     "y=(.17+.18*loud)+(.115)*ny",
+     "z=(.075)+(.10)*nz"
+    ],
+    "skin": [
+     "eye=bell((fract(u+.24)-.5)*15)*bell((v-.50)*10)",
+     "body=.86-.58*eye",
+     "hot=.08+.05*eye",
+     "gem=.14*eye",
+     "spark=.08*eye"
+    ],
+    "copies": 2
+   },
+   {
+    "name": "knees",
+    "grid": [
+     22,
+     16
+    ],
+    "thin": 0.15,
+    "lines": [
+     "side=2*k-1",
+     "a=u*tau",
+     "b=v*pi",
+     "s=pow(max(0,sin(b)),0.78)",
+     "nx=sign(cos(a))*pow(abs(cos(a)),0.78)*s",
+     "ny=sign(cos(b))*pow(abs(cos(b)),0.78)",
+     "nz=sign(sin(a))*pow(abs(sin(a)),0.78)*s",
+     "x=(side*(.29+.10*loud))+(.18)*nx",
+     "y=(-.12+.10*loud)+(.16+.13*loud)*ny",
+     "z=(-.04)+(.15)*nz"
+    ],
+    "skin": [
+     "rim=smooth(.88,.99,abs(2*v-1))",
+     "body=0.52",
+     "hot=0.48",
+     "gem=0.07",
+     "glow=0.13*rim",
+     "shine=.25"
+    ],
+    "copies": 2
+   },
+   {
+    "name": "rear-feet",
+    "grid": [
+     22,
+     15
+    ],
+    "thin": 0.15,
+    "lines": [
+     "side=2*k-1",
+     "a=u*tau",
+     "b=v*pi",
+     "s=pow(max(0,sin(b)),0.58)",
+     "nx=sign(cos(a))*pow(abs(cos(a)),0.58)*s",
+     "ny=sign(cos(b))*pow(abs(cos(b)),0.58)",
+     "nz=sign(sin(a))*pow(abs(sin(a)),0.58)*s",
+     "x=(side*(.27+.12*loud))+(.17)*nx",
+     "y=(-.29+.04*loud)+(.07)*ny",
+     "z=(.03)+(.18)*nz"
+    ],
+    "skin": [
+     "rim=smooth(.88,.99,abs(2*v-1))",
+     "body=0.78",
+     "hot=0.25",
+     "gem=0.08",
+     "glow=0.1*rim",
+     "shine=.25"
+    ],
+    "copies": 2
+   },
+   {
+    "name": "front-feet",
+    "grid": [
+     16,
+     12
+    ],
+    "thin": 0.15,
+    "lines": [
+     "side=2*k-1",
+     "a=u*tau",
+     "b=v*pi",
+     "s=pow(max(0,sin(b)),0.58)",
+     "nx=sign(cos(a))*pow(abs(cos(a)),0.58)*s",
+     "ny=sign(cos(b))*pow(abs(cos(b)),0.58)",
+     "nz=sign(sin(a))*pow(abs(sin(a)),0.58)*s",
+     "x=(side*(.13+.025*loud))+(.095)*nx",
+     "y=(-.26+.04*loud)+(.07)*ny",
+     "z=(.18)+(.105)*nz"
+    ],
+    "skin": [
+     "rim=smooth(.88,.99,abs(2*v-1))",
+     "body=0.84",
+     "hot=0.1",
+     "gem=0.05",
+     "glow=0.1*rim",
+     "shine=.25"
+    ],
+    "copies": 2
+   },
+   {
+    "name": "sponge-eye-centres",
+    "copies": 2,
+    "grid": [
+     14,
+     12
+    ],
+    "thin": 0.1,
+    "lines": [
+     "side=2*k-1",
+     "a=u*tau",
+     "b=pi*v",
+     "x=(side*.17)+(.05)*sin(b)*cos(a)",
+     "y=(.19+.18*loud)+(.05)*cos(b)",
+     "z=(.166)+(.035)*sin(b)*sin(a)"
+    ],
+    "skin": [
+     "body=.04",
+     "hot=.03",
+     "gem=.02",
+     "spark=.15*bell((v-.35)*8)",
+     "shine=.12"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "air",
+   0.35
+  ],
+  "hurry": [
+   "low",
+   0.65
+  ],
+  "swell": [
+   "low",
+   0.12
+  ],
+  "beat": 0.25
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 35
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "company": {
+  "count": 3,
+  "seconds": 24,
+  "face": "same",
+  "lines": [
+   "x=(i-1)*2.28",
+   "y=.5*abs(i-1)+.15*sin(w+i)",
+   "z=-1.2*abs(i-1)",
+   "size=1-.15*abs(i-1)",
+   "roll=(i-1)*.17*loud",
+   "late=fract(i*.33)"
+  ]
+ }
+}

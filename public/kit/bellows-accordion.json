@@ -1,0 +1,168 @@
+{
+ "kit": 1,
+ "id": "bellows-accordion",
+ "name": "A button accordion breathing by itself",
+ "about": "A compact coral accordion unfolds into a long rising ribbon of bellows; its two thick banks trade places in height and their buttons pulse.",
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 4.65,
+ "colours": [
+  [
+   "#d9624a",
+   "#2d9f9e",
+   "#fff0c9"
+  ],
+  [
+   "#b74f79",
+   "#36a89e",
+   "#fff0bf"
+  ]
+ ],
+ "body": {
+  "seconds": 3.8,
+  "parts": [
+   {
+    "name": "end-banks",
+    "grid": [
+     28,
+     18
+    ],
+    "thin": 0.15,
+    "lines": [
+     "side=2*k-1",
+     "a=u*tau",
+     "b=v*pi",
+     "s=pow(max(0,sin(b)),0.45)",
+     "nx=sign(cos(a))*pow(abs(cos(a)),0.45)*s",
+     "ny=sign(cos(b))*pow(abs(cos(b)),0.45)",
+     "nz=sign(sin(a))*pow(abs(sin(a)),0.45)*s",
+     "xx=(side*(.22+.43*loud))+((.15-.035*k))*nx",
+     "yy=(side*(.03*sin(w)+.16*loud))+((.30-.06*k))*ny",
+     "z=(0)+(.18)*nz",
+     "t=-.30+.45*loud+.13*sin(w)",
+     "x=turnx(xx,yy,t)",
+     "y=turny(xx,yy,t)"
+    ],
+    "skin": [
+     "dots=bell((fract(u*4)-.5)*8)*bell((fract(v*5)-.5)*7)",
+     "rim=smooth(.86,.99,abs(2*v-1))",
+     "body=.90-.50*dots-.35*rim",
+     "hot=.05",
+     "gem=.4*dots+.45*rim",
+     "glow=.06*rim",
+     "shine=.35"
+    ],
+    "copies": 2
+   },
+   {
+    "name": "bellows",
+    "grid": [
+     32,
+     34
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=u*tau",
+     "fold=.82+.18*tri(v*3)",
+     "xx=(2*v-1)*(.18+.43*loud)",
+     "yy=.15*loud*(2*v-1)+fold*(.29-.10*loud)*sign(cos(a))*pow(abs(cos(a)),.48)",
+     "z=fold*.15*sign(sin(a))*pow(abs(sin(a)),.48)",
+     "t=-.30+.45*loud+.13*sin(w)",
+     "x=turnx(xx,yy,t)",
+     "y=turny(xx,yy,t)"
+    ],
+    "skin": [
+     "edge=smooth(.65,.95,abs(tri(v*3)))",
+     "body=.12",
+     "hot=.72-.16*edge",
+     "gem=.14*edge",
+     "glow=.13*edge",
+     "shine=.08"
+    ]
+   },
+   {
+    "name": "ivory-buttons",
+    "copies": 4,
+    "grid": [
+     14,
+     12
+    ],
+    "thin": 0.1,
+    "lines": [
+     "a=u*tau",
+     "b=pi*v",
+     "xx=(-.22-.43*loud+.025*sin(w))+(.055)*sin(b)*cos(a)",
+     "yy=(.17-.12*k-.16*loud)+(.05)*cos(b)",
+     "z=(.178+.012*cos(w+k))+(.045)*sin(b)*sin(a)",
+     "t=-.30+.45*loud+.13*sin(w)",
+     "x=turnx(xx,yy,t)",
+     "y=turny(xx,yy,t)"
+    ],
+    "skin": [
+     "body=.05",
+     "hot=.05",
+     "gem=.9",
+     "glow=.09*bell((v-.5)*5)"
+    ]
+   },
+   {
+    "name": "bass-buttons",
+    "copies": 3,
+    "grid": [
+     14,
+     12
+    ],
+    "thin": 0.1,
+    "lines": [
+     "a=u*tau",
+     "b=pi*v",
+     "xx=(.22+.43*loud)+(.063)*sin(b)*cos(a)",
+     "yy=(.11-.13*k+.16*loud)+(.05)*cos(b)",
+     "z=(.166)+(.045)*sin(b)*sin(a)",
+     "t=-.30+.45*loud+.13*sin(w)",
+     "x=turnx(xx,yy,t)",
+     "y=turny(xx,yy,t)"
+    ],
+    "skin": [
+     "body=.05",
+     "hot=.08",
+     "gem=.86",
+     "glow=.08*bell((v-.5)*5)"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "air",
+   0.35
+  ],
+  "hurry": [
+   "air",
+   0.65
+  ],
+  "swell": [
+   "low",
+   0.12
+  ],
+  "beat": 0.25
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 35
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}
