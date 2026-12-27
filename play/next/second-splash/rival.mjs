@@ -4,7 +4,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { clamp, random, STEP, tenth } from "../../kit/run.mjs";
 import { C, R, wrap } from "./water.mjs";
-import { alone, both, breaks, idles, meals, rest, shoal, until, waits } from "./shoal.mjs";
+import { alone, both, breaks, idles, meals, rest, sated, shoal, until, waits } from "./shoal.mjs";
 
 // Red learns to give up a losing race earlier, point further into
 // the tide and jump gaps it used to swim. The eye stays just as late.
@@ -231,7 +231,7 @@ export function rival(s, side, k, b = s.mind) {
   if (plays) b.hop ??= hop(s, f);
   const attack = f.curl && s.tick - f.since < k.curl - 5 && b.choice.chase != null;
   const delta = wrap((attack ? b.choice.chase : plays ? b.hop : b.choice.a) - f.a), span = Math.abs(delta);
-  const near = span < (style ?? paceAt(s.level, s.minds)).swim;
+  const near = span < (style ?? paceAt(s.level, s.minds)).swim && !sated(s, f, side);
   const target = .5 * (Math.PI * Math.sign(delta) - delta);
   // With practice Red learns how far a fully open fin will turn.
   const brace = s.league && f.launches && !b.choice.learning && span > (style?.cup ?? 1.45);

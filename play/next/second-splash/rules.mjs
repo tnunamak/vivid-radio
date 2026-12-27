@@ -5,11 +5,11 @@
 import { Math } from "../../kit/maths.mjs";
 import { STEP, TAU, clamp, random, tenth } from "../../kit/run.mjs";
 import { R, C, LIFE, angle, point, water, wrap } from "./water.mjs";
-import { aims, both, breaks, waits, grounds, help, meals, shoal, schools, scatter, settle, crossing, migration, swimOn, REACH, SWALLOW, WIN, worth } from "./shoal.mjs";
+import { aims, both, breaks, waits, grounds, help, meals, sated, shoal, schools, scatter, settle, crossing, migration, swimOn, REACH, SWALLOW, WIN, worth } from "./shoal.mjs";
 import { mind, rival } from "./rival.mjs";
 import { seen } from "./glass.mjs";
 import { breakOn, landings, recover } from "./contact.mjs";
-import { holds, owns, ring, THROW, TIDES } from "./ring.mjs";
+import { inside, owns, ring, THROW, TIDES } from "./ring.mjs";
 
 export const RIVALS = [1, 2, 3, 5];
 export const K = Object.freeze({
@@ -79,7 +79,10 @@ export function start(seed = 1, { mode = "rival", level = 1, league = 19, habit,
   // A bigger race with 5 still has the older aim, the older rivals and
   // a second school that nobody can eat yet.
   if (mode === "rival" && league) {
-    tide = clamp(Math.trunc(tide) || 1, 1, TIDES);
+    // A race of a later tide has other rules. Played by these it would be a
+    // different race, and nobody would know.
+    if (tide > TIDES) throw new RangeError(`tide ${tide} is newer than these rules`);
+    tide = Math.max(1, Math.trunc(tide) || 1);
     rests = clamp(Math.trunc(rests) || 0, 0, LONGEST);
     if (tide > 1) { s.tide = tide; if (rests) s.mercy = rests; }
     s.league = tide > 1 ? SECOND[level - 1].findLast(own => own <= league) ?? SECOND[level - 1][0] : RACES[level - 1].findLast(own => own <= league) ?? (level > 1 ? Math.min(league, 2) : 1);
@@ -311,7 +314,7 @@ export function launch(f, food = null) {
 export const finLoad = f => clamp(((f.hand?.spread ?? 0) - .15) / .65, 0, 1);
 export const waterLeft = (f, tick) => clamp((K.curl - (tick - f.since)) / 10, 0, 1);
 
-function depart(s, f, i) {
+function depart(s, f, i, seen) {
   // Only a finger that lifts sends the fish. One that just rests gets no
   // lean, and the forecast of the beach alone has no food in it. Where White
   // has his own wave a tap goes straight: that lean reaches wider than the
@@ -335,7 +338,7 @@ function depart(s, f, i) {
   }
   if (f.curl) delete f.curl;
   if (owns(s) && !i) {
-    if (ring(s, f)?.lit) f.second = true;
+    if (seen) f.second = true;
     if (f.lit) delete f.lit;
     f.ring = { a: wrap(f.a + Math.PI), tick: s.tick };
   }
@@ -365,7 +368,8 @@ function board(s, f, i) {
 }
 
 function ride(s, f, i) {
-  const t = s.tick - f.since, pull = trim(f);
+  // What he saw counts, not what the water does in the tick of the leap.
+  const t = s.tick - f.since, pull = trim(f), seen = !!f.lit;
   if (t) {
     if (f.second) delete f.second;
     const skating = f.coast * pull > K.skate;
@@ -411,7 +415,7 @@ function ride(s, f, i) {
     f.from = w.source.who;
   }
   // In his own ring the throw is his, also when he only glides into it.
-  if (holds(s, f, i) && f.kick > THROW) {
+  if (inside(s, f, i) && f.kick > THROW) {
     f.from = 0;
     if (!f.lit) {
       f.lit = true;
@@ -424,7 +428,7 @@ function ride(s, f, i) {
   if (i === 0 && !f.launches && s.mode === "rival" && s.level === 1 && f.hand && !f.hand.lift) {
     const h = f.hand;
     h.still = Math.hypot(h.dx, h.dy) < .12 ? (h.still ?? 0) + 1 : 0;
-    if (h.still >= K.spill) return depart(s, f, i);
+    if (h.still >= K.spill) return depart(s, f, i, seen);
   }
   // A full cup carries the fish off along its line, with the finger
   // still there to steer. Where it cannot point, a surfing fish is busy enough.
@@ -436,7 +440,7 @@ function ride(s, f, i) {
     if (f.hand.cup >= 1) {
       const { x, y, dx, dy, way, read, doubts, raw, rest, from } = f.hand;
       f.hand = { ...release(f.hand), full: true };
-      depart(s, f, i);
+      depart(s, f, i, seen);
       f.hand = { x, y, dx, dy, ...(way && { way }), ...(read && { read, doubts, raw, rest }), ...(from && { from }), ...(points && { points }), recent: [] };
       return;
     }
@@ -445,7 +449,7 @@ function ride(s, f, i) {
   // wave, the crest throws a free fish while the water is still high.
   // White on the newer tapes stays where he is until the finger sends him.
   const bounce = f.kick >= 12 ? K.skip : K.settle;
-  if (f.hand?.lift || (!f.hand && f.launches && t >= bounce && (i || !waits(s)))) depart(s, f, i);
+  if (f.hand?.lift || (!f.hand && f.launches && t >= bounce && (i || !waits(s)))) depart(s, f, i, seen);
 }
 
 function fly(s, f, i) {
@@ -493,7 +497,7 @@ function incoming(s, body, face = null) {
 export function shadow(s, i = 0, rivals = []) {
   const body = s.players[i], f = { ...body, hand: body.hand && { ...body.hand } };
   const sea = { seed: s.seed, tick: s.tick, waves: s.waves.slice(), events: [], grounds: s.grounds, gather: s.gather };
-  if (s.tide) Object.assign(sea, { tide: s.tide, players: [i ? s.players[0] : f] });
+  if (s.tide) Object.assign(sea, { tide: s.tide, players: s.players.map((p, j) => j === i ? f : p) });
   sea.league = s.league;
   sea.watch = !i && !body.wet;
   const flight = f.launches + (f.wet ? 1 : 0);
@@ -519,7 +523,7 @@ export function shadow(s, i = 0, rivals = []) {
       for (const after of now) {
         if (both(s) ? sea.grounds.find(g => g.n === after.n).run : sea.gather && migration(sea, after).part < 1) continue;
         sea.gather = null;
-        const part = f.sweep || i && after.front ? Infinity : crossing(f, before.find(b => b.n === after.n) ?? after, after);
+        const part = f.sweep || i && after.front || sated(s, f, i) ? Infinity : crossing(f, before.find(b => b.n === after.n) ?? after, after);
         const rival = rivals.find(r => r.tick === sea.tick && (!both(s) || r.n === after.n));
         if (rival && rival.part <= part) {
           if (!full(rival.who ?? (1 - i))) swimOn(sea, after);
