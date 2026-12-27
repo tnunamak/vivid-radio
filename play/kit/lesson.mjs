@@ -27,7 +27,8 @@
 // say      s => the command for this moment.
 // path     s => [{ x, y, down, ms }], where the hand goes now: down is a finger on the glass. Or null.
 //          It starts with the touch and has one lift.
-// you      s => { x, y, z } or null: the thing that the player moves, or takes hold of.
+// you      s => { x, y, z } or null: the thing that the player moves, or takes hold of. With shape, a line of
+//          such places, the ring has that form.
 // demo     { begin, step, end }. begin() puts a copy of the match on, step(rows) gives it one step with these
 //          rows of the hand, and end() puts the match itself back as it was. after: ms that it goes on when the
 //          way of the hand is over, until everybody has seen what came of it.
@@ -52,10 +53,10 @@ import { shelfOf } from "./shelf.mjs";
 import { createHand, WIDE } from "./hand.mjs";
 
 const SVG = "http://www.w3.org/2000/svg", HESITATE = 3000, LOST = 7000, YES = 1500, WAKE = 1500, FADE = 300;
-const TICK = 1000 / 120, SIGN = [950, 600], TOUCH = 300, LIFT = 320, AFTER = 1500;
+const TICK = 1000 / 120, SIGN = [950, 600], TOUCH = 300, LIFT = 320, AFTER = 1500, SETTLE = 120;
 const LOOK = `
 .lesson{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden;margin:0;padding:0;font:800 34px/1.1 system-ui,sans-serif;letter-spacing:0;text-align:center;color:#fff}
-.lesson svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.lesson>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .lesson b,.lesson i{position:absolute;left:0;top:0;width:max-content;max-width:94vw;font-style:normal;font-weight:800;white-space:nowrap;color:#fff;paint-order:stroke;-webkit-text-stroke:7px #06131f;text-shadow:0 2px 10px #06131fb0}
 .lesson b{left:50%;top:var(--say,17%);transform:translateX(-50%);font-size:min(38px,10vw)}
 .lesson b.no{color:#ffd9a8}
@@ -69,6 +70,7 @@ const draw = (tag, facts) => { const it = document.createElementNS(SVG, tag); se
 const set = (it, facts) => { for (const [k, v] of Object.entries(facts)) it.setAttribute(k, v); };
 const show = (it, on) => { it.style.display = on ? "" : "none"; };
 const line = points => points.map(([x, y]) => x.toFixed(1) + "," + y.toFixed(1)).join(" ");
+const ROUND = Array.from({ length: 48 }, (_, i) => [40 * Math.cos(i * Math.PI / 24), 40 * Math.sin(i * Math.PI / 24)]);
 const soft = u => u * u * (3 - 2 * u);
 
 // Where the hand is at this time of its way, and whether it touches the glass.
@@ -99,13 +101,15 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
     if (ui) return ui; const style = make("style"); style.textContent = LOOK;
     const root = make("div"), svg = draw("svg", { "aria-hidden": "true" }), command = make("b"), yes = make("i"); root.className = "lesson"; command.setAttribute("role", "status"); yes.className = "yes";
     const shape = [draw("polyline", { stroke: "#06131f", "stroke-width": 11, "stroke-opacity": .5 }), draw("polyline", { stroke: "#fff3a6", "stroke-width": 5 })], burst = draw("circle", { stroke: "#fff3a6" });
-    const sign = [draw("circle", { stroke: "#06131f", "stroke-opacity": .4 }), draw("circle", { stroke: "#fff", fill: "#fff", "fill-opacity": .16 })], hand = make("div"), pose = createHand(hand);
+    const sign = [draw("polygon", { stroke: "#06131f", "stroke-opacity": .4 }), draw("polygon", { stroke: "#fff", fill: "#fff", "fill-opacity": .16 })], hand = make("div"), pose = createHand(hand);
     svg.append(...shape, burst, ...sign); root.append(svg, hand, command, yes); document.head.append(style); document.body.append(root);
     return ui = { root, command, yes, shape, burst, sign, hand, pose };
   }
   const row = (what, why, more) => { if (rows.length < 60) rows.push({ game: name, what, ...(why && { why: String(why).slice(0, 60) }), ...more, uses, ms: Math.round(clock() - began) }); };
   function name_it() { if (button) { button.textContent = on ? "Skip" : "?"; button.setAttribute("aria-label", on ? "Skip to the match" : "Show me the move"); } }
   function help(now, live = false) { drop(); hand = { from: now, turns: 0, live }; helped = true; row("hand"); }
+  // A hand that could be seen fades. One that had not come yet has nothing to fade.
+  function leaves() { if (run && run.ms >= run.sign) gone = { at: clock() }; }
   // The copy goes, and the match itself is back.
   function stop() { const had = run; run = null; if (had?.demo) demo.end(); }
   function drop() { hand = null; stop(); }
@@ -127,12 +131,12 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
     // Has this phone still to learn the game?
     get wanted() { return !learnt(); },
     // Before the page takes a new finger, for the copy must not get it. No: there is no picture yet, so take none.
-    hold() { if (on && waits) return false; gone = run && { at: clock() }; stop(); return true; },
+    hold() { if (on && waits) return false; leaves(); stop(); return true; },
     // Once in every picture, before the page steps its match. Yes: the hand is showing the move in a copy, so
     // let the match itself wait.
     shows(s) {
       const now = clock(), ms = Math.min(100, now - (shown ?? now)); shown = now;
-      if (waits) { waits = false; began = acted = told = now; if (hand) hand.from = now; }
+      if (waits) { waits = false; began = acted = told = now; if (hand) hand.from = now + SETTLE; } // Where things are in the picture is known only once it was drawn.
       if (!hand || now < hand.from || leaving || later || pressed && !hand.live) { stop(); return false; }
       if (run) run.ms += ms;
       else {
@@ -147,9 +151,10 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
     // What a finger did, in the game's own coordinates of the glass.
     touch(letter, x, y) {
       const now = clock(); if (words?.until === Infinity) words = null;
-      if (letter === "d") { pressed = true; if (run) gone = { at: now }; drop(); asked = false; how = { up: 0, far: 0, still: 0, x, y }; acted = now; if (on && !leaving) row("touch"); }
+      if (letter === "d") { pressed = true; leaves(); drop(); asked = false; how = { up: 0, far: 0, still: 0, x, y }; acted = now; if (on && !leaving) row("touch"); }
+      if (letter === "u" || letter === "c") pressed = false; // Also when the try was judged under the finger.
       if (!how) return; const far = Math.hypot(x - how.x, y - how.y); how.far += far; how.x = x; how.y = y; if (far > 1) { acted = now; how.still = 0; } if (hand?.live && (hand.moved = (hand.moved ?? 0) + far) > 16) drop();
-      if (letter === "u" || letter === "c") { how.up = 1; acted = now; pressed = false; }
+      if (letter === "u" || letter === "c") { how.up = 1; acted = now; }
     },
     // After every step of the first match.
     saw(s) {
@@ -188,8 +193,9 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
       const t = run ? run.ms - run.sign : -1, me = run && run.sign && t < TOUCH + 250 ? you(s) : null;
       for (const it of g.sign) show(it, !!me);
       if (me) {
-        const [x, y] = place(me.x, me.y, me.z), u = Math.min(1, run.ms / run.sign), r = calm ? 40 : 40 + 46 * (1 - soft(Math.min(1, u * 1.6))) + 3 * Math.sin(run.ms / 90), fade = Math.min(1, run.ms / 160) * Math.max(0, Math.min(1, (TOUCH + 250 - t) / 250));
-        g.sign.forEach((it, i) => set(it, { cx: x, cy: y, r, "stroke-width": i ? 4 : 9, opacity: fade }));
+        const [x, y] = place(me.x, me.y, me.z), u = Math.min(1, run.ms / run.sign), r = calm ? 1 : 1 + (me.shape ? .4 : 1.15) * (1 - soft(Math.min(1, u * 1.6))) + (me.shape ? .02 : .07) * Math.sin(run.ms / 90), fade = Math.min(1, run.ms / 160) * Math.max(0, Math.min(1, (TOUCH + 250 - t) / 250));
+        const points = line(me.shape ? me.shape.map(p => place(p.x, p.y, p.z)).map(p => [x + (p[0] - x) * r, y + (p[1] - y) * r]) : ROUND.map(([a, b]) => [x + a * r, y + b * r]));
+        g.sign.forEach((it, i) => set(it, { points, "stroke-width": i ? 4 : 9, opacity: fade }));
       }
       const left = !run && gone ? 1 - (now - gone.at) / FADE : 0; if (left <= 0) gone = null;
       show(g.hand, t >= 0 || left > 0);
@@ -208,8 +214,8 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
       const age = answer ? (now - answer.at) / YES : 1; if (age >= 1) answer = null; show(g.yes, !!answer?.big); for (const it of g.shape) show(it, !!answer?.v.shape); show(g.burst, !!answer);
       if (answer) {
         const { v } = answer, [x, y] = place(v.x, v.y, v.z), fade = Math.min(1, (1 - age) * 3), grow = calm ? 1 : 1 + .7 * Math.exp(-age * 16);
-        if (answer.big) { g.yes.textContent = v.yes; g.yes.style.opacity = fade; const w = innerWidth, wide = g.yes.offsetWidth / 2 + 8;
-        g.yes.style.transform = `translate(${Math.max(wide, Math.min(w - wide, x)).toFixed(1)}px,${Math.max(80, Math.min(innerHeight - 90, y - 70)).toFixed(1)}px) translate(-50%,-50%) scale(${Math.min(grow, Math.max(1, (w - 12) / g.yes.offsetWidth)).toFixed(3)})`; }
+        if (answer.big) { g.yes.textContent = v.yes; g.yes.style.opacity = fade; const w = innerWidth, size = Math.min(grow, Math.max(1, (w - 12) / g.yes.offsetWidth)), wide = Math.min(w / 2, g.yes.offsetWidth * size / 2 + 6);
+        g.yes.style.transform = `translate(${Math.max(wide, Math.min(w - wide, x)).toFixed(1)}px,${Math.max(80, Math.min(innerHeight - 90, y - 70)).toFixed(1)}px) translate(-50%,-50%) scale(${size.toFixed(3)})`; }
         set(g.burst, { cx: x, cy: y, r: calm ? 60 : 20 + (answer.big ? 210 : 90) * Math.sqrt(age), "stroke-width": Math.max(.1, (answer.big ? 12 : 6) * (1 - age)), "stroke-opacity": fade });
         const { shape } = v; if (shape) { const points = line(shape.map(p => place(p.x, p.y, p.z))); for (const it of g.shape) set(it, { points, opacity: fade }); }
       }

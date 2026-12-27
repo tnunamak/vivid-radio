@@ -22,13 +22,16 @@ export function path(s, at) {
   return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: 300 }, { x: x + way, y, down: true, ms: 450 }, { x: x + way, y, down: true, ms: 700 }, { x: x + way, y, down: false, ms: 0 }];
 }
 
-export const you = s => ({ x: s.rings[0].x, y: s.rings[0].h });
+export const you = s => ({ x: s.rings[0].x, y: s.rings[0].h, get shape() { return hoop(s.rings[0]); } });
 
 const hoop = r => Array.from({ length: 33 }, (_, i) => { const q = i / 32 * TAU; return { x: r.x + r.r * Math.cos(r.a) * Math.cos(q), y: r.h - r.r * Math.sin(r.a) * Math.cos(q), z: r.r * Math.sin(q) }; });
 
-export function judge(s) {
+// Two seconds after the finger lifted, a ring that was steered at red is nearly there. One that was not never
+// comes, and says so at once, before the hand is back.
+const LONG = 240, OFF = .8;
+export function judge(s, how) {
   const [a, b] = s.rings, e = s.events.find(e => !e.who && (e.kind === "through" || e.kind === "beside"));
   if (e?.kind === "through") return { yes: "Through red!", get x() { return b.x; }, get y() { return b.h; }, get shape() { return hoop(b); }, again: 1700 };
-  if (e || Math.abs(a.x - b.x) > 2.6 || s.tick > 1500) return { no: "Aim for red!", x: b.x, y: b.h, again: 1100 };
+  if (e || Math.abs(a.x - b.x) > (how.up > LONG ? OFF : 2.6) || s.tick > 1500) return { no: "Aim for red!", x: b.x, y: b.h, again: 1100 };
   return null;
 }

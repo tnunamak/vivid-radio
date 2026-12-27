@@ -5,10 +5,10 @@ import { POINT, start } from "./rules.mjs";
 import { END, SEA } from "./fall.mjs";
 
 // The same sea with nobody on the other shore. The star falls faster, for the trail is the lesson, and
-// it is a fall whose trail has room for a wide pull.
+// it is a fall whose trail has room for a wide pull and is held well above the water.
 const WIDE = 70;
 export function practice(seed, uses = 0) {
-  for (let i = 0; ; i += 2) { const s = start(seed + uses + i, { pair: true }); if (i > 30 || pull(s).dx < -WIDE) { s.score[0] = uses; hurry(s); return s; } }
+  for (let i = 0; ; i += 2) { const s = start(seed + uses + i, { pair: true }); if (i > 60 || pull(s).dx < -WIDE && pull(s).y < SEA - 40) { s.score[0] = uses; hurry(s); return s; } }
 }
 const pull = s => invitation({ ...s, pair: false, level: 1 });
 
@@ -21,7 +21,8 @@ export function hurry(s) {
 }
 
 export const say = s => s.phase === "ready" || s.phase === "hold" ? "Pull the star left!" : "";
-export const you = s => s.phase === "ready" ? { x: s.path.x[END], y: SEA - 4 } : null;
+// On the trail and not on the light where the star lies, for that is violet until it is pulled across.
+export const you = s => s.phase === "ready" ? pull(s) : null;
 
 export function path(s) {
   if (s.phase !== "ready" || s.moves.length) return null;

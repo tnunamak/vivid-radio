@@ -75,13 +75,21 @@ test("doublecross: a slow, careful loop catches, and a small curl far from every
   assert.ok(seas.every(seed => !curl(seed).length), "a small curl got a comment");
 });
 
+test("byabreath: a ring steered the wrong way hears so within three seconds, and a short or timid steer still counts", async () => {
+  const f = await first("by-a-breath");
+  const steer = (seed, far, hold = 700) => { const g = f.practice(seed), way = f.path(g.s, middle), next = follower(way.map((p, i) => ({ ...p, x: way[0].x + (p.x - way[0].x) * far, ms: i === 3 ? hold : p.ms }))); let how = { up: 0, far: 0, still: 0 }; for (let i = 0; i < 1600; i++) { const due = next(); if (due[0]?.[0] === "u") how.up = 1; else if (how.up) how.up++; g.step(due); const v = f.judge(g.s, how); if (v) return { v, up: how.up }; } return {}; };
+  for (const seed of [1, 7920, 15839, 23758]) { for (const [far, hold] of [[1], [.6], [1, 250], [1, 1500]]) assert.ok(steer(seed, far, hold).v?.yes, "a fair steer was called wrong"); for (const far of [-1, 0]) { const { v, up } = steer(seed, far); assert.ok(v?.no && up < 360, "nobody said that it was wrong"); } }
+});
+
 test("the hand plays its move in a copy: the match gets none of it, and a finger that comes before the picture is left alone", async () => {
-  let clock = 0; const seen = []; await openPage(new URL("./next/double-cross/page.mjs?copy", import.meta.url).href, { newcomer: true, performance: { now: () => clock }, localStorage: phone });
-  const lesson = createLesson({ name: "copy", canvas() {}, wake: "", say: () => "", path: () => [{ x: 0, y: 0, ms: 0, down: true }, { x: 50, y: 0, ms: 100, down: true }, { x: 50, y: 0, ms: 0, down: false }], judge: () => null, you: () => ({ x: 0, y: 0 }), demo: { begin: () => seen.push("begin"), step: rows => rows.forEach(q => seen.push(q[0])), end: () => seen.push("end") }, place: () => [0, 0], begin() {}, done() {}, clock: () => clock });
-  lesson.first(); assert.equal(lesson.hold(), false, "a finger counted before there was a picture");
+  let clock = 0, verdict = null; const seen = []; await openPage(new URL("./next/double-cross/page.mjs?copy", import.meta.url).href, { newcomer: true, performance: { now: () => clock }, localStorage: phone });
+  const lesson = createLesson({ name: "copy", canvas() {}, wake: "", say: () => "", path: () => [{ x: 0, y: 0, ms: 0, down: true }, { x: 50, y: 0, ms: 100, down: true }, { x: 50, y: 0, ms: 0, down: false }], judge: () => verdict, you: () => ({ x: 0, y: 0 }), demo: { begin: () => seen.push("begin"), step: rows => rows.forEach(q => seen.push(q[0])), end: () => seen.push("end") }, place: () => [0, 0], begin() {}, done() {}, clock: () => clock });
+  lesson.first(); assert.equal(lesson.hold(), false, "a finger counted before there was a picture"); assert.equal(lesson.shows({}), false, "the hand was placed before anything was drawn"); clock += 150;
   for (let i = 0; i < 90; i++) { clock += 1000 / 60; assert.equal(lesson.shows({}), true, "the match did not wait"); }
   assert.deepEqual([seen[0], seen[1], seen.at(-1), seen.filter(k => k === "u").length], ["begin", "d", "u", 1]);
   assert.equal(lesson.hold(), true); assert.equal(seen.at(-1), "end"); lesson.touch("d", 0, 0); clock += 20; assert.equal(lesson.shows({}), false, "the copy went on under a finger");
+  // The try goes wrong while the finger is still down. The hand comes back when it lifts.
+  verdict = { no: "Not so!", x: 0, y: 0 }; lesson.saw({}); verdict = null; clock += 500; assert.equal(lesson.shows({}), false); lesson.touch("u", 9, 0); assert.equal(lesson.shows({}), true, "the hand did not come back after a wrong try");
 });
 
 test("a match says one new idea at most, and never one that was done unasked", async () => {

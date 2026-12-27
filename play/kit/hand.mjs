@@ -14,7 +14,7 @@
 //   up      0 to 1, how far the finger has let go.
 export const WIDE = 92;
 const RAYS = Array.from({ length: 8 }, (_, i) => `<path d="M0 -17V-29" transform="rotate(${22 + 45 * i})"/>`).join("");
-const HAND = `<svg viewBox="0 0 92 102" style="display:block;overflow:visible">
+const HAND = `<svg viewBox="0 0 92 102" style="display:block;width:100%;height:auto;overflow:visible">
 <circle class="hand-hold" cx="31" cy="28" r="13" fill="#ffd45a66" stroke="#ffd45a" stroke-width="4"/>
 <g class="hand-trail" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline class="hand-under" stroke="#04182c" stroke-width="12"/><polyline class="hand-over" stroke="#ffd45a" stroke-width="7"/></g>
 <g class="hand-spark" stroke="#fff6cf" stroke-width="5" stroke-linecap="round" opacity="0">${RAYS}</g>
