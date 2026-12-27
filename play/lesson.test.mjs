@@ -118,6 +118,12 @@ test("unfell: somebody who came for a game for two gets it, without a first matc
   assert.deepEqual([page.playing.s.pair, page.playing.lesson.length], [true, 0]);
 });
 
+// The second half of the first match: Red has nearly closed a loop, and whoever goes the hand's way breaks its line.
+test("doublecross: whoever does what the hand shows cuts the line and is told, slowly too, and whoever does nothing is not", async () => {
+  const [r, f] = [await rules("double-cross"), await first("double-cross")], open = seed => { const s = f.practice(seed, {}, 1), ring = r.SNAP; assert.ok(s.needles[1].wake.at(-1).d > ring.long + ring.fresh); return { ...f, s, step(due) { r.step(s, [f.follow(s, due.map(([k, x, y]) => ({ down: k === "d" || k === "m", x, y })))]); f.wait(s); } }; };
+  for (let seed = 1; seed < 190000; seed += 7919) { const it = follow(open(seed), { once: true }); assert.ok(it.v?.yes?.startsWith("Cut!") && !it.heard.some(v => v.no), seed + " " + JSON.stringify(it.heard)); assert.ok(follow(open(seed), { tremble: 300 }).v?.yes); assert.equal(follow(open(seed), { still: true }).v, null); }
+});
+
 test("doublecross: a slow, careful loop catches, and a small curl far from every fish is not corrected", async () => {
   const [r, f] = [await rules("double-cross"), await first("double-cross")], seas = Array.from({ length: 20 }, (_, i) => 1 + i * 7919);
   const draw = (s, way, speed = 1) => { const next = follower(way.map(p => ({ ...p, ms: p.ms / speed }))), said = []; let how = press();
@@ -411,7 +417,7 @@ test("an arrow says which way it was, also where there is no opening to go throu
 });
 
 // How the rival scores, with the pages' own copies.
-const start = { doublecross: { }, takeme: { level: 1 }, unfell: { level: 1 }, byabreath: undefined, hitch: undefined };
+const start = { doublecross: { snap: true, level: 1 }, takeme: { level: 1 }, unfell: { level: 1 }, byabreath: undefined, hitch: undefined };
 async function threatOf(id) {
   const { threat, idle } = await first(GAMES[id].folder), { start: begin } = await rules(GAMES[id].folder), { race } = await import("./next/by-a-breath/race.mjs");
   if (id === "hitch") return { ...threat, open: seed => begin(seed), copy: ({ seed }) => idle(seed), step: it => it.next() };

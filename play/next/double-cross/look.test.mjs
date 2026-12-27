@@ -4,13 +4,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { W, H, random } from "../../kit/run.mjs";
-import { N, start, step } from "./rules.mjs";
-import { claims, offer, steady } from "./wake.mjs";
+import { LEVELS, SNAP as N, start, step } from "./rules.mjs";
+import { breaks, claims, steady } from "./wake.mjs";
+import { FREE, ahead, arrived, freed, marks, thick } from "./sight.mjs";
 import { SLOW, createPace } from "./pace.mjs";
-import { WAY, createScene, lampX } from "./scene.mjs";
+import { BARS, WAY, barX, createScene } from "./scene.mjs";
 import { draw } from "./water.mjs";
 
-const nothing = () => {};
+const nothing = () => {}, begin = (seed, more) => start(seed, { snap: true, level: 1 + seed % LEVELS, ...more });
 // The plain picture bakes its glow on a second canvas.
 globalThis.document = { createElement: () => pencil() };
 function card() {
@@ -60,20 +61,19 @@ function thumb(seed) {
 }
 
 test("the drawn wake stays where the rules have it, and the picture leaves the match alone", () => {
-  let farthest = 0, pictures = 0, nets = 0;
-  for (let seed = 1; seed <= 50; seed++) {
+  let farthest = 0, pictures = 0, nets = 0, cuts = 0;
+  for (let seed = 1; seed <= 25; seed++) {
     const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil());
     prepare(scene);
-    const s = start(seed), hand = thumb(seed);
+    const s = begin(seed), hand = thumb(seed), watch = marks();
     let effects = [];
     while (!s.over) {
       step(s, [hand(s.tick)]);
-      for (const e of s.events) { effects.push({ ...e, at: s.t }); if (e.kind === "loop") nets++; }
+      for (const e of s.events) { effects.push({ ...e, at: s.t, ...(e.kind === "snap" && { free: [1, 2], from: 0, turn: 1 }) }); if (e.kind === "loop") nets++; if (e.kind === "snap") cuts++; }
       if (s.tick % 100 && !s.over) continue;
       effects = effects.filter(e => s.t - e.at < 1.45);
-      const seen = freeze(structuredClone(s)), look = { clock: s.t, tails: [s.t, s.t], started: true, calm: false, near: -1,
-        spines: seen.needles.map(n => Array(7).fill(n.angle)), effects: freeze(structuredClone(effects)),
-        hints: seen.pearl ? [offer(seen, 0, N), offer(seen, 1, N)] : [] };
+      const seen = freeze(structuredClone(s)), look = { clock: s.t, tails: [s.t, s.t], started: true, calm: false, next: 1, marks: watch(s), whose: new Map(),
+        spines: seen.needles.map(n => Array(7).fill(n.angle)), effects: freeze(structuredClone(effects)) };
       made.sent.length = 0;
       scene.draw(seen, look, 1 / 60);
       pictures++;
@@ -84,7 +84,7 @@ test("the drawn wake stays where the rules have it, and the picture leaves the m
         if (!whole) drawn[data[i + 8]].push({ x: data[i], y: data[i + 1] });
       }
       for (const [i, wake] of drawn.entries()) {
-        const real = seen.needles[i].wake;
+        const real = seen.needles[i].wake; if (effects.some(e => e.kind === "snap" && e.side === i && s.t - e.at < 1.31)) continue; // Its loose end springs back first.
         if (real.length < 2 || real.at(-1).d - real[0].d < .02) continue;
         for (const p of wake) farthest = Math.max(farthest, away(p, real));
         for (const p of real) farthest = Math.max(farthest, away(p, wake));
@@ -94,22 +94,15 @@ test("the drawn wake stays where the rules have it, and the picture leaves the m
       for (const i of [0, 1]) assert.ok(Math.hypot(made.bent[(1 - i) * 28] - seen.needles[i].x, made.bent[(1 - i) * 28 + 1] - seen.needles[i].y) < .001);
     }
   }
-  assert.ok(pictures > 1000 && nets > 200, `${pictures} pictures, ${nets} nets`);
+  assert.ok(pictures > 600 && nets > 200 && cuts > 5, `${pictures} pictures, ${nets} nets, ${cuts} cuts`);
   assert.ok(farthest < 2, `a wake is drawn ${farthest.toFixed(2)} from where it is`);
-});
-
-test("every point to win has its lamp, inside the picture and on its own side", () => {
-  for (let i = 0; i < N.goal; i++) {
-    assert.ok(lampX(0, i) > 8 && lampX(0, i) < W / 2 - 10);
-    assert.ok(lampX(1, i) < W - 8 && lampX(1, i) > W / 2 + 10);
-  }
 });
 
 test("the finger's hint lies clear of every little fish and of the first loop", () => {
   for (let seed = 1; seed <= 200; seed++) {
-    const scene = createScene({ getContext: () => card().gl, width: W, height: H }, pencil()), s = start(seed);
+    const scene = createScene({ getContext: () => card().gl, width: W, height: H }, pencil()), s = begin(seed);
     prepare(scene);
-    scene.draw(s, { clock: 0, tails: [0, 0], started: false, calm: false, near: -1, spines: s.needles.map(n => Array(7).fill(n.angle)), effects: [], hints: [] }, 0);
+    scene.draw(s, { ...plainLook(s), started: false }, 0);
     const { x, y } = scene.spot, [ox, oy] = N.opening;
     for (const f of s.fish) assert.ok(Math.hypot(Math.max(x - f.x, 0, f.x - x - WAY), f.y - y) > 20, `seed ${seed}`);
     assert.ok(y - oy > N.radius + 12 && y < N.bottom && x > N.left && x + WAY < N.right, `seed ${seed}`);
@@ -129,37 +122,66 @@ test("only a phone that is busy drawing gets fewer dots, not one that shows thir
   assert.ok(SLOW > 1 / 60);
 });
 
-// Who would get a fish now gives it a colour, so that a theft is seen before and as it happens.
+// Who would get a fish now gives it a colour, so that it is seen what a cut is worth.
 test("a fish has the colour of whoever is about to catch it, and is caught in that colour", () => {
   let caught = 0, told = 0, shown = 0, kept = 0;
   for (let seed = 1; seed <= 12; seed++) {
-    const s = start(seed), hand = thumb(seed), got = new Map(), rows = []; let before = claims(s), hints = [];
+    const s = begin(seed), hand = thumb(seed), got = new Map(), rows = []; let before = claims(s);
     assert.deepEqual([...before.values()], [0, 0, 0, 0], "the opening loop is three quarters round its fish");
     while (!s.over) {
       step(s, [hand(s.tick)]);
       for (const e of s.events) if (e.kind === "loop") for (const f of e.catch) { got.set(f.id, [s.tick, e.side]); if (e.side) { caught++; told += before.get(f.id) === 1; } }
       if (s.tick % 3) continue;
-      hints = s.pearl ? [offer(s, 0, N), offer(s, 1, N)] : []; before = claims(s, hints);
+      before = claims(s);
       for (const [id, side] of before) if (side) rows.push([id, s.tick]);
     }
-    for (const [id, tick] of rows) { shown++; const g = got.get(id); kept += !!g && g[1] === 1 && g[0] - tick < 240; }
+    for (const [id, tick] of rows) { shown++; const g = got.get(id); kept += !!g && g[1] === 1 && g[0] - tick < 360; }
   }
   assert.ok(caught > 90 && told > caught * .93, `${told} of ${caught} were red before Red had them`);
-  assert.ok(kept > shown * .6, `${kept} of ${shown} red fish were Red's within two seconds`);
+  assert.ok(kept > shown * .55, `${kept} of ${shown} red fish were Red's within three seconds`);
 });
 
-test("a stolen fish turns from Red's colour to yours and swims to your number, and Red's stays as it is", () => {
-  const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = start(3); prepare(scene);
-  const [f] = s.fish, polygon = [[-30, -30], [30, -30], [30, 30], [-30, 30]].map(([x, y], d) => ({ x: f.x + x, y: f.y + y, d }));
-  const look = { tails: [0, 0], started: true, calm: false, near: -1, spines: s.needles.map(n => Array(7).fill(n.angle)), effects: [], hints: [] };
-  const shoal = () => { const [data, n] = made.sent.find(([d]) => d.length === 768); return Array.from({ length: n / 8 }, (_, i) => data.slice(i * 8, i * 8 + 8)); };
-  for (let i = 0; i < 30; i++) { made.sent.length = 0; scene.draw(s, { ...look, clock: i / 60, whose: new Map([[f.id, 1]]) }, 1 / 60); }
-  assert.ok(shoal()[0][6] > .9, "red while Red has it"); assert.equal(shoal().at(-1)[6], 0);
-  s.fish.shift(); s.score = [1, 0]; const others = s.fish.length;
-  const at = age => { made.sent.length = 0; scene.draw(s, { ...look, clock: 1 + age, whose: new Map(), effects: [{ kind: "loop", side: 0, catch: [f], polygon, paths: [polygon, []], pearl: { x: f.x, y: f.y }, x: f.x, y: f.y, at: 1 }] }, 1 / 60); const all = shoal(); return all.length > others ? all[others] : null; };
-  assert.ok(at(0)[6] > .9); assert.ok(at(.2)[6] < -.9);
-  const far = age => { const q = at(age); return Math.hypot(q[0] - lampX(0, 0), q[1] - 59); };
-  assert.ok(far(.6) > far(.75) && far(.75) > far(.9) && far(.98) < 12, "it swims to its lamp"); assert.equal(at(1.1), null);
+const shoalOf = sent => { const [data, n] = sent.find(([d]) => d.length === 768); return Array.from({ length: n / 8 }, (_, i) => data.slice(i * 8, i * 8 + 8)); };
+const plainLook = s => ({ clock: 0, tails: [0, 0], started: true, calm: false, next: 1, marks: [], whose: new Map(), spines: s.needles.map(n => Array(7).fill(n.angle)), effects: [] });
+test("a caught fish swims to the bar of whoever caught it, and the bar grows when it is there", () => {
+  const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(3); prepare(scene);
+  for (const side of [0, 1]) {
+    const f = s.fish.shift(), polygon = [[-30, -30], [30, -30], [30, 30], [-30, 30]].map(([x, y], d) => ({ x: f.x + x, y: f.y + y, d })); s.score = side ? [1, 1] : [1, 0]; const others = s.fish.length;
+    const effects = [{ kind: "loop", side, catch: [f], polygon, paths: [polygon], x: f.x, y: f.y, at: 1 }], bar = age => arrived(s, side, effects, 1 + age, () => 1);
+    const at = age => { made.sent.length = 0; scene.draw(s, { ...plainLook(s), clock: 1 + age, effects }, 1 / 60); const all = shoalOf(made.sent); return all.length > others ? all[others] : null; };
+    const far = age => { const q = at(age); return Math.hypot(q[0] - barX(side, 1 / N.goal), q[1] - BARS.y); };
+    assert.ok(far(.6) > far(.75) && far(.75) > far(.9) && far(.98) < 12, "it swims to its bar"); assert.equal(Math.sign(at(.9)[6]), side ? 1 : -1); assert.equal(at(1.1), null);
+    assert.equal(bar(.9), 0); assert.equal(bar(1.01), 1 / N.goal);
+  }
+  assert.ok(barX(0, 0) > 8 && barX(0, 1) < W / 2 - 14 && barX(1, 0) < W - 8 && barX(1, 1) > W / 2 + 14, "both bars leave room for the 21");
+});
+
+test("a line is drawn thick exactly where it can break, in both pictures", () => {
+  for (const long of [40, 200, 290, 310, 400, N.length]) { const w = Array.from({ length: 200 }, (_, i) => ({ x: i, y: 0, d: 500 + long * i / 199 })); let some = 0;
+    for (const { d } of w) { const it = thick(500, 500 + long, d); some += it > 0; if (it > 0) assert.ok(breaks(w, d, N), "it looks weak at " + d); if (breaks(w, d - 13, N) && breaks(w, d + 13, N)) assert.equal(it, 1, "it does not look weak at " + d); }
+    assert.equal(some > 0, long > N.long + N.fresh, "a line of " + long); }
+  const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(2), widths = []; prepare(scene);
+  s.needles[1].wake = Array.from({ length: 181 }, (_, i) => ({ x: 20 + 2 * i, y: 400, d: 2 * i })); Object.assign(s.needles[1], { x: 380, y: 400 });
+  scene.draw(s, plainLook(s), 1 / 60); const [data, n] = made.sent[0]; for (let i = 0; i < n; i += 12) if (data[i + 8] === 1) widths.push([data[i + 7], data[i + 11]]);
+  assert.ok(widths.some(([, w]) => w === 1)); for (const [d, w] of widths) assert.ok(!(w > 0) || breaks(s.needles[1].wake, d, N));
+  const lines = [], g = pencil().getContext(); let path = []; Object.assign(g, { beginPath() { path = []; }, moveTo(x, y) { path.push([x, y]); }, lineTo(x, y) { path.push([x, y]); }, stroke() { if (path.length > 9 && path.every(p => p[1] === 400)) lines.push([g.lineWidth, path[0][0], path.at(-1)[0]]); } });
+  draw(g, s, plainLook(s)); const whole = lines.filter(q => q[2] - q[1] > 350), weak = lines.filter(q => q[2] - q[1] < 350);
+  assert.ok(whole.length && weak.length && Math.max(...weak.map(q => q[0])) > 1.3 * Math.max(...whole.filter(q => q[0] < 8).map(q => q[0])), "the plain picture shows no thick part"); for (const [, a, b] of weak) assert.ok(a - 20 >= N.long && 380 - b >= N.fresh);
+});
+
+test("the stroke of a cut stands where I am about to cross a line that can break, and never while I swim along it", () => {
+  const s = begin(1, { cpu: false }), [me, red] = s.needles, at = (x, y, angle, speed = 150) => { Object.assign(me, { x, y, angle, speed }); return ahead(s); }; red.wake = Array.from({ length: 181 }, (_, i) => ({ x: 20 + 2 * i, y: 400, d: 2 * i }));
+  const hit = at(270, 350, Math.PI / 2); assert.ok(hit && Math.abs(hit.x - 270) < .01 && Math.abs(hit.y - 400) < .01);
+  assert.equal(at(230, 390, .2), null, "along it"); assert.equal(at(300, 390, Math.PI - .2), null); assert.equal(at(270, 350, -Math.PI / 2), null, "away from it"); assert.equal(at(270, 300, Math.PI / 2), null, "far away"); assert.equal(at(150, 350, Math.PI / 2), null, "its old piece holds"); assert.equal(at(340, 350, Math.PI / 2), null, "its fresh piece holds"); assert.equal(at(270, 350, Math.PI / 2, 0), null, "nobody swims");
+  // Red's stands for as long as it looks and goes, and is full when it goes.
+  const watch = marks(), q = begin(1, { level: 5 }); q.cpu.plan = "look"; q.cpu.eye = { x: 101, y: 511, since: 0 }; q.tick = 21; let it; for (let i = 0; i < 12; i++) [it] = watch(q).filter(m => m.side); assert.ok(it.show === 1 && it.sure === .5 && it.x === 101); q.cpu.plan = "cut"; [it] = watch(q).filter(m => m.side); assert.equal(it.sure, 1); q.cpu.eye = null; for (let i = 0; i < 12; i++) it = watch(q).filter(m => m.side); assert.equal(it.length, 0);
+});
+
+test("the fish of a broken loop leap up and are nobody's before anybody has them again", () => {
+  const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(3), [a, b] = s.fish; prepare(scene);
+  const dead = [0, 1, 2, 3].map(i => ({ x: 100 + 9 * i, y: 300, d: 9 * i })), effects = [{ kind: "snap", side: 1, by: 0, x: 127, y: 300, dead, free: [a.id], from: 0, turn: 1, at: 1 }], at = age => { made.sent.length = 0; scene.draw(s, { ...plainLook(s), clock: 1 + age, effects }, 1 / 60); return shoalOf(made.sent); };
+  let top = 0; for (let age = 0; age < FREE; age += 1 / 60) { const [one, two] = at(age); top = Math.max(top, one[3]); assert.equal(two[3], 1); assert.ok(Math.abs(one[6]) < .01, "it has a colour"); } assert.ok(top > 1.5); assert.equal(at(FREE)[0][3], 1); assert.equal(b.id, 1);
+  assert.equal(freed(effects, 1.4).size, 1); assert.equal(freed(effects, 1 + FREE).size, 0);
 });
 
 test("the colour of a fish stays for a quarter of a second at least, comes at once, and is the true one after that", () => {
@@ -167,6 +189,6 @@ test("the colour of a fish stays for a quarter of a second at least, comes at on
   assert.equal(at(0, 0), 0); assert.equal(at(3), 0, "it flickered"); assert.equal(at(27, 1), 0); assert.equal(at(30, 1), 1); assert.equal(at(57), 1); assert.equal(at(60), undefined); assert.equal(at(61, 1), 1);
   // In whole matches, too, nothing that is shown is shorter.
   let seen = 0, short = 0;
-  for (let seed = 3; seed < 9; seed++) { const s = start(seed), hand = thumb(seed), show = steady(), since = new Map(); for (let i = 0; i < 3000 && !s.over; i++) { step(s, [hand(s.tick)]); if (s.tick % 3) continue; const now = show(claims(s), s.tick); for (const [id, q] of since) if (now.get(id) !== q.side) { seen++; if (s.tick - q.at < 30) short++; since.delete(id); } for (const [id, side] of now) if (!since.has(id)) since.set(id, { side, at: s.tick }); } }
+  for (let seed = 3; seed < 9; seed++) { const s = begin(seed), hand = thumb(seed), show = steady(), since = new Map(); for (let i = 0; i < 3000 && !s.over; i++) { step(s, [hand(s.tick)]); if (s.tick % 3) continue; const now = show(claims(s), s.tick); for (const [id, q] of since) if (now.get(id) !== q.side) { seen++; if (s.tick - q.at < 30) short++; since.delete(id); } for (const [id, side] of now) if (!since.has(id)) since.set(id, { side, at: s.tick }); } }
   assert.ok(seen > 20, seen + " colours"); assert.equal(short, 0);
 });

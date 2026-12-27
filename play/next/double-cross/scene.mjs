@@ -1,25 +1,28 @@
 // The whole picture of a match, drawn by the graphics card. It only ever
 // looks at the match. What it remembers for itself (which way a little
-// fish faces, how silver it is) never goes back into the rules.
+// fish faces, its colour) never goes back into the rules.
 import { W, H, TAU, clamp, mix } from "../../kit/run.mjs";
-import { N } from "./rules.mjs";
+import { SNAP as N } from "./rules.mjs";
+import { arrived, freed, thick } from "./sight.mjs";
 import { programs, rows } from "./gl.mjs";
 import { createPace } from "./pace.mjs";
 import { strand, trace, MOST } from "./ribbon.mjs";
 import * as lagoon from "./lagoon.mjs";
 import { wake, shine, spill } from "./wash.mjs";
 import { BILL, JOINT, MANY, fry, grid, swimmer } from "./creature.mjs";
-import { ARROW, KNOT, LAMP, RING, SPARK, TOUCH, letter, mark, sheet } from "./mark.mjs";
+import { ARROW, BAR, CUT, RING, SPARK, TOUCH, letter, mark, sheet } from "./mark.mjs";
 
 const MAP = [200, 380], LAND = [800, 1520], WAVES = 256;
-const EDGE = 12, STRANDS = 10, FANS = 6000, FISH = 96, MARKS = 256, LETTERS = 24;
+const EDGE = 12, STRANDS = 10, FANS = 6000, FISH = 96, MARKS = 256, LETTERS = 40;
 const FINEST = [2, 1.5, 1];
-const SNAP = .2, SHUT = .5, HOME = .5; // Seconds: the net changes hands, closes, the catch flies to the shore.
+const SHUT = .5, HOME = .5, LAND_ = j => SHUT + .022 * j + HOME; // Seconds: the ring closes, the catch swims to its bar.
 const square = new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]);
 const soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const spin = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-export const lampX = (side, i) => side ? W - 17 - i * 7.7 : 17 + i * 7.7;
+// The two bars of the score. Both grow from the outside to the 21 between them.
+export const BARS = { y: 59, from: 17, half: 78 };
+export const barX = (side, part) => { const x = BARS.from + 2 * BARS.half * part; return side ? W - x : x; };
 export const WAY = 92; // How long the finger's hint is.
 // Where the water beside a catch is free for its number and a word under it: nobody swims there, and nobody was caught there.
 export function free({ catch: caught, x, y }, needles) {
@@ -31,7 +34,6 @@ export function free({ catch: caught, x, y }, needles) {
   }
   return best;
 }
-const lampY = i => 59 + 2.5 * Math.sin(i * .16);
 
 export function createScene(canvas, paper) {
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
@@ -44,10 +46,10 @@ export function createScene(canvas, paper) {
   const edge = new Float32Array(STRANDS * (MOST * 2 + 2) * EDGE), fan = new Float32Array(FANS * 4);
   const fish = new Float32Array(FISH * 8), sign = new Float32Array(MARKS * 8), word = new Float32Array(LETTERS * 12);
   const spine = new Float32Array(MANY * 28), kind = new Float32Array(MANY * 4);
-  const line = strand(), pools = Array.from({ length: 12 }, () => new Float32Array(8));
-  const face = new Float32Array(FISH), silver = new Float32Array(FISH), hue = new Float32Array(FISH), known = new Uint8Array(FISH);
+  const line = strand(), pools = Array.from({ length: 12 }, () => new Float32Array(4));
+  const face = new Float32Array(FISH), hue = new Float32Array(FISH), known = new Uint8Array(FISH);
   let edges = 0, corners = 0, fishes = 0, signs_ = 0, letters = 0, swimmers = 0, areas = 0;
-  let land, waves, glow, map, page, cuts, digit, match = null, stolen = false, painted = false;
+  let land, waves, glow, map, page, cuts, digit, match = null, painted = false;
   let tier = 0, wanted = 1, ask = false, asking = null, since = 0;
   const pace = createPace(), spot = { x: 165, y: 622 };
 
@@ -97,7 +99,7 @@ export function createScene(canvas, paper) {
     painted = true;
   }
 
-  // A net that has closed is pulled together around its catch.
+  // A ring that has closed is pulled together around its catch.
   let pull = 0, midX = 0, midY = 0, turnC = 1, turnS = 0;
   function gather(e, age, calm) {
     midX = e.x; midY = e.y;
@@ -106,8 +108,7 @@ export function createScene(canvas, paper) {
       for (let i = 0; i < e.catch.length; i++) { midX += e.catch[i].x; midY += e.catch[i].y; }
       midX /= e.catch.length; midY /= e.catch.length;
     }
-    const wait = e.pearl ? SNAP : .1;
-    pull = e.catch.length ? clamp((age - wait) / (SHUT - wait), 0, 1) ** 2 * .97 : 0;
+    pull = e.catch.length ? clamp((age - .1) / (SHUT - .1), 0, 1) ** 2 * .97 : 0;
     const a = calm ? 0 : pull * pull * 1.5 * (e.side ? -1 : 1);
     turnC = Math.cos(a); turnS = Math.sin(a);
   }
@@ -116,7 +117,7 @@ export function createScene(canvas, paper) {
   const pulledY = (x, y) => pull ? midY + (1 - pull) * ((x - midX) * turnS + (y - midY) * turnC) : y;
 
   // One side of a ribbon, then the other. Doubled ends keep ribbons apart.
-  function corner(i, v, side, solid, held, whole, stay = 0) {
+  function corner(i, v, side, solid, lit, whole, stay, wide) {
     const at = edges++ * EDGE, x = line.x[i], y = line.y[i], d = line.d[i];
     edge[at] = pulledX(x, y); edge[at + 1] = pulledY(x, y);
     edge[at + 2] = line.nx[i] * turnC - line.ny[i] * turnS;
@@ -125,25 +126,26 @@ export function createScene(canvas, paper) {
     edge[at + 5] = whole ? 200 : Math.max(line.first, line.last) - d;
     edge[at + 6] = whole ? 900 : d - Math.min(line.first, line.last) + stay;
     edge[at + 7] = d;
-    edge[at + 8] = side; edge[at + 9] = solid; edge[at + 10] = held; edge[at + 11] = 0;
+    edge[at + 8] = side; edge[at + 9] = solid; edge[at + 10] = lit; edge[at + 11] = wide;
   }
-  function ribbon(points, side, solid, from, e, front, stay) {
+  // whole: a closed ring or a dead piece, which no longer ends in a tail. Only a line in play has a thick part.
+  function ribbon(points, side, solid, from, whole, stay = 0, wide = 0) {
     trace(points, line);
     if (line.n < 2 || edges + line.n * 2 + 2 > edge.length / EDGE) return;
+    const low = Math.min(line.first, line.last), high = Math.max(line.first, line.last);
     for (let i = 0; i < line.n; i++) {
-      const owner = e && Math.hypot(line.x[i] - e.x, line.y[i] - e.y) < front ? e.side : side;
-      const held = line.d[i] >= from ? 1 : 0;
-      if (!i) corner(i, -1, owner, solid, held, e, stay);
-      corner(i, -1, owner, solid, held, e, stay);
-      corner(i, 1, owner, solid, held, e, stay);
-      if (i === line.n - 1) corner(i, 1, owner, solid, held, e, stay);
+      const lit = line.d[i] >= from ? 1 : 0, w = whole ? wide : thick(low, high, line.d[i]);
+      if (!i) corner(i, -1, side, solid, lit, whole, stay, w);
+      corner(i, -1, side, solid, lit, whole, stay, w);
+      corner(i, 1, side, solid, lit, whole, stay, w);
+      if (i === line.n - 1) corner(i, 1, side, solid, lit, whole, stay, w);
     }
   }
-  function area(points, from, x, y, front, bright, before, after) {
+  function area(points, from, side, bright) {
     const n = points.length - from;
     if (n < 3 || areas === pools.length || corners + n > FANS) return;
     const a = pools[areas++];
-    a[0] = corners; a[1] = n; a[2] = x; a[3] = y; a[4] = front; a[5] = bright; a[6] = before; a[7] = after;
+    a[0] = corners; a[1] = n; a[2] = side; a[3] = bright;
     for (let i = from; i < points.length; i++) {
       const p = points[i], at = corners++ * 4;
       fan[at] = pulledX(p.x, p.y); fan[at + 1] = pulledY(p.x, p.y);
@@ -155,11 +157,11 @@ export function createScene(canvas, paper) {
     sign[at] = x; sign[at + 1] = y; sign[at + 2] = size; sign[at + 3] = angle;
     sign[at + 4] = what; sign[at + 5] = side; sign[at + 6] = solid; sign[at + 7] = own;
   }
-  function little(x, y, a, size, stroke, shine, light, solid) {
+  function little(x, y, a, size, stroke, light, solid) {
     if (fishes === FISH || size <= 0) return;
     const at = fishes++ * 8;
     fish[at] = x; fish[at + 1] = y; fish[at + 2] = a; fish[at + 3] = size;
-    fish[at + 4] = stroke; fish[at + 5] = shine; fish[at + 6] = light; fish[at + 7] = solid;
+    fish[at + 4] = stroke; fish[at + 5] = 0; fish[at + 6] = light; fish[at + 7] = solid;
   }
   function creature(x, y, bend, angle, side, solid, stroke, speed) {
     if (swimmers === MANY) return;
@@ -199,8 +201,13 @@ export function createScene(canvas, paper) {
     type(digit[one], x, y, size, side, solid);
   }
 
+  function level(text, n, y, size, solid = .95) {
+    const c = cuts.get(text), all = (c.wide + .3 + digit[n].wide) * size, x = 200 - all / 2;
+    type(c, x, y, size, 2, solid); type(digit[n], x + (c.wide + .3) * size, y, size, 2, solid);
+  }
+
   function shoaling(s, look, dt, t) {
-    const need = s.needles;
+    const need = s.needles, loose_ = freed(look.effects, look.clock);
     for (let i = 0; i < s.fish.length; i++) {
       const f = s.fish[i], id = f.id % FISH;
       let a = Math.atan2(f.vy, f.vx) + .34 * Math.sin(t * .9 + f.x * .012 + f.y * .017), scare = 0;
@@ -208,36 +215,26 @@ export function createScene(canvas, paper) {
         const n = need[j], dx = f.x - n.x, dy = f.y - n.y, near = 1 - Math.hypot(dx, dy) / 62;
         if (near > scare && n.speed > 25) { scare = near; a = Math.atan2(dy, dx); }
       }
-      if (!known[id]) { face[id] = a; silver[id] = hue[id] = 0; known[id] = 1; }
+      if (!known[id]) { face[id] = a; hue[id] = 0; known[id] = 1; }
       const turn = spin(a - face[id]) * (1 - Math.exp(-dt * (3 + 16 * scare)));
       face[id] = spin(face[id] + turn);
-      silver[id] = Math.max(silver[id] * Math.exp(-dt * 3.2), clamp(Math.abs(turn) / (dt + .001) * .34 - .12, 0, 1), scare * .8);
       // A dart to the side is for the eye only, and stays under three units.
-      const dart = scare * 2.6, wave = clamp(Math.sin(t * .9 + f.x * .012 + f.y * .017) * 6 - 5, 0, 1) * .7;
+      const dart = scare * 2.6;
       // Whoever would get it now gives it a colour, which comes and goes softly.
       const side = look.whose?.get(f.id), goal = side === undefined ? 0 : side ? 1 : -1;
       hue[id] += (goal - hue[id]) * (1 - Math.exp(-dt * 14));
-      little(f.x + Math.cos(a) * dart, f.y + Math.sin(a) * dart, face[id], 1, f.id * 1.7 + t * (9 + scare * 16),
-        Math.max(silver[id], wave) * (1 - Math.abs(hue[id])), hue[id], 1);
+      // When a line has been cut its fish leap up, gold again, each out of a ring of its own.
+      const free_ = loose_.get(f.id), up = free_ === undefined ? 0 : Math.sin(free_ * Math.PI);
+      if (up) put(RING, f.x, f.y, 7 + 13 * free_, 0, 2, (1 - free_) * 1.0, 1.8);
+      little(f.x + Math.cos(a) * dart, f.y + Math.sin(a) * dart - (look.calm ? 0 : 9 * up), face[id], 1 + .7 * up, f.id * 1.7 + t * (9 + scare * 16 + 20 * up), hue[id], 1);
     }
   }
 
-  // A cut that is open right now: arrows to the place, a ring on it, and
-  // the water it would win. A pale ghost of the player goes ahead.
-  function invitation(s, h, side, near, t, calm) {
-    const n = s.needles[side], dx = h.p.x - n.x, dy = h.p.y - n.y, far = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
-    const close = clamp(1 - far / N.reach, 0, 1), beat = .5 + .5 * Math.cos(t * (5 + 7 * close));
-    if (near) area(h.polygon, 0, 0, 0, 0, .42 + .16 * close + .16 * beat, side, side);
-    if (far < 14) return;
-    const show = near || !side ? 1 : .6; // My own chance is never dim.
-    for (let d = 20 + (calm ? 0 : t * 46 % 15); d < far - 9; d += 15) {
-      put(ARROW, n.x + dx * d / far, n.y + dy * d / far, 6.5, a, side, show * soft(16, 30, d) * soft(far - 8, far - 20, d), 0);
-    }
-    put(RING, h.p.x, h.p.y, 10 + 2 * beat, 0, side, show, 1.4);
-    if (!side && !stolen && !calm && far > 34) {
-      const p = t * .9 % 1, go = soft(0, .85, p) * (far + 22);
-      creature(n.x + dx * go / far, n.y + dy * go / far, null, a, 0, .55 * Math.sin(p * Math.PI), t * 14, 1);
-    }
+  // Somebody is about to cut a line: a stroke through it at the place. Red also shows its way there.
+  function warning(s, m, t) {
+    const n = s.needles[m.side], dx = m.x - n.x, dy = m.y - n.y, far = Math.hypot(dx, dy), a = Math.atan2(dy, dx), beat = m.side ? 2.5 * Math.sin(t * (6 + 8 * m.sure)) : 0;
+    if (m.side) for (let d = 24 + t * 40 % 15; d < far - 22; d += 15) put(ARROW, n.x + dx * d / far, n.y + dy * d / far, 6.5, a, 1, m.show * soft(20, 34, d) * soft(far - 20, far - 32, d), 0);
+    put(CUT, m.x, m.y, (m.side ? 23 : 18) + beat, m.along, m.side, m.show, m.sure);
   }
 
   // A broken line. The rules drop the old piece at once. In the picture both loose ends spring apart and curl up,
@@ -263,7 +260,7 @@ export function createScene(canvas, paper) {
     const last = e.dead.at(-1).d, first = e.dead[0].d, eaten = soft(.3, 1.15, age) * (last - first), rest = e.dead.filter(p => p.d <= last - eaten);
     if (rest.length > 2 && age < 1.15) {
       const shape = curled(rest, true, springs(age), e.turn), tip = shape.at(-1);
-      ribbon(shape, e.side, 1 - .45 * soft(.2, 1.1, age), age < .3 ? -1 : Infinity, e, 0);
+      ribbon(shape, e.side, 1 - .45 * soft(.2, 1.1, age), age < .3 ? -1 : Infinity, true, 0, .5 * (1 - soft(0, .5, age)));
       put(SPARK, tip.x, tip.y, 20, 0, e.side, .95, 0);
       for (let i = 1; i < 5; i++) { const p = rest.at(-1 - Math.min(rest.length - 1, i * 5)); put(SPARK, p.x + 7 * Math.sin(i * 9 + age * 11), p.y + 7 * Math.cos(i * 5 + age * 13), 9 - i, 0, e.side, .7, 0); }
     }
@@ -274,18 +271,15 @@ export function createScene(canvas, paper) {
   }
 
   function moment(e, age, calm) {
-    const caught = e.catch.length, steal = !!e.pearl;
-    const front = steal ? age / SNAP * 430 : 2000;
-    if (steal && caught && !e.side) stolen = true;
+    const caught = e.catch.length;
     gather(e, age, calm);
     const fade = caught ? 1 - soft(SHUT - .06, SHUT + .03, age) : 1 - soft(.05, .3, age);
     if (fade > 0) {
-      if (caught) area(e.polygon, 0, e.x, e.y, front, (.62 + .3 * soft(.1, SHUT, age)) * fade, steal ? 1 - e.side : e.side, e.side);
-      for (let j = 0; j < e.paths.length; j++) if (e.paths[j].length > 1) ribbon(e.paths[j], steal ? j : e.side, fade, caught ? -1 : Infinity, e, front);
+      if (caught) area(e.polygon, 0, e.side, (.62 + .3 * soft(.1, SHUT, age)) * fade);
+      for (const path of e.paths) if (path.length > 1) ribbon(path, e.side, fade, caught ? -1 : Infinity, true, 0, caught ? .7 : 0);
     }
     loose();
     if (age < .3) put(RING, e.x, e.y, 8 + 100 * age, 0, e.side, (1 - age / .3) * (caught ? 1 : .5), 2.6);
-    if (steal && age < .55) put(KNOT, e.pearl.x, e.pearl.y, 26, 0, 2, 1 - soft(.1, .4, age), 0);
     if (!caught) return;
     if (age > SHUT - .08 && age < SHUT + .35) {
       const p = (age - SHUT + .08) / .43;
@@ -302,17 +296,17 @@ export function createScene(canvas, paper) {
       const f = e.catch[j], late = SHUT + .022 * j, a = Math.atan2(f.vy, f.vx);
       if (age < late) {
         const x = pulledX(f.x, f.y), y = pulledY(f.x, f.y), home = Math.atan2(midY - f.y, midX - f.x);
-        little(x, y, a + spin(home - a) * soft(0, .15, age), 1.12 - .2 * pull, age * 40 + j, 0, mix(hue[f.id % FISH], own, soft(0, .16, age)), 1);
+        little(x, y, a + spin(home - a) * soft(0, .15, age), 1.12 - .2 * pull, age * 40 + j, mix(hue[f.id % FISH], own, soft(0, .16, age)), 1);
         continue;
       }
       const p = (age - late) / HOME;
       if (p >= 1) continue;
-      const i = clamp(s.score[e.side] - caught + j, 0, N.goal - 1), tx = lampX(e.side, i), ty = lampY(i);
+      const tx = barX(e.side, clamp((s.score[e.side] - caught + j + 1) / N.goal, 0, 1)), ty = BARS.y;
       for (let k = 0; k < 4; k++) {
         const at = q => { const g = q * q * (3 - 2 * q); return [midX + (tx - midX) * g + Math.sin(q * Math.PI) * (18 + j % 4 * 9) * (j % 2 ? 1 : -1), midY + (ty - midY) * g]; };
         const q = clamp(p - k * .05, 0, 1), [x, y] = at(q), [nextX, nextY] = at(q + .02);
         put(SPARK, x, y, 11 - k * 2, 0, e.side, (1 - k * .22) * .95, 0);
-        if (!k) little(x, y, Math.atan2(nextY - y, nextX - x), 1.12, age * 40 + j, 0, own, 1);
+        if (!k) little(x, y, Math.atan2(nextY - y, nextX - x), 1.12, age * 40 + j, own, 1);
       }
     }
     loose();
@@ -324,6 +318,7 @@ export function createScene(canvas, paper) {
   }
 
   function shore(s, effects, clock, waits) {
+    number(N.goal, W / 2, BARS.y + 1, 19, 2, .95, false); // What both bars run to.
     const time = Math.max(0, Math.ceil(N.seconds - s.t)), last = time <= 5 && !s.over, bright = waits ? .55 + .35 * Math.cos(clock * 4) : .9; // A clock that waits for the finger breathes.
     let x = 200 - (digit[0].wide + cuts.get(":").wide + digit[Math.floor(time / 10)].wide + digit[time % 10].wide) * 10;
     x = type(digit[0], x, 34, 20, last ? 1 : 2, bright);
@@ -339,11 +334,7 @@ export function createScene(canvas, paper) {
       const score = s.score[side], hit = 1 - soft(.1, .7, age);
       number(score, (side ? W - 34 : 34) + 1, 35.5, 27 + 7 * hit, 3, .8, false);
       number(score, side ? W - 34 : 34, 34, 27 + 7 * hit, side, 1, false);
-      for (let i = 0; i < N.goal; i++) {
-        const j = i - (score - fresh), due = age - SHUT - .022 * j - HOME;
-        const lit = i >= score || j >= 0 && due < 0 ? 0 : j >= 0 ? .42 + .58 * Math.exp(-due * 4) : .42;
-        put(LAMP, lampX(side, i), lampY(i), i === N.goal - 1 ? 9 : 8, 0, side, 1, lit);
-      }
+      put(BAR, side ? W - BARS.from - BARS.half : BARS.from + BARS.half, BARS.y, BARS.half, side ? Math.PI : 0, side, 1, arrived(s, side, effects, clock, LAND_));
     }
   }
 
@@ -361,7 +352,7 @@ export function createScene(canvas, paper) {
   }
   function opening(s, t) {
     const n = s.needles[0], p = t * .62 % 1, go = soft(.08, .8, p) * 74, show = Math.sin(p * Math.PI);
-    area(n.wake, 1, 0, 0, 0, .26 + .5 * soft(.42, .62, p) * (1 - soft(.75, 1, p)), 0, 0);
+    area(n.wake, 1, 0, .26 + .5 * soft(.42, .62, p) * (1 - soft(.75, 1, p)));
     creature(n.x + go, n.y + go * .1, null, .1, 0, .62 * show, t * 14, 1);
     for (let i = 0; i < 3; i++) put(ARROW, n.x + 50 + i * 17, n.y + 5, 9, .1, 0, .35 + .65 * soft(.35, 0, Math.abs(p * 1.6 - .25 - i * .2)), 0);
     for (let i = 0; i < 3; i++) put(ARROW, spot.x + 52 + i * 17, spot.y, 9, 0, 2, .25 + .45 * show, 0);
@@ -369,24 +360,18 @@ export function createScene(canvas, paper) {
   }
 
   function gatherAll(s, look, dt) {
-    const { clock, calm, effects, hints } = look, t = calm ? 0 : clock;
+    const { clock, calm, effects } = look, t = calm ? 0 : clock;
     edges = corners = fishes = signs_ = letters = swimmers = areas = 0;
     loose();
     if (match !== s) { match = s; known.fill(0); clearing(s); }
-    look.near = -1;
-    let least = Infinity;
-    for (let i = 0; i < hints.length; i++) if (hints[i]) {
-      const far = Math.hypot(hints[i].p.x - s.needles[i].x, hints[i].p.y - s.needles[i].y);
-      if (far < least) { least = far; look.near = i; }
-    }
     let bright = [Infinity, Infinity]; broken.fill(null); tumbling.fill(0);
     for (const e of effects) if (e.kind === "snap") { const age = clock - e.at; if (age < 1.3 && s.needles[e.side].wake[0].d <= e.dead.at(-1).d + 1) broken[e.side] = e; if (age < .9) bright[e.by] = e.from; if (s.needles[e.side].still > 0) tumbling[e.side] = age; }
     for (let i = 1; i >= 0; i--) if (s.needles[i].wake.length > 1) {
       const e = broken[i], age = e ? clock - e.at : 0, back = 1 - soft(.8, 1.3, age);
-      ribbon(e ? curled(s.needles[i].wake, false, springs(age) * back, -e.turn) : s.needles[i].wake, i, 1, s.pearl ? s.pearl.marks[i] : bright[i], null, 0, e ? 900 * back : 0);
+      ribbon(e ? curled(s.needles[i].wake, false, springs(age) * back, -e.turn) : s.needles[i].wake, i, 1, bright[i], false, e ? 900 * back : 0);
     }
     for (let i = 1; i >= 0; i--) {
-      const n = s.needles[i], age = tumbling[i], roll = age && !calm ? TAU * soft(0, 1, n.still / (s.snap.still * 120)) : 0;
+      const n = s.needles[i], age = tumbling[i], roll = age && !calm ? TAU * soft(0, 1, n.still / (N.still * 120)) : 0;
       creature(n.x, n.y, roll ? look.spines[i].map((a, j) => a + roll + .16 * j) : look.spines[i], n.angle, i, age ? .74 + .26 * Math.cos(age * 30) : 1, (calm ? 0 : t * 5) + look.tails[i], n.speed / N.speed);
     }
     shoaling(s, look, dt, t);
@@ -394,20 +379,22 @@ export function createScene(canvas, paper) {
       const e = effects[i], age = clock - e.at;
       if (e.kind === "loop") { moment(e, age, calm); haul(e, age, s, calm, look.quiet); }
       if (e.kind === "snap") broke(e, age, s, t, calm);
-      if (age < .42 && (e.kind === "pin" || e.kind === "drop")) put(RING, e.x, e.y, 11 + age * 90, 0, 2, 1 - age / .42, e.kind === "pin" ? 3 : 1.2);
     }
-    for (let i = 0; i < hints.length; i++) if (hints[i] && !s.over) invitation(s, hints[i], i, i === look.near, t, calm);
-    if (s.pearl) put(KNOT, s.pearl.x, s.pearl.y, 27, t, 2, 1, 0);
+    for (const m of look.marks) warning(s, m, t);
     const n = s.needles[0];
     if (!look.taught && (!look.started || !s.score[0] && s.t < 3 && Math.hypot(n.x - 166, n.y - 456) < 34)) opening(s, calm ? .9 : t);
     put(SPARK, 211, 82, 15 + 1.2 * Math.sin(t * 5.1) + .8 * Math.sin(t * 8.3), 0, 2, .85, 0); // The lantern of the boat.
-    if (!look.practice) shore(s, effects, clock, !look.started && !calm);
+    if (!look.practice) {
+      shore(s, effects, clock, !look.started && !calm);
+      if (!look.started && !look.quiet && !look.taught) level("Level", s.level, 126, 19);
+    }
     if (s.over) for (let i = 0; i < effects.length; i++) if (effects[i].kind === "end") {
       const show = soft(.65, .8, clock - effects[i].at), y = s.needles[s.winner ?? 0].y > H / 2 ? 216 : 545, side = s.winner ?? 2;
       if (!show) continue;
-      glyph(cuts.get("veil"), 200, y, 210, 92, 3, show * .9);
-      say(s.winner === null ? "Draw" : s.winner ? "CPU wins" : "You win", 200, y - 15, 34, side, show);
+      glyph(cuts.get("veil"), 200, y + 10, 210, 104, 3, show * .9);
+      say(s.winner === null ? "Draw" : s.winner ? "Red wins" : "You win", 200, y - 15, 34, side, show);
       say("Touch to race again", 200, y + 23, 17, 2, show);
+      level("Next: level", look.next, y + 50, 17, show);
     }
   }
 
@@ -444,7 +431,7 @@ export function createScene(canvas, paper) {
       gl.enable(gl.STENCIL_TEST);
       for (let i = 0; i < areas; i++) {
         const a = pools[i];
-        inks.set(p, "taken", a[2], a[3], a[4], a[5]); inks.set(p, "owners", a[6], a[7]);
+        inks.set(p, "taken", a[2], a[3]);
         gl.colorMask(false, false, false, false);
         gl.stencilFunc(gl.ALWAYS, 0, 1); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INVERT);
         gl.drawArrays(gl.TRIANGLE_FAN, a[0], a[1]);

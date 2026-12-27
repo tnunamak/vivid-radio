@@ -66,19 +66,16 @@ float crown(vec2 p, out vec2 lean) {
   lean = -best; return length(best);
 }
 void main() {
-  float fine = cloud(p*.055+40., 512.), wide = value(p*.0085+5., 512.), other = value(p*.013+30., 512.);
+  float fine = cloud(p*.055+40., 512.), wide = value(p*.0085+5., 512.);
   bumps = cloud(p*.07+9., 512.)*2.-1.;
   float e = beach(p), down = p.y/760.;
   // Large quiet shapes: shallows along the land and over a bank of sand,
-  // open water, and one deep blue hole off the middle.
+  // and open water. No dark place: it would look like something to avoid.
   float bank = exp(-pow((p.y-642.-34.*sin(p.x*.010+.5))/40., 2.))*smoothstep(330., 60., p.x)*.42;
   float foot = smoothstep(696., 752., p.y)*.6;
   float deep = clamp(smoothstep(-4., 165., e+(wide-.5)*80.)-bank-foot, 0., 1.);
   vec3 sea = mix(vec3(.20, .47, .47), vec3(.060, .255, .325), smoothstep(0., .42, deep));
   sea = mix(sea, vec3(.032, .165, .262), smoothstep(.40, 1., deep));
-  float far = length((p-vec2(268., 418.))*vec2(1., .84))+(other-.5)*44.+bumps*3.;
-  sea += vec3(.022, .085, .080)*exp(-pow((far-111.)/17., 2.));
-  sea = mix(sea, mix(vec3(.026, .080, .200), vec3(.020, .038, .130), smoothstep(95., 30., far)), smoothstep(106., 84., far));
   float shallow = 1.-smoothstep(.10, .55, deep);
   sea += vec3(.030, .036, .028)*sin((p.x*.25+p.y*.9+fine*46.)*.40)*shallow;
   vec2 lean; float head = crown(p*.050+fine*.6, lean);
@@ -118,13 +115,9 @@ void main() {
   ground = mix(ground, mix(vec3(.72, .50, .38), vec3(.17, .105, .13)+vec3(.20, .12, .07)*step(abs(abs(b.x)-5.), 1.1), inside), wood);
   wet = min(wet, 1.-wood);
   sea += vec3(.80, .42, .16)*exp(-dot(p-vec2(211., 88.), p-vec2(211., 88.))*.004)*.5;
-  // The line that the lamps hang from.
-  float x = p.x < 200. ? p.x : 400.-p.x, rope = 59.+2.5*sin((x-17.)/7.7*.16)-2.2;
-  float line = smoothstep(1., .2, abs(p.y-rope))*step(x, 175.);
   vec4 leaves = palms(p);
   vec3 c = mix(ground, sea, wet);
   c = mix(c, leaves.rgb*(p.y > 400. ? vec3(.62, .66, .9) : vec3(1.)), leaves.a);
-  c = mix(c, vec3(.045, .035, .075), line*.8);
   // Quiet at the very top and bottom, where the numbers and buttons are.
   c = mix(c, vec3(.063, .059, .125), smoothstep(40., 0., p.y)*.62+smoothstep(26., 0., 760.-p.y)*.94);
   wet *= 1.-leaves.a;

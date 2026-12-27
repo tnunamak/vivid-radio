@@ -1,8 +1,8 @@
-// Small signs on the water: rings, the knot, arrows, sparks, the lamps on
-// the shore and a fingertip. And the few words and numbers of the match.
+// Small signs on the water: rings, the place of a cut, arrows, sparks, the bars of
+// the score and a fingertip. And the few words and numbers of the match.
 import { pool } from "./gl.mjs";
 
-export const RING = 0, KNOT = 1, ARROW = 2, SPARK = 3, LAMP = 4, TOUCH = 5;
+export const RING = 0, CUT = 1, ARROW = 2, SPARK = 3, BAR = 4, TOUCH = 5;
 
 export const mark = [pool + `
 layout(location=0) in vec2 shape;
@@ -24,13 +24,13 @@ void main() {
     float on = smoothstep(thick+soft, thick-soft, abs(r-size+thick));
     o = vec4(c*on, on);
   } else if (how.x < 1.5) {
-    float turn = atan(q.y, q.x), halves = smoothstep(-.12, .12, sin(turn));
-    float ring = smoothstep(soft, -soft, abs(r-9.)-2.1), heart = smoothstep(soft, -soft, r-4.6);
-    float star = exp(-abs(q.x*q.y)*.09)*exp(-r*.085)*.75;
-    vec3 band = mix(tint(1.), tint(0.), halves);
-    float dark = smoothstep(14., 11., r);
-    o = vec4(band*ring, max(ring, dark*.8));
-    o.rgb = mix(o.rgb, vec3(1., .97, .82), heart)+vec3(1., .80, .45)*star*(1.-ring)*(1.-heart);
+    // A stroke right through the line, in a ring that fills up until the cut comes.
+    float turn = fract(atan(q.y, q.x)/6.2831853+.25), full = step(turn, how.w), away = abs(r-size*.70);
+    float ring = smoothstep(soft, -soft, away-mix(1., 2.1, full)), dark = smoothstep(soft, -soft, away-3.6);
+    vec2 bar = vec2(abs(q.x), max(0., abs(q.y)-size+2.5)); float blade = length(bar);
+    float stroke = smoothstep(soft, -soft, blade-2.1), rim = smoothstep(soft, -soft, blade-4.);
+    o = vec4(c*ring*mix(.55, 1., full), max(ring, dark*.62));
+    o = mix(o, vec4(.02, .03, .09, 1.), rim*.85); o = mix(o, vec4(mix(c, vec3(1.), .72), 1.), stroke);
   } else if (how.x < 2.5) {
     float d = max(abs(q.y)*.75+q.x-size*.7, -(abs(q.y)*.75+q.x+size*.15));
     d = max(d, abs(q.y)-size);
@@ -40,9 +40,9 @@ void main() {
     float f = max(0., 1.-r/size);
     o = vec4(mix(c, vec3(1.), f*f)*f*f*1.3, f*f*.4);
   } else if (how.x < 4.5) {
-    float bulb = smoothstep(soft, -soft, r-2.1-how.w*1.4), glow = exp(-r*r*.09)*how.w;
-    vec3 dim = vec3(.40, .36, .52);
-    o = vec4(mix(dim, mix(c, vec3(1.), .25), min(1., how.w*4.))*bulb+c*glow*.55, bulb);
+    float on = smoothstep(soft, -soft, length(vec2(max(abs(q.x)-size+3., 0.), q.y))-3.);
+    float lit = smoothstep(soft, -soft, q.x-mix(-size, size, how.w))*step(.001, how.w);
+    o = vec4(mix(vec3(.30, .29, .46), mix(c, vec3(1.), .12), lit), 1.)*on*mix(.8, 1., lit);
   } else {
     float on = smoothstep(soft, -soft, r-size), rim = smoothstep(soft, -soft, abs(r-size+1.)-1.);
     o = vec4(vec3(1.)*(on*.20+rim*.75), on*.20+rim*.75);
@@ -65,7 +65,7 @@ in vec2 at; in vec4 ink; out vec4 color;
 void main() { color = vec4(ink.rgb, 1.)*ink.a*texture(sheet, at).a; }`];
 
 const FONT = "system-ui, sans-serif", ROW = 72, WIDE = 1024;
-export const WORDS = ["You win", "CPU wins", "Draw", "Touch to race again"];
+export const WORDS = ["You win", "Red wins", "Draw", "Touch to race again", "Level", "Next: level"];
 
 // All of them once, white on nothing. VEIL is a soft dark cushion.
 export function sheet(paper) {

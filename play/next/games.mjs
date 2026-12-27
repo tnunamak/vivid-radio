@@ -13,7 +13,7 @@ import { mark } from "../kit/session.mjs";
 export const SHOWN = [
   ["secondsplash", "Leap across the lagoon. Beat Red to the gold."],
   ["takeme", "Grab a hand, pull, let go. Reach the moon as two."],
-  ["doublecross", "Cross your own trail around fish to catch them."],
+  ["doublecross", "Loop the fish. Cut Red's line before it closes."],
   ["unfell", "Pull the star's trail so it lands on your side."],
   ["byabreath", "Steer your ring through red. Surface first."],
   ["hitch", "Swim through its loop to knot the serpent."],
@@ -25,8 +25,10 @@ const singly = (s, step, { fresh = false } = {}) => { let finger; return { s, st
 const practice = ({ solo }) => solo ? "in the empty pool" : "";
 export const GAMES = {
   doublecross: {
-    name: "Double Cross", folder: "double-cross", load: () => import("./double-cross/rules.mjs"), tune: ({ s }) => ({ both: +s.spendBoth }),
-    begin({ start, step }, seed, { both = 0 }) { const s = start(seed, { spendBoth: !!both }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ down: down(letter), x, y }))]) }; },
+    name: "Double Cross", folder: "double-cross", load: () => import("./double-cross/rules.mjs"), // Before a line could break (snap) there were no levels, and two crossings tied a net. Those tapes keep their rules.
+    tune: ({ s }) => s.snap ? { snap: 1, level: s.level, shy: +s.shy } : { both: +s.spendBoth },
+    says: ({ snap, level } = {}) => snap ? "against Red at level " + level : "with tied trails",
+    begin({ start, step }, seed, { both = 0, snap = 0, level = 1, shy = 0 }) { const s = start(seed, { spendBoth: !!both, snap: !!snap, level, shy: !!shy }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ down: down(letter), x, y }))]) }; },
   },
   takeme: {
     name: "Take Me With You", folder: "take-me-with-you", load: () => import("./take-me-with-you/rules.mjs"),
