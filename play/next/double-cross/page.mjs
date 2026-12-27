@@ -231,7 +231,7 @@ function tick(goes) {
       if (!e.catch.length) sound.play("pluck", -3, .12);
       else sound.play("string", note, .65);
     }
-    if (e.kind === "prize") { sound.play("string", e.side ? 1 : 9, .7); if (!real && !kept) lesson.why(e.side ? "Red took your fish!" : "You took Red's fish!", beside(e), e.side ? fire : ice, { cause: "took" + e.side }); }
+    if (e.kind === "prize") { sound.play("string", e.side ? 1 : 9, .7); if (!real && !kept && !s.over) lesson.why(e.side ? "Red took your fish!" : "You took Red's fish!", beside(e), e.side ? fire : ice, { cause: "took" + e.side }); }
     if (e.kind === "end" && !real && !kept) settle();
     if (e.kind === "end") sound.play("chord", e.winner === 0 ? [5, 8, 10, 12] : [7, 5, 3, 1], .1, .11);
   }

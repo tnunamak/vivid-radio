@@ -347,7 +347,7 @@ export function createScene(canvas, paper) {
       }
     }
   }
-  function haul(e, age, s, calm, quiet) {
+  function haul(e, age, s, calm, quiet, left) {
     const caught = e.catch.length;
     if (!caught) return;
     const own = e.side ? 1 : -1;
@@ -371,7 +371,7 @@ export function createScene(canvas, paper) {
     }
     loose();
     if (quiet) return;
-    const show = soft(.12, .22, age) * (1 - soft(1.0, 1.25, age));
+    const show = soft(.12, .22, age) * (1 - soft(1.0, 1.25, age)) * left; // The drawing of the end needs its place.
     const { x, y } = e.spot ?? free(e, s.needles);
     number(caught, x + 1.2, y + 2, 36, 3, show * .75, true);
     number(caught, x, y, 36, e.side, show, true);
@@ -442,13 +442,13 @@ export function createScene(canvas, paper) {
     if (left) shoaling(s, look, dt, t, left);
     for (let i = 0; i < effects.length; i++) {
       const e = effects[i], age = clock - e.at;
-      if (e.kind === "loop") { moment(e, age, calm, look.quiet || !!s.evening); haul(e, age, s, calm, look.quiet); }
-      if (e.kind === "prize") haul(e, age, s, calm, look.quiet);
+      if (e.kind === "loop") { moment(e, age, calm, look.quiet || !!s.evening); haul(e, age, s, calm, look.quiet, left); }
+      if (e.kind === "prize") haul(e, age, s, calm, look.quiet, left);
       if (e.kind === "snap") broke(e, age, s, t, calm);
       if (e.kind === "hold") held(e, age);
       if (e.kind === "rise") risen(e, age);
     }
-    for (const m of look.marks) warning(s, m, t);
+    if (left) for (const m of look.marks) warning(s, { ...m, show: m.show * left }, t);
     const n = s.needles[0];
     if (!look.taught && (!look.started || !s.score[0] && s.t < 3 && Math.hypot(n.x - 166, n.y - 456) < 34)) opening(s, calm ? .9 : t);
     put(SPARK, 211, 82, 15 + 1.2 * Math.sin(t * 5.1) + .8 * Math.sin(t * 8.3), 0, 2, .85, 0); // The lantern of the boat.
