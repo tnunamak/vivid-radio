@@ -104,6 +104,14 @@ header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0
 #coat{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 12px);width:60px;height:60px}
 #coat span{display:block;width:54px;padding:9px 5px;border-radius:50%;background:#04203ab8;border:2px solid var(--wake)}
 #coat svg{display:block;width:100%;height:auto;stroke:none}
+#daily{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 84px);width:60px;height:60px;border-radius:50%;background:#04203ab8;border:2px solid #ffd45a;color:#ffe9b0;align-content:center;font:750 12px/1 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif}
+#daily svg{width:31px;height:31px;stroke-width:3.4}
+#daily .won{fill:#ffc63a}
+.over #daily{opacity:0;pointer-events:none}
+.told #daily{opacity:1;pointer-events:auto}
+.today #port{display:none}
+.today #next{padding:0 74px;text-align:center}
+.today #next small{margin-inline:auto}
 .over #coat{opacity:0;pointer-events:none}
 .told #coat{opacity:1;pointer-events:auto}
 #home.whole{top:auto;bottom:calc(env(safe-area-inset-bottom) + 20px);padding:14px 74px 14px 14px;background:radial-gradient(ellipse at 45% 50%,#031a33e6 45%,#031a3300 75%)}
@@ -193,6 +201,7 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
   <div id="next"><div id="port"></div><div><div id="who"></div><small>Touch to race</small></div></div>
   <p id="gift"></p>
 </div>
+<button id="daily" type="button" hidden></button>
 <button id="coat" type="button" aria-label="Fins, feats and season" hidden></button>
 <script type="module">
 // The name needs none of the sea, so it stands there while that loads.

@@ -238,6 +238,30 @@ function model(red, i) {
   return { body, mirror, uniforms, flesh };
 }
 
+// The best race of the day swims along as light in the shape of a fish. It
+// has no ink and no gold, so nobody takes it for the one they steer.
+function pale(faint) {
+  const body = new T.Group(), uniforms = { faint };
+  for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush", "edge", "outline", "loaded", "border"]) uniforms[name] = { value: 0 };
+  const light = (geometry, vertexShader, ribs) => {
+    const material = new T.ShaderMaterial({ uniforms, vertexShader, transparent: true, depthWrite: false, side: ribs ? T.DoubleSide : T.FrontSide,
+      fragmentShader: `
+        uniform float faint;
+        varying vec2 st;
+        void main() {
+          float rib = abs(fract(st.x * 9. + .5) - .5);
+          float line = ${ribs ? "1. - smoothstep(.05,.2,rib)" : ".55"};
+          gl_FragColor = vec4(.74,.95,1.,faint * (.34 + .4 * line));
+        }` });
+    material.forceSinglePass = true;
+    const mesh = new T.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    return mesh;
+  };
+  body.add(light(skin(), bodyVertex, false), light(sails(), finVertex, true));
+  return { body, mirror: new T.Group(), uniforms: { ...uniforms, scarlet: {}, dye: {}, before: {}, early: {}, grown: {} }, flesh: {} };
+}
+
 function heading(f) {
   const v = f.wet ? launch(f) : f;
   const run = f.wet ? clamp((Math.abs(f.coast) - 9) / 31, 0, 1) : 0;
@@ -252,9 +276,10 @@ const GLANCE = { from: 170, ticks: 130 };
 // From tip to tip of wide open wings.
 const WINGS = 13.4, CLOSE = 21, LEVEL = new T.Quaternion();
 
-export function flier(i) {
+// faint: how bright, for the pale one.
+export function flier(i, faint = null) {
   const red = i !== 0;
-  const { body, mirror, uniforms: u, flesh } = model(red, i);
+  const { body, mirror, uniforms: u, flesh } = faint ? pale(faint) : model(red, i);
   const root = new T.Group(), frame = new T.Group();
   const nose = new T.Vector3(), centre = new T.Vector3(), place = new T.Vector3();
   root.add(frame); frame.add(body);
