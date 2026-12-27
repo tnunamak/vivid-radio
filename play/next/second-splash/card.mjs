@@ -21,5 +21,12 @@ export const feat = f => !f ? "" : `<span class="pips">${Array.from({ length: f.
 export const next = (c, field) => `<p>${c.beaten + 1 <= field ? "Beat" : "Win to meet"}</p><b style="color:${colours[c.beaten + 1]}">${RIVALS[c.beaten]}</b>`;
 export const gifts = (looks, look) => looks.map(k => k === "coat" ? COATS[look.coat].name : looks.length > 1 ? "a new wake" : "New wake").join(" and ") + "!";
 
+// The way to today's water, and from there back to the season.
+export const door = (there, won) => `<svg viewBox="0 0 48 48" aria-hidden="true">${there
+  ? '<path d="M29 13 17 24l12 11"/>'
+  : `<circle cx="24" cy="21" r="7.5"${won ? ' class="won"' : ""}/><path d="M24 6v4M9.5 12l3 3M38.5 12l-3 3M5 32q4.8-4.5 9.5 0t9.5 0 9.5 0 9.5 0"/>`}</svg><b>${there ? "Season" : "Today"}</b>`;
+export const banner = best => `<p class="tide">Today's water</p><p class="against">${best?.won ? `Beat <b>${best.time}</b>` : "The same for everybody"}</p>`;
+export const target = best => `<p>${best?.won ? "Beat" : "First to five"}</p><b>${best?.won ? best.time : "Today"}</b>`;
+
 // One button turns through everything that has been won.
 export const button = ({ look }) => `<span style="--wake:${wake(look.wake)}">${fish(dress(look.coat))}</span>`;

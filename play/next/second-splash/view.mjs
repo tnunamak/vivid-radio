@@ -41,6 +41,10 @@ export function createView(canvas, params, calm = false) {
   const school = fry(), light = reflection(), mist = spray(), trails = slipstreams();
   const budget = pace(), guide = sight();
   scene.add(sea.mesh, school.group, light.group, mist.points, trails.mesh);
+  // The best race of the day, drawn only while there is one. It is made when
+  // it is first asked for, so nobody else waits for it.
+  const deep = new T.Scene(), faint = { value: 0 };
+  let ghost = null, ghostly = null;
   const name = title(calm), above = new T.Scene();
   above.add(name.group);
   let x, y, targets = [];
@@ -74,6 +78,16 @@ export function createView(canvas, params, calm = false) {
       return { x: (1 + p.x) * canvas.clientWidth / 2, y: (1 - p.y) * canvas.clientHeight / 2 };
     },
     measure(ms) { if (budget.measure(ms)) size(); },
+    // s: the state of the race that swims along, or null.
+    beside(s) {
+      ghostly = s; faint.value = 0;
+      if (!s) return;
+      if (!ghost) {
+        const made = flier(0, faint);
+        deep.add(made.root);
+        renderer.compileAsync(deep, camera).then(() => { ghost = made; if (ghostly) ghost.reset(ghostly.players[0]); });
+      } else ghost.reset(s.players[0]);
+    },
     // The rivals a lift would hit now.
     get targets() { return targets; },
     get named() { return name.up; },
@@ -95,6 +109,7 @@ export function createView(canvas, params, calm = false) {
       guide.tick(s);
       name.tick(s);
       fish.forEach((b, i) => b.tick(s.players[i], s.tick, s.players, i ? null : rest(s), shoal(s)));
+      if (ghost && ghostly) ghost.tick(ghostly.players[0], ghostly.tick, []);
       rolls.tick(s);
       sea.tick(s);
       mist.tick(s);
@@ -150,6 +165,12 @@ export function createView(canvas, params, calm = false) {
       name.draw(tick + fraction, time, this.screen(f), canvas.clientWidth, canvas.clientHeight, renderer.getPixelRatio());
       if (name.group.visible) renderer.render(above, camera);
       renderer.clearDepth();
+      if (ghost && ghostly) {
+        // It gives way where White is, and leaves when its race is over.
+        const g = ghostly.players[0], clear = Math.min(1, Math.max(0, (Math.hypot(g.x - f.x, g.y - f.y) - 4) / 9));
+        faint.value += ((s.over || ghostly.over ? 0 : clear) - faint.value) * (calm ? 1 : .14);
+        if (faint.value > .01) { ghost.draw(g, ghostly.tick, time, camera, aspect); renderer.render(deep, camera); }
+      }
       renderer.render(near, camera);
       // At a crowded landing another fish can roll right through the
       // camera. The nose you control always stays above the whole pile.
