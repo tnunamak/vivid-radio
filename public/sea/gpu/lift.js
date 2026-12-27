@@ -266,8 +266,9 @@ const join = t => { let s = "", was = ""; for (const q of t) { s += /\w$/.test(w
 /** The finished fragment text again, but alpha says how many of a dot's four samples it covers. WebGL's cards do that themselves. WebGPU's
  * refuse where the picture keeps no alpha, as the sea's does not. */
 export function covered(wgsl) {
-  const out = wgsl.replace(/struct FragmentOutput \{/, "$&\n    @builtin(sample_mask) cover_: u32,").replace(/return FragmentOutput\((\w+)/, "return FragmentOutput((1u << u32(clamp($1.w, 0., 1.) * 4. + .5)) - 1u, $1")
-  return out === wgsl ? fail("no place for the coverage") : out
+  const head = /struct FragmentOutput \{/, end = /return FragmentOutput\((\w+)/
+  if (!head.test(wgsl) || !end.test(wgsl)) fail("no place for the coverage")
+  return wgsl.replace(head, "$&\n    @builtin(sample_mask) cover_: u32,").replace(end, "return FragmentOutput((1u << u32(clamp($1.w, 0., 1.) * 4. + .5)) - 1u, $1")
 }
 
 /** The finished vertex text again, but what the shape does not bring is written in: `values` by location, four numbers each. */
