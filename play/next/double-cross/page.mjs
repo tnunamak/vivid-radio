@@ -15,13 +15,14 @@ import { createScene, free } from "./scene.mjs";
 
 const HOLD = .22; // Seconds: a break stops the picture.
 let canvas = document.querySelector("canvas"), scene = null, g = null;
-const sound = createSound(), audio = document.querySelector("#audio");
+const sound = createSound(), audio = document.querySelector("#audio"), again = document.querySelector("#again");
 const query = new URLSearchParams(location.search);
 let seed = query.has("seed") ? Number(query.get("seed")) | 0 : crypto.getRandomValues(new Uint32Array(1))[0];
 // A win goes one level up, two losses in a row one down. cut: this phone has seen how a line is cut, so Red may do it too.
-// best: the best lead over each Red. One for all of them would stand for ever after the first evening, for the first Red is the weakest.
+// best: the biggest win over each Red. One for all of them would stand for ever after the first evening, for the first Red is the weakest.
+// scar: this phone has been told what the scars of Red are.
 const fixed = query.has("level") ? clamp(Math.trunc(+query.get("level")) || 1, 1, LEVELS) : null;
-const rungs = ladder("doublecross", { most: LEVELS, falls: true }), memory = saved(fixed ? null : "doublecross", 1, it => ({ lost: whole(it?.lost, 0, 1, 0), cut: whole(it?.cut, 0, 1, 0), best: Array.from({ length: LEVELS }, (_, i) => whole(it?.best?.[i], 0, 99, 0)) }), (a, b) => ({ lost: a.lost, cut: Math.max(a.cut, b.cut), best: a.best.map((q, i) => Math.max(q, b.best[i])) }));
+const rungs = ladder("doublecross", { most: LEVELS, falls: true }), memory = saved(fixed ? null : "doublecross", 1, it => ({ lost: whole(it?.lost, 0, 1, 0), cut: whole(it?.cut, 0, 1, 0), scar: whole(it?.scar, 0, 1, 0), best: Array.from({ length: LEVELS }, (_, i) => whole(it?.best?.[i], 0, 99, 0)) }), (a, b) => ({ lost: a.lost, cut: Math.max(a.cut, b.cut), scar: Math.max(a.scar, b.scar), best: a.best.map((q, i) => Math.max(q, b.best[i])) }));
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let s, pointer, queue, log, started, effects, spines, tails, clock, owed, previous, lastTurn, hold = 0;
 let audible = true, bad = 0, kept = null, real = null; // The match that waits while the first one teaches.
@@ -55,8 +56,8 @@ function settle() {
   const now = memory.latest(); let level = s.level, lost = s.winner === 1 ? now.lost + 1 : s.winner === 0 ? 0 : now.lost;
   if (s.winner === 0) level++; else if (lost === 2) { level--; lost = 0; }
   const next = fixed ?? clamp(level, 1, LEVELS), at = s.level - 1, best = now.best.slice(), lead = s.score[0] - s.score[1];
-  look.end = ending(story, { winner: s.winner, score: s.score.slice(), was: s.level, next, best: best[at], calm }); best[at] = Math.max(best[at], lead);
-  memory.save({ ...now, lost, best }); if (!fixed) rungs.reach(next);
+  look.end = ending(story, { winner: s.winner, score: s.score.slice(), was: s.level, next, best: best[at], scar: !now.scar, calm }); best[at] = Math.max(best[at], lead);
+  memory.save({ ...now, lost, best, scar: next > s.level ? 1 : now.scar }); if (!fixed) rungs.reach(next);
 }
 function copy(other) { kept = { s, queue, effects, spines, tails, started, clock, lastTurn }; s = other; queue = []; effects = effects.slice(); spines = spines.map(q => q.slice()); tails = tails.slice(); started = true; }
 function back() { ({ s, queue, effects, spines, tails, started, clock, lastTurn } = kept); kept = null; calmly = steady(); watch = marks(); look.marks = []; look.whose = calmly(claims(s), clock / STEP); }
@@ -136,7 +137,7 @@ for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) documen
   }
   pointer = null;
 });
-document.querySelector("#again").onclick = () => lesson.on ? lesson.first() : another();
+again.onclick = () => lesson.on ? lesson.first() : another();
 audio.onclick = () => {
   audible = !audible;
   sound.on(audible);
@@ -229,8 +230,10 @@ function frame(now) {
     try { scene.draw(s, look, dt); bad = 0; }
     catch (e) { if (++bad > 2) plain(); globalThis.reportError?.(e); } // One bad picture is only one.
   } else draw(g, s, look);
+  // At the end "Again" stands on the water, and the numbers move to the result. "Restart" would sound like giving up.
+  const ends = s.over && !kept && look.end?.(clock - effects.find(e => e.kind === "end")?.at); again.classList.toggle("away", !!ends);
   // Beside the numbers. Where the frame around the picture of the rival leaves those out, there is nothing to name either.
-  const framed = lesson.frame; for (const i of [0, 1]) { const [x, y] = place(i ? W - 78 : 78, 34); if (real || framed && (y < framed.top || y > framed.bottom || x < framed.left || x > framed.right)) names.hide(i); else names.put(i, x, y, { within: framed }); }
+  const framed = lesson.frame; for (const i of [0, 1]) { const [x, y] = place(i ? W - 78 : 78, 34); if (real || ends && ends.board < 1 || framed && (y < framed.top || y > framed.bottom || x < framed.left || x > framed.right)) names.hide(i); else names.put(i, x, y, { within: framed }); }
   lesson.draw(s);
 }
 

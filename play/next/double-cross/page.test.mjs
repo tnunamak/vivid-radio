@@ -29,6 +29,13 @@ test("the best lead over each Red is kept, and a touch in the first moment of th
   page.down(195, 450); run(50); assert.ok(page.playing.s !== s && page.playing.s.tick > 0, "the touch had to wait"); page.up(195, 450);
 });
 
+test("at the end Restart is away, for Again stands on the water, and that the scars were told is kept", async () => {
+  const disk = phone(knows), it = await open("away", disk), away = () => it.page.find("#again").classList.contains("away"), told = () => [...disk.kept].filter(([k]) => k.endsWith("progress:doublecross")).map(([, v]) => JSON.parse(v).scar).some(q => q === 1);
+  assert.equal(away(), false); it.end(3, 21); assert.equal(away(), true); assert.equal(told(), false, "a loss gives no scar");
+  it.page.down(195, 450); it.run(50); assert.equal(away(), false, "Restart is missing in the match"); it.page.up(195, 450); it.page.playing.s.score = [21, 3]; it.run(400); assert.equal(told(), true);
+  it.page.again(); it.run(50); assert.equal(away(), false); assert.ok(!it.page.playing.s.over, "a key no longer starts a match");
+});
+
 test("an address that names a level always plays that one and keeps nothing", async () => {
   const disk = phone(["lab:level:doublecross", "3"]), it = await open("fixed", disk, { search: "?seed=5&quiet&level=5" }), before = [...disk.kept];
   assert.deepEqual([[21, 0], [0, 21], [0, 21]].map(q => it.end(...q)), [5, 5, 5]); assert.deepEqual([...disk.kept], before);

@@ -170,9 +170,9 @@ function breach(g, e, age, calm, quiet) {
   g.restore();
 }
 
-function board(g, s, effects, clock, quiet, calm) {
+function board(g, s, effects, clock, quiet, calm, time_ = 1, all = 1) { // How much is there of the clock, and of the rest.
   const time = Math.max(0, Math.ceil(N.seconds - s.t));
-  text(g, "0:" + String(time).padStart(2, "0"), W / 2, 31, 27, time <= 5 ? gold : "#fff");
+  g.save(); g.globalAlpha = time_; text(g, "0:" + String(time).padStart(2, "0"), W / 2, 31, 27, time <= 5 ? gold : "#fff"); g.globalAlpha = all;
   const begins = s.t && s.t < 2.4 && !quiet, near = Math.max(...s.score) >= N.goal - 6 && !s.over; if (begins) big(g, "First to " + N.goal + "!", W / 2, 100, 23, gold, 5, deep);
   ring(g, W / 2, 62, 14 + (!calm && (begins || near) ? 1.5 * Math.sin(clock * 9) : 0), gold, 2.2); text(g, N.goal, W / 2, 63, 15, "white");
   for (const i of [0, 1]) {
@@ -184,25 +184,28 @@ function board(g, s, effects, clock, quiet, calm) {
     const w = 165 * arrived(s, i, effects, clock, () => .5);
     if (w) box(g, i ? 385 - w : 15, 60, w, 6, 3, color[i]);
   }
+  g.restore();
 }
 
-// The drawing of the match on the water, what it came to, and Red, who shows what comes next.
+// What was won on the water, the cut that decided most, what it came to, and Red, who shows what comes next.
 function closes(g, it, t) {
   const solid = (a, f) => { if (a <= 0) return; g.save(); g.globalAlpha = Math.min(1, a); f(); g.restore(); };
-  for (const q of it.lines) solid(q.solid, () => { if (q.ring) shape(g, q.line, color[q.side] + (q.fire > .5 ? "38" : "20")); thread(g, q.line, q.side); if (q.fire) burning(g, q.line, q.side, t, q.fire); });
-  for (const f of it.fish) solid(f.solid, () => fry(g, f.x, f.y, Math.atan2(f.vy, f.vx), Math.sin(f.id + t * 7) * 1.8, 1.1 + .35 * (f.glow ?? 0), color[f.side]));
-  if (it.tip) glow(g, it.tip.x, it.tip.y, 34, light[it.tip.side], 1);
-  const { red } = it, won = it.winner === 0, tint = it.news ? gold : light[it.winner] ?? "white";
-  solid(it.words, () => big(g, it.winner === null ? "Draw" : (won ? "Won by " : "Red won by ") + it.lead, 200, PLACE.result, 38, tint, 6, deep));
-  if (it.news) solid(it.second, () => { big(g, "New best!", 200, PLACE.best, 23, gold, 5, deep); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 + .3; glow(g, 200 + 148 * Math.cos(a), PLACE.result + 10 + 46 * Math.sin(a), 13 + 4 * Math.sin(t * 4 + i * 2), gold, 1); } });
-  else if (it.best) solid(it.second * .85, () => text(g, "Best " + it.best, 200, PLACE.best, 19, "#cfe9ee"));
+  for (const q of it.lines) { solid(q.fill * q.solid * .3, () => shape(g, q.line, color[q.side])); solid(q.solid, () => { thread(g, q.line, q.side); if (q.fire) burning(g, q.line, q.side, t, q.fire); }); }
+  for (const f of it.fish) solid(f.solid, () => fry(g, f.x, f.y, Math.atan2(f.vy, f.vx), Math.sin(f.id + t * 7) * 1.8, 1.1, color[f.side]));
+  for (const q of it.sparks) glow(g, q.x, q.y, q.size, light[q.side] ?? gold, 1);
+  const { red, cut, touch } = it, won = it.winner === 0, tint = it.news ? gold : light[it.winner] ?? "white";
+  if (cut) solid(cut.show, () => big(g, cut.by ? `Red cut ${cut.fish} fish!` : `You cut ${cut.fish}!`, 200, PLACE.cut.words, 24, light[cut.by], 5, deep));
+  solid(it.words, () => { big(g, it.winner === null ? "Draw" : (won ? "Won by " : "Red won by ") + it.lead, 200, PLACE.result, 38, tint, 6, deep); for (const i of [0, 1]) big(g, String(it.score[i]), i ? 232 : 168, PLACE.score, 25, light[i], 5, deep); text(g, ":", 200, PLACE.score, 22, "white"); });
+  if (it.news) solid(it.second, () => { big(g, "Your biggest win!", 200, PLACE.best, 22, gold, 5, deep); for (let i = 0; i < 10; i++) { const a = (i % 2) * Math.PI + ((i >> 1) - 2) * .36; glow(g, 200 + 156 * Math.cos(a), PLACE.result - 8 + 48 * Math.sin(a), 13 + 4 * Math.sin(t * 4 + i * 2), gold, 1); } });
+  else if (it.best) solid(it.second * .85, () => text(g, "Your biggest win: " + it.best, 200, PLACE.best, 17, "#cfe9ee"));
   if (red) solid(red.show, () => {
     g.translate(red.x, red.y); g.scale(red.size, red.size);
     needle(g, { x: 0, y: 0, speed: N.speed * (.25 + .75 * red.swims) }, 1, Array.from({ length: 7 }, (_, i) => -.62 * red.turn * (1 - i / 6) ** 2), t * 5 + (1 - red.swims) * 14, red.scars, red.hot);
   });
-  const beat = .5 + .5 * Math.sin(t * 4.2);
-  solid(it.touch, () => { disc(g, PLACE.touch.x, PLACE.touch.y, 13 - 2.5 * beat, "#ffffff38"); ring(g, PLACE.touch.x, PLACE.touch.y, 13 - 2.5 * beat, "white", 2); });
-  solid(it.touch * (1 - beat), () => ring(g, PLACE.touch.x, PLACE.touch.y, 15 + 12 * beat, gold, 1.8));
+  solid(it.tells, () => big(g, "Red remembers.", PLACE.says.x, PLACE.says.y, 17, light[1], 4, deep));
+  const { x, y } = PLACE.touch, beat = .5 + .5 * Math.sin(t * 4.2);
+  solid(touch, () => { glow(g, x, y, 60, gold, .7); disc(g, x, y, 16 - 2.5 * beat, "#ffffff38"); ring(g, x, y, 16 - 2.5 * beat, "white", 2); big(g, "Again", x, PLACE.again, 30, gold, 6, deep); });
+  solid(touch * (1 - beat), () => ring(g, x, y, 18 + 12 * beat, gold, 2.2));
 }
 
 export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, started, taught, practice, quiet, calm, burns = 1 }) {
@@ -240,7 +243,7 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, s
     if (e.kind === "rise" && p < .95) { glow(g, e.x, e.y, 80, gold, .7 * (1 - p)); ring(g, e.x, e.y, 14 + 62 * p, gold, 3.4 - 3 * p); }
   }
   for (const m of marks) warning(g, s, m, t);
-  if (!practice) board(g, s, effects, clock, quiet, calm);
+  if (!practice) board(g, s, effects, clock, quiet, calm, left, over?.board);
   if (!taught && (!started || !s.score[0] && s.t < 3 && Math.hypot(s.needles[0].x - 166, s.needles[0].y - 456) < 34)) {
     const [x, y] = N.opening;
     const end = x + 92 + Math.sin(t * 5) * 8;
