@@ -254,7 +254,7 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   const named = recording ? recording.log === taped : opening;
   teach.reset(s, { level: standing, fresh: recording ? 1 : fresh ? 2 : null, taught: !recording || named, skills: recording ? [] : career.skills });
   // The shown hand needs its way free, so the words are few and stand above it.
-  home.classList.toggle("brief", teach.on);
+  home.classList.toggle("brief", teach.shows);
   view?.reset(s, recording || mode === "solo" ? null : day ? seed : upcoming, named, tide);
   view?.beside(ghost);
   score();

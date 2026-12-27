@@ -130,6 +130,10 @@ test("the words at the start make way for the shown hand, and stand whole withou
       let hand = false; for (let i = 0; i < 300; i++) { page.frame(); hand ||= !press.hidden; }
       assert.equal(hand, at === 1, side); assert.equal(home.classList.contains("brief"), hand, side); door.onclick();
     }
+    // Who pulls back like a slingshot never sees the hand, so nothing has to make way.
+    const pull = () => { const { s } = page.playing, [f] = s.players, g = shoal(s), a = Math.atan2(g.x - f.x, g.y - f.y); page.down(200); for (let i = 1; i < 14; i++) { page.move(200 - 7 * i * Math.sin(a), 400 - 7 * i * Math.cos(a)); page.frame(); } page.up(200 - 91 * Math.sin(a), 400 - 91 * Math.cos(a)); for (let i = 0; i < 40; i++) page.frame(); };
+    pull(); door.onclick(); let hand = false; for (let i = 0; i < 300; i++) { page.frame(); hand ||= !press.hidden; }
+    assert.ok(!home.hidden && !hand && !home.classList.contains("brief"), "the row stays hidden for a hand that never comes");
   }
 });
 
