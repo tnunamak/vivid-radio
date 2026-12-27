@@ -36,6 +36,7 @@ export function proud() {
       }`,
   }));
   mesh.frustumCulled = false; mesh.renderOrder = -1;
+  mesh.userData.first = () => { uniforms.at.value.z = 1; };
   return { mesh, draw(at, dye, time, w, h, flash = 0) {
     mesh.visible = !!at && at.k > 0;
     if (!mesh.visible) return;

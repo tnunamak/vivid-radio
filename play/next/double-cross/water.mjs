@@ -1,3 +1,4 @@
+import { NAME } from "./name.mjs";
 import { W, H, clamp, mix } from "../../kit/run.mjs";
 import { big, box, disc, glow, line, ring, sky, text } from "../../kit/ink.mjs";
 import { LAST, SNAP as N } from "./rules.mjs";
@@ -215,7 +216,14 @@ function closes(g, it, t) {
   solid(touch * (1 - beat), () => ring(g, x, y, 18 + 12 * beat, gold, 2.2));
 }
 
-export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, started, taught, practice, quiet, calm, burns = 1 }) {
+function names(g, it, t) {
+  const solid = (a, f) => { if (a <= 0) return; g.save(); g.globalAlpha *= Math.min(1, a); f(); g.restore(); };
+  for (const q of it.lines) { if (q.fill) solid(q.fill * .3, () => shape(g, q.line, color[q.side])); solid(q.solid, () => { thread(g, q.line, q.side); if (q.fire) burning(g, q.line, q.side, t, q.fire); }); }
+  for (const f of it.fish) solid(f.solid, () => fry(g, f.x, f.y, f.a, Math.sin(f.x + t * 7) * 1.8, f.size, f.side === null ? undefined : color[f.side]));
+  for (const q of it.sparks) glow(g, q.x, q.y, q.size, q.side === 2 ? gold : light[q.side], q.solid);
+}
+
+export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, started, taught, practice, quiet, calm, burns = 1, title, scars = s.level - 1 }) {
   const t = calm ? 0 : clock;
   sky(g, pool, "#041823", "#084458", "#063547", "#041823");
   for (let i = 0; i < 88; i++) {
@@ -230,26 +238,28 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, s
   if (left) {
     g.save(); g.globalAlpha = left;
     const loose = freed(effects, clock), gone = clock - painted, ease = gone < 0 || gone > .5 ? 1 : 1 - Math.exp(-gone * 14); painted = clock;
-    for (const f of s.fish) {
+    for (const f of s.fish) { g.globalAlpha = left * (title?.dim(f.y) ?? 1);
       const p = loose.get(f.id), up = p === undefined ? 0 : Math.sin(p * Math.PI); // Its loop was cut: it leaps up, gold again.
       if (up) ring(g, f.x, f.y, 6 + 13 * p, gold, 2.4 * (1 - p));
       const a = Math.atan2(f.vy, f.vx), wag = Math.sin(f.id + t * 9) * 1.8;
       fry(g, f.x, f.y + 4, a, wag, 1, "#031c2e77");
       fry(g, f.x, f.y - (calm ? 0 : 9 * up), a, wag, (f.id >= LAST ? 1.4 : 1) + .7 * up, tint(f.id, whose?.get(f.id), ease));
     }
+    g.globalAlpha = left;
+    if (title) names(g, title, t);
     for (const i of [1, 0]) wake(g, s.needles[i].wake, i, t, burns);
     for (const e of effects) if (e.kind === "snap") broken(g, e, clock - e.at, s);
     for (const e of effects) if (e.kind === "loop") {
       breach(g, e, clock - e.at, calm, quiet);
     }
-    for (const [i, n] of s.needles.entries()) needle(g, n, i, spines[i], calm ? 0 : t * 5 + tails[i], i && !practice ? s.level - 1 : 0);
+    for (const [i, n] of s.needles.entries()) needle(g, n, i, spines[i], calm ? 0 : t * 5 + tails[i], i && !practice ? scars : 0);
     g.restore();
   }
   for (const e of effects) { const p = clock - e.at; // A crossing where the line holds rings. The last school comes up out of a wide ring.
     if (e.kind === "hold" && p < .5) { glow(g, e.x, e.y, 24, light[e.by], 1 - 2 * p); ring(g, e.x, e.y, 5 + 42 * p, color[e.by], 2.6 - 4 * p); }
     if (e.kind === "rise" && p < .95) { glow(g, e.x, e.y, 80, gold, .7 * (1 - p)); ring(g, e.x, e.y, 14 + 62 * p, gold, 3.4 - 3 * p); }
   }
-  for (const m of marks) warning(g, s, m, t);
+  if (left) for (const m of marks) warning(g, s, { ...m, show: m.show * left }, t);
   if (!practice) board(g, s, effects, clock, quiet, calm, left, over?.board);
   if (!taught && (!started || !s.score[0] && s.t < 3 && Math.hypot(s.needles[0].x - 166, s.needles[0].y - 456) < 34)) {
     const [x, y] = N.opening;
@@ -258,12 +268,12 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, s
     arrow(g, end, y - 55, 0, 8, "white");
     big(g, "Drag right to cross your wake", 196, y + 89, 18, "white", 5, deep);
     if (!started) {
-      if (!practice && !quiet && !taught) text(g, "Level " + s.level, W / 2, 122, 18, "white");
+      if (!practice && !quiet && !taught) text(g, "Level " + s.level, W / 2, title ? 97 : 122, 18, "white");
       text(g, "YOU", x - 8, y - 80, 13, ice);
       text(g, "RED", s.needles[1].x + 18, s.needles[1].y - 24, 13, light[1]);
     }
   }
-  const tip = started && !taught && s.t < 8 ? "Circle fish to score" : "DOUBLE CROSS";
-  if (!over) text(g, tip, 200, 704, 14, "#94cacc");
+  const tip = started && !taught && s.t < 8 ? "Circle fish to score" : NAME.toUpperCase();
+  if (!over && !title) text(g, tip, 200, 704, 14, "#94cacc");
   if (over) closes(g, over, t);
 }

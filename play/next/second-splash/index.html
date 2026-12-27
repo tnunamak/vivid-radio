@@ -136,6 +136,8 @@ header.through{background:none}
 #follow{visibility:hidden;position:fixed;pointer-events:none;filter:none}
 #follow.here{visibility:visible}
 #follow.open{pointer-events:auto}
+/* On a low glass it is small, and a finger is not. */
+#follow::before{content:"";position:absolute;inset:min(0px,50% - 22px)}
 #follow b{position:absolute;left:92%;bottom:-6%;padding:9px 15px;border-radius:4px 99px 99px 99px;background:#ffe9b0;color:#04182c;font:850 15px/1 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 9px #02142a99;opacity:0}
 #follow.said b{opacity:1}
 .met.met #score{opacity:.45}
@@ -148,6 +150,9 @@ header.through{background:none}
 .over #coat{opacity:0;pointer-events:none}
 .told #coat{opacity:1;pointer-events:auto}
 @media(max-aspect-ratio:1/1){.framed #end{padding-bottom:calc(env(safe-area-inset-bottom) + 64px)}}
+/* On its side the glass is low, and "All games" lies in the row of the card. The card stands between it and the
+   buttons at the right, whatever the letters measure, and in the middle of the glass as soon as there is room. */
+@media(min-aspect-ratio:1/1){.framed #next{box-sizing:border-box;width:100%;justify-content:center;padding:0 clamp(66px,100vw - 510px,172px) 0 172px}}
 /* A start with the shown hand, which pulls up to the middle of the glass: one line, above it. */
 #home.brief:not(.whole){top:59.5%}
 #home.brief:not(.whole) .row,body:not(.today) #home.brief:not(.whole) .tide{display:none}

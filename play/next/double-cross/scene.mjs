@@ -241,6 +241,12 @@ export function createScene(canvas, paper) {
     if (touch) { put(SPARK, x, y, 62 + 8 * beat, 0, 2, touch * .75, 0); put(TOUCH, x, y, 16 - 2.5 * beat, 0, 2, touch, 0); put(RING, x, y, 18 + 12 * beat, 0, 2, touch * (1 - beat), 2.2); line_(["Again"], x, PLACE.again, 31, 4, touch); }
   }
 
+  function names(it, t) {
+    for (const q of it.lines) { if (q.fill) area(q.line, 0, q.side, q.fill); ribbon(q.line, q.side, q.solid, Infinity, true, 0, q.fire); }
+    for (const f of it.fish) little(f.x, f.y, f.a, f.size, f.x + t * 7, f.side === null ? 0 : f.side ? 1 : -1, f.solid);
+    for (const q of it.sparks) put(SPARK, q.x, q.y, q.size, 0, q.side, q.solid, 0);
+  }
+
   function shoaling(s, look, dt, t, solid) {
     const need = s.needles, loose_ = freed(look.effects, look.clock);
     for (let i = 0; i < s.fish.length; i++) {
@@ -261,7 +267,7 @@ export function createScene(canvas, paper) {
       // When a line has been cut its fish leap up, gold again, each out of a ring of its own.
       const free_ = loose_.get(f.id), up = free_ === undefined ? 0 : Math.sin(free_ * Math.PI), late = f.id >= LAST;
       if (up) put(RING, f.x, f.y, 7 + 13 * free_, 0, 2, (1 - free_) * 1.0, 1.8);
-      little(f.x + Math.cos(a) * dart, f.y + Math.sin(a) * dart - (look.calm ? 0 : 9 * up), face[id], (late ? 1.4 * soft(0, .5, s.t - (N.seconds - N.late)) : 1) + .7 * up, f.id * 1.7 + t * (9 + scare * 16 + 20 * up), hue[id], solid);
+      little(f.x + Math.cos(a) * dart, f.y + Math.sin(a) * dart - (look.calm ? 0 : 9 * up), face[id], (late ? 1.4 * soft(0, .5, s.t - (N.seconds - N.late)) : 1) + .7 * up, f.id * 1.7 + t * (9 + scare * 16 + 20 * up), hue[id], solid * (look.title?.dim(f.y) ?? 1));
     }
   }
 
@@ -415,9 +421,10 @@ export function createScene(canvas, paper) {
     }
     for (let i = 1; i >= 0; i--) {
       const n = s.needles[i], age = tumbling[i], roll = age && !calm ? TAU * soft(0, 1, n.still / (N.still * 120)) : 0;
-      if (left) creature(n.x, n.y, roll ? look.spines[i].map((a, j) => a + roll + .16 * j) : look.spines[i], n.angle, i, left * (!age ? 1 : calm ? .74 : .74 + .26 * Math.cos(age * 30)), (calm ? 0 : t * 5) + look.tails[i], n.speed / N.speed, i && !look.practice ? s.level - 1 : 0);
+      if (left) creature(n.x, n.y, roll ? look.spines[i].map((a, j) => a + roll + .16 * j) : look.spines[i], n.angle, i, left * (!age ? 1 : calm ? .74 : .74 + .26 * Math.cos(age * 30)), (calm ? 0 : t * 5) + look.tails[i], n.speed / N.speed, i && !look.practice ? look.scars ?? s.level - 1 : 0);
     }
     if (left) shoaling(s, look, dt, t, left);
+    if (look.title) names(look.title, t);
     for (let i = 0; i < effects.length; i++) {
       const e = effects[i], age = clock - e.at;
       if (e.kind === "loop") { moment(e, age, calm, look.quiet); haul(e, age, s, calm, look.quiet); }
@@ -425,13 +432,13 @@ export function createScene(canvas, paper) {
       if (e.kind === "hold") held(e, age);
       if (e.kind === "rise") risen(e, age);
     }
-    for (const m of look.marks) warning(s, m, t);
+    if (left) for (const m of look.marks) warning(s, { ...m, show: m.show * left }, t);
     const n = s.needles[0];
     if (!look.taught && (!look.started || !s.score[0] && s.t < 3 && Math.hypot(n.x - 166, n.y - 456) < 34)) opening(s, calm ? .9 : t);
     put(SPARK, 211, 82, 15 + 1.2 * Math.sin(t * 5.1) + .8 * Math.sin(t * 8.3), 0, 2, .85, 0); // The lantern of the boat.
     if (!look.practice) {
       shore(s, effects, clock, !look.started && !calm, look.quiet, calm, left, end?.board);
-      if (!look.started && !look.quiet && !look.taught) line_(["Level", s.level], 200, 126, 19, 2);
+      if (!look.started && !look.quiet && !look.taught) line_(["Level", s.level], 200, look.title ? 97 : 126, 19, 2);
     }
     if (end) closes(end, t);
   }
