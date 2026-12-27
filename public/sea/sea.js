@@ -98,7 +98,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
   const groups = new Map()
   let collecting = true
   if (queue) ctx.prepare = (root, due, start) => {
-    const group = {due: () => due(frame.t), start, items: [], left: 0}
+    const group = {due: hidden => due(frame.t, hidden), start, items: [], left: 0}
     // A full-screen pass is made into a mesh by aside(). Its part knows
     // the material, not that temporary mesh.
     for (const key of Array.isArray(root) ? root : [root]) if (key) {
@@ -293,13 +293,18 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
       for (const o of [...hidden.keys()]) free(o); await late(); settled()
     },
     draw() {
+      const auto = scene.matrixWorldAutoUpdate
       try {
         pace.beginUploads(pictures > 1) // the first two draws put the lead on the page
         renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
         caustics.draw(); air.draw(); far.draw(frame.t, camera)
         for (const part of parts) part.draw?.(frame)
+        // The lights, the portal and the main lens change what is visible,
+        // never where it stands. Walk the finished scene once for them all.
+        if (auto) { scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false }
         // Count both lenses of a portal and both temple passes in the view.
-        // The earlier water maps and later grading remain in the total alone.
+        // The earlier water maps and later grading remain in the total alone,
+        // and so does the inside of a dive: while it covers the picture, main can read 0.
         const render = renderer.info.render, beforeLight = render.triangles
         lit?.draw?.(frame) // the light's own view of the finished shapes
         const beforeView = render.triangles
@@ -311,6 +316,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
         post.look?.({near: camera.near, far: camera.far, lead: frame.lead.position, camera, medium: water.medium, stage: water.stage, frame})
         post.draw(pictures); pictures++
       } catch (error) { failed(error) }
+      finally { scene.matrixWorldAutoUpdate = auto }
     },
     dispose() { gone = true; resume?.(); warm.dispose(); ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
   }

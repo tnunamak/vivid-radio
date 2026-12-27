@@ -6,7 +6,7 @@ import { prepare } from "./voices.mjs";
 import { RIVALS, launch, start, step } from "./rules.mjs";
 import { meals, rest, shoal, WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
-import { onWater } from "./lens.mjs";
+import { onPicture, onWater } from "./lens.mjs";
 import { clearance, CLEAR, PULL } from "./hint.mjs";
 import { firstPress, tempo } from "./pace.mjs";
 import { teacher } from "./teacher.mjs";
@@ -174,10 +174,10 @@ function enqueue(key, x, y) {
 function send(key, e) {
   if (key === "d") {
     const w = canvas.clientWidth, h = canvas.clientHeight;
-    anchor = { x: e.clientX, y: e.clientY, gain: 400 / Math.min(w, h), aspect: w / h };
+    anchor = { x: e.clientX, y: e.clientY, at: onPicture(e.clientX, e.clientY, w, h), gain: 400 / Math.min(w, h), aspect: w / h };
   }
   const bank = onWater(e.clientX - anchor.x, e.clientY - anchor.y, anchor.aspect);
-  enqueue(key, tenth((anchor.x + bank.x) * anchor.gain), tenth((anchor.y + bank.y) * anchor.gain));
+  enqueue(key, tenth(anchor.at.x + bank.x * anchor.gain), tenth(anchor.at.y + bank.y * anchor.gain));
 }
 canvas.onpointerdown = e => {
   if (!active || pointer !== null || e.button !== 0) return;
@@ -188,7 +188,7 @@ canvas.onpointerdown = e => {
   if (s.over || tape) reset(s.over ? upcoming : s.seed);
   // The switch on the surrounding page may have changed while we waited.
   else if (!log.length && switched()) reset(s.seed, null, true);
-  sound.ready(); pointer = e.pointerId;
+  sound.ready(); pointer = e.pointerId; press.hidden = true;
   canvas.setPointerCapture(pointer);
   thumb = { x: e.clientX, y: e.clientY };
   send("d", e);
@@ -268,13 +268,8 @@ function tick() {
 function showPress(waiting) {
   const f = s.players[0], turn = teach.stroke(s, waiting);
   let t = turn || teach.hand && firstPress(s);
-  if (!t || t >= 1) {
-    // Under a finger the hand fades. Otherwise its stroke is over.
-    const left = f.hand && !calm && !press.hidden ? press.style.opacity * .78 : 0;
-    press.style.opacity = left;
-    press.hidden = !(left > .05);
-    return;
-  }
+  // Never two hands on the glass.
+  if (!t || t >= 1 || pointer !== null) { press.hidden = true; return; }
   if (calm) t = turn ? .69 : .41;
   const a = view.screen(f), b = view.screen(shoal(s));
   const dx = b.x - a.x, dy = b.y - a.y, far = Math.max(1, Math.hypot(dx, dy));

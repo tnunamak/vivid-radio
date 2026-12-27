@@ -9,7 +9,7 @@ import {crystal, mushroom, house, sapling} from "./garden-growth.js"
 import {book, candle, door, lamp} from "./garden-library.js"
 import {createCrossing, createFlights} from "./garden-between.js"
 import {createSkin, ROCK, POLYPS, VALLEYS, PORES} from "./garden-skin.js"
-import {carve, createAtlas, foldAngle, reserve, rockShadows} from "./garden-worlds.js"
+import {carve, createAtlas, foldAngle, reserve, rockShadows, rockView} from "./garden-worlds.js"
 import {detailScale, level as detailLevel} from "./life-sight.js"
 import {SEASONS} from "./almanac.js"
 import {meshUpload} from "./gpu-upload.js"
@@ -362,18 +362,18 @@ void main(){
       return visible.g
     }
   }
-  const plantLens = new THREE.Frustum(), plantSight = new THREE.Matrix4()
-  const seesPlant = (pos, radius) => {
+  const lens = new THREE.Frustum(), sight = new THREE.Matrix4()
+  const seesLens = (pos, radius) => {
     // The portal can move the near plane of a copy of this camera. The four side planes are shared.
-    for (let i = 0; i < 4; i++) if (plantLens.planes[i].distanceToPoint(pos) < -radius) return false
+    for (let i = 0; i < 4; i++) if (lens.planes[i].distanceToPoint(pos) < -radius) return false
     return true
   }
+  const trimRock = rockView(THREE, water, seesLens)
   const drawPlants = () => {
-    plantLens.setFromProjectionMatrix(plantSight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     const slack = camera.position.length() * 1e-6
     for (const bed of beds) for (const look of bed.looks) {
       const {mesh, n} = look
-      mesh.geometry = n ? look.select("view", seesPlant, slack) : look.g
+      mesh.geometry = n ? look.select("view", seesLens, slack) : look.g
       mesh.visible = n > 0 && mesh.geometry.instanceCount > 0
       mesh.userData.casting = n > 0 && !mesh.visible // keep the full seed list for the light's own view
     }
@@ -398,17 +398,22 @@ void main(){
   nothing.setAttribute("info", new THREE.Float32BufferAttribute(new Float32Array(12), 4)); nothing.setIndex([0, 1, 2])
   const wear = (w, solid, g) => { // the solid takes its place in the world's slot
     // The surface can swell by at most this much. The close fade reaches three metres beyond it.
+    g.userData.radius = solid.radius
     g.userData.fadeRadius = solid.radius + Math.min(w.R * .035, 1.1) + 3
     if (quality.name === "phone") g.userData.lightBlocks = solid.lightBlocks
-    if (w.mesh) { w.coarse = w.mesh.geometry; w.fine = g; return } // both stay: draw() takes the fine one only near by
+    if (w.mesh) { w.coarse = w.source; w.fine = g; return } // both stay: draw() takes the fine one only near by
     const [a, b, c] = w.families.map(i => FAMILIES[i]), [ka, kb] = w.form.mats
     if (spare.length) { const mesh = w.mesh = spare.pop(), u = mesh.material.uniforms; mesh.geometry = g; u.uSlot.value = w.slot; u.uKindA.value = ka; u.uKindB.value = kb; u.uWindows.value = w.form.windows ?? 0; u.uCore.value = w.form.core ?? 0; u.uR.value = w.R; u.uSeed.value = w.seed % 97; u.uGround.value = w.growth.ground; u.uWear.value = w.wear
       for (const [f, n] of [[a, "A"], [b, "B"], [c, "C"]]) { u["uBody" + n].value.set(...f.body); u["uTip" + n].value.set(...f.tip); u["uLamp" + n]?.value.set(...f.light) } object.add(mesh) }
     else w.mesh = rock(g, w.slot, [a, b, c], ka, kb, w.form, w.R, w.seed, w.growth.ground, w.wear)
+    w.source = g
     if (g.userData.uploading) w.mesh.visible = false
     // A mesh from the spare pile now casts at the new world, not at its previous home.
     w.mesh.userData.sift = sees => sees(here.set(...w.at), w.bound + 1.5)
-    if (quality.name === "phone") w.mesh.userData.shadowForm = rockShadows(THREE, w)
+    if (quality.name === "phone") {
+      const select = rockShadows(THREE, w)
+      w.mesh.userData.shadowForm = (_, texel, sees, picture) => select(w.source, texel, sees, picture)
+    }
   }
   function rock(g, slot, [a, b, c], ka, kb, form, R, seed, ground, dress = 0) {
     const v = c => ({value: new THREE.Vector3(...c)}), mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({side: THREE.DoubleSide, defines: opaque, userData: {shadowDefines: {}}, vertexShader: rockVertex, fragmentShader: rockFragment, uniforms: {...shared, uSlot: {value: slot}, uKindA: {value: ka}, uKindB: {value: kb}, uWindows: {value: form.windows ?? 0}, uCore: {value: form.core ?? 0}, uR: {value: R}, uSeed: {value: seed % 97}, uGround: {value: ground}, uWear: {value: dress},
@@ -540,7 +545,7 @@ void main(){
     const close = w => Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < AWAY(w) + 12
     atlas.each(p.x, p.y, p.z, 172, w => { colour(w); atlas.pose(w, now); known.push(w); nearby.push(obstacle(w)) }, close)
   }
-  const drop = w => { if (job && jobFor === w) { job.return(); job = null } if (w.mesh) { object.remove(w.mesh); w.mesh.geometry.dispose(); w.coarse?.dispose(); w.fine?.dispose(); w.coarse = w.fine = null; w.mesh.geometry = nothing; spare.push(w.mesh) } w.tinted = undefined; slots[w.slot] = null; w.slot = undefined; w.kept = false; w.mesh = w.plants = w.solid = w.feet = w.guests = null; w.state = 0; w.shown = 0 }
+  const drop = w => { if (job && jobFor === w) { job.return(); job = null } if (w.mesh) { object.remove(w.mesh); (w.coarse ?? w.source).dispose(); w.fine?.dispose(); w.source = w.coarse = w.fine = null; w.mesh.geometry = nothing; spare.push(w.mesh) } w.tinted = undefined; slots[w.slot] = null; w.slot = undefined; w.kept = false; w.mesh = w.plants = w.solid = w.feet = w.guests = null; w.state = 0; w.shown = 0 }
   const next = p => { let best = null, score = 1e9; if (waits) camera.getWorldDirection(eye)
     for (const w of known) { const d = away(w, p), wants = !w.state ? d * (w.vast ? .6 : 1) : w.state === 1 && d < (w.vast ? 44 : 26) ? d * .8 + 14 : null; if (wants === null) continue // it stands, as fine as it need be
       const ahead = waits ? 1.35 - .65 * ((w.at[0] - p.x) * eye.x + (w.at[1] - p.y) * eye.y + (w.at[2] - p.z) * eye.z) / Math.max(1, away(w, p) + w.R) : 1 // what we are swimming towards comes first
@@ -651,15 +656,19 @@ void main(){
   const vast = [], soar = dt => { vast.length = 0; for (const w of slots) if (w?.vast && w.shown > .5) vast.push(w); vast.sort((a, b) => away(a, camera.position) - away(b, camera.position)); flights.step(vast, dt, w => FAMILIES[w.families[2]].tip) }
   const cull = () => { // nothing behind the lens, and the fine form only close by. What is near the lens stays, for the shadow it throws into the picture
     const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05, scale = detailScale(ctx); let storeys = null, close = 1e9
+    if (quality.name === "phone") lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     for (const w of slots) { if (!w?.mesh) continue; here.set(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z); const D = here.length(), B = w.bound + 1.5
       w.mesh.renderOrder = D / 400; // the nearest first, so what it hides is never coloured
-      if (w.fine && !w.fine.userData.uploading) { const d = (D - w.R) / scale, near = w.vast ? 36 : 16; if (d < near) w.mesh.geometry = w.fine; else if (d > near + 4 || w.mesh.geometry !== w.fine) w.mesh.geometry = w.coarse }
+      if (w.fine && !w.fine.userData.uploading) { const d = (D - w.R) / scale, near = w.vast ? 36 : 16; if (d < near) w.source = w.fine; else if (d > near + 4 || w.source !== w.fine) w.source = w.coarse }
+      w.mesh.geometry = w.source
       const shown = !w.mesh.geometry.userData.uploading && w.shown > 0
       w.mesh.visible = shown && (D < B + 6 || Math.acos(Math.max(-1, Math.min(1, here.dot(eye) / D))) < half + Math.asin(Math.min(1, B / D))); w.mesh.userData.casting = !w.mesh.visible && shown && !!water.throwsInto?.(here.add(p), B)
       // At this distance every fragment survives the fade, so depth can reject hidden fragments early.
       const radius = w.mesh.geometry.userData.fadeRadius, slack = .01 + Math.max(p.length(), D, radius) * 1e-6
       const material = w.mesh.material, words = D > radius + slack ? opaque : soften
       if (material.defines !== words) { material.defines = words; material.needsUpdate = true }
+      // Even an empty range must keep its place in the shader queue and cast its full shadow.
+      if (w.mesh.visible && quality.name === "phone" && w.mesh.layers.mask) w.mesh.geometry = trimRock(w.source, w, slack)
       if (hides(w) && w.mesh.visible && w.mesh.layers.mask && words === opaque && D < Math.min(close, w.R * 5)) { close = D; storeys = w }
     }
     under.visible = !!storeys; if (storeys) { under.geometry = storeys.mesh.geometry; under.material.uniforms.uSlot.value = storeys.slot; under.renderOrder = storeys.mesh.renderOrder - 1e-4 } else under.geometry = nothing }

@@ -1,112 +1,149 @@
 {
- "kit": 1,
- "id": "one-line-cat",
- "name": "The cat drawn without lifting the pen",
- "kind": "creature",
- "about": "One thick unbroken line sleeps curled as a round cat with its tail wrapped round its paws, then the phrase lifts it into a tall arched cat, tail high and ears pricked, without the pen ever leaving the air.",
- "size": 8.2,
- "colours": [
-  [
-   "#27356e",
-   "#ffb03a",
-   "#ffe9b8"
-  ],
-  [
-   "#5b2a72",
-   "#ff7a59",
-   "#ffd166"
-  ],
-  [
-   "#14424a",
-   "#ff5fa0",
-   "#b8fff1"
-  ]
- ],
- "body": {
-  "seconds": 16,
-  "parts": [
-   {
-    "name": "line",
-    "as": "tube",
-    "grid": [
-     8,
-     208
+  "kit": 1,
+  "id": "one-line-cat",
+  "name": "The sleepy line cat",
+  "kind": "creature",
+  "about": "One plush unbroken ribbon makes a curled sleeping cat with two small eyes; the cat stretches and arches on the swell, then slips into a soft strolling sway.",
+  "size": 5.2,
+  "colours": [
+    [
+      "#bd7662",
+      "#a84e8e",
+      "#ffe3a0"
     ],
-    "thin": 0.25,
-    "lines": [
-     "t = v*22",
-     "x0 = (0.4 + -0.94*loud) + (-0.28 + 0.3*loud)*clamp(t - 0) + (-0.44 + 0.62*loud)*clamp(t - 1) + (-0.08 + 0.22*loud)*clamp(t - 2) + (0.28 + -0.1*loud)*clamp(t - 3) + (0.24 + -0.02*loud)*clamp(t - 4) + (0.12 + -0.02*loud)*clamp(t - 5)",
-     "x1 = (0.02 + 0*loud)*clamp(t - 6) + (0.07 + 0*loud)*clamp(t - 7) + (0.09 + -0.01*loud)*clamp(t - 8) + (0.04 + -0.01*loud)*clamp(t - 9) + (-0.06 + -0.01*loud)*clamp(t - 10) + (-0.06 + -0.03*loud)*clamp(t - 11) + (0.1 + 0*loud)*clamp(t - 12)",
-     "x2 = (-0.17 + -0.01*loud)*clamp(t - 13) + (-0.03 + 0.01*loud)*clamp(t - 14) + (-0.22 + -0.02*loud)*clamp(t - 15) + (-0.28 + 0.02*loud)*clamp(t - 16) + (0.13 + 0.01*loud)*clamp(t - 17) + (-0.2 + -0.01*loud)*clamp(t - 18) + (-0.08 + 0.03*loud)*clamp(t - 19)",
-     "x3 = (0.33 + -0.37*loud)*clamp(t - 20) + (0.48 + -0.6*loud)*clamp(t - 21)",
-     "x = x0 + x1 + x2 + x3",
-     "y0 = (-0.26 + 0.8*loud) + (-0.15 + -0.23*loud)*clamp(t - 0) + (0.09 + -0.13*loud)*clamp(t - 1) + (0.3 + -0.04*loud)*clamp(t - 2) + (0.26 + -0.2*loud)*clamp(t - 3) + (0.03 + -0.15*loud)*clamp(t - 4) + (-0.02 + 0.04*loud)*clamp(t - 5)",
-     "y1 = (0.16 + 0.04*loud)*clamp(t - 6) + (-0.09 + -0.04*loud)*clamp(t - 7) + (0.07 + 0.04*loud)*clamp(t - 8) + (-0.19 + -0.05*loud)*clamp(t - 9) + (-0.19 + 0.01*loud)*clamp(t - 10) + (-0.35 + -0.09*loud)*clamp(t - 11) + (-0.08 + -0.02*loud)*clamp(t - 12)",
-     "y2 = (0 + 0*loud)*clamp(t - 13) + (0.2 + 0.18*loud)*clamp(t - 14) + (-0.1 + 0.12*loud)*clamp(t - 15) + (-0.05 + -0.27*loud)*clamp(t - 16) + (-0.07 + -0.01*loud)*clamp(t - 17) + (0 + 0*loud)*clamp(t - 18) + (0.2 + 0.16*loud)*clamp(t - 19)",
-     "y3 = (-0.1 + 0.4*loud)*clamp(t - 20) + (0.08 + 0.24*loud)*clamp(t - 21)",
-     "y = y0 + y1 + y2 + y3",
-     "z = .17*sin(v*tau*2 + 1.2)*(.35 + .65*loud) + .04*sin(w + v*tau)",
-     "r = .032 + .013*hump(v, .8) + .006*loud*hump(v, 2)",
-     "flat = .9"
-    ],
-    "skin": [
-     "stripe = line(v*16 + .3*sin(u*tau), .07)",
-     "edge = smooth(.72, .96, abs(sin(u*tau)))",
-     "tip = max(smooth(.05, .0, v), smooth(.95, 1, v))",
-     "body = .95 - .45*v",
-     "hot = .55*v + .65*edge + .8*tip",
-     "gem = .55*stripe + .5*tip",
-     "glow = .38*edge + .75*tip",
-     "spark = .18*stripe + .5*tip",
-     "wait = v*.9",
-     "shine = .3"
+    [
+      "#7c82a1",
+      "#f2a769",
+      "#fff4bf"
     ]
-   }
-  ]
- },
- "company": {
-  "count": 1,
-  "seconds": 64,
-  "face": "same",
-  "lines": [
-   "x = 0",
-   "y = .35*sin(w)",
-   "z = 0",
-   "roll = .05*sin(w)"
-  ]
- },
- "answers": {
-  "open": [
-   "breath",
-   1
   ],
-  "glow": [
-   "voice",
-   0.6
-  ],
-  "beat": 0.35,
-  "hurry": [
-   "life",
-   0.3
-  ],
-  "swell": [
-   "loud",
-   0.06
-  ]
- },
- "lives": {
-  "home": "stand",
-  "air": [
-   "any"
-  ],
-  "moments": [
-   "any"
-  ],
-  "stay": 45
- },
- "meets": {
-  "skins": [],
-  "companies": []
- },
- "rare": "sometimes"
+  "body": {
+    "seconds": 16,
+    "parts": [
+      {
+        "name": "line",
+        "as": "tube",
+        "grid": [
+          8,
+          180
+        ],
+        "thin": 0.25,
+        "lines": [
+          "t=v*19",
+          "b0=bell((t-0)*1.2)",
+          "b1=bell((t-1)*1.2)",
+          "b2=bell((t-2)*1.2)",
+          "b3=bell((t-3)*1.2)",
+          "b4=bell((t-4)*1.2)",
+          "b5=bell((t-5)*1.2)",
+          "b6=bell((t-6)*1.2)",
+          "b7=bell((t-7)*1.2)",
+          "b8=bell((t-8)*1.2)",
+          "b9=bell((t-9)*1.2)",
+          "b10=bell((t-10)*1.2)",
+          "b11=bell((t-11)*1.2)",
+          "b12=bell((t-12)*1.2)",
+          "b13=bell((t-13)*1.2)",
+          "b14=bell((t-14)*1.2)",
+          "b15=bell((t-15)*1.2)",
+          "b16=bell((t-16)*1.2)",
+          "b17=bell((t-17)*1.2)",
+          "b18=bell((t-18)*1.2)",
+          "b19=bell((t-19)*1.2)",
+          "den=b0+b1+b2+b3+b4+b5+b6+b7+b8+b9+b10+b11+b12+b13+b14+b15+b16+b17+b18+b19",
+          "x0=b0*(-0.020+(-0.330)*loud)+b1*(-0.340+(-0.110)*loud)+b2*(-0.480+(0.160)*loud)+b3*(-0.310+(0.090)*loud)+b4*(-0.320+(-0.010)*loud)",
+          "x1=b5*(-0.180+(-0.020)*loud)+b6*(-0.310+(0.060)*loud)+b7*(-0.140+(0.050)*loud)+b8*(0.090+(0.020)*loud)+b9*(0.170+(0.000)*loud)",
+          "x2=b10*(0.180+(0.010)*loud)+b11*(0.280+(0.000)*loud)+b12*(0.380+(-0.010)*loud)+b13*(0.400+(-0.010)*loud)+b14*(0.470+(-0.010)*loud)",
+          "x3=b15*(0.310+(0.000)*loud)+b16*(0.330+(0.060)*loud)+b17*(0.230+(0.040)*loud)+b18*(0.150+(0.000)*loud)+b19*(-0.020+(-0.330)*loud)",
+          "x=(x0+x1+x2+x3)/den",
+          "y0=b0*(-0.310+(0.100)*loud)+b1*(-0.300+(0.340)*loud)+b2*(-0.100+(0.530)*loud)+b3*(0.020+(0.280)*loud)+b4*(-0.160+(0.180)*loud)",
+          "y1=b5*(-0.240+(0.100)*loud)+b6*(0.120+(0.070)*loud)+b7*(0.250+(0.060)*loud)+b8*(0.180+(0.060)*loud)+b9*(0.250+(0.070)*loud)",
+          "y2=b10*(0.490+(0.060)*loud)+b11*(0.250+(0.070)*loud)+b12*(0.480+(0.060)*loud)+b13*(0.230+(0.050)*loud)+b14*(0.140+(0.040)*loud)",
+          "y3=b15*(0.040+(0.000)*loud)+b16*(-0.270+(0.000)*loud)+b17*(-0.310+(-0.010)*loud)+b18*(-0.250+(0.050)*loud)+b19*(-0.310+(0.100)*loud)",
+          "y=(y0+y1+y2+y3)/den",
+          "z=.055*sin(v*tau*2)",
+          "r=.045+.009*sin(pi*v)*sin(pi*v)",
+          "flat=.05"
+        ],
+        "skin": [
+          "edge=smooth(.8,.98,abs(sin(u*tau)))",
+          "body=.9-.12*v",
+          "hot=.08+.13*edge",
+          "gem=.04",
+          "glow=.06*edge",
+          "spark=.05*edge",
+          "shine=.19"
+        ]
+      },
+      {
+        "name": "eyes",
+        "grid": [
+          14,
+          10
+        ],
+        "copies": 2,
+        "thin": 0.1,
+        "lines": [
+          "a=u*tau",
+          "b=v*pi",
+          "side=2*k-1",
+          "x=.34+.025*sin(b)*cos(a)",
+          "y=.20+.04*loud+.038*cos(b)",
+          "z=side*.053+.025*sin(b)*sin(a)"
+        ],
+        "skin": [
+          "body=.05",
+          "hot=.08",
+          "gem=.72",
+          "spark=.08*bell((v-.28)*8)",
+          "shine=.22"
+        ]
+      }
+    ]
+  },
+  "company": {
+    "count": 1,
+    "seconds": 64,
+    "face": "same",
+    "lines": [
+      "x=.45*sin(w)",
+      "y=.12*sin(w*2)",
+      "z=0",
+      "roll=.07*sin(w)"
+    ]
+  },
+  "answers": {
+    "open": [
+      "breath",
+      1
+    ],
+    "glow": [
+      "voice",
+      0.6
+    ],
+    "beat": 0.35,
+    "hurry": [
+      "life",
+      0.3
+    ],
+    "swell": [
+      "loud",
+      0.06
+    ]
+  },
+  "lives": {
+    "home": "pass",
+    "air": [
+      "any"
+    ],
+    "moments": [
+      "any"
+    ],
+    "stay": 35
+  },
+  "meets": {
+    "skins": [],
+    "companies": []
+  },
+  "rare": "sometimes"
 }

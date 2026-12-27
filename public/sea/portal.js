@@ -48,13 +48,12 @@ export function create(ctx) {
   const {THREE, water, camera, seed} = ctx, V = THREE.Vector3, object = new THREE.Group(), gate = createGate(THREE)
   const own = {uDark: {value: 0}, uRoomPulse: {value: 0}, uRoomTint: {value: new V(1, 1, 1)}, uGrow: {value: 0}, uDoor: {value: 0}, uKind: {value: 0}, uGateSeed: {value: 0}, uCross: {value: 0}, uPlay: {value: 0}, uWhite: {value: 0}, uWhiteSun: {value: new V(0, 1, 0)}, uRoomDeep: {value: new V(0, 0, -1)}, uRoomBurst: {value: 0}, uRoomFire: {value: .112}}
   const room = createToys(ctx, gate, own, roomGLSL), frame = createFrame(ctx, gate, own), pass = createPass(ctx, gate, own, object), ink = createInk(ctx, gate), glass = createGlass(ctx, gate), woven = createWoven(ctx, gate), paper = createPaper(ctx, gate)
-  // The rare worlds. seen = the journal words that say when it last came; lazy = only its own frame asks for its program
-  // (due Infinity until then), where the drawing keeps its old way and may be prepared ahead.
+  // seen = the journal words that say when this world last came.
   const worlds = [
     {key: "ink", ctrl: ink, rows: PAPERS, seen: r => r.name},
-    {key: "glass", ctrl: glass, rows: GLASSES, seen: () => "glass", lazy: true},
-    {key: "woven", ctrl: woven, rows: WEAVES, seen: () => "woven", lazy: true},
-    {key: "paper", ctrl: paper, rows: PAPERSETS, seen: () => "paper", lazy: true},
+    {key: "glass", ctrl: glass, rows: GLASSES, seen: () => "glass"},
+    {key: "woven", ctrl: woven, rows: WEAVES, seen: () => "woven"},
+    {key: "paper", ctrl: paper, rows: PAPERSETS, seen: () => "paper"},
   ]
   let world = ink /* the rare world that is coming, or is on */; object.add(room.object, frame.object); room.object.visible = frame.object.visible = false
   let apart = 0, roomKey = 1, asked = false, home = null, grow = 0, since = 40, inside = 0, count = 0, fresh = true, tries = 0, age = 0, wasRelease = 0, released = -99, n = 0, liveliness = .4, leaps = 0, poured = false, due = null, song = null, songAt = 0, weights = {white: 1}
@@ -67,16 +66,25 @@ export function create(ctx) {
     return home || info.door || gate.at.distanceTo(water.uniforms.uHeroPos.value) < 60 ? 0 : 4
   }
   const ready = ctx.prepare?.(object, when)
-  let pending = false
+  let pending = false, forecast = null, look = true, changeUntil = -1
   const choices = []
   if (ready) {
-    const choice = (o, used, idle = 22) => { // idle = when it may be prepared though nothing asks for it yet
-      const stands = ctx.prepare(o, () => info.state !== "away" && used() ? when() : idle)
+    const choice = (o, used, rare) => {
+      const stands = ctx.prepare(o, (t, hidden) => {
+        // Even a short spell in the pocket can buy the one the journal wants.
+        // In sight, borrow only the change of song or the lull inside a dive.
+        if (rare && rare === forecast && !info.mood) {
+          if (hidden) return -2
+          if (water.dive?.slow || t < changeUntil) return 0
+        }
+        if (info.state !== "away" && used()) return when()
+        return rare ? Infinity : 22
+      })
       choices.push(() => used() && !stands())
     }
     for (const o of frame.object.children) choice(o, () => o.visible)
     choice(room.unicorn, () => info.play)
-    for (const w of worlds) if (w.ctrl.material) choice(w.ctrl.material, () => info.ink && world === w.ctrl, w.lazy ? Infinity : undefined) // few visits meet a lazy one: only its own frame asks for it
+    for (const w of worlds) if (w.ctrl.material) choice(w.ctrl.material, () => info.ink && world === w.ctrl, w.ctrl)
   }
   const p = new V(), q = new V(), d = new V(), drift = new V(), nudge = new V(), nudgeV = new V(), camWas = new V(0, 0, 9), leadWas = new V(0, 0, 9), turn = new THREE.Quaternion(), dir = new V(0, 0, -1)
   const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
@@ -173,7 +181,15 @@ export function create(ctx) {
       liveliness += (life - liveliness) * dt * .06; const opening = music.release > .05 && wasRelease <= .05; wasRelease = music.release; if (opening && t - released > 9) { released = t; room.release(t, P) }
 
       // Is it time for a drawing? The journal says so. Then its frame opens ahead on the way that is being swum, never where one would only pass by.
-      const songs = water.almanac?.songs ?? null; if (songs !== song) { song = songs; songAt = t }
+      const songs = water.almanac?.songs ?? null
+      if (songs !== song) {
+        changeUntil = song === null ? -1 : t + .5
+        song = songs; songAt = t; look = true
+      }
+      // Look ahead without choosing a row or marking a visit. A dive can
+      // cancel a waiting gate, so never delay the real wish to catch one.
+      // Look again three times a second: a temple, or a song that ends sooner, can take the visit away.
+      if (ready && (look || n % 20 === 2)) { forecast = rareWish((water.ends ?? Infinity) - songAt)?.ctrl; look = false }
       if (n % 20 === 2) due = info.lead || info.cam || info.mood || asked || info.ink === 1 && info.state !== "away" || busy(t) || water.meet?.k > .02 || water.free > .02 ? null : rareWish(t - songAt)
 
       // When and where

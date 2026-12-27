@@ -81,7 +81,7 @@ test("no card is asked for a step with its edges the wrong way round", () => {
   const wrong = glsl => [...glsl.matchAll(/smoothstep\((-?[\d.]+),(-?[\d.]+),/g)].filter(([, a, b]) => +a >= +b).map(m => m[0])
   assert.deepEqual(wrong(wovenGLSL), []); assert.equal(wrong("smoothstep(.45,.05,x)").length, 1); assert.doesNotMatch(wovenGLSL, /texture2D\(/)
 })
-test("each rare world waits for its own program only, and the cloth is prepared by nothing but its own frame", () => {
+test("without a journal only a cloth frame asks for the cloth", () => {
   for (const kind of ["ink", "woven"]) {
     const water = createWater(), camera = new THREE.PerspectiveCamera(50, .55, .05, 220), jobs = new Map(), stand = new Set()
     const it = portal.create({THREE, water, camera, post: post(), quality: {name: "phone", amount: .3, detail: .4, samples: 0}, seed: 7, random: () => .5, renderer: {}, make: createHelper(false), prepare(o, due) { jobs.set(o, due); return () => stand.has(o) }})

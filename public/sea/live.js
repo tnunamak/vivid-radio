@@ -99,6 +99,7 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
     if (Number.isSafeInteger(value) && value >= 0) { bucket[0]++; bucket[1] += value; bucket[2] = Math.max(bucket[2], value) }
   }
   const main = [0, 0, 0], shadows = [0, 0, 0], page = []
+  // Nearest rank: always a time that a picture really took. Of 4 and 20 ms the middle one is 4.
   const percentile = p => Math.round(page[Math.ceil(page.length * p) - 1] * 10) / 10
   const renderSummary = bucket => bucket[0] ? [bucket[0], Math.round(bucket[1] / bucket[0] * 10) / 10, bucket[2]] : undefined
   const cut = () => {

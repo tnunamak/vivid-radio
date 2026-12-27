@@ -845,6 +845,10 @@ test("when every world near a still camera stands, no more are built", async () 
     camera.position.set(x + w.R * 3, y, z); camera.lookAt(x, y, z); camera.updateMatrixWorld(); for (const o of worlds) if (o !== w) o.shown = 0; part.draw(frame)
     assert.ok(under.visible && under.geometry === w.mesh.geometry && under.material.uniforms.uSlot.value === w.slot && under.renderOrder < w.mesh.renderOrder, "the nearest world has its depth laid down first"); assert.equal(under.material.vertexShader, w.mesh.material.vertexShader, "and in the same place")
     const kept = w.recipe; w.recipe = "maze"; part.draw(frame); assert.ok(!under.visible, "a maze would lose by it"); w.recipe = kept
+    camera.lookAt(x + w.R * 3 - 1, y, z - 1); part.draw(frame)
+    assert.equal(w.mesh.geometry.drawRange.count, 0, "outside the narrow view the stone costs no triangles")
+    assert.ok(w.mesh.userData.shadowForm(w.mesh.geometry, .05, () => true, 0).drawRange.count > 0, "it still casts into the picture")
+    camera.lookAt(x, y, z); part.draw(frame); assert.ok(under.visible && w.mesh.visible, "turning back restores both passes")
     w.mesh.layers.mask = 0; part.draw(frame); assert.ok(!under.visible, "a world that is held back leaves no hole"); part.dispose()
   } finally { delete globalThis.Worker }
 })
