@@ -8,13 +8,15 @@ import { R, wrap } from "./water.mjs";
 // Whoever looks, wins. These hands never look at the gold: three only tap, one
 // strokes anywhere, one always strokes the same way, a stroke every so many
 // ticks. Two tap when the light of their ring says go, one of them waits for it
-// everywhere and the other only where he can hope for it.
+// everywhere and the other only where he can hope for it. Two leave Red the
+// time of his first race: one taps whenever Red leaps, one just every 3.5 s.
 // A shorter flick would leave Red in the pace of his first race, in every season.
 const EVERY = [40, 60, 120];
 const HANDS = {
   "taps fast": { every: 24 }, taps: { every: 40 }, "taps slowly": { every: 90 },
   anywhere: { stroke: 30, any: true }, "one way": { stroke: 30 },
   waits: { light: 360 }, "waits in the ring": { light: 360, ring: true },
+  "taps after Red": { every: Infinity, red: true, slow: true }, "taps very slowly": { every: 420, slow: true },
 };
 
 function* waiting(s, { light, ring: only }) {
@@ -48,12 +50,14 @@ function won({ stroke, any, every: pace, ...rest }, tide, level, i) {
     }
     if (t >= every * (.85 + .3 * dice())) t = -1;
     step(s, hand);
+    if (rest.red && t > last && s.events.some(e => e.kind === "leap" && e.who === 1)) t = -1;
   }
   return s.winner === 0;
 }
 
 // Every season there is, so that none can be won with closed eyes. Who waits for
 // the light does look at something, and in the first race that may win him half.
+// Who gives Red time wins that race, but seldom another, so no season either.
 test("a finger that does not look wins no season", () => {
   const N = 16, levels = RIVALS.map((_, i) => i + 1), told = {};
   for (const [name, hand] of Object.entries(HANDS)) {
@@ -62,7 +66,7 @@ test("a finger that does not look wins no season", () => {
     const mean = a => a.reduce((x, y) => x + y) / a.length, say = () => `${name}: ${JSON.stringify(seasons)}`;
     for (const [t, season] of seasons.entries()) {
       assert.ok(mean(season) <= (t ? .3 : .4), say());
-      season.forEach((share, i) => assert.ok(share <= (hand.light && !i ? .7 : .45), say()));
+      season.forEach((share, i) => assert.ok(share <= (i ? .45 : hand.slow ? .95 : hand.light ? .7 : .45), say()));
     }
   }
   if (process.env.TELL) console.log(JSON.stringify(told));
