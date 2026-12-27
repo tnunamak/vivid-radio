@@ -11,9 +11,9 @@ export const goes = s => you(s) ?? false;
 // Once the light was let go the serpent follows it and ties itself, so there is nothing to say. The words are
 // back when it does not come.
 const FOLLOWS = 1.6;
-export const say = s => s.sun.down ? held(opening(s)) : s.knot || s.sun.fx && s.sun.age < FOLLOWS ? "" : "Through the loop!";
+export const say = s => s.sun.down ? held(opening(s)) : s.knot || s.sun.fx && s.sun.age < FOLLOWS ? "" : "Pull to tie it!";
 // The same goes for a finger that stays down after the head went through, or when there is no loop any more.
-const held = gate => gate?.lift ? "Let go now!" : !gate || gate.entered ? "" : "Through the loop!";
+const held = gate => gate?.lift ? "Let go now!" : !gate || gate.entered ? "" : "Pull to tie it!";
 // The loop that is meant, along the serpent itself, and then the knot that it became.
 export const lit = s => { const gate = opening(s)?.loop, [from, to] = s.finish ? ends(s) : gate ? [gate.i, gate.j] : []; return to ? s.animal.p.slice(Math.round(from), Math.round(to) + 1).map(({ x, y, z }) => ({ x, y, z })) : null; };
 const ends = s => [s.finish.links[0], s.finish.links.at(-1)];

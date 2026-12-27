@@ -85,11 +85,11 @@ export function imprints(gl) {
       data[n++] = mode; data[n++] = live; data[n++] = flash; data[n++] = clock;
     }
   }
-  return (s, across) => {
+  return (s, across, only) => {
     n = 0;
     const story = replay(s);
     for (let side = 0; side < 2; side++) {
-      const active = !s.taught && side === shoreLight(s);
+      const active = !s.taught && !only && side === shoreLight(s);
       const pulse = .5 + .5 * Math.cos(s.tick / 22);
       mark(side ? W - 106 : 106, 698, active ? 29 + 2 * pulse : 24,
         SIDE[side], active ? 1 : .58, 0, 2 * side, +active, active ? pulse * .35 : 0, s.tick / 150);

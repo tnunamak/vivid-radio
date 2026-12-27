@@ -16,7 +16,7 @@ export function painter(gl) {
   const skyAndGlass = target(gl), water = reflection(gl, noise), drops = spray(gl);
   let last, key, still;
   const ready = readyToPaint(gl);
-  return (s, { across, quiet }, level = 0) => {
+  return (s, { across, quiet, only }, level = 0) => {
     if (!ready()) return false;
     const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
     if (last !== s.world) {
@@ -44,8 +44,8 @@ export function painter(gl) {
     gl.viewport(0, 0, w, h);
     water(s, across, skyAndGlass.texture, field.texture, key);
     drops(s, across, skyAndGlass.texture, level);
-    hands(s, across);
-    lights.shore(s, across, quiet);
+    hands(s, across, only);
+    lights.shore(s, across, quiet, only);
     return true;
   };
 }
