@@ -1,11 +1,13 @@
 // A hand is {down, x, y} in the lab's 400-wide picture. Drag in the
-// direction of the turn, anywhere. Hold to skim. Lift to jump. Hands off,
+// direction of the turn, anywhere, or to the gold on the glass, or pull
+// back from it like a slingshot. Hold to skim. Lift to jump. Hands off,
 // the fish waits on the shore. On older tapes a crest threw it again.
 import { Math } from "../../kit/maths.mjs";
-import { STEP, clamp, random, tenth } from "../../kit/run.mjs";
+import { STEP, TAU, clamp, random, tenth } from "../../kit/run.mjs";
 import { R, C, LIFE, angle, point, water, wrap } from "./water.mjs";
 import { both, breaks, waits, grounds, meals, shoal, schools, scatter, settle, crossing, migration, swimOn, REACH, SWALLOW, WIN } from "./shoal.mjs";
 import { mind, rival } from "./rival.mjs";
+import { seen } from "./glass.mjs";
 import { breakOn, landings, recover } from "./contact.mjs";
 
 export const RIVALS = [1, 2, 3, 5];
@@ -30,9 +32,14 @@ const FINGERS = {
 };
 // Up to 6 a fish without a finger bounced on by itself. From 7 on White
 // waits for one: 7 is the first race, 8 the second and 9 the bigger ones.
-export const FINGER = Object.freeze({ ...FINGERS, 7: FINGERS[3], 8: FINGERS[4], 9: FINGERS[6] });
+// From 10 on, in the same order, the finger may also pull back like a
+// slingshot, or run to the gold on the glass.
+export const FINGER = Object.freeze({
+  ...FINGERS, 7: FINGERS[3], 8: FINGERS[4], 9: FINGERS[6],
+  ...Object.fromEntries([3, 4, 6].map((race, i) => [10 + i, Object.freeze({ ...FINGERS[race], reads: true })])),
+});
 // The leagues that each race has had, the newest last.
-const RACES = [[3, 7], [4, 8], [5, 6, 9], [5, 6, 9]];
+const RACES = [[3, 7, 10], [4, 8, 11], [5, 6, 9, 12], [5, 6, 9, 12]];
 // Who puts the finger down in the air means the next leap, however long
 // before the landing that lift comes. The end of the stroke that sent him
 // off is no new order, unless it is the landing it just missed.
@@ -48,7 +55,7 @@ function swimmer(a) {
   };
 }
 
-export function start(seed = 1, { mode = "rival", level = 1, league = 9 } = {}) {
+export function start(seed = 1, { mode = "rival", level = 1, league = 12 } = {}) {
   const dice = random(seed);
   level = clamp(Math.trunc(level) || 1, 1, mode === "rival" && league ? RIVALS.length : 3);
   const s = {
@@ -99,10 +106,83 @@ function release(hand) {
   return shot;
 }
 
-function stroke(f, input, league, points = false) {
+// Three ways to say the same thing. A finger points from the fish to the
+// gold, or runs from where it went down to the gold on the glass, or pulls
+// back from it like a slingshot. The gold tells which: each way is as much in
+// DOUBT as the stroke would miss the nearest gold by. Nobody changes the way
+// at every stroke, so the doubts of the earlier strokes count too, up to SURE.
+// One odd stroke turns nothing round, a few in a row can. A finger that has
+// moved by STILL is read again, one that then rested for REST ticks teaches.
+// Until he has shown his way, he points unless another is clearer by ODD.
+// Eyes and hand are AGO seconds late. So a fish in the air counts from where
+// he was as well, and gold that was just eaten is still gold that long.
+// He goes on meaning the same, by KEEP, until he lifts.
+const WIDE = 12, CLEAR = 36, ODD = 1.5, KEEP = 3, SURE = 14, AGO = .4, REST = 6, THERE = 30, FIRST = .06, STILL = .05;
+const POINTS = Object.freeze({ x: 1, y: 0 }), BACK = Object.freeze({ x: -1, y: 0, back: true });
+const NOTHING = Object.freeze({ points: 0, back: 0, eye: 0 });
+const apart = (a, b) => Math.abs(Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y)) * 360 / TAU;
+const doubt = miss => (Math.min(miss, CLEAR) / WIDE) ** 2 / 2;
+
+// How to turn the stroke, so that it says where the fish shall go.
+function reading(f, stroke, golds) {
+  const h = f.hand, miss = { points: 180, back: 180, eye: 180 };
+  let goal;
+  for (const g of golds) for (const ago of f.wet ? [0] : [0, AGO]) {
+    const at = { x: f.x - f.vx * ago, y: f.y - f.vy * ago };
+    const there = seen(at, g, h.x, h.y), points = apart(stroke, { x: g.x - at.x, y: g.y - at.y });
+    miss.points = Math.min(miss.points, points);
+    miss.back = Math.min(miss.back, 180 - points);
+    // A finger that went down right on it is not on its way there.
+    const runs = Math.hypot(there.x, there.y) < THERE ? 180 : apart(stroke, there);
+    if (!goal || runs < miss.eye) { miss.eye = runs; goal = g; }
+  }
+  h.doubts = { points: doubt(miss.points), back: doubt(miss.back), eye: doubt(miss.eye) };
+  const known = f.habit ?? NOTHING, was = !h.way ? "" : h.way.back ? "back" : h.way.eye ? "eye" : "points";
+  const sum = way => h.doubts[way] + known[way] + (way === "points" ? 0 : ODD) - (way === was ? KEEP : 0);
+  const points = sum("points"), back = sum("back"), eye = sum("eye");
+  return points <= back && points <= eye ? POINTS : back <= eye ? BACK : towards(f, goal);
+}
+
+// From where that gold is on the glass to where it is in the sea.
+function towards(f, { n, x, y }) {
+  const to = { x: x - f.x, y: y - f.y }, on = seen(f, { x, y }, f.hand.x, f.hand.y), far = Math.hypot(to.x, to.y) * Math.hypot(on.x, on.y);
+  return { x: (on.x * to.x + on.y * to.y) / far, y: (on.x * to.y - on.y * to.x) / far, eye: true, n };
+}
+
+// Remember how this stroke was meant, once. The best way stays at zero.
+function learn(f) {
+  const { doubts, read } = f.hand;
+  delete f.hand.doubts;
+  if (!doubts || Math.hypot(read.x, read.y) < .3) return;
+  const known = f.habit ?? NOTHING, sum = way => known[way] + doubts[way];
+  const points = sum("points"), back = sum("back"), eye = sum("eye"), best = Math.min(points, back, eye);
+  f.habit = { points: Math.min(SURE, points - best), back: Math.min(SURE, back - best), eye: Math.min(SURE, eye - best) };
+}
+
+// All the rest of the game sees where the finger sends the fish.
+function mean(f, x, y, golds) {
+  const h = f.hand;
+  if (Math.hypot(x, y) > FIRST && !(h.read && Math.hypot(x - h.read.x, y - h.read.y) <= STILL)) {
+    // He has leapt or rested with the finger down, so this is the next stroke.
+    if (h.read && (h.read.leap !== f.launches || h.rest > REST)) learn(f);
+    h.way = reading(f, { x, y }, golds);
+    h.read = { x, y, leap: f.launches };
+    h.rest = 0;
+  } else if (h.read) {
+    h.rest++;
+    // The fish and the gold move on under a finger that rests.
+    const goal = h.way.eye && golds.find(g => g.n === h.way.n);
+    if (goal && Math.hypot(goal.x - f.x, goal.y - f.y) > 8) h.way = towards(f, goal);
+  }
+  h.raw = { x, y };
+  const way = h.way ?? POINTS;
+  h.dx = x * way.x - y * way.y; h.dy = x * way.y + y * way.x;
+}
+
+function stroke(f, input, league, golds, { points, reads } = {}) {
   if (input?.cancel) { f.hand = null; return; }
   if (!f.hand && !input?.down) return;
-  if (input && !input.down) { f.hand = release(f.hand); return; }
+  if (input && !input.down) { if (reads) learn(f); f.hand = release(f.hand); return; }
   const h = f.hand ??= { x: tenth(input.x), y: tenth(input.y), recent: [], ...(points && { points }), ...(league > 6 && !f.wet && { ahead: true }) };
   if (input) {
     const dx = tenth(input.x) - h.x, dy = tenth(input.y) - h.y;
@@ -111,8 +191,9 @@ function stroke(f, input, league, points = false) {
     // usual stroke by 28 points. A full skate keeps its full travel.
     const slack = f.launches ? 0 : clamp((28 - distance) * .25, 0, 5);
     const gain = clamp((distance - 3 - slack) / K.reach, 0, 1) / (distance || 1);
-    h.dx = dx * gain; h.dy = dy * gain;
-  }
+    if (reads) mean(f, dx * gain, dy * gain, golds);
+    else { h.dx = dx * gain; h.dy = dy * gain; }
+  } else if (h.raw) mean(f, h.raw.x, h.raw.y, golds);
   // The fin starts to bite at once. Keep drawing it out for a deeper
   // turn. Opening the fins in the air carries through the landing.
   const load = clamp(Math.hypot(h.dx, h.dy) * 2.8, 0, 1);
@@ -296,10 +377,10 @@ function ride(s, f, i) {
     const sweep = clamp(Math.hypot(f.hand.dx - old.dx, f.hand.dy - old.dy) * 8, 0, 1);
     f.hand.cup = (f.hand.cup ?? 0) + (1 - ease * sweep) / (f.launches ? full : opening);
     if (f.hand.cup >= 1) {
-      const { x, y, dx, dy } = f.hand;
+      const { x, y, dx, dy, way, read, doubts, raw, rest } = f.hand;
       f.hand = { ...release(f.hand), full: true };
       depart(s, f, i);
-      f.hand = { x, y, dx, dy, ...(points && { points }), recent: [] };
+      f.hand = { x, y, dx, dy, ...(way && { way }), ...(read && { read, doubts, raw, rest }), ...(points && { points }), recent: [] };
       return;
     }
   }
@@ -455,9 +536,10 @@ export function step(s, hand, other) {
   const hands = s.minds?.map((brain, j) => rival(s, j + 1, K, brain));
   s.tick++;
   while (s.waves.length && s.tick - s.waves[0].tick > LIFE) s.waves.shift();
+  const reads = FINGER[s.league]?.reads, golds = reads && s.gone ? [...before, ...s.gone] : before;
   for (let i = 0; i < s.players.length; i++) {
     const f = s.players[i];
-    stroke(f, i === 0 ? hand : hands ? hands[i - 1] : other, s.league, !i && FINGER[s.league]?.points);
+    stroke(f, i === 0 ? hand : hands ? hands[i - 1] : other, s.league, golds, i ? undefined : FINGER[s.league]);
     move(s, f, i);
   }
   if (waits(s) && s.players[0].hand) s.touched = s.tick;
@@ -471,6 +553,11 @@ export function step(s, hand, other) {
     if (s.opening.held >= 26) delete s.opening;
   }
   scatter(s, before);
+  if (reads) {
+    const here = schools(s), gone = before.filter(b => !here.some(g => g.n === b.n)).map(({ n, x, y }) => ({ n, x, y, tick: s.tick }));
+    if (gone.length || s.gone) s.gone = [...(s.gone ?? []).filter(g => s.tick - g.tick <= AGO / STEP), ...gone];
+    if (!s.gone?.length) delete s.gone;
+  }
   if (s.league && !s.over) {
     const targets = schools(s);
     for (let i = 0; i < s.players.length; ++i) seat(s, s.players[i], i, targets);
