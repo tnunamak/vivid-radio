@@ -15,8 +15,8 @@ function runUp(s,side,tower){
   return s
 }
 test("the same seed and the same fingers give the same match",()=>{
-  const s=begin(85),hands=[0,1,2].map(i=>createHand("balanced",32+i,i)),log=[];let prev=[up,up,up]
-  for(let i=0;i<4*HZ;i++){const e={beat:i%60===0,opening:i===3*HZ?1:null};prev=hands.map(h=>({...h(s,3,prev,()=>({}))}));log.push([prev,e]);step(s,prev,e)}
+  const s=begin(85),hands=[0,1,2].map(i=>createHand("balanced",32+i,i)),log=[]
+  for(let i=0;i<4*HZ;i++){const e={beat:i%60===0,opening:i===3*HZ?1:null};const now=hands.map(h=>({...h(s,3,()=>({}))}));log.push([now,e]);step(s,now,e)}
   const play=seed=>{const r=begin(seed);for(const[hands,e]of log)step(r,hands,e);return r}
   assert.deepEqual(play(85),s);assert.notDeepEqual(play(86),s)
 })
@@ -38,4 +38,17 @@ test("a tower cannot hide its line in the thumb's place",()=>{
 })
 test("letting go keeps the rings and frees the heart",()=>{
   const s=scene();step(s,[none,none,none]);assert.equal(s.heart.tower,-1);assert.equal(s.heart.loose,0);assert.deepEqual(s.rings,[7,2,1])
+})
+// The tower swims straight up and lets go while the heart swings to one side.
+const thrown=(side,k={})=>{const s=scene(k);s.heart.vx=side*150;s.heart.vy=-60;step(s,[none,none,none]);return s}
+test("letting go throws the heart the way it swings, to either side",()=>{
+  for(const side of[-1,1]){const s=thrown(side),x=s.heart.x;assert.ok(s.heart.vx*side>550);for(let n=0;n<.3*HZ;n++)step(s,[none,none,none]);assert.ok((s.heart.x-x)*side>100,`flew ${(s.heart.x-x)*side}`)}
+})
+test("the thrower gets its heart back only when it has slowed down, a rival sooner",()=>{
+  const chase=i=>{const s=thrown(1);for(let n=0;n<6*HZ;n++){const p=s.players[i];Object.assign(p,{x:s.heart.x,y:Math.min(560,s.heart.y),vx:0,vy:0});const v=Math.hypot(s.heart.vx,s.heart.vy);step(s,[0,1,2].map(j=>j===i?up:none));if(s.heart.tower===i)return{v,t:n/HZ}}return null}
+  const own=chase(0),rival=chase(1);assert.ok(own.v<130,`taken at speed ${own.v}`);assert.ok(rival.v>200);assert.ok(rival.t<own.t)
+})
+test("a heart thrown low comes back to where swimmers can reach it",()=>{
+  const low=k=>{const s=scene(k);Object.assign(s.players[0],{y:540});Object.assign(s.heart,{x:200,y:684,vx:0,vy:200});let n=0;do step(s,[none,none,none]);while(s.heart.y>560&&++n<4*HZ);return n/HZ}
+  assert.ok(low({})<.8,`${low({})} s`)
 })

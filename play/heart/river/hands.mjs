@@ -12,33 +12,40 @@ function value(s,i,until,w){
   else{const g=seg(p,s.players[h.tower],h);v+=w.ready*(1.3-Math.max(0,Math.abs(g.d-130)-50)/150-Math.abs(g.t-.55)*.5)+(s.heart.loose*.02)}
   return v
 }
-export function createHand(style,seed,i,skill=1){
+// What the song does in the next m steps.
+const soon=(event,tick,m)=>{let e=event(tick+m);for(let n=1;n<m;n++){const f=event(tick+n);e={beat:e.beat||f.beat,opening:e.opening??f.opening}}return e}
+// Nobody sees another one's thumb: a hand takes it that everybody swims on as the picture shows.
+const seems=(s,i,own)=>s.players.map((p,j)=>{if(j===i)return own;const v=Math.hypot(p.vx,p.vy);return{down:p.down,dx:v>20?p.vx/v:0,dy:v>20?p.vy/v:0}})
+// late: steps between seeing and doing. The hand knows its own strokes that are still on their way, and nothing newer about the others.
+// lets: when it may let go; without it the hand looks for the moment itself.
+export function createHand(style,seed,i,{skill=1,late=30,lets=null}={}){
   const w=STYLES[style],r=random(seed),period=Math.round((skill<1?.4:.25)*HZ),err=skill<1?.2:.09,horizon=skill<1?.45:.9
-  let input={down:true,dx:0,dy:-1},next=0,noise=0,run=null // run: a run-up that was begun is swum to its end.
+  let input={down:true,dx:0,dy:-1},next=0,noise=0,run=null;const way=Array(late).fill(input) // run: a run-up that was begun is swum to its end.
   const across=(t,i,tower)=>{const p=t.players[tower],h=t.heart,q=t.players[i],mx=p.x+.55*(h.x-p.x)-q.x,my=p.y+.55*(h.y-p.y)-q.y,e=Math.min(.6,.1+Math.hypot(mx,my)/t.k.speed),x=mx+e*(p.vx+h.vx)/2,y=my+e*(p.vy+h.vy)/2,d=Math.hypot(x,y)||1;return{down:true,dx:x/d+noise,dy:y/d-noise}}
-  return(s,until,prev,event)=>{
-    if(run){if(s.heart.tower!==run.tower)run=null;else if(s.tick<run.turn)return input;else if(!run.turned){run.turned=true;return input=across(s,i,run.tower)}else if(s.tick<run.end)return input;else run=null}
-    if(s.tick<next)return input
-    next=s.tick+period;noise=noise*.8+(r()*2-1)*err
-    const tower=s.heart.tower,me=s.players[i]
-    const acts=Array.from({length:14},(_,n)=>({down:true,dx:Math.cos(n*Math.PI/7+noise),dy:Math.sin(n*Math.PI/7+noise)}));acts.push({down:true,dx:0,dy:0});if(!w.never&&s.heart.tower===i)acts.push({down:false,dx:0,dy:0})
+  const ahead=(s,event)=>{const t=copy(s);for(let n=0;n<late;n+=BIG){const m=Math.min(BIG,late-n);step(t,seems(s,i,way[n]),soon(event,t.tick,m),m)}return t}
+  function decide(seen,until,event){
+    const now=seen.tick+late
+    if(run){if(seen.heart.tower!==run.seen)run=null;else if(now<run.turn)return input;else if(!run.turned){run.turned=true;return input=across(ahead(seen,event),i,run.tower)}else if(now<run.end)return input;else run=null}
+    if(now<next)return input
+    next=now+period;noise=noise*.8+(r()*2-1)*err
+    const s=ahead(seen,event),tower=s.heart.tower,own=tower===i
+    const acts=Array.from({length:14},(_,n)=>({down:true,dx:Math.cos(n*Math.PI/7+noise),dy:Math.sin(n*Math.PI/7+noise)}));acts.push({down:true,dx:0,dy:0})
+    if(own&&lets){if(lets(s,r))return input={down:false,dx:0,dy:0}}else if(own&&!w.never)acts.push({down:false,dx:0,dy:0})
     // A run-up is two steps: away, and then across the line. It is begun only when it should cut.
-    const plans=acts.map(a=>[a,null,0]);if(skill>=1&&tower>=0&&tower!==i)for(let n=0;n<7;n++)for(const wait of[.2,.4])plans.push([acts[n*2],"across",wait])
-    if(tower>=0&&tower!==i)plans.push([null,"across",0])
+    const plans=acts.map(a=>[a,null,0]);if(skill>=1&&tower>=0&&!own)for(let n=0;n<7;n++)for(const wait of[.2,.4])plans.push([acts[n*2],"across",wait])
+    if(tower>=0&&!own)plans.push([null,"across",0])
     let best=-1e9,chosen=null
     for(const[a,then,wait]of plans){
-      const t=copy(s);let now=a,first=a
-      for(let n=0,turned=false;n<(then?horizon+.35:horizon)*HZ;){
-        if(then&&!turned&&n>=wait*HZ){turned=true;
-          now=across(t,i,tower);first??=now
-        }
-        n+=BIG;let ev=event(s.tick+n);for(let m=1;m<BIG;m++){const e=event(s.tick+n-m);ev={beat:ev.beat||e.beat,opening:ev.opening??e.opening}}
-        step(t,prev.map((v,j)=>j===i?now:v),ev,BIG)
+      const t=copy(s),others=seems(s,i,a);let first=a
+      for(let n=0,turned=false;n<(then?horizon+.35:horizon)*HZ;n+=BIG){
+        if(then&&!turned&&n>=wait*HZ){turned=true;others[i]=across(t,i,tower);first??=others[i]}
+        step(t,others,soon(event,t.tick,BIG),BIG)
       }
       if(then&&t.heart.tower!==i)continue
       const v=value(t,i,until,w);if(v>best){best=v;input=first;chosen=then==="across"?wait:null}
     }
-    if(skill>=1&&chosen!==null)run={tower,turn:s.tick+chosen*HZ,turned:!chosen,end:s.tick+(chosen+.55)*HZ}
+    if(skill>=1&&chosen!==null)run={tower,seen:seen.heart.tower,turn:now+chosen*HZ,turned:!chosen,end:now+(chosen+.55)*HZ}
     return input
   }
+  return(s,until,event)=>{const a=decide(s,until,event);if(!late)return a;way.push(a);return way.shift()}
 }
