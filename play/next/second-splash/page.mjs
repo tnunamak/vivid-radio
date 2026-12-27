@@ -3,7 +3,7 @@ import { ladder } from "../../kit/shelf.mjs";
 import { colours, names } from "./coats.mjs";
 import { oceanSound } from "./sound.mjs";
 import { prepare } from "./voices.mjs";
-import { RIVALS, launch, start, step } from "./rules.mjs";
+import { RIVALS, launch, learned, start, step } from "./rules.mjs";
 import { meals, rest, shoal, WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
 import { onPicture, onWater } from "./lens.mjs";
@@ -48,6 +48,8 @@ const levels = fixed ? null : ladder("secondsplash", { from: 0, most: RIVALS.len
 const preset = clamp(parseInt(params.get("level")) || 1, 1, RIVALS.length);
 let upcoming = draw();
 let s, log, due, pointer, anchor, then, debt, tape, finished, seen, readyAt, idle;
+// How the finger of this visit aims, as far as the last race has learned it.
+let habit;
 // The name stands over the first race of a visit, and the first tape.
 let opening = true, taped = null;
 // What has been won between races. A set level is practice and keeps none.
@@ -142,7 +144,10 @@ const switched = () => levels ? levels.look() !== undefined : !s;
 function reset(seed, recording = null, fresh = !recording && switched()) {
   sound.reset();
   const saved = recording ? null : levels?.anew();
-  s = start(seed, recording ? { league: 0, ...recording } : { mode, level: saved || preset });
+  if (s && !tape) habit = learned(s);
+  // Nothing goes along from one side of the recording switch to the other.
+  if (fresh) habit = undefined;
+  s = start(seed, recording ? { league: 0, ...recording } : { mode, level: saved || preset, habit });
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = seen = 0;
   if (upcoming === seed) {
@@ -372,7 +377,7 @@ if (!view) {
 
 // The page, the recorder and a local replay all use the same finger.
 globalThis.secondSplash = view && {
-  record: () => ({ seed: s.seed, mode: s.mode, level: s.level, league: s.league ?? 0, ticks: s.tick, log: log.slice() }),
+  record: () => ({ seed: s.seed, mode: s.mode, level: s.level, league: s.league ?? 0, habit: s.habit, ticks: s.tick, log: log.slice() }),
   replay: recording => reset(recording.seed, { ...recording }),
   seek(ticks) {
     if (!tape || !Number.isInteger(ticks) || ticks < 0 || ticks > 120 * 1200) return;

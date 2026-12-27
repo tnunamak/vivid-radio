@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { seen } from "./glass.mjs";
-import { start, step } from "./rules.mjs";
+import { learned, start, step } from "./rules.mjs";
 import { schools } from "./shoal.mjs";
 
 // How often does the fish do what the finger meant? Whole races, played the
@@ -13,14 +13,15 @@ const LATE = 48, HALF = Math.PI / 4;
 
 // A usual hand: it sees the sea 0.4 s late, is up to 15 degrees off, looks
 // again all the while it is down, and turns there as fast as a finger does.
-function race(level, seed, means) {
-  const s = start(seed, { level }), f = s.players[0], views = [], places = new Map();
+// hand(n) is what the nth touch of the race means. With held it never lifts.
+function race(level, seed, hand, { habit, held } = {}) {
+  const s = start(seed, { level, habit }), f = s.players[0], views = [], places = new Map();
   let dice = seed * 48271 % 2147483647;
   const any = () => (dice = dice * 48271 % 2147483647) / 2147483647;
-  const strokes = { all: 0, wrong: 0, won: 0 };
-  let finger = null, wait = 72, last = null;
+  const strokes = [];
+  let finger = null, wait = 72, last = null, touches = 0, means;
   const done = () => {
-    if (last) { strokes.all++; if (last.wrong) strokes.wrong++; }
+    if (last) strokes.push(last);
     last = null;
   };
   // How far the stroke has to be turned to go where he wants.
@@ -33,7 +34,8 @@ function race(level, seed, means) {
     views.push({ x: f.x, y: f.y, golds: schools(s).map(({ n, x, y }) => ({ n, x, y })) });
     const view = views[Math.max(0, views.length - 1 - LATE)];
     if (!finger && wait-- <= 0) {
-      finger = { x: 110 + 180 * any(), y: 330 + 220 * any(), off: (any() * 2 - 1) * Math.PI / 12, far: 90 + 60 * any(), left: 48 + Math.floor(any() * 110), dx: 0, dy: 0 };
+      means = hand(touches);
+      finger = { n: touches++, x: 110 + 180 * any(), y: 330 + 220 * any(), off: (any() * 2 - 1) * Math.PI / 12, far: 90 + 60 * any(), left: held ? Infinity : 48 + Math.floor(any() * 110), dx: 0, dy: 0 };
     }
     if (!finger) { step(s); continue; }
     if (finger.left-- <= 0) {
@@ -58,12 +60,13 @@ function race(level, seed, means) {
     // cannot say what was meant.
     const should = turned(f, at), drawn = Math.atan2(finger.dy, finger.dx);
     const clear = Math.abs(turn(drawn + should - to(f, at))) < HALF && Math.hypot(at.x - f.x, at.y - f.y) > 12;
-    if (clear) last = { wrong: Math.abs(turn(Math.atan2(way.y, way.x) - should)) > HALF };
+    if (clear) last = { n: finger.n, wrong: Math.abs(turn(Math.atan2(way.y, way.x) - should)) > HALF };
   }
   done();
-  strokes.won = +(s.winner === 0);
-  return strokes;
+  return { strokes, won: s.winner === 0, habit: learned(s) };
 }
+
+const misread = strokes => strokes.filter(it => it.wrong).length;
 
 // Beside it, how many of the races he wins, so that neither hides the other.
 const RACES = 10, HANDS = {
@@ -76,8 +79,8 @@ for (const [hand, { means, most }] of Object.entries(HANDS)) {
     const each = [1, 2, 3, 4].map(level => {
       const sum = { all: 0, wrong: 0, won: 0 };
       for (let i = 0; i < RACES; i++) {
-        const one = race(level, 500 + 37 * i, hand);
-        for (const key in sum) sum[key] += one[key];
+        const { strokes, won } = race(level, 500 + 37 * i, () => hand);
+        sum.all += strokes.length; sum.wrong += misread(strokes); sum.won += +won;
       }
       return sum;
     });
@@ -92,3 +95,55 @@ for (const [hand, { means, most }] of Object.entries(HANDS)) {
     assert.ok(each.reduce((n, e) => n + e.won, 0) >= RACES * 4 / 5, told);
   });
 }
+
+// At most this share of the strokes is read wrongly. With TELL set it prints each count.
+function few(name, strokes, most, least) {
+  const told = `${name}: ${misread(strokes)} of ${strokes.length} strokes read wrongly`;
+  if (process.env.TELL) console.log(told);
+  assert.ok(strokes.length >= least, told);
+  assert.ok(misread(strokes) <= most * strokes.length, told);
+}
+// Races in a row by one player, as on the page. hand(r, n) is the nth touch of race r.
+function visit(levels, seed, hand) {
+  let habit;
+  return levels.map((level, r) => {
+    const one = race(level, seed + r, n => hand(r, n), { habit });
+    ({ habit } = one);
+    return one.strokes;
+  });
+}
+const visits = (count, levels, hand) => Array.from({ length: count }, (_, i) => visit(levels, 900 + 101 * i, hand));
+
+test("the next race of a visit knows from the start how the finger aims", () => {
+  // The second and third touch of a thumb are the hardest to tell from pointing.
+  const later = visits(20, [1, 3, 4], () => "glass").flatMap(([, ...races]) => races.flat());
+  few("a thumb's 2nd and 3rd touch from race 2 on", later.filter(it => it.n === 1 || it.n === 2), .04, 60);
+  const points = visits(20, [1, 3, 4], () => "points").flatMap(([, ...races]) => races.flat());
+  few("a pointing finger's first four touches from race 2 on", points.filter(it => it.n < 4), .02, 120);
+});
+
+test("who tries another way after one stroke, or in the next race, is understood at once", () => {
+  for (const [from, to] of [["points", "slingshot"], ["slingshot", "points"]]) {
+    // In the big race a finger that is held long goes through a leap or two.
+    for (const level of [1, 3]) {
+      const second = visits(40, [level], (r, n) => n ? to : from).flat(2).filter(it => it.n === 1);
+      few(`${from}, then ${to} in race ${level}, touch 2`, second, .1, 35);
+    }
+    const next = visits(30, [1, 2], r => r ? to : from).flatMap(([, two]) => two.filter(it => it.n === 0));
+    few(`${from}, then ${to}, first touch of the next race`, next, .1, 20);
+  }
+});
+
+test("who changes the way after many strokes has to try it twice at most", () => {
+  for (const [from, to] of [["points", "slingshot"], ["slingshot", "points"], ["points", "glass"], ["glass", "points"]]) {
+    const all = visits(30, [3], (r, n) => n < 5 ? from : to).flat(2);
+    few(`${from} for five touches, then ${to}, from the third on`, all.filter(it => it.n > 6), .1, 60);
+  }
+});
+
+test("a finger that never lifts is understood too, for each leap is a new stroke", () => {
+  for (const hand of ["points", "slingshot"]) {
+    const all = [1, 2, 3].flatMap(level => Array.from({ length: 12 }, (_, i) => race(level, 2100 + 101 * i, () => hand, { held: true }).strokes)).flat();
+    few(`${hand}, held all the time`, all, .02, 250);
+  }
+});
