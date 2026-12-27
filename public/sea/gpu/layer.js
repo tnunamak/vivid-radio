@@ -44,7 +44,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
   }
   // A write to memory happens before every command that has not left yet, so what those commands use must leave first.
   const settle = thing => { if (thing.used === serial) submit() }
-  device.lost.then(() => { lost = true; canvas.dispatchEvent(new Event("webglcontextlost", {cancelable: true})) })
+  let left = false; device.lost.then(() => { lost = true; if (!left) canvas.dispatchEvent(new Event("webglcontextlost", {cancelable: true})) })
 
   // --- textures --------------------------------------------------------------------------------------------------------
   const samplers = new Map(), samplerFor = p => { const d = samplerOf(p, p.smooth), k = Object.values(d).join(); let x = samplers.get(k); if (!x) samplers.set(k, x = device.createSampler(d)); return x }
@@ -93,6 +93,10 @@ export function createLayer({device, canvas, context, format, family = "", attri
     }
     t.used = serial
   }
+  function convert(a, b) { // WebGL copies between two kinds of numbers. Here that is a drawing
+    usable(b.t, U.RENDER_ATTACHMENT, b.level + 1); const p = ownPipeline("convert" + b.t.format.name, CORNER.replace("D", "0.") + "@group(0)@binding(0) var a:texture_2d<f32>;@fragment fn f(@builtin(position) p:vec4f)->@location(0) vec4f{return textureLoad(a,vec2i(p.xy),0);}", [{format: b.t.format.name}])
+    const g = device.createBindGroup({layout: p.getBindGroupLayout(0), entries: [{binding: 0, resource: viewOf(a.t, a.level, a.layer)}]}), e = commands().beginRenderPass({colorAttachments: [{view: viewOf(b.t, b.level, b.layer), loadOp: "clear", storeOp: "store"}]}); e.setPipeline(p); e.setBindGroup(0, g); e.draw(3); e.end(); counts.passes++; a.t.used = b.t.used = serial
+  }
   function oneDepth(from, to) { // the depth of the first of the four samples, as WebGL's own copy takes it
     const p = ownPipeline("depth" + to.format.name, CORNER.replace("D", "0.") + "@group(0)@binding(0) var a:texture_depth_multisampled_2d;@fragment fn f(@builtin(position) p:vec4f)->@builtin(frag_depth) f32{return textureLoad(a,vec2i(p.xy),0);}", [], {depthStencil: {format: to.format.name, depthCompare: "always", depthWriteEnabled: true}})
     if (from.oneOf !== from.gpu) { from.oneOf = from.gpu; from.one = device.createBindGroup({layout: p.getBindGroupLayout(0), entries: [{binding: 0, resource: from.gpu.createView({aspect: "depth-only"})}]}) }
@@ -127,7 +131,9 @@ export function createLayer({device, canvas, context, format, family = "", attri
   }
   function closePass() {
     const p = pass; if (!p) return; pass = null
-    if (!p.draws.length && !p.colours.some(c => c.clear || c.into) && !p.depth?.clear) return
+    if (!p.draws.length && !p.colours.some(c => c.clear || c.into) && p.depth?.clear == null) return
+    // Nothing of this pass can be drawn yet: what stands there from before is better than an empty picture.
+    if (p.draws.length && p.draws.every(d => !d.pipeline.gpu)) { counts.left += p.draws.length; return }
     if (p.f.screen) { screen.view ??= context.getCurrentTexture().createView(); p.colours[0].view = screen.view }
     const e = commands().beginRenderPass({
       colorAttachments: p.colours.map(c => ({view: c.view, loadOp: c.clear ? "clear" : "load", clearValue: c.clear ?? undefined, storeOp: c.store ? "store" : "discard", ...(c.into && {resolveTarget: c.into})})),
@@ -159,7 +165,11 @@ export function createLayer({device, canvas, context, format, family = "", attri
   function partsOf(p) { // what the text says about itself. Known at once, long before the card has the program
     if (p.parts) return p.parts; const x = p.parts = p.job.parts; p.bytes = new Uint8Array(x.bytes); p.f = new Float32Array(p.bytes.buffer); p.i = new Int32Array(p.bytes.buffer)
     p.units = new Int32Array(x.samplers.length); p.wanted = []; p.touched = true; p.offset = -1; p.serial = 0
-    for (const a of x.attributes) { const n = a.type === "mat4" ? 4 : a.type === "mat3" ? 3 : 1; for (let i = 0; i < n; i++) p.wanted.push({at: a.at + i, type: n > 1 ? "vec" + n : a.type}) }
+    // The numbers that the caller asked for stand. The rest take what is free.
+    const long = a => a.type === "mat4" ? 4 : a.type === "mat3" ? 3 : 1, taken = new Set(), names = p.numbers; p.numbers = new Map()
+    const seat = (a, from) => { p.numbers.set(a.name, from); for (let i = 0; i < long(a); i++) { taken.add(from + i); p.wanted.push({at: a.at + i, from: from + i}) } }
+    for (const a of x.attributes) if (names.has(a.name)) seat(a, names.get(a.name))
+    for (const a of x.attributes) if (!names.has(a.name)) { let n = 0; while (Array.from({length: long(a)}, (_, i) => n + i).some(i => taken.has(i))) n++; seat(a, n) }
     if (x.points) p.wanted.points = true
     return x
   }
@@ -169,16 +179,22 @@ export function createLayer({device, canvas, context, format, family = "", attri
       return [{binding: s.texture, visibility, texture: {viewDimension: VIEWS[dim], sampleType: sign ? sign === "i" ? "sint" : "uint" : only ? "unfilterable-float" : "float"}}, {binding: s.sampler, visibility, sampler: {type: only || sign ? "non-filtering" : "filtering"}}] })]}); layouts.set(k, l = {group, pipeline: device.createPipelineLayout({bindGroupLayouts: [group]})}) }
     return l }
   const layoutIds = new Map(), failures = []
+  /** The pipeline of one combination: at hand, on its way, or begun now. Until it stands `gpu` is null and what wants it is left out. */
+  function pipelineOf(p, state, outline, id, layout, exact, mode) {
+    const k = `${id}.${outline.id}.${layout.id}.${exact}.${mode}`; let x = p.pipelines.get(k); if (x) return [k, x]
+    p.pipelines.set(k, x = {gpu: null}); counts.pipelines++; p.building++; pending++
+    const make = async code => { if (p.gone || lost) return; const d = describe(state, outline, layout.buffers, mode, code(state.coverage && outline.samples > 1, layout.fixed), layoutFor(p, exact).pipeline); x.gpu = eager ? device.createRenderPipeline(d) : await device.createRenderPipelineAsync(d) }
+    const done = () => { p.building--; pending-- }, bad = e => { done(); if (lost || p.gone) return; p.failed = String(e?.message ?? e); failures.push(p.failed); canvas.dispatchEvent(new CustomEvent("webgpufailed", {detail: p.failed})) }
+    if (eager && p.code) make(p.code).then(done, bad); else p.standing.then(make).then(done, bad)
+    return [k, x, true]
+  }
   function pipelineFor(p, exact, layout, mode, outline) {
     if (switched) { switched = false; stateKey = switchKey(s); stateId = idOf(stateIds, stateKey) }
-    const k = `${stateId}.${outline.id}.${layout.id}.${exact}.${mode}`; if (p.lastKey === k) return p.last
-    let x = p.pipelines.get(k)
-    if (!x) { p.pipelines.set(k, x = {gpu: null}); counts.pipelines++; p.building++; pending++
-      const state = {...s}, make = async code => { if (p.gone) return; const d = describe(state, outline, layout.buffers, mode, code(state.coverage && outline.samples > 1, layout.fixed), layoutFor(p, exact).pipeline); x.gpu = eager ? device.createRenderPipeline(d) : await device.createRenderPipelineAsync(d) }
-      const done = () => { p.building--; pending-- }, bad = e => { p.failed = String(e?.message ?? e); failures.push(p.failed); done(); if (!lost) canvas.dispatchEvent(new CustomEvent("webgpufailed", {detail: p.failed})) }
-      if (eager && p.code) make(p.code).then(done, bad); else p.standing.then(make).then(done, bad) }
-    p.last = x; p.lastKey = k; return x
+    if (p.last && p.lastState === stateId && p.lastOutline === outline && p.lastLayout === layout && p.lastExact === exact && p.lastMode === mode) return p.last
+    const state = {...s}, [, x, fresh] = pipelineOf(p, state, outline, stateId, layout, exact, mode); if (fresh) p.job.learn?.({state, outline: {colours: outline.colours, depth: outline.depth, samples: outline.samples, upright: outline.upright}, layout: {key: layout.key, buffers: layout.buffers, fixed: layout.fixed}, exact, mode})
+    p.lastState = stateId; p.lastOutline = outline; p.lastLayout = layout; p.lastExact = exact; p.lastMode = mode; return p.last = x
   }
+  const expect = (p, states) => { partsOf(p); for (const x of states ?? []) pipelineOf(p, x.state, outlineOf(x.outline.colours, x.outline.depth, x.outline.samples, x.outline.upright), idOf(stateIds, switchKey(x.state)), {...x.layout, id: idOf(layoutIds, x.layout.key)}, x.exact, x.mode) }
 
   function groupFor(p) {
     const {samplers: list} = p.parts; let exact = 0, changed = !p.group; const now = p.looks ??= []
@@ -204,7 +220,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     if (!areaOf[2] || !areaOf[3]) return
     const group = groupFor(p); if (pass !== q) { q = openPass(); where(q) } // a texture that had to grow has sent what was open
     const key = p.id; let layout = vertices.layouts.get(key)
-    if (!layout || layout.stamp !== vertices.stamp) { const l = vertexLayout(p.wanted, vertices.held, p.parts.points); l.fixed = l.missing.length ? Object.fromEntries(l.missing.map(at => [at, [...constants.subarray(at * 4, at * 4 + 4)]])) : null; l.id = idOf(layoutIds, l.key + (l.fixed ? JSON.stringify(l.fixed) : "")); l.stamp = vertices.stamp; if (l.places.length > limits.maxVertexBuffers) cannot(l.places.length + " vertex buffers"); vertices.layouts.set(key, layout = l) }
+    if (!layout || layout.stamp !== vertices.stamp) { const l = vertexLayout(p.wanted, vertices.held, p.parts.points); l.fixed = l.missing.length ? Object.fromEntries(l.missing.map(({at, from}) => [at, [...constants.subarray(from * 4, from * 4 + 4)]])) : null; l.key += l.fixed ? JSON.stringify(l.fixed) : ""; l.id = idOf(layoutIds, l.key); l.stamp = vertices.stamp; if (l.places.length > limits.maxVertexBuffers) cannot(l.places.length + " vertex buffers"); vertices.layouts.set(key, layout = l) }
     const pipeline = pipelineFor(p, group.exact, layout, mode === 0 ? 4 : mode, q.outline)
     // which way up the picture lies, how high it is, and the size of the viewport (lift.js)
     const up = q.outline.upright ? -1 : 1; if (p.f[0] !== up || p.f[1] !== q.h || p.f[2] !== view[2] || p.f[3] !== view[3]) { p.f[0] = up; p.f[1] = q.h; p.f[2] = view[2]; p.f[3] = view[3]; p.touched = true }
@@ -235,13 +251,13 @@ export function createLayer({device, canvas, context, format, family = "", attri
   const FACTS = {0x1f02: "WebGL 2.0 (WebGPU)", 0x1f01: "WebGPU " + family, 0x1f00: "WebGPU", 0x9246: "WebGPU " + family, 0x9245: "WebGPU", 0x8b8c: "WebGL GLSL ES 3.00", 0x8869: 16, 0x8872: 16, 0x8b4c: 16, 0x8b4d: 32, 0xd33: limits.maxTextureDimension2D, 0x851c: limits.maxTextureDimension2D, 0x8073: limits.maxTextureDimension3D, 0x88ff: limits.maxTextureArrayLayers, 0x84e8: limits.maxTextureDimension2D,
     0x8dfb: 1024, 0x8dfc: 15, 0x8dfd: 1024, 0x8d57: 4, 0x8a2f: 24, 0x84ff: 16, 0x8824: Math.min(8, limits.maxColorAttachments), 0x8cdf: Math.min(8, limits.maxColorAttachments), 0x8b9a: 0x1401, 0x8b9b: 0x1908}
   const EXTENSIONS = {EXT_color_buffer_float: {}, EXT_color_buffer_half_float: {}, EXT_float_blend: device.features.has("float32-blendable") ? {} : null, OES_texture_float_linear: smooth ? {} : null, EXT_texture_filter_anisotropic: {TEXTURE_MAX_ANISOTROPY_EXT: 0x84fe, MAX_TEXTURE_MAX_ANISOTROPY_EXT: 0x84ff}, KHR_parallel_shader_compile: {COMPLETION_STATUS_KHR: 0x91b1},
-    WEBGL_debug_renderer_info: {UNMASKED_VENDOR_WEBGL: 0x9245, UNMASKED_RENDERER_WEBGL: 0x9246}, WEBGL_lose_context: {loseContext() { device.destroy() }, restoreContext() {}}}
+    WEBGL_debug_renderer_info: {UNMASKED_VENDOR_WEBGL: 0x9245, UNMASKED_RENDERER_WEBGL: 0x9246}, WEBGL_lose_context: {loseContext() { left = true; device.destroy() }, restoreContext() {}}}
   const PARAMETERS = {0x2801: "min", 0x2800: "mag", 0x2802: "s", 0x2803: "t", 0x8072: "r", 0x84fe: "anisotropy"}
   const nothing = () => {}
 
   const gl = {
     canvas, get drawingBufferWidth() { return canvas.width }, get drawingBufferHeight() { return canvas.height },
-    getContextAttributes: () => ({alpha: false, antialias: false, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: false, ...attributes}), isContextLost: () => lost, getError: () => 0,
+    getContextAttributes: () => ({alpha: false, antialias: false, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: false, ...attributes}), isContextLost: () => lost || left, getError: () => 0,
     getExtension: name => EXTENSIONS[name] ?? null, getSupportedExtensions: () => Object.keys(EXTENSIONS).filter(k => EXTENSIONS[k]), getShaderPrecisionFormat: () => ({rangeMin: 127, rangeMax: 127, precision: 23}),
     getParameter(k) { if (k in FACTS) return FACTS[k]; if (k in unpack) return unpack[k]; switch (k) { case 0xba2: return new Int32Array(view); case 0xc10: return new Int32Array(cut); case 0x8895: return vertices.index; case 0x8894: return bufferAt[0x8892] ?? null; case 0x8ca6: return drawTo; case 0x8caa: return readFrom; case 0x8b8d: return program } return cannot("the fact 0x" + k.toString(16)) },
     getInternalformatParameter: (_, name) => FORMATS[name] && !/32float$/.test(FORMATS[name].name.replace("depth", "")) ? new Int32Array([4]) : new Int32Array(0),
@@ -295,7 +311,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
         if (bits & 0x4000) { pass.colours[0].into = viewOf(b.t, b.level, b.layer); b.t.used = serial } pass.sealed = true
         if (depth) { pass.depth.kept = true; const [one, other] = [from.depth.t, to.depth.t]; pass.then = () => oneDepth(one, other) }
         return }
-      closePass(); if (bits & 0x4000) { commands().copyTextureToTexture({texture: a.t.gpu, mipLevel: a.level, origin: [0, 0, a.layer]}, {texture: b.t.gpu, mipLevel: b.level, origin: [0, 0, b.layer]}, [w, h, 1]); a.t.used = b.t.used = serial }
+      closePass(); if (bits & 0x4000 && a.t.format !== b.t.format) convert(a, b); else if (bits & 0x4000) { commands().copyTextureToTexture({texture: a.t.gpu, mipLevel: a.level, origin: [0, 0, a.layer]}, {texture: b.t.gpu, mipLevel: b.level, origin: [0, 0, b.layer]}, [w, h, 1]); a.t.used = b.t.used = serial }
       if (depth) { commands().copyTextureToTexture({texture: from.depth.t.gpu}, {texture: to.depth.t.gpu}, [w, h, 1]); from.depth.t.used = to.depth.t.used = serial } },
     invalidateFramebuffer(target, list) { const f = framed(target) ?? screen; if (!pass || !same(pass.f, f)) return; for (const a of list) { if (a === 0x8d00 || a === 0x1801 || a === 0x821a) { if (pass.depth) pass.depth.store = !!pass.depth.kept } else if (a >= 0x8ce0 && a < 0x8cf0 && pass.colours[a - 0x8ce0]) pass.colours[a - 0x8ce0].store = false } pass.sealed = true },
     readPixels() { cannot("reading a picture back") },
@@ -308,16 +324,16 @@ export function createLayer({device, canvas, context, format, family = "", attri
     vertexAttribPointer(i, size, kind, normal, stride, offset) { Object.assign(vertices.held[i], {buffer: bufferAt[0x8892], size, kind, normal: !!normal, stride, offset}); vertices.stamp = nextId++ }, vertexAttribIPointer(i, size, kind, stride, offset) { this.vertexAttribPointer(i, size, kind, false, stride, offset) },
     ...Object.fromEntries([1, 2, 3, 4].map(n => ["vertexAttrib" + n + "fv", (i, v) => { for (let k = 0; k < 4; k++) { const x = k < n ? v[k] : k === 3 ? 1 : 0; if (constants[i * 4 + k] !== x) { constants[i * 4 + k] = x; vertices.stamp = nextId++ } } }])),
 
-    createShader: kind => ({kind, text: ""}), shaderSource(x, text) { x.text = text }, getShaderSource: x => x.text, compileShader: nothing, deleteShader: nothing, detachShader: nothing, getShaderParameter: () => true, getShaderInfoLog: () => "", createProgram: () => ({id: nextId++, shaders: {}, pipelines: new Map(), groups: new Map(), building: 0, places: new Map()}), attachShader(p, x) { p.shaders[x.kind] = x.text }, bindAttribLocation: nothing, isProgram: p => !!p && !p.gone,
+    createShader: kind => ({kind, text: ""}), shaderSource(x, text) { x.text = text }, getShaderSource: x => x.text, compileShader: nothing, deleteShader: nothing, detachShader: nothing, getShaderParameter: () => true, getShaderInfoLog: () => "", createProgram: () => ({id: nextId++, shaders: {}, pipelines: new Map(), groups: new Map(), building: 0, places: new Map(), numbers: new Map()}), attachShader(p, x) { p.shaders[x.kind] = x.text }, bindAttribLocation(p, i, name) { p.numbers.set(name, i) }, isProgram: p => !!p && !p.gone,
     linkProgram(p) { p.job = translate(p.shaders[0x8b31], p.shaders[0x8b30]); p.building++; pending++
       const take = code => { const modules = {}, made = (stage, text) => modules[stage] ??= device.createShaderModule({code: text}); return p.code = (cover, fixed) => ({vertex: fixed ? made(JSON.stringify(fixed), filled(code.vertex, fixed)) : made("vertex", code.vertex), fragment: cover ? made("cover", covered(code.fragment)) : made("fragment", code.fragment)}) }
       if (p.job.code) take(p.job.code)
       p.standing = p.job.ready.then(code => p.code ?? take(code))
-      p.standing.then(() => { p.building--; pending-- }, e => { p.building--; pending--; p.failed = String(e?.message ?? e); failures.push(p.failed) }) },
+      p.standing.then(async () => { expect(p, (await p.job.ready).states); p.building--; pending-- }).catch(e => { p.building--; pending--; if (lost || p.gone) return; p.failed = String(e?.message ?? e); failures.push(p.failed); canvas.dispatchEvent(new CustomEvent("webgpufailed", {detail: p.failed})) }) },
     useProgram(p) { program = p }, deleteProgram(p) { if (p) p.gone = true }, getProgramInfoLog: p => p.failed ?? "", validateProgram: nothing,
     getProgramParameter(p, k) { switch (k) { case 0x91b1: return !p.building || !!p.failed; case 0x8b82: return !p.failed; case 0x8b86: { const x = partsOf(p); return x.uniforms.length + x.samplers.length } case 0x8b89: return partsOf(p).attributes.length } return cannot("the program fact 0x" + k.toString(16)) },
     getActiveUniform(p, i) { const x = partsOf(p), u = x.uniforms[i] ?? x.samplers[i - x.uniforms.length]; return {name: u.name + (u.count ? "[0]" : ""), type: TYPES[u.type] ?? cannot("a value of type " + u.type), size: u.count || 1} },
-    getActiveAttrib(p, i) { const a = partsOf(p).attributes[i]; return {name: a.name, type: TYPES[a.type], size: 1} }, getAttribLocation: (p, name) => partsOf(p).attributes.find(a => a.name === name)?.at ?? -1,
+    getActiveAttrib(p, i) { const a = partsOf(p).attributes[i]; return {name: a.name, type: TYPES[a.type], size: 1} }, getAttribLocation(p, name) { partsOf(p); return p.numbers.get(name) ?? -1 },
     getUniformLocation(p, name) { if (p.places.has(name)) return p.places.get(name); const x = partsOf(p), [, base, n = 0] = name.match(/^(\w+)(?:\[(\d+)\])?$/) ?? cannot("the name " + name), u = x.uniforms.find(u => u.name === base), i = x.samplers.findIndex(s => s.name === base)
       const l = u ? {p, u: +n ? {...u, count: u.count - n} : u, at: (u.at + n * u.stride) / 4} : i >= 0 ? {p, u: {sampler: i, count: 0}, at: 0} : null; p.places.set(name, l); return l },
     uniform1f: uniform("1f", 1), uniform2f: uniform("2f", 2), uniform3f: uniform("3f", 3), uniform4f: uniform("4f", 4), uniform1i: uniform("1i", 1, true), uniform2i: uniform("2i", 2, true), uniform3i: uniform("3i", 3, true), uniform4i: uniform("4i", 4, true), uniform1ui: uniform("1ui", 1, true), uniform2ui: uniform("2ui", 2, true), uniform3ui: uniform("3ui", 3, true), uniform4ui: uniform("4ui", 4, true),

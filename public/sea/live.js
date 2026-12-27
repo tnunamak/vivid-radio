@@ -284,7 +284,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   await Promise.race([follow() ?? 0, new Promise(done => setTimeout(done, 4000))])
   const heard = Math.round(performance.now())
   const old = $("abyss"), place = () => audio.currentTime || 0, since = n => rows ? rows.slice(Math.max(0, Math.round(n * HZ))) : []
-  let world = null, canvas = null, offset = 0, frameId = 0, building = false, arriving = false, resting = false, restBy = 0 /* a device that is still busy with the rest by then is judged all the same */, opened = () => {}, since0 = 0, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, cut = false, lost = false
+  let world = null, canvas = null, offset = 0, frameId = 0, building = false, arriving = false, resting = false, restBy = 0 /* a device that is still busy with the rest by then is judged all the same */, opened = () => {}, barred = () => {}, since0 = 0, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, cut = false, lost = false
   const store = (() => { try { return localStorage } catch { return null } })()
   scale = fits.read(store, Date.now()); let fit = scale, comparedMs = fits.comparedMs(store, scale), steady = fits.steady(store, Date.now()), plain = fits.plain(store, Date.now()); weak ||= plain > 0
   const report = createReport({store, about: {wide: innerWidth, high: innerHeight, density: devicePixelRatio || 1, cores: navigator.hardwareConcurrency ?? 0, memory: navigator.deviceMemory ?? 0, weak},
@@ -363,7 +363,20 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     canvas = next === old ? null : next
     if (last !== old && next !== old) last.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
   }
+  // ?gpu=1: the same sea through WebGPU (gpu/open.js). When it fails there, the same picture is built once more with WebGL 2.
+  const {openGpu} = new URLSearchParams(location.search).get("gpu") === "1" ? await import("./gpu/open.js").catch(() => ({})) : {}
+  let current = null, leaving = false
+  const webgpu = await openGpu?.({store, failed: () => stop()}) ?? null, ruled = failed; failed = lasting => { if (!webgpu?.on && !leaving) ruled(lasting) }
   async function build() {
+    try { return await (current = make(webgpu?.on)) }
+    catch (error) { if (leaving) return; if (!webgpu?.on || lost) throw error; webgpu.refuse(error); return build() }
+  }
+  function leaveGpu() {
+    if (leaving) return; leaving = true; webgpu.refuse("the picture was lost"); clearPictures(); building = true
+    world?.dispose(); world = null // its last picture stays, and whatever waited for the next one goes on and ends
+    current.catch(() => {}).then(() => { leaving = arriving = resting = false; if (!lost) build().then(wake, error => canvas ? stop() : barred(error)) })
+  }
+  async function make(gpu) {
     building = true; clearPictures()
     const [width, height] = measure(), next = document.createElement("canvas")
     next.setAttribute("aria-hidden", "true")
@@ -371,6 +384,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     let made, noticed = false, kept = false
     const dropped = () => { if (!noticed && !lost && (!kept || canvas === next)) failed(true); noticed = true }
     const breathe = breather(next, () => made?.renderer.info.programs, dropped), key = id, planned = !!rows, from = place()
+    if (gpu) await webgpu.give(next)
     // Before Listen the song is paused, but the jellyfish is already
     // swimming. Only a hidden page can spend whole frames preparing it.
     const last = canvas, idle = last ? null : () => document.hidden
@@ -383,7 +397,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
         if (lost) throw Error("The usual world is already on show")
         if (made.renderer.getContext().isContextLost()) { dropped(); throw Error("The graphics card dropped the picture") }
       }
-      check(); made.draw(); await breathe(); check()
+      check(); if (gpu) await webgpu.whole(() => made.draw()); else made.draw(); await breathe(); check()
       fitCanvas(made, next) // the phone can turn while the first picture is being prepared
       next.id = "abyss"; showCanvas(next)
       made.draw(); check() // a canvas that joins the page starts empty
@@ -406,7 +420,8 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     else await made.rest(breathe, settled).catch(() => { if (world === made) stop() })
   }
   function stop(recover = true) { // the usual world takes over
-    if (lost) return
+    if (lost || leaving) return
+    if (webgpu?.on) return leaveGpu()
     lensRow.hidden = false; window.jamFilmReady = false; clearLight()
     clearTimeout(timer); id = ""
     for (const event of ["playing", "emptied", "loadedmetadata"]) audio.removeEventListener(event, follow)
@@ -536,7 +551,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   document.addEventListener("visibilitychange", () => { world?.wakePreparation(!document.hidden); if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } clock.reset(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
   addEventListener("jam:world-wake", wake)
   await new Promise(done => setTimeout(done, 60)) // let the notice show
-  try { await new Promise((ok, no) => { opened = ok; build().catch(error => world ? stop() : no(error)) }) }
+  try { await new Promise((ok, no) => { opened = ok; barred = no; build().catch(error => world ? stop() : no(error)) }) }
   catch (error) { stop(false); throw error }
   finally { clearTimeout(soon); notice.style.opacity = "0"; setTimeout(() => notice.remove(), 900) }
   if (light) {

@@ -6,7 +6,7 @@ export const FORMATS = {
   0x8058: {name: "rgba8unorm", bytes: 4, type: 0x1401}, 0x8229: {name: "r8unorm", bytes: 1, type: 0x1401}, 0x822b: {name: "rg8unorm", bytes: 2, type: 0x1401}, 0x8c43: {name: "rgba8unorm-srgb", bytes: 4, type: 0x1401},
   0x881a: {name: "rgba16float", bytes: 8, type: 0x140b}, 0x822d: {name: "r16float", bytes: 2, type: 0x140b}, 0x822f: {name: "rg16float", bytes: 4, type: 0x140b},
   0x8814: {name: "rgba32float", bytes: 16, type: 0x1406}, 0x822e: {name: "r32float", bytes: 4, type: 0x1406}, 0x8230: {name: "rg32float", bytes: 8, type: 0x1406},
-  0x8c3a: {name: "rg11b10ufloat", bytes: 4, type: 0x8c3b}, 0x81a5: {name: "depth16unorm", bytes: 2, type: 0x1403, depth: true}, 0x81a6: {name: "depth24plus", bytes: 4, type: 0x1405, depth: true}, 0x8cac: {name: "depth32float", bytes: 4, type: 0x1406, depth: true},
+  0x8059: {name: "rgb10a2unorm", bytes: 4, type: 0x8368}, 0x8c3a: {name: "rg11b10ufloat", bytes: 4, type: 0x8c3b}, 0x81a5: {name: "depth16unorm", bytes: 2, type: 0x1403, depth: true}, 0x81a6: {name: "depth24plus", bytes: 4, type: 0x1405, depth: true}, 0x8cac: {name: "depth32float", bytes: 4, type: 0x1406, depth: true},
 }
 FORMATS[0x1908] = FORMATS[0x8058] // RGBA with bytes, the old way to ask for it
 
@@ -23,7 +23,8 @@ export const switches = () => ({blend: false, src: 1, dst: 0, srcAlpha: 1, dstAl
 
 /** Everything about the switches that changes a pipeline, and nothing that does not: what is off counts for nothing. */
 export function switchKey(s) {
-  return (s.blend ? [s.src, s.dst, s.srcAlpha, s.dstAlpha, s.equation, s.equationAlpha].join(",") : "") + "|" + s.mask + "|" +
+  const bare = op => op === 0x8007 || op === 0x8008, part = (a, b, op) => bare(op) ? op : a + "," + b + "," + op // the smaller and the larger of two take no factors
+  return (s.blend ? part(s.src, s.dst, s.equation) + ";" + part(s.srcAlpha, s.dstAlpha, s.equationAlpha) : "") + "|" + s.mask + "|" +
     (s.depthTest ? s.depthFunc + (s.depthMask ? "w" : "") : "") + "|" + (s.cull ? s.cullFace : "") + "|" + s.frontFace + "|" + (s.offset && (s.factor || s.units) ? s.factor + "," + s.units : "") + "|" + (s.coverage ? 1 : 0)
 }
 
@@ -31,14 +32,14 @@ export function switchKey(s) {
 export const targetKey = t => t.colours.join(",") + "/" + (t.depth ?? "") + "/" + t.samples + (t.upright ? "u" : "")
 
 /** Vertex buffers from the attributes as WebGL holds them. Attributes that lie in one buffer, in one step, share a place, because there are few places.
- * @param {{at: number, type: string}[]} wanted what the program reads, one entry for each location
+ * @param {{at: number, from?: number}[]} wanted what the program reads: its place in the shader, and the number WebGL knows it by if that is another
  * @param {object[]} held by location: {on, buffer, size, kind, normal, stride, offset, divisor, whole}
- * @returns {{key: string, places: {buffer: object, offset: number}[], buffers: object[], missing: number[]}} missing: the locations nobody fills. WebGL reads a constant there, and so few places are left that it has to go into the shader */
+ * @returns {{key: string, places: {buffer: object, offset: number}[], buffers: object[], missing: {at: number, from: number}[]}} missing: the locations nobody fills. WebGL reads a constant there, and so few places are left that it has to go into the shader */
 export function vertexLayout(wanted, held, points = false) {
   const places = [], buffers = [], words = [], missing = []
-  for (const {at} of wanted) {
-    const a = held[at]
-    if (!a?.on || !a.buffer) { missing.push(at); words.push(at + "c"); continue }
+  for (const {at, from = at} of wanted) {
+    const a = held[from]
+    if (!a?.on || !a.buffer) { missing.push({at, from}); words.push(at + "c"); continue }
     const kind = need(VERTEX, a.kind, "a vertex number"), bytes = kind.bytes * a.size, stride = a.stride || bytes, whole = kind.bytes === 4
     const format = whole ? kind.name + (a.size > 1 ? "x" + a.size : "") : (kind.name === "float16" ? "float16" : (a.normal ? kind.name.replace("uint", "unorm").replace("int", "snorm") : kind.name.replace(/^int/, "sint"))) + (a.size > 1 ? "x" + a.size : "")
     if (!whole && a.size === 3 || stride % 4) throw Error("webgpu: a vertex number of " + bytes + " bytes in steps of " + stride)
@@ -54,10 +55,10 @@ export function vertexLayout(wanted, held, points = false) {
 export function describe(s, target, buffers, mode, modules, layout) {
   const alone = [[s.src, s.dst, s.equation], [s.srcAlpha, s.dstAlpha, s.equationAlpha]].map(([a, b, op], alpha) => { const operation = need(EQUATION, op, "a blend equation"), word = f => alpha ? need(FACTOR, f, "a blend factor").replace(/^(one-minus-)?(src|dst)$/, "$1$2-alpha") : need(FACTOR, f, "a blend factor")
     return operation === "min" || operation === "max" ? {operation, srcFactor: "one", dstFactor: "one"} : {operation, srcFactor: word(a), dstFactor: word(b)} })
-  const biased = s.offset && (s.factor || s.units) && /^tri/.test(need(TOPOLOGY, mode, "a kind of drawing"))
+  const topology = need(TOPOLOGY, mode, "a kind of drawing"), biased = s.offset && (s.factor || s.units) && /^tri/.test(topology)
   return {layout, vertex: {module: modules.vertex, entryPoint: "main", buffers},
     fragment: {module: modules.fragment, entryPoint: "main", targets: target.colours.map(format => ({format, writeMask: s.mask, ...(s.blend && {blend: {color: alone[0], alpha: alone[1]}})}))},
-    primitive: {topology: TOPOLOGY[mode], frontFace: (s.frontFace === 0x901) === !!target.upright ? "ccw" : "cw", cullMode: !s.cull ? "none" : s.cullFace === 0x404 ? "front" : "back"},
+    primitive: {topology, frontFace: (s.frontFace === 0x901) === !!target.upright ? "ccw" : "cw", cullMode: !s.cull ? "none" : s.cullFace === 0x404 ? "front" : "back"},
     ...(target.depth && {depthStencil: {format: target.depth, depthCompare: s.depthTest ? need(COMPARE, s.depthFunc, "a depth test") : "always", depthWriteEnabled: s.depthTest && s.depthMask, // WebGL writes no depth without the test
       ...(biased && {depthBias: s.units, depthBiasSlopeScale: s.factor})}}),
     multisample: {count: target.samples, alphaToCoverageEnabled: false}} // coverage by alpha is worked out in the shader: the sea's colours have no alpha to take it from
