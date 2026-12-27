@@ -7,7 +7,7 @@ import { load } from "./games/index.mjs";
 import { BLOWS, COMMON, MATERIALS, OCTAVES, RATE, chamber, sung } from "./kit/bodies.mjs";
 import { createMatch } from "./kit/match.mjs";
 import { MOST, ceiling, createSound } from "./kit/sound.mjs";
-import { MADE } from "./next/double-cross/notes.mjs";
+import { MADE, crossed } from "./next/double-cross/notes.mjs";
 
 // A context that makes no sound but remembers everything asked of it, with a clock the test moves.
 function stand() {
@@ -39,6 +39,10 @@ test("nothing can come out above full, whatever is asked", () => {
 test("a game of light sounds may come out stronger, and the next game does not", () => {
   const q = stand(), into = () => { const top = q.all.find(n => n.kind === "WaveShaper"); return q.all.find(n => n.to.includes(top)).gain.value; };
   q.sound.from(MADE); q.sound.play("pluck", 8, .075); assert.equal(MADE.loud, 3); assert.equal(into(), 1.5); q.sound.from({ material: "wood" }); assert.equal(into(), .5); q.sound.from(MADE); assert.equal(into(), 1.5);
+});
+test("Red over your line is heard at once, also while you turn, and lower than you over Red's", () => {
+  const at = by => { const q = stand(); q.sound.from(MADE); q.sound.play("pluck", 8, .075); q.sound.play("swish", .22); const n = q.sources().length; q.sound.play(...crossed(by)); const [first] = q.sources().slice(n); assert.ok(!by || first?.from === q.context.currentTime, "not heard"); return crossed(by)[1]; };
+  assert.ok(at(1) < at(0));
 });
 test("twenty of anything in two seconds never pile up, and all of it is let go", () => {
   for (const [name, args] of Object.entries(FEED)) { const q = stand(); q.sound.play("tick"); q.pass(1); const still = q.all.length; let most = 0; for (let n = 0; n < 20; n++) { q.sound.play(name, ...args); most = Math.max(most, q.ringing()); q.pass(.1); } assert.ok(most <= MOST + 6, name + " " + most); q.pass(4); assert.equal(q.ringing(), 0, name); assert.equal(q.all.slice(still).filter(n => n.kind === "Gain" && !n.gone).length, 0, name + " leaves nodes behind"); }

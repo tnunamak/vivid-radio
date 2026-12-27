@@ -18,7 +18,7 @@ import { draw } from "./water.mjs";
 import { createScene, free } from "./scene.mjs";
 import { ended, finale } from "./last.mjs";
 import { NAME } from "./name.mjs";
-import { MADE } from "./notes.mjs";
+import { MADE, crossed } from "./notes.mjs";
 import { STANDS, opening } from "./title.mjs";
 
 const RISES = [1, 3, 5, 6, 8, 10, 13]; // The rings of the last ending, each higher than the one before.
@@ -250,7 +250,7 @@ function tick(goes) {
       if (!real && !kept && !s.events.some(q => q.kind === "prize")) { const spot = beside(e), colour = e.by ? fire : ice; if (!lesson.why(e.by ? "Red cut your line!" : "You cut Red's line!", spot, colour, { cause: "cut" + e.by })) lesson.why("Cut!", spot, colour); }
       if (!e.by && !kept) learnt();
     }
-    if (e.kind === "hold") { if (!e.by) sound.play("pluck", 12, .06); if (!e.by && !real && !kept) lesson.why("Cut it while it burns!", beside(e), ice, { cause: "holds", times: 2 }); }
+    if (e.kind === "hold") { sound.play(...crossed(e.by)); if (!e.by && !real && !kept) lesson.why("Cut it while it burns!", beside(e), ice, { cause: "holds", times: 2 }); }
     if (e.kind === "rise") { sound.play("chord", [8, 10, 12], .1, .09); if (!real && !kept) lesson.why("Big school!", beside(e)); }
     if (e.kind === "loop") {
       const note = e.side ? 1 : 6;
