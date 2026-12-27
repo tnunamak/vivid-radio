@@ -7,8 +7,8 @@
 // opens and light comes through the gaps; and every PAGE beats, or at a release, another weave (plain, twill, satin, knitted loops) runs
 // out from the lead, with the new threads still bright at its edge.
 // It reads the depth five times, the picture once and the dive's lens once for each dot (seven reads); the drawing reads ten times.
-// The head and the controller are rare.js, shared with the glass; what is here is the threads. A thread is never finer than about eight
-// dots: the pitch is twenty-one to forty-two dots and a thread keeps at least four tenths of it, however loud the song opens the weave.
+// The head and the controller are rare.js, shared with the glass; what is here is the threads. The threads stand fifteen to forty-two
+// dots apart, on the lead ten to twenty-six; however loud the song opens the weave, a thread stays over eight dots wide, on the lead over five.
 import {rareHead, createRare} from "./rare.js"
 
 // The cloths. shade = what shows between the threads, thick = how much of the pitch one thread fills, gold = how much of the light is

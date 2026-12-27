@@ -43,9 +43,9 @@ vec3 papered(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine){
   if(soon>0.){vec4 f=sheeted(Q/size*2.+cut*14.6,sharp); f.yzw/=size*.5; h=mix(h,f,soon);}
   if(torn)h.x+=.011*(pn3(Q/(one*5.))-.5)+.02*(pn3(Q/(one*17.))-.5);
   vec3 T=PA,B=PB; float fa=abs(dot(N,PA)),fb=abs(dot(N,PB)),fc=abs(dot(N,PC)); if(fa>=fb&&fa>=fc){T=PB;B=PC;}else if(fb>=fc){T=PC;B=PA;}
-  // The holes stand in rows on the sheet, as large at any distance as the sheets are.
-  float pitch=size*mix(.25,.125,step(.45,soon)); vec2 g=vec2(dot(Q,T),dot(Q,B))/pitch,iu=floor(g),q=fract(g)-.5;
-  if(lace)h.x+=.012*sin(g.x*6.283)*sin(g.y*6.283);
+  // The holes stand in rows on the sheet, as large at any distance as the sheets are. Before their rows change to finer ones they close, and the finer ones open: open_ is 0 at the change.
+  float pitch=size*mix(.25,.125,step(.45,soon)),open_=smoothstep(.0,.16,abs(soon-.45)); vec2 g=vec2(dot(Q,T),dot(Q,B))/pitch,iu=floor(g),q=fract(g)-.5;
+  if(lace)h.x+=.012*open_*sin(g.x*6.283)*sin(g.y*6.283);
   // On the beat the whole pile breathes: every edge moves a little, and comes back.
   float y=h.x*SHEETS+.10*uPaperBeat,b=floor(y),t=y-b; vec3 up=h.yzw*SHEETS; up-=N*dot(N,up); float steep=max(length(up),1e-5),below=t/steep/one,above=(1.-t)/steep/one;
   // One sheet has one colour: that of the picture half way between its two edges, if the same form is there.
@@ -64,8 +64,9 @@ vec3 papered(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine){
   // On the beat its light comes out between the sheets.
   float glow=exp(-above/(len*.55)),beat=uPaperBeat; out_+=uPaperLamp*(dye*.5+.5)*glow*(.10+.20*uPaperKind.z+.85*beat);
   // Holes: drops, moons and stars, only where the whole of one fits on its sheet.
-  float who=ph(vec3(iu,b+cut*5.)),turn=ph(vec3(iu*3.1+b,uPaperTick.x)),dots=pitch/one,r=.24,shape;
-  if(who<.34)shape=length(q*vec2(1.25,.85)+vec2(0.,.10*q.x*q.x))-r; else if(who<.67)shape=max(length(q)-r*1.1,r*.95-length(q-vec2(.13,.05))); else {float w=atan(q.y,q.x);shape=length(q)-r*(.74+.30*cos(w*5.));}
+  float who=ph(vec3(iu,b+cut*5.)),turn=ph(vec3(iu*3.1+b,uPaperTick.x)),dots=pitch/one,r=.24*open_,shape;
+  if(who<.34)shape=length(q*vec2(1.25,.85)+vec2(0.,.10*q.x*q.x))-r; else if(who<.67)shape=max(length(q)-r*1.1,r*.95-length(q-vec2(.13,.05))); else {float w=atan(q.y,dot(q,q)>1e-8?q.x:1e-4);shape=length(q)-r*(.74+.30*cos(w*5.));}
+  shape+=.08*(1.-open_); // closed, not a dot
   float often=kind>1.5&&kind<2.5?.25:lace?.42:.66,room=smoothstep(.30,.38,min(below,above)/dots),hole=(1.-smoothstep(-.6/dots,.9/dots,shape))*room*step(often,ph(vec3(b,cut+9.,2.)))*(1.-line)*(1.-smoothstep(.62,.8,1.-face));
   float inner=1.-smoothstep(0.,.13,-shape),flare=smoothstep(.60,.68,turn)*beat;
   // On a dark sheet the lamp shines through; through a bright one the shaded sheet below is seen, until the beat lights it.

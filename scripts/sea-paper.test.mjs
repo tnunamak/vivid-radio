@@ -32,6 +32,11 @@ test("the lamp follows the beat, the shadows follow the loudness", () => {
   const loud = run({hitKick: 1, level: 1}), still = run({hitKick: 0, level: 0}); assert.ok(loud[0] > .9 && loud[1] > .9, loud.join()); assert.ok(still[0] < .05 && still[1] < .05, still.join())
   assert.match(paperGLSL, /beat=uPaperBeat; out_\+=uPaperLamp/); assert.match(paperGLSL, /len=\([^;]*uPaperLoud\)/)
 })
+test("the holes are closed where their rows change, and a star has a middle", () => {
+  const at = paperGLSL.match(/step\((\.\d+),soon\)\),open_=smoothstep\(\.0,(\.\d+),abs\(soon-(\.\d+)\)\)/); assert.ok(at, "the rows and the closing"); assert.equal(at[1], at[3], "closed exactly at the change")
+  assert.ok(+at[2] < +at[1] && +at[1] + +at[2] < 1, "open again before the sheets themselves change"); assert.match(paperGLSL, /r=\.24\*open_/)
+  assert.match(paperGLSL, /float w=atan\(q\.y,dot\(q,q\)>1e-8\?q\.x:1e-4\);/, "atan(0,0) is not defined")
+})
 test("the portal asks it like the others, and every paper comes in time", () => {
   assert.match(source("portal.js"), /\{key: "paper", ctrl: paper, rows: PAPERSETS, seen: \(\) => "paper", lazy: true\}/); assert.match(source("early.js"), /\bpaper\.js\b/)
   assert.equal(new Set(PAPERSETS.map(p => p.name)).size, PAPERSETS.length); assert.equal(bench().paper.wish(1), null, "without a journal there is none")
