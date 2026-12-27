@@ -54,14 +54,19 @@ export function create({camera, water, reduced}) {
     let reach = -1, wished = 1, hidden = 0
     return {from(x) { reach = x; wished = x; hidden = 0 }, at(P, d, far, dt) {
       if (!water.clear) return far
-      const bare = r => water.clear(P.x + d.x * r, P.y + d.y * r, P.z + d.z * r) >= BARE, most = far * 1.6, open = free(P, d, far)
-      reach = reach < 0 ? open : Math.min(far === wished ? reach : reach * far / wished, most); wished = far // a pinch is answered at once
+      const bare = r => water.clear(P.x + d.x * r, P.y + d.y * r, P.z + d.z * r) >= BARE, most = Math.max(far, Math.min(far * 1.6, FAR)), open = free(P, d, far)
+      const along = (from, to) => { while (to !== from) { const next = Math.abs(to - from) <= .5 ? to : from + Math.sign(to - from) * .5; if (!bare(next)) break; from = next } return from } // as far as the way is clear
+      if (reach < 0) reach = open
+      else if (far !== wished) { // a pinch is answered at once, up to the next solid. Whoever wants to be nearer than what stands between is taken past it, but not whoever only swims and has the lens settle
+        const asked = Math.min(reach * far / wished, most), got = along(reach, asked); if (asked < got && far < wished * .99) hidden = PATIENCE + 1; reach = got
+      }
+      wished = far
       let covered = false; for (let r = 2; r < reach - BARE && !covered; r += .5) covered = water.clear(P.x + d.x * r, P.y + d.y * r, P.z + d.z * r) < .2
       hidden = covered ? hidden + dt : Math.max(0, hidden - 3 * dt)
       const met = !bare(reach); let to = reach
       if (hidden > PATIENCE) to = open
       else if (met) { to = open; for (let s = .25; s < most; s += .25) { if (reach + s <= most && bare(reach + s)) { to = reach + s; break } if (reach - s >= NEAR && bare(reach - s)) { to = reach - s; break } } }
-      else while (to !== far) { const next = Math.abs(far - to) <= .5 ? far : to + Math.sign(far - to) * .5; if (!bare(next)) break; to = next }
+      else to = along(to, far)
       return reach += (to - reach) * (1 - Math.exp(-dt * (met || hidden > PATIENCE ? 7 : 1.2)))
     }}
   }

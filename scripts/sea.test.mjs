@@ -642,6 +642,13 @@ test("what passes between lens and lead does not bring the lens nearer, and a pi
   f.run(4, () => { side.set(1, 0, 0).applyQuaternion(f.camera.quaternion); at.lerpVectors(f.frame.lead.position, f.camera.position, .5).addScaledVector(side, -6 + 12 * i++ / 240); Object.assign(pillar, {x: at.x, y: at.y, z: at.z}); if (Math.abs(i - 120) < 20) hid++; least = Math.min(least, away() / start); most = Math.max(most, away() / start) })
   assert.ok(hid > 30 && least > .85 && most < 1.2, `the distance went from ${least} to ${most} of what it was`)
   pillar.z = 999; f.run(3); const before = away(); f.hand.zoom(.6); f.run(.5); assert.ok(away() < before * .7, "two fingers bring it nearer at once")
+  // A rock behind the lens: backing off stops before it. One in front: coming nearer goes past it. Neither ends inside.
+  const hold = async (rock, times, seconds) => { const g = await flight(); g.run(4); g.hand.hold(); g.run(1); const P = g.frame.lead.position, d = g.camera.position.clone().sub(P), l = d.length(); d.normalize(); let inside = 0, longest = 0
+    g.water.clear = (x, y, z) => Math.hypot(x - P.x - d.x * l * rock, y - P.y - d.y * l * rock, z - P.z - d.z * l * rock) - 2
+    for (let k = 0; k < 7; k++) { g.hand.zoom(times); g.run(seconds / 7, () => { const r = g.camera.position.distanceTo(P); longest = Math.max(longest, r / l); if (g.water.clear(...g.camera.position.toArray()) < 0) inside++ }) } g.run(4, () => { if (g.water.clear(...g.camera.position.toArray()) < 0) inside++ })
+    return {inside, longest, end: g.camera.position.distanceTo(P) / l} }
+  const back = await hold(1.6, Math.exp(.192), .7); assert.equal(back.inside, 0, JSON.stringify(back)); assert.ok(back.longest < 1.6, "it stays on this side of the rock")
+  const near = await hold(.6, .8, .7); assert.ok(near.end < .6 && near.inside < 20, JSON.stringify(near))
 })
 test("the greeting respects reduced motion, the way through solids and an immediate zoom", async () => {
   const THREE = await import("three")
