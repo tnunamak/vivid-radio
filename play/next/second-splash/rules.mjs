@@ -109,7 +109,8 @@ function release(hand) {
 // Three ways to say the same thing. A finger points from the fish to the
 // gold, or runs from where it went down to the gold on the glass, or pulls
 // back from it like a slingshot. The gold tells which. A slingshot turns its
-// back on a school, within BAND degrees, and goes to none on the glass. A
+// back on a school, within BAND degrees, goes to none on the glass, and
+// points at no other nearly as well, for gold can lie on both sides. A
 // finger that runs to one within EYE, and points at none nearly as well,
 // sends the fish to that school, off by as much as the finger is. All the
 // rest points. A reading holds until another is clearer by KEEP, and
@@ -128,7 +129,9 @@ function reading(f, stroke, golds) {
   });
   const points = Math.min(...all.map(g => g.points)), away = 180 - Math.max(...all.map(g => g.points));
   const { to, on, runs } = all.reduce((a, b) => b.runs < a.runs ? b : a);
-  if (away < BAND + (back ? KEEP : 0) && runs > CLOSE - (back ? KEEP : 0)) return BACK;
+  // Between two schools a turn of the finger counts twice, and so does KEEP.
+  const other = points > away + CLEARER - (back ? 2 * KEEP : 0);
+  if (other && away < BAND + (back ? KEEP : 0) && runs > CLOSE - (back ? KEEP : 0)) return BACK;
   if (runs < EYE + (eye ? KEEP : 0) && points > runs + CLEARER - (eye ? KEEP : 0)) {
     const far = Math.hypot(to.x, to.y) * Math.hypot(on.x, on.y);
     return { x: (on.x * to.x + on.y * to.y) / far, y: (on.x * to.y - on.y * to.x) / far, eye: true };
