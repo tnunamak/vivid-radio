@@ -1,7 +1,7 @@
 import { coats, worn } from "./coats.mjs";
 import * as T from "/vendor/three-160.module.js";
 import { clamp, mix, random } from "../../kit/run.mjs";
-import { R, HALF, WIDTH, CUP, LIFE, front } from "./water.mjs";
+import { R, HALF, WIDTH, CUP, LIFE, front, wrap } from "./water.mjs";
 import { lightMap, skylight } from "./sky.mjs";
 import { whale } from "./whale.mjs";
 import { BAND, whitecap } from "./wake.mjs";
@@ -76,7 +76,8 @@ const paint = TURN + POOL + BEACON + `
   uniform float time;
   uniform vec3 sun, moon;
   uniform vec4 cups[6];
-  uniform float hush;
+  uniform float hush, tame, quiet;
+  uniform float thrown[6];
   void main() {
     vec2 screen = gl_FragCoord.xy / resolution;
     vec2 plane = p.xy + p.z * vec2(.33,-.47);
@@ -171,10 +172,11 @@ const paint = TURN + POOL + BEACON + `
     // Light through the broken edge is strongest on the leading slope.
     // Keep the light coming through the fins dark enough to see
     // both silhouettes when two or three breaking faces cross.
-    float distanceToFish = 100.;
+    float distanceToFish = 100., soon = 0.;
     for (int j = 0; j < 6; j++) {
       float d = length(gl_FragCoord.xy - swimmers[j].xy) * swimmers[j].z;
       distanceToFish = min(distanceToFish, d);
+      soon = max(soon, thrown[j] * (15. - d));
     }
     float free = smoothstep(1.2,10.7,distanceToFish);
     c *= .77 + .23 * free;
@@ -182,6 +184,9 @@ const paint = TURN + POOL + BEACON + `
     c *= 1. - hush * (1. - .75 * lip);
     if (lagoon.w > 0.) c = pooled(c, p, coats[0], pool, salt, warp, free);
     float strength = max(foam.x, foam.y) * (0.16 + 0.84 * free);
+    // With homes a wave only throws. It is a quiet fold in the water, and lights up beside the fish it is about to throw.
+    // No branch: a slow graphics card works out both sides of one, for every pixel.
+    strength *= quiet * mix(1., mix(.34 * smoothstep(.2,1.,strength), 1., smoothstep(0.,8.,soon)), tame);
     float red = foam.y / max(.001, foam.x + foam.y);
     float rough = (salt.b - .5) * .30 + (pool.b - .5) * .23;
     float face = smoothstep(.078,.73,strength);
@@ -232,12 +237,24 @@ const paint = TURN + POOL + BEACON + `
         float halo = 1. - smoothstep(1.,6.,d);
         vec3 pearl = i == 0 ? mix(vec3(.65,.98,1.),coats[0],glow) : coats[i];
         c *= 1. - .36 * halo;
-        c += pearl * (rim * (.17 + .58 * cup.z + .32 * salt.r) + .44 * cup.w * halo);
+        c += (i == 0 ? 1. : 1. - .7 * tame) * pearl * (rim * (.17 + .58 * cup.z + .32 * salt.r) + .44 * cup.w * halo);
       }
     }
     c *= 1. - .27 * pow(length((screen - .5) * 1.41), 3.);
     gl_FragColor = vec4(c, 1.);
   }`;
+
+// How close the wave of somebody else is to a fish on the shore, 0 to 1.
+const NEAR = 20;
+const smooth = x => x * x * (3 - 2 * x);
+function thrown(s, f, i) {
+  let k = 0;
+  for (const w of s.waves) {
+    const gap = Math.abs(wrap(f.a - w.a)) * R - front(s.tick - w.tick, w.swell).arc;
+    if (w.who !== i && gap > -3 && gap < NEAR) k = Math.max(k, 1 - Math.max(0, gap) / NEAR);
+  }
+  return k;
+}
 
 export function ocean() {
   const backdrop = new T.Scene(), target = new T.WebGLRenderTarget(1, 1);
@@ -254,7 +271,7 @@ export function ocean() {
   };
   const resolution = new T.Vector2(), moon = new T.Vector3(), rests = beacon();
   const spray = surfSpray(wakes, resolution, LIMIT);
-  const uniforms = { ...common, ...lit.uniforms, ...rests.uniforms, moon: { value: moon }, coats: { value: coats }, worn, wakes: { value: wakes },
+  const uniforms = { ...common, ...lit.uniforms, ...rests.uniforms, moon: { value: moon }, tame: { value: 0 }, quiet: { value: 1 }, thrown: { value: [0, 0, 0, 0, 0, 0] }, coats: { value: coats }, worn, wakes: { value: wakes },
     swimmers: { value: swimmers }, cups: { value: cups }, count: { value: 0 },
     behind: { value: target.texture }, resolution: { value: resolution }, hush: { value: 0 } };
   const material = new T.ShaderMaterial({
@@ -303,7 +320,7 @@ export function ocean() {
       uniforms.hush.value = hush;
       lit.draw();
       common.time.value = time;
-      rests.draw(s.tick);
+      rests.draw(s.tick, s.home ? 0 : 1);
       giant.draw(s, time, camera);
       banks.draw(s);
       shoal.draw(s);
@@ -326,6 +343,9 @@ export function ocean() {
       moon.copy(common.sun.value).multiplyScalar(100).add(camera.position).project(camera);
       moon.set((1 + moon.x) * .5 * resolution.x, (1 + moon.y) * .5 * resolution.y, .058 * resolution.y);
       uniforms.count.value = s.waves.length;
+      uniforms.tame.value = +!!s.home;
+      uniforms.quiet.value = s.home ? 1 - .85 * smooth(clamp(2 * hush, 0, 1)) : 1;
+      if (s.home) s.players.forEach((f, i) => { uniforms.thrown.value[i] = f.wet ? thrown(s, f, i) : 0; });
       spray.draw(s.waves.length);
       const latest = s.waves.findLast(w => !w.who);
       for (let i = 0; i < s.waves.length; i++) {
@@ -338,7 +358,8 @@ export function ocean() {
         const j = i * 8;
         data[j] = Math.sin(w.a); data[j + 1] = -Math.cos(w.a);
         data[j + 2] = w.who ? -f.arc : f.arc; data[j + 3] = f.height;
-        data[j + 4] = Math.cos(f.arc / R); data[j + 5] = light;
+        // Where gold is carried home a wave only matters at the shore, so nothing of it is seen out in the lagoon.
+        data[j + 4] = Math.cos(f.arc / R); data[j + 5] = s.home ? 0 : light;
         data[j + 6] = w.who; data[j + 7] = Math.max(light, usable * .39 * (1 - own.glow));
       }
       if (s.waves.length) wakes.needsUpdate = true;

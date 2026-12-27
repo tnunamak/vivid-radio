@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#082232">
 <meta name="robots" content="noindex">
-<meta name="description" content="Leap across the lagoon, ride your own wave and eat the gold before your rivals do.">
+<meta name="description" content="Leap across the lagoon, catch the gold and carry it home before a rival rams you and takes it.">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Second Splash">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta property="og:title" content="Second Splash">
-<meta property="og:description" content="Leap across the lagoon, ride your own wave and eat the gold before your rivals do.">
+<meta property="og:description" content="Leap across the lagoon, catch the gold and carry it home before a rival rams you and takes it.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://jellyfishjam.vivid.fish/play/art/splashshare.png">
 <meta property="og:image:width" content="1200">
@@ -60,6 +60,9 @@ output b svg{display:block;position:relative;width:100%;height:100%;fill:none;st
 /* Something to eat lies there, and nothing may hide it. */
 header.through{background:none}
 .through output{opacity:.42}
+/* Where gold is brought home, the places there show how much everybody has. */
+.homes header{background:none}
+.homes output{visibility:hidden}
 /* One catch from the end of the race. */
 /* What moves over the sea moves by place, size and opacity alone. A shadow or a
    filter in motion makes a phone paint it anew for every picture. */
@@ -73,7 +76,10 @@ header.through{background:none}
 #flights i{position:absolute;left:0;top:0;width:42px;margin:-13px -22px;will-change:transform}
 #flights .theirs{width:26px;margin:-8px -14px}
 #flights svg{display:block;width:100%}
-#praise{position:fixed;left:0;top:0;margin:0;translate:-50% -50%;white-space:nowrap;font:850 20px/1.2 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;color:#ffe9a0;pointer-events:none;-webkit-text-stroke:4px #04182c;paint-order:stroke}
+#praise{position:fixed;left:0;top:0;margin:0;translate:-50% -50%;white-space:nowrap;font:850 clamp(27px,8vw,44px)/1.2 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;color:#ffe9a0;pointer-events:none;-webkit-text-stroke:5px #04182c;paint-order:stroke}
+/* The score, said by the whole sea: at the home it is about. */
+#call{position:fixed;left:0;top:0;margin:0;translate:-50% -50%;white-space:nowrap;font:850 clamp(26px,8.2vw,46px)/1.1 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;color:#ffd45a;pointer-events:none;-webkit-text-stroke:6px #04182c;paint-order:stroke;will-change:transform}
+#call.big{font-size:clamp(36px,11vw,60px)}
 @keyframes catch{0%{scale:.65}27%{scale:1.82}100%{scale:1}}
 .over output{visibility:hidden}
 .over .near b,.over .near b::before{animation:none}
@@ -85,7 +91,7 @@ header.through{background:none}
 #end.scored::before{opacity:1}
 #end.aside::before{opacity:0}
 #feat,#who{background:#031a3385;box-shadow:0 0 16px 9px #031a3385;border-radius:18px}
-.over #praise,.over #say,.over #show{opacity:0!important}
+.over #praise,.over #call,.over #say,.over #show{opacity:0!important}
 #end>*{position:relative;opacity:0}
 #end #hero{flex:1;min-height:0;width:100%}
 #score{width:min(58vw,27vh,300px);filter:drop-shadow(0 3px 8px #02142a99)}
@@ -166,19 +172,21 @@ header.through{background:none}
 #show>*{opacity:0;fill:none;stroke-linecap:round}
 #say{position:fixed;left:50%;top:52%;translate:-50% 0;width:88vw;margin:0;text-align:center;pointer-events:none;font:850 clamp(29px,8.6vw,44px)/1.1 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;color:#fff;paint-order:stroke;-webkit-text-stroke:5px #04182c;text-shadow:0 2px 12px #02142a}
 #say.low{top:64.5%}
-[data-waits] #say{visibility:hidden}
-#say.goal,#say.now{color:#ffd45a}
+[data-waits] #say,[data-waits] #call{visibility:hidden}
+#say.goal,#say.now,#say.hint{color:#ffd45a}
 #say.here{left:0;top:0;width:max-content;translate:-50% -50%}
 #say.goal.here{width:200vw;display:grid;grid-template-columns:1fr 1fr;gap:104px}
 #say.goal span:first-child{text-align:right}
 #say.goal span:last-child{text-align:left}
 #say.now.here{padding:3px 20px 6px;border-radius:99px;background:#04182ce0;-webkit-text-stroke:0;translate:-50% -100%}
 #say.now{font-size:clamp(36px,11vw,56px)}
+#say.hint{font-size:clamp(22px,6.2vw,34px)}
+#say.hint.here{padding:2px 13px 4px;border-radius:99px;background:#04182ccc;-webkit-text-stroke:0;translate:-50% -100%}
 small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
 </style>
 </head>
 <body>
-<canvas aria-label="Second Splash. You are white. Lift to leap. Press again in the air to catch your wave on the far side. Drag to steer. In a crowd, lift when a rival has a white edge to knock a catch loose. Gold tips mean you can take it. First to five golden schools wins."></canvas>
+<canvas aria-label="Second Splash. You are white. Lift to leap. Press again in the air to catch your wave on the far side. Drag to steer. Carry gold to your home at the bottom of the shore for a point. Touch a rival who carries gold to take it, and beware of the others. First to three wins the first race, first to five every other."></canvas>
 <div id="name" aria-hidden="true"></div>
 <svg id="show" aria-hidden="true">
   <line id="went" stroke="#e7fbff" stroke-width="5"/>
@@ -190,6 +198,7 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
 </svg>
 <p id="praise" role="status" hidden></p>
 <p id="say" role="status" hidden></p>
+<p id="call" role="status" hidden></p>
 <div id="press" aria-hidden="true" hidden></div>
 <header>
   <button id="speaker" data-sign="sound" type="button" aria-label="Mute sound">

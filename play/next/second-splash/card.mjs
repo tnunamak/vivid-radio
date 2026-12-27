@@ -1,11 +1,11 @@
 import { ended, RIVALS, tide } from "./career.mjs";
 import { colours } from "./crew.mjs";
 import { fish } from "./badge.mjs";
-import { meals, WIN } from "./shoal.mjs";
+import { goal, meals } from "./shoal.mjs";
 import { COATS, dress, rival, wake } from "./looks.mjs";
 
 // How many marks are still in the mouth of a fish: two for a catch that counts twice, if both still count.
-export const carried = (s, who) => Math.min(WIN - s.score[who], meals(s).reduce((n, m) => n + (m.who !== who ? 0 : m.second ? 2 : 1), 0));
+export const carried = (s, who) => Math.min(goal(s) - s.score[who], meals(s).reduce((n, m) => n + (m.who !== who ? 0 : m.second ? 2 : 1), 0));
 
 // The last race of the last tide has been won.
 export const ENDED = "Both tides are yours";
@@ -38,9 +38,11 @@ export const door = (there, swum) => `<svg viewBox="0 0 48 48" aria-hidden="true
   : (swum ? '<circle cx="24" cy="18" r="8"/>' : '<path class="rising" d="M14.5 26a9.5 9.5 0 0 1 19 0z"/><path d="M24 7.5v4M9.5 13.5l3.2 2.9M38.5 13.5l-3.2 2.9"/>')
     + '<path d="M5 34q4.8-4.5 9.5 0t9.5 0 9.5 0 9.5 0"/>'}</svg><b>${there ? "Season" : "Today"}</b>`;
 // What there is to beat: a time, or before the first win the gold he got.
-const mark = best => best?.won ? ["Beat", best.time] : best?.score ? ["Your best", best.score + " of 5"] : null;
-export const banner = best => `<p class="tide">Today's water</p><p class="against">${mark(best) ? `${mark(best)[0]} <b>${mark(best)[1]}</b>` : "The same for everybody"}</p>`;
-export const target = best => { const [word, what] = mark(best) ?? ["First to five", "Today"]; return `<p>${word}</p><b>${what}</b>`; };
+const mark = best => best?.won ? ["Beat", best.time] : best?.score ? ["Your best", best.score + " of 4"] : null;
+// old: what he swam there before gold counted at home. It stands there as that, and nothing is held against it.
+export const banner = (best, old = null) => `<p class="tide">Today's water</p><p class="against">${mark(best) ? `${mark(best)[0]} <b>${mark(best)[1]}</b>`
+  : old?.won ? `Old rules <b>${old.time}</b>` : "The same for everybody"}</p>`;
+export const target = best => { const [word, what] = mark(best) ?? ["First to four", "Today"]; return `<p>${word}</p><b>${what}</b>`; };
 
 // One button turns through everything that has been won.
 export const button = ({ look }) => `<span style="--wake:${wake(look.wake)}">${fish(dress(look.coat))}</span>`;

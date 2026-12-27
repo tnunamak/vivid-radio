@@ -2,7 +2,7 @@ import { BLOWS, RATE, even, sung } from "../../kit/bodies.mjs";
 import { clamp, random, STEP, TAU } from "../../kit/run.mjs";
 import { HALF, R, C, wrap } from "./water.mjs";
 import { ring } from "./ring.mjs";
-import { WIN } from "./shoal.mjs";
+import { goal } from "./shoal.mjs";
 
 // An impact starts wide and noisy, then breaks into air pockets of
 // decreasing size. Each bubble bends a little higher as it rings out.
@@ -112,7 +112,7 @@ export function strikes(s, pressed, play) {
     const tone = root + key(hit.origin) - (hit.who ? 5 : 13);
     play("snap", .43, pitch(tone), s.players[hit.who].x / R);
   }
-  const four = !s.over && s.players.length > 1 && s.score.includes(WIN - 1), his = four && s.score.slice(1).includes(WIN - 1);
+  const four = !s.over && s.players.length > 1 && s.score.includes(goal(s) - 1), his = four && s.score.slice(1).includes(goal(s) - 1);
   if (four && s.tick % BEAT === 0) {
     play("cup", .2, his ? .5 : .74, 0);
     play("cup", .13, his ? .46 : .69, 0, .15);
@@ -168,6 +168,18 @@ export function strikes(s, pressed, play) {
     } else if (e.kind === "take" && !e.who) {
       // A bite on the wing. Save the chord until it counts.
       play("bead", .12, pitch(root + 10), pan);
+      // He carries it now, and that is what the race is about.
+      if (s.home) play("shell", .15, pitch(root + 5), pan, .06);
+    } else if (e.kind === "rob" && !e.who) {
+      // White has robbed somebody: a knock, and two steps up.
+      play("snap", .4, pitch(root), pan);
+      for (const [n, interval] of [7, 14].entries()) play("string", .2, pitch(root + interval), pan * .5, .09 + .1 * n);
+    } else if (e.kind === "rob" && !e.from) {
+      // He was robbed: the same knock, lower, and it falls apart.
+      play("snap", .4, pitch(root - 9), pan);
+      for (const [n, interval] of [3, -2, -10].entries()) play("shell", .17 - .02 * n, pitch(root + interval), pan, .08 + .1 * n);
+    } else if (e.kind === "rob") {
+      play("cup", .16, .7, pan);
     } else if (e.kind === "scatter") {
       const winner = e.who !== null && s.over;
       const steps = e.who ? [0,-5,-9] : [0,7,12], twice = e.second ? 1 : 0;
@@ -179,7 +191,7 @@ export function strikes(s, pressed, play) {
         }
       }
       // A rival has four: one long low string under his three notes.
-      if (e.who && four && s.score[e.who] === WIN - 1 && e === s.events.findLast(q => q.kind === "scatter" && q.who === e.who)) play("string", .24, pitch(root - 17), pan, .19);
+      if (e.who && four && s.score[e.who] === goal(s) - 1 && e === s.events.findLast(q => q.kind === "scatter" && q.who === e.who)) play("string", .24, pitch(root - 17), pan, .19);
       if (winner) for (const [n, interval] of [0,3,7,12,19].entries()) {
         play("shell", .128, pitch(root + interval - (e.who ? 12 : 0)), (n - 2) * .33, .22 + .105 * n + twice * SECOND);
       }

@@ -33,7 +33,7 @@ export function sight() {
   }
   reset();
   function tick(s) {
-    if (s.events.some(e => e.kind === "leap" || e.kind === "help" || e.kind === "take" || e.kind === "scatter")) {
+    if (s.events.some(e => e.kind === "leap" || e.kind === "help" || e.kind === "take" || e.kind === "scatter" || e.kind === "rob")) {
       white = undefined;
       flights.length = 0;
     } else if (s.players[0].hand || s.players[0].wet) white = undefined;

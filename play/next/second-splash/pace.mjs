@@ -38,8 +38,9 @@ export function tempo(s, focusUntil = -1) {
   const f = s.players[0];
   const banked = f.wet && f.hand && f.curl;
   if (banked && s.tick < focusUntil) return .054;
-  if (s.splash && s.tick - s.splash.tick < 13) return .27;
-  if (banked && s.tick - f.since < K.curl - 8 && meals(s).some(m => m.who > 0)) return .32;
+  // Where gold is carried home no wave can take it, so there is nothing to see here.
+  if (!s.home && s.splash && s.tick - s.splash.tick < 13) return .27;
+  if (!s.home && banked && s.tick - f.since < K.curl - 8 && meals(s).some(m => m.who > 0)) return .32;
   // Give a held landing a breath to see the shadow and adjust the
   // bank. A ride or a leap keeps all its speed. In a crowd it takes
   // a real stroke to slow the field, and the breath is shorter.
@@ -90,10 +91,10 @@ export function firstPress(s) {
 
 // He has landed and waits for the finger. The whole stroke comes round
 // beside him, soon for a newcomer and after a long pause for anybody.
-// First he swallows what he has caught.
+// First he swallows what he has caught, but gold that he carries home waits for his next stroke.
 export function ready(s, newcomer) {
   const seconds = rest(s) * STEP - (newcomer ? .3 : 5);
-  return s.over || seconds <= 0 || meals(s).some(m => !m.who) ? 0 : seconds / 2.3 % 1;
+  return s.over || seconds <= 0 || !s.home && meals(s).some(m => !m.who) ? 0 : seconds / 2.3 % 1;
 }
 
 export function steering(f) {

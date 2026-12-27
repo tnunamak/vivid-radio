@@ -146,12 +146,12 @@ export function fry() {
       const journey = main && migration(s, g);
       if (journey) journeys.push({ ...journey, front: g.front, back: !both(s) && s.gather.front });
       if (i) dye2.value = coats[who || 1];
-      const warning = who && hit?.n !== g.n, last = warning && s.score[who] === WIN - 1;
+      const warning = who && hit?.n !== g.n, last = warning && !s.home && s.score[who] === WIN - 1;
       if (!i) cut = warning && !last && !equal;
-      const come = journey ? Math.max(0, journey.part - HERE) / (1 - HERE) : 1;
+      const come = !journey ? 1 : s.home ? .34 + .66 * journey.part ** 3 : Math.max(0, journey.part - HERE) / (1 - HERE);
       // Only older tapes light the next one up when this one is lost.
       const invite = !main && cut && !(s.league >= NOW);
-      const r = Math.hypot(g.x, g.y), n = !main ? 3 : !come ? 0 : 5;
+      const r = Math.hypot(g.x, g.y), n = !main ? s.home ? 0 : 3 : !come ? 0 : 5;
       const pass = hit?.n === g.n;
       // At match point the current school is the last possible
       // chance to intercept. Do not invite a cut to the next one.
@@ -168,24 +168,24 @@ export function fry() {
         const size = (2.31 + .19 * Math.sin(j * 3.7) + .09 * v) * scale;
         const spark = Math.pow(.5 + .5 * Math.cos(j * 1.1 + time * 6), 7);
         const alert = main && warning && (j === 1 || j === 4) ? 1 + i : 0;
-        const glow = !main ? (invite ? .95 + .23 * spark : SHADOW) : (1.08 + .37 * spark) * (journey && journey.part < 1 ? ALMOST : 1);
+        const glow = !main ? (invite ? .95 + .23 * spark : SHADOW) : (1.08 + .37 * spark) * (journey && journey.part < 1 && !s.home ? ALMOST : 1);
         add(g.a + arc / R, r + d, .71 * Math.sin(j * 3.7), yaw, size, glow,
           !main && !invite || journey?.part < 1 ? 0 : spark * (pass ? 1 : .68), alert);
       }
     }
     // With two schools to eat, the gold that is only on its way must not
     // outshine them.
-    const faint = equal ? .62 : 1;
+    const faint = equal && !s.home ? .62 : 1, lively = s.home ? 1 : 0;
     for (const { a, turn, part, front, back } of journeys) {
       for (let j = 0; j < 24; j++) {
         // A bright head and a tail that fades: one look says that it is coming, and where to.
-        const trail = 1 - .82 * j / 23 * (1 - part ** 4);
+        const trail = 1 - (lively ? .45 : .82) * j / 23 * (1 - part ** 4);
         const t = part * (1 - .92 * j / 24 * (1 - part * part));
         const phase = j * 2.4 + t * 8;
         const u = a + t * turn + .04 * Math.sin(phase) * (1 - part);
         const shore = R - 2.86 - water(s, u).height, r = mix(back ? R - back : shore, front ? R - front : shore, t ** 3), swing = Math.sin(phase * 1.7);
         add(u, r + swing * (1.28 + Math.sin(part * Math.PI)), Math.sin(j) * 1.3,
-          (turn < 0 ? Math.PI : 0) + .37 * swing, (1.18 - .019 * j) * (.3 + .7 * faint * dim(part)), 1.3 * trail * faint * dim(part), .49 * trail * faint * dim(part) * swing * swing);
+          (turn < 0 ? Math.PI : 0) + .37 * swing, (1.18 - .019 * j) * (.3 + .7 * faint * Math.max(lively, dim(part))) * (1 + .25 * lively), 1.3 * trail * faint * Math.max(lively, dim(part)), .49 * trail * faint * dim(part) * swing * swing);
       }
     }
     light.height.value = height;
