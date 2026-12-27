@@ -73,6 +73,8 @@ let standing = preset;
 const timed = it => it && { ...it, time: clock(it.ticks) };
 const strip = () => day ? banner(timed(best)) : season(career, s.players.length - 1);
 const close = closing(view, calm);
+// In the frame of the list its signs, pause and "All games", stand in the lowest row.
+document.body.classList.toggle("framed", (globalThis.parent ?? globalThis) !== globalThis);
 let thumb = null; // Where the finger is on the glass.
 
 function score(catches = []) {

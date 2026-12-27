@@ -112,6 +112,7 @@ header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0
 .today #next small,.onward #next small{margin-inline:auto}
 .over #coat{opacity:0;pointer-events:none}
 .told #coat{opacity:1;pointer-events:auto}
+@media(max-aspect-ratio:1/1){.framed #end{padding-bottom:calc(env(safe-area-inset-bottom) + 64px)}}
 /* A start with the shown hand, which pulls up to the middle of the glass: one line, above it. */
 #home.brief:not(.whole){top:59.5%}
 #home.brief:not(.whole) .row,body:not(.today) #home.brief:not(.whole) .tide{display:none}
