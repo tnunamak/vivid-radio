@@ -98,7 +98,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
   const groups = new Map()
   let collecting = true
   if (queue) ctx.prepare = (root, due, start) => {
-    const group = {due: () => due(frame.t), start, items: [], left: 0}
+    const group = {due: hidden => due(frame.t, hidden), start, items: [], left: 0}
     // A full-screen pass is made into a mesh by aside(). Its part knows
     // the material, not that temporary mesh.
     for (const key of Array.isArray(root) ? root : [root]) if (key) {

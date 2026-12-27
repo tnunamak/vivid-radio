@@ -119,8 +119,9 @@ export function createPace({phone = false, scale = 1, steady = false, comparedMs
 
 // On a card that links in the foreground, give the music a run of ordinary pictures
 // between links. A fence is not a clock. A late picture can arrive after it signals.
-// due() gives seconds to the first use, zero for a waiting event, negative for a missing draw,
+// due(hidden) gives seconds to first use, zero for a waiting event, -1 for a missing draw,
 // Infinity for a choice the song has not made. Only a hidden page buys those last ones.
+// While hidden, the journal's choice (-2) can come before even a missing draw.
 export function createPreparation() {
   let ordinary = 0, elapsed = 0, frames = 0, returning = false
   return {
@@ -135,8 +136,8 @@ export function createPreparation() {
       if (returning || !idle && !frames) return
       let best, soonest = Infinity
       for (const job of jobs) {
-        const due = job.due()
-        if (due < soonest) { best = job; soonest = due; if (due < 0) break }
+        const due = job.due(idle)
+        if (due < soonest) { best = job; soonest = due; if (due < 0 && !idle) break }
       }
       if (idle) return best ?? jobs.values().next().value ?? null
       if (!best) return null // only unchosen things remain
