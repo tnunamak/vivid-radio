@@ -2,6 +2,7 @@
 // The answer stands on the screen and in window.results. After an error or a lost device it stops and does not try again.
 import {createLayer} from "./gpu/layer.js"
 import {createTranslator} from "./gpu/translate.js"
+import {build, fresh, program} from "./build.js"
 import {player, reader} from "./player.js"
 
 const $ = id => document.getElementById(id), now = () => performance.now(), wait = ms => new Promise(done => setTimeout(done, ms)), frame = () => new Promise(requestAnimationFrame), ask = new URLSearchParams(location.search), LIMIT = +(ask.get("limit") ?? 88) * 1000, WANT = ["float32-filterable", "float32-blendable", "rg11b10ufloat-renderable"]
@@ -28,7 +29,7 @@ async function webgpu(canvas, states) {
   const adapter = await navigator.gpu?.requestAdapter({powerPreference: "high-performance"}); if (!adapter) throw Error("no WebGPU adapter")
   const l = adapter.limits, device = await adapter.requestDevice({requiredFeatures: WANT.filter(f => adapter.features.has(f)), requiredLimits: {maxVertexBuffers: l.maxVertexBuffers, maxTextureDimension2D: l.maxTextureDimension2D}}), format = navigator.gpu.getPreferredCanvasFormat(), context = canvas.getContext("webgpu")
   results.about.webgpu ??= {vendor: adapter.info?.vendor, architecture: adapter.info?.architecture, features: WANT.filter(f => adapter.features.has(f)), f16: adapter.features.has("shader-f16"), times: adapter.features.has("timestamp-query")}
-  device.addEventListener("uncapturederror", e => { e.preventDefault(); stop("WebGPU: " + e.error.message) }); device.lost.then(i => way.closed || stop("WebGPU lost its device: " + i.reason + " " + i.message)); context.configure({device, format, alphaMode: "opaque"})
+  device.addEventListener("uncapturederror", e => { e.preventDefault(); stop("WebGPU: " + e.error.message) }); device.lost.then(i => way.closed || stop("WebGPU lost its device: " + i.reason + " " + i.message)); canvas.addEventListener("webgpufailed", e => stop("WebGPU: " + e.detail)); context.configure({device, format, alphaMode: "opaque"})
   const translate = (vertex, fragment) => { const x = known.get(vertex + "\0" + fragment); if (!x) throw Error("a program that was not translated before"); return {parts: x.parts, ready: Promise.resolve({...x.code, states: (states?.(vertex, fragment) ?? []).map(s => s.outline.upright ? {...s, outline: {...s.outline, colours: [format]}} : s)})} }
   const gl = createLayer({device, canvas, context, format, family: adapter.info?.architecture ?? "", translate, eager: !!states}), {counts} = gl.webgpu
   const way = {name: "WebGPU", gl, send: () => gl.webgpu.submit(), left: () => counts.left, counts, arrived: async () => { gl.webgpu.submit(); await device.queue.onSubmittedWorkDone(); return now() },
@@ -38,7 +39,6 @@ async function webgpu(canvas, states) {
 
 // --- the simple moving picture -------------------------------------------------------------------------------------------
 const BAR = ["#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0.,1.);}", "#version 300 es\nprecision highp float;uniform float uAt;out vec4 o;void main(){float d=abs(gl_FragCoord.x-uAt);o=d<9.?vec4(1.):vec4(.1,.3,.55,1.);}"]
-function program(gl, [vertex, fragment]) { const p = gl.createProgram(); for (const [kind, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) { const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s) } gl.linkProgram(p); return p }
 function lane(way) { // a bar that moves; `arrivals` is when the card had finished each picture of it
   const {gl} = way, p = program(gl, BAR), arrivals = [], none = gl.createVertexArray(); let place = null
   return {arrivals, draw(t) { place ??= gl.getUniformLocation(p, "uAt"); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(none); gl.viewport(0, 0, 260, 80); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.useProgram(p); gl.uniform1f(place, 10 + 240 * Math.abs(t / 700 % 2 - 1)); gl.drawArrays(gl.TRIANGLES, 0, 3); way.arrived().then(t => arrivals.push(t)) }} }
@@ -49,17 +49,6 @@ const gap = (list, from, to) => { let last = from, most = 0; for (const t of lis
 const mark = (n, what, look = "") => { $("big").textContent = n; $("what").textContent = what; $("now").className = look }
 
 // --- building programs -----------------------------------------------------------------------------------------------------
-const fresh = ({vertex, fragment}) => { const i = fragment.lastIndexOf("void main"), j = fragment.indexOf("{", i) + 1; return [vertex, fragment.slice(0, j) + ` if (gl_FragCoord.x < -${(1e5 + Math.random() * 9e5).toFixed(3)}) discard;` + fragment.slice(j)] } // no cache knows it
-async function build(way, texts) { // from the first call to the first drawing with all of them, as a page would that wants no stop
-  const {gl} = way, from = now(), ps = texts.map(t => program(gl, t)), none = gl.createVertexArray(), side = 8; way.send(); await way.linked(ps)
-  const draws = ps.map((p, k) => { if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(way.name + " did not take a program: " + gl.getProgramInfoLog(p))
-    const many = Math.max(1, ...[...texts[k][1].matchAll(/layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*out/g)].map(m => +m[1] + 1)), f = gl.createFramebuffer(), units = []; gl.bindFramebuffer(gl.FRAMEBUFFER, f)
-    for (let i = 0; i < many; i++) { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, side, side); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0); gl.bindTexture(gl.TEXTURE_2D, null) } gl.drawBuffers(Array.from({length: many}, (_, i) => gl.COLOR_ATTACHMENT0 + i))
-    gl.useProgram(p); for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const u = gl.getActiveUniform(p, i); if ([gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_ARRAY, gl.SAMPLER_2D_SHADOW, gl.INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_2D].includes(u.type)) { gl.uniform1i(gl.getUniformLocation(p, u.name), units.length); units.push(u.name) } }
-    return () => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.bindVertexArray(none); gl.viewport(0, 0, side, side); gl.useProgram(p); gl.drawArrays(gl.TRIANGLES, 0, 3) } })
-  for (;;) { check(); const left = way.left(); for (const d of draws) d(); await way.arrived(); if (way.left() === left) break; await wait(2) }
-  return [from, now()] }
-
 async function builds(ten) {
   $("now").hidden = $("lanes").hidden = false; mark(0, "Getting ready")
   const translator = createTranslator(), sets = []
@@ -76,7 +65,7 @@ async function builds(ten) {
   say(`\nTRANSLATING ${took.length} programs in the worker: ${results.translate.all} ms, middle ${results.translate.one}, slowest ${results.translate.slowest}\nlongest gap meanwhile: page ${results.translate.gaps.page}, WebGL 2 ${results.translate.gaps.webgl}, WebGPU ${results.translate.gaps.webgpu} ms`)
   // a) and d) building them, by turns. Red while it builds. Whether the canvases go on sliding then, only a recording of the screen can tell.
   const rows = results.builds = [], alone = results.alone = {}, together = results.together = {}
-  const go = async (w, n, texts, what) => { check(); mark(n + "LP"[w], `${ways[w].name} builds ${what}`, "busy"); await frame(); await frame(); await wait(60); const [from, to] = await build(ways[w], texts); mark(n + "LP"[w], `${ways[w].name}: ${Math.round(to - from)} ms`, "free"); await frame(); await frame(); await wait(260)
+  const go = async (w, n, texts, what) => { check(); mark(n + "LP"[w], `${ways[w].name} builds ${what}`, "busy"); await frame(); await frame(); await wait(60); const [from, to] = await build(ways[w], texts, check); mark(n + "LP"[w], `${ways[w].name}: ${Math.round(to - from)} ms`, "free"); await frame(); await frame(); await wait(260)
     return {ms: round(to - from), gap: gap(lanes[w].arrivals, from, to + 40), other: gap(lanes[1 - w].arrivals, from, to + 40), page: gap(ticks, from, to + 40), from: round(from - begun), to: round(to - begun)} }
   for (let i = 0; i < ten.length; i++) { const r = {id: ten[i].id}; for (const w of i % 2 ? [1, 0] : [0, 1]) r[w ? "webgpu" : "webgl"] = await go(w, i + 1, [sets[w][i]], "program " + (i + 1)); rows.push(r) }
   for (const k of ["webgl", "webgpu"]) alone[k] = {sum: round(rows.reduce((s, r) => s + r[k].ms, 0)), longestGap: Math.max(...rows.map(r => r[k].gap)), middleGap: at(rows.map(r => r[k].gap), .5), page: Math.max(...rows.map(r => r[k].page))}

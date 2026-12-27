@@ -36,9 +36,9 @@ export function createLayer({device, canvas, context, format, family = "", attri
   const ring = new Uint8Array(RING), ringBuffer = device.createBuffer({size: RING, usage: B.UNIFORM | B.COPY_DST}), step = limits.minUniformBufferOffsetAlignment; let ringAt = 0
 
   // --- sending ---------------------------------------------------------------------------------------------------------
-  const commands = () => encoder ??= device.createCommandEncoder()
+  const commands = () => encoder ?? (encoder = device.createCommandEncoder(), owed.length && !paying && pay(), encoder)
   function submit() {
-    closePass(); if (!encoder) return
+    closePass(); if (!encoder && owed.some(o => o.pass?.draws.every(d => d.pipeline.gpu))) commands(); if (!encoder) return
     if (ringAt) queue.writeBuffer(ringBuffer, 0, ring, 0, ringAt)
     queue.submit([encoder.finish()]); encoder = null; ringAt = 0; serial++; counts.submits++; screen.view = null
   }
@@ -133,9 +133,13 @@ export function createLayer({device, canvas, context, format, family = "", attri
     const p = pass; if (!p) return; pass = null
     if (!p.draws.length && !p.colours.some(c => c.clear || c.into) && p.depth?.clear == null) return
     if (eager) for (const d of p.draws) d.pipeline.gpu ?? d.pipeline.now()
+    if (p.draws.length && p.draws.length < 4 && !p.f.screen && hold(p)) return
     // Nothing of this pass can be drawn yet: what stands there from before is better than an empty picture.
     if (p.draws.length && p.draws.every(d => !d.pipeline.gpu)) { counts.left += p.draws.length; return }
     if (p.f.screen) { screen.view ??= context.getCurrentTexture().createView(); p.colours[0].view = screen.view }
+    commands(); encode(p)
+  }
+  function encode(p) {
     const e = commands().beginRenderPass({
       colorAttachments: p.colours.map(c => ({view: c.view, loadOp: c.clear ? "clear" : "load", clearValue: c.clear ?? undefined, storeOp: c.store ? "store" : "discard", ...(c.into && {resolveTarget: c.into})})),
       ...(p.depth && {depthStencilAttachment: {view: p.depth.view, depthLoadOp: p.depth.clear === null ? "load" : "clear", depthClearValue: p.depth.clear ?? 1, depthStoreOp: p.depth.store ? "store" : "discard"}})}); counts.passes++
@@ -152,6 +156,31 @@ export function createLayer({device, canvas, context, format, family = "", attri
     }
     e.end()
     if (p.then) p.then()
+  }
+
+  // --- what is owed: a picture that is drawn once, into a texture, by a program that does not stand yet -------------------------
+  // The sea draws its reflections and shapes once and never again. Such a pass waits here, and so does what reads or changes the same texture,
+  // until its pipeline stands; the caller goes on. A pass that comes again in every picture takes the place of its own older one.
+  const owed = [], owing = new Set(); let paying = false, came = 0; const PAID = 8 // so many at the head of one picture, more than came since the last: they can be heavy
+  function hold(p) {
+    const own = p.draws.filter(d => d.program); if (own.length !== 1 || own[0].count > 6 || own[0].copies > 1 || p.colours.some(c => c.into) || p.then) return false
+    const [d] = own, all = p.colours.map(c => c.c.t); if (p.depth) all.push(p.depth.c.t)
+    if (d.pipeline.gpu && !(owing.size && (all.some(t => owing.has(t)) || [...d.group.reads].some(t => owing.has(t))))) return false
+    const c = p.colours[0]?.c ?? p.depth.c, key = [c.t.id, c.level, c.layer, d.program.id, d.area].join(), i = owed.findIndex(o => o.key === key); if (i >= 0) owed.splice(i, 1)
+    owed.push({key, pass: p, all, reads: d.group.reads, texts: p.draws.map(d => ring.slice(d.offset, d.offset + (d.program?.bytes.length ?? 16)))}); owe(); came++; counts.left++; return true
+  }
+  const owe = () => { owing.clear(); for (const o of owed) for (const t of o.all) owing.add(t) }
+  function pay() {
+    paying = true; const still = new Set(), most = came + PAID; let n = came = 0
+    for (let i = 0; i < owed.length && n < most; i++) { const o = owed[i], {pass: p, all, reads} = o, d = p?.draws.find(d => d.program)
+      const gone = all.some(t => !t.gpu) || p && ([...reads].some(t => !t.gpu) || p.draws.some(d => d.places.some(q => !q.buffer.gpu) || d.index && !d.index.gpu) || d.program.gone); if (gone) { owed.splice(i--, 1); continue }
+      const ready = !all.some(t => still.has(t)) && (!p || d.pipeline.gpu && ![...reads].some(t => still.has(t)) && ringAt + p.draws.length * step * Math.ceil(d.program.bytes.length / step + 1) < RING)
+      if (!ready) { for (const t of all) still.add(t); continue }
+      owed.splice(i--, 1); n++; if (!p) { shrink(all[0]); continue }
+      for (const x of [...p.colours, p.depth]) if (x) { x.view = viewOf(x.c.t, x.c.level, x.c.layer); x.c.t.used = serial }
+      p.draws.forEach((d, k) => { if (d.program) { d.group = regroup(d.group); for (const t of d.group.reads) t.used = serial; for (const q of d.places) q.buffer.used = serial; if (d.index) d.index.used = serial } ring.set(o.texts[k], ringAt); d.offset = ringAt; ringAt = Math.ceil((ringAt + o.texts[k].length) / step) * step })
+      encode(p) }
+    owe(); paying = false
   }
   const within = (v, w, h, upright) => { const x = Math.min(w, Math.max(0, v[0])), y0 = upright ? h - v[1] - v[3] : v[1], y = Math.min(h, Math.max(0, y0)); return [x, y, Math.max(0, Math.min(w, v[0] + v[2]) - x), Math.max(0, Math.min(h, y0 + v[3]) - y)] }
   // The same numbers again and again: one list for each picture size, so that a pass sees at once that nothing changed.
@@ -209,10 +238,15 @@ export function createLayer({device, canvas, context, format, family = "", attri
     }
     if (changed) { // the same few sets come back in every picture
       const key = now.map(x => x.gpuId ??= nextId++).join(); let g = p.groups.get(key)
-      if (!g) { if (p.groups.size > 64) p.groups.clear(); p.groups.set(key, g = device.createBindGroup({layout: layoutFor(p, exact).group, entries: [{binding: 0, resource: {buffer: ringBuffer, size: p.parts.bytes}}, ...list.flatMap((s, i) => [{binding: s.texture, resource: now[i * 2]}, {binding: s.sampler, resource: now[i * 2 + 1]}])]})); g.exact = exact; g.reads = new Set(list.map((s, i) => units[p.units[i]][s.type.match(SAMPLER)[2]])) }
+      if (!g) { if (p.groups.size > 64) p.groups.clear(); p.groups.set(key, g = grouped(p, exact, now, list.map((s, i) => { const kind = s.type.match(SAMPLER)[2], t = units[p.units[i]][kind]; return t?.gpu ? t : blank(kind) }))) }
       p.group = g }
     return p.group
   }
+
+  function grouped(p, exact, now, from) {
+    const g = device.createBindGroup({layout: layoutFor(p, exact).group, entries: [{binding: 0, resource: {buffer: ringBuffer, size: p.parts.bytes}}, ...p.parts.samplers.flatMap((s, i) => [{binding: s.texture, resource: now[i * 2]}, {binding: s.sampler, resource: now[i * 2 + 1]}])]})
+    return Object.assign(g, {exact, reads: new Set(from), from, now: [...now], of: p, gpus: from.map(t => t.gpu)}) }
+  const regroup = g => g.from.every((t, i) => t.gpu === g.gpus[i]) ? g : grouped(g.of, g.exact, g.now.map((x, i) => i % 2 ? x : g.from[i / 2].whole ?? wholeView(g.from[i / 2])), g.from)
 
   function draw(mode, count, first, copies, index, wide) {
     const p = program; if (!p) cannot("drawing without a program"); if (!count || !copies) return; partsOf(p)
@@ -229,7 +263,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     const up = q.outline.upright ? -1 : 1; if (p.f[0] !== up || p.f[1] !== q.h || p.f[2] !== view[2] || p.f[3] !== view[3]) { p.f[0] = up; p.f[1] = q.h; p.f[2] = view[2]; p.f[3] = view[3]; p.touched = true }
     if (p.touched || p.serial !== serial) { ring.set(p.bytes, ringAt); p.offset = ringAt; ringAt = Math.ceil((ringAt + p.bytes.length) / step) * step; p.touched = false; p.serial = serial }
     for (const b of layout.places) b.buffer.used = serial; if (index) index.used = serial
-    q.draws.push(mode === 0 ? {pipeline, group, offset: p.offset, places: layout.places, port: portOf, area: areaOf, index: null, wide: "", count: 6, copies: count, first: 0} : {pipeline, group, offset: p.offset, places: layout.places, port: portOf, area: areaOf, index, wide, count, copies, first})
+    q.draws.push(mode === 0 ? {program: p, pipeline, group, offset: p.offset, places: layout.places, port: portOf, area: areaOf, index: null, wide: "", count: 6, copies: count, first: 0} : {program: p, pipeline, group, offset: p.offset, places: layout.places, port: portOf, area: areaOf, index, wide, count, copies, first})
   }
 
   const uniform = (name, wide, whole) => (l, a, b, c, d) => { if (!l) return; const {p, u, at} = l; if (u.sampler >= 0) { p.units[u.sampler] = a; return } const to = whole ? p.i : p.f; to[at] = a; if (wide > 1) to[at + 1] = b; if (wide > 2) to[at + 2] = c; if (wide > 3) to[at + 3] = d; p.touched = true }
@@ -297,7 +331,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     texImage3D(target, level, name, w, h, d, _, form, type, data, from) { if (level) cannot("a smaller size of a room by hand"); const t = bound(target); shape(t, TARGETS[target], name, w, h, d, 1); fill(t, 0, 0, 0, 0, w, h, d, type, data, from) },
     texSubImage2D(target, level, x, y, w, h, form, type, data, from) { if (typeof type !== "number") { data = form; type = h; [w, h] = [data.width, data.height] } fill(bound(target), level, x, y, target === 0xde1 ? 0 : target - 0x8515, w, h, 1, type, data, from) },
     texSubImage3D(target, level, x, y, z, w, h, d, form, type, data, from) { fill(bound(target), level, x, y, z, w, h, d, type, data, from) },
-    generateMipmap(target) { shrink(bound(target)) }, pixelStorei(k, v) { if (!(k in unpack)) { if (k === 0xd05) return; cannot("the setting 0x" + k.toString(16)) } unpack[k] = Number(v) },
+    generateMipmap(target) { const t = bound(target); closePass(); if (owing.has(t)) { usable(t, U.RENDER_ATTACHMENT, sizes(t)); const i = owed.findIndex(o => !o.pass && o.all[0] === t); if (i >= 0) owed.splice(i, 1); owed.push({all: [t]}); came++; return } shrink(t) }, pixelStorei(k, v) { if (!(k in unpack)) { if (k === 0xd05) return; cannot("the setting 0x" + k.toString(16)) } unpack[k] = Number(v) },
     copyTexSubImage2D(target, level, x, y, fx, fy, w, h) { closePass(); const t = bound(target), a = readFrom?.colours[0] ?? cannot("copying from the screen"); commands().copyTextureToTexture({texture: a.t.gpu, mipLevel: a.level, origin: [fx, fy, a.layer]}, {texture: t.gpu, mipLevel: level, origin: [x, y, 0]}, [w, h, 1]); a.t.used = t.used = serial },
 
     createRenderbuffer: () => { const t = newTexture(); t.kind = "2D"; return t }, bindRenderbuffer(_, r) { renderbuffer = r }, deleteRenderbuffer(r) { if (r?.gpu) { settle(r); r.gpu.destroy(); r.gpu = null } },
@@ -355,6 +389,6 @@ export function createLayer({device, canvas, context, format, family = "", attri
   if (globalThis.WebGL2RenderingContext) Object.setPrototypeOf(gl, WebGL2RenderingContext.prototype) // three.js looks at the kind of the context, and writes older shaders for any other
   if (globalThis.WebGL2RenderingContext) for (const k of Object.getOwnPropertyNames(WebGL2RenderingContext)) if (/^[A-Z][A-Z\d_]+$/.test(k)) gl[k] ??= WebGL2RenderingContext[k]
   /** For the page and for checks: send what is written down, and tell how it stands. */
-  gl.webgpu = {device, submit, counts, failures, get pending() { return pending }, screen}
+  gl.webgpu = {device, submit, counts, failures, get pending() { return pending }, get owed() { return owed.length }, screen}
   return gl
 }
