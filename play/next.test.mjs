@@ -305,8 +305,9 @@ test("the radio's links say what they open: the games open the front door, and A
   assert.deepEqual(links, { "Phone games": "/play/", "All games": "/play/?list" });
 });
 test("the bare address is the front door: Second Splash under the line about recording, the list behind it, and Back leaves", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
-  const { browser, url, kept } = await lab(t), phone = { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true }, wait = ms => new Promise(r => setTimeout(r, ms));
-  const visit = async script => { const context = await browser.newContext(phone), page = await context.newPage(), asked = []; page.setDefaultTimeout(20000); if (script) await page.addInitScript(script); page.on("request", r => asked.push(new URL(r.url()).pathname));
+  const { browser, url, kept } = await lab(t), phone = { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true }, wait = ms => new Promise(r => setTimeout(r, ms)); let before;
+  // One lagoon at a time: those of the parts before would take the pictures from this one.
+  const visit = async script => { await before?.close(); const context = before = await browser.newContext(phone), page = await context.newPage(), asked = []; page.setDefaultTimeout(20000); if (script) await page.addInitScript(script); page.on("request", r => asked.push(new URL(r.url()).pathname));
     return { page, asked, at: () => page.url().replace(url, "/"), lagoon: () => page.waitForFunction(() => document.title === "Second Splash" && document.querySelector("iframe")?.contentWindow.playing?.s && !document.querySelector("header").className), list: () => page.waitForFunction(() => document.title === "Games" && !document.querySelector("#list").hidden && !document.querySelector("iframe")) }; };
   await t.test("the way in, through the list and out again", async () => {
     // Somebody comes from another page, as from the radio's own link.
