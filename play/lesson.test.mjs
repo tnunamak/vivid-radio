@@ -698,6 +698,25 @@ for (const id of LESSONS) test(id + " on a phone: no word of the lesson lies on 
     await page.frameLocator("iframe").locator("#how").tap(); const then = await crowd(page, true); assert.deepEqual(then.found, [], `the match that waits at ${width}x${height}`); await close();
   }));
 });
+// The names of the game in the framed picture of the rival, from its first moment to its last. A name lies whole inside the frame, its dark rim too, or it lies outside with the rest of the glass.
+const framed = page => page.evaluate(() => new Promise((done, fail) => {
+  const inside = document.querySelector("iframe").contentWindow.document, frame = inside.querySelector(".lesson .frame"), cut = new Set(), limit = performance.now() + 35000; let seen = 0;
+  (function look() {
+    const on = frame.checkVisibility() && frame.dataset.is === "Your rival", f = frame.getBoundingClientRect(), line = frame.clientLeft, rim = 2; if (on) seen++;
+    if (on) for (const it of inside.querySelectorAll(".who")) {
+      const b = it.getBoundingClientRect(); if (!b.width || !it.checkVisibility({ opacityProperty: true })) continue;
+      const out = b.left - rim > f.right || b.right + rim < f.left || b.top - rim > f.bottom || b.bottom + rim < f.top, whole = b.left - rim >= f.left + line && b.right + rim <= f.right - line && b.top - rim >= f.top + line && b.bottom + rim <= f.bottom - line; if (!out && !whole) cut.add(it.textContent);
+    }
+    if (seen && !on) done({ cut: [...cut], seen }); else if (performance.now() > limit) fail(new Error("the rival was never shown")); else requestAnimationFrame(look);
+  })();
+}));
+const rival = async (start, id, width, height, spoil) => { const { page, close } = await start(id, { width, height }); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.document.querySelector(".lesson .frame")); if (spoil) await page.evaluate(spoil); await page.frameLocator("iframe").locator("#how").tap(); const it = await framed(page); await close(); return it; };
+for (const id of LESSONS) test(id + " on a phone: the frame around the rival cuts off no name", real, async t => {
+  const { start } = await glassOf(t); for (const two of [[[300, 560], [360, 640]], [[390, 844]]]) await Promise.all(two.map(async ([width, height]) => { const { cut, seen } = await rival(start, id, width, height); assert.deepEqual(cut, [], `cut off at ${width}x${height}`); assert.ok(seen > 5, "it was not looked at: " + seen); }));
+});
+test("the check on the frame notices a name that its edge cuts off", real, async t => {
+  const { start } = await glassOf(t), { cut } = await rival(start, "unfell", 300, 560, () => { const inside = document.querySelector("iframe").contentWindow.document, it = inside.createElement("style"); it.textContent = ".who{margin-left:9px}"; inside.head.append(it); }); assert.deepEqual(cut, ["Violet"]);
+});
 test("the check on crowded words notices a command that lies on the button", real, async t => {
   const { start } = await glassOf(t), { page, close } = await start("hitch", { width: 390, height: 664 }); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.document.querySelector(".lesson"));
   await page.evaluate(() => { const inside = document.querySelector("iframe").contentWindow.document, { left, top } = inside.querySelector("#how").getBoundingClientRect(), it = inside.createElement("style"); it.textContent = `.lesson b{left:${left}px!important;top:${top}px!important;transform:none!important}`; inside.head.append(it); }); assert.ok((await crowd(page)).found.some(q => q.includes("Skip practice"))); await close();
