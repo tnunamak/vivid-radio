@@ -155,8 +155,8 @@ export function beacons(gl) {
       const dt = t - h.t;
       const flash = dt >= 0 ? Math.exp(-dt / 18) : 0;
       if (h.vx != null) continue;
-      sign(1, h.x, h.y, 16 + flash * 25, STAR, .75 + .57 * flash);
-      if (flash > .065) sign(2, h.x, h.y, 6 + dt * .88, STAR, .61 * flash);
+      sign(1, h.x, h.y, 16 + flash * 25, STAR, (.75 + .57 * flash) * (s.taught ? .25 : 1));
+      if (flash > .065 && !s.taught) sign(2, h.x, h.y, 6 + dt * .88, STAR, .61 * flash);
     }
     for (const h of p.pulls) {
       const m = s.moves.find(m => m.at === h.at);

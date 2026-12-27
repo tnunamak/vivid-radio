@@ -5,7 +5,7 @@ import { H, W, TAU, clamp } from "../../kit/run.mjs";
 import { rests } from "../../kit/lesson.mjs";
 import { N, start } from "./rules.mjs";
 
-// The same sea with orange asleep in it, a clock that waits, and schools that hardly drift, so that they are
+// The same sea with red asleep in it, a clock that waits, and schools that hardly drift, so that they are
 // still there when a careful loop comes round.
 export function practice(seed, options) { const s = start(seed, { ...options, cpu: false }); for (const f of s.fish) { f.vx *= .3; f.vy *= .3; } return s; }
 export function wait(s) { s.tick = 0; s.t = 0; }
@@ -30,7 +30,7 @@ export function follow(s, rows) {
   const go = { down: true, x: old.x + (to.x - n.tx) / N.gain, y: old.y + (to.y - n.ty) / N.gain }; return old.down ? [go] : [{ ...old, down: true }, go];
 }
 const AHEAD = 17, NEAR = 5;
-export const you = s => s.needles[0];
+export const you = s => s.needles[0], rival = s => s.needles[1];
 
 export const say = s => ready(s) ? "Close the loop!" : "Loop the fish!";
 // The loop that the match opens with, three quarters round its fish, and nobody has swum yet.
@@ -65,7 +65,7 @@ export function judge(s, how) {
 // What the next matches teach, one in each.
 const mine = s => s.events.find(e => e.kind === "loop" && !e.side), knot = s => !s.over && s.events.some(e => e.kind === "pin");
 export const ideas = [
-  { id: "share", text: "Cross orange again!", when: knot, did: s => !!mine(s)?.pearl && mine(s).catch.length > 0 },
+  { id: "share", text: "Cross red again!", when: knot, did: s => !!mine(s)?.pearl && mine(s).catch.length > 0 },
   { id: "more", text: "Loop two schools!", when: s => !s.over && s.score[0] >= 6 && mine(s)?.catch.length > 0 && mine(s).catch.length < 6, did: s => mine(s)?.catch.length > 6 },
-  { id: "first", text: "Cross before orange!", when: knot },
+  { id: "first", text: "Cross before red!", when: knot },
 ];

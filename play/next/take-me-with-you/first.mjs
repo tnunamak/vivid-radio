@@ -2,14 +2,18 @@
 // up. ../../kit/lesson.mjs shows it.
 import { clamp } from "../../kit/run.mjs";
 import { K, course, inMoon, start, step, wrap } from "./rules.mjs";
+import { altitude } from "./meeting.mjs";
 
 // The same sea, with Gold in it who does not reach for anybody. Every try starts from the opening,
 // where a pull never comes out weak because the swing was just on its way down.
 export const practice = (seed, uses = 0) => start(seed + uses, { level: 1 });
 export function asleep(s) { for (const r of s.crew) { r.ready = Infinity; r.plan = null; } }
 
-// One thing at a time: nothing while a throw carries the player up, and nothing about a hand that is out of reach.
-export const say = s => s.over ? "" : s.grip ? "Pull, let go!" : s.flight && s.bodies[0].vy > 0 || s.focus == null ? "" : "Grab a hand!";
+// One order for the one move: nothing while a throw carries the player up, and nothing about a hand that is out of reach.
+export const say = s => s.over || !s.grip && (s.flight && s.bodies[0].vy > 0 || s.focus == null) ? "" : "Pull down, let go!";
+
+// How far it still is, in whole metres. It shrinks while a throw carries the player up.
+export const far = s => Math.max(0, Math.ceil(Math.hypot(wrap(s.bodies[0].x - s.moon), s.bodies[0].y - altitude(s)) - K.radius));
 
 // What it is all about: these two, hand in hand, up to the moon. They get the speed of the high diver, who
 // comes out of the sea fast enough to pass it. All the rest is the rules, which also say that they are in.
@@ -28,13 +32,13 @@ export function path(s, at) {
     return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: 350 }, { x, y: low, down: true, even: true, ms: 320 }, { x, y: low, down: false, ms: 0 }];
   }
   // The whole move in one: touch, hold until the hands have met, pull down, let go. When they meet is tried in a copy.
-  const b = s.bodies[s.focus] ?? s.bodies.slice(1).filter(b => b.link == null).sort((a, b) => far(a, s.bodies[0]) - far(b, s.bodies[0]))[0], q = at(b), x = clamp(q.x, 50, 350), y = clamp(q.y, 150, q.h - 190);
+  const b = s.bodies[s.focus] ?? s.bodies.slice(1).filter(b => b.link == null).sort((a, b) => apart(a, s.bodies[0]) - apart(b, s.bodies[0]))[0], q = at(b), x = clamp(q.x, 50, 350), y = clamp(q.y, 150, q.h - 190);
   const c = structuredClone(s); let ticks = 0; for (const due = [["d", x, y]]; ticks < 240 && !c.grip; ticks++) { if (c.crew) asleep(c); step(c, due.splice(0)); }
   const low = Math.min(q.h - 40, y + 130);
   return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: ticks / .12 + 350 }, { x, y: low, down: true, even: true, ms: 320 }, { x, y: low, down: false, ms: 0 }];
 }
 export const you = s => s.bodies[0];
-const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 // The hands have met, and the swing is where a pull lifts best. It waits there for a finger that takes its time.
 export const rests = (s, how) => !!s.grip && how.half && how.ticks >= 42;
@@ -58,7 +62,8 @@ export const flew = ({ y }, vy) => vy >= RISE && y + vy * vy / (2 * K.gravity) >
 // that is SHORT lifts nobody a body high, whenever the finger goes.
 const LATE = 40, SHORT = 60;
 // What a pull that did not fly was missing. One that missed two things hears of the second at the next try.
-function missing({ far, pull, still }, gone) {
+function missing({ far, pull, still, x, y, from }, gone) {
+  if (Math.abs(x - from.x) > .75 * (y - from.y)) return "Pull straight down!"; // To the side or up, no other moment to let go helps.
   const moving = still < pull ? pull - still : pull; // A finger that never went a whole point in a tick has not rested, it was slow.
   if (moving > LATE) return "Pull faster!";
   if (far < SHORT) return "Pull further down!";
