@@ -1,3 +1,4 @@
+import { musicAlready } from "../../kit/music.mjs";
 import { clamp } from "../../kit/run.mjs";
 import { END, SEA } from "./fall.mjs";
 import { keyOf, score } from "./score.mjs";
@@ -82,7 +83,7 @@ function bow(ac, out, rustle) {
 }
 
 // A real-time and an offline audio context take the same dated notes.
-export function orchestra(ac) {
+export function orchestra(ac, tune = !musicAlready()) {
   const volume = gain(ac, .82, ac.destination);
   const top = ac.createWaveShaper();
   top.curve = Float32Array.from({ length: 2049 }, (_, j) => .96 * Math.tanh((j / 1024 - 1) * 2.35));
@@ -145,7 +146,7 @@ export function orchestra(ac) {
         if (name === "drop" && now - latest < .063 && !after) return;
         if (name === "drop") latest = now;
         play(now, name, pitch, level, x, after);
-      });
+      }, tune);
       friction(s, now);
     },
     stop() {

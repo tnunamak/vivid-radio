@@ -164,6 +164,8 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
   }
   const opensHere = t => t < .4 && (water.stage?.id === home.id || water.opens === home.id) // also where the song turns to it only after some seconds: it is there from the first, behind us
   let primed = false
+  ctx.expect?.(root, () => ctx.arrival(home.middle, 143))
+  for (const o of [lining, bowl, hull, heart, fronts[1][0], fronts[1][2]]) ctx.expect?.(o, () => ctx.arrival(home.middle, 40)) // its other side and what it holds show only close by
   return {
     object: root,
     *prepare({t}) { if (opensHere(t)) while (!coarse()) { primed = true; sculptSome(); yield true } },
@@ -216,7 +218,12 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
       put(robe, over || near ? wide : -1, [robeGeo, robeFar, robeLast], [4, 45]); put(lining, !over || near ? wide : -1, [liningGeo, robeLast], [30])
       bowl.visible = wide >= 0 && !below; hull.visible = wide >= 0 && (below || !over); heart.visible = off(-1.55, -1.95, -1.05, .6) >= 0
       const solid = own.uFade.value > .998; // stepped aside it pales into the haze, but stays whole
-      for (const [o, mesh, edge] of fronts) { o.visible = edge.visible = solid && mesh.visible; o.geometry = edge.geometry = mesh.geometry; mesh.material.uniforms.uCut.value = solid ? 1 : 0 }
+      // The three belong together. While one still waits for its shader (layers 0), the surface draws its soft edges itself; the others only stand by, in sight, so that their turn comes soon.
+      for (const [o, mesh, edge] of fronts) {
+        const shown = solid && mesh.visible, all = o.layers.mask && mesh.layers.mask && edge.layers.mask
+        for (const x of [o, edge]) { x.visible = shown && (!!all || !x.layers.mask); x.geometry = mesh.geometry }
+        mesh.material.uniforms.uCut.value = shown && all ? 1 : 0
+      }
       patches?.begin(camera, root)
       for (const [mesh, part, passes] of cloth) if (passes.some(inPicture) && (!patches || patches.use(mesh.geometry, part))) corners?.use(mesh, part, n)
     },

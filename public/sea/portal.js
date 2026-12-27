@@ -55,21 +55,31 @@ export function create(ctx) {
     {key: "woven", ctrl: woven, rows: WEAVES, seen: () => "woven"},
     {key: "paper", ctrl: paper, rows: PAPERSETS, seen: () => "paper"},
   ]
+  const wanted = new Set() // the kinds of frame that somebody else will need
   let world = ink /* the rare world that is coming, or is on */; object.add(room.object, frame.object); room.object.visible = frame.object.visible = false
   let apart = 0, roomKey = 1, asked = false, home = null, grow = 0, since = 40, inside = 0, count = 0, fresh = true, tries = 0, age = 0, wasRelease = 0, released = -99, n = 0, liveliness = .4, leaps = 0, poured = false, due = null, song = null, songAt = 0, weights = {white: 1}
   const outerClear = water.clear, outerPlaces = water.places, outside = (x, y, z) => outerClear ? outerClear(x, y, z) : 60
-  const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, paper, outside, picture: pass.picture, call() { asked = true }}
+  const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, paper, outside, picture: pass.picture, call() { asked = true },
+    /** Can the frame of this kind (0 bone, 1 wood, 2 shell) come into the picture without a stop? True when all its programs are linked and drawn once. Asking has them made ready. */
+    ready(kind) { wanted.add(kind); return frame.of(kind).every(o => o.layers.mask && !!ctx.renderer.properties.get(o.material).currentProgram?.isReady()) }}
   // grow() selects the skin and the branches before they come into view.
   // Waiting for every variation here would cost more than the opening itself.
-  const when = () => {
-    if (info.state === "away") return asked || due ? 1 : 18
-    return home || info.door || gate.at.distanceTo(water.uniforms.uHeroPos.value) < 60 ? 0 : 4
+  // Most openings are never seen: the ride stays far off, or a dive takes everybody elsewhere first. So nothing is made before the lead is
+  // near one, or a far one stands in the picture. Waiting until a near one is in the picture as well would be too late: its shaders, one at
+  // a time, take some nine seconds, and by then the ride has gone past.
+  const chosen = () => water.stage?.id === ID + count * 2 + info.lead // the ride is on its way to this one
+  const when = t => {
+    if (info.state === "away") return asked || due ? 1 : Infinity
+    if (called || info.door || info.ink || info.lead || info.cam) return 0
+    const fall = water.dive?.next
+    if (falling() || fall > t && fall - t < 6) return Infinity
+    return chosen() ? 1 : gate.at.distanceTo(water.uniforms.uHeroPos.value) < 72 || grow && inPicture() ? 4 : Infinity
   }
   const ready = ctx.prepare?.(object, when)
-  let pending = false, forecast = null, look = true, changeUntil = -1
+  let pending = false, called = false /* somebody asked for this one: it opens wherever it stands */, forecast = null, look = true, changeUntil = -1
   const choices = []
   if (ready) {
-    const choice = (o, used, rare) => {
+    const choice = (o, used, rare, needed) => {
       const stands = ctx.prepare(o, (t, hidden) => {
         // Even a short spell in the pocket can buy the one the journal wants.
         // In sight, borrow only the change of song or the lull inside a dive.
@@ -77,23 +87,29 @@ export function create(ctx) {
           if (hidden) return -2
           if (water.dive?.slow || t < changeUntil) return 0
         }
-        if (info.state !== "away" && used()) return when()
-        return rare ? Infinity : 22
+        return Math.min(needed?.() ? 4 : Infinity, info.state !== "away" && used() ? when(t) : Infinity)
       })
       choices.push(() => used() && !stands())
     }
-    for (const o of frame.object.children) choice(o, () => o.visible)
+    for (const o of frame.object.children) choice(o, () => o.visible, null, () => { for (const kind of wanted) if (frame.of(kind).includes(o)) return true; return false })
     choice(room.unicorn, () => info.play)
     for (const w of worlds) if (w.ctrl.material) choice(w.ctrl.material, () => info.ink && world === w.ctrl, w.ctrl)
   }
   const p = new V(), q = new V(), d = new V(), drift = new V(), nudge = new V(), nudgeV = new V(), camWas = new V(0, 0, 9), leadWas = new V(0, 0, 9), turn = new THREE.Quaternion(), dir = new V(0, 0, -1)
   const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
 
-  const hoop = (x, y, z) => { if (grow < .05) return 99; gate.local(p.set(x, y, z), q); return Math.hypot(Math.hypot(q.x, q.y) - gate.R * 1.12, q.z) - gate.R * .2 }
+  // May any of the frame be in the picture, to the tips of its branches? One answer for what is drawn, for what has its shaders made, and for
+  // what must open instead of being there at once: were they to differ, a tip could stand in the picture before anybody took it for seen.
+  const inPicture = () => {
+    camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); ball.center.copy(gate.at); ball.radius = gate.R * 1.9 + 11
+    return gate.at.distanceTo(camera.position) < 165 && lens.intersectsSphere(ball)
+  }
+
+  const hoop = (x, y, z) => { if (grow < .05 || pending) return 99; gate.local(p.set(x, y, z), q); return Math.hypot(Math.hypot(q.x, q.y) - gate.R * 1.12, q.z) - gate.R * .2 }
   water.clear = (x, y, z) => Math.min(hoop(x, y, z), info.lead ? room.clear(x, y, z) : outside(x, y, z))
   water.places = (x, y, z, reach, out) => {
     let many = info.lead ? room.places(x, y, z, reach, out) : outerPlaces ? outerPlaces(x, y, z, reach, out) ?? out.length : 0
-    const far = gate.at.distanceTo(p.set(x, y, z)); if (info.state !== "open" || info.door || far > reach) return many // a door comes along by itself, so nobody has to fly there
+    const far = gate.at.distanceTo(p.set(x, y, z)); if (info.state !== "open" || info.door || far > reach || pending && (far < 70 || water.plane?.active) && !chosen()) return many // nor is one offered that would not be there yet when one arrives; a door comes along by itself, so nobody has to fly there
     const o = out[many] ?? {}, s = info.lead ? 1 : -1; o.id = ID + count * 2 + info.lead; o.x = gate.at.x; o.y = gate.at.y; o.z = gate.at.z; o.radius = gate.R * 1.5; o.kind = "wonder"; o.seed = own.uGateSeed.value; o.focus = 1; o.hold = 0
     o.through = {x: gate.N.x * s, y: gate.N.y * s, z: gate.N.z * s}
     let i = many++; for (; i > 0 && Math.hypot(out[i - 1].x - x, out[i - 1].y - y, out[i - 1].z - z) > far; i--) out[i] = out[i - 1]; out[i] = o; return many
@@ -148,6 +164,7 @@ export function create(ctx) {
   // once some of it is in the picture it only drifts. It keeps out of what is solid, and it holds its open side towards the lens.
   const eyes = new V(), goal = new V(), there = new V(), out = new V(), BEYOND = 25
   const turned = () => eyes.set(0, 0, -1).applyQuaternion(camera.quaternion).dot(there.subVectors(gate.at, camera.position).normalize()) // 1 in the middle of the picture
+  // Only for the way it moves: is the opening itself, without its branches, outside the picture?
   const unseen = () => { const far = Math.max(1, gate.at.distanceTo(camera.position)), half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)); return Math.acos(clamp(turned(), -1, 1)) > half + Math.asin(Math.min(1, gate.R * 1.9 / far)) }
   const spare = p => outside(p.x, p.y, p.z) - gate.R - 1.5
   // Where there is too little room, no step may leave less of it: the frame slides along what is in its way, or waits. Slowing down alone would let it creep through a thin wall.
@@ -197,10 +214,10 @@ export function create(ctx) {
         tries++; const near = info.lead || asked || due || world.on || busy(t) ? null : nearest(P)
         if (world.on) { // the way back into the colours: ahead, as soon as there is room
           if (!world.run && world.age > STAY && !busy(t) && !asked) { const s = ahead(lead, clamp(speed * 11, 36, 52)); if (s) { make(Math.floor(t * 7) + 31, s.c, q.copy(s.g).negate(), false, true); home = null; info.state = "open"; grow = 0; tries = 0 } }
-        } else if (near) { make(near.key, near.at, d.subVectors(P, near.at).setY((P.y - near.at.y) * .5)); home = near; info.state = "open"; grow = near.D > 90 ? 1 : 0; tries = 0 }
+        } else if (near) { make(near.key, near.at, d.subVectors(P, near.at).setY((P.y - near.at.y) * .5)); home = near; info.state = "open"; grow = near.D > 90 ? 1 : 0; tries = 0; called = false }
         else if (info.lead || !busy(t) && (asked || due || since > 75 && t > 10 && !(water.meet?.k > .02) && (water.stage?.focus !== "wonder" || since > 84))) {
           const s = info.mood === "door" && info.seat ? info.seat() : ahead(lead, info.lead || asked || due ? clamp(speed * 11, 36, 52) : 88)
-          if (s) { make(Math.floor(t * 7) + 31, s.c, q.copy(s.g).multiplyScalar(info.lead ? 1 : -1), info.lead); home = null; info.state = "open"; grow = 0; tries = 0; asked = false }
+          if (s) { make(Math.floor(t * 7) + 31, s.c, q.copy(s.g).multiplyScalar(info.lead ? 1 : -1), info.lead); home = null; info.state = "open"; grow = 0; tries = 0; called = asked; asked = false }
         }
       }
       if (info.state === "open" && !info.lead && (water.temple?.on || grow < .02 && (asked || due || busy(t)) || (asked || due) && gate.at.distanceTo(P) > 70 && !object.visible)) { info.state = "away"; since = 60; grow = 0; home = null } // it steps back for another great change, or, far off and out of the picture, for one that is asked for here
@@ -209,8 +226,11 @@ export function create(ctx) {
       const jumped = water.leap?.count ?? 0; if (jumped !== leaps) { leaps = jumped; world.leapt(); poured = false; nudge.set(0, 0, 0); nudgeV.set(0, 0, 0); info.lead = info.cam = inside = 0; info.state = "away"; grow = 0; home = null; fresh = true; since = 66 } // the dive has taken us elsewhere
       // A dive can cancel a pending opening. Keep its chosen growth (a far
       // arch can start full size), but let nobody see or enter it yet.
-      pending = ready && info.state === "open" && (!ready() || choices.some(missing => missing()))
-      if (pending) { info.gate = gate; gate.open = 0; return }
+      // Nor does it open in the middle of a crossing into other water, which may begin while a gate still waits.
+      const held = pending; pending = ready && info.state === "open" && (!ready() || held && !!water.plane?.active || choices.some(missing => missing()))
+      info.waits = pending && when(t) < Infinity // geometry-plane.js: no crossing begins meanwhile
+      if (pending) { info.gate = gate; gate.open = 0; const D = gate.at.distanceTo(P), missed = chosen() && D < 24; if (missed) info.missed = water.stage.id /* the director looks elsewhere: nobody waits at an empty place */; if (missed || D > 175 || age > 150) { info.state = "away"; home = null; grow = 0; since = 40 } return } // nobody ever saw it
+      if (held && grow === 1 && inPicture()) grow = .01 // a far one opens, where it would else be there from one picture to the next
       const live = info.state !== "away"
       if (info.state === "open") { if (grow || gate.at.distanceTo(P) < 60) grow = Math.min(1, grow + dt / (info.door ? 3 : 7)) } // unseen until someone comes
       else if (info.state === "shut") { grow -= dt / 5; if (grow <= 0) { grow = 0; info.state = "away"; home = null } }
@@ -274,9 +294,7 @@ export function create(ctx) {
     draw({camera, lead, t}) {
       // From out here the blossom keeps to the middle of the opening, however far off the lens is, so that the avenue is seen round it.
       own.uRoomFire.value = info.cam ? .112 : Math.min(.112, .42 * Math.atan(gate.R / Math.max(.1, camera.position.distanceTo(gate.at))))
-      camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-      const live = !pending && info.state !== "away", plan = pass.plan; ball.center.copy(gate.at); ball.radius = gate.R * 1.9 + 11
-      const seen = live && grow > .001 && gate.at.distanceTo(camera.position) < 165 && lens.intersectsSphere(ball)
+      const live = !pending && info.state !== "away", plan = pass.plan, near = inPicture() /* sets the lens for all below */, seen = near && live && grow > .001
       if (seen) frame.fit(lens)
       frame.object.visible = seen; plan.on = !info.ink && seen || info.cam === 1 || info.lead === 1; object.visible = plan.on || seen; world.draw(seen && info.ink === 1 && gate.open > .004); plan.look = seen && gate.open > .004
       gate.local(camera.position, q); const by = q.z, wide = gate.R * 1.3, close = live && Math.hypot(q.x, q.y) < wide && Math.abs(by) < 5

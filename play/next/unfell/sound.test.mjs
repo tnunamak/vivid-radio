@@ -6,13 +6,13 @@ import { END } from "./fall.mjs";
 import { score } from "./score.mjs";
 import { room, voices } from "./timbre.mjs";
 
-const signature = s => {
+const signature = (s, tune) => {
   const notes = [];
   score(s, (name, pitch, level, x, after = 0) => {
     assert.ok(Object.hasOwn(voices, name));
     assert.ok([pitch, level, x, after].every(Number.isFinite));
     notes.push([name, pitch, Math.round(x), after]);
-  });
+  }, tune);
   return notes;
 };
 
@@ -172,4 +172,16 @@ test("the first finger only wakes the device, and a silent visit never plays a n
   muted.up(100);
   assert.equal(muted.playing.muted, true);
   assert.equal(opened.length, 1, "a muted visit touched the device");
+});
+
+test("where music is playing already only the match is heard, and all of it", () => {
+  const s = start(388), heard = []; let song = 0;
+  for (let t = 0; t < END * 6; t++) {
+    const age = t - END; step(s, age === 0 ? [["d", 307, 360]] : age > 0 && age <= 43 ? [[age === 43 ? "u" : "m", 307 - age * 2, 360 - age * .5]] : []);
+    const all = signature(s).map(String), without = signature(s, false).map(String); song += all.length - without.length;
+    // Whatever is heard without the song is what follows from the events of this tick, and nothing in a resting sky is one.
+    if (!s.events.length) assert.deepEqual(without, []); else assert.ok(without.length > 0 || all.length === 0, s.events.map(e => e.kind).join());
+    assert.ok(without.every(note => all.includes(note))); heard.push(...without);
+  }
+  assert.ok(song > 20, "the song is there by itself"); assert.ok(heard.length > 10, "the match is heard");
 });

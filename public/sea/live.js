@@ -390,7 +390,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     // Before Listen the song is paused, but the jellyfish is already
     // swimming. Only a hidden page can spend whole frames preparing it.
     const last = canvas, idle = last ? null : () => document.hidden
-    made = await openSea({canvas: next, width, height, scale, steady, comparedMs, work: report.work, idle, quality: weak ? "phone" : "strong",
+    made = await openSea({canvas: next, width, height, scale, steady, comparedMs, work: report.work, idle, covered: () => $("tune")?.style.display !== "none" /* the welcome lies over the picture */, quality: weak ? "phone" : "strong",
       seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : [seen.today(), ...seen.read(store)], doors: games?.parts}, breathe) // the same song built again opens the same way
     if (lost) { made.dispose(); return }
     report.say("made", {heard}); const at = place(); made.shift(from - at) // the song went on while the sea was built

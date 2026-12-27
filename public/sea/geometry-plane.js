@@ -3,6 +3,7 @@
 // gives way, and closes behind us. On its other side hangs another medium, and what hung small on this side stands there tall.
 //
 // The skin comes to the lead, not the lead to the skin: only its distance is planned, so the touch falls on the music wherever we swim.
+// water.plane.light = {night, white, gold, violet}, the shares that light the whole picture while one goes through, or null: then those of water.medium
 // water.plane = {active, phase, at (seconds of frame.t when it gives way), call(t), cover(eye, p): how much of what is at p the skin takes from the eye, 0..1}
 import {firstView} from "./cues.js"
 import {coverOf, createSkin} from "./geometry-plane-skin.js"
@@ -18,7 +19,7 @@ export function createPlane(ctx) {
   const pub = water.plane = {active: false, phase: null, get at() { return crossing?.t ?? null }, call(t) { first.clear(); chosen = true; crossing = {t} }, cover: (eye, p) => skin.object.visible ? coverOf(own, water.uniforms, eye, p) : 0}
   const ready = ctx.prepare?.(skin.object, t => pub.at === null ? 20 : Math.min(20, Math.max(0, pub.at - BEFORE - t)))
   const N = new V(1, 0, 0), X = new V(), Y = new V(), to = new V(), axis = new V(), right = new V(), eye = new V(), foot = new V(), was = new V(), move = new V(), UP = new V(0, 1, 0), turn = new THREE.Quaternion()
-  let list = water.cues, since = 0, ask = .3, chosen = false, used = false, begun = false, crossed = false, given = null, eased = null, old = null, next = null, back = 0, touchDepth = 0, healed = 0, wound = 0, eyeSide = 1, spring = {y: 0, v: 0}
+  let list = water.cues, since = 0, ask = .3, chosen = false, used = false, begun = false, crossed = false, given = null, eased = null, old = null, next = null, back = 0, touchDepth = 0, healed = 0, turned = 0, wound = 0, eyeSide = 1, spring = {y: 0, v: 0}
 
   // Where the lead stands against the resting skin, metres on our side, u seconds from the moment it gives way.
   const gap = u => u < -TOUCH ? BELL + 44 * Math.pow(Math.min(1, (-TOUCH - u) / (BEFORE - TOUCH)), 1.25) : u < 0 ? BELL - 5.6 * (1 - Math.pow(1 - (u + TOUCH) / TOUCH, 1.7)) : BELL - 5.6 - 1.1 * u - .42 * u * u - .035 * u * u * u
@@ -43,7 +44,7 @@ export function createPlane(ctx) {
     return best
   }
   const wish = () => { const m = water.medium; return NAMES.map(n => m[n]) }
-  const finish = () => { used = true; pub.active = false; pub.phase = null; skin.object.visible = false; water.setPlane(N, 0, 0) }
+  const finish = () => { used = true; pub.active = false; pub.phase = null; pub.light = null; skin.object.visible = false; water.setPlane(N, 0, 0) }
 
   return {
     object: skin.object, draw: skin.draw,
@@ -60,11 +61,11 @@ export function createPlane(ctx) {
       const at = begun ? pub.at : first.start(crossing, t, BEFORE, ready)
       if (at === null) return
       const u = t - at
-      if (!begun && (taken || u > -BEFORE + 1)) { chosen = false; crossing = null; ask = t + 1; return } // someone else has the picture: look again later
+      if (!begun && (taken || water.portal?.waits || u > -BEFORE + 1)) { chosen = false; crossing = null; ask = t + 1; return } // someone else has the picture: look again later
       if (begun && taken && !crossed && u < -TOUCH - 4) return finish()
       eye.copy(camera.position)
       if (u < -.4) aim(camera, lead, u, dt); frame3(); pub.active = true
-      if (!begun) { crossing = {t: at}; begun = true; was.copy(lead.position); old = wish(); const top = NAMES[old.indexOf(Math.max(...old))]; next = NAMES.map(n => n === OTHER[top] ? .46 : n === (OTHER[top] === "white" ? "gold" : OTHER[top] === "night" ? "violet" : "night") ? .54 : 0) }
+      if (!begun) { crossing = {t: at}; begun = true; turned = 0; was.copy(lead.position); old = wish(); const top = NAMES[old.indexOf(Math.max(...old))]; next = NAMES.map(n => n === OTHER[top] ? .46 : n === (OTHER[top] === "white" ? "gold" : OTHER[top] === "night" ? "violet" : "night") ? .54 : 0) }
       move.subVectors(lead.position, was); was.copy(lead.position); own.uQ.value.x += move.dot(X); own.uQ.value.y += move.dot(Y)
       const h = gap(u); foot.copy(lead.position).addScaledVector(N, -h)
       { // the lens does not pass a skin that is still whole: it waits on our side, and goes through as the hole opens
@@ -90,6 +91,8 @@ export function createPlane(ctx) {
       if (!crossed && he < -4 && healed > .9) { crossed = true; eased = next; back = 0 }
       if (crossed) { water.setMedium(...eased); to.copy(N).negate(); water.setPlane(to, foot.dot(N), u < AFTER - 7 ? 1 : 0, old) } else water.setPlane(N, d, shut ? 1 : 0, next)
       own.uOther.value = crossed ? 0 : 1
+      // The lamp of the whole scene belongs to the water the lens is in. It goes over while the hole closes behind us; at the exchange of the two sides it would jump.
+      if (he < 0 || turned > 0) { turned = Math.min(1, turned + dt / 3); const k = ss(0, 1, turned), from = crossed ? old : wish(); pub.light = Object.fromEntries(NAMES.map((n, i) => [n, mix(from[i], next[i], k)])) }
       if (u > AFTER) { finish(); if (!crossed) { eased = next; back = 0 } }
     },
     dispose() { delete water.plane; skin.dispose() },

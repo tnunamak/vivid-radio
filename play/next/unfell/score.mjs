@@ -6,7 +6,8 @@ const MODE = [0, 2, 3, 7, 10, 12, 14, 15, 19, 22, 24];
 const KEYS = [-3, -2, 0, 2, 4, 5];
 export const keyOf = s => KEYS[(s.seed + s.round) % KEYS.length];
 
-export function score(s, play) {
+// Without the tune only what happens in the match is heard.
+export function score(s, play, tune = true) {
   const root = keyOf(s), p = s.path;
   // pitch is in semitones from the middle of the instrument's range.
   function strike(e, volume) {
@@ -53,7 +54,7 @@ export function score(s, play) {
     }
   }
 
-  if (s.phase === "fall" || s.phase === "ready") {
+  if (tune && (s.phase === "fall" || s.phase === "ready")) {
     const rest = s.phase === "ready", t = rest ? s.age % END : s.cursor;
     const gain = rest ? .44 * Math.max(.21, 1 - s.age / 1500) : 1;
     if (rest && s.age > 0) {

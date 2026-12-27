@@ -177,19 +177,20 @@ export function create(ctx) {
 
   const horseshoe = STEPS.map(s => grid(THREE, Math.round(150 * detail * s), Math.round(18 * detail * Math.max(s, .45)))), sac = STEPS.map(s => grid(THREE, Math.round(70 * detail * s), Math.round(110 * detail * s)))
   const organMat = material(vert + "uniform float uSqueezeV;\n" + ORGAN_VERT, frag + ORGAN_FRAG, {side: THREE.DoubleSide, blending: THREE.NoBlending})
-  for (let i = 0; i < 5; i++) {
-    const forms = (i < 4 ? horseshoe : sac).map(from => { const g = from.clone(); g.setAttribute("part", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(i), 1)); return g }); swap(add(forms[0], organMat, -28), forms)
-  }
-
   // Strands live in the open sea, not in the animal's space.
   const strands = createStrands(THREE, random, strong ? 48 : 36)
   own.uStrands = uniforms.uStrands = {value: strands.texture}; own.uStrandBase = uniforms.uStrandBase = {value: strands.base}; own.uOpen = uniforms.uOpen = {value: 1}; own.uTall = uniforms.uTall = {value: 720}
-  const many = (geo, from, n) => { // the same sheet n times, each knowing its strand
-    const p = geo.attributes.position.array, ix = geo.index.array, size = p.length / 3, P = new Float32Array(p.length * n), I = new Uint32Array(ix.length * n), part = new Float32Array(size * n)
-    for (let k = 0; k < n; k++) { P.set(p, p.length * k); part.fill(from + k, size * k, size * (k + 1)); for (let i = 0; i < ix.length; i++) I[ix.length * k + i] = ix[i] + size * k }
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("part", new THREE.BufferAttribute(part, 1)); g.setIndex(new THREE.BufferAttribute(I, 1)); geo.dispose(); return g
+  const many = (geos, from) => { // several sheets as one thing to draw, each point knowing which sheet it is on
+    const P = new Float32Array(geos.reduce((n, g) => n + g.attributes.position.array.length, 0)), I = new Uint32Array(geos.reduce((n, g) => n + g.index.array.length, 0)), part = new Float32Array(P.length / 3)
+    let at = 0, to = 0
+    geos.forEach((geo, k) => { const p = geo.attributes.position.array, ix = geo.index.array, first = at / 3; P.set(p, at); part.fill(from + k, first, first + p.length / 3); for (let i = 0; i < ix.length; i++) I[to++] = ix[i] + first; at += p.length })
+    for (const geo of new Set(geos)) geo.dispose()
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("part", new THREE.BufferAttribute(part, 1)); g.setIndex(new THREE.BufferAttribute(I, 1)); return g
   }
-  const armGeo = STEPS.map(s => many(grid(THREE, Math.round(620 * detail * Math.max(s, .4)), 2 * Math.round(10 * detail * s)), 0, ARMS)), tentGeo = STEPS.map(s => many(grid(THREE, Math.round(200 * detail * s), 1), ARMS, strands.chains - ARMS))
+  // Four horseshoes and the sac, parts 0 to 4: one material in one place, so one draw for the lens and one for each light.
+  const organGeo = STEPS.map((_, i) => many([horseshoe[i], horseshoe[i], horseshoe[i], horseshoe[i], sac[i]], 0))
+  swap(add(organGeo[0], organMat, -28), organGeo)
+  const armGeo = STEPS.map(s => many(Array(ARMS).fill(grid(THREE, Math.round(620 * detail * Math.max(s, .4)), 2 * Math.round(10 * detail * s))), 0)), tentGeo = STEPS.map(s => many(Array(strands.chains - ARMS).fill(grid(THREE, Math.round(200 * detail * s), 1)), ARMS))
   const arms = swap(add(armGeo[0], material(water.glsl + ARM_VERT, frag + ARM_FRAG, {side: THREE.DoubleSide, blending: THREE.NoBlending}), -28, root), armGeo)
   const tents = swap(add(tentGeo[0], material(water.glsl + TENT_VERT, frag + TENT_FRAG, {side: THREE.DoubleSide}), -27, root), tentGeo)
   // The first picture puts its own grid on the card. Pour the other grids during
@@ -268,6 +269,6 @@ export function create(ctx) {
       water.uniforms.uHeroGlow.value.setRGB(.8 + 1.1 * warm, .5 + .35 * warm, .95 - .6 * warm).multiplyScalar(.25 + glow * 1.1)
     },
     draw() { fit(); strands.write(roots); own.uTall.value = post.scene.height; own.uPixel.value.set(1 / post.scene.width, 1 / post.scene.height); own.projectionMatrix1.value = camera.projectionMatrix.elements[5] * .5 },
-    dispose() { shape.dispose(); strands.dispose(); for (const {forms} of levels) for (const g of forms) g.dispose(); for (const g of [...horseshoe, ...sac]) g.dispose(); for (const x of [arms, tents, far, near]) x.material.dispose(); organMat.dispose() },
+    dispose() { shape.dispose(); strands.dispose(); for (const {forms} of levels) for (const g of forms) g.dispose(); for (const x of [arms, tents, far, near]) x.material.dispose(); organMat.dispose() },
   }
 }

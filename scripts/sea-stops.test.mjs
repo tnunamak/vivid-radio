@@ -1,0 +1,125 @@
+// A phone that builds shaders in the foreground shows no new picture meanwhile. Run the page's real sea with a card
+// that only counts, and hold it to the plan: one thing between two pictures, and nothing for what the visit does not show.
+import assert from "node:assert/strict"
+import {registerHooks} from "node:module"
+import test from "node:test"
+
+function card() {
+  const links = [], texts = new Map(), parts = new Map(), noop = () => {}, make = () => ({})
+  const canvas = {width: 372, height: 678, addEventListener() {}, removeEventListener() {}, setAttribute() {}, getContext: () => gl}
+  const gl = new Proxy({canvas, constructor: WebGL2RenderingContext, getContextAttributes: () => ({alpha: false}), getShaderPrecisionFormat: () => ({precision: 23}),
+    getExtension: k => k === "EXT_color_buffer_float" ? {} : null, getParameter: k => k === "VERSION" ? "WebGL 2.0" : k === "SCISSOR_BOX" || k === "VIEWPORT" ? [0, 0, 372, 678] : 16,
+    getProgramParameter: (_, k) => k === "LINK_STATUS", getShaderParameter: () => true, getProgramInfoLog: () => "", getShaderInfoLog: () => "", getUniformLocation: () => null,
+    shaderSource: (s, text) => texts.set(s, text), attachShader: (p, s) => parts.set(p, [...parts.get(p) ?? [], s]), linkProgram: p => links.push(parts.get(p).map(s => texts.get(s)).join("\n")),
+  }, {get: (o, k) => k in o ? o[k] : /^[A-Z]/.test(k) ? k : k.startsWith("create") ? make : noop})
+  return {canvas, links}
+}
+
+const LEAD = ["dive", "hand", "pulse", "hero"] // without all that comes before the lead, a sea of a few parts opens like a film: everything is made at once
+// A phone's sea on that card. more: for a sea of a few parts only, or one looked at from a set place.
+async function open(t, more) {
+  t.mock.method(globalThis, "fetch", async () => Response.json({items: []})) // the kit's shelf: this page has no origin
+  const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  globalThis.WebGL2RenderingContext = class WebGL2RenderingContext {}; globalThis.self = {cancelAnimationFrame() {}}
+  t.after(() => { hooks.deregister(); delete globalThis.WebGL2RenderingContext; delete globalThis.self })
+  const {openSea, SILENCE} = await import("../public/sea/sea.js"), {canvas, links} = card(), breathe = async () => {}
+  const sea = await openSea({canvas, width: 372, height: 678, quality: "phone", seed: 7, idle: () => false, ...more}, breathe)
+  t.after(() => sea.dispose())
+  let there = false
+  await sea.begin(SILENCE, async () => { if (there) sea.draw() }, async () => { there = true; sea.draw() })
+  sea.rest(breathe)
+  // One picture: some steps, and then what the page does between two of them.
+  const picture = async (steps = 3) => { for (let i = 0; i < steps; i++) sea.step(); sea.draw(); sea.spare(50, 16); await new Promise(done => setImmediate(done)) }
+  return {sea, links, picture}
+}
+
+test("the moving picture never stops for two things at once, nor for a gate nobody sees", async t => {
+  let covered = true // under the welcome all that may come is made ready, sooner than later
+  const {sea, links, picture} = await open(t, {covered: () => covered})
+  const portal = sea.water.portal, gates = () => links.filter(text => /uniform sampler2D uOut;|uPetalA/.test(text)).length
+  let most = 0, shown = 0
+  const run = async (seconds, each) => { for (let i = 0; i < seconds * 20; i++) {
+    const had = links.length
+    await picture()
+    most = Math.max(most, links.length - had); each?.()
+  } }
+  const before = gates()
+  await run(16, () => { if (portal.state !== "away" && portal.gate?.open > 0) shown++ })
+  assert.ok(links.length > 50, "the world is still being built")
+  assert.ok(most <= 2, `${most} programs between two pictures: a thing and its shadow are two`)
+  assert.equal(shown, 0, "this seed shows no gate so early")
+  assert.equal(gates(), before, "programs were linked for a gate that this visit has not shown")
+  // Whoever wants a frame for something else asks in time, and hears when it can come without a stop.
+  assert.equal(portal.ready(1), false); await run(8)
+  assert.equal(portal.ready(1), true, "the frame of wood was asked for and is not ready")
+  assert.equal(gates(), before + 1, "only the leaves of wood name their petals: nothing else of a gate was linked")
+  // The one that is asked for still gets its shaders, and opens.
+  covered = false; portal.call(); await run(24, () => { if (portal.gate?.open > .5) shown++ })
+  assert.ok(gates() > before && shown > 0, "a gate that was called did not open")
+  const frames = links.filter(text => text.includes("vec3 framed(")) // its skin, its branches and its leaves stand in two media at once
+  assert.ok(frames.length && frames.every(text => text.includes("shadeOnce")), "the frame of a gate looks its shadow up once for each medium: portal-frame.js no longer finds seaShade")
+})
+
+test("a far gate that only reaches into the picture with its branches opens there, and is not there all at once", async t => {
+  const view = [9, 0, 0], {sea, picture} = await open(t, {only: [...LEAD, "portal"], seed: 10, view}), portal = sea.water.portal, {camera} = sea, {Vector3} = await import("three")
+  // Look past the gate, so that its ring is outside the picture and the tips of its branches may still be inside.
+  const to = new Vector3(), eye = new Vector3(), up = camera.fov * Math.PI / 360, half = Math.atan(Math.tan(up) * Math.hypot(1, camera.aspect))
+  const graze = () => { // from right behind the lead or right before it, up or down until the gate stands over the edge of the picture
+    const lead = sea.frame.lead.position, R = portal.gate.R * 1.9; let best = Infinity
+    for (const back of [0, Math.PI]) for (let height = -60; height <= 60; height += .1) {
+      const turn = Math.atan2(lead.x - portal.gate.at.x, lead.z - portal.gate.at.z) + back; eye.set(Math.sin(turn) * 9, height, Math.cos(turn) * 9)
+      to.copy(portal.gate.at).sub(lead).sub(eye); const far = to.length(), miss = Math.abs(to.angleTo(eye.negate()) - (half + Math.asin(R / far) + up + Math.asin((R + 11) / far)) / 2)
+      if (miss < best) { best = miss; view[1] = turn; view[2] = height }
+    }
+    assert.ok(best < .01, "no place to look past the gate from")
+  }
+  // This seed swims up to a gate from far off: such a one is full grown from the start.
+  let first = 0, far = 0; for (let i = 0; i < 3000 && portal.state !== "open"; i++) sea.step()
+  for (let i = 0; i < 900 && !first; i++) {
+    if (portal.state === "open" && portal.gate) { far = portal.gate.at.distanceTo(sea.frame.lead.position); graze() }
+    await picture(1); if (portal.state === "open") first = portal.gate.open
+  }
+  assert.ok(far > 90, "this seed no longer meets a gate from far off")
+  assert.ok(first > 0, "its shaders were never made: nobody took it for seen")
+  assert.ok(first < .1, "it stood there whole from one picture to the next")
+})
+
+test("what turns into anything has its shaders before it is seen", async t => {
+  const {sea, links, picture} = await open(t, {only: [...LEAD, "morph"]}), {water} = sea, {morph} = water, made = () => links.filter(text => text.includes("uniform int uFrom,uTo;")).length
+  Object.defineProperty(water, "stage", {get: () => ({id: morph.id, crowd: 1}), set() {}}) // the shortest notice there is: the director takes it as soon as it is offered
+  let had = 0; for (let i = 0; i < 900 && !morph.on; i++) { had = made(); await picture() }
+  assert.ok(morph.on, "it never came"); for (let i = 0; i < 100; i++) await picture()
+  assert.ok(had > 0 && made() === had, `${made() - had} of its shaders were still made when it was in the picture`)
+})
+
+test("a gate that would not be there yet is not offered", async t => {
+  const {sea, picture} = await open(t, {only: [...LEAD, "portal"]}), {water} = sea, {portal} = water, P = sea.frame.lead.position, all = []
+  const offered = () => { const n = water.places(P.x, P.y, P.z, 420, all) ?? all.length; return all.slice(0, n).some(w => Math.floor(w.id / 1e11) === 4) }
+  portal.call(); let blank = 0
+  for (let i = 0; i < 600 && !offered(); i++) { await picture(); if (portal.state === "open" && !offered()) blank++ }
+  assert.ok(portal.gate.at.distanceTo(P) < 70 && blank > 0, "this gate had no shaders to wait for")
+  assert.ok(portal.ready(portal.kind), "a gate close by was offered while its shaders were still missing")
+})
+
+test("a gate that the ride has chosen is made ready, however far off", async t => {
+  const {sea, links, picture} = await open(t, {only: [...LEAD, "portal"], seed: 10, view: [9, 0, 60]}), {water} = sea, {portal} = water, all = [], P = sea.frame.lead.position // the lens looks down, past every gate
+  for (let i = 0; i < 3000 && portal.state !== "open"; i++) sea.step()
+  const it = all.slice(0, water.places(P.x, P.y, P.z, 420, all) ?? all.length).find(w => Math.floor(w.id / 1e11) === 4)
+  Object.defineProperty(water, "stage", {get: () => ({id: it.id, crowd: 1, focus: "wonder"}), set() {}})
+  // Its shaders come about one a second.
+  for (let i = 0; i < 400 && !links.some(text => text.includes("vec3 framed(")); i++) await picture()
+  assert.ok(links.some(text => text.includes("vec3 framed(")), "the ride flies to a gate that is not there")
+  assert.ok(portal.gate.at.distanceTo(P) > 90, "it was only made ready close by")
+})
+
+test("the light goes over into the other water as slowly as one swims through", async t => {
+  const {sea, picture} = await open(t, {only: [...LEAD, "light", "geometry"]}), {water} = sea, {uSun, uKeyTint} = water.uniforms, was = uSun.value.clone(), tint = uKeyTint.value.clone()
+  for (let i = 0; i < 40; i++) await picture()
+  water.plane.call(sea.frame.t + 15); let most = 0, through = false
+  for (let i = 0; i < 60 * 34; i++) {
+    was.copy(uSun.value); tint.copy(uKeyTint.value); if (i % 3) sea.step(); else await picture(1)
+    if (water.plane.active) most = Math.max(most, was.distanceTo(uSun.value), tint.distanceTo(uKeyTint.value)); through ||= water.plane.phase === "beyond"
+  }
+  assert.ok(through, "nobody went through")
+  assert.ok(most < .05, `the light jumped by ${most.toFixed(2)} from one step to the next`)
+})

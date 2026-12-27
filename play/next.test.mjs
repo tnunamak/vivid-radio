@@ -78,12 +78,14 @@ const chromium = { executablePath: () => plain.executablePath(), async launch(ho
   const browser = await plain.launch(how), open = browser.newContext.bind(browser);
   browser.newContext = async how => { const context = await open(how); await context.addInitScript(ids => { try { for (const id of ids) localStorage.setItem("lab:learnt:" + id, "1"); } catch { /* A blank page keeps nothing. */ } }, ids); return context; }; return browser;
 } };
+// An error on a page names the game that was open and the line. Its files lie in the folder of the game, so the line names it too when that game has just gone.
+const failed = (page, e) => "on " + page.url() + ": " + (e.stack || e.message);
 const browserAt = process.env.CHROME || chromium.executablePath(), shots = process.env.SHOTS;
 test("on a phone the list leads into every game, back to the list and on, and every match arrives", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
   const data = await mkdtemp(join(tmpdir(), "next-page-")), lab = process.env.SITE ? null : createLab({ data }); if (lab) await new Promise(r => lab.listen(0, "127.0.0.1", r));
   const url = (process.env.SITE ?? "http://127.0.0.1:" + lab.address().port) + "/", browser = await chromium.launch({ executablePath: browserAt }); t.after(async () => { await browser.close(); lab?.close(); await rm(data, { recursive: true }); });
   const context = await browser.newContext({ viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }), page = await context.newPage(), wrong = []; page.setDefaultTimeout(20000);
-  page.on("pageerror", e => wrong.push(e.message)); page.on("console", m => m.type() === "error" && wrong.push(m.text())); page.on("response", r => r.status() >= 400 && wrong.push(r.status() + " " + r.url()));
+  page.on("pageerror", e => wrong.push(failed(page, e))); page.on("console", m => m.type() === "error" && wrong.push(m.text())); page.on("response", r => r.status() >= 400 && wrong.push(r.status() + " " + r.url()));
   const hand = await context.newCDPSession(page), touch = (type, x, y) => hand.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] }), playing = () => page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing?.s), state = () => page.evaluate(() => { const { s, log } = document.querySelector("iframe").contentWindow.playing; return { tick: s.tick, log: log.length }; });
   const swipe = async n => { for (let i = 0; i < n; i++) { const x = 90 + i * 67 % 200, y = 420 + i * 41 % 150; await touch("touchStart", x, y); for (let k = 1; k < 6; k++) { await touch("touchMove", x + k * 9 * (i % 2 ? 1 : -1), y - k * 14); await page.waitForTimeout(16); } await touch("touchEnd"); await page.waitForTimeout(120); } };
   const listed = () => page.waitForFunction(() => !document.querySelector("#list").hidden && !document.querySelector("iframe") && document.title === "Games");
@@ -101,7 +103,7 @@ test("on a phone the list leads into every game, back to the list and on, and ev
   const expected = [...ids.slice(0, -1).map((id, i) => [id, SHOWN.some(([q]) => q === ids[i + 1]) ? "home" : "open"]), ["puff", "start"], ["puff", "home"], ["doublecross", "home"], ["unfell", "home"]];
   if (!lab) return; let visit; for (const end = Date.now() + 10000; Date.now() < end; await new Promise(r => setTimeout(r, 100))) { visit = gather({ trace: rowsOf(await readFile(join(data, "trace.jsonl"), "utf8").catch(() => "")), play: [] })[0]; if (visit?.runs.length === expected.length) break; }
   assert.deepEqual(visit.runs.map(r => [r.game, r.end?.how]), expected); assert.deepEqual(await sure(visit), Array(expected.length).fill("exact"), "the page and the rules played different games");
-  assert.deepEqual(visit.missing, []); assert.deepEqual(wrong, []); await context.close();
+  assert.deepEqual(visit.missing, []); assert.deepEqual(wrong, [], wrong.join("\n")); await context.close();
 });
 test("a finished match is followed by a new draw, a restart keeps its own, and turning it off sends nothing", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
   const data = await mkdtemp(join(tmpdir(), "next-again-")), lab = createLab({ data }); await new Promise(r => lab.listen(0, "127.0.0.1", r));
@@ -231,15 +233,15 @@ test("recording stays off where it is unclear, beside an old page and on a faili
   });
 });
 test("starting Puff over at any moment, an older phone, and one bad picture leave every game going", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
-  const { browser, url } = await lab(t), open = async (path, script) => { const page = await browser.newPage({ viewport: { width: 390, height: 640 } }), wrong = []; page.on("pageerror", e => wrong.push(e.message)); if (script) await page.addInitScript(script); await page.goto(url + "next/" + path + "/index.html?seed=5"); await page.waitForFunction(() => globalThis.playing?.s); return { page, wrong }; };
-  await t.test("Puff starts over while the house aims", async () => { const { page, wrong } = await open("puff"); for (const ms of [300, 150, 500, 700, 900]) { await page.waitForTimeout(ms); await page.click("button"); } await page.waitForTimeout(200); const tick = await page.evaluate(() => globalThis.playing.s.tick); await page.waitForTimeout(200); assert.deepEqual(wrong, []); assert.ok(await page.evaluate(() => globalThis.playing.s.tick) > tick, "it froze"); });
+  const { browser, url } = await lab(t), open = async (path, script) => { const page = await browser.newPage({ viewport: { width: 390, height: 640 } }), wrong = []; page.on("pageerror", e => wrong.push(failed(page, e))); if (script) await page.addInitScript(script); await page.goto(url + "next/" + path + "/index.html?seed=5"); await page.waitForFunction(() => globalThis.playing?.s); return { page, wrong }; };
+  await t.test("Puff starts over while the house aims", async () => { const { page, wrong } = await open("puff"); for (const ms of [300, 150, 500, 700, 900]) { await page.waitForTimeout(ms); await page.click("button"); } await page.waitForTimeout(200); const tick = await page.evaluate(() => globalThis.playing.s.tick); await page.waitForTimeout(200); assert.deepEqual(wrong, [], wrong.join("\n")); assert.ok(await page.evaluate(() => globalThis.playing.s.tick) > tick, "it froze"); });
   for (const { folder } of Object.values(GAMES)) await t.test(folder, async () => {
     const { page, wrong } = await open(folder, () => { delete CanvasRenderingContext2D.prototype.roundRect; }), tick = () => page.evaluate(() => globalThis.playing.s.tick), swipe = async () => { await page.mouse.move(150, 480); await page.mouse.down(); await page.mouse.move(210, 420, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(400); };
     await swipe(); assert.deepEqual(wrong, [], "it needs a brush an older phone has not got"); await page.waitForFunction(() => globalThis.playing.s.tick > 0, null, { timeout: 20000 }).catch(() => assert.fail("the first touch never started the game"));
     await page.evaluate(() => {
       const ways = [[CanvasRenderingContext2D, "arc"], ...["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced"].map(name => [WebGL2RenderingContext, name])].map(([{ prototype }, name]) => [prototype, name, prototype[name]]);
       for (const [brush, name] of ways) brush[name] = () => { for (const [brush, name, real] of ways) brush[name] = real; throw new Error("one bad picture"); }; // Whichever comes first.
-    }); await page.waitForTimeout(100); const was = await tick(); await page.waitForFunction(was => globalThis.playing.s.tick > was, was, { timeout: 5000 }).catch(() => assert.fail("one bad picture ended the game")); assert.deepEqual(wrong, ["one bad picture"]);
+    }); await page.waitForTimeout(100); const was = await tick(); await page.waitForFunction(was => globalThis.playing.s.tick > was, was, { timeout: 5000 }).catch(() => assert.fail("one bad picture ended the game")); assert.equal(wrong.length, 1, wrong.join("\n")); assert.match(wrong[0], new RegExp("^on \\S+/next/" + folder + "/\\S*: Error: one bad picture\n *at "), "an error on a page does not say where it came from");
   });
   for (const folder of ["whiptail", "one-pearl"]) await t.test("a file dropped on " + folder + " is not a match", async () => {
     const { page } = await open(folder); const same = await page.evaluate(async () => { const was = globalThis.playing.s, data = new DataTransfer(); data.items.add(new File([JSON.stringify({ seed: 1, ticks: 9, mode: "rival", log: [[0, "d", 1, 1]] })], "a.json")); const e = new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }); document.querySelector("canvas").dispatchEvent(e); await new Promise(r => setTimeout(r, 200)); return [globalThis.playing.s === was, globalThis.playing.log.length, e.defaultPrevented]; }); assert.deepEqual(same, [true, 0, true]);
@@ -446,7 +448,8 @@ test("on the end card of Second Splash nothing that can be touched reaches anoth
   // letters: how much wider and higher than the type of this machine. face: another type. Every phone has a type of its own.
   // BROAD makes the words equally broad on every machine: "Touch to race" of 100 pixels in height comes to ACROSS.
   const BROAD = "broad", ACROSS = 867;
-  const clash = (broken = "", letters = 1, face = "") => page.evaluate(async ([broken, letters, face, BROAD, ACROSS]) => {
+  // signs: the words on the way out, which are others for whoever came out of the sea. The place of both together is measured.
+  const clash = (broken = "", letters = 1, face = "", signs = ["All games", "To the sea"]) => page.evaluate(async ([broken, letters, face, BROAD, ACROSS, signs]) => {
     const frame = document.querySelector("iframe"), inner = frame.contentDocument, q = s => inner.querySelector(s), find = id => document.querySelector(id), was = inner.querySelector("#proof"), style = was ?? inner.head.appendChild(Object.assign(inner.createElement("style"), { id: "proof" })), found = [];
     const at = name => import(new URL(name, frame.src).href), { nose, head } = await at("closing.mjs"), { next, target, again, feat } = await at("card.mjs"), { RIVALS } = await at("career.mjs");
     style.textContent = "*{animation:none!important;transition:none!important}" + (face && "*{font-family:" + face + "!important}") + broken; find("#others").style.fontFamily = face; inner.body.classList.add("over", "told"); q("#end").hidden = find("#others").hidden = false; q("#end").className = "scored settled"; q("#daily").hidden = q("#coat").hidden = false;
@@ -463,7 +466,8 @@ test("on the end card of Second Splash nothing that can be touched reaches anoth
       // What can be touched of the serpent may be larger than its head.
       const serpent = box("serpent", q("#follow")), room = getComputedStyle(q("#follow"), "::before"), [left, top] = room.content === "none" ? [0, 0] : [parseFloat(room.left), parseFloat(room.top)];
       Object.assign(serpent, { left: serpent.left + left, right: serpent.right - left, top: serpent.top + top, bottom: serpent.bottom - top }); if (Math.min(serpent.right - serpent.left, serpent.bottom - serpent.top) < 43.9) say("serpent is too small for a finger");
-      const touch = [box("All games", find("#others")), box("pause", find("#mark")), box("today", q("#daily")), box("coat", q("#coat")), box("race", q("#next small")), box("follow", q("#follow b")), serpent], card = [box("feat", q("#feat")), box("who", q("#who")), box("rival", q("#port"))].filter(it => it.width);
+      const ways = signs.map(words => { find("#others").textContent = words; return box("All games", find("#others")); }), way = { ...ways[0], left: Math.min(...ways.map(it => it.left)), right: Math.max(...ways.map(it => it.right)), top: Math.min(...ways.map(it => it.top)), bottom: Math.max(...ways.map(it => it.bottom)) };
+      const touch = [way, box("pause", find("#mark")), box("today", q("#daily")), box("coat", q("#coat")), box("race", q("#next small")), box("follow", q("#follow b")), serpent], card = [box("feat", q("#feat")), box("who", q("#who")), box("rival", q("#port"))].filter(it => it.width);
       const GAP = 6, meet = (a, b, gap) => a.left < b.right + gap && b.left < a.right + gap && a.top < b.bottom + gap && b.top < a.bottom + gap, say = what => found.push(name + ": " + what);
       for (const it of touch) { if (!it.width) say(it.name + " is missing"); if (it.name !== "serpent" && (it.left < 0 || it.right > innerWidth || it.top < 0 || it.bottom > innerHeight)) say(it.name + " leaves the glass"); }
       // The word of the serpent belongs to its head, and the two signs of the list are neighbours.
@@ -472,7 +476,7 @@ test("on the end card of Second Splash nothing that can be touched reaches anoth
       for (const a of card) for (const b of touch.slice(0, 4)) if (meet(a, b, 0)) say(a.name + " under " + b.name);
     }
     return found;
-  }, [broken, letters, face, BROAD, ACROSS]);
+  }, [broken, letters, face, BROAD, ACROSS, signs]);
   const WIDE = "'DejaVu Sans',Verdana,sans-serif", faults = [];
   for (const [width, height] of [[300, 650], [300, 540], [360, 640], [360, 780], [390, 664], [390, 844], [568, 320]]) {
     await page.setViewportSize({ width, height });
@@ -482,6 +486,7 @@ test("on the end card of Second Splash nothing that can be touched reaches anoth
     if (width < height) assert.ok((await clash(".framed #end{padding-bottom:18px!important}")).some(it => it.endsWith("All games reaches race")), "it does not see a card that hangs too low");
   }
   assert.deepEqual(faults, []);
-  await page.setViewportSize({ width: 300, height: 650 }); assert.ok((await clash("#next{max-width:none!important;padding-right:44px!important}#port{flex:none!important;width:29vw!important}#next small{padding:7px 14px!important;font-size:15px!important}")).includes("Violet: today reaches race"), "it does not see the button under today's water");
+  await page.setViewportSize({ width: 300, height: 650 }); assert.ok((await clash("", 1.1, WIDE, ["Back to the sea"])).some(it => it.endsWith("All games reaches coat")), "it does not see words that are too long");
+  assert.ok((await clash("#next{max-width:none!important;padding-right:44px!important}#port{flex:none!important;width:29vw!important}#next small{padding:7px 14px!important;font-size:15px!important}")).includes("Violet: today reaches race"), "it does not see the button under today's water");
   assert.ok((await clash("#port{width:auto!important}")).includes("Violet: rival has no picture"), "it does not see that the picture is gone");
 });
