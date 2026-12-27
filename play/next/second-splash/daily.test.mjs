@@ -9,7 +9,7 @@ import { better, clock, diary, FIELD, plain, room, said, seedOf, shade, today } 
 import { LAGOONS } from "./days.mjs";
 import { wins } from "./fair.mjs";
 import { GAMES } from "../games.mjs";
-import { start, step } from "./rules.mjs";
+import { NEWEST, start, step } from "./rules.mjs";
 import { shoal } from "./shoal.mjs";
 
 const race = (won, ticks, score = won ? 5 : 2) => ({ won, ticks, score });
@@ -172,6 +172,14 @@ test("one pale fish, however often he goes in and out, and it leaves with its ra
   page.down(125); page.up(125); until(200); assert.ok(drawn > 0, "no pale fish was drawn");
   until(500); drawn = 0; until(540);
   assert.equal(drawn, 0, "it stands in the lagoon after its race");
+});
+
+test("a best race of newer rules does not swim along, and the page still opens", async () => {
+  const shelf = shelfOf(new Map()), day = today(), it = { day, seed: seedOf(day), ticks: 240, score: 5, won: true, log: [] };
+  const there = league => { shelf(shelf.stamp()).set("progress:secondsplash:today", { v: 1, races: [{ ...it, league }] }); return !!diary("secondsplash:today").load(day); };
+  const { page, door } = await veteran("daily-newer", { shelf });
+  assert.ok(there(NEWEST)); assert.ok(!there(NEWEST + 1));
+  door.onclick(); assert.ok(page.playing.day);
 });
 
 test("today's water leaves the season alone, brings the best race back, and one press leads out again", async () => {

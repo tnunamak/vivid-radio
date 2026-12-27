@@ -60,10 +60,14 @@ const won = (level, count, how) => {
 
 test("a tide is part of the race and of its recording, and without one nothing changes", () => {
   for (const level of [1, 2, 3, 4]) {
-    const plain = start(7, { level }), first = start(7, { level, tide: 1, mercy: 3 }), second = start(7, { level, tide: 2 });
+    const plain = start(7, { level }), first = start(7, { level, tide: 1 }), second = start(7, { level, tide: 2 });
     assert.equal(mark(plain), mark(first));
     assert.equal(plain.tide, undefined); assert.equal(plain.league, [16, 14, 15, 15][level - 1]);
-    assert.equal(second.tide, 2); assert.equal(second.league, [17, 18, 19, 19][level - 1]);
+    assert.equal(second.tide, 2); assert.equal(second.league, plain.league, "a season took a number of its own");
+    // Here the first race has the rest as well, not only its own help.
+    assert.equal(start(7, { level, tide: 2, mercy: 1 }).mercy, 1);
+    // There are no recordings of this season by older rules.
+    assert.throws(() => start(7, { level, tide: 2, league: plain.league - 1 }), RangeError);
     for (let i = 0; i < 1500; i++) step(plain, i % 200 === 60 ? { down: true, x: X, y: Y } : i % 200 === 90 ? { down: false } : undefined);
     assert.equal(plain.players[0].ring, undefined); assert.equal(ring(plain), null);
   }
@@ -182,8 +186,8 @@ test("a throw that nobody saw coming does not count twice", () => {
 });
 
 test("a race of a later tide is refused, not played as this one", () => {
-  assert.throws(() => start(5, { level: 2, tide: TIDES + 1 }), /tide 3 is newer/);
-  for (const odd of [undefined, null, 0, -4, NaN, "x"]) assert.equal(start(5, { level: 2, tide: odd }).tide, undefined);
+  assert.throws(() => start(5, { level: 2, tide: TIDES + 1 }), /no race with tide 3/);
+  for (const odd of [null, 0, -4, NaN, "x"]) assert.throws(() => start(5, { level: 2, tide: odd }), RangeError);
 });
 
 test("the shown way knows where the next gold will lie", () => {

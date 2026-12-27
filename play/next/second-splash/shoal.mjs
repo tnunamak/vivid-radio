@@ -7,13 +7,13 @@ import { ASIDE, owns } from "./ring.mjs";
 
 export const WIN = 5, REACH = 4.65, SPLASH_TICKS = 52, SWALLOW = 68;
 const FRY_SPEED = 78, HURRY = 60;
-// The race against Red alone, on its five newest tapes and in the second tide.
-export const alone = s => s.league === 3 || s.league === 7 || s.league === 10 || s.league === 13 || s.league === 16 || s.league === 17;
+// The race against Red alone, on its five newest tapes.
+export const alone = s => s.league === 3 || s.league === 7 || s.league === 10 || s.league === 13 || s.league === 16;
 // A crowd where a breaking wave can throw a fish and shake its catch loose.
 export const breaks = s => s.league > 1 && !alone(s);
 // Every school that has arrived can be eaten, not only the first. Then
 // several fish can carry a catch at the same time.
-export const both = s => s.league === 6 || s.league === 9 || s.league === 12 || s.league === 15 || s.league === 19;
+export const both = s => s.league === 6 || s.league === 9 || s.league === 12 || s.league === 15;
 // Here White leaps only when the finger says so. Nobody else ever waits.
 export const waits = s => s.league > 6;
 // Ticks that White has been on the shore without a touch. After FOLD he has
@@ -40,7 +40,7 @@ function school(s, previous, n) {
   // Against two rivals in the second tide every other school lies across from
   // the last, see across(). The rest stay as they were, or a wide shot would
   // hardly ever hit.
-  const lesson = s.league === 18 && n % 2 === 1;
+  const lesson = s.tide === 2 && s.level === 2 && n % 2 === 1;
   const bay = breaks(s) && !lesson && n > 1 && !previous.bay && (n === 2 || dice() < .67);
   const span = bay ? dice.in(.65, 1.17) : n === 1 ? both(s) ? dice.in(.5, .75) : Math.PI - dice.in(.45, .8)
     : dice() < .48 ? Math.PI - dice.in(.08, .74) : dice.in(1.12, 2.28);
@@ -290,8 +290,7 @@ function passes(f, g) {
 // comes to where he will land. Red lets it go by, but only for PATIENCE leaps.
 // Then it swims home, so that every race ends. s.eased is the tick it first came.
 const MISSES = 3, LONG = 2400, PATIENCE = 5, HASTE = 12, FRONT = [12, 7];
-// The first race of the second tide helps in the same way.
-const helps = s => s.league === 16 || s.league === 17;
+const helps = s => s.league === 16;
 // Only a stroke at gold that lies there from the leap to the landing is a miss.
 // Gold on its way, or eaten by Red, says nothing about the aim, and a tap
 // says go, not where.

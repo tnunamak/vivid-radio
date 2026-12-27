@@ -19,8 +19,8 @@ test("a recording plays in the water of its own race, and an old one in the firs
   assert.equal(playing.s.tide, undefined); assert.equal(now.tide, undefined);
   game.replay({ ...now, tide: 2, mercy: 2 }); assert.deepEqual([playing.s.tide, playing.s.mercy], [2, 2]);
   const again = game.record(), { s } = playing; assert.deepEqual([again.tide, again.mercy], [2, 2]);
-  // A race of a later tide is not swum as another one. The page says why.
-  game.replay({ ...now, tide: 3 }); assert.equal(playing.s, s); assert.match(document.querySelector("#home").textContent + document.querySelector("#home").innerHTML, /newer version/);
+  // A race these rules do not know is not swum as another one. The page says why.
+  for (const odd of [{ tide: 3 }, { league: 99 }, { mercy: 9 }]) { document.querySelector("#home").innerHTML = ""; game.replay({ ...now, ...odd }); assert.equal(playing.s, s); assert.match(document.querySelector("#home").textContent + document.querySelector("#home").innerHTML, /newer version/); }
   const { tide, mercy, ...old } = now; game.replay(old); assert.deepEqual([playing.s.tide, playing.s.mercy, game.record().tide], [undefined, undefined, undefined]);
 });
 

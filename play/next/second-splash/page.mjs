@@ -216,6 +216,7 @@ const following = () => {
 // a visit counts too. Asking ladder twice would hide the answer.
 const switched = () => levels ? levels.look() !== undefined : !s;
 
+const taken = recording => ({ league: 0, ...recording });
 function reset(seed, recording = null, fresh = !recording && switched()) {
   sound.reset();
   const saved = recording ? null : levels?.anew();
@@ -228,7 +229,8 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   career = kept.load(standing);
   tide = recording ? recording.tide ?? 1 : day ? 1 : fixed ? clamp(parseInt(params.get("tide")) || 1, 1, RULED) : tideOf(career);
   // Who loses the same race again and again meets rivals that rest longer.
-  s = start(seed, recording ? { league: 0, ...recording, tide } : { mode, level, habit: day ? undefined : habit, tide, mercy: day ? 0 : mercy(lost(career, level)) });
+  // Today's water is the same for everybody.
+  s = start(seed, recording ? taken(recording) : day ? { mode, level } : { mode, level, habit, tide, mercy: mercy(lost(career, level)) });
   dated = !!day && !recording;
   written = today();
   best = dated ? pages.load(day) : null;
@@ -463,10 +465,14 @@ if (!view) {
 // The page, the recorder and a local replay all use the same finger.
 globalThis.secondSplash = view && {
   record: () => ({ seed: s.seed, mode: s.mode, level: s.level, tide: s.tide, mercy: s.mercy, league: s.league ?? 0, habit: s.habit, ...(playing.day && { day: playing.day }), ticks: s.tick, log: log.slice() }),
-  // A race of a tide that these rules do not know would be another race here.
+  // A race that these rules do not know would be another race here.
   replay(recording) {
-    if (!(recording.tide > RULED)) return reset(recording.seed, { ...recording });
-    home.hidden = false; home.className = "season"; home.innerHTML = '<p class="against">This recording needs a newer version of the game</p>';
+    try { start(recording.seed, taken(recording)); } catch (e) {
+      if (!(e instanceof RangeError)) throw e;
+      home.hidden = false; home.className = "season"; home.innerHTML = '<p class="against">This recording needs a newer version of the game</p>';
+      return;
+    }
+    reset(recording.seed, { ...recording });
   },
   seek(ticks) {
     if (!tape || !Number.isInteger(ticks) || ticks < 0 || ticks > 120 * 1200) return;
