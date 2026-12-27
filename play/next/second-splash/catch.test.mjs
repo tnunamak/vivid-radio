@@ -42,17 +42,20 @@ test("the sea steps back only for a catch White has part in, for a moment, and n
 });
 
 test("a wave in full colour is one that comes to White, and what it is said to do it does", () => {
-  let pushes = 0, foretold = 0, wrong = 0, ticks = 0, hot = 0;
-  for (let seed = 1; seed <= 7; seed++) for (const level of [2, 4]) for (const all of [48, 90]) {
-    const s = start(seed, { level }), guide = sight(); guide.reset();
+  let pushes = 0, foretold = 0, wrong = 0, ticks = 0, hot = 0, lit = 0;
+  for (let seed = 1; seed <= 4; seed++) for (const level of [2, 4]) for (const all of [48, 90]) {
+    const s = start(seed, { level }), guide = sight(), warned = coming(); guide.reset(); let was = null;
     while (!s.over && s.tick < 4000) {
-      const now = coming(s, guide.read(s).aim); if (now) { hot++; assert.ok(now.wave.who > 0 && now.t > s.tick && now.t <= s.tick + SOON); }
+      const now = warned.read(s, guide.read(s).aim);
+      // It lights up, and from now on the finger does nothing: the push comes, and to that side.
+      if (now?.kind === "push" && was !== now.wave) { was = now.wave; lit++; const c = structuredClone(s); let hit; while (!hit && !c.over && c.tick < now.t) { step(c); hit = c.events.find(e => e.kind === "wash" && !e.who && e.from); } assert.equal(hit?.side, now.side, `race ${seed}, tick ${s.tick}: another push than the one that was shown`); }
+      if (now) { hot++; assert.ok(now.wave.who > 0 && now.t > s.tick && now.t <= s.tick + SOON); }
       step(s, point(s, all)); guide.tick(s); ticks++;
       const push = s.events.find(e => e.kind === "wash" && !e.who && e.from), soon = now?.kind === "push" && now.t <= s.tick + 4;
       if (push) { pushes++; if (soon && now.side === push.side) foretold++; } else if (now?.kind === "push" && now.t <= s.tick) wrong++;
     }
   }
-  assert.ok(pushes > 30, `only ${pushes} pushes`); assert.ok(foretold > .75 * pushes, `${foretold} of ${pushes} foretold`); assert.ok(wrong < .25 * pushes, `${wrong} told for nothing`); assert.ok(hot < .4 * ticks, "nearly every wave is in full colour");
+  assert.ok(pushes > 30 && lit > 60, `only ${pushes} pushes, ${lit} signs`); assert.ok(foretold > .85 * pushes, `${foretold} of ${pushes} foretold`); assert.ok(wrong < .25 * pushes, `${wrong} told for nothing`); assert.ok(hot < .4 * ticks, "nearly every wave is in full colour");
 });
 
 // A whole race with that finger, and its winning leap once more.
@@ -73,6 +76,17 @@ test("the winning leap is seen once more: within two seconds, close, and to the 
     assert.equal(end(it.s), was, "another race than the one that was swum"); assert.equal(end(s), was, "the race itself has moved");
   }
   assert.ok(thefts && own, `${thefts} thefts, ${own} other catches`);
+});
+test("a winner with two catches in the mouth is shown with the one that won", () => {
+  let two = 0;
+  for (let seed = 1; seed <= 60 && two < 6; seed++) {
+    const s = start(seed, { level: 4, tide: 2 }), it = reel(), took = {}, log = []; let used = 0;
+    while (!s.over && s.tick < 20000) { const finger = point(s, 48); if (finger) { log.push([s.tick, finger]); used++; } step(s, finger); it.keep(s, used); for (const e of s.events) if (e.kind === "take") took[e.n] = { who: e.who, tick: s.tick }; }
+    const last = s.events.find(e => e.kind === "scatter" && e.who === s.winner); if (!s.over || last.stolen || !took[last.n] || !Object.entries(took).some(([n, b]) => +n !== last.n && b.who === s.winner && b.tick > took[last.n].tick)) continue;
+    const seen = it.show(s, (copy, n) => { step(copy, log[n]?.[0] === copy.tick ? log[n++][1] : undefined); return n; }, { again() {}, tick() {} });
+    two++; assert.equal(seen.hit, took[last.n].tick, "the later bite is shown"); assert.ok(seen.cause <= seen.hit); assert.ok(seen.s.tick <= seen.hit);
+  }
+  assert.ok(two >= 3, `only ${two} such races`);
 });
 test("whoever wins stays in the close picture, also at the edge of the sea and in every picture of it", async () => {
   const { PerspectiveCamera, Vector3 } = await import("three"), camera = new PerspectiveCamera();

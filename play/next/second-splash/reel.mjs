@@ -1,6 +1,6 @@
 import { clamp, STEP } from "../../kit/run.mjs";
 import { rides } from "./hoard.mjs";
-import { breaks } from "./shoal.mjs";
+import { breaks, SWALLOW } from "./shoal.mjs";
 import { LIFE, point } from "./water.mjs";
 
 // How the race was won, once more and close: first the cause, then what came
@@ -8,7 +8,7 @@ import { LIFE, point } from "./water.mjs";
 // away and up to two seconds before. The cause of any other catch is the leap.
 // It is not a film. The race goes on again from a copy that was kept before,
 // with the same fingers, so it ends as it has ended.
-const EVERY = 30, ROLL = 20, LEAD = 8, KEEP = Math.ceil((LIFE + LEAD + ROLL) / EVERY) + 1;
+const EVERY = 30, ROLL = 20, LEAD = 8, KEEP = Math.ceil((LIFE + SWALLOW + LEAD + ROLL) / EVERY) + 1;
 // The way there takes at most this many seconds. The hit is slow.
 const THERE = .75, SLOW = .35, BEFORE = 8, AFTER = 10, FAST = 1.5, REST = .1, OUT = .24, NEAR = 2.2, STILL = .9;
 
@@ -50,7 +50,7 @@ export function reel(calm = false) {
       const splash = ride ? s.waves.find(w => w.tick === cause && w.who === who[0]) : null;
       const places = now => [...who.map(i => now.players[i]), ...(splash ? [point(splash.a, 34)] : [])];
       return {
-        s: copy, who, get fraction() { return calm ? 0 : rest; }, get after() { return calm ? ride ? 4 * STEP : 0 : tail; },
+        s: copy, who, hit, cause, get fraction() { return calm ? 0 : rest; }, get after() { return calm ? ride ? 4 * STEP : 0 : tail; },
         // How close, and on what.
         get close() {
           if (calm) return { k: 2, places };

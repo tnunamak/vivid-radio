@@ -22,11 +22,13 @@ function watcher() {
   window.cancelAnimationFrame = id => waits.delete(id);
   const say = it => { for (let q = it, out = ""; ; q = q.parentElement) { if (!q || q === document.body) return out || "body"; out = (q.id ? "#" + q.id : q.tagName.toLowerCase() + (typeof q.className === "string" && q.className ? "." + q.className.trim().replace(/\s+/g, ".") : "")) + (out && " " + out); if (q.id) return out; } };
   const rules = text => { const it = scratch[0] ??= document.createElement("i"); it.style.cssText = text ?? ""; return new Map(Array.from(it.style, name => [name, it.style.getPropertyValue(name)])); };
-  // Something that changes in most pictures of a short while moves. A word that is written once does not.
-  const often = (key, all = counts) => { const it = all.get(key) ?? []; if (it.at(-1) !== picture) it.push(picture); while (it[0] < picture - 12) it.shift(); all.set(key, it); return it.length >= 7; };
+  // Something that changes in every third picture of a short while moves. A word that is written once does not.
+  const often = (key, all = counts) => { const it = all.get(key) ?? []; if (it.at(-1) !== picture) it.push(picture); while (it[0] < picture - 12) it.shift(); all.set(key, it); return it.length >= 4; };
   function look(changes) {
     const first = new Map();
     for (const { target, oldValue, attributeName } of changes) if (attributeName === "style" && !first.has(target)) first.set(target, oldValue);
+    // A line drawn by numbers is painted anew by each of them.
+    for (const { target: it, oldValue, attributeName: name } of changes) if (name !== "style" && it.isConnected && it.getAttribute(name) !== oldValue && often(say(it) + " " + name)) wrong.add(`${say(it)} changes its ${name} in every picture`);
     for (const [it, old] of first) {
       if (!it.isConnected || it.tagName === "CANVAS") continue;
       const was = rules(old), is = rules(it.getAttribute("style"));
@@ -46,7 +48,7 @@ function watcher() {
   }
   const eye = new MutationObserver(() => {});
   window.watch = {
-    begin() { now = real(); seen = new Set(); eye.observe(document, { subtree: true, attributes: true, attributeFilter: ["style"], attributeOldValue: true }); },
+    begin() { now = real(); seen = new Set(); eye.observe(document, { subtree: true, attributes: true, attributeFilter: ["style", "d", "points", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "width", "height"], attributeOldValue: true }); },
     step(ms) { now += ms; picture++; seen.clear(); const due = [...waits.values()]; waits.clear(); for (const f of due) f(now); look(eye.takeRecords()); },
     get wrong() { return [...wrong]; },
   };
@@ -64,14 +66,28 @@ test("the watcher sees every way to move what a phone must paint anew", { skip: 
   const wrong = await page.evaluate(() => {
     document.documentElement.innerHTML = `<head><style>@keyframes a-glow{to{box-shadow:0 0 9px red}} @keyframes fine{to{transform:scale(2);opacity:.5}} @keyframes only-large{to{filter:blur(2px)}}
       @media(min-width:1px){#media{animation:only-large 1s infinite}} #dashed{animation:a-glow 1s infinite} #fine{animation:fine 1s infinite} #fade{transition:box-shadow 1s} #shade{filter:drop-shadow(0 1px 1px red)}</style></head>
-      <body>${["dashed", "media", "fade", "waapi", "set", "assign", "left", "text", "fine", "place", "once"].map(id => `<p id="${id}">x</p>`).join("")}<div id="shade"><p id="inner">x</p></div></body>`;
+      <body>${["dashed", "media", "fade", "waapi", "set", "assign", "left", "text", "third", "fine", "place", "once"].map(id => `<p id="${id}">x</p>`).join("")}<svg><path id="line" d="M0 0"/></svg><div id="shade"><p id="inner">x</p></div></body>`;
     const find = id => document.getElementById(id); let n = 0; getComputedStyle(find("fade")).boxShadow; find("fade").style.boxShadow = "0 0 9px red";
     find("waapi").animate([{ textShadow: "none" }, { textShadow: "0 0 9px red" }], 1000);
-    const draw = () => { n++; find("set").style.setProperty("filter", `blur(${n}px)`); Object.assign(find("assign").style, { boxShadow: `0 0 ${n}px red` }); find("left").style.left = n + "px"; find("text").style.cssText = `width:${n}px`; find("place").style.transform = `translate(${n}px)`; find("place").style.opacity = 1 / n; if (n === 3) find("once").style.top = "4px"; find("inner").style.transform = `translate(${n}px)`; requestAnimationFrame(draw); };
+    const draw = () => { n++; find("set").style.setProperty("filter", `blur(${n}px)`); Object.assign(find("assign").style, { boxShadow: `0 0 ${n}px red` }); find("left").style.left = n + "px"; if (n % 3 === 0) find("third").style.top = n + "px"; find("line").setAttribute("d", `M0 0L${n} 9`); find("text").style.cssText = `width:${n}px`; find("place").style.transform = `translate(${n}px)`; find("place").style.opacity = 1 / n; if (n === 3) find("once").style.top = "4px"; find("inner").style.transform = `translate(${n}px)`; requestAnimationFrame(draw); };
     requestAnimationFrame(draw); watch.begin(); for (let i = 0; i < 20; i++) watch.step(16); return watch.wrong;
   });
-  for (const id of ["dashed", "media", "fade", "waapi", "set", "assign", "left", "text", "shade"]) assert.ok(wrong.some(q => q.startsWith("#" + id + " ")), id + " was missed: " + wrong.join("; "));
+  for (const id of ["dashed", "media", "fade", "waapi", "set", "assign", "left", "text", "third", "line", "shade"]) assert.ok(wrong.some(q => q.startsWith("#" + id + " ")), id + " was missed: " + wrong.join("; "));
   for (const id of ["fine", "place", "once"]) assert.ok(!wrong.some(q => q.startsWith("#" + id + " ")), id + " moves as it should: " + wrong.join("; "));
+}));
+
+// They stand there only while a lift would reach the gold, too rarely for the short match below. So the one who writes
+// them gets a finger that moves.
+test("the words at the finger follow it by place alone", { skip: !existsSync(browserAt) && "no browser here" }, () => browse(async (browser, url) => {
+  const page = await browser.newPage({ viewport: { width: 300, height: 560 } }); page.setDefaultTimeout(60000); await page.addInitScript(watcher);
+  await page.goto(`${url}next/${GAMES.secondsplash.folder}/index.html?quiet&seed=3`); await page.waitForFunction(() => globalThis.playing?.s);
+  const { places, wrong } = await page.evaluate(async () => {
+    const at = location.pathname.replace(/[^/]*$/, ""), { teller } = await import(at + "tell.mjs"), { s } = playing, tell = teller({ screen: p => ({ x: 150 + p.x, y: 280 + p.y }) }), say = document.querySelector("#say"), places = new Set();
+    window.requestAnimationFrame = () => 0; watch.begin();
+    for (let i = 0; i < 14; i++) { tell.draw({ s, waiting: 0, word: "Let go!", pass: true, finger: { x: 100 + 6 * i, y: 300 + 4 * i } }); const r = say.getBoundingClientRect(); places.add(r.x + " " + r.y); watch.step(16); }
+    return { places: places.size, wrong: watch.wrong };
+  });
+  assert.ok(places > 7, "the words do not follow the finger, so this shows nothing"); assert.deepEqual(wrong, []);
 }));
 
 for (const [id, { folder, name }] of Object.entries(GAMES)) test(name + " moves nothing over its picture that a phone must paint anew", { skip: !existsSync(browserAt) && "no browser here" }, () => browse(async (browser, url) => {

@@ -7,15 +7,15 @@ import { coats } from "./coats.mjs";
 import { home } from "./raid.mjs";
 
 // A catch, from the bite until it leaves for the score. Whoever has it holds
-// it across the mouth, White and every rival alike: one gold fish, or two one
-// behind the other for a catch that counts twice. A stolen one rides home to
+// it across the mouth, White and every rival alike: one gold fish for
+// every point, one behind the other. A stolen one rides home to
 // the thief on the wave that shook it loose. One that is only knocked loose falls away.
-const SEATS = 6, MOUTH = [2.75, 4.05], TAIL = 14, WIDE = 2.1, WAKE = 2.8;
+const SEATS = 6, MOUTH = [2.75, 4.05, 5.35, 6.65, 7.95], TAIL = 14, WIDE = 2.1, WAKE = 2.8;
 // How the light falls off across the way: the place, and how much is there.
 const ACROSS = [[-1, 0], [-.45, .22], [0, 1], [.45, .22], [1, 0]];
 
 export function prize(fish, calm = false) {
-  const it = shine(SEATS * 3 + 8), { group, fish: gold, light } = it, what = hoard();
+  const it = shine(SEATS * MOUTH.length + 8), { group, fish: gold, light } = it, what = hoard();
   // Light along the way home: the wake of the wave in the colour of the thief,
   // and the trail of the gold on it. Bright in the middle, nothing at the edges.
   function ribbon(parts, order) {

@@ -34,7 +34,7 @@ export function createView(canvas, params, calm = false) {
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(75, 1, .1, 240);
   const sea = ocean(), fish = Array.from({ length: 6 }, (_, i) => flier(i)), kind = params.get("lens");
   const near = new T.Scene(), breaking = breakers(), rolls = plumes();
-  const white = new T.Scene(), marked = new T.Scene(), gold = prize(fish, calm), quiet = hush(calm);
+  const white = new T.Scene(), marked = new T.Scene(), gold = prize(fish, calm), quiet = hush(calm), warned = coming();
   near.add(breaking.mesh, rolls.mesh);
   near.add(...fish.slice(1).map(b => b.root));
   white.add(fish[0].root);
@@ -64,7 +64,7 @@ export function createView(canvas, params, calm = false) {
     shade.forEach((k, i) => { const goal = i && i !== front && s.score.length > 2 && s.score[front] && !busy(i) ? BEHIND : 0; shade[i] = calm ? goal : k + (goal - k) * .1; });
   }
   function clean(s) {
-    guide.reset(); mist.reset(s); trails.reset(); rolls.reset(); gold.reset(); quiet.reset();
+    guide.reset(); mist.reset(s); trails.reset(); rolls.reset(); gold.reset(); quiet.reset(); warned.reset();
     fish.forEach((b, i) => b.reset(s.players[i], s.level, s.players.length));
   }
   function size() {
@@ -175,7 +175,7 @@ export function createView(canvas, params, calm = false) {
       targets = seen.targets;
       if (next && podium) sea.leave(next, podium.t);
       // What stands in full colour concerns White now: his own wave, or one that is about to reach him.
-      const soon = close ? null : coming(s, aim), still = quiet.at(tick, night.value);
+      const soon = close ? null : warned.read(s, aim), still = quiet.at(tick, night.value);
       sea.draw(water, time, renderer, camera, waiting, aim, soon, still.k, strikes(water, gold.moves));
       const pulse = guide.pulse(tick + fraction);
       shades(s, i => targets.some(t => t.who === i) || gold.has(i) || meals(s).some(m => m.who === i));
