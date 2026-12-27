@@ -96,3 +96,9 @@ test("a catch that counts twice sounds twice, the second time higher, and a riva
   const early = [...heard([{ kind: "scatter", who: 0, x: 0, second: true }]), ...heard([{ kind: "hold", who: 1, x: 9, y: 9, side: 1 }])];
   assert.ok(early.length > 6 && early.every(n => n.gain > 0 && n.rate > 0 && Number.isFinite(n.rate + n.pan + n.delay)));
 });
+
+test("the own wave is heard as it takes White", () => {
+  const s = start(3), notes = []; s.events = [{ kind: "lit", who: 0, x: 9, y: 9 }];
+  strikes(s, false, (...n) => notes.push(n));
+  assert.equal(notes.length, 2); assert.ok(notes[1][2] > notes[0][2]);
+});

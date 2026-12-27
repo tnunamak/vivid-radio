@@ -271,10 +271,10 @@ export function ocean() {
       target.setSize(Math.ceil(resolution.x * detail.distant), Math.ceil(resolution.y * detail.distant));
       spray.density(detail.spray);
     },
-    reset(s, coming) {
+    reset(s, coming, turn) {
       const rand = random(s.seed ^ 0xa1be41ce);
-      own = tideWater(s.tide);
-      tide.set(own); lit.reset(s);
+      own = tideWater(turn);
+      tide.set(own); lit.reset();
       common.sun.value.set(rand.in(-.38,.38), rand.in(...own.high), -.68).normalize();
       high = common.sun.value.y;
       giant.reset(s.seed);

@@ -9,6 +9,7 @@ import { ocean } from "./sea.mjs";
 import { flier } from "./fish.mjs";
 import { sight } from "./sight.mjs";
 import { rest, shoal } from "./shoal.mjs";
+import { resting } from "./rival.mjs";
 import { fry } from "./fry.mjs";
 import { reflection } from "./reflection.mjs";
 import { spray } from "./spray.mjs";
@@ -82,12 +83,12 @@ export function createView(canvas, params, calm = false) {
     meet(who) { guest.wear(coats[who], 1, 1); },
     // The race that has just ended was the last one of its tide.
     leave(tide) { next = tide; },
-    reset(s, coming, named = false) {
+    reset(s, coming, named = false, tide = 1) {
       next = 0;
       name.reset(named);
       x = s.players[0].x; y = s.players[0].y;
       guide.reset();
-      sea.reset(s, coming);
+      sea.reset(s, coming, tide);
       mist.reset(s);
       trails.reset();
       rolls.reset();
@@ -97,7 +98,7 @@ export function createView(canvas, params, calm = false) {
       x += (s.players[0].x - x) * .065; y += (s.players[0].y - y) * .065;
       guide.tick(s);
       name.tick(s);
-      fish.forEach((b, i) => b.tick(s.players[i], s.tick, s.players, i ? null : rest(s), shoal(s)));
+      fish.forEach((b, i) => b.tick(s.players[i], s.tick, s.players, i ? 0 : rest(s), shoal(s), !!s.players[i] && resting(s, i)));
       rolls.tick(s);
       sea.tick(s);
       mist.tick(s);

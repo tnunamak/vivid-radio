@@ -3,14 +3,14 @@ import { ladder } from "../../kit/shelf.mjs";
 import { colours, names } from "./coats.mjs";
 import { oceanSound } from "./sound.mjs";
 import { prepare, SECOND } from "./voices.mjs";
-import { RIVALS, launch, learned, start, step } from "./rules.mjs";
+import { RIVALS, launch, learned, mercy, start, step } from "./rules.mjs";
 import { meals, rest, shoal, WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
 import { onPicture, onWater } from "./lens.mjs";
 import { clearance, CLEAR, PULL } from "./hint.mjs";
 import { firstPress, tempo } from "./pace.mjs";
 import { teacher } from "./teacher.mjs";
-import { after as settle, TIDES, tideOf, careers, change, choices, closest, moment, open, witness } from "./career.mjs";
+import { after as settle, TIDES, tideOf, careers, change, choices, closest, lost, moment, open, witness } from "./career.mjs";
 import { button, feat, feats, gifts, next, season } from "./card.mjs";
 import { tally } from "./letters.mjs";
 import { closing } from "./closing.mjs";
@@ -55,7 +55,7 @@ let opening = true, taped = null;
 // What has been won between races. A set level is practice and keeps none.
 const kept = careers(fixed ? null : "secondsplash"), race = witness();
 const find = q => document.querySelector(q), home = find("#home"), coat = find("#coat");
-let career, coming = preset;
+let career, coming = preset, tide = 1;
 const close = closing(view, calm);
 let thumb = null; // Where the finger is on the glass.
 
@@ -66,7 +66,7 @@ function score(catches = []) {
     out.hidden = s.mode === "solo" || i >= s.players.length;
     if (out.hidden) return;
     if (i) out.style.color = colours[i];
-    // A catch from the pool of light counts twice. Its marks light one after the other.
+    // A catch on a throw of the own wave counts twice. Its marks light one after the other.
     const first = caught?.second ? Math.max(out.querySelectorAll(".full").length, s.score[i] - 2) : s.score[i] - 1;
     out.replaceChildren(...Array.from({ length: WIN }, (_, j) => {
       const fin = document.createElement("i");
@@ -117,7 +117,7 @@ function card() {
   find("#gift").textContent = tape ? "" : gifts(news.looks, now.look);
   close.begin(s, tape ? null : now.beaten + 1, !tape && news.looks.length > 0);
   if (tape) return;
-  if (!fixed && tideOf(now) > s.tide) view?.leave(tideOf(now));
+  if (!fixed && tideOf(now) > tide) view?.leave(tideOf(now));
   career = kept.save({ ...now, said: best.said, told: best.told, skills: [...now.skills, ...teach.skills] });
   if (news.looks.length) view?.wear(career.look, true);
   wardrobe(true);
@@ -154,10 +154,9 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   if (fresh) habit = undefined;
   // The career says which tide it is, and the tide belongs to the race and its recording.
   career = kept.load(saved || recording?.level || preset);
-  const tide = recording ? recording.tide ?? 1 : fixed ? clamp(parseInt(params.get("tide")) || 1, 1, TIDES.length) : tideOf(career);
-  s = start(seed, recording ? { league: 0, ...recording, tide } : { mode, level: saved || preset, habit, tide });
-  // The rules do not know the tide yet. A state is compared with its replay, so it must not show in it.
-  if (s.tide === undefined) Object.defineProperty(s, "tide", { value: tide });
+  tide = recording ? recording.tide ?? 1 : fixed ? clamp(parseInt(params.get("tide")) || 1, 1, TIDES.length) : tideOf(career);
+  // Who loses the same race again and again meets rivals that rest longer.
+  s = start(seed, recording ? { league: 0, ...recording, tide } : { mode, level: saved || preset, habit, tide, mercy: mercy(lost(career, saved || preset)) });
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = seen = 0;
   if (upcoming === seed) {
@@ -176,7 +175,7 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   // Each side of the switch has its own level, and so its own lesson.
   const named = recording ? recording.log === taped : opening;
   teach.reset(s, { fresh: recording ? 1 : fresh ? 2 : null, taught: !recording || named, skills: recording ? [] : career.skills });
-  view?.reset(s, recording || mode === "solo" ? null : upcoming, named);
+  view?.reset(s, recording || mode === "solo" ? null : upcoming, named, tide);
   score();
 }
 reset(Number(params.get("seed") ?? draw()) | 0);
@@ -387,7 +386,7 @@ if (!view) {
 
 // The page, the recorder and a local replay all use the same finger.
 globalThis.secondSplash = view && {
-  record: () => ({ seed: s.seed, mode: s.mode, level: s.level, tide: s.tide, league: s.league ?? 0, habit: s.habit, ticks: s.tick, log: log.slice() }),
+  record: () => ({ seed: s.seed, mode: s.mode, level: s.level, tide, mercy: s.mercy, league: s.league ?? 0, habit: s.habit, ticks: s.tick, log: log.slice() }),
   replay: recording => reset(recording.seed, { ...recording }),
   seek(ticks) {
     if (!tape || !Number.isInteger(ticks) || ticks < 0 || ticks > 120 * 1200) return;

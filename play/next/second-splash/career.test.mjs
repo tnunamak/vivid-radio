@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { both, after, choices, closest, FEATS, moment, moments, open, read, SEASON, TIDES, witness } from "./career.mjs";
-import { start, step } from "./rules.mjs";
+import { both, after, choices, closest, FEATS, lost, moment, moments, open, read, SEASON, TIDES, witness } from "./career.mjs";
+import { mercy, start, step } from "./rules.mjs";
 import { schools } from "./shoal.mjs";
 import { throws } from "./sight.mjs";
 
@@ -131,4 +131,25 @@ test("two pages of the game never take from each other what was won", () => {
   const a = read({ season: 1, beaten: 4, feats: ["row"], skills: ["own"], look: { coat: 2 } }), b = read({ season: 2, beaten: 1, feats: ["clear", "row"], skills: ["knock"] });
   for (const c of [both(a, b), both(b, a)]) { assert.deepEqual([c.season, c.beaten], [2, 1]); assert.deepEqual([...c.feats].sort(), ["clear", "row"]); assert.deepEqual([...c.skills].sort(), ["knock", "own"]); }
   assert.equal(both(a, b).look.coat, 2, "this page's coat is worn here");
+});
+
+test("losses of the same race add up over visits, a win ends them, and other races keep their own", () => {
+  const night = read({ season: 2, beaten: 0 }), defeat = { ...plain, won: false };
+  let c = night; const rests = [];
+  for (let i = 0; i < 7; i++) { c = read(JSON.parse(JSON.stringify(after(c, defeat).career))); rests.push(mercy(lost(c, 1))); }
+  assert.deepEqual(rests, [0, 1, 1, 2, 2, 3, 3]);
+  assert.equal(lost(c, 2), 0); assert.equal(lost(read({ ...c, season: 1 }), 1), 0);
+  assert.equal(lost(after(c, { ...defeat, level: 2 }).career, 1), 7);
+  const won = after(c, plain).career; assert.equal(lost(won, 1), 0);
+  assert.equal(lost(both(won, c), 1), 0, "the other page's older sum came back");
+  assert.equal(lost(read({ lost: { "1:1": -3, "1:2": "x" } }), 1), 0);
+});
+
+test("in the tide of the own wave only a throw that counts twice is a second splash", () => {
+  for (const [second, own] of [[true, 1], [undefined, 0]]) {
+    const w = witness(), s = { tide: 2, tick: 50, score: [0, 0], players: [{ x: 0, y: 0, second }, { x: 9, y: 9 }], level: 1 };
+    w.tick(s, [{ kind: "leap", who: 0, x: 0, y: 0, kick: 20, from: 0 }]); s.tick += 40;
+    w.tick(s, [{ kind: "scatter", who: 0, x: 30, y: 0 }]);
+    assert.equal(w.read.own, own); assert.equal(w.read.last, own ? 0 : null);
+  }
 });

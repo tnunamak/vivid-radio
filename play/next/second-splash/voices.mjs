@@ -151,6 +151,10 @@ export function strikes(s, pressed, play) {
       play("cup", .3, .58, pan);
       play("shell", .12, pitch(root - 5), pan, .012);
       play("swell", .13, 1.24, pan, .02);
+    } else if (e.kind === "lit") {
+      // The own wave has him: the two notes of the name, close together.
+      play("string", .2, pitch(root), pan);
+      play("shell", .19, pitch(root + 7), pan, .075);
     } else if (e.kind === "take" && !e.who) {
       // A bite on the wing. Save the chord until it counts.
       play("bead", .12, pitch(root + 10), pan);

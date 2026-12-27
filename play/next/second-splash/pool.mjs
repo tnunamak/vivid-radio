@@ -1,12 +1,13 @@
 import * as T from "/vendor/three-160.module.js";
 import { Math } from "../../kit/maths.mjs";
 import { clamp } from "../../kit/run.mjs";
-import { C, HALF, R, wrap } from "./water.mjs";
+import { ring } from "./ring.mjs";
+import { R, wrap } from "./water.mjs";
 
 // Where the ring of your own leap closes, the water keeps its light for a
-// while. Gold that is caught inside counts twice, so the light is the rule.
-// A faint light shows the place from the start: it lies straight opposite.
-const CLOSES = Math.round(HALF / C * 120), SWELL = 60, LASTS = 370, FAINT = .42;
+// while: who waits there is thrown much harder, and that throw counts twice.
+// A faint light shows the place from the leap on.
+const SWELL = 60, FAINT = .42, FLARE = .75;
 
 // How bright the pool is, from 0 to 1. It wells up while the last of the ring
 // comes in, is brightest as it closes, and sinks as long as the throw lasts.
@@ -16,18 +17,18 @@ export function shine({ from, to }, tick) {
 }
 
 // It never flashes and never jumps: it goes out in one place before it
-// comes in another. a: where it lies. k: its light.
+// comes in another. a: where it lies. k: its light. lit: how far it has
+// flared up, because a leap now would be the second splash.
 export function follow() {
-  let ring = null, a = null, k = FAINT;
-  return { get a() { return a ?? 0; }, get k() { return a === null ? 0 : k; },
-    reset(s) { ring = null; a = wrap(s.players[0].a + Math.PI); k = FAINT; },
+  let a = 0, k = 0, lit = 0;
+  return { get a() { return a; }, get k() { return k; }, get lit() { return lit; },
+    reset() { a = k = lit = 0; },
     tick(s) {
-      const f = s.players[0], w = s.waves.findLast(w => !w.who);
-      if (w && w.tick !== ring?.leap) ring = { leap: w.tick, a: wrap(w.a + Math.PI), from: w.tick + CLOSES, to: w.tick + CLOSES + LASTS };
-      const goal = ring && s.tick < ring.to ? { a: ring.a, k: shine(ring, s.tick) } : f.wet ? { a: wrap(f.a + Math.PI), k: FAINT } : null;
-      const here = goal && Math.abs(wrap(goal.a - a)) < .15;
-      if (here || goal && k <= 0) a = goal.a;
-      k = here ? k + clamp(goal.k - k, -1 / 60, 1 / 30) : Math.max(0, k - 1 / 60);
+      const own = ring(s);
+      if (own && k <= 0) a = own.a;
+      const here = own && Math.abs(wrap(own.a - a)) < .15;
+      k = here ? k + clamp(shine(own, s.tick) - k, -1 / 60, 1 / 30) : Math.max(0, k - 1 / 60);
+      lit = clamp(lit + (here && own.lit ? 1 / 9 : -1 / 24), 0, 1);
     },
   };
 }
@@ -35,10 +36,10 @@ export function follow() {
 export function pool() {
   // Towards the middle of the pool, its reach in metres, and its light.
   const at = new T.Vector4(), light = follow();
-  let on = false;
+  let reach = 0;
   return { uniforms: { lagoon: { value: at } },
-    reset(s) { on = s.tide > 1; light.reset(s); }, tick(s) { light.tick(s); },
-    draw() { at.set(Math.sin(light.a), -Math.cos(light.a), 11, on ? light.k : 0); },
+    reset() { light.reset(); }, tick(s) { light.tick(s); reach = ring(s)?.reach ?? reach; },
+    draw() { at.set(Math.sin(light.a), -Math.cos(light.a), reach, Math.max(light.k, light.lit * .8) * (1 + FLARE * light.lit)); },
   };
 }
 

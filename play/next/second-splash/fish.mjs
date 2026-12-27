@@ -276,7 +276,7 @@ export function flier(i) {
       bearing = heading(f); spread = .56; lean = tension = fold = calm = glance = 0;
       hit = null;
     },
-    tick(f, tick, players, rested = 0, gold = null) {
+    tick(f, tick, players, rested = 0, gold = null, folded = false) {
       if (!f) return;
       if (f.sweep?.tick === tick) hit = f.sweep;
       // Reef the fins before a close pass at the food. Two fish can
@@ -285,7 +285,8 @@ export function flier(i) {
       for (const other of players) {
         if (f !== other && (f.wet || other.wet)) gap = Math.min(gap, Math.hypot(f.x-other.x, f.y-other.y));
       }
-      const close = clamp((14-gap)/9, 0, 1);
+      // Who lies still for a while after a landing folds them as well.
+      const close = folded ? 1 : clamp((14-gap)/9, 0, 1);
       fold += (close - fold) * (close > fold ? .28 : .13);
       const waits = rested > 24;
       calm += (waits - calm) * (waits ? .04 : .3);
