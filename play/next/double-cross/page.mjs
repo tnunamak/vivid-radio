@@ -18,7 +18,7 @@ import { draw } from "./water.mjs";
 import { createScene, free } from "./scene.mjs";
 import { ended, finale } from "./last.mjs";
 import { NAME } from "./name.mjs";
-import { MADE, crossed } from "./notes.mjs";
+import { MADE, crossed, cut } from "./notes.mjs";
 import { STANDS, opening } from "./title.mjs";
 
 const RISES = [1, 3, 5, 6, 8, 10, 13]; // The rings of the last ending, each higher than the one before.
@@ -245,7 +245,7 @@ function tick(goes) {
     if (e.kind === "snap") { // The match stands still for a moment, with the body in the gap.
       const w = s.needles[e.by].wake, from = w.at(-1).d - 30, [a, b] = [e.dead.at(-2), e.dead.at(-1)], n = s.needles[e.by];
       Object.assign(effects.at(-1), { free: numbers(s).loyal ? [] : [...had].filter(([, side]) => side === e.side).map(([id]) => id), from, turn: Math.sign((b.x - a.x) * Math.sin(n.angle) - (b.y - a.y) * Math.cos(n.angle)) || 1 });
-      hold = HOLD; sound.play("pluck", -5, .3); sound.play("swish", .3);
+      hold = HOLD; sound.play(...cut(e.by)); sound.play("swish", .3);
       for (const id of effects.at(-1).free) look.whose.delete(id);
       if (!real && !kept && !s.events.some(q => q.kind === "prize")) { const spot = beside(e), colour = e.by ? fire : ice; if (!lesson.why(e.by ? "Red cut your line!" : "You cut Red's line!", spot, colour, { cause: "cut" + e.by })) lesson.why("Cut!", spot, colour); }
       if (!e.by && !kept) learnt();

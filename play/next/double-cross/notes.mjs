@@ -5,3 +5,5 @@ export const MADE = { material: "string", loud: 3 };
 // Somebody swam over the other's line, and it held. Over yours it is a string and lower: a second pluck in the moment
 // of your own turn would be left out.
 export const crossed = by => by ? ["string", 5, .1] : ["pluck", 12, .06];
+// A line is cut: two notes that rise when it was Red's, and the same two falling when it was yours.
+export const cut = by => ["chord", by ? [0, -5] : [-5, 0], .17, .09];

@@ -102,6 +102,7 @@
 {"at":"2026-12-27T23:10Z","game":"doublecross","end":"waiting","what":"Whoever wins sees the last ring close and its fish leap into the score, before the result comes. After a loss the result comes at once.","why":"The ring that decided the match was small and gone in half a second, and the result lay over it.","seal":"7ad9d9320292"},
 {"at":"2026-12-27T23:53Z","game":"doublecross","end":"waiting","what":"Its sounds are about as loud as those of the other games.","why":"A whole match was ten decibels too soft, and a song under it hid up to a third of its sounds.","seal":"025155bf50d9"},
 {"at":"2026-12-27T23:53Z","game":"doublecross","end":"waiting","what":"When Red swims over your line there is a sound.","why":"There was one only for you over Red's, so Red's cut came out of silence.","seal":"e8a0e6f461bb"},
-{"at":"2026-12-27T23:53Z","game":"hitch","end":"waiting","what":"The animal's voice is heard as soon as it calls.","why":"It swelled so slowly that some calls came up to 80 ms late.","seal":"95a9a006f95a"}
+{"at":"2026-12-27T23:53Z","game":"hitch","end":"waiting","what":"The animal's voice is heard as soon as it calls.","why":"It swelled so slowly that some calls came up to 80 ms late.","seal":"95a9a006f95a"},
+{"at":"2026-12-27T23:53Z","game":"doublecross","end":"waiting","what":"A cut rises when you made it, and falls when Red did.","why":"Both had the same sound.","seal":"fbf7418d0f09"}
 ]
 }

@@ -7,7 +7,7 @@ import { load } from "./games/index.mjs";
 import { BLOWS, COMMON, MATERIALS, OCTAVES, RATE, chamber, sung } from "./kit/bodies.mjs";
 import { createMatch } from "./kit/match.mjs";
 import { MOST, ceiling, createSound } from "./kit/sound.mjs";
-import { MADE, crossed } from "./next/double-cross/notes.mjs";
+import { MADE, crossed, cut } from "./next/double-cross/notes.mjs";
 
 // A context that makes no sound but remembers everything asked of it, with a clock the test moves.
 function stand() {
@@ -43,6 +43,10 @@ test("a game of light sounds may come out stronger, and the next game does not",
 test("Red over your line is heard at once, also while you turn, and lower than you over Red's", () => {
   const at = by => { const q = stand(); q.sound.from(MADE); q.sound.play("pluck", 8, .075); q.sound.play("swish", .22); const n = q.sources().length; q.sound.play(...crossed(by)); const [first] = q.sources().slice(n); assert.ok(!by || first?.from === q.context.currentTime, "not heard"); return crossed(by)[1]; };
   assert.ok(at(1) < at(0));
+});
+test("a cut rises when you made it and falls when Red did", () => {
+  const way = by => { const [name, notes] = cut(by); assert.equal(name, "chord"); return Math.sign(notes.at(-1) - notes[0]); };
+  assert.deepEqual([way(0), way(1)], [1, -1]);
 });
 test("twenty of anything in two seconds never pile up, and all of it is let go", () => {
   for (const [name, args] of Object.entries(FEED)) { const q = stand(); q.sound.play("tick"); q.pass(1); const still = q.all.length; let most = 0; for (let n = 0; n < 20; n++) { q.sound.play(name, ...args); most = Math.max(most, q.ringing()); q.pass(.1); } assert.ok(most <= MOST + 6, name + " " + most); q.pass(4); assert.equal(q.ringing(), 0, name); assert.equal(q.all.slice(still).filter(n => n.kind === "Gain" && !n.gone).length, 0, name + " leaves nodes behind"); }
