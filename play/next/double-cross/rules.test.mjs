@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { STEP, dist, tenth } from "../../kit/run.mjs";
+import { STEP, dist, random, tenth } from "../../kit/run.mjs";
 import { pack } from "../../kit/tape.mjs";
 import { LEVELS, N, SNAP, start, step, run, view } from "./rules.mjs";
 import { RED } from "./red.mjs";
@@ -273,6 +273,23 @@ test("what lies fresh behind a swimmer is measured at the moment of the crossing
     const s = start(1, { cpu: false, snap: true }); s.needles = [swum(me), swum(red)]; s.events = []; resolve(s, [1.4, 1.4], SNAP.length, SNAP);
     assert.equal(s.events.filter(e => e.kind === "snap").length, broke, "at " + t);
   }
+});
+test("every crossing of the other's line has an answer: it breaks, or it says that it held", () => {
+  for (const [at, breaks] of [[290, 1], [20 + SNAP.long - 5, 0], [380 - SNAP.fresh + 5, 0]]) { const { events } = through(at), seen = events.filter(e => e.kind === "snap" || e.kind === "hold"); assert.equal(seen.length, 1, "at " + at); const [e] = seen; assert.equal(e.kind, breaks ? "snap" : "hold"); assert.ok(e.by === 0 && e.side === 1 && Math.abs(e.x - at) < .01 && Math.abs(e.y - 400) < .01); }
+  assert.ok(!through(20 + SNAP.long - 5, false).events.some(e => e.kind === "hold"), "an earlier recording would replay otherwise");
+});
+test("a ring that closes tells of the piece before it, which goes as well", () => {
+  for (const snap of [true, false]) { const s = start(1, { cpu: false, snap }); s.needles = [swum([[100, 300], [200, 300], [260, 300], [260, 360], [200, 360], [200, 301]]), swum([[20, 700], [30, 700]])]; const events = []; for (let i = 1; i <= 12 && !events.length; i++) { step(s, [{ down: true, x: 200, y: 400 - i }, null]); events.push(...s.events.filter(e => e.kind === "loop")); }
+    assert.equal(events.length, 1); const [e] = events; if (!snap) { assert.ok(!("rest" in e)); continue; } assert.ok(Math.abs(e.rest[0].x - 100) < .01 && Math.abs(e.rest.at(-1).x - e.x) < .01); assert.ok(Math.abs(e.paths[0][0].x - e.x) < .01); }
+});
+test("ten seconds before the end one more school comes up, as far from the one as from the other", () => {
+  let far = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = start(seed, { snap: true, cpu: false }), r = random(seed); for (const n of s.needles) Object.assign(n, swum([[r.in(20, 380), r.in(110, 690)], [r.in(20, 380), r.in(110, 690)]])); s.tick = Math.round((SNAP.seconds - SNAP.late) / STEP) - 2; const was = s.fish.length;
+    step(s); assert.equal(s.fish.length, was); step(s); assert.equal(s.fish.length, was + SNAP.big); const e = s.events.find(e => e.kind === "rise"), [a, b] = s.needles.map(n => dist(n, e)); assert.ok(e && Math.min(a, b) > 90, "somebody is there already"); far = Math.max(far, Math.abs(a - b));
+    assert.equal(new Set(s.fish.map(f => f.id)).size, s.fish.length); for (const f of s.fish.slice(-SNAP.big)) assert.ok(dist(f, e) < 25 && f.x > 40 && f.x < 360 && f.y > SNAP.top && f.y < SNAP.bottom); step(s); assert.equal(s.fish.length, was + SNAP.big);
+  }
+  assert.ok(far < 45, "one had it " + far + " nearer"); const old = start(1, { cpu: false }); old.tick = 3598; const n = old.fish.length; step(old); step(old); step(old); assert.equal(old.fish.length, n);
 });
 test("whoever lost the line drifts for a moment and can then swim on", () => {
   const { s } = through(290), was = s.needles[1].x; for (let i = 1; i <= 20; i++) step(s, [null, { down: true, x: 200, y: 400 + i }]); assert.equal(s.needles[1].x, was);

@@ -23,6 +23,7 @@ const rungs = ladder("doublecross", { most: LEVELS, falls: true }), memory = sav
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let s, pointer, queue, log, started, effects, spines, tails, clock, owed, previous, lastTurn, hold = 0;
 let audible = true, bad = 0, kept = null, real = null; // The match that waits while the first one teaches.
+let lit = 0; // When the line that the first match gives to cut was laid. It catches fire before the eyes.
 let fresh = false; // Whoever has just learnt the move needs no hint in the picture, which looks as if the game played by itself.
 const none = [], names = namesOf("doublecross"), [ice, fire] = rolesOf("doublecross").who.map(it => it.colour);
 let calmly = steady(), watch = marks();
@@ -60,10 +61,11 @@ function another() {
   const whole = s.over; restart(); if (!whole || !s.shy) return false;
   lesson.meet(); learnt(); s.shy = false; return true;
 }
+const beside = e => ({ x: clamp(e.x, 110, W - 110), y: clamp(e.y - 56, N.top + 20, N.bottom - 40) }); // Where a word about it stands.
 function restart(wait = null, uses = 0) {
   if (s?.over && !real) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own, and so does the match that waits.
   const level = rungs.anew(); s = start(seed, { snap: true, level: fixed ?? level, shy: !fixed && !memory.load().cut }); real = null; fresh = false;
-  if (wait) { real = wait; s = first.practice(seed, {}, uses); } else lesson.hush();
+  if (wait) { real = wait; s = first.practice(seed, {}, uses); lit = performance.now(); } else lesson.hush();
   pointer = null; queue = []; log = []; started = false;
   effects = []; calmly = steady(); watch = marks(); look.marks = []; look.whose = calmly(claims(s), 0); clock = owed = lastTurn = 0;
   spines = s.needles.map(n => Array(7).fill(n.angle));
@@ -166,6 +168,7 @@ function tick(goes) {
   }
   look.marks = watch(s);
   for (const e of s.events) {
+    if (e.kind === "hold" && effects.some(old => old.kind === "hold" && old.by === e.by && clock - old.at < .45)) continue; // Who swims along a line crosses it all the time.
     sound.place(e.x / 200 - 1);
     if (e.catch?.length) effects = effects.filter(old => !old.catch || old.at === clock);
     const spot = e.catch?.length ? free(e, s.needles) : null;
@@ -175,9 +178,11 @@ function tick(goes) {
       Object.assign(effects.at(-1), { free: [...had].filter(([, side]) => side === e.side).map(([id]) => id), from, turn: Math.sign((b.x - a.x) * Math.sin(n.angle) - (b.y - a.y) * Math.cos(n.angle)) || 1 });
       hold = HOLD; sound.play("pluck", -5, .3); sound.play("swish", .3);
       for (const id of effects.at(-1).free) look.whose.delete(id);
-      if (!real && !kept) lesson.why(e.by ? "Red cut your line!" : "You cut Red's line!", { x: clamp(e.x, 110, W - 110), y: clamp(e.y - 56, N.top + 20, N.bottom - 40) }, e.by ? fire : ice, { cause: "cut" + e.by });
+      if (!real && !kept) { const spot = beside(e), colour = e.by ? fire : ice; if (!lesson.why(e.by ? "Red cut your line!" : "You cut Red's line!", spot, colour, { cause: "cut" + e.by })) lesson.why("Cut!", spot, colour); }
       if (!e.by && !kept) learnt();
     }
+    if (e.kind === "hold") { if (!e.by) sound.play("pluck", 12, .06); if (!e.by && !real && !kept) lesson.why("No fire, no cut!", beside(e), ice, { cause: "holds", times: 2 }); }
+    if (e.kind === "rise") { sound.play("chord", [8, 10, 12], .1, .09); if (!real && !kept) lesson.why("Big school!", beside(e)); }
     if (e.kind === "loop") {
       const note = e.side ? 1 : 6;
       if (!e.catch.length) sound.play("pluck", -3, .12);
@@ -212,7 +217,8 @@ function frame(now) {
     sound.play("drop", (e.side ? 2 : 7) + e.sounded++, .15);
   }
   look.clock = clock; look.spines = spines; look.tails = tails;
-  look.effects = effects; look.started = started || !!real; look.taught = !!real || fresh; look.practice = !!real; look.quiet = !!real || !!kept; // A score that falls back to nothing would look lost, and what the hand catches in its copy is nobody's.
+  look.effects = effects; look.started = started || !!real; look.burns = s.cut ? clamp((performance.now() - lit - 450) / 700, 0, 1) : +!real; // Nothing burns before that is taught.
+  look.taught = !!real || fresh; look.practice = !!real; look.quiet = !!real || !!kept; // A score that falls back to nothing would look lost, and what the hand catches in its copy is nobody's.
   if (scene) {
     scene.pace(gap);
     try { scene.draw(s, look, dt); bad = 0; }

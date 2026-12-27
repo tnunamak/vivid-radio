@@ -58,7 +58,7 @@ export function follow(s, rows) {
 const AHEAD = 17, NEAR = 5;
 export const you = s => s.needles[0], rival = s => s.needles[1];
 
-export const say = s => s.cut ? "Cut it!" : ready(s) ? "Cross your trail!" : "Loop the fish!";
+export const say = s => s.cut ? "It burns! Cut it!" : ready(s) ? "Cross your trail!" : "Loop the fish!";
 // The loop that the match opens with, three quarters round its fish, and nobody has swum yet.
 const ready = s => !s.score[0] && s.needles[0].wake.at(-1).d < 420;
 
@@ -90,7 +90,7 @@ function through(s) {
 export function judge(s, how) {
   if (s.cut) {
     const e = s.events.find(e => e.kind === "snap" && !e.by), n = s.needles[0]; if (e) return { yes: "Cut! Fish are free!", x: e.x, y: e.y, shape: e.dead };
-    return how.up >= 75 && how.far > 30 && !s.line?.way.length ? { no: "Cross the thick line!", x: n.x, y: n.y } : null;
+    return how.up >= 75 && how.far > 30 && !s.line?.way.length ? { no: "Cut where it burns!", x: n.x, y: n.y } : null;
   }
   const e = s.events.find(e => e.kind === "loop" && !e.side), n = s.needles[0];
   if (e?.catch.length) return { yes: "Looped " + e.catch.length + "! +" + e.catch.length, x: e.x, y: e.y, shape: e.polygon.concat(e.polygon[0]), next: true, again: 1500 };
@@ -123,8 +123,13 @@ function chance(s) {
   if (s.over || s.tick % 12 || !s.needles) return false; const it = ring(s, 1, .34), n = s.needles[0], w = s.needles[1].wake;
   return !!it && w.some((p, j) => j > it.j && breaks(w, p.d, N) && Math.hypot(p.x - n.x, p.y - n.y) < 150);
 }
+// Red looks at the player's own ring, or is on its way to cut it, and that is nearly closed.
+function hunted(s) {
+  const eye = !s.over && cuts(s) && s.cpu.eye, it = eye && ring(s, 0, .34);
+  return !!it && it.polygon.some(p => Math.hypot(p.x - eye.x, p.y - eye.y) < 20);
+}
 export const ideas = [
-  { id: "cut", text: "Cut it!", when: chance, did: s => s.events.some(e => e.kind === "snap" && !e.by) },
-  { id: "close", text: "Close it fast!", when: s => !s.over && s.cpu?.plan === "look" && !!ring(s, 0, .34), did: s => cuts(s) && mine(s)?.catch.length > 0 },
+  { id: "cut", text: "It burns! Cut it!", when: chance, did: s => s.events.some(e => e.kind === "snap" && !e.by) },
+  { id: "close", text: "Close it fast!", when: s => s.cpu?.plan === "look" && hunted(s), holds: hunted, did: s => cuts(s) && mine(s)?.catch.length > 0 },
   { id: "more", text: "Loop two schools!", when: s => !s.over && s.score[0] >= 6 && mine(s)?.catch.length > 0 && mine(s).catch.length < 6, did: s => mine(s)?.catch.length > 6 },
 ];

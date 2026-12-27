@@ -2,8 +2,8 @@
 // looks at the match. What it remembers for itself (which way a little
 // fish faces, its colour) never goes back into the rules.
 import { W, H, TAU, clamp, mix } from "../../kit/run.mjs";
-import { SNAP as N } from "./rules.mjs";
-import { arrived, freed, thick } from "./sight.mjs";
+import { LAST, SNAP as N } from "./rules.mjs";
+import { arrived, freed, ripe } from "./sight.mjs";
 import { programs, rows } from "./gl.mjs";
 import { createPace } from "./pace.mjs";
 import { strand, trace, MOST } from "./ribbon.mjs";
@@ -15,13 +15,14 @@ import { ARROW, BAR, CUT, RING, SPARK, TOUCH, letter, mark, sheet } from "./mark
 const MAP = [200, 380], LAND = [800, 1520], WAVES = 256;
 const EDGE = 12, STRANDS = 10, FANS = 6000, FISH = 96, MARKS = 256, LETTERS = 40;
 const FINEST = [2, 1.5, 1];
+const EMPTY = 130; // How long an empty ring must be to be told from a turn on the spot.
 const SHUT = .5, HOME = .5, LAND_ = j => SHUT + .022 * j + HOME; // Seconds: the ring closes, the catch swims to its bar.
 const square = new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]);
 const soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const spin = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // The two bars of the score. Both grow from the outside to the 21 between them.
-export const BARS = { y: 59, from: 17, half: 78 };
+export const BARS = { y: 59, from: 17, half: 83 };
 export const barX = (side, part) => { const x = BARS.from + 2 * BARS.half * part; return side ? W - x : x; };
 export const WAY = 92; // How long the finger's hint is.
 // Where the water beside a catch is free for its number and a word under it: nobody swims there, and nobody was caught there.
@@ -108,7 +109,7 @@ export function createScene(canvas, paper) {
       for (let i = 0; i < e.catch.length; i++) { midX += e.catch[i].x; midY += e.catch[i].y; }
       midX /= e.catch.length; midY /= e.catch.length;
     }
-    pull = e.catch.length ? clamp((age - .1) / (SHUT - .1), 0, 1) ** 2 * .97 : 0;
+    pull = clamp((age - .1) / (SHUT - .1), 0, 1) ** 2 * .97; // An empty one is reeled in to the place of the crossing.
     const a = calm ? 0 : pull * pull * 1.5 * (e.side ? -1 : 1);
     turnC = Math.cos(a); turnS = Math.sin(a);
   }
@@ -128,13 +129,14 @@ export function createScene(canvas, paper) {
     edge[at + 7] = d;
     edge[at + 8] = side; edge[at + 9] = solid; edge[at + 10] = lit; edge[at + 11] = wide;
   }
-  // whole: a closed ring or a dead piece, which no longer ends in a tail. Only a line in play has a thick part.
+  // whole: a closed ring or a dead piece, which no longer ends in a tail. Only a line in play burns, and lit() says how much of that is seen.
+  let burns = 1;
   function ribbon(points, side, solid, from, whole, stay = 0, wide = 0) {
     trace(points, line);
     if (line.n < 2 || edges + line.n * 2 + 2 > edge.length / EDGE) return;
     const low = Math.min(line.first, line.last), high = Math.max(line.first, line.last);
     for (let i = 0; i < line.n; i++) {
-      const lit = line.d[i] >= from ? 1 : 0, w = whole ? wide : thick(low, high, line.d[i]);
+      const lit = line.d[i] >= from ? 1 : 0, w = whole ? wide : burns * ripe(low, high, line.d[i]);
       if (!i) corner(i, -1, side, solid, lit, whole, stay, w);
       corner(i, -1, side, solid, lit, whole, stay, w);
       corner(i, 1, side, solid, lit, whole, stay, w);
@@ -179,10 +181,10 @@ export function createScene(canvas, paper) {
     const at = letters++ * 12;
     word[at] = x; word[at + 1] = y; word[at + 2] = w; word[at + 3] = h;
     word[at + 4] = c.x; word[at + 5] = c.y; word[at + 6] = c.w; word[at + 7] = c.h;
-    const warm = side === 1, plain = side === 2, dark = side === 3;
-    word[at + 8] = dark ? .045 : warm ? 1 : plain ? .90 : .74;
-    word[at + 9] = dark ? .04 : warm ? .62 : plain ? .86 : .98;
-    word[at + 10] = dark ? .11 : warm ? .47 : plain ? .90 : 1;
+    const warm = side === 1, plain = side === 2, dark = side === 3, gold = side === 4;
+    word[at + 8] = dark ? .045 : warm || gold ? 1 : plain ? .90 : .74;
+    word[at + 9] = dark ? .04 : warm ? .62 : gold ? .91 : plain ? .86 : .98;
+    word[at + 10] = dark ? .11 : warm ? .47 : gold ? .54 : plain ? .90 : 1;
     word[at + 11] = solid;
   }
   // Size is the height of a capital M box. Returns the next place to write.
@@ -224,17 +226,17 @@ export function createScene(canvas, paper) {
       const side = look.whose?.get(f.id), goal = side === undefined ? 0 : side ? 1 : -1;
       hue[id] += (goal - hue[id]) * (1 - Math.exp(-dt * 14));
       // When a line has been cut its fish leap up, gold again, each out of a ring of its own.
-      const free_ = loose_.get(f.id), up = free_ === undefined ? 0 : Math.sin(free_ * Math.PI);
+      const free_ = loose_.get(f.id), up = free_ === undefined ? 0 : Math.sin(free_ * Math.PI), late = f.id >= LAST;
       if (up) put(RING, f.x, f.y, 7 + 13 * free_, 0, 2, (1 - free_) * 1.0, 1.8);
-      little(f.x + Math.cos(a) * dart, f.y + Math.sin(a) * dart - (look.calm ? 0 : 9 * up), face[id], 1 + .7 * up, f.id * 1.7 + t * (9 + scare * 16 + 20 * up), hue[id], 1);
+      little(f.x + Math.cos(a) * dart, f.y + Math.sin(a) * dart - (look.calm ? 0 : 9 * up), face[id], (late ? 1.4 * soft(0, .5, s.t - (N.seconds - N.late)) : 1) + .7 * up, f.id * 1.7 + t * (9 + scare * 16 + 20 * up), hue[id], 1);
     }
   }
 
-  // Somebody is about to cut a line: a stroke through it at the place. Red also shows its way there.
+  // Red is about to cut a line: a blade across it at the place, and arrows on Red's way there.
   function warning(s, m, t) {
-    const n = s.needles[m.side], dx = m.x - n.x, dy = m.y - n.y, far = Math.hypot(dx, dy), a = Math.atan2(dy, dx), beat = m.side ? 2.5 * Math.sin(t * (6 + 8 * m.sure)) : 0;
-    if (m.side) for (let d = 24 + t * 40 % 15; d < far - 22; d += 15) put(ARROW, n.x + dx * d / far, n.y + dy * d / far, 6.5, a, 1, m.show * soft(20, 34, d) * soft(far - 20, far - 32, d), 0);
-    put(CUT, m.x, m.y, (m.side ? 23 : 18) + beat, m.along, m.side, m.show, m.sure);
+    const n = s.needles[m.side], dx = m.x - n.x, dy = m.y - n.y, far = Math.hypot(dx, dy), a = Math.atan2(dy, dx), beat = 2.5 * Math.sin(t * (6 + 8 * m.sure));
+    for (let d = 24 + t * 40 % 15; d < far - 22; d += 15) put(ARROW, n.x + dx * d / far, n.y + dy * d / far, 6.5, a, 1, m.show * soft(20, 34, d) * soft(far - 20, far - 32, d), 0);
+    put(CUT, m.x, m.y, 30 + beat, m.along, m.side, m.show, m.sure);
   }
 
   // A broken line. The rules drop the old piece at once. In the picture both loose ends spring apart and curl up,
@@ -270,17 +272,35 @@ export function createScene(canvas, paper) {
     if (age < .9) { const p = age / .9; put(SPARK, won.x - 14 * Math.cos(won.angle), won.y - 14 * Math.sin(won.angle), 54 * (1 - p * .5), 0, e.by, .8 * (1 - p), 0); }
   }
 
-  function moment(e, age, calm) {
+  // A crossing where the line holds: it rings, and light runs out from there.
+  function held(e, age) {
+    if (age > .5) return; const p = age / .5, a = 1 - p;
+    put(SPARK, e.x, e.y, 13 + 12 * p, 0, e.by, a, 0); put(RING, e.x, e.y, 5 + 20 * soft(0, 1, p * 1.2), 0, e.by, a * .95, 2.2 * a + .5); put(RING, e.x, e.y, 3 + 9 * p, 0, 2, a * .7, 1.2);
+  }
+  // The last school comes up out of a wide ring of light.
+  function risen(e, age) {
+    if (age > 1.4) return; for (let i = 0; i < 3; i++) { const p = clamp((age - .22 * i) / .9, 0, 1); if (p > 0) put(RING, e.x, e.y, 14 + 62 * p, 0, 2, 1 - p, 3 * (1 - p) + .6); }
+    put(SPARK, e.x, e.y, 80 * soft(0, .3, age), 0, 2, .8 * (1 - soft(.3, 1.4, age)), 0);
+  }
+
+  function moment(e, age, calm, quiet) {
     const caught = e.catch.length;
     gather(e, age, calm);
-    const fade = caught ? 1 - soft(SHUT - .06, SHUT + .03, age) : 1 - soft(.05, .3, age);
+    const fade = (caught ? 1 : .8) * (1 - soft(SHUT - .06, SHUT + .03, age));
+    // What lay before the ring goes too: it runs into the ring from its old end.
+    if (e.rest?.length > 2 && age < .5) { const from = e.rest[0].d, gone = from + soft(0, .5, age) * (e.rest.at(-1).d - from), left = e.rest.filter(p => p.d >= gone); loose(); if (left.length > 1) { ribbon(left, e.side, .9, Infinity, true); put(SPARK, left[0].x, left[0].y, 15, 0, e.side, .9, 0); } gather(e, age, calm); }
     if (fade > 0) {
       if (caught) area(e.polygon, 0, e.side, (.62 + .3 * soft(.1, SHUT, age)) * fade);
       for (const path of e.paths) if (path.length > 1) ribbon(path, e.side, fade, caught ? -1 : Infinity, true, 0, caught ? .7 : 0);
     }
     loose();
     if (age < .3) put(RING, e.x, e.y, 8 + 100 * age, 0, e.side, (1 - age / .3) * (caught ? 1 : .5), 2.6);
-    if (!caught) return;
+    if (!caught) { // Nothing was in it: bubbles, and a nought.
+      if (e.paths[0].at(-1).d - e.paths[0][0].d < EMPTY) return;
+      for (let i = 0; i < 6; i++) { const p = clamp((age - SHUT + .12 - .03 * i) / .55, 0, 1); if (p > 0) put(RING, e.x + 15 * Math.sin(i * 2.4), e.y + 9 * Math.cos(i * 1.9) - 26 * p, 3 + i % 3 * 1.6, 0, e.side, .8 * Math.sin(p * Math.PI), 1.2); }
+      if (!quiet) { const show = soft(.1, .22, age) * (1 - soft(.8, 1.05, age)), y = Math.max(N.top + 14, e.y - 30 - 12 * age); number(0, e.x + 1, y + 2, 27, 3, show * .7, true); number(0, e.x, y, 27, 2, show * .8, true); }
+      return;
+    }
     if (age > SHUT - .08 && age < SHUT + .35) {
       const p = (age - SHUT + .08) / .43;
       put(SPARK, midX, midY, 26 + 26 * p, 0, e.side, 1 - p, 0);
@@ -317,8 +337,11 @@ export function createScene(canvas, paper) {
     number(caught, x, y, 36, e.side, show, true);
   }
 
-  function shore(s, effects, clock, waits) {
-    number(N.goal, W / 2, BARS.y + 1, 19, 2, .95, false); // What both bars run to.
+  function shore(s, effects, clock, waits, quiet) {
+    // What both bars run to: a gold ring that they reach. It beats when somebody is near, and says at the start what it is.
+    const near = Math.max(...s.score) >= N.goal - 6 && !s.over, begins = s.t < 2.4, throb = near || begins ? .5 + .5 * Math.sin(clock * 9) : 0;
+    put(RING, W / 2, BARS.y + 1, 16 + 2 * throb, 0, 2, 1, 2 + throb); glyph(cuts.get("veil"), W / 2, BARS.y + 1, 17, 17, 3, 1); number(N.goal, W / 2, BARS.y + 2, 19, 4, 1, false);
+    if (s.t && !quiet && !s.over) { const show = 1 - soft(1.9, 2.4, s.t); glyph(cuts.get("veil"), W / 2, 97, 130, 27, 3, show * .8); say("First to 21!", W / 2, 97, 27, 4, show); }
     const time = Math.max(0, Math.ceil(N.seconds - s.t)), last = time <= 5 && !s.over, bright = waits ? .55 + .35 * Math.cos(clock * 4) : .9; // A clock that waits for the finger breathes.
     let x = 200 - (digit[0].wide + cuts.get(":").wide + digit[Math.floor(time / 10)].wide + digit[time % 10].wide) * 10;
     x = type(digit[0], x, 34, 20, last ? 1 : 2, bright);
@@ -361,7 +384,7 @@ export function createScene(canvas, paper) {
 
   function gatherAll(s, look, dt) {
     const { clock, calm, effects } = look, t = calm ? 0 : clock;
-    edges = corners = fishes = signs_ = letters = swimmers = areas = 0;
+    edges = corners = fishes = signs_ = letters = swimmers = areas = 0; burns = look.burns ?? 1;
     loose();
     if (match !== s) { match = s; known.fill(0); clearing(s); }
     let bright = [Infinity, Infinity]; broken.fill(null); tumbling.fill(0);
@@ -377,15 +400,17 @@ export function createScene(canvas, paper) {
     shoaling(s, look, dt, t);
     for (let i = 0; i < effects.length; i++) {
       const e = effects[i], age = clock - e.at;
-      if (e.kind === "loop") { moment(e, age, calm); haul(e, age, s, calm, look.quiet); }
+      if (e.kind === "loop") { moment(e, age, calm, look.quiet); haul(e, age, s, calm, look.quiet); }
       if (e.kind === "snap") broke(e, age, s, t, calm);
+      if (e.kind === "hold") held(e, age);
+      if (e.kind === "rise") risen(e, age);
     }
     for (const m of look.marks) warning(s, m, t);
     const n = s.needles[0];
     if (!look.taught && (!look.started || !s.score[0] && s.t < 3 && Math.hypot(n.x - 166, n.y - 456) < 34)) opening(s, calm ? .9 : t);
     put(SPARK, 211, 82, 15 + 1.2 * Math.sin(t * 5.1) + .8 * Math.sin(t * 8.3), 0, 2, .85, 0); // The lantern of the boat.
     if (!look.practice) {
-      shore(s, effects, clock, !look.started && !calm);
+      shore(s, effects, clock, !look.started && !calm, look.quiet);
       if (!look.started && !look.quiet && !look.taught) level("Level", s.level, 126, 19);
     }
     if (s.over) for (let i = 0; i < effects.length; i++) if (effects[i].kind === "end") {

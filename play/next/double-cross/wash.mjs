@@ -14,33 +14,37 @@ void main() {
   gl_Position = onto(place.xy+place.zw*v);
 }`;
 
-export const wake = [strip("9."), pool + `
+export const wake = [strip("12."), pool + `
 uniform float px, t;
 in vec4 way, dye; in float v; out vec4 color;
 void main() {
   float a = abs(v), old = 1.-smoothstep(0., 150., way.z), tip = smoothstep(0., 34., way.y);
-  // Thick where it can be cut, thin where it can't. Red's is the wider one and lies below, so where the two run
-  // on top of each other both can be seen.
-  float half_ = mix(mix(1.15, 1.9, dye.x), mix(3., 5.5, dye.x), dye.w)*mix(.6, 1., tip)*(1.-.4*old)*(1.+.15*dye.z);
+  // It burns where it can be cut. Where it holds it is a thin pale thread. Red's fire is the wider one and lies
+  // below, so where the two run on top of each other both can be seen.
+  float half_ = mix(mix(.95, 1.35, dye.x), mix(2.7, 4.2, dye.x), dye.w)*mix(.6, 1., tip)*(1.-.4*old*(1.-dye.w))*(1.+.25*dye.z);
   // One line and nothing beside it, or it would look like several.
   float core = smoothstep(px*.6, -px*.6, a-half_);
   float edge = smoothstep(half_+1.7, half_+.1, a);
-  float halo = exp(-a*a*.055)*(.20+.26*dye.w+.3*dye.z);
+  float halo = exp(-a*a*.05)*(.10+.5*dye.w+.3*dye.z);
   vec3 light = mix(vec3(.90, 1., 1.), vec3(1., .66, .42), dye.x), glow = mix(ICE, vec3(1., .30, .14), dye.x);
   light = mix(light, glow, smoothstep(.35, 1., a/half_)*.75);
-  // Coral light has scales, so that nobody needs to tell colours apart.
-  float scale = smoothstep(.62, .74, fract((way.w+a*1.5)/12.))*dye.x*step(.5, dye.x);
-  light = mix(light, vec3(.42, .07, .08), scale*.55);
-  // The pale one is twisted like a rope there.
-  light = mix(light, vec3(.16, .50, .64), smoothstep(.60, .78, fract((way.w+v*1.8)/9.))*(1.-dye.x)*dye.w*.6);
+  light = mix(light, vec3(.66, .72, .80), .34*(1.-dye.w)*(1.-dye.z));
+  vec3 hot = mix(mix(vec3(1.), vec3(.40, .88, 1.), smoothstep(.25, .95, a/half_)), mix(vec3(1., .95, .66), vec3(1., .50, .14), smoothstep(.25, .95, a/half_)), dye.x);
+  light = mix(light, hot, dye.w);
+  // Red's is made of short pieces, so that nobody needs to tell colours apart. They point nowhere.
+  light = mix(light, vec3(.62, .13, .07), smoothstep(.66, .78, fract(way.w/12.))*step(.5, dye.x)*.6);
   // After a cut, light runs along the line of whoever made it.
   float run = pow(.5+.5*cos((way.w-t*85.)*.105), 10.)*dye.z;
   light += vec3(.35, .32, .22)*run;
-  float solid = core*(1.-.35*old), under = edge*(.62-.35*old);
+  float solid = core*mix(.80, 1., max(dye.w, dye.z))*(1.-.35*old*(1.-dye.w)), under = edge*(.62-.35*old);
   vec3 c = light*solid;
   c += glow*halo*(1.-solid)*(1.-.75*old)*.5;
-  float alpha = max(solid, under);
-  float end = smoothstep(9., 7., a)*dye.y;
+  // Tongues of fire on both sides, each with its own time.
+  float s = way.w*.36+sign(v)*1.9, lick = .5+.5*sin(s-t*7.+1.5*sin(s*.43+t*4.3)), tall = 1.6+5.2*lick*(.55+.45*sin(s*2.3+t*11.));
+  float fire = (1.-smoothstep(half_*.7, half_+tall, a))*dye.w*(1.-solid);
+  c += mix(vec3(.10, .45, 1.), vec3(1., .26, .05), dye.x)*fire*.95+hot*fire*fire*.45;
+  float alpha = max(max(solid, under), fire*.8);
+  float end = smoothstep(12., 9.5, a)*dye.y;
   color = vec4(c, alpha)*end;
 }`];
 

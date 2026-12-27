@@ -104,7 +104,8 @@ export const breaks = (wake, d, { long, fresh }, head = wake.at(-1).d) => d - wa
 function snap(s, wakes, group, k, heads) {
   for (const h of group) {
     const side = 1 - h.side, w = wakes[side], d = h.marks[side];
-    if (h.own || h.together || !breaks(w, d, k, heads[side])) continue;
+    if (h.own) continue;
+    if (h.together || !breaks(w, d, k, heads[side])) { s.events.push({ kind: "hold", side, by: h.side, x: h.x, y: h.y }); continue; } // It held, and that is seen, too.
     const dead = between(w, w[0].d, d);
     trim(w, d);
     s.needles[side].still = Math.round(k.still / STEP);
@@ -138,7 +139,7 @@ export function resolve(s, moves, length, k = null) {
     for (const h of group) {
       if (!h.own || loops.some(l => l.side === h.side)) continue;
       const w = wakes[h.side], end = h.marks[h.side];
-      loops.push({ side: h.side, paths: [between(w, h.along, end)], x: h.x, y: h.y });
+      loops.push({ side: h.side, paths: [between(w, h.along, end)], x: h.x, y: h.y, ...(k && { rest: between(w, w[0].d, h.along) }) }); // rest: what lay before the ring goes with it.
       trim(w, end);
     }
     if (loops.length) drop(s);

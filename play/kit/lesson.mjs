@@ -112,6 +112,7 @@ const draw = (tag, facts) => { const it = document.createElementNS(SVG, tag); se
 const set = (it, facts) => { for (const [k, v] of Object.entries(facts)) it.setAttribute(k, v); };
 const show = (it, on) => { it.style.display = on ? "" : "none"; };
 const joined = points => points.map(([x, y]) => x.toFixed(1) + "," + y.toFixed(1)).join(" ");
+const YOURS = 1400; // Whoever touches while the hand's own try is still seen to work is told that this one is theirs.
 const ROUND = Array.from({ length: 48 }, (_, i) => [40 * Math.cos(i * Math.PI / 24), 40 * Math.sin(i * Math.PI / 24)]);
 // Every phone has its own letters. Words that are too wide for the glass get smaller.
 const fit = (it, within = innerWidth - 12) => Math.min(1, within / (it.offsetWidth || 1));
@@ -153,7 +154,7 @@ export const halfway = how => ({ ...press(how.x, how.y), up: how.up, half: true 
 export function createLesson({ name, canvas, wake, say, path, judge, you, named = true, lit, demo, place, goes = you, goal, threat, clear, gate, night = false, steady = false, rival, onward, glass = place, match = () => null, begin, done, renew = () => {}, rests: slow = () => false, chime = () => {}, calm = false, ideas = [], needs = 2, clock = () => performance.now() }) {
   let around; try { around = parent !== self && parent.shelf; } catch { /* Somebody else's page. */ }
   const shelf = around || shelfOf(keep), key = "learnt:" + name, rows = [], button = document.querySelector("#how"), notes = [];
-  let on = false, uses = 0, began = 0, told = 0, acted = 0, how = null, fresh = true, hand = null, words = null, answer = null, leaving = 0, later = 0, asked = false, helped = false, ui = null, seen = null, gone = null, open = null, run = null, shown = null, waits = false, pressed = false, trail = [], next = null, dream = null, idle = 0, counts = 0, seer = null, woke = -Infinity, bare = 0;
+  let on = false, uses = 0, began = 0, told = 0, acted = 0, how = null, fresh = true, hand = null, words = null, answer = null, leaving = 0, later = 0, asked = false, helped = false, ui = null, seen = null, gone = null, open = null, run = null, shown = null, waits = false, pressed = false, trail = [], next = null, dream = null, idle = 0, counts = 0, seer = null, woke = -Infinity, bare = 0, yours = 0;
   const roles = PLAYED.includes(name) ? rolesOf(name) : { who: [] };
   // What this match teaches is kept, and told, as what it was when the match began: in private or not.
   let stamp = shelf.stamp(), untouched = true, wait = null;
@@ -177,7 +178,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
   // The copy goes, and the match itself is back.
   function stop() { const had = run, dreamt = dream; run = dream = seer = null; trail = []; if (had?.demo) demo.end(); if (answer?.copy) answer = null; if (dreamt?.on) dreamt.it.end(); }
   function drop() { hand = null; stop(); }
-  function first() { drop(); stamp = shelf.stamp(); pressed = helped = false; if (!on) wait = match(); on = waits = true; uses = counts = 0; next = null; how = answer = words = null; leaving = later = 0; asked = false; began = acted = told = clock(); fresh = true; begin(wait); row("begin"); help(began); dream = goal ? { it: goal, is: "The goal", say: () => goal.say, goes: s => goes?.(s), ms: 0, ticks: 0, long: goal.ms } : null; name_it(); }
+  function first() { drop(); stamp = shelf.stamp(); pressed = helped = false; if (!on) wait = match(); on = waits = true; uses = counts = 0; next = null; how = answer = words = null; leaving = later = 0; asked = false; began = acted = told = clock(); yours = 0; fresh = true; begin(wait); row("begin"); help(began); dream = goal ? { it: goal, is: "The goal", say: () => goal.say, goes: s => goes?.(s), ms: 0, ticks: 0, long: goal.ms } : null; name_it(); }
   // The last picture lies over the first one of what comes next, and fades.
   function melt() {
     try { const from = canvas(), box = from.getBoundingClientRect(), copy = make("canvas"); copy.width = from.width; copy.height = from.height; copy.getContext("2d").drawImage(from, 0, 0); copy.className = "melting"; Object.assign(copy.style, { left: box.left + "px", top: box.top + "px", width: box.width + "px", height: box.height + "px" }); document.body.append(copy); requestAnimationFrame(() => requestAnimationFrame(() => { copy.style.opacity = 0; const fade = copy.getAnimations?.()[0]?.finished, gone = () => copy.remove(); if (fade) fade.then(gone, gone); else gone(); })); } catch { /* Then it is a cut. */ }
@@ -217,10 +218,11 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
   // A step of a real match.
   function watches(s) {
     if (next && onward.did(s)) { next.left--; idle = clock(); if (next.left <= 0 && !onward.stuck && !onward.ever) next = null; }
+    if (words?.holds && !words.holds(s)) words = null; // What it was about is over.
     const mine = shelf(stamp), at = idea => "idea:" + name + ":" + idea.id; open ??= ideas.filter(idea => !mine.get(at(idea), 0));
     const did = open.filter(idea => idea.did?.(s)); for (const idea of did) { mine.set(at(idea), 1); open.splice(open.indexOf(idea), 1); }
     const now = open.said ? null : open.find(idea => idea.when(s)); if (!now) return;
-    mine.set(at(now), 1); open.splice(open.indexOf(now), 1); open.said = true; words = { text: now.text, until: clock() + 2600 }; row("idea", now.text);
+    mine.set(at(now), 1); open.splice(open.indexOf(now), 1); open.said = true; words = { text: now.text, until: clock() + 2600, holds: now.holds }; row("idea", now.text);
   }
 
   return {
@@ -234,7 +236,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
     // The same with the sight of the rival, for somebody who had no first match and has not met that yet. The page calls it before a match.
     meet,
     // Before the page takes a new finger, for the copy must not get it. No: there is no picture yet, so take none.
-    hold() { if (on && waits) return false; leaves(); stop(); return true; },
+    hold() { if (on && waits) return false; if (on && (run?.tried || hand?.copy && hand.turns)) yours = clock() + YOURS; leaves(); stop(); return true; },
     // Once in every picture, before the page steps its match. Yes: the hand is showing the move in a copy, so
     // let the match itself wait.
     shows(s) {
@@ -276,11 +278,11 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
     // for both: Unfell once forgot the one for the real match, and said its hint all match long.
     saw(s) { if (on) learns(s); else watches(s); },
     // Why somebody scored or lost, at the place where it happened: { x, y, z }, or a thing that has them. A cause is said only the first
-    // times that this phone sees it, for afterwards the picture says it. While stays() is true it does not fade. One word stands on the glass at a time: the last one, and no hint beside it.
+    // times that this phone sees it, for afterwards the picture says it. No: it was not said. While stays() is true it does not fade. One word stands on the glass at a time: the last one, and no hint beside it.
     why(text, spot, colour = "#fff", { cause, times = 3, last = false, stays } = {}) {
       if (last) quiet(() => true); // What decides the race has the glass to itself, said or not.
-      if (cause) { const mine = shelf(stamp), at = "why:" + name + ":" + cause, said = mine.get(at, 0); if (said >= times) return; mine.set(at, said + 1); }
-      for (let i = notes.length - 1; i >= 0; i--) if (!notes[i].mark) notes.splice(i, 1)[0].el?.remove(); notes.push({ text, spot, colour, stays, at: clock() });
+      if (cause) { const mine = shelf(stamp), at = "why:" + name + ":" + cause, said = mine.get(at, 0); if (said >= times) return false; mine.set(at, said + 1); }
+      for (let i = notes.length - 1; i >= 0; i--) if (!notes[i].mark) notes.splice(i, 1)[0].el?.remove(); notes.push({ text, spot, colour, stays, at: clock() }); return true;
     },
     // What it was worth, at a place that the game keeps free, and every time: a number is no word. The next one takes its place, and words down there cover it. pale: it was not the player's own doing.
     worth(text, spot, colour = "#fff", { pale = false, to } = {}) { quiet(n => n.pale === pale); notes.push({ text, spot, colour, pale, to, mark: true, at: clock() }); },
@@ -301,7 +303,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
       if (next && !onward.say(s)) idle = now;
       if (counts && now > counts + COUNTS) counts = 0;
       const still = counts || seer || now < bare; // Between the band and the sight of the rival nothing flashes up, and that is gone, frame, picture and words, before the match has words of its own.
-      const text = still || noted && !dream && !(asked && hand) ? null : dream ? dream.say() : answer ? answer.v.yes : words?.text ?? (on && hand?.copy && hand.turns && !run && now < hand.from ? "Your turn!" : on && !leaving && (fresh || hand || steady) || asked && hand ? say(s) : next ? next.left <= 0 && onward.ever ? onward.ever(s) : (!onward.stuck || now - idle > (next.left > 0 ? HESITATE : LOST) ? onward.say(s) : null) : on && uses && !how && !leaving && !later ? "Once more!" : null);
+      const text = still || noted && !dream && !(asked && hand) ? null : dream ? dream.say() : answer ? answer.v.yes : words?.text ?? (on && now < yours && !leaving && !later ? "Your turn!" : null) ?? (on && hand?.copy && hand.turns && !run && now < hand.from ? "Your turn!" : on && !leaving && (fresh || hand || steady) || asked && hand ? say(s) : next ? next.left <= 0 && onward.ever ? onward.ever(s) : (!onward.stuck || now - idle > (next.left > 0 ? HESITATE : LOST) ? onward.say(s) : null) : on && uses && !how && !leaving && !later ? "Once more!" : null);
       show(g.frame, !!dream); if (dream && g.frame.dataset.is !== dream.is) g.frame.dataset.is = dream.is; g.svg.style.clipPath = dream ? "inset(9% 6% 15% round 24px)" : ""; // What is played there is a picture, and nobody's try. Nothing of it leaves the frame.
       const kind = text && answer ? answer.big ? "yes big" : "yes" : words?.no ? "no" : "", within = dream ? g.frame.offsetWidth - 34 : innerWidth - 12, look = [text, kind, within].join(); show(g.command, !!text);
       if (text && g.look !== look) { g.look = look; g.command.textContent = text; g.command.className = kind; g.size = fit(g.command, within); }

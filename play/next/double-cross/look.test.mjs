@@ -6,7 +6,7 @@ import test from "node:test";
 import { W, H, random } from "../../kit/run.mjs";
 import { LEVELS, SNAP as N, start, step } from "./rules.mjs";
 import { breaks, claims, steady } from "./wake.mjs";
-import { FREE, ahead, arrived, freed, marks, thick } from "./sight.mjs";
+import { FREE, arrived, freed, marks, ripe } from "./sight.mjs";
 import { SLOW, createPace } from "./pace.mjs";
 import { BARS, WAY, barX, createScene } from "./scene.mjs";
 import { draw } from "./water.mjs";
@@ -156,9 +156,9 @@ test("a caught fish swims to the bar of whoever caught it, and the bar grows whe
   assert.ok(barX(0, 0) > 8 && barX(0, 1) < W / 2 - 14 && barX(1, 0) < W - 8 && barX(1, 1) > W / 2 + 14, "both bars leave room for the 21");
 });
 
-test("a line is drawn thick exactly where it can break, in both pictures", () => {
+test("a line burns exactly where it can break, in both pictures", () => {
   for (const long of [40, 200, 290, 310, 400, N.length]) { const w = Array.from({ length: 200 }, (_, i) => ({ x: i, y: 0, d: 500 + long * i / 199 })); let some = 0;
-    for (const { d } of w) { const it = thick(500, 500 + long, d); some += it > 0; if (it > 0) assert.ok(breaks(w, d, N), "it looks weak at " + d); if (breaks(w, d - 13, N) && breaks(w, d + 13, N)) assert.equal(it, 1, "it does not look weak at " + d); }
+    for (const { d } of w) { const it = ripe(500, 500 + long, d); some += it > 0; if (it > 0) assert.ok(breaks(w, d, N), "it looks weak at " + d); if (breaks(w, d - 13, N) && breaks(w, d + 13, N)) assert.equal(it, 1, "it does not look weak at " + d); }
     assert.equal(some > 0, long > N.long + N.fresh, "a line of " + long); }
   const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(2), widths = []; prepare(scene);
   s.needles[1].wake = Array.from({ length: 181 }, (_, i) => ({ x: 20 + 2 * i, y: 400, d: 2 * i })); Object.assign(s.needles[1], { x: 380, y: 400 });
@@ -166,15 +166,26 @@ test("a line is drawn thick exactly where it can break, in both pictures", () =>
   assert.ok(widths.some(([, w]) => w === 1)); for (const [d, w] of widths) assert.ok(!(w > 0) || breaks(s.needles[1].wake, d, N));
   const lines = [], g = pencil().getContext(); let path = []; Object.assign(g, { beginPath() { path = []; }, moveTo(x, y) { path.push([x, y]); }, lineTo(x, y) { path.push([x, y]); }, stroke() { if (path.length > 9 && path.every(p => p[1] === 400)) lines.push([g.lineWidth, path[0][0], path.at(-1)[0]]); } });
   draw(g, s, plainLook(s)); const whole = lines.filter(q => q[2] - q[1] > 350), weak = lines.filter(q => q[2] - q[1] < 350);
-  assert.ok(whole.length && weak.length && Math.max(...weak.map(q => q[0])) > 1.3 * Math.max(...whole.filter(q => q[0] < 8).map(q => q[0])), "the plain picture shows no thick part"); for (const [, a, b] of weak) assert.ok(a - 20 >= N.long && 380 - b >= N.fresh);
+  assert.ok(whole.length && weak.length && Math.max(...weak.map(q => q[0])) > 1.3 * Math.max(...whole.filter(q => q[0] < 8).map(q => q[0])), "nothing burns in the plain picture"); for (const [, a, b] of weak) assert.ok(a - 20 >= N.long && 380 - b >= N.fresh);
 });
 
-test("the stroke of a cut stands where I am about to cross a line that can break, and never while I swim along it", () => {
-  const s = begin(1, { cpu: false }), [me, red] = s.needles, at = (x, y, angle, speed = 150) => { Object.assign(me, { x, y, angle, speed }); return ahead(s); }; red.wake = Array.from({ length: 181 }, (_, i) => ({ x: 20 + 2 * i, y: 400, d: 2 * i }));
-  const hit = at(270, 350, Math.PI / 2); assert.ok(hit && Math.abs(hit.x - 270) < .01 && Math.abs(hit.y - 400) < .01);
-  assert.equal(at(230, 390, .2), null, "along it"); assert.equal(at(300, 390, Math.PI - .2), null); assert.equal(at(270, 350, -Math.PI / 2), null, "away from it"); assert.equal(at(270, 300, Math.PI / 2), null, "far away"); assert.equal(at(150, 350, Math.PI / 2), null, "its old piece holds"); assert.equal(at(340, 350, Math.PI / 2), null, "its fresh piece holds"); assert.equal(at(270, 350, Math.PI / 2, 0), null, "nobody swims");
-  // Red's stands for as long as it looks and goes, and is full when it goes.
-  const watch = marks(), q = begin(1, { level: 5 }); q.cpu.plan = "look"; q.cpu.eye = { x: 101, y: 511, since: 0 }; q.tick = 21; let it; for (let i = 0; i < 12; i++) [it] = watch(q).filter(m => m.side); assert.ok(it.show === 1 && it.sure === .5 && it.x === 101); q.cpu.plan = "cut"; [it] = watch(q).filter(m => m.side); assert.equal(it.sure, 1); q.cpu.eye = null; for (let i = 0; i < 12; i++) it = watch(q).filter(m => m.side); assert.equal(it.length, 0);
+test("the blade stands where Red is about to cut, for as long as it looks and goes, and is full when it goes", () => {
+  const watch = marks(), q = begin(1, { level: 5 }); q.cpu.plan = "look"; q.cpu.eye = { x: 101, y: 511, since: 0 }; q.tick = 21; let it; for (let i = 0; i < 12; i++) [it] = watch(q); assert.ok(it.side === 1 && it.show === 1 && it.sure === .5 && it.x === 101); q.cpu.plan = "cut"; [it] = watch(q); assert.equal(it.sure, 1); q.cpu.eye = null; for (let i = 0; i < 12; i++) it = watch(q); assert.equal(it.length, 0);
+});
+
+const signsOf = sent => { const [data, n] = sent.find(([d]) => d.length === 2048); return Array.from({ length: n / 8 }, (_, i) => data.slice(i * 8, i * 8 + 8)); };
+test("a crossing that breaks nothing is seen, an empty ring says that nothing was in it, and the last school is announced", () => {
+  const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(3); prepare(scene); s.t = 5;
+  const line = Array.from({ length: 60 }, (_, i) => ({ x: 200 + 40 * Math.cos(i / 9), y: 300 + 40 * Math.sin(i / 9), d: 4.4 * i })), near = (effect, age) => { made.sent.length = 0; const effects = effect ? [{ x: 200, y: 300, at: 1, ...effect }] : []; scene.draw(s, { ...plainLook(s), clock: 1 + age, effects }, 1 / 60); draw(pencil().getContext(), s, { ...plainLook(s), clock: 1 + age, effects }); return signsOf(made.sent).filter(q => Math.hypot(q[0] - 200, q[1] - 300) < 40).length; };
+  const letters = effect => { made.sent.length = 0; scene.draw(s, { ...plainLook(s), clock: 1.4, effects: [{ x: 200, y: 300, at: 1, ...effect }] }, 1 / 60); return made.sent.find(([d]) => d.length === 480)[1] / 12; };
+  assert.equal(near(null, .2), 0); assert.ok(near({ kind: "hold", side: 1, by: 0 }, .2) >= 2); assert.equal(near({ kind: "hold", side: 1, by: 0 }, .6), 0); assert.ok(near({ kind: "rise" }, .3) >= 2);
+  const empty = long => ({ kind: "loop", side: 0, catch: [], polygon: line.slice(0, long), paths: [line.slice(0, long)], rest: line.slice(40) }), none = letters({ kind: "rise" }); assert.equal(letters(empty(40)) - none, 4, "+0 and its shadow"); assert.equal(letters(empty(12)) - none, 0, "a turn on the spot is no ring");
+});
+
+test("nothing burns before the lesson has lit it", () => {
+  const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(2); prepare(scene); s.needles[1].wake = Array.from({ length: 181 }, (_, i) => ({ x: 20 + 2 * i, y: 400, d: 2 * i })); Object.assign(s.needles[1], { x: 380, y: 400 });
+  const most = burns => { made.sent.length = 0; scene.draw(s, { ...plainLook(s), burns }, 1 / 60); const [data, n] = made.sent[0]; let all = 0; for (let i = 0; i < n; i += 12) all = Math.max(all, data[i + 11]); return all; };
+  assert.equal(most(0), 0); assert.equal(most(.5), .5); assert.equal(most(1), 1);
 });
 
 test("the fish of a broken loop leap up and are nobody's before anybody has them again", () => {

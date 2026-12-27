@@ -32,9 +32,9 @@ export const N = Object.freeze({
 
 // The game as it is played now: only a closed ring scores, and who swims through the other's long line breaks it
 // there (./wake.mjs). A break costs at least `long` of the line, the `fresh` piece behind the swimmer holds, and the
-// owner drifts for `still` seconds. Both swim at one top speed, which nearly every finger reaches. Only the way in
+// owner drifts for `still` seconds. When `late` seconds are left, one more school of `big` comes up, as far from the one as from the other. Both swim at one top speed, which nearly every finger reaches. Only the way in
 // a second has that limit: the place that the swimmer makes for is never further ahead than `lead`, so it turns with the finger.
-export const SNAP = Object.freeze({ ...N, gain: 2.5, lead: 18, glide: 18, speed: 175, long: 220, fresh: 80, still: .8 });
+export const SNAP = Object.freeze({ ...N, gain: 2.5, lead: 18, glide: 18, speed: 175, long: 220, fresh: 80, still: .8, late: 10, big: 8, tight: 21 });
 export const LEVELS = RED.length;
 export const numbers = s => s.snap ? SNAP : N;
 
@@ -76,6 +76,19 @@ export function start(seed = 1, { cpu = true, spendBoth = N.spendBoth, snap = fa
   if (snap) { s.snap = true; s.level = clamp(level | 0, 1, LEVELS); s.shy = !!shy; s.broke = false; for (const n of s.needles) n.still = 0; if (cpu) s.cpu = mind(seed); }
   return s;
 }
+
+// The last school, close together, where both have the same way to it and nobody is near.
+function rise(s, k) {
+  const [a, b] = s.needles, r = random(s.seed ^ 0x5eed); let best = null, least = Infinity;
+  for (let y = k.top + 75; y <= k.bottom - 95; y += 20) for (let x = k.left + 75; x <= k.right - 75; x += 20) {
+    const one = dist(a, { x, y }), two = dist(b, { x, y }), cost = Math.abs(one - two) + 2 * Math.max(0, 130 - Math.min(one, two)) + .05 * (one + two);
+    if (cost < least) { least = cost; best = { x, y }; }
+  }
+  const heading = r.in(0, TAU);
+  for (let i = 0; i < k.big; i++) { const a = TAU * i / (k.big - 1), far = i ? k.tight : 0; s.fish.push({ id: LAST + i, x: best.x + Math.cos(a) * far, y: best.y + Math.sin(a) * far, vx: k.slow * Math.cos(heading), vy: k.slow * Math.sin(heading) }); }
+  s.events.push({ kind: "rise", ...best });
+}
+export const LAST = 60; // The ids of the last school begin here.
 
 // Wake nodes are immutable. Copy the arrays so a picture still shows
 // only what was there when it was taken. Neither thumb nor aim is visible.
@@ -134,6 +147,7 @@ export function step(s, fingers = []) {
     f.x += f.vx * STEP;
     f.y += f.vy * STEP;
   }
+  if (s.snap && s.tick === Math.round((k.seconds - k.late) / STEP)) rise(s, k);
   const moves = [swim(s.needles[0], hands[0], k), swim(s.needles[1], copper, k)];
   if (moves[0] || moves[1]) resolve(s, moves, k.length, s.snap ? k : null);
   if (s.snap && !s.broke && s.events.some(e => e.kind === "snap" && !e.by)) s.broke = true;

@@ -59,3 +59,26 @@ test("whoever plays a whole match without any cut sees Red's before the second o
   const other = await open("second-button", phone()); other.end(3, 21); other.page.again(); assert.equal(other.page.playing.s.shy, false);
   const half = await open("second-half", phone()); half.page.down(195, 450); half.run(100); half.page.up(195, 450); half.page.again(); assert.equal(half.page.playing.s.shy, true);
 });
+
+test("a cut never goes without a word, a crossing of a thread says why it held, and a warning ends with the danger", async () => {
+  const { page, run } = await open("words", phone(knows)), said = () => page.made.filter(q => q.style.display !== "none" && q.isConnected !== false).map(q => q.textContent), lay = (y, back) => { const { s } = page.playing, [me, red] = s.needles, end = me.x + back; red.wake = Array.from({ length: 91 }, (_, i) => ({ x: end - 360 + i * 4, y, d: i * 4 })); Object.assign(red, { x: end, y, tx: end, ty: y, still: 0 }); s.cpu.plan = s.cpu.eye = null; s.cpu.until = 1e9; s.cpu.route = []; };
+  page.down(195, 450); run(50); const { s } = page.playing, [me] = s.needles, all = [];
+  const across = (back, kind) => { Object.assign(me, { x: 200, y: 500, tx: 200, ty: 500 }); me.wake = [{ x: 200, y: 501, d: 0 }, { x: 200, y: 500, d: 1 }]; page.move(195, 450); run(17); lay(470, back); let seen = false; const old = s.fish; s.fish = []; for (let i = 1; i < 40 && !seen; i++) { page.move(195, 450 - i * 4); run(17); seen = s.events.some(e => e.kind === kind); } s.fish = old; run(300); all.push(said()); run(3000 / 20); page.move(195, 450); };
+  for (let i = 0; i < 4; i++) across(110, "snap");
+  const words = page.playing.lesson; assert.ok(all.slice(0, 3).every(q => q.includes("You cut Red's line!")), JSON.stringify(all)); assert.ok(all[3].includes("Cut!"), all[3].join()); assert.ok(words);
+  across(30, "hold"); assert.ok(all[4].includes("No fire, no cut!"), all[4].join()); page.up(195, 450);
+  const { ideas } = await import("./first.mjs"), it = ideas.find(q => q.id === "close"), q = page.playing.s, { x, y } = q.needles[0]; assert.ok(!it.holds(q)); q.over = false;
+  const ring = Array.from({ length: 58 }, (_, i) => ({ x: x + 56 * Math.cos(i / 10), y: y + 56 * Math.sin(i / 10), d: i * 5.6 })); q.fish = [{ id: 1, x, y, vx: 0, vy: 0 }]; Object.assign(q.needles[0], { wake: ring, x: ring.at(-1).x, y: ring.at(-1).y });
+  q.cpu.plan = "look"; q.cpu.eye = { x: ring[30].x, y: ring[30].y, since: 0 }; assert.ok(it.when(q) && it.holds(q)); q.cpu.plan = "cut"; assert.ok(it.holds(q)); q.cpu.eye = { x: ring[30].x + 90, y: ring[30].y, since: 0 }; assert.ok(!it.holds(q), "Red looks at another place"); q.cpu.plan = q.cpu.eye = null; assert.ok(!it.holds(q));
+});
+
+test("whoever touches while the hand's cut is still seen to work is told that it is their turn", async () => {
+  const { page, run } = await open("turn", phone(), { newcomer: true }), now = () => page.made.filter(q => q.style.display !== "none").map(q => q.textContent); let i = 0;
+  while (!now().includes("Looped 4! +4") && i++ < 200) run(50); assert.ok(i < 200, "the hand never came"); page.down(200, 400); run(100); assert.ok(now().includes("Your turn!"), now().join()); run(1600); assert.ok(!now().includes("Your turn!")); page.up(200, 400);
+});
+
+test("\"Close it fast!\" is there while Red is after the ring, and gone as soon as that is closed", async () => {
+  const { page, run } = await open("close", phone(knows)), says = () => page.made.find(q => q.className === "lesson")?.style.display !== "none" && page.made.some(q => q.style.display !== "none" && q.textContent === "Close it fast!"); let i = 0;
+  page.down(150, 450); while (!says() && i++ < 60) run(50); assert.ok(i < 60 && page.playing.s.cpu.eye, "Red never came for it"); run(300); assert.ok(says());
+  for (let x = 150; x < 200 && !page.playing.s.score[0]; x += 3) { page.move(x, 452); run(17); } run(200); assert.ok(page.playing.s.score[0] > 0, "it did not close"); assert.ok(!says(), "it is still said"); page.up(200, 452);
+});
