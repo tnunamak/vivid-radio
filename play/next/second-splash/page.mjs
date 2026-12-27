@@ -22,7 +22,7 @@ import { again, banner, button, carried, door, ENDED, feat, feats, gifts, next, 
 import { clock, diary, FIELD, plain, said as compared, seedOf, shade, today } from "./daily.mjs";
 import { tally } from "./letters.mjs";
 import { figures } from "./figures.mjs";
-import { closing } from "./closing.mjs";
+import { closing, head } from "./closing.mjs";
 import { visitor } from "./visitor.mjs";
 
 const canvas = document.querySelector("canvas");
@@ -97,8 +97,7 @@ let sinking = false, dived = null, spotted = null, called = 0, leans = 0, touche
 // The serpent itself is the sign: its head can be touched, and the word is at its mouth.
 function spot(at) {
   if (spotted && spotted.x === at.x && spotted.y === at.y && spotted.metre === at.metre) return;
-  spotted = at; sign.style.left = at.x - 1.15 * at.metre + "px"; sign.style.top = at.y - 1.3 * at.metre + "px";
-  sign.style.width = 1.75 * at.metre + "px"; sign.style.height = 1.75 * at.metre + "px";
+  spotted = at; for (const [side, far] of Object.entries(head(at))) sign.style[side] = far + "px";
 }
 sign.addEventListener("pointerdown", () => { touched = true; });
 for (const type of ["pointerup", "pointercancel", "pointerleave"]) sign.addEventListener(type, () => { touched = false; });

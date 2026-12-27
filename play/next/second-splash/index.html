@@ -111,7 +111,11 @@ header.through{background:none}
 #port{width:min(29vw,17vh,140px);aspect-ratio:1;border-radius:50%;border:4px solid var(--dye);box-shadow:0 0 0 3px #04182c,0 0 22px var(--dye),inset 0 0 10px #02142866}
 #who p{font-size:16px;color:#cfeef4}
 #who b{display:block;font-weight:850;font-size:clamp(30px,9vw,46px);line-height:1}
+/* Today's water lies at the right of "Touch to race". On a narrow glass the picture of the rival gives way. */
+@media(max-width:374px){#next{padding-right:62px}#port{width:min(29vw,17vh,100vw - 253px)}}
+@media(max-width:345px){#next{gap:10px}#port{width:min(29vw,17vh,100vw - 233px)}}
 #next small{margin-top:9px;padding:7px 14px;border-radius:99px;background:#ffd45a;color:#04182c;text-shadow:none;font-size:15px;width:max-content}
+@media(max-width:345px){#next small{padding:7px 11px;font-size:14px}}
 .season{font:700 16px/1.25 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;text-align:center;text-shadow:0 2px 9px #062138;pointer-events:none}
 .season .tide{font-size:13px;color:#a9dbe6}
 .season .row{display:flex;justify-content:center;align-items:center;gap:clamp(5px,2vw,12px);margin:4px 0 5px!important}
