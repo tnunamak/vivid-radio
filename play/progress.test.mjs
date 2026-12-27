@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { consentOf } from "./kit/consent.mjs";
 import { feats, looks, saved, season, whole } from "./kit/progress.mjs";
-import { shelfOf } from "./kit/shelf.mjs";
+import { ladder, shelfOf } from "./kit/shelf.mjs";
 
 // The page around a game lends its shelf. Take that place for a while.
 function around(shelf, run) {
@@ -48,6 +48,25 @@ test("what the phone refused in private is not shown or kept after recording is 
   around(shelfOf(keep), () => {
     const best = longest(); best.load(); best.save({ far: 20 }); full = false; consent.turn(true);
     assert.equal(best.latest().far, 20, "the match that was loaded in private stays private"); assert.equal(best.load().far, 0); assert.ok(!map.has("progress:toy"));
+  });
+});
+test("a level the phone refuses goes on through the visit, and is gone when somebody erases the phone", () => {
+  for (const falls of [true, false]) {
+    let full = true; const map = new Map(falls ? [["level:toy", { at: 1 }]] : [["level:toy", 1]]), keep = { get: k => map.get(k), set: (k, v) => !full && !!map.set(k, v) };
+    around(shelfOf(keep), () => {
+      const steps = ladder("toy", { most: 12, falls }); for (let won = 1; won <= 9; won++) { assert.equal(steps.anew(), won, "win " + won + " did not move on"); steps.reach(won + 1); }
+      if (falls) { steps.reach(4); assert.equal(steps.anew(), 4); } map.clear(); assert.equal(steps.anew(), 1, "it came back after it was erased");
+    });
+  }
+  const map = new Map([["progress:toy", { v: 1, far: 4 }], ["quiet", true]]), keep = { get: k => map.get(k), set: () => false };
+  around(shelfOf(keep), () => { const best = longest(); best.load(); best.save({ far: 9 }); assert.equal(best.load().far, 9); map.delete("progress:toy"); assert.equal(best.load().far, 0, "a win came back after it was erased"); });
+});
+test("in private both careers are seen joined, and the open one never learns of the private one", () => {
+  const map = new Map(), consent = consentOf(map), far = () => saved("toy", 1, it => ({ far: whole(it.far, 0, 1e6, 0), hats: it.hats ?? [] }), (a, b) => ({ far: Math.max(a.far, b.far), hats: [...new Set([...a.hats, ...b.hats])] }));
+  consent.turn(true); around(shelfOf(map), () => {
+    const best = far(); consent.turn(false); best.load(); best.save({ far: 5, hats: ["red"] }); consent.turn(true); best.load(); best.save({ far: 8, hats: ["blue"] });
+    consent.turn(false); assert.deepEqual(best.load(), { far: 8, hats: ["red", "blue"] }, "the season went back"); best.save({ far: 20, hats: ["red", "blue", "gold"] });
+    consent.turn(true); assert.deepEqual(best.load(), { far: 8, hats: ["blue"] }); assert.deepEqual(map.get("progress:toy"), { far: 8, hats: ["blue"], v: 1 });
   });
 });
 test("a few feats are open, what this level allows comes first, and only an open one is won", () => {

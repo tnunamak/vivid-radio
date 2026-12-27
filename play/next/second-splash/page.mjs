@@ -183,9 +183,8 @@ canvas.onpointerdown = e => {
   if (!active || pointer !== null || e.button !== 0) return;
   // A hand still steering at the last catch must not wipe the result away.
   if (s.over && !tape && seen < .8) return;
-  // A touch passes what has just been won, or closes the sheet.
+  // A touch passes what has just been won. Any other begins the race, also over the open season.
   if (s.over && !tape && close.pass()) return;
-  if (s.over && close.open) return sheet(false);
   if (s.over || tape) reset(s.over ? upcoming : s.seed);
   // The switch on the surrounding page may have changed while we waited.
   else if (!log.length && switched()) reset(s.seed, null, true);

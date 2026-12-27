@@ -1,30 +1,30 @@
 // What somebody has won over many matches, in small pieces. A game takes the ones it has a use for: one
 // that only keeps a best result needs saved() and nothing else. The pieces do not know of each other. Apart from
 // saved() they are plain functions of plain data, so a game puts them together as it likes.
-import { shelfHere } from "./shelf.mjs";
+import { holder, shelfHere } from "./shelf.mjs";
 
 export const whole = (v, a, b, other) => Number.isInteger(v) && v >= a && v <= b ? v : other;
 
 // One thing a game remembers between visits. It lies on the phone's shelf (shelf.mjs), so what is won in private
 // is only seen in private. read(it, ...more) turns whatever lies there into something the game can use:
 // nothing, a damaged one or one of an older version, which says so in it.v. name: null keeps nothing.
-// both(mine, theirs) puts two of them together so that nothing won is lost. It is needed when the phone
-// did not take the last one, for another page of the game may have written since. Without it mine counts.
+// both(mine, theirs) puts two of them together so that nothing won is lost: what the phone did not take
+// and what another page of the game has written since, or in private the private one and the open one.
+// Without it mine counts.
 export function saved(name, version, read, both = mine => mine) {
-  const shelf = name === null ? null : shelfHere(), key = "progress:" + name; let stamp, held = null, heldAt, later = false;
+  const shelf = name === null ? null : shelfHere(), key = "progress:" + name, hold = holder(shelf, key); let stamp, later = false;
   const it = {
     // Called for each match, since recording may have been switched after the last one.
     load(...more) { stamp = shelf?.stamp(); return it.latest(...more); },
     // What there is now, for the match that was loaded. Another page may have won something meanwhile, so a
     // game asks again right before it adds to it and saves.
     latest(...more) {
-      const found = shelf?.(stamp).get(key), kept = found && typeof found === "object" ? found : null; later = kept?.v > version;
-      // held is what the phone did not take. It is there until the page is closed.
-      const mine = held && heldAt === stamp ? read(held, ...more) : null, theirs = kept && !(mine && later) ? read(kept, ...more) : null;
-      return mine && theirs ? both(mine, theirs) : mine ?? theirs ?? read({}, ...more);
+      const mine = hold.get(stamp), at = shelf?.(stamp), kept = (at?.all?.(key) ?? [at?.get(key)]).filter(q => q && typeof q === "object"); later = kept[0]?.v > version;
+      const all = [...(mine ? [mine] : []), ...(mine && later ? [] : kept)].map(q => read(q, ...more));
+      return all.length ? all.reduce((a, b) => both(a, b)) : read({}, ...more);
     },
     // What a later version has written is read as far as it goes, and never written over.
-    save(now) { held = { ...now, v: version }; heldAt = stamp; if (!later && shelf?.(stamp).set(key, held)) held = null; return now; },
+    save(now) { hold.set(stamp, { ...now, v: version }, !later); return now; },
   };
   return it;
 }

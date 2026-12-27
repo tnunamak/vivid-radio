@@ -31,6 +31,8 @@ export function shelfOf(keep) {
       const { open, apart } = both(name); if (consent.good(stamp)) return open ?? other;
       return typeof apart === "number" && typeof open === "number" ? Math.max(apart, open) : apart ?? open ?? other;
     },
+    // Everything somebody may see under this name, their private one first.
+    all(name) { const { open, apart } = both(name); return (consent.good(stamp) ? [open] : [apart, open]).filter(it => it !== undefined); },
     // Says whether the phone took it.
     // past: it only tells of the past, so on a full phone the newer one is worth more than the open one.
     set(name, value, { past = false } = {}) {
@@ -43,20 +45,38 @@ export function shelfOf(keep) {
       return !!safe;
     },
   });
+  // What the phone has of a name, and of the switch: null when it cannot be read.
+  const there = name => { try { const has = at => ((keep.look ?? keep.get).call(keep, at) ?? null) !== null; return { any: has("quiet") || has("phone"), own: Object.values(both(name)).some(it => it !== undefined) }; } catch { return null; } };
   // The stamp of now, and what the records may say: undefined where nobody knows.
-  return Object.assign(shelf, { stamp: () => consent.stamp(), told });
+  return Object.assign(shelf, { stamp: () => consent.stamp(), told, there });
 }
 
 // The shelf for a game with a page of its own. The page around the game has it, since only that one knows
 // of every switch.
 export function shelfHere() { let around; try { around = parent !== self && parent.shelf; } catch { /* Somebody else's page. */ } return around || shelfOf(phone); }
 
+// What the phone refused is held until the page is closed, for the stamp it was won with. If somebody
+// erases what this phone has kept, it goes too. The page around may be older than this one, and then
+// it does not know about that.
+export function holder(shelf, key) {
+  let value, at, was = null;
+  return {
+    get(stamp) {
+      const now = shelf?.there?.(key) ?? null; if (value !== undefined && now && was && (was.own && !now.own || was.any && !now.any)) value = undefined;
+      was = now ?? was; return at === stamp ? value : undefined;
+    },
+    // write: false only holds it.
+    set(stamp, it, write = true) { value = write && shelf?.(stamp).set(key, it) ? undefined : it; at = stamp; was = shelf?.there?.(key) ?? null; },
+  };
+}
+
 // For a game with a page of its own: the level of the match that is about to begin. Call anew() for
 // each match and look() right before the first touch or tick, for recording may have been switched
 // since. Both say the level, and look() says undefined while it is still the same. reach() is for a
 // match that has ended. falls: a level that also goes down, so the last one counts and not the highest.
 export function ladder(name, { from = 1, most, falls = false }) {
-  const shelf = shelfHere(), key = "level:" + name, whole = v => Math.max(from, Math.min(most, Math.trunc(v?.at ?? v) || from)); let stamp;
-  const take = () => whole(shelf(stamp = shelf.stamp()).get(key, from));
-  return { anew: take, look: () => shelf.stamp() === stamp ? undefined : take(), reach(level) { const mine = shelf(stamp), to = whole(level); if (falls) mine.set(key, { at: to }); else if (to > whole(mine.get(key, from))) mine.set(key, to); } };
+  const shelf = shelfHere(), key = "level:" + name, hold = holder(shelf, key), whole = v => Math.max(from, Math.min(most, Math.trunc(v?.at ?? v) || from)); let stamp;
+  const now = () => { const mine = hold.get(stamp), kept = whole(shelf(stamp).get(key, from)); return mine === undefined ? kept : falls ? whole(mine) : Math.max(whole(mine), kept); };
+  const take = () => { stamp = shelf.stamp(); return now(); };
+  return { anew: take, look: () => shelf.stamp() === stamp ? undefined : take(), reach(level) { const to = whole(level); if (falls) hold.set(stamp, { at: to }); else if (to > now()) hold.set(stamp, to); } };
 }
