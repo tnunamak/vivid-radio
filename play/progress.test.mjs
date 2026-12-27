@@ -34,10 +34,27 @@ test("a phone that keeps nothing has it for the visit, and a later version's sav
   around(shelfOf(keep), () => { const best = longest(); assert.equal(best.load().far, 8); best.save({ far: 9 }); assert.equal(best.load().far, 9); });
   assert.deepEqual([...keep].filter(([k]) => k.includes("progress:")), [["progress:toy", theirs]]);
 });
+test("a phone that is full or read only still has what was won in this visit, over the older save", () => {
+  let full = true; const old = new Map([["progress:toy", { v: 1, far: 4 }]]), keep = { get: k => old.get(k), set: (k, v) => !full && !!old.set(k, v) };
+  const both = (a, b) => ({ far: Math.max(a.far, b.far) }), page = () => saved("toy", 1, it => ({ far: whole(it.far, 0, 1e6, 0) }), both);
+  around(shelfOf(keep), () => {
+    const best = page(); assert.equal(best.load().far, 4); best.save({ far: 9 }); assert.equal(best.latest().far, 9); assert.equal(best.load().far, 9, "the old save hid the win");
+    full = false; const other = page(); other.load(); other.save({ far: 12 }); assert.equal(best.latest().far, 12, "the other page's win was hidden"); best.save(best.latest()); assert.equal(page().load().far, 12);
+  });
+});
+test("what the phone refused in private is not shown or kept after recording is on again", () => {
+  const map = new Map(), consent = consentOf(map); let full = false; const keep = { get: k => map.get(k), set: (k, v) => !full && !!map.set(k, v) };
+  consent.turn(false); full = true;
+  around(shelfOf(keep), () => {
+    const best = longest(); best.load(); best.save({ far: 20 }); full = false; consent.turn(true);
+    assert.equal(best.latest().far, 20, "the match that was loaded in private stays private"); assert.equal(best.load().far, 0); assert.ok(!map.has("progress:toy"));
+  });
+});
 test("a few feats are open, what this level allows comes first, and only an open one is won", () => {
   const wish = feats(["a", "b", "c", "d", "e"].map((id, i) => ({ id, name: id, from: i ? 1 : 3, done: m => m.includes(id) })));
   assert.deepEqual(wish.open([], 1).map(f => f.id), ["b", "c", "d"]); assert.deepEqual(wish.open([], 3).map(f => f.id), ["a", "b", "c"]);
   assert.deepEqual(wish.won([], 1, "cde"), ["c", "d"]); assert.deepEqual(wish.open(["c", "d"], 1).map(f => f.id), ["b", "e", "a"]);
+  assert.deepEqual(wish.won(["b", "c", "d", "e"], 1, "a"), [], "a feat of a harder level was won below it"); assert.deepEqual(wish.won(["b", "c", "d", "e"], 3, "a"), ["a"]);
   assert.deepEqual(wish.read(["b", "b", "gone", 4]), ["b"]); assert.deepEqual(wish.read("b"), []);
 });
 test("a win takes the next rival only if they were there, and the season turns after the last", () => {

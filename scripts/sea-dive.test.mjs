@@ -54,6 +54,44 @@ test("the flight and the plane follow their own chosen cues until they set out",
   } finally { hall.dispose(); plane.dispose() }
 })
 
+// Bar Cuts, seed 11, covers the view five ticks before the crossing ends.
+// Also take the dive earlier, while both sides still colour the water.
+for (const tick of [1928, 1393]) test("a covered dive leaves the crossed plane and its colours behind at tick " + tick, () => {
+  const water = createWater(), camera = new THREE.PerspectiveCamera(50, .55, .05, 220)
+  const plane = createPlane({THREE, water, camera, quality: {name: "phone", detail: .4}, random: () => .5, make: createHelper(false)})
+  const lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0)}
+  const step = t => {
+    camera.position.set(0, 0, 8)
+    plane.step({t, dt: 1 / 60, camera, lead, music: {}})
+    water.stepMedium(1 / 60, camera.position)
+  }
+  try {
+    const crossing = 1033, cover = tick / 60
+    water.plane.call(crossing / 60)
+    for (let i = crossing - 14 * 60; i < tick; i++) step(i / 60)
+    assert.ok(water.plane.active && plane.object.visible)
+    assert.equal(water.plane.phase, "beyond")
+    assert.equal(water.uniforms.uPlaneOn.value, tick === 1393 ? 1 : 0)
+    assert.deepEqual(water.uniforms.uShare.value[0].toArray(), [0, .46, .54, 0])
+
+    water.dive = {active: true, covered: true, k: 1}
+    water.setMedium(0, 0, 0, 1)
+    step(cover)
+    assert.deepEqual([water.plane.active, water.plane.phase, plane.object.visible], [false, null, false])
+    assert.equal(water.plane.cover(camera.position, lead.position), 0)
+    assert.equal(water.uniforms.uPlaneOn.value, 0)
+    water.dive = {active: false, covered: false, k: 0}
+    step(cover + 1 / 60)
+    assert.equal(plane.object.visible, false)
+    assert.deepEqual(water.uniforms.uShare.value[0].toArray(), [0, 0, 0, 1])
+
+    water.cues = [{t: 65, size: 1}]
+    step(40); step(41); step(51)
+    assert.equal(water.plane.at, 65)
+    assert.ok(water.plane.active && plane.object.visible)
+  } finally { plane.dispose() }
+})
+
 test("a surprise dive waits for its first view, then falls while the forest is being made", () => {
   const groups = []
   const {water, step, dispose} = bench((root, due) => {
