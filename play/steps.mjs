@@ -1,4 +1,5 @@
 // How the newer games improve, step by step, for climb.html. All of it is in steps.json:
+//   checks  for each part that pictures cannot show, the check that could. Its mark is null, which means: not known
 //   hands   what simulated hands of different skill get out of each game
 //   sheets  the marks of the design handbook. A new scoring is a new sheet with its date, and the old one stays
 //   steps   one line for each change, also for those that were refused
@@ -23,9 +24,9 @@ import { GAMES, SHOWN } from "./next/games.mjs";
 const KEPT = join(ROOT, "steps.json");
 export const read = () => JSON.parse(readFileSync(KEPT, "utf8"));
 // One record on a line, so that two branches that each add one can be joined.
-export function text({ weights, hands, sheets, steps }) {
+export function text({ weights, checks, hands, sheets, steps }) {
   const list = rows => "[\n" + rows.map(r => JSON.stringify(r)).join(",\n") + "\n]";
-  return `{\n"weights": ${JSON.stringify(weights)},\n"hands": {\n${Object.entries(hands).map(([g, h]) => JSON.stringify(g) + ": " + JSON.stringify(h)).join(",\n")}\n},\n"sheets": ${list(sheets)},\n"steps": ${list(steps)}\n}\n`;
+  return `{\n"weights": ${JSON.stringify(weights)},\n"checks": ${JSON.stringify(checks)},\n"hands": {\n${Object.entries(hands).map(([g, h]) => JSON.stringify(g) + ": " + JSON.stringify(h)).join(",\n")}\n},\n"sheets": ${list(sheets)},\n"steps": ${list(steps)}\n}\n`;
 }
 export function sealOf(game) {
   const dir = join(ROOT, "next", GAMES[game].folder), sum = createHash("sha256");
