@@ -3,15 +3,17 @@ import { ladder } from "../../kit/shelf.mjs";
 import { colours, names } from "./coats.mjs";
 import { oceanSound } from "./sound.mjs";
 import { prepare } from "./voices.mjs";
-import { flights, rider } from "./flights.mjs";
+import { flights } from "./flights.mjs";
+import { JUMP } from "./hoard.mjs";
+import { reel } from "./reel.mjs";
 import { RIVALS, launch, learned, mercy, start, step } from "./rules.mjs";
-import { rest, shoal, WIN } from "./shoal.mjs";
+import { rest, shoal } from "./shoal.mjs";
 import { TIDES as RULED } from "./ring.mjs";
 import { createView } from "./view.mjs";
 import { onGlass, onPicture, onWater } from "./lens.mjs";
 import { clearance, CLEAR, PULL } from "./hint.mjs";
 import { firstPress, tempo } from "./pace.mjs";
-import { createHand } from "../../kit/hand.mjs";
+import { createHand, place } from "../../kit/hand.mjs";
 import { teacher } from "./teacher.mjs";
 import { after as settle, tideOf, ended, careers, change, choices, closest, lost, moment, open, witness } from "./career.mjs";
 import { again, banner, button, carried, door, ENDED, feat, feats, gifts, next, season, target } from "./card.mjs";
@@ -51,7 +53,8 @@ const fixed = params.has("level") || mode === "solo";
 const levels = fixed ? null : ladder("secondsplash", { from: 0, most: RIVALS.length, falls: true });
 const preset = clamp(parseInt(params.get("level")) || 1, 1, RIVALS.length);
 let upcoming = draw();
-let s, log, due, pointer, anchor, then, debt, tape, finished, seen, readyAt, idle;
+// used: how many entries of the finger the race has taken. shown: the winning leap, while it is seen once more.
+let s, log, used, shown = null, reshown = false, pointer, anchor, then, debt, tape, finished, seen, readyAt, idle;
 // How the finger of this visit aims, as far as the last race has learned it.
 let habit;
 // The name stands over the first race of a visit, and the first tape.
@@ -74,7 +77,7 @@ let dated = false, written = today(), result = null;
 let standing = preset;
 const timed = it => it && { ...it, time: clock(it.ticks) };
 const strip = () => day ? banner(timed(best)) : season(career, s.players.length - 1);
-const close = closing(view, calm);
+const close = closing(view, calm), leap = reel(calm);
 // In the frame of the list its signs, pause and "All games", stand in the lowest row.
 document.body.classList.toggle("framed", (globalThis.parent ?? globalThis) !== globalThis);
 let thumb = null; // Where the finger is on the glass.
@@ -84,13 +87,12 @@ function held() {
   return key === "d" || key === "m" ? onGlass(x, y, canvas.clientWidth, canvas.clientHeight) : null;
 }
 
-const flying = flights(find("#flights"), (who, j) => outputs[who]?.children[j], calm);
-const numbers = figures(outputs, calm), twice = rider(find("#twice")), header = find("header");
+const flying = flights(find("#flights"), who => numbers.target(who, s.score), calm);
+const numbers = figures(outputs, calm), header = find("header");
 // The gold on its way, and the numbers, which wait for it.
 function count(tick) {
   flying.draw(tick, canvas.clientWidth);
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  twice(s, view.screen, held(), w, h, numbers.low);
   if (s.mode === "solo") return;
   numbers.show(s.score, flying.due);
   header.classList.toggle("through", numbers.over(s, view.screen, w, h));
@@ -99,26 +101,24 @@ function count(tick) {
 function score(catches = []) {
   document.body.classList.toggle("crowd", s.players.length > 2);
   outputs.forEach((out, i) => {
-    const caught = catches.find(e => e.who === i), held = carried(s, i);
+    const held = carried(s, i);
     out.hidden = s.mode === "solo" || i >= s.players.length;
     if (out.hidden) return;
     if (i) out.style.color = colours[i];
-    // A catch on a throw of the own wave counts twice.
-    const first = caught?.second ? Math.max(out.querySelectorAll(".full").length, s.score[i] - 2) : s.score[i] - 1;
-    numbers.fill(i, Array.from({ length: WIN }, (_, j) => {
-      const fin = document.createElement("i");
-      if (j < s.score[i]) fin.className = "full";
-      if (j >= s.score[i] && j < s.score[i] + held) fin.className = "loose";
-      return fin;
-    }));
-    if (caught && !s.over) flying.send(i, view.screen(caught), first, s.score[i], s.tick, colours[i]);
     out.setAttribute("aria-label", names[i] + " " + s.score[i] + (held ? ", holding a catch" : ""));
   });
+  numbers.reset();
+  // The gold of a catch goes from the mouth to the number. A stolen one first jumps over to the thief.
+  // A catch on a throw of the own wave counts twice.
+  if (!s.over) for (const e of catches) if (e.who !== null) flying.send(e.who, () => view.mouth(e.who), e.second ? 2 : 1, s.tick, e.stolen && !calm ? JUMP : 0);
   end.hidden = !s.over;
   if (s.over) {
     flying.reset();
     const other = s.winner === 0 ? Math.max(...s.score.slice(1)) : s.score[0];
     const best = s.winner || Math.max(1, s.score.indexOf(other, 1));
+    // Over the numbers, who has won.
+    find("#won").textContent = s.winner ? names[s.winner] + " wins" : tape ? "White wins" : "You win";
+    find("#won").style.color = s.winner ? colours[s.winner] : "";
     find("#score").innerHTML = tally(s.score[0], s.score[best], colours[best]);
     find("#score").setAttribute("aria-label", names[s.winner] + " won " + s.score[s.winner] + "–" + other);
     // A win brings a bigger field. A close loss keeps the same race.
@@ -250,7 +250,7 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   best = dated ? pages.load(day) : null;
   ghost = best && shade(best);
   document.body.classList.toggle("today", dated);
-  due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
+  used = 0; shown = null; reshown = false; leap.reset(); log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = seen = 0;
   if (upcoming === seed) {
     upcoming = draw();
@@ -282,7 +282,6 @@ document.querySelector("#restart").onclick = () => reset(day && !tape ? followin
 function enqueue(key, x, y) {
   if (s.over) return;
   log.push([s.tick, key, x, y]);
-  due.push([key, x, y]);
 }
 function send(key, e) {
   if (key === "d") {
@@ -294,6 +293,8 @@ function send(key, e) {
 }
 canvas.onpointerdown = e => {
   if (!active || pointer !== null || e.button !== 0) return;
+  // The first touch passes the leap that is seen once more, and does nothing else.
+  if (shown) { shown.end(); return finish(); }
   // A hand still steering at the last catch must not wipe the result away.
   if (s.over && !tape && seen < .8) return;
   // A touch passes what has just been won. Any other begins the race, also over the open season.
@@ -353,15 +354,21 @@ canvas.addEventListener("webglcontextlost", e => {
 });
 canvas.addEventListener("webglcontextrestored", show);
 
-function tick() {
+// What the finger does in the next step of a race, from the entry n on.
+function take(entries, n, tick) {
   let finger, pressed = false;
-  while (tape ? tape.log[log.length]?.[0] <= s.tick : due.length) {
-    const [key, x, y] = tape ? tape.log[log.length].slice(1) : due.shift();
-    if (tape) log.push(tape.log[log.length].slice());
+  while (entries[n]?.[0] <= tick) {
+    const [, key, x, y] = entries[n++];
     pressed = key === "d";
     finger = { down: key === "d" || key === "m", cancel: key === "c", x, y };
     if (key !== "m") break;
   }
+  return { finger, pressed, used: n };
+}
+function tick() {
+  const { finger, pressed, used: now } = take(tape ? tape.log : log, used, s.tick);
+  if (tape) log.push(...tape.log.slice(used, now).map(it => it.slice()));
+  used = now;
   teach.touch(s, finger);
   const events = step(s, finger);
   ghost?.tick();
@@ -375,8 +382,11 @@ function tick() {
   }
   if (!tape && events.some(e => e.kind === "leap" && !e.who)) opening = false;
   race.tick(s, events);
+  leap.keep(s, used);
   if (s.over) card();
   const said = teach.tick(s, events);
+  // What has been learnt is kept at once, also when nobody swims this race to its end.
+  if (!tape && teach.skills.some(k => !career.skills.includes(k))) career = kept.save({ ...kept.latest(standing), skills: [...career.skills, ...teach.skills] });
   if (said && !tape && !s.over) sound.answer(s, said.kind === "right");
   if (s.tick === 1) { entered = false; sheet(false); wardrobe(false); }
   view.tick(s);
@@ -417,37 +427,50 @@ function showPress(waiting) {
   const x = line.x * gain, y = line.y * gain;
   // A fish can still slide or turn under the hand. Then the hand goes.
   press.hidden = !turn && clearance({ x: at.x + x, y: at.y + y }, { x: 0, y: 0 }, [face]) < CLEAR;
-  press.style.left = at.x + "px";
-  press.style.top = at.y + "px";
+  place(press, at.x, at.y);
   press.style.opacity = Math.min(1, t * 9, (1 - t) * 14);
   pose({ x, y, ahead: line, touch, pulse, up });
 }
 
+// The race stands as it has ended, and the end of it begins.
+function finish() {
+  finished = performance.now() - shown.after * 1000; reshown = true;
+  shown = null; view.settle();
+}
 function frame(now) {
   requestAnimationFrame(frame);
   if (!active) return;
-  if (!s.over && (tape ? s.tick < tape.ticks : due.length || log.length)) {
+  if (!s.over && (tape ? s.tick < tape.ticks : log.length)) {
     const ms = now - (then ?? now);
     if (!tape) view.measure(ms);
     debt += Math.min(.1, ms / 1000) * (calm ? 1 : tempo(s, view.slow) * teach.pace(s.tick));
     // A lift during a slow opening still leaves the hand immediately.
-    if (!tape && pointer === null && due.length && s.tick < view.slow) debt = Math.max(debt, STEP);
+    if (!tape && pointer === null && log.length > used && s.tick < view.slow) debt = Math.max(debt, STEP);
     while (debt >= STEP && !s.over && (!tape || s.tick < tape.ticks)) {
       tick();
       debt -= STEP;
     }
+    if (s.over) shown = leap.show(s, (copy, n) => { const it = take(log, n, copy.tick); step(copy, it.finger); return it.used; }, view);
+    if (shown) press.hidden = true;
   }
+  else if (shown) { if (!shown.run(Math.min(.1, (now - (then ?? now)) / 1000))) finish(); }
   // Only pictures that were shown count, so a stall cannot use the time up.
   else if (s.over) seen += Math.min(.1, (now - (then ?? now)) / 1000);
   if (pointer === null) dawn();
   then = now;
   if (!document.body.classList.contains("ready")) return;
+  if (shown) {
+    const { s: again, fraction, after, close: near } = shown;
+    view.draw(again, (again.tick + fraction) * STEP + after, after, 0, fraction, null, near);
+    return;
+  }
   // The whole sea follows the same clock as the race. Ease the small
   // movement of the resting fins into it, without jumping on touch.
   if (!s.tick && !tape) idle = .31 * Math.sin((now - readyAt) * .00174);
   const elapsed = s.over && !tape ? Math.max(0, now - finished) / 1000 : 0;
-  const after = !calm && s.splash?.tick === s.tick ? elapsed - Math.min(.29, .73 * elapsed) : elapsed;
-  const podium = s.over ? close.frame(seen) : null;
+  const after = !calm && !reshown && s.splash?.tick === s.tick ? elapsed - Math.min(.29, .73 * elapsed) : elapsed;
+  // After the leap was seen once more, nobody waits for its gold to arrive.
+  const podium = s.over ? close.frame(seen + (reshown ? .35 : 0)) : null;
   const time = s.tick * STEP + after + idle * Math.max(0, 1 - s.tick / 96);
   const waiting = !s.tick && !tape ? Math.max(0, (now - readyAt) / 1000) : 0;
   const aim = view.draw(s, time, after, waiting, calm ? 0 : debt / STEP, podium);

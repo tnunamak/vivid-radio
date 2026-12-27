@@ -46,7 +46,7 @@ export function witness() {
     get read() { return r; },
     reset() {
       flight = null; ate = -Infinity;
-      r = { row: 0, far: 0, own: 0, theirs: 0, both: 0, knocks: 0, steals: 0, behind: 0, gap: Infinity, near: Infinity, from: null, last: null, fed: 0, flights: [], run: 0 };
+      r = { row: 0, far: 0, own: 0, theirs: 0, both: 0, knocks: 0, steals: 0, behind: 0, gap: Infinity, near: Infinity, robbed: [], last: null, fed: 0, flights: [], run: 0 };
     },
     tick(s, events) {
       for (const e of events) {
@@ -57,7 +57,7 @@ export function witness() {
           flight = { x: e.x, y: e.y, wave: thrown ? e.from : null, count: 0, down: false };
         }
         if (e.kind === "spill" && e.meal && !e.from && e.who) r.knocks++;
-        if (e.stolen && !e.who) { r.steals++; r.last = null; r.from = events.find(q => q.kind === "spill" && !q.from)?.who ?? r.from; }
+        if (e.stolen && !e.who) { r.steals++; r.last = null; const from = events.find(q => q.kind === "spill" && !q.from)?.who; if (from && !r.robbed.includes(from)) r.robbed.push(from); }
         // How far White still was when a rival took the gold it flew to.
         if ((e.kind === "take" || e.kind === "scatter") && e.who && !e.stolen && flight && !flight.down) r.near = Math.min(r.near, Math.hypot(e.x - s.players[0].x, e.y - s.players[0].y));
         // With breaking waves the bite comes first and counts later.
@@ -164,9 +164,11 @@ export function after(c, r) {
 // Every line is about something that happened. More than one way to say
 // it, so that the same words never come twice in a row.
 const say = (kind, weight, lines) => ({ kind, weight, lines });
+const robbed = ({ robbed: who = [], rival }) => who.length > 2 ? ["three", "four", "five"][who.length - 3] + " rivals" : who.map(i => names[i]).join(" and ") || rival;
 export function moments(r) {
   const out = [], m = Math.round(r.far);
-  if (r.steals) out.push(say("steal", 9 + r.steals, r.steals > 1 ? [`${r.steals} catches stolen`, `You robbed them ${r.steals} times`] : [`Stolen from ${names[r.from] ?? r.rival}`, `${names[r.from] ?? r.rival} had it. You took it`]));
+  const whom = robbed(r);
+  if (r.steals) out.push(say("steal", 9 + r.steals, r.steals > 1 ? [`${r.steals} catches stolen from ${whom}`, `You robbed ${whom} ${r.steals} times`] : [`Stolen from ${whom}`, `${whom} had it. You took it`]));
   if (r.both) out.push(say("both", 11, ["Two schools, one leap", "Two bites in one flight"]));
   if (r.won && r.behind >= 2) out.push(say("behind", 8 + r.behind, [`From ${r.behind} behind`, `${r.behind} down, and you won`]));
   if (r.won && r.margin === 1) out.push(say("last", 8, ["Won on the last catch", `Just ahead of ${r.rival}`]));

@@ -37,3 +37,17 @@ export function lens(camera, kind, x, y, aspect, height = Infinity) {
   camera.fov = 360 / Math.PI * Math.atan(tangent * fit);
   camera.updateProjectionMatrix();
 }
+
+// Close on one place in the sea, or on the middle of several, after lens().
+// k: how much larger than the whole sea. Never past the edge of the whole picture.
+export function closer(camera, places, k, w, h) {
+  const { aspect } = camera;
+  // The places are those of the whole sea, not of the last close picture.
+  camera.clearViewOffset(); camera.updateMatrixWorld();
+  let x = 0, y = 0;
+  for (const place of places) { const at = place.clone().project(camera); x += at.x / places.length; y += at.y / places.length; }
+  const wide = w / k, high = h / k, keep = (middle, part, all) => Math.min(all - part, Math.max(0, middle - part / 2));
+  camera.setViewOffset(w, h, keep((1 + x) * w / 2, wide, w), keep((1 - y) * h / 2, high, h), wide, high);
+  // That took the shape of the glass for the camera's, and lens() had made it wider on a tall phone.
+  camera.aspect = aspect; camera.updateProjectionMatrix();
+}

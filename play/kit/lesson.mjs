@@ -82,7 +82,7 @@
 import { foresee, share } from "./foresee.mjs";
 import { keep } from "./keep.mjs";
 import { shelfOf } from "./shelf.mjs";
-import { createHand, turnFor, WIDE } from "./hand.mjs";
+import { createHand, place as lay, turnFor, WIDE } from "./hand.mjs";
 import { LESSON, PLAYED, rolesOf } from "./roles.mjs";
 
 const SVG = "http://www.w3.org/2000/svg", HESITATE = 3000, LOST = 7000, YES = 1500, WAKE = 1500, FADE = 300;
@@ -355,7 +355,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
         // The head points where the last stretch of the line went.
         let from = line.length - 2; while (from > 0 && Math.hypot(x - line[from][0], y - line[from][1]) < 12) from--;
         const dx = x - line[from][0], dy = y - line[from][1], far = Math.hypot(dx, dy) || 1;
-        g.hand.style.left = ax + "px"; g.hand.style.top = ay + "px"; g.hand.style.opacity = Math.min(1, t / 120, Math.max(0, (lift + LIFT + 500 - ms) / 200));
+        lay(g.hand, ax, ay); g.hand.style.opacity = Math.min(1, t / 120, Math.max(0, (lift + LIFT + 500 - ms) / 200));
         g.pose({ x, y, way: line, ahead: { x: dx / far, y: dy / far }, turn: run.turn, touch: 1 - (1 - Math.min(1, t / TOUCH)) ** 2, pulse: Math.min(1, ms / 500), up: Math.max(0, Math.min(1, (ms - lift) / LIFT)) });
       }
 
