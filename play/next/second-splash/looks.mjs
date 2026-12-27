@@ -1,12 +1,13 @@
 import * as T from "/vendor/three-160.module.js";
-import { coats, colours, names, worn } from "./coats.mjs";
+import { colours, names, wake as water } from "./coats.mjs";
 
-// What White can wear. A coat is won from a rival and is only paint: the
+// What White can wear. A coat carries the dye of a rival and is only paint: the
 // body stays pearl, so that everybody still finds their own fish, and the
 // fins take that rival's dye. A wake is the colour of the water it moves.
 // Nothing here is ever read by the rules.
 const paint = c => new T.Color(c).convertLinearToSRGB();
-const PEARL = colours[0], WAKES = [PEARL, "#d7ff72", "#ffb59d", "#ffffff"];
+const PEARL = colours[0];
+export const WAKES = [PEARL, "#d7ff72", "#ffb59d", "#ffffff", "#f2bfff", "#6dff4d"];
 export const COATS = [
   { name: "Pearl", dye: PEARL, fin: 0, body: 0 },
   { name: names[1] + "'s fins", dye: "#ff6a4a", fin: .9, body: .1 },
@@ -23,5 +24,5 @@ export function look(fish, { coat = 0, wake: w = 0 } = {}, gift = false) {
   const { dye, fin, body } = COATS[coat] ?? COATS[0];
   fish.wear(paint(dye), fin, body, gift);
   // Every shader that draws White's water holds this very colour.
-  coats[0].copy(paint(wake(w))); worn.value = w ? .8 : 0;
+  water(paint(wake(w)), w ? .8 : 0);
 }

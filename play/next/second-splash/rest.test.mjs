@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FIELD } from "./daily.mjs";
-import { mercy, NEWEST, start, step, TIDES } from "./rules.mjs";
+import { mercy, NEWEST, start, step } from "./rules.mjs";
 import { resting } from "./rival.mjs";
+import { TIDES } from "./ring.mjs";
 import { schools, shoal } from "./shoal.mjs";
 import { mark } from "../../kit/session.mjs";
 import { openPage } from "../../glass.mjs";

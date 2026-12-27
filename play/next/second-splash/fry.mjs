@@ -1,5 +1,5 @@
 import * as T from "/vendor/three-160.module.js";
-import { coats } from "./coats.mjs";
+import { coats, night } from "./coats.mjs";
 import { R, water } from "./water.mjs";
 import { both, meals, shoal, migration, WIN } from "./shoal.mjs";
 
@@ -72,22 +72,23 @@ function glints(dye, dye2) {
   geometry.setAttribute("shine", shine);
   const height = { value: 1 };
   const points = new T.Points(geometry, new T.ShaderMaterial({
-    uniforms: { height, dye, dye2 }, transparent: true, depthWrite: false,
+    uniforms: { height, dye, dye2, night }, transparent: true, depthWrite: false,
     vertexShader: `
       attribute vec3 shine;
-      uniform float height;
+      uniform float height, night;
       varying vec3 beam;
       void main() {
         beam = shine;
         vec4 eye = modelViewMatrix * vec4(position, 1.);
         gl_Position = projectionMatrix * eye;
-        gl_PointSize = height * projectionMatrix[1][1] * 2.65 / max(1.,-eye.z);
+        gl_PointSize = height * projectionMatrix[1][1] * (2.65 + 3.2 * night) / max(1.,-eye.z);
       }`,
     fragmentShader: `
       uniform vec3 dye, dye2;
+      uniform float night;
       varying vec3 beam;
       void main() {
-        vec2 p = gl_PointCoord - .5;
+        vec2 p = (gl_PointCoord - .5) * (1. + 1.2 * night);
         float r = length(p);
         float halo = 1. - smoothstep(.01,.45,r);
         float hot = 1. - smoothstep(.02,.28,r);
@@ -96,6 +97,13 @@ function glints(dye, dye2) {
         vec3 c = mix(vec3(.001,.026,.05),flame,hot);
         float glint = max(0.,1. - 86. * min(abs(p.x),abs(p.y))) * beam.y * halo;
         gl_FragColor = vec4(mix(c,vec3(1.,1.,.78),glint),halo * (.29 * beam.x + .86 * glint + .27 * alert));
+        if (night > 0.) {
+          // In the dark every fry is a small lamp, also while it swims.
+          // Many together must not run into one patch, so the light is thin and its heart small.
+          float lamp = max(0.,.16 * (exp(-5. * r * r) - exp(-6.05)) + .42 * exp(-60. * r * r));
+          vec4 own = vec4(mix(flame,vec3(1.,.93,.55),max(.6 * exp(-60. * r * r),glint)),min(1.,lamp * min(1.3,.4 + .6 * beam.x) + .86 * glint + .27 * alert * halo));
+          gl_FragColor = mix(gl_FragColor,own,night);
+        }
       }`,
   }));
   points.frustumCulled = false;
@@ -108,12 +116,12 @@ export function fry() {
   group.add(fish, light.points);
   // Gold that is only on its way is dim, most of all where it was just eaten.
   // The light on the water where it will rest is what to look at.
-  const dim = part => .3 + .7 * part * part;
+  const mix = (a, b, t) => a + (b - a) * t;
+  const dim = part => mix(.3 + .7 * part * part, .75 + .25 * part, night.value);
   const pivot = new T.Object3D(), tint = new T.Color();
   // Two staggered ranks turn from the leader back. Keep a little
   // clear water between the noses and the tails as they wheel.
   const rank = [-1, 0, 1, -.5, .5];
-  const mix = (a, b, t) => a + (b - a) * t;
   function add(a, r, z, yaw, size, glow, spark, alert = 0) {
     const j = fish.count++;
     pivot.position.set(Math.sin(a) * r, -Math.cos(a) * r, z);
@@ -143,7 +151,7 @@ export function fry() {
       if (i) dye2.value = coats[who || 1];
       const warning = who && hit?.n !== g.n, last = warning && s.score[who] === WIN - 1;
       if (!i) cut = warning && !last && !equal;
-      const fill = !journey ? 1 : .39 + .53 * journey.part ** 2;
+      const fill = !journey ? 1 : mix(.39 + .53 * journey.part ** 2, .85, night.value);
       const r = Math.hypot(g.x, g.y), n = !main ? 3 : s.over ? 16 : 5;
       const pass = hit?.n === g.n;
       // At match point the current school is the last possible

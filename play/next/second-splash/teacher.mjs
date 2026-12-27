@@ -76,12 +76,14 @@ export function teacher(view, calm) {
       }
       return said;
     },
+    // Whether the hand comes round before the first touch. A slingshot has his own way.
+    get shows() { return live && this.on && !help.slings; },
     // How far through its stroke the shown hand is, or 0. Before the first
     // touch and on still water the whole stroke comes round.
     stroke(s, waiting) {
       const f = s.players[0];
       if (!live || f.hand || help.slings) return 0;
-      if (!begun) return this.on ? showing(waiting).stroke : 0;
+      if (!begun) return this.shows ? showing(waiting).stroke : 0;
       // Soon for somebody who needs it, after a long pause for anybody.
       return ready(s, this.on && help.hand);
     },

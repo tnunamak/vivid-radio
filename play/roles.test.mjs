@@ -38,12 +38,13 @@ test("no page writes a colour of its own beside what somebody did", () => {
   assert.equal(own('lesson.why("Red +1", e, e.side ? "#ffb27a" : "#fff");').length, 1);
 });
 
+// Second Splash shows its score in a way of its own, and takes only names and colours from the list.
 // An element that shows a score has its name from the start, and a painted score gets one with the picture.
-for (const id of PLAYED) for (const newcomer of [false, true]) test(id + ": in the " + (newcomer ? "practice" : "match") + " your score has your name and every rival's has theirs", async () => {
+for (const id of NEW) for (const newcomer of [false, true]) test(id + ": in the " + (newcomer ? "practice" : "match") + " your score has your name and every rival's has theirs", async () => {
   let clock = 0; const { who } = rolesOf(id), page = await openPage(new URL("./next/" + GAMES[id].folder + "/page.mjs?named" + newcomer, import.meta.url).href, { newcomer, performance: { now: () => clock } });
   for (let i = 0; i < 40; i++) { clock += 1000 / 60; page.frame(); }
   const tags = page.made.filter(it => it.className === "who" && it.style.display !== "none").map(it => ({ name: it.textContent.replace(/ \d+ m$/, ""), colour: it.style.color }));
-  if (id === "hitch" || id === "secondsplash") return assert.match(source(id), id === "hitch" ? /score\.children\]\.forEach\(\(team, ?i\) ?=> ?names\.name\(team, ?i\)\)/ : /\.name\(/);
+  if (id === "hitch") return assert.match(source(id), /score\.children\]\.forEach\(\(team, ?i\) ?=> ?names\.name\(team, ?i\)\)/);
   // Some practices have nobody else in them, and no score yet.
   if (!newcomer) assert.ok(tags.length > 1, "nobody has a name"); if (tags.length) assert.deepEqual(tags[0], who[0]);
   for (const tag of tags) assert.deepEqual(tag, who.find(it => it.name === tag.name));
