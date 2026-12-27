@@ -14,9 +14,9 @@ export const SHOWN = [
   ["secondsplash", "Leap across the lagoon. Beat Red to the gold."],
   ["takeme", "Grab a hand, pull, let go. Reach the moon as two."],
   ["doublecross", "Cross your own trail around fish to catch them."],
-  ["unfell", "Pull the star's trail so it lands on your side."],
   ["byabreath", "Steer your ring through red. Surface first."],
   ["hitch", "Swim through its loop to knot the serpent."],
+  ["unfell", "Pull the star's trail so it lands on your side."],
 ];
 const down = letter => letter === "d" || letter === "m", WORD = { d: "down", m: "move", u: "up", c: "cancel" };
 // Takes every move, and at most one press or lift in a tick. In a tick without a touch

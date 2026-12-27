@@ -192,7 +192,7 @@ function frame(now) {
     try { scene.draw(s, look, dt); bad = 0; }
     catch (e) { if (++bad > 2) plain(); globalThis.reportError?.(e); } // One bad picture is only one.
   } else draw(g, s, look);
-  if (real) names.hide(); else for (const i of [0, 1]) names.put(i, ...place(i ? W - 78 : 78, 34)); // Beside the numbers.
+  if (real) names.hide(); else for (const i of [0, 1]) names.put(i, ...place(i ? W - 78 : 78, 34), { within: lesson.frame }); // Beside the numbers.
   lesson.draw(s);
 }
 
