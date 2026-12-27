@@ -58,7 +58,7 @@ const still = () => frame?.contentWindow?.still, sign = name => frame?.contentDo
 let resting = false;
 function rest() {
   if (!frame || !sheet.hidden) return; still()?.stop(); if (!resting) desk.rest(true, page()); resting = true; ring.hidden = true;
-  sheet.hidden = false; stage.inert = true; saw(); hears(); find("#on").focus({ preventScroll: true });
+  sheet.hidden = false; stage.inert = true; saw(); hears(); more(); find("#on").focus({ preventScroll: true });
 }
 // The game goes on after a breath over the still picture, or as soon as a finger is down. One that was
 // held by a finger waits for it, with a ring where it was.
@@ -71,6 +71,14 @@ function goes() { if (!resting || !sheet.hidden || still()?.stopped) return; res
 const hears = () => { const on = !page()?.muted, it = find("#sound"); it.setAttribute("aria-pressed", on); it.querySelector("i").textContent = on ? "on" : "off"; };
 press(find("#mark"), rest); press(find("#on"), () => goOn()); press(find("#all"), () => leave());
 press(find("#again"), () => { goOn(0); goes(); sign("again")?.click(); desk.look(page()); });
+// What only this game has, such as a match for two. It is chosen while the game still stands.
+function more() {
+  for (const it of sheet.querySelectorAll(".more")) it.remove();
+  for (const own of frame.contentDocument?.querySelectorAll('[data-sign="more"]') ?? []) {
+    const it = Object.assign(document.createElement("button"), { type: "button", className: "more", textContent: own.title });
+    press(it, () => { own.click(); desk.look(page()); goOn(); }); find("#all").before(it);
+  }
+}
 press(find("#sound"), () => { sign("sound")?.click(); hears(); });
 addEventListener("keydown", e => { if (e.key === "Escape") if (sheet.hidden) rest(); else goOn(); });
 

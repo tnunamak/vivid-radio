@@ -94,7 +94,8 @@ function again(keep) {
 pair.onclick = () => {
   if (mine !== null) return;
   const now = performance.now();
-  if (s.phase !== "over" && (s.round || s.moves.length || s.grab || s.plan?.recorded || due.length) && now >= changeUntil) {
+  // Whoever chose it over the stopped game has already said so.
+  if (!globalThis.still?.stopped && s.phase !== "over" && (s.round || s.moves.length || s.grab || s.plan?.recorded || due.length) && now >= changeUntil) {
     changeUntil = now + 2400;
     say(s.pair ? "Tap again to start over against Violet." : "Tap again to start a game for two.");
     return;

@@ -278,13 +278,19 @@ test("while a game runs there is one sign over it, and the line about recording 
   const places = new Set();
   for (const [id, { name }] of Object.entries(GAMES)) {
     await page.goto(url + "?game=" + id); await ready(); assert.deepEqual(await over(), ["mark"], id);
-    const { mark, frame, under } = await page.evaluate(() => { const box = it => { const { x, y, width, height } = it.getBoundingClientRect(); return [x, y, width, height]; }, view = document.querySelector("iframe").contentWindow, mark = box(document.querySelector("#mark")), meets = ([x, y, w, h]) => x < mark[0] + mark[2] && mark[0] < x + w && y < mark[1] + mark[3] && mark[1] < y + h; return { mark, frame: box(document.querySelector("iframe")), under: [...view.document.querySelectorAll("button")].filter(it => it.checkVisibility({ visibilityProperty: true }) && meets(box(it))).map(it => it.id) }; });
-    places.add(String(mark)); assert.deepEqual(frame, [0, 0, 390, 664], id + " does not have the whole screen"); assert.deepEqual(under, [], id + " has a sign of its own under the sign");
+    const { mark, frame, own } = await page.evaluate(() => { const box = it => { const { x, y, width, height } = it.getBoundingClientRect(); return [x, y, width, height]; }, view = document.querySelector("iframe").contentWindow, mark = box(document.querySelector("#mark")); return { mark, frame: box(document.querySelector("iframe")), own: [...view.document.querySelectorAll("button")].filter(it => it.checkVisibility({ visibilityProperty: true })).map(it => it.id) }; });
+    places.add(String(mark)); assert.deepEqual(frame, [0, 0, 390, 664], id + " does not have the whole screen"); assert.deepEqual(own, [], id + " shows signs of its own during play");
     await reach(page); assert.equal(await page.textContent("#name"), name);
     const tick = () => page.evaluate(() => document.querySelector("iframe").contentWindow.playing.s.tick), was = await tick(); await page.waitForTimeout(150); assert.equal(await tick(), was, id + " ran on behind the sheet");
     const loud = () => page.textContent("#sound"); assert.equal(await loud(), "Sound on", id); await page.tap("#sound"); assert.equal(await loud(), "Sound off", id + " cannot be made quiet"); assert.ok(await page.evaluate(() => document.querySelector("iframe").contentWindow.playing.muted)); await page.tap("#on"); assert.deepEqual(await over(), ["mark"], id);
   }
   assert.equal(places.size, 1, "the sign is not at the same place in every game");
+  // What only one game has stands behind the sign too, and one touch does it, also in the middle of a match.
+  const wide = () => page.evaluate(() => { const [on, off] = ["#on", "#off"].map(q => { const { x, width } = document.querySelector(q).getBoundingClientRect(); return x + width / 2; }); return Math.abs(on - off); });
+  await page.goto(url + "?game=unfell"); await ready(); await page.touchscreen.tap(195, 300); await page.waitForTimeout(400); await page.tap("#mark"); assert.ok(await wide() < 1, "the switch stands beside the middle");
+  assert.deepEqual(await page.locator("#sheet .more").allTextContents(), ["New game for two", "Share this fall"]); await page.locator("#sheet .more").first().tap();
+  assert.ok(await page.evaluate(() => document.querySelector("iframe").contentWindow.playing.s.pair)); assert.deepEqual(await over(), ["mark"]);
+  await page.tap("#mark"); assert.equal(await page.locator("#sheet .more").first().textContent(), "New game against Violet"); await page.tap("#on");
   // The check has teeth. Each of these takes the line, the switch or the way to them.
   for (const broken of ["#told{display:none!important}", "#record{visibility:hidden}", "#sheet #told{transform:translateY(900px)}", "#off{pointer-events:none}", "#mark{display:none}", "#off{min-height:0!important;height:20px!important}", "iframe{z-index:2}"]) {
     await page.goto(url + "?game=onepearl"); await ready(); await page.addStyleTag({ content: broken }); await assert.rejects(reach(page), undefined, broken + " was not noticed");
