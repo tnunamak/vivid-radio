@@ -13,7 +13,7 @@ import { createHand } from "../../kit/hand.mjs";
 import { teacher } from "./teacher.mjs";
 import { after as settle, careers, change, choices, closest, moment, open, witness } from "./career.mjs";
 import { banner, button, door, feat, feats, gifts, next, season, target } from "./card.mjs";
-import { clock, diary, FIELD, said as compared, seedOf, shade, today } from "./daily.mjs";
+import { clock, diary, FIELD, plain, said as compared, seedOf, shade, today } from "./daily.mjs";
 import { tally } from "./letters.mjs";
 import { closing } from "./closing.mjs";
 
@@ -156,7 +156,7 @@ function wardrobe(shown) {
   // Who has not won anything yet has a first race to learn, and no second place to go.
   daily.hidden = coat.hidden || fixed || !day && !(career.beaten || career.feats.length || career.season > 1);
   if (daily.hidden) return;
-  daily.innerHTML = door(!!day, !!pages.load(today())?.won);
+  daily.innerHTML = door(!!day, !!pages.load(today()));
   daily.setAttribute("aria-label", day ? "Back to the season" : "Today's water: the same lagoon for everybody");
 }
 coat.onclick = () => {
@@ -214,7 +214,7 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   score();
 }
 reset(day ? seedOf(day) : Number(params.get("seed") ?? draw()) | 0);
-document.querySelector("#restart").onclick = () => reset(s.seed);
+document.querySelector("#restart").onclick = () => reset(day && !tape ? following() : s.seed);
 function enqueue(key, x, y) {
   if (s.over) return;
   log.push([s.tick, key, x, y]);
@@ -237,6 +237,8 @@ canvas.onpointerdown = e => {
   if (s.over || tape) reset(s.over ? following() : s.seed);
   // The switch on the surrounding page may have changed while we waited.
   else if (!log.length && switched()) reset(s.seed, null, true);
+  // Midnight has passed over a race that nobody had begun.
+  else if (!log.length && day && day !== today()) reset(following());
   sound.ready(); pointer = e.pointerId; press.hidden = true;
   canvas.setPointerCapture(pointer);
   thumb = { x: e.clientX, y: e.clientY };
@@ -398,6 +400,8 @@ if (view) {
 }
 globalThis.playing = view && {
   get s() { return s; }, get log() { return log; }, sound,
+  // The date, only while the race on the page is one of today's water.
+  get day() { return tape ? tape.day : day ? plain(day) : undefined; },
   get ready() { return document.body.classList.contains("ready"); },
   get muted() { return muted; }, performance: view.performance,
 };
@@ -408,7 +412,7 @@ if (!view) {
 
 // The page, the recorder and a local replay all use the same finger.
 globalThis.secondSplash = view && {
-  record: () => ({ seed: s.seed, mode: s.mode, level: s.level, league: s.league ?? 0, habit: s.habit, ticks: s.tick, log: log.slice() }),
+  record: () => ({ seed: s.seed, mode: s.mode, level: s.level, league: s.league ?? 0, habit: s.habit, ...(playing.day && { day: playing.day }), ticks: s.tick, log: log.slice() }),
   replay: recording => reset(recording.seed, { ...recording }),
   seek(ticks) {
     if (!tape || !Number.isInteger(ticks) || ticks < 0 || ticks > 120 * 1200) return;
