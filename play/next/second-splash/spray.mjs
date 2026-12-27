@@ -1,4 +1,4 @@
-import { coats } from "./coats.mjs";
+import { coats, night } from "./coats.mjs";
 import * as T from "/vendor/three-160.module.js";
 import { random, STEP, TAU } from "../../kit/run.mjs";
 import { R, HALF } from "./water.mjs";
@@ -29,12 +29,13 @@ export function surfSpray(wakes, resolution, limit) {
   geometry.setAttribute("position", new T.BufferAttribute(data, 3));
   const material = new T.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { wakes: { value: wakes }, coats: { value: coats }, resolution: { value: resolution } },
+    uniforms: { wakes: { value: wakes }, coats: { value: coats }, night, resolution: { value: resolution } },
     fragmentShader: glass,
     vertexShader: `
       uniform highp sampler2D wakes;
       uniform vec3 coats[6];
       uniform vec2 resolution;
+      uniform float night;
       varying vec3 tint;
       varying float opacity, hot;
       void main() {
@@ -56,7 +57,7 @@ export function surfSpray(wakes, resolution, limit) {
         gl_PointSize = clamp(size * scale,1.,9.);
         float front = smoothstep(0.,12.,sin(fraction) * ${R.toFixed(1)});
         opacity = cap.y * front * (1. - t*t) * (.46 + .51 * crest);
-        tint = mix(coats[int(cap.z)], vec3(1.), .59);
+        tint = mix(coats[int(cap.z)], vec3(1.), .59 - .5 * night * step(.5,cap.z));
         hot = .21;
       }`,
   });

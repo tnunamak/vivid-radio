@@ -1,5 +1,5 @@
 import * as T from "/vendor/three-160.module.js";
-import { coats, colours, names, worn } from "./coats.mjs";
+import { colours, names, wake as water } from "./coats.mjs";
 
 // What White can wear. A coat carries the dye of a rival and is only paint: the
 // body stays pearl, so that everybody still finds their own fish, and the
@@ -24,5 +24,5 @@ export function look(fish, { coat = 0, wake: w = 0 } = {}, gift = false) {
   const { dye, fin, body } = COATS[coat] ?? COATS[0];
   fish.wear(paint(dye), fin, body, gift);
   // Every shader that draws White's water holds this very colour.
-  coats[0].copy(paint(wake(w))); worn.value = w ? .8 : 0;
+  water(paint(wake(w)), w ? .8 : 0);
 }

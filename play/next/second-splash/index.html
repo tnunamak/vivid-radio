@@ -57,7 +57,15 @@ output i.full{background:currentColor;box-shadow:0 0 10px currentColor}
 .crowd #field i.full{box-shadow:0 0 7px currentColor}
 header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0 0 6px #ffd345}
 .crowd #white{gap:clamp(3px,1vw,8px)}
-@media(prefers-reduced-motion:no-preference){output i.caught{animation:catch .55s ease-out}}
+/* What a catch brought flies to its mark, which is empty until then. */
+output i.coming{background:#06213888!important;box-shadow:none!important}
+#flights{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#flights i{position:absolute;left:0;top:0;width:38px;margin:-12px -19px;color:#ffc21f;filter:drop-shadow(0 0 7px #ffb000)}
+#flights .theirs{width:21px;margin:-7px -10.5px;filter:drop-shadow(0 0 3px #02142a)}
+#flights svg{display:block;width:100%;stroke:#fffbe6;stroke-width:1.5;fill:currentColor}
+#flights .theirs svg{stroke:none}
+#flights circle{fill:#04182c;stroke:none}
+#flights .twice{width:60px;margin:-17px -30px;font:850 29px/34px ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;text-align:center;color:#fff1cf;filter:none;text-shadow:0 0 3px #04182c,0 2px 8px #04182c}
 @keyframes catch{0%{scale:.65}27%{scale:1.82;box-shadow:0 0 18px 4px #ffe786}100%{scale:1}}
 .over output{visibility:hidden}
 .over header{background:none}
@@ -194,6 +202,7 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
     </svg>
   </button>
 </header>
+<div id="flights" aria-hidden="true"></div>
 <div id="home" class="season" hidden></div>
 <div id="end" role="status" hidden>
   <div id="score" role="img"></div>

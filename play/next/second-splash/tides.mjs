@@ -1,6 +1,6 @@
 import * as T from "/vendor/three-160.module.js";
 import { clamp, mix } from "../../kit/run.mjs";
-import { night } from "./coats.mjs";
+import { dusk, night } from "./coats.mjs";
 
 // The same lagoon in five waters, one for each tide. The first is the sea as
 // it is painted. The others give every brightness of that painting a new
@@ -20,13 +20,14 @@ export const WATERS = [
 // The evening between the first tide and the night of the second.
 const EVENING = { ...WATERS[4], open: "#a8443c", turn: .9 };
 
-// How bright a wave is at night. It flashes as it is made and is a thin, dim
-// line .4 s later, so that the gold stays the first thing to be seen.
+// How bright a wave is at night. It flashes as it is made and is a dim line
+// .4 s later, so that the gold stays the first thing to be seen. A rival's is
+// hardly more than a thread.
 // follow: 2 for a wave White is aiming at, 1 for the newest own one, or 0.
 const FLASH = 48;
 export function ember(age, follow, who, players) {
   const flash = clamp(1 - age / FLASH, 0, 1) ** 2;
-  return Math.max((who ? .45 : .9) * flash, follow ? .14 + .18 * follow : !who ? .18 : players > 2 ? .12 : .16);
+  return Math.max((who ? .30 : .9) * flash, follow ? (who ? .12 + .07 * follow : .24 + .19 * follow) : !who ? .24 : players > 2 ? .08 : .11);
 }
 const paint = c => new T.Color(c).convertLinearToSRGB();
 const mixed = w => ({ ...w, ...Object.fromEntries(["deep", "open", "light"].map(k => [k, paint(w[k] ?? "#000")])) });
@@ -40,7 +41,7 @@ export function mood() {
     // The way from one water to another. The painted one has no colours of its own to begin with.
     set(from, to = from, k = 0) {
       for (const name of ["deep", "open", "light"]) uniforms[name].value.lerpColors(from.turn ? from[name] : to[name], to.turn ? to[name] : from[name], k);
-      uniforms.turn.value = mix(from.turn, to.turn, k); uniforms.glow.value = mix(from.glow, to.glow, k);
+      uniforms.turn.value = mix(from.turn, to.turn, k); dusk(mix(from.glow, to.glow, k));
     },
     // The light goes over to the next tide. k: how far, from 0 to 1. After the
     // first one the sun sets, and the night waits for its moon.

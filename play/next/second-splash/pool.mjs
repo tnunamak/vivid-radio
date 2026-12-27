@@ -6,8 +6,8 @@ import { R, wrap } from "./water.mjs";
 
 // Where the ring of your own leap closes, the water keeps its light for a
 // while: who waits there is thrown much harder, and that throw counts twice.
-// Its light shows the place from the leap on. Only gold is clearer: gold-coloured
-// light says that food will be here, this one that the own wave will throw you here.
+// Its light shows the place from the leap on. It looks like what it is, a piece
+// of the own wave that lies on the shore. Only gold is clearer.
 const SWELL = 60, FAINT = .64, FLARE = .75;
 
 // How bright the pool is, from 0 to 1. It wells up while the last of the ring
@@ -29,7 +29,7 @@ export function follow() {
       if (own && k <= 0) a = own.a;
       const here = own && Math.abs(wrap(own.a - a)) < .15;
       k = here ? k + clamp(shine(own, s.tick) - k, -1 / 60, 1 / 30) : Math.max(0, k - 1 / 60);
-      lit = clamp(lit + (here && own.lit ? 1 / 9 : -1 / 24), 0, 1);
+      lit = clamp(lit + (here && own.lit ? 1 / 18 : -1 / 24), 0, 1);
     },
   };
 }
@@ -38,24 +38,26 @@ export function pool() {
   // Towards the middle of the pool, its reach in metres, and its light.
   const at = new T.Vector4(), light = follow();
   let reach = 0;
-  return { uniforms: { lagoon: { value: at } },
+  return { uniforms: { lagoon: { value: at } }, get lift() { return light.lit; },
     reset() { light.reset(); }, tick(s) { light.tick(s); reach = ring(s)?.reach ?? reach; },
     draw() { at.set(Math.sin(light.a), -Math.cos(light.a), reach, Math.max(light.k, light.lit * .8) * (1 + FLARE * light.lit)); },
   };
 }
 
-// Living light under the skin of the water: bright veins, a torn edge.
+// A swell in White's own colour along the shore, with the same warm rim as his
+// wave. It has no veins: a net of light on the water always means gold.
 export const POOL = `
   uniform vec4 lagoon;
-  vec3 pooled(vec3 c, vec3 p, vec4 veins, vec4 salt, vec2 warp, float free) {
-    float d = ${R.toFixed(1)} * acos(clamp(dot(p, vec3(lagoon.xy,0.)),-1.,1.)) + 3.2 * warp.x + 1.6 * (salt.g - .5);
-    float wide = lagoon.z;
-    float inside = 1. - smoothstep(wide - 1.4, wide + .3, d);
-    float edge = exp(-1.1 * abs(d - wide + .8));
-    float net = smoothstep(.12,.95,veins.r + .22 * (salt.r - .3));
-    float spark = smoothstep(.62,.95,salt.r) * smoothstep(.25,.7,veins.g);
-    vec3 lit = inside * (vec3(.02,.46,.52) + vec3(.22,.86,.90) * net + vec3(.6,1.,.9) * .7 * spark);
-    lit += edge * vec3(.12,.62,.70) * (.45 + .8 * net);
+  vec3 pooled(vec3 c, vec3 p, vec3 own, vec4 veins, vec4 salt, vec2 warp, float free) {
+    float d = ${R.toFixed(1)} * acos(clamp(dot(p, vec3(lagoon.xy,0.)),-1.,1.));
+    if (d > lagoon.z + 4.) return c;
+    float up = max(0., lagoon.w - 1.);
+    float along = 1. - smoothstep(.25 * lagoon.z, lagoon.z + 1., d + 2. * warp.x);
+    float across = ${R.toFixed(1)} * p.z + 2.6 * warp.y + 1.5 * (salt.g - .5);
+    float broad = 2.4 + 2.2 * up;
+    float crest = exp(-across * across / (broad * broad)) * (.55 + .6 * salt.r);
+    float rim = exp(-pow((across + 1.7 * broad) / (.55 * broad), 2.));
+    vec3 lit = along * (own * crest * (.62 + .5 * up) + vec3(1.,.55,.36) * rim * .26);
     // Light on light: the moon behind it stays the moon.
-    return 1. - (1. - min(c,1.)) * (1. - min(lit * 1.25 * lagoon.w * (.5 + .5 * free),1.));
+    return 1. - (1. - min(c,1.)) * (1. - min(lit * lagoon.w * (.6 + .4 * free),1.));
   }`;
