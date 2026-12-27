@@ -130,7 +130,7 @@ const finPaint = `
   uniform vec3 dye;
   uniform vec3 before;
   uniform float early, grown;
-  uniform float scarlet, taut, time, level, rush, edge, loaded, night;
+  uniform float scarlet, taut, time, level, rush, edge, loaded, night, under;
   void main() {
     float u = st.x, v = st.y;
     // New fins run out over the old ones, from the body to the tips.
@@ -141,7 +141,7 @@ const finPaint = `
     float rib = abs(fract(u * rays + .5) - .5);
     float line = 1. - smoothstep(.0, min(.48, .055 + .62 * fwidth(rib)), rib);
     float hem = min(min(u, 1. - u), (1. - v) * 1.65);
-    float ink = 1. - smoothstep(.002, .022 + .65 * fwidth(hem), hem);
+    float ink = 1. - smoothstep(.002 + .035 * under, .022 + .045 * under + .65 * fwidth(hem), hem);
     float stripe = 1. - smoothstep(.005,.06,abs(v - .79 - .045 * cos(u * 7.)));
     float shine = smoothstep(.67,1.,sin(8. * v + 3. * u + 2. * time));
     // In the dark the pale blue of White is too near to Blue. There the wings are white.
@@ -159,6 +159,8 @@ const finPaint = `
     c = mix(c,spar,1. - smoothstep(.024,.079,u));
     c = mix(c,vec3(.013,.092,.17), ink * .91);
     float alpha = clamp(.64 + .22 * v + .26 * line + .46 * ink + .13 * share, 0., 1.);
+    // Over a rival the wings are closed, with a dark rim, or he looks like a part of White.
+    alpha = max(alpha, .97 * under);
     if (loaded > .0 && abs(part) < 1.5) {
       // A band builds from the body to both wingtips in flight. Rose
       // carries her own colour when she prepares the same stroke.
@@ -213,7 +215,7 @@ function wetSkin(geometry, vertexShader, u) {
 function model(red, i) {
   const body = new T.Group(), hide = skin();
   const uniforms = { night, scarlet: { value: +red }, dye: { value: coats[i] }, before: { value: coats[i] }, early: { value: +red }, grown: { value: 9 } }, flesh = { value: +red };
-  for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush", "edge", "outline", "loaded"]) uniforms[name] = { value: 0 };
+  for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush", "edge", "outline", "loaded", "under"]) uniforms[name] = { value: 0 };
   body.add(new T.Mesh(hide, new T.ShaderMaterial({
     uniforms: { ...uniforms, scarlet: flesh, border: { value: 0 } }, vertexShader: bodyVertex, fragmentShader: bodyPaint,
   })));
@@ -243,7 +245,7 @@ function model(red, i) {
 // has no ink and no gold, so nobody takes it for the one they steer.
 function pale(faint) {
   const body = new T.Group(), uniforms = { faint };
-  for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush", "edge", "outline", "loaded", "border"]) uniforms[name] = { value: 0 };
+  for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush", "edge", "outline", "loaded", "under", "border"]) uniforms[name] = { value: 0 };
   const light = (geometry, vertexShader, ribs) => {
     const material = new T.ShaderMaterial({ uniforms, vertexShader, transparent: true, depthWrite: false, side: ribs ? T.DoubleSide : T.FrontSide,
       fragmentShader: `
@@ -284,7 +286,7 @@ export function flier(i, faint = null) {
   const root = new T.Group(), frame = new T.Group();
   const nose = new T.Vector3(), centre = new T.Vector3(), place = new T.Vector3();
   root.add(frame); frame.add(body);
-  let bearing, spread, lean, tension, size, fold, hit, crowd, calm, glance, here = false;
+  let bearing, spread, lean, tension, size, fold, hit, crowd, calm, glance, under = 0, here = false;
   return { root, mirror,
     // Another dye on the fins, and a little of it on the body.
     // gift: they are new, and wait for hero() to grow them.
@@ -299,7 +301,7 @@ export function flier(i, faint = null) {
       root.visible = here = !!f; mirror.visible = !!f?.wet;
       if (!f) return;
       u.level.value = level;
-      bearing = heading(f); spread = .56; lean = tension = fold = calm = glance = 0;
+      bearing = heading(f); spread = .56; lean = tension = fold = calm = glance = under = 0;
       hit = null;
     },
     tick(f, tick, players, rested = 0, gold = null, folded = false) {
@@ -314,6 +316,8 @@ export function flier(i, faint = null) {
       // Who lies still for a while after a landing folds them as well.
       const close = folded ? 1 : clamp((14-gap)/9, 0, 1);
       fold += (close - fold) * (close > fold ? .28 : .13);
+      const below = red ? 0 : clamp((12 - Math.min(...players.filter(q => q && q !== f).map(q => Math.hypot(f.x-q.x, f.y-q.y)), 14)) / 3, 0, 1);
+      under += (below - under) * .3;
       const waits = rested > 24;
       calm += (waits - calm) * (waits ? .04 : .3);
       glance = Math.sin(Math.PI * clamp((rested - GLANCE.from) / GLANCE.ticks, 0, 1));
@@ -339,7 +343,8 @@ export function flier(i, faint = null) {
       const lit = !!target;
       u.edge.value = lit ? (target.take ? 2 : 1) : 0;
       u.loaded.value = crowd && f.hand ? (f.wet ? (f.curl || 0) * waterLeft(f, tick) : finLoad(f)) : 0;
-      u.outline.value = lit ? .59 + .20 * pulse : crowd && !red ? .24 : .126;
+      u.outline.value = lit ? .59 + .20 * pulse : (crowd && !red ? .24 : .126) + .2 * under;
+      u.under.value = under;
       const age = (tick - f.since) * STEP;
       const slap = f.wet ? 0 : Math.exp(-age * 7);
       const rush = f.kick / 36 * (f.wet ? 1 : Math.exp(-age * 3.75));
@@ -409,7 +414,7 @@ export function flier(i, faint = null) {
       const to = -.24 * roam * Math.cos(time * .8), turn = to - body.rotation.z;
       body.rotation.set(mix(body.rotation.x, .1 + .1 * Math.sin(time * 1.6), e), mix(body.rotation.y, .32 * roam * Math.sin(time * .8 + .6), e),
         body.rotation.z + Math.atan2(Math.sin(turn), Math.cos(turn)) * e, "ZXY");
-      u.edge.value = u.loaded.value = u.rush.value = 0;
+      u.edge.value = u.loaded.value = u.rush.value = u.under.value = 0;
       u.outline.value = .126; u.time.value = time * .62; u.beat.value = .12; u.taut.value = .25;
       u.bend.value = mix(u.bend.value, .3 * Math.cos(time * .8), e);
       u.open.value = mix(u.open.value, .93 + .09 * Math.sin(time * 2.3) + .2 * spring, e);

@@ -1,5 +1,5 @@
-// What the first race of By a Breath has to teach: bank towards red, go through its ring, and you
-// are ahead. ../../kit/lesson.mjs shows it.
+// What the first race of By a Breath has to teach: bank towards the green opening in red's ring, go
+// through, and you are ahead. ../../kit/lesson.mjs shows it.
 import { clamp } from "../../kit/run.mjs";
 import { REACH, start, step } from "./rules.mjs";
 
@@ -13,7 +13,7 @@ export function practice(seed, uses = 0) {
   let finger; return { s, step(due) { while (due.length) { const [letter, x, y] = due.shift(); finger = { down: letter === "d" || letter === "m", cancel: letter === "c", x, y }; if (letter !== "m") break; } step(s, finger, IDLE); } };
 }
 
-export const say = () => "Steer through red!";
+export const say = () => "Steer through green!";
 
 // at gives the place of a ring on the glass. The thumb goes to red's side, stays there while the ring
 // swims over, and lets go. Then the ring glides on through red.
@@ -29,14 +29,17 @@ export const you = s => ({ x: s.rings[0].x, y: s.rings[0].h, get shape() { retur
 
 export const rival = s => ({ x: s.rings[1].x, y: s.rings[1].h, get shape() { return hoop(s.rings[1]); } });
 
-const hoop = r => Array.from({ length: 33 }, (_, i) => { const q = i / 32 * TAU; return { x: r.x + r.r * Math.cos(r.a) * Math.cos(q), y: r.h - r.r * Math.sin(r.a) * Math.cos(q), z: r.r * Math.sin(q) }; });
+// The opening in red's ring, which is what the move goes through. Red itself is the rival, here and in the race.
+export const gate = s => s.rings[1].h > s.rings[0].h ? { x: s.rings[1].x, y: s.rings[1].h, get shape() { return hoop(s.rings[1], .7); } } : null;
+
+const hoop = (r, part = 1) => Array.from({ length: 33 }, (_, i) => { const q = i / 32 * TAU; const w = r.r * part; return { x: r.x + w * Math.cos(r.a) * Math.cos(q), y: r.h - w * Math.sin(r.a) * Math.cos(q), z: w * Math.sin(q) }; });
 
 // Two seconds after the finger lifted, a ring that was steered at red is nearly there. One that was not never
 // comes, and says so at once, before the hand is back.
 const LONG = 240, OFF = .8;
 export function judge(s, how) {
   const [a, b] = s.rings, e = s.events.find(e => !e.who && (e.kind === "through" || e.kind === "beside"));
-  if (e?.kind === "through") return { yes: "Through red!", get x() { return b.x; }, get y() { return b.h; }, get shape() { return hoop(b); }, again: 1700 };
-  if (e || Math.abs(a.x - b.x) > (how.up > LONG ? OFF : 2.6) || s.tick > 1500) return { no: "Aim for red!", x: b.x, y: b.h, again: 1100 };
+  if (e?.kind === "through") return { yes: "Right through!", get x() { return b.x; }, get y() { return b.h; }, get shape() { return hoop(b); }, again: 1700 };
+  if (e || Math.abs(a.x - b.x) > (how.up > LONG ? OFF : 2.6) || s.tick > 1500) return { no: b.x < a.x ? "Further left!" : "Further right!", way: b.x < a.x ? -1 : 1, x: b.x, y: b.h, again: 1100 };
   return null;
 }

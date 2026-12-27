@@ -11,7 +11,12 @@ export const goes = s => you(s) ?? false;
 // Once the light was let go the serpent follows it and ties itself, so there is nothing to say. The words are
 // back when it does not come.
 const FOLLOWS = 1.6;
-export const say = s => s.sun.down ? opening(s)?.lift ? "Let go now!" : "Pull the light through!" : s.knot || s.sun.fx && s.sun.age < FOLLOWS ? "" : "Pull the light through!";
+export const say = s => s.sun.down ? held(opening(s)) : s.knot || s.sun.fx && s.sun.age < FOLLOWS ? "" : "Pull to tie it!";
+// The same goes for a finger that stays down after the head went through, or when there is no loop any more.
+const held = gate => gate?.lift ? "Let go now!" : !gate || gate.entered ? "" : "Pull to tie it!";
+// The loop that is meant, along the serpent itself, and then the knot that it became.
+export const lit = s => { const gate = opening(s)?.loop, [from, to] = s.finish ? ends(s) : gate ? [gate.i, gate.j] : []; return to ? s.animal.p.slice(Math.round(from), Math.round(to) + 1).map(({ x, y, z }) => ({ x, y, z })) : null; };
+const ends = s => [s.finish.links[0], s.finish.links.at(-1)];
 
 // The hand makes the first stroke of the demonstration that runs in the picture, then waits, lifted,
 // for the knot. After a touch there is no demonstration. at is the place of the light on the glass, where the
@@ -24,13 +29,13 @@ export function path(seed, at) {
 let last = null;
 export function stroke(seed) {
   if (last?.seed === seed) return last;
-  const { s, next } = show(seed), way = []; let ticks = 0, lift = null;
+  const { s, next } = show(seed), way = []; let ticks = 0, lift = null, tied = 0;
   while (!next()) {
-    ticks++; const { down, fx: x, fy: y } = s.sun;
+    ticks++; if (s.events.some(e => e.kind === "knot")) tied = ticks; const { down, fx: x, fy: y } = s.sun;
     if (!lift && down) { if (!way.length) way.push({ x, y, down, ms: 0 }); else if (ticks % 6 === 0) way.push({ x, y, down, even: true, ms: 50 }); }
     else if (!lift && way.length) lift = ticks;
   }
-  return last = { seed, way, after: (ticks - lift) / .12 };
+  return last = { seed, way, after: (ticks - lift) / .12, tied };
 }
 
 // The serpent waits as long as a finger only rests on the light. The hand pulls after as many ticks.
@@ -38,7 +43,7 @@ export const rests = (s, how) => s.sun.down && !how.half && how.ticks >= 30;
 
 export function judge(s, how) {
   const head = s.animal.p[0], e = kind => s.events.some(e => e.kind === kind);
-  if (e("knot")) { const a = s.animal.p, from = Math.round(s.finish.links[0]), to = Math.round(s.finish.links.at(-1)); return { yes: "Tied it! +1", x: s.finish.x, y: s.finish.y, z: .4, shape: a.slice(from, to + 1).map(p => ({ x: p.x, y: p.y, z: p.z })), again: 1900 }; }
+  if (e("knot")) { return { yes: "Tied it! +1", x: s.finish.x, y: s.finish.y, z: .4, shape: lit(s), again: 1900 }; }
   if (e("caught")) return { no: "Swim away sooner!", x: head.x, y: head.y, again: 900 };
   if (e("thread")) return { step: "Through the loop" };
   // Whoever only tapped would wait for the serpent's next pass without a word.

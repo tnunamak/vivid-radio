@@ -9,6 +9,7 @@ import { LEVELS } from "./rival.mjs";
 import { prepare, soundscape } from "./sound.mjs";
 import { budget, meter } from "./pace.mjs";
 import { createLesson } from "../../kit/lesson.mjs";
+import { namesOf, rolesOf } from "../../kit/roles.mjs";
 import * as first from "./first.mjs";
 
 const $ = selector => document.querySelector(selector);
@@ -26,12 +27,12 @@ const dawn = $("#dawn"), beam = $("#first-beam"), star = $("#first-star");
 const mute = $("#mute"), pair = $("#pair");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 let changeUntil = 0, failures = 0, kept = null, real = null; // The match that waits while the first one teaches.
-const none = [];
+const none = [], names = namesOf("unfell"), sides = rolesOf("unfell").who;
 const place = (x, y) => [canvas.clientWidth * (.5 + (x - 200) / stage.across), y * canvas.clientHeight / 760];
 const lesson = createLesson({
-  name: "unfell", canvas: () => canvas, calm: calm.matches, wake: "Now beat Violet!", say: first.say, path: first.path, judge: first.judge, you: first.you, goes: first.goes, place,
+  name: "unfell", canvas: () => canvas, calm: calm.matches, wake: "Beat Violet!", start: "", onward: first.onward, named: false, say: first.say, path: first.path, judge: first.judge, you: first.you, goes: first.goes, place,
   // The hand pulls in a copy.
-  demo: { after: 2200, begin() { kept = s; s = structuredClone(s); }, step(rows) { fly(rows); }, end() { s = kept; kept = null; } },
+  demo: { after: 2200, begin() { kept = s; s = structuredClone(s); }, step(rows) { fly(rows); return s; }, end() { s = kept; kept = null; } },
   match: () => real ?? s, begin(wait) { teach(wait, 0); }, renew(uses, wait) { teach(wait, uses); }, done({ seed, pair }) { reset(start(seed, { pair })); },
 });
 function teach(wait, uses) { reset(first.practice(wait.seed, uses)); real = wait; s.taught = true; }
@@ -39,7 +40,7 @@ function teach(wait, uses) { reset(first.practice(wait.seed, uses)); real = wait
 function tell() {
   for (const e of s.events) if (e.kind === "land" && s.point >= 0) {
     const mine = s.point === 0, text = s.pair ? (mine ? "Amber +1" : "Violet +1") : mine ? "Violet missed. You +1" : "You missed. Violet +1";
-    lesson.why(text, { x: e.x, y: 640 }, mine ? "#ffcf82" : "#ddc7ff");
+    lesson.why(text, { x: e.x, y: 640 }, sides[mine ? 0 : 1].colour);
   }
 }
 function setMuted(value) {
@@ -246,6 +247,7 @@ function frame(now) {
   }
   if (dawn.classList.contains("lit") && s.phase !== "over" && pace.sample(now)) size();
   if (failures > 2) { firstLight(); lesson.draw(s); return; }
+  stage.only = lesson.guides; // Then nothing shines but the place to pull. Not in s, which is the recorded match.
   try {
     if (!draw) {
       firstLight();
@@ -258,6 +260,8 @@ function frame(now) {
     if (++failures > 2) say("The detailed picture could not start. The fall can still be played.");
     console.warn(error);
   }
+  // Each row of lamps says whose it is.
+  for (const i of [0, 1]) names.put(i, ...place(i ? 347 : 53, 672), s.pair && !real && !i ? { name: "Amber" } : {});
   lesson.draw(s);
 }
 size();

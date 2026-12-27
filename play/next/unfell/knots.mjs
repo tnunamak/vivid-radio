@@ -85,11 +85,11 @@ export function imprints(gl) {
       data[n++] = mode; data[n++] = live; data[n++] = flash; data[n++] = clock;
     }
   }
-  return (s, across) => {
+  return (s, across, only) => {
     n = 0;
     const story = replay(s);
     for (let side = 0; side < 2; side++) {
-      const active = side === shoreLight(s);
+      const active = !s.taught && !only && side === shoreLight(s);
       const pulse = .5 + .5 * Math.cos(s.tick / 22);
       mark(side ? W - 106 : 106, 698, active ? 29 + 2 * pulse : 24,
         SIDE[side], active ? 1 : .58, 0, 2 * side, +active, active ? pulse * .35 : 0, s.tick / 150);
@@ -100,7 +100,7 @@ export function imprints(gl) {
       const ageOfHit = sinceCatch(s, p);
       const save = !s.grab && s.save === m.at;
       const focus = m.at === story?.lead.at;
-      const back = focus || !story ? 1 : story.settled ? .12 : 1 - (m === story.last ? .23 : .57) * story.strength;
+      const back = s.taught ? .3 : focus || !story ? 1 : story.settled ? .12 : 1 - (m === story.last ? .23 : .57) * story.strength;
       const strike = ageOfHit < 0 ? 0 : live * Math.exp(-ageOfHit / (save ? 58 : 28));
       const flash = focus ? Math.max(strike, (story.settled ? .49 : .24) * story.strength) : strike;
       const age = s.phase === "fall" ? s.cursor / 120 : m.at / 120;

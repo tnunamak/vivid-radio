@@ -146,7 +146,7 @@ function closingMark(g, e, age) {
   }
 }
 
-function breach(g, e, age, calm) {
+function breach(g, e, age, calm, quiet) {
   for (const [j, f] of e.catch.entries()) {
     const p = clamp((age - .065 * Math.min(j, 5)) / .69, 0, 1);
     if (p === 1) continue;
@@ -162,7 +162,7 @@ function breach(g, e, age, calm) {
     glow(g, x, y, 24, color[e.side], .6);
     fry(g, x, y, angle, Math.sin(30 * p), 1 + up * .55, "white");
   }
-  if (!e.catch.length) return;
+  if (!e.catch.length || quiet) return;
   const label = (e.pearl ? (e.side ? "CPU stole " : "You stole ") : name[e.side] + " +") + e.catch.length;
   const x = clamp(e.x, 67, W - 67);
   const top = Math.min(...e.polygon.map(p => p.y)), bottom = Math.max(...e.polygon.map(p => p.y));
@@ -191,7 +191,7 @@ function board(g, s, effects, clock) {
   }
 }
 
-export function draw(g, s, { clock, spines, tails, effects, hints, started, taught, practice, calm }) {
+export function draw(g, s, { clock, spines, tails, effects, hints, started, taught, practice, quiet, calm }) {
   const t = calm ? 0 : clock;
   sky(g, pool, "#041823", "#084458", "#063547", "#041823");
   for (let i = 0; i < 88; i++) {
@@ -215,7 +215,7 @@ export function draw(g, s, { clock, spines, tails, effects, hints, started, taug
   for (const [i, n] of s.needles.entries()) wake(g, n.wake, i, s.pearl, t);
   for (const [i, h] of hints.entries()) invitation(g, s, h, i, t);
   for (const e of effects) if (e.kind === "loop") {
-    breach(g, e, clock - e.at, calm);
+    breach(g, e, clock - e.at, calm, quiet);
     closingMark(g, e, clock - e.at);
   }
   for (const [i, n] of s.needles.entries()) needle(g, n, i, spines[i], calm ? 0 : t * 5 + tails[i]);

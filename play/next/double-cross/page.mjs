@@ -3,6 +3,7 @@ import { pack } from "../../kit/tape.mjs";
 import { createSound } from "../../kit/sound.mjs";
 import { N, start, step, view } from "./rules.mjs";
 import { createLesson } from "../../kit/lesson.mjs";
+import { namesOf, rolesOf } from "../../kit/roles.mjs";
 import * as first from "./first.mjs";
 import { offer } from "./wake.mjs";
 import { draw } from "./water.mjs";
@@ -17,21 +18,22 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let s, pointer, queue, log, started, effects, spines, tails, hints, clock, owed, previous, lastTurn;
 let audible = true, bad = 0, kept = null, real = null; // The match that waits while the first one teaches.
 let fresh = false; // Whoever has just learnt the move needs no hint in the picture, which looks as if the game played by itself.
-const none = [], ice = "#a5f6ff", fire = "#ffb27a";
+const none = [], names = namesOf("doublecross"), [ice, fire] = rolesOf("doublecross").who.map(it => it.colour);
 const look = { clock: 0, spines: null, tails: null, effects: null, hints: null, started: false, calm, near: -1 };
 
 // These are the actual page strokes, in the same format as run().
 export function recording() { return { seed, options, logs: [pack(log)], ticks: s.tick }; }
 export function picture() { return view(s); }
 
+const place = (x, y) => { const box = canvas.getBoundingClientRect(); return [box.left + x * box.width / W, box.top + y * box.height / H]; };
 const lesson = createLesson({
-  name: "doublecross", canvas: () => canvas, calm, wake: "Now beat orange!", ...first, say: s => first.say(kept?.s ?? s),
-  place(x, y) { const box = canvas.getBoundingClientRect(); return [box.left + x * box.width / W, box.top + y * box.height / H]; },
+  name: "doublecross", canvas: () => canvas, calm, wake: "Beat Red!", ...first, say: s => first.say(kept?.s ?? s),
+  place,
   match: () => real ?? s, begin: wait => restart(wait), done() { restart(); fresh = true; },
   // The hand swims with a copy of the sea.
   demo: {
     begin() { kept = { s, queue, effects, hints, spines, tails, started, clock, lastTurn }; s = structuredClone(s); queue = []; effects = effects.slice(); spines = spines.map(q => q.slice()); tails = tails.slice(); started = true; },
-    step(rows) { clock += STEP; queue = rows.map(([k, x, y]) => ({ down: k !== "u", x, y })); tick(); },
+    step(rows) { clock += STEP; queue = rows.map(([k, x, y]) => ({ down: k !== "u", x, y })); tick(); return s; },
     end() { ({ s, queue, effects, hints, spines, tails, started, clock, lastTurn } = kept); kept = null; },
   },
   chime(kind, n) { if (kind === "yes") sound.play("chord", n > 1 ? [6, 9, 11, 13, 16] : [6, 9], .16, .07); if (kind === "no") sound.play("drop", 0, .1); },
@@ -138,7 +140,7 @@ function tick() {
     if (e.catch?.length) effects = effects.filter(old => !old.catch || old.at === clock);
     if (e.kind === "pin") effects = effects.filter(old => !old.catch || clock - old.at < .55);
     effects.push({ ...e, at: clock, sounded: 0, finish: s.over && e.catch?.length });
-    if (e.catch?.length && !real) lesson.why(e.pearl ? (e.side ? "Orange stole " : "You stole ") + e.catch.length : (e.side ? "Orange looped " : "You looped ") + e.catch.length, e, e.side ? fire : ice);
+    if (e.catch?.length && !real) lesson.why(e.pearl ? (e.side ? "Red stole " : "You stole ") + e.catch.length : (e.side ? "Red looped " : "You looped ") + e.catch.length, e, e.side ? fire : ice);
     if (e.kind === "pin") sound.play("chord", [5, 9, 12], .09, .04);
     if (e.kind === "drop") sound.play("drop", 1, .07);
     if (e.kind === "loop") {
@@ -177,12 +179,13 @@ function frame(now) {
     sound.play("drop", (e.side ? 2 : 7) + e.sounded++, .15);
   }
   look.clock = clock; look.spines = spines; look.tails = tails;
-  look.effects = effects; look.hints = hints; look.started = started || !!real; look.taught = !!real || fresh; look.practice = !!real; // A score that falls back to nothing would look lost.
+  look.effects = effects; look.hints = hints; look.started = started || !!real; look.taught = !!real || fresh; look.practice = !!real; look.quiet = !!real || !!kept; // A score that falls back to nothing would look lost, and what the hand catches in its copy is nobody's.
   if (scene) {
     scene.pace(gap);
     try { scene.draw(s, look, dt); bad = 0; }
     catch (e) { if (++bad > 2) plain(); globalThis.reportError?.(e); } // One bad picture is only one.
   } else draw(g, s, look);
+  if (real) names.hide(); else for (const i of [0, 1]) names.put(i, ...place(i ? W - 78 : 78, 34)); // Beside the numbers.
   lesson.draw(s);
 }
 

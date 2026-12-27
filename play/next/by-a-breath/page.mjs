@@ -7,6 +7,8 @@ import { song } from "./song.mjs";
 import { pace } from "./pace.mjs";
 import { project } from "./camera.mjs";
 import { createLesson } from "../../kit/lesson.mjs";
+import { namesOf, rolesOf } from "../../kit/roles.mjs";
+import { marks } from "./depth.mjs";
 import * as first from "./first.mjs";
 
 const ask = new URLSearchParams(location.search);
@@ -22,17 +24,17 @@ let game = race(opening), kept = null, tries = 0, real = null, seen = null, // r
    owner = null, time = 0, elapsed = 0, ending = 0, previous = null;
 let draw, gl, preparing, waited = 0, late = false, scale = 1, lost = false, resizing = false, still = false;
 let asleep = document.hidden;
-const arrows = new Set(), none = [], silver = "#d9fbff", red = "#ff9a7d";
+const arrows = new Set(), none = [], names = namesOf("byabreath"), [mine, theirs] = rolesOf("byabreath").who;
 const place = (x, h, z = 0) => { if (!seen) return [innerWidth / 2, innerHeight / 2]; const p = project(seen, x, h, z); return [p.x * innerWidth / seen.w, p.y * innerHeight / seen.tall]; };
 const glass = (x, y) => [innerWidth / 2 + (x - 200) * scale, innerHeight / 2 + (y - 380) * scale];
 const lesson = createLesson({
-  name: "byabreath", canvas: () => canvas, calm, wake: "First to the top!", say: first.say, judge: first.judge, you: first.you, rival: first.rival, onward: first.onward, place, glass,
+  name: "byabreath", canvas: () => canvas, calm, wake: "First to the top!", say: first.say, judge: first.judge, you: first.you, rival: first.rival, onward: first.onward, gate: first.gate, place, glass,
   path: s => first.path(s, r => { const [x, y] = place(r.x, r.h); return { x: 200 + (x - innerWidth / 2) / scale, y: 380 + (y - innerHeight / 2) / scale }; }),
   // The hand steers a race of its own from the same start.
   demo: {
     after: 2300,
     begin() { kept = { game, elapsed, time }; game = race(real.s.seed, first.practice(real.s.seed, tries)); },
-    step(rows) { for (const row of rows) game.send(...row); game.tick(); if (!muted) sound.tick(game.s); time += STEP; },
+    step(rows) { for (const row of rows) game.send(...row); game.tick(); if (!muted) sound.tick(game.s); time += STEP; return game.s; },
     end() { ({ game, elapsed, time } = kept); kept = null; },
   },
   match: () => (real ?? game).s, begin() { teach(real ?? game, 0); }, renew(uses) { teach(real, uses); }, done({ seed }) { reset(seed); },
@@ -43,7 +45,7 @@ function send(letter, x, y) { game.send(letter, x, y); lesson.touch(letter, x, y
 function tell(s) {
   lesson.watch(s);
   for (const e of s.events) if (e.kind === "through" || e.kind === "beside") {
-    const r = s.rings[e.who]; lesson.why((e.who ? "Red" : "You") + (e.kind === "through" ? " went through " + (e.who ? "you" : "red") : " slipped past"), { get x() { return r.x; }, get y() { return r.h; } }, e.who ? red : silver);
+    const r = s.rings[e.who]; lesson.why((e.who ? "Red" : "You") + (e.kind === "through" ? " went through " + (e.who ? "you" : "Red") : " slipped past"), { get x() { return r.x; }, get y() { return r.h; } }, (e.who ? theirs : mine).colour);
   }
 }
 
@@ -174,6 +176,12 @@ document.addEventListener("visibilitychange", () => rest(document.hidden));
 canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); lost = true; cancel(); sound.on(false); });
 canvas.addEventListener("webglcontextrestored", () => { build(); sound.on(!muted); });
 
+// Whose drop is whose on the line that says how far it still is.
+function label(f, s) {
+  if (f.practice || s.over || f.replay) return names.hide();
+  const m = marks(f, s), k = innerHeight / f.tall, x = (m.x - 40 * m.unit) * innerWidth / f.w, you = m.silver * k, red = m.red * k, off = Math.max(0, 16 - Math.abs(you - red)) / 2, way = you > red ? 1 : -1;
+  names.put(0, x, you + off * way); names.put(1, x, red - off * way);
+}
 function announce(s) {
   const metres = s.finish.margin;
   const by = metres < .01 ? "less than a centimetre" : metres < 1
@@ -221,8 +229,8 @@ function frame(now) {
   }
   time += dt * (calm && !game.log.length ? .18 : 1);
   const f = game.look(game.s, canvas.width, canvas.height, time, ending, calm);
-  f.detail = budget.detail;
-  draw(f, game.s); seen = f;
+  f.detail = budget.detail; f.practice = !!real; // The line with the two drops tells of a race.
+  draw(f, game.s); seen = f; label(f, game.s);
   if (!f.replay) lesson.draw(game.s);
   if (f.replay && result.className === "shown") result.className = "shown replay";
   still = f.still;

@@ -1,8 +1,9 @@
 import { clamp, mix } from "../../kit/run.mjs";
 import { brush, glint } from "./brush.mjs";
 import { smooth } from "./lens.mjs";
+import { rolesOf } from "../../kit/roles.mjs";
 
-const colours = [0xff5935, 0xffbf39, 0x55ffd0, 0xc8a3ff];
+const colours = rolesOf("takeme").who.map(it => parseInt(it.colour.slice(1), 16)); colours[0] = 0xff5935; // The red of the suit, deeper than letters may be.
 export const teamColour = badge => colours[badge];
 
 // Two stars climb opposite rims. Distance counts only when both chests

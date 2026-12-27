@@ -38,34 +38,49 @@ canvas{display:block;width:100%;height:100%;cursor:grab;opacity:0}
 .ready canvas{opacity:1}
 canvas:active{cursor:grabbing}
 #press{left:49%;top:61%}
-header{position:fixed;inset:0 0 auto;display:flex;justify-content:center;align-items:center;gap:clamp(12px,7vw,38px);pointer-events:none;background:linear-gradient(#021632a6,transparent);padding:calc(env(safe-area-inset-top) + 5px) 0 24px;height:calc(env(safe-area-inset-top) + 76px)}
+header{position:fixed;inset:0 0 auto;display:flex;justify-content:center;align-items:center;gap:clamp(12px,7vw,38px);pointer-events:none;background:linear-gradient(#021632a6,transparent);padding:calc(env(safe-area-inset-top) + 5px) 62px 0;height:calc(env(safe-area-inset-top) + 76px)}
 button{width:48px;height:48px;pointer-events:auto;color:inherit;background:none;border:none;cursor:pointer;position:absolute;display:grid;place-items:center;filter:drop-shadow(0 1px 3px #062138)}
 button svg{stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65;width:22px;height:22px}
 #speaker{left:max(14px,env(safe-area-inset-left))}
 #restart{right:max(14px,env(safe-area-inset-right))}
 #speaker.off .rays,#speaker:not(.off) .mute{display:none}
-output{display:flex;gap:clamp(4px,1.8vw,9px);align-items:center;color:#e3ffff;filter:drop-shadow(0 1px 2px #011e30)}
-#red{color:#ff8060;flex-direction:row-reverse}
-output i{display:block;width:clamp(9px,3.2vw,13px);aspect-ratio:1;transform:rotate(45deg);border-radius:60% 10% 60% 10%;border:1.5px solid currentColor;background:#06213888}
-output i.full{background:currentColor;box-shadow:0 0 10px currentColor}
-.crowd header output i.loose,.crowd #field i.loose:not(.full){background:#ffbb10;border-color:#fff9ae;box-shadow:0 0 8px #ffb020;scale:1.38}
-.crowd header{gap:clamp(9px,4vw,22px);background:linear-gradient(#021632dc,#03203e75 52%,transparent)}
-.crowd #field{display:grid;grid-template-columns:repeat(2,auto);gap:5px clamp(7px,2.5vw,16px)}
-.crowd #field output{gap:clamp(2px,.71vw,4px);flex-direction:row}
-.crowd #field i{width:clamp(6px,2.35vw,10px);border-width:1.25px;border-color:color-mix(in srgb,currentColor 76%,white)}
-.crowd #field i:not(.full){background:#02122be8}
-.crowd #field i.full{box-shadow:0 0 7px currentColor}
-header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0 0 6px #ffd345}
-.crowd #white{gap:clamp(3px,1vw,8px)}
+/* My number against that of the rival who leads. Everybody's five catches are
+   one bar, and the other rivals have only that, in the row below. */
+header{flex-wrap:wrap;align-content:flex-start;column-gap:clamp(8px,2.6vw,13px);row-gap:7px}
+header::after{content:"";order:3;flex-basis:100%}
+#field{display:contents}
+output{display:grid;grid-template-columns:repeat(5,1fr);order:4;width:33px;border-radius:9px;background:#04182c73;box-shadow:0 0 0 1.5px currentColor,0 0 0 3px #04182ca6;transition:opacity .2s;color:#fffdf0;filter:drop-shadow(0 1px 2px #011e30)}
+#white{order:0}
+.lead{order:2;position:relative}
+#white,.lead{width:46px;gap:2px;margin:0 9px;background:none;box-shadow:none}
+.lead::before{content:"";position:absolute;left:calc(-18px - clamp(8px,2.6vw,13px)/2);top:19px;width:18px;height:6px;border-radius:9px;background:#a9dbe6;box-shadow:0 0 0 2px #04182c}
+output b{display:none;grid-area:1/1/2/6;height:44px;margin:0 -9px 1px}
+#white b,.lead b{display:block}
+output b svg{display:block;width:100%;height:100%;fill:none;stroke:none;stroke-width:0}
+output i{display:block;height:7px}
+output i:first-child{border-radius:9px 0 0 9px}
+output i:nth-child(5){border-radius:0 9px 9px 0}
+#white i,.lead i{height:6px;background:#04182cd9;box-shadow:0 0 0 1px #04182c99}
+#field i.full,#white i.full{background:currentColor}
+#field i.loose,#white i.loose{background:#ffc21f;box-shadow:0 0 7px #ffb020}
+#field .none:not(.lead){opacity:0}
+/* Something to eat lies there, and nothing may hide it. */
+header.through{background:none}
+.through output{opacity:.42}
+/* One catch from the end of the race. */
+.near b{animation:near .62s ease-in-out infinite alternate}
+@keyframes near{to{scale:1.13;filter:drop-shadow(0 0 7px currentColor)}}
+@media(prefers-reduced-motion:reduce){.near b{animation:none;filter:drop-shadow(0 0 7px currentColor)}}
 /* What a catch brought flies to its mark, which is empty until then. */
-output i.coming{background:#06213888!important;box-shadow:none!important}
+output i.coming{background:#04182cd9!important;box-shadow:none!important}
 #flights{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 #flights i{position:absolute;left:0;top:0;width:38px;margin:-12px -19px;color:#ffc21f;filter:drop-shadow(0 0 7px #ffb000)}
 #flights .theirs{width:21px;margin:-7px -10.5px;filter:drop-shadow(0 0 3px #02142a)}
 #flights svg{display:block;width:100%;stroke:#fffbe6;stroke-width:1.5;fill:currentColor}
 #flights .theirs svg{stroke:none}
 #flights circle{fill:#04182c;stroke:none}
-#flights .twice{width:60px;margin:-17px -30px;font:850 29px/34px ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;text-align:center;color:#fff1cf;filter:none;text-shadow:0 0 3px #04182c,0 2px 8px #04182c}
+#twice{position:fixed;left:0;top:0;width:44px;margin:-15px -22px;font:850 26px/30px ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;text-align:center;color:#ffd45a;pointer-events:none;-webkit-text-stroke:4px #04182c;paint-order:stroke}
+#praise{position:fixed;margin:0;translate:-50% -50%;white-space:nowrap;font:850 20px/1.2 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;color:#ffe9a0;pointer-events:none;-webkit-text-stroke:4px #04182c;paint-order:stroke}
 @keyframes catch{0%{scale:.65}27%{scale:1.82;box-shadow:0 0 18px 4px #ffe786}100%{scale:1}}
 .over output{visibility:hidden}
 .over header{background:none}
@@ -76,7 +91,7 @@ output i.coming{background:#06213888!important;box-shadow:none!important}
 #end.scored::before{opacity:1}
 #end.aside::before{opacity:0}
 #feat,#who{background:#031a3385;box-shadow:0 0 16px 9px #031a3385;border-radius:18px}
-.over #yes,.over #say,.over #show{opacity:0!important}
+.over #praise,.over #say,.over #show{opacity:0!important}
 #end>*{position:relative;opacity:0}
 #end #hero{flex:1;min-height:0;width:100%}
 #score{width:min(58vw,27vh,300px);filter:drop-shadow(0 3px 8px #02142a99)}
@@ -171,11 +186,7 @@ output i.coming{background:#06213888!important;box-shadow:none!important}
 #say.goal span:first-child{text-align:right}
 #say.goal span:last-child{text-align:left}
 #say.now.here{padding:3px 20px 6px;border-radius:99px;background:#04182ce0;-webkit-text-stroke:0;translate:-50% -100%}
-#say.theirs{color:#ff8060}
 #say.now{font-size:clamp(36px,11vw,56px)}
-#say.right{color:#ffe9a0}
-#yes{position:fixed;left:50%;top:40%;translate:-50% -50%;width:min(44vw,260px);pointer-events:none}
-#yes svg{display:block;width:100%}
 output.first i:first-child{box-shadow:0 0 14px currentColor;scale:1.7}
 small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
 </style>
@@ -184,15 +195,13 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
 <canvas aria-label="Second Splash. You are white. Lift to leap. Press again in the air to catch your wave on the far side. Drag to steer. In a crowd, lift when a rival has a white edge to knock a catch loose. Gold tips mean you can take it. First to five golden schools wins."></canvas>
 <div id="name" aria-hidden="true"></div>
 <svg id="show" aria-hidden="true">
-  <line id="path" stroke="#ffe69a" stroke-width="5" stroke-dasharray=".5 12"/>
   <line id="went" stroke="#e7fbff" stroke-width="5"/>
   <line id="miss" stroke="#ffcf3f" stroke-width="5"/>
   <circle id="ring" stroke="#ffd75c" stroke-width="3.5"/>
-  <circle id="mark" stroke="#ffd75c" stroke-width="3"/>
   <circle id="burst" stroke="#fff3bd" stroke-width="6"/>
   <g id="ghost"></g>
 </svg>
-<div id="yes" hidden></div>
+<p id="praise" role="status" hidden></p>
 <p id="say" role="status" hidden></p>
 <div id="press" aria-hidden="true" hidden></div>
 <header>
@@ -215,6 +224,7 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
   </button>
 </header>
 <div id="flights" aria-hidden="true"></div>
+<div id="twice" aria-hidden="true" hidden>×2</div>
 <div id="home" class="season" hidden></div>
 <div id="end" role="status" hidden>
   <div id="score" role="img"></div>

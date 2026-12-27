@@ -126,7 +126,7 @@ export function read(it, level = 1) {
   c.owned = own(c, it?.owned ?? Object.fromEntries(kinds.map(k => [k, BEFORE[k](c)])));
   return { ...c, look: wear.read(it?.look, c), said: typeof it?.said === "string" ? it.said : "",
     told: counts(it?.told), lost: counts(it?.lost),
-    skills: ["own", "knock"].filter(k => Array.isArray(it?.skills) && it.skills.includes(k)) };
+    skills: ["own", "knock", "ring"].filter(k => Array.isArray(it?.skills) && it.skills.includes(k)) };
 }
 // Two careers of one phone. The one that has come further counts, and every
 // feat and skill of both is there.
