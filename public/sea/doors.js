@@ -52,7 +52,7 @@ export function createTrail(history) {
 
 const STILL = 512, SPOKEN = 5000, LONG = 6000 // dots from top to bottom of the picture in the opening; how long the words stay after a touch; when the way out is offered during a long wait
 export function createDoors({reduced, wake, setImmersive, visible = () => true, page = window, next = null}) {
-  const {document} = page, el = (kind, more) => Object.assign(document.createElement(kind), more), style = el("style"), sign = el("button", {id: "doorSign", type: "button"}), cover = el("div", {id: "doorCover"}), image = el("img", {alt: ""}), out = el("button", {type: "button", textContent: "Back to the sea"})
+  const {document} = page, el = (kind, more) => Object.assign(document.createElement(kind), more), style = el("style"), sign = el("button", {id: "doorSign", type: "button"}), cover = el("div", {id: "doorCover"}), image = el("img", {alt: ""}), out = el("button", {type: "button", textContent: "To the sea"})
   style.textContent = `#doorGame,#doorCover{position:fixed;z-index:0;left:0;top:0;width:100%;height:100%;border:0}
 #doorCover{z-index:1;opacity:0;visibility:hidden;background:#06111b;transition:opacity .35s,visibility .35s}#doorCover.on{opacity:1;visibility:visible}#doorCover img{width:100%;height:100%;object-fit:cover;display:block}
 #doorCover button{position:absolute;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s}#doorCover.long button{opacity:1;visibility:visible}
