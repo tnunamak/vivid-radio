@@ -1,6 +1,6 @@
 // Small signs on the water: rings, the blade where Red is about to cut, arrows, sparks, the bars of
 // the score and a fingertip. And the few words and numbers of the match.
-import { RULES } from "./evening.mjs";
+import { BEATEN, RULES, SAYS } from "./evening.mjs";
 import { pool } from "./gl.mjs";
 
 export const RING = 0, CUT = 1, ARROW = 2, SPARK = 3, BAR = 4, TOUCH = 5;
@@ -64,7 +64,7 @@ in vec2 at; in vec4 ink; out vec4 color;
 void main() { color = vec4(ink.rgb, 1.)*ink.a*texture(sheet, at).a; }`];
 
 const FONT = "system-ui, sans-serif", ROW = 72, WIDE = 1024, TALL = 768;
-export const WORDS = ["Won by", "Red won by", "Draw", "Your biggest win!", "Your biggest win", "Level", "First to 21!", "Red cut", "You cut", "Red took", "You took", "fish!", "!", "Again", "Red remembers.", "Loyal fish", ...RULES];
+export const WORDS = ["Won by", "Red won by", "Draw", "Your biggest win!", "Your biggest win", "Level", "First to 21!", "Red cut", "You cut", "Red took", "You took", "fish!", "!", "Again", "Red remembers.", "Loyal fish", ...RULES, BEATEN, ...SAYS.news.split("\n")];
 
 // All of them once, white on nothing. VEIL is a soft dark cushion.
 export function sheet(paper) {

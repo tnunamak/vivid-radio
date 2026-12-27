@@ -3,7 +3,7 @@
 // fish faces, its colour) never goes back into the rules.
 import { W, H, TAU, clamp, mix } from "../../kit/run.mjs";
 import { LAST, LEVELS, SNAP as N } from "./rules.mjs";
-import { STILL } from "./evening.mjs";
+import { BEATEN, STILL } from "./evening.mjs";
 import { arrived, curled, freed, ripe } from "./sight.mjs";
 import { programs, rows } from "./gl.mjs";
 import { createPace } from "./pace.mjs";
@@ -186,9 +186,9 @@ export function createScene(canvas, paper) {
     const at = letters++ * 12;
     word[at] = x; word[at + 1] = y; word[at + 2] = w; word[at + 3] = h;
     word[at + 4] = c.x; word[at + 5] = c.y; word[at + 6] = c.w; word[at + 7] = c.h;
-    const warm = side === 1, plain = side === 2, dark = side === 3, gold = side === 4;
-    word[at + 8] = dark ? .045 : warm || gold ? 1 : plain ? .90 : .74;
-    word[at + 9] = dark ? .04 : warm ? .62 : gold ? .91 : plain ? .86 : .98;
+    const warm = side === 1, plain = side === 2, dark = side === 3, gold = side === 4, bright = side === 5;
+    word[at + 8] = dark ? .045 : warm || gold || bright ? 1 : plain ? .90 : .74;
+    word[at + 9] = dark ? .04 : bright ? 1 : warm ? .62 : gold ? .91 : plain ? .86 : .98;
     word[at + 10] = dark ? .11 : warm ? .47 : gold ? .54 : plain ? .90 : 1;
     word[at + 11] = solid;
   }
@@ -228,8 +228,9 @@ export function createScene(canvas, paper) {
     for (const q of it.sparks) put(SPARK, q.x, q.y, q.size, 0, q.side, 1, 0);
     const { red, cut, touch } = it, won = it.winner === 0, ink = it.winner === null ? 2 : it.news ? 4 : it.winner; // What was won is ice, the biggest win is gold.
     if (cut) line_(cut.took ? [cut.by ? "Red took" : "You took", cut.fish, "fish!"] : cut.by ? ["Red cut", cut.fish, "fish!"] : ["You cut", cut.fish, "!"], 200, PLACE.cut.words, 25, cut.by, cut.show);
-    line_(it.winner === null ? ["Draw"] : [won ? "Won by" : "Red won by", it.lead], 200, PLACE.result, 40, ink, it.words);
-    for (const i of [0, 1]) line_([it.score[i]], i ? 232 : 168, PLACE.score, 26, i, it.words); line_([":"], 200, PLACE.score - 1, 24, 2, it.words * .8);
+    if (it.crown) { line_([BEATEN], 200, PLACE.result, 38, 4, it.words); line_(["Won by", it.lead], 200, PLACE.score, 20, 0, it.second); }
+    else line_(it.winner === null ? ["Draw"] : [won ? "Won by" : "Red won by", it.lead], 200, PLACE.result, 40, ink, it.words);
+    if (!it.crown) { for (const i of [0, 1]) line_([it.score[i]], i ? 232 : 168, PLACE.score, 26, i, it.words); line_([":"], 200, PLACE.score - 1, 24, 2, it.words * .8); }
     if (it.news) { line_(["Your biggest win!"], 200, PLACE.best, 23, 4, it.second); for (let i = 0; i < 10; i++) { const a = (i % 2) * Math.PI + ((i >> 1) - 2) * .36; put(SPARK, 200 + (122 + 34 * it.second) * Math.cos(a), PLACE.result - 8 + (34 + 14 * it.second) * Math.sin(a), 13 + 5 * Math.sin(t * 4 + i * 2), 0, 2, it.second * .9, 0); } }
     else if (it.best) line_(["Your biggest win", ":", it.best], 200, PLACE.best, 17, 2, it.second * .8);
     if (red) {
@@ -238,7 +239,8 @@ export function createScene(canvas, paper) {
       if (red.hot) put(SPARK, red.x - 31 * red.size, red.y, 90 * red.hot, 0, 0, red.hot * .8, 0);
     }
     if (it.tells) line_(["Red remembers."], PLACE.says.x, PLACE.says.y, 18, 1, it.tells);
-    if (says) line_([says.text], PLACE.rule.x, PLACE.rule.y, 15, 2, says.show);
+    if (says?.news) says.text.split("\n").forEach((text, i) => line_([text], 200, i ? PLACE.news.below : PLACE.news.y, i ? 32 : 38, 5, says.show));
+    else if (says) line_([says.text], PLACE.rule.x, PLACE.rule.y, 15, 2, says.show);
     const { x, y } = PLACE.touch, beat = .5 + .5 * Math.sin(t * 4.2);
     if (touch) { put(SPARK, x, y, 62 + 8 * beat, 0, 2, touch * .75, 0); put(TOUCH, x, y, 16 - 2.5 * beat, 0, 2, touch, 0); put(RING, x, y, 18 + 12 * beat, 0, 2, touch * (1 - beat), 2.2); line_(["Again"], x, PLACE.again, 31, 4, touch); }
   }

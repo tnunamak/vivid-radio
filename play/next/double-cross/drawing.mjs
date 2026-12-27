@@ -13,7 +13,9 @@ const soft = p => p * p * (3 - 2 * p), spin = a => Math.atan2(Math.sin(a), Math.
 // Where everything of an ending lies. Red pulls the rope with the knots behind him.
 export const PLACE = { left: 40, right: W - 40, top: 100, bottom: 505, above: 280, cut: { y: 381, r: 82, words: 488 },
   best: 535, result: 570, score: 607, red: { x: 264, y: 680, size: 2.15 }, says: { x: 172, y: 638 }, rule: { x: 186, y: 636 }, pool: { x: 36, y: 640 }, touch: { x: 330, y: 662 }, again: 700,
-  rope: { from: -12, to: 200, y: 690, first: 12, step: 17, wide: 8.8, tall: 14.5 } };
+  rope: { from: -12, to: 200, y: 690, first: 12, step: 17, wide: 8.8, tall: 14.5, wave: 2 }, news: { y: 168, below: 208 } };
+// The same rope across the whole picture, for the one ending that is about it (./crown.mjs).
+export const BIG = { from: -12, to: W + 12, y: 412, first: 56, step: 48, wide: 29, tall: 56, wave: 0 };
 
 // Watches a match and keeps what its drawing may need. It only looks. whose: the colours that were seen right before this step, for
 // what the end says of a cut is what was seen: so many fish leapt away.
@@ -99,18 +101,26 @@ function play(turn) {
   };
 }
 
+const slack = done => soft(Math.min(1, done * 1.6)) * (1.4 - .4 * done); // It is tied loosely, and pulled tight.
 // Your own rope, with a knot for every Red that was ever beaten. A knot is a closed ring of the line itself, the move of the game.
 // The rope burns as far as the last knot. From there to Red it is thread, with an open ring for every Red still to come.
 // knots: 1.5 is one knot, and one half tied. fire is low, or the flames would fill the rings.
-export function rope(knots, x = 0) {
+export function rope(knots, x = 0, place = PLACE.rope) {
   if (!knots) return { lines: [], open: [] };
-  const { from, to, y, first, step, wide, tall } = PLACE.rope, all = [], lie = u => y + 2 * Math.sin(u * .045), tied = i => clamp(knots - i, 0, 1); let long = 0, last = 0;
-  for (let u = from; u <= to; u += .5) {
-    const i = clamp(Math.round((u - first) / step), 0, LEVELS - 1), done = tied(i), q = (u - first) / step - i + .5, on = done && q > 0 && q < 1, a = q * 2 * Math.PI, loose = soft(Math.min(1, done * 1.6)) * (1.4 - .4 * done); // It is tied loosely, and pulled tight.
+  const { from, to, y, first, step, wide, tall, wave } = place, k = step / PLACE.rope.step, all = [], lie = u => y + wave * Math.sin(u * .045), tied = i => clamp(knots - i, 0, 1); let long = 0, last = 0;
+  for (let u = from; u <= to; u += .5 * k) {
+    const i = clamp(Math.round((u - first) / step), 0, LEVELS - 1), done = tied(i), q = (u - first) / step - i + .5, on = done && q > 0 && q < 1, a = q * 2 * Math.PI, loose = slack(done);
     const p = { x: x + u + (on ? wide * loose * Math.sin(a) : 0), y: lie(u) - (on ? tall * loose * (1 - Math.cos(a)) / 2 : 0) }; if (all.length) long += dist(p, all.at(-1)); all.push({ ...p, d: long }); if (on) last = all.length - 1;
   }
   return { lines: [{ line: all.slice(0, last + 1), fire: .35 }, { line: all.slice(last), fire: 0 }].filter(q => q.line.length > 1).map(q => ({ ...q, side: 0, fill: 0, solid: 1 })),
-    open: Array.from({ length: LEVELS }, (_, i) => ({ x: x + first + i * step, y: lie(first + i * step) - 5.5, size: 4.5, show: 1 - tied(i) })).filter(q => q.show) };
+    open: Array.from({ length: LEVELS }, (_, i) => ({ x: x + first + i * step, y: lie(first + i * step) - 5.5 * k, size: 4.5 * k, show: 1 - tied(i) })).filter(q => q.show) };
+}
+// The closed ring of one knot, without the rope to its sides: from where the line crosses itself round to there.
+export function knot(i, place, done = 1) {
+  const { y, first, step } = place, wide = place.wide * slack(done), tall = place.tall * slack(done), // Of a rope without a wave.
+    at = q => { const u = first + (i + q - .5) * step; return { x: u + wide * Math.sin(q * 2 * Math.PI), y: y - tall * (1 - Math.cos(q * 2 * Math.PI)) / 2 }; };
+  let low = .01, high = .25; for (let k = 0; k < 20; k++) { const q = (low + high) / 2; if (at(q).x < first + i * step) low = q; else high = q; }
+  let long = 0; const line = Array.from({ length: 41 }, (_, k) => at(low + (1 - 2 * low) * k / 40)); return line.map((p, k) => ({ ...p, d: long += k ? dist(p, line[k - 1]) : 0 }));
 }
 
 // Everything that an ending shows, for the seconds since the end. had, scars: how many scars Red had before this match, and has now.

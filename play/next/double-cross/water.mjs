@@ -3,7 +3,7 @@ import { W, H, clamp, mix } from "../../kit/run.mjs";
 import { big, box, disc, glow, line, ring, sky, text } from "../../kit/ink.mjs";
 import { LAST, LEVELS, SNAP as N } from "./rules.mjs";
 import { PLACE } from "./drawing.mjs";
-import { STILL } from "./evening.mjs";
+import { BEATEN, STILL } from "./evening.mjs";
 import { arrived, freed, ripe } from "./sight.mjs";
 
 const ice = "#88f5ff", fire = "#ff8b46", gold = "#ffe88b", deep = "#042534";
@@ -205,7 +205,8 @@ function closes(g, it, t, says) {
   for (const q of it.sparks) glow(g, q.x, q.y, q.size, light[q.side] ?? gold, 1);
   const { red, cut, touch } = it, won = it.winner === 0, tint = it.news ? gold : light[it.winner] ?? "white";
   if (cut) solid(cut.show, () => big(g, cut.took ? `${cut.by ? "Red" : "You"} took ${cut.fish} fish!` : cut.by ? `Red cut ${cut.fish} fish!` : `You cut ${cut.fish}!`, 200, PLACE.cut.words, 24, light[cut.by], 5, deep));
-  solid(it.words, () => { big(g, it.winner === null ? "Draw" : (won ? "Won by " : "Red won by ") + it.lead, 200, PLACE.result, 38, tint, 6, deep); for (const i of [0, 1]) big(g, String(it.score[i]), i ? 232 : 168, PLACE.score, 25, light[i], 5, deep); text(g, ":", 200, PLACE.score, 22, "white"); });
+  if (it.crown) { solid(it.words, () => big(g, BEATEN, 200, PLACE.result, 37, gold, 6, deep)); solid(it.second, () => big(g, "Won by " + it.lead, 200, PLACE.score, 19, ice, 4, deep)); }
+  else solid(it.words, () => { big(g, it.winner === null ? "Draw" : (won ? "Won by " : "Red won by ") + it.lead, 200, PLACE.result, 38, tint, 6, deep); for (const i of [0, 1]) big(g, String(it.score[i]), i ? 232 : 168, PLACE.score, 25, light[i], 5, deep); text(g, ":", 200, PLACE.score, 22, "white"); });
   if (it.news) solid(it.second, () => { big(g, "Your biggest win!", 200, PLACE.best, 22, gold, 5, deep); for (let i = 0; i < 10; i++) { const a = (i % 2) * Math.PI + ((i >> 1) - 2) * .36; glow(g, 200 + 156 * Math.cos(a), PLACE.result - 8 + 48 * Math.sin(a), 13 + 4 * Math.sin(t * 4 + i * 2), gold, 1); } });
   else if (it.best) solid(it.second * .85, () => text(g, "Your biggest win: " + it.best, 200, PLACE.best, 17, "#cfe9ee"));
   if (red) solid(red.show, () => {
@@ -213,7 +214,8 @@ function closes(g, it, t, says) {
     needle(g, { x: 0, y: 0, speed: N.speed * (.25 + .75 * red.swims) }, 1, Array.from({ length: 7 }, (_, i) => -.62 * red.turn * (1 - i / 6) ** 2), t * 5 + (1 - red.swims) * 14, red.scars, red.hot);
   });
   solid(it.tells, () => big(g, "Red remembers.", PLACE.says.x, PLACE.says.y, 17, light[1], 4, deep));
-  if (says) solid(says.show, () => big(g, says.text, PLACE.rule.x, PLACE.rule.y, 15, "white", 4, deep));
+  if (says?.news) solid(says.show, () => says.text.split("\n").forEach((text, i) => big(g, text, 200, i ? PLACE.news.below : PLACE.news.y, i ? 31 : 37, "white", 6, deep)));
+  else if (says) solid(says.show, () => big(g, says.text, PLACE.rule.x, PLACE.rule.y, 15, "white", 4, deep));
   const { x, y } = PLACE.touch, beat = .5 + .5 * Math.sin(t * 4.2);
   solid(touch, () => { glow(g, x, y, 60, gold, .7); disc(g, x, y, 16 - 2.5 * beat, "#ffffff38"); ring(g, x, y, 16 - 2.5 * beat, "white", 2); big(g, "Again", x, PLACE.again, 30, gold, 6, deep); });
   solid(touch * (1 - beat), () => ring(g, x, y, 18 + 12 * beat, gold, 2.2));

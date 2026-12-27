@@ -24,7 +24,7 @@ test("a win goes one level up, a clear one two, two losses in a row go one down,
   assert.equal((await open("levels-later", disk)).end(...L), 4); // A loss before a win does not count any more.
   assert.equal(JSON.parse(disk.kept.get("lab:progress:doublecross:rank")).played, 10); // Nobody sees how strong this hand is, but each match is counted.
   const clear = await open("levels-clear", phone(knows)); assert.deepEqual([C, C, C, C, C].map(q => clear.end(...q)), [1, 3, 5, 6, 7]); const four = await open("levels-four", phone(knows, ["lab:level:doublecross", "4"])); assert.deepEqual([C, C].map(q => four.end(...q)), [4, 5]);
-  const top = await open("levels-top", phone(knows, ["lab:level:doublecross", "7"])); assert.deepEqual([W, L, L, L].map(q => top.end(...q)), [7, 7, 7, 6]);
+  const top = await open("levels-top", phone(knows, ["lab:level:doublecross", "7"], ["lab:progress:doublecross:evening", JSON.stringify({ open: 1, on: 0, v: 1 })])); assert.deepEqual([W, L, L, L].map(q => top.end(...q)), [7, 7, 7, 6]);
   const low = await open("levels-low", phone(knows)); assert.deepEqual([L, L, L].map(q => low.end(...q)), [1, 1, 1]);
 });
 
@@ -56,7 +56,7 @@ test("at the end Restart is away, for Again stands on the water, and that the sc
 test("Red gets a scar for each Red that was beaten or left out, also for the last one, and keeps them all", async () => {
   const at = async (name, ...rows) => { const disk = phone(knows, ...rows), it = await open(name, disk); return (...score) => { it.end(...score); return Math.max(...[...disk.kept].filter(([k]) => k.endsWith("progress:doublecross")).map(([, v]) => JSON.parse(v).scars ?? 0)); }; };
   const first = await at("scars"); assert.equal(first(21, 12), 1); assert.equal(first(21, 5), 3, "a clear win leaves one out"); assert.equal(first(3, 21), 3); assert.equal(first(3, 21), 3, "a loss took one away"); assert.equal(first(3, 21), 3, "the easier Red has fewer"); assert.equal(first(21, 12), 3, "the same Red twice"); assert.equal(first(21, 12), 4);
-  const last = await at("scars-last", ["lab:level:doublecross", "7"]); assert.equal(last(3, 21), 6, "who was there already has them"); assert.equal(last(21, 12), 7); assert.equal(last(21, 2), 7);
+  const last = await at("scars-last", ["lab:level:doublecross", "7"], ["lab:progress:doublecross:evening", JSON.stringify({ open: 1, on: 0, v: 1 })]); assert.equal(last(3, 21), 6, "who was there already has them"); assert.equal(last(21, 12), 7); assert.equal(last(21, 2), 7);
 });
 
 test("after a loss Red is half a step easier, and the strength goes into the recording", async () => {
@@ -211,38 +211,48 @@ test("a match begun by the button while Red's cut is shown is recorded with all 
   }
 });
 
+const TAKE = "Cut Red's line,\ntake its red fish!";
 test("an evening says its rule before the first touch, and a cut says whose fish they were", async () => {
   const { page, run } = await open("evening", phone(knows), { search: "?seed=5&level=4&evening=loyal" }), { picture } = await import("./page.mjs?evening"), says = () => page.made.filter(q => q.style.display !== "none" && q.isConnected !== false).map(q => q.textContent), said = new Set(), look = ms => { for (let i = 0; i < ms; i += 50) { run(50); for (const w of says()) said.add(w); } };
-  run(4000); look(100); assert.ok(said.has("Cut Red's line,\ntake its red fish!"), [...said].join()); assert.deepEqual(page.playing.tune(), { snap: 2, level: 4, force: station(4), shy: 0, evening: 1 });
-  page.down(195, 450); run(50); const { s } = page.playing, [me, red] = s.needles, all = s.fish.length, cx = me.x, cy = me.y - 110; said.clear();
+  run(4000); look(100); assert.ok(said.has("New water:\na cut takes the fish!") && !said.has(TAKE), [...said].join()); assert.deepEqual(page.playing.tune(), { snap: 2, level: 4, force: station(4), shy: 0, evening: 1 });
+  page.down(195, 450); run(50); const { s } = page.playing, [me, red] = s.needles, all = s.fish.length, cx = me.x, cy = me.y - 110; assert.ok(!says().includes(TAKE), "Red has none yet"); said.clear();
   // Red is about to close a ring right above this swimmer, and has four fish in it.
   const ring = Array.from({ length: 80 }, (_, i) => { const a = Math.PI * 1.75 - i / 79 * 5; return { x: cx + 60 * Math.cos(a), y: cy + 60 * Math.sin(a) }; }), tail = Array.from({ length: 60 }, (_, i) => ({ x: ring[0].x + 240 - 4 * i, y: ring[0].y - 100 + 1.6 * i })), line = [...tail, ...ring]; let d = 0;
   red.wake = line.map((p, i) => ({ ...p, d: d += i ? Math.hypot(p.x - line[i - 1].x, p.y - line[i - 1].y) : 0 })); const end = red.wake.at(-1); Object.assign(red, { x: end.x, y: end.y, tx: end.x, ty: end.y }); s.fish.slice(0, 4).forEach((f, i) => Object.assign(f, { x: cx - 12 + 8 * i, y: cy - 10, vx: 0, vy: 0 }));
-  for (let i = 0; i < 60 && !s.score[0]; i++) { page.move(me.x, me.y - 90); run(17); assert.deepEqual([...picture().whose], s.fish.filter(f => f.whose !== undefined).map(f => [f.id, f.whose]), "it shows other fish than a cut takes"); } assert.ok(s.score[0] >= 4, "nothing was taken"); assert.equal(s.fish.length, all - s.score[0]); look(400);
+  for (let i = 0; i < 60 && !s.score[0]; i++) { page.move(me.x, me.y - 90); run(17); for (const w of says()) said.add(w); assert.deepEqual([...picture().whose], s.fish.filter(f => f.whose !== undefined).map(f => [f.id, f.whose]), "it shows other fish than a cut takes"); } assert.ok(s.score[0] >= 4, "nothing was taken"); assert.ok(said.has(TAKE), "nobody said that a cut would take them"); assert.equal(s.fish.length, all - s.score[0]); look(400);
   assert.ok(said.has("You took Red's fish!") && !said.has("You cut Red's line!"), [...said].join()); assert.ok(![...picture().whose.keys()].some(id => id < 4));
   const plain = await open("no-evening", phone(knows), { search: "?seed=5&level=4&evening=other" }); assert.equal(plain.page.playing.tune().evening, undefined);
 });
 
 // The door to the evenings. What lies on the phone says all of it: the evenings have a place of their own there.
-const EVE = "progress:doublecross:evening", lies = (disk, end) => { const all = [...disk.kept].filter(([k]) => k.endsWith(end)); return all.length ? JSON.parse(all.at(-1)[1]) : null; }, others = disk => [...disk.kept].filter(([k]) => !k.endsWith(EVE) && !k.endsWith("why:doublecross:loyal")); // How often its rule was said is its own, too.
+const EVE = "progress:doublecross:evening", lies = (disk, end) => { const all = [...disk.kept].filter(([k]) => k.endsWith(end)); return all.length ? JSON.parse(all.at(-1)[1]) : null; }, others = disk => [...disk.kept].filter(([k]) => !k.endsWith(EVE) && !/why:doublecross:(loyal|take)$/.test(k)); // How often its rule was said is its own, too.
+const says = it => it.page.made.filter(q => q.style.display !== "none" && q.isConnected !== false).map(q => q.textContent);
 const top = (...rows) => phone(knows, ["lab:level:doublecross", "7"], ...rows), shown = it => !it.page.find("#water").classList.contains("away"), touch = it => { it.page.down(195, 450); it.page.up(195, 450); it.run(50); }, loyal = it => it.page.playing.s.evening === "loyal";
-test("the seventh Red's last scar lets the violet out after a breath, and the next touch begins an evening, also on another day", async () => {
+test("the seventh Red's last ring lets the violet out after a breath, and the next touch begins an evening, also on another day", async () => {
   const disk = top(), it = await open("door", disk), dusk = await import("./evening.mjs"); assert.ok(!shown(it) && !loyal(it)); assert.equal(it.end(21, 12), 7); // Half a second of the end has gone by in it.
-  it.run(1700); assert.equal(lies(disk, EVE), null, "it does not wait for the scar"); assert.ok(!shown(it)); it.run(700); assert.deepEqual(lies(disk, EVE), { open: 1, on: 1, at: dusk.FIRST, lost: 0, best: 0, v: 1 }); assert.ok(!shown(it), "the pool comes too early"); it.run(1000); assert.ok(shown(it));
+  it.run(2300); assert.equal(lies(disk, EVE), null, "it does not wait for the last ring"); assert.ok(!shown(it)); it.run(500); assert.deepEqual(lies(disk, EVE), { open: 1, on: 1, at: dusk.FIRST, lost: 0, best: 0, v: 1 }); assert.ok(!shown(it), "the pool comes too early"); it.run(1200); assert.ok(shown(it)); it.run(1000);
   touch(it); assert.ok(loyal(it) && it.page.playing.s.tick > 0); assert.ok(!shown(it), "the pool lies in the match"); assert.deepEqual([it.page.playing.s.level, it.page.playing.s.force], [4, station(4)]);
   const later = await open("door-later", disk); assert.ok(loyal(later)); later.run(100); assert.ok(shown(later), "no way back before the first touch");
 });
 
-test("whoever goes on before the violet has a plain match and sees it at the next end, and whoever had all the scars sees it after a loss, too", async () => {
-  const disk = top(), it = await open("door-hasty", disk); it.end(21, 12); it.run(600); touch(it); assert.ok(!loyal(it) && !lies(disk, EVE)); it.page.playing.s.score = [3, 21]; it.run(400); it.run(4000); assert.equal(lies(disk, EVE).on, 1); touch(it); assert.ok(loyal(it));
-  const old = phone(["lab:progress:doublecross", JSON.stringify({ cut: 1, scars: 7, told: 1, v: 1 })], ["lab:level:doublecross", "5"]), had = await open("door-old", old); had.end(3, 21); had.run(4000); assert.equal(lies(old, EVE).open, 1); touch(had); assert.ok(loyal(had));
-  const none = top(), early = await open("door-early", none); early.end(3, 21); early.run(4000); assert.equal(lies(none, EVE), null, "six scars are enough"); assert.ok(!shown(early));
+test("whoever goes on before the news was there to read finds it above the next match, which waits for one more touch", async () => {
+  for (const [name, wait, all] of [["hasty", 300, true], ["ring", 2000, true], ["quick", 3000, false], ["pooled", 4300, false]]) {
+    const disk = top(), it = await open("door-" + name, disk); it.end(21, 12); it.run(wait); touch(it); assert.ok(loyal(it) && !it.page.playing.s.tick, name + " did not wait"); assert.equal(lies(disk, EVE).on, 1); it.run(300);
+    assert.ok(says(it).includes((all ? "All seven beaten!\n" : "") + "New water:\na cut takes the fish!"), name + ": " + says(it).join()); touch(it); assert.ok(loyal(it) && it.page.playing.s.tick > 0, name + " waits for ever"); it.page.playing.s.score = [21, 3]; it.run(6000); touch(it); assert.ok(it.page.playing.s.tick > 0, "the news came a second time");
+  }
+  const again = await open("door-again", top()); again.end(21, 12); again.page.again(); assert.ok(loyal(again) && !again.page.playing.s.tick); const pool = await open("door-back", top()); pool.end(21, 12); pool.run(4100); pool.page.find("#water").onclick({}); pool.run(100); touch(pool); assert.ok(!loyal(pool) && pool.page.playing.s.tick > 0, "the pool was not asked");
+});
+
+test("whoever beat the seventh Red before there was a violet sees it at the next win over any Red, and nobody sees it after a loss or with six scars", async () => {
+  const old = phone(["lab:progress:doublecross", JSON.stringify({ cut: 1, scars: 7, told: 1, v: 1 })], ["lab:level:doublecross", "5"]), had = await open("door-old", old); had.end(3, 21); had.run(6000); assert.equal(lies(old, EVE), null, "a loss is no such moment"); touch(had); assert.ok(!loyal(had));
+  had.page.playing.s.score = [21, 12]; had.run(400); had.run(6000); assert.equal(lies(old, EVE).open, 1); touch(had); assert.ok(loyal(had) && had.page.playing.s.tick > 0);
+  const none = top(), early = await open("door-early", none); early.end(3, 21); early.run(6000); assert.equal(lies(none, EVE), null, "six scars are enough"); assert.ok(!shown(early));
 });
 
 test("the pool changes the water and starts nothing, at the end and before the first touch, and the phone keeps the last one", async () => {
   const disk = top([ "lab:" + EVE, JSON.stringify({ open: 1, on: 0, at: 5, lost: 0, best: 3, v: 1 })]), it = await open("pool", disk), pool = it.page.find("#water"), press = () => { it.page.frame(); pool.onclick({}); it.run(1500); }, says = () => it.page.made.filter(q => q.style.display !== "none" && q.isConnected !== false).map(q => q.textContent);
   it.run(100); assert.ok(shown(it) && !loyal(it)); assert.ok(!pool.classList.contains("plain")); assert.match(pool.facts["aria-label"] ?? "Water of the loyal fish", /loyal/);
-  press(); assert.ok(loyal(it) && !it.page.playing.s.tick); assert.equal(it.page.playing.s.level, 5); assert.ok(says().includes("Cut Red's line,\ntake its red fish!"), says().join()); assert.ok(pool.classList.contains("plain")); assert.equal(pool.facts["aria-label"], "Plain water");
+  press(); assert.ok(loyal(it) && !it.page.playing.s.tick); assert.equal(it.page.playing.s.level, 5); assert.ok(says().includes("Loyal fish:\na cut takes them!"), says().join()); assert.ok(pool.classList.contains("plain")); assert.equal(pool.facts["aria-label"], "Plain water");
   press(); assert.ok(!loyal(it) && !it.page.playing.s.tick); assert.equal(it.page.playing.s.level, 7); assert.ok(says().includes("Plain water:\na cut frees the fish."), says().join());
   it.end(3, 21); it.run(600); assert.ok(!shown(it)); pool.onclick({}); assert.equal(lies(disk, EVE).on, 0, "it can be touched before it is there"); it.run(1000); const { s } = it.page.playing; press(); assert.ok(it.page.playing.s === s && s.over, "it began a match"); assert.equal(lies(disk, EVE).on, 1); touch(it); assert.ok(loyal(it));
   assert.ok(loyal(await open("pool-later", disk)));

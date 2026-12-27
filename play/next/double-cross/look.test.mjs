@@ -13,7 +13,8 @@ import { BARS, WAY, barX, createScene, springs } from "./scene.mjs";
 import { draw } from "./water.mjs";
 import { PLACE, ending } from "./drawing.mjs";
 import { sheet } from "./mark.mjs";
-import { RULES, SAYS } from "./evening.mjs";
+import { BEATEN, DOOR, RULES, SAYS } from "./evening.mjs";
+import { crown } from "./crown.mjs";
 import { NAME } from "./name.mjs";
 import { ABC, write } from "./letters.mjs";
 import { opening } from "./title.mjs";
@@ -316,6 +317,17 @@ test("the longest drawing gets onto the card whole, in the winner's rope, and th
   for (const i of [0, 1]) { assert.notEqual(seen(.05, blade)[i], seen(.05, [])[i], "the blade is not seen at all"); assert.equal(seen(9, blade)[i], seen(9, [])[i], "the blade lies across the drawing"); }
   // Where a cut has decided an evening, its number goes, too, before the result needs the place.
   const took = [{ kind: "prize", side: 1, x: 200, y: 400, spot: { x: 200, y: 520 }, catch: s.fish.slice(0, 5), polygon: circle(9, 40, 0).line, at: -.35 }]; assert.notEqual(seen(.05, [], took)[0], seen(.05, [])[0]); assert.equal(seen(.86, [], took)[0], seen(.86, [])[0], "a number lies across the result");
+});
+
+test("the ending after the last Red says that all seven are beaten, and then what is new, and both pictures have room for it", () => {
+  const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(6); prepare(scene); Object.assign(s, { over: true, winner: 0, score: [21, 7] }); const cuts = [...sheet(pencil())];
+  const paint = (age, had, says) => {
+    made.sent.length = 0; const look = { ...plainLook(s), end: crown({ had, score: s.score, touch: DOOR.pool }), clock: age, effects: [{ kind: "end", winner: 0, at: 0 }], says }, g = pencil().getContext(), plain = []; g.fillText = text => plain.push(text); scene.draw(s, look, 1 / 60); draw(g, s, look);
+    const [data, n] = made.sent.find(([d]) => d.length === 720), words = new Set(); for (let i = 0; i < n; i += 12) words.add(cuts.find(([, c]) => Math.abs(c.x - data[i + 4]) < 1e-4 && Math.abs(c.y - data[i + 5]) < 1e-4)?.[0]); assert.ok(n < 720 && made.sent[0][1] < made.sent[0][0].length * .97, "there is no room for all"); return [[...words], plain, made.sent[0][1]];
+  };
+  const news = SAYS.news.split("\n"), full = paint(9, 6, { text: SAYS.news, news: true, show: 1 }); for (const said of full.slice(0, 2)) { for (const word of [BEATEN, ...news, "Again"]) assert.ok(said.includes(word), `"${word}" is missing among ${said}`); assert.ok(!said.some(word => /biggest|You cut|:$/.test(word) && !news.includes(word)), "something else is said: " + said); }
+  assert.ok(full[0].includes("Won by") && full[1].includes("Won by 14")); for (const said of paint(2.7, 6).slice(0, 2)) { assert.ok(said.includes(BEATEN)); assert.ok(!said.some(word => news.includes(word) || word === "Again"), "it says too much at once"); }
+  assert.ok(paint(9, 6)[2] > paint(1.2, 6)[2], "the rings are not drawn"); for (let age = 0; age < 6; age += .1) for (const had of [0, 5, 7]) paint(age, had);
 });
 
 test("every word has its own place on the sheet, in a wide letter too, and what a water does fits between the pool and Again", () => {
