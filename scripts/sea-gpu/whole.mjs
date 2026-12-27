@@ -14,12 +14,12 @@ export function browser(more = {}) { // what Node lacks of a page
   for (const [, k, v] of dom.matchAll(/readonly ([A-Z][A-Z\d_]+): (0x[\dA-F]+|\d+);/g)) WebGL2RenderingContext[k] ??= +v }
 
 /** @returns {Promise<{found: Map<string, number>, programs: number, counts: object, owed: number, door: string}>} found: what the layer could not carry, each once with how often */
-export async function runSea({device: given, rows, seed = 7, seconds = 20, quality = "phone", mood = "", late = 0, every = 15, tell = () => {}}) {
+export async function runSea({device: given, rows, seed = 7, seconds = 20, quality = "phone", mood = "", late = 0, every = 15, tell = () => {}, learn = null}) {
   const found = new Map(), wrong = what => { if (!found.has(what)) tell(what); found.set(what, (found.get(what) ?? 0) + 1) }, device = given ?? standIn({wrong, late})
   const {createLayer} = await import(new URL("gpu/layer.js", SEA)), {translateWith} = await import(new URL("gpu/translate.js", SEA)), {createSea} = await import(new URL("sea.js", SEA))
   device.addEventListener("uncapturederror", e => wrong("card: " + e.error.message.slice(0, 400)))
   const one = translateWith((await WebAssembly.instantiate(readFileSync(new URL("gpu/translate.wasm", SEA)), {})).instance.exports), jobs = new Map()
-  const translate = (v, f) => { const k = v + "\0" + f; let j = jobs.get(k); if (!j) { try { const x = one(v, f); j = {...x, ready: Promise.resolve(x.code)} } catch (e) { wrong("text: " + e.message.slice(0, 300)); throw e } jobs.set(k, j) } return j }
+  const translate = (v, f) => { const k = v + "\0" + f; let j = jobs.get(k); if (!j) { try { const x = one(v, f); j = {...x, ready: Promise.resolve(x.code), learn: learn && (state => learn(k, state))} } catch (e) { wrong("text: " + e.message.slice(0, 300)); throw e } jobs.set(k, j) } return j }
   const canvas = Object.assign(new EventTarget(), {width: W, height: H, style: {}, getContext: () => gl}); let screen; globalThis.document ??= {createElementNS: () => canvas, createElement: () => canvas}
   canvas.addEventListener("webgpufailed", e => wrong("pipeline: " + e.detail.slice(0, 400)))
   const gl = createLayer({device, canvas, format: "bgra8unorm", translate, eager: !late, attributes: {}, context: {getCurrentTexture: () => screen ??= device.createTexture({size: [W, H, 1], format: "bgra8unorm", usage: 16})}}), rest = ms => new Promise(done => setTimeout(done, ms))
