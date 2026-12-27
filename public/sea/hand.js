@@ -5,7 +5,7 @@
 import * as THREE from "/vendor/three-160.module.js"
 
 export const WIDE = Math.log(1.45), LONG = 90, HOME = 3.5 // how much further back than the director films, seconds without a touch before the ride goes on, and seconds it takes to get there
-const NEAR = 2.4, FAR = 42, BARE = 1.2, TURN = 2, TIP = 1.5 // metres from the lead, metres from solids, radians a second for whoever steers
+const PATIENCE = 2.5, NEAR = 2.4, FAR = 42, BARE = 1.2, TURN = 2, TIP = 1.5 // metres from the lead, metres from solids, radians a second for whoever steers
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = x => (x = clamp(x, 0, 1)) * x * (3 - 2 * x), mix = (a, b, x) => a + (b - a) * x, bend = v => v * (.3 + .7 * Math.abs(v))
 
 /** What the hand asks for: which way to look (radians, held in the world and not against the director), how near, whether to swim. Knows no camera, so it can be tested alone. */
@@ -48,7 +48,26 @@ export function create({camera, water, reduced}) {
   let farewell = 0, k = 0, started = false, room = 1 // k: 0 the director's lens, 1 the listener's
   // From the lead outwards: the lens stops in front of whatever stands there, soon when it nears and slowly when it opens again.
   const free = (P, d, far) => { for (let r = Math.min(2, far); r < far; r += .5) if ((water.clear?.(P.x + d.x * r, P.y + d.y * r, P.z + d.z * r) ?? 99) < BARE) return Math.max(NEAR, r - .5); return far }
-  const softly = () => { let reach = -1; return {from(x) { reach = x }, at(P, d, far, dt) { const now = free(P, d, far); if (reach < 0) reach = now; reach += (now - reach) * (1 - Math.exp(-dt * (now < reach ? 6 : 1.2))); return Math.min(far, reach) }} }, his = softly(), hers = softly(), theirs = softly() // the director's line, the listener's, and the one between them on the way home
+  // What passes between lens and lead is let pass: the lens keeps its distance. It gives way only to a solid that reaches the lens itself,
+  // backwards if it can, and returns once the way is open. Only a lead hidden for PATIENCE seconds is met on the near side of what hides it.
+  const patient = () => {
+    let reach = -1, wished = 1, hidden = 0
+    return {from(x) { reach = x; wished = x; hidden = 0 }, at(P, d, far, dt) {
+      if (!water.clear) return far
+      const bare = r => water.clear(P.x + d.x * r, P.y + d.y * r, P.z + d.z * r) >= BARE, most = far * 1.6, open = free(P, d, far)
+      reach = reach < 0 ? open : Math.min(far === wished ? reach : reach * far / wished, most); wished = far // a pinch is answered at once
+      let covered = false; for (let r = 2; r < reach - BARE && !covered; r += .5) covered = water.clear(P.x + d.x * r, P.y + d.y * r, P.z + d.z * r) < .2
+      hidden = covered ? hidden + dt : Math.max(0, hidden - 3 * dt)
+      const met = !bare(reach); let to = reach
+      if (hidden > PATIENCE) to = open
+      else if (met) { to = open; for (let s = .25; s < most; s += .25) { if (reach + s <= most && bare(reach + s)) { to = reach + s; break } if (reach - s >= NEAR && bare(reach - s)) { to = reach - s; break } } }
+      else while (to !== far) { const next = Math.abs(far - to) <= .5 ? far : to + Math.sign(far - to) * .5; if (!bare(next)) break; to = next }
+      return reach += (to - reach) * (1 - Math.exp(-dt * (met || hidden > PATIENCE ? 7 : 1.2)))
+    }}
+  }
+  // Where the view itself swings round the lead, the way through solids goes in front of them.
+  const softly = () => { let reach = -1; return {from(x) { reach = x }, at(P, d, far, dt) { const now = free(P, d, far); if (reach < 0) reach = now; reach += (now - reach) * (1 - Math.exp(-dt * (now < reach ? 6 : 1.2))); return Math.min(far, reach) }} }
+  const his = softly(), hers = patient(), theirs = softly() // the director's line, the listener's, and the one between them on the way home
   return {
     hand,
     step(frame) {

@@ -634,6 +634,15 @@ test("on the way home the lens passes in front of what stands between the two vi
     for (const [c] of await fly(w)) { const gap = Math.hypot(c.x - w.x, c.y - w.y, c.z - w.z) - w.radius; if (last) jump = Math.max(jump, last.distanceTo(c)); last = c; if (gap < 1.2) met++; if (gap < 0) inside++ } }
   assert.ok(inside < 6, `${inside} pictures inside the solid (${met} close to it)`); assert.ok(jump < 1.2, jump + " m in one picture")
 })
+test("what passes between lens and lead does not bring the lens nearer, and a pinch still does", async () => {
+  // Tim, Dec 26: "the camera zooming up when something obscured the character"
+  const pillar = {id: 9, kind: "world", x: 0, y: 0, z: 999, radius: 1.2, focus: .6}, f = await flight(); f.run(4); f.hand.hold(); f.run(1)
+  const away = () => f.camera.position.distanceTo(f.frame.lead.position), start = away(), at = new f.THREE.Vector3(), side = new f.THREE.Vector3(); let hid = 0, i = 0, least = 9, most = 0
+  f.water.clear = (x, y, z) => Math.hypot(x - pillar.x, y - pillar.y, z - pillar.z) - pillar.radius
+  f.run(4, () => { side.set(1, 0, 0).applyQuaternion(f.camera.quaternion); at.lerpVectors(f.frame.lead.position, f.camera.position, .5).addScaledVector(side, -6 + 12 * i++ / 240); Object.assign(pillar, {x: at.x, y: at.y, z: at.z}); if (Math.abs(i - 120) < 20) hid++; least = Math.min(least, away() / start); most = Math.max(most, away() / start) })
+  assert.ok(hid > 30 && least > .85 && most < 1.2, `the distance went from ${least} to ${most} of what it was`)
+  pillar.z = 999; f.run(3); const before = away(); f.hand.zoom(.6); f.run(.5); assert.ok(away() < before * .7, "two fingers bring it nearer at once")
+})
 test("the greeting respects reduced motion, the way through solids and an immediate zoom", async () => {
   const THREE = await import("three")
   const {create} = await import("data:text/javascript," + encodeURIComponent(files["hand.js"].replace("/vendor/three-160.module.js", import.meta.resolve("three"))))
