@@ -1,4 +1,5 @@
-# Every phone-game test, each file on its own machine, for main and for every game-* branch.
+# Every phone-game test, for main and for every game-* branch. The files of play/ itself are
+# the slow ones and get a machine each. The small ones share: starting a machine takes longer than they do.
 name: games
 on:
   push:
@@ -15,11 +16,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      files: ${{ steps.files.outputs.files }}
+      groups: ${{ steps.groups.outputs.groups }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - id: files
-        run: echo "files=$(ls play/*.test.mjs play/kit/*.test.mjs play/next/*/*.test.mjs play-records.test.js | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+      - id: groups
+        run: |
+          alone=$(ls play/*.test.mjs | jq -R . | jq -sc .)
+          small=$(ls play/kit/*.test.mjs play/next/*/*.test.mjs play-records.test.js | jq -R . | jq -sc '[range(4) as $g | [to_entries[] | select(.key % 4 == $g) | .value] | join(" ")]')
+          echo "groups=$(jq -nc --argjson a "$alone" --argjson b "$small" '[$a[] | {name: ., files: .}] + [$b | to_entries[] | {name: "small tests \(.key + 1)", files: .value}]')" >> "$GITHUB_OUTPUT"
   test:
     needs: list
     runs-on: ubuntu-latest
@@ -27,8 +31,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        file: ${{ fromJSON(needs.list.outputs.files) }}
-    name: ${{ matrix.file }}
+        group: ${{ fromJSON(needs.list.outputs.groups) }}
+    name: ${{ matrix.group.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -37,7 +41,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       # Any test that names a browser gets it.
-      - run: for b in chromium webkit; do if grep -q "$b" "${{ matrix.file }}"; then npx playwright-core install --with-deps "$b"; fi; done
-      - run: set -o pipefail; node --test --test-concurrency=1 ${{ matrix.file }} | tee said.txt
+      - run: for b in chromium webkit; do if grep -q "$b" ${{ matrix.group.files }}; then npx playwright-core install --with-deps "$b"; fi; done
+      - run: set -o pipefail; node --test --test-concurrency=1 ${{ matrix.group.files }} | tee said.txt
       # A test that skipped itself for want of a browser must not pass for a check.
       - run: if grep -E "no (browser|webkit) here" said.txt; then exit 1; fi
