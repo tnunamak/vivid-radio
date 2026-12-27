@@ -18,7 +18,7 @@
 import * as THREE from "/vendor/three-160.module.js"
 import {createHelper} from "./helper.js"
 import {createWarm} from "./warm.js"
-import {createAir, createCaustics, createWater} from "./water.js"
+import {createAir, createCaustics, createMedium, createWater} from "./water.js"
 import {createPace, createPreparation} from "./pace.js"
 import {createPost} from "./post.js"
 import {createFar} from "./surface.js"
@@ -75,6 +75,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
   }
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, width / height, .05, 220)
   const water = createWater(), caustics = createCaustics(renderer, water, q.name === "phone" ? 256 : 512), post = createPost(renderer, width, height, q, !!doors); owned.push(renderer, caustics, post)
+  const medium = createMedium(renderer, water); owned.push(medium)
   let s = seed >>> 0
   const random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
   const heardIn = plan => { const o = {}; for (const k of ["level", "airy", "harmonic", "low", "intimacy"]) { let sum = 0; for (const m of plan) sum += m[k] ?? 0; o[k] = sum / Math.max(1, plan.length) } return o } // the character of a song, over the whole of it: its first moment is often silence
@@ -306,7 +307,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
       try {
         pace.beginUploads(pictures > 1) // the first two draws put the lead on the page
         renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
-        caustics.draw(); air.draw(); far.draw(frame.t, camera)
+        medium.draw(); caustics.draw(); air.draw(); far.draw(frame.t, camera)
         for (const part of parts) part.draw?.(frame)
         // The lights, the portal and the main lens change what is visible,
         // never where it stands. Walk the finished scene once for them all.
@@ -327,6 +328,6 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
       } catch (error) { failed(error) }
       finally { scene.matrixWorldAutoUpdate = auto }
     },
-    dispose() { gone = true; resume?.(); warm.dispose(); ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
+    dispose() { gone = true; resume?.(); warm.dispose(); ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); medium.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
   }
 }

@@ -1180,7 +1180,7 @@ test("an approaching program cannot starve between recurring stalls", () => {
 test("colours take half the room on a phone's card, places and times stay exact, and the key light finds its place", async () => {
   const {readFileSync, readdirSync} = await import("node:fs"), dir = new URL("../public/sea/", import.meta.url), all = readdirSync(dir).filter(f => f.endsWith(".js")).map(f => [f, readFileSync(new URL(f, dir), "utf8")]), of = name => all.find(([f]) => f === name)[1]
   for (const [f, s] of all) assert.ok(!/mediump\s+(mediump|highp)|highp\s+mediump/.test(s), f + " names two precisions")
-  const water = of("water.js"), said = name => water.match(new RegExp(`uniform (highp|mediump) \\w+ [^;]*\\b${name}\\b`))?.[1]
+  const water = of("water.js"), said = name => water.match(new RegExp(`(?:uniform (highp|mediump) \\w+ [^;]*|[{;] ?(highp|mediump) \\w+ )\\b${name}\\b`))?.slice(1).find(Boolean) // loose, or in a block
   for (const name of ["uTime", "uDawn", "uPlane", "uWave", "uSun", "uHeroPos"]) assert.equal(said(name), "highp", name)
   for (const name of ["uMedium", "uTable", "uShare", "uLife", "uSunColor", "uAbsorb"]) assert.equal(said(name), "mediump", name)
   const stub = s => s.match(/const (?:KEY|STUB) = `([^`]*)`/)[1]; assert.equal(stub(water), stub(of("light-keys.js")), "light.js finds the stub by its text")
