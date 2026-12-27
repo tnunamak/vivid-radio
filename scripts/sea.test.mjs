@@ -651,6 +651,11 @@ test("what passes between lens and lead does not bring the lens nearer, and a pi
   const swimmer = await flight(); swimmer.run(4); swimmer.hand.zoom(20); swimmer.hand.hold(); swimmer.run(1); { const P = swimmer.frame.lead.position, d = swimmer.camera.position.clone().sub(P), l = d.length(); d.normalize(); let inside = 0; swimmer.water.clear = (x, y, z) => Math.hypot(x - P.x - d.x * (l - 4), y - P.y - d.y * (l - 4), z - P.z - d.z * (l - 4)) - 2; swimmer.hand.swim({x: 0, y: 0}); swimmer.run(.5, () => { if (swimmer.water.clear(...swimmer.camera.position.toArray()) < 0) inside++ }); assert.ok(l > 25 && inside === 0, `a swimmer's lens settles in front of nothing it has to cross: ${l}, ${inside}`) }
   const near = await hold(.6, .8, .7); assert.ok(near.end < .6 && near.inside < 20, JSON.stringify(near))
 })
+test("untouched, the director's lens lets a rock pass before the lead too", async () => {
+  const film = async rock => { const f = await flight(), at = new f.THREE.Vector3(), side = new f.THREE.Vector3(), aways = []; let i = 0; f.hand.zoom(Math.exp(-(await alone("hand.js")).WIDE)); f.run(6); f.water.clear = (x, y, z) => rock && i < 150 ? Math.hypot(x - at.x, y - at.y, z - at.z) - .8 : 60
+    f.run(3, () => { side.set(1, 0, 0).applyQuaternion(f.camera.quaternion); at.lerpVectors(f.frame.lead.position, f.camera.position, .45).addScaledVector(side, -3 + 6 * i++ / 150); aways.push(f.camera.position.distanceTo(f.frame.lead.position)) }); return aways }
+  const plain = await film(false), rocky = await film(true), nearest = Math.min(...rocky.map((d, i) => d / plain[i])); assert.ok(nearest > .85, `it came in to ${nearest} of the distance`)
+})
 test("the greeting respects reduced motion, the way through solids and an immediate zoom", async () => {
   const THREE = await import("three")
   const {create} = await import("data:text/javascript," + encodeURIComponent(files["hand.js"].replace("/vendor/three-160.module.js", import.meta.resolve("three"))))
