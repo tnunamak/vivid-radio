@@ -298,8 +298,14 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
         renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
         caustics.draw(); air.draw(); far.draw(frame.t, camera)
         for (const part of parts) part.draw?.(frame)
+        // Count both lenses of a portal and both temple passes in the view.
+        // The earlier water maps and later grading remain in the total alone.
+        const render = renderer.info.render, beforeLight = render.triangles
         lit?.draw?.(frame) // the light's own view of the finished shapes
+        const beforeView = render.triangles
+        frame.shadowTriangles = beforeView - beforeLight
         renderer.setRenderTarget(post.scene); renderer.clear(); if (water.temple?.on) water.temple.draw(scene, forget); else renderer.render(scene, camera); forget(post.scene)
+        frame.mainTriangles = render.triangles - beforeView
         lit?.after?.(frame)
         for (const part of parts) part.after?.(frame) // passes that need the finished depth, such as shafts
         post.look?.({near: camera.near, far: camera.far, lead: frame.lead.position, camera, medium: water.medium, stage: water.stage, frame})
