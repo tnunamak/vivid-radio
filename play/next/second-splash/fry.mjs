@@ -106,6 +106,9 @@ export function fry() {
   const dye = { value: coats[1] }, dye2 = { value: coats[1] };
   const group = new T.Group(), fish = minnows(dye, dye2), light = glints(dye, dye2);
   group.add(fish, light.points);
+  // Gold that is only on its way is dim, most of all where it was just eaten.
+  // The light on the water where it will rest is what to look at.
+  const dim = part => .3 + .7 * part * part;
   const pivot = new T.Object3D(), tint = new T.Color();
   // Two staggered ranks turn from the leader back. Keep a little
   // clear water between the noses and the tails as they wheel.
@@ -175,17 +178,17 @@ export function fry() {
         add(bearing, Math.hypot(x, y), 1.3, a - bearing, 1.52 + .21 * j, 1.65, .96);
       }
     }
-    // Gold that is only on its way is dim, most of all where it was just
-    // eaten. The light on the water where it will rest is what to look at.
+    // With two schools to eat, the gold that is only on its way must not
+    // outshine them.
+    const faint = equal ? .62 : 1;
     for (const { a, turn, part } of journeys) {
-      const faint = (equal ? .62 : 1) * (.3 + .7 * part * part);
       for (let j = 0; j < 24; j++) {
         const t = part * (1 - .76 * j / 24 * (1 - part));
         const phase = j * 2.4 + t * 8;
         const u = a + t * turn + .04 * Math.sin(phase) * (1 - part);
         const r = R - 2.86 - water(s, u).height, swing = Math.sin(phase * 1.7);
         add(u, r + swing * (1.28 + Math.sin(part * Math.PI)), Math.sin(j) * 1.3,
-          (turn < 0 ? Math.PI : 0) + .37 * swing, (1.18 - .019 * j) * (.3 + .7 * faint), (1.3 - .019 * j) * faint, .49 * faint * swing * swing);
+          (turn < 0 ? Math.PI : 0) + .37 * swing, (1.18 - .019 * j) * (.3 + .7 * faint * dim(part)), (1.3 - .019 * j) * faint * dim(part), .49 * faint * dim(part) * swing * swing);
       }
     }
     light.height.value = height;
