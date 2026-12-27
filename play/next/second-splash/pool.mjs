@@ -6,8 +6,9 @@ import { R, wrap } from "./water.mjs";
 
 // Where the ring of your own leap closes, the water keeps its light for a
 // while: who waits there is thrown much harder, and that throw counts twice.
-// A faint light shows the place from the leap on.
-const SWELL = 60, FAINT = .42, FLARE = .75;
+// Its light shows the place from the leap on. Only gold is clearer: gold-coloured
+// light says that food will be here, this one that the own wave will throw you here.
+const SWELL = 60, FAINT = .64, FLARE = .75;
 
 // How bright the pool is, from 0 to 1. It wells up while the last of the ring
 // comes in, is brightest as it closes, and sinks as long as the throw lasts.
@@ -53,7 +54,7 @@ export const POOL = `
     float edge = exp(-1.1 * abs(d - wide + .8));
     float net = smoothstep(.12,.95,veins.r + .22 * (salt.r - .3));
     float spark = smoothstep(.62,.95,salt.r) * smoothstep(.25,.7,veins.g);
-    vec3 lit = inside * (vec3(.02,.34,.42) + vec3(.22,.86,.90) * net + vec3(.6,1.,.9) * .7 * spark);
+    vec3 lit = inside * (vec3(.02,.46,.52) + vec3(.22,.86,.90) * net + vec3(.6,1.,.9) * .7 * spark);
     lit += edge * vec3(.12,.62,.70) * (.45 + .8 * net);
     // Light on light: the moon behind it stays the moon.
     return 1. - (1. - min(c,1.)) * (1. - min(lit * 1.25 * lagoon.w * (.5 + .5 * free),1.));

@@ -1,5 +1,6 @@
 import * as T from "/vendor/three-160.module.js";
 import { clamp, mix } from "../../kit/run.mjs";
+import { night } from "./coats.mjs";
 
 // The same lagoon in five waters, one for each tide. The first is the sea as
 // it is painted. The others give every brightness of that painting a new
@@ -18,6 +19,15 @@ export const WATERS = [
 ];
 // The evening between the first tide and the night of the second.
 const EVENING = { ...WATERS[4], open: "#a8443c", turn: .9 };
+
+// How bright a wave is at night. It flashes as it is made and is a thin, dim
+// line .4 s later, so that the gold stays the first thing to be seen.
+// follow: 2 for a wave White is aiming at, 1 for the newest own one, or 0.
+const FLASH = 48;
+export function ember(age, follow, who, players) {
+  const flash = clamp(1 - age / FLASH, 0, 1) ** 2;
+  return Math.max((who ? .45 : .9) * flash, follow ? .14 + .18 * follow : !who ? .18 : players > 2 ? .12 : .16);
+}
 const paint = c => new T.Color(c).convertLinearToSRGB();
 const mixed = w => ({ ...w, ...Object.fromEntries(["deep", "open", "light"].map(k => [k, paint(w[k] ?? "#000")])) });
 const waters = WATERS.map(mixed), evening = mixed(EVENING);
@@ -25,7 +35,7 @@ export const water = tide => waters[clamp(Math.trunc(tide) || 1, 1, waters.lengt
 
 // What the shaders of the sea and its sky know of the tide.
 export function mood() {
-  const uniforms = { deep: { value: new T.Color() }, open: { value: new T.Color() }, light: { value: new T.Color() }, turn: { value: 0 }, glow: { value: 0 } };
+  const uniforms = { deep: { value: new T.Color() }, open: { value: new T.Color() }, light: { value: new T.Color() }, turn: { value: 0 }, glow: night };
   return { uniforms,
     // The way from one water to another. The painted one has no colours of its own to begin with.
     set(from, to = from, k = 0) {

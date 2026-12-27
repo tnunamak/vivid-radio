@@ -9,7 +9,7 @@ import { silver } from "./silver.mjs";
 import { reef } from "./reef.mjs";
 import { surfSpray } from "./spray.mjs";
 import { pool, POOL } from "./pool.mjs";
-import { mood, TURN, water as tideWater } from "./tides.mjs";
+import { ember, mood, TURN, water as tideWater } from "./tides.mjs";
 import { beacon, BEACON } from "./beacon.mjs";
 
 // Even if every fish could leap again on tick nine, all its waves fit.
@@ -185,6 +185,7 @@ const paint = TURN + POOL + BEACON + `
     float jet = smoothstep(.64,.94,strength + rough + .48 * flank * free);
     float spill = smoothstep(.85,1.025,strength + rough);
     float broken = smoothstep(.25,.82,curl * free * (.40 + pool.g + .32 * salt.r));
+    float theirs = red;
     red = max(red, max(worn, glow));
     vec3 pigment = hue/max(.001,max(foam.x,foam.y));
     vec3 ink = mix(vec3(.0,.11,.21),pigment*.22,red);
@@ -199,7 +200,7 @@ const paint = TURN + POOL + BEACON + `
       // At night a wave is living light in dark water: one torn, thin
       // crest, sparks that stay behind it, and a shine that dies away.
       float x = flank / max(.02, max(foam.x,foam.y)) + .34 * (salt.g - .5) + .2 * (pool.b - .5);
-      float crest = strength * (1. - smoothstep(.0,.21,abs(x - .12)));
+      float crest = strength * (1. - smoothstep(.0,.05 + .17 * strength * (1. - .4 * theirs),abs(x - .12)));
       float sparks = smoothstep(.42,.86,.62 * salt.r + .5 * pool.r + .2 * salt.a) * smoothstep(.02,.4,strength) * (1. - smoothstep(-.1,.5,x));
       vec3 own = pigment * pigment;
       dark = dark * (1. - .5 * face) + own * (.30 * strength + .34 * face * smoothstep(-.9,.2,x));
@@ -324,14 +325,13 @@ export function ocean() {
         const hot = aim?.face?.wave === w && aim.face.peak >= 11.5;
         const day = s.players.length <= 2 ? 1 : !w.who ? .54 : .104;
         // White's newest ring is the one to follow. All others stay behind it.
-        const night = w === latest ? 1 : !w.who ? .38 : s.players.length <= 2 ? .42 : .2;
-        const strength = hot ? 1 : mix(day, night, own.glow);
-        const light = usable * Math.max(strength, .79 * newborn);
+        const dark = ember(s.tick - w.tick, hot ? 2 : +(w === latest), w.who, s.players.length);
+        const light = usable * mix(Math.max(hot ? 1 : day, .79 * newborn), dark, own.glow);
         const j = i * 8;
         data[j] = Math.sin(w.a); data[j + 1] = -Math.cos(w.a);
         data[j + 2] = w.who ? -f.arc : f.arc; data[j + 3] = f.height;
         data[j + 4] = Math.cos(f.arc / R); data[j + 5] = light;
-        data[j + 6] = w.who; data[j + 7] = Math.max(light, usable * .39);
+        data[j + 6] = w.who; data[j + 7] = Math.max(light, usable * .39 * (1 - own.glow));
       }
       if (s.waves.length) wakes.needsUpdate = true;
       renderer.setRenderTarget(target);

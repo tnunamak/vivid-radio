@@ -19,7 +19,7 @@ export const FEATS = [
   { id: "clear", tide: 1, from: 1, name: "Win by three", at: r => [r.won ? r.margin : 0, 3], done: r => r.won && r.margin >= 3 },
   { id: "quick", tide: 1, from: 1, name: "Eat twice in one second", at: r => [1 / r.gap, 1], done: r => r.gap <= 1 },
   { id: "ahead", tide: 1, from: 2, name: "Win without ever being behind", at: r => [r.won ? 1 / (1 + r.behind) : 0, 1], done: r => r.won && !r.behind },
-  { id: "own", tide: 2, from: 1, name: "Let your own wave throw you to the gold", at: r => [r.own, 1], done: r => r.own >= 1 },
+  { id: "own", tide: 2, from: 1, name: "Ride your own wave to gold", at: r => [r.own, 1], done: r => r.own >= 1 },
   { id: "twice", tide: 2, from: 2, name: "Two second splashes in one race", at: r => [r.own, 2], done: r => r.own >= 2 },
   { id: "both", tide: 2, from: 1, name: "Eat twice in one leap", at: r => [r.both, 1], done: r => r.both >= 1 },
   { id: "crest", tide: 2, from: 1, name: "Win with a throw of your own wave", at: r => [r.won && r.last === 0 ? 1 : r.own ? .5 : 0, 1], done: r => r.won && r.last === 0 },

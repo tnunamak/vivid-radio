@@ -99,6 +99,10 @@ header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0
 .season .won::after{content:"";position:absolute;left:18%;top:52%;width:64%;height:3.5px;border-radius:9px;background:#ffd45a;transform:rotate(-24deg);box-shadow:0 0 0 1.5px #04182c}
 .season .against{font-size:clamp(17px,5vw,22px)}
 #home{position:fixed;left:0;right:0;top:63%}
+/* A start with the showing hand, which pulls up to the middle of the glass: few words, above it. */
+#home.brief:not(.whole){top:59.5%}
+body:not(.today) #home.brief:not(.whole) :is(.tide,.row){display:none}
+.today #home.brief:not(.whole) p{display:inline;margin:0 4px}
 #coat{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 12px);width:60px;height:60px}
 #coat span{display:block;width:54px;padding:9px 5px;border-radius:50%;background:#04203ab8;border:2px solid var(--wake)}
 #coat svg{display:block;width:100%;height:auto;stroke:none}
