@@ -24,6 +24,8 @@ test("every new game is served whole, is offered to the recorder, and is kept ou
   assert.deepEqual(readdirSync(join(ROOT, "next"), { withFileTypes: true }).filter(f => f.isDirectory()).map(f => f.name).sort(), Object.values(GAMES).map(g => g.folder).sort());
   for (const { folder } of Object.values(GAMES)) {
     const page = readFileSync(join(ROOT, "next", folder, "index.html"), "utf8"), script = /src="(?:\.\/)?([a-z]+\.mjs)"/.exec(page)[1]; assert.match(page, /name="robots" content="noindex"/); assert.match(readFileSync(join(ROOT, "next", folder, script), "utf8"), /^globalThis\.playing = /m);
+    // It hides the signs of the game, so it must have run before the first of them can be drawn.
+    const still = page.indexOf('<script src="../../kit/still.mjs"></script>'); assert.ok(still > 0 && still < page.indexOf("<style") && still < page.indexOf("<button"), folder + " may show its own signs while it loads");
     for (const f of readdirSync(join(ROOT, "next", folder))) assert.equal(OPEN.test("next/" + folder + "/" + f), !f.includes(".test."), f);
   }
   for (const page of ["index.html", "early.html", "next/index.html"]) assert.match(readFileSync(join(ROOT, page), "utf8"), /name="robots" content="noindex"/, page);

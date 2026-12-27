@@ -31,7 +31,7 @@ function press(button, act) {
 // The list may come up under a finger that has just lifted from All games. That click opens nothing.
 list.addEventListener("click", e => { if (owed && e.detail && e.timeStamp - lifted < 3000) { owed = false; e.preventDefault(); e.stopPropagation(); } }, true);
 function open(id, seen) {
-  desk.open(id, page(), seen); frame?.remove(); const { name, folder } = GAMES[id]; document.title = find("#name").textContent = name;
+  desk.open(id, page(), seen); resting = false; ring.hidden = true; frame?.remove(); const { name, folder } = GAMES[id]; document.title = find("#name").textContent = name;
   list.hidden = true; stage.hidden = false; sheet.hidden = true; stage.inert = false;
   // A new frame each time leaves nothing behind for the Back button.
   const mine = frame = Object.assign(document.createElement("iframe"), { title: name, src: new URL(folder + "/index.html?seed=", HERE).href + chance(2 ** 31) });
@@ -47,6 +47,7 @@ function open(id, seen) {
 }
 // Back on the phone and All games lead to the same list, at the place where it was left.
 function home() {
+  resting = false; ring.hidden = true;
   desk.home(page()); frame?.remove(); frame = null; stage.hidden = sheet.hidden = true; list.hidden = false; place();
   document.title = "Games"; document.body.style.background = ""; find("[name=theme-color]").content = "#07162a";
 }
@@ -54,16 +55,22 @@ function home() {
 // One sign over the game stops it, truly (kit/still.mjs), and shows what else there is over the still
 // picture. A game that is still loading is stopped as soon as it can be, by the look at each picture.
 const still = () => frame?.contentWindow?.still, sign = name => frame?.contentDocument?.querySelector(`[data-sign="${name}"]`);
+let resting = false;
 function rest() {
-  if (!frame || !sheet.hidden) return; still()?.stop(); desk.rest(true, page());
+  if (!frame || !sheet.hidden) return; still()?.stop(); if (!resting) desk.rest(true, page()); resting = true; ring.hidden = true;
   sheet.hidden = false; stage.inert = true; saw(); hears(); find("#on").focus({ preventScroll: true });
 }
-function goOn() {
-  if (sheet.hidden) return; sheet.hidden = true; stage.inert = false; place(); still()?.go(); desk.rest(false, page()); frame.contentWindow.focus();
+// The game goes on after a breath over the still picture, or as soon as a finger is down. One that was
+// held by a finger waits for it, with a ring where it was.
+const BREATH = 500, ring = find("#ring");
+function goOn(breath = BREATH) {
+  if (sheet.hidden) return; sheet.hidden = true; stage.inert = false; place(); still()?.go(breath); frame.contentWindow.focus();
+  const at = still()?.stopped && still().held; ring.hidden = !at; if (at) { ring.style.left = at.x + "px"; ring.style.top = at.y + "px"; }
 }
+function goes() { if (!resting || !sheet.hidden || still()?.stopped) return; resting = false; ring.hidden = true; desk.rest(false, page()); }
 const hears = () => { const on = !page()?.muted, it = find("#sound"); it.setAttribute("aria-pressed", on); it.querySelector("i").textContent = on ? "on" : "off"; };
-press(find("#mark"), rest); press(find("#on"), goOn); press(find("#all"), () => leave());
-press(find("#again"), () => { goOn(); sign("again")?.click(); desk.look(page()); });
+press(find("#mark"), rest); press(find("#on"), () => goOn()); press(find("#all"), () => leave());
+press(find("#again"), () => { goOn(0); goes(); sign("again")?.click(); desk.look(page()); });
 press(find("#sound"), () => { sign("sound")?.click(); hears(); });
 addEventListener("keydown", e => { if (e.key === "Escape") if (sheet.hidden) rest(); else goOn(); });
 
@@ -97,7 +104,7 @@ const go = () => { const id = asked(); if (id) open(id); else home(); };
 if (first && !history.state?.list) { history.replaceState(null, "", address()); history.pushState({ list: true }, "", address(first)); }
 addEventListener("popstate", go); go();
 // A stopped game shows no pictures, so the recorder counts none.
-requestAnimationFrame(function look(now) { requestAnimationFrame(look); if (!sheet.hidden) { still()?.stop(); hears(); } below(); desk.look(page(), sheet.hidden ? now - last : 0); last = now; if (recorder && says()) agree(); });
+requestAnimationFrame(function look(now) { requestAnimationFrame(look); if (!sheet.hidden) { still()?.stop(); hears(); } goes(); below(); desk.look(page(), resting ? 0 : now - last); last = now; if (recorder && says()) agree(); });
 // Another page of this phone turned it off or on. What is written down counts, not the news: a page
 // that comes back from sleep was told nothing. So it asks then, and at every picture.
 function agree() { desk.look(page()); recorder?.turn(null, true); desk.look(page()); says(); }
