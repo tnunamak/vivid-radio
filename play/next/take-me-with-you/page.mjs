@@ -47,6 +47,7 @@ function play() {
   const winner = document.querySelector("#winner"), margin = document.querySelector("#margin");
   const firstLight = document.querySelector("#first-light");
   const names = ["You", "Gold", "Jade", "Iris"];
+  const metres = document.querySelector("#far"), LINE = 26; let measured = false; // The practice and the race after it say how far the moon still is.
   let glass = false, paused = false, kept = null, real = null; // The race that waits while the first one teaches.
   const none = [], silks = ["#ffe9c9", "#ffd45e", "#7ff0c0", "#c9b4ff"], badge = id => s.bodies[id]?.badge ?? 0;
   const lesson = createLesson({
@@ -60,9 +61,9 @@ function play() {
       step(rows) { run(rows); },
       end: back,
     },
-    goal: { say: "Reach the moon!", top: "68%", ms: 1900, begin() { copy(first.goal(s)); }, step() { run([]); }, end: back },
-    clear() { const { x, y, r } = scene.moon; return { x: x * unit, y: y * unit, r: r * unit }; },
-    match: () => real ?? s, begin(wait) { teach(wait, 0); }, renew(uses, wait) { teach(wait, uses); }, done(wait) { begin(wait.seed); },
+    goal: { say: "Reach the moon!", top: "81%", ms: 1900, begin() { copy(first.goal(s)); }, step() { run([]); }, end: back },
+    clear() { const { x, y, r } = scene.moon; return { x: x * unit, y: y * unit, r: r * unit + LINE }; }, // And the metres under it.
+    match: () => real ?? s, begin(wait) { teach(wait, 0); }, renew(uses, wait) { teach(wait, uses); }, done(wait) { begin(wait.seed); measured = true; },
   });
   function copy(other) { kept = { s, owed, ended }; s = other; scene.reset(s); }
   function back() { ({ s, owed, ended } = kept); kept = null; scene.reset(s); }
@@ -72,7 +73,7 @@ function play() {
     speaker.setAttribute("aria-pressed", String(!muted));
   }
   function begin(seed, level = rungs.anew()) {
-    real = null; lesson.hush(); // It may still have a copy of the last match on.
+    real = null; measured = false; lesson.hush(); // It may still have a copy of the last match on.
     s = start(seed, { level });
     scene.reset(s);
     pointer = null; queued = []; log = []; last = null; owed = ended = 0;
@@ -206,6 +207,8 @@ function play() {
       arrival.hidden = company.hidden = false;
     }
     scene.draw(s, width, height, time, ended, rate.detail, !!real, !lesson.guides);
+    const counted = (real || measured) && !s.over; metres.hidden = !counted;
+    if (counted) { const { x, y, r } = scene.moon; metres.textContent = first.far(s) + " m"; metres.style.transform = `translate(${(x * unit).toFixed(1)}px,${((y + r) * unit + 5).toFixed(1)}px) translateX(-50%)`; }
     lesson.draw(s);
     if (!firstLight.hidden) firstLight.hidden = true;
   }

@@ -37,6 +37,6 @@ const LONG = 240, OFF = .8;
 export function judge(s, how) {
   const [a, b] = s.rings, e = s.events.find(e => !e.who && (e.kind === "through" || e.kind === "beside"));
   if (e?.kind === "through") return { yes: "Through red!", get x() { return b.x; }, get y() { return b.h; }, get shape() { return hoop(b); }, again: 1700 };
-  if (e || Math.abs(a.x - b.x) > (how.up > LONG ? OFF : 2.6) || s.tick > 1500) return { no: "Aim for red!", x: b.x, y: b.h, again: 1100 };
+  if (e || Math.abs(a.x - b.x) > (how.up > LONG ? OFF : 2.6) || s.tick > 1500) return { no: b.x < a.x ? "Further left!" : "Further right!", x: b.x, y: b.h, again: 1100 };
   return null;
 }

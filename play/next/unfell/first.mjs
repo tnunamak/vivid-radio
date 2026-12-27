@@ -20,7 +20,10 @@ export function hurry(s) {
   if (s.phase === "point") s.age = Math.min(s.age, POINT - 2);
 }
 
+// While it is learnt only the star itself shines: lights.mjs and knots.mjs keep the rest low.
 export const say = s => s.phase === "ready" || s.phase === "hold" ? "Pull the star left!" : "";
+// Violet's fall comes by itself, and then it is the player's turn.
+export const onward = { times: 1, say, did: s => s.moves.length > 0 };
 // On the trail and not on the light where the star lies, for that is violet until it is pulled across.
 export const you = s => s.phase === "ready" ? pull(s) : null;
 

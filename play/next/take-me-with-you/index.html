@@ -21,6 +21,7 @@ body > p { margin:0 auto; padding:36vh 32px 0; max-width:24em; text-align:center
 #first-light { position:fixed; inset:0; pointer-events:none; background:linear-gradient(#101432 3%,#234677 55%,#866f97 67%,#182d61 68%,#071532 96%); overflow:hidden }
 #first-light::before, #first-light::after { content:""; position:absolute; left:63%; top:17%; width:min(32vw,17vh); aspect-ratio:1; border-radius:50%; background:radial-gradient(ellipse at 48% 35%,#fffbc3,#ffdb67 75%,#ffae46); box-shadow:0 0 9px #ffe8a654,0 0 65px #f8ad5036; transform:translate(-50%,-50%) }
 #first-light::after { top:74%; height:9%; filter:blur(15px); opacity:.36 }
+#far { position:fixed; left:0; top:0; pointer-events:none; font:800 20px/1 system-ui,sans-serif; font-variant-numeric:tabular-nums; color:#ffe9a0; text-shadow:0 1px 3px #061231,0 0 8px #061231 }
 footer { position:fixed; bottom:max(24px,env(safe-area-inset-bottom)); left:max(22px,env(safe-area-inset-left)); right:max(22px,env(safe-area-inset-right)); pointer-events:none; display:flex; align-items:center; justify-content:space-between; font:500 12px/1.2 system-ui,sans-serif; color:#e5f2ffe6; text-shadow:0 1px 4px #061231 }
 button { display:grid; place-items:center; cursor:pointer; pointer-events:auto; color:inherit; background:none; border:0; width:48px; height:48px }
 footer::before { content:""; position:fixed; left:0; right:0; bottom:0; height:calc(104px + env(safe-area-inset-bottom)); background:linear-gradient(transparent,#06133399 69%,#061333bb); pointer-events:none }
@@ -47,6 +48,7 @@ footer > span { text-align:center; line-height:1.35 }
 <canvas aria-label="Take Me With You. You wear red with an ivory ribbon. Race the house divers to the moon. Pull down to throw the other diver. Lift to fly. A pink star brings back your leap. Press on the side of a lit hand or slide to choose it. If a rival’s thread reaches the moon, catch either hand before the circle closes. Lift to abandon a reach and keep flying. Keep a gold hand still to enter the moon together."></canvas>
 <div id="first-light" aria-hidden="true"></div>
 <output id="arrival" aria-live="polite" hidden><span id="winner"></span><span id="margin"></span></output>
+<span id="far" aria-hidden="true" hidden></span>
 <footer>
 <button id="again" data-sign="again" type="button" aria-label="Restart">
   <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">

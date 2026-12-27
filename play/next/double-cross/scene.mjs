@@ -257,7 +257,7 @@ export function createScene(canvas, paper) {
       put(RING, midX, midY, 6 + 50 * p, 0, e.side, 1 - p, 2.4 * (1 - p) + .6);
     }
   }
-  function haul(e, age, s, calm) {
+  function haul(e, age, s, calm, quiet) {
     const caught = e.catch.length;
     if (!caught) return;
     gather(e, age, calm);
@@ -277,6 +277,7 @@ export function createScene(canvas, paper) {
       }
     }
     loose();
+    if (quiet) return;
     const show = soft(.12, .22, age) * (1 - soft(1.0, 1.25, age));
     // Beside the catch, on the far side of the closing point.
     const dx = midX - e.x, dy = midY - e.y, far = Math.hypot(dx, dy) || 1;
@@ -286,13 +287,13 @@ export function createScene(canvas, paper) {
     number(caught, x, y, 36, e.side, show, true);
   }
 
-  function shore(s, effects, clock) {
-    const time = Math.max(0, Math.ceil(N.seconds - s.t)), last = time <= 5 && !s.over;
+  function shore(s, effects, clock, waits) {
+    const time = Math.max(0, Math.ceil(N.seconds - s.t)), last = time <= 5 && !s.over, bright = waits ? .55 + .35 * Math.cos(clock * 4) : .9; // A clock that waits for the finger breathes.
     let x = 200 - (digit[0].wide + cuts.get(":").wide + digit[Math.floor(time / 10)].wide + digit[time % 10].wide) * 10;
-    x = type(digit[0], x, 34, 20, last ? 1 : 2, .9);
-    x = type(cuts.get(":"), x, 33, 20, last ? 1 : 2, .9);
-    x = type(digit[Math.floor(time / 10)], x, 34, 20, last ? 1 : 2, .9);
-    type(digit[time % 10], x, 34, 20, last ? 1 : 2, .9);
+    x = type(digit[0], x, 34, 20, last ? 1 : 2, bright);
+    x = type(cuts.get(":"), x, 33, 20, last ? 1 : 2, bright);
+    x = type(digit[Math.floor(time / 10)], x, 34, 20, last ? 1 : 2, bright);
+    type(digit[time % 10], x, 34, 20, last ? 1 : 2, bright);
     for (let side = 0; side < 2; side++) {
       let fresh = 0, age = 9;
       for (let i = 0; i < effects.length; i++) {
@@ -350,7 +351,7 @@ export function createScene(canvas, paper) {
     shoaling(s, look, dt, t);
     for (let i = 0; i < effects.length; i++) {
       const e = effects[i], age = clock - e.at;
-      if (e.kind === "loop") { moment(e, age, calm); haul(e, age, s, calm); }
+      if (e.kind === "loop") { moment(e, age, calm); haul(e, age, s, calm, look.quiet); }
       if (age < .42 && (e.kind === "pin" || e.kind === "drop")) put(RING, e.x, e.y, 11 + age * 90, 0, 2, 1 - age / .42, e.kind === "pin" ? 3 : 1.2);
     }
     for (let i = 0; i < hints.length; i++) if (hints[i] && !s.over) invitation(s, hints[i], i, i === look.near, t, calm);
@@ -358,7 +359,7 @@ export function createScene(canvas, paper) {
     const n = s.needles[0];
     if (!look.taught && (!look.started || !s.score[0] && s.t < 3 && Math.hypot(n.x - 166, n.y - 456) < 34)) opening(s, calm ? .9 : t);
     put(SPARK, 211, 82, 15 + 1.2 * Math.sin(t * 5.1) + .8 * Math.sin(t * 8.3), 0, 2, .85, 0); // The lantern of the boat.
-    if (!look.practice) shore(s, effects, clock);
+    if (!look.practice) shore(s, effects, clock, !look.started && !calm);
     if (s.over) for (let i = 0; i < effects.length; i++) if (effects[i].kind === "end") {
       const show = soft(.65, .8, clock - effects[i].at), y = s.needles[s.winner ?? 0].y > H / 2 ? 216 : 545, side = s.winner ?? 2;
       if (!show) continue;

@@ -221,7 +221,7 @@ function frame(now) {
   }
   time += dt * (calm && !game.log.length ? .18 : 1);
   const f = game.look(game.s, canvas.width, canvas.height, time, ending, calm);
-  f.detail = budget.detail;
+  f.detail = budget.detail; f.practice = !!real; // The line with the two drops tells of a race.
   draw(f, game.s); seen = f;
   if (!f.replay) lesson.draw(game.s);
   if (f.replay && result.className === "shown") result.className = "shown replay";
