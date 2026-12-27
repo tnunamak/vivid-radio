@@ -3,20 +3,21 @@
 import {deadline, fault, within} from "./wait.js"
 import {LAYER} from "./version.js"
 
-const KEY = "jj-sea-gpu", WEEK = 7 * 864e5, WANT = ["float32-filterable", "float32-blendable", "rg11b10ufloat-renderable"]
+const KEY = "jj-sea-gpu", WEEK = 7 * 864e5, MONTH = 30 * 864e5, WANT = ["float32-filterable", "float32-blendable", "rg11b10ufloat-renderable"]
 // What this browser and this layer will do again next time. The rest says nothing about tomorrow: files that did not come, a slow start, a worker that died, no memory left.
 const LASTING = new Set(["feature", "text", "pipeline", "call"])
 const kindOf = why => why?.kind ?? (/^webgpu: /.test(why?.message) ? "call" : /^(lift|translate): /.test(why?.message) ? "text" : "other")
 
-/** What is known about this browser with this layer. A week later, or with another version of either, it may try again. A device that was lost says little,
- * but twice in a week is no chance: one phone's chip hangs in its own shader compiler, and then only another version helps. */
+/** What is known about this browser with this layer. Only what is sure keeps it from trying: a fault of texts that were made afresh, or the second fault in a week.
+ * After one of kept texts they are thrown away, and the next visit makes new ones. A device that was lost says little, but twice in a week is no chance: one phone's
+ * chip hangs in its own shader compiler. Sure is for a week, for lost devices a month, and never for another version of the browser or of the layer. */
 export const memory = {
   who: () => navigator.userAgent + " " + LAYER,
   read(store, who = this.who()) { try { const m = JSON.parse(store.getItem(KEY)); return m?.who === who && Number.isFinite(m.at) ? m : null } catch { return null } },
-  refused(store, now = Date.now(), who = this.who()) { const m = this.read(store, who); return !!m && (m.kind === "lost" ? m.times > 1 : LASTING.has(m.kind) && now >= m.at && now - m.at < WEEK) },
-  keep(store, kind, now = Date.now(), who = this.who()) {
-    if (kind !== "lost" && !LASTING.has(kind)) return; const m = this.read(store, who), again = m?.kind === "lost" && Math.abs(now - m.at) < WEEK
-    try { store.setItem(KEY, JSON.stringify({who, kind, at: now, ...(kind === "lost" && {times: again ? 2 : 1})})) } catch { /* a private window: tried again next time */ } },
+  refused(store, now = Date.now(), who = this.who()) { const m = this.read(store, who); return m?.sure === true && now >= m.at && now - m.at < (m.kind === "lost" ? MONTH : WEEK) },
+  keep(store, kind, {warm = false, now = Date.now(), who = this.who()} = {}) {
+    const lost = kind === "lost"; if (!lost && !LASTING.has(kind)) return; const m = this.read(store, who), again = !!m && (m.kind === "lost") === lost && Math.abs(now - m.at) < WEEK
+    try { store.setItem(KEY, JSON.stringify({who, kind, at: now, sure: again || !lost && !warm})) } catch { /* a private window: tried again next time */ } },
 }
 
 /** @param {{store: Storage | null, failed: () => void, gpu?: GPU, patience?: {start: number, answer: number}, load?: () => Promise<object[]>}} given failed: called once when the picture cannot go on this way
@@ -26,7 +27,7 @@ export async function openGpu({store, failed, gpu = navigator.gpu, patience = {s
   if (!gpu) return no("none"); if (memory.refused(store)) return {on: false, kind: "remembered"}
   let first; try { first = await within(patience.answer, "the adapter", gpu.requestAdapter({powerPreference: "high-performance"})) } catch (e) { return no(e.kind ?? "adapter") }
   if (!first || first.info?.isFallbackAdapter) return no("adapter"); if (!first.features.has("rg11b10ufloat-renderable")) return no("feature")
-  let createLayer, createTranslator; try { [{createLayer}, {createTranslator}] = await load() } catch { return no("files") }
+  let createLayer, createTranslator; try { [{createLayer}, {createTranslator}] = await within(patience.answer, "the files", load()) } catch (e) { return no(e.kind ?? "files") }
   let translate = null, layer = null, start = null
   const way = {
     on: true, kind: "",
@@ -47,10 +48,10 @@ export async function openGpu({store, failed, gpu = navigator.gpu, patience = {s
     },
     /** The end of it. Nothing stays behind: the worker, the device, the clock, and texts that may be the cause. */
     refuse(why) {
-      if (!way.on) return; way.on = false; way.kind ||= kindOf(why); memory.keep(store, way.kind); console.warn("The sea leaves WebGPU: " + way.kind + ". " + (way.why ?? why?.message ?? why))
-      start?.stop(); translate?.stop(LASTING.has(way.kind)); layer?.getExtension("WEBGL_lose_context").loseContext() },
+      if (!way.on) return; way.on = false; way.kind ||= kindOf(why); memory.keep(store, way.kind, {warm: !!translate?.warm}); console.warn("The sea leaves WebGPU: " + way.kind + ". " + (way.why ?? why?.message ?? why))
+      start?.stop(); translate?.stop(LASTING.has(way.kind)); layer?.getExtension("WEBGL_lose_context").loseContext(); layer = translate = first = null },
     /** Draws until nothing had to be left out: the first picture is whole or it is not shown. */
-    async whole(draw) { const {counts} = layer.webgpu; while (way.on && !way.kind) { const left = counts.left; draw(); layer.webgpu.submit(); if (counts.left === left && !layer.webgpu.held) { start.stop(); return } await new Promise(done => setTimeout(done, 20)) } throw fault(way.kind || "other", way.why ?? "WebGPU was left") },
+    async whole(draw) { const {webgpu} = layer, {counts} = webgpu; while (way.on && !way.kind) { const left = counts.left; draw(); webgpu.submit(); if (counts.left === left && !webgpu.held) { start.stop(); return } await new Promise(done => setTimeout(done, 20)) } throw fault(way.kind || "other", way.why ?? "WebGPU was left") },
   }
   const stopped = why => { if (!way.on || way.kind) return; way.kind = kindOf(why); way.why = why?.message; failed() }
   return way

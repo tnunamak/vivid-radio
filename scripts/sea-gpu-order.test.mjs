@@ -15,13 +15,13 @@ const numbers = a => Array.from(a)
 const value = d => new DataView(d.uniforms.buffer, d.uniforms.byteOffset, d.uniforms.byteLength).getFloat32(16, true)
 const rest = ms => new Promise(done => setTimeout(done, ms))
 
-function scene(sample = false) {
-  const drawings = [], writes = [], device = standIn({wrong: what => assert.fail(what), late: 50, seen: d => drawings.push(d)})
+function scene(sample = false, more = "", {late = 50, patience} = {}) {
+  const drawings = [], writes = [], failed = [], device = standIn({wrong: what => assert.fail(what), late, seen: d => drawings.push(d)})
   const write = device.queue.writeTexture
   device.queue.writeTexture = (...args) => { write(...args); writes.push({texture: args[0].texture, version: args[0].texture.version}) }
-  const canvas = Object.assign(new EventTarget(), {width: 8, height: 8}), gl = createLayer({device, canvas, context: {getCurrentTexture: () => device.createTexture({size: [8, 8, 1], format: "rgba8unorm", usage: 16})}, format: "rgba8unorm", translate: (v, f) => ({parts: lift(v, f), code, ready: Promise.resolve(code)}), eager: false})
+  const canvas = Object.assign(new EventTarget(), {width: 8, height: 8}), gl = createLayer({device, canvas, context: {getCurrentTexture: () => Object.assign(device.createTexture({size: [canvas.width, canvas.height, 1], format: "rgba8unorm", usage: 16}), {width: canvas.width, height: canvas.height})}, format: "rgba8unorm", translate: (v, f) => ({parts: lift(v, f), code, ready: Promise.resolve(code)}), eager: false, failed: e => failed.push(e), patience})
   const v = gl.createShader(gl.VERTEX_SHADER), f = gl.createShader(gl.FRAGMENT_SHADER), p = gl.createProgram()
-  gl.shaderSource(v, vertex); gl.shaderSource(f, fragment(sample)); gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p); gl.useProgram(p)
+  gl.shaderSource(v, vertex); gl.shaderSource(f, fragment(sample).replace("void main(){", more ? `layout(std140) uniform shared_ {vec4 tint;}; void main(){${more}` : "void main(){")); gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p); gl.useProgram(p)
   const position = gl.getAttribLocation(p, "position"), tone = gl.getUniformLocation(p, "tone"), buffer = gl.createBuffer()
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, original, gl.STATIC_DRAW); gl.vertexAttribPointer(position, 4, gl.UNSIGNED_BYTE, true, 4, 0); gl.enableVertexAttribArray(position)
   const texture = (w, h, data = null) => {
@@ -53,7 +53,7 @@ function scene(sample = false) {
     assert.deepEqual(gl.webgpu.failures, [], "pipelines themselves must work")
     assert.ok(device.made.later > 0, "the drawing really needed an asynchronous pipeline")
   }
-  return {gl, device, drawings, writes, buffer, start, source, frame, bind, draw, drain, tone}
+  return {gl, device, canvas, failed, drawings, writes, buffer, start, source, frame, bind, draw, drain, tone}
 }
 
 const own = s => s.drawings.filter(d => d.uniforms.length >= 20 && d.vertices.length)
@@ -128,9 +128,10 @@ test("thousands of waiting drawings do not run off the end of the uniform buffer
 })
 
 // What may be left out: a drawing in a pass that begins empty, did so in the last three pictures too, and shows something else. `pictures` such pictures come first.
-async function newcomer({pictures = 6, clears = true, alone = false} = {}) {
-  const s = scene(), {gl} = s, picture = extra => { s.bind(s.start); if (clears) gl.clear(gl.COLOR_BUFFER_BIT); if (!alone || !extra) s.draw(); if (extra) { gl.enable(gl.BLEND); s.draw(6, 29); gl.disable(gl.BLEND) } gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, 8, 8); gl.clear(gl.COLOR_BUFFER_BIT); s.draw(6, 5); gl.webgpu.submit() }
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null); s.draw(); s.bind(s.start); s.draw(); gl.webgpu.submit(); await s.drain(); for (let i = 0; i < pictures; i++) picture(false)
+async function newcomer({pictures = 6, clears = true, alone = false, resized = false, kind = null, pair = false} = {}) {
+  const s = scene(), {gl} = s; if (kind) { s.bind(s.start); s.gl.texImage2D(gl.TEXTURE_2D, 0, kind, 8, 8, 0, gl.RGBA, gl.FLOAT, null) } const picture = extra => { s.bind(s.start); if (clears) gl.clear(gl.COLOR_BUFFER_BIT); if (!alone || !extra) s.draw(); if (pair) { gl.colorMask(false, false, false, false); s.draw(6, 17); gl.colorMask(true, true, true, true) } if (extra) { gl.enable(gl.BLEND); s.draw(6, 29); gl.disable(gl.BLEND) } gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, 8, 8); gl.clear(gl.COLOR_BUFFER_BIT); s.draw(6, 5); gl.webgpu.submit() }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); s.draw(); s.bind(s.start); s.draw(); if (pair) { gl.colorMask(false, false, false, false); s.draw(); gl.colorMask(true, true, true, true) } gl.webgpu.submit(); await s.drain(); for (let i = 0; i < pictures; i++) picture(false)
+  if (resized) { gl.bindTexture(gl.TEXTURE_2D, s.start.color); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 9, 9, 0, gl.RGBA, gl.UNSIGNED_BYTE, null) }
   s.drawings.length = 0; const left = gl.webgpu.counts.left; picture(true); const at = {left: gl.webgpu.counts.left - left, held: gl.webgpu.held > 0, shown: own(s).map(value)}; await s.drain(); return {...at, later: own(s).map(value)}
 }
 test("a newcomer is left out for a moment only where the next picture brings it, and the rest is shown at once", async () => {
@@ -139,6 +140,22 @@ test("a newcomer is left out for a moment only where the next picture brings it,
 test("everywhere else the picture waits for it, and what comes later waits behind it", async () => {
   for (const [why, how] of [["a picture that has not come three times", {pictures: 2}], ["one drawn on top of what it held", {clears: false}]]) assert.deepEqual(await newcomer(how), {left: 0, held: true, shown: [], later: [13, 29, 5]}, why)
   assert.deepEqual(await newcomer({alone: true}), {left: 0, held: true, shown: [], later: [29, 5]}, "one that would be empty without it")
+  assert.equal((await newcomer({resized: true})).held, true, "a target that was made anew"); assert.equal((await newcomer({kind: 0x8814})).held, true, "one that holds numbers, such as a shadow"); assert.deepEqual((await newcomer({pair: true})).later, [13, 17, 29, 5], "one half of a thing that is laid down as depth first")
+})
+
+test("a waiting picture for the screen is dropped when the canvas gets another size, and nothing stays stuck behind it", async () => {
+  const s = scene(), {gl} = s; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, 8, 8); s.draw(); gl.webgpu.submit(); assert.ok(gl.webgpu.held > 0); s.canvas.width = s.canvas.height = 16; gl.viewport(0, 0, 16, 16); s.draw(6, 29); gl.webgpu.submit()
+  await s.drain(); assert.equal(gl.webgpu.held, 0); assert.deepEqual(s.failed, []); assert.deepEqual(own(s).map(value), [29]); s.draw(6, 31); gl.webgpu.submit(); assert.deepEqual(own(s).map(value), [29, 31])
+})
+test("smaller sizes are made and read only as far down as the caller wants them", () => {
+  const s = scene(true), {gl} = s, looks = [], make = s.device.createTexture.bind(s.device); s.device.createTexture = d => { const t = make(d), view = t.createView.bind(t); t.createView = v => { if (v?.dimension === "2d" && v.baseMipLevel === undefined) looks.push(v.mipLevelCount); return view(v) }; return t }
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 4, gl.RGBA8, 8, 8); const made = () => { const was = gl.webgpu.counts.passes; gl.generateMipmap(gl.TEXTURE_2D); gl.webgpu.submit(); return gl.webgpu.counts.passes - was }
+  assert.equal(made(), 3); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 1); assert.equal(made(), 1); s.draw(); assert.equal(looks.at(-1), 2)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 1000); assert.equal(made(), 3); s.draw(); assert.equal(looks.at(-1), 4)
+})
+test("a pipeline that never comes ends the wait, by time or by number, and nothing is held afterwards", async () => {
+  for (const [patience, times] of [[{ms: 30, works: 1e9}, 1], [{ms: 1e9, works: 50}, 100]]) { const s = scene(false, "", {late: 5000, patience}); for (let i = 0; i < times; i++) { s.draw(6, i); s.gl.webgpu.submit() } for (let i = 0; i < 300 && !s.failed.length; i++) await rest(5); assert.equal(s.failed.length, 1); assert.equal(s.failed[0].kind, "slow"); assert.equal(s.gl.webgpu.held, 0) }
+  const s = scene(false, "", {late: 5000}); s.draw(); s.gl.webgpu.submit(); assert.ok(s.gl.webgpu.held > 0); s.gl.getExtension("WEBGL_lose_context").loseContext(); assert.equal(s.gl.webgpu.held, 0); s.draw(); s.gl.webgpu.submit(); assert.equal(s.gl.webgpu.held, 0, "nor is anything held after the end")
 })
 
 for (const [name, size, at, update] of [
@@ -175,6 +192,13 @@ for (const [name, kind, depth] of [["texture", "texture", false], ["renderbuffer
     assert.deepEqual(d.scissor, [0, 0, 256, 256])
     if (depth) assert.deepEqual([d.depth.width, d.depth.height], [256, 256])
   })
+
+test("a shared block is read as it was when the drawing was made, and a program that wants one gets no picture without it", async () => {
+  const s = scene(false, "paint=tint;"), {gl} = s, seen = [], b = gl.createBuffer(), put = x => { gl.bindBuffer(gl.UNIFORM_BUFFER, b); gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array(4).fill(x), gl.DYNAMIC_DRAW) }
+  assert.throws(() => s.draw(), /without a buffer/); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, b); const write = s.device.queue.writeBuffer, submit = s.device.queue.submit
+  s.device.queue.writeBuffer = (...a) => { write(...a); if (a[0] === b.gpu) seen.push("write " + new Float32Array(b.gpu.bytes.buffer)[0]) }; s.device.queue.submit = list => { const n = own(s).length; submit(list); for (const d of own(s).slice(n)) seen.push("draw " + value(d)) }
+  put(1); s.draw(6, 13); put(2); s.draw(6, 29); gl.webgpu.submit(); await s.drain(); assert.deepEqual(seen, ["write 1", "draw 13", "write 2", "draw 29"])
+})
 
 // These exercise the observer itself, independently of the layer's decisions.
 test("submitted drawings see writes and copies in queue order", async () => {

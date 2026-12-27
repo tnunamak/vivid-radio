@@ -4,7 +4,7 @@
 // Nothing is drawn when a draw is called. A pass is written down, and handed to the card when it is known how it ends: a picture with four
 // samples then becomes one with one sample inside the card, and what is thrown away is never written to memory.
 import {covered, filled} from "./lift.js"
-import {fault} from "./wait.js"
+import {deadline, fault} from "./wait.js"
 import {FORMATS, describe, samplerOf, switchKey, switches, targetKey, vertexLayout} from "./state.js"
 
 const RING = 1 << 20, SAMPLER = /^([iu]?)sampler(2D|3D|Cube|2DArray)$/, VIEWS = {"2D": "2d", "3D": "3d", Cube: "cube", "2DArray": "2d-array"}
@@ -19,9 +19,10 @@ const cannot = what => { throw fault("call", "webgpu: " + what) }
  *   translate: (vertex: string, fragment: string) => object, smooth?: boolean, eager?: boolean, failed?: (why: Error) => void, lost?: (info: object) => void}} given
  * failed(error), lost(info): called when a program cannot be had, or when the device is gone and nobody asked for it.
  * translate: gives a program's parts (lift.js) and `ready`, a promise of {vertex, fragment} in WGSL, or `code` as well if it is there already.
+ * patience: so long may nothing arrive while something waits, and so many works may wait. Then it has failed.
  * eager: wait for a pipeline instead of leaving the thing out of the picture until it stands. For checks and films.
  */
-export function createLayer({device, canvas, context, format, family = "", attributes = {}, translate, failed = () => {}, lost: dropped = () => {}, smooth = device.features.has("float32-filterable"), eager = false}) {
+export function createLayer({device, canvas, context, format, family = "", attributes = {}, translate, failed = () => {}, lost: dropped = () => {}, patience = {ms: 20e3, works: 20e3}, smooth = device.features.has("float32-filterable"), eager = false}) {
   const {queue, limits} = device, U = GPUTextureUsage, B = GPUBufferUsage
   let encoder = null, serial = 1, pass = null, lost = false, nextId = 1, pending = 0
   const counts = {draws: 0, left: 0, waited: 0, passes: 0, pipelines: 0, submits: 0, binds: 0}
@@ -42,24 +43,29 @@ export function createLayer({device, canvas, context, format, family = "", attri
   // pipeline of it does not stand yet, that pass waits, and so does all that comes after it, each with the values it was given: writes, copies, passes, deletions
   // and fences. WebGL would hold up the page for so long. Here the page goes on, and sees by its fences that the card is behind.
   let held = null, some = false // some: commands stand in the encoder, or will
-  const run = (work, needs = null) => { if (held) held.push({work, needs}); else if (needs?.some(x => !x.gpu)) held = [{work, needs}]; else work() }
-  function resume() { if (!held) return; const all = held; let i = 0; for (; i < all.length && !all[i].needs?.some(x => !x.gpu); i++) all[i].work(); held = i < all.length ? all.slice(i) : null }
+  let left = false, clock = null // left: whoever holds the layer is done with it
+  const run = (work, needs = null) => {
+    if (left || lost) return; if (!held && !needs?.some(x => !x.gpu)) return work()
+    if (!held) { held = []; clock = deadline(patience.ms, () => giveUp("no pipeline came")) } held.push({work, needs}); if (held.length > patience.works) giveUp("too much waits for a pipeline") }
+  function resume() { if (!held) return; const all = held; let i = 0; try { while (i < all.length && !all[i].needs?.some(x => !x.gpu)) all[i++].work() } finally { if (held) { held = i < all.length ? all.slice(i) : null; if (held) clock.again(); else clock.stop() } } }
+  const forget = () => { held = null; clock?.stop(); encoder = pass = null }, giveUp = why => { left = true; forget(); failed(fault("slow", "webgpu: " + why)) }
   const commands = () => encoder ??= device.createCommandEncoder(), record = (work, needs) => { some = true; run(work, needs) }
   const store = (to, at, bytes, from, many) => { if (held) { const own = bytes.slice(from, from + many); run(() => queue.writeBuffer(to, at, own)) } else queue.writeBuffer(to, at, bytes, from, many) }
   const drop = thing => run(() => thing.destroy())
   function submit() {
     closePass(); if (!some) { if (ringAt) { ringAt = 0; serial++ } return } // values that no command reads are forgotten
     if (ringAt) store(ringBuffer, 0, ring, 0, ringAt)
-    run(() => { queue.submit([encoder.finish()]); encoder = null; screen.view = null }); some = false; ringAt = 0; serial++; counts.submits++
+    run(() => { if (encoder) queue.submit([encoder.finish()]); encoder = null; screen.view = null }); // none when its only pass was for a canvas of another size
+    some = false; ringAt = 0; serial++; counts.submits++
   }
   // A write to memory happens before every command that has not left yet, so what those commands use must leave first.
   const copy = (from, to, w, h) => record(() => commands().copyTextureToTexture(from, to, [w, h, 1]))
   const settle = thing => { if (thing.used === serial) submit() }
-  let left = false; device.lost.then(info => { lost = true; if (left) return; dropped(info); canvas.dispatchEvent(new Event("webglcontextlost", {cancelable: true})) })
+  device.lost.then(info => { lost = true; forget(); if (left) return; dropped(info); canvas.dispatchEvent(new Event("webglcontextlost", {cancelable: true})) })
 
   // --- textures --------------------------------------------------------------------------------------------------------
   const samplers = new Map(), samplerFor = p => { const d = samplerOf(p, p.smooth), k = Object.values(d).join(); let x = samplers.get(k); if (!x) samplers.set(k, x = device.createSampler(d)); return x }
-  const newTexture = () => ({id: nextId++, gpu: null, kind: null, format: null, w: 0, h: 0, d: 1, levels: 0, usage: 0, used: 0, views: new Map(), look: {min: 0x2702, mag: 0x2601, s: 0x2901, t: 0x2901, r: 0x2901, anisotropy: 1, smooth: true}, sampler: null, whole: null})
+  const newTexture = () => ({id: nextId++, gpu: null, kind: null, format: null, w: 0, h: 0, d: 1, levels: 0, usage: 0, used: 0, views: new Map(), look: {min: 0x2702, mag: 0x2601, s: 0x2901, t: 0x2901, r: 0x2901, anisotropy: 1, smooth: true}, sampler: null, whole: null, top: 1000}) // top: the smallest size that is made and read, in steps down from the first
   const bound = target => { const kind = TARGETS[target] ?? (target >= 0x8515 && target <= 0x851a ? "Cube" : cannot("a texture target 0x" + target.toString(16))); return units[unit][kind] ?? cannot("no texture is bound") }
   const sizes = t => Math.floor(Math.log2(Math.max(t.w, t.h, t.kind === "3D" ? t.d : 1))) + 1
   let made = 0 // counts whatever gets another size, format or memory
@@ -75,7 +81,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
   }
   const usable = (t, usage, levels) => { if ((t.usage & usage) !== usage || t.levels < levels) allocate(t, Math.max(t.levels, levels), t.usage | usage) }
   const viewOf = (t, level, layer) => { const k = level * 64 + layer; let v = t.views.get(k); if (!v) t.views.set(k, v = t.gpu.createView({dimension: "2d", baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: layer, arrayLayerCount: 1})); return v }
-  const wholeView = t => t.whole ??= t.gpu.createView({dimension: VIEWS[t.kind], ...(t.format.depth && {aspect: "depth-only"})})
+  const wholeView = t => t.whole ??= t.gpu.createView({dimension: VIEWS[t.kind], mipLevelCount: Math.min(t.levels, t.top + 1), ...(t.format.depth && {aspect: "depth-only"})})
   const blanks = {}, blank = kind => blanks[kind] ??= (() => { const t = newTexture(); shape(t, kind, 0x8058, 1, 1, kind === "Cube" ? 6 : 1, 1); for (let i = 0; i < t.d; i++) queue.writeTexture({texture: t.gpu, origin: [0, 0, i]}, new Uint8Array([0, 0, 0, 255]), {bytesPerRow: 4}, [1, 1, 1]); return t })()
   const still = (image, w, h) => { const c = new OffscreenCanvas(w, h); c.getContext("2d").drawImage(image, 0, 0); return c } // the page may paint over it, or close it, before its turn comes
   function fill(t, level, x, y, z, w, h, d, type, data, from = 0) {
@@ -101,7 +107,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
       : "@group(0)@binding(0) var a:texture_2d<f32>;@group(0)@binding(1) var s:sampler;@fragment fn f(@builtin(position) p:vec4f)->@location(0) vec4f{let n=vec2f(max(textureDimensions(a)/2u,vec2u(1u)));return textureSampleLevel(a,s,p.xy/n,0.);}"), [{format: t.format.name}])
     const sampler = exact ? null : samplerFor({min: 0x2601, mag: 0x2601, s: 0x812f, t: 0x812f, r: 0x812f, anisotropy: 1, smooth: true})
     t.steps ??= new Map(); if (t.steps.of !== t.gpu) { t.steps = new Map(); t.steps.of = t.gpu }
-    for (let layer = 0; layer < t.d; layer++) for (let l = 1; l < t.levels; l++) {
+    for (let layer = 0; layer < t.d; layer++) for (let l = 1; l < t.levels && l <= t.top; l++) {
       const k = l * 64 + layer; let g = t.steps.get(k); if (!g) t.steps.set(k, g = device.createBindGroup({layout: p.getBindGroupLayout(0), entries: [{binding: 0, resource: viewOf(t, l - 1, layer)}, ...(sampler ? [{binding: 1, resource: sampler}] : [])]}))
       small(p, g, viewOf(t, l, layer))
     }
@@ -132,7 +138,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     f.seen = made; const a = parts[0]; f.w = Math.max(1, a.t.w >> a.level); f.h = Math.max(1, a.t.h >> a.level)
     return f.outline = outlineOf(f.colours.filter((c, i) => c && f.draws[i] !== 0).map(c => c.t.format.name), f.depth?.t.format.name ?? null, a.t.samples ?? 1, false)
   }
-  function outlineOf(colours, depth, samples, upright) { const o = {colours, depth, samples, upright}, k = targetKey(o); let r = outlines.get(k); if (!r) outlines.set(k, r = {...o, id: outlines.size + 1}); return r }
+  function outlineOf(colours, depth, samples, upright) { const o = {colours, depth, samples, upright}, k = targetKey(o); let r = outlines.get(k); if (!r) outlines.set(k, r = {...o, id: outlines.size + 1, shown: colours.length > 0 && !colours.some(f => /32/.test(f))}); return r }
   const same = (a, b) => a === b || !a.screen && !b.screen && a.depth?.t === b.depth?.t && a.colours.length === b.colours.length && a.colours.every((c, i) => c?.t === b.colours[i]?.t && c?.level === b.colours[i]?.level && c?.layer === b.colours[i]?.layer)
 
   function openPass() {
@@ -148,7 +154,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     if (!p.draws.length && !p.colours.some(c => c.clear || c.into) && p.depth?.clear == null) return
     // What cannot be drawn yet is left out only where the next picture brings it. Everywhere else the pass waits, and all after it.
     const again = comesAgain(p), late = p.draws.filter(d => !d.pipeline.gpu); if (eager) for (const d of late) d.pipeline.now()
-    const waits = !eager && late.length && !(again && late.length < p.draws.length); if (waits) counts.waited += late.length; else if (!eager) counts.left += late.length
+    const waits = !eager && late.length && !(again && late.length < p.draws.length && late.every(d => alone(d, p))); if (waits) counts.waited += late.length; else if (!eager) counts.left += late.length
     if (held || waits) for (const d of p.draws) { d.places = d.places.map(q => ({buffer: {gpu: q.buffer.gpu}, offset: q.offset})); d.index &&= {gpu: d.index.gpu} } // the memory as it is now
     record(() => encode(p), waits ? late.map(d => d.pipeline) : null); if (p.then) p.then(); if (p.f.screen) picture++
   }
@@ -171,14 +177,18 @@ export function createLayer({device, canvas, context, format, family = "", attri
     e.end()
   }
 
-  // Which passes are drawn again in every picture: those that begin with an empty target and did so in each of the last three pictures. A thing that is missing
-  // there comes with the next one, and nobody keeps what was drawn without it. A target that is drawn once, now and then, or on top of what it held gets all of it at once.
+  // Which passes are drawn again in every picture: those that begin with empty targets, each of them the same and begun so in the last three pictures too. A thing
+  // that is missing there comes with the next one, and nobody keeps what was drawn without it. A target that is drawn once, now and then, or on top of what it held
+  // gets all of it at once. So does one that holds numbers and no picture: a depth, or a shadow, in which a gap would light up everything behind it.
   let picture = 0; const steady = new Map()
   function comesAgain(p) {
-    if (p.colours.some(c => !c.clear) || p.depth && p.depth.clear === null) return false
-    const c = p.f.screen ? null : p.colours[0]?.c ?? p.depth.c, held = c ? c.t.steady ??= new Map() : steady, k = c ? c.level * 64 + c.layer : 0; let h = held.get(k); if (!h) held.set(k, h = {at: -9, run: 0})
-    if (h.at !== picture) { h.run = h.at === picture - 1 ? h.run + 1 : 0; h.at = picture } return h.run > 2
+    if (!p.outline.shown || p.colours.some(c => !c.clear) || p.depth && p.depth.clear === null) return false
+    if (p.f.screen) return run3(steady, 0, p.w * 65536 + p.h); let all = p.depth && !run3(p.depth.c.t.steady ??= new Map(), p.depth.c.level * 64 + p.depth.c.layer, p.depth.c.t.gpu) ? false : true
+    for (const {c} of p.colours) if (!run3(c.t.steady ??= new Map(), c.level * 64 + c.layer, c.t.gpu)) all = false; return all
   }
+  function run3(of, k, now) { let h = of.get(k); if (!h) of.set(k, h = {at: -9, run: 0, now}); if (h.now !== now) { h.now = now; h.run = 0; h.at = -9 } if (h.at !== picture) { h.run = h.at === picture - 1 ? h.run + 1 : 0; h.at = picture } return h.run > 2 }
+  // What is laid down as depth alone and then drawn in colour comes as a pair or not at all: one half would leave a hole.
+  const alone = (d, p) => d.mask !== 0 && !p.draws.some(o => o.mask === 0 && o.places[0]?.buffer === d.places[0]?.buffer)
   const within = (v, w, h, upright) => { const x = Math.min(w, Math.max(0, v[0])), y0 = upright ? h - v[1] - v[3] : v[1], y = Math.min(h, Math.max(0, y0)); return [x, y, Math.max(0, Math.min(w, v[0] + v[2]) - x), Math.max(0, Math.min(h, y0 + v[3]) - y)] }
   // The same numbers again and again: one list for each picture size, so that a pass sees at once that nothing changed.
   let portOf = null, areaOf = null
@@ -188,7 +198,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
   }
 
   // --- programs ----------------------------------------------------------------------------------------------------------
-  const layouts = new Map()
+  const layouts = new Map(); let blockAt = null
   function partsOf(p) { // what the text says about itself. Known at once, long before the card has the program
     if (p.parts) return p.parts; const x = p.parts = p.job.parts; p.bytes = new Uint8Array(x.bytes); p.f = new Float32Array(p.bytes.buffer); p.i = new Int32Array(p.bytes.buffer)
     p.units = new Int32Array(x.samplers.length); p.wanted = []; p.touched = true; p.offset = -1; p.serial = 0
@@ -201,9 +211,9 @@ export function createLayer({device, canvas, context, format, family = "", attri
     return x
   }
   const layoutFor = (p, exact) => { // `exact`: a bit for each texture that may only be read dot by dot
-    const k = exact + ":" + p.parts.samplers.map(s => s.type + s.vertex + s.fragment).join(); let l = layouts.get(k)
+    const k = exact + ":" + p.parts.samplers.map(s => s.type + s.vertex + s.fragment).join() + p.parts.blocks.map(b => "b" + b.vertex + b.fragment); let l = layouts.get(k)
     if (!l) { const group = device.createBindGroupLayout({entries: [{binding: 0, visibility: 3, buffer: {type: "uniform", hasDynamicOffset: true}}, ...p.parts.samplers.flatMap((s, i) => { const [, sign, dim] = s.type.match(SAMPLER), only = exact & 1 << i, visibility = (s.vertex ? 1 : 0) | (s.fragment ? 2 : 0)
-      return [{binding: s.texture, visibility, texture: {viewDimension: VIEWS[dim], sampleType: sign ? sign === "i" ? "sint" : "uint" : only ? "unfilterable-float" : "float"}}, {binding: s.sampler, visibility, sampler: {type: only || sign ? "non-filtering" : "filtering"}}] })]}); layouts.set(k, l = {group, pipeline: device.createPipelineLayout({bindGroupLayouts: [group]})}) }
+      return [{binding: s.texture, visibility, texture: {viewDimension: VIEWS[dim], sampleType: sign ? sign === "i" ? "sint" : "uint" : only ? "unfilterable-float" : "float"}}, {binding: s.sampler, visibility, sampler: {type: only || sign ? "non-filtering" : "filtering"}}] }), ...p.parts.blocks.map(b => ({binding: b.binding, visibility: (b.vertex ? 1 : 0) | (b.fragment ? 2 : 0), buffer: {type: "uniform", minBindingSize: b.bytes}}))]}); layouts.set(k, l = {group, pipeline: device.createPipelineLayout({bindGroupLayouts: [group]})}) }
     return l }
   const layoutIds = new Map(), failures = []
   function broken(p, kind, e) { if (lost || left) return; p.failed = String(e?.message ?? e); failures.push(p.failed); failed(e?.kind ? e : fault(kind, p.failed)) }
@@ -214,7 +224,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     const plan = code => describe(state, outline, layout.buffers, mode, code(state.coverage && outline.samples > 1, layout.fixed), layoutFor(p, exact).pipeline)
     x.now = () => { if (!x.gpu && p.code && !lost) x.gpu = device.createRenderPipeline(plan(p.code)) }
     const make = async code => { if (lost || left) return; const gpu = await device.createRenderPipelineAsync(plan(code)); x.gpu ??= gpu; resume() }
-    const done = () => { p.building--; pending-- }, bad = e => { done(); broken(p, "pipeline", e) }
+    const done = () => { p.building--; pending-- }, bad = e => { done(); broken(p, e?.reason === "internal" ? "internal" : "pipeline", e) } // internal: the driver had no memory or no luck, and the text is not to blame
     if (eager && !early && p.code) { try { x.now(); done() } catch (e) { bad(e) } } else p.standing.then(make).then(done, bad)
     return [k, x, true]
   }
@@ -234,6 +244,8 @@ export function createLayer({device, canvas, context, format, family = "", attri
       if (!t.look.smooth) exact |= 1 << i
       if (now[i * 2] !== v || now[i * 2 + 1] !== q) { now[i * 2] = v; now[i * 2 + 1] = q; changed = true }
     }
+    const shared = p.parts.blocks.length ? blockAt ?? cannot("a block of values without a buffer") : null // every block is read from place 0, as in WebGL when nobody says otherwise
+    if (shared) { shared.used = serial; const k = list.length * 2; if (now[k] !== shared.gpu) { now[k] = shared.gpu; changed = true } }
     if (changed) { // the same few sets come back in every picture
       const key = now.map(x => x.gpuId ??= nextId++).join(); let g = p.groups.get(key)
       if (!g) { if (p.groups.size > 64) p.groups.clear(); p.groups.set(key, g = grouped(p, exact, now, list.map((s, i) => { const kind = s.type.match(SAMPLER)[2], t = units[p.units[i]][kind]; return t?.gpu ? t : blank(kind) }))) }
@@ -242,7 +254,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
   }
 
   function grouped(p, exact, now, from) {
-    const g = device.createBindGroup({layout: layoutFor(p, exact).group, entries: [{binding: 0, resource: {buffer: ringBuffer, size: p.parts.bytes}}, ...p.parts.samplers.flatMap((s, i) => [{binding: s.texture, resource: now[i * 2]}, {binding: s.sampler, resource: now[i * 2 + 1]}])]})
+    const g = device.createBindGroup({layout: layoutFor(p, exact).group, entries: [{binding: 0, resource: {buffer: ringBuffer, size: p.parts.bytes}}, ...p.parts.samplers.flatMap((s, i) => [{binding: s.texture, resource: now[i * 2]}, {binding: s.sampler, resource: now[i * 2 + 1]}]), ...p.parts.blocks.map(b => ({binding: b.binding, resource: {buffer: now[p.parts.samplers.length * 2], size: b.bytes}}))]})
     return Object.assign(g, {exact, reads: new Set(from)}) }
 
   function draw(mode, count, first, copies, index, wide) {
@@ -260,7 +272,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     const up = q.outline.upright ? -1 : 1; if (p.f[0] !== up || p.f[1] !== q.h || p.f[2] !== view[2] || p.f[3] !== view[3]) { p.f[0] = up; p.f[1] = q.h; p.f[2] = view[2]; p.f[3] = view[3]; p.touched = true }
     if (p.touched || p.serial !== serial) { ring.set(p.bytes, ringAt); p.offset = ringAt; ringAt = Math.ceil((ringAt + p.bytes.length) / step) * step; p.touched = false; p.serial = serial }
     for (const b of layout.places) b.buffer.used = serial; if (index) index.used = serial
-    q.draws.push(mode === 0 ? {program: p, pipeline, group, offset: p.offset, places: layout.places, port: portOf, area: areaOf, index: null, wide: "", count: 6, copies: count, first: 0} : {program: p, pipeline, group, offset: p.offset, places: layout.places, port: portOf, area: areaOf, index, wide, count, copies, first})
+    q.draws.push(mode === 0 ? {program: p, pipeline, group, offset: p.offset, places: layout.places, port: portOf, area: areaOf, index: null, wide: "", count: 6, copies: count, first: 0, mask: s.mask} : {program: p, pipeline, group, offset: p.offset, places: layout.places, port: portOf, area: areaOf, index, wide, count, copies, first, mask: s.mask})
   }
 
   const uniform = (name, wide, whole) => (l, a, b, c, d) => { if (!l) return; const {p, u, at} = l; if (u.sampler >= 0) { p.units[u.sampler] = a; return } const to = whole ? p.i : p.f; to[at] = a; if (wide > 1) to[at + 1] = b; if (wide > 2) to[at + 2] = c; if (wide > 3) to[at + 3] = d; p.touched = true }
@@ -278,7 +290,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
   const framed = target => target === 0x8ca8 ? readFrom : drawTo, changed = f => { f.outline = null; if (pass?.f === f) closePass() }
   const attach = (target, where, a) => { const f = framed(target) ?? cannot("an attachment for the screen"); changed(f); if (where === 0x8d00 || where === 0x821a) f.depth = a; else if (where >= 0x8ce0 && where < 0x8cf0) f.colours[where - 0x8ce0] = a; else cannot("an attachment 0x" + where.toString(16)) }
   const holder = target => target === 0x8893 ? vertices.index : bufferAt[target]
-  function resize(b, size, usage) { if (b.gpu) { settle(b); drop(b.gpu) } b.size = Math.ceil(size / 4) * 4 || 4; b.length = size; b.gpu = device.createBuffer({size: b.size, usage: B.VERTEX | B.INDEX | B.COPY_DST | B.COPY_SRC}) }
+  function resize(b, size, shared) { if (b.gpu) { settle(b); drop(b.gpu) } b.size = Math.ceil(size / 4) * 4 || 4; b.length = size; b.gpu = device.createBuffer({size: b.size, usage: shared ? B.UNIFORM | B.COPY_DST : B.VERTEX | B.INDEX | B.COPY_DST | B.COPY_SRC}) }
   function write(b, at, v, from = 0, many = 0) {
     const wide = v.BYTES_PER_ELEMENT ?? 1, bytes = new Uint8Array(v.buffer ?? v, (v.byteOffset ?? 0) + from * wide, many ? many * wide : v.byteLength - from * wide), end = at + bytes.length; if (!bytes.length) return
     if (end > b.length) cannot("a write past the end of a buffer"); if (at % 4 || end % 4 && end !== b.length) cannot("a write that begins or ends inside a word") // only words can be written, and what else lies in that word is not known here
@@ -289,7 +301,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
   const FACTS = {0x1f02: "WebGL 2.0 (WebGPU)", 0x1f01: "WebGPU " + family, 0x1f00: "WebGPU", 0x9246: "WebGPU " + family, 0x9245: "WebGPU", 0x8b8c: "WebGL GLSL ES 3.00", 0x8869: 16, 0x8872: 16, 0x8b4c: 16, 0x8b4d: 32, 0xd33: limits.maxTextureDimension2D, 0x851c: limits.maxTextureDimension2D, 0x8073: limits.maxTextureDimension3D, 0x88ff: limits.maxTextureArrayLayers, 0x84e8: limits.maxTextureDimension2D,
     0x8dfb: 1024, 0x8dfc: 15, 0x8dfd: 1024, 0x8d57: 4, 0x8a2f: 24, 0x84ff: 16, 0x8824: Math.min(8, limits.maxColorAttachments), 0x8cdf: Math.min(8, limits.maxColorAttachments), 0x8b9a: 0x1401, 0x8b9b: 0x1908}
   const EXTENSIONS = {EXT_color_buffer_float: {}, EXT_color_buffer_half_float: {}, EXT_float_blend: device.features.has("float32-blendable") ? {} : null, OES_texture_float_linear: smooth ? {} : null, EXT_texture_filter_anisotropic: {TEXTURE_MAX_ANISOTROPY_EXT: 0x84fe, MAX_TEXTURE_MAX_ANISOTROPY_EXT: 0x84ff}, KHR_parallel_shader_compile: {COMPLETION_STATUS_KHR: 0x91b1},
-    WEBGL_debug_renderer_info: {UNMASKED_VENDOR_WEBGL: 0x9245, UNMASKED_RENDERER_WEBGL: 0x9246}, WEBGL_lose_context: {loseContext() { left = true; device.destroy() }, restoreContext() {}}}
+    WEBGL_debug_renderer_info: {UNMASKED_VENDOR_WEBGL: 0x9245, UNMASKED_RENDERER_WEBGL: 0x9246}, WEBGL_lose_context: {loseContext() { left = true; forget(); device.destroy() }, restoreContext() {}}}
   const PARAMETERS = {0x2801: "min", 0x2800: "mag", 0x2802: "s", 0x2803: "t", 0x8072: "r", 0x84fe: "anisotropy"}
   const nothing = () => {}
 
@@ -322,7 +334,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
 
     createTexture: newTexture, bindTexture(target, t) { const kind = TARGETS[target] ?? cannot("a texture target"); units[unit][kind] = t; if (t) t.kind ??= kind }, activeTexture(k) { unit = k - 0x84c0 },
     deleteTexture(t) { if (!t || t.gone) return; t.gone = true; for (const u of units) for (const k in u) if (u[k] === t) u[k] = null; if (t.gpu) { settle(t); drop(t.gpu); t.gpu = null } },
-    texParameteri(target, k, v) { const t = bound(target), name = PARAMETERS[k]; if (!name) { if (k === 0x884c && v || k === 0x813c && v) cannot("the texture setting 0x" + k.toString(16)); return } if (t.look[name] !== v) { t.look[name] = v; t.sampler = null } }, texParameterf(target, k, v) { this.texParameteri(target, k, v) },
+    texParameteri(target, k, v) { const t = bound(target), name = PARAMETERS[k]; if (k === 0x813d) { if (t.top !== v) { t.top = v; t.whole = null } return } if (!name) { if (k === 0x884c && v || k === 0x813c && v) cannot("the texture setting 0x" + k.toString(16)); return } if (t.look[name] !== v) { t.look[name] = v; t.sampler = null } }, texParameterf(target, k, v) { this.texParameteri(target, k, v) },
     texStorage2D(target, levels, name, w, h) { shape(bound(target), TARGETS[target], name, w, h, target === 0x8513 ? 6 : 1, levels) }, texStorage3D(target, levels, name, w, h, d) { shape(bound(target), TARGETS[target], name, w, h, d, levels) },
     texImage2D(target, level, name, w, h, edge, form, type, data, from) {
       if (h === undefined || typeof form !== "number") { data = edge; type = h; [w, h] = [data.width, data.height] } // (target, level, format, format, type, image)
@@ -356,8 +368,9 @@ export function createLayer({device, canvas, context, format, family = "", attri
     readPixels() { cannot("reading a picture back") },
 
     createBuffer: () => ({id: nextId++, gpu: null, size: 0, used: 0}), bindBuffer(target, b) { if (target === 0x8893) vertices.index = b; else if (target === 0x88ec) { if (b) cannot("a picture from a buffer") } else bufferAt[target] = b },
-    bufferData(target, v, use, from, many) { const b = holder(target); if (typeof v === "number") { resize(b, v); return } const wide = v.BYTES_PER_ELEMENT ?? 1, size = many ? many * wide : v.byteLength - (from || 0) * wide; if (!b.gpu || b.length !== size) resize(b, size); write(b, 0, v, from, many) },
-    bufferSubData(target, at, v, from, many) { write(holder(target), at, v, from, many) }, deleteBuffer(b) { if (!b?.gpu) return; settle(b); drop(b.gpu); b.gpu = null },
+    bufferData(target, v, use, from, many) { const b = holder(target); const shared = target === 0x8a11; if (typeof v === "number") { resize(b, v, shared); return } const wide = v.BYTES_PER_ELEMENT ?? 1, size = many ? many * wide : v.byteLength - (from || 0) * wide; if (!b.gpu || b.length !== size) resize(b, size, shared); write(b, 0, v, from, many) },
+    bufferSubData(target, at, v, from, many) { write(holder(target), at, v, from, many) }, deleteBuffer(b) { if (!b?.gpu) return; if (blockAt === b) blockAt = null; settle(b); drop(b.gpu); b.gpu = null },
+    bindBufferBase(target, place, b) { if (target !== 0x8a11 || place) cannot("a block at place " + place); blockAt = bufferAt[target] = b },
     createVertexArray: () => ({held: Array.from({length: 16}, () => ({})), index: null, layouts: new Map(), stamp: 0}), bindVertexArray(v) { vertices = v ?? plainVertices }, deleteVertexArray(v) { if (vertices === v) vertices = plainVertices },
     enableVertexAttribArray(i) { vertices.held[i].on = true; vertices.stamp = nextId++ }, disableVertexAttribArray(i) { vertices.held[i].on = false; vertices.stamp = nextId++ }, vertexAttribDivisor(i, n) { vertices.held[i].divisor = n; vertices.stamp = nextId++ },
     vertexAttribPointer(i, size, kind, normal, stride, offset) { Object.assign(vertices.held[i], {buffer: bufferAt[0x8892], size, kind, normal: !!normal, stride, offset}); vertices.stamp = nextId++ }, vertexAttribIPointer(i, size, kind, stride, offset) { this.vertexAttribPointer(i, size, kind, false, stride, offset) },

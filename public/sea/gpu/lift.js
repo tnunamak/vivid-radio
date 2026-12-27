@@ -104,6 +104,8 @@ function declarations(t) {
       const open = part.indexOf("("), name = part[open - 1]
       list.push({kind: "function", name, open, body: body < 0 ? -1 : part.indexOf("{", closing(part, open)), tokens: part}); continue }
     if (part[0] === "struct") { list.push({kind: "struct", name: part[1], tokens: part}); continue }
+    const brace = part.indexOf("{"); if (brace > 1 && part.slice(0, brace).includes("uniform")) { // values that many programs share, in a buffer of their own
+      if (part.at(-2) !== "}") fail("a block with a name of its own"); list.push({kind: "block", name: part[brace - 1], members: declarations(part.slice(brace + 1, -2))}); continue }
     // qualifiers type name[..] = .., name ..;
     let k = 0, qualifiers = [], place = null
     for (; ; k++) { const q = part[k]
@@ -124,7 +126,7 @@ function declarations(t) {
 
 /** Only what main reaches: a shared helper that nobody calls must not ask for its textures. A local value may bear a function's name, so only a call reaches one. */
 function reached(list) {
-  const named = new Map(); for (const d of list) named.set(d.name, [...named.get(d.name) ?? [], d])
+  const named = new Map(); for (const d of list) for (const n of d.members?.map(m => m.name) ?? [d.name]) named.set(n, [...named.get(n) ?? [], d])
   const keep = new Set(), todo = named.get("main") ?? []
   const look = t => t.forEach((q, i) => { if (word(q)) for (const d of named.get(q) ?? []) if (!keep.has(d) && (d.kind !== "function" || t[i + 1] === "(")) todo.push(d) })
   while (todo.length) { const d = todo.pop(); if (keep.has(d)) continue; keep.add(d); for (const t of [d.tokens, d.size, d.value, d.type && tokens(d.type)]) if (t) look(t) }
@@ -136,8 +138,8 @@ const number = (size, constants) => { const v = valueOf(size.flatMap(t => consta
 function read(text) {
   let t = preprocess(text).filter(q => !PRECISION.has(q)).map(q => TAKEN.has(q) ? q + "_w" : q)
   const list = reached(declarations(t)), constants = new Map(list.filter(d => d.constant && d.value && d.type === "int" && !d.size).map(d => [d.name, d.value]))
-  for (const d of list) if (d.size) d.count = d.size.length ? number(d.size, constants) : 0
-  const uniforms = new Set(list.filter(d => d.kind === "uniform").map(d => d.name)), types = new Set([...Object.keys(SIZES), ...list.filter(d => d.kind === "struct").map(d => d.name)])
+  for (const d of list.flatMap(d => d.members ?? d)) if (d.size) d.count = d.size.length ? number(d.size, constants) : 0
+  const uniforms = new Set(list.flatMap(d => d.members ?? (d.kind === "uniform" ? d : [])).map(d => d.name)), types = new Set([...Object.keys(SIZES), ...list.filter(d => d.kind === "struct").map(d => d.name)])
   for (const f of list) if (f.kind === "function") aside(f, uniforms, types)
   return ordered(list)
 }
@@ -172,23 +174,27 @@ const COLUMNS = {mat2: ["vec2", 2], mat3: ["vec3", 3], mat4: ["vec4", 4]}
 
 /**
  * @param {string} vertex @param {string} fragment complete GLSL ES 3.00 texts
- * @returns {{vertex: string, fragment: string, bytes: number, uniforms: object[], samplers: object[], attributes: object[], outputs: object[]}}
- * uniforms: {name, type, count (0 = no array), at (bytes), stride}; samplers: {name, type, texture, sampler (binding numbers), vertex, fragment}
+ * @returns {{vertex: string, fragment: string, bytes: number, uniforms: object[], samplers: object[], blocks: object[], attributes: object[], outputs: object[]}}
+ * uniforms: {name, type, count (0 = no array), at (bytes), stride}; blocks: {name, binding, bytes, vertex, fragment, arrays (names)}, each a buffer that the caller lays out; samplers: {name, type, texture, sampler (binding numbers), vertex, fragment}
  */
 export function lift(vertex, fragment) {
-  const stages = {vertex: read(vertex), fragment: read(fragment)}, uniforms = new Map(), samplers = new Map(), places = new Map(), attributes = []
+  const stages = {vertex: read(vertex), fragment: read(fragment)}, uniforms = new Map(), samplers = new Map(), blocks = new Map(), places = new Map(), attributes = []
   for (const stage in stages) for (const d of stages[stage]) if (d.kind === "uniform") {
     if (SAMPLER.test(d.type)) { if (d.count) fail("an array of samplers: " + d.name); const s = samplers.get(d.name) ?? {name: d.name, type: d.type, vertex: false, fragment: false}; s[stage] = true; samplers.set(d.name, s) }
     else { if (!SIZES[d.type]) fail("a uniform of type " + d.type); const was = uniforms.get(d.name)
       if (was && (was.type !== d.type || was.count !== (d.count ?? 0))) fail("the stages disagree about " + d.name)
       if (!was) uniforms.set(d.name, {name: d.name, type: d.type, count: d.count ?? 0}) }
   }
+  for (const stage in stages) for (const d of stages[stage]) if (d.kind === "block") { let bytes = 0; const words = JSON.stringify(d.members.map(m => [m.type, m.name, m.count])), b = blocks.get(d.name) ?? {name: d.name, members: d.members, words, vertex: false, fragment: false}
+    for (const m of d.members) { if (!(SIZES[m.type] > 2) || SIZES[m.type] === 8 || /^b/.test(m.type)) fail("a value of type " + m.type + " in a block"); const n = SIZES[m.type]; bytes = Math.ceil(bytes / 16) * 16 + (m.count ? Math.ceil(n / 4) * 16 * m.count : n * 4) }
+    if (b.words !== words) fail("the stages disagree about " + d.name); b.bytes = Math.ceil(bytes / 16) * 16; b[stage] = true; blocks.set(d.name, b) }
   // Large things first, then what fills the gaps: std140 wastes nothing that way but the ends of vec3s.
   const size = u => u.count || SIZES[u.type] > 4 ? 16 : SIZES[u.type], block = [...uniforms.values()].sort((a, b) => size(b) - size(a)); let at = 16
   for (const u of block) { const n = SIZES[u.type], align = u.count || n > 2 ? 16 : n * 4, one = n > 4 ? n * 4 + (n === 8 ? 0 : 0) : u.count ? 16 : n * 4
     at = Math.ceil(at / align) * align; u.at = at; u.stride = u.count ? n === 8 ? 32 : one : 0; at += (n === 8 ? 32 : one) * (u.count || 1) }
   const bytes = Math.ceil(at / 16) * 16; let binding = 1
   for (const s of samplers.values()) { s.texture = binding++; s.sampler = binding++ }
+  for (const b of blocks.values()) b.binding = binding++
 
   // A varying lives where the fragment stage reads it. What it does not read is not sent.
   const wanted = new Map(stages.fragment.filter(d => d.kind === "in").map(d => [d.name, d])), given = new Set(stages.vertex.filter(d => d.kind === "out").map(d => d.name)); let place = 0
@@ -198,7 +204,7 @@ export function lift(vertex, fragment) {
   // There are no wide points: each becomes two triangles of a square, and what was counted by vertices is counted by instances.
   const points = stages.vertex.some(d => d.tokens?.includes("gl_PointSize_w"))
   const outputs = stages.fragment.filter(d => d.kind === "out").map(d => ({name: d.name, type: d.type, at: d.place ?? 0}))
-  return {vertex: write("vertex"), fragment: write("fragment"), bytes, uniforms: block, samplers: [...samplers.values()], attributes, outputs, points}
+  return {vertex: write("vertex"), fragment: write("fragment"), bytes, uniforms: block, samplers: [...samplers.values()], blocks: [...blocks.values()].map(({name, binding, bytes, vertex, fragment, members}) => ({name, binding, bytes, vertex, fragment, arrays: members.filter(m => m.count).map(m => m.name)})), attributes, outputs, points}
 
   function write(stage) {
     const list = stages[stage], out = ["#version 450"], before = [], after = [], takes = new Map() // function -> which of its arguments are samplers
@@ -222,6 +228,7 @@ export function lift(vertex, fragment) {
       else if (d.kind === "out" && stage === "fragment") out.push(`layout(location=${d.place ?? 0}) out ${d.type} ${d.name};`)
       else if (d.kind === "in" || d.kind === "out") out.push(`${d.type} ${d.name}${d.count ? `[${d.count}]` : ""};`)
       else if (d.kind === "global") out.push(`${d.constant ? "const " : ""}${d.type} ${d.name}${d.size ? `[${d.count || ""}]` : ""}${d.value ? "=" + join(body(d.value)) : ""};`)
+      else if (d.kind === "block") out.push(`layout(std140,set=0,binding=${blocks.get(d.name).binding}) uniform ${d.name} {${d.members.map(m => `${m.type} ${m.name}${m.count ? `[${m.count}]` : ""};`).join(" ")}};`)
       else if (d.kind === "struct") out.push(join(d.tokens))
       else if (d.kind === "function") { const t = body(d.tokens, d, true); if (d.name === "main") t[t.indexOf("main")] = "main_"; if (d.tokens.includes("gl_FragCoord")) coord = true; out.push(join(t)) }
     }

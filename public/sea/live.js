@@ -364,9 +364,9 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (last !== old && next !== old) last.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
   }
   // ?gpu=1: the same sea through WebGPU (gpu/open.js). When it fails there, the same picture is built once more with WebGL 2. The report hears one word about why.
-  const webgpu = new URLSearchParams(location.search).get("gpu") !== "1" ? null : await import("./gpu/open.js").then(m => m.openGpu({store, failed: () => stop()})).catch(() => ({on: false, kind: "files"})), ruled = failed
+  const webgpu = new URLSearchParams(location.search).get("gpu") !== "1" ? null : await Promise.race([import("./gpu/open.js"), new Promise((_, no) => setTimeout(no, 15000))]).then(m => m.openGpu({store, failed: () => stop()})).catch(() => ({on: false, kind: "files"})), ruled = failed
   const leftGpu = () => report.say("fault", {what: "webgpu " + webgpu.kind}); if (webgpu && !webgpu.on) leftGpu()
-  let current = null, leaving = false
+  let current = null, leaving = false, stumble = null
   failed = lasting => { if (!webgpu?.on && !leaving) ruled(lasting) }
   async function build() {
     try { return await (current = make(webgpu?.on)) }
@@ -374,7 +374,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   }
   const refuse = why => { webgpu.refuse(why); leftGpu() }
   function leaveGpu() {
-    if (leaving) return; leaving = true; refuse("the picture was lost"); clearPictures(); building = true
+    if (leaving) return; leaving = true; refuse(stumble ?? "the picture was lost"); clearPictures(); building = true
     world?.dispose(); world = null // its last picture stays, and whatever waited for the next one goes on and ends
     current.catch(() => {}).then(() => { leaving = arriving = resting = false; if (!lost) build().then(wake, error => canvas ? stop() : barred(error)) })
   }
@@ -494,7 +494,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const settled = gl => { const observation = pictures.settle(performance.now(), mark => gl.getSyncParameter(mark, 37140) === 37145, mark => gl.deleteSync(mark)); if (observation !== null) card = sample = observation }
   // Poll between display ticks too; never count two coalesced signals as a zero-time picture.
   const ask = gl => { if (poll || !pictures.size) return; poll = setTimeout(() => { poll = 0; if (building || lost || world?.renderer.getContext() !== gl) return; settled(gl); if (!lost) ask(gl) }, 3) }
-  const goOn = createFaults({over: () => stop(), say: error => { console.warn("[jam] the sea stumbled", error); report.say("fault", {what: String(error?.message ?? error).slice(0, 100)}) }})
+  const goOn = createFaults({over: () => stop(), say: error => { console.warn("[jam] the sea stumbled", error); if (webgpu?.on) stumble = error; report.say("fault", {what: webgpu?.on ? "webgpu " + (error?.kind ?? "other") : String(error?.message ?? error).slice(0, 100)}) }})
   function frame(now) { try { picture(now) } catch (error) { if (!lost && goOn(error, now)) wake() } }
   function picture(now) {
     frameId = 0

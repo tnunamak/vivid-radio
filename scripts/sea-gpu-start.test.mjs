@@ -14,11 +14,14 @@ const until = async (what, ms = 3000) => { for (const t = Date.now(); !what();) 
 
 test("the sums in version.js are those of the files", () => assert.equal(readFileSync(new URL("../public/sea/gpu/version.js", import.meta.url), "utf8"), written(), "run: node scripts/sea-gpu/version.mjs"))
 
-test("only what this browser cannot do is remembered, for a week, and a lost device from the second time on", () => {
-  for (const kind of ["files", "slow", "worker", "memory", "away", "adapter", "device", "none", "other"]) { const s = keep(); memory.keep(s, kind, 0, "a"); memory.keep(s, kind, 1, "a"); assert.equal(memory.refused(s, 2, "a"), false, kind) }
-  for (const kind of ["feature", "text", "pipeline", "call"]) { const s = keep(); memory.keep(s, kind, 10, "a"); assert.equal(memory.refused(s, 10 + WEEK - 1, "a"), true, kind); assert.equal(memory.refused(s, 10 + WEEK, "a"), false, kind + " a week later"); assert.equal(memory.refused(s, 11, "b"), false, "another browser or layer") }
-  const s = keep(); memory.keep(s, "lost", 10, "a"); assert.equal(memory.refused(s, 11, "a"), false, "once"); memory.keep(s, "lost", 20, "a"); assert.equal(memory.refused(s, 20 + 9 * WEEK, "a"), true, "twice"); assert.equal(memory.refused(s, 21, "b"), false)
-  const far = keep(); memory.keep(far, "lost", 0, "a"); memory.keep(far, "lost", WEEK, "a"); assert.equal(memory.refused(far, WEEK, "a"), false, "twice, but far apart")
+test("only what is sure keeps a browser from trying again, and not for ever", () => {
+  const MONTH = 30 * 864e5, keeps = (s, kind, now, more) => memory.keep(s, kind, {now, who: "a", ...more})
+  for (const kind of ["files", "slow", "worker", "memory", "internal", "away", "adapter", "device", "none", "other"]) { const s = keep(); keeps(s, kind, 0); keeps(s, kind, 1); assert.equal(memory.refused(s, 2, "a"), false, kind) }
+  for (const kind of ["feature", "text", "pipeline", "call"]) { const s = keep(); keeps(s, kind, 10); assert.equal(memory.refused(s, 10 + WEEK - 1, "a"), true, kind); assert.equal(memory.refused(s, 10 + WEEK, "a"), false, kind + " a week later"); assert.equal(memory.refused(s, 11, "b"), false, "another browser or layer") }
+  const warm = keep(); keeps(warm, "pipeline", 10, {warm: true}); assert.equal(memory.refused(warm, 11, "a"), false, "kept texts may be the cause"); keeps(warm, "text", 20); assert.equal(memory.refused(warm, 21, "a"), true, "fresh ones are not")
+  const s = keep(); keeps(s, "lost", 10); assert.equal(memory.refused(s, 11, "a"), false, "once"); keeps(s, "lost", 20); assert.equal(memory.refused(s, 19 + MONTH, "a"), true, "twice"); assert.equal(memory.refused(s, 20 + MONTH, "a"), false, "a month later"); assert.equal(memory.refused(s, 21, "b"), false)
+  const far = keep(); keeps(far, "lost", 0); keeps(far, "lost", WEEK); assert.equal(memory.refused(far, WEEK, "a"), false, "twice, but far apart")
+  const both = keep(); keeps(both, "pipeline", 0, {warm: true}); keeps(both, "lost", 1); assert.equal(memory.refused(both, 2, "a"), false, "two different things")
   const odd = keep(); odd.setItem("jj-sea-gpu", "{"); assert.equal(memory.refused(odd, 0, "a"), false); odd.setItem("jj-sea-gpu", '{"browser":"a 1","why":"old"}'); assert.equal(memory.refused(odd, 0, "a"), false); assert.doesNotThrow(() => memory.keep(null, "call")); assert.equal(memory.refused(null), false)
 })
 
@@ -45,11 +48,11 @@ function store({blocked = false, silent = false} = {}) { // as much of IndexedDB
   const all = new Map(), ask = f => { const r = {}; if (!silent) queueMicrotask(() => { try { r.result = structuredClone(f()); r.onsuccess?.() } catch (e) { r.error = e; r.onerror?.() } }); return r }
   const s = {get: k => ask(() => all.get(k)), put: (x, k) => ask(() => { all.set(k, structuredClone(x)) }), delete: k => ask(() => { all.delete(k) }), clear: () => ask(() => all.clear()), getAllKeys: () => ask(() => [...all.keys()])}, db = {createObjectStore() {}, transaction: () => ({objectStore: () => s}), close() { db.closed = true }}
   return {all, db, open() { const r = {}; queueMicrotask(() => { if (blocked) return; r.result = db; r.onupgradeneeded?.(); r.onsuccess() }); return r }} }
-const table = Promise.resolve(null), {subtle} = crypto, good = {code: {vertex: "v", fragment: "f"}, parts: {bytes: 16, uniforms: [], samplers: [], attributes: []}}
+const table = Promise.resolve(null), {subtle} = crypto, good = {code: {vertex: "v", fragment: "f"}, parts: {bytes: 16, uniforms: [], samplers: [], blocks: [], attributes: []}}
 async function asks(idb, version, pairs, work = () => structuredClone(good)) { let n = 0; const said = [], shelf = createShelf(idb, version), on = createWork({post: x => said.push(x), shelf, subtle, table, translator: Promise.resolve((v, f) => { n++; return work(v, f) })}); for (const [i, [vertex, fragment]] of pairs.entries()) on({data: {id: i + 1, vertex, fragment}}); await until(() => said.length === pairs.length, 9000); return {n, said, shelf, on} }
 
 test("what is kept is used once more by the same version only, and what is damaged is translated again", async () => {
-  const idb = store(); assert.equal((await asks(idb, "one", [["a", "b"]])).n, 1); assert.equal((await asks(idb, "one", [["a", "b"]])).n, 0, "it was kept")
+  const idb = store(); assert.equal((await asks(idb, "one", [["a", "b"]])).n, 1); { const r = await asks(idb, "one", [["a", "b"]]); assert.equal(r.n, 0, "it was kept"); assert.equal(r.said[0].warm, true) }
   const next = await asks(idb, "two", [["a", "b"]]); assert.equal(next.n, 1, "another version translates itself"); await next.shelf.swept; await rest(5); assert.deepEqual([...idb.all.keys()].map(k => k.split(":")[0]), ["two"], "and sweeps the old out")
   const [key] = idb.all.keys(); for (const bad of [{...good}, {...good, states: [{}]}, {...good, code: {vertex: "v"}, states: []}, "text", {...good, parts: {}, states: []}]) { idb.all.set(key, bad); const r = await asks(idb, "two", [["a", "b"]]); assert.equal(r.n, 1, JSON.stringify(bad)); assert.equal(r.said[0].code.vertex, "v"); await rest(5); assert.deepEqual(idb.all.get(key).states, []) }
   const many = store(); for (let i = 0; i < 701; i++) many.all.set("two:" + i, 1); await createShelf(many, "two").swept; assert.equal(many.all.size, 0, "it does not grow without end"); idb.db.onversionchange(); assert.ok(idb.db.closed, "it gives way to another page")
@@ -75,7 +78,7 @@ const quiet = async work => { const was = console.warn; console.warn = () => {};
 test("whatever is missing at the start is answered with one word and no error", async () => {
   const kind = async w => { const way = await w.open(); assert.equal(way.on, false); return way.kind }
   assert.equal((await openGpu({store: null, failed() {}, gpu: undefined})).kind, "none"); assert.equal(await kind(world({adapter: async () => null})), "adapter"); assert.equal(await kind(world({adapter: () => { throw TypeError("no") }})), "adapter"); assert.equal(await kind(world({adapter: () => new Promise(() => {})})), "slow")
-  assert.equal(await kind(world({adapter: async () => ({info: {isFallbackAdapter: true}, features: new Set()})})), "adapter"); assert.equal(await kind(world({load: async () => { throw Error("404") }})), "files")
+  assert.equal(await kind(world({adapter: async () => ({info: {isFallbackAdapter: true}, features: new Set()})})), "adapter"); assert.equal(await kind(world({load: async () => { throw Error("404") }})), "files"); assert.equal(await kind(world({load: () => new Promise(() => {})})), "slow")
   const poor = world({features: []}); assert.equal(await kind(poor), "feature"); assert.equal(await kind(poor), "remembered") })
 test("a start that breaks half way leaves no device behind", async () => {
   for (const [more, want] of [[{context: null}, "canvas"], [{context: {configure() { throw Error("x") }}}, undefined], [{load: async () => [{createLayer() { throw Error("y") }}, {createTranslator: () => () => {}}]}, undefined]]) { const w = world(more), way = await w.open(); await assert.rejects(way.give(w.canvas), e => e.kind === want); assert.ok(w.device.dead); await rest(5); assert.equal(w.failed(), 0, "nobody hears of the device that was taken down"); assert.equal(way.kind, "") }

@@ -197,5 +197,13 @@ test("the shipped translator writes both stages, and says why when it cannot", a
 test("a whole array of uniforms is never read at once, because that hangs one phone's chip", async () => {
   const translate = await translator(), text = how => fragment("uniform vec4 row[3]; out vec4 paint; vec4 sum(vec4 a[3]){return a[0]+a[2];} void main(){paint=" + how + ";}")
   assert.doesNotThrow(() => translate(plainV, text("row[1]")))
-  assert.throws(() => translate(plainV, text("sum(row)")), /a whole array is read at once: global.row/)
+  assert.throws(() => translate(plainV, text("sum(row)")), /a whole array is read at once: row/)
+})
+test("values that many programs share stay in a buffer of their own, and are not among a program's own values", async () => {
+  const block = "layout(std140) uniform shared_ {mediump vec3 tone[4]; vec4 last;};", v = vertex(block + "void main(){gl_Position=last;}"), f = body => fragment(block + "uniform float k; uniform sampler2D a; out vec4 paint; vec3 sum(vec3 a[4]){return a[0]+a[2];} void main(){" + body + "}"), one = lift(v, f("vec3 last=tone[int(k)]; paint=vec4(last,1.)+texture(a,vec2(k));"))
+  same(one.uniforms.map(u => u.name), ["k"], ["k", "tone"]); same(one.blocks, [{name: "shared_", binding: 3, bytes: 80, vertex: true, fragment: true, arrays: ["tone"]}], [])
+  says(one.vertex, "layout(std140,set=0,binding=3) uniform shared_ {vec3 tone[4]; vec4 last;};", "binding=4"); says(one.fragment, "vec3 last_l=tone[int(k)]", "vec3 last=tone")
+  assert.equal(lift(plainV, f("paint=vec4(k)+texture(a,vec2(0.));")).blocks.length, 0, "one that nobody reads is not asked for")
+  const translate = await translator(); assert.match(translate(v, f("paint=vec4(tone[int(k)],1.);")).code.fragment, /@binding\(1\)[^;]*uniform> \w+: shared_|uniform>/); assert.throws(() => translate(v, f("paint=vec4(sum(tone),1.);")), /a whole array is read at once: tone/)
+  assert.throws(() => lift(v, fragment("layout(std140) uniform shared_ {vec3 tone[5]; vec4 last;}; out vec4 paint; void main(){paint=last;}")), /disagree about shared_/); assert.throws(() => lift(plainV, fragment("layout(std140) uniform b_ {float x[3];}; out vec4 paint; void main(){paint=vec4(x[1]);}")), /float in a block/)
 })
