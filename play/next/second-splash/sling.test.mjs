@@ -23,14 +23,16 @@ function drawn(fish, at, aspect = .557) {
 }
 
 // He sits on the shore after his second leap, with nobody else about and
-// one school ASIDE degrees off straight across the water.
-function landed(a = 0, { level = 1, league, aside = 0 } = {}) {
+// one school ASIDE degrees off straight across the water. Or with one on
+// each side of him, so many degrees along the shore.
+function landed(a = 0, { level = 1, league, aside = 0, sides } = {}) {
   const s = start(51, { level, league }), f = s.players[0];
   delete s.mind; delete s.minds;
   s.players.length = 1;
   s.tick = 300;
   const across = a + Math.PI - 2 * degrees(aside);
-  s.grounds = [0, .5].map((by, i) => ({ n: 2 + i, a: turn(across + by), phase: 1, rate: .6, drift: 0 }));
+  const places = sides ? [a + degrees(sides[0]), a - degrees(sides[1])] : [across, across + .5];
+  s.grounds = places.map((at, i) => ({ n: 2 + i, a: turn(at), phase: 1, rate: .6, drift: 0 }));
   Object.assign(f, { launches: 2, since: s.tick, a, lean: 0, coast: 0, x: 39 * Math.sin(a), y: 39 * Math.cos(a) });
   return s;
 }
@@ -71,7 +73,8 @@ test("the rules know where the phone draws the sea", () => {
       const real = onWater(to.x - down.x, to.y - down.y, w / h), ours = seen(fish, at, place.x, place.y);
       if (Math.hypot(ours.x, ours.y) < 80) continue;
       const wrong = Math.abs(inDegrees(turn(Math.atan2(ours.y, ours.x) - Math.atan2(real.y, real.x))));
-      assert.ok(wrong < 8, `${wrong} degrees off on a screen of ${w} by ${h}`);
+      // Exactly on a usual phone. A short screen draws the sea smaller.
+      assert.ok(wrong < (h / w > 1.7 && w > 380 ? .5 : 8), `${wrong} degrees off on a screen of ${w} by ${h}`);
     }
   }
 });
@@ -114,6 +117,19 @@ test("a finger that points, well or badly, is never a slingshot and never sent f
   });
 });
 
+test("with gold on both sides, a finger that points at one does not pull back from the other", () => {
+  for (const sides of [[20, 35], [35, 20], [35, 50], [50, 50], [70, 20]]) every([1, 3], [0, 1.3, -2.4], [0], ({ level, a }) => {
+    for (const thumb of THUMBS) for (const error of [0, 15, -15]) for (const from of [error, 25, -25]) {
+      const s = landed(a, { level, sides }), f = s.players[0], name = `race ${level}, gold at ${sides}, ${error} wrong`;
+      // Some start another way and curve towards it.
+      step(s, { down: true, ...thumb });
+      for (let i = 1; i <= 16; i++) step(s, on(thumb, gold(s) + degrees(error + (from - error) * (1 - i / 16)), 100 * i / 16));
+      for (let i = 0; i < 12; i++) step(s);
+      assert.ok(f.wet && !f.hand.way.back, `${name}, from ${from}`);
+    }
+  });
+});
+
 test("the line shows where a lift sends him, with every finger", () => {
   every([1, 2, 3], [.3, 2], [0, 30], ({ level, a, aside, name }) => {
     const read = new Set();
@@ -139,11 +155,11 @@ test("while the finger is still, the reading stays, however far the fish slides"
 
 test("a finger that wavers between two readings hardly ever flickers", () => {
   // Faster than any thumb, a little and then widely, all round the clock.
-  for (const [wave, share] of [[4, 0], [6, .04]]) {
+  for (const [wave, share] of [[4, 0], [6, .04]]) for (const sides of [undefined, [20, 20], [20, 35], [50, 50]]) {
     let strokes = 0, flickers = 0;
-    every([1, 3], [-.8, 2], [0, 40], ({ level, a, aside }) => {
+    every([1, 3], [-.8, 2], sides ? [0] : [0, 40], ({ level, a, aside }) => {
       for (const thumb of [THUMBS[1], THUMBS[6], THUMBS[11]]) for (let middle = 0; middle < 360; middle += 3) {
-        const s = landed(a, { level, aside }), f = s.players[0];
+        const s = landed(a, { level, aside, sides }), f = s.players[0];
         let changes = 0, before = null;
         step(s, { down: true, ...thumb });
         for (let i = 0; i < 40 && f.wet && f.hand; i++) {
@@ -156,7 +172,7 @@ test("a finger that wavers between two readings hardly ever flickers", () => {
         if (changes > 1) flickers++;
       }
     });
-    assert.ok(flickers <= share * strokes, `${flickers} of ${strokes} with ${wave} degrees either way`);
+    assert.ok(flickers <= share * strokes, `${flickers} of ${strokes} with ${wave} degrees either way, gold ${sides ?? "across"}`);
   }
 });
 
