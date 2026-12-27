@@ -15,7 +15,7 @@ import { FREE, marks } from "./sight.mjs";
 import { draw } from "./water.mjs";
 import { createScene, free } from "./scene.mjs";
 import { NAME } from "./name.mjs";
-import { opening } from "./title.mjs";
+import { STANDS, opening } from "./title.mjs";
 
 const HOLD = .22; // Seconds: a break stops the picture.
 const SHOWS = 2; // Whoever goes on before Red's cut comes is asked to wait for it so many times and no more.
@@ -34,16 +34,18 @@ const rungs = ladder("doublecross", { most: LEVELS, falls: true }), strong = sav
 const tells = asked(); // Whether the page around can say how strong Red was. If not, Red is as it was in the time of that page.
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let s, pointer, queue, log, started, effects, spines, tails, clock, owed, previous, lastTurn, hold = 0;
+let hint = false; // The hand shows the move over the match that waits.
 let audible = true, bad = 0, kept = null, real = null; // The match that waits while the first one teaches.
 let lit = 0; // When the line that the first match gives to cut was laid. It catches fire before the eyes.
-let fresh = false; // Whoever has just learnt the move needs no hint in the picture, which looks as if the game played by itself.
 const none = [], names = namesOf("doublecross"), [ice, fire] = rolesOf("doublecross").who.map(it => it.colour);
 let watch = marks(), story = tale(); // What the drawing at the end is made of.
 const look = { clock: 0, spines: null, tails: null, effects: null, whose: null, marks: [], end: null, started: false, calm };
 // The name is written once, when the page is opened, and leaves at the first touch, which counts for the match or the lesson as if no name were there.
 const title = opening(NAME); let shown = 0, left = null; // Seconds of it that were seen, and how many when it was touched.
 document.title = NAME; canvas.setAttribute("aria-label", NAME + ". " + canvas.getAttribute("aria-label"));
-for (const type of ["pointerdown", "click"]) document.addEventListener(type, () => { left ??= shown; }, true); // Also for a button, and before it is heard there.
+const seen = () => look.title !== undefined; // A touch before the first picture cannot send away a name that nobody saw. If it began a match, that goes on without the name.
+for (const type of ["pointerdown", "click"]) document.addEventListener(type, e => { if (seen() && (type !== "click" || e.target.closest("button"))) left ??= shown; }, true); // Also for a button, and before it is heard there.
+const stands = () => !!look.title && left === null && (calm || shown >= STANDS); // It lies still, and nobody has touched it.
 
 // These are the actual page strokes, in the same format as run().
 export function recording() { return { seed, level: s.level, force: s.force, shy: s.shy, logs: [pack(log)], ticks: s.tick }; }
@@ -52,13 +54,14 @@ export function picture() { return { ...view(s), whose: look.whose }; }
 const place = (x, y) => { const box = canvas.getBoundingClientRect(); return [box.left + x * box.width / W, box.top + y * box.height / H]; };
 const lesson = createLesson({
   name: "doublecross", canvas: () => canvas, calm, wake: "Beat Red!", ...first, say: s => first.say(kept?.s ?? s),
-  place,
-  match: () => real ?? s, begin: wait => restart(wait), renew: (uses, wait) => restart(wait, uses), done() { restart(); fresh = true; },
-  // The hand swims with a copy of the sea.
+  place, alone: true, opens: () => calm || s.evening ? 0 : 1000 * (STANDS - shown), // One thing at a time: first the name, then the hand.
+  clear: () => stands() ? { top: place(0, 600)[1].toFixed(1) + "px" } : null, // Below the name and the hand. Without the name the words have its place.
+  match: () => real ?? s, begin: wait => restart(wait), renew: (uses, wait) => restart(wait, uses), done: () => restart(),
+  // The hand swims with a copy of the sea. Over a match that waits its clock stands, so Red never wakes, and nobody scores.
   demo: {
-    begin() { copy(structuredClone(s)); },
-    step(rows) { clock += STEP; queue = rows.map(([k, x, y]) => ({ down: k !== "u", x, y })); tick(); return s; },
-    end: back,
+    begin() { copy(structuredClone(s)); hint = !real; },
+    step(rows) { clock += STEP; queue = rows.map(([k, x, y]) => ({ down: k !== "u", x, y })); tick(); if (hint) s.score = [0, 0]; return s; },
+    end() { back(); hint = false; },
   },
   threat: { ...first.threat, begin: copy, run() { clock += STEP; tick(first.threat.step); if (s.events.some(first.threat.happens.bind(null, s))) learnt(); }, end: back },
   chime(kind, n) { if (kind === "yes") sound.play("chord", n > 1 ? [6, 9, 11, 13, 16] : [6, 9], .16, .07); if (kind === "no") sound.play("drop", 0, .1); },
@@ -86,7 +89,7 @@ const beside = e => ({ x: clamp(e.x, 110, W - 110), y: clamp(e.y - 56, N.top + 2
 function restart(wait = null, uses = 0) {
   if (!wait) lesson.hush(); // First, for a copy that is still shown gives the page its old match back.
   if (s?.over && !real) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own, and so does the match that waits.
-  const level = fixed ?? rungs.anew(), { lost, cut } = memory.load(); strong.load(); s = start(seed, { snap: true, level, force: tells ? station(level, fixed ? 0 : lost) : null, shy: !fixed && !cut }); real = null; fresh = false;
+  const level = fixed ?? rungs.anew(), { lost, cut } = memory.load(); strong.load(); s = start(seed, { snap: true, level, force: tells ? station(level, fixed ? 0 : lost) : null, shy: !fixed && !cut }); real = null;
   if (wait) { real = wait; s = first.practice(seed, {}, uses); lit = performance.now(); }
   pointer = null; queue = []; log = []; started = false; story = tale(); look.end = null;
   effects = []; watch = marks(); look.marks = []; look.whose = claims(s); clock = owed = lastTurn = 0;
@@ -164,9 +167,9 @@ audio.onclick = () => {
 };
 
 function tick(goes) {
-  const had = look.whose; if (goes) goes(s); else step(s, [real ? first.follow(s, queue) : queue]);
+  const had = look.whose; if (goes) goes(s); else step(s, [real || hint ? first.follow(s, queue) : queue]);
   queue = [];
-  if (!kept) lesson.saw(s); if (real) first.wait(s); if (!real && !kept) story.saw(s, had);
+  if (!kept) lesson.saw(s); if (real || hint) first.wait(s); if (!real && !kept) story.saw(s, had);
   for (const [i, n] of s.needles.entries()) {
     const spine = spines[i];
     tails[i] += STEP * 13 * n.speed / N.speed;
@@ -204,7 +207,7 @@ function tick(goes) {
       if (!real && !kept) { const spot = beside(e), colour = e.by ? fire : ice; if (!lesson.why(e.by ? "Red cut your line!" : "You cut Red's line!", spot, colour, { cause: "cut" + e.by })) lesson.why("Cut!", spot, colour); }
       if (!e.by && !kept) learnt();
     }
-    if (e.kind === "hold") { if (!e.by) sound.play("pluck", 12, .06); if (!e.by && !real && !kept) lesson.why("No fire, no cut!", beside(e), ice, { cause: "holds", times: 2 }); }
+    if (e.kind === "hold") { if (!e.by) sound.play("pluck", 12, .06); if (!e.by && !real && !kept) lesson.why("Cut it while it burns!", beside(e), ice, { cause: "holds", times: 2 }); }
     if (e.kind === "rise") { sound.play("chord", [8, 10, 12], .1, .09); if (!real && !kept) lesson.why("Big school!", beside(e)); }
     if (e.kind === "loop") {
       const note = e.side ? 1 : 6;
@@ -239,10 +242,11 @@ function frame(now) {
     sound.place(e.x / 200 - 1);
     sound.play("drop", (e.side ? 2 : 7) + e.sounded++, .15);
   }
-  shown += dt; look.title = s.evening ? null : title(shown, left === null ? null : shown - left, calm); /* An evening says its own rule there. */ document.body.classList.toggle("opens", !!look.title);
+  if (!seen() && started && !real) left = 0;
+  shown += dt; look.title = s.evening ? null : title(shown, left === null ? null : shown - left, calm); /* An evening says its own rule there. */ document.body.classList.toggle("opens", !!look.title); document.body.classList.toggle("stands", stands());
   look.clock = clock; look.spines = spines; look.tails = tails;
-  look.effects = effects; look.started = started || !!real; look.burns = s.cut ? clamp((performance.now() - lit - 450) / 700, 0, 1) : +!real; // Nothing burns before that is taught.
-  look.taught = !!real || fresh; look.practice = !!real; look.quiet = !!real || !!kept; // A score that falls back to nothing would look lost, and what the hand catches in its copy is nobody's.
+  look.effects = effects; look.started = started && !hint || !!real; look.burns = s.cut ? clamp((performance.now() - lit - 450) / 700, 0, 1) : +!real; // Nothing burns before that is taught.
+  look.practice = !!real; look.level = !look.started && (!kept || hint) && !lesson.waiting; /* "Beat Red!" has that place. */ look.quiet = !!real || !!kept; // A score that falls back to nothing would look lost, and what the hand catches in its copy is nobody's.
   if (scene) {
     scene.pace(gap);
     try { scene.draw(s, look, dt); bad = 0; }
@@ -256,7 +260,7 @@ function frame(now) {
 }
 
 restart();
-if (lesson.wanted) lesson.first();
+if (lesson.wanted) lesson.first(); else if (!s.evening) lesson.remind();
 try { scene = createScene(canvas, document.createElement("canvas")); } catch (e) { console.warn(e); }
 if (scene) {
   canvas.addEventListener("webglcontextlost", () => { if (scene) plain(); });

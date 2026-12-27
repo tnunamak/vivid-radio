@@ -7,11 +7,13 @@ for (const id of LESSONS) test(id + " on a phone: the sign that stops the game c
   const { covered, now, open } = await glassOf(t);
   for (const viewport of [{ width: 390, height: 664 }, { width: 320, height: 568 }, { width: 844, height: 390 }]) {
     const { page, close } = await open(id, viewport), { found, all } = await covered(page, 2500); assert.deepEqual(found, [], "under the sign at " + viewport.width); assert.ok(all.includes(".lesson b") && all.includes(".lesson .hand-palm") && all.includes("#how"), "it was not looked at: " + all);
+    const how = page.frameLocator("iframe").locator("#how"); const size = await how.boundingBox(), sign = await how.locator("svg").boundingBox(); assert.ok(size.width >= 44 && size.height >= 44, `too small for a finger at ${viewport.width}: ` + [size.width, size.height]); assert.ok(sign.width > 15 && sign.x > size.x + 30 && sign.x + sign.width <= size.x + size.width && Math.abs(sign.y + sign.height / 2 - size.y - size.height / 2) < 2, "the arrows do not stand beside the word");
     if (viewport.width !== 390) { await close(); continue; }
     await page.tap("#mark"); await page.waitForTimeout(150); const was = await now(page); await page.waitForTimeout(1200); assert.deepEqual(await now(page), was, "the lesson went on while it was stopped");
     await page.tap("#on"); await page.waitForFunction(({ time, drawn }) => { const view = document.querySelector("iframe").contentWindow; return view.performance.now() > time + 300 && view.document.querySelector(".lesson").innerHTML !== drawn; }, was);
     // Skip is one touch away. Afterwards the move is shown again from the sheet, and that is no part of the match.
-    const how = page.frameLocator("iframe").locator("#how"); assert.equal(await how.textContent(), "Skip practice"); await how.tap(); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing.lesson.at(-1).what === "skip"); assert.equal(await how.isVisible(), false);
+    assert.equal(await how.textContent(), "Skip"); assert.equal(await page.frameLocator("iframe").getByRole("button", { name: /^Skip practice/ }).count(), 1);
+    await how.tap(); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing.lesson.at(-1).what === "skip"); assert.equal(await how.isVisible(), false);
     await page.tap("#mark"); await page.tap(".more:text-is('Show me the move')"); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing.lesson.at(-1).what === "hand"); assert.equal(await page.evaluate(() => document.querySelector("iframe").contentWindow.playing.log.length), 0); await close();
   }
 });
@@ -29,13 +31,13 @@ const NARROW = [[300, 533], [320, 460], [360, 640], [430, 800]];
 for (const id of LESSONS) test(id + " on a phone: no word of the lesson lies on another or on the button, however small the glass", real, async t => {
   const { start } = await glassOf(t); for (const two of [NARROW.slice(0, 2), NARROW.slice(2)]) await Promise.all(two.map(async ([width, height]) => { // Four at once are too slow where a computer draws without a graphics chip.
     const { page, close } = await start(id, { width, height }, true); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.document.querySelector(".lesson"));
-    const first = await crowd(page); assert.deepEqual(first.found, [], `the lesson at ${width}x${height}`); assert.ok(first.all.includes("Skip practice") && first.all.length > 2, "it was not looked at: " + first.all);
+    const first = await crowd(page); assert.deepEqual(first.found, [], `the lesson at ${width}x${height}`); assert.ok(first.all.includes("Skip") && first.all.length > 1, "it was not looked at: " + first.all);
     await page.frameLocator("iframe").locator("#how").tap(); const then = await crowd(page, true); assert.deepEqual(then.found, [], `how the rival scores at ${width}x${height}`); await close();
   }));
 });
 test("the check on crowded words notices a command that lies on the button", real, async t => {
   const { start } = await glassOf(t), { page, close } = await start("hitch", { width: 390, height: 664 }); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.document.querySelector(".lesson"));
-  await page.evaluate(() => { const inside = document.querySelector("iframe").contentWindow.document, { left, top } = inside.querySelector("#how").getBoundingClientRect(), it = inside.createElement("style"); it.textContent = `.lesson b{left:${left}px!important;top:${top}px!important;transform:none!important}`; inside.head.append(it); }); assert.ok((await crowd(page)).found.some(q => q.includes("Skip practice"))); await close();
+  await page.evaluate(() => { const inside = document.querySelector("iframe").contentWindow.document, { left, top } = inside.querySelector("#how").getBoundingClientRect(), it = inside.createElement("style"); it.textContent = `.lesson b{left:${left}px!important;top:${top}px!important;transform:none!important}`; inside.head.append(it); }); assert.ok((await crowd(page)).found.some(q => /(^|\/ )Skip($| \/)/.test(q))); await close();
 });
 test("the check on the phone notices a command in that corner, and a lesson that only looks stopped", real, async t => {
   const { covered, now, open } = await glassOf(t), { page, close } = await open("hitch", { width: 390, height: 664 }); await page.evaluate(() => { const view = document.querySelector("iframe").contentWindow; const it = view.document.createElement("style"); it.textContent = ".lesson b{left:0!important;top:94%!important;transform:none!important}"; view.document.head.append(it); view.still.stop = () => {}; });

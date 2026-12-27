@@ -21,7 +21,7 @@
   #audio { left: 0 }
   #again { right: 0 }
   #again.away { opacity: 0; pointer-events: none }
-  .opens .lesson b { visibility: hidden } /* The name of the game stands there until the first touch. */
+  .opens:not(.stands) .lesson b { visibility: hidden } /* First the name of the game is written, then the words come below it. */
   #how { left: 50%; transform: translateX(-50%) }
   /* On a phone held sideways the words are wide for the picture, and there is room beside it. */
   @media (max-height: 500px) and (min-aspect-ratio: 5/4) {
