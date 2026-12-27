@@ -106,17 +106,26 @@ function snap(s, wakes, group, k, heads) {
     const side = 1 - h.side, w = wakes[side], d = h.marks[side];
     if (h.own) continue;
     if (h.together || !breaks(w, d, k, heads[side])) { s.events.push({ kind: "hold", side, by: h.side, x: h.x, y: h.y }); continue; } // It held, and that is seen, too.
-    const dead = between(w, w[0].d, d), { won, polygon } = k.loyal ? prize(s, side, d, k.loyal) : {};
+    const dead = between(w, w[0].d, d), { won, polygon } = k.loyal ? prize(s, side, k.loyal) : {};
     trim(w, d);
     s.needles[side].still = Math.round(k.still / STEP);
     if (won) { s.score[h.side] += won.length; s.fish = s.fish.filter(f => !won.includes(f)); }
     s.events.push({ kind: "snap", side, by: h.side, x: h.x, y: h.y, dead });
-    if (won?.length) s.events.push({ kind: "prize", side: h.side, x: h.x, y: h.y, catch: won, polygon });
+    if (won?.length) s.events.push({ kind: "prize", side: h.side, x: h.x, y: h.y, catch: won, polygon: polygon ?? [{ x: h.x, y: h.y }] });
   }
 }
 
-// The fish of the ring that a cut at d goes through, if at most `open` of that ring is still missing. A cut before the ring leaves it whole.
-function prize(s, side, d, open) { const it = ring(s, side, open); return it && d >= it.polygon[0].d ? { won: s.fish.filter(f => inside(f, it.polygon)), polygon: it.polygon } : {}; }
+// What a cut takes: the fish that show this side's colour, and no others, wherever on the line it goes through. Nobody
+// can see where on a line its ring begins. A colour may outlast its ring for a moment, and is good until it goes.
+function prize(s, side, open) { return { won: s.fish.filter(f => f.whose === side), polygon: ring(s, side, open)?.polygon }; }
+// Then the fish themselves carry the colour, so that what is seen and what is taken cannot differ: as steady(), but in the game.
+export function dye(s, open) {
+  const whose = claims(s, [], open);
+  for (const f of s.fish) {
+    const side = whose.get(f.id); if (side === f.whose || f.whose !== undefined && s.tick - f.since < STAYS) continue;
+    if (side === undefined) { delete f.whose; delete f.since; } else { f.whose = side; f.since = s.tick; }
+  }
+}
 
 // k: the numbers of a break, or nothing in the game of the earlier recordings, where a crossing ties the two lines.
 export function resolve(s, moves, length, k = null) {

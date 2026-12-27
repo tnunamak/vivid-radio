@@ -111,7 +111,7 @@ function broken(g, e, age, s) {
   if (age < .95) for (let i = 0; i < 6; i++) { const p = (age * 1.5 + i / 6) % 1; ring(g, lost.x + 24 * Math.sin(i * 2.4 + 1), lost.y + 14 * Math.cos(i * 1.9) - 34 * p, 3 + i % 3 * 2, color[e.side], 1.6 * Math.sin(p * Math.PI)); }
 }
 
-function patch(g, e, age) {
+function patch(g, e, age, nought) {
   const i = e.side, won = e.catch.length, c = color[i];
   g.save();
   if (e.kind === "prize") { g.globalAlpha = clamp((.7 - age) * 2, 0, 1); shape(g, e.polygon, c + "87"); return g.restore(); }
@@ -123,7 +123,7 @@ function patch(g, e, age) {
     g.restore();
   }
   if (e.rest?.length > 2) line(g, e.rest.slice(Math.floor(clamp(age * 2, 0, 1) * (e.rest.length - 2))), c, 2.2); // What lay before the ring runs into it.
-  if (!won && e.paths[0].at(-1).d - e.paths[0][0].d > 130) { g.globalAlpha = clamp((1 - age) * 3, 0, 1); text(g, "+0", e.x, clamp(e.y - 28 - 12 * age, N.top + 14, H), 20, "#dfeef0"); g.globalAlpha = clamp(1 - age * 2.6, 0, 1); }
+  if (nought && !won && e.paths[0].at(-1).d - e.paths[0][0].d > 130) { g.globalAlpha = clamp((1 - age) * 3, 0, 1); text(g, "+0", e.x, clamp(e.y - 28 - 12 * age, N.top + 14, H), 20, "#dfeef0"); g.globalAlpha = clamp(1 - age * 2.6, 0, 1); }
   for (const path of e.paths) {
     line(g, path, c, 9);
     line(g, path, deep, 5);
@@ -187,7 +187,7 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, next, 
   }
   for (const e of effects) {
     const age = clock - e.at;
-    if (e.catch) patch(g, e, e.finish ? Math.min(.7, age) : age);
+    if (e.catch) patch(g, e, e.finish ? Math.min(.7, age) : age, !s.evening);
   }
   const loose = freed(effects, clock);
   for (const f of s.fish) {

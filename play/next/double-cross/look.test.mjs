@@ -178,9 +178,9 @@ const signsOf = sent => { const [data, n] = sent.find(([d]) => d.length === 2048
 test("a crossing that breaks nothing is seen, an empty ring says that nothing was in it, and the last school is announced", () => {
   const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(3); prepare(scene); s.t = 5;
   const line = Array.from({ length: 60 }, (_, i) => ({ x: 200 + 40 * Math.cos(i / 9), y: 300 + 40 * Math.sin(i / 9), d: 4.4 * i })), near = (effect, age) => { made.sent.length = 0; const effects = effect ? [{ x: 200, y: 300, at: 1, ...effect }] : []; scene.draw(s, { ...plainLook(s), clock: 1 + age, effects }, 1 / 60); draw(pencil().getContext(), s, { ...plainLook(s), clock: 1 + age, effects }); return signsOf(made.sent).filter(q => Math.hypot(q[0] - 200, q[1] - 300) < 40).length; };
-  const letters = effect => { made.sent.length = 0; scene.draw(s, { ...plainLook(s), clock: 1.4, effects: [{ x: 200, y: 300, at: 1, ...effect }] }, 1 / 60); return made.sent.find(([d]) => d.length === 480)[1] / 12; };
+  const letters = (effect, evening) => { made.sent.length = 0; scene.draw({ ...s, ...evening }, { ...plainLook(s), clock: 1.4, effects: [{ x: 200, y: 300, at: 1, ...effect }] }, 1 / 60); return made.sent.find(([d]) => d.length === 480)[1] / 12; };
   assert.equal(near(null, .2), 0); assert.ok(near({ kind: "hold", side: 1, by: 0 }, .2) >= 2); assert.equal(near({ kind: "hold", side: 1, by: 0 }, .6), 0); assert.ok(near({ kind: "rise" }, .3) >= 2);
-  const empty = long => ({ kind: "loop", side: 0, catch: [], polygon: line.slice(0, long), paths: [line.slice(0, long)], rest: line.slice(40) }), none = letters({ kind: "rise" }); assert.equal(letters(empty(40)) - none, 4, "+0 and its shadow"); assert.equal(letters(empty(12)) - none, 0, "a turn on the spot is no ring");
+  const empty = long => ({ kind: "loop", side: 0, catch: [], polygon: line.slice(0, long), paths: [line.slice(0, long)], rest: line.slice(40) }), none = letters({ kind: "rise" }); assert.equal(letters(empty(40)) - none, 4, "+0 and its shadow"); assert.equal(letters(empty(12)) - none, 0, "a turn on the spot is no ring"); assert.equal(letters(empty(40), { evening: "loyal" }) - none, 0, "in an evening a number says what somebody got");
 });
 
 test("nothing burns before the lesson has lit it", () => {

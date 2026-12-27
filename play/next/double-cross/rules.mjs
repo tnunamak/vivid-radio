@@ -11,7 +11,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { W, H, STEP, TAU, clamp, dist, random, tenth } from "../../kit/run.mjs";
 import { unpack } from "../../kit/tape.mjs";
-import { resolve } from "./wake.mjs";
+import { dye, resolve } from "./wake.mjs";
 import { steer } from "./rival.mjs";
 import { mind, MOST, RED, red, play } from "./red.mjs";
 
@@ -36,7 +36,7 @@ export const N = Object.freeze({
 // a second has that limit: the place that the swimmer makes for is never further ahead than `lead`, so it turns with the finger.
 export const SNAP = Object.freeze({ ...N, gain: 2.5, lead: 18, glide: 18, speed: 175, long: 220, fresh: 80, still: .8, late: 10, big: 8, tight: 21 });
 export const LEVELS = RED.length;
-// The evenings after the seventh Red. Each changes one rule. loyal: whoever cuts a ring gets the fish in it, from the moment that only so much of it is missing.
+// The evenings after the seventh Red. Each changes one rule. loyal: whoever cuts a line gets the fish that show its colour. They show it from the moment that only so much of a ring is missing.
 export const EVENINGS = Object.freeze({ loyal: Object.freeze({ ...SNAP, loyal: .64 }) });
 export const numbers = s => s.evening ? EVENINGS[s.evening] : s.snap ? SNAP : N;
 
@@ -160,6 +160,7 @@ export function step(s, fingers = []) {
   if (s.snap && s.tick === Math.round((k.seconds - k.late) / STEP)) rise(s, k);
   const moves = [swim(s.needles[0], hands[0], k), swim(s.needles[1], copper, k)];
   if (moves[0] || moves[1]) resolve(s, moves, k.length, s.snap ? k : null);
+  if (k.loyal) dye(s, k.loyal);
   if (s.snap && !s.broke && s.events.some(e => e.kind === "snap" && !e.by)) s.broke = true;
   const [a, b] = s.score;
   if (s.t >= N.seconds || Math.max(a, b) >= N.goal) {

@@ -299,6 +299,7 @@ export function createScene(canvas, paper) {
     if (!caught) { // Nothing was in it: bubbles, and a nought.
       if (e.paths[0].at(-1).d - e.paths[0][0].d < EMPTY) return;
       for (let i = 0; i < 6; i++) { const p = clamp((age - SHUT + .12 - .03 * i) / .55, 0, 1); if (p > 0) put(RING, e.x + 15 * Math.sin(i * 2.4), e.y + 9 * Math.cos(i * 1.9) - 26 * p, 3 + i % 3 * 1.6, 0, e.side, .8 * Math.sin(p * Math.PI), 1.2); }
+      // In an evening numbers only say what somebody got.
       if (!quiet) { const show = soft(.1, .22, age) * (1 - soft(.8, 1.05, age)), y = Math.max(N.top + 14, e.y - 30 - 12 * age); number(0, e.x + 1, y + 2, 27, 3, show * .7, true); number(0, e.x, y, 27, 2, show * .8, true); }
       return;
     }
@@ -420,7 +421,7 @@ export function createScene(canvas, paper) {
     shoaling(s, look, dt, t);
     for (let i = 0; i < effects.length; i++) {
       const e = effects[i], age = clock - e.at;
-      if (e.kind === "loop") { moment(e, age, calm, look.quiet); haul(e, age, s, calm, look.quiet); }
+      if (e.kind === "loop") { moment(e, age, calm, look.quiet || !!s.evening); haul(e, age, s, calm, look.quiet); }
       if (e.kind === "prize") haul(e, age, s, calm, look.quiet);
       if (e.kind === "snap") broke(e, age, s, t, calm);
       if (e.kind === "hold") held(e, age);

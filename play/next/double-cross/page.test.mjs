@@ -150,12 +150,12 @@ test("a match begun by the button while Red's cut is shown is recorded with all 
 
 test("an evening says its rule before the first touch, and a cut says whose fish they were", async () => {
   const { page, run } = await open("evening", phone(knows), { search: "?seed=5&level=4&evening=loyal" }), { picture } = await import("./page.mjs?evening"), says = () => page.made.filter(q => q.style.display !== "none" && q.isConnected !== false).map(q => q.textContent), said = new Set(), look = ms => { for (let i = 0; i < ms; i += 50) { run(50); for (const w of says()) said.add(w); } };
-  run(4000); look(100); assert.ok(said.has("Cut a ring, take its fish!"), [...said].join()); assert.deepEqual(page.playing.tune(), { snap: 2, level: 4, force: station(4), shy: 0, evening: "loyal" });
+  run(4000); look(100); assert.ok(said.has("Cut Red's line, take its red fish!"), [...said].join()); assert.deepEqual(page.playing.tune(), { snap: 2, level: 4, force: station(4), shy: 0, evening: "loyal" });
   page.down(195, 450); run(50); const { s } = page.playing, [me, red] = s.needles, all = s.fish.length, cx = me.x, cy = me.y - 110; said.clear();
   // Red is about to close a ring right above this swimmer, and has four fish in it.
   const ring = Array.from({ length: 80 }, (_, i) => { const a = Math.PI * 1.75 - i / 79 * 5; return { x: cx + 60 * Math.cos(a), y: cy + 60 * Math.sin(a) }; }), tail = Array.from({ length: 60 }, (_, i) => ({ x: ring[0].x + 240 - 4 * i, y: ring[0].y - 100 + 1.6 * i })), line = [...tail, ...ring]; let d = 0;
   red.wake = line.map((p, i) => ({ ...p, d: d += i ? Math.hypot(p.x - line[i - 1].x, p.y - line[i - 1].y) : 0 })); const end = red.wake.at(-1); Object.assign(red, { x: end.x, y: end.y, tx: end.x, ty: end.y }); s.fish.slice(0, 4).forEach((f, i) => Object.assign(f, { x: cx - 12 + 8 * i, y: cy - 10, vx: 0, vy: 0 }));
-  for (let i = 0; i < 60 && !s.score[0]; i++) { page.move(me.x, me.y - 90); run(17); } assert.ok(s.score[0] >= 4, "nothing was taken"); assert.equal(s.fish.length, all - s.score[0]); look(400);
+  for (let i = 0; i < 60 && !s.score[0]; i++) { page.move(me.x, me.y - 90); run(17); assert.deepEqual([...picture().whose], s.fish.filter(f => f.whose !== undefined).map(f => [f.id, f.whose]), "it shows other fish than a cut takes"); } assert.ok(s.score[0] >= 4, "nothing was taken"); assert.equal(s.fish.length, all - s.score[0]); look(400);
   assert.ok(said.has("You took Red's fish!") && !said.has("You cut Red's line!"), [...said].join()); assert.ok(![...picture().whose.keys()].some(id => id < 4));
   const plain = await open("no-evening", phone(knows), { search: "?seed=5&level=4&evening=other" }); assert.equal(plain.page.playing.tune().evening, undefined);
 });

@@ -15,7 +15,7 @@ import { draw } from "./water.mjs";
 import { createScene, free } from "./scene.mjs";
 
 const HOLD = .22; // Seconds: a break stops the picture.
-const SAYS = { loyal: "Cut a ring, take its fish!" };
+const SAYS = { loyal: "Cut Red's line, take its red fish!" };
 const SHOWS = 2; // Whoever goes on before Red's cut comes is asked to wait for it so many times and no more.
 let canvas = document.querySelector("canvas"), scene = null, g = null;
 const sound = createSound(), audio = document.querySelector("#audio");
@@ -41,7 +41,7 @@ const look = { clock: 0, spines: null, tails: null, effects: null, whose: null, 
 export function recording() { return { seed, level: s.level, force: s.force, shy: s.shy, logs: [pack(log)], ticks: s.tick }; }
 export function picture() { return { ...view(s), whose: look.whose }; }
 
-const mine = () => calmly(claims(s, [], numbers(s).loyal), clock / STEP); // Whose every fish is.
+const mine = () => numbers(s).loyal ? new Map(s.fish.filter(f => f.whose !== undefined).map(f => [f.id, f.whose])) : calmly(claims(s), clock / STEP); // Whose every fish is. Where a cut takes them, the game itself says it.
 const place = (x, y) => { const box = canvas.getBoundingClientRect(); return [box.left + x * box.width / W, box.top + y * box.height / H]; };
 const lesson = createLesson({
   name: "doublecross", canvas: () => canvas, calm, wake: "Beat Red!", ...first, say: s => first.say(kept?.s ?? s),
