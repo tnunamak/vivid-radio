@@ -74,7 +74,7 @@ test("the house a recorded match of Puff is against is the one that open wins ha
 });
 // All that a match begins with goes out with it. So whatever a game has read from the phone for it must come from the open
 // side, and not only the level. Here the two sides differ in everything a game may know, first beside the same level.
-const KNOWN = { v: 2, season: 3, beaten: 2, tides: 3, lost: 1, cut: 1, shown: 1, told: 1, scars: 5, best: [9, 8, 7, 6, 5, 4, 3] };
+const KNOWN = { v: 2, season: 3, beaten: 2, tides: 3, lost: 1, cut: 1, shown: 1, told: 1, scars: 5, best: 9 };
 // Second Splash counts the losses of each race.
 const LOST = { secondsplash: Object.fromEntries([1, 2, 3].flatMap(tide => [4, 5].map(level => [tide + ":" + level, 3]))) };
 for (const id of Object.keys(GAMES)) test(id + ": what a match begins with tells nothing of what was won or lost while recording was off", async () => {
@@ -104,8 +104,8 @@ test("doublecross: after a private match the first open one begins at once and s
 test("doublecross: scars and biggest wins of private matches stay private", async () => {
   const disk = new Disk(), q = phone("doublecross", { quiet: true, disk }), s = () => q.page.playing.s, side = name => JSON.parse(disk.m.get(name + "progress:doublecross") ?? "{}"); q.ready(); q.frame();
   const wins = (x, you, red) => { q.touch(x); q.frame(); s().score = [you, red]; for (let i = 0; i < 4 && !s().over; i++) q.frame(); assert.ok(s().over); };
-  wins(111, 21, 2); assert.deepEqual([side("lab:apart:").scars, side("lab:apart:").best[0], side("lab:apart:").told], [2, 19, 1]); assert.equal(side("lab:").scars, undefined);
-  q.turn(true); wins(112, 21, 12); assert.deepEqual([side("lab:").scars, side("lab:").best[0]], [1, 9], "the open side knows of the private win"); await q.leave();
+  wins(111, 21, 2); assert.deepEqual([side("lab:apart:").scars, side("lab:apart:").best, side("lab:apart:").told], [2, 19, 1]); assert.equal(side("lab:").scars, undefined);
+  q.turn(true); wins(112, 21, 12); assert.deepEqual([side("lab:").scars, side("lab:").best], [1, 9], "the open side knows of the private win"); await q.leave();
   const [start] = q.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.deepEqual(Object.keys(start[2].tune).sort(), ["force", "level", "shy", "snap"]);
 });
 test("a level that also falls keeps its last private step apart, and a ladder without a page around it still works", () => {

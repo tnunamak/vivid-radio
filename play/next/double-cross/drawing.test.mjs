@@ -58,7 +58,7 @@ test("a new scar opens before the eyes with one flash, two of them one after the
   const two = of({ scars: 4 }); assert.equal(flashes(two), 2); assert.ok(Math.abs(two(1.625).red.scars - 3) < .02 && two(1.625).red.hot < .1, "both open at once"); assert.equal(two(9).red.scars, 4);
   assert.equal(flashes(of({ scars: 2 })), 0); assert.equal(flashes(of({ scars: 4, calm: true })), 0); assert.equal(of({ winner: 1, score: [7, 21], scars: 2 })(9).red.scars, 2);
   assert.equal(of({ tell: true })(9).tells, 1); assert.equal(of()(9).tells, 0); assert.equal(of({ tell: true, scars: 2 })(9).tells, 0);
-  assert.ok(of({ best: 13 })(9).news); assert.ok(!of({ best: 14 })(9).news); assert.equal(of({ best: 17 })(9).best, 17); assert.ok(!of()(9).news, "the first win over a Red beats nothing"); assert.ok(!of({ winner: 1, score: [2, 20], best: 5 })(9).news);
+  assert.ok(of({ best: 13 })(9).news); assert.ok(!of({ best: 14 })(9).news); assert.equal(of({ best: 17 })(9).best, 17); assert.ok(!of()(9).news, "the very first win beats nothing"); assert.ok(!of({ winner: 1, score: [2, 20], best: 5 })(9).news);
 });
 
 test("the result is there within a second, everything within two, and with reduced motion each part comes at once", () => {

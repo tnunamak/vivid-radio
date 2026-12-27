@@ -95,7 +95,7 @@ function play(turn) {
 }
 
 // Everything that an ending shows, for the seconds since the end. had, scars: how many scars Red had before this match, and has now.
-// best: the biggest win over this Red before this match, 0 if there was none. tell: nobody has said yet what a scar is.
+// best: the biggest win before this match, 0 if there was none. tell: nobody has said yet what a scar is.
 export function ending(kept, { winner, score, had, scars, best = 0, tell = false, calm = false }) {
   const { rings, turn } = drawing(kept, winner), lead = Math.abs(score[0] - score[1]), order = closing(undefined, calm), news = winner === 0 && best > 0 && lead > best, fresh = scars - had;
   const moves = shelve(rings.map(q => q.line), PLACE.top, turn ? PLACE.above : PLACE.bottom), again = turn && play(turn), long = rings.map(q => q.line.at(-1).d - q.line[0].d), all = long.reduce((a, b) => a + b, 0);

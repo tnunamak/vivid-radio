@@ -26,11 +26,22 @@ test("a win goes one level up, a clear one two, two losses in a row go one down,
   const low = await open("levels-low", phone(knows)); assert.deepEqual([L, L, L].map(q => low.end(...q)), [1, 1, 1]);
 });
 
-test("the best lead over each Red is kept, and a touch in the first moment of the ending starts the next match", async () => {
+test("the best lead over any Red is kept, and a touch in the first moment of the ending starts the next match", async () => {
   const disk = phone(knows), it = await open("best", disk), best = () => [...disk.kept].filter(([k]) => k.endsWith("progress:doublecross")).map(([, v]) => JSON.parse(v).best).find(q => q); // It may lie on the private shelf.
-  it.end(21, 8); assert.deepEqual(best(), [13, 0, 0, 0, 0, 0, 0]); it.end(5, 21); it.end(20, 21); it.end(21, 9); assert.deepEqual(best(), [13, 0, 0, 0, 0, 0, 0], "a smaller lead took its place"); it.end(21, 2);
-  assert.deepEqual(best(), [13, 19, 0, 0, 0, 0, 0]); const { page, run } = it; page.down(195, 450); run(50); const { s } = page.playing; page.up(195, 450); s.score = [21, 1]; run(17); assert.ok(s.over);
+  it.end(21, 8); assert.deepEqual(best(), 13); it.end(5, 21); it.end(20, 21); it.end(21, 9); assert.deepEqual(best(), 13, "a smaller lead took its place"); it.end(21, 2);
+  assert.deepEqual(best(), 19); const { page, run } = it; page.down(195, 450); run(50); const { s } = page.playing; page.up(195, 450); s.score = [21, 1]; run(17); assert.ok(s.over);
   page.down(195, 450); run(50); assert.ok(page.playing.s !== s && page.playing.s.tick > 0, "the touch had to wait"); page.up(195, 450);
+});
+
+test("\"Your biggest win!\" is said only of a win that beats every win before it, over whichever Red", async () => {
+  const at = async (name, ...rows) => {
+    const it = await open(name, phone(...rows)), said = new Set(), canvas = it.page.find("canvas"); canvas.getContext("2d").fillText = text => said.add(text); for (const f of canvas.told.webglcontextlost ?? []) f(); // The plain picture writes its words.
+    return (you, red) => { it.end(you, red); said.clear(); it.run(2000); assert.ok(said.has("Won by " + (you - red)), "the result is not seen here"); return said.has("Your biggest win!"); };
+  };
+  const wins = await at("biggest", knows); assert.deepEqual([[21, 0], [21, 15], [22, 0], [22, 0], [23, 0]].map(q => wins(...q)), [false, false, true, false, true]);
+  // A phone from the time when each Red had a number of its own.
+  const old = await at("biggest-old", ["lab:progress:doublecross", JSON.stringify({ cut: 1, v: 1, scars: 3, best: [21, 4, 0, 2, 0, 0, 0] })], ["lab:level:doublecross", "4"]); assert.deepEqual([[21, 15], [21, 0], [22, 0]].map(q => old(...q)), [false, false, true]);
+  const none = await at("biggest-none", ["lab:progress:doublecross", JSON.stringify({ cut: 1, v: 1, best: [] })]); assert.deepEqual([[21, 15], [21, 14]].map(q => none(...q)), [false, true]);
 });
 
 test("at the end Restart is away, for Again stands on the water, and that the scars were told is kept", async () => {

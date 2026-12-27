@@ -23,12 +23,12 @@ const query = new URLSearchParams(location.search);
 let seed = query.has("seed") ? Number(query.get("seed")) | 0 : crypto.getRandomValues(new Uint32Array(1))[0];
 // A win goes one level up, a clear one two, and two losses in a row one down. cut: this phone has seen how a line is cut, so Red may do it too.
 // shown: how often it was to be shown that. scars: how many Reds were ever beaten or left out, and it never falls. told: somebody has said what a scar is.
-// best: the biggest win over each Red. One for all of them would stand for ever after the first evening, for the first Red is the weakest.
+// best: the biggest win over any Red, for the words say no less. Phones from before hold one for each Red, and the highest of those is it.
 // strong: how strong this hand is (./rank.mjs), which nobody sees yet. It has a name of its own, for a page from before there was a rank writes the other one without it.
 const fixed = query.has("level") ? clamp(Math.trunc(+query.get("level")) || 1, 1, LEVELS) : null;
 const rungs = ladder("doublecross", { most: LEVELS, falls: true }), strong = saved(fixed ? null : "doublecross:rank", 1, rank.read, rank.both), memory = saved(fixed ? null : "doublecross", 1,
-  it => ({ lost: whole(it?.lost, 0, 1, 0), cut: whole(it?.cut, 0, 1, 0), shown: whole(it?.shown, 0, SHOWS, 0), scars: whole(it?.scars, 0, LEVELS, 0), told: whole(it?.told, 0, 1, 0), best: Array.from({ length: LEVELS }, (_, i) => whole(it?.best?.[i], 0, 99, 0)) }),
-  (a, b) => ({ lost: a.lost, cut: Math.max(a.cut, b.cut), shown: Math.max(a.shown, b.shown), scars: Math.max(a.scars, b.scars), told: Math.max(a.told, b.told), best: a.best.map((q, i) => Math.max(q, b.best[i])) }));
+  it => ({ lost: whole(it?.lost, 0, 1, 0), cut: whole(it?.cut, 0, 1, 0), shown: whole(it?.shown, 0, SHOWS, 0), scars: whole(it?.scars, 0, LEVELS, 0), told: whole(it?.told, 0, 1, 0), best: Math.max(0, ...[it?.best].flat().map(q => whole(q, 0, 99, 0))) }),
+  (a, b) => ({ lost: a.lost, cut: Math.max(a.cut, b.cut), shown: Math.max(a.shown, b.shown), scars: Math.max(a.scars, b.scars), told: Math.max(a.told, b.told), best: Math.max(a.best, b.best) }));
 const tells = asked(); // Whether the page around can say how strong Red was. If not, Red is as it was in the time of that page.
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let s, pointer, queue, log, started, effects, spines, tails, clock, owed, previous, lastTurn, hold = 0;
@@ -63,9 +63,9 @@ function settle() {
   const now = memory.latest(); let level = s.level, lost = s.winner === 1 ? now.lost + 1 : s.winner === 0 ? 0 : now.lost;
   const lead = s.score[0] - s.score[1], won = s.winner === 0; if (won) level = after(level, lead); else if (lost === 2) { level--; lost = 0; }
   // Whoever came this far before scars were counted has beaten all Reds below. The last Red leaves one, too.
-  const next = fixed ?? clamp(level, 1, LEVELS), at = s.level - 1, best = now.best.slice(), had = Math.max(now.scars, at), scars = !won || fixed ? had : Math.max(had, s.level === LEVELS ? LEVELS : next - 1);
-  look.end = ending(story, { winner: s.winner, score: s.score.slice(), had, scars, best: best[at], tell: !now.told, calm }); best[at] = Math.max(best[at], lead);
-  memory.save({ ...now, lost, best, scars, told: scars > had ? 1 : now.told }); if (s.force !== undefined) strong.save(rank.after(strong.latest(), s.force, s.winner === null ? .5 : 1 - s.winner)); if (!fixed) rungs.reach(next);
+  const next = fixed ?? clamp(level, 1, LEVELS), had = Math.max(now.scars, s.level - 1), scars = !won || fixed ? had : Math.max(had, s.level === LEVELS ? LEVELS : next - 1);
+  look.end = ending(story, { winner: s.winner, score: s.score.slice(), had, scars, best: now.best, tell: !now.told, calm });
+  memory.save({ ...now, lost, best: Math.max(now.best, lead), scars, told: scars > had ? 1 : now.told }); if (s.force !== undefined) strong.save(rank.after(strong.latest(), s.force, s.winner === null ? .5 : 1 - s.winner)); if (!fixed) rungs.reach(next);
 }
 function copy(other) { kept = { s, queue, effects, spines, tails, started, clock, lastTurn }; s = other; queue = []; effects = effects.slice(); spines = spines.map(q => q.slice()); tails = tails.slice(); started = true; }
 function back() { ({ s, queue, effects, spines, tails, started, clock, lastTurn } = kept); kept = null; calmly = steady(); watch = marks(); look.marks = []; look.whose = calmly(claims(s), clock / STEP); }
