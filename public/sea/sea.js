@@ -323,6 +323,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
         frame.mainTriangles = render.triangles - beforeView
         lit?.after?.(frame)
         for (const part of parts) part.after?.(frame) // passes that need the finished depth, such as shafts
+        post.smoothed() // shade and shafts, together: the dive reads them before post.draw's own work
         post.look?.({near: camera.near, far: camera.far, lead: frame.lead.position, camera, medium: water.plane?.light ?? water.medium, stage: water.stage, frame})
         post.draw(pictures); pictures++
       } catch (error) { failed(error) }

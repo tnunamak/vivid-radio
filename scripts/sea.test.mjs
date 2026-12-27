@@ -77,7 +77,7 @@ test("a phone lifts the shafts in its last picture, not in one more of full size
       drawn.push(target.width)
       if (quad.material.uniforms.uStrength) strength = quad.material.uniforms.uStrength.value
     }}
-    const post = {scene: {depthTexture: null}, fit(use) { fit = use; use(128, 64) }}
+    const post = {scene: {depthTexture: null}, fit(use) { fit = use; use(128, 64) }, smooth(job) { drawn.push(job.out.width, job.out.width, job.out.width); strength = job.make.uniforms.uStrength.value; job.then?.() }} // made, blurred across and down
     const open = rate => {
       const shafts = createShafts({THREE, renderer, camera, water, post, quality: {name: phone ? "phone" : "strong", shaftSteps: 4}})
       const levels = []
@@ -102,7 +102,7 @@ test("on the phone, contact and shafts share the last picture's colour and depth
   const THREE = await import("three"), {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   const {createPost} = await import("../public/sea/post.js"), {createWater} = await import("../public/sea/water.js"), {createContact} = await import("../public/sea/light-contact.js"), {createLens} = await import("../public/sea/dive-eye.js"); hooks.deregister()
   for (const [name, narrow] of [["phone", true], ["phone", false], ["strong", true]]) {
-    const renderer = {extensions: {has: n => narrow && n === "EXT_color_buffer_float"}, setRenderTarget() {}, render() {}}
+    const renderer = {extensions: {has: n => narrow && n === "EXT_color_buffer_float"}, setRenderTarget() {}, render() {}, clear() {}}
     const quality = {name, samples: 4, glowMips: 3}, post = createPost(renderer, 372, 678, quality), camera = new THREE.PerspectiveCamera(50, 1, .05, 220)
     const ctx = {THREE, renderer, water: createWater(), camera, post, quality}, contact = createContact(ctx), lens = createLens(ctx)
     contact.draw()

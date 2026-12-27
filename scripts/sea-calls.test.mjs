@@ -50,4 +50,4 @@ test("an ordinary picture keeps to its render targets, and says the medium once"
   let meshes = 0; lead.traverse(o => { if (o.isMesh) meshes++ })
   assert.equal(meshes, 5, "the lead is two walls, one mesh for its five organs, the arms and the threads")
 })
-const PASSES = 19
+const PASSES = 17

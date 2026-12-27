@@ -1,6 +1,7 @@
 // The scene is drawn once into a floating point picture, then turned into screen colour here and nowhere else.
 // layers: half-size light (such as sun shafts) other modules draw; each is added before the glow.
 import * as THREE from "/vendor/three-160.module.js"
+import {createBench} from "./bench.js"
 
 const VERT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}"
 // A ceiling on the light other modules lay over the picture, so many shafts together cannot fog the sea.
@@ -35,6 +36,7 @@ export function createPost(renderer, width, height, quality, doors = false) {
   const joined = phone && mips.length === 5
   for (const [i, m] of mips.entries()) if (joined ? i === 2 : i < mips.length - 1) m.up = new THREE.WebGLRenderTarget(m.down.width, m.down.height, light)
   const fitted = [] // who else keeps pictures of this size
+  const bench = createBench(THREE, renderer)
   const cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
   quad.frustumCulled = false
   const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false})
@@ -168,6 +170,8 @@ void main(){vec4 m=printAt(v); vec3 c=m.rgb;
     },
     // Every picture that has to be as large as this one is made in fit(use): called at once, and again whenever the size changes.
     fit(use) { fitted.push(use); use(scene.width, scene.height) },
+    smooth(job) { bench.add(job) }, // a small picture to be made and blurred before this one is graded (bench.js)
+    smoothed() { bench.run() }, // once a picture, when all are asked for and before anything reads them
     resize(w, h) { scene.setSize(w, h); toned.setSize(w, h); mips.forEach((m, i) => { for (const t of [m.down, m.up]) t?.setSize(Math.max(1, w >> i + 1), Math.max(1, h >> i + 1)) }); clean.uniforms.px.value.set(1 / w, 1 / h); for (const use of fitted) use(w, h) },
     passes: [down, up, finish], last: clean, // for sea.js, which has their shaders built early
     scene, grade, set hole(on) { clean.uniforms.uHole.value = on ? 1 : 0 }, layer: null, shade: null, contact: null, // shade: multipliers, or the little depth picture on phone
@@ -206,6 +210,6 @@ vec3 contactAt(vec2 v){
       clean.uniforms.uRange.value = phone && this.drawing ? 2 : 1
       run(this.drawing ?? finish, toned); clean.uniforms.uSeed.value = frameNumber % 64; run(clean, null)
     },
-    dispose() { scene.dispose(); toned.dispose(); mips.forEach(m => { m.down.dispose(); m.up?.dispose() }); for (const m of [down, up, finish, clean]) m.dispose(); quad.geometry.dispose(); black.dispose(); clear.dispose() },
+    dispose() { bench.dispose(); scene.dispose(); toned.dispose(); mips.forEach(m => { m.down.dispose(); m.up?.dispose() }); for (const m of [down, up, finish, clean]) m.dispose(); quad.geometry.dispose(); black.dispose(); clear.dispose() },
   }
 }

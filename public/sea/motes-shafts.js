@@ -1,4 +1,5 @@
 // Sun shafts: march the water at half size, smooth without crossing depth edges, then lift to full size. On a phone the last picture lifts them (post.js).
+import {blurPass} from "./bench.js"
 import {BEAM} from "./motes-light.js"
 
 const VERT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}"
@@ -6,19 +7,19 @@ const VERT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1
 export function createShafts({THREE, renderer, camera, water, post, quality, aside, early}) {
   let w = 1, h = 1; const target = () => new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthBuffer: false})
   const phone = quality.name === "phone"
-  const half = target(), soft = target(), full = phone ? null : target(), size = new THREE.Vector2()
-  post.fit((W, H) => { w = W >> 1; h = H >> 1; size.set(w, h); full?.setSize(W, H); half.setSize(w, h); soft.setSize(w, h) })
+  const half = target(), full = phone ? null : target(), size = new THREE.Vector2()
+  post.fit((W, H) => { w = W >> 1; h = H >> 1; size.set(w, h); full?.setSize(W, H); half.setSize(w, h) })
   const depth = {uDepth: {value: post.scene.depthTexture}, uNear: {value: camera.near}, uFar: {value: camera.far}}
   const LIN = "uniform sampler2D uDepth; uniform float uNear,uFar; float viewZ(vec2 v){float z=texture2D(uDepth,v).r; return 2.*uNear*uFar/(uFar+uNear-(z*2.-1.)*(uFar-uNear));}\n"
   const pass = (fragmentShader, uniforms, defines = {}) => new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false})
-  const own = {uInvProj: {value: new THREE.Matrix4()}, uCam: {value: new THREE.Matrix4()}, uStrength: {value: 0}, uWarm: {value: 0}, uTint: {value: new THREE.Vector3()}}
+  const own = {uInvProj: {value: new THREE.Matrix4()}, uCam: {value: new THREE.Matrix4()}, uStrength: {value: 0}, uWarm: {value: 0}, uTint: {value: new THREE.Vector3()}, uAt: {value: new THREE.Vector2()}}
   const march = pass(water.glsl + BEAM + LIN + /* glsl */`
-varying vec2 v; uniform mat4 uInvProj,uCam; uniform float uStrength,uWarm; uniform vec3 uTint;
+varying vec2 v; uniform mat4 uInvProj,uCam; uniform float uStrength,uWarm; uniform vec3 uTint; uniform vec2 uAt;
 void main(){
   vec4 r=uInvProj*vec4(v*2.-1.,1.,1.); vec3 local=r.xyz/r.w; local/=-local.z; // per metre of view depth
   vec3 step3=mat3(uCam)*local; float len=length(step3); vec3 rd=step3/len;
   float z=viewZ(v), end=min(z*len,26.);
-  float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  float j=fract(52.9829189*fract(dot(gl_FragCoord.xy-uAt,vec2(.06711056,.00583715))));
   float c=max(dot(rd,uSun),0.), phase=.06+1.5*pow(c,3.);
   vec3 sum=vec3(0.), mean=vec3(0.); float prev=0.;
   for(int i=0;i<STEPS;i++){
@@ -33,14 +34,14 @@ void main(){
   gl_FragColor=vec4(shaft,z);
 }`, {...water.uniforms, ...depth, ...own}, {STEPS: quality.shaftSteps})
   // Depth-aware blur, run across then down.
-  const blur = pass(/* glsl */`varying vec2 v; uniform sampler2D a; uniform vec2 px;
+  const blur = blurPass(THREE, /* glsl */`
 void main(){
-  vec4 c=texture2D(a,v); vec3 sum=c.rgb; float total=1.;
+  vec4 c=beside(0); vec3 sum=c.rgb; float total=1.;
   for(int i=1;i<=4;i++) for(int s=-1;s<=1;s+=2){
-    vec4 t=texture2D(a,v+px*float(i*s)); float w=exp(-float(i*i)/9.)*exp(-abs(t.a-c.a)/(c.a*.06+.05));
+    vec4 t=beside(i*s); float w=exp(-float(i*i)/9.)*exp(-abs(t.a-c.a)/(c.a*.06+.05));
     sum+=t.rgb*w; total+=w;}
   gl_FragColor=vec4(sum/total,c.a);
-}`, {a: {value: null}, px: {value: new THREE.Vector2()}})
+}`)
   const lift = pass(LIN + /* glsl */`varying vec2 v; uniform sampler2D a; uniform vec2 size;
 void main(){
   float z=viewZ(v); vec2 at=v*size-.5, f=fract(at), base=(floor(at)+.5)/size;
@@ -67,11 +68,8 @@ void main(){
       own.uInvProj.value.copy(camera.projectionMatrixInverse); own.uCam.value.copy(camera.matrixWorld)
       own.uStrength.value = (.06 + .94 * Math.min(1, rare * 1.4)) * (.38 + .62 * wake * wake + .1 * water.uniforms.uSwell.value * wake)
       own.uWarm.value = wake
-      run(march, half)
-      blur.uniforms.a.value = half.texture; blur.uniforms.px.value.set(1 / w, 0); run(blur, soft)
-      blur.uniforms.a.value = soft.texture; blur.uniforms.px.value.set(0, 1 / h); run(blur, half)
-      if (full) run(lift, full); post.layer = (full ?? half).texture
+      post.smooth({out: half, make: march, blur, then: full && (() => run(lift, full))}); post.layer = (full ?? half).texture
     },
-    dispose() { for (const t of [half, soft, full]) t?.dispose(); for (const m of [march, blur, lift]) m.dispose(); quad.geometry.dispose(); post.layer = null },
+    dispose() { for (const t of [half, full]) t?.dispose(); for (const m of [march, blur, lift]) m.dispose(); quad.geometry.dispose(); post.layer = null },
   }
 }

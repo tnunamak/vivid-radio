@@ -1,6 +1,8 @@
 // Where things touch or fold, less light arrives. Read from the finished depth at half size, cleaned without crossing edges,
 // then lifted to a full-size picture of multipliers that post.js lays over the scene. Never black: shade keeps the colour of
 // the medium around it, fades with the haze, and leaves alone what glows.
+import {blurPass} from "./bench.js"
+
 const VERT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}"
 
 export function createContact({THREE, renderer, camera, water, post, quality, aside, early}, keys) {
@@ -8,9 +10,9 @@ export function createContact({THREE, renderer, camera, water, post, quality, as
   // A phone needs only light and distance. Only the strong setting shades the air along the ray.
   const format = phone && renderer.extensions.has("EXT_color_buffer_float") ? THREE.RGFormat : THREE.RGBAFormat
   const target = () => new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, format, depthBuffer: false})
-  const half = target(), soft = target(), warm = strong ? target() : null, warm2 = strong ? target() : null, full = phone ? null : target()
+  const half = target(), warm = strong ? target() : null, warm2 = strong ? target() : null, full = phone ? null : target()
   const depth = {uDepth: {value: post.scene.depthTexture}, uLens: {value: new THREE.Vector4()}, uSize: {value: new THREE.Vector2()}}
-  post.fit((W, H) => { w = phone ? Math.max(1, Math.floor(W / STEP)) : Math.floor(W / STEP); h = phone ? Math.max(1, Math.floor(H / STEP)) : Math.floor(H / STEP); depth.uSize.value.set(W, H); full?.setSize(W, H); for (const t of [half, soft, warm, warm2]) t?.setSize(w, h) })
+  post.fit((W, H) => { w = phone ? Math.max(1, Math.floor(W / STEP)) : Math.floor(W / STEP); h = phone ? Math.max(1, Math.floor(H / STEP)) : Math.floor(H / STEP); depth.uSize.value.set(W, H); full?.setSize(W, H); for (const t of [half, warm, warm2]) t?.setSize(w, h) })
   const LIN = "uniform highp sampler2D uDepth; uniform vec4 uLens; uniform vec2 uSize; float zOf(ivec2 p){float z=texelFetch(uDepth,p,0).r; return uLens.z*uLens.w/(uLens.w-z*(uLens.w-uLens.z));}\n"
   const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false})
   // The third number of the half-size picture is how much of the hazy air along this line of sight stands in shade: a colossal
@@ -19,17 +21,18 @@ export function createContact({THREE, renderer, camera, water, post, quality, as
   const AIR = strong ? water.glsl + `uniform mat4 uCam; float air(vec2 v,float z,float j){vec3 e=(uCam*vec4((v*2.-1.)*uLens.xy,-1.,0.)).xyz; float end=min(z,70.),sum=0.,n=0.;
   for(int i=0;i<6;i++){float s=(float(i)+j)/6.,t=end*s,w=exp(-t*.022); sum+=(1.-seaShadeAir(cameraPosition+e*t))*w; n+=w;} return sum/n*(1.-exp(-end*.03));}\n` : "float air(vec2 v,float z,float j){return 0.;}\n"
   const look = pass(LIN + AIR + /* glsl */`
+uniform vec2 uAt; // where this picture begins in the target it shares
 vec3 at(ivec2 p){p=clamp(p,ivec2(0),ivec2(uSize)-1); float z=zOf(p); return vec3(((vec2(p)+.5)/uSize*2.-1.)*uLens.xy*z,z);}
 vec3 slope(vec3 a,vec3 b){return abs(a.z)<abs(b.z)?a:b;}
 void main(){
-  ivec2 p=ivec2(gl_FragCoord.xy)*STEP+STEP/2; vec3 c=at(p); ivec2 q=ivec2(gl_FragCoord.xy)&3; float turn=float((q.x*5+q.y*3+((q.x^q.y)&1)*7)&15)/16.,shut=air((vec2(p)+.5)/uSize,c.z,turn); if(c.z>90.){gl_FragColor=vec4(1.,c.z,shut,1.);return;}
+  ivec2 o=ivec2(gl_FragCoord.xy-uAt),p=o*STEP+STEP/2; vec3 c=at(p); ivec2 q=o&3; float turn=float((q.x*5+q.y*3+((q.x^q.y)&1)*7)&15)/16.,shut=air((vec2(p)+.5)/uSize,c.z,turn); if(c.z>90.){gl_FragColor=vec4(1.,c.z,shut,1.);return;}
   vec3 dx=slope(at(p+ivec2(STEP,0))-c,c-at(p-ivec2(STEP,0))),dy=slope(at(p+ivec2(0,STEP))-c,c-at(p-ivec2(0,STEP))),n=normalize(cross(dy,dx)); // toward the eye
   float R=.4+.11*c.z,px=min(R/(c.z*uLens.y)*uSize.y*.5,uSize.y*.16),R2=R*R,sum=0.;
   for(int i=0;i<TAPS;i++){
     float a=(float(i)+turn)/float(TAPS),t=6.2831853*(a*TURNS+turn); vec3 d=at(p+ivec2(vec2(cos(t),sin(t))*px*(.03+a*a*.97)))-c;
     float vv=dot(d,d),vn=dot(d,n)-.012*c.z*.3-.004,f=max(1.-vv/R2,0.); sum+=f*f*max(vn,0.)/sqrt(vv+1e-4)*(1.+a);}
   gl_FragColor=vec4(clamp(1.-sum/float(TAPS)*8.,0.,1.),c.z,shut,1.);
-}`.replaceAll("STEP", STEP).replaceAll("TAPS", strong ? "12" : "6").replaceAll("TURNS", strong ? "5." : "3."), strong ? {...water.uniforms, ...depth, ...own} : depth)
+}`.replaceAll("STEP", STEP).replaceAll("TAPS", strong ? "12" : "6").replaceAll("TURNS", strong ? "5." : "3."), {...(strong ? {...water.uniforms, ...own} : {}), ...depth, uAt: {value: new THREE.Vector2()}})
   // Bounce: a surface takes some colour from the bright thing beside it. Eight looks round each point at the finished picture.
   const gather = strong && pass(LIN + /* glsl */`uniform sampler2D uScene;
 vec3 at(ivec2 p){p=clamp(p,ivec2(0),ivec2(uSize)-1); float z=zOf(p); return vec3(((vec2(p)+.5)/uSize*2.-1.)*uLens.xy*z,z);}
@@ -44,10 +47,10 @@ void main(){
 }`, {...depth, uScene: {value: post.scene.texture}})
   const spread = strong && pass(/* glsl */`varying vec2 v; uniform sampler2D a; uniform vec2 px;
 void main(){ vec4 c=texture2D(a,v),s=vec4(c.rgb,1.); for(int i=-4;i<=4;i++){ if(i==0)continue; vec4 t=texture2D(a,v+px*float(i)*1.5); s+=vec4(t.rgb,1.)*exp(-float(i*i)*.07-abs(t.a-c.a)/(c.a*.03+.05)); } gl_FragColor=vec4(s.rgb/s.a,c.a); }`, {a: {value: null}, px: {value: new THREE.Vector2()}})
-  const blur = pass(/* glsl */`varying vec2 v; uniform sampler2D a; uniform vec2 px;
-void main(){ vec3 k=texture2D(a,v).rgb; vec2 c=k.rg,b0=texture2D(a,v+px).rg,b1=texture2D(a,v-px).rg; float s=abs(b0.y-c.y)<abs(c.y-b1.y)?b0.y-c.y:c.y-b1.y,sum=c.x,n=1.,far=k.b,m=1.; // follow the slope of the surface
-  for(int i=-3;i<=3;i++){ if(i==0)continue; vec3 t=texture2D(a,v+px*float(i)).rgb; ${strong ? "float u=exp(-abs(t.y-c.y)/(c.y*.12+.1)); far+=t.b*u; m+=u;" : ""} float w=exp(-float(i*i)*.12-abs(t.y-c.y-s*float(i))/(c.y*.008+.01)); sum+=t.x*w; n+=w; }
-  gl_FragColor=vec4(sum/n,c.y,far/m,1.); }`, {a: {value: null}, px: {value: new THREE.Vector2()}})
+  const blur = blurPass(THREE, /* glsl */`
+void main(){ vec3 k=beside(0).rgb; vec2 c=k.rg,b0=beside(1).rg,b1=beside(-1).rg; float s=abs(b0.y-c.y)<abs(c.y-b1.y)?b0.y-c.y:c.y-b1.y,sum=c.x,n=1.,far=k.b,m=1.; // follow the slope of the surface
+  for(int i=-3;i<=3;i++){ if(i==0)continue; vec3 t=beside(i).rgb; ${strong ? "float u=exp(-abs(t.y-c.y)/(c.y*.12+.1)); far+=t.b*u; m+=u;" : ""} float w=exp(-float(i*i)*.12-abs(t.y-c.y-s*float(i))/(c.y*.008+.01)); sum+=t.x*w; n+=w; }
+  gl_FragColor=vec4(sum/n,c.y,far/m,1.); }`)
   const lift = pass(LIN + (keys?.screen ?? "uniform vec3 uEye; vec3 seaHour(vec3 ray,float z){return vec3(1.);}\n") + /* glsl */`varying vec2 v; uniform mat4 uCam; uniform vec3 uHeroPos; uniform sampler2D a,uScene${strong ? ",uWarm" : ""}; uniform float uBounce; uniform vec3 uTint; uniform float uHaze,uAmount,uRaw,uAir;
 void main(){
   float z=zOf(ivec2(gl_FragCoord.xy)),sum=0.,n=0.,shut=0.; vec3 near=vec3(0.); vec2 size=floor(uSize/${STEP}.),p=gl_FragCoord.xy/${STEP}.-.5,f=fract(p); ivec2 b=ivec2(floor(p));
@@ -74,13 +77,12 @@ vec3 contactAt(vec2 v,float z,vec3 c){
       depth.uLens.value.set(1 / e[0], 1 / e[5], camera.near, camera.far)
       lift.uniforms.uTint.value.set(c.r, c.g, c.b).multiplyScalar(.22 / m).addScalar(.08 + .14 * pale)
       own.uCam.value.copy(camera.matrixWorld)
-      run(look, half)
-      blur.uniforms.a.value = half.texture; blur.uniforms.px.value.set(1 / w, 0); run(blur, soft)
-      blur.uniforms.a.value = soft.texture; blur.uniforms.px.value.set(0, 1 / h); run(blur, half)
-      if (strong) { run(gather, warm); spread.uniforms.a.value = warm.texture; spread.uniforms.px.value.set(1 / w, 0); run(spread, warm2)
-        spread.uniforms.a.value = warm2.texture; spread.uniforms.px.value.set(0, 1 / h); run(spread, warm) }
-      if (full) run(lift, full); post.shade = (full ?? half).texture
+      post.smooth({out: half, make: look, blur, then: full && (() => {
+        if (strong) { run(gather, warm); spread.uniforms.a.value = warm.texture; spread.uniforms.px.value.set(1 / w, 0); run(spread, warm2)
+          spread.uniforms.a.value = warm2.texture; spread.uniforms.px.value.set(0, 1 / h); run(spread, warm) }
+        run(lift, full) })})
+      post.shade = (full ?? half).texture
     },
-    dispose() { for (const t of [half, soft, full, warm, warm2]) t?.dispose(); for (const m of [look, blur, lift, gather, spread]) if (m) m.dispose(); quad.geometry.dispose(); post.shade = null },
+    dispose() { for (const t of [half, full, warm, warm2]) t?.dispose(); for (const m of [look, blur, lift, gather, spread]) if (m) m.dispose(); quad.geometry.dispose(); post.shade = null },
   }
 }
