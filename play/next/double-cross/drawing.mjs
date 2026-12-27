@@ -12,10 +12,15 @@ const SLASH = 62; // Half of the stroke that goes through a line.
 const soft = p => p * p * (3 - 2 * p), spin = a => Math.atan2(Math.sin(a), Math.cos(a));
 // Where everything of an ending lies. Red pulls the rope with the knots behind him.
 export const PLACE = { left: 40, right: W - 40, top: 100, bottom: 505, above: 280, cut: { y: 381, r: 82, words: 488 },
-  best: 535, result: 570, score: 607, red: { x: 264, y: 680, size: 2.15 }, says: { x: 172, y: 638 }, rule: { x: 186, y: 636 }, pool: { x: 36, y: 640 }, touch: { x: 330, y: 662 }, again: 700,
-  rope: { from: -12, to: 200, y: 690, first: 12, step: 17, wide: 8.8, tall: 14.5, wave: 2 }, news: { y: 168, below: 208 } };
+  best: 535, result: 570, score: 607, red: { x: 264, y: 680, size: 2.15 }, says: { x: 172, y: 638 }, pool: { x: 60, y: 638 }, touch: { x: 330, y: 662 }, again: 700,
+  rope: { from: -12, to: 200, y: 690, first: 12, step: 17, wide: 8.8, tall: 14.5, wave: 2 } };
 // The same rope across the whole picture, for the one ending that is about it (./crown.mjs).
 export const BIG = { from: -12, to: W + 12, y: 412, first: 56, step: 48, wide: 29, tall: 56, wave: 0 };
+
+// The two lines about a water. The last ring leaves the top free for them, and there they stay. Elsewhere they take the place of the result, which has been
+// read by then: right above the sign that was touched, and as big.
+export const rule = it => it.crown ? [168, 208] : [552, 592];
+export const heard = (it, says) => !says || it.crown ? it : { ...it, words: it.words * (1 - says.show), second: it.second * (1 - says.show) };
 
 // Watches a match and keeps what its drawing may need. It only looks. whose: the colours that were seen right before this step, for
 // what the end says of a cut is what was seen: so many fish leapt away.

@@ -2,8 +2,8 @@ import { NAME } from "./name.mjs";
 import { W, H, clamp, mix } from "../../kit/run.mjs";
 import { big, box, disc, glow, line, ring, sky, text } from "../../kit/ink.mjs";
 import { LAST, LEVELS, SNAP as N } from "./rules.mjs";
-import { PLACE } from "./drawing.mjs";
-import { BEATEN, STILL } from "./evening.mjs";
+import { PLACE, heard, rule } from "./drawing.mjs";
+import { BEATEN, STILL, VIOLET } from "./evening.mjs";
 import { arrived, freed, ripe } from "./sight.mjs";
 
 const ice = "#88f5ff", fire = "#ff8b46", gold = "#ffe88b", deep = "#042534";
@@ -198,6 +198,7 @@ function board(g, s, effects, clock, quiet, calm, time_ = 1, all = 1) { // How m
 
 // What was won on the water, the cut that decided most, what it came to, and Red, who shows what comes next.
 function closes(g, it, t, says) {
+  it = heard(it, says);
   const solid = (a, f) => { if (a <= 0) return; g.save(); g.globalAlpha = Math.min(1, a); f(); g.restore(); };
   for (const q of [...it.lines, ...it.rope.lines]) { solid(q.fill * q.solid * .3, () => shape(g, q.line, color[q.side])); solid(q.solid, () => { thread(g, q.line, q.side); if (q.fire) burning(g, q.line, q.side, t, q.fire); }); }
   for (const f of it.fish) solid(f.solid, () => fry(g, f.x, f.y, Math.atan2(f.vy, f.vx), Math.sin(f.id + t * 7) * 1.8, 1.1, color[f.side]));
@@ -214,8 +215,7 @@ function closes(g, it, t, says) {
     needle(g, { x: 0, y: 0, speed: N.speed * (.25 + .75 * red.swims) }, 1, Array.from({ length: 7 }, (_, i) => -.62 * red.turn * (1 - i / 6) ** 2), t * 5 + (1 - red.swims) * 14, red.scars, red.hot);
   });
   solid(it.tells, () => big(g, "Red remembers.", PLACE.says.x, PLACE.says.y, 17, light[1], 4, deep));
-  if (says?.news) solid(says.show, () => says.text.split("\n").forEach((text, i) => big(g, text, 200, i ? PLACE.news.below : PLACE.news.y, i ? 31 : 37, "white", 6, deep)));
-  else if (says) solid(says.show, () => big(g, says.text, PLACE.rule.x, PLACE.rule.y, 15, "white", 4, deep));
+  if (says) solid(says.show, () => says.text.split("\n").forEach((text, i) => big(g, text, 200, rule(it)[i], i ? 31 : 37, "white", 6, deep)));
   const { x, y } = PLACE.touch, beat = .5 + .5 * Math.sin(t * 4.2);
   solid(touch, () => { glow(g, x, y, 60, gold, .7); disc(g, x, y, 16 - 2.5 * beat, "#ffffff38"); ring(g, x, y, 16 - 2.5 * beat, "white", 2); big(g, "Again", x, PLACE.again, 30, gold, 6, deep); });
   solid(touch * (1 - beat), () => ring(g, x, y, 18 + 12 * beat, gold, 2.2));
@@ -228,7 +228,7 @@ function names(g, it, t) {
   for (const q of it.sparks) glow(g, q.x, q.y, q.size, q.side === 2 ? gold : light[q.side], q.solid);
 }
 
-export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, started, taught, practice, quiet, calm, burns = 1, water = STILL, says, title, scars = s.evening ? LEVELS : s.level - 1 }) {
+export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, started, level, practice, quiet, calm, burns = 1, water = STILL, says, title, scars = s.evening ? LEVELS : s.level - 1 }) {
   const t = calm ? 0 : clock;
   const { x: fromX, y: fromY, r, was, is } = water; sky(g, pool, ...WATERS[r < Infinity ? was : is]);
   if (r < Infinity) { g.save(); g.beginPath(); g.arc(fromX, fromY, r, 0, 7); g.clip(); sky(g, pool, ...WATERS[is]); g.restore(); ring(g, fromX, fromY, r, is ? "#c79bff" : "#8fe6f2", 5); }
@@ -267,19 +267,8 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, s
   }
   if (left) for (const m of marks) warning(g, s, { ...m, show: m.show * left }, t);
   if (!practice) board(g, s, effects, clock, quiet, calm, left, over?.board);
-  if (!taught && (!started || !s.score[0] && s.t < 3 && Math.hypot(s.needles[0].x - 166, s.needles[0].y - 456) < 34)) {
-    const [x, y] = N.opening;
-    const end = x + 92 + Math.sin(t * 5) * 8;
-    line(g, [{ x: x + 18, y: y - 55 }, { x: end, y: y - 55 }], "white", 2);
-    arrow(g, end, y - 55, 0, 8, "white");
-    big(g, "Drag right to cross your wake", 196, y + 89, 18, "white", 5, deep);
-    if (!started) {
-      if (!practice && !quiet && !taught) text(g, s.evening ? "Loyal fish" : "Level " + s.level, W / 2, title ? 97 : 122, 18, "white");
-      text(g, "YOU", x - 8, y - 80, 13, ice);
-      text(g, "RED", s.needles[1].x + 18, s.needles[1].y - 24, 13, light[1]);
-    }
-  }
-  const tip = started && !taught && s.t < 8 ? "Circle fish to score" : NAME.toUpperCase();
+  if (level && !practice) text(g, s.evening ? VIOLET : "Level " + s.level, W / 2, title ? 97 : 122, 18, "white");
+  const tip = started && !practice && s.t < 8 ? "Circle fish to score" : NAME.toUpperCase();
   if (!over && !title) text(g, tip, 200, 704, 14, "#94cacc");
   if (over) closes(g, over, t, says);
 }

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { W, dist } from "../../kit/run.mjs";
-import { BIG, PLACE, knot, rope } from "./drawing.mjs";
+import { BIG, PLACE, knot, rope, rule } from "./drawing.mjs";
 import { DONE, FIRE, LAST, burning, crown } from "./crown.mjs";
 import { DOOR } from "./evening.mjs";
 import { LEVELS } from "./rules.mjs";
@@ -11,7 +11,7 @@ const of = more => crown({ had: 6, score: [21, 7], touch: DOOR.pool, ...more }),
 
 test("the seven rings lie beside each other over the whole picture, each closed and open enough to be seen as one", () => {
   const all = Array.from({ length: LEVELS }, (_, i) => knot(i, BIG)), boxes = all.map(line => [Math.min(...line.map(p => p.x)), Math.max(...line.map(p => p.x)), Math.min(...line.map(p => p.y)), Math.max(...line.map(p => p.y))]);
-  const way = rope(LEVELS, 0, BIG).lines[0].line; for (const [i, line] of all.entries()) { assert.ok(dist(line[0], line.at(-1)) < .5, "it is not closed"); assert.ok(line.every(p => way.some(q => dist(p, q) < 3)), "it lies beside the rope"); const [l, r, t, b] = boxes[i]; assert.ok(r - l > 32 && b - t > 40, "too small to be the only thing"); assert.ok(l > 8 && r < W - 8); assert.ok(t > PLACE.news.below + 30 && b < PLACE.result - 40, "it lies on the words"); if (i) assert.ok(l - boxes[i - 1][1] > 3, "two rings are one"); }
+  const way = rope(LEVELS, 0, BIG).lines[0].line; for (const [i, line] of all.entries()) { assert.ok(dist(line[0], line.at(-1)) < .5, "it is not closed"); assert.ok(line.every(p => way.some(q => dist(p, q) < 3)), "it lies beside the rope"); const [l, r, t, b] = boxes[i]; assert.ok(r - l > 32 && b - t > 40, "too small to be the only thing"); assert.ok(l > 8 && r < W - 8); assert.ok(t > rule({ crown: true })[1] + 30 && b < PLACE.result - 40, "it lies on the words"); if (i) assert.ok(l - boxes[i - 1][1] > 3, "two rings are one"); }
   const [l, r, t, b] = boxes.at(-1); assert.ok(LAST.x > l && LAST.x < r && LAST.y > t && LAST.y < b, "the new water comes from beside the last ring");
 });
 

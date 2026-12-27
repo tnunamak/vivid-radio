@@ -2,6 +2,7 @@
 // lesson, is ready beneath it, and the first touch, whenever it comes, goes there and lets the letters run away.
 import { clamp } from "../../kit/run.mjs";
 import { write } from "./letters.mjs";
+export const STANDS = 1.4; // Seconds: by then all of it is written and lies still.
 const WRITES = 1.1, LEAVES = .4, BOX = { left: 30, right: 370, top: 116, bottom: 282 };
 const between = (line, from, to) => { const out = []; for (let i = 0; i < line.length; i++) { const a = line[i], b = line[i + 1]; if (a.d >= from && a.d <= to) out.push(a); if (b) for (const d of [from, to]) if (d > a.d && d < b.d) { const f = (d - a.d) / (b.d - a.d); out.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, d }); } } return out.sort((a, b) => a.d - b.d); };
 export function opening(name) {

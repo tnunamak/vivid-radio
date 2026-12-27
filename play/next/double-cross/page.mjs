@@ -17,7 +17,7 @@ import { FREE, marks } from "./sight.mjs";
 import { draw } from "./water.mjs";
 import { createScene, free } from "./scene.mjs";
 import { NAME } from "./name.mjs";
-import { opening } from "./title.mjs";
+import { STANDS, opening } from "./title.mjs";
 
 const RISES = [1, 3, 5, 6, 8, 10, 13]; // The rings of the last ending, each higher than the one before.
 const HOLD = .22; // Seconds: a break stops the picture.
@@ -39,18 +39,20 @@ const waters = saved(fixed || wished ? null : "doublecross:evening", 1, dusk.rea
 const tells = asked(); // Whether the page around can say how strong Red was. If not, Red is as it was in the time of that page.
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let s, pointer, queue, log, started, effects, spines, tails, clock, owed, previous, lastTurn, hold = 0;
+let hint = false; // The hand shows the move over the match that waits.
 let audible = true, bad = 0, kept = null, real = null; // The match that waits while the first one teaches.
 let lit = 0; // When the line that the first match gives to cut was laid. It catches fire before the eyes.
-let fresh = false; // Whoever has just learnt the move needs no hint in the picture, which looks as if the game played by itself.
-const tide = dusk.tide(calm); let opens = false, opened = Infinity; // Whether this end brings the violet, and from when on an end has the pool: never, before there was any violet.
-let news = false, rang = 0, hinted = false; // Whether it is still too early to have read what the violet brings, how many rings have sounded, and whether this match has said what Red's fish are good for.
+const tide = dusk.tide(calm); let opens = false, opened = Infinity; // Whether this end brings the violet, and from when on an end has the sign with both waters: never, before there was any violet.
+let news = false, rang = 0, hinted = false, said = false, shines = 0; // Whether it is still too early to have read what the violet brings, how many rings have sounded, whether this match has said what Red's fish are good for, and whether words before it name its water. And which water the sign shows as chosen.
 const none = [], names = namesOf("doublecross"), [ice, fire] = rolesOf("doublecross").who.map(it => it.colour);
 let watch = marks(), story = tale(); // What the drawing at the end is made of.
 const look = { clock: 0, spines: null, tails: null, effects: null, whose: null, marks: [], end: null, started: false, calm };
 // The name is written once, when the page is opened, and leaves at the first touch, which counts for the match or the lesson as if no name were there.
 const title = opening(NAME); let shown = 0, left = null; // Seconds of it that were seen, and how many when it was touched.
 document.title = NAME; canvas.setAttribute("aria-label", NAME + ". " + canvas.getAttribute("aria-label"));
-for (const type of ["pointerdown", "click"]) document.addEventListener(type, () => { left ??= shown; }, true); // Also for a button, and before it is heard there.
+const seen = () => look.title !== undefined; // A touch before the first picture cannot send away a name that nobody saw. If it began a match, that goes on without the name.
+for (const type of ["pointerdown", "click"]) document.addEventListener(type, e => { if (seen() && (type !== "click" || e.target.closest("button"))) left ??= shown; }, true); // Also for a button, and before it is heard there.
+const stands = () => !!look.title && left === null && (calm || shown >= STANDS); // It lies still, and nobody has touched it.
 
 // These are the actual page strokes, in the same format as run().
 export function recording() { return { seed, level: s.level, force: s.force, shy: s.shy, evening: s.evening, logs: [pack(log)], ticks: s.tick }; }
@@ -61,13 +63,14 @@ const mine = () => numbers(s).loyal ? new Map(s.fish.filter(f => f.whose !== und
 const place = (x, y) => { const box = canvas.getBoundingClientRect(); return [box.left + x * box.width / W, box.top + y * box.height / H]; };
 const lesson = createLesson({
   name: "doublecross", canvas: () => canvas, calm, wake: "Beat Red!", ...first, say: s => first.say(kept?.s ?? s),
-  place,
-  match: () => real ?? s, begin: wait => restart(wait), renew: (uses, wait) => restart(wait, uses), done() { restart(); fresh = true; },
-  // The hand swims with a copy of the sea.
+  place, alone: true, opens: () => calm || s.evening ? 0 : 1000 * (STANDS - shown), // One thing at a time: first the name, then the hand.
+  clear: () => stands() ? { top: place(0, 600)[1].toFixed(1) + "px" } : null, // Below the name and the hand. Without the name the words have its place.
+  match: () => real ?? s, begin: wait => restart(wait), renew: (uses, wait) => restart(wait, uses), done: () => restart(),
+  // The hand swims with a copy of the sea. Over a match that waits its clock stands, so Red never wakes, and nobody scores.
   demo: {
-    begin() { copy(structuredClone(s)); },
-    step(rows) { clock += STEP; queue = rows.map(([k, x, y]) => ({ down: k !== "u", x, y })); tick(); return s; },
-    end: back,
+    begin() { copy(structuredClone(s)); hint = !real; },
+    step(rows) { clock += STEP; queue = rows.map(([k, x, y]) => ({ down: k !== "u", x, y })); tick(); if (hint) s.score = [0, 0]; return s; },
+    end() { back(); hint = false; },
   },
   threat: { ...first.threat, begin: copy, run() { clock += STEP; tick(first.threat.step); if (s.events.some(first.threat.happens.bind(null, s))) learnt(); }, end: back },
   chime(kind, n) { if (kind === "yes") sound.play("chord", n > 1 ? [6, 9, 11, 13, 16] : [6, 9], .16, .07); if (kind === "no") sound.play("drop", 0, .1); },
@@ -88,16 +91,16 @@ function settles(lead, end) {
   waters.save({ ...now, at: Math.max(dusk.FIRST, level), lost, best: Math.max(now.best, lead) });
 }
 // Another water comes from a place. Where a match has ended, its rule is said at once.
-function turn(is, from) { tide.turn(is, from); if (s.over) look.says = { text: dusk.RULES[+is] }; }
+function turn(is, from) { tide.turn(is, from); if (s.over) look.says = { text: is ? dusk.SAYS.loyal : dusk.SAYS.plain }; }
 // The violet runs out of the last ring, and the pool is there soon after it.
 function found() { opens = false; waters.save({ ...waters.latest(), open: 1, on: 1 }); }
-function violet() { found(); opened = dusk.DOOR.pool; tide.turn(true, LAST); look.says = { text: dusk.SAYS.news, news: true }; sound.play("chord", [1, 6, 9, 13], .22, .12); }
-// The pool. Recording may have been switched since the match, so what is asked is what the next match may know.
+function violet() { found(); opened = dusk.DOOR.pool; tide.turn(true, LAST); look.says = { text: dusk.SAYS.news }; sound.play("chord", [1, 6, 9, 13], .22, .12); }
+// The sign with both waters. Recording may have been switched since the match, so what is asked is what the next match may know.
 function swaps() {
   if (pool.classList.contains("away")) return;
   let now = waters.load(); if (now.open) now = waters.save({ ...now, on: 1 - now.on }); else opened = Infinity;
   sound.ready(); sound.play("drop", now.on ? 2 : 7, .2); turn(!!now.on, PLACE.pool); if (s.over) return;
-  restart(); lesson.why(dusk.SAYS[s.evening ?? "plain"], { x: W / 2, y: 194 }, undefined, { stays: () => !started });
+  restart(); lesson.why(dusk.SAYS[s.evening ?? "plain"], { x: W / 2, y: 194 }, undefined, { stays: () => !started }); said = true;
 }
 function copy(other) { kept = { s, queue, effects, spines, tails, started, clock, lastTurn }; s = other; queue = []; effects = effects.slice(); spines = spines.map(q => q.slice()); tails = tails.slice(); started = true; }
 function back() { ({ s, queue, effects, spines, tails, started, clock, lastTurn } = kept); kept = null; watch = marks(); look.marks = []; look.whose = mine(); }
@@ -118,7 +121,7 @@ function restart(wait = null, uses = 0) {
   if (s?.over && !real) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own, and so does the match that waits.
   const rung = fixed ?? rungs.anew(), { lost, cut } = memory.load(), now = waters.load(); strong.load();
   const evening = wished ?? (now.on && !fixed && tells ? "loyal" : null), own = evening && !fixed, level = own ? now.at : rung, force = !tells ? null : own ? dusk.force(now) : station(level, fixed ? 0 : lost);
-  s = start(seed, { snap: true, level, force, shy: !fixed && !cut, evening }); real = null; fresh = false; opens = news = hinted = false; rang = 0; opened = now.open && !fixed && !wished && tells ? dusk.POOL : Infinity; look.says = null;
+  s = start(seed, { snap: true, level, force, shy: !fixed && !cut, evening }); real = null; opens = news = hinted = said = false; rang = 0; opened = now.open && !fixed && !wished && tells ? dusk.POOL : Infinity; look.says = null;
   if (wait) { real = wait; s = first.practice(seed, {}, uses); lit = performance.now(); }
   pointer = null; queue = []; log = []; started = false; story = tale(); look.end = null;
   effects = []; watch = marks(); look.marks = []; clock = owed = lastTurn = 0; look.whose = mine();
@@ -199,9 +202,9 @@ audio.onclick = () => {
 };
 
 function tick(goes) {
-  const had = look.whose; if (goes) goes(s); else step(s, [real ? first.follow(s, queue) : queue]);
+  const had = look.whose; if (goes) goes(s); else step(s, [real || hint ? first.follow(s, queue) : queue]);
   queue = [];
-  if (!kept) lesson.saw(s); if (real) first.wait(s); if (!real && !kept) story.saw(s, had);
+  if (!kept) lesson.saw(s); if (real || hint) first.wait(s); if (!real && !kept) story.saw(s, had);
   for (const [i, n] of s.needles.entries()) {
     const spine = spines[i];
     tails[i] += STEP * 13 * n.speed / N.speed;
@@ -240,7 +243,7 @@ function tick(goes) {
       if (!real && !kept && !s.events.some(q => q.kind === "prize")) { const spot = beside(e), colour = e.by ? fire : ice; if (!lesson.why(e.by ? "Red cut your line!" : "You cut Red's line!", spot, colour, { cause: "cut" + e.by })) lesson.why("Cut!", spot, colour); }
       if (!e.by && !kept) learnt();
     }
-    if (e.kind === "hold") { if (!e.by) sound.play("pluck", 12, .06); if (!e.by && !real && !kept) lesson.why("No fire, no cut!", beside(e), ice, { cause: "holds", times: 2 }); }
+    if (e.kind === "hold") { if (!e.by) sound.play("pluck", 12, .06); if (!e.by && !real && !kept) lesson.why("Cut it while it burns!", beside(e), ice, { cause: "holds", times: 2 }); }
     if (e.kind === "rise") { sound.play("chord", [8, 10, 12], .1, .09); if (!real && !kept) lesson.why("Big school!", beside(e)); }
     if (e.kind === "loop") {
       const note = e.side ? 1 : 6;
@@ -272,17 +275,18 @@ function frame(now) {
   }
   const ended = s.over && !kept ? clock - effects.find(e => e.kind === "end")?.at : 0; if (opens && ended >= dusk.DOOR.opens) violet(); if (news && ended >= dusk.DOOR.read) news = false;
   look.water = tide.runs(dt); if (look.says) look.says.show = look.water.words;
-  look.pool = opened < Infinity && !real && !kept && (s.over ? ended >= opened : !started); pool.classList.toggle("away", !look.pool); if (pool.classList.contains("plain") !== !!tide.is) { pool.classList.toggle("plain"); pool.setAttribute("aria-label", tide.is ? "Plain water" : "Water of the loyal fish"); }
+  look.pool = opened < Infinity && !real && !kept && (s.over ? ended >= opened : !started); pool.classList.toggle("away", !look.pool); if (shines !== tide.is) pool.setAttribute("aria-pressed", !!(shines = tide.is));
   const stays = e => clock - e.at < 1.45 || s.over && (e.kind === "end" || e.finish);
   if (effects.length && !effects.every(stays)) effects = effects.filter(stays);
   for (const e of effects) if (e.catch?.length && e.sounded < Math.min(6, e.catch.length) && clock - e.at >= .12 + .065 * e.sounded) {
     sound.place(e.x / 200 - 1);
     sound.play("drop", (e.side ? 2 : 7) + e.sounded++, .15);
   }
-  shown += dt; look.title = s.evening ? null : title(shown, left === null ? null : shown - left, calm); /* An evening says its own rule there. */ document.body.classList.toggle("opens", !!look.title);
+  if (!seen() && started && !real) left = 0;
+  shown += dt; look.title = s.evening ? null : title(shown, left === null ? null : shown - left, calm); /* An evening says its own rule there. */ document.body.classList.toggle("opens", !!look.title); document.body.classList.toggle("stands", stands());
   look.clock = clock; look.spines = spines; look.tails = tails;
-  look.effects = effects; look.started = started || !!real; look.burns = s.cut ? clamp((performance.now() - lit - 450) / 700, 0, 1) : +!real; // Nothing burns before that is taught.
-  look.taught = !!real || fresh; look.practice = !!real; look.quiet = !!real || !!kept; // A score that falls back to nothing would look lost, and what the hand catches in its copy is nobody's.
+  look.effects = effects; look.started = started && !hint || !!real; look.burns = s.cut ? clamp((performance.now() - lit - 450) / 700, 0, 1) : +!real; // Nothing burns before that is taught.
+  look.practice = !!real; look.level = !look.started && (!kept || hint) && !lesson.waiting && !(said && s.evening); /* "Beat Red!" has that place. */ look.quiet = !!real || !!kept; // A score that falls back to nothing would look lost, and what the hand catches in its copy is nobody's.
   if (scene) {
     scene.pace(gap);
     try { scene.draw(s, look, dt); bad = 0; }
@@ -296,7 +300,7 @@ function frame(now) {
 }
 
 restart();
-if (lesson.wanted) lesson.first();
+if (lesson.wanted) lesson.first(); else if (!s.evening && opened === Infinity) lesson.remind(); // Whoever has beaten all seven knows the move, and has the sign there.
 try { scene = createScene(canvas, document.createElement("canvas")); } catch (e) { console.warn(e); }
 if (scene) {
   canvas.addEventListener("webglcontextlost", () => { if (scene) plain(); });
