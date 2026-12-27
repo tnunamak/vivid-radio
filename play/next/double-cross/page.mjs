@@ -9,13 +9,15 @@ import { claims, offer, steady } from "./wake.mjs";
 import { draw } from "./water.mjs";
 import { createScene, free } from "./scene.mjs";
 
+// To try the other way to play: ?snap. A line breaks only when it costs its owner this much of it.
+const SNAP = { long: 320, fresh: 80, still: .8 }, HOLD = .22;
 let canvas = document.querySelector("canvas"), scene = null, g = null;
 const sound = createSound(), audio = document.querySelector("#audio");
 const query = new URLSearchParams(location.search);
 let seed = query.has("seed") ? Number(query.get("seed")) | 0 : crypto.getRandomValues(new Uint32Array(1))[0];
-const options = { spendBoth: query.has("both") ? query.get("both") === "1" : N.spendBoth };
+const options = { spendBoth: query.has("both") ? query.get("both") === "1" : N.spendBoth, ...query.has("snap") && { snap: SNAP } };
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let s, pointer, queue, log, started, effects, spines, tails, hints, clock, owed, previous, lastTurn;
+let s, pointer, queue, log, started, effects, spines, tails, hints, clock, owed, previous, lastTurn, hold = 0;
 let audible = true, bad = 0, kept = null, real = null; // The match that waits while the first one teaches.
 let fresh = false; // Whoever has just learnt the move needs no hint in the picture, which looks as if the game played by itself.
 const none = [], names = namesOf("doublecross"), [ice, fire] = rolesOf("doublecross").who.map(it => it.colour);
@@ -148,6 +150,11 @@ function tick() {
     effects.push({ ...e, spot, at: clock, sounded: 0, finish: s.over && e.catch?.length });
     // A loop explains itself: its fish had that colour before. A theft gets its word under the number.
     if (e.pearl && spot && !real && !kept) lesson.why(e.side ? "Red stole them!" : "You stole them!", { x: spot.x, y: spot.y + 38 }, e.side ? fire : ice, { cause: "stole" + e.side });
+    if (e.kind === "snap") { // The match stands still for a moment, with the body in the gap.
+      const w = s.needles[e.by].wake, from = w.at(-1).d - 30, [a, b] = [e.dead.at(-2), e.dead.at(-1)], n = s.needles[e.by];
+      Object.assign(effects.at(-1), { from, turn: Math.sign((b.x - a.x) * Math.sin(n.angle) - (b.y - a.y) * Math.cos(n.angle)) || 1 });
+      hold = HOLD; sound.play("pluck", -5, .3); sound.play("swish", .3);
+    }
     if (e.kind === "pin") sound.play("chord", [5, 9, 12], .09, .04);
     if (e.kind === "drop") sound.play("drop", 1, .07);
     if (e.kind === "loop") {
@@ -176,7 +183,7 @@ function frame(now) {
   owed = lesson.shows(s) ? 0 : owed + dt;
   while (owed >= STEP) {
     clock += STEP;
-    if (started && !s.over) tick();
+    if (hold > 0) hold -= STEP; else if (started && !s.over) tick();
     owed -= STEP;
   }
   const stays = e => clock - e.at < 1.45 || s.over && (e.kind === "end" || e.finish);

@@ -39,7 +39,7 @@ function needle(points, angle) {
   return { x, y, tx: x, ty: y, angle, speed: 0, wake, finger: { down: false, x: 0, y: 0 } };
 }
 
-export function start(seed = 1, { cpu = true, spendBoth = N.spendBoth } = {}) {
+export function start(seed = 1, { cpu = true, spendBoth = N.spendBoth, snap = null } = {}) {
   const r = random(seed), [x, y] = N.opening;
   const curl = [{ x: x + N.looseX, y: y + N.looseY }];
   for (let i = 0; i <= N.arcSteps; i++) {
@@ -58,7 +58,7 @@ export function start(seed = 1, { cpu = true, spendBoth = N.spendBoth } = {}) {
   }
   school(x, y, N.openingCount);
   for (const [cx, cy, n] of N.schools) school(cx + r.in(-N.scatter, N.scatter), cy + r.in(-N.scatter, N.scatter), n);
-  return { seed, spendBoth, inbox: [], tick: 0, t: 0, over: false, winner: null, score: [0, 0], events: [], fish, pearl: null,
+  return { seed, spendBoth, snap, inbox: [], tick: 0, t: 0, over: false, winner: null, score: [0, 0], events: [], fish, pearl: null,
     needles: [needle(curl, N.endAngle), needle([{ x: N.copper[0], y: N.copper[1] }], Math.PI)],
     cpu: cpu ? { route: [], hand: { down: false } } : null };
 }
@@ -88,6 +88,7 @@ function touch(n, report) {
 
 function swim(n, reports) {
   if (reports) for (const e of Array.isArray(reports) ? reports : [reports]) touch(n, e);
+  if (n.still > 0) { n.still--; n.speed = 0; n.tx = n.x; n.ty = n.y; return 0; } // His line has just been broken.
   const dx = n.tx - n.x, dy = n.ty - n.y, far = Math.hypot(dx, dy);
   if (far < N.rest) { n.speed = 0; n.tx = n.x; n.ty = n.y; return 0; }
   const give = n.finger.down ? N.give : N.release;

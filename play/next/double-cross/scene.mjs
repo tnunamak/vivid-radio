@@ -116,27 +116,27 @@ export function createScene(canvas, paper) {
   const pulledY = (x, y) => pull ? midY + (1 - pull) * ((x - midX) * turnS + (y - midY) * turnC) : y;
 
   // One side of a ribbon, then the other. Doubled ends keep ribbons apart.
-  function corner(i, v, side, solid, held, whole) {
+  function corner(i, v, side, solid, held, whole, stay = 0) {
     const at = edges++ * EDGE, x = line.x[i], y = line.y[i], d = line.d[i];
     edge[at] = pulledX(x, y); edge[at + 1] = pulledY(x, y);
     edge[at + 2] = line.nx[i] * turnC - line.ny[i] * turnS;
     edge[at + 3] = line.nx[i] * turnS + line.ny[i] * turnC;
     edge[at + 4] = v;
     edge[at + 5] = whole ? 200 : Math.max(line.first, line.last) - d;
-    edge[at + 6] = whole ? 900 : d - Math.min(line.first, line.last);
+    edge[at + 6] = whole ? 900 : d - Math.min(line.first, line.last) + stay;
     edge[at + 7] = d;
     edge[at + 8] = side; edge[at + 9] = solid; edge[at + 10] = held; edge[at + 11] = 0;
   }
-  function ribbon(points, side, solid, from, e, front) {
+  function ribbon(points, side, solid, from, e, front, stay) {
     trace(points, line);
     if (line.n < 2 || edges + line.n * 2 + 2 > edge.length / EDGE) return;
     for (let i = 0; i < line.n; i++) {
       const owner = e && Math.hypot(line.x[i] - e.x, line.y[i] - e.y) < front ? e.side : side;
       const held = line.d[i] >= from ? 1 : 0;
-      if (!i) corner(i, -1, owner, solid, held, e);
-      corner(i, -1, owner, solid, held, e);
-      corner(i, 1, owner, solid, held, e);
-      if (i === line.n - 1) corner(i, 1, owner, solid, held, e);
+      if (!i) corner(i, -1, owner, solid, held, e, stay);
+      corner(i, -1, owner, solid, held, e, stay);
+      corner(i, 1, owner, solid, held, e, stay);
+      if (i === line.n - 1) corner(i, 1, owner, solid, held, e, stay);
     }
   }
   function area(points, from, x, y, front, bright, before, after) {
@@ -238,6 +238,39 @@ export function createScene(canvas, paper) {
       const p = t * .9 % 1, go = soft(0, .85, p) * (far + 22);
       creature(n.x + dx * go / far, n.y + dy * go / far, null, a, 0, .55 * Math.sin(p * Math.PI), t * 14, 1);
     }
+  }
+
+  // A broken line. The rules drop the old piece at once. In the picture both loose ends spring apart and curl up,
+  // each on its own side, and the old piece burns away from the break to its end. Its owner tumbles until the
+  // rules let him swim again. Light runs along the line of whoever swam through.
+  const CURL = 52, tumbling = [0, 0], broken = [null, null];
+  function curled(points, young, open, turn) {
+    const all = young ? points.slice().reverse() : points.slice(), end = all[0].d; let n = 1;
+    while (n < all.length && Math.abs(all[n].d - end) < CURL) n++;
+    const root = Math.min(n, all.length - 1);
+    let x = all[root].x, y = all[root].y;
+    for (let i = root - 1; i >= 0; i--) {
+      const a = all[i + 1], b = all[i], old = points === all ? a : (young ? points[points.length - 2 - i] : points[i + 1]);
+      const far = Math.hypot(b.x - old.x, b.y - old.y), u = 1 - Math.abs(b.d - end) / CURL;
+      const angle = Math.atan2(b.y - old.y, b.x - old.x) + turn * open * 3.6 * u * u;
+      x += Math.cos(angle) * far * (1 - .3 * open); y += Math.sin(angle) * far * (1 - .3 * open);
+      all[i] = { x, y, d: b.d };
+    }
+    return young ? all.reverse() : all;
+  }
+  const springs = age => age <= 0 ? 0 : 1 - Math.exp(-age * 13) * Math.cos(age * 17);
+  function broke(e, age, s, t, calm) {
+    const last = e.dead.at(-1).d, first = e.dead[0].d, eaten = soft(.3, 1.15, age) * (last - first), rest = e.dead.filter(p => p.d <= last - eaten);
+    if (rest.length > 2 && age < 1.15) {
+      const shape = curled(rest, true, springs(age), e.turn), tip = shape.at(-1);
+      ribbon(shape, e.side, 1 - .45 * soft(.2, 1.1, age), age < .3 ? -1 : Infinity, e, 0);
+      put(SPARK, tip.x, tip.y, 20, 0, e.side, .95, 0);
+      for (let i = 1; i < 5; i++) { const p = rest.at(-1 - Math.min(rest.length - 1, i * 5)); put(SPARK, p.x + 7 * Math.sin(i * 9 + age * 11), p.y + 7 * Math.cos(i * 5 + age * 13), 9 - i, 0, e.side, .7, 0); }
+    }
+    if (age < .5) { put(SPARK, e.x, e.y, 46 * (1 - age / .5) + 10, 0, 2, 1 - soft(.2, .5, age), 0); put(RING, e.x, e.y, 10 + 95 * age, 0, 2, 1 - age / .5, 2.6); }
+    const lost = s.needles[e.side], won = s.needles[e.by];
+    if (age < .95) for (let i = 0; i < 7; i++) { const p = (age * 1.5 + i / 7) % 1, x = lost.x - 20 * Math.cos(lost.angle) + 24 * Math.sin(i * 2.4 + 1), y = lost.y - 20 * Math.sin(lost.angle) + 14 * Math.cos(i * 1.9) - 34 * p; put(RING, x, y, 3.5 + i % 3 * 2, 0, e.side, .95 * Math.sin(p * Math.PI), 1.3); }
+    if (age < .9) { const p = age / .9; put(SPARK, won.x - 14 * Math.cos(won.angle), won.y - 14 * Math.sin(won.angle), 54 * (1 - p * .5), 0, e.by, .8 * (1 - p), 0); }
   }
 
   function moment(e, age, calm) {
@@ -346,15 +379,21 @@ export function createScene(canvas, paper) {
       const far = Math.hypot(hints[i].p.x - s.needles[i].x, hints[i].p.y - s.needles[i].y);
       if (far < least) { least = far; look.near = i; }
     }
-    for (let i = 1; i >= 0; i--) if (s.needles[i].wake.length > 1) ribbon(s.needles[i].wake, i, 1, s.pearl ? s.pearl.marks[i] : Infinity, null, 0);
+    let bright = [Infinity, Infinity]; broken.fill(null); tumbling.fill(0);
+    for (const e of effects) if (e.kind === "snap") { const age = clock - e.at; if (age < 1.3 && s.needles[e.side].wake[0].d <= e.dead.at(-1).d + 1) broken[e.side] = e; if (age < .9) bright[e.by] = e.from; if (s.needles[e.side].still > 0) tumbling[e.side] = age; }
+    for (let i = 1; i >= 0; i--) if (s.needles[i].wake.length > 1) {
+      const e = broken[i], age = e ? clock - e.at : 0, back = 1 - soft(.8, 1.3, age);
+      ribbon(e ? curled(s.needles[i].wake, false, springs(age) * back, -e.turn) : s.needles[i].wake, i, 1, s.pearl ? s.pearl.marks[i] : bright[i], null, 0, e ? 900 * back : 0);
+    }
     for (let i = 1; i >= 0; i--) {
-      const n = s.needles[i];
-      creature(n.x, n.y, look.spines[i], n.angle, i, 1, (calm ? 0 : t * 5) + look.tails[i], n.speed / N.speed);
+      const n = s.needles[i], age = tumbling[i], roll = age && !calm ? TAU * soft(0, 1, n.still / (s.snap.still * 120)) : 0;
+      creature(n.x, n.y, roll ? look.spines[i].map((a, j) => a + roll + .16 * j) : look.spines[i], n.angle, i, age ? .74 + .26 * Math.cos(age * 30) : 1, (calm ? 0 : t * 5) + look.tails[i], n.speed / N.speed);
     }
     shoaling(s, look, dt, t);
     for (let i = 0; i < effects.length; i++) {
       const e = effects[i], age = clock - e.at;
       if (e.kind === "loop") { moment(e, age, calm); haul(e, age, s, calm, look.quiet); }
+      if (e.kind === "snap") broke(e, age, s, t, calm);
       if (age < .42 && (e.kind === "pin" || e.kind === "drop")) put(RING, e.x, e.y, 11 + age * 90, 0, 2, 1 - age / .42, e.kind === "pin" ? 3 : 1.2);
     }
     for (let i = 0; i < hints.length; i++) if (hints[i] && !s.over) invitation(s, hints[i], i, i === look.near, t, calm);

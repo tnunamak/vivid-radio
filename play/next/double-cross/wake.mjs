@@ -1,7 +1,7 @@
 // Wake points carry distance swum, d. A pearl thus stays put on both
 // lines even as their first points slide, or when we turn back past it.
 import { Math } from "../../kit/maths.mjs";
-import { dist, mix, TAU } from "../../kit/run.mjs";
+import { dist, mix, STEP, TAU } from "../../kit/run.mjs";
 
 const EPS = 1e-8;
 const cross = (x, y, u, v) => x * v - y * u;
@@ -96,6 +96,21 @@ function drop(s) {
   s.pearl = null;
 }
 
+// The other way to play it. Only a closed ring scores. Who swims over the other's line breaks it there: what was
+// drawn before that place is gone, and its owner drifts. A break must cost at least `long` of the line, and the
+// `fresh` piece right behind the swimmer holds, so two who meet head on break nothing.
+export const breaks = (wake, d, { long, fresh }) => d - wake[0].d >= long && wake.at(-1).d - d >= fresh;
+function snap(s, wakes, group) {
+  for (const h of group) {
+    const side = 1 - h.side, w = wakes[side], d = h.marks[side];
+    if (h.own || h.together || !breaks(w, d, s.snap)) continue;
+    const dead = between(w, w[0].d, d);
+    trim(w, d);
+    s.needles[side].still = Math.round(s.snap.still / STEP);
+    s.events.push({ kind: "snap", side, by: h.side, x: h.x, y: h.y, dead });
+  }
+}
+
 export function resolve(s, moves, length) {
   const wakes = s.needles.map(n => n.wake);
   const hits = contacts(wakes, moves);
@@ -125,6 +140,7 @@ export function resolve(s, moves, length) {
       trim(w, end);
     }
     if (loops.length) drop(s);
+    else if (s.snap) { snap(s, wakes, group); continue; }
     else {
       const h = group[0];
       const tied = group.some(g => g.side !== h.side) || (s.pearl && h.together);
@@ -217,6 +233,7 @@ export function claims(board, hints = []) {
   const all = [];
   for (const [side, h] of hints.entries()) if (h && dist(board.needles[side], h.p) < 90) all.push({ side, polygon: h.polygon, left: dist(board.needles[side], h.p) });
   for (const side of [0, 1]) {
+    if (board.needles[side].still > 0) continue; // Nobody closes a loop whose line has just been broken.
     const w = board.needles[side].wake, head = w.at(-1); let best = null;
     for (let j = w.length - 1, last = Infinity; j >= 0; j--) {
       if (last - w[j].d < 14 && j) continue; last = w[j].d;

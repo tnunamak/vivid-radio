@@ -247,3 +247,27 @@ test("idle, two live fingers and solo matches all end at the goal or horn", () =
   assert.equal(duel.t, N.seconds);
   assert.equal(duel.winner, 0);
 });
+
+// The other way to play it (?snap): only a closed ring scores, and who swims through a long line breaks it.
+const SNAP = { long: 240, fresh: 80, still: .8 };
+const swum = (points, angle = 0) => { let d = 0; const wake = points.map(([x, y], i) => { if (i) d += Math.hypot(x - points[i - 1][0], y - points[i - 1][1]); return { x, y, d }; }), end = wake.at(-1); return { x: end.x, y: end.y, tx: end.x, ty: end.y, angle, speed: 0, wake, finger: { down: true, x: 200, y: 400 } }; };
+// Red lies stretched out and still. The first swimmer goes straight down through it, so far from where Red began.
+function through(at, snap = SNAP) {
+  const s = start(1, { cpu: false, snap }); s.needles = [swum([[at, 380], [at, 390]]), swum([[20, 400], [380, 400]])];
+  const events = []; for (let i = 1; i <= 40; i++) { step(s, [{ down: true, x: 200, y: 400 + i }, null]); events.push(...s.events); } return { s, events };
+}
+test("swimming through a long line breaks it there, costs its owner what was behind and scores nothing", () => {
+  const { s, events } = through(290), e = events.find(e => e.kind === "snap");
+  assert.equal(events.filter(e => e.kind === "snap").length, 1); assert.equal(e.side, 1); assert.equal(e.by, 0);
+  assert.ok(Math.abs(e.x - 290) < .01 && Math.abs(e.y - 400) < .01); assert.ok(Math.abs(s.needles[1].wake[0].x - 290) < .01);
+  assert.ok(Math.abs(e.dead[0].x - 20) < .01 && Math.abs(e.dead.at(-1).x - 290) < .01);
+  assert.ok(s.needles[0].wake[0].y < 381, "the cutter keeps its own line"); assert.deepEqual(s.score, [0, 0]); assert.equal(s.pearl, null);
+});
+test("a short piece and the fresh piece behind the swimmer hold", () => {
+  for (const at of [240, 320]) { const { s, events } = through(at); assert.equal(events.filter(e => e.kind === "snap").length, 0, "at " + at); assert.equal(s.needles[1].wake[0].x, 20); }
+});
+test("whoever lost the line drifts for a moment and can then swim on", () => {
+  const { s } = through(290), was = s.needles[1].x; for (let i = 1; i <= 20; i++) step(s, [null, { down: true, x: 200, y: 400 + i }]); assert.equal(s.needles[1].x, was);
+  for (let i = 1; i <= 100; i++) step(s, [null, { down: true, x: 200, y: 420 + i }]); assert.ok(s.needles[1].y > 440);
+});
+test("without the switch a crossing still ties the two lines", () => { const { events } = through(290, null); assert.ok(events.some(e => e.kind === "pin")); assert.ok(!events.some(e => e.kind === "snap")); });
