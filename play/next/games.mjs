@@ -41,7 +41,7 @@ export const GAMES = {
     name: "Second Splash", folder: "second-splash", load: () => import("./second-splash/rules.mjs"),
     // Since gold is carried home its page says itself what a race began with (named, in its rules), and the date if it was
     // today's water. The date decides nothing: the seed is already the one of that day.
-    tune: ({ s, day }) => ({ solo: +(s.mode === "solo"), level: s.level, league: s.league ?? 0, ...(s.tide && { tide: s.tide }), ...(s.mercy && { mercy: s.mercy }), ...s.habit, ...(day && { day }) }),
+    tune: ({ s, day }) => ({ solo: +(s.mode === "solo"), level: s.level, league: s.league ?? 0, ...(s.home && { home: 1 }), ...(s.tide && { tide: s.tide }), ...(s.mercy && { mercy: s.mercy }), ...s.habit, ...(day && { day }) }),
     says: ({ solo, level, league, day }) => solo ? "alone" : day ? "in the water of " + String(day).replace(/(....)(..)(..)/, "$1-$2-$3") : league && level > 1 ? "against " + (level === 4 ? 5 : level) + " fish" : "against Red at level " + level,
     // Earlier tapes had a single opponent at every level.
     begin: ({ start, step }, seed, { solo = 0, level = 1, league = 0, home, tide, mercy, points, back, eye }) => singly(start(seed, { mode: solo ? "solo" : "rival", level, league, home, tide, mercy, habit: { points, back, eye } }), step, { fresh: true }),
