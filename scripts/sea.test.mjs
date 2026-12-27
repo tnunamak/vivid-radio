@@ -3,10 +3,10 @@ import {createPace, createPreparation} from "../public/sea/pace.js"
 import assert from "node:assert/strict"
 import {existsSync, readFileSync, readdirSync} from "node:fs"
 
-const files = Object.fromEntries(readdirSync("public/sea").map(name => [name, readFileSync("public/sea/" + name, "utf8")]))
+const files = Object.fromEntries(readdirSync("public/sea", {recursive: true}).filter(name => name.endsWith(".js")).map(name => [name, readFileSync("public/sea/" + name, "utf8")]))
 const HEARD = "kick low air pres beat hitKick hitSnare hitSwell build after level intimacy harmonic spark airy gather release hush".split(" ")
 const missing = all => Object.entries(all).flatMap(([name, code]) => [...code.matchAll(/(?:^\s*import\s*|^\s*(?:import|export)\b[^"'`;]*\bfrom\s*|\bimport\(\s*)"([^"]+)"/gm)].map(m => m[1])
-  .filter(path => path !== "/vendor/three-160.module.js" && !(path.startsWith("./") && all[path.slice(2)])).map(path => name + " wants " + path))
+  .filter(path => path !== "/vendor/three-160.module.js" && !(path.startsWith("./") && all[name.replace(/[^/]*$/, "") + path.slice(2)])).map(path => name + " wants " + path))
 const strangers = all => Object.entries(all).flatMap(([name, code]) => [...code.matchAll(/\bmusic\??\.([A-Za-z]\w*)/g)].map(m => m[1]).filter(field => !HEARD.includes(field)).map(field => name + " reads music." + field))
 const clocks = all => Object.entries(all).filter(([name, code]) => name !== "live.js" && /Math\.random\(|Date\.now\(|performance\.now\(|getByteFrequencyData|getFloatFrequencyData|createAnalyser/.test(code.replace(/\/\/.*$/gm, ""))).map(([name]) => name)
 
