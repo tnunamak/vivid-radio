@@ -111,8 +111,8 @@ test("three older days swum in private do not push today's open best away", asyn
 });
 
 // Somebody at the fourth race of the season.
-async function veteran(name, { shelf = shelfOf(new Map()), search } = {}) {
-  shelf(shelf.stamp()).set("progress:secondsplash", { v: 1, season: 1, beaten: 3 }); shelf(shelf.stamp()).set("level:secondsplash", { at: 4 });
+async function veteran(name, { shelf = shelfOf(new Map()), search, at = 4 } = {}) {
+  shelf(shelf.stamp()).set("progress:secondsplash", { v: 1, season: 1, beaten: 3 }); shelf(shelf.stamp()).set("level:secondsplash", { at });
   const page = await openPage(new URL("page.mjs?" + name, import.meta.url).href, { parent: { shelf }, ...(search && { search }) }), q = id => document.querySelector(id);
   const finish = (who, mine = 0) => {
     page.down(125); page.up(125); const { s } = page.playing; s.score[0] = mine; s.score[who] = 4; s.players[who].a = shoal(s).a;
@@ -121,6 +121,17 @@ async function veteran(name, { shelf = shelfOf(new Map()), search } = {}) {
   };
   return { page, shelf, finish, door: q("#daily"), coat: q("#coat"), home: q("#home"), press: q("#press") };
 }
+
+test("the words at the start make way for the shown hand, and stand whole without it", async t => {
+  t.mock.method(performance, "now", () => 0);
+  for (const at of [1, 4]) {
+    const { page, door, home, press } = await veteran("daily-brief" + at, { at });
+    for (const side of ["season", "today", "season again"]) {
+      let hand = false; for (let i = 0; i < 300; i++) { page.frame(); hand ||= !press.hidden; }
+      assert.equal(hand, at === 1, side); assert.equal(home.classList.contains("brief"), hand, side); door.onclick();
+    }
+  }
+});
 
 test("whoever loses in today's water has not forgotten the season", async t => {
   // The shown hand comes round by the clock of the pictures.

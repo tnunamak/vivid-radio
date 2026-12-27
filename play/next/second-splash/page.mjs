@@ -241,6 +241,8 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   teach.reset(s, { level: standing, fresh: recording ? 1 : fresh ? 2 : null, taught: !recording || named, skills: recording ? [] : career.skills });
   // The shown hand needs its way free, so the words are few and stand above it.
   home.classList.toggle("brief", teach.on);
+  // The shown hand needs its way free, so the words are few and stand above it.
+  home.classList.toggle("brief", teach.on);
   view?.reset(s, recording || mode === "solo" ? null : day ? seed : upcoming, named, tide);
   view?.beside(ghost);
   score();
