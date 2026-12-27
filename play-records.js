@@ -16,7 +16,9 @@ const KINDS = ["play", "feel", "trace"], WATCH = 180e3;
 // typed and no address can be kept by mistake.
 const words = v => typeof v === "string" && v.length <= 200, number = v => typeof v === "number" && Number.isFinite(v);
 const list = v => Array.isArray(v) && v.length <= 60 && v.every(q => number(q) || Array.isArray(q) && q.length <= 4 && q.every(number));
-const detail = ([name, v]) => name === "log" ? typeof v === "string" && /^[\w-]{0,60000}$/.test(v) : name === "tune" ? !!v && typeof v === "object" && Object.values(v).length <= 60 && Object.values(v).every(number) : v === null || typeof v === "boolean" || number(v) || words(v) || list(v);
+// The day of a race in Second Splash that is the same for everybody: 20270304.
+const date = v => { const text = String(v).replace(/^(\d{4})(\d\d)(\d\d)$/, "$1-$2-$3"), at = new Date(text); return text.length === 10 && !Number.isNaN(at.getTime()) && at.toISOString().startsWith(text); };
+const detail = ([name, v]) => name === "log" ? typeof v === "string" && /^[\w-]{0,60000}$/.test(v) : name === "tune" ? !!v && typeof v === "object" && Object.values(v).length <= 60 && Object.values(v).every(number) && (v.day === undefined || date(v.day)) : v === null || typeof v === "boolean" || number(v) || words(v) || list(v);
 // What a first match tells (play/kit/lesson.mjs) is read out in words, so only its own words come in.
 const SHOWN = ["begin", "hand", "touch", "wrong", "step", "right", "skip", "done", "idea"], TELLS = ["game", "what", "why", "alone", "uses", "ms"];
 const shown = q => !!q && Object.keys(q).every(k => TELLS.includes(k)) && /^[a-z]{2,12}$/.test(q.game) && !(q.game in {}) && SHOWN.includes(q.what) && (q.why === undefined || words(q.why)) && (q.alone === undefined || typeof q.alone === "boolean") && [q.uses, q.ms].every(v => v === undefined || number(v));

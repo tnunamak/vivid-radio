@@ -1,4 +1,4 @@
-import { coats } from "./coats.mjs";
+import { coats, night } from "./coats.mjs";
 import * as T from "/vendor/three-160.module.js";
 import { clamp, mix, STEP, TAU } from "../../kit/run.mjs";
 import { K, launch, finLoad, waterLeft } from "./rules.mjs";
@@ -130,7 +130,7 @@ const finPaint = `
   uniform vec3 dye;
   uniform vec3 before;
   uniform float early, grown;
-  uniform float scarlet, taut, time, level, rush, edge, loaded;
+  uniform float scarlet, taut, time, level, rush, edge, loaded, night;
   void main() {
     float u = st.x, v = st.y;
     // New fins run out over the old ones, from the body to the tips.
@@ -144,8 +144,9 @@ const finPaint = `
     float ink = 1. - smoothstep(.002, .022 + .65 * fwidth(hem), hem);
     float stripe = 1. - smoothstep(.005,.06,abs(v - .79 - .045 * cos(u * 7.)));
     float shine = smoothstep(.67,1.,sin(8. * v + 3. * u + 2. * time));
-    vec3 sea = mix(vec3(.026,.40,.69),tint*.76,share);
-    vec3 milk = mix(vec3(.87,1.,1.),tint*.9+.17,share);
+    // In the dark the pale blue of White is too near to Blue. There the wings are white.
+    vec3 sea = mix(mix(vec3(.026,.40,.69),vec3(.60,.74,.80),night),tint*.76,share);
+    vec3 milk = mix(mix(vec3(.87,1.,1.),vec3(1.),night),tint*.9+.17,share);
     vec3 spar = mix(vec3(1.,.89,.39),mix(tint,vec3(1.),.53),share);
     vec3 c = mix(sea,milk,.32 + .46 * v + .17 * shine);
     c = mix(c,sea,.69 * stripe);
@@ -211,7 +212,7 @@ function wetSkin(geometry, vertexShader, u) {
 
 function model(red, i) {
   const body = new T.Group(), hide = skin();
-  const uniforms = { scarlet: { value: +red }, dye: { value: coats[i] }, before: { value: coats[i] }, early: { value: +red }, grown: { value: 9 } }, flesh = { value: +red };
+  const uniforms = { night, scarlet: { value: +red }, dye: { value: coats[i] }, before: { value: coats[i] }, early: { value: +red }, grown: { value: 9 } }, flesh = { value: +red };
   for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush", "edge", "outline", "loaded"]) uniforms[name] = { value: 0 };
   body.add(new T.Mesh(hide, new T.ShaderMaterial({
     uniforms: { ...uniforms, scarlet: flesh, border: { value: 0 } }, vertexShader: bodyVertex, fragmentShader: bodyPaint,
@@ -238,6 +239,30 @@ function model(red, i) {
   return { body, mirror, uniforms, flesh };
 }
 
+// The best race of the day swims along as light in the shape of a fish. It
+// has no ink and no gold, so nobody takes it for the one they steer.
+function pale(faint) {
+  const body = new T.Group(), uniforms = { faint };
+  for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush", "edge", "outline", "loaded", "border"]) uniforms[name] = { value: 0 };
+  const light = (geometry, vertexShader, ribs) => {
+    const material = new T.ShaderMaterial({ uniforms, vertexShader, transparent: true, depthWrite: false, side: ribs ? T.DoubleSide : T.FrontSide,
+      fragmentShader: `
+        uniform float faint;
+        varying vec2 st;
+        void main() {
+          float rib = abs(fract(st.x * 9. + .5) - .5);
+          float line = ${ribs ? "1. - smoothstep(.05,.2,rib)" : ".55"};
+          gl_FragColor = vec4(.74,.95,1.,faint * (.34 + .4 * line));
+        }` });
+    material.forceSinglePass = true;
+    const mesh = new T.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    return mesh;
+  };
+  body.add(light(skin(), bodyVertex, false), light(sails(), finVertex, true));
+  return { body, mirror: new T.Group(), uniforms: { ...uniforms, scarlet: {}, dye: {}, before: {}, early: {}, grown: {} }, flesh: {} };
+}
+
 function heading(f) {
   const v = f.wet ? launch(f) : f;
   const run = f.wet ? clamp((Math.abs(f.coast) - 9) / 31, 0, 1) : 0;
@@ -252,9 +277,10 @@ const GLANCE = { from: 170, ticks: 130 };
 // From tip to tip of wide open wings.
 const WINGS = 13.4, CLOSE = 21, LEVEL = new T.Quaternion();
 
-export function flier(i) {
+// faint: how bright, for the pale one.
+export function flier(i, faint = null) {
   const red = i !== 0;
-  const { body, mirror, uniforms: u, flesh } = model(red, i);
+  const { body, mirror, uniforms: u, flesh } = faint ? pale(faint) : model(red, i);
   const root = new T.Group(), frame = new T.Group();
   const nose = new T.Vector3(), centre = new T.Vector3(), place = new T.Vector3();
   root.add(frame); frame.add(body);
@@ -276,7 +302,7 @@ export function flier(i) {
       bearing = heading(f); spread = .56; lean = tension = fold = calm = glance = 0;
       hit = null;
     },
-    tick(f, tick, players, rested = 0, gold = null) {
+    tick(f, tick, players, rested = 0, gold = null, folded = false) {
       if (!f) return;
       if (f.sweep?.tick === tick) hit = f.sweep;
       // Reef the fins before a close pass at the food. Two fish can
@@ -285,7 +311,8 @@ export function flier(i) {
       for (const other of players) {
         if (f !== other && (f.wet || other.wet)) gap = Math.min(gap, Math.hypot(f.x-other.x, f.y-other.y));
       }
-      const close = clamp((14-gap)/9, 0, 1);
+      // Who lies still for a while after a landing folds them as well.
+      const close = folded ? 1 : clamp((14-gap)/9, 0, 1);
       fold += (close - fold) * (close > fold ? .28 : .13);
       const waits = rested > 24;
       calm += (waits - calm) * (waits ? .04 : .3);
@@ -322,7 +349,7 @@ export function flier(i) {
       const over = struck ? (tick - splash.tick + 3) / 40 :
         hit && f.wet ? clamp((tick - hit.tick) * STEP / .325, 0, 1) : 0;
       const roll = over ? Math.sin(Math.PI * Math.pow(over, .67)) * (struck ? splash.side : hit.side) : 0;
-      const tuck = lit ? 0 : fold * (crowd ? (red ? .15 : .04) : (red ? .09 : .20));
+      const tuck = lit ? 0 : fold * (crowd ? (red ? .15 + .17 * night.value : .04) : (red ? .09 : .20));
       const scale = size * (1 + tension * .10 + slap * .1 + .06 * rush) * (lit ? 1.18 + .09 * pulse : 1 - tuck);
       // The wide-angle lens keeps both shores on a tall screen. Undo
       // its horizontal squeeze locally so a fish can flare both fins.

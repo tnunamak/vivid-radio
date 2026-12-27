@@ -156,14 +156,14 @@ function knot(g, a, b, colour) {
   glint(g, hand.x, hand.y, 5.3, colour);
 }
 
-export function rivals(g, s, v, people, time) {
+export function rivals(g, s, v, people, time, back = 1) {
   const clear = keepClear(s, v, people), fade = 1 - smooth(0, .55, v.bow);
   race(g, s, v, people[0].p, people[s.crew[0].id].p, time);
   for (let i = s.crew.length - 1; i >= 0; i--) {
     const r = s.crew[i], a = people[r.id], b = r.grip && people[r.grip.id];
     if (a.b.link != null && !b || a.b.id === s.focus || a.b.id === s.other) continue;
     const won = s.champion === r.id;
-    const opaque = won ? mix(a.opacity, 1, v.bow) : a.opacity * fade;
+    const opaque = won ? mix(a.opacity, 1, v.bow) : a.opacity * fade * back;
     if (opaque <= .005) continue;
     const near = clear(a);
     const alpha = won ? 1 : s.contest?.by === r.id ? .75 + .25 * near : .28 + .71 * near;

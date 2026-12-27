@@ -65,9 +65,9 @@ const learnt = shelf => new Proxy(shelf, { apply(open, _, stamp) { const mine = 
 // The page that was looked at last has the floor. What it began goes on in its own world.
 let floor = null; const REAL = new Map();
 export async function openPage(address, { search = "?seed=5&quiet", newcomer = false, ...more } = {}) {
-  const told = {}, listen = (type, f) => (told[type] ??= []).push(f), found = new Map(), waits = new Map(); let now = 0, pointer = 0, asked = 0;
+  const told = {}, listen = (type, f) => (told[type] ??= []).push(f), found = new Map(), waits = new Map(), made = []; let now = 0, pointer = 0, asked = 0;
   const find = q => { if (!found.has(q)) found.set(q, element(q)); return found.get(q); }, canvas = find("canvas"), body = element("body"), root = element("html");
-  const document = Object.assign(element("document"), { body, documentElement: root, head: element("head"), hidden: false, visibilityState: "visible", fonts: { ready: Promise.resolve(), load: async () => [], add: nothing }, querySelector: q => q === "body" ? body : find(q), getElementById: id => find("#" + id), createElement: element, createElementNS: (_, tag) => element(tag), createTextNode: () => element("text"), addEventListener: listen, removeEventListener: nothing });
+  const document = Object.assign(element("document"), { body, documentElement: root, head: element("head"), hidden: false, visibilityState: "visible", fonts: { ready: Promise.resolve(), load: async () => [], add: nothing }, querySelector: q => q === "body" ? body : find(q), getElementById: id => find("#" + id), createElement(tag) { const it = element(tag); made.push(it); return it; }, createElementNS: (_, tag) => element(tag), createTextNode: () => element("text"), addEventListener: listen, removeEventListener: nothing });
   const world = {
     window: globalThis, self: globalThis, document, location: { search, href: "http://127.0.0.1/" + search, pathname: "/", hash: "", origin: "http://127.0.0.1" }, matchMedia: () => ({ matches: false, addEventListener: nothing, removeEventListener: nothing, addListener: nothing }), addEventListener: listen, removeEventListener: nothing,
     requestAnimationFrame: f => { waits.set(++asked, f); return asked; }, cancelAnimationFrame: id => waits.delete(id), requestIdleCallback: f => { waits.set(++asked, () => f({ didTimeout: false, timeRemaining: () => 8 })); return asked; },
@@ -85,7 +85,7 @@ export async function openPage(address, { search = "?seed=5&quiet", newcomer = f
   const button = ["#restart", "#again", "button"].find(q => found.get(q)?.onclick); if (!button) throw new Error("The page has no button to start over: " + address);
   const fire = (type, x, y) => { take(); const e = { type, pointerId: pointer, isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, pointerType: "touch", pressure: .5, clientX: x, clientY: y, offsetX: x, offsetY: y, timeStamp: now, target: canvas, currentTarget: canvas, getCoalescedEvents: () => [], preventDefault: nothing, stopPropagation: nothing }; canvas["on" + type]?.(e); for (const f of [...canvas.told[type] ?? [], ...told[type] ?? [], ...document.told[type] ?? []]) f(e); };
   return {
-    get playing() { return world.playing; },
+    get playing() { return world.playing; }, made, // Every element that the page made itself.
     down(x, y = 400) { pointer++; fire("pointerdown", x, y); }, move(x, y = 400) { fire("pointermove", x, y); }, up(x, y = 400) { fire("pointerup", x, y); },
     frame() { take(); picture(); }, again() { take(); found.get(button).onclick({ preventDefault: nothing }); },
   };

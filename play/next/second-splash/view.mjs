@@ -9,6 +9,8 @@ import { ocean } from "./sea.mjs";
 import { flier } from "./fish.mjs";
 import { sight } from "./sight.mjs";
 import { rest, shoal } from "./shoal.mjs";
+import { resting } from "./rival.mjs";
+import { room } from "./daily.mjs";
 import { fry } from "./fry.mjs";
 import { reflection } from "./reflection.mjs";
 import { spray } from "./spray.mjs";
@@ -41,9 +43,13 @@ export function createView(canvas, params, calm = false) {
   const school = fry(), light = reflection(), mist = spray(), trails = slipstreams();
   const budget = pace(), guide = sight();
   scene.add(sea.mesh, school.group, light.group, mist.points, trails.mesh);
+  // The best race of the day, drawn only while there is one. It is made when
+  // it is first asked for, so nobody else waits for it.
+  const deep = new T.Scene(), faint = { value: 0 };
+  let ghost = null, making = null, ghostly = null;
   const name = title(calm), above = new T.Scene();
   above.add(name.group);
-  let x, y, targets = [];
+  let x, y, targets = [], next = 0;
   function size() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -74,17 +80,32 @@ export function createView(canvas, params, calm = false) {
       return { x: (1 + p.x) * canvas.clientWidth / 2, y: (1 - p.y) * canvas.clientHeight / 2 };
     },
     measure(ms) { if (budget.measure(ms)) size(); },
+    // it: the kept race that swims along, or null.
+    beside(it) {
+      ghostly = it; faint.value = 0;
+      if (!it) return;
+      if (ghost) ghost.reset(it.s.players[0]);
+      // Whoever goes in and out meanwhile waits for the same one.
+      else if (!making) {
+        making = flier(0, faint);
+        deep.add(making.root);
+        renderer.compileAsync(deep, camera).then(() => { ghost = making; if (ghostly) ghost.reset(ghostly.s.players[0]); });
+      }
+    },
     // The rivals a lift would hit now.
     get targets() { return targets; },
     get named() { return name.up; },
     // gift: the look is new, and shows when the fish stands close.
     wear(style, gift = false) { was.copy(coats[0]); look(fish[0], style, gift); if (!gift) was.copy(coats[0]); },
     meet(who) { guest.wear(coats[who], 1, 1); },
-    reset(s, coming, named = false) {
+    // The race that has just ended was the last one of its tide.
+    leave(tide) { next = tide; },
+    reset(s, coming, named = false, tide = 1) {
+      next = 0;
       name.reset(named);
       x = s.players[0].x; y = s.players[0].y;
       guide.reset();
-      sea.reset(s, coming);
+      sea.reset(s, coming, tide);
       mist.reset(s);
       trails.reset();
       rolls.reset();
@@ -94,7 +115,8 @@ export function createView(canvas, params, calm = false) {
       x += (s.players[0].x - x) * .065; y += (s.players[0].y - y) * .065;
       guide.tick(s);
       name.tick(s);
-      fish.forEach((b, i) => b.tick(s.players[i], s.tick, s.players, i ? null : rest(s), shoal(s)));
+      fish.forEach((b, i) => b.tick(s.players[i], s.tick, s.players, i ? 0 : rest(s), shoal(s), !!s.players[i] && resting(s, i)));
+      if (ghost && ghostly) ghost.tick(ghostly.s.players[0], ghostly.s.tick, []);
       rolls.tick(s);
       sea.tick(s);
       mist.tick(s);
@@ -125,6 +147,7 @@ export function createView(canvas, params, calm = false) {
       camera.updateMatrixWorld();
       const seen = guide.read(s), { aim, leader, claims } = seen;
       targets = seen.targets;
+      if (next && podium) sea.leave(next, podium.t);
       sea.draw(water, time, renderer, camera, waiting, aim);
       const pulse = guide.pulse(tick + fraction);
       fish.forEach((b, i) => {
@@ -150,6 +173,12 @@ export function createView(canvas, params, calm = false) {
       name.draw(tick + fraction, time, this.screen(f), canvas.clientWidth, canvas.clientHeight, renderer.getPixelRatio());
       if (name.group.visible) renderer.render(above, camera);
       renderer.clearDepth();
+      if (ghost && ghostly) {
+        // It gives way to whoever is there, and leaves when its race is over.
+        const g = ghostly.s.players[0], clear = room(g, s);
+        faint.value += ((s.over || ghostly.over ? 0 : clear) - faint.value) * (calm ? 1 : .14);
+        if (faint.value > .01) { ghost.draw(g, ghostly.s.tick, time, camera, aspect); renderer.render(deep, camera); }
+      }
       renderer.render(near, camera);
       // At a crowded landing another fish can roll right through the
       // camera. The nose you control always stays above the whole pile.

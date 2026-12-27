@@ -5,8 +5,10 @@ import { handOf, stroke } from "./hands.mjs";
 import { brush, glint, ring } from "./brush.mjs";
 import { smooth } from "./lens.mjs";
 import { teamColour } from "./moon.mjs";
+import { rolesOf } from "../../kit/roles.mjs";
 
-const lights = { moon: 0xffcd4c, rise: 0x80ffe3, fall: 0xb7c5fb };
+// A hand that can be taken is ringed with where it would lead, and never in the colour of a rival.
+const ways = rolesOf("takeme"), lights = Object.fromEntries(["moon", "rise", "fall"].map(way => [way, parseInt(ways[way].slice(1), 16)]));
 
 // On the final approach the moon bends Red's flight. Count down the
 // remaining gap instead of extrapolating the current velocity.

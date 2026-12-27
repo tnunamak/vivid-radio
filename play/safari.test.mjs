@@ -28,7 +28,9 @@ test("every game in the engine of the iPhone", { skip: !existsSync(webkit.execut
     }
     t.diagnostic("webgl2: " + await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2"))); await page.close();
   });
-  const swipe = async (page, ms) => { for (let n = 0, end = Date.now() + ms; Date.now() < end && await page.evaluate(() => lab.desk.screen) === "play"; n++) { const x = 70 + n * 97 % 240, y = 260 + n * 61 % 300, way = n % 2 ? 1 : -1; await page.mouse.move(x, y); await page.mouse.down(); for (let k = 1; k < 5; k++) await page.mouse.move(x + k * 14 * way, y - k * 16); await page.mouse.up(); await wait(40); } };
+  // A busy machine draws a few pictures in this time, and each moves a game ten steps at most: go on until it was played.
+  const more = async (page, end) => { const { playing, tick } = await page.evaluate(() => ({ playing: lab.desk.screen === "play", tick: lab.desk.match?.session.s.tick })); return playing && (Date.now() < end || tick <= 60 && Date.now() < end + 20000); };
+  const swipe = async (page, ms) => { for (let n = 0, end = Date.now() + ms; await more(page, end); n++) { const x = 70 + n * 97 % 240, y = 260 + n * 61 % 300, way = n % 2 ? 1 : -1; await page.mouse.move(x, y); await page.mouse.down(); for (let k = 1; k < 5; k++) await page.mouse.move(x + k * 14 * way, y - k * 16); await page.mouse.up(); await wait(40); } };
   await Promise.all(games.map(game => t.test(game.name, async () => {
     const context = await browser.newContext(phone), page = await context.newPage(), wrong = []; page.setDefaultTimeout(30000); page.on("pageerror", e => wrong.push(e.message)); page.on("response", r => r.status() >= 400 && wrong.push(r.status() + " " + r.url()));
     await page.goto(url + "early.html"); await page.tap('[data-game="' + game.id + '"]');

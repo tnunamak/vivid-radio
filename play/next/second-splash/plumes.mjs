@@ -1,7 +1,7 @@
 import * as T from "/vendor/three-160.module.js";
 import { STEP } from "../../kit/run.mjs";
 import { R, wrap } from "./water.mjs";
-import { coats } from "./coats.mjs";
+import { coats, night } from "./coats.mjs";
 
 // Follow the fish only as far as the water actually carries it. If
 // it takes off, leave the curl breaking at the foot of that flight.
@@ -19,7 +19,7 @@ export function plumes() {
   }
   const shore = field("shore"), dyes = field("dyes"), bite = field("bite");
   const material = new T.ShaderMaterial({
-    uniforms: { coats: { value: coats } },
+    uniforms: { coats: { value: coats }, night },
     transparent: true, depthWrite: false, depthTest: false, side: T.DoubleSide,
     vertexShader: `
       attribute vec4 shore, dyes, bite;
@@ -37,6 +37,7 @@ export function plumes() {
       }`,
     fragmentShader: `
       uniform vec3 coats[6];
+      uniform float night;
       varying vec2 p;
       varying vec4 coat, lost;
       varying float time;
@@ -75,7 +76,8 @@ export function plumes() {
         foam = max(foam, line(track+.3,.28)*trail);
         vec3 c = mix(vec3(.005,.043,.10),ink,front);
         c = mix(c,fish,back);
-        c = mix(c,vec3(1.,1.,.92),max(foam*.88,fleck*.94));
+        // At night only his own water is white.
+        c = mix(c,mix(vec3(1.,1.,.92),ink,.8*night*step(.5,coat.x)),max(foam*.88,fleck*.94));
         float a = max(max(cover,fleck),back)*coat.z*(1.-smoothstep(.18,.51,time));
         a *= .72 + .28*fray;
         // Only an actual lost bite splits a burst of scales at the food.

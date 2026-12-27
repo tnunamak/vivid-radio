@@ -57,7 +57,15 @@ output i.full{background:currentColor;box-shadow:0 0 10px currentColor}
 .crowd #field i.full{box-shadow:0 0 7px currentColor}
 header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0 0 6px #ffd345}
 .crowd #white{gap:clamp(3px,1vw,8px)}
-@media(prefers-reduced-motion:no-preference){output i.caught{animation:catch .55s ease-out}}
+/* What a catch brought flies to its mark, which is empty until then. */
+output i.coming{background:#06213888!important;box-shadow:none!important}
+#flights{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#flights i{position:absolute;left:0;top:0;width:38px;margin:-12px -19px;color:#ffc21f;filter:drop-shadow(0 0 7px #ffb000)}
+#flights .theirs{width:21px;margin:-7px -10.5px;filter:drop-shadow(0 0 3px #02142a)}
+#flights svg{display:block;width:100%;stroke:#fffbe6;stroke-width:1.5;fill:currentColor}
+#flights .theirs svg{stroke:none}
+#flights circle{fill:#04182c;stroke:none}
+#flights .twice{width:60px;margin:-17px -30px;font:850 29px/34px ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;text-align:center;color:#fff1cf;filter:none;text-shadow:0 0 3px #04182c,0 2px 8px #04182c}
 @keyframes catch{0%{scale:.65}27%{scale:1.82;box-shadow:0 0 18px 4px #ffe786}100%{scale:1}}
 .over output{visibility:hidden}
 .over header{background:none}
@@ -102,8 +110,28 @@ header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0
 #coat{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 12px);width:60px;height:60px}
 #coat span{display:block;width:54px;padding:9px 5px;border-radius:50%;background:#04203ab8;border:2px solid var(--wake)}
 #coat svg{display:block;width:100%;height:auto;stroke:none}
+#daily{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 84px);width:60px;height:60px;border-radius:50%;background:#04203ab8;border:2px solid #ffd45a;color:#ffe9b0;align-content:center;font:750 12px/1 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif}
+#daily svg{width:31px;height:31px;stroke-width:3.4}
+#daily .rising{fill:#ffc63a}
+.over #daily{opacity:0;pointer-events:none}
+.told #daily{opacity:1;pointer-events:auto}
+.today #port,.onward #port{display:none}
+.today #next,.onward #next{padding:0 74px;text-align:center}
+.today #next small,.onward #next small{margin-inline:auto}
 .over #coat{opacity:0;pointer-events:none}
 .told #coat{opacity:1;pointer-events:auto}
+@media(max-aspect-ratio:1/1){.framed #end{padding-bottom:calc(env(safe-area-inset-bottom) + 64px)}}
+/* A start with the shown hand, which pulls up to the middle of the glass: one line, above it. */
+#home.brief:not(.whole){top:59.5%}
+#home.brief:not(.whole) .row,body:not(.today) #home.brief:not(.whole) .tide{display:none}
+#home.brief:not(.whole) p{display:inline;margin:0 3px;white-space:nowrap}
+/* On a short glass the hand reaches the name. There the line stands below the score. */
+@media(max-height:739px),(min-aspect-ratio:1/2){#home.brief:not(.whole){top:calc(env(safe-area-inset-top) + 50px)}
+#home.brief:not(.whole) .tide{font-size:11.5px}
+#home.brief:not(.whole) .against{font-size:clamp(14.5px,4.8vw,20px)}}
+/* On a low glass held sideways there is only room beside the name. */
+@media(max-height:350px) and (min-aspect-ratio:1/1){#home.brief:not(.whole){top:36%;right:auto;width:calc(50vw - 33vh)}
+#home.brief:not(.whole) p{display:block;margin:0 8px;white-space:normal}}
 #home.whole{top:auto;bottom:calc(env(safe-area-inset-bottom) + 20px);padding:14px 74px 14px 14px;background:radial-gradient(ellipse at 45% 50%,#031a33e6 45%,#031a3300 75%)}
 #home ul{list-style:none;margin:9px 0 0;padding:0;display:grid;gap:4px;width:max-content;max-width:100%;margin-inline:auto;text-align:left;font-size:14.5px;color:#cfeef4}
 #home li{padding-left:21px;position:relative}
@@ -174,6 +202,7 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
     </svg>
   </button>
 </header>
+<div id="flights" aria-hidden="true"></div>
 <div id="home" class="season" hidden></div>
 <div id="end" role="status" hidden>
   <div id="score" role="img"></div>
@@ -183,6 +212,7 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
   <div id="next"><div id="port"></div><div><div id="who"></div><small>Touch to race</small></div></div>
   <p id="gift"></p>
 </div>
+<button id="daily" type="button" hidden></button>
 <button id="coat" type="button" aria-label="Fins, feats and season" hidden></button>
 <script type="module">
 // The name needs none of the sea, so it stands there while that loads.

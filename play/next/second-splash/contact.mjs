@@ -3,6 +3,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { clamp } from "../../kit/run.mjs";
 import { R, wrap } from "./water.mjs";
+import { holds } from "./ring.mjs";
 
 const CLEARANCE = 7.5, RUN = 26;
 
@@ -28,6 +29,7 @@ export function recover(f, tick, pull, slip) {
 
 export function breakOn(s, f, who, w, along, pull, slip) {
   if (f.sweep || !f.launches || !w.source || w.source.who === who) return;
+  if (holds(s, f, who)) return;
   // The still press used to pin a landing also lets a breaker run past.
   if (f.hand && Math.hypot(f.hand.dx, f.hand.dy) < .15) return;
   if (f.lastWash === w.source.tick) return;
@@ -47,7 +49,7 @@ export function landings(s) {
     if (!claims[i] || distance < claims[i].distance) claims[i] = { j, side, distance };
   }
   for (let i = 0; i < s.players.length; i++) {
-    const a = s.players[i];
+    const a = s.players[i], home = holds(s, a, i);
     if (!a.wet || a.sweep || !a.launches) continue;
     for (let j = i + 1; j < s.players.length; j++) {
       const b = s.players[j];
@@ -62,9 +64,11 @@ export function landings(s) {
         const before = wrap(Math.atan2(a.px, a.py) - Math.atan2(b.px, b.py));
         if (R * Math.abs(before) <= CLEARANCE) continue;
       }
-      const rank = a.riding === b.riding ? a.since - b.since : a.riding ? -1 : 1;
+      // Nobody takes his own ring from White. They bounce off it.
+      const rank = home ? -1 : a.riding === b.riding ? a.since - b.since : a.riding ? -1 : 1;
       if (rank >= 0) repel(i, j, sign, distance);
       if (rank <= 0) repel(j, i, -sign, distance);
+      if (home) s.events.push({ kind: "hold", who: j, side: -sign, x: b.x, y: b.y });
     }
   }
   claims.forEach(({ j, side, distance }, i) => {

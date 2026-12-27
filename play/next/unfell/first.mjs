@@ -1,14 +1,20 @@
 // What the first fall of Unfell has to teach: the falling star left a trail, and whoever drags the
 // trail moves where the star lands. ../../kit/lesson.mjs shows it.
 import { arc, invitation } from "./invite.mjs";
-import { POINT, start } from "./rules.mjs";
+import { POINT, start, step } from "./rules.mjs";
+import { follower } from "../../kit/lesson.mjs";
 import { END, SEA } from "./fall.mjs";
 
 // The same sea with nobody on the other shore. The star falls faster, for the trail is the lesson, and
-// it is a fall whose trail has room for a wide pull and is held well above the water.
+// it is a fall whose trail has room for a wide pull and is held well above the water, and where the very pull that the hand shows scores.
 const WIDE = 70;
 export function practice(seed, uses = 0) {
-  for (let i = 0; ; i += 2) { const s = start(seed + uses + i, { pair: true }); if (i > 60 || pull(s).dx < -WIDE && pull(s).y < SEA - 40) { s.score[0] = uses; hurry(s); return s; } }
+  for (let i = 0; ; i += 2) { const s = start(seed + uses + i, { pair: true }); if (i > 60 || pull(s).dx < -WIDE && pull(s).y < SEA - 40 && scores(s)) { s.score[0] = uses; hurry(s); return s; } }
+}
+function scores(from) {
+  const s = structuredClone(from); let finger = null;
+  for (let i = 0; i < 1200; i++) { hurry(s); if (s.phase === "ready" && !finger) finger = follower(path(s)); step(s, finger?.() ?? []); const land = finger && s.events.find(e => e.kind === "land"); if (land && s.moves.length) return !land.side; }
+  return false;
 }
 const pull = s => invitation({ ...s, pair: false, level: 1 });
 
@@ -20,9 +26,16 @@ export function hurry(s) {
   if (s.phase === "point") s.age = Math.min(s.age, POINT - 2);
 }
 
-export const say = s => s.phase === "ready" || s.phase === "hold" ? "Pull the star left!" : "";
+// While it is learnt only the star itself shines: lights.mjs and knots.mjs keep the rest low.
+// The words go as soon as somebody pulls.
+export const say = s => !s.turn && (s.phase === "ready" || s.phase === "hold" && !s.grab?.pulled) ? "Pull the star left!" : "";
+// Violet's fall comes by itself, and then it is the player's turn. Who has made the move twice needs no words, only who is stuck.
+export const onward = { times: 1, stuck: true, say, did: s => s.events.some(e => e.kind === "land" && !e.side) };
 // On the trail and not on the light where the star lies, for that is violet until it is pulled across.
 export const you = s => s.phase === "ready" ? pull(s) : null;
+
+// The star, from the place where its trail was pulled.
+export const goes = s => { const i = Math.min(END, Math.floor(s.cursor)); return s.moves.length && i >= s.moves[0].at && (s.phase === "fall" || s.phase === "point") ? { x: s.path.x[i], y: s.path.y[i] } : null; };
 
 export function path(s) {
   if (s.phase !== "ready" || s.moves.length) return null;

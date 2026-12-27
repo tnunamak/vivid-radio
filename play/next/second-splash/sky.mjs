@@ -55,7 +55,7 @@ export function skylight(uniforms) {
       varying vec3 ray;
       uniform vec3 sun;
       uniform sampler2D currents;
-      uniform float time;
+      uniform float time, glow;
       void main() {
         vec3 p = normalize(ray);
         float facing = max(0., dot(p, sun));
@@ -74,8 +74,8 @@ export function skylight(uniforms) {
         veil *= smoothstep(-.24,.22,-delta.y) * (1. - smoothstep(.4,1.5,abs(fan)));
         c += vec3(.38,.45,.22) * veil;
         c += vec3(.06,.13,.12) * (haze.g + .48 * haze.b - .7);
-        c = mix(c, vec3(1.,.925,.65), .73 * pow(facing, 8.));
-        c = mix(c, vec3(1.,.98,.77), .84 * pow(facing, 44.));
+        c = mix(c, vec3(1.,.925,.65), .73 * pow(facing, 8. + 34. * glow));
+        c = mix(c, vec3(1.,.98,.77), .84 * pow(facing, 44. + 90. * glow));
         c += vec3(.22,.15,.057) * pow(facing, 65.);
         c = mix(c, vec3(1.,1.,.976), smoothstep(.983,.9846, facing));
         // The long path of low sun through the water leaves a violet
@@ -87,7 +87,7 @@ export function skylight(uniforms) {
         end = mix(end,vec3(.91,.48,.41),back * pow(facing,4.7));
         end = mix(end,vec3(1.,.884,.57),smoothstep(.82,.98,facing));
         end += vec3(.32,.24,.14) * (veil * 1.41 + pow(facing,48.));
-        c = mix(c,end,.88 * dawn);
+        c = mix(c,end,.88 * dawn * (1. - glow));
         gl_FragColor = vec4(c,1.);
       }`,
   });
