@@ -63,9 +63,10 @@ function another() {
 }
 const beside = e => ({ x: clamp(e.x, 110, W - 110), y: clamp(e.y - 56, N.top + 20, N.bottom - 40) }); // Where a word about it stands.
 function restart(wait = null, uses = 0) {
+  if (!wait) lesson.hush(); // First, for a copy that is still shown gives the page its old match back.
   if (s?.over && !real) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own, and so does the match that waits.
   const level = rungs.anew(); s = start(seed, { snap: true, level: fixed ?? level, shy: !fixed && !memory.load().cut }); real = null; fresh = false;
-  if (wait) { real = wait; s = first.practice(seed, {}, uses); lit = performance.now(); } else lesson.hush();
+  if (wait) { real = wait; s = first.practice(seed, {}, uses); lit = performance.now(); }
   pointer = null; queue = []; log = []; started = false;
   effects = []; calmly = steady(); watch = marks(); look.marks = []; look.whose = calmly(claims(s), 0); clock = owed = lastTurn = 0;
   spines = s.needles.map(n => Array(7).fill(n.angle));

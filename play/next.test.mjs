@@ -115,9 +115,10 @@ test("a finished match is followed by a new draw, a restart keeps its own, and t
     const swipe = async () => { await page.mouse.move(150, 480); await page.mouse.down(); await page.mouse.move(210, 420, { steps: 4 }); await page.waitForTimeout(60); await page.mouse.up(); await page.waitForTimeout(100); };
     return { page, swipe, seed: () => page.evaluate(() => document.querySelector("iframe").contentWindow.playing.s.seed) };
   };
+  // In Double Cross the first touch after a match without a cut shows Red's cut, and the next one begins.
   await Promise.all(["doublecross", "whiptail", "onepearl"].map(async id => {
     const { page, swipe, seed } = await open(id, true), seeds = [await seed()]; await swipe(); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing.s.over); await page.waitForTimeout(100);
-    await swipe(); seeds.push(await seed()); await page.click("#mark"); await page.click("#again"); await swipe(); seeds.push(await seed()); assert.notEqual(seeds[1], seeds[0], id + " drew the same match again"); assert.equal(seeds[2], seeds[1], id);
+    await swipe(); seeds.push(await seed()); if (id === "doublecross") await swipe(); await page.click("#mark"); await page.click("#again"); await swipe(); seeds.push(await seed()); assert.notEqual(seeds[1], seeds[0], id + " drew the same match again"); assert.equal(seeds[2], seeds[1], id);
     const phone = await page.evaluate(() => JSON.parse(localStorage.getItem("lab:phone"))); await page.goto("about:blank"); let visit; for (const end = Date.now() + 10000; Date.now() < end && !(visit?.runs.length === 3); await wait(100)) visit = gather({ trace: (await kept()).filter(r => r.phone === phone), play: [] })[0];
     assert.deepEqual(visit.runs.map(r => [r.seed, r.end?.how]), [[seeds[0], "over"], [seeds[1], "start"], [seeds[2], undefined]], id); assert.deepEqual(await sure(visit), Array(3).fill("exact"), id); t.diagnostic(id + ": seeds " + seeds.join(", ") + "; " + visit.runs[0].end.why + "; all exact");
   }));

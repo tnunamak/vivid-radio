@@ -99,3 +99,17 @@ test("while the rival is shown, a name is there only where its number is, too", 
     end(3, 21); page.down(195, 450); page.up(195, 450); let i = 0; while (!shown("frame") && i++ < 200) run(50); assert.ok(i < 200, "the rival was never shown"); run(100); assert.equal(shown("who"), there ? 2 : 0, "glass of " + height);
   }
 });
+
+test("a match begun by the button while Red's cut is shown is recorded with all its touches, after the first lesson and before the second match", async () => {
+  const { createDesk } = await import("../desk.mjs"), { path } = await import("./first.mjs");
+  for (const newcomer of [true, false]) {
+    const name = "recorded" + newcomer, { page, run, end } = await open(name, phone(), { newcomer }), { picture } = await import("./page.mjs?" + name), keep = new Map(), starts = [];
+    const desk = createDesk({ keep, recorder: { frame() {}, see(desk, what) { if (what === "start") starts.push(desk.match); } } }), goes = ms => { for (let i = 0; i < ms; i += 17) { run(17); desk.look(page.playing); } }; desk.open("doublecross", page.playing);
+    if (newcomer) for (const cut of [false, true]) { goes(3200); page.down(200); page.up(200); const way = path({ ...picture(), cut }); let last = way[0], t = 0; page.down(last.x, last.y); for (let q; (q = along(way, t))?.down; t += 16) { page.move(q.x, q.y); last = q; run(16); } page.up(last.x, last.y); goes(1800); }
+    else { end(3, 21); desk.look(page.playing); page.down(195, 450); page.up(195, 450); }
+    const shown = () => page.made.find(q => q.className === "lesson")?.style.display !== "none" && page.made.some(q => q.className === "frame" && q.style.display !== "none"), before = starts.length, waits = page.playing.s;
+    let i = 0; while (!shown() && i++ < 400) goes(17); assert.ok(i < 400, "Red's cut was never shown"); goes(300); page.again(); desk.look(page.playing); goes(50); assert.ok(!shown());
+    page.down(195, 450); page.move(205, 440); goes(100); page.move(215, 430); page.up(215, 430); goes(100); assert.equal(starts.length, before + 1, "nobody recorded it, " + (newcomer ? "after the first lesson" : "before the second match"));
+    const { match } = desk; assert.equal(match.seed, waits.seed); assert.deepEqual(match.log.map(row => row[1]), ["d", "m", "m", "u"]); assert.equal(match.log, page.playing.log); assert.ok(match.s.tick > 0);
+  }
+});
