@@ -1,4 +1,5 @@
 import{HZ,DT,step,copy,random,loose,current}from"./rules.mjs"
+const BIG=4 // Steps at once while a hand thinks ahead.
 export const STYLES={balanced:{hold:.75,ready:.5,far:.25},greedy:{hold:1,ready:.5,far:.1,never:true},careful:{hold:.5,ready:.5,far:.4},hunter:{hold:.65,ready:.9,far:.15}}
 const seg=(q,p,h)=>{const x=h.x-p.x,y=h.y-p.y,a=q.x-p.x,b=q.y-p.y,t=Math.max(.1,Math.min(1,(a*x+b*y)/(x*x+y*y||1)));return{t,d:Math.hypot(a-t*x,b-t*y),side:Math.sign(a*y-b*x)}}
 // How close a rival is to a cut: near, coming, and quick enough.
@@ -8,18 +9,36 @@ function value(s,i,until,w){
   let v=2.5*s.flowers[i]+s.rings[i]-l-.12*s.rings.reduce((n,r,j)=>n+(j===i?0:r),0)
   if(own){const d=danger(s,i);v+=l*Math.min(1,w.hold+(left<1.5?.3:0))*(1-.7*d)+1.6-.8*d*w.far*4-.9*Math.min(1.5,Math.max(0,Math.abs(p.x-current(s,p.y))-s.k.lane*.7)/60)}
   else if(h.tower<0)v+=w.ready*(1.6-Math.hypot(p.x-h.x,p.y-h.y)/220)
-  else{const g=seg(p,s.players[h.tower],h);v+=w.ready*(1.3-Math.abs(g.d-95)/150-Math.abs(g.t-.55)*.5)+(s.heart.loose*.02)}
+  else{const g=seg(p,s.players[h.tower],h);v+=w.ready*(1.3-Math.max(0,Math.abs(g.d-130)-50)/150-Math.abs(g.t-.55)*.5)+(s.heart.loose*.02)}
   return v
 }
 export function createHand(style,seed,i,skill=1){
   const w=STYLES[style],r=random(seed),period=Math.round((skill<1?.4:.25)*HZ),err=skill<1?.2:.09,horizon=skill<1?.45:.9
-  let input={down:true,dx:0,dy:-1},next=0,noise=0
+  let input={down:true,dx:0,dy:-1},next=0,noise=0,run=null // run: a run-up that was begun is swum to its end.
+  const across=(t,i,tower)=>{const p=t.players[tower],h=t.heart,q=t.players[i],mx=p.x+.55*(h.x-p.x)-q.x,my=p.y+.55*(h.y-p.y)-q.y,e=Math.min(.6,.1+Math.hypot(mx,my)/t.k.speed),x=mx+e*(p.vx+h.vx)/2,y=my+e*(p.vy+h.vy)/2,d=Math.hypot(x,y)||1;return{down:true,dx:x/d+noise,dy:y/d-noise}}
   return(s,until,prev,event)=>{
+    if(run){if(s.heart.tower!==run.tower)run=null;else if(s.tick<run.turn)return input;else if(!run.turned){run.turned=true;return input=across(s,i,run.tower)}else if(s.tick<run.end)return input;else run=null}
     if(s.tick<next)return input
     next=s.tick+period;noise=noise*.8+(r()*2-1)*err
+    const tower=s.heart.tower,me=s.players[i]
     const acts=Array.from({length:14},(_,n)=>({down:true,dx:Math.cos(n*Math.PI/7+noise),dy:Math.sin(n*Math.PI/7+noise)}));acts.push({down:true,dx:0,dy:0});if(!w.never&&s.heart.tower===i)acts.push({down:false,dx:0,dy:0})
-    let best=-1e9
-    for(const a of acts){const t=copy(s),ins=prev.map((v,j)=>j===i?a:v);for(let n=1;n<=horizon*HZ;n++){step(t,ins,event(s.tick+n))}const v=value(t,i,until,w);if(v>best){best=v;input=a}}
+    // A run-up is two steps: away, and then across the line. It is begun only when it should cut.
+    const plans=acts.map(a=>[a,null,0]);if(skill>=1&&tower>=0&&tower!==i)for(let n=0;n<7;n++)for(const wait of[.2,.4])plans.push([acts[n*2],"across",wait])
+    if(tower>=0&&tower!==i)plans.push([null,"across",0])
+    let best=-1e9,chosen=null
+    for(const[a,then,wait]of plans){
+      const t=copy(s);let now=a,first=a
+      for(let n=0,turned=false;n<(then?horizon+.35:horizon)*HZ;){
+        if(then&&!turned&&n>=wait*HZ){turned=true;
+          now=across(t,i,tower);first??=now
+        }
+        n+=BIG;let ev=event(s.tick+n);for(let m=1;m<BIG;m++){const e=event(s.tick+n-m);ev={beat:ev.beat||e.beat,opening:ev.opening??e.opening}}
+        step(t,prev.map((v,j)=>j===i?now:v),ev,BIG)
+      }
+      if(then&&t.heart.tower!==i)continue
+      const v=value(t,i,until,w);if(v>best){best=v;input=first;chosen=then==="across"?wait:null}
+    }
+    if(skill>=1&&chosen!==null)run={tower,turn:s.tick+chosen*HZ,turned:!chosen,end:s.tick+(chosen+.55)*HZ}
     return input
   }
 }

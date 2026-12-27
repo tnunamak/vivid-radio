@@ -4,7 +4,7 @@ import{TIMELINES,timeline}from"../hands.mjs"
 const q=new URLSearchParams(location.search),watch=q.has("watch"),seed=+(q.get("watch")??q.get("seed")??1)||1,{beats,openings}=timeline(TIMELINES.find(t=>t.name===q.get("song"))??TIMELINES[1])
 const cues=[...openings.keys()],ev=t=>({beat:beats.has(t),opening:openings.get(t)??null}),c=document.querySelector("canvas"),g=c.getContext("2d")
 const C=["#ff8f7e","#6fd6ce","#e6c65c"],r=random(9),motes=Array.from({length:60},()=>({x:r()*W,y:r()*H,z:.4+r()*.8}))
-let s=begin(seed),hands=[0,1,2].map(i=>createHand("balanced",seed*31+i*77,i)),prev=[0,1,2].map(()=>({down:true,dx:0,dy:-1})),trail=[[],[],[]],petals=[],flash=[],glow=0,me={down:false,dx:0,dy:0},from=null
+let s=begin(seed,JSON.parse(q.get("k")??"{}")),hands=[0,1,2].map(i=>createHand("balanced",seed*31+i*77,i)),prev=[0,1,2].map(()=>({down:true,dx:0,dy:-1})),trail=[[],[],[]],petals=[],flash=[],glow=0,me={down:false,dx:0,dy:0},from=null
 c.addEventListener("pointerdown",e=>{c.setPointerCapture(e.pointerId);from=[e.clientX,e.clientY];me={down:true,dx:0,dy:0}})
 c.addEventListener("pointermove",e=>{if(!from)return;let x=(e.clientX-from[0])/42,y=(e.clientY-from[1])/42;const d=Math.hypot(x,y);if(d>1){from=[e.clientX-x/d*42,e.clientY-y/d*42];x/=d;y/=d}me={down:true,dx:x,dy:y}})
 for(const n of["pointerup","pointercancel"])c.addEventListener(n,()=>{from=null;me={down:false,dx:0,dy:0}})
