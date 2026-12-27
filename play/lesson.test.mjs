@@ -138,10 +138,29 @@ test("praise and notes stay above the corner of the pause sign, wherever it happ
   let clock = 0, verdict = { yes: "Yes!", x: 0, y: 0 }; await openPage(new URL("./next/double-cross/page.mjs?corner", import.meta.url).href, { newcomer: true, performance: { now: () => clock }, localStorage: phone });
   const made = [], make = document.createElement; document.createElement = tag => { const it = make(tag); it.offsetWidth = 90; if (tag === "i") made.push(it); return it; };
   const lesson = createLesson({ name: "corner", canvas() {}, wake: "", say: () => "", path: () => null, judge: () => verdict, place: () => [0, innerHeight], begin() {}, done() {}, needs: 1, clock: () => clock });
-  lesson.first(); lesson.shows({}); lesson.why("Orange stole 4", { x: 0, y: 0 }); lesson.saw({}); lesson.draw({}); assert.equal(made.length, 2);
+  lesson.first(); lesson.shows({}); lesson.why("Orange stole 4", { x: 0, y: 0 }); lesson.saw({}); lesson.draw({}); const said = made.filter(it => it.style.transform); assert.equal(said.length, 2);
   // Praise has letters of 44 points at most and a note has 26. The sign ends 58 above the bottom.
-  for (const it of made) { const [, , y] = /translate\((.+?)px,(.+?)px\)/.exec(it.style.transform), grow = +(/scale\((.+?)\)/.exec(it.style.transform)?.[1] ?? 1); assert.ok(+y + (it.className === "yes" ? 44 : 26) * .55 * grow < innerHeight - 58, "words at " + y + " of " + innerHeight); }
+  for (const it of said) { const [, , y] = /translate\((.+?)px,(.+?)px\)/.exec(it.style.transform), grow = +(/scale\((.+?)\)/.exec(it.style.transform)?.[1] ?? 1); assert.ok(+y + (it.className === "yes" ? 44 : 26) * .55 * grow < innerHeight - 58, "words at " + y + " of " + innerHeight); }
   document.createElement = make;
+});
+
+test("the ring and the line of the result go where the rules took the thing in the copy, and are gone at a touch", async () => {
+  let clock = 0, x = 0; const world = { x: 0 }; await openPage(new URL("./next/double-cross/page.mjs?result", import.meta.url).href, { newcomer: true, performance: { now: () => clock }, localStorage: phone });
+  const made = [], make = document.createElementNS; document.createElementNS = (...a) => { const it = make(...a); it.setAttribute = (k, v) => { it[k] = v; }; if (a[1] === "path") made.push(it); return it; };
+  const lesson = createLesson({ name: "result", canvas() {}, wake: "", say: () => "", path: () => [{ x: 0, y: 0, ms: 0, down: true }, { x: 50, y: 0, ms: 100, down: true }, { x: 50, y: 0, ms: 0, down: false }], judge: () => null, you: () => ({ x: world.x, y: 7 }), demo: { begin() { x = world.x; }, step() { world.x += 1; }, end() { world.x = x; } }, place: (x, y) => [x, y], begin() {}, done() {}, clock: () => clock });
+  lesson.first(); const seen = () => made.length && made.every(it => it.style.display !== "none"), points = () => made[0].d.split("M")[1].split(" "); let most = 0;
+  for (let i = 0; i < 170; i++) { clock += 1000 / 60; lesson.shows({}); lesson.draw({}); if (seen()) { most = world.x; assert.equal(points().at(-1), world.x.toFixed(1) + ",7.0"); assert.ok(parseFloat(points()[0]) < 4); } }
+  assert.ok(most > 100, "the result was not shown: " + most); assert.ok(seen()); lesson.hold(); lesson.touch("d", 0, 0); lesson.shows({}); lesson.draw({}); assert.ok(!seen(), "it stayed under the finger"); document.createElementNS = make;
+});
+
+test("unfell: the star that is followed is the one of the rules, and it lands on the player's side", async () => {
+  const { open } = await TAUGHT.unfell();
+  for (let seed = 1; seed < 60000; seed += 7919) { const game = open(seed); let last = null, way; while (!(way = game.path(game.s))) game.step([]); const next = follower(way); assert.equal(game.goes(game.s), null); for (let i = 0; i < 1800; i++) { game.step(next()); last = game.goes(game.s) ?? last; if (game.s.events.some(e => e.kind === "land")) break; } assert.ok(last.x < 200 && last.y > 500, "it ended at " + last.x + ", " + last.y); }
+});
+
+test("takeme: the race after the lesson says the next move until the player has flown twice", async () => {
+  const { onward } = await first("take-me-with-you"), fly = { grip: null, events: [{ kind: "release", vy: 9 }] };
+  assert.equal(onward.say({ events: [] }), "Grab a hand!"); assert.equal(onward.say({ grip: {}, events: [] }), "Pull, let go!"); assert.ok(onward.did(fly)); assert.ok(!onward.did({ events: [{ kind: "release", vy: 9, who: "cancel" }] })); assert.ok(!onward.did({ events: [{ kind: "release", vy: 1 }] })); assert.equal(onward.times, 2);
 });
 
 const { chromium } = createRequire(import.meta.url)("playwright-core"), browserAt = process.env.CHROME || chromium.executablePath();

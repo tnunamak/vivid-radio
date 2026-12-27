@@ -24,6 +24,8 @@ export function path(s, at) {
 
 export const you = s => ({ x: s.rings[0].x, y: s.rings[0].h, get shape() { return hoop(s.rings[0]); } });
 
+export const rival = s => ({ x: s.rings[1].x, y: s.rings[1].h, get shape() { return hoop(s.rings[1]); } });
+
 const hoop = r => Array.from({ length: 33 }, (_, i) => { const q = i / 32 * TAU; return { x: r.x + r.r * Math.cos(r.a) * Math.cos(q), y: r.h - r.r * Math.sin(r.a) * Math.cos(q), z: r.r * Math.sin(q) }; });
 
 // Two seconds after the finger lifted, a ring that was steered at red is nearly there. One that was not never

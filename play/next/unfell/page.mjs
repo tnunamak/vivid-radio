@@ -29,7 +29,7 @@ let changeUntil = 0, failures = 0, kept = null, real = null; // The match that w
 const none = [];
 const place = (x, y) => [canvas.clientWidth * (.5 + (x - 200) / stage.across), y * canvas.clientHeight / 760];
 const lesson = createLesson({
-  name: "unfell", canvas: () => canvas, calm: calm.matches, wake: "Now beat Violet!", say: first.say, path: first.path, judge: first.judge, you: first.you, place,
+  name: "unfell", canvas: () => canvas, calm: calm.matches, wake: "Now beat Violet!", say: first.say, path: first.path, judge: first.judge, you: first.you, goes: first.goes, place,
   // The hand pulls in a copy.
   demo: { after: 2200, begin() { kept = s; s = structuredClone(s); }, step(rows) { fly(rows); }, end() { s = kept; kept = null; } },
   begin() { teach((real ?? s).seed, 0); }, renew(uses) { teach(real.seed, uses); }, done() { reset(start(real.seed)); },

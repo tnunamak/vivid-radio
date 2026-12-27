@@ -50,7 +50,7 @@ function play() {
   let glass = false, paused = false, kept = null, real = null; // The race that waits while the first one teaches.
   const none = [], silks = ["#ffe9c9", "#ffd45e", "#7ff0c0", "#c9b4ff"], badge = id => s.bodies[id]?.badge ?? 0;
   const lesson = createLesson({
-    name: "takeme", canvas: () => canvas, calm, wake: "Reach the moon!", say: first.say, judge: first.judge, you: first.you, ideas: first.ideas,
+    name: "takeme", canvas: () => canvas, calm, wake: "Reach the moon!", say: first.say, judge: first.judge, you: first.you, ideas: first.ideas, onward: first.onward,
     path: q => first.path(q, b => { const p = scene.at(b.x, b.y); return { x: 200 + p.x - width / 2, y: p.y, h: height }; }),
     place(x, y) { const p = scene.at(x, y); return [p.x * unit, p.y * unit]; },
     glass: (x, y) => [innerWidth / 2 + (x - 200) * unit, y * unit],

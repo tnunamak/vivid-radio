@@ -42,6 +42,9 @@ export function judge(s, how) {
 export const RISE = 3, PULL = 30;
 const LATE = 24; // Ticks a finger waits at the bottom before the swing is lost.
 
+// The first race goes on as the lesson did, from hand to hand, until the player has flown twice.
+export const onward = { times: 2, say: s => s.over ? "" : s.grip ? "Pull, let go!" : "Grab a hand!", did: s => s.events.some(e => e.kind === "release" && e.who !== "cancel" && e.who !== "them" && e.vy >= RISE) };
+
 // What the next matches teach, one in each.
 const event = (s, kind) => s.events.some(e => e.kind === kind);
 export const ideas = [
