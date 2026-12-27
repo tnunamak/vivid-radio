@@ -14,8 +14,8 @@ const LATE = 48, HALF = Math.PI / 4;
 // A usual hand: it sees the sea 0.4 s late, is up to 15 degrees off, looks
 // again all the while it is down, and turns there as fast as a finger does.
 // hand(n) is what the nth touch of the race means. With held it never lifts.
-function race(level, seed, hand, { habit, held } = {}) {
-  const s = start(seed, { level, habit }), f = s.players[0], views = [], places = new Map();
+function race(level, seed, hand, { habit, held, tide = 1 } = {}) {
+  const s = start(seed, { level, habit, tide }), f = s.players[0], views = [], places = new Map();
   let dice = seed * 48271 % 2147483647;
   const any = () => (dice = dice * 48271 % 2147483647) / 2147483647;
   const strokes = [];
@@ -31,6 +31,7 @@ function race(level, seed, hand, { habit, held } = {}) {
     return to(fish, gold) - to({ x: 0, y: 0 }, seen(fish, gold, finger.x, finger.y));
   };
   while (!s.over && s.tick < 9000) {
+    for (const g of schools(s)) places.set(g.n, g);
     views.push({ x: f.x, y: f.y, golds: schools(s).map(({ n, x, y }) => ({ n, x, y })) });
     const view = views[Math.max(0, views.length - 1 - LATE)];
     if (!finger && wait-- <= 0) {
@@ -53,7 +54,6 @@ function race(level, seed, hand, { habit, held } = {}) {
     const { launches } = f;
     step(s, { down: true, x: finger.x + finger.dx, y: finger.y + finger.dy });
     if (f.launches !== launches) done();
-    for (const g of schools(s)) places.set(g.n, g);
     const { way } = f.hand ?? {}, at = places.get(gold.n);
     if (!way || Math.hypot(finger.dx, finger.dy) < 40) continue;
     // A finger still on its way to another gold, or a fish that has arrived,
@@ -74,19 +74,19 @@ const RACES = 10, HANDS = {
   slingshot: { means: "pulls back like a slingshot", most: .01 },
   glass: { means: "runs to the gold on the glass", most: .02 },
 };
-for (const [hand, { means, most }] of Object.entries(HANDS)) {
-  test(`the fish does what a finger wants that ${means}`, () => {
+for (const tide of [1, 2]) for (const [hand, { means, most }] of Object.entries(HANDS)) {
+  test(`the fish does what a finger wants that ${means}${tide > 1 ? ", in the second tide too" : ""}`, () => {
     const each = [1, 2, 3, 4].map(level => {
       const sum = { all: 0, wrong: 0, won: 0 };
       for (let i = 0; i < RACES; i++) {
-        const { strokes, won } = race(level, 500 + 37 * i, () => hand);
+        const { strokes, won } = race(level, 500 + 37 * i, () => hand, { tide });
         sum.all += strokes.length; sum.wrong += misread(strokes); sum.won += +won;
       }
       return sum;
     });
     const told = each.map((e, i) => `race ${i + 1}: ${e.wrong} of ${e.all} strokes read wrongly, ${e.won} of ${RACES} won`).join("; ");
     const all = each.reduce((n, e) => n + e.all, 0), wrong = each.reduce((n, e) => n + e.wrong, 0);
-    if (process.env.TELL) console.log(`${hand}: ${told}`);
+    if (process.env.TELL) console.log(`${hand}, tide ${tide}: ${told}`);
     assert.ok(all > 400, told);
     assert.ok(wrong <= most * all, told);
     // No race may hide behind the others.

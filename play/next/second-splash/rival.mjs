@@ -180,14 +180,19 @@ export function swagger(s) {
 
 // White lies there and nobody touches him. Red has no race to win then. He
 // hops about the lagoon and stays away from the gold. When it's even he
-// takes a school after a long while, to show what the gold is for.
+// takes a school after a long while, to show what the gold is for. Gold
+// that has come to help White is not for him either.
 const BORED = 120, HUNGRY = 1000;
-const playing = s => idles(s, 24) || waits(s) && alone(s) && rest(s) > BORED && rest(s) < HUNGRY;
+const playing = s => idles(s, 24) || !!s.grounds[0].front || waits(s) && alone(s) && rest(s) > BORED && rest(s) < HUNGRY;
 function hop(s, f) {
   const dice = random(s.seed + Math.imul(f.launches + 3, 0x2f6e2b1)), side = dice.pick([-1, 1]), gold = shoal(s).a;
   const beaches = [1.2, 1.9, 2.6].map(by => wrap(f.a + side * (by + dice.in(-.2, .2))));
   return beaches.concat(beaches.map(a => 2 * f.a - a)).map(wrap).find(a => Math.abs(wrap(a - gold)) > .6);
 }
+
+// The rest that White has earned with his losses.
+const lie = s => 120 * (s.mercy ?? 0);
+export const resting = (s, side) => side > 0 && s.players[side].wet && s.players[side].launches > 0 && s.tick - s.players[side].since < lie(s);
 
 export function rival(s, side, k, b = s.mind) {
   const f = s.players[side];
@@ -218,6 +223,10 @@ export function rival(s, side, k, b = s.mind) {
   }
   if (b.choice.ride && !b.ride) b.ride = b.choice.ride;
   if (b.ride && s.tick >= b.ride.until) delete b.ride;
+  // Who has lost to him again and again sees him lie still for a while, with
+  // his fins folded, after every landing. Then he goes on as ever.
+  const landed = resting(s, side) ? Infinity : f.since + (f.launches ? lie(s) : 0);
+  if (landed === Infinity) return hand(b.aim = b.draw = 0, f.a, true);
   const plays = playing(s);
   if (plays) b.hop ??= hop(s, f);
   const attack = f.curl && s.tick - f.since < k.curl - 5 && b.choice.chase != null;
@@ -232,7 +241,7 @@ export function rival(s, side, k, b = s.mind) {
   const wanted = b.ride?.side ?? clamp(near ? delta * 3.6 : bank, -1, 1);
   // After the first jump, paddle a shorter stroke for an extra second
   // until we have seen White spread its wings on the crossing.
-  const gentle = b.choice.learning && f.launches && s.tick - f.since < b.pause + 128;
+  const gentle = b.choice.learning && f.launches && s.tick - landed < b.pause + 128;
   const offset = (wanted * k.reach + 3 * Math.sign(wanted)) * (gentle ? .56 : 1);
   b.aim += clamp(offset - b.aim, -3.3, 3.3);
   if (s.league) {
@@ -241,9 +250,9 @@ export function rival(s, side, k, b = s.mind) {
   }
   const waitFor = (plays ? Math.max(90, swagger(s)) : swagger(s)) +
     (s.league && s.level === 1 && !b.choice.learning && f.launches > 1 ? .72 * b.pause : b.pause);
-  const ready = s.tick >= (b.windup ?? 0) && s.tick - f.since > waitFor + (f.launches ? 0 : 54);
+  const ready = s.tick >= (b.windup ?? 0) && s.tick - landed > waitFor + (f.launches ? 0 : 54);
   // With a lead he struts, rocking from fin to fin, until it's time to aim.
-  const ashore = s.tick - f.since;
+  const ashore = s.tick - landed;
   if ((plays || swagger(s) > 30) && !near && ashore > 12 && ashore < waitFor - 34) return hand(46 * Math.sin(ashore * .13), f.a, true);
   const wait = attack ? s.tick - f.since < 10 : gentle || !!b.ride || near || !ready || Math.abs(offset - b.aim) > 9;
   return hand(b.aim, f.a, wait, b.draw);

@@ -37,10 +37,10 @@ export const GAMES = {
   secondsplash: {
     name: "Second Splash", folder: "second-splash", load: () => import("./second-splash/rules.mjs"),
     // The last three are what the race before had learned of how this finger aims.
-    tune: ({ s }) => ({ solo: +(s.mode === "solo"), level: s.level, league: s.league ?? 0, ...s.habit }),
+    tune: ({ s }) => ({ solo: +(s.mode === "solo"), level: s.level, league: s.league ?? 0, ...(s.tide && { tide: s.tide }), ...(s.mercy && { mercy: s.mercy }), ...s.habit }),
     says: ({ solo, level, league }) => solo ? "alone" : league && level > 1 ? "against " + (level === 4 ? 5 : level) + " fish" : "against Red at level " + level,
     // Earlier tapes had a single opponent at every level.
-    begin: ({ start, step }, seed, { solo = 0, level = 1, league = 0, points, back, eye }) => singly(start(seed, { mode: solo ? "solo" : "rival", level, league, habit: { points, back, eye } }), step, { fresh: true }),
+    begin: ({ start, step }, seed, { solo = 0, level = 1, league = 0, tide, mercy, points, back, eye }) => singly(start(seed, { mode: solo ? "solo" : "rival", level, league, tide, mercy, habit: { points, back, eye } }), step, { fresh: true }),
   },
   unfell: {
     name: "Unfell", folder: "unfell", load: () => import("./unfell/rules.mjs"),

@@ -3,16 +3,17 @@
 import { Math } from "../../kit/maths.mjs";
 import { random, STEP, TAU } from "../../kit/run.mjs";
 import { R, point, water, wrap } from "./water.mjs";
+import { owns } from "./ring.mjs";
 
 export const WIN = 5, REACH = 4.65, SPLASH_TICKS = 52, SWALLOW = 68;
-const FRY_SPEED = 78;
-// The race against Red alone, on its four newest tapes.
-export const alone = s => s.league === 3 || s.league === 7 || s.league === 10 || s.league === 13;
+const FRY_SPEED = 78, HURRY = 60;
+// The race against Red alone, on its five newest tapes and in the second tide.
+export const alone = s => s.league === 3 || s.league === 7 || s.league === 10 || s.league === 13 || s.league === 16 || s.league === 17;
 // A crowd where a breaking wave can throw a fish and shake its catch loose.
 export const breaks = s => s.league > 1 && !alone(s);
 // Every school that has arrived can be eaten, not only the first. Then
 // several fish can carry a catch at the same time.
-export const both = s => s.league === 6 || s.league === 9 || s.league === 12 || s.league === 15;
+export const both = s => s.league === 6 || s.league === 9 || s.league === 12 || s.league === 15 || s.league === 19;
 // Here White leaps only when the finger says so. Nobody else ever waits.
 export const waits = s => s.league > 6;
 // Ticks that White has been on the shore without a touch. After FOLD he has
@@ -27,11 +28,11 @@ export function rest(s) {
 export const idles = (s, ticks) => waits(s) && alone(s) && s.score[1] > s.score[0] && rest(s) >= ticks;
 export const meals = s => s.meals ?? (s.meal ? [s.meal] : []);
 
-function school(s, previous, n) {
+function school(s, previous, n, eaten) {
   const dice = random(s.seed ^ Math.imul(n + 1, 0x3e742f8b));
   let side = dice.pick([-1, 1]);
   // Mix in short chases along one beach, always followed by a crossing.
-  const bay = breaks(s) && n > 1 && !previous.bay && (n === 2 || dice() < .67);
+  const bay = breaks(s) && !owns(s) && n > 1 && !previous.bay && (n === 2 || dice() < .67);
   const span = bay ? dice.in(.65, 1.17) : n === 1 ? both(s) ? dice.in(.5, .75) : Math.PI - dice.in(.45, .8)
     : dice() < .48 ? Math.PI - dice.in(.08, .74) : dice.in(1.12, 2.28);
   // Before a race both lie across the ring, and the second one where no
@@ -40,7 +41,11 @@ function school(s, previous, n) {
     const room = way => Math.min(...s.players.map(f => Math.abs(wrap(previous.a + way * span - f.a))));
     if (room(-side) > room(side)) side = -side;
   }
-  const a = previous ? wrap(previous.a + side * span) : Math.PI;
+  let a = previous ? wrap(previous.a + side * span) : Math.PI;
+  // The second tide teaches with the place of the gold. Who caught the last
+  // one has flown right across, so his own wave closes under him and throws
+  // him back towards the next one.
+  if (owns(s) && n > (both(s) ? 1 : 0)) a = wrap((both(s) ? eaten : previous).a + side * (Math.PI - .5 * dice()));
   return {
     n, a, phase: dice() * TAU, rate: dice.in(.54, 1.21),
     drift: bay ? dice.in(.068, .12) : n ? dice.in(.10, .24) : .043,
@@ -54,7 +59,8 @@ export function grounds(s) {
 }
 
 export function shoal(s, index = 0, tick = s.tick) {
-  const { a, n, phase, rate, drift } = s.grounds[index];
+  const { a, n, phase, rate, drift, front } = s.grounds[index];
+  if (front) return { ...point(a, R - front), a, n, front };
   const t = tick * STEP;
   const u = wrap(a + drift * Math.sin(phase + t * rate) + (n ? .08 * Math.sin(t * .83) : 0));
   const depth = 2.86 + .46 * Math.cos(phase * 3 + t * 1.93);
@@ -75,9 +81,9 @@ export function migration(s, goal = shoal(s)) {
   const { a, tick, side } = gather, shortest = wrap(goal.a - a);
   // The tide can carry a place that is close by past the point where the
   // school was eaten. That is a short way back, not once round the ring.
-  const near = both(s) && Math.abs(shortest) < .5;
+  const near = (both(s) || goal.front) && Math.abs(shortest) < .5;
   const turn = side * shortest < 0 && !near ? shortest + side * TAU : shortest;
-  const travelled = FRY_SPEED * STEP * (s.tick - tick);
+  const travelled = goal.front ? R * Math.abs(turn) * (s.tick - tick) / HURRY : FRY_SPEED * STEP * (s.tick - tick);
   const ready = gather.loose ? (s.tick - tick) / SWALLOW : 1;
   return { a, turn, part: Math.min(1, ready, travelled / (R * Math.abs(turn))) };
 }
@@ -87,11 +93,13 @@ export function until(s, goal) {
   const m = migration(s, goal);
   if (!m) return 0;
   const age = (s.tick - running(s, goal.n).tick) * STEP;
+  if (goal.front) return Math.max(0, HURRY * STEP - age);
   return Math.max(0, SWALLOW * STEP - age, R * Math.abs(m.turn) / FRY_SPEED - age);
 }
 
 // For the picture: where on the shore each school on its way will come to
-// rest, and the ticks when it set out and when it can be eaten there.
+// rest, and the ticks when it set out and when it can be eaten there. Gold
+// that comes to help follows White, so ask again for every picture.
 export function pools(s) {
   return schools(s).flatMap((goal, i) => {
     if (!((migration(s, goal)?.part ?? 1) < 1)) return [];
@@ -129,10 +137,14 @@ export function crossing(body, before, after) {
   return at <= 1 ? at : Infinity;
 }
 
+// On a throw of his own wave a catch counts twice, as far as there is room.
+export const worth = (s, who, second) => Math.min(second ? 2 : 1, WIN - s.score[who]);
+const twice = (s, who) => who !== null && s.players[who].second && { second: true };
+
 function bite(s, who, at) {
   s.events.push({ kind: "scatter", who, ...at });
   if (who === null) return;
-  s.score[who]++;
+  s.score[who] += worth(s, who, at.second);
   if (s.score[who] === WIN && s.mode !== "solo") {
     s.winner = who; s.over = true;
   }
@@ -155,7 +167,7 @@ function spill(s, who, at, wave) {
 // face of a cupped stroke can shake it loose. Bank into that same side
 // of the ring and it comes back to the fish that made the splash.
 function swallow(s, meal) {
-  const { who, tick, n } = meal, f = s.players[who];
+  const { who, tick, n, second } = meal, f = s.players[who];
   const done = () => { if (s.meals) s.meals = s.meals.filter(m => m !== meal); else delete s.meal; };
   const at = { n, x: f.x, y: f.y, a: f.a };
   const roll = f.sweep;
@@ -167,7 +179,7 @@ function swallow(s, meal) {
     if (wave.side * roll.side > .08) bite(s, roll.from, { ...at, stolen: true });
   } else if (s.tick - tick >= SWALLOW) {
     done();
-    bite(s, who, at);
+    bite(s, who, { ...at, ...(second && { second }) });
   }
 }
 
@@ -177,7 +189,7 @@ function claim(s, before, after) {
   // A tie stays a tie unless somebody else has a strictly better claim.
   let first = Infinity, nearest = Infinity, who = null;
   for (let i = 0; i < s.players.length; i++) {
-    if (i ? idles(s, 240) : rest(s) >= FOLD) continue;
+    if (i ? idles(s, 240) || after.front : rest(s) >= FOLD) continue;
     const f = s.players[i], part = crossing(f, before, after);
     // A sideways fish has its fins, not its nose, in the school.
     // Report a real missed bite only when the two paths intersect.
@@ -212,9 +224,9 @@ export function scatter(s, before) {
   const { first, who } = claim(s, before[0], after);
   if (first === Infinity) return;
   if (breaks(s) && after.n && who !== null) {
-    s.meal = { who, tick: s.tick, n: after.n };
-    s.events.push({ kind: "take", who, ...after });
-  } else bite(s, who, after);
+    s.meal = { who, tick: s.tick, n: after.n, ...twice(s, who) };
+    s.events.push({ kind: "take", who, ...after, ...twice(s, who) });
+  } else bite(s, who, { ...after, ...twice(s, who) });
   if (!s.over) swimOn(s, after);
 }
 
@@ -233,11 +245,78 @@ function feed(s, before) {
   for (const { who, after } of bites.sort((a, b) => a.first - b.first)) {
     if (who === null) bite(s, null, after);
     else {
-      s.meals = [...s.meals, { who, tick: s.tick, n: after.n }];
-      s.events.push({ kind: "take", who, ...after });
+      s.meals = [...s.meals, { who, tick: s.tick, n: after.n, ...twice(s, who) }];
+      s.events.push({ kind: "take", who, ...after, ...twice(s, who) });
     }
     swimOn(s, after);
   }
+}
+
+// Where a fish is on the shore, or will be if it flies straight on.
+function ashore(f) {
+  if (f.wet) return f.a;
+  const along = f.x * f.vx + f.y * f.vy, v = f.vx * f.vx + f.vy * f.vy;
+  const t = (Math.sqrt(Math.max(0, along * along - v * (f.x * f.x + f.y * f.y - R * R))) - along) / v;
+  return Math.atan2(f.x + f.vx * t, f.y + f.vy * t);
+}
+// Can this flight not reach the school any more?
+function passes(f, g) {
+  const x = g.x - f.x, y = g.y - f.y;
+  return x * f.vx + y * f.vy < 0 || Math.abs(x * f.vy - y * f.vx) > 12 * Math.hypot(f.vx, f.vy);
+}
+
+// Who leaps past the gold MISSES times in a row, or catches none for LONG
+// ticks, finds it straight ahead, and it stays there until he leaps. With every
+// further leap it comes nearer, FRONT metres from the shore, so that a stroke
+// that always goes wrong the same way gets there too. It never sets out under
+// a finger, or after one whose leap is still to come: that mind is made up. Who leaps again within HASTE
+// ticks of each landing has no other quiet moment than in the air, so there it
+// comes to where he will land. Red lets it go by, but only for PATIENCE leaps.
+// Then it swims home, so that every race ends. s.eased is the tick it first came.
+const MISSES = 3, LONG = 2400, PATIENCE = 5, HASTE = 12, FRONT = [12, 7];
+// Only a stroke at gold that lies there from the leap to the landing is a miss.
+// Gold on its way, or eaten by Red, says nothing about the aim, and a tap
+// says go, not where.
+export function aims(s, { hand }) {
+  if (s.league === 16 && s.grounds) s.aimed = s.gather || !hand || Math.hypot(hand.dx, hand.dy) < .25 ? null : s.grounds[0].n;
+}
+export function help(s) {
+  if (s.league !== 16 || s.over) return;
+  const [f] = s.players, [gold, next] = s.grounds, mine = kind => s.events.some(e => e.kind === kind && e.who === 0);
+  if (mine("scatter")) { s.tries = 0; s.fed = s.tick; }
+  if (mine("land")) {
+    s.landed = s.tick;
+    if (s.aimed === gold.n) s.tries = (s.tries ?? 0) + 1;
+  }
+  if (mine("leap")) s.haste = f.launches > 1 && s.tick - s.landed < HASTE;
+  if (gold.leap === f.launches) {
+    if (f.wet && gold.a !== f.a) s.grounds = [{ ...gold, a: f.a }, next];
+    return;
+  }
+  if (!f.wet && !(s.haste && gold.leap !== f.launches - 1 && passes(f, shoal(s)))) return;
+  if (gold.front && f.launches - gold.first >= PATIENCE) {
+    if (f.hand || f.early) return;
+    const { front, leap, first, home, ...school } = gold;
+    s.grounds = [{ ...school, a: home }, next];
+    s.gather = { a: gold.a, tick: s.tick, side: Math.sign(wrap(home - gold.a)) || 1, front };
+    s.tries = 0; s.fed = s.tick;
+    return;
+  }
+  if (f.hand || f.early || !gold.front && (s.tries ?? 0) < MISSES && s.tick - (s.fed ?? 0) < LONG) return;
+  // It swims there from where it is now, also when it was still on its way.
+  const at = migration(s), from = at ? wrap(at.a + at.turn * at.part) : shoal(s).a, a = ashore(f);
+  if (!gold.front) s.eased = s.tick;
+  const front = FRONT[gold.front ? Math.min(FRONT.indexOf(gold.front) + 1, FRONT.length - 1) : 0];
+  s.grounds = [{ ...gold, a, front, leap: f.launches, first: gold.first ?? f.launches, home: gold.home ?? gold.a }, next];
+  s.gather = { a: from, tick: s.tick, side: Math.sign(wrap(a - from)) || 1, ...(gold.front && { front: gold.front }) };
+  s.events.push({ kind: "help", who: 0, ...shoal(s) });
+}
+
+// Gold right opposite the place where White lands or lies. Whoever leaps
+// there from here lands where his own wave closes.
+function across(s, next) {
+  const a = wrap(ashore(s.players[0]) + Math.PI + random(s.seed ^ Math.imul(next.n + 1, 0x1e742f8b)).in(-.15, .15));
+  return { ...next, a, drift: .05 };
 }
 
 // A committed Red may scatter the school before the player's shadow
@@ -247,12 +326,15 @@ export function swimOn(s, after) {
     // The other school stays where it is. What is left of this one
     // swims to a new place, seen from the start, and is food once there.
     const rest = s.grounds.find(g => g.n !== after.n);
-    const next = school(s, rest, Math.max(rest.n, after.n) + 1);
+    let next = school(s, rest, Math.max(rest.n, after.n) + 1, after);
+    // With two schools every second one goes opposite White himself, who has
+    // not always eaten the last.
+    if (owns(s) && next.n % 2 === 0) next = across(s, next);
     next.run = { a: after.a, tick: s.tick, side: Math.sign(wrap(next.a - after.a)) || 1, loose: true };
     s.grounds = [rest, next];
     return;
   }
-  const next = s.grounds[1];
+  const next = owns(s) && alone(s) ? across(s, s.grounds[1]) : s.grounds[1];
   s.grounds = [next, school(s, next, next.n + 1)];
   s.gather = { a: after.a, tick: s.tick, side: Math.sign(wrap(shoal(s).a - after.a)) };
   if (breaks(s) && after.n) s.gather.loose = true;
