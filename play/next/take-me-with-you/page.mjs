@@ -214,5 +214,5 @@ function play() {
   sound.warm();
   requestAnimationFrame(frame);
   if (!muted && globalThis.AudioBuffer) requestAnimationFrame(() => setTimeout(() => prepare("string"), 0));
-  return { get s() { return real ?? s; }, get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, get muted() { return muted; }, get detail() { return rate.tier; }, sound };
+  return { get s() { return real ?? kept?.s ?? s; }, get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, get muted() { return muted; }, get detail() { return rate.tier; }, sound };
 }
