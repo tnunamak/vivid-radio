@@ -369,10 +369,11 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const webgpu = await openGpu?.({store, failed: () => stop()}) ?? null, ruled = failed; failed = lasting => { if (!webgpu?.on && !leaving) ruled(lasting) }
   async function build() {
     try { return await (current = make(webgpu?.on)) }
-    catch (error) { if (leaving) return; if (!webgpu?.on || lost) throw error; webgpu.refuse(error); return build() }
+    catch (error) { if (leaving) return; if (!webgpu?.on || lost) throw error; refuse(error); return build() }
   }
+  const refuse = why => { webgpu.refuse(why); report.say("fault", {what: ("webgpu: " + webgpu.why).slice(0, 160)}) }
   function leaveGpu() {
-    if (leaving) return; leaving = true; webgpu.refuse("the picture was lost"); clearPictures(); building = true
+    if (leaving) return; leaving = true; refuse("the picture was lost"); clearPictures(); building = true
     world?.dispose(); world = null // its last picture stays, and whatever waited for the next one goes on and ends
     current.catch(() => {}).then(() => { leaving = arriving = resting = false; if (!lost) build().then(wake, error => canvas ? stop() : barred(error)) })
   }
