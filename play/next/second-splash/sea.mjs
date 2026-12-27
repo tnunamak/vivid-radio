@@ -8,6 +8,7 @@ import { BAND, whitecap } from "./wake.mjs";
 import { silver } from "./silver.mjs";
 import { reef } from "./reef.mjs";
 import { surfSpray } from "./spray.mjs";
+import { pool, POOL } from "./pool.mjs";
 import { mood, TURN, water as tideWater } from "./tides.mjs";
 
 // Even if every fish could leap again on tick nine, all its waves fit.
@@ -62,7 +63,7 @@ const vertex = `
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p * (${R.toFixed(1)} - h), 1.);
   }`;
 
-const paint = TURN + `
+const paint = TURN + POOL + `
   varying vec3 p, slope;
   varying vec2 foam;
   varying vec3 hue;
@@ -175,6 +176,7 @@ const paint = TURN + `
     }
     float free = smoothstep(1.2,10.7,distanceToFish);
     c *= .77 + .23 * free;
+    if (lagoon.w > 0.) c = pooled(c, p, pool, salt, warp, free);
     float strength = max(foam.x, foam.y) * (0.16 + 0.84 * free);
     float red = foam.y / max(.001, foam.x + foam.y);
     float rough = (salt.b - .5) * .30 + (pool.b - .5) * .23;
@@ -236,14 +238,14 @@ export function ocean() {
   const wakes = new T.DataTexture(data, 2, LIMIT, T.RGBAFormat, T.FloatType);
   const cups = coats.map(() => new T.Vector4());
   const swimmers = coats.map(() => new T.Vector3());
-  const tide = mood();
+  const tide = mood(), lit = pool();
   let own = tideWater(1), high = 0;
   const common = { ...tide.uniforms,
     currents: { value: lightMap() }, time: { value: 0 }, sun: { value: new T.Vector3() },
   };
   const resolution = new T.Vector2(), moon = new T.Vector3();
   const spray = surfSpray(wakes, resolution, LIMIT);
-  const uniforms = { ...common, moon: { value: moon }, coats: { value: coats }, worn, wakes: { value: wakes },
+  const uniforms = { ...common, ...lit.uniforms, moon: { value: moon }, coats: { value: coats }, worn, wakes: { value: wakes },
     swimmers: { value: swimmers }, cups: { value: cups }, count: { value: 0 },
     behind: { value: target.texture }, resolution: { value: resolution } };
   const material = new T.ShaderMaterial({
@@ -270,7 +272,7 @@ export function ocean() {
     reset(s, coming) {
       const rand = random(s.seed ^ 0xa1be41ce);
       own = tideWater(s.tide);
-      tide.set(own);
+      tide.set(own); lit.reset(s);
       common.sun.value.set(rand.in(-.38,.38), rand.in(...own.high), -.68).normalize();
       high = common.sun.value.y;
       giant.reset(s.seed);
@@ -283,7 +285,9 @@ export function ocean() {
       tide.leave(own, to, k);
       if (own.glow < to.glow) common.sun.value.setY(high - .62 * k * k);
     },
+    tick(s) { lit.tick(s); },
     draw(s, time, renderer, camera, waiting, aim) {
+      lit.draw();
       common.time.value = time;
       giant.draw(s, time);
       banks.draw(s);

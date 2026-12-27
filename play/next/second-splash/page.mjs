@@ -2,7 +2,7 @@ import { STEP, tenth, clamp } from "../../kit/run.mjs";
 import { ladder } from "../../kit/shelf.mjs";
 import { colours, names } from "./coats.mjs";
 import { oceanSound } from "./sound.mjs";
-import { prepare } from "./voices.mjs";
+import { prepare, SECOND } from "./voices.mjs";
 import { RIVALS, launch, learned, start, step } from "./rules.mjs";
 import { meals, rest, shoal, WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
@@ -66,23 +66,27 @@ function score(catches = []) {
     out.hidden = s.mode === "solo" || i >= s.players.length;
     if (out.hidden) return;
     if (i) out.style.color = colours[i];
+    // A catch from the pool of light counts twice. Its marks light one after the other.
+    const first = caught?.second ? Math.max(out.querySelectorAll(".full").length, s.score[i] - 2) : s.score[i] - 1;
     out.replaceChildren(...Array.from({ length: WIN }, (_, j) => {
       const fin = document.createElement("i");
       if (j < s.score[i]) fin.className = "full";
       if (j >= s.score[i] && j < s.score[i] + held) fin.className = "loose";
-      if (caught && j + 1 === s.score[i] && !tape) fin.classList.add("caught");
+      if (caught && j >= first && j < s.score[i] && !tape) { fin.classList.add("caught"); fin.style.animationDelay = (j - first) * SECOND + "s"; }
       return fin;
     }));
     if (caught && !calm && !tape && !out.hidden) {
       const p = view.screen(caught);
-      const fin = out.children[s.score[i] - 1], box = fin.getBoundingClientRect();
-      const x = p.x - box.left - box.width / 2, y = p.y - box.top - box.height / 2;
-      fin.animate([
-        { translate: x + "px " + y + "px", backgroundColor: "#ffb512", scale: 1.52, offset: 0 },
-        { translate: (x * .42 + (i ? 38 : -38)) + "px " + y * .41 + "px", backgroundColor: "#ffc63a", scale: 1.13, offset: .43 },
-        { translate: "0 0", scale: 1.65, offset: .76 },
-        { translate: "0 0", scale: 1 }
-      ], { duration: 510, easing: "ease-out" });
+      for (let j = first; j < s.score[i]; j++) {
+        const fin = out.children[j], box = fin.getBoundingClientRect();
+        const x = p.x - box.left - box.width / 2, y = p.y - box.top - box.height / 2;
+        fin.animate([
+          { translate: x + "px " + y + "px", backgroundColor: "#ffb512", scale: 1.52, offset: 0 },
+          { translate: (x * .42 + (i ? 38 : -38)) + "px " + y * .41 + "px", backgroundColor: "#ffc63a", scale: 1.13, offset: .43 },
+          { translate: "0 0", scale: 1.65, offset: .76 },
+          { translate: "0 0", scale: 1 }
+        ], { duration: 510, easing: "ease-out", delay: (j - first) * SECOND * 1000, fill: "backwards" });
+      }
     }
     out.setAttribute("aria-label", names[i] + " " + s.score[i] + (held ? ", holding a catch" : ""));
   });
@@ -152,7 +156,8 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   career = kept.load(saved || recording?.level || preset);
   const tide = recording ? recording.tide ?? 1 : fixed ? clamp(parseInt(params.get("tide")) || 1, 1, TIDES.length) : tideOf(career);
   s = start(seed, recording ? { league: 0, ...recording, tide } : { mode, level: saved || preset, habit, tide });
-  s.tide ??= tide;
+  // The rules do not know the tide yet. A state is compared with its replay, so it must not show in it.
+  if (s.tide === undefined) Object.defineProperty(s, "tide", { value: tide });
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = seen = 0;
   if (upcoming === seed) {

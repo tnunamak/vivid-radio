@@ -99,6 +99,7 @@ export function createView(canvas, params, calm = false) {
       name.tick(s);
       fish.forEach((b, i) => b.tick(s.players[i], s.tick, s.players, i ? null : rest(s), shoal(s)));
       rolls.tick(s);
+      sea.tick(s);
       mist.tick(s);
       trails.tick(s);
     },

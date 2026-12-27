@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { RATE } from "../../kit/bodies.mjs";
 import { start, step, shadow } from "./rules.mjs";
-import { sample, strikes, air, RETURN } from "./voices.mjs";
+import { sample, strikes, air, RETURN, SECOND } from "./voices.mjs";
 import { oceanSound } from "./sound.mjs";
 
 test("the same note arrives from the other side when the splash closes", () => {
@@ -81,4 +81,18 @@ test("White hears the takeoff note on a distant knock and a fall only on the los
   assert.ok(loss[0][2] > loss[1][2] && loss[0][3] > loss[1][3]);
   assert.deepEqual(listen({ ...hit, from: 4 }), [], "other fish do not drown out White");
   assert.equal(listen({ ...hit, kind: "bump" }).length, 1);
+});
+
+test("a catch that counts twice sounds twice, the second time higher, and a rival is heard at the ring", () => {
+  const s = start(3), heard = events => { const all = []; s.events = events; strikes(s, false, (name, gain, rate, pan, delay = 0) => all.push({ name, gain, rate, pan, delay })); return all; };
+  s.score[0] = 3;
+  const once = heard([{ kind: "scatter", who: 0, x: 0 }]), twice = heard([{ kind: "scatter", who: 0, x: 0, second: true }]);
+  assert.equal(twice.length, 2 * once.length);
+  const [first, second] = [twice.slice(0, once.length), twice.slice(once.length)];
+  assert.deepEqual(second.map(n => n.rate), once.map(n => n.rate), "the second one ends where the score stands");
+  assert.ok(first.every((n, i) => n.rate < second[i].rate && Math.abs(second[i].delay - n.delay - SECOND) < 1e-9));
+  // The very first gold of a race can count twice too.
+  s.score[0] = 1;
+  const early = [...heard([{ kind: "scatter", who: 0, x: 0, second: true }]), ...heard([{ kind: "hold", who: 1, x: 9, y: 9, side: 1 }])];
+  assert.ok(early.length > 6 && early.every(n => n.gain > 0 && n.rate > 0 && Number.isFinite(n.rate + n.pan + n.delay)));
 });
