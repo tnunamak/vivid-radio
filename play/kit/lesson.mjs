@@ -31,6 +31,9 @@
 //          It starts with the touch and has one lift.
 // you      s => { x, y, z } or null: the thing that the player moves, or takes hold of. With shape, a line of
 //          such places, the ring has that form. The first ring of a first match says "You", unless named is false: there it is not the player.
+// alone    yes: the hand and its way are all that is drawn, and what the game itself does is the answer. No ring says who is
+//          who, none goes with the thing that moves, and none goes out from a right move. It is for a game that is itself made of lines and rings.
+// opens    () => ms from the first picture until the hand may come, for a page that still writes its name.
 // lit      s => a line of places or null: what the words speak of. It glows for as long as they stand, and in the copy of the goal.
 // goes     s => the same for the thing that the move sends off, when that is not "you". While the copy plays,
 //          a pale ring stays with it and draws its way (a thing with a shape is the ring itself). The rules make that way, so it is always a true one.
@@ -153,7 +156,7 @@ export function moves(how, x, y) {
 export function ages(how) { how.ticks++; how.still++; if (how.up) how.up++; else if (how.pull) how.pull++; }
 export const halfway = how => ({ ...press(how.x, how.y), up: how.up, half: true });
 
-export function createLesson({ name, canvas, wake, say, path, judge, you, named = true, lit, demo, place, goes = you, goal, threat, clear, gate, night = false, steady = false, rival, onward, glass = place, match = () => null, begin, done, renew = () => {}, rests: slow = () => false, chime = () => {}, calm = false, ideas = [], needs = 2, clock = () => performance.now() }) {
+export function createLesson({ name, canvas, wake, say, path, judge, you, named = true, alone = false, opens = () => 0, lit, demo, place, goes = you, goal, threat, clear, gate, night = false, steady = false, rival, onward, glass = place, match = () => null, begin, done, renew = () => {}, rests: slow = () => false, chime = () => {}, calm = false, ideas = [], needs = 2, clock = () => performance.now() }) {
   let around; try { around = parent !== self && parent.shelf; } catch { /* Somebody else's page. */ }
   const shelf = around || shelfOf(keep), key = "learnt:" + name, rows = [], button = document.querySelector("#how"), notes = [];
   let on = false, uses = 0, began = 0, told = 0, acted = 0, how = null, fresh = true, hand = null, words = null, answer = null, leaving = 0, later = 0, asked = false, helped = false, ui = null, seen = null, gone = null, open = null, run = null, shown = null, waits = false, pressed = false, trail = [], next = null, dream = null, idle = 0, counts = 0, seer = null, woke = -Infinity, bare = 0, yours = 0;
@@ -167,7 +170,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
     if (ui) return ui; const style = make("style"); style.textContent = LOOK;
     const root = make("div"), svg = draw("svg", { "aria-hidden": "true" }), command = make("b"), band = make("strong"), go = make("i"), self = make("i"), veil = make("span"), frame = make("span"); veil.className = "night"; frame.className = "frame"; root.className = "lesson"; command.setAttribute("role", "status"); band.setAttribute("role", "status"); band.textContent = "Now it counts!"; go.className = "go"; go.textContent = "Touch to start!"; self.textContent = "You";
     const shape = [draw("polyline", { stroke: "#06131f", "stroke-width": 11, "stroke-opacity": .5 }), draw("polyline", { stroke: "#fff3a6", "stroke-width": 5 })], burst = draw("circle", { stroke: "#fff3a6" });
-    const way = [draw("path", { stroke: "#06131f", "stroke-width": 9, "stroke-opacity": .45 }), draw("path", { stroke: "#e9fbff", "stroke-width": 4 })], red = roles.who[1]?.colour ?? "#fff", other = [draw("polygon", { stroke: "#06131f", "stroke-width": 10, "stroke-opacity": .5 }), draw("polygon", { stroke: red, "stroke-width": 5 })], through = [draw("polygon", { stroke: "#06131f", "stroke-width": 11, "stroke-opacity": .5 }), draw("polygon", { stroke: roles.pass ?? "#fff", "stroke-width": 6, "stroke-dasharray": "22 9" })], aim = [draw("polyline", { stroke: "#06131f", "stroke-width": 15, "stroke-opacity": .6 }), draw("polyline", { stroke: LESSON.wrong, "stroke-width": 8 })], sign = [draw("polygon", { stroke: "#06131f", "stroke-opacity": .4 }), draw("polygon", { stroke: "#fff", fill: "#fff", "fill-opacity": .16 })], hand = make("div"), pose = createHand(hand);
+    const way = [draw("path", { stroke: "#06131f", "stroke-width": 9, "stroke-opacity": .45 }), draw("path", { stroke: "#e9fbff", "stroke-width": 4 })], red = roles.who[1]?.colour ?? "#fff", other = [draw("polygon", { stroke: "#06131f", "stroke-width": 10, "stroke-opacity": .5 }), draw("polygon", { stroke: red, "stroke-width": 5 })], through = [draw("polygon", { stroke: "#06131f", "stroke-width": 11, "stroke-opacity": .5 }), draw("polygon", { stroke: roles.pass ?? "#fff", "stroke-width": 6, "stroke-dasharray": "22 9" })], aim = [draw("polyline", { stroke: "#06131f", "stroke-width": 15, "stroke-opacity": .6 }), draw("polyline", { stroke: LESSON.wrong, "stroke-width": 8 })], sign = [draw("polygon", { stroke: "#06131f", "stroke-opacity": .4 }), draw("polygon", { stroke: "#fff", fill: "#fff", "fill-opacity": .16 })], hand = make("div"), pose = createHand(hand, alone);
     const foe = make("i"); foe.textContent = roles.who[1]?.name + ", your rival"; foe.style.color = red; svg.append(...through, ...shape, burst, ...way, ...other, ...sign, ...aim); root.append(frame, veil, svg, hand, command, go, self, foe, band); document.head.append(style); document.body.append(root);
     return ui = { root, svg, command, band, go, self, shape, burst, way, other, through, aim, foe, sign, hand, pose, veil, frame, red };
   }
@@ -231,6 +234,9 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
     // While a framed picture is shown: the glass inside its line. A name of the game that is cut off by it says nothing.
     get frame() { return dream && { left: innerWidth * FRAME.side + FRAME.line, right: innerWidth * (1 - FRAME.side) - FRAME.line, top: innerHeight * FRAME.top + FRAME.line, bottom: innerHeight * (1 - FRAME.bottom) - FRAME.line }; },
     get on() { return on; }, rows, first, at: p => place(p.x, p.y, p.z),
+    // Somebody who knows the game opens it again: the same hand shows the move in a copy, as often as "?" does, and is gone at the first touch.
+    // Nobody asked for it, so nothing is told of it.
+    remind() { asked = waits = true; help(clock(), false, true); hand.seen = true; },
     // Has this phone still to learn the game?
     get wanted() { return !learnt(); },
     // Does it tell somebody what to do? Then no other sign of the game should.
@@ -245,7 +251,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
     // let the match itself wait.
     shows(s) {
       const now = clock(), ms = Math.min(100, now - (shown ?? now)); shown = now;
-      if (waits) { waits = false; began = acted = told = now; if (hand) hand.from = now + SETTLE; } // Where things are in the picture is known only once it was drawn.
+      if (waits) { waits = false; began = acted = told = now; if (hand) hand.from = now + Math.max(SETTLE, opens()); } // Where things are in the picture is known only once it was drawn.
       if (seer) { // Looked for under the band, and shown when that is gone. A phone too slow to find it soon after goes without, for the glass has no words meanwhile.
         const it = seer(ms); if (it === undefined || counts) return false; seer = null;
         if (it) { dream = { it: { top: threat.top, begin: () => threat.begin(it), step: () => threat.run(it), end: threat.end }, is: "Your rival", foe: true, say: () => threat.say(it), goes: () => threat.goes?.(it), ms: 0, ticks: 0, long: (threat.lead + threat.after) * TICK }; }
@@ -261,7 +267,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
       else {
         const way = path(s); if (!way?.length) return false;
         let lift = 0, i = 1; while (i < way.length && way[i].down) lift += way[i++].ms;
-        run = { way, ms: 0, sign: hand.live || !you ? 0 : SIGN[+!!hand.turns], lift, long: way.reduce((sum, p, i) => sum + (i ? p.ms : 0), 0), demo: hand.copy, ticks: 0, next: follower(way) };
+        run = { way, ms: 0, sign: hand.live || !you || alone ? 0 : SIGN[+!!hand.turns], lift, long: way.reduce((sum, p, i) => sum + (i ? p.ms : 0), 0), demo: hand.copy, ticks: 0, next: follower(way) };
         if (run.demo) demo.begin();
       }
       if (!hand.seen && run.ms > run.sign) { hand.seen = helped = true; row("hand"); } // It may have been called and never have come.
@@ -336,8 +342,8 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
       const bright = dream?.on ? Math.max(0, Math.min(1, dream.ms / 250, (dream.long - dream.ms) / 300)) : run ? Math.max(0, Math.min(1, (t - TOUCH) / 250, (ends - run.ms) / 300, 1 - (run.ms - (run.over ?? run.ms)) / 300)) : 0;
       if (it) { const far = trail.length && place(it.x, it.y, it.z).map((v, i) => v - place(trail.at(-1).x, trail.at(-1).y, trail.at(-1).z)[i]); if (far && Math.hypot(...far) > innerWidth / 4) trail = []; // Something new, such as the next star.
         const last = trail.at(-1); if (!last || Math.hypot(it.x - last.x, it.y - last.y) > .01) trail.push({ x: it.x, y: it.y, z: it.z }); if (trail.length > 600) trail.splice(1, 1); }
-      for (const q of g.way) show(q, trail.length > 1 && bright > 0);
-      if (trail.length > 1 && bright > 0) {
+      const drawn = trail.length > 1 && bright > 0 && (!alone || !!dream); for (const q of g.way) show(q, drawn);
+      if (drawn) {
         const went = trail.map(p => place(p.x, p.y, p.z)), [x, y] = went.at(-1), round = it?.shape ? it.shape.map(p => place(p.x, p.y, p.z)) : ROUND.map(([a, b]) => [x + a * .7, y + b * .7]);
         const d = (it?.shape ? "" : "M" + joined(went)) + "M" + joined(round) + "Z"; // A thing with a form of its own goes without a line.
          for (const q of g.way) set(q, { d, opacity: bright }); set(g.way[1], { stroke: dream?.foe ? g.red : "#e9fbff" });
@@ -370,9 +376,9 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
       }
 
       // The answer: the line that did it lights up, a ring goes out from it, and the words say what it was.
-      const age = answer ? (now - answer.at) / YES : 1; if (age >= 1) answer = null; const glow = text && !words ? lit?.(s) : null; for (const it of g.shape) show(it, !!(answer ? answer.v.shape : glow)); show(g.burst, !!answer);
+      const age = answer ? (now - answer.at) / YES : 1; if (age >= 1) answer = null; const glow = text && !words ? lit?.(s) : null; for (const it of g.shape) show(it, !!(answer ? answer.v.shape && !alone : glow)); show(g.burst, !!answer && !alone);
       if (glow) { const points = joined(glow.map(p => place(p.x, p.y, p.z))); for (const it of g.shape) set(it, { points, opacity: calm ? .9 : .75 + .25 * Math.cos(now / 200) }); }
-      if (answer) {
+      if (answer && !alone) {
         const { v } = answer, [x, y] = place(v.x, v.y, v.z), fade = Math.min(1, (1 - age) * 3);
         set(g.burst, { cx: x, cy: y, r: calm ? 60 : 20 + (answer.big ? 210 : 90) * Math.sqrt(age), "stroke-width": Math.max(.1, (answer.big ? 12 : 6) * (1 - age)), "stroke-opacity": fade });
         const { shape } = v; if (shape) { const points = joined(shape.map(p => place(p.x, p.y, p.z))); for (const it of g.shape) set(it, { points, opacity: fade }); }

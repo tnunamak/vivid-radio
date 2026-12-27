@@ -58,14 +58,15 @@ export function follow(s, rows) {
 const AHEAD = 17, NEAR = 5;
 export const you = s => s.needles[0], rival = s => s.needles[1];
 
-export const say = s => s.cut ? "It burns! Cut it!" : ready(s) ? "Cross your trail!" : "Loop the fish!";
+export const say = s => s.cut ? "Cut Red's burning line!" : ready(s) ? "Cross your trail!" : "Loop the fish!";
 // The loop that the match opens with, three quarters round its fish, and nobody has swum yet.
 const ready = s => !s.score[0] && s.needles[0].wake.at(-1).d < 420;
 
 // Where the hand goes, from the fish itself: right through the trail in the opening, and else around the
-// nearest school and out across the line that led there.
+// nearest school and out across the line that led there. The finger is off the glass before the fish leave the ring, so
+// that nobody waits for them with the finger down.
 export function path(s) {
-  const n = s.needles[0]; if (s.cut) return through(s); if (ready(s)) return [{ x: n.x, y: n.y, down: true, ms: 0 }, { x: n.x, y: n.y, down: true, ms: 380 }, { x: n.x + 78, y: n.y + 6, down: true, ms: 750 }, { x: n.x + 78, y: n.y + 6, down: false, end: true, ms: 120 }];
+  const n = s.needles[0]; if (s.cut) return through(s); if (ready(s)) return [{ x: n.x, y: n.y, down: true, ms: 0 }, { x: n.x, y: n.y, down: true, ms: 300 }, { x: n.x + 78, y: n.y + 6, down: true, ms: 600 }, { x: n.x + 78, y: n.y + 6, down: false, end: true, ms: 120 }];
   let best = null, value = -Infinity;
   for (const f of s.fish) {
     const near = s.fish.filter(q => Math.hypot(q.x - f.x, q.y - f.y) < 34), x = near.reduce((a, q) => a + q.x, 0) / near.length, y = near.reduce((a, q) => a + q.y, 0) / near.length, far = Math.hypot(x - n.x, y - n.y);
@@ -84,7 +85,7 @@ function through(s) {
   const n = s.needles[0], w = s.needles[1].wake, all = w.filter(p => breaks(w, p.d, N)); if (!all.length) return null;
   const mid = (all[0].d + all.at(-1).d) / 2, near = p => Math.hypot(p.x - n.x, p.y - n.y) + .5 * Math.abs(p.d - mid), p = all.reduce((a, b) => near(b) < near(a) ? b : a), far = Math.max(1, Math.hypot(p.x - n.x, p.y - n.y));
   const to = { x: clamp(p.x + (p.x - n.x) * 34 / far, N.left + 3, N.right - 3), y: clamp(p.y + (p.y - n.y) * 34 / far, N.top + 3, N.bottom - 3) };
-  return [{ x: n.x, y: n.y, down: true, ms: 0 }, { x: n.x, y: n.y, down: true, ms: 380 }, { ...to, down: true, ms: 800 }, { ...to, down: false, end: true, ms: 120 }];
+  return [{ x: n.x, y: n.y, down: true, ms: 0 }, { x: n.x, y: n.y, down: true, ms: 300 }, { ...to, down: true, ms: 600 }, { ...to, down: false, end: true, ms: 120 }];
 }
 
 export function judge(s, how) {
@@ -129,7 +130,7 @@ function hunted(s) {
   return !!it && it.polygon.some(p => Math.hypot(p.x - eye.x, p.y - eye.y) < 20);
 }
 export const ideas = [
-  { id: "cut", text: "It burns! Cut it!", when: chance, did: s => s.events.some(e => e.kind === "snap" && !e.by) },
+  { id: "cut", text: "Cut Red's burning line!", when: chance, did: s => s.events.some(e => e.kind === "snap" && !e.by) },
   { id: "close", text: "Close it fast!", when: s => s.cpu?.plan === "look" && hunted(s), holds: hunted, did: s => cuts(s) && mine(s)?.catch.length > 0 },
   { id: "more", text: "Loop two schools!", when: s => !s.over && s.score[0] >= 6 && mine(s)?.catch.length > 0 && mine(s).catch.length < 6, did: s => mine(s)?.catch.length > 6 },
 ];

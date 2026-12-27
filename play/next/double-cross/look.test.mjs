@@ -9,7 +9,7 @@ import { red } from "./red.mjs";
 import { breaks, claims, inside } from "./wake.mjs";
 import { FREE, arrived, freed, marks, ripe } from "./sight.mjs";
 import { SLOW, createPace } from "./pace.mjs";
-import { BARS, WAY, barX, createScene, springs } from "./scene.mjs";
+import { BARS, barX, createScene, springs } from "./scene.mjs";
 import { draw } from "./water.mjs";
 import { PLACE, ending } from "./drawing.mjs";
 import { NAME } from "./name.mjs";
@@ -101,17 +101,6 @@ test("the drawn wake stays where the rules have it, and the picture leaves the m
   }
   assert.ok(pictures > 500 && nets > 200 && cuts > 5, `${pictures} pictures, ${nets} nets, ${cuts} cuts`);
   assert.ok(farthest < 2, `a wake is drawn ${farthest.toFixed(2)} from where it is`);
-});
-
-test("the finger's hint lies clear of every little fish and of the first loop", () => {
-  for (let seed = 1; seed <= 200; seed++) {
-    const scene = createScene({ getContext: () => card().gl, width: W, height: H }, pencil()), s = begin(seed);
-    prepare(scene);
-    scene.draw(s, { ...plainLook(s), started: false }, 0);
-    const { x, y } = scene.spot, [ox, oy] = N.opening;
-    for (const f of s.fish) assert.ok(Math.hypot(Math.max(x - f.x, 0, f.x - x - WAY), f.y - y) > 20, `seed ${seed}`);
-    assert.ok(y - oy > N.radius + 12 && y < N.bottom && x > N.left && x + WAY < N.right, `seed ${seed}`);
-  }
 });
 
 test("only a phone that is busy drawing gets fewer dots, not one that shows thirty pictures a second", () => {

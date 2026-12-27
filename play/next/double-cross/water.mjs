@@ -223,7 +223,7 @@ function names(g, it, t) {
   for (const q of it.sparks) glow(g, q.x, q.y, q.size, q.side === 2 ? gold : light[q.side], q.solid);
 }
 
-export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, started, taught, practice, quiet, calm, burns = 1, title, scars = s.level - 1 }) {
+export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, started, level, practice, quiet, calm, burns = 1, title, scars = s.level - 1 }) {
   const t = calm ? 0 : clock;
   sky(g, pool, "#041823", "#084458", "#063547", "#041823");
   for (let i = 0; i < 88; i++) {
@@ -261,19 +261,8 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, s
   }
   for (const m of marks) warning(g, s, m, t);
   if (!practice) board(g, s, effects, clock, quiet, calm, left, over?.board);
-  if (!taught && (!started || !s.score[0] && s.t < 3 && Math.hypot(s.needles[0].x - 166, s.needles[0].y - 456) < 34)) {
-    const [x, y] = N.opening;
-    const end = x + 92 + Math.sin(t * 5) * 8;
-    line(g, [{ x: x + 18, y: y - 55 }, { x: end, y: y - 55 }], "white", 2);
-    arrow(g, end, y - 55, 0, 8, "white");
-    big(g, "Drag right to cross your wake", 196, y + 89, 18, "white", 5, deep);
-    if (!started) {
-      if (!practice && !quiet && !taught) text(g, "Level " + s.level, W / 2, title ? 97 : 122, 18, "white");
-      text(g, "YOU", x - 8, y - 80, 13, ice);
-      text(g, "RED", s.needles[1].x + 18, s.needles[1].y - 24, 13, light[1]);
-    }
-  }
-  const tip = started && !taught && s.t < 8 ? "Circle fish to score" : NAME.toUpperCase();
+  if (level && !practice) text(g, "Level " + s.level, W / 2, title ? 97 : 122, 18, "white");
+  const tip = started && !practice && s.t < 8 ? "Circle fish to score" : NAME.toUpperCase();
   if (!over && !title) text(g, tip, 200, 704, 14, "#94cacc");
   if (over) closes(g, over, t);
 }
