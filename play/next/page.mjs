@@ -139,6 +139,9 @@ function door(ms) {
   }
   const it = game.s; if (game.ready) spent += ms; ended = it.over ? ended + ms : 0; right ||= it.score?.[0] > 0; others.hidden = it.over ? ended < SETTLED : right || spent < LOST;
 }
+// Second Splash brings the gold to somebody who keeps missing it, and marks the race with eased. Then the
+// sign lights up once in that race. The light runs once for as long as the class stays.
+const lights = () => find("#mark").classList.toggle("lit", page()?.s?.eased != null);
 function card([id, line, href]) {
   const it = document.createElement("a"), picture = Object.assign(new Image(), { loading: "lazy", src: new URL(id + ".webp", ART).href, alt: "" }), words = document.createElement("span"), name = document.createElement("b");
   name.textContent = GAMES[id]?.name ?? "Swallow Me"; words.append(name, line); it.append(picture, words); it.href = href ?? address(id);
@@ -155,7 +158,7 @@ function go() { if (front() && shut) history.replaceState(null, "", address()); 
 if (first && !history.state?.list) { history.replaceState(null, "", address()); history.pushState({ list: true }, "", address(first)); }
 addEventListener("popstate", go); go();
 // A stopped game shows no pictures, so the recorder counts none.
-requestAnimationFrame(function look(now) { requestAnimationFrame(look); if (!sheet.hidden) { still()?.stop(); hears(); } goes(); below(); desk.look(page(), resting ? 0 : now - last); if (!document.hidden) door(awake ? Math.min(1000, now - last) : 0); awake = true; last = now; if (recorder && says()) agree(); });
+requestAnimationFrame(function look(now) { requestAnimationFrame(look); if (!sheet.hidden) { still()?.stop(); hears(); } goes(); below(); lights(); desk.look(page(), resting ? 0 : now - last); if (!document.hidden) door(awake ? Math.min(1000, now - last) : 0); awake = true; last = now; if (recorder && says()) agree(); });
 // Another page of this phone turned it off or on. What is written down counts, not the news: a page
 // that comes back from sleep was told nothing. So it asks then, and at every picture.
 function agree() { desk.look(page()); recorder?.turn(null, true); desk.look(page()); says(); }

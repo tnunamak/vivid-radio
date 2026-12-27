@@ -307,6 +307,15 @@ test("while a game runs there is one sign over it, and the line about recording 
     await page.goto(url + "?game=onepearl"); await ready(); await page.addStyleTag({ content: broken }); await assert.rejects(reach(page), undefined, broken + " was not noticed");
   }
 });
+test("the sign lights up once in a race that has become easier, and not again before the next race", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
+  const { browser, url } = await lab(t), page = await (await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true })).newPage(); page.setDefaultTimeout(20000);
+  await page.goto(url + "?game=secondsplash"); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow.playing?.ready);
+  await page.evaluate(() => { globalThis.lights = 0; document.addEventListener("animationstart", e => { lights += e.animationName === "lit"; }); });
+  // It waits for pictures, not for a time: a browser without a graphics card draws few of them in a second.
+  const eased = async tick => { await page.evaluate(tick => { document.querySelector("iframe").contentWindow.playing.s.eased = tick; }, tick); await page.evaluate(async () => { for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame); }); return page.evaluate(() => lights); };
+  assert.equal(await eased(undefined), 0, "it lights up without a reason"); assert.equal(await eased(300), 1); assert.equal(await eased(900), 1, "a second help lights it again");
+  await page.tap("#mark"); await page.tap("#again"); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing.s.eased == null); await page.waitForFunction(() => !document.querySelector("#mark").className); assert.equal(await eased(300), 2, "the next race has no light");
+});
 test("the radio's links say what they open: the games open the front door, and All games the list", () => {
   const radio = readFileSync(new URL("../public/index.html", import.meta.url), "utf8"), links = Object.fromEntries([...radio.matchAll(/<a [^>]*href="(\/play\/[^".]*)"[^>]*>([^<]+)</g)].map(([, to, says]) => [says, to]));
   assert.deepEqual(links, { "Phone games": "/play/", "All games": "/play/?list" });
