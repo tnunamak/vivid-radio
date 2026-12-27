@@ -1,7 +1,7 @@
 import * as T from "/vendor/three-160.module.js";
 import { breakers } from "./breakers.mjs";
 import { plumes } from "./plumes.mjs";
-import { lens } from "./lens.mjs";
+import { closer, lens } from "./lens.mjs";
 import { pace } from "./pace.mjs";
 import { STEP } from "../../kit/run.mjs";
 import { LIFE } from "./water.mjs";
@@ -15,10 +15,12 @@ import { fry } from "./fry.mjs";
 import { reflection } from "./reflection.mjs";
 import { spray } from "./spray.mjs";
 import { slipstreams } from "./silk.mjs";
-import { thread } from "./throw.mjs";
+import { prize } from "./prize.mjs";
+import { hush } from "./hush.mjs";
+import { coming, SOON } from "./coming.mjs";
 import { title } from "./name.mjs";
 import { look } from "./looks.mjs";
-import { coats } from "./coats.mjs";
+import { coats, night } from "./coats.mjs";
 import { proud } from "./proud.mjs";
 
 export function createView(canvas, params, calm = false) {
@@ -28,8 +30,8 @@ export function createView(canvas, params, calm = false) {
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(75, 1, .1, 240);
   const sea = ocean(), fish = Array.from({ length: 6 }, (_, i) => flier(i)), kind = params.get("lens");
   const near = new T.Scene(), breaking = breakers(), rolls = plumes();
-  const white = new T.Scene(), marked = new T.Scene(), line = thread();
-  near.add(breaking.mesh, rolls.mesh, line.mesh);
+  const white = new T.Scene(), marked = new T.Scene(), gold = prize(fish, calm), quiet = hush(calm);
+  near.add(breaking.mesh, rolls.mesh);
   near.add(...fish.slice(1).map(b => b.root));
   white.add(fish[0].root);
   // The next rival, seen through a porthole at the end of a race.
@@ -37,7 +39,7 @@ export function createView(canvas, params, calm = false) {
   guest.root.visible = false;
   const behind = new T.Scene();
   behind.add(glory.mesh);
-  white.add(guest.root);
+  white.add(guest.root, gold.group);
   scene.add(...fish.map(b => b.mirror));
   renderer.autoClear = false;
   const school = fry(), light = reflection(), mist = spray(), trails = slipstreams();
@@ -50,6 +52,10 @@ export function createView(canvas, params, calm = false) {
   const name = title(calm), above = new T.Scene();
   above.add(name.group);
   let x, y, targets = [], next = 0;
+  function clean(s) {
+    guide.reset(); mist.reset(s); trails.reset(); rolls.reset(); gold.reset(); quiet.reset();
+    fish.forEach((b, i) => b.reset(s.players[i], s.level, s.players.length));
+  }
   function size() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -63,7 +69,8 @@ export function createView(canvas, params, calm = false) {
     prepare(s) {
       // Include the shadow, the first boost and the colours of the
       // instanced fry, even though some are hidden until the first leap.
-      school.draw(s, 0, null, canvas.height, false);
+      school.draw(s, 0, null, canvas.height);
+      gold.show();
       return Promise.all([
         sea.prepare(renderer, camera),
         renderer.compileAsync(scene, camera),
@@ -77,6 +84,11 @@ export function createView(canvas, params, calm = false) {
     get slow() { return guide.slow; },
     screen({ x, y }) {
       const p = new T.Vector3(x, -y, 0).project(camera);
+      return { x: (1 + p.x) * canvas.clientWidth / 2, y: (1 - p.y) * canvas.clientHeight / 2 };
+    },
+    // Where somebody holds a catch, on the glass.
+    mouth(who) {
+      const p = gold.lips(who, new T.Vector3()).project(camera);
       return { x: (1 + p.x) * canvas.clientWidth / 2, y: (1 - p.y) * canvas.clientHeight / 2 };
     },
     measure(ms) { if (budget.measure(ms)) size(); },
@@ -100,17 +112,17 @@ export function createView(canvas, params, calm = false) {
     meet(who) { guest.wear(coats[who], 1, 1); },
     // The race that has just ended was the last one of its tide.
     leave(tide) { next = tide; },
-    reset(s, coming, named = false, tide = 1) {
+    reset(s, upcoming, named = false, tide = 1) {
       next = 0;
       name.reset(named);
       x = s.players[0].x; y = s.players[0].y;
-      guide.reset();
-      sea.reset(s, coming, tide);
-      mist.reset(s);
-      trails.reset();
-      rolls.reset();
-      fish.forEach((b, i) => b.reset(s.players[i], s.level, s.players.length));
+      sea.reset(s, upcoming, tide);
+      clean(s);
     },
+    // The same race goes on from an earlier moment.
+    again(s) { x = s.players[0].x; y = s.players[0].y; clean(s); },
+    // The winning catch has been seen again, so it does not jump once more.
+    settle() { gold.reset(); },
     tick(s) {
       x += (s.players[0].x - x) * .065; y += (s.players[0].y - y) * .065;
       guide.tick(s);
@@ -118,6 +130,8 @@ export function createView(canvas, params, calm = false) {
       fish.forEach((b, i) => b.tick(s.players[i], s.tick, s.players, i ? 0 : rest(s), shoal(s), !!s.players[i] && resting(s, i)));
       if (ghost && ghostly) ghost.tick(ghostly.s.players[0], ghostly.s.tick, []);
       rolls.tick(s);
+      gold.tick(s);
+      quiet.tick(s);
       sea.tick(s);
       mist.tick(s);
       trails.tick(s);
@@ -137,18 +151,21 @@ export function createView(canvas, params, calm = false) {
       if (star) shine.copy(star.who ? coats[star.who] : was).lerp(coats[star.who], grown);
       glory.draw(star, shine, time, w, h, it?.grown < 1.5 ? Math.sin(Math.PI * it.grown / 1.5) : 0);
     },
-    draw(s, time, after = 0, waiting = 0, fraction = 0, podium = null) {
+    draw(s, time, after = 0, waiting = 0, fraction = 0, podium = null, close = null) {
       const f = s.players[0];
       const aspect = canvas.clientWidth / canvas.clientHeight || 1;
       lens(camera, kind, x, y, aspect, canvas.clientHeight);
+      if (close) closer(camera, close.who.map(i => new T.Vector3(s.players[i].x, -s.players[i].y, 0)), close.k, canvas.clientWidth, canvas.clientHeight); else if (camera.view) camera.clearViewOffset();
       // Let the last waves finish after the score has settled.
       const tick = s.tick + after / STEP;
       const water = after ? { ...s, tick, waves: s.waves.filter(w => tick - w.tick <= LIFE) } : s;
       camera.updateMatrixWorld();
-      const seen = guide.read(s), { aim, leader, claims } = seen;
+      const seen = guide.read(s), { leader, claims } = seen, aim = close ? null : seen.aim;
       targets = seen.targets;
       if (next && podium) sea.leave(next, podium.t);
-      sea.draw(water, time, renderer, camera, waiting, aim);
+      // What stands in full colour concerns White now: his own wave, or one that is about to reach him.
+      const soon = close ? null : coming(s, aim), still = quiet.at(tick, night.value);
+      sea.draw(water, time, renderer, camera, waiting, aim, soon, still.k);
       const pulse = guide.pulse(tick + fraction);
       fish.forEach((b, i) => {
         const target = targets.find(t => t.who === i);
@@ -156,24 +173,24 @@ export function createView(canvas, params, calm = false) {
           const group = podium?.stand[i] > 0 ? white : target || s.splash?.who === i || s.splash?.from === i ? marked : near;
           if (b.root.parent !== group) group.add(b.root);
         }
+        b.hush(!still.k || still.part(i) ? 0 : still.k);
         b.draw(s.players[i], tick, time, camera, aspect, target, s.splash, pulse);
       });
       this.podium(podium, time);
-      line.draw(s, tick, fish, camera, canvas);
-
-      school.draw(s, time, aim?.hit, canvas.height, leader, after, claims);
+      gold.draw(s, tick, time, canvas.height, !!podium?.stand.some(k => k > 0));
+      school.draw(s, time, aim?.hit, canvas.height, leader, claims);
       mist.draw(s, canvas.height, after);
       trails.draw(s, after);
       if (aim) light.draw(f, aim, time, renderer.getPixelRatio(), waiting);
       else light.group.visible = false;
-      breaking.draw(aim?.face, s.tick, time);
+      breaking.draw(soon ? { ...soon, dir: soon.side, peak: 15, push: soon.kind === "push", from: SOON } : aim?.face?.wave.who ? null : aim?.face, s.tick);
       rolls.draw(s, after);
       renderer.clear();
       renderer.render(scene, camera);
       name.draw(tick + fraction, time, this.screen(f), canvas.clientWidth, canvas.clientHeight, renderer.getPixelRatio());
       if (name.group.visible) renderer.render(above, camera);
       renderer.clearDepth();
-      if (ghost && ghostly) {
+      if (ghost && ghostly && !close) {
         // It gives way to whoever is there, and leaves when its race is over.
         const g = ghostly.s.players[0], clear = room(g, s);
         faint.value += ((s.over || ghostly.over ? 0 : clear) - faint.value) * (calm ? 1 : .14);

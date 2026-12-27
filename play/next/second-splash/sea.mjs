@@ -76,6 +76,7 @@ const paint = TURN + POOL + BEACON + `
   uniform float time;
   uniform vec3 sun, moon;
   uniform vec4 cups[6];
+  uniform float hush;
   void main() {
     vec2 screen = gl_FragCoord.xy / resolution;
     vec2 plane = p.xy + p.z * vec2(.33,-.47);
@@ -177,6 +178,8 @@ const paint = TURN + POOL + BEACON + `
     }
     float free = smoothstep(1.2,10.7,distanceToFish);
     c *= .77 + .23 * free;
+    // While a catch is counted the water sinks, but the shore keeps its light.
+    c *= 1. - hush * (1. - .75 * lip);
     if (lagoon.w > 0.) c = pooled(c, p, coats[0], pool, salt, warp, free);
     float strength = max(foam.x, foam.y) * (0.16 + 0.84 * free);
     float red = foam.y / max(.001, foam.x + foam.y);
@@ -253,7 +256,7 @@ export function ocean() {
   const spray = surfSpray(wakes, resolution, LIMIT);
   const uniforms = { ...common, ...lit.uniforms, ...rests.uniforms, moon: { value: moon }, coats: { value: coats }, worn, wakes: { value: wakes },
     swimmers: { value: swimmers }, cups: { value: cups }, count: { value: 0 },
-    behind: { value: target.texture }, resolution: { value: resolution } };
+    behind: { value: target.texture }, resolution: { value: resolution }, hush: { value: 0 } };
   const material = new T.ShaderMaterial({
     side: T.BackSide, uniforms, vertexShader: vertex, fragmentShader: paint,
   });
@@ -296,7 +299,8 @@ export function ocean() {
       if (own.glow > to.glow) common.sun.value.setY(high - .62 * (k < .5 ? 4 * k * k : (2 - 2 * k) ** 2));
     },
     tick(s) { lit.tick(s); rests.tick(s); },
-    draw(s, time, renderer, camera, waiting, aim) {
+    draw(s, time, renderer, camera, waiting, aim, soon = null, hush = 0) {
+      uniforms.hush.value = hush;
       lit.draw();
       common.time.value = time;
       rests.draw(s.tick);
@@ -315,7 +319,7 @@ export function ocean() {
         if (f?.wet) {
           const pulse = !i && !s.tick ? -1 - (.12 + waiting / 2.76) % 1 : f.kick / 36;
           // His own wave lifts the water under him as soon as it would throw him.
-          cups[i].set(Math.sin(f.a), -Math.cos(f.a), i ? f.pressure : Math.max(f.pressure, .85 * lit.lift), pulse);
+          cups[i].set(Math.sin(f.a), -Math.cos(f.a), i ? .35 * f.pressure : Math.max(f.pressure, .85 * lit.lift), pulse);
         }
         else cups[i].set(0,0,0,0);
       }
@@ -329,11 +333,12 @@ export function ocean() {
         // In the dark White can follow the own ring until it closes, also where nobody can reach it.
         const usable = own.glow && !w.who ? +(f.arc > 0 && f.arc < HALF) : whitecap(s, w, f.arc);
         const newborn = Math.max(0, 1 - (s.tick - w.tick) / 34);
-        const hot = aim?.face?.wave === w && aim.face.peak >= 11.5;
-        const day = s.players.length <= 2 ? 1 : !w.who ? .54 : .104;
+        // A rival's wave is faint until it is about to reach White.
+        const hot = w.who ? soon?.wave === w : aim?.face?.wave === w && aim.face.peak >= 11.5;
+        const day = w.who ? .05 : s.players.length <= 2 ? 1 : .54;
         // White's newest ring is the one to follow. All others stay behind it.
         const dark = ember(s.tick - w.tick, hot ? 2 : +(w === latest), w.who, s.players.length);
-        const light = usable * mix(Math.max(hot ? 1 : day, .79 * newborn), dark, own.glow);
+        const light = usable * mix(Math.max(hot ? 1 : day, (w.who ? .2 : .79) * newborn), dark, own.glow) * (hot ? 1 : 1 - hush);
         const j = i * 8;
         data[j] = Math.sin(w.a); data[j + 1] = -Math.cos(w.a);
         data[j + 2] = w.who ? -f.arc : f.arc; data[j + 3] = f.height;

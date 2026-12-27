@@ -269,7 +269,7 @@ test("takeme on every glass: the words of the lesson never lie on the moon", asy
     for (let i = 0; i < 700; i++) {
       clock += 1000 / 60; page.frame(); const it = made[0]; if (!it || it.style.display === "none") continue; seen.add(it.textContent);
       if (it.textContent === "Reach the moon!") { assert.match(it.style.top, /^min\(77%, /); continue; } // Low down, while the two fly.
-      const { moon } = lens(page.playing.s, w / unit, h / unit), top = parseFloat(it.style.top); assert.ok(top >= 0 && top + 42 < h); if (page.playing.s.tick === 0 && i > 130 && i < 200) assert.ok(top >= (moon.y + moon.r) * unit - 1 || top + 42 <= (moon.y - moon.r) * unit + 1, top + " on " + w);
+      const { moon } = lens(page.playing.s, w / unit, h / unit), top = parseFloat(it.style.top) + (Number(/ (\S+)px/.exec(it.style.translate)?.[1]) || 0); assert.ok(top >= 0 && top + 42 < h); if (page.playing.s.tick === 0 && i > 130 && i < 200) assert.ok(top >= (moon.y + moon.r) * unit - 1 || top + 42 <= (moon.y - moon.r) * unit + 1, top + " on " + w);
     }
     assert.deepEqual([...seen].slice(0, 2), ["Reach the moon!", "Pull down, let go!"]);
     // And in the race that follows, where nobody touches.

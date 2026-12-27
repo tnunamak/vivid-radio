@@ -65,7 +65,7 @@ const bodyPaint = `
   varying vec2 st;
   varying float part;
   uniform vec3 dye;
-  uniform float scarlet, taut, time;
+  uniform float scarlet, taut, time, quiet;
   void main() {
     vec3 n = normalize(norm);
     float key = clamp(dot(n, vec3(-.55, .47, .70)) * .62 + .43, 0., 1.);
@@ -85,7 +85,7 @@ const bodyPaint = `
     if (part > .5) c = vec3(1.,.84,.22);
     if (part > 1.5) c = ink + .13 * key * vec3(0.,.5,.87);
     if (part > 2.5) c = vec3(1.,1.,.95);
-    gl_FragColor = vec4(c,1.);
+    gl_FragColor = vec4(c * (1. - quiet),1.);
   }`;
 
 function sails() {
@@ -130,7 +130,7 @@ const finPaint = `
   uniform vec3 dye;
   uniform vec3 before;
   uniform float early, grown;
-  uniform float scarlet, taut, time, level, rush, edge, loaded, night, under;
+  uniform float scarlet, taut, time, level, rush, edge, loaded, night, under, quiet;
   void main() {
     float u = st.x, v = st.y;
     // New fins run out over the old ones, from the body to the tips.
@@ -181,7 +181,7 @@ const finPaint = `
       c = mix(c, lip, outer);
       alpha = 1.;
     }
-    gl_FragColor = vec4(c, alpha);
+    gl_FragColor = vec4(c * (1. - quiet), alpha);
   }`;
 
 // The reflected fish uses the same spine and fin rays as its body. The
@@ -215,7 +215,7 @@ function wetSkin(geometry, vertexShader, u) {
 function model(red, i) {
   const body = new T.Group(), hide = skin();
   const uniforms = { night, scarlet: { value: +red }, dye: { value: coats[i] }, before: { value: coats[i] }, early: { value: +red }, grown: { value: 9 } }, flesh = { value: +red };
-  for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush", "edge", "outline", "loaded", "under"]) uniforms[name] = { value: 0 };
+  for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush", "edge", "outline", "loaded", "under", "quiet"]) uniforms[name] = { value: 0 };
   body.add(new T.Mesh(hide, new T.ShaderMaterial({
     uniforms: { ...uniforms, scarlet: flesh, border: { value: 0 } }, vertexShader: bodyVertex, fragmentShader: bodyPaint,
   })));
@@ -245,7 +245,7 @@ function model(red, i) {
 // has no ink and no gold, so nobody takes it for the one they steer.
 function pale(faint) {
   const body = new T.Group(), uniforms = { faint };
-  for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush", "edge", "outline", "loaded", "under", "border"]) uniforms[name] = { value: 0 };
+  for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush", "edge", "outline", "loaded", "under", "quiet", "border"]) uniforms[name] = { value: 0 };
   const light = (geometry, vertexShader, ribs) => {
     const material = new T.ShaderMaterial({ uniforms, vertexShader, transparent: true, depthWrite: false, side: ribs ? T.DoubleSide : T.FrontSide,
       fragmentShader: `
@@ -287,7 +287,9 @@ export function flier(i, faint = null) {
   const nose = new T.Vector3(), centre = new T.Vector3(), place = new T.Vector3();
   root.add(frame); frame.add(body);
   let bearing, spread, lean, tension, size, fold, hit, crowd, calm, glance, under = 0, here = false;
-  return { root, mirror,
+  return { root, mirror, body, get size() { return size; },
+    // How far this fish stands back while the gold of others is counted.
+    hush(k) { u.quiet.value = k; },
     // Another dye on the fins, and a little of it on the body.
     // gift: they are new, and wait for hero() to grow them.
     wear(dye, fin, share, gift = false) {

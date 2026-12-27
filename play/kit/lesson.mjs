@@ -80,7 +80,7 @@
 import { foresee } from "./foresee.mjs";
 import { keep } from "./keep.mjs";
 import { shelfOf } from "./shelf.mjs";
-import { createHand, turnFor, WIDE } from "./hand.mjs";
+import { createHand, place as lay, turnFor, WIDE } from "./hand.mjs";
 import { LESSON, PLAYED, rolesOf } from "./roles.mjs";
 
 const SVG = "http://www.w3.org/2000/svg", HESITATE = 3000, LOST = 7000, YES = 1500, WAKE = 1500, FADE = 300;
@@ -290,7 +290,8 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
       if (text && g.look !== look) { g.look = look; g.command.textContent = text; g.command.className = kind; g.command.style.transform = `translateX(-50%) scale(${fit(g.command, within)})`; }
       show(g.band, !!counts); if (counts) { const u = (now - counts) / COUNTS, slide = calm ? 0 : soft(Math.min(1, u * 6)) - 1 + soft(Math.max(0, u * 6 - 5)); g.band.style.transform = `translateX(${(slide * 100).toFixed(1)}%)`; }
       // Under the disc while that is high up, and over it once it has come down.
-      const disc = text && !dream && clear?.(s); g.command.style.top = dream?.it.top ?? ""; g.command.style.color = dream?.foe ? g.red : ""; if (disc) { const high = g.command.offsetHeight || 40, under = disc.y + disc.r + 10, over = disc.y - disc.r - 10 - high; g.command.style.top = (over < 6 || under < innerHeight * .35 ? under : over).toFixed(1) + "px"; }
+      // The disc moves in every picture, so the words follow it by translate: another top would paint them anew.
+      const disc = text && !dream && clear?.(s); let moved = 0; g.command.style.top = dream?.it.top ?? (disc ? "0px" : ""); g.command.style.color = dream?.foe ? g.red : ""; if (disc) { const high = g.command.offsetHeight || 40, under = disc.y + disc.r + 10, over = disc.y - disc.r - 10 - high; moved = over < 6 || under < innerHeight * .35 ? under : over; } g.command.style.translate = moved ? `0 ${moved.toFixed(1)}px` : "";
 
       // On a small glass the words of the goal stay above the button.
       if (dream?.it.top && button) g.command.style.top = `min(${dream.it.top}, ${(button.getBoundingClientRect().top - g.command.offsetHeight - 8).toFixed(1)}px)`;
@@ -301,7 +302,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
       for (const it of g.sign) show(it, !!me); const mine = !!me && on && named && !hand.turns; show(g.self, mine);
       if (me) {
         const [x, y] = place(me.x, me.y, me.z), u = Math.min(1, run.ms / run.sign), r = calm ? 1 : 1 + (me.shape ? .4 : 1.15) * (1 - soft(Math.min(1, u * 1.6))) + (me.shape ? .02 : .07) * Math.sin(run.ms / 90), fade = Math.min(1, run.ms / 160) * Math.max(0, Math.min(1, (TOUCH + 250 - t) / 250));
-        if (mine) { const { offsetTop: top, offsetHeight: high } = g.command; g.self.style.transform = at(x, text ? beside(y, top, top + high) : y - 60, g.self.offsetWidth / 2 + 6); g.self.style.opacity = fade; }
+        if (mine) { const top = g.command.offsetTop + moved, high = g.command.offsetHeight; g.self.style.transform = at(x, text ? beside(y, top, top + high) : y - 60, g.self.offsetWidth / 2 + 6); g.self.style.opacity = fade; }
         const points = joined(me.shape ? me.shape.map(p => place(p.x, p.y, p.z)).map(p => [x + (p[0] - x) * r, y + (p[1] - y) * r]) : ROUND.map(([a, b]) => [x + a * r, y + b * r]));
         g.sign.forEach((it, i) => set(it, { points, "stroke-width": i ? 4 : 9, opacity: fade }));
       }
@@ -317,10 +318,10 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
          for (const q of g.way) set(q, { d, opacity: bright }); set(g.way[1], { stroke: dream?.foe ? g.red : "#e9fbff" });
       }
       const waiting = !on && !still && !dream && words?.until === Infinity; show(g.go, waiting); // Under the words.
-      if (waiting) { g.go.style.top = g.command.offsetTop + g.command.offsetHeight + 8 + "px"; g.go.style.transform = `translateX(-50%) scale(${fit(g.go)})`; g.go.style.opacity = calm ? 1 : .65 + .35 * Math.cos(now / 260); }
+      if (waiting) { g.go.style.top = g.command.offsetTop + g.command.offsetHeight + 8 + "px"; g.go.style.translate = g.command.style.translate; g.go.style.transform = `translateX(-50%) scale(${fit(g.go)})`; g.go.style.opacity = calm ? 1 : .65 + .35 * Math.cos(now / 260); }
       const foe = waiting ? rival?.(s) : null; for (const q of g.other) show(q, !!foe); show(g.foe, !!foe);
       if (foe) { const [x, y] = place(foe.x, foe.y, foe.z), points = joined(foe.shape ? foe.shape.map(p => place(p.x, p.y, p.z)) : ROUND.map(([a, b]) => [x + a, y + b])), half = g.foe.offsetWidth / 2 + 6; for (const q of g.other) set(q, { points });
-        g.foe.style.transform = at(x, waiting ? beside(y, g.command.offsetTop, g.go.offsetTop + g.go.offsetHeight) : y - 60, half);
+        g.foe.style.transform = at(x, waiting ? beside(y, g.command.offsetTop + moved, g.go.offsetTop + moved + g.go.offsetHeight) : y - 60, half);
       }
       // Where the move goes through. An arrow points into it when the last try went past it.
       const asks = text && !answer && !dream && words?.until !== Infinity, hole = asks ? gate?.(s) : null, points = hole && joined(hole.shape.map(p => place(p.x, p.y, p.z))); for (const q of g.through) { show(q, !!hole); if (hole) set(q, { points, opacity: calm ? 1 : .8 + .2 * Math.cos(now / 200) }); }
@@ -339,7 +340,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
         // The head points where the last stretch of the line went.
         let from = line.length - 2; while (from > 0 && Math.hypot(x - line[from][0], y - line[from][1]) < 12) from--;
         const dx = x - line[from][0], dy = y - line[from][1], far = Math.hypot(dx, dy) || 1;
-        g.hand.style.left = ax + "px"; g.hand.style.top = ay + "px"; g.hand.style.opacity = Math.min(1, t / 120, Math.max(0, (lift + LIFT + 500 - ms) / 200));
+        lay(g.hand, ax, ay); g.hand.style.opacity = Math.min(1, t / 120, Math.max(0, (lift + LIFT + 500 - ms) / 200));
         g.pose({ x, y, way: line, ahead: { x: dx / far, y: dy / far }, turn: run.turn, touch: 1 - (1 - Math.min(1, t / TOUCH)) ** 2, pulse: Math.min(1, ms / 500), up: Math.max(0, Math.min(1, (ms - lift) / LIFT)) });
       }
 

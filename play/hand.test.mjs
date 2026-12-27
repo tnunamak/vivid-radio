@@ -68,8 +68,8 @@ for (const id of ["takeme", "byabreath", "hitch"]) test(id + ": the page lays it
   // Every page asks for the calm look before it builds its lesson, so all that the lesson makes is seen from there on.
   let clock = 0, watched = false; const [w, h] = [320, 524], sea = 1322474, made = [], watch = () => { if (watched) return; watched = true; const { createElement } = document; document.createElement = tag => { const it = createElement(tag); made.push(it); return it; }; };
   const page = await openPage(new URL("./next/" + GAMES[id].folder + "/page.mjs?hand", import.meta.url).href, { newcomer: true, search: "?quiet&seed=" + sea, innerWidth: w, innerHeight: h, performance: { now: () => clock }, matchMedia: () => { watch(); return { matches: false, addEventListener() {}, removeEventListener() {} }; }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} } });
-  let hand; for (let i = 0; i < 240 && !hand; i++) { clock += 1000 / 60; page.frame(); hand = made.find(it => parseFloat(it.style.left) && it.innerHTML?.includes("hand-palm")); }
+  let hand; for (let i = 0; i < 240 && !hand; i++) { clock += 1000 / 60; page.frame(); hand = made.find(it => it.style.translate && it.innerHTML?.includes("hand-palm")); }
   const all = (await WAYS[id]())(sea)(w, h), [, x, y] = all[0], turn = turnFor(all.filter(([p], i) => p.down || all[i - 1]?.[0].down).map(([, x, y]) => [x, y]), hand.offsetWidth / WIDE, h); if (id === "hitch") assert.ok(turn, "nothing was turned");
   assert.ok(hand.querySelector(".hand-palm").style.transform.includes("rotate(" + (turn - 15) + "deg)"), hand.querySelector(".hand-palm").style.transform);
-  assert.ok(Math.hypot(parseFloat(hand.style.left) - x, parseFloat(hand.style.top) - y) < 25, [hand.style.left, hand.style.top, x, y] + "");
+  assert.ok(Math.hypot(...hand.style.translate.split(" ").map((at, i) => parseFloat(at) - [x, y][i])) < 25, [hand.style.translate, x, y] + "");
 });

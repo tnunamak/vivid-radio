@@ -113,18 +113,16 @@ test("a recorded four-fish race from before the loose catch keeps its result", a
   assert.equal(race.record().mark, "c0a09945");
 });
 
-test("the winning school bursts where the catch settled, even with the next one on the way", async () => {
+test("once the winning catch has settled no school is left to eat", async () => {
   await import("../../glass.mjs");
   const { fry } = await import("./fry.mjs");
   const s = hold(seed, 3, log, 458);
   s.score[3] = 4;
-  while (s.tick < 473) step(s);
-  assert.equal(s.winner, 3);
   const effect = fry(), food = effect.group.children[0];
   effect.draw(s, s.tick / 120, null, 640);
-  assert.equal(food.count, 16);
-  const winner = s.players[3], a = food.instanceMatrix.array;
-  for (let j = 0; j < food.count; j++) {
-    assert.ok(Math.hypot(a[j * 16 + 12] - winner.x, a[j * 16 + 13] + winner.y) < 10);
-  }
+  assert.ok(food.count > 0);
+  while (s.tick < 473) step(s);
+  assert.equal(s.winner, 3);
+  effect.draw(s, s.tick / 120, null, 640);
+  assert.equal(food.count, 0);
 });
