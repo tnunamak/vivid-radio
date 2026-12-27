@@ -63,8 +63,12 @@ test("a piece of a visit is kept, and anything a visit could not hold is refused
   const bad = [{}, [], piece(-1), piece(1.5), piece(0, []), piece(0, "x"), piece(0, [["0", "do"]]), piece(0, [[-1, "do"]]), piece(0, [[0, "Do it"]]), piece(0, [[0, "do", []]]), piece(0, [[0, "do", {a: {b: 1}}]]),
     piece(0, [[0, "do", {a: "x".repeat(201)}]]), piece(0, [[0, "hand", {log: "<script>"}]]), piece(0, [[0, "do", {a: ["x"]}]]), piece(0, undefined, {ip: "1.2.3.4"}), piece(0, undefined, {visit: "../../state"}), piece(0, undefined, {v: 2}), piece(0, Array(1001).fill([0, "do"]))];
   for (const body of bad) assert.equal(await post("trace", body), 400, JSON.stringify(body).slice(0, 80));
+  // The date of a race everybody can swim that day is a real one.
+  const dated = day => post("trace", piece(1, [[0, "end", {tune: {level: 2, day}}]]));
+  for (const day of [-1, 1.5, 0, 20270230, 20271301, 1e9, "2027-03-04", null]) assert.equal(await dated(day), 400, String(day));
   assert.equal(await post("trace", piece(0, [[0, "hand", {log: "x".repeat(7e4)}]])), 413);
   assert.equal(read("trace").length, 1);
+  for (const day of [20270304, 20280229, undefined]) assert.equal(await dated(day), 204, String(day));
 });
 test("a flood of pieces is refused, and a match can still be saved", async t => {
   const {post} = await site(t, {tracesPerMinute: 3, perMinute: 2, now: () => 0});

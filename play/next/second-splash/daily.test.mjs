@@ -2,6 +2,7 @@
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { openPage } from "../../glass.mjs";
+import { consentOf } from "../../kit/consent.mjs";
 import { mark } from "../../kit/session.mjs";
 import { shelfOf } from "../../kit/shelf.mjs";
 import { better, clock, diary, FIELD, plain, room, said, seedOf, shade, today } from "./daily.mjs";
@@ -41,6 +42,7 @@ test("a win beats every loss, a quick one a slow one, and the words tell which",
   assert.ok(better(race(false, 10), null)); assert.ok(!better(race(true, 3000), race(true, 3000)));
   assert.equal(clock(2568), "21.4 s");
   assert.equal(said({ was: null, now: race(true, 2568), best: true }), "21.4 s today");
+  assert.equal(said({ was: null, now: race(true, 2568), best: true }, false), "21.4 s", "after midnight it was not today");
   assert.equal(said({ was: race(true, 2712), now: race(true, 2568), best: true }), "1.2 s faster");
   assert.equal(said({ was: race(true, 2568), now: race(true, 2664), best: false }), "0.8 s behind your best");
   assert.equal(said({ was: race(true, 2568), now: race(true, 2570), best: false }), "Level with your best");
@@ -67,7 +69,7 @@ function live(day, late) {
 }
 
 test("the pale fish swims the kept race stroke for stroke, tick for tick", () => {
-  const day = "2027-03-04", { s, log } = live(day, 30), again = shade({ day, league: s.league, ticks: s.tick, log });
+  const day = "2027-03-04", { s, log } = live(day, 30), again = shade({ seed: s.seed, league: s.league, ticks: s.tick, log });
   assert.ok(s.players[0].launches > 5);
   for (let i = 0; i < s.tick; i++) { assert.ok(!again.over); again.tick(); }
   assert.equal(mark(again.s), mark(s)); assert.ok(again.over);
@@ -76,17 +78,85 @@ test("the pale fish swims the kept race stroke for stroke, tick for tick", () =>
 
 test("a page keeps the best race of each day apart, and nothing damaged", async () => {
   await openPage(new URL("page.mjs", import.meta.url).href, { parent: { shelf: shelfOf(new Map()) } });
-  const book = diary("t"), s = (ticks, winner, score = 5) => ({ tick: ticks, league: 14, winner, score: [score, 0] });
-  assert.equal(book.load("a"), null);
-  assert.deepEqual([book.after("a", s(900, 0), []).best, book.after("a", s(950, 0), []).best, book.after("a", s(800, 0), []).best], [true, false, true]);
-  assert.equal(book.load("a").ticks, 800);
-  assert.equal(book.load("b"), null, "yesterday's race came along");
-  assert.equal(book.after("b", s(2000, 1, 1), []).was, null); assert.equal(book.load("b").won, false);
+  const [a, b, c, d] = ["2027-03-01", "2027-03-02", "2027-03-03", "2027-03-04"], book = diary("t"), s = (ticks, winner, score = 5) => ({ tick: ticks, league: 14, winner, score: [score, 0] });
+  const after = (day, race) => book.after(day, { ...race, seed: seedOf(day) }, []);
+  assert.equal(book.load(a), null);
+  assert.deepEqual([after(a, s(900, 0)).best, after(a, s(950, 0)).best, after(a, s(800, 0)).best], [true, false, true]);
+  assert.equal(book.load(a).ticks, 800);
+  assert.equal(book.load(b), null, "yesterday's race came along");
+  assert.equal(after(b, s(2000, 1, 1)).was, null); assert.equal(book.load(b).won, false);
   // The clock goes back to a, and on to b again.
-  assert.equal(book.after("a", s(900, 0), []).was.ticks, 800); assert.equal(book.load("a").ticks, 800); assert.equal(book.load("b").ticks, 2000);
-  assert.equal(book.after("b", s(3000, 1, 3), []).was.score, 1); assert.equal(book.load("b").score, 3);
-  for (const day of ["c", "d"]) book.after(day, s(700, 0), []);
-  assert.deepEqual(["a", "b", "c", "d"].map(day => book.load(day)?.ticks), [undefined, 3000, 700, 700], "it keeps a pile, or lost a day too early");
+  assert.equal(after(a, s(900, 0)).was.ticks, 800); assert.equal(book.load(a).ticks, 800); assert.equal(book.load(b).ticks, 2000);
+  assert.equal(after(b, s(3000, 1, 3)).was.score, 1); assert.equal(book.load(b).score, 3);
+  for (const day of [c, d]) after(day, s(700, 0));
+  assert.deepEqual([a, b, c, d].map(day => book.load(day)?.ticks), [undefined, 3000, 700, 700], "it keeps a pile, or lost a day too early");
+});
+
+test("a kept race counts only in the lagoon it was swum in", async () => {
+  const shelf = shelfOf(new Map()), day = today(), row = seed => ({ day, seed, league: 14, ticks: 2568, score: 5, won: true, log: [] });
+  const put = race => shelf(shelf.stamp()).set("progress:secondsplash:today", { v: 1, races: [race] });
+  let visit = 0; const words = async () => { await openPage(new URL("page.mjs?daily-lagoon" + ++visit, import.meta.url).href, { parent: { shelf }, search: "?today&quiet" }); return document.querySelector("#home").innerHTML; };
+  put(row(seedOf(day))); assert.match(await words(), /Beat <b>21.4 s/);
+  for (const seed of [LAGOONS.find(q => q !== seedOf(day)), undefined]) { put(row(seed)); assert.match(await words(), /The same for everybody/, "an old best stands in a new lagoon"); }
+  put({ ...row(undefined), day: "no day" }); assert.match(await words(), /The same for everybody/);
+});
+
+test("three older days swum in private do not push today's open best away", async () => {
+  const keep = new Map(), consent = consentOf(keep), shelf = shelfOf(keep), row = day => ({ day, seed: seedOf(day), league: 14, ticks: 2568, score: 5, won: true, log: [] });
+  consent.turn(true); shelf(shelf.stamp()).set("progress:t", { v: 1, races: [row("2027-03-04")] });
+  consent.turn(false); shelf(shelf.stamp()).set("progress:t", { v: 1, races: ["2027-03-03", "2027-03-02", "2027-03-01"].map(row) });
+  await openPage(new URL("page.mjs?daily-private", import.meta.url).href, { parent: { shelf }, newcomer: true });
+  const book = diary("t"), day = "2027-03-04"; assert.equal(book.load(day)?.ticks, 2568);
+  book.after(day, { tick: 2000, seed: seedOf(day), league: 14, winner: 0, score: [5, 0] }, []); assert.equal(book.load(day).ticks, 2000);
+});
+
+// Somebody at the fourth race of the season.
+async function veteran(name, { shelf = shelfOf(new Map()), search } = {}) {
+  shelf(shelf.stamp()).set("progress:secondsplash", { v: 1, season: 1, beaten: 3 }); shelf(shelf.stamp()).set("level:secondsplash", { at: 4 });
+  const page = await openPage(new URL("page.mjs?" + name, import.meta.url).href, { parent: { shelf }, ...(search && { search }) }), q = id => document.querySelector(id);
+  const finish = (who, mine = 0) => {
+    page.down(125); page.up(125); const { s } = page.playing; s.score[0] = mine; s.score[who] = 4; s.players[who].a = shoal(s).a;
+    for (let i = 0; i < 400 && !s.over; i++) page.frame();
+    assert.equal(s.winner, who);
+  };
+  return { page, shelf, finish, door: q("#daily"), coat: q("#coat"), home: q("#home"), press: q("#press") };
+}
+
+test("whoever loses in today's water has not forgotten the season", async t => {
+  // The shown hand comes round by the clock of the pictures.
+  t.mock.method(performance, "now", () => 0);
+  for (const search of [undefined, "?today&quiet"]) {
+    const { page, finish, door, press } = await veteran("daily-lesson" + !!search, { search });
+    const shows = () => { let seen = false; for (let i = 0; i < 300; i++) { page.frame(); seen ||= !press.hidden; } return seen; };
+    if (!search) { assert.ok(!shows()); door.onclick(); }
+    finish(1); door.onclick(); assert.equal(page.playing.s.level, 4);
+    assert.ok(!shows(), "the fourth race begins with the first lesson");
+  }
+  // How his finger aims is known afterwards as before, and it is the season's own.
+  const { page, door, coat, home } = await veteran("daily-aim"), habit = { points: 1, back: 0, eye: 0 };
+  page.playing.s.players[0].habit = { ...habit }; door.onclick(); door.onclick();
+  assert.deepEqual(page.playing.s.habit, habit, "one look at today's water and the rivals do not know him");
+  coat.onclick(); const there = home.innerHTML; assert.match(there, /Beat <b/); coat.onclick();
+  door.onclick(); coat.onclick(); assert.equal(home.innerHTML, there, "the season looks different from today's water");
+});
+
+test("one pale fish, however often he goes in and out, and it leaves with its race", async () => {
+  const { Scene } = await import("three"), { add } = Scene.prototype, made = [];
+  const shelf = shelfOf(new Map()), day = today();
+  // A race that ends for no reason the rules know: the two others were still far from winning.
+  shelf(shelf.stamp()).set("progress:secondsplash:today", { v: 1, races: [{ day, seed: seedOf(day), league: start(1, { level: 1 }).league, ticks: 240, score: 5, won: true, log: [[0, "d", 200, 400], [6, "u", 200, 400]] }] });
+  const { page, door } = await veteran("daily-ghost", { shelf });
+  Scene.prototype.add = function (...all) { made.push(this); return add.apply(this, all); };
+  try { door.onclick(); door.onclick(); door.onclick(); } finally { Scene.prototype.add = add; }
+  assert.equal(made.length, 1, made.length + " pale fish in the lagoon");
+  let drawn = 0; made[0].onBeforeRender = () => drawn++;
+  // It is made ready on the graphics card first, which takes a moment.
+  for (let i = 0; i < 20; i++) { page.frame(); await new Promise(r => setTimeout(r, 5)); }
+  // White stays out of its way, or it would not show itself.
+  const until = tick => { const { s } = page.playing; while (s.tick < tick && !s.over) { Object.assign(s.players[0], { x: 45, y: 45 }); page.frame(); } assert.ok(!s.over); };
+  page.down(125); page.up(125); until(200); assert.ok(drawn > 0, "no pale fish was drawn");
+  until(500); drawn = 0; until(540);
+  assert.equal(drawn, 0, "it stands in the lagoon after its race");
 });
 
 test("today's water leaves the season alone, brings the best race back, and one press leads out again", async () => {
@@ -164,6 +234,26 @@ test("a race over midnight belongs to the day it began on, and the sun rises aga
     // Midnight passes while the start of a race waits on the glass.
     page.again(); mock.timers.setTime(new Date(2027, 2, 6, 0, 1).getTime()); page.down(125);
     assert.deepEqual([page.playing.day, page.playing.s.seed], [20270306, seedOf("2027-03-06")]); page.up(125);
+  } finally { mock.timers.reset(); }
+});
+
+test("midnight also passes over an end card, a waiting start and the recording switch", async () => {
+  const at = (...when) => new Date(2027, 2, ...when).getTime(); mock.timers.enable({ apis: ["Date"], now: at(4, 23, 58) });
+  try {
+    const keep = new Map(), consent = consentOf(keep), shelf = shelfOf(keep); consent.turn(true);
+    const { page, finish, door } = await veteran("daily-dawn", { shelf }), end = () => document.querySelector("#end").querySelector("strong").textContent, who = () => document.querySelector("#who").innerHTML;
+    door.onclick(); finish(0, 4); assert.match(end(), /s today$/); assert.match(who(), /Beat/);
+    mock.timers.setTime(at(5, 0, 1)); page.frame();
+    assert.match(end(), /^\d+\.\d s$/, "yesterday's race was today"); assert.match(who(), /First to five/, "yesterday's best stands over today's race");
+    // The card of a season race: the sun rises on it.
+    door.onclick(); finish(1); door.onclick(); finish(1); door.onclick(); finish(1); assert.ok(!door.innerHTML.includes("rising"));
+    mock.timers.setTime(at(6, 0, 1)); page.frame(); assert.ok(door.innerHTML.includes("rising"), "today's race counts as swum");
+    // A start that waits is the new day's before anybody touches it.
+    door.onclick(); finish(1, 2); page.again(); assert.equal(page.playing.day, 20270306);
+    mock.timers.setTime(at(7, 0, 1)); page.frame(); assert.deepEqual([page.playing.day, page.playing.s.seed], [20270307, seedOf("2027-03-07")]);
+    // Midnight and the switch at once.
+    mock.timers.setTime(at(8, 0, 1)); consent.turn(false); page.down(125);
+    assert.deepEqual([page.playing.day, page.playing.s.seed], [20270308, seedOf("2027-03-08")]); page.up(125);
   } finally { mock.timers.reset(); }
 });
 
