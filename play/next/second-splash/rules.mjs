@@ -33,13 +33,16 @@ const FINGERS = {
 // Up to 6 a fish without a finger bounced on by itself. From 7 on White
 // waits for one: 7 is the first race, 8 the second and 9 the bigger ones.
 // From 10 on, in the same order, the finger may also pull back like a
-// slingshot, or run to the gold on the glass.
+// slingshot, or run to the gold on the glass. From 13 on, in that order
+// again, one stroke teaches only so much, and the next race of a visit
+// starts with some of what this one has learned.
+const READS = [Object.freeze({ sure: 14 }), Object.freeze({ sure: 5, once: 2 })];
 export const FINGER = Object.freeze({
   ...FINGERS, 7: FINGERS[3], 8: FINGERS[4], 9: FINGERS[6],
-  ...Object.fromEntries([3, 4, 6].map((race, i) => [10 + i, Object.freeze({ ...FINGERS[race], reads: true })])),
+  ...Object.fromEntries(READS.flatMap((reads, j) => [3, 4, 6].map((race, i) => [10 + 3 * j + i, Object.freeze({ ...FINGERS[race], reads })]))),
 });
 // The leagues that each race has had, the newest last.
-const RACES = [[3, 7, 10], [4, 8, 11], [5, 6, 9, 12], [5, 6, 9, 12]];
+const RACES = [[3, 7, 10, 13], [4, 8, 11, 14], [5, 6, 9, 12, 15], [5, 6, 9, 12, 15]];
 // Who puts the finger down in the air means the next leap, however long
 // before the landing that lift comes. The end of the stroke that sent him
 // off is no new order, unless it is the landing it just missed.
@@ -55,7 +58,7 @@ function swimmer(a) {
   };
 }
 
-export function start(seed = 1, { mode = "rival", level = 1, league = 12 } = {}) {
+export function start(seed = 1, { mode = "rival", level = 1, league = 15, habit } = {}) {
   const dice = random(seed);
   level = clamp(Math.trunc(level) || 1, 1, mode === "rival" && league ? RIVALS.length : 3);
   const s = {
@@ -70,6 +73,8 @@ export function start(seed = 1, { mode = "rival", level = 1, league = 12 } = {})
   if (mode === "rival" && league) {
     s.league = RACES[level - 1].findLast(own => own <= league) ?? (level > 1 ? Math.min(league, 2) : 1);
   }
+  const known = habit && inherit(s, habit);
+  if (known) { s.habit = known; s.players[0].habit = known; }
   if (mode !== "solo") {
     const side = dice.pick([-1, 1]);
     s.players.push(swimmer(side * dice.in(.72, .97)));
@@ -110,14 +115,16 @@ function release(hand) {
 // gold, or runs from where it went down to the gold on the glass, or pulls
 // back from it like a slingshot. The gold tells which: each way is as much in
 // DOUBT as the stroke would miss the nearest gold by. Nobody changes the way
-// at every stroke, so the doubts of the earlier strokes count too, up to SURE.
-// One odd stroke turns nothing round, a few in a row can. A finger that has
-// moved by STILL is read again, one that then rested for REST ticks teaches.
+// at every stroke, so the doubts of the earlier strokes count too, up to `sure`.
+// One stroke, however long, moves each of them by `once` at most, so who tries
+// another way is soon understood. A finger that has moved by STILL is read
+// again, one that then rested for REST ticks teaches. After a leap with the
+// finger down the next stroke begins.
 // Until he has shown his way, he points unless another is clearer by ODD.
 // Eyes and hand are AGO seconds late. So a fish in the air counts from where
 // he was as well, and gold that was just eaten is still gold that long.
 // He goes on meaning the same, by KEEP, until he lifts.
-const WIDE = 12, CLEAR = 36, ODD = 1.5, KEEP = 3, SURE = 14, AGO = .4, REST = 6, THERE = 30, FIRST = .06, STILL = .05;
+const WIDE = 12, CLEAR = 36, ODD = 1.5, KEEP = 3, AGO = .4, REST = 6, THERE = 30, FIRST = .06, STILL = .05;
 const POINTS = Object.freeze({ x: 1, y: 0 }), BACK = Object.freeze({ x: -1, y: 0, back: true });
 const NOTHING = Object.freeze({ points: 0, back: 0, eye: 0 });
 const apart = (a, b) => Math.abs(Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y)) * 360 / TAU;
@@ -149,22 +156,37 @@ function towards(f, { n, x, y }) {
   return { x: (on.x * to.x + on.y * to.y) / far, y: (on.x * to.y - on.y * to.x) / far, eye: true, n };
 }
 
-// Remember how this stroke was meant, once. The best way stays at zero.
-function learn(f) {
+// Remember how this stroke was meant, once. The best way goes to zero.
+function learn(f, { sure, once }) {
   const { doubts, read } = f.hand;
   delete f.hand.doubts;
   if (!doubts || Math.hypot(read.x, read.y) < .3) return;
   const known = f.habit ?? NOTHING, sum = way => known[way] + doubts[way];
   const points = sum("points"), back = sum("back"), eye = sum("eye"), best = Math.min(points, back, eye);
-  f.habit = { points: Math.min(SURE, points - best), back: Math.min(SURE, back - best), eye: Math.min(SURE, eye - best) };
+  // On older tapes one long stroke could say all there is to say.
+  const from = once && (f.hand.from ??= known), held = (way, v) => once ? clamp(v, from[way] - once, from[way] + once) : v;
+  const now = (way, v) => held(way, Math.min(sure, v - best));
+  f.habit = { points: now("points", points), back: now("back", back), eye: now("eye", eye) };
+}
+
+// What the next race of this visit may start with. It is no more than one
+// stroke teaches, for the phone may be in another hand by then.
+export const learned = s => inherit(s, s.players[0].habit);
+function inherit(s, habit) {
+  const { once } = FINGER[s.league]?.reads ?? {};
+  if (!habit || !once) return undefined;
+  const some = way => tenth(clamp(Number(habit[way]) || 0, 0, once)), points = some("points"), back = some("back"), eye = some("eye");
+  return points || back || eye ? Object.freeze({ points, back, eye }) : undefined;
 }
 
 // All the rest of the game sees where the finger sends the fish.
-function mean(f, x, y, golds) {
+function mean(f, x, y, golds, reads) {
   const h = f.hand;
   if (Math.hypot(x, y) > FIRST && !(h.read && Math.hypot(x - h.read.x, y - h.read.y) <= STILL)) {
     // He has leapt or rested with the finger down, so this is the next stroke.
-    if (h.read && (h.read.leap !== f.launches || h.rest > REST)) learn(f);
+    const leapt = h.read && h.read.leap !== f.launches;
+    if (leapt || h.read && h.rest > REST) learn(f, reads);
+    if (leapt) delete h.from;
     h.way = reading(f, { x, y }, golds);
     h.read = { x, y, leap: f.launches };
     h.rest = 0;
@@ -182,7 +204,7 @@ function mean(f, x, y, golds) {
 function stroke(f, input, league, golds, { points, reads } = {}) {
   if (input?.cancel) { f.hand = null; return; }
   if (!f.hand && !input?.down) return;
-  if (input && !input.down) { if (reads) learn(f); f.hand = release(f.hand); return; }
+  if (input && !input.down) { if (reads) learn(f, reads); f.hand = release(f.hand); return; }
   const h = f.hand ??= { x: tenth(input.x), y: tenth(input.y), recent: [], ...(points && { points }), ...(league > 6 && !f.wet && { ahead: true }) };
   if (input) {
     const dx = tenth(input.x) - h.x, dy = tenth(input.y) - h.y;
@@ -191,9 +213,9 @@ function stroke(f, input, league, golds, { points, reads } = {}) {
     // usual stroke by 28 points. A full skate keeps its full travel.
     const slack = f.launches ? 0 : clamp((28 - distance) * .25, 0, 5);
     const gain = clamp((distance - 3 - slack) / K.reach, 0, 1) / (distance || 1);
-    if (reads) mean(f, dx * gain, dy * gain, golds);
+    if (reads) mean(f, dx * gain, dy * gain, golds, reads);
     else { h.dx = dx * gain; h.dy = dy * gain; }
-  } else if (h.raw) mean(f, h.raw.x, h.raw.y, golds);
+  } else if (h.raw) mean(f, h.raw.x, h.raw.y, golds, reads);
   // The fin starts to bite at once. Keep drawing it out for a deeper
   // turn. Opening the fins in the air carries through the landing.
   const load = clamp(Math.hypot(h.dx, h.dy) * 2.8, 0, 1);
@@ -377,10 +399,10 @@ function ride(s, f, i) {
     const sweep = clamp(Math.hypot(f.hand.dx - old.dx, f.hand.dy - old.dy) * 8, 0, 1);
     f.hand.cup = (f.hand.cup ?? 0) + (1 - ease * sweep) / (f.launches ? full : opening);
     if (f.hand.cup >= 1) {
-      const { x, y, dx, dy, way, read, doubts, raw, rest } = f.hand;
+      const { x, y, dx, dy, way, read, doubts, raw, rest, from } = f.hand;
       f.hand = { ...release(f.hand), full: true };
       depart(s, f, i);
-      f.hand = { x, y, dx, dy, ...(way && { way }), ...(read && { read, doubts, raw, rest }), ...(points && { points }), recent: [] };
+      f.hand = { x, y, dx, dy, ...(way && { way }), ...(read && { read, doubts, raw, rest }), ...(from && { from }), ...(points && { points }), recent: [] };
       return;
     }
   }

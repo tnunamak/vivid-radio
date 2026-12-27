@@ -6,13 +6,13 @@ import { R, point, water, wrap } from "./water.mjs";
 
 export const WIN = 5, REACH = 4.65, SPLASH_TICKS = 52, SWALLOW = 68;
 const FRY_SPEED = 78;
-// The race against Red alone, on its three newest tapes.
-export const alone = s => s.league === 3 || s.league === 7 || s.league === 10;
+// The race against Red alone, on its four newest tapes.
+export const alone = s => s.league === 3 || s.league === 7 || s.league === 10 || s.league === 13;
 // A crowd where a breaking wave can throw a fish and shake its catch loose.
 export const breaks = s => s.league > 1 && !alone(s);
 // Every school that has arrived can be eaten, not only the first. Then
 // several fish can carry a catch at the same time.
-export const both = s => s.league === 6 || s.league === 9 || s.league === 12;
+export const both = s => s.league === 6 || s.league === 9 || s.league === 12 || s.league === 15;
 // Here White leaps only when the finger says so. Nobody else ever waits.
 export const waits = s => s.league > 6;
 // Ticks that White has been on the shore without a touch. After FOLD he has

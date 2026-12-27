@@ -43,10 +43,14 @@ test("a race recorded under older rules still ends the same", async () => {
   assert.equal(run({ level: 2, league: 8 }), "d9a56fca");
   assert.equal(run({ level: 3, league: 9 }), "9def1380");
   assert.equal(run({ level: 4, league: 9 }), "097e4766");
-  for (const [level, old] of [[1, 7], [2, 8], [3, 9], [4, 9]]) assert.notEqual(run({ level, league: 12 }), run({ level, league: old }));
-  assert.deepEqual([1, 2, 3, 4].map(level => start(4417, { level }).league), [10, 11, 12, 12]);
+  assert.equal(run({ level: 1, league: 10 }), "be2ececb");
+  assert.equal(run({ level: 2, league: 11 }), "7e6d6076");
+  assert.equal(run({ level: 3, league: 12 }), "b3265b01");
+  assert.equal(run({ level: 4, league: 12 }), "7c664a1c");
+  for (const [level, old] of [[1, 10], [2, 11], [3, 12], [4, 12]]) assert.notEqual(run({ level, league: 15 }), run({ level, league: old }));
+  assert.deepEqual([1, 2, 3, 4].map(level => start(4417, { level }).league), [13, 14, 15, 15]);
   // What every earlier version of the game wrote down stays what it was.
-  for (const [league, own] of [[1, [1, 1, 1, 1]], [2, [1, 2, 2, 2]], [3, [3, 2, 2, 2]], [5, [3, 4, 5, 5]], [6, [3, 4, 6, 6]], [9, [7, 8, 9, 9]]]) {
+  for (const [league, own] of [[1, [1, 1, 1, 1]], [2, [1, 2, 2, 2]], [3, [3, 2, 2, 2]], [5, [3, 4, 5, 5]], [6, [3, 4, 6, 6]], [9, [7, 8, 9, 9]], [12, [10, 11, 12, 12]]]) {
     assert.deepEqual([1, 2, 3, 4].map(level => start(4417, { level, league }).league), own);
   }
   assert.equal(start(4417, { level: 2, league: 0 }).league, undefined);
@@ -69,6 +73,26 @@ test("a recording ends like the race it was made in, also when a thumb rests a l
     }
     assert.ok(left, "the opening leap goes by itself");
   }
+});
+
+test("a recording keeps what the race before had learned, and no older one has it", () => {
+  const { begin, tune } = GAMES.secondsplash, rules = { start, step };
+  const habit = { points: 2, back: 0, eye: 1.3 };
+  const log = [[0, "d", 200, 500], [20, "m", 150, 440], [50, "u", 150, 440], [240, "d", 200, 400], [262, "m", 262, 470], [300, "u", 262, 470]];
+  const run = (s, step) => { for (let i = 0; s.tick < 700;) step(log[i]?.[0] === s.tick ? [log[i++].slice(1)] : []); return mark(s); };
+  for (const level of [1, 2, 3, 4]) {
+    const live = start(4417, { level, habit }), kept = JSON.parse(JSON.stringify(tune({ s: live })));
+    assert.deepEqual(kept, { solo: 0, level, league: live.league, ...habit });
+    const end = run(live, ([it]) => step(live, it && { down: it[0] !== "u", cancel: false, x: it[1], y: it[2] }));
+    const again = begin(rules, 4417, kept);
+    assert.equal(run(again.s, again.step), end);
+    const without = begin(rules, 4417, { ...kept, points: 0, eye: 0 });
+    assert.notEqual(run(without.s, without.step), end);
+    // Nothing is written down for somebody who starts a visit.
+    assert.deepEqual(tune({ s: start(4417, { level }) }), { solo: 0, level, league: live.league });
+    assert.equal(start(4417, { level, habit, league: 12 }).habit, undefined);
+  }
+  assert.deepEqual(start(1, { habit: { points: 99, back: -4, eye: "x" } }).habit, { points: 2, back: 0, eye: 0 });
 });
 
 test("a resting finger sends the fish along its line, and keeps steering", () => {
