@@ -161,7 +161,7 @@ void main(){
 }
 `
 
-export function createTowns({THREE, water, quality, random}, shared, plane) {
+export function createTowns({THREE, water, quality, random, expect}, shared, plane) {
   const object = new THREE.Group()
   // A town is worked out while the one before it is still far from its turn, one small piece for each step, and no two are the same.
   // Ten of them used to stand ready before the first picture, and only those ten ever came.
@@ -269,6 +269,7 @@ void main(){
     own.uScale.value = w.size; own.uHue.value = w.hue; own.uSeed.value = w.hue * 97; own.uCentre.value.copy(w.at)
     base.setFromAxisAngle(tip.set(Math.cos(w.turn), 0, Math.sin(w.turn)), w.tilt * .9)
   }
+  expect?.(group, () => next?.town || due?.row.town ? 8 : Infinity)
   let here = 1; object.userData.call = (name, host) => { town = null; const row = MEETINGS.find(m => m.name === name); if (host) { if (row.town) { due = {row}; job = null; letGo(coming); coming = null; work(true); due = null } guest = [row, host] } else { if (row.town && next?.town !== row.town) { job = null; letGo(coming); coming = null } next = row; wait = 0 } } // for contact sheets
   let guest = null
   const note = w => { almanac?.note(w.row.name); w.word = `${w.row.name}, ${w.body}s` + (w.host ? " on " + w.host.family : "") }

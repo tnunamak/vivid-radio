@@ -61,12 +61,18 @@ export function create(ctx) {
   const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, paper, outside, picture: pass.picture, call() { asked = true }}
   // grow() selects the skin and the branches before they come into view.
   // Waiting for every variation here would cost more than the opening itself.
-  const when = () => {
-    if (info.state === "away") return asked || due ? 1 : 18
-    return home || info.door || gate.at.distanceTo(water.uniforms.uHeroPos.value) < 60 ? 0 : 4
+  // Most openings are never seen: the ride turns away, or a dive takes everybody elsewhere first. So nothing is made before one
+  // could begin to open in the picture, nor for one that would still be closed when the fall begins. It grows for seven
+  // seconds, so four for its shaders, one at a time, do not show.
+  const when = t => {
+    if (info.state === "away") return asked || due ? 1 : Infinity
+    if (called || info.door || info.ink || info.lead || info.cam) return 0
+    const fall = water.dive?.next
+    if (falling() || fall > t && fall - t < 6 || unseen() || !grow && gate.at.distanceTo(water.uniforms.uHeroPos.value) > 72) return Infinity
+    return 4
   }
   const ready = ctx.prepare?.(object, when)
-  let pending = false, forecast = null, look = true, changeUntil = -1
+  let pending = false, called = false /* somebody asked for this one: it opens wherever it stands */, forecast = null, look = true, changeUntil = -1
   const choices = []
   if (ready) {
     const choice = (o, used, rare) => {
@@ -77,8 +83,7 @@ export function create(ctx) {
           if (hidden) return -2
           if (water.dive?.slow || t < changeUntil) return 0
         }
-        if (info.state !== "away" && used()) return when()
-        return rare ? Infinity : 22
+        return info.state !== "away" && used() ? when(t) : Infinity
       })
       choices.push(() => used() && !stands())
     }
@@ -197,10 +202,10 @@ export function create(ctx) {
         tries++; const near = info.lead || asked || due || world.on || busy(t) ? null : nearest(P)
         if (world.on) { // the way back into the colours: ahead, as soon as there is room
           if (!world.run && world.age > STAY && !busy(t) && !asked) { const s = ahead(lead, clamp(speed * 11, 36, 52)); if (s) { make(Math.floor(t * 7) + 31, s.c, q.copy(s.g).negate(), false, true); home = null; info.state = "open"; grow = 0; tries = 0 } }
-        } else if (near) { make(near.key, near.at, d.subVectors(P, near.at).setY((P.y - near.at.y) * .5)); home = near; info.state = "open"; grow = near.D > 90 ? 1 : 0; tries = 0 }
+        } else if (near) { make(near.key, near.at, d.subVectors(P, near.at).setY((P.y - near.at.y) * .5)); home = near; info.state = "open"; grow = near.D > 90 ? 1 : 0; tries = 0; called = false }
         else if (info.lead || !busy(t) && (asked || due || since > 75 && t > 10 && !(water.meet?.k > .02) && (water.stage?.focus !== "wonder" || since > 84))) {
           const s = info.mood === "door" && info.seat ? info.seat() : ahead(lead, info.lead || asked || due ? clamp(speed * 11, 36, 52) : 88)
-          if (s) { make(Math.floor(t * 7) + 31, s.c, q.copy(s.g).multiplyScalar(info.lead ? 1 : -1), info.lead); home = null; info.state = "open"; grow = 0; tries = 0; asked = false }
+          if (s) { make(Math.floor(t * 7) + 31, s.c, q.copy(s.g).multiplyScalar(info.lead ? 1 : -1), info.lead); home = null; info.state = "open"; grow = 0; tries = 0; called = asked; asked = false }
         }
       }
       if (info.state === "open" && !info.lead && (water.temple?.on || grow < .02 && (asked || due || busy(t)) || (asked || due) && gate.at.distanceTo(P) > 70 && !object.visible)) { info.state = "away"; since = 60; grow = 0; home = null } // it steps back for another great change, or, far off and out of the picture, for one that is asked for here
@@ -209,8 +214,9 @@ export function create(ctx) {
       const jumped = water.leap?.count ?? 0; if (jumped !== leaps) { leaps = jumped; world.leapt(); poured = false; nudge.set(0, 0, 0); nudgeV.set(0, 0, 0); info.lead = info.cam = inside = 0; info.state = "away"; grow = 0; home = null; fresh = true; since = 66 } // the dive has taken us elsewhere
       // A dive can cancel a pending opening. Keep its chosen growth (a far
       // arch can start full size), but let nobody see or enter it yet.
-      pending = ready && info.state === "open" && (!ready() || choices.some(missing => missing()))
-      if (pending) { info.gate = gate; gate.open = 0; return }
+      const held = pending; pending = ready && info.state === "open" && (!ready() || choices.some(missing => missing()))
+      if (pending) { info.gate = gate; gate.open = 0; if (gate.at.distanceTo(P) > 175 || age > 150) { info.state = "away"; home = null; grow = 0 } return } // nobody ever saw it
+      if (held && grow === 1 && !unseen()) grow = .01 // a far one opens, where it would else be there from one picture to the next
       const live = info.state !== "away"
       if (info.state === "open") { if (grow || gate.at.distanceTo(P) < 60) grow = Math.min(1, grow + dt / (info.door ? 3 : 7)) } // unseen until someone comes
       else if (info.state === "shut") { grow -= dt / 5; if (grow <= 0) { grow = 0; info.state = "away"; home = null } }

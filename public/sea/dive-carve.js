@@ -28,7 +28,8 @@ float ns(vec3 p){vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
 #endif
   corners(i,low,high);
   vec4 h=mix(low,high,f.z); vec2 g=mix(h.xy,h.zw,f.y); return mix(g.x,g.y,f.x);}
-float fbm(vec3 p){return ns(p)*.55+ns(p*2.1+7.)*.28+ns(p*4.3+3.)*.17;}
+// Three octaves from one place that asks. The next octave is read from the last, so that a phone's compiler keeps the loop and does not copy ns three times.
+float fbm(vec3 p){vec3 o=vec3(1.,0.,.55); float s=0.; while(o.z>.1){s+=ns(p*o.x+o.y)*o.z; o=o.x<2.?vec3(2.1,7.,.28):o.x<4.?vec3(4.3,3.,.17):vec3(0.);} return s;}
 vec3 corner(int j){return vec3(j==0||j==3?1.:-1.,j>1?1.:-1.,j==1||j==3?1.:-1.);} // of a tetrahedron, 0..3
 float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25;}
 `

@@ -140,21 +140,41 @@ export function createPreparation() {
     },
     resume(back) { returning = back; frames = elapsed = ordinary = 0 },
     linked() { frames = elapsed = ordinary = 0 },
-    next(jobs, idle, refining) {
+    next(jobs, idle, refining, covered = false) {
       if (returning || !idle && !frames) return
       let best, soonest = Infinity
+      // Flat [due, remaining] pairs in due order, with ties in the order we met
+      // them. Read each forecast once; a family can change it on the next picture.
+      const finite = !idle && !covered ? [] : null
       for (const job of jobs) {
         const due = job.due(idle)
         if (due < soonest) { best = job; soonest = due; if (due < 0 && !idle) break }
+        if (finite && due > 0 && due < Infinity) {
+          let at = finite.length
+          while (at && finite[at - 2] > due) {
+            finite[at] = finite[at - 2]; finite[at + 1] = finite[at - 1]; at -= 2
+          }
+          finite[at] = due; finite[at + 1] = job.items?.length ?? 1
+        }
       }
       if (idle) return best ?? jobs.values().next().value ?? null
       if (!best) return null // only unchosen things remain
       if (soonest <= 0) return best
+      // When the ordinary sea is covered, prepare what is actually coming
+      // sooner, but still leave a run of pictures between links.
+      if (covered) return ordinary >= 500 || elapsed >= 1000 ? best : undefined
+      // A family may need many links. Leave enough runway for every family
+      // due before it, even if the nearest one alone would not be urgent.
+      let near = soonest <= 12, remaining = 0
+      for (let i = 0; !near && i < finite.length; i += 2) {
+        remaining += finite[i + 1]
+        near = finite[i] <= 2 + 1.6 * remaining
+      }
       // Sharpen the distance before speculation. A short approach can run
       // alongside it. For a fallback with no approaching event, wait longer.
       // A recurring hiccup can break every quiet second. Limit the wait
       // between submissions, counting at most one ordinary picture per gap.
-      if (soonest <= 12 ? ordinary < 1000 && elapsed < 2000 : refining || ordinary < 6000 && elapsed < 8000) return
+      if (near ? ordinary < 1000 && elapsed < 2000 : refining || ordinary < 6000 && elapsed < 8000) return
       return best
     },
   }

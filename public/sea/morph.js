@@ -80,6 +80,7 @@ export function create(ctx) {
     o.changeFrom = changeFrom; o.changeTo = changeTo
     let i = count++; for (; i > 0 && hypot(out[i - 1].x - x, out[i - 1].y - y, out[i - 1].z - z) > d; i--) out[i] = out[i - 1]; out[i] = o; return count }
 
+  ctx.expect?.(object, () => state.on ? 0 : Infinity)
   return {
     object,
     step({t, dt, music, life, lead, camera}) {

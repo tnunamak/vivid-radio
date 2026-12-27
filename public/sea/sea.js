@@ -58,7 +58,7 @@ export async function openSea(options, breathe) {
   catch (error) { for (const thing of owned.reverse()) try { thing.dispose?.() } catch { /* the rest goes all the same */ } throw error } // nobody holds the half-made sea: its workers and pictures go with it
   return r.value
 }
-function* making({canvas, width, height, scale, steady, comparedMs, work, idle, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = []}) {
+function* making({canvas, width, height, scale, steady, comparedMs, work, idle, covered = () => false, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = []}) {
   const q = QUALITY[quality], pace = createPace({phone: q.name === "phone", scale, steady, comparedMs})
   const renderer = new THREE.WebGLRenderer({canvas, alpha: !!doors, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: !patient}) // films read the canvas later. A page does not, and keeping it costs a copy of every picture
   renderer.setPixelRatio(1); renderer.setSize(width, height, false)
@@ -106,6 +106,14 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
       groups.set(key, group)
     }
     return () => !collecting && !group.left
+  }
+  // What comes into sight goes first by itself. Until then a part can say in how many seconds its things may be needed, Infinity
+  // while the journey does not lead there: what this visit never shows then never stops its picture.
+  const expected = new Map()
+  if (queue) {
+    ctx.expect = (root, seconds) => expected.set(root, seconds)
+    ctx.arrival = (at, reach) => { // until the lead can be so near to a place, at the speed of a brisk ride
+      const s = (at.distanceTo(frame.lead.position) - reach) / 5; return s < 12 ? Math.max(1, s) : Infinity }
   }
   const frame = {t: 0, dt: 1 / 60, n: 0, music: SILENCE, life: dial, dial, camera,
     lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
@@ -176,9 +184,10 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
       let group = groups.get(o.material) ?? groups.get(p)
       if (group) { groups.set(o, group); group.left++ }
       else {
-        const fallback = owner(o) === "song" ? 15 : 60
+        let q = o; while (q && !expected.has(q)) q = q.parent
+        const fallback = expected.get(q) ?? (() => owner(o) === "song" ? 15 : 60)
         // The stairs and garden can cast into a picture they are outside.
-        group = {items: [], due: () => sighted(o) || o.userData.casting > 0 && sighted(o.parent) ? -1 : fallback}
+        group = {items: [], due: () => sighted(o) || o.userData.casting > 0 && sighted(o.parent) ? -1 : fallback()}
       }
       group.items.push({o, aside}); jobs.add(group)
     }
@@ -190,7 +199,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     while (!gone && (jobs.size || hidden.size)) {
       draining = idle()
       join(dark)
-      const job = queue.next(jobs, draining, far.refining)
+      const job = queue.next(jobs, draining, far.refining, covered())
       if (!job) {
         if (!reported && !far.refining && !joining && job === null) { reported = true; settled() }
         if (!jobs.size && !joining) break

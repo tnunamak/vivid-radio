@@ -29,6 +29,7 @@ export function create(ctx) {
   let n = 0, spin = 0, openingRoom; const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
   const survey = eye => { for (const t of things) seat(t, eye) }
   survey(ctx.camera.position)
+  for (const w of things) ctx.expect?.(w.part.object, () => ctx.arrival(w.at, SEEN))
 
   const clear = water.clear, places = water.places
   water.clear = (x, y, z) => { let d = clear ? clear(x, y, z) : 60; for (const t of things) { const l = Math.hypot(x - t.at.x, y - t.at.y, z - t.at.z) - 32; if (l < d) d = Math.min(d, l > 6 ? l : t.part.clear(x, y, z)) } return d }

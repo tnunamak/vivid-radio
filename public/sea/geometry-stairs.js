@@ -56,7 +56,7 @@ function* carve(f, lo, hi, h) { // a closed smooth mesh from a distance rule, lo
 }
 
 
-export function createStairs({THREE, water, quality, random, make, camera: lensNow}) {
+export function createStairs({THREE, water, quality, random, make, camera: lensNow, expect, arrival}) {
   const phone = quality.detail < 1, object = new THREE.Group(), own = {uEye: {value: new THREE.Vector3()}, uTrue: {value: new THREE.Vector2()}, uAsk: {value: new THREE.Matrix4()}, uWake: {value: .5}, uPulse: {value: 0}, uClimb: {value: 0}, uGrain: {value: grain(THREE, random, make)}, uBroke: {value: Array.from({length: COUNT / GROUP}, (_, i) => (i % 2 ? 1 : -1) * (.05 + .10 * random()))}}
   const uniforms = {...water.uniforms, ...own}
   const BEND = /* glsl */`uniform vec3 uEye; uniform vec2 uTrue; uniform float uBroke[${COUNT / GROUP}]; uniform mat4 uAsk; uniform float uWake,uPulse,uClimb;
@@ -236,6 +236,7 @@ void main(){ float g=turn,t=floor(g/${HEADS}.),k=mod(g,${HEADS}.),slope; vec3 T;
   let climb = 0, wanted = 0, count = 0, free = 0, out = false
   const SPOTS = COUNT * 4, spot = Float32Array.from({length: SPOTS * 5}), o = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < SPOTS; i++) { path((i + .5) / SPOTS, o); spot.set(o.slice(0, 5), i * 5) }
   const slide = u => { const turn = min(COUNT - 1, floor(u * COUNT)), g = floor(turn / GROUP), k = (g + .5) * GROUP / COUNT; return 1 - own.uTrue.value.x * (k + (u - k) * .6 - .5) + own.uTrue.value.y * own.uBroke.value[g] }
+  for (const o of [flowers, body]) expect?.(o, () => arrival(centre, 60)) // the near forms
   return {
     object, own, size: 25, centre, get ready() { return done },
     build() { // the fine carving: a slice each step, or all of it at once when the song opens beside the stair
