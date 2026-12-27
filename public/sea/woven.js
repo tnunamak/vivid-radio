@@ -7,8 +7,8 @@
 // opens and light comes through the gaps; and every PAGE beats, or at a release, another weave (plain, twill, satin, knitted loops) runs
 // out from the lead, with the new threads still bright at its edge.
 // It reads the depth five times, the picture once and the dive's lens once for each dot (seven reads); the drawing reads ten times.
-// The head and the controller are rare.js, shared with the glass; what is here is the threads. A thread is never finer than about eight
-// dots: the pitch is twenty-one to forty-two dots and a thread keeps at least four tenths of it, however loud the song opens the weave.
+// The head and the controller are rare.js, shared with the glass; what is here is the threads. The threads stand fifteen to forty-two
+// dots apart, on the lead ten to twenty-six; however loud the song opens the weave, a thread stays over eight dots wide, on the lead over five.
 import {rareHead, createRare} from "./rare.js"
 
 // The cloths. shade = what shows between the threads, thick = how much of the pitch one thread fills, gold = how much of the light is
@@ -36,7 +36,7 @@ vec3 cloth(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine){
   float edge=uWovenPage.w>0.?uWovenPage.w-distance(W,uWovenPage.xyz)+5.*wn3(W*.13):99.,cut=uWovenTick.y-(edge<0.?1.:0.),hot=uWovenPage.w>0.?exp(-abs(edge)*.35):0.;
   float kind=mod(cut,4.);
   // A thread is as wide at any distance. Coming nearer the cloth is woven finer: patch by patch the small threads take the place of
-  // the large ones, so that nothing changes everywhere at once. pitch is in metres; on the screen it stands twenty-one to forty-two dots apart.
+  // the large ones, so that nothing changes everywhere at once. pitch is in metres; on the screen it stands fifteen to forty-two dots apart, on the lead ten to twenty-six.
   float o=log2(one*mix(21.,13.,step(.5,mine))),k=floor(o),soon=1.-smoothstep(.05,.45,o-k),pitch=exp2(k+1.);
   vec3 T=WA,B=WB; float fa=abs(dot(N,WA)),fb=abs(dot(N,WB)),fc=abs(dot(N,WC));
   if(fa>=fb&&fa>=fc){T=WB;B=WC;}else if(fb>=fc){T=WC;B=WA;}

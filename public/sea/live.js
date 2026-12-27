@@ -98,7 +98,9 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
   const countRender = (bucket, value) => {
     if (Number.isSafeInteger(value) && value >= 0) { bucket[0]++; bucket[1] += value; bucket[2] = Math.max(bucket[2], value) }
   }
-  const renderSummary = bucket => [bucket[0], Math.round(bucket[1] / bucket[0] * 10) / 10, bucket[2]]
+  const main = [0, 0, 0], shadows = [0, 0, 0], page = []
+  const percentile = p => Math.round(page[Math.ceil(page.length * p) - 1] * 10) / 10
+  const renderSummary = bucket => bucket[0] ? [bucket[0], Math.round(bucket[1] / bucket[0] * 10) / 10, bucket[2]] : undefined
   const cut = () => {
     if (sizes.size) {
       const rows = [], queued = []
@@ -107,9 +109,15 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
         if (s.pairs) queued.push([pixels, s.pairs, Math.round(s.ms * 10) / 10])
       }
       const averages = Object.fromEntries(Object.entries(sums).filter(([k]) => samples[k]).map(([k, x]) => [k, Math.round(x / samples[k] * 10) / 10]))
-      say("pace", {pictures: count, worst: Math.round(worst), pixels: rows.length === 1 ? rows[0][0] : undefined, ...averages, intervals: intervals.slice(), stepCounts: steps.slice(), sizes: rows, queued, ...(calls[0] ? {drawCalls: renderSummary(calls)} : {}), ...(triangles[0] ? {triangles: renderSummary(triangles)} : {}), ...(places.some(x => x) ? {places: places.slice()} : {})})
+      // Pair the time for all steps since the last picture with its submission.
+      // Waiting for a refresh or a fence belongs to neither. Sort once per window.
+      page.sort((a, b) => a - b)
+      say("pace", {pictures: count, worst: Math.round(worst), pixels: rows.length === 1 ? rows[0][0] : undefined, ...averages,
+        intervals: intervals.slice(), stepCounts: steps.slice(), sizes: rows, queued, pageMs: page.length ? [percentile(.5), percentile(.95)] : undefined,
+        drawCalls: renderSummary(calls), triangles: renderSummary(triangles), mainTriangles: renderSummary(main), shadowTriangles: renderSummary(shadows),
+        places: places.some(x => x) ? places.slice() : undefined})
     }
-    sizes.clear()
+    sizes.clear(); page.length = 0; main.fill(0); shadows.fill(0)
     for (const k in sums) sums[k] = samples[k] = 0
     intervals.fill(0); steps.fill(0); calls.fill(0); triangles.fill(0); places.fill(0); count = worst = 0; since = clock()
   }
@@ -142,12 +150,15 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
       if (spacing !== null) { s.pairs++; s.ms += spacing }
     },
     /** @param {{every: number, steps: number, moving: number, drawing: number, card: number|null}} ms how long the parts took */
-    picture(ms, pixels, ticks = 0, drawCalls, drawnTriangles, place) {
+    picture(ms, pixels, ticks = 0, drawCalls, drawnTriangles, place, frame) {
       if (quiet) return
       const now = clock(); gap(ms, now)
       if (ticks > 1 && size) atSize(size).skipped += ticks - 1
       atSize(pixels).pictures++
       countRender(calls, drawCalls); countRender(triangles, drawnTriangles)
+      countRender(main, frame?.mainTriangles); countRender(shadows, frame?.shadowTriangles)
+      const elapsed = ms.moving + ms.drawing
+      if (Number.isFinite(elapsed)) page.push(elapsed)
       if (Number.isInteger(place) && place >= 0 && place < places.length) places[place]++
       count++; worst = Math.max(worst, ms.every); size = pixels
       for (const k in ms) if (Number.isFinite(ms[k])) { sums[k] = (sums[k] ?? 0) + ms[k]; samples[k] = (samples[k] ?? 0) + 1 }
@@ -160,7 +171,7 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
       // A browser refuses to finish more than 64 KiB for a page that goes away. After a long welcome the oldest part leaves first, the rest with the next call.
       let many = 0, bytes = 200; while (many < events.length && (bytes += new TextEncoder().encode(JSON.stringify(events[many])).length + 1) <= 48000) many++
       const text = JSON.stringify({v: 1, visit, phone: visit, n: n++, events: events.splice(0, Math.max(1, many))}); try { post(text) } catch { /* the picture matters more */ } },
-    stop() { quiet = true; events = []; try { store?.setItem(key, "1") } catch { /* for this visit then */ } },
+    stop() { quiet = true; events = []; page.length = 0; try { store?.setItem(key, "1") } catch { /* for this visit then */ } },
   }
 }
 
@@ -502,7 +513,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       doors?.picture(world, canvas); const mark = gl.fenceSync(37143, 0); gl.flush(); const drawn = performance.now()
       const pixels = canvas.width * canvas.height
       settled(gl); if (lost) { if (mark) gl.deleteSync(mark); return } if (!pictures.add(mark, drawn, pixels)) { if (mark) gl.deleteSync(mark); stop(); return } ask(gl)
-      report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, pixels, ticks, drawCalls, drawnTriangles, drawnPlace)
+      report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, pixels, ticks, drawCalls, drawnTriangles, drawnPlace, world.frame)
       moving = walked = 0; ticks = 0; pictured = true
       // A new scene can start links long after the scenery reported ready.
       // The gap after the last such picture still belongs to it.

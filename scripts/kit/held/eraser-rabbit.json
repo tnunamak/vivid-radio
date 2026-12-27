@@ -1,0 +1,197 @@
+{
+ "kit": 1,
+ "id": "eraser-rabbit",
+ "name": "A rabbit of eraser rubber",
+ "about": "A single pink classroom-eraser rabbit squats low on rounded rubber haunches and springs its blue-tipped ears apart on the swell.",
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 5.1,
+ "colours": [
+  [
+   "#dc789c",
+   "#3b8fc2",
+   "#fff1c4"
+  ],
+  [
+   "#e39089",
+   "#458db6",
+   "#ffe8df"
+  ]
+ ],
+ "body": {
+  "seconds": 3.4,
+  "parts": [
+   {
+    "name": "rump",
+    "grid": [
+     28,
+     18
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=u*tau",
+     "b=v*pi",
+     "s=pow(max(0,sin(b)),0.55)",
+     "nx=sign(cos(a))*pow(abs(cos(a)),0.55)*s",
+     "ny=sign(cos(b))*pow(abs(cos(b)),0.55)",
+     "nz=sign(sin(a))*pow(abs(sin(a)),0.55)*s",
+     "x=(-.18)+(.29+.04*loud)*nx",
+     "y=(-.17-.07*loud)+(.26-.06*loud)*ny",
+     "z=(0)+(.23)*nz"
+    ],
+    "skin": [
+     "rim=smooth(.88,.99,abs(2*v-1))",
+     "body=0.92",
+     "hot=0.1",
+     "gem=0.04",
+     "glow=0.09*rim",
+     "shine=.25"
+    ]
+   },
+   {
+    "name": "head",
+    "grid": [
+     28,
+     18
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=u*tau",
+     "b=v*pi",
+     "s=pow(max(0,sin(b)),0.76)",
+     "nx=sign(cos(a))*pow(abs(cos(a)),0.76)*s",
+     "ny=sign(cos(b))*pow(abs(cos(b)),0.76)",
+     "nz=sign(sin(a))*pow(abs(sin(a)),0.76)*s",
+     "x=(.19)+(.19)*nx",
+     "y=(.02-.05*loud)+(.19)*ny",
+     "z=(.05)+(.17)*nz"
+    ],
+    "skin": [
+     "eye=bell((fract(u+.25)-.5)*10)*bell((v-.45)*15)",
+     "body=.90-.82*eye",
+     "hot=.04",
+     "gem=.05",
+     "spark=.12*eye",
+     "shine=.10"
+    ]
+   },
+   {
+    "name": "ears",
+    "grid": [
+     22,
+     16
+    ],
+    "thin": 0.15,
+    "lines": [
+     "side=2*k-1",
+     "a=u*tau",
+     "b=v*pi",
+     "s=pow(max(0,sin(b)),0.52)",
+     "nx=sign(cos(a))*pow(abs(cos(a)),0.52)*s",
+     "ny=sign(cos(b))*pow(abs(cos(b)),0.52)",
+     "nz=sign(sin(a))*pow(abs(sin(a)),0.52)*s",
+     "x=(.14+side*(.10+.11*loud))+(.068)*nx",
+     "y=( .29-.03*loud)+(.22+.018*loud)*ny",
+     "z=(.03+side*.04)+(.07)*nz"
+    ],
+    "skin": [
+     "tip=smooth(.42,.14,v)",
+     "body=.92-.82*tip",
+     "hot=.05+.86*tip",
+     "gem=.04",
+     "glow=.08*tip",
+     "shine=.08"
+    ],
+    "copies": 2
+   },
+   {
+    "name": "feet",
+    "grid": [
+     22,
+     15
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=u*tau",
+     "b=v*pi",
+     "s=pow(max(0,sin(b)),0.55)",
+     "nx=sign(cos(a))*pow(abs(cos(a)),0.55)*s",
+     "ny=sign(cos(b))*pow(abs(cos(b)),0.55)",
+     "nz=sign(sin(a))*pow(abs(sin(a)),0.55)*s",
+     "x=(-.08+.28*k)+(.17)*nx",
+     "y=(-.34-.04*loud)+(.095)*ny",
+     "z=(0)+(.19)*nz"
+    ],
+    "skin": [
+     "rim=smooth(.88,.99,abs(2*v-1))",
+     "body=0.87",
+     "hot=0.1",
+     "gem=0.05",
+     "glow=0.06*rim",
+     "shine=.25"
+    ],
+    "copies": 2
+   },
+   {
+    "name": "tail",
+    "grid": [
+     18,
+     14
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=u*tau",
+     "b=v*pi",
+     "s=pow(max(0,sin(b)),0.75)",
+     "nx=sign(cos(a))*pow(abs(cos(a)),0.75)*s",
+     "ny=sign(cos(b))*pow(abs(cos(b)),0.75)",
+     "nz=sign(sin(a))*pow(abs(sin(a)),0.75)*s",
+     "x=(-.43)+(.10)*nx",
+     "y=(-.06)+(.105)*ny",
+     "z=(0)+(.105)*nz"
+    ],
+    "skin": [
+     "rim=smooth(.88,.99,abs(2*v-1))",
+     "body=0.83",
+     "hot=0.12",
+     "gem=0.08",
+     "glow=0.1*rim",
+     "shine=.25"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "air",
+   0.35
+  ],
+  "hurry": [
+   "low",
+   0.65
+  ],
+  "swell": [
+   "low",
+   0.12
+  ],
+  "beat": 0.25
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 35
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}
