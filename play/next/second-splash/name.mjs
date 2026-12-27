@@ -5,7 +5,7 @@ import { drop, room, strokes } from "./letters.mjs";
 // The name stands in the sea until the fish leaps. Then the front that
 // runs ahead of it takes the letters apart, and they leave as spray.
 // All of it follows the clock of the race, so a recording shows it too.
-const SPEED = 2.35, GONE = 2.2;
+const SPEED = 2.35, GONE = 2.2, SOME = .5;
 
 // Dark bodies first, then the fins, so that crossing strokes join.
 function fins() {
@@ -149,6 +149,7 @@ export function title(calm) {
   }));
   letters.frustumCulled = spray.frustumCulled = seed.frustumCulled = false;
   letters.renderOrder = seed.renderOrder = 1; spray.renderOrder = 2;
+  spray.userData.first = () => { uniforms.age.value = SOME; };
   const group = new T.Group();
   group.add(letters, seed, spray);
   let standing = false, broken = null;

@@ -153,6 +153,8 @@ export function whale(common) {
       x = middle - rng.in(25,64) - (moonlit ? 60 : 0);
       y = sun.y / -sun.z * (29 - z) - (moonlit ? 1.5 : rng.in(3,24));
     },
+    // As large as it gets, in the middle of the glass, until it is drawn where it belongs.
+    first(camera) { mesh.scale.set(length * 1.38, length, length); mesh.position.copy(camera.position); mesh.position.z -= 90; },
     draw(s, time, camera) {
       const t = s.tick * STEP;
       const here = (t * velocity + x + 340) % 680 - 340;
