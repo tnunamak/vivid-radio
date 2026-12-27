@@ -53,7 +53,7 @@ function play() {
   let glass = false, paused = false, kept = null, real = null; // The race that waits while the first one teaches.
   const none = [], silks = roles.map(it => it.colour), badge = id => s.bodies[id]?.badge ?? 0;
   const lesson = createLesson({
-    name: "takeme", canvas: () => canvas, calm, wake: "Reach the moon!", say: first.say, judge: first.judge, you: first.you, rests: first.rests, ideas: first.ideas, onward: first.onward, steady: true, night: true,
+    name: "takeme", canvas: () => canvas, calm, wake: "Reach the moon!", say: first.say, judge: first.judge, you: first.you, rests: first.rests, ideas: first.ideas, onward: first.onward, threat: { ...first.threat, top: "77%", begin: copy, run() { run([]); }, end: back }, steady: true, night: true,
     path: q => first.path(q, b => { const p = scene.at(b.x, b.y); return { x: 200 + p.x - width / 2, y: p.y, h: height }; }),
     place(x, y) { const p = scene.at(x, y); return [p.x * unit, p.y * unit]; },
     glass: (x, y) => [innerWidth / 2 + (x - 200) * unit, y * unit],
@@ -63,7 +63,7 @@ function play() {
       step(rows) { run(rows); return s; },
       end: back,
     },
-    goal: { say: "Reach the moon!", top: "81%", ms: 1900, begin() { copy(first.goal(s)); }, step() { run([]); }, end: back },
+    goal: { say: "Reach the moon!", top: "77%", ms: 1900, begin() { copy(first.goal(s)); }, step() { run([]); }, end: back },
     clear() { const { x, y, r } = scene.moon; return { x: x * unit, y: y * unit, r: r * unit + 8 + LINE * racers() }; }, // And the metres under it.
     match: () => real ?? s, begin(wait) { teach(wait, 0); }, renew(uses, wait) { teach(wait, uses); }, done(wait) { begin(wait.seed); },
   });
@@ -156,7 +156,7 @@ function play() {
   function run(queued) {
     if (real || kept) first.asleep(s);
     step(s, queued);
-    if (!kept) if (real) lesson.saw(s); else tell();
+    if (!kept) { if (!real) tell(); lesson.saw(s); }
     if (s.over && !real && !kept) rungs.reach(s.level + (s.winner === 0 ? 1 : -1));
     scene.tick(s, queued);
     queued.length = 0;
@@ -180,7 +180,6 @@ function play() {
       if (e.kind === "beaten" && s.crew) lesson.why(names[badge(e.by)] + " got in hand in hand", { x: s.moon, y: s.bodies[e.by].y }, silks[badge(e.by)]);
       if (e.kind === "moon") lesson.why("In, hand in hand!", red, silks[0]);
     }
-    lesson.watch(s);
   }
 
   function frame(now) {
@@ -190,7 +189,7 @@ function play() {
     const dt = last == null ? (s.over ? 0 : STEP) : Math.min(.1, (now - last) / 1000);
     last = now;
     time += dt;
-    if (s.over) ended += dt;
+    if (s.over && !(kept && s.winner)) ended += dt; // In the sight of the rival the moon stays where they reach it.
     if (s.over && !kept) owed = 0;
     else if (lesson.shows(s) || lesson.waits(s)) owed = 0;
     else if (s.awake || queued.length) {

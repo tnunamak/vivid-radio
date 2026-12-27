@@ -52,6 +52,9 @@ test("a private win cannot raise the level of the next recorded match", async ()
 test("the first tick fixes the rival and a win counts only for the match it came from", async () => {
   const { keep, consent, page } = await phone("switch");
   page.frame();
+  assert.equal(page.playing.s.tick, 0, "it did not wait for a touch");
+  page.down(200);
+  page.up(200);
   page.frame();
   assert.ok(page.playing.s.tick);
   consent.turn(false);

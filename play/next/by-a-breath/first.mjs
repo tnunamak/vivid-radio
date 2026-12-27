@@ -34,6 +34,12 @@ export const gate = s => s.rings[1].h > s.rings[0].h ? { x: s.rings[1].x, y: s.r
 
 const hoop = (r, part = 1) => Array.from({ length: 33 }, (_, i) => { const q = i / 32 * TAU; const w = r.r * part; return { x: r.x + w * Math.cos(r.a) * Math.cos(q), y: r.h - w * Math.sin(r.a) * Math.cos(q), z: w * Math.sin(q) }; });
 
+// How Red gets ahead: from the start on, against somebody who only rises. it is the race of ./race.mjs.
+export const threat = {
+  step: it => it.tick(), happens: ({ s }) => s.events.some(e => e.kind === "through" && e.who), lead: 200, after: 120,
+  say: ({ s }) => s.rings[1].h > s.rings[0].h && s.passes > 1 ? "Now Red leads!" : "Red dives through you!", goes: ({ s }) => rival(s),
+};
+
 // Two seconds after the finger lifted, a ring that was steered at red is nearly there. One that was not never
 // comes, and says so at once, before the hand is back.
 const LONG = 240, OFF = .8;

@@ -39,6 +39,7 @@ const lesson=createLesson({
     if(ahead.left>0)return false;
     example=ahead.it; ahead=null;
   }, step:hunts, end() { example=null; } },
+  threat:{ ...first.threat, part:PART, copy({seed},shown) { const it=first.idle(seed); if(!shown)return it; const own=dressed(it); own.m.lesson=false; own.m.taught=true; return own; }, step(it) { if(it.m)hunt(it); else it.next(); }, begin(it) { refit(it.m,it.s,innerWidth||1,innerHeight||1); example=it; }, run:hunts, end() { example=null; } },
   place(x,y,z=0) { const v=example?.m ?? m, u=v.width/v.size/(1-z*.052), dx=(x-v.x)*u, dy=(y-v.y)*u, c=Math.cos(v.tilt), r=Math.sin(v.tilt); return [v.width/2+c*dx-r*dy, v.height/2+r*dx+c*dy]; },
   glass:(x,y)=>[x*scale,y*scale],
   match:()=>real??s, begin:({seed})=>{ learnt=0; open(seed,{level:1},true); }, renew:(uses,{seed})=>{ learnt=uses; open(seed,{level:1},true); },
@@ -98,7 +99,7 @@ function advance(audio) {
   match.step(due);
   move(m,s,STEP);
   if(audio && !muted) sound.play(s,m);
-  if(real) lesson.saw(s); else if(audio) tell();
+  if(audio && !real) tell(); if(!replaying) lesson.saw(s);
 }
 
 // Why somebody scored.
@@ -114,12 +115,12 @@ function draw() {
   if(!replaying) lesson.draw(example?.s ?? s);
 }
 
-function staged() {
+function staged() { return dressed(show(s.seed)); }
+function dressed(it) {
   const view=movement(m.width,m.height);
   view.tier=m.tier;view.quality=m.quality;view.lesson=true;view.time=m.time;
-  const it={...show(s.seed),m:view,debt:0};
   move(view,it.s,0);
-  return it;
+  return {...it,m:view,debt:0};
 }
 function exhibit() { example=staged(); }
 

@@ -19,11 +19,21 @@ export const far = (s, b = s.bodies[0]) => Math.max(0, Math.ceil(Math.hypot(wrap
 // comes out of the sea fast enough to pass it. All the rest is the rules, which also say that they are in.
 const CLIMB = 1.2;
 export function goal(from) {
-  const s = structuredClone(from), [p, b] = s.bodies; asleep(s); step(s, [["d", 200, 400]]);
-  const x = p.x + wrap(b.x - p.x) / 2, y = (p.y + b.y) / 2;
-  for (const q of [p, b]) { q.vx = wrap(s.moon - x) / CLIMB; q.vy = (K.moon - y) / CLIMB + K.gravity * CLIMB / 2; }
+  const s = structuredClone(from), [p, b] = s.bodies; asleep(s); step(s, [["d", 200, 400]]); return thrown(s, p, b);
+}
+function thrown(s, p, b) {
+  // The sea goes round in a circle. They fly past the player, never by the way behind their back, which nobody sees.
+  const you = s.bodies[0].x, x = wrap(p.x - you) + wrap(b.x - p.x) / 2, y = (p.y + b.y) / 2;
+  for (const q of [p, b]) { q.vx = (wrap(s.moon - you) - x) / CLIMB; q.vy = (K.moon - y) / CLIMB + K.gravity * CLIMB / 2; }
   return s;
 }
+
+// The same for Gold, who holds on to somebody from the start and does so all the way, as it does in a race on its way in.
+export const threat = {
+  copy(from) { const s = structuredClone(from); step(s, [["d", 200, 400]]); asleep(s); const [gold] = s.crew; gold.move = { at: s.tick, lift: Infinity, dx: 0, dy: 0 }; return thrown(s, s.bodies[gold.id], s.bodies[gold.grip.id]); },
+  step(s) { asleep(s); step(s, []); }, happens: s => s.winner === 1, lead: 200, after: 40,
+  say: s => s.over ? "Gold wins!" : "Gold wants it too!", goes: s => s.bodies[s.crew[0].id],
+};
 
 // at gives a place of the sea on the glass, and h, how tall the glass is.
 export function path(s, at) {

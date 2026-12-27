@@ -9,14 +9,32 @@ import { END, SEA } from "./fall.mjs";
 // it is a fall whose trail has room for a wide pull and is held well above the water, and where the very pull that the hand shows scores.
 const WIDE = 70;
 export function practice(seed, uses = 0) {
-  for (let i = 0; ; i += 2) { const s = start(seed + uses + i, { pair: true }); if (i > 60 || pull(s).dx < -WIDE && pull(s).y < SEA - 40 && scores(s)) { s.score[0] = uses; hurry(s); return s; } }
+  const it = search(seed, uses); while (!it.s) tries(it);
+  const s = structuredClone(it.s); s.score[0] = uses; hurry(s); return s;
 }
+// To try one star costs as much time as a picture has to spare, so while one is pulled each picture tries one for the next.
+export function prepare(seed, uses) { const it = search(seed, uses); if (!it.s) tries(it); }
+const searches = [];
+function search(seed, uses) {
+  let it = searches.find(q => q.seed === seed && q.uses === uses);
+  if (!it) { searches.push(it = { seed, uses, i: 0, s: null }); if (searches.length > 3) searches.shift(); } return it;
+}
+function tries(it) { const s = start(it.seed + it.uses + it.i, { pair: true }); if (it.i > 60 || pull(s).dx < -WIDE && pull(s).y < SEA - 40 && scores(s)) it.s = s; it.i += 2; }
 function scores(from) {
   const s = structuredClone(from); let finger = null;
   for (let i = 0; i < 1200; i++) { hurry(s); if (s.phase === "ready" && !finger) finger = follower(path(s)); step(s, finger?.() ?? []); const land = finger && s.events.find(e => e.kind === "land"); if (land && s.moves.length) return !land.side; }
   return false;
 }
 const pull = s => invitation({ ...s, pair: false, level: 1 });
+
+// Violet's own serve, and then a pull of the player's that is too short: the star stays where it is, and that scores for Violet.
+const hands = new WeakMap(), slip = s => { const [from, to] = s.free.at(-1), at = Math.floor((from + to) / 2), x = s.path.x[at], y = s.path.y[at]; return [{ x, y, down: true, ms: 0 }, { x: x - 12, y, down: true, ms: 100 }, { x: x - 12, y, down: false, ms: 0 }]; };
+export const threat = {
+  copy({ seed, level }, shown, turn) { const s = start(seed + turn, { level }); s.phase = "point"; s.age = POINT; step(s); return s; },
+  rows(s) { if (s.turn || s.phase !== "ready" && s.phase !== "hold") return []; if (!hands.has(s)) hands.set(s, follower(slip(s))); return hands.get(s)(); },
+  step(s) { step(s, threat.rows(s)); }, happens: s => s.score[1] > 0, lead: 270, after: 60, most: 420, turns: 20,
+  say: s => s.score[1] ? "Violet +1" : s.point < 0 && (s.turn || s.phase === "fall") ? "Violet pulls it right!" : "If you miss…", goes: s => { const i = Math.min(END, Math.floor(s.cursor)); return { x: s.path.x[i], y: s.path.y[i] }; },
+};
 
 // A star that lands on your side scores at once here, without an answer from Violet, so the lamp that
 // lights is yours, in your colour. It stays lit until the next try.
