@@ -3,7 +3,7 @@ import { ladder } from "../../kit/shelf.mjs";
 import { colours, names } from "./coats.mjs";
 import { oceanSound } from "./sound.mjs";
 import { prepare } from "./voices.mjs";
-import { RIVALS, launch, learned, start, step } from "./rules.mjs";
+import { RIVALS, launch, learned, mercy, start, step } from "./rules.mjs";
 import { meals, rest, shoal, WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
 import { onPicture, onWater } from "./lens.mjs";
@@ -11,7 +11,7 @@ import { clearance, CLEAR, PULL } from "./hint.mjs";
 import { firstPress, tempo } from "./pace.mjs";
 import { createHand } from "../../kit/hand.mjs";
 import { teacher } from "./teacher.mjs";
-import { after as settle, careers, change, choices, closest, moment, open, witness } from "./career.mjs";
+import { after as settle, careers, change, choices, closest, lost, moment, open, witness } from "./career.mjs";
 import { banner, button, door, feat, feats, gifts, next, season, target } from "./card.mjs";
 import { clock, diary, FIELD, plain, said as compared, seedOf, shade, today } from "./daily.mjs";
 import { tally } from "./letters.mjs";
@@ -206,7 +206,10 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   if (fresh) habit = undefined;
   standing = recording?.level || saved || preset;
   const level = day ? FIELD : standing;
-  s = start(seed, recording ? { league: 0, ...recording } : { mode, level, habit: day ? undefined : habit });
+  career = kept.load(standing);
+  // Who loses the same race again and again meets rivals that rest longer.
+  // Today's water is the same for everybody.
+  s = start(seed, recording ? { league: 0, ...recording } : day ? { mode, level } : { mode, level, habit, mercy: mercy(lost(career, level)) });
   dated = !!day && !recording;
   written = today();
   best = dated ? pages.load(day) : null;
@@ -219,7 +222,7 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
     if (upcoming === seed) upcoming ^= 1;
   }
   if (recording) taped ??= recording.log;
-  career = kept.load(standing); race.reset(); close.reset();
+  race.reset(); close.reset();
   // A tape is swum in the plain coat, on whatever phone it is shown.
   view?.wear(recording ? {} : career.look);
   const known = career.beaten || career.feats.length || career.season > 1;
@@ -437,7 +440,7 @@ if (!view) {
 
 // The page, the recorder and a local replay all use the same finger.
 globalThis.secondSplash = view && {
-  record: () => ({ seed: s.seed, mode: s.mode, level: s.level, league: s.league ?? 0, habit: s.habit, ...(playing.day && { day: playing.day }), ticks: s.tick, log: log.slice() }),
+  record: () => ({ seed: s.seed, mode: s.mode, level: s.level, league: s.league ?? 0, mercy: s.mercy, habit: s.habit, ...(playing.day && { day: playing.day }), ticks: s.tick, log: log.slice() }),
   replay: recording => reset(recording.seed, { ...recording }),
   seek(ticks) {
     if (!tape || !Number.isInteger(ticks) || ticks < 0 || ticks > 120 * 1200) return;
