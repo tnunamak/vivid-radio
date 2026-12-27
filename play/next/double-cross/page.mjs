@@ -209,6 +209,7 @@ function tick(goes) {
   }
 }
 
+let drawn = false;
 function frame(now) {
   requestAnimationFrame(frame); // First, so that one bad picture is only one.
   const gap = (now - (previous ?? now)) / 1000, dt = Math.min(gap, 1 / 12);
@@ -244,7 +245,7 @@ function frame(now) {
   const ends = s.over && !kept && look.end?.(clock - effects.find(e => e.kind === "end")?.at); again.classList.toggle("away", !!ends);
   // Beside the numbers. Where the frame around the picture of the rival leaves those out, there is nothing to name either.
   const framed = lesson.frame; for (const i of [0, 1]) { const [x, y] = place(i ? W - 78 : 78, 34); if (real || ends && ends.board < 1 || framed && (y < framed.top || y > framed.bottom || x < framed.left || x > framed.right)) names.hide(i); else names.put(i, x, y, { within: framed }); }
-  lesson.draw(s);
+  lesson.draw(s); drawn = true;
 }
 
 restart();
@@ -259,4 +260,4 @@ requestAnimationFrame(frame);
 sound.prepare("string");
 // For the page around this one, which records the match: ../desk.mjs.
 const own = () => real ?? kept?.s ?? s;
-globalThis.playing = { get s() { return own(); }, tune: () => named(own()), get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, sound, get muted() { return !audible; } };
+globalThis.playing = { get ready() { return drawn; }, get s() { return own(); }, tune: () => named(own()), get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, sound, get muted() { return !audible; } };

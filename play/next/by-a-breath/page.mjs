@@ -256,5 +256,6 @@ globalThis.playing = lost ? undefined : {
   get log() { return real ? none : (kept?.game ?? game).log; },
   get lesson() { return lesson.rows; },
   get muted() { return muted; },
+  get ready() { return lost || !!canvas.className; },
   sound,
 };

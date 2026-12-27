@@ -6,6 +6,7 @@ import { shelfOf } from "../kit/shelf.mjs";
 import { createDesk } from "./desk.mjs";
 import { GAMES, SHOWN } from "./games.mjs";
 import { marks, standing } from "./standing.mjs";
+import { gone, way } from "./way.mjs";
 
 const HERE = new URL("./", import.meta.url), ART = new URL("../art/", HERE), ids = Object.keys(GAMES), find = q => document.querySelector(q);
 const stage = find("main"), list = find("#list"), header = find("header"), sheet = find("#sheet"), told = find("#told"), chance = most => crypto.getRandomValues(new Uint32Array(1))[0] % most;
@@ -37,6 +38,7 @@ function press(button, act) {
 // The list may come up under a finger that has just lifted from All games. That click opens nothing.
 list.addEventListener("click", e => { if (left(e) && !list.contains(began)) { e.preventDefault(); e.stopPropagation(); } }, true);
 function open(id, seen, sinks = 0) {
+  const from = list.hidden ? null : cardOf(id), box = from?.getBoundingClientRect(); gone();
   desk.open(id, page(), seen); before?.remove(); before = null; if (sinks && frame) { lets(frame, sinks); frame = null; } resting = false; ring.hidden = others.hidden = true; spent = ended = stood = 0; right = begun = false; frame?.remove(); const { name, folder } = GAMES[id]; document.title = find("#name").textContent = name;
   list.hidden = true; stage.hidden = false; sheet.hidden = true; stage.inert = false;
   // A new frame each time leaves nothing behind for the Back button.
@@ -47,10 +49,12 @@ function open(id, seen, sinks = 0) {
     view.addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno));
     fingers(view, ["touchend"]); // A stopped game lets no lift through, but this one.
     for (const type of ["pointerdown", "pointerup", "click"]) view.addEventListener(type, () => desk.look(page())); // After the game has taken it.
+    view.addEventListener("pointerdown", gone); // Whoever touches it wants to see it.
     view.addEventListener("pointerup", () => { if (!page()?.muted) page()?.sound.ready(); }); // An iPhone only wakes its sound as a finger lifts.
     view.addEventListener("keydown", e => { if (e.key === "Escape") rest(); });
   };
   stage.prepend(mine); place(); // Only now does the line about recording know that a game is there.
+  if (from) way(from, box, stage.getBoundingClientRect(), { ready: () => mine !== frame || page()?.ready });
 }
 // A game that somebody leaves by following another one sinks on over it, for ms at least and until the
 // other one has drawn itself. Then it fades, and the two are one sea.
@@ -72,8 +76,9 @@ globalThis.trail = {
 };
 // Back on the phone and All games lead to the same list, at the place where it was left.
 function home() {
-  resting = false; ring.hidden = true;
+  const from = frame && desk.game && cardOf(desk.game.id), whole = stage.getBoundingClientRect(); resting = false; ring.hidden = true;
   desk.home(page()); before?.remove(); before = null; frame?.remove(); frame = null; stage.hidden = sheet.hidden = true; draw(); list.hidden = false; place();
+  if (from) way(from, from.getBoundingClientRect(), whole, { back: true });
   document.title = "Games"; document.body.style.background = ""; find("[name=theme-color]").content = "#07162a";
 }
 
@@ -142,6 +147,7 @@ function door(ms) {
 }
 // Every game has its own place on the list, and keeps it. The pictures come with the first look at the list, not
 // behind the front door, where the game needs the line for itself.
+const cardOf = id => cards[SHOWN.findIndex(([it]) => it === id)];
 const cards = SHOWN.map(([id, , { at }]) => {
   const it = document.createElement("a"), picture = Object.assign(new Image(), { alt: "" }), words = document.createElement("span"), name = document.createElement("b"), under = document.createElement("i");
   picture.style.objectPosition = at; name.textContent = GAMES[id].name; words.append(name, under); it.append(picture, words); it.href = address(id);

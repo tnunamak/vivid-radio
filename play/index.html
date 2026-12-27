@@ -38,6 +38,8 @@
   #games .lit { fill:currentColor; stroke:#04182c; stroke-width:.5 }
   #games .ring .lit { fill:none; stroke:currentColor; stroke-width:2.2 }
   @media (min-width:560px) { #games { grid-template-columns:repeat(3,1fr) } }
+  #way { position:fixed; z-index:3; overflow:hidden; pointer-events:none; transform-origin:0 0; will-change:transform }
+  #way img { position:absolute; left:0; top:0; max-width:none; transform-origin:0 0; will-change:transform }
   button { font:inherit; color:inherit; border:0; background:none; cursor:pointer; touch-action:manipulation }
   button:focus-visible { outline:3px solid #ffd84f; outline-offset:2px }
   header { flex:none; display:flex; align-items:center; color:#ffffffb8; font:12px/16px system-ui,sans-serif }

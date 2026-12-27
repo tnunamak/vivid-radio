@@ -281,5 +281,5 @@ if (lesson.wanted && !s.pair && !location.hash) lesson.first();
 prepare();
 if (!document.hidden) sound.prime();
 requestAnimationFrame(frame);
-globalThis.playing = { get s() { return real ?? kept ?? s; }, get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, sound, get muted() { return sound.muted; },
+globalThis.playing = { get ready() { return then != null; }, get s() { return real ?? kept ?? s; }, get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, sound, get muted() { return sound.muted; },
   get detail() { return pace.level; }, get lit() { return dawn.classList.contains("lit"); } };

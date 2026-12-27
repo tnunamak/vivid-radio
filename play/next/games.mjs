@@ -8,6 +8,7 @@ import { mark } from "../kit/session.mjs";
 //        `due`, rows of [letter, x, y], exactly as the game's own page does.
 // own    the person's part of a log that holds both sides.
 // says   what is worth telling about the setting.
+// A game on this list offers ready beside its state: whether it has drawn itself. Until then its picture lies over it.
 // The games page shows these, in this order, with a picture (art/<name>.webp) and one line. The
 // others can still be opened by whoever has their address. All that the page knows of a game is here:
 // brief  two to four words, for whoever has not played it yet. A screen reader hears the whole line.

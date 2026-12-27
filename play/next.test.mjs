@@ -281,7 +281,7 @@ test("while a game runs there is one sign over it, and the line about recording 
   // The first game on a phone, opened by a link, stands under the line until it was read or a match was played.
   await page.goto(url + "?game=doublecross"); await ready(); assert.deepEqual(await over(), ["", "told", "record", "off", "fine", "mark"]); await page.tap("#fine"); assert.deepEqual(await over(), ["mark"]);
   // Nobody who came by the list sees it again, for it stood over the list.
-  await page.evaluate(() => localStorage.clear()); await page.goto(url + "?list"); await page.waitForFunction(() => !document.querySelector("header").className); assert.ok(await page.isVisible("#record") && await page.isVisible("#off")); await page.locator("#games a").first().tap(); await ready(); assert.deepEqual(await over(), ["mark"]);
+  await page.evaluate(() => localStorage.clear()); await page.goto(url + "?list"); await page.waitForFunction(() => !document.querySelector("header").className); assert.ok(await page.isVisible("#record") && await page.isVisible("#off")); await page.locator("#games a").first().tap(); await ready(); await page.waitForFunction(() => !document.querySelector("#way")); assert.deepEqual(await over(), ["mark"]);
   const places = new Set();
   for (const [id, { name }] of Object.entries(GAMES)) {
     await page.goto(url + "?game=" + id); await ready(); assert.deepEqual(await over(), ["mark"], id);
