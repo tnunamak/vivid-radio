@@ -6,19 +6,22 @@ const COME = .3, STAND = .95, GIFT = 1.45;
 export function closing(view, calm) {
   const find = q => document.querySelector(q), { body } = document;
   const end = find("#end"), hero = find("#hero"), port = find("#port");
-  let stand, winner = 0, guest = null, gift = false, skipped = 0, last = 0, t = 0, told = false, meets = 0;
-  const middle = el => { const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height }; };
+  let places = null, phase = "", stand, winner = 0, guest = null, gift = false, skipped = 0, last = 0, t = 0, told = false, meets = 0;
+  // Where something lies when it has come to rest, however it moves there.
+  const middle = el => { let x = el.offsetWidth / 2, y = el.offsetHeight / 2; for (let q = el; q && q !== end; q = q.offsetParent) { x += q.offsetLeft; y += q.offsetTop; } return { x, y, w: el.offsetWidth, h: el.offsetHeight }; };
+  // Asking the page where things lie is slow, so once for each step will do.
+  addEventListener("resize", () => { places = null; });
   const until = () => gift ? STAND + GIFT : STAND;
   const it = {
     open: false,
     reset() {
       stand = [0, 0, 0, 0, 0, 0]; it.open = false; guest = null; gift = false; skipped = last = t = meets = 0; told = false;
-      body.classList.remove("over", "told"); end.className = "";
+      body.classList.remove("over", "told"); end.className = phase = ""; places = null;
     },
     begin(s, meet, won) {
       winner = s.winner; guest = meet; gift = won;
       if (guest) view?.meet(guest);
-      body.classList.add("over");
+      body.classList.add("over"); places = null;
     },
     // Whether there was still something to pass.
     pass() { if (!gift || t >= until()) return false; skipped += until() - t; t = until(); return true; },
@@ -26,13 +29,14 @@ export function closing(view, calm) {
     frame(seen) {
       const dt = Math.max(0, seen - last); last = seen; t = seen + skipped;
       const giving = gift && t >= STAND && t < until(), settled = t >= until();
-      end.className = [t > .5 ? "scored" : "", giving ? "giving" : "", settled ? "settled" : "", it.open ? "aside" : ""].join(" ").trim();
-      body.classList.toggle("told", settled);
+      const now = [t > .5 && "scored", giving && "giving", settled && "settled", it.open && "aside"].filter(Boolean).join(" ");
+      if (now !== phase) { end.className = phase = now; body.classList.toggle("told", settled); places = null; }
+      places ??= { hero: middle(hero), port: middle(port) };
       // What was won is worn by White, also when a rival has the race.
       const star = it.open || gift && !settled ? 0 : winner;
       stand = stand.map((k, i) => { const to = i === star && t > COME ? 1 : 0; return calm ? to : k + clamp(to - k, -dt * 2.6, dt * 1.7); });
       meets = calm ? +settled : clamp(meets + (settled && !it.open ? dt * 2.4 : it.open ? -dt * 5 : 0), 0, 1);
-      const a = middle(hero), b = middle(port), news = giving && !told;
+      const { hero: a, port: b } = places, news = giving && !told;
       if (news) told = true;
       return { stand, news, grown: !gift ? 9 : settled ? 9 : calm ? (t >= STAND ? 9 : 0) : clamp((t - STAND) / .8, 0, 1.9),
         hero: { x: a.x, y: a.y, wide: Math.min(a.w * .8, a.h * 1.05, 460) },

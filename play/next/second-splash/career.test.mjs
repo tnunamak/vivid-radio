@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { after, choices, closest, FEATS, moment, moments, open, read, SEASON, witness } from "./career.mjs";
+import { both, after, choices, closest, FEATS, moment, moments, open, read, SEASON, witness } from "./career.mjs";
 import { start, step } from "./rules.mjs";
 import { schools } from "./shoal.mjs";
 import { throws } from "./sight.mjs";
@@ -83,4 +83,9 @@ test("whatever lies on the phone becomes a whole career, and an older phone star
     assert.ok(c.season === 1 && c.beaten === 0 && c.look.coat === 0);
   }
   assert.equal(read({}, 3).beaten, 2);
+});
+test("two pages of the game never take from each other what was won", () => {
+  const a = read({ season: 1, beaten: 4, feats: ["row"], skills: ["own"], look: { coat: 2 } }), b = read({ season: 2, beaten: 1, feats: ["clear", "row"], skills: ["knock"] });
+  for (const c of [both(a, b), both(b, a)]) { assert.deepEqual([c.season, c.beaten], [2, 1]); assert.deepEqual([...c.feats].sort(), ["clear", "row"]); assert.deepEqual([...c.skills].sort(), ["knock", "own"]); }
+  assert.equal(both(a, b).look.coat, 2, "this page's coat is worn here");
 });
