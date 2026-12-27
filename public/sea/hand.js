@@ -31,6 +31,7 @@ export function createHand() {
     /** Turn without swimming, for as long as a key is down. */
     steer(x, y) { if (x || y) take(); stick.x = x; stick.y = y },
     home() { held = taken = fresh = swims = swum = false; stick.x = stick.y = 0 },
+    get nearing() { return want < wide - .01 }, // fingers or a wheel are bringing the lens nearer now
     step(dt) {
       wide += (want - wide) * (1 - Math.exp(-dt * 12)); thrust += ((swims ? quick ? 1.7 : 1 : 0) - thrust) * (1 - Math.exp(-dt * 3))
       if (!taken) return
@@ -52,20 +53,20 @@ export function create({camera, water, reduced}) {
   // backwards if it can, and returns once the way is open. Only a lead hidden for PATIENCE seconds is met on the near side of what hides it.
   const patient = () => {
     let reach = -1, wished = 1, hidden = 0
-    return {from(x) { reach = x; wished = x; hidden = 0 }, at(P, d, far, dt) {
+    return {from(x) { reach = x; wished = x; hidden = 0 }, at(P, d, far, dt, nearer = false) {
       if (!water.clear) return far
-      const bare = r => water.clear(P.x + d.x * r, P.y + d.y * r, P.z + d.z * r) >= BARE, most = Math.max(far, Math.min(far * 1.6, FAR)), open = free(P, d, far)
+      const bare = r => water.clear(P.x + d.x * r, P.y + d.y * r, P.z + d.z * r) >= BARE, most = Math.max(far, Math.min(far * 1.6, FAR))
       const along = (from, to) => { while (to !== from) { const next = Math.abs(to - from) <= .5 ? to : from + Math.sign(to - from) * .5; if (!bare(next)) break; from = next } return from } // as far as the way is clear
-      if (reach < 0) reach = open
+      if (reach < 0) reach = free(P, d, far)
       else if (far !== wished) { // a pinch is answered at once, up to the next solid. Whoever wants to be nearer than what stands between is taken past it, but not whoever only swims and has the lens settle
-        const asked = Math.min(reach * far / wished, most), got = along(reach, asked); if (asked < got && far < wished * .99) hidden = PATIENCE + 1; reach = got
+        const asked = Math.min(reach * far / wished, most), got = along(reach, asked); if (asked < got && nearer) hidden = PATIENCE + 1; reach = got
       }
       wished = far
       let covered = false; for (let r = 2; r < reach - BARE && !covered; r += .5) covered = water.clear(P.x + d.x * r, P.y + d.y * r, P.z + d.z * r) < .2
       hidden = covered ? hidden + dt : Math.max(0, hidden - 3 * dt)
       const met = !bare(reach); let to = reach
-      if (hidden > PATIENCE) to = open
-      else if (met) { to = open; for (let s = .25; s < most; s += .25) { if (reach + s <= most && bare(reach + s)) { to = reach + s; break } if (reach - s >= NEAR && bare(reach - s)) { to = reach - s; break } } }
+      if (hidden > PATIENCE) to = free(P, d, far)
+      else if (met) { to = 0; for (let s = .25; s < most && !to; s += .25) to = reach + s <= most && bare(reach + s) ? reach + s : reach - s >= NEAR && bare(reach - s) ? reach - s : 0; to ||= free(P, d, far) }
       else to = along(to, far)
       return reach += (to - reach) * (1 - Math.exp(-dt * (met || hidden > PATIENCE ? 7 : 1.2)))
     }}
@@ -115,7 +116,7 @@ export function create({camera, water, reduced}) {
         own.roll *= Math.exp(-dt * 2)
         if (hand.swum) { own.rel.lerp(to.set(0, -.17, -1).normalize(), 1 - Math.exp(-dt * 1.6)).normalize(); own.far += (9 - own.far) * (1 - Math.exp(-dt * .9)) } // whoever swims has the lead before them, a little low
         own.q.setFromEuler(angles.set(hand.look.pitch, hand.look.yaw, own.roll, "YXZ")); to.copy(own.rel).applyQuaternion(own.q).negate()
-        own.p.copy(own_).addScaledVector(to, hers.at(own_, to, clamp(own.far * Math.exp(hand.wide - own.zoom), NEAR, FAR), dt))
+        own.p.copy(own_).addScaledVector(to, hers.at(own_, to, clamp(own.far * Math.exp(hand.wide - own.zoom), NEAR, FAR), dt, hand.nearing))
         const s = smooth(k) * (1 - plunge)
         if (s >= 1) { camera.position.copy(own.p); camera.quaternion.copy(own.q); theirs.from(own.p.distanceTo(P)) }
         else { // home round the lead, never through it
