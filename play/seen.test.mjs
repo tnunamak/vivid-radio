@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { choose, next } from "./next/seen.mjs";
 import { SHOWN } from "./next/games.mjs";
-import { existsSync, readFileSync } from "node:fs";
-import { named } from "./named.mjs";
+import { existsSync } from "node:fs";
 
 test("what is new comes first, and then every game has its turn", () => {
   const all = ["a", "b", "c", "d"].map(id => ({ id, fresh: id === "c" })), met = []; let last = null;
@@ -15,6 +14,6 @@ test("what is new comes first, and then every game has its turn", () => {
 });
 test("each of today's games has its picture and its address", () => {
   let last = null; const met = new Set();
-  for (const _ of SHOWN) { const it = next(last, false); met.add(last = it.id); assert.ok(it.name); assert.ok(existsSync(new URL(".." + it.picture, import.meta.url)), it.picture); assert.equal(it.page, "/play/?game=" + it.id); for (const head of it.heads) assert.ok(named(readFileSync(new URL(".." + head + (head.endsWith("/") ? "index.html" : ""), import.meta.url), "utf8")).length > 9, head + " names its files"); }
+  for (const _ of SHOWN) { const it = next(last, false); met.add(last = it.id); assert.ok(it.name); assert.ok(existsSync(new URL(".." + it.picture, import.meta.url)), it.picture); assert.equal(it.page, "/play/?game=" + it.id); }
   assert.deepEqual([...met].sort(), SHOWN.map(([id]) => id).sort());
 });

@@ -1,6 +1,6 @@
 // Games in the sea (?sea=play). Now and then an opening comes past, and in it one of today's games is to be seen: one flat picture that
 // lies as if far behind the opening. A touch flies in. When the picture is everything the same picture lies over the page as an image,
-// the sea rests, and only then the game's page starts under it. Its files are fetched from the touch on. It fades when the game has drawn itself. Leaving takes the page away
+// the sea rests, and only then the game's page starts under it. It fades when the game has drawn itself. Leaving takes the page away
 // again, with all that it held. So the sea and a game never run side by side, and whoever only listens pays for one small picture.
 //
 // door.js carries the lens there and back. This file has the picture, the page, the words beside the opening, and the way back.
@@ -36,13 +36,6 @@ export function layBehind(hole, wide, high) {
 /** How much of a picture shows where it has to cover a box, as object-fit: cover does it: the share of its width and of its height. */
 export const covers = (picture, box) => { const k = picture / box; return k > 1 ? [1 / k, 1] : [1, k] }
 
-/** Bring the files of a game onto this phone while the lens still flies, so that its page finds them there. Only the network works for it: nothing is
- *  read as a program, started or drawn. heads are pages that name all their files at their start. A file that does not come is asked for again by the page. */
-export async function fetchAhead(heads, page = window) {
-  const get = (url, how) => page.fetch(url, {priority: "low"}).then(r => r.ok ? r[how]() : "").catch(() => "")
-  await Promise.all(heads.map(async head => Promise.all([...(await get(head, "text")).matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map(m => get(new URL(m[1], new URL(head, page.location.href)).pathname, "blob")))))
-}
-
 /** The phone's own Back leads to the sea and never off the page: one step in the history from the moment somebody sets out until they are home. */
 export function createTrail(history) {
   const here = () => history.state?.door === 1; let going = false // a step back that was asked for and has not been taken yet
@@ -67,7 +60,7 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
 #doorSign,#doorCover button{min-height:48px;padding:8px 20px;border-radius:28px;border:0;background:#06111bb8;color:var(--paper);font:650 16px/1.2 var(--font);white-space:nowrap;cursor:pointer}
 #doorSign{position:fixed;z-index:1;left:0;top:0;opacity:0;pointer-events:none;transition:opacity .5s}#doorSign:is(.on,:focus-visible){opacity:1;pointer-events:auto}`
   cover.append(image, out); sign.hidden = true; document.head.append(style); document.body.append(cover, sign)
-  let world = null, canvas = null, frame = null, inside = false, away = false, turned = false, hole = null, game = null, still = null, asks = 0, asking = false, spoken = -1e9, first = true, slow = 0, sized = [0, 0], seen = false, brought = null
+  let world = null, canvas = null, frame = null, inside = false, away = false, turned = false, hole = null, game = null, still = null, asks = 0, asking = false, spoken = -1e9, first = true, slow = 0, sized = [0, 0], seen = false
   const KEY = "jj-sea-door", kept = () => { try { return page.localStorage.getItem(KEY) } catch { return null } }, keep = id => { try { page.localStorage.setItem(KEY, id) } catch { /* then the turns begin again */ } }
   const dear = () => !!page.navigator?.connection?.saveData, choose = next ?? (async (last, first) => (await import("/play/next/seen.mjs")).next(last, first))
   // The next game and its picture, a few seconds before its door is due. It is read away from the page's own thread. A door without a picture does not come.
@@ -87,8 +80,7 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
     if (reduced.matches ? !world?.water.door?.ready : !world?.water.door?.enter()) return false
     set(); if (reduced.matches) arrive(); return true // no flight for whoever asked for less motion: the picture comes up over the sea
   }
-  const set = () => { away = true; keep(game.id); sign.hidden = true; document.body.classList.add("atDoor"); trail.set(); bring() }
-  const bring = () => { if (brought === game) return; brought = game; fetchAhead(game.heads ?? [], page) } // the touch, or swimming at the opening, is the yes to a game
+  const set = () => { away = true; keep(game.id); sign.hidden = true; document.body.classList.add("atDoor"); trail.set() }
   function arrive() { // the picture is everything
     if (turned) { turned = false; return back() } // Back was pressed on the way in
     inside = true; cover.classList.add("on"); setTimeout(() => { if (inside && !frame) begin() }, 400)
@@ -125,7 +117,6 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
       if (away) { if (inside) return; if (way.stage === "in") arrive(); else if (!way.stage) home() }
       else if (way.stage === "go") set() // somebody swam in
       if (!there) { hole = way.view = null; sign.hidden = true; if (seen && !away) drop(); seen = false; return }
-      if (way.near && game) bring()
       const box = canvas.getBoundingClientRect(); hole = openingOn(portal.gate, world.camera, box); seen = true
       const lay = layBehind(hole, wide, high); way.view = still && {still, ...lay, share: covers(still.width / still.height, wide / high)}
       const open = !away && hole && way.ready && !!game && hole.x > -hole.r && hole.x < wide + hole.r && hole.y > -hole.r && hole.y < high + hole.r
