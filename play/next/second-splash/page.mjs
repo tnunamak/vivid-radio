@@ -4,7 +4,7 @@ import { colours, names } from "./coats.mjs";
 import { oceanSound } from "./sound.mjs";
 import { prepare } from "./voices.mjs";
 import { flights } from "./flights.mjs";
-import { JUMP } from "./hoard.mjs";
+import { rides } from "./hoard.mjs";
 import { reel } from "./reel.mjs";
 import { RIVALS, launch, learned, mercy, start, step } from "./rules.mjs";
 import { rest, shoal } from "./shoal.mjs";
@@ -54,7 +54,7 @@ const levels = fixed ? null : ladder("secondsplash", { from: 0, most: RIVALS.len
 const preset = clamp(parseInt(params.get("level")) || 1, 1, RIVALS.length);
 let upcoming = draw();
 // used: how many entries of the finger the race has taken. shown: the winning leap, while it is seen once more.
-let s, log, used, shown = null, reshown = false, pointer, anchor, then, debt, tape, finished, seen, readyAt, idle;
+let s, log, used, shown = null, reshown = false, rode = 0, pointer, anchor, then, debt, tape, finished, seen, readyAt, idle;
 // How the finger of this visit aims, as far as the last race has learned it.
 let habit;
 // The name stands over the first race of a visit, and the first tape.
@@ -108,9 +108,9 @@ function score(catches = []) {
     out.setAttribute("aria-label", names[i] + " " + s.score[i] + (held ? ", holding a catch" : ""));
   });
   numbers.reset();
-  // The gold of a catch goes from the mouth to the number. A stolen one first jumps over to the thief.
+  // The gold of a catch goes from the mouth to the number. A stolen one first rides home to the thief.
   // A catch on a throw of the own wave counts twice.
-  if (!s.over) for (const e of catches) if (e.who !== null) flying.send(e.who, () => view.mouth(e.who), e.second ? 2 : 1, s.tick, e.stolen && !calm ? JUMP : 0);
+  if (!s.over) for (const e of catches) if (e.who !== null) flying.send(e.who, () => view.mouth(e.who), e.second ? 2 : 1, s.tick, e.stolen && !calm ? rides(s, s.events.find(q => q.kind === "spill" && q.meal && q.n === e.n && q.from === e.who)) : 0);
   end.hidden = !s.over;
   if (s.over) {
     flying.reset();
@@ -250,7 +250,7 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   best = dated ? pages.load(day) : null;
   ghost = best && shade(best);
   document.body.classList.toggle("today", dated);
-  used = 0; shown = null; reshown = false; leap.reset(); log = []; pointer = null; then = undefined; debt = 0; tape = recording;
+  used = 0; shown = null; reshown = false; rode = 0; leap.reset(); log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = seen = 0;
   if (upcoming === seed) {
     upcoming = draw();
@@ -434,7 +434,7 @@ function showPress(waiting) {
 
 // The race stands as it has ended, and the end of it begins.
 function finish() {
-  finished = performance.now() - shown.after * 1000; reshown = true;
+  rode = shown.after; finished = performance.now() - rode * 1000; reshown = true;
   shown = null; view.settle();
 }
 function frame(now) {
@@ -467,7 +467,8 @@ function frame(now) {
   // The whole sea follows the same clock as the race. Ease the small
   // movement of the resting fins into it, without jumping on touch.
   if (!s.tick && !tape) idle = .31 * Math.sin((now - readyAt) * .00174);
-  const elapsed = s.over && !tape ? Math.max(0, now - finished) / 1000 : 0;
+  // After the end of a recording only the pictures count, as nobody knows when it was opened.
+  const elapsed = !s.over ? 0 : tape ? rode + seen : Math.max(0, now - finished) / 1000;
   const after = !calm && !reshown && s.splash?.tick === s.tick ? elapsed - Math.min(.29, .73 * elapsed) : elapsed;
   // After the leap was seen once more, nobody waits for its gold to arrive.
   const podium = s.over ? close.frame(seen + (reshown ? .35 : 0)) : null;

@@ -8,7 +8,8 @@ import { LIFE } from "./water.mjs";
 import { ocean } from "./sea.mjs";
 import { flier } from "./fish.mjs";
 import { sight } from "./sight.mjs";
-import { rest, shoal } from "./shoal.mjs";
+import { meals, rest, shoal } from "./shoal.mjs";
+import { leader as ahead } from "./figures.mjs";
 import { resting } from "./rival.mjs";
 import { room } from "./daily.mjs";
 import { fry } from "./fry.mjs";
@@ -18,10 +19,13 @@ import { slipstreams } from "./silk.mjs";
 import { prize } from "./prize.mjs";
 import { hush } from "./hush.mjs";
 import { coming, SOON } from "./coming.mjs";
+import { strikes } from "./raid.mjs";
 import { title } from "./name.mjs";
 import { look } from "./looks.mjs";
 import { coats, night } from "./coats.mjs";
 import { proud } from "./proud.mjs";
+
+const BEHIND = .3;
 
 export function createView(canvas, params, calm = false) {
   const context = canvas.getContext("webgl2", { antialias: true, alpha: false });
@@ -30,7 +34,7 @@ export function createView(canvas, params, calm = false) {
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(75, 1, .1, 240);
   const sea = ocean(), fish = Array.from({ length: 6 }, (_, i) => flier(i)), kind = params.get("lens");
   const near = new T.Scene(), breaking = breakers(), rolls = plumes();
-  const white = new T.Scene(), marked = new T.Scene(), gold = prize(fish, calm), quiet = hush(calm);
+  const white = new T.Scene(), marked = new T.Scene(), gold = prize(fish, calm), quiet = hush(calm), warned = coming();
   near.add(breaking.mesh, rolls.mesh);
   near.add(...fish.slice(1).map(b => b.root));
   white.add(fish[0].root);
@@ -52,8 +56,15 @@ export function createView(canvas, params, calm = false) {
   const name = title(calm), above = new T.Scene();
   above.add(name.group);
   let x, y, targets = [], next = 0;
+  // Whose number stands beside White's: he keeps his full colour, and the
+  // other rivals wear theirs a little darker, unless they have or lose gold now.
+  let front = 1; const shade = fish.map(() => 0);
+  function shades(s, busy) {
+    front = s.score.some(n => n) ? ahead(s.score, front) : 1;
+    shade.forEach((k, i) => { const goal = i && i !== front && s.score.length > 2 && s.score[front] && !busy(i) ? BEHIND : 0; shade[i] = calm ? goal : k + (goal - k) * .1; });
+  }
   function clean(s) {
-    guide.reset(); mist.reset(s); trails.reset(); rolls.reset(); gold.reset(); quiet.reset();
+    guide.reset(); mist.reset(s); trails.reset(); rolls.reset(); gold.reset(); quiet.reset(); warned.reset();
     fish.forEach((b, i) => b.reset(s.players[i], s.level, s.players.length));
   }
   function size() {
@@ -155,7 +166,7 @@ export function createView(canvas, params, calm = false) {
       const f = s.players[0];
       const aspect = canvas.clientWidth / canvas.clientHeight || 1;
       lens(camera, kind, x, y, aspect, canvas.clientHeight);
-      if (close) closer(camera, close.who.map(i => new T.Vector3(s.players[i].x, -s.players[i].y, 0)), close.k, canvas.clientWidth, canvas.clientHeight); else if (camera.view) camera.clearViewOffset();
+      if (close) closer(camera, close.places(s).map(p => new T.Vector3(p.x, -p.y, 0)), close.k, canvas.clientWidth, canvas.clientHeight); else if (camera.view) camera.clearViewOffset();
       // Let the last waves finish after the score has settled.
       const tick = s.tick + after / STEP;
       const water = after ? { ...s, tick, waves: s.waves.filter(w => tick - w.tick <= LIFE) } : s;
@@ -164,16 +175,17 @@ export function createView(canvas, params, calm = false) {
       targets = seen.targets;
       if (next && podium) sea.leave(next, podium.t);
       // What stands in full colour concerns White now: his own wave, or one that is about to reach him.
-      const soon = close ? null : coming(s, aim), still = quiet.at(tick, night.value);
-      sea.draw(water, time, renderer, camera, waiting, aim, soon, still.k);
+      const soon = close ? null : warned.read(s, aim), still = quiet.at(tick, night.value);
+      sea.draw(water, time, renderer, camera, waiting, aim, soon, still.k, strikes(water, gold.moves));
       const pulse = guide.pulse(tick + fraction);
+      shades(s, i => targets.some(t => t.who === i) || gold.has(i) || meals(s).some(m => m.who === i));
       fish.forEach((b, i) => {
         const target = targets.find(t => t.who === i);
         if (i) {
           const group = podium?.stand[i] > 0 ? white : target || s.splash?.who === i || s.splash?.from === i ? marked : near;
           if (b.root.parent !== group) group.add(b.root);
         }
-        b.hush(!still.k || still.part(i) ? 0 : still.k);
+        b.hush(Math.max(shade[i], !still.k || still.part(i) ? 0 : still.k));
         b.draw(s.players[i], tick, time, camera, aspect, target, s.splash, pulse);
       });
       this.podium(podium, time);

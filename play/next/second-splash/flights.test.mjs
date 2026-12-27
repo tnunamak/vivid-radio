@@ -3,7 +3,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { openPage } from "../../glass.mjs";
 import { AIR, flights, way } from "./flights.mjs";
-import { JUMP } from "./hoard.mjs";
 
 await openPage(new URL("page.mjs", import.meta.url).href);
 function scene(calm = false) {
@@ -29,10 +28,10 @@ test("a catch that counts twice sends two, a rival's is the same fish, and small
   for (let t = 41; t < 60 + AIR + 40; t++) it.draw(t, 390); assert.equal(flying.length, 0, "something stays on the glass");
 });
 
-test("stolen gold sets out from the thief once it has jumped over to him", () => {
-  const { flying, it } = scene(); let mouth = { x: 300, y: 600 };
-  it.send(0, () => mouth, 1, 0, JUMP); it.draw(JUMP - 1, 390); assert.equal(seen(flying).length, 0); assert.equal(it.due(0), 1, "the number does not wait for the jump");
-  mouth = { x: 60, y: 400 }; it.draw(JUMP, 390); const [x, y] = flying[0].style.transform.match(/-?[\d.]+/g).map(Number);
+test("stolen gold sets out from the thief once it has come home to him", () => {
+  const { flying, it } = scene(); const RIDE = 30; let mouth = { x: 300, y: 600 };
+  it.send(0, () => mouth, 1, 0, RIDE); it.draw(RIDE - 1, 390); assert.equal(seen(flying).length, 0); assert.equal(it.due(0), 1, "the number does not wait for the ride");
+  mouth = { x: 60, y: 400 }; it.draw(RIDE, 390); const [x, y] = flying[0].style.transform.match(/-?[\d.]+/g).map(Number);
   assert.deepEqual([x, y], [60, 400], "it leaves from where the thief was");
 });
 

@@ -9,7 +9,7 @@ import { silver } from "./silver.mjs";
 import { reef } from "./reef.mjs";
 import { surfSpray } from "./spray.mjs";
 import { pool, POOL } from "./pool.mjs";
-import { ember, mood, TURN, water as tideWater } from "./tides.mjs";
+import { bright, mood, TURN, water as tideWater } from "./tides.mjs";
 import { beacon, BEACON } from "./beacon.mjs";
 
 // Even if every fish could leap again on tick nine, all its waves fit.
@@ -299,7 +299,7 @@ export function ocean() {
       if (own.glow > to.glow) common.sun.value.setY(high - .62 * (k < .5 ? 4 * k * k : (2 - 2 * k) ** 2));
     },
     tick(s) { lit.tick(s); rests.tick(s); },
-    draw(s, time, renderer, camera, waiting, aim, soon = null, hush = 0) {
+    draw(s, time, renderer, camera, waiting, aim, soon = null, hush = 0, raids = null) {
       uniforms.hush.value = hush;
       lit.draw();
       common.time.value = time;
@@ -330,15 +330,11 @@ export function ocean() {
       const latest = s.waves.findLast(w => !w.who);
       for (let i = 0; i < s.waves.length; i++) {
         const w = s.waves[i], f = front(s.tick - w.tick, w.swell);
-        // In the dark White can follow the own ring until it closes, also where nobody can reach it.
-        const usable = own.glow && !w.who ? +(f.arc > 0 && f.arc < HALF) : whitecap(s, w, f.arc);
-        const newborn = Math.max(0, 1 - (s.tick - w.tick) / 34);
-        // A rival's wave is faint until it is about to reach White.
-        const hot = w.who ? soon?.wave === w : aim?.face?.wave === w && aim.face.peak >= 11.5;
-        const day = w.who ? .05 : s.players.length <= 2 ? 1 : .54;
-        // White's newest ring is the one to follow. All others stay behind it.
-        const dark = ember(s.tick - w.tick, hot ? 2 : +(w === latest), w.who, s.players.length);
-        const light = usable * mix(Math.max(hot ? 1 : day, (w.who ? .2 : .79) * newborn), dark, own.glow) * (hot ? 1 : 1 - hush);
+        const newest = w === latest, mine = !w.who && (own.glow || newest || w.swell > .25);
+        // White can follow the own ring until it closes, also where nobody can reach it.
+        const usable = mine ? +(f.arc > 0 && f.arc < HALF) : whitecap(s, w, f.arc);
+        const raid = raids?.get(w) ?? 0, hot = w.who ? soon?.wave === w || raid === 1 : aim?.face?.wave === w && aim.face.peak >= 11.5;
+        const light = usable * bright({ age: s.tick - w.tick, who: w.who, newest, mine, hot, raid, players: s.players.length, glow: own.glow, hush });
         const j = i * 8;
         data[j] = Math.sin(w.a); data[j + 1] = -Math.cos(w.a);
         data[j + 2] = w.who ? -f.arc : f.arc; data[j + 3] = f.height;
