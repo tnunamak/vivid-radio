@@ -7,15 +7,15 @@ import { GAMES } from "../games.mjs";
 
 // Somebody who aims at the gold he saw 0.4 s ago, and is off by off(n) at leap
 // n. slingshot: he pulls back instead. air: he swipes in every flight, so he
-// leaps again on each landing. tap: he does not aim at all.
-function* race(seed, off, { league, slingshot, air, tap, ticks = 7200 } = {}) {
+// leaps again on each landing, late: from so many ticks into it. tap: he does not aim at all.
+function* race(seed, off, { league, slingshot, air, late = 20, tap, ticks = 7200 } = {}) {
   const s = start(seed, { level: 1, league }), f = s.players[0], seen = [];
   let down = 0, next = 60, flight = 0;
   while (!s.over && s.tick < ticks) {
     seen.push(shoal(s));
     if (seen.length > 48) seen.shift();
     let hand;
-    const flies = air && !f.wet && flight !== f.launches && s.tick - f.since > 20;
+    const flies = air && !f.wet && flight !== f.launches && s.tick - f.since > late;
     if (!down && (flies || f.wet && s.tick >= next)) { down = s.tick; flight = f.launches; hand = { down: true, x: 200, y: 400 }; }
     else if (down) {
       const age = s.tick - down, by = Math.atan2(seen[0].y - f.y, seen[0].x - f.x) + off(f.launches) + (slingshot ? Math.PI : 0), far = tap ? 0 : 80 * Math.min(1, age / 24);
@@ -85,6 +85,20 @@ test("every first race ends, also for a hand that never pauses, and nobody stays
   }
 });
 
+test("the gold does not swim home under a finger that is already aiming", () => {
+  let home = 0, held = 0;
+  // He puts the finger down shortly before he lands, and lifts it on the water.
+  for (let i = 0; i < 60; i++) {
+    let front = false;
+    for (const s of race(300 + 11 * i, n => n % 2 ? 1.45 : -1.45, { air: true, late: 60 + i % 6 * 10 })) {
+      const f = s.players[0];
+      if (front && !s.grounds[0].front && !mine(s, "scatter")) { home++; assert.ok(!f.hand && !f.early, `seed ${300 + 11 * i}, tick ${s.tick}`); }
+      if (mine(s, "land") && front && f.hand) held++;
+      front = !!s.grounds[0].front;
+    }
+  }
+  assert.ok(home >= 3 && held >= 3, `swam home ${home} times, landed under a finger ${held} times`);
+});
 test("after five leaps past it the gold swims home, and Red may have it again", () => {
   let home = 0;
   for (let i = 0; i < 40 && home < 3; i++) {

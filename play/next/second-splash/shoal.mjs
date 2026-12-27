@@ -272,6 +272,7 @@ export function help(s) {
   }
   if (!f.wet && !(s.haste && gold.leap !== f.launches - 1 && passes(f, shoal(s)))) return;
   if (gold.front && f.launches - gold.first >= PATIENCE) {
+    if (f.hand || f.early) return;
     const { front, leap, first, home, ...school } = gold;
     s.grounds = [{ ...school, a: home }, next];
     s.gather = { a: gold.a, tick: s.tick, side: Math.sign(wrap(home - gold.a)) || 1, front };
