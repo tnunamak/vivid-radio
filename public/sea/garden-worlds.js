@@ -340,6 +340,42 @@ export function surface(form, x, y, z, h, sun) {
 
 function hypot(a, b, c = 0, d = 0) { return Math.sqrt(a * a + b * b + c * c + d * d) }
 
+// Keep one contiguous range in the original index, shared with the depth pass.
+// The light needs the whole rock even when the lens sees only a sliver of it.
+export function rockView(THREE, water, sees) {
+  const centre = new THREE.Vector3(), point = new THREE.Vector3(), turn = new THREE.Quaternion(), views = new WeakMap()
+  const range = (source, start, count) => {
+    let view = views.get(source)
+    if (!view) {
+      view = new THREE.BufferGeometry()
+      view.attributes = source.attributes; view.setIndex(source.index); view.boundingSphere = source.boundingSphere
+      views.set(source, view)
+      source.addEventListener("dispose", function release() { source.removeEventListener("dispose", release); view.dispose() })
+    }
+    view.setDrawRange(start, count)
+    return view
+  }
+  const kept = (runs, i, scale, reach) => sees(point.fromArray(runs, i + 1).multiplyScalar(scale).applyQuaternion(turn).add(centre), reach)
+  return (source, world, slack) => {
+    const swell = Math.min(world.R * .035, 1.1), shown = world.shown, scale = shown > 0 ? shown * shown * (3 - 2 * shown) : 1
+    centre.fromArray(world.at)
+    const extent = source.userData.radius * scale + swell + slack
+    const d = centre.distanceTo(water.uniforms.uHeroPos.value), motion = water.pulse?.reach(d - extent, d + extent) ?? 0
+    if (!sees(centre, extent + motion)) return range(source, 0, 0)
+    const blocks = source.userData.lightBlocks
+    if (!blocks) return source // folded stone turns each vertex separately
+    const {runs, radius} = blocks, reach = radius * scale + swell + slack + motion
+    turn.fromArray(world.turn)
+    let first = 0, last = runs.length - 4
+    while (first <= last && !kept(runs, first, scale, reach)) first += 4
+    if (first > last) return range(source, 0, 0)
+    while (last > first && !kept(runs, last, scale, reach)) last -= 4
+    if (!first && last === runs.length - 4) return source
+    const start = first ? runs[first - 4] : 0
+    return range(source, start, runs[last] - start)
+  }
+}
+
 // The reef was carved a block at a time. Send the light only the blocks that touch its picture.
 export function rockShadows(THREE, world) {
   const centre = new THREE.Vector3(), point = new THREE.Vector3(), turn = new THREE.Quaternion(), pictures = new WeakMap()

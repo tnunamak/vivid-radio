@@ -4,7 +4,7 @@ import * as THREE from "three"
 import {WebGLAttributes} from "three/src/renderers/webgl/WebGLAttributes.js"
 import {WebGLGeometries} from "three/src/renderers/webgl/WebGLGeometries.js"
 import {growPlants} from "../public/sea/garden-forms.js"
-import {carve, rockShadows} from "../public/sea/garden-worlds.js"
+import {carve, rockShadows, rockView} from "../public/sea/garden-worlds.js"
 import {createShadow} from "../public/sea/light-shadow.js"
 import {createPace} from "../public/sea/pace.js"
 
@@ -124,4 +124,27 @@ test("each light keeps its reef indices while the next required block is already
   assert.equal(near.index.version, version + 1)
   assert.deepEqual(Array.from(near.index.array.subarray(0, near.drawRange.count)), [3, 4, 5, 6, 7, 8, 9, 10, 11])
   source.dispose()
+})
+
+test("a reef slice shares the original buffers and admits blocks carried into view", () => {
+  const source = new THREE.BufferGeometry().setIndex([0, 1, 2, 3, 4, 5, 6, 7, 8])
+  source.userData.radius = 5
+  source.userData.lightBlocks = {radius: .5, runs: [3, -4, 0, 0, 6, 0, 0, 0, 9, 4, 0, 0]}
+  const world = {at: [1, 0, 0], turn: [0, 0, 0, 1], shown: 1, R: 4}
+  let motion = 0
+  const water = {uniforms: {uHeroPos: {value: new THREE.Vector3()}}, pulse: {reach: () => motion}}
+  const select = rockView(THREE, water, (p, r) => Math.abs(p.x) <= 1 + r)
+  const view = select(source, world, .01)
+  assert.equal(view.index, source.index); assert.equal(view.attributes, source.attributes)
+  assert.deepEqual(view.drawRange, {start: 3, count: 3})
+  assert.deepEqual(source.drawRange, {start: 0, count: Infinity}, "the shadow still has the full range")
+  motion = 2
+  assert.equal(select(source, world, .01), view)
+  assert.deepEqual(view.drawRange, {start: 0, count: 6})
+  world.shown = .5
+  assert.equal(select(source, world, .01), source, "the stone grows from its centre")
+  world.shown = 1; world.turn = [0, 0, Math.SQRT1_2, Math.SQRT1_2]
+  assert.equal(select(source, world, .01), source, "turning the stone turns the blocks")
+  let freed = 0; view.addEventListener("dispose", () => freed++)
+  source.dispose(); assert.equal(freed, 1)
 })
