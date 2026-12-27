@@ -39,14 +39,16 @@ export const newest = (data, game) => data.steps.filter(s => s.game === game && 
 export const lacking = (data, games = SHOWN.map(([id]) => id), seal = sealOf) => games.flatMap(game => {
   const missing = ["hands", "sheets"].filter(k => k === "hands" ? !data.hands[game] : !data.sheets.some(s => s.game === game)), line = newest(data, game);
   if (missing.length || !line) return [`${game} is on the games page and has no ${[...missing, ...(line ? [] : ["steps"])].join(", no ")} in steps.json`];
-  return line.seal === seal(game) ? [] : [`play/next/${GAMES[game].folder} changed, and climb.html has no line that says how. Run this, with one plain sentence for players, and commit play/steps.json:\n  node play/steps.mjs ${game} "What changed."\nIf the newest line of the game says it already:\n  node play/steps.mjs ${game}`];
+  // A line may wait here before its change has come. Until then the game is as its newest live line says.
+  const told = [...data.steps.filter(s => s.game === game && s.end === "waiting"), newest({ steps: data.steps.filter(s => s.end === "live") }, game)];
+  return told.some(s => s?.seal && s.seal === seal(game)) ? [] : [`play/next/${GAMES[game].folder} changed, and climb.html has no line that says how. Run this, with one plain sentence for players, and commit play/steps.json:\n  node play/steps.mjs ${game} "What changed."\nIf the newest line of the game says it already:\n  node play/steps.mjs ${game}`];
 });
 
 // The lines of a game that go out now. out: the steps that are released already. Those keep their time.
 export function release(data, game, at, out = [], seal = sealOf(game), only = "") {
   if (!(Date.parse(at) <= Date.now())) throw Error("not a time that has been: " + at);
   const line = newest(data, game), going = data.steps.filter(s => s.game === game && (s.end === "waiting" || s.end === "live") && s.what.includes(only) && !out.some(o => o.end === "live" && o.game === game && o.what === s.what));
-  if (line?.seal !== seal) throw Error("the game changed after its newest line was written:\n" + lacking(data, [game], () => seal).join("\n"));
+  if (line?.seal !== seal) throw Error(lacking(data, [game], () => seal).join("\n") || `the change that the newest line of ${game} tells is not here yet: ${line.what}`);
   if (!going.length) throw Error("no line of " + game + " waits");
   for (const s of going) Object.assign(s, { at, end: "live" });
   return going;

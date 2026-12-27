@@ -36,6 +36,9 @@ test("a line waits without a time until its release, and says live only from the
   assert.throws(() => told.release(ready, "hitch", "2026-12-05T10:00Z", ready.steps, seal), /no line of hitch waits/);
   const two = of(old, { ...waits, what: "Sooner." }, waits); told.release(two, "hitch", "2026-12-03T10:00Z", [old], seal, "Soon"); assert.deepEqual(two.steps.map(s => s.end), ["live", "live", "waiting"]); assert.equal(told.newest(two, "hitch").what, "New.", "a line that went live lately hides the one that still waits");
   for (const at of ["2099-01-01T00:00Z", "soon"]) assert.throws(() => told.release(of(old, waits), "hitch", at, [old], seal), /not a time that has been/);
+  // Its change may still be on the way. Then the game is as before, and nobody can call the line live.
+  assert.deepEqual(told.lacking(of(old, waits), ["hitch"], () => "then"), []); assert.equal(told.lacking(of(old, waits), ["hitch"], () => "neither").length, 1);
+  assert.throws(() => told.release(of(old, waits), "hitch", "2026-12-03T10:00Z", [old], "then"), /not here yet: New\./);
   assert.throws(() => told.release(of(old, waits), "hitch", "2026-12-03T10:00Z", [old], "later"), /node play\/steps\.mjs hitch "What changed\."/);
 });
 test("every mark and every step is whole, and gives nobody away", () => {
