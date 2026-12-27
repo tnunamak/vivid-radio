@@ -60,6 +60,8 @@ export function create(ctx) {
   let apart = 0, roomKey = 1, asked = false, home = null, grow = 0, since = 40, inside = 0, count = 0, fresh = true, tries = 0, age = 0, wasRelease = 0, released = -99, n = 0, liveliness = .4, leaps = 0, poured = false, due = null, song = null, songAt = 0, weights = {white: 1}
   const outerClear = water.clear, outerPlaces = water.places, outside = (x, y, z) => outerClear ? outerClear(x, y, z) : 60
   const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, paper, outside, picture: pass.picture, call() { asked = true },
+    /** What the director knows this opening by, on this side of it. */
+    get id() { return ID + count * 2 + info.lead },
     /** Can the frame of this kind (0 bone, 1 wood, 2 shell) come into the picture without a stop? True when all its programs are linked and drawn once. Asking has them made ready. */
     ready(kind) { wanted.add(kind); return frame.of(kind).every(o => o.layers.mask && !!ctx.renderer.properties.get(o.material).currentProgram?.isReady()) }}
   // grow() selects the skin and the branches before they come into view.
@@ -67,7 +69,7 @@ export function create(ctx) {
   // Most openings are never seen: the ride stays far off, or a dive takes everybody elsewhere first. So nothing is made before the lead is
   // near one, or a far one stands in the picture. Waiting until a near one is in the picture as well would be too late: its shaders, one at
   // a time, take some nine seconds, and by then the ride has gone past.
-  const chosen = () => water.stage?.id === ID + count * 2 + info.lead // the ride is on its way to this one
+  const chosen = () => water.stage?.id === info.id // the ride is on its way to this one
   const when = t => {
     if (info.state === "away") return asked || due ? 1 : Infinity
     if (called || info.door || info.ink || info.lead || info.cam) return 0
@@ -110,7 +112,7 @@ export function create(ctx) {
   water.places = (x, y, z, reach, out) => {
     let many = info.lead ? room.places(x, y, z, reach, out) : outerPlaces ? outerPlaces(x, y, z, reach, out) ?? out.length : 0
     const far = gate.at.distanceTo(p.set(x, y, z)); if (info.state !== "open" || info.door || far > reach || pending && (far < 70 || water.plane?.active) && !chosen()) return many // nor is one offered that would not be there yet when one arrives; a door comes along by itself, so nobody has to fly there
-    const o = out[many] ?? {}, s = info.lead ? 1 : -1; o.id = ID + count * 2 + info.lead; o.x = gate.at.x; o.y = gate.at.y; o.z = gate.at.z; o.radius = gate.R * 1.5; o.kind = "wonder"; o.seed = own.uGateSeed.value; o.focus = 1; o.hold = 0
+    const o = out[many] ?? {}, s = info.lead ? 1 : -1; o.id = info.id; o.x = gate.at.x; o.y = gate.at.y; o.z = gate.at.z; o.radius = gate.R * 1.5; o.kind = "wonder"; o.seed = own.uGateSeed.value; o.focus = 1; o.hold = 0
     o.through = {x: gate.N.x * s, y: gate.N.y * s, z: gate.N.z * s}
     let i = many++; for (; i > 0 && Math.hypot(out[i - 1].x - x, out[i - 1].y - y, out[i - 1].z - z) > far; i--) out[i] = out[i - 1]; out[i] = o; return many
   }

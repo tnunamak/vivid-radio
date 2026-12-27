@@ -123,3 +123,13 @@ test("the light goes over into the other water as slowly as one swims through", 
   assert.ok(through, "nobody went through")
   assert.ok(most < .05, `the light jumped by ${most.toFixed(2)} from one step to the next`)
 })
+
+test("the other side of the great figure's robe is made for whoever comes under it, not for who stays above", async t => {
+  const view = [9, 0, 0], {sea, links, picture} = await open(t, {only: [...LEAD, "figure"], view}), {water} = sea, {Vector3} = await import("three"), eye = new Vector3()
+  const lining = () => links.some(text => text.includes("#define LINING 1") && text.includes("#define PART 0")), robe = () => links.some(text => text.includes("#define PART 0") && !text.includes("#define LINING 1") && text.includes("silk("))
+  const stand = (id, k) => { water.figure.ways.find(way => way.id === id).eye(k, eye).sub(sea.frame.lead.position); view[0] = Math.hypot(eye.x, eye.z); view[1] = Math.atan2(eye.x, eye.z); view[2] = eye.y }
+  // The lead is beside it all the while. Only the lens goes round it.
+  const run = async (id, k) => { for (let i = 0; i < 500; i++) { sea.frame.lead.position.copy(water.figure.middle); stand(id, k); await picture() } }
+  await run("cliff", 1); assert.ok(robe(), "the figure itself was never made"); assert.ok(!lining(), "a program was linked that nobody above the robe can see")
+  await run("out", 0); assert.ok(lining(), "from below the robe has no lining")
+})

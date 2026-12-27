@@ -609,6 +609,13 @@ test("a gate that was not ready in time is left once, not flown to again and aga
   assert.equal(water.stage.id, gate.id, "the ride never chose it"); water.portal.missed = gate.id; water.portal.state = "away"
   f.run(.1); let again = 0; f.run(20, () => { again += water.stage.id === gate.id }); assert.equal(again, 0, "it flies to the empty place again")
 })
+test("on the way into the white room the ride takes the opening that stands now, not one that is gone from an old list", async () => {
+  const f = await flight({solid: WORLDS}), {water, frame, director} = f; f.run(6); const P = frame.lead.position, gate = (id, x) => ({id, kind: "wonder", x: P.x + x, y: P.y, z: P.z, radius: 9, focus: .6})
+  const gone = gate(4e11 + 6, 40), stands = gate(4e11 + 8, 60); water.places = (x, y, z, r, out) => { out.length = 0; out.push(gone, stands, ...WORLDS); return out.length }
+  water.portal = {state: "open", white: true, id: stands.id, lead: 0, cam: 0, call() {}}
+  Object.assign(director.guest, {on: true, from: frame.t, entered: 0, gate: -1, met: 0}); let wrong = 0, right = 0
+  f.run(8, () => { wrong += water.stage.id === gone.id; right += water.stage.id === stands.id }); assert.ok(right > 0, "the ride never took the opening"); assert.equal(wrong, 0, "it flew to one that is gone")
+})
 test("the view belongs to whoever touched it: nothing else turns it or brings it nearer, and it stays when the finger leaves", async () => {
   const f = await flight({solid: WORLDS}); f.run(6); const before = f.heading(); let own = 0; f.run(6, () => { own = Math.max(own, f.heading().angleTo(before)) }); assert.ok(own > .1, "the director does turn the untouched view, so this test can see it: " + own)
   f.hand.hold(); f.hand.move(.8, .1); f.run(3); const mine = f.heading(), far = f.camera.position.distanceTo(f.frame.lead.position); let off = 0, nearer = 0

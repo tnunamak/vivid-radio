@@ -55,8 +55,10 @@ export function create(ctx) {
   // The score can name a release before the first picture. The lens, cells
   // and dust can show at once. Forest and storm first appear during the fall.
   const first = firstView()
-  const approach = ctx.prepare?.([lens.pass, ...inside.approach], () => first.cue ? 0 : dive.next === null ? 24 : 1)
-  const ready = ctx.prepare?.(object, () => !approach() ? Infinity : dive.active ? 0 : dive.next === null ? 24 : 1)
+  // The fall begins up to nine seconds before the release, and its eleven programs take some twenty more, one between two runs of pictures.
+  const due = () => dive.next === null ? 24 : Math.max(2, dive.next - now - 29)
+  const approach = ctx.prepare?.([lens.pass, ...inside.approach], () => first.cue ? 0 : due())
+  const ready = ctx.prepare?.(object, () => !approach() ? Infinity : dive.active ? 0 : due())
   const aim = (eye, at, out) => out.setFromRotationMatrix(m4.lookAt(eye, at, up))
   function begin(frame) {
     const {lead} = frame

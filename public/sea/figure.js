@@ -165,7 +165,10 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
   const opensHere = t => t < .4 && (water.stage?.id === home.id || water.opens === home.id) // also where the song turns to it only after some seconds: it is there from the first, behind us
   let primed = false
   ctx.expect?.(root, () => ctx.arrival(home.middle, 143))
-  for (const o of [lining, bowl, hull, heart, fronts[1][0], fronts[1][2]]) ctx.expect?.(o, () => ctx.arrival(home.middle, 40)) // its other side and what it holds show only close by
+  for (const o of [bowl, heart]) ctx.expect?.(o, () => ctx.arrival(home.middle, 40)) // what it holds shows only close by
+  // The other side of the robe and of the bowl shows only from under the sheet or in the rent (see draw). Most rides stay above, so it is asked for when the lens comes within some four seconds of either.
+  const there_ = new THREE.Vector3(), underneath = () => { const p = there_.copy(camera.position).applyMatrix4(own.uRootI.value); return Math.min(p.z - inside.height(p.x, p.y), Math.hypot(p.x + 1.55, p.y + 2, p.z) - 1.9) * SIZE < 20 }
+  for (const o of [lining, hull, fronts[1][0], fronts[1][2]]) ctx.expect?.(o, () => underneath() ? ctx.arrival(home.middle, 40) : Infinity)
   return {
     object: root,
     *prepare({t}) { if (opensHere(t)) while (!coarse()) { primed = true; sculptSome(); yield true } },
