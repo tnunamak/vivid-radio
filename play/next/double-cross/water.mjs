@@ -1,6 +1,7 @@
 import { W, H, clamp } from "../../kit/run.mjs";
 import { big, box, disc, glow, line, ring, sky, text } from "../../kit/ink.mjs";
 import { LAST, SNAP as N } from "./rules.mjs";
+import { PLACE } from "./drawing.mjs";
 import { arrived, freed, ripe } from "./sight.mjs";
 
 const ice = "#88f5ff", fire = "#ff8b46", gold = "#ffe88b", deep = "#042534";
@@ -33,7 +34,7 @@ function fry(g, x, y, a, wag, scale = 1, tint = "#fff0ae") {
 
 // A chain of headings, delayed from bill to tail. The point at the
 // front of the beak is the exact end of the scoring line.
-function needle(g, n, side, spine, t) {
+function needle(g, n, side, spine, t, scars = 0, hot = 0) {
   const speed = n.speed / N.speed, path = [], widths = [0, 2, 6, 6.8, 5.2, 3, 1.2];
   let x = n.x, y = n.y;
   for (let i = 0; i < spine.length; i++) {
@@ -58,27 +59,35 @@ function needle(g, n, side, spine, t) {
   if (side) for (const i of [2, 3, 4]) line(g, [offset(i, -widths[i]), offset(i, widths[i], -2)], "#913d24", 2.3);
   else line(g, path.slice(2), "#16bbcf", 2.4);
   line(g, [path[0], offset(2, -3), offset(4, -3)], light[side], 1.8);
+  if (side) for (let i = 0; i < scars; i++) { // The marks that lost matches have left on Red, in the light of the line that made them.
+    const j = i < 6 ? 2 + i % 3 : 5, way = i % 2 ? 1 : -1, last = i >= scars - 1, cut = [offset(j, 6 * way, 3), offset(j, -1 * way, -3)];
+    g.save(); g.globalAlpha *= clamp(scars - i, 0, 1); if (last && hot) glow(g, cut[0].x, cut[0].y, 30, ice, hot); line(g, cut, "#3b0712", 4.2); line(g, cut, "#d8fbff", 2.2); g.restore();
+  }
   const eye = offset(2, -1, 1);
   disc(g, eye.x, eye.y, 2.6, deep); disc(g, eye.x - .6, eye.y - .7, .85, "white");
   disc(g, n.x, n.y, 2.2, light[side]);
 }
+
+// fire: how much of a line burns.
+function burning(g, strong, i, t, fire = 1) {
+  g.save(); g.globalAlpha *= fire;
+  line(g, strong, color[i] + "40", i ? 19 : 15);
+  line(g, strong, i ? "#f0501e" : "#3fb4ff", i ? 9 : 7);
+  for (let j = 1; j < strong.length - 1; j += 5) { // Tongues of fire, to both sides in turn.
+    const p = strong[j], a = strong[j - 1], b = strong[j + 1], far = Math.hypot(b.x - a.x, b.y - a.y) || 1, up = (j % 2 ? 1 : -1) * (7 + 5 * Math.sin(t * 9 + p.d * .4)) / far;
+    line(g, [p, { x: p.x - (b.y - a.y) * up - (b.x - a.x) * 4 / far, y: p.y + (b.x - a.x) * up - (b.y - a.y) * 4 / far }], i ? "#ff7a2c" : "#6fd0ff", 2.6);
+  }
+  line(g, strong, light[i], i ? 4.4 : 3); g.restore();
+}
+function thread(g, w, i) { line(g, w, deep, i ? 4.6 : 3.8); line(g, w, color[i] + "c0", i ? 2.2 : 1.6); }
 
 // It burns where it can be cut, and is a thin thread where it can't. Red's fire is wider and lies below, so both can
 // be seen where they run on top of each other.
 function wake(g, w, i, t, burns) {
   if (w.length < 2) return;
   const first = w[0].d, last = w.at(-1).d, strong = burns > .5 ? w.filter(p => ripe(first, last, p.d) > 0) : [];
-  line(g, w, deep, i ? 4.6 : 3.8);
-  line(g, w, color[i] + "c0", i ? 2.2 : 1.6);
-  if (strong.length > 1) {
-    line(g, strong, color[i] + "40", i ? 19 : 15);
-    line(g, strong, i ? "#f0501e" : "#3fb4ff", i ? 9 : 7);
-    for (let j = 1; j < strong.length - 1; j += 5) { // Tongues of fire, to both sides in turn.
-      const p = strong[j], a = strong[j - 1], b = strong[j + 1], far = Math.hypot(b.x - a.x, b.y - a.y) || 1, up = (j % 2 ? 1 : -1) * (7 + 5 * Math.sin(t * 9 + p.d * .4)) / far;
-      line(g, [p, { x: p.x - (b.y - a.y) * up - (b.x - a.x) * 4 / far, y: p.y + (b.x - a.x) * up - (b.y - a.y) * 4 / far }], i ? "#ff7a2c" : "#6fd0ff", 2.6);
-    }
-    line(g, strong, light[i], i ? 4.4 : 3);
-  }
+  thread(g, w, i);
+  if (strong.length > 1) burning(g, strong, i, t);
   // Loose strands travel with the oldest end.
   const a = w[0], b = w[Math.min(w.length - 1, 5)];
   g.save(); g.translate(a.x, a.y); g.rotate(Math.atan2(b.y - a.y, b.x - a.x));
@@ -161,9 +170,9 @@ function breach(g, e, age, calm, quiet) {
   g.restore();
 }
 
-function board(g, s, effects, clock, quiet, calm) {
+function board(g, s, effects, clock, quiet, calm, time_ = 1, all = 1) { // How much is there of the clock, and of the rest.
   const time = Math.max(0, Math.ceil(N.seconds - s.t));
-  text(g, "0:" + String(time).padStart(2, "0"), W / 2, 31, 27, time <= 5 ? gold : "#fff");
+  g.save(); g.globalAlpha = time_; text(g, "0:" + String(time).padStart(2, "0"), W / 2, 31, 27, time <= 5 ? gold : "#fff"); g.globalAlpha = all;
   const begins = s.t && s.t < 2.4 && !quiet, near = Math.max(...s.score) >= N.goal - 6 && !s.over; if (begins) big(g, "First to " + N.goal + "!", W / 2, 100, 23, gold, 5, deep);
   ring(g, W / 2, 62, 14 + (!calm && (begins || near) ? 1.5 * Math.sin(clock * 9) : 0), gold, 2.2); text(g, N.goal, W / 2, 63, 15, "white");
   for (const i of [0, 1]) {
@@ -175,39 +184,67 @@ function board(g, s, effects, clock, quiet, calm) {
     const w = 165 * arrived(s, i, effects, clock, () => .5);
     if (w) box(g, i ? 385 - w : 15, 60, w, 6, 3, color[i]);
   }
+  g.restore();
 }
 
-export function draw(g, s, { clock, spines, tails, effects, whose, marks, next, started, taught, practice, quiet, calm, burns = 1 }) {
+// What was won on the water, the cut that decided most, what it came to, and Red, who shows what comes next.
+function closes(g, it, t) {
+  const solid = (a, f) => { if (a <= 0) return; g.save(); g.globalAlpha = Math.min(1, a); f(); g.restore(); };
+  for (const q of [...it.lines, ...it.rope.lines]) { solid(q.fill * q.solid * .3, () => shape(g, q.line, color[q.side])); solid(q.solid, () => { thread(g, q.line, q.side); if (q.fire) burning(g, q.line, q.side, t, q.fire); }); }
+  for (const f of it.fish) solid(f.solid, () => fry(g, f.x, f.y, Math.atan2(f.vy, f.vx), Math.sin(f.id + t * 7) * 1.8, 1.1, color[f.side]));
+  for (const q of it.rope.open) solid(.75 * q.show, () => ring(g, q.x, q.y, q.size - .7, ice, 1.5));
+  for (const q of it.sparks) glow(g, q.x, q.y, q.size, light[q.side] ?? gold, 1);
+  const { red, cut, touch } = it, won = it.winner === 0, tint = it.news ? gold : light[it.winner] ?? "white";
+  if (cut) solid(cut.show, () => big(g, cut.by ? `Red cut ${cut.fish} fish!` : `You cut ${cut.fish}!`, 200, PLACE.cut.words, 24, light[cut.by], 5, deep));
+  solid(it.words, () => { big(g, it.winner === null ? "Draw" : (won ? "Won by " : "Red won by ") + it.lead, 200, PLACE.result, 38, tint, 6, deep); for (const i of [0, 1]) big(g, String(it.score[i]), i ? 232 : 168, PLACE.score, 25, light[i], 5, deep); text(g, ":", 200, PLACE.score, 22, "white"); });
+  if (it.news) solid(it.second, () => { big(g, "Your biggest win!", 200, PLACE.best, 22, gold, 5, deep); for (let i = 0; i < 10; i++) { const a = (i % 2) * Math.PI + ((i >> 1) - 2) * .36; glow(g, 200 + 156 * Math.cos(a), PLACE.result - 8 + 48 * Math.sin(a), 13 + 4 * Math.sin(t * 4 + i * 2), gold, 1); } });
+  else if (it.best) solid(it.second * .85, () => text(g, "Your biggest win: " + it.best, 200, PLACE.best, 17, "#cfe9ee"));
+  if (red) solid(red.show, () => {
+    g.translate(red.x, red.y); g.scale(red.size, red.size);
+    needle(g, { x: 0, y: 0, speed: N.speed * (.25 + .75 * red.swims) }, 1, Array.from({ length: 7 }, (_, i) => -.62 * red.turn * (1 - i / 6) ** 2), t * 5 + (1 - red.swims) * 14, red.scars, red.hot);
+  });
+  solid(it.tells, () => big(g, "Red remembers.", PLACE.says.x, PLACE.says.y, 17, light[1], 4, deep));
+  const { x, y } = PLACE.touch, beat = .5 + .5 * Math.sin(t * 4.2);
+  solid(touch, () => { glow(g, x, y, 60, gold, .7); disc(g, x, y, 16 - 2.5 * beat, "#ffffff38"); ring(g, x, y, 16 - 2.5 * beat, "white", 2); big(g, "Again", x, PLACE.again, 30, gold, 6, deep); });
+  solid(touch * (1 - beat), () => ring(g, x, y, 18 + 12 * beat, gold, 2.2));
+}
+
+export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, started, taught, practice, quiet, calm, burns = 1 }) {
   const t = calm ? 0 : clock;
   sky(g, pool, "#041823", "#084458", "#063547", "#041823");
   for (let i = 0; i < 88; i++) {
     const x = (i * 137.64 + 3 * Math.sin(t + i)) % W, y = 89 + (i * 76.37 + t * 3) % 604;
     disc(g, x, y, i % 3 * .4 + .6, "#86e5e92e");
   }
+  const over = s.over && end?.(clock - effects.find(e => e.kind === "end")?.at), left = over ? over.left : 1; // How much of the match is still there.
   for (const e of effects) {
     const age = clock - e.at;
-    if (e.kind === "loop") patch(g, e, e.finish ? Math.min(.7, age) : age);
+    if (e.kind === "loop" && left) patch(g, e, e.finish ? Math.min(.7, age) : age);
   }
-  const loose = freed(effects, clock);
-  for (const f of s.fish) {
-    const p = loose.get(f.id), up = p === undefined ? 0 : Math.sin(p * Math.PI); // Its loop was cut: it leaps up, gold again.
-    if (up) ring(g, f.x, f.y, 6 + 13 * p, gold, 2.4 * (1 - p));
-    const a = Math.atan2(f.vy, f.vx), wag = Math.sin(f.id + t * 9) * 1.8;
-    fry(g, f.x, f.y + 4, a, wag, 1, "#031c2e77");
-    fry(g, f.x, f.y - (calm ? 0 : 9 * up), a, wag, (f.id >= LAST ? 1.4 : 1) + .7 * up, whose?.has(f.id) ? color[whose.get(f.id)] : undefined);
+  if (left) {
+    g.save(); g.globalAlpha = left;
+    const loose = freed(effects, clock);
+    for (const f of s.fish) {
+      const p = loose.get(f.id), up = p === undefined ? 0 : Math.sin(p * Math.PI); // Its loop was cut: it leaps up, gold again.
+      if (up) ring(g, f.x, f.y, 6 + 13 * p, gold, 2.4 * (1 - p));
+      const a = Math.atan2(f.vy, f.vx), wag = Math.sin(f.id + t * 9) * 1.8;
+      fry(g, f.x, f.y + 4, a, wag, 1, "#031c2e77");
+      fry(g, f.x, f.y - (calm ? 0 : 9 * up), a, wag, (f.id >= LAST ? 1.4 : 1) + .7 * up, whose?.has(f.id) ? color[whose.get(f.id)] : undefined);
+    }
+    for (const i of [1, 0]) wake(g, s.needles[i].wake, i, t, burns);
+    for (const e of effects) if (e.kind === "snap") broken(g, e, clock - e.at, s);
+    for (const e of effects) if (e.kind === "loop") {
+      breach(g, e, clock - e.at, calm, quiet);
+    }
+    for (const [i, n] of s.needles.entries()) needle(g, n, i, spines[i], calm ? 0 : t * 5 + tails[i], i && !practice ? s.level - 1 : 0);
+    g.restore();
   }
-  for (const i of [1, 0]) wake(g, s.needles[i].wake, i, t, burns);
-  for (const e of effects) if (e.kind === "snap") broken(g, e, clock - e.at, s);
-  for (const e of effects) if (e.kind === "loop") {
-    breach(g, e, clock - e.at, calm, quiet);
-  }
-  for (const [i, n] of s.needles.entries()) needle(g, n, i, spines[i], calm ? 0 : t * 5 + tails[i]);
   for (const e of effects) { const p = clock - e.at; // A crossing where the line holds rings. The last school comes up out of a wide ring.
     if (e.kind === "hold" && p < .5) { glow(g, e.x, e.y, 24, light[e.by], 1 - 2 * p); ring(g, e.x, e.y, 5 + 42 * p, color[e.by], 2.6 - 4 * p); }
     if (e.kind === "rise" && p < .95) { glow(g, e.x, e.y, 80, gold, .7 * (1 - p)); ring(g, e.x, e.y, 14 + 62 * p, gold, 3.4 - 3 * p); }
   }
   for (const m of marks) warning(g, s, m, t);
-  if (!practice) board(g, s, effects, clock, quiet, calm);
+  if (!practice) board(g, s, effects, clock, quiet, calm, left, over?.board);
   if (!taught && (!started || !s.score[0] && s.t < 3 && Math.hypot(s.needles[0].x - 166, s.needles[0].y - 456) < 34)) {
     const [x, y] = N.opening;
     const end = x + 92 + Math.sin(t * 5) * 8;
@@ -221,15 +258,6 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, next, 
     }
   }
   const tip = started && !taught && s.t < 8 ? "Circle fish to score" : "DOUBLE CROSS";
-  text(g, tip, 200, 704, 14, "#94cacc");
-  if (s.over) {
-    const end = effects.find(e => e.kind === "end");
-    if (clock - end.at > .65) {
-      const y = s.needles[s.winner ?? 0].y > H / 2 ? 216 : 545;
-      box(g, 45, y - 53, 310, 128, 22, "#021822ed");
-      text(g, s.winner === null ? "Draw" : s.winner ? "Red wins" : "You win", 200, y - 14, 30, light[s.winner] ?? gold);
-      text(g, "Touch to race again", 200, y + 22, 17, "white");
-      text(g, "Next: level " + next, 200, y + 50, 16, "#94cacc");
-    }
-  }
+  if (!over) text(g, tip, 200, 704, 14, "#94cacc");
+  if (over) closes(g, over, t);
 }

@@ -74,7 +74,7 @@ test("the house a recorded match of Puff is against is the one that open wins ha
 });
 // All that a match begins with goes out with it. So whatever a game has read from the phone for it must come from the open
 // side, and not only the level. Here the two sides differ in everything a game may know, first beside the same level.
-const KNOWN = { v: 2, season: 3, beaten: 2, tides: 3, lost: 1, cut: 1 };
+const KNOWN = { v: 2, season: 3, beaten: 2, tides: 3, lost: 1, cut: 1, shown: 1, told: 1, scars: 5, best: 9 };
 // Second Splash counts the losses of each race.
 const LOST = { secondsplash: Object.fromEntries([1, 2, 3].flatMap(tide => [4, 5].map(level => [tide + ":" + level, 3]))) };
 for (const id of Object.keys(GAMES)) test(id + ": what a match begins with tells nothing of what was won or lost while recording was off", async () => {
@@ -94,6 +94,19 @@ test("doublecross: a match lost and a line cut in private change nothing in the 
   q.touch(111); q.frame(); s().score = [3, 21]; for (let i = 0; i < 4 && !s().over; i++) q.frame(); assert.ok(s().over); const kept = JSON.parse(disk.m.get("lab:apart:progress:doublecross")); assert.equal(kept.lost, 1); disk.m.set("lab:apart:progress:doublecross", JSON.stringify({ ...kept, cut: 1 }));
   q.again(); q.frame(); assert.equal(s().level, 4); assert.ok(s().force < force, "in private it is easier now"); assert.equal(s().shy, false); q.turn(true); q.touch(112); q.frame(); await q.leave();
   const starts = q.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.equal(starts.length, 1); assert.equal(starts[0][2].tune.force, force, "a private loss shows"); assert.equal(starts[0][2].tune.shy, 1, "a private cut shows"); assert.deepEqual(q.fingers(), [112]);
+});
+// A cut that is shown because of a private match would let Red cut in the first open one, although nothing open came before it.
+test("doublecross: after a private match the first open one begins at once and says nothing of it", async () => {
+  const disk = new Disk(), q = phone("doublecross", { quiet: true, disk }), s = () => q.page.playing.s; q.ready(); q.frame(); q.touch(111); q.frame(); s().score = [3, 21]; for (let i = 0; i < 4 && !s().over; i++) q.frame(); assert.ok(s().over);
+  q.turn(true); q.touch(112); for (let i = 0; i < 900; i++) q.frame(); assert.ok(s().tick > 0, "it waits for a cut to be shown"); await q.leave();
+  const starts = q.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.equal(starts.length, 1); assert.equal(starts[0][2].tune.shy, 1, "a private match shows");
+});
+test("doublecross: scars and biggest wins of private matches stay private", async () => {
+  const disk = new Disk(), q = phone("doublecross", { quiet: true, disk }), s = () => q.page.playing.s, side = name => JSON.parse(disk.m.get(name + "progress:doublecross") ?? "{}"); q.ready(); q.frame();
+  const wins = (x, you, red) => { q.touch(x); q.frame(); s().score = [you, red]; for (let i = 0; i < 4 && !s().over; i++) q.frame(); assert.ok(s().over); };
+  wins(111, 21, 2); assert.deepEqual([side("lab:apart:").scars, side("lab:apart:").best, side("lab:apart:").told], [2, 19, 1]); assert.equal(side("lab:").scars, undefined);
+  q.turn(true); wins(112, 21, 12); assert.deepEqual([side("lab:").scars, side("lab:").best], [1, 9], "the open side knows of the private win"); await q.leave();
+  const [start] = q.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.deepEqual(Object.keys(start[2].tune).sort(), ["force", "level", "shy", "snap"]);
 });
 test("a level that also falls keeps its last private step apart, and a ladder without a page around it still works", () => {
   const disk = new Disk(), keep = keepOn(disk); shelf = shelfOf(keep); globalThis.parent = around; try {

@@ -85,7 +85,7 @@ export async function openPage(address, { search = "?seed=5&quiet", newcomer = f
   const button = ["#restart", "#again", "button"].find(q => found.get(q)?.onclick); if (!button) throw new Error("The page has no button to start over: " + address);
   const fire = (type, x, y) => { take(); const e = { type, pointerId: pointer, isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, pointerType: "touch", pressure: .5, clientX: x, clientY: y, offsetX: x, offsetY: y, timeStamp: now, target: canvas, currentTarget: canvas, getCoalescedEvents: () => [], preventDefault: nothing, stopPropagation: nothing }; canvas["on" + type]?.(e); for (const f of [...canvas.told[type] ?? [], ...told[type] ?? [], ...document.told[type] ?? []]) f(e); };
   return {
-    get playing() { return world.playing; }, made, // Every element that the page made itself.
+    get playing() { return world.playing; }, find: q => found.get(q), made, // Every element that the page made itself.
     down(x, y = 400) { pointer++; fire("pointerdown", x, y); }, move(x, y = 400) { fire("pointermove", x, y); }, up(x, y = 400) { fire("pointerup", x, y); },
     frame() { take(); picture(); }, again() { take(); found.get(button).onclick({ preventDefault: nothing }); },
   };
