@@ -1,5 +1,5 @@
-# Every phone-game test, for main and for every game-* branch. The files of play/ itself are
-# the slow ones and get a machine each. The small ones share: starting a machine takes longer than they do.
+# Every phone-game test, for main and for every game-* branch. The slow files get a machine each.
+# All others share six: starting a machine takes longer than they do, and only so many run at once.
 name: games
 on:
   push:
@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: games-${{ github.ref }}
   cancel-in-progress: true
@@ -20,12 +21,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: groups
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # A new test file joins the shared ones by itself. Main gets a commit whose branch was tested: the same commit is not tested twice.
         run: |
-          alone=$(ls play/*.test.mjs | jq -R . | jq -sc .)
-          small=$(ls play/kit/*.test.mjs play/next/*/*.test.mjs play-records.test.js | jq -R . | jq -sc '[range(4) as $g | [to_entries[] | select(.key % 4 == $g) | .value] | join(" ")]')
+          if [ "$GITHUB_REF" = refs/heads/main ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/games.yml/runs?head_sha=$GITHUB_SHA&status=success" -q .total_count)" -gt 0 ]; then echo "groups=[]" >> "$GITHUB_OUTPUT"; exit 0; fi
+          export LC_ALL=C
+          ls play/{next,moves,lesson-rival,lesson-words,fair,still,page,bowl-match,depth,safari,consent,closing}.test.mjs | sort > slow.txt
+          ls play/*.test.mjs play/kit/*.test.mjs play/next/*.test.mjs play/next/*/*.test.mjs play-records.test.js | sort | comm -23 - slow.txt > shared.txt
+          alone=$(jq -R . slow.txt | jq -sc .)
+          small=$(jq -R . shared.txt | jq -sc '[range(6) as $g | [to_entries[] | select(.key % 6 == $g) | .value] | join(" ")]')
           echo "groups=$(jq -nc --argjson a "$alone" --argjson b "$small" '[$a[] | {name: ., files: .}] + [$b | to_entries[] | {name: "small tests \(.key + 1)", files: .value}]')" >> "$GITHUB_OUTPUT"
   test:
     needs: list
+    if: needs.list.outputs.groups != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:

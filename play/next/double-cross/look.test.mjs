@@ -14,6 +14,9 @@ import { draw } from "./water.mjs";
 import { PLACE, ending } from "./drawing.mjs";
 import { sheet } from "./mark.mjs";
 import { RULES, SAYS } from "./evening.mjs";
+import { NAME } from "./name.mjs";
+import { ABC, write } from "./letters.mjs";
+import { opening } from "./title.mjs";
 
 const nothing = () => {}, begin = (seed, more) => start(seed, { snap: true, level: 1 + seed % LEVELS, force: 40 * (1 + seed % LEVELS), ...more });
 // The plain picture bakes its glow on a second canvas.
@@ -326,4 +329,13 @@ test("every word has its own place on the sheet, in a wide letter too, and what 
   // The pool is never smaller than a fingertip, so on a small phone it reaches 34 to the side.
   for (const rule of RULES) { const half = rule.length * .5 * 15 / 2; assert.ok(PLACE.rule.x - half > PLACE.pool.x + 34 && PLACE.rule.x + half < PLACE.touch.x - 30, rule); }
   for (const line of Object.values(SAYS).flatMap(q => q.split("\n"))) assert.ok(line.length * .58 * 26 < 320, `"${line}" runs off a narrow phone`);
+});
+
+test("the name of the game can be written, and a name of 15 letters is still big enough to read", () => {
+  assert.match(NAME, /^[a-z]+( [a-z]+)*$/i); assert.ok(NAME.replaceAll(" ", "").length <= 15, "too long a name"); assert.equal(Object.keys(ABC).join(""), "abcdefghijklmnopqrstuvwxyz");
+  for (const name of [NAME, "Vex Fjord Waltz", "Big Pack Hymn Quiz", "Mmmmmmmm Wwwwwww"]) {
+    const { strokes, k } = write(name, { left: 30, right: 370, top: 116, bottom: 282 }); assert.ok(k > (name[0] === "M" ? 20 : 30), name + " is only " + k); const all = opening(name)(9, null, false);
+    for (const { points, dot } of strokes) for (const { x, y } of points ?? [dot]) assert.ok(x > 29 && x < 371 && y > 115 && y < 283, name + " leaves its place");
+    assert.equal(all.lines.length, strokes.filter(q => !q.dot).length); assert.equal(opening(name)(9, .4, false), null);
+  }
 });

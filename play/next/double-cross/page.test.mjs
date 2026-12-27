@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import { openPage } from "../../glass.mjs";
 import { along } from "../../kit/lesson.mjs";
 import { unpack } from "../../kit/tape.mjs";
 import { station } from "./red.mjs";
+import { NAME } from "./name.mjs";
 
 // This phone has met a cut before, so its matches follow each other without a word about it.
 const knows = ["lab:progress:doublecross", { cut: 1, v: 1 }].map(q => typeof q === "string" ? q : JSON.stringify(q));
@@ -104,6 +106,36 @@ test("the first visit: a ring, then a cut whose fish stay free, and after that R
   does(false); assert.equal(right(), 1, told.map(r => r.what).join()); run(1700); assert.ok([...picture().whose.values()].filter(side => side === 1).length > 2, "Red has fish to lose"); assert.equal(page.playing.s.shy, true);
   does(true); assert.equal(right(), 2, told.map(r => r.what).join()); for (let i = 0; i < 12; i++) { run(100); if (told.at(-1).what === "right") assert.equal(picture().whose.size, 0, "a fish that went free is somebody's again"); }
   run(3000); assert.equal(told.filter(r => r.what === "done").length, 1); assert.equal(page.playing.s.shy, false); assert.ok([...disk.kept].some(([k, v]) => k.endsWith("progress:doublecross") && JSON.parse(v).cut === 1));
+});
+
+// The name of the game over the water. Its letters are drawn, not written, and the body says when they are there: "opens".
+const named = page => !!page.playing && document.body.classList.contains("opens");
+test("a touch at any moment of the name starts the match in that very step, and its recording plays to the same end", async () => {
+  const { mark } = await import("../../kit/session.mjs"), { GAMES } = await import("../games.mjs"), rules = await GAMES.doublecross.load();
+  for (const more of [{}, { matchMedia: () => ({ matches: true, addEventListener() {} }) }]) for (let at = 0; at < 1700; at += 190) {
+    const key = "name" + at + Object.keys(more), { page, run } = await open(key, phone(knows), more), { recording } = await import("./page.mjs?" + key), { s } = page.playing; run(at); assert.ok(named(page), "no name at " + at); assert.equal(s.tick, 0);
+    page.down(195, 450); run(17); assert.ok(s.tick > 0, "the touch was not taken at " + at); for (let i = 0; i < 40; i++) { page.move(195 + 60 * Math.sin(i / 9), 450 - 60 * Math.cos(i / 9)); run(17); } page.up(195, 450); run(100);
+    const log = unpack(recording().logs[0]), it = GAMES.doublecross.begin(rules, recording().seed, page.playing.tune()); let i = 0; assert.deepEqual([log.length, ...log[0]], [42, 0, "d", 195, 450]); assert.ok(!named(page), "the name stays");
+    while (it.s.tick < s.tick) { const due = []; while (i < log.length && log[i][0] <= it.s.tick) due.push(log[i++].slice(1)); it.step(due); } assert.equal(mark(it.s), mark(s), "another match at " + at);
+  }
+});
+
+test("the name comes when the game is opened, not before the next match, and a button sends it away, too", async () => {
+  const { page, run, end } = await open("name-once", phone(knows)); run(20000); assert.ok(named(page), "it left by itself"); end(3, 21); assert.ok(!named(page)); page.again(); run(300); assert.ok(!page.playing.s.tick && !named(page), "it came before the next match");
+  assert.equal(document.title, NAME);
+  const other = await open("name-lost", phone(knows)); assert.ok(named(other.page)); for (const f of other.page.find("canvas").told.webglcontextlost) f(); other.run(100); assert.ok(named(other.page), "it left with the graphics card"); other.end(3, 21); assert.ok(!named(other.page));
+});
+
+test("on the first visit the name comes before every word, and the touch that sends it away already counts in the lesson", async () => {
+  const { page, run } = await open("name-first", phone(), { newcomer: true }), { path } = await import("./first.mjs"), { picture } = await import("./page.mjs?name-first"), told = page.playing.lesson, what = () => told.map(r => r.what).join(); run(1500); assert.ok(named(page)); assert.equal(what(), "begin,hand", "the hand is there below it");
+  const way = path(picture()); let last = way[0], t = 0; page.down(last.x, last.y); assert.equal(what(), "begin,hand,touch"); for (let q; (q = along(way, t))?.down; t += 16) { page.move(q.x, q.y); last = q; run(16); } page.up(last.x, last.y); run(100); assert.equal(what(), "begin,hand,touch,right"); assert.ok(!named(page)); assert.equal(page.playing.log.length, 0);
+  // What hides the words is one line of the page's own style.
+  assert.match(await readFile(new URL("./index.html", import.meta.url), "utf8"), /\.opens \.lesson b \{ visibility: hidden \}/);
+});
+
+test("in the match Red wears the scars that the end counts, also when two losses have made it easier", async () => {
+  const disk = phone(["lab:progress:doublecross", JSON.stringify({ cut: 1, v: 1, scars: 5 })], ["lab:level:doublecross", "3"]), it = await open("scars-worn", disk), canvas = it.page.find("canvas"), g = canvas.getContext("2d"); let worn = 0; g.stroke = () => { worn += g.strokeStyle === "#3b0712"; }; for (const f of canvas.told.webglcontextlost ?? []) f();
+  const count = () => { worn = 0; it.page.frame(); return worn; }; assert.equal(count(), 5); it.end(3, 21); it.end(3, 21); it.page.again(); assert.equal(it.page.playing.s.level, 2); assert.equal(count(), 5, "a scar has healed"); const { recording } = await import("./page.mjs?scars-worn"); assert.ok(!("scars" in recording()) && !("scars" in it.page.playing.s) && !("scars" in it.page.playing.tune()));
 });
 
 test("whoever plays a whole match without any cut sees Red's before the second one, and that match waits for a touch", async () => {
