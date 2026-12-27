@@ -1,13 +1,14 @@
 import { NAME } from "./name.mjs";
 import { W, H, clamp, mix } from "../../kit/run.mjs";
 import { big, box, disc, glow, line, ring, sky, text } from "../../kit/ink.mjs";
-import { LAST, SNAP as N } from "./rules.mjs";
-import { PLACE } from "./drawing.mjs";
+import { LAST, LEVELS, SNAP as N } from "./rules.mjs";
+import { PLACE, heard, rule } from "./drawing.mjs";
+import { BEATEN, STILL, VIOLET } from "./evening.mjs";
 import { arrived, freed, ripe } from "./sight.mjs";
 
 const ice = "#88f5ff", fire = "#ff8b46", gold = "#ffe88b", deep = "#042534";
 const color = [ice, fire], light = ["#f7ffff", "#ffca7d"], name = ["YOU", "RED"];
-const pool = { W, H };
+const pool = { W, H }, WATERS = [["#041823", "#084458", "#063547", "#041823"], ["#170b25", "#3f1e5c", "#31184b", "#170b25"]]; // Plain and violet.
 function shape(g, points, fill) {
   g.beginPath();
   for (const p of points) g.lineTo(p.x, p.y);
@@ -127,9 +128,10 @@ function broken(g, e, age, s) {
   if (age < .95) for (let i = 0; i < 6; i++) { const p = (age * 1.5 + i / 6) % 1; ring(g, lost.x + 24 * Math.sin(i * 2.4 + 1), lost.y + 14 * Math.cos(i * 1.9) - 34 * p, 3 + i % 3 * 2, color[e.side], 1.6 * Math.sin(p * Math.PI)); }
 }
 
-function patch(g, e, age) {
+function patch(g, e, age, nought) {
   const i = e.side, won = e.catch.length, c = color[i];
   g.save();
+  if (e.kind === "prize") { g.globalAlpha = clamp((.7 - age) * 2, 0, 1); shape(g, e.polygon, c + "87"); return g.restore(); }
   g.globalAlpha = won ? clamp((1.14 - age) * 1.7, 0, 1) : clamp(1 - age * 2.6, 0, 1);
   shape(g, e.polygon, won ? c + "87" : deep + "88");
   if (won && i === 1) {
@@ -138,7 +140,7 @@ function patch(g, e, age) {
     g.restore();
   }
   if (e.rest?.length > 2) line(g, e.rest.slice(Math.floor(clamp(age * 2, 0, 1) * (e.rest.length - 2))), c, 2.2); // What lay before the ring runs into it.
-  if (!won && e.paths[0].at(-1).d - e.paths[0][0].d > 130) { g.globalAlpha = clamp((1 - age) * 3, 0, 1); text(g, "+0", e.x, clamp(e.y - 28 - 12 * age, N.top + 14, H), 20, "#dfeef0"); g.globalAlpha = clamp(1 - age * 2.6, 0, 1); }
+  if (nought && !won && e.paths[0].at(-1).d - e.paths[0][0].d > 130) { g.globalAlpha = clamp((1 - age) * 3, 0, 1); text(g, "+0", e.x, clamp(e.y - 28 - 12 * age, N.top + 14, H), 20, "#dfeef0"); g.globalAlpha = clamp(1 - age * 2.6, 0, 1); }
   for (const path of e.paths) {
     line(g, path, c, 9);
     line(g, path, deep, 5);
@@ -166,10 +168,10 @@ function breach(g, e, age, calm, quiet) {
   }
   if (!e.catch.length || quiet) return;
   const label = name[e.side] + " +" + e.catch.length;
-  const x = clamp(e.x, 67, W - 67);
+  const x = e.kind === "prize" && e.spot ? e.spot.x : clamp(e.x, 67, W - 67); // Over a cut there are words.
   const top = Math.min(...e.polygon.map(p => p.y)), bottom = Math.max(...e.polygon.map(p => p.y));
   const lift = 33 + Math.min(1, age * 2) * 20;
-  const y = top > N.top + 60 ? top - lift : Math.min(bottom + lift, H - 65);
+  const y = e.kind === "prize" && e.spot ? e.spot.y : top > N.top + 60 ? top - lift : Math.min(bottom + lift, H - 65);
   g.save(); g.globalAlpha = clamp((1.32 - age) * 4, 0, 1);
   const w = 88;
   box(g, x - w / 2, y - 15, w, 30, 15, color[e.side]);
@@ -195,15 +197,17 @@ function board(g, s, effects, clock, quiet, calm, time_ = 1, all = 1) { // How m
 }
 
 // What was won on the water, the cut that decided most, what it came to, and Red, who shows what comes next.
-function closes(g, it, t) {
+function closes(g, it, t, says) {
+  it = heard(it, says);
   const solid = (a, f) => { if (a <= 0) return; g.save(); g.globalAlpha = Math.min(1, a); f(); g.restore(); };
   for (const q of [...it.lines, ...it.rope.lines]) { solid(q.fill * q.solid * .3, () => shape(g, q.line, color[q.side])); solid(q.solid, () => { thread(g, q.line, q.side); if (q.fire) burning(g, q.line, q.side, t, q.fire); }); }
   for (const f of it.fish) solid(f.solid, () => fry(g, f.x, f.y, Math.atan2(f.vy, f.vx), Math.sin(f.id + t * 7) * 1.8, 1.1, color[f.side]));
   for (const q of it.rope.open) solid(.75 * q.show, () => ring(g, q.x, q.y, q.size - .7, ice, 1.5));
   for (const q of it.sparks) glow(g, q.x, q.y, q.size, light[q.side] ?? gold, 1);
   const { red, cut, touch } = it, won = it.winner === 0, tint = it.news ? gold : light[it.winner] ?? "white";
-  if (cut) solid(cut.show, () => big(g, cut.by ? `Red cut ${cut.fish} fish!` : `You cut ${cut.fish}!`, 200, PLACE.cut.words, 24, light[cut.by], 5, deep));
-  solid(it.words, () => { big(g, it.winner === null ? "Draw" : (won ? "Won by " : "Red won by ") + it.lead, 200, PLACE.result, 38, tint, 6, deep); for (const i of [0, 1]) big(g, String(it.score[i]), i ? 232 : 168, PLACE.score, 25, light[i], 5, deep); text(g, ":", 200, PLACE.score, 22, "white"); });
+  if (cut) solid(cut.show, () => big(g, cut.took ? `${cut.by ? "Red" : "You"} took ${cut.fish} fish!` : cut.by ? `Red cut ${cut.fish} fish!` : `You cut ${cut.fish}!`, 200, PLACE.cut.words, 24, light[cut.by], 5, deep));
+  if (it.crown) { solid(it.words, () => big(g, BEATEN, 200, PLACE.result, 37, gold, 6, deep)); solid(it.second, () => big(g, "Won by " + it.lead, 200, PLACE.score, 19, ice, 4, deep)); }
+  else solid(it.words, () => { big(g, it.winner === null ? "Draw" : (won ? "Won by " : "Red won by ") + it.lead, 200, PLACE.result, 38, tint, 6, deep); for (const i of [0, 1]) big(g, String(it.score[i]), i ? 232 : 168, PLACE.score, 25, light[i], 5, deep); text(g, ":", 200, PLACE.score, 22, "white"); });
   if (it.news) solid(it.second, () => { big(g, "Your biggest win!", 200, PLACE.best, 22, gold, 5, deep); for (let i = 0; i < 10; i++) { const a = (i % 2) * Math.PI + ((i >> 1) - 2) * .36; glow(g, 200 + 156 * Math.cos(a), PLACE.result - 8 + 48 * Math.sin(a), 13 + 4 * Math.sin(t * 4 + i * 2), gold, 1); } });
   else if (it.best) solid(it.second * .85, () => text(g, "Your biggest win: " + it.best, 200, PLACE.best, 17, "#cfe9ee"));
   if (red) solid(red.show, () => {
@@ -211,6 +215,7 @@ function closes(g, it, t) {
     needle(g, { x: 0, y: 0, speed: N.speed * (.25 + .75 * red.swims) }, 1, Array.from({ length: 7 }, (_, i) => -.62 * red.turn * (1 - i / 6) ** 2), t * 5 + (1 - red.swims) * 14, red.scars, red.hot);
   });
   solid(it.tells, () => big(g, "Red remembers.", PLACE.says.x, PLACE.says.y, 17, light[1], 4, deep));
+  if (says) solid(says.show, () => says.text.split("\n").forEach((text, i) => big(g, text, 200, rule(it)[i], i ? 31 : 37, "white", 6, deep)));
   const { x, y } = PLACE.touch, beat = .5 + .5 * Math.sin(t * 4.2);
   solid(touch, () => { glow(g, x, y, 60, gold, .7); disc(g, x, y, 16 - 2.5 * beat, "#ffffff38"); ring(g, x, y, 16 - 2.5 * beat, "white", 2); big(g, "Again", x, PLACE.again, 30, gold, 6, deep); });
   solid(touch * (1 - beat), () => ring(g, x, y, 18 + 12 * beat, gold, 2.2));
@@ -223,9 +228,10 @@ function names(g, it, t) {
   for (const q of it.sparks) glow(g, q.x, q.y, q.size, q.side === 2 ? gold : light[q.side], q.solid);
 }
 
-export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, started, level, practice, quiet, calm, burns = 1, title, scars = s.level - 1 }) {
+export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, started, level, practice, quiet, calm, burns = 1, water = STILL, says, title, scars = s.evening ? LEVELS : s.level - 1 }) {
   const t = calm ? 0 : clock;
-  sky(g, pool, "#041823", "#084458", "#063547", "#041823");
+  const { x: fromX, y: fromY, r, was, is } = water; sky(g, pool, ...WATERS[r < Infinity ? was : is]);
+  if (r < Infinity) { g.save(); g.beginPath(); g.arc(fromX, fromY, r, 0, 7); g.clip(); sky(g, pool, ...WATERS[is]); g.restore(); ring(g, fromX, fromY, r, is ? "#c79bff" : "#8fe6f2", 5); }
   for (let i = 0; i < 88; i++) {
     const x = (i * 137.64 + 3 * Math.sin(t + i)) % W, y = 89 + (i * 76.37 + t * 3) % 604;
     disc(g, x, y, i % 3 * .4 + .6, "#86e5e92e");
@@ -233,7 +239,7 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, s
   const over = s.over && end?.(clock - effects.find(e => e.kind === "end")?.at), left = over ? over.left : 1; // How much of the match is still there.
   for (const e of effects) {
     const age = clock - e.at;
-    if (e.kind === "loop" && left) patch(g, e, e.finish ? Math.min(.7, age) : age);
+    if (e.catch && left) patch(g, e, e.finish ? Math.min(.7, age) : age, !s.evening);
   }
   if (left) {
     g.save(); g.globalAlpha = left;
@@ -261,8 +267,8 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, s
   }
   if (left) for (const m of marks) warning(g, s, { ...m, show: m.show * left }, t);
   if (!practice) board(g, s, effects, clock, quiet, calm, left, over?.board);
-  if (level && !practice) text(g, "Level " + s.level, W / 2, title ? 97 : 122, 18, "white");
+  if (level && !practice) text(g, s.evening ? VIOLET : "Level " + s.level, W / 2, title ? 97 : 122, 18, "white");
   const tip = started && !practice && s.t < 8 ? "Circle fish to score" : NAME.toUpperCase();
   if (!over && !title) text(g, tip, 200, 704, 14, "#94cacc");
-  if (over) closes(g, over, t);
+  if (over) closes(g, over, t, says);
 }

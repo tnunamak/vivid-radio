@@ -106,11 +106,22 @@ function snap(s, wakes, group, k, heads) {
     const side = 1 - h.side, w = wakes[side], d = h.marks[side];
     if (h.own) continue;
     if (h.together || !breaks(w, d, k, heads[side])) { s.events.push({ kind: "hold", side, by: h.side, x: h.x, y: h.y }); continue; } // It held, and that is seen, too.
-    const dead = between(w, w[0].d, d);
+    const dead = between(w, w[0].d, d), { won, polygon } = k.loyal ? prize(s, side, k.loyal) : {};
     trim(w, d);
     s.needles[side].still = Math.round(k.still / STEP);
+    if (won) { s.score[h.side] += won.length; s.fish = s.fish.filter(f => !won.includes(f)); }
     s.events.push({ kind: "snap", side, by: h.side, x: h.x, y: h.y, dead });
+    if (won?.length) s.events.push({ kind: "prize", side: h.side, x: h.x, y: h.y, catch: won, polygon: polygon ?? [{ x: h.x, y: h.y }] });
   }
+}
+
+// What a cut takes: the fish that show this side's colour, and no others, wherever on the line it goes through. Nobody
+// can see where on a line its ring begins.
+function prize(s, side, open) { return { won: s.fish.filter(f => f.whose === side), polygon: closing(s, side, open)?.polygon }; }
+// Then the fish themselves carry the colour, so that what is seen and what is taken cannot differ.
+export function dye(s, open) {
+  const whose = claims(s, [], open);
+  for (const f of s.fish) if (whose.has(f.id)) f.whose = whose.get(f.id); else delete f.whose;
 }
 
 // k: the numbers of a break, or nothing in the game of the earlier recordings, where a crossing ties the two lines.
@@ -235,10 +246,10 @@ export function ring(board, side, open = .4) {
 
 // The ring that closes if this swimmer now goes to its own line by the shortest way. Not the one with the most fish, as in ring():
 // a fish that is out of the ring that closes has to be seen to be out before it closes. Behind the swimmer 30 of its line are too fresh.
-export function closing(board, side) {
+export function closing(board, side, open = .4) {
   const w = board.needles[side].wake, head = w.at(-1); let best = null, wide = null, left = 0;
   for (let j = w.length - 1; j >= 0; j--) {
-    const long = head.d - w[j].d, was = left; left = dist(head, w[j]); if (long < 30 || left > long * .4) continue;
+    const long = head.d - w[j].d, was = left; left = dist(head, w[j]); if (long < 30 || left > long * open) continue;
     if (!best || left < best.left) best = { left, j };
     if (long >= TURN && left <= was && (!wide || left < wide.left)) wide = { left, j }; // Where the line still leads away, it is the end of the turn.
   }
@@ -256,13 +267,14 @@ function hits(w) { // Whether it crosses its own turn if it goes straight on for
 // Whose fish are these, if everybody closed their loop now by the shortest way? While two lines are tied, a cut
 // that somebody is near says it too. Whoever is nearest to closing has the fish. What is shown of it is not held
 // for a moment, not even against flickering: a fish that shows a colour is caught in it, and one that is out shows none.
+// open: how much of a ring may still be missing. Where a cut takes the fish of a ring, they show whose they are a little sooner.
 // Returns the side of every fish that is in somebody's loop, by its id.
-export function claims(board, hints = []) {
+export function claims(board, hints = [], open) {
   const all = [];
   for (const [side, h] of hints.entries()) if (h && dist(board.needles[side], h.p) < 90) all.push({ side, polygon: h.polygon, left: dist(board.needles[side], h.p) });
   for (const side of [0, 1]) {
     if (board.needles[side].still > 0) continue; // Nobody closes a loop whose line has just been broken.
-    const best = closing(board, side);
+    const best = closing(board, side, open);
     if (best) all.push({ side, ...best });
   }
   const whose = new Map(); all.sort((a, b) => b.left - a.left);
