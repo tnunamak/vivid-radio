@@ -680,10 +680,11 @@ test("one finger turns, two fingers zoom, a tap is not a drag, and buttons keep 
   const key = (type, code) => on[type]({type, code, target: page.document.body, preventDefault() {}}); key("keydown", "KeyW"); key("keydown", "KeyD"); assert.deepEqual(said.at(-1), ["swim", {x: 1, y: 0}]); key("keyup", "KeyW"); assert.deepEqual(said.slice(-2), [["swim", null], ["steer", 1, 0]]); key("keydown", "KeyW"); on.blur(); assert.deepEqual(said.filter(x => x[0] !== "release").slice(-2), [["swim", null], ["steer", 0, 0]], "a key let go elsewhere does not swim on")
   may = false; const before = said.length; key("keydown", "KeyW"); on.blur(); assert.ok(!said.slice(before).some(x => x[0] === "swim"), "where the lead is not the listener's to take, W does nothing")
 })
-test("a thumb on the ring swims while another finger looks round", async () => {
+test("a finger that stays swims while another looks round, and no button is needed for it", async () => {
   const {listenToHands} = await alone("live.js"), on = {}, flown = [], turned = [], page = {innerWidth: 400, innerHeight: 800, document: {body: {}}, addEventListener: (type, f) => { on[type] = f }}, hand = {held: false, hold() { this.held = true }, move: a => turned.push(a), zoom: () => assert.fail("two fingers with two jobs are not a pinch"), release() { this.held = false }}
-  listenToHands(page, {over: e => e.target === "sea", pad: e => e.target === "ring", hand: () => hand, fly: (at, from) => flown.push(at && [at.x - from.x, at.y - from.y])}); const at = (type, id, x, y, t, target) => on[type]({type, pointerId: id, clientX: x, clientY: y, timeStamp: t, target, button: 0, pointerType: "touch"})
-  at("pointerdown", 1, 60, 600, 0, "ring"); assert.deepEqual(flown.at(-1), [0, 0]); at("pointermove", 1, 90, 580, 20); assert.deepEqual(flown.at(-1), [30, -20])
+  listenToHands(page, {over: e => e.target === "sea", hand: () => hand, fly: (at, from) => flown.push(at && [at.x - from.x, at.y - from.y])}); const at = (type, id, x, y, t, target) => on[type]({type, pointerId: id, clientX: x, clientY: y, timeStamp: t, target, button: 0, pointerType: "touch"})
+  at("pointerdown", 1, 60, 600, 0, "button"); await new Promise(done => setTimeout(done, 300)); assert.equal(flown.length, 0, "a finger on a button does not swim"); at("pointerup", 1, 60, 600, 1)
+  at("pointerdown", 1, 60, 600, 0, "sea"); await new Promise(done => setTimeout(done, 300)); assert.deepEqual(flown.at(-1), [0, 0]); at("pointermove", 1, 90, 580, 20); assert.deepEqual(flown.at(-1), [30, -20])
   at("pointerdown", 2, 300, 300, 30, "sea"); at("pointermove", 2, 340, 300, 50); assert.equal(turned.length, 1); assert.ok(turned[0] < 0); at("pointerup", 2, 340, 300, 60); assert.ok(flown.at(-1), "still swimming"); at("pointerup", 1, 90, 580, 70); assert.equal(flown.at(-1), null)
   at("pointerdown", 3, 200, 300, 1000, "sea"); await new Promise(done => setTimeout(done, 300)); assert.deepEqual(flown.at(-1), [0, 0], "a finger that stays swims too"); at("pointercancel", 3, 200, 300, 1400); assert.equal(flown.at(-1), null)
 })
@@ -869,7 +870,7 @@ test("a page lets the helper raise its first worlds, and none shows before its s
 })
 test("the low notes lift the worlds, but not into the lens and not for whoever asked for less motion", async () => {
   const THREE = await import("three"), {create} = await alone("pulse.js")
-  const anchors = "float wakeAt(vec3 p){return 0.;}\nLit seaLit(vec3 N,vec3 V,vec3 p,float thin,float ao){return l;}\nvec3 seaDyed(Lit l,vec3 albedo){return albedo;}\n"
+  const anchors = "mediump float wakeAt(vec3 p){return 0.;}\nLit seaLit(vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao){return l;}\nmediump vec3 seaDyed(Lit l,mediump vec3 albedo){return albedo;}\n"
   const lift = reduced => { const water = {glsl: anchors, uniforms: {uHeart: {value: 0}}}; create({THREE, water, reduced}); return water }
   assert.equal(lift(false).uniforms.uBuoy.value, 1); assert.equal(lift(true).uniforms.uBuoy.value, 0)
   const line = lift(false).glsl.match(/up\*min\(r\*([.\d]+),([.\d]+)\)\*s\.x\*uBuoy\*lens/); assert.ok(line, "the lift follows the low notes and the distance to the lens")
@@ -877,7 +878,7 @@ test("the low notes lift the worlds, but not into the lens and not for whoever a
 })
 test("whoever leaves out unseen stone can ask how far the song may move it", async () => {
   const THREE = await import("three"), {create} = await alone("pulse.js")
-  const glsl = "float wakeAt(vec3 p){return 0.;}\nLit seaLit(vec3 N,vec3 V,vec3 p,float thin,float ao){return l;}\nvec3 seaDyed(Lit l,vec3 albedo){return albedo;}\n"
+  const glsl = "mediump float wakeAt(vec3 p){return 0.;}\nLit seaLit(vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao){return l;}\nmediump vec3 seaDyed(Lit l,mediump vec3 albedo){return albedo;}\n"
   const value = x => ({value: x}), water = {glsl, heart: {count: 0, power: 1}, uniforms: {uHeart: value(0), uTime: value(0), uWave: value(new THREE.Vector4(0, 0, 0, -1)), uWaveFade: value(0)}}, part = create({THREE, water})
   // Two numbers of the shader's law stand here again: change carried() and this says so.
   assert.ok(water.glsl.includes("(up*min(r*.085,7.)*s.x*uBuoy*lens + way*min(r*.017,1.7)*sway + (cross(uSun,d)*.045-d*.05)*s.z*min(1.,60./r))*near*uCarry"))
@@ -1121,4 +1122,14 @@ test("an approaching program cannot starve between recurring stalls", () => {
       if (job) { requests.delete(job); queue.linked(); waited = 0 }
     }
   }
+})
+test("colours take half the room on a phone's card, places and times stay exact, and the key light finds its place", async () => {
+  const {readFileSync, readdirSync} = await import("node:fs"), dir = new URL("../public/sea/", import.meta.url), all = readdirSync(dir).filter(f => f.endsWith(".js")).map(f => [f, readFileSync(new URL(f, dir), "utf8")]), of = name => all.find(([f]) => f === name)[1]
+  for (const [f, s] of all) assert.ok(!/mediump\s+(mediump|highp)|highp\s+mediump/.test(s), f + " names two precisions")
+  const water = of("water.js"), said = name => water.match(new RegExp(`uniform (highp|mediump) \\w+ [^;]*\\b${name}\\b`))?.[1]
+  for (const name of ["uTime", "uDawn", "uPlane", "uWave", "uSun", "uHeroPos"]) assert.equal(said(name), "highp", name)
+  for (const name of ["uMedium", "uTable", "uShare", "uLife", "uSunColor", "uAbsorb"]) assert.equal(said(name), "mediump", name)
+  const stub = s => s.match(/const (?:KEY|STUB) = `([^`]*)`/)[1]; assert.equal(stub(water), stub(of("light-keys.js")), "light.js finds the stub by its text")
+  // A clock in half precision jumps after some minutes: it may stand inside sin() or noise, which are exact, but not be kept.
+  for (const [f, s] of all) for (const m of s.matchAll(/mediump float \w+=([^;,]*[+-]\s*uTime[^;,]*)[;,]/g)) { let depth = 0, at = m[1].indexOf("uTime"); for (const c of m[1].slice(0, at)) depth += c === "(" ? 1 : c === ")" ? -1 : 0; assert.ok(depth > 0, `${f}: ${m[1].slice(0, 80)}`) }
 })
