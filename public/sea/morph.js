@@ -80,10 +80,10 @@ export function create(ctx) {
     o.changeFrom = changeFrom; o.changeTo = changeTo
     let i = count++; for (; i > 0 && hypot(out[i - 1].x - x, out[i - 1].y - y, out[i - 1].z - z) > d; i--) out[i] = out[i - 1]; out[i] = o; return count }
 
-  // Most offers are never taken, so an offer alone asks for its shaders without haste. Once the director takes it they are made at once,
-  // and it unfolds when they stand: the bud is there from its first picture.
+  // Most offers are never taken, so an offer alone asks for nothing. Once the director takes it, its shaders are made at once and it
+  // unfolds when they stand, about a second later: the bud is there from its first picture.
   const taken = () => !water.stage || water.stage.id === state.id
-  const stands = ctx.prepare?.(object, () => state.on || offered && taken() ? 0 : offered ? 20 : Infinity)
+  const stands = ctx.prepare?.(object, () => state.on || offered && taken() ? 0 : Infinity)
   return {
     object,
     step({t, dt, music, life, lead, camera}) {

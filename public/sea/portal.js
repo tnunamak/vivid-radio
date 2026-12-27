@@ -64,15 +64,15 @@ export function create(ctx) {
     ready(kind) { wanted.add(kind); return frame.of(kind).every(o => o.layers.mask && !!ctx.renderer.properties.get(o.material).currentProgram?.isReady()) }}
   // grow() selects the skin and the branches before they come into view.
   // Waiting for every variation here would cost more than the opening itself.
-  // Most openings are never seen: the ride turns away, or a dive takes everybody elsewhere first. So nothing is made before one
-  // could begin to open in the picture, nor for one that would still be closed when the fall begins. It grows for seven
-  // seconds, so four for its shaders, one at a time, do not show.
+  // Most openings are never seen: the ride stays far off, or a dive takes everybody elsewhere first. So nothing is made before the lead is
+  // near one, or a far one stands in the picture. Waiting until a near one is in the picture as well would be too late: its shaders, one at
+  // a time, take some nine seconds, and by then the ride has gone past.
   const when = t => {
     if (info.state === "away") return asked || due ? 1 : Infinity
     if (called || info.door || info.ink || info.lead || info.cam) return 0
     const fall = water.dive?.next
-    if (falling() || fall > t && fall - t < 6 || !inPicture() || !grow && gate.at.distanceTo(water.uniforms.uHeroPos.value) > 72) return Infinity
-    return 4
+    if (falling() || fall > t && fall - t < 6) return Infinity
+    return gate.at.distanceTo(water.uniforms.uHeroPos.value) < 72 || grow && inPicture() ? 4 : Infinity
   }
   const ready = ctx.prepare?.(object, when)
   let pending = false, called = false /* somebody asked for this one: it opens wherever it stands */, forecast = null, look = true, changeUntil = -1
