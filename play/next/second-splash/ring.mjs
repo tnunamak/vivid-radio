@@ -10,6 +10,9 @@ import { C, HALF, R, wrap } from "./water.mjs";
 
 export const TIDES = 2;
 export const REACH = 11, THROW = 13;
+// Metres from the place right across to where the gold lies: still in the
+// ring, but a leap straight across, without a look, does not meet it.
+export const ASIDE = Object.freeze([7, 11]);
 // Ticks from the leap until its wave closes, and how long a throw is strong.
 const CLOSES = Math.floor(HALF / (C * STEP)), STRONG = 370;
 

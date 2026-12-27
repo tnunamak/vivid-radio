@@ -3,7 +3,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { random, STEP, TAU } from "../../kit/run.mjs";
 import { R, point, water, wrap } from "./water.mjs";
-import { owns } from "./ring.mjs";
+import { ASIDE, owns } from "./ring.mjs";
 
 export const WIN = 5, REACH = 4.65, SPLASH_TICKS = 52, SWALLOW = 68;
 const FRY_SPEED = 78, HURRY = 60;
@@ -43,9 +43,9 @@ function school(s, previous, n, eaten) {
   }
   let a = previous ? wrap(previous.a + side * span) : Math.PI;
   // The second tide teaches with the place of the gold. Who caught the last
-  // one has flown right across, so his own wave closes under him and throws
-  // him back towards the next one.
-  if (owns(s) && n > (both(s) ? 1 : 0)) a = wrap((both(s) ? eaten : previous).a + side * (Math.PI - .5 * dice()));
+  // one has flown nearly across, so his own wave closes under him and throws
+  // him back towards the next one. Which side of across it lies on, he has to see.
+  if (owns(s) && n > (both(s) ? 1 : 0)) a = wrap((both(s) ? eaten : previous).a + side * (Math.PI - dice.in(...ASIDE) / R));
   return {
     n, a, phase: dice() * TAU, rate: dice.in(.54, 1.21),
     drift: bay ? dice.in(.068, .12) : n ? dice.in(.10, .24) : .043,
@@ -253,7 +253,7 @@ function feed(s, before) {
 }
 
 // Where a fish is on the shore, or will be if it flies straight on.
-function ashore(f) {
+export function ashore(f) {
   if (f.wet) return f.a;
   const along = f.x * f.vx + f.y * f.vy, v = f.vx * f.vx + f.vy * f.vy;
   const t = (Math.sqrt(Math.max(0, along * along - v * (f.x * f.x + f.y * f.y - R * R))) - along) / v;
@@ -314,10 +314,11 @@ export function help(s) {
   s.events.push({ kind: "help", who: 0, ...shoal(s) });
 }
 
-// Gold right opposite the place where White lands or lies. Whoever leaps
-// there from here lands where his own wave closes.
+// Gold on one side of the place opposite where White lands or lies. Whoever
+// leaps there from here lands where his own wave closes.
 function across(s, next) {
-  const a = wrap(ashore(s.players[0]) + Math.PI + random(s.seed ^ Math.imul(next.n + 1, 0x1e742f8b)).in(-.15, .15));
+  const dice = random(s.seed ^ Math.imul(next.n + 1, 0x1e742f8b));
+  const a = wrap(ashore(s.players[0]) + Math.PI + dice.pick([-1, 1]) * dice.in(...ASIDE) / R);
   return { ...next, a, drift: .05 };
 }
 
