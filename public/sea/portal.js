@@ -55,10 +55,13 @@ export function create(ctx) {
     {key: "woven", ctrl: woven, rows: WEAVES, seen: () => "woven"},
     {key: "paper", ctrl: paper, rows: PAPERSETS, seen: () => "paper"},
   ]
+  const wanted = new Set() // the kinds of frame that somebody else will need
   let world = ink /* the rare world that is coming, or is on */; object.add(room.object, frame.object); room.object.visible = frame.object.visible = false
   let apart = 0, roomKey = 1, asked = false, home = null, grow = 0, since = 40, inside = 0, count = 0, fresh = true, tries = 0, age = 0, wasRelease = 0, released = -99, n = 0, liveliness = .4, leaps = 0, poured = false, due = null, song = null, songAt = 0, weights = {white: 1}
   const outerClear = water.clear, outerPlaces = water.places, outside = (x, y, z) => outerClear ? outerClear(x, y, z) : 60
-  const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, paper, outside, picture: pass.picture, call() { asked = true }}
+  const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, paper, outside, picture: pass.picture, call() { asked = true },
+    /** Can the frame of this kind (0 bone, 1 wood, 2 shell) come into the picture without a stop? True when all its programs are linked and drawn once. Asking has them made ready. */
+    ready(kind) { wanted.add(kind); return frame.of(kind).every(o => o.layers.mask && !!ctx.renderer.properties.get(o.material).currentProgram?.isReady()) }}
   // grow() selects the skin and the branches before they come into view.
   // Waiting for every variation here would cost more than the opening itself.
   // Most openings are never seen: the ride turns away, or a dive takes everybody elsewhere first. So nothing is made before one
@@ -75,7 +78,7 @@ export function create(ctx) {
   let pending = false, called = false /* somebody asked for this one: it opens wherever it stands */, forecast = null, look = true, changeUntil = -1
   const choices = []
   if (ready) {
-    const choice = (o, used, rare) => {
+    const choice = (o, used, rare, needed) => {
       const stands = ctx.prepare(o, (t, hidden) => {
         // Even a short spell in the pocket can buy the one the journal wants.
         // In sight, borrow only the change of song or the lull inside a dive.
@@ -83,11 +86,11 @@ export function create(ctx) {
           if (hidden) return -2
           if (water.dive?.slow || t < changeUntil) return 0
         }
-        return info.state !== "away" && used() ? when(t) : Infinity
+        return Math.min(needed?.() ? 4 : Infinity, info.state !== "away" && used() ? when(t) : Infinity)
       })
       choices.push(() => used() && !stands())
     }
-    for (const o of frame.object.children) choice(o, () => o.visible)
+    for (const o of frame.object.children) choice(o, () => o.visible, null, () => { for (const kind of wanted) if (frame.of(kind).includes(o)) return true; return false })
     choice(room.unicorn, () => info.play)
     for (const w of worlds) if (w.ctrl.material) choice(w.ctrl.material, () => info.ink && world === w.ctrl, w.ctrl)
   }

@@ -40,6 +40,10 @@ test("the moving picture never stops for two things at once, nor for a gate nobo
   assert.ok(most <= 2, `${most} programs between two pictures: a thing and its shadow are two`)
   assert.equal(shown, 0, "this seed shows no gate so early")
   assert.equal(gates(), before, "programs were linked for a gate that this visit has not shown")
+  // Whoever wants a frame for something else asks in time, and hears when it can come without a stop.
+  assert.equal(portal.ready(1), false); await run(8)
+  assert.equal(portal.ready(1), true, "the frame of wood was asked for and is not ready")
+  assert.equal(gates(), before + 1, "only the leaves of wood name their petals: nothing else of a gate was linked")
   // The one that is asked for still gets its shaders, and opens.
   covered = false; portal.call(); await run(24, () => { if (portal.gate?.open > .5) shown++ })
   assert.ok(gates() > before && shown > 0, "a gate that was called did not open")

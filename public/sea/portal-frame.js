@@ -194,5 +194,6 @@ export function createFrame(ctx, gate, own) {
     if (quality.name === "phone") measure(kind)
     skins.forEach((m, k) => { m.visible = k === kind }); limbs.forEach((m, k) => { m.visible = k === kind && L.length > 0 }); leaves.visible = kind < 2
   }
-  return {object, grow, fit, dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } }}
+  const of = kind => kind < 2 ? [skins[kind], limbs[kind], leaves] : [skins[kind]]
+  return {object, of, grow, fit, dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } }}
 }
