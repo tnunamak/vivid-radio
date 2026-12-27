@@ -37,7 +37,7 @@ export function coverOf(own, {uTime, uPlane}, eye, at) {
 export function createSkin(ctx) {
   const {THREE, water, quality, random} = ctx, phone = quality.detail < 1, v2 = () => ({value: new THREE.Vector2()}), v3 = () => ({value: new THREE.Vector3()}), v4 = () => ({value: new THREE.Vector4()}), f = (x = 0) => ({value: x})
   const tex = grain(THREE, random, ctx.make); tex.anisotropy = 8
-  const own = {uFoot: v3(), uTail: v3(), uAxisN: v3(), uAxisX: v3(), uAxisY: v3(), uHole: v4(), uPress: v4(), uRing: v4(), uEyeFoot: v4(), uQ: v2(), uReach: f(), uLine: f(), uSide: f(), uTall: f(), uBeat: f(), uGrow: f(), uSlack: f(), uOther: f(1), uGrain: f(tex)}
+  const own = {uFoot: v3(), uTail: v3(), uAxisN: v3(), uAxisX: v3(), uAxisY: v3(), uHole: v4(), uPress: v4(), uRing: v4(), uEyeFoot: v4(), uQ: v2(), uReach: f(), uLine: f(), uSide: f(), uTall: f(), uBare: f(), uBeat: f(), uGrow: f(), uSlack: f(), uOther: f(1), uGrain: f(tex)}
   // The common shade is drawn too coarsely for a face this wide and close. The lead's own, bell and long tail, is worked out here instead and is soft.
   const softly = water.glsl.replace("float lit=seaShade(p,N);", "float lit=1.; for(int i=0;i<5;i++){ float back=float(i)*1.05; vec3 q=uHeroPos-uTail*back-p; float s=dot(q,uSun),d=length(q-uSun*s),r=1.-.17*float(i); lit*=1.-(.86-.12*float(i))*smoothstep(0.,.6,s)*exp(-max(s,0.)*.045)*(1.-smoothstep(r*.45,r*1.15+s*.16,d)); }").replace("float seaShade(", "uniform vec3 uTail;\nfloat seaShade(")
   const uniforms = {...water.uniforms, ...own}, object = new THREE.Group(); object.visible = false; object.name = "plane"
@@ -54,7 +54,7 @@ void main(){
   // Where it has parted, the edge is thick and rolls back on itself.
   float open=smoothstep(.0,1.2,uHole.z),roll=1.-smoothstep(0.,1.5,wide); lip=roll*open; float turn=(1.-min(wide/1.1,1.))*3.6*open; w+=.55*open*(1.-cos(turn)); l-=dir*0.; vec3 out3=uAxisX*dir.x+uAxisY*dir.y; n=normalize(n*cos(turn)-out3*sin(turn)); sunk=K(l)*uPress.x;
   p=onSkin(l,w)+out3*(.55*sin(turn)-.0*wide)*open; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); gl_Position.z=min(gl_Position.z,gl_Position.w*.99998);
-}`, fragmentShader: softly + BODY + /* glsl */`varying vec3 p,n; varying vec2 l; varying float lip,sunk; uniform sampler2D uGrain;
+}`, fragmentShader: softly + BODY + /* glsl */`varying vec3 p,n; varying vec2 l; varying float lip,sunk; uniform sampler2D uGrain; uniform float uBare;
 vec4 G(vec2 q){return texture2D(uGrain,q);}
 void main(){
   vec3 ray=p-cameraPosition; float L=length(ray); vec3 rd=ray/L; float graze=abs(dot(rd,uAxisN));
@@ -75,6 +75,7 @@ void main(){
   vec3 c=seaLight(alb,N,V,p,thin,ao)+extra; c+=alb*scatterOf(1-s,rd)*drawn*1.6*uOther; c=mix(c,(alb*alb*1.2+vec3(.16,.02,.06))*uSunColor*.6+c*.45,lip*.65);
   c=through(s,c,rd,min(L,130.));
   edge*=mix(.30,1.,smoothstep(1.,9.,abs(dot(cameraPosition,uPlane.xyz)+uPlane.w))); // right at the lens it is a breath of colour, never a curtain over the picture
+  if(edge*edge<uBare)discard; // in a rare world: where it is less than half there it leaves nothing, not even its depth
   gl_FragColor=vec4(c,edge*edge);
 }`})
   const mesh = new THREE.Mesh(web, stuff); mesh.frustumCulled = false; mesh.renderOrder = -1; mesh.userData.shadow = false; // laid down before every other thing that is part clear
@@ -113,6 +114,9 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
     const x = eye.dot(own.uAxisX.value), y = eye.dot(own.uAxisY.value), z = eye.dot(own.uAxisN.value)
     // The fragment fades out below .07 at the horizon and above at most reach + .0012.
     // Bound the world-space ray for a whole ring, including the chord between its vertices.
+    // A rare world (rare.js, ink.js) is made on whatever the depth holds. A sheet that is nearly clear would hide
+    // everything seen through it from the paper, the cloth, the glass and the pen, so there it has a cut edge.
+    own.uBare.value = ctx.water.portal?.drawing?.on ? .5 : 0
     const grazing = .06999, front = reach + .00121, slack = .02 + camera.length() * 1e-6
     const depth = Math.max(2.46, Math.abs(own.uPress.value.x)) + .62 + 1.10 + slack // folds, travelling ring and rolled lip
     const apart = Math.hypot(x - hole.x, y - hole.y) + .55 + slack

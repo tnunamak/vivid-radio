@@ -47,3 +47,8 @@ test("the portal asks it like the others, and every paper comes in time", () => 
   const seen = new Set(); for (const seed of [1, 2, 3, 4]) { const almanac = createAlmanac(seed, ["@20812"]), {paper} = bench({almanac}); for (let song = 0; song < 600; song++) { const row = paper.wish(song * 7); if (row) { seen.add(row.name); paper.choose(row); paper.flood({x: 0, y: 0, z: 0}); paper.land(); paper.world = 0 } almanac.turn() } }
   assert.equal(seen.size, PAPERSETS.length, [...seen].join())
 })
+test("a sheet that is nearly clear hides nothing from a rare world, and is unchanged outside of one", () => {
+  const text = source("geometry-plane-skin.js"), cut = text.indexOf("if(edge*edge<uBare)discard;"), last = text.indexOf("edge*=mix(.30,1.,"), out = text.indexOf("gl_FragColor=vec4(c,edge*edge);")
+  assert.ok(last > 0 && last < cut && cut < out, "judged by how much of it is there in the end, before it leaves a dot and its depth")
+  assert.match(text, /uBare: f\(\)/); assert.match(text, /own\.uBare\.value = ctx\.water\.portal\?\.drawing\?\.on \? \.5 : 0/)
+})
