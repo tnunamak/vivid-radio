@@ -91,3 +91,15 @@ test("who comes to the night with a won season is told of his own wave, once, an
   const said = () => { teach.tick(s, [leap]); return teach.tick(s, [bite]); };
   assert.equal(said().say, "Second splash!"); assert.ok(teach.skills.includes("ring")); assert.equal(said(), null);
 });
+
+test("what moves over the sea moves by place, size and opacity alone", async () => {
+  const { readFile, readdir } = await import("node:fs/promises"), here = new URL(".", import.meta.url), page = await readFile(new URL("index.html", here), "utf8");
+  const free = new Set(["scale", "translate", "rotate", "transform", "opacity"]), frames = [...page.matchAll(/@keyframes (\w+)\{((?:[^{}]*\{[^{}]*\})*)\}/g)];
+  assert.ok(frames.length > 4);
+  for (const [, name, body] of frames) for (const [, rules] of body.matchAll(/\{([^{}]*)\}/g))
+    for (const rule of rules.split(";").filter(Boolean)) assert.ok(free.has(rule.split(":")[0].trim()), name + " moves " + rule);
+  // The score and the flying gold change all the time, so nothing filters them either.
+  for (const [, who, rules] of page.matchAll(/^((?:output|#white|\.lead|\.near|#flights)[^{}]*)\{([^{}]*)\}/gm)) assert.doesNotMatch(rules, /filter/, who);
+  for (const file of (await readdir(here)).filter(f => /^(?!.*test).*\.mjs$/.test(f)))
+    assert.doesNotMatch(await readFile(new URL(file, here), "utf8"), /style\.(filter|boxShadow|textShadow)|style\.backdropFilter/, file);
+});

@@ -49,14 +49,14 @@ button svg{stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:ro
 header{flex-wrap:wrap;align-content:flex-start;column-gap:clamp(8px,2.6vw,13px);row-gap:7px}
 header::after{content:"";order:3;flex-basis:100%}
 #field{display:contents}
-output{display:grid;grid-template-columns:repeat(5,1fr);order:4;width:33px;border-radius:9px;background:#04182c73;box-shadow:0 0 0 1.5px currentColor,0 0 0 3px #04182ca6;transition:opacity .2s;color:#fffdf0;filter:drop-shadow(0 1px 2px #011e30)}
+output{display:grid;grid-template-columns:repeat(5,1fr);order:4;width:33px;border-radius:9px;background:#04182c73;box-shadow:0 0 0 1.5px currentColor,0 0 0 3px #04182ca6;transition:opacity .2s;color:#fffdf0}
 #white{order:0}
 .lead{order:2;position:relative}
 #white,.lead{width:46px;gap:2px;margin:0 9px;background:none;box-shadow:none}
 .lead::before{content:"";position:absolute;left:calc(-18px - clamp(8px,2.6vw,13px)/2);top:19px;width:18px;height:6px;border-radius:9px;background:#a9dbe6;box-shadow:0 0 0 2px #04182c}
-output b{display:none;grid-area:1/1/2/6;height:44px;margin:0 -9px 1px}
+output b{display:none;grid-area:1/1/2/6;height:44px;margin:0 -9px 1px;position:relative}
 #white b,.lead b{display:block}
-output b svg{display:block;width:100%;height:100%;fill:none;stroke:none;stroke-width:0}
+output b svg{display:block;position:relative;width:100%;height:100%;fill:none;stroke:none;stroke-width:0}
 output i{display:block;height:7px}
 output i:first-child{border-radius:9px 0 0 9px}
 output i:nth-child(5){border-radius:0 9px 9px 0}
@@ -68,20 +68,27 @@ output i:nth-child(5){border-radius:0 9px 9px 0}
 header.through{background:none}
 .through output{opacity:.42}
 /* One catch from the end of the race. */
+/* What moves over the sea moves by place, size and opacity alone. A shadow or a
+   filter in motion makes a phone paint it anew for every picture. */
 .near b{animation:near .62s ease-in-out infinite alternate}
-@keyframes near{to{scale:1.13;filter:drop-shadow(0 0 7px currentColor)}}
-@media(prefers-reduced-motion:reduce){.near b{animation:none;filter:drop-shadow(0 0 7px currentColor)}}
+.near b::before{content:"";position:absolute;inset:-9px -5px;background:radial-gradient(closest-side,currentColor 35%,transparent);opacity:.12;animation:halo .62s ease-in-out infinite alternate}
+@keyframes near{to{scale:1.13}}
+@keyframes halo{to{opacity:.55}}
+@media(prefers-reduced-motion:reduce){.near b,.near b::before{animation:none}.near b::before{opacity:.4}}
 /* What a catch brought flies to its mark, which is empty until then. */
 output i.coming{background:#04182cd9!important;box-shadow:none!important}
+output i.answers{box-shadow:0 0 14px 3px #ffe786!important;will-change:scale}
 #flights{position:fixed;inset:0;pointer-events:none;overflow:hidden}
-#flights i{position:absolute;left:0;top:0;width:38px;margin:-12px -19px;color:#ffc21f;filter:drop-shadow(0 0 7px #ffb000)}
-#flights .theirs{width:21px;margin:-7px -10.5px;filter:drop-shadow(0 0 3px #02142a)}
-#flights svg{display:block;width:100%;stroke:#fffbe6;stroke-width:1.5;fill:currentColor}
+#flights i{position:absolute;left:0;top:0;width:38px;margin:-12px -19px;color:#ffc21f;will-change:transform}
+#flights i::before{content:"";position:absolute;inset:-60% -30%;background:radial-gradient(closest-side,#ffb000b3 25%,transparent)}
+#flights .theirs{width:21px;margin:-7px -10.5px}
+#flights .theirs::before{background:radial-gradient(closest-side,#02142acc 50%,transparent)}
+#flights svg{display:block;position:relative;width:100%;stroke:#fffbe6;stroke-width:1.5;fill:currentColor}
 #flights .theirs svg{stroke:none}
 #flights circle{fill:#04182c;stroke:none}
 #twice{position:fixed;left:0;top:0;width:44px;margin:-15px -22px;font:850 26px/30px ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;text-align:center;color:#ffd45a;pointer-events:none;-webkit-text-stroke:4px #04182c;paint-order:stroke}
 #praise{position:fixed;margin:0;translate:-50% -50%;white-space:nowrap;font:850 20px/1.2 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;color:#ffe9a0;pointer-events:none;-webkit-text-stroke:4px #04182c;paint-order:stroke}
-@keyframes catch{0%{scale:.65}27%{scale:1.82;box-shadow:0 0 18px 4px #ffe786}100%{scale:1}}
+@keyframes catch{0%{scale:.65}27%{scale:1.82}100%{scale:1}}
 .over output{visibility:hidden}
 .over header{background:none}
 /* The sea stays bright. Only the words have a little shade behind them. */

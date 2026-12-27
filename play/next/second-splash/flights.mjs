@@ -31,7 +31,7 @@ export function flights(layer, mark, calm) {
     it.className = className; it.innerHTML = inner; layer.append(it);
     return it;
   };
-  const away = it => { it.piece?.remove(); const fin = mark(it.who, it.j); if (fin) { fin.classList.remove("coming"); fin.style.scale = fin.style.boxShadow = ""; } };
+  const away = it => { it.piece?.remove(); const fin = mark(it.who, it.j); if (fin) { fin.classList.remove("coming", "answers"); fin.style.scale = ""; } };
   return {
     get many() { return all.length; },
     // How many pieces of somebody have not come to the score yet.
@@ -56,7 +56,7 @@ export function flights(layer, mark, calm) {
         it.flies = flies;
         fin.classList.toggle("coming", flies);
         fin.style.scale = up ? 1 + (it.who ? .8 : 1.25) * up : "";
-        fin.style.boxShadow = up ? `0 0 ${20 * up}px ${5 * up}px #ffe786` : "";
+        fin.classList.toggle("answers", up > 0);
         if (it.piece) {
           it.piece.hidden = !flies || age < 0;
           it.piece.style.transform = `translate(${a.x}px,${a.y}px) rotate(${a.turn}rad) scale(${Math.min(1, .35 + 5 * k)},${(Math.cos(a.turn) < 0 ? -1 : 1) * Math.min(1, .35 + 5 * k)})`;
