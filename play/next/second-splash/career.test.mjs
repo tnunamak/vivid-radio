@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { both, after, choices, closest, FEATS, moment, moments, open, read, SEASON, witness } from "./career.mjs";
+import { both, after, choices, closest, FEATS, moment, moments, open, read, SEASON, TIDES, witness } from "./career.mjs";
 import { start, step } from "./rules.mjs";
 import { schools } from "./shoal.mjs";
 import { throws } from "./sight.mjs";
@@ -19,7 +19,7 @@ function race(seed, level, watch) {
   return watch ? w.read : s;
 }
 
-const plain = { row: 1, far: 40, own: 0, theirs: 0, both: 0, knocks: 0, steals: 0, behind: 0, gap: 9, from: null, flights: [{}], over: true, won: true, margin: 2, seconds: 50, level: 1, field: 1, eaten: 5, rival: "Red" };
+const plain = { row: 1, far: 40, own: 0, theirs: 0, both: 0, knocks: 0, steals: 0, behind: 0, gap: 9, from: null, last: null, fed: 1, flights: [{}], over: true, won: true, margin: 2, seconds: 50, level: 1, field: 1, eaten: 5, rival: "Red" };
 
 test("what is read of a race agrees with its score", () => {
   for (const level of [1, 2, 3]) for (let seed = 1; seed <= 4; seed++) {
@@ -32,15 +32,58 @@ test("what is read of a race agrees with its score", () => {
   }
 });
 
-test("each beaten rival leaves a coat, and feats bring wakes", () => {
+// A race in which everything went right, but for what one race cannot be both.
+const all = { ...plain, row: 5, far: 80, own: 2, theirs: 2, both: 1, knocks: 1, steals: 2, behind: 3, gap: 1, margin: 1, seconds: 11, level: 4, field: 5, fed: 5, last: 0 };
+const wins = (c, n, r) => { for (let i = 0; i < n; i++) c = after(c, { ...r, margin: i % 2 ? 1 : 4, behind: i % 2 ? r.behind : 0 }).career; return c; };
+
+test("the first win leaves a coat, every later tide one more, and each tide a wake", () => {
   const won = after(read(null), plain);
   assert.deepEqual([won.news.beaten, won.news.looks, won.career.look.coat], [0, ["coat"], 1]);
+  const coats = [], wakes = [];
   let c = read(null);
-  const all = { ...plain, row: 5, far: 80, own: 2, theirs: 1, both: 1, knocks: 1, steals: 2, behind: 3, gap: 1, margin: 1, seconds: 11, level: 4, field: 5 };
-  for (let i = 0; i < 12; i++) c = after(c, i % 2 ? all : { ...all, margin: 4, behind: 0 }).career;
-  assert.equal(c.feats.length, FEATS.length, "no feat excludes the others for good");
-  assert.equal(c.season, 1 + Math.floor(12 / SEASON));
-  assert.equal(choices(c), (SEASON + 1) * 4);
+  for (let i = 0; i < TIDES.length; i++) { c = wins(c, SEASON, all); coats.push(c.owned.coat); wakes.push(c.owned.wake); }
+  assert.deepEqual(coats, [2, 3, 4, 5, 6]);
+  assert.deepEqual(wakes, [2, 3, 4, 5, 6]);
+  assert.equal(c.season, 1 + TIDES.length);
+  c = wins(c, 4, all);
+  assert.equal(c.feats.length, FEATS.length, "no goal excludes the others for good");
+  assert.equal(choices(c), 36);
+  // Whoever only wins still gets every coat, but no wake.
+  assert.deepEqual(wins(read(null), 25, { ...plain, level: 4, field: 5, behind: 1, margin: 2, fed: 0 }).owned.coat, 6);
+});
+
+test("four goals open in a tide, one that is too hard blocks nothing, and what is left stays open", () => {
+  for (let tide = 1; tide <= TIDES.length; tide++) assert.equal(FEATS.filter(f => f.tide === tide).length, 4);
+  assert.equal(new Set(FEATS.map(f => f.id)).size, 20);
+  const now = open(read({ season: 2, beaten: 0, feats: ["row", "clear", "quick"], owned: { coat: 2, wake: 2 } }), 4).map(f => f.id);
+  assert.deepEqual(now, ["own", "twice", "both", "crest"]);
+  assert.deepEqual(open(read({ season: 2, feats: ["row", "clear", "quick", "own", "both"] }), 4).map(f => f.id), ["twice", "crest", "ahead"]);
+  assert.equal(after(read({ season: 2, feats: ["own", "both"], owned: { coat: 2, wake: 1 } }), { ...plain, last: 0 }).career.owned.wake, 2);
+});
+
+test("whoever owned something before there were tides keeps it, and the old sums count only once", () => {
+  const old = { season: 1, beaten: 4, feats: ["row", "own", "clear", "knock", "steal"], look: { coat: 4, wake: 2 } }, c = read(old);
+  assert.deepEqual([c.owned, c.look], [{ coat: 5, wake: 3 }, { coat: 4, wake: 2 }]);
+  // Saved and loaded, won with and joined with another page, it never gets smaller.
+  const again = read(JSON.parse(JSON.stringify(c))), more = after(again, plain).career;
+  assert.deepEqual(again.owned, c.owned);
+  assert.ok(more.owned.coat >= 5 && more.owned.wake >= 3);
+  for (const q of [both(c, read({ season: 1, owned: { coat: 1, wake: 1 } })), both(read({ season: 1, owned: { coat: 1, wake: 1 } }), c)]) assert.deepEqual(q.owned, c.owned);
+  assert.deepEqual(read({ season: 9, beaten: 0, feats: FEATS.map(f => f.id) }).owned, { coat: 6, wake: 6 });
+  // A new career counts by the tides from its first race.
+  assert.deepEqual(read({ season: 1, beaten: 4, feats: ["row", "clear"], owned: { coat: 2, wake: 1 } }).owned, { coat: 2, wake: 1 });
+  assert.deepEqual(read({ owned: { coat: 99, wake: -3 } }).owned, { coat: 1, wake: 1 });
+});
+
+test("a win with your own wave, a stolen one and a race in which all have eaten are told apart", () => {
+  const w = witness(), s = { tick: 0, score: [4, 1, 1], players: [{ x: 0, y: 0 }, { x: 9, y: 9 }, { x: 9, y: 9 }], level: 2 };
+  const go = (...events) => { s.tick += 50; w.tick(s, events.map(e => ({ who: 0, x: 0, y: 0, ...e }))); };
+  go({ kind: "leap", kick: 20, from: 0 }); go({ kind: "take" });
+  s.score[0] = 5; s.over = true; s.winner = 0; go();
+  assert.deepEqual([w.read.last, w.read.fed, w.read.field], [0, 2, 2]);
+  for (const id of ["crest", "fair"]) assert.ok(FEATS.find(f => f.id === id).done(w.read), id);
+  go({ kind: "scatter", stolen: true });
+  assert.ok(!FEATS.find(f => f.id === "crest").done(w.read), "the last school was stolen");
 });
 
 test("the same line never comes twice in a row, whatever happens", () => {

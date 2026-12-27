@@ -5,7 +5,7 @@ import { openPage } from "../../glass.mjs";
 import { tideOf, TIDES } from "./career.mjs";
 import { colours, names } from "./crew.mjs";
 
-const page = await openPage(new URL("page.mjs", import.meta.url).href), { WATERS, mood, water } = await import("./tides.mjs");
+const page = await openPage(new URL("page.mjs", import.meta.url).href), { WATERS, mood, water } = await import("./tides.mjs"), { WAKES } = await import("./looks.mjs");
 
 test("the tide follows the seasons and stays at the last one", () => {
   assert.deepEqual([1, 2, 3, 4, 5, 6, 40].map(season => tideOf({ season })), [1, 2, 3, 4, 5, 5, 5]);
@@ -38,5 +38,12 @@ test("every fin stands off from the open water and the depth of every tide", () 
   for (const [i, w] of WATERS.entries()) if (w.turn) for (const place of ["deep", "open"]) for (const [j, c] of [...colours, "#ffb512"].entries()) {
     const a = lab(w[place]), far = Math.hypot(...lab(c).map((v, k) => v - a[k]));
     assert.ok(far > 45, `${names[j] ?? "The gold"} is only ${far.toFixed()} from the ${place} of the ${TIDES[i]}`);
+  }
+});
+test("each tide has a wake to win, and nobody takes one for a rival's or for the gold", () => {
+  assert.equal(WAKES.length, 1 + TIDES.length);
+  for (const [i, w] of WAKES.entries()) for (const c of [...colours.slice(1), "#ffb512", ...WAKES.slice(0, i)]) {
+    const a = lab(w), far = Math.hypot(...lab(c).map((v, k) => v - a[k]));
+    assert.ok(far > 34, `the wake ${w} is only ${far.toFixed()} from ${c}`);
   }
 });
