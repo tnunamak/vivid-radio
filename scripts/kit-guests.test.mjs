@@ -138,6 +138,8 @@ test("the skin hides what is straight behind it, also when a sum falls exactly o
   // While a rare world is on, the picture drops what is less than half there, so that hides nothing either.
   const near = bare => coverOf({...own, uBare: n(bare)}, {uTime: n(0), uPlane: v(0, 0, 1, 0)}, {x: .02, y: 0, z: 2}, {x: .02, y: 0, z: -20})
   assert.ok(near(0) > .02 && near(0) < .5, "so near it is a breath of colour: " + near(0)); assert.equal(near(.5), 0)
+  // A wide even part of the sheet has one strength everywhere: as the cut goes back at a sixtieth of a second a step, it must not come at one blow.
+  let was = 0, most = 0; for (let bare = .5; bare > -.01; bare -= 1 / 60) { const now = near(bare < 1e-6 ? 0 : bare); most = Math.max(most, now - was); was = now } assert.equal(was, near(0)); assert.ok(most < near(0) * .5, `one picture brings ${most} of ${near(0)}`)
 })
 test("the great sheet gets its cut edge little by little when a rare world begins, and loses it so", async () => {
   const {createSkin} = await import("../public/sea/geometry-plane-skin.js"), water = createWater(), skin = createSkin({THREE, water, quality: {name: "phone", detail: .55}, random: () => .5, make() {}, camera: new THREE.PerspectiveCamera()}), at = t => { water.uniforms.uTime.value = t; skin.draw(); return skin.own.uBare.value }

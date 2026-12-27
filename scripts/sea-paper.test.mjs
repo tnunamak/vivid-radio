@@ -48,7 +48,7 @@ test("the portal asks it like the others, and every paper comes in time", () => 
   assert.equal(seen.size, PAPERSETS.length, [...seen].join())
 })
 test("a sheet that is nearly clear hides nothing from a rare world, and is unchanged outside of one", () => {
-  const text = source("geometry-plane-skin.js"), cut = text.indexOf("if(edge*edge<uBare)discard;"), last = text.indexOf("edge*=mix(.30,1.,"), out = text.indexOf("gl_FragColor=vec4(c,edge*edge);")
+  const text = source("geometry-plane-skin.js"), cut = text.indexOf("if(edge*edge<uBare)discard;"), last = text.indexOf("edge*=mix(.30,1.,"), out = text.indexOf("gl_FragColor=vec4(c,there);")
   assert.ok(last > 0 && last < cut && cut < out, "judged by how much of it is there in the end, before it leaves a dot and its depth")
-  assert.match(text, /uBare: f\(\)/); assert.match(text, /if \(edge \* edge >= own\.uBare\.value\) left \*= 1 - edge \* edge/, "coverOf judges each layer of the sheet as the picture does")
+  assert.match(text, /uBare: f\(\)/); assert.match(text, /if\(uBare>0\.\)there\*=smoothstep\(uBare,uBare\+min\(\.12,uBare\),there\);/); assert.match(text, /if \(there >= bare\) left \*= 1 - there \* \(bare > 0 \? soft\(bare, bare \+ Math\.min\(\.12, bare\), there\) : 1\)/, "coverOf judges each layer of the sheet as the picture does")
 })

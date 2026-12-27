@@ -30,7 +30,7 @@ export function coverOf(own, {uTime, uPlane}, eye, at) {
   let left = 1, t0 = near[0], h0 = over(t0); for (let i = 1; i <= 24; i++) { const t1 = near[0] + (near[1] - near[0]) * i / 24, h1 = over(t1); if (h0 < 0 !== h1 < 0) { const t = t0 + (t1 - t0) * h0 / (h0 - h1), x = e[0][0] + e[1][0] * t - hole.x, y = e[0][1] + e[1][1] * t - hole.y, a = atan2(y, x)
       if (hole.z <= 0 || hypot(x, y) > hole.z * (1 + .13 * sin(a * 3 + 1) + .08 * sin(a * 7 + time * .4) + .05 * sin(a * 13))) { // beside the tear
         const graze = abs(e[1][2]) / all, g = atan2(e[1][1], e[1][0]), front = own.uReach.value * (.8 + .2 * sin(g * 5 + 2 * sin(g * 2))) + .0012, tongue = .5 + .3 * sin(g * 5 + 1.7 * sin(g * 2) + 1) + .2 * sin(g * 11 + 2 * sin(g * 3)), P = uPlane.value
-        const edge = graze > front ? 0 : soft(front, front * .35, graze) * soft(.07 + .07 * tongue, .24 + .24 * tongue, graze) * (.3 + .7 * soft(1, 9, abs(dot(eye, P) + P.w))); if (edge * edge >= own.uBare.value) left *= 1 - edge * edge } }
+        const edge = graze > front ? 0 : soft(front, front * .35, graze) * soft(.07 + .07 * tongue, .24 + .24 * tongue, graze) * (.3 + .7 * soft(1, 9, abs(dot(eye, P) + P.w))); const bare = own.uBare.value, there = edge * edge; if (there >= bare) left *= 1 - there * (bare > 0 ? soft(bare, bare + Math.min(.12, bare), there) : 1) } }
     t0 = t1; h0 = h1 }
   return 1 - left
 }
@@ -76,7 +76,8 @@ void main(){
   c=through(s,c,rd,min(L,130.));
   edge*=mix(.30,1.,smoothstep(1.,9.,abs(dot(cameraPosition,uPlane.xyz)+uPlane.w))); // right at the lens it is a breath of colour, never a curtain over the picture
   if(edge*edge<uBare)discard; // in a rare world: where it is less than half there it leaves nothing, not even its depth
-  gl_FragColor=vec4(c,edge*edge);
+  float there=edge*edge; if(uBare>0.)there*=smoothstep(uBare,uBare+min(.12,uBare),there); // what lies just above the cut is faint, so a wide even part comes and goes over some pictures
+  gl_FragColor=vec4(c,there);
 }`})
   const mesh = new THREE.Mesh(web, stuff); mesh.frustumCulled = false; mesh.renderOrder = -1; mesh.userData.shadow = false; // laid down before every other thing that is part clear
   object.add(mesh)
