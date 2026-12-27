@@ -1,6 +1,6 @@
 import { clamp, mix } from "../../kit/run.mjs";
 import { approach, choosing, course, duel, inMoon, K, throwPath, tucked, wrap } from "./rules.mjs";
-import { drawnToBid, horizon, onLeft } from "./meeting.mjs";
+import { altitude, drawnToBid, horizon, onLeft } from "./meeting.mjs";
 import { handOf, stroke } from "./hands.mjs";
 import { brush, glint, ring } from "./brush.mjs";
 import { smooth } from "./lens.mjs";
@@ -88,11 +88,13 @@ export function tell(g, s, v, d, time) {
   glint(g, px, py, 3.4, 0xffffda);
 }
 
-export function crossing(g, s, v, a, b, time, other) {
+export function crossing(g, s, v, a, b, time, other, next) {
   if (!s.awake || s.over) return;
   const { moon } = v;
   if (a.dark && inMoon(s, a.b)) {
     ring(g, moon.x, moon.y, moon.r + 3, 1.4, 0xffdb7e, .85, time, time + 4.2, 96);
+    // And this is the hand to bring: the first one that comes within reach from here.
+    if (next) for (const [w, c] of [[6, 0x121739], [3, 0xfff3a6]]) ring(g, next.p.x, next.p.y, next.k * (1.15 + .12 * Math.sin(time * 8)), w, c, .9, 0, Math.PI * 2, 32);
     return;
   }
   if (!b || tucked(s.finger)) return;
@@ -104,7 +106,8 @@ export function crossing(g, s, v, a, b, time, other) {
     const target = { x: moon.x + Math.cos(angle) * moon.r, y: moon.y + Math.sin(angle) * moon.r };
     const u = mix(hand.x, target.x, .5), y = mix(hand.y, target.y, .5);
     const band = grasp ? .85 : .42;
-    brush(g, hand, { x: u + 18, y }, target, 1.2, .58, .94, 0xfac267, band, 24);
+    if (grasp) carried(g, s, v, b.b, time);
+    else brush(g, hand, { x: u + 18, y }, target, 1.2, .58, .94, 0xfac267, band, 24);
     glint(g, target.x, target.y, 7.3 + 2 * Math.sin(time * 7), 0xffe18d, band);
     if (grasp) ring(g, moon.x, moon.y, moon.r + 5, .95, 0xffdc71, .8, angle - .8, angle + .8, 54);
   }
@@ -116,6 +119,19 @@ export function crossing(g, s, v, a, b, time, other) {
   }
   reach(g, s, a.hand, offer(s, v, b), b.b, hold);
   if (other && a.second) reach(g, s, a.second, offer(s, v, other), other.b, false);
+}
+
+// The way that the two will fly if they only hold on. It runs from between them into the moon, with
+// beads that hurry along it. No word is needed: it is there while holding on is right, and gone with the hand.
+export function carried(g, s, v, b, time) {
+  const p = s.bodies[0], x = p.x + wrap(b.x - p.x) / 2, y = (p.y + b.y) / 2, vx = (p.vx + b.vx) / 2, vy = (p.vy + b.vy) / 2, way = [];
+  for (let t = 0; t < 4; t += .04) {
+    const h = y + (vy - K.gravity * t / 2) * t, u = x + vx * t, height = altitude(s, t / K.step);
+    if (h < 0) break; way.push(v.project(u, h)); if (Math.hypot(wrap(u - s.moon), h - height) < K.radius * .6) break;
+  }
+  const lines = (w, c, a) => { for (let i = 1; i < way.length; i++) g.line(way[i - 1].x, way[i - 1].y, way[i].x, way[i].y, w, c, a); };
+  lines(9, 0x121739, .45); lines(5, 0xffd45a, .9);
+  for (let i = 0; i < 3; i++) { const q = way[Math.floor((time * 1.4 + i / 3) % 1 * way.length)]; if (q) g.disc(q.x, q.y, 6, 0xfffbe1, 1, 14); }
 }
 
 // Two tapered strokes peel away from the rival's palm. Only show them

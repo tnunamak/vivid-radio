@@ -3,14 +3,15 @@
 import { clamp, mix } from "../../kit/run.mjs";
 import { LONG } from "./body.mjs";
 import { gill } from "./mind.mjs";
-import { opening, farRim } from "./signals.mjs";
+import { opening, farRim, tied } from "./signals.mjs";
 const { sin, cos, exp, min, max, abs, hypot, sqrt } = Math;
 const stride = 4*(LONG+1);
+const LOST = .2; // Seconds without a knot until it counts as opened.
 
 export function movement(width,height) {
   return {
     width,height, time:0, round:0, x:0,y:0, size:0, tilt:0, spin:null, roll:0, bite:0, cheek:0, pad:0,
-    buoy:0, closed:0, warning:0, depart:null, haven:null, charge:0, turn:0, blink:0, flash:0, pop:0, gate:null, signal:0, castAt:0, rim:null, heading:0, thread:0,
+    buoy:0, closed:0, warning:0, depart:null, haven:null, charge:0, turn:0, blink:0, flash:0, pop:0, gate:null, hold:null, opened:null, signal:0, castAt:0, rim:null, heading:0, thread:0,
     iris:{x:0,y:0,z:0}, gulp:-1, lesson:false, pressure:0, flare:-9, liftAt:-9, spine:new Float32Array(3*stride), trail:[], bursts:[], marks:[],
   };
 }
@@ -243,6 +244,15 @@ export function move(m,s,dt) {
   m.signal=mix(m.signal,signal ? 1 : 0,1-exp(-dt*22));
   m.flash*=exp(-dt*2.4); m.pop*=exp(-dt*6.6);
   if (!s.tick) return;
+  // The ring on the knot closes as it is tied. m.opened holds for one step, when it came to nothing.
+  const pull=s.phase==="hunt" ? tied(s) : null, was=m.hold; m.opened=null;
+  if(pull!==null) {
+    const {x,y,i,j}=s.knot.b, z=max(s.animal.p[Math.round(i)].z,s.animal.p[Math.round(j)].z), k=1-exp(-dt*12);
+    m.hold=was ? {x:mix(was.x,x,k),y:mix(was.y,y,k),z:mix(was.z,z,k),tied:mix(was.tied,pull,k),at:t} : {x,y,z,tied:0,at:t};
+  } else if(was && (s.phase!=="hunt" || t-was.at>LOST)) {
+    m.hold=null;
+    if(s.phase==="hunt" || s.last===1) { m.opened={...was,eaten:s.last===1 && s.phase!=="hunt"}; m.bursts.push({kind:"opened",x:was.x,y:was.y,z:was.z,at:t}); }
+  }
   for(const e of s.events) {
     if (e.kind==="ready") m.castAt=t;
     if (e.kind==="thread") {

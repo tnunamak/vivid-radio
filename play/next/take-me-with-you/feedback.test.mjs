@@ -3,10 +3,12 @@ import test from "node:test";
 import { aim, paintDiver, pose } from "./divers.mjs";
 import { lens } from "./lens.mjs";
 import { choreography } from "./motion.mjs";
-import { engraving, teamColour } from "./moon.mjs";
+import { engraving, OPEN, teamColour } from "./moon.mjs";
+import { silkOf } from "./divers.mjs";
+import { asleep, call, leads, practice } from "./first.mjs";
 import { foreground } from "./picture.mjs";
 import { K, ocean, start, step, throwPath } from "./rules.mjs";
-import { crossing, offer, parting } from "./signals.mjs";
+import { carried, crossing, offer, parting } from "./signals.mjs";
 import { shower } from "./shower.mjs";
 import { wake } from "./wake.mjs";
 
@@ -285,34 +287,32 @@ test("both lights and both arms stay in view while a pressed thumb can change it
   assert.equal(past.x, 228);
 });
 
-test("the pair in the moon returns after a solo pass and makes way for a real catch", () => {
-  const s = ocean(277), [p, b] = s.bodies, group = choreography();
-  group.reset(s);
-  const marks = [], g = { line: noop, disc(x, y) { marks.push({ x, y }); }, tri: noop };
-  const look = () => {
-    marks.length = 0;
-    return engraving(g, s, lens(s, 400, 731), group.dancers[0], 1.83);
-  };
-  assert.equal(look(), 1);
-  assert.equal(marks.length, 6);
-  assert.equal(marks[2].x, marks[5].x);
-  s.bodies.length = 2;
-  s.awake = true; s.tick = 400; s.focus = null;
-  const advance = (n, touch) => {
-    for (let i = 0; i < n; i++) {
-      step(s, i ? [] : touch); group.tick(s);
-    }
-  };
-  assert.equal(look(), 0);
-  Object.assign(p, { x: s.moon, y: K.moon, vx: 0, vy: 0 });
-  advance(55);
-  assert.equal(look(), 1);
-  assert.ok(!s.over);
-  p.y = 15;
-  advance(48);
-  assert.ok(look() > .8);
-  Object.assign(b, { x: p.x, y: p.y + 1, vx: 0, vy: p.vy });
-  advance(1); advance(1, [["d", 222, 444]]);
-  assert.ok(s.grip);
-  assert.equal(look(), 0);
+test("the moon keeps two places for the whole race, and each is filled only while its body is in", () => {
+  const s = start(277, { level: 1 }), [p, b] = s.bodies, group = choreography(); group.reset(s);
+  const colours = () => { const heads = [], g = { line: noop, tri: noop, disc(x, y, r, c) { heads.push({ x, c }); } }, v = lens(s, 400, 731); assert.equal(engraving(g, s, v, group.dancers[0], 1.83), 1); const of = side => heads.filter(q => Math.sign(q.x - v.moon.x) === side).at(-1).c; return [of(-1), of(1)]; };
+  const suit = 0xff5935, partner = silkOf(b), put = (q, y) => Object.assign(q, { x: s.moon, y, vx: 0, vy: 0 });
+  assert.deepEqual(colours(), [OPEN, OPEN]); s.awake = true; s.tick = 900; assert.deepEqual(colours(), [OPEN, OPEN], "also long after the start");
+  put(p, K.moon); let now = colours(); assert.equal(now[0], suit); assert.notEqual(now[1], partner, "alone, the other stays empty");
+  put(b, K.moon); assert.notEqual(colours()[1], partner, "a stranger fills nothing"); s.grip = { id: 1 }; assert.deepEqual(colours(), [suit, partner]); put(p, 12); assert.deepEqual(colours(), [OPEN, partner]);
+});
+
+test("alone in the moon, the hand that is ringed is the one that the race then brings", () => {
+  let found = 0;
+  for (let seed = 1; seed < 60 * 7919 && found < 12; seed += 7919) {
+    const s = start(seed, { level: 1 }), group = choreography(); s.awake = true; s.bodies[1].wait = 9999; Object.assign(s.bodies[0], { x: s.moon, y: K.moon - 1, vx: 0, vy: 9 }); group.reset(s); let told = null;
+    for (let i = 0; i < 300 && s.focus == null | i < 2; i++) { step(s); group.tick(s); const { next } = group.dancers[0]; if (next != null) told = next; if (told != null && s.focus != null) break; }
+    if (told != null && s.focus != null) { found++; assert.equal(told, s.focus, "seed " + seed); }
+  }
+  assert.ok(found >= 8, "found " + found);
+});
+
+test("holding on that leads to the moon lights the way there, and a hand that leads elsewhere does not", () => {
+  const s = practice(1, 1), lines = q => { let n = 0, last = null; const v = lens(q, 400, 731), g = { line(a, b, x, y) { n++; last = [x, y]; }, disc: noop, tri: noop }; carried(g, q, v, q.bodies[1], 0); return { n, near: Math.hypot(last[0] - v.moon.x, last[1] - v.moon.y) / v.moon.r }; };
+  asleep(s); step(s, [["d", 200, 400]]); assert.ok(leads(s)); for (let i = 0; i < 90; i++) { asleep(s); step(s, []); assert.ok(leads(s)); assert.ok(lines(s).near < .8, "it ends inside, not at " + lines(s).near); }
+  const q = practice(1); asleep(q); step(q, [["d", 200, 400]]); assert.ok(q.grip && !leads(q));
+});
+
+test("the word for the empty place stays off the hand that is coming, and does not move once that is known", () => {
+  const s = start(1, { level: 1 }); let next = null; const above = call(s, () => next), below = call(s, () => next); assert.ok(above.y > K.moon);
+  next = 3; s.bodies[3].y = 30; assert.ok(above.y < K.moon - K.radius); s.bodies[3].y = 3; assert.ok(above.y < K.moon - K.radius); assert.ok(below.y > K.moon + K.radius);
 });

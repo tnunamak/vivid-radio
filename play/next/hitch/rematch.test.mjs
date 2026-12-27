@@ -10,11 +10,13 @@ test("a loss never promotes the next hunt, even with an old level on the phone",
   const shelf=Object.assign(stamp=>stamp,{stamp:()=>current});
   const page=await openPage(new URL("./page.mjs?rematch",import.meta.url).href,{parent:{shelf}});
   const game=GAMES.hitch, {playing}=page;
+  // How often a word was read is kept there too, and is no level.
+  const kept=()=>[...apart.keys()].filter(key=>!key.startsWith("why:"));
   assert.equal(playing.s.newcomer,true);
   page.down(201); page.up(201);
   for(let i=0;i<2300 && !playing.s.over;i++)page.frame();
   assert.equal(playing.s.winner,1);
-  assert.equal(apart.size,0);
+  assert.deepEqual(kept(),[]);
   assert.equal(recorded.size,0);
 
   page.again();
@@ -34,7 +36,7 @@ test("a loss never promotes the next hunt, even with an old level on the phone",
   page.again();
   assert.equal(playing.s.newcomer,true);
   assert.equal(recorded.get("level:hitch"),2);
-  assert.equal(apart.size,0);
+  assert.deepEqual(kept(),[]);
   globalThis.hitch.replay({seed:8,tune:{level:2},log:[],ticks:1},1);
   assert.equal(playing.s.newcomer,false,"a recorded harder hunt keeps its own rules");
   page.down(220);

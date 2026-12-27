@@ -197,3 +197,26 @@ export function offer(board, side, k) {
   }
   return best;
 }
+
+// Whose fish are these, if everybody closed their loop now by the shortest way? A loop counts from the moment
+// that only a third of its line is missing. While two lines are tied, a cut
+// that somebody is near says it too. Whoever is nearest to closing has the fish.
+// Returns the side of every fish that is in somebody's loop, by its id.
+export function claims(board, hints = []) {
+  const all = [];
+  for (const [side, h] of hints.entries()) if (h && dist(board.needles[side], h.p) < 90) all.push({ side, polygon: h.polygon, left: dist(board.needles[side], h.p) });
+  for (const side of [0, 1]) {
+    const w = board.needles[side].wake, head = w.at(-1); let best = null;
+    for (let j = w.length - 1, last = Infinity; j >= 0; j--) {
+      if (last - w[j].d < 14 && j) continue; last = w[j].d;
+      const long = head.d - w[j].d, left = dist(head, w[j]);
+      if (long < 90 || left > long * .4) continue;
+      const polygon = w.slice(j), count = board.fish.reduce((n, f) => n + inside(f, polygon), 0);
+      if (count && (!best || count > best.count || count === best.count && left < best.left)) best = { side, polygon, count, left };
+    }
+    if (best) all.push(best);
+  }
+  const whose = new Map(); all.sort((a, b) => b.left - a.left);
+  for (const { side, polygon } of all) for (const f of board.fish) if (inside(f, polygon)) whose.set(f.id, side);
+  return whose;
+}

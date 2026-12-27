@@ -2,6 +2,7 @@ import { STEP, tenth, clamp } from "../../kit/run.mjs";
 import { voice } from "./voice.mjs";
 import { GAMES } from "../games.mjs";
 import { start, step } from "./rules.mjs";
+import { out } from "./signals.mjs";
 import { move, movement, refit } from "./motion.mjs";
 import { show } from "./show.mjs";
 import { paint } from "./paint.mjs";
@@ -39,7 +40,7 @@ const lesson=createLesson({
     if(ahead.left>0)return false;
     example=ahead.it; ahead=null;
   }, step:hunts, end() { example=null; } },
-  threat:{ ...first.threat, part:PART, copy({seed},shown) { const it=first.idle(seed); if(!shown)return it; const own=dressed(it); own.m.lesson=false; own.m.taught=true; return own; }, step(it) { if(it.m)hunt(it); else it.next(); }, begin(it) { refit(it.m,it.s,innerWidth||1,innerHeight||1); example=it; }, run:hunts, end() { example=null; } },
+  threat:{ ...first.threat, copy({seed},shown) { const it=first.idle(seed); if(!shown)return it; const own=dressed(it); own.m.lesson=false; own.m.taught=true; return own; }, step(it) { if(it.m)hunt(it); else it.next(); }, begin(it) { refit(it.m,it.s,innerWidth||1,innerHeight||1); example=it; }, run:hunts, end() { example=null; } },
   place(x,y,z=0) { const v=example?.m ?? m, u=v.width/v.size/(1-z*.052), dx=(x-v.x)*u, dy=(y-v.y)*u, c=Math.cos(v.tilt), r=Math.sin(v.tilt); return [v.width/2+c*dx-r*dy, v.height/2+r*dx+c*dy]; },
   glass:(x,y)=>[x*scale,y*scale],
   match:()=>real??s, begin:({seed})=>{ learnt=0; open(seed,{level:1},true); }, renew:(uses,{seed})=>{ learnt=uses; open(seed,{level:1},true); },
@@ -102,12 +103,21 @@ function advance(audio) {
   if(audio && !real) tell(); if(!replaying) lesson.saw(s);
 }
 
-// Why somebody scored.
+// A word goes with the light, over or under it: away from what it speaks of, so that this and the light stay in sight.
+function beside(way) {
+  const sun=s.sun, high=lesson.at(sun)[1]/innerHeight, side=high>.75 ? -1 : high<.25 ? 1 : way<0 ? -1 : 1;
+  return {get x(){return sun.x;}, get y(){return sun.y+side*1.5*Math.max(1,m.size/7);}, get z(){return sun.z;}};
+}
+
+// Why somebody scored or did not.
 function tell() {
   for(const e of s.events) {
-    if(e.kind==="knot") lesson.why("You tied it! +1",{x:s.finish.x,y:s.finish.y,z:.4},who[0].colour);
-    if(e.kind==="caught") lesson.why("It got you. "+who[1].name+" +1",s.animal.p[0],who[1].colour);
+    if(e.kind==="thread") lesson.why("Keep away from it!",beside(s.sun.y-s.animal.p[0].y),who[0].colour,{cause:"away"});
+    if(e.kind==="grab") lesson.why("Pull sideways!",beside(-out(s).y),who[0].colour,{cause:"jaws"});
+    if(e.kind==="knot") lesson.why("You tied it! +1",{x:s.finish.x,y:s.finish.y,z:.4},who[0].colour,{cause:"tied"});
+    if(e.kind==="caught" && !m.opened) lesson.why("It got you. "+who[1].name+" +1",s.animal.p[0],who[1].colour,{cause:"caught"});
   }
+  if(m.opened) lesson.why(m.opened.eaten ? "It got the light!" : "Too loose!",m.opened,who[1].colour,{cause:m.opened.eaten ? "eaten" : "loose"});
 }
 
 function draw() {

@@ -24,6 +24,7 @@ const weaves = {
   9: [0xf9e6c6, 0x985462, 0xfffae6, 0x60dacf],
   10: [0x84c9e7, 0x4464b3, 0xecfcff, 0xffb75b],
 };
+export const silkOf = b => weaves[b.silk][0];
 const ink = 0x111335, heel = 0x0c1131;
 const shift = (p, a, x, y) => ({
   x: p.x + x * Math.cos(a) + y * Math.sin(a),
@@ -245,9 +246,11 @@ export function pose(s, view, m, time) {
   if (finish) {
     const who = s.bodies[view.lead ?? 0];
     const left = (wrap(s.bodies[who.link ?? s.focus].x - who.x) >= 0) === lead;
-    p.x = mix(p.x, moon.x + (left ? -1.11 : 1.11) * view.scale, finish);
-    p.y = mix(p.y, moon.y + (left ? .845 : .67) * view.scale, finish);
-    angle += finish * turn(angle, (left ? .2 : -.24) + .05 * Math.sin(time * 2));
+    // Around the middle between the two, so that the hands stay joined.
+    const round = view.dance ?? 0, cos = Math.cos(round), sin = Math.sin(round), x = left ? -1.11 : 1.11, y = left ? .0875 : -.0875;
+    p.x = mix(p.x, moon.x + (x * cos - y * sin) * view.scale, finish);
+    p.y = mix(p.y, moon.y + (.7575 + x * sin + y * cos) * view.scale, finish);
+    angle += finish * turn(angle, (left ? .2 : -.24) + .05 * Math.sin(time * 2)) + round;
   }
   const light = joined || hero || view.rival || b.badge ? 1 : m.light;
   const k = p.k * (.69 + .31 * light) * (hero ? 1.15 : 1);

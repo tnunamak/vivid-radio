@@ -18,20 +18,22 @@ export const rolesOf = game => { const { who, more = {} } = GAMES[game]; return 
 export const PLAYED = Object.keys(GAMES);
 
 // The name beside the score. A score that is an element gets it from name(). For one that is
-// painted, put() lays it on the glass: x and y are its middle, and it is whole on the glass. more is what stands after the name.
+// painted, put() lays it on the glass: x and y are its middle, and it is whole on the glass. more is what stands after the name. lit: it shines or stands back, where one of them has the turn.
 const LOOK = `
 [data-who]{position:relative}
 [data-who]::after{content:attr(data-who);position:absolute;top:calc(100% + 2px);left:50%;transform:translateX(-50%);color:var(--who);font:800 11px/1 system-ui,sans-serif;letter-spacing:0;white-space:nowrap;paint-order:stroke;-webkit-text-stroke:3px #06131f}
-.who{position:fixed;left:0;top:0;z-index:5;pointer-events:none;font:800 14px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:0;white-space:nowrap;paint-order:stroke;-webkit-text-stroke:4px #06131f}`;
+.who{position:fixed;left:0;top:0;z-index:5;pointer-events:none;font:800 14px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:0;white-space:nowrap;paint-order:stroke;-webkit-text-stroke:4px #06131f}
+.who[data-lit=yes]{font-size:21px;text-shadow:0 0 12px var(--who)}
+.who[data-lit=no]{opacity:.62}`;
 export function namesOf(game) {
   const { who } = rolesOf(game), tags = [], shown = []; let styled = false;
   const style = () => { if (styled) return; styled = true; const it = document.createElement("style"); it.textContent = LOOK; document.head.append(it); };
   const hide = i => { if (shown[i]) { shown[i] = ""; tags[i].style.display = "none"; } };
   return {
     name(it, i) { style(); it.dataset.who = who[i].name; it.style.setProperty("--who", who[i].colour); },
-    put(i, x, y, { more = "", name = who[i].name } = {}) {
-      if (!tags[i]) { style(); const it = tags[i] = document.createElement("span"); it.className = "who"; it.style.color = who[i].colour; it.setAttribute("aria-hidden", "true"); document.body.append(it); }
-      const it = tags[i], text = more ? name + " " + more : name; if (it.textContent !== text) { it.textContent = text; it.half = 0; } if (!shown[i]) it.style.display = "";
+    put(i, x, y, { more = "", name = who[i].name, lit = null } = {}) {
+      if (!tags[i]) { style(); const it = tags[i] = document.createElement("span"); it.className = "who"; it.style.color = who[i].colour; it.style.setProperty("--who", who[i].colour); it.setAttribute("aria-hidden", "true"); document.body.append(it); }
+      const it = tags[i], text = more ? name + " " + more : name; if (it.textContent !== text) { it.textContent = text; it.half = 0; } const now = lit == null ? "" : lit ? "yes" : "no"; if (it.lit !== now) { it.lit = now; it.dataset.lit = now; it.half = 0; } if (!shown[i]) it.style.display = "";
       const half = it.half ||= it.offsetWidth / 2, at = `translate(${Math.max(half + 6, Math.min(innerWidth - half - 6, x)).toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; if (shown[i] !== at) it.style.transform = shown[i] = at;
     },
     hide(i) { if (i != null) hide(i); else for (let k = 0; k < tags.length; k++) hide(k); },

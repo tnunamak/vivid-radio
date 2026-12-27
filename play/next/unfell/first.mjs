@@ -2,6 +2,7 @@
 // trail moves where the star lands. ../../kit/lesson.mjs shows it.
 import { arc, invitation } from "./invite.mjs";
 import { POINT, start, step } from "./rules.mjs";
+import { spend } from "../../kit/foresee.mjs";
 import { follower } from "../../kit/lesson.mjs";
 import { END, SEA } from "./fall.mjs";
 
@@ -12,17 +13,22 @@ export function practice(seed, uses = 0) {
   const it = search(seed, uses); while (!it.s) tries(it);
   const s = structuredClone(it.s); s.score[0] = uses; hurry(s); return s;
 }
-// To try one star costs as much time as a picture has to spare, so while one is pulled each picture tries one for the next.
-export function prepare(seed, uses) { const it = search(seed, uses); if (!it.s) tries(it); }
+// To try one star can cost more time than a picture has to spare, so while one is pulled each picture tries a piece of one for the next.
+export function prepare(seed, uses, room = 4) { const it = search(seed, uses); return spend(room, () => it.s || tries(it)); }
 const searches = [];
 function search(seed, uses) {
   let it = searches.find(q => q.seed === seed && q.uses === uses);
-  if (!it) { searches.push(it = { seed, uses, i: 0, s: null }); if (searches.length > 3) searches.shift(); } return it;
+  if (!it) { searches.push(it = { seed, uses, i: 0, s: null, trial: null }); if (searches.length > 3) searches.shift(); } return it;
 }
-function tries(it) { const s = start(it.seed + it.uses + it.i, { pair: true }); if (it.i > 60 || pull(s).dx < -WIDE && pull(s).y < SEA - 40 && scores(s)) it.s = s; it.i += 2; }
-function scores(from) {
-  const s = structuredClone(from); let finger = null;
-  for (let i = 0; i < 1200; i++) { hurry(s); if (s.phase === "ready" && !finger) finger = follower(path(s)); step(s, finger?.() ?? []); const land = finger && s.events.find(e => e.kind === "land"); if (land && s.moves.length) return !land.side; }
+// One piece: a new star, or a few ticks of the one that is tried.
+function tries(it) {
+  if (!it.trial) { const from = start(it.seed + it.uses + it.i, { pair: true }); if (it.i > 60) it.s = from; else if (pull(from).dx < -WIDE && pull(from).y < SEA - 40) it.trial = { from, s: structuredClone(from), finger: null, ticks: 0 }; else it.i += 2; return !!it.s; }
+  const t = it.trial, { s } = t;
+  for (let i = 0; i < 25; i++) {
+    hurry(s); if (s.phase === "ready" && !t.finger) t.finger = follower(path(s)); step(s, t.finger?.() ?? []);
+    const land = t.finger && s.moves.length && s.events.find(e => e.kind === "land"); if (land && !land.side) { it.s = t.from; it.trial = null; return true; }
+    if (land || ++t.ticks >= 1200) { it.trial = null; it.i += 2; return false; }
+  }
   return false;
 }
 const pull = s => invitation({ ...s, pair: false, level: 1 });

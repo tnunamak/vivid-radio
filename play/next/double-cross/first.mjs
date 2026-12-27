@@ -64,7 +64,7 @@ export function judge(s, how) {
 
 // What the rival does with the same move: from the opening on, while nobody swims against it.
 export const threat = {
-  copy: from => structuredClone(from), step: s => step(s, [[]]), happens: s => s.score[1] > 0, lead: 210, after: 110, part: 20,
+  copy: from => structuredClone(from), step: s => step(s, [[]]), happens: s => s.score[1] > 0, lead: 210, after: 110,
   say: s => s.score[1] ? "Red +" + s.score[1] : "Red loops fish too!", goes: s => s.needles[1],
 };
 

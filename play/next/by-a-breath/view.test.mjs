@@ -232,22 +232,22 @@ test("a held stroke lifts one side of the same fold and leaves room for a clear 
   assert.ok(Math.abs(grab().grab.x) < .1);
 });
 
-test("the markers show true depth through a lead change, a long gap and a photo finish", () => {
+test("the two drops stand as far apart as the rings, who leads is above, and the leader on the short line comes up to the sun", () => {
   const s = start(18, { height: 78 });
   for (const [w, h] of [[448, 765], [330, 668], [602, 413]]) {
-    for (const [a, b] of [[0, 1.25], [66, 43], [47, 76], [75, 75], [77.3, 77.29]]) {
-      s.rings[0].h = a; s.rings[1].h = b;
-      const m = marks(look(s, 0, w, h), s);
-      assert.ok(m.silver >= m.top && m.red >= m.top);
-      assert.ok(m.silver <= m.bottom && m.red <= m.bottom);
-      assert.ok(Math.abs((m.red - m.silver) / m.step - (a - b)) < 1e-7);
-      assert.ok(h - m.bottom > m.unit * 36 && w - m.x > 30 * m.unit);
+    let before = 2; const apart = (a, b) => { s.rings[0].h = a; s.rings[1].h = b; const m = marks(look(s, 0, w, h), s); return { m, by: (m.red - m.silver) / m.unit }; };
+    for (const [a, b] of [[0, 1.25], [30, 30.2], [47, 76], [66, 43], [77.3, 77.29]]) {
+      const { m, by } = apart(a, b);
+      assert.equal(m.gap, a - b); assert.equal(Math.sign(by), Math.sign(a - b), "who is behind stands above");
+      for (const y of [m.silver, m.red]) assert.ok(Math.abs(y - m.mid) <= m.half + 1e-9);
+      assert.ok(h - m.mid - m.half > m.unit * 36 && w - m.x > 30 * m.unit);
+      const left = 1 - Math.max(a, b) / 78; assert.ok(Math.abs(m.left - left) < 1e-9);
     }
+    for (let gap = 0; gap < 4; gap += .25) { const { by } = apart(40 + gap, 40); assert.ok(by > before - 2 || !gap, "a longer lead looks shorter"); before = by + 2; }
+    assert.ok(apart(41.5, 40).by - apart(39.9, 40).by > 50, "one pass is not to be seen");
   }
   s.over = true; s.finish = { margin: .008, time: 61 }; s.winner = 1;
-  const m = marks(look(s, .12), s);
-  assert.equal(m.red, m.top);
-  assert.ok(m.silver > m.red);
+  const m = marks(look(s, .12), s); assert.equal(m.left, 0); assert.ok(m.silver > m.red);
 });
 
 test("culling a shore never drops the stem or last blade of a plant in view", () => {

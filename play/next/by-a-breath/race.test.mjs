@@ -8,6 +8,7 @@ import { start, step } from "./rules.mjs";
 import { ahead } from "./sight.mjs";
 import { project } from "./camera.mjs";
 import { anatomy } from "./whales.mjs";
+import { ANSWER, comes, gate, worth } from "./first.mjs";
 
 test("the page waits for contact, preserves brief taps and records a complete race", async () => {
   const game = race(83), { s } = game;
@@ -136,4 +137,46 @@ test("the last exchange plays back from the race, then holds both rings over the
   game.tick();
   assert.deepEqual(s, settled);
   assert.deepEqual(game.log, log);
+});
+
+// Races against a hand that goes for the opening while red leads. While red is on his way through it does as told: pull in points downwards.
+function races(count, pull, see = () => {}) {
+  let won = 0;
+  for (let i = 0; i < count; i++) {
+    const s = start(900 + i * 13); let soon = null, held = 0;
+    while (!s.over && s.tick < 14400) {
+      const [a, b] = s.rings; soon = s.lead ? null : s.tick % 6 ? soon : ahead(s); held = !s.lead && (held || comes(s, soon)) ? held + 1 : 0; see(s, soon);
+      step(s, held ? { down: true, x: 200, y: 470 + (held > 1 ? pull : 0) } : { down: !!s.lead && s.tick % 150 < 130, x: 200 + Math.max(-70, Math.min(70, (b.x - a.x) * 60)), y: 470 }); see(s, null);
+    }
+    won += s.winner === 0;
+  }
+  return won;
+}
+
+test("what the game says when red comes is worth doing", () => {
+  assert.match(ANSWER, /down/); const without = races(24, 0), pulled = races(24, 80);
+  assert.ok(pulled >= without * 1.4, pulled + " wins with it, " + without + " without");
+});
+
+test("the number at the ring is what the two moved against each other, once for every pass", () => {
+  for (const seed of [900, 913, 2041]) {
+    const s = start(seed), measure = worth(), gaps = [], due = []; let told = 0;
+    while (!s.over) {
+      step(s, { down: s.tick % 150 < 130, x: 200 + (s.lead ? 1 : 0) * Math.max(-70, Math.min(70, (s.rings[1].x - s.rings[0].x) * 60)), y: 470 }); gaps[s.tick] = s.rings[0].h - s.rings[1].h;
+      for (const e of s.events) if (e.kind === "through") due.push([s.tick + 60, e.who]);
+      const now = measure(s), want = due.find(q => q[0] === s.tick); if (!now) continue;
+      assert.ok(want, "a number without a pass"); told++; const by = (gaps[s.tick] - (gaps[s.tick - 120] ?? gaps[1])) * (want[1] ? -1 : 1);
+      assert.equal(now.who, want[1]); assert.ok(Math.abs(now.won - by) < 1e-9); assert.equal(now.text, "+" + by.toFixed(1) + " m");
+    }
+    assert.ok(told >= 2 && told >= due.length - 2, told + " numbers for " + due.length + " passes");
+  }
+});
+
+test("the mark stands in red's ring while he leads, and in the player's own only when he is about to come through", () => {
+  let own = 0; races(6, 0, (s, soon) => {
+    const it = gate(s, soon), [a, b] = s.rings;
+    if (b.h > a.h) { assert.equal(it.x, b.x); assert.ok(it.stays && !it.colour); }
+    else if (it) { own++; assert.equal(it.x, a.x); assert.ok(it.stays && it.colour); assert.ok(soon.pass.who === 1 && soon.pass.time < 1.4); }
+  });
+  assert.ok(own > 50); const taught = start(3, { offset: 1, gap: 1.5, pair: true }); assert.ok(!gate(taught).stays, "in the first race it goes with the words");
 });

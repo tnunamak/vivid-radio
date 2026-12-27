@@ -81,9 +81,19 @@ test("no page writes a colour of its own beside what somebody did", () => {
 for (const id of NEW) for (const newcomer of [false, true]) test(id + ": in the " + (newcomer ? "practice" : "match") + " your score has your name and every rival's has theirs", async () => {
   let clock = 0; const { who } = rolesOf(id), page = await openPage(new URL("./next/" + GAMES[id].folder + "/page.mjs?named" + newcomer, import.meta.url).href, { newcomer, performance: { now: () => clock } });
   for (let i = 0; i < 40; i++) { clock += 1000 / 60; page.frame(); }
-  const tags = page.made.filter(it => it.className === "who" && it.style.display !== "none").map(it => ({ name: it.textContent.replace(/ \d+ m$/, ""), colour: it.style.color }));
+  const tags = page.made.filter(it => it.className === "who" && it.style.display !== "none").map(it => ({ name: it.textContent.replace(/ [\d.]+ m( ahead)?$/, ""), colour: it.style.color }));
   if (id === "hitch") return assert.match(source(id), /score\.children\]\.forEach\(\(team, ?i\) ?=> ?names\.name\(team, ?i\)\)/);
   // Some practices have nobody else in them, and no score yet.
   if (!newcomer) assert.ok(tags.length > 1, "nobody has a name"); if (tags.length) assert.deepEqual(tags[0], who[0]);
   for (const tag of tags) assert.deepEqual(tag, who.find(it => it.name === tag.name));
+});
+test("in Unfell the name of whoever has the turn shines, and there is no fourth mark beside the three lamps", async () => {
+  const page = await openPage(new URL("./next/unfell/page.mjs?turn", import.meta.url).href), { shoreLight } = await import("./next/unfell/light.mjs"), { invitation, arc } = await import("./next/unfell/invite.mjs"), seen = new Set();
+  page.down(120); page.up(120);
+  for (let i = 0; i < 900; i++) {
+    if (i === 300) { const g = invitation(page.playing.s); page.down(g.x, g.y); for (let k = 1; k <= 40; k++) { page.move(g.x + g.dx * k / 40, g.y + arc(g.dy, k / 40)); page.frame(); } page.up(g.x + g.dx, g.y + g.dy); }
+    page.frame(); const names = page.made.filter(it => it.className === "who"); if (!names.length) continue;
+    const lit = shoreLight(page.playing.s); assert.deepEqual(names.map(it => [it.textContent, it.dataset.lit]), [["You", lit ? "no" : "yes"], ["Violet", lit ? "yes" : "no"]]); seen.add(lit);
+  }
+  assert.equal(seen.size, 2); assert.doesNotMatch(readFileSync(new URL("./next/unfell/knots.mjs", import.meta.url), "utf8"), /, 698/);
 });

@@ -52,6 +52,21 @@ export function opening(s) {
   return {loop,outer,entered,x:x/n,y:y/n,distance,below,lift,plunge};
 }
 
+// How far the knot is tied, from 0 to 1: what the rules ask of it, namely a short loop whose parts touch, a pull on it,
+// and that all this lasts. It falls again when the pull ends.
+export function tied(s) {
+  const k=s.knot, part=v=>Math.max(0,Math.min(1,v)); if(!k) return null;
+  const [most,room]=s.animal.twin ? [99,50] : [70,30];
+  return .3*part(1-(k.span-most)/room)+.3*part(1-(k.gap-.2)*4)+.2*part(s.animal.strain/12)+.2*part(s.tight/48);
+}
+
+// The side by which the light gets out of the jaws: the open one, and when both are, the one it already moves to.
+export function out(s) {
+  const g=s.grab; if(!g) return null;
+  const side=Math.abs(g.closed)>.34 ? -Math.sign(g.closed) : Math.abs(g.side)>.12 ? Math.sign(g.side) : s.animal.sign;
+  return {x:-g.y*side,y:g.x*side,side};
+}
+
 // Follow a launch line out through the moving rim. The small fish
 // cross the actual skin. On a bent loop the far point can be off centre.
 export function farRim(s,gate,angle,start) {

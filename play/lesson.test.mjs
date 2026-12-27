@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openPage } from "./glass.mjs";
 import { ages, along, createLesson, follower, halfway, moves, press } from "./kit/lesson.mjs";
-import { foresee } from "./kit/foresee.mjs";
+import { foresee, share, spend } from "./kit/foresee.mjs";
 import { keepIn } from "./kit/keep.mjs";
 import { rolesOf } from "./kit/roles.mjs";
 import { consentOf } from "./kit/consent.mjs";
@@ -256,6 +256,29 @@ test("takeme: each word fits its moment, nothing is said while a throw goes up, 
   assert.ok(!f.flew({ y: 3.4 }, 4) && f.flew({ y: 3.4 }, 6) && !f.flew({ y: 20 }, 1)); const gone = who => f.onward.did({ bodies: [{ y: 3.4 }], events: [{ kind: "release", vy: 9, who }] }); assert.deepEqual([gone("you"), gone("cancel"), gone("them")], [true, false, false]);
 });
 
+test("a cause is said the first three times and then the picture says it, one word at a time, and every number", async () => {
+  const { lesson, run, text, over } = await plain(() => ({ name: "causes", judge: s => s.v, onward: { times: 1, say: () => "Again!", ever: s => s.ever ?? "", did: s => s.did } })), make = document.createElement, live = new Set();
+  document.createElement = tag => { const it = make(tag); if (tag === "i") { live.add(it); it.remove = () => live.delete(it); } return it; }; const notes = () => [...live].filter(it => it.className !== "go" && it.textContent !== "You" && !/rival$/.test(it.textContent)).map(it => it.textContent);
+  lesson.first(); run(100); lesson.saw({ v: { yes: "Yes!", x: 0, y: 0 } }); run(1600); lesson.hold(); lesson.touch("d", 0, 0); lesson.touch("u", 0, 0); run(50); assert.equal(text(), "Again!");
+  const say = cause => { lesson.why(cause + "!", { x: 0, y: 0 }, "#fff", { cause }); run(100); return notes(); };
+  assert.deepEqual(say("one"), ["one!"]); assert.deepEqual(say("two"), ["two!"], "the last one alone"); lesson.worth("+4 m", { x: 0, y: 0 }); run(100); assert.deepEqual(notes(), ["two!", "+4 m"]);
+  assert.equal(text(), "", "a hint beside a note"); run(2000); assert.deepEqual(notes(), []); assert.equal(text(), "Again!", "and it is there again");
+  say("one"); say("one"); run(2000); assert.deepEqual(say("one"), [], "the fourth time"); assert.equal(text(), "Again!"); assert.deepEqual(say("two"), ["two!"], "each cause counts alone"); run(2000);
+  for (let i = 0; i < 6; i++) { lesson.worth("+" + i, { x: 0, y: 0 }); run(20); assert.deepEqual(notes().filter(t => /^\+/.test(t)), ["+" + i], "two numbers lie on one another"); }
+  lesson.saw({ did: true }); run(2000); assert.deepEqual([text(), lesson.guides], ["", false]); document.createElement = make; over();
+});
+
+test("words can be sent down, off what they speak of, and come back", async () => {
+  let low = true; const { lesson, run, made, over } = await plain(() => ({ clear: () => low ? { top: "77%" } : { y: 200, r: 40 } })); lesson.first(); run(500); assert.match(made[0].style.top, /^(min\()?77%/);
+  const make = document.createElement, live = new Set(); document.createElement = tag => { const it = make(tag); if (tag === "i") { live.add(it); it.remove = () => live.delete(it); } return it; };
+  lesson.worth("+5 m", { x: 0, y: 0 }); run(50); assert.equal([...live].some(it => it.textContent === "+5 m"), false, "a number lies under the words down there"); document.createElement = make; low = false; run(50); assert.match(made[0].style.top, /^\d+\.\dpx$/); over();
+});
+
+test("what a game says all through the match after the first one is over with that match", async () => {
+  let ever = "Hold!"; const { lesson, run, text, over } = await plain(() => ({ judge: s => s.v, onward: { times: 1, say: () => "Again!", ever: () => ever, did: s => s.did } })); lesson.first(); run(100); lesson.saw({ v: { yes: "Yes!", x: 0, y: 0 } }); run(1600); lesson.hold(); lesson.touch("d", 0, 0); lesson.touch("u", 0, 0);
+  run(50); assert.equal(text(), "Again!"); lesson.saw({ did: true }); run(9000); assert.equal(text(), "Hold!"); ever = ""; run(50); assert.equal(text(), ""); ever = "Hold!"; run(50); assert.equal(text(), "Hold!"); lesson.hush(); run(50); assert.equal(text(), "", "the second match"); over();
+});
+
 test("takeme: what it is all about is two who get into the moon under the rules, in less time than it is shown", async () => {
   const [r, f] = [await rules("take-me-with-you"), await first("take-me-with-you")], ms = +/goal: \{.*?ms: (\d+)/.exec(readFileSync(new URL("./next/take-me-with-you/page.mjs", import.meta.url), "utf8"))[1]; assert.ok(ms <= 2000);
   for (let seed = 1; seed < 200000; seed += 7919) { const from = f.practice(seed), was = JSON.stringify(from), s = f.goal(from); let i = 0; while (!s.over && i < 999) { f.asleep(s); r.step(s, []); i++; } assert.equal(JSON.stringify(from), was); assert.equal(s.winner, 0); assert.ok(s.grip && i * TICK < ms - 300, "they arrive after " + i * TICK); }
@@ -268,12 +291,12 @@ test("takeme on every glass: the words of the lesson never lie on the moon", asy
     const [{ lens }, unit] = [await import("./next/take-me-with-you/lens.mjs"), Math.min(w / 400, h / 600)], seen = new Set();
     for (let i = 0; i < 700; i++) {
       clock += 1000 / 60; page.frame(); const it = made[0]; if (!it || it.style.display === "none") continue; seen.add(it.textContent);
-      if (it.textContent === "Reach the moon!") { assert.match(it.style.top, /^min\(77%, /); continue; } // Low down, while the two fly.
+      if (it.textContent === "Take somebody to the moon!") { assert.match(it.style.top, /^min\(77%, /); continue; } // Low down, while the two fly.
       const { moon } = lens(page.playing.s, w / unit, h / unit), top = parseFloat(it.style.top); assert.ok(top >= 0 && top + 42 < h); if (page.playing.s.tick === 0 && i > 130 && i < 200) assert.ok(top >= (moon.y + moon.r) * unit - 1 || top + 42 <= (moon.y - moon.r) * unit + 1, top + " on " + w);
     }
-    assert.deepEqual([...seen].slice(0, 2), ["Reach the moon!", "Pull down, let go!"]);
+    assert.deepEqual([...seen].slice(0, 2), ["Take somebody to the moon!", "Pull down, let go!"]);
     // And in the race that follows, where nobody touches.
-    document.querySelector("#how").onclick({}); clock += 20; page.frame(); const later = new Set(), waited = page.playing.s; for (let i = 0; i < 400; i++) { clock += 1000 / 60; page.frame(); if (made[0].style.display !== "none") later.add(made[0].textContent); if (made[0].style.display !== "none") assert.match(made[0].style.top, /^Gold/.test(made[0].textContent) ? /^min\(77%, / : /px$/); } assert.deepEqual([...later], ["Gold wants it too!", "Gold wins!", "Reach the moon!"], "it says more than whose turn it is"); assert.equal(made[0].textContent, "Reach the moon!"); document.querySelector("#again").onclick({ timeStamp: 1e9 }); const anew = page.playing.s; for (let i = 0; i < 30; i++) { clock += 1000 / 60; page.frame(); } assert.ok(page.playing.s === anew && anew !== waited, "Restart brought the old match back"); assert.deepEqual([page.playing.s.tick, page.playing.log.length], [0, 0]); document.createElement = make; Object.assign(globalThis, { innerWidth: size[0], innerHeight: size[1] });
+    document.querySelector("#how").onclick({}); clock += 20; page.frame(); const later = new Set(), waited = page.playing.s; for (let i = 0; i < 400; i++) { clock += 1000 / 60; page.frame(); if (made[0].style.display !== "none") later.add(made[0].textContent); if (made[0].style.display !== "none") assert.match(made[0].style.top, /^Gold/.test(made[0].textContent) ? /^min\(77%, / : /px$/); } assert.deepEqual([...later], ["Gold wants it too!", "Gold wins!", "Take somebody to the moon!"], "it says more than whose turn it is"); assert.equal(made[0].textContent, "Take somebody to the moon!"); document.querySelector("#again").onclick({ timeStamp: 1e9 }); const anew = page.playing.s; for (let i = 0; i < 30; i++) { clock += 1000 / 60; page.frame(); } assert.ok(page.playing.s === anew && anew !== waited, "Restart brought the old match back"); assert.deepEqual([page.playing.s.tick, page.playing.log.length], [0, 0]); document.createElement = make; Object.assign(globalThis, { innerWidth: size[0], innerHeight: size[1] });
   }
 });
 
@@ -323,6 +346,17 @@ test("a gate stands as long as the words ask for the move, and an arrow points i
   const gate = { x: 50, y: 60, shape: [{ x: 40, y: 60 }, { x: 60, y: 60 }] }, look = async tag => { const it = await plain(() => ({ gate: () => gate, judge: s => s.v, needs: 2 }), tag); it.lesson.first(); it.run(50); it.shown = points => it.made.some(q => q.points?.startsWith(points) && q.style.display !== "none"); return it; };
   { const { lesson, run, shown, over } = await look("polygon"); assert.ok(shown("40.0,60.0")); lesson.saw({ v: { yes: "Yes!", x: 0, y: 0 } }); run(50); assert.ok(!shown("40.0,60.0"), "it lies over the praise"); over(); }
   for (const way of [-1, 1]) { const { lesson, run, shown, over } = await look("polyline"), arrow = (50 - 95 * way).toFixed(1) + ",60.0 50.0,60.0"; assert.ok(!shown(arrow)); lesson.saw({ v: { no: "No!", x: 50, y: 60, way, again: 600 } }); run(50); assert.ok(shown(arrow)); run(800); assert.ok(!shown(arrow), "it points on in the next try"); over(); }
+});
+
+test("in the match a gate stays without any words when it says so, in its own colour, and never over what the page shows before", async () => {
+  let gate = { x: 50, y: 60, shape: [{ x: 40, y: 60 }, { x: 60, y: 60 }] }; const { made, run, gone, over } = await plain(() => ({ gate: () => gate }), "polygon"), shown = () => made.find(q => q.points?.startsWith("40.0,60.0") && q.style.display !== "none");
+  run(100); assert.ok(gone() || !made.length, "it stands there although nobody asked for it"); gate = { ...gate, stays: true, colour: "#ff0000" }; run(50); const all = made.filter(q => q.points?.startsWith("40.0,60.0")); assert.ok(shown()); assert.ok(all.some(q => q.style.stroke === "#ff0000"));
+  gate = { ...gate, colour: undefined }; run(50); assert.ok(all.every(q => !q.style.stroke), "it keeps the rival's colour"); gate = null; run(50); assert.ok(gone()); over();
+});
+
+test("a number flies to where it counts, and is there at its end", async () => {
+  const { lesson, made, run, over } = await plain(() => ({}), "i"), at = () => made.find(q => q.textContent === "+1 m")?.style.transform.match(/-?[\d.]+/g).map(Number);
+  lesson.worth("+1 m", { x: 50, y: 60 }, "#fff", { to: () => [120, 500] }); run(100); const from = at(); run(500); assert.ok(Math.abs(at()[0] - from[0]) < 1, "it leaves before anybody read it"); run(860); assert.ok(at()[0] > 110 && at()[1] > 450, "it is at " + at()); over();
 });
 
 test("the picture of the goal may take several pictures to make, and its time begins when it is there", async () => {
@@ -382,18 +416,30 @@ async function threatOf(id) {
   return { ...threat, open: seed => begin(seed, start[id]) };
 }
 for (const id of LESSONS) test(id + ": how the rival scores is shown under the rules, in every sea, soon, and without a touch of the match", async () => {
-  const { open, copy, ...threat } = await threatOf(id), rival = rolesOf(id).who[1].name; assert.ok((threat.part ?? 30) <= 40); assert.ok((threat.lead + threat.after) / 120 <= 2.8, "that is long to wait");
+  const { open, copy, ...threat } = await threatOf(id), rival = rolesOf(id).who[1].name; assert.ok((threat.lead + threat.after) / 120 <= 2.8, "that is long to wait");
   for (let seed = 1; seed < 160000; seed += 7919) {
-    const from = open(seed), was = JSON.stringify(from), look = foresee({ ...threat, copy: (...now) => copy(from, ...now) }); let it, pictures = 1; while ((it = look()) === undefined) pictures++;
-    assert.ok(it, "nobody scored in " + seed); assert.ok(pictures <= 75, seed + " took " + pictures + " pictures"); const said = []; let scored = -1;
+    const from = open(seed), was = JSON.stringify(from), look = foresee({ ...threat, copy: (...now) => copy(from, ...now) }); let it, pieces = 1; while ((it = look(0)) === undefined) pieces++;
+    assert.ok(it, "nobody scored in " + seed); assert.ok(pieces <= 285, seed + " took " + pieces + " pieces"); const said = []; let scored = -1;
     for (let i = 0; i < threat.lead + threat.after; i++) { threat.step(it); if (scored < 0 && threat.happens(it)) scored = i; const words = threat.say(it), at = threat.goes(it); if (words !== said.at(-1)) said.push(words); assert.ok(words && words.length <= 24 && Number.isFinite(at.x + at.y), words); }
     assert.ok(scored >= 0 && scored <= threat.lead, seed + " did not show it"); assert.ok(said.length >= 2 && said.at(-1).includes(rival), said.join()); assert.equal(JSON.stringify(from), was);
   }
 });
 
 test("a look ahead gives the copy as it was before the moment, tries another copy, and gives up", () => {
-  const facts = { copy: (shown, turn) => ({ n: 0, turn }), step: it => { it.n++; }, lead: 20, part: 7, most: 90 }, ask = more => { const look = foresee({ ...facts, ...more }); let it, n = 1; while ((it = look()) === undefined) n++; assert.equal(look(), it); return [it, n]; };
+  const facts = { copy: (shown, turn) => ({ n: 0, turn }), step: it => { it.n++; }, lead: 20, most: 90 }, ask = more => { const look = foresee({ ...facts, ...more }); let it, n = 1; while ((it = look(0)) === undefined) n++; assert.equal(look(0), it); return [it, n]; };
   assert.deepEqual(ask({ happens: it => it.n === 60 }), [{ n: 40, turn: 0 }, 9]); assert.deepEqual(ask({ happens: it => it.n === 5 })[0], { n: 0, turn: 0 }); assert.deepEqual(ask({ happens: it => it.turn === 2 && it.n === 60, turns: 3 })[0], { n: 40, turn: 2 }); assert.equal(ask({ happens: () => false, turns: 2 })[0], null);
+});
+
+test("a search takes its time from the picture and not more, and a slow picture gives it more", t => {
+  let now = 0, done = 0; t.mock.method(performance, "now", () => now); const work = () => { done++; now += 3; return false; };
+  assert.equal(spend(10, work), false); assert.equal(done, 4); done = 0; spend(0, work); assert.equal(done, 1); assert.equal(spend(10, () => true), true);
+  assert.ok(share(100) >= 3 * share(17)); for (const ms of [0, 17, 50, 100, 900]) assert.ok(share(ms) >= 4 && share(ms) <= 30, "a picture of " + ms);
+});
+
+test("a phone that does not find the rival's score in time says how to win, half a second after the band at the latest", async t => {
+  const { lesson, run, made, gone, over } = await plain(() => ({ judge: s => s.v, threat: { copy: () => ({}), step() {}, happens: () => false, lead: 9, after: 9, most: Infinity, say: () => "It scores!", begin() {}, run() {}, end() {} } }), "b"), text = () => gone() ? "" : made.find(q => q.style.display !== "none" && q.textContent)?.textContent ?? "";
+  let now = 0; t.mock.method(performance, "now", () => now += 40); // Every piece of the search lasts longer than the picture has.
+  lesson.first(); run(100); lesson.saw({ v: { yes: "Yes!", x: 0, y: 0 } }); run(1700); assert.equal(text(), ""); run(1900); const said = text(); assert.ok(said && said !== "It scores!", "the glass has no words"); over();
 });
 
 // What a page shows once the band is gone, picture by picture. A frame says that nobody plays there.
@@ -439,9 +485,9 @@ test("unfell: the match waits for a touch that is not a pull, and a fall that a 
   const friend = await openPage(at("friend"), { location: { search: "", hash: link(s), href: "http://127.0.0.1/" + link(s), pathname: "/", origin: "http://127.0.0.1" } }); run(friend, 60); assert.ok(friend.playing.s.tick > 30, "the friend's pull waits");
 });
 
-test("unfell: the sea of the next try is sought one star a picture, and is the same as when it is sought at once", async () => {
+test("unfell: the sea of the next try is sought in pieces of a star, and is the same as when it is sought at once", async () => {
   const { practice, prepare } = await first("unfell"), clone = globalThis.structuredClone; let clones = 0; globalThis.structuredClone = s => { clones++; return clone(s); };
-  try { for (const seed of [3, 77, 7920, 79191]) { let most = 0; for (let i = 0; i < 40; i++) { clones = 0; prepare(seed, 1); most = Math.max(most, clones); } assert.ok(most <= 1, "more than one star in a picture"); clones = 0; const s = practice(seed, 1); assert.equal(clones, 1, "it was sought again"); for (let i = 0; i < 4; i++) prepare(1000 + i, 1); assert.deepEqual(practice(seed, 1), s); } } finally { globalThis.structuredClone = clone; }
+  try { for (const seed of [3, 77, 7920, 79191]) { let most = 0, pieces = 0; for (let done = false; !done;) { clones = 0; done = prepare(seed, 1, 0); most = Math.max(most, clones); pieces = clones ? 1 : pieces + 1; } assert.ok(most <= 1, "more than one star in a piece"); assert.ok(pieces >= 5, "a star was tried in " + pieces + " pieces"); clones = 0; const s = practice(seed, 1); assert.equal(clones, 1, "it was sought again"); for (let i = 0; i < 4; i++) prepare(1000 + i, 1); assert.deepEqual(practice(seed, 1), s); } } finally { globalThis.structuredClone = clone; }
   assert.match(readFileSync(new URL("./next/unfell/page.mjs", import.meta.url), "utf8"), /if \(real && !kept\) first\.prepare\(real\.seed, learnt \+ 1\);/);
 });
 
@@ -453,6 +499,35 @@ test("the thing that the words speak of glows only while they stand", async () =
 test("takeme: the metres to the moon shrink with every catch higher up, and are nought in it", async () => {
   const [f, r] = [await first("take-me-with-you"), await rules("take-me-with-you")], s = f.goal(f.practice(1)), all = [f.far(s)]; while (!s.over && all.length < 999) { f.asleep(s); r.step(s, []); all.push(f.far(s)); }
   assert.ok(all[0] > 10 && all.at(-1) <= 1 && all.every((m, i) => !i || m <= all[i - 1]), all.join());
+});
+
+test("takeme: the first match holds the whole deed once, and holding on is all of it", async () => {
+  const [r, f] = [await rules("take-me-with-you"), await first("take-me-with-you")];
+  const play = (seed, finger, ticks = 900) => { const s = f.practice(seed, 1), said = new Set(); let how = press(200, 400), v = null; assert.equal(f.say(s), "Press and hold!");
+    for (let i = 0; i < ticks && !v?.yes && !v?.no; i++) { const row = finger(i); f.asleep(s); r.step(s, row ? [row] : []); if (row) { moves(how, row[1], row[2]); if (row[0] === "u") how.up = 1; } ages(how); if (s.grip && !s.over) said.add(f.say(s)); v = f.judge(s, how); if (v?.step) { how = halfway(how); v = null; } }
+    return { v, said: [...said], s }; };
+  for (let seed = 1; seed < 80000; seed += 7919) {
+    assert.ok(!f.leads(f.practice(seed)), "the first throw is another move");
+    for (const [name, off] of Object.entries({ still: () => 0, trembles: i => 5 * Math.sin(i / 9), slips: i => Math.min(14, i / 8) })) { const { v, said } = play(seed, i => [i ? "m" : "d", 200, 400 + off(i)]); assert.equal(v?.yes, "Both are in!", name + " " + seed); assert.ok(v.all); assert.deepEqual(said, ["Keep holding!"]); }
+    const early = play(seed, i => i < 60 ? [i ? "m" : "d", 200, 400] : i === 60 ? ["u", 200, 400] : null); assert.equal(early.v?.no, "Hold, don't throw!"); assert.equal(early.s.winner, null);
+    assert.equal(play(seed, () => null, 400).v?.yes, undefined, "nobody gets in without a finger");
+    const s = f.practice(seed, 1), way = f.path(s, middle), next = follower(way); for (let i = 0; i < 600 && !s.over; i++) { f.asleep(s); r.step(s, next()); } assert.equal(s.winner, 0, "the hand itself"); assert.ok(!f.rests({ ...f.practice(seed, 1), grip: { id: 1 } }, { half: true, ticks: 99 }), "the sea never stops on the way in");
+  }
+});
+
+test("takeme: a throw is worth the metres that the same race then flies, and alone in the moon there are none", async () => {
+  const [r, f] = [await rules("take-me-with-you"), await first("take-me-with-you")]; let most = 0, seen = 0, alone = 0;
+  for (let seed = 1; seed < 160000; seed += 7919) {
+    const s = r.start(seed, { level: 1 }); let t = 0;
+    while (!s.over && s.tick < 6000) {
+      const due = !s.grip && !s.finger && s.focus != null ? [["d", 200, 400]] : s.grip && t < 38 ? [["m", 200, 400 + 130 * ++t / 38]] : s.finger ? [["u", 200, 530]] : []; if (!s.grip) t = 0; r.step(s, due);
+      const [red] = s.bodies, inside = r.inMoon(s, red); assert.equal(f.near(s, red) === "1 of 2", inside); assert.notEqual(f.near(s, red), "0 m"); alone += inside;
+      const e = s.events.find(e => e.kind === "release" && e.who === "you"); if (!e || seen > 60) continue;
+      const copy = structuredClone(s), from = f.far(copy); let least = from; for (let i = 0; i < (Math.max(0, e.vy) / 8 + .6) * 120 && copy.bodies[0].y > 0 && !copy.over; i++) { r.step(copy, []); least = Math.min(least, f.far(copy)); }
+      const said = f.worth(s, s.bodies[0], e); seen++; most = Math.max(most, said); assert.ok(Math.abs(said - (from - least)) <= (s.contest || copy.contest ? 9 : 1), said + " said, " + (from - least) + " flown"); // The steps of the arc are coarser than those of the race.
+    }
+  }
+  assert.ok(seen > 40 && most >= 4 && alone > 50, [seen, most, alone].join());
 });
 
 test("takeme: whoever pulls to the side or up hears that it goes down, and nobody hears of a moment that does not help", async () => {

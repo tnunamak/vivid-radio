@@ -1,6 +1,6 @@
 import { drawnToBid } from "./meeting.mjs";
 import { clamp, mix, STEP } from "../../kit/run.mjs";
-import { approach, inMoon, wrap, tucked } from "./rules.mjs";
+import { approach, inMoon, step, wrap, tucked } from "./rules.mjs";
 import { smooth, turn } from "./lens.mjs";
 
 const length = 13;
@@ -20,7 +20,7 @@ function make(b) {
     b, angle, spin: 0, x, y, lastX: x.slice(), lastY: y.slice(),
     px: b.x, py: b.y, light: b.id <= 1 ? 1 : 0, early: 0,
     folded: pair ? 0 : .4 + .4 * Math.sin(phase * 2), stretch: 0, flare: 0, glide: 0, hit: 0, caught: 0,
-    released: -Infinity, invite: -Infinity, parted: null, alone: -Infinity, lastAlone: -Infinity,
+    released: -Infinity, invite: -Infinity, parted: null, alone: -Infinity, lastAlone: -Infinity, next: null,
   };
 }
 
@@ -77,9 +77,10 @@ function follow(camera, s) {
 export function choreography() {
   const dancers = [];
   const camera = {};
+  let ahead = null;
   function reset(s) {
     camera.close = camera.x = camera.y = camera.rush = 0;
-    dancers.length = 0;
+    dancers.length = 0; ahead = null;
     for (const b of s.bodies) dancers.push(make(b));
   }
   function tick(s, touches = []) {
@@ -135,6 +136,12 @@ export function choreography() {
     } else if (inMoon(s, player)) {
       if (me.lastAlone !== s.tick - 1) me.alone = s.tick;
       me.lastAlone = s.tick;
+    }
+    // Alone in the moon: whose hand comes next is what the same race says, a little ahead of itself.
+    if (me.lastAlone !== s.tick || s.over) { ahead = null; me.next = null; }
+    else if (me.next == null) {
+      ahead ??= { s: structuredClone(s), left: 240 };
+      for (let i = 0; i < 8 && me.next == null && ahead.left > 0 && !ahead.s.over; i++, ahead.left--) { step(ahead.s); me.next = ahead.s.focus; }
     }
     for (const e of s.events) {
       if (e.kind === "save") me.save = { ...e, tick: s.tick };

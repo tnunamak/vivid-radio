@@ -160,7 +160,7 @@ function breach(g, e, age, calm, quiet) {
     const tail = Math.max(0, p - .12);
     line(g, [{ x: f.x + side * travel * tail, y: f.y - high * 4 * tail * (1 - tail) }, { x, y }], "#ffffff90", 2);
     glow(g, x, y, 24, color[e.side], .6);
-    fry(g, x, y, angle, Math.sin(30 * p), 1 + up * .55, "white");
+    fry(g, x, y, angle, Math.sin(30 * p), 1 + up * .55, color[e.side]);
   }
   if (!e.catch.length || quiet) return;
   const label = (e.pearl ? (e.side ? "CPU stole " : "You stole ") : name[e.side] + " +") + e.catch.length;
@@ -191,7 +191,7 @@ function board(g, s, effects, clock) {
   }
 }
 
-export function draw(g, s, { clock, spines, tails, effects, hints, started, taught, practice, quiet, calm }) {
+export function draw(g, s, { clock, spines, tails, effects, hints, whose, started, taught, practice, quiet, calm }) {
   const t = calm ? 0 : clock;
   sky(g, pool, "#041823", "#084458", "#063547", "#041823");
   for (let i = 0; i < 88; i++) {
@@ -210,7 +210,7 @@ export function draw(g, s, { clock, spines, tails, effects, hints, started, taug
   for (const f of s.fish) {
     const a = Math.atan2(f.vy, f.vx), wag = Math.sin(f.id + t * 9) * 1.8;
     fry(g, f.x, f.y + 4, a, wag, 1, "#031c2e77");
-    fry(g, f.x, f.y, a, wag);
+    fry(g, f.x, f.y, a, wag, 1, whose?.has(f.id) ? color[whose.get(f.id)] : undefined);
   }
   for (const [i, n] of s.needles.entries()) wake(g, n.wake, i, s.pearl, t);
   for (const [i, h] of hints.entries()) invitation(g, s, h, i, t);

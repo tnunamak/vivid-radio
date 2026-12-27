@@ -4,7 +4,8 @@ import { start, step, TO_WIN } from "./rules.mjs";
 import { link, openLink } from "./link.mjs";
 import { painter } from "./paint.mjs";
 import { view } from "./gl.mjs";
-import { limit } from "./light.mjs";
+import { SEA } from "./fall.mjs";
+import { limit, shoreLight, short } from "./light.mjs";
 import { LEVELS } from "./rival.mjs";
 import { prepare, soundscape } from "./sound.mjs";
 import { budget, meter } from "./pace.mjs";
@@ -42,8 +43,9 @@ function teach(wait, uses) { reset(first.practice(wait.seed, uses)); real = wait
 // Why somebody scored. The one who pulled last did not bring the star over.
 function tell() {
   for (const e of s.events) if (e.kind === "land" && s.point >= 0) {
-    const mine = s.point === 0, text = s.pair ? (mine ? "Amber +1" : "Violet +1") : mine ? "Violet missed. You +1" : "You missed. Violet +1";
-    lesson.why(text, { x: e.x, y: 640 }, sides[mine ? 0 : 1].colour);
+    // Whoever pulled last was short of the middle, or there was no trail left to pull.
+    const mine = s.point === 0, whose = mine ? s.pair ? "Amber's" : "your" : "Violet's";
+    lesson.why(short(s) ? "Still " + whose + " side" : "No trail left!", { x: e.x, y: SEA - 58 }, sides[mine ? 0 : 1].colour, { cause: short(s) ? (s.pair ? "pair" : "side") + s.point : "trail" });
   }
 }
 function setMuted(value) {
@@ -270,8 +272,8 @@ function frame(now) {
     if (++failures > 2) say("The detailed picture could not start. The fall can still be played.");
     console.warn(error);
   }
-  // Each row of lamps says whose it is.
-  for (const i of [0, 1]) names.put(i, ...place(i ? 347 : 53, 672), s.pair && !real && !i ? { name: "Amber" } : {});
+  // Each row of lamps says whose it is, and the name of the one whose turn it is shines.
+  for (const i of [0, 1]) names.put(i, ...place(i ? 347 : 53, 672), { lit: real ? null : i === shoreLight(s), ...(s.pair && !real && !i && { name: "Amber" }) });
   lesson.draw(s);
 }
 size();
