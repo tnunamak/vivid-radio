@@ -25,10 +25,21 @@ test("every game on the games page is told here, and no change of one went out w
   const refused = copy(); refused.steps.push({ ...refused.steps.find(s => s.seal), at: "2099-01-01T00:00Z", end: "refused", seal: "other" }); assert.deepEqual(told.lacking(refused), [], "a refused idea hid the version that is live");
   const unsealed = copy(); delete told.newest(unsealed, "unfell").seal; assert.equal(told.lacking(unsealed).length, 1);
 });
+test("a line waits without a time until its release, and says live only from then on", () => {
+  const seal = "now", old = { at: "2026-12-01T10:00Z", game: "hitch", end: "live", what: "Old.", seal: "then" }, waits = { at: "2026-12-02T10:00Z", game: "hitch", end: "waiting", what: "New.", seal };
+  const other = { ...waits, game: "unfell" }, no = { ...waits, end: "refused", what: "No." }, of = (...steps) => structuredClone({ hands: { hitch: {} }, sheets: [{ game: "hitch" }], steps });
+  const ready = of(old, waits, other, no); assert.deepEqual(told.lacking(ready, ["hitch"], () => seal), [], "a line that waits does not count as a line");
+  assert.deepEqual(told.release(ready, "hitch", "2026-12-03T10:00Z", [old], seal).map(s => s.what), ["New."]);
+  assert.deepEqual(ready.steps.map(s => [s.end, s.at.slice(8, 10)]), [["live", "01"], ["live", "03"], ["waiting", "02"], ["refused", "02"]]);
+  // That release failed, so main does not have it. The next one gives it the new time, and after that it keeps it.
+  told.release(ready, "hitch", "2026-12-04T10:00Z", [old], seal); assert.equal(ready.steps[1].at, "2026-12-04T10:00Z");
+  assert.throws(() => told.release(ready, "hitch", "2026-12-05T10:00Z", ready.steps, seal), /no line of hitch waits/);
+  assert.throws(() => told.release(of(old, waits), "hitch", "2026-12-03T10:00Z", [old], "later"), /node play\/steps\.mjs hitch "What changed\."/);
+});
 test("every mark and every step is whole, and gives nobody away", () => {
   assert.equal(Object.values(log.weights).reduce((a, b) => a + b), 100);
   for (const s of log.sheets) { assert.ok(Date.parse(s.at) > 0 && s.holds && s.lift); assert.deepEqual(Object.keys(s.marks), Object.keys(log.weights)); for (const [part, m] of Object.entries(s.marks)) assert.ok((m.mark === null || (Number.isInteger(m.mark) && m.mark >= 0 && m.mark <= 5 && m.other >= m.mark)) && m.why.length > 20, s.game + ": " + part); assert.deepEqual(Object.keys(s.gate), ["goal", "move", "confirmation"]); for (const g of Object.values(s.gate)) assert.ok(["missed", "not yet shown", "shown"].includes(g.state) && g.why); }
-  for (const s of log.steps) { assert.ok(Date.parse(s.at) > 0 && log.hands[s.game] && s.what && ["live", "refused", "rests", "waiting"].includes(s.end), s.what); assert.ok(s.end === "live" || s.why, "nothing says why this is not live: " + s.what); }
+  for (const s of log.steps) { assert.ok(Date.parse(s.at) > 0 && log.hands[s.game] && s.what && ["live", "refused", "rests", "waiting"].includes(s.end), s.what); assert.ok(["live", "waiting"].includes(s.end) || s.why, "nothing says why this was refused: " + s.what); assert.ok(s.end === "waiting" || Date.parse(s.at) <= Date.now(), "it has a time that has not come yet: " + s.what); }
   assert.equal(told.text(log), readFileSync(new URL("steps.json", import.meta.url), "utf8"), "one record on a line, as steps.mjs writes it");
   assert.doesNotMatch(told.text(log), /\/home\/|https?:|\.mjs|@|\bvisits?\b|\b(claude|gpt|codex|gemini)\b/i);
 });
@@ -60,6 +71,10 @@ test("the page draws every game on a phone, and asks for real plays only with a 
   await open(url); assert.equal(await page.locator(".bar").count(), ALL.length); assert.deepEqual(asked, []); assert.equal(await page.locator("#plays table").count(), 0);
   assert.deepEqual(await page.locator(".game").evaluateAll(all => all.map(g => g.id)).then(all => all.sort()), [...listed].sort());
   const totals = await page.locator("#totals b").allInnerTexts(), sums = listed.map(id => { const { marks } = log.sheets.filter(s => s.game === id).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0]; return Math.round(Object.entries(marks).reduce((n, [part, m]) => n + log.weights[part] * m.mark, 0) / 5); }); assert.deepEqual(totals.map(Number), sums.sort((a, b) => b - a), "the totals, highest first"); assert.equal(await page.locator("td.m").count(), listed.length * Object.keys(log.weights).length); assert.equal(await page.locator(".game .tries li").count(), log.steps.length);
+  // The newest three of a game stand open, also for whoever comes by its address.
+  const seen = id => page.locator("#" + id + " .tries li").evaluateAll(all => all.filter(it => it.checkVisibility()).length); for (const id of listed) assert.equal(await seen(id), Math.min(3, log.steps.filter(s => s.game === id).length), id);
+  await open(url + "#doublecross"); assert.equal(await seen("doublecross"), 3); await page.locator("#doublecross summary", { hasText: "steps before" }).click(); assert.equal(await seen("doublecross"), log.steps.filter(s => s.game === "doublecross").length); await open(url);
+  assert.equal(await page.locator(".end.waiting").count(), log.steps.filter(s => s.end === "waiting").length); assert.equal(await page.locator(".tries li:has(.end.waiting) time").count(), 0, "a line that waits shows a time"); assert.match(await page.locator("#last").innerText(), new RegExp("So far " + log.steps.filter(s => s.end === "live").length + " steps went live"));
   assert.ok(await page.locator("#marks").evaluate(it => it.scrollWidth <= it.clientWidth), "a game is cut off the table");
   await page.setViewportSize({ width: 320, height: 640 }); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "it scrolls sideways on a narrow phone"); await page.setViewportSize({ width: 390, height: 780 });
   await page.locator("td.m").first().focus(); assert.match(await page.locator("#tip").innerText(), /core enjoyment: \d/);
