@@ -1,0 +1,15 @@
+// The whole sea through the WebGPU layer, without a card. A new shader or call that the layer cannot carry fails here, before any browser.
+import test from "node:test"
+import assert from "node:assert/strict"
+import {standIn} from "./sea-gpu/device.mjs"
+import {runSea, song} from "./sea-gpu/whole.mjs"
+const rows = song(48), told = r => [...r.found].map(([what, n]) => `${n} x ${what}`)
+
+test("the sea on a phone, from its first picture, with pipelines that take their time", async () => {
+  const r = await runSea({rows, seconds: 6, late: 300}); assert.deepEqual(told(r), []); assert.ok(r.programs > 100 && r.counts.draws > 1000, "it really drew"); assert.ok(r.counts.left > 0, "some things had to wait") })
+test("a room behind a gate, and full quality", async () => {
+  const room = await runSea({rows, seconds: 24, seed: 11, mood: "exact"}); assert.deepEqual(told(room), []); assert.equal(room.inside, 1, "it went through the gate")
+  assert.deepEqual(told(await runSea({rows, seconds: 5, quality: "strong"})), []) })
+test("the stand-in card notices a picture that is read while it is drawn into", () => {
+  const said = [], card = standIn({wrong: what => said.push(what)}), t = card.createTexture({size: [4, 4, 1], format: "rgba8unorm", usage: 20}), group = card.createBindGroup({layout: {entries: null}, entries: [{binding: 0, resource: t.createView()}]})
+  card.createCommandEncoder().beginRenderPass({colorAttachments: [{view: t.createView()}]}).setBindGroup(0, group); assert.match(said.join(), /read while it is drawn into/) })

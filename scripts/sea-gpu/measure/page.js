@@ -46,7 +46,9 @@ const ticks = []; let lanes = [], ticking = false
 function tick(t) { if (!ticking) return; ticks.push(now()); try { for (const l of lanes) l.draw(t) } catch (e) { stop(e) } requestAnimationFrame(tick) }
 /** The longest time without a new picture between two moments, also when it had begun before or ended after. */
 const gap = (list, from, to) => { let last = from, most = 0; for (const t of list) { if (t <= from) continue; const end = Math.min(t, to); most = Math.max(most, end - last); last = t; if (t >= to) break } return round(Math.max(most, last < to ? to - last : 0)) }
-const mark = (n, what, look = "") => { $("big").textContent = n; $("what").textContent = what; $("now").className = look }
+let since = 0; const mark = (n, what, look = "") => { since = now(); results.now = what; $("big").textContent = n; $("what").textContent = what; $("now").className = look }
+// The clock runs beside the step it is in, so that a hang is seen. A step that says nothing for so long has failed, and nothing is tried after it.
+const HANG = +(ask.get("hang") ?? 20) * 1000, watch = () => new Promise((_, no) => { const t = setInterval(() => { const s = (now() - since) / 1000; $("clock").textContent = `${((now() - begun) / 1000).toFixed(0)} s, this step ${s.toFixed(1)} s`; if (results.state !== "running") clearInterval(t); else if (s * 1000 > HANG) { clearInterval(t); stop("it hangs in: " + results.now); no(Error(stopped)) } }, 200) })
 
 // --- building programs -----------------------------------------------------------------------------------------------------
 async function builds(ten) {
@@ -81,7 +83,7 @@ async function scene({name, tape, ops, states}) {
   const canvases = [0, 1].map(() => { const c = document.createElement("canvas"); c.width = 526; c.height = 960; $("sea").append(c); return c }), byText = new Map(), texts = player(null, read).texts, ids = Object.keys(texts)
   const t0 = now(); await Promise.all(ids.map(async id => { const {vertex, fragment} = texts[id], word = vertex + "\0" + fragment; byText.set(word, states[id]); if (known.has(word)) return; const job = translator(vertex, fragment); known.set(word, {parts: job.parts, code: await job.ready}) })); out.programs = ids.length; out.translate = round(now() - t0); translator.stop(); check()
   const ways = [await webgl(canvases[0]), await webgpu(canvases[1], (v, f) => byText.get(v + "\0" + f))], plays = ways.map(w => player(w.gl, read)); out.ready = {}
-  for (const w of [0, 1]) { const t = now(), breathe = async () => { ways[w].send(); await poll(); check() }; await plays[w].programs(breathe); ways[w].send(); await ways[w].linked(plays[w].linked()); const built = now(); await plays[w].rest(breathe); await ways[w].arrived(); out.ready[w ? "webgpu" : "webgl"] = {programs: round(built - t), rest: round(now() - built)}; check() }
+  for (const w of [0, 1]) { const t = now(), breathe = async () => { ways[w].send(); await poll(); check() }; mark("…", `${name}: ${ways[w].name} builds ${ids.length} programs`); await plays[w].programs(breathe); ways[w].send(); await ways[w].linked(plays[w].linked()); const built = now(); await plays[w].rest(async (done, all) => { mark("…", `${name}: ${ways[w].name} draws what came before, ${Math.round(100 * done / all)} %`); await breathe() }); await ways[w].arrived(); out.ready[w ? "webgpu" : "webgl"] = {programs: round(built - t), rest: round(now() - built)}; check() }
   const sum = [0, 1].map(() => ({gaps: [], own: [], through: []})), many = plays[0].pictures - 1, count = [0, 0], BLOCK = 50; if (many < 2) throw Error("a recording without pictures")
   for (const w of [0, 1, 1, 0, 0, 1, 1, 0]) { const s = sum[w]; mark("LP"[w], `${name}: ${ways[w].name} draws`); let last = 0; const arrivals = []
     for (let i = 0; i < BLOCK; i++) { await frame(); if (stopped) check(); const a = now(); plays[w].picture(1 + count[w]++ % many); ways[w].send(); const b = now(), n = i; s.own.push(b - a); arrivals.push(ways[w].arrived().then(t => { if (n > 3) { s.gaps.push(t - last); s.through.push(t - a) } last = t })); if (arrivals.length > 2) await arrivals[arrivals.length - 3] }
@@ -97,10 +99,11 @@ async function scene({name, tape, ops, states}) {
 }
 
 async function run() {
-  $("start").hidden = true; begun = now(); results.state = "running"; let part = "files"; const timed = async (name, work) => { part = name; const t = now(); await work(); results.times[name] = round(now() - t) }
+  $("start").hidden = true; begun = since = now(); results.state = "running"; let part = "files"; const timed = async (name, work) => { part = name; const t = now(); await work(); results.times[name] = round(now() - t) }
   try { const [ten, ops, list] = await Promise.all(["ten", "ops", "scenes"].map(n => fetch(`tape/${n}.json`).then(r => r.ok ? r.json() : Promise.reject(Error("no file " + n))))), parts = (ask.get("parts") ?? "builds,scenes").split(",")
-    if (parts.includes("builds")) await timed("builds", () => builds(ten)); results.refresh ??= 16.7
-    if (parts.includes("scenes")) for (const s of list) await timed(s.name, () => scene({...s, ops}))
+    const hung = watch(); hung.catch(() => {})
+    if (parts.includes("builds")) await Promise.race([timed("builds", () => builds(ten)), hung]); results.refresh ??= 16.7
+    if (parts.includes("scenes")) for (const s of list) await Promise.race([timed(s.name, () => scene({...s, ops})), hung])
     results.state = "done"; mark("✓", "Done", "free") }
   catch (e) { ticking = false; results.state = "stopped"; results.stopped = {part, why: stopped ?? String(e?.message ?? e), where: String(e?.stack ?? "").slice(0, 500)}; $("now").hidden = false; mark("■", "Stopped in: " + part, "busy"); say(`\nSTOPPED in ${part}: ${results.stopped.why}`) }
   results.seconds = round((now() - begun) / 1000); say(`\n${results.seconds} seconds`)

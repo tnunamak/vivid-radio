@@ -1,10 +1,11 @@
 // ?gpu=1: the sea through WebGPU. A canvas that this file has prepared answers "webgl2" with the layer (layer.js), and neither three.js nor the
-// sea knows. Whatever goes wrong is final for this version of the browser: the page draws on with WebGL 2, and does not try again.
+// sea knows. Whatever goes wrong is final for this version of the browser and of the layer: the page draws on with WebGL 2, and does not try again.
 import {createLayer} from "./layer.js"
 import {createTranslator} from "./translate.js"
 
 const KEY = "jj-sea-gpu", WANT = ["float32-filterable", "float32-blendable", "rg11b10ufloat-renderable"]
-const browser = () => navigator.userAgent
+const MENDED = 1 // raise it when a fault of the layer is mended: who was sent back for it may try again
+const browser = () => navigator.userAgent + " " + MENDED
 export const memory = {
   refused(store, now = browser()) { try { return JSON.parse(store.getItem(KEY))?.browser === now } catch { return false } },
   refuse(store, why, now = browser()) { try { store.setItem(KEY, JSON.stringify({browser: now, why: String(why?.message ?? why).slice(0, 200)})) } catch { /* private window: tried again next time */ } },

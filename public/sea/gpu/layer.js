@@ -273,6 +273,9 @@ export function createLayer({device, canvas, context, format, family = "", attri
   const matrices = n => (l, turned, v) => { if (!l) return; if (turned) cannot("a turned matrix"); const {p, u, at} = l, many = Math.min(u.count || 1, v.length / (n * n)), gap = u.stride / 4 || n * 4
     for (let m = 0; m < many; m++) for (let c = 0; c < n; c++) for (let r = 0; r < n; r++) p.f[at + m * gap + c * 4 + r] = v[m * n * n + c * n + r]; p.touched = true }
 
+  // The card's own process reads each text when it comes, and draws nothing meanwhile. So programs come one by one, with pictures between them.
+  let line = Promise.resolve(); const turn = () => eager || globalThis.document?.hidden ? null : line = line.then(() => new Promise(done => setTimeout(done, 12)))
+
   // --- framebuffers and buffers -------------------------------------------------------------------------------------------
   const framed = target => target === 0x8ca8 ? readFrom : drawTo, changed = f => { f.outline = null; if (pass?.f === f) closePass() }
   const attach = (target, where, a) => { const f = framed(target) ?? cannot("an attachment for the screen"); changed(f); if (where === 0x8d00 || where === 0x821a) f.depth = a; else if (where >= 0x8ce0 && where < 0x8cf0) f.colours[where - 0x8ce0] = a; else cannot("an attachment 0x" + where.toString(16)) }
@@ -366,7 +369,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     linkProgram(p) { p.job = translate(p.shaders[0x8b31], p.shaders[0x8b30]); p.building++; pending++
       const take = code => { const modules = {}, made = (stage, text) => modules[stage] ??= device.createShaderModule({code: text}); return p.code = (cover, fixed) => ({vertex: fixed ? made(JSON.stringify(fixed), filled(code.vertex, fixed)) : made("vertex", code.vertex), fragment: cover ? made("cover", covered(code.fragment)) : made("fragment", code.fragment)}) }
       if (p.job.code) take(p.job.code)
-      p.standing = p.job.ready.then(code => p.code ?? take(code))
+      p.standing = p.job.ready.then(async code => { if (!p.code) await turn(); return p.code ?? take(code) })
       p.standing.then(async () => { expect(p, (await p.job.ready).states); p.building--; pending-- }).catch(e => { p.building--; pending--; if (lost || p.gone) return; p.failed = String(e?.message ?? e); failures.push(p.failed); canvas.dispatchEvent(new CustomEvent("webgpufailed", {detail: p.failed})) }) },
     useProgram(p) { program = p }, deleteProgram(p) { if (p) p.gone = true }, getProgramInfoLog: p => p.failed ?? "", validateProgram: nothing,
     getProgramParameter(p, k) { switch (k) { case 0x91b1: return !p.building || !!p.failed; case 0x8b82: return !p.failed; case 0x8b86: { const x = partsOf(p); return x.uniforms.length + x.samplers.length } case 0x8b89: return partsOf(p).attributes.length } return cannot("the program fact 0x" + k.toString(16)) },
@@ -386,7 +389,10 @@ export function createLayer({device, canvas, context, format, family = "", attri
   }
   let clearParts = null
   const clearLayout = () => clearParts ??= (() => { const group = device.createBindGroupLayout({entries: [{binding: 0, visibility: 2, buffer: {type: "uniform", hasDynamicOffset: true}}]}); return {pipeline: device.createPipelineLayout({bindGroupLayouts: [group]}), bind: device.createBindGroup({layout: group, entries: [{binding: 0, resource: {buffer: ringBuffer, size: 16}}]})} })()
-  if (globalThis.WebGL2RenderingContext) Object.setPrototypeOf(gl, WebGL2RenderingContext.prototype) // three.js looks at the kind of the context, and writes older shaders for any other
+  // three.js looks at the kind of the context, and writes older shaders for any other. What it would then inherit belongs to the browser and refuses a stranger.
+  if (globalThis.WebGL2RenderingContext) { const kind = WebGL2RenderingContext.prototype
+    for (let k = kind; k && k !== Object.prototype; k = Object.getPrototypeOf(k)) for (const [name, d] of Object.entries(Object.getOwnPropertyDescriptors(k))) if (name !== "constructor" && !Object.hasOwn(gl, name) && !("value" in d && typeof d.value !== "function")) Object.defineProperty(gl, name, {value: d.get || d.set ? undefined : () => cannot("the call " + name), writable: true, configurable: true})
+    Object.setPrototypeOf(gl, kind) }
   if (globalThis.WebGL2RenderingContext) for (const k of Object.getOwnPropertyNames(WebGL2RenderingContext)) if (/^[A-Z][A-Z\d_]+$/.test(k)) gl[k] ??= WebGL2RenderingContext[k]
   /** For the page and for checks: send what is written down, and tell how it stands. */
   gl.webgpu = {device, submit, counts, failures, get pending() { return pending }, get owed() { return owed.length }, screen}
