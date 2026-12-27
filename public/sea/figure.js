@@ -165,7 +165,7 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
   const opensHere = t => t < .4 && (water.stage?.id === home.id || water.opens === home.id) // also where the song turns to it only after some seconds: it is there from the first, behind us
   let primed = false
   ctx.expect?.(root, () => ctx.arrival(home.middle, 143))
-  for (const o of [lining, bowl, hull, heart]) ctx.expect?.(o, () => ctx.arrival(home.middle, 40)) // its other side and what it holds show only close by
+  for (const o of [lining, bowl, hull, heart, fronts[1][0], fronts[1][2]]) ctx.expect?.(o, () => ctx.arrival(home.middle, 40)) // its other side and what it holds show only close by
   return {
     object: root,
     *prepare({t}) { if (opensHere(t)) while (!coarse()) { primed = true; sculptSome(); yield true } },

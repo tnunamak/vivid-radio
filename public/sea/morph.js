@@ -80,7 +80,10 @@ export function create(ctx) {
     o.changeFrom = changeFrom; o.changeTo = changeTo
     let i = count++; for (; i > 0 && hypot(out[i - 1].x - x, out[i - 1].y - y, out[i - 1].z - z) > d; i--) out[i] = out[i - 1]; out[i] = o; return count }
 
-  ctx.expect?.(object, () => state.on ? 0 : Infinity)
+  // Most offers are never taken, so an offer alone asks for its shaders without haste. Once the director takes it they are made at once,
+  // and it unfolds when they stand: the bud is there from its first picture.
+  const taken = () => !water.stage || water.stage.id === state.id
+  const stands = ctx.prepare?.(object, () => state.on || offered && taken() ? 0 : offered ? 20 : Infinity)
   return {
     object,
     step({t, dt, music, life, lead, camera}) {
@@ -89,7 +92,7 @@ export function create(ctx) {
       if (test) { const x = test.at(t); if (!state.on) { appear(...test.place, 26, camera.position); state.on = true; offered = false; full = 1 } link = Math.floor(x); P = x - link; clockA = clockB = 2 + t * (test.run ?? 0); ready = 0; turn.identity(); size = 1; dirty = true }
       else if (!state.on) { rest -= dt; if (rest > 0 || (water.stage?.crowd ?? 1) < .2 || owned() || nextBig(t)) { seek.i = 0; offered = false; return }
         if (offered) { looked += dt; const off = spot.distanceTo(lead.position) // the offer stands while the place is free and in reach
-          if (!water.stage || water.stage.id === state.id) { state.on = true; offered = false; visits++; trip = 0; leaving = false; go() }
+          if (taken() && (!stands || stands())) { state.on = true; offered = false; visits++; trip = 0; leaving = false; go() }
           else if (off > 105 || off < 34 || looked > 1 && (looked = 0, roomAt(spot.x, spot.y, spot.z) < 15)) offered = false
           return }
         if (search(lead, camera)) { appear(seek.x, seek.y, seek.z, seek.room, lead.position); seek.out.copy(seek.side); while (!TRAVELS.includes(name(link))) link++ } return }

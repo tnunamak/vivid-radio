@@ -71,7 +71,7 @@ export function create(ctx) {
     if (info.state === "away") return asked || due ? 1 : Infinity
     if (called || info.door || info.ink || info.lead || info.cam) return 0
     const fall = water.dive?.next
-    if (falling() || fall > t && fall - t < 6 || unseen() || !grow && gate.at.distanceTo(water.uniforms.uHeroPos.value) > 72) return Infinity
+    if (falling() || fall > t && fall - t < 6 || !inPicture() || !grow && gate.at.distanceTo(water.uniforms.uHeroPos.value) > 72) return Infinity
     return 4
   }
   const ready = ctx.prepare?.(object, when)
@@ -96,6 +96,13 @@ export function create(ctx) {
   }
   const p = new V(), q = new V(), d = new V(), drift = new V(), nudge = new V(), nudgeV = new V(), camWas = new V(0, 0, 9), leadWas = new V(0, 0, 9), turn = new THREE.Quaternion(), dir = new V(0, 0, -1)
   const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
+
+  // May any of the frame be in the picture, to the tips of its branches? One answer for what is drawn, for what has its shaders made, and for
+  // what must open instead of being there at once: were they to differ, a tip could stand in the picture before anybody took it for seen.
+  const inPicture = () => {
+    camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); ball.center.copy(gate.at); ball.radius = gate.R * 1.9 + 11
+    return gate.at.distanceTo(camera.position) < 165 && lens.intersectsSphere(ball)
+  }
 
   const hoop = (x, y, z) => { if (grow < .05) return 99; gate.local(p.set(x, y, z), q); return Math.hypot(Math.hypot(q.x, q.y) - gate.R * 1.12, q.z) - gate.R * .2 }
   water.clear = (x, y, z) => Math.min(hoop(x, y, z), info.lead ? room.clear(x, y, z) : outside(x, y, z))
@@ -156,6 +163,7 @@ export function create(ctx) {
   // once some of it is in the picture it only drifts. It keeps out of what is solid, and it holds its open side towards the lens.
   const eyes = new V(), goal = new V(), there = new V(), out = new V(), BEYOND = 25
   const turned = () => eyes.set(0, 0, -1).applyQuaternion(camera.quaternion).dot(there.subVectors(gate.at, camera.position).normalize()) // 1 in the middle of the picture
+  // Only for the way it moves: is the opening itself, without its branches, outside the picture?
   const unseen = () => { const far = Math.max(1, gate.at.distanceTo(camera.position)), half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)); return Math.acos(clamp(turned(), -1, 1)) > half + Math.asin(Math.min(1, gate.R * 1.9 / far)) }
   const spare = p => outside(p.x, p.y, p.z) - gate.R - 1.5
   // Where there is too little room, no step may leave less of it: the frame slides along what is in its way, or waits. Slowing down alone would let it creep through a thin wall.
@@ -219,7 +227,7 @@ export function create(ctx) {
       // arch can start full size), but let nobody see or enter it yet.
       const held = pending; pending = ready && info.state === "open" && (!ready() || choices.some(missing => missing()))
       if (pending) { info.gate = gate; gate.open = 0; if (gate.at.distanceTo(P) > 175 || age > 150) { info.state = "away"; home = null; grow = 0 } return } // nobody ever saw it
-      if (held && grow === 1 && !unseen()) grow = .01 // a far one opens, where it would else be there from one picture to the next
+      if (held && grow === 1 && inPicture()) grow = .01 // a far one opens, where it would else be there from one picture to the next
       const live = info.state !== "away"
       if (info.state === "open") { if (grow || gate.at.distanceTo(P) < 60) grow = Math.min(1, grow + dt / (info.door ? 3 : 7)) } // unseen until someone comes
       else if (info.state === "shut") { grow -= dt / 5; if (grow <= 0) { grow = 0; info.state = "away"; home = null } }
@@ -283,9 +291,7 @@ export function create(ctx) {
     draw({camera, lead, t}) {
       // From out here the blossom keeps to the middle of the opening, however far off the lens is, so that the avenue is seen round it.
       own.uRoomFire.value = info.cam ? .112 : Math.min(.112, .42 * Math.atan(gate.R / Math.max(.1, camera.position.distanceTo(gate.at))))
-      camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-      const live = !pending && info.state !== "away", plan = pass.plan; ball.center.copy(gate.at); ball.radius = gate.R * 1.9 + 11
-      const seen = live && grow > .001 && gate.at.distanceTo(camera.position) < 165 && lens.intersectsSphere(ball)
+      const live = !pending && info.state !== "away", plan = pass.plan, near = inPicture() /* sets the lens for all below */, seen = near && live && grow > .001
       if (seen) frame.fit(lens)
       frame.object.visible = seen; plan.on = !info.ink && seen || info.cam === 1 || info.lead === 1; object.visible = plan.on || seen; world.draw(seen && info.ink === 1 && gate.open > .004); plan.look = seen && gate.open > .004
       gate.local(camera.position, q); const by = q.z, wide = gate.R * 1.3, close = live && Math.hypot(q.x, q.y) < wide && Math.abs(by) < 5

@@ -15,23 +15,32 @@ function card() {
   return {canvas, links}
 }
 
-test("the moving picture never stops for two things at once, nor for a gate nobody sees", async t => {
+const LEAD = ["dive", "hand", "pulse", "hero"] // without all that comes before the lead, a sea of a few parts opens like a film: everything is made at once
+// A phone's sea on that card. more: for a sea of a few parts only, or one looked at from a set place.
+async function open(t, more) {
   t.mock.method(globalThis, "fetch", async () => Response.json({items: []})) // the kit's shelf: this page has no origin
   const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   globalThis.WebGL2RenderingContext = class WebGL2RenderingContext {}; globalThis.self = {cancelAnimationFrame() {}}
   t.after(() => { hooks.deregister(); delete globalThis.WebGL2RenderingContext; delete globalThis.self })
   const {openSea, SILENCE} = await import("../public/sea/sea.js"), {canvas, links} = card(), breathe = async () => {}
-  let covered = true // under the welcome all that may come is made ready, sooner than later
-  const sea = await openSea({canvas, width: 372, height: 678, quality: "phone", seed: 7, idle: () => false, covered: () => covered}, breathe)
+  const sea = await openSea({canvas, width: 372, height: 678, quality: "phone", seed: 7, idle: () => false, ...more}, breathe)
   t.after(() => sea.dispose())
   let there = false
   await sea.begin(SILENCE, async () => { if (there) sea.draw() }, async () => { there = true; sea.draw() })
   sea.rest(breathe)
+  // One picture: some steps, and then what the page does between two of them.
+  const picture = async (steps = 3) => { for (let i = 0; i < steps; i++) sea.step(); sea.draw(); sea.spare(50, 16); await new Promise(done => setImmediate(done)) }
+  return {sea, links, picture}
+}
+
+test("the moving picture never stops for two things at once, nor for a gate nobody sees", async t => {
+  let covered = true // under the welcome all that may come is made ready, sooner than later
+  const {sea, links, picture} = await open(t, {covered: () => covered})
   const portal = sea.water.portal, gates = () => links.filter(text => /uniform sampler2D uOut;|uPetalA/.test(text)).length
   let most = 0, shown = 0
   const run = async (seconds, each) => { for (let i = 0; i < seconds * 20; i++) {
     const had = links.length
-    sea.step(); sea.step(); sea.step(); sea.draw(); sea.spare(50, 16); await new Promise(done => setImmediate(done))
+    await picture()
     most = Math.max(most, links.length - had); each?.()
   } }
   const before = gates()
@@ -49,4 +58,36 @@ test("the moving picture never stops for two things at once, nor for a gate nobo
   assert.ok(gates() > before && shown > 0, "a gate that was called did not open")
   const frames = links.filter(text => text.includes("vec3 framed(")) // its skin, its branches and its leaves stand in two media at once
   assert.ok(frames.length && frames.every(text => text.includes("shadeOnce")), "the frame of a gate looks its shadow up once for each medium: portal-frame.js no longer finds seaShade")
+})
+
+test("a far gate that only reaches into the picture with its branches opens there, and is not there all at once", async t => {
+  const view = [9, 0, 0], {sea, picture} = await open(t, {only: [...LEAD, "portal"], seed: 10, view}), portal = sea.water.portal, {camera} = sea, {Vector3} = await import("three")
+  // Look past the gate, so that its ring is outside the picture and the tips of its branches may still be inside.
+  const to = new Vector3(), eye = new Vector3(), up = camera.fov * Math.PI / 360, half = Math.atan(Math.tan(up) * Math.hypot(1, camera.aspect))
+  const graze = () => { // from right behind the lead or right before it, up or down until the gate stands over the edge of the picture
+    const lead = sea.frame.lead.position, R = portal.gate.R * 1.9; let best = Infinity
+    for (const back of [0, Math.PI]) for (let height = -60; height <= 60; height += .1) {
+      const turn = Math.atan2(lead.x - portal.gate.at.x, lead.z - portal.gate.at.z) + back; eye.set(Math.sin(turn) * 9, height, Math.cos(turn) * 9)
+      to.copy(portal.gate.at).sub(lead).sub(eye); const far = to.length(), miss = Math.abs(to.angleTo(eye.negate()) - (half + Math.asin(R / far) + up + Math.asin((R + 11) / far)) / 2)
+      if (miss < best) { best = miss; view[1] = turn; view[2] = height }
+    }
+    assert.ok(best < .01, "no place to look past the gate from")
+  }
+  // This seed swims up to a gate from far off: such a one is full grown from the start.
+  let first = 0, far = 0; for (let i = 0; i < 3000 && portal.state !== "open"; i++) sea.step()
+  for (let i = 0; i < 900 && !first; i++) {
+    if (portal.state === "open" && portal.gate) { far = portal.gate.at.distanceTo(sea.frame.lead.position); graze() }
+    await picture(1); if (portal.state === "open") first = portal.gate.open
+  }
+  assert.ok(far > 90, "this seed no longer meets a gate from far off")
+  assert.ok(first > 0, "its shaders were never made: nobody took it for seen")
+  assert.ok(first < .1, "it stood there whole from one picture to the next")
+})
+
+test("what turns into anything has its shaders before it is seen", async t => {
+  const {sea, links, picture} = await open(t, {only: [...LEAD, "morph"]}), {water} = sea, {morph} = water, made = () => links.filter(text => text.includes("uniform int uFrom,uTo;")).length
+  Object.defineProperty(water, "stage", {get: () => ({id: morph.id, crowd: 1}), set() {}}) // the shortest notice there is: the director takes it as soon as it is offered
+  let had = 0; for (let i = 0; i < 900 && !morph.on; i++) { had = made(); await picture() }
+  assert.ok(morph.on, "it never came"); for (let i = 0; i < 100; i++) await picture()
+  assert.ok(had > 0 && made() === had, `${made() - had} of its shaders were still made when it was in the picture`)
 })
