@@ -229,30 +229,62 @@ function feed(s, before) {
   }
 }
 
-// Who misses the gold MISSES times in a row, or for LONG ticks, finds it
-// straight ahead, and it stays there until he leaps. With every further miss
-// it comes nearer, FRONT metres from the shore, so that a stroke that
-// always goes wrong the same way gets there too. Red lets it go by. s.eased
-// is the tick it first came.
-const MISSES = 3, LONG = 2400, FRONT = [12, 7];
+// Where a fish is on the shore, or will be if it flies straight on.
+function ashore(f) {
+  if (f.wet) return f.a;
+  const along = f.x * f.vx + f.y * f.vy, v = f.vx * f.vx + f.vy * f.vy;
+  const t = (Math.sqrt(Math.max(0, along * along - v * (f.x * f.x + f.y * f.y - R * R))) - along) / v;
+  return Math.atan2(f.x + f.vx * t, f.y + f.vy * t);
+}
+// Can this flight not reach the school any more?
+function passes(f, g) {
+  const x = g.x - f.x, y = g.y - f.y;
+  return x * f.vx + y * f.vy < 0 || Math.abs(x * f.vy - y * f.vx) > 12 * Math.hypot(f.vx, f.vy);
+}
+
+// Who leaps past the gold MISSES times in a row, or catches none for LONG
+// ticks, finds it straight ahead, and it stays there until he leaps. With every
+// further leap it comes nearer, FRONT metres from the shore, so that a stroke
+// that always goes wrong the same way gets there too. It never sets out under
+// a finger, or after one whose leap is still to come: that mind is made up. Who leaps again within HASTE
+// ticks of each landing has no other quiet moment than in the air, so there it
+// comes to where he will land. Red lets it go by, but only for PATIENCE leaps.
+// Then it swims home, so that every race ends. s.eased is the tick it first came.
+const MISSES = 3, LONG = 2400, PATIENCE = 5, HASTE = 12, FRONT = [12, 7];
+// Only a stroke at gold that lies there from the leap to the landing is a miss.
+// Gold on its way, or eaten by Red, says nothing about the aim, and a tap
+// says go, not where.
+export function aims(s, { hand }) {
+  if (s.league === 16 && s.grounds) s.aimed = s.gather || !hand || Math.hypot(hand.dx, hand.dy) < .25 ? null : s.grounds[0].n;
+}
 export function help(s) {
   if (s.league !== 16 || s.over) return;
-  const f = s.players[0], mine = kind => s.events.some(e => e.kind === kind && e.who === 0);
-  if (mine("leap")) s.tries = (s.tries ?? 0) + 1;
+  const [f] = s.players, [gold, next] = s.grounds, mine = kind => s.events.some(e => e.kind === kind && e.who === 0);
   if (mine("scatter")) { s.tries = 0; s.fed = s.tick; }
-  if (!f.wet) return;
-  const [gold, next] = s.grounds;
+  if (mine("land")) {
+    s.landed = s.tick;
+    if (s.aimed === gold.n) s.tries = (s.tries ?? 0) + 1;
+  }
+  if (mine("leap")) s.haste = f.launches > 1 && s.tick - s.landed < HASTE;
   if (gold.leap === f.launches) {
-    if (gold.a !== f.a) s.grounds = [{ ...gold, a: f.a }, next];
+    if (f.wet && gold.a !== f.a) s.grounds = [{ ...gold, a: f.a }, next];
     return;
   }
-  if ((s.tries ?? 0) < MISSES && s.tick - (s.fed ?? 0) < LONG) return;
+  if (!f.wet && !(s.haste && gold.leap !== f.launches - 1 && passes(f, shoal(s)))) return;
+  if (gold.front && f.launches - gold.first >= PATIENCE) {
+    const { front, leap, first, home, ...school } = gold;
+    s.grounds = [{ ...school, a: home }, next];
+    s.gather = { a: gold.a, tick: s.tick, side: Math.sign(wrap(home - gold.a)) || 1, front };
+    s.tries = 0; s.fed = s.tick;
+    return;
+  }
+  if (f.hand || f.early || !gold.front && (s.tries ?? 0) < MISSES && s.tick - (s.fed ?? 0) < LONG) return;
   // It swims there from where it is now, also when it was still on its way.
-  const at = migration(s), a = at ? wrap(at.a + at.turn * at.part) : shoal(s).a;
+  const at = migration(s), from = at ? wrap(at.a + at.turn * at.part) : shoal(s).a, a = ashore(f);
   if (!gold.front) s.eased = s.tick;
   const front = FRONT[gold.front ? Math.min(FRONT.indexOf(gold.front) + 1, FRONT.length - 1) : 0];
-  s.grounds = [{ n: gold.n, a: f.a, front, leap: f.launches }, next];
-  s.gather = { a, tick: s.tick, side: Math.sign(wrap(f.a - a)) || 1 };
+  s.grounds = [{ ...gold, a, front, leap: f.launches, first: gold.first ?? f.launches, home: gold.home ?? gold.a }, next];
+  s.gather = { a: from, tick: s.tick, side: Math.sign(wrap(a - from)) || 1, ...(gold.front && { front: gold.front }) };
   s.events.push({ kind: "help", who: 0, ...shoal(s) });
 }
 

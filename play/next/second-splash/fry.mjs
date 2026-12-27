@@ -136,7 +136,7 @@ export function fry() {
       // is still filling up is dim.
       const main = equal || !i, who = main && claimed(g.n);
       const journey = main && !finish && migration(s, g);
-      if (journey) journeys.push({ ...journey, front: g.front });
+      if (journey) journeys.push({ ...journey, front: g.front, back: !both(s) && s.gather.front });
       if (i) dye2.value = coats[who || 1];
       const warning = who && hit?.n !== g.n, last = warning && s.score[who] === WIN - 1;
       if (!i) cut = warning && !last && !equal;
@@ -179,12 +179,12 @@ export function fry() {
     // With two schools to eat, the gold that is only on its way must not
     // outshine them.
     const faint = equal ? .62 : 1;
-    for (const { a, turn, part, front } of journeys) {
+    for (const { a, turn, part, front, back } of journeys) {
       for (let j = 0; j < 24; j++) {
         const t = part * (1 - .76 * j / 24 * (1 - part));
         const phase = j * 2.4 + t * 8;
         const u = a + t * turn + .04 * Math.sin(phase) * (1 - part);
-        const shore = R - 2.86 - water(s, u).height, r = front ? mix(shore, R - front, t ** 3) : shore, swing = Math.sin(phase * 1.7);
+        const shore = R - 2.86 - water(s, u).height, r = mix(back ? R - back : shore, front ? R - front : shore, t ** 3), swing = Math.sin(phase * 1.7);
         add(u, r + swing * (1.28 + Math.sin(part * Math.PI)), Math.sin(j) * 1.3,
           (turn < 0 ? Math.PI : 0) + .37 * swing, (1.18 - .019 * j) * (.5 + .5 * faint), (1.3 - .019 * j) * faint, .49 * faint * swing * swing);
       }

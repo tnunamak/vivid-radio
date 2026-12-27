@@ -5,7 +5,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { STEP, TAU, clamp, random, tenth } from "../../kit/run.mjs";
 import { R, C, LIFE, angle, point, water, wrap } from "./water.mjs";
-import { both, breaks, waits, grounds, help, meals, shoal, schools, scatter, settle, crossing, migration, swimOn, REACH, SWALLOW, WIN } from "./shoal.mjs";
+import { aims, both, breaks, waits, grounds, help, meals, shoal, schools, scatter, settle, crossing, migration, swimOn, REACH, SWALLOW, WIN } from "./shoal.mjs";
 import { mind, rival } from "./rival.mjs";
 import { seen } from "./glass.mjs";
 import { breakOn, landings, recover } from "./contact.mjs";
@@ -305,6 +305,7 @@ export const waterLeft = (f, tick) => clamp((K.curl - (tick - f.since)) / 10, 0,
 function depart(s, f, i) {
   // Only a finger that lifts sends the fish. One that just rests gets no
   // lean, and the forecast of the beach alone has no food in it.
+  if (!i) aims(s, f);
   const sent = f.hand?.points && f.hand.lift && !f.hand.full && f.launches && s.grounds;
   const { vx, vy, speed, turn } = launch(f, sent ? schools(s).map(g => reaching(f, g)) : null);
   // A crest kicks a free fish open. On a held stroke the hand sets
