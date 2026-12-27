@@ -64,7 +64,7 @@ const learnt = shelf => new Proxy(shelf, { apply(open, _, stamp) { const mine = 
 
 // The page that was looked at last has the floor. What it began goes on in its own world.
 let floor = null; const REAL = new Map();
-export async function openPage(address, { search = "?seed=5&quiet", newcomer = false, ...more } = {}) {
+export async function openPage(address, { search = "?seed=5&quiet", newcomer = false, blind = false, ...more } = {}) {
   const told = {}, listen = (type, f) => (told[type] ??= []).push(f), found = new Map(), waits = new Map(), made = []; let now = 0, pointer = 0, asked = 0;
   const find = q => { if (!found.has(q)) found.set(q, element(q)); return found.get(q); }, canvas = find("canvas"), body = element("body"), root = element("html");
   const document = Object.assign(element("document"), { body, documentElement: root, head: element("head"), hidden: false, visibilityState: "visible", fonts: { ready: Promise.resolve(), load: async () => [], add: nothing }, querySelector: q => q === "body" ? body : find(q), getElementById: id => find("#" + id), createElement(tag) { const it = element(tag); made.push(it); return it; }, createElementNS(_, tag) { const it = element(tag); made.push(it); return it; }, createTextNode: () => element("text"), addEventListener: listen, removeEventListener: nothing });
@@ -78,9 +78,14 @@ export async function openPage(address, { search = "?seed=5&quiet", newcomer = f
   // The floor is taken from whoever had it, and what this page has put there itself is kept for it.
   const take = () => { if (floor === world) return; if (floor) for (const k of ["playing"]) floor[k] = globalThis[k]; for (const k of Object.keys(world)) { if (!REAL.has(k)) REAL.set(k, Object.getOwnPropertyDescriptor(globalThis, k)); Object.defineProperty(globalThis, k, { value: world[k], configurable: true, writable: true }); } floor = world; };
   const picture = () => { now += seconds; const due = [...waits.values()]; waits.clear(); for (const f of due) f(now); };
-  take(); await import(address);
-  // Some pages build their world over several pictures before the first match can be seen.
-  for (let i = 0; i < 3000 && (!globalThis.playing?.s || globalThis.playing.ready === false); i++) { picture(); await new Promise(r => setImmediate(r)); }
+  take();
+  // A phone without WebGL: only what the page says of itself then.
+  if (blind) { globalThis.playing = undefined; const { getContext } = canvas; canvas.getContext = (kind, ...a) => kind === "2d" ? getContext.call(canvas, kind, ...a) : null; await import(address).catch(nothing); for (let i = 0; i < 20; i++) { take(); picture(); await new Promise(r => setImmediate(r)); } return { playing: globalThis.playing }; }
+  await import(address);
+  // These two build their world over several pictures before the first match can be seen. In the others the match is
+  // there at once, and their tests want its first moments.
+  const builds = /\/(hitch|second-splash)\//.test(address);
+  for (let i = 0; i < 3000 && (!globalThis.playing?.s || builds && globalThis.playing.ready === false); i++) { picture(); await new Promise(r => setImmediate(r)); }
   world.playing = globalThis.playing; if (!world.playing?.s) throw new Error("The page did not start: " + address);
   const button = ["#restart", "#again", "button"].find(q => found.get(q)?.onclick); if (!button) throw new Error("The page has no button to start over: " + address);
   const fire = (type, x, y) => { take(); const e = { type, pointerId: pointer, isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, pointerType: "touch", pressure: .5, clientX: x, clientY: y, offsetX: x, offsetY: y, timeStamp: now, target: canvas, currentTarget: canvas, getCoalescedEvents: () => [], preventDefault: nothing, stopPropagation: nothing }; canvas["on" + type]?.(e); for (const f of [...canvas.told[type] ?? [], ...told[type] ?? [], ...document.told[type] ?? []]) f(e); };

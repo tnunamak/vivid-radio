@@ -32,7 +32,7 @@ test("a card shows what was done, from the numbers on the phone", () => {
 test("one card at most is new: the first game never played, then today's race, then none", () => {
   assert.deepEqual(fresh({}), [], "for a newcomer everything is new"); assert.deepEqual(fresh({ "plays:hitch": 1 }), ["secondsplash"]); assert.deepEqual(fresh({ "plays:secondsplash": 1 }), ["takeme"]); assert.deepEqual(fresh({ ...all, "plays:hitch": 0 }), ["hitch"]);
   const race = (day, career = { season: 1, beaten: 1 }) => ({ ...all, "progress:secondsplash": career, "progress:secondsplash:today": { races: [{ day: "2027-01-03" }, { day }] } });
-  assert.deepEqual(fresh(race("2027-01-04")), ["secondsplash"]); assert.equal(of(race("2027-01-04"), "secondsplash").says, "Today's race"); assert.deepEqual(fresh(race("2027-01-05")), []); assert.deepEqual(fresh(race("2027-01-04", { season: 1, beaten: 0 })), [], "its door is still shut"); assert.deepEqual(fresh({ ...race("2027-01-04"), "plays:unfell": 0 }), ["unfell"]);
+  assert.deepEqual(fresh(race("2027-01-04")), ["secondsplash"]); assert.equal(of(race("2027-01-04"), "secondsplash").says, "Today's race"); assert.deepEqual(seen(race("2027-01-04")).filter(q => q.race).map(q => q.id), ["secondsplash"]); assert.ok(!seen({ "plays:hitch": 1 }).some(q => q.race), "a game never played opens as it always does"); assert.deepEqual(fresh(race("2027-01-05")), []); assert.deepEqual(fresh(race("2027-01-04", { season: 1, beaten: 0 })), [], "its door is still shut"); assert.deepEqual(fresh({ ...race("2027-01-04"), "plays:unfell": 0 }), ["unfell"]);
 });
 
 const browserAt = process.env.CHROME || chromium.executablePath();
@@ -66,4 +66,14 @@ test("all six games are on one screen, no sign runs through a name, and what a c
     await page.close();
   }
   assert.deepEqual(faults, []);
+});
+test("the card that says Today's race opens it, also after a reload, and the others open as ever", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
+  const data = await mkdtemp(join(tmpdir(), "race-")), lab = createLab({ data }); await new Promise(r => lab.listen(0, "127.0.0.1", r)); const browser = await chromium.launch({ executablePath: browserAt }); t.after(async () => { await browser.close(); lab.close(); await rm(data, { recursive: true }); });
+  const url = "http://127.0.0.1:" + lab.address().port + "/", page = await (await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true })).newPage(); page.setDefaultTimeout(20000);
+  await page.addInitScript(kept => { for (const name in kept) localStorage.setItem("lab:" + name, JSON.stringify(kept[name])); }, { ...all, "progress:secondsplash": { v: 2, season: 1, beaten: 2, tides: 1 } });
+  const card = name => page.locator("#games a", { hasText: name }), day = () => page.waitForFunction(() => document.querySelector("iframe")?.contentWindow.playing?.s).then(() => page.evaluate(() => document.querySelector("iframe").contentWindow.playing.day ?? null)), at = () => page.url().replace(url, "/"), list = () => page.waitForFunction(() => !document.querySelector("#list").hidden && document.querySelector("#games a").href);
+  await page.goto(url + "?list"); await list(); assert.match(await card("Second Splash").textContent(), /Today's race/); await card("Second Splash").tap(); assert.match(String(await day()), /^\d{8}$/); assert.equal(at(), "/?game=secondsplash&today");
+  await page.reload(); assert.match(String(await day()), /^\d{8}$/); await page.goBack(); await list(); assert.equal(at(), "/?list"); await card("Hitch").tap(); assert.equal(at(), "/?game=hitch"); await page.goBack(); await list();
+  // By a link to it the list lies behind it. The front door is the race that everybody gets.
+  await page.goto("about:blank"); await page.goto(url + "?game=secondsplash&today"); assert.match(String(await day()), /^\d{8}$/); await page.goBack(); await list(); assert.equal(at(), "/?list"); await page.goto(url); assert.equal(await day(), null);
 });

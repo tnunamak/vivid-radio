@@ -18,7 +18,7 @@ const canvas = $("canvas"), result = $("#result"), copy = $("#copy");
 const url = new URL(location.href), seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const gl = canvas.getContext("webgl2", { alpha: false, depth: false, antialias: false, powerPreference: "low-power" });
 if (!gl) {
-  $("#notice").textContent = "Unfell needs WebGL 2 to draw the sea.";
+  $("#notice").textContent = "Unfell needs WebGL 2 to draw the sea."; globalThis.playing = null;
   throw new Error("WebGL 2 unavailable");
 }
 let draw, stage, s, log, due, mine = null, then, owed, seen, noticeTimer;

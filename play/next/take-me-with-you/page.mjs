@@ -14,12 +14,12 @@ import * as first from "./first.mjs";
 const query = new URLSearchParams(location.search), canvas = document.querySelector("canvas");
 const gl = canvas.getContext("webgl2", { alpha: false, depth: false, antialias: true });
 globalThis.playing = gl ? play() : unavailable();
-if (!gl) delete globalThis.playing;
 
 function unavailable() {
   const line = document.createElement("p");
   line.textContent = "Take Me With You needs WebGL 2. This browser couldn’t start it.";
   document.body.replaceChildren(line);
+  return null;
 }
 
 // A browser can deliver the whole touch to a button in a frame and

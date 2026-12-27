@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict"; import { existsSync } from "node:fs"; import { mkdtemp, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { chromium } from "playwright-core";
-import { GAMES, SHOWN } from "./next/games.mjs"; import { moves } from "./next/way.mjs"; import { createLab } from "./serve.mjs";
+import { GAMES, SHOWN } from "./next/games.mjs"; import { moves } from "./next/way.mjs"; import { openPage } from "./glass.mjs"; import { createLab } from "./serve.mjs";
 
 const close = (a, b, what) => assert.ok(Math.abs(a - b) < .01, `${what}: ${a}, not ${b}`), read = text => text.match(/-?[\d.]+(e-?\d+)?/g).map(Number);
 test("the picture leaves exactly its card, fills the place of the game, and is never squeezed on the way", () => {
@@ -9,6 +9,10 @@ test("the picture leaves exactly its card, fills the place of the game, and is n
     for (const it of seen) { close(it.kx, it.ky, "squeezed"); assert.ok(it.x < .01 && it.y < .01 && it.x + m.width * it.kx > it.width - .01 && it.y + m.height * it.ky > it.height - .01, "the picture does not fill its frame"); }
     for (const [it, box, part] of [[seen[0], card, at], [seen.at(-1), stage, [.5, .5]]]) { for (const side of ["left", "top", "width", "height"]) close(it[side], box[side], side); close(it.x, (box.width - m.width * it.kx) * part[0], "part from the left"); close(it.y, (box.height - m.height * it.ky) * part[1], "part from the top"); }
   }
+});
+
+test("on a phone without WebGL no game leaves its picture over the words that say so", async () => {
+  for (const [id] of SHOWN) { const { playing } = await openPage(new URL(`next/${GAMES[id].folder}/page.mjs?blind`, import.meta.url).href, { blind: true }); assert.ok(playing === null || playing?.ready, id + " neither draws nor says that it cannot"); }
 });
 
 const browserAt = process.env.CHROME || chromium.executablePath();
@@ -33,4 +37,7 @@ test("the way into a game holds nothing up: it moves by place and size alone, le
   await page.goto(url + "?list"); await page.waitForFunction(() => [...document.images].every(it => it.naturalWidth)); await page.evaluate(() => { document.querySelectorAll("#games a")[4].click(); }); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing); await page.touchscreen.tap(195, 330); await clear(page);
   const calm = await visit({ reducedMotion: "reduce" }); await calm.locator("#games a").nth(4).tap(); assert.equal(await there(calm), false); await ready(calm); await calm.goBack(); await calm.waitForFunction(() => !document.querySelector("iframe")); assert.equal(await there(calm), false); assert.deepEqual(await calm.evaluate(() => moved), []);
   await calm.goto(url + "?game=hitch"); assert.equal(await there(calm), false);
+  // A game that cannot start says why, and the picture does not hide it.
+  const blind = await visit(); await blind.addInitScript(() => { const { getContext } = HTMLCanvasElement.prototype; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return /webgl/.test(kind) ? null : getContext.call(this, kind, ...a); }; }); await blind.goto(url + "?list"); await blind.waitForFunction(() => document.images.length === 6 && [...document.images].every(it => it.naturalWidth));
+  for (const id of ["hitch", "unfell", "takeme", "byabreath"]) { await blind.locator("#games a", { hasText: GAMES[id].name }).tap(); await blind.waitForFunction(() => /WebGL 2/.test(document.querySelector("iframe")?.contentDocument?.body?.innerText)); await clear(blind); await blind.goBack(); await blind.waitForFunction(() => !document.querySelector("iframe")); await clear(blind); }
 });

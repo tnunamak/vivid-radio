@@ -11,11 +11,12 @@ import { gone, way } from "./way.mjs";
 const HERE = new URL("./", import.meta.url), ART = new URL("../art/", HERE), ids = Object.keys(GAMES), find = q => document.querySelector(q);
 const stage = find("main"), list = find("#list"), header = find("header"), title = find("#title"), sheet = find("#sheet"), told = find("#told"), chance = most => crypto.getRandomValues(new Uint32Array(1))[0] % most;
 // The address names the game: ?game=puff. ?list is the list of games, and so is a name that no game
-// has. Without either it is the front door: the game itself, with the list behind its sign. Which one
+// has. Without either it is the front door: the game itself, with the list behind its sign. &today asks a
+// game for its race of today. Which one
 // a link named is told only while the stamp of that moment is good.
 const DOOR = "secondsplash", query = () => new URLSearchParams(location.search), front = () => !query().has("game") && !query().has("list");
 const asked = () => { const id = query().get("game"); return ids.includes(id) ? id : null; }, first = asked();
-const address = id => { const url = new URL(location.href); url.searchParams.delete(id ? "list" : "game"); url.searchParams.set(id ? "game" : "list", id ?? ""); return url.pathname + url.search.replace(/\blist=(?=&|$)/, "list"); };
+const address = (id, race = false) => { const url = new URL(location.href), q = url.searchParams; q.delete(id ? "list" : "game"); q.delete("today"); q.set(id ? "game" : "list", id ?? ""); if (race) q.set("today", ""); return url.pathname + url.search.replace(/\b(list|today)=(?=&|$)/g, "$1"); };
 const consent = consentOf(keep), since = consent.stamp();
 let frame = null, recorder = null, last = 0, spent = 0, ended = 0, right = false, stood = 0, begun = false, shut = false, awake = false; const others = find("#others"); globalThis.shelf = shelfOf(keep); // Games with levels ask for it (ladder).
 // The desk looks on from the start, so it knows of each touch whether recording was on at the time.
@@ -42,7 +43,7 @@ function open(id, seen, sinks = 0) {
   desk.open(id, page(), seen); before?.remove(); before = null; if (sinks && frame) { lets(frame, sinks); frame = null; } resting = false; ring.hidden = others.hidden = true; spent = ended = stood = 0; right = begun = false; frame?.remove(); const { name, folder } = GAMES[id]; document.title = find("#name").textContent = name;
   list.hidden = true; stage.hidden = false; sheet.hidden = true; stage.inert = false;
   // A new frame each time leaves nothing behind for the Back button.
-  const mine = frame = Object.assign(document.createElement("iframe"), { title: name, src: new URL(folder + "/index.html?seed=", HERE).href + chance(2 ** 31) });
+  const mine = frame = Object.assign(document.createElement("iframe"), { title: name, src: new URL(folder + "/index.html?seed=", HERE).href + chance(2 ** 31) + (query().has("today") ? "&today" : "") });
   mine.onload = () => {
     if (mine !== frame) return; const view = mine.contentWindow, colour = view.getComputedStyle(view.document.body).backgroundColor; document.body.style.background = colour; document.querySelector("[name=theme-color]").content = colour;
     if (!page()) recorder?.fault("The game did not start", folder); // Without it nothing would be recorded, and nobody would know.
@@ -54,7 +55,7 @@ function open(id, seen, sinks = 0) {
     view.addEventListener("keydown", e => { if (e.key === "Escape") rest(); });
   };
   stage.prepend(mine); place(); // Only now does the line about recording know that a game is there.
-  if (from) way(from, box, stage.getBoundingClientRect(), { ready: () => mine !== frame || page()?.ready });
+  if (from) way(from, box, stage.getBoundingClientRect(), { ready: () => mine !== frame || page() === null || page()?.ready });
 }
 // A game that somebody leaves by following another one sinks on over it, for ms at least and until the
 // other one has drawn itself. Then it fades, and the two are one sea.
@@ -150,10 +151,10 @@ function door(ms) {
 const cardOf = id => cards[SHOWN.findIndex(([it]) => it === id)];
 const cards = SHOWN.map(([id, , { at }]) => {
   const it = document.createElement("a"), picture = Object.assign(new Image(), { alt: "" }), words = document.createElement("span"), name = document.createElement("b"), under = document.createElement("i");
-  picture.style.objectPosition = at; name.textContent = GAMES[id].name; words.append(name, under); it.append(picture, words); it.href = address(id);
+  picture.style.objectPosition = at; name.textContent = GAMES[id].name; words.append(name, under); it.append(picture, words);
   it.onclick = e => {
     if (e.button || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); saw(); const far = list.scrollHeight - list.clientHeight;
-    history.pushState({ list: true }, "", address(id)); open(id, far > 0 ? Math.round(Math.min(1, list.scrollTop / far) * 100) / 100 : 1);
+    history.pushState({ list: true }, "", it.href); open(id, far > 0 ? Math.round(Math.min(1, list.scrollTop / far) * 100) / 100 : 1);
   };
   return it;
 });
@@ -161,15 +162,15 @@ find("#games").replaceChildren(...cards);
 // What somebody has done stands where the words for a newcomer were, so neither crosses the name.
 function draw() {
   if (!title.dataset.name) { title.dataset.name = "asked"; import("./wordmark.mjs").then(it => { title.querySelector("span").innerHTML = it.default; }, () => { title.querySelector("span").textContent = "Jellyfish Jam"; }); }
-  standing(shelf(shelf.stamp()), SHOWN).forEach(({ id, line, it: { sign }, n, have, says, tells, fresh }, i) => {
+  standing(shelf(shelf.stamp()), SHOWN).forEach(({ id, line, it: { sign }, n, have, says, tells, fresh, race }, i) => {
     const card = cards[i], [picture, words] = card.children; if (!picture.src) picture.src = new URL(id + ".webp", ART).href;
-    words.lastChild.innerHTML = (n && sign ? marks(sign, have) : "") + says; card.className = fresh ? "new" : "";
+    words.lastChild.innerHTML = (n && sign ? marks(sign, have) : "") + says; card.className = fresh ? "new" : ""; card.href = address(id, race);
     card.setAttribute("aria-label", [GAMES[id].name + ".", fresh && "New.", line, tells].filter(Boolean).join(" "));
   });
 }
 function go() { if (front() && shut) history.replaceState(null, "", address()); const id = asked() ?? (front() ? DOOR : null); if (id) open(id); else home(); }
 // Whoever comes by a link to one game finds the list behind it, so the phone's Back button leads there too.
-if (first && !history.state?.list) { history.replaceState(null, "", address()); history.pushState({ list: true }, "", address(first)); }
+if (first && !history.state?.list) { const to = address(first, query().has("today")); history.replaceState(null, "", address()); history.pushState({ list: true }, "", to); }
 addEventListener("popstate", go); go();
 // A stopped game shows no pictures, so the recorder counts none.
 requestAnimationFrame(function look(now) { requestAnimationFrame(look); if (!sheet.hidden) { still()?.stop(); hears(); } goes(); below(); desk.look(page(), resting ? 0 : now - last); if (!document.hidden) door(awake ? Math.min(1000, now - last) : 0); awake = true; last = now; if (recorder && says()) agree(); });

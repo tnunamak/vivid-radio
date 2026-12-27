@@ -251,7 +251,7 @@ build();
 if (!lost && lesson.wanted) lesson.first();
 if (!muted) sound.prepare();
 frame(performance.now());
-globalThis.playing = lost ? undefined : {
+globalThis.playing = lost ? null : {
   get s() { return (real ?? kept?.game ?? game).s; },
   get log() { return real ? none : (kept?.game ?? game).log; },
   get lesson() { return lesson.rows; },

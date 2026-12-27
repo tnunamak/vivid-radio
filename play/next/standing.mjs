@@ -24,7 +24,7 @@ const waits = (shelf, it, day) => !!it.daily && lit(shelf, it) > 0 && !kept(shel
 export function standing(shelf, shown, day = today()) {
   const all = shown.map(([id, line, it]) => { const n = plays(shelf, id), have = lit(shelf, it); return { id, line, it, n, have, says: !n ? it.brief : have === null ? often(n) : "", tells: !n ? "" : have === null ? often(n) + "." : `${have} of ${it.sign.most} ${it.sign.what}.` }; });
   const fresh = all.some(q => q.n) && all.find(q => !q.n) || all.find(q => waits(shelf, q.it, day));
-  return all.map(q => ({ ...q, fresh: q === fresh, says: q === fresh && q.n ? "Today's race" : q.says }));
+  return all.map(q => { const race = q === fresh && q.n > 0; return { ...q, fresh: q === fresh, race, says: race ? "Today's race" : q.says }; });
 }
 
 const SHAPE = { dot: '<circle cx="5" cy="5" r="3.5"/>', ring: '<circle cx="5" cy="5" r="3.2"/>', star: '<path d="M5 .6 6.3 3.6 9.6 3.9 7.1 6.1 7.8 9.3 5 7.6 2.2 9.3 2.9 6.1 .4 3.9 3.7 3.6z"/>' };

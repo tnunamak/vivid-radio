@@ -10,6 +10,7 @@ import { NAME as DOUBLECROSS } from "./double-cross/name.mjs";
 // own    the person's part of a log that holds both sides.
 // says   what is worth telling about the setting.
 // A game on this list offers ready beside its state: whether it has drawn itself. Until then its picture lies over it.
+// One that cannot start on this phone says why on its page, and playing is null.
 // The games page shows these, in this order, with a picture (art/<name>.webp) and one line. The
 // others can still be opened by whoever has their address. All that the page knows of a game is here:
 // brief  two to four words, for whoever has not played it yet. A screen reader hears the whole line.
@@ -17,7 +18,8 @@ import { NAME as DOUBLECROSS } from "./double-cross/name.mjs";
 // sign   what somebody has done, in marks: how many there are (most), and the numbers on the phone that say how
 //        many are lit. Each is [its name, the field in it, how much to add, and how much for each of another
 //        field], and the greatest counts. Without a sign the card says how often it was played.
-// daily  where the race of each day lies, for a game that has one. It waits for whoever has a mark there.
+// daily  where the race of each day lies, for a game that has one. It waits for whoever has a mark there, and
+//        its card then opens the game with ?today.
 export const SHOWN = [
   ["secondsplash", "Catch gold and carry it home. Rivals ram you for it.", { brief: "Catch gold. Get home.", at: "50% 40%", daily: "progress:secondsplash:today",
     sign: { mark: "dot", most: 10, what: "rivals beaten", colours: ["#ff6a4d", "#b78cff", "#ff8fc0", "#5fd39a", "#6fa8ff"], from: [["progress:secondsplash", "beaten", -5, [5, "season"]]] } }],
