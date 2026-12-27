@@ -308,12 +308,31 @@ export function createScene(canvas, paper) {
       put(RING, midX, midY, 6 + 50 * p, 0, e.side, 1 - p, 2.4 * (1 - p) + .6);
     }
   }
+  // A cut took the fish of the other's ring: the ring lights up in the colour of whoever cut, and in it the fish leap and turn to that colour.
+  // Then they stream out where the line was cut, and on to their new side. The place in the middle of the way is the gap.
+  function taken(e, age, s, calm) {
+    const own = e.side ? 1 : -1, light = soft(0, .08, age) * (1 - soft(.3, .62, age)); if (light > 0) area(e.polygon, 0, e.side, .55 * light);
+    for (let j = 0; j < e.catch.length; j++) {
+      const f = e.catch[j], late = SHUT + .022 * j, a = Math.atan2(f.vy, f.vx), up = calm ? 0 : Math.sin(clamp((age - .012 * j) / .42, 0, 1) * Math.PI), turned = mix(hue[f.id % FISH], own, soft(.05, .28, age));
+      if (age < late) {
+        if (age < .5) put(RING, f.x, f.y, 7 + 26 * age, 0, e.side, 1 - 2 * age, 1.8);
+        little(f.x, f.y - 9 * up, a + spin(Math.atan2(e.y - f.y, e.x - f.x) - a) * soft(.25, .5, age), 1.12 + .7 * up, age * 40 + j, turned, 1); continue;
+      }
+      const p = (age - late) / HOME; if (p >= 1) continue;
+      const tx = barX(e.side, clamp((s.score[e.side] - e.catch.length + j + 1) / N.goal, 0, 1)), ty = BARS.y, mx = 2 * e.x - (f.x + tx) / 2, my = 2 * e.y - (f.y + ty) / 2;
+      const at = q => [(1 - q) ** 2 * f.x + 2 * q * (1 - q) * mx + q * q * tx, (1 - q) ** 2 * f.y + 2 * q * (1 - q) * my + q * q * ty];
+      for (let k = 0; k < 4; k++) {
+        const q = clamp(p - k * .05, 0, 1), [x, y] = at(q), [nextX, nextY] = at(q + .02); put(SPARK, x, y, 11 - k * 2, 0, e.side, (1 - k * .22) * .95, 0);
+        if (!k) little(x, y, Math.atan2(nextY - y, nextX - x), 1.12, age * 40 + j, own, 1);
+      }
+    }
+  }
   function haul(e, age, s, calm, quiet) {
     const caught = e.catch.length;
     if (!caught) return;
     const own = e.side ? 1 : -1;
-    gather(e, age, calm);
-    for (let j = 0; j < caught; j++) {
+    if (e.kind === "prize") taken(e, age, s, calm); else gather(e, age, calm);
+    if (e.kind === "loop") for (let j = 0; j < caught; j++) {
       const f = e.catch[j], late = SHUT + .022 * j, a = Math.atan2(f.vy, f.vx);
       if (age < late) {
         const x = pulledX(f.x, f.y), y = pulledY(f.x, f.y), home = Math.atan2(midY - f.y, midX - f.x);
@@ -402,6 +421,7 @@ export function createScene(canvas, paper) {
     for (let i = 0; i < effects.length; i++) {
       const e = effects[i], age = clock - e.at;
       if (e.kind === "loop") { moment(e, age, calm, look.quiet); haul(e, age, s, calm, look.quiet); }
+      if (e.kind === "prize") haul(e, age, s, calm, look.quiet);
       if (e.kind === "snap") broke(e, age, s, t, calm);
       if (e.kind === "hold") held(e, age);
       if (e.kind === "rise") risen(e, age);

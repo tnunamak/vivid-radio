@@ -40,6 +40,9 @@ export const CLEAR = 14, SKIPS = 5;
 export const after = (level, lead) => Math.min(STATIONS.length, level + (lead >= CLEAR && level + 2 <= SKIPS ? 2 : 1));
 export const red = s => s.force === undefined ? RED[s.level - 1] : strength(s.force);
 
+// Where the fish of a cut ring go to whoever cut it (k.loyal), a cut is worth more to Red and so is the danger to its own ring. It looks at a
+// ring that has only just begun (early), and sets off when it may come a little too late (dares, in px).
+const PLAIN = { gain: 0, risk: 1, early: .62, dares: 0 }, LOYAL = { gain: 1, risk: 2, early: .9, dares: 40 }, bent = k => k.loyal ? LOYAL : PLAIN;
 const BEYOND = 26, AGAIN = 600; // How far through the line it swims, and the ticks from one look to the next.
 const SCHOOLS = 12; // It thinks about so many schools, one or a few in a tick, for the way round a line is the longest thought of all.
 
@@ -72,7 +75,7 @@ function choice(m, all, me, foe, r, need, k) {
       const on = dist(me, end) + TAU * lap * i / 16, b = a + side * TAU * i / 16; if (was + on < k.long) continue;
       risk = Math.max(risk, Math.min(1, (way - 45 - Math.max(on + k.fresh, dist(foe, { x: c.x + Math.cos(b) * lap, y: c.y + Math.sin(b) * lap }))) / 90));
     }
-    const safe = n * (1 - r.guard * risk); let value = safe / way;
+    const safe = n * (1 - r.guard * risk * bent(k).risk); let value = safe / way;
     if (n < need) for (const o of all) {
       const on = way + r.next * (Math.abs(dist(end, o.c) - o.lap) + TAU * o.lap + 25), worth = more => (safe + r.next * Math.min(more, need - n)) / on; if (worth(o.n) <= value) continue; // Not even with all its fish.
       let more = 0; for (const id of o.got) more += !got.includes(id); if (more) value = Math.max(value, worth(more));
@@ -82,7 +85,7 @@ function choice(m, all, me, foe, r, need, k) {
 }
 // The nearest place where the other's line can break, if it has begun a ring.
 function weak(board, me, k) {
-  const it = ring(board, 0, .62); if (!it) return null;
+  const it = ring(board, 0, bent(k).early); if (!it) return null;
   const w = board.needles[0].wake; let best = null;
   for (let j = it.j + 1; j < w.length; j += 4) if (breaks(w, w[j].d, k)) { const far = dist(me, w[j]); if (!best || far < best.far) best = { x: w[j].x, y: w[j].y, far, count: it.count, left: it.left }; }
   return best;
@@ -136,7 +139,7 @@ export function play(s, board, last, k) {
   if (me.still > 0) { rest(); return m.hand; }
   // Done. This one (sure) goes on with its ring when it has only crossed a line on the way, or closed an empty little loop.
   // It also goes on with a cut when it has only closed a loop of its own: the other has seen it look.
-  const goes = () => m.plan === "look" || m.plan === "cut", keeps = e => r.sure && (goes() ? e.kind === "loop" : m.plan === "ring" && m.route.length > 2 && !e.catch?.length);
+  const goes = () => m.plan === "look" || m.plan === "cut", keeps = e => r.sure && (goes() ? e.kind === "loop" : m.plan === "ring" && m.route.length > 2 && (e.kind === "snap" || !e.catch?.length));
   if (last.some(e => (e.kind === "loop" && e.side || e.kind === "snap" && e.by) && !keeps(e))) rest();
   const need = k.goal - s.score[1], home = open => { // The shortest way over its own line, which closes the ring that it has begun.
     const it = ring({ needles: [{ wake: me.wake }], fish: m.fish }, 0, open); if (!it) return null;
@@ -155,7 +158,7 @@ export function play(s, board, last, k) {
       else { m.eye = { x: at.x, y: at.y, since: m.eye.since }; if (m.plan === "cut" && dist(me, at) > 40) m.route = through(at); }
     } else if (r.sure) { // It cuts when it can be there in time, and when that is worth more than what is left of its own ring.
       const way = at && r.wait * STEP * k.speed + at.far + 8, mine = m.plan === "ring" ? m.n / Math.max(44, long([me, ...m.route]) + 18) : 1 / k.speed;
-      if (at && s.tick >= m.until && way < at.left * 1.05 + (.1 - r.delay * STEP) * k.speed && (s.score[0] + at.count >= k.goal ? 3 : 1) * (at.count * r.cut + .8) / (way + 26) > mine) see(at);
+      if (at && s.tick >= m.until && way < at.left * 1.05 + (.1 - r.delay * STEP) * k.speed + bent(k).dares && (s.score[0] + at.count >= k.goal || k.loyal && at.count >= need ? 3 : 1) * (at.count * (r.cut + bent(k).gain) + .8) / (way + 26) > mine) see(at);
       else if (m.plan === "ring" && !m.home) { const it = home(.35); if (it && it.count >= Math.min(need, m.n) && !across(w, [me, ...it.way], k)) { m.route = it.way; m.home = 1; } }
     } else if (at && s.tick >= m.until && at.count * r.cut / (at.far + r.wait * STEP * r.pace * .5 + 40) > (m.plan ? m.value : 0)) see(at);
     if (!m.plan && !m.think) { const all = schools(board, me, r, k); m.think = { schools: r.sure ? choice(m, all, me, board.needles[0], r, need, k) : all.slice(0, SCHOOLS).map(({ c, lap, value }) => ({ c, lap, value })), line: w, wall: null }; made = true; }

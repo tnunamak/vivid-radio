@@ -114,6 +114,7 @@ function broken(g, e, age, s) {
 function patch(g, e, age) {
   const i = e.side, won = e.catch.length, c = color[i];
   g.save();
+  if (e.kind === "prize") { g.globalAlpha = clamp((.7 - age) * 2, 0, 1); shape(g, e.polygon, c + "87"); return g.restore(); }
   g.globalAlpha = won ? clamp((1.14 - age) * 1.7, 0, 1) : clamp(1 - age * 2.6, 0, 1);
   shape(g, e.polygon, won ? c + "87" : deep + "88");
   if (won && i === 1) {
@@ -150,10 +151,10 @@ function breach(g, e, age, calm, quiet) {
   }
   if (!e.catch.length || quiet) return;
   const label = name[e.side] + " +" + e.catch.length;
-  const x = clamp(e.x, 67, W - 67);
+  const x = e.kind === "prize" && e.spot ? e.spot.x : clamp(e.x, 67, W - 67); // Over a cut there are words.
   const top = Math.min(...e.polygon.map(p => p.y)), bottom = Math.max(...e.polygon.map(p => p.y));
   const lift = 33 + Math.min(1, age * 2) * 20;
-  const y = top > N.top + 60 ? top - lift : Math.min(bottom + lift, H - 65);
+  const y = e.kind === "prize" && e.spot ? e.spot.y : top > N.top + 60 ? top - lift : Math.min(bottom + lift, H - 65);
   g.save(); g.globalAlpha = clamp((1.32 - age) * 4, 0, 1);
   const w = 88;
   box(g, x - w / 2, y - 15, w, 30, 15, color[e.side]);
@@ -186,7 +187,7 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, next, 
   }
   for (const e of effects) {
     const age = clock - e.at;
-    if (e.kind === "loop") patch(g, e, e.finish ? Math.min(.7, age) : age);
+    if (e.catch) patch(g, e, e.finish ? Math.min(.7, age) : age);
   }
   const loose = freed(effects, clock);
   for (const f of s.fish) {
@@ -198,7 +199,7 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, next, 
   }
   for (const i of [1, 0]) wake(g, s.needles[i].wake, i, t, burns);
   for (const e of effects) if (e.kind === "snap") broken(g, e, clock - e.at, s);
-  for (const e of effects) if (e.kind === "loop") {
+  for (const e of effects) if (e.catch) {
     breach(g, e, clock - e.at, calm, quiet);
   }
   for (const [i, n] of s.needles.entries()) needle(g, n, i, spines[i], calm ? 0 : t * 5 + tails[i]);

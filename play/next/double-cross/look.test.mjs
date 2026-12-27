@@ -214,3 +214,16 @@ test("with reduced motion a cut neither flickers nor whips", () => {
     assert.equal(seen.size === 1, calm, calm + ": " + [...seen].slice(0, 4).join(" | "));
   }
 });
+
+test("the fish that a cut takes stay in their place at first, turn to the colour of whoever cut, leave through the gap and reach that bar when the score does", () => {
+  const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()); prepare(scene);
+  for (const side of [0, 1]) {
+    const s = begin(3), taken = s.fish.splice(0, 4), polygon = [[-40, -40], [40, -40], [40, 40], [-40, 40]].map(([x, y], d) => ({ x: 200 + x, y: 400 + y, d })), others = s.fish.length, own = side ? 1 : -1; taken.forEach((f, i) => Object.assign(f, { x: 190 + 7 * i, y: 396 })); s.score = side ? [0, 4] : [4, 0];
+    scene.draw({ ...s, fish: [...taken, ...s.fish] }, { ...plainLook(s), whose: new Map(taken.map(f => [f.id, 1 - side])) }, 9); // Before the cut they had the other colour.
+    const effects = [{ kind: "prize", side, x: 160, y: 400, catch: taken, polygon, at: 1 }], at = age => { made.sent.length = 0; const look = { ...plainLook(s), clock: 1 + age, effects }; scene.draw(s, look, 1 / 60); draw(pencil().getContext(), s, look); return shoalOf(made.sent).slice(others); };
+    const now = at(.01), near = age => Math.min(...at(age).map(f => Math.hypot(f[0] - 160, f[1] - 400))); assert.equal(now.length, 4); for (const [i, f] of now.entries()) { assert.ok(Math.hypot(f[0] - taken[i].x, f[1] - taken[i].y) < 4); assert.ok(f[6] * own < -.9, "it had no colour of the other's before"); }
+    for (const f of at(.3)) assert.ok(f[6] * own > .99, "it is not yet of the new side"); for (const [i, f] of at(.45).entries()) assert.ok(Math.hypot(f[0] - taken[i].x, f[1] - taken[i].y) < 10, "it leaves before it was seen to turn");
+    assert.ok(Math.min(...[.7, .74, .78, .82].map(near)) < 12, "they do not pass the gap"); const last = at(1.06).at(-1); assert.ok(Math.hypot(last[0] - barX(side, 4 / N.goal), last[1] - BARS.y) < 24); assert.equal(at(1.2).length, 0);
+    assert.equal(arrived(s, side, effects, 1.9, () => 1), 0); assert.equal(arrived(s, side, effects, 2.1, () => 1), 4 / N.goal); assert.equal(arrived(s, 1 - side, effects, 2.1, () => 1), 0);
+  }
+});

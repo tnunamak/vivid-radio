@@ -36,7 +36,9 @@ export const N = Object.freeze({
 // a second has that limit: the place that the swimmer makes for is never further ahead than `lead`, so it turns with the finger.
 export const SNAP = Object.freeze({ ...N, gain: 2.5, lead: 18, glide: 18, speed: 175, long: 220, fresh: 80, still: .8, late: 10, big: 8, tight: 21 });
 export const LEVELS = RED.length;
-export const numbers = s => s.snap ? SNAP : N;
+// The evenings after the seventh Red. Each changes one rule. loyal: whoever cuts a ring gets the fish in it, from the moment that only so much of it is missing.
+export const EVENINGS = Object.freeze({ loyal: Object.freeze({ ...SNAP, loyal: .64 }) });
+export const numbers = s => s.evening ? EVENINGS[s.evening] : s.snap ? SNAP : N;
 
 function needle(points, angle) {
   let d = 0;
@@ -51,8 +53,9 @@ function needle(points, angle) {
 // snap: the game as it is now, with the level of Red. shy: somebody who has never seen a line break. Red goes round
 // their lines until they have broken one (s.broke), and breaks none before.
 // force: how strong Red is (./red.mjs). Recordings from before there was one have none, and their Red goes by the level alone.
+// evening: one of EVENINGS, or none.
 // Without snap it is the game of the earlier recordings, whose state must keep its form: their marks count every field.
-export function start(seed = 1, { cpu = true, spendBoth = N.spendBoth, snap = false, level = 1, force = null, shy = false } = {}) {
+export function start(seed = 1, { cpu = true, spendBoth = N.spendBoth, snap = false, level = 1, force = null, shy = false, evening = null } = {}) {
   const r = random(seed), [x, y] = N.opening;
   const curl = [{ x: x + N.looseX, y: y + N.looseY }];
   for (let i = 0; i <= N.arcSteps; i++) {
@@ -74,7 +77,7 @@ export function start(seed = 1, { cpu = true, spendBoth = N.spendBoth, snap = fa
   const s = { seed, spendBoth, inbox: [], tick: 0, t: 0, over: false, winner: null, score: [0, 0], events: [], fish, pearl: null,
     needles: [needle(curl, N.endAngle), needle([{ x: N.copper[0], y: N.copper[1] }], Math.PI)],
     cpu: cpu ? { route: [], hand: { down: false } } : null };
-  if (snap) { s.snap = true; s.level = clamp(level | 0, 1, LEVELS); s.shy = !!shy; s.broke = false; for (const n of s.needles) n.still = 0; if (cpu) s.cpu = mind(seed); if (force !== null) s.force = clamp(force | 0, 0, MOST); }
+  if (snap) { s.snap = true; s.level = clamp(level | 0, 1, LEVELS); s.shy = !!shy; s.broke = false; for (const n of s.needles) n.still = 0; if (cpu) s.cpu = mind(seed); if (force !== null) s.force = clamp(force | 0, 0, MOST); if (Object.hasOwn(EVENINGS, evening ?? "")) s.evening = evening; }
   return s;
 }
 
@@ -95,7 +98,7 @@ export const LAST = 60; // The ids of the last school begin here.
 
 // The rules of this match and the numbers it began with, as they go into its recording. ../games.mjs begins one from them.
 // snap 1 had seven Reds. Since 2 one number says how strong it is.
-export const named = s => ({ snap: s.force === undefined ? 1 : 2, level: s.level, ...(s.force !== undefined && { force: s.force }), shy: +s.shy });
+export const named = s => ({ snap: s.force === undefined ? 1 : 2, level: s.level, ...(s.force !== undefined && { force: s.force }), shy: +s.shy, ...(s.evening && { evening: s.evening }) });
 
 // Wake nodes are immutable. Copy the arrays so a picture still shows
 // only what was there when it was taken. Neither thumb nor aim is visible.

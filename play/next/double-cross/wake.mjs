@@ -106,12 +106,17 @@ function snap(s, wakes, group, k, heads) {
     const side = 1 - h.side, w = wakes[side], d = h.marks[side];
     if (h.own) continue;
     if (h.together || !breaks(w, d, k, heads[side])) { s.events.push({ kind: "hold", side, by: h.side, x: h.x, y: h.y }); continue; } // It held, and that is seen, too.
-    const dead = between(w, w[0].d, d);
+    const dead = between(w, w[0].d, d), { won, polygon } = k.loyal ? prize(s, side, d, k.loyal) : {};
     trim(w, d);
     s.needles[side].still = Math.round(k.still / STEP);
+    if (won) { s.score[h.side] += won.length; s.fish = s.fish.filter(f => !won.includes(f)); }
     s.events.push({ kind: "snap", side, by: h.side, x: h.x, y: h.y, dead });
+    if (won?.length) s.events.push({ kind: "prize", side: h.side, x: h.x, y: h.y, catch: won, polygon });
   }
 }
+
+// The fish of the ring that a cut at d goes through, if at most `open` of that ring is still missing. A cut before the ring leaves it whole.
+function prize(s, side, d, open) { const it = ring(s, side, open); return it && d >= it.polygon[0].d ? { won: s.fish.filter(f => inside(f, it.polygon)), polygon: it.polygon } : {}; }
 
 // k: the numbers of a break, or nothing in the game of the earlier recordings, where a crossing ties the two lines.
 export function resolve(s, moves, length, k = null) {
@@ -247,13 +252,14 @@ export function ring(board, side, open = .4) {
 // Whose fish are these, if everybody closed their loop now by the shortest way? A loop counts from the moment
 // that only a third of its line is missing. While two lines are tied, a cut
 // that somebody is near says it too. Whoever is nearest to closing has the fish.
+// open: see ring(). Where a cut takes the fish of a ring, they have to show whose they are from the same moment on.
 // Returns the side of every fish that is in somebody's loop, by its id.
-export function claims(board, hints = []) {
+export function claims(board, hints = [], open) {
   const all = [];
   for (const [side, h] of hints.entries()) if (h && dist(board.needles[side], h.p) < 90) all.push({ side, polygon: h.polygon, left: dist(board.needles[side], h.p) });
   for (const side of [0, 1]) {
     if (board.needles[side].still > 0) continue; // Nobody closes a loop whose line has just been broken.
-    const best = ring(board, side);
+    const best = ring(board, side, open);
     if (best) all.push({ side, ...best });
   }
   const whose = new Map(); all.sort((a, b) => b.left - a.left);

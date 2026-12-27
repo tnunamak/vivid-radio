@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { STEP, dist, random, tenth } from "../../kit/run.mjs";
 import { pack } from "../../kit/tape.mjs";
-import { LEVELS, N, SNAP, start, step, run, view } from "./rules.mjs";
+import { EVENINGS, LAST, LEVELS, N, SNAP, start, step, run, view } from "./rules.mjs";
 import { mark } from "../../kit/session.mjs";
 import { GAMES } from "../games.mjs";
 import { MOST, RED, STATIONS, station, strength } from "./red.mjs";
-import { resolve, inside, offer } from "./wake.mjs";
+import { claims, resolve, inside, offer } from "./wake.mjs";
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-7, a + " != " + b);
 const length = w => w.at(-1).d - w[0].d;
@@ -373,4 +373,33 @@ test("Red gets stronger without a step, and is never faster or quicker to see th
 test("the last school is fair also when both are in one corner", () => {
   const far = force => { let most = 0; const r = random(5); for (let i = 0; i < 400; i++) { const s = start(1 + i, { snap: true, cpu: false, ...(force && { force }) }), x = i % 2 ? 20 : 380, y = i % 4 < 2 ? 110 : 690; for (const n of s.needles) { const at = [x + r.in(0, 110) * (i % 2 ? 1 : -1), y + r.in(0, 110) * (i % 4 < 2 ? 1 : -1)]; Object.assign(n, swum([at, at])); } s.tick = Math.round((SNAP.seconds - SNAP.late) / STEP) - 1; step(s); const e = s.events.find(e => e.kind === "rise"), [a, b] = s.needles.map(n => dist(n, e)); most = Math.max(most, Math.abs(a - b)); assert.ok(s.fish.slice(-SNAP.big).every(f => f.x > 40 && f.x < 360 && f.y > SNAP.top && f.y < SNAP.bottom)); } return most; };
   const now = far(100), before = far(0); assert.ok(now < 62, "one had it " + now + " nearer"); assert.ok(before > 90, "the earlier recordings keep theirs: " + before);
+});
+
+// An evening has one more rule. loyal: a cut takes the fish of the ring that it goes through.
+const EVENING = { snap: true, evening: "loyal" }, turn = (from, to, r = 60) => Array.from({ length: 60 }, (_, i) => { const a = from + (to - from) * i / 59; return [200 + r * Math.cos(a), 400 + r * Math.sin(a)]; });
+// The second swimmer has drawn a tail and then so much of a ring around four fish. The first swims down through it at x.
+function robbed(x, arc, opts = EVENING, tail = 170) {
+  const s = start(1, { cpu: false, ...opts }), ring = turn(Math.PI, Math.PI + arc), y = x < 140 ? 380 : 320, long = Array.from({ length: 40 }, (_, i) => [140 - tail + tail * i / 40, 400]);
+  s.needles = [swum([[x, y], [x, y + 8]]), swum([...(tail ? long : []), ...ring])]; s.fish.splice(4); s.fish.forEach((f, i) => Object.assign(f, { x: 190 + 5 * i, y: 395, vx: 0, vy: 0 })); s.fish.push({ ...s.fish[0], id: 40, x: 30, y: 600 });
+  const events = []; for (let i = 1; i <= 45; i++) { step(s, [{ down: true, x: 200, y: 400 + i }, null]); events.push(...s.events); } return { s, events, prize: events.find(e => e.kind === "prize"), cut: events.find(e => e.kind === "snap") };
+}
+test("in the evening of loyal fish a cut through a ring takes the fish in it, and a cut elsewhere takes none", () => {
+  const { s, prize, cut } = robbed(210, 5); assert.ok(cut && prize, "nothing was cut"); assert.deepEqual(s.score, [4, 0]); assert.equal(prize.side, 0); assert.deepEqual(prize.catch.map(f => f.id), [0, 1, 2, 3]); assert.deepEqual(s.fish.map(f => f.id), [40]); assert.ok(prize.catch.every(f => inside(f, prize.polygon)));
+  const tail = robbed(100, 5, EVENING, 300); assert.ok(tail.cut); assert.ok(!tail.prize, "it only cut what lay before the ring"); assert.deepEqual(tail.s.score, [0, 0]); assert.equal(tail.s.fish.length, 5);
+  const open = robbed(180, 3); assert.ok(open.cut); assert.ok(!open.prize, "less than half of a ring is none"); assert.equal(open.s.fish.length, 5);
+  const before = robbed(210, 5, { snap: true }); assert.ok(before.cut); assert.ok(!before.prize); assert.deepEqual(before.s.score, [0, 0]); assert.equal(before.s.fish.length, 5);
+});
+test("whole matches of that evening: no fish is lost or counted twice, each one had its colour before the cut, and the recording plays the same", async () => {
+  const rules = await GAMES.doublecross.load(), hand = seed => { let a = seed, x = 200, y = 400; const r = random(seed); let bend = .02; return tick => { if (tick % 200 === 0) bend = r.in(.012, .034) * (r() < .5 ? 1 : -1); a += bend; x += Math.cos(a) * .6; y += Math.sin(a) * .6; return { down: true, x, y }; }; };
+  const taken = [0, 0]; let blank = 0, all = 0;
+  for (let seed = 1; seed <= 16; seed++) {
+    const s = start(seed, { ...EVENING, level: 6, force: 210 }), tune = JSON.parse(JSON.stringify(rules.named(s))), again = GAMES.doublecross.begin(rules, seed, tune).s, one = hand(seed), two = hand(seed), whole = s.fish.length; assert.deepEqual(tune, { snap: 2, level: 6, force: 210, shy: 0, evening: "loyal" });
+    let whose = new Map(), late = 0; while (!s.over) {
+      whose = claims(s, [], EVENINGS.loyal.loyal); step(s, [one(s.tick)]); step(again, [two(again.tick)]); late += s.events.some(e => e.kind === "rise") ? s.fish.filter(f => f.id >= LAST).length : 0;
+      for (const e of s.events) if (e.kind === "prize") { taken[e.side] += e.catch.length; for (const f of e.catch) { all++; blank += !whose.has(f.id); } }
+      if (s.events.length) assert.equal(s.fish.length + s.score[0] + s.score[1], whole + late, "seed " + seed + ", " + s.t);
+    }
+    assert.equal(mark(again), mark(s));
+  }
+  assert.ok(taken[0] + taken[1] > 40 && taken[1] > 10, taken + " fish were taken"); assert.ok(blank < all * .02, blank + " of " + all + " had no colour");
 });

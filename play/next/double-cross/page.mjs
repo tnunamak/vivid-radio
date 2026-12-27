@@ -1,7 +1,7 @@
 import { W, H, STEP, clamp, tenth } from "../../kit/run.mjs";
 import { pack } from "../../kit/tape.mjs";
 import { createSound } from "../../kit/sound.mjs";
-import { SNAP as N, LEVELS, named, start, step, view } from "./rules.mjs";
+import { EVENINGS, SNAP as N, LEVELS, named, numbers, start, step, view } from "./rules.mjs";
 import { createLesson } from "../../kit/lesson.mjs";
 import { asked, ladder } from "../../kit/shelf.mjs";
 import { saved, whole } from "../../kit/progress.mjs";
@@ -15,6 +15,7 @@ import { draw } from "./water.mjs";
 import { createScene, free } from "./scene.mjs";
 
 const HOLD = .22; // Seconds: a break stops the picture.
+const SAYS = { loyal: "Cut a ring, take its fish!" };
 const SHOWS = 2; // Whoever goes on before Red's cut comes is asked to wait for it so many times and no more.
 let canvas = document.querySelector("canvas"), scene = null, g = null;
 const sound = createSound(), audio = document.querySelector("#audio");
@@ -24,6 +25,7 @@ let seed = query.has("seed") ? Number(query.get("seed")) | 0 : crypto.getRandomV
 // shown: how often it was to be shown that. strong: how strong this hand is (./rank.mjs), which nobody sees yet. It has a name of its own, for
 // a page from before there was a rank writes the other one without it.
 const fixed = query.has("level") ? clamp(Math.trunc(+query.get("level")) || 1, 1, LEVELS) : null;
+const evening = Object.hasOwn(EVENINGS, query.get("evening") ?? "") ? query.get("evening") : null; // Until the seventh Red leads to one, only the address does.
 const rungs = ladder("doublecross", { most: LEVELS, falls: true }), memory = saved(fixed ? null : "doublecross", 1, it => ({ lost: whole(it?.lost, 0, 1, 0), cut: whole(it?.cut, 0, 1, 0), shown: whole(it?.shown, 0, SHOWS, 0) }), (a, b) => ({ lost: a.lost, cut: Math.max(a.cut, b.cut), shown: Math.max(a.shown, b.shown) })), strong = saved(fixed ? null : "doublecross:rank", 1, rank.read, rank.both);
 const tells = asked(); // Whether the page around can say how strong Red was. If not, Red is as it was in the time of that page.
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -39,6 +41,7 @@ const look = { clock: 0, spines: null, tails: null, effects: null, whose: null, 
 export function recording() { return { seed, level: s.level, force: s.force, shy: s.shy, logs: [pack(log)], ticks: s.tick }; }
 export function picture() { return { ...view(s), whose: look.whose }; }
 
+const mine = () => calmly(claims(s, [], numbers(s).loyal), clock / STEP); // Whose every fish is.
 const place = (x, y) => { const box = canvas.getBoundingClientRect(); return [box.left + x * box.width / W, box.top + y * box.height / H]; };
 const lesson = createLesson({
   name: "doublecross", canvas: () => canvas, calm, wake: "Beat Red!", ...first, say: s => first.say(kept?.s ?? s),
@@ -61,7 +64,7 @@ function settle() {
   look.next = clamp(level, 1, LEVELS); memory.save({ ...now, lost }); if (s.force !== undefined) strong.save(rank.after(strong.latest(), s.force, s.winner === null ? .5 : 1 - s.winner)); if (!fixed) rungs.reach(look.next);
 }
 function copy(other) { kept = { s, queue, effects, spines, tails, started, clock, lastTurn }; s = other; queue = []; effects = effects.slice(); spines = spines.map(q => q.slice()); tails = tails.slice(); started = true; }
-function back() { ({ s, queue, effects, spines, tails, started, clock, lastTurn } = kept); kept = null; calmly = steady(); watch = marks(); look.marks = []; look.whose = calmly(claims(s), clock / STEP); }
+function back() { ({ s, queue, effects, spines, tails, started, clock, lastTurn } = kept); kept = null; calmly = steady(); watch = marks(); look.marks = []; look.whose = mine(); }
 // The next match. After a whole one without any cut, Red's is shown before it, and it waits for another touch: yes.
 // Only a cut that has been seen counts, so whoever goes on before it comes is shown it another time. After that it is let be, and Red cuts nothing.
 function another() {
@@ -72,13 +75,14 @@ const beside = e => ({ x: clamp(e.x, 110, W - 110), y: clamp(e.y - 56, N.top + 2
 function restart(wait = null, uses = 0) {
   if (!wait) lesson.hush(); // First, for a copy that is still shown gives the page its old match back.
   if (s?.over && !real) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own, and so does the match that waits.
-  const level = fixed ?? rungs.anew(), { lost, cut } = memory.load(); strong.load(); s = start(seed, { snap: true, level, force: tells ? station(level, fixed ? 0 : lost) : null, shy: !fixed && !cut }); real = null; fresh = false;
+  const level = fixed ?? rungs.anew(), { lost, cut } = memory.load(); strong.load(); s = start(seed, { snap: true, level, force: tells ? station(level, fixed ? 0 : lost) : null, shy: !fixed && !cut, evening }); real = null; fresh = false;
   if (wait) { real = wait; s = first.practice(seed, {}, uses); lit = performance.now(); }
   pointer = null; queue = []; log = []; started = false;
-  effects = []; calmly = steady(); watch = marks(); look.marks = []; look.whose = calmly(claims(s), 0); clock = owed = lastTurn = 0;
+  effects = []; calmly = steady(); watch = marks(); look.marks = []; clock = owed = lastTurn = 0; look.whose = mine();
   spines = s.needles.map(n => Array(7).fill(n.angle));
   tails = [0, 0];
   sound.from({ material: "string" });
+  if (evening && !real) lesson.why(SAYS[evening], { x: W / 2, y: 178 }, undefined, { cause: evening, stays: () => !started }); // All that is said of its rule before the first touch.
 }
 // Without a graphics card, or when it is taken away in the middle of a
 // match, the match goes on in the plain picture. A canvas can only ever be
@@ -170,7 +174,7 @@ function tick(goes) {
     }
   }
   if (s.tick % 3 === 0 || s.events.length) {
-    look.whose = calmly(claims(s), clock / STEP); // Not s.tick, which stands still while the first match teaches.
+    look.whose = mine(); // Not s.tick, which stands still while the first match teaches.
     // First the fish of a broken loop are seen to go free. Only then can they belong to somebody again.
     for (const e of effects) if (e.free && clock - e.at < FREE) for (const id of e.free) look.whose.delete(id);
   }
@@ -183,10 +187,10 @@ function tick(goes) {
     effects.push({ ...e, spot, at: clock, sounded: 0, finish: s.over && e.catch?.length });
     if (e.kind === "snap") { // The match stands still for a moment, with the body in the gap.
       const w = s.needles[e.by].wake, from = w.at(-1).d - 30, [a, b] = [e.dead.at(-2), e.dead.at(-1)], n = s.needles[e.by];
-      Object.assign(effects.at(-1), { free: [...had].filter(([, side]) => side === e.side).map(([id]) => id), from, turn: Math.sign((b.x - a.x) * Math.sin(n.angle) - (b.y - a.y) * Math.cos(n.angle)) || 1 });
+      Object.assign(effects.at(-1), { free: numbers(s).loyal ? [] : [...had].filter(([, side]) => side === e.side).map(([id]) => id), from, turn: Math.sign((b.x - a.x) * Math.sin(n.angle) - (b.y - a.y) * Math.cos(n.angle)) || 1 });
       hold = HOLD; sound.play("pluck", -5, .3); sound.play("swish", .3);
       for (const id of effects.at(-1).free) look.whose.delete(id);
-      if (!real && !kept) { const spot = beside(e), colour = e.by ? fire : ice; if (!lesson.why(e.by ? "Red cut your line!" : "You cut Red's line!", spot, colour, { cause: "cut" + e.by })) lesson.why("Cut!", spot, colour); }
+      if (!real && !kept && !s.events.some(q => q.kind === "prize")) { const spot = beside(e), colour = e.by ? fire : ice; if (!lesson.why(e.by ? "Red cut your line!" : "You cut Red's line!", spot, colour, { cause: "cut" + e.by })) lesson.why("Cut!", spot, colour); }
       if (!e.by && !kept) learnt();
     }
     if (e.kind === "hold") { if (!e.by) sound.play("pluck", 12, .06); if (!e.by && !real && !kept) lesson.why("No fire, no cut!", beside(e), ice, { cause: "holds", times: 2 }); }
@@ -196,6 +200,7 @@ function tick(goes) {
       if (!e.catch.length) sound.play("pluck", -3, .12);
       else sound.play("string", note, .65);
     }
+    if (e.kind === "prize") { sound.play("string", e.side ? 1 : 9, .7); if (!real && !kept) lesson.why(e.side ? "Red took your fish!" : "You took Red's fish!", beside(e), e.side ? fire : ice, { cause: "took" + e.side }); }
     if (e.kind === "end" && !real && !kept) settle();
     if (e.kind === "end") sound.play("chord", e.winner === 0 ? [5, 8, 10, 12] : [7, 5, 3, 1], .1, .11);
   }
