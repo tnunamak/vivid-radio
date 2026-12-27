@@ -42,7 +42,7 @@ export const GAMES = {
     name: DOUBLECROSS, folder: "double-cross", load: () => import("./double-cross/rules.mjs"), // Before a line could break (snap) there were no levels, and two crossings tied a net. Those tapes keep their rules. Since snap 2 its page says itself what a match began with (named, in its rules).
     tune: ({ s }) => s.snap ? { snap: 1, level: s.level, shy: +s.shy } : { both: +s.spendBoth },
     says: ({ snap, level } = {}) => snap ? "against Red at level " + level : "with tied trails",
-    begin({ start, step }, seed, { both = 0, snap = 0, level = 1, force = null, shy = 0 }) { const s = start(seed, { spendBoth: !!both, snap: !!snap, level, force, shy: !!shy }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ down: down(letter), x, y }))]) }; },
+    begin({ start, step, EVENINGS = {} }, seed, { both = 0, snap = 0, level = 1, force = null, shy = 0, evening = 0 }) { const s = start(seed, { spendBoth: !!both, snap: !!snap, level, force, shy: !!shy, evening: Object.keys(EVENINGS)[evening - 1] ?? null }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ down: down(letter), x, y }))]) }; },
   },
   takeme: {
     name: "Take Me With You", folder: "take-me-with-you", load: () => import("./take-me-with-you/rules.mjs"),

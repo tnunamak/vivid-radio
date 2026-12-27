@@ -4,14 +4,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { W, H, random } from "../../kit/run.mjs";
-import { LEVELS, SNAP as N, start, step } from "./rules.mjs";
+import { EVENINGS, LEVELS, SNAP as N, start, step } from "./rules.mjs";
 import { red } from "./red.mjs";
 import { breaks, claims, inside } from "./wake.mjs";
 import { FREE, arrived, freed, marks, ripe } from "./sight.mjs";
 import { SLOW, createPace } from "./pace.mjs";
 import { BARS, barX, createScene, springs } from "./scene.mjs";
 import { draw } from "./water.mjs";
-import { PLACE, ending } from "./drawing.mjs";
+import { PLACE, ending, rule } from "./drawing.mjs";
+import { sheet } from "./mark.mjs";
+import { BEATEN, DOOR, SAYS, VIOLET } from "./evening.mjs";
+import { crown } from "./crown.mjs";
 import { NAME } from "./name.mjs";
 import { ABC, write } from "./letters.mjs";
 import { opening } from "./title.mjs";
@@ -171,9 +174,9 @@ const signsOf = sent => { const [data, n] = sent.find(([d]) => d.length === 2048
 test("a crossing that breaks nothing is seen, an empty ring says that nothing was in it, and the last school is announced", () => {
   const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(3); prepare(scene); s.t = 5;
   const line = Array.from({ length: 60 }, (_, i) => ({ x: 200 + 40 * Math.cos(i / 9), y: 300 + 40 * Math.sin(i / 9), d: 4.4 * i })), near = (effect, age) => { made.sent.length = 0; const effects = effect ? [{ x: 200, y: 300, at: 1, ...effect }] : []; scene.draw(s, { ...plainLook(s), clock: 1 + age, effects }, 1 / 60); draw(pencil().getContext(), s, { ...plainLook(s), clock: 1 + age, effects }); return signsOf(made.sent).filter(q => Math.hypot(q[0] - 200, q[1] - 300) < 40).length; };
-  const letters = effect => { made.sent.length = 0; scene.draw(s, { ...plainLook(s), clock: 1.4, effects: [{ x: 200, y: 300, at: 1, ...effect }] }, 1 / 60); return made.sent.find(([d]) => d.length === 720)[1] / 12; };
+  const letters = (effect, evening) => { made.sent.length = 0; scene.draw({ ...s, ...evening }, { ...plainLook(s), clock: 1.4, effects: [{ x: 200, y: 300, at: 1, ...effect }] }, 1 / 60); return made.sent.find(([d]) => d.length === 720)[1] / 12; };
   assert.equal(near(null, .2), 0); assert.ok(near({ kind: "hold", side: 1, by: 0 }, .2) >= 2); assert.equal(near({ kind: "hold", side: 1, by: 0 }, .6), 0); assert.ok(near({ kind: "rise" }, .3) >= 2);
-  const empty = long => ({ kind: "loop", side: 0, catch: [], polygon: line.slice(0, long), paths: [line.slice(0, long)], rest: line.slice(40) }), none = letters({ kind: "rise" }); assert.equal(letters(empty(40)) - none, 4, "+0 and its shadow"); assert.equal(letters(empty(12)) - none, 0, "a turn on the spot is no ring");
+  const empty = long => ({ kind: "loop", side: 0, catch: [], polygon: line.slice(0, long), paths: [line.slice(0, long)], rest: line.slice(40) }), none = letters({ kind: "rise" }); assert.equal(letters(empty(40)) - none, 4, "+0 and its shadow"); assert.equal(letters(empty(12)) - none, 0, "a turn on the spot is no ring"); assert.equal(letters(empty(40), { evening: "loyal" }) - none, 0, "in an evening a number says what somebody got");
 });
 
 test("both pictures show the whole rope: every Red still to come has its open ring", () => {
@@ -217,9 +220,11 @@ test("whoever closes a ring gets exactly the fish that show the colour, but for 
 });
 
 // Whose colour is seen when a line has come along these corners.
-function on(...corners) {
+const LOYAL = EVENINGS.loyal.loyal; // How open a ring of an evening may be, where the colour also says what a cut takes.
+function on(...corners) { const plain = seen(corners), loyal = seen(corners, LOYAL); assert.deepEqual(loyal, plain, "an evening has other colours"); return plain; }
+function seen(corners, open) {
   const wake = [{ x: corners[0][0], y: corners[0][1], d: 0 }]; for (const [x, y] of corners.slice(1)) { const a = wake.at(-1), far = Math.hypot(x - a.x, y - a.y); for (let i = 5; i <= far; i += 5) wake.push({ x: a.x + (x - a.x) * i / far, y: a.y + (y - a.y) * i / far, d: a.d + i }); }
-  const all = [0, 1].map(side => { const needles = [{ wake: [{ x: 9, y: 700, d: 0 }], still: 0 }]; needles.splice(side, 0, { wake, ...wake.at(-1), still: 0 }); return [...claims({ fish: [{ id: 1, x: 150, y: 308 }, { id: 2, x: 280, y: 400 }], needles })].map(([id, whose]) => { assert.equal(whose, side); return id; }).sort(); });
+  const all = [0, 1].map(side => { const needles = [{ wake: [{ x: 9, y: 700, d: 0 }], still: 0 }]; needles.splice(side, 0, { wake, ...wake.at(-1), still: 0 }); return [...claims({ fish: [{ id: 1, x: 150, y: 308 }, { id: 2, x: 280, y: 400 }], needles }, [], open)].map(([id, whose]) => { assert.equal(whose, side); return id; }).sort(); });
   assert.deepEqual(all[0], all[1], "Red's line is read in another way"); return all[0];
 }
 test("a fish loses its colour as soon as the shortest way to close leaves it out", () => {
@@ -268,6 +273,19 @@ test("with reduced motion a cut neither flickers nor whips", () => {
   }
 });
 
+test("the fish that a cut takes stay in their place at first, turn to the colour of whoever cut, leave through the gap and reach that bar when the score does", () => {
+  const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()); prepare(scene);
+  for (const side of [0, 1]) {
+    const s = begin(3), taken = s.fish.splice(0, 4), polygon = [[-40, -40], [40, -40], [40, 40], [-40, 40]].map(([x, y], d) => ({ x: 200 + x, y: 400 + y, d })), others = s.fish.length, own = side ? 1 : -1; taken.forEach((f, i) => Object.assign(f, { x: 190 + 7 * i, y: 396 })); s.score = side ? [0, 4] : [4, 0];
+    scene.draw({ ...s, fish: [...taken, ...s.fish] }, { ...plainLook(s), whose: new Map(taken.map(f => [f.id, 1 - side])) }, 9); // Before the cut they had the other colour.
+    const effects = [{ kind: "prize", side, x: 160, y: 400, catch: taken, polygon, at: 1 }], at = age => { made.sent.length = 0; const look = { ...plainLook(s), clock: 1 + age, effects }; scene.draw(s, look, 1 / 60); draw(pencil().getContext(), s, look); return shoalOf(made.sent).slice(others); };
+    const now = at(.01), near = age => Math.min(...at(age).map(f => Math.hypot(f[0] - 160, f[1] - 400))); assert.equal(now.length, 4); for (const [i, f] of now.entries()) { assert.ok(Math.hypot(f[0] - taken[i].x, f[1] - taken[i].y) < 4); assert.ok(f[6] * own < -.9, "it had no colour of the other's before"); }
+    for (const f of at(.3)) assert.ok(f[6] * own > .99, "it is not yet of the new side"); for (const [i, f] of at(.45).entries()) assert.ok(Math.hypot(f[0] - taken[i].x, f[1] - taken[i].y) < 10, "it leaves before it was seen to turn");
+    assert.ok(Math.min(...[.7, .74, .78, .82].map(near)) < 12, "they do not pass the gap"); const last = at(1.06).at(-1); assert.ok(Math.hypot(last[0] - barX(side, 4 / N.goal), last[1] - BARS.y) < 24); assert.equal(at(1.2).length, 0);
+    assert.equal(arrived(s, side, effects, 1.9, () => 1), 0); assert.equal(arrived(s, side, effects, 2.1, () => 1), 4 / N.goal); assert.equal(arrived(s, 1 - side, effects, 2.1, () => 1), 0);
+  }
+});
+
 test("the longest drawing gets onto the card whole, in the winner's rope, and the match has left the water", () => {
   const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(3); prepare(scene); Object.assign(s, { over: true, winner: 1, score: [3, 21] });
   // Rings as long as a line in the water can be, each with many bends, and a cut with the most letters.
@@ -282,8 +300,36 @@ test("the longest drawing gets onto the card whole, in the winner's rope, and th
   const [words, letters] = made.sent.find(([d]) => d.length === 720); assert.ok(letters < words.length, "there is no room for all words");
   for (let age = 0; age < 3; age += .05) paint(age);
   // Red may have been about to cut when the match ended. Its blade goes with the match, in both pictures.
-  const seen = (age, marks) => { const g = pencil().getContext(), look = { ...plainLook(s), end, marks, clock: age, effects: [{ kind: "end", winner: 1, at: 0 }] }; let fills = 0; g.fill = () => void fills++; made.sent.length = 0; scene.draw(s, look, 1 / 60); const all = made.sent.map(q => q[1]).join(); draw(g, s, look); return [all, fills]; }, blade = [{ side: 1, x: 200, y: 400, along: 1, sure: 1, show: 1 }];
+  const seen = (age, marks, more = []) => { const g = pencil().getContext(), look = { ...plainLook(s), end, marks, clock: age, effects: [{ kind: "end", winner: 1, at: 0 }, ...more] }; let fills = 0; g.fill = () => void fills++; made.sent.length = 0; scene.draw(s, look, 1 / 60); const all = made.sent.map(q => q[1]).join(); draw(g, s, look); return [all, fills]; }, blade = [{ side: 1, x: 200, y: 400, along: 1, sure: 1, show: 1 }];
   for (const i of [0, 1]) { assert.notEqual(seen(.05, blade)[i], seen(.05, [])[i], "the blade is not seen at all"); assert.equal(seen(9, blade)[i], seen(9, [])[i], "the blade lies across the drawing"); }
+  // Where a cut has decided an evening, its number goes, too, before the result needs the place.
+  const took = [{ kind: "prize", side: 1, x: 200, y: 400, spot: { x: 200, y: 520 }, catch: s.fish.slice(0, 5), polygon: circle(9, 40, 0).line, at: -.35 }]; assert.notEqual(seen(.05, [], took)[0], seen(.05, [])[0]); assert.equal(seen(.86, [], took)[0], seen(.86, [])[0], "a number lies across the result");
+});
+
+test("the ending after the last Red says that all seven are beaten, and then what is new, and both pictures have room for it", () => {
+  const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(6); prepare(scene); Object.assign(s, { over: true, winner: 0, score: [21, 7] }); const cuts = [...sheet(pencil())];
+  const paint = (age, had, says, end = crown({ had, score: s.score, touch: DOOR.pool })) => {
+    made.sent.length = 0; const look = { ...plainLook(s), end, clock: age, effects: [{ kind: "end", winner: 0, at: 0 }], says }, g = pencil().getContext(), plain = []; g.fillText = text => plain.push(text); scene.draw(s, look, 1 / 60); draw(g, s, look);
+    const [data, n] = made.sent.find(([d]) => d.length === 720), words = new Set(); for (let i = 0; i < n; i += 12) words.add(cuts.find(([, c]) => Math.abs(c.x - data[i + 4]) < 1e-4 && Math.abs(c.y - data[i + 5]) < 1e-4)?.[0]); assert.ok(n < 720 && made.sent[0][1] < made.sent[0][0].length * .97, "there is no room for all"); return [[...words], plain, made.sent[0][1]];
+  };
+  const news = SAYS.news.split("\n"), full = paint(9, 6, { text: SAYS.news, show: 1 }); for (const said of full.slice(0, 2)) { for (const word of [BEATEN, ...news, "Again"]) assert.ok(said.includes(word), `"${word}" is missing among ${said}`); assert.ok(!said.some(word => /biggest|You cut|:$/.test(word) && !news.includes(word)), "something else is said: " + said); }
+  assert.ok(full[0].includes("Won by") && full[1].includes("Won by 14")); for (const said of paint(2.7, 6).slice(0, 2)) { assert.ok(said.includes(BEATEN)); assert.ok(!said.some(word => news.includes(word) || word === "Again"), "it says too much at once"); }
+  assert.ok(paint(9, 6)[2] > paint(1.2, 6)[2], "the rings are not drawn"); for (let age = 0; age < 6; age += .1) for (const had of [0, 5, 7]) paint(age, had);
+  // After any other match the two lines take the place of the result, and only while they are there.
+  const usual = ending({ rings: [], cuts: [] }, { winner: 0, score: s.score, had: 7, scars: 7, best: 20 }), result = /^(Won by|Your biggest win)/; for (const text of [SAYS.plain, SAYS.loyal]) for (const said of paint(9, 7, { text, show: 1 }, usual).slice(0, 2)) { for (const word of [...text.split("\n"), "Again"]) assert.ok(said.includes(word), `"${word}" is missing among ${said}`); assert.ok(!said.some(word => result.test(word)), "the result lies under the words: " + said); }
+  for (const says of [null, { text: SAYS.plain, show: 0 }]) for (const said of paint(9, 7, says, usual).slice(0, 2)) assert.ok(said.some(word => /^Won by/.test(word)) && said.some(word => /^Your biggest/.test(word)) && !said.includes("Plain water:"), "the result is gone: " + said);
+});
+
+test("every word has its own place on the sheet, in a wide letter too, and what a water does stands clear of the sign", () => {
+  for (const each of [.4, .5, .56]) { // The width of a letter in different phones' type.
+    const paper = pencil(), g = paper.getContext(); g.measureText = word => ({ width: word.length * each * 52 }); const cuts = [...sheet(paper)];
+    for (const [i, [word, a]] of cuts.entries()) {
+      assert.ok(a.x >= 0 && a.x + a.w <= 1 && a.y + a.h <= 1, `"${word}" runs off the sheet at ${each}`);
+      for (const [other, b] of cuts.slice(i + 1)) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y + 1e-9 || b.y + b.h <= a.y + 1e-9, `"${word}" lies on "${other}" at ${each}`);
+    }
+  }
+  assert.ok(rule({})[1] + 16 < PLACE.pool.y - 26 && rule({})[0] - 19 > PLACE.cut.words + 13, "the words lie on the sign or on those about the cut"); for (const line of Object.values(SAYS).flatMap(q => q.split("\n"))) assert.ok(line.length * .56 * 32 < W, `"${line}" is wider than the water`);
+  for (const line of Object.values(SAYS).flatMap(q => q.split("\n"))) assert.ok(line.length * .58 * 26 < 320, `"${line}" runs off a narrow phone`); assert.ok(SAYS.loyal.startsWith(VIOLET));
 });
 
 test("the name of the game can be written, and a name of 15 letters is still big enough to read", () => {

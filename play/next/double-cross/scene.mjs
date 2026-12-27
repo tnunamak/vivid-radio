@@ -2,12 +2,13 @@
 // looks at the match. What it remembers for itself (which way a little
 // fish faces, its colour) never goes back into the rules.
 import { W, H, TAU, clamp, mix } from "../../kit/run.mjs";
-import { LAST, SNAP as N } from "./rules.mjs";
+import { LAST, LEVELS, SNAP as N } from "./rules.mjs";
+import { BEATEN, STILL, VIOLET } from "./evening.mjs";
 import { arrived, curled, freed, ripe } from "./sight.mjs";
 import { programs, rows } from "./gl.mjs";
 import { createPace } from "./pace.mjs";
 import { strand, trace, MOST } from "./ribbon.mjs";
-import { PLACE } from "./drawing.mjs";
+import { PLACE, heard, rule } from "./drawing.mjs";
 import * as lagoon from "./lagoon.mjs";
 import { wake, shine, spill } from "./wash.mjs";
 import { BILL, JOINT, MANY, fry, grid, swimmer } from "./creature.mjs";
@@ -184,9 +185,9 @@ export function createScene(canvas, paper) {
     const at = letters++ * 12;
     word[at] = x; word[at + 1] = y; word[at + 2] = w; word[at + 3] = h;
     word[at + 4] = c.x; word[at + 5] = c.y; word[at + 6] = c.w; word[at + 7] = c.h;
-    const warm = side === 1, plain = side === 2, dark = side === 3, gold = side === 4;
-    word[at + 8] = dark ? .045 : warm || gold ? 1 : plain ? .90 : .74;
-    word[at + 9] = dark ? .04 : warm ? .62 : gold ? .91 : plain ? .86 : .98;
+    const warm = side === 1, plain = side === 2, dark = side === 3, gold = side === 4, bright = side === 5;
+    word[at + 8] = dark ? .045 : warm || gold || bright ? 1 : plain ? .90 : .74;
+    word[at + 9] = dark ? .04 : bright ? 1 : warm ? .62 : gold ? .91 : plain ? .86 : .98;
     word[at + 10] = dark ? .11 : warm ? .47 : gold ? .54 : plain ? .90 : 1;
     word[at + 11] = solid;
   }
@@ -214,7 +215,8 @@ export function createScene(canvas, paper) {
   }
 
   // What was won on the water, the cut that decided most, what it came to, and Red, who shows what comes next.
-  function closes(it, t) {
+  function closes(it, t, says) {
+    it = heard(it, says);
     for (const q of [...it.lines, ...it.rope.lines]) {
       if (q.fill) area(q.line, 0, q.side, q.fill * q.solid);
       // No ribbon is longer than its share, so a long ring takes several.
@@ -225,9 +227,10 @@ export function createScene(canvas, paper) {
     for (const q of it.rope.open) put(RING, q.x, q.y, q.size, 0, 0, .75 * q.show, .8);
     for (const q of it.sparks) put(SPARK, q.x, q.y, q.size, 0, q.side, 1, 0);
     const { red, cut, touch } = it, won = it.winner === 0, ink = it.winner === null ? 2 : it.news ? 4 : it.winner; // What was won is ice, the biggest win is gold.
-    if (cut) line_(cut.by ? ["Red cut", cut.fish, "fish!"] : ["You cut", cut.fish, "!"], 200, PLACE.cut.words, 25, cut.by, cut.show);
-    line_(it.winner === null ? ["Draw"] : [won ? "Won by" : "Red won by", it.lead], 200, PLACE.result, 40, ink, it.words);
-    for (const i of [0, 1]) line_([it.score[i]], i ? 232 : 168, PLACE.score, 26, i, it.words); line_([":"], 200, PLACE.score - 1, 24, 2, it.words * .8);
+    if (cut) line_(cut.took ? [cut.by ? "Red took" : "You took", cut.fish, "fish!"] : cut.by ? ["Red cut", cut.fish, "fish!"] : ["You cut", cut.fish, "!"], 200, PLACE.cut.words, 25, cut.by, cut.show);
+    if (it.crown) { line_([BEATEN], 200, PLACE.result, 38, 4, it.words); line_(["Won by", it.lead], 200, PLACE.score, 20, 0, it.second); }
+    else line_(it.winner === null ? ["Draw"] : [won ? "Won by" : "Red won by", it.lead], 200, PLACE.result, 40, ink, it.words);
+    if (!it.crown) { for (const i of [0, 1]) line_([it.score[i]], i ? 232 : 168, PLACE.score, 26, i, it.words); line_([":"], 200, PLACE.score - 1, 24, 2, it.words * .8); }
     if (it.news) { line_(["Your biggest win!"], 200, PLACE.best, 23, 4, it.second); for (let i = 0; i < 10; i++) { const a = (i % 2) * Math.PI + ((i >> 1) - 2) * .36; put(SPARK, 200 + (122 + 34 * it.second) * Math.cos(a), PLACE.result - 8 + (34 + 14 * it.second) * Math.sin(a), 13 + 5 * Math.sin(t * 4 + i * 2), 0, 2, it.second * .9, 0); } }
     else if (it.best) line_(["Your biggest win", ":", it.best], 200, PLACE.best, 17, 2, it.second * .8);
     if (red) {
@@ -236,6 +239,7 @@ export function createScene(canvas, paper) {
       if (red.hot) put(SPARK, red.x - 31 * red.size, red.y, 90 * red.hot, 0, 0, red.hot * .8, 0);
     }
     if (it.tells) line_(["Red remembers."], PLACE.says.x, PLACE.says.y, 18, 1, it.tells);
+    if (says) says.text.split("\n").forEach((text, i) => line_([text], 200, rule(it)[i], i ? 32 : 38, 5, says.show));
     const { x, y } = PLACE.touch, beat = .5 + .5 * Math.sin(t * 4.2);
     if (touch) { put(SPARK, x, y, 62 + 8 * beat, 0, 2, touch * .75, 0); put(TOUCH, x, y, 16 - 2.5 * beat, 0, 2, touch, 0); put(RING, x, y, 18 + 12 * beat, 0, 2, touch * (1 - beat), 2.2); line_(["Again"], x, PLACE.again, 31, 4, touch); }
   }
@@ -321,6 +325,7 @@ export function createScene(canvas, paper) {
     if (!caught) { // Nothing was in it: bubbles, and a nought.
       if (e.paths[0].at(-1).d - e.paths[0][0].d < EMPTY) return;
       for (let i = 0; i < 6; i++) { const p = clamp((age - SHUT + .12 - .03 * i) / .55, 0, 1); if (p > 0) put(RING, e.x + 15 * Math.sin(i * 2.4), e.y + 9 * Math.cos(i * 1.9) - 26 * p, 3 + i % 3 * 1.6, 0, e.side, .8 * Math.sin(p * Math.PI), 1.2); }
+      // In an evening numbers only say what somebody got.
       if (!quiet) { const show = soft(.1, .22, age) * (1 - soft(.8, 1.05, age)), y = Math.max(N.top + 14, e.y - 30 - 12 * age); number(0, e.x + 1, y + 2, 27, 3, show * .7, true); number(0, e.x, y, 27, 2, show * .8, true); }
       return;
     }
@@ -330,12 +335,31 @@ export function createScene(canvas, paper) {
       put(RING, midX, midY, 6 + 50 * p, 0, e.side, 1 - p, 2.4 * (1 - p) + .6);
     }
   }
-  function haul(e, age, s, calm, quiet) {
+  // A cut took the fish of the other's ring: the ring lights up in the colour of whoever cut, and in it the fish leap and turn to that colour.
+  // Then they stream out where the line was cut, and on to their new side. The place in the middle of the way is the gap.
+  function taken(e, age, s, calm) {
+    const own = e.side ? 1 : -1, light = soft(0, .08, age) * (1 - soft(.3, .62, age)); if (light > 0) area(e.polygon, 0, e.side, .55 * light);
+    for (let j = 0; j < e.catch.length; j++) {
+      const f = e.catch[j], late = SHUT + .022 * j, a = Math.atan2(f.vy, f.vx), up = calm ? 0 : Math.sin(clamp((age - .012 * j) / .42, 0, 1) * Math.PI), turned = mix(hue[f.id % FISH], own, soft(.05, .28, age));
+      if (age < late) {
+        if (age < .5) put(RING, f.x, f.y, 7 + 26 * age, 0, e.side, 1 - 2 * age, 1.8);
+        little(f.x, f.y - 9 * up, a + spin(Math.atan2(e.y - f.y, e.x - f.x) - a) * soft(.25, .5, age), 1.12 + .7 * up, age * 40 + j, turned, 1); continue;
+      }
+      const p = (age - late) / HOME; if (p >= 1) continue;
+      const tx = barX(e.side, clamp((s.score[e.side] - e.catch.length + j + 1) / N.goal, 0, 1)), ty = BARS.y, mx = 2 * e.x - (f.x + tx) / 2, my = 2 * e.y - (f.y + ty) / 2;
+      const at = q => [(1 - q) ** 2 * f.x + 2 * q * (1 - q) * mx + q * q * tx, (1 - q) ** 2 * f.y + 2 * q * (1 - q) * my + q * q * ty];
+      for (let k = 0; k < 4; k++) {
+        const q = clamp(p - k * .05, 0, 1), [x, y] = at(q), [nextX, nextY] = at(q + .02); put(SPARK, x, y, 11 - k * 2, 0, e.side, (1 - k * .22) * .95, 0);
+        if (!k) little(x, y, Math.atan2(nextY - y, nextX - x), 1.12, age * 40 + j, own, 1);
+      }
+    }
+  }
+  function haul(e, age, s, calm, quiet, left) {
     const caught = e.catch.length;
     if (!caught) return;
     const own = e.side ? 1 : -1;
-    gather(e, age, calm);
-    for (let j = 0; j < caught; j++) {
+    if (e.kind === "prize") taken(e, age, s, calm); else gather(e, age, calm);
+    if (e.kind === "loop") for (let j = 0; j < caught; j++) {
       const f = e.catch[j], late = SHUT + .022 * j, a = Math.atan2(f.vy, f.vx);
       if (age < late) {
         const x = pulledX(f.x, f.y), y = pulledY(f.x, f.y), home = Math.atan2(midY - f.y, midX - f.x);
@@ -354,7 +378,7 @@ export function createScene(canvas, paper) {
     }
     loose();
     if (quiet) return;
-    const show = soft(.12, .22, age) * (1 - soft(1.0, 1.25, age));
+    const show = soft(.12, .22, age) * (1 - soft(1.0, 1.25, age)) * left; // The drawing of the end needs its place.
     const { x, y } = e.spot ?? free(e, s.needles);
     number(caught, x + 1.2, y + 2, 36, 3, show * .75, true);
     number(caught, x, y, 36, e.side, show, true);
@@ -399,13 +423,14 @@ export function createScene(canvas, paper) {
     }
     for (let i = 1; i >= 0; i--) {
       const n = s.needles[i], age = tumbling[i], roll = age && !calm ? TAU * soft(0, 1, n.still / (N.still * 120)) : 0;
-      if (left) creature(n.x, n.y, roll ? look.spines[i].map((a, j) => a + roll + .16 * j) : look.spines[i], n.angle, i, left * (!age ? 1 : calm ? .74 : .74 + .26 * Math.cos(age * 30)), (calm ? 0 : t * 5) + look.tails[i], n.speed / N.speed, i && !look.practice ? look.scars ?? s.level - 1 : 0);
+      if (left) creature(n.x, n.y, roll ? look.spines[i].map((a, j) => a + roll + .16 * j) : look.spines[i], n.angle, i, left * (!age ? 1 : calm ? .74 : .74 + .26 * Math.cos(age * 30)), (calm ? 0 : t * 5) + look.tails[i], n.speed / N.speed, i && !look.practice ? look.scars ?? (s.evening ? LEVELS : s.level - 1) : 0);
     }
     if (left) shoaling(s, look, dt, t, left);
     if (look.title) names(look.title, t);
     for (let i = 0; i < effects.length; i++) {
       const e = effects[i], age = clock - e.at;
-      if (e.kind === "loop") { moment(e, age, calm, look.quiet); haul(e, age, s, calm, look.quiet); }
+      if (e.kind === "loop") { moment(e, age, calm, look.quiet || !!s.evening); haul(e, age, s, calm, look.quiet, left); }
+      if (e.kind === "prize") haul(e, age, s, calm, look.quiet, left);
       if (e.kind === "snap") broke(e, age, s, t, calm);
       if (e.kind === "hold") held(e, age);
       if (e.kind === "rise") risen(e, age);
@@ -414,9 +439,9 @@ export function createScene(canvas, paper) {
     put(SPARK, 211, 82, 15 + 1.2 * Math.sin(t * 5.1) + .8 * Math.sin(t * 8.3), 0, 2, .85, 0); // The lantern of the boat.
     if (!look.practice) {
       shore(s, effects, clock, !look.started && !calm, look.quiet, calm, left, end?.board);
-      if (look.level) line_(["Level", s.level], 200, look.title ? 97 : 126, 19, 2);
+      if (look.level) line_(s.evening ? [VIOLET] : ["Level", s.level], 200, look.title ? 97 : 126, 19, 2);
     }
-    if (end) closes(end, t);
+    if (end) closes(end, t, look.says);
   }
 
   function bind(unit, id) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, id); }
@@ -509,6 +534,7 @@ export function createScene(canvas, paper) {
       bind(0, land); bind(1, waves); bind(2, glow);
       let p = inks.use("water");
       inks.texture(p, "land", 0); inks.texture(p, "waves", 1); inks.texture(p, "glow", 2); inks.set(p, "t", t);
+      const { x, y, r, was, is } = look.water ?? STILL; inks.set(p, "dusk", x, y, Math.min(r, 9999), is); inks.set(p, "before", was);
       // One slow visit now and then, up one side of the lagoon, then the other.
       const pass = look.calm ? 2 : t % 46 / 19, turn = Math.floor(t / 46) % 2 ? -1 : 1;
       inks.set(p, "ray", pass > 1 ? -999 : 200 + turn * (340 * pass - 290 - 24 * Math.sin(pass * 5)), 690 - 640 * pass, .47 * turn, -.88);

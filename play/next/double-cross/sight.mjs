@@ -35,10 +35,10 @@ export function freed(effects, clock) {
   for (const e of effects) if (e.free && clock - e.at < FREE) e.free.forEach((id, i) => all.set(id, clamp((clock - e.at - .05 - .03 * (i % 6)) / .7, 0, 1)));
   return all;
 }
-// How much of a score has arrived on its bar: a caught fish counts there once it has swum home.
+// How much of a score has arrived on its bar: a fish that was caught, or taken with a cut, counts there once it has swum home.
 export function arrived(s, side, effects, clock, due) {
   let away = 0;
-  for (const e of effects) if (e.kind === "loop" && e.side === side) for (let j = 0; j < e.catch.length; j++) away += clock - e.at < due(j);
+  for (const e of effects) if (e.catch && e.side === side) for (let j = 0; j < e.catch.length; j++) away += clock - e.at < due(j);
   return clamp((s.score[side] - away) / N.goal, 0, 1);
 }
 
