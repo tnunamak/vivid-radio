@@ -19,6 +19,14 @@ test("the new sea hears only its fixed list, and keeps no clock, chance or spect
   assert.deepEqual(strangers({"a.js": "x = frame.music.bass"}), ["a.js reads music.bass"])
   assert.deepEqual(clocks({"a.js": "seed = Math.random()"}), ["a.js"])
 })
+test("where the bell hides the night its stars cost nothing, with derivatives still defined at the edge", async () => {
+  const {gelGlsl} = await import("../public/sea/hero-look.js")
+  const night = gelGlsl.split("vec3 nightInside(")[1].split("\n}")[0]
+  const skip = night.search(/if\s*\(open==0\.\)\s*return vec3\(0\.\)/)
+  assert.ok(skip >= 0 && night.slice(0, skip).includes("dFdx(") && night.slice(0, skip).includes("dFdy("))
+  assert.ok(skip < night.indexOf("noise3(") && skip < night.indexOf("starsAt("))
+  assert.match(files["hero.js"], /nightInside\(.*?,open\)/)
+})
 test("swimmers stop looking for walls beyond their reach and let go of a previous push", async () => {
   const THREE = await import("three"), {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   const {createHost} = await import("../public/sea/life-host.js"), {dreams} = await import("../public/sea/life-dream.js"); hooks.deregister()

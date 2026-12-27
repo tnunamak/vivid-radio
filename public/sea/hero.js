@@ -87,7 +87,7 @@ void main(){
   col+=pig*skyHere(N)*(WALL==1?.10:.20);
 #if WALL==1
   // The quiet impossibility: between the flames the hollow opens on a night far deeper than the animal.
-  float open=smoothstep(.8,.5,s)*(1.-.92*g.x)*(1.-.7*g.y)*smoothstep(.12,.3,mu); vec3 night=nightInside(normalize(ro+vL*.07));
+  float open=smoothstep(.8,.5,s)*(1.-.92*g.x)*(1.-.7*g.y)*smoothstep(.12,.3,mu); vec3 night=nightInside(normalize(ro+vL*.07),open);
   col*=mix(.35,1.,smoothstep(.1,.95,s)); // the hollow is lit from its mouth
 #endif
   col+=mix(pig,gel,.65)*innerLight(vL)*(WALL==1?.45:.72*(1.-.45*crown*(1.-pip)));
