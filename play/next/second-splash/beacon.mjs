@@ -1,8 +1,8 @@
 import * as T from "/vendor/three-160.module.js";
 import { Math } from "../../kit/maths.mjs";
 import { clamp, STEP } from "../../kit/run.mjs";
-import { pools } from "./shoal.mjs";
-import { R } from "./water.mjs";
+import { pools, schools } from "./shoal.mjs";
+import { R, wrap } from "./water.mjs";
 
 // Gold light on the water where the gold will come to rest. It says: here, go
 // now. So it stands there at once as the gold sets out, brighter than the gold
@@ -26,9 +26,14 @@ export function beacon() {
   let lit = [], known = null;
   return { uniforms: { rests: { value: at } }, get lit() { return lit; },
     reset() { lit = []; known = null; },
-    // A light that has done its work stays a moment and goes out where it is.
+    // A light that has done its work stays a moment and goes out on its gold,
+    // also when that still moves. If the gold is away, so is the light.
     tick(s) {
       lit = lit.filter(p => s.tick - p.to < GOES && !(s.tick - p.gone >= EATEN));
+      for (const p of lit) if (s.tick > p.to && p.gone == null) {
+        const gold = schools(s).find(g => g.n === p.n);
+        if (gold && R * Math.abs(wrap(gold.a - p.a)) < 1) p.a = gold.a; else p.gone = s.tick;
+      }
       // Sixty times a second is enough. Gold can also set out again under its
       // old number, and its place can still move: gold that comes to help
       // stays in front of a fish that slides.

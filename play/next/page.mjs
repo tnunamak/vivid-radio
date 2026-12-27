@@ -137,7 +137,7 @@ function go() { if (front() && shut) history.replaceState(null, "", address()); 
 if (first && !history.state?.list) { history.replaceState(null, "", address()); history.pushState({ list: true }, "", address(first)); }
 addEventListener("popstate", go); go();
 // A stopped game shows no pictures, so the recorder counts none.
-requestAnimationFrame(function look(now) { requestAnimationFrame(look); if (!sheet.hidden) { still()?.stop(); hears(); } goes(); below(); desk.look(page(), resting ? 0 : now - last); door(awake ? Math.min(1000, now - last) : 0); awake = true; last = now; if (recorder && says()) agree(); });
+requestAnimationFrame(function look(now) { requestAnimationFrame(look); if (!sheet.hidden) { still()?.stop(); hears(); } goes(); below(); desk.look(page(), resting ? 0 : now - last); if (!document.hidden) door(awake ? Math.min(1000, now - last) : 0); awake = true; last = now; if (recorder && says()) agree(); });
 // Another page of this phone turned it off or on. What is written down counts, not the news: a page
 // that comes back from sleep was told nothing. So it asks then, and at every picture.
 function agree() { desk.look(page()); recorder?.turn(null, true); desk.look(page()); says(); }

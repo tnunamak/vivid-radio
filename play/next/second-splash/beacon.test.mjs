@@ -64,6 +64,24 @@ test("the light goes along with gold whose place still moves, as in front of a f
   assert.ok(moved > 30 && R * Math.abs(wrap(light.lit[0].a - was)) > 8, `${moved} looks`);
 });
 
+test("the light that goes out stays on its gold, also after it has arrived", () => {
+  let late = 0, moved = 0; const was = new Map();
+  // Somebody who swipes and never hits: the gold comes to him and stays in front of him.
+  for (let seed = 1; seed < 25; seed++) {
+    const s = start(seed, { level: 1 }), light = beacon();
+    while (!s.over && s.tick < 5000) {
+      step(s, { down: s.tick % 90 < 40, x: 200 + (s.tick % 90 > 8 ? 80 : 0), y: 400 }); light.tick(s); light.draw(s.tick);
+      for (const p of light.lit) {
+        const gold = schools(s).find(g => g.n === p.n);
+        if (s.tick <= p.to || p.gone != null || !gold) continue;
+        late++; assert.ok(R * Math.abs(wrap(gold.a - p.a)) < 1, `${R * Math.abs(wrap(gold.a - p.a))} m behind at ${s.tick}, seed ${seed}`);
+        const key = seed + " " + p.n + " " + p.from; if (!was.has(key)) was.set(key, p.a); if (R * Math.abs(wrap(p.a - was.get(key))) > 2) moved++;
+      }
+    }
+  }
+  assert.ok(late > 1000 && moved > 20, `${late} looks, ${moved} at gold that had moved on`);
+});
+
 test("gold that sets out again under its old number gets a light again", () => {
   const s = start(3, { level: 1 }), light = beacon();
   while (!s.gather && s.tick < 2000) { step(s, { down: s.tick % 200 < 40, x: 200, y: 400 }); light.tick(s); }

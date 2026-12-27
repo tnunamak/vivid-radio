@@ -17,10 +17,11 @@ export function teacher(view, calm) {
   return {
     // fresh: this phone's level has just been read, and says who is here.
     // Somebody who comes back to a bigger field has lifted often enough.
+    // level: his own place in the season, also while he swims beside it.
     // taught: false for a tape that is not the first one of a visit.
-    reset(s, { fresh, taught = true, skills: had = [] }) {
+    reset(s, { fresh, level = s.level, taught = true, skills: had = [] }) {
       skills = had.slice();
-      if (fresh !== null) { lifts = s.level > fresh ? KNOWN : 0; help.meet(); }
+      if (fresh !== null) { lifts = level > fresh ? KNOWN : 0; help.meet(); }
       begun = theirs = false; thumb = -1; sent = verdict = null; live = taught; on = taught && s.league > 2;
       judged.reset(); help.reset(); tell?.clear();
     },
