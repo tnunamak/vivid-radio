@@ -109,11 +109,11 @@ function beside(way) {
   return {get x(){return sun.x;}, get y(){return sun.y+side*1.5*Math.max(1,m.size/7);}, get z(){return sun.z;}};
 }
 
-// Why somebody scored or did not.
+// Why somebody scored or did not. A knot that closes in the tick of the bite has opened the jaws again.
 function tell() {
   for(const e of s.events) {
     if(e.kind==="thread") lesson.why("Keep away from it!",beside(s.sun.y-s.animal.p[0].y),who[0].colour,{cause:"away"});
-    if(e.kind==="grab") lesson.why("Pull sideways!",beside(-out(s).y),who[0].colour,{cause:"jaws",stays:()=>!!s.grab});
+    if(e.kind==="grab" && s.grab) lesson.why("Pull sideways!",beside(-out(s).y),who[0].colour,{cause:"jaws",stays:()=>!!s.grab});
     if(e.kind==="knot") lesson.why("You tied it! +1",{x:s.finish.x,y:s.finish.y,z:.4},who[0].colour,{cause:"tied"});
     if(e.kind==="caught" && !m.opened) lesson.why("It got you. "+who[1].name+" +1",s.animal.p[0],who[1].colour,{cause:"caught"});
   }
