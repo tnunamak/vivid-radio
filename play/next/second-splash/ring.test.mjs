@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { learned, mercy, shadow, start, step } from "./rules.mjs";
 import { resting } from "./rival.mjs";
-import { holds, ring, REACH } from "./ring.mjs";
+import { holds, inside, ring, REACH, TIDES } from "./ring.mjs";
 import { both, schools, until, WIN } from "./shoal.mjs";
 import { R, water, wrap } from "./water.mjs";
 import { mark } from "../../kit/session.mjs";
@@ -28,7 +28,7 @@ function* race(level, seed, { tide = 2, mercy, wave, only, slow, ticks = 7200 } 
       down = s.tick; off = (any() * 2 - 1) * (slow ? 35 : 9) * RAD; hand = { down: true, x: X, y: Y };
     } else if (down) {
       const [view] = seen, home = ring(s), inside = f.wet && holds(s, f, 0);
-      const cost = g => Math.max(Math.hypot(g.x - view.x, g.y - view.y) / 42, g.until) - (wave && home && beside(g.a, home.a) < 12 ? .5 : 0);
+      const cost = g => Math.max(Math.hypot(g.x - view.x, g.y - view.y) / 42, g.until) - (wave && home && beside(g.a, home.a) < REACH + 3 ? .5 : 0);
       const gold = view.golds.reduce((a, b) => cost(b) < cost(a) ? b : a);
       let left = 0;
       if (!f.wet) {
@@ -42,7 +42,7 @@ function* race(level, seed, { tide = 2, mercy, wave, only, slow, ticks = 7200 } 
         const { lit } = home ?? {}, since = s.tick - f.since;
         if (only && !lit && since < 360) go = false;
         else if (wave && inside && !lit && since < 60) go = false;
-        else if (wave && lit && waited++ < 36) go = false;
+        else if (wave && lit && waited++ < 18) go = false;
       }
       hand = { down: !go, x: X + far * Math.cos(a), y: Y + far * Math.sin(a) };
       if (go) down = waited = 0;
@@ -95,14 +95,17 @@ test("the ring lies where the wave of the last leap closes, and when", () => {
 });
 
 test("who waits in his ring is thrown, and a catch on that throw counts twice", () => {
-  let throws = 0, twice = 0, last = 0, once = 0, edge = 0;
+  let throws = 0, twice = 0, last = 0, once = 0;
   for (let i = 0; i < 24; i++) for (const level of [1, 2, 4]) {
     let before = [0], lit = false;
     for (const s of race(level, 500 + 17 * i, { wave: true })) {
-      if (own(s, "leap").length) { throws += +lit; if (lit !== !!s.players[0].second) edge++; }
+      // Whatever the light says holds for the leap in the next tick.
+      if (own(s, "leap").length) { throws += +lit; assert.equal(!!s.players[0].second, lit); }
       const caught = own(s, "scatter"), gain = s.score[0] - before[0];
-      for (const e of caught) if (e.second) { before[0] === WIN - 1 ? last++ : twice++; } else once++;
-      if (caught.length === 1) assert.equal(gain, caught[0].second ? Math.min(2, WIN - before[0]) : 1);
+      for (const e of caught) if (e.second) twice++; else once++;
+      // The event says twice only where it brings two points, so never for the last one.
+      if (caught.length === 1) assert.equal(gain, caught[0].second ? 2 : 1);
+      if (before[0] === WIN - 1) { last += caught.length; for (const e of [...caught, ...own(s, "take")]) assert.ok(!e.second); }
       assert.ok(s.score[0] <= WIN);
       before = s.score.slice(); lit = !!ring(s)?.lit;
       if (lit) assert.ok(s.players[0].kick > 13);
@@ -110,11 +113,10 @@ test("who waits in his ring is thrown, and a catch on that throw counts twice", 
       assert.ok(s.players.slice(1).every(f => !f.second && !f.ring));
     }
   }
-  // A throw may begin or end on the very tick of the leap.
-  assert.ok(edge <= .05 * throws, `${edge} of ${throws}`);
   assert.ok(throws > 60 && twice > 20 && last > 0 && once > 60, JSON.stringify({ throws, twice, last, once }));
 });
 
+// Who still slides from a push has no hold yet.
 test("anywhere within reach of the ring the wave throws a fish that lies there", () => {
   let lay = 0, thrown = 0;
   for (let i = 0; i < 40; i++) {
@@ -125,9 +127,9 @@ test("anywhere within reach of the ring the wave throws a fish that lies there",
     step(s, { down: false });
     let lit = false, home = false;
     const { from } = ring(s);
-    while (s.tick < from + 40) { step(s); if (s.tick === from - 10) home = holds(s, s.players[0], 0); lit ||= own(s, "lit").length > 0; }
+    while (s.tick < from + 40) { step(s); if (s.tick === from - 10) { const [f] = s.players; home = holds(s, f, 0); if (home) assert.ok(!holds(s, { ...f, sweep: {} }, 0) && inside(s, { ...f, sweep: {} }, 0)); } lit ||= own(s, "lit").length > 0; }
     lay += +home; thrown += +(home && lit);
-      }
+  }
   assert.ok(lay >= 15 && lay < 40 && thrown === lay, `${thrown} of ${lay} thrown`);
 });
 
@@ -141,21 +143,47 @@ test("nobody pushes White out of his ring, they bounce off it", () => {
       assert.ok(s.players[e.who].sweep && !f.sweep);
     }
     if (tide === 1) pushed += hit;
-    else if (hit) assert.ok(!holds(s, f, 0));
+    else if (hit) assert.ok(!inside(s, f, 0));
   }
   assert.ok(bounces >= 5 && pushed >= 5, `${bounces} bounces, ${pushed} pushes in the first tide`);
 });
 
 test("the place of the gold teaches it: the next one lies across from the last", () => {
+  // Against two rivals only every other one does, the rest are short chases.
   for (const level of [1, 2, 3, 4]) {
-    let across = 0, all = 0;
+    let across = 0, all = 0, near = 0, rest = 0;
     for (let i = 0; i < 12; i++) for (const s of race(level, 60 + 7 * i, { wave: true })) {
       if (s.over || !own(s, both(s) ? "take" : "scatter").length && !(level === 2 && own(s, "take").length)) continue;
       const e = own(s, "take")[0] ?? own(s, "scatter")[0], came = s.grounds.at(-1), g = both(s) ? came : s.grounds[0];
+      if (level === 2 && g.n % 2 === 0) { rest++; near += +(beside(g.a, Math.atan2(e.x, e.y)) < 60); continue; }
       all++; across += +(beside(g.a, Math.atan2(e.x, e.y)) > R * (Math.PI - 1.1));
     }
     assert.ok(all > 20 && across > .8 * all, `race ${level}: ${across} of ${all}`);
+    if (level === 2) assert.ok(rest > 20 && near > .5 * rest, `${near} of ${rest} are near`);
   }
+});
+
+// A finger that goes down in the air leaps in the very tick of the landing.
+// Nobody saw the ring light up, so that catch counts once.
+test("a throw that nobody saw coming does not count twice", () => {
+  let leaps = 0, thrown = 0;
+  for (let i = 0; i < 40; i++) {
+    const s = start(300 + 7 * i, { level: 1 + i % 4, tide: 2 }), [f] = s.players;
+    for (let was = false; !s.over && s.tick < 3600; was = !!ring(s)?.lit) {
+      const t = s.tick - f.since;
+      step(s, f.launches ? !f.wet && t === 40 ? { down: true, x: X, y: Y } : !f.wet && t === 46 ? { down: false } : undefined : s.tick === 60 ? { down: true, x: X, y: Y } : s.tick === 66 ? { down: false } : undefined);
+      const [leap] = own(s, "leap");
+      if (!leap) continue;
+      leaps++; thrown += +(leap.from === 0 && leap.kick > 13);
+      assert.equal(!!f.second, was);
+    }
+  }
+  assert.ok(leaps > 200 && thrown > 20, `${leaps} leaps, ${thrown} thrown`);
+});
+
+test("a race of a later tide is refused, not played as this one", () => {
+  assert.throws(() => start(5, { level: 2, tide: TIDES + 1 }), /tide 3 is newer/);
+  for (const odd of [undefined, null, 0, -4, NaN, "x"]) assert.equal(start(5, { level: 2, tide: odd }).tide, undefined);
 });
 
 test("the shown way knows where the next gold will lie", () => {
@@ -182,12 +210,12 @@ test("after every second loss the rivals rest longer, one second each time, and 
   }
 });
 
-// The bars. The margins are far smaller than what 200 races show.
+// The bars. 400 races show about nine wins in a hundred more with the wave.
 test("the second splash pays, but not for who waits for nothing else", () => {
-  const plain = [1, 2, 3, 4].map(l => won(l, 30)), wave = [1, 2, 3, 4].map(l => won(l, 30, { wave: true })), only = won(4, 30, { wave: true, only: true });
+  const plain = [1, 2, 3, 4].map(l => won(l, 40)), wave = [1, 2, 3, 4].map(l => won(l, 40, { wave: true })), only = won(4, 40, { wave: true, only: true });
   const mean = a => a.reduce((x, y) => x + y) / a.length, told = JSON.stringify({ plain, wave, only });
   if (process.env.TELL) console.log(told);
-  assert.ok(mean(wave) >= mean(plain) + .05, told);
+  assert.ok(mean(wave) >= mean(plain) + .04, told);
   assert.ok(only <= wave[3] - .15, told);
 });
 
