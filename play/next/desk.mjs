@@ -23,6 +23,8 @@ export function createDesk({ keep, recorder = null }) {
     home(page) { desk.look(page); held = waiting = desk.match = desk.game = null; desk.screen = "home"; tell("home"); },
     // The page stops the game for a while, or lets it go on.
     rest(on, page) { desk.look(page); tell(on ? "pause" : "resume"); },
+    // A game shows the way to another one, and somebody takes it.
+    trail(name, id) { tell(name, { game: id }); },
     // Every picture, every touch and every switch. ms is how long since the picture before.
     // A match begins with the first touch, and a new state on the page is a new match.
     look(page, ms) {

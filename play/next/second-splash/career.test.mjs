@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { both, after, careers, choices, closest, FEATS, lost, moment, moments, open, read, SEASON, ended, TIDES, witness } from "./career.mjs";
+import { both, after, careers, choices, closest, FEATS, lost, moment, moments, open, read, SEASON, ended, TIDES, watched, witness } from "./career.mjs";
 import { TIDES as RULED } from "./ring.mjs";
 import { mercy, start, step } from "./rules.mjs";
 import { schools } from "./shoal.mjs";
@@ -104,6 +104,15 @@ test("the same line never comes twice in a row, whatever happens", () => {
   assert.notEqual(moment(dull, moment(dull, null).said).line, moment(dull, null).line);
 });
 
+test("the line under a recording speaks of White, and never to the one who watches", () => {
+  const much = { ...plain, steals: 3, robbed: [1, 3], both: 1, behind: 3, own: 2, knocks: 1, theirs: 1, row: 3, gap: 1 };
+  const lines = [much, { ...much, steals: 1, own: 1, margin: 1 }, { ...much, steals: 0, won: false }].flatMap(r => moments(r).flatMap(m => m.lines));
+  assert.ok(lines.filter(l => /you/i.test(l)).length >= 7, "no line speaks to the player any more");
+  for (const line of lines) assert.doesNotMatch(watched(line), /\byou/i);
+  assert.equal(watched("You robbed Red and Rose 3 times"), "White robbed Red and Rose 3 times");
+  assert.equal(watched("Your own wave threw you 2 times"), "White's own wave threw White 2 times");
+});
+
 test("two schools in one leap is news twice, and a loss names what nearly worked", () => {
   let said, told, both = 0;
   for (let i = 0; i < 40; i++) {
@@ -185,4 +194,10 @@ test("a race counts for the tide it was swum in, whatever another page has won m
   assert.deepEqual(by.news.feats, ["clear"]); assert.equal(lost(by.career, 4), 3);
   const at = after(night, { ...day, tide: 2 }); assert.ok(ended(at.career)); assert.equal(lost(at.career, 4), 0); assert.ok(at.news.feats.includes("crest"));
   const w = witness(), s = { tide: 2, tick: 9, score: [5, 0], players: [{ x: 0, y: 0 }, { x: 9, y: 9 }], level: 1, over: true, winner: 0 }; w.tick(s, []); assert.equal(w.read.tide, 2);
+});
+
+test("who robs each rival once is not told how many times", () => {
+  const line = r => moments({ far: 0, flights: [], ...r }).find(m => m.kind === "steal").lines[1];
+  assert.equal(line({ steals: 2, robbed: [1, 5] }), "You robbed Red and Blue"); assert.equal(line({ steals: 3, robbed: [1, 5] }), "You robbed Red and Blue 3 times");
+  assert.equal(line({ steals: 2, robbed: [1] }), "You robbed Red twice"); assert.equal(line({ steals: 3, robbed: [1] }), "You robbed Red 3 times");
 });

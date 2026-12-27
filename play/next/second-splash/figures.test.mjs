@@ -78,6 +78,28 @@ test("a word stands over the finger, and goes elsewhere when the fish is there",
   Object.assign(s.players[0], { x: 0, y: -20 }); const y = at({ x: 150, y: 260 }); assert.ok(Math.abs(y - 180) > 50 && Math.abs(y - 260) > 50, `it lies at ${y}`);
 });
 
+test("what to do with the gold stands whole on the glass, also beside a fish at its edge", () => {
+  const say = document.querySelector("#say"), layer = document.querySelector("#show"), s = start(5, { level: 4, tide: 1, home: true });
+  for (const w of [360, 390, 430]) for (const x of [4, w - 4]) {
+    layer.clientWidth = w; layer.clientHeight = 2 * w; const tell = teller({ screen: p => p === s.players[1] ? { x, y: .4 * w } : { x: w / 2, y: 1.9 * w } }, true);
+    tell.draw({ s, waiting: 0, word: "", task: { did: "ram", who: 1 } }); assert.equal(say.textContent, "Ram Red!");
+    // Measured: a letter is up to .66 of its size wide, and the plate has 13 at each end.
+    const at = Number(say.style.transform.match(/-?[\d.]+/)[0]), half = 13 + 8 * .33 * Math.max(22, .062 * w); assert.ok(at - half >= 0 && at + half <= w, `cut off at ${at} of ${w}`);
+  }
+  layer.clientWidth = 300; layer.clientHeight = 560;
+});
+
+test("what the sea says of the score stays in its place, whole, and out of White's way", () => {
+  const shout = document.querySelector("#call"), layer = document.querySelector("#show"), s = start(5, { level: 4, home: true }), screen = p => ({ x: 195 + 3 * p.x, y: 422 + 5 * p.y });
+  layer.clientWidth = 390; layer.clientHeight = 844; s.grounds = s.grounds.map(g => ({ ...g, a: Math.PI / 2 }));
+  const place = () => shout.style.transform.match(/-?[\d.]+/g).slice(0, 2).map(Number);
+  // He flies over the middle, where it would stand if he were not there.
+  const said = f => { Object.assign(s.players[0], { x: 0, y: 60, vx: 0, vy: 0, wet: true }, f); const tell = teller({ screen }, true), call = { kind: "last", who: 4, text: "Jade needs one!", tick: s.tick }, draw = () => { tell.draw({ s, waiting: 0, word: "", call }); return place(); }; const at = draw(); s.tick += 60; assert.deepEqual(draw(), at, "it moves about"); return at; };
+  const [x, y] = said({}); assert.ok(x - 15 * .33 * .082 * 390 > 0 && x + 15 * .33 * .082 * 390 < 390, `cut off at ${x}`);
+  const over = { x: (x - 195) / 3, y: (y - 422) / 5 }, [, now] = said({ ...over, y: over.y - 30, vx: 0, vy: 60, wet: false }); assert.ok(Math.abs(now - y) > 50, "he flies into the words");
+  layer.clientWidth = 300; layer.clientHeight = 560;
+});
+
 test("one catch from the end a heart beats, lower for a rival, and a rival's four is heard", () => {
   const s = race(), hear = (score, tick, events = []) => { const all = []; Object.assign(s, { score, tick, events }); strikes(s, false, (name, gain, rate) => all.push({ name, rate })); return all; };
   assert.deepEqual(hear([3, 3, 3], BEAT), []); const mine = hear([4, 0, 0], BEAT), his = hear([4, 4, 0], BEAT); assert.equal(mine.length, 2); assert.ok(his[0].rate < mine[0].rate);

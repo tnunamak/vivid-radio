@@ -325,6 +325,13 @@ test("the bare address is the front door: Second Splash under the line about rec
     await page.tap("#mark"); await page.tap("#all"); await list(); await page.locator("#games a", { hasText: "Unfell" }).tap(); await page.waitForFunction(() => document.title === "Unfell"); assert.equal(at(), "/?game=unfell"); await page.tap("#mark"); await page.tap("#all"); await list(); assert.equal(at(), "/?list");
     assert.equal(await page.evaluate(() => history.length), steps + 3, "each turn left another step behind"); await page.goBack(); await lagoon(); await page.goBack(); await page.waitForURL(url + "climb.html");
   });
+  await t.test("somebody who follows the serpent finds the race behind them, and the list where it was", async () => {
+    const { page, asked, at, lagoon, list } = await visit(), hitch = () => page.waitForFunction(() => document.title === "Hitch" && document.querySelector("iframe")?.contentWindow.playing?.s);
+    await page.goto(url); await lagoon(); const steps = await page.evaluate(() => history.length); assert.ok(!asked.some(q => q.includes("/hitch/")), "Hitch was loaded before anybody followed");
+    const follow = async () => { await page.evaluate(() => { const game = document.querySelector("iframe").contentWindow; game.setTimeout(() => game.parent.trail.follow("hitch")); }); await hitch(); assert.equal(at(), "/?game=hitch"); };
+    await follow(); await page.goBack(); await lagoon(); assert.equal(at(), "/"); await follow(); assert.equal(await page.evaluate(() => history.length), steps + 1);
+    await page.tap("#mark"); await page.tap("#all"); await list(); assert.equal(at(), "/?list"); await page.goBack(); await lagoon(); assert.equal(at(), "/");
+  });
   await t.test("a reload keeps the place, and a link to one game never meets the door", async () => {
     const { page, at, lagoon, list } = await visit(); await page.goto(url); await lagoon(); await page.reload(); await lagoon(); await page.goto(url + "next/"); await lagoon(); assert.equal(at(), "/"); await page.goto(url + "?list"); await list(); await page.reload(); await list();
     await page.goto("about:blank"); await page.goto(url + "?game=unfell"); await page.waitForFunction(() => document.title === "Unfell"); await page.touchscreen.tap(195, 300); await page.goBack(); await list(); assert.equal(at(), "/?list"); await page.goBack(); await page.waitForURL("about:blank");
@@ -403,24 +410,33 @@ test("a second finger on the sign stops the game at once, and no finger that lif
   });
 });
 
-test("at the end of a race in Second Splash no sign lies over another", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
-  const { browser, url } = await lab(t);
-  for (const [width, height] of [[390, 844], [390, 664], [360, 640]]) {
-    const page = await (await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true })).newPage();
-    await page.goto(url + "?game=secondsplash"); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow.playing?.s && document.querySelector("iframe").contentDocument.body.classList.contains("ready"));
-    // The card as it stands when everything has come: the next rival, or today's water after the last tide.
-    const clash = (onward, broken = "") => page.evaluate(([onward, broken]) => {
-      const inner = document.querySelector("iframe").contentDocument, q = s => inner.querySelector(s), others = document.querySelector("#others"), style = inner.head.appendChild(inner.createElement("style"));
-      style.textContent = "*{animation:none!important}" + broken; inner.body.classList.add("over", "told"); inner.body.classList.toggle("onward", onward); q("#end").hidden = others.hidden = false; q("#end").className = "scored settled";
-      q("#feat").innerHTML = '<span class="pips"><i></i><i></i></span>Two second splashes in one race'; q("#who").innerHTML = onward ? "<p>First to five</p><b>Today</b>" : "<p>Win to meet</p><b>Violet</b>";
-      q("#daily").hidden = q("#coat").hidden = false;
+test("on the end card of Second Splash nothing that can be touched reaches another, with every rival and with the serpent there", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
+  const { browser, url } = await lab(t), page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage(); page.setDefaultTimeout(30000);
+  await page.goto(url + "?game=secondsplash"); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow.playing?.s && document.querySelector("iframe").contentDocument.body.classList.contains("ready"));
+  // The card as it stands when everything has come. broken: a rule of style that brings an old mistake back.
+  const clash = (broken = "") => page.evaluate(async broken => {
+    const frame = document.querySelector("iframe"), inner = frame.contentDocument, q = s => inner.querySelector(s), find = id => document.querySelector(id), was = inner.querySelector("#proof"), style = was ?? inner.head.appendChild(Object.assign(inner.createElement("style"), { id: "proof" })), found = [];
+    const at = name => import(new URL(name, frame.src).href), { nose, head } = await at("closing.mjs"), { next, target, again, feat } = await at("card.mjs"), { RIVALS } = await at("career.mjs");
+    style.textContent = "*{animation:none!important;transition:none!important}" + broken; inner.body.classList.add("over", "told"); q("#end").hidden = find("#others").hidden = false; q("#end").className = "scored settled"; q("#daily").hidden = q("#coat").hidden = false;
+    q("strong").textContent = "Caught and home in one leap"; q("#feat").innerHTML = feat({ name: "Two second splashes in one race", need: 2, have: 0 }); q("#follow").className = "here open said";
+    const cards = [...RIVALS.flatMap((name, i) => [["", name, next({ beaten: i }, 0)], ["", "again " + name, again({}, i + 1)]]), ...[null, { won: true, time: "1:23.4" }, { score: 3 }].flatMap(best => ["onward", "today"].map(state => [state, state + " " + JSON.stringify(best), target(best)]))];
+    for (const [state, name, words] of cards) {
+      for (const it of ["onward", "today"]) inner.body.classList.toggle(it, it === state); q("#who").innerHTML = words;
+      const a = q("#hero").getBoundingClientRect(), place = head(nose({ x: a.x + a.width / 2, y: a.y + a.height / 2, w: a.width, h: a.height })); for (const side in place) q("#follow").style[side] = place[side] + "px";
       // The game begins below the line about recording, so what is measured in it lies that much lower on the glass.
-      const down = document.querySelector("iframe").getBoundingClientRect().top, box = (name, it) => { const r = it.getBoundingClientRect(), y = it.ownerDocument === inner ? down : 0; return { name, left: r.left, right: r.right, top: r.top + y, bottom: r.bottom + y, width: r.width }; };
-      const signs = [box("All games", others), box("pause", document.querySelector("#mark")), box("today", q("#daily")), box("coat", q("#coat"))], card = [box("feat", q("#feat")), box("who", q("#who")), box("touch", q("#next small")), box("rival", q("#port"))].filter(it => it.width);
-      style.remove(); if (signs.some(it => !it.width)) return ["a sign is missing"]; return card.flatMap(a => signs.filter(b => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).map(b => `${a.name} under ${b.name}`));
-    }, [onward, broken]);
-    for (const onward of [false, true]) assert.deepEqual(await clash(onward), [], `${width} by ${height}, ${onward ? "today's water" : "the next rival"}`);
-    assert.ok((await clash(true, "#end{padding-bottom:18px!important}")).includes("touch under All games"), "the check sees nothing");
-    await page.close();
+      const down = frame.getBoundingClientRect().top, box = (name, it) => { const r = it.getBoundingClientRect(), y = it.ownerDocument === inner ? down : 0; return { name, left: r.left, right: r.right, top: r.top + y, bottom: r.bottom + y, width: r.width }; };
+      const touch = [box("All games", find("#others")), box("pause", find("#mark")), box("today", q("#daily")), box("coat", q("#coat")), box("race", q("#next small")), box("follow", q("#follow b")), box("serpent", q("#follow"))], card = [box("feat", q("#feat")), box("who", q("#who")), box("rival", q("#port"))].filter(it => it.width);
+      const GAP = 6, meet = (a, b, gap) => a.left < b.right + gap && b.left < a.right + gap && a.top < b.bottom + gap && b.top < a.bottom + gap, say = what => found.push(name + ": " + what);
+      for (const it of touch) { if (!it.width) say(it.name + " is missing"); if (it.name !== "serpent" && (it.left < 0 || it.right > innerWidth || it.top < 0 || it.bottom > innerHeight)) say(it.name + " leaves the glass"); }
+      // The word of the serpent belongs to its head, and the two signs of the list are neighbours.
+      touch.forEach((a, i) => { for (const b of touch.slice(i + 1)) if (!(a.name === "follow" && b.name === "serpent") && meet(a, b, a.name === "All games" && b.name === "pause" ? 0 : GAP)) say(a.name + " reaches " + b.name); });
+      for (const a of card) for (const b of touch.slice(0, 4)) if (meet(a, b, 0)) say(a.name + " under " + b.name);
+    }
+    return found;
+  }, broken);
+  for (const [width, height] of [[300, 650], [300, 540], [360, 640], [360, 780], [390, 664], [390, 844]]) {
+    await page.setViewportSize({ width, height }); const wrong = []; for (const it of await clash()) wrong.push(it); assert.deepEqual(wrong, [], width + " by " + height);
+    assert.ok((await clash(".framed #end{padding-bottom:18px!important}")).some(it => it.endsWith("All games reaches race")), "it does not see a card that hangs too low");
   }
+  await page.setViewportSize({ width: 300, height: 650 }); assert.ok((await clash("#next{gap:16px!important;padding-right:44px!important}#port{width:29vw!important}#next small{padding:7px 14px!important;font-size:15px!important}")).includes("Violet: today reaches race"), "it does not see the button under today's water");
 });

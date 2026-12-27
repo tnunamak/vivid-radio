@@ -116,15 +116,12 @@ function snap(s, wakes, group, k, heads) {
 }
 
 // What a cut takes: the fish that show this side's colour, and no others, wherever on the line it goes through. Nobody
-// can see where on a line its ring begins. A colour may outlast its ring for a moment, and is good until it goes.
-function prize(s, side, open) { return { won: s.fish.filter(f => f.whose === side), polygon: ring(s, side, open)?.polygon }; }
-// Then the fish themselves carry the colour, so that what is seen and what is taken cannot differ: as steady(), but in the game.
+// can see where on a line its ring begins.
+function prize(s, side, open) { return { won: s.fish.filter(f => f.whose === side), polygon: closing(s, side, open)?.polygon }; }
+// Then the fish themselves carry the colour, so that what is seen and what is taken cannot differ.
 export function dye(s, open) {
   const whose = claims(s, [], open);
-  for (const f of s.fish) {
-    const side = whose.get(f.id); if (side === f.whose || f.whose !== undefined && s.tick - f.since < STAYS) continue;
-    if (side === undefined) { delete f.whose; delete f.since; } else { f.whose = side; f.since = s.tick; }
-  }
+  for (const f of s.fish) if (whose.has(f.id)) f.whose = whose.get(f.id); else delete f.whose;
 }
 
 // k: the numbers of a break, or nothing in the game of the earlier recordings, where a crossing ties the two lines.
@@ -231,17 +228,6 @@ export function offer(board, side, k) {
   return best;
 }
 
-// What is shown of claims(): a colour that has come stays for a moment, or the fish at the edge of a loop would flicker.
-const STAYS = 30;
-export function steady() {
-  const shown = new Map();
-  return (whose, tick) => {
-    for (const [id, side] of whose) { const was = shown.get(id); if (!was || was.side === side || tick - was.since >= STAYS) shown.set(id, { side, since: was?.side === side ? was.since : tick }); }
-    for (const [id, was] of shown) if (!whose.has(id) && tick - was.since >= STAYS) shown.delete(id);
-    return new Map([...shown].map(([id, { side }]) => [id, side]));
-  };
-}
-
 // The ring that this line has begun around some fish, if at most `open` of its length is still missing. It starts at the point j of the line.
 // The fish are counted along the way: every piece of the line turns those around that it passes on one side (as in inside()).
 export function ring(board, side, open = .4) {
@@ -258,17 +244,28 @@ export function ring(board, side, open = .4) {
   return best && { polygon: w.slice(best.j), ...best };
 }
 
-// Whose fish are these, if everybody closed their loop now by the shortest way? A loop counts from the moment
-// that only a third of its line is missing. While two lines are tied, a cut
-// that somebody is near says it too. Whoever is nearest to closing has the fish.
-// open: see ring(). Where a cut takes the fish of a ring, they have to show whose they are from the same moment on.
+// The ring that closes if this swimmer now goes to its own line by the shortest way. Not the one with the most fish, as in ring():
+// a fish that is out of the ring that closes has to be seen to be out before it closes. Behind the swimmer 30 of its line are too fresh.
+export function closing(board, side, open = .4) {
+  const w = board.needles[side].wake, head = w.at(-1); let best = null;
+  for (let j = w.length - 1; j >= 0; j--) {
+    const long = head.d - w[j].d, left = dist(head, w[j]);
+    if (long >= 30 && left <= long * open && (!best || left < best.left)) best = { left, j };
+  }
+  return best && { polygon: w.slice(best.j), ...best };
+}
+
+// Whose fish are these, if everybody closed their loop now by the shortest way? While two lines are tied, a cut
+// that somebody is near says it too. Whoever is nearest to closing has the fish. What is shown of it is not held
+// for a moment, not even against flickering: a fish that shows a colour is caught in it, and one that is out shows none.
+// open: how much of a ring may still be missing. Where a cut takes the fish of a ring, they show whose they are a little sooner.
 // Returns the side of every fish that is in somebody's loop, by its id.
 export function claims(board, hints = [], open) {
   const all = [];
   for (const [side, h] of hints.entries()) if (h && dist(board.needles[side], h.p) < 90) all.push({ side, polygon: h.polygon, left: dist(board.needles[side], h.p) });
   for (const side of [0, 1]) {
     if (board.needles[side].still > 0) continue; // Nobody closes a loop whose line has just been broken.
-    const best = ring(board, side, open);
+    const best = closing(board, side, open);
     if (best) all.push({ side, ...best });
   }
   const whose = new Map(); all.sort((a, b) => b.left - a.left);

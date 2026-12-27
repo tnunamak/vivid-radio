@@ -386,7 +386,7 @@ function robbed(x, arc, opts = EVENING, tail = 170, far = {}) {
 test("in the evening of loyal fish a cut anywhere through a line takes the fish of its colour, and where none has it, it takes none", () => {
   const { s, prize, cut } = robbed(210, 5); assert.ok(cut && prize, "nothing was cut"); assert.deepEqual(s.score, [4, 0]); assert.equal(prize.side, 0); assert.deepEqual(prize.catch.map(f => f.id), [0, 1, 2, 3]); assert.deepEqual(s.fish.map(f => f.id), [40]); assert.ok(prize.catch.every(f => inside(f, prize.polygon)));
   const tail = robbed(100, 5, EVENING, 300); assert.ok(tail.cut.dead.at(-1).x < 130, "it was not cut before the ring"); assert.deepEqual(tail.prize?.catch.map(f => f.id), [0, 1, 2, 3], "a cut before the ring left fish that had the colour"); assert.deepEqual(tail.s.score, [4, 0]);
-  const late = robbed(210, 5, EVENING, 170, { whose: 1, since: 99 }); assert.equal(late.prize.catch.length, 5, "a fish still had the colour when its ring was gone, and was not taken");
+  const late = robbed(210, 5, EVENING, 170, { whose: 1 }); assert.deepEqual(late.prize.catch.map(f => f.id), [0, 1, 2, 3], "a fish kept a colour outside the ring and was taken");
   const open = robbed(180, 3); assert.ok(open.cut); assert.ok(!open.prize, "less than half of a ring is none"); assert.equal(open.s.fish.length, 5);
   const before = robbed(210, 5, { snap: true }); assert.ok(before.cut); assert.ok(!before.prize); assert.deepEqual(before.s.score, [0, 0]); assert.equal(before.s.fish.length, 5);
 });
@@ -396,10 +396,9 @@ test("whole matches of that evening: no fish is lost or counted twice, every cut
   for (let seed = 1; seed <= 16; seed++) {
     const s = start(seed, { ...EVENING, level: 6, force: 210 }), tune = JSON.parse(JSON.stringify(rules.named(s))), again = GAMES.doublecross.begin(rules, seed, tune).s, one = hand(seed), two = hand(seed), whole = s.fish.length; assert.deepEqual(tune, { snap: 2, level: 6, force: 210, shy: 0, evening: "loyal" });
     let late = 0; while (!s.over) {
-      const had = [0, 1].map(side => s.fish.filter(f => f.whose === side).map(f => f.id)), were = new Map(s.fish.map(f => [f.id, { ...f }])); step(s, [one(s.tick)]); step(again, [two(again.tick)]); late += s.events.some(e => e.kind === "rise") ? s.fish.filter(f => f.id >= LAST).length : 0;
+      const had = [0, 1].map(side => s.fish.filter(f => f.whose === side).map(f => f.id)); step(s, [one(s.tick)]); step(again, [two(again.tick)]); late += s.events.some(e => e.kind === "rise") ? s.fish.filter(f => f.id >= LAST).length : 0;
       for (const e of s.events) if (e.kind === "snap") { const won = s.events.find(q => q.kind === "prize" && q.side === e.by)?.catch ?? []; assert.deepEqual(won.map(f => f.id), had[e.side], "seed " + seed + ", " + s.t); taken[e.by] += won.length; cuts++; if (won.length) rich++; else poor++; }
-      for (const f of s.fish) { const was = were.get(f.id); assert.ok(was?.whose === undefined || was.whose === f.whose || s.tick - was.since >= 30, "a colour flickers"); }
-      if (s.tick % 40 === 0) for (const [id, side] of claims(s, [], EVENINGS.loyal.loyal)) { const f = s.fish.find(f => f.id === id); assert.ok(f.whose === side || s.tick - f.since < 30, "a fish does not show whose ring it is in"); }
+      if (s.tick % 40 === 0) { const whose = claims(s, [], EVENINGS.loyal.loyal); for (const f of s.fish) assert.equal(f.whose, whose.get(f.id), "a fish does not show whose ring it is in"); }
       if (s.events.length) assert.equal(s.fish.length + s.score[0] + s.score[1], whole + late, "seed " + seed + ", " + s.t);
     }
     assert.equal(mark(again), mark(s));

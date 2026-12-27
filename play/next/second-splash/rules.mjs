@@ -5,10 +5,11 @@
 import { Math } from "../../kit/maths.mjs";
 import { STEP, TAU, clamp, random, tenth } from "../../kit/run.mjs";
 import { R, C, LIFE, angle, point, water, wrap } from "./water.mjs";
-import { aims, both, breaks, waits, grounds, help, meals, sated, shoal, schools, scatter, settle, crossing, migration, swimOn, REACH, SWALLOW, WIN, worth } from "./shoal.mjs";
+import { aims, both, breaks, waits, grounds, help, meals, sated, shoal, schools, scatter, settle, crossing, migration, swimOn, REACH, SWALLOW, goal, worth } from "./shoal.mjs";
 import { mind, rival } from "./rival.mjs";
 import { seen } from "./glass.mjs";
 import { breakOn, landings, recover } from "./contact.mjs";
+import { carries, homes, indoors, wants } from "./carry.mjs";
 import { inside, owns, ring, THROW, TIDES } from "./ring.mjs";
 
 export const RIVALS = [1, 2, 3, 5];
@@ -80,7 +81,12 @@ function swimmer(a) {
   };
 }
 
-export function start(seed = 1, { mode = "rival", level = 1, league = NEWEST, tide = 1, habit, mercy: rests = 0 } = {}) {
+// The rules of this race and the numbers it began with, as they go into its recording. ../games.mjs begins one from them.
+// league: the rest of the rivals. home: gold is a point at home only, and tapes without it count each catch.
+// habit: what the race before had learned of how this finger aims.
+export const named = s => ({ solo: +(s.mode === "solo"), level: s.level, league: s.league ?? 0, ...(s.home && { home: 1 }), ...(s.tide && { tide: s.tide }), ...(s.mercy && { mercy: s.mercy }), ...s.habit });
+
+export function start(seed = 1, { mode = "rival", level = 1, league = NEWEST, tide = 1, habit, mercy: rests = 0, home } = {}) {
   const dice = random(seed);
   knows("tide", tide, 1, TIDES); knows("level", level, 1, RIVALS.length); knows("mercy", rests, 0, LONGEST);
   knows("league", league, tide > 1 && mode === "rival" ? SECOND[level - 1] : 0, NEWEST);
@@ -115,6 +121,10 @@ export function start(seed = 1, { mode = "rival", level = 1, league = NEWEST, ti
   if (mode === "rival" && level === 1) s.opening = { held: 0 };
   s.grounds = grounds(s);
   if (both(s)) s.meals = [];
+  if (home && mode === "rival") {
+    s.home = homes(level, s.players.length, s.tide); s.held = [];
+    s.players.forEach((f, i) => Object.assign(f, swimmer(s.home.at[i])));
+  }
   return s;
 }
 
@@ -511,6 +521,7 @@ export function shadow(s, i = 0, rivals = []) {
   const body = s.players[i], f = { ...body, hand: body.hand && { ...body.hand } };
   const sea = { seed: s.seed, tick: s.tick, waves: s.waves.slice(), events: [], grounds: s.grounds, gather: s.gather };
   if (s.tide) Object.assign(sea, { tide: s.tide, players: s.players.map((p, j) => j === i ? f : p) });
+  if (s.home) sea.home = s.home;
   sea.league = s.league;
   sea.watch = !i && !body.wet;
   const flight = f.launches + (f.wet ? 1 : 0);
@@ -522,8 +533,8 @@ export function shadow(s, i = 0, rivals = []) {
   if (f.early) delete f.early;
   const dots = [];
   // A race can be over before the fish gets there.
-  const full = (who, second) => s.score[who] + worth(s, who, second) >= WIN;
-  let end = both(s) ? Math.min(...meals(s).filter(m => m.who !== i && full(m.who, m.second)).map(m => m.tick + SWALLOW)) : Infinity;
+  const full = (who, second) => s.score[who] + worth(s, who, second) >= goal(s);
+  let end = s.home ? Infinity : both(s) ? Math.min(...meals(s).filter(m => m.who !== i && full(m.who, m.second)).map(m => m.tick + SWALLOW)) : Infinity;
   let hit = null, decided = false, before = schools(sea);
   do {
     sea.tick++;
@@ -536,7 +547,7 @@ export function shadow(s, i = 0, rivals = []) {
       for (const after of now) {
         if (both(s) ? sea.grounds.find(g => g.n === after.n).run : sea.gather && migration(sea, after).part < 1) continue;
         sea.gather = null;
-        const part = f.sweep || i && after.front || sated(s, f, i) ? Infinity : crossing(f, before.find(b => b.n === after.n) ?? after, after);
+        const part = f.sweep || i && after.front || sated(s, f, i) || carries(s, i) ? Infinity : crossing(f, before.find(b => b.n === after.n) ?? after, after);
         const rival = rivals.find(r => r.tick === sea.tick && (!both(s) || r.n === after.n));
         if (rival && rival.part <= part) {
           if (!full(rival.who ?? (1 - i))) swimOn(sea, after);
@@ -552,7 +563,9 @@ export function shadow(s, i = 0, rivals = []) {
     }
     if ((sea.tick - s.tick) % 8 === 0) dots.push({ x: f.x, y: f.y });
   } while ((!f.wet || f.launches < flight) && sea.tick - s.tick < 360 + K.settle);
-  const aim = { x: f.x, y: f.y, a: f.a, tick: sea.tick, dots, hit, pass: !!hit };
+  // Whoever has gold wants to land at home.
+  const home = !!s.home && carries(s, i) && indoors(s, f.a, i);
+  const aim = { x: f.x, y: f.y, a: f.a, tick: sea.tick, dots, hit, pass: !!hit || home, ...(home && { home }) };
   if (i || !f.wet) return aim;
   aim.face = body.wet ? incoming(s, body) : incoming(sea, f, sea.face);
   sea.watch = false;
@@ -611,10 +624,10 @@ export function step(s, hand, other) {
   const hands = s.minds?.map((brain, j) => rival(s, j + 1, K, brain));
   s.tick++;
   while (s.waves.length && s.tick - s.waves[0].tick > LIFE) s.waves.shift();
-  const reads = FINGER[s.league]?.reads, golds = reads && s.gone ? [...before, ...s.gone] : before;
+  const reads = FINGER[s.league]?.reads, golds = reads && s.gone ? [...before, ...s.gone] : before, goals = reads && s.home ? wants(s, golds, AGO / STEP) : golds;
   for (let i = 0; i < s.players.length; i++) {
     const f = s.players[i];
-    stroke(f, i === 0 ? hand : hands ? hands[i - 1] : other, s.league, golds, i ? undefined : FINGER[s.league]);
+    stroke(f, i === 0 ? hand : hands ? hands[i - 1] : other, s.league, i ? golds : goals, i ? undefined : FINGER[s.league]);
     move(s, f, i);
   }
   if (waits(s) && s.players[0].hand) s.touched = s.tick;

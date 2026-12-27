@@ -6,11 +6,12 @@ import test from "node:test";
 import { W, H, random } from "../../kit/run.mjs";
 import { LEVELS, SNAP as N, start, step } from "./rules.mjs";
 import { red } from "./red.mjs";
-import { breaks, claims, steady } from "./wake.mjs";
+import { breaks, claims } from "./wake.mjs";
 import { FREE, arrived, freed, marks, ripe } from "./sight.mjs";
 import { SLOW, createPace } from "./pace.mjs";
 import { BARS, WAY, barX, createScene, springs } from "./scene.mjs";
 import { draw } from "./water.mjs";
+import { PLACE, ending } from "./drawing.mjs";
 
 const nothing = () => {}, begin = (seed, more) => start(seed, { snap: true, level: 1 + seed % LEVELS, force: 40 * (1 + seed % LEVELS), ...more });
 // The plain picture bakes its glow on a second canvas.
@@ -73,7 +74,7 @@ test("the drawn wake stays where the rules have it, and the picture leaves the m
       for (const e of s.events) { effects.push({ ...e, at: s.t, ...(e.kind === "snap" && { free: [1, 2], from: 0, turn: 1 }) }); if (e.kind === "loop") nets++; if (e.kind === "snap") cuts++; }
       if (s.tick % 100 && !s.over) continue;
       effects = effects.filter(e => s.t - e.at < 1.45);
-      const seen = freeze(structuredClone(s)), look = { clock: s.t, tails: [s.t, s.t], started: true, calm: false, next: 1, marks: watch(s), whose: new Map(),
+      const seen = freeze(structuredClone(s)), look = { clock: s.t, tails: [s.t, s.t], started: true, calm: false, marks: watch(s), whose: new Map(),
         spines: seen.needles.map(n => Array(7).fill(n.angle)), effects: freeze(structuredClone(effects)) };
       made.sent.length = 0;
       scene.draw(seen, look, 1 / 60);
@@ -143,7 +144,7 @@ test("a fish has the colour of whoever is about to catch it, and is caught in th
 });
 
 const shoalOf = sent => { const [data, n] = sent.find(([d]) => d.length === 768); return Array.from({ length: n / 8 }, (_, i) => data.slice(i * 8, i * 8 + 8)); };
-const plainLook = s => ({ clock: 0, tails: [0, 0], started: true, calm: false, next: 1, marks: [], whose: new Map(), spines: s.needles.map(n => Array(7).fill(n.angle)), effects: [] });
+const plainLook = s => ({ clock: 0, tails: [0, 0], started: true, calm: false, marks: [], whose: new Map(), spines: s.needles.map(n => Array(7).fill(n.angle)), effects: [] });
 test("a caught fish swims to the bar of whoever caught it, and the bar grows when it is there", () => {
   const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(3); prepare(scene);
   for (const side of [0, 1]) {
@@ -178,9 +179,19 @@ const signsOf = sent => { const [data, n] = sent.find(([d]) => d.length === 2048
 test("a crossing that breaks nothing is seen, an empty ring says that nothing was in it, and the last school is announced", () => {
   const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(3); prepare(scene); s.t = 5;
   const line = Array.from({ length: 60 }, (_, i) => ({ x: 200 + 40 * Math.cos(i / 9), y: 300 + 40 * Math.sin(i / 9), d: 4.4 * i })), near = (effect, age) => { made.sent.length = 0; const effects = effect ? [{ x: 200, y: 300, at: 1, ...effect }] : []; scene.draw(s, { ...plainLook(s), clock: 1 + age, effects }, 1 / 60); draw(pencil().getContext(), s, { ...plainLook(s), clock: 1 + age, effects }); return signsOf(made.sent).filter(q => Math.hypot(q[0] - 200, q[1] - 300) < 40).length; };
-  const letters = (effect, evening) => { made.sent.length = 0; scene.draw({ ...s, ...evening }, { ...plainLook(s), clock: 1.4, effects: [{ x: 200, y: 300, at: 1, ...effect }] }, 1 / 60); return made.sent.find(([d]) => d.length === 480)[1] / 12; };
+  const letters = (effect, evening) => { made.sent.length = 0; scene.draw({ ...s, ...evening }, { ...plainLook(s), clock: 1.4, effects: [{ x: 200, y: 300, at: 1, ...effect }] }, 1 / 60); return made.sent.find(([d]) => d.length === 720)[1] / 12; };
   assert.equal(near(null, .2), 0); assert.ok(near({ kind: "hold", side: 1, by: 0 }, .2) >= 2); assert.equal(near({ kind: "hold", side: 1, by: 0 }, .6), 0); assert.ok(near({ kind: "rise" }, .3) >= 2);
   const empty = long => ({ kind: "loop", side: 0, catch: [], polygon: line.slice(0, long), paths: [line.slice(0, long)], rest: line.slice(40) }), none = letters({ kind: "rise" }); assert.equal(letters(empty(40)) - none, 4, "+0 and its shadow"); assert.equal(letters(empty(12)) - none, 0, "a turn on the spot is no ring"); assert.equal(letters(empty(40), { evening: "loyal" }) - none, 0, "in an evening a number says what somebody got");
+});
+
+test("both pictures show the whole rope: every Red still to come has its open ring", () => {
+  const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(3); prepare(scene); Object.assign(s, { over: true, winner: 1, score: [3, 21] });
+  const paint = scars => { made.sent.length = 0; const g = pencil().getContext(), rounds = [], pen = [], end = ending({ rings: [], cuts: [] }, { winner: 1, score: s.score, had: scars, scars }), look = { ...plainLook(s), end, clock: 9, calm: true, effects: [{ kind: "end", winner: 1, at: 0 }] }; g.arc = (x, y, r) => rounds.push([x, y, r]); g.lineTo = (x, y) => pen.push([x, y]); scene.draw(s, look, 1 / 60); draw(g, s, look); const [strip, n] = made.sent[0]; return { signs: signsOf(made.sent), rounds, pen, strip: Array.from({ length: n / 12 }, (_, i) => strip.slice(i * 12, i * 12 + 2)), rope: end(9).rope }; };
+  for (const scars of [0, 1, 6, 7]) {
+    const { signs, rounds, pen, strip, rope: { lines, open } } = paint(scars), here = (x, y, list) => list.some(q => Math.abs(q[0] - x) < .01 && Math.abs(q[1] - y) < .01); assert.equal(open.length, scars && 7 - scars);
+    for (const q of open) assert.ok(here(q.x, q.y, signs) && here(q.x, q.y, rounds), "a place is missing");
+    for (const p of lines.flatMap(q => q.line)) { assert.ok(here(p.x, p.y, pen) || p === lines[0].line[0], "the plain rope has a gap"); assert.ok(strip.some(q => Math.hypot(q[0] - p.x, q[1] - p.y) < 2.5), "the rope has a gap"); }
+  }
 });
 
 test("nothing burns before the lesson has lit it", () => {
@@ -196,13 +207,30 @@ test("the fish of a broken loop leap up and are nobody's before anybody has them
   assert.equal(freed(effects, 1.4).size, 1); assert.equal(freed(effects, 1 + FREE).size, 0);
 });
 
-test("the colour of a fish stays for a quarter of a second at least, comes at once, and is the true one after that", () => {
-  const show = steady(), at = (tick, side) => show(new Map(side == null ? [] : [[7, side]]), tick).get(7);
-  assert.equal(at(0, 0), 0); assert.equal(at(3), 0, "it flickered"); assert.equal(at(27, 1), 0); assert.equal(at(30, 1), 1); assert.equal(at(57), 1); assert.equal(at(60), undefined); assert.equal(at(61, 1), 1);
-  // In whole matches, too, nothing that is shown is shorter.
-  let seen = 0, short = 0;
-  for (let seed = 3; seed < 9; seed++) { const s = begin(seed), hand = thumb(seed), show = steady(), since = new Map(); for (let i = 0; i < 3000 && !s.over; i++) { step(s, [hand(s.tick)]); if (s.tick % 3) continue; const now = show(claims(s), s.tick); for (const [id, q] of since) if (now.get(id) !== q.side) { seen++; if (s.tick - q.at < 30) short++; since.delete(id); } for (const [id, side] of now) if (!since.has(id)) since.set(id, { side, at: s.tick }); } }
-  assert.ok(seen > 20, seen + " colours"); assert.equal(short, 0);
+test("whoever closes a ring gets exactly the fish that show the colour, but for one that lies on the line itself", () => {
+  let rings = 0, fish = 0; const wrong = [];
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = begin(seed), hand = thumb(seed); let shown = claims(s);
+    while (!s.over) {
+      const was = s.fish.map(({ id, x, y }) => ({ id, x, y })); step(s, [hand(s.tick)]);
+      for (const { kind, side, catch: got, polygon: line } of s.events) {
+        if (kind !== "loop" || !got.length && line.at(-1).d - line[0].d < 130) continue; // A turn on the spot is no ring.
+        rings++; fish += got.length;
+        for (const f of was) if ((shown.get(f.id) === side) !== got.some(g => g.id === f.id) && Math.min(...line.map(p => Math.hypot(p.x - f.x, p.y - f.y))) > 3) wrong.push(`${seed}: ${f.id} at ${s.t.toFixed(1)}`);
+      }
+      if (s.tick % 3 === 0 || s.events.length) shown = claims(s);
+    }
+  }
+  assert.ok(rings > 200 && fish > 900, `${rings} rings, ${fish} fish`); assert.deepEqual(wrong, []);
+});
+
+test("a fish loses its colour as soon as the shortest way to close leaves it out", () => {
+  const on = (...corners) => { // Whose colour is seen when a line has come along these corners.
+    const wake = [{ x: corners[0][0], y: corners[0][1], d: 0 }]; for (const [x, y] of corners.slice(1)) { const a = wake.at(-1), far = Math.hypot(x - a.x, y - a.y); for (let i = 5; i <= far; i += 5) wake.push({ x: a.x + (x - a.x) * i / far, y: a.y + (y - a.y) * i / far, d: a.d + i }); }
+    return [...claims({ fish: [{ id: 1, x: 150, y: 308 }, { id: 2, x: 280, y: 400 }], needles: [{ wake, ...wake.at(-1), still: 0 }, { wake: [{ x: 9, y: 700, d: 0 }], still: 0 }] }).keys()].sort();
+  };
+  assert.deepEqual(on([40, 300], [340, 300], [340, 500], [40, 500], [40, 340]), [1, 2], "back to the beginning");
+  assert.deepEqual(on([40, 300], [340, 300], [340, 500], [200, 500], [200, 340]), [2], "up to the middle, past the first fish");
 });
 
 test("with reduced motion a cut neither flickers nor whips", () => {
@@ -226,4 +254,19 @@ test("the fish that a cut takes stay in their place at first, turn to the colour
     assert.ok(Math.min(...[.7, .74, .78, .82].map(near)) < 12, "they do not pass the gap"); const last = at(1.06).at(-1); assert.ok(Math.hypot(last[0] - barX(side, 4 / N.goal), last[1] - BARS.y) < 24); assert.equal(at(1.2).length, 0);
     assert.equal(arrived(s, side, effects, 1.9, () => 1), 0); assert.equal(arrived(s, side, effects, 2.1, () => 1), 4 / N.goal); assert.equal(arrived(s, 1 - side, effects, 2.1, () => 1), 0);
   }
+});
+
+test("the longest drawing gets onto the card whole, in the winner's rope, and the match has left the water", () => {
+  const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(3); prepare(scene); Object.assign(s, { over: true, winner: 1, score: [3, 21] });
+  // Rings as long as a line in the water can be, each with many bends, and a cut with the most letters.
+  const circle = (n, r, side, fish, at) => { let d = 0, was = null; const line = Array.from({ length: n }, (_, i) => { const a = i * 2 * Math.PI / (n - 1), q = r + 12 * Math.sin(9 * a), p = { x: 200 + q * Math.cos(a), y: 400 + q * Math.sin(a) }; d += was ? Math.hypot(p.x - was.x, p.y - was.y) : 0; was = p; return { ...p, d }; }); return { side, line, fish, at }; };
+  const cut = { ...circle(120, 90, 0, s.fish.slice(0, 11)), angle: 1 }, rings = [3, 5, 6].map((n, i) => circle(150, 110, 1, s.fish.slice(0, n), i)), end = ending({ rings, cuts: [{ ...cut, at: cut.line[0] }] }, { winner: 1, score: s.score, had: 7, scars: 7 });
+  const paint = age => { made.sent.length = 0; const look = { ...plainLook(s), end, clock: age, effects: [{ kind: "end", winner: 1, at: 0 }] }; scene.draw(s, look, 1 / 60); draw(pencil().getContext(), s, look); return made.sent; };
+  const [data, n] = paint(9)[0], far = [0, 0], burns = [0, 0]; let was = null; assert.ok(n < data.length * .97, "the ribbons are full");
+  for (let i = 0; i < n; i += 12) { const side = data[i + 8], p = { x: data[i], y: data[i + 1] }; if (was && was.side === side && Math.hypot(p.x - was.x, p.y - was.y) < 14) far[side] += Math.hypot(p.x - was.x, p.y - was.y); was = { ...p, side }; if (p.y < PLACE.bottom) burns[side] = Math.max(burns[side], data[i + 11]); }
+  const real = q => q.reduce((all, p, i) => i ? all + Math.hypot(p.x - q[i - 1].x, p.y - q[i - 1].y) : 0, 0), all = end(9).lines.filter(q => q.side === 1).reduce((sum, q) => sum + real(q.line), 0);
+  assert.ok(Math.abs(far[1] / all - 1) < .03, `${Math.round(far[1])} of ${Math.round(all)} is drawn`); assert.equal(burns[1], 1); assert.ok(burns[0] < .5, "the cut ring burns like a catch");
+  assert.equal(shoalOf(made.sent).length, 3 + 5 + 6 + 11, "only the fish of the drawing are left"); assert.equal(made.kinds[1], 1); assert.equal(made.bent[0], Math.fround(end(9).red.x));
+  const [words, letters] = made.sent.find(([d]) => d.length === 720); assert.ok(letters < words.length, "there is no room for all words");
+  for (let age = 0; age < 3; age += .05) paint(age);
 });

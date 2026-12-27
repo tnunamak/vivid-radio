@@ -9,8 +9,8 @@ import { R, wrap } from "./water.mjs";
 // that swims, and brightest at first. A leap while the gold is still on its
 // way is the good one, so nothing here may look like a clock to wait for:
 // only a narrow glow around the light draws in at the very end.
-export const CORE = 4.8, CLOSING = 3.2, WIDEST = 2.4, EXTRA = .3;
-const COMES = 10, CALMS = 60, GOES = 34, EATEN = 8, PLACES = 4;
+export const CORE = 4.8, CLOSING = 3.2, WIDEST = 2.4, EXTRA = .3, CALMS = 60;
+const COMES = 10, GOES = 34, EATEN = 8, PLACES = 4;
 
 // How far the glow reaches beyond the middle, in metres, and the light.
 // gone: the tick when somebody ate that gold.
@@ -48,10 +48,10 @@ export function beacon() {
         if (old) Object.assign(old, p); else lit.push(p);
       }
     },
-    draw(tick) {
+    draw(tick, soft = 1) {
       at.forEach((v, i) => {
         const p = lit.at(-1 - i), { skirt, k } = p ? shine(p, tick) : { skirt: 0, k: 0 };
-        v.set(Math.sin(p?.a ?? 0), -Math.cos(p?.a ?? 0), skirt, k);
+        v.set(Math.sin(p?.a ?? 0), -Math.cos(p?.a ?? 0), skirt, k * soft);
       });
     },
   };

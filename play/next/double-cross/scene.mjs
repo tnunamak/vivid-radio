@@ -3,17 +3,18 @@
 // fish faces, its colour) never goes back into the rules.
 import { W, H, TAU, clamp, mix } from "../../kit/run.mjs";
 import { LAST, SNAP as N } from "./rules.mjs";
-import { arrived, freed, ripe } from "./sight.mjs";
+import { arrived, curled, freed, ripe } from "./sight.mjs";
 import { programs, rows } from "./gl.mjs";
 import { createPace } from "./pace.mjs";
 import { strand, trace, MOST } from "./ribbon.mjs";
+import { PLACE } from "./drawing.mjs";
 import * as lagoon from "./lagoon.mjs";
 import { wake, shine, spill } from "./wash.mjs";
 import { BILL, JOINT, MANY, fry, grid, swimmer } from "./creature.mjs";
 import { ARROW, BAR, CUT, RING, SPARK, TOUCH, letter, mark, sheet } from "./mark.mjs";
 
 const MAP = [200, 380], LAND = [800, 1520], WAVES = 256;
-const EDGE = 12, STRANDS = 10, FANS = 6000, FISH = 96, MARKS = 256, LETTERS = 40;
+const EDGE = 12, STRANDS = 10, FANS = 6000, FISH = 96, MARKS = 256, LETTERS = 60;
 const FINEST = [2, 1.5, 1];
 const EMPTY = 130; // How long an empty ring must be to be told from a turn on the spot.
 const SHUT = .5, HOME = .5, LAND_ = j => SHUT + .022 * j + HOME; // Seconds: the ring closes, the catch swims to its bar.
@@ -48,7 +49,7 @@ export function createScene(canvas, paper) {
 
   const edge = new Float32Array(STRANDS * (MOST * 2 + 2) * EDGE), fan = new Float32Array(FANS * 4);
   const fish = new Float32Array(FISH * 8), sign = new Float32Array(MARKS * 8), word = new Float32Array(LETTERS * 12);
-  const spine = new Float32Array(MANY * 28), kind = new Float32Array(MANY * 4);
+  const spine = new Float32Array(MANY * 28), kind = new Float32Array(MANY * 4), coat = new Float32Array(MANY * 4);
   const line = strand(), pools = Array.from({ length: 12 }, () => new Float32Array(4));
   const face = new Float32Array(FISH), hue = new Float32Array(FISH), known = new Uint8Array(FISH);
   let edges = 0, corners = 0, fishes = 0, signs_ = 0, letters = 0, swimmers = 0, areas = 0;
@@ -167,15 +168,16 @@ export function createScene(canvas, paper) {
     fish[at] = x; fish[at + 1] = y; fish[at + 2] = a; fish[at + 3] = size;
     fish[at + 4] = stroke; fish[at + 5] = 0; fish[at + 6] = light; fish[at + 7] = solid;
   }
-  function creature(x, y, bend, angle, side, solid, stroke, speed) {
+  function creature(x, y, bend, angle, side, solid, stroke, speed, scars = 0, size = 1, hot = 0) {
     if (swimmers === MANY) return;
     for (let i = 0; i < 7; i++) {
       const a = (bend ? bend[i] : angle) + Math.sin(stroke - i) * (i / 6) ** 2 * (.2 + .3 * speed);
       const dx = Math.cos(a), dy = Math.sin(a), at = (swimmers * 7 + i) * 4;
-      if (i) { x -= dx * (i === 1 ? BILL : JOINT); y -= dy * (i === 1 ? BILL : JOINT); }
+      if (i) { x -= dx * size * (i === 1 ? BILL : JOINT); y -= dy * size * (i === 1 ? BILL : JOINT); }
       spine[at] = x; spine[at + 1] = y; spine[at + 2] = dx; spine[at + 3] = dy;
     }
     const at = swimmers++ * 4;
+    coat[at] = size; coat[at + 1] = scars; coat[at + 2] = hot;
     kind[at] = side; kind[at + 1] = solid; kind[at + 2] = stroke; kind[at + 3] = speed;
   }
   function glyph(c, x, y, w, h, side, solid) {
@@ -205,12 +207,41 @@ export function createScene(canvas, paper) {
     type(digit[one], x, y, size, side, solid);
   }
 
-  function level(text, n, y, size, solid = .95) {
-    const c = cuts.get(text), all = (c.wide + .3 + digit[n].wide) * size, x = 200 - all / 2;
-    type(c, x, y, size, 2, solid); type(digit[n], x + (c.wide + .3) * size, y, size, 2, solid);
+  // Words and numbers in one line, with their shadow. A space stands before each, but not before a sign.
+  function line_(parts, x, y, size, side, solid = .95) {
+    const all = parts.flatMap(q => typeof q === "number" ? [...String(q)].map((c, i) => [cuts.get(c), i ? 0 : .3]) : [[cuts.get(q), q === "!" ? .02 : .3]]); all[0][1] = 0;
+    const wide = all.reduce((sum, [c, gap]) => sum + c.wide + gap, 0) * size, start = x - wide / 2, off = Math.min(2, size / 18);
+    for (const [o, ink, a] of [[off, 3, solid * .8], [0, side, solid]]) { let x = start + o; for (const [c, gap] of all) x = type(c, x + gap * size, y + o, size, ink, a); }
   }
 
-  function shoaling(s, look, dt, t) {
+  // What was won on the water, the cut that decided most, what it came to, and Red, who shows what comes next.
+  function closes(it, t) {
+    for (const q of [...it.lines, ...it.rope.lines]) {
+      if (q.fill) area(q.line, 0, q.side, q.fill * q.solid);
+      // No ribbon is longer than its share, so a long ring takes several.
+      const { line } = q, most = (MOST - 4) * 2;
+      for (let i = 0; i < line.length - 1;) { let j = i + 1; while (j < line.length - 1 && line[j + 1].d - line[i].d < most) j++; ribbon(line.slice(i, j + 1), q.side, q.solid, Infinity, true, 0, q.fire); i = j; }
+    }
+    for (const f of it.fish) little(f.x, f.y, Math.atan2(f.vy, f.vx), 1.15, f.id * 1.7 + t * 7, f.side === null ? 0 : f.side ? 1 : -1, f.solid);
+    for (const q of it.rope.open) put(RING, q.x, q.y, q.size, 0, 0, .75 * q.show, .8);
+    for (const q of it.sparks) put(SPARK, q.x, q.y, q.size, 0, q.side, 1, 0);
+    const { red, cut, touch } = it, won = it.winner === 0, ink = it.winner === null ? 2 : it.news ? 4 : it.winner; // What was won is ice, the biggest win is gold.
+    if (cut) line_(cut.by ? ["Red cut", cut.fish, "fish!"] : ["You cut", cut.fish, "!"], 200, PLACE.cut.words, 25, cut.by, cut.show);
+    line_(it.winner === null ? ["Draw"] : [won ? "Won by" : "Red won by", it.lead], 200, PLACE.result, 40, ink, it.words);
+    for (const i of [0, 1]) line_([it.score[i]], i ? 232 : 168, PLACE.score, 26, i, it.words); line_([":"], 200, PLACE.score - 1, 24, 2, it.words * .8);
+    if (it.news) { line_(["Your biggest win!"], 200, PLACE.best, 23, 4, it.second); for (let i = 0; i < 10; i++) { const a = (i % 2) * Math.PI + ((i >> 1) - 2) * .36; put(SPARK, 200 + (122 + 34 * it.second) * Math.cos(a), PLACE.result - 8 + (34 + 14 * it.second) * Math.sin(a), 13 + 5 * Math.sin(t * 4 + i * 2), 0, 2, it.second * .9, 0); } }
+    else if (it.best) line_(["Your biggest win", ":", it.best], 200, PLACE.best, 17, 2, it.second * .8);
+    if (red) {
+      const stroke = t * 5 + (1 - red.swims) * 14, bend = Array.from({ length: 7 }, (_, i) => -.62 * red.turn * (1 - i / 6) ** 2);
+      creature(red.x, red.y, bend, 0, 1, red.show, stroke, .25 + .75 * red.swims, red.scars, red.size, red.hot);
+      if (red.hot) put(SPARK, red.x - 31 * red.size, red.y, 90 * red.hot, 0, 0, red.hot * .8, 0);
+    }
+    if (it.tells) line_(["Red remembers."], PLACE.says.x, PLACE.says.y, 18, 1, it.tells);
+    const { x, y } = PLACE.touch, beat = .5 + .5 * Math.sin(t * 4.2);
+    if (touch) { put(SPARK, x, y, 62 + 8 * beat, 0, 2, touch * .75, 0); put(TOUCH, x, y, 16 - 2.5 * beat, 0, 2, touch, 0); put(RING, x, y, 18 + 12 * beat, 0, 2, touch * (1 - beat), 2.2); line_(["Again"], x, PLACE.again, 31, 4, touch); }
+  }
+
+  function shoaling(s, look, dt, t, solid) {
     const need = s.needles, loose_ = freed(look.effects, look.clock);
     for (let i = 0; i < s.fish.length; i++) {
       const f = s.fish[i], id = f.id % FISH;
@@ -230,7 +261,7 @@ export function createScene(canvas, paper) {
       // When a line has been cut its fish leap up, gold again, each out of a ring of its own.
       const free_ = loose_.get(f.id), up = free_ === undefined ? 0 : Math.sin(free_ * Math.PI), late = f.id >= LAST;
       if (up) put(RING, f.x, f.y, 7 + 13 * free_, 0, 2, (1 - free_) * 1.0, 1.8);
-      little(f.x + Math.cos(a) * dart, f.y + Math.sin(a) * dart - (look.calm ? 0 : 9 * up), face[id], (late ? 1.4 * soft(0, .5, s.t - (N.seconds - N.late)) : 1) + .7 * up, f.id * 1.7 + t * (9 + scare * 16 + 20 * up), hue[id], 1);
+      little(f.x + Math.cos(a) * dart, f.y + Math.sin(a) * dart - (look.calm ? 0 : 9 * up), face[id], (late ? 1.4 * soft(0, .5, s.t - (N.seconds - N.late)) : 1) + .7 * up, f.id * 1.7 + t * (9 + scare * 16 + 20 * up), hue[id], solid);
     }
   }
 
@@ -244,21 +275,7 @@ export function createScene(canvas, paper) {
   // A broken line. The rules drop the old piece at once. In the picture both loose ends spring apart and curl up,
   // each on its own side, and the old piece burns away from the break to its end. Its owner tumbles until the
   // rules let him swim again. Light runs along the line of whoever swam through.
-  const CURL = 52, tumbling = [0, 0], broken = [null, null];
-  function curled(points, young, open, turn) {
-    const all = young ? points.slice().reverse() : points.slice(), end = all[0].d; let n = 1;
-    while (n < all.length && Math.abs(all[n].d - end) < CURL) n++;
-    const root = Math.min(n, all.length - 1);
-    let x = all[root].x, y = all[root].y;
-    for (let i = root - 1; i >= 0; i--) {
-      const a = all[i + 1], b = all[i], old = points === all ? a : (young ? points[points.length - 2 - i] : points[i + 1]);
-      const far = Math.hypot(b.x - old.x, b.y - old.y), u = 1 - Math.abs(b.d - end) / CURL;
-      const angle = Math.atan2(b.y - old.y, b.x - old.x) + turn * open * 3.6 * u * u;
-      x += Math.cos(angle) * far * (1 - .3 * open); y += Math.sin(angle) * far * (1 - .3 * open);
-      all[i] = { x, y, d: b.d };
-    }
-    return young ? all.reverse() : all;
-  }
+  const tumbling = [0, 0], broken = [null, null];
   function broke(e, age, s, t, calm) {
     const swing = calm ? 0 : age, last = e.dead.at(-1).d, first = e.dead[0].d, eaten = soft(.3, 1.15, age) * (last - first), rest = e.dead.filter(p => p.d <= last - eaten);
     if (rest.length > 2 && age < 1.15) {
@@ -358,12 +375,13 @@ export function createScene(canvas, paper) {
     number(caught, x, y, 36, e.side, show, true);
   }
 
-  function shore(s, effects, clock, waits, quiet, calm) {
+  // time_, all: how much is there of the clock, and of the rest.
+  function shore(s, effects, clock, waits, quiet, calm, time_ = 1, all = 1) {
     // What both bars run to: a gold ring that they reach. It beats when somebody is near, and says at the start what it is.
     const near = Math.max(...s.score) >= N.goal - 6 && !s.over, begins = s.t < 2.4, throb = near || begins ? .5 + (calm ? 0 : .5 * Math.sin(clock * 9)) : 0;
-    put(RING, W / 2, BARS.y + 1, 16 + 2 * throb, 0, 2, 1, 2 + throb); glyph(cuts.get("veil"), W / 2, BARS.y + 1, 17, 17, 3, 1); number(N.goal, W / 2, BARS.y + 2, 19, 4, 1, false);
+    put(RING, W / 2, BARS.y + 1, 16 + 2 * throb, 0, 2, all, 2 + throb); glyph(cuts.get("veil"), W / 2, BARS.y + 1, 17, 17, 3, all); number(N.goal, W / 2, BARS.y + 2, 19, 4, all, false);
     if (s.t && !quiet && !s.over) { const show = 1 - soft(1.9, 2.4, s.t); glyph(cuts.get("veil"), W / 2, 97, 130, 27, 3, show * .8); say("First to 21!", W / 2, 97, 27, 4, show); }
-    const time = Math.max(0, Math.ceil(N.seconds - s.t)), last = time <= 5 && !s.over, bright = waits ? .55 + .35 * Math.cos(clock * 4) : .9; // A clock that waits for the finger breathes.
+    const time = Math.max(0, Math.ceil(N.seconds - s.t)), last = time <= 5 && !s.over, bright = time_ * (waits ? .55 + .35 * Math.cos(clock * 4) : .9); // A clock that waits for the finger breathes.
     let x = 200 - (digit[0].wide + cuts.get(":").wide + digit[Math.floor(time / 10)].wide + digit[time % 10].wide) * 10;
     x = type(digit[0], x, 34, 20, last ? 1 : 2, bright);
     x = type(cuts.get(":"), x, 33, 20, last ? 1 : 2, bright);
@@ -376,9 +394,9 @@ export function createScene(canvas, paper) {
         if (e.side === side && e.catch?.length) { fresh = e.catch.length; age = clock - e.at; }
       }
       const score = s.score[side], hit = 1 - soft(.1, .7, age);
-      number(score, (side ? W - 34 : 34) + 1, 35.5, 27 + 7 * hit, 3, .8, false);
-      number(score, side ? W - 34 : 34, 34, 27 + 7 * hit, side, 1, false);
-      put(BAR, side ? W - BARS.from - BARS.half : BARS.from + BARS.half, BARS.y, BARS.half, side ? Math.PI : 0, side, 1, arrived(s, side, effects, clock, LAND_));
+      number(score, (side ? W - 34 : 34) + 1, 35.5, 27 + 7 * hit, 3, .8 * all, false);
+      number(score, side ? W - 34 : 34, 34, 27 + 7 * hit, side, all, false);
+      put(BAR, side ? W - BARS.from - BARS.half : BARS.from + BARS.half, BARS.y, BARS.half, side ? Math.PI : 0, side, all, arrived(s, side, effects, clock, LAND_));
     }
   }
 
@@ -410,15 +428,16 @@ export function createScene(canvas, paper) {
     if (match !== s) { match = s; known.fill(0); clearing(s); }
     let bright = [Infinity, Infinity]; broken.fill(null); tumbling.fill(0);
     for (const e of effects) if (e.kind === "snap") { const age = clock - e.at; if (age < 1.3 && s.needles[e.side].wake[0].d <= e.dead.at(-1).d + 1) broken[e.side] = e; if (age < .9) bright[e.by] = e.from; if (s.needles[e.side].still > 0) tumbling[e.side] = age; }
-    for (let i = 1; i >= 0; i--) if (s.needles[i].wake.length > 1) {
+    const end = s.over && look.end?.(clock - effects.find(e => e.kind === "end")?.at), left = end ? end.left : 1; // How much of the match is still there.
+    for (let i = 1; i >= 0; i--) if (left && s.needles[i].wake.length > 1) {
       const e = broken[i], age = e ? clock - e.at : 0, back = 1 - soft(.8, 1.3, age);
-      ribbon(e ? curled(s.needles[i].wake, false, springs(age, calm) * back, -e.turn) : s.needles[i].wake, i, 1, bright[i], false, e ? 900 * back : 0);
+      ribbon(e ? curled(s.needles[i].wake, false, springs(age, calm) * back, -e.turn) : s.needles[i].wake, i, left, bright[i], false, e ? 900 * back : 0);
     }
     for (let i = 1; i >= 0; i--) {
       const n = s.needles[i], age = tumbling[i], roll = age && !calm ? TAU * soft(0, 1, n.still / (N.still * 120)) : 0;
-      creature(n.x, n.y, roll ? look.spines[i].map((a, j) => a + roll + .16 * j) : look.spines[i], n.angle, i, !age ? 1 : calm ? .74 : .74 + .26 * Math.cos(age * 30), (calm ? 0 : t * 5) + look.tails[i], n.speed / N.speed);
+      if (left) creature(n.x, n.y, roll ? look.spines[i].map((a, j) => a + roll + .16 * j) : look.spines[i], n.angle, i, left * (!age ? 1 : calm ? .74 : .74 + .26 * Math.cos(age * 30)), (calm ? 0 : t * 5) + look.tails[i], n.speed / N.speed, i && !look.practice ? s.level - 1 : 0);
     }
-    shoaling(s, look, dt, t);
+    if (left) shoaling(s, look, dt, t, left);
     for (let i = 0; i < effects.length; i++) {
       const e = effects[i], age = clock - e.at;
       if (e.kind === "loop") { moment(e, age, calm, look.quiet || !!s.evening); haul(e, age, s, calm, look.quiet); }
@@ -432,17 +451,10 @@ export function createScene(canvas, paper) {
     if (!look.taught && (!look.started || !s.score[0] && s.t < 3 && Math.hypot(n.x - 166, n.y - 456) < 34)) opening(s, calm ? .9 : t);
     put(SPARK, 211, 82, 15 + 1.2 * Math.sin(t * 5.1) + .8 * Math.sin(t * 8.3), 0, 2, .85, 0); // The lantern of the boat.
     if (!look.practice) {
-      shore(s, effects, clock, !look.started && !calm, look.quiet, calm);
-      if (!look.started && !look.quiet && !look.taught) level("Level", s.level, 126, 19);
+      shore(s, effects, clock, !look.started && !calm, look.quiet, calm, left, end?.board);
+      if (!look.started && !look.quiet && !look.taught) line_(["Level", s.level], 200, 126, 19, 2);
     }
-    if (s.over) for (let i = 0; i < effects.length; i++) if (effects[i].kind === "end") {
-      const show = soft(.65, .8, clock - effects[i].at), y = s.needles[s.winner ?? 0].y > H / 2 ? 216 : 545, side = s.winner ?? 2;
-      if (!show) continue;
-      glyph(cuts.get("veil"), 200, y + 10, 210, 104, 3, show * .9);
-      say(s.winner === null ? "Draw" : s.winner ? "Red wins" : "You win", 200, y - 15, 34, side, show);
-      say("Touch to race again", 200, y + 23, 17, 2, show);
-      level("Next: level", look.next, y + 50, 17, show);
-    }
+    if (end) closes(end, t);
   }
 
   function bind(unit, id) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, id); }
@@ -455,7 +467,7 @@ export function createScene(canvas, paper) {
   function rivals(px, shade) {
     const p = inks.use("swimmer");
     inks.set(p, "px", px); inks.set(p, "shade", shade); inks.set(p, "shift", 0, 0);
-    inks.many(p, "spine", spine); inks.many(p, "kind", kind);
+    inks.many(p, "spine", spine); inks.many(p, "kind", kind); inks.many(p, "coat", coat);
     bodies.bind();
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 192, swimmers);
   }

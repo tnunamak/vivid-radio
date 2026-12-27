@@ -38,6 +38,13 @@ export function lens(camera, kind, x, y, aspect, height = Infinity) {
   camera.updateProjectionMatrix();
 }
 
+// The whole sea goes up, as for somebody who dives. sunk: in heights of the glass.
+export function sinks(camera, sunk, w, h) {
+  const { aspect } = camera;
+  camera.setViewOffset(w, h, 0, sunk * h, w, h);
+  camera.aspect = aspect; camera.updateProjectionMatrix();
+}
+
 // How much of the glass the places may span.
 const FULL = .72;
 // Close on one place in the sea, or on the middle of several, after lens().

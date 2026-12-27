@@ -41,3 +41,20 @@ export function arrived(s, side, effects, clock, due) {
   for (const e of effects) if (e.catch && e.side === side) for (let j = 0; j < e.catch.length; j++) away += clock - e.at < due(j);
   return clamp((s.score[side] - away) / N.goal, 0, 1);
 }
+
+// A loose end of a line springs open and curls up. young: the end that was drawn last. open: how far, 0 to 1. turn: to which side.
+const CURL = 52;
+export function curled(points, young, open, turn) {
+  const all = young ? points.slice().reverse() : points.slice(), end = all[0].d; let n = 1;
+  while (n < all.length && Math.abs(all[n].d - end) < CURL) n++;
+  const root = Math.min(n, all.length - 1);
+  let x = all[root].x, y = all[root].y;
+  for (let i = root - 1; i >= 0; i--) {
+    const a = all[i + 1], b = all[i], old = points === all ? a : (young ? points[points.length - 2 - i] : points[i + 1]);
+    const far = Math.hypot(b.x - old.x, b.y - old.y), u = 1 - Math.abs(b.d - end) / CURL;
+    const angle = Math.atan2(b.y - old.y, b.x - old.x) + turn * open * 3.6 * u * u;
+    x += Math.cos(angle) * far * (1 - .3 * open); y += Math.sin(angle) * far * (1 - .3 * open);
+    all[i] = { x, y, d: b.d };
+  }
+  return young ? all.reverse() : all;
+}

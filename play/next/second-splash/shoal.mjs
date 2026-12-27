@@ -4,13 +4,16 @@ import { Math } from "../../kit/maths.mjs";
 import { random, STEP, TAU } from "../../kit/run.mjs";
 import { R, point, water, wrap } from "./water.mjs";
 import { ASIDE, owns } from "./ring.mjs";
+import { bring, carries, rob } from "./carry.mjs";
 
 export const WIN = 5, REACH = 4.65, SPLASH_TICKS = 52, SWALLOW = 68;
+// So many points win. Where the gold is brought home each race has its own.
+export const goal = s => s.home?.win ?? WIN;
 const FRY_SPEED = 78, HURRY = 60;
 // The race against Red alone, on its five newest tapes.
 export const alone = s => s.league === 3 || s.league === 7 || s.league === 10 || s.league === 13 || s.league === 16;
 // A crowd where a breaking wave can throw a fish and shake its catch loose.
-export const breaks = s => s.league > 1 && !alone(s);
+export const breaks = s => s.league > 1 && !alone(s) || !!s.home;
 // Every school that has arrived can be eaten, not only the first. Then
 // several fish can carry a catch at the same time.
 export const both = s => s.league === 6 || s.league === 9 || s.league === 12 || s.league === 15;
@@ -31,7 +34,7 @@ export const idles = (s, ticks) => waits(s) && alone(s) && s.score[1] > s.score[
 // There a rival who has eaten lies full on the shore. He has to leap before he
 // can eat again, so nobody wins by lying where the gold comes.
 export const sated = (s, f, i) => i > 0 && owns(s) && f.wet && f.ate === f.launches;
-export const meals = s => s.meals ?? (s.meal ? [s.meal] : []);
+export const meals = s => s.held ?? s.meals ?? (s.meal ? [s.meal] : []);
 
 function school(s, previous, n) {
   const dice = random(s.seed ^ Math.imul(n + 1, 0x3e742f8b));
@@ -69,6 +72,8 @@ export function shoal(s, index = 0, tick = s.tick) {
   const t = tick * STEP;
   const u = wrap(a + drift * Math.sin(phase + t * rate) + (n ? .08 * Math.sin(t * .83) : 0));
   const depth = 2.86 + .46 * Math.cos(phase * 3 + t * 1.93);
+  // Before the first catch it lies in the middle, just as far from everybody.
+  if (s.home && !n) return { ...point(0, 0), a: 0, n };
   return { ...point(u, R - depth - water(s, u, tick).height), a: u, n };
 }
 
@@ -143,12 +148,12 @@ export function crossing(body, before, after) {
 }
 
 // On a throw of his own wave a catch counts twice, as far as there is room.
-export const worth = (s, who, second) => Math.min(second ? 2 : 1, WIN - s.score[who]);
+export const worth = (s, who, second) => Math.min(second ? 2 : 1, goal(s) - s.score[who]);
 const twice = (s, who) => who !== null && s.players[who].second && { second: true };
 // The events say `second` only for a catch that brings two points.
 const brings = (s, who) => {
   const held = meals(s).filter(m => m.who === who).reduce((sum, m) => sum + (m.second ? 2 : 1), 0);
-  return who !== null && s.players[who].second && WIN - s.score[who] - held > 1 && { second: true };
+  return who !== null && s.players[who].second && goal(s) - s.score[who] - held > 1 && { second: true };
 };
 
 function bite(s, who, at) {
@@ -156,7 +161,7 @@ function bite(s, who, at) {
   s.events.push({ kind: "scatter", who, ...where, ...(points > 1 && { second }) });
   if (who === null) return;
   s.score[who] += points;
-  if (s.score[who] === WIN && s.mode !== "solo") {
+  if (s.score[who] === goal(s) && s.mode !== "solo") {
     s.winner = who; s.over = true;
   }
 }
@@ -203,6 +208,7 @@ function claim(s, before, after) {
   let first = Infinity, nearest = Infinity, who = null;
   for (let i = 0; i < s.players.length; i++) {
     const f = s.players[i];
+    if (carries(s, i)) continue;
     if (i ? idles(s, 240) || after.front || sated(s, f, i) : rest(s) >= FOLD) continue;
     const part = crossing(f, before, after);
     // A sideways fish has its fins, not its nose, in the school.
@@ -225,6 +231,7 @@ function claim(s, before, after) {
 
 export function scatter(s, before) {
   if (s.splash && s.tick - s.splash.tick >= SPLASH_TICKS) delete s.splash;
+  if (s.home) return haul(s, before);
   if (both(s)) return feed(s, before);
   if (s.meal) {
     swallow(s, s.meal);
@@ -243,6 +250,35 @@ export function scatter(s, before) {
     s.meal = { who, tick: s.tick, n: after.n, ...twice(s, who) };
   } else bite(s, who, { ...after, ...twice(s, who) });
   if (!s.over) swimOn(s, after);
+}
+
+// Each fish carries one at a time. See carry.mjs for what becomes of it.
+function haul(s, before) {
+  if (carries(s, 0)) s.had = s.tick;
+  rob(s, rest(s) >= FOLD);
+  for (const { who, n, second } of bring(s)) if (!s.over) {
+    const { x, y, a } = s.players[who];
+    bite(s, who, { n, x, y, a, ...(second && { second }), home: true });
+  }
+  if (s.over) return;
+  if (both(s)) settle(s);
+  else if (s.gather) {
+    if (migration(s, shoal(s)).part < 1) return;
+    s.gather = null;
+  }
+  const bites = [];
+  for (const after of schools(s)) {
+    if (both(s) && running(s, after.n)) continue;
+    const { first, who } = claim(s, before.find(b => b.n === after.n) ?? after, after);
+    if (first !== Infinity) bites.push({ first, who, after });
+  }
+  for (const { who, after } of bites.sort((a, b) => a.first - b.first)) {
+    if (who === null || carries(s, who)) continue;
+    eats(s, who);
+    s.events.push({ kind: "take", who, ...after });
+    s.held = [...s.held, { who, tick: s.tick, n: after.n, ...twice(s, who) }];
+    swimOn(s, after);
+  }
 }
 
 // Catches count in the order they were made, so of two fish that are one
@@ -297,9 +333,21 @@ const helps = s => s.league === 16;
 export function aims(s, { hand }) {
   if (helps(s) && s.grounds) s.aimed = s.gather || !hand || Math.hypot(hand.dx, hand.dy) < .25 ? null : s.grounds[0].n;
 }
+function leaves(s) {
+  const [{ front, leap, first, home, ...school }, next] = s.grounds, from = school.a;
+  s.grounds = [{ ...school, a: home }, next];
+  s.gather = { a: from, tick: s.tick, side: Math.sign(wrap(home - from)) || 1, front };
+  s.tries = 0; s.fed = s.tick;
+}
 export function help(s) {
   if (!helps(s) || s.over) return;
-  const [f] = s.players, [gold, next] = s.grounds, mine = kind => s.events.some(e => e.kind === kind && e.who === 0);
+  // Who carries gold needs no other, and Red would leave it to him for ever.
+  if (s.home && carries(s, 0)) {
+    s.tries = 0; s.fed = s.tick;
+    if (s.grounds[0].front) leaves(s);
+    return;
+  }
+  const [f] = s.players, [gold, next] = s.grounds, mine = kind => s.events.some(e => e.kind === (kind === "scatter" && s.home ? "take" : kind) && e.who === 0);
   if (mine("scatter")) { s.tries = 0; s.fed = s.tick; }
   if (mine("land")) {
     s.landed = s.tick;
@@ -313,11 +361,7 @@ export function help(s) {
   if (!f.wet && !(s.haste && gold.leap !== f.launches - 1 && passes(f, shoal(s)))) return;
   if (gold.front && f.launches - gold.first >= PATIENCE) {
     if (f.hand || f.early) return;
-    const { front, leap, first, home, ...school } = gold;
-    s.grounds = [{ ...school, a: home }, next];
-    s.gather = { a: gold.a, tick: s.tick, side: Math.sign(wrap(home - gold.a)) || 1, front };
-    s.tries = 0; s.fed = s.tick;
-    return;
+    return leaves(s);
   }
   if (f.hand || f.early || !gold.front && (s.tries ?? 0) < MISSES && s.tick - (s.fed ?? 0) < LONG) return;
   // It swims there from where it is now, also when it was still on its way.
