@@ -92,6 +92,9 @@ for (const id of LESSONS) test(id + ": after the first match, tried twice, comes
   run(3000); const game = (await TAUGHT[id]()).open(playing.s.seed); let way = null; for (let i = 0; i < 900 && !(way = game.path(game.s)); i++) game.step([]);
   const from = clock; let p = along(way, 0); page.down(p.x, p.y); let last = p; while ((p = along(way, clock - from))?.down) { page.move(p.x, p.y); last = p; run(16); } page.up(last.x, last.y);
   for (let i = 0; i < 20 && !told.some(q => q.what === "right" || q.what === "wrong"); i++) run(250); assert.ok(told.some(q => q.what === "right"), id + ": " + told.map(q => q.what + " " + (q.why ?? "")));
+  // Restart begins the practice again, also when a second try has a sea of its own, and still the same match waits.
+  const sign = /<\w+[^>]*data-sign="again"[^>]*>/.exec(readFileSync(new URL("./next/" + folder + "/index.html", import.meta.url), "utf8"))[0], restart = () => { const it = document.querySelector("#" + /id="(.+?)"/.exec(sign)[1]), begun = told.filter(q => q.what === "begin").length; it.onclick({ preventDefault() {}, stopPropagation() {}, timeStamp: 1e9 }); run(300); assert.equal(told.filter(q => q.what === "begin").length, begun + 1, id + ": Restart did not begin the practice again"); };
+  if (told.at(-1).what === "right") { run(2500); if (told.at(-1).what !== "done") { restart(); restart(); } }
   // One loop in Double Cross can catch enough to end the match. Then the next one was another draw.
   if (id === "doublecross") first.over = true; else run(2500); if (told.at(-1).what !== "done") document.querySelector("#how").onclick({}); run(50); assert.ok(["skip", "done"].includes(told.at(-1).what));
   assert.deepEqual(facts(playing.s), before); assert.equal(playing.log.length, 0);
@@ -121,7 +124,10 @@ test("takeme: a pull that did not fly is told what was missing, and whoever does
   };
   for (const seed of [1, 7920, 15839]) {
     for (const took of [19, 38]) assert.equal(pull(seed, 130, took, 1), "You flew!", "a pull at up to twice the hand's speed");
-    assert.equal(pull(seed, 130, 8, 1), "Let go later!"); assert.equal(pull(seed, 130, 8, 24), "You flew!"); assert.equal(pull(seed, 130, 77, 1), "Let go sooner!"); assert.equal(pull(seed, 20, 20, 1), "Pull further down!");
+    assert.equal(pull(seed, 130, 8, 1), "Let go later!"); assert.equal(pull(seed, 130, 8, 24), "You flew!"); assert.equal(pull(seed, 130, 38, 60), "Let go sooner!"); assert.equal(pull(seed, 20, 20, 1), "Pull further down!");
+    // Long enough in time, and too short. Then the whole way, but at half the hand's speed and slower.
+    for (const far of [35, 40]) assert.equal(pull(seed, far, 36, 1), "Pull further down!"); assert.equal(pull(seed, 130, 36, 1), "You flew!");
+    for (const took of [77, 100, 160]) assert.equal(pull(seed, 130, took, 1), "Pull faster!");
   }
 });
 
@@ -207,6 +213,27 @@ test("a first match that began in private is never told of, however the switch i
   // The match after it is a match like any other, and it says nothing of the time before.
   q.lesson.hush(); lesson.watch({ now: true }); look(); assert.deepEqual(q.rows.splice(0), [{ game: "hitch", what: "idea", why: "One!" }]);
 });
+test("the match that waits is asked for once, however often Restart is pressed, and again for the next first match", async () => {
+  await openPage(new URL("./next/double-cross/page.mjs?once", import.meta.url).href, { newcomer: true, localStorage: phone }); let now = "the match"; const given = [], back = [];
+  const lesson = createLesson({ name: "once", canvas() {}, wake: "", say: () => "", path: () => null, judge: () => null, place: () => [0, 0], match: () => now, begin(wait) { given.push(wait); now = "a practice"; }, done(wait) { back.push(wait); now = "another match"; }, clock: () => 0 });
+  lesson.first(); lesson.first(); lesson.first(); document.querySelector("#how").onclick({}); lesson.draw({}); lesson.first(); assert.deepEqual([given, back], [["the match", "the match", "the match", "another match"], ["the match"]]);
+});
+test("Restart in the open says nothing of a hand that was seen in private", async () => {
+  const q = await told(), { lesson } = q, see = () => { for (let i = 0; i < 60; i++) { q.pass(50); lesson.shows({}); lesson.draw({}); } };
+  q.turn(false); lesson.first(); see(); q.turn(true); lesson.first(); lesson.touch("d", 0, 0); lesson.touch("u", 0, 0); lesson.saw({ v: { yes: "Yes", x: 0, y: 0, all: true } }); q.look();
+  assert.equal(q.rows.find(r => r.what === "right")?.alone, true, "a hand was told of that only a private practice had shown");
+});
+test("what a private practice has taught stays private, also after a second try that begins once recording is on", async () => {
+  const q = await told(), { lesson } = q; q.turn(false); lesson.first(); q.look(); q.turn(true); lesson.hush();
+  lesson.saw({ v: { yes: "Yes", x: 0, y: 0, all: true } }); q.pass(1600); lesson.draw({});
+  assert.deepEqual([q.keep.get("learnt:hitch"), q.keep.get("apart:learnt:hitch")], [undefined, 1]);
+});
+test("a private practice that begins while its match is still loading is never told of", async () => {
+  const q = await told(), { s } = q.page; q.turn(false); q.desk.open("hitch", undefined); q.page.s = null; q.lesson.first(); q.look(); q.turn(true); q.look(); q.page.s = s; q.look();
+  q.lesson.touch("d", 0, 0); q.look(); assert.deepEqual(q.rows, []);
+  // The other way round it began in the open, and one that begins now is told of.
+  q.lesson.first(); q.look(); assert.deepEqual(q.rows.map(r => r.what), ["begin"]);
+});
 test("an idea that a private match has shown is kept in private, also when the switch was moved during the match", async () => {
   for (const on of [false, true]) {
     const q = await told(); q.consent.turn(!on); q.lesson.hush(); q.lesson.touch("d", 0, 0); q.page.log.push([0, "d", 0, 0]); q.look(); q.turn(on); q.lesson.watch({ now: true }); q.look();
@@ -249,7 +276,17 @@ async function glassOf(t) {
   }), ms);
   const now = page => page.evaluate(() => { const view = document.querySelector("iframe").contentWindow, root = view.document.querySelector(".lesson"); return { time: view.performance.now(), rows: view.playing.lesson.length, tick: view.playing.s.tick, drawn: root.innerHTML + [...root.children].map(it => it.style.cssText).join() }; });
   const open = async (id, viewport) => { const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true }), page = await context.newPage(); page.setDefaultTimeout(40000); await page.goto("http://127.0.0.1:" + lab.address().port + "/?game=" + id); await page.waitForFunction(() => { const view = document.querySelector("iframe")?.contentWindow, hand = view?.document.querySelector(".lesson>div"); return hand && hand.style.display !== "none" && +hand.style.opacity > .9; }); return { page, close: () => context.close() }; };
-  return { covered, now, open };
+  // A phone with recording off, on a slow line. The sheet is open as soon as the practice has begun.
+  const slow = async id => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true }), page = await context.newPage(), sent = [], at = "http://127.0.0.1:" + lab.address().port + "/"; page.setDefaultTimeout(40000);
+    page.on("request", r => { if (r.url().includes("api/trace")) sent.push(...JSON.parse(r.postData()).events.filter(e => e[1] === "lesson").map(e => e[2].what)); });
+    const begun = () => page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.playing?.lesson.length > 0);
+    await page.goto(at + "?game=" + id); await begun(); await page.tap("#mark"); await page.tap("#off"); assert.equal(await page.textContent("#off"), "Turn on"); await page.evaluate(() => dispatchEvent(new Event("pagehide"))); await page.waitForTimeout(200);
+    await context.route(/\/make\.mjs|\.(png|jpg|webp|mp3|ogg|wav|m4a)(\?|$)/, async route => { await new Promise(r => setTimeout(r, 4000)); await route.continue().catch(() => {}); });
+    await page.goto(at + "?game=" + id); await begun(); const early = await page.evaluate(() => !document.querySelector("iframe").contentWindow.playing.s); sent.length = 0; await page.tap("#mark");
+    return { page, sent, early };
+  };
+  return { covered, now, open, slow };
 }
 const real = { skip: !existsSync(browserAt) && "no browser here" };
 for (const id of Object.keys(TAUGHT)) test(id + " on a phone: the sign that stops the game covers nothing of the lesson, and a stopped lesson stands still", real, async t => {
@@ -273,4 +310,13 @@ test("on a phone nothing of a first match is sent that began while recording was
   const flip = async () => { await page.tap("#mark"); await page.tap("#off"); await page.tap("#on"); }, touch = () => page.touchscreen.tap(200, 300), flush = () => page.evaluate(() => dispatchEvent(new Event("pagehide")));
   await flip(); await page.waitForTimeout(200); sent.length = 0; await touch(); await page.tap("#mark"); await page.tap("#again"); await touch(); await flip(); await touch(); await page.waitForTimeout(600); await flush(); assert.deepEqual(sent, [], "private practice was sent");
   await page.tap("#mark"); await page.tap("#again"); await page.waitForTimeout(700); await touch(); await page.waitForTimeout(300); await flush(); await page.waitForTimeout(100); assert.deepEqual([sent[0], sent.includes("touch")], ["begin", true]); await close();
+});
+for (const id of LESSONS) test(id + " on a phone: a private practice is not sent when recording is turned on while the game loads", real, async t => {
+  const { slow } = await glassOf(t), { page, sent, early } = await slow(id);
+  assert.ok(await page.evaluate(() => document.querySelector("iframe").contentWindow.playing.lesson.length > 0)); if (id === "hitch") assert.ok(early, "its match was there already, so nothing was tried");
+  await page.tap("#off"); await page.tap("#on"); await page.waitForFunction(() => { const { playing } = document.querySelector("iframe").contentWindow; return playing.s && playing.ready !== false; }); await page.waitForTimeout(700);
+  await page.touchscreen.tap(200, 300); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing.lesson.some(q => q.what === "touch")); await page.waitForTimeout(300); await page.evaluate(() => dispatchEvent(new Event("pagehide"))); await page.waitForTimeout(100);
+  assert.deepEqual(sent, [], "a private practice was sent");
+  // Restart begins one in the open, so the wire is not simply dead.
+  await page.tap("#mark"); await page.tap("#again"); await page.waitForTimeout(500); await page.evaluate(() => dispatchEvent(new Event("pagehide"))); await page.waitForTimeout(100); assert.equal(sent[0], "begin");
 });

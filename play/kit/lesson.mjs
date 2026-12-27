@@ -138,7 +138,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
   // The copy goes, and the match itself is back.
   function stop() { const had = run; run = null; if (had?.demo) demo.end(); }
   function drop() { hand = null; stop(); }
-  function first() { drop(); stamp = shelf.stamp(); pressed = false; on = waits = true; uses = 0; how = answer = words = null; leaving = later = 0; asked = false; began = acted = told = clock(); fresh = true; wait = match(); begin(wait); row("begin"); help(began); name_it(); }
+  function first() { drop(); stamp = shelf.stamp(); pressed = helped = false; if (!on) wait = match(); on = waits = true; uses = 0; how = answer = words = null; leaving = later = 0; asked = false; began = acted = told = clock(); fresh = true; begin(wait); row("begin"); help(began); name_it(); }
   // The last picture lies over the first one of what comes next, and fades.
   function melt() {
     try { const from = canvas(), box = from.getBoundingClientRect(), copy = make("canvas"); copy.width = from.width; copy.height = from.height; copy.getContext("2d").drawImage(from, 0, 0); copy.className = "melting"; Object.assign(copy.style, { left: box.left + "px", top: box.top + "px", width: box.width + "px", height: box.height + "px" }); document.body.append(copy); requestAnimationFrame(() => requestAnimationFrame(() => { copy.style.opacity = 0; const fade = copy.getAnimations?.()[0]?.finished, gone = () => copy.remove(); if (fade) fade.then(gone, gone); else gone(); })); } catch { /* Then it is a cut. */ }
@@ -206,8 +206,8 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
     why(text, spot, colour = "#fff") { notes.push({ text, spot, colour, at: clock() }); if (notes.length > 4) notes.shift().el?.remove(); },
     // The page starts a match of its own choice.
     quit() { if (!on) return; drop(); row("skip"); on = false; words = answer = null; leaving = later = 0; name_it(); },
-    // A new match.
-    hush() { open = null; stamp = shelf.stamp(); untouched = true; for (const n of notes.splice(0)) n.el?.remove(); if (!on) { words = null; drop(); } },
+    // A new match, also one of the first match itself, which keeps what it was when it began.
+    hush() { open = null; if (!on) stamp = shelf.stamp(); untouched = true; for (const n of notes.splice(0)) n.el?.remove(); if (!on) { words = null; drop(); } },
     // After every picture, in the same frame.
     draw(s) {
       if (!on && !hand && !words && !notes.length && !answer) { if (seen) { seen = null; glassware().root.style.display = "none"; } return; }

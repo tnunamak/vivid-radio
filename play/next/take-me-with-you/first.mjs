@@ -32,8 +32,7 @@ export function judge(s, how) {
   const p = s.bodies[0], end = s.events.find(e => e.kind === "release"), arc = [];
   if (s.events.some(e => e.kind === "moon")) return { yes: "Into the moon!", x: p.x, y: p.y, all: true };
   if (end && end.who !== "cancel") {
-    if (end.who === "them") return { no: "Let go sooner!", x: p.x, y: p.y, again: 1100 };
-    if (end.vy < RISE || how.far < PULL) return { no: how.far < PULL ? "Pull further down!" : how.pull > LATE ? "Let go sooner!" : "Let go later!", x: p.x, y: p.y, again: 1100 };
+    if (end.who === "them" || end.vy < RISE || how.far < PULL) return { no: missing(how, end.who === "them"), x: p.x, y: p.y, again: 1100 };
     for (let t = 0; t <= end.vy / K.gravity; t += .05) arc.push({ x: p.x + end.vx * t, y: p.y + (end.vy - K.gravity * t / 2) * t });
     return { yes: "You flew!", x: p.x, y: p.y, shape: arc, again: 1700 };
   }
@@ -43,7 +42,16 @@ export function judge(s, how) {
 // Metres a second upwards that anybody would call flying, and how far a finger goes in a pull. Two who
 // only hang on each other can swing up too, and that is not the move.
 export const RISE = 3, PULL = 30;
-const LATE = 40; // Ticks after the pull began. Until then the swing still gains, and afterwards it is on its way back.
+// Ticks after the pull began. Before EARLY no pull lifts, however long it is. Until LATE the swing still
+// gains, and afterwards it is on its way back.
+const EARLY = 19, LATE = 40, SHORT = 60;
+// What a pull that did not fly was missing. One that missed two things hears of the second at the next try.
+function missing({ far, pull, still }, gone) {
+  const moving = still < pull ? pull - still : pull; // A finger that never went a whole point in a tick has not rested, it was slow.
+  if (moving > LATE) return "Pull faster!";
+  if (far < PULL || far < SHORT && pull >= EARLY && pull <= LATE) return "Pull further down!";
+  return gone || pull > LATE ? "Let go sooner!" : "Let go later!";
+}
 
 // What the next matches teach, one in each.
 const event = (s, kind) => s.events.some(e => e.kind === kind);
