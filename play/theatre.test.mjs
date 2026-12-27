@@ -29,6 +29,11 @@ test("a visit is told in order, and what is only guessed is kept apart with its 
   for (const kind of ["visit", "open", "start", "first points", "heart", "ended", "warning", "idle", "fault", "away", "last"]) assert.ok(facts.some(f => f.kind === kind), kind);
   assert.ok(guesses.length && guesses.every(g => g.because)); assert.match(guesses.map(g => g.text).join(), /looked like a button/); assert.match(await ask(["tell", "last", "--from", dir]), /guesses, not checked with anybody/);
 });
+test("the list of visits says how long each game took to its first picture", async t => {
+  const dir = await folder(t, { trace: [visit([[4900, "drawn", { game: "hitch", ms: 1234 }], [4950, "drawn", { game: "\u001b[2J", ms: 5 }], [4960, "drawn", { game: "unfell", ms: 1e300 }]])] });
+  assert.deepEqual((await told(dir, "visits"))[0].opened, [{ game: "hitch", ms: 1234 }]); assert.match(await ask(["visits", "--from", dir]), /first picture: hitch 1\.2 s\)/);
+  assert.ok((await told(dir, "tell", "abab")).facts.some(f => f.kind === "drawn" && f.text === "hitch showed its first picture after 1.2 s."));
+});
 test("what a stranger made up neither stops the reader nor steers the terminal", async t => {
   const id = "99".repeat(8), wild = { v: 1, visit: id, phone: id, n: 0, at: at(400), events: [[0, "visit", { clock: 1e300 }], [2, "idle"], [3, "start", { run: 0, game: "rally", version: true, seed: 1, height: 700 }], [1e300, "hidden"], [5, "rules", { name: "../../evil" }]] };
   const row = more => ({ game: "rally", seed: 1, height: 700, ticks: 120, log: [], score: 1, why: "over", at: at(10), ...more });

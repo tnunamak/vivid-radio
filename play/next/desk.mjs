@@ -11,24 +11,28 @@ function openSession(id, page) {
 }
 
 // The desk is there before the recorder, which joins it when it has loaded.
-export function createDesk({ keep, recorder = null }) {
+export function createDesk({ keep, recorder = null, clock = () => performance.now() }) {
   const consent = consentOf(keep), shelf = shelfOf(keep);
-  let early = [], lessons = 0, taught = null, practice, held = null, waiting = null, begun = false, permit = null, stamp = consent.stamp();
+  let early = [], lessons = 0, taught = null, practice, held = null, waiting = null, begun = false, permit = null, opening = null, stamp = consent.stamp();
   const desk = {
     game: null, match: null, permit: null, turn: null, screen: "title",
     do: name => name === "games" ? Object.keys(GAMES).map(id => ({ id, told: { plays: shelf.told("plays:" + id) } })) : null,
     // Somebody came to this game, perhaps out of the middle of another, which `page` still shows.
-    open(id, page, seen) { desk.look(page); held = waiting = desk.match = null; desk.game = { id }; desk.screen = "title"; tell("open", { game: id, ...(seen != null && { seen }) }); },
+    open(id, page, seen) { desk.look(page); held = waiting = desk.match = null; desk.game = { id }; desk.screen = "title"; tell("open", { game: id, ...(seen != null && { seen }) }); opening = (recorder || early) && consent.good(stamp) ? { at: clock(), stamp } : null; },
     // Somebody looks at the list of games, perhaps after the one that `page` still shows.
-    home(page) { desk.look(page); held = waiting = desk.match = desk.game = null; desk.screen = "home"; tell("home"); },
+    home(page) { desk.look(page); held = waiting = desk.match = desk.game = null; desk.screen = "home"; opening = null; tell("home"); },
+    // The page went out of sight or came back. A game that has not drawn yet was not waited for, so its time says nothing.
+    unseen() { opening = null; },
     // The page stops the game for a while, or lets it go on.
-    rest(on, page) { desk.look(page); tell(on ? "pause" : "resume"); },
+    rest(on, page) { desk.look(page); opening = null; tell(on ? "pause" : "resume"); },
     // A game shows the way to another one, and somebody takes it.
     trail(name, id) { tell(name, { game: id }); },
     // Every picture, every touch and every switch. ms is how long since the picture before.
     // A match begins with the first touch, and a new state on the page is a new match.
     look(page, ms) {
       ends(ms); const before = stamp; stamp = consent.stamp(); if (!page || !desk.game) return;
+      // How long somebody waited for the first picture of the game. It is only measured while recording is on, and only for a game that says when it has drawn.
+      if (opening && page.ready) { const { at, stamp: of } = opening; opening = null; if (consent.good(of)) tell("drawn", { game: desk.game.id, ms: Math.round(clock() - at) }); }
       if (page.lesson !== taught) { taught = page.lesson; lessons = 0; practice = undefined; }
       while (lessons < (taught?.length ?? 0)) learns(taught[lessons++], before);
       if (!page.s) return; // Its match is still loading, and its first match may have begun: that has the stamp of now, not of the first picture.
