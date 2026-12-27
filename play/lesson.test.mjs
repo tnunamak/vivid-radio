@@ -92,6 +92,14 @@ test("the hand plays its move in a copy: the match gets none of it, and a finger
   verdict = { no: "Not so!", x: 0, y: 0 }; lesson.saw({}); verdict = null; clock += 500; assert.equal(lesson.shows({}), false); lesson.touch("u", 9, 0); assert.equal(lesson.shows({}), true, "the hand did not come back after a wrong try");
 });
 
+test("the hand starts each time from the match itself, never from the last picture of its copy, and wide words fit the glass", async () => {
+  let clock = 0, copy = false, drawn = null; const from = []; await openPage(new URL("./next/double-cross/page.mjs?turns", import.meta.url).href, { newcomer: true, performance: { now: () => clock }, localStorage: phone });
+  const made = [], make = document.createElement; document.createElement = tag => { const it = make(tag); if (tag === "b") made.push(it); return it; };
+  const lesson = createLesson({ name: "turns", canvas() {}, wake: "", say: () => "Words", path: () => { from.push(drawn); return [{ x: 0, y: 0, ms: 0, down: true }, { x: 50, y: 0, ms: 100, down: true }, { x: 50, y: 0, ms: 0, down: false }]; }, judge: () => null, you: () => ({ x: 0, y: 0 }), demo: { begin: () => { copy = true; }, step() {}, end: () => { copy = false; } }, place: () => [0, 0], begin() {}, done() {}, clock: () => clock });
+  lesson.first(); for (let i = 0; i < 600; i++) { clock += 1000 / 60; const waits = lesson.shows({}); assert.ok(waits || !from.length, "the match went on between two turns of the hand"); drawn = copy ? "copy" : "match"; lesson.draw({}); if (made[0]) made[0].offsetWidth = 776; if (i === 300) innerWidth = 390; }
+  assert.ok(from.length > 2 && from.every(q => q === "match"), "the hand was placed by " + from); assert.match(made[0].style.transform, /scale\(0\.48/, "words wider than the glass"); innerWidth = 400; document.createElement = make;
+});
+
 test("a match says one new idea at most, and never one that was done unasked", async () => {
   await openPage(new URL("./next/double-cross/page.mjs?ideas", import.meta.url).href, { newcomer: true, localStorage: phone });
   const ideas = ["one", "two", "three"].map(id => ({ id, text: id, when: s => s.now.includes(id), did: s => s.did === id }));

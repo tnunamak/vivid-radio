@@ -57,7 +57,7 @@ const TICK = 1000 / 120, SIGN = [950, 600], TOUCH = 300, LIFT = 320, AFTER = 150
 const LOOK = `
 .lesson{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden;margin:0;padding:0;font:800 34px/1.1 system-ui,sans-serif;letter-spacing:0;text-align:center;color:#fff}
 .lesson>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
-.lesson b,.lesson i{position:absolute;left:0;top:0;width:max-content;max-width:94vw;font-style:normal;font-weight:800;white-space:nowrap;color:#fff;paint-order:stroke;-webkit-text-stroke:7px #06131f;text-shadow:0 2px 10px #06131fb0}
+.lesson b,.lesson i{position:absolute;left:0;top:0;width:max-content;font-style:normal;font-weight:800;white-space:nowrap;color:#fff;paint-order:stroke;-webkit-text-stroke:7px #06131f;text-shadow:0 2px 10px #06131fb0}
 .lesson b{left:50%;top:var(--say,17%);transform:translateX(-50%);font-size:min(38px,10vw)}
 .lesson b.no{color:#ffd9a8}
 .lesson i{font-size:26px;-webkit-text-stroke-width:6px}
@@ -71,6 +71,8 @@ const set = (it, facts) => { for (const [k, v] of Object.entries(facts)) it.setA
 const show = (it, on) => { it.style.display = on ? "" : "none"; };
 const line = points => points.map(([x, y]) => x.toFixed(1) + "," + y.toFixed(1)).join(" ");
 const ROUND = Array.from({ length: 48 }, (_, i) => [40 * Math.cos(i * Math.PI / 24), 40 * Math.sin(i * Math.PI / 24)]);
+// Every phone has its own letters. Words that are too wide for the glass get smaller.
+const fit = (it, most = 1) => Math.min(most, (innerWidth - 12) / (it.offsetWidth || 1));
 const soft = u => u * u * (3 - 2 * u);
 
 // Where the hand is at this time of its way, and whether it touches the glass.
@@ -137,6 +139,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
     shows(s) {
       const now = clock(), ms = Math.min(100, now - (shown ?? now)); shown = now;
       if (waits) { waits = false; began = acted = told = now; if (hand) hand.from = now + SETTLE; } // Where things are in the picture is known only once it was drawn.
+      if (hand?.turns && now < hand.from) return on && !!demo && !hand.live; // Between two turns the match waits too.
       if (!hand || now < hand.from || leaving || later || pressed && !hand.live) { stop(); return false; }
       if (run) run.ms += ms;
       else {
@@ -186,10 +189,10 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
       if (on && !leaving && !later && !hand) if (now - acted > HESITATE) help(now); else if (now - told > LOST) { fresh = true; told = now; if (!how || how.up) help(now); }
       if (words && now > words.until) words = null;
       const text = words?.text ?? (on && !leaving && (fresh || hand) || asked && hand ? say(s) : null);
-      show(g.command, !!text); if (text && g.command.textContent !== text) g.command.textContent = text; g.command.className = words?.no ? "no" : "";
+      show(g.command, !!text); if (text && (g.command.textContent !== text || g.wide !== innerWidth)) { g.command.textContent = text; g.wide = innerWidth; g.command.style.transform = `translateX(-50%) scale(${fit(g.command)})`; } g.command.className = words?.no ? "no" : "";
 
       // This is you, then the touch, the way, and the lift. A new turn starts from what the picture is then.
-      if (run && run.ms > run.sign + TOUCH + run.long + (run.demo ? demo.after ?? AFTER : 400)) { if (run.demo) melt(); stop(); if (++hand.turns > 1 && asked) { hand = null; asked = false; } }
+      if (run && run.ms > run.sign + TOUCH + run.long + (run.demo ? demo.after ?? AFTER : 400)) { if (run.demo) melt(); stop(); hand.from = now + SETTLE; if (++hand.turns > 1 && asked) { hand = null; asked = false; } } // The next turn is placed by a picture of the match itself, not by the last one of the copy.
       const t = run ? run.ms - run.sign : -1, me = run && run.sign && t < TOUCH + 250 ? you(s) : null;
       for (const it of g.sign) show(it, !!me);
       if (me) {
@@ -214,7 +217,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
       const age = answer ? (now - answer.at) / YES : 1; if (age >= 1) answer = null; show(g.yes, !!answer?.big); for (const it of g.shape) show(it, !!answer?.v.shape); show(g.burst, !!answer);
       if (answer) {
         const { v } = answer, [x, y] = place(v.x, v.y, v.z), fade = Math.min(1, (1 - age) * 3), grow = calm ? 1 : 1 + .7 * Math.exp(-age * 16);
-        if (answer.big) { g.yes.textContent = v.yes; g.yes.style.opacity = fade; const w = innerWidth, size = Math.min(grow, Math.max(1, (w - 12) / g.yes.offsetWidth)), wide = Math.min(w / 2, g.yes.offsetWidth * size / 2 + 6);
+        if (answer.big) { g.yes.textContent = v.yes; g.yes.style.opacity = fade; const w = innerWidth, size = Math.min(grow, fit(g.yes, Infinity)), wide = Math.min(w / 2, g.yes.offsetWidth * size / 2 + 6);
         g.yes.style.transform = `translate(${Math.max(wide, Math.min(w - wide, x)).toFixed(1)}px,${Math.max(80, Math.min(innerHeight - 90, y - 70)).toFixed(1)}px) translate(-50%,-50%) scale(${size.toFixed(3)})`; }
         set(g.burst, { cx: x, cy: y, r: calm ? 60 : 20 + (answer.big ? 210 : 90) * Math.sqrt(age), "stroke-width": Math.max(.1, (answer.big ? 12 : 6) * (1 - age)), "stroke-opacity": fade });
         const { shape } = v; if (shape) { const points = line(shape.map(p => place(p.x, p.y, p.z))); for (const it of g.shape) set(it, { points, opacity: fade }); }
