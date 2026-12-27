@@ -199,5 +199,5 @@ test("a race counts for the tide it was swum in, whatever another page has won m
 test("who robs each rival once is not told how many times", () => {
   const line = r => moments({ far: 0, flights: [], ...r }).find(m => m.kind === "steal").lines[1];
   assert.equal(line({ steals: 2, robbed: [1, 5] }), "You robbed Red and Blue"); assert.equal(line({ steals: 3, robbed: [1, 5] }), "You robbed Red and Blue 3 times");
-  assert.equal(line({ steals: 2, robbed: [1] }), "You robbed Red 2 times");
+  assert.equal(line({ steals: 2, robbed: [1] }), "You robbed Red twice"); assert.equal(line({ steals: 3, robbed: [1] }), "You robbed Red 3 times");
 });

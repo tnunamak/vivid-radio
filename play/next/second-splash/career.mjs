@@ -182,16 +182,17 @@ export function after(c, r) {
 // it, so that the same words never come twice in a row.
 const say = (kind, weight, lines) => ({ kind, weight, lines });
 const robbed = ({ robbed: who = [], rival }) => who.length > 2 ? ["three", "four", "five"][who.length - 3] + " rivals" : who.map(i => names[i]).join(" and ") || rival;
+const often = n => ["never", "once", "twice"][n] ?? n + " times";
 export function moments(r) {
   const out = [], m = Math.round(r.far);
   const whom = robbed(r);
-  if (r.steals) out.push(say("steal", 9 + r.steals, r.steals > 1 ? [`${r.steals} catches stolen from ${whom}`, `You robbed ${whom}` + (r.robbed?.length === r.steals ? "" : ` ${r.steals} times`)] : [`Stolen from ${whom}`, `${whom} had it. You took it`]));
+  if (r.steals) out.push(say("steal", 9 + r.steals, r.steals > 1 ? [`${r.steals} catches stolen from ${whom}`, `You robbed ${whom}` + (r.robbed?.length === r.steals ? "" : " " + often(r.steals))] : [`Stolen from ${whom}`, `${whom} had it. You took it`]));
   if (r.both) out.push(say("both", 11, r.home ? ["Caught and home in one leap", "One leap, from the gold to your home"] : ["Two schools, one leap", "Two bites in one flight"]));
   if (r.won && r.behind >= 2) out.push(say("behind", 8 + r.behind, [`From ${r.behind} behind`, `${r.behind} down, and you won`]));
   if (r.won && r.margin === 1) out.push(say("last", 8, [r.home ? "Won with the last gold" : "Won on the last catch", `Just ahead of ${r.rival}`]));
   if (!r.won && r.near < 12 && r.near > 1) out.push(say("near", 10, [`${Math.ceil(r.near)} metres from the gold`, `${r.rival} by ${Math.ceil(r.near)} metres`]));
   if (!r.won && r.margin === 1) out.push(say("close", 12, [`One short of beating ${r.rival}`, `${r.rival} by a single fin`]));
-  if (r.own) out.push(say("own", 6 + r.own, r.own > 1 ? [`${r.own} second splashes`, `Your own wave threw you ${r.own} times`] : ["A second splash", "Thrown by your own wave"]));
+  if (r.own) out.push(say("own", 6 + r.own, r.own > 1 ? [`${r.own} second splashes`, "Your own wave threw you " + often(r.own)] : ["A second splash", "Thrown by your own wave"]));
   if (r.row >= 3) out.push(say("row", 5 + r.row, r.home ? [`${r.row} home, none robbed`, `Nobody robbed you of ${r.row}`] : [`${r.row} schools in ${r.row} leaps`, `${r.row} leaps, ${r.row} catches`]));
   if (r.won && r.margin >= 3) out.push(say("clear", 6, [`${r.margin} clear of ${r.rival}`, `${r.rival} never got close`]));
   if (r.knocks && !r.steals && !r.home) out.push(say("knock", 6, ["A catch knocked loose", "Your wave shook one free"]));
