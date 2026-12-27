@@ -1,3 +1,4 @@
+import { PICTURE } from "./glass.mjs";
 import { R } from "./water.mjs";
 
 // Both shores must fit on a tall phone. Undo the horizontal squeeze
@@ -10,6 +11,12 @@ export function onWater(dx, dy, aspect) {
   const scale = Math.hypot(dx, dy) / (Math.hypot(x, dy) || 1);
   return { x: x * scale, y: dy * scale };
 }
+
+// The place under a finger on this screen, in the picture all screens share.
+export const onPicture = (x, y, w, h) => ({
+  x: PICTURE.w * (.5 + (x - w / 2) * stretch(w / h) / (.87 * h)),
+  y: PICTURE.h * y / h,
+});
 
 export function lens(camera, kind, x, y, aspect, height = Infinity) {
   const [z, track, tangent] = kind === "still" ? [R * .875, 0, 1.5] : [R * .72, .37, 1.82];

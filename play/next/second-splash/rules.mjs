@@ -1,11 +1,13 @@
 // A hand is {down, x, y} in the lab's 400-wide picture. Drag in the
-// direction of the turn, anywhere. Hold to skim. Lift to jump. Hands off,
+// direction of the turn, anywhere, or to the gold on the glass, or pull
+// back from it like a slingshot. Hold to skim. Lift to jump. Hands off,
 // the fish waits on the shore. On older tapes a crest threw it again.
 import { Math } from "../../kit/maths.mjs";
-import { STEP, clamp, random, tenth } from "../../kit/run.mjs";
+import { STEP, TAU, clamp, random, tenth } from "../../kit/run.mjs";
 import { R, C, LIFE, angle, point, water, wrap } from "./water.mjs";
 import { both, breaks, waits, grounds, meals, shoal, schools, scatter, settle, crossing, migration, swimOn, REACH, SWALLOW, WIN } from "./shoal.mjs";
 import { mind, rival } from "./rival.mjs";
+import { seen } from "./glass.mjs";
 import { breakOn, landings, recover } from "./contact.mjs";
 
 export const RIVALS = [1, 2, 3, 5];
@@ -30,9 +32,14 @@ const FINGERS = {
 };
 // Up to 6 a fish without a finger bounced on by itself. From 7 on White
 // waits for one: 7 is the first race, 8 the second and 9 the bigger ones.
-export const FINGER = Object.freeze({ ...FINGERS, 7: FINGERS[3], 8: FINGERS[4], 9: FINGERS[6] });
+// From 10 on, in the same order, the finger may also pull back like a
+// slingshot, or run to the gold on the glass.
+export const FINGER = Object.freeze({
+  ...FINGERS, 7: FINGERS[3], 8: FINGERS[4], 9: FINGERS[6],
+  ...Object.fromEntries([3, 4, 6].map((race, i) => [10 + i, Object.freeze({ ...FINGERS[race], reads: true })])),
+});
 // The leagues that each race has had, the newest last.
-const RACES = [[3, 7], [4, 8], [5, 6, 9], [5, 6, 9]];
+const RACES = [[3, 7, 10], [4, 8, 11], [5, 6, 9, 12], [5, 6, 9, 12]];
 // Who puts the finger down in the air means the next leap, however long
 // before the landing that lift comes. The end of the stroke that sent him
 // off is no new order, unless it is the landing it just missed.
@@ -48,7 +55,7 @@ function swimmer(a) {
   };
 }
 
-export function start(seed = 1, { mode = "rival", level = 1, league = 9 } = {}) {
+export function start(seed = 1, { mode = "rival", level = 1, league = 12 } = {}) {
   const dice = random(seed);
   level = clamp(Math.trunc(level) || 1, 1, mode === "rival" && league ? RIVALS.length : 3);
   const s = {
@@ -99,7 +106,51 @@ function release(hand) {
   return shot;
 }
 
-function stroke(f, input, league, points = false) {
+// Three ways to say the same thing. A finger points from the fish to the
+// gold, or runs from where it went down to the gold on the glass, or pulls
+// back from it like a slingshot. The gold tells which. A slingshot turns its
+// back on a school, within BAND degrees, goes to none on the glass, and
+// points at no other nearly as well, for gold can lie on both sides. A
+// finger that runs to one within EYE, and points at none nearly as well,
+// sends the fish to that school, off by as much as the finger is. All the
+// rest points. A reading holds until another is clearer by KEEP, and
+// while the finger rests. It is read again each time it has gone STILL.
+const BAND = 50, EYE = 35, CLOSE = 40, CLEARER = 10, KEEP = 10, THERE = 30, FIRST = .06, STILL = .1;
+const POINTS = Object.freeze({ x: 1, y: 0 }), BACK = Object.freeze({ x: -1, y: 0, back: true });
+const apart = (a, b) => Math.abs(Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y)) * 360 / TAU;
+
+// How to turn the stroke, so that it says where the fish shall go.
+function reading(f, stroke, golds) {
+  const h = f.hand, { back, eye } = h.way ?? POINTS;
+  const all = golds.map(g => {
+    const to = { x: g.x - f.x, y: g.y - f.y }, on = seen(f, g, h.x, h.y);
+    // A finger that went down right on it is not on its way there.
+    return { to, on, points: apart(stroke, to), runs: Math.hypot(on.x, on.y) < THERE ? 180 : apart(stroke, on) };
+  });
+  const points = Math.min(...all.map(g => g.points)), away = 180 - Math.max(...all.map(g => g.points));
+  const { to, on, runs } = all.reduce((a, b) => b.runs < a.runs ? b : a);
+  // Between two schools a turn of the finger counts twice, and so does KEEP.
+  const other = points > away + CLEARER - (back ? 2 * KEEP : 0);
+  if (other && away < BAND + (back ? KEEP : 0) && runs > CLOSE - (back ? KEEP : 0)) return BACK;
+  if (runs < EYE + (eye ? KEEP : 0) && points > runs + CLEARER - (eye ? KEEP : 0)) {
+    const far = Math.hypot(to.x, to.y) * Math.hypot(on.x, on.y);
+    return { x: (on.x * to.x + on.y * to.y) / far, y: (on.x * to.y - on.y * to.x) / far, eye: true };
+  }
+  return POINTS;
+}
+
+// All the rest of the game sees where the finger sends the fish.
+function mean(f, x, y, golds) {
+  const h = f.hand;
+  if (Math.hypot(x, y) > FIRST && !(h.read && Math.hypot(x - h.read.x, y - h.read.y) <= STILL)) {
+    h.way = reading(f, { x, y }, golds);
+    h.read = { x, y };
+  }
+  const way = h.way ?? POINTS;
+  h.dx = x * way.x - y * way.y; h.dy = x * way.y + y * way.x;
+}
+
+function stroke(f, input, league, golds, { points, reads } = {}) {
   if (input?.cancel) { f.hand = null; return; }
   if (!f.hand && !input?.down) return;
   if (input && !input.down) { f.hand = release(f.hand); return; }
@@ -111,7 +162,8 @@ function stroke(f, input, league, points = false) {
     // usual stroke by 28 points. A full skate keeps its full travel.
     const slack = f.launches ? 0 : clamp((28 - distance) * .25, 0, 5);
     const gain = clamp((distance - 3 - slack) / K.reach, 0, 1) / (distance || 1);
-    h.dx = dx * gain; h.dy = dy * gain;
+    if (reads) mean(f, dx * gain, dy * gain, golds);
+    else { h.dx = dx * gain; h.dy = dy * gain; }
   }
   // The fin starts to bite at once. Keep drawing it out for a deeper
   // turn. Opening the fins in the air carries through the landing.
@@ -296,10 +348,10 @@ function ride(s, f, i) {
     const sweep = clamp(Math.hypot(f.hand.dx - old.dx, f.hand.dy - old.dy) * 8, 0, 1);
     f.hand.cup = (f.hand.cup ?? 0) + (1 - ease * sweep) / (f.launches ? full : opening);
     if (f.hand.cup >= 1) {
-      const { x, y, dx, dy } = f.hand;
+      const { x, y, dx, dy, way, read } = f.hand;
       f.hand = { ...release(f.hand), full: true };
       depart(s, f, i);
-      f.hand = { x, y, dx, dy, ...(points && { points }), recent: [] };
+      f.hand = { x, y, dx, dy, ...(way && { way }), ...(read && { read }), ...(points && { points }), recent: [] };
       return;
     }
   }
@@ -457,7 +509,7 @@ export function step(s, hand, other) {
   while (s.waves.length && s.tick - s.waves[0].tick > LIFE) s.waves.shift();
   for (let i = 0; i < s.players.length; i++) {
     const f = s.players[i];
-    stroke(f, i === 0 ? hand : hands ? hands[i - 1] : other, s.league, !i && FINGER[s.league]?.points);
+    stroke(f, i === 0 ? hand : hands ? hands[i - 1] : other, s.league, before, i ? undefined : FINGER[s.league]);
     move(s, f, i);
   }
   if (waits(s) && s.players[0].hand) s.touched = s.tick;

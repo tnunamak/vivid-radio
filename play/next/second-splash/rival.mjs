@@ -4,7 +4,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { clamp, random, STEP, tenth } from "../../kit/run.mjs";
 import { C, R, wrap } from "./water.mjs";
-import { both, breaks, idles, meals, rest, shoal, until } from "./shoal.mjs";
+import { alone, both, breaks, idles, meals, rest, shoal, until, waits } from "./shoal.mjs";
 
 // Red learns to give up a losing race earlier, point further into
 // the tide and jump gaps it used to swim. The eye stays just as late.
@@ -173,7 +173,7 @@ const hand = (offset, a, down, press = 0) => ({
 // In a first race a lead goes to Red's head. He stays on the shore
 // for a moment to show off. Two behind, he hurries.
 export function swagger(s) {
-  if (s.league !== 3 && s.league !== 7) return 0;
+  if (!alone(s)) return 0;
   const lead = s.score[1] - s.score[0];
   return lead > 1 ? 140 : lead > 0 ? 60 : lead > -2 ? 10 : -20;
 }
@@ -182,7 +182,7 @@ export function swagger(s) {
 // hops about the lagoon and stays away from the gold. When it's even he
 // takes a school after a long while, to show what the gold is for.
 const BORED = 120, HUNGRY = 1000;
-const playing = s => idles(s, 24) || s.league === 7 && rest(s) > BORED && rest(s) < HUNGRY;
+const playing = s => idles(s, 24) || waits(s) && alone(s) && rest(s) > BORED && rest(s) < HUNGRY;
 function hop(s, f) {
   const dice = random(s.seed + Math.imul(f.launches + 3, 0x2f6e2b1)), side = dice.pick([-1, 1]), gold = shoal(s).a;
   const beaches = [1.2, 1.9, 2.6].map(by => wrap(f.a + side * (by + dice.in(-.2, .2))));
