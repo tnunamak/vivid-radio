@@ -5,7 +5,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { STEP, TAU, clamp, random, tenth } from "../../kit/run.mjs";
 import { R, C, LIFE, angle, point, water, wrap } from "./water.mjs";
-import { both, breaks, waits, grounds, meals, shoal, schools, scatter, settle, crossing, migration, swimOn, REACH, SWALLOW, WIN } from "./shoal.mjs";
+import { both, breaks, waits, grounds, help, meals, shoal, schools, scatter, settle, crossing, migration, swimOn, REACH, SWALLOW, WIN } from "./shoal.mjs";
 import { mind, rival } from "./rival.mjs";
 import { seen } from "./glass.mjs";
 import { breakOn, landings, recover } from "./contact.mjs";
@@ -35,14 +35,16 @@ const FINGERS = {
 // From 10 on, in the same order, the finger may also pull back like a
 // slingshot, or run to the gold on the glass. From 13 on, in that order
 // again, one stroke teaches only so much, and the next race of a visit
-// starts with some of what this one has learned.
+// starts with some of what this one has learned. In 16, a first race,
+// the gold comes to who misses it, see help() in shoal.mjs.
 const READS = [Object.freeze({ sure: 14 }), Object.freeze({ sure: 5, once: 2 })];
 export const FINGER = Object.freeze({
   ...FINGERS, 7: FINGERS[3], 8: FINGERS[4], 9: FINGERS[6],
+  16: Object.freeze({ ...FINGERS[3], reads: READS[1] }),
   ...Object.fromEntries(READS.flatMap((reads, j) => [3, 4, 6].map((race, i) => [10 + 3 * j + i, Object.freeze({ ...FINGERS[race], reads })]))),
 });
 // The leagues that each race has had, the newest last.
-const RACES = [[3, 7, 10, 13], [4, 8, 11, 14], [5, 6, 9, 12, 15], [5, 6, 9, 12, 15]];
+const RACES = [[3, 7, 10, 13, 16], [4, 8, 11, 14], [5, 6, 9, 12, 15], [5, 6, 9, 12, 15]];
 // Who puts the finger down in the air means the next leap, however long
 // before the landing that lift comes. The end of the stroke that sent him
 // off is no new order, unless it is the landing it just missed.
@@ -58,7 +60,7 @@ function swimmer(a) {
   };
 }
 
-export function start(seed = 1, { mode = "rival", level = 1, league = 15, habit } = {}) {
+export function start(seed = 1, { mode = "rival", level = 1, league = 16, habit } = {}) {
   const dice = random(seed);
   level = clamp(Math.trunc(level) || 1, 1, mode === "rival" && league ? RIVALS.length : 3);
   const s = {
@@ -254,6 +256,13 @@ function pointing(f, h) {
 // The turn off the shore for a straight flight to a place on it.
 const across = arc => .5 * (Math.PI * Math.sign(arc) - arc);
 
+// The arc of the straight flight that goes through a school.
+function reaching(f, g) {
+  if (!g.front) return wrap(g.a - f.a);
+  const x = g.x - f.x, y = g.y - f.y, turn = Math.atan2(x * Math.cos(f.a) - y * Math.sin(f.a), -x * Math.sin(f.a) - y * Math.cos(f.a));
+  return Math.PI * (Math.sign(turn) || 1) - 2 * turn;
+}
+
 // Travel along the chord, never along a scripted arc. A faster fish
 // beats its own wave by more, leaving time to skim into the rising lip.
 export function launch(f, food = null) {
@@ -297,7 +306,7 @@ function depart(s, f, i) {
   // Only a finger that lifts sends the fish. One that just rests gets no
   // lean, and the forecast of the beach alone has no food in it.
   const sent = f.hand?.points && f.hand.lift && !f.hand.full && f.launches && s.grounds;
-  const { vx, vy, speed, turn } = launch(f, sent ? schools(s).map(g => wrap(g.a - f.a)) : null);
+  const { vx, vy, speed, turn } = launch(f, sent ? schools(s).map(g => reaching(f, g)) : null);
   // A crest kicks a free fish open. On a held stroke the hand sets
   // the spread. A running rider has already opened both fins.
   if (s.league && f.launches) f.span = f.riding ? 1 : (f.hand?.draw ?? f.kick / (K.high - K.low));
@@ -483,7 +492,7 @@ export function shadow(s, i = 0, rivals = []) {
       for (const after of now) {
         if (both(s) ? sea.grounds.find(g => g.n === after.n).run : sea.gather && migration(sea, after).part < 1) continue;
         sea.gather = null;
-        const part = f.sweep ? Infinity : crossing(f, before.find(b => b.n === after.n) ?? after, after);
+        const part = f.sweep || i && after.front ? Infinity : crossing(f, before.find(b => b.n === after.n) ?? after, after);
         const rival = rivals.find(r => r.tick === sea.tick && (!both(s) || r.n === after.n));
         if (rival && rival.part <= part) {
           if (!full(rival.who ?? (1 - i))) swimOn(sea, after);
@@ -575,6 +584,7 @@ export function step(s, hand, other) {
     if (s.opening.held >= 26) delete s.opening;
   }
   scatter(s, before);
+  help(s);
   if (reads) {
     const here = schools(s), gone = before.filter(b => !here.some(g => g.n === b.n)).map(({ n, x, y }) => ({ n, x, y, tick: s.tick }));
     if (gone.length || s.gone) s.gone = [...(s.gone ?? []).filter(g => s.tick - g.tick <= AGO / STEP), ...gone];

@@ -5,9 +5,9 @@ import { random, STEP, TAU } from "../../kit/run.mjs";
 import { R, point, water, wrap } from "./water.mjs";
 
 export const WIN = 5, REACH = 4.65, SPLASH_TICKS = 52, SWALLOW = 68;
-const FRY_SPEED = 78;
-// The race against Red alone, on its four newest tapes.
-export const alone = s => s.league === 3 || s.league === 7 || s.league === 10 || s.league === 13;
+const FRY_SPEED = 78, HURRY = 60;
+// The race against Red alone, on its five newest tapes.
+export const alone = s => s.league === 3 || s.league === 7 || s.league === 10 || s.league === 13 || s.league === 16;
 // A crowd where a breaking wave can throw a fish and shake its catch loose.
 export const breaks = s => s.league > 1 && !alone(s);
 // Every school that has arrived can be eaten, not only the first. Then
@@ -54,7 +54,8 @@ export function grounds(s) {
 }
 
 export function shoal(s, index = 0, tick = s.tick) {
-  const { a, n, phase, rate, drift } = s.grounds[index];
+  const { a, n, phase, rate, drift, front } = s.grounds[index];
+  if (front) return { ...point(a, R - front), a, n, front };
   const t = tick * STEP;
   const u = wrap(a + drift * Math.sin(phase + t * rate) + (n ? .08 * Math.sin(t * .83) : 0));
   const depth = 2.86 + .46 * Math.cos(phase * 3 + t * 1.93);
@@ -75,9 +76,9 @@ export function migration(s, goal = shoal(s)) {
   const { a, tick, side } = gather, shortest = wrap(goal.a - a);
   // The tide can carry a place that is close by past the point where the
   // school was eaten. That is a short way back, not once round the ring.
-  const near = both(s) && Math.abs(shortest) < .5;
+  const near = (both(s) || goal.front) && Math.abs(shortest) < .5;
   const turn = side * shortest < 0 && !near ? shortest + side * TAU : shortest;
-  const travelled = FRY_SPEED * STEP * (s.tick - tick);
+  const travelled = goal.front ? R * Math.abs(turn) * (s.tick - tick) / HURRY : FRY_SPEED * STEP * (s.tick - tick);
   const ready = gather.loose ? (s.tick - tick) / SWALLOW : 1;
   return { a, turn, part: Math.min(1, ready, travelled / (R * Math.abs(turn))) };
 }
@@ -87,6 +88,7 @@ export function until(s, goal) {
   const m = migration(s, goal);
   if (!m) return 0;
   const age = (s.tick - running(s, goal.n).tick) * STEP;
+  if (goal.front) return Math.max(0, HURRY * STEP - age);
   return Math.max(0, SWALLOW * STEP - age, R * Math.abs(m.turn) / FRY_SPEED - age);
 }
 
@@ -164,7 +166,7 @@ function claim(s, before, after) {
   // A tie stays a tie unless somebody else has a strictly better claim.
   let first = Infinity, nearest = Infinity, who = null;
   for (let i = 0; i < s.players.length; i++) {
-    if (i ? idles(s, 240) : rest(s) >= FOLD) continue;
+    if (i ? idles(s, 240) || after.front : rest(s) >= FOLD) continue;
     const f = s.players[i], part = crossing(f, before, after);
     // A sideways fish has its fins, not its nose, in the school.
     // Report a real missed bite only when the two paths intersect.
@@ -225,6 +227,33 @@ function feed(s, before) {
     }
     swimOn(s, after);
   }
+}
+
+// Who misses the gold MISSES times in a row, or for LONG ticks, finds it
+// straight ahead, and it stays there until he leaps. With every further miss
+// it comes nearer, FRONT metres from the shore, so that a stroke that
+// always goes wrong the same way gets there too. Red lets it go by. s.eased
+// is the tick it first came.
+const MISSES = 3, LONG = 2400, FRONT = [12, 7];
+export function help(s) {
+  if (s.league !== 16 || s.over) return;
+  const f = s.players[0], mine = kind => s.events.some(e => e.kind === kind && e.who === 0);
+  if (mine("leap")) s.tries = (s.tries ?? 0) + 1;
+  if (mine("scatter")) { s.tries = 0; s.fed = s.tick; }
+  if (!f.wet) return;
+  const [gold, next] = s.grounds;
+  if (gold.leap === f.launches) {
+    if (gold.a !== f.a) s.grounds = [{ ...gold, a: f.a }, next];
+    return;
+  }
+  if ((s.tries ?? 0) < MISSES && s.tick - (s.fed ?? 0) < LONG) return;
+  // It swims there from where it is now, also when it was still on its way.
+  const at = migration(s), a = at ? wrap(at.a + at.turn * at.part) : shoal(s).a;
+  if (!gold.front) s.eased = s.tick;
+  const front = FRONT[gold.front ? Math.min(FRONT.indexOf(gold.front) + 1, FRONT.length - 1) : 0];
+  s.grounds = [{ n: gold.n, a: f.a, front, leap: f.launches }, next];
+  s.gather = { a, tick: s.tick, side: Math.sign(wrap(f.a - a)) || 1 };
+  s.events.push({ kind: "help", who: 0, ...shoal(s) });
 }
 
 // A committed Red may scatter the school before the player's shadow
