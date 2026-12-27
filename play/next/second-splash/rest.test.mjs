@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mercy, start, step } from "./rules.mjs";
+import { FIELD } from "./daily.mjs";
+import { mercy, NEWEST, start, step, TIDES } from "./rules.mjs";
 import { resting } from "./rival.mjs";
-import { schools } from "./shoal.mjs";
+import { schools, shoal } from "./shoal.mjs";
 import { mark } from "../../kit/session.mjs";
+import { openPage } from "../../glass.mjs";
+import { shelfOf } from "../../kit/shelf.mjs";
 import { GAMES } from "../games.mjs";
 
 // Somebody who takes his time and is up to 35 degrees off.
@@ -44,6 +47,43 @@ test("a recording keeps the rest of the rivals and plays the same race", () => {
   assert.equal(kept.mercy, 2);
   assert.equal(mark(again), mark(start(5, { level: 3, mercy: 2 })));
   assert.notEqual(mark(again), mark(start(5, { level: 3 })));
+});
+
+test("plain values name a race, and one these rules do not know is refused", () => {
+  const { begin, tune } = GAMES.secondsplash, play = kept => begin({ start, step }, 9, kept).s;
+  for (const level of [1, 2, 3, 4]) {
+    // The usual race writes neither season nor rest, and without them it is the usual race.
+    const { league } = start(9, { level }), kept = tune({ s: start(9, { level }) });
+    assert.deepEqual(kept, { solo: 0, level, league });
+    assert.equal(mark(play(kept)), mark(play({ ...kept, tide: 1, mercy: 0 })));
+    // No rest has a number of its own.
+    for (const rests of [1, 2, 3]) assert.equal(start(9, { level, mercy: rests }).league, league);
+    for (const odd of [{ tide: TIDES + 1 }, { tide: 0 }, { tide: 1.5 }, { mercy: 4 }, { mercy: -1 }, { mercy: .5 }, { mercy: "2" }, { league: NEWEST + 1 }, { league: 2.5 }, { level: 5 }, { level: 0 }, { level: NaN }]) {
+      assert.throws(() => play({ ...kept, ...odd }), RangeError, JSON.stringify(odd));
+    }
+  }
+});
+
+test("who loses the same race twice meets rested rivals, also after coming back, but not in today's water", async () => {
+  const shelf = shelfOf(new Map()); let visit = 0;
+  shelf(shelf.stamp()).set("progress:secondsplash", { v: 1, season: 1, beaten: 3 }); shelf(shelf.stamp()).set("level:secondsplash", { at: 2 });
+  const come = () => openPage(new URL("page.mjs?rest" + ++visit, import.meta.url).href, { parent: { shelf } });
+  const finish = (page, who) => {
+    page.down(125); page.up(125);
+    const { s } = page.playing; s.score[0] = 3; s.score[who] = 4; s.players[who].a = shoal(s).a;
+    for (let i = 0; i < 400 && !s.over; i++) page.frame();
+    assert.equal(s.winner, who); page.again(); return page.playing.s;
+  };
+  let page = await come(); assert.equal(page.playing.s.level, FIELD, "today's water has another field, so this says nothing about it");
+  assert.equal(finish(page, 1).mercy, undefined);
+  page = await come(); assert.equal(page.playing.s.mercy, undefined);
+  assert.equal(finish(page, 1).mercy, 1); assert.equal(globalThis.secondSplash.record().mercy, 1);
+  page = await come(); assert.equal(page.playing.s.mercy, 1, "the losses of the visit before are forgotten");
+  const tape = globalThis.secondSplash.record(), door = document.querySelector("#daily");
+  door.onclick(); assert.ok(page.playing.day); assert.equal(page.playing.s.mercy, undefined, "today's water is not the same for everybody");
+  door.onclick(); assert.equal(page.playing.s.mercy, 1);
+  assert.deepEqual([finish(page, 0)].map(s => [s.level, s.mercy]), [[3, undefined]], "another race has its own losses");
+  globalThis.secondSplash.replay(tape); assert.equal(page.playing.s.mercy, 1);
 });
 
 test("the rivals lie still after each landing, a second for every two losses", () => {

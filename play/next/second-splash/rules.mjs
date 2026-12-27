@@ -43,8 +43,20 @@ export const FINGER = Object.freeze({
   16: Object.freeze({ ...FINGERS[3], reads: READS[1] }),
   ...Object.fromEntries(READS.flatMap((reads, j) => [3, 4, 6].map((race, i) => [10 + 3 * j + i, Object.freeze({ ...FINGERS[race], reads })]))),
 });
-// The leagues that each race has had, the newest last.
+// How a recording names its race. Plain values say which one it was: the
+// season (tide), the race (level), and the rest of the rivals (mercy, see
+// below). Season and rest are written only when they are not the usual ones,
+// so a tape without them plays as on the day it was made. The number of the
+// rules (league) goes up only when a race changes for everybody. Nothing else
+// gets a number, or every season would need one for each race and each rest.
+// What these rules do not know, they refuse: a guess would be another race.
+// Here are the leagues that each race has had, the newest last.
 const RACES = [[3, 7, 10, 13, 16], [4, 8, 11, 14], [5, 6, 9, 12, 15], [5, 6, 9, 12, 15]];
+export const TIDES = 1, NEWEST = Math.max(...RACES.flat());
+function knows(name, value, least, most) {
+  if (!Number.isInteger(value) || value < least || value > most) throw new RangeError(`These rules know no race with ${name} ${value}, only ${least} to ${most}`);
+  return value;
+}
 // Whoever loses a race MERCY times in a row gets longer rests from the rivals
 // until he wins it, a second more each time. The first race has its own help.
 const MERCY = 2, LONGEST = 3;
@@ -64,9 +76,10 @@ function swimmer(a) {
   };
 }
 
-export function start(seed = 1, { mode = "rival", level = 1, league = 16, habit, mercy: rests = 0 } = {}) {
+export function start(seed = 1, { mode = "rival", level = 1, league = NEWEST, tide = 1, habit, mercy: rests = 0 } = {}) {
   const dice = random(seed);
-  level = clamp(Math.trunc(level) || 1, 1, mode === "rival" && league ? RIVALS.length : 3);
+  knows("tide", tide, 1, TIDES); knows("league", league, 0, NEWEST); knows("mercy", rests, 0, LONGEST);
+  level = Math.min(knows("level", level, 1, RIVALS.length), mode === "rival" && league ? RIVALS.length : 3);
   const s = {
     seed, mode, level, tick: 0, players: [swimmer(0)], waves: [], events: [],
     score: [0, 0], winner: null, over: false, gather: null,
@@ -78,7 +91,6 @@ export function start(seed = 1, { mode = "rival", level = 1, league = 16, habit,
   // a second school that nobody can eat yet.
   if (mode === "rival" && league) {
     s.league = RACES[level - 1].findLast(own => own <= league) ?? (level > 1 ? Math.min(league, 2) : 1);
-    rests = clamp(Math.trunc(rests) || 0, 0, LONGEST);
     if (rests && level > 1) s.mercy = rests;
   }
   const known = habit && inherit(s, habit);
