@@ -146,10 +146,12 @@ ${body(strokes(), 8.4)}<path fill="url(#n0)" d="${word(0)}"/><path fill="url(#n1
 <circle cx="${(x * 100).toFixed(1)}" cy="${(-y * 100).toFixed(1)}" r="${r * 100}" fill="#ffc63a"/></svg>`;
 }
 
-// One short word in the same letters, for a moment of the race.
-export function shout(word) {
-  const all = strokes(0, 9, [word]);
-  return `<svg viewBox="-112 -78 224 90" aria-hidden="true">${body(all, 10)}<path fill="#ffd45a" d="${all.map(path).join("")}"/></svg>`;
+// One figure of the score during a race, cut out of the same line as on the end card: mine to its left, or theirs.
+export function figure(n, mine) {
+  const all = strokes(0, 9, [mine ? n + "-0" : "0-" + n]).filter(s => s.letter === (mine ? 0 : 2)), points = all.flatMap(s => [...s.left, ...s.right]);
+  const [x, y] = [0, 1].map(axis => { const row = points.map(p => p[axis] * 100); return [Math.min(...row), Math.max(...row)]; });
+  const box = [x[0] - 6, -y[1] - 6, x[1] - x[0] + 12, y[1] - y[0] + 12];
+  return `<svg viewBox="${box.map(v => v.toFixed(1)).join(" ")}" aria-hidden="true">${body(all, 10)}<path fill="currentColor" d="${all.map(path).join("")}"/></svg>`;
 }
 // Mine first, and theirs in the dye of the rival.
 export function tally(mine, theirs, dye) {

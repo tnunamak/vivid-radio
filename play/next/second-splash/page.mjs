@@ -3,12 +3,12 @@ import { ladder } from "../../kit/shelf.mjs";
 import { colours, names } from "./coats.mjs";
 import { oceanSound } from "./sound.mjs";
 import { prepare } from "./voices.mjs";
-import { flights } from "./flights.mjs";
+import { flights, rider } from "./flights.mjs";
 import { RIVALS, launch, learned, mercy, start, step } from "./rules.mjs";
 import { rest, shoal, WIN } from "./shoal.mjs";
 import { TIDES as RULED } from "./ring.mjs";
 import { createView } from "./view.mjs";
-import { onPicture, onWater } from "./lens.mjs";
+import { onGlass, onPicture, onWater } from "./lens.mjs";
 import { clearance, CLEAR, PULL } from "./hint.mjs";
 import { firstPress, tempo } from "./pace.mjs";
 import { createHand } from "../../kit/hand.mjs";
@@ -17,6 +17,7 @@ import { after as settle, tideOf, ended, careers, change, choices, closest, lost
 import { again, banner, button, carried, door, ENDED, feat, feats, gifts, next, season, target } from "./card.mjs";
 import { clock, diary, FIELD, plain, said as compared, seedOf, shade, today } from "./daily.mjs";
 import { tally } from "./letters.mjs";
+import { figures } from "./figures.mjs";
 import { closing } from "./closing.mjs";
 
 const canvas = document.querySelector("canvas");
@@ -77,8 +78,23 @@ const close = closing(view, calm);
 // In the frame of the list its signs, pause and "All games", stand in the lowest row.
 document.body.classList.toggle("framed", (globalThis.parent ?? globalThis) !== globalThis);
 let thumb = null; // Where the finger is on the glass.
+function held() {
+  if (!tape) return pointer === null ? null : thumb;
+  const [, key, x, y] = log.at(-1) ?? [];
+  return key === "d" || key === "m" ? onGlass(x, y, canvas.clientWidth, canvas.clientHeight) : null;
+}
 
 const flying = flights(find("#flights"), (who, j) => outputs[who]?.children[j], calm);
+const numbers = figures(outputs, calm), twice = rider(find("#twice")), header = find("header");
+// The gold on its way, and the numbers, which wait for it.
+function count(tick) {
+  flying.draw(tick, canvas.clientWidth);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  twice(s, view.screen, held(), w, h, numbers.low);
+  if (s.mode === "solo") return;
+  numbers.show(s.score, flying.due);
+  header.classList.toggle("through", numbers.over(s, view.screen, w, h));
+}
 
 function score(catches = []) {
   document.body.classList.toggle("crowd", s.players.length > 2);
@@ -89,7 +105,7 @@ function score(catches = []) {
     if (i) out.style.color = colours[i];
     // A catch on a throw of the own wave counts twice.
     const first = caught?.second ? Math.max(out.querySelectorAll(".full").length, s.score[i] - 2) : s.score[i] - 1;
-    out.replaceChildren(...Array.from({ length: WIN }, (_, j) => {
+    numbers.fill(i, Array.from({ length: WIN }, (_, j) => {
       const fin = document.createElement("i");
       if (j < s.score[i]) fin.className = "full";
       if (j >= s.score[i] && j < s.score[i] + held) fin.className = "loose";
@@ -252,7 +268,7 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   wardrobe(!home.hidden);
   // Each side of the switch has its own level, and so its own lesson.
   const named = recording ? recording.log === taped : opening;
-  teach.reset(s, { level: standing, fresh: recording ? 1 : fresh ? 2 : null, taught: !recording || named, skills: recording ? [] : career.skills });
+  teach.reset(s, { level: standing, fresh: recording ? 1 : fresh ? 2 : null, knows: tide > 1 || !recording && career.season > 1, taught: !recording || named, skills: recording ? [] : career.skills });
   // The shown hand needs its way free, so the words are few and stand above it.
   home.classList.toggle("brief", teach.shows);
   view?.reset(s, recording || mode === "solo" ? null : day ? seed : upcoming, named, tide);
@@ -435,11 +451,11 @@ function frame(now) {
   const time = s.tick * STEP + after + idle * Math.max(0, 1 - s.tick / 96);
   const waiting = !s.tick && !tape ? Math.max(0, (now - readyAt) / 1000) : 0;
   const aim = view.draw(s, time, after, waiting, calm ? 0 : debt / STEP, podium);
-  flying.draw(s.tick + (calm ? 0 : debt / STEP), canvas.clientWidth);
+  count(s.tick + (calm ? 0 : debt / STEP));
   if (podium?.news) sound.answer(s, true);
   showPress(waiting);
   // A line that has gone gold means a lift now would reach the school.
-  teach.draw(s, waiting, aim, s.level === 1 && home.hidden, pointer === null || tape ? null : thumb);
+  teach.draw(s, waiting, aim, s.level === 1 && home.hidden, held());
   if (!tape) sound.fly(s, aim);
 }
 
@@ -479,6 +495,6 @@ globalThis.secondSplash = view && {
     tape.ticks = ticks;
     while (!s.over && s.tick < ticks) tick();
     view.draw(s, s.tick * STEP);
-    flying.draw(s.tick, canvas.clientWidth);
+    count(s.tick);
   },
 };

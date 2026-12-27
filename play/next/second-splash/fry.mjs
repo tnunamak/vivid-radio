@@ -4,6 +4,10 @@ import { R, water } from "./water.mjs";
 import { both, meals, shoal, migration, WIN } from "./shoal.mjs";
 
 const COUNT = 88;
+// How far a stream has come when the first of it stand, and how dark a shadow is.
+const HERE = .82, SHADOW = .1;
+// The first of the leagues that are swum today, see RACES in rules.mjs.
+const NOW = 14;
 
 // The dorsal fin, dark back and bright flank turn with each fish.
 // The travelling school uses the same little bodies as the feeding one.
@@ -100,7 +104,7 @@ function glints(dye, dye2) {
         if (night > 0.) {
           // In the dark every fry is a small lamp, also while it swims.
           // Many together must not run into one patch, so the light is thin and its heart small.
-          float lamp = max(0.,.16 * (exp(-5. * r * r) - exp(-6.05)) + .42 * exp(-60. * r * r));
+          float lamp = smoothstep(.1,.3,beam.x) * max(0.,.16 * (exp(-5. * r * r) - exp(-6.05)) + .42 * exp(-60. * r * r));
           vec4 own = vec4(mix(flame,vec3(1.,.93,.55),max(.6 * exp(-60. * r * r),glint)),min(1.,lamp * min(1.3,.4 + .6 * beam.x) + .86 * glint + .27 * alert * halo));
           gl_FragColor = mix(gl_FragColor,own,night);
         }
@@ -143,20 +147,23 @@ export function fry() {
     let cut = false;
     for (let i = 0; i < (s.over ? 1 : 2); i++) {
       const g = i ? shoal(s, 1) : target;
-      // A school that can be eaten looks the same wherever it is. One that
-      // is still filling up is dim.
+      // There is one brightness for what can be eaten now. A school on its way
+      // is only the stream that swims there, and stands there when that is in.
+      // The one after the next, in a race for one school, is a shadow.
       const main = equal || !i, who = main && claimed(g.n);
       const journey = main && !finish && migration(s, g);
       if (journey) journeys.push({ ...journey, front: g.front, back: !both(s) && s.gather.front });
       if (i) dye2.value = coats[who || 1];
       const warning = who && hit?.n !== g.n, last = warning && s.score[who] === WIN - 1;
       if (!i) cut = warning && !last && !equal;
-      const fill = !journey ? 1 : mix(.39 + .53 * journey.part ** 2, .85, night.value);
-      const r = Math.hypot(g.x, g.y), n = !main ? 3 : s.over ? 16 : 5;
+      const come = journey ? Math.max(0, journey.part - HERE) / (1 - HERE) : 1;
+      // Only older tapes light the next one up when this one is lost.
+      const invite = !main && cut && !(s.league >= NOW);
+      const r = Math.hypot(g.x, g.y), n = !main ? 3 : !come ? 0 : s.over ? 16 : 5;
       const pass = hit?.n === g.n;
       // At match point the current school is the last possible
       // chance to intercept. Do not invite a cut to the next one.
-      const scale = !main ? (cut ? .9 : .7) : last ? 1.14 : journey && equal ? .7 + .3 * journey.part : 1;
+      const scale = !main ? (cut ? .9 : .7) : (last ? 1.14 : 1) * come;
       for (let j = 0; j < n; j++) {
         // Delay the outside turn. A travelling flash runs down the
         // whole shoal when the short, inner line comes about.
@@ -172,9 +179,9 @@ export function fry() {
         const size = (2.31 + .19 * Math.sin(j * 3.7) + .09 * v) * scale;
         const spark = Math.pow(.5 + .5 * Math.cos(j * 1.1 + time * 6), 7);
         const alert = main && warning && (j === 1 || j === 4) ? 1 + i : 0;
-        const glow = !main ? (cut ? .95 : s.players[0].launches ? .49 : .22) + .23 * spark : fill * (1.08 + .37 * spark);
+        const glow = !main ? (invite ? .95 + .23 * spark : SHADOW) : 1.08 + .37 * spark;
         add(g.a + arc / R, r + d, .71 * Math.sin(j * 3.7), yaw, size, glow,
-          spark * (pass ? 1 : !main && !cut ? .18 : .68), alert);
+          !main && !invite ? 0 : spark * (pass ? 1 : .68), alert);
       }
     }
     // A mouthful curls round the carrier's fins before the score settles.
@@ -192,12 +199,14 @@ export function fry() {
     const faint = equal ? .62 : 1;
     for (const { a, turn, part, front, back } of journeys) {
       for (let j = 0; j < 24; j++) {
-        const t = part * (1 - .76 * j / 24 * (1 - part));
+        // A bright head and a tail that fades: one look says that it is coming, and where to.
+        const trail = 1 - .82 * j / 23 * (1 - part ** 4);
+        const t = part * (1 - .92 * j / 24 * (1 - part * part));
         const phase = j * 2.4 + t * 8;
         const u = a + t * turn + .04 * Math.sin(phase) * (1 - part);
         const shore = R - 2.86 - water(s, u).height, r = mix(back ? R - back : shore, front ? R - front : shore, t ** 3), swing = Math.sin(phase * 1.7);
         add(u, r + swing * (1.28 + Math.sin(part * Math.PI)), Math.sin(j) * 1.3,
-          (turn < 0 ? Math.PI : 0) + .37 * swing, (1.18 - .019 * j) * (.3 + .7 * faint * dim(part)), (1.3 - .019 * j) * faint * dim(part), .49 * faint * dim(part) * swing * swing);
+          (turn < 0 ? Math.PI : 0) + .37 * swing, (1.18 - .019 * j) * (.3 + .7 * faint * dim(part)), 1.3 * trail * faint * dim(part), .49 * trail * faint * dim(part) * swing * swing);
       }
     }
     light.height.value = height;

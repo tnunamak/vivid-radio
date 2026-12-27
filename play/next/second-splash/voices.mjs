@@ -2,6 +2,7 @@ import { BLOWS, RATE, even, sung } from "../../kit/bodies.mjs";
 import { clamp, random, STEP, TAU } from "../../kit/run.mjs";
 import { HALF, R, C, wrap } from "./water.mjs";
 import { ring } from "./ring.mjs";
+import { WIN } from "./shoal.mjs";
 
 // An impact starts wide and noisy, then breaks into air pockets of
 // decreasing size. Each bubble bends a little higher as it rings out.
@@ -89,6 +90,9 @@ export const pitch = n => .84 * 2 ** (n / 12);
 const key = a => notes[Math.round(3 + Math.sin(a) * 3)];
 // A catch that counts twice sounds twice, a step higher, this many seconds later.
 export const SECOND = .26;
+// While somebody is one catch from the end a heart beats, once with every pulse
+// of that number, and lower when it is a rival.
+export const BEAT = Math.round(.62 / STEP);
 export const RETURN = Math.round(HALF / C / STEP);
 
 // Emit the same score into the live room or into an offline recording.
@@ -107,6 +111,11 @@ export function strikes(s, pressed, play) {
   if (hit) {
     const tone = root + key(hit.origin) - (hit.who ? 5 : 13);
     play("snap", .43, pitch(tone), s.players[hit.who].x / R);
+  }
+  const near = !s.over && s.players.length > 1 && s.score.includes(WIN - 1), his = near && s.score.slice(1).includes(WIN - 1);
+  if (near && s.tick % BEAT === 0) {
+    play("cup", .2, his ? .5 : .74, 0);
+    play("cup", .13, his ? .46 : .69, 0, .15);
   }
   for (const e of s.events) {
     if (hit && ((e.who === hit.who && (e.kind === "wash" || e.kind === "spill" || e.kind === "lift")) ||
@@ -169,6 +178,8 @@ export function strikes(s, pressed, play) {
             pitch(base + interval), pan * (1 - .18 * n), n * .063 + k * SECOND);
         }
       }
+      // A rival has four: one long low string under his three notes.
+      if (e.who && near && s.score[e.who] === WIN - 1) play("string", .24, pitch(root - 17), pan, .19);
       if (winner) for (const [n, interval] of [0,3,7,12,19].entries()) {
         play("shell", .128, pitch(root + interval - (e.who ? 12 : 0)), (n - 2) * .33, .22 + .105 * n + twice * SECOND);
       }

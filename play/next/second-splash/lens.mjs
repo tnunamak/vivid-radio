@@ -17,6 +17,8 @@ export const onPicture = (x, y, w, h) => ({
   x: PICTURE.w * (.5 + (x - w / 2) * stretch(w / h) / (.87 * h)),
   y: PICTURE.h * y / h,
 });
+// And back: where a finger of a recording was, on this glass.
+export const onGlass = (x, y, w, h) => ({ x: w / 2 + (x / PICTURE.w - .5) * .87 * h / stretch(w / h), y: h * y / PICTURE.h });
 
 export function lens(camera, kind, x, y, aspect, height = Infinity) {
   const [z, track, tangent] = kind === "still" ? [R * .875, 0, 1.5] : [R * .72, .37, 1.82];
