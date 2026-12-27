@@ -1,0 +1,339 @@
+// The part of WebGL 2 that three.js and the sea really use, carried out on WebGPU. Whoever holds the object calls it like a WebGL
+// context and need not know. What it cannot do it says at once, by throwing, so the page can go back to WebGL (open.js).
+//
+// Nothing is drawn when a draw is called. A pass is written down, and handed to the card when it is known how it ends: a picture with four
+// samples then becomes one with one sample inside the card, and what is thrown away is never written to memory.
+import {covered, filled} from "./lift.js"
+import {FORMATS, describe, samplerOf, switchKey, switches, targetKey, vertexLayout} from "./state.js"
+
+const RING = 1 << 20, SAMPLER = /^([iu]?)sampler(2D|3D|Cube|2DArray)$/, VIEWS = {"2D": "2d", "3D": "3d", Cube: "cube", "2DArray": "2d-array"}
+const TARGETS = {0xde1: "2D", 0x806f: "3D", 0x8513: "Cube", 0x8c1a: "2DArray"}
+const TYPES = {float: 0x1406, vec2: 0x8b50, vec3: 0x8b51, vec4: 0x8b52, int: 0x1404, ivec2: 0x8b53, ivec3: 0x8b54, ivec4: 0x8b55, bool: 0x8b56, bvec2: 0x8b57, bvec3: 0x8b58, bvec4: 0x8b59, mat2: 0x8b5a, mat3: 0x8b5b, mat4: 0x8b5c, uint: 0x1405, uvec2: 0x8dc6, uvec3: 0x8dc7, uvec4: 0x8dc8,
+  sampler2D: 0x8b5e, sampler3D: 0x8b5f, samplerCube: 0x8b60, sampler2DArray: 0x8dc1, isampler2D: 0x8dca, usampler2D: 0x8dd2}
+const WIDE = {vec2: 2, vec3: 3, vec4: 4, ivec2: 2, ivec3: 3, ivec4: 4, uvec2: 2, uvec3: 3, uvec4: 4, bvec2: 2, bvec3: 3, bvec4: 4}
+const cannot = what => { throw Error("webgpu: " + what) }
+
+/**
+ * @param {{device: GPUDevice, canvas: HTMLCanvasElement, context: GPUCanvasContext, format: string, family?: string, attributes?: object,
+ *   translate: (vertex: string, fragment: string) => object, smooth?: boolean, eager?: boolean}} given
+ * translate: gives a program's parts (lift.js) and `ready`, a promise of {vertex, fragment} in WGSL, or `code` as well if it is there already.
+ * eager: wait for a pipeline instead of leaving the thing out of the picture until it stands. For checks and films.
+ */
+export function createLayer({device, canvas, context, format, family = "", attributes = {}, translate, smooth = device.features.has("float32-filterable"), eager = false}) {
+  const {queue, limits} = device, U = GPUTextureUsage, B = GPUBufferUsage
+  let encoder = null, serial = 1, pass = null, lost = false, nextId = 1, pending = 0
+  const counts = {draws: 0, left: 0, passes: 0, pipelines: 0, submits: 0, binds: 0}
+
+  // --- the state as WebGL holds it ------------------------------------------------------------------------------------
+  let s = switches(), switched = true, stateKey = "", stateId = 0; const stateIds = new Map(), idOf = (map, key) => { let id = map.get(key); if (id === undefined) map.set(key, id = map.size + 1); return id }
+  const set = (k, v) => { if (s[k] !== v) { s[k] = v; switched = true } }
+  const units = Array.from({length: 256}, () => ({"2D": null, "3D": null, Cube: null, "2DArray": null})); let unit = 0
+  let program = null, drawTo = null, readFrom = null, scissorOn = false, view = [0, 0, canvas.width, canvas.height], cut = [0, 0, canvas.width, canvas.height], clearTo = [0, 0, 0, 0], clearDepth = 1, bufferAt = {}, renderbuffer = null
+  const unpack = {0xcf5: 4, 0xcf2: 0, 0x806e: 0, 0xcf4: 0, 0xcf3: 0, 0x806d: 0, 0x9240: 0, 0x9241: 0, 0x9243: 0x9244}, constants = new Float32Array(64); for (let i = 3; i < 64; i += 4) constants[i] = 1
+  const screen = {screen: true, id: 0, colours: [], depth: null, needsDepth: false}, plainVertices = {held: Array.from({length: 16}, () => ({})), index: null, layouts: new Map()}; let vertices = plainVertices
+
+  // --- uniform values: each draw reads its own copy from one ring, written in one go before the commands leave ------------
+  const ring = new Uint8Array(RING), ringBuffer = device.createBuffer({size: RING, usage: B.UNIFORM | B.COPY_DST}), step = limits.minUniformBufferOffsetAlignment; let ringAt = 0
+
+  // --- sending ---------------------------------------------------------------------------------------------------------
+  const commands = () => encoder ??= device.createCommandEncoder()
+  function submit() {
+    closePass(); if (!encoder) return
+    if (ringAt) queue.writeBuffer(ringBuffer, 0, ring, 0, ringAt)
+    queue.submit([encoder.finish()]); encoder = null; ringAt = 0; serial++; counts.submits++; screen.view = null
+  }
+  // A write to memory happens before every command that has not left yet, so what those commands use must leave first.
+  const settle = thing => { if (thing.used === serial) submit() }
+  device.lost.then(() => { lost = true; canvas.dispatchEvent(new Event("webglcontextlost", {cancelable: true})) })
+
+  // --- textures --------------------------------------------------------------------------------------------------------
+  const samplers = new Map(), samplerFor = p => { const d = samplerOf(p, p.smooth), k = Object.values(d).join(); let x = samplers.get(k); if (!x) samplers.set(k, x = device.createSampler(d)); return x }
+  const newTexture = () => ({id: nextId++, gpu: null, kind: null, format: null, w: 0, h: 0, d: 1, levels: 0, usage: 0, used: 0, views: new Map(), look: {min: 0x2702, mag: 0x2601, s: 0x2901, t: 0x2901, r: 0x2901, anisotropy: 1, smooth: true}, sampler: null, whole: null})
+  const bound = target => { const kind = TARGETS[target] ?? (target >= 0x8515 && target <= 0x851a ? "Cube" : cannot("a texture target 0x" + target.toString(16))); return units[unit][kind] ?? cannot("no texture is bound") }
+  const sizes = t => Math.floor(Math.log2(Math.max(t.w, t.h, t.kind === "3D" ? t.d : 1))) + 1
+  function allocate(t, levels, usage) { // also again, larger or for more uses, with what it held
+    const was = t.gpu, had = t.levels; t.levels = levels; t.usage = usage | U.TEXTURE_BINDING | U.COPY_DST | U.COPY_SRC
+    t.gpu = device.createTexture({size: [t.w, t.h, t.d], dimension: t.kind === "3D" ? "3d" : "2d", mipLevelCount: levels, sampleCount: t.samples ?? 1, format: t.format.name, usage: t.samples > 1 ? U.RENDER_ATTACHMENT | U.TEXTURE_BINDING : t.usage})
+    t.views.clear(); t.whole = null
+    if (was) { closePass(); for (let l = 0; l < Math.min(had, levels); l++) commands().copyTextureToTexture({texture: was, mipLevel: l}, {texture: t.gpu, mipLevel: l}, [Math.max(1, t.w >> l), Math.max(1, t.h >> l), t.kind === "3D" ? Math.max(1, t.d >> l) : t.d]); submit(); was.destroy() }
+  }
+  function shape(t, kind, name, w, h, d, levels) { // a texture gets its size
+    const f = FORMATS[name] ?? cannot("the picture format 0x" + name.toString(16)); if (t.gpu) { settle(t); t.gpu.destroy(); t.gpu = null }
+    t.kind = kind; t.format = f; t.w = w; t.h = h; t.d = d; t.look.smooth = !f.depth && (smooth || !/32float/.test(f.name)); t.sampler = null; allocate(t, levels, levels > 1 || f.depth ? U.RENDER_ATTACHMENT : 0)
+  }
+  const usable = (t, usage, levels) => { if ((t.usage & usage) !== usage || t.levels < levels) allocate(t, Math.max(t.levels, levels), t.usage | usage) }
+  const viewOf = (t, level, layer) => { const k = level * 64 + layer; let v = t.views.get(k); if (!v) t.views.set(k, v = t.gpu.createView({dimension: "2d", baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: layer, arrayLayerCount: 1})); return v }
+  const wholeView = t => t.whole ??= t.gpu.createView({dimension: VIEWS[t.kind], ...(t.format.depth && {aspect: "depth-only"})})
+  const blanks = {}, blank = kind => blanks[kind] ??= (() => { const t = newTexture(); shape(t, kind, 0x8058, 1, 1, kind === "Cube" ? 6 : 1, 1); for (let i = 0; i < t.d; i++) queue.writeTexture({texture: t.gpu, origin: [0, 0, i]}, new Uint8Array([0, 0, 0, 255]), {bytesPerRow: 4}, [1, 1, 1]); return t })()
+  function fill(t, level, x, y, z, w, h, d, type, data, from = 0) {
+    if (data == null || !w || !h || !d) return; settle(t)
+    if (!ArrayBuffer.isView(data)) { usable(t, U.RENDER_ATTACHMENT, level + 1); queue.copyExternalImageToTexture({source: data, flipY: !!unpack[0x9240]}, {texture: t.gpu, mipLevel: level, origin: [x, y, z], premultipliedAlpha: !!unpack[0x9241]}, [w, h]); return }
+    if (unpack[0x9241]) cannot("numbers that are to be multiplied by their alpha")
+    const {bytes, type: own} = t.format; if (type !== own) cannot(`numbers of type 0x${type.toString(16)} for ${t.format.name}`)
+    const align = unpack[0xcf5], long = Math.ceil((unpack[0xcf2] || w) * bytes / align) * align, high = unpack[0x806e] || h, start = from * data.BYTES_PER_ELEMENT + unpack[0xcf4] * bytes + (unpack[0xcf3] + unpack[0x806d] * high) * long
+    let all = new Uint8Array(data.buffer, data.byteOffset + start, Math.min(data.byteLength - start, long * high * d))
+    if (unpack[0x9240]) { const turned = new Uint8Array(long * high * d); for (let k = 0; k < d; k++) for (let r = 0; r < h; r++) turned.set(all.subarray((k * high + r) * long, (k * high + r) * long + w * bytes), (k * high + h - 1 - r) * long); all = turned }
+    queue.writeTexture({texture: t.gpu, mipLevel: level, origin: [x, y, z]}, all, {bytesPerRow: long, rowsPerImage: high}, [w, h, d])
+  }
+
+  // --- small passes of our own: smaller sizes, one depth from four, clearing a part -----------------------------------------
+  const own = new Map(), CORNER = "@vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{return vec4f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.,D,1.);}"
+  function ownPipeline(key, code, target, more) { let p = own.get(key); if (!p) { const module = device.createShaderModule({code}); own.set(key, p = device.createRenderPipeline({layout: "auto", vertex: {module}, fragment: {module, targets: target}, ...more})) } return p }
+  function shrink(t) {
+    if (t.format.depth) cannot("smaller sizes of a depth"); usable(t, U.RENDER_ATTACHMENT, sizes(t)); closePass()
+    if (t.kind === "3D") cannot("smaller sizes of a room")
+    const exact = /32float/.test(t.format.name) && !smooth
+    const p = ownPipeline("shrink" + t.format.name, CORNER.replace("D", "0.") + (exact ? "@group(0)@binding(0) var a:texture_2d<f32>;@fragment fn f(@builtin(position) p:vec4f)->@location(0) vec4f{let m=vec2i(textureDimensions(a))-1;let q=vec2i(p.xy)*2;return .25*(textureLoad(a,min(q,m),0)+textureLoad(a,min(q+vec2i(1,0),m),0)+textureLoad(a,min(q+vec2i(0,1),m),0)+textureLoad(a,min(q+1,m),0));}"
+      : "@group(0)@binding(0) var a:texture_2d<f32>;@group(0)@binding(1) var s:sampler;@fragment fn f(@builtin(position) p:vec4f)->@location(0) vec4f{let n=vec2f(max(textureDimensions(a)/2u,vec2u(1u)));return textureSampleLevel(a,s,p.xy/n,0.);}"), [{format: t.format.name}])
+    const sampler = exact ? null : samplerFor({min: 0x2601, mag: 0x2601, s: 0x812f, t: 0x812f, r: 0x812f, anisotropy: 1, smooth: true})
+    t.steps ??= new Map(); if (t.steps.of !== t.gpu) { t.steps = new Map(); t.steps.of = t.gpu }
+    for (let layer = 0; layer < t.d; layer++) for (let l = 1; l < t.levels; l++) {
+      const k = l * 64 + layer; let g = t.steps.get(k); if (!g) t.steps.set(k, g = device.createBindGroup({layout: p.getBindGroupLayout(0), entries: [{binding: 0, resource: viewOf(t, l - 1, layer)}, ...(sampler ? [{binding: 1, resource: sampler}] : [])]}))
+      const e = commands().beginRenderPass({colorAttachments: [{view: viewOf(t, l, layer), loadOp: "clear", storeOp: "store"}]}); e.setPipeline(p); e.setBindGroup(0, g); e.draw(3); e.end(); counts.passes++
+    }
+    t.used = serial
+  }
+  function oneDepth(from, to) { // the depth of the first of the four samples, as WebGL's own copy takes it
+    const p = ownPipeline("depth" + to.format.name, CORNER.replace("D", "0.") + "@group(0)@binding(0) var a:texture_depth_multisampled_2d;@fragment fn f(@builtin(position) p:vec4f)->@builtin(frag_depth) f32{return textureLoad(a,vec2i(p.xy),0);}", [], {depthStencil: {format: to.format.name, depthCompare: "always", depthWriteEnabled: true}})
+    if (from.oneOf !== from.gpu) { from.oneOf = from.gpu; from.one = device.createBindGroup({layout: p.getBindGroupLayout(0), entries: [{binding: 0, resource: from.gpu.createView({aspect: "depth-only"})}]}) }
+    const e = commands().beginRenderPass({colorAttachments: [], depthStencilAttachment: {view: viewOf(to, 0, 0), depthLoadOp: "clear", depthClearValue: 1, depthStoreOp: "store"}}); e.setPipeline(p); e.setBindGroup(0, from.one); e.draw(3); e.end(); counts.passes++; from.used = to.used = serial
+  }
+
+  // --- what is drawn into ------------------------------------------------------------------------------------------------
+  const outlines = new Map()
+  /** The framebuffer as WebGPU sees it: views, sizes and the word that pipelines are chosen by. */
+  function standing(f) {
+    if (f === screen) { const w = canvas.width, h = canvas.height
+      if (f.w !== w || f.h !== h) { f.w = w; f.h = h; f.depth?.gpu.destroy(); f.depth = null; f.outline = null }
+      if (f.needsDepth && !f.depth) { const t = newTexture(); shape(t, "2D", 0x81a6, w, h, 1, 1); f.depth = {t, level: 0, layer: 0, gpu: t.gpu}; f.outline = null }
+      return f.outline ??= outlineOf([format], f.depth && "depth24plus", 1, true) }
+    const parts = f.colours.filter((c, i) => c && f.draws[i] !== 0); if (f.depth) parts.push(f.depth)
+    if (!parts.length) cannot("a framebuffer without a picture")
+    for (const a of parts) if (!(a.t.usage & U.RENDER_ATTACHMENT) || a.t.levels <= a.level) { usable(a.t, U.RENDER_ATTACHMENT, a.level + 1) }
+    if (f.outline) return f.outline
+    const a = parts[0]; f.w = Math.max(1, a.t.w >> a.level); f.h = Math.max(1, a.t.h >> a.level)
+    return f.outline = outlineOf(f.colours.filter((c, i) => c && f.draws[i] !== 0).map(c => c.t.format.name), f.depth?.t.format.name ?? null, a.t.samples ?? 1, false)
+  }
+  function outlineOf(colours, depth, samples, upright) { const o = {colours, depth, samples, upright}, k = targetKey(o); let r = outlines.get(k); if (!r) outlines.set(k, r = {...o, id: outlines.size + 1}); return r }
+  const same = (a, b) => a === b || !a.screen && !b.screen && a.depth?.t === b.depth?.t && a.colours.length === b.colours.length && a.colours.every((c, i) => c?.t === b.colours[i]?.t && c?.level === b.colours[i]?.level && c?.layer === b.colours[i]?.layer)
+
+  function openPass() {
+    const f = drawTo ?? screen, outline = standing(f)
+    if (pass && pass.f === f && pass.outline === outline && !pass.sealed) return pass
+    closePass(); const list = f.screen ? [null] : f.colours.filter((c, i) => c && f.draws[i] !== 0)
+    pass = {f, outline, w: f.w, h: f.h, colours: list.map(c => ({c, view: c && viewOf(c.t, c.level, c.layer), clear: null, store: true, into: null})), depth: f.depth && {c: f.depth, view: viewOf(f.depth.t, f.depth.level, f.depth.layer), clear: null, store: true}, draws: [], sealed: false}
+    for (const p of [...list, f.depth]) if (p?.t) p.t.used = serial
+    return pass
+  }
+  function closePass() {
+    const p = pass; if (!p) return; pass = null
+    if (!p.draws.length && !p.colours.some(c => c.clear || c.into) && !p.depth?.clear) return
+    if (p.f.screen) { screen.view ??= context.getCurrentTexture().createView(); p.colours[0].view = screen.view }
+    const e = commands().beginRenderPass({
+      colorAttachments: p.colours.map(c => ({view: c.view, loadOp: c.clear ? "clear" : "load", clearValue: c.clear ?? undefined, storeOp: c.store ? "store" : "discard", ...(c.into && {resolveTarget: c.into})})),
+      ...(p.depth && {depthStencilAttachment: {view: p.depth.view, depthLoadOp: p.depth.clear === null ? "load" : "clear", depthClearValue: p.depth.clear ?? 1, depthStoreOp: p.depth.store ? "store" : "discard"}})}); counts.passes++
+    let pipe = null, group = null, offset = -1, places = null, index = null, wide = "", port = null, area = null
+    for (const d of p.draws) {
+      const ready = d.pipeline.gpu; if (!ready) { counts.left++; continue }
+      if (ready !== pipe) e.setPipeline(pipe = ready)
+      if (d.group !== group || d.offset !== offset) { e.setBindGroup(0, group = d.group, [offset = d.offset]); counts.binds++ }
+      if (d.places !== places) { for (let i = 0; i < d.places.length; i++) { const q = d.places[i], o = places?.[i]; if (!o || o.buffer !== q.buffer || o.offset !== q.offset || o.gpu !== q.gpu) e.setVertexBuffer(i, q.buffer.gpu, q.offset) } places = d.places }
+      if (d.port !== port) { const v = port = d.port; e.setViewport(v[0], v[1], v[2], v[3], 0, 1) }
+      if (d.area !== area) { const v = area = d.area; e.setScissorRect(v[0], v[1], v[2], v[3]) }
+      if (d.index) { if (d.index.gpu !== index || d.wide !== wide) e.setIndexBuffer(index = d.index.gpu, wide = d.wide); e.drawIndexed(d.count, d.copies, d.first) } else e.draw(d.count, d.copies, d.first)
+      counts.draws++
+    }
+    e.end()
+    if (p.then) p.then()
+  }
+  const within = (v, w, h, upright) => { const x = Math.min(w, Math.max(0, v[0])), y0 = upright ? h - v[1] - v[3] : v[1], y = Math.min(h, Math.max(0, y0)); return [x, y, Math.max(0, Math.min(w, v[0] + v[2]) - x), Math.max(0, Math.min(h, y0 + v[3]) - y)] }
+  // The same numbers again and again: one list for each picture size, so that a pass sees at once that nothing changed.
+  let portOf = null, areaOf = null
+  const where = p => {
+    if (!portOf || portOf.w !== p.w || portOf.h !== p.h || portOf.up !== p.outline.upright) { portOf = [view[0], p.outline.upright ? p.h - view[1] - view[3] : view[1], view[2], view[3]]; portOf.w = p.w; portOf.h = p.h; portOf.up = p.outline.upright; areaOf = null }
+    if (!areaOf) { const v = within(view, p.w, p.h, p.outline.upright), c = scissorOn ? within(cut, p.w, p.h, p.outline.upright) : [0, 0, p.w, p.h]; const x = Math.max(v[0], c[0]), y = Math.max(v[1], c[1]); areaOf = [x, y, Math.max(0, Math.min(v[0] + v[2], c[0] + c[2]) - x), Math.max(0, Math.min(v[1] + v[3], c[1] + c[3]) - y)] }
+  }
+
+  // --- programs ----------------------------------------------------------------------------------------------------------
+  const layouts = new Map()
+  function partsOf(p) { // what the text says about itself. Known at once, long before the card has the program
+    if (p.parts) return p.parts; const x = p.parts = p.job.parts; p.bytes = new Uint8Array(x.bytes); p.f = new Float32Array(p.bytes.buffer); p.i = new Int32Array(p.bytes.buffer)
+    p.units = new Int32Array(x.samplers.length); p.wanted = []; p.touched = true; p.offset = -1; p.serial = 0
+    for (const a of x.attributes) { const n = a.type === "mat4" ? 4 : a.type === "mat3" ? 3 : 1; for (let i = 0; i < n; i++) p.wanted.push({at: a.at + i, type: n > 1 ? "vec" + n : a.type}) }
+    if (x.points) p.wanted.points = true
+    return x
+  }
+  const layoutFor = (p, exact) => { // `exact`: a bit for each texture that may only be read dot by dot
+    const k = exact + ":" + p.parts.samplers.map(s => s.type + s.vertex + s.fragment).join(); let l = layouts.get(k)
+    if (!l) { const group = device.createBindGroupLayout({entries: [{binding: 0, visibility: 3, buffer: {type: "uniform", hasDynamicOffset: true}}, ...p.parts.samplers.flatMap((s, i) => { const [, sign, dim] = s.type.match(SAMPLER), only = exact & 1 << i, visibility = (s.vertex ? 1 : 0) | (s.fragment ? 2 : 0)
+      return [{binding: s.texture, visibility, texture: {viewDimension: VIEWS[dim], sampleType: sign ? sign === "i" ? "sint" : "uint" : only ? "unfilterable-float" : "float"}}, {binding: s.sampler, visibility, sampler: {type: only || sign ? "non-filtering" : "filtering"}}] })]}); layouts.set(k, l = {group, pipeline: device.createPipelineLayout({bindGroupLayouts: [group]})}) }
+    return l }
+  const layoutIds = new Map(), failures = []
+  function pipelineFor(p, exact, layout, mode, outline) {
+    if (switched) { switched = false; stateKey = switchKey(s); stateId = idOf(stateIds, stateKey) }
+    const k = `${stateId}.${outline.id}.${layout.id}.${exact}.${mode}`; if (p.lastKey === k) return p.last
+    let x = p.pipelines.get(k)
+    if (!x) { p.pipelines.set(k, x = {gpu: null}); counts.pipelines++; p.building++; pending++
+      const state = {...s}, make = async code => { if (p.gone) return; const d = describe(state, outline, layout.buffers, mode, code(state.coverage && outline.samples > 1, layout.fixed), layoutFor(p, exact).pipeline); x.gpu = eager ? device.createRenderPipeline(d) : await device.createRenderPipelineAsync(d) }
+      const done = () => { p.building--; pending-- }, bad = e => { p.failed = String(e?.message ?? e); failures.push(p.failed); done(); if (!lost) canvas.dispatchEvent(new CustomEvent("webgpufailed", {detail: p.failed})) }
+      if (eager && p.code) make(p.code).then(done, bad); else p.standing.then(make).then(done, bad) }
+    p.last = x; p.lastKey = k; return x
+  }
+
+  function groupFor(p) {
+    const {samplers: list} = p.parts; let exact = 0, changed = !p.group; const now = p.looks ??= []
+    for (let i = 0; i < list.length; i++) {
+      const kind = list[i].type.match(SAMPLER)[2]; let t = units[p.units[i]][kind]; if (!t?.gpu) t = blank(kind)
+      const v = t.whole ?? wholeView(t), q = t.sampler ??= samplerFor(t.look); t.used = serial
+      if (!t.look.smooth) exact |= 1 << i
+      if (now[i * 2] !== v || now[i * 2 + 1] !== q) { now[i * 2] = v; now[i * 2 + 1] = q; changed = true }
+    }
+    if (changed) { // the same few sets come back in every picture
+      const key = now.map(x => x.gpuId ??= nextId++).join(); let g = p.groups.get(key)
+      if (!g) { if (p.groups.size > 64) p.groups.clear(); p.groups.set(key, g = device.createBindGroup({layout: layoutFor(p, exact).group, entries: [{binding: 0, resource: {buffer: ringBuffer, size: p.parts.bytes}}, ...list.flatMap((s, i) => [{binding: s.texture, resource: now[i * 2]}, {binding: s.sampler, resource: now[i * 2 + 1]}])]})); g.exact = exact }
+      p.group = g }
+    return p.group
+  }
+
+  function draw(mode, count, first, copies, index, wide) {
+    const p = program; if (!p) cannot("drawing without a program"); if (!count || !copies) return; partsOf(p)
+    if (mode === 0) { if (!p.parts.points || copies > 1 || index) cannot("points of this kind") } else if (mode === 2 || mode === 6) cannot("a kind of drawing: " + mode)
+    const f = drawTo ?? screen; if (f.screen && s.depthTest && !f.needsDepth) { closePass(); f.needsDepth = true }
+    if (ringAt + p.bytes.length + step > RING) submit()
+    let q = openPass(); if (q.draws.length === 0 || portOf === null || areaOf === null || portOf.w !== q.w || portOf.h !== q.h || portOf.up !== q.outline.upright) where(q)
+    if (!areaOf[2] || !areaOf[3]) return
+    const group = groupFor(p); if (pass !== q) { q = openPass(); where(q) } // a texture that had to grow has sent what was open
+    const key = p.id; let layout = vertices.layouts.get(key)
+    if (!layout || layout.stamp !== vertices.stamp) { const l = vertexLayout(p.wanted, vertices.held, p.parts.points); l.fixed = l.missing.length ? Object.fromEntries(l.missing.map(at => [at, [...constants.subarray(at * 4, at * 4 + 4)]])) : null; l.id = idOf(layoutIds, l.key + (l.fixed ? JSON.stringify(l.fixed) : "")); l.stamp = vertices.stamp; if (l.places.length > limits.maxVertexBuffers) cannot(l.places.length + " vertex buffers"); vertices.layouts.set(key, layout = l) }
+    const pipeline = pipelineFor(p, group.exact, layout, mode === 0 ? 4 : mode, q.outline)
+    // which way up the picture lies, how high it is, and the size of the viewport (lift.js)
+    const up = q.outline.upright ? -1 : 1; if (p.f[0] !== up || p.f[1] !== q.h || p.f[2] !== view[2] || p.f[3] !== view[3]) { p.f[0] = up; p.f[1] = q.h; p.f[2] = view[2]; p.f[3] = view[3]; p.touched = true }
+    if (p.touched || p.serial !== serial) { ring.set(p.bytes, ringAt); p.offset = ringAt; ringAt = Math.ceil((ringAt + p.bytes.length) / step) * step; p.touched = false; p.serial = serial }
+    for (const b of layout.places) b.buffer.used = serial; if (index) index.used = serial
+    q.draws.push(mode === 0 ? {pipeline, group, offset: p.offset, places: layout.places, port: portOf, area: areaOf, index: null, wide: "", count: 6, copies: count, first: 0} : {pipeline, group, offset: p.offset, places: layout.places, port: portOf, area: areaOf, index, wide, count, copies, first})
+  }
+
+  const uniform = (name, wide, whole) => (l, a, b, c, d) => { if (!l) return; const {p, u, at} = l; if (u.sampler >= 0) { p.units[u.sampler] = a; return } const to = whole ? p.i : p.f; to[at] = a; if (wide > 1) to[at + 1] = b; if (wide > 2) to[at + 2] = c; if (wide > 3) to[at + 3] = d; p.touched = true }
+  const uniforms = (wide, whole) => (l, v) => { if (!l) return; const {p, u, at} = l
+    if (u.sampler >= 0) { if (v.length > 1) cannot("an array of samplers"); p.units[u.sampler] = v[0]; return }
+    const to = whole ? p.i : p.f, n = Math.min(u.count || 1, v.length / wide), gap = u.stride / 4; if (n === 1 || gap === wide) for (let i = 0; i < n * wide; i++) to[at + i] = v[i]; else for (let i = 0; i < n; i++) for (let k = 0; k < wide; k++) to[at + i * gap + k] = v[i * wide + k]; p.touched = true }
+  const matrices = n => (l, turned, v) => { if (!l) return; if (turned) cannot("a turned matrix"); const {p, u, at} = l, many = Math.min(u.count || 1, v.length / (n * n)), gap = u.stride / 4 || n * 4
+    for (let m = 0; m < many; m++) for (let c = 0; c < n; c++) for (let r = 0; r < n; r++) p.f[at + m * gap + c * 4 + r] = v[m * n * n + c * n + r]; p.touched = true }
+
+  // --- framebuffers and buffers -------------------------------------------------------------------------------------------
+  const framed = target => target === 0x8ca8 ? readFrom : drawTo, changed = f => { f.outline = null; if (pass?.f === f) closePass() }
+  const attach = (target, where, a) => { const f = framed(target) ?? cannot("an attachment for the screen"); changed(f); if (where === 0x8d00 || where === 0x821a) f.depth = a; else if (where >= 0x8ce0 && where < 0x8cf0) f.colours[where - 0x8ce0] = a; else cannot("an attachment 0x" + where.toString(16)) }
+  const holder = target => target === 0x8893 ? vertices.index : bufferAt[target]
+  function resize(b, size, usage) { if (b.gpu) { settle(b); b.gpu.destroy() } b.size = Math.ceil(size / 4) * 4 || 4; b.gpu = device.createBuffer({size: b.size, usage: B.VERTEX | B.INDEX | B.COPY_DST | B.COPY_SRC}) }
+  function write(b, at, v, from = 0, many = 0) {
+    settle(b); const wide = v.BYTES_PER_ELEMENT ?? 1, bytes = new Uint8Array(v.buffer ?? v, (v.byteOffset ?? 0) + from * wide, many ? many * wide : v.byteLength - from * wide); if (!bytes.length) return
+    if (at % 4) cannot("a write that begins inside a word"); if (at + bytes.length > b.size) cannot("a write past the end of a buffer")
+    const even = bytes.length & ~3; if (even) queue.writeBuffer(b.gpu, at, bytes, 0, even)
+    if (even < bytes.length) { if (at + bytes.length < b.size - 3) cannot("a write that ends inside a word"); const tail = new Uint8Array(4); tail.set(bytes.subarray(even)); queue.writeBuffer(b.gpu, at + even, tail) }
+  }
+
+  const FACTS = {0x1f02: "WebGL 2.0 (WebGPU)", 0x1f01: "WebGPU " + family, 0x1f00: "WebGPU", 0x9246: "WebGPU " + family, 0x9245: "WebGPU", 0x8b8c: "WebGL GLSL ES 3.00", 0x8869: 16, 0x8872: 16, 0x8b4c: 16, 0x8b4d: 32, 0xd33: limits.maxTextureDimension2D, 0x851c: limits.maxTextureDimension2D, 0x8073: limits.maxTextureDimension3D, 0x88ff: limits.maxTextureArrayLayers, 0x84e8: limits.maxTextureDimension2D,
+    0x8dfb: 1024, 0x8dfc: 15, 0x8dfd: 1024, 0x8d57: 4, 0x8a2f: 24, 0x84ff: 16, 0x8824: Math.min(8, limits.maxColorAttachments), 0x8cdf: Math.min(8, limits.maxColorAttachments), 0x8b9a: 0x1401, 0x8b9b: 0x1908}
+  const EXTENSIONS = {EXT_color_buffer_float: {}, EXT_color_buffer_half_float: {}, EXT_float_blend: device.features.has("float32-blendable") ? {} : null, OES_texture_float_linear: smooth ? {} : null, EXT_texture_filter_anisotropic: {TEXTURE_MAX_ANISOTROPY_EXT: 0x84fe, MAX_TEXTURE_MAX_ANISOTROPY_EXT: 0x84ff}, KHR_parallel_shader_compile: {COMPLETION_STATUS_KHR: 0x91b1},
+    WEBGL_debug_renderer_info: {UNMASKED_VENDOR_WEBGL: 0x9245, UNMASKED_RENDERER_WEBGL: 0x9246}, WEBGL_lose_context: {loseContext() { device.destroy() }, restoreContext() {}}}
+  const PARAMETERS = {0x2801: "min", 0x2800: "mag", 0x2802: "s", 0x2803: "t", 0x8072: "r", 0x84fe: "anisotropy"}
+  const nothing = () => {}
+
+  const gl = {
+    canvas, get drawingBufferWidth() { return canvas.width }, get drawingBufferHeight() { return canvas.height },
+    getContextAttributes: () => ({alpha: false, antialias: false, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: false, ...attributes}), isContextLost: () => lost, getError: () => 0,
+    getExtension: name => EXTENSIONS[name] ?? null, getSupportedExtensions: () => Object.keys(EXTENSIONS).filter(k => EXTENSIONS[k]), getShaderPrecisionFormat: () => ({rangeMin: 127, rangeMax: 127, precision: 23}),
+    getParameter(k) { if (k in FACTS) return FACTS[k]; if (k in unpack) return unpack[k]; switch (k) { case 0xba2: return new Int32Array(view); case 0xc10: return new Int32Array(cut); case 0x8895: return vertices.index; case 0x8894: return bufferAt[0x8892] ?? null; case 0x8ca6: return drawTo; case 0x8caa: return readFrom; case 0x8b8d: return program } return cannot("the fact 0x" + k.toString(16)) },
+    getInternalformatParameter: (_, name) => FORMATS[name] && !/32float$/.test(FORMATS[name].name.replace("depth", "")) ? new Int32Array([4]) : new Int32Array(0),
+
+    enable(k) { this.turn(k, true) }, disable(k) { this.turn(k, false) },
+    turn(k, on) { switch (k) { case 0xb71: set("depthTest", on); break; case 0xb44: set("cull", on); break; case 0xbe2: set("blend", on); break; case 0x8037: set("offset", on); break; case 0x809e: set("coverage", on); break; case 0xc11: if (scissorOn !== on) { scissorOn = on; areaOf = null } break; case 0xb90: if (on) cannot("a stencil"); break; default: if (on) cannot("the switch 0x" + k.toString(16)) } },
+    blendFunc(a, b) { this.blendFuncSeparate(a, b, a, b) }, blendFuncSeparate(a, b, c, d) { set("src", a); set("dst", b); set("srcAlpha", c); set("dstAlpha", d) }, blendEquation(a) { this.blendEquationSeparate(a, a) }, blendEquationSeparate(a, b) { set("equation", a); set("equationAlpha", b) }, blendColor(a, b, c, d) { if (a || b || c || d) cannot("a blend colour") },
+    colorMask(r, g, b, a) { set("mask", (r ? 1 : 0) | (g ? 2 : 0) | (b ? 4 : 0) | (a ? 8 : 0)) }, depthMask(v) { set("depthMask", !!v) }, depthFunc(v) { set("depthFunc", v) }, cullFace(v) { set("cullFace", v) }, frontFace(v) { set("frontFace", v) }, polygonOffset(a, b) { set("factor", a); set("units", b) }, lineWidth: nothing, stencilMask: nothing, stencilFunc: nothing, stencilOp: nothing, clearStencil: nothing, hint: nothing,
+    viewport(x, y, w, h) { if (view[0] !== x || view[1] !== y || view[2] !== w || view[3] !== h) { view = [x, y, w, h]; portOf = areaOf = null } }, scissor(x, y, w, h) { if (cut[0] !== x || cut[1] !== y || cut[2] !== w || cut[3] !== h) { cut = [x, y, w, h]; areaOf = null } },
+    clearColor(r, g, b, a) { clearTo = [r, g, b, a] }, clearDepth(v) { clearDepth = v },
+    clear(bits) {
+      const f = drawTo ?? screen; let p = openPass(); const part = scissorOn && (cut[0] > 0 || cut[1] > 0 || cut[0] + cut[2] < p.w || cut[1] + cut[3] < p.h), colour = bits & 0x4000 && s.mask && p.colours.length, depth = bits & 0x100 && s.depthMask && p.depth
+      if (!colour && !depth) return; if (colour && s.mask !== 15) cannot("clearing some of the colours")
+      if (part) { // a corner of the picture: drawn, not cleared
+        where(p); const c = within(cut, p.w, p.h, p.outline.upright); if (!c[2] || !c[3]) return
+        const key = `clear${p.outline.id}${colour ? "c" : ""}${depth ? "d" + clearDepth : ""}`, code = CORNER.replace("D", String(clearDepth)) + `struct O{${p.colours.map((_, i) => `@location(${i}) c${i}:vec4f`)}};@group(0)@binding(0) var<uniform> a:vec4f;@fragment fn f()${p.colours.length ? `->O{return O(${p.colours.map(() => "a")});}` : "{_=a.x;}"}`
+        const gpu = ownPipeline(key, code, p.outline.colours.map(format => ({format, writeMask: colour ? 15 : 0})), {layout: clearLayout().pipeline, multisample: {count: p.outline.samples}, ...(p.depth && {depthStencil: {format: p.outline.depth, depthCompare: "always", depthWriteEnabled: !!depth}})})
+        if (ringAt + 512 > RING) { submit(); p = openPass() } new Float32Array(ring.buffer, ringAt, 4).set(clearTo); const offset = ringAt; ringAt += step
+        p.draws.push({pipeline: {gpu}, group: clearLayout().bind, offset, places: [], port: [0, 0, p.w, p.h], area: c, index: null, wide: "", count: 3, copies: 1, first: 0}); return }
+      if (p.draws.length) { closePass(); p = openPass() }
+      if (colour) for (const c of p.colours) c.clear = {r: clearTo[0], g: clearTo[1], b: clearTo[2], a: clearTo[3]}
+      if (depth) p.depth.clear = clearDepth
+    },
+
+    createTexture: newTexture, bindTexture(target, t) { const kind = TARGETS[target] ?? cannot("a texture target"); units[unit][kind] = t; if (t) t.kind ??= kind }, activeTexture(k) { unit = k - 0x84c0 },
+    deleteTexture(t) { if (!t || t.gone) return; t.gone = true; for (const u of units) for (const k in u) if (u[k] === t) u[k] = null; if (t.gpu) { settle(t); t.gpu.destroy(); t.gpu = null } },
+    texParameteri(target, k, v) { const t = bound(target), name = PARAMETERS[k]; if (!name) { if (k === 0x884c && v || k === 0x813c && v) cannot("the texture setting 0x" + k.toString(16)); return } if (t.look[name] !== v) { t.look[name] = v; t.sampler = null } }, texParameterf(target, k, v) { this.texParameteri(target, k, v) },
+    texStorage2D(target, levels, name, w, h) { shape(bound(target), TARGETS[target], name, w, h, target === 0x8513 ? 6 : 1, levels) }, texStorage3D(target, levels, name, w, h, d) { shape(bound(target), TARGETS[target], name, w, h, d, levels) },
+    texImage2D(target, level, name, w, h, edge, form, type, data, from) {
+      if (h === undefined || typeof form !== "number") { data = edge; type = h; [w, h] = [data.width, data.height] } // (target, level, format, format, type, image)
+      const t = bound(target), kind = target === 0xde1 ? "2D" : "Cube", f = FORMATS[name] ?? cannot("the picture format 0x" + name.toString(16))
+      if (level === 0) { if (!t.gpu || t.w !== w || t.h !== h || t.format !== f) shape(t, kind, name, w, h, kind === "Cube" ? 6 : 1, t.look.min > 0x2601 ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1) } else usable(t, 0, level + 1)
+      fill(t, level, 0, 0, kind === "Cube" ? target - 0x8515 : 0, w, h, 1, type, data, from) },
+    texImage3D(target, level, name, w, h, d, _, form, type, data, from) { if (level) cannot("a smaller size of a room by hand"); const t = bound(target); shape(t, TARGETS[target], name, w, h, d, 1); fill(t, 0, 0, 0, 0, w, h, d, type, data, from) },
+    texSubImage2D(target, level, x, y, w, h, form, type, data, from) { if (typeof type !== "number") { data = form; type = h; [w, h] = [data.width, data.height] } fill(bound(target), level, x, y, target === 0xde1 ? 0 : target - 0x8515, w, h, 1, type, data, from) },
+    texSubImage3D(target, level, x, y, z, w, h, d, form, type, data, from) { fill(bound(target), level, x, y, z, w, h, d, type, data, from) },
+    generateMipmap(target) { shrink(bound(target)) }, pixelStorei(k, v) { if (!(k in unpack)) { if (k === 0xd05) return; cannot("the setting 0x" + k.toString(16)) } unpack[k] = Number(v) },
+    copyTexSubImage2D(target, level, x, y, fx, fy, w, h) { closePass(); const t = bound(target), a = readFrom?.colours[0] ?? cannot("copying from the screen"); commands().copyTextureToTexture({texture: a.t.gpu, mipLevel: a.level, origin: [fx, fy, a.layer]}, {texture: t.gpu, mipLevel: level, origin: [x, y, 0]}, [w, h, 1]); a.t.used = t.used = serial },
+
+    createRenderbuffer: () => { const t = newTexture(); t.kind = "2D"; return t }, bindRenderbuffer(_, r) { renderbuffer = r }, deleteRenderbuffer(r) { if (r?.gpu) { settle(r); r.gpu.destroy(); r.gpu = null } },
+    renderbufferStorage(target, name, w, h) { this.renderbufferStorageMultisample(target, 1, name, w, h) }, renderbufferStorageMultisample(_, samples, name, w, h) { const r = renderbuffer; if (samples > 1 && samples !== 4) samples = 4; r.samples = Math.max(1, samples); if (r.gpu) { settle(r); r.gpu.destroy(); r.gpu = null } r.usage = 0; r.format = FORMATS[name] ?? cannot("the picture format 0x" + name.toString(16)); r.w = w; r.h = h; r.d = 1; allocate(r, 1, U.RENDER_ATTACHMENT) },
+    createFramebuffer: () => ({id: nextId++, colours: [], depth: null, draws: [0x8ce0], outline: null}), deleteFramebuffer(f) { if (!f) return; if (pass?.f === f) closePass(); if (drawTo === f) drawTo = null; if (readFrom === f) readFrom = null },
+    bindFramebuffer(target, f) { if (target !== 0x8ca8) drawTo = f; if (target !== 0x8ca9) readFrom = f }, checkFramebufferStatus: () => 0x8cd5,
+    framebufferTexture2D(target, where, kind, t, level = 0) { attach(target, where, t && {t, level, layer: kind === 0xde1 ? 0 : kind - 0x8515}) }, framebufferTextureLayer(target, where, t, level, layer) { if (t?.kind === "3D") cannot("drawing into a room"); attach(target, where, t && {t, level, layer}) }, framebufferRenderbuffer(target, where, _, r) { attach(target, where, r && {t: r, level: 0, layer: 0}) },
+    drawBuffers(list) { const f = drawTo; if (!f) return; changed(f); f.draws = [...list] },
+    blitFramebuffer(x0, y0, x1, y1, X0, Y0, X1, Y1, bits, filter) {
+      const from = readFrom ?? cannot("a copy from the screen"), to = drawTo ?? cannot("a copy to the screen"), w = x1 - x0, h = y1 - y0; standing(from); standing(to); if (x0 || y0 || X0 || Y0 || X1 !== w || Y1 !== h || w !== from.w || h !== from.h || to.w !== w || to.h !== h) cannot("a copy that changes the size")
+      const a = from.colours[0], b = to.colours[0], many = (a ?? from.depth).t.samples > 1, depth = bits & 0x100 && from.depth && to.depth
+      if (many) { // the four samples of each dot become one. At the end of the pass that drew them this costs nothing more
+        if (!(pass && !pass.sealed && same(pass.f, from))) { closePass(); const was = drawTo; drawTo = from; openPass(); drawTo = was }
+        if (bits & 0x4000) { pass.colours[0].into = viewOf(b.t, b.level, b.layer); b.t.used = serial } pass.sealed = true
+        if (depth) { pass.depth.kept = true; const [one, other] = [from.depth.t, to.depth.t]; pass.then = () => oneDepth(one, other) }
+        return }
+      closePass(); if (bits & 0x4000) { commands().copyTextureToTexture({texture: a.t.gpu, mipLevel: a.level, origin: [0, 0, a.layer]}, {texture: b.t.gpu, mipLevel: b.level, origin: [0, 0, b.layer]}, [w, h, 1]); a.t.used = b.t.used = serial }
+      if (depth) { commands().copyTextureToTexture({texture: from.depth.t.gpu}, {texture: to.depth.t.gpu}, [w, h, 1]); from.depth.t.used = to.depth.t.used = serial } },
+    invalidateFramebuffer(target, list) { const f = framed(target) ?? screen; if (!pass || !same(pass.f, f)) return; for (const a of list) { if (a === 0x8d00 || a === 0x1801 || a === 0x821a) { if (pass.depth) pass.depth.store = !!pass.depth.kept } else if (a >= 0x8ce0 && a < 0x8cf0 && pass.colours[a - 0x8ce0]) pass.colours[a - 0x8ce0].store = false } pass.sealed = true },
+    readPixels() { cannot("reading a picture back") },
+
+    createBuffer: () => ({id: nextId++, gpu: null, size: 0, used: 0}), bindBuffer(target, b) { if (target === 0x8893) vertices.index = b; else if (target === 0x88ec) { if (b) cannot("a picture from a buffer") } else bufferAt[target] = b },
+    bufferData(target, v, use, from, many) { const b = holder(target); if (typeof v === "number") { resize(b, v); return } const wide = v.BYTES_PER_ELEMENT ?? 1, size = many ? many * wide : v.byteLength - (from || 0) * wide; if (!b.gpu || b.size !== (Math.ceil(size / 4) * 4 || 4)) resize(b, size); write(b, 0, v, from, many) },
+    bufferSubData(target, at, v, from, many) { write(holder(target), at, v, from, many) }, deleteBuffer(b) { if (!b?.gpu) return; settle(b); b.gpu.destroy(); b.gpu = null },
+    createVertexArray: () => ({held: Array.from({length: 16}, () => ({})), index: null, layouts: new Map(), stamp: 0}), bindVertexArray(v) { vertices = v ?? plainVertices }, deleteVertexArray(v) { if (vertices === v) vertices = plainVertices },
+    enableVertexAttribArray(i) { vertices.held[i].on = true; vertices.stamp = nextId++ }, disableVertexAttribArray(i) { vertices.held[i].on = false; vertices.stamp = nextId++ }, vertexAttribDivisor(i, n) { vertices.held[i].divisor = n; vertices.stamp = nextId++ },
+    vertexAttribPointer(i, size, kind, normal, stride, offset) { Object.assign(vertices.held[i], {buffer: bufferAt[0x8892], size, kind, normal: !!normal, stride, offset}); vertices.stamp = nextId++ }, vertexAttribIPointer(i, size, kind, stride, offset) { this.vertexAttribPointer(i, size, kind, false, stride, offset) },
+    ...Object.fromEntries([1, 2, 3, 4].map(n => ["vertexAttrib" + n + "fv", (i, v) => { for (let k = 0; k < 4; k++) { const x = k < n ? v[k] : k === 3 ? 1 : 0; if (constants[i * 4 + k] !== x) { constants[i * 4 + k] = x; vertices.stamp = nextId++ } } }])),
+
+    createShader: kind => ({kind, text: ""}), shaderSource(x, text) { x.text = text }, getShaderSource: x => x.text, compileShader: nothing, deleteShader: nothing, detachShader: nothing, getShaderParameter: () => true, getShaderInfoLog: () => "", createProgram: () => ({id: nextId++, shaders: {}, pipelines: new Map(), groups: new Map(), building: 0, places: new Map()}), attachShader(p, x) { p.shaders[x.kind] = x.text }, bindAttribLocation: nothing, isProgram: p => !!p && !p.gone,
+    linkProgram(p) { p.job = translate(p.shaders[0x8b31], p.shaders[0x8b30]); p.building++; pending++
+      const take = code => { const modules = {}, made = (stage, text) => modules[stage] ??= device.createShaderModule({code: text}); return p.code = (cover, fixed) => ({vertex: fixed ? made(JSON.stringify(fixed), filled(code.vertex, fixed)) : made("vertex", code.vertex), fragment: cover ? made("cover", covered(code.fragment)) : made("fragment", code.fragment)}) }
+      if (p.job.code) take(p.job.code)
+      p.standing = p.job.ready.then(code => p.code ?? take(code))
+      p.standing.then(() => { p.building--; pending-- }, e => { p.building--; pending--; p.failed = String(e?.message ?? e); failures.push(p.failed) }) },
+    useProgram(p) { program = p }, deleteProgram(p) { if (p) p.gone = true }, getProgramInfoLog: p => p.failed ?? "", validateProgram: nothing,
+    getProgramParameter(p, k) { switch (k) { case 0x91b1: return !p.building || !!p.failed; case 0x8b82: return !p.failed; case 0x8b86: { const x = partsOf(p); return x.uniforms.length + x.samplers.length } case 0x8b89: return partsOf(p).attributes.length } return cannot("the program fact 0x" + k.toString(16)) },
+    getActiveUniform(p, i) { const x = partsOf(p), u = x.uniforms[i] ?? x.samplers[i - x.uniforms.length]; return {name: u.name + (u.count ? "[0]" : ""), type: TYPES[u.type] ?? cannot("a value of type " + u.type), size: u.count || 1} },
+    getActiveAttrib(p, i) { const a = partsOf(p).attributes[i]; return {name: a.name, type: TYPES[a.type], size: 1} }, getAttribLocation: (p, name) => partsOf(p).attributes.find(a => a.name === name)?.at ?? -1,
+    getUniformLocation(p, name) { if (p.places.has(name)) return p.places.get(name); const x = partsOf(p), [, base, n = 0] = name.match(/^(\w+)(?:\[(\d+)\])?$/) ?? cannot("the name " + name), u = x.uniforms.find(u => u.name === base), i = x.samplers.findIndex(s => s.name === base)
+      const l = u ? {p, u: +n ? {...u, count: u.count - n} : u, at: (u.at + n * u.stride) / 4} : i >= 0 ? {p, u: {sampler: i, count: 0}, at: 0} : null; p.places.set(name, l); return l },
+    uniform1f: uniform("1f", 1), uniform2f: uniform("2f", 2), uniform3f: uniform("3f", 3), uniform4f: uniform("4f", 4), uniform1i: uniform("1i", 1, true), uniform2i: uniform("2i", 2, true), uniform3i: uniform("3i", 3, true), uniform4i: uniform("4i", 4, true), uniform1ui: uniform("1ui", 1, true), uniform2ui: uniform("2ui", 2, true), uniform3ui: uniform("3ui", 3, true), uniform4ui: uniform("4ui", 4, true),
+    uniform1fv: uniforms(1), uniform2fv: uniforms(2), uniform3fv: uniforms(3), uniform4fv: uniforms(4), uniform1iv: uniforms(1, true), uniform2iv: uniforms(2, true), uniform3iv: uniforms(3, true), uniform4iv: uniforms(4, true), uniform1uiv: uniforms(1, true), uniform2uiv: uniforms(2, true), uniform3uiv: uniforms(3, true), uniform4uiv: uniforms(4, true),
+    uniformMatrix2fv: () => cannot("a matrix of two"), uniformMatrix3fv: matrices(3), uniformMatrix4fv: matrices(4),
+
+    drawArrays(mode, first, count) { draw(mode, count, first, 1, null, "") }, drawArraysInstanced(mode, first, count, copies) { draw(mode, count, first, copies, null, "") },
+    drawElements(mode, count, kind, at) { this.drawElementsInstanced(mode, count, kind, at, 1) }, drawElementsInstanced(mode, count, kind, at, copies) { const wide = kind === 0x1403 ? 2 : kind === 0x1405 ? 4 : cannot("an index of one byte"); draw(mode, count, at / wide, copies, vertices.index, wide === 2 ? "uint16" : "uint32") },
+    // The page flushes after every picture and also in the middle of one, to keep a phone busy. Here only the end of a picture sends.
+    flush: nothing, finish: nothing,
+    fenceSync() { submit(); const mark = {done: false}; queue.onSubmittedWorkDone().then(() => { mark.done = true }, () => { mark.done = true }); return mark }, getSyncParameter: (mark, k) => k === 0x9114 ? mark.done ? 0x9119 : 0x9118 : 0, deleteSync: nothing, clientWaitSync: mark => mark.done ? 0x911a : 0x911b,
+  }
+  let clearParts = null
+  const clearLayout = () => clearParts ??= (() => { const group = device.createBindGroupLayout({entries: [{binding: 0, visibility: 2, buffer: {type: "uniform", hasDynamicOffset: true}}]}); return {pipeline: device.createPipelineLayout({bindGroupLayouts: [group]}), bind: device.createBindGroup({layout: group, entries: [{binding: 0, resource: {buffer: ringBuffer, size: 16}}]})} })()
+  if (globalThis.WebGL2RenderingContext) for (const k of Object.getOwnPropertyNames(WebGL2RenderingContext)) if (/^[A-Z][A-Z\d_]+$/.test(k)) gl[k] ??= WebGL2RenderingContext[k]
+  /** For the page and for checks: send what is written down, and tell how it stands. */
+  gl.webgpu = {device, submit, counts, failures, get pending() { return pending }, screen}
+  return gl
+}
