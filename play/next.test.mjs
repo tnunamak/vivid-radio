@@ -152,6 +152,17 @@ test("turned off on one page and on again there, no page ever sends what was pla
   const trace = await kept("trace"), runs = gather({ trace, play: [] }).flatMap(v => v.runs), rows = await kept("play"), feel = await kept("feel");
   assert.deepEqual(runs.map(r => r.seed), [fresh], "a match from before came"); assert.deepEqual(rows.map(r => r.seed), [fresh], "a finished match from before came"); assert.ok(off.every(seed => !JSON.stringify([trace, rows, feel]).includes(String(seed)))); assert.deepEqual(feel.map(f => [f.score, f.plays]), [[undefined, undefined]]);
 });
+test("doublecross: a private loss and a private cut do not show in the match that is touched after recording is switched on", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
+  const { browser, url, kept } = await lab(t), context = await browser.newContext({ viewport: { width: 390, height: 664 } }), page = await context.newPage(), wait = ms => new Promise(r => setTimeout(r, ms)); page.setDefaultTimeout(60000);
+  await context.addInitScript(() => { try { if (!localStorage.getItem("lab:quiet")) for (const [k, v] of Object.entries({ quiet: true, notice: true, "level:doublecross": 4 })) localStorage.setItem("lab:" + k, JSON.stringify(v)); } catch { /* A blank page keeps nothing. */ } });
+  const now = () => page.evaluate(() => { const { s, log } = document.querySelector("iframe").contentWindow.playing; return { level: s.level, force: s.force, shy: s.shy, touches: log.length }; }), swipe = async () => { await page.mouse.move(150, 480); await page.mouse.down(); await page.mouse.move(210, 420, { steps: 4 }); await wait(150); await page.mouse.up(); await wait(100); };
+  await page.goto(url + "?game=doublecross"); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing?.s && !document.querySelector("header").className); const open = await now(); assert.deepEqual([open.level, open.shy], [4, true]);
+  await swipe(); await page.evaluate(() => { document.querySelector("iframe").contentWindow.playing.s.score = [3, 21]; }); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing.s.over); await wait(300);
+  await page.evaluate(() => { const name = "lab:apart:progress:doublecross"; localStorage.setItem(name, JSON.stringify({ ...JSON.parse(localStorage.getItem(name)), cut: 1 })); }); await page.click("#mark"); await page.click("#again"); await wait(300);
+  const own = await now(); assert.equal(own.level, 4); assert.ok(own.force < open.force && !own.shy, "in private it has to count, or this sees nothing");
+  await page.click("#mark"); await page.click("#off"); await page.click("#on"); await wait(900); await swipe(); assert.ok((await now()).touches > 2); await page.goto("about:blank"); await wait(800);
+  assert.deepEqual(gather({ trace: await kept("trace"), play: [] }).flatMap(v => v.runs).map(r => r.tape.tune), [{ snap: 2, level: 4, force: open.force, shy: 1 }]);
+});
 test("recording is judged at the touch, also while the recorder loads, and a game changed at once keeps its match", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
   const { browser, url, kept } = await lab(t), wait = ms => new Promise(r => setTimeout(r, ms)), fingers = async phone => gather({ trace: (await kept("trace")).filter(r => !phone || r.phone === phone), play: [] }).flatMap(v => v.runs).map(r => [r.game, r.tape.log.length > 0]);
   // A tap and then a button of the page, with no picture between them.
