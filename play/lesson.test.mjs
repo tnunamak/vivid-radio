@@ -3,11 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 import { openPage } from "./glass.mjs";
+import { LESSONS } from "./lesson-phone.mjs";
 import { ages, along, createLesson, follower, halfway, moves, press } from "./kit/lesson.mjs";
 import { foresee, share, spend } from "./kit/foresee.mjs";
 import { keepIn } from "./kit/keep.mjs";
@@ -17,7 +15,6 @@ import { shelfOf } from "./kit/shelf.mjs";
 import { createDesk } from "./next/desk.mjs";
 import { GAMES, look, rulesOf } from "./next/games.mjs";
 import { mark } from "./kit/session.mjs";
-import { createLab } from "./serve.mjs";
 
 const kept = new Map(), phone = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: k => void kept.delete(k) }, TICK = 1000 / 120, { pieceOk } = createRequire(import.meta.url)("../play-records.js");
 const rules = folder => import("./next/" + folder + "/rules.mjs"), first = folder => import("./next/" + folder + "/first.mjs"), middle = () => ({ x: 200, y: 400, h: 760 });
@@ -88,7 +85,6 @@ for (const id of Object.keys(TAUGHT)) test(id + ": the first match is not record
 });
 
 // Every page that has a lesson, also one that nobody has written yet, puts back the match that somebody came for.
-const LESSONS = Object.keys(GAMES).filter(id => { const at = new URL("./next/" + GAMES[id].folder + "/", import.meta.url); return readdirSync(at).some(name => name.endsWith(".mjs") && /createLesson.*kit\/lesson\.mjs/.test(readFileSync(new URL(name, at), "utf8"))); });
 for (const id of LESSONS) test(id + ": after the first match, tried twice, comes the match that waited: the same seed, level and players", async () => {
   assert.ok(TAUGHT[id], id + " has a lesson and nobody checks its hand"); const { folder } = GAMES[id]; let clock = 0, first = null;
   const clone = structuredClone, disk = new Map([["lab:level:" + id, "3"]]), page = await openPage(new URL("./next/" + folder + "/page.mjs?back", import.meta.url).href, { newcomer: true, performance: { now: () => clock }, structuredClone: s => { if (s?.needles) first = s; return clone(s); }, localStorage: { getItem: k => disk.get(k) ?? null, setItem: (k, v) => void disk.set(k, v), removeItem: k => void disk.delete(k) } });
@@ -639,114 +635,4 @@ test("the site takes the rows of a lesson and no made-up ones", () => {
   assert.ok(takes(good)); assert.ok(takes({ game: "hitch", what: "idea", why: "x" }));
   for (const bad of [{ what: "constructor" }, { what: "toString" }, { what: ["done"] }, { game: "constructor" }, { game: 3 }, { why: 3 }, { why: [1] }, { ms: "soon" }, { ms: null }, { alone: 1 }, { tune: { toString: 1 } }]) assert.ok(!takes({ ...good, ...bad }), JSON.stringify(bad));
   assert.ok(!takes({ toString: 1 })); assert.ok(!takes(undefined));
-});
-
-const { chromium } = createRequire(import.meta.url)("playwright-core"), browserAt = process.env.CHROME || chromium.executablePath();
-async function glassOf(t) {
-  const data = await mkdtemp(join(tmpdir(), "lab-lesson-")), lab = createLab({ data }); await new Promise(r => lab.listen(0, "127.0.0.1", r));
-  const browser = await chromium.launch({ executablePath: browserAt }); t.after(async () => { await browser.close(); lab.close(); await rm(data, { recursive: true }); });
-  // Everything of the lesson that can be seen, looked at in every picture for a while: what lies under the sign?
-  const covered = (page, ms) => page.evaluate(ms => new Promise(done => {
-    const view = document.querySelector("iframe").contentWindow, inside = view.document, found = new Set(), all = new Set(), end = performance.now() + ms, frame = document.querySelector("iframe").getBoundingClientRect(), sign = document.querySelector("#mark").getBoundingClientRect();
-    (function look() {
-      for (const q of [".lesson b", ".lesson i", ".lesson .hand-palm", ".lesson .hand-hold", "#how"]) for (const it of inside.querySelectorAll(q)) {
-        const b = it.getBoundingClientRect(); if (!b.width || !it.checkVisibility({ opacityProperty: true }) || q === ".lesson b" && !it.textContent) continue; all.add(q);
-        if (b.left + frame.left < sign.right && b.right + frame.left > sign.left && b.top + frame.top < sign.bottom && b.bottom + frame.top > sign.top) found.add(q);
-      }
-      if (performance.now() < end) requestAnimationFrame(look); else done({ found: [...found], all: [...all] });
-    })();
-  }), ms);
-  const now = page => page.evaluate(() => { const view = document.querySelector("iframe").contentWindow, root = view.document.querySelector(".lesson"); return { time: view.performance.now(), rows: view.playing.lesson.length, tick: view.playing.s.tick, drawn: root.innerHTML + [...root.children].map(it => it.style.cssText).join() }; });
-  const start = async (id, viewport) => { const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true }); await context.addInitScript(sea => { const chance = crypto.getRandomValues.bind(crypto); crypto.getRandomValues = all => all instanceof Uint32Array ? all.fill(sea) : chance(all); }, SEA[id] ?? 5); const page = await context.newPage(); page.setDefaultTimeout(40000); await page.goto("http://127.0.0.1:" + lab.address().port + "/?game=" + id); return { page, close: () => context.close() }; };
-  const open = async (id, viewport) => { const { page, close } = await start(id, viewport); await page.waitForFunction(() => { const view = document.querySelector("iframe")?.contentWindow, hand = view?.document.querySelector(".lesson>div"); return hand && hand.style.display !== "none" && +hand.style.opacity > .9; }); return { page, close }; };
-  // A phone with recording off, on a slow line. The sheet is open as soon as the practice has begun.
-  const slow = async id => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true }), page = await context.newPage(), sent = [], at = "http://127.0.0.1:" + lab.address().port + "/"; page.setDefaultTimeout(40000);
-    page.on("request", r => { if (r.url().includes("api/trace")) sent.push(...JSON.parse(r.postData()).events.filter(e => e[1] === "lesson").map(e => e[2].what)); });
-    const begun = () => page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.playing?.lesson.length > 0);
-    await page.goto(at + "?game=" + id); await begun(); await page.tap("#mark"); await page.tap("#off"); assert.equal(await page.textContent("#off"), "Turn on"); await page.evaluate(() => dispatchEvent(new Event("pagehide"))); await page.waitForTimeout(200);
-    await context.route(/\/make\.mjs|\.(png|jpg|webp|mp3|ogg|wav|m4a)(\?|$)/, async route => { await new Promise(r => setTimeout(r, 4000)); await route.continue().catch(() => {}); });
-    await page.goto(at + "?game=" + id); await begun(); const early = await page.evaluate(() => !document.querySelector("iframe").contentWindow.playing.s); sent.length = 0; await page.tap("#mark");
-    return { page, sent, early };
-  };
-  return { covered, now, start, open, slow };
-}
-const real = { skip: !existsSync(browserAt) && "no browser here" };
-// Always the same sea (the numbers of a phone and a visit stay random), so that a run says the same as the last one. In these two the hand lay under the sign once; hand.test.mjs tries many more.
-const SEA = { hitch: 1322474, unfell: 79191 };
-for (const id of Object.keys(TAUGHT)) test(id + " on a phone: the sign that stops the game covers nothing of the lesson, and a stopped lesson stands still", real, async t => {
-  const { covered, now, open } = await glassOf(t);
-  for (const viewport of [{ width: 390, height: 664 }, { width: 320, height: 568 }, { width: 844, height: 390 }]) {
-    const { page, close } = await open(id, viewport), { found, all } = await covered(page, 2500); assert.deepEqual(found, [], "under the sign at " + viewport.width); assert.ok(all.includes(".lesson b") && all.includes(".lesson .hand-palm") && all.includes("#how"), "it was not looked at: " + all);
-    if (viewport.width !== 390) { await close(); continue; }
-    await page.tap("#mark"); await page.waitForTimeout(150); const was = await now(page); await page.waitForTimeout(1200); assert.deepEqual(await now(page), was, "the lesson went on while it was stopped");
-    await page.tap("#on"); await page.waitForFunction(({ time, drawn }) => { const view = document.querySelector("iframe").contentWindow; return view.performance.now() > time + 300 && view.document.querySelector(".lesson").innerHTML !== drawn; }, was);
-    // Skip is one touch away. Afterwards the move is shown again from the sheet, and that is no part of the match.
-    const how = page.frameLocator("iframe").locator("#how"); assert.equal(await how.textContent(), "Skip practice"); await how.tap(); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing.lesson.at(-1).what === "skip"); assert.equal(await how.isVisible(), false);
-    await page.tap("#mark"); await page.tap(".more:text-is('Show me the move')"); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing.lesson.at(-1).what === "hand"); assert.equal(await page.evaluate(() => document.querySelector("iframe").contentWindow.playing.log.length), 0); await close();
-  }
-});
-// All that a small phone shows of the lesson, from the goal to the hand and then to the match that waits for a touch: do two of its words lie on each other, or one on the button?
-const crowd = (page, late = false) => page.evaluate(late => new Promise((done, fail) => {
-  const view = document.querySelector("iframe").contentWindow, inside = view.document, found = new Set(), all = new Set(), limit = performance.now() + 35000; let since = 0, band = false;
-  (function look() {
-    const seen = []; for (const it of inside.querySelectorAll(".lesson b, .lesson i, .who, #how")) { const text = it.textContent, b = it.getBoundingClientRect(); if (text && b.width && it.checkVisibility({ opacityProperty: true })) { seen.push({ text, b }); all.add(text); } }
-    seen.forEach((p, i) => seen.slice(0, i).forEach(q => { if (Math.min(p.b.right, q.b.right) - Math.max(p.b.left, q.b.left) > 3 && Math.min(p.b.bottom, q.b.bottom) - Math.max(p.b.top, q.b.top) > 3) found.add(q.text + " / " + p.text); }));
-    const counts = inside.querySelector(".lesson strong")?.checkVisibility(), hand = inside.querySelector(".lesson>div"); band ||= counts; if (!since && (late ? band && !counts : hand && hand.style.display !== "none")) since = performance.now();
-    if (since && performance.now() > since + 900) done({ found: [...found], all: [...all] }); else if (performance.now() > limit) fail(new Error("it never came so far: " + [...all])); else requestAnimationFrame(look);
-  })();
-}), late);
-const NARROW = [[300, 533], [320, 460], [360, 640], [430, 800]];
-for (const id of LESSONS) test(id + " on a phone: no word of the lesson lies on another or on the button, however small the glass", real, async t => {
-  const { start } = await glassOf(t); for (const two of [NARROW.slice(0, 2), NARROW.slice(2)]) await Promise.all(two.map(async ([width, height]) => { // Four at once are too slow where a computer draws without a graphics chip.
-    const { page, close } = await start(id, { width, height }); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.document.querySelector(".lesson"));
-    const first = await crowd(page); assert.deepEqual(first.found, [], `the lesson at ${width}x${height}`); assert.ok(first.all.includes("Skip practice") && first.all.length > 2, "it was not looked at: " + first.all);
-    await page.frameLocator("iframe").locator("#how").tap(); const then = await crowd(page, true); assert.deepEqual(then.found, [], `the match that waits at ${width}x${height}`); await close();
-  }));
-});
-// The names of the game in the framed picture of the rival, from its first moment to its last. A name lies whole inside the frame, its dark rim too, or it lies outside with the rest of the glass. In Double Cross it stands beside its score, and where that lies outside the frame the name is left out (double-cross/page.test.mjs).
-const framed = page => page.evaluate(() => new Promise((done, fail) => {
-  const inside = document.querySelector("iframe").contentWindow.document, frame = inside.querySelector(".lesson .frame"), cut = new Set(), names = new Set(), limit = performance.now() + 35000; let seen = 0;
-  // A name that belongs to a score is written by the style sheet, below the middle of it (kit/roles.mjs).
-  const box = it => { const b = it.getBoundingClientRect(); if (!it.dataset.who) return b; const a = inside.defaultView.getComputedStyle(it, "::after"), width = parseFloat(a.width), height = parseFloat(a.height), left = b.left + b.width / 2 - width / 2, top = b.top + parseFloat(a.top); return { left, top, width, right: left + width, bottom: top + height }; };
-  (function look() {
-    const on = frame.checkVisibility() && frame.dataset.is === "Your rival", f = frame.getBoundingClientRect(), line = frame.clientLeft, rim = 2; if (on) seen++;
-    if (on) for (const it of inside.querySelectorAll(".who, [data-who]")) {
-      const b = box(it); if (!b.width || !it.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue; const name = it.dataset.who ?? it.textContent; names.add(name);
-      const out = b.left - rim > f.right || b.right + rim < f.left || b.top - rim > f.bottom || b.bottom + rim < f.top, whole = b.left - rim >= f.left + line && b.right + rim <= f.right - line && b.top - rim >= f.top + line && b.bottom + rim <= f.bottom - line; if (!out && !whole) cut.add(name);
-    }
-    if (seen && !on) done({ cut: [...cut], names: [...names], seen }); else if (performance.now() > limit) fail(new Error("the rival was never shown")); else requestAnimationFrame(look);
-  })();
-}));
-const rival = async (start, id, width, height, spoil) => { const { page, close } = await start(id, { width, height }); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.document.querySelector(".lesson .frame")); if (spoil) await page.evaluate(spoil); await page.frameLocator("iframe").locator("#how").tap(); const it = await framed(page); await close(); return it; };
-for (const id of LESSONS) test(id + " on a phone: the frame around the rival cuts off no name", real, async t => {
-  const { start } = await glassOf(t); for (const two of [[[300, 560], [360, 640]], [[390, 844]], [[412, 915]], [[844, 390]]]) await Promise.all(two.map(async ([width, height]) => { const { cut, names, seen } = await rival(start, id, width, height); assert.deepEqual(cut, [], `cut off at ${width}x${height}`); assert.ok(seen > 5, "it was not looked at: " + seen); assert.ok(names.length || id === "doublecross", `no name was seen at ${width}x${height}`); t.diagnostic(`${width}x${height}: ${names.join(", ")}, ${seen} pictures`); }));
-});
-test("the check on the frame notices a name that its edge cuts off, one beside a score too, and that no name was there", real, async t => {
-  const { start } = await glassOf(t), look = (id, width, height, css) => rival(start, id, width, height, `{ const inside = document.querySelector("iframe").contentWindow.document, it = inside.createElement("style"); it.textContent = ${JSON.stringify(css)}; inside.head.append(it); }`);
-  assert.deepEqual((await look("unfell", 300, 560, ".who{margin-left:9px}")).cut, ["Violet"]); assert.deepEqual((await look("hitch", 844, 390, "#score [data-who]::after{top:calc(100% + 2px)!important;bottom:auto!important}")).cut, ["You", "Serpent"]);
-  assert.deepEqual((await look("unfell", 300, 560, ".who{visibility:hidden}")).names, []);
-});
-test("the check on crowded words notices a command that lies on the button", real, async t => {
-  const { start } = await glassOf(t), { page, close } = await start("hitch", { width: 390, height: 664 }); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.document.querySelector(".lesson"));
-  await page.evaluate(() => { const inside = document.querySelector("iframe").contentWindow.document, { left, top } = inside.querySelector("#how").getBoundingClientRect(), it = inside.createElement("style"); it.textContent = `.lesson b{left:${left}px!important;top:${top}px!important;transform:none!important}`; inside.head.append(it); }); assert.ok((await crowd(page)).found.some(q => q.includes("Skip practice"))); await close();
-});
-test("the check on the phone notices a command in that corner, and a lesson that only looks stopped", real, async t => {
-  const { covered, now, open } = await glassOf(t), { page, close } = await open("hitch", { width: 390, height: 664 }); await page.evaluate(() => { const view = document.querySelector("iframe").contentWindow; const it = view.document.createElement("style"); it.textContent = ".lesson b{left:0!important;top:94%!important;transform:none!important}"; view.document.head.append(it); view.still.stop = () => {}; });
-  assert.deepEqual((await covered(page, 300)).found, [".lesson b"]); const was = await now(page); await page.tap("#mark"); await page.waitForTimeout(600); assert.notDeepEqual(await now(page), was); await close();
-});
-test("on a phone nothing of a first match is sent that began while recording was off, and Restart is told of again", real, async t => {
-  const { open } = await glassOf(t), { page, close } = await open("hitch", { width: 390, height: 664 }), sent = []; page.on("request", r => { if (r.url().includes("api/trace")) sent.push(...JSON.parse(r.postData()).events.filter(e => e[1] === "lesson").map(e => e[2].what)); });
-  const flip = async () => { await page.tap("#mark"); await page.tap("#off"); await page.tap("#on"); }, touch = () => page.touchscreen.tap(200, 300), flush = () => page.evaluate(() => dispatchEvent(new Event("pagehide")));
-  await flip(); await page.waitForTimeout(200); sent.length = 0; await touch(); await page.tap("#mark"); await page.tap("#again"); await touch(); await flip(); await touch(); await page.waitForTimeout(600); await flush(); assert.deepEqual(sent, [], "private practice was sent");
-  await page.tap("#mark"); await page.tap("#again"); await page.waitForTimeout(700); await touch(); await page.waitForTimeout(300); await flush(); await page.waitForTimeout(100); assert.deepEqual([sent[0], sent.includes("touch")], ["begin", true]); await close();
-});
-for (const id of LESSONS) test(id + " on a phone: a private practice is not sent when recording is turned on while the game loads", real, async t => {
-  const { slow } = await glassOf(t), { page, sent, early } = await slow(id);
-  assert.ok(await page.evaluate(() => document.querySelector("iframe").contentWindow.playing.lesson.length > 0)); if (id === "hitch") assert.ok(early, "its match was there already, so nothing was tried");
-  await page.tap("#off"); await page.tap("#on"); await page.waitForFunction(() => { const { playing } = document.querySelector("iframe").contentWindow; return playing.s && playing.ready !== false; }); await page.waitForTimeout(700);
-  await page.touchscreen.tap(200, 300); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing.lesson.some(q => q.what === "touch")); await page.waitForTimeout(300); await page.evaluate(() => dispatchEvent(new Event("pagehide"))); await page.waitForTimeout(100);
-  assert.deepEqual(sent, [], "a private practice was sent");
-  // Restart begins one in the open, so the wire is not simply dead.
-  await page.tap("#mark"); await page.tap("#again"); await page.waitForTimeout(500); await page.evaluate(() => dispatchEvent(new Event("pagehide"))); await page.waitForTimeout(100); assert.equal(sent[0], "begin");
 });
