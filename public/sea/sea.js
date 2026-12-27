@@ -299,7 +299,8 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
         caustics.draw(); air.draw(); far.draw(frame.t, camera)
         for (const part of parts) part.draw?.(frame)
         // Count both lenses of a portal and both temple passes in the view.
-        // The earlier water maps and later grading remain in the total alone.
+        // The earlier water maps and later grading remain in the total alone,
+        // and so does the inside of a dive: while it covers the picture, main can read 0.
         const render = renderer.info.render, beforeLight = render.triangles
         lit?.draw?.(frame) // the light's own view of the finished shapes
         const beforeView = render.triangles
