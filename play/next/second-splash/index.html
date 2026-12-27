@@ -107,14 +107,14 @@ header.through{background:none}
 .pips{display:flex;gap:5px}
 .pips i{display:block;width:13px;aspect-ratio:1;transform:rotate(45deg);border-radius:60% 10% 60% 10%;border:1.8px solid #ffe08a;background:#06213888}
 .pips .full{background:#ffc63a;box-shadow:0 0 9px #ffc63a}
-#next{display:flex;align-items:center;gap:16px;padding-right:44px;text-align:left}
-#port{width:min(29vw,17vh,140px);aspect-ratio:1;border-radius:50%;border:4px solid var(--dye);box-shadow:0 0 0 3px #04182c,0 0 22px var(--dye),inset 0 0 10px #02142866}
+/* The two signs at the right keep their column. Every phone has letters of its own width: the words take what they need, and the picture gives way. */
+#next{display:flex;align-items:center;justify-content:center;gap:16px;box-sizing:border-box;max-width:100%;padding-right:64px;text-align:left}
+#next>div{flex:none;max-width:calc(100% - 16px)}
+#next>#port{flex:0 1 auto;width:min(29vw,17vh,140px);min-width:0;aspect-ratio:1;border-radius:50%;border:4px solid var(--dye);box-shadow:0 0 0 3px #04182c,0 0 22px var(--dye),inset 0 0 10px #02142866}
 #who p{font-size:16px;color:#cfeef4}
 #who b{display:block;font-weight:850;font-size:clamp(30px,9vw,46px);line-height:1}
-/* Today's water lies at the right of "Touch to race". On a narrow glass the picture of the rival gives way. */
-@media(max-width:374px){#next{padding-right:62px}#port{width:min(29vw,17vh,100vw - 253px)}}
-@media(max-width:345px){#next{gap:10px}#port{width:min(29vw,17vh,100vw - 233px)}}
-#next small{margin-top:9px;padding:7px 14px;border-radius:99px;background:#ffd45a;color:#04182c;text-shadow:none;font-size:15px;width:max-content}
+@media(max-width:345px){#next{gap:10px}}
+#next small{margin-top:9px;padding:7px 14px;border-radius:99px;background:#ffd45a;color:#04182c;text-shadow:none;font-size:15px;width:max-content;max-width:100%;text-align:center}
 @media(max-width:345px){#next small{padding:7px 11px;font-size:14px}}
 .season{font:700 16px/1.25 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;text-align:center;text-shadow:0 2px 9px #062138;pointer-events:none}
 .season .tide{font-size:13px;color:#a9dbe6}
@@ -136,6 +136,8 @@ header.through{background:none}
 #follow{visibility:hidden;position:fixed;pointer-events:none;filter:none}
 #follow.here{visibility:visible}
 #follow.open{pointer-events:auto}
+/* On a low glass it is small, and a finger is not. */
+#follow::before{content:"";position:absolute;inset:min(0px,50% - 22px)}
 #follow b{position:absolute;left:92%;bottom:-6%;padding:9px 15px;border-radius:4px 99px 99px 99px;background:#ffe9b0;color:#04182c;font:850 15px/1 ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 9px #02142a99;opacity:0}
 #follow.said b{opacity:1}
 .met.met #score{opacity:.45}
@@ -143,11 +145,15 @@ header.through{background:none}
 .over #daily{opacity:0;pointer-events:none}
 .told #daily{opacity:1;pointer-events:auto}
 .today #port,.onward #port{display:none}
-.today #next,.onward #next{padding:0 74px;text-align:center}
+.today #next,.onward #next{padding:0 64px;text-align:center}
+.today #next>div,.onward #next>div{max-width:100%}
 .today #next small,.onward #next small{margin-inline:auto}
 .over #coat{opacity:0;pointer-events:none}
 .told #coat{opacity:1;pointer-events:auto}
 @media(max-aspect-ratio:1/1){.framed #end{padding-bottom:calc(env(safe-area-inset-bottom) + 64px)}}
+/* On its side the glass is low, and "All games" lies in the row of the card. The card stands between it and the
+   buttons at the right, whatever the letters measure, and in the middle of the glass as soon as there is room. */
+@media(min-aspect-ratio:1/1){.framed #next{box-sizing:border-box;width:100%;justify-content:center;padding:0 clamp(66px,100vw - 510px,172px) 0 172px}}
 /* A start with the shown hand, which pulls up to the middle of the glass: one line, above it. */
 #home.brief:not(.whole){top:59.5%}
 #home.brief:not(.whole) .row,body:not(.today) #home.brief:not(.whole) .tide{display:none}

@@ -27,6 +27,13 @@ for (const before of [true, false]) for (const today of [false, true]) test((tod
   assert.equal(mark(look(it.s)), mark(look(s)));
 });
 
+test("a race of an older page that does not say what it began with is seen again with the homes in a new list", async () => {
+  const page = await openPage(new URL("page.mjs?silent", import.meta.url).href, { parent: { shelf: shelfOf(new Map()) } }), { s } = page.playing; assert.ok(s.home);
+  for (let i = 0; i < 300; i++) page.frame();
+  const tune = GAMES.secondsplash.tune({ s }), it = GAMES.secondsplash.begin(rules, s.seed, tune); assert.equal(tune.home, 1); assert.equal(GAMES.secondsplash.tune({ s: { ...s, home: undefined } }).home, undefined);
+  while (it.s.tick < s.tick) it.step([]); assert.equal(mark(look(it.s)), mark(look(s)));
+});
+
 test("a page that is open beside a later one takes nothing away that only the later one knows", async () => {
   const keep = new Map(), shelf = shelfOf(keep); globalThis.parent = { shelf };
   const { careers } = await import("./career.mjs"), mine = careers("later"), now = mine.load(); mine.save({ ...now, skills: ["ram"], feats: ["row"] });
