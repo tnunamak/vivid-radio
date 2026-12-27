@@ -72,3 +72,18 @@ test("a cold speaker is prepared silently and can be asked again on touch", t =>
   assert.equal(resumed, 0);
   assert.deepEqual(music.heard(), ["suspended", 0]);
 });
+
+// A speaker that notes when something begins to sound, and what.
+function speaker() {
+  const begun = [], quiet = () => {}, node = kind => new Proxy({ connect: to => to, disconnect: quiet, start: at => begun.push([kind, at]), stop: quiet, setPeriodicWave: quiet }, { get: (it, name) => name in it ? it[name] : it[name] = { value: 0, setTargetAtTime: quiet, setValueAtTime: quiet, linearRampToValueAtTime: quiet, exponentialRampToValueAtTime: quiet, cancelScheduledValues: quiet } });
+  const buffer = (_, length, rate) => ({ duration: length / rate, copyToChannel: quiet });
+  return { begun, state: "running", sampleRate: 48000, currentTime: 0, destination: node("end"), createBuffer: buffer, createPeriodicWave: quiet, resume: async () => {}, suspend: async () => {},
+    createGain: () => node("gain"), createBiquadFilter: () => node("filter"), createStereoPanner: () => node("pan"), createDynamicsCompressor: () => node("guard"), createConvolver: () => node("room"), createBufferSource: () => node("sound"), createOscillator: () => node("voice") };
+}
+test("where music is playing already the whales are silent, and a pass through a ring is not", () => {
+  const listen = tune => { const context = speaker(), it = song({ context, tune }), s = start(1, { offset: .17, gap: 1.28, pair: true }), passes = []; it.ready(); context.begun.length = 0;
+    for (let n = 0; n < 1500 && !s.over; n++) { step(s); context.currentTime = n / 120; const before = context.begun.length; it.tick(s); if (s.events.some(e => e.kind === "through")) passes.push(context.begun.length - before); }
+    return { all: context.begun.length, passes }; };
+  const alone = listen(true), without = listen(false);
+  assert.ok(without.passes.length > 1 && without.passes.every(n => n >= 4), "every pass is heard"); assert.ok(alone.all > without.all, "the whales sing by themselves");
+});
