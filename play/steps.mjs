@@ -8,6 +8,7 @@
 //   node play/steps.mjs hitch "What changed." [--before "…"] [--after "…"] [--why "…"]
 //   node play/steps.mjs hitch                           seal the newest line again, while it is not released
 //   node play/steps.mjs live hitch                      part of the release: its waiting lines are live from now
+//   … live hitch --at 2026-12-27T17:05-06:00 --only "Opens"   for lines that went out before this page: when, and which
 // A new line waits, and the page shows no time for it. If a release fails, the last command is run again with
 // the next one: it moves every line that origin/main does not call live.
 // Everybody can read the file. Keep out of it who played, who said what, and where files lie.
@@ -31,7 +32,9 @@ export function sealOf(game) {
   for (const f of readdirSync(dir).filter(f => !f.endsWith(".test.mjs")).sort()) sum.update(f + "\0").update(readFileSync(join(dir, f))).update("\0");
   return sum.digest("hex").slice(0, 12);
 }
-export const newest = (data, game) => data.steps.filter(s => s.game === game && (s.end === "live" || s.end === "waiting")).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1);
+// Of two lines, the one that came first. What waits comes after everything that is live, whenever it was written.
+export const earlier = (a, b) => (a.end === "waiting") - (b.end === "waiting") || Date.parse(a.at) - Date.parse(b.at);
+export const newest = (data, game) => data.steps.filter(s => s.game === game && (s.end === "live" || s.end === "waiting")).sort(earlier).at(-1);
 // What is missing, one sentence for each game. Empty when every game on the games page is told up to date.
 export const lacking = (data, games = SHOWN.map(([id]) => id), seal = sealOf) => games.flatMap(game => {
   const missing = ["hands", "sheets"].filter(k => k === "hands" ? !data.hands[game] : !data.sheets.some(s => s.game === game)), line = newest(data, game);
@@ -40,8 +43,9 @@ export const lacking = (data, games = SHOWN.map(([id]) => id), seal = sealOf) =>
 });
 
 // The lines of a game that go out now. out: the steps that are released already. Those keep their time.
-export function release(data, game, at, out = [], seal = sealOf(game)) {
-  const line = newest(data, game), going = data.steps.filter(s => s.game === game && (s.end === "waiting" || s.end === "live") && !out.some(o => o.end === "live" && o.game === game && o.what === s.what));
+export function release(data, game, at, out = [], seal = sealOf(game), only = "") {
+  if (!(Date.parse(at) <= Date.now())) throw Error("not a time that has been: " + at);
+  const line = newest(data, game), going = data.steps.filter(s => s.game === game && (s.end === "waiting" || s.end === "live") && s.what.includes(only) && !out.some(o => o.end === "live" && o.game === game && o.what === s.what));
   if (line?.seal !== seal) throw Error("the game changed after its newest line was written:\n" + lacking(data, [game], () => seal).join("\n"));
   if (!going.length) throw Error("no line of " + game + " waits");
   for (const s of going) Object.assign(s, { at, end: "live" });
@@ -62,7 +66,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     return JSON.parse(execFileSync("git", ["show", "origin/main:play/steps.json"], { cwd: ROOT, encoding: "utf8" })).steps;
   };
   if (first === "live") {
-    for (const s of release(data, game, now, released())) console.log(game + ", live " + s.at + ": " + s.what);
+    const said = word => rest.includes(word) ? rest[rest.indexOf(word) + 1] ?? "?" : undefined;
+    for (const s of release(data, game, said("--at") ?? now, released(), undefined, said("--only"))) console.log(game + ", live " + s.at + ": " + s.what);
     writeFileSync(KEPT, text(data)); process.exit();
   }
   const more = {}; let what;

@@ -92,6 +92,12 @@
 {"at":"2026-12-27T06:10-06:00","game":"unfell","end":"rests","what":"A deeper version of the rules, tried in a private copy.","why":"One plan won 86 to 89 of 100 matches, so there was nothing left to decide. The game stays as it is, last in the list."},
 {"at":"2026-12-27T14:42-06:00","game":"unfell","end":"live","what":"Skip, with two arrows, leaves the practice at any time.","seal":"bb9c5f32d28b"},
 {"at":"2026-12-27T22:14Z","game":"hitch","end":"waiting","what":"Tying the knot in the very moment of the bite now says so, and no picture is skipped.","why":"In that moment the game looked for the way out of jaws that were already open again. It happened about once in 500 knots of a simulated hand.","seal":"cc16dc1cef79"},
-{"at":"2026-12-27T22:24Z","game":"secondsplash","end":"waiting","what":"Whoever plays for the first time and comes by a link to today's race first swims the short first race, like everybody else. The next one is today's.","why":"The link led straight into the full race of the day, without the introduction.","seal":"8aa541765e66"}
+{"at":"2026-12-27T22:20Z","game":"secondsplash","end":"waiting","what":"Opens with the files asked for all at once, like the other games. Here that saves nothing: 3.0 seconds before and after.","why":"Measured with everything slowed down four times, not on a phone."},
+{"at":"2026-12-27T22:24Z","game":"secondsplash","end":"waiting","what":"Whoever plays for the first time and comes by a link to today's race first swims the short first race, like everybody else. The next one is today's.","why":"The link led straight into the full race of the day, without the introduction.","seal":"af865b449a7f"},
+{"at":"2026-12-27T22:55Z","game":"takeme","end":"waiting","what":"Opens sooner: after 0.8 seconds instead of 1.1.","why":"Measured with everything slowed down four times, not on a phone.","seal":"c08882e2135d"},
+{"at":"2026-12-27T22:55Z","game":"doublecross","end":"waiting","what":"Opens sooner: after 1.1 seconds instead of 1.5.","why":"Measured with everything slowed down four times, not on a phone.","seal":"2a6dd22e0085"},
+{"at":"2026-12-27T22:55Z","game":"byabreath","end":"waiting","what":"Opens sooner: after 1.2 seconds instead of 1.8.","why":"Measured with everything slowed down four times, not on a phone.","seal":"c1eecbaff0b9"},
+{"at":"2026-12-27T22:55Z","game":"hitch","end":"waiting","what":"Opens sooner: after 1.6 seconds instead of 2.3.","why":"Measured with everything slowed down four times, not on a phone.","seal":"f69f9892e0ae"},
+{"at":"2026-12-27T22:55Z","game":"unfell","end":"waiting","what":"Opens sooner: after 0.9 seconds instead of 1.4.","why":"Measured with everything slowed down four times, not on a phone.","seal":"9d507a310694"}
 ]
 }

@@ -34,6 +34,8 @@ test("a line waits without a time until its release, and says live only from the
   // That release failed, so main does not have it. The next one gives it the new time, and after that it keeps it.
   told.release(ready, "hitch", "2026-12-04T10:00Z", [old], seal); assert.equal(ready.steps[1].at, "2026-12-04T10:00Z");
   assert.throws(() => told.release(ready, "hitch", "2026-12-05T10:00Z", ready.steps, seal), /no line of hitch waits/);
+  const two = of(old, { ...waits, what: "Sooner." }, waits); told.release(two, "hitch", "2026-12-03T10:00Z", [old], seal, "Soon"); assert.deepEqual(two.steps.map(s => s.end), ["live", "live", "waiting"]); assert.equal(told.newest(two, "hitch").what, "New.", "a line that went live lately hides the one that still waits");
+  for (const at of ["2099-01-01T00:00Z", "soon"]) assert.throws(() => told.release(of(old, waits), "hitch", at, [old], seal), /not a time that has been/);
   assert.throws(() => told.release(of(old, waits), "hitch", "2026-12-03T10:00Z", [old], "later"), /node play\/steps\.mjs hitch "What changed\."/);
 });
 test("every mark and every step is whole, and gives nobody away", () => {
@@ -84,6 +86,12 @@ test("the page draws every game on a phone, and asks for real plays only with a 
   await page.locator(".bar").first().focus(); assert.ok(await page.locator("#tip").isVisible()); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "it scrolls sideways");
   await open(url + "#k=" + "ab".repeat(32)); assert.equal(await page.locator("#plays tbody tr").count(), 1); assert.equal(page.url(), url, "the key stays in the address"); assert.ok(asked.every(a => a === "Bearer " + "ab".repeat(32)));
   await open(url); assert.equal(await page.locator("#plays tbody tr").count(), 1, "this browser forgot the key"); assert.deepEqual(wrong, []);
+  // Without the newer games the page still shows the earlier ones, and says what is missing.
+  for (const lost of [r => r.abort(), r => r.fulfill({ status: 404, body: "{}" }), r => r.fulfill({ body: '{"steps": [' })]) {
+    await page.route("**/steps.json", lost); await open(url + "#hitch"); assert.match(await page.locator("#last").innerText(), /newer games are missing/); assert.equal(await page.locator(".bar").count(), ALL.length); assert.ok(await page.locator("#tries li").count());
+    assert.deepEqual(await page.locator("section:visible h2").allInnerTexts().then(all => all.filter(it => /^(Design marks|Where the marks|How to read this)/.test(it))), [], "a card stands empty"); await page.unroute("**/steps.json");
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test("every idea that was kept says how high it stands, and the best of them is the height of its climb", () => {
