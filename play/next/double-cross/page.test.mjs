@@ -120,6 +120,8 @@ test("a touch at any moment of the name starts the match in that very step, and 
   }
 });
 
+// Every glass that the lesson is looked at on (../../lesson-words.test.mjs), and how big "You" is there before it is made smaller.
+const GLASSES = [[390, 664], [320, 568], [844, 390], [300, 533], [320, 460], [360, 640], [430, 800]], WORD = { offsetWidth: 48, offsetHeight: 29 };
 // What stands on the glass of the lesson now: the hand, how far it is down, and everything else that is drawn there.
 const glass = page => {
   const seen = q => q.style.display !== "none", root = page.made.find(q => q.className === "lesson"), hand = page.made.find(q => q.innerHTML?.includes?.("hand-palm")), part = name => hand.querySelector(".hand-" + name);
@@ -131,6 +133,7 @@ const glass = page => {
 test("the first lesson shows one thing at a time: the name, the words, \"You\", the hand, its way, the closed ring, the lift, and then the fish leave", async () => {
   const { page, run } = await open("one-thing", phone(), { newcomer: true }), { picture } = await import("./page.mjs?one-thing"), start = page.playing.s, at = {}, x = start.needles[0].x; let you = null;
   const hand = () => page.made.find(q => q.innerHTML?.includes?.("hand-palm")).querySelector(".hand-palm").style.transform.match(/scale\((.+)\)/)[1];
+  Object.assign(page.made.find(q => q.textContent === "You" && q.className !== "who"), WORD);
   for (let ms = 500; ms < 4600; ms += 1000 / 60) {
     const now = glass(page), has = (key, is) => { if (is) at[key] ??= ms; }, rest = now.drawn.filter(q => q !== "You"); has("words", words(page)); has("hand", now.hand);
     if (now.drawn.includes("You") && +page.made.find(q => q.textContent === "You" && q.className !== "who").style.opacity > 0) { at.you ??= ms; you = ms; }
@@ -143,6 +146,21 @@ test("the first lesson shows one thing at a time: the name, the words, \"You\", 
   for (const uses of [0, 1]) for (const seed of [1, 7, 7920]) { const s = practice(seed, {}, uses), next = follower(path(s)); let off = null, done = null, moves = null, pulls = null; const x = s.needles[0].x, y = s.needles[0].y;
     for (let i = 1; i < 400 && (off === null || done === null); i++) { const rows = next(); if (rows.some(q => q[0] === "u")) off = i; if (rows.some(q => Math.hypot(q[1] - x, q[2] - y) > 8)) pulls ??= i; step(s, [follow(s, rows.map(([k, x, y]) => ({ down: k !== "u", x, y })))]); if (Math.hypot(s.needles[0].x - x, s.needles[0].y - y) > .5) moves ??= i; if (s.events.some(e => uses ? e.kind === "snap" && !e.by : e.kind === "loop" && e.catch.length)) done ??= i; }
     assert.ok(done && off && (uses || off < done + 60), "the fish leave at " + (done + 60) + ", and the finger at " + off); assert.ok(moves - pulls < 6, "it answers after " + (moves - pulls)); }
+});
+
+test("no fish is nearer to the word \"You\" than the swimmer that it names, on every glass", async t => {
+  const was = [innerWidth, innerHeight]; t.after(() => { [globalThis.innerWidth, globalThis.innerHeight] = was; });
+  for (const [wide, high] of GLASSES) for (const seed of [1, 7, 33]) {
+    let clock = 0; const page = await openPage(new URL(`./page.mjs?you${wide}x${high}s${seed}`, import.meta.url).href, { newcomer: true, search: `?seed=${seed}&quiet`, performance: { now: () => clock }, localStorage: phone(), innerWidth: wide, innerHeight: high }), { picture } = await import(`./page.mjs?you${wide}x${high}s${seed}`);
+    const width = Math.min(wide, high * 400 / 760), unit = width / 400, left = (wide - width) / 2, top = (high - 760 * unit) / 2; page.find("canvas").getBoundingClientRect = () => ({ left, top, width, height: 760 * unit });
+    let seen = 0; for (let i = 0; i < 260; i++) {
+      clock += 1000 / 60; page.frame(); const it = page.made.find(q => q.textContent === "You" && q.className !== "who"); if (!it) continue; Object.assign(it, WORD); if (it.style.display === "none" || !(+it.style.opacity > .5)) continue; seen++;
+      const [, x, y] = /translate\(([-\d.]+)px, ?([-\d.]+)px\)/.exec(it.style.transform).map(Number), size = +(/scale\(([\d.]+)\)/.exec(it.style.transform)?.[1] ?? 1), w = WORD.offsetWidth * size / 2, h = WORD.offsetHeight * size * .36, s = picture(), [me, red] = s.needles;
+      const far = p => Math.hypot(Math.max(0, Math.abs(left + p.x * unit - x) - w), Math.max(0, Math.abs(top + p.y * unit - y) - h)) / unit, along = n => [0, 10, 20, 30, 40].map(d => ({ x: n.x - d * Math.cos(n.angle), y: n.y - d * Math.sin(n.angle) }));
+      const mine = Math.min(...along(me).map(far)), other = Math.min(...[...s.fish, ...along(red)].map(far)); assert.ok(mine < 26 && mine < other, `at ${wide}x${high}, sea ${seed}: ${mine.toFixed(1)} to the swimmer and ${other.toFixed(1)} to another fish`);
+    }
+    assert.ok(seen > 30, `"You" was not there at ${wide}x${high}, sea ${seed}`);
+  }
 });
 
 test("whoever knows the game and opens it again sees the same hand twice over the match that waits, and nothing of it counts", async () => {

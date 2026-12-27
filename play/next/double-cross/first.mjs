@@ -58,6 +58,21 @@ export function follow(s, rows) {
 const AHEAD = 17, NEAR = 5;
 export const you = s => s.needles[0], rival = s => s.needles[1];
 
+// The outline of a swimmer, whose place is the tip of its bill: bill, both fins and the tail.
+export const body = n => [[0, 0], [-19, 11], [-19, -11], [-37, 0], [-45, 7], [-45, -7]].map(([u, v]) => ({ x: n.x + u * Math.cos(n.angle) - v * Math.sin(n.angle), y: n.y + u * Math.sin(n.angle) + v * Math.cos(n.angle) }));
+// Where "You" stands: centred over the swimmer, with a gap of half its height. No other fish may be nearer to the word, and no line may cross
+// it, or it goes beside the swimmer or below it. Below is last, for there the hand comes. No place at all: null, and no word, for it would name another.
+export function tag(s, wide, high) {
+  const mine = body(s.needles[0]), xs = mine.map(p => p.x), ys = mine.map(p => p.y), left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), low = Math.max(...ys), x = (left + right) / 2, y = (top + low) / 2, w = wide / 2, h = high / 2;
+  const others = [...s.fish, ...body(s.needles[1])], lines = s.needles.flatMap(n => n.wake);
+  for (const spot of [{ x, y: top - GAP - h }, { x: left - GAP - w, y }, { x: right + GAP + w, y }, { x, y: low + GAP + h }]) {
+    const far = p => Math.hypot(Math.max(0, Math.abs(p.x - spot.x) - w), Math.max(0, Math.abs(p.y - spot.y) - h)), near = all => Math.min(...all.map(far));
+    if (near(others) > near(mine) + FIN && near(lines) > 3 && spot.x - w > N.left && spot.x + w < N.right && spot.y - h > N.top && spot.y + h < N.bottom) return spot;
+  }
+  return null;
+}
+const GAP = 11, FIN = 6; // Half the height of the swimmer, and half the length of a little fish.
+
 export const say = s => s.cut ? "Cut Red's burning line!" : ready(s) ? "Cross your trail!" : "Loop the fish!";
 // The loop that the match opens with, three quarters round its fish, and nobody has swum yet.
 const ready = s => !s.score[0] && s.needles[0].wake.at(-1).d < 420;
