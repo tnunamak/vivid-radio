@@ -184,7 +184,7 @@ test("a best race of newer rules does not swim along, and the page still opens",
 test("today's water leaves the season alone, brings the best race back, and one press leads out again", async () => {
   const shelf = shelfOf(new Map()), at = name => shelf(shelf.stamp()).get(name);
   // What a hand has learnt it may learn in either water, so here it knows it all.
-  shelf(shelf.stamp()).set("progress:secondsplash", { v: 1, season: 1, beaten: 3, skills: ["own", "home", "ram"], robs: 9 }); shelf(shelf.stamp()).set("level:secondsplash", { at: 4 });
+  shelf(shelf.stamp()).set("progress:secondsplash", { v: 1, season: 1, beaten: 3, skills: ["own", "home", "home2", "ram", "ram2"], robs: 9 }); shelf(shelf.stamp()).set("level:secondsplash", { at: 4 });
   let visit = 0; const come = () => openPage(new URL("page.mjs?daily" + ++visit, import.meta.url).href, { parent: { shelf } });
   let page = await come(); const door = document.querySelector("#daily"), coat = document.querySelector("#coat");
   assert.equal(door.hidden, false); assert.equal(page.playing.s.level, 4);

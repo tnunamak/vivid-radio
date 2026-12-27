@@ -69,7 +69,7 @@ test("the race goes on when White has gold and gold has come to help him as well
 });
 
 test("whoever touches a fish with gold has it, and what was just robbed is safe for a moment", () => {
-  const meet = (more = {}) => { const s = start(5, { level: 2, home: true }); swim(s, 200); s.held = []; delete s.lost; Object.assign(s, more); return s; };
+  const meet = (more = {}) => { const s = start(5, { level: 2, home: true }); swim(s, 200); s.held = []; delete s.lost; s.home = { ...s.home, among: 0 }; Object.assign(s, more); return s; };
   const s = meet(); give(s, 1); fly(s, 1); fly(s, 2, 2, 1);
   const [rob] = swim(s, 1).filter(e => e.kind === "rob"); assert.deepEqual([rob?.who, rob?.from], [2, 1]);
   assert.ok(carries(s, 2) && !carries(s, 1));
@@ -78,6 +78,13 @@ test("whoever touches a fish with gold has it, and what was just robbed is safe 
   // A fish that only passes by, or has gold itself, robs nobody.
   const far = meet(); give(far, 1); fly(far, 1); fly(far, 2, 9); assert.ok(!swim(far, 1).some(e => e.kind === "rob"));
   const two = meet(); give(two, 1); give(two, 2); fly(two, 1); fly(two, 2, 2); assert.ok(!swim(two, 1).some(e => e.kind === "rob"));
+});
+
+test("gold that a rival has just got is safe from the other rivals for a moment, never from White", () => {
+  const near = i => { const s = start(5, { level: 4, home: true }); swim(s, 200); s.held = []; delete s.lost; give(s, 1); return { s, meet: () => { fly(s, 1); fly(s, i, 2, 1); return swim(s, 1).some(e => e.kind === "rob"); } }; };
+  assert.ok(near(0).meet(), "White cannot rob whoever has just caught gold");
+  const { s, meet } = near(2); assert.ok(!meet(), "the heap swaps gold faster than anybody can read");
+  for (const f of s.players) f.wet = true; s.tick += s.home.among; assert.ok(meet(), "rivals never rob each other");
 });
 
 test("a recording says that gold counted at home, and is another race without it", () => {
@@ -92,13 +99,13 @@ test("a recording says that gold counted at home, and is another race without it
   assert.ok(!("home" in tune({ s: start(8, { level: 3 }) })), "an old race changed its setting");
 });
 
-test("each half of the rule is said at its moment, in three words, until it was done once", () => {
+test("each half of the rule is said at its moment, in three words, until it was done twice", () => {
   const s = start(5, { level: 1, home: true }); swim(s, 10);
   assert.equal(task(s, []), null);
-  give(s, 1); assert.deepEqual(task(s, []), { did: "ram", who: 1 }); assert.equal(task(s, ["ram"]), null);
+  give(s, 1); assert.deepEqual(task(s, []), { did: "ram", who: 1 }); assert.ok(task(s, ["ram"])); assert.equal(task(s, ["ram", "ram2"]), null);
   // The robbery itself is to be seen first.
   assert.equal(task(s, [], s.tick), null);
-  s.held = []; give(s, 0); assert.deepEqual(task(s, ["ram"]), { did: "home", who: 0 }); assert.equal(task(s, ["home"]), null);
+  s.held = []; give(s, 0); assert.deepEqual(task(s, ["ram"]), { did: "home", who: 0 }); assert.ok(task(s, ["home"])); assert.equal(task(s, ["home", "home2"]), null);
   assert.equal(task({ ...s, home: undefined }, []), null, "an old race speaks of homes");
 });
 
@@ -109,7 +116,7 @@ async function stops(name, robs, pairs) {
   const page = await openPage(new URL("page.mjs?carry-" + name, import.meta.url).href, { parent: { shelf } }), long = [];
   page.down(125); page.up(125); for (let i = 0; i < 90; i++) page.frame();
   for (const [i, j] of pairs) {
-    const { s } = page.playing; s.held = []; delete s.lost; give(s, j); fly(s, j); fly(s, i, 1.5);
+    const { s } = page.playing; s.held = []; s.home = { ...s.home, among: 0 }; delete s.lost; give(s, j); fly(s, j); fly(s, i, 1.5);
     for (let k = 0; k < s.players.length; k++) if (k !== i && k !== j) fly(s, k, 30 + k);
     for (let k = 0; k < 9 && !carries(s, i); k++) page.frame();
     assert.ok(carries(s, i));

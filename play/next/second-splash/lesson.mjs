@@ -121,13 +121,17 @@ export function coach() {
 
 // The two halves of the rule, each at the moment itself: White has gold, or
 // somebody else has it and White has none. Each is said until it was done
-// once, in whatever race that is. who: the fish it is about.
+// twice, in whatever race that is. After that his home, which burns while he
+// carries gold, says it alone. who: the fish it is about. was: what was said
+// last. It stays with the same fish for as long as that one has gold.
 // Nothing is said while a robbery of his own is still to be seen.
 const LOOK = 96;
-export function task(s, had, robbed = -Infinity) {
+export const TWICE = "2";
+export function task(s, had, robbed = -Infinity, was = null) {
   if (s.over || !s.home || !s.held.length || s.tick - robbed < LOOK) return null;
-  if (carries(s, 0)) return had.includes("home") ? null : { did: "home", who: 0 };
-  if (had.includes("ram")) return null;
+  if (carries(s, 0)) return had.includes("home" + TWICE) ? null : { did: "home", who: 0 };
+  if (had.includes("ram" + TWICE)) return null;
+  if (was?.did === "ram" && carries(s, was.who)) return { did: "ram", who: was.who };
   // The one that is nearest to White, for he cannot go for two.
   const [f] = s.players, far = ({ who }) => Math.hypot(s.players[who].x - f.x, s.players[who].y - f.y);
   return { did: "ram", who: s.held.reduce((a, b) => far(b) < far(a) ? b : a).who };

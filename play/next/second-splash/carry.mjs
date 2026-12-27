@@ -9,11 +9,13 @@ import { point, R, wrap } from "./water.mjs";
 // win: how many make a winner. door: metres to either side of his place where a
 // fish is at home. reach: metres, how close a touch is. safe: ticks for which
 // gold that was just robbed stays where it is, and who lost it cannot rob.
+// among: ticks for which a rival is safe from the other rivals with the gold that
+// he has just got. Without it five of them swap it in a heap that nobody can read.
 // eye and sure: how far rivals miss gold and home, as a share of their usual
 // error. haste: how long they rest. strut: ticks for which one two ahead of
 // White shows off on the shore. At first a near miss is a touch and home is
 // wide. In the last race only a hit counts, or gold changes hands by chance.
-const APART = 38, ASIDE = 1.2;
+const APART = 38, ASIDE = 1.2, AMONG = 180;
 const RACES = [
   { win: 3, door: 18, reach: 5, safe: 48, eye: 2, haste: 2.6, sure: 2.6 },
   { win: 4, door: 12, reach: 3.5, safe: 48, eye: 2, haste: 2.2, sure: 2, strut: 320 },
@@ -29,7 +31,7 @@ const NIGHTS = [
 ];
 // White's is always at the bottom of the picture, and all lie equally far apart.
 const AT = { 2: [0, Math.PI], 3: [0, 2.35, -2.35], 4: [0, 1.6, -1.6, Math.PI], 6: [0, 1.05, -1.05, 2.1, -2.1, Math.PI] };
-export const homes = (level, players, tide = 1) => ({ at: AT[players], ...RACES[level - 1], ...(tide > 1 && NIGHTS[level - 1]) });
+export const homes = (level, players, tide = 1) => ({ at: AT[players], among: AMONG, ...RACES[level - 1], ...(tide > 1 && NIGHTS[level - 1]) });
 
 export const carries = (s, i) => !!s.held?.some(h => h.who === i);
 export const indoors = (s, a, i) => R * Math.abs(wrap(a - s.home.at[i])) <= s.home.door;
@@ -49,9 +51,10 @@ export function rob(s, asleep) {
   for (const h of s.held) {
     const f = s.players[h.who];
     if (h.robbed && s.tick - h.tick < s.home.safe) continue;
+    const calm = h.who && s.tick - h.tick < s.home.among;
     let robber = null, least = s.home.reach;
     s.players.forEach((o, j) => {
-      if (j === h.who || carries(s, j) || s.lost?.[j] > s.tick || !j && asleep) return;
+      if (j === h.who || calm && j || carries(s, j) || s.lost?.[j] > s.tick || !j && asleep) return;
       const far = Math.hypot(o.x - f.x, o.y - f.y);
       if (far < least) { least = far; robber = j; }
     });

@@ -91,7 +91,8 @@ export function reflection() {
     // Touch and the whole line is under the finger, with a true landing.
     const idle = !f.launches && !f.hand;
     const guide = (.12 + waiting / 2.76) % 1 * 1.54;
-    image.visible = !idle;
+    // With homes a fish in the air has no shadow waiting on the shore. It belongs to the finger.
+    image.visible = !idle && (!plain || !!f.hand);
     uniforms.guide.value = idle ? guide : -1;
     uniforms.time.value = time;
     uniforms.density.value = density;

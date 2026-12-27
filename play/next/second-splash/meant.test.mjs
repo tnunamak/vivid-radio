@@ -81,8 +81,9 @@ const RACES = 10, HANDS = {
   glass: { means: "runs to the gold on the glass", most: .02 },
 };
 for (const [home, tide] of [[false, 1], [false, 2], [true, 1], [true, 2]]) for (const [hand, { means, most: usual }] of Object.entries(HANDS)) {
-  // A fish that carries gold moves on while the thumb runs to it.
-  const most = home && hand === "glass" ? .045 : usual;
+  // A fish that carries gold moves on while the thumb runs to it. Over 40
+  // races each it is 3.4 of 100 by day and 4.2 at night.
+  const most = home && hand === "glass" ? .055 : usual;
   test(`the fish does what a finger wants that ${means}${tide > 1 ? ", in the second tide too" : ""}${home ? ", on the way home and after a robber" : ""}`, () => {
     const each = [1, 2, 3, 4].map(level => {
       const sum = { all: 0, wrong: 0, won: 0 };

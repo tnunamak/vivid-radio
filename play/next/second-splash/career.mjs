@@ -140,7 +140,7 @@ export function read(it, level = 1) {
   return { ...c, look: wear.read(it?.look, c), said: typeof it?.said === "string" ? it.said : "",
     told: counts(it?.told), lost: counts(it?.lost),
     robs: whole(it?.robs, 0, 9999, 0),
-    skills: ["own", "knock", "ring", "home", "ram"].filter(k => Array.isArray(it?.skills) && it.skills.includes(k)) };
+    skills: ["own", "knock", "ring", "home", "home2", "ram", "ram2"].filter(k => Array.isArray(it?.skills) && it.skills.includes(k)) };
 }
 // Two careers of one phone. The one that has come further counts, and every
 // feat and skill of both is there.
@@ -182,7 +182,7 @@ const robbed = ({ robbed: who = [], rival }) => who.length > 2 ? ["three", "four
 export function moments(r) {
   const out = [], m = Math.round(r.far);
   const whom = robbed(r);
-  if (r.steals) out.push(say("steal", 9 + r.steals, r.steals > 1 ? [`${r.steals} catches stolen from ${whom}`, `You robbed ${whom} ${r.steals} times`] : [`Stolen from ${whom}`, `${whom} had it. You took it`]));
+  if (r.steals) out.push(say("steal", 9 + r.steals, r.steals > 1 ? [`${r.steals} catches stolen from ${whom}`, `You robbed ${whom}` + (r.robbed?.length === r.steals ? "" : ` ${r.steals} times`)] : [`Stolen from ${whom}`, `${whom} had it. You took it`]));
   if (r.both) out.push(say("both", 11, r.home ? ["Caught and home in one leap", "One leap, from the gold to your home"] : ["Two schools, one leap", "Two bites in one flight"]));
   if (r.won && r.behind >= 2) out.push(say("behind", 8 + r.behind, [`From ${r.behind} behind`, `${r.behind} down, and you won`]));
   if (r.won && r.margin === 1) out.push(say("last", 8, [r.home ? "Won with the last gold" : "Won on the last catch", `Just ahead of ${r.rival}`]));

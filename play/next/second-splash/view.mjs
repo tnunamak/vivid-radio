@@ -195,7 +195,7 @@ export function createView(canvas, params, calm = false) {
       // What stands in full colour concerns White now: his own wave, or one that is about to reach him.
       // No wave takes gold where it is carried home, so there the waves of others all stay faint.
       const soon = close || s.home ? null : warned.read(s, aim), still = quiet.at(tick, night.value), coup = s.home ? bays.focus(tick) : null;
-      sea.draw(water, time, renderer, camera, waiting, aim, soon, Math.max(still.k, coup ? .78 * coup.k : 0), strikes(water, gold.moves));
+      sea.draw(water, time, renderer, camera, waiting, aim, soon, Math.max(still.k, coup ? .78 * coup.k : 0, s.home ? .6 * bays.dark(tick) : 0), strikes(water, gold.moves));
       const pulse = guide.pulse(tick + fraction);
       shades(s, i => targets.some(t => t.who === i) || gold.has(i) || meals(s).some(m => m.who === i));
       fish.forEach((b, i) => {

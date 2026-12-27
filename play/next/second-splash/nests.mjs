@@ -14,9 +14,15 @@ import { R } from "./water.mjs";
 // and at the same time the two draw together again, for BACK.
 const FLY = 34, WAIT = 14, JUMP = 46, BAND = 84, STILL = 60, SPIN = 112, BACK = 60, SHORT = 46, KEPT = 120;
 // Metres between the two in a robbery, and between two places at home.
-const APART = 29, STEP = 5, LANES = 6, PIECES = 28, BENDS = 20;
+const HOME = 2.3, APART = 29, STEP = 5.4, LANES = 6, PIECES = 28, BENDS = 20;
 // The light of a home: metres outside the shore, and how strong there.
-const GLOW = [[-10, 0], [-6, .16], [-2.2, .42], [-.4, .95], [.5, .95], [1.5, .3], [3.4, .12], [6.8, 0]];
+// Outside it goes on as a tray in his colour, so that the gold on it is his.
+const GLOW = [[-10, 0], [-6, .16], [-2.2, .42], [-.4, .95], [.5, .95], [1.5, .42], [6.2, .36], [8.2, 0]];
+// Metres that the light reaches further in when gold has come home, and as
+// flames when he needs only one more. BEGIN, NEXT: ticks after the first leap
+// until White's places light up, one after the other. ALARM: ticks for which
+// the sea goes dark around the home of whoever needs only one more now.
+const FLARE = 16, FLAME = 9, BEGIN = 70, NEXT = 20, ALARM = 110;
 
 const glass = more => new T.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, ...more });
 const ease = t => t * t * (3 - 2 * t);
@@ -53,8 +59,8 @@ function between(o, f) {
 export function nests(fish, calm = false) {
   const group = new T.Group(), top = new T.Group(), round = new T.RingGeometry(.8, 1, 56);
   const homes = Array.from({ length: LANES }, () => lay(strip(PIECES, GLOW.length, glass({ vertexColors: true, side: T.DoubleSide }), true), 5));
-  const cups = lay(new T.InstancedMesh(new T.RingGeometry(.62, .92, 20), glass({ opacity: .75 }), LANES * WIN), 6);
-  const rings = Array.from({ length: 6 }, () => lay(new T.Mesh(round, glass()), 8));
+  const cups = lay(new T.InstancedMesh(new T.RingGeometry(.72, 1.2, 24), glass({ opacity: .95 }), LANES * WIN), 6);
+  const rings = Array.from({ length: 10 }, () => lay(new T.Mesh(round, glass()), 8));
   const bands = [0, 1, 2].map(() => lay(strip(BENDS, 2, glass({ side: T.DoubleSide })), 8));
   const kept = shine(LANES * WIN + 6), leap = shine(4), seat = new T.Object3D(), tint = new T.Color();
   for (const { fish: gold, light } of [kept, leap]) {
@@ -69,7 +75,8 @@ export function nests(fish, calm = false) {
 
   // While the race stands still the gold flies on, so ages count that too.
   // stay: 1 in a race, 0 once the winner stands at the glass, where the words lie.
-  let moves = [], held = 0, stay = 1;
+  // begun: the tick of White's first leap. alarm: the last time that somebody came to need only one more.
+  let moves = [], held = 0, stay = 1, begun = null, alarm = null;
   const aged = (m, tick) => tick - m.tick + held - m.held;
   const robberies = tick => moves.filter(m => m.robbed && aged(m, tick) >= 0);
 
@@ -99,11 +106,18 @@ export function nests(fish, calm = false) {
   function home(s, i, tick, time) {
     const mesh = homes[i], { position, color } = mesh.geometry.attributes, points = GLOW.length;
     const last = moves.findLast(m => !m.robbed && m.who === i), age = last ? aged(last, tick) : Infinity;
-    const carries = s.held.some(h => h.who === i), beat = 1.25 + .35 * Math.sin(time * 7);
-    const bright = (carries ? beat : .72) + 1.6 * clamp(1 - age / (2 * FLY), 0, 1);
+    const carries = s.held.some(h => h.who === i), beat = 1.25 + (calm ? 0 : .35 * Math.sin(time * 7));
+    // It flashes as the gold arrives. Who needs only one more has a fire, highest while he carries it.
+    const flash = age < FLY ? 0 : clamp(1 - (age - FLY) / 56, 0, 1), fire = s.score[i] < goal(s) - 1 || age < FLY ? 0 : carries ? 1.7 : 1;
+    const bright = Math.max(carries ? beat : .72, fire && 1.1 + .4 * fire) + 1.6 * flash;
+    if (flash && !calm) ring(Math.sin(s.home.at[i]) * (R - 2), -Math.cos(s.home.at[i]) * (R - 2), 6 + 17 * (1 - flash ** 2), 1 - flash, coats[i]);
     for (let a = 0; a <= PIECES; a++) {
       const u = 2 * a / PIECES - 1, at = s.home.at[i] + u * s.home.door / R, edge = 1 - u ** 6;
-      GLOW.forEach(([out, light], b) => {
+      const lick = calm ? .6 : .5 + .3 * Math.sin(11 * u + 6.1 * time + i) + .2 * Math.sin(23 * u - 9.7 * time);
+      const deep = edge * (FLARE * flash + FLAME * fire * (.35 + lick));
+      GLOW.forEach(([rim, glow], b) => {
+        // Only the inner half reaches out into the water.
+        const reach = b < 3 ? deep * [1, .62, .22][b] : 0, out = rim - reach, light = glow + (b && reach ? .3 * Math.max(flash, Math.min(1, fire)) : 0);
         const n = points * a + b, { r, g, b: blue } = coats[i];
         position.setXYZ(n, Math.sin(at) * (R + out), -Math.cos(at) * (R + out), 1);
         color.setXYZW(n, r, g, blue, stay * clamp(light * bright * (out ? edge : 1), 0, 1));
@@ -122,14 +136,17 @@ export function nests(fish, calm = false) {
       const m = moves.find(m => !m.robbed && m.who === i && j >= m.from && j < m.to), age = m ? aged(m, tick) : Infinity;
       if (age < FLY) {
         const t = 1 - (1 - age / FLY) ** 2;
-        put(kept, mix(m.x, x, t), mix(m.y, y, t), turn + 2 * Math.PI * t, mix(2.1, 1.75 * size, t) + 1.9 * size * Math.sin(Math.PI * t), 1.6, 1);
+        put(kept, mix(m.x, x, t), mix(m.y, y, t), turn + 2 * Math.PI * t, mix(2.1, HOME * size, t) + 1.9 * size * Math.sin(Math.PI * t), 1.6, 1);
       }
       if (j < s.score[i] && age >= FLY) {
         const pop = 1 + .7 * Math.sin(Math.PI * clamp((age - FLY) / 14, 0, 1));
-        put(kept, x, y, turn, 1.75 * pop * size, 1.4, .5);
+        put(kept, x, y, turn, HOME * pop * size, 1.4, .5);
       } else {
-        seat.position.set(x, y, 2); seat.rotation.set(0, 0, 0); seat.scale.setScalar(size * stay); seat.updateMatrix();
-        cups.setMatrixAt(cups.count, seat.matrix); cups.setColorAt(cups.count++, coats[i]);
+        // How many it takes: White's own light up in turn when the race begins.
+        const lit = i || begun === null ? -1 : (tick - begun - BEGIN - NEXT * j) / 30, pop = lit > 0 && lit < 1 ? Math.sin(Math.PI * lit) : 0;
+        seat.position.set(x, y, 2); seat.rotation.set(0, 0, 0); seat.scale.setScalar(size * stay * (1 + .8 * pop)); seat.updateMatrix();
+        cups.setMatrixAt(cups.count, seat.matrix); cups.setColorAt(cups.count++, tint.copy(coats[i]).lerp(GOLD, pop));
+        if (pop) ring(x, y, size * (1.5 + 5 * lit), lit, GOLD);
       }
       const t = (age - FLY + 4) / 34;
       if (t >= 0 && t < 1) ring(x, y, size * (1.5 + 5 * (1 - (1 - t) ** 2)), t, GOLD);
@@ -171,7 +188,7 @@ export function nests(fish, calm = false) {
       group.visible = top.visible = false;
       return asked;
     },
-    reset() { moves = []; held = 0; },
+    reset() { moves = []; held = 0; begun = alarm = null; },
     // The race stood still for so many ticks.
     hold(ticks) { held += ticks; },
     // The robbery of or by White that all others step back for. k: how far they
@@ -182,11 +199,18 @@ export function nests(fish, calm = false) {
       const left = STILL + BACK - age;
       return { ...m, k: Math.min(clamp(age / 5, 0, 1), clamp(left / 45, 0, 1)), gap: APART * Math.min(clamp(age / 8, 0, 1), clamp(left / 25, 0, 1)) };
     },
+    // How dark the sea is because somebody needs only one more now, 0 to 1.
+    dark(tick) {
+      const age = alarm === null ? Infinity : tick - alarm;
+      return age < ALARM ? Math.min(clamp(age / 14, 0, 1), clamp((ALARM - age) / 40, 0, 1)) : 0;
+    },
     // Gold that is still crossing isn't in the new beak yet.
     jumping: (who, tick) => robberies(tick).some(m => m.who === who && aged(m, tick) < JUMP),
     tick(s) {
       moves = moves.filter(m => aged(m, s.tick) < KEPT);
       for (const e of s.events) {
+        if (e.kind === "leap" && !e.who) begun ??= s.tick;
+        if (e.kind === "scatter" && e.home && s.score[e.who] === goal(s) - 1) alarm = s.tick;
         const it = { held, tick: s.tick, who: e.who, x: e.x, y: -e.y };
         if (e.kind === "scatter" && e.home) moves.push({ ...it, from: s.score[e.who] - (e.second ? 2 : 1), to: s.score[e.who] });
         if (e.kind === "rob") moves.push({ ...it, robbed: true, from: e.from, big: !e.who || !e.from, away: between(s.players[e.who], s.players[e.from]) });
