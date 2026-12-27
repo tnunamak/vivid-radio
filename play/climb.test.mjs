@@ -1,7 +1,7 @@
 // The page of numbers: is it up to date, does it say what was measured, and does it keep real plays private?
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,10 +9,28 @@ import { ORIGINALS, EARLIER, CLASSICS, load } from "./games/index.mjs";
 import { gather, tally } from "./gather.mjs";
 import { current, measured, middle, read, sum } from "./measure.mjs";
 import { createLab } from "./serve.mjs";
+import { SHOWN } from "./next/games.mjs";
+import * as told from "./steps.mjs";
 
 const data = read(), ALL = [...ORIGINALS, ...EARLIER, ...CLASSICS];
 test("every game was measured with the rules it has now", () => {
   for (const id of ALL) assert.equal(measured(data, id).at(-1)?.rules, current(id), id + " changed: run node play/measure.mjs, and say in climb.json under tries what you tried and what came of it");
+});
+const log = told.read(), listed = SHOWN.map(([id]) => id);
+test("every game on the games page is told here, and no change of one went out without a line", () => {
+  assert.equal(told.lacking(log).join("\n"), ""); const copy = () => structuredClone(log);
+  // Each of these must be noticed, or the test proves nothing.
+  assert.match(told.lacking(log, [...listed, "puff"])[0], /puff is on the games page and has no hands, no sheets, no steps/);
+  assert.deepEqual(told.lacking(log, listed, id => id === "hitch" ? "changed" : told.sealOf(id)).map(l => /\n  (node play\/steps\.mjs hitch "What changed\.")\n/.exec(l)?.[1]), ['node play/steps.mjs hitch "What changed."'], "it does not say which command helps");
+  const refused = copy(); refused.steps.push({ ...refused.steps.find(s => s.seal), at: "2099-01-01T00:00Z", end: "refused", seal: "other" }); assert.deepEqual(told.lacking(refused), [], "a refused idea hid the version that is live");
+  const unsealed = copy(); delete told.newest(unsealed, "unfell").seal; assert.equal(told.lacking(unsealed).length, 1);
+});
+test("every mark and every step is whole, and gives nobody away", () => {
+  assert.equal(Object.values(log.weights).reduce((a, b) => a + b), 100);
+  for (const s of log.sheets) { assert.ok(Date.parse(s.at) > 0 && s.holds && s.lift); assert.deepEqual(Object.keys(s.marks), Object.keys(log.weights)); for (const [part, m] of Object.entries(s.marks)) assert.ok((m.mark === null || (Number.isInteger(m.mark) && m.mark >= 0 && m.mark <= 5 && m.other >= m.mark)) && m.why.length > 20, s.game + ": " + part); assert.deepEqual(Object.keys(s.gate), ["goal", "move", "confirmation"]); for (const g of Object.values(s.gate)) assert.ok(["missed", "not yet shown", "shown"].includes(g.state) && g.why); }
+  for (const s of log.steps) { assert.ok(Date.parse(s.at) > 0 && log.hands[s.game] && s.what && ["live", "refused", "rests", "waiting"].includes(s.end), s.what); assert.ok(s.end === "live" || s.why, "nothing says why this is not live: " + s.what); }
+  assert.equal(told.text(log), readFileSync(new URL("steps.json", import.meta.url), "utf8"), "one record on a line, as steps.mjs writes it");
+  assert.doesNotMatch(told.text(log), /\/home\/|https?:|\.mjs|@|\bvisits?\b|\b(claude|gpt|codex|gemini)\b/i);
 });
 test("every kept number can be drawn", async () => {
   const names = (await load()).map(g => g.id); assert.deepEqual(new Set(data.measured.map(m => m.game)), new Set(names));
@@ -40,6 +58,11 @@ test("the page draws every game on a phone, and asks for real plays only with a 
   const page = await browser.newPage({ viewport: { width: 390, height: 780 } }), wrong = [], asked = [], url = "http://127.0.0.1:" + lab.address().port + "/climb.html"; page.on("pageerror", e => wrong.push(e.message)); page.on("request", r => /\/api\//.test(r.url()) && asked.push(r.headers().authorization));
   const open = async at => { await page.goto("about:blank"); await page.goto(at); await page.waitForSelector("body[data-ready]"); };
   await open(url); assert.equal(await page.locator(".bar").count(), ALL.length); assert.deepEqual(asked, []); assert.equal(await page.locator("#plays table").count(), 0);
+  assert.deepEqual(await page.locator(".game").evaluateAll(all => all.map(g => g.id)).then(all => all.sort()), [...listed].sort());
+  const totals = await page.locator("#totals b").allInnerTexts(), sums = listed.map(id => { const { marks } = log.sheets.filter(s => s.game === id).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0]; return Math.round(Object.entries(marks).reduce((n, [part, m]) => n + log.weights[part] * m.mark, 0) / 5); }); assert.deepEqual(totals.map(Number), sums.sort((a, b) => b - a), "the totals, highest first"); assert.equal(await page.locator("td.m").count(), listed.length * Object.keys(log.weights).length); assert.equal(await page.locator(".game .tries li").count(), log.steps.length);
+  assert.ok(await page.locator("#marks").evaluate(it => it.scrollWidth <= it.clientWidth), "a game is cut off the table");
+  await page.setViewportSize({ width: 320, height: 640 }); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "it scrolls sideways on a narrow phone"); await page.setViewportSize({ width: 390, height: 780 });
+  await page.locator("td.m").first().focus(); assert.match(await page.locator("#tip").innerText(), /core enjoyment: \d/);
   for (const n of ["1", "2", "3"]) { await page.selectOption("#which", n); assert.ok(!/NaN|undefined|Infinity/.test(await page.locator("main").innerText())); }
   await page.locator(".bar").first().focus(); assert.ok(await page.locator("#tip").isVisible()); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "it scrolls sideways");
   await open(url + "#k=" + "ab".repeat(32)); assert.equal(await page.locator("#plays tbody tr").count(), 1); assert.equal(page.url(), url, "the key stays in the address"); assert.ok(asked.every(a => a === "Bearer " + "ab".repeat(32)));
