@@ -23,6 +23,7 @@ export async function openGpu({store, failed}) {
     async give(canvas, {preserve = false} = {}) {
       const from = first ?? await navigator.gpu.requestAdapter({powerPreference: "high-performance"}); first = null; if (!from) throw Error("webgpu: the adapter is gone") // an adapter gives one device
       const l = from.limits, device = await from.requestDevice({requiredFeatures: WANT.filter(f => from.features.has(f)), requiredLimits: {maxVertexBuffers: l.maxVertexBuffers, maxTextureDimension2D: l.maxTextureDimension2D}})
+      device.lost.then(i => { if (way.on) way.why ??= `the device was lost (${i.reason}): ${i.message}`.slice(0, 300) })
       const context = canvas.getContext("webgpu"), format = navigator.gpu.getPreferredCanvasFormat(); if (!context) throw Error("webgpu: the canvas gives no place to draw"); context.configure({device, format, alphaMode: "opaque"})
       translate ??= createTranslator(); const gl = layer = createLayer({device, canvas, context, format, family: from.info?.architecture ?? "", attributes: {preserveDrawingBuffer: preserve}, translate})
       const wrong = why => { if (layer !== gl || !way.on) return; way.why ??= String(why).slice(0, 300); failed() }
