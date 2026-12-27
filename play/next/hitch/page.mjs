@@ -40,7 +40,7 @@ const lesson=createLesson({
     if(ahead.left>0)return false;
     example=ahead.it; ahead=null;
   }, step:hunts, end() { example=null; } },
-  threat:{ ...first.threat, copy({seed},shown) { const it=first.idle(seed); if(!shown)return it; const own=dressed(it); own.m.lesson=false; own.m.taught=true; return own; }, step(it) { if(it.m)hunt(it); else it.next(); }, begin(it) { refit(it.m,it.s,innerWidth||1,innerHeight||1); example=it; }, run:hunts, end() { example=null; } },
+  threat:{ ...first.threat, early:true, copy({seed},shown) { const it=first.idle(seed); if(!shown)return it; const own=dressed(it); own.m.lesson=false; own.m.taught=true; return own; }, step(it) { if(it.m)hunt(it); else it.next(); }, begin(it) { it.m.tier=m.tier; it.m.quality=m.quality; refit(it.m,it.s,innerWidth||1,innerHeight||1); example=it; }, run:hunts, end() { example=null; } },
   place(x,y,z=0) { const v=example?.m ?? m, u=v.width/v.size/(1-z*.052), dx=(x-v.x)*u, dy=(y-v.y)*u, c=Math.cos(v.tilt), r=Math.sin(v.tilt); return [v.width/2+c*dx-r*dy, v.height/2+r*dx+c*dy]; },
   glass:(x,y)=>[x*scale,y*scale],
   match:()=>real??s, begin:({seed})=>{ learnt=0; open(seed,{level:1},true); }, renew:(uses,{seed})=>{ learnt=uses; open(seed,{level:1},true); },
@@ -134,12 +134,14 @@ function dressed(it) {
 }
 function exhibit() { example=staged(); }
 
+// Is the phone too slow for this quality? A picture that also looked for the rival's moment does not count.
+function late(ms) { if(lesson.strained()) { display.reset(); return false; } return display.sample(ms); }
 function idle(dt,ms) {
   move(m,s,dt);
   if(introduced || !s.newcomer || m.time<.84)return;
   if(real)return;
   if(!example)exhibit();
-  if(display.sample(ms)) {
+  if(late(ms)) {
     buffer();
     example.m.tier=m.tier;example.m.quality=m.quality;
   }
@@ -178,10 +180,11 @@ function frame(now) {
   const dt=clamp(ms/1000,0,.1);
   previous=now;
   if(log.length)elapsed+=dt;
-  if(lesson.shows(example?.s ?? s)) { if(display.sample(ms))buffer(); }
+  const shown=lesson.shows(example?.s ?? s);
+  if(shown) { if(late(ms))buffer(); }
   else if(!log.length || lesson.waits(s)) idle(dt,ms);
   else if(!s.over) {
-    if(display.sample(ms))buffer();
+    if(late(ms))buffer();
     debt+=dt;
     while(debt>=STEP&&!s.over) { advance(true); debt-=STEP; }
   } else { m.time+=dt; seen+=dt; }
