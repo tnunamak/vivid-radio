@@ -707,9 +707,9 @@ test("sea pace counts per-picture draws, triangles and places without extending 
   const sent = [], report = createReport({store: null, clock: () => 0, post: text => sent.push(JSON.parse(text))})
   report.open()
   const ms = {every: 20, steps: 1, moving: 2, drawing: 4, card: 9}
-  report.picture(ms, 500000, 1, 10, 100, picturePlace({plane:{active:true}}))
-  report.picture(ms, 500000, 1, 30, 500, picturePlace({portal:{cam:1}}))
-  report.picture(ms, 500000, 1, 0, 0, picturePlace({portal:{cam:0}}, {drawing:{}}))
+  report.picture({...ms, drawing: 18.73}, 500000, 1, 10, 100, picturePlace({plane:{active:true}}), {mainTriangles: 70, shadowTriangles: 23})
+  report.picture({...ms, moving: 5}, 500000, 1, 30, 500, picturePlace({portal:{cam:1}}), {mainTriangles: 320, shadowTriangles: 160})
+  report.picture({...ms, moving: 0, drawing: 0}, 500000, 1, 0, 0, picturePlace({portal:{cam:0}}, {drawing:{}}), {mainTriangles: 0, shadowTriangles: 0})
   report.picture(ms, 500000, 1, undefined, undefined, picturePlace({dive:{active:true}}))
   report.picture(ms, 500000, 1, 20, 200, picturePlace({}))
   report.send()
@@ -717,11 +717,15 @@ test("sea pace counts per-picture draws, triangles and places without extending 
   const pace = sent.flatMap(p => p.events).find(e => e[1] === "pace")[2]
   assert.deepEqual(pace.drawCalls, [4, 15, 30])
   assert.deepEqual(pace.triangles, [4, 200, 500])
+  assert.deepEqual(pace.mainTriangles, [3, 130, 320])
+  assert.deepEqual(pace.shadowTriangles, [3, 61, 160])
+  assert.deepEqual(pace.pageMs, [6, 20.7])
   assert.deepEqual(pace.places, [1,1,1,1,1])
   assert.ok(Buffer.byteLength(JSON.stringify(sent[0])) < 48000)
   report.picture(ms, 500000, 1, 5, 10, picturePlace({}))
   report.send()
   const next = sent.flatMap(p => p.events).filter(e => e[1] === "pace").at(-1)[2]
+  assert.deepEqual(next.pageMs, [6, 6]); assert.equal(next.mainTriangles, undefined); assert.equal(next.shadowTriangles, undefined)
   assert.deepEqual(next.drawCalls,[1,5,5]); assert.deepEqual(next.places,[0,0,0,0,1])
   const before=sent.length; report.stop(); report.picture(ms,500000,1,99,99,4); report.send(); assert.equal(sent.length,before)
 })
