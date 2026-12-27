@@ -196,9 +196,11 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
     row(why); drop(); pressed = false; on = false; words = answer = null; leaving = later = 0; name_it();
     // A phone that takes nothing knows it until the page around is closed.
     if (!shelf(stamp).set(key, 1)) (shelf.learnt ??= new Map()).set(key, stamp);
-    cut(); done(wait); counts = idle = clock(); ask(); if (threat) { const look = foresee({ ...threat, copy: (...now) => threat.copy(match(), ...now) }), until = clock() + COUNTS + PATIENCE; seer = ms => look(share(ms)) ?? (clock() > until ? null : undefined); }
+    cut(); done(wait); counts = idle = clock(); meet();
     next = onward ? { left: onward.times } : null; if (why === "done") open = []; // The match right after has enough with the move itself.
   }
+  // How the rival scores is looked for, and shown while the match waits for the first touch.
+  function meet() { ask(); if (threat) { const look = foresee({ ...threat, copy: (...now) => threat.copy(match(), ...now) }), until = clock() + COUNTS + PATIENCE; seer = ms => look(share(ms)) ?? (clock() > until ? null : undefined); } }
   // The match waits for the first touch, and says so.
   function ask() { words = { text: wake, until: Infinity }; }
   if (button) button.onclick = e => { e.stopPropagation?.(); if (on) leaving = -1; else { asked = true; help(clock()); if (words?.until === Infinity && !path(match())?.length) words = null; } }; // A move that this moment has no place for: the match goes on until it has one.
@@ -229,6 +231,8 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
     get guides() { return on || !!hand || next?.left > 0; },
     // A match that begins with a touch: the page holds its clock while waiting is true, and says ask() where no first match went before.
     get waiting() { return !on && words?.until === Infinity; }, ask,
+    // The same with the sight of the rival, for somebody who had no first match and has not met that yet. The page calls it before a match.
+    meet,
     // Before the page takes a new finger, for the copy must not get it. No: there is no picture yet, so take none.
     hold() { if (on && waits) return false; leaves(); stop(); return true; },
     // Once in every picture, before the page steps its match. Yes: the hand is showing the move in a copy, so

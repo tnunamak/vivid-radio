@@ -266,6 +266,14 @@ test("swimming through a long line breaks it there, costs its owner what was beh
 test("a short piece and the fresh piece behind the swimmer hold", () => {
   for (const at of [20 + SNAP.long - 5, 380 - SNAP.fresh + 5]) { const { s, events } = through(at); assert.equal(events.filter(e => e.kind === "snap").length, 0, "at " + at); assert.equal(s.needles[1].wake[0].x, 20); }
 });
+test("what lies fresh behind a swimmer is measured at the moment of the crossing, not at the end of the step", () => {
+  // Red swims 1.4 on in this step. The place of the crossing is 80 behind Red only when 1.3 of them are done.
+  for (const [t, broke] of [[.1 / 1.4, 0], [1.2 / 1.4, 0], [1.35 / 1.4, 1]]) {
+    const at = SNAP.long + .8, from = at + SNAP.fresh - 1.3, red = [[0, 400], [from, 400], [from + 1.4, 400]], me = [[at, 300], [at, 400 - 1.4 * t], [at, 400 + 1.4 * (1 - t)]];
+    const s = start(1, { cpu: false, snap: true }); s.needles = [swum(me), swum(red)]; s.events = []; resolve(s, [1.4, 1.4], SNAP.length, SNAP);
+    assert.equal(s.events.filter(e => e.kind === "snap").length, broke, "at " + t);
+  }
+});
 test("whoever lost the line drifts for a moment and can then swim on", () => {
   const { s } = through(290), was = s.needles[1].x; for (let i = 1; i <= 20; i++) step(s, [null, { down: true, x: 200, y: 400 + i }]); assert.equal(s.needles[1].x, was);
   for (let i = 1; i <= 100; i++) step(s, [null, { down: true, x: 200, y: 420 + i }]); assert.ok(s.needles[1].y > 440);

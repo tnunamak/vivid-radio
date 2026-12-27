@@ -99,11 +99,12 @@ function drop(s) {
 // Who swims over the other's line breaks it there: what was drawn before that place is gone, and its owner drifts.
 // A break must cost at least `long` of the line, and the `fresh` piece right behind the swimmer holds, so two who
 // meet head on break nothing.
-export const breaks = (wake, d, { long, fresh }) => d - wake[0].d >= long && wake.at(-1).d - d >= fresh;
-function snap(s, wakes, group, k) {
+export const breaks = (wake, d, { long, fresh }, head = wake.at(-1).d) => d - wake[0].d >= long && head - d >= fresh;
+// heads: how far each swimmer has come at the moment of the crossing, which lies inside the step.
+function snap(s, wakes, group, k, heads) {
   for (const h of group) {
     const side = 1 - h.side, w = wakes[side], d = h.marks[side];
-    if (h.own || h.together || !breaks(w, d, k)) continue;
+    if (h.own || h.together || !breaks(w, d, k, heads[side])) continue;
     const dead = between(w, w[0].d, d);
     trim(w, d);
     s.needles[side].still = Math.round(k.still / STEP);
@@ -141,7 +142,7 @@ export function resolve(s, moves, length, k = null) {
       trim(w, end);
     }
     if (loops.length) drop(s);
-    else if (k) { snap(s, wakes, group, k); continue; }
+    else if (k) { snap(s, wakes, group, k, wakes.map((w, i) => w.at(-1).d - moves[i] * (1 - time))); continue; }
     else {
       const h = group[0];
       const tied = group.some(g => g.side !== h.side) || (s.pearl && h.together);

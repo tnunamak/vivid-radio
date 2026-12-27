@@ -55,9 +55,14 @@ function settle() {
 }
 function copy(other) { kept = { s, queue, effects, spines, tails, started, clock, lastTurn }; s = other; queue = []; effects = effects.slice(); spines = spines.map(q => q.slice()); tails = tails.slice(); started = true; }
 function back() { ({ s, queue, effects, spines, tails, started, clock, lastTurn } = kept); kept = null; calmly = steady(); watch = marks(); look.marks = []; look.whose = calmly(claims(s), clock / STEP); }
+// The next match. After a whole one without any cut, Red's is shown before it, and it waits for another touch: yes.
+function another() {
+  const whole = s.over; restart(); if (!whole || !s.shy) return false;
+  lesson.meet(); learnt(); s.shy = false; return true;
+}
 function restart(wait = null, uses = 0) {
   if (s?.over && !real) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own, and so does the match that waits.
-  const level = rungs.anew(); s = start(seed, { snap: true, level: fixed ?? level, shy: !memory.load().cut }); real = null; fresh = false;
+  const level = rungs.anew(); s = start(seed, { snap: true, level: fixed ?? level, shy: !fixed && !memory.load().cut }); real = null; fresh = false;
   if (wait) { real = wait; s = first.practice(seed, {}, uses); } else lesson.hush();
   pointer = null; queue = []; log = []; started = false;
   effects = []; calmly = steady(); watch = marks(); look.marks = []; look.whose = calmly(claims(s), 0); clock = owed = lastTurn = 0;
@@ -99,7 +104,7 @@ function send(e, letter) {
 }
 document.addEventListener("pointerdown", e => {
   if (e.target.closest("button") || e.button !== 0 || pointer !== null || !lesson.hold()) return;
-  if (s.over && !real) restart();
+  if (s.over && !real) { if (another()) return; }
   // Recording may have been switched since the match was made, and then another level counts.
   else if (!started && !real && !fixed) { const level = rungs.look(); if (level !== undefined && level !== s.level) restart(); }
   sound.ready();
@@ -124,7 +129,7 @@ for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) documen
   }
   pointer = null;
 });
-document.querySelector("#again").onclick = () => lesson.on ? lesson.first() : restart();
+document.querySelector("#again").onclick = () => lesson.on ? lesson.first() : another();
 audio.onclick = () => {
   audible = !audible;
   sound.on(audible);
