@@ -132,6 +132,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
   function closePass() {
     const p = pass; if (!p) return; pass = null
     if (!p.draws.length && !p.colours.some(c => c.clear || c.into) && p.depth?.clear == null) return
+    if (eager) for (const d of p.draws) d.pipeline.gpu ?? d.pipeline.now()
     // Nothing of this pass can be drawn yet: what stands there from before is better than an empty picture.
     if (p.draws.length && p.draws.every(d => !d.pipeline.gpu)) { counts.left += p.draws.length; return }
     if (p.f.screen) { screen.view ??= context.getCurrentTexture().createView(); p.colours[0].view = screen.view }
@@ -180,12 +181,14 @@ export function createLayer({device, canvas, context, format, family = "", attri
     return l }
   const layoutIds = new Map(), failures = []
   /** The pipeline of one combination: at hand, on its way, or begun now. Until it stands `gpu` is null and what wants it is left out. */
-  function pipelineOf(p, state, outline, id, layout, exact, mode) {
+  function pipelineOf(p, state, outline, id, layout, exact, mode, early = false) {
     const k = `${id}.${outline.id}.${layout.id}.${exact}.${mode}`; let x = p.pipelines.get(k); if (x) return [k, x]
     p.pipelines.set(k, x = {gpu: null}); counts.pipelines++; p.building++; pending++
-    const make = async code => { if (p.gone || lost) return; const d = describe(state, outline, layout.buffers, mode, code(state.coverage && outline.samples > 1, layout.fixed), layoutFor(p, exact).pipeline); x.gpu = eager ? device.createRenderPipeline(d) : await device.createRenderPipelineAsync(d) }
+    const plan = code => describe(state, outline, layout.buffers, mode, code(state.coverage && outline.samples > 1, layout.fixed), layoutFor(p, exact).pipeline)
+    x.now = () => { if (!x.gpu && p.code && !p.gone && !lost) x.gpu = device.createRenderPipeline(plan(p.code)); return x.gpu }
+    const make = async code => { if (p.gone || lost) return; const gpu = await device.createRenderPipelineAsync(plan(code)); x.gpu ??= gpu }
     const done = () => { p.building--; pending-- }, bad = e => { done(); if (lost || p.gone) return; p.failed = String(e?.message ?? e); failures.push(p.failed); canvas.dispatchEvent(new CustomEvent("webgpufailed", {detail: p.failed})) }
-    if (eager && p.code) make(p.code).then(done, bad); else p.standing.then(make).then(done, bad)
+    if (eager && !early && p.code) { try { x.now(); done() } catch (e) { bad(e) } } else p.standing.then(make).then(done, bad)
     return [k, x, true]
   }
   function pipelineFor(p, exact, layout, mode, outline) {
@@ -194,7 +197,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     const state = {...s}, [, x, fresh] = pipelineOf(p, state, outline, stateId, layout, exact, mode); if (fresh) p.job.learn?.({state, outline: {colours: outline.colours, depth: outline.depth, samples: outline.samples, upright: outline.upright}, layout: {key: layout.key, buffers: layout.buffers, fixed: layout.fixed}, exact, mode})
     p.lastState = stateId; p.lastOutline = outline; p.lastLayout = layout; p.lastExact = exact; p.lastMode = mode; return p.last = x
   }
-  const expect = (p, states) => { partsOf(p); for (const x of states ?? []) pipelineOf(p, x.state, outlineOf(x.outline.colours, x.outline.depth, x.outline.samples, x.outline.upright), idOf(stateIds, switchKey(x.state)), {...x.layout, id: idOf(layoutIds, x.layout.key)}, x.exact, x.mode) }
+  const expect = (p, states) => { partsOf(p); for (const x of states ?? []) pipelineOf(p, x.state, outlineOf(x.outline.colours, x.outline.depth, x.outline.samples, x.outline.upright), idOf(stateIds, switchKey(x.state)), {...x.layout, id: idOf(layoutIds, x.layout.key)}, x.exact, x.mode, true) }
 
   function groupFor(p) {
     const {samplers: list} = p.parts; let exact = 0, changed = !p.group; const now = p.looks ??= []
@@ -206,7 +209,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     }
     if (changed) { // the same few sets come back in every picture
       const key = now.map(x => x.gpuId ??= nextId++).join(); let g = p.groups.get(key)
-      if (!g) { if (p.groups.size > 64) p.groups.clear(); p.groups.set(key, g = device.createBindGroup({layout: layoutFor(p, exact).group, entries: [{binding: 0, resource: {buffer: ringBuffer, size: p.parts.bytes}}, ...list.flatMap((s, i) => [{binding: s.texture, resource: now[i * 2]}, {binding: s.sampler, resource: now[i * 2 + 1]}])]})); g.exact = exact }
+      if (!g) { if (p.groups.size > 64) p.groups.clear(); p.groups.set(key, g = device.createBindGroup({layout: layoutFor(p, exact).group, entries: [{binding: 0, resource: {buffer: ringBuffer, size: p.parts.bytes}}, ...list.flatMap((s, i) => [{binding: s.texture, resource: now[i * 2]}, {binding: s.sampler, resource: now[i * 2 + 1]}])]})); g.exact = exact; g.reads = new Set(list.map((s, i) => units[p.units[i]][s.type.match(SAMPLER)[2]])) }
       p.group = g }
     return p.group
   }
@@ -307,7 +310,8 @@ export function createLayer({device, canvas, context, format, family = "", attri
       const from = readFrom ?? cannot("a copy from the screen"), to = drawTo ?? cannot("a copy to the screen"), w = x1 - x0, h = y1 - y0; standing(from); standing(to); if (x0 || y0 || X0 || Y0 || X1 !== w || Y1 !== h || w !== from.w || h !== from.h || to.w !== w || to.h !== h) cannot("a copy that changes the size")
       const a = from.colours[0], b = to.colours[0], many = (a ?? from.depth).t.samples > 1, depth = bits & 0x100 && from.depth && to.depth
       if (many) { // the four samples of each dot become one. At the end of the pass that drew them this costs nothing more
-        if (!(pass && !pass.sealed && same(pass.f, from))) { closePass(); const was = drawTo; drawTo = from; openPass(); drawTo = was }
+        // (not in the pass itself when a drawing in it still reads what the picture was before)
+        if (!(pass && !pass.sealed && same(pass.f, from)) || pass.draws.some(d => d.group.reads?.has(b?.t))) { closePass(); const was = drawTo; drawTo = from; openPass(); drawTo = was }
         if (bits & 0x4000) { pass.colours[0].into = viewOf(b.t, b.level, b.layer); b.t.used = serial } pass.sealed = true
         if (depth) { pass.depth.kept = true; const [one, other] = [from.depth.t, to.depth.t]; pass.then = () => oneDepth(one, other) }
         return }
@@ -348,6 +352,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
   }
   let clearParts = null
   const clearLayout = () => clearParts ??= (() => { const group = device.createBindGroupLayout({entries: [{binding: 0, visibility: 2, buffer: {type: "uniform", hasDynamicOffset: true}}]}); return {pipeline: device.createPipelineLayout({bindGroupLayouts: [group]}), bind: device.createBindGroup({layout: group, entries: [{binding: 0, resource: {buffer: ringBuffer, size: 16}}]})} })()
+  if (globalThis.WebGL2RenderingContext) Object.setPrototypeOf(gl, WebGL2RenderingContext.prototype) // three.js looks at the kind of the context, and writes older shaders for any other
   if (globalThis.WebGL2RenderingContext) for (const k of Object.getOwnPropertyNames(WebGL2RenderingContext)) if (/^[A-Z][A-Z\d_]+$/.test(k)) gl[k] ??= WebGL2RenderingContext[k]
   /** For the page and for checks: send what is written down, and tell how it stands. */
   gl.webgpu = {device, submit, counts, failures, get pending() { return pending }, screen}
