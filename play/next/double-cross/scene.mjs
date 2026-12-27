@@ -25,7 +25,6 @@ const spin = a => Math.atan2(Math.sin(a), Math.cos(a));
 // The two bars of the score. Both grow from the outside to the 21 between them.
 export const BARS = { y: 59, from: 17, half: 83 };
 export const barX = (side, part) => { const x = BARS.from + 2 * BARS.half * part; return side ? W - x : x; };
-export const WAY = 92; // How long the finger's hint is.
 // Where the water beside a catch is free for its number and a word under it: nobody swims there, and nobody was caught there.
 export function free({ catch: caught, x, y }, needles) {
   const midX = caught.reduce((n, f) => n + f.x, 0) / caught.length, midY = caught.reduce((n, f) => n + f.y, 0) / caught.length; let best = null;
@@ -55,7 +54,7 @@ export function createScene(canvas, paper) {
   let edges = 0, corners = 0, fishes = 0, signs_ = 0, letters = 0, swimmers = 0, areas = 0;
   let land, waves, glow, map, page, cuts, digit, match = null, painted = false;
   let tier = 0, wanted = 1, ask = false, asking = null, since = 0;
-  const pace = createPace(), spot = { x: 165, y: 622 };
+  const pace = createPace();
 
   function texture(w, h, wrap, small) {
     const id = gl.createTexture();
@@ -386,32 +385,11 @@ export function createScene(canvas, paper) {
     }
   }
 
-  // The finger shows its way where no little fish is.
-  function clearing(s) {
-    let best = Infinity;
-    for (let y = 588; y <= 690; y += 6) for (let x = 34; x <= 250; x += 8) {
-      let cost = Math.abs(x - 120) * .02 + (y - 588) * .01;
-      for (let i = 0; i < s.fish.length; i++) {
-        const f = s.fish[i], dx = Math.max(x - f.x, 0, f.x - x - WAY), dy = Math.abs(f.y - y);
-        cost += Math.max(0, 1 - Math.hypot(dx, dy) / 32) * 50;
-      }
-      if (cost < best) { best = cost; spot.x = x; spot.y = y; }
-    }
-  }
-  function opening(s, t) {
-    const n = s.needles[0], p = t * .62 % 1, go = soft(.08, .8, p) * 74, show = Math.sin(p * Math.PI);
-    area(n.wake, 1, 0, .26 + .5 * soft(.42, .62, p) * (1 - soft(.75, 1, p)));
-    creature(n.x + go, n.y + go * .1, null, .1, 0, .62 * show, t * 14, 1);
-    for (let i = 0; i < 3; i++) put(ARROW, n.x + 50 + i * 17, n.y + 5, 9, .1, 0, .35 + .65 * soft(.35, 0, Math.abs(p * 1.6 - .25 - i * .2)), 0);
-    for (let i = 0; i < 3; i++) put(ARROW, spot.x + 52 + i * 17, spot.y, 9, 0, 2, .25 + .45 * show, 0);
-    put(TOUCH, spot.x + go, spot.y, 17 - 3 * soft(0, .1, p) * (1 - soft(.8, .95, p)), 0, 2, .45 + .55 * show, 0);
-  }
-
   function gatherAll(s, look, dt) {
     const { clock, calm, effects } = look, t = calm ? 0 : clock;
     edges = corners = fishes = signs_ = letters = swimmers = areas = 0; burns = look.burns ?? 1;
     loose();
-    if (match !== s) { match = s; known.fill(0); clearing(s); }
+    if (match !== s) { match = s; known.fill(0); }
     let bright = [Infinity, Infinity]; broken.fill(null); tumbling.fill(0);
     for (const e of effects) if (e.kind === "snap") { const age = clock - e.at; if (age < 1.3 && s.needles[e.side].wake[0].d <= e.dead.at(-1).d + 1) broken[e.side] = e; if (age < .9) bright[e.by] = e.from; if (s.needles[e.side].still > 0) tumbling[e.side] = age; }
     const end = s.over && look.end?.(clock - effects.find(e => e.kind === "end")?.at), left = end ? end.left : 1; // How much of the match is still there.
@@ -433,12 +411,10 @@ export function createScene(canvas, paper) {
       if (e.kind === "rise") risen(e, age);
     }
     if (left) for (const m of look.marks) warning(s, { ...m, show: m.show * left }, t);
-    const n = s.needles[0];
-    if (!look.taught && (!look.started || !s.score[0] && s.t < 3 && Math.hypot(n.x - 166, n.y - 456) < 34)) opening(s, calm ? .9 : t);
     put(SPARK, 211, 82, 15 + 1.2 * Math.sin(t * 5.1) + .8 * Math.sin(t * 8.3), 0, 2, .85, 0); // The lantern of the boat.
     if (!look.practice) {
       shore(s, effects, clock, !look.started && !calm, look.quiet, calm, left, end?.board);
-      if (!look.started && !look.quiet && !look.taught) line_(["Level", s.level], 200, look.title ? 97 : 126, 19, 2);
+      if (look.level) line_(["Level", s.level], 200, look.title ? 97 : 126, 19, 2);
     }
     if (end) closes(end, t);
   }
@@ -514,7 +490,6 @@ export function createScene(canvas, paper) {
       canvas.height = Math.round(H * fine);
     },
     get tier() { return tier; },
-    get spot() { return spot; },
     pace(gap) {
       if (tier === FINEST.length - 1) return;
       ask = pace.note(gap) && !asking;

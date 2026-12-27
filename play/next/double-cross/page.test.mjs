@@ -112,12 +112,61 @@ test("the first visit: a ring, then a cut whose fish stay free, and after that R
 const named = page => !!page.playing && document.body.classList.contains("opens");
 test("a touch at any moment of the name starts the match in that very step, and its recording plays to the same end", async () => {
   const { mark } = await import("../../kit/session.mjs"), { GAMES } = await import("../games.mjs"), rules = await GAMES.doublecross.load();
-  for (const more of [{}, { matchMedia: () => ({ matches: true, addEventListener() {} }) }]) for (let at = 0; at < 1700; at += 190) {
+  for (const more of [{}, { matchMedia: () => ({ matches: true, addEventListener() {} }) }]) for (let at = 0; at < 4400; at += at < 1700 ? 190 : 530) {
     const key = "name" + at + Object.keys(more), { page, run } = await open(key, phone(knows), more), { recording } = await import("./page.mjs?" + key), { s } = page.playing; run(at); assert.ok(named(page), "no name at " + at); assert.equal(s.tick, 0);
     page.down(195, 450); run(17); assert.ok(s.tick > 0, "the touch was not taken at " + at); for (let i = 0; i < 40; i++) { page.move(195 + 60 * Math.sin(i / 9), 450 - 60 * Math.cos(i / 9)); run(17); } page.up(195, 450); run(100);
     const log = unpack(recording().logs[0]), it = GAMES.doublecross.begin(rules, recording().seed, page.playing.tune()); let i = 0; assert.deepEqual([log.length, ...log[0]], [42, 0, "d", 195, 450]); assert.ok(!named(page), "the name stays");
     while (it.s.tick < s.tick) { const due = []; while (i < log.length && log[i][0] <= it.s.tick) due.push(log[i++].slice(1)); it.step(due); } assert.equal(mark(it.s), mark(s), "another match at " + at);
   }
+});
+
+// Every glass that the lesson is looked at on (../../lesson-words.test.mjs), and how big "You" is there before it is made smaller.
+const GLASSES = [[390, 664], [320, 568], [844, 390], [300, 533], [320, 460], [360, 640], [430, 800]], WORD = { offsetWidth: 48, offsetHeight: 29 };
+// What stands on the glass of the lesson now: the hand, how far it is down, and everything else that is drawn there.
+const glass = page => {
+  const seen = q => q.style.display !== "none", root = page.made.find(q => q.className === "lesson"), hand = page.made.find(q => q.innerHTML?.includes?.("hand-palm")), part = name => hand.querySelector(".hand-" + name);
+  if (!root || !seen(root)) return { hand: false, down: false, drawn: [] };
+  const on = seen(hand) && +hand.style.opacity > 0, drawn = page.made.filter(q => /^(polyline|polygon|circle|path)$/i.test(q.tagName) && seen(q)).map(q => q.tagName);
+  for (const name of ["spark", "tap"]) if (on && seen(part(name))) drawn.push(name); if (page.made.some(q => q.textContent === "You" && q.className !== "who" && seen(q))) drawn.push("You");
+  return { hand: on, down: on && +part("hold").style.opacity > .9, drawn };
+};
+test("the first lesson shows one thing at a time: the name, the words, \"You\", the hand, its way, the closed ring, the lift, and then the fish leave", async () => {
+  const { page, run } = await open("one-thing", phone(), { newcomer: true }), { picture } = await import("./page.mjs?one-thing"), start = page.playing.s, at = {}, x = start.needles[0].x; let you = null;
+  const hand = () => page.made.find(q => q.innerHTML?.includes?.("hand-palm")).querySelector(".hand-palm").style.transform.match(/scale\((.+)\)/)[1];
+  Object.assign(page.made.find(q => q.textContent === "You" && q.className !== "who"), WORD);
+  for (let ms = 500; ms < 4600; ms += 1000 / 60) {
+    const now = glass(page), has = (key, is) => { if (is) at[key] ??= ms; }, rest = now.drawn.filter(q => q !== "You"); has("words", words(page)); has("hand", now.hand);
+    if (now.drawn.includes("You") && +page.made.find(q => q.textContent === "You" && q.className !== "who").style.opacity > 0) { at.you ??= ms; you = ms; }
+    assert.ok(!rest.length || rest.every(q => q === "POLYLINE"), "beside the hand at " + ms + ": " + rest); has("down", now.down); has("ring", rest.length); has("moves", picture().needles[0].x > x + 1); has("up", at.down && !now.down); has("high", at.up && hand() > 1.19); run(1);
+  }
+  const order = [at.words, at.you, at.hand, at.down, you, at.moves, at.ring, at.up, at.high, at.ring + 500]; assert.ok(order.every(q => q), JSON.stringify([at, you]));
+  assert.ok(order.every((q, i) => !i || q >= order[i - 1] - (i === 9 ? 0 : -1)), "not one after the other: " + order.map(Math.round)); assert.ok(at.words >= 1390 && at.you - at.words > 300 && at.hand - at.you > 700, "too close together: " + order.map(Math.round)); assert.equal(start.tick, 0);
+  // The ring stands for half a second before its fish swim off (SHUT in ./scene.mjs).
+  const { path, practice, follow } = await import("./first.mjs"), { step } = await import("./rules.mjs"), { follower } = await import("../../kit/lesson.mjs");
+  for (const uses of [0, 1]) for (const seed of [1, 7, 7920]) { const s = practice(seed, {}, uses), next = follower(path(s)); let off = null, done = null, moves = null, pulls = null; const x = s.needles[0].x, y = s.needles[0].y;
+    for (let i = 1; i < 400 && (off === null || done === null); i++) { const rows = next(); if (rows.some(q => q[0] === "u")) off = i; if (rows.some(q => Math.hypot(q[1] - x, q[2] - y) > 8)) pulls ??= i; step(s, [follow(s, rows.map(([k, x, y]) => ({ down: k !== "u", x, y })))]); if (Math.hypot(s.needles[0].x - x, s.needles[0].y - y) > .5) moves ??= i; if (s.events.some(e => uses ? e.kind === "snap" && !e.by : e.kind === "loop" && e.catch.length)) done ??= i; }
+    assert.ok(done && off && (uses || off < done + 60), "the fish leave at " + (done + 60) + ", and the finger at " + off); assert.ok(moves - pulls < 6, "it answers after " + (moves - pulls)); }
+});
+
+test("no fish is nearer to the word \"You\" than the swimmer that it names, on every glass", async t => {
+  const was = [innerWidth, innerHeight]; t.after(() => { [globalThis.innerWidth, globalThis.innerHeight] = was; });
+  for (const [wide, high] of GLASSES) for (const seed of [1, 7, 33]) {
+    let clock = 0; const page = await openPage(new URL(`./page.mjs?you${wide}x${high}s${seed}`, import.meta.url).href, { newcomer: true, search: `?seed=${seed}&quiet`, performance: { now: () => clock }, localStorage: phone(), innerWidth: wide, innerHeight: high }), { picture } = await import(`./page.mjs?you${wide}x${high}s${seed}`);
+    const width = Math.min(wide, high * 400 / 760), unit = width / 400, left = (wide - width) / 2, top = (high - 760 * unit) / 2; page.find("canvas").getBoundingClientRect = () => ({ left, top, width, height: 760 * unit });
+    let seen = 0; for (let i = 0; i < 260; i++) {
+      clock += 1000 / 60; page.frame(); const it = page.made.find(q => q.textContent === "You" && q.className !== "who"); if (!it) continue; Object.assign(it, WORD); if (it.style.display === "none" || !(+it.style.opacity > .5)) continue; seen++;
+      const [, x, y] = /translate\(([-\d.]+)px, ?([-\d.]+)px\)/.exec(it.style.transform).map(Number), size = +(/scale\(([\d.]+)\)/.exec(it.style.transform)?.[1] ?? 1), w = WORD.offsetWidth * size / 2, h = WORD.offsetHeight * size * .36, s = picture(), [me, red] = s.needles;
+      const far = p => Math.hypot(Math.max(0, Math.abs(left + p.x * unit - x) - w), Math.max(0, Math.abs(top + p.y * unit - y) - h)) / unit, along = n => [0, 10, 20, 30, 40].map(d => ({ x: n.x - d * Math.cos(n.angle), y: n.y - d * Math.sin(n.angle) }));
+      const mine = Math.min(...along(me).map(far)), other = Math.min(...[...s.fish, ...along(red)].map(far)); assert.ok(mine < 26 && mine < other, `at ${wide}x${high}, sea ${seed}: ${mine.toFixed(1)} to the swimmer and ${other.toFixed(1)} to another fish`);
+    }
+    assert.ok(seen > 30, `"You" was not there at ${wide}x${high}, sea ${seed}`);
+  }
+});
+
+test("whoever knows the game and opens it again sees the same hand twice over the match that waits, and nothing of it counts", async () => {
+  const disk = phone(knows), { page, run } = await open("again-hand", disk), { picture, recording } = await import("./page.mjs?again-hand"), { s } = page.playing, before = JSON.stringify(s), kept = JSON.stringify([...disk.kept]); let times = 0, was = false, swam = 0, first = null;
+  for (let ms = 500; ms < 14000; ms += 50) { const now = glass(page), it = picture(); assert.ok(now.drawn.every(q => q === "POLYLINE") && (!now.drawn.length || swam > 25), "beside the hand at " + ms + ": " + now.drawn); if (now.hand && !was) { times++; first ??= ms; } was = now.hand; swam = Math.max(swam, it.needles[0].x - s.needles[0].x); assert.deepEqual(it.score, [0, 0]); assert.equal(it.t, 0); assert.ok(it.needles[1].x === s.needles[1].x, "Red woke"); run(50); }
+  assert.equal(times, 2); assert.ok(first >= 1390, "it came over the name, at " + first); assert.ok(swam > 40, "nobody swam"); assert.ok(!was); assert.equal(JSON.stringify(s), before); assert.equal(page.playing.s, s); assert.equal(page.playing.lesson.length, 0, "it was told"); assert.equal(JSON.stringify([...disk.kept]), kept); assert.equal(recording().ticks, 0);
 });
 
 test("the name comes when the game is opened, not before the next match, and a button sends it away, too", async () => {
@@ -127,10 +176,29 @@ test("the name comes when the game is opened, not before the next match, and a b
 });
 
 test("on the first visit the name comes before every word, and the touch that sends it away already counts in the lesson", async () => {
-  const { page, run } = await open("name-first", phone(), { newcomer: true }), { path } = await import("./first.mjs"), { picture } = await import("./page.mjs?name-first"), told = page.playing.lesson, what = () => told.map(r => r.what).join(); run(1500); assert.ok(named(page)); assert.equal(what(), "begin,hand", "the hand is there below it");
+  const { page, run } = await open("name-first", phone(), { newcomer: true }), { path } = await import("./first.mjs"), { picture } = await import("./page.mjs?name-first"), told = page.playing.lesson, what = () => told.map(r => r.what).join(); run(3000); assert.ok(named(page)); assert.equal(what(), "begin,hand", "the hand is there below it");
   const way = path(picture()); let last = way[0], t = 0; page.down(last.x, last.y); assert.equal(what(), "begin,hand,touch"); for (let q; (q = along(way, t))?.down; t += 16) { page.move(q.x, q.y); last = q; run(16); } page.up(last.x, last.y); run(100); assert.equal(what(), "begin,hand,touch,right"); assert.ok(!named(page)); assert.equal(page.playing.log.length, 0);
   // What hides the words is one line of the page's own style.
-  assert.match(await readFile(new URL("./index.html", import.meta.url), "utf8"), /\.opens \.lesson b \{ visibility: hidden \}/);
+  assert.match(await readFile(new URL("./index.html", import.meta.url), "utf8"), /\.opens:not\(\.stands\) \.lesson b \{ visibility: hidden \}/);
+});
+
+// The words as they are seen, and how far down they stand.
+const words = page => { const it = page.made.find(q => q.tagName === "B"), is = document.body.classList; return !it || it.style.display === "none" || is.contains("opens") && !is.contains("stands") ? null : { text: it.textContent, top: it.style.top }; };
+test("whoever only watches reads what the hand does, below the name and only once that stands", async () => {
+  for (const [key, disk, more] of [["words-new", phone(), { newcomer: true }], ["words-back", phone(knows), {}]]) {
+    const { page, run } = await open(key, disk, more), top = parseFloat; let first = null; const said = new Set();
+    for (let ms = 500; ms < 9000; ms += 1000 / 60) { const now = words(page); if (now) { first ??= ms; said.add(now.text); assert.ok(top(/[\d.]+/.exec(now.top)?.[0]) >= 590, "they stand at " + now.top); assert.ok(named(page)); } if (glass(page).hand) assert.ok(now, "the hand has no words at " + ms); run(1); }
+    assert.ok(first >= 1390 && first < 1600, "they came at " + first); assert.ok(said.has("Cross your trail!"), [...said].join());
+    page.down(195, 450); run(17); assert.equal(words(page), null, "they jump while the name leaves"); run(500); const now = words(page); if (more.newcomer) assert.equal(now?.top, "");
+  }
+});
+test("a tap before the first picture does not use up the name in the first lesson, and begins a match as in every game", async () => {
+  for (const newcomer of [true, false]) {
+    const waits = []; let hold = true, at = 0; const page = await openPage(new URL("./page.mjs?tap-early" + newcomer, import.meta.url).href, { newcomer, localStorage: newcomer ? phone() : phone(knows), requestAnimationFrame: f => { if (hold) waits.push(f); else requestIdleCallback(() => f(at += 1000 / 60)); } });
+    assert.ok(!named(page)); page.down(195, 450); page.up(195, 450); hold = false; for (const f of waits.splice(0)) f(at += 1000 / 60); for (let i = 0; i < 100; i++) page.frame();
+    assert.equal(named(page), newcomer); assert.equal(page.playing.log.length, newcomer ? 0 : 2); assert.equal(page.playing.s.tick > 0, !newcomer);
+    if (newcomer) { page.down(195, 450); for (let i = 0; i < 30; i++) page.frame(); assert.ok(!named(page), "it stays after a touch that saw it"); }
+  }
 });
 
 test("in the match Red wears the scars that the end counts, also when two losses have made it easier", async () => {
@@ -160,7 +228,7 @@ test("a cut never goes without a word, a crossing of a thread says why it held, 
   const across = (back, kind) => { Object.assign(me, { x: 200, y: 500, tx: 200, ty: 500 }); me.wake = [{ x: 200, y: 501, d: 0 }, { x: 200, y: 500, d: 1 }]; page.move(195, 450); run(17); lay(470, back); let seen = false; const old = s.fish; s.fish = []; for (let i = 1; i < 40 && !seen; i++) { page.move(195, 450 - i * 4); run(17); seen = s.events.some(e => e.kind === kind); } s.fish = old; run(300); all.push(said()); run(3000 / 20); page.move(195, 450); };
   for (let i = 0; i < 4; i++) across(110, "snap");
   const words = page.playing.lesson; assert.ok(all.slice(0, 3).every(q => q.includes("You cut Red's line!")), JSON.stringify(all)); assert.ok(all[3].includes("Cut!"), all[3].join()); assert.ok(words);
-  across(30, "hold"); assert.ok(all[4].includes("No fire, no cut!"), all[4].join()); page.up(195, 450);
+  across(30, "hold"); assert.ok(all[4].includes("Cut it while it burns!"), all[4].join()); page.up(195, 450);
   const { ideas } = await import("./first.mjs"), it = ideas.find(q => q.id === "close"), q = page.playing.s, { x, y } = q.needles[0]; assert.ok(!it.holds(q)); q.over = false;
   const ring = Array.from({ length: 58 }, (_, i) => ({ x: x + 56 * Math.cos(i / 10), y: y + 56 * Math.sin(i / 10), d: i * 5.6 })); q.fish = [{ id: 1, x, y, vx: 0, vy: 0 }]; Object.assign(q.needles[0], { wake: ring, x: ring.at(-1).x, y: ring.at(-1).y });
   q.cpu.plan = "look"; q.cpu.eye = { x: ring[30].x, y: ring[30].y, since: 0 }; assert.ok(it.when(q) && it.holds(q)); q.cpu.plan = "cut"; assert.ok(it.holds(q)); q.cpu.eye = { x: ring[30].x + 90, y: ring[30].y, since: 0 }; assert.ok(!it.holds(q), "Red looks at another place"); q.cpu.plan = q.cpu.eye = null; assert.ok(!it.holds(q));

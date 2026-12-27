@@ -432,11 +432,11 @@ test("on the end card of Second Splash nothing that can be touched reaches anoth
   const { browser, url } = await lab(t), page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage(); page.setDefaultTimeout(30000);
   await page.goto(url + "?game=secondsplash"); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow.playing?.s && document.querySelector("iframe").contentDocument.body.classList.contains("ready"));
   // The card as it stands when everything has come. broken: a rule of style that brings an old mistake back.
-  // letters: how much wider and higher than here. Every phone has a type of its own.
-  const clash = (broken = "", letters = 1) => page.evaluate(async ([broken, letters]) => {
+  // letters: how much wider and higher than here. face: another type. Every phone has a type of its own.
+  const clash = (broken = "", letters = 1, face = "") => page.evaluate(async ([broken, letters, face]) => {
     const frame = document.querySelector("iframe"), inner = frame.contentDocument, q = s => inner.querySelector(s), find = id => document.querySelector(id), was = inner.querySelector("#proof"), style = was ?? inner.head.appendChild(Object.assign(inner.createElement("style"), { id: "proof" })), found = [];
     const at = name => import(new URL(name, frame.src).href), { nose, head } = await at("closing.mjs"), { next, target, again, feat } = await at("card.mjs"), { RIVALS } = await at("career.mjs");
-    style.textContent = "*{animation:none!important;transition:none!important}" + broken; inner.body.classList.add("over", "told"); q("#end").hidden = find("#others").hidden = false; q("#end").className = "scored settled"; q("#daily").hidden = q("#coat").hidden = false;
+    style.textContent = "*{animation:none!important;transition:none!important}" + (face && "*{font-family:" + face + "!important}") + broken; find("#others").style.fontFamily = face; inner.body.classList.add("over", "told"); q("#end").hidden = find("#others").hidden = false; q("#end").className = "scored settled"; q("#daily").hidden = q("#coat").hidden = false;
     q("strong").textContent = "Caught and home in one leap"; q("#feat").innerHTML = feat({ name: "Two second splashes in one race", need: 2, have: 0 }); q("#follow").className = "here open said";
     const cards = [...RIVALS.flatMap((name, i) => [["", name, next({ beaten: i }, 0)], ["", "again " + name, again({}, i + 1)]]), ...[null, { won: true, time: "1:23.4" }, { score: 3 }].flatMap(best => ["onward", "today"].map(state => [state, state + " " + JSON.stringify(best), target(best)]))];
     for (const [state, name, words] of cards) {
@@ -454,14 +454,20 @@ test("on the end card of Second Splash nothing that can be touched reaches anoth
       for (const it of touch) { if (!it.width) say(it.name + " is missing"); if (it.name !== "serpent" && (it.left < 0 || it.right > innerWidth || it.top < 0 || it.bottom > innerHeight)) say(it.name + " leaves the glass"); }
       // The word of the serpent belongs to its head, and the two signs of the list are neighbours.
       touch.forEach((a, i) => { for (const b of touch.slice(i + 1)) if (!(a.name === "follow" && b.name === "serpent") && meet(a, b, a.name === "All games" && b.name === "pause" ? 0 : GAP)) say(a.name + " reaches " + b.name); });
+      if (!state && !(q("#port").getBoundingClientRect().width >= 40)) say("rival has no picture");
       for (const a of card) for (const b of touch.slice(0, 4)) if (meet(a, b, 0)) say(a.name + " under " + b.name);
     }
     return found;
-  }, [broken, letters]);
+  }, [broken, letters, face]);
+  const WIDE = "'DejaVu Sans',Verdana,sans-serif", faults = [];
   for (const [width, height] of [[300, 650], [300, 540], [360, 640], [360, 780], [390, 664], [390, 844], [568, 320]]) {
-    await page.setViewportSize({ width, height }); for (const letters of [1, 1.1]) assert.deepEqual(await clash("", letters), [], width + " by " + height + ", letters " + letters);
+    await page.setViewportSize({ width, height });
+    // The last one is wider than any type a phone has, and needs none installed. On its side the title alone is then higher than the glass.
+    for (const [letters, face] of [[1], [1.1], [1, WIDE], [1.1, WIDE], ...width < height ? [[1.3]] : []]) for (const it of await clash("", letters, face)) faults.push(width + " by " + height + ", letters " + letters + (face ? " wide, " : ", ") + it);
     // On its side the phone has the card at the left and All games far from it.
     if (width < height) assert.ok((await clash(".framed #end{padding-bottom:18px!important}")).some(it => it.endsWith("All games reaches race")), "it does not see a card that hangs too low");
   }
-  await page.setViewportSize({ width: 300, height: 650 }); assert.ok((await clash("#next{gap:16px!important;padding-right:44px!important}#port{width:29vw!important}#next small{padding:7px 14px!important;font-size:15px!important}")).includes("Violet: today reaches race"), "it does not see the button under today's water");
+  assert.deepEqual(faults, []);
+  await page.setViewportSize({ width: 300, height: 650 }); assert.ok((await clash("#next{max-width:none!important;padding-right:44px!important}#port{flex:none!important;width:29vw!important}#next small{padding:7px 14px!important;font-size:15px!important}")).includes("Violet: today reaches race"), "it does not see the button under today's water");
+  assert.ok((await clash("#port{width:auto!important}")).includes("Violet: rival has no picture"), "it does not see that the picture is gone");
 });
