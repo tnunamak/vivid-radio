@@ -291,6 +291,10 @@ test("while a game runs there is one sign over it, and the line about recording 
   assert.deepEqual(await page.locator("#sheet .more").allTextContents(), ["New game for two", "Share this fall"]); await page.locator("#sheet .more").first().tap();
   assert.ok(await page.evaluate(() => document.querySelector("iframe").contentWindow.playing.s.pair)); assert.deepEqual(await over(), ["mark"]);
   await page.tap("#mark"); assert.equal(await page.locator("#sheet .more").first().textContent(), "New game against Violet"); await page.tap("#on");
+  for (const id of ["whiptail", "onepearl"]) for (const [says, mode] of [["Empty pool", "solo"], ["Face rival", "rival"]]) {
+    if (mode === "solo") { await page.goto(url + "?game=" + id); await ready(); } await page.tap("#mark"); assert.deepEqual(await page.locator("#sheet .more").allTextContents(), [says], id);
+    await page.locator("#sheet .more").tap(); assert.equal(await page.evaluate(() => document.querySelector("iframe").contentWindow.playing.s.mode), mode, id);
+  }
   // The check has teeth. Each of these takes the line, the switch or the way to them.
   for (const broken of ["#told{display:none!important}", "#record{visibility:hidden}", "#sheet #told{transform:translateY(900px)}", "#off{pointer-events:none}", "#mark{display:none}", "#off{min-height:0!important;height:20px!important}", "iframe{z-index:2}"]) {
     await page.goto(url + "?game=onepearl"); await ready(); await page.addStyleTag({ content: broken }); await assert.rejects(reach(page), undefined, broken + " was not noticed");

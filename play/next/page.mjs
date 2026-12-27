@@ -75,7 +75,7 @@ press(find("#again"), () => { goOn(0); goes(); sign("again")?.click(); desk.look
 function more() {
   for (const it of sheet.querySelectorAll(".more")) it.remove();
   for (const own of frame.contentDocument?.querySelectorAll('[data-sign="more"]') ?? []) {
-    const it = Object.assign(document.createElement("button"), { type: "button", className: "more", textContent: own.title });
+    const it = Object.assign(document.createElement("button"), { type: "button", className: "more", textContent: own.title || own.textContent });
     press(it, () => { own.click(); desk.look(page()); goOn(); }); find("#all").before(it);
   }
 }

@@ -5,7 +5,7 @@
 // very tick where it was, and its recording is the same.
 //
 // A sign on the page that the page around has too says so: data-sign="again" or "sound". One that only
-// this game has is a "more", and stands beside those with its title as its words.
+// this game has is a "more", and stands beside those with its title or its text as its words.
 {
   const view = globalThis, quiet = () => {};
   const native = { ask: view.requestAnimationFrame.bind(view), drop: view.cancelAnimationFrame.bind(view), now: performance.now.bind(performance) };
