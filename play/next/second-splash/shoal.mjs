@@ -92,6 +92,19 @@ export function until(s, goal) {
   return Math.max(0, SWALLOW * STEP - age, R * Math.abs(m.turn) / FRY_SPEED - age);
 }
 
+// For the picture: where on the shore each school on its way will come to
+// rest, and the ticks when it set out and when it can be eaten there.
+export function pools(s) {
+  return schools(s).flatMap((goal, i) => {
+    if (!((migration(s, goal)?.part ?? 1) < 1)) return [];
+    const from = running(s, goal.n).tick, part = tick => migration({ ...s, tick }, shoal(s, i, tick)).part;
+    let to = s.tick + 1;
+    while (part(to) < 1) to = Math.max(to + 1, from + Math.floor((to - from) / part(to)));
+    while (to > s.tick + 1 && part(to - 1) === 1) to--;
+    return [{ n: goal.n, a: shoal(s, i, to).a, from, to }];
+  });
+}
+
 // A school that has arrived stays, until somebody eats it.
 export function settle(s) {
   if (s.grounds.some(g => g.run && migration(s, { n: g.n, a: shoal(s, s.grounds.indexOf(g)).a }).part === 1)) {
