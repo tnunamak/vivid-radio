@@ -5,6 +5,7 @@ import { mercy, NEWEST, start, step } from "./rules.mjs";
 import { resting } from "./rival.mjs";
 import { TIDES } from "./ring.mjs";
 import { schools, shoal } from "./shoal.mjs";
+import { win } from "./winning.mjs";
 import { mark } from "../../kit/session.mjs";
 import { openPage } from "../../glass.mjs";
 import { shelfOf } from "../../kit/shelf.mjs";
@@ -70,9 +71,7 @@ test("who loses the same race twice meets rested rivals, also after coming back,
   shelf(shelf.stamp()).set("progress:secondsplash", { v: 1, season: 1, beaten: 3 }); shelf(shelf.stamp()).set("level:secondsplash", { at: 2 });
   const come = () => openPage(new URL("page.mjs?rest" + ++visit, import.meta.url).href, { parent: { shelf } });
   const finish = (page, who) => {
-    page.down(125); page.up(125);
-    const { s } = page.playing; s.score[0] = 3; s.score[who] = 4; s.players[who].a = shoal(s).a;
-    for (let i = 0; i < 400 && !s.over; i++) page.frame();
+    page.down(125); page.up(125); const s = win(page, who, { 0: 3 });
     assert.equal(s.winner, who); page.again(); return page.playing.s;
   };
   let page = await come(); assert.equal(page.playing.s.level, FIELD, "today's water has another field, so this says nothing about it");

@@ -85,7 +85,7 @@ export function reflection() {
   beads.renderOrder = 2;
   const band = ribbon(uniforms);
   group.add(band.mesh, image, beads);
-  return { group, draw(f, aim, time, density, waiting) {
+  return { group, draw(f, aim, time, density, waiting, plain = false) {
     group.visible = true;
     // At rest a little flight of bubbles goes from white to the gold.
     // Touch and the whole line is under the finger, with a true landing.
@@ -96,7 +96,7 @@ export function reflection() {
     uniforms.time.value = time;
     uniforms.density.value = density;
     uniforms.lift.value = (aim.kick || 0) / 36;
-    uniforms.dye.value = coats[aim.from ?? 0];
+    uniforms.dye.value = coats[plain ? 0 : aim.from ?? 0];
     uniforms.through.value = idle ? Math.min(1,guide) : +aim.pass;
     uniforms.caught.value = +(!!f.hand?.seat && aim.pass);
     image.position.set(aim.x, -aim.y, 0);

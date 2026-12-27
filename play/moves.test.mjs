@@ -28,7 +28,8 @@ function watcher() {
     const first = new Map();
     for (const { target, oldValue, attributeName } of changes) if (attributeName === "style" && !first.has(target)) first.set(target, oldValue);
     // A line drawn by numbers is painted anew by each of them. The hand that teaches a newcomer the move draws
-    // lines that grow with its pull, small ones and only until the move is known. Nothing else may.
+    // lines that grow with its pull, small ones and only until the move is known. The ring of the same lesson
+    // comes back in a later race for a new skill. Nothing else may.
     for (const { target: it, oldValue, attributeName: name } of changes) if (name !== "style" && it.isConnected && !it.closest(".lesson, #show, #press") && it.getAttribute(name) !== oldValue && often(say(it) + " " + name)) wrong.add(`${say(it)} changes its ${name} in every picture`);
     for (const [it, old] of first) {
       if (!it.isConnected || it.tagName === "CANVAS") continue;

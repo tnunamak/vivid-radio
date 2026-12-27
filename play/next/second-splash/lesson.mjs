@@ -2,6 +2,7 @@ import { STEP, clamp } from "../../kit/run.mjs";
 import { wrap } from "./water.mjs";
 import { owns, ring } from "./ring.mjs";
 import { schools, until } from "./shoal.mjs";
+import { carries } from "./carry.mjs";
 
 // Everything the game says while somebody learns it. The first race is the
 // lesson. A command names what to do now, in three words at most, and
@@ -16,7 +17,7 @@ export function showing(waiting) {
   return { stroke: t < STROKE ? t / STROKE : 0, flight: gone > 0 ? Math.min(2, gone / FLIGHT) : 0 };
 }
 
-export const GOAL = "Eat the gold!";
+export const GOAL = "Catch gold!";
 // What a stroke that missed was missing.
 export const WRONG = { pull: "Pull to gold", aim: "Aim at gold", early: "Wait for gold", beaten: "Go sooner!" };
 
@@ -30,7 +31,7 @@ export function judge() {
   function miss() {
     const it = flight, why = it.hand === "tap" ? "pull" : it.taker ? "beaten" : it.late ? "early" : "aim";
     // Nobody sent a fish that only bounced.
-    return !it.done && it.hand ? { kind: "wrong", why, from: { x: it.x, y: it.y }, went: it.went, gold: it.goal } : null;
+    return !it.done && !it.free && it.hand ? { kind: "wrong", why, from: { x: it.x, y: it.y }, went: it.went, gold: it.goal } : null;
   }
   const right = e => ({ kind: "right", launch: flight.launch, hand: flight.hand, own: flight.own, second: !!e.second, from: { x: flight.x, y: flight.y }, x: e.x, y: e.y });
   return {
@@ -52,7 +53,9 @@ export function judge() {
           const by = hand ?? (f.hand ? Math.hypot(f.hand.dx, f.hand.dy) > .12 ? "held" : "tap" : null);
           sent = by;
           flight = { x: e.x, y: e.y, launch: f.launches, hand: by, goal: { n: goal.n, x: goal.x, y: goal.y },
-            late: until(s, goal) > Math.hypot(goal.x - e.x, goal.y - e.y) / v, taker: null, own: e.from === 0 && e.kick > 13 };
+            late: until(s, goal) > Math.hypot(goal.x - e.x, goal.y - e.y) / v, taker: null,
+            // Who carries gold goes home, and who sees somebody carry it may go for him. Neither has missed the school.
+            free: !!s.held?.length, own: e.from === 0 && e.kick > 13 };
           if (bite && s.tick - bite.tick < BITE) { flight.done = true; said = right(bite); }
           bite = null;
         }
@@ -62,6 +65,9 @@ export function judge() {
           if (flight) { flight.done = true; said = right(e); }
           else bite ??= { x: e.x, y: e.y, second: e.second, tick: s.tick };
         }
+        // Gold brought home and gold robbed are answers of their own, also in a flight that has caught some.
+        const did = e.who ? "" : e.home ? "home" : e.kind === "rob" ? "ram" : "";
+        if (did && flight) { flight.done = true; said = { ...right(e), did }; }
       }
       const f = s.players[0];
       if (flight && events.some(e => e.kind === "land" && !e.who)) Object.assign(flight, { down: s.tick, went: { x: f.x, y: f.y } });
@@ -113,6 +119,20 @@ export function coach() {
   };
 }
 
+// The two halves of the rule, each at the moment itself: White has gold, or
+// somebody else has it and White has none. Each is said until it was done
+// once, in whatever race that is. who: the fish it is about.
+// Nothing is said while a robbery of his own is still to be seen.
+const LOOK = 96;
+export function task(s, had, robbed = -Infinity) {
+  if (s.over || !s.home || !s.held.length || s.tick - robbed < LOOK) return null;
+  if (carries(s, 0)) return had.includes("home") ? null : { did: "home", who: 0 };
+  if (had.includes("ram")) return null;
+  // The one that is nearest to White, for he cannot go for two.
+  const [f] = s.players, far = ({ who }) => Math.hypot(s.players[who].x - f.x, s.players[who].y - f.y);
+  return { did: "ram", who: s.held.reduce((a, b) => far(b) < far(a) ? b : a).who };
+}
+
 // The harder skills, one to a race size, each at the moment it can be
 // done: a finger rests on the water and letting go now would do it. First
 // the wave of the last leap that lifts the fish that made it. Then the
@@ -123,7 +143,7 @@ export function skill(s, had, targets = []) {
   // At night the wave under him is the sign, and there is only one new thing: a leap from it.
   if (owns(s) && !had.includes("ring")) return ring(s)?.lit ? f : null;
   if (!had.includes("own") && !owns(s)) return s.level > 1 && f.from === 0 && f.kick > 13 ? f : null;
-  const hit = s.level > 2 && !had.includes("knock") && targets.find(t => t.take);
+  const hit = !s.home && s.level > 2 && !had.includes("knock") && targets.find(t => t.take);
   return hit ? s.players[hit.who] : null;
 }
 

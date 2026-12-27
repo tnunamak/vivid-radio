@@ -11,9 +11,11 @@ import { FALL, flown, GULP, hoard, rides } from "./hoard.mjs";
 import { hush } from "./hush.mjs";
 import { closer, lens } from "./lens.mjs";
 import { reel } from "./reel.mjs";
+import { carries } from "./carry.mjs";
 import { start, step } from "./rules.mjs";
 import { migration, shoal } from "./shoal.mjs";
 import { sight } from "./sight.mjs";
+import { R } from "./water.mjs";
 
 await openPage(new URL("page.mjs", import.meta.url).href);
 const { fry } = await import("./fry.mjs");
@@ -119,7 +121,7 @@ test("a school may be eaten before it shines in full, never the other way round"
 
 test("the end says from whom the catches were stolen", () => {
   const said = robbed => moments({ steals: robbed.length, robbed, rival: "Red", far: 0, margin: 2, behind: 0, near: 99, own: 0, row: 0, won: true, flights: [] }).find(m => m.kind === "steal").lines[0];
-  assert.deepEqual([said([4]), said([4, 2]), said([1, 2, 4])], ["Stolen from Jade", "2 catches stolen from Jade and Rose", "3 catches stolen from three rivals"]);
+  assert.deepEqual([said([4]), said([4, 2]), said([1, 2, 4])], ["Stolen from Jade", "2 catches stolen from Jade and Violet", "3 catches stolen from three rivals"]);
 });
 
 const at = q => new URL("page.mjs?catch-" + q, import.meta.url).href, find = q => document.querySelector(q);
@@ -145,7 +147,7 @@ test("what a race has taught is kept while it still runs, and its end says who h
     shelf(shelf.stamp()).set("progress:secondsplash", { v: 2, season: 1, beaten, tides: 2 }); shelf(shelf.stamp()).set("level:secondsplash", { at: Math.min(4, beaten + 1) });
     const page = await openPage(at("c" + n), { parent: { shelf }, search: "?quiet&seed=" + n }), { s } = page.playing; let early = false;
     for (let i = 0; i < 9000 && !s.over; i++) {
-      const g = shoal(s), f = s.players[0], a = Math.atan2(g.x - f.x, g.y - f.y), x = 200 + 80 * Math.sin(a), y = 400 + 80 * Math.cos(a);
+      const g = carries(s, 0) ? { x: R * Math.sin(s.home.at[0]), y: R * Math.cos(s.home.at[0]) } : shoal(s), f = s.players[0], a = Math.atan2(g.x - f.x, g.y - f.y), x = 200 + 80 * Math.sin(a), y = 400 + 80 * Math.cos(a);
       if (i % 24 === 4) page.down(200, 400); if (i % 24 === 9) page.move(x, y); if (i % 24 === 16) page.up(x, y);
       page.frame(); early ||= !s.over && look().length > 0;
     }

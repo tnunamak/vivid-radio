@@ -10,7 +10,7 @@ import { LIFE, point } from "./water.mjs";
 // with the same fingers, so it ends as it has ended.
 const EVERY = 30, ROLL = 20, LEAD = 8, KEEP = Math.ceil((LIFE + SWALLOW + LEAD + ROLL) / EVERY) + 1;
 // The way there takes at most this many seconds. The hit is slow.
-const THERE = .75, SLOW = .35, BEFORE = 8, AFTER = 10, FAST = 1.5, REST = .1, OUT = .24, NEAR = 2.2, STILL = .9;
+const THERE = .75, SLOW = .35, BEFORE = 8, AFTER = 10, FAST = 1.5, REST = .1, PUT = .5, OUT = .24, NEAR = 2.2, STILL = .9;
 
 export function reel(calm = false) {
   let kept = [], leapt = {}, took = {}, won = null;
@@ -21,9 +21,9 @@ export function reel(calm = false) {
       for (const e of s.events) {
         if (e.kind === "take") took[e.n] = { tick: s.tick, cause: Math.max(leapt[e.who] ?? 0, s.tick - LIFE) };
         if (s.over && e.kind === "scatter" && e.who === s.winner) {
-          const spill = e.stolen && s.events.find(q => q.kind === "spill" && q.meal && q.from === e.who && q.n === e.n), held = breaks(s) && !e.stolen && took[e.n];
+          const spill = e.stolen && s.events.find(q => q.kind === "spill" && q.meal && q.from === e.who && q.n === e.n), held = breaks(s) && !e.stolen && !e.home && took[e.n];
           if (spill) won = { who: [e.who, spill.who], hit: s.tick, cause: spill.wave ?? s.tick, ride: rides(s, spill) };
-          else won = { who: [e.who], hit: held ? held.tick : s.tick, cause: held ? held.cause : Math.max(leapt[e.who] ?? 0, s.tick - LIFE), ride: 0 };
+          else won = { who: [e.who], hit: held ? held.tick : s.tick, cause: held ? held.cause : Math.max(leapt[e.who] ?? 0, s.tick - LIFE), ride: 0, home: e.home };
         }
         if (e.kind === "leap") leapt[e.who] = s.tick;
       }
@@ -35,13 +35,13 @@ export function reel(calm = false) {
     // copied race and gives how many entries are used then. view is told of every step.
     show(s, advance, view) {
       if (!s.over || !won) return null;
-      const { who, hit, cause, ride } = won, first = cause - LEAD, near = Math.max(first, hit - BEFORE), slow = Math.min(s.tick, hit + (ride ? 0 : BEFORE));
+      const { who, hit, cause, ride, home } = won, first = cause - LEAD, near = Math.max(first, hit - BEFORE), slow = Math.min(s.tick, hit + (ride ? 0 : BEFORE));
       const start = kept.findLast(it => it.s.tick <= first - ROLL) ?? kept[0];
       if (!start || start.s.tick >= s.tick) return null;
       const copy = structuredClone(start.s);
       let used = start.used, rest = 0, t = 0, tail = 0;
       const step = () => { used = advance(copy, used); view.tick(copy); };
-      const after = ride ? (ride + AFTER) * STEP : REST, from = Math.max(first, copy.tick);
+      const after = ride ? (ride + AFTER) * STEP : home ? PUT : REST, from = Math.max(first, copy.tick);
       const rate = Math.max(1, (near - from) * STEP / THERE);
       const long = ((near - from) / rate + (slow - near) / SLOW + (s.tick - slow) / FAST) * STEP + after;
       view.again(copy);
@@ -71,7 +71,7 @@ export function reel(calm = false) {
           return false;
         },
         // Whoever has seen enough of it finds the sea as the race has left it.
-        end() { while (!copy.over) step(); rest = 0; },
+        end() { while (!copy.over && copy.tick < s.tick) step(); rest = 0; },
       };
     },
   };

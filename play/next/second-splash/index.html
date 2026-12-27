@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#082232">
 <meta name="robots" content="noindex">
-<meta name="description" content="Leap across the lagoon, ride your own wave and eat the gold before your rivals do.">
+<meta name="description" content="Leap across the lagoon, catch the gold and carry it home before a rival rams you and takes it.">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Second Splash">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta property="og:title" content="Second Splash">
-<meta property="og:description" content="Leap across the lagoon, ride your own wave and eat the gold before your rivals do.">
+<meta property="og:description" content="Leap across the lagoon, catch the gold and carry it home before a rival rams you and takes it.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://jellyfishjam.vivid.fish/play/art/splashshare.png">
 <meta property="og:image:width" content="1200">
@@ -60,6 +60,9 @@ output b svg{display:block;position:relative;width:100%;height:100%;fill:none;st
 /* Something to eat lies there, and nothing may hide it. */
 header.through{background:none}
 .through output{opacity:.42}
+/* Where gold is brought home, the places there show how much everybody has. */
+.homes header{background:none}
+.homes output{visibility:hidden}
 /* One catch from the end of the race. */
 /* What moves over the sea moves by place, size and opacity alone. A shadow or a
    filter in motion makes a phone paint it anew for every picture. */
@@ -178,7 +181,7 @@ small{font-size:17px;font-weight:800;color:#ffe9a0;display:block}
 </style>
 </head>
 <body>
-<canvas aria-label="Second Splash. You are white. Lift to leap. Press again in the air to catch your wave on the far side. Drag to steer. In a crowd, lift when a rival has a white edge to knock a catch loose. Gold tips mean you can take it. First to five golden schools wins."></canvas>
+<canvas aria-label="Second Splash. You are white. Lift to leap. Press again in the air to catch your wave on the far side. Drag to steer. Carry gold to your home at the bottom of the shore for a point. Touch a rival who carries gold to take it, and beware of the others. First to three wins the first race, first to five every other."></canvas>
 <div id="name" aria-hidden="true"></div>
 <svg id="show" aria-hidden="true">
   <line id="went" stroke="#e7fbff" stroke-width="5"/>
