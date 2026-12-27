@@ -112,6 +112,14 @@ header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0
 .today #next small{margin-inline:auto}
 .over #coat{opacity:0;pointer-events:none}
 .told #coat{opacity:1;pointer-events:auto}
+/* A start with the shown hand, which pulls up to the middle of the glass: one line, above it. */
+#home.brief:not(.whole){top:59.5%}
+#home.brief:not(.whole) .row,body:not(.today) #home.brief:not(.whole) .tide{display:none}
+#home.brief:not(.whole) p{display:inline;margin:0 3px;white-space:nowrap}
+/* On a short glass the hand reaches the name. There the line stands below the score. */
+@media(max-height:739px),(min-aspect-ratio:1/2){#home.brief:not(.whole){top:calc(env(safe-area-inset-top) + 50px)}
+#home.brief:not(.whole) .tide{font-size:11.5px}
+#home.brief:not(.whole) .against{font-size:clamp(14.5px,4.8vw,20px)}}
 #home.whole{top:auto;bottom:calc(env(safe-area-inset-bottom) + 20px);padding:14px 74px 14px 14px;background:radial-gradient(ellipse at 45% 50%,#031a33e6 45%,#031a3300 75%)}
 #home ul{list-style:none;margin:9px 0 0;padding:0;display:grid;gap:4px;width:max-content;max-width:100%;margin-inline:auto;text-align:left;font-size:14.5px;color:#cfeef4}
 #home li{padding-left:21px;position:relative}

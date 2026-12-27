@@ -8,7 +8,8 @@ import { names } from "./crew.mjs";
 // and the skills that have been learnt. It reads a race and never changes it.
 export const RIVALS = names.slice(1), SEASON = RIVALS.length;
 const TIDES = ["First Tide", "Spring Tide", "High Tide", "Storm Tide", "King Tide"];
-export const tide = c => TIDES[Math.min(c.season, TIDES.length) - 1] + (c.season > TIDES.length ? " " + (c.season - TIDES.length + 1) : "");
+export const tideOf = c => Math.min(c.season, TIDES.length);
+export const tide = c => TIDES[tideOf(c) - 1] + (c.season > TIDES.length ? " " + (c.season - TIDES.length + 1) : "");
 
 // from: the smallest race it can happen in. at: how far a race came with it, and how far it is.
 export const FEATS = [
@@ -86,19 +87,24 @@ const wear = looks({
 });
 const wish = feats(FEATS), year = season(SEASON);
 
+// How often the same race was lost since it was last won, over all visits.
+const raceOf = (c, level) => tideOf(c) + ":" + level;
+export const lost = (c, level) => c.lost[raceOf(c, level)] ?? 0;
+const counts = it => Object.fromEntries(Object.entries(it ?? {}).filter(([, n]) => Number.isInteger(n) && n >= 0));
+
 // Somebody from before careers starts with the rivals their level says
 // they have beaten.
 export function read(it, level = 1) {
   const c = { ...year.read(it, level - 1), feats: wish.read(it?.feats) };
   return { ...c, look: wear.read(it?.look, c), said: typeof it?.said === "string" ? it.said : "",
-    told: Object.fromEntries(Object.entries(it?.told ?? {}).filter(([, n]) => Number.isInteger(n) && n > 0)),
+    told: counts(it?.told), lost: counts(it?.lost),
     skills: ["own", "knock"].filter(k => Array.isArray(it?.skills) && it.skills.includes(k)) };
 }
 // Two careers of one phone. The one that has come further counts, and every
 // feat and skill of both is there.
 export function both(mine, theirs) {
   const ahead = theirs.season > mine.season || theirs.season === mine.season && theirs.beaten > mine.beaten ? theirs : mine;
-  return read({ ...mine, season: ahead.season, beaten: ahead.beaten, feats: [...mine.feats, ...theirs.feats], skills: [...mine.skills, ...theirs.skills] });
+  return read({ ...mine, season: ahead.season, beaten: ahead.beaten, feats: [...mine.feats, ...theirs.feats], skills: [...mine.skills, ...theirs.skills], lost: { ...theirs.lost, ...mine.lost } });
 }
 export const careers = name => saved(name, 1, read, both);
 export const open = (c, level) => wish.open(c.feats, level);
@@ -116,7 +122,7 @@ export const change = c => ({ ...c, look: wear.next(c.look, c) });
 // What one finished race adds, and what is new in it. A new look is put
 // on at once.
 export function after(c, r) {
-  const won = wish.won(c.feats, r.level, r), next = { ...c, feats: [...c.feats, ...won], ...(r.won && year.after(c, r.field)) };
+  const won = wish.won(c.feats, r.level, r), next = { ...c, feats: [...c.feats, ...won], lost: { ...c.lost, [raceOf(c, r.level)]: r.won ? 0 : lost(c, r.level) + 1 }, ...(r.won && year.after(c, r.field)) };
   const gained = wear.gained(c, next);
   next.look = wear.newest(c.look, next, gained);
   return { career: next, news: { feats: won, beaten: next.beaten === c.beaten && next.season === c.season ? null : c.beaten, looks: gained } };
