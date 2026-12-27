@@ -57,9 +57,9 @@ async function builds(ten) {
   // c) translating, while both simple pictures move
   const plain = translator(...BAR); known.set(BAR.join("\0"), {parts: plain.parts, code: await plain.ready})
   const ways = [await webgl($("laneGl")), await webgpu($("laneGpu"))]; results.about.webgl = {name: (g => g.getParameter(g.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? g.RENDERER))(ways[0].gl), parallel: ways[0].parallel}
-  lanes = ways.map(lane); ticking = true; requestAnimationFrame(tick); await wait(900); check()
+  lanes = ways.map(lane); ticking = true; requestAnimationFrame(tick); await wait(600); check()
   results.refresh = round(sorted(ticks.slice(5).map((t, i, a) => i ? t - a[i - 1] : 1e9))[ticks.length - 6 >> 1], 2)
-  const calm = now(); await wait(1000); results.calm = {page: gap(ticks, calm, now()), webgl: gap(lanes[0].arrivals, calm, now()), webgpu: gap(lanes[1].arrivals, calm, now())}
+  const calm = now(); await wait(700); results.calm = {page: gap(ticks, calm, now()), webgl: gap(lanes[0].arrivals, calm, now()), webgpu: gap(lanes[1].arrivals, calm, now())}
   say(`${results.about.webgl.name}\nparallel building in WebGL 2: ${ways[0].parallel ? "yes" : "no"}; WebGPU: ${results.about.webgpu.vendor} ${results.about.webgpu.architecture}\none picture every ${results.refresh} ms; longest gap at rest: WebGL 2 ${results.calm.webgl}, WebGPU ${results.calm.webgpu} ms`)
   mark("T", "Translating in the worker", "busy"); for (let k = 0; k < 4; k++) sets.push(ten.map(fresh)); const t0 = now(), took = []; let last = t0
   await Promise.all(sets.flat().map(async pair => { const job = translator(...pair), code = await job.ready; took.push(now() - last); last = now(); known.set(pair.join("\0"), {parts: job.parts, code}) })); const t1 = now(); await frame(); await frame()
@@ -67,7 +67,7 @@ async function builds(ten) {
   say(`\nTRANSLATING ${took.length} programs in the worker: ${results.translate.all} ms, middle ${results.translate.one}, slowest ${results.translate.slowest}\nlongest gap meanwhile: page ${results.translate.gaps.page}, WebGL 2 ${results.translate.gaps.webgl}, WebGPU ${results.translate.gaps.webgpu} ms`)
   // a) and d) building them, by turns. Red while it builds. Whether the canvases go on sliding then, only a recording of the screen can tell.
   const rows = results.builds = [], alone = results.alone = {}, together = results.together = {}
-  const go = async (w, n, texts, what) => { check(); mark(n + "LP"[w], `${ways[w].name} builds ${what}`, "busy"); await frame(); await frame(); await wait(60); const [from, to] = await build(ways[w], texts, check); mark(n + "LP"[w], `${ways[w].name}: ${Math.round(to - from)} ms`, "free"); await frame(); await frame(); await wait(260)
+  const go = async (w, n, texts, what) => { check(); mark(n + "LP"[w], `${ways[w].name} builds ${what}`, "busy"); await frame(); await frame(); await wait(60); const [from, to] = await build(ways[w], texts, check); mark(n + "LP"[w], `${ways[w].name}: ${Math.round(to - from)} ms`, "free"); await frame(); await frame(); await wait(130)
     return {ms: round(to - from), gap: gap(lanes[w].arrivals, from, to + 40), other: gap(lanes[1 - w].arrivals, from, to + 40), page: gap(ticks, from, to + 40), from: round(from - begun), to: round(to - begun)} }
   for (let i = 0; i < ten.length; i++) { const r = {id: ten[i].id}; for (const w of i % 2 ? [1, 0] : [0, 1]) r[w ? "webgpu" : "webgl"] = await go(w, i + 1, [sets[w][i]], "program " + (i + 1)); rows.push(r) }
   for (const k of ["webgl", "webgpu"]) alone[k] = {sum: round(rows.reduce((s, r) => s + r[k].ms, 0)), longestGap: Math.max(...rows.map(r => r[k].gap)), middleGap: at(rows.map(r => r[k].gap), .5), page: Math.max(...rows.map(r => r[k].page))}
