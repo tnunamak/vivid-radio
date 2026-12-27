@@ -313,7 +313,7 @@ test("a first match that began in private is never told of, however the switch i
   q.lesson.hush(); lesson.watch({ now: true }); look(); assert.deepEqual(q.rows.splice(0), [{ game: "hitch", what: "idea", why: "One!" }]);
 });
 for (const id of Object.keys(TAUGHT)) test(id + ": while the hand shows the move again in the match, the page still tells of the match and never of the hand's copy", async () => {
-  let clock = 0; const page = await openPage(new URL("./next/" + GAMES[id].folder + "/page.mjs?copy", import.meta.url).href, { newcomer: true, performance: { now: () => clock }, localStorage: phone }), { playing } = page;
+  let clock = 0; const own = new Map(), disk = { getItem: k => own.get(k) ?? null, setItem: (k, v) => void own.set(k, v), removeItem: k => void own.delete(k) }, page = await openPage(new URL("./next/" + GAMES[id].folder + "/page.mjs?again", import.meta.url).href, { newcomer: true, performance: { now: () => clock }, localStorage: disk }), { playing } = page;
   const run = (n, look) => { for (let i = 0; i < n; i++) { clock += 1000 / 60; page.frame(); look?.(i); } };
   run(20); document.querySelector("#how").onclick({}); run(2); const { seed } = playing.s; let was = playing.s.tick;
   run(480, i => { const { s, log } = playing; assert.ok(s.seed === seed && s.tick >= was && s.tick - was < 6 && !log.length, `picture ${i}: from tick ${was} to ${s.tick}`); was = s.tick; });
