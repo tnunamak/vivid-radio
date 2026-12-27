@@ -289,4 +289,7 @@ test("the longest drawing gets onto the card whole, in the winner's rope, and th
   assert.equal(shoalOf(made.sent).length, 3 + 5 + 6 + 11, "only the fish of the drawing are left"); assert.equal(made.kinds[1], 1); assert.equal(made.bent[0], Math.fround(end(9).red.x));
   const [words, letters] = made.sent.find(([d]) => d.length === 720); assert.ok(letters < words.length, "there is no room for all words");
   for (let age = 0; age < 3; age += .05) paint(age);
+  // Red may have been about to cut when the match ended. Its blade goes with the match, in both pictures.
+  const seen = (age, marks) => { const g = pencil().getContext(), look = { ...plainLook(s), end, marks, clock: age, effects: [{ kind: "end", winner: 1, at: 0 }] }; let fills = 0; g.fill = () => void fills++; made.sent.length = 0; scene.draw(s, look, 1 / 60); const all = made.sent.map(q => q[1]).join(); draw(g, s, look); return [all, fills]; }, blade = [{ side: 1, x: 200, y: 400, along: 1, sure: 1, show: 1 }];
+  for (const i of [0, 1]) { assert.notEqual(seen(.05, blade)[i], seen(.05, [])[i], "the blade is not seen at all"); assert.equal(seen(9, blade)[i], seen(9, [])[i], "the blade lies across the drawing"); }
 });
