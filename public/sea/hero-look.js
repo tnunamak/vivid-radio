@@ -22,8 +22,11 @@ float starsAt(vec3 d,float n,float size){vec3 p=d*n,i=floor(p); float o=0.;
   for(int x=0;x<8;x++){vec3 c=i+vec3(x&1,(x>>1)&1,(x>>2)&1)-step(fract(p),vec3(.5)); float k=hash3(c+31.7); if(k<.55)continue;
     vec3 at=normalize(c+.25+.5*vec3(hash3(c+1.3),hash3(c+5.1),hash3(c+9.7))); float r=length(d-at)/size; o+=exp(-r*r)*(k-.5)*2.2;}
   return o;}
-vec3 nightInside(vec3 d){
-  float px=max(length(dFdx(d)),length(dFdy(d))),veil=noise3(d*3.2+2.)*noise3(d*7.+9.);
+vec3 nightInside(vec3 d,float open){
+  float px=max(length(dFdx(d)),length(dFdy(d)));
+  // Neighbours must still agree on a star's width where the gel turns opaque.
+  if(open==0.)return vec3(0.);
+  float veil=noise3(d*3.2+2.)*noise3(d*7.+9.);
   vec3 c=vec3(.012,.010,.05)+vec3(.34,.07,.42)*veil*veil*2.2+vec3(.02,.12,.26)*pow(noise3(d*4.1+20.),3.);
   float a=max(.005,px*.8),b=max(.0032,px*.7);
   c+=vec3(1.,.82,.6)*starsAt(d,11.,a)*min(1.,.000025/(a*a)*1.)*1.6+vec3(.6,.75,1.)*starsAt(d,23.,b)*min(1.,.0000102/(b*b))*.9;
