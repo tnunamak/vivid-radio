@@ -217,17 +217,6 @@ export function offer(board, side, k) {
   return best;
 }
 
-// What is shown of claims(): a colour that has come stays for a moment, or the fish at the edge of a loop would flicker.
-const STAYS = 30;
-export function steady() {
-  const shown = new Map();
-  return (whose, tick) => {
-    for (const [id, side] of whose) { const was = shown.get(id); if (!was || was.side === side || tick - was.since >= STAYS) shown.set(id, { side, since: was?.side === side ? was.since : tick }); }
-    for (const [id, was] of shown) if (!whose.has(id) && tick - was.since >= STAYS) shown.delete(id);
-    return new Map([...shown].map(([id, { side }]) => [id, side]));
-  };
-}
-
 // The ring that this line has begun around some fish, if at most `open` of its length is still missing. It starts at the point j of the line.
 // The fish are counted along the way: every piece of the line turns those around that it passes on one side (as in inside()).
 export function ring(board, side, open = .4) {
@@ -244,16 +233,27 @@ export function ring(board, side, open = .4) {
   return best && { polygon: w.slice(best.j), ...best };
 }
 
-// Whose fish are these, if everybody closed their loop now by the shortest way? A loop counts from the moment
-// that only a third of its line is missing. While two lines are tied, a cut
-// that somebody is near says it too. Whoever is nearest to closing has the fish.
+// The ring that closes if this swimmer now goes to its own line by the shortest way. Not the one with the most fish, as in ring():
+// a fish that is out of the ring that closes has to be seen to be out before it closes. Behind the swimmer 30 of its line are too fresh.
+export function closing(board, side) {
+  const w = board.needles[side].wake, head = w.at(-1); let best = null;
+  for (let j = w.length - 1; j >= 0; j--) {
+    const long = head.d - w[j].d, left = dist(head, w[j]);
+    if (long >= 30 && left <= long * .4 && (!best || left < best.left)) best = { left, j };
+  }
+  return best && { polygon: w.slice(best.j), ...best };
+}
+
+// Whose fish are these, if everybody closed their loop now by the shortest way? While two lines are tied, a cut
+// that somebody is near says it too. Whoever is nearest to closing has the fish. What is shown of it is not held
+// for a moment, not even against flickering: a fish that shows a colour is caught in it, and one that is out shows none.
 // Returns the side of every fish that is in somebody's loop, by its id.
 export function claims(board, hints = []) {
   const all = [];
   for (const [side, h] of hints.entries()) if (h && dist(board.needles[side], h.p) < 90) all.push({ side, polygon: h.polygon, left: dist(board.needles[side], h.p) });
   for (const side of [0, 1]) {
     if (board.needles[side].still > 0) continue; // Nobody closes a loop whose line has just been broken.
-    const best = ring(board, side);
+    const best = closing(board, side);
     if (best) all.push({ side, ...best });
   }
   const whose = new Map(); all.sort((a, b) => b.left - a.left);
