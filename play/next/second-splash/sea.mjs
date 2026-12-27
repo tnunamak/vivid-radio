@@ -263,7 +263,7 @@ export function ocean() {
   mesh.add(spray.points);
   const giant = whale(common), banks = reef(common), shoal = silver(common);
   backdrop.add(skylight(common), giant.mesh, banks.mesh, shoal.mesh);
-  let passer = null, turn = 0;
+  let passer = null, course = 0;
   return { mesh,
     prepare(renderer, camera) {
       renderer.setRenderTarget(target);
@@ -275,7 +275,7 @@ export function ocean() {
     // before the first picture.
     expect(renderer, camera) {
       if (passer) return;
-      passer = serpent(); passer.reset(turn);
+      passer = serpent(); passer.reset(course);
       renderer.setRenderTarget(target);
       renderer.compileAsync(passer.mesh, camera, backdrop).then(() => { backdrop.add(passer.mesh); });
       renderer.setRenderTarget(null);
@@ -296,7 +296,7 @@ export function ocean() {
       giant.reset(s.seed);
       banks.reset(s, coming);
       shoal.reset(s);
-      turn = s.seed; passer?.reset(turn);
+      course = s.seed; passer?.reset(course);
       // Only one thing swims in front of the moon, and it is seen whole.
       shoal.mesh.visible = !own.glow;
       rests.reset();
