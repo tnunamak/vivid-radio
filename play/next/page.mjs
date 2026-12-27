@@ -32,7 +32,7 @@ function press(button, act) {
 list.addEventListener("click", e => { if (owed && e.detail && e.timeStamp - lifted < 3000) { owed = false; e.preventDefault(); e.stopPropagation(); } }, true);
 function open(id, seen) {
   desk.open(id, page(), seen); frame?.remove(); const { name, folder } = GAMES[id]; document.title = find("#name").textContent = name;
-  list.hidden = true; stage.hidden = false; sheet.hidden = true; stage.inert = false; place();
+  list.hidden = true; stage.hidden = false; sheet.hidden = true; stage.inert = false;
   // A new frame each time leaves nothing behind for the Back button.
   const mine = frame = Object.assign(document.createElement("iframe"), { title: name, src: new URL(folder + "/index.html?seed=", HERE).href + chance(2 ** 31) });
   mine.onload = () => {
@@ -43,7 +43,7 @@ function open(id, seen) {
     view.addEventListener("pointerup", () => { if (!page()?.muted) page()?.sound.ready(); }); // An iPhone only wakes its sound as a finger lifts.
     view.addEventListener("keydown", e => { if (e.key === "Escape") rest(); });
   };
-  stage.prepend(mine);
+  stage.prepend(mine); place(); // Only now does the line about recording know that a game is there.
 }
 // Back on the phone and All games lead to the same list, at the place where it was left.
 function home() {
