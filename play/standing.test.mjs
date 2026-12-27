@@ -26,7 +26,7 @@ test("a card shows what was done, from the numbers on the phone", () => {
   assert.equal(plays(view(own), "hitch"), 6); assert.equal(plays(view(open), "hitch"), 2); const takeme = SHOWN.find(([id]) => id === "takeme")[2]; assert.equal(lit(view(own), takeme), 9); assert.equal(lit(view(open), takeme), 3);
 });
 test("one card at most is new: the first game never played, then today's race, then none", () => {
-  assert.deepEqual(fresh({}), ["secondsplash"]); assert.deepEqual(fresh({ "plays:secondsplash": 1 }), ["takeme"]); assert.deepEqual(fresh({ ...all, "plays:hitch": 0 }), ["hitch"]);
+  assert.deepEqual(fresh({}), [], "for a newcomer everything is new"); assert.deepEqual(fresh({ "plays:hitch": 1 }), ["secondsplash"]); assert.deepEqual(fresh({ "plays:secondsplash": 1 }), ["takeme"]); assert.deepEqual(fresh({ ...all, "plays:hitch": 0 }), ["hitch"]);
   const race = (day, career = { season: 1, beaten: 1 }) => ({ ...all, "progress:secondsplash": career, "progress:secondsplash:today": { races: [{ day: "2027-01-03" }, { day }] } });
   assert.deepEqual(fresh(race("2027-01-04")), ["secondsplash"]); assert.equal(of(race("2027-01-04"), "secondsplash").says, "Today's race"); assert.deepEqual(fresh(race("2027-01-05")), []); assert.deepEqual(fresh(race("2027-01-04", { season: 1, beaten: 0 })), [], "its door is still shut"); assert.deepEqual(fresh({ ...race("2027-01-04"), "plays:unfell": 0 }), ["unfell"]);
 });

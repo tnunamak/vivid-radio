@@ -20,10 +20,10 @@ export const today = (now = new Date()) => [now.getFullYear(), now.getMonth() + 
 const waits = (shelf, it, day) => !!it.daily && lit(shelf, it) > 0 && !kept(shelf, it.daily).some(q => Array.isArray(q?.races) && q.races.some(r => r?.day === day));
 
 // New is the first game in the order that was never played here. When there is none it is the race of today,
-// until it was swum. Then nothing is new.
+// until it was swum. Then nothing is new. For whoever has played nothing yet everything is, so nothing is marked.
 export function standing(shelf, shown, day = today()) {
   const all = shown.map(([id, line, it]) => { const n = plays(shelf, id), have = lit(shelf, it); return { id, line, it, n, have, says: !n ? it.brief : have === null ? often(n) : "", tells: !n ? "" : have === null ? often(n) + "." : `${have} of ${it.sign.most} ${it.sign.what}.` }; });
-  const fresh = all.find(q => !q.n) ?? all.find(q => waits(shelf, q.it, day));
+  const fresh = all.some(q => q.n) && all.find(q => !q.n) || all.find(q => waits(shelf, q.it, day));
   return all.map(q => ({ ...q, fresh: q === fresh, says: q === fresh && q.n ? "Today's race" : q.says }));
 }
 
