@@ -1116,11 +1116,11 @@ test("stall notes name recent work, forget stale work, and stop after forty even
   assert.equal(sent.length, count)
 })
 
-test("the report says whether WebGPU has an adapter and its family, and nothing else about the chip", async () => {
+test("the report says whether WebGPU has an adapter, its family and two abilities, and nothing else about the chip", async () => {
   const {adapterOf, createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
   const info = {vendor: "arm", architecture: "valhall", device: "0x1234", description: "Mali-G715"}, asked = answer => ({requestAdapter: async () => answer})
-  assert.deepEqual(await adapterOf(asked({info, limits: {}})), {adapter: true, family: "valhall"})
-  assert.deepEqual(await adapterOf(asked({})), {adapter: true, family: ""})
+  assert.deepEqual(await adapterOf(asked({info, limits: {}, features: new Set(["shader-f16", "subgroups"])})), {adapter: true, family: "valhall", half: true, times: false})
+  assert.deepEqual(await adapterOf(asked({features: new Set(["timestamp-query"])})), {adapter: true, family: "", half: false, times: true}); assert.deepEqual(await adapterOf(asked({})), {adapter: true, family: "", half: false, times: false})
   for (const gpu of [undefined, asked(null), {requestAdapter: async () => { throw Error("no") }}]) assert.deepEqual(await adapterOf(gpu), {adapter: false})
   const sent = [], report = createReport({store: null, clock: () => 5, post: text => sent.push(JSON.parse(text))})
   report.say("webgpu", await adapterOf(asked({info: {architecture: "x".repeat(900)}}))); report.open(); report.send()

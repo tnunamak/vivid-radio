@@ -176,9 +176,10 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
   }
 }
 
-/** Whether this device could draw through WebGPU, and the family its chip belongs to. Of all that an adapter tells, only this may leave the page. */
+/** Whether this device could draw through WebGPU, the family its chip belongs to (some browsers keep that empty), and two abilities a faster sea would use:
+ * numbers of half the size, and the time each picture takes. Of all that an adapter tells, only this may leave the page. */
 export async function adapterOf(gpu) {
-  try { const adapter = await gpu?.requestAdapter(); return adapter ? {adapter: true, family: String(adapter.info?.architecture ?? "").slice(0, 40)} : {adapter: false} }
+  try { const adapter = await gpu?.requestAdapter(); return adapter ? {adapter: true, family: String(adapter.info?.architecture ?? "").slice(0, 40), half: !!adapter.features?.has("shader-f16"), times: !!adapter.features?.has("timestamp-query")} : {adapter: false} }
   catch { return {adapter: false} }
 }
 
