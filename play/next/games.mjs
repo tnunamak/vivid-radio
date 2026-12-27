@@ -25,10 +25,10 @@ export const SHOWN = [
     sign: { mark: "dot", most: 10, what: "rivals beaten", colours: ["#ff6a4d", "#b78cff", "#ff8fc0", "#5fd39a", "#6fa8ff"], from: [["progress:secondsplash", "beaten", -5, [5, "season"]]] } }],
   ["takeme", "Grab a hand, pull, let go. Reach the moon as two.", { brief: "Pull. Let go. Fly.", at: "50% 65%",
     sign: { mark: "dot", most: 18, what: "steps to the moon", colours: ["#ffe9a8"], from: [["level:takeme", "at"]] } }],
-  ["doublecross", "Loop the fish. Cut Red's line before it closes.", { brief: "Cut your rival's line.", at: "50% 100%",
+  ["doublecross", "Loop the fish. Cut Red's line before it closes.", { brief: "Cut your rival's line.", at: "50% 30%",
     sign: { mark: "ring", most: 7, what: "Reds beaten", colours: ["#8fe6ff"], from: [["progress:doublecross", "scars"], ["level:doublecross", "at", -1]] } }],
   ["byabreath", "Steer your ring through red. Surface first.", { brief: "Steer through. Surface first.", at: "50% 30%" }],
-  ["hitch", "Swim through its loop to knot the serpent.", { brief: "Knot the serpent.", at: "50% 10%" }],
+  ["hitch", "Swim through its loop to knot the serpent.", { brief: "Knot the serpent.", at: "50% 30%" }],
   ["unfell", "Pull the star's trail so it lands on your side.", { brief: "Steer the falling star.", at: "50% 35%",
     sign: { mark: "star", most: 5, what: "tides reached", colours: ["#ffe08a"], from: [["level:unfell", "at"]] } }],
 ];
