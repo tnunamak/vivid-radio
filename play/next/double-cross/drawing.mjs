@@ -5,7 +5,7 @@ import { W, clamp, dist, mix } from "../../kit/run.mjs";
 import { closing } from "./closing.mjs";
 import { LEVELS } from "./rules.mjs";
 import { curled } from "./sight.mjs";
-import { inside, ring } from "./wake.mjs";
+import { closing as nearest } from "./wake.mjs";
 
 const MOST = 3, WORTH = 5, CATCHES = 260; // CATCHES: how far the pen is ahead when a closed ring is all on fire.
 const SLASH = 62; // Half of the stroke that goes through a line.
@@ -15,17 +15,18 @@ export const PLACE = { left: 40, right: W - 40, top: 100, bottom: 505, above: 28
   best: 535, result: 570, score: 607, red: { x: 264, y: 680, size: 2.15 }, says: { x: 172, y: 638 }, touch: { x: 330, y: 662 }, again: 700,
   rope: { from: -12, to: 200, y: 690, first: 12, step: 17, wide: 8.8, tall: 14.5 } };
 
-// Watches a match and keeps what its drawing may need. It only looks.
+// Watches a match and keeps what its drawing may need. It only looks. whose: the colours that were seen right before this step, for
+// what the end says of a cut is what was seen: so many fish leapt away.
 export function tale() {
   const rings = [], cuts = [];
-  return { rings, cuts, saw(s) {
+  return { rings, cuts, saw(s, whose) {
     for (const e of s.events) {
       if (e.kind === "loop" && e.catch.length) rings.push({ side: e.side, line: e.polygon, fish: e.catch.map(f => ({ ...f })), at: s.tick });
       if (e.kind !== "snap") continue;
       // The line as it was right before the cut, and the ring that it had begun there.
       const wake = [...e.dead, ...s.needles[e.side].wake.slice(1)], needles = [], at = e.dead.at(-1); needles[e.side] = { wake };
-      const it = ring({ needles, fish: s.fish }, e.side, .62);
-      if (it && it.polygon[0].d < at.d) cuts.push({ side: e.side, line: it.polygon, at, fish: s.fish.filter(f => inside(f, it.polygon)).map(f => ({ ...f })), angle: s.needles[e.by].angle });
+      const it = nearest({ needles, fish: s.fish }, e.side), fish = s.fish.filter(f => whose.get(f.id) === e.side).map(f => ({ ...f }));
+      if (it && fish.length && it.polygon[0].d < at.d) cuts.push({ side: e.side, line: it.polygon, at, fish, angle: s.needles[e.by].angle });
     }
   } };
 }

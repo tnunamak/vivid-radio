@@ -217,17 +217,6 @@ export function offer(board, side, k) {
   return best;
 }
 
-// What is shown of claims(): a colour that has come stays for a moment, or the fish at the edge of a loop would flicker.
-const STAYS = 30;
-export function steady() {
-  const shown = new Map();
-  return (whose, tick) => {
-    for (const [id, side] of whose) { const was = shown.get(id); if (!was || was.side === side || tick - was.since >= STAYS) shown.set(id, { side, since: was?.side === side ? was.since : tick }); }
-    for (const [id, was] of shown) if (!whose.has(id) && tick - was.since >= STAYS) shown.delete(id);
-    return new Map([...shown].map(([id, { side }]) => [id, side]));
-  };
-}
-
 // The ring that this line has begun around some fish, if at most `open` of its length is still missing. It starts at the point j of the line.
 // The fish are counted along the way: every piece of the line turns those around that it passes on one side (as in inside()).
 export function ring(board, side, open = .4) {
@@ -244,16 +233,36 @@ export function ring(board, side, open = .4) {
   return best && { polygon: w.slice(best.j), ...best };
 }
 
-// Whose fish are these, if everybody closed their loop now by the shortest way? A loop counts from the moment
-// that only a third of its line is missing. While two lines are tied, a cut
-// that somebody is near says it too. Whoever is nearest to closing has the fish.
+// The ring that closes if this swimmer now goes to its own line by the shortest way. Not the one with the most fish, as in ring():
+// a fish that is out of the ring that closes has to be seen to be out before it closes. Behind the swimmer 30 of its line are too fresh.
+export function closing(board, side) {
+  const w = board.needles[side].wake, head = w.at(-1); let best = null, wide = null, left = 0;
+  for (let j = w.length - 1; j >= 0; j--) {
+    const long = head.d - w[j].d, was = left; left = dist(head, w[j]); if (long < 30 || left > long * .4) continue;
+    if (!best || left < best.left) best = { left, j };
+    if (long >= TURN && left <= was && (!wide || left < wide.left)) wide = { left, j }; // Where the line still leads away, it is the end of the turn.
+  }
+  // In a sharp turn a swimmer comes near the line right behind it, mostly to go on along it. Such a ring with one fish or none in
+  // it counts only when it is about to run into that line. Otherwise all the fish of the big ring would turn gold for a moment.
+  if (wide && head.d - w[best.j].d < TURN && !hits(w)) { const small = w.slice(best.j); if (board.fish.filter(f => inside(f, small)).length < 2) best = wide; }
+  return best && { polygon: w.slice(best.j), ...best };
+}
+const TURN = 130, AHEAD = 8; // A ring shorter than TURN may be nothing but a turn.
+function hits(w) { // Whether it crosses its own turn if it goes straight on for AHEAD.
+  const head = w.at(-1), was = w.at(-2), far = dist(was, head); if (!far) return false; const to = lerp(was, head, 1 + AHEAD / far);
+  for (let j = w.length - 1; j > 0 && head.d - w[j].d < TURN; j--) if (head.d - w[j].d > AHEAD && intersection(head, to, w[j - 1], w[j], was, w[j - 2])) return true; return false;
+}
+
+// Whose fish are these, if everybody closed their loop now by the shortest way? While two lines are tied, a cut
+// that somebody is near says it too. Whoever is nearest to closing has the fish. What is shown of it is not held
+// for a moment, not even against flickering: a fish that shows a colour is caught in it, and one that is out shows none.
 // Returns the side of every fish that is in somebody's loop, by its id.
 export function claims(board, hints = []) {
   const all = [];
   for (const [side, h] of hints.entries()) if (h && dist(board.needles[side], h.p) < 90) all.push({ side, polygon: h.polygon, left: dist(board.needles[side], h.p) });
   for (const side of [0, 1]) {
     if (board.needles[side].still > 0) continue; // Nobody closes a loop whose line has just been broken.
-    const best = ring(board, side);
+    const best = closing(board, side);
     if (best) all.push({ side, ...best });
   }
   const whose = new Map(); all.sort((a, b) => b.left - a.left);

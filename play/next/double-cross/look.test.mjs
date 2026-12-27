@@ -6,7 +6,7 @@ import test from "node:test";
 import { W, H, random } from "../../kit/run.mjs";
 import { LEVELS, SNAP as N, start, step } from "./rules.mjs";
 import { red } from "./red.mjs";
-import { breaks, claims, steady } from "./wake.mjs";
+import { breaks, claims, inside } from "./wake.mjs";
 import { FREE, arrived, freed, marks, ripe } from "./sight.mjs";
 import { SLOW, createPace } from "./pace.mjs";
 import { BARS, WAY, barX, createScene, springs } from "./scene.mjs";
@@ -210,13 +210,63 @@ test("the fish of a broken loop leap up and are nobody's before anybody has them
   assert.equal(freed(effects, 1.4).size, 1); assert.equal(freed(effects, 1 + FREE).size, 0);
 });
 
-test("the colour of a fish stays for a quarter of a second at least, comes at once, and is the true one after that", () => {
-  const show = steady(), at = (tick, side) => show(new Map(side == null ? [] : [[7, side]]), tick).get(7);
-  assert.equal(at(0, 0), 0); assert.equal(at(3), 0, "it flickered"); assert.equal(at(27, 1), 0); assert.equal(at(30, 1), 1); assert.equal(at(57), 1); assert.equal(at(60), undefined); assert.equal(at(61, 1), 1);
-  // In whole matches, too, nothing that is shown is shorter.
-  let seen = 0, short = 0;
-  for (let seed = 3; seed < 9; seed++) { const s = begin(seed), hand = thumb(seed), show = steady(), since = new Map(); for (let i = 0; i < 3000 && !s.over; i++) { step(s, [hand(s.tick)]); if (s.tick % 3) continue; const now = show(claims(s), s.tick); for (const [id, q] of since) if (now.get(id) !== q.side) { seen++; if (s.tick - q.at < 30) short++; since.delete(id); } for (const [id, side] of now) if (!since.has(id)) since.set(id, { side, at: s.tick }); } }
-  assert.ok(seen > 20, seen + " colours"); assert.equal(short, 0);
+test("whoever closes a ring gets exactly the fish that show the colour, but for one that lies on the line itself", () => {
+  let rings = 0, fish = 0; const wrong = [];
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = begin(seed), hand = thumb(seed); let shown = claims(s);
+    while (!s.over) {
+      const was = s.fish.map(({ id, x, y }) => ({ id, x, y })); step(s, [hand(s.tick)]);
+      for (const { kind, side, catch: got, polygon: line } of s.events) {
+        if (kind !== "loop" || !got.length && line.at(-1).d - line[0].d < 130) continue; // A turn on the spot is no ring.
+        rings++; fish += got.length;
+        for (const f of was) if ((shown.get(f.id) === side) !== got.some(g => g.id === f.id) && Math.min(...line.map(p => Math.hypot(p.x - f.x, p.y - f.y))) > 3) wrong.push(`${seed}: ${f.id} at ${s.t.toFixed(1)}`);
+      }
+      if (s.tick % 3 === 0 || s.events.length) shown = claims(s);
+    }
+  }
+  assert.ok(rings > 200 && fish > 900, `${rings} rings, ${fish} fish`); assert.deepEqual(wrong, []);
+});
+
+// Whose colour is seen when a line has come along these corners.
+function on(...corners) {
+  const wake = [{ x: corners[0][0], y: corners[0][1], d: 0 }]; for (const [x, y] of corners.slice(1)) { const a = wake.at(-1), far = Math.hypot(x - a.x, y - a.y); for (let i = 5; i <= far; i += 5) wake.push({ x: a.x + (x - a.x) * i / far, y: a.y + (y - a.y) * i / far, d: a.d + i }); }
+  const all = [0, 1].map(side => { const needles = [{ wake: [{ x: 9, y: 700, d: 0 }], still: 0 }]; needles.splice(side, 0, { wake, ...wake.at(-1), still: 0 }); return [...claims({ fish: [{ id: 1, x: 150, y: 308 }, { id: 2, x: 280, y: 400 }], needles })].map(([id, whose]) => { assert.equal(whose, side); return id; }).sort(); });
+  assert.deepEqual(all[0], all[1], "Red's line is read in another way"); return all[0];
+}
+test("a fish loses its colour as soon as the shortest way to close leaves it out", () => {
+  assert.deepEqual(on([40, 300], [340, 300], [340, 500], [40, 500], [40, 340]), [1, 2], "back to the beginning");
+  assert.deepEqual(on([40, 300], [340, 300], [340, 500], [200, 500], [200, 340]), [2], "up to the middle, past the first fish");
+});
+
+test("a sharp turn before the ring closes does not take the colour from its fish, unless the swimmer runs into the turn itself", () => {
+  const big = [[40, 300], [340, 300], [340, 500], [40, 500], [40, 380]];
+  assert.deepEqual(on(...big), [1, 2]); assert.deepEqual(on(...big, [70, 380], [70, 390], [55, 390]), [1, 2], "it turns beside its line");
+  assert.deepEqual(on(...big, [70, 380], [70, 390], [45, 390]), [], "it is about to close the small one");
+  let groups = 0; const gone = [];
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = begin(seed), hand = thumb(seed); let was = claims(s), lost = [];
+    while (!s.over) {
+      step(s, [hand(s.tick)]); const now = claims(s);
+      if (s.events.some(e => e.kind === "loop" || e.kind === "snap")) lost = [];
+      else for (const side of [0, 1]) {
+        const w = s.needles[side].wake, head = w.at(-1); let at = null, left = Infinity;
+        for (const [j, p] of w.entries()) { const long = head.d - p.d, far = Math.hypot(p.x - head.x, p.y - head.y); if (long >= 30 && far <= long * .4 && far < left) { at = j; left = far; } }
+        const turn = at !== null && head.d - w[at].d < 130 && !s.fish.some(f => inside(f, w.slice(at))), ids = s.fish.filter(f => was.get(f.id) === side && !now.has(f.id)).map(f => f.id);
+        if (ids.length > 2) { groups++; if (turn) lost.push({ side, ids, tick: s.tick }); }
+      }
+      lost = lost.filter(q => { if (s.tick - q.tick > 24) return false; const back = q.ids.filter(id => now.get(id) === q.side).length > 2; if (back) gone.push(`${seed}: ${q.ids.length} at ${q.tick}`); return !back; });
+      was = now;
+    }
+  }
+  assert.ok(groups > 30, groups + " groups"); assert.deepEqual(gone, []);
+});
+
+test("in the plain picture too a colour comes and goes softly", () => {
+  const s = begin(4), g = pencil().getContext(), f = s.fish[0], all = []; let at = null; s.fish = [f]; const fill = Object.getOwnPropertyDescriptor(g, "fillStyle");
+  Object.assign(g, { fill() { if (String(g.fillStyle).startsWith("rgb(")) at = g.fillStyle.match(/\d+/g).map(Number); } });
+  const see = (clock, whose) => { at = null; draw(g, s, { ...plainLook(s), clock, whose }); all.push(at); return at; }, none = new Map(), yours = new Map([[f.id, 0]]);
+  const gold = see(100, none), first = see(100 + 1 / 60, yours); let last; for (let i = 2; i < 60; i++) last = see(100 + i / 60, yours);
+  assert.ok(first[0] < gold[0] && first[0] > gold[0] - 60, `${gold} jumps to ${first}`); assert.ok(last[0] < 140, "it never gets there"); const back = see(101, none); assert.ok(back[0] > last[0] && back[0] < last[0] + 60, "it goes at once");
 });
 
 test("with reduced motion a cut neither flickers nor whips", () => {

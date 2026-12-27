@@ -6,33 +6,36 @@ import { dist, random } from "../../kit/run.mjs";
 import { PARTS, closing } from "./closing.mjs";
 import { PLACE, drawing, ending, rope, tale } from "./drawing.mjs";
 import { LEVELS, start, step } from "./rules.mjs";
-import { inside } from "./wake.mjs";
+import { claims, inside } from "./wake.mjs";
 
 // A thumb that draws circles, so that there are rings to choose from.
 function whole(seed) {
-  const s = start(seed, { snap: true, level: 1 + seed % LEVELS }), kept = tale(), r = random(seed), events = []; let x = 200, y = 400, a = 0, bend = .05, until = 0;
+  const s = start(seed, { snap: true, level: 1 + seed % LEVELS }), kept = tale(), r = random(seed), events = [], leapt = []; let x = 200, y = 400, a = 0, bend = .05, until = 0, shown = claims(s);
   while (!s.over) {
-    if (s.tick >= until) { until = s.tick + r.in(90, 200); bend = r.in(.02, .05) * (r.in(0, 1) < .5 ? -1 : 1); } a += bend; x += Math.cos(a) * 1.2; y += Math.sin(a) * 1.2;
-    step(s, [{ down: true, x, y }]); kept.saw(s); events.push(...s.events);
+    if (s.tick >= until) { until = s.tick + r.in(90, 200); bend = r.in(.015, .03) * (r.in(0, 1) < .5 ? -1 : 1); } a += bend; x += Math.cos(a) * 2; y += Math.sin(a) * 2;
+    if (x < 40 || x > 360 || y < 120 || y > 660) a = Math.atan2(400 - y, 200 - x);
+    step(s, [{ down: true, x, y }]); kept.saw(s, shown); events.push(...s.events);
+    for (const e of s.events) if (e.kind === "snap") leapt.push({ side: e.side, at: e.dead.at(-1), n: s.fish.filter(f => shown.get(f.id) === e.side).length });
+    if (s.tick % 3 === 0 || s.events.length) shown = claims(s);
   }
-  return { s, kept, events };
+  return { s, kept, events, leapt };
 }
 const matches = Array.from({ length: 24 }, (_, i) => whole(i + 1));
 
 test("the drawing is the winner's three biggest rings in their order, and the dearest cut into the loser's line if it was worth a word", () => {
   let wins = 0, losses = 0, none = 0;
-  for (const { s, kept, events } of matches) {
+  for (const { s, kept, events, leapt } of matches) {
     const { rings, turn } = drawing(kept, s.winner); if (s.winner === null) { assert.equal(turn, null); continue; }
     const caught = events.filter(e => e.kind === "loop" && e.side === s.winner && e.catch.length).map(e => e.catch.length).sort((a, b) => b - a);
     assert.deepEqual(rings.map(r => r.fish.length).sort((a, b) => b - a), caught.slice(0, 3)); assert.ok(rings.every((r, i) => !i || r.at > rings[i - 1].at));
     for (const { line, fish, side } of rings) { assert.equal(side, s.winner); for (const f of fish) assert.ok(inside(f, line)); }
-    const dear = Math.max(0, ...kept.cuts.filter(c => c.side !== s.winner).map(c => c.fish.length)), least = s.winner ? 1 : 5;
+    const dear = Math.max(0, ...leapt.filter(c => c.side !== s.winner).map(c => c.n)), least = s.winner ? 1 : 5;
     if (dear < least) { none++; assert.equal(turn, null, "a cut that cost nothing is told"); continue; }
     assert.equal(turn.fish.length, dear); assert.equal(turn.side, 1 - s.winner); s.winner ? losses++ : wins++;
-    for (const f of turn.fish) assert.ok(inside(f, turn.line)); assert.ok(events.some(e => e.kind === "snap" && e.side === turn.side && e.dead.at(-1) === turn.at), "nobody cut there");
+    assert.equal(turn.fish.length, leapt.find(q => q.at === turn.at).n, "it tells another number than leapt away"); assert.ok(turn.fish.filter(f => inside(f, turn.line)).length >= turn.fish.length - 1, "they were not in that ring"); assert.ok(events.some(e => e.kind === "snap" && e.side === turn.side && e.dead.at(-1) === turn.at), "nobody cut there");
   }
   const cut = (side, n) => ({ rings: [], cuts: [{ side, fish: Array(n).fill({}) }] }); assert.equal(drawing(cut(1, 4), 0).turn, null, "a small cut won nothing"); assert.ok(drawing(cut(1, 5), 0).turn); assert.ok(drawing(cut(0, 1), 1).turn); assert.equal(drawing(cut(0, 9), 0).turn, null, "a winner is told of a loss");
-  assert.ok(wins + losses > 5 && none > 0, `${wins} wins, ${losses} losses, ${none} without a cut`);
+  assert.ok(wins > 1 && losses > 1 && none > 0, `${wins} wins, ${losses} losses, ${none} without a cut`);
 });
 
 const edge = line => ({ l: Math.min(...line.map(p => p.x)), r: Math.max(...line.map(p => p.x)), t: Math.min(...line.map(p => p.y)), b: Math.max(...line.map(p => p.y)) });

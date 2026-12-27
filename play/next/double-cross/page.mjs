@@ -9,7 +9,7 @@ import { namesOf, rolesOf } from "../../kit/roles.mjs";
 import { after, station } from "./red.mjs";
 import * as rank from "./rank.mjs";
 import * as first from "./first.mjs";
-import { claims, steady } from "./wake.mjs";
+import { claims } from "./wake.mjs";
 import { ending, tale } from "./drawing.mjs";
 import { FREE, marks } from "./sight.mjs";
 import { draw } from "./water.mjs";
@@ -38,7 +38,7 @@ let audible = true, bad = 0, kept = null, real = null; // The match that waits w
 let lit = 0; // When the line that the first match gives to cut was laid. It catches fire before the eyes.
 let fresh = false; // Whoever has just learnt the move needs no hint in the picture, which looks as if the game played by itself.
 const none = [], names = namesOf("doublecross"), [ice, fire] = rolesOf("doublecross").who.map(it => it.colour);
-let calmly = steady(), watch = marks(), story = tale(); // What the drawing at the end is made of.
+let watch = marks(), story = tale(); // What the drawing at the end is made of.
 const look = { clock: 0, spines: null, tails: null, effects: null, whose: null, marks: [], end: null, started: false, calm };
 // The name is written once, when the page is opened, and leaves at the first touch, which counts for the match or the lesson as if no name were there.
 const title = opening(NAME); let shown = 0, left = null; // Seconds of it that were seen, and how many when it was touched.
@@ -74,7 +74,7 @@ function settle() {
   memory.save({ ...now, lost, best: Math.max(now.best, lead), scars, told: scars > had ? 1 : now.told }); if (s.force !== undefined) strong.save(rank.after(strong.latest(), s.force, s.winner === null ? .5 : 1 - s.winner)); if (!fixed) rungs.reach(next);
 }
 function copy(other) { kept = { s, queue, effects, spines, tails, started, clock, lastTurn }; s = other; queue = []; effects = effects.slice(); spines = spines.map(q => q.slice()); tails = tails.slice(); started = true; }
-function back() { ({ s, queue, effects, spines, tails, started, clock, lastTurn } = kept); kept = null; calmly = steady(); watch = marks(); look.marks = []; look.whose = calmly(claims(s), clock / STEP); }
+function back() { ({ s, queue, effects, spines, tails, started, clock, lastTurn } = kept); kept = null; watch = marks(); look.marks = []; look.whose = claims(s); }
 // The next match. After a whole one without any cut, Red's is shown before it, and it waits for another touch: yes.
 // A match from before recording was switched does not count, or the next one would tell of it.
 // Only a cut that has been seen counts, so whoever goes on before it comes is shown it another time. After that it is let be, and Red cuts nothing.
@@ -89,7 +89,7 @@ function restart(wait = null, uses = 0) {
   const level = fixed ?? rungs.anew(), { lost, cut } = memory.load(); strong.load(); s = start(seed, { snap: true, level, force: tells ? station(level, fixed ? 0 : lost) : null, shy: !fixed && !cut }); real = null; fresh = false;
   if (wait) { real = wait; s = first.practice(seed, {}, uses); lit = performance.now(); }
   pointer = null; queue = []; log = []; started = false; story = tale(); look.end = null;
-  effects = []; calmly = steady(); watch = marks(); look.marks = []; look.whose = calmly(claims(s), 0); clock = owed = lastTurn = 0;
+  effects = []; watch = marks(); look.marks = []; look.whose = claims(s); clock = owed = lastTurn = 0;
   spines = s.needles.map(n => Array(7).fill(n.angle));
   tails = [0, 0];
   sound.from({ material: "string" });
@@ -166,7 +166,7 @@ audio.onclick = () => {
 function tick(goes) {
   const had = look.whose; if (goes) goes(s); else step(s, [real ? first.follow(s, queue) : queue]);
   queue = [];
-  if (!kept) lesson.saw(s); if (real) first.wait(s); if (!real && !kept) story.saw(s);
+  if (!kept) lesson.saw(s); if (real) first.wait(s); if (!real && !kept) story.saw(s, had);
   for (const [i, n] of s.needles.entries()) {
     const spine = spines[i];
     tails[i] += STEP * 13 * n.speed / N.speed;
@@ -185,7 +185,7 @@ function tick(goes) {
     }
   }
   if (s.tick % 3 === 0 || s.events.length) {
-    look.whose = calmly(claims(s), clock / STEP); // Not s.tick, which stands still while the first match teaches.
+    look.whose = claims(s);
     // First the fish of a broken loop are seen to go free. Only then can they belong to somebody again.
     for (const e of effects) if (e.free && clock - e.at < FREE) for (const id of e.free) look.whose.delete(id);
   }
