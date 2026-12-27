@@ -1,19 +1,20 @@
 import { clamp, STEP } from "../../kit/run.mjs";
 import { badge } from "./badge.mjs";
 import { colours, names } from "./crew.mjs";
-import { shout } from "./letters.mjs";
-import { GOAL, HOLD, showing, WRONG } from "./lesson.mjs";
+import { GOAL, HOLD, PRAISE, showing, WRONG } from "./lesson.mjs";
 import { shoal } from "./shoal.mjs";
+import { busy, clear, spot } from "./spot.mjs";
 
 // Draws the lesson on the glass over the sea: the pale fish that shows the
-// goal, one line of words, and the answer to each stroke.
+// goal, one line of words, and the answer to each stroke. Praise is small and
+// short, for the race goes on under it: the gold that flies to the score says the rest.
 const find = q => document.querySelector(q);
 export function teller(view, calm) {
-  const say = find("#say"), layer = find("#show"), yes = find("#yes"), white = find("#white"), field = find("#field");
-  const [ring, burst, mark, path, went, miss] = ["#ring", "#burst", "#mark", "#path", "#went", "#miss"].map(q => layer.querySelector(q));
+  const say = find("#say"), layer = find("#show"), praise = find("#praise"), white = find("#white");
+  const [ring, burst, went, miss] = ["#ring", "#burst", "#went", "#miss"].map(q => layer.querySelector(q));
   const ghost = layer.querySelector("#ghost");
   ghost.innerHTML = badge({ fin: "#c9f6ff" });
-  let words = "", shouted = null;
+  let words = "", said = null, place = null;
   // at: where on the glass it belongs. Without one it has its usual place.
   const write = (text, tone = "", at = null) => {
     // Below the name, as long as that stands in the sea.
@@ -49,88 +50,63 @@ export function teller(view, calm) {
     ghost.setAttribute("transform", `translate(${x} ${y}) rotate(${Math.atan2(b.x - a.x, a.y - b.y) * 180 / Math.PI}) scale(1.05)`);
     ghost.style.opacity = flight > 0 || calm ? .92 * (1 - eaten) * clamp(t * 6, 0, 1) : 0;
     circle(burst, b, 20 + 66 * Math.sqrt(eaten), flight > 1 && !calm ? 1 - eaten : 0);
-    off(path, miss);
+    off(miss);
     // The two words stand on either side of the gold they are about, where
     // neither the hand nor the fish goes.
     write(GOAL, "goal", b);
   }
 
-  // Beads of the dye from a bite to the score it counts for.
-  function beads(from, fin, dye, age, fade) {
-    if (!fin) return;
-    const box = fin.getBoundingClientRect(), to = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-    const run = calm ? 1 : clamp(age / .45, 0, 1);
-    path.style.stroke = mark.style.stroke = dye;
-    line(path, from, to, calm ? 0 : clamp(age / .45 - .4, 0, 1), run);
-    path.style.opacity = fade;
-    if (run === 1) circle(mark, to, calm ? 17 : 14 + 40 * clamp(age - .45, 0, 1), calm ? fade : clamp(1.35 - age, 0, 1));
+  // Below the score, or beside the fish: the first place that is free. It
+  // stays there, and goes at once when the race comes to it.
+  function cheer(s, verdict, age, finger, land) {
+    const w = layer.clientWidth, h = layer.clientHeight, all = busy(s, view.screen, finger, w, h, land);
+    const text = verdict.kind === "theirs" ? names[verdict.who] + "!" : verdict.say || (verdict.big ? "Yes!" : ""), wide = 6 + text.length * 5.8, tall = 15;
+    if (said !== verdict) {
+      said = verdict;
+      const me = view.screen(s.players[0]), off = wide + .12 * w;
+      const low = white.getBoundingClientRect();
+      place = text ? spot([{ x: w / 2, y: low.top + low.height + 45 }, { x: me.x, y: me.y + 74 }, { x: me.x, y: me.y - 74 }, { x: me.x + off, y: me.y }, { x: me.x - off, y: me.y }], wide, tall, all, w, h) : null;
+      praise.textContent = text; praise.style.color = verdict.kind === "theirs" ? colours[verdict.who] : "";
+    }
+    if (place && !clear(place, wide, tall, all)) place = null;
+    praise.hidden = !place;
+    if (!place) return;
+    praise.style.left = place.x + "px"; praise.style.top = place.y + "px";
+    praise.style.opacity = clamp((PRAISE - age) * 6, 0, 1);
   }
 
-  // The first point of a rival goes the same way, to the other side.
-  function point(s, { who, ...at }, age, fade, grow, busy) {
-    const p = view.screen(at), dye = colours[who], fins = field.children[who - 1]?.children;
-    yes.hidden = true;
-    beads(p, fins?.[Math.max(0, s.score[who] - 1)], dye, age, fade);
-    burst.style.stroke = dye;
-    circle(burst, p, calm ? 50 : 24 + 60 * Math.sqrt(grow), calm ? fade : 1 - grow);
-    // A command under the finger goes before the name.
-    if (busy) busy(); else write(names[who] + "!", "theirs", { x: p.x, y: p.y + (p.y < layer.clientHeight / 2 ? 74 : -74) });
-  }
-
-  function draw({ s, waiting, verdict, word, pass, mark: at, newcomer, finger }) {
+  function draw({ s, waiting, verdict, word, pass, mark: at, newcomer, finger, land }) {
     white.classList.remove("first");
     if (!s.tick && newcomer) return goal(s, waiting);
-    const age = verdict ? (s.tick - verdict.tick) * STEP : 9;
-    off(ring, burst, mark, path, went, miss, ghost);
-    burst.style.stroke = "";
+    const age = verdict ? (s.tick - verdict.tick) * STEP : 9, wrong = verdict?.kind === "wrong";
+    off(ring, burst, went, miss, ghost);
+    if (wrong || age >= PRAISE || s.over) { praise.hidden = true; said = null; }
+    else {
+      if (verdict.first) white.classList.add("first");
+      cheer(s, verdict, age, finger, land);
+    }
     // Over the finger, and never under the thumb.
     const command = word && (() => {
       // Without a finger the hand shows it at the fish, and the words keep off.
       const h = layer.clientHeight, low = view.screen(s.players[0]).y < h / 2;
-      write(word, pass ? "now" : "", finger ? { x: finger.x, y: finger.y - 78 } : { x: layer.clientWidth / 2, y: h * (low ? .7 : .3) });
+      if (finger) {
+        const w = layer.clientWidth, all = busy(s, view.screen, finger, w, h, land), over = { x: finger.x, y: finger.y - 78 };
+        write(word, pass ? "now" : "", spot([over, { x: w / 2, y: .4 * h }, { x: w / 2, y: .62 * h }], 74, 24, all, w, h) ?? over);
+      } else write(word, pass ? "now" : "", { x: layer.clientWidth / 2, y: h * (low ? .7 : .3) });
     });
-    if (age >= HOLD || s.over && verdict?.kind === "wrong") {
-      yes.hidden = true; shouted = null;
+    if (!wrong || age >= HOLD || s.over) {
       if (command) command(); else write("");
       if (at) circle(ring, view.screen(at), 40 + (calm ? 0 : 4 * Math.sin(s.tick * .12)), 1);
       return;
     }
-    const fade = clamp((HOLD - age) * 4, 0, 1), grow = clamp(age / .5, 0, 1);
-    if (verdict.kind === "theirs") return point(s, verdict, age, fade, grow, command);
-    if (verdict.kind === "wrong") {
-      yes.hidden = true;
-      // Where that stroke went, and next to it the one that was wanted.
-      const from = view.screen(verdict.from), gold = view.screen(verdict.gold);
-      line(went, from, view.screen(verdict.went)); line(miss, from, gold, 0, calm ? 1 : grow);
-      // The lines leave before the words, for the next stroke is on its way.
-      const drawn = clamp((.85 - age) * 4, 0, 1);
-      went.style.opacity = .8 * drawn; miss.style.opacity = drawn;
-      circle(ring, gold, 43, drawn);
-      write(WRONG[verdict.why], "wrong");
-      return;
-    }
-    // The first stroke that worked shows what it changed, without a word:
-    // beads of gold run from the bite to the score. The second one, made
-    // without help, gets the biggest answer of the game.
-    const p = view.screen(verdict), size = verdict.first || verdict.big ? 1 : .5;
-    if (verdict.first) {
-      beads(p, white.children[Math.max(0, s.score[0] - 1)], colours[0], age, fade);
-      white.classList.add("first");
-    }
-    // The praise stands beside the bite, at the end of the line that led there.
-    const beside = { x: p.x, y: p.y + (p.y < layer.clientHeight / 2 ? 1 : -1) * 92 };
-    if (verdict.from && size === 1) { line(miss, view.screen(verdict.from), p); miss.style.opacity = fade; }
-    circle(burst, p, calm ? 60 : 24 + 150 * size * Math.sqrt(grow), calm ? fade : 1 - grow);
-    circle(ring, p, 40, fade);
-    if (verdict.big && shouted !== verdict) {
-      shouted = verdict;
-      yes.innerHTML = shout("YES"); yes.hidden = false;
-      const half = .24 * layer.clientWidth;
-      yes.style.left = clamp(beside.x, half, layer.clientWidth - half) + "px"; yes.style.top = beside.y + "px";
-      if (!calm) yes.animate([{ scale: .3, opacity: 0 }, { scale: 1.16, opacity: 1, offset: .45 }, { scale: 1 }], { duration: 300, easing: "ease-out" });
-    }
-    yes.style.opacity = fade;
-    write(verdict.say, "right", verdict.big && { x: beside.x, y: beside.y + (beside.y > p.y ? 62 : -62) });
+    // Where that stroke went, and next to it the one that was wanted.
+    const from = view.screen(verdict.from), gold = view.screen(verdict.gold);
+    line(went, from, view.screen(verdict.went)); line(miss, from, gold, 0, calm ? 1 : clamp(age / .5, 0, 1));
+    // The lines leave before the words, for the next stroke is on its way.
+    const drawn = clamp((.85 - age) * 4, 0, 1);
+    went.style.opacity = .8 * drawn; miss.style.opacity = drawn;
+    circle(ring, gold, 43, drawn);
+    write(WRONG[verdict.why], "wrong");
   }
-  return { draw, clear() { yes.hidden = true; shouted = null; white.classList.remove("first"); off(ring, burst, mark, path, went, miss, ghost); write(""); } };
+  return { draw, clear() { praise.hidden = true; said = null; white.classList.remove("first"); off(ring, burst, went, miss, ghost); write(""); } };
 }

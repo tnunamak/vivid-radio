@@ -1,5 +1,6 @@
 import { STEP, clamp } from "../../kit/run.mjs";
 import { wrap } from "./water.mjs";
+import { owns, ring } from "./ring.mjs";
 import { schools, until } from "./shoal.mjs";
 
 // Everything the game says while somebody learns it. The first race is the
@@ -31,7 +32,7 @@ export function judge() {
     // Nobody sent a fish that only bounced.
     return !it.done && it.hand ? { kind: "wrong", why, from: { x: it.x, y: it.y }, went: it.went, gold: it.goal } : null;
   }
-  const right = e => ({ kind: "right", launch: flight.launch, hand: flight.hand, own: flight.own, from: { x: flight.x, y: flight.y }, x: e.x, y: e.y });
+  const right = e => ({ kind: "right", launch: flight.launch, hand: flight.hand, own: flight.own, second: !!e.second, from: { x: flight.x, y: flight.y }, x: e.x, y: e.y });
   return {
     reset() { flight = bite = sent = null; },
     // How the leap of the last step was sent, if there was one.
@@ -59,7 +60,7 @@ export function judge() {
         // A held catch comes twice, on the bite and when it counts.
         if (!e.who && e.who !== null && (e.kind === "take" || e.kind === "scatter" && !e.stolen) && !flight?.done) {
           if (flight) { flight.done = true; said = right(e); }
-          else bite ??= { x: e.x, y: e.y, tick: s.tick };
+          else bite ??= { x: e.x, y: e.y, second: e.second, tick: s.tick };
         }
       }
       const f = s.players[0];
@@ -119,14 +120,17 @@ export function coach() {
 export function skill(s, had, targets = []) {
   const f = s.players[0];
   if (s.over || !f.hand || !f.wet) return null;
-  if (!had.includes("own")) return s.level > 1 && f.from === 0 && f.kick > 13 ? f : null;
+  // At night the wave under him is the sign, and there is only one new thing: a leap from it.
+  if (owns(s) && !had.includes("ring")) return ring(s)?.lit ? f : null;
+  if (!had.includes("own") && !owns(s)) return s.level > 1 && f.from === 0 && f.kick > 13 ? f : null;
   const hit = s.level > 2 && !had.includes("knock") && targets.find(t => t.take);
   return hit ? s.players[hit.who] : null;
 }
 
-// How long a verdict stays, and how far the race slows down to be read.
-export const HOLD = 1.25;
+// How long the word on a miss stays, and how far the race slows down for it to
+// be read. Praise is shorter, and the race goes on under it at full speed.
+export const HOLD = 1.25, PRAISE = .75;
 export const ease = (verdict, tick) => {
-  const age = verdict ? (tick - verdict.tick) * STEP : 9;
+  const age = verdict?.kind === "wrong" ? (tick - verdict.tick) * STEP : 9;
   return age < .5 ? .45 + .55 * clamp(age / .5, 0, 1) ** 2 : 1;
 };

@@ -1,6 +1,7 @@
 import { ready, steering } from "./pace.mjs";
 import { STEP } from "../../kit/run.mjs";
 import { coach, ease, HOLD, judge, showing, skill } from "./lesson.mjs";
+import { owns } from "./ring.mjs";
 import { teller } from "./tell.mjs";
 
 // Everything the page knows of teaching. The page tells it of each race,
@@ -13,16 +14,17 @@ const KNOWN = 2;
 export function teacher(view, calm) {
   const tell = view && teller(view, calm), judged = judge(), help = coach();
   let skills = [];
-  let slung = false, theirs = false, lifts = 0, thumb = -1, sent = null, verdict = null, on = true, live = true, begun = false;
+  let slung = false, theirs = false, lifts = 0, thumb = -1, offered = null, sent = null, verdict = null, on = true, live = true, begun = false;
   return {
     // fresh: this phone's level has just been read, and says who is here.
     // Somebody who comes back to a bigger field has lifted often enough.
+    // knows: he has won a whole season, and gets only what is new in this one.
     // level: his own place in the season, also while he swims beside it.
     // taught: false for a tape that is not the first one of a visit.
-    reset(s, { fresh, level = s.level, taught = true, skills: had = [] }) {
+    reset(s, { fresh, knows = false, level = s.level, taught = true, skills: had = [] }) {
       skills = had.slice();
       if (fresh !== null) { lifts = level > fresh ? KNOWN : 0; help.meet(); }
-      begun = theirs = false; thumb = -1; sent = verdict = null; live = taught; on = taught && s.league > 2;
+      begun = theirs = false; thumb = -1; offered = null; sent = verdict = null; live = taught; on = taught && s.league > 2 && !knows;
       judged.reset(); help.reset(); tell?.clear();
     },
     get on() { return on && lifts < KNOWN; },
@@ -56,8 +58,9 @@ export function teacher(view, calm) {
       // A tap that ate is answered too, but the stroke is still to be learnt.
       const right = said?.kind === "right", tapped = right && said.hand === "tap" && !said.own;
       help.tick(s, teach && !tapped ? said : null, judged.sent, judged.sent === "held" ? !!you.hand?.way?.back : slung);
-      if (right && said.own && !skills.includes("own") && !(teach && help.yes < 3)) {
-        skills.push("own");
+      const own = owns(s) ? "ring" : "own";
+      if (right && (owns(s) ? said.second : said.own) && !skills.includes(own) && !(teach && help.yes < 3)) {
+        skills.push(own);
         Object.assign(said, { big: true, say: "Second splash!" });
       } else if (teach && right) Object.assign(said, { first: !tapped && help.yes === 1, big: !tapped && help.yes === 2, say: "" });
       else if (!teach) {
@@ -94,8 +97,11 @@ export function teacher(view, calm) {
     // aim.pass: letting go now reaches the gold. goal: show what it is all about.
     // finger: where it is on the glass, if it is down.
     draw(s, waiting, aim, goal, finger) {
-      const next = this.on ? null : skill(s, skills, view.targets), pass = !!next || !!aim?.pass;
-      tell.draw({ s, waiting, verdict, word: next ? "Let go!" : this.on ? help.word(s, pass) : "", pass, mark: next, newcomer: this.on && goal, finger });
+      let next = this.on ? null : skill(s, skills, view.targets);
+      // The night says it on one shore. After that the light under him is enough.
+      if (next && owns(s) && next === s.players[0] && (offered ??= next.launches) !== next.launches) next = null;
+      const pass = !!next || !!aim?.pass;
+      tell.draw({ s, waiting, verdict, word: next ? "Let go!" : this.on ? help.word(s, pass) : "", pass, mark: next === s.players[0] && owns(s) ? null : next, newcomer: this.on && goal, finger, land: aim?.a });
     },
   };
 }

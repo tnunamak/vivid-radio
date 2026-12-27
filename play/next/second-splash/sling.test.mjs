@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PerspectiveCamera, Vector3 } from "three";
 import { seen } from "./glass.mjs";
-import { lens, onPicture, onWater } from "./lens.mjs";
+import { lens, onGlass, onPicture, onWater } from "./lens.mjs";
 import { shadow, start, step } from "./rules.mjs";
 import { schools } from "./shoal.mjs";
 
@@ -252,5 +252,11 @@ test("older races only point", () => {
     stroke(s, drawn(f, f), degrees(angle - 90));
     assert.equal(f.hand?.way, undefined);
     assert.equal(Math.sign(f.vx), Math.sign(angle));
+  }
+});
+
+test("a recording shows the finger where it was, on every shape of glass", () => {
+  for (const [w, h] of [[390, 844], [300, 560], [1280, 720]]) for (const [x, y] of [[20, 60], [w / 2, h / 2], [w - 30, h - 80]]) {
+    const p = onPicture(x, y, w, h), q = onGlass(p.x, p.y, w, h); assert.ok(Math.hypot(q.x - x, q.y - y) < 1e-6, `${[w, h, x, y]} came back at ${[q.x, q.y]}`);
   }
 });
