@@ -3,6 +3,7 @@
 // The shape of the whistled phrase follows the same bars as the slow rings.
 import { clamp, random } from "../../kit/run.mjs";
 import { noise } from "../../kit/room.mjs";
+import { musicAlready } from "../../kit/music.mjs";
 import { sung, chamber, RATE } from "../../kit/bodies.mjs";
 
 const ratio = semitones => 2 ** (semitones / 12);
@@ -167,7 +168,7 @@ function instrument(ac, sounds) {
 // The tune is implicit in the record. One beat has a whole number of
 // simulation ticks. All player notes start on the input or the contact,
 // even when the next beat is a long way off.
-export function song({ context = null } = {}) {
+export function song({ context = null, tune = !musicAlready() } = {}) {
   let ac = context, audio, sounds, enabled = true, unsupported = false, started = false;
   let root, beat, phrase, r, previous, previousCall, previousLift, previousTouch, lastRoll, lastFollow, lastPull;
   let lastKick, primed;
@@ -248,7 +249,7 @@ export function song({ context = null } = {}) {
       lastRoll = t;
       rush(t, .19, .16, 930, 3100, a.bank * .63);
     }
-    if (q % beats === 0 && s.height - a.h > 5) {
+    if (tune && q % beats === 0 && s.height - a.h > 5) {
       if (count % 8 === 0) {
         sing(t, beat * 4.6, .029, [key*.5, key*.497, key*.5], -.36, true);
       } else if (count % 8 === 3 || count % 8 === 7 && bar % 3 === 0) {
