@@ -18,6 +18,8 @@ import { crown } from "./crown.mjs";
 import { NAME } from "./name.mjs";
 import { ABC, write } from "./letters.mjs";
 import { opening } from "./title.mjs";
+import { finale } from "./last.mjs";
+import { seen as onGlass } from "../../kit/moment.mjs";
 
 const nothing = () => {}, begin = (seed, more) => start(seed, { snap: true, level: 1 + seed % LEVELS, force: 40 * (1 + seed % LEVELS), ...more });
 // The plain picture bakes its glow on a second canvas.
@@ -318,6 +320,25 @@ test("the ending after the last Red says that all seven are beaten, and then wha
   // After any other match the two lines take the place of the result, and only while they are there.
   const usual = ending({ rings: [], cuts: [] }, { winner: 0, score: s.score, had: 7, scars: 7, best: 20 }), result = /^(Won by|Your biggest win)/; for (const text of [SAYS.plain, SAYS.loyal]) for (const said of paint(9, 7, { text, show: 1 }, usual).slice(0, 2)) { for (const word of [...text.split("\n"), "Again"]) assert.ok(said.includes(word), `"${word}" is missing among ${said}`); assert.ok(!said.some(word => result.test(word)), "the result lies under the words: " + said); }
   for (const says of [null, { text: SAYS.plain, show: 0 }]) for (const said of paint(9, 7, says, usual).slice(0, 2)) assert.ok(said.some(word => /^Won by/.test(word)) && said.some(word => /^Your biggest/.test(word)) && !said.includes("Plain water:"), "the result is gone: " + said);
+});
+
+test("the last ring is gone near to while clock, scores and its number stay on the glass, and after a loss there is no number, in both pictures", () => {
+  const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), cuts = [...sheet(pencil())]; prepare(scene); let view = null, shows = []; made.gl.viewport = (...v) => void (view = v); made.gl.drawArraysInstanced = () => { const it = made.sent.at(-1); if (shows.at(-1)?.[0] !== it) shows.push([it, view]); };
+  for (const side of [0, 1]) for (const kind of ["loop", "prize"]) {
+    const s = begin(3), taken = s.fish.splice(0, 4), polygon = Array.from({ length: 40 }, (_, i) => ({ x: 90 + 45 * Math.cos(i * Math.PI / 20), y: 250 + 45 * Math.sin(i * Math.PI / 20), d: i * 7 })); taken.forEach((f, i) => Object.assign(f, { x: 80 + 7 * i, y: 250 })); Object.assign(s, { over: true, winner: side, score: side ? [5, 23] : [23, 5] });
+    const deed = { kind, side, ...polygon[0], catch: taken, polygon, paths: [polygon], at: 1, finish: true }, effects = [deed, { kind: "end", winner: side, at: 1 }], it = finale(s, effects, { first: true }), blade = [{ side: 1, x: 200, y: 400, along: 1, sure: 1, show: 1 }];
+    const paint = (since, marks = []) => {
+      let clock = 1; for (let t = 0; t < since; t += 1 / 120) clock += it.runs(t) / 120; const last = it.at(since), look = { ...plainLook(s), clock, effects, last, marks }, g = pencil().getContext(), stack = [], plain = []; let now = [1, 0, 0], scales = [], plus = 0; made.sent.length = 0; shows = [];
+      Object.assign(g, { save: () => stack.push(now), restore: () => { now = stack.pop(); }, translate: (x, y) => { now = [now[0], now[1] + now[0] * x, now[2] + now[0] * y]; }, scale: k => { now = [now[0] * k, now[1], now[2]]; scales.push(k); }, fillText: (text, x, y) => plain.push([text, now[0], now[1] + now[0] * x, now[2] + now[0] * y]) });
+      const before = JSON.stringify(s); scene.draw(s, look, 1 / 60); draw(g, s, look); assert.equal(JSON.stringify(s), before); assert.equal(stack.length, 0); const [data, n] = made.sent.find(([d]) => d.length === 720), big = []; for (let i = 0; i < n; i += 12) { const c = cuts.find(([, c]) => Math.abs(c.x - data[i + 4]) < 1e-4 && Math.abs(c.y - data[i + 5]) < 1e-4)?.[0]; if (c?.startsWith("big")) big.push(c[3]); if (c === "+") plus++; }
+      return { last, plain, scales, plus, all: made.sent.map(q => q[1]).join(), big: big.slice(big.length / 2).join("") };
+    };
+    const { last, plain, big, scales } = paint(it.all), whole = v => v.join() === [0, 0, W, H].join(), rows = [...shows].flatMap(([[data, n], v]) => Array.from({ length: n / 8 }, (_, i) => ({ y: data[i * 8 + 1], size: data[i * 8 + 2], v }))), bars = rows.filter(q => q.y === BARS.y && q.size === BARS.half); assert.ok(last.near > 1.1); assert.ok(scales.includes(last.near), "the plain picture stays away"); assert.equal(bars.length, 2); assert.ok(bars.every(q => whole(q.v)), "the bars went near with the water"); assert.ok(shows.some(([, v]) => !whole(v) && v[2] > W * 1.1 && v[0] <= 0 && v[0] + v[2] >= W && v[1] <= 0 && v[1] + v[3] >= H), "nothing went near"); for (const t of [.6, .8]) { const { plain, plus } = paint(t); assert.ok(!plus && !plain.some(q => String(q[0]).includes("+")), "it is said twice"); }
+    for (const n of s.score) assert.ok(plain.some(q => String(q[0]) === String(n) && q[1] === 1 && q[3] < 60), n + " left its place in the plain picture");
+    const number = plain.filter(q => String(q[0]) === "23" && q[3] > 100); if (side) { assert.equal(number.length, 0, "a loss is counted before the eyes"); assert.equal(big, ""); assert.equal(last.fall, 0); }
+    else { assert.ok(number.length && number.every(q => q[1] === 1 && Math.hypot(q[2] - last.number.x, q[3] - last.number.y) < 12), JSON.stringify(number)); assert.equal(big, "23"); const { x, y } = onGlass(last.view, { x: 90, y: 250 }); assert.ok(Math.hypot(last.number.x - x, last.number.y - y) > 100); assert.equal(paint(.05).big, ""); assert.equal(paint(it.wait + 1.2).big, "", "it lies across the result"); }
+    assert.notEqual(paint(0, blade).all, paint(0).all); assert.equal(paint(.3, blade).all, paint(.3).all, "a cut still threatens after the last touch"); for (let t = 0; t < 3; t += .1) paint(t);
+  }
 });
 
 test("every word has its own place on the sheet, in a wide letter too, and what a water does stands clear of the sign", () => {
