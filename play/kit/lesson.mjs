@@ -34,6 +34,7 @@
 // alone    yes: one thing at a time. In a first match the word "You" stands on the thing that moves, without a ring, before the hand comes, and is
 //          gone before that moves. The line that did it lights up. No ring goes with the thing that moves, and none goes out from a right
 //          move. It is for a game that is itself made of lines and rings.
+// tag      (s, wide, high) => { x, y }: where the middle of the word "You" stands when it is so big, all in the game's own measure, or null for no word. Without it, it stands over the place.
 // opens    () => ms from the first picture until the hand may come, for a page that still writes its name.
 // lit      s => a line of places or null: what the words speak of. It glows for as long as they stand, and in the copy of the goal.
 // goes     s => the same for the thing that the move sends off, when that is not "you". While the copy plays,
@@ -157,7 +158,7 @@ export function moves(how, x, y) {
 export function ages(how) { how.ticks++; how.still++; if (how.up) how.up++; else if (how.pull) how.pull++; }
 export const halfway = how => ({ ...press(how.x, how.y), up: how.up, half: true });
 
-export function createLesson({ name, canvas, wake, say, path, judge, you, named = true, alone = false, opens = () => 0, lit, demo, place, goes = you, goal, threat, clear, gate, night = false, steady = false, rival, onward, glass = place, match = () => null, begin, done, renew = () => {}, rests: slow = () => false, chime = () => {}, calm = false, ideas = [], needs = 2, clock = () => performance.now() }) {
+export function createLesson({ name, canvas, wake, say, path, judge, you, named = true, alone = false, tag, opens = () => 0, lit, demo, place, goes = you, goal, threat, clear, gate, night = false, steady = false, rival, onward, glass = place, match = () => null, begin, done, renew = () => {}, rests: slow = () => false, chime = () => {}, calm = false, ideas = [], needs = 2, clock = () => performance.now() }) {
   let around; try { around = parent !== self && parent.shelf; } catch { /* Somebody else's page. */ }
   const shelf = around || shelfOf(keep), key = "learnt:" + name, rows = [], button = document.querySelector("#how"), notes = [];
   let on = false, uses = 0, began = 0, told = 0, acted = 0, how = null, fresh = true, hand = null, words = null, answer = null, leaving = 0, later = 0, asked = false, helped = false, ui = null, seen = null, gone = null, open = null, run = null, shown = null, waits = false, pressed = false, trail = [], next = null, dream = null, idle = 0, counts = 0, seer = null, woke = -Infinity, bare = 0, yours = 0;
@@ -334,7 +335,10 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
       for (const it of g.sign) show(it, !!me && !alone); const mine = !!me && on && named && !hand.turns; show(g.self, mine);
       if (me) {
         const [x, y] = place(me.x, me.y, me.z), u = Math.min(1, run.ms / run.sign), r = calm ? 1 : 1 + (me.shape ? .4 : 1.15) * (1 - soft(Math.min(1, u * 1.6))) + (me.shape ? .02 : .07) * Math.sin(run.ms / 90), fade = Math.max(0, Math.min(1, (run.ms - (alone ? NAMED : 0)) / 160)) * Math.max(0, Math.min(1, (TOUCH + 250 - t) / 250));
-        if (mine) { g.self.style.transform = at(x, text ? beside(y, begins(), finish()) : y - 60, g.self.offsetWidth / 2 + 6); g.self.style.opacity = fade; }
+        if (mine && tag) { // As big as the picture allows, for on a small glass a word of one size would be nearer to other things.
+          const [left, top] = place(0, 0), unit = (place(100, 0)[0] - left) / 100, size = Math.max(.6, Math.min(.85, unit * .9)), spot = tag(s, g.self.offsetWidth * size / unit, g.self.offsetHeight * .72 * size / unit), [x, y] = spot ? place(spot.x, spot.y) : [0, 0]; show(g.self, !!spot); // Its letters fill so much of its line.
+          g.self.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${size.toFixed(3)})`; g.self.style.opacity = fade;
+        } else if (mine) { g.self.style.transform = at(x, text ? beside(y, begins(), finish()) : y - 60, g.self.offsetWidth / 2 + 6); g.self.style.opacity = fade; }
         const points = joined(me.shape ? me.shape.map(p => place(p.x, p.y, p.z)).map(p => [x + (p[0] - x) * r, y + (p[1] - y) * r]) : ROUND.map(([a, b]) => [x + a * r, y + b * r]));
         g.sign.forEach((it, i) => set(it, { points, "stroke-width": i ? 4 : 9, opacity: fade }));
       }
