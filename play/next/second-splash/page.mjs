@@ -230,6 +230,8 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   // Each side of the switch has its own level, and so its own lesson.
   const named = recording ? recording.log === taped : opening;
   teach.reset(s, { level: standing, fresh: recording ? 1 : fresh ? 2 : null, taught: !recording || named, skills: recording ? [] : career.skills });
+  // The shown hand needs its way free, so the words are few and stand above it.
+  home.classList.toggle("brief", teach.on);
   view?.reset(s, recording || mode === "solo" ? null : day ? seed : upcoming, named);
   view?.beside(ghost);
   score();
