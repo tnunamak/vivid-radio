@@ -59,9 +59,12 @@ class Watcher { observe() {} unobserve() {} disconnect() {} }
 // As in a browser that blocks workers for modules: the page is told, and does the work itself.
 class Worker { #heard = []; addEventListener(type, f) { if (type === "error") this.#heard.push(f); } removeEventListener() {} terminate() { this.gone = true; } postMessage() { queueMicrotask(() => { if (this.gone) return; const e = { message: "no workers here", preventDefault: nothing }; this.onerror?.(e); for (const f of this.#heard) f(e); }); } }
 
+// A phone that has learnt every game, so its match begins with the first touch (kit/lesson.mjs).
+const learnt = shelf => new Proxy(shelf, { apply(open, _, stamp) { const mine = open(...stamp); return { get: (name, other) => name.startsWith("learnt:") ? 1 : mine.get(name, other), set: (...it) => mine.set(...it) }; } });
+
 // The page that was looked at last has the floor. What it began goes on in its own world.
 let floor = null; const REAL = new Map();
-export async function openPage(address, { search = "?seed=5&quiet", ...more } = {}) {
+export async function openPage(address, { search = "?seed=5&quiet", newcomer = false, ...more } = {}) {
   const told = {}, listen = (type, f) => (told[type] ??= []).push(f), found = new Map(), waits = new Map(); let now = 0, pointer = 0, asked = 0;
   const find = q => { if (!found.has(q)) found.set(q, element(q)); return found.get(q); }, canvas = find("canvas"), body = element("body"), root = element("html");
   const document = Object.assign(element("document"), { body, documentElement: root, head: element("head"), hidden: false, visibilityState: "visible", fonts: { ready: Promise.resolve(), load: async () => [], add: nothing }, querySelector: q => q === "body" ? body : find(q), getElementById: id => find("#" + id), createElement: element, createElementNS: (_, tag) => element(tag), createTextNode: () => element("text"), addEventListener: listen, removeEventListener: nothing });
@@ -71,6 +74,7 @@ export async function openPage(address, { search = "?seed=5&quiet", ...more } = 
     innerWidth: 400, innerHeight: 760, devicePixelRatio: 1, localStorage: { getItem: () => null, setItem: nothing, removeItem: nothing }, playing: null,
     WebGL2RenderingContext, OffscreenCanvas, Worker, ResizeObserver: Watcher, IntersectionObserver: Watcher, HTMLElement: class {}, HTMLButtonElement: class {}, HTMLCanvasElement: class {}, createImageBitmap: async () => ({ width: 1, height: 1, close: nothing }), Image: class { constructor() { return element("img"); } }, getComputedStyle: () => ({ getPropertyValue: () => "", backgroundColor: "rgb(0, 0, 0)" }), ...more,
   };
+  if (!newcomer) { const { localStorage: disk, parent: around } = world; world.localStorage = Object.create(disk, { getItem: { value: name => name.startsWith("lab:learnt:") ? "1" : disk.getItem(name) } }); if (around?.shelf) world.parent = { ...around, shelf: learnt(around.shelf) }; }
   // The floor is taken from whoever had it, and what this page has put there itself is kept for it.
   const take = () => { if (floor === world) return; if (floor) for (const k of ["playing"]) floor[k] = globalThis[k]; for (const k of Object.keys(world)) { if (!REAL.has(k)) REAL.set(k, Object.getOwnPropertyDescriptor(globalThis, k)); Object.defineProperty(globalThis, k, { value: world[k], configurable: true, writable: true }); } floor = world; };
   const picture = () => { now += seconds; const due = [...waits.values()]; waits.clear(); for (const f of due) f(now); };
@@ -82,7 +86,7 @@ export async function openPage(address, { search = "?seed=5&quiet", ...more } = 
   const fire = (type, x, y) => { take(); const e = { type, pointerId: pointer, isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, pointerType: "touch", pressure: .5, clientX: x, clientY: y, offsetX: x, offsetY: y, timeStamp: now, target: canvas, currentTarget: canvas, getCoalescedEvents: () => [], preventDefault: nothing, stopPropagation: nothing }; canvas["on" + type]?.(e); for (const f of [...canvas.told[type] ?? [], ...told[type] ?? [], ...document.told[type] ?? []]) f(e); };
   return {
     get playing() { return world.playing; },
-    down(x) { pointer++; fire("pointerdown", x, 400); }, up(x) { fire("pointerup", x, 400); },
+    down(x, y = 400) { pointer++; fire("pointerdown", x, y); }, move(x, y = 400) { fire("pointermove", x, y); }, up(x, y = 400) { fire("pointerup", x, y); },
     frame() { take(); picture(); }, again() { take(); found.get(button).onclick({ preventDefault: nothing }); },
   };
 }

@@ -32,7 +32,7 @@ test("a new wave or school changes the shadow even between two pictures", () => 
         const theirs = mode === "versus" && t % 11 === 0 ?
           { x: dice.in(120,280), y: dice.in(430,570), down: dice() < .65 } : null;
         const moves = step(s, mine, theirs);
-        if (moves.some(e => e.kind === "leap" || e.kind === "scatter")) event = true;
+        if (moves.some(e => ["leap", "scatter", "help"].includes(e.kind))) event = true;
         lens.tick(s);
       }
     }

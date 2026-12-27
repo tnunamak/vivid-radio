@@ -6,8 +6,9 @@ import { start, step } from "./rules.mjs";
 import { motion } from "./view.mjs";
 import { finish } from "./finish.mjs";
 
-export function race(seed) {
-  const model = GAMES.byabreath.begin({ start, step }, seed);
+// model is for the first race, which teaches: ./first.mjs.
+export function race(seed, model) {
+  model ??= GAMES.byabreath.begin({ start, step }, seed);
   const s = model.s, due = [], log = [], scene = motion(), last = finish();
   function send(letter, x, y) {
     if (s.over || !Number.isFinite(x) || !Number.isFinite(y)) return;

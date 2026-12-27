@@ -72,7 +72,13 @@ test("a page opened and never touched is a visit without a match", async () => {
   const [visit] = gather({ trace: q.rows, play: [] }); assert.equal(visit.runs.length, 0); assert.ok(visit.events.some(e => e.kind === "do" && e.game === "puff"));
 });
 
-const { chromium } = need("playwright-core"), browserAt = process.env.CHROME || chromium.executablePath(), shots = process.env.SHOTS;
+const { chromium: plain } = need("playwright-core");
+// These phones have learnt every game, so the match begins with the first touch (lesson.test.mjs has the others).
+const chromium = { executablePath: () => plain.executablePath(), async launch(how) {
+  const browser = await plain.launch(how), open = browser.newContext.bind(browser);
+  browser.newContext = async how => { const context = await open(how); await context.addInitScript(ids => { try { for (const id of ids) localStorage.setItem("lab:learnt:" + id, "1"); } catch { /* A blank page keeps nothing. */ } }, ids); return context; }; return browser;
+} };
+const browserAt = process.env.CHROME || chromium.executablePath(), shots = process.env.SHOTS;
 test("on a phone the list leads into every game, back to the list and on, and every match arrives", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
   const data = await mkdtemp(join(tmpdir(), "next-page-")), lab = process.env.SITE ? null : createLab({ data }); if (lab) await new Promise(r => lab.listen(0, "127.0.0.1", r));
   const url = (process.env.SITE ?? "http://127.0.0.1:" + lab.address().port) + "/", browser = await chromium.launch({ executablePath: browserAt }); t.after(async () => { await browser.close(); lab?.close(); await rm(data, { recursive: true }); });
@@ -288,9 +294,9 @@ test("while a game runs there is one sign over it, and the line about recording 
   // What only one game has stands behind the sign too, and one touch does it, also in the middle of a match.
   const wide = () => page.evaluate(() => { const [on, off] = ["#on", "#off"].map(q => { const { x, width } = document.querySelector(q).getBoundingClientRect(); return x + width / 2; }); return Math.abs(on - off); });
   await page.goto(url + "?game=unfell"); await ready(); await page.touchscreen.tap(195, 300); await page.waitForTimeout(400); await page.tap("#mark"); assert.ok(await wide() < 1, "the switch stands beside the middle");
-  assert.deepEqual(await page.locator("#sheet .more").allTextContents(), ["New game for two", "Share this fall"]); await page.locator("#sheet .more").first().tap();
+  assert.deepEqual(await page.locator("#sheet .more").allTextContents(), ["Show me the move", "New game for two", "Share this fall"]); await page.locator("#sheet .more").nth(1).tap();
   assert.ok(await page.evaluate(() => document.querySelector("iframe").contentWindow.playing.s.pair)); assert.deepEqual(await over(), ["mark"]);
-  await page.tap("#mark"); assert.equal(await page.locator("#sheet .more").first().textContent(), "New game against Violet"); await page.tap("#on");
+  await page.tap("#mark"); assert.equal(await page.locator("#sheet .more").nth(1).textContent(), "New game against Violet"); await page.tap("#on");
   for (const id of ["whiptail", "onepearl"]) for (const [says, mode] of [["Empty pool", "solo"], ["Face rival", "rival"]]) {
     if (mode === "solo") { await page.goto(url + "?game=" + id); await ready(); } await page.tap("#mark"); assert.deepEqual(await page.locator("#sheet .more").allTextContents(), [says], id);
     await page.locator("#sheet .more").tap(); assert.equal(await page.evaluate(() => document.querySelector("iframe").contentWindow.playing.s.mode), mode, id);
