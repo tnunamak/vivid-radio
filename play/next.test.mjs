@@ -300,6 +300,10 @@ test("while a game runs there is one sign over it, and the line about recording 
     await page.goto(url + "?game=onepearl"); await ready(); await page.addStyleTag({ content: broken }); await assert.rejects(reach(page), undefined, broken + " was not noticed");
   }
 });
+test("the radio's links say what they open: the games open the front door, and All games the list", () => {
+  const radio = readFileSync(new URL("../public/index.html", import.meta.url), "utf8"), links = Object.fromEntries([...radio.matchAll(/<a [^>]*href="(\/play\/[^".]*)"[^>]*>([^<]+)</g)].map(([, to, says]) => [says, to]));
+  assert.deepEqual(links, { "Phone games": "/play/", "All games": "/play/?list" });
+});
 test("the bare address is the front door: Second Splash under the line about recording, the list behind it, and Back leaves", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
   const { browser, url, kept } = await lab(t), phone = { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true }, wait = ms => new Promise(r => setTimeout(r, ms));
   const visit = async script => { const context = await browser.newContext(phone), page = await context.newPage(), asked = []; page.setDefaultTimeout(20000); if (script) await page.addInitScript(script); page.on("request", r => asked.push(new URL(r.url()).pathname));
