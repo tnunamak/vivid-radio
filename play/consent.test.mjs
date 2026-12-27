@@ -16,7 +16,7 @@ const { pieceOk } = createRequire(import.meta.url)("../play-records.js");
 
 const old = await before(), nothing = () => {}, seconds = 1000 / 60;
 // The page around the games has the shelf, and a page here is lent to one phone after another.
-let shelf = shelfOf(new Map()); const around = { shelf: Object.assign(stamp => shelf(stamp), { stamp: () => shelf.stamp(), told: name => shelf.told(name) }) };
+let shelf = shelfOf(new Map()); const around = { shelf: Object.assign(stamp => shelf(stamp), { stamp: () => shelf.stamp(), told: name => shelf.told(name), get asks() { return shelf.asks; } }) };
 const pages = {}; for (const id of Object.keys(GAMES)) { const at = new URL("./next/" + GAMES[id].folder + "/", import.meta.url), script = readFileSync(new URL("index.html", at), "utf8").match(/src="(?:\.\/)?([a-z]+\.mjs)"/)[1]; pages[id] = []; for (const side of [0, 1]) pages[id].push(await openPage(new URL(script + "?" + side, at).href, { parent: around })); }
 
 const rest = async () => { for (let i = 0; i < 12; i++) await null; };
@@ -71,6 +71,29 @@ test("the house a recorded match of Puff is against is the one that open wins ha
   };
   const walk = async (long, quiet, steps) => { if (steps.includes("win")) { all++; await once(quiet, steps); } if (steps.length < long) for (const step of STEPS) await walk(long, quiet, [...steps, step]); };
   for (const quiet of [false, true]) await walk(5, quiet, []); t.diagnostic(all + " orders, " + told + " matches told"); assert.ok(told > 1000);
+});
+// All that a match begins with goes out with it. So whatever a game has read from the phone for it must come from the open
+// side, and not only the level. Here the two sides differ in everything a game may know, first beside the same level.
+const KNOWN = { v: 2, season: 3, beaten: 2, tides: 3, lost: 1, cut: 1 };
+// Second Splash counts the losses of each race.
+const LOST = { secondsplash: Object.fromEntries([1, 2, 3].flatMap(tide => [4, 5].map(level => [tide + ":" + level, 3]))) };
+for (const id of Object.keys(GAMES)) test(id + ": what a match begins with tells nothing of what was won or lost while recording was off", async () => {
+  const begins = async (apart, on) => {
+    const disk = new Disk(), asks = new Set(), read = disk.getItem.bind(disk); disk.getItem = name => { asks.add(name); return read(name); }; disk.m.set("lab:level:" + id, "4");
+    if (apart) { disk.m.set("lab:apart:level:" + id, String(apart)); disk.m.set("lab:apart:progress:" + id, JSON.stringify({ ...KNOWN, lost: LOST[id] ?? KNOWN.lost })); }
+    const q = phone(id, { quiet: true, disk }); q.ready(); if (on) q.turn(true); q.touch(111); q.frame(); const { gold, ...tune } = q.desk.match.tune; await q.leave();
+    if (on) { const [told] = q.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.deepEqual(told[2].tune, q.desk.match.tune); } return { tune, asks: [...asks].some(name => /^lab:apart:(level|progress):/.test(name)) }; // gold: the draw of a rival, new for each match.
+  };
+  const open = await begins(0, true), alone = await begins(0, false); let differs = false;
+  for (const level of [4, 5]) { assert.deepEqual((await begins(level, true)).tune, open.tune, "private level " + level); differs ||= JSON.stringify((await begins(level, false)).tune) !== JSON.stringify(alone.tune); }
+  assert.equal(differs, open.asks, "in private it has to count, or this test sees nothing");
+});
+// The two that got through: how strong Red is, which also falls after a lost match, and whether it may cut.
+test("doublecross: a match lost and a line cut in private change nothing in the next open match, also at the same level", async () => {
+  const disk = new Disk(); disk.m.set("lab:level:doublecross", "4"); const q = phone("doublecross", { quiet: true, disk }), s = () => q.page.playing.s; q.ready(); q.frame(); const { force } = s(); assert.equal(s().shy, true);
+  q.touch(111); q.frame(); s().score = [3, 21]; for (let i = 0; i < 4 && !s().over; i++) q.frame(); assert.ok(s().over); const kept = JSON.parse(disk.m.get("lab:apart:progress:doublecross")); assert.equal(kept.lost, 1); disk.m.set("lab:apart:progress:doublecross", JSON.stringify({ ...kept, cut: 1 }));
+  q.again(); q.frame(); assert.equal(s().level, 4); assert.ok(s().force < force, "in private it is easier now"); assert.equal(s().shy, false); q.turn(true); q.touch(112); q.frame(); await q.leave();
+  const starts = q.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.equal(starts.length, 1); assert.equal(starts[0][2].tune.force, force, "a private loss shows"); assert.equal(starts[0][2].tune.shy, 1, "a private cut shows"); assert.deepEqual(q.fingers(), [112]);
 });
 test("a level that also falls keeps its last private step apart, and a ladder without a page around it still works", () => {
   const disk = new Disk(), keep = keepOn(disk); shelf = shelfOf(keep); globalThis.parent = around; try {

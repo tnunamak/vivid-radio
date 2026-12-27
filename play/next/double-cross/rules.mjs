@@ -93,6 +93,10 @@ function rise(s, k) {
 }
 export const LAST = 60; // The ids of the last school begin here.
 
+// The rules of this match and the numbers it began with, as they go into its recording. ../games.mjs begins one from them.
+// snap 1 had seven Reds. Since 2 one number says how strong it is.
+export const named = s => ({ snap: s.force === undefined ? 1 : 2, level: s.level, ...(s.force !== undefined && { force: s.force }), shy: +s.shy });
+
 // Wake nodes are immutable. Copy the arrays so a picture still shows
 // only what was there when it was taken. Neither thumb nor aim is visible.
 export function view(s) {

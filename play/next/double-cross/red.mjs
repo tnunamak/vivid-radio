@@ -52,20 +52,20 @@ const long = way => { let all = 0; for (let i = 1; i < way.length; i++) all += d
 // The fish that a ring gets for the way it takes. Best first.
 function schools(board, me, r, k) {
   const all = [];
-  for (const f of board.fish) for (const lap of r.laps) {
+  for (const f of board.fish) { const off = board.fish.map(q => dist(f, q)); for (const lap of r.laps) {
     let x = 0, y = 0, n = 0;
-    for (const q of board.fish) if (dist(f, q) <= lap - 6) { x += q.x; y += q.y; n++; }
+    board.fish.forEach((q, i) => { if (off[i] <= lap - 6) { x += q.x; y += q.y; n++; } });
     const c = { x: clamp(x / n, k.left + lap, k.right - lap), y: clamp(y / n, k.top + lap, k.bottom - lap) };
-    n = 0; for (const q of board.fish) if (dist(c, q) <= lap - 4) n++;
-    const value = n / (Math.max(20, dist(me, c) - lap) + TAU * lap + 25);
-    if (n) all.push({ c, lap, value });
-  }
+    const got = []; for (const q of board.fish) if (dist(c, q) <= lap - 4) got.push(q.id);
+    const value = got.length / (Math.max(20, dist(me, c) - lap) + TAU * lap + 25);
+    if (got.length) all.push({ c, lap, got, value });
+  } }
   return all.sort((a, b) => b.value - a.value);
 }
 // What the Red with a strength takes: a good ring also ends near the next good one, and is closed before the other can come and cut it.
 // need: how many fish are still worth something.
-function choice(m, all, fish, me, foe, r, need, k) {
-  for (const o of all) { o.got = fish.filter(f => dist(o.c, f) <= o.lap - 4).map(f => f.id); o.n = Math.min(need, o.got.length); }
+function choice(m, all, me, foe, r, need, k) {
+  for (const o of all) o.n = Math.min(need, o.got.length);
   return all.slice(0, SCHOOLS).map(({ c, lap, got, n }) => {
     const far = Math.max(1, dist(me, c)), end = { x: c.x + (me.x - c.x) * lap / far, y: c.y + (me.y - c.y) * lap / far }, way = Math.max(20, dist(me, end)) + TAU * lap + 25, was = length(me.wake), a = Math.atan2(end.y - c.y, end.x - c.x), side = turn(me, c); let risk = 0;
     for (let i = 0; i <= 16; i++) { // Where the line will be, how much of it lies behind that place, and who is there first.
@@ -147,6 +147,7 @@ export function play(s, board, last, k) {
     m.fish = board.fish.filter(f => here.has(f.id)).map(f => { const o = old?.fish.find(q => q.id === f.id); return { id: f.id, ...(o ? box(f.x + (f.x - o.x) * ahead, f.y + (f.y - o.y) * ahead) : { x: f.x, y: f.y }) }; });
     board = { ...board, fish: m.fish };
   }
+  let made = false;
   if (board) {
     const w = board.needles[0].wake, at = shy ? null : weak(board, me, k) ?? (goes() ? across(w, [me, ...through(m.eye)], k) ?? (r.sure && m.plan === "cut" ? across(w, [me, { x: me.tx, y: me.ty }, ...m.route], k) : null) : null); // It may be past the place that it looked at, but not yet over the line.
     if (goes()) {
@@ -157,9 +158,10 @@ export function play(s, board, last, k) {
       if (at && s.tick >= m.until && way < at.left * 1.05 + (.1 - r.delay * STEP) * k.speed && (s.score[0] + at.count >= k.goal ? 3 : 1) * (at.count * r.cut + .8) / (way + 26) > mine) see(at);
       else if (m.plan === "ring" && !m.home) { const it = home(.35); if (it && it.count >= Math.min(need, m.n) && !across(w, [me, ...it.way], k)) { m.route = it.way; m.home = 1; } }
     } else if (at && s.tick >= m.until && at.count * r.cut / (at.far + r.wait * STEP * r.pace * .5 + 40) > (m.plan ? m.value : 0)) see(at);
-    if (!m.plan && !m.think) { const all = schools(board, me, r, k); m.think = { schools: r.sure ? choice(m, all, m.fish, me, board.needles[0], r, need, k) : all.slice(0, SCHOOLS), line: w, wall: null }; }
+    if (!m.plan && !m.think) { const all = schools(board, me, r, k); m.think = { schools: r.sure ? choice(m, all, me, board.needles[0], r, need, k) : all.slice(0, SCHOOLS).map(({ c, lap, value }) => ({ c, lap, value })), line: w, wall: null }; made = true; }
   }
-  for (let i = r.sure ? 4 : 1; i && m.think && !m.plan; i--) {
+  // Which schools are the best is enough for one tick. The way to them comes from the next one on.
+  for (let i = !r.sure ? 1 : made ? 0 : 4; i && m.think && !m.plan; i--) {
     const it = m.think.schools.shift(), w = m.think.line;
     if (it) {
       const { c, lap } = it, a = Math.atan2(me.y - c.y, me.x - c.x), way = turn(me, c), circle = [];

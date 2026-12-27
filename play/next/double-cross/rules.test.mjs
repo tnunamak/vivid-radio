@@ -354,7 +354,7 @@ test("a recording from the time of the seven Reds still ends as it did", async (
 });
 test("a recording says how strong Red was, and plays the same match again", async () => {
   const rules = await GAMES.doublecross.load(), play = s => { for (let i = 0, a = 1, x = 200, y = 400; i < 1200 && !s.over; i++) { a += .0125; x += Math.cos(a) * .38; y += Math.sin(a) * .38; step(s, [{ down: true, x, y }]); } return s; }, ends = new Set();
-  for (const force of [80, 200, 210]) { const s = play(start(4, { snap: true, level: 6, force })), tune = JSON.parse(JSON.stringify(GAMES.doublecross.tune({ s }))); assert.deepEqual(tune, { snap: 2, level: 6, force, shy: 0 }); const end = mark(play(GAMES.doublecross.begin(rules, 4, tune).s)); assert.equal(end, mark(s)); ends.add(end); }
+  for (const force of [80, 200, 210]) { const s = play(start(4, { snap: true, level: 6, force })), tune = JSON.parse(JSON.stringify(rules.named(s))); assert.deepEqual(tune, { snap: 2, level: 6, force, shy: 0 }); const end = mark(play(GAMES.doublecross.begin(rules, 4, tune).s)); assert.equal(end, mark(s)); ends.add(end); }
   assert.equal(ends.size, 3, "two strengths played the same match");
 });
 

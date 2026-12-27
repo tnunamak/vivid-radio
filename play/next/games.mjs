@@ -25,8 +25,8 @@ const singly = (s, step, { fresh = false } = {}) => { let finger; return { s, st
 const practice = ({ solo }) => solo ? "in the empty pool" : "";
 export const GAMES = {
   doublecross: {
-    name: "Double Cross", folder: "double-cross", load: () => import("./double-cross/rules.mjs"), // Before a line could break (snap) there were no levels, and two crossings tied a net. Those tapes keep their rules. In snap 1 there were seven Reds, since snap 2 one number says how strong it is.
-    tune: ({ s }) => s.snap ? { snap: s.force === undefined ? 1 : 2, level: s.level, ...(s.force !== undefined && { force: s.force }), shy: +s.shy } : { both: +s.spendBoth },
+    name: "Double Cross", folder: "double-cross", load: () => import("./double-cross/rules.mjs"), // Before a line could break (snap) there were no levels, and two crossings tied a net. Those tapes keep their rules. Since snap 2 its page says itself what a match began with (named, in its rules).
+    tune: ({ s }) => s.snap ? { snap: 1, level: s.level, shy: +s.shy } : { both: +s.spendBoth },
     says: ({ snap, level } = {}) => snap ? "against Red at level " + level : "with tied trails",
     begin({ start, step }, seed, { both = 0, snap = 0, level = 1, force = null, shy = 0 }) { const s = start(seed, { spendBoth: !!both, snap: !!snap, level, force, shy: !!shy }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ down: down(letter), x, y }))]) }; },
   },
@@ -74,6 +74,10 @@ export const GAMES = {
     begin({ start, step, createHouse }, seed, { house = 1 }) { const s = start(seed), rival = createHouse({ side: 1, seed, level: house }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ type: WORD[letter], x, y })), rival(s)]) }; },
   },
 };
+
+// What a match began with, for its recording. A game whose page says so itself (playing.tune) knows best, for this list may be older or newer
+// than the page. What is written above is for the others, and for pages from before they did.
+for (const it of Object.values(GAMES)) { const { tune } = it; it.tune = page => page.tune?.() ?? tune(page); }
 
 // Every game in one shape: what the recorder and the theatre ask of a match.
 export function look(s) {

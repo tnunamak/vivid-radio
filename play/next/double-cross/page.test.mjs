@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { openPage } from "../../glass.mjs";
 import { along } from "../../kit/lesson.mjs";
+import { unpack } from "../../kit/tape.mjs";
 import { station } from "./red.mjs";
 
 // This phone has met a cut before, so its matches follow each other without a word about it.
@@ -19,7 +20,7 @@ test("a win goes one level up, a clear one two, two losses in a row go one down,
   const disk = phone(knows), it = await open("levels", disk), W = [21, 12], C = [21, 7], L = [3, 21], D = [21, 21];
   const levels = [W, W, L, D, L, L, W, L, W].map(q => it.end(...q)); assert.deepEqual(levels, [1, 2, 3, 3, 3, 2, 2, 3, 3]);
   assert.equal((await open("levels-later", disk)).end(...L), 4); // A loss before a win does not count any more.
-  assert.equal(JSON.parse(disk.kept.get("lab:progress:doublecross")).rank.played, 10); // Nobody sees how strong this hand is, but each match is counted.
+  assert.equal(JSON.parse(disk.kept.get("lab:progress:doublecross:rank")).played, 10); // Nobody sees how strong this hand is, but each match is counted.
   const clear = await open("levels-clear", phone(knows)); assert.deepEqual([C, C, C, C, C].map(q => clear.end(...q)), [1, 3, 5, 6, 7]); const four = await open("levels-four", phone(knows, ["lab:level:doublecross", "4"])); assert.deepEqual([C, C].map(q => four.end(...q)), [4, 5]);
   const top = await open("levels-top", phone(knows, ["lab:level:doublecross", "7"])); assert.deepEqual([W, L, L, L].map(q => top.end(...q)), [7, 7, 7, 6]);
   const low = await open("levels-low", phone(knows)); assert.deepEqual([L, L, L].map(q => low.end(...q)), [1, 1, 1]);
@@ -29,6 +30,23 @@ test("after a loss Red is half a step easier, and the strength goes into the rec
   const it = await open("easier", phone(knows, ["lab:level:doublecross", "4"])), { recording } = await import("./page.mjs?easier"), now = () => { assert.equal(recording().force, it.page.playing.s.force); return it.page.playing.s.force; };
   const goes = (...score) => { it.end(...score); it.page.again(); return now(); }; assert.equal(now(), station(4)); assert.equal(goes(3, 21), station(4, 1)); assert.equal(goes(3, 21), station(3)); assert.equal(goes(3, 21), station(3, 1)); assert.equal(goes(21, 12), station(4));
   const fixed = await open("easier-fixed", phone(), { search: "?seed=5&quiet&level=5" }); fixed.end(3, 21); fixed.page.again(); assert.equal(fixed.page.playing.s.force, station(5));
+});
+
+test("a page of the version before leaves the rank alone, and what a later one knows stays there", async () => {
+  const disk = phone(knows), it = await open("both", disk), at = end => [...disk.kept.keys()].findLast(k => k.endsWith(end)), rank = () => JSON.parse(disk.kept.get(at("doublecross:rank"))).played; it.end(21, 12); it.end(21, 12); assert.equal(rank(), 2);
+  const name = at("progress:doublecross"); disk.setItem(name, JSON.stringify({ lost: 1, cut: 1, v: 1, later: 7 })); it.end(3, 21); assert.equal(rank(), 3); assert.equal(JSON.parse(disk.kept.get(name)).later, 7);
+});
+
+test("in a page around it that was opened before the release, the match is the one that such a page writes down", async () => {
+  const { shelfOf } = await import("../../kit/shelf.mjs"), { mark } = await import("../../kit/session.mjs"), { GAMES } = await import("../games.mjs"), rules = await GAMES.doublecross.load();
+  try { for (const before of [true, false]) {
+    const keep = new Map([["level:doublecross", 6], ["progress:doublecross", { cut: 1, v: 1 }]]), shelf = shelfOf(keep); if (before) delete shelf.asks;
+    const { page, run } = await open("around" + before, phone(), { parent: { shelf } }), { recording } = await import("./page.mjs?around" + before), { s } = page.playing; assert.equal(s.force, before ? undefined : station(6));
+    page.down(195, 450); for (let i = 0; i < 90; i++) { page.move(195 + 60 * Math.sin(i / 9), 450 - 60 * Math.cos(i / 9)); run(50); } page.up(195, 450); run(500);
+    // The page of that time looked only at these three.
+    const tune = before ? { snap: 1, level: s.level, shy: +s.shy } : page.playing.tune(), { log, ticks } = { log: unpack(recording().logs[0]), ticks: s.tick }, it = GAMES.doublecross.begin(rules, recording().seed, tune); let at = 0; assert.ok(ticks > 400 && log.length > 80);
+    while (it.s.tick < ticks) { const due = []; while (at < log.length && log[at][0] <= it.s.tick) due.push(log[at++].slice(1)); it.step(due); } assert.equal(mark(it.s), mark(s), before ? "an old page around" : "a new page around");
+  } } finally { delete globalThis.parent; }
 });
 
 test("an address that names a level always plays that one and keeps nothing", async () => {
@@ -68,6 +86,8 @@ test("whoever plays a whole match without any cut sees Red's before the second o
   const other = await open("second-button", phone()); other.end(3, 21); other.page.again(); const waits = other.page.playing.s; assert.equal(waits.shy, true); other.run(6000); assert.equal(waits.shy, false);
   // Whoever goes on before the cut comes has not seen it. Red still cuts nothing, and it is shown after that match.
   const hasty = await open("second-hasty", phone()); hasty.end(3, 21); hasty.page.again(); hasty.run(300); hasty.end(3, 21); assert.equal(hasty.page.playing.s.shy, true); hasty.page.again(); assert.equal(hasty.page.playing.s.shy, true, "it counts although it was never seen"); hasty.run(6000); assert.equal(hasty.page.playing.s.shy, false);
+  // It is asked of nobody more than twice, on this visit or the next. After that a touch begins the match at once, and Red still cuts nothing.
+  const always = phone(), again = []; for (const visit of ["always", "always-later"]) { const it = await open(visit, always); for (let i = 0; i < 3; i++) { it.end(3, 21); it.page.down(195, 450); it.page.up(195, 450); it.run(100); again.push(!it.page.playing.s.tick); assert.equal(it.page.playing.s.shy, true); } } assert.deepEqual(again, [true, true, false, false, false, false]);
   const half = await open("second-half", phone()); half.page.down(195, 450); half.run(100); half.page.up(195, 450); half.page.again(); assert.equal(half.page.playing.s.shy, true);
 });
 

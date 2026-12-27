@@ -109,8 +109,8 @@ for (const id of LESSONS) test(id + ": after the first match, tried twice, comes
 for (const id of Object.keys(GAMES).filter(id => existsSync(new URL("./next/" + GAMES[id].folder + "/page.mjs", import.meta.url)))) test(id + ": the page leaves nothing of its own in the match, so the recording plays again to the same mark", async () => {
   let clock = 0; const { folder, own, tune } = GAMES[id], page = await openPage(new URL("./next/" + folder + "/page.mjs?mark", import.meta.url).href, { performance: { now: () => clock } }), run = ms => { for (const end = clock + ms; clock < end;) { clock += 1000 / 60; page.frame(); } };
   run(500); for (let i = 0; i < 4; i++) { page.down(195, 450); run(120); page.move(230, 380); run(120); page.up(230, 380); run(600); }
-  const { s, log, level } = page.playing, rows = own ? log.map(own).filter(Boolean) : log.slice(); assert.ok(s.tick > 100 && rows.length > 3, id + ": nobody played");
-  assert.equal((await rulesOf(id)).replay(null, { seed: s.seed ?? 5, tune: tune({ s, level }), log: rows, ticks: s.tick }).record().mark, mark(look(s)));
+  const { s, log } = page.playing, rows = own ? log.map(own).filter(Boolean) : log.slice(); assert.ok(s.tick > 100 && rows.length > 3, id + ": nobody played");
+  assert.equal((await rulesOf(id)).replay(null, { seed: s.seed ?? 5, tune: tune(page.playing), log: rows, ticks: s.tick }).record().mark, mark(look(s)));
 });
 
 test("unfell: somebody who came for a game for two gets it, without a first match against nobody", async () => {
