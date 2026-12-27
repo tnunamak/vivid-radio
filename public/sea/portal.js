@@ -258,6 +258,7 @@ export function create(ctx) {
       camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
       const live = !pending && info.state !== "away", plan = pass.plan; ball.center.copy(gate.at); ball.radius = gate.R * 1.9 + 11
       const seen = live && grow > .001 && gate.at.distanceTo(camera.position) < 165 && lens.intersectsSphere(ball)
+      if (seen) frame.fit(lens)
       frame.object.visible = seen; plan.on = !info.ink && seen || info.cam === 1 || info.lead === 1; object.visible = plan.on || seen; world.draw(seen && info.ink === 1 && gate.open > .004); plan.look = seen && gate.open > .004
       gate.local(camera.position, q); const by = q.z, wide = gate.R * 1.3, close = live && Math.hypot(q.x, q.y) < wide && Math.abs(by) < 5
       plan.cross = close ? clamp(.5 - by / 4) : info.cam; own.uCross.value = plan.cross

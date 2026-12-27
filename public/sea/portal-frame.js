@@ -117,6 +117,47 @@ export function createFrame(ctx, gate, own) {
   const LIMBS = 900, LEAVES = quality.name === "phone" ? 700 : 2600, names = ["iFrom", "iWay", "iBend"], stem = copies(...sheet(quality.name === "phone" ? 6 : 10, quality.name === "phone" ? 4 : 6), names, LIMBS), blade = (() => { const p = [], ix = []; for (let i = 0; i <= 7; i++) for (let j = 0; j <= 2; j++) p.push(1 - (1 - i / 7) ** 1.6, j - 1, 0); for (let i = 0; i < 7; i++) for (let j = 0; j < 2; j++) { const a = i * 3 + j, b = a + 3; ix.push(a, b, a + 1, b, b + 1, a + 1) } return copies(p, ix, names, LEAVES) })()
   const limbs = [0, 1].map(k => mesh(stem, k, LIMB, LIMB_FRAG, {TIP: ["0.22", "0.16"][k], FLAT: ["0.72", "1.0"][k]})), leaves = mesh(blade, 0, LEAF, LEAF_FRAG)
 
+  // The lens can pass through the hole without seeing any of the rim. The
+  // index runs round it in order, so trim both ends without another draw.
+  // Keep every row between the first and last visible arcs, including gaps.
+  const arcs = [], point = new THREE.Vector3()
+  let skin
+  function measure(kind) {
+    skin = skins[kind].geometry
+    const [rows, sides] = KINDS[kind], rim = gate.uniforms.uRim.value
+    // SKIN above, in metres from the rim. Bone reaches .52 ± 1.68,
+    // wood .80 ± (.86 + 1.36). The shell runs outwards by at most
+    // 7.7 * 1.1 from -.30 and bends by less than four metres in z.
+    const shell = kind === 2, reach = shell ? 4 : 2.5
+    arcs.length = 0
+    for (let i = 0; i < rows; i += 16) {
+      const end = Math.min(i + 16, rows), box = new THREE.Box3()
+      for (let j = i; j <= end; j++) {
+        const a = j / rows * 2 * Math.PI, x = Math.cos(a), y = Math.sin(a), r = rimAt(rim, gate.R, a)
+        const lo = r - (shell ? .32 : 1.5), hi = r + (shell ? 8.2 : 3.1)
+        box.expandByPoint(point.set(x * lo, y * lo, -reach))
+        box.expandByPoint(point.set(x * hi, y * hi, reach))
+      }
+      arcs.push({start: i * sides * 6, end: end * sides * 6, box: box.expandByScalar(.02)})
+    }
+  }
+  function fit(lens) {
+    if (!skin) return
+    const beat = 1 + .006 * own.uRoomPulse.value
+    let start = skin.index.count, end = 0
+    arc: for (const {box: {min, max}, start: a, end: b} of arcs) {
+      for (const plane of lens.planes) {
+        // Project the local box onto the plane, including the actual beat
+        // and the squeeze to a line while the opening grows.
+        const n = plane.normal, x = n.dot(gate.X) * gate.open, y = n.dot(gate.Y), z = n.dot(gate.N)
+        const far = x * (x < 0 ? min.x : max.x) + y * (y < 0 ? min.y : max.y) + z * (z < 0 ? min.z : max.z)
+        if (plane.distanceToPoint(gate.at) + beat * far < 0) continue arc
+      }
+      start = Math.min(start, a); end = b
+    }
+    skin.setDrawRange(end ? start : 0, end ? end - start : 0)
+  }
+
   // Where the limbs and petals stand on this one. Drawn once, when the opening is made.
   function grow(seed, kind) {
     let s = Math.floor(seed * 9973) >>> 0; const R = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
@@ -136,7 +177,8 @@ export function createFrame(ctx, gate, own) {
       for (let i = 0; i < 34; i++) { const a = (i + R()) / 34 * TAU, up = Math.sin(a), o = new V(Math.cos(a), up, (R() - .5) * 1.1), P = new V(Math.cos(a), up, 0).multiplyScalar(rim(a) + 1.5); P.z = (R() - .5) * 1.1; const root = up < -.35; branch(P, o.add(new V(0, root ? -.5 : .35, 0)).normalize(), (root ? 2.2 : 1.7) * (.7 + .9 * R()) + 1.6 * Math.max(0, Math.abs(up) - .3), .24 + .12 * R(), root ? 1 : 2, .08 + .12 * R(), root) } }
     for (const [g, list] of [[stem, L], [blade, F]]) { names.forEach((n, k) => { const b = g.getAttribute(n); list.forEach((x, i) => b.array.set(x.slice(k * 4, k * 4 + 4), i * 4)); b.needsUpdate = true }); g.instanceCount = list.length }
     const hue = [[[.98, .30, .34], [1, .74, .42]], [[.98, .42, .62], [1, .82, .84]], [[.30, .42, .95], [.62, .86, 1]], [[1, .56, .16], [1, .84, .36]]][Math.floor(R() * 4)]; petalA.value.setRGB(...hue[0]); petalB.value.setRGB(...hue[1])
+    if (quality.name === "phone") measure(kind)
     skins.forEach((m, k) => { m.visible = k === kind }); limbs.forEach((m, k) => { m.visible = k === kind && L.length > 0 }); leaves.visible = kind < 2
   }
-  return {object, grow, dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } }}
+  return {object, grow, fit, dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } }}
 }
