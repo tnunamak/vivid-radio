@@ -225,7 +225,8 @@ export function create(ctx) {
       const jumped = water.leap?.count ?? 0; if (jumped !== leaps) { leaps = jumped; world.leapt(); poured = false; nudge.set(0, 0, 0); nudgeV.set(0, 0, 0); info.lead = info.cam = inside = 0; info.state = "away"; grow = 0; home = null; fresh = true; since = 66 } // the dive has taken us elsewhere
       // A dive can cancel a pending opening. Keep its chosen growth (a far
       // arch can start full size), but let nobody see or enter it yet.
-      const held = pending; pending = ready && info.state === "open" && (!ready() || choices.some(missing => missing()))
+      // Nor does it open in the middle of a crossing into other water, which may begin while a gate still waits.
+      const held = pending; pending = ready && info.state === "open" && (!ready() || held && !!water.plane?.active || choices.some(missing => missing()))
       if (pending) { info.gate = gate; gate.open = 0; if (gate.at.distanceTo(P) > 175 || age > 150) { info.state = "away"; home = null; grow = 0 } return } // nobody ever saw it
       if (held && grow === 1 && inPicture()) grow = .01 // a far one opens, where it would else be there from one picture to the next
       const live = info.state !== "away"
