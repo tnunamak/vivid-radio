@@ -51,6 +51,26 @@ function minnows(dye, dye2, count) {
   return mesh;
 }
 
+// How wide the light of one fish is, and how it looks there. at: from the
+// middle, half a side is .5. beam: how bright it is, and how much it sparkles.
+export const WIDE = "(2.65 + 3.2 * night)";
+export const LAMP = `
+  vec4 lamp(vec2 at, vec3 beam, vec3 flame, float night) {
+    vec2 p = at * (1. + 1.2 * night);
+    float r = length(p);
+    float halo = 1. - smoothstep(.01,.45,r);
+    float hot = 1. - smoothstep(.02,.28,r);
+    float alert = min(1.,beam.z);
+    vec3 c = mix(vec3(.001,.026,.05),flame,hot);
+    float glint = max(0.,1. - 86. * min(abs(p.x),abs(p.y))) * beam.y * halo;
+    vec4 day = vec4(mix(c,vec3(1.,1.,.78),glint),halo * (.29 * beam.x + .86 * glint + .27 * alert));
+    if (night <= 0.) return day;
+    // In the dark every fry is a small lamp, also while it swims.
+    // Many together must not run into one patch, so the light is thin and its heart small.
+    float own = smoothstep(.1,.3,beam.x) * max(0.,.16 * (exp(-5. * r * r) - exp(-6.05)) + .42 * exp(-60. * r * r));
+    return mix(day,vec4(mix(flame,vec3(1.,.93,.55),max(.6 * exp(-60. * r * r),glint)),min(1.,own * min(1.3,.4 + .6 * beam.x) + .86 * glint + .27 * alert * halo)),night);
+  }`;
+
 // Submerged shafts of light follow individual fry. A dark outer penumbra
 // keeps their warm sides visible even when they swim across the sun.
 function glints(dye, dye2, count) {
@@ -70,29 +90,16 @@ function glints(dye, dye2, count) {
         beam = shine;
         vec4 eye = modelViewMatrix * vec4(position, 1.);
         gl_Position = projectionMatrix * eye;
-        gl_PointSize = height * projectionMatrix[1][1] * (2.65 + 3.2 * night) / max(1.,-eye.z);
+        gl_PointSize = height * projectionMatrix[1][1] * ${WIDE} / max(1.,-eye.z);
       }`,
     fragmentShader: `
       uniform vec3 dye, dye2;
       uniform float night;
       varying vec3 beam;
+      ${LAMP}
       void main() {
-        vec2 p = (gl_PointCoord - .5) * (1. + 1.2 * night);
-        float r = length(p);
-        float halo = 1. - smoothstep(.01,.45,r);
-        float hot = 1. - smoothstep(.02,.28,r);
         float alert = min(1.,beam.z);
-        vec3 flame = mix(vec3(1.,.59,.0),mix(dye,dye2,beam.z-alert),alert);
-        vec3 c = mix(vec3(.001,.026,.05),flame,hot);
-        float glint = max(0.,1. - 86. * min(abs(p.x),abs(p.y))) * beam.y * halo;
-        gl_FragColor = vec4(mix(c,vec3(1.,1.,.78),glint),halo * (.29 * beam.x + .86 * glint + .27 * alert));
-        if (night > 0.) {
-          // In the dark every fry is a small lamp, also while it swims.
-          // Many together must not run into one patch, so the light is thin and its heart small.
-          float lamp = smoothstep(.1,.3,beam.x) * max(0.,.16 * (exp(-5. * r * r) - exp(-6.05)) + .42 * exp(-60. * r * r));
-          vec4 own = vec4(mix(flame,vec3(1.,.93,.55),max(.6 * exp(-60. * r * r),glint)),min(1.,lamp * min(1.3,.4 + .6 * beam.x) + .86 * glint + .27 * alert * halo));
-          gl_FragColor = mix(gl_FragColor,own,night);
-        }
+        gl_FragColor = lamp(gl_PointCoord - .5, beam, mix(vec3(1.,.59,.0),mix(dye,dye2,beam.z-alert),alert), night);
       }`,
   }));
   points.frustumCulled = false;
@@ -146,12 +153,12 @@ export function fry() {
       const journey = main && migration(s, g);
       if (journey) journeys.push({ ...journey, front: g.front, back: !both(s) && s.gather.front });
       if (i) dye2.value = coats[who || 1];
-      const warning = who && hit?.n !== g.n, last = warning && s.score[who] === WIN - 1;
+      const warning = who && hit?.n !== g.n, last = warning && !s.home && s.score[who] === WIN - 1;
       if (!i) cut = warning && !last && !equal;
-      const come = journey ? Math.max(0, journey.part - HERE) / (1 - HERE) : 1;
+      const come = !journey ? 1 : s.home ? .34 + .66 * journey.part ** 3 : Math.max(0, journey.part - HERE) / (1 - HERE);
       // Only older tapes light the next one up when this one is lost.
       const invite = !main && cut && !(s.league >= NOW);
-      const r = Math.hypot(g.x, g.y), n = !main ? 3 : !come ? 0 : 5;
+      const r = Math.hypot(g.x, g.y), n = !main ? s.home ? 0 : 3 : !come ? 0 : 5;
       const pass = hit?.n === g.n;
       // At match point the current school is the last possible
       // chance to intercept. Do not invite a cut to the next one.
@@ -168,24 +175,24 @@ export function fry() {
         const size = (2.31 + .19 * Math.sin(j * 3.7) + .09 * v) * scale;
         const spark = Math.pow(.5 + .5 * Math.cos(j * 1.1 + time * 6), 7);
         const alert = main && warning && (j === 1 || j === 4) ? 1 + i : 0;
-        const glow = !main ? (invite ? .95 + .23 * spark : SHADOW) : (1.08 + .37 * spark) * (journey && journey.part < 1 ? ALMOST : 1);
+        const glow = !main ? (invite ? .95 + .23 * spark : SHADOW) : (1.08 + .37 * spark) * (journey && journey.part < 1 && !s.home ? ALMOST : 1);
         add(g.a + arc / R, r + d, .71 * Math.sin(j * 3.7), yaw, size, glow,
           !main && !invite || journey?.part < 1 ? 0 : spark * (pass ? 1 : .68), alert);
       }
     }
     // With two schools to eat, the gold that is only on its way must not
     // outshine them.
-    const faint = equal ? .62 : 1;
+    const faint = equal && !s.home ? .62 : 1, lively = s.home ? 1 : 0;
     for (const { a, turn, part, front, back } of journeys) {
       for (let j = 0; j < 24; j++) {
         // A bright head and a tail that fades: one look says that it is coming, and where to.
-        const trail = 1 - .82 * j / 23 * (1 - part ** 4);
+        const trail = 1 - (lively ? .45 : .82) * j / 23 * (1 - part ** 4);
         const t = part * (1 - .92 * j / 24 * (1 - part * part));
         const phase = j * 2.4 + t * 8;
         const u = a + t * turn + .04 * Math.sin(phase) * (1 - part);
         const shore = R - 2.86 - water(s, u).height, r = mix(back ? R - back : shore, front ? R - front : shore, t ** 3), swing = Math.sin(phase * 1.7);
         add(u, r + swing * (1.28 + Math.sin(part * Math.PI)), Math.sin(j) * 1.3,
-          (turn < 0 ? Math.PI : 0) + .37 * swing, (1.18 - .019 * j) * (.3 + .7 * faint * dim(part)), 1.3 * trail * faint * dim(part), .49 * trail * faint * dim(part) * swing * swing);
+          (turn < 0 ? Math.PI : 0) + .37 * swing, (1.18 - .019 * j) * (.3 + .7 * faint * Math.max(lively, dim(part))) * (1 + .25 * lively), 1.3 * trail * faint * Math.max(lively, dim(part)), .49 * trail * faint * dim(part) * swing * swing);
       }
     }
     light.height.value = height;

@@ -99,7 +99,7 @@ export function slipstreams() {
       };
       for (let i = 0; i < PUSH; i++) { crest(i, -1); crest(i + 1, -1); crest(i + 1, 1); crest(i + 1, 1); crest(i, 1); crest(i, -1); }
     }
-    meshData.setDrawRange(0, count);
+    meshData.setDrawRange(0, count); mesh.visible = count > 0;
     position.needsUpdate = layer.needsUpdate = count > 0;
   }
   return { mesh, tick, draw, reset() {

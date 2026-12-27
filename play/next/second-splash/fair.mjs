@@ -1,4 +1,5 @@
 import { pathToFileURL } from "node:url";
+import { carries } from "./carry.mjs";
 import { FIELD } from "./daily.mjs";
 import { start, step } from "./rules.mjs";
 import { schools } from "./shoal.mjs";
@@ -28,7 +29,7 @@ const at = (by, far) => ({ down: true, x: X + far * Math.cos(by), y: Y + far * M
 
 // luck: another number makes other small mistakes in the same lagoon.
 export function race(seed, hand, luck) {
-  const s = start(seed, { level: FIELD }), f = s.players[0], seen = [];
+  const s = start(seed, { level: FIELD, home: true }), f = s.players[0], seen = [], own = { x: R * Math.sin(s.home.at[0]), y: R * Math.cos(s.home.at[0]) };
   let r = (luck * 7919 + 13) * 48271 % 2147483647, down = null, press = 60, off = 0;
   const any = () => (r = r * 48271 % 2147483647) / 2147483647;
   for (let i = 0; i < 5; i++) any();
@@ -39,7 +40,7 @@ export function race(seed, hand, luck) {
       step(s, beat === 0 ? at(0, 0) : beat === 12 ? { ...at(0, 0), down: false } : undefined);
       continue;
     }
-    seen.push(schools(s).map(({ x, y }) => ({ x, y })));
+    seen.push(carries(s, 0) ? [own] : schools(s).map(({ x, y }) => ({ x, y })));
     if (seen.length > LATE + 1) seen.shift();
     const far = q => Math.hypot(q.x - f.x, q.y - f.y), g = seen[0].reduce((a, b) => far(a) <= far(b) ? a : b);
     let finger;
@@ -64,7 +65,7 @@ export function wins(seed, name, tries, luck = 0) {
 }
 
 // The quickest question that rules a lagoon out comes first.
-const BARS = [["tap", 25, 0, 24], ["steady", 30, 60, 87], ["clumsy", 40, 7, 30], ["early", 30, 70, 97], ["steady", 30, 64, 86]];
+const BARS = [["tap", 25, 0, 24], ["steady", 30, 60, 94], ["clumsy", 40, 5, 30], ["early", 30, 45, 90], ["steady", 30, 64, 92]];
 export const fair = seed => BARS.every(([name, tries, least, most], i) => {
   const n = wins(seed, name, tries, name === "tap" ? 0 : i * 100);
   return n >= least && n <= most;

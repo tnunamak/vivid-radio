@@ -28,7 +28,8 @@ function watcher() {
     const first = new Map();
     for (const { target, oldValue, attributeName } of changes) if (attributeName === "style" && !first.has(target)) first.set(target, oldValue);
     // A line drawn by numbers is painted anew by each of them. The hand that teaches a newcomer the move draws
-    // lines that grow with its pull, small ones and only until the move is known. Nothing else may.
+    // lines that grow with its pull, small ones and only until the move is known. The ring of the same lesson
+    // comes back in a later race for a new skill. Nothing else may.
     for (const { target: it, oldValue, attributeName: name } of changes) if (name !== "style" && it.isConnected && !it.closest(".lesson, #show, #press") && it.getAttribute(name) !== oldValue && often(say(it) + " " + name)) wrong.add(`${say(it)} changes its ${name} in every picture`);
     for (const [it, old] of first) {
       if (!it.isConnected || it.tagName === "CANVAS") continue;
@@ -82,8 +83,9 @@ test("the watcher sees every way to move what a phone must paint anew", { skip: 
 test("the words at the finger follow it by place alone", { skip: !existsSync(browserAt) && "no browser here" }, () => browse(async (browser, url) => {
   const page = await browser.newPage({ viewport: { width: 300, height: 560 } }); page.setDefaultTimeout(60000); await page.addInitScript(watcher);
   await page.goto(`${url}next/${GAMES.secondsplash.folder}/index.html?quiet&seed=3`); await page.waitForFunction(() => globalThis.playing?.s);
+  // The fish and the gold are far below, for the words make way for both.
   const { places, wrong } = await page.evaluate(async () => {
-    const at = location.pathname.replace(/[^/]*$/, ""), { teller } = await import(at + "tell.mjs"), { s } = playing, tell = teller({ screen: p => ({ x: 150 + p.x, y: 280 + p.y }) }), say = document.querySelector("#say"), places = new Set();
+    const at = location.pathname.replace(/[^/]*$/, ""), { teller } = await import(at + "tell.mjs"), { s } = playing, tell = teller({ screen: p => ({ x: 150 + p.x, y: 540 + p.y }) }), say = document.querySelector("#say"), places = new Set();
     window.requestAnimationFrame = () => 0; watch.begin();
     for (let i = 0; i < 14; i++) { tell.draw({ s, waiting: 0, word: "Let go!", pass: true, finger: { x: 100 + 6 * i, y: 300 + 4 * i } }); const r = say.getBoundingClientRect(); places.add(r.x + " " + r.y); watch.step(16); }
     return { places: places.size, wrong: watch.wrong };
@@ -91,23 +93,39 @@ test("the words at the finger follow it by place alone", { skip: !existsSync(bro
   assert.ok(places > 7, "the words do not follow the finger, so this shows nothing"); assert.deepEqual(wrong, []);
 }));
 
+// The words for a cause come late in these two, so they are played on until one stands there, and while it fades. In Unfell it takes a rally of good pulls until no trail is left.
+const CAUSE = { doublecross: { says: "Big school!", seed: 3 }, unfell: { says: "No trail left!", seed: 1, rally: true } };
+// Unfell: the pull that the game itself would show, as points on the glass. No: it is not the player's turn.
+const pull = () => import(new URL("invite.mjs", location.href).href).then(({ invitation, arc }) => {
+  const { s } = playing, it = document.querySelector("canvas"); if (s.phase !== "ready" || s.turn) return null;
+  const g = invitation(s), k = it.clientHeight / 760; return [0, .25, .5, .75, 1].map(u => [it.clientWidth / 2 + (g.x + g.dx * u - 200) * k, (g.y + arc(g.dy, u)) * k]);
+});
+
 for (const [id, { folder, name }] of Object.entries(GAMES)) test(name + " moves nothing over its picture that a phone must paint anew", { skip: !existsSync(browserAt) && "no browser here" }, () => browse(async (browser, url) => {
   const wrong = new Set();
   // The first match of a newcomer, with the lesson, and one of somebody who knows the game.
   for (const learnt of [false, true]) {
     const context = await browser.newContext({ viewport: { width: 300, height: 560 } }), page = await context.newPage(); page.setDefaultTimeout(120000);
     await page.addInitScript(watcher); if (learnt) await page.addInitScript(id => localStorage.setItem("lab:learnt:" + id, "1"), id);
-    await page.goto(`${url}next/${folder}/index.html?quiet&seed=3`); await page.waitForFunction(() => globalThis.playing?.s && playing.ready !== false); await page.waitForTimeout(300);
+    await page.goto(`${url}next/${folder}/index.html?quiet&seed=${learnt && CAUSE[id]?.seed || 3}`); await page.waitForFunction(() => globalThis.playing?.s && playing.ready !== false); await page.waitForTimeout(300);
     await page.evaluate(() => watch.begin());
     const pass = n => page.evaluate(n => { for (let i = 0; i < n; i++) watch.step(1000 / 30); return globalThis.playing.s.tick; }, n);
     await pass(75); const before = await pass(1);
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < (learnt && CAUSE[id]?.rally ? 1 : 9); i++) { // The first touch only starts the match.
       const x = 80 + i * 67 % 140, y = 300 + i * 41 % 120;
       await page.mouse.move(x, y); await page.mouse.down(); await pass(3); await page.mouse.move(x + 50 * (i % 2 ? 1 : -1), y - 60, { steps: 3 }); await pass(9); await page.mouse.up(); await pass(10);
     }
     if (learnt) assert.ok(await pass(1) > before, "nobody played");
     // One catch from the end its number beats.
     if (id === "secondsplash" && learnt) { await page.evaluate(() => document.querySelector("#white").classList.add("near")); await page.evaluate(() => watch.step(16)); }
+    if (CAUSE[id] && learnt) {
+      const cause = () => page.evaluate(q => [...document.querySelectorAll(".lesson i")].some(it => it.textContent.endsWith(q) && it.checkVisibility()), CAUSE[id].says); let there = false;
+      for (let i = 0; i < 300 && !(there = await cause()); i++) {
+        const way = CAUSE[id].rally && await page.evaluate(pull); if (!way) { await pass(6); continue; }
+        await page.mouse.move(...way[0]); await page.mouse.down(); await pass(1); for (const p of way.slice(1)) { await page.mouse.move(...p); await pass(4); } await page.mouse.up(); await pass(1);
+      }
+      assert.ok(there, "no cause was said, so nobody looked at one"); await pass(60);
+    }
     for (const it of await page.evaluate(() => watch.wrong)) wrong.add(it);
     await context.close();
   }

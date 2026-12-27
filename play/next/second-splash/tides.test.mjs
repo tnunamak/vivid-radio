@@ -5,6 +5,7 @@ import { openPage } from "../../glass.mjs";
 import { tideOf, TIDES } from "./career.mjs";
 import { colours, names } from "./crew.mjs";
 import { shoal } from "./shoal.mjs";
+import { win } from "./winning.mjs";
 import { shelfOf } from "../../kit/shelf.mjs";
 
 const page = await openPage(new URL("page.mjs", import.meta.url).href), { ember, WATERS, mood, water } = await import("./tides.mjs"), { WAKES } = await import("./looks.mjs"), { night } = await import("./coats.mjs");
@@ -70,9 +71,7 @@ test("who loses the same race of the second tide twice meets rested rivals, also
   shelf(shelf.stamp()).set("progress:secondsplash", { v: 1, season: 2, beaten: 0 }); shelf(shelf.stamp()).set("level:secondsplash", { at: 1 });
   const come = () => openPage(new URL("page.mjs?visit" + ++visit, import.meta.url).href, { parent: { shelf } });
   const finish = (page, who) => {
-    page.down(125); page.up(125);
-    const { s } = page.playing; s.score[who] = 4; s.score[1 - who] = 2; s.players[who].a = shoal(s).a;
-    for (let i = 0; i < 160 && !s.over; i++) page.frame();
+    page.down(125); page.up(125); const s = win(page, who, { [1 - who]: 2 });
     assert.equal(s.winner, who); page.again(); return page.playing.s;
   };
   let page = await come(); assert.deepEqual([page.playing.s.tide, page.playing.s.mercy], [2, undefined]);

@@ -13,6 +13,7 @@ import { W, H, STEP, TAU, clamp, dist, random, tenth } from "../../kit/run.mjs";
 import { unpack } from "../../kit/tape.mjs";
 import { resolve } from "./wake.mjs";
 import { steer } from "./rival.mjs";
+import { mind, MOST, RED, red, play } from "./red.mjs";
 
 export const N = Object.freeze({
   spendBoth: false, goal: 21, seconds: 40, gain: 2.2, give: .055, speed: 260, lead: 44, glide: 38, release: .018, rest: .025, length: 560,
@@ -29,6 +30,14 @@ export const N = Object.freeze({
   waypoints: 18, contest: 175, interest: 1.15, rethink: 42,
 });
 
+// The game as it is played now: only a closed ring scores, and who swims through the other's long line breaks it
+// there (./wake.mjs). A break costs at least `long` of the line, the `fresh` piece behind the swimmer holds, and the
+// owner drifts for `still` seconds. When `late` seconds are left, one more school of `big` comes up, as far from the one as from the other. Both swim at one top speed, which nearly every finger reaches. Only the way in
+// a second has that limit: the place that the swimmer makes for is never further ahead than `lead`, so it turns with the finger.
+export const SNAP = Object.freeze({ ...N, gain: 2.5, lead: 18, glide: 18, speed: 175, long: 220, fresh: 80, still: .8, late: 10, big: 8, tight: 21 });
+export const LEVELS = RED.length;
+export const numbers = s => s.snap ? SNAP : N;
+
 function needle(points, angle) {
   let d = 0;
   const wake = points.map((p, i) => {
@@ -39,7 +48,11 @@ function needle(points, angle) {
   return { x, y, tx: x, ty: y, angle, speed: 0, wake, finger: { down: false, x: 0, y: 0 } };
 }
 
-export function start(seed = 1, { cpu = true, spendBoth = N.spendBoth } = {}) {
+// snap: the game as it is now, with the level of Red. shy: somebody who has never seen a line break. Red goes round
+// their lines until they have broken one (s.broke), and breaks none before.
+// force: how strong Red is (./red.mjs). Recordings from before there was one have none, and their Red goes by the level alone.
+// Without snap it is the game of the earlier recordings, whose state must keep its form: their marks count every field.
+export function start(seed = 1, { cpu = true, spendBoth = N.spendBoth, snap = false, level = 1, force = null, shy = false } = {}) {
   const r = random(seed), [x, y] = N.opening;
   const curl = [{ x: x + N.looseX, y: y + N.looseY }];
   for (let i = 0; i <= N.arcSteps; i++) {
@@ -58,10 +71,31 @@ export function start(seed = 1, { cpu = true, spendBoth = N.spendBoth } = {}) {
   }
   school(x, y, N.openingCount);
   for (const [cx, cy, n] of N.schools) school(cx + r.in(-N.scatter, N.scatter), cy + r.in(-N.scatter, N.scatter), n);
-  return { seed, spendBoth, inbox: [], tick: 0, t: 0, over: false, winner: null, score: [0, 0], events: [], fish, pearl: null,
+  const s = { seed, spendBoth, inbox: [], tick: 0, t: 0, over: false, winner: null, score: [0, 0], events: [], fish, pearl: null,
     needles: [needle(curl, N.endAngle), needle([{ x: N.copper[0], y: N.copper[1] }], Math.PI)],
     cpu: cpu ? { route: [], hand: { down: false } } : null };
+  if (snap) { s.snap = true; s.level = clamp(level | 0, 1, LEVELS); s.shy = !!shy; s.broke = false; for (const n of s.needles) n.still = 0; if (cpu) s.cpu = mind(seed); if (force !== null) s.force = clamp(force | 0, 0, MOST); }
+  return s;
 }
+
+// The last school, close together, where both have the same way to it and nobody is near.
+function rise(s, k) {
+  // In the earlier recordings it kept further from the edges, and could come up much nearer to one when both were in a corner.
+  const [side, up, down, even, room] = s.force === undefined ? [75, 75, 95, 1, 2] : [50, 40, 40, 4, 3];
+  const [a, b] = s.needles, r = random(s.seed ^ 0x5eed); let best = null, least = Infinity;
+  for (let y = k.top + up; y <= k.bottom - down; y += 20) for (let x = k.left + side; x <= k.right - side; x += 20) {
+    const one = dist(a, { x, y }), two = dist(b, { x, y }), cost = even * Math.abs(one - two) + room * Math.max(0, 130 - Math.min(one, two)) + .05 * (one + two);
+    if (cost < least) { least = cost; best = { x, y }; }
+  }
+  const heading = r.in(0, TAU);
+  for (let i = 0; i < k.big; i++) { const a = TAU * i / (k.big - 1), far = i ? k.tight : 0; s.fish.push({ id: LAST + i, x: best.x + Math.cos(a) * far, y: best.y + Math.sin(a) * far, vx: k.slow * Math.cos(heading), vy: k.slow * Math.sin(heading) }); }
+  s.events.push({ kind: "rise", ...best });
+}
+export const LAST = 60; // The ids of the last school begin here.
+
+// The rules of this match and the numbers it began with, as they go into its recording. ../games.mjs begins one from them.
+// snap 1 had seven Reds. Since 2 one number says how strong it is.
+export const named = s => ({ snap: s.force === undefined ? 1 : 2, level: s.level, ...(s.force !== undefined && { force: s.force }), shy: +s.shy });
 
 // Wake nodes are immutable. Copy the arrays so a picture still shows
 // only what was there when it was taken. Neither thumb nor aim is visible.
@@ -71,7 +105,7 @@ export function view(s) {
     fish: s.fish.map(({ id, x, y }) => ({ id, x, y })) };
 }
 
-function touch(n, report) {
+function touch(n, report, N) {
   const old = n.finger, down = !!report.down;
   const x = tenth(report.x ?? old.x), y = tenth(report.y ?? old.y);
   if (old.down) {
@@ -86,8 +120,9 @@ function touch(n, report) {
   n.finger = { down, x, y };
 }
 
-function swim(n, reports) {
-  if (reports) for (const e of Array.isArray(reports) ? reports : [reports]) touch(n, e);
+function swim(n, reports, N) {
+  if (reports) for (const e of Array.isArray(reports) ? reports : [reports]) touch(n, e, N);
+  if (n.still > 0) { n.still--; n.speed = 0; n.tx = n.x; n.ty = n.y; return 0; } // This line has just been broken.
   const dx = n.tx - n.x, dy = n.ty - n.y, far = Math.hypot(dx, dy);
   if (far < N.rest) { n.speed = 0; n.tx = n.x; n.ty = n.y; return 0; }
   const give = n.finger.down ? N.give : N.release;
@@ -104,13 +139,13 @@ function swim(n, reports) {
 // nothing for no change. Pass [silver, copper] with {cpu:false}.
 export function step(s, fingers = []) {
   if (s.over) return s;
-  s.events = [];
+  const last = s.events; s.events = [];
   const hands = Array.isArray(fingers) ? fingers : [fingers];
-  let copper = hands[1];
+  let copper = hands[1]; const k = numbers(s);
   if (s.cpu) {
     if (s.tick % N.observe === 0) s.inbox.push(view(s));
-    const picture = s.inbox[0]?.tick + N.delay <= s.tick ? s.inbox.shift() : null;
-    copper = steer(s.cpu, picture, N);
+    const picture = s.inbox[0]?.tick + (s.snap ? red(s) : N).delay <= s.tick ? s.inbox.shift() : null;
+    copper = s.snap ? play(s, picture, last, k) : steer(s.cpu, picture, N);
   }
   s.t = ++s.tick * STEP;
   for (const f of s.fish) {
@@ -119,8 +154,10 @@ export function step(s, fingers = []) {
     f.x += f.vx * STEP;
     f.y += f.vy * STEP;
   }
-  const moves = [swim(s.needles[0], hands[0]), swim(s.needles[1], copper)];
-  if (moves[0] || moves[1]) resolve(s, moves, N.length);
+  if (s.snap && s.tick === Math.round((k.seconds - k.late) / STEP)) rise(s, k);
+  const moves = [swim(s.needles[0], hands[0], k), swim(s.needles[1], copper, k)];
+  if (moves[0] || moves[1]) resolve(s, moves, k.length, s.snap ? k : null);
+  if (s.snap && !s.broke && s.events.some(e => e.kind === "snap" && !e.by)) s.broke = true;
   const [a, b] = s.score;
   if (s.t >= N.seconds || Math.max(a, b) >= N.goal) {
     s.over = true;

@@ -6,8 +6,7 @@ import { surface } from "./surface.mjs";
 
 // Local +Y is the nose. Build the whole trunk and both eyes as one skin.
 // A second surface carries the individual rays of the six fins.
-function skin() {
-  const body = surface();
+function skin(body = surface()) {
   body.patch(0, 28, 26, (u, v) => {
     const girth = Math.pow(Math.sin(Math.PI * v), .58) * (1.42 - v * 1.05) + .015 + .09 * v;
     return [-Math.sin(u * TAU) * girth, 2.91 - 5.84 * v, -Math.cos(u * TAU) * girth * .85];
@@ -24,8 +23,12 @@ function skin() {
     oval(2, side * .79, 1.72, .485, .303);
     oval(3, side * .80 - .06, 1.82, .705, .1);
   }
-  return body.mesh();
+  return body;
 }
+
+// Six fish have the same shapes, so each is made once.
+const once = make => { let it; return () => it ??= make(); };
+const hides = once(() => skin().mesh()), wings = once(() => sails().mesh()), whole = once(() => sails(skin(), APART).mesh());
 
 const sway = `
   uniform float time, bend, taut, beat, scarlet;
@@ -50,14 +53,15 @@ const sway = `
   }
 `;
 
-const bodyVertex = sway + `
+const bodyAt = `
   uniform float border;
+  vec3 bodyAt() { return spine(position, position.y) + normal * border; }`;
+const bodyVertex = sway + bodyAt + `
   varying vec3 norm;
   void main() {
     st = uv; part = piece;
-    vec3 p = spine(position, position.y) + normal * border;
     norm = normalize(normalMatrix * normal);
-    gl_Position = frame(p);
+    gl_Position = frame(bodyAt());
   }`;
 
 const bodyPaint = `
@@ -88,18 +92,18 @@ const bodyPaint = `
     gl_FragColor = vec4(c * (1. - quiet),1.);
   }`;
 
-function sails() {
-  const fan = surface();
+// apart: how far their numbers lie from those of the body, on a shape that has both.
+const APART = 10;
+function sails(fan = surface(), apart = 0) {
   for (const side of [-1, 1]) for (const id of [1, 2, 3]) {
-    fan.patch(side * id, id === 1 ? 36 : 18, 9, (u, v) => [u, v, 0]);
+    fan.patch(side * (id + apart), id === 1 ? 36 : 18, 9, (u, v) => [u, v, 0]);
   }
-  return fan.mesh();
+  return fan;
 }
 
-const finVertex = sway + `
+const finAt = `
   uniform float open, lift;
-  void main() {
-    st = uv; part = piece;
+  vec3 finAt(float piece) {
     float side = sign(piece), u = uv.x, v = uv.y;
     bool tail = abs(piece) > 2.5, pelvic = abs(piece) > 1.5;
     float spread = open + .054 * sin(time * 6.7 + v * 3.) - .13 * side * bend;
@@ -120,8 +124,19 @@ const finVertex = sway + `
     float flex = lift + .29 * sin(time * 8. - 4. * v + u) + .29 * side * bend;
     vec3 p = vec3(side * (x + reach * sin(sweep)), y - reach * cos(sweep),
       z + (pelvic ? .50 : 1.) * (arch + v*v * flex - .16 * u - rib * .073));
-    p = spine(p, tail ? p.y : y);
-    gl_Position = frame(p);
+    return spine(p, tail ? p.y : y);
+  }`;
+const finVertex = sway + finAt + `
+  void main() {
+    st = uv; part = piece;
+    gl_Position = frame(finAt(piece));
+  }`;
+// Body and fins as one shape, the fins on top.
+const wholeVertex = sway + bodyAt + finAt + `
+  void main() {
+    st = uv; part = piece;
+    bool fin = abs(piece) > ${APART}.;
+    gl_Position = frame(fin ? finAt(piece - sign(piece) * ${APART}.) : bodyAt());
   }`;
 
 const finPaint = `
@@ -186,9 +201,9 @@ const finPaint = `
 
 // The reflected fish uses the same spine and fin rays as its body. The
 // steep outside wall compresses the image in the direction of the beach.
-function wetSkin(geometry, vertexShader, u) {
+function wetSkin(u) {
   const material = new T.ShaderMaterial({
-    uniforms: { ...u, border: { value: 0 } }, vertexShader,
+    uniforms: { ...u, border: { value: 0 } }, vertexShader: wholeVertex,
     side: T.DoubleSide, depthWrite: false, depthTest: false, transparent: true,
     fragmentShader: `
       uniform float time, scarlet, taut;
@@ -207,13 +222,13 @@ function wetSkin(geometry, vertexShader, u) {
       }`,
   });
   material.forceSinglePass = true;
-  const copy = new T.Mesh(geometry,material);
+  const copy = new T.Mesh(whole(), material);
   copy.frustumCulled = false;
   return copy;
 }
 
 function model(red, i) {
-  const body = new T.Group(), hide = skin();
+  const body = new T.Group(), hide = hides();
   const uniforms = { night, scarlet: { value: +red }, dye: { value: coats[i] }, before: { value: coats[i] }, early: { value: +red }, grown: { value: 9 } }, flesh = { value: +red };
   for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush", "edge", "outline", "loaded", "under", "quiet"]) uniforms[name] = { value: 0 };
   body.add(new T.Mesh(hide, new T.ShaderMaterial({
@@ -232,12 +247,12 @@ function model(red, i) {
     transparent: true, depthWrite: false, side: T.DoubleSide,
   });
   membrane.forceSinglePass = true;
-  const fins = new T.Mesh(sails(), membrane);
+  const fins = new T.Mesh(wings(), membrane);
   fins.frustumCulled = false;
   body.add(fins);
   const mirror = new T.Group();
   mirror.matrixAutoUpdate = false;
-  mirror.add(wetSkin(hide,bodyVertex,uniforms),wetSkin(fins.geometry,finVertex,uniforms));
+  mirror.add(wetSkin(uniforms));
   return { body, mirror, uniforms, flesh };
 }
 
@@ -261,7 +276,7 @@ function pale(faint) {
     mesh.frustumCulled = false;
     return mesh;
   };
-  body.add(light(skin(), bodyVertex, false), light(sails(), finVertex, true));
+  body.add(light(hides(), bodyVertex, false), light(wings(), finVertex, true));
   return { body, mirror: new T.Group(), uniforms: { ...uniforms, scarlet: {}, dye: {}, before: {}, early: {}, grown: {} }, flesh: {} };
 }
 
@@ -297,9 +312,9 @@ export function flier(i, faint = null) {
       u.grown.value = gift ? 0 : 9;
       u.dye.value = dye; u.scarlet.value = fin; flesh.value = share;
     },
-    reset(f, level = 1, count = 2) {
+    reset(f, level = 1, count = 2, more = 1) {
       crowd = count > 2;
-      size = !red ? 1 : crowd ? .635 : .84;
+      size = more * (!red ? 1 : crowd ? .635 : .84);
       root.visible = here = !!f; mirror.visible = !!f?.wet;
       if (!f) return;
       u.level.value = level;

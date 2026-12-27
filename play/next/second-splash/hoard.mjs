@@ -24,7 +24,7 @@ export function hoard() {
           const way = raid(s, e), robbed = e.who;
           moves.push(theft ? { kind: "jump", tick: s.tick, robbed, who: e.from, last: rides(s, e), way } : { kind: "fall", tick: s.tick, robbed, who: e.who, start: at(e.who), way });
         }
-        if (e.kind === "scatter" && !e.stolen && e.who !== null) moves.push({ kind: "gulp", tick: s.tick, who: e.who, many: e.second ? 2 : 1 });
+        if (!s.home && e.kind === "scatter" && !e.stolen && e.who !== null) moves.push({ kind: "gulp", tick: s.tick, who: e.who, many: e.second ? 2 : 1 });
       }
     },
   };

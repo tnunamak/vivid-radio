@@ -1,8 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { STEP, dist, tenth } from "../../kit/run.mjs";
+import { STEP, dist, random, tenth } from "../../kit/run.mjs";
 import { pack } from "../../kit/tape.mjs";
-import { N, start, step, run, view } from "./rules.mjs";
+import { LEVELS, N, SNAP, start, step, run, view } from "./rules.mjs";
+import { mark } from "../../kit/session.mjs";
+import { GAMES } from "../games.mjs";
+import { MOST, RED, STATIONS, station, strength } from "./red.mjs";
 import { resolve, inside, offer } from "./wake.mjs";
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-7, a + " != " + b);
@@ -246,4 +249,128 @@ test("idle, two live fingers and solo matches all end at the goal or horn", () =
   const duel = run(4, { cpu: false }, [log, log]);
   assert.equal(duel.t, N.seconds);
   assert.equal(duel.winner, 0);
+});
+
+// The game as it is played now: only a closed ring scores, and who swims through a long line breaks it.
+const swum = (points, angle = 0) => { let d = 0; const wake = points.map(([x, y], i) => { if (i) d += Math.hypot(x - points[i - 1][0], y - points[i - 1][1]); return { x, y, d }; }), end = wake.at(-1); return { x: end.x, y: end.y, tx: end.x, ty: end.y, angle, speed: 0, still: 0, wake, finger: { down: true, x: 200, y: 400 } }; };
+// Red lies stretched out and still. The first swimmer goes straight down through it, so far from where Red began.
+function through(at, snap = true) {
+  const s = start(1, { cpu: false, snap }); s.needles = [swum([[at, 380], [at, 390]]), swum([[20, 400], [380, 400]])];
+  const events = []; for (let i = 1; i <= 40; i++) { step(s, [{ down: true, x: 200, y: 400 + i }, null]); events.push(...s.events); } return { s, events };
+}
+test("swimming through a long line breaks it there, costs its owner what was behind and scores nothing", () => {
+  const { s, events } = through(290), e = events.find(e => e.kind === "snap");
+  assert.equal(events.filter(e => e.kind === "snap").length, 1); assert.equal(e.side, 1); assert.equal(e.by, 0);
+  assert.ok(Math.abs(e.x - 290) < .01 && Math.abs(e.y - 400) < .01); assert.ok(Math.abs(s.needles[1].wake[0].x - 290) < .01);
+  assert.ok(Math.abs(e.dead[0].x - 20) < .01 && Math.abs(e.dead.at(-1).x - 290) < .01);
+  assert.ok(s.needles[0].wake[0].y < 381, "the cutter keeps its own line"); assert.deepEqual(s.score, [0, 0]); assert.equal(s.pearl, null); assert.equal(s.broke, true);
+});
+test("a short piece and the fresh piece behind the swimmer hold", () => {
+  for (const at of [20 + SNAP.long - 5, 380 - SNAP.fresh + 5]) { const { s, events } = through(at); assert.equal(events.filter(e => e.kind === "snap").length, 0, "at " + at); assert.equal(s.needles[1].wake[0].x, 20); }
+});
+test("what lies fresh behind a swimmer is measured at the moment of the crossing, not at the end of the step", () => {
+  // Red swims 1.4 on in this step. The place of the crossing is 80 behind Red only when 1.3 of them are done.
+  for (const [t, broke] of [[.1 / 1.4, 0], [1.2 / 1.4, 0], [1.35 / 1.4, 1]]) {
+    const at = SNAP.long + .8, from = at + SNAP.fresh - 1.3, red = [[0, 400], [from, 400], [from + 1.4, 400]], me = [[at, 300], [at, 400 - 1.4 * t], [at, 400 + 1.4 * (1 - t)]];
+    const s = start(1, { cpu: false, snap: true }); s.needles = [swum(me), swum(red)]; s.events = []; resolve(s, [1.4, 1.4], SNAP.length, SNAP);
+    assert.equal(s.events.filter(e => e.kind === "snap").length, broke, "at " + t);
+  }
+});
+test("every crossing of the other's line has an answer: it breaks, or it says that it held", () => {
+  for (const [at, breaks] of [[290, 1], [20 + SNAP.long - 5, 0], [380 - SNAP.fresh + 5, 0]]) { const { events } = through(at), seen = events.filter(e => e.kind === "snap" || e.kind === "hold"); assert.equal(seen.length, 1, "at " + at); const [e] = seen; assert.equal(e.kind, breaks ? "snap" : "hold"); assert.ok(e.by === 0 && e.side === 1 && Math.abs(e.x - at) < .01 && Math.abs(e.y - 400) < .01); }
+  assert.ok(!through(20 + SNAP.long - 5, false).events.some(e => e.kind === "hold"), "an earlier recording would replay otherwise");
+});
+test("a ring that closes tells of the piece before it, which goes as well", () => {
+  for (const snap of [true, false]) { const s = start(1, { cpu: false, snap }); s.needles = [swum([[100, 300], [200, 300], [260, 300], [260, 360], [200, 360], [200, 301]]), swum([[20, 700], [30, 700]])]; const events = []; for (let i = 1; i <= 12 && !events.length; i++) { step(s, [{ down: true, x: 200, y: 400 - i }, null]); events.push(...s.events.filter(e => e.kind === "loop")); }
+    assert.equal(events.length, 1); const [e] = events; if (!snap) { assert.ok(!("rest" in e)); continue; } assert.ok(Math.abs(e.rest[0].x - 100) < .01 && Math.abs(e.rest.at(-1).x - e.x) < .01); assert.ok(Math.abs(e.paths[0][0].x - e.x) < .01); }
+});
+test("ten seconds before the end one more school comes up, as far from the one as from the other", () => {
+  let far = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = start(seed, { snap: true, cpu: false }), r = random(seed); for (const n of s.needles) Object.assign(n, swum([[r.in(20, 380), r.in(110, 690)], [r.in(20, 380), r.in(110, 690)]])); s.tick = Math.round((SNAP.seconds - SNAP.late) / STEP) - 2; const was = s.fish.length;
+    step(s); assert.equal(s.fish.length, was); step(s); assert.equal(s.fish.length, was + SNAP.big); const e = s.events.find(e => e.kind === "rise"), [a, b] = s.needles.map(n => dist(n, e)); assert.ok(e && Math.min(a, b) > 90, "somebody is there already"); far = Math.max(far, Math.abs(a - b));
+    assert.equal(new Set(s.fish.map(f => f.id)).size, s.fish.length); for (const f of s.fish.slice(-SNAP.big)) assert.ok(dist(f, e) < 25 && f.x > 40 && f.x < 360 && f.y > SNAP.top && f.y < SNAP.bottom); step(s); assert.equal(s.fish.length, was + SNAP.big);
+  }
+  assert.ok(far < 45, "one had it " + far + " nearer"); const old = start(1, { cpu: false }); old.tick = 3598; const n = old.fish.length; step(old); step(old); step(old); assert.equal(old.fish.length, n);
+});
+test("whoever lost the line drifts for a moment and can then swim on", () => {
+  const { s } = through(290), was = s.needles[1].x; for (let i = 1; i <= 20; i++) step(s, [null, { down: true, x: 200, y: 400 + i }]); assert.equal(s.needles[1].x, was);
+  for (let i = 1; i <= 100; i++) step(s, [null, { down: true, x: 200, y: 420 + i }]); assert.ok(s.needles[1].y > 440);
+});
+test("in the game of the earlier recordings a crossing still ties the two lines", () => { const { events } = through(290, false); assert.ok(events.some(e => e.kind === "pin")); assert.ok(!events.some(e => e.kind === "snap")); });
+
+test("the fastest finger is no faster than the top speed, and the swimmer turns with it at once", () => {
+  const s = start(1, { cpu: false, snap: true }), n = s.needles[0]; Object.assign(n, { x: 200, y: 400, tx: 200, ty: 400 }); let x = 200, turned = 0;
+  step(s, [{ down: true, x, y: 400 }]);
+  for (let i = 0; i < 40; i++) { const at = n.x, d = n.wake.at(-1).d; x += 9; step(s, [{ down: true, x, y: 400 }]); assert.ok(n.speed <= SNAP.speed + 1e-9 && n.x - at <= SNAP.speed / 120 + 1e-9 && n.wake.at(-1).d - d <= SNAP.speed / 120 + 1e-9); }
+  assert.ok(n.speed > .95 * SNAP.speed && n.tx - n.x <= SNAP.lead + 1e-9);
+  while (Math.cos(n.angle) > 0) { x -= 9; step(s, [{ down: true, x, y: 400 }]); turned++; } assert.ok(turned <= 4, turned + " ticks until it swims back");
+});
+
+// A finger that draws one big, slow ring after another, in ever new places, which gives Red a lot to cut.
+function rings(seed, level, shy) {
+  const s = start(seed, { snap: true, level, force: STATIONS[level - 1], shy }), out = []; let look = 0, a = seed, x = 200, y = 400;
+  while (!s.over && s.t < 24) { a += .0125; x += Math.cos(a) * .38 + .1 * Math.cos(seed + s.tick / 700); y += Math.sin(a) * .38 + .1 * Math.sin(seed + s.tick / 500); step(s, [{ down: true, x, y }]); const { cpu } = s; if (cpu.eye) look = s.tick - cpu.eye.since; for (const e of s.events) if (e.kind === "snap") out.push({ by: e.by, look, broke: s.broke }); if (!cpu.eye) look = 0; }
+  return { s, out };
+}
+test("Red looks at a line before it breaks it, and breaks none of somebody who has never seen that", () => {
+  let cuts = 0, sudden = 0; const times = STATIONS.map(() => []);
+  for (let level = 1; level <= LEVELS; level++) for (let seed = 1; seed <= 14; seed++) {
+    for (const { by, look } of rings(seed, level, false).out) if (by) { cuts++; times[level - 1].push(look); if (look < 28) sudden++; }
+    if (level < 4 && seed < 8) for (const { by, broke } of rings(seed, level, true).out) assert.ok(!by || broke, `level ${level}, seed ${seed}: a line broke before any was broken`);
+  }
+  assert.ok(cuts > 25, cuts + " breaks by Red"); assert.equal(sudden, 0, sudden + " of " + cuts + " came without a warning");
+  for (const [i, all] of times.entries()) if (all.length > 5) assert.ok(all.sort((a, b) => a - b)[all.length >> 1] >= strength(STATIONS[i]).wait, "level " + (i + 1));
+});
+
+// Wide rings by a slow finger wall Red in while it may cut nothing.
+test("Red never waits in front of a line", () => {
+  const idle = [];
+  for (const seed of [2, 5, 9, 14, 17]) {
+    const level = 1 + seed % LEVELS, s = start(seed, { snap: true, level, force: STATIONS[level - 1], shy: true }), red = s.needles[1]; let a = seed, x = 200, y = 400, from = null, still = 0;
+    while (!s.over) {
+      a += .0125; x += Math.cos(a) * .5 + .15 * Math.cos(seed + s.tick / 700); y += Math.sin(a) * .5 + .15 * Math.sin(seed + s.tick / 500); step(s, [{ down: true, x, y }]);
+      if (!from || s.cpu.eye || red.still || dist(red, from) > 6) { from = { x: red.x, y: red.y }; still = 0; } else if (++still === 150) idle.push([seed, level, s.tick].join("/"));
+    }
+  }
+  assert.deepEqual(idle, [], "it stood still for more than a second");
+});
+test("Red's look lasts until it has cut, also when its finger is there before the swimmer or it closes a loop of its own on the way", () => {
+  for (const [early, own] of [[0], [6], [12], [16], [0, true]]) {
+    const s = start(3, { snap: true, force: 190 }), m = s.cpu; s.needles = [swum(Array.from({ length: 91 }, (_, i) => [20 + 4 * i, 460])), swum([[270, 600], [270, 498]])]; s.fish = [];
+    Object.assign(m, { plan: "cut", eye: { x: 270, y: 460 + early, since: 0 }, route: [{ x: 270, y: 434 + early }], until: 1e9 }); m.hand = { down: true, x: 270, y: 498 }; s.needles[1].finger = { ...m.hand }; if (own) s.events = [{ kind: "loop", side: 1, x: 270, y: 498, catch: [] }]; let cut = false, plan;
+    for (let i = 0; i < 90 && !cut; i++) { plan = m.plan; step(s, []); cut = s.events.some(e => e.kind === "snap" && e.by); }
+    assert.ok(cut, "no cut from " + early + (own ? " after a loop of its own" : "")); assert.equal(plan, "cut", early + " short of the line it came without a look");
+  }
+});
+
+// Matches from before Red had one number for its strength, one at each level, with the marks that they had then.
+test("a recording from the time of the seven Reds still ends as it did", async () => {
+  const was = ["aa9e086d 16,14", "96fe689c 18,18", "5ffcca46 22,12", "505d3ce2 0,22", "1fa056de 8,21", "d0797349 10,25", "df9802d3 3,21"], rules = await GAMES.doublecross.load();
+  for (const [i, end] of was.entries()) {
+    const level = i + 1, { s, step } = GAMES.doublecross.begin(rules, level, { snap: 1, level, shy: +(level % 3 === 0) }); let a = level, x = 200, y = 400; while (!s.over) { a += .0125; x += Math.cos(a) * .38; y += Math.sin(a) * .38; step([["m", x, y]]); }
+    assert.equal(mark(s) + " " + s.score, end, "level " + level); assert.deepEqual(GAMES.doublecross.tune({ s }), { snap: 1, level, shy: +(level % 3 === 0) });
+  }
+});
+test("a recording says how strong Red was, and plays the same match again", async () => {
+  const rules = await GAMES.doublecross.load(), play = s => { for (let i = 0, a = 1, x = 200, y = 400; i < 1200 && !s.over; i++) { a += .0125; x += Math.cos(a) * .38; y += Math.sin(a) * .38; step(s, [{ down: true, x, y }]); } return s; }, ends = new Set();
+  for (const force of [80, 200, 210]) { const s = play(start(4, { snap: true, level: 6, force })), tune = JSON.parse(JSON.stringify(rules.named(s))); assert.deepEqual(tune, { snap: 2, level: 6, force, shy: 0 }); const end = mark(play(GAMES.doublecross.begin(rules, 4, tune).s)); assert.equal(end, mark(s)); ends.add(end); }
+  assert.equal(ends.size, 3, "two strengths played the same match");
+});
+
+// Red alone in the pool: how long it takes to 21, and how many of its loops catch nothing.
+function alone(force) { let t = 0, loops = 0, empty = 0; for (let seed = 1; seed <= 12; seed++) { const s = start(seed, { snap: true, level: 7, ...(force !== undefined && { force }) }); while (!s.over) { step(s, []); for (const e of s.events) if (e.kind === "loop") { loops++; empty += !e.catch.length; } } t += s.t / 12; } return { t, empty: empty / loops }; }
+test("each Red on the ladder is stronger than the one before, and the last closes its rings around fish", () => {
+  const all = STATIONS.map(alone), times = all.map(q => q.t); assert.equal(STATIONS.length, LEVELS); assert.equal(STATIONS.at(-1), MOST);
+  for (let i = 1; i < LEVELS; i++) assert.ok(times[i] < times[i - 1], "level " + (i + 1) + ": " + times.map(t => t.toFixed(1)).join(" "));
+  const before = alone(); assert.ok(before.empty > .3 && all.at(-1).empty < .15, `${all.at(-1).empty} of its loops are empty, before ${before.empty}`); assert.ok(times.at(-1) < before.t - 2, times.at(-1) + " s, before " + before.t);
+});
+test("Red gets stronger without a step, and is never faster or quicker to see than a person", () => {
+  for (let f = 1; f <= MOST; f++) { const a = strength(f - 1), b = strength(f); assert.ok(b.pace > a.pace && b.pace - a.pace < 1 && b.blur < a.blur && b.delay <= a.delay && a.delay - b.delay <= 1 && b.wait <= a.wait && a.wait - b.wait <= 1 && Math.abs(b.laps[0] - a.laps[0]) < .5 && b.laps.length === a.laps.length, "at " + f); }
+  assert.ok(strength(MOST).delay >= 24 && strength(MOST).wait >= 34); let fast = 0; const s = start(2, { snap: true, force: MOST }), red = s.needles[1]; while (!s.over) { const { x, y } = red; step(s, []); fast = Math.max(fast, Math.hypot(red.x - x, red.y - y) / STEP); } assert.ok(fast <= SNAP.speed + 1e-6);
+  for (let level = 1; level <= LEVELS; level++) { const below = STATIONS[level - 2] ?? 0; assert.equal(station(level), STATIONS[level - 1]); assert.ok(station(level, 1) < station(level) && station(level, 1) > below); }
+});
+test("the last school is fair also when both are in one corner", () => {
+  const far = force => { let most = 0; const r = random(5); for (let i = 0; i < 400; i++) { const s = start(1 + i, { snap: true, cpu: false, ...(force && { force }) }), x = i % 2 ? 20 : 380, y = i % 4 < 2 ? 110 : 690; for (const n of s.needles) { const at = [x + r.in(0, 110) * (i % 2 ? 1 : -1), y + r.in(0, 110) * (i % 4 < 2 ? 1 : -1)]; Object.assign(n, swum([at, at])); } s.tick = Math.round((SNAP.seconds - SNAP.late) / STEP) - 1; step(s); const e = s.events.find(e => e.kind === "rise"), [a, b] = s.needles.map(n => dist(n, e)); most = Math.max(most, Math.abs(a - b)); assert.ok(s.fish.slice(-SNAP.big).every(f => f.x > 40 && f.x < 360 && f.y > SNAP.top && f.y < SNAP.bottom)); } return most; };
+  const now = far(100), before = far(0); assert.ok(now < 62, "one had it " + now + " nearer"); assert.ok(before > 90, "the earlier recordings keep theirs: " + before);
 });

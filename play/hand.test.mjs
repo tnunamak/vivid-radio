@@ -14,7 +14,7 @@ const GLASS = [[390, 664], [320, 568], [844, 390]].flatMap(([w, h]) => [[w, h - 
 const WAYS = {
   async doublecross() {
     const f = await of("double-cross", "first");
-    return seed => { const way = f.path(f.practice(seed, {})); return (w, h) => { const k = Math.min(w, h * 400 / 760) / 400; return way.map(p => [p, w / 2 + (p.x - 200) * k, h / 2 + (p.y - 380) * k]); }; };
+    return seed => { const way = f.path(f.practice(seed, {}, seed % 2)); return (w, h) => { const k = Math.min(w, h * 400 / 760) / 400; return way.map(p => [p, w / 2 + (p.x - 200) * k, h / 2 + (p.y - 380) * k]); }; };
   },
   async takeme() {
     const f = await of("take-me-with-you", "first"), r = await of("take-me-with-you", "rules"), { lens } = await of("take-me-with-you", "lens");

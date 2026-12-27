@@ -79,11 +79,11 @@ void main() {
   color = vec4(c, alpha)*who.y;
 }`];
 
-// Little fish. A turn shows their silver side.
+// Little fish.
 export const fry = [pool + `
 layout(location=0) in vec2 shape;
 layout(location=1) in vec4 place; // where, heading, size
-layout(location=2) in vec4 mood;  // stroke, silver, whose (-1 to 1), how solid
+layout(location=2) in vec4 mood;  // stroke, unused, whose (-1 to 1), how solid
 uniform vec2 shift;
 out vec2 q; out vec4 how;
 void main() {
@@ -102,7 +102,6 @@ void main() {
   if (shade > 0.) { color = vec4(0., 0., 0., smoothstep(2.5, -1., all)*shade*how.w); return; }
   float fill = smoothstep(soft, -soft, all), line = smoothstep(1.4, .2, all);
   vec3 c = mix(vec3(.93, .60, .30), vec3(1., .90, .64), smoothstep(3., .4, a));
-  c = mix(c, vec3(.94, 1., 1.), how.y);
   c = mix(c, (how.z > 0. ? vec3(1., .30, .20) : vec3(.36, .86, 1.))*(.8+.3*smoothstep(3., .4, a)), abs(how.z)*.92);
   c = mix(c, vec3(.03, .05, .12), smoothstep(1.05, .6, length(vec2(q.x-2.6, a-1.6))));
   color = vec4(c*fill, max(fill, line*.6))*how.w;

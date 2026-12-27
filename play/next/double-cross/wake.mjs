@@ -1,7 +1,7 @@
 // Wake points carry distance swum, d. A pearl thus stays put on both
 // lines even as their first points slide, or when we turn back past it.
 import { Math } from "../../kit/maths.mjs";
-import { dist, mix, TAU } from "../../kit/run.mjs";
+import { dist, mix, STEP, TAU } from "../../kit/run.mjs";
 
 const EPS = 1e-8;
 const cross = (x, y, u, v) => x * v - y * u;
@@ -96,7 +96,25 @@ function drop(s) {
   s.pearl = null;
 }
 
-export function resolve(s, moves, length) {
+// Who swims over the other's line breaks it there: what was drawn before that place is gone, and its owner drifts.
+// A break must cost at least `long` of the line, and the `fresh` piece right behind the swimmer holds, so two who
+// meet head on break nothing.
+export const breaks = (wake, d, { long, fresh }, head = wake.at(-1).d) => d - wake[0].d >= long && head - d >= fresh;
+// heads: how far each swimmer has come at the moment of the crossing, which lies inside the step.
+function snap(s, wakes, group, k, heads) {
+  for (const h of group) {
+    const side = 1 - h.side, w = wakes[side], d = h.marks[side];
+    if (h.own) continue;
+    if (h.together || !breaks(w, d, k, heads[side])) { s.events.push({ kind: "hold", side, by: h.side, x: h.x, y: h.y }); continue; } // It held, and that is seen, too.
+    const dead = between(w, w[0].d, d);
+    trim(w, d);
+    s.needles[side].still = Math.round(k.still / STEP);
+    s.events.push({ kind: "snap", side, by: h.side, x: h.x, y: h.y, dead });
+  }
+}
+
+// k: the numbers of a break, or nothing in the game of the earlier recordings, where a crossing ties the two lines.
+export function resolve(s, moves, length, k = null) {
   const wakes = s.needles.map(n => n.wake);
   const hits = contacts(wakes, moves);
   const fray = time => {
@@ -121,10 +139,11 @@ export function resolve(s, moves, length) {
     for (const h of group) {
       if (!h.own || loops.some(l => l.side === h.side)) continue;
       const w = wakes[h.side], end = h.marks[h.side];
-      loops.push({ side: h.side, paths: [between(w, h.along, end)], x: h.x, y: h.y });
+      loops.push({ side: h.side, paths: [between(w, h.along, end)], x: h.x, y: h.y, ...(k && { rest: between(w, w[0].d, h.along) }) }); // rest: what lay before the ring goes with it.
       trim(w, end);
     }
     if (loops.length) drop(s);
+    else if (k) { snap(s, wakes, group, k, wakes.map((w, i) => w.at(-1).d - moves[i] * (1 - time))); continue; }
     else {
       const h = group[0];
       const tied = group.some(g => g.side !== h.side) || (s.pearl && h.together);
@@ -209,6 +228,22 @@ export function steady() {
   };
 }
 
+// The ring that this line has begun around some fish, if at most `open` of its length is still missing. It starts at the point j of the line.
+// The fish are counted along the way: every piece of the line turns those around that it passes on one side (as in inside()).
+export function ring(board, side, open = .4) {
+  const w = board.needles[side].wake, { fish } = board, head = w.at(-1), odd = new Uint8Array(fish.length); let best = null;
+  const passes = (a, b, p) => (a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x;
+  for (let j = w.length - 1, last = Infinity; j >= 0; j--) {
+    if (j < w.length - 1) for (let i = 0; i < fish.length; i++) if (passes(w[j + 1], w[j], fish[i])) odd[i] ^= 1;
+    if (last - w[j].d < 14 && j) continue; last = w[j].d;
+    const long = head.d - w[j].d, left = dist(head, w[j]);
+    if (long < 90 || left > long * open) continue;
+    let count = 0; for (let i = 0; i < fish.length; i++) count += odd[i] ^ passes(w[j], head, fish[i]);
+    if (count && (!best || count > best.count || count === best.count && left < best.left)) best = { count, left, j };
+  }
+  return best && { polygon: w.slice(best.j), ...best };
+}
+
 // Whose fish are these, if everybody closed their loop now by the shortest way? A loop counts from the moment
 // that only a third of its line is missing. While two lines are tied, a cut
 // that somebody is near says it too. Whoever is nearest to closing has the fish.
@@ -217,15 +252,9 @@ export function claims(board, hints = []) {
   const all = [];
   for (const [side, h] of hints.entries()) if (h && dist(board.needles[side], h.p) < 90) all.push({ side, polygon: h.polygon, left: dist(board.needles[side], h.p) });
   for (const side of [0, 1]) {
-    const w = board.needles[side].wake, head = w.at(-1); let best = null;
-    for (let j = w.length - 1, last = Infinity; j >= 0; j--) {
-      if (last - w[j].d < 14 && j) continue; last = w[j].d;
-      const long = head.d - w[j].d, left = dist(head, w[j]);
-      if (long < 90 || left > long * .4) continue;
-      const polygon = w.slice(j), count = board.fish.reduce((n, f) => n + inside(f, polygon), 0);
-      if (count && (!best || count > best.count || count === best.count && left < best.left)) best = { side, polygon, count, left };
-    }
-    if (best) all.push(best);
+    if (board.needles[side].still > 0) continue; // Nobody closes a loop whose line has just been broken.
+    const best = ring(board, side);
+    if (best) all.push({ side, ...best });
   }
   const whose = new Map(); all.sort((a, b) => b.left - a.left);
   for (const { side, polygon } of all) for (const f of board.fish) if (inside(f, polygon)) whose.set(f.id, side);

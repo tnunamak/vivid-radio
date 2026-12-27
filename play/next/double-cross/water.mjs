@@ -1,9 +1,10 @@
 import { W, H, clamp } from "../../kit/run.mjs";
 import { big, box, disc, glow, line, ring, sky, text } from "../../kit/ink.mjs";
-import { N } from "./rules.mjs";
+import { LAST, SNAP as N } from "./rules.mjs";
+import { arrived, freed, ripe } from "./sight.mjs";
 
 const ice = "#88f5ff", fire = "#ff8b46", gold = "#ffe88b", deep = "#042534";
-const color = [ice, fire], light = ["#f7ffff", "#ffca7d"], name = ["YOU", "CPU"];
+const color = [ice, fire], light = ["#f7ffff", "#ffca7d"], name = ["YOU", "RED"];
 const pool = { W, H };
 function shape(g, points, fill) {
   g.beginPath();
@@ -62,17 +63,21 @@ function needle(g, n, side, spine, t) {
   disc(g, n.x, n.y, 2.2, light[side]);
 }
 
-function wake(g, w, i, pinned, t) {
+// It burns where it can be cut, and is a thin thread where it can't. Red's fire is wider and lies below, so both can
+// be seen where they run on top of each other.
+function wake(g, w, i, t, burns) {
   if (w.length < 2) return;
-  line(g, w, deep, 6);
-  line(g, w, color[i] + "33", 10);
-  line(g, w, i ? fire : ice, pinned ? 5 : 3.7);
-  if (i) {
-    g.setLineDash([6, 10]); line(g, w, "#9f4125", 2.8); g.setLineDash([]);
-  } else line(g, w, "white", 1.25);
-  if (pinned) {
-    g.setLineDash([4, 12]); g.lineDashOffset = -t * 48;
-    line(g, w, i ? "#fffadc" : "#0d708a", 2.6); g.setLineDash([]); g.lineDashOffset = 0;
+  const first = w[0].d, last = w.at(-1).d, strong = burns > .5 ? w.filter(p => ripe(first, last, p.d) > 0) : [];
+  line(g, w, deep, i ? 4.6 : 3.8);
+  line(g, w, color[i] + "c0", i ? 2.2 : 1.6);
+  if (strong.length > 1) {
+    line(g, strong, color[i] + "40", i ? 19 : 15);
+    line(g, strong, i ? "#f0501e" : "#3fb4ff", i ? 9 : 7);
+    for (let j = 1; j < strong.length - 1; j += 5) { // Tongues of fire, to both sides in turn.
+      const p = strong[j], a = strong[j - 1], b = strong[j + 1], far = Math.hypot(b.x - a.x, b.y - a.y) || 1, up = (j % 2 ? 1 : -1) * (7 + 5 * Math.sin(t * 9 + p.d * .4)) / far;
+      line(g, [p, { x: p.x - (b.y - a.y) * up - (b.x - a.x) * 4 / far, y: p.y + (b.x - a.x) * up - (b.y - a.y) * 4 / far }], i ? "#ff7a2c" : "#6fd0ff", 2.6);
+    }
+    line(g, strong, light[i], i ? 4.4 : 3);
   }
   // Loose strands travel with the oldest end.
   const a = w[0], b = w[Math.min(w.length - 1, 5)];
@@ -81,34 +86,29 @@ function wake(g, w, i, pinned, t) {
   g.restore();
 }
 
-function pearl(g, p, t) {
-  glow(g, p.x, p.y, 35, gold, .6);
-  for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
-    const r = 16 + Math.sin(6 * t) * 2;
-    line(g, [p, { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r }], gold, 2);
-  }
-  disc(g, p.x, p.y, 11, deep);
-  for (const i of [0, 1]) {
-    const a = i * Math.PI + t;
-    g.beginPath(); g.arc(p.x, p.y, 9, a, a + Math.PI);
-    g.lineWidth = 3.5; g.strokeStyle = color[i]; g.stroke();
-  }
-  disc(g, p.x, p.y, 5, "#fff6af"); disc(g, p.x - 1, p.y - 1, 2.8, "white");
+// Red is about to cut a line: a blade across it at the place, which grows until the cut comes, and arrows on Red's way.
+function warning(g, s, m, t) {
+  const n = s.needles[m.side], a = Math.atan2(m.y - n.y, m.x - n.x), far = Math.hypot(m.x - n.x, m.y - n.y), c = color[m.side], r = 12 + 14 * m.sure;
+  g.save(); g.globalAlpha = m.show;
+  for (let d = 26 + t * 40 % 16; d < far - 26; d += 16) arrow(g, n.x + Math.cos(a) * d, n.y + Math.sin(a) * d, a, 6, c);
+  const u = Math.cos(m.along), v = Math.sin(m.along), blade = (r, half) => shape(g, [{ x: m.x - v * r, y: m.y + u * r }, { x: m.x + u * half, y: m.y + v * half }, { x: m.x + v * r, y: m.y - u * r }, { x: m.x - u * half, y: m.y - v * half }], half > 6 ? deep : half > 4 ? c : "white");
+  blade(r + 4, 7.5); blade(r, 5); blade(r * .8, 2.4);
+  g.restore();
 }
 
-function invitation(g, s, h, i, t) {
-  if (!h) return;
-  const p = h.p, head = s.needles[i], a = Math.atan2(p.y - head.y, p.x - head.x);
-  const dx = p.x - head.x, dy = p.y - head.y;
-  const span = Math.hypot(dx, dy);
-  if (span < 12) return;
-  const x = head.x + dx * .52 - Math.sin(a) * 5, y = head.y + dy * .52 + Math.cos(a) * 5;
-  g.save(); g.setLineDash([3, 7]); g.lineDashOffset = -t * 38;
-  line(g, [head, { x, y }, p], color[i], 2.6);
+// A broken line: the piece that is lost falls apart from the break to its old end, and its owner tumbles.
+function broken(g, e, age, s) {
+  if (age > 1.15) return;
+  const last = e.dead.at(-1).d, long = last - e.dead[0].d, rest = e.dead.filter(p => p.d <= last - long * clamp((age - .25) / .9, 0, 1));
+  g.save(); g.globalAlpha = clamp(1.15 - age, 0, 1);
+  for (let i = 0; i < rest.length - 4; i += 9) { // Crumbs that drift away from where the line was.
+    const a = rest[i], b = rest[i + 4], off = Math.sin(i * 7) * 26 * age, x = -(b.y - a.y), y = b.x - a.x, far = Math.hypot(x, y) || 1;
+    line(g, [a, b].map(p => ({ x: p.x + x / far * off, y: p.y + y / far * off })), color[e.side], e.side ? 5 : 3.6);
+  }
   g.restore();
-  arrow(g, x, y, a, 9, deep);
-  arrow(g, x, y, a, 6, color[i]);
-  if (span > 24) ring(g, p.x, p.y, 8, color[i], 2);
+  if (age < .5) { glow(g, e.x, e.y, 55, gold, 1 - age / .5); ring(g, e.x, e.y, 10 + 95 * age, gold, 5 - 8 * age); }
+  const lost = s.needles[e.side];
+  if (age < .95) for (let i = 0; i < 6; i++) { const p = (age * 1.5 + i / 6) % 1; ring(g, lost.x + 24 * Math.sin(i * 2.4 + 1), lost.y + 14 * Math.cos(i * 1.9) - 34 * p, 3 + i % 3 * 2, color[e.side], 1.6 * Math.sin(p * Math.PI)); }
 }
 
 function patch(g, e, age) {
@@ -121,29 +121,15 @@ function patch(g, e, age) {
     for (let x = -H; x < W; x += 13) line(g, [{ x, y: 0 }, { x: x + H, y: H }], "#ffc47171", 5);
     g.restore();
   }
-  for (const [j, path] of e.paths.entries()) {
+  if (e.rest?.length > 2) line(g, e.rest.slice(Math.floor(clamp(age * 2, 0, 1) * (e.rest.length - 2))), c, 2.2); // What lay before the ring runs into it.
+  if (!won && e.paths[0].at(-1).d - e.paths[0][0].d > 130) { g.globalAlpha = clamp((1 - age) * 3, 0, 1); text(g, "+0", e.x, clamp(e.y - 28 - 12 * age, N.top + 14, H), 20, "#dfeef0"); g.globalAlpha = clamp(1 - age * 2.6, 0, 1); }
+  for (const path of e.paths) {
     line(g, path, c, 9);
     line(g, path, deep, 5);
-    line(g, path, color[e.pearl ? j : i], 3.5);
+    line(g, path, c, 3.5);
   }
-  if (e.pearl) ring(g, e.pearl.x, e.pearl.y, 8, gold, 2);
   if (age < .45) ring(g, e.x, e.y, 8 + 70 * age, light[i], 5 - age * 9);
   g.restore();
-}
-
-function closingMark(g, e, age) {
-  if (e.pearl && e.catch.length && age < 1) {
-    const i = e.side, c = color[i], path = e.paths[i], p = path[Math.max(0, path.length - 9)];
-    const a = Math.atan2(e.y - p.y, e.x - p.x);
-    g.save();
-    g.globalAlpha = clamp((1 - age) * 3, 0, 1);
-    ring(g, e.x, e.y, 13, c, 2);
-    if (age > .1) {
-      disc(g, e.x, e.y, 12, deep);
-      arrow(g, e.x, e.y, a, 9, c);
-    }
-    g.restore();
-  }
 }
 
 function breach(g, e, age, calm, quiet) {
@@ -163,70 +149,65 @@ function breach(g, e, age, calm, quiet) {
     fry(g, x, y, angle, Math.sin(30 * p), 1 + up * .55, color[e.side]);
   }
   if (!e.catch.length || quiet) return;
-  const label = (e.pearl ? (e.side ? "CPU stole " : "You stole ") : name[e.side] + " +") + e.catch.length;
+  const label = name[e.side] + " +" + e.catch.length;
   const x = clamp(e.x, 67, W - 67);
   const top = Math.min(...e.polygon.map(p => p.y)), bottom = Math.max(...e.polygon.map(p => p.y));
   const lift = 33 + Math.min(1, age * 2) * 20;
   const y = top > N.top + 60 ? top - lift : Math.min(bottom + lift, H - 65);
   g.save(); g.globalAlpha = clamp((1.32 - age) * 4, 0, 1);
-  const w = e.pearl ? 124 : 88;
+  const w = 88;
   box(g, x - w / 2, y - 15, w, 30, 15, color[e.side]);
   text(g, label, x, y, 17, deep);
   g.restore();
 }
 
-function board(g, s, effects, clock) {
+function board(g, s, effects, clock, quiet, calm) {
   const time = Math.max(0, Math.ceil(N.seconds - s.t));
   text(g, "0:" + String(time).padStart(2, "0"), W / 2, 31, 27, time <= 5 ? gold : "#fff");
-  text(g, "FIRST TO " + N.goal, W / 2, 58, 12, "#99cdd0");
+  const begins = s.t && s.t < 2.4 && !quiet, near = Math.max(...s.score) >= N.goal - 6 && !s.over; if (begins) big(g, "First to " + N.goal + "!", W / 2, 100, 23, gold, 5, deep);
+  ring(g, W / 2, 62, 14 + (!calm && (begins || near) ? 1.5 * Math.sin(clock * 9) : 0), gold, 2.2); text(g, N.goal, W / 2, 63, 15, "white");
   for (const i of [0, 1]) {
-    const x = i ? 365 : 35, sign = i ? -1 : 1;
+    const x = i ? 365 : 35;
     const hit = effects.some(e => e.side === i && e.catch?.length && clock - e.at < .55);
     if (hit) glow(g, x, 37, 60, color[i], .5);
     text(g, s.score[i], x, 37, hit ? 40 : 33, light[i]);
-    text(g, name[i], x + sign * 50, 34, 15, color[i]);
-    box(g, i ? 258 : 15, 62, 127, 4, 2, "#e2fffe28");
-    const w = 127 * Math.min(1, s.score[i] / N.goal);
-    if (w) box(g, i ? 385 - w : 15, 62, w, 4, 2, color[i]);
+    box(g, i ? 220 : 15, 60, 165, 6, 3, "#e2fffe38");
+    const w = 165 * arrived(s, i, effects, clock, () => .5);
+    if (w) box(g, i ? 385 - w : 15, 60, w, 6, 3, color[i]);
   }
 }
 
-export function draw(g, s, { clock, spines, tails, effects, hints, whose, started, taught, practice, quiet, calm }) {
+export function draw(g, s, { clock, spines, tails, effects, whose, marks, next, started, taught, practice, quiet, calm, burns = 1 }) {
   const t = calm ? 0 : clock;
   sky(g, pool, "#041823", "#084458", "#063547", "#041823");
   for (let i = 0; i < 88; i++) {
     const x = (i * 137.64 + 3 * Math.sin(t + i)) % W, y = 89 + (i * 76.37 + t * 3) % 604;
     disc(g, x, y, i % 3 * .4 + .6, "#86e5e92e");
   }
-  for (const h of hints) if (h) shape(g, h.polygon, "#ffe67742");
   for (const e of effects) {
     const age = clock - e.at;
     if (e.kind === "loop") patch(g, e, e.finish ? Math.min(.7, age) : age);
-    if ((e.kind === "pin" || e.kind === "drop") && age < .42) {
-      g.save(); g.globalAlpha = 1 - age / .42;
-      ring(g, e.x, e.y, 11 + age * 80, gold, 3); g.restore();
-    }
   }
+  const loose = freed(effects, clock);
   for (const f of s.fish) {
+    const p = loose.get(f.id), up = p === undefined ? 0 : Math.sin(p * Math.PI); // Its loop was cut: it leaps up, gold again.
+    if (up) ring(g, f.x, f.y, 6 + 13 * p, gold, 2.4 * (1 - p));
     const a = Math.atan2(f.vy, f.vx), wag = Math.sin(f.id + t * 9) * 1.8;
     fry(g, f.x, f.y + 4, a, wag, 1, "#031c2e77");
-    fry(g, f.x, f.y, a, wag, 1, whose?.has(f.id) ? color[whose.get(f.id)] : undefined);
+    fry(g, f.x, f.y - (calm ? 0 : 9 * up), a, wag, (f.id >= LAST ? 1.4 : 1) + .7 * up, whose?.has(f.id) ? color[whose.get(f.id)] : undefined);
   }
-  for (const [i, n] of s.needles.entries()) wake(g, n.wake, i, s.pearl, t);
-  for (const [i, h] of hints.entries()) invitation(g, s, h, i, t);
+  for (const i of [1, 0]) wake(g, s.needles[i].wake, i, t, burns);
+  for (const e of effects) if (e.kind === "snap") broken(g, e, clock - e.at, s);
   for (const e of effects) if (e.kind === "loop") {
     breach(g, e, clock - e.at, calm, quiet);
-    closingMark(g, e, clock - e.at);
   }
   for (const [i, n] of s.needles.entries()) needle(g, n, i, spines[i], calm ? 0 : t * 5 + tails[i]);
-  if (s.pearl) {
-    pearl(g, s.pearl, t);
-    // The pearl may sit under a tail, but never hide a steering point.
-    for (const [i, n] of s.needles.entries()) if (Math.hypot(n.x - s.pearl.x, n.y - s.pearl.y) < 15) {
-      disc(g, n.x, n.y, 3.5, deep); disc(g, n.x, n.y, 2.5, color[i]);
-    }
+  for (const e of effects) { const p = clock - e.at; // A crossing where the line holds rings. The last school comes up out of a wide ring.
+    if (e.kind === "hold" && p < .5) { glow(g, e.x, e.y, 24, light[e.by], 1 - 2 * p); ring(g, e.x, e.y, 5 + 42 * p, color[e.by], 2.6 - 4 * p); }
+    if (e.kind === "rise" && p < .95) { glow(g, e.x, e.y, 80, gold, .7 * (1 - p)); ring(g, e.x, e.y, 14 + 62 * p, gold, 3.4 - 3 * p); }
   }
-  if (!practice) board(g, s, effects, clock);
+  for (const m of marks) warning(g, s, m, t);
+  if (!practice) board(g, s, effects, clock, quiet, calm);
   if (!taught && (!started || !s.score[0] && s.t < 3 && Math.hypot(s.needles[0].x - 166, s.needles[0].y - 456) < 34)) {
     const [x, y] = N.opening;
     const end = x + 92 + Math.sin(t * 5) * 8;
@@ -234,19 +215,21 @@ export function draw(g, s, { clock, spines, tails, effects, hints, whose, starte
     arrow(g, end, y - 55, 0, 8, "white");
     big(g, "Drag right to cross your wake", 196, y + 89, 18, "white", 5, deep);
     if (!started) {
+      if (!practice && !quiet && !taught) text(g, "Level " + s.level, W / 2, 122, 18, "white");
       text(g, "YOU", x - 8, y - 80, 13, ice);
-      text(g, "CPU", s.needles[1].x + 18, s.needles[1].y - 24, 13, light[1]);
+      text(g, "RED", s.needles[1].x + 18, s.needles[1].y - 24, 13, light[1]);
     }
   }
-  const tip = s.pearl ? "Cross again to steal" : started && !taught && s.t < 8 ? "Circle fish to score" : "DOUBLE CROSS";
-  text(g, tip, 200, 736, 14, s.pearl ? gold : "#94cacc");
+  const tip = started && !taught && s.t < 8 ? "Circle fish to score" : "DOUBLE CROSS";
+  text(g, tip, 200, 704, 14, "#94cacc");
   if (s.over) {
     const end = effects.find(e => e.kind === "end");
     if (clock - end.at > .65) {
       const y = s.needles[s.winner ?? 0].y > H / 2 ? 216 : 545;
-      box(g, 45, y - 53, 310, 106, 22, "#021822ed");
-      text(g, s.winner === null ? "Draw" : s.winner ? "CPU wins" : "You win", 200, y - 14, 30, light[s.winner] ?? gold);
+      box(g, 45, y - 53, 310, 128, 22, "#021822ed");
+      text(g, s.winner === null ? "Draw" : s.winner ? "Red wins" : "You win", 200, y - 14, 30, light[s.winner] ?? gold);
       text(g, "Touch to race again", 200, y + 22, 17, "white");
+      text(g, "Next: level " + next, 200, y + 50, 16, "#94cacc");
     }
   }
 }

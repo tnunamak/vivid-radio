@@ -109,13 +109,19 @@ for (const id of LESSONS) test(id + ": after the first match, tried twice, comes
 for (const id of Object.keys(GAMES).filter(id => existsSync(new URL("./next/" + GAMES[id].folder + "/page.mjs", import.meta.url)))) test(id + ": the page leaves nothing of its own in the match, so the recording plays again to the same mark", async () => {
   let clock = 0; const { folder, own, tune } = GAMES[id], page = await openPage(new URL("./next/" + folder + "/page.mjs?mark", import.meta.url).href, { performance: { now: () => clock } }), run = ms => { for (const end = clock + ms; clock < end;) { clock += 1000 / 60; page.frame(); } };
   run(500); for (let i = 0; i < 4; i++) { page.down(195, 450); run(120); page.move(230, 380); run(120); page.up(230, 380); run(600); }
-  const { s, log, level } = page.playing, rows = own ? log.map(own).filter(Boolean) : log.slice(); assert.ok(s.tick > 100 && rows.length > 3, id + ": nobody played");
-  assert.equal((await rulesOf(id)).replay(null, { seed: s.seed ?? 5, tune: tune({ s, level }), log: rows, ticks: s.tick }).record().mark, mark(look(s)));
+  const { s, log } = page.playing, rows = own ? log.map(own).filter(Boolean) : log.slice(); assert.ok(s.tick > 100 && rows.length > 3, id + ": nobody played");
+  assert.equal((await rulesOf(id)).replay(null, { seed: s.seed ?? 5, tune: tune(page.playing), log: rows, ticks: s.tick }).record().mark, mark(look(s)));
 });
 
 test("unfell: somebody who came for a game for two gets it, without a first match against nobody", async () => {
   const page = await openPage(new URL("./next/unfell/page.mjs?two", import.meta.url).href, { newcomer: true, search: "?seed=5&quiet&pair", localStorage: { getItem: () => null, setItem() {}, removeItem() {} } }); for (let i = 0; i < 30; i++) page.frame();
   assert.deepEqual([page.playing.s.pair, page.playing.lesson.length], [true, 0]);
+});
+
+// The second half of the first match: Red has nearly closed a loop, and whoever goes the hand's way breaks its line.
+test("doublecross: whoever does what the hand shows cuts the line and is told, slowly too, and whoever does nothing is not", async () => {
+  const [r, f] = [await rules("double-cross"), await first("double-cross")], open = seed => { const s = f.practice(seed, {}, 1), ring = r.SNAP; assert.ok(s.needles[1].wake.at(-1).d > ring.long + ring.fresh); return { ...f, s, step(due) { r.step(s, [f.follow(s, due.map(([k, x, y]) => ({ down: k === "d" || k === "m", x, y })))]); f.wait(s); } }; };
+  for (let seed = 1; seed < 190000; seed += 7919) { const it = follow(open(seed), { once: true }); assert.ok(it.v?.yes?.startsWith("Cut!") && !it.heard.some(v => v.no), seed + " " + JSON.stringify(it.heard)); assert.ok(follow(open(seed), { tremble: 300 }).v?.yes); assert.equal(follow(open(seed), { still: true }).v, null); }
 });
 
 test("doublecross: a slow, careful loop catches, and a small curl far from every fish is not corrected", async () => {
@@ -411,7 +417,7 @@ test("an arrow says which way it was, also where there is no opening to go throu
 });
 
 // How the rival scores, with the pages' own copies.
-const start = { doublecross: { }, takeme: { level: 1 }, unfell: { level: 1 }, byabreath: undefined, hitch: undefined };
+const start = { doublecross: { snap: true, level: 1 }, takeme: { level: 1 }, unfell: { level: 1 }, byabreath: undefined, hitch: undefined };
 async function threatOf(id) {
   const { threat, idle } = await first(GAMES[id].folder), { start: begin } = await rules(GAMES[id].folder), { race } = await import("./next/by-a-breath/race.mjs");
   if (id === "hitch") return { ...threat, open: seed => begin(seed), copy: ({ seed }) => idle(seed), step: it => it.next() };
@@ -697,6 +703,29 @@ for (const id of LESSONS) test(id + " on a phone: no word of the lesson lies on 
     const first = await crowd(page); assert.deepEqual(first.found, [], `the lesson at ${width}x${height}`); assert.ok(first.all.includes("Skip practice") && first.all.length > 2, "it was not looked at: " + first.all);
     await page.frameLocator("iframe").locator("#how").tap(); const then = await crowd(page, true); assert.deepEqual(then.found, [], `the match that waits at ${width}x${height}`); await close();
   }));
+});
+// The names of the game in the framed picture of the rival, from its first moment to its last. A name lies whole inside the frame, its dark rim too, or it lies outside with the rest of the glass. In Double Cross it stands beside its score, and where that lies outside the frame the name is left out (double-cross/page.test.mjs).
+const framed = page => page.evaluate(() => new Promise((done, fail) => {
+  const inside = document.querySelector("iframe").contentWindow.document, frame = inside.querySelector(".lesson .frame"), cut = new Set(), names = new Set(), limit = performance.now() + 35000; let seen = 0;
+  // A name that belongs to a score is written by the style sheet, below the middle of it (kit/roles.mjs).
+  const box = it => { const b = it.getBoundingClientRect(); if (!it.dataset.who) return b; const a = inside.defaultView.getComputedStyle(it, "::after"), width = parseFloat(a.width), height = parseFloat(a.height), left = b.left + b.width / 2 - width / 2, top = b.top + parseFloat(a.top); return { left, top, width, right: left + width, bottom: top + height }; };
+  (function look() {
+    const on = frame.checkVisibility() && frame.dataset.is === "Your rival", f = frame.getBoundingClientRect(), line = frame.clientLeft, rim = 2; if (on) seen++;
+    if (on) for (const it of inside.querySelectorAll(".who, [data-who]")) {
+      const b = box(it); if (!b.width || !it.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue; const name = it.dataset.who ?? it.textContent; names.add(name);
+      const out = b.left - rim > f.right || b.right + rim < f.left || b.top - rim > f.bottom || b.bottom + rim < f.top, whole = b.left - rim >= f.left + line && b.right + rim <= f.right - line && b.top - rim >= f.top + line && b.bottom + rim <= f.bottom - line; if (!out && !whole) cut.add(name);
+    }
+    if (seen && !on) done({ cut: [...cut], names: [...names], seen }); else if (performance.now() > limit) fail(new Error("the rival was never shown")); else requestAnimationFrame(look);
+  })();
+}));
+const rival = async (start, id, width, height, spoil) => { const { page, close } = await start(id, { width, height }); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.document.querySelector(".lesson .frame")); if (spoil) await page.evaluate(spoil); await page.frameLocator("iframe").locator("#how").tap(); const it = await framed(page); await close(); return it; };
+for (const id of LESSONS) test(id + " on a phone: the frame around the rival cuts off no name", real, async t => {
+  const { start } = await glassOf(t); for (const two of [[[300, 560], [360, 640]], [[390, 844]], [[412, 915]], [[844, 390]]]) await Promise.all(two.map(async ([width, height]) => { const { cut, names, seen } = await rival(start, id, width, height); assert.deepEqual(cut, [], `cut off at ${width}x${height}`); assert.ok(seen > 5, "it was not looked at: " + seen); assert.ok(names.length || id === "doublecross", `no name was seen at ${width}x${height}`); t.diagnostic(`${width}x${height}: ${names.join(", ")}, ${seen} pictures`); }));
+});
+test("the check on the frame notices a name that its edge cuts off, one beside a score too, and that no name was there", real, async t => {
+  const { start } = await glassOf(t), look = (id, width, height, css) => rival(start, id, width, height, `{ const inside = document.querySelector("iframe").contentWindow.document, it = inside.createElement("style"); it.textContent = ${JSON.stringify(css)}; inside.head.append(it); }`);
+  assert.deepEqual((await look("unfell", 300, 560, ".who{margin-left:9px}")).cut, ["Violet"]); assert.deepEqual((await look("hitch", 844, 390, "#score [data-who]::after{top:calc(100% + 2px)!important;bottom:auto!important}")).cut, ["You", "Serpent"]);
+  assert.deepEqual((await look("unfell", 300, 560, ".who{visibility:hidden}")).names, []);
 });
 test("the check on crowded words notices a command that lies on the button", real, async t => {
   const { start } = await glassOf(t), { page, close } = await start("hitch", { width: 390, height: 664 }); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.document.querySelector(".lesson"));

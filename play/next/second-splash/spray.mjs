@@ -76,7 +76,7 @@ export function surfSpray(wakes, resolution, limit) {
       }
       order.needsUpdate = true;
     },
-    draw(count) { geometry.setDrawRange(0, count * perWave); },
+    draw(count) { geometry.setDrawRange(0, count * perWave); points.visible = count > 0; },
   };
 }
 
@@ -166,7 +166,7 @@ export function spray() {
         glassware.setXYZ(n++,p.size * (1 - .35 * age),1 - age * age,p.who);
       }
       pos.needsUpdate = glassware.needsUpdate = true;
-      geometry.setDrawRange(0,n);
+      geometry.setDrawRange(0,n); points.visible = n > 0;
     },
   };
 }

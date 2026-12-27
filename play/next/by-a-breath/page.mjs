@@ -186,7 +186,7 @@ canvas.addEventListener("webglcontextrestored", () => { build(); sound.on(!muted
 function label(f, s) {
   if (f.practice || s.over || f.replay) return names.hide();
   const m = marks(f, s), k = innerHeight / f.tall, lead = m.gap < 0 ? 1 : 0, by = Math.abs(m.gap).toFixed(1) + " m ahead", apart = Math.max(0, 16 - Math.abs(m.silver - m.red) * k) / 2;
-  for (const i of [0, 1]) names.put(i, (m.x - (i === lead ? 72 : 30) * m.unit) * innerWidth / f.w, (i ? m.red : m.silver) * k + (i === lead ? -apart : apart), i === lead ? { more: by } : {});
+  for (const i of [0, 1]) names.put(i, (m.x - (i === lead ? 72 : 30) * m.unit) * innerWidth / f.w, (i ? m.red : m.silver) * k + (i === lead ? -apart : apart), { within: lesson.frame, ...(i === lead && { more: by }) });
 }
 function announce(s) {
   const metres = s.finish.margin;
