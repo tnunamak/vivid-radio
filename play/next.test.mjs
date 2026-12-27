@@ -446,7 +446,8 @@ test("on the end card of Second Splash nothing that can be touched reaches anoth
   // letters: how much wider and higher than the type of this machine. face: another type. Every phone has a type of its own.
   // BROAD makes the words equally broad on every machine: "Touch to race" of 100 pixels in height comes to ACROSS.
   const BROAD = "broad", ACROSS = 867;
-  const clash = (broken = "", letters = 1, face = "") => page.evaluate(async ([broken, letters, face, BROAD, ACROSS]) => {
+  // signs: the words on the way out, which are others for whoever came out of the sea. The place of both together is measured.
+  const clash = (broken = "", letters = 1, face = "", signs = ["All games", "To the sea"]) => page.evaluate(async ([broken, letters, face, BROAD, ACROSS, signs]) => {
     const frame = document.querySelector("iframe"), inner = frame.contentDocument, q = s => inner.querySelector(s), find = id => document.querySelector(id), was = inner.querySelector("#proof"), style = was ?? inner.head.appendChild(Object.assign(inner.createElement("style"), { id: "proof" })), found = [];
     const at = name => import(new URL(name, frame.src).href), { nose, head } = await at("closing.mjs"), { next, target, again, feat } = await at("card.mjs"), { RIVALS } = await at("career.mjs");
     style.textContent = "*{animation:none!important;transition:none!important}" + (face && "*{font-family:" + face + "!important}") + broken; find("#others").style.fontFamily = face; inner.body.classList.add("over", "told"); q("#end").hidden = find("#others").hidden = false; q("#end").className = "scored settled"; q("#daily").hidden = q("#coat").hidden = false;
@@ -463,7 +464,8 @@ test("on the end card of Second Splash nothing that can be touched reaches anoth
       // What can be touched of the serpent may be larger than its head.
       const serpent = box("serpent", q("#follow")), room = getComputedStyle(q("#follow"), "::before"), [left, top] = room.content === "none" ? [0, 0] : [parseFloat(room.left), parseFloat(room.top)];
       Object.assign(serpent, { left: serpent.left + left, right: serpent.right - left, top: serpent.top + top, bottom: serpent.bottom - top }); if (Math.min(serpent.right - serpent.left, serpent.bottom - serpent.top) < 43.9) say("serpent is too small for a finger");
-      const touch = [box("All games", find("#others")), box("pause", find("#mark")), box("today", q("#daily")), box("coat", q("#coat")), box("race", q("#next small")), box("follow", q("#follow b")), serpent], card = [box("feat", q("#feat")), box("who", q("#who")), box("rival", q("#port"))].filter(it => it.width);
+      const ways = signs.map(words => { find("#others").textContent = words; return box("All games", find("#others")); }), way = { ...ways[0], left: Math.min(...ways.map(it => it.left)), right: Math.max(...ways.map(it => it.right)), top: Math.min(...ways.map(it => it.top)), bottom: Math.max(...ways.map(it => it.bottom)) };
+      const touch = [way, box("pause", find("#mark")), box("today", q("#daily")), box("coat", q("#coat")), box("race", q("#next small")), box("follow", q("#follow b")), serpent], card = [box("feat", q("#feat")), box("who", q("#who")), box("rival", q("#port"))].filter(it => it.width);
       const GAP = 6, meet = (a, b, gap) => a.left < b.right + gap && b.left < a.right + gap && a.top < b.bottom + gap && b.top < a.bottom + gap, say = what => found.push(name + ": " + what);
       for (const it of touch) { if (!it.width) say(it.name + " is missing"); if (it.name !== "serpent" && (it.left < 0 || it.right > innerWidth || it.top < 0 || it.bottom > innerHeight)) say(it.name + " leaves the glass"); }
       // The word of the serpent belongs to its head, and the two signs of the list are neighbours.
@@ -472,7 +474,7 @@ test("on the end card of Second Splash nothing that can be touched reaches anoth
       for (const a of card) for (const b of touch.slice(0, 4)) if (meet(a, b, 0)) say(a.name + " under " + b.name);
     }
     return found;
-  }, [broken, letters, face, BROAD, ACROSS]);
+  }, [broken, letters, face, BROAD, ACROSS, signs]);
   const WIDE = "'DejaVu Sans',Verdana,sans-serif", faults = [];
   for (const [width, height] of [[300, 650], [300, 540], [360, 640], [360, 780], [390, 664], [390, 844], [568, 320]]) {
     await page.setViewportSize({ width, height });
@@ -482,6 +484,7 @@ test("on the end card of Second Splash nothing that can be touched reaches anoth
     if (width < height) assert.ok((await clash(".framed #end{padding-bottom:18px!important}")).some(it => it.endsWith("All games reaches race")), "it does not see a card that hangs too low");
   }
   assert.deepEqual(faults, []);
-  await page.setViewportSize({ width: 300, height: 650 }); assert.ok((await clash("#next{max-width:none!important;padding-right:44px!important}#port{flex:none!important;width:29vw!important}#next small{padding:7px 14px!important;font-size:15px!important}")).includes("Violet: today reaches race"), "it does not see the button under today's water");
+  await page.setViewportSize({ width: 300, height: 650 }); assert.ok((await clash("", 1.1, WIDE, ["Back to the sea"])).some(it => it.endsWith("All games reaches coat")), "it does not see words that are too long");
+  assert.ok((await clash("#next{max-width:none!important;padding-right:44px!important}#port{flex:none!important;width:29vw!important}#next small{padding:7px 14px!important;font-size:15px!important}")).includes("Violet: today reaches race"), "it does not see the button under today's water");
   assert.ok((await clash("#port{width:auto!important}")).includes("Violet: rival has no picture"), "it does not see that the picture is gone");
 });
