@@ -714,11 +714,11 @@ const framed = page => page.evaluate(() => new Promise((done, fail) => {
 }));
 const rival = async (start, id, width, height, spoil) => { const { page, close } = await start(id, { width, height }); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.document.querySelector(".lesson .frame")); if (spoil) await page.evaluate(spoil); await page.frameLocator("iframe").locator("#how").tap(); const it = await framed(page); await close(); return it; };
 for (const id of LESSONS) test(id + " on a phone: the frame around the rival cuts off no name", real, async t => {
-  const { start } = await glassOf(t); for (const two of [[[300, 560], [360, 640]], [[390, 844], [412, 915]], [[844, 390]]]) await Promise.all(two.map(async ([width, height]) => { const { cut, names, seen } = await rival(start, id, width, height); assert.deepEqual(cut, [], `cut off at ${width}x${height}`); assert.ok(seen > 5, "it was not looked at: " + seen); assert.ok(names.length, `no name was seen at ${width}x${height}`); t.diagnostic(`${width}x${height}: ${names.join(", ")}, ${seen} pictures`); }));
+  const { start } = await glassOf(t); for (const two of [[[300, 560], [360, 640]], [[390, 844]], [[412, 915]], [[844, 390]]]) await Promise.all(two.map(async ([width, height]) => { const { cut, names, seen } = await rival(start, id, width, height); assert.deepEqual(cut, [], `cut off at ${width}x${height}`); assert.ok(seen > 5, "it was not looked at: " + seen); assert.ok(names.length, `no name was seen at ${width}x${height}`); t.diagnostic(`${width}x${height}: ${names.join(", ")}, ${seen} pictures`); }));
 });
 test("the check on the frame notices a name that its edge cuts off, one beside a score too, and that no name was there", real, async t => {
   const { start } = await glassOf(t), look = (id, width, height, css) => rival(start, id, width, height, `{ const inside = document.querySelector("iframe").contentWindow.document, it = inside.createElement("style"); it.textContent = ${JSON.stringify(css)}; inside.head.append(it); }`);
-  assert.deepEqual((await look("unfell", 300, 560, ".who{margin-left:9px}")).cut, ["Violet"]); assert.deepEqual((await look("hitch", 844, 390, "#score [data-who]::after{top:calc(100% + 2px)!important;bottom:auto!important}")).cut, ["You"]);
+  assert.deepEqual((await look("unfell", 300, 560, ".who{margin-left:9px}")).cut, ["Violet"]); assert.deepEqual((await look("hitch", 844, 390, "#score [data-who]::after{top:calc(100% + 2px)!important;bottom:auto!important}")).cut, ["You", "Serpent"]);
   assert.deepEqual((await look("unfell", 300, 560, ".who{visibility:hidden}")).names, []);
 });
 test("the check on crowded words notices a command that lies on the button", real, async t => {
