@@ -30,7 +30,7 @@ export function coverOf(own, {uTime, uPlane}, eye, at) {
   let left = 1, t0 = near[0], h0 = over(t0); for (let i = 1; i <= 24; i++) { const t1 = near[0] + (near[1] - near[0]) * i / 24, h1 = over(t1); if (h0 < 0 !== h1 < 0) { const t = t0 + (t1 - t0) * h0 / (h0 - h1), x = e[0][0] + e[1][0] * t - hole.x, y = e[0][1] + e[1][1] * t - hole.y, a = atan2(y, x)
       if (hole.z <= 0 || hypot(x, y) > hole.z * (1 + .13 * sin(a * 3 + 1) + .08 * sin(a * 7 + time * .4) + .05 * sin(a * 13))) { // beside the tear
         const graze = abs(e[1][2]) / all, g = atan2(e[1][1], e[1][0]), front = own.uReach.value * (.8 + .2 * sin(g * 5 + 2 * sin(g * 2))) + .0012, tongue = .5 + .3 * sin(g * 5 + 1.7 * sin(g * 2) + 1) + .2 * sin(g * 11 + 2 * sin(g * 3)), P = uPlane.value
-        const edge = graze > front ? 0 : soft(front, front * .35, graze) * soft(.07 + .07 * tongue, .24 + .24 * tongue, graze) * (.3 + .7 * soft(1, 9, abs(dot(eye, P) + P.w))); left *= 1 - edge * edge } }
+        const edge = graze > front ? 0 : soft(front, front * .35, graze) * soft(.07 + .07 * tongue, .24 + .24 * tongue, graze) * (.3 + .7 * soft(1, 9, abs(dot(eye, P) + P.w))); if (edge * edge >= own.uBare.value) left *= 1 - edge * edge } }
     t0 = t1; h0 = h1 }
   return 1 - left
 }
@@ -105,7 +105,7 @@ void main(){
 void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N=-N; float h=smoothstep(.55,.75,v); vec4 a=texture2D(uGrain,vec2(A*.955+D.x+.12*sin(v*9.),D.y+v*.35)),b=texture2D(uGrain,vec2(A*2.865,D.y+v*.9)),wide=texture2D(uGrain,vec2(A*.1592,v*.8+D.w)); float strand=a.r*.6+b.r*.4; N=normalize(N+cross(N,vec3(.3,.9,.2))*(strand-.42)*1.5);
   vec3 alb=mix(vec3(.20,.03,.17),mix(vec3(.80,.30,.16),vec3(.10,.32,.34),smoothstep(.35,.7,D.z*.5+wide.a*.6)),h)*(.12+1.7*strand*strand+.3*strand); alb=mix(alb,vec3(.95,.82,.62),smoothstep(.93,1.,v)*.7); vec3 c=seaLight(alb,N,V,p,.30+.25*h,mix(.25,1.,smoothstep(0.,.3,v))*mix(.45,1.,smoothstep(.15,.6,strand)))+alb*pow(1.-abs(dot(N,V)),2.5)*uSunColor*.5; gl_FragColor=vec4(seaFog(c,p),1.); }`})
   const [short, tall] = [buds, giants].map(g => { const m = new THREE.Mesh(g, flesh); m.frustumCulled = false; m.userData.shadow = false; object.add(m); return m })
-  const eye = new THREE.Vector3()
+  const eye = new THREE.Vector3(); let cutAt = -99
   const draw = () => {
     if (!object.visible) return
     short.visible = own.uGrow.value > 0; tall.visible = own.uTall.value > 0
@@ -115,8 +115,10 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
     // The fragment fades out below .07 at the horizon and above at most reach + .0012.
     // Bound the world-space ray for a whole ring, including the chord between its vertices.
     // A rare world (rare.js, ink.js) is made on whatever the depth holds. A sheet that is nearly clear would hide
-    // everything seen through it from the paper, the cloth, the glass and the pen, so there it has a cut edge.
-    own.uBare.value = ctx.water.portal?.drawing?.on ? .5 : 0
+    // everything seen through it from the paper, the cloth, the glass and the pen, so there it has a cut edge. The cut
+    // eats its way in from the faintest parts in half a second, and gives them back the same way.
+    const now = water.uniforms.uTime.value, goal = water.portal?.drawing?.on ? .5 : 0, past = Math.abs(now - cutAt); cutAt = now
+    own.uBare.value = past > .5 ? goal : own.uBare.value + Math.max(-past, Math.min(past, goal - own.uBare.value))
     const grazing = .06999, front = reach + .00121, slack = .02 + camera.length() * 1e-6
     const depth = Math.max(2.46, Math.abs(own.uPress.value.x)) + .62 + 1.10 + slack // folds, travelling ring and rolled lip
     const apart = Math.hypot(x - hole.x, y - hole.y) + .55 + slack

@@ -1,168 +1,155 @@
 {
- "kit": 1,
- "id": "rain-satchel",
- "name": "A handbag full of rain",
- "about": "A fat storm cloud with a handle carries a folded silver downpour that unrolls into a curtain when the music swells.",
- "kind": "creature",
- "rare": "sometimes",
- "size": 5.0,
- "colours": [
-  [
-   "#a4b6ce",
-   "#c78e58",
-   "#e7faff"
-  ],
-  [
-   "#909dd2",
-   "#de8cb1",
-   "#f6f7ff"
-  ],
-  [
-   "#8fc3c6",
-   "#d3ae65",
-   "#e4ffff"
-  ]
- ],
- "body": {
-  "seconds": 4.8,
-  "parts": [
-   {
-    "name": "cloud-puffs",
-    "grid": [
-     26,
-     16
+  "kit": 1,
+  "id": "rain-satchel",
+  "name": "A cloud satchel of rain",
+  "about": "One rounded blue-grey cloud handbag, closed with a warm clasp, lets six bright individual ropes of rain fall from its seam and draw back in.",
+  "kind": "creature",
+  "rare": "sometimes",
+  "size": 4.4,
+  "colours": [
+    [
+      "#8097b5",
+      "#d7a061",
+      "#c2f7ff"
     ],
-    "thin": 0.48,
-    "lines": [
-     "a=u*tau",
-     "b=v*pi",
-     "ang=k*tau/5",
-     "r=(.21+.072*cos(ang*2))*(1+.028*sin(a*4+b*3))*(1+.22*loud)",
-     "cx=(.28+.10*loud)*cos(ang)",
-     "cz=.15*sin(ang)",
-     "cy=.22+.13*cos(ang*2)+.075*sin(w+ang)",
-     "x=cx+r*sin(b)*cos(a)",
-     "y=cy+max(-.19,(.23+.06*loud)*sin(b)*sin(a))",
-     "z=cz+r*cos(b)"
-    ],
-    "skin": [
-     "shade=.13*sin(pi*v)",
-     "body=.84+shade",
-     "hot=.14*v",
-     "gem=.09*bell((v-.15)*7)",
-     "glow=.05*bell((v-.15)*7)",
-     "spark=.05*bell((v-.15)*7)",
-     "shine=.08"
-    ],
-    "copies": 5
-   },
-   {
-    "name": "bag-handle",
-    "grid": [
-     12,
-     30
-    ],
-    "thin": 0.15,
-    "lines": [
-     "a=pi*v",
-     "x=(.34+.07*loud)*cos(a)-.10*sin(w)*sin(a)",
-     "y=.17+(.38+.16*loud)*sin(a)",
-     "z=-.03+.15*loud*sin(a)",
-     "r=.060+.012*sin(a)",
-     "flat=.22"
-    ],
-    "skin": [
-     "seam=line(u*2,.07)",
-     "body=.20",
-     "hot=.82",
-     "gem=.12*seam",
-     "glow=.2*seam",
-     "spark=.10*seam",
-     "shine=.3"
-    ],
-    "as": "tube"
-   },
-   {
-    "name": "rain-curtain",
-    "grid": [
-     36,
-     16
-    ],
-    "thin": 0.9,
-    "lines": [
-     "a=u*tau",
-     "r=.24+.23*loud",
-     "fold=1+.12*sin(5*a+w)*v",
-     "x=r*cos(a)*fold+.22*v*loud*sin(w)",
-     "z=(.17+.10*loud)*sin(a)*fold+.10*v*cos(w)",
-     "y=.16-v*(.085+.72*loud)+.065*v*sin(a*5+w)"
-    ],
-    "skin": [
-     "thread=line(u*14+.16*sin(v*8),.064)",
-     "lower=smooth(.88,.98,v)",
-     "body=.07",
-     "hot=.10",
-     "gem=.19+.50*thread",
-     "clear=.34",
-     "glow=.16*lower+.06*thread",
-     "spark=.14*thread+.08*lower"
+    [
+      "#8291bb",
+      "#d69eb2",
+      "#b9ffec"
     ]
-   },
-   {
-    "name": "cloud-buttons",
-    "copies": 4,
-    "grid": [
-     12,
-     6
-    ],
-    "thin": 0.12,
-    "lines": [
-     "a=u*tau",
-     "s=2*mod(k,2)-1",
-     "side=2*floor(k/2)-1",
-     "x=(.15+.04*loud)*s+.055*v*cos(a)",
-     "y=.18+.07*v*sin(a)",
-     "z=side*(.34+.05*loud+.025*(1-v*v))"
-    ],
-    "skin": [
-     "rim=smooth(.83,.98,v)",
-     "body=.1",
-     "hot=.82",
-     "gem=.25*rim",
-     "glow=.26*rim",
-     "spark=.11*rim",
-     "shine=.33"
+  ],
+  "body": {
+    "seconds": 6,
+    "parts": [
+      {
+        "name": "one-cloud",
+        "grid": [
+          48,
+          28
+        ],
+        "thin": 0.58,
+        "lines": [
+          "a=u*tau",
+          "b=v*pi",
+          "lobe=1+.20*cos(5*a+.3)*sin(b)^2+.07*cos(3*b)",
+          "x=.42*sin(b)*cos(a)*lobe",
+          "y=.22+.26*sin(b)*sin(a)*lobe+.018*sin(w+a*2)",
+          "z=.27*cos(b)*lobe"
+        ],
+        "skin": [
+          "shade=.13*sin(pi*v)",
+          "body=.84+shade",
+          "hot=.14*v",
+          "gem=.09*bell((v-.15)*7)",
+          "glow=.05*bell((v-.15)*7)",
+          "spark=.05*bell((v-.15)*7)",
+          "shine=.08"
+        ]
+      },
+      {
+        "name": "bag-handle",
+        "grid": [
+          12,
+          30
+        ],
+        "thin": 0.15,
+        "lines": [
+          "a=pi*v",
+          "x=.25*cos(a)",
+          "y=.25+.38*sin(a)",
+          "z=-.02",
+          "r=.040+.014*sin(a)"
+        ],
+        "skin": [
+          "seam=line(u*2,.07)",
+          "body=.20",
+          "hot=.82",
+          "gem=.12*seam",
+          "glow=.2*seam",
+          "spark=.10*seam",
+          "shine=.3"
+        ],
+        "as": "tube"
+      },
+      {
+        "name": "rain-ropes",
+        "grid": [
+          8,
+          22
+        ],
+        "thin": 0.9,
+        "lines": [
+          "ang=k*tau/6",
+          "x=.24*cos(ang)+.15*v*v*sin(w+ang)",
+          "z=.21*sin(ang)+.08*v*cos(w+ang)",
+          "y=.18-v*(.015+(.95+.27*cos(ang))*smooth(.20,.90,loud))",
+          "r=.012+.010*sin(pi*v)"
+        ],
+        "skin": [
+          "body=.03",
+          "hot=.08",
+          "gem=.85",
+          "glow=.21",
+          "spark=.22",
+          "shine=.15"
+        ],
+        "as": "tube",
+        "copies": 6
+      },
+      {
+        "name": "clasp",
+        "copies": 2,
+        "grid": [
+          12,
+          6
+        ],
+        "thin": 0.12,
+        "lines": [
+          "a=u*tau",
+          "side=2*k-1",
+          "x=.05*v*cos(a)",
+          "y=.20+.065*v*sin(a)",
+          "z=side*(.315+.026*(1-v*v))"
+        ],
+        "skin": [
+          "rim=smooth(.83,.98,v)",
+          "body=.1",
+          "hot=.82",
+          "gem=.25*rim",
+          "glow=.26*rim",
+          "spark=.11*rim",
+          "shine=.33"
+        ]
+      }
     ]
-   }
-  ]
- },
- "answers": {
-  "open": [
-   "loud",
-   1
-  ],
-  "glow": [
-   "breath",
-   0.4
-  ],
-  "beat": 0.25,
-  "hurry": [
-   "loud",
-   0.45
-  ]
- },
- "lives": {
-  "home": "stand",
-  "air": [
-   "any"
-  ],
-  "moments": [
-   "any"
-  ],
-  "stay": 35
- },
- "meets": {
-  "skins": [],
-  "companies": []
- }
+  },
+  "answers": {
+    "open": [
+      "loud",
+      1
+    ],
+    "glow": [
+      "breath",
+      0.4
+    ],
+    "beat": 0.25,
+    "hurry": [
+      "loud",
+      0.45
+    ]
+  },
+  "lives": {
+    "home": "stand",
+    "air": [
+      "any"
+    ],
+    "moments": [
+      "any"
+    ],
+    "stay": 35
+  },
+  "meets": {
+    "skins": [],
+    "companies": []
+  }
 }

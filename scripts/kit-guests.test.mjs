@@ -132,7 +132,17 @@ test("a shelf with broken numbers neither stops the picture nor puts a guest now
 })
 test("the skin hides what is straight behind it, also when a sum falls exactly on it", async () => {
   const {coverOf} = await import("../public/sea/geometry-plane-skin.js"), v = (x, y, z, w = 0) => ({value: {x, y, z, w}}), n = value => ({value})
-  const own = {uAxisN: v(0, 0, 1), uAxisX: v(1, 0, 0), uAxisY: v(0, 1, 0), uFoot: v(0, 0, 0), uQ: v(0, 0, 0), uPress: v(0, 1, 0), uRing: v(0, 0, 0), uHole: v(100, 0, 0), uBeat: n(0), uReach: n(10)}
+  const own = {uAxisN: v(0, 0, 1), uAxisX: v(1, 0, 0), uAxisY: v(0, 1, 0), uFoot: v(0, 0, 0), uQ: v(0, 0, 0), uPress: v(0, 1, 0), uRing: v(0, 0, 0), uHole: v(100, 0, 0), uBeat: n(0), uReach: n(10), uBare: n(0)}
   const over = x => coverOf(own, {uTime: n(0), uPlane: v(0, 0, 1, 0)}, {x, y: 0, z: 20}, {x, y: 0, z: -20})
   for (const x of [100, 0]) { own.uHole.value.x = x /* where it will tear, still closed */; assert.ok(over(.02) > .5); assert.ok(Math.abs(over(0) - over(.02)) < .01, `${over(0)} beside ${over(.02)}`) }
+  // While a rare world is on, the picture drops what is less than half there, so that hides nothing either.
+  const near = bare => coverOf({...own, uBare: n(bare)}, {uTime: n(0), uPlane: v(0, 0, 1, 0)}, {x: .02, y: 0, z: 2}, {x: .02, y: 0, z: -20})
+  assert.ok(near(0) > .02 && near(0) < .5, "so near it is a breath of colour: " + near(0)); assert.equal(near(.5), 0)
+})
+test("the great sheet gets its cut edge little by little when a rare world begins, and loses it so", async () => {
+  const {createSkin} = await import("../public/sea/geometry-plane-skin.js"), water = createWater(), skin = createSkin({THREE, water, quality: {name: "phone", detail: .55}, random: () => .5, make() {}, camera: new THREE.PerspectiveCamera()}), at = t => { water.uniforms.uTime.value = t; skin.draw(); return skin.own.uBare.value }
+  skin.object.visible = true; skin.own.uAxisN.value.set(0, 0, 1); skin.own.uAxisX.value.set(1, 0, 0); skin.own.uAxisY.value.set(0, 1, 0); skin.own.uHole.value.set(0, 0, 0, 0); water.portal = {drawing: {on: false}}
+  const run = (from, on) => { water.portal.drawing.on = on; let was = skin.own.uBare.value, most = 0; for (let i = 1; i <= 60; i++) { const now = at(from + i / 60); most = Math.max(most, Math.abs(now - was)); was = now } return [was, most] }
+  assert.equal(at(1), 0); for (const [from, on, end] of [[1, true, .5], [2, false, 0]]) { const [last, most] = run(from, on); assert.equal(last, end); assert.ok(most < .02, "one picture changes it by " + most) }
+  water.portal.drawing.on = true; assert.equal(at(9), .5, "one that comes while the world is long on has it at once"); skin.dispose()
 })
