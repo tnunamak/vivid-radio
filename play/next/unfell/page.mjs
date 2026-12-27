@@ -43,9 +43,8 @@ function teach(wait, uses) { reset(first.practice(wait.seed, uses)); real = wait
 // Why somebody scored. The one who pulled last did not bring the star over.
 function tell() {
   for (const e of s.events) if (e.kind === "land" && s.point >= 0) {
-    // Whoever pulled last was short of the middle, or there was no trail left to pull.
-    const mine = s.point === 0, whose = mine ? s.pair ? "Amber's" : "your" : "Violet's";
-    lesson.why(short(s) ? "Still " + whose + " side" : "No trail left!", { x: e.x, y: SEA - 58 }, sides[mine ? 0 : 1].colour, { cause: short(s) ? (s.pair ? "pair" : "side") + s.point : "trail" });
+    // How far a pull was short of the middle is a line on the water (lights.mjs). Without one there was no trail left to pull.
+    if (!short(s)) lesson.why("No trail left!", { x: e.x, y: SEA - 58 }, sides[s.point].colour, { cause: "trail" });
   }
 }
 function setMuted(value) {

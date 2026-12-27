@@ -4,6 +4,7 @@ import { clamp, mix } from "../../kit/run.mjs";
 import { LONG } from "./body.mjs";
 import { gill } from "./mind.mjs";
 import { opening, farRim, tied } from "./signals.mjs";
+import { seeming } from "./knot.mjs";
 const { sin, cos, exp, min, max, abs, hypot, sqrt } = Math;
 const stride = 4*(LONG+1);
 const LOST = .2; // Seconds without a knot until it counts as opened.
@@ -11,7 +12,7 @@ const LOST = .2; // Seconds without a knot until it counts as opened.
 export function movement(width,height) {
   return {
     width,height, time:0, round:0, x:0,y:0, size:0, tilt:0, spin:null, roll:0, bite:0, cheek:0, pad:0,
-    buoy:0, closed:0, warning:0, depart:null, haven:null, charge:0, turn:0, blink:0, flash:0, pop:0, gate:null, hold:null, opened:null, signal:0, castAt:0, rim:null, heading:0, thread:0,
+    buoy:0, closed:0, warning:0, depart:null, haven:null, charge:0, turn:0, blink:0, flash:0, pop:0, gate:null, hold:null, slack:null, opened:null, signal:0, castAt:0, rim:null, heading:0, thread:0,
     iris:{x:0,y:0,z:0}, gulp:-1, lesson:false, pressure:0, flare:-9, liftAt:-9, spine:new Float32Array(3*stride), trail:[], bursts:[], marks:[],
   };
 }
@@ -246,6 +247,12 @@ export function move(m,s,dt) {
   if (!s.tick) return;
   // The ring on the knot closes as it is tied. m.opened holds for one step, when it came to nothing.
   const pull=s.phase==="hunt" ? tied(s) : null, was=m.hold; m.opened=null;
+  // What only looks like a knot has the same ring, and it stays open.
+  const looks=pull===null && s.phase==="hunt" && !s.grab ? seeming(s.crossings) : null, old=m.slack;
+  if(looks) {
+    const {x,y,i,j}=looks.b, z=max(s.animal.p[Math.round(i)].z,s.animal.p[Math.round(j)].z), k=1-exp(-dt*12);
+    m.slack=old ? {x:mix(old.x,x,k),y:mix(old.y,y,k),z:mix(old.z,z,k),since:old.since,at:t} : {x,y,z,since:t,at:t};
+  } else if(old && (pull!==null || s.phase!=="hunt" || t-old.at>LOST)) m.slack=null;
   if(pull!==null) {
     const {x,y,i,j}=s.knot.b, z=max(s.animal.p[Math.round(i)].z,s.animal.p[Math.round(j)].z), k=1-exp(-dt*12);
     m.hold=was ? {x:mix(was.x,x,k),y:mix(was.y,y,k),z:mix(was.z,z,k),tied:mix(was.tied,pull,k),at:t} : {x,y,z,tied:0,at:t};

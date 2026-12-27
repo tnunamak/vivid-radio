@@ -90,6 +90,16 @@ function tied(crossings,read,size) {
 export const overhand=crossings=>tied(crossings,three,3);
 export const figureEight=crossings=>tied(crossings,four,4);
 
+// What looks like a knot to an eye that does not see which part lies above: the same three crossings, wherever they are.
+export function seeming(crossings) {
+  let found=null;
+  for (const a of crossings) for (const b of crossings) {
+    if (a.i>=b.i || b.i>=a.j || a.j>=b.j) continue;
+    for (const c of crossings) if (b.i<c.i && c.i<a.j && b.j<c.j && (!found || c.j-a.i<found.span)) found={a,b,c,span:c.j-a.i};
+  }
+  return found;
+}
+
 function three(crossings) {
   let found=null;
   // Following the spine, meet A B C A B C, alternating above and below.

@@ -235,6 +235,11 @@ export function spray(gl,program) {
       spot(q.x,q.y,q.z,r,r,0,10,.9,1,.76,.23);
       spot(q.x,q.y,q.z,wide,wide,0,10,.95,1,.93,.7);
     }
+    // What does not count as a knot, for as long as it looks like one: a ring with a gap, that does not close.
+    if(m.slack && t-m.slack.since>.2) {
+      const q=m.slack, k=1.35*max(1,m.size/10), show=min(1,(t-m.slack.since-.2)*4);
+      for(let i=0;i<30;i++) { const angle=-.6+i/29*5; spot(q.x+k*cos(angle),q.y+k*sin(angle),q.z,.15*k,.07*k,angle+1.57,0,show,1,.93,.7); }
+    }
     // The way out of the jaws.
     const way=out(s);
     if(way && s.phase==="hunt") {

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { W, H, random } from "../../kit/run.mjs";
 import { N, start, step } from "./rules.mjs";
-import { claims, offer } from "./wake.mjs";
+import { claims, offer, steady } from "./wake.mjs";
 import { SLOW, createPace } from "./pace.mjs";
 import { WAY, createScene, lampX } from "./scene.mjs";
 import { draw } from "./water.mjs";
@@ -160,4 +160,13 @@ test("a stolen fish turns from Red's colour to yours and swims to your number, a
   assert.ok(at(0)[6] > .9); assert.ok(at(.2)[6] < -.9);
   const far = age => { const q = at(age); return Math.hypot(q[0] - lampX(0, 0), q[1] - 59); };
   assert.ok(far(.6) > far(.75) && far(.75) > far(.9) && far(.98) < 12, "it swims to its lamp"); assert.equal(at(1.1), null);
+});
+
+test("the colour of a fish stays for a quarter of a second at least, comes at once, and is the true one after that", () => {
+  const show = steady(), at = (tick, side) => show(new Map(side == null ? [] : [[7, side]]), tick).get(7);
+  assert.equal(at(0, 0), 0); assert.equal(at(3), 0, "it flickered"); assert.equal(at(27, 1), 0); assert.equal(at(30, 1), 1); assert.equal(at(57), 1); assert.equal(at(60), undefined); assert.equal(at(61, 1), 1);
+  // In whole matches, too, nothing that is shown is shorter.
+  let seen = 0, short = 0;
+  for (let seed = 3; seed < 9; seed++) { const s = start(seed), hand = thumb(seed), show = steady(), since = new Map(); for (let i = 0; i < 3000 && !s.over; i++) { step(s, [hand(s.tick)]); if (s.tick % 3) continue; const now = show(claims(s), s.tick); for (const [id, q] of since) if (now.get(id) !== q.side) { seen++; if (s.tick - q.at < 30) short++; since.delete(id); } for (const [id, side] of now) if (!since.has(id)) since.set(id, { side, at: s.tick }); } }
+  assert.ok(seen > 20, seen + " colours"); assert.equal(short, 0);
 });

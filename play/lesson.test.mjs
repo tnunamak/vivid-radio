@@ -220,7 +220,7 @@ test("a note stays above the corner of the pause sign, wherever it happened, and
   const made = [], make = document.createElement; document.createElement = tag => { const it = make(tag); it.offsetWidth = 90; if (tag === "i" || tag === "b") made.push(it); return it; };
   const lesson = createLesson({ name: "corner", canvas() {}, wake: "", say: () => "", path: () => null, judge: () => verdict, place: () => [0, innerHeight], begin() {}, done() {}, needs: 1, clock: () => clock });
   lesson.first(); lesson.shows({}); lesson.why("Red stole 4", { x: 0, y: 0 }); lesson.saw({}); lesson.draw({}); const [praise, ...said] = made.filter(it => it.style.transform && it.style.display !== "none"); assert.equal(said.length, 1);
-  assert.deepEqual([praise.textContent, praise.className], ["Yes!", "yes big"]); assert.ok(!/px/.test(praise.style.transform), "praise lies on what it praises");
+  assert.deepEqual([praise.textContent, praise.className], ["Yes!", "yes big"]); assert.match(praise.style.transform, /^translate\(-50%, 0\.0px\)/, "praise lies on what it praises");
   // A note has letters of 26 points. The sign ends 58 above the bottom.
   for (const it of said) { const [, , y] = /translate\((.+?)px,(.+?)px\)/.exec(it.style.transform); assert.ok(+y + 26 * .55 < innerHeight - 58, "words at " + y + " of " + innerHeight); }
   document.createElement = make;
@@ -265,13 +265,16 @@ test("a cause is said the first three times and then the picture says it, one wo
   assert.equal(text(), "", "a hint beside a note"); run(2000); assert.deepEqual(notes(), []); assert.equal(text(), "Again!", "and it is there again");
   say("one"); say("one"); run(2000); assert.deepEqual(say("one"), [], "the fourth time"); assert.equal(text(), "Again!"); assert.deepEqual(say("two"), ["two!"], "each cause counts alone"); run(2000);
   for (let i = 0; i < 6; i++) { lesson.worth("+" + i, { x: 0, y: 0 }); run(20); assert.deepEqual(notes().filter(t => /^\+/.test(t)), ["+" + i], "two numbers lie on one another"); }
+  for (let i = 0; i < 4; i++) { lesson.worth("+1", { x: 0, y: 0 }); lesson.worth("+2", { x: 0, y: 0 }, "#fff", { pale: true }); run(20); lesson.why("In!", { x: 0, y: 0 }, "#fff", { cause: "in", last: true }); run(20); assert.deepEqual(notes().filter(t => /^\+/.test(t)), [], "a number stands beside what decided the race, time " + i); }
+  let shut = true; lesson.why("Pull!", { x: 0, y: 0 }, "#fff", { stays: () => shut }); run(6000); assert.deepEqual(notes(), ["Pull!"], "it went away before its cause did"); shut = false; run(1500); assert.deepEqual(notes(), []);
   lesson.saw({ did: true }); run(2000); assert.deepEqual([text(), lesson.guides], ["", false]); document.createElement = make; over();
 });
 
+const moved = it => +/^translate\(-50%, (.*?)px\)/.exec(it.style.transform)[1]; // How far down a line stands that follows something.
 test("words can be sent down, off what they speak of, and come back", async () => {
   let low = true; const { lesson, run, made, over } = await plain(() => ({ clear: () => low ? { top: "77%" } : { y: 200, r: 40 } })); lesson.first(); run(500); assert.match(made[0].style.top, /^(min\()?77%/);
   const make = document.createElement, live = new Set(); document.createElement = tag => { const it = make(tag); if (tag === "i") { live.add(it); it.remove = () => live.delete(it); } return it; };
-  lesson.worth("+5 m", { x: 0, y: 0 }); run(50); assert.equal([...live].some(it => it.textContent === "+5 m"), false, "a number lies under the words down there"); document.createElement = make; low = false; run(50); assert.match(made[0].style.top, /^\d+\.\dpx$/); over();
+  lesson.worth("+5 m", { x: 0, y: 0 }); run(50); assert.equal([...live].some(it => it.textContent === "+5 m"), false, "a number lies under the words down there"); document.createElement = make; low = false; run(50); assert.equal(made[0].style.top, "0px"); assert.ok(moved(made[0]) > 20, "it moves by its transform"); over();
 });
 
 test("what a game says all through the match after the first one is over with that match", async () => {
@@ -292,11 +295,11 @@ test("takeme on every glass: the words of the lesson never lie on the moon", asy
     for (let i = 0; i < 700; i++) {
       clock += 1000 / 60; page.frame(); const it = made[0]; if (!it || it.style.display === "none") continue; seen.add(it.textContent);
       if (it.textContent === "Take somebody to the moon!") { assert.match(it.style.top, /^min\(77%, /); continue; } // Low down, while the two fly.
-      const { moon } = lens(page.playing.s, w / unit, h / unit), top = parseFloat(it.style.top); assert.ok(top >= 0 && top + 42 < h); if (page.playing.s.tick === 0 && i > 130 && i < 200) assert.ok(top >= (moon.y + moon.r) * unit - 1 || top + 42 <= (moon.y - moon.r) * unit + 1, top + " on " + w);
+      const { moon } = lens(page.playing.s, w / unit, h / unit), top = moved(it); assert.equal(it.style.top, "0px"); assert.ok(top >= 0 && top + 42 < h); if (page.playing.s.tick === 0 && i > 130 && i < 200) assert.ok(top >= (moon.y + moon.r) * unit - 1 || top + 42 <= (moon.y - moon.r) * unit + 1, top + " on " + w);
     }
     assert.deepEqual([...seen].slice(0, 2), ["Take somebody to the moon!", "Pull down, let go!"]);
     // And in the race that follows, where nobody touches.
-    document.querySelector("#how").onclick({}); clock += 20; page.frame(); const later = new Set(), waited = page.playing.s; for (let i = 0; i < 400; i++) { clock += 1000 / 60; page.frame(); if (made[0].style.display !== "none") later.add(made[0].textContent); if (made[0].style.display !== "none") assert.match(made[0].style.top, /^Gold/.test(made[0].textContent) ? /^min\(77%, / : /px$/); } assert.deepEqual([...later], ["Gold wants it too!", "Gold wins!", "Take somebody to the moon!"], "it says more than whose turn it is"); assert.equal(made[0].textContent, "Take somebody to the moon!"); document.querySelector("#again").onclick({ timeStamp: 1e9 }); const anew = page.playing.s; for (let i = 0; i < 30; i++) { clock += 1000 / 60; page.frame(); } assert.ok(page.playing.s === anew && anew !== waited, "Restart brought the old match back"); assert.deepEqual([page.playing.s.tick, page.playing.log.length], [0, 0]); document.createElement = make; Object.assign(globalThis, { innerWidth: size[0], innerHeight: size[1] });
+    document.querySelector("#how").onclick({}); clock += 20; page.frame(); const later = new Set(), waited = page.playing.s; for (let i = 0; i < 400; i++) { clock += 1000 / 60; page.frame(); if (made[0].style.display !== "none") later.add(made[0].textContent); if (made[0].style.display !== "none") assert.match(made[0].style.top, /^Gold/.test(made[0].textContent) ? /^min\(77%, / : /^0px$/); } assert.deepEqual([...later], ["Gold wants it too!", "Gold wins!", "Take somebody to the moon!"], "it says more than whose turn it is"); assert.equal(made[0].textContent, "Take somebody to the moon!"); document.querySelector("#again").onclick({ timeStamp: 1e9 }); const anew = page.playing.s; for (let i = 0; i < 30; i++) { clock += 1000 / 60; page.frame(); } assert.ok(page.playing.s === anew && anew !== waited, "Restart brought the old match back"); assert.deepEqual([page.playing.s.tick, page.playing.log.length], [0, 0]); document.createElement = make; Object.assign(globalThis, { innerWidth: size[0], innerHeight: size[1] });
   }
 });
 
@@ -451,6 +454,8 @@ for (const id of LESSONS) test(id + ": the match waits while the page shows once
   const { page, run, words, frame, skip } = await waits(id, "rival"), framed = []; let early = ""; run(100); skip(); run(1000); const wait = page.playing.s; assert.equal(frame(), "", "it lies under the band");
   run(9000, () => { if (!framed.length && !frame()) early += words(); const now = frame() && frame() + ": " + words(); if (now && now !== framed.at(-1)) framed.push(now); if (now) { const word = page.made.find(q => q.tagName === "B"); assert.ok(400 * /scale\((.*)\)/.exec(word.style.transform)[1] <= 370, "the words stick out of the frame"); } assert.deepEqual([page.playing.s === wait, page.playing.s.tick, page.playing.log.length], [true, 0, 0]); });
   assert.equal(early, "", "words flashed up before it"); assert.ok(framed.length >= 2 && framed.every(q => q.startsWith("Your rival: ")), framed.join()); assert.equal(framed.filter((q, i) => framed.indexOf(q) !== i).length, 0, "it came twice"); assert.equal(frame(), "");
+  // The match has no words until frame, picture and words of the rival have been away for a while.
+  const after = await waits(id, "after"); let seen = false, bare = 0; after.run(100); after.skip(); for (let i = 0; i < 900 && !(seen && !after.frame() && after.words()); i++) { after.run(16); if (after.frame()) { seen = true; bare = 0; } else if (seen && !after.words()) bare += 16; } assert.ok(seen && after.words() && bare >= 600, "words of the match " + bare + " ms after the rival");
   // Before it is over, too.
   const again = await waits(id, "early"); again.run(100); again.skip(); for (let i = 0; i < 300 && again.frame() !== "Your rival"; i++) again.run(16); assert.equal(again.frame(), "Your rival"); again.run(400); again.page.down(200, 400); again.run(40); again.page.up(200, 400); again.run(900); assert.equal(again.frame(), ""); assert.ok(again.page.playing.s.tick > 0, "the match did not begin");
 });

@@ -198,6 +198,17 @@ export function offer(board, side, k) {
   return best;
 }
 
+// What is shown of claims(): a colour that has come stays for a moment, or the fish at the edge of a loop would flicker.
+const STAYS = 30;
+export function steady() {
+  const shown = new Map();
+  return (whose, tick) => {
+    for (const [id, side] of whose) { const was = shown.get(id); if (!was || was.side === side || tick - was.since >= STAYS) shown.set(id, { side, since: was?.side === side ? was.since : tick }); }
+    for (const [id, was] of shown) if (!whose.has(id) && tick - was.since >= STAYS) shown.delete(id);
+    return new Map([...shown].map(([id, { side }]) => [id, side]));
+  };
+}
+
 // Whose fish are these, if everybody closed their loop now by the shortest way? A loop counts from the moment
 // that only a third of its line is missing. While two lines are tied, a cut
 // that somebody is near says it too. Whoever is nearest to closing has the fish.

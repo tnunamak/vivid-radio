@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { LONG } from "./body.mjs";
-import { diagram, overhand } from "./knot.mjs";
+import { diagram, overhand, seeming } from "./knot.mjs";
 import { start, step } from "./rules.mjs";
 import { bones, movement, move, refit } from "./motion.mjs";
 import { sculpt } from "./sculpt.mjs";
@@ -224,6 +224,20 @@ test("the ring on the knot meets the small one only when it is a knot, and flies
     else if(q.opened && !q.opened.eaten) { opened++; assert.ok(end<.62,"it was nearly closed when it opened: "+end); }
   }
   assert.ok(made>=8 && opened>=4,made+" knots, "+opened+" that opened");
+});
+
+test("what looks like a knot and is none keeps an open ring for as long as it does, and a knot never has one", () => {
+  let open=0, longest=0;
+  for(let seed=1;seed<16;seed++) {
+    const s=start(seed*13,{newcomer:true}), m=movement(400,720); let run=0;
+    for(let t=0;t<4000 && !s.over;t++) {
+      const a=t/40+seed; step(s,{down:t%90<70,x:200+90*Math.cos(a),y:380+90*Math.sin(a)}); move(m,s,1/120);
+      if(m.slack) { run++; assert.ok(!s.grab || m.time-m.slack.at<.5); assert.ok(s.phase==="hunt" && !s.knot,"an open ring on a knot that counts"); }
+      else { if(run>30)open++; longest=Math.max(longest,run); run=0; }
+      if(s.phase==="hunt" && !s.grab && !s.knot && seeming(s.crossings))assert.ok(m.slack,"it looks like a knot and has no ring");
+    }
+  }
+  assert.ok(open>=3,open+" open rings, the longest "+longest);
 });
 
 test("the arrow points where the light gets out of the jaws", () => {

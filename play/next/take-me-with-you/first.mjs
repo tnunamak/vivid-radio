@@ -20,9 +20,27 @@ export const leads = (s, id = s.grip?.id ?? s.focus) => !s.over && id != null &&
 export const say = s => s.over || !s.grip && (s.flight && s.bodies[0].vy > 0 || s.focus == null) ? ""
   : leads(s) ? s.grip ? "Keep holding!" : "Press and hold!" : "Pull down, let go!";
 
+// Did the player just let go of a hand that they were asked to keep? Only then, and only when the page had asked for it all the
+// last half second. The state after letting go cannot say so: there the same hand counts as one that could be taken anew.
+const HEARD = 60;
+export function heedless() {
+  let asked = 0;
+  return s => { const gone = s.events.find(e => e.kind === "release"), left = gone?.who === "you" && asked >= HEARD; asked = !gone && s.grip && leads(s) ? asked + 1 : 0; return left; };
+}
+
 // How far it still is, in whole metres. It shrinks while a throw carries the player up.
 export const far = (s, b = s.bodies[0]) => Math.max(0, Math.ceil(Math.hypot(wrap(b.x - s.moon), b.y - altitude(s)) - K.radius));
 
+// What sliding back has cost, told where the slide ends: at the next hand, in the water, or when the other lets go.
+// Counted from the nearest that the player had come since the last such moment. A few metres are not worth a word.
+const BACK = 5;
+export function slide() {
+  let best = Infinity;
+  return s => {
+    const now = far(s); best = Math.min(best, now); if (!s.events.some(e => e.kind === "catch" || e.kind === "release" && e.who === "them" || e.kind === "splash" && e.id === 0)) return 0;
+    const lost = now - best; best = now; return lost >= BACK && !s.over ? lost : 0;
+  };
+}
 // Nobody is let in alone, so whoever is in the moon has one of two places filled and no metres left to tell.
 export const near = (s, b) => inMoon(s, b) ? "1 of 2" : far(s, b) + " m";
 // What a flight from here is worth, in the same metres, if nobody does anything more.

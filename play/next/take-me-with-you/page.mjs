@@ -51,7 +51,7 @@ function play() {
   const roles = rolesOf("takeme").who, names = roles.map(it => it.name), tags = namesOf("takeme");
   const LINE = 18; // How far the moon still is stands under it: for everybody who races, and in the practice for the player.
   const racers = () => real || !s.crew ? 1 : 1 + s.crew.length;
-  let glass = false, paused = false, alone = false, kept = null, real = null; // The race that waits while the first one teaches.
+  let glass = false, paused = false, alone = false, slid = first.slide(), heedless = first.heedless(), kept = null, real = null; // The race that waits while the first one teaches.
   const none = [], silks = roles.map(it => it.colour), badge = id => s.bodies[id]?.badge ?? 0;
   const lesson = createLesson({
     name: "takeme", canvas: () => canvas, calm, wake: "Take somebody to the moon!", say: first.say, judge: first.judge, you: first.you, rests: first.rests, ideas: first.ideas, onward: first.onward, threat: { ...first.threat, top: "77%", begin: copy, run() { run([]); }, end: back }, steady: true, night: true,
@@ -79,7 +79,7 @@ function play() {
     real = null; lesson.hush(); // It may still have a copy of the last match on.
     s = start(seed, { level });
     scene.reset(s);
-    pointer = null; queued = []; log = []; last = null; owed = ended = 0; alone = false;
+    pointer = null; queued = []; log = []; last = null; owed = ended = 0; alone = false; slid = first.slide(); heedless = first.heedless();
     arrival.hidden = company.hidden = true;
     rate.pause(); sound.reset();
   }
@@ -173,20 +173,21 @@ function play() {
 
   // Why a race turned, and what a new moment in it is good for.
   function tell() {
-    const red = s.bodies[0];
+    const red = s.bodies[0], left = heedless(s);
     for (const e of s.events) {
       const b = s.bodies[e.id ?? e.by];
       if (e.kind === "throw") lesson.why("You threw " + names[badge(e.id)] + " down", b, silks[0], { cause: "throw" });
       if (e.kind === "taken") lesson.why(names[badge(e.by)] + " took that hand", b, silks[badge(e.by)], { cause: "taken" });
-      if (e.kind === "beaten" && s.crew) lesson.why(names[badge(e.by)] + "'s pair got in!", first.beside(s, -1), silks[badge(e.by)], { cause: "beaten" });
-      if (e.kind === "moon") lesson.why("In, hand in hand!", first.beside(s, -1), silks[0], { cause: "in" });
+      if (e.kind === "beaten" && s.crew) lesson.why(names[badge(e.by)] + "'s pair got in!", first.beside(s, -1), silks[badge(e.by)], { cause: "beaten", last: true });
+      if (e.kind === "moon") lesson.why("In, hand in hand!", first.beside(s, -1), silks[0], { cause: "in", last: true });
       // Letting go is what wins metres, and right under that place, for the flight goes up, it says how many. Not those that held on would have won.
       if (e.kind === "release" && e.who !== "cancel") {
         const here = { x: red.x, y: red.y - 1.7 }, metres = first.worth(s, red, e), own = e.who === "you";
-        if (own && first.leads(s, e.id)) lesson.why(first.LED, here, LESSON.wrong, { cause: "led" });
-        else if (metres > 0) lesson.worth("+" + metres + " m", here, own ? silks[0] : "#fff", { pale: !own });
+        if (own && left) lesson.why(first.LED, here, LESSON.wrong, { cause: "led" });
+        else if (metres > 0 && !s.over) lesson.worth(metres + " m closer", here, own ? silks[0] : "#fff", { pale: !own });
       }
     }
+    const lost = slid(s); if (lost) lesson.worth(lost + " m back", { x: red.x, y: red.y - 1.7 }, "#fff", { pale: true });
     // The moon takes nobody in alone. The empty place says so, for as long as somebody is there.
     const was = alone; alone = !s.over && !s.grip && inMoon(s, red);
     if (alone && !was) lesson.why("Bring a hand!", first.call(s, () => scene.next), silks[0], { cause: "alone" });

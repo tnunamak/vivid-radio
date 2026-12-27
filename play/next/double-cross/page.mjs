@@ -5,7 +5,7 @@ import { N, start, step, view } from "./rules.mjs";
 import { createLesson } from "../../kit/lesson.mjs";
 import { namesOf, rolesOf } from "../../kit/roles.mjs";
 import * as first from "./first.mjs";
-import { claims, offer } from "./wake.mjs";
+import { claims, offer, steady } from "./wake.mjs";
 import { draw } from "./water.mjs";
 import { createScene, free } from "./scene.mjs";
 
@@ -19,6 +19,7 @@ let s, pointer, queue, log, started, effects, spines, tails, hints, clock, owed,
 let audible = true, bad = 0, kept = null, real = null; // The match that waits while the first one teaches.
 let fresh = false; // Whoever has just learnt the move needs no hint in the picture, which looks as if the game played by itself.
 const none = [], names = namesOf("doublecross"), [ice, fire] = rolesOf("doublecross").who.map(it => it.colour);
+let calmly = steady();
 const look = { clock: 0, spines: null, tails: null, effects: null, hints: null, whose: null, started: false, calm, near: -1 };
 
 // These are the actual page strokes, in the same format as run().
@@ -40,13 +41,13 @@ const lesson = createLesson({
   chime(kind, n) { if (kind === "yes") sound.play("chord", n > 1 ? [6, 9, 11, 13, 16] : [6, 9], .16, .07); if (kind === "no") sound.play("drop", 0, .1); },
 });
 function copy(other) { kept = { s, queue, effects, hints, spines, tails, started, clock, lastTurn }; s = other; queue = []; effects = effects.slice(); spines = spines.map(q => q.slice()); tails = tails.slice(); started = true; }
-function back() { ({ s, queue, effects, hints, spines, tails, started, clock, lastTurn } = kept); kept = null; look.whose = claims(s, hints); }
+function back() { ({ s, queue, effects, hints, spines, tails, started, clock, lastTurn } = kept); kept = null; calmly = steady(); look.whose = calmly(claims(s, hints), s.tick); }
 function restart(wait = null) {
   if (s?.over && !real) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own, and so does the match that waits.
   s = start(seed, options); real = null; fresh = false;
   if (wait) { real = wait; s = first.practice(seed, options); } else lesson.hush();
   pointer = null; queue = []; log = []; started = false;
-  effects = []; hints = []; look.whose = claims(s); clock = owed = lastTurn = 0;
+  effects = []; hints = []; calmly = steady(); look.whose = calmly(claims(s), s.tick); clock = owed = lastTurn = 0;
   spines = s.needles.map(n => Array(7).fill(n.angle));
   tails = [0, 0];
   sound.from({ material: "string" });
@@ -138,7 +139,7 @@ function tick() {
   }
   if (!s.pearl) hints = [];
   else if (!hints.length || s.tick % 3 === 0) hints = [offer(s, 0, N), offer(s, 1, N)];
-  if (s.tick % 3 === 0 || s.events.length) look.whose = claims(s, hints);
+  if (s.tick % 3 === 0 || s.events.length) look.whose = calmly(claims(s, hints), s.tick);
   for (const e of s.events) {
     sound.place(e.x / 200 - 1);
     if (e.catch?.length) effects = effects.filter(old => !old.catch || old.at === clock);
