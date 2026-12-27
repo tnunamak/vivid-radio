@@ -92,16 +92,16 @@ float caught(vec3 p,vec4 shape){float n=.5*sin(p.x*1.3+2.*sin(p.y*.9))*sin(p.z*1
 const SKIN = /* glsl */`
 varying float vNear;
 float paleAt(vec3 p){return smoothstep(.1,.6,MED(M_far,sideOf(p)).z);} // how white the medium is where the thing itself stands
-vec3 shaded(vec3 a,vec3 N,vec3 V,vec3 p,float thin,float ao,float sun,vec3 form){ // form = outward from the world's middle. seaLight has no word for shadow: turn the surface from the sun instead
+mediump vec3 shaded(mediump vec3 a,vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao,mediump float sun,vec3 form){ // form = outward from the world's middle. seaLight has no word for shadow: turn the surface from the sun instead
   a*=mix(1.55,1.,smoothstep(.1,.7,uLife)); // the large lit side and dark side belong to light.js
   return seaLight(a,normalize(N-uSun*(1.-sun)*max(dot(N,uSun)+.24,0.)),V,p,thin*sun,ao);
 }
-vec3 adapt(vec3 c,vec3 p){return c*exp(uAbsorb*min(distance(p,cameraPosition),26.)*.62);} // the eye corrects for some of the red the water takes
+mediump vec3 adapt(mediump vec3 c,vec3 p){return c*exp(uAbsorb*min(distance(p,cameraPosition),26.)*.62);} // the eye corrects for some of the red the water takes
 precision highp sampler2DArray;
-vec3 hazed(vec3 c,vec3 p){float pale=paleAt(p); p=cameraPosition+(p-cameraPosition)*vNear*(1.-(vNear<.57?.78:.6)*pale); // dark under white haze turns grey: in a pale medium stay richer and take less of it
+mediump vec3 hazed(mediump vec3 c,vec3 p){mediump float pale=paleAt(p); p=cameraPosition+(p-cameraPosition)*vNear*(1.-(vNear<.57?.78:.6)*pale); // dark under white haze turns grey: in a pale medium stay richer and take less of it
   float l=dot(c,vec3(.3,.55,.15)),dark=pale*smoothstep(.45,.04,l); c=max(mix(vec3(l),c,1.+.5*dark),0.)*(1.+1.3*dark); return max(seaFog(adapt(c,p),p),0.);}
  uniform sampler2DArray uSkin;
-vec4 skin(vec3 p,vec3 n,float layer,out vec3 g){ // three flat projections, blended by which way the surface faces
+mediump vec4 skin(vec3 p,vec3 n,float layer,out mediump vec3 g){ // three flat projections, blended by which way the surface faces
   vec3 w=pow(abs(n),vec3(4.)); w/=w.x+w.y+w.z;
   vec4 x=texture(uSkin,vec3(p.zy,layer)),y=texture(uSkin,vec3(p.xz,layer)),z=texture(uSkin,vec3(p.xy,layer));
   vec2 gx=x.yz*2.-1.,gy=y.yz*2.-1.,gz=z.yz*2.-1.;
@@ -128,45 +128,45 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
 }`
   const rockFragment = water.glsl + HEART + SKIN + /* glsl */`
-uniform float uSlot,uKindA,uKindB,uWindows,uCore,uR,uSeed,uGround,uWear; uniform vec3 uBodyA,uTipA,uLampA,uBodyB,uTipB,uBodyC,uTipC,uLampC;
-varying vec3 vP,vN,vL,vM; varying vec4 vInfo; varying vec4 vWoken; flat varying vec4 vTurn; varying vec3 vForm;
+uniform float uSlot,uKindA,uKindB,uWindows,uCore,uR,uSeed,uGround,uWear; uniform mediump vec3 uBodyA,uTipA,uLampA,uBodyB,uTipB,uBodyC,uTipC,uLampC;
+varying vec3 vP,vN,vL,vM; varying vec4 vInfo; varying mediump vec4 vWoken; flat varying vec4 vTurn; varying mediump vec3 vForm;
 vec3 spin(vec3 v,vec4 q){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))+uSeed)*43758.5453);}
 float line(float x,float w){float f=abs(fract(x)-.5),e=fwidth(x); return smoothstep(w+e,w-e,.5-f)*smoothstep(1.,.3,e);}
 void main(){
-  vec3 N=normalize(vN),V=normalize(cameraPosition-vP),M=normalize(vM),g=vec3(0.),g1,g2,g3; float wake=clamp(vWoken.x,0.,1.),met=clamp(vWoken.y,0.,1.);
+  vec3 N=normalize(vN),V=normalize(cameraPosition-vP),M=normalize(vM); mediump vec3 g=vec3(0.),g1,g2,g3; mediump float wake=clamp(vWoken.x,0.,1.),met=clamp(vWoken.y,0.,1.);
   if(!gl_FrontFacing){N=-N;}
 #ifndef OPAQUE_ROCK
   if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>smoothstep(.5,3.,distance(vP,cameraPosition))*1.01) discard;
 #endif
-  vec4 big=skin(vL*.13,M,0.,g1),fine=skin(vL*.7,M,0.,g2),dots=vec4(0.); g3=vec3(0.);
+  mediump vec4 big=skin(vL*.13,M,0.,g1),fine=skin(vL*.7,M,0.,g2),dots=vec4(0.); g3=vec3(0.);
   // Both material kinds are constant for the draw, so the texture gradients stay defined.
   bool polypsA=uKindA==0.?uGround<1.5:uKindA<=4.,polypsB=uKindB==0.?uGround<1.5:uKindB<=4.;
   if(polypsA||polypsB){dots=skin(vL*1.9,M,1.,g3); dots.x=mix(.62,dots.x,.30+.25*smoothstep(.35,.7,fine.x)); g3*=.5;}
-  float patches=0.;
+  mediump float patches=0.;
   if(uKindA==0.||uKindA==3.||uKindA==4.||uKindB==0.||uKindB==3.||uKindB==4.) patches=smoothstep(.40,.60,skin(vL*.031+.3,M,0.,g).x+.5*(big.x-.5)); g=vec3(0.);
-  vec3 body=mix(uBodyA,uBodyB,patches),tip=mix(uTipA,uTipB,patches); body=mix(body,uBodyC,met); tip=mix(tip,uTipC,met);
-  float ao=clamp(vInfo.x,0.,1.),sun=clamp(vInfo.y,0.,1.),l=length(vL),thin=0.,beat=.75+1.3*heart(distance(vP,uHeroPos)/25.);
-  float kind=vInfo.z>.5?uKindB:uKindA; vec3 a=vec3(0.),glow=vec3(0.);
-  float crust=smoothstep(.34,.58,big.x+.25*(fine.x-.5)),pit=mix(.35,1.,smoothstep(.2,.75,fine.x))*mix(.6,1.,big.x);
+  mediump vec3 body=mix(uBodyA,uBodyB,patches),tip=mix(uTipA,uTipB,patches); body=mix(body,uBodyC,met); tip=mix(tip,uTipC,met);
+  mediump float ao=clamp(vInfo.x,0.,1.),sun=clamp(vInfo.y,0.,1.),thin=0.,beat=.75+1.3*heart(distance(vP,uHeroPos)/25.);
+  float l=length(vL); float kind=vInfo.z>.5?uKindB:uKindA; mediump vec3 a=vec3(0.),glow=vec3(0.);
+  mediump float crust=smoothstep(.34,.58,big.x+.25*(fine.x-.5)),pit=mix(.35,1.,smoothstep(.2,.75,fine.x))*mix(.6,1.,big.x);
   if(kind==0.||kind==4.&&l>uCore*1.004){                                        // living rock: crust over stone
-    vec3 deep=mix(uBodyB*.10+vec3(.05,.035,.10),mix(uTipB,uBodyA,.4)*.26+vec3(.10,.07,.12),fine.x*big.x*1.3); a=deep; g=g1*.55+g2*.55; // bare stone, tinted by its own world
+    mediump vec3 deep=mix(uBodyB*.10+vec3(.05,.035,.10),mix(uTipB,uBodyA,.4)*.26+vec3(.10,.07,.12),fine.x*big.x*1.3); a=deep; g=g1*.55+g2*.55; // bare stone, tinted by its own world
     if(uGround<.5){ a=mix(a,mix(body,tip,.30*smoothstep(.5,.8,dots.w))*(.42+.30*dots.x),crust*.90); g+=g3*.35*crust*(.4+.6*wake); glow=tip*crust*smoothstep(.66,.80,dots.x)*step(.55,dots.w)*wake*.08*beat; ao*=pit; }
-    else if(uGround<1.5){ float m=smoothstep(.36,.60,big.x*.7+patches*.35+.1*M.y); a=mix(a,mix(body*.36,tip*.30,fine.x*fine.x),m); g=mix(g,g2*.25+g3*.12,m); thin=.25*m; ao*=mix(pit,.9,m); }             // moss
-    else if(uGround<2.5){ float s=dot(vL,normalize(vec3(.25,1.,.15)))*3.2/sqrt(uR)+big.x*2.6,b=fract(s),lay=floor(s); a=mix(a,mix(uBodyA,uBodyB,h1(vec2(lay,3.)))*(.14+.30*h1(vec2(lay,9.))),.75)*(.72+.45*fine.x); float seam=smoothstep(.10,.02,abs(b-.5))*step(.66,h1(vec2(lay,5.))); a=mix(a,uTipA*.7,seam); glow=uLampA*seam*(.05+.10*wake)*beat; ao*=mix(.7,1.,smoothstep(0.,.12,b)); g=g1*.45+g2*.35; } // strata and seams
+    else if(uGround<1.5){ mediump float m=smoothstep(.36,.60,big.x*.7+patches*.35+.1*M.y); a=mix(a,mix(body*.36,tip*.30,fine.x*fine.x),m); g=mix(g,g2*.25+g3*.12,m); thin=.25*m; ao*=mix(pit,.9,m); }             // moss
+    else if(uGround<2.5){ float s=dot(vL,normalize(vec3(.25,1.,.15)))*3.2/sqrt(uR)+big.x*2.6,b=fract(s),lay=floor(s); a=mix(a,mix(uBodyA,uBodyB,h1(vec2(lay,3.)))*(.14+.30*h1(vec2(lay,9.))),.75)*(.72+.45*fine.x); mediump float seam=smoothstep(.10,.02,abs(b-.5))*step(.66,h1(vec2(lay,5.))); a=mix(a,uTipA*.7,seam); glow=uLampA*seam*(.05+.10*wake)*beat; ao*=mix(.7,1.,smoothstep(0.,.12,b)); g=g1*.45+g2*.35; } // strata and seams
     else if(uGround<3.5){ float r=dots.x,m=smoothstep(.50,.56,big.x+.10*(fine.x-.5)),m2=smoothstep(.60,.64,skin(vL*.21+.4,M,0.,g3).x); a=mix(a,body*.34*(.7+.5*fine.x),m); a=mix(a,uTipB*.40*(.6+.6*fine.x),m2*(1.-.5*m)); ao*=pit; }  // lichen in flat stains
     else if(uGround<4.5){ vec3 w=abs(M); vec2 q=w.y>max(w.x,w.z)?vL.xz:w.x>w.z?vL.zy:vL.xy; q*=5.; vec2 fw=fwidth(q); float seen=smoothstep(.7,.2,max(fw.x,fw.y)),odd=mod(floor(q.x)+floor(q.y),2.),th=odd<.5?abs(fract(q.y)-.5):abs(fract(q.x)-.5); a=mix(body*.30,uBodyB*.42,smoothstep(.45,.55,skin(vL*.08,M,0.,g3).x))*mix(1.,mix(1.25,.45,th*2.)*(odd<.5?1.:.82),seen); ao*=mix(1.,1.-th*.7,seen); g=g1*.25; }              // woven
     else{ float t_=length(vL)*1.6+big.x*1.5,m=smoothstep(.42,.62,big.x*.6+patches*.4); a=mix(a*1.25,mix(body*.30,mix(body,uTipB,.35)*.27,step(.5,fract(t_*.5)))*(.75+.4*fine.x),m*.8); ao*=mix(1.,.62,m*smoothstep(.12,.0,abs(fract(t_)-.5))); g=g1*.4+g2*.3; } // fields
     a=mix(vec3(.075,.08,.25)*(.5+.8*fine.x*big.x)+a*vec3(.42,.44,.62),a,wake); if(uGround<.5) glow+=vec3(.05,.12,.42)*crust*smoothstep(.68,.80,dots.x)*step(.72,dots.w)*(1.-wake)*(1.1+.5*sin(uTime*.4+dots.w*60.));
   }else if(kind==1.){                                                           // petal: veins, a deep throat, a bright hem
-    float s=clamp(l/uR,0.,1.),th=atan(vL.z,vL.x),wob=(big.x-.5)*.9; vec4 pores=skin(vL*.42,M,3.,g3);
-    float vein=line(th*(uR>12.?26.:14.)+wob*2.,.055*(1.15-s))+.6*line(th*(uR>12.?78.:42.)+wob*5.,.10*(1.1-s))*smoothstep(.25,.6,s);
-    body=mix(mix(uBodyB,uBodyA,smoothstep(.18,.5,s+wob*.2)),uBodyC,met); tip=mix(uTipA,uTipC,met); vec3 day=mix(mix(body*vec3(.45,.35,.6),body,smoothstep(.12,.45,s)),tip,smoothstep(.45,1.02,s+wob*.18)); day=mix(day,tip*1.15,clamp(vein,0.,1.)*.45)*(.90+.14*pores.x);
-    float freckle=smoothstep(.68,.78,dots.x)*smoothstep(.62,.25,s)*step(.45,dots.w); day=mix(day,uLampA*.5,freckle*.8);
+    float s=clamp(l/uR,0.,1.),th=atan(vL.z,vL.x),wob=(big.x-.5)*.9; mediump vec4 pores=skin(vL*.42,M,3.,g3);
+    mediump float vein=line(th*(uR>12.?26.:14.)+wob*2.,.055*(1.15-s))+.6*line(th*(uR>12.?78.:42.)+wob*5.,.10*(1.1-s))*smoothstep(.25,.6,s);
+    body=mix(mix(uBodyB,uBodyA,smoothstep(.18,.5,s+wob*.2)),uBodyC,met); tip=mix(uTipA,uTipC,met); mediump vec3 day=mix(mix(body*vec3(.45,.35,.6),body,smoothstep(.12,.45,s)),tip,smoothstep(.45,1.02,s+wob*.18)); day=mix(day,tip*1.15,clamp(vein,0.,1.)*.45)*(.90+.14*pores.x);
+    mediump float freckle=smoothstep(.68,.78,dots.x)*smoothstep(.62,.25,s)*step(.45,dots.w); day=mix(day,uLampA*.5,freckle*.8);
     a=mix(mix(vec3(.05,.07,.30),vec3(.20,.10,.44),s)*(.75+.5*pores.x)+vein*vec3(.03,.06,.16),day,wake); thin=.85; g=g1*.35+g2*.18+g3*.10;
     glow=(uLampA*(clamp(vein,0.,1.)*.055*s+smoothstep(.93,1.0,s+wob*.05)*.16+smoothstep(.24,.04,s)*.35)*wake+freckle*uLampA*.18*wake)*beat+(vec3(.05,.20,.62)*(clamp(vein,0.,1.)*.22*s+freckle*.5+smoothstep(.93,1.,s)*.35)+uLampA*(.17+.03*sin(uTime*.35+uSeed))*smoothstep(.85,.1,s))*(1.-wake);
   }else if(kind==2.&&uWear>.5){                                                  // shell in another dress (WEARS). Neighbours never wear the same
-    body=mix(uBodyA,uBodyC,met); tip=mix(uTipA,uTipC,met); float face=clamp(dot(N,V),0.,1.),edge=pow(1.-face,2.5); vec3 along=normalize(vec3(.31,.86,.40)); g=vec3(0.);
+    body=mix(uBodyA,uBodyC,met); tip=mix(uTipA,uTipC,met); mediump float face=clamp(dot(N,V),0.,1.),edge=pow(1.-face,2.5); vec3 along=normalize(vec3(.31,.86,.40)); g=vec3(0.);
     if(uWear<1.5){                                                        // ribs: fine round bars that follow one another over the whole form, and one in nine is a lamp
       float x=dot(vL,along)*7./sqrt(uR)+.8*sin(dot(vL,vec3(.5,-.2,.6))/uR*3.),px=fwidth(x),seen=1.-smoothstep(.2,.6,px),bar=.5+.5*cos(6.2832*x),n=floor(x+.5),slow_=.5+.5*sin(n*.45); a=mix(mix(uBodyB,tip,.35)*.34,mix(body,tip,slow_),mix(.6,smoothstep(.0,.6,bar),seen))*.82; g=-along*sin(6.2832*x)*.55*seen;
       ao*=mix(.85,.62+.38*bar,seen); thin=.4; glow=uLampA*step(.89,h1(vec2(n,5.)))*mix(.2,bar*bar,seen)*(.15+.35*wake)*beat;
@@ -175,25 +175,25 @@ void main(){
       if(d>.8){ under=smoothstep(.78,1.02,d); r-=1.; o=.5*mod(r,2.); c=vec2(floor(q.x-o)+.5+o,r); d=length(q-c); } float t=clamp(d/.8,0.,1.); vec2 k=(q-c)*seen; vec3 e=w.y>max(w.x,w.z)?vec3(k.x,0.,k.y):w.x>w.z?vec3(0.,k.y,k.x):vec3(k,0.);
       a=mix(mix(body,tip,.5)*.6,mix(body,tip,.15+.7*h1(c))*(.40+.45*t),seen)+.14*(.5+.5*cos(6.283*(face*1.2+h1(c+3.)+vec3(0.,.33,.62)))); ao*=mix(.9,.35+.65*under,seen); g=e*.45; thin=.35; glow=mix(tip,uLampA,.5)*smoothstep(.86,.97,t)*seen*(.10+.25*wake)*beat;
     }else{                                                                      // calm: no pattern at all. One slow change of colour from the shadow over the light to the rim, with the open sea lying on it
-      float day=.5+.5*dot(N,uSun),x=dot(vL,along)/uR+.13*sin(dot(vL,vec3(.7,.1,-.6))/uR*4.)+.08,side=smoothstep(-.45,.45,x),px=fwidth(x); vec3 warm=mix(body,tip,smoothstep(.35,.95,day)),cool=mix(uBodyB*.45,uTipB,smoothstep(.55,1.,day)); a=mix(warm,cool,side)*mix(.30,.78,smoothstep(.05,.8,day)); thin=.6; g=g2*.03;
+      float day=.5+.5*dot(N,uSun),x=dot(vL,along)/uR+.13*sin(dot(vL,vec3(.7,.1,-.6))/uR*4.)+.08,side=smoothstep(-.45,.45,x),px=fwidth(x); mediump vec3 warm=mix(body,tip,smoothstep(.35,.95,day)),cool=mix(uBodyB*.45,uTipB,smoothstep(.55,1.,day)); a=mix(warm,cool,side)*mix(.30,.78,smoothstep(.05,.8,day)); thin=.6; g=g2*.03;
       vec3 B=reflect(-V,N); glow=seaScatter(B)*(.10+.75*edge)*mix(vec3(1.),tip*1.4,.35)+uSunColor*pow(max(dot(B,uSun),0.),14.)*.35+mix(uLampA,tip,.4)*(pow(1.-face,4.)*.8+exp(-abs(x)*70.)*.55)*(.25+.6*wake)*beat;
     }
     a=mix(vec3(dot(a,vec3(.3,.5,.2)))*vec3(.55,.62,1.25),a,.25+.75*wake);
   }else if(kind==2.){                                                           // shell: growth lines, and colour that turns as you pass
-    body=mix(uBodyA,uBodyC,met); tip=mix(uTipA,uTipC,met); float q=length(vL.xy),turnOf=atan(vL.y,vL.x),grow=log(max(q,.1))*9.+turnOf*1.5+wob_(big.x); float lines=.5+.5*sin(grow*22.+fine.x*3.),bands=smoothstep(.35,.65,.5+.5*sin(grow*2.7+big.x*5.));
-    vec3 pearl=.5+.5*cos(6.283*(dot(N,V)*1.15+big.x*.5+vec3(0.,.33,.62)));
-    vec3 day=mix(mix(vec3(.62,.44,.40),tip*.55+.12,.55),body*.75+.06,bands*.75)*(.72+.34*lines)+pearl*vec3(.20,.15,.22);
+    body=mix(uBodyA,uBodyC,met); tip=mix(uTipA,uTipC,met); float q=length(vL.xy),turnOf=atan(vL.y,vL.x),grow=log(max(q,.1))*9.+turnOf*1.5+wob_(big.x); mediump float lines=.5+.5*sin(grow*22.+fine.x*3.),bands=smoothstep(.35,.65,.5+.5*sin(grow*2.7+big.x*5.));
+    mediump vec3 pearl=.5+.5*cos(6.283*(dot(N,V)*1.15+big.x*.5+vec3(0.,.33,.62)));
+    mediump vec3 day=mix(mix(vec3(.62,.44,.40),tip*.55+.12,.55),body*.75+.06,bands*.75)*(.72+.34*lines)+pearl*vec3(.20,.15,.22);
     a=mix(mix(vec3(.10,.12,.32),vec3(.24,.17,.42),bands)*(.7+.4*lines),day,.22+.78*wake); thin=.40; g=g1*.25+g2*.25; ao*=mix(.8,1.,lines);
     a=mix(a,uBodyB*.45*(.5+.5*dots.x),smoothstep(.62,.76,big.x)*wake*.55); glow=uLampA*smoothstep(.55,.2,ao)*.10*wake*beat+vec3(.10,.12,.55)*smoothstep(.93,1.,lines)*.20*(1.-wake);
   }else if(kind==3.){                                                           // masonry, worn, with lamps behind the windows
-    vec3 side=normalize(cross(vec3(0.,1.,0.),M)+vec3(1e-4,0.,0.)); float up=1.-smoothstep(.35,.6,abs(M.y)),room=clamp(uR*.05,.34,1.15),fl=vL.y/1.05/room,u=dot(vL,side)/.62/room; vec2 cell=floor(vec2(u,fl)),f=vec2(fract(u),fract(fl));
-    vec2 ew=vec2(fwidth(u),fwidth(fl)); float seen=smoothstep(.9,.25,max(ew.x,ew.y)); 
-    float arch=length(vec2((f.x-.5)*1.05,max(f.y-.56,0.)))-.24,hole=smoothstep(ew.x,-ew.x,arch)*smoothstep(.16-ew.y,.16+ew.y,f.y)*up*uWindows; float lit=step(.38,h1(cell)),warm=h1(cell+7.);
-    float blocks=1.-.35*max(line(fl*2.5,.03),line(u*.78+.5*floor(fl*2.5),.02))*up;
-    vec3 stone=mix(vec3(.34,.27,.36),vec3(.78,.60,.50),fine.x*.7+big.x*.5)*blocks; float moss=smoothstep(.57,.70,big.x+.3*(fine.x-.5)+.12*smoothstep(.2,.9,M.y));
+    mediump vec3 side=normalize(cross(vec3(0.,1.,0.),M)+vec3(1e-4,0.,0.)); float up=1.-smoothstep(.35,.6,abs(M.y)),room=clamp(uR*.05,.34,1.15),fl=vL.y/1.05/room,u=dot(vL,side)/.62/room; vec2 cell=floor(vec2(u,fl)),f=vec2(fract(u),fract(fl));
+    vec2 ew=vec2(fwidth(u),fwidth(fl)); mediump float seen=smoothstep(.9,.25,max(ew.x,ew.y)); 
+    float arch=length(vec2((f.x-.5)*1.05,max(f.y-.56,0.)))-.24,hole=smoothstep(ew.x,-ew.x,arch)*smoothstep(.16-ew.y,.16+ew.y,f.y)*up*uWindows; mediump float lit=step(.38,h1(cell)),warm=h1(cell+7.);
+    mediump float blocks=1.-.35*max(line(fl*2.5,.03),line(u*.78+.5*floor(fl*2.5),.02))*up;
+    mediump vec3 stone=mix(vec3(.34,.27,.36),vec3(.78,.60,.50),fine.x*.7+big.x*.5)*blocks; mediump float moss=smoothstep(.57,.70,big.x+.3*(fine.x-.5)+.12*smoothstep(.2,.9,M.y));
     a=mix(stone*mix(vec3(.38,.42,.85),vec3(1.),.25+.75*wake),mix(vec3(.07,.10,.32),mix(body,tip,.25)*(.4+.6*dots.x),wake),moss*.9); hole*=1.-moss*.75;
     a=mix(a,vec3(.02,.02,.04),hole*seen); g=g1*.35+g2*.4+g3*.6*moss; ao*=mix(.75,1.,fine.x);
-    vec3 lampC=mix(vec3(2.6,1.05,.28),vec3(2.2,1.5,.7),warm); if(warm>.86)lampC=uLampA;
+    mediump vec3 lampC=mix(vec3(2.6,1.05,.28),vec3(2.2,1.5,.7),warm); if(warm>.86)lampC=uLampA;
     glow=lampC*mix(.17*up*uWindows*(1.-moss*.75),hole*lit*(.55+.45*f.y),seen)*(.75+.35*sin(uTime*.3+warm*40.)*step(.7,warm)+.25*beat)*mix(.55,1.1,wake);
     if(uWindows<.5)glow=tip*moss*smoothstep(.66,.80,dots.x)*step(.55,dots.w)*wake*.10*beat;
   }else if(kind==4.){                                                           // the seas of a small planet: bright shallows, slow weather
@@ -202,17 +202,17 @@ void main(){
     glow=(uLampA*.10*wake+vec3(.03,.10,.34)*.25)*smoothstep(.3,1.,w2*w1)*beat; glow+=uLampA*.5*step(.80,dots.w)*smoothstep(.68,.80,dots.x)*(1.-wake);
   }else if(kind==6.){                                                           // cloth: broad stripes across the band, thread close to, a bright hem
     float s=vInfo.w+.02*(big.x-.5),soft=fwidth(s),band=.5+.5*sin(s*31.4+big.x*1.2),pin=.5+.5*sin(s*113.+fine.x); band=mix(.5,smoothstep(.12,.88,band),smoothstep(.10,.03,soft)); pin=mix(.5,pin,smoothstep(.028,.009,soft)); vec3 w=abs(M); vec2 q=(w.y>max(w.x,w.z)?vL.xz:w.x>w.z?vL.zy:vL.xy)*16.; vec2 fw=fwidth(q); float seen=smoothstep(.45,.12,max(fw.x,fw.y)),odd=mod(floor(q.x)+floor(q.y),2.),th=odd<.5?abs(fract(q.y)-.5):abs(fract(q.x)-.5),hem=smoothstep(.84,1.,s);
-vec3 c1=mix(uBodyA,uBodyC,met)*.56,c2=mix(uTipB,uTipC,met)*.50; c2=mix(c1,c2,.42); c1=mix(vec3(dot(c1,vec3(.3,.5,.2))),c1,.78); c2=mix(vec3(dot(c2,vec3(.3,.5,.2))),c2,.72); vec3 day=mix(c1,c2,band)*(.93+.10*pin)*(.82+.32*fine.x); day=mix(day,mix(c1,uBodyC*.6,.55),hem*.6); a=mix(day*vec3(.14,.17,.42)+vec3(.03,.035,.12),day,.15+.85*wake)*mix(1.,mix(1.1,.72,th*2.),seen); g=g1*.10; thin=.55;
-    float stitch=smoothstep(.83,.85,s)*smoothstep(.89,.87,s); glow=uLampC*stitch*(.10+.30*wake)*beat;
+mediump vec3 c1=mix(uBodyA,uBodyC,met)*.56,c2=mix(uTipB,uTipC,met)*.50; c2=mix(c1,c2,.42); c1=mix(vec3(dot(c1,vec3(.3,.5,.2))),c1,.78); c2=mix(vec3(dot(c2,vec3(.3,.5,.2))),c2,.72); mediump vec3 day=mix(c1,c2,band)*(.93+.10*pin)*(.82+.32*fine.x); day=mix(day,mix(c1,uBodyC*.6,.55),hem*.6); a=mix(day*vec3(.14,.17,.42)+vec3(.03,.035,.12),day,.15+.85*wake)*mix(1.,mix(1.1,.72,th*2.),seen); g=g1*.10; thin=.55;
+    mediump float stitch=smoothstep(.83,.85,s)*smoothstep(.89,.87,s); glow=uLampC*stitch*(.10+.30*wake)*beat;
   }else{                                                                        // the seeds of an opened fruit
-    vec4 cells=skin(vL*.5,M,3.,g3); float seed_=smoothstep(.50,.62,l/uR)*smoothstep(.735,.70,l/uR); a=mix(uBodyA*.25+vec3(.03,.03,.14),mix(uBodyA,uLampA*.5,seed_),.25+.75*wake)*(.6+.5*cells.x); thin=.9; g=g3*.25;
+    mediump vec4 cells=skin(vL*.5,M,3.,g3); mediump float seed_=smoothstep(.50,.62,l/uR)*smoothstep(.735,.70,l/uR); a=mix(uBodyA*.25+vec3(.03,.03,.14),mix(uBodyA,uLampA*.5,seed_),.25+.75*wake)*(.6+.5*cells.x); thin=.9; g=g3*.25;
     glow=mix(uBodyA*.10,uLampA*(.42+.12*sin(uTime*.4+floor(vL.y*2./uR)*2.)),seed_)*(.55+.45*wake)*(.35+.65*ao)*beat*(.6+.5*cells.x);
   }
   a=mix(a*vec3(.62,.60,.78),a,max(clamp(vWoken.z,0.,1.),met)); { float x=(vWoken.w-.1+.25*(big.x-.5))*1.9*(1.+uR*.09); glow+=mix(uTipA,uLampA,.5)*(exp(-x*x*9.)*.20+exp(-abs(x)*1.6)*.05)*step(-9.,vWoken.w)*(.35+.65*ao); } // where the front runs, the ground lights
   { float f=vInfo.z>.5?vInfo.z-1.:vInfo.z; if(f>0.&&f<.26) ao*=mix(1.,1.-f*4.,max(clamp(vWoken.z,0.,1.),met)); } // the dark at a plant's foot comes with the plant
   g=spin(g,vTurn); N=normalize(N-(g-dot(g,N)*N)*.7); ao=mix(ao,1.,.05);
   vec3 c=shaded(a*(.10+.90*ao),N,V,vP,thin,ao,mix(.06,1.,sun),vForm);
-  float rim=pow(1.-max(dot(N,V),0.),4.); c+=a*rim*(uMid*.9+uShallow*.35)*(.7+.6*uLife)*ao;
+  mediump float rim=pow(1.-max(dot(N,V),0.),4.); c+=a*rim*(uMid*.9+uShallow*.35)*(.7+.6*uLife)*ao;
   gl_FragColor=vec4(hazed(c+glow,vP),1.);
 }`.replace("wob_(big.x)", "big.x*1.2")
 
@@ -255,24 +255,24 @@ void main(){
 }`
   const plantFragment = water.glsl + HEART + SKIN + /* glsl */`
 uniform float uLayer,uGrain,uRough,uDots,uLit,uPaper; varying vec2 vPage;
-varying vec3 vP,vN,vRest,vRestN,vBody,vTip,vLamp; varying vec4 vK; varying vec3 vW; flat varying vec4 vTurn; varying float vSun; varying vec3 vForm;
+varying vec3 vP,vN,vRest,vRestN; varying mediump vec3 vBody,vTip,vLamp; varying vec4 vK; varying mediump vec3 vW; flat varying vec4 vTurn; varying mediump float vSun; varying mediump vec3 vForm;
 vec3 spin(vec3 v,vec4 q){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 void main(){
   vec3 V=normalize(cameraPosition-vP),N=normalize(vN),g; float face=gl_FrontFacing?1.:-1.; N*=face;
-  vec4 d=skin(vRest*uGrain,normalize(vRestN),uLayer,g); g=spin(g,vTurn); N=normalize(N-(g-dot(g,N)*N)*uRough*(1.-.8*min(vK.y,1.))*(1.-.75*uPaper)); d.x=mix(d.x,.8,uPaper*.75);
-  float tip=min(vK.y,1.); d.x=mix(d.x,.85,tip*.75); float ao=vK.w*mix(.62,1.08,d.x),rim=pow(1.-max(dot(N,V),0.),3.);
-  vec3 a=mix(vBody*mix(.5,1.,smoothstep(0.,.55,vK.x)),vTip,max(tip*.85,smoothstep(.3,1.,vK.x)*.4))*mix(.62,1.12,d.x);
+  mediump vec4 d=skin(vRest*uGrain,normalize(vRestN),uLayer,g); g=spin(g,vTurn); N=normalize(N-(g-dot(g,N)*N)*uRough*(1.-.8*min(vK.y,1.))*(1.-.75*uPaper)); d.x=mix(d.x,.8,uPaper*.75);
+  mediump float tip=min(vK.y,1.); d.x=mix(d.x,.85,tip*.75); mediump float ao=vK.w*mix(.62,1.08,d.x),rim=pow(1.-max(dot(N,V),0.),3.);
+  mediump vec3 a=mix(vBody*mix(.5,1.,smoothstep(0.,.55,vK.x)),vTip,max(tip*.85,smoothstep(.3,1.,vK.x)*.4))*mix(.62,1.12,d.x);
   if(uPaper>.5&&vK.x<.7&&vK.x>.45){ float x=(vK.x-.46)/.22,l=vPage.x*25.,w=fwidth(l),id=floor(l),end=.80+.10*sin(id*7.3+vW.z*50.)-.4*step(.8,fract(id*.37+vW.z*9.)),e=fwidth(x)+.012;
-    float ink=smoothstep(.20+w,.20-w,abs(fract(l)-.5))*(.72+.28*sin(x*70.+id*9.))*step(2.,id)*step(id,22.)*smoothstep(.12-e,.12+e,x)*smoothstep(end+e,end-e,x)*smoothstep(.8,.3,w); a*=1.-vec3(.46,.50,.46)*ink; } // lines of writing, inside a margin
+    mediump float ink=smoothstep(.20+w,.20-w,abs(fract(l)-.5))*(.72+.28*sin(x*70.+id*9.))*step(2.,id)*step(id,22.)*smoothstep(.12-e,.12+e,x)*smoothstep(end+e,end-e,x)*smoothstep(.8,.3,w); a*=1.-vec3(.46,.50,.46)*ink; } // lines of writing, inside a margin
   if(uLayer==2.) a=mix(a,vTip*.9,smoothstep(.62,.25,d.x)*.75*vW.x);
-  vec3 c=shaded(a*(.12+.88*ao),N,V,vP,vK.z,ao,mix(1.,vSun,.9),vForm);
+  mediump vec3 c=shaded(a*(.12+.88*ao),N,V,vP,vK.z,ao,mix(1.,vSun,.9),vForm);
   c+=a*rim*vK.z*(uMid*1.6+uShallow*.7)*(.4+uLife);                    // soft edge light through fine tissue
-  float polyp=smoothstep(.66,.93,d.x)*step(.42,d.w)*uDots; if(uLayer==2.) polyp=smoothstep(.35,.08,d.x)*uDots*.5;
-  float beat=.8+.2*uPres+1.1*heart(distance(vP,uHeroPos)/25.)+.12*sin(uTime*.8+vW.z*40.);
+  mediump float polyp=smoothstep(.66,.93,d.x)*step(.42,d.w)*uDots; if(uLayer==2.) polyp=smoothstep(.35,.08,d.x)*uDots*.5;
+  mediump float beat=.8+.2*uPres+1.1*heart(distance(vP,uHeroPos)/25.)+.12*sin(uTime*.8+vW.z*40.);
   c+=vLamp*(vK.y*vK.y*.52+polyp*(.10+.38*vK.x))*vW.x*vW.x*beat*(.35+.65*ao);
   if(uPaper>.5&&vK.x>.28&&vK.x<.32&&vK.y>1.5){ // another evening beyond each door
-    vec2 q=vPage.yx; float s=vW.z,hill=.24+.07*sin(q.x*5.+s*40.)+.03*sin(q.x*13.+s*90.),h=(q.y-hill)/(1.-hill); vec3 low=mix(vec3(2.6,.95,.25),vec3(2.1,.55,.95),fract(s*5.7)),high=mix(vec3(.10,.22,1.05),vec3(.42,.12,.95),fract(s*8.3));
-    c=mix(low,high,smoothstep(-.05,.95,h)); float d=length((q-vec2(.3+.4*fract(s*17.),.40+.35*fract(s*23.)))*vec2(.52,1.)); c+=vec3(2.6,2.0,1.2)*smoothstep(.085,.07,d)+low*.5*exp(-d*7.);
+    vec2 q=vPage.yx; float s=vW.z,hill=.24+.07*sin(q.x*5.+s*40.)+.03*sin(q.x*13.+s*90.),h=(q.y-hill)/(1.-hill); mediump vec3 low=mix(vec3(2.6,.95,.25),vec3(2.1,.55,.95),fract(s*5.7)),high=mix(vec3(.10,.22,1.05),vec3(.42,.12,.95),fract(s*8.3));
+    c=mix(low,high,smoothstep(-.05,.95,h)); mediump float d=length((q-vec2(.3+.4*fract(s*17.),.40+.35*fract(s*23.)))*vec2(.52,1.)); c+=vec3(2.6,2.0,1.2)*smoothstep(.085,.07,d)+low*.5*exp(-d*7.);
     c=mix(c,high*.16,smoothstep(.008,-.008,q.y-hill))*(.25+.75*vW.x)*(.85+.15*beat); }
   else if(uLit>.5) c+=vLamp*step(.9,vK.y)*(.55+.25*sin(uTime*.3+vW.z*60.)*step(.8,vW.z)); else
   c+=vec3(.07,.20,.62)*(vK.y*.42+polyp*.35)*step(vW.z,.45)*(1.-vW.x)*1.9*(.8+.2*sin(uTime*.5+vW.z*50.)); // night lights

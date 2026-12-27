@@ -93,7 +93,7 @@ void place(vec3 p,float radius,float alpha,float squash,float turn){
 `
 
 export const FRAG = /* glsl */`
-uniform float uPale;
+uniform mediump float uPale;
 varying vec2 vUv; varying vec3 vCol,vGlow; varying float vA,vShape,vForm,vPx;
 // distance to a segment
 float seg(vec2 p,vec2 a,vec2 b){vec2 d=b-a; return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));}

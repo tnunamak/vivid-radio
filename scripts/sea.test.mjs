@@ -1131,5 +1131,7 @@ test("colours take half the room on a phone's card, places and times stay exact,
   for (const name of ["uMedium", "uTable", "uShare", "uLife", "uSunColor", "uAbsorb"]) assert.equal(said(name), "mediump", name)
   const stub = s => s.match(/const (?:KEY|STUB) = `([^`]*)`/)[1]; assert.equal(stub(water), stub(of("light-keys.js")), "light.js finds the stub by its text")
   // A clock in half precision jumps after some minutes: it may stand inside sin() or noise, which are exact, but not be kept.
-  for (const [f, s] of all) for (const m of s.matchAll(/mediump float \w+=([^;,]*[+-]\s*uTime[^;,]*)[;,]/g)) { let depth = 0, at = m[1].indexOf("uTime"); for (const c of m[1].slice(0, at)) depth += c === "(" ? 1 : c === ")" ? -1 : 0; assert.ok(depth > 0, `${f}: ${m[1].slice(0, 80)}`) }
+  const bare = text => { let depth = 0; for (let i = 0; i < text.length; i++) { const c = text[i]; if (c === "(") depth++; else if (c === ")") depth--; if (depth < 0 || c === ";") return false; if (!depth && text.startsWith("uTime", i)) return true } return false }
+  assert.ok(bare("a=dot(p,q)*2.+uTime*.05;") && !bare("a=.5*sin(dot(p,q)+uTime);uTime"), "the guard itself")
+  for (const [f, s] of all) for (const m of s.matchAll(/(?<!uniform )mediump (?:float|vec[234]) (?=\w+=)/g)) assert.ok(!bare(s.slice(m.index + m[0].length, m.index + 4000)), `${f}: ${s.slice(m.index, m.index + 90)}`)
 })
