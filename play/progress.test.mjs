@@ -23,6 +23,13 @@ test("what is won in private is seen in private only", () => {
   const keep = new Map(), consent = consentOf(keep); consent.turn(true);
   around(shelfOf(keep), () => { const best = longest(); best.load(); best.save({ far: 10 }); consent.turn(false); assert.equal(best.load().far, 10); best.save({ far: 20 }); assert.equal(best.load().far, 20); consent.turn(true); assert.equal(best.load().far, 10); });
 });
+test("a page that does not know everything that is there leaves it there, and what is private stays apart", () => {
+  const keep = new Map([["progress:toy", { v: 1, far: 4, medals: 3 }]]), consent = consentOf(keep); consent.turn(true);
+  around(shelfOf(keep), () => {
+    const best = longest(); best.load(); best.save({ far: 5 }); assert.deepEqual(keep.get("progress:toy"), { far: 5, medals: 3, v: 1 }); consent.turn(false); best.load(); best.save({ far: 6 }); const apart = keep.get("apart:progress:toy"); assert.deepEqual(apart, { far: 6, medals: 3, v: 1 });
+    keep.set("apart:progress:toy", { ...apart, hats: 2 }); best.save({ far: 7 }); assert.equal(keep.get("apart:progress:toy").hats, 2); consent.turn(true); best.load(); best.save({ far: 8 }); assert.deepEqual(keep.get("progress:toy"), { far: 8, medals: 3, v: 1 }, "a private one got out");
+  });
+});
 test("a damaged save is a new beginning, and an older one is read by the game", () => {
   for (const bad of [null, 7, "x", [], {}, { far: -4 }, { far: "9" }, { far: null }]) around(shelfOf(new Map([["progress:toy", bad]])), () => assert.deepEqual(longest().load(), { far: 0 }, JSON.stringify(bad)));
   const newer = () => saved("toy", 2, it => ({ metres: it.v === 1 ? it.far : it.metres ?? 0 }));

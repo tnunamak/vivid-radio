@@ -13,18 +13,20 @@ export const whole = (v, a, b, other) => Number.isInteger(v) && v >= a && v <= b
 // Without it mine counts.
 export function saved(name, version, read, both = mine => mine) {
   const shelf = name === null ? null : shelfHere(), key = "progress:" + name, hold = holder(shelf, key); let stamp, later = false;
+  const there = () => { const at = shelf?.(stamp); return (at?.all?.(key) ?? [at?.get(key)]).filter(q => q && typeof q === "object"); };
   const it = {
     // Called for each match, since recording may have been switched after the last one.
     load(...more) { stamp = shelf?.stamp(); return it.latest(...more); },
     // What there is now, for the match that was loaded. Another page may have won something meanwhile, so a
     // game asks again right before it adds to it and saves.
     latest(...more) {
-      const mine = hold.get(stamp), at = shelf?.(stamp), kept = (at?.all?.(key) ?? [at?.get(key)]).filter(q => q && typeof q === "object"); later = kept[0]?.v > version;
+      const mine = hold.get(stamp), kept = there(); later = kept[0]?.v > version;
       const all = [...(mine ? [mine] : []), ...(mine && later ? [] : kept)].map(q => read(q, ...more));
       const now = all.length ? all.reduce((a, b) => both(a, b)) : read({}, ...more); if (mine && !later) it.save(now); return now;
     },
-    // What a later version has written is read as far as it goes, and never written over.
-    save(now) { hold.set(stamp, { ...now, v: version }, !later); return now; },
+    // What a later version has written is read as far as it goes, and never written over. A page of the same version that was
+    // opened later may know more than this one, and what this one does not know stays as it lies there.
+    save(now) { const more = [...there(), hold.get(stamp)].filter(q => q?.v === version); hold.set(stamp, { ...Object.assign({}, ...more), ...now, v: version }, !later); return now; },
   };
   return it;
 }

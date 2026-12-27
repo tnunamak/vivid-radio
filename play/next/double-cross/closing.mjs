@@ -10,7 +10,7 @@ export const PARTS = {
   drawing:     [ .50,  .85], // Above it stands what was won.
   best:        [ .90,  .30],
   rival:       [ .80,  .60], // Whoever comes next swims in,
-  change:      [1.45,  .45], // and shows what is new.
+  change:      [1.30,  .65], // and shows what is new.
   turn:        [1.10,  .85], // The moment that decided most happens once more.
   board:       [1.20,  .30], // The numbers of the match have moved to the result.
   touch:       [1.30,  .30],

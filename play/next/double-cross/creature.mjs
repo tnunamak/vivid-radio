@@ -32,7 +32,7 @@ void main() {
 uniform float px, shade;
 in vec2 q; in vec4 who, worn; out vec4 color;
 // The marks that lost matches have left on Red, in the light of the line that made them.
-const vec4 SCARS[6] = vec4[6](vec4(27., -6., 33., 1.), vec4(38., 5.5, 43., -1.5), vec4(33., 7., 36., 1.5), vec4(45., -4.5, 49., 1.), vec4(39.5, -6.5, 41., -2.), vec4(24., 6.5, 28.5, 3.));
+const vec4 SCARS[7] = vec4[7](vec4(27., -6., 33., 1.), vec4(38., 5.5, 43., -1.5), vec4(33., 7., 36., 1.5), vec4(45., -4.5, 49., 1.), vec4(39.5, -6.5, 41., -2.), vec4(24., 6.5, 28.5, 3.), vec4(49., 5., 52., -.5));
 float cutAt(vec2 p, vec4 c) { vec2 d = c.zw-c.xy; float f = clamp(dot(p-c.xy, d)/dot(d, d), 0., 1.); return length(p-c.xy-d*f)-1.15*(1.-pow(abs(2.*f-1.), 3.)*.8); }
 float leaf(vec2 p, vec2 from, vec2 to, float wide) {
   vec2 d = to-from; float f = clamp(dot(p-from, d)/dot(d, d), 0., 1.);
@@ -79,7 +79,7 @@ void main() {
   float alpha = line*.72;
   c = mix(c, web, cloth*.93); alpha = max(alpha, cloth*.93);
   c = mix(c, skin, inside); alpha = max(alpha, inside);
-  for (int i = 0; i < 6; i++) { // Each lies in a dark groove, and a fresh one glows.
+  for (int i = 0; i < 7; i++) { // Each lies in a dark groove, and a fresh one glows.
     float there = clamp(worn.y-float(i), 0., 1.)*coral; if (there <= 0.) break;
     float far = cutAt(q, SCARS[i]), hot = float(i) >= worn.y-1. ? worn.z : 0.;
     c = mix(c, vec3(.24, .02, .06), smoothstep(1.5, .2, far)*there*inside*.8);

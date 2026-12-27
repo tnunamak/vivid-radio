@@ -48,12 +48,17 @@ export function shelfOf(keep) {
   // What the phone has of a name, and of the switch: null when it cannot be read.
   const there = name => { try { const at = it => (keep.look ?? keep.get).call(keep, it) ?? null, quiet = at("quiet"), phone = at("phone"); return { any: (quiet ?? phone) !== null, quiet, phone, own: Object.values(both(name)).some(it => it !== undefined) }; } catch { return null; } };
   // The stamp of now, and what the records may say: undefined where nobody knows.
-  return Object.assign(shelf, { stamp: () => consent.stamp(), told, there });
+  // asks: the page around lets each game say itself what its match began with (next/games.mjs).
+  return Object.assign(shelf, { stamp: () => consent.stamp(), told, there, asks: true });
 }
 
 // The shelf for a game with a page of its own. The page around the game has it, since only that one knows
 // of every switch.
 export function shelfHere() { let around; try { around = parent !== self && parent.shelf; } catch { /* Somebody else's page. */ } return around || shelfOf(phone); }
+
+// Whether a match with new rules is written down as what it is. A page around that was opened before a release goes on
+// naming the matches as in its own time, and a game that is newer has to play so there. Without a page around nothing is written down.
+export const asked = () => { try { return !parent.shelf || parent.shelf.asks === true; } catch { return true; } };
 
 // What the phone refused is held until the page is closed, for the stamp it was won with. If somebody
 // erases what this phone has kept, it goes too, also when another page has written since: the answer to
@@ -73,7 +78,8 @@ export function holder(shelf, key) {
 
 // For a game with a page of its own: the level of the match that is about to begin. Call anew() for
 // each match and look() right before the first touch or tick, for recording may have been switched
-// since. Both say the level, and look() says undefined while it is still the same. reach() is for a
+// since. Both say the level, and look() says undefined unless it was switched. If it was, everything that the phone gave for this
+// match has to be read again, also when the level is the same: how the last private match ended may lie in another number. reach() is for a
 // match that has ended. falls: a level that also goes down, so the last one counts and not the highest.
 export function ladder(name, { from = 1, most, falls = false }) {
   const shelf = shelfHere(), key = "level:" + name, hold = holder(shelf, key), whole = v => Math.max(from, Math.min(most, Math.trunc(v?.at ?? v) || from)); let stamp;

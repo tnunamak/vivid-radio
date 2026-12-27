@@ -13,7 +13,7 @@ import { W, H, STEP, TAU, clamp, dist, random, tenth } from "../../kit/run.mjs";
 import { unpack } from "../../kit/tape.mjs";
 import { resolve } from "./wake.mjs";
 import { steer } from "./rival.mjs";
-import { mind, RED, play } from "./red.mjs";
+import { mind, MOST, RED, red, play } from "./red.mjs";
 
 export const N = Object.freeze({
   spendBoth: false, goal: 21, seconds: 40, gain: 2.2, give: .055, speed: 260, lead: 44, glide: 38, release: .018, rest: .025, length: 560,
@@ -50,8 +50,9 @@ function needle(points, angle) {
 
 // snap: the game as it is now, with the level of Red. shy: somebody who has never seen a line break. Red goes round
 // their lines until they have broken one (s.broke), and breaks none before.
+// force: how strong Red is (./red.mjs). Recordings from before there was one have none, and their Red goes by the level alone.
 // Without snap it is the game of the earlier recordings, whose state must keep its form: their marks count every field.
-export function start(seed = 1, { cpu = true, spendBoth = N.spendBoth, snap = false, level = 1, shy = false } = {}) {
+export function start(seed = 1, { cpu = true, spendBoth = N.spendBoth, snap = false, level = 1, force = null, shy = false } = {}) {
   const r = random(seed), [x, y] = N.opening;
   const curl = [{ x: x + N.looseX, y: y + N.looseY }];
   for (let i = 0; i <= N.arcSteps; i++) {
@@ -73,15 +74,17 @@ export function start(seed = 1, { cpu = true, spendBoth = N.spendBoth, snap = fa
   const s = { seed, spendBoth, inbox: [], tick: 0, t: 0, over: false, winner: null, score: [0, 0], events: [], fish, pearl: null,
     needles: [needle(curl, N.endAngle), needle([{ x: N.copper[0], y: N.copper[1] }], Math.PI)],
     cpu: cpu ? { route: [], hand: { down: false } } : null };
-  if (snap) { s.snap = true; s.level = clamp(level | 0, 1, LEVELS); s.shy = !!shy; s.broke = false; for (const n of s.needles) n.still = 0; if (cpu) s.cpu = mind(seed); }
+  if (snap) { s.snap = true; s.level = clamp(level | 0, 1, LEVELS); s.shy = !!shy; s.broke = false; for (const n of s.needles) n.still = 0; if (cpu) s.cpu = mind(seed); if (force !== null) s.force = clamp(force | 0, 0, MOST); }
   return s;
 }
 
 // The last school, close together, where both have the same way to it and nobody is near.
 function rise(s, k) {
+  // In the earlier recordings it kept further from the edges, and could come up much nearer to one when both were in a corner.
+  const [side, up, down, even, room] = s.force === undefined ? [75, 75, 95, 1, 2] : [50, 40, 40, 4, 3];
   const [a, b] = s.needles, r = random(s.seed ^ 0x5eed); let best = null, least = Infinity;
-  for (let y = k.top + 75; y <= k.bottom - 95; y += 20) for (let x = k.left + 75; x <= k.right - 75; x += 20) {
-    const one = dist(a, { x, y }), two = dist(b, { x, y }), cost = Math.abs(one - two) + 2 * Math.max(0, 130 - Math.min(one, two)) + .05 * (one + two);
+  for (let y = k.top + up; y <= k.bottom - down; y += 20) for (let x = k.left + side; x <= k.right - side; x += 20) {
+    const one = dist(a, { x, y }), two = dist(b, { x, y }), cost = even * Math.abs(one - two) + room * Math.max(0, 130 - Math.min(one, two)) + .05 * (one + two);
     if (cost < least) { least = cost; best = { x, y }; }
   }
   const heading = r.in(0, TAU);
@@ -89,6 +92,10 @@ function rise(s, k) {
   s.events.push({ kind: "rise", ...best });
 }
 export const LAST = 60; // The ids of the last school begin here.
+
+// The rules of this match and the numbers it began with, as they go into its recording. ../games.mjs begins one from them.
+// snap 1 had seven Reds. Since 2 one number says how strong it is.
+export const named = s => ({ snap: s.force === undefined ? 1 : 2, level: s.level, ...(s.force !== undefined && { force: s.force }), shy: +s.shy });
 
 // Wake nodes are immutable. Copy the arrays so a picture still shows
 // only what was there when it was taken. Neither thumb nor aim is visible.
@@ -137,7 +144,7 @@ export function step(s, fingers = []) {
   let copper = hands[1]; const k = numbers(s);
   if (s.cpu) {
     if (s.tick % N.observe === 0) s.inbox.push(view(s));
-    const picture = s.inbox[0]?.tick + (s.snap ? RED[s.level - 1] : N).delay <= s.tick ? s.inbox.shift() : null;
+    const picture = s.inbox[0]?.tick + (s.snap ? red(s) : N).delay <= s.tick ? s.inbox.shift() : null;
     copper = s.snap ? play(s, picture, last, k) : steer(s.cpu, picture, N);
   }
   s.t = ++s.tick * STEP;

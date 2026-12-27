@@ -186,3 +186,9 @@ test("a race counts for the tide it was swum in, whatever another page has won m
   const at = after(night, { ...day, tide: 2 }); assert.ok(ended(at.career)); assert.equal(lost(at.career, 4), 0); assert.ok(at.news.feats.includes("crest"));
   const w = witness(), s = { tide: 2, tick: 9, score: [5, 0], players: [{ x: 0, y: 0 }, { x: 9, y: 9 }], level: 1, over: true, winner: 0 }; w.tick(s, []); assert.equal(w.read.tide, 2);
 });
+
+test("who robs each rival once is not told how many times", () => {
+  const line = r => moments({ far: 0, flights: [], ...r }).find(m => m.kind === "steal").lines[1];
+  assert.equal(line({ steals: 2, robbed: [1, 5] }), "You robbed Red and Blue"); assert.equal(line({ steals: 3, robbed: [1, 5] }), "You robbed Red and Blue 3 times");
+  assert.equal(line({ steals: 2, robbed: [1] }), "You robbed Red 2 times");
+});

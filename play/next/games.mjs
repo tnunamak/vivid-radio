@@ -11,7 +11,7 @@ import { mark } from "../kit/session.mjs";
 // The games page shows these, in this order, with a picture (art/<name>.webp) and one line. The
 // others can still be opened by whoever has their address.
 export const SHOWN = [
-  ["secondsplash", "Leap across the lagoon. Beat Red to the gold."],
+  ["secondsplash", "Catch gold and carry it home. Rivals ram you for it."],
   ["takeme", "Grab a hand, pull, let go. Reach the moon as two."],
   ["doublecross", "Loop the fish. Cut Red's line before it closes."],
   ["byabreath", "Steer your ring through red. Surface first."],
@@ -25,10 +25,10 @@ const singly = (s, step, { fresh = false } = {}) => { let finger; return { s, st
 const practice = ({ solo }) => solo ? "in the empty pool" : "";
 export const GAMES = {
   doublecross: {
-    name: "Double Cross", folder: "double-cross", load: () => import("./double-cross/rules.mjs"), // Before a line could break (snap) there were no levels, and two crossings tied a net. Those tapes keep their rules.
+    name: "Double Cross", folder: "double-cross", load: () => import("./double-cross/rules.mjs"), // Before a line could break (snap) there were no levels, and two crossings tied a net. Those tapes keep their rules. Since snap 2 its page says itself what a match began with (named, in its rules).
     tune: ({ s }) => s.snap ? { snap: 1, level: s.level, shy: +s.shy } : { both: +s.spendBoth },
     says: ({ snap, level } = {}) => snap ? "against Red at level " + level : "with tied trails",
-    begin({ start, step }, seed, { both = 0, snap = 0, level = 1, shy = 0 }) { const s = start(seed, { spendBoth: !!both, snap: !!snap, level, shy: !!shy }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ down: down(letter), x, y }))]) }; },
+    begin({ start, step }, seed, { both = 0, snap = 0, level = 1, force = null, shy = 0 }) { const s = start(seed, { spendBoth: !!both, snap: !!snap, level, force, shy: !!shy }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ down: down(letter), x, y }))]) }; },
   },
   takeme: {
     name: "Take Me With You", folder: "take-me-with-you", load: () => import("./take-me-with-you/rules.mjs"),
@@ -39,11 +39,12 @@ export const GAMES = {
   secondsplash: {
     name: "Second Splash", folder: "second-splash", load: () => import("./second-splash/rules.mjs"),
     // Then the season, the rest of the rivals, what the race before had learned of how this finger aims, and the date
-    // if it was today's water. The date decides nothing: the seed is already the one of that day.
-    tune: ({ s, day }) => ({ solo: +(s.mode === "solo"), level: s.level, league: s.league ?? 0, ...(s.tide && { tide: s.tide }), ...(s.mercy && { mercy: s.mercy }), ...s.habit, ...(day && { day }) }),
+    // if it was today's water. home: gold is a point at home only, and tapes without it count each catch.
+    // The date decides nothing: the seed is already the one of that day.
+    tune: ({ s, day }) => ({ solo: +(s.mode === "solo"), level: s.level, league: s.league ?? 0, ...(s.home && { home: 1 }), ...(s.tide && { tide: s.tide }), ...(s.mercy && { mercy: s.mercy }), ...s.habit, ...(day && { day }) }),
     says: ({ solo, level, league, day }) => solo ? "alone" : day ? "in the water of " + String(day).replace(/(....)(..)(..)/, "$1-$2-$3") : league && level > 1 ? "against " + (level === 4 ? 5 : level) + " fish" : "against Red at level " + level,
     // Earlier tapes had a single opponent at every level.
-    begin: ({ start, step }, seed, { solo = 0, level = 1, league = 0, tide, mercy, points, back, eye }) => singly(start(seed, { mode: solo ? "solo" : "rival", level, league, tide, mercy, habit: { points, back, eye } }), step, { fresh: true }),
+    begin: ({ start, step }, seed, { solo = 0, level = 1, league = 0, home, tide, mercy, points, back, eye }) => singly(start(seed, { mode: solo ? "solo" : "rival", level, league, home, tide, mercy, habit: { points, back, eye } }), step, { fresh: true }),
   },
   unfell: {
     name: "Unfell", folder: "unfell", load: () => import("./unfell/rules.mjs"),
@@ -74,6 +75,10 @@ export const GAMES = {
     begin({ start, step, createHouse }, seed, { house = 1 }) { const s = start(seed), rival = createHouse({ side: 1, seed, level: house }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ type: WORD[letter], x, y })), rival(s)]) }; },
   },
 };
+
+// What a match began with, for its recording. A game whose page says so itself (playing.tune) knows best, for this list may be older or newer
+// than the page. What is written above is for the others, and for pages from before they did.
+for (const it of Object.values(GAMES)) { const { tune } = it; it.tune = page => page.tune?.() ?? tune(page); }
 
 // Every game in one shape: what the recorder and the theatre ask of a match.
 export function look(s) {

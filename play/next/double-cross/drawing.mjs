@@ -94,10 +94,10 @@ function play(turn) {
   };
 }
 
-// Everything that an ending shows, for the seconds since the end. was, next: the level of Red in this match and in the next.
-// best: the biggest win over this Red before this match, 0 if there was none. scar: nobody has told yet what a scar is.
-export function ending(kept, { winner, score, was, next, best = 0, scar = false, calm = false }) {
-  const { rings, turn } = drawing(kept, winner), lead = Math.abs(score[0] - score[1]), order = closing(undefined, calm), news = winner === 0 && best > 0 && lead > best, fresh = next > was;
+// Everything that an ending shows, for the seconds since the end. had, scars: how many scars Red had before this match, and has now.
+// best: the biggest win over this Red before this match, 0 if there was none. tell: nobody has said yet what a scar is.
+export function ending(kept, { winner, score, had, scars, best = 0, tell = false, calm = false }) {
+  const { rings, turn } = drawing(kept, winner), lead = Math.abs(score[0] - score[1]), order = closing(undefined, calm), news = winner === 0 && best > 0 && lead > best, fresh = scars - had;
   const moves = shelve(rings.map(q => q.line), PLACE.top, turn ? PLACE.above : PLACE.bottom), again = turn && play(turn), long = rings.map(q => q.line.at(-1).d - q.line[0].d), all = long.reduce((a, b) => a + b, 0);
   return age => {
     const on = order(age), place = soft(on.clear), pen = soft(on.drawing) * (all + CATCHES), lines = [], fish = [], sparks = []; let drawn = 0;
@@ -111,8 +111,8 @@ export function ending(kept, { winner, score, was, next, best = 0, scar = false,
     if (again && on.drawing) { const it = again(on.turn, place, clamp(on.drawing * 3, 0, 1)); lines.push(...it.lines); fish.push(...it.fish); sparks.push(...it.sparks); }
     const come = soft(on.rival), k = PLACE.red;
     return { left: 1 - on.clear, board: 1 - on.board, lines, fish, sparks, score, best: news ? lead : winner === 0 ? best : 0, news, lead, winner, words: on.result, second: on.best, touch: on.touch,
-      cut: turn ? { by: 1 - turn.side, fish: turn.fish.length, show: clamp((on.turn - .2) / .25, 0, 1) } : null, tells: scar && fresh ? on.change : 0,
-      // Red has a scar from each of its levels that was beaten. A new one opens before the eyes.
-      red: come ? { x: k.x - (1 - come) * 330, y: k.y, size: k.size, show: Math.min(1, come * 3), swims: 1 - come, scars: mix(was, next, on.change) - 1, hot: fresh && !calm ? Math.sin(on.change * Math.PI) : 0, turn: soft(on.change) } : null };
+      cut: turn ? { by: 1 - turn.side, fish: turn.fish.length, show: clamp((on.turn - .2) / .25, 0, 1) } : null, tells: tell && fresh ? on.change : 0,
+      // New scars open before the eyes, one after the other, each with one flash.
+      red: come ? { x: k.x - (1 - come) * 330, y: k.y, size: k.size, show: Math.min(1, come * 3), swims: 1 - come, scars: mix(had, scars, on.change), hot: fresh && !calm ? Math.abs(Math.sin(on.change * fresh * Math.PI)) : 0, turn: soft(on.change) } : null };
   };
 }

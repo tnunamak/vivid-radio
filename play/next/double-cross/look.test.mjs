@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { W, H, random } from "../../kit/run.mjs";
 import { LEVELS, SNAP as N, start, step } from "./rules.mjs";
+import { red } from "./red.mjs";
 import { breaks, claims, steady } from "./wake.mjs";
 import { FREE, arrived, freed, marks, ripe } from "./sight.mjs";
 import { SLOW, createPace } from "./pace.mjs";
@@ -12,7 +13,7 @@ import { BARS, WAY, barX, createScene, springs } from "./scene.mjs";
 import { draw } from "./water.mjs";
 import { ending } from "./drawing.mjs";
 
-const nothing = () => {}, begin = (seed, more) => start(seed, { snap: true, level: 1 + seed % LEVELS, ...more });
+const nothing = () => {}, begin = (seed, more) => start(seed, { snap: true, level: 1 + seed % LEVELS, force: 40 * (1 + seed % LEVELS), ...more });
 // The plain picture bakes its glow on a second canvas.
 globalThis.document = { createElement: () => pencil() };
 function card() {
@@ -95,7 +96,7 @@ test("the drawn wake stays where the rules have it, and the picture leaves the m
       for (const i of [0, 1]) assert.ok(Math.hypot(made.bent[(1 - i) * 28] - seen.needles[i].x, made.bent[(1 - i) * 28 + 1] - seen.needles[i].y) < .001);
     }
   }
-  assert.ok(pictures > 600 && nets > 200 && cuts > 5, `${pictures} pictures, ${nets} nets, ${cuts} cuts`);
+  assert.ok(pictures > 500 && nets > 200 && cuts > 5, `${pictures} pictures, ${nets} nets, ${cuts} cuts`);
   assert.ok(farthest < 2, `a wake is drawn ${farthest.toFixed(2)} from where it is`);
 });
 
@@ -171,7 +172,7 @@ test("a line burns exactly where it can break, in both pictures", () => {
 });
 
 test("the blade stands where Red is about to cut, for as long as it looks and goes, and is full when it goes", () => {
-  const watch = marks(), q = begin(1, { level: 5 }); q.cpu.plan = "look"; q.cpu.eye = { x: 101, y: 511, since: 0 }; q.tick = 21; let it; for (let i = 0; i < 12; i++) [it] = watch(q); assert.ok(it.side === 1 && it.show === 1 && it.sure === .5 && it.x === 101); q.cpu.plan = "cut"; [it] = watch(q); assert.equal(it.sure, 1); q.cpu.eye = null; for (let i = 0; i < 12; i++) it = watch(q); assert.equal(it.length, 0);
+  const watch = marks(), q = begin(1, { level: 5, force: 245 }); assert.equal(red(q).wait, 42); q.cpu.plan = "look"; q.cpu.eye = { x: 101, y: 511, since: 0 }; q.tick = 21; let it; for (let i = 0; i < 12; i++) [it] = watch(q); assert.ok(it.side === 1 && it.show === 1 && it.sure === .5 && it.x === 101); q.cpu.plan = "cut"; [it] = watch(q); assert.equal(it.sure, 1); q.cpu.eye = null; for (let i = 0; i < 12; i++) it = watch(q); assert.equal(it.length, 0);
 });
 
 const signsOf = sent => { const [data, n] = sent.find(([d]) => d.length === 2048); return Array.from({ length: n / 8 }, (_, i) => data.slice(i * 8, i * 8 + 8)); };
@@ -219,7 +220,7 @@ test("the longest drawing gets onto the card whole, in the winner's rope, and th
   const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(3); prepare(scene); Object.assign(s, { over: true, winner: 1, score: [3, 21] });
   // Rings as long as a line in the water can be, each with many bends, and a cut with the most letters.
   const circle = (n, r, side, fish, at) => { let d = 0, was = null; const line = Array.from({ length: n }, (_, i) => { const a = i * 2 * Math.PI / (n - 1), q = r + 12 * Math.sin(9 * a), p = { x: 200 + q * Math.cos(a), y: 400 + q * Math.sin(a) }; d += was ? Math.hypot(p.x - was.x, p.y - was.y) : 0; was = p; return { ...p, d }; }); return { side, line, fish, at }; };
-  const cut = { ...circle(120, 90, 0, s.fish.slice(0, 11)), angle: 1 }, rings = [3, 5, 6].map((n, i) => circle(150, 110, 1, s.fish.slice(0, n), i)), end = ending({ rings, cuts: [{ ...cut, at: cut.line[0] }] }, { winner: 1, score: s.score, was: 3, next: 3 });
+  const cut = { ...circle(120, 90, 0, s.fish.slice(0, 11)), angle: 1 }, rings = [3, 5, 6].map((n, i) => circle(150, 110, 1, s.fish.slice(0, n), i)), end = ending({ rings, cuts: [{ ...cut, at: cut.line[0] }] }, { winner: 1, score: s.score, had: 2, scars: 2 });
   const paint = age => { made.sent.length = 0; const look = { ...plainLook(s), end, clock: age, effects: [{ kind: "end", winner: 1, at: 0 }] }; scene.draw(s, look, 1 / 60); draw(pencil().getContext(), s, look); return made.sent; };
   const [data, n] = paint(9)[0], far = [0, 0], burns = [0, 0]; let was = null; assert.ok(n < data.length * .97, "the ribbons are full");
   for (let i = 0; i < n; i += 12) { const side = data[i + 8], p = { x: data[i], y: data[i + 1] }; if (was && was.side === side && Math.hypot(p.x - was.x, p.y - was.y) < 14) far[side] += Math.hypot(p.x - was.x, p.y - was.y); was = { ...p, side }; burns[side] = Math.max(burns[side], data[i + 11]); }

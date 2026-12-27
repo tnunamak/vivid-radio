@@ -60,7 +60,7 @@ function needle(g, n, side, spine, t, scars = 0, hot = 0) {
   else line(g, path.slice(2), "#16bbcf", 2.4);
   line(g, [path[0], offset(2, -3), offset(4, -3)], light[side], 1.8);
   if (side) for (let i = 0; i < scars; i++) { // The marks that lost matches have left on Red, in the light of the line that made them.
-    const j = 2 + i % 3, way = i % 2 ? 1 : -1, last = i >= scars - 1, cut = [offset(j, 6 * way, 3), offset(j, -1 * way, -3)];
+    const j = i < 6 ? 2 + i % 3 : 5, way = i % 2 ? 1 : -1, last = i >= scars - 1, cut = [offset(j, 6 * way, 3), offset(j, -1 * way, -3)];
     g.save(); g.globalAlpha *= clamp(scars - i, 0, 1); if (last && hot) glow(g, cut[0].x, cut[0].y, 30, ice, hot); line(g, cut, "#3b0712", 4.2); line(g, cut, "#d8fbff", 2.2); g.restore();
   }
   const eye = offset(2, -1, 1);

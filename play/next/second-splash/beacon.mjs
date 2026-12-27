@@ -48,10 +48,10 @@ export function beacon() {
         if (old) Object.assign(old, p); else lit.push(p);
       }
     },
-    draw(tick) {
+    draw(tick, soft = 1) {
       at.forEach((v, i) => {
         const p = lit.at(-1 - i), { skirt, k } = p ? shine(p, tick) : { skirt: 0, k: 0 };
-        v.set(Math.sin(p?.a ?? 0), -Math.cos(p?.a ?? 0), skirt, k);
+        v.set(Math.sin(p?.a ?? 0), -Math.cos(p?.a ?? 0), skirt, k * soft);
       });
     },
   };

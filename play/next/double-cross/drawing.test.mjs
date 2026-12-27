@@ -39,7 +39,7 @@ const edge = line => ({ l: Math.min(...line.map(p => p.x)), r: Math.max(...line.
 test("in the end all of it stands on the glass, no ring lies on another, and the cut ring is open with its fish outside", () => {
   let cuts = 0;
   for (const { s, kept } of matches) for (const calm of [true, false]) {
-    const at = ending(kept, { winner: s.winner, score: s.score, was: 2, next: 3, calm }), end = at(9), { rings, turn } = drawing(kept, s.winner), whole = end.lines.slice(0, rings.length).map(q => edge(q.line));
+    const at = ending(kept, { winner: s.winner, score: s.score, had: 1, scars: 2, calm }), end = at(9), { rings, turn } = drawing(kept, s.winner), whole = end.lines.slice(0, rings.length).map(q => edge(q.line));
     assert.equal(end.left, 0); assert.equal(end.lines.length, rings.length + (turn ? 2 : 0), "something else is drawn"); assert.equal(end.lead, Math.abs(s.score[0] - s.score[1])); assert.deepEqual(end.score, s.score);
     for (const q of [...end.lines.flatMap(q => q.line), ...end.fish]) assert.ok(q.x > PLACE.left - 1 && q.x < PLACE.right + 1 && q.y > PLACE.top - 1 && q.y < PLACE.bottom + 1, "it leaves its place");
     whole.forEach((a, i) => { for (const b of whole.slice(i + 1)) assert.ok(a.r < b.l || b.r < a.l || a.b < b.t || b.b < a.t, "two rings lie on each other"); if (turn) assert.ok(a.b <= PLACE.above + 1); });
@@ -52,11 +52,12 @@ test("in the end all of it stands on the glass, no ring lies on another, and the
   assert.ok(cuts > 10);
 });
 
-test("Red has a scar from each level that was beaten, a new one opens before the eyes, and its two words come only with one and only once", () => {
-  const { kept } = matches[0], of = more => ending(kept, { winner: 0, score: [21, 7], was: 3, next: 4, ...more });
-  assert.equal(of()(.7).red, null); assert.equal(of()(1.4).red.scars, 2); assert.equal(of()(9).red.scars, 3); assert.ok(of()(1.67).red.hot > .8); assert.ok(of()(9).red.hot < 1e-9);
-  assert.equal(of({ was: 7, next: 7 })(1.67).red.hot, 0); assert.equal(of({ winner: 1, score: [7, 21], next: 2 })(9).red.scars, 1);
-  assert.equal(of({ scar: true })(9).tells, 1); assert.equal(of()(9).tells, 0); assert.equal(of({ scar: true, next: 3 })(9).tells, 0);
+test("a new scar opens before the eyes with one flash, two of them one after the other, and their two words come only with one and only once", () => {
+  const { kept } = matches[0], of = more => ending(kept, { winner: 0, score: [21, 7], had: 2, scars: 3, ...more }), flashes = at => { let n = 0; for (let age = 1; age < 3; age += .01) { const [a, b, c] = [-.01, 0, .01].map(d => at(age + d).red?.hot ?? 0); if (b > .8 && b >= a && b > c) n++; } return n; };
+  assert.equal(of()(.7).red, null); assert.equal(of()(1.29).red.scars, 2); assert.equal(of()(9).red.scars, 3); assert.equal(flashes(of()), 1); assert.ok(of()(9).red.hot < 1e-9);
+  const two = of({ scars: 4 }); assert.equal(flashes(two), 2); assert.ok(Math.abs(two(1.625).red.scars - 3) < .02 && two(1.625).red.hot < .1, "both open at once"); assert.equal(two(9).red.scars, 4);
+  assert.equal(flashes(of({ scars: 2 })), 0); assert.equal(flashes(of({ scars: 4, calm: true })), 0); assert.equal(of({ winner: 1, score: [7, 21], scars: 2 })(9).red.scars, 2);
+  assert.equal(of({ tell: true })(9).tells, 1); assert.equal(of()(9).tells, 0); assert.equal(of({ tell: true, scars: 2 })(9).tells, 0);
   assert.ok(of({ best: 13 })(9).news); assert.ok(!of({ best: 14 })(9).news); assert.equal(of({ best: 17 })(9).best, 17); assert.ok(!of()(9).news, "the first win over a Red beats nothing"); assert.ok(!of({ winner: 1, score: [2, 20], best: 5 })(9).news);
 });
 

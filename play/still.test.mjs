@@ -45,8 +45,8 @@ test("every game truly stops, goes on without a jump, and its recording stays th
     await stroke(); await touch("touchEnd"); await page.waitForFunction(tick => globalThis.playing.s.tick > tick + 60, was.tick);
     if (sang.includes("running")) assert.ok((await now(page)).loud.includes("running"), "the sound did not come back");
     const own = await page.evaluate(async id => {
-      const [{ GAMES, look }, { mark }] = await Promise.all([import("/next/games.mjs"), import("/kit/session.mjs")]), { s, log, level } = globalThis.playing;
-      return { seed: s.seed ?? 5, tune: GAMES[id].tune({ s, level }), log: log.slice(), ticks: s.tick, mark: mark(look(s)) };
+      const [{ GAMES, look }, { mark }] = await Promise.all([import("/next/games.mjs"), import("/kit/session.mjs")]), { s, log } = globalThis.playing;
+      return { seed: s.seed ?? 5, tune: GAMES[id].tune(globalThis.playing), log: log.slice(), ticks: s.tick, mark: mark(look(s)) };
     }, id);
     const log = GAMES[id].own ? own.log.map(GAMES[id].own).filter(Boolean) : own.log, last = log.filter(([tick]) => tick <= was.tick + 2).at(-1);
     assert.ok(!["d", "m"].includes(last[1]), "the finger is still down: " + last);
