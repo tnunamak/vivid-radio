@@ -52,6 +52,8 @@
     get stopped() { return stopped; },
     // Where the finger was that held the game as it was stopped. The game waits until one is down again.
     get held() { return held; },
+    // Whether a finger is on the game that the game knows of.
+    get down() { return fingers.size > 0; },
     stop() {
       clearTimeout(breath); breath = null; calls(false); if (stopped) return;
       const [finger] = fingers.values(); held = finger ? { x: finger.clientX, y: finger.clientY } : null;

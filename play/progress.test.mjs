@@ -61,6 +61,17 @@ test("a level the phone refuses goes on through the visit, and is gone when some
   const map = new Map([["progress:toy", { v: 1, far: 4 }], ["quiet", true]]), keep = { get: k => map.get(k), set: () => false };
   around(shelfOf(keep), () => { const best = longest(); best.load(); best.save({ far: 9 }); assert.equal(best.load().far, 9); map.delete("progress:toy"); assert.equal(best.load().far, 0, "a win came back after it was erased"); });
 });
+test("a win the phone refused is written as soon as there is room, and an erase takes it even when another page wrote since", () => {
+  const phone = more => { const map = new Map(more), room = { full: true }; return { map, room, keep: () => ({ get: k => map.get(k), set: (k, v) => !room.full && !!map.set(k, v) }) }; }, id = c => c.repeat(16);
+  // There is room again: the next look writes it, a later erase leaves nothing of it.
+  { const { map, room, keep } = phone([["phone", id("a")]]); around(shelfOf(keep()), () => { const best = longest(), steps = ladder("toy", { most: 9 }); best.load(); best.save({ far: 9 }); steps.anew(); steps.reach(4); room.full = false; best.load(); steps.anew(); assert.equal(map.get("progress:toy").far, 9); assert.equal(map.get("level:toy"), 4); map.clear(); assert.equal(best.load().far, 0); assert.equal(steps.anew(), 1); }); }
+  // Erased, and somebody has been here since, before this page looked again.
+  for (const [was, since] of [[[["phone", id("a")]], [["phone", id("b")]]], [[["quiet", true]], [["phone", id("b")]]]]) {
+    const { map, keep } = phone([...was, ["progress:toy", { v: 1, far: 4 }]]); around(shelfOf(keep()), () => { const best = longest(); best.load(); best.save({ far: 9 }); map.clear(); for (const [k, v] of [...since, ["progress:toy", { v: 1, far: 2 }]]) map.set(k, v); assert.equal(best.latest().far, 2, "an erased win came back beside " + JSON.stringify(was)); });
+  }
+  // Turning recording off is no erase.
+  { const { keep, map } = phone([["quiet", true], ["progress:toy", { v: 1, far: 4 }]]); around(shelfOf(keep()), () => { const best = longest(); best.load(); best.save({ far: 9 }); map.set("quiet", false); map.set("phone", id("a")); assert.equal(best.load().far, 4); map.set("quiet", true); map.set("phone", null); assert.equal(best.load().far, 9, "the switch erased a win"); }); }
+});
 test("in private both careers are seen joined, and the open one never learns of the private one", () => {
   const map = new Map(), consent = consentOf(map), far = () => saved("toy", 1, it => ({ far: whole(it.far, 0, 1e6, 0), hats: it.hats ?? [] }), (a, b) => ({ far: Math.max(a.far, b.far), hats: [...new Set([...a.hats, ...b.hats])] }));
   consent.turn(true); around(shelfOf(map), () => {

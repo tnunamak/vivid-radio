@@ -17,19 +17,22 @@ let frame = null, recorder = null, last = 0; globalThis.shelf = shelfOf(keep); /
 // The desk looks on from the start, so it knows of each touch whether recording was on at the time.
 const desk = createDesk({ keep }), page = () => frame?.contentWindow?.playing;
 
-// A busy phone may lift the finger from a button and never send the click. So the lift counts, and the
-// click that belongs to it does not, wherever it lands and however late: by then another button may lie
-// under the finger. A click by key or by a screen reader has no lift before it.
-let lifted = -Infinity, owed = false, pressed = null;
-addEventListener("pointerdown", () => { owed = false; }, true);
+// A busy phone may lift the finger from a button and never send the click. So the lift counts, of any
+// finger that went down on this button, and no click that a finger leaves behind does, wherever it lands
+// and however late: by then another button may lie under it. That may also be the finger that held the
+// game while another one opened the sheet. A click by key or by a screen reader has no finger before it.
+let touched = -Infinity, began = null; const pressed = new Map();
+const fingers = (view, more = []) => { for (const type of ["pointerdown", "pointerup", "pointercancel", ...more]) view.addEventListener(type, e => { touched = Math.max(touched, e.timeStamp + view.performance.timeOrigin); if (type === "pointerdown") began = e.target; }, true); };
+const left = e => e.detail > 0 && e.timeStamp + performance.timeOrigin - touched < 3000;
+fingers(globalThis); addEventListener("pointerup", e => { pressed.delete(e.pointerId); });
 function press(button, act) {
-  button.addEventListener("pointerdown", e => { pressed = e.isPrimary && !e.button ? button : null; });
-  button.addEventListener("pointercancel", () => { pressed = null; });
-  button.addEventListener("pointerup", e => { if (pressed !== button) return; pressed = null; lifted = e.timeStamp; owed = true; act(); });
-  button.addEventListener("click", e => { if (owed && e.detail && e.timeStamp - lifted < 3000) owed = false; else act(); });
+  button.addEventListener("pointerdown", e => { if (!e.button) pressed.set(e.pointerId, button); });
+  button.addEventListener("pointercancel", e => { pressed.delete(e.pointerId); });
+  button.addEventListener("pointerup", e => { if (pressed.get(e.pointerId) !== button) return; pressed.delete(e.pointerId); act(); });
+  button.addEventListener("click", e => { if (!left(e)) act(); });
 }
 // The list may come up under a finger that has just lifted from All games. That click opens nothing.
-list.addEventListener("click", e => { if (owed && e.detail && e.timeStamp - lifted < 3000) { owed = false; e.preventDefault(); e.stopPropagation(); } }, true);
+list.addEventListener("click", e => { if (left(e) && !list.contains(began)) { e.preventDefault(); e.stopPropagation(); } }, true);
 function open(id, seen) {
   desk.open(id, page(), seen); resting = false; ring.hidden = true; frame?.remove(); const { name, folder } = GAMES[id]; document.title = find("#name").textContent = name;
   list.hidden = true; stage.hidden = false; sheet.hidden = true; stage.inert = false;
@@ -39,6 +42,7 @@ function open(id, seen) {
     if (mine !== frame) return; const view = mine.contentWindow, colour = view.getComputedStyle(view.document.body).backgroundColor; document.body.style.background = colour; document.querySelector("[name=theme-color]").content = colour;
     if (!page()) recorder?.fault("The game did not start", folder); // Without it nothing would be recorded, and nobody would know.
     view.addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno));
+    fingers(view, ["touchend"]); // A stopped game lets no lift through, but this one.
     for (const type of ["pointerdown", "pointerup", "click"]) view.addEventListener(type, () => desk.look(page())); // After the game has taken it.
     view.addEventListener("pointerup", () => { if (!page()?.muted) page()?.sound.ready(); }); // An iPhone only wakes its sound as a finger lifts.
     view.addEventListener("keydown", e => { if (e.key === "Escape") rest(); });
@@ -69,7 +73,10 @@ function goOn(breath = BREATH) {
 }
 function goes() { if (!resting || !sheet.hidden || still()?.stopped) return; resting = false; ring.hidden = true; desk.rest(false, page()); }
 const hears = () => { const on = !page()?.muted, it = find("#sound"); it.setAttribute("aria-pressed", on); it.querySelector("i").textContent = on ? "on" : "off"; };
-press(find("#mark"), rest); press(find("#on"), () => goOn()); press(find("#all"), () => leave());
+press(find("#mark"), rest);
+// While another finger holds the game, this one stops it as it comes down.
+find("#mark").addEventListener("pointerdown", e => { if (!e.isPrimary && !e.button) { pressed.delete(e.pointerId); rest(); } });
+press(find("#on"), () => goOn()); press(find("#all"), () => leave());
 press(find("#again"), () => { goOn(0); goes(); sign("again")?.click(); desk.look(page()); });
 // What only this game has, such as a match for two. It is chosen while the game still stands.
 function more() {
@@ -85,14 +92,15 @@ addEventListener("keydown", e => { if (e.key === "Escape") if (sheet.hidden) res
 // The line about recording and its switch are one thing in three places: over the list, over the game
 // for somebody who has not seen it yet, and then always behind the sign. A phone that cannot keep that
 // it was seen shows it each time. It is seen by whoever chose a game under it, looked behind the sign,
-// said OK, or played a whole match below it and started the next.
-let news = keep.get("notice") !== true, under = null;
+// said OK, or played a whole match below it. It never goes while a finger is on the game, for the game
+// would jump under it.
+let news = keep.get("notice") !== true;
 function place() {
   if (!sheet.hidden) sheet.firstElementChild.append(told); else header.prepend(told);
-  header.hidden = !sheet.hidden || !!frame && !news; find("#fine").hidden = !frame;
+  header.hidden = !sheet.hidden || !!frame && !news && (header.hidden || !still()?.down); find("#fine").hidden = !frame;
 }
 function saw() { if (recorder && news) { news = false; keep.set("notice", true); } place(); }
-function below() { const it = page(); if (!news || !recorder || !it?.log?.length) return; if (under && under !== it.s) saw(); under = it.s; }
+function below() { const { s, log } = page() ?? {}; if (news && recorder && log?.length && (s.phase ? s.phase === "over" : s.over) && !still()?.down) saw(); else if (!news && frame && !header.hidden && sheet.hidden) place(); }
 press(find("#fine"), saw);
 
 function leave() { if (history.state?.list) history.back(); else { history.replaceState(null, "", address()); home(); } }

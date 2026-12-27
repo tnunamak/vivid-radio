@@ -21,7 +21,7 @@ export function saved(name, version, read, both = mine => mine) {
     latest(...more) {
       const mine = hold.get(stamp), at = shelf?.(stamp), kept = (at?.all?.(key) ?? [at?.get(key)]).filter(q => q && typeof q === "object"); later = kept[0]?.v > version;
       const all = [...(mine ? [mine] : []), ...(mine && later ? [] : kept)].map(q => read(q, ...more));
-      return all.length ? all.reduce((a, b) => both(a, b)) : read({}, ...more);
+      const now = all.length ? all.reduce((a, b) => both(a, b)) : read({}, ...more); if (mine && !later) it.save(now); return now;
     },
     // What a later version has written is read as far as it goes, and never written over.
     save(now) { hold.set(stamp, { ...now, v: version }, !later); return now; },

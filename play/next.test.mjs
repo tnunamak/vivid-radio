@@ -300,3 +300,35 @@ test("while a game runs there is one sign over it, and the line about recording 
     await page.goto(url + "?game=onepearl"); await ready(); await page.addStyleTag({ content: broken }); await assert.rejects(reach(page), undefined, broken + " was not noticed");
   }
 });
+test("a second finger on the sign stops the game at once, and no finger that lifts presses what lies under it", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
+  const { browser, url } = await lab(t), context = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true }), wait = ms => new Promise(r => setTimeout(r, ms));
+  const open = async id => {
+    const page = await context.newPage(), cdp = await context.newCDPSession(page); page.setDefaultTimeout(20000); await page.goto(url + "?game=" + id); await page.waitForFunction(() => !document.querySelector("header").className && document.querySelector("iframe")?.contentWindow.playing?.s);
+    // The fingers that are down after this, each [id, x, y]. One that is missing has lifted.
+    let down = []; const hands = async (...points) => { const gone = down.filter(([id]) => !points.some(p => p[0] === id)); await cdp.send("Input.dispatchTouchEvent", { type: gone.length ? "touchEnd" : points.length > down.length ? "touchStart" : "touchMove", touchPoints: (gone.length ? gone : points).map(([id, x, y]) => ({ id, x, y })) }); down = points; await wait(60); };
+    const middle = q => page.evaluate(q => { const { x, y, width, height } = document.querySelector(q).getBoundingClientRect(); return [x + width / 2, y + height / 2]; }, q), game = work => page.evaluate(work => { const { s, log } = document.querySelector("iframe").contentWindow.playing; return work === "tick" ? s.tick : work === "log" ? log.map(row => row.find(it => typeof it === "string")) : null; }, work);
+    return { page, hands, middle, game };
+  };
+  for (const id of ["doublecross", "unfell", "puff"]) await t.test(GAMES[id].name, async () => {
+    const { page, hands, middle, game } = await open(id); if (await page.isVisible("#fine")) await page.tap("#fine");
+    await page.tap("#mark"); const all = await middle("#all"), sign = await middle("#mark"); await page.tap("#on"); await page.touchscreen.tap(195, 300); await wait(700);
+    // The first finger holds the game exactly where All games will lie.
+    const a = [1, all[0], all[1]], pulled = [1, all[0] + 8, all[1] + 4]; await hands(a); await hands(pulled); await wait(150); const rows = (await game("log")).length; assert.ok(rows, "the finger did not hold the game");
+    await hands(pulled, [2, ...sign]); assert.ok(await page.isVisible("#sheet"), "the second finger did not stop it"); const last = (await game("log")).at(-1), was = await game("tick"); assert.ok(!["u", "up"].includes(last), "the held finger threw: " + last);
+    await hands(pulled); assert.ok(await page.isVisible("#sheet"), "the lift from the sign closed the sheet"); await hands(); await wait(400); assert.ok(await page.isVisible("#sheet"), "the lift of the held finger pressed a button"); assert.equal(await page.title(), GAMES[id].name); assert.equal(await game("tick"), was);
+    await page.tap("#on"); assert.ok(await page.isVisible("#ring")); await wait(700); assert.equal(await game("tick"), was, "it did not wait for the finger"); await hands([1, 195, 400]); await wait(300); assert.ok(await game("tick") > was); assert.equal(await page.isVisible("#ring"), false); await hands();
+    // One quick tap alone does it too, and a click that comes after it presses nothing.
+    await page.touchscreen.tap(...sign); assert.ok(await page.isVisible("#sheet")); await page.evaluate(() => document.querySelector("#all").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }))); await wait(200); assert.ok(await page.isVisible("#sheet"), "a late click pressed All games");
+    // A click without a finger, by key or by a screen reader, does.
+    await page.evaluate(() => document.querySelector("#on").click()); assert.equal(await page.isVisible("#sheet"), false); await page.close();
+  });
+  await t.test("the line about recording leaves after a whole match, and never while a finger is on the game", async () => {
+    await context.clearCookies(); const { page, hands, middle } = await open("doublecross"); await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForFunction(() => !document.querySelector("header").className && document.querySelector("iframe")?.contentWindow.playing?.s);
+    const there = () => page.isVisible("#record"), high = () => page.evaluate(() => document.querySelector("iframe").getBoundingClientRect().y); const top = await high(); assert.ok(top >= 44);
+    const a = [1, 195, 420]; await hands(a); await hands([1, 215, 400]); assert.ok(await there()); await page.evaluate(() => { const { s } = document.querySelector("iframe").contentWindow.playing; s.winner = 1; s.over = true; }); await wait(300); assert.equal(await high(), top, "the game jumped under the finger");
+    await hands(); await wait(300); assert.equal(await there(), false); assert.equal(await high(), 0);
+    // OK while the game is held: it is taken, and the line goes as the finger lifts.
+    await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForFunction(() => !document.querySelector("header").className && document.querySelector("iframe")?.contentWindow.playing?.s);
+    const fine = await middle("#fine"); await hands(a); await hands(a, [2, ...fine]); await hands(a); await wait(200); assert.equal(await page.evaluate(() => localStorage.getItem("lab:notice")), "true"); assert.equal(await high(), top); await hands(); await wait(200); assert.equal(await high(), 0); await page.close();
+  });
+});

@@ -46,7 +46,7 @@ export function shelfOf(keep) {
     },
   });
   // What the phone has of a name, and of the switch: null when it cannot be read.
-  const there = name => { try { const has = at => ((keep.look ?? keep.get).call(keep, at) ?? null) !== null; return { any: has("quiet") || has("phone"), own: Object.values(both(name)).some(it => it !== undefined) }; } catch { return null; } };
+  const there = name => { try { const at = it => (keep.look ?? keep.get).call(keep, it) ?? null, quiet = at("quiet"), phone = at("phone"); return { any: (quiet ?? phone) !== null, quiet, phone, own: Object.values(both(name)).some(it => it !== undefined) }; } catch { return null; } };
   // The stamp of now, and what the records may say: undefined where nobody knows.
   return Object.assign(shelf, { stamp: () => consent.stamp(), told, there });
 }
@@ -56,15 +56,16 @@ export function shelfOf(keep) {
 export function shelfHere() { let around; try { around = parent !== self && parent.shelf; } catch { /* Somebody else's page. */ } return around || shelfOf(phone); }
 
 // What the phone refused is held until the page is closed, for the stamp it was won with. If somebody
-// erases what this phone has kept, it goes too. The page around may be older than this one, and then
-// it does not know about that.
+// erases what this phone has kept, it goes too, also when another page has written since: the answer to
+// the switch never goes by itself, and without one the number never changes. Whoever looks and finds
+// something held tries to write it again, so it is only held while there is no room. The page around may
+// be older than this one, and then it does not know about any of that.
 export function holder(shelf, key) {
-  let value, at, was = null;
+  let value, at, was = null; const gone = now => was.own && !now.own || was.any && !now.any || now.quiet === null && ((was.quiet ?? null) !== null || (was.phone ?? null) !== null && was.phone !== now.phone);
+  const look = () => { const now = shelf?.there?.(key) ?? null; if (value !== undefined && now && was && gone(now)) value = undefined; was = now ?? was; };
+  globalThis.addEventListener?.("storage", look); // Another page wrote or erased something.
   return {
-    get(stamp) {
-      const now = shelf?.there?.(key) ?? null; if (value !== undefined && now && was && (was.own && !now.own || was.any && !now.any)) value = undefined;
-      was = now ?? was; return at === stamp ? value : undefined;
-    },
+    get(stamp) { look(); return at === stamp ? value : undefined; },
     // write: false only holds it.
     set(stamp, it, write = true) { value = write && shelf?.(stamp).set(key, it) ? undefined : it; at = stamp; was = shelf?.there?.(key) ?? null; },
   };
@@ -76,7 +77,7 @@ export function holder(shelf, key) {
 // match that has ended. falls: a level that also goes down, so the last one counts and not the highest.
 export function ladder(name, { from = 1, most, falls = false }) {
   const shelf = shelfHere(), key = "level:" + name, hold = holder(shelf, key), whole = v => Math.max(from, Math.min(most, Math.trunc(v?.at ?? v) || from)); let stamp;
-  const now = () => { const mine = hold.get(stamp), kept = whole(shelf(stamp).get(key, from)); return mine === undefined ? kept : falls ? whole(mine) : Math.max(whole(mine), kept); };
+  const now = () => { const mine = hold.get(stamp), kept = whole(shelf(stamp).get(key, from)); if (mine === undefined) return kept; const at = falls ? whole(mine) : Math.max(whole(mine), kept); hold.set(stamp, falls ? { at } : at); return at; };
   const take = () => { stamp = shelf.stamp(); return now(); };
   return { anew: take, look: () => shelf.stamp() === stamp ? undefined : take(), reach(level) { const to = whole(level); if (falls) hold.set(stamp, { at: to }); else if (to > now()) hold.set(stamp, to); } };
 }
