@@ -190,8 +190,9 @@ function board(g, s, effects, clock, quiet, calm, time_ = 1, all = 1) { // How m
 // What was won on the water, the cut that decided most, what it came to, and Red, who shows what comes next.
 function closes(g, it, t) {
   const solid = (a, f) => { if (a <= 0) return; g.save(); g.globalAlpha = Math.min(1, a); f(); g.restore(); };
-  for (const q of it.lines) { solid(q.fill * q.solid * .3, () => shape(g, q.line, color[q.side])); solid(q.solid, () => { thread(g, q.line, q.side); if (q.fire) burning(g, q.line, q.side, t, q.fire); }); }
+  for (const q of [...it.lines, ...it.rope.lines]) { solid(q.fill * q.solid * .3, () => shape(g, q.line, color[q.side])); solid(q.solid, () => { thread(g, q.line, q.side); if (q.fire) burning(g, q.line, q.side, t, q.fire); }); }
   for (const f of it.fish) solid(f.solid, () => fry(g, f.x, f.y, Math.atan2(f.vy, f.vx), Math.sin(f.id + t * 7) * 1.8, 1.1, color[f.side]));
+  for (const q of it.rope.open) solid(.75 * q.show, () => ring(g, q.x, q.y, q.size - .7, ice, 1.5));
   for (const q of it.sparks) glow(g, q.x, q.y, q.size, light[q.side] ?? gold, 1);
   const { red, cut, touch } = it, won = it.winner === 0, tint = it.news ? gold : light[it.winner] ?? "white";
   if (cut) solid(cut.show, () => big(g, cut.by ? `Red cut ${cut.fish} fish!` : `You cut ${cut.fish}!`, 200, PLACE.cut.words, 24, light[cut.by], 5, deep));

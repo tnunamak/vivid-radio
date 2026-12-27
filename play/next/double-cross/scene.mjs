@@ -216,13 +216,14 @@ export function createScene(canvas, paper) {
 
   // What was won on the water, the cut that decided most, what it came to, and Red, who shows what comes next.
   function closes(it, t) {
-    for (const q of it.lines) {
+    for (const q of [...it.lines, ...it.rope.lines]) {
       if (q.fill) area(q.line, 0, q.side, q.fill * q.solid);
       // No ribbon is longer than its share, so a long ring takes several.
       const { line } = q, most = (MOST - 4) * 2;
       for (let i = 0; i < line.length - 1;) { let j = i + 1; while (j < line.length - 1 && line[j + 1].d - line[i].d < most) j++; ribbon(line.slice(i, j + 1), q.side, q.solid, Infinity, true, 0, q.fire); i = j; }
     }
     for (const f of it.fish) little(f.x, f.y, Math.atan2(f.vy, f.vx), 1.15, f.id * 1.7 + t * 7, f.side === null ? 0 : f.side ? 1 : -1, f.solid);
+    for (const q of it.rope.open) put(RING, q.x, q.y, q.size, 0, 0, .75 * q.show, .8);
     for (const q of it.sparks) put(SPARK, q.x, q.y, q.size, 0, q.side, 1, 0);
     const { red, cut, touch } = it, won = it.winner === 0, ink = it.winner === null ? 2 : it.news ? 4 : it.winner; // What was won is ice, the biggest win is gold.
     if (cut) line_(cut.by ? ["Red cut", cut.fish, "fish!"] : ["You cut", cut.fish, "!"], 200, PLACE.cut.words, 25, cut.by, cut.show);

@@ -11,7 +11,7 @@ import { FREE, arrived, freed, marks, ripe } from "./sight.mjs";
 import { SLOW, createPace } from "./pace.mjs";
 import { BARS, WAY, barX, createScene, springs } from "./scene.mjs";
 import { draw } from "./water.mjs";
-import { ending } from "./drawing.mjs";
+import { PLACE, ending } from "./drawing.mjs";
 
 const nothing = () => {}, begin = (seed, more) => start(seed, { snap: true, level: 1 + seed % LEVELS, force: 40 * (1 + seed % LEVELS), ...more });
 // The plain picture bakes its glow on a second canvas.
@@ -184,6 +184,16 @@ test("a crossing that breaks nothing is seen, an empty ring says that nothing wa
   const empty = long => ({ kind: "loop", side: 0, catch: [], polygon: line.slice(0, long), paths: [line.slice(0, long)], rest: line.slice(40) }), none = letters({ kind: "rise" }); assert.equal(letters(empty(40)) - none, 4, "+0 and its shadow"); assert.equal(letters(empty(12)) - none, 0, "a turn on the spot is no ring");
 });
 
+test("both pictures show the whole rope: every Red still to come has its open ring", () => {
+  const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(3); prepare(scene); Object.assign(s, { over: true, winner: 1, score: [3, 21] });
+  const paint = scars => { made.sent.length = 0; const g = pencil().getContext(), rounds = [], pen = [], end = ending({ rings: [], cuts: [] }, { winner: 1, score: s.score, had: scars, scars }), look = { ...plainLook(s), end, clock: 9, calm: true, effects: [{ kind: "end", winner: 1, at: 0 }] }; g.arc = (x, y, r) => rounds.push([x, y, r]); g.lineTo = (x, y) => pen.push([x, y]); scene.draw(s, look, 1 / 60); draw(g, s, look); const [strip, n] = made.sent[0]; return { signs: signsOf(made.sent), rounds, pen, strip: Array.from({ length: n / 12 }, (_, i) => strip.slice(i * 12, i * 12 + 2)), rope: end(9).rope }; };
+  for (const scars of [0, 1, 6, 7]) {
+    const { signs, rounds, pen, strip, rope: { lines, open } } = paint(scars), here = (x, y, list) => list.some(q => Math.abs(q[0] - x) < .01 && Math.abs(q[1] - y) < .01); assert.equal(open.length, scars && 7 - scars);
+    for (const q of open) assert.ok(here(q.x, q.y, signs) && here(q.x, q.y, rounds), "a place is missing");
+    for (const p of lines.flatMap(q => q.line)) { assert.ok(here(p.x, p.y, pen) || p === lines[0].line[0], "the plain rope has a gap"); assert.ok(strip.some(q => Math.hypot(q[0] - p.x, q[1] - p.y) < 2.5), "the rope has a gap"); }
+  }
+});
+
 test("nothing burns before the lesson has lit it", () => {
   const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(2); prepare(scene); s.needles[1].wake = Array.from({ length: 181 }, (_, i) => ({ x: 20 + 2 * i, y: 400, d: 2 * i })); Object.assign(s.needles[1], { x: 380, y: 400 });
   const most = burns => { made.sent.length = 0; scene.draw(s, { ...plainLook(s), burns }, 1 / 60); const [data, n] = made.sent[0]; let all = 0; for (let i = 0; i < n; i += 12) all = Math.max(all, data[i + 11]); return all; };
@@ -220,10 +230,10 @@ test("the longest drawing gets onto the card whole, in the winner's rope, and th
   const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil()), s = begin(3); prepare(scene); Object.assign(s, { over: true, winner: 1, score: [3, 21] });
   // Rings as long as a line in the water can be, each with many bends, and a cut with the most letters.
   const circle = (n, r, side, fish, at) => { let d = 0, was = null; const line = Array.from({ length: n }, (_, i) => { const a = i * 2 * Math.PI / (n - 1), q = r + 12 * Math.sin(9 * a), p = { x: 200 + q * Math.cos(a), y: 400 + q * Math.sin(a) }; d += was ? Math.hypot(p.x - was.x, p.y - was.y) : 0; was = p; return { ...p, d }; }); return { side, line, fish, at }; };
-  const cut = { ...circle(120, 90, 0, s.fish.slice(0, 11)), angle: 1 }, rings = [3, 5, 6].map((n, i) => circle(150, 110, 1, s.fish.slice(0, n), i)), end = ending({ rings, cuts: [{ ...cut, at: cut.line[0] }] }, { winner: 1, score: s.score, had: 2, scars: 2 });
+  const cut = { ...circle(120, 90, 0, s.fish.slice(0, 11)), angle: 1 }, rings = [3, 5, 6].map((n, i) => circle(150, 110, 1, s.fish.slice(0, n), i)), end = ending({ rings, cuts: [{ ...cut, at: cut.line[0] }] }, { winner: 1, score: s.score, had: 7, scars: 7 });
   const paint = age => { made.sent.length = 0; const look = { ...plainLook(s), end, clock: age, effects: [{ kind: "end", winner: 1, at: 0 }] }; scene.draw(s, look, 1 / 60); draw(pencil().getContext(), s, look); return made.sent; };
   const [data, n] = paint(9)[0], far = [0, 0], burns = [0, 0]; let was = null; assert.ok(n < data.length * .97, "the ribbons are full");
-  for (let i = 0; i < n; i += 12) { const side = data[i + 8], p = { x: data[i], y: data[i + 1] }; if (was && was.side === side && Math.hypot(p.x - was.x, p.y - was.y) < 14) far[side] += Math.hypot(p.x - was.x, p.y - was.y); was = { ...p, side }; burns[side] = Math.max(burns[side], data[i + 11]); }
+  for (let i = 0; i < n; i += 12) { const side = data[i + 8], p = { x: data[i], y: data[i + 1] }; if (was && was.side === side && Math.hypot(p.x - was.x, p.y - was.y) < 14) far[side] += Math.hypot(p.x - was.x, p.y - was.y); was = { ...p, side }; if (p.y < PLACE.bottom) burns[side] = Math.max(burns[side], data[i + 11]); }
   const real = q => q.reduce((all, p, i) => i ? all + Math.hypot(p.x - q[i - 1].x, p.y - q[i - 1].y) : 0, 0), all = end(9).lines.filter(q => q.side === 1).reduce((sum, q) => sum + real(q.line), 0);
   assert.ok(Math.abs(far[1] / all - 1) < .03, `${Math.round(far[1])} of ${Math.round(all)} is drawn`); assert.equal(burns[1], 1); assert.ok(burns[0] < .5, "the cut ring burns like a catch");
   assert.equal(shoalOf(made.sent).length, 3 + 5 + 6 + 11, "only the fish of the drawing are left"); assert.equal(made.kinds[1], 1); assert.equal(made.bent[0], Math.fround(end(9).red.x));

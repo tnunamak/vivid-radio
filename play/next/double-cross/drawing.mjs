@@ -3,15 +3,17 @@
 // Both pictures paint the same list (ending), each with its own rope and thread.
 import { W, clamp, dist, mix } from "../../kit/run.mjs";
 import { closing } from "./closing.mjs";
+import { LEVELS } from "./rules.mjs";
 import { curled } from "./sight.mjs";
 import { inside, ring } from "./wake.mjs";
 
 const MOST = 3, WORTH = 5, CATCHES = 260; // CATCHES: how far the pen is ahead when a closed ring is all on fire.
 const SLASH = 62; // Half of the stroke that goes through a line.
 const soft = p => p * p * (3 - 2 * p), spin = a => Math.atan2(Math.sin(a), Math.cos(a));
-// Where everything of an ending lies. Behind Red, to the left, there is room for a rope with knots.
+// Where everything of an ending lies. Red pulls the rope with the knots behind him.
 export const PLACE = { left: 40, right: W - 40, top: 100, bottom: 505, above: 280, cut: { y: 381, r: 82, words: 488 },
-  best: 535, result: 570, score: 607, red: { x: 246, y: 680, size: 2.15 }, says: { x: 172, y: 638 }, touch: { x: 330, y: 662 }, again: 700 };
+  best: 535, result: 570, score: 607, red: { x: 264, y: 680, size: 2.15 }, says: { x: 172, y: 638 }, touch: { x: 330, y: 662 }, again: 700,
+  rope: { from: -12, to: 200, y: 690, first: 12, step: 17, wide: 8.8, tall: 14.5 } };
 
 // Watches a match and keeps what its drawing may need. It only looks.
 export function tale() {
@@ -94,6 +96,20 @@ function play(turn) {
   };
 }
 
+// Your own rope, with a knot for every Red that was ever beaten. A knot is a closed ring of the line itself, the move of the game.
+// The rope burns as far as the last knot. From there to Red it is thread, with an open ring for every Red still to come.
+// knots: 1.5 is one knot, and one half tied. fire is low, or the flames would fill the rings.
+export function rope(knots, x = 0) {
+  if (!knots) return { lines: [], open: [] };
+  const { from, to, y, first, step, wide, tall } = PLACE.rope, all = [], lie = u => y + 2 * Math.sin(u * .045), tied = i => clamp(knots - i, 0, 1); let long = 0, last = 0;
+  for (let u = from; u <= to; u += .5) {
+    const i = clamp(Math.round((u - first) / step), 0, LEVELS - 1), done = tied(i), q = (u - first) / step - i + .5, on = done && q > 0 && q < 1, a = q * 2 * Math.PI, loose = soft(Math.min(1, done * 1.6)) * (1.4 - .4 * done); // It is tied loosely, and pulled tight.
+    const p = { x: x + u + (on ? wide * loose * Math.sin(a) : 0), y: lie(u) - (on ? tall * loose * (1 - Math.cos(a)) / 2 : 0) }; if (all.length) long += dist(p, all.at(-1)); all.push({ ...p, d: long }); if (on) last = all.length - 1;
+  }
+  return { lines: [{ line: all.slice(0, last + 1), fire: .35 }, { line: all.slice(last), fire: 0 }].filter(q => q.line.length > 1).map(q => ({ ...q, side: 0, fill: 0, solid: 1 })),
+    open: Array.from({ length: LEVELS }, (_, i) => ({ x: x + first + i * step, y: lie(first + i * step) - 5.5, size: 4.5, show: 1 - tied(i) })).filter(q => q.show) };
+}
+
 // Everything that an ending shows, for the seconds since the end. had, scars: how many scars Red had before this match, and has now.
 // best: the biggest win before this match, 0 if there was none. tell: nobody has said yet what a scar is.
 export function ending(kept, { winner, score, had, scars, best = 0, tell = false, calm = false }) {
@@ -110,7 +126,7 @@ export function ending(kept, { winner, score, had, scars, best = 0, tell = false
     });
     if (again && on.drawing) { const it = again(on.turn, place, clamp(on.drawing * 3, 0, 1)); lines.push(...it.lines); fish.push(...it.fish); sparks.push(...it.sparks); }
     const come = soft(on.rival), k = PLACE.red;
-    return { left: 1 - on.clear, board: 1 - on.board, lines, fish, sparks, score, best: news ? lead : winner === 0 ? best : 0, news, lead, winner, words: on.result, second: on.best, touch: on.touch,
+    return { left: 1 - on.clear, board: 1 - on.board, lines, rope: come ? rope(mix(had, scars, on.change), -(1 - come) * 330) : rope(0), fish, sparks, score, best: news ? lead : winner === 0 ? best : 0, news, lead, winner, words: on.result, second: on.best, touch: on.touch,
       cut: turn ? { by: 1 - turn.side, fish: turn.fish.length, show: clamp((on.turn - .2) / .25, 0, 1) } : null, tells: tell && fresh ? on.change : 0,
       // New scars open before the eyes, one after the other, each with one flash.
       red: come ? { x: k.x - (1 - come) * 330, y: k.y, size: k.size, show: Math.min(1, come * 3), swims: 1 - come, scars: mix(had, scars, on.change), hot: fresh && !calm ? Math.abs(Math.sin(on.change * fresh * Math.PI)) : 0, turn: soft(on.change) } : null };

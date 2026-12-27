@@ -2,9 +2,9 @@
 // way to the glass. The order of the ending keeps nobody waiting for the result.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { random } from "../../kit/run.mjs";
+import { dist, random } from "../../kit/run.mjs";
 import { PARTS, closing } from "./closing.mjs";
-import { PLACE, drawing, ending, tale } from "./drawing.mjs";
+import { PLACE, drawing, ending, rope, tale } from "./drawing.mjs";
 import { LEVELS, start, step } from "./rules.mjs";
 import { inside } from "./wake.mjs";
 
@@ -59,6 +59,31 @@ test("a new scar opens before the eyes with one flash, two of them one after the
   assert.equal(flashes(of({ scars: 2 })), 0); assert.equal(flashes(of({ scars: 4, calm: true })), 0); assert.equal(of({ winner: 1, score: [7, 21], scars: 2 })(9).red.scars, 2);
   assert.equal(of({ tell: true })(9).tells, 1); assert.equal(of()(9).tells, 0); assert.equal(of({ tell: true, scars: 2 })(9).tells, 0);
   assert.ok(of({ best: 13 })(9).news); assert.ok(!of({ best: 14 })(9).news); assert.equal(of({ best: 17 })(9).best, 17); assert.ok(!of()(9).news, "the very first win beats nothing"); assert.ok(!of({ winner: 1, score: [2, 20], best: 5 })(9).news);
+});
+
+// Where a line passes over itself, as the two places on its way.
+function crossings(line) {
+  const all = [], side = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  for (let i = 1; i < line.length; i++) for (let j = i + 2; j < line.length; j++) { const [a, b, c, d] = [line[i - 1], line[i], line[j - 1], line[j]]; if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) all.push([i, j]); }
+  return all;
+}
+test("the rope has seven places before Red's tail: a closed ring for every Red beaten, and an open one on the thread for every other", () => {
+  assert.deepEqual(rope(0), { lines: [], open: [] });
+  for (let n = 1; n <= LEVELS; n++) {
+    const { lines: [burns, thread], open } = rope(n), ties = crossings(burns.line), tail = PLACE.red.x - 137; assert.equal(ties.length, n); assert.equal(open.length, LEVELS - n); assert.equal(crossings(thread.line).length, 0);
+    assert.ok(burns.fire > 0 && burns.fire <= .4, "flames fill the rings"); assert.equal(thread.fire, 0); assert.ok(dist(burns.line.at(-1), thread.line[0]) < 1, "the rope is torn");
+    const rings = ties.map(([i, j]) => burns.line.slice(i, j)), boxes = rings.map(edge); // A line is 4 wide.
+    for (const [i, b] of boxes.entries()) { const o = { x: (b.l + b.r) / 2, y: (b.t + b.b) / 2 }; assert.ok(Math.min(...rings[i].map(p => dist(p, o))) > 4.2, "there is no hole in the ring"); assert.ok(b.l > 2 && b.r + 2 < tail, "it is hidden"); if (i) assert.ok(b.l - boxes[i - 1].r > 4.5, "two rings are one"); }
+    for (const [i, q] of open.entries()) { assert.ok(q.x + q.size < tail && q.show === 1); assert.ok(q.x - q.size > (i ? open[i - 1].x + q.size : boxes.at(-1).r + 2), "places lie on each other"); assert.ok(thread.line.some(p => dist(p, q) < q.size + 2), "it is not on the thread"); }
+  }
+});
+
+test("a knot is tied with its scar, and none is ever untied", () => {
+  const { kept } = matches[0]; for (const calm of [true, false]) for (const [had, scars] of [[0, 0], [0, 2], [2, 3], [5, 7], [7, 7]]) {
+    const at = ending(kept, { winner: 0, score: [21, 7], had, scars, calm }), knots = q => q.rope.lines.length ? LEVELS - q.rope.open.reduce((sum, o) => sum + o.show, 0) : 0; let was = 0;
+    assert.equal(knots(at(.7)), 0); assert.equal(knots(at(9)), scars);
+    for (let age = .85; age < 3; age += .02) { const q = at(age), n = knots(q); assert.ok(Math.abs(n - q.red.scars) < 1e-9, "Red and the rope tell two stories"); assert.ok(n >= was && n >= had); was = n; }
+  }
 });
 
 test("the result is there within a second, everything within two, and with reduced motion each part comes at once", () => {
