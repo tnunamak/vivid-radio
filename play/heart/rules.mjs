@@ -1,6 +1,6 @@
 // The heart is only state and fingers. Music arrives as already-known beats and openings.
 export const W=400,H=760,HZ=120,DT=1/HZ
-export const DEFAULT={speed:112,accel:3.8,drag:1.25,turn:4.8,pull:155,reach:150,line:38,towSlow:.012,huntFast:.005,massPull:.018,surge:65,contact:13,immune:.6,boost:0,boostTime:.8,sling:.35,fade:2.5,ownSlow:0,tire:0,loot:0,revised:false}
+export const DEFAULT={speed:112,accel:3.8,drag:1.25,turn:4.8,pull:155,reach:150,line:26,towSlow:0,huntFast:0,massPull:.018,surge:65,contact:13,immune:1.2,boost:60,boostTime:.8,sling:.35,fade:2.5,ownSlow:0,tire:.010}
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const wrap=(x,w)=>((x%w)+w)%w
 export const delta=(a,b,w)=>{let d=b-a; if(d>w/2)d-=w; if(d< -w/2)d+=w; return d}
@@ -23,9 +23,9 @@ export function begin(seed,constants={},ablation={}){
     const a=phase+i*Math.PI*2/3
     return {x:wrap(hx+Math.cos(a)*100,W),y:wrap(hy+Math.sin(a)*100,H),vx:0,vy:0,down:false,surge:0}
   })
-  return {seed,tick:0,k:{...DEFAULT,...constants},ablation:{noPull:false,noDouble:false,noSurge:false,...ablation},players,
+  return {seed,tick:0,k:{...DEFAULT,...constants},ablation:{noPull:false,noSurge:false,...ablation},players,
     heart:{x:hx,y:hy,vx:0,vy:0,tower:-1,since:0,towRings:0},beatCount:0,lastBeatTower:-1,lastBeatSince:-1,blockedBeat:[0,0,0],rings:[0,0,0],flowers:[0,0,0],
-    earned:[0,0,0],spent:[0,0,0],bloomed:[0,0,0],takeCount:0,pickCount:0,lastOpen:0,openings:0}
+    earned:[0,0,0],spent:[0,0,0],bloomed:[0,0,0],banked:[0,0,0],openedRings:[0,0,0],looted:0,openedLoose:0,takeCount:0,pickCount:0,lastOpen:0,openings:0}
 }
 function movePlayer(s,p,input,i,mass){
   const k=s.k,down=!!input?.down, towing=s.heart.tower===i, oldSpeed=Math.hypot(p.vx,p.vy)
@@ -36,9 +36,10 @@ function movePlayer(s,p,input,i,mass){
   const maxSpeed=k.speed*(towing?1/(1+k.towSlow*mass+k.ownSlow*Math.min(12,s.rings[i])+k.tire*Math.min(24,s.heart.towRings)):1+Math.min(.38,k.huntFast*mass))*(down?1:.35)+(towing&&s.heart.stolen&&s.tick-s.heart.since<k.boostTime*HZ?k.boost:0)
   const aim=d>1e-9?Math.min(1,d):0,ax=d?dx/d:0,ay=d?dy/d:0
   if(down&&input.flick&&s.rings[i]>0&&!s.ablation.noSurge){
+    if(towing&&s.rings[i]===s.heart.towRings)s.heart.towRings--;
     s.rings[i]--;s.spent[i]++;p.surge=.48
     p.vx+=ax*k.surge;p.vy+=ay*k.surge
-    if(towing){if(k.revised)s.blockedBeat[i]=s.beatCount+2;release(s)}
+    if(towing){s.blockedBeat[i]=s.beatCount+2;release(s)}
   }
   // Steering and acceleration are distinct: changing direction is not a new velocity.
   const turn=k.turn*(towing?1/(1+k.towSlow*mass):1)
@@ -48,7 +49,7 @@ function movePlayer(s,p,input,i,mass){
   if(!aim){vx=p.vx*(1-k.drag*DT);vy=p.vy*(1-k.drag*DT)}
   let v=Math.hypot(vx,vy);const fade=Math.max(goal,v-(v-goal)*k.fade*DT);if(v>fade&&v>0){vx*=fade/v;vy*=fade/v}
   // The heart deflects nearby swimmers. Its close pass can add a bounded impulse,
-  // but the tangential component bleeds: circling is not a motor.
+  // with no extra sideways damping; turning and speed fade bound the sling.
   if(!s.ablation.noPull&&down&&!towing){
     const x=delta(p.x,s.heart.x,W),y=delta(p.y,s.heart.y,H),D=Math.hypot(x,y)
     if(D>1e-6&&D<k.reach){
@@ -66,10 +67,11 @@ function movePlayer(s,p,input,i,mass){
 }
 export function release(s){
   // The heart keeps its own velocity when the line goes slack.
+  if(s.heart.tower>=0)s.banked[s.heart.tower]+=s.heart.towRings
   s.heart.tower=-1;s.heart.since=s.tick;s.heart.towRings=0
 }
 function attach(s,id,stolen){
-  if(stolen&&s.k.loot){const from=s.heart.tower,n=Math.min(s.heart.towRings,s.rings[from]);s.rings[from]-=n;s.rings[id]+=n;s.looted=(s.looted??0)+n}
+  if(stolen){const from=s.heart.tower,n=Math.min(s.heart.towRings,s.rings[from]);s.rings[from]-=n;s.rings[id]+=n;s.looted=(s.looted??0)+n}
   if(stolen)s.takeCount++;else s.pickCount++
   s.heart.stolen=stolen;s.heart.tower=id;s.heart.since=s.tick;s.heart.towRings=0
 }
@@ -86,8 +88,9 @@ function tow(s){
 }
 export function opening(s,size){
   const tower=s.heart.tower,age=tower<0?null:(s.tick-s.heart.since)/HZ
-  const colours=s.rings.map((n,i)=>(n+(i===tower&&!s.ablation.noDouble?(s.k.revised?Math.min(4,n,s.heart.towRings):n):0))*size)
-  for(let i=0;i<3;i++){s.flowers[i]+=colours[i];s.bloomed[i]+=s.rings[i];s.rings[i]=0}
+  s.openedLoose+=s.heart.towRings
+  const colours=s.rings.map(n=>n*size)
+  for(let i=0;i<3;i++){s.flowers[i]+=colours[i];s.openedRings[i]+=s.rings[i];s.bloomed[i]+=s.rings[i];s.rings[i]=0}
   const r=random((s.seed+Math.imul(++s.openings,7919))|0)
   s.heart={x:70+r()*(W-140),y:100+r()*(H-200),vx:0,vy:0,tower:-1,since:s.tick,towRings:0}
   s.lastOpen=s.tick
@@ -95,10 +98,10 @@ export function opening(s,size){
 }
 export function pullForce(k,mass,d,turn,maxSpeed){
   const raw=k.pull*(1+Math.min(2,mass*k.massPull))*(1-d/k.reach)**2
-  return k.revised?Math.min(raw,.7*turn*maxSpeed):raw
+  return raw
 }
-export const ringMass=s=>{const n=s.rings[0]+s.rings[1]+s.rings[2];return s.k.revised?Math.min(12,n):n}
-const canTouch=(s,i)=>s.players[i].down&&(!s.k.revised||s.beatCount>=s.blockedBeat[i])
+export const ringMass=s=>{const n=s.rings[0]+s.rings[1]+s.rings[2];return Math.min(12,n)}
+const canTouch=(s,i)=>s.players[i].down&&s.beatCount>=s.blockedBeat[i]
 // One 120 Hz step; each hand supplies only a drag, lift, or flick. No wall clock or rendering.
 export function step(s,inputs,{beat=false,openingSize=null}={}){
   s.tick++;const h=s.heart,k=s.k,mass=ringMass(s)
@@ -129,12 +132,12 @@ export function step(s,inputs,{beat=false,openingSize=null}={}){
   }
   if(beat){
     s.beatCount++
-    if(h.tower>=0&&(!k.revised||s.lastBeatTower===h.tower&&s.lastBeatSince===h.since)){
+    if(h.tower>=0&&s.lastBeatTower===h.tower&&s.lastBeatSince===h.since){
       s.rings[h.tower]++;s.earned[h.tower]++;h.towRings++
     }
     s.lastBeatTower=h.tower;s.lastBeatSince=h.since
   }
-  const ripen=openingSize===null&&(k.revised?s.rings[0]+s.rings[1]+s.rings[2]>=32:s.tick-s.lastOpen>=40*HZ)
+  const ripen=openingSize===null&&s.rings[0]+s.rings[1]+s.rings[2]>=32
   return openingSize!==null||ripen?opening(s,openingSize??.3):null
 }
 export function replay(seed,log,constants,ablation){
