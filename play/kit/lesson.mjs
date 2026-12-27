@@ -11,8 +11,9 @@
 // know nothing of it. What happened in it is told as short rows (`rows`), for the desk to pass on:
 //
 //   { game, what, why, uses, ms }   ms is the time since the first match began, uses the right moves so far.
+//                                   A row from a later match has neither, for they would tell of the first one.
 //   what   begin, hand (it was shown), touch, wrong or step or right (why says the words), skip, done,
-//          idea (a later match said one).
+//          idea (a later match said one). Restart begins again, with a begin of its own.
 //   alone  with right: nobody had to show the hand since the right move before it.
 //
 // So a visit tells when somebody first touched the glass, when the first right move came, how many
@@ -44,10 +45,16 @@
 //          again: ms, with yes or no, asks renew() for a fresh start after that time.
 //          x, y and shape may be getters, where the thing moves on while its answer is shown.
 //          how.up is how many ticks the finger has been off the glass, how.far is how far it went,
-//          how.still how many ticks it has rested.
+//          how.still how many ticks it has rested, how.pull how many it has pulled, how.ticks how long it is
+//          there. After half of the move has worked, half is true and all of them count anew.
+// rests    (s, how) => yes, when the sea should wait for a finger that rests on the glass and has not pulled yet.
+//          Nobody's first move goes wrong because they took their time. The page asks waits().
 // place    (x, y, z) => [x, y] on the page, for what is in the picture. glass does so for the hand.
-// begin    () => {} the page puts the first match on. done() puts the real one on.
-// renew    uses => {} the page puts a fresh start of the first match on.
+// match    () => the state of the match that somebody came for: the one that waits while the first one is on.
+// begin    wait => {} the page puts the first match on. wait is that match, and it stays what `playing` shows.
+// renew    (uses, wait) => {} the page puts a fresh start of the first match on.
+// done     wait => {} the page puts the real one on, from wait and from nothing of the first match: the same
+//          seed, level and number of players. lesson.test.mjs asks this of every page that has a lesson.
 // ideas    [{ id, text, when, did }], what later matches teach, in order. when(s) is the moment one is
 //          good for something, and then its few words are said. did(s) sees somebody do it unasked, and
 //          then nobody has to say it. A match teaches one new idea at most, and
@@ -58,7 +65,7 @@ import { shelfOf } from "./shelf.mjs";
 import { createHand, WIDE } from "./hand.mjs";
 
 const SVG = "http://www.w3.org/2000/svg", HESITATE = 3000, LOST = 7000, YES = 1500, WAKE = 1500, FADE = 300;
-const TICK = 1000 / 120, SIGN = [950, 600], TOUCH = 300, LIFT = 320, AFTER = 1500, SETTLE = 120;
+const TICK = 1000 / 120, RESTS = 8, SIGN = [950, 600], TOUCH = 300, LIFT = 320, AFTER = 1500, SETTLE = 120;
 const LOOK = `
 .lesson{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden;margin:0;padding:0;font:800 34px/1.1 system-ui,sans-serif;letter-spacing:0;text-align:center;color:#fff}
 .lesson>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
@@ -99,11 +106,25 @@ export function follower(way) {
   };
 }
 
-export function createLesson({ name, canvas, wake, say, path, judge, you, demo, place, goes = you, rival, onward, glass = place, begin, done, renew = () => {}, chime = () => {}, calm = false, ideas = [], needs = 2, clock = () => performance.now() }) {
+// What a finger does. One that rests trembles by a point or two, and that is no pull yet.
+export const press = (x = 0, y = 0) => ({ up: 0, far: 0, still: 0, ticks: 0, pull: 0, half: false, x, y, from: { x, y } });
+export const rests = (from, x, y) => Math.hypot(x - from.x, y - from.y) < RESTS;
+export function moves(how, x, y) {
+  const far = Math.hypot(x - how.x, y - how.y); how.x = x; how.y = y; if (far > 1) how.still = 0;
+  if (how.pull) how.far += far; else if (!rests(how.from, x, y)) { how.pull = 1; how.far = Math.hypot(x - how.from.x, y - how.from.y); }
+  return far;
+}
+export function ages(how) { how.ticks++; how.still++; if (how.up) how.up++; else if (how.pull) how.pull++; }
+export const halfway = how => ({ ...press(how.x, how.y), up: how.up, half: true });
+
+export function createLesson({ name, canvas, wake, say, path, judge, you, demo, place, goes = you, rival, onward, glass = place, match = () => null, begin, done, renew = () => {}, rests: slow = () => false, chime = () => {}, calm = false, ideas = [], needs = 2, clock = () => performance.now() }) {
   let around; try { around = parent !== self && parent.shelf; } catch { /* Somebody else's page. */ }
   const shelf = around || shelfOf(keep), key = "learnt:" + name, rows = [], button = document.querySelector("#how"), notes = [];
   let on = false, uses = 0, began = 0, told = 0, acted = 0, how = null, fresh = true, hand = null, words = null, answer = null, leaving = 0, later = 0, asked = false, helped = false, ui = null, seen = null, gone = null, open = null, run = null, shown = null, waits = false, pressed = false, trail = [], next = null;
-  const learnt = () => !!shelf(shelf.stamp()).get(key, 0);
+  // What this match teaches is kept, and told, as what it was when the match began: in private or not.
+  let stamp = shelf.stamp(), untouched = true, wait = null;
+  // Whoever played the game before it had a first match knows it. A phone counts a match from its first touch.
+  const learnt = () => { const mine = shelf(shelf.stamp()); return !!mine.get(key, 0) || shelf.learnt?.get(key) === shelf.stamp() || mine.get("plays:" + name, 0) > 0; };
   // The elements are made when they are first needed, so that whoever knows the game never waits for them.
   function glassware() {
     if (ui) return ui; const style = make("style"); style.textContent = LOOK;
@@ -113,23 +134,25 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
     const foe = make("i"); foe.textContent = "Your rival"; foe.style.color = "#ffab7a"; svg.append(...shape, burst, ...way, ...other, ...sign); root.append(svg, hand, command, yes, foe); document.head.append(style); document.body.append(root);
     return ui = { root, command, yes, shape, burst, way, other, foe, sign, hand, pose };
   }
-  const row = (what, why, more) => { if (rows.length < 60) rows.push({ game: name, what, ...(why && { why: String(why).slice(0, 60) }), ...more, uses, ms: Math.round(clock() - began) }); };
+  const row = (what, why, more) => { if (rows.length < 60) rows.push({ game: name, what, ...(why && { why: String(why).slice(0, 60) }), ...more, ...(on && { uses, ms: Math.round(clock() - began) }) }); };
   // Skip stands over the first match. Afterwards the sign is one of those that the page around shows over the stopped game (./still.mjs).
   function name_it() { if (!button) return; button.textContent = on ? "Skip" : "?"; button.title = on ? "" : "Show me the move"; button.setAttribute("aria-label", on ? "Skip to the match" : button.title); if (on) button.removeAttribute("data-sign"); else button.setAttribute("data-sign", "more"); }
-  function help(now, live = false) { drop(); hand = { from: now, turns: 0, live }; helped = true; row("hand"); }
+  function help(now, live = false) { drop(); hand = { from: now, turns: 0, live }; }
   // A hand that could be seen fades. One that had not come yet has nothing to fade.
   function leaves() { if (run && run.ms >= run.sign) gone = { at: clock() }; }
   // The copy goes, and the match itself is back.
   function stop() { const had = run; run = null; trail = []; if (had?.demo) demo.end(); }
   function drop() { hand = null; stop(); }
-  function first() { drop(); pressed = false; on = waits = true; uses = 0; next = null; how = answer = words = null; leaving = later = 0; asked = false; began = acted = told = clock(); fresh = true; begin(); row("begin"); help(began); name_it(); }
+  function first() { drop(); stamp = shelf.stamp(); pressed = false; on = waits = true; uses = 0; next = null; how = answer = words = null; leaving = later = 0; asked = false; began = acted = told = clock(); fresh = true; wait = match(); begin(wait); row("begin"); help(began); name_it(); }
   // The last picture lies over the first one of what comes next, and fades.
   function melt() {
     try { const from = canvas(), box = from.getBoundingClientRect(), copy = make("canvas"); copy.width = from.width; copy.height = from.height; copy.getContext("2d").drawImage(from, 0, 0); copy.className = "melting"; Object.assign(copy.style, { left: box.left + "px", top: box.top + "px", width: box.width + "px", height: box.height + "px" }); document.body.append(copy); requestAnimationFrame(() => requestAnimationFrame(() => { copy.style.opacity = 0; const fade = copy.getAnimations?.()[0]?.finished, gone = () => copy.remove(); if (fade) fade.then(gone, gone); else gone(); })); } catch { /* Then it is a cut. */ }
   }
   function leave(why) {
-    row(why); drop(); pressed = false; on = false; words = answer = null; leaving = later = 0; shelf(shelf.stamp()).set(key, 1); name_it();
-    melt(); done(); words = { text: wake, until: Infinity };
+    row(why); drop(); pressed = false; on = false; words = answer = null; leaving = later = 0; name_it();
+    // A phone that takes nothing knows it until the page around is closed.
+    if (!shelf(stamp).set(key, 1)) (shelf.learnt ??= new Map()).set(key, stamp);
+    melt(); done(wait); words = { text: wake, until: Infinity };
     next = onward ? { left: onward.times } : null; if (why === "done") open = []; // The match right after has enough with the move itself.
   }
   if (button) button.onclick = e => { e.stopPropagation?.(); if (on) leaving = -1; else { asked = true; help(clock()); } };
@@ -155,29 +178,32 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
         run = { way, ms: 0, sign: hand.live || !you ? 0 : SIGN[+!!hand.turns], lift, long: way.reduce((sum, p, i) => sum + (i ? p.ms : 0), 0), demo: on && demo && !hand.live, ticks: 0, next: follower(way) };
         if (run.demo) demo.begin();
       }
+      if (!hand.seen && run.ms > run.sign) { hand.seen = helped = true; row("hand"); } // It may have been called and never have come.
       if (run.demo) for (const due = (run.ms - run.sign - TOUCH) / TICK; run && run.ticks < due; run.ticks++) demo.step(run.next());
       return !!run.demo;
     },
+    // Before the page steps its first match. Yes: a finger rests, so let the match wait.
+    waits(s) { return on && !leaving && !later && !!how && !how.up && !how.pull && !!slow(s, how); },
     // What a finger did, in the game's own coordinates of the glass.
     touch(letter, x, y) {
       const now = clock(); if (words?.until === Infinity) words = null;
-      if (letter === "d") { pressed = true; leaves(); drop(); asked = false; how = { up: 0, far: 0, still: 0, x, y }; acted = now; if (on && !leaving) row("touch"); }
+      if (letter === "d") { if (!on && untouched) { untouched = false; const now = shelf.stamp(); if (now !== stamp) { stamp = now; if (open?.length) open = null; } } pressed = true; leaves(); drop(); asked = false; how = press(x, y); acted = now; if (on && !leaving) row("touch"); }
       if (letter === "u" || letter === "c") pressed = false; // Also when the try was judged under the finger.
-      if (!how) return; const far = Math.hypot(x - how.x, y - how.y); how.far += far; how.x = x; how.y = y; if (far > 1) { acted = now; how.still = 0; } if (hand?.live && (hand.moved = (hand.moved ?? 0) + far) > 16) drop();
+      if (!how) return; const far = moves(how, x, y); if (far > 1) acted = now; if (hand?.live && (hand.moved = (hand.moved ?? 0) + far) > 16) drop();
       if (letter === "u" || letter === "c") { how.up = 1; acted = now; }
     },
     // After every step of the first match.
     saw(s) {
-      if (!on || leaving || later) return; if (how) { how.still++; if (how.up) how.up++; }
-      const v = judge(s, how ?? { up: 0, far: 0, still: 0 }); if (!v) return; const now = clock(); if (v.again) later = now + v.again;
+      if (!on || leaving || later) return; if (how) ages(how);
+      const v = judge(s, how ?? press()); if (!v) return; const now = clock(); if (v.again) later = now + v.again;
       if (v.yes) { uses = v.all ? needs : uses + 1; row("right", v.yes, { alone: !helped }); helped = false; answer = { v, at: now, big: uses >= needs }; words = null; drop(); how = null; acted = told = now + (uses === 1 ? YES : 0); fresh = false; chime("yes", uses); if (v.all || uses >= needs) leaving = now + WAKE; }
-      else if (v.step) { row("step", v.step); how = { ...how, far: 0, still: 0 }; acted = told = now; if (!uses) { fresh = true; help(now + 250, true); } chime("step"); }
+      else if (v.step) { row("step", v.step); how = how && halfway(how); acted = told = now; if (!uses) { fresh = true; help(now + 250, true); } chime("step"); }
       else { row("wrong", v.no); words = { text: v.no, until: now + 2600, no: true }; how = null; if (later) drop(); else help(now + 350); told = now; chime("no"); }
     },
     // After every step of a real match.
     watch(s) {
       if (on) return; if (next && onward.did(s) && --next.left <= 0) next = null;
-      const mine = shelf(shelf.stamp()), at = idea => "idea:" + name + ":" + idea.id; open ??= ideas.filter(idea => !mine.get(at(idea), 0));
+      const mine = shelf(stamp), at = idea => "idea:" + name + ":" + idea.id; open ??= ideas.filter(idea => !mine.get(at(idea), 0));
       const did = open.filter(idea => idea.did?.(s)); for (const idea of did) { mine.set(at(idea), 1); open.splice(open.indexOf(idea), 1); }
       const now = open.said ? null : open.find(idea => idea.when(s)); if (!now) return;
       mine.set(at(now), 1); open.splice(open.indexOf(now), 1); open.said = true; words = { text: now.text, until: clock() + 2600 }; row("idea", now.text);
@@ -187,13 +213,13 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, demo, 
     // The page starts a match of its own choice.
     quit() { if (!on) return; drop(); row("skip"); on = false; words = answer = null; leaving = later = 0; name_it(); },
     // A new match.
-    hush() { open = null; for (const n of notes.splice(0)) n.el?.remove(); if (!on) { words = next = null; drop(); } },
+    hush() { open = null; stamp = shelf.stamp(); untouched = true; for (const n of notes.splice(0)) n.el?.remove(); if (!on) { words = next = null; drop(); } },
     // After every picture, in the same frame.
     draw(s) {
       if (!on && !hand && !words && !next && !notes.length && !answer) { if (seen) { seen = null; glassware().root.style.display = "none"; } return; }
       const now = clock(), g = glassware(); if (!seen) { seen = true; g.root.style.display = ""; }
       if (leaving && (leaving < 0 || now > leaving)) { leave(leaving < 0 ? "skip" : "done"); }
-      if (on && !leaving && later && now > later) { later = 0; melt(); drop(); pressed = false; renew(uses); how = null; acted = told = now; if (fresh) help(now + 100); return; }
+      if (on && !leaving && later && now > later) { later = 0; melt(); drop(); pressed = false; renew(uses, wait); how = null; acted = told = now; if (fresh) help(now + 100); return; }
       if (on && !leaving && !later && !hand) if (now - acted > HESITATE) help(now); else if (now - told > LOST) { fresh = true; told = now; if (!how) help(now); } // A try that is still going on is left alone. When nothing comes of it, that is hesitating.
       if (words && now > words.until) words = null;
       const text = words?.text ?? (on && !leaving && (fresh || hand) || asked && hand ? say(s) : next ? onward.say(s) : null);

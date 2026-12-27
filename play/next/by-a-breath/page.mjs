@@ -35,10 +35,9 @@ const lesson = createLesson({
     step(rows) { for (const row of rows) game.send(...row); game.tick(); if (!muted) sound.tick(game.s); time += STEP; },
     end() { ({ game, elapsed, time } = kept); kept = null; },
   },
-  begin() { const seed = (real ?? game).s.seed; reset(seed); real = game; game = race(seed, first.practice(seed)); tries = 0; },
-  renew(uses) { tries = uses; const { seed } = real.s, wait = real; reset(seed); real = wait; game = race(seed, first.practice(seed, uses)); },
-  done() { reset(real.s.seed); },
+  match: () => (real ?? game).s, begin() { teach(real ?? game, 0); }, renew(uses) { teach(real, uses); }, done({ seed }) { reset(seed); },
 });
+function teach(wait, uses) { const { seed } = wait.s; tries = uses; reset(seed); real = wait; game = race(seed, first.practice(seed, uses)); }
 function send(letter, x, y) { game.send(letter, x, y); lesson.touch(letter, x, y); }
 // Why the lead changed.
 function tell(s) {

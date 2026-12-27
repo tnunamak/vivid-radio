@@ -32,9 +32,9 @@ const lesson = createLesson({
   name: "unfell", canvas: () => canvas, calm: calm.matches, wake: "Now beat Violet!", say: first.say, path: first.path, judge: first.judge, you: first.you, goes: first.goes, place,
   // The hand pulls in a copy.
   demo: { after: 2200, begin() { kept = s; s = structuredClone(s); }, step(rows) { fly(rows); }, end() { s = kept; kept = null; } },
-  begin() { teach((real ?? s).seed, 0); }, renew(uses) { teach(real.seed, uses); }, done() { reset(start(real.seed)); },
+  match: () => real ?? s, begin(wait) { teach(wait, 0); }, renew(uses, wait) { teach(wait, uses); }, done({ seed, pair }) { reset(start(seed, { pair })); },
 });
-function teach(seed, uses) { reset(start(seed)); real = s; s = first.practice(seed, uses); s.taught = true; }
+function teach(wait, uses) { reset(first.practice(wait.seed, uses)); real = wait; s.taught = true; }
 // Why somebody scored. The one who pulled last did not bring the star over.
 function tell() {
   for (const e of s.events) if (e.kind === "land" && s.point >= 0) {

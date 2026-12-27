@@ -21,14 +21,14 @@ let muted=ask.has("quiet"), lost=false, shown="", elapsed=0, seen=0, asleep=fals
 let maker, model, following, waves, example, introduced=false, real=null; // The match that waits while the first one teaches.
 const none=[];
 const lesson=createLesson({
-  name:"hitch", canvas:()=>canvas, calm:matchMedia("(prefers-reduced-motion: reduce)").matches, wake:"Beat the serpent!", say:first.say, judge:first.judge, you:first.you,
+  name:"hitch", canvas:()=>canvas, calm:matchMedia("(prefers-reduced-motion: reduce)").matches, wake:"Beat the serpent!", say:first.say, judge:first.judge, you:first.you, rests:first.rests,
   path() { if(log.length)return null; const [x,y]=lesson.at(s.sun); return first.path(s.seed,{x:x/scale,y:y/scale}); },
   // The hand hunts in the hunt of show.mjs, which makes the same stroke.
   demo:{ begin() { exhibit(); example.m.lesson=false; example.m.taught=true; }, step() { if(!example.done)example.done=example.next(); move(example.m,example.s,STEP); }, end() { example=null; } },
   place(x,y,z=0) { const v=example?.m ?? m, u=v.width/v.size/(1-z*.052), dx=(x-v.x)*u, dy=(y-v.y)*u, c=Math.cos(v.tilt), r=Math.sin(v.tilt); return [v.width/2+c*dx-r*dy, v.height/2+r*dx+c*dy]; },
   glass:(x,y)=>[x*scale,y*scale],
-  begin:()=>open((real??s).seed,{level:1},true), renew:()=>open(real.seed,{level:1},true),
-  done() { introduced=true; open(real.seed); },
+  match:()=>real??s, begin:({seed})=>open(seed,{level:1},true), renew:(uses,{seed})=>open(seed,{level:1},true),
+  done({seed}) { introduced=true; open(seed); },
 });
 
 function buffer() {
@@ -50,6 +50,7 @@ function resize() {
 // Live hunts always use the first current. Only a recording supplies a level.
 function open(seed,tune={level:1},teach=false) {
   example=null; lesson.hush();
+  if(teach) first.stroke(seed);
   real=teach ? GAMES.hitch.begin({start,step},seed,tune).s : null;
   match=GAMES.hitch.begin({start,step},seed,tune); s=match.s;
   m=movement(innerWidth,innerHeight);
@@ -150,7 +151,7 @@ function frame(now) {
   previous=now;
   if(log.length)elapsed+=dt;
   if(lesson.shows(example?.s ?? s)) { if(display.sample(ms))buffer(); }
-  else if(!log.length) idle(dt,ms);
+  else if(!log.length || lesson.waits(s)) idle(dt,ms);
   else if(!s.over) {
     if(display.sample(ms))buffer();
     debt+=dt;
