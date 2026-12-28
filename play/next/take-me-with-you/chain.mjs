@@ -4,6 +4,7 @@
 import { clamp, mix } from "../../kit/run.mjs";
 import { whole } from "../../kit/progress.mjs";
 import { glint, ring, tint } from "./brush.mjs";
+import { ASKS } from "./fork.mjs";
 import { hanging, paintDiver } from "./divers.mjs";
 
 export const RACES = 18;
@@ -13,14 +14,14 @@ export const moonOf = race => MOONS.findLast(m => race >= m.from) ?? MOONS[0];
 // So many hands hang from this moon.
 export const held = (moon, won) => clamp(won - moon.from + 1, 0, moon.hands);
 
-// What the phone keeps: the dress of each hand, in the order of the races. Whoever came further before there was a
+// What the phone keeps: the dress of each hand, in the order of the races, and what has been tried (./trial.mjs). Whoever came further before there was a
 // chain has those hands too, in some dress.
 const some = i => 1 + i * 7 % 10, dress = (v, i) => { const q = whole(v, -6, 10, 0); return q === 0 || q === -1 ? some(i) : q; };
 export function read(it, level = 1) {
   const hands = Array.isArray(it?.hands) ? it.hands.slice(0, RACES).map(dress) : []; while (hands.length < Math.min(RACES, level) - 1) hands.push(some(hands.length));
-  return { hands, won: hands.length };
+  return { hands, won: hands.length, tried: ASKS.map(q => q.id).filter(id => Array.isArray(it?.tried) && it.tried.includes(id)) };
 }
-export const both = (a, b) => a.hands.length >= b.hands.length ? a : b;
+export const both = (a, b) => ({ ...a.hands.length >= b.hands.length ? a : b, tried: ASKS.map(q => q.id).filter(id => a.tried.includes(id) || b.tried.includes(id)) });
 export const joined = (now, silk) => { const hands = [...now.hands, dress(silk, now.hands.length)].slice(0, RACES); return { ...now, hands, won: hands.length }; };
 
 // Where a moon stands when a race is over, small enough that its whole chain fits between it and the sea. foot: what
@@ -42,15 +43,15 @@ export function chain(g, { x, r, y, link, top, sea }, { moon, hands, joins = nul
     if (lit > 0 && lit < 1) ring(g, u.x, u.y, u.r + 34 * lit, 2.6, 0xfffdf0, (1 - lit) * shown, 0, Math.PI * 2, 32);
     for (let i = 0; i < next.hands; i++) g.disc(u.x, u.y + u.r + 8 + i * 7.5, 2, i < own ? 0xffd45a : 0xc9c9ec, (i < own ? 1 : .5) * shown, 8);
   }
-  // The hands that are still missing, down to the sea: the same dots that show a flight.
-  for (let j = Math.max(1, full + 1); j <= moon.hands; j++) {
-    const a = at(j - 1), b = at(j), one = j === full + 1;
-    for (let i = 1; i < 5; i++) g.disc(mix(a.x, b.x, i / 5), mix(a.y, b.y, i / 5), 1.5, WHITE, .6 * shown, 7);
-    const wide = one ? 8 + still * 1.4 * Math.sin(time * 5) : 5; ring(g, b.x, b.y, wide, 4.4, RIM, .55 * shown, 0, Math.PI * 2, 20); ring(g, b.x, b.y, wide, one ? 2.2 : 1.4, one ? 0xffd45a : WHITE, (one ? 1 : .7) * shown, 0, Math.PI * 2, 20);
-  }
-  const k = link * .74, body = (i, silk, upper, lower, chest) => paintDiver(g, hanging({ id: i + 2, silk, k, p: chest, hand: upper, second: lower, side: i % 2 ? 1 : -1, time: calm ? 0 : time }), calm ? 0 : time, false);
+  const k = link * .74, body = (i, silk, upper, lower, chest, shade) => paintDiver(g, hanging({ id: i + 2, silk, k, p: chest, hand: upper, second: lower, side: i % 2 ? 1 : -1, time: calm ? 0 : time, shade }), calm ? 0 : time, false);
   const place = i => { const a = at(i), b = at(i + 1); return { x: (a.x + b.x) / 2 + (i % 2 ? 1 : -1) * link * .3, y: (a.y + b.y) / 2 }; };
+  // Whoever is still missing, down to the sea: the shape of somebody, in the colour of the evening. The next one is gold, and reaches up.
   g.alpha(shown);
+  for (let i = moon.hands - 1; i >= full; i--) {
+    const next = i === full, a = at(i), up = { x: a.x, y: a.y + (next ? 5 + still * 2 * Math.sin(time * 5) : 1) };
+    body(i, 0, up, i + 1 < moon.hands ? at(i + 1) : null, place(i), next ? 0xe2b04c : 0x6a76ae);
+    if (next) for (const [w, c, l] of [[4.4, RIM, .6], [2, 0xffd45a, 1]]) ring(g, a.x, a.y, 7, w, c, l * shown, 0, Math.PI * 2, 20);
+  }
   const own = hands.slice(moon.from - 1, moon.from - 1 + had);
   for (let i = 0; i < own.length; i++) body(i, own[i], at(i), i + 1 < own.length || joins !== null && comes === 1 ? at(i + 1) : null, place(i));
   if (joins !== null && comes > 0) {

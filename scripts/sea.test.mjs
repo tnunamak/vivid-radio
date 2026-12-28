@@ -46,6 +46,27 @@ test("swimmers stop looking for walls beyond their reach and let go of a previou
   assert.equal(swim(40), false); assert.equal(fish.push, 0)
   assert.ok(swim(39)); assert.ok(fish.push > 0)
 })
+// Above 2 the wings of moth and plume fold (life-dream.js). Only a rival in a match says that, so no wild one may, however loud and fast it gets.
+test("no wild swimmer folds its wings, in the loudest burst and behind the fastest lead", async () => {
+  const THREE = await import("three"), {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const {create} = await import("../public/sea/life.js"); hooks.deregister()
+  const music = {...Object.fromEntries(HEARD.map(name => [name, 1])), hush: 0, intimacy: 0}, most = {party: 0, host: 0, great: 0}
+  for (const seed of [1, 2, 3]) {
+    let s = seed; const random = () => (s = s * 16807 % 2147483647) / 2147483647
+    const water = {glsl: "", uniforms: {}, burst: 1, loud: 1, bold: 1, stage: {crowd: 1, id: -1}, opening: seed, clear: () => .1}
+    const lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0)}, camera = new THREE.PerspectiveCamera(); camera.position.set(0, 0, 9)
+    const life = create({THREE, random, water, quality: {amount: 1, detail: 1}, early: [], renderer: null}), small = life.object.userData.life.find(part => part.parties)
+    for (let n = 0; n < 1800; n++) {
+      lead.velocity.set(0, n % 600 < 300 ? 40 : 0, 0); lead.position.addScaledVector(lead.velocity, 1 / 60); camera.position.addScaledVector(lead.velocity, 1 / 60)
+      life.step({t: n / 60, dt: 1 / 60, n, music, life: 1, dial: 1, lead, camera})
+      for (const p of small.parties) for (const f of p.fish) most.party = Math.max(most.party, f.drive)
+      const [host, great] = small.more; for (const f of host) most.host = Math.max(most.host, f.drive); for (const f of great) most.great = Math.max(most.great, f.drive)
+    }
+    life.dispose()
+  }
+  assert.ok(most.party > 1.4 && most.host > 1.4 && most.great > 0, "loud enough to show it: " + JSON.stringify(most))
+  for (const [who, drive] of Object.entries(most)) assert.ok(drive <= 2, who + " reaches a drive of " + drive)
+})
 test("the tip of one strand cannot pull the next rope along with it", async () => {
   const THREE = await import("three"), {createStrands, NODES, ARMS} = await import("../public/sea/hero-strands.js")
   const ropes = createStrands(THREE, () => .4, 3), other = createStrands(THREE, () => .4, 3)
