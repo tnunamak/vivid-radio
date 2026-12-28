@@ -5,7 +5,7 @@
 // Whatever goes wrong or is left, end() gives the sea its water back at once.
 import {ROOM, MIDDLE, HIGH, highOf} from "./river.js"
 
-export const REST = 6, LAST = 15, SHORT = 100, PATIENCE = 65, AFTER = 30, WATER = 155, FAREWELL = 4 // seconds of the open sea before a match is asked for; how long the end of one stays; with less calm water than this left the next match needs other water; how long to wait for calm water (the sea itself says no after 60 at the most); how long to leave the sea alone when it has none; how much of it a match asks for
+export const REST = 6, LAST = 15, SHORT = 100, PATIENCE = 65, AFTER = 30, WATER = 155, FAREWELL = 4, TELLS = .4 // seconds of the open sea before a match is asked for; how long the end of one stays; with less calm water than this left the next match needs other water; how long to wait for calm water (the sea itself says no after 60 at the most); how long to leave the sea alone when it has none; how much of it a match asks for; how long what is said of a match that broke off stays; when the line about the recording comes after an end
 /** May a match ask for its water now? What cannot be cut short would only use up the time of the search: a dive, a visit inside, somebody on the way through a gate, and a drawn world, which comes seldom. An open gate that nobody is in closes by itself (portal.js). */
 export const mayAsk = ({portal, door, dive, plane, temple}) => !!portal && !portal.lead && !portal.cam && portal.ink !== 1 && !door?.stage && !dive?.active && !(dive?.k > 0) && !plane?.active && !temple?.on
 /** What somebody reads whose match was broken off with its sea. Nobody has won or lost. */
@@ -25,8 +25,8 @@ export function flight(age, from, to, score) {
   return [x + (score[0] - x) * e, y + (score[1] - y) * e, 1 - .32 * e]
 }
 
-/** load() -> {createVisit, withSound}: the game and its sounds, without which it can also be played. sound: what they may use of the radio (doors.js, soundOf). moved(on): somebody has entered, or is home again. now(): real seconds, which also pass while the sea rests. */
-export function createRiver({load, sound, cuesFrom, moved = () => {}, page = window, now = () => performance.now() / 1000}) {
+/** load() -> {createVisit, withSound}: the game and its sounds, without which it can also be played. sound, station: what they may use of the radio and which station it plays (doors.js, soundOf, stationOf). moved(on): somebody has entered, or is home again. now(): real seconds, which also pass while the sea rests. */
+export function createRiver({load, sound, station, cuesFrom, moved = () => {}, page = window, now = () => performance.now() / 1000}) {
   const {document} = page, el = (kind, more) => Object.assign(document.createElement(kind), more), style = el("style"), layer = el("div", {id: "river"}), out = el("button", {type: "button", className: "out", textContent: "×"}), again = el("button", {type: "button", className: "again"}), line = el("div", {className: "line", hidden: true})
   style.textContent = `#river{position:fixed;z-index:1;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font:700 1px/1 system-ui,sans-serif;visibility:hidden}#river.on{visibility:visible}
 #river>span,#river>i{pointer-events:none;position:absolute;left:0;top:0;transform-origin:0 0;opacity:0;will-change:transform,opacity;white-space:nowrap;font-style:normal;font-variant-numeric:tabular-nums;text-shadow:0 0 3px #14060f,0 1px 6px #14060fcc}
@@ -59,9 +59,11 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
     early = null; if (held) { touch("c", held); held = null } // the same place of the glass is another place of the match now: that is no swipe, so the finger is let go where it was
     box.left = b.left; box.top = b.top; box.width = b.width; box.height = b.height; part.high = highOf(b.width / b.height)
   }
+  /** Can the line about the recording be read? A dialog of the radio lies over everything, and at an end the line comes a moment later (numbers). */
+  const legible = () => here && !document.querySelector("dialog[open]") && !(view.phase === "over" && view.over <= TELLS)
   async function enter() {
     const mine = ++turnOf; on = true; since = 0; for (const f of fly) f.at = -9
-    try { const {createVisit, withSound} = await (coming ??= load()); if (!on || mine !== turnOf) return; if (!visit) { const sounds = withSound && sound, plain = createVisit({cuesFrom, line, sound: sounds || null, readable: () => here}); visit = sounds ? withSound(plain, {...sound, bands: () => radio.bands}) : plain } } catch { coming = null; if (mine === turnOf) end(); return } // a weak signal: the sea stays as it is
+    try { const {createVisit, withSound} = await (coming ??= load()); if (!on || mine !== turnOf) return; if (!visit) { const sounds = withSound && sound, plain = createVisit({cuesFrom, line, sound: sounds || null, station, readable: legible}); visit = sounds ? withSound(plain, {...sound, bands: () => radio.bands}) : plain } } catch { coming = null; if (mine === turnOf) end(); return } // a weak signal: the sea stays as it is
     view = visit.view; world.water.river = part; visit.begin({room: ROOM}, world.water.match)
   }
   /** The water is there. Until then the first match is looked for unseen, which can take a minute, and whoever listens keeps the sea as it is. */
@@ -108,7 +110,7 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
     const over = view.phase === "over", {winner} = view, comes = over ? soft((view.over - (winner ? .3 : .8)) / .2) : 0, looks = view.phase === "asking" && !world.water.match?.ready && since > 1
     if (over) { const next = visit.career?.evening, [x, y] = at(200, 520); put(told, endOf(view.scores, winner), x, y, (winner ? 34 : 44) / 40 * k, comes, COLOURS[winner]); again.textContent = next > visit.match.s.evening ? "Evening " + next : "Again" }
     else { const [x, y] = at(200, 560); put(told, "Looking for calm water", x, y, 24 / 40 * k, looks ? 1 : 0, "#fff3ec") }
-    turnOn("asks", comes > 0); turnOn("told", !over || view.over > .4)
+    turnOn("asks", comes > 0); turnOn("told", !over || view.over > TELLS)
     // The words of a first match, and the finger that shows what they mean.
     const w = view.word; if (w.text !== lesson) { lesson = w.text; read = t } if (!w.text || view.phase !== "playing" && view.phase !== "ready") { put(said, null, 0, 0, 1, 0); put(hand, null, 0, 0, 1, 0); return }
     const a = (t - read) % 1.1 / 1.1, e = a * a * (3 - 2 * a), moves = w.hand === "swipe" || w.hand === "drag", [x, y] = at(200, 598), [fx, fy] = at(200 + (moves ? (e - .5) * 80 * w.dx : 0), 668 + (moves ? (e - .5) * 80 * w.dy : w.hand === "lift" ? -34 * e : w.hand === "hold" ? -26 * Math.max(0, 1 - 3 * a) : 0)), in_ = Math.min(1, (t - read) * 8) * show

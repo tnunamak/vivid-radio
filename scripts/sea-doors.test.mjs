@@ -217,6 +217,10 @@ test("a sea that is built again leaves whoever is in a game in peace", async () 
 })
 test("a game in the sea is as loud as the radio is here: silent when it is muted or plays on another device", () => {
   const audio = {muted: false, volume: .6}, machine = {}, view = {document: {getElementById: id => id === "audio" ? audio : null}, effectsContext: () => machine, remotePlayback: () => away}; let away = false; const {volume, context} = page.soundOf(view)
+  const radio = (mode, track = {id: "a"}, context = null) => page.stationOf({jamPlayer: {state: () => ({mode, track}), queue: () => ({context})}})()
+  assert.equal(radio("live"), ""); assert.equal(radio("live", null, {station: "night"}), "", "a queue that waits is not heard"); assert.equal(radio("private"), "", "a song of the library, heard again"); assert.equal(radio("private", {id: "a"}, {title: "Liked"}), "")
+  assert.equal(radio("private", {id: "a"}, {station: "night"}), "night", "also while it plays a song from the library"); assert.equal(radio("private", {id: "a", station: "night"}), "night"); for (const own of [{private: true}, {room: "x"}]) assert.equal(radio("private", {id: "a", ...own}), null)
+  for (const unknown of [radio("private", null), radio("other"), page.stationOf({})(), page.stationOf({jamPlayer: {state() { throw Error() }}})()]) assert.equal(unknown, null)
   assert.equal(volume(), .6); assert.equal(context(), machine); away = true; assert.equal(volume(), 0); away = false; audio.muted = true; assert.equal(volume(), 0); assert.equal(page.soundOf({document: {getElementById: () => null}}).volume(), 0)
 })
 test("a match in the sea hears all that the page knows of the song, and goes when the picture is lost", async () => {

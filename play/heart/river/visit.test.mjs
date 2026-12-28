@@ -24,10 +24,10 @@ globalThis.document={hidden:false,createElement:name=>new Element(name),addEvent
 const{createVisit,read,both}=await import("./visit.mjs"),settled=()=>new Promise(r=>setTimeout(r,5))
 const rows=Array.from({length:12000},(_,n)=>({beat:n%36===0,level:.5}));rows.cues=[30,60,95].map(t=>({t,size:.7}));while(!warm());
 let now=0,phones=0
-function phone({line=new Element("p"),off=false,has=null,seed=3,sound=null,readable}={}){
+function phone({line=new Element("p"),off=false,has=null,seed=3,sound=null,readable,station=()=>"",post=null}={}){
   const number=(++phones).toString(16).padStart(16,"0"),disk=globalThis.localStorage=new Disk(),page=keepOn(disk),site=[],made=[];if(has)page.set("progress:river",{v:1,...has});page.set("phone",number);if(off)consentOf(keep).turn(false)
-  const load=async()=>hears=>{const r=createRecorder({...hears,keep,shelf:disk,clock:()=>1e12+now*1000,every:()=>{},wait:()=>{},post:async text=>{const body=JSON.parse(text);assert.ok(pieceOk(body),"the site would refuse this: "+text.slice(0,300));site.push({...body,at:new Date(1e12+now*1000).toISOString()});return 204}});made.push(r);return r}
-  const visit=createVisit({cuesFrom:r=>r.cues,line,load,sound,readable}),sea={ready:false,ends:0,held:0,ask({seconds}){this.held=1;this.ends=now+seconds;this.ready=true},give(){this.held=0;this.ready=false}},radio={id:"a",rows,at:0,playing:true}
+  const load=async()=>hears=>{const r=createRecorder({...hears,keep,shelf:disk,clock:()=>1e12+now*1000,every:()=>{},wait:()=>{},post:async(text,late,signal)=>{if(post)return post(text,signal);const body=JSON.parse(text);assert.ok(pieceOk(body),"the site would refuse this: "+text.slice(0,300));site.push({...body,at:new Date(1e12+now*1000).toISOString()});return 204}});made.push(r);return r}
+  const visit=createVisit({cuesFrom:r=>r.cues,line,load,sound,readable,station}),sea={ready:false,ends:0,held:0,ask({seconds}){this.held=1;this.ends=now+seconds;this.ready=true},give(){this.held=0;this.ready=false}},radio={id:"a",rows,at:0,playing:true}
   const q={visit,number,line,disk,page,site,made,sea,radio,
     /** Pictures for so long, with a thumb if somebody plays. */
     async pass(secs,thumb=null,until=()=>false){const player={get s(){return visit.match.s},send:(l,x,y)=>visit.touch(l,x,y)};for(const to=now+secs;now<to&&!until();){now+=1/60;radio.at+=1/60;if(thumb&&visit.view.phase==="playing"){thumb.look(player,1/60);thumb.step(player);thumb.step(player)}visit.picture(now,radio)}},
@@ -97,13 +97,13 @@ test("a page that is hidden or left gives the water back, ends the match and sen
     const q=phone();await q.enter();await q.pass(1.5);await q.play(5);leave();assert.equal(q.sea.held,0);assert.equal(q.visit.view.phase,"off");await settled();const[visit]=visits(q.site);assert.equal(visit.runs.length,1);assert.equal(visit.runs[0].end.quit,true);assert.equal(q.visit.match.s.left,1);assert.equal(q.line.hidden,true)}
 })
 test("a visit that is done with for good leaves nothing that listens, and sends what there is",async()=>{
-  const count=()=>["pagehide","error","visibilitychange"].reduce((n,k)=>n+(heard[k]??[]).length,0),n=count(),q=phone();assert.equal(count(),n+3);await q.enter();await q.pass(1.5);await q.play(5);q.visit.dispose();q.visit.dispose();assert.equal(count(),n);assert.equal(q.sea.held,0);await settled();assert.equal(visits(q.site)[0].runs[0].end.quit,true)
+  const count=()=>["pagehide","error","visibilitychange","pageshow","storage"].reduce((n,k)=>n+(heard[k]??[]).length,0),q=phone(),n=count();await q.enter();await q.pass(1.5);await q.play(5);q.visit.dispose();q.visit.dispose();assert.equal(count(),n-5);assert.equal(q.sea.held,0);await settled();assert.equal(visits(q.site)[0].runs[0].end.quit,true)
 })
 test("in a browser it makes the recorder of the page of the games, which sends to the same place; faults of the radio itself stay out",async()=>{
   const sent=[],here=new URL("../../",import.meta.url).href,was={fetch:globalThis.fetch,setInterval:globalThis.setInterval,setTimeout:globalThis.setTimeout};Object.assign(globalThis,{innerWidth:390,innerHeight:844,devicePixelRatio:3,matchMedia:()=>({matches:false}),setInterval:()=>0,setTimeout:()=>0,
-    fetch:async(to,how)=>{to=String(to);if(to===here+"stamp.json")return{ok:true,json:async()=>({rules:"00112233445566aa"})};assert.equal(to,here+"api/trace");assert.equal(how.method,"POST");sent.push(JSON.parse(how.body));return{status:204}}})
+    fetch:async(to,how)=>{to=String(to);if(to===here+"stamp.json")return{ok:true,json:async()=>({rules:"00112233445566aa"})};assert.equal(to,here+"api/trace");assert.equal(how.method,"POST");assert.equal(how.credentials,"omit","no cookie of a private room goes along");assert.equal(how.referrerPolicy,"no-referrer");sent.push(JSON.parse(how.body));return{status:204}}})
   const rest=()=>new Promise(r=>setImmediate(r)),line=new Element("p");globalThis.localStorage=new Disk();keep.set("phone","00000000000000ff")
-  try{const visit=createVisit({cuesFrom:r=>r.cues,line}),radio={id:"a",rows,at:0,playing:true},pass=n=>{while(n--){now+=1/60;radio.at+=1/60;visit.picture(now,radio)}};assert.equal(sent.length,0);visit.begin({seed:3});for(let n=0;n<50&&line.hidden!==false||n<3;n++){await was.fetch;await rest();pass(1)}
+  try{const visit=createVisit({cuesFrom:r=>r.cues,line,station:()=>""}),radio={id:"a",rows,at:0,playing:true},pass=n=>{while(n--){now+=1/60;radio.at+=1/60;visit.picture(now,radio)}};assert.equal(sent.length,0);visit.begin({seed:3});for(let n=0;n<50&&line.hidden!==false||n<3;n++){await was.fetch;await rest();pass(1)}
     pass(90);visit.touch("d",200,660);pass(60);visit.touch("m",220,640);fire("error",{message:"the game",filename:here+"heart/river/rules.mjs",lineno:3});fire("error",{message:"the radio",filename:new URL("../public/sea/live.js",here).href,lineno:4});visit.stop();await rest();await rest()
     for(const piece of sent)assert.ok(pieceOk(piece),JSON.stringify(piece).slice(0,300));const text=JSON.stringify(sent);assert.match(text,/"start"/);assert.match(text,/"sea":true/);assert.match(text,/00112233445566aa/);assert.match(text,/the game/);assert.ok(!text.includes("the radio"))
   }finally{Object.assign(globalThis,was)}
@@ -137,4 +137,39 @@ test("a recording says whether the match could be heard as it began, and when th
   // Off and on again within a moment, in which the recorder by itself does not look.
   assert.deepEqual((await states(.4,async(q,set)=>{set.volume=0;await q.pass(1);set.volume=.4;await q.pass(1)})).said.map(([s])=>s),["running","muted","running"])
   assert.deepEqual((await states(.4,async(q,set,machine)=>{machine.state="interrupted";await q.pass(1)})).said.map(([s])=>s),["running","interrupted"])
+})
+test("of a match that is not told of nothing is said, nor of the radio after a match: not the sound, not a fault",async()=>{
+  const set={volume:.4},q=phone({sound:{context:()=>({state:"running",get currentTime(){return now}}),volume:()=>set.volume}}),fault=()=>fire("error",{message:"in between",filename:new URL("../../",import.meta.url).href+"heart/river/rules.mjs",lineno:3})
+  await q.enter();await q.pass(1.5);await q.play();for(const r of q.made)r.tick();await settled();const before=q.site.length
+  q.visit.begin({seed:4},q.sea);await q.pass(.2);q.visit.touch("d",200,660);await q.pass(2);set.volume=0;await q.pass(6);fault();for(const r of q.made)r.tick();q.visit.stop();for(const v of[.4,0]){set.volume=v;now+=60;for(const r of q.made)r.tick();fault()}await settled()
+  assert.deepEqual(q.site.slice(before).flatMap(p=>p.events),[]);q.visit.begin({seed:5},q.sea);await q.pass(1.5);await q.play(3);q.visit.stop();assert.deepEqual((await q.told()).flatMap(v=>v.runs.map(r=>r.seed)),[3,5])
+})
+test("on a listener's own station, and where nobody knows which it is, nothing is recorded before they say yes; the yes is kept, and Turn off takes it back",async()=>{
+  for(const own of["night",null]){
+    const q=phone({station:()=>own}),[text,button]=[()=>q.line.children[0].textContent,()=>q.line.children[1].textContent];await q.enter();await q.pass(2);assert.equal(q.line.hidden,false);assert.equal(text(),"Your plays are not recorded here.");assert.equal(button(),"Record them")
+    await q.play(5);q.visit.stop();assert.equal(q.made.length,0);assert.ok(![...q.disk.m.keys()].some(k=>k.startsWith("lab:trace:")));assert.equal(consentOf(q.page).on,true,"elsewhere it stays as it was")
+    q.visit.begin({seed:4},q.sea);await q.pass(.2);q.press();assert.match(text(),/recorded without names/);assert.equal(button(),"Turn off");await q.pass(.1);await q.play(5);q.visit.stop();let runs=(await q.told()).flatMap(v=>v.runs.map(r=>r.seed));assert.deepEqual(runs,[4])
+    // It holds on a later visit to the page.
+    const kept=createVisit({cuesFrom:r=>r.cues,line:new Element("p"),station:()=>own,load:async()=>()=>({see(){},frame(){},flush(){},listen(){}})});kept.begin({seed:9});await settled();kept.picture(now,q.radio);assert.equal(consentOf(keep).own,true);kept.dispose()
+    q.visit.begin({seed:5},q.sea);await q.pass(1.5);q.press();assert.match(text(),/no plays are recorded/);assert.equal(consentOf(q.page).own,false);assert.equal(q.page.get("own"),undefined);const sent=q.site.length
+    q.press();assert.equal(text(),"Your plays are not recorded here.","on again is no yes to this");await q.pass(1.5);await q.play(3);q.visit.stop();await q.told();assert.equal(q.site.length,sent)
+  }
+})
+test("another station during a match ends its recording there and then, and the match goes on; before a match the line must be read anew",async()=>{
+  for(const[from,to]of[["","night"],["night",""],["night","day"],["",null]]){
+    let at=from;const q=phone({station:()=>at});await q.enter();if(from)q.press();await q.pass(1.5);await q.play(5);const tick=q.visit.match.s.tick,log=q.visit.match.log.length;at=to;await q.pass(6,createThumb("person",4));assert.equal(q.visit.view.phase,"playing");assert.ok(q.visit.match.log.length>log);q.visit.stop()
+    const[run]=(await q.told()).flatMap(v=>v.runs),tape=tapeOf(run);assert.equal(run.end.how,"ceased");assert.equal(run.end.tick,tick);assert.equal(tape.log.length,log);assert.ok(tape.whole);const{game,replay}=await rulesOf("river");assert.equal(replay(game,{...tape,ticks:tape.check.ticks}).record().mark,tape.check.mark)
+    assert.match(await (async()=>{const dir=mkdtempSync(join(tmpdir(),"river-")),file=join(dir,"trace.jsonl");writeFileSync(file,q.site.map(r=>JSON.stringify(r)).join("\n"));try{return await ask(["tell",q.site[0].visit,"--from",file])}finally{rmSync(dir,{recursive:true,force:true})}})(),/no longer recorded/)
+  }
+  let at="night";const q=phone({station:()=>at});await q.enter();await q.pass(5);at="";q.visit.touch("d",200,660);await q.pass(3);q.visit.stop();await q.told();assert.equal(q.site.flatMap(p=>p.events).filter(e=>["start","hand"].includes(e[1])).length,0,"the line of the other station told nothing of this one")
+  q.visit.begin({seed:6},q.sea);await q.pass(1.5);at="night";await q.pass(.2);assert.equal(q.line.children[1].textContent,"Record them");await q.play(3);q.visit.stop();await q.told();assert.equal(q.site.flatMap(p=>p.events).filter(e=>["start","hand"].includes(e[1])).length,0)
+  assert.equal(q.made.length,1);q.visit.begin({seed:7},q.sea);await q.pass(3);at="";q.visit.touch("d",200,660);await q.pass(3);q.visit.stop();await q.told();assert.equal(q.site.flatMap(p=>p.events).filter(e=>["start","hand"].includes(e[1])).length,0,"nor when there is a recorder already")
+})
+test("turned off in another tab after the river was left, what is still on its way is stopped at once",async()=>{
+  let on=null;const q=phone({post:(text,signal)=>new Promise(()=>{on=signal})});await q.enter();await q.pass(1.5);await q.play(3);q.visit.stop();await settled();assert.equal(on.aborted,false);consentOf(q.page).turn(false);fire("storage",{key:"lab:quiet"});assert.equal(on.aborted,true);q.visit.dispose()
+})
+test("a sound is said to run only while it can be heard: not while the radio is paused, nor after a silent start until the next touch",async()=>{
+  const go=async f=>{const set={volume:.4},q=phone({sound:{context:()=>({state:"running",get currentTime(){return now}}),volume:()=>set.volume}});await q.enter();await q.pass(1.5);await f(q,set);q.visit.stop();return(await q.told())[0].events.filter(e=>e.kind==="sound").map(e=>e.state)}
+  assert.deepEqual(await go(async q=>{await q.play(2);q.radio.playing=false;await q.pass(1);q.radio.playing=true;await q.pass(1)}),["running","paused","running"])
+  assert.deepEqual(await go(async(q,set)=>{set.volume=0;await q.play(2);set.volume=.4;await q.pass(1);q.visit.touch("u",200,660);q.visit.touch("d",200,660);await q.pass(1)}),["muted","none","running"])
 })

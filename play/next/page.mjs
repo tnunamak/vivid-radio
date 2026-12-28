@@ -194,8 +194,8 @@ const recording = import("../kit/recorder.mjs").then(({ createRecorder }) => cre
   keep, shelf: (() => { try { return localStorage; } catch { return null; } })(), sound: () => page()?.sound.heard(), muted: () => !!page()?.muted,
   rules: fetch(new URL("../stamp.json", HERE), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(q => q?.rules, () => null),
   about: () => ({ page: "next", ...(sea ? { sea: true } : first && consent.good(since) && { first }), w: innerWidth, h: innerHeight, ratio: Math.round((devicePixelRatio || 1) * 100) / 100, touch: navigator.maxTouchPoints > 0, installed: matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, calm: matchMedia("(prefers-reduced-motion: reduce)").matches }),
-  // A closed page still sends what was asked with keepalive. Some phones only have the beacon.
-  post: (text, late, signal) => { const to = new URL("../api/trace" + (late ? "?late" : ""), HERE).href; try { return fetch(to, { method: "POST", headers: { "content-type": "application/json" }, body: text, keepalive: text.length < 6e4, signal }).then(r => r.status); } catch { return navigator.sendBeacon?.(to, new Blob([text], { type: "application/json" })) ? 204 : 0; } },
+  // A closed page still sends what was asked with keepalive. No cookie and no address of the page go with it, which a beacon would send.
+  post: (text, late, signal) => { const to = new URL("../api/trace" + (late ? "?late" : ""), HERE).href; return fetch(to, { method: "POST", headers: { "content-type": "application/json" }, body: text, keepalive: text.length < 6e4, credentials: "omit", referrerPolicy: "no-referrer", signal }).then(r => r.status); },
 })).catch(() => null);
 recorder = await recording; desk.join(recorder); header.className = recorder ? "" : "without"; if (!recorder) news = false; place(); says();
 // The same words and the same switch as on the page of the live games.
