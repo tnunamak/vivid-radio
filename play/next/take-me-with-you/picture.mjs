@@ -1,3 +1,5 @@
+import { calls, half } from "./alone.mjs";
+import { SILVER } from "./daily.mjs";
 import { random } from "../../kit/run.mjs";
 import { ink } from "./ink.mjs";
 import { night, paper } from "./night.mjs";
@@ -54,8 +56,9 @@ export function picture(gl, calm = false) {
     }
   }
   // first: somebody learns the move, so whoever has no part in it stands back. own: the game's own sign for the finger.
+  // quiet: before a race the crowd stands back, 0 to 1, so that the chain is seen. silver: it is the moon of today. alone: how dark the half of the partner is (./alone.mjs).
   // rest: where the moon goes at the end (lens). left: the partner has gone on, to the chain. over: paints the last of it, (g, v, people).
-  function draw(s, w, h, time, end, detail, first = false, own = true, { rest, left, over } = {}) {
+  function draw(s, w, h, time, end, detail, first = false, own = true, { rest, left, over, silver = false, alone = 0, quiet = 0 } = {}) {
     const back = first ? .3 : 1;
     if (calm) time *= .18;
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
@@ -82,6 +85,8 @@ export function picture(gl, calm = false) {
     const a = people[0], b = people[s.focus];
     if (!s.crew) for (const d of people) aim(s, d, d === a ? b : a, d === a ? people[s.other] : null);
     const crowd = 1 - smooth(0, .52, v.bow);
+    if (silver) g.disc(v.moon.x, v.moon.y, v.moon.r + 1, SILVER, .8, 48);
+    if (alone) half(g, v.moon, alone);
     const print = engraving(g, s, v, a.m, time);
     const high = s.crew ? Math.max(...s.crew.map(r => s.bodies[r.id].y)) : s.rival.sea.bodies[0].y;
     const hush = Math.max(print, // Nobody without a part in it lies on the two places.
@@ -94,7 +99,7 @@ export function picture(gl, calm = false) {
       const space = q => Math.hypot(q.p.x - d.p.x, q.p.y - d.p.y) / (q.k + d.k);
       const next = i === a.m.next, clear = smooth(.17, .94, Math.min(space(a), b ? space(b) : 2));
       const eclipse = smooth(.96, 1.43, Math.hypot(d.p.x - v.moon.x, d.p.y - v.moon.y) / v.moon.r);
-      g.alpha(next ? 1 : back * crowd * (1 - hush * (1 - eclipse)) * (.13 + clear * (.48 + .08 * d.m.early)));
+      g.alpha(next ? 1 : back * (1 - .75 * quiet) * crowd * (1 - hush * (1 - eclipse)) * (.13 + clear * (.48 + .08 * d.m.early)));
       paintDiver(g, d, time, !s.awake);
     }
     if (!beaten) {
@@ -105,6 +110,7 @@ export function picture(gl, calm = false) {
     flying.air(g, s, v, end, calm ? 0 : group.camera.rush, pan, calm);
     golden = leap(g, s, v, golden, calm);
     crossing(g, s, v, a, b, time, people[s.other], people[a.m.next]);
+    if (alone && people[a.m.next]) calls(g, v.moon, people[a.m.next].p, alone, time);
     g.alpha(beaten ? crowd : 1);
     foreground(g, s, v, people, time, first, left);
     if (s.crew) exchange(g, s, v, people);

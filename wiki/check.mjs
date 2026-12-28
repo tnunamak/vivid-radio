@@ -60,7 +60,7 @@ export function check({pages, read}) {
         const measure = line.match(MEASURE);
         if (measure) say(page, n, `"${measure[0]}" is a measurement. Link to the code or test that holds the number.`);
         if (page !== DATED) {
-          const passing = line.match(PASSING), date = line.match(DATE);
+          const passing = line.replace(/\]\([^)]*\)/g, ']').match(PASSING) /* a file may have such a name, the words may not */, date = line.match(DATE);
           if (passing) say(page, n, `"${passing[0]}" is true only on the day it is written. State what stays true, or record a decision.`);
           if (date) say(page, n, `"${date[0]}" is a date. Dates belong in ${DATED} or beside a quotation.`);
         }
