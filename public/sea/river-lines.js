@@ -9,19 +9,19 @@ const SEG = 18, PLACE = "uniform vec3 uO,uRt,uUp,uF; vec3 at3(vec2 g,float lift)
 const MID = "uniform vec4 uWind; float mid(float y){float t=(uT-(y-300.)/150.)*uWind.w; return 200.+uWind.z*.8*sin(t+uWind.x)+uWind.z*.35*sin(t*2.3+uWind.y);}"
 
 export function createLines({water}) {
-  const V3 = () => new THREE.Vector3(), own = {uO: {value: V3()}, uRt: {value: V3()}, uUp: {value: V3()}, uF: {value: V3()}, uT: {value: 0}, uShow: {value: 0}, uWind: {value: new THREE.Vector4()}, uHeart: {value: new THREE.Vector4(0, 0, 0, 1)}, uStain: {value: new THREE.Vector4()}, uFrom: {value: V3()},
+  const V3 = () => new THREE.Vector3(), own = {uO: {value: V3()}, uRt: {value: V3()}, uUp: {value: V3()}, uF: {value: V3()}, uT: {value: 0}, uShow: {value: 0}, uWind: {value: new THREE.Vector4()}, uHeart: {value: new THREE.Vector4(0, 0, 0, 1)}, uStain: {value: new THREE.Vector4()}, uFrom: {value: V3()}, uBand: {value: 0},
     uL: {value: Array.from({length: RIBBONS * 4}, () => new THREE.Vector4())}}, L = own.uL.value
   const over = {transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: {...water.uniforms, ...own}}
   const band = new THREE.Mesh(new THREE.PlaneGeometry(2, 1, 8, 44), new THREE.ShaderMaterial({...over,
     vertexShader: water.glsl + PLACE + "uniform float uT; varying vec2 vD,vG; varying vec3 vAir;" + MID + `void main(){float y=(.5-position.y)*1000.-110.,s=(mid(y+4.)-mid(y-4.))/8.; vD=vec2(position.x*96.,y-uT*250.); vG=vec2(mid(y)+vD.x*sqrt(1.+s*s),y);
       vec3 w=at3(vG,-1.6); vAir=seaScatter(normalize(w-cameraPosition)); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
-    fragmentShader: water.glsl + `varying vec2 vD,vG; varying vec3 vAir; uniform vec4 uHeart,uStain; uniform vec3 uFrom; uniform float uT,uShow;
+    fragmentShader: water.glsl + `varying vec2 vD,vG; varying vec3 vAir; uniform vec4 uHeart,uStain; uniform vec3 uFrom; uniform float uT,uBand;
 void main(){ float d=vD.x,run=vD.y,bend=9.*sin(run*.013+d*.03)+4.*sin(run*.031);
   float a=texture2D(uCaustic,vec2((d+bend)*.0062,run*.00085)).r; float b=texture2D(uCaustic,vec2((d-bend*.6)*.0113+.3,run*.0016+uT*.02)).r; float threads=smoothstep(.35,2.2,a*(.4+.6*b)),e=abs(d);
   float edge=62.+5.*sin(run*.021)+3.*sin(run*.055+1.),in_=1.-smoothstep(edge-16.,edge+4.,e),l=(e-edge+5.)/4.5,lip=exp(-l*l),halo=exp(-max(e-edge,0.)/14.)*(1.-in_)*(1.-smoothstep(80.,96.,e));
   vec3 cool=mix(vec3(.05,.42,.62),vec3(.10,.60,.62),.5+.5*sin(run*.006)); cool=mix(cool,uStain.rgb,uStain.a*(1.-smoothstep(uFrom.z-120.,uFrom.z,length(vG-uFrom.xy)))); vec3 c=cool*(.20+.80*threads)*in_+cool*(.6*lip*(.5+.9*threads)+.12*halo);
   vec2 h=vG-uHeart.xy; c+=vec3(1.1,.45,.18)*uHeart.z*exp(-dot(h,h)/(uHeart.w*uHeart.w))*(in_*(.25+.6*threads)+.2*halo);
-  float cover=(.84*in_+.35*halo)*uShow; gl_FragColor=vec4(vAir*mix(.42,.16,uPale)*cover+c*uShow,cover); }`}))
+  float cover=(.84*in_+.35*halo)*uBand; gl_FragColor=vec4(vAir*mix(.42,.16,uPale)*cover+c*uBand,cover); }`}))
   const at = [], idx = []; for (let k = 0; k < RIBBONS; k++) for (let i = 0; i <= SEG; i++) { at.push(i / SEG, -1, k, i / SEG, 1, k); if (i < SEG) { const b = (k * (SEG + 1) + i) * 2; idx.push(b, b + 1, b + 2, b + 2, b + 1, b + 3) } }
   const strips = new THREE.BufferGeometry(); strips.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); strips.setIndex(idx)
   // One ribbon is four of uL: A = its first and last point; B = the point it is drawn towards, and both widths; C = colour and strength;
@@ -47,13 +47,15 @@ void main(){ float d=vD.x,run=vD.y,bend=9.*sin(run*.013+d*.03)+4.*sin(run*.031);
       a*=uShow; gl_FragColor=vec4(c*a,a*cover); }`}))
   band.renderOrder = -60; ribbons.renderOrder = 900
   for (const m of [band, ribbons]) { m.frustumCulled = m.visible = false; m.userData.shadow = false }
-  let n = 0; ribbons.userData.lead = true // drawn sharp and after the water, as the lead is
+  let n = 0, dim = 1; ribbons.userData.lead = true // drawn sharp and after the water, as the lead is
   return {band, ribbons, own,
+    /** How strong the ribbons are that are drawn from now on. */
+    set dim(k) { dim = k },
     begin() { n = 0 },
     /** From a over the pull of b to c. One more than there is room for is left out. */
     line(kind, ax, ay, bx, by, cx, cy, w0, w1, colour, light, alpha, hot = 0, much = 0, come = 0) {
-      if (n >= RIBBONS || alpha <= 0) return
-      const o = n++ * 4; L[o].set(ax, ay, cx, cy); L[o + 1].set(bx, by, w0, w1); L[o + 2].set(colour[0] * light, colour[1] * light, colour[2] * light, alpha); L[o + 3].set(kind, hot, much, come)
+      if (n >= RIBBONS || alpha * dim <= 0) return
+      const o = n++ * 4; L[o].set(ax, ay, cx, cy); L[o + 1].set(bx, by, w0, w1); L[o + 2].set(colour[0] * light, colour[1] * light, colour[2] * light, alpha * dim); L[o + 3].set(kind, hot, much, come)
     },
     /** The same, round a place. */
     round(kind, x, y, r, colour, light, alpha, hot = 0) { this.line(kind, x, y - r, x, y, x, y + r, r, r, colour, light, alpha, hot) },

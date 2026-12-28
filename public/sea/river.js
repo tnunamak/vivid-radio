@@ -2,13 +2,14 @@
 // current, and two others want it. The rules and the song's beats are the game's own (doors.js says where it is) and know no picture; their view says what is where.
 // This file is the sea's half: the lens from above, the swimmers and the lines. The numbers and the finger are the page's (river-page.js).
 //
-//   water.river = {step() -> view, news, shown, heart, us}   from the page: null while nobody plays. news: the view is a new one. shown: 0 to 1, how far the lens has come. heart, us: where it and the three are drawn.
+//   water.river = {step() -> view, news, shown, heart, us, call}   from the page: null while nobody plays. call: the invitation before a match (river-call.js), until the match has its heart. news: the view is a new one. shown: 0 to 1, how far the lens has come. heart, us: where it and the three are drawn.
 //   water.match                                           from the sea: the calm water a match needs. From take() on the lead and the lens are written here, after the director.
 //                                                         The sea leaves out what stands in the way as long as this lens cannot see it. So the lens never tilts.
 //
 // A match can end at any moment. Then the sea leads lens and lead home, and all that is drawn here fades.
 import * as THREE from "/vendor/three-160.module.js"
 import {createLines, LINE, TRAIL, HEART, SIGN, GLOW, NIGHT, PETAL, SHADE} from "./river-lines.js"
+import {createCallPicture} from "./river-call.js"
 
 export const MIDDLE = 398, WIDE = 440, HIGH = 830 // the plane: what lies in the middle of the picture, and the least of it that a picture shows
 export const ROOM = {wide: 12.1, along: 10.3, high: 7.3, back: 12.2, above: 17.1, speed: 5.2} // the free water it needs, in metres round the lead's way
@@ -30,6 +31,7 @@ export function create(ctx) {
   const body = (kind, seed) => ({kind, seed, size: 1, pos: V3(), dir: V3().set(0, 1, 0), show: 0, bank: 0, phase: 0, drive: 1, turn: 0}), rivals = [null, body("moth", 2.5 / 6), body("plume", 1.5 / 6)], bloom = body("petal", 3.5 / 6), ours = [rivals[1], rivals[2], bloom]
   // Where all four were in the last second (three swimmers and the heart), for what they draw behind them.
   const track = new Float32Array(PAST * 8); let kept = 0
+  const calls = createCallPicture({lines, bloom, camera, water}), SWAP = .6; let lit = false // the invitation, how far the lens has come when the match takes its heart over, and whether it did
   const past = (i, back, axis) => { const k = Math.min(back, kept - 1); return track[((kept - 1 - k) % PAST) * 8 + i * 2 + axis] + (axis ? k / 60 * 140 : 0) }
   // What has just happened, for a second. A sea makes nothing new in a step, so there are four places for it.
   const after = Array.from({length: 4}, () => ({kind: "", who: 0, was: 0, n: 0, x: 0, y: 0, hx: 0, hy: 0, t: -9})); let turn = 0, free = true
@@ -77,12 +79,12 @@ export function create(ctx) {
     for (let j = 0; j < view.count; j++) { const e = view.events[j]; if (e.kind === "save") free = false; else if (e.kind === "catch" || e.kind === "opening") free = true; if (e.kind !== "theft" && e.kind !== "save" && e.kind !== "opening") continue
       const a = after[turn++ % 4], was = e.kind === "theft" ? e.from : e.who; a.kind = e.kind; a.who = e.who; a.was = was; a.n = e.n; a.x = e.x; a.y = e.y; a.hx = kept ? past(3, 0, 0) : e.x; a.hy = kept ? past(3, 0, 1) : e.y; a.t = t }
   }
-  function draw(t) {
+  function draw(t, drawn) {
     const h = heart, over = view.phase === "over", l = view.line, held = h.holder >= 0, tower = held ? us[h.holder] : null, warn = l.on && !over ? l.warn : 0, beat = lub(view.beat), r = (20 + 3 * Math.sqrt(h.stake)) * (1 + .7 * h.open) * (1 + .13 * beat) * (1 - .10 * warn)
     let hx = h.x, hy = h.y; if (warn && l.from >= 0) { const q = us[l.from], x = h.x - q.x, y = h.y - q.y, s = Math.hypot(x, y) || 1; hx += x / s * 9 * warn + 2.5 * warn * Math.sin(t * 108); hy += y / s * 9 * warn } // it shrinks back
     const {river} = water; if (river) { river.heart.x = hx; river.heart.y = hy; river.heart.r = r }
     place(hx, hy - 4, bloom.pos); bloom.size = r * 2.35 * u; own.uHeart.value.set(hx, hy, .30 + .035 * h.stake + .35 * beat + .5 * (over ? 0 : view.petals / 15), 55 + 3.5 * h.stake)
-    lines.begin(); const stain = own.uStain.value; stain.w = 0
+    lines.dim = drawn; lines.begin(); const stain = own.uStain.value; stain.w = 0
     // A theft snaps the line and stains the water. A save leaves the water as it is: the line comes home with what was at stake, your bell glows if anything was
     // at stake, and the heart has gone out until somebody has it again, or for a moment. While it still shone beside the one who had missed, everybody took it for stolen.
     let out = 0
@@ -104,17 +106,17 @@ export function create(ctx) {
       if (tired(p)) lines.round(SHADE, i ? seen[i].x : p.x, i ? seen[i].y : p.y, 44, DARK, 1, .55 * tired(p))
       if (missed) { const q = seen[i]; lines.round(SHADE, q.x, q.y, 46, DARK, 1, .5 * (falls ? Math.min(1, (1 - p.k) * 3.6) : 1)); trail(i, 17, 9, ASH, 1.6, .5) } else if (leap) trail(i, 17, 17, COLOURS[i], 1, .95); else if (i) trail(i, 20, 7, COLOURS[i], 1, .35) }
     if (!held && !over && kept > 4) trail(3, Math.min(21, kept - 1), 24, HOT, 1, .95 * (1 - out))
-    if (held) {
+    if (held) { lines.dim = lit ? 1 : drawn // whoever has taken the heart sees it held all the way
       const x = hx - tower.x, y = hy - tower.y, s = Math.hypot(x, y) || 1, rim = h.holder ? 14 : 19, ax = tower.x + x / s * rim, ay = tower.y + y / s * rim, zx = hx - x / s * r * .55, zy = hy - y / s * r * .55, sag = 7 * Math.sin(t * 6) * (1 - warn)
-      line(LINE, ax, ay, (ax + zx) / 2 - y / s * sag, (ay + zy) / 2 + x / s * sag, zx, zy, 4.6, 4.6, COLOURS[h.holder], 1, 1, over ? .5 : clamp((l.at * s - rim) / Math.max(1, s - rim - r * .55), .1, .9), warn)
+      line(LINE, ax, ay, (ax + zx) / 2 - y / s * sag, (ay + zy) / 2 + x / s * sag, zx, zy, 4.6, 4.6, COLOURS[h.holder], 1, 1, over ? .5 : clamp((l.at * s - rim) / Math.max(1, s - rim - r * .55), .1, .9), warn); lines.dim = drawn
     }
     // The clock: for the last fifteen seconds before the song opens five petals grow from the heart, three seconds each, and the water round it grows light. The flower is full when the song opens.
     // At the end all five open wide, once.
-    const mine = over && !view.winner ? h.given : 0; bloom.show = view.petals > 0 && !over ? 0 : k * (1 - mine)
+    const mine = over && !view.winner ? h.given : 0; bloom.show = view.petals > 0 && !over ? 0 : (lit ? 1 : k) * (1 - mine)
     for (let i = 0; i < 5; i++) { const o = over ? 1.5 * h.open : petalOut(view.petals, i); if (!o) continue
       const a = Math.PI / 2 + (i - 2) * 2 * Math.PI / 5, c = Math.cos(a), s = Math.sin(a), z = r * (1 + .95 * o), fold = 14 * (1 - o), mid = (r * .7 + z) / 2; line(PETAL, hx + c * r * .7, hy + s * r * .7, hx + c * mid - s * fold, hy + s * mid + c * fold, hx + c * z, hy + s * z, r * .42 * o + 1, r * .42 * o + 1, BLOSSOM, 1 - .65 * out, .95) }
     if (mine) lines.round(GLOW, us[0].x, us[0].y, 150 * (1 + .08 * beat), HOT, .3 + .25 * beat, mine, FULL) // you have won: the heart beats in your bell, and gives light from there
-    lines.round(HEART, hx, hy, r * 1.32 * (1 - .15 * mine), HOT, 1, 1 - .15 * mine, out)
+    lines.dim = lit ? 1 : drawn; lines.round(HEART, hx, hy, r * 1.32 * (1 - .15 * mine), HOT, 1, 1 - .15 * mine, out); lines.dim = drawn
     // The signs lie over the heart, for they must be seen wherever they come from. They are never short: one who is already at the line has it through the body.
     if (held && !over) for (let i = 0; i < 3; i++) { const p = us[i], coil = p.mode === "coil" ? p.k : i === l.from ? l.warn * (p.mode === "leap" ? 0 : 1) : 0; if (i === h.holder || !coil) continue
       const cx = tower.x + (hx - tower.x) * l.at - p.x, cy = tower.y + (hy - tower.y) * l.at - p.y, s = Math.hypot(cx, cy) || 1, end = s - 4, start = Math.min(26, end - 62), x = cx / s, y = cy / s, mid = (start + end) / 2
@@ -122,19 +124,20 @@ export function create(ctx) {
     if (dark > .01) line(NIGHT, 200, -150, 200, 400, 200, 950, 600, 600, DARK, 1, .8 * dark, us[0].x, us[0].y)
     lines.end()
   }
-  function hide() { k = dark = kept = back = 0; ended = false; calm = null; own.uShow.value = 0; lines.band.visible = lines.ribbons.visible = false; for (const b of ours) b.show = 0 }
+  function hide() { k = dark = kept = back = 0; ended = lit = false; calm = null; calls.end(); own.uShow.value = own.uBand.value = 0; lines.band.visible = lines.ribbons.visible = false; for (const b of ours) b.show = 0 }
   return {
     object,
-    step({t, dt, lead}) {
+    step(frame) {
+      const {t, dt, lead} = frame
       if (!lines.ribbons.parent && object.parent) { object.parent.add(lines.ribbons); life = object.parent.children.find(o => o.userData.life); life?.userData.life[1].more.push(ours) } // over everything, as the lead is; and after the lead, for the first with its mark is taken for it
-      const river = water.river, match = water.match; if (!river && !k) return
+      const river = water.river, match = water.match, call = river?.call ?? null; if (!river && !k) { if (calls.on) hide(); return }
       if (river) { view = river.step(); river.us = us } if (!view) return
       // Between two matches in one calm water the lens stays. Other water is another place, so first the sea leads there.
-      const on = !!river && view.phase !== "off" && (view.phase !== "asking" || !!calm && !!match?.ready) && (!calm || match?.ready === calm.ready)
+      const on = !!river && view.phase !== "off" && (view.phase !== "asking" || (!!calm || !!call?.taken) && !!match?.ready) && (!calm || match?.ready === calm.ready)
       if (on && !calm && match?.ready) { calm = {speed: match.ready.speed, ready: match.ready}; from.copy(match.ready.from); way.copy(match.ready.way).normalize(); gone = 0; k = 0; kept = 0; free = true; for (const e of after) e.t = -9; match.take() }
-      if (!calm) return
+      if (!calm) { if (call) calls.step(frame, call, highOf(camera.aspect)); else if (calls.on) hide(); return }
       k = clamp(k + dt * (on ? 1 / COMES : -1 / GONE)); const show = soft(k), drawn = on ? soft((k - .6) / .4) : show; if (river) river.shown = drawn; if (!on && !k) return hide()
-      own.uShow.value = drawn; // the lines and the numbers come when the lens is nearly there: before that they would hang beside the jellyfish
+      own.uShow.value = on ? 1 : show; own.uBand.value = drawn; // the lines and the numbers come when the lens is nearly there: before that they would hang beside the jellyfish
       lines.band.visible = lines.ribbons.visible = true
       if (on) { // when it is over the sea has the lens and the lead again, at once
         const waits = view.phase === "ready" || view.phase === "asking"; dark = clamp(dark + dt * (waits ? 1.2 : -5))
@@ -148,7 +151,7 @@ export function create(ctx) {
         water.cast.host = water.cast.growth = 0 // no great beast and no new growth beside a match
         if (river.news) { river.news = false; keep(t) } if (!waits) { const o = kept % PAST * 8; for (let i = 0; i < 3; i++) { track[o + i * 2] = us[i].x; track[o + i * 2 + 1] = us[i].y } track[o + 6] = heart.x; track[o + 7] = heart.y; kept++ } else kept = 0
       } else for (const b of ours) b.show = Math.min(b.show, show)
-      if (on) { swim(t, dt); draw(t) }
+      if (on) { swim(t, dt); if (!call) return draw(t, drawn); place(heart.x, heart.y, to); calls.step(frame, call, highOf(camera.aspect), to, k / SWAP); if (k >= SWAP) { river.call = null; calls.end(); lit = true; draw(t, drawn) } }
     },
     draw() { // no wild twin near: these three kinds are the match's. The next step brings the others back
       if (k > .5) for (const s of life?.userData.life ?? []) for (const list of s.more ?? []) if (list !== ours) for (const b of list) if (b.kind === "moth" || b.kind === "plume" || b.kind === "petal") b.show = 0

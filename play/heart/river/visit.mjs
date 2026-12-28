@@ -18,7 +18,7 @@ import{createBridge}from"./bridge.mjs"
 //
 // Nothing is recorded that nobody was told of: a match counts only if the line could be read for READS seconds before its first touch, and there is no recorder before there is a line.
 // A recording holds the song's beats, so it tells which song was heard. A song made for one listener points to them, so on their own station nothing is recorded before they say yes (consent.mjs, own).
-const READS=1
+const READS=3
 /** What the phone remembers. All of it only grows, so of two answers the greater holds. best: the most rings in one whole match. */
 export const read=it=>({evening:whole(it?.evening,1,CAREER.length,1),learned:whole(it?.learned,0,2,0),best:whole(it?.best,0,9999,0)}),both=(a,b)=>({evening:Math.max(a.evening,b.evening),learned:Math.max(a.learned,b.learned),best:Math.max(a.best,b.best)})
 GAMES.river??={folder:"../heart/river",...recorded}
