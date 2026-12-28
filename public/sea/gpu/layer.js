@@ -7,7 +7,7 @@ import {covered, filled} from "./lift.js"
 import {deadline, fault} from "./wait.js"
 import {FORMATS, describe, samplerOf, switchKey, switches, targetKey, vertexLayout} from "./state.js"
 
-const RING = 1 << 20, SAMPLER = /^([iu]?)sampler(2D|3D|Cube|2DArray)$/, VIEWS = {"2D": "2d", "3D": "3d", Cube: "cube", "2DArray": "2d-array"}
+const RING = 1 << 20, PARCEL = 8, SAMPLER = /^([iu]?)sampler(2D|3D|Cube|2DArray)$/, VIEWS = {"2D": "2d", "3D": "3d", Cube: "cube", "2DArray": "2d-array"}
 const TARGETS = {0xde1: "2D", 0x806f: "3D", 0x8513: "Cube", 0x8c1a: "2DArray"}
 const TYPES = {float: 0x1406, vec2: 0x8b50, vec3: 0x8b51, vec4: 0x8b52, int: 0x1404, ivec2: 0x8b53, ivec3: 0x8b54, ivec4: 0x8b55, bool: 0x8b56, bvec2: 0x8b57, bvec3: 0x8b58, bvec4: 0x8b59, mat2: 0x8b5a, mat3: 0x8b5b, mat4: 0x8b5c, uint: 0x1405, uvec2: 0x8dc6, uvec3: 0x8dc7, uvec4: 0x8dc8,
   sampler2D: 0x8b5e, sampler3D: 0x8b5f, samplerCube: 0x8b60, sampler2DArray: 0x8dc1, isampler2D: 0x8dca, usampler2D: 0x8dd2}
@@ -163,11 +163,12 @@ export function createLayer({device, canvas, context, format, family = "", attri
   function outlineOf(colours, depth, samples, upright) { const o = {colours, depth, samples, upright}, k = targetKey(o); let r = outlines.get(k); if (!r) outlines.set(k, r = {...o, id: outlines.size + 1, shown: colours.length > 0 && !colours.some(f => /32/.test(f))}); return r }
   const same = (a, b) => a === b || !a.screen && !b.screen && a.depth?.t === b.depth?.t && a.colours.length === b.colours.length && a.colours.every((c, i) => c?.t === b.colours[i]?.t && c?.level === b.colours[i]?.level && c?.layer === b.colours[i]?.layer)
 
+  let passes = 0
   function openPass() {
     const f = drawTo ?? screen, outline = standing(f)
     if (pass && pass.f === f && pass.outline === outline && !pass.sealed) return pass
     closePass(); const list = f.screen ? [null] : f.colours.filter((c, i) => c && f.draws[i] !== 0)
-    pass = {f, outline, w: f.w, h: f.h, colours: list.map(c => ({c, view: c && viewOf(c.t, c.level, c.layer), clear: null, store: true, into: null})), depth: f.depth && {c: f.depth, view: viewOf(f.depth.t, f.depth.level, f.depth.layer), clear: null, store: true}, draws: [], sealed: false}
+    pass = {f, outline, w: f.w, h: f.h, colours: list.map(c => ({c, view: c && viewOf(c.t, c.level, c.layer), clear: null, store: true, into: null})), depth: f.depth && {c: f.depth, view: viewOf(f.depth.t, f.depth.level, f.depth.layer), clear: null, store: true}, draws: [], sealed: false, number: ++passes}
     for (const p of [...list, f.depth]) if (p?.t) p.t.used = serial
     return pass
   }
@@ -281,12 +282,19 @@ export function createLayer({device, canvas, context, format, family = "", attri
     const g = device.createBindGroup({layout: layoutFor(p, exact).group, entries: [{binding: 0, resource: {buffer: ringBuffer, size: p.parts.bytes}}, ...p.parts.samplers.flatMap((s, i) => [{binding: s.texture, resource: now[i * 2]}, {binding: s.sampler, resource: now[i * 2 + 1]}]), ...p.parts.blocks.map(b => ({binding: b.binding, resource: {buffer: now[p.parts.samplers.length * 2], size: b.bytes}}))]})
     return Object.assign(g, {exact, reads: new Set(from)}) }
 
+  // The second line of defence, for a scene that forgets to flush: a program that comes back in pass after pass of one job is carving something piece by piece, and
+  // the job ends after PARCEL of them. An ordinary picture hardly ever repeats a program so often.
+  function parcel(p, q) {
+    if (p.sentWith !== serial) { p.sentWith = serial; p.times = 0 }
+    if (++p.times > PARCEL) { submit(); q = openPass(); p.sentWith = serial; p.times = 1 }
+    p.within = q.number; return q
+  }
   function draw(mode, count, first, copies, index, wide) {
     const p = program; if (!p) cannot("drawing without a program"); if (!count || !copies) return; partsOf(p)
     if (mode === 0) { if (!p.parts.points || copies > 1 || index) cannot("points of this kind") } else if (mode === 2 || mode === 6) cannot("a kind of drawing: " + mode)
     const f = drawTo ?? screen; if (f.screen && s.depthTest && !f.needsDepth) { closePass(); f.needsDepth = true }
     if (ringAt + p.bytes.length + step > RING) submit()
-    let q = openPass(); if (q.draws.length === 0 || portOf === null || areaOf === null || portOf.w !== q.w || portOf.h !== q.h || portOf.up !== q.outline.upright) where(q)
+    let q = openPass(); if (p.within !== q.number) q = parcel(p, q); if (q.draws.length === 0 || portOf === null || areaOf === null || portOf.w !== q.w || portOf.h !== q.h || portOf.up !== q.outline.upright) where(q)
     if (!areaOf[2] || !areaOf[3]) return
     const group = groupFor(p); if (pass !== q) { q = openPass(); where(q) } // a texture that had to grow has sent what was open
     const key = p.id; let layout = vertices.layouts.get(key)
@@ -418,8 +426,8 @@ export function createLayer({device, canvas, context, format, family = "", attri
 
     drawArrays(mode, first, count) { draw(mode, count, first, 1, null, "") }, drawArraysInstanced(mode, first, count, copies) { draw(mode, count, first, copies, null, "") },
     drawElements(mode, count, kind, at) { this.drawElementsInstanced(mode, count, kind, at, 1) }, drawElementsInstanced(mode, count, kind, at, copies) { const wide = kind === 0x1403 ? 2 : kind === 0x1405 ? 4 : cannot("an index of one byte"); draw(mode, count, at / wide, copies, vertices.index, wide === 2 ? "uint16" : "uint32") },
-    // The page flushes after every picture and also in the middle of one, to keep a phone busy. Here only the end of a picture sends.
-    flush: nothing, finish: nothing,
+    // A page that has much to do flushes in the middle of it, and there a job for the card ends: a job that takes longer than two seconds makes the system reset the card.
+    flush: submit, finish: nothing,
     fenceSync() { submit(); const mark = {done: false}; run(() => queue.onSubmittedWorkDone().then(() => { mark.done = true }, () => { mark.done = true })); return mark }, getSyncParameter: (mark, k) => k === 0x9114 ? mark.done ? 0x9119 : 0x9118 : 0, deleteSync: nothing, clientWaitSync: mark => mark.done ? 0x911a : 0x911b,
   }
   let clearParts = null

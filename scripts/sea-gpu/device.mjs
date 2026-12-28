@@ -1,8 +1,8 @@
 // A stand-in for a graphics card: it draws nothing and knows the few rules of WebGPU that the layer can break. Enough to run the whole sea in a test.
 export const FLAGS = {GPUTextureUsage: {COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16}, GPUBufferUsage: {MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64}}
 
-/** @param {{wrong(message: string): void, late?: number, seen?: (drawing: object) => void}} given late: how long a pipeline takes, in milliseconds at the most */
-export function standIn({wrong, late = 0, seen}) {
+/** @param {{wrong(message: string): void, late?: number, seen?: (drawing: object) => void, sent?: (texts: string[]) => void}} given late: how long a pipeline takes, in milliseconds at the most; sent: hears of every job, with the fragment text of each of its drawings */
+export function standIn({wrong, late = 0, seen, sent}) {
   const uses = FLAGS.GPUTextureUsage, gone = t => t.dead && wrong("a destroyed thing is used"), overlaps = (a, b) => a.of === b.of && a.layer < b.layer + b.layers && b.layer < a.layer + a.layers && a.level < b.level + b.levels && b.level < a.level + a.levels
   const pipeline = d => { const slots = d.vertex.buffers ?? []; if (slots.length > 8) wrong(slots.length + " vertex buffers"); if (!d.vertex.module.code || !d.fragment.module.code) wrong("a pipeline without its text")
     if (/@builtin\(frag_depth\)/.test(d.fragment.module.code) && !d.depthStencil) wrong("a program writes its own depth and there is no depth")
@@ -11,16 +11,16 @@ export function standIn({wrong, late = 0, seen}) {
     const sizeOf = v => [Math.max(1, v.of.d.size[0] >> v.level), Math.max(1, v.of.d.size[1] >> v.level)].join("x"); if (new Set(all.map(sizeOf)).size > 1) wrong("targets of different sizes in one pass: " + all.map(v => sizeOf(v) + " " + v.of.d.format).join())
     for (const v of all) { gone(v.of); if (!(v.of.d.usage & uses.RENDER_ATTACHMENT)) wrong("drawn into, but not made for it: " + v.of.d.format) }
     const draw = () => { if (!pipe) return wrong("a drawing without a pipeline"); if (pipe.word !== word) wrong(`a pipeline for ${pipe.word} in a pass of ${word}`); for (let i = 0; i < pipe.slots.length; i++) if (pipe.slots[i] && !held.has(i)) wrong("a vertex buffer is missing") }
-    return {setPipeline(p) { if (!p?.d) wrong("no pipeline"); pipe = p }, setBindGroup(_, g, offsets = []) { group = g; for (const o of offsets) if (o % 256) wrong("an offset between two places"); for (const e of g.d.entries) if (e.resource.of) { gone(e.resource.of); if (all.some(v => overlaps(v, e.resource))) wrong("a picture is read while it is drawn into: " + e.resource.of.d.format + " " + e.resource.of.d.size) } },
+    return {setPipeline(p) { if (!p?.d) wrong("no pipeline"); pipe = p }, setBindGroup(_, g, offsets = [], from = 0, many = offsets.length) { group = g; offsets = [...offsets].slice(from, from + many); for (const o of offsets) if (o % 256) wrong("an offset between two places"); for (const e of g.d.entries) if (e.resource.of) { gone(e.resource.of); if (all.some(v => overlaps(v, e.resource))) wrong("a picture is read while it is drawn into: " + e.resource.of.d.format + " " + e.resource.of.d.size) } },
       setVertexBuffer(i, b) { gone(b); held.add(i) }, setIndexBuffer(b) { gone(b); index = true }, setViewport() {}, setScissorRect(x, y, w, h) { const t = all[0].of, [W, H] = [Math.max(1, t.d.size[0] >> all[0].level), Math.max(1, t.d.size[1] >> all[0].level)]; if (x < 0 || y < 0 || x + w > W || y + h > H) wrong("a scissor outside the picture") }, draw, drawIndexed() { if (!index) wrong("no index buffer"); draw() }, end() {}} }
-  const made = {now: 0, later: 0}
+  const made = {now: 0, later: 0}, told = (p, drawn) => { let text = ""; const {setPipeline, draw, drawIndexed} = p; return Object.assign(p, {setPipeline(x) { text = x.d?.fragment.module.code; setPipeline(x) }, draw(...a) { drawn.push(text); draw(...a) }, drawIndexed(...a) { drawn.push(text); drawIndexed(...a) }}) }
   const device = {made, features: new Set(["float32-filterable", "float32-blendable", "rg11b10ufloat-renderable"]), limits: {minUniformBufferOffsetAlignment: 256, maxVertexBuffers: 8, maxTextureDimension2D: 8192, maxTextureDimension3D: 2048, maxTextureArrayLayers: 256, maxColorAttachments: 8}, lost: new Promise(() => {}), destroy() {}, addEventListener() {},
-    queue: {writeBuffer(b, at, v, from = 0, many = v.byteLength - from) { gone(b); if (at % 4 || many % 4) wrong("a write that is not whole words"); if (at + many > b.d.size) wrong("a write past the end of a buffer") }, writeTexture(t, data, look, size) { gone(t.texture); if (data.byteLength < (look.bytesPerRow ?? 0) * (size[1] - 1)) wrong("too few numbers for a picture") }, copyExternalImageToTexture({source}, {texture, mipLevel = 0}, [w, h]) { gone(texture); if ((texture.d.usage & (uses.COPY_DST | uses.RENDER_ATTACHMENT)) !== (uses.COPY_DST | uses.RENDER_ATTACHMENT)) wrong("a photo for a picture that was not made for it"); if (w > source.width || h > source.height || w > Math.max(1, texture.d.size[0] >> mipLevel) || h > Math.max(1, texture.d.size[1] >> mipLevel)) wrong("a photo that is too small or too large") }, submit() {}, onSubmittedWorkDone: () => Promise.resolve()},
+    queue: {writeBuffer(b, at, v, from = 0, many = v.byteLength - from) { gone(b); if (at % 4 || many % 4) wrong("a write that is not whole words"); if (at + many > b.d.size) wrong("a write past the end of a buffer") }, writeTexture(t, data, look, size) { gone(t.texture); if (data.byteLength < (look.bytesPerRow ?? 0) * (size[1] - 1)) wrong("too few numbers for a picture") }, copyExternalImageToTexture({source}, {texture, mipLevel = 0}, [w, h]) { gone(texture); if ((texture.d.usage & (uses.COPY_DST | uses.RENDER_ATTACHMENT)) !== (uses.COPY_DST | uses.RENDER_ATTACHMENT)) wrong("a photo for a picture that was not made for it"); if (w > source.width || h > source.height || w > Math.max(1, texture.d.size[0] >> mipLevel) || h > Math.max(1, texture.d.size[1] >> mipLevel)) wrong("a photo that is too small or too large") }, submit(list) { sent?.(list.flatMap(c => c.drawn)) }, onSubmittedWorkDone: () => Promise.resolve()},
     createBuffer: d => ({d, destroy() { this.dead = true }}), createShaderModule: ({code}) => ({code}), createSampler: d => ({d}), createBindGroupLayout: d => ({entries: d.entries}), createPipelineLayout: d => ({d}),
     createTexture(d) { const t = {d, destroy() { this.dead = true }, createView: (v = {}) => { gone(t); return {of: t, level: v.baseMipLevel ?? 0, levels: v.mipLevelCount ?? d.mipLevelCount ?? 1, layer: v.baseArrayLayer ?? 0, layers: v.arrayLayerCount ?? (d.dimension === "3d" ? 1 : d.size[2] ?? 1)} }}; if (!d.format) wrong("a picture without a format"); return t },
     createBindGroup(d) { const want = d.layout.entries; if (want && want.length !== d.entries.length) wrong("a group that does not fit its layout"); for (const e of d.entries) if (e.resource === undefined) wrong("an empty place in a group"); return {d} },
     createRenderPipeline(d) { made.now++; return pipeline(d) }, createRenderPipelineAsync: async d => { made.later++; if (late) await new Promise(done => setTimeout(done, seen ? late : late * (.2 + .8 * Math.random()))); return pipeline(d) },
-    createCommandEncoder: () => ({beginRenderPass: pass, finish: () => ({}), copyTextureToTexture(a, b) { gone(a.texture); gone(b.texture); if (a.texture.d.format !== b.texture.d.format) wrong(`a copy from ${a.texture.d.format} to ${b.texture.d.format}`) }})}
+    createCommandEncoder: () => { const drawn = []; return {beginRenderPass: sent ? d => told(pass(d), drawn) : pass, finish: () => ({drawn}), copyTextureToTexture(a, b) { gone(a.texture); gone(b.texture); if (a.texture.d.format !== b.texture.d.format) wrong(`a copy from ${a.texture.d.format} to ${b.texture.d.format}`) }} }}
   if (seen) observe(device, pass, gone, wrong, seen)
   return device
 }
@@ -59,7 +59,7 @@ function observe(device, validatePass, gone, wrong, seen) {
           for (const t of [...colours, depth].filter(Boolean)) if (t.width !== first.width || t.height !== first.height || t.samples !== first.samples) wrong("different sizes in one pass")
           for (const c of d.colorAttachments) if (c.loadOp === "clear") changed(c.view.of)
           if (d.depthStencilAttachment?.depthLoadOp === "clear") changed(depth.texture)
-          let pipeline, group, offsets = [], index = null, viewport, scissor
+          let pipeline, group, offsets = [], index = null, viewport = [0, 0, first.width, first.height, 0, 1], scissor = [0, 0, first.width, first.height] // as a pass begins
           const vertices = []
           const drawing = (count, copies = 1, indexed = false) => {
             const uniforms = [], textures = []
@@ -80,7 +80,7 @@ function observe(device, validatePass, gone, wrong, seen) {
           }
           for (const fn of order) fn(checked, {
             setPipeline(p) { pipeline = p },
-            setBindGroup(_, g, o = []) { group = g; offsets = o },
+            setBindGroup(_, g, o = [], from = 0, many = o.length) { group = g; offsets = o.slice(from, from + many) },
             setVertexBuffer(i, b, at = 0, size = b.d.size - at) { vertices[i] = {buffer: b, at, size} },
             setIndexBuffer(b, _, at = 0, size = b.d.size - at) { index = {buffer: b, at, size} },
             setViewport(...v) { viewport = v },
@@ -90,7 +90,7 @@ function observe(device, validatePass, gone, wrong, seen) {
             end() { for (const c of d.colorAttachments) if (c.resolveTarget) changed(c.resolveTarget.of, c.view.of) },
           })
         })
-        return Object.fromEntries(["setPipeline", "setBindGroup", "setVertexBuffer", "setIndexBuffer", "setViewport", "setScissorRect", "draw", "drawIndexed", "end"].map(name => [name, (...args) => order.push((checked, held) => { checked[name](...args); held[name](...args) })]))
+        return Object.fromEntries(["setPipeline", "setBindGroup", "setVertexBuffer", "setIndexBuffer", "setViewport", "setScissorRect", "draw", "drawIndexed", "end"].map(name => [name, (...given) => { const args = given.map(a => ArrayBuffer.isView(a) ? a.slice() : a); order.push((checked, held) => { checked[name](...args); held[name](...args) }) }]))
       },
       finish: () => ({commands}),
     }

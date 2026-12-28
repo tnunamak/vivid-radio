@@ -263,6 +263,17 @@ test("submitted drawings see writes and copies in queue order", async () => {
   card.queue.writeBuffer(b, 256, Uint8Array.of(9, 9, 9, 9)); b.destroy(); source.destroy(); copied.destroy(); target.destroy()
   assert.deepEqual(numbers(observed[0].uniforms), [5, 6, 7, 8])
 })
+test("a mark is passed when the card has done what came before it, and not sooner, also behind a drawing that waits", async () => {
+  const x = scene(), asked = []; x.device.queue.onSubmittedWorkDone = () => new Promise(done => asked.push(done)); const state = m => [x.gl.getSyncParameter(m, 0x9114), x.gl.clientWaitSync(m)]
+  x.frame(); x.draw(); const mark = x.gl.fenceSync(); assert.equal(x.gl.webgpu.held > 0, true); assert.deepEqual(state(mark), [0x9118, 0x911b]); assert.equal(asked.length, 0, "the card is not asked before it has the work")
+  for (let i = 0; i < 100 && x.gl.webgpu.held; i++) await rest(5); await rest(5); assert.equal(asked.length, 1); assert.deepEqual(state(mark), [0x9118, 0x911b], "the card is still busy")
+  asked[0](); await rest(0); assert.deepEqual(state(mark), [0x9119, 0x911a]) })
+test("a flush ends a job, and a program that comes back in pass after pass ends one by itself after eight", async () => {
+  const x = scene(), jobs = []; x.frame(); x.draw(); x.gl.webgpu.submit(); for (let i = 0; i < 100 && x.gl.webgpu.held; i++) await rest(5)
+  const send = x.device.queue.submit; x.device.queue.submit = list => { const was = x.drawings.length; send(list); jobs.push(x.drawings.length - was) }
+  const frames = [x.frame().framebuffer, x.frame().framebuffer], go = i => { x.gl.bindFramebuffer(x.gl.FRAMEBUFFER, frames[i % 2]); x.draw() }; go(0); go(1); x.gl.webgpu.submit(); jobs.length = 0 // both have their memory now
+  for (let i = 0; i < 6; i++) { go(i); if (i % 3 === 2) x.gl.flush() } assert.deepEqual(jobs.splice(0), [3, 3]); x.gl.flush(); assert.deepEqual(jobs, [], "nothing to send, no job")
+  for (let i = 0; i < 20; i++) go(i); x.gl.webgpu.submit(); assert.deepEqual(jobs, [8, 8, 4]) })
 test("destroying a picture before submission is refused", () => {
   const card = standIn({wrong: what => { throw Error(what) }, seen() {}})
   const tex = () => card.createTexture({size: [1, 1, 1], format: "rgba8unorm", usage: 23})
