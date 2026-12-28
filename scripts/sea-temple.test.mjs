@@ -23,6 +23,11 @@ test("it begins with a phrase, arrives with a beat, stands for some phrases and 
     assert.equal(marks.length, BEATS); assert.ok(b.n - marks.at(-1) < 60 && b.n > marks.at(-1), "the last beat brings it home"); assert.ok(biggest < .06, "no cut: " + biggest); assert.equal(b.temple.k, 1)
     was = b.water.song.phrase; wait("goes"); assert.ok(at.turned); wait("away"); assert.equal(b.temple.on, false); b.it.dispose() }
 })
+test("without a portal it has a picture of its own, whose depth takes each new size at once and leaves the sea's alone", () => {
+  const b = bench(); b.temple.draw(new THREE.Scene()); const own = b.drawn[0][0], sea = b.post.scene, size = d => [d.image.width, d.image.height]; assert.notEqual(own, sea)
+  b.post.resize(260, 474); assert.deepEqual(size(own.depthTexture), [own.width, own.height]); assert.equal(own.width, sea.width)
+  const before = size(sea.depthTexture); own.depthTexture.image.width = 1; assert.deepEqual(size(sea.depthTexture), before, "two pictures, two sizes"); b.it.dispose()
+})
 test("whoever steers has the free sea at once, and nothing touches the camera", () => {
   for (const when of ["comes", "stands"]) { const b = bench(); b.temple.call(); b.until(() => b.temple.state === when); if (when === "comes") for (let k = 0; k < 40; k++) b.step(); const p = b.camera.position.clone(); b.water.free = .05; const k = b.until(() => !b.temple.on); assert.ok(k <= OPENS * 60 + 2, k + " steps"); assert.ok(b.camera.position.equals(p)); assert.equal(b.camera.rotation.y, 0)
     b.temple.call(); for (let k = 0; k < 900; k++) b.step(); assert.equal(b.temple.on, false, "and none begins while they do"); b.it.dispose() }
