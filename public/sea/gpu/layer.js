@@ -7,7 +7,7 @@ import {covered, filled} from "./lift.js"
 import {deadline, fault} from "./wait.js"
 import {FORMATS, describe, samplerOf, switchKey, switches, targetKey, vertexLayout} from "./state.js"
 
-const RING = 1 << 20, PARCEL = 8, SAMPLER = /^([iu]?)sampler(2D|3D|Cube|2DArray)$/, VIEWS = {"2D": "2d", "3D": "3d", Cube: "cube", "2DArray": "2d-array"}
+const RING = 1 << 20, PARCEL = 8, DRAWINGS = 64, SAMPLER = /^([iu]?)sampler(2D|3D|Cube|2DArray)$/, VIEWS = {"2D": "2d", "3D": "3d", Cube: "cube", "2DArray": "2d-array"}
 const TARGETS = {0xde1: "2D", 0x806f: "3D", 0x8513: "Cube", 0x8c1a: "2DArray"}
 const TYPES = {float: 0x1406, vec2: 0x8b50, vec3: 0x8b51, vec4: 0x8b52, int: 0x1404, ivec2: 0x8b53, ivec3: 0x8b54, ivec4: 0x8b55, bool: 0x8b56, bvec2: 0x8b57, bvec3: 0x8b58, bvec4: 0x8b59, mat2: 0x8b5a, mat3: 0x8b5b, mat4: 0x8b5c, uint: 0x1405, uvec2: 0x8dc6, uvec3: 0x8dc7, uvec4: 0x8dc8,
   sampler2D: 0x8b5e, sampler3D: 0x8b5f, samplerCube: 0x8b60, sampler2DArray: 0x8dc1, isampler2D: 0x8dca, usampler2D: 0x8dd2}
@@ -282,19 +282,20 @@ export function createLayer({device, canvas, context, format, family = "", attri
     const g = device.createBindGroup({layout: layoutFor(p, exact).group, entries: [{binding: 0, resource: {buffer: ringBuffer, size: p.parts.bytes}}, ...p.parts.samplers.flatMap((s, i) => [{binding: s.texture, resource: now[i * 2]}, {binding: s.sampler, resource: now[i * 2 + 1]}]), ...p.parts.blocks.map(b => ({binding: b.binding, resource: {buffer: now[p.parts.samplers.length * 2], size: b.bytes}}))]})
     return Object.assign(g, {exact, reads: new Set(from)}) }
 
-  // The second line of defence, for a scene that forgets to flush: a program that comes back in pass after pass of one job is carving something piece by piece, and
-  // the job ends after PARCEL of them. An ordinary picture hardly ever repeats a program so often.
+  // The second line of defence, for a scene that forgets to flush: a program that comes back in pass after pass of one job, or again and again in the same pass, is
+  // carving something piece by piece. The job ends after PARCEL such passes or DRAWINGS such drawings. An ordinary picture reaches neither.
   function parcel(p, q) {
-    if (p.sentWith !== serial) { p.sentWith = serial; p.times = 0 }
-    if (++p.times > PARCEL) { submit(); q = openPass(); p.sentWith = serial; p.times = 1 }
-    p.within = q.number; return q
+    if (p.sentWith !== serial) { p.sentWith = serial; p.times = p.drawn = p.within = 0 }
+    if (p.within !== q.number) { p.within = q.number; p.times++ }
+    if (++p.drawn <= DRAWINGS && p.times <= PARCEL) return q
+    submit(); q = openPass(); p.sentWith = serial; p.times = p.drawn = 1; p.within = q.number; return q
   }
   function draw(mode, count, first, copies, index, wide) {
     const p = program; if (!p) cannot("drawing without a program"); if (!count || !copies) return; partsOf(p)
     if (mode === 0) { if (!p.parts.points || copies > 1 || index) cannot("points of this kind") } else if (mode === 2 || mode === 6) cannot("a kind of drawing: " + mode)
     const f = drawTo ?? screen; if (f.screen && s.depthTest && !f.needsDepth) { closePass(); f.needsDepth = true }
     if (ringAt + p.bytes.length + step > RING) submit()
-    let q = openPass(); if (p.within !== q.number) q = parcel(p, q); if (q.draws.length === 0 || portOf === null || areaOf === null || portOf.w !== q.w || portOf.h !== q.h || portOf.up !== q.outline.upright) where(q)
+    let q = openPass(); q = parcel(p, q); if (q.draws.length === 0 || portOf === null || areaOf === null || portOf.w !== q.w || portOf.h !== q.h || portOf.up !== q.outline.upright) where(q)
     if (!areaOf[2] || !areaOf[3]) return
     const group = groupFor(p); if (pass !== q) { q = openPass(); where(q) } // a texture that had to grow has sent what was open
     const key = p.id; let layout = vertices.layouts.get(key)
