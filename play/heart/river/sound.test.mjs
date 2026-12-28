@@ -6,14 +6,23 @@ import{createBridge}from"./bridge.mjs"
 import{warm}from"./match.mjs"
 import{createThumb}from"./thumb.mjs"
 const OWN={};for(const _ of pieces(OWN));const nameOf=a=>Object.keys(OWN).find(name=>OWN[name].length===a.length&&OWN[name][300]===a[300])
-// A made-up sound machine: it writes down what is made and played, and when, and cannot do more than the river may use.
+// A made-up sound machine: it writes down what is made and played, and when, and cannot do more than the river may use. fails: what throws. deaf: it never says that a sound has ended.
+// Somebody else's sound hangs on it from the beginning.
+const BRANCH=2,DATA={}
 function machine(state="running"){
-  const it={state,currentTime:0,destination:{is:"the way out"},made:0,wires:0,resumed:0,played:[],branch:null,
+  const wire=n=>Object.assign(n,{connect(to){if(it.fails.connect&&--it.fails.connect<1)throw new Error("connect");it.wires++;n.to=to},disconnect(){if(n.to)it.wires--;n.to=null}})
+  const it={state,currentTime:0,destination:{is:"the way out"},made:0,wires:0,resumed:0,played:[],branch:null,fails:{},deaf:false,run:[],
     resume(){it.resumed++;return Promise.resolve()},
-    createBuffer(sides,length,rate){it.made++;const b={length,rate,copyToChannel(a){assert.equal(a.length,length);b.name=nameOf(a)}};return b},
-    createGain(){it.made++;const n={gain:{value:1,plan:[],setValueAtTime(v,t){this.plan.push([v,t])},linearRampToValueAtTime(v,t){this.plan.push([v,t])}},connect(to){it.wires++;n.to=to;if(to===it.destination)it.branch=n},disconnect(){it.wires--;n.to=null}};return n},
-    createBufferSource(){it.made++;const n={connect(to){it.wires++;n.to=to},disconnect(){it.wires--;n.to=null},start(){n.one={name:n.buffer.name,from:it.currentTime,to:it.currentTime+n.buffer.length/48000,loud:n.to.gain.value,cut:false};it.played.push(n.one);it.run.push(n)},stop(t=it.currentTime){if(t<n.one.to){n.one.to=t;n.one.cut=true}}};return n},
-    run:[],pass(t){it.currentTime=t;it.run=it.run.filter(n=>{if(n.one.to>t)return true;n.onended();return false})}}
+    createBuffer(sides,length,rate){it.made++;const b={length,rate,copyToChannel(a){assert.equal(a.length,length);b.name=nameOf(a);DATA[b.name]=a}};return b},
+    createWaveShaper(){it.made++;return wire({curve:null})},
+    createGain(){it.made++;const n=wire({gain:{value:1,plan:[],cancelScheduledValues(t){this.plan=this.plan.filter(p=>p[1]<t)},setValueAtTime(v,t){assert.ok(Number.isFinite(v));this.value=v;this.plan.push([v,t])},linearRampToValueAtTime(v,t){this.value=v;this.plan.push([v,t])}}}),{connect}=n;n.connect=to=>{connect(to);if(to===it.destination)it.branch=n};return n},
+    createBufferSource(){it.made++;const n=wire({start(){if(it.fails.start)throw new Error("start");const{gain}=n.to;if(!Number.isFinite(gain.value))throw new TypeError("not a number");n.one={name:n.buffer.name,from:it.currentTime,to:it.currentTime+n.buffer.length/48000,loud:gain.value,gain,curve:n.to.to.curve,cut:false};it.played.push(n.one);it.run.push(n)},stop(t=it.currentTime){if(it.fails.stop||!n.one)throw new Error("stop");if(t<n.one.to){n.one.to=t;n.one.cut=true;n.one.fade=t-it.currentTime}}});return n},
+    pass(t){it.currentTime=t;if(!it.deaf)it.run=it.run.filter(n=>{if(n.one.to>t)return true;n.onended?.();return false})},
+    // What the river gives to the way out, sample by sample.
+    peak(){let most=0;const at=it.played[0].from,curve=it.played[0].curve,sum=new Float64Array(48000*1.2)
+      for(const p of it.played){assert.equal(p.curve,curve,"one goes another way");const a=DATA[p.name],o=Math.round((p.from-at)*48000),e=Math.round((p.to-at)*48000),f=p.fade?Math.round(p.fade*48000):0;for(let i=0;i<a.length&&o+i<e;i++)sum[o+i]+=a[i]*p.loud*(f&&e-o-i<f?(e-o-i)/f:1)}
+      for(let v of sum){if(curve){const x=(Math.max(-1,Math.min(1,v))+1)/2*(curve.length-1),k=Math.min(curve.length-2,Math.floor(x));v=curve[k]+(curve[k+1]-curve[k])*(x-k)}most=Math.max(most,Math.abs(v))}return most*it.branch.gain.value}}
+  it.other=it.createBufferSource();it.other.connect(it.destination);it.made=it.wires=0
   return it
 }
 const heard=ac=>ac.played.map(p=>p.name+(p.cut?" cut":""))
@@ -36,11 +45,12 @@ test("nothing is computed at once: small pieces, and none while somebody plays",
   const m=by();for(let i=0;i<4;i++)m.now();m.first();m.wait(10);m.now([1],["strike",1,0]);assert.deepEqual(heard(m.ac),[]);assert.equal(prepare(),false,"it was made while somebody played")
   ready()
 })
-test("nothing is there before the first touch, and nothing after the match",()=>{
+test("nothing is there before the first touch, and nothing after the match",t=>{
+  t.mock.timers.enable({apis:["setTimeout"]})
   ready();const m=by();m.wait(3);assert.equal(m.set.asked+m.ac.made+m.ac.wires,0)
-  m.first();assert.equal(m.ac.wires,1);assert.ok(m.ac.branch);m.now([1],["strike",1,0]);assert.equal(m.ac.wires,3);m.wait(2);assert.equal(m.ac.wires,1,"a sound that has ended is taken away")
-  m.now([],["leap",1,0]);m.view.phase="over";m.now();assert.equal(m.ac.wires,3,"the last sound rings out");m.view.over=2;m.now();m.ac.pass(99);assert.equal(m.ac.wires,0)
-  for(const end of[m=>m.game.stop(),m=>m.game.begin(),m=>{m.view.phase="off";m.now()}]){const m=by();m.first();m.now([1],["strike",1,0]);end(m);m.ac.pass(99);assert.equal(m.ac.wires,0);const{made}=m.ac;m.now();assert.equal(m.ac.made,made)}
+  m.first();assert.equal(m.ac.wires,BRANCH);assert.ok(m.ac.branch);m.now([1],["strike",1,0]);assert.equal(m.ac.wires,BRANCH+2);m.wait(2);assert.equal(m.ac.wires,BRANCH,"a sound that has ended is taken away")
+  m.now([],["leap",1,0]);m.view.phase="over";m.now();assert.equal(m.ac.wires,BRANCH+2,"the last sound rings out");m.view.over=2;m.now();t.mock.timers.tick(30);assert.equal(m.ac.wires,0)
+  for(const end of[m=>m.game.stop(),m=>m.game.begin(),m=>{m.view.phase="off";m.now()}]){const m=by();m.first();m.now([1],["strike",1,0]);end(m);m.ac.pass(99);t.mock.timers.tick(30);assert.equal(m.ac.wires,0);const{made}=m.ac;m.now();assert.equal(m.ac.made,made)}
 })
 test("it only borrows the page's machine: it opens none, closes none and never comes near the radio",()=>{
   const code=readFileSync(new URL("sound.mjs",import.meta.url),"utf8").replace(/^\s*\/\/.*$/gm,"")
@@ -86,6 +96,40 @@ test("a sound is as loud as the song around it, and never stands alone where the
   const at=s=>{m.wait(1);m.radio.at=s;m.now([],["leap",1,0]);return 20*Math.log10(m.ac.played.at(-1).loud)}
   assert.ok(at(4)-at(18)>20);assert.ok(Math.abs(at(9.8)-at(11))<.01,"the last beat before the silence");assert.ok(at(4)<-2&&at(11)>=-48.01)
   m.set.bands=null;assert.ok(Math.abs(at(4)+38)<.01,"a song that nobody knows counts as a soft one");for(const x of[NaN,-1,1e6])assert.ok(Number.isFinite(loudness(song,x)))
+})
+test("whatever fails, and however a match ends, nothing of ours is left, and what others play goes on",t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});ready()
+  const listeners=[],had=globalThis.document;globalThis.document={hidden:false,addEventListener:(_,f)=>listeners.push(f)};t.after(()=>{globalThis.document=had})
+  const hide=()=>{document.hidden=true;for(const f of listeners)f();document.hidden=false}
+  const clean=(m,why)=>{assert.equal(m.ac.wires,0,why);assert.equal(m.ac.other.to,m.ac.destination,why)}
+  // The first connection of a branch, the second, and each of a sound.
+  for(let n=1;n<=BRANCH+2;n++){const m=by();m.ac.fails.connect=n;m.first();m.now([1],["strike",1,0]);m.game.stop();t.mock.timers.tick(30);clean(m,`connection ${n} fails`)}
+  {const m=by();m.first();m.ac.fails.start=true;m.now([1],["strike",1,0]);clean(m,"start fails")}
+  // Two sounds, and neither can be stopped.
+  for(const end of[m=>m.game.stop(),m=>m.game.begin(),hide,m=>{m.set.volume=0;m.now();m.game.stop()}]){const m=by();m.first();m.now([1,2],["strike",1,0],["leap",2,0]);assert.equal(m.ac.wires,BRANCH+4);m.ac.fails.stop=true;end(m);t.mock.timers.tick(30);clean(m,"stop fails")}
+  // A machine that never says that a sound has ended, awake or fallen asleep.
+  for(const state of["running","suspended","interrupted"]){const m=by();m.ac.deaf=true;m.first();m.now([1],["strike",1,0]);m.now([],["leap",1,0]);m.now([],["save",0]);m.ac.state=state;m.game.stop();t.mock.timers.tick(30);clean(m,state)}
+  // Again and again without a pause: only the newest is there, and in the end none.
+  {const m=by();for(let i=0;i<9;i++){m.view.phase="ready";m.first();m.now([1],["strike",1,0]);assert.ok(m.ac.wires<=2*(BRANCH+2));m.game.stop();m.game.begin()}t.mock.timers.tick(30);clean(m,"quick matches")}
+})
+test("no click where a sound ends or the volume changes, but mute, a hidden page and a fault are silent at once",t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});const listeners=[],had=globalThis.document;globalThis.document={hidden:false,addEventListener:(_,f)=>listeners.push(f)};t.after(()=>{globalThis.document=had})
+  const on=()=>{const m=by();m.first();m.now([1],["strike",1,0]);m.wait(.1,[1]);return m},fades=m=>m.ac.played[0].fade
+  for(const end of[m=>m.game.stop(),m=>m.game.begin(),m=>{m.view.phase="off";m.now()}]){const m=on();end(m);assert.ok(fades(m)>.004&&fades(m)<.02,`${fades(m)}`);assert.ok(m.ac.wires>0);t.mock.timers.tick(30);assert.equal(m.ac.wires,0)}
+  {const m=on(),now=m.ac.currentTime;m.set.volume=.3;m.now([1]);const[[from,a],[to,b]]=m.ac.branch.gain.plan.slice(-2);assert.deepEqual([from,to],[1,.3]);assert.ok(a>=now&&b-a>.004)}
+  for(const end of[m=>{m.set.volume=0;m.now([1])},()=>{document.hidden=true;for(const f of listeners)f();document.hidden=false},m=>{m.ac.createBufferSource=()=>{throw new Error("no more")};m.now([1],["leap",1,0])}]){const m=on();end(m);assert.equal(m.ac.played[0].to,m.ac.currentTime);assert.ok(m.ac.wires<=BRANCH)}
+  // Ended and hidden in the same moment, as when somebody leaves the page.
+  {const m=on();m.game.stop();document.hidden=true;for(const f of listeners)f();document.hidden=false;assert.equal(m.ac.wires,0)}
+})
+test("however loud the song and however much sounds at once, there is a fixed limit",()=>{
+  const flat=v=>Array(60).fill([v,v,v,v])
+  for(const v of[190,204,255,1e4])assert.ok(loudness(flat(v),10)<=-18,`${v}`)
+  for(const bad of[[NaN,NaN,NaN,NaN],[],["x"],[1,2],[0,Infinity,0,0]])assert.equal(loudness(Array(60).fill(bad),10),-36,`${bad}`)
+  assert.equal(loudness(flat(-1e4),10),-46);assert.equal(loudness({length:3},1),-46)
+  // Broken numbers do not end the sound for good.
+  {const m=by();m.set.bands=Array(60).fill([NaN,NaN,NaN,NaN]);m.first();m.now([],["leap",1,0]);assert.deepEqual(heard(m.ac),["leap"])}
+  // Both aim, both leap, the heart is saved, robbed and won back: all in one picture, and at every moment of the clicks.
+  for(let late=0;late<=.4;late+=.05){const m=by();m.set.bands=flat(255);m.first();m.now([1,2],["strike",1,0],["strike",2,0]);m.wait(late,[1,2]);m.now([2],["leap",1,0],["leap",2,0],["save",0],["theft",1,0],["theft",0,1]);m.now([2],["theft",0,1]);assert.ok(m.ac.peak()<=.5001,`${m.ac.peak()}`)}
 })
 test("whole matches: the same match as without sound, and only what is meant for you is heard",()=>{
   while(!warm());ready();const T=.6,rows=Array.from({length:200*60},()=>({beat:false,level:.5}));for(let t=T;t<200;t+=T)rows[Math.round(t*60)].beat=true;const cues=[35,70,110].map(t=>({t,size:.7}))

@@ -44,39 +44,53 @@ export const prepare=()=>!!work.next().done
 export function loudness(bands,at){
   if(!bands?.length)return UNKNOWN
   const dB=v=>10**((v*100/255-100)/10),power=i=>{const b=bands[i];return b?dB(b[1])*4+dB(b[2])*188+dB(b[3])*427:1e-9},i=Math.floor(at*2)
-  return Math.max(SOFT,10*Math.log10(Math.min((power(i-2)+power(i-1)+power(i))/3,power(i),power(i+1))+1e-9)+1)
+  const loud=10*Math.log10(Math.min((power(i-2)+power(i-1)+power(i))/3,power(i),power(i+1))+1e-9)+1
+  return Number.isFinite(loud)?Math.max(SOFT,Math.min(LOUDEST,loud)):UNKNOWN
 }
-// Never softer than SOFT. A song that nobody knows counts as a soft one.
-const SOFT=-46,UNKNOWN=-36,FADE=.008,RINGS=1.2
+// Never softer than SOFT, never louder than LOUDEST: about one song in five goes past it for a moment, and there the sounds stay a little further under it, for louder they would be crushed by LIMIT. A song that nobody knows counts as a soft one.
+const SOFT=-46,LOUDEST=-18,UNKNOWN=-36,FADE=.008,RINGS=1.2
+// Whatever sounds at once, all of it together never goes above half of what the phone can play.
+const LIMIT=Float32Array.of(-.5,-.5,0,.5,.5)
 
 export function withSound(game,{context,volume,bands=()=>null}){
   const{view}=game
-  // ac, out: the page's machine and our one branch on it, only while a match runs. sign: the clicks. act: what sounded last beside them.
-  let ac=null,out=null,copies=null,loud=0,broken=false,sign=null,act=null
-  const silent=f=>{if(!broken)try{f()}catch{broken=true;try{close()}catch{out=null}}}
+  // branch: ours on the page's machine, only while a match runs, with all that hangs on it. fading: the one before, for the moment in which it falls silent. sign: the clicks. act: what sounded last beside them.
+  let branch=null,fading=null,loud=0,broken=false,sign=null,act=null
+  const silent=f=>{if(!broken)try{f()}catch{broken=true;close(true)}},each=(...all)=>{for(const f of all)try{f()}catch{/* the others all the same */}}
   const heard=()=>{const v=volume();return v>0?Math.min(1,v):0}
   function open(){
-    loud=heard();if(!loud)return;const it=context();if(!it||it.state==="closed")return
-    ac=it;copies={};for(const name in made){const b=copies[name]=ac.createBuffer(1,made[name].length,RATE);b.copyToChannel(made[name],0)}
-    out=ac.createGain();out.gain.value=loud;out.connect(ac.destination)
+    loud=heard();if(!loud)return;const ac=context();if(!ac||ac.state==="closed")return
+    const copies={};for(const name in made){const b=copies[name]=ac.createBuffer(1,made[name].length,RATE);b.copyToChannel(made[name],0)}
+    const limit=ac.createWaveShaper(),out=ac.createGain();branch={ac,copies,limit,out,live:new Set()};limit.curve=LIMIT;out.gain.value=loud;limit.connect(out);out.connect(ac.destination)
   }
-  function close(){if(!out)return;const branch=out;out=null;for(const v of[sign,act])v?.src.stop();sign=act=copies=ac=null;branch.disconnect()}
+  // Away from the machine first, so that it is silent whatever happens then.
+  function drop(b){if(!b)return;if(fading===b)fading=null;each(()=>b.out.disconnect(),()=>b.limit.disconnect());for(const v of b.live)free(b,v)}
+  function free(b,v){v.src.onended=null;b.live.delete(v);if(sign===v)sign=null;if(act===v)act=null;each(()=>v.src.stop(),()=>v.src.disconnect(),()=>v.own.disconnect())}
+  /** now: silent at once. Else what sounds fades, and a clock takes the branch away, for a machine that falls asleep never says that a sound has ended. */
+  function close(now=false){
+    if(now)drop(fading);const b=branch;if(!b)return
+    if(!now&&b.live.size&&b.ac.state==="running"){for(const v of b.live)cut(v);drop(fading);fading=b;setTimeout(drop,30,b)}else drop(b)
+    branch=sign=act=null
+  }
   function play(name,song){
+    const{ac,copies,limit,live}=branch
     // A machine that rests would play it whenever it wakes.
     if(ac.state!=="running"||!copies[name])return null
-    const g=10**((song+SOUNDS[name][2])/20),src=ac.createBufferSource(),own=ac.createGain(),v={src,own,g};src.buffer=copies[name];own.gain.value=g;src.connect(own);own.connect(out)
-    src.onended=()=>{src.disconnect();own.disconnect();if(sign===v)sign=null;if(act===v)act=null};src.start();return v
+    const b=branch,g=10**((song+SOUNDS[name][2])/20),v={src:ac.createBufferSource(),own:ac.createGain(),g,ends:false};live.add(v)
+    v.src.buffer=copies[name];v.own.gain.value=g;v.src.connect(v.own);v.own.connect(limit);v.src.onended=()=>free(b,v);v.src.start();return v
   }
-  function cut(v){if(!v)return null;const t=ac.currentTime;v.own.gain.setValueAtTime(v.g,t);v.own.gain.linearRampToValueAtTime(0,t+FADE);v.src.stop(t+FADE);return null}
+  // From one loudness to another without a click.
+  const ramp=(gain,from,to)=>{const t=branch.ac.currentTime;gain.cancelScheduledValues(t);gain.setValueAtTime(from,t);gain.linearRampToValueAtTime(to,t+FADE);return t+FADE}
+  function cut(v){if(v&&!v.ends){v.ends=true;v.src.stop(ramp(v.own.gain,v.g,0))}return null}
   // One sign and one sound beside it, and a new one ends the old: after a save that is robbed at once one hears the snap, not both.
   const acts=(name,song)=>{act=cut(act);act=play(name,song)}
   const aimed=()=>view.phase==="playing"&&view.heart.holder===0&&(view.swimmers[1].mode==="coil"||view.swimmers[2].mode==="coil")
   function sounds(radio){
     if(view.phase==="asking"||view.phase==="ready"){close();prepare();return}
     if(view.phase==="off"||view.phase==="over"&&view.over>RINGS){close();return}
-    if(!out)return
-    const now=radio.playing?heard():0;if(now!==loud)out.gain.value=loud=now
-    if(!loud){sign=cut(sign);act=cut(act);return}
+    if(!branch)return
+    const now=radio.playing?heard():0;if(!now)for(const v of branch.live)free(branch,v);if(now!==loud){ramp(branch.out.gain,loud,now);loud=now}
+    if(!loud)return
     let song=null
     for(let j=0;j<view.count;j++){const{kind,who,from}=view.events[j]
       const name=from===0?kind==="strike"?"coil":kind==="leap"?"leap":kind==="theft"?"lost":null:who===0?kind==="save"?"save":kind==="theft"?"took":null:null
@@ -85,15 +99,15 @@ export function withSound(game,{context,volume,bands=()=>null}){
       if(name==="coil")sign??=play(name,song);else acts(name,song)}
     if(sign&&!aimed())sign=cut(sign)
   }
-  globalThis.document?.addEventListener?.("visibilitychange",()=>{if(document.hidden)silent(close)})
+  globalThis.document?.addEventListener?.("visibilitychange",()=>{if(document.hidden)close(true)})
   return Object.create(game,{
-    begin:{value(...how){silent(close);return game.begin(...how)}},
+    begin:{value(...how){silent(()=>close());return game.begin(...how)}},
     touch:{value(letter,x,y,event){
       const took=game.touch(letter,x,y,event)
-      if(took&&letter!=="m")silent(()=>{if(!out)open();if(out&&ac.state!=="running")ac.resume()?.catch(()=>{})})
+      if(took&&letter!=="m")silent(()=>{if(!branch)open();if(branch&&branch.ac.state!=="running")branch.ac.resume()?.catch(()=>{})})
       return took
     }},
     picture:{value(now,radio,shore){const v=game.picture(now,radio,shore);silent(()=>sounds(radio));return v}},
-    stop:{value(){game.stop();silent(close)}},
+    stop:{value(){game.stop();silent(()=>close())}},
   })
 }
