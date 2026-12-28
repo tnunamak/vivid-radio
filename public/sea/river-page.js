@@ -5,7 +5,7 @@
 // Whatever goes wrong or is left, end() gives the sea its water back at once.
 import {ROOM, MIDDLE, HIGH, highOf} from "./river.js"
 
-export const REST = 6, LAST = 15, SHORT = 100 // seconds of the open sea before a match is asked for; how long the end of one stays; with less calm water than this left the next match needs other water
+export const REST = 6, LAST = 15, SHORT = 100, PATIENCE = 65, AFTER = 30, WATER = 155 // seconds of the open sea before a match is asked for; how long the end of one stays; with less calm water than this left the next match needs other water; how long to wait for calm water (the sea itself says no after 60 at the most); how long to leave the sea alone when it has none; how much of it a match asks for
 export const FLY = 98 / 60 // seconds a number takes to its owner and on to the score
 const soft = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v) }, NAMES = ["You", "Blue", "Gold"], COLOURS = ["#ff8f7e", "#6cc9f5", "#f0c84e"], SCORES = [[200, 34], [80, 34], [320, 34]]
 
@@ -46,26 +46,28 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
 
   const radio = {id: "", rows: null, at: 0, playing: false, bands: null}, box = {left: 0, top: 0, width: 1, height: 1}, OFF = {phase: "off", events: [], count: 0}
   let visit = null, coming = null, view = OFF
-  let world = null, on = false, calm = 0, clock = null, t = 0, turn = 0, early = null, since = 0, turnOf = 0
+  let world = null, on = false, here = false, calm = 0, clock = null, t = 0, turn = 0, early = null, since = 0, turnOf = 0
   /** What the sea's half reads (river.js). */
   const part = {shown: 0, high: HIGH, heart: {x: 200, y: MIDDLE, r: 20}, us: null, news: false, step: () => view}
   function notice() { for (let j = 0; j < view.count; j++) { const e = view.events[j]; if (e.kind === "theft" || e.kind === "save" || e.kind === "free" || e.kind === "opening" && e.who >= 0) if (e.n > 0) { const f = fly[turn++ % fly.length]; f.who = e.who; f.n = e.n; f.from[0] = e.x; f.from[1] = e.y; f.at = t; f.own = e.kind === "save" || e.kind === "free" } } }
   function lay() { const b = world.canvas.getBoundingClientRect(); box.left = b.left; box.top = b.top; box.width = b.width; box.height = b.height; part.high = highOf(b.width / b.height) }
   async function enter() {
-    const mine = ++turnOf; on = true; since = 0; for (const f of fly) f.at = -9; layer.classList.add("on"); document.body.classList.add("atDoor"); moved(true)
+    const mine = ++turnOf; on = true; since = 0; for (const f of fly) f.at = -9
     try { const {createVisit, withSound} = await (coming ??= load()); if (!visit) { const plain = createVisit({cuesFrom, line}); visit = withSound && sound ? withSound(plain, {...sound, bands: () => radio.bands}) : plain } } catch { coming = null; if (mine === turnOf) end(); return } // a weak signal: the sea stays as it is
     if (!on || mine !== turnOf) return
     view = visit.view; world.water.river = part; visit.begin({room: ROOM}, world.water.match)
   }
+  /** The water is there. Until then the first match is looked for unseen, which can take a minute, and whoever listens keeps the sea as it is. */
+  function appear() { here = true; layer.classList.add("on"); document.body.classList.add("atDoor"); moved(true) }
   /** Another match, in the same calm water if enough of it is left. */
   function once() {
     if (!on || view.phase !== "over") return
-    since = 0; for (const f of fly) f.at = -9; const water = world.water.match; visit.begin({room: ROOM}, water); if (water.ends - world.frame.t < SHORT) { visit.stop(); visit.begin({room: ROOM}, water) }
+    since = 0; for (const f of fly) f.at = -9; const water = world.water.match; visit.begin({room: ROOM}, water); const {ready} = water /* longer by now, if the sea could */; if (!ready || (ready.length - water.gone) / ready.speed < SHORT) { visit.stop(); visit.begin({room: ROOM}, water) }
   }
   again.onclick = once
   function end() {
     if (!on) return
-    on = false; calm = 0; early = null; visit?.stop(); view = OFF; if (world) world.water.river = null; layer.classList.remove("on"); document.body.classList.remove("atDoor"); moved(false)
+    on = false; calm = world?.water.match?.refused ? -AFTER : 0; early = null; visit?.stop(); view = OFF; if (world) world.water.river = null; if (!here) return; here = false; turnOn("asks", false); turnOn("told", false) /* both show themselves even in a hidden layer */; layer.classList.remove("on"); document.body.classList.remove("atDoor"); moved(false)
   }
   const touch = (letter, e) => !!visit && on && visit.touch(letter, ...onPlane(e.clientX, e.clientY, box, part.high), e)
   const down = e => { if (!on || e.target === out || line.contains(e.target)) return; if (view.phase === "over" || again === e.target) return; if (!touch("d", e)) { if (view === OFF || view.phase === "asking") early = e } else try { layer.setPointerCapture(e.pointerId) } catch { /* the finger has gone already */ } }
@@ -105,12 +107,13 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
     /** After every picture. free: nothing else has the sea now. */
     picture(free) {
       const now = world.frame.t, dt = clock === null ? 0 : Math.max(0, Math.min(.25, now - clock)); clock = now
-      if (!on) { calm = free && world.water.match && radio.playing && radio.rows ? calm + dt : 0; if (calm > REST) enter(); return }
+      if (!on) { calm = free && world.water.match && radio.playing && radio.rows ? calm + dt : Math.min(calm, 0); if (calm > REST) enter(); return }
       since += dt; if (view === OFF) { if (since > 20) end(); return } // the game is still on its way
-      if (view.phase === "off") return end()
+      if (view.phase === "off" || !here && !free) return end()
+      if (!here && view.phase !== "asking") appear()
       lay(); if (early && view.phase === "ready") { touch("d", early); early = null }
       if (view.phase === "over") for (const f of fly) f.at -= 4 * dt // the last ones hurry: what has been won stands there with who has won
-      numbers(); if (view.phase === "asking") { if (world.water.match?.refused || since > 40) end() } // no free water, or a song that nobody knows
+      numbers(); if (view.phase === "asking") { const water = world.water.match; if (water?.refused || since > PATIENCE) end(); else if (water?.state === "none") water.ask({seconds: WATER, room: ROOM}) /* it takes no word while its lens goes home from the last match */ } // no free water, or a song that nobody knows
       else if (view.phase === "over" && (view.over > LAST || world.water.match.ends - now < 1)) end()
     },
     dispose() { end(); document.removeEventListener("visibilitychange", hidden); layer.remove(); style.remove() },

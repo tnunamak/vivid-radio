@@ -99,7 +99,7 @@ export function create(ctx) {
         if (e.n > 0) lines.round(GLOW, p.x, p.y, 74, c, 3.2, Math.sin(Math.PI * Math.min(1, .25 + a / 1.1 * .75)), FULL) // no ring: a ring is the song's
       } else lines.round(GLOW, e.x, e.y, 40 + 420 * a, HOT, 1, 1 - a / .8, .55 + .25 * a) // the song opens the heart
     }
-    const wave = over && !view.winner ? view.over - WAVE : -1; if (wave > 0 && wave < 2.2) { const p = us[0]; stain.set(1.7, .95, .42, Math.min(1, wave / .15) * (1 - soft((wave - .7) / 1.5))); own.uFrom.value.set(p.x, p.y, 60 + 1100 * wave); lines.round(GLOW, p.x, p.y, 60 + 760 * wave, HOT, .9, 1 - wave / 1.1, .8) }
+    const wave = over && !view.winner ? view.over - WAVE : -1; if (wave > 0 && wave < 2.2) { const p = us[0]; stain.set(1.7, .95, .42, Math.min(1, wave / .15) * (1 - soft((wave - .7) / 1.5))); own.uFrom.value.set(p.x, p.y, 60 + 1100 * wave); lines.round(GLOW, p.x, p.y, 60 + 760 * wave, HOT, .9, .55 * (1 - wave / 1.1), .8) }
     for (let i = 0; i < 3; i++) { const p = us[i], leap = p.mode === "leap", falls = p.mode === "tumble", missed = i && (falls || leap && !held)
       if (tired(p)) lines.round(SHADE, i ? seen[i].x : p.x, i ? seen[i].y : p.y, 44, DARK, 1, .55 * tired(p))
       if (missed) { const q = seen[i]; lines.round(SHADE, q.x, q.y, 46, DARK, 1, .5 * (falls ? Math.min(1, (1 - p.k) * 3.6) : 1)); trail(i, 17, 9, ASH, 1.6, .5) } else if (leap) trail(i, 17, 17, COLOURS[i], 1, .95); else if (i) trail(i, 20, 7, COLOURS[i], 1, .35) }
