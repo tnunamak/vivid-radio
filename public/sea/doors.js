@@ -53,7 +53,7 @@ export function createTrail(history) {
 /** Where the canvas lies on a picture that is laid behind it: the picture's point under the canvas' first corner, and how much of the picture it spans. */
 export const onStill = ({s, x, y}, box, wide, high, [across, down]) => [(box.left - wide / 2 - x) / (s * wide) * across + .5, (box.top - high / 2 - y) / (s * high) * down + .5, box.width / (s * wide) * across, box.height / (s * high) * down]
 
-const STILL = 512, SPOKEN = 5000, LONG = 6000 // dots from top to bottom of the picture in the opening; how long the words stay after a touch; when the way out is offered during a long wait
+const STILL = 512, SPOKEN = 5000, LONG = 6000, STALLS = 20000 // dots from top to bottom of the picture in the opening; how long the words stay after a touch; when the way out is offered during a long wait; when a picture that does not come is asked for again
 export function createDoors({reduced, wake, setImmersive, visible = () => true, page = window, next = null}) {
   const {document} = page, el = (kind, more) => Object.assign(document.createElement(kind), more), style = el("style"), sign = el("button", {id: "doorSign", type: "button"}), cover = el("div", {id: "doorCover"}), image = el("img", {alt: ""}), out = el("button", {type: "button", textContent: "To the sea"})
   style.textContent = `#doorGame,#doorCover{position:fixed;z-index:0;left:0;top:0;width:100%;height:100%;border:0}
@@ -63,18 +63,18 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
 #doorSign,#doorCover button{min-height:48px;padding:8px 20px;border-radius:28px;border:0;background:#06111bb8;color:var(--paper);font:650 16px/1.2 var(--font);white-space:nowrap;cursor:pointer}
 #doorSign{position:fixed;z-index:1;left:0;top:0;opacity:0;pointer-events:none;transition:opacity .5s}#doorSign:is(.on,:focus-visible){opacity:1;pointer-events:auto}`
   cover.append(image, out); sign.hidden = true; document.head.append(style); document.body.append(cover, sign)
-  let world = null, canvas = null, frame = null, inside = false, away = false, turned = false, hole = null, game = null, still = null, asks = 0, asking = false, speaks = false, hush = 0, first = true, slow = 0, sized = [0, 0], seen = false
+  let world = null, canvas = null, frame = null, inside = false, away = false, turned = false, hole = null, game = null, still = null, asks = 0, asking = false, line = null, speaks = false, hush = 0, first = true, offered = null, slow = 0, sized = [0, 0], seen = false
   const KEY = "jj-sea-door", kept = () => { try { return page.localStorage.getItem(KEY) } catch { return null } }, keep = id => { try { page.localStorage.setItem(KEY, id) } catch { /* then the turns begin again */ } }
   const dear = () => !!page.navigator?.connection?.saveData, choose = next ?? (async (last, first) => (await import("/play/next/seen.mjs")).next(last, first))
   // The next game and its picture, a few seconds before its door is due. It is read away from the page's own thread. A door without a picture does not come.
   async function fetchStill() {
-    const mine = ++asks; asking = true
+    const mine = ++asks, own = line = new AbortController(), limit = setTimeout(() => { if (mine === asks && asking) { asks++; asking = false; own.abort() } }, STALLS); asking = true
     try {
-      const it = await choose(kept(), first), answer = await page.fetch(it.picture); if (!answer.ok) throw Error(it.picture)
+      const it = await choose(offered ?? kept(), first), answer = await page.fetch(it.picture, {signal: own.signal}); if (!answer.ok) throw Error(it.picture)
       const small = await page.createImageBitmap(await answer.blob(), {resizeHeight: STILL, resizeQuality: "high"})
       if (mine !== asks) return small.close()
-      still?.close?.(); still = small; game = it; image.src = it.picture; first = false; title(it.name)
-    } catch { if (mine === asks) setTimeout(() => { asking = false }, 30000); return } // a weak signal: again a little later
+      still?.close?.(); still = small; game = it; image.src = it.picture; first = false; offered = it.id; title(it.name)
+    } catch { if (mine === asks) setTimeout(() => { if (mine === asks) asking = false }, 30000); return } finally { clearTimeout(limit) } // a weak signal: again a little later
     asking = false
   }
   const title = name => { sign.textContent = "Play " + name; sized = [0, 0] }
@@ -96,14 +96,16 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
   function leave() {
     if (!inside) return
     inside = false; clearTimeout(slow); cover.classList.remove("long"); cover.classList.add("on")
+    const left = frame; frame = null
     const goes = () => { // the picture lies over it again: now the game may go, and the sea comes back behind the picture
-      frame?.remove(); frame = null; delete page.seaDoor; doors.inside = false; canvas.classList.remove("gone"); back(); wake()
+      left?.remove(); if (inside) return // somebody was quick and is in another one already
+      delete page.seaDoor; doors.inside = false; canvas.classList.remove("gone"); back(); wake()
     }
-    frame ? setTimeout(goes, 360) : goes()
+    left ? setTimeout(goes, 360) : goes()
   }
   function back() { const flies = !reduced.matches && world?.water.door?.leave(); requestAnimationFrame(() => requestAnimationFrame(() => { if (!inside) cover.classList.remove("on") })); if (!flies) home() }
   function home() { away = turned = false; trail.clear(); document.body.classList.remove("atDoor"); setImmersive(false) } // the opening may still be there with its picture, and somebody may go in again
-  const drop = () => { asks++; asking = false; game = null; still?.close?.(); still = null; sign.hidden = true } // once the opening has gone: the next one shows another game
+  const drop = () => { asks++; asking = false; line?.abort(); game = null; still?.close?.(); still = null; sign.hidden = true } // once the opening has gone: the next one shows another game
   sign.onclick = enter; out.onclick = leave
   const trail = createTrail(page.history), moved = () => { if (trail.moved()) { if (inside) leave(); else turned = away && world?.water.door?.stage === "go" } trail.fit(away) }; page.addEventListener("popstate", moved)
   const doors = {
