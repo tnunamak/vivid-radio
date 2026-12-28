@@ -9,6 +9,7 @@ import {crystal, mushroom, house, sapling} from "./garden-growth.js"
 import {book, candle, door, lamp} from "./garden-library.js"
 import {createCrossing, createFlights} from "./garden-between.js"
 import {createSkin, ROCK, POLYPS, VALLEYS, PORES} from "./garden-skin.js"
+import {createSower} from "./garden-sow.js"
 import {carve, createAtlas, foldAngle, reserve, rockShadows, rockView, WIDEST} from "./garden-worlds.js"
 import {detailScale, level as detailLevel} from "./life-sight.js"
 import {SEASONS} from "./almanac.js"
@@ -422,56 +423,19 @@ void main(){
   }
   // Sowing: the large ones of the chief kind first, then its smaller ones, then the lesser kind in what is left. All of it gathers in
   // broad places with bare ground between. guests = another world's plants, near one point.
-  function* sow(w, solid, guests) {
-    const {position: P, normal: M, info: F, index: I} = solid, f = w.form, plants = NAMES.map(() => []), tris = I.length / 3, sums = new Float64Array(tris), scale = w.vast ? 2.2 : mix(.45, .95, ss(2, 9, w.R)), growth = (guests?.from ?? w).growth, own = (guests?.from ?? w).families
-    let area = 0; for (let t = 0; t < tris; t++) { const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]; sums[t] = area += .5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx); if (t % 6000 === 5999) yield }
-    const grid = new Map(), G = 2.2 * scale, key = (x, y, z) => (Math.floor(x / G) + 500) * 1e6 + (Math.floor(y / G) + 500) * 1e3 + Math.floor(z / G) + 500, known = mix(.5, 1, ss(2.5, 16, w.R)); let done = 0
-    const wide = 1.7 / w.R + .02, off = w.seed % 50, bare = .40 - growth.cover * (w.vast ? .62 : .80) * mix(.8, 1.15, hash(w.seed, 4, 5)); // where the noise is above this, things grow
-    const limit = Math.min(w.vast ? 7 : 2.6, w.R * .20 + .12), thinOut = amount < 1 ? Math.sqrt(amount) : 1
-    for (const [gap, small, most] of guests ? [[1.5, 0, 110], [.9, 1, 130], [.9, 2, 60]] : [[1.5, 0, 420], [.8, 1, 1100], [.9, 2, 520]]) {
-      const name = growth.kinds[small === 2 ? 1 : 0], kind = KINDS[name], i = NAMES.indexOf(name), base = kind.known ? known * (w.vast ? 1.25 : 1) : scale, n = Math.min(most * 9, area / (gap * base) ** 2 * 1.6) * thinOut; let taken = 0
-      for (let e = 0; e < n && taken < most * thinOut; e++) {
-        if (e % 160 === 159) yield
-        const r = (small + (guests ? 5 : 0)) * 100000 + e, at = hash(r, w.seed, 1) * area; let lo = 0, hi = tris - 1; while (lo < hi) { const m = lo + hi >> 1; sums[m] < at ? lo = m + 1 : hi = m }
-        let u = hash(r, w.seed, 2), v = hash(r, w.seed, 3); if (u + v > 1) { u = 1 - u; v = 1 - v } const s = 1 - u - v, a = I[lo * 3], b = I[lo * 3 + 1], c = I[lo * 3 + 2], at3 = (A, o, n) => A[a * n + o] * s + A[b * n + o] * u + A[c * n + o] * v
-        let x = at3(P, 0, 3), y = at3(P, 1, 3), z = at3(P, 2, 3), nx = at3(M, 0, 3), ny = at3(M, 1, 3), nz = at3(M, 2, 3); const k = Math.hypot(nx, ny, nz); if (k < .6) continue; nx /= k; ny /= k; nz /= k
-        if (guests && Math.hypot(x - guests.x, y - guests.y, z - guests.z) > guests.reach) continue
-        if (hash(r, w.seed, 4) > (guests ? .6 : f.grow(x, y, z, nx, ny, nz))) continue
-        if (!guests && atlas.N(x * wide + off, y * wide, z * wide) + .30 * atlas.N(x * wide * 3.1, y * wide * 3.1 + off, z * wide * 3.1) < bare + (small === 2 ? .04 : 0)) continue
-        if (kind.upright && !f.radial && Math.abs(ny) < .55) continue
-        const d = f.f(x, y, z); x -= nx * d; y -= ny * d; z -= nz * d
-        const l = Math.hypot(x, y, z) || 1
-        let size = Math.min(kind.known ? 9 : limit, mix(kind.size[0], kind.size[1], Math.pow(hash(r, w.seed, 7), small ? 2.2 : 1)) * (small && !kind.known ? .66 : 1.1) * base); if (f.soft && !kind.known) size *= .62
-        const space = kind.room * size, X = Math.floor(x / G), Y = Math.floor(y / G), Z = Math.floor(z / G); let free = true
-        for (let q = 0; q < 27 && free; q++) { const list = grid.get(key((X + q % 3 - 1 + .5) * G, (Y + Math.floor(q / 3) % 3 - 1 + .5) * G, (Z + Math.floor(q / 9) - 1 + .5) * G)); if (list) for (let m = 0; m < list.length; m += 4) if ((list[m] - x) ** 2 + (list[m + 1] - y) ** 2 + (list[m + 2] - z) ** 2 < (list[m + 3] + space) ** 2 * .32) { free = false; break } }
-        if (!free) continue
-        const cell = key(x, y, z), list = grid.get(cell); list ? list.push(x, y, z, space) : grid.set(cell, [x, y, z, space])
-        dir.set(nx, ny, nz); if (f.radial) dir.lerp(q0v.set(x / l, y / l, z / l), kind.upright ? .9 : .4).normalize(); else if (kind.upright) dir.lerp(q0v.set(0, Math.sign(ny), 0), .85).normalize()
-        q1.setFromUnitVectors(up, dir); q1.multiply(q2.setFromAxisAngle(up, hash(r, w.seed, 8) * 6.283))
-        const near = atlas.N(x * .16 / scale, y * .16 / scale + w.seed % 31, z * .16 / scale), roll = hash(r, w.seed, 9), family = small === 2 ? own[2] : own[near + (roll - .5) * .12 > .04 ? 1 : 0], sink = .04 * size
-        plants[i].push(x - dir.x * sink, y - dir.y * sink, z - dir.z * sink, size, q1.x, q1.y, q1.z, q1.w, family + (guests ? 10 : 0), hash(r, w.seed, 11), hash(r, w.seed, 12) * .98, w.slot + Math.min(.97, at3(F, 1, 4) * .95), hash(r, w.seed, 13) < .5 ? 0 : 1)
-        if (name === "house" && !small && hash(r, w.seed, 14) < .62) for (let j = 1, tall = 1 + Math.floor(hash(r, w.seed, 15) ** 1.4 * (w.vast ? 10 : 4)), last = plants[i].length - 13; j <= tall; j++) { const o = plants[i].slice(last, last + 13), up_ = size * .50 * j * (1 - .018 * j); o[0] += dir.x * up_; o[1] += dir.y * up_; o[2] += dir.z * up_; o[3] = size * (1 - .045 * j); o[10] = o[10] * .3 + j; plants[i].push(...o) } // a tower: house on house
-        if (size > .45 && !guests) (w.feet ??= []).push(x, y, z, Math.max(.35, space * 1.2))
-        taken++; if (++done % 30 === 0) yield
-      }
-      yield
-    }
-    return plants
-  }
-  function* shadeFeet(w, solid) { // what stands on a surface darkens it
-    if (!w.feet) return; const {position: P, info: F} = solid, cells = new Map(), C = 1.6, key = (x, y, z) => (x + 500) * 1e6 + (y + 500) * 1e3 + z + 500
-    for (let v = 0; v < P.length; v += 3) { const k = key(Math.floor(P[v] / C), Math.floor(P[v + 1] / C), Math.floor(P[v + 2] / C)), l = cells.get(k); l ? l.push(v) : cells.set(k, [v]); if (v % 9000 === 8997) yield }
-    let seen = 0 // a wide foot looks at many points, so a page rests by those; a film keeps its old count, so that its worlds stand in the same picture
-    for (let e = 0; e < w.feet.length; e += 4) { const [x, y, z, r] = [w.feet[e], w.feet[e + 1], w.feet[e + 2], w.feet[e + 3]], n = Math.ceil(r / C); if (ctx.patient ? seen > 12000 : e % 100 === 96) { seen = 0; yield }
-      for (let c = -n; c <= n; c++) for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) { const l = cells.get(key(Math.floor(x / C) + a, Math.floor(y / C) + b, Math.floor(z / C) + c)); if (!l) continue; seen += l.length; for (const v of l) { const d = Math.hypot(P[v] - x, P[v + 1] - y, P[v + 2] - z) / r; if (d < 1) { const o = v / 3 * 4 + 2, k = F[o] > .5 ? 1 : 0; F[o] = k + (1 - (1 - (F[o] - k) * 4) * (.45 + .55 * d * d)) * .25 } } } } }
   const q0v = new THREE.Vector3()
+  // what a helper needs to know of the plant kinds, and the planting and shading for where no helper does them
+  const seeds = Object.fromEntries(NAMES.map(n => [n, {size: KINDS[n].size, room: KINDS[n].room, known: KINDS[n].known, upright: KINDS[n].upright}])), sower = createSower(THREE, {kinds: seeds, noise: atlas.N, amount})
   // The page has a helper that carves. While it works the step only looks whether the answer is there. Where nobody can wait (a film, the first
   // picture) or no helper stands, the world is carved here in slices, to the same mesh.
+  // One that has said nothing for eight seconds of the garden's own time (its pictures) is given up like one that broke: the page carves from then on.
   let helper = null, asked_ = 0, answer = null, waits = false
   const alone = () => { helper?.terminate(); helper = null }
-  if (ctx.patient && typeof Worker === "function") try { helper = new Worker(new URL("./garden-carver.js", import.meta.url), {type: "module"}); helper.onmessage = e => { answer = e.data }; helper.onerror = alone } catch { /* carved here then */ }
+  if (ctx.patient && typeof Worker === "function") try { helper = new Worker(new URL("./garden-carver.js", import.meta.url), {type: "module"}); helper.onmessage = e => { answer = e.data }; helper.onerror = helper.onmessageerror = alone } catch { /* carved here then */ }
   function* carved(w, fine) { const fineness_ = fineness(w, fine), sun = sunFor(w)
-    if (helper && waits) { const n = ++asked_; answer = null; helper.postMessage({seed, season, n, cell: w.cell, fineness: fineness_, sun: sun && Array.from(sun)}); while (helper && waits) { yield; if (answer?.n === n) { const {solid} = answer; answer = null; return solid } } }
+    if (helper && waits) { const n = ++asked_, grow = {slot: w.slot, families: w.families, growth: w.growth, feet: fine ? w.feet : null, sow: !fine, kinds: seeds, amount}; answer = null
+      try { helper.postMessage({seed, season, n, cell: w.cell, fineness: fineness_, sun: sun && Array.from(sun), grow}) } catch { alone() }
+      for (const since = now; helper && waits;) { yield; if (answer?.n === n) { const {solid} = answer; answer = null; return solid } if (now - since > 8) alone() } }
     return yield* carve(w.form, fineness_, {sun}) }
   const loadingMeshes = new Map()
   const pourRocks = (immediate = false) => {
@@ -505,8 +469,9 @@ void main(){
       })
     }
     try {
-      if (sowFirst) { do yield; while (!dressed()); w.plants = yield* sow(w, solid) }
-      yield* shadeFeet(w, solid)
+      // A helper has planted and shaded already. What it did not do is done here.
+      if (sowFirst) { do yield; while (!dressed()); if (solid.plants) { w.plants = solid.plants; w.feet = solid.feet } else w.plants = yield* sower.sow(w, solid) }
+      if (!solid.shaded) yield* sower.shadeFeet(w, solid, ctx.patient)
       if (upload) loadingMeshes.get(g).end = source.length
       yield; wear(w, solid, g); installed = true
     } finally { if (!installed) g.dispose() }
@@ -516,7 +481,7 @@ void main(){
   function* invite(w, other, spot) { const solid = yield* carve(w.form, fineness(w, false), {sun: sunFor(w)}); const {position: P, normal: M} = solid, near = [], wide = Math.min(16, w.R * .85) // where threads can be sewn on: around the place of the touch, facing the other world
     for (let n = 0; n < 6000 && near.length < crossing.THREADS; n++) { const v = Math.floor(hash(n, w.seed, 41) * P.length / 3) * 3, x = P[v] - spot.x, y = P[v + 1] - spot.y, z = P[v + 2] - spot.z, d = Math.hypot(x, y, z), l = Math.hypot(spot.x, spot.y, spot.z) || 1; if (d < wide * (1 + n / 1500) && (M[v] * spot.x + M[v + 1] * spot.y + M[v + 2] * spot.z) / l > .15 - n / 5000) near.push([P[v], P[v + 1], P[v + 2], M[v], M[v + 1], M[v + 2]]); if (n % 400 === 399) yield }
     while (near.length && near.length < crossing.THREADS) near.push([...near[near.length % 7 % near.length]]); if (near.length) w.ends = near
-    yield; w.guests = yield* sow(w, solid, {from: other, ...spot, reach: Math.min(14, w.R * .9 + 3)}); w.solid = null }
+    yield; w.guests = yield* sower.sow(w, solid, {from: other, ...spot, reach: Math.min(14, w.R * .9 + 3)}); w.solid = null }
 
   // ---- which worlds are up. known = every world near the camera, refreshed as it travels.
   let dressed = () => true // a page hands the worlds' shader to the card while it runs: no world shows itself before it stands
@@ -538,7 +503,7 @@ void main(){
   // Several thousand checks a step just need the centre and radius. Keep those together regardless of
   // how much of the world is built. Its centre moves in place, so the same list follows every bob and push.
   const nearby = [], obstacle = w => ({at: w.at, bound: w.bound, fur: w.fur, world: w})
-  let known = [], heldAt = new THREE.Vector3(1e9, 0, 0), job = null, jobFor = null, now = 0
+  let known = [], heldAt = new THREE.Vector3(1e9, 0, 0), job = null, jobFor = null, now = 0, changes = 0; water.atlas = atlas
   const AWAY = w => w.vast ? 112 : 72, away = (w, p) => Math.hypot(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z) - w.R
   const look = p => {
     heldAt.copy(p); known.length = nearby.length = 0
@@ -547,6 +512,7 @@ void main(){
     atlas.each(p.x, p.y, p.z, 172, w => { colour(w); atlas.pose(w, now); known.push(w); nearby.push(obstacle(w)) }, close)
   }
   const drop = w => { if (job && jobFor === w) { job.return(); job = null } if (w.mesh) { object.remove(w.mesh); (w.coarse ?? w.source).dispose(); w.fine?.dispose(); w.source = w.coarse = w.fine = null; w.mesh.geometry = nothing; spare.push(w.mesh) } w.tinted = undefined; slots[w.slot] = null; w.slot = undefined; w.kept = false; w.mesh = w.plants = w.solid = w.feet = w.guests = null; w.state = 0; w.shown = 0 }
+  const rearrange = () => { changes = atlas.changes; for (const w of known) if (atlas.hidden.has(w.id)) { if (w.slot !== undefined) drop(w); w.push.fill(0); w.aside = undefined } heldAt.set(1e9, 0, 0); for (const e of extras) e.x = 1e9 } // calm.js has left some out, or let them in again
   const next = p => { let best = null, score = 1e9; if (waits) camera.getWorldDirection(eye)
     for (const w of known) { const d = away(w, p), wants = !w.state ? d * (w.vast ? .6 : 1) : w.state === 1 && d < (w.vast ? 44 : 26) ? d * .8 + 14 : null; if (wants === null) continue // it stands, as fine as it need be
       const ahead = waits ? 1.35 - .65 * ((w.at[0] - p.x) * eye.x + (w.at[1] - p.y) * eye.y + (w.at[2] - p.z) * eye.z) / Math.max(1, away(w, p) + w.R) : 1 // what we are swimming towards comes first
@@ -640,7 +606,7 @@ void main(){
       // never the lead's own colour close behind it
       const bx = w.at[0] - C.x, by = w.at[1] - C.y, bz = w.at[2] - C.z, D = Math.hypot(bx, by, bz) || 1, behind = Math.acos(Math.max(-1, Math.min(1, (bx * hx + by * hy + bz * hz) / D / hl))) < Math.asin(Math.min(1, w.R * 1.2 / D)) + .12 && D < 100, shy = d < (w.vast ? 30 : 14) || behind ? 1 : 0; w.shy += (shy - w.shy) * Math.min(1, dt * (shy ? .9 : .25))
       // small worlds drift out of the line from the lens to its subject
-      if (!w.vast && !w.side && stage) { const to = stage.focus === "lead" ? H : stage, sx = to.x - C.x, sy = to.y - C.y, sz = to.z - C.z, L = Math.hypot(sx, sy, sz) || 1, k = w.id === stage.id ? 0 : Math.max(0, Math.min(1, ((bx * sx + by * sy + bz * sz) / L / L))); let ox = bx - sx * k, oy = by - sy * k, oz = bz - sz * k; const o = Math.hypot(ox, oy, oz) || 1, need = k > .04 && k < .96 ? Math.max(0, w.R * 1.25 + 1.5 - o) : 0; w.aside ??= [0, 0, 0]
+      if (!w.vast && !w.side && stage && !water.match?.on) { const to = stage.focus === "lead" ? H : stage, sx = to.x - C.x, sy = to.y - C.y, sz = to.z - C.z, L = Math.hypot(sx, sy, sz) || 1, k = w.id === stage.id ? 0 : Math.max(0, Math.min(1, ((bx * sx + by * sy + bz * sz) / L / L))); let ox = bx - sx * k, oy = by - sy * k, oz = bz - sz * k; const o = Math.hypot(ox, oy, oz) || 1, need = k > .04 && k < .96 ? Math.max(0, w.R * 1.25 + 1.5 - o) : 0; w.aside ??= [0, 0, 0]
         for (let i = 0; i < 3; i++) { const n = [ox, oy, oz][i] / o; w.aside[i] += (need ? n * Math.min(2.2, need) : -w.aside[i] * .05) * dt; w.push[i] = w.aside[i] = Math.max(-7, Math.min(7, w.aside[i])) } } }
     const g = water.growing ??= {id: -1, x: 0, y: 0, z: 0, radius: 0, k: 0, front: 0}; if (bloom) { g.id = bloom.id; g.x = bloom.at[0]; g.y = bloom.at[1]; g.z = bloom.at[2]; g.radius = bloom.R; g.front = bloom.front; g.k = bloom.burst >= 0 && frame.t >= bloom.burst ? Math.max(0, 1 - (frame.t - bloom.burst) / 6) : 0 } } // the world whose growth is best worth watching: front 0 = still bare, k = 1 at the moment it opens
   const clamp01 = x => Math.min(1, Math.max(0, x)), SHY = [4, 2, 2, 6, 4, 2, 6, 4]
@@ -693,7 +659,7 @@ void main(){
     prepare(frame) { now = frame.t; look(camera.position); for (const w of known) w.open = ss(.08, .62, frame.life); prepared = waits = true; return [] }, // a page opens with the lead alone in the light: the helper raises the worlds meanwhile
     step(frame) {
       now = frame.t; glow.step(frame); shared.uRoll.value += (frame.music.low * (.3 + .7 * frame.life) - shared.uRoll.value) * frame.dt * 1.6
-      const p = camera.position
+      const p = camera.position; if (atlas.changes !== changes) rearrange()
       if (first && !prepared) for (const _ of worldsFirst(frame)); else if (p.distanceTo(heldAt) > 6) { look(p); for (const w of slots) if (w && away(w, p) > AWAY(w) + 10 && !w.side) drop(w) }
       settle(frame, first ? 9 : frame.dt); soar(first ? 9 : frame.dt)
       if (first) { camera.updateMatrixWorld(); beds.forEach(gather); first = false; waits = true; return }

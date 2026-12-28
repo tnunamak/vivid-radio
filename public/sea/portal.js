@@ -151,7 +151,7 @@ export function create(ctx) {
   // Other parts that change the whole place go one at a time with this one. A dive only needs that none starts to open right before it:
   // it falls just as well from inside the room, and the room lets go when the dive covers the whole picture.
   const falling = () => !!water.dive?.active || (water.dive?.k ?? 0) > 0 // a dive has the picture
-  const busy = t => water.plane?.active || water.temple?.on || water.temple?.asked || (water.dive?.k ?? 0) > 0 || water.dive?.next > t && water.dive.next - t < 12
+  const busy = t => water.match?.on || water.plane?.active || water.temple?.on || water.temple?.asked || (water.dive?.k ?? 0) > 0 || water.dive?.next > t && water.dive.next - t < 12
   const nearest = eye => {
     let best = null, bd = 150; const I = Math.round(eye.x / CELL), J = Math.round(eye.y / RISE), K = Math.round(eye.z / CELL)
     for (let j = J - 2; j <= J + 2; j++) for (let i = I - 2; i <= I + 2; i++) for (let k = K - 2; k <= K + 2; k++) {
@@ -196,7 +196,7 @@ export function create(ctx) {
   return {
     object, gate,
     step({dt, t, music, lead, life = .4}) {
-      if (!n++) pass.attach(); since += dt; age += dt
+      if (!n++) pass.attach(); if (water.match?.on) asked = false; else since += dt; /* what was due while a game had the sea is left out */ age += dt
       const P = lead.position, speed = lead.velocity.length(), pulse = water.heart?.pulse ?? music.hitKick; own.uRoomPulse.value += (pulse - own.uRoomPulse.value) * Math.min(1, dt * 12)
       liveliness += (life - liveliness) * dt * .06; const opening = music.release > .05 && wasRelease <= .05; wasRelease = music.release; if (opening && t - released > 9) { released = t; room.release(t, P) }
 
@@ -224,6 +224,7 @@ export function create(ctx) {
         }
       }
       if (info.state === "open" && !info.lead && (water.temple?.on || grow < .02 && (asked || due || busy(t)) || (asked || due) && gate.at.distanceTo(P) > 70 && !object.visible)) { info.state = "away"; since = 60; grow = 0; home = null } // it steps back for another great change, or, far off and out of the picture, for one that is asked for here
+      else if (info.state === "open" && !info.lead && !info.cam && water.match?.on) info.state = "shut" // a game wants open water
       else if (info.state === "open" && !info.lead && !info.cam && due && !info.ink && gate.at.distanceTo(P) > 30) info.state = "shut" // it makes room for the drawing's
       else if (info.state === "open" && !info.lead && !info.cam && asked && gate.at.distanceTo(P) > 25 && (gate.at.distanceTo(P) > 70 || info.mood === "white" && !info.white)) info.state = "shut" // in sight, but too far off or not the room that was asked for: it closes, and the next one opens ahead
       const jumped = water.leap?.count ?? 0; if (jumped !== leaps) { leaps = jumped; world.leapt(); poured = false; nudge.set(0, 0, 0); nudgeV.set(0, 0, 0); info.lead = info.cam = inside = 0; info.state = "away"; grow = 0; home = null; fresh = true; since = 66 } // the dive has taken us elsewhere
