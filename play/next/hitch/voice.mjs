@@ -47,7 +47,11 @@ function breath() {
     const heave=.61+.27*sin(t*12.79-.1)+.12*sin(t*19.9+1.22);
     out[i]=Math.tanh(5.1*source)*open**1.36*heave;
   }
-  return level(out);
+  // It swells so slowly that nobody would hear its first moments. Begin
+  // after them, from nothing, so that the call comes with what it tells.
+  const heard=out.slice(Math.round(.04*rate)), rise=Math.round(.003*rate);
+  for(let i=0;i<rise;i++) heard[i]*=i/rise;
+  return level(heard);
 }
 
 // Air bubbles chirp as they rise. The small ones at the end of a
