@@ -14,6 +14,7 @@ import {createCallPicture} from "./river-call.js"
 export const MIDDLE = 398, WIDE = 440, HIGH = 830 // the plane: what lies in the middle of the picture, and the least of it that a picture shows
 export const ROOM = {wide: 12.1, along: 10.3, high: 7.3, back: 12.2, above: 17.1, speed: 5.2} // the free water it needs, in metres round the lead's way
 const DEEP = 21, FOV = 62, SLANT = .95, COMES = 1.8, PAST = 64
+const LIT = .6 // while a match hears no song, the sea stays as lively as in an ordinary one: with the sea its jellyfish would go dark, just when somebody looks for themselves
 export const NEAR = .55, WAVE = .75 // you have won: how far your bell comes towards the lens, and when, in seconds of the end, its light runs through the whole river, once
 export const GONE = .5 // seconds until nothing of a match is to be seen
 const FULL = 9, COLOURS = [[1.6, .40, .24], [.20, 1.25, 1.1], [1.45, .92, .16]], HOT = [2.6, 1.5, .7], BLOSSOM = [.95, .30, .85], DARK = [.02, .012, .03], ASH = [.16, .15, .2]
@@ -50,7 +51,7 @@ export function create(ctx) {
     } else grown = soft(back)
     if (back) { const b = soft(back); us.forEach((p, i) => { p.x += (old[i].x - p.x) * b; p.y += (old[i].y - p.y) * b }); heart.x += (old[3].x - heart.x) * b; heart.y += (old[3].y - heart.y) * b }
   }
-  let life = null, calm = null, gone = 0, k = 0, dark = 0, view = null, u = 1
+  let life = null, calm = null, gone = 0, k = 0, still = 0, dark = 0, view = null, u = 1
   const place = (x, y, out) => out.copy(eye).addScaledVector(f, DEEP).addScaledVector(right, (x - 200) * u).addScaledVector(up, (MIDDLE - y) * u)
   const point = (x, y, out) => out.copy(right).multiplyScalar(x).addScaledVector(up, -y)
   const {line} = lines, trail = (i, back, wide, colour, light, alpha) => { const ax = past(i, back, 0), ay = past(i, back, 1), mx = past(i, back >> 1, 0), my = past(i, back >> 1, 1), x = past(i, 0, 0), y = past(i, 0, 1); line(TRAIL, ax, ay, 2 * mx - (ax + x) / 2, 2 * my - (ay + y) / 2, x, y, wide * .15, wide, colour, light, alpha) }
@@ -128,7 +129,7 @@ export function create(ctx) {
     if (dark > .01) line(NIGHT, 200, -150, 200, 400, 200, 950, 600, 600, DARK, 1, .8 * dark, us[0].x, us[0].y)
     lines.end()
   }
-  function hide() { k = dark = kept = back = 0; ended = lit = false; calm = null; calls.end(); own.uShow.value = own.uBand.value = 0; lines.band.visible = lines.ribbons.visible = false; for (const b of ours) b.show = 0 }
+  function hide() { k = still = dark = kept = back = 0; ended = lit = false; calm = null; calls.end(); own.uShow.value = own.uBand.value = 0; lines.band.visible = lines.ribbons.visible = false; for (const b of ours) b.show = 0 }
   return {
     object,
     step(frame) {
@@ -142,6 +143,7 @@ export function create(ctx) {
       if (!calm) { if (call) calls.step(frame, call, highOf(camera.aspect)); else if (calls.on) hide(); return }
       const left = on ? river.left : 0, rate = left ? Math.min(1 / COMES, (1 - k) / left) : 1 / COMES // so long the line about the recording must still be read: the lens rises more slowly and is up just then
       k = on ? Math.max(k, Math.min(left ? .999 : 1, k + dt * rate)) : clamp(k - dt / GONE); const show = soft(k), drawn = on ? soft((k - .6) / .4) : show; if (river) river.shown = drawn; if (!on && !k) return hide()
+      still = clamp(still + dt * (frame.music?.level > 0 ? -.5 : 2)); frame.life = Math.max(frame.life ?? 0, LIT * soft(still) * show)
       own.uShow.value = on ? 1 : show; own.uBand.value = drawn; // the lines and the numbers come when the lens is nearly there: before that they would hang beside the jellyfish
       lines.band.visible = lines.ribbons.visible = true
       if (on) { // when it is over the sea has the lens and the lead again, at once

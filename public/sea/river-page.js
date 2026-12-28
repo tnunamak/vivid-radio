@@ -6,7 +6,7 @@
 import {ROOM, MIDDLE, HIGH, highOf} from "./river.js"
 import {CALL, createCall, createTact} from "./river-call.js"
 
-export const REST = 6, LAST = 15, SHORT = 100, PATIENCE = 65, AFTER = 30, WATER = 155, FAREWELL = 4, TELLS = .4, READING = 5, SWIPES = 150, SHOWS = 1.5, IDLE = 45, EDGE = .5 // seconds of the open sea before a match is asked for; how long the end of one stays; with less calm water than this left the next match needs other water; how long to wait for calm water (the sea itself says no after 60 at the most); how long to leave the sea alone when it has none; how much of it a match asks for; how long what is said of a match that broke off stays; when the line about the recording comes after an end; how long the way in may last for somebody who has not read that line yet; how far the finger goes that shows a swipe, and how long it takes each time; how long a match waits for its first touch; so close to the end of its water a match is broken off, whatever the song does
+export const REST = 6, LAST = 15, SHORT = 100, PATIENCE = 65, AFTER = 30, WATER = 155, FAREWELL = 4, TELLS = .4, READING = 5, SWIPES = 150, SHOWS = 1.5, IDLE = 45, EDGE = .5, LEFT = 40 // seconds of the open sea before a match is asked for; how long the end of one stays; with less calm water than this left the next match needs other water; how long to wait for calm water (the sea itself says no after 60 at the most); how long to leave the sea alone when it has none; how much of it a match asks for; how long what is said of a match that broke off stays; when the line about the recording comes after an end; how long the way in may last for somebody who has not read that line yet; how far the finger goes that shows a swipe, and how long it takes each time; how long a match waits for its first touch; so close to the end of its water a match is broken off, whatever the song does; how much of the song must be left for a heart to come, so that the call, the way in and the first touch all fall into it: after that the match runs on into the next song
 /** Nobody is asked to play at fewer pictures a second than this, counted over so many seconds. The sign before a rival takes the heart lasts a third of a second: seven pictures of it can be read and answered, three cannot. The sea's own clock keeps up down to 15 (world-clock.js), so above this every clock agrees. */
 export const PICTURES = 20, COUNTED = 5
 /** May a match ask for its water now? What cannot be cut short would only use up the time of the search: a dive, a visit inside, somebody on the way through a gate, and a drawn world, which comes seldom. An open gate that nobody is in closes by itself (portal.js). */
@@ -74,6 +74,7 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, p
   /** From now on somebody is in the match and no longer in the radio. */
   function appear() { if (bye) end(); here = true; layer.classList.add("on"); document.body.classList.add("atDoor"); moved(true) }
   /** The invitation (river-call.js). The sea looks for calm water unseen, which can take a minute, and only then the heart comes. Whoever listens keeps the sea as it is. */
+  const enough = () => radio.rows.length / 60 - radio.at >= LEFT
   function offer(dt, free) {
     const water = world.water.match; if (!water) return
     if (call) {
@@ -85,9 +86,9 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, p
     }
     if (radio.playing && radio.rows) tact.hears(dt)
     if (calm === Infinity && !heard()) return breaks()
-    if (water.state === "ready" && calm === Infinity) { if (!free || !quick || !there && (waited += dt) > asks.wait) return retract(); if (!there || !tact.due) return; call = part.call = createCall({still: still(), numbers: asks}); waited = 0; world.water.river = part; return }
+    if (water.state === "ready" && calm === Infinity) { if (!free || !quick || !there && (waited += dt) > asks.wait) return retract(); if (!there || !tact.due) return; if (!radio.rows || !enough()) return retract(); call = part.call = createCall({still: still(), numbers: asks}); waited = 0; world.water.river = part; return }
     if (calm === Infinity) { if (water.state !== "looking" || !free) retract(); return }
-    calm = free && radio.rows && tact.may && heard() ? calm + dt : Math.min(calm + dt, 0)
+    calm = free && radio.rows && enough() && tact.may && heard() ? calm + dt : Math.min(calm + dt, 0)
     if (calm > REST && quick && water.ask({seconds: WATER, room: ROOM})) { tact.tried(); calm = Infinity; waited = 0; fetched().catch(() => { coming = null }) } // from here on the sea looks, and the game comes: nobody is invited to one that is not there
   }
   /** It is over, and the sea is the sea again. */

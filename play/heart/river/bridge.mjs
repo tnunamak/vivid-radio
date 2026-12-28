@@ -17,8 +17,9 @@ import{createView}from"./view.mjs"
 //
 // The sound's place comes in jumps, on some phones only four times a second. So the heart runs on for up to AHEAD seconds until it comes. It follows it smoothly while it is less than NEAR off, and goes to it at once when it is farther.
 // While the sound stalls the heart is silent, and the swimmers swim on; after QUIET seconds they wait too, and after GONE seconds the water is given back, whatever the match is doing. These seconds are real ones, also when the page slept.
+// A match may run on into the next song, and what the radio knows of that one comes over the net: four or five seconds are nothing special, and the page itself gives up after ten. So long (UNKNOWN) the swimmers swim on without a beat, and only then the match ends.
 // LEARNS: in a first match the heart opens no earlier. Otherwise it could open while time waits for somebody to let go, and they would see it leave although they held on. It waits for the next opening of the song, which stays as it is.
-const NEAR=.12,AHEAD=.3,BACK=.35,FAR=1.5,QUIET=1,GONE=20,UNKNOWN=4,SHORE=4,LEARNS=18
+const NEAR=.12,AHEAD=.3,BACK=.35,FAR=1.5,QUIET=1,GONE=20,UNKNOWN=10,SHORE=4,LEARNS=18
 export function createBridge({cuesFrom}){
   const shown=createView(),{view,show,take,stream}=shown
   let m=null,sea=null,room,career={evening:1,learned:0},plan=null,owner=null,last=null,t=0
