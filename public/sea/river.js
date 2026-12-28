@@ -14,6 +14,7 @@ import {createCallPicture} from "./river-call.js"
 export const MIDDLE = 398, WIDE = 440, HIGH = 830 // the plane: what lies in the middle of the picture, and the least of it that a picture shows
 export const ROOM = {wide: 12.1, along: 10.3, high: 7.3, back: 12.2, above: 17.1, speed: 5.2} // the free water it needs, in metres round the lead's way
 const DEEP = 21, FOV = 62, SLANT = .95, COMES = 1.8, PAST = 64
+const MISS = 1.3 // so long a missed swipe is seen, in seconds
 export const NEAR = .55, WAVE = .75 // you have won: how far your bell comes towards the lens, and when, in seconds of the end, its light runs through the whole river, once
 export const GONE = .5 // seconds until nothing of a match is to be seen
 const FULL = 9, COLOURS = [[1.6, .40, .24], [.20, 1.25, 1.1], [1.45, .92, .16]], HOT = [2.6, 1.5, .7], BLOSSOM = [.95, .30, .85], DARK = [.02, .012, .03], ASH = [.16, .15, .2]
@@ -79,6 +80,7 @@ export function create(ctx) {
     for (let j = 0; j < view.count; j++) { const e = view.events[j]; if (e.kind === "wide") { wide.x = e.x; wide.y = e.y; wide.dx = e.dx; wide.dy = e.dy; wide.far = e.size; wide.t = t; continue } if (e.kind === "save") free = false; else if (e.kind === "catch" || e.kind === "opening") free = true; if (e.kind !== "theft" && e.kind !== "save" && e.kind !== "opening") continue
       const a = after[turn++ % 4], was = e.kind === "theft" ? e.from : e.who; a.kind = e.kind; a.who = e.who; a.was = was; a.n = e.n; a.x = e.x; a.y = e.y; a.hx = kept ? past(3, 0, 0) : e.x; a.hy = kept ? past(3, 0, 1) : e.y; a.t = t }
   }
+  const streak = (x, y, zx, zy, a, w) => { line(TRAIL, x, y, (x + zx) / 2, (y + zy) / 2, zx, zy, w * .3, w, COLOURS[0], 1.3, a); lines.round(GLOW, zx, zy, w * 1.4, COLOURS[0], 1.6, a, .5) }
   function draw(t, drawn) {
     const h = heart, over = view.phase === "over", l = view.line, held = h.holder >= 0, tower = held ? us[h.holder] : null, warn = l.on && !over ? l.warn : 0, beat = lub(view.beat), r = (20 + 3 * Math.sqrt(h.stake)) * (1 + .7 * h.open) * (1 + .13 * beat) * (1 - .10 * warn)
     let hx = h.x, hy = h.y; if (warn && l.from >= 0) { const q = us[l.from], x = h.x - q.x, y = h.y - q.y, s = Math.hypot(x, y) || 1; hx += x / s * 9 * warn + 2.5 * warn * Math.sin(t * 108); hy += y / s * 9 * warn } // it shrinks back
@@ -106,10 +108,11 @@ export function create(ctx) {
       if (tired(p)) lines.round(SHADE, i ? seen[i].x : p.x, i ? seen[i].y : p.y, 44, DARK, 1, .55 * tired(p))
       if (missed) { const q = seen[i]; lines.round(SHADE, q.x, q.y, 46, DARK, 1, .5 * (falls ? Math.min(1, (1 - p.k) * 3.6) : 1)); trail(i, 17, 9, ASH, 1.6, .5) } else if (leap) trail(i, 17, 17, COLOURS[i], 1, .95); else if (i) trail(i, 20, 7, COLOURS[i], 1, .35) }
     if (!held && !over && kept > 4) trail(3, Math.min(21, kept - 1), 24, HOT, 1, .95 * (1 - out))
+    const ago = t - wide.t, missed = held && !over && ago >= 0 && ago < MISS ? 1 - soft((ago - MISS + .4) / .4) : 0
     if (held) { lines.dim = lit ? 1 : drawn // whoever has taken the heart sees it held all the way
       const x = hx - tower.x, y = hy - tower.y, s = Math.hypot(x, y) || 1, rim = h.holder ? 14 : 19, ax = tower.x + x / s * rim, ay = tower.y + y / s * rim, zx = hx - x / s * r * .55, zy = hy - y / s * r * .55, sag = 7 * Math.sin(t * 6) * (1 - warn)
-      // While the words of a first match mean this line it is lit, and breathes: "it" is neither the rival nor the heart.
-      const bx = (ax + zx) / 2 - y / s * sag, by = (ay + zy) / 2 + x / s * sag, bright = means * (.8 + .2 * Math.sin(t * 6)); if (bright > .01) line(LINE, ax, ay, bx, by, zx, zy, 17, 17, COLOURS[h.holder], 1.3, .34 * bright)
+      // While the words of a first match mean this line, and when a swipe has missed it, it is lit and breathes: "it" is neither the rival nor the heart.
+      const bx = (ax + zx) / 2 - y / s * sag, by = (ay + zy) / 2 + x / s * sag, bright = Math.max(means, missed) * (.8 + .2 * Math.sin(t * 6)); if (bright > .01) line(LINE, ax, ay, bx, by, zx, zy, 17, 17, COLOURS[h.holder], 1.3, .34 * bright)
       line(LINE, ax, ay, bx, by, zx, zy, 4.6 + 3 * bright, 4.6 + 3 * bright, COLOURS[h.holder], 1 + 1.1 * bright, 1, over ? .5 : clamp((l.at * s - rim) / Math.max(1, s - rim - r * .55), .1, .9), warn); lines.dim = drawn
     }
     // The clock: for the last fifteen seconds before the song opens five petals grow from the heart, three seconds each, and the water round it grows light. The flower is full when the song opens.
@@ -119,8 +122,9 @@ export function create(ctx) {
       const a = Math.PI / 2 + (i - 2) * 2 * Math.PI / 5, c = Math.cos(a), s = Math.sin(a), z = r * (1 + .95 * o), fold = 14 * (1 - o), mid = (r * .7 + z) / 2; line(PETAL, hx + c * r * .7, hy + s * r * .7, hx + c * mid - s * fold, hy + s * mid + c * fold, hx + c * z, hy + s * z, r * .42 * o + 1, r * .42 * o + 1, BLOSSOM, 1 - .65 * out, .95) }
     if (mine) lines.round(GLOW, us[0].x, us[0].y, 150 * (1 + .08 * beat), HOT, .3 + .25 * beat, mine, FULL) // you have won: the heart beats in your bell, and gives light from there
     lines.dim = lit ? 1 : drawn; lines.round(HEART, hx, hy, r * 1.32 * (1 - .15 * mine), HOT, 1, 1 - .15 * mine, out); lines.dim = drawn
-    // A swipe that did nothing leaves you all the same, as far as a strike reaches, and passes beside the line or stops before it.
-    const ago = t - wide.t; if (held && !over && ago >= 0 && ago < .9) { const e = soft(ago / .35), a = 1 - soft((ago - .5) / .4), x = wide.x + wide.dx * wide.far * e, y = wide.y + wide.dy * wide.far * e; line(TRAIL, wide.x, wide.y, (wide.x + x) / 2, (wide.y + y) / 2, x, y, 4, 15, COLOURS[0], 1.3, a); lines.round(GLOW, x, y, 20, COLOURS[0], 1.6, a, .5) }
+    // A swipe that did nothing leaves you all the same, as far as a strike reaches. Then a fainter one goes the way to the line: what lies between the two is how far off it was.
+    if (missed) { const p = us[0], e = soft(ago / .35), g = soft((ago - .3) / .35)
+      streak(wide.x, wide.y, wide.x + wide.dx * wide.far * e, wide.y + wide.dy * wide.far * e, missed, 15); if (g) streak(p.x, p.y, p.x + (l.x - p.x) * g, p.y + (l.y - p.y) * g, .5 * missed, 9) }
     // The signs lie over the heart, for they must be seen wherever they come from. They are never short: one who is already at the line has it through the body.
     if (held && !over) for (let i = 0; i < 3; i++) { const p = us[i], coil = p.mode === "coil" ? p.k : i === l.from ? l.warn * (p.mode === "leap" ? 0 : 1) : 0; if (i === h.holder || !coil) continue
       const cx = tower.x + (hx - tower.x) * l.at - p.x, cy = tower.y + (hy - tower.y) * l.at - p.y, s = Math.hypot(cx, cy) || 1, end = s - 4, start = Math.min(26, end - 62), x = cx / s, y = cy / s, mid = (start + end) / 2

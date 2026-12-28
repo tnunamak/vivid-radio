@@ -206,7 +206,7 @@ test("before the first touch one reads who one is and what to do, and the word g
 // What a first match shows when it asks for a swipe. The same finger rests at a place of its own until then.
 test("the finger that shows a swipe sets out under your own and goes the way to the line, which is lit; a swipe that does nothing is seen passing it", async () => {
   while (!warm()); const s = around(), last = [200, 660]; let asked = false
-  const lines = () => { const L = s.ribbons().material.uniforms.uL.value, out = []; for (let i = 0; i < L.length; i += 4) if (L[i + 2].w > 0) out.push({kind: L[i + 3].x, from: [L[i].x, L[i].y], to: [L[i].z, L[i].w], wide: L[i + 1].z}); return out }, held = () => Math.max(...lines().filter(l => l.kind === 0).map(l => l.wide))
+  const lines = (r = s) => { const L = r.ribbons().material.uniforms.uL.value, out = []; for (let i = 0; i < L.length; i += 4) if (L[i + 2].w > 0) out.push({kind: L[i + 3].x, from: [L[i].x, L[i].y], to: [L[i].z, L[i].w], wide: L[i + 1].z}); return out }, held = (r = s) => Math.max(...lines(r).filter(l => l.kind === 0).map(l => l.wide))
   const at = n => { const [, x, y] = n.style.transform.match(/translate\((.+?)px,(.+?)px\)/).map(Number); return page.onPlane(x, y, s.box, sea.highOf(s.box.width / s.box.height)) }
   await s.run(150, () => { const {word} = s.river.view; asked = word?.text === "Swipe at it!"; return !asked }); assert.ok(asked, "it is asked for"); s.plays = false; assert.ok(s.river.view.word.line)
   const {x, y} = s.bridge.match.s.finger; last[0] = x; last[1] = y; const hand = s.kid("hand"), way = s.kid("way"), {word} = s.river.view, seen = []
@@ -216,6 +216,12 @@ test("the finger that shows a swipe sets out under your own and goes the way to 
   for (let i = 1; i <= 8; i++) { t.finger("m", f.x - w.dx * 12, f.y - w.dy * 12); t.step(); for (let j = 0; j < t.river.view.count; j++) if (t.river.view.events[j].kind === "wide") miss = {...t.river.view.events[j]} }
   assert.ok(miss && miss.dx * w.dx + miss.dy * w.dy < -.9, "a swipe away from the line is told"); await t.run(.3); const L = t.ribbons().material.uniforms.uL.value; let gone = false; for (let i = 0; i < L.length; i += 4) if (L[i + 2].w > .3 && L[i + 3].x === 1 && Math.abs(L[i].x - miss.x) < .1 && Math.abs(L[i].y - miss.y) < .1 && (L[i].z - miss.x) * miss.dx + (L[i].w - miss.y) * miss.dy > 150) gone = true
   assert.ok(gone, "and one sees it go")
+  // The words are gone at a later theft: now the picture alone says where the swipe should have gone.
+  const v = t.river.view, later = () => v.phase === "playing" && v.heart.holder > 0 && !v.word?.text && v.line.on && !v.line.warn && v.swimmers[0].mode === "swim" && Math.hypot(v.line.x - v.swimmers[0].x, v.line.y - v.swimmers[0].y) > 60; let since = 0; t.plays = true
+  await t.run(150, () => { since = later() ? since + 1 : 0; return since < 6 }); assert.ok(later(), "a theft without words"); t.plays = false; const plain = held(t); assert.ok(plain < 6, `${plain}: without words the line is as thin as ever`)
+  const p = v.swimmers[0], u = t.bridge.match.s.finger, far = Math.hypot(v.line.x - p.x, v.line.y - p.y), gx = (v.line.x - p.x) / far, gy = (v.line.y - p.y) / far; let told = false
+  for (let i = 1; i <= 8; i++) { t.finger("m", u.x - gx * 12, u.y - gy * 12); t.step(); for (let j = 0; j < v.count; j++) told ||= v.events[j].kind === "wide" }
+  assert.ok(told, "it misses"); await t.run(.7); assert.ok(held(t) > 12, `${held(t)}: the line that was missed is lit`); assert.ok(lines(t).some(l => l.kind === 1 && Math.hypot(l.from[0] - p.x, l.from[1] - p.y) < 12 && Math.hypot(l.to[0] - v.line.x, l.to[1] - v.line.y) < 12), "and a second streak goes to it")
 })
 // A match up to its end. won: you have the most, or the blue one has.
 async function ended(won) { const s = around(); await s.run(200, () => { if (s.river.view.phase === "playing") [10, 10, 10].forEach((n, i) => { s.bridge.match.s.flowers[i] = i === (won ? 0 : 1) ? 900 : n }); const v = s.river.view; for (let j = 0; j < v.count; j++) if (v.events[j].kind === "opening") s.sung = [v.events[j].x, v.events[j].y]; return s.river.view.phase !== "over" }); assert.equal(s.river.view.phase, "over"); assert.equal(s.river.view.winner, won ? 0 : 1); return s }
