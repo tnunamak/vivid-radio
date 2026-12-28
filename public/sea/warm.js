@@ -3,6 +3,20 @@
 // So each thing is drawn once before it is wanted: three of its corners, into a picture of four dots by four that is otherwise like the real one.
 import * as THREE from "/vendor/three-160.module.js"
 
+/** Short names of the programs from number `had` on, made from their whole text, as the browser gets it: vertex, a zero, fragment. The same text has the same name in
+ * every visit, so a stop on somebody's phone says which shader it was, and whether the browser could have kept it (scripts/sea-texts.mjs reads the names).
+ * Ask right after the link. The browser answers from its own memory, but three.js gives the texts away at the first draw. */
+export function namesOf(gl, programs, had) {
+  return programs.slice(had).map(({vertexShader: v, fragmentShader: f}) => {
+    const text = v && f && [v, f].map(s => gl.getShaderSource(s)); if (!text || text.some(t => typeof t !== "string")) return ""
+    return nameOf(...text)
+  }).filter(Boolean)
+}
+export function nameOf(vertex, fragment) { // FNV-1a
+  const text = vertex + "\0" + fragment; let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193)
+  return (h >>> 0).toString(16).padStart(8, "0")
+}
+
 export function createWarm(renderer) {
   const small = new Map(), stage = new THREE.Scene(), done = new Set(); stage.matrixWorldAutoUpdate = false
   const like = target => { let t = small.get(target); if (!t) { t = target.clone(); t.setSize(4, 4); if (t.depthTexture) t.depthTexture.source = new THREE.Source({width: 4, height: 4}) /* a clone shares the memory of the real one */; small.set(target, t) } return t }
