@@ -14,13 +14,16 @@ export const WIND=.25,SURE=.2,GROWS=.12,EASY=.25,ANSWER=.76
 // A strike at the drop. FAR: how far off the drop must be. APART: the least angle, in degrees, between it and the line as the rival sees them; below LEAST, while its sign still grows, it gives the strike up. Once the sign is whole the strike comes, wherever the two places have moved. PATIENT: so long the rival waits for its moment.
 // DEEP: how low it waits. CLEAR: when the angle falls below this while it winds up, it swims up towards the heart, RISES for each degree and HIGHEST at most, for from nearby the two places lie farther apart.
 export const FAR=150,APART=45,LEAST=40,PATIENT=4,DEEP=556,CLEAR=60,RISES=6,HIGHEST=120
+// Once in a match one rival fools the other, before the player's eyes: it breaks its strikes off until the other one holds on, and then it strikes in earnest. So whoever looks on sees what makes a thread tight. Nothing of it is played for show: it is what the player can do too, by the same rules and for the same prize.
+// STUBBORN: after so many seconds without a feint it gives up. HELD: so long the other one must have had the heart. EARLY, SPAN: when in its coil it breaks off, as parts of the coil.
+export const STUBBORN=40,HELD=.35,EARLY=.65,SPAN=.25
 /** How many of its strikes at the player go to the drop. */
 export const share=believes=>LOW+(HIGH-LOW)*believes
 /** A belief as the phone keeps it and a recording holds it: in hundredths. Null for what is none. A recording without this number is played as if nobody remembered. */
 export const kept=b=>typeof b==="number"&&b>=0&&b<=1?Math.round(b*100)/100:null
-/** Which rules a match with a memory was played by. 2: the strike at the drop is a strike (rules.mjs, drops). 3: a rival counts the feints at it, and after two it holds on (hands.mjs, GRIPS). Count up when anything here or there changes what such a match does. A match without a memory has no number, for nothing has changed in it.
+/** Which rules a match with a memory was played by. 2: the strike at the drop is a strike (rules.mjs, drops). 3: a rival counts the feints at it, for each swimmer apart, and after two it holds on (hands.mjs, GRIPS). 4: one count for all who strike at it, and the rivals can fool each other. Count up when anything here or there changes what such a match does. A match without a memory has no number, for nothing has changed in it.
  *  OLDEST: from this number on they can still be played, so that a recording is shown as it was. New matches always go by RULES. */
-export const RULES=3,OLDEST=2
+export const RULES=4,OLDEST=2
 /** What a recording adds to its tune, {evening, teach}: nothing if nobody remembers. */
 export const intoTune=(b,rules=RULES)=>b===null?{}:{believes:b,rules}
 /** The belief a recorded match began with, null for none. One played by rules that are gone cannot be shown again, and says so. */
@@ -41,7 +44,7 @@ export const noteIn=(keep,at="river-belief")=>({read:()=>keep.get(at),write:(bel
 /** The memory during one match. s: the match (match.mjs) before its first step. It takes the hands of both rivals: when one strikes, and whether it means it, is settled here from then on.
  *  The seed, the evening, the belief at its start and the rules decide everything, so a recording needs no more than those. */
 export function remember(s,believes,rules=RULES){
-  const r=random(s.seed*31+509),plans=[0,1,2].map(()=>({on:false,drop:false,phase:"",from:0,asked:0,wind:0,first:false,x:0,y:0,px:0,py:0,side:1})),was=s.players.map(p=>p.strike),C=s.k.coil*HZ
+  const r=random(s.seed*31+509),plans=[0,1,2].map(()=>({on:false,drop:false,phase:"",from:0,asked:0,wind:0,first:false,feint:0,x:0,y:0,px:0,py:0,side:1})),was=s.players.map(p=>p.strike),C=s.k.coil*HZ
   let b=believes,on=-1,opened=s.openings,seen=s.tick,easy=s.evening===FROM
   // Only with these does a match know strikes at the drop. Every other match stays what it was, to the last digit.
   for(const p of s.players){p.drop=0;p.from=-1;p.n=0}
@@ -66,15 +69,31 @@ export function remember(s,believes,rules=RULES){
   const swims=(q,p,out)=>{const x=p.px-q.x-q.vx/s.k.grip,y=p.py-q.y-q.vy/s.k.grip,d=Math.hypot(x,y);out.down=d>25;out.dx=out.down?x/d:0;out.dy=out.down?y/d:0}
   // It never lies in wait together with the other one, or nobody could say to which side the heart falls.
   const fits=(q,p)=>apart(q,p)>=APART&&Math.hypot(p.x-q.x,p.y-q.y)>=FAR&&!plans.some(o=>o!==p&&o.drop&&o.phase&&o.phase!=="waits")
+  // The one who fools the other: nobody yet (0), rival 1 or 2, or it is over (-1). until: when it gives up.
+  let sly=0,until=0
+  const other=i=>hands[2-i]
+  // It strikes whenever it can reach the line, but never while the player strikes too: that is the player's moment.
+  function tries(i){
+    const h=s.heart,q=s.players[i];if(sly>0&&s.tick>until)sly=-1
+    return sly===i&&h.tower===3-i&&s.tick-h.since>HELD*HZ&&q.strike<0&&!q.tired&&!q.tumble&&s.players[0].strike<0&&(toLine(q,line),reaches(s,i,line.dx,line.dy))
+  }
+  // Whether a strike of rival i at the other one is a feint: when to break it off, 0 for never.
+  function feints(i){
+    if(rules<4||s.heart.tower!==3-i||sly&&sly!==i)return 0
+    if(other(i).grips(i)){if(sly)sly=-1;return 0}
+    sly=i;until=s.tick+STUBBORN*HZ;return Math.round(C*(EARLY+SPAN*r()))
+  }
   // The rival's own hand still says where to swim and when to strike.
   function through(hand,i){
     const p=plans[i],out={down:false,dx:0,dy:0,strike:false},stop=()=>{if(p.first&&(p.phase==="waits"||p.phase==="wind"))easy=true;p.on=p.drop=p.first=false;p.phase=""}
     const wind=()=>{p.phase="wind";p.from=s.tick;p.wind=Math.round((WIND+SURE*Math.abs(2*b-1)+(p.first?EASY:0))*HZ)}
     return now=>{
-      saw();const a=hand(now),q=s.players[i],h=s.heart,strikes=a.strike
+      saw();const a=hand(now),q=s.players[i],h=s.heart,strikes=tries(i)||a.strike
       out.down=a.down;out.dx=a.dx;out.dy=a.dy;out.strike=false;out.drop=0
       if(q.strike>=0){
-        p.phase="leap";if(!p.drop)return out
+        p.phase="leap"
+        if(p.feint&&h.tower===3-i&&q.strike>=p.feint&&q.strike<C){p.feint=0;out.down=out.strike=true;out.dx=q.x-q.ax;out.dy=q.y-q.ay;return out}
+        if(!p.drop)return out
         p.x=q.ax;p.y=q.ay;return out
       }
       const mine=h.tower===0
@@ -82,7 +101,7 @@ export function remember(s,believes,rules=RULES){
       if(!p.on){
         // While one winds up for the easy one the other one waits.
         if(!strikes||plans.some(o=>o.on&&o.first))return out
-        p.asked=s.tick;p.first=easy&&mine;p.drop=mine&&(r()<share(b)||p.first);p.on=true;if(p.first)easy=false
+        p.asked=s.tick;p.first=easy&&mine;p.drop=mine&&(r()<share(b)||p.first);p.on=true;p.feint=feints(i);if(p.first)easy=false
         if(p.drop)p.phase="waits";else wind()
       }
       if(p.drop){
@@ -99,7 +118,7 @@ export function remember(s,believes,rules=RULES){
       p.phase="coil";out.down=out.strike=true;return out
     }
   }
-  const hands=[...s.hands];hands.forEach((hand,n)=>{hand.wary=rules>=3;s.hands[n]=through(hand,n+1)})
+  const hands=[...s.hands];hands.forEach((hand,n)=>{hand.wary=rules>2?rules:0;s.hands[n]=through(hand,n+1)})
   const signs=(p,i)=>p.on&&s.heart.tower>=0&&(!p.drop||s.heart.tower===0)&&(p.phase==="wind"||p.phase==="coil"||p.phase==="leap"&&s.players[i].strike>=0&&s.players[i].strike<C)
   return{
     /** The belief at the start and the rules, for the recording. */
@@ -110,6 +129,8 @@ export function remember(s,believes,rules=RULES){
     tells(i){const p=plans[i];if(!signs(p,i))return 0;const t=Math.min(1,(s.tick-p.from+1)/(GROWS*HZ));return p.drop?-t:t},
     /** For the picture: whether rival i, when it has the heart, will hold on to it under the player's next strike. */
     holds:i=>hands[i-1].grips(0),
+    /** For the picture: how many feints rival i has seen through by now, 0 to GRIPS, whether it has the heart or not. */
+    fooled:i=>hands[i-1].fooled(0),
     /** The place in the picture that a strike at the drop is after, now. */
     drop:i=>plans[i]}
 }
