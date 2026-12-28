@@ -1,4 +1,5 @@
 import { W, H, STEP, clamp, tenth } from "../../kit/run.mjs";
+import { edge } from "../../kit/edge.mjs";
 import { pack } from "../../kit/tape.mjs";
 import { createSound } from "../../kit/sound.mjs";
 import { EVENINGS, SNAP as N, LEVELS, named, numbers, start, step, view } from "./rules.mjs";
@@ -20,6 +21,7 @@ import { ended, finale } from "./last.mjs";
 import { NAME } from "./name.mjs";
 import { MADE, crossed, cut } from "./notes.mjs";
 import { STANDS, opening } from "./title.mjs";
+import { opening as clockOf } from "../../kit/opening.mjs";
 
 const RISES = [1, 3, 5, 6, 8, 10, 13]; // The rings of the last ending, each higher than the one before.
 const WON = [5, 8, 10, 12]; // It sounds when the number is enough.
@@ -42,6 +44,7 @@ const rungs = ladder("doublecross", { most: LEVELS, falls: true }), strong = sav
 const waters = saved(fixed || wished ? null : "doublecross:evening", 1, dusk.read, dusk.both); // What this hand has come to in the evenings, which have nothing to do with all of that.
 const tells = asked(); // Whether the page around can say how strong Red was. If not, Red is as it was in the time of that page.
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const pull = edge(); // A thumb that has no more glass still wants to swim on.
 let s, pointer, queue, log, started, effects, spines, tails, clock, owed, previous, lastTurn, hold = 0;
 let finish = null, since = 0, landed = 0, wins = 0; // The moment of the last touch of a win, how long ago it was, how many of its fish are heard in the number, and the wins of this visit.
 let hint = false; // The hand shows the move over the match that waits.
@@ -54,11 +57,10 @@ const none = [], names = namesOf("doublecross"), [ice, fire] = rolesOf("doublecr
 let watch = marks(), story = tale(); // What the drawing at the end is made of.
 const look = { clock: 0, spines: null, tails: null, effects: null, whose: null, marks: [], end: null, started: false, calm };
 // The name is written once, when the page is opened, and leaves at the first touch, which counts for the match or the lesson as if no name were there.
-const title = opening(NAME); let shown = 0, left = null; // Seconds of it that were seen, and how many when it was touched.
+const title = opening(NAME);
 document.title = NAME; canvas.setAttribute("aria-label", NAME + ". " + canvas.getAttribute("aria-label"));
 const seen = () => look.title !== undefined; // A touch before the first picture cannot send away a name that nobody saw. If it began a match, that goes on without the name.
-for (const type of ["pointerdown", "click"]) document.addEventListener(type, e => { if (seen() && (type !== "click" || e.target.closest("button"))) left ??= shown; }, true); // Also for a button, and before it is heard there.
-const stands = () => !!look.title && left === null && (calm || shown >= STANDS); // It lies still, and nobody has touched it.
+const written = clockOf(seen), stands = () => !!look.title && written.left === null && (calm || written.shown >= STANDS); // It lies still, and nobody has touched it.
 
 // These are the actual page strokes, in the same format as run().
 export function recording() { return { seed, level: s.level, force: s.force, shy: s.shy, evening: s.evening, logs: [pack(log)], ticks: s.tick }; }
@@ -69,7 +71,7 @@ const mine = () => numbers(s).loyal ? new Map(s.fish.filter(f => f.whose !== und
 const place = (x, y) => { const box = canvas.getBoundingClientRect(); return [box.left + x * box.width / W, box.top + y * box.height / H]; };
 const lesson = createLesson({
   name: "doublecross", canvas: () => canvas, calm, wake: "Beat Red!", ...first, say: s => first.say(kept?.s ?? s),
-  place, alone: true, opens: () => calm || s.evening ? 0 : 1000 * (STANDS - shown), // One thing at a time: first the name, then the hand.
+  place, alone: true, opens: () => calm || s.evening ? 0 : 1000 * (STANDS - written.shown), // One thing at a time: first the name, then the hand.
   clear: () => stands() ? { top: place(0, 600)[1].toFixed(1) + "px" } : null, // Below the name and the hand. Without the name the words have its place.
   match: () => real ?? s, begin: wait => restart(wait), renew: (uses, wait) => restart(wait, uses), done: () => restart(),
   // The hand swims with a copy of the sea. Over a match that waits its clock stands, so Red never wakes, and nobody scores.
@@ -136,7 +138,7 @@ function restart(wait = null, uses = 0) {
   eased = own ? now.left : left; trailed = false;
   s = start(seed, { snap: true, level, force, shy: !fixed && !cut, evening }); real = finish = null; opens = news = hinted = said = false; rang = 0; opened = now.open && !fixed && !wished && tells ? dusk.POOL : Infinity; look.says = null;
   if (wait) { real = wait; s = first.practice(seed, {}, uses); lit = performance.now(); }
-  pointer = null; queue = []; log = []; started = false; story = tale(); look.end = null;
+  pointer = null; pull.stop(); queue = []; log = []; started = false; story = tale(); look.end = null;
   effects = []; watch = marks(); look.marks = []; clock = owed = lastTurn = 0; look.whose = mine();
   spines = s.needles.map(n => Array(7).fill(n.angle));
   tails = [0, 0];
@@ -170,9 +172,13 @@ function resize() {
 }
 
 function send(e, letter) {
-  const rect = canvas.getBoundingClientRect();
-  const x = tenth((e.clientX - rect.left) * W / rect.width);
-  const y = tenth((e.clientY - rect.top) * H / rect.height);
+  const rect = canvas.getBoundingClientRect(), across = W / rect.width, down = H / rect.height; // The glass may be bigger than the picture, and it is the glass that ends.
+  let x = e.clientX * across, y = e.clientY * down; if (e.pointerType === "touch") [, x, y] = pull.touch(letter, x, y, innerWidth * across, innerHeight * down);
+  put(letter, x - rect.left * across, y - rect.top * down);
+}
+// What the match is told, and what the recording holds.
+function put(letter, x, y) {
+  x = tenth(x); y = tenth(y);
   if (!real) log.push([s.tick, letter, x, y]);
   lesson.touch(letter, x, y);
   queue.push({ down: letter === "d" || letter === "m", x, y });
@@ -200,12 +206,10 @@ for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) documen
     if (type === "pointerup") send(e, "u");
     else {
       const { x, y } = queue.at(-1) ?? s.needles[0].finger;
-      if (!real) log.push([s.tick, "c", x, y]);
-      lesson.touch("c", x, y);
-      queue.push({ down: false, x, y });
+      put("c", x, y);
     }
   }
-  pointer = null;
+  pointer = null; pull.stop();
 });
 pool.onclick = swaps;
 again.onclick = () => lesson.on ? lesson.first() : another();
@@ -218,6 +222,7 @@ audio.onclick = () => {
 };
 
 function tick(goes) {
+  if (!kept) { const on = pull.step(); if (on) { const rect = canvas.getBoundingClientRect(); put("m", on[1] - rect.left * W / rect.width, on[2] - rect.top * H / rect.height); } }
   const had = look.whose; if (goes) goes(s); else step(s, [real || hint ? first.follow(s, queue) : queue]);
   queue = [];
   if (!kept) lesson.saw(s); if (real || hint) first.wait(s); if (!real && !kept) story.saw(s, had);
@@ -305,8 +310,8 @@ function frame(now) {
     sound.place(e.x / 200 - 1);
     sound.play("drop", (e.side ? 2 : 7) + e.sounded++, .15);
   }
-  if (!seen() && started && !real) left = 0;
-  shown += dt; look.title = s.evening ? null : title(shown, left === null ? null : shown - left, calm); /* An evening says its own rule there. */ document.body.classList.toggle("opens", !!look.title); document.body.classList.toggle("stands", stands());
+  if (!seen() && started && !real) written.leave(0);
+  written.pass(dt); look.title = s.evening ? null : title(written.shown, written.gone, calm); /* An evening says its own rule there. */ document.body.classList.toggle("opens", !!look.title); document.body.classList.toggle("stands", stands());
   look.clock = clock; look.spines = spines; look.tails = tails;
   look.effects = effects; look.started = started && !hint || !!real; look.burns = s.cut ? clamp((performance.now() - lit - 450) / 700, 0, 1) : +!real; // Nothing burns before that is taught.
   look.practice = !!real; look.level = !look.started && (!kept || hint) && !lesson.waiting && !(said && s.evening); /* "Beat Red!" has that place. */ look.quiet = !!real || !!kept; // A score that falls back to nothing would look lost, and what the hand catches in its copy is nobody's.

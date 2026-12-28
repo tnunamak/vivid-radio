@@ -99,7 +99,7 @@ async function scene({name, tape, ops, states}) {
 }
 
 async function run() {
-  $("start").hidden = true; begun = since = now(); results.state = "running"; let part = "files"; const timed = async (name, work) => { part = name; const t = now(); await work(); results.times[name] = round(now() - t) }
+  $("start").hidden = true; navigator.wakeLock?.request("screen").catch(() => {}); begun = since = now(); results.state = "running"; let part = "files"; const timed = async (name, work) => { part = name; const t = now(); await work(); results.times[name] = round(now() - t) }
   try { const [ten, ops, list] = await Promise.all(["ten", "ops", "scenes"].map(n => fetch(`tape/${n}.json`).then(r => r.ok ? r.json() : Promise.reject(Error("no file " + n))))), parts = (ask.get("parts") ?? "builds,scenes").split(",")
     const hung = watch(); hung.catch(() => {})
     if (parts.includes("builds")) await Promise.race([timed("builds", () => builds(ten)), hung]); results.refresh ??= 16.7
@@ -107,5 +107,6 @@ async function run() {
     results.state = "done"; mark("✓", "Done", "free") }
   catch (e) { ticking = false; results.state = "stopped"; results.stopped = {part, why: stopped ?? String(e?.message ?? e), where: String(e?.stack ?? "").slice(0, 500)}; $("now").hidden = false; mark("■", "Stopped in: " + part, "busy"); say(`\nSTOPPED in ${part}: ${results.stopped.why}`) }
   results.seconds = round((now() - begun) / 1000); say(`\n${results.seconds} seconds`)
+  await fetch("results", {method: "POST", body: JSON.stringify({...results, text: $("out").textContent})}).then(r => r.ok && say("kept"), () => {})
 }
 $("start").onclick = run; if (ask.has("auto")) run()

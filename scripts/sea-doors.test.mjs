@@ -259,3 +259,55 @@ test("the released station gives out every file that a match in the sea needs, a
     const {rules} = await (await fetch(station.url + "/play/stamp.json")).json(); assert.equal(rules, stamp()); const file = station.dir + "/public/play/heart/river/rules.mjs"; writeFileSync(file, readFileSync(file, "utf8") + "\n"); assert.notEqual(stamp(station.dir + "/public/play"), rules)
   } finally { await station.end() }
 })
+
+test("a lens on a long arm in a gate is not thrown back and forth", async () => {
+  const hand = await load(code("hand.js")), camera = new THREE.PerspectiveCamera(50, .5, .05, 220), portal = {lead: 0, cam: 0}, lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 0, -1)}, it = hand.create({camera, water: {portal}})
+  let was = null, speed = 0, most = 0; const passed = [] // the gate stands 28 m behind the lead; the director films from 22 m, the listener's lens goes further back
+  for (let i = 0; i < 1200; i++) { const t = i / 60; camera.position.set(0, 0, 22); camera.quaternion.identity(); it.step({dt: 1 / 60, t, lead}); const z = camera.position.z, cam = z > 28 ? 1 : 0
+    if (was !== null) { most = Math.max(most, Math.abs(z - was - speed)); speed = z - was } was = z; if (i === 0) portal.cam = cam; if (cam !== portal.cam) { portal.cam = cam; passed.push(t) } }
+  assert.ok(passed.length > 1, "it never went through"); passed.slice(2).forEach((t, i) => assert.ok(t - passed[i] > 2, `there and back in ${(t - passed[i]).toFixed(2)} s`)); assert.ok(most < .03, `it was thrown ${(most * 100).toFixed(1)} cm`)
+})
+
+test("what passes between the lead and the lens moves the ride not at all, and what stands behind the lens moves it softly", async () => {
+  const {create} = await load(code("hand.js")), ride = solid => { const camera = new THREE.PerspectiveCamera(50, .5, .05, 220), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 0, -1)}
+    let i = 0; const it = create({camera, water: {clear: (x, y, z) => i > 60 && i < 240 ? Math.abs(z - solid) - 1 : 60}}), way = []
+    for (; i < 900; i++) { camera.position.set(0, 0, 16); camera.quaternion.identity(); it.step({dt: 1 / 60, t: i / 60, lead}); way.push(camera.position.z) } return way }
+  const jump = way => Math.max(...way.slice(2).map((z, i) => Math.abs(z - 2 * way[i + 1] + way[i]))), between = ride(8), behind = ride(21)
+  assert.ok(Math.max(...between) - Math.min(...between) < .01, `the lens moved ${(Math.max(...between) - Math.min(...between)).toFixed(1)} m`)
+  assert.ok(behind[230] < 19.2, `it stays in the solid, at ${behind[230].toFixed(1)} m`); assert.ok(behind.at(-1) > between[0] - .1, "it never went back"); assert.ok(jump(behind) < .07, `it was thrown ${(jump(behind) * 100).toFixed(1)} cm`)
+})
+
+test("a turn of the wheel takes the ride back in a curve and not into what stands there, and nearer at once", async () => {
+  const {create} = await load(code("hand.js")), camera = new THREE.PerspectiveCamera(50, .5, .05, 220), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 0, -1)}
+  for (const solid of [39.5, 99]) { const clear = z => Math.abs(z - solid) - 1, it = create({camera, water: {clear: (x, y, z) => clear(z)}}), way = []
+    for (let i = 0; i < 400; i++) { if (i === 100) it.hand.zoom(Math.exp(1.2)); camera.position.set(0, 0, 22); camera.quaternion.identity(); it.step({dt: 1 / 60, t: i / 60, lead}); way.push(camera.position.z); assert.ok(clear(camera.position.z) > 0, `in the solid at ${camera.position.z.toFixed(1)} m`) }
+    assert.ok(way[399] > way[99] + 3, "it did not go back"); way.slice(2).forEach((z, i) => assert.ok(Math.abs(z - 2 * way[i + 1] + way[i]) < .04, `thrown in step ${i + 2}`))
+    it.hand.zoom(.05); for (let i = 0; i < 30; i++) { camera.position.set(0, 0, 22); it.step({dt: 1 / 60, t: 9, lead}) } assert.ok(camera.position.z < 12, "nearer takes too long") }
+})
+
+test("whatever wheel, gate, worlds and the director do together, the ride is never thrown back and goes into nothing solid", async () => {
+  const {create} = await load(code("hand.js")); let out = 0, held = 0
+  for (let seed = 1; seed <= 300; seed++) { let x = seed * 7919; const some = () => (x = x * 48271 % 2147483647) / 2147483647
+    const camera = new THREE.PerspectiveCamera(50, .5, .05, 220), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 0, -1)}, portal = {lead: 0, cam: 0}
+    let solid = 99, R = 1, d = 8 + 16 * some(), goal = d, was = null, before = 0, wasD = d, own = 0; const clear = z => Math.abs(z - solid) - R, it = create({camera, water: {portal, clear: (x, y, z) => clear(z)}})
+    for (let i = 0; i < 600; i++) {
+      if (some() < .02) it.hand.zoom(Math.exp(2.4 * some() - 1.2)); if (some() < .01) portal.cam ^= 1; if (some() < .01) goal = 6 + 24 * some()
+      if (some() < .01 && was !== null) { R = .1 + 2 * some(); solid = Math.max(was, d) + R + 2.5 + 12 * some() } // a world stands there: beyond the lens, for what comes over it is another matter
+      if (seed % 5 === 0 && some() < .005) d = goal; d += Math.max(-.1, Math.min(.1, goal - d)); d = Math.min(d, solid - R - .5) // the director's own lens keeps clear of it
+      camera.position.set(0, 0, d); camera.quaternion.identity(); it.step({dt: 1 / 60, t: i / 60, lead}); const z = camera.position.z, step = was === null ? 0 : z - was
+      if (was !== null) { assert.ok(clear(z) > 0, `seed ${seed}, step ${i}: in the solid at ${z.toFixed(1)} m`); const moved = Math.abs(d - wasD), most = .08 + 1.01 * (moved + own) /* what the director's lens does itself */; own = moved; if (was > wasD - .01) assert.ok(step - Math.max(0, before) < most, `seed ${seed}, step ${i}: thrown back ${step.toFixed(2)} m`); if (step > 0) out++; else held++ }
+      was = z; before = step; wasD = d } }
+  assert.ok(out > 20000 && held > 20000)
+})
+
+test("a ride that swings or swims towards a small world gives way in time", async () => {
+  const {create} = await load(code("hand.js")), up = new THREE.Vector3(0, 1, 0)
+  const pass = (at, R, slab, way) => { const camera = new THREE.PerspectiveCamera(50, .5, .05, 220), P = new THREE.Vector3(), D = new THREE.Vector3(0, 0, 1), lead = {position: P, velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 0, -1)}; let least = 99, last = null, step = null, most = 0
+    const clear = (x, y, z) => (slab ? Math.abs(z - at) : Math.hypot(x, y, z - at)) - R, it = create({camera, water: {clear}})
+    for (let i = 0; i < 400; i++) { way(i, P, D); camera.position.copy(P).addScaledVector(D, 22); camera.quaternion.identity(); it.step({dt: 1 / 60, t: i / 60, lead}); const c = camera.position; least = Math.min(least, clear(c.x, c.y, c.z)); if (last) { const s = c.clone().sub(last); if (step) most = Math.max(most, s.distanceTo(step)); step = s } last = c.clone() }
+    return {least, most} }
+  for (const [name, at, R, slab, way] of [
+    ["swings past a world of 2 m", 31.9, 2, false, (i, P, D) => D.set(0, 0, 1).applyAxisAngle(up, Math.min(.4, -.4 + .005 * Math.max(0, i - 60)))], ["swings past a world of 3 m", 31.9, 3, false, (i, P, D) => D.set(0, 0, 1).applyAxisAngle(up, Math.min(.4, -.4 + .005 * Math.max(0, i - 60)))],
+    ["is towed at 6 m a second", 36, 1, true, (i, P) => { P.z = Math.min(8, .1 * Math.max(0, i - 60)) }], ["is towed at 8 m a second", 36, 1, true, (i, P) => { P.z = Math.min(8, .1333 * Math.max(0, i - 60)) }]]) { const {least, most} = pass(at, R, slab, way)
+    if (process.env.SAY) console.log("SAY", name, least.toFixed(2), most.toFixed(3)); assert.ok(least > 0, `${name}: ${(-least).toFixed(2)} m into the solid`); assert.ok(most < .17, `${name}: thrown ${(most * 100).toFixed(0)} cm`) }
+})

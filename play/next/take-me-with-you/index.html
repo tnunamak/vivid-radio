@@ -8,6 +8,7 @@
 <link rel="icon" href="data:,">
 <title>Take Me With You</title>
 <link rel="modulepreload" href="../../kit/bodies.mjs">
+<link rel="modulepreload" href="../../kit/closing.mjs">
 <link rel="modulepreload" href="../../kit/consent.mjs">
 <link rel="modulepreload" href="../../kit/foresee.mjs">
 <link rel="modulepreload" href="../../kit/hand.mjs">
@@ -15,13 +16,17 @@
 <link rel="modulepreload" href="../../kit/journey.mjs">
 <link rel="modulepreload" href="../../kit/keep.mjs">
 <link rel="modulepreload" href="../../kit/lesson.mjs">
+<link rel="modulepreload" href="../../kit/letters.mjs">
 <link rel="modulepreload" href="../../kit/maths.mjs">
+<link rel="modulepreload" href="../../kit/opening.mjs">
+<link rel="modulepreload" href="../../kit/progress.mjs">
 <link rel="modulepreload" href="../../kit/roles.mjs">
 <link rel="modulepreload" href="../../kit/room.mjs">
 <link rel="modulepreload" href="../../kit/run.mjs">
 <link rel="modulepreload" href="../../kit/shelf.mjs">
 <link rel="modulepreload" href="../../kit/sound.mjs">
 <link rel="modulepreload" href="brush.mjs">
+<link rel="modulepreload" href="chain.mjs">
 <link rel="modulepreload" href="climbers.mjs">
 <link rel="modulepreload" href="distance.mjs">
 <link rel="modulepreload" href="divers.mjs">
@@ -32,8 +37,11 @@
 <link rel="modulepreload" href="instrument.mjs">
 <link rel="modulepreload" href="lens.mjs">
 <link rel="modulepreload" href="meeting.mjs">
+<link rel="modulepreload" href="missed.mjs">
+<link rel="modulepreload" href="missing.mjs">
 <link rel="modulepreload" href="moon.mjs">
 <link rel="modulepreload" href="motion.mjs">
+<link rel="modulepreload" href="name.mjs">
 <link rel="modulepreload" href="night.mjs">
 <link rel="modulepreload" href="pace.mjs">
 <link rel="modulepreload" href="page.mjs">
@@ -45,6 +53,7 @@
 <link rel="modulepreload" href="signals.mjs">
 <link rel="modulepreload" href="spray.mjs">
 <link rel="modulepreload" href="tide.mjs">
+<link rel="modulepreload" href="title.mjs">
 <link rel="modulepreload" href="wake.mjs">
 <link rel="modulepreload" href="water.mjs">
 <script src="../../kit/still.mjs"></script>
@@ -66,23 +75,28 @@ button:active { color:white }
 button:focus-visible { outline:2px solid #ffdc78; outline-offset:-5px; border-radius:50% }
 svg { fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 1px 2px #061231) }
 [aria-pressed=true] .off, [aria-pressed=false] .on { display:none }
-#arrival { position:fixed; top:62%; left:50%; transform:translateX(-50%); white-space:nowrap; pointer-events:none; text-align:center; color:#ffebb2; text-shadow:0 1px 2px #081135,0 1px 9px #101838; font:italic 500 clamp(18px,3.2vh,27px)/1.25 Georgia,serif; font-variant-numeric:tabular-nums; letter-spacing:.05em }
+#arrival { position:fixed; z-index:1; left:50%; transform:translateX(-50%); white-space:nowrap; pointer-events:none; text-align:center; color:#ffebb2; text-shadow:0 1px 2px #081135,0 1px 9px #101838; font:italic 500 clamp(18px,3.2vh,27px)/1.25 Georgia,serif; font-variant-numeric:tabular-nums; letter-spacing:.05em }
+#winner { font-size:min(1em,6vw) }
+.lost #winner { font-size:min(1em,4.7vw) }
 #margin { display:block; margin-top:6px; font:500 clamp(13px,1.8vh,16px)/1.35 system-ui,sans-serif; letter-spacing:.01em; color:#fff7e6 }
-#company { display:inline-block; text-align:center }
-#company[hidden] { display:none }
-footer > span { text-align:center; line-height:1.35 }
+#onward { display:block; margin-top:5px; font:700 clamp(13px,1.8vh,16px)/1.35 system-ui,sans-serif; letter-spacing:.01em; color:#ffd45a }
+#missing { position:fixed; width:min(46vw,230px); transform:translate(-50%,-100%); pointer-events:none; text-align:center; text-wrap:balance; color:#fff7e6; font:600 clamp(14px,1.9vh,17px)/1.3 system-ui,sans-serif; paint-order:stroke; -webkit-text-stroke:4px #0a1533; text-shadow:0 1px 9px #101838 }
+#missing b { display:block; margin-bottom:2px; color:#fff; font:italic 500 clamp(18px,3vh,25px)/1.2 Georgia,serif }
+/* While the name is written nothing else has a word. */
+.opens .lesson b, .opens .lesson .go, .opens .who { visibility:hidden }
 @media (prefers-reduced-motion:no-preference) {
   #first-light::before { animation:rise 2s ease-in-out infinite alternate }
   @keyframes rise { to { transform:translate(-50%,-54%) scale(1.035) } }
-  #arrival:not([hidden]) { animation:appear .56s ease-out both }
+  #arrival:not([hidden]), #missing:not([hidden]) { animation:appear .56s ease-out both }
   @keyframes appear { from { opacity:0 } to { opacity:1 } }
 }
 </style>
 </head>
 <body>
-<canvas aria-label="Take Me With You. You wear red with an ivory ribbon. Race the house divers to the moon. Pull down to throw the other diver. Lift to fly. A pink star brings back your leap. Press on the side of a lit hand or slide to choose it. If a rival’s thread reaches the moon, catch either hand before the circle closes. Lift to abandon a reach and keep flying. Keep a gold hand still to enter the moon together."></canvas>
+<canvas aria-label="You wear red with an ivory ribbon. Race the house divers to the moon. Pull down to throw the other diver. Lift to fly. A pink star brings back your leap. Press on the side of a lit hand or slide to choose it. If a rival’s thread reaches the moon, catch either hand before the circle closes. Lift to abandon a reach and keep flying. Keep a gold hand still to enter the moon together."></canvas>
 <div id="first-light" aria-hidden="true"></div>
-<output id="arrival" aria-live="polite" hidden><span id="winner"></span><span id="margin"></span></output>
+<output id="arrival" aria-live="polite" hidden><span id="winner"></span><span id="margin"></span><span id="onward"></span></output>
+<output id="missing" hidden><b></b><span></span></output>
 <footer>
 <button id="again" data-sign="again" type="button" aria-label="Restart">
   <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
@@ -90,7 +104,6 @@ footer > span { text-align:center; line-height:1.35 }
   </svg>
 </button>
 <button id="how" type="button">?</button>
-<span id="company" hidden>Gold and crew use house-made strokes</span>
 <button id="sound" data-sign="sound" type="button" aria-label="Sound" aria-pressed="true">
   <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
     <path d="M3 9h4l5-4v14l-5-4H3z"/>

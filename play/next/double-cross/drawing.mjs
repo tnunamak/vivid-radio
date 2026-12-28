@@ -2,7 +2,8 @@
 // side, and below them the cut that cost the loser most. That ring is seen whole, is cut, and its fish swim out.
 // Both pictures paint the same list (ending), each with its own rope and thread.
 import { W, clamp, dist, mix } from "../../kit/run.mjs";
-import { closing } from "./closing.mjs";
+import { closing } from "../../kit/closing.mjs";
+import { PARTS } from "./closing.mjs";
 import { LEVELS, numbers } from "./rules.mjs";
 import { curled } from "./sight.mjs";
 import { closing as nearest, ring } from "./wake.mjs";
@@ -131,7 +132,7 @@ export function knot(i, place, done = 1) {
 // Everything that an ending shows, for the seconds since the end. had, scars: how many scars Red had before this match, and has now.
 // best: the biggest win before this match, 0 if there was none. tell: nobody has said yet what a scar is. evening: such a match ties no knot, so there is no rope.
 export function ending(kept, { winner, score, had, scars, best = 0, tell = false, calm = false, evening = null }) {
-  const { rings, turn } = drawing(kept, winner), lead = Math.abs(score[0] - score[1]), order = closing(undefined, calm), news = winner === 0 && best > 0 && lead > best, fresh = scars - had;
+  const { rings, turn } = drawing(kept, winner), lead = Math.abs(score[0] - score[1]), order = closing(PARTS, calm), news = winner === 0 && best > 0 && lead > best, fresh = scars - had;
   const moves = shelve(rings.map(q => q.line), PLACE.top, turn ? PLACE.above : PLACE.bottom), again = turn && play(turn), long = rings.map(q => q.line.at(-1).d - q.line[0].d), all = long.reduce((a, b) => a + b, 0);
   return age => {
     const on = order(age), place = soft(on.clear), pen = soft(on.drawing) * (all + CATCHES), lines = [], fish = [], sparks = []; let drawn = 0;

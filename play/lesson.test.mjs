@@ -70,7 +70,7 @@ for (const id of Object.keys(TAUGHT)) test(id + ": the first match is not record
   const page = await openPage(new URL("./next/" + folder + "/" + "page.mjs?first", import.meta.url).href, { newcomer: true, performance: { now: () => clock }, localStorage: phone });
   const run = n => { for (let i = 0; i < n; i++) { clock += 1000 / 60; page.frame(); } }, { playing } = page, skip = document.querySelector("#how"), waiting = playing.s;
   // Long enough for the hand to play the move in its copy of the match.
-  run(230); page.down(120); run(4); page.up(220); run(30);
+  run(360); page.down(120); run(4); page.up(220); run(30);
   assert.deepEqual([playing.s === waiting, playing.s.tick, playing.log.length], [true, 0, 0], "the match that waits was touched");
   const told = playing.lesson; assert.deepEqual(told.slice(0, 2).map(r => r.what), ["begin", "hand"]); assert.ok(told.some(r => r.what === "touch")); assert.equal(skip.textContent, "Skip"); assert.ok(skip.getAttribute?.("aria-label")?.startsWith("Skip practice") ?? true);
   assert.ok(pieceOk({ v: 1, n: 0, phone: "0".repeat(16), visit: "0".repeat(16), events: told.map(r => [r.ms, "lesson", r]) }), "the site would not take what the lesson says");
@@ -306,7 +306,7 @@ test("takeme on every glass: the words of the lesson never lie on the moon", asy
     for (let i = 0; i < 700; i++) {
       clock += 1000 / 60; page.frame(); const it = made[0]; if (!it || it.style.display === "none") continue; seen.add(it.textContent);
       if (it.textContent === "Take somebody to the moon!") { assert.match(it.style.top, /^min\(77%, /); continue; } // Low down, while the two fly.
-      const { moon } = lens(page.playing.s, w / unit, h / unit), top = moved(it); assert.equal(it.style.top, "0px"); assert.ok(top >= 0 && top + 42 < h); if (page.playing.s.tick === 0 && i > 130 && i < 200) assert.ok(top >= (moon.y + moon.r) * unit - 1 || top + 42 <= (moon.y - moon.r) * unit + 1, top + " on " + w);
+      const { moon } = lens(page.playing.s, w / unit, h / unit), top = moved(it); assert.equal(it.style.top, "0px"); assert.ok(top >= 0 && top + 42 < h); if (page.playing.s.tick === 0 && i > 290 && i < 360) assert.ok(top >= (moon.y + moon.r) * unit - 1 || top + 42 <= (moon.y - moon.r) * unit + 1, top + " on " + w);
     }
     assert.deepEqual([...seen].slice(0, 2), ["Take somebody to the moon!", "Pull down, let go!"]);
     // And in the race that follows, where nobody touches.

@@ -136,7 +136,8 @@ export function create(ctx) {
       const on = !!river && view.phase !== "off" && (view.phase !== "asking" || (!!calm || !!call?.taken) && !!match?.ready) && (!calm || match?.ready === calm.ready)
       if (on && !calm && match?.ready) { calm = {speed: match.ready.speed, ready: match.ready}; from.copy(match.ready.from); way.copy(match.ready.way).normalize(); gone = 0; k = 0; kept = 0; free = true; for (const e of after) e.t = -9; match.take() }
       if (!calm) { if (call) calls.step(frame, call, highOf(camera.aspect)); else if (calls.on) hide(); return }
-      k = clamp(k + dt * (on ? 1 / COMES : -1 / GONE)); const show = soft(k), drawn = on ? soft((k - .6) / .4) : show; if (river) river.shown = drawn; if (!on && !k) return hide()
+      const left = on ? river.left : 0, rate = left ? Math.min(1 / COMES, (1 - k) / left) : 1 / COMES // so long the line about the recording must still be read: the lens rises more slowly and is up just then
+      k = on ? Math.max(k, Math.min(left ? .999 : 1, k + dt * rate)) : clamp(k - dt / GONE); const show = soft(k), drawn = on ? soft((k - .6) / .4) : show; if (river) river.shown = drawn; if (!on && !k) return hide()
       own.uShow.value = on ? 1 : show; own.uBand.value = drawn; // the lines and the numbers come when the lens is nearly there: before that they would hang beside the jellyfish
       lines.band.visible = lines.ribbons.visible = true
       if (on) { // when it is over the sea has the lens and the lead again, at once

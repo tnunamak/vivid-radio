@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { dist, random } from "../../kit/run.mjs";
-import { PARTS, closing } from "./closing.mjs";
+import { closing } from "../../kit/closing.mjs";
+import { PARTS } from "./closing.mjs";
 import { PLACE, drawing, ending, rope, tale } from "./drawing.mjs";
 import { LEVELS, start, step } from "./rules.mjs";
 import { claims, inside } from "./wake.mjs";
@@ -90,7 +91,7 @@ test("a knot is tied with its scar, and none is ever untied", () => {
 });
 
 test("the result is there within a second, everything within two, and with reduced motion each part comes at once", () => {
-  assert.equal(closing()(1).result, 1); assert.ok(Object.values(closing()(2)).every(p => p === 1)); assert.ok(Object.values(closing()(0)).every(p => p === 0));
+  assert.equal(closing(PARTS)(1).result, 1); assert.ok(Object.values(closing(PARTS)(2)).every(p => p === 1)); assert.ok(Object.values(closing(PARTS)(0)).every(p => p === 0));
   for (let age = 0; age < 3; age += .05) assert.ok(Object.values(closing(PARTS, true)(age)).every(p => p === 0 || p === 1));
 });
 

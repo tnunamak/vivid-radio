@@ -25,7 +25,7 @@ export const SHOWN = [
   ["secondsplash", "Catch gold and carry it home. Rivals ram you for it.", { brief: "Catch gold. Get home.", at: "50% 40%", daily: "progress:secondsplash:today",
     sign: { mark: "dot", most: 10, what: "rivals beaten", colours: ["#ff6a4d", "#b78cff", "#ff8fc0", "#5fd39a", "#6fa8ff"], from: [["progress:secondsplash", "beaten", -5, [5, "season"]]] } }],
   ["takeme", "Grab a hand, pull, let go. Reach the moon as two.", { brief: "Pull. Let go. Fly.", at: "50% 0%",
-    sign: { mark: "dot", most: 18, what: "steps to the moon", colours: ["#ffe9a8"], from: [["level:takeme", "at"]] } }],
+    sign: { mark: "dot", most: 18, what: "hands in your chain", colours: ["#ffe9a8"], from: [["progress:takeme", "won"], ["level:takeme", "at", -1]] } }],
   ["doublecross", "Loop the fish. Cut Red's line before it closes.", { brief: "Cut your rival's line.", at: "50% 62%",
     sign: { mark: "ring", most: 7, what: "Reds beaten", colours: ["#8fe6ff"], from: [["progress:doublecross", "scars"], ["level:doublecross", "at", -1]] } }],
   ["byabreath", "Steer your ring through red. Surface first.", { brief: "Steer through. Surface first.", at: "50% 60%" }],
@@ -62,13 +62,13 @@ export const GAMES = {
   },
   unfell: {
     name: "Unfell", folder: "unfell", load: () => import("./unfell/rules.mjs"),
-    tune: ({ s }) => ({ level: s.level, pair: +s.pair, quickRallies: s.quickRallies ? 1 : 0 }),
+    tune: ({ s }) => ({ level: s.level, pair: +s.pair, quickRallies: s.quickRallies ? 1 : 0, ...s.stays && { stays: 1 } }),
     says: ({ level, pair }) => pair ? "with two hands" : "against tide " + level,
-    begin({ start, step }, seed, tune) { const s = start(seed, { quickRallies: false, ...tune }); return { s, step: due => step(s, due) }; },
+    begin({ start, step }, seed, tune) { const s = start(seed, { quickRallies: false, stays: false, ...tune }); return { s, step: due => step(s, due) }; },
   },
   byabreath: {
-    name: "By a Breath", folder: "by-a-breath", load: () => import("./by-a-breath/rules.mjs"), tune: () => ({}),
-    begin: ({ start, step }, seed) => singly(start(seed), step),
+    name: "By a Breath", folder: "by-a-breath", load: () => import("./by-a-breath/rules.mjs"), tune: ({ s }) => s.sea?.still ? { still: 1 } : {},
+    begin: ({ start, step }, seed, { still = 0 } = {}) => singly(start(seed, { still }), step),
   },
   hitch: {
     name: "Hitch", folder: "hitch", load: () => import("./hitch/rules.mjs"), tune: ({ s }) => ({ level: s.newcomer ? 1 : 2 }),

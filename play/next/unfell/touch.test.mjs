@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { random } from "../../kit/run.mjs";
+import { openPage } from "../../glass.mjs";
 import { END, closest } from "./fall.mjs";
 import { invitationTime } from "./invite.mjs";
 import { score } from "./score.mjs";
@@ -113,4 +114,32 @@ test("a movement delivered with the lift cannot replace the forecast already on 
   assert.equal(s.path.x[END], seen.x[END]);
   assert.deepEqual(s.path, seen);
   assert.deepEqual(openLink(link(s)).path, seen);
+});
+
+test("the thumb that lets the first star fall can stay down and pull, but a swipe that begins the match pulls nothing", async () => {
+  const open = tag => openPage(new URL("./page.mjs?" + tag, import.meta.url).href, { search: "?seed=684109&quiet" });
+  const swipe = await open("swipe"); swipe.down(300, 430);
+  for (let x = 290; x >= 160; x -= 10) { swipe.move(x, 430); swipe.frame(); }
+  swipe.up(160, 430); for (let i = 0; i < 60; i++) swipe.frame();
+  assert.ok(swipe.playing.s.tick > 60); assert.equal(swipe.playing.log.length, 0);
+  const page = await open("stays"), { playing } = page; page.down(260, 430); for (let i = 0; i < 60; i++) page.frame();
+  for (const x of [255, 263, 257, 262]) { page.move(x, 430); page.frame(); } assert.equal(playing.log.length, 0, "a trembling thumb pulled");
+  for (let x = 260; x <= 300; x += 5) { page.move(x, 425); page.frame(); } assert.equal(playing.log.length, 0, "the way back was taken for a pull");
+  for (let x = 295; x >= 200; x -= 5) { page.move(x, 425); page.frame(); }
+  assert.deepEqual(playing.log[0].slice(1), ["d", 300, 425]); assert.ok(playing.s.grab?.pulled);
+  page.up(200, 425); page.frame(); assert.equal(playing.log.at(-1)[1], "u"); assert.equal(playing.s.moves.length, 1);
+  page.move(100, 425); page.frame(); assert.equal(playing.log.at(-1)[1], "u", "a lifted thumb still counts");
+});
+
+test("the rest of the first thumb ends with its lift, with a touch broken off, with another finger and with a mouse button that came up elsewhere", async () => {
+  for (const [end, pulls] of [[null, 1], ["up", 0], ["cancel", 0], ["second", 0], ["button", 0]]) {
+    const page = await openPage(new URL("./page.mjs?rest-" + end, import.meta.url).href, { search: "?seed=684109&quiet" }), { playing } = page, canvas = document.querySelector("canvas");
+    const send = (type, x, id = 1, buttons = 1) => { for (const f of canvas.told["pointer" + type] ?? []) f({ type: "pointer" + type, pointerId: id, button: 0, buttons, pointerType: end === "button" ? "mouse" : "touch", clientX: x, clientY: 430, preventDefault() {} }); };
+    send("down", 260); for (let i = 0; i < 60; i++) page.frame();
+    if (end === "up" || end === "cancel") send(end, 260, 1, 0);
+    if (end === "second") { send("down", 150, 2); page.frame(); send("up", 150, 2, 0); page.frame(); }
+    const from = playing.log.length;
+    for (let x = 260; x >= 160; x -= 5) { send("move", x, 1, +(end !== "button")); page.frame(); }
+    assert.equal(playing.log.slice(from).filter(q => q[1] === "d").length, pulls, end ?? "a thumb that stays");
+  }
 });
