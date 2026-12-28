@@ -208,6 +208,27 @@ test("the metres of everybody stay above the buttons and the lowest word, one un
   assert.ok(low > 0);
 });
 
+for (const [from, level] of [[30, 1], [3, 1], [30, 5], [3, 5]]) test("the word for the empty place never lies on the metres while the lone diver flies up from a low moon and it floats away, the next hand at " + from + " m in race " + level, async () => {
+  const page = await openPage(new URL("./page.mjs?alone" + from + level, import.meta.url).href, { parent: { shelf: shelfOf(new Map([["level:takeme", { at: level }]])) } }), y = it => +it.style.transform.match(/,([-\d.]+)px/)[1];
+  page.down(200); page.frame(); const s = page.playing.s, red = s.bodies[0]; let seen = 0, under = 0;
+  for (let i = 0; i < 90; i++) {
+    s.grip = null; for (const b of s.bodies.slice(1)) if (b.link == null) b.y = from; // Where the next hand comes from.
+    Object.assign(red, { x: s.moon, y: altitude(s) + i / 5, vy: 0, link: null }); page.frame(); if (s.over) break;
+    const word = page.made.find(it => it.textContent === "Bring a hand!" && it.parent !== null), tags = page.made.filter(it => it.className === "who" && it.style.display !== "none").map(y);
+    if (word && word.style.transform) { seen++; under += y(word) > tags[0]; assert.ok(y(word) - Math.max(...tags) >= 30 || Math.min(...tags) - y(word) >= 30, i + ": " + y(word) + " and " + tags); }
+  }
+  assert.ok(seen > 60, seen + " pictures"); assert.ok(from > 9 ? under > 60 : !under, under + " under");
+});
+
+test("the metres of the last throw leave the glass when the empty place asks for a hand", async () => {
+  const page = await openPage(new URL("./page.mjs?last", import.meta.url).href, { parent: { shelf: shelfOf(new Map([["level:takeme", { at: 1 }]])) } }), s = page.playing.s, red = s.bodies[0], says = text => page.made.find(it => it.textContent?.endsWith(text));
+  page.down(200); for (let i = 0; i < 300 && !(s.grip?.loaded > 0); i++) page.frame();
+  for (let y = 400; y <= 530; y += 10) { page.move(200, y); page.frame(); } for (let i = 0; i < 12; i++) page.frame(); page.up(200, 530); page.frame();
+  const metres = says(" m closer"); assert.ok(metres, "the throw was worth nothing"); let gone = false; metres.remove = () => { gone = true; };
+  assert.equal(s.grip, null); Object.assign(red, { x: s.moon, y: altitude(s), vy: 0 }); page.frame(); page.frame();
+  assert.ok(says("Bring a hand!")); assert.ok(gone, "both stand there");
+});
+
 test("the first touch settles the recording choice and a private result never changes the public Gold", async () => {
   const keep = new Map([["level:takeme", { at: 4 }], ["apart:level:takeme", { at: 9 }]]);
   const parent = { shelf: shelfOf(keep) }, recording = consentOf(keep);

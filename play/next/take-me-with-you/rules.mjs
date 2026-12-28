@@ -239,12 +239,12 @@ function touch(s, [letter, x, y]) {
     if (Math.abs(x - 200) > 12) point(s, x < 200);
     catchHand(s);
   } else if (letter === "m" && s.finger) {
-    const f = s.finger, slide = (x - f.x) * (x - f.sx) > 0;
+    const f = s.finger, slide = (x - f.x) * (x - f.sx) > 0, climbs = f.y - y > Math.abs(x - f.x);
     f.x = x; f.y = y;
     // A thumb that stayed down goes back up for its next pull, which starts
-    // as high as it got before the hands meet. So a crooked way up is no
-    // sweep to one side.
-    if (f.rested && !s.grip && y < f.sy) { f.sx = x; f.sy = y; }
+    // as high as it got before the hands meet. A crooked way up is no sweep
+    // to one side, but a sweep that rises in an arc is one.
+    if (f.rested && !s.grip && y < f.sy) { if (climbs) f.sx = x; f.sy = y; }
     // A short sideways reach switches wrists before the catch. Start
     // the sweep here so this choice does not become an accidental throw.
     if (slide && !f.spent && s.crew && Math.abs(x - f.sx) >= 16 && Math.abs(y - f.sy) < 18 &&

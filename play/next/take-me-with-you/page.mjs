@@ -50,13 +50,15 @@ function play() {
   const firstLight = document.querySelector("#first-light");
   const roles = rolesOf("takeme").who, names = roles.map(it => it.name), tags = namesOf("takeme");
   const LINE = 18; // How far the moon still is stands under it: for everybody who races, and in the practice for the player.
+  // When a low moon goes down in the picture they stay in it, over the buttons and the place of the lowest word.
+  const metres = i => Math.min((scene.moon.y + scene.moon.r) * unit + 15, innerHeight - 141 - LINE * (racers() - 1)) + LINE * i;
   const racers = () => real || !s.crew ? 1 : 1 + s.crew.length;
   let glass = false, paused = false, alone = false, slid = first.slide(), heedless = first.heedless(), kept = null, real = null; // The race that waits while the first one teaches.
   const none = [], silks = roles.map(it => it.colour), badge = id => s.bodies[id]?.badge ?? 0;
   const lesson = createLesson({
     name: "takeme", canvas: () => canvas, calm, wake: "Take somebody to the moon!", say: first.say, judge: first.judge, you: first.you, rests: first.rests, ideas: first.ideas, onward: first.onward, threat: { ...first.threat, top: "77%", begin: copy, run() { run([]); }, end: back }, steady: true, night: true,
     path: q => first.path(q, b => { const p = scene.at(b.x, b.y); return { x: 200 + p.x - width / 2, y: p.y, h: height }; }),
-    place(x, y) { const p = scene.at(x, y); return [p.x * unit, p.y * unit]; },
+    place(x, y, side) { const p = scene.at(x, y), at = p.y * unit; return [p.x * unit, side < 0 ? Math.max(at, metres(racers() - 1) + 55) : side > 0 ? Math.min(at, metres(0) - 30) : at]; }, // side: a word under the metres, with room for how far it floats up, or over them.
     glass: (x, y) => [innerWidth / 2 + (x - 200) * unit, y * unit],
     // The hand flies with a copy.
     demo: {
@@ -220,8 +222,8 @@ function play() {
     }
     scene.draw(s, width, height, time, ended, rate.detail, !!real, !lesson.guides);
     if (s.over) tags.hide();
-    // Under the moon. When a low moon goes down in the picture they stay in it, over the place where the lowest word stands and floats up, and over the buttons.
-    else { const { x, y, r } = scene.moon, n = racers(); for (let i = 0; i < roles.length; i++) if (i < n) { const b = i ? s.bodies[s.crew[i - 1].id] : s.bodies[0]; tags.put(b.badge ?? 0, x * unit, (y + r) * unit + 15 + LINE * i, { more: first.near(s, b), within: { left: 0, right: innerWidth, top: -Infinity, bottom: innerHeight - 126 - LINE * (n - 1 - i) } }); } else tags.hide(i); }
+    // Under the moon.
+    else { const n = racers(); for (let i = 0; i < roles.length; i++) if (i < n) { const b = i ? s.bodies[s.crew[i - 1].id] : s.bodies[0]; tags.put(b.badge ?? 0, scene.moon.x * unit, metres(i), { more: first.near(s, b) }); } else tags.hide(i); }
     lesson.draw(s);
     if (!firstLight.hidden) firstLight.hidden = true;
   }

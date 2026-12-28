@@ -55,7 +55,7 @@ export const beside = (s, side) => ({ x: s.moon, y: altitude(s) + side * K.radiu
 
 // Where the lone diver reads what is missing: over the moon, or under it and its metres where the next hand comes from above.
 export function call(s, next) {
-  let side; return { x: s.moon, get y() { const b = s.bodies[next()]; if (b) side ??= b.y > altitude(s) ? -1.8 : 1.25; return beside(s, side ?? 1.25).y; } };
+  let side; return { x: s.moon, get y() { const b = s.bodies[next()]; if (b) side ??= b.y > altitude(s) ? -1.8 : 1.25; return beside(s, side ?? 1.25).y; }, get z() { return side ?? 1.25; } };
 }
 
 // What it is all about: these two, hand in hand, up to the moon. They get the speed of the high diver, who

@@ -667,6 +667,23 @@ test("a thumb on a crooked way back up takes no wrist that a rival is reaching f
   assert.ok(swept.wars > 10, swept.wars + " of " + swept.hands + " hands were fought for");
 });
 
+test("a sweep of a thumb that stayed down chooses the other hand, also when it rises or goes in an arc, as a thumb does", () => {
+  const ways = { flat: () => 0, rising: u => 5 * u, steeper: u => 15 * u, arc: u => 8 * Math.sin(u * Math.PI), "small arc": u => 3 * Math.sin(u * Math.PI) }, chosen = {}; let all = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = start(seed, { level: 1 + seed % 9 }); let y = 400, asked = false; step(s, [["d", 200, y]]);
+    while (!s.over && s.tick < 3600) {
+      if (s.grip) { asked = false; y = s.grip.loaded > 0 ? Math.min(560, y + 5) : y; } else if (y > 400) y -= 5;
+      else if (!asked && s.finger.rested && !s.finger.spent && s.other != null) { // The same moment once for every way of the thumb.
+        asked = true; all++; const want = s.other, side = Math.sign(wrap(s.bodies[want].x - s.bodies[0].x));
+        for (const [name, rise] of Object.entries(ways)) { const c = structuredClone(s); for (let i = 1; i <= 10 && c.focus !== want; i++) step(c, [["m", 200 + side * 4.8 * i, y - rise(i / 10)]]); chosen[name] = (chosen[name] ?? 0) + (c.focus === want); }
+      }
+      step(s, y !== s.finger.y ? [["m", 200, y]] : []);
+    }
+  }
+  assert.ok(all > 50 && chosen.flat > all * .7, JSON.stringify(chosen) + " of " + all);
+  for (const name in ways) assert.ok(chosen[name] >= chosen.flat * .95, name + ": " + JSON.stringify(chosen) + " of " + all);
+});
+
 test("a recorded throw and save against Iris plays through to the same win", async () => {
   const { game, replay } = await rulesOf("takeme");
   const log = [

@@ -338,9 +338,9 @@ test("a tap or a forgotten finger gets one more wordless lesson, a real throw cl
   for (const style of ["tap", "hold", "throw"]) for (const shared of [2, 3]) {
     const s = start(94701, { shared }), group = choreography();
     group.reset(s);
-    let released, repeated = 0, repeatedLater = 0;
-    const g = { disc() {}, line(x, y, u, v, w, c, a) { if (a > .1) strokes++; } };
-    let strokes = 0;
+    let released, repeated = 0, repeatedLater = 0, asked = 0;
+    const g = { disc() {}, line(x, y, u, v, w, c, a) { if (a > .1) { strokes++; if (w === 1.9) lift = true; } } }; // The sign to lift is drawn in lines of its own width.
+    let strokes = 0, lift = false;
     while (s.tick < 1320 && !s.over) {
       const n = s.tick;
       const due = !n ? [["d", 200, 430]] : style === "tap" && n === 9 ? [["u", 200, 430]]
@@ -350,15 +350,17 @@ test("a tap or a forgotten finger gets one more wordless lesson, a real throw cl
       group.tick(s);
       if (s.events.some(e => e.kind === "release")) released = s.tick;
       if (!released) continue;
-      strokes = 0;
+      strokes = 0; lift = false;
       const v = lens(s, 400, 731);
       gesture(g, s, v, { m: group.dancers[0] }, s.tick / 120, false);
+      if (lift && n >= released + 60) asked++;
       if (strokes && n < released + 380) repeated++;
       if (strokes && n > 1200) repeatedLater++;
     }
     assert.ok(released);
     if (style === "throw") assert.equal(repeated, 0);
     else assert.ok(repeated >= 30);
+    if (style === "hold") assert.ok(asked > 30, "nobody says how a thumb that lies still goes on");
     if (style === "hold" && shared === 3) assert.ok(repeatedLater > 100, "a thumb that can go on looks dead"); else assert.equal(repeatedLater, 0);
   }
 });
