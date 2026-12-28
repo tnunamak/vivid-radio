@@ -96,7 +96,7 @@ test("a whole match swims through open water, nothing comes or goes in sight, an
     it.run(30, () => { eyes.step(); for (const x of great(it)) begun.add(x) }); assert.deepEqual(eyes.wrong.slice(0, 3), [], `seed ${seed}`); assert.ok(begun.size < 3, "everything that was left out came at once: " + [...begun]); most = Math.max(most, spent); it.sea.dispose()
   }
   t.diagnostic(`${refused} of ${seeds.length} refused, longest wait ${wait.toFixed(0)} s, least water on any line of sight ${least.toFixed(1)} m, at most ${most.toFixed(0)} samples in a step`)
-  assert.ok(refused <= 3 && refused < seeds.length); assert.ok(events > 0, "the song let go during a match"); assert.ok(most > 50 && most <= BUDGET, `${most} samples in one step`)
+  assert.ok(refused <= (ALL ? 1 : 0) && refused < seeds.length); assert.ok(wait < 40, `${wait.toFixed()} s until the water was there`); assert.ok(events > 0, "the song let go during a match"); assert.ok(most > 50 && most <= BUDGET, `${most} samples in one step`)
 })
 
 test("the same sea asked at the same moment lends the same stretch, and a longer loan goes straight on", async () => {
@@ -112,6 +112,13 @@ test("a lead that drifts off after a longer ask starts a fresh search, and sense
   assert.equal(it.match.ask({seconds: 120}), true); push = 25; it.step()
   assert.equal(it.match.state, "looking"); assert.equal(it.match.ready, null); while (it.match.state === "looking") it.step(); assert.equal(it.match.state, "ready"); assert.ok(it.match.ready.seconds > 110, "the longer time is still wanted")
   it.match.take(); it.match.gone = 900 * it.match.ready.speed; const length = it.match.ready.length; assert.equal(it.match.ask({seconds: 400}), false); assert.equal(it.match.ready.length, length); assert.equal(it.match.state, "playing"); it.sea.dispose()
+})
+
+test("the water waits for whoever still thinks: the start stays with the lead, and the whole way is still there", async () => {
+  const it = open(8); it.run(start(8)); assert.ok(await look(it)); const {ready} = it.match, length = ready.length; let far = 0
+  for (let i = 0; i < 20 * 60; i++) { it.step(); assert.equal(it.match.state, "ready", `after ${(i / 60).toFixed(1)} s`); if (i > 240) far = Math.max(far, it.lead.position.distanceTo(V().copy(ready.from))) }
+  assert.equal(it.match.ready, ready); assert.ok(far < 8, `${far.toFixed(1)} m from the lead`); assert.equal(ready.length, length); assert.equal(length, 806)
+  it.match.take(); const g = player(it); let n = 0; while (g.gone < 160) { it.step(); g.step(); if (++n % 20 === 0 && g.settled) assert.ok(sight(it, g) > .3, `${g.gone.toFixed()} m`) } it.sea.dispose()
 })
 
 test("the longest loan keeps to the samples of a step too", () => {
