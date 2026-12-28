@@ -160,6 +160,8 @@ test("your jellyfish stays lit while a match hears nothing, and the sea is as be
   await s.run(20, () => s.river.view.phase !== "playing"); await s.run(3, () => { most = Math.max(most, s.frame.life) }); assert.equal(most, .24, "a song that is heard leads the sea itself"); s.playing = false; silent = true; await s.run(2); assert.equal(s.river.view.phase, "held")
   await s.run(10, () => { least = Math.min(least, s.frame.life) }); assert.ok(least >= .55, `${least}`); s.playing = true; silent = false; await s.run(4); assert.equal(s.frame.life, .24); assert.ok(leap < .05, `the light changes by ${leap} in one step`)
   s.playing = false; silent = true; await s.run(3); s.kid("out").onclick(); await s.run(2); assert.equal(s.frame.life, .24, "the open sea is led by the song alone")
+  // And when nobody leaves it, but the silence itself ends the match.
+  const u = around(), own = u.part.step; u.part.step = frame => { frame.life = .24; if (!u.playing) frame.music = quiet; own(frame) }; await u.run(20, () => u.river.view.phase !== "playing"); u.playing = false; await u.run(5); assert.ok(u.frame.life > .55); assert.ok(await u.run(30, () => u.river.on), "the match gives up"); await u.run(2); assert.equal(u.frame.life, .24, "nothing stays of it after a match that ended in silence")
 })
 test("while nobody could see a heart the sea does not look for its water, and such a search costs no try", async () => {
   for (const [name, stop, go] of [["pause", s => { s.playing = false }, s => { s.playing = true }], ["dialog", s => { s.dialog = true }, s => { s.dialog = false }], ["hidden", s => { s.view.document.hidden = true; s.heard.visibilitychange() }, s => { s.view.document.hidden = false }]]) {
