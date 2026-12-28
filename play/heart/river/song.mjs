@@ -2,7 +2,8 @@ import{HZ}from"./rules.mjs"
 // A match out of what the radio knows of a song. The data may have holes: some songs have a beat every three seconds, or none for a quarter of a minute,
 // and some let go every ten seconds, or once in two minutes. The match must not show it.
 // song: {secs, beats: [seconds], cues: [{t, size 0..1}], level: [how loud, one number a second; may be left out]}. The first and third come from public/sea/cues.js.
-const APART=18,LONGEST=45,SHORTEST=80,LAST=140,WANT=110
+// APART, LONGEST: so far apart are two openings, in seconds. SOON: none comes earlier in a match. SHORTEST, LAST, WANT: how long a match lasts.
+const APART=18,LONGEST=45,SOON=9,SHORTEST=80,LAST=140,WANT=110
 /** How long the heart waits between two beats: the usual step of the song, doubled or halved until a hand can play to it. */
 export function pulseOf(beats){
   const gaps=beats.slice(1).map((t,i)=>t-beats[i]).filter(g=>g>.15).sort((a,b)=>a-b);let T=gaps[gaps.length>>1]??.6
@@ -30,20 +31,25 @@ export function reader(rows,cuesFrom,piece=3000){
     return null
   }
 }
-/** The rest of a match, from any moment of a song on. age: how long the match has lasted, open: how long ago the song opened last. So a match can go on in the next song.
- *  Times come back as the song's own, in steps of the rules. A time after the end of the song means: not in this one. */
-export function matchFrom(song,from=0,{age=0,open=age}={}){
-  const cues=song.cues.map(c=>({...c,t:c.t-from})),level=song.level??[],there=song.secs-from,soon=Math.max(2,APART-open)
-  const grown=(a,b)=>({t:rise(level,a+from,Math.min(b,there-4)>a?Math.min(b,there-4)+from:b+from)-from,size:.6,ours:true})
-  // The match ends with an opening of the song after about two minutes, or where the song grows most then.
-  const fit=c=>c.size-Math.abs(c.t+age-WANT)/60,first=Math.max(soon,SHORTEST-age),late=Math.max(soon,100-age),last=cues.filter(c=>c.t>=first&&c.t<=LAST-age).sort((a,b)=>fit(b)-fit(a))[0]??grown(late,Math.max(late+4,120-age))
-  const kept=[last];for(const c of cues.filter(c=>c.t>=soon&&c.t<=last.t-APART).sort((a,b)=>b.size-a.size))if(kept.every(k=>Math.abs(k.t-c.t)>=APART))kept.push(c)
-  // Nobody waits longer than this for an opening.
+/** The whole song as a match hears it: every beat, and every moment in which the heart opens. It comes from the song alone, so whoever plays to this song meets the same ones, whenever they began.
+ *  song: as above. Back come beats, a set of steps, and openings, [step, size] in their order. */
+export function planOf(song){
+  const{secs}=song,level=song.level??[],T=pulseOf(song.beats),beats=steady(song.beats.filter(t=>t>0&&t<secs).map(t=>[t,T]),T,secs+LAST).map(t=>Math.round(t*HZ)),kept=[]
+  // The song's own, the great ones first. None is near its ends, for the songs before and after have theirs.
+  for(const c of song.cues.filter(c=>c.t>=APART/2&&c.t<=secs-APART/2).sort((a,b)=>b.size-a.size||a.t-b.t))if(kept.every(k=>Math.abs(k.t-c.t)>=APART))kept.push(c)
+  // Nobody waits long for an opening: where the song has none, there is one where it grows most.
   for(;;){
-    kept.sort((a,b)=>a.t-b.t);let a,b;const i=kept.findIndex((k,n)=>{const was=kept[n-1]?.t??-open;a=Math.max(2,was+APART);b=k.t-APART;return k.t-was>LONGEST&&b>=a});if(i<0)break
-    const m=(a+b)/2,w=Math.min(9,(b-a)/2);kept.push(grown(m-w,m+w))}
-  const T=pulseOf(song.beats),to=last.t+1,beats=steady(song.beats.map(t=>[t-from,T]).filter(([t])=>t>0&&t<to),T,to).map(t=>Math.round((t+from)*HZ))
+    kept.sort((a,b)=>a.t-b.t);let a,b;const i=[...kept,null].findIndex((k,n)=>{const was=kept[n-1];a=was?was.t+APART:APART/2;b=k?k.t-APART:secs-APART/2;return b>=a&&!(k&&was&&k.t-was.t<=LONGEST)});if(i<0)break
+    kept.push({t:rise(level,a,b),size:.6,ours:true})}
   // An opening that the song did not bring itself comes on a beat.
-  const openings=kept.map(c=>{const t=Math.round((c.t+from)*HZ);return[c.ours?beats.reduce((a,b)=>Math.abs(b-t)<Math.abs(a-t)?b:a):t,c.size]})
-  return{beats:new Set(beats),openings:new Map(openings),end:openings.at(-1)[0]}
+  return{beats:new Set(beats),openings:kept.map(c=>{const t=Math.round(c.t*HZ);return[c.ours?beats.reduce((a,b)=>Math.abs(b-t)<Math.abs(a-t)?b:a):t,c.size]})}
+}
+/** The rest of a match, from any moment of a song on. A match changes nothing in the plan of the song; it only chooses with which opening it ends. age: how long the match has lasted, open: how long ago the heart opened last. So a match can go on in the next song.
+ *  calm: in so many seconds of the match nothing opens, because somebody is learning something else.
+ *  Times are the song's own, in steps of the rules. An end after the end of the song means: not in this one. */
+export function matchFrom({beats,openings},from=0,{age=0,open=age,calm=0}={}){
+  const at=s=>(from+s)*HZ,near=([t,size])=>size-Math.abs(t/HZ-from+age-WANT)/60,soon=at(Math.max(2,SOON-open,calm-age)),after=openings.filter(([t])=>t>=soon)
+  // It ends after about two minutes, with a great opening rather than a small one.
+  const last=after.filter(([t])=>t>=at(SHORTEST-age)&&t<=at(LAST-age)).reduce((a,b)=>a&&near(a)>=near(b)?a:b,null)??[Math.round(at(Math.max(2,LAST-age))),.6],end=last[0]
+  return{beats,openings:new Map([...after.filter(([t])=>t<end),last]),end}
 }

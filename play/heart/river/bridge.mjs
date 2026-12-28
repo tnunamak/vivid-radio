@@ -1,5 +1,5 @@
 import{HZ}from"./rules.mjs"
-import{reader,matchFrom}from"./song.mjs"
+import{reader,planOf,matchFrom}from"./song.mjs"
 import{play,after,lessonFor,warm}from"./match.mjs"
 import{createView}from"./view.mjs"
 // Between the running radio, the finger and whoever draws: a match to the song that is heard. It knows no page and no three.js, and a picture makes nothing new.
@@ -17,7 +17,8 @@ import{createView}from"./view.mjs"
 //
 // The sound's place comes in jumps, on some phones only four times a second. So the heart runs on for up to AHEAD seconds until it comes. It follows it smoothly while it is less than NEAR off, and goes to it at once when it is farther.
 // While the sound stalls the heart is silent, and the swimmers swim on; after QUIET seconds they wait too, and after GONE seconds the water is given back, whatever the match is doing. These seconds are real ones, also when the page slept.
-const NEAR=.12,AHEAD=.3,BACK=.35,FAR=1.5,QUIET=1,GONE=20,UNKNOWN=4,SHORE=4
+// LEARNS: in a first match the heart opens no earlier. Otherwise it could open while time waits for somebody to let go, and they would see it leave although they held on. It waits for the next opening of the song, which stays as it is.
+const NEAR=.12,AHEAD=.3,BACK=.35,FAR=1.5,QUIET=1,GONE=20,UNKNOWN=4,SHORE=4,LEARNS=18
 export function createBridge({cuesFrom}){
   const shown=createView(),{view,show,take,stream}=shown
   let m=null,sea=null,room,career={evening:1,learned:0},plan=null,owner=null,last=null,t=0
@@ -25,7 +26,7 @@ export function createBridge({cuesFrom}){
   let id,rows=null,song=null,read=null,found=null,was=-1,heard=0,quiet=0,unknown=0,closed=false,stale=null,whose
   const running=()=>view.phase==="playing"||view.phase==="held"
   function planned(){
-    plan=matchFrom(song,heard,{age:m.time/HZ,open:m.open/HZ});m.follow(plan,heard);closed=false
+    plan=matchFrom(song,heard,{age:m.time/HZ,open:m.open/HZ,calm:m.s.teach===1?LEARNS:0});m.follow(plan,heard);closed=false
     const seconds=m.left/HZ+SHORE;if(sea&&sea.ends<t+seconds)sea.ask({seconds,room})
   }
   // The match ends with the next beat, as if the song had opened there: the calm water is running out, or nobody knows this song.
@@ -41,11 +42,11 @@ export function createBridge({cuesFrom}){
       if(off>NEAR||off<-BACK){const far=Math.abs(off)>FAR;heard=at;if(running()){if(closed)close();else if(song&&far)planned();else m.jump(at)}}
       // A little too early: the heart waits for the sound, for it must not beat the same beat twice.
       else if(off>=-NEAR)heard+=Math.max(0,dt+off*Math.min(1,4*dt))}
-    // A song is read in some pictures, for all at once would be seen. Before a match the plan is only practice, so that the first touch is quick.
+    // A song is read in some pictures, for all at once would be seen. Before a match the choice of an end is only practice, so that the first touch is quick.
     const now=radio.rows?.length&&(radio.rows!==stale||id===whose)?radio.rows:null
     if(now!==rows){rows=now;read=rows?reader(rows,cuesFrom):null;found=null;if(!rows)song=null}
     else if(read){found=read();if(found)read=null}
-    else if(found){song=found;found=null;if(running())planned();else matchFrom(song,heard)}
+    else if(found){song=planOf(found);found=null;if(running())planned();else matchFrom(song,heard)}
     unknown=song?0:quiet<QUIET?unknown+dt:unknown
   }
   const bridge={view,stream,
@@ -76,13 +77,13 @@ export function createBridge({cuesFrom}){
         view.phase=quiet>QUIET?"held":"playing"
         if(!closed&&(unknown>UNKNOWN||sea&&t>sea.ends-SHORE))close()
         if(view.phase==="playing")m.run(dt,heard,take)
-        if(m.s.over){view.phase="over";view.winner=m.s.winner;career=after(career,m.s)}
+        if(m.s.over){view.phase="over";shown.end();career=after(career,m.s)}
       }else view.over+=dt
       show(dt);return view
     },
     /** The match is over now, whatever it is doing, and the sea has its water back. */
     stop(){
-      if(running()){m.leave();view.winner=m.s.winner;career=after(career,m.s)}
+      if(running()){m.leave();shown.end();career=after(career,m.s)}
       view.phase="off";view.count=0;owner=null;const water=sea;sea=null;water?.give()
     },
   }

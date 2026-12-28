@@ -64,6 +64,7 @@ test("a danger, a leap, and each way out of it",()=>{
   assert.deepEqual(all([.2,[1],["strike",1,0]],[.5,[],["free",0]]),["coil cut"])
   assert.deepEqual(all([.3,[1],["strike",1,0]],[.1,[],["leap",1,0]],[.5,[],["save",0]]),["coil cut","leap cut","save"])
   assert.deepEqual(all([.3,[1],["strike",1,0]],[.2,[],["leap",1,0]],[.5,[],["theft",1,0]]),["coil cut","leap cut","lost"])
+  for(const[name,...verdict]of[["lost","theft",1,0],["save","save",0]])assert.deepEqual(all([.31,[],["leap",1,0]],[.2,[],["touch",1,0]],[.5,[],verdict]),["leap",name],"the touch is silent, and the verdict is heard once, when it comes")
   assert.deepEqual(all([.05,[],["save",0]],[.5,[],["theft",1,0]]),["save cut","lost"],"a theft right after a save: the snap has the last word")
   assert.deepEqual(all([.5,[],["save",0],["theft",2,0]]),["save cut","lost"],"and in one picture too")
 })
