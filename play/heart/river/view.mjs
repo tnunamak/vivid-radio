@@ -47,8 +47,8 @@ export function createView(){
   return{view,show,
     /** Plays one step of the match by calling go, and notes what happened in it. */
     take,
-    /** From now on it shows this match (match.mjs, play). */
-    follow(match){m=match;remember(m.s)},
+    /** From now on it shows this match (match.mjs, play), which is not over yet. */
+    follow(match){m=match;remember(m.s);view.count=0;view.winner=-1;view.over=0;view.line.on=false},
     /** The middle of the bright current at a height. */
     stream:y=>m?current(m.s,y,view.time*HZ):200}
 }

@@ -56,7 +56,7 @@ export function createBridge({cuesFrom}){
     begin({seed,evening=career.evening,learned=career.learned,room:free},water=null){
       if(sea&&sea!==water)bridge.stop();else if(running())m.leave()
       sea=water;room=free;career={evening,learned};m=play({seed,evening,teach:lessonFor(career)});plan=null;closed=false;owner=null;last=null;quiet=Math.min(quiet,QUIET);shown.follow(m)
-      view.phase="asking";view.count=0;view.winner=-1;view.over=0;view.line.on=false;sea?.ask({seconds:155,room});show(0)
+      view.phase="asking";sea?.ask({seconds:155,room});show(0)
     },
     /** Says whether the match took it. One finger steers; another one beside it, and its lifting, count for nothing. event: a browser's PointerEvent, or anything with its pointerId and isPrimary. */
     touch(letter,x,y,event){
