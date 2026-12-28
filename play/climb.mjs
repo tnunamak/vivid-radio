@@ -1,7 +1,9 @@
-// Draws climb.json, which measure.mjs writes, and what people really played, for whoever has the key.
+// Draws steps.json, the newer games step by step, then climb.json, which measure.mjs writes for the
+// earlier ones, and what people really played of those, for whoever has the key.
 import { load } from "./games/index.mjs";
 import { gather, tally } from "./gather.mjs";
 import { rowsOf } from "./kit/tape.mjs";
+import { GAMES, SHOWN } from "./next/games.mjs";
 
 // Above this a habit earns half of what playing does, and the game is next in line for work.
 const LIMIT = .5, KEY = "climb-key", $ = id => document.getElementById(id);
@@ -18,6 +20,45 @@ function tip(e, text) {
 }
 const tile = (name, value, note) => make("div", { class: "tile" }, make("span", {}, name), make("b", {}, value), make("span", {}, note));
 
+// ---- The newer games ----
+function newerGames(told) {
+  const title = id => GAMES[id].name, late = (a, b) => Date.parse(b.at) - Date.parse(a.at);
+  const sheetsOf = id => told.sheets.filter(s => s.game === id).sort(late), stepsOf = id => told.steps.map((s, i) => [s, i]).filter(([s]) => s.game === id).sort((a, b) => (b[0].end === "waiting") - (a[0].end === "waiting") || late(a[0], b[0]) || b[1] - a[1]).map(([s]) => s);
+  // Out of 100, by the weights. A part that nobody could judge is left out of both sides.
+  const total = sheet => { let got = 0, most = 0; for (const [part, { mark }] of Object.entries(sheet.marks)) if (mark != null) { got += told.weights[part] * mark; most += told.weights[part] * 5; } return got / most * 100; };
+  const newer = SHOWN.map(([id]) => id).sort((a, b) => total(sheetsOf(b)[0]) - total(sheetsOf(a)[0]));
+  for (const id of newer) { const [sheet, before] = sheetsOf(id), all = Math.round(total(sheet)), step = before && all - Math.round(total(before)); $("totals").append(make("li", {}, make("a", { href: "#" + id }, title(id)), make("div", {}, make("b", {}, String(all)), make("small", {}, before ? (step < 0 ? " −" + -step : " +" + step) + " since " + day(before.at) : "")), make("div", { class: "track" }, make("div", { class: "fill", style: "width:" + all + "%" })), make("p", {}, "What would lift it most: " + sheet.lift))); }
+  const STEP = { live: "Live", refused: "Refused", rests: "Rests", waiting: "Waiting" }, WHEN = { goal: "What it is about", move: "What the finger does", confirmation: "That it worked" }, say = mark => mark == null ? "untested" : String(mark);
+  const lastLive = told.steps.filter(s => s.end === "live").sort(late)[0], counted = end => told.steps.filter(s => s.end === end).length;
+  $("last").textContent = "Last step: " + title(lastLive.game) + ", " + day(lastLive.at) + ". So far " + counted("live") + " steps went live, and " + (counted("refused") + counted("rests")) + " were refused or put to rest." + (counted("waiting") ? " Waiting for the next release: " + counted("waiting") + "." : "");
+  { const all = newer.flatMap(id => Object.values(sheetsOf(id)[0].marks)), apart = all.filter(m => m.other !== m.mark).length;
+    $("marksabout").textContent = "Each part has a mark from 0 to 5, by the scoring sheet of a game design handbook. Where the two readers differ, the lower mark stands. Touch a mark to see why.";
+    $("marksend").textContent = "The two readers differed in " + apart + " of " + all.length + " marks" + (all.some(m => m.other - m.mark > 1) ? ", nearly always by one." : ", never by more than one.") + " A difference of one between two games may mean nothing.";
+    $("marks").append(make("table", { class: "marks" }, make("thead", {}, make("tr", {}, make("th", { scope: "col" }, "Part, and its weight"), ...newer.map(id => make("th", { scope: "col" }, make("a", { href: "#" + id }, title(id)))))), make("tbody", {}, ...Object.entries(told.weights).map(([part, weight]) => make("tr", {}, make("td", {}, part + " ", make("small", {}, String(weight))), ...newer.map(id => { const m = sheetsOf(id)[0].marks[part], cell = make("td", { class: "m", style: "--v:" + (m.mark ?? 0) }, m.mark == null ? "–" : say(m.mark)); tip(cell, title(id) + ", " + part.toLowerCase() + ": " + say(m.mark) + "\n" + m.why); return cell; }))))));
+  }
+  for (const id of newer) {
+    const [sheet, before] = sheetsOf(id), hands = told.hands[id], steps = stepsOf(id), FIRST = 3;
+    const line = s => make("li", {}, make("span", { class: "end " + s.end }, STEP[s.end]), s.end === "waiting" ? make("span", { class: "yet" }, "Not live yet") : make("time", { datetime: s.at }, day(s.at)), make("strong", {}, s.what), ...[["before", "Viewers before: "], ["after", "Viewers after: "], ["why", ""]].filter(([k]) => s[k]).map(([k, lead]) => make("p", { class: "what" }, (s.before || k !== "after" ? lead : "Viewers: ") + s[k])));
+    const list = some => make("ul", { class: "tries" }, ...some.map(line));
+    $("newer").append(make("section", { id, class: "game", "aria-labelledby": "h-" + id }, make("h2", { id: "h-" + id }, make("img", { loading: "lazy", src: "art/" + id + ".webp", alt: "" }), title(id)),
+      make("p", {}, make("strong", {}, Math.round(total(sheet)) + " out of 100. "), "Marked " + day(sheet.at) + "."), make("p", {}, make("strong", {}, "What holds it down most: "), sheet.holds),
+      make("h3", {}, "Clear at first sight?"), make("ul", { class: "gate" }, ...Object.entries(sheet.gate).map(([k, g]) => make("li", {}, make("b", {}, WHEN[k] + ": " + g.state), make("p", {}, (g.state === "not yet shown" ? "Both readers saw it: " : "") + g.why)))),
+      make("h3", {}, "Does practice pay?"), make("div", { class: "key" }, make("span", {}, hands.of), make("span", {}, make("i", { class: "dot" }), "Clumsy hand"), make("span", {}, make("i", { class: "dot on" }), "Good hand")),
+      ...hands.rows.map(([name, low, mid, high]) => { const row = make("div", { class: "hand" }, make("span", {}, name), make("div", { class: "reach" }, ...(low == null ? [] : [make("i", { style: `left:${Math.min(low, high)}%;width:${Math.abs(high - low)}%` }), make("b", { style: `left:${low}%` })]), make("b", { class: "on", style: `left:${high}%` })), make("span", {}, (low ?? "–") + " → " + high)); tip(row, name + ", " + hands.of.toLowerCase() + "\nClumsy hand: " + (low ?? "not tried") + (mid == null ? "" : "\nMiddling hand: " + mid) + "\nGood hand: " + high); return row; }),
+      make("p", { class: "soft" }, hands.say),
+      make("details", {}, make("summary", {}, "Why each mark"), make("ul", { class: "reason" }, ...Object.entries(sheet.marks).map(([part, m]) => make("li", {}, make("span", { class: "n" }, m.mark == null ? "–" : say(m.mark)), make("div", {}, make("strong", {}, part), " ", make("small", {}, "weight " + told.weights[part] + (m.mark == null ? ", untested" : "") + (m.other === m.mark ? "" : ", the other reader gave " + say(m.other)) + (before && before.marks[part].mark !== m.mark ? ", was " + say(before.marks[part].mark) : ""))), make("p", {}, m.why))))),
+      make("h3", {}, "Steps, newest first"), list(steps.slice(0, FIRST)), ...(steps.length > FIRST ? [make("details", {}, make("summary", {}, "The " + (steps.length - FIRST) + " steps before"), list(steps.slice(FIRST)))] : [])));
+  }
+  if (newer.includes(location.hash.slice(1))) $(location.hash.slice(1)).scrollIntoView(); // It did not exist when the browser looked for it.
+}
+const told = await fetch("steps.json").then(r => r.ok ? r.json() : null).catch(() => null);
+if (told) newerGames(told);
+else { // The earlier games below do not need it.
+  $("last").textContent = "The marks and steps of the newer games are missing, because they could not be loaded. Reload to try again. The earlier games are here.";
+  for (const id of ["totals", "marks", "h-steps"]) $(id).closest("section").hidden = true;
+}
+
+// ---- The earlier games ----
 const data = await fetch("climb.json").then(r => r.json()), names = Object.fromEntries((await load()).map(g => [g.id, g.name])), called = id => names[id] ?? id;
 const lines = Object.fromEntries(Object.keys(names).map(id => [id, data.measured.filter(m => m.game === id).sort((a, b) => a.live < b.live ? -1 : 1)]).filter(([, l]) => l.length));
 const now = Object.values(lines).map(l => l.at(-1)).sort((a, b) => b.habit.share - a.habit.share), clear = now.filter(m => m.habit.sure[1] < LIMIT), weak = now.filter(m => m.habit.sure[0] >= LIMIT);

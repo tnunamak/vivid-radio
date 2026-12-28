@@ -56,7 +56,7 @@ const mode = params.has("solo") ? "solo" : "rival";
 const homes = asked();
 const fixed = params.has("level") || mode === "solo";
 // An empty shelf means a first race. Even a loss leaves a level of at least one.
-const levels = fixed ? null : ladder("secondsplash", { from: 0, most: RIVALS.length, falls: true });
+const climbed = () => ladder("secondsplash", { from: 0, most: RIVALS.length, falls: true }), levels = fixed ? null : climbed();
 const preset = clamp(parseInt(params.get("level")) || 1, 1, RIVALS.length);
 let upcoming = draw();
 // used: how many entries of the finger the race has taken. shown: the winning leap, while it is seen once more.
@@ -81,6 +81,11 @@ let day = !fixed && params.has("today") ? today() : null, best = null, ghost = n
 let entered = false;
 // The last tide has just been won, and the next touch goes to today's water.
 let onward = false;
+// Somebody who has never played came by a link to today's water. He first swims the race that
+// everybody begins with, and the next touch goes to today's water.
+let awaited = false;
+// Whether he has won anything yet.
+const won = c => c.beaten || c.feats.length || c.season > 1;
 // Whether the race on the glass is one of today's water, and for which date
 // the words around it were written.
 let dated = false, written = today(), result = null;
@@ -172,9 +177,10 @@ function card() {
   const r = race.read, was = tape ? career : kept.latest(standing), { career: now, news } = settle(was, r), best = moment(r, was.said, was.told);
   end.querySelector("strong").textContent = tape ? watched(best.line) : best.line;
   find("#feat").innerHTML = tape ? "" : feat(closest(open(was, s.level), r, news.feats));
-  onward = !tape && ended(now) && !ended(was);
+  const last = !tape && ended(now) && !ended(was);
+  onward = last || !tape && awaited;
   document.body.classList.toggle("onward", onward);
-  if (onward) end.querySelector("strong").textContent = ENDED;
+  if (last) end.querySelector("strong").textContent = ENDED;
   // Who has nobody left to meet sees the hardest of this race again.
   const guest = tape || onward ? null : ended(now) ? names.indexOf(r.rival) : now.beaten + 1;
   find("#who").innerHTML = tape ? "" : onward ? target(timed(pages.load(today()))) : ended(now) ? again(r, guest) : next(now, RIVALS[coming - 1]);
@@ -183,7 +189,7 @@ function card() {
   close.begin(s, guest, !tape && news.looks.length > 0);
   if (tape) return;
   // After the last night the sun comes up over the first water.
-  if (!fixed && (onward || tideOf(now) > tide)) view?.leave(onward ? 1 : tideOf(now));
+  if (!fixed && (last || tideOf(now) > tide)) view?.leave(last ? 1 : tideOf(now));
   career = kept.save({ ...now, said: best.said, told: best.told, skills: [...now.skills, ...teach.skills] });
   if (news.looks.length) view?.wear(career.look, true);
   wardrobe(true);
@@ -233,7 +239,7 @@ function wardrobe(shown) {
   coat.hidden = !shown || !!tape;
   if (!coat.hidden) coat.innerHTML = button(career);
   // Who has not won anything yet has a first race to learn, and no second place to go.
-  daily.hidden = coat.hidden || fixed || !day && !(career.beaten || career.feats.length || career.season > 1);
+  daily.hidden = coat.hidden || fixed || !day && !won(career);
   if (daily.hidden) return;
   daily.innerHTML = door(!!day, !!pages.load(today()));
   daily.setAttribute("aria-label", day ? "Back to the season" : "Today's water: the same lagoon for everybody");
@@ -278,6 +284,7 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   s = start(seed, recording ? taken(recording) : day ? { mode, level, home: homes } : { mode, level, home: homes, habit, tide, mercy: mercy(lost(career, level)) });
   lineup(!!s.home);
   dated = !!day && !recording;
+  if (dated) awaited = false;
   written = today();
   best = dated ? pages.load(day) : null;
   ghost = best && shade(best);
@@ -295,8 +302,7 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
   onward = false; document.body.classList.remove("onward");
   // A tape is swum in the plain coat, on whatever phone it is shown.
   view?.wear(recording ? {} : career.look);
-  const known = career.beaten || career.feats.length || career.season > 1;
-  home.hidden = !!recording || !(opening || entered) || !(known || day);
+  home.hidden = !!recording || !(opening || entered) || !(won(career) || day);
   passer.reset(!!recording);
   home.classList.remove("whole");
   if (!home.hidden) home.innerHTML = strip();
@@ -312,6 +318,8 @@ function reset(seed, recording = null, fresh = !recording && switched()) {
 }
 // Who has won every tide comes back to today's water. The nights are behind its other door.
 if (!fixed && ended(kept.load(preset))) day ??= today();
+// It is asked beside levels, which still has to say that the first race of a visit is one.
+if (day && !climbed().anew() && !won(kept.load(preset)) && !pages.load(day) && !pages.old(day)) { day = null; awaited = true; }
 reset(day ? seedOf(day) : Number(params.get("seed") ?? draw()) | 0);
 document.querySelector("#restart").onclick = () => reset(day && !tape ? following() : s.seed);
 function enqueue(key, x, y) {

@@ -31,6 +31,7 @@ export function story(visit, studies) {
     } else if (e.kind === "hidden") say(e.t, "away", "Left the page or locked the phone.", { away: true });
     else if (e.kind === "shown") { const gone = events.findLast(q => q.kind === "hidden" && q.t <= e.t); say(e.t, "back", "Came back after " + span((e.t - (gone?.t ?? e.t)) / 1000) + "."); }
     else if (e.kind === "lesson") { const text = LESSON[e.what]; if (text) say(e.t, "lesson", text.replace("$", e.why ?? "") + (e.what === "right" ? e.alone ? ", without the hand" : ", after the hand showed it" : "") + (e.ms === undefined ? " in " : " (" + (e.ms / 1000).toFixed(1) + " s into the first match of ") + (titles[e.game] ?? e.game) + (e.ms === undefined ? "." : ").")); }
+    else if (e.kind === "drawn" && e.ms >= 0) say(e.t, "drawn", (titles[e.game] ?? e.game) + " showed its first picture after " + span(e.ms / 1000) + ".");
     else if (e.kind === "idle") dead.push({ ...e, where: String(e.where) });
     else if (e.kind === "fault") say(e.t, "fault", "The page failed: " + e.what + " (" + e.where + ").");
     else if (e.kind === "sound" && !["running", "muted"].includes(e.state)) say(e.t, "sound", "The sound was on but the phone was not playing it (" + e.state + ").");
