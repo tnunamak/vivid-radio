@@ -74,3 +74,8 @@ test("a longer loan is only given while 240 m are known, and then the longest on
   }
   t.diagnostic(`the longest loan is looked through in ${longest} steps, and what is new in it is still ${nearest.toFixed()} m ahead then`)
 })
+test("somebody who asks for a little more again and again is told no until the sea has looked", async () => {
+  const it = open(10); it.run(start(10)); assert.ok(await look(it, 60)); it.match.take(); const more = i => it.match.ask({seconds: 60 + i})
+  assert.deepEqual([1, 2, 3, 4, 5].map(more), [true, true, true, true, false]); const {length} = it.match.ready; assert.ok(Math.abs(length - 64 * it.match.ready.speed) < 1, "the refused one changes nothing")
+  let n = 0; while (it.match.sure < length + 359 && n < 600) { it.step(); n++ } assert.ok(n < 400, `${n} steps`); assert.equal(more(5), true); it.sea.dispose()
+})

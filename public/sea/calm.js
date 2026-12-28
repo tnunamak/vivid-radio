@@ -20,7 +20,7 @@ import {ASIDE} from "./garden-worlds.js"
 
 export const BUDGET = 200 // samples in one step, each about a microsecond: a look at a world's surface is one, a glance at forty middles is one
 export const PATIENCE = 20, LONGEST = 60, HOME = 2, MOST = 1200 // seconds for the search, for all of it with what must end first, for the way back of the lens, and for one loan with all that lengthens it
-const FOV = 62, WIDEST = 2.2 /* a picture as wide as any: a phone may be turned */, PAD = 6 /* metres for a shadow and a glow */, SPARE = 240 /* metres kept free behind the end, so that a longer loan finds them so */, GLIDE = 120 /* and beyond those, by which the start may still go along with the lead */
+const FOV = 62, WIDEST = 2.2 /* a picture as wide as any: a phone may be turned */, PAD = 6 /* metres for a shadow and a glow */, SPARE = 240 /* metres kept free behind the end, so that a longer loan finds them so */, GLIDE = 120 /* and beyond those, by which the start may still go along with the lead */, WAITING = 4 /* longer loans that may wait to be looked through: all of them take the game some 35 m at the most */
 const TURNS = 24, REACH = 18 // headings that are looked along, and how far to the side of the lead a lane may lie
 const CELL = 104, RISE = 95.68, AWAY = w => w.vast ? 124 : 84 /* garden.js draws none further off */, BOUND = 1.38
 const {sqrt, abs, max, min, sin, cos, round, ceil, PI} = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), smooth = x => (x = clamp(x)) * x * x * (10 + x * (6 * x - 15)), mod = (a, n) => (a % n + n) % n, part = x => x - Math.floor(x), len = (a, b, c = 0) => sqrt(a * a + b * b + c * c)
@@ -215,8 +215,8 @@ export function create({camera, water}) {
       if (!lead || ![more, ...Object.values(sized)].every(x => Number.isFinite(x) && x > 0) || before + more > MOST || Object.values(sized).some(x => x > 1e3) || state === "back") return false
       if (state === "ready" || state === "playing") { // straight on, from where the game is now
         const c = plan.c, from = ready.length, length = max(from, match.gone + more * ready.speed); if (length === from) return true
-        if (plan.sure - match.gone < SPARE || fixed(c, from, length)) return false // so what is new is looked through, and what stands in it can go, long before the game is there: for the longest loan that takes under two seconds
-        ready.length = plan.L = length; seconds = ready.seconds = length / ready.speed; const old = work, here = {...c}, start = plan.to, to = plan.to = max(start, length + SPARE + GLIDE); work = function* () { if (old) yield* old; yield* reserve(here, start - 60, to) }(); return true } // measured from here, wherever the start slides to meanwhile
+        if (plan.asks >= WAITING || plan.sure - match.gone < SPARE || fixed(c, from, length)) return false // so what is new is looked through, and what stands in it can go, long before the game is there: for the longest loan that takes under two seconds
+        plan.asks++; ready.length = plan.L = length; seconds = ready.seconds = length / ready.speed; const old = work, here = {...c}, start = plan.to, to = plan.to = max(start, length + SPARE + GLIDE); work = function* () { if (old) yield* old; yield* reserve(here, start - 60, to) }(); return true } // measured from here, wherever the start slides to meanwhile
       if (state === "looking") { if (more > seconds) { seconds = more; drop() } return true }
       room = sized; room.speed = clamp(room.speed, 2, 5.2)
       seconds = more; state = "looking"; match.refused = false; match.gone = waited = asked = 0; host = 1; drop()
@@ -246,7 +246,7 @@ export function create({camera, water}) {
       if (state === "looking") {
         const waits = taken(); if (!waits && !plan) waited += dt
         if (waited > PATIENCE || asked > LONGEST) return end(true)
-        if (!waits && !plan) { work ??= search(); const r = work.next(); if (r.done) { work = null; if (r.value) { const {c, L} = r.value; plan = {c, L, to: L + SPARE + GLIDE, sure: L + SPARE + GLIDE /* so far it has been looked through */, age: 0}; const from = {x: c.x, y: c.y, z: c.z}, way = {x: c.wx, y: 0, z: c.wz}; ready = {from, way, speed: room.speed, seconds, length: L}; match.aim = {...from, way, found: true} } } }
+        if (!waits && !plan) { work ??= search(); const r = work.next(); if (r.done) { work = null; if (r.value) { const {c, L} = r.value; plan = {c, L, to: L + SPARE + GLIDE, sure: L + SPARE + GLIDE /* so far it has been looked through */, asks: 0, age: 0}; const from = {x: c.x, y: c.y, z: c.z}, way = {x: c.wx, y: 0, z: c.wz}; ready = {from, way, speed: room.speed, seconds, length: L}; match.aim = {...from, way, found: true} } } }
         if (plan && !waits && !busy()) { // anywhere on the way will do, if nothing that stands in it is seen from there
           const {c, L} = plan, [s, v, l] = along(c, P.x, P.y, P.z), off = len(v, l), on = max(0, s + min(10, off)); match.aim.x = c.x + c.wx * on; match.aim.z = c.z + c.wz * on // it joins the line where it can, for it turns slowly, and waits there: the further in, the more worlds are in the picture
           if (s > -7 && s < 60 && off < 7 && opens(c, max(0, s))) { state = "ready"; match.gone = 0; slide(max(0, s)) }
@@ -256,7 +256,7 @@ export function create({camera, water}) {
         const {c, L} = plan, [s, v, l] = along(c, P.x, P.y, P.z), off = len(v, l), on = s > 0 && plan.sure - s >= L + SPARE && opens(c, s) ? s : 0; /* the whole way and what a longer loan needs stay known */ if (on > 0) slide(on)
         if (len(max(0, abs(s - on) - 3), off) > 11) { state = "looking"; drop(); waited = asked = 0 } // the listener has swum off
       }
-      if (state === "ready" || state === "playing") { if (work?.next().done) { work = null; plan.sure = plan.to } if (state === "playing") tidy.next(); match.ends = t + (ready.length - match.gone) / ready.speed }
+      if (state === "ready" || state === "playing") { if (work?.next().done) { work = null; plan.sure = plan.to; plan.asks = 0 } if (state === "playing") tidy.next(); match.ends = t + (ready.length - match.gone) / ready.speed }
       if (state === "back") { // both lenses look after the same lead: from one to the other round it, never through it
         back += dt / HOME; const k = smooth(back), a = dir.subVectors(left.p, left.lead).length(), b = to.subVectors(camera.position, P).length()
         if (back >= 1) return end(false)
