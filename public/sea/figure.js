@@ -166,9 +166,16 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
   let primed = false
   ctx.expect?.(root, () => ctx.arrival(home.middle, 143))
   for (const o of [bowl, heart]) ctx.expect?.(o, () => ctx.arrival(home.middle, 40)) // what it holds shows only close by
-  // The other side of the robe and of the bowl shows only from under the sheet or in the rent (see draw). Most rides stay above, so it is asked for when the lens comes within some four seconds of either.
-  const there_ = new THREE.Vector3(), underneath = () => { const p = there_.copy(camera.position).applyMatrix4(own.uRootI.value); return Math.min(p.z - inside.height(p.x, p.y), Math.hypot(p.x + 1.55, p.y + 2, p.z) - 1.9) * SIZE < 20 }
-  for (const o of [lining, hull, fronts[1][0], fronts[1][2]]) ctx.expect?.(o, () => underneath() ? ctx.arrival(home.middle, 40) : Infinity)
+  // How far a place, in its own units, is above the sheet, outside the rent and above the bowl's foot. Below 0 it is under, in and below: what is drawn, and what is asked for, both go by this.
+  const sides = p => { const near = Math.hypot(p.x + 1.55, p.y + 2, p.z) - 1.9; return {
+    sheet: Math.min(p.z - inside.height(p.x, p.y), near), foot: p.z + 1.6 - 1.3 * Math.min(1.2, Math.hypot(p.x, p.y + 1.2) / 3.45) ** 3, near } }
+  // Its other side is asked for by the lens, for only the lens sees it, and wherever it looks, for it can turn round at once: when it is some four
+  // seconds from where that side shows, and no farther off than the figure can be seen. Most rides stay above.
+  const eye = new THREE.Vector3(), shows = gap => {
+    const far = (camera.position.distanceTo(home.middle) - 143) / 5; if (!home.settled || far > 12) return Infinity
+    const s = gap(sides(root.worldToLocal(eye.copy(camera.position)))) * SIZE / 5; return s < 4 ? Math.max(1, far, s) : Infinity }
+  ctx.expect?.(lining, () => shows(s => s.sheet))
+  for (const o of [hull, fronts[1][0], fronts[1][2]]) ctx.expect?.(o, () => shows(s => Math.min(s.sheet, s.foot)))
   return {
     object: root,
     *prepare({t}) { if (opensHere(t)) while (!coarse()) { primed = true; sculptSome(); yield true } },
@@ -215,7 +222,7 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
         else o.visible = forms.includes(o.geometry) && stands(o.geometry)
       }
       // the sheet has two sides, and only in the rent can one see both
-      v.copy(camera.position).applyMatrix4(own.uRootI.value); const over = v.z > inside.height(v.x, v.y), near = Math.hypot(v.x + 1.55, v.y + 2, v.z) < 1.9, below = v.z < -1.6 + 1.3 * Math.min(1.2, Math.hypot(v.x, v.y + 1.2) / 3.45) ** 3
+      v.copy(camera.position).applyMatrix4(own.uRootI.value); const at = sides(v), over = v.z > inside.height(v.x, v.y), near = at.near < 0, below = at.foot < 0
       ;(over ? above : under).forEach((o, i) => { o.renderOrder = -50 + .01 * i }) // before the lead, whose glass and threads show what lies behind them
       const h = handGroup.position, wide = off(.1, -1.2, 0, 3.5); put(head, off(0, -.4, 0, 1.5), form.head, [28]); put(palm, off(h.x + .6, h.y - .4, h.z, 1.7), form.palm, [24])
       put(robe, over || near ? wide : -1, [robeGeo, robeFar, robeLast], [4, 45]); put(lining, !over || near ? wide : -1, [liningGeo, robeLast], [30])
