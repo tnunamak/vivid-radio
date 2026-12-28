@@ -33,6 +33,7 @@ export function create(ctx) {
   // The nearest cell of ours: i and j are 1 and k is 0, counted in threes. They stand 312 m apart, so there is never more than one to draw.
   const survey = p => { let best = null, bd = 1e18; const J = Math.round(p.y / RISE)
     for (let j = J - 3; j <= J + 3; j++) if (mod(j, 3) === 1) { const o = (j & 1) * .5, I = Math.round(p.x / CELL - o), K = Math.round(p.z / CELL - o); for (let i = I - 2; i <= I + 2; i++) if (mod(i, 3) === 1) for (let k = K - 2; k <= K + 2; k++) if (mod(k, 3) === 0) { const x = (i + o) * CELL, y = j * RISE, z = (k + o) * CELL, d = (x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2; if (d < bd) { bd = d; best = {i, j, k, x, y, z} } } }
+    if (best && water.match?.closed(best.x, best.y, best.z)) { if (id) { id = 0; at.set(0, 1e6, 0); it.object.position.copy(at); it.object.updateMatrixWorld(true) } return } // it stays away: calm.js
     if (!best) return; const name = 3e11 + (best.i + 500) * 1e6 + (best.j + 500) * 1e3 + best.k + 500; if (name === id) return
     id = name; own = hash(best.i, best.j, best.k, seed + 11); if (!stands.has(id)) { const row = water.almanac?.pick(rows.filter(r => r.name !== it?.name), "dream" + id) ?? rows[Math.floor(hash(best.i, best.j, best.k, seed + 5) * rows.length)]; stands.set(id, row.i) }
     at.set(best.x, best.y, best.z); enter(stands.get(id)); it.object.position.copy(at); it.object.rotation.set((own - .5) * .34, own * 6.283, (hash(best.j, best.i, best.k, seed + 3) - .5) * .30); it.object.updateMatrixWorld(true); back.copy(it.object.quaternion).invert() }
