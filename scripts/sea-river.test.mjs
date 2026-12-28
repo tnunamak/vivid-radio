@@ -204,6 +204,10 @@ test("a match never swims past the end of its water, though the sound only creep
     assert.ok(await s.run(300, () => { if (match.state !== "playing") return false; least = Math.min(least, match.ready.length - match.gone); had = [...s.river.view.scores] }), "it ends"); assert.ok(least > 0 && least < 5.2, `${least} m of water were left`)
     assert.equal(s.calls.at(-1), "give"); assert.equal(s.water.river, null); assert.equal(s.bridge.match.s.left, 1); assert.equal(s.bridge.career.evening, evening, "nobody has lost"); assert.deepEqual(s.words(), [page.soFar(had)]); s.step(); assert.ok(s.camera.position.equals(s.own.c), "the lens is the sea's"); t.mock.timers.tick(page.FAREWELL * 1000); assert.ok(!s.river.on && !s.layer.classList.contains("on")) }
 })
+test("the sea takes a match no farther than its water while no picture is drawn, and the next picture breaks it off", async t => {
+  t.mock.timers.enable({apis: ["setTimeout"]}); const s = around(); await s.run(20); s.creeps = true; await s.run(300, () => s.match.ends - s.frame.t > page.EDGE + .1); assert.equal(s.match.state, "playing"); const {length} = s.match.ready
+  for (let i = 0; i < 120; i++) { s.frame.t += 1 / 60; s.match.settle(); s.part.step(s.frame); assert.ok(s.match.gone <= length, `${s.match.gone} of ${length} m`) } assert.ok(length - s.match.gone < .1); s.step(); assert.equal(s.calls.at(-1), "give")
+})
 test("whoever takes the heart and lays the phone down gives the water back, and a touch starts the wait anew", async () => {
   const s = around(); s.wait = true; await s.run(page.REST + 6); assert.equal(s.river.view.phase, "ready"); await s.run(page.IDLE - 10); assert.ok(s.river.on); s.heard.pointerdown({clientX: 5, clientY: 5, target: s.kid("line")}); await s.run(page.IDLE - 1); assert.ok(s.river.on, "a touch on the line about the recording counts too")
   await s.run(2); assert.equal(s.river.on, false); assert.equal(s.calls.at(-1), "give"); assert.ok(!(s.kid("told").style.opacity > 0), "without a word of loss"); assert.equal(s.bridge.career.evening, 1); assert.ok(!s.layer.classList.contains("on")); assert.deepEqual(s.homes, [true, false])

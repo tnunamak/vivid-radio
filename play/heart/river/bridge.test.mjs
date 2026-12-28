@@ -71,6 +71,11 @@ test("a sea that has no more water gets a match that ends in what there is, with
   for(const[left,at]of[[70,70],[50,null]]){const water=sea(),{ask}=water;let sung=0;water.ask=function(o){if(this.ready){this.refused=true;return false}ask.call(this,o);this.ends=this.t+left;return true}
     const r=listen({water,each({v,sound}){for(let i=0;i<v.count;i++)if(v.events[i].kind==="opening")sung=sound.at}});assert.ok(water.refused);assert.equal(r.v.phase,"over");assert.equal(r.s.left,0);assert.ok(r.t<water.ends-3&&r.t>water.ends-15,`${r.t} of ${water.ends}`);if(at)assert.ok(Math.abs(sung-at)<.1,`${sung}`)}
 })
+test("a match that is closing goes on when another song is known in time and the sea lengthens its water",()=>{
+  // The sea says so in the same moment (calm.js, ask). Were it a step later, the match would still see the old end and be over with the next beat.
+  const water=sea(),{ask}=water;let grown=0;water.ask=function(o){if(this.ready)grown=this.t;ask.call(this,o);return true}
+  const r=listen({water,faults:[[50,()=>{water.ends=60}],[55.9,(r,s)=>{r.id="b";r.rows=B;s.at=0}]]});assert.ok(grown>56&&grown<57,`${grown}`);assert.equal(r.v.phase,"over");assert.equal(r.s.left,0);assert.ok(r.t>grown+20&&r.t<water.ends,`over at ${r.t}, water until ${water.ends}`)
+})
 test("more is known of the same song later: the match goes on with it, and opens where the song does",()=>{
   const thin=A.map(r=>({...r}));thin.cues=[];const at=[];listen({rows:thin,faults:[[15,r=>{r.rows=A}]],each({sound,fresh}){for(const r of fresh)if(r[2]<=-5000)at.push(sound.at)}});assert.ok(at.some(t=>Math.abs(t-70)<.1)&&at.some(t=>Math.abs(t-110)<.1),`${at}`)
 })

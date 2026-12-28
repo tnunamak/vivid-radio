@@ -142,7 +142,7 @@ export function create(ctx) {
       lines.band.visible = lines.ribbons.visible = true
       if (on) { // when it is over the sea has the lens and the lead again, at once
         const waits = view.phase === "ready" || view.phase === "asking"; dark = clamp(dark + dt * (waits ? 1.2 : -5))
-        if (!waits && view.phase !== "held") gone += calm.speed * dt; match.gone = gone
+        if (!waits && view.phase !== "held") gone = Math.min(calm.ready.length, gone + calm.speed * dt); match.gone = gone // the page ends a match before that, but it only looks when a picture is drawn
         base.copy(from).addScaledVector(way, gone)
         right.crossVectors(way, Y).normalize(); up.crossVectors(right, way).normalize(); f.copy(way).multiplyScalar(Math.cos(SLANT)).addScaledVector(up, -Math.sin(SLANT)).normalize(); up.crossVectors(right, f).normalize()
         u = 2 * DEEP * Math.tan(FOV * Math.PI / 360) / highOf(camera.aspect); eye.copy(base).addScaledVector(f, -DEEP); lens.setFromRotationMatrix(m4.makeBasis(right, up, v.copy(f).negate()))
