@@ -213,6 +213,11 @@ test("whoever takes the heart and lays the phone down gives the water back, and 
   const s = around(); s.wait = true; await s.run(page.REST + 6); assert.equal(s.river.view.phase, "ready"); await s.run(page.IDLE - 10); assert.ok(s.river.on); s.heard.pointerdown({clientX: 5, clientY: 5, target: s.kid("line")}); await s.run(page.IDLE - 1); assert.ok(s.river.on, "a touch on the line about the recording counts too")
   await s.run(2); assert.equal(s.river.on, false); assert.equal(s.calls.at(-1), "give"); assert.ok(!(s.kid("told").style.opacity > 0), "without a word of loss"); assert.equal(s.bridge.career.evening, 1); assert.ok(!s.layer.classList.contains("on")); assert.deepEqual(s.homes, [true, false])
 })
+// The sea takes four steps in a picture at most. At ten pictures a second its clock runs at two thirds of the real speed, and whoever counted by it would keep the water for 67 s.
+test("a phone that draws few pictures waits for the first touch in real seconds", async () => {
+  const s = around(); s.wait = true; await s.run(page.REST + 6); assert.equal(s.river.view.phase, "ready"); s.heard.pointerdown({clientX: 5, clientY: 5, target: s.kid("line")}); s.pictures = 10; const real = s.real, sea = s.frame.t
+  await s.run(100, () => s.river.on); const took = s.real - real; assert.ok(Math.abs(took - page.IDLE) < 1, `${took} s`); assert.ok(s.frame.t - sea < page.IDLE * .7, "the sea's own clock has fallen behind"); assert.equal(s.calls.at(-1), "give")
+})
 test("before the first touch one reads who one is and what to do, and the word goes with the touch", async () => {
   const s = around(); s.wait = true; await s.run(12); const {words} = s; assert.deepEqual(words(), ["Hold on!", "You"]); s.wait = false; await s.run(.5); assert.ok(!words().includes("You"))
 })
