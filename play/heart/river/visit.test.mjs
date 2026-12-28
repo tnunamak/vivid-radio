@@ -237,6 +237,9 @@ test("recording turned off and on again between two matches gives the phone a ne
     q.visit.begin({seconds:155,seed:8},q.sea);await q.pass(4);await turn(q);if(name==="in another visit")q.visit.begin({seconds:155,seed:8},q.sea);await q.pass(4);await q.play(5);assert.notEqual(q.page.get("phone"),q.number)
     assert.equal(q.visit.match.tune().believes,.25,`${name}, sent ${sent}: it does not know the player`);q.visit.stop();assert.equal(belief(q).stamp,q.page.get("phone"));const run=(await q.told()).flatMap(v=>v.runs).at(-1);assert.equal(tapeOf(run).tune.believes,.25)
   }
+  // Off: the old number lies nowhere on the phone any more, not even in what the rivals remember.
+  for(const how of["button","page"]){const q=phone({remembers:true,has:LATE,note:.7});await q.enter();await q.pass(3.5);await q.play(20);q.visit.stop();assert.ok([...q.disk.m.values()].some(v=>v.includes(q.number)));q.visit.begin({seconds:155,seed:8},q.sea);await q.pass(1);if(how==="button")q.press();else{c(q).turn(false);fire("storage")}
+    assert.equal(belief(q)??null,null);assert.deepEqual([...q.disk.m].filter(([,v])=>v.includes(q.number)),[],how);q.visit.stop()}
   // Without a switch in between the next recording goes on from there.
   const q=phone({remembers:true,has:LATE,note:.7});await q.enter();await q.pass(3.5);await q.play(20);q.visit.stop();const was=belief(q).believes;q.visit.begin({seconds:155,seed:8},q.sea);await q.pass(4);await q.play(5);assert.equal(q.visit.match.tune().believes,was);q.visit.stop()
 })

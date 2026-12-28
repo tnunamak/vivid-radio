@@ -55,7 +55,7 @@ function open(keep) {
       // Both ways round, no other page finds the answer "on" beside the number of before.
       if (on) { const number = draw(); keep.set("quiet", false); hold(number); return; }
       keep.set("quiet", true); keep.set("phone", null); if (phone().may) keep.set("quiet", true); // Without the number a full phone has room for the word.
-      for (const name of ["visits", "said", "unsent", "own"]) keep.set(name, null);
+      for (const name of ["visits", "said", "unsent", "own", "river-belief"]) keep.set(name, null);
       if (last) closed.add(last); const { says, may, stamp } = phone(); if (stamp) closed.add(stamp); sure = !!says && !may;
     },
   };
