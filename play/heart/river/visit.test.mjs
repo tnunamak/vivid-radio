@@ -11,7 +11,7 @@ import{createRecorder}from"../../kit/recorder.mjs"
 import{tapeOf,visits}from"../../kit/tape.mjs"
 import{GAMES,rulesOf}from"../../next/games.mjs"
 import{files}from"../../files.mjs"
-import{ask,film,gather,rows as rowsIn}from"../../theatre.mjs"
+import{ask,film,gather,moments,rows as rowsIn}from"../../theatre.mjs"
 import{follow,sums}from"../../river-told.mjs"
 import{study}from"../../study.mjs"
 import{stamp}from"../../rules.mjs"
@@ -163,15 +163,17 @@ test("the theatre tells what happened in the sea as the page showed it: the hear
     const tale=await ask(["tell","last","--from",dir]),[whole,part]=all,three=([a,b,c])=>`the player ${a}, Blue ${b}, Gold ${c}`;assert.ok(whole.over&&!part.over)
     assert.ok(tale.includes((whole.winner?["","Blue","Gold"][whole.winner]:"The player")+" won: "+three(whole.score)),tale);assert.match(tale,/Began with the heart/);assert.match(tale,/Last seen on the sea/);assert.ok(!/the list|\b0 times/.test(tale),tale);assert.match(tale,/An opening made these rings safe/);assert.match(tale,RegExp("Left at 3[0-9.]+ s, with "+three(part.score)));assert.ok(!/undefined|NaN|unknown|unsure/.test(tale),tale)
     // From the third evening on the rivals remember, and their thread says beforehand whether they will hold on. What stands out is guessed at, with its reason.
-    const{river:r}=await study(visit.runs[0],{deep:false});if(more.remembers){assert.ok(r.tight+r.slack>0&&r.tight+r.slack<=r.struck);assert.match(tale,/thread was slack every time/)}else assert.ok(!/thread/.test(tale));if(r.missed>=6&&r.missed>=2*r.stole)assert.match(tale,/when a strike lands/);if(part.score[0]===0)assert.match(tale,/No ring was safe/);if(!part.struck)assert.match(tale,/no swipe in 3\d s/)
+    const seen=await study(visit.runs[0],{deep:false}),end=visit.runs[0].tape.ticks,pictures=moments(seen,end),{river:r}=seen;assert.ok(pictures.length>=12&&end-pictures.at(-1)<=HZ,`the film ends at ${pictures.at(-1)} of ${end}`);assert.equal(pictures.filter(t=>t>pictures.at(-1)-3.5*HZ).length>=5,true);if(more.remembers){assert.ok(r.tight+r.slack>0&&r.tight+r.slack<=r.struck);assert.match(tale,/thread was slack every time/)}else assert.ok(!/thread/.test(tale));if(r.missed>=6&&r.missed>=2*r.stole)assert.match(tale,/when a strike lands/);if(part.score[0]===0)assert.match(tale,/No ring was safe/);if(!part.struck)assert.match(tale,/no swipe in 3\d s/)
     if(!more.has)assert.match(tale,/[Ll]esson 1/)
   }finally{away()}}
   for(const k in sum)assert.ok(sum[k],"no "+k+" in any of these matches")
 })
 test("a strike counts as one at a tight thread if the rival would have held on as it began, and at a slack one if not",()=>{
-  const f=follow(),still={tumble:0,tired:0},s=(tick,strike,tight,more)=>({tick,heart:{tower:1},players:[{strike,...still,...more}],spark:null,cuts:0,saves:0,openings:0,flowers:[0,0,0],score:[0,0,0],over:false,left:0,teach:0,memory:{holds:i=>tight&&i===1}});let tick=0
+  const f=follow(),still={tumble:0,tired:0},s=(tick,strike,tight,more,rules=3)=>({tick,heart:{tower:1},players:[{strike,...still,...more}],spark:null,cuts:0,saves:0,openings:0,flowers:[0,0,0],score:[0,0,0],over:false,left:0,teach:0,memory:{rules,holds:i=>tight&&i===1}});let tick=0
   for(const tight of[true,false,false]){f.see(s(++tick,-1,tight));f.see(s(++tick,0,!tight));f.see(s(++tick,-1,tight,{tumble:9}))}
   const q=f.end();assert.deepEqual([q.struck,q.missed,q.tight,q.slack],[3,3,1,2]);assert.match(sums(q).join(" "),/tight at 1 of them and slack at 2/)
+  // By the rules before the thread showed anything, nothing is said of it.
+  const g=follow();for(const strike of[-1,0,-1])g.see(s(++tick,strike,true,{tumble:strike<0?9:0},2));const old=g.end();assert.deepEqual([old.struck,old.tight,old.slack],[1,0,0]);assert.ok(!/thread/.test(sums(old).join(" ")))
 })
 const{chromium}=createRequire(import.meta.url)("playwright-core"),CHROME=process.env.CHROME||chromium.executablePath()
 test("the theatre films a match in the sea",{skip:!existsSync(CHROME)&&"no browser here",timeout:110000},async()=>{

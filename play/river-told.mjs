@@ -15,7 +15,7 @@ export function follow() {
       // Every match begins with the heart in somebody's hands, mostly the player's: nobody caught that one.
       const { heart: { tower }, players: [me], spark } = s, was = old ?? { tower, cuts: 0, saves: 0, openings: 0, strike: -1, holds: false, flowers: [0, 0, 0] }; last = s; if (!old && tower === 0) tell(s, "began", "Began with the heart");
       held[tower < 0 ? 3 : tower]++;
-      if (was.strike < 0 && me.strike >= 0) { n.struck++; if (was.tower > 0 && s.memory?.holds) n[was.holds ? "tight" : "slack"]++; } // a rival who remembers shows by the thread whether it will hold on
+      if (was.strike < 0 && me.strike >= 0) { n.struck++; if (was.tower > 0 && s.memory?.rules >= 3) n[was.holds ? "tight" : "slack"]++; } // since rules 3 a rival who remembers shows by the thread whether it will hold on
       else if (was.strike >= 0 && me.strike < 0) { if (me.tumble) n.missed++; else if (me.tired) n.broke++; else if (!(s.cuts > was.cuts && spark?.i === 0)) n.late++; } // late: the heart came loose before the swipe could leap
       if (s.cuts > was.cuts && spark) {
         const to = spark.i, from = spark.from ?? was.tower, lost = spark.n ? " with " + rings(spark.n) : " with nothing on it";
