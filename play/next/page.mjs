@@ -183,6 +183,7 @@ if (sea) others.textContent = find("#all").textContent = "To the sea"; else if (
 addEventListener("popstate", go); go();
 // A stopped game shows no pictures, so the recorder counts none.
 requestAnimationFrame(function look(now) { requestAnimationFrame(look); if (away) return still()?.stop(); if (!sheet.hidden) { still()?.stop(); hears(); } goes(); below(); desk.look(page(), resting ? 0 : now - last); if (!document.hidden) door(awake ? Math.min(1000, now - last) : 0); awake = true; last = now; if (recorder && says()) agree(); });
+document.addEventListener("visibilitychange", () => desk.unseen()); // Also while the recorder loads.
 // Another page of this phone turned it off or on. What is written down counts, not the news: a page
 // that comes back from sleep was told nothing. So it asks then, and at every picture.
 function agree() { desk.look(page()); recorder?.turn(null, true); desk.look(page()); says(); if (!list.hidden) draw(); }
