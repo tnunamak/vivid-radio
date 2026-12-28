@@ -45,9 +45,10 @@ export function planOf(song){
   return{beats:new Set(beats),openings:kept.map(c=>{const t=Math.round(c.t*HZ);return[c.ours?beats.reduce((a,b)=>Math.abs(b-t)<Math.abs(a-t)?b:a):t,c.size]})}
 }
 /** The rest of a match, from any moment of a song on. A match changes nothing in the plan of the song; it only chooses with which opening it ends. age: how long the match has lasted, open: how long ago the heart opened last. So a match can go on in the next song.
+ *  calm: in so many seconds of the match nothing opens, because somebody is learning something else.
  *  Times are the song's own, in steps of the rules. An end after the end of the song means: not in this one. */
-export function matchFrom({beats,openings},from=0,{age=0,open=age}={}){
-  const at=s=>(from+s)*HZ,near=([t,size])=>size-Math.abs(t/HZ-from+age-WANT)/60,soon=at(Math.max(2,SOON-open)),after=openings.filter(([t])=>t>=soon)
+export function matchFrom({beats,openings},from=0,{age=0,open=age,calm=0}={}){
+  const at=s=>(from+s)*HZ,near=([t,size])=>size-Math.abs(t/HZ-from+age-WANT)/60,soon=at(Math.max(2,SOON-open,calm-age)),after=openings.filter(([t])=>t>=soon)
   // It ends after about two minutes, with a great opening rather than a small one.
   const last=after.filter(([t])=>t>=at(SHORTEST-age)&&t<=at(LAST-age)).reduce((a,b)=>a&&near(a)>=near(b)?a:b,null)??[Math.round(at(Math.max(2,LAST-age))),.6],end=last[0]
   return{beats,openings:new Map([...after.filter(([t])=>t<end),last]),end}

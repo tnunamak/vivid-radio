@@ -53,6 +53,13 @@ test("an opening that the sound jumps over still comes, and none comes twice",()
   // The sound jumps from one beat to just before the next: nobody hears two beats in a quarter of a second.
   const beats=[];listen({secs:24,faults:jump(20.05,.45),each({t,fresh}){for(const r of fresh)if(r[2]>-4000)beats.push(t)}});assert.ok(beats.length>30&&beats.every((t,i)=>!i||t-beats[i-1]>.25),`${beats.slice(-9)}`)
 })
+test("in a first match the heart opens only after eighteen seconds, and then where the song does; the song itself stays as it is",()=>{
+  // The song opens ten seconds after the match has begun: somebody who still learns to let go would see the heart leave although they held on.
+  const rows=rowsOf(200,.6,.6,20,48,75,110),opens=how=>{const at=[];listen({rows,secs:70,...how,each({v,sound,bridge}){for(let i=0;i<v.count;i++)if(v.events[i].kind==="opening")at.push([sound.at,bridge.match.age/HZ])}});return at}
+  for(let seed=1;seed<=4;seed++){const later=opens({seed}),first=opens({seed,evening:1,learned:0});assert.ok(Math.abs(later[0][0]-20)<.1,`${later}`);assert.ok(first[0][1]>=18,`${first}`);assert.deepEqual(first.map(([t])=>Math.round(t)),later.slice(1).map(([t])=>Math.round(t)))}
+  // The eighteen seconds are the match's own, also when another song begins meanwhile.
+  const next=opens({evening:1,learned:0,faults:change(8,rowsOf(200,.6,.6,14,40,70,100),0)});assert.ok(next[0][1]>=18&&next[0][1]<45,`${next}`)
+})
 test("a song that nobody knows ends the match kindly after some seconds, and so does calm water that runs out",()=>{
   const r=listen({faults:change(40,null)});assert.ok(r.t>43.5&&r.t<46,`${r.t}`);assert.equal(r.s.left,0);assert.ok(r.s.openings>=1);assert.equal(r.v.phase,"over")
   const water=sea(),w=listen({water,faults:[[50,()=>{water.ends=60}]]});assert.ok(w.t>55.5&&w.t<=59,`${w.t}`);assert.equal(w.s.left,0)
