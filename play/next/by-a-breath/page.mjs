@@ -55,7 +55,8 @@ function tell(s) {
   const won = measure(s); if (won) lesson.worth(won.text, (won.who ? under : within)(s.rings[won.who]), (won.who ? theirs : mine).colour, { pale: !!won.who, to: () => { const m = marks(seen, s); return [m.x * innerWidth / seen.w, m.mid * innerHeight / seen.tall]; } });
   const comes = first.comes(s, seen?.forecast); if (comes && !warned) lesson.why(first.ANSWER, over(s.rings[0]), mine.colour, { cause: "comes" }); warned = comes;
   // Red swims away because nobody steers the ring. The words stay until somebody does.
-  const slow = weary(s.rings[0], s.sea), left = slow > .5 && s.rings[1].h - s.rings[0].h > 1.5; if (left && !tired) lesson.why(first.WAKE, over(s.rings[0]), mine.colour, { cause: "tired", stays: () => !game.s.over && weary(game.s.rings[0], game.s.sea) > .15 }); tired = left || tired && slow > .15;
+  const advice = first.slow(s); if (advice && !tired) lesson.why(advice, over(s.rings[0]), mine.colour, { cause: advice === first.WAKE ? "tired" : "held", stays: () => !game.s.over && weary(game.s.rings[0], game.s.sea) > .15 });
+  tired = !!advice || tired && weary(s.rings[0], s.sea) > .15;
 }
 
 function size() {

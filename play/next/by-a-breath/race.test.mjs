@@ -8,7 +8,7 @@ import { start, step } from "./rules.mjs";
 import { ahead } from "./sight.mjs";
 import { project } from "./camera.mjs";
 import { anatomy } from "./whales.mjs";
-import { ANSWER, WAKE, comes, gate, worth } from "./first.mjs";
+import { ANSWER, WAKE, AGAIN, comes, gate, worth } from "./first.mjs";
 import { openPage } from "../../glass.mjs";
 
 test("the page waits for contact, preserves brief taps and records a complete race", async () => {
@@ -192,10 +192,15 @@ test("the mark stands in red's ring while he leads, and in the player's own only
 test("a ring that nobody steers rolls out in the picture, and the page says what to do until somebody steers", async () => {
   let clock = 0; const made = [], page = await openPage(new URL("./page.mjs?tired", import.meta.url).href, { performance: { now: () => clock } }), run = n => { for (let i = 0; i < n; i++) { clock += 1000 / 60; page.frame(); } };
   const make = document.createElement; document.createElement = tag => { const it = make(tag); it.remove = () => { it.gone = true; }; made.push(it); return it; };
-  const said = () => made.some(it => it.textContent === WAKE && it.style.display !== "none" && it.style.opacity !== "0" && !it.gone);
+  const said = (text = WAKE) => made.some(it => it.textContent === text && it.style.display !== "none" && it.style.opacity !== "0" && !it.gone);
   page.down(200, 430); run(180); assert.ok(!said(), "it is said while the ring still has its spin");
   for (let i = 0; i < 900 && !said(); i++) run(1); assert.ok(said(), "nobody says why the ring is slow"); run(300); assert.ok(said(), "the words went before the hand came");
+  assert.equal(made.filter(it => it.textContent === WAKE).length, 1, "the words begin anew with every picture");
   for (let i = 0; i < 240; i++) { page.move(200 + (i % 60 < 30 ? 50 : -50), 430); run(1); } assert.ok(!said(), "it is still said to somebody who steers");
+  // Who holds the thumb up believes to steer, and hears what helps instead.
+  page.up(200, 430); page.again?.(); made.length = 0; page.down(200, 430); for (let i = 1; i <= 12; i++) { page.move(200, 430 - 80 * i / 12); run(1); }
+  for (let i = 0; i < 1500 && !said(AGAIN); i++) { run(1); assert.ok(!said(), "who holds up is told to steer"); } assert.ok(said(AGAIN), "who holds up hears nothing");
+  for (let k = 0; k < 4; k++) { page.up(200, 350); run(20); page.down(200, 430); for (let i = 1; i <= 60; i++) { if (i <= 12) page.move(200, 430 - 80 * i / 12); run(1); } } assert.ok(!said(AGAIN), "it is still said to somebody who pulls up again and again");
   document.createElement = make;
   const f = (still, bank) => { const game = race(5), at = []; game.send("d", 200, 430); for (let i = 0; i < 1300; i++) { if (bank && i % 60 === 0) game.send("m", 200 + (i % 120 ? 40 : -40), 430); game.tick(); if (i > 1290 || i === 1000) at.push(game.look(game.s, 390, 780, game.s.tick / 120, 0, false)); } return at; };
   const [r0, r1] = f(1), [w0, w1] = f(1, true); assert.ok(r1.weary[0] > .9 && w1.weary[0] < .3, "the picture does not know that it rests");
