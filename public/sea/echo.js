@@ -30,7 +30,7 @@ const QUIET = .15, REST = .62 // below this level there is no song; and the age 
 export const radiusAt = age => 1.2 + RUNS * age + 12 * age * age // metres from where it began. It gains speed, so the far ones do not crowd in the distance
 
 export const echoGLSL = /* glsl */`
-${rareHead("Echo", "echo", `uniform mediump vec3 uEchoNight,uEchoOne,uEchoTwo; uniform vec3 uEchoWas,uEchoIs; uniform vec4 uEchoAt[${SHELLS}],uEchoHow[${SHELLS}]; uniform float uEchoDeep,uEchoFill,uEchoHush; uniform vec3 uEchoSlide; uniform vec3 uEchoSpin;`)}
+${rareHead("Echo", "echo", `uniform mediump vec3 uEchoNight,uEchoOne,uEchoTwo; uniform vec3 uEchoWas,uEchoIs; uniform vec4 uEchoAt[${SHELLS}],uEchoHow[${SHELLS}]; uniform float uEchoDeep,uEchoFill,uEchoHush,uEchoRest; uniform vec3 uEchoSlide; uniform vec3 uEchoSpin;`)}
 const float FAST=7.; // dots: where the figure on a bubble races outwards it is drawn as softly as a line that slides by
 // What the lines are drawn along: a height that is fixed in the world, and which way it rises. All of it is smooth, so a line lies on the form and stays there.
 vec4 heard(vec3 q,float kind,vec3 from){
@@ -55,12 +55,14 @@ vec3 echoing(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine,float star){
   float face=clamp(abs(n.z),.12,1.),line=smoothstep(.016*rough,.05*rough,max(abs(zr+zl-2.*d),abs(zu+zd-2.*d))/d*face)*solid*(1.-.5*mine),grow=fall?uFall.x*uFall.y:1.,one=min(d,170.)*uView.y*2.*uEchoPx.y*grow;
   // The open distance is a wall of water a hundred and seventy metres off, so nothing breaks where the last forms end.
   vec3 F=sky?uEyeAt+dir*170.:W,Q=fall?(uFallAt+uFallM*P*uFall.x)*uFall.y:mine>.5?uEyeM*(P-uLead):F,N=(fall?uFallM:uEyeM)*n;
-  float edge=uEchoPage.w>0.?uEchoPage.w-distance(F,uEchoPage.xyz)+4.*sin(F.x*.21+2.*sin(F.z*.13))*sin(F.y*.17+F.z*.11):99.,cut=uEchoTick.y-(edge<0.?1.:0.),hot=uEchoPage.w>0.?exp(-abs(edge)*.35):0.,kind=mod(cut,4.);
+  float edge=uEchoPage.w>0.?uEchoPage.w-distance(F,uEchoPage.xyz)+4.*sin(F.x*.21+2.*sin(F.z*.13))*sin(F.y*.17+F.z*.11):99.,cut=uEchoTick.y-(edge<0.?1.:0.),hot=uEchoPage.w>0.?(1.-smoothstep(0.,14.+uEchoPage.w*.3,abs(edge)))*min(uEchoPage.w*.035,1.):0.,kind=mod(cut,4.);
+  // hot = the rim of the page. It is as wide as it runs in .6 s (rare.js: 24 + w / 2 metres a second), so it rises softly at every place, also for a lens that comes to meet it.
+  // What the lead falls into in a dive (fall) is not reached by the shells of the place it leaves: they go out as it lands, and all of the picture would go dark at once.
   // The shells. On each stands the light of its beat, and behind it that light sinks. since = how lately the last one went by.
   vec3 slid=mine>.5||sky?vec3(0.):uEchoSlide+cross(uEchoSpin,W-uEyeAt); slid-=N*dot(N,slid); mediump float lit=0.,crest=0.,shake=0.,since=9.; mediump vec3 tint=vec3(0.),film=vec3(0.),plate=vec3(0.);
   float slow=mix(.3,1.,uEchoHush),first=.8*(1.-uEchoHush),fade=mix(.024,.011,uEchoHush),wide=uView.y*2.*uEchoPx.y; mediump float bold=mix(.52,.85,uEchoHush);
   for(int i=0;i<${SHELLS};i++){ vec4 a=uEchoAt[i],h=uEchoHow[i]; if(h.x<=0.)continue;
-    float r=distance(F,a.xyz),s=a.w-r; mediump vec3 hue=h.w>0.?uEchoOne:uEchoTwo; float code=floor(abs(h.w)),form=mod(code,16.),skinned=floor(code/16.)/63.; mediump float left=max(1.-r*h.z*.36,0.),k=clamp(s/(h.y*(1.+r*.03)),-9.,9.),top=max(1.-k*k*.30,0.),tail=0.; left*=left*h.x; top*=top;
+    float r=distance(F,a.xyz),s=a.w-r; mediump vec3 hue=h.w>0.?uEchoOne:uEchoTwo; float code=floor(abs(h.w)),form=mod(code,16.),skinned=floor(code/16.)/63.; mediump float left=max(1.-r*h.z*.36,0.),k=clamp(s/(h.y*(1.+r*.03)),-9.,9.),top=max(1.-k*k*.30,0.),tail=0.; left*=fall?0.:left*h.x; top*=top;
     if(s>0.){tail=exp(-s/(15.+r*.16)); since=min(since,s/(18.+r*.24));}
     mediump float broad=h.y>2.?left:0.; lit+=broad*max(tail,top); crest+=broad*top; tint+=hue*left*top; shake+=left*max(tail*tail,top)*sin(s*.36);
     // In the open water the two newest carry the figure that its sound would draw in sand. It grows slower than the light runs, or nobody could see it. It is seen from inside, where the look leaves it, and at its birth from outside as a ring.
@@ -98,7 +100,7 @@ vec3 echoing(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine,float star){
   return out_/(1.+max(max(out_.r,max(out_.g,out_.b))-1.,0.)*.5); }
 vec3 echoed(vec2 v,vec3 c,vec3 halo,float d,float mine,float star){
   eshows=eshowing(); vec3 P=echoAt(v,d),W=uEyeAt+uEyeM*P; float D=length(P),L=uEchoGate>.5?gateHit(uEyeM*P/D):-1.,way=uEchoFrom.w>0.?(uEchoFrom.w-distance(W,uEchoFrom.xyz)*(.88+.24*en3(W*.10)))/(.4+uEchoFrom.w*.03):-1.,kk=max(L>=0.&&D>L?1.:0.,smoothstep(0.,1.,way)),m=mix(uEchoWorld,1.-uEchoWorld,kk)*uEchoAll;
-  if(m<=0.)return c; vec3 to=echoing(v,c,halo,d,W,mine,star); float rim=way>0.&&way<1.?4.*way*(1.-way):0.; return mix(mix(c,to,m),uEchoOne,rim*.55*uEchoAll); }
+  if(m<=0.)return c; vec3 to=echoing(v,c,halo,d,W,mine,star)*uEchoRest; float rim=way>0.&&way<1.?4.*way*(1.-way):0.; return mix(mix(c,to,m),uEchoOne,rim*.55*uEchoAll); }
 `
 
 export function createEcho(ctx, gate) {
@@ -106,14 +108,14 @@ export function createEcho(ctx, gate) {
   let clear = null
   const ctrl = createRare(ctx, gate, {p: "Echo", glsl: echoGLSL, call: "c=echoed(v,c,near,d,own,star);", rows: ECHOES, salt: "echo",
     notes: ctrl => ["echo", ctrl.pane.name],
-    extra: THREE => ({uEchoNight: {value: new THREE.Vector3(...ECHOES[0].night)}, uEchoOne: {value: new THREE.Vector3(...ECHOES[0].first)}, uEchoTwo: {value: new THREE.Vector3(...ECHOES[0].second)}, uEchoDeep: {value: ECHOES[0].deep}, uEchoFill: {value: 0}, uEchoHush: {value: 0}, uEchoSlide: {value: new THREE.Vector3()}, uEchoSpin: {value: new THREE.Vector3()},
+    extra: THREE => ({uEchoNight: {value: new THREE.Vector3(...ECHOES[0].night)}, uEchoOne: {value: new THREE.Vector3(...ECHOES[0].first)}, uEchoTwo: {value: new THREE.Vector3(...ECHOES[0].second)}, uEchoDeep: {value: ECHOES[0].deep}, uEchoFill: {value: 0}, uEchoHush: {value: 0}, uEchoRest: {value: 1}, uEchoSlide: {value: new THREE.Vector3()}, uEchoSpin: {value: new THREE.Vector3()},
       uEchoWas: {value: new THREE.Vector3()}, uEchoIs: {value: new THREE.Vector3()}, uEchoAt: {value: Array.from({length: SHELLS}, () => new THREE.Vector4())}, uEchoHow: {value: Array.from({length: SHELLS}, () => new THREE.Vector4())}}),
     choose: (u, row) => { u.uEchoNight.value.set(...row.night); u.uEchoOne.value.set(...row.first); u.uEchoTwo.value.set(...row.second); u.uEchoDeep.value = row.deep
       const from = water.uniforms?.uHeroPos.value; if (from) { u.uEchoWas.value.copy(from); u.uEchoIs.value.copy(from) }; clear?.(true) }}) // the first rings lie round the place where the lead is when the frame is made
   // The ring: the newest shell first. at = where it began and how far it is, how = strength now, width, how soon it tires, and in one number
   // which light it has (the sign), which figure it carries (the whole part, below 16), how clearly (the rest), and how much of the soap skin it holds (sixteens, of 63).
   const u = ctrl.uniforms, at = u.uEchoAt.value, how = u.uEchoHow.value, was = u.uEyeM.value.clone(), from = u.uEyeAt.value.clone(), slide = from.clone(), ring = at.map(() => ({age: -1, power: 0, left: 0, film: 0, form: 5, light: 1, glow: 1, broad: false, skin: 0})), last = from.clone(), {step, leapt, draw} = ctrl
-  let count = null, since = 9, any = 9, turn = 0, pages = 0, snare = false, held = 0, goal = 0, stand = null, seen = false, there = false // since = age of the last broad shell, last = where it began, there = it is still in this place
+  let count = null, since = 9, any = 9, turn = 0, pages = 0, snare = false, held = 0, goal = 0, stand = null, seen = false, there = false, whirl = 0 // since = age of the last broad shell, last = where it began, there = it is still in this place
   const send = (P, power, wide, reach) => { const broad = wide > 2; if (broad) { since = 0; there = true; last.copy(P) } ring.unshift(ring.pop()); at.unshift(at.pop()); how.unshift(how.pop()); Object.assign(ring[0], {age: 0, power: power * calm, left: 1, film: .99, glow: 1, broad, skin: 0, form: FORMS[turn % FORMS.length], light: turn++ % 2 ? -1 : 1}); at[0].set(P.x, P.y, P.z, radiusAt(0)); how[0].set(0, wide, 1 / reach, 0); any = 0 }
   const may = P => since - (there ? last.distanceTo(P) / RUNS : 0) >= GAP * (ctrl.run ? 1.5 : 1) // less often while the world itself floods over the forms
   // The shells go with the place, and after that no light comes for a moment, or many dives would flash. A new visit (all) begins with nothing of the last one:
@@ -127,7 +129,11 @@ export function createEcho(ctx, gate) {
     if (ctrl.pages !== pages) { pages = ctrl.pages; u.uEchoWas.value.copy(u.uEchoIs.value); u.uEchoIs.value.set(P.x, P.y, P.z) }
     since += dt; any += dt; held = (music.level ?? 0) < QUIET && !music.beat ? held + dt : 0
     // In silence the last shell stands round the lead and glows slowly, until there is sound again: then it goes on its way.
-    const mute = held > .6; if (!mute) stand = null; else if (!stand && may(P)) { send(P, .8, 3.2, 90); stand = ring[0] }
+    const mute = held > .6; whirl *= Math.exp(-dt)
+    // Whoever whirls the view round and round sees bright and dark forms rush by: the light sinks with the way the lens has turned within the last second or so,
+    // and with how fast the nearest form went by (the way it swam, against how far off that is), and comes back slowly.
+    const rest = 1 - .75 * Math.min(1, Math.max(0, (whirl - 3) / 3)); u.uEchoRest.value += (rest - u.uEchoRest.value) * Math.min(1, dt * (rest < u.uEchoRest.value ? 12 : 1.5))
+    if (!mute) stand = null; else if (!stand && may(P)) { send(P, .8, 3.2, 90); stand = ring[0] }
     for (const [i, r] of ring.entries()) { if (r.age < 0) continue; r.age += r === stand ? dt * Math.min(1, Math.max(0, (REST - r.age) * 5)) : dt; r.glow += ((r === stand ? .72 + .28 * Math.cos(held * 1.1) : 1) - r.glow) * Math.min(1, dt * 3)
       if (r === stand) { const k = Math.min(1, dt * .9); at[i].x += (P.x - at[i].x) * k; at[i].y += (P.y - at[i].y) * k; at[i].z += (P.z - at[i].z) * k; last.copy(at[i]); since = r.age } }
     const beat = heart ? count !== null && heart.count !== count : music.beat; if (heart) count = heart.count
@@ -139,10 +145,10 @@ export function createEcho(ctx, gate) {
     for (const [i, r] of ring.entries()) { if (r.age < 0) continue; at[i].w = radiusAt(r.age); if (i > SHELLS - 3) r.left = Math.max(0, r.left - dt / THIN); if (i > 1) r.film = Math.max(0, r.film - dt / THIN); if (r.broad) { r.skin = Math.min(room, r.left, r.skin + (newest ? dt * SKINS : 0)); room -= r.skin; newest = false } how[i].x = r.power * r.glow * r.left * Math.min(1, r.age / .06); how[i].w = r.light * (r.form + 16 * Math.floor(r.skin * 63) + r.film); if (!r.left || at[i].w > 420) { r.age = -1; how[i].x = 0 } }
     // A release rises evenly to its height, however sudden or often it comes, and stays a while.
     goal = Math.max(goal - dt * .3, Math.max(0, (water.burst ?? music.release) - .25) / .75 * calm); u.uEchoFill.value += Math.min(dt * FILLS, (goal - u.uEchoFill.value) * Math.min(1, dt * 5))
-    const hush = Math.min(1, Math.max(0, 1 - 1.7 * u.uEchoLoud.value)) * (1 - u.uEchoFill.value) * (mute ? .38 : 1); u.uEchoHush.value += (hush - u.uEchoHush.value) * Math.min(1, dt * 1.2)
+    const hush = Math.min(1, Math.max(0, 1 - 1.7 * u.uEchoLoud.value / calm /* rare.js makes it less with reduced motion, but the song is as loud */)) * (1 - u.uEchoFill.value) * (mute ? .38 : 1); u.uEchoHush.value += (hush - u.uEchoHush.value) * Math.min(1, dt * 1.2)
   }
   // How far the lens went since the last picture: where a point that is now p away from the lens was then is slide + spin x p away. So little a turn is one vector.
   ctrl.draw = gated => { was.copy(u.uEyeM.value); from.copy(u.uEyeAt.value); draw(gated); const a = u.uEyeM.value.elements, b = was.elements, turn = (i, j) => b[i] * a[j] + b[3 + i] * a[3 + j] + b[6 + i] * a[6 + j], spin = u.uEchoSpin.value.set(turn(1, 2) - turn(2, 1), turn(2, 0) - turn(0, 2), turn(0, 1) - turn(1, 0)).multiplyScalar(.5)
-    slide.subVectors(u.uEyeAt.value, from); if (!seen || slide.length() > 2) { slide.set(0, 0, 0); spin.set(0, 0, 0) } u.uEchoSlide.value.copy(slide); seen = gated || ctrl.on }
+    slide.subVectors(u.uEyeAt.value, from); const far = slide.length(), E = u.uEyeAt.value; if (seen) whirl += Math.min(.6, Math.max(spin.length(), far > 2 ? 0 : 1.7 * far / Math.max(1, water.clear?.(E.x, E.y, E.z) ?? 60))); if (!seen || far > 2) { slide.set(0, 0, 0); spin.set(0, 0, 0) } u.uEchoSlide.value.copy(slide); seen = gated || ctrl.on }
   return ctrl
 }

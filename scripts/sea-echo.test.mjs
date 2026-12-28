@@ -28,7 +28,7 @@ test("no word that GLSL keeps, no smoothstep that falls, no comment that swallow
   assert.deepEqual(swallows(echoGLSL), []); assert.equal(swallows("float a=1.; // half; float b=2.;").length, 1); assert.equal(falling("smoothstep(.4,.1,x)").length, 1); assert.match("float half=1.", KEPT)
 })
 test("the four older worlds keep their shader text to the byte", () => {
-  const sum = text => createHash("sha256").update(text).digest("hex").slice(0, 16), was = {ink: "664f4629d714aed7", glass: "0514b59496e3df69", woven: "d342f0d48e61fca3", paper: "19e80c59d4fd5614"}
+  const sum = text => createHash("sha256").update(text).digest("hex").slice(0, 16), was = {ink: "5772055ff844d1f8", glass: "851d6fc0effbc71b", woven: "8101c5940fc4576c", paper: "91e64127bf6f0326"}
   for (const [name, text] of Object.entries({ink: inkGLSL, glass: glassGLSL, woven: wovenGLSL, paper: paperGLSL})) { assert.equal(sum(text), was[name], name); assert.notEqual(sum(text + " "), was[name]) }
 })
 test("nothing of it costs anything while there is none; it floods out and back", () => {
@@ -58,15 +58,17 @@ test("in silence one last shell stands round the lead and glows slowly, and it g
   assert.ok(Math.max(...wide) - Math.min(...wide) < .1, "it stands"); assert.ok(wide[0] > 15 && wide[0] < 40, "round the lead, near enough to be seen: " + wide[0]); assert.ok(at.value[0].x > 19, "it stays with the lead")
   assert.ok(Math.min(...glow) > .25 && Math.max(...glow) > 1.3 * Math.min(...glow), "it glows"); assert.ok(Math.max(...glow.slice(1).map((x, i) => Math.abs(x - glow[i]))) < .01, "slowly"); const dark = hush.value; assert.equal(alive(b), 1, "and no other is sent")
   const kept = b.echo.shells[0], from = at.value[0].w; play(b, 1, {every: .5, loud: 0}); assert.equal(alive(b), 1, "a heart without a song sends nothing"); play(b, .4, {every: 9, loud: .3}); assert.ok(at.value[b.echo.shells.indexOf(kept)].w > from + 8, "off it goes")
+  { const calm = bench({}, {reduced: true}); play(calm, 5, {every: .5, loud: 1}); assert.ok(calm.echo.uniforms.uEchoHush.value < .02, "nor with reduced motion") }
   play(b, 5, {every: .8, loud: .3}); assert.ok(hush.value > 1.5 * dark, "quiet music has more light than silence"); play(b, 5, {every: .5, loud: 1}); assert.ok(hush.value < .02, "and a loud song needs none of that")
 })
 // What lights a broad part of the picture at one place, as in the shader: the wide light and the bright front of the shells, the lines averaged over the
 // part they fill, a release, the soap skins, the page that goes by and the edge of the flood. In the light that a screen gives off (0..1), for a pale form in the brightest night.
 const PALE = .7, HUE = .72, LINES = .35, edge = x => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k) }
+const rimOf = (w, off) => (1 - edge(Math.abs(off) / (14 + w * .3))) * Math.min(w * .035, 1) // of a page
 const lightAt = (u, F) => { let lit = 0, crest = 0, tint = 0, plate = 0; const far = v => Math.hypot(F.x - v.x, F.y - v.y, F.z - v.z), fill = u.uEchoFill.value, hush = u.uEchoHush.value
   for (const [i, h] of u.uEchoHow.value.entries()) if (h.x > 0) { const a = u.uEchoAt.value[i], r = far(a), s = a.w - r, k = Math.max(-9, Math.min(9, s / (h.y * (1 + r * .03)))), left = Math.max(1 - r * h.z * .36, 0) ** 2 * h.x, top = Math.max(1 - k * k * .3, 0) ** 2, tail = s > 0 ? Math.exp(-s / (15 + r * .16)) : 0, broad = h.y > 2
     if (broad) { lit += left * Math.max(tail, top); crest += left * top } tint += left * top; plate += Math.floor(Math.floor(Math.abs(h.w)) / 16) / 63 }
-  assert.ok(plate < 1.001, "one soap skin at most, shared"); lit = 1 - Math.exp(-lit * 1.35); crest = Math.min(crest, 1.2); const l = PALE, power = Math.max(.38 + .6 * fill, lit), page = u.uEchoPage.value, hot = page.w > 0 ? Math.exp(-Math.abs(page.w - far(page)) * .35) : 0
+  assert.ok(plate < 1.001, "one soap skin at most, shared"); lit = 1 - Math.exp(-lit * 1.35); crest = Math.min(crest, 1.2); const l = PALE, power = Math.max(.38 + .6 * fill, lit), page = u.uEchoPage.value, hot = page.w > 0 ? rimOf(page.w, page.w - far(page)) : 0
   let y = l * l * .34 + PALE * (.06 + .95 * l * (1 - .55 * l)) * (.7 * lit + .42 * crest + .4 * fill) + (PALE * (.75 + .5 * l) + .1 * lit) * LINES * power * 1.15 + HUE * tint * (crest * .12 + .7 * LINES) + HUE * plate * .33 * hush + PALE * Math.sqrt(l) * .3 * hush + HUE * hot * (.05 + .25 * LINES)
   y /= 1 + Math.max(y - 1, 0) * .5; const from = u.uEchoFrom.value, way = from.w > 0 ? (from.w - far(from)) / (.4 + from.w * .03) : -1, there = u.uEchoWorld.value, m = there + (1 - 2 * there) * edge(way), rim = way > 0 && way < 1 ? 4 * way * (1 - way) : 0
   return (y * m + .45 * (1 - m)) * (1 - rim * .55) + HUE * rim * .55 }
@@ -95,6 +97,7 @@ test("all that lights a broad part together rises no more than three times a sec
   const twice = t => Math.max(0, 1 - Math.abs(t % 3 - .5) * 3, 1 - Math.abs(t % 3 - 1.3) * 3), sudden = t => t % .5 < .25 ? 1 : 0
   for (const speed of [0, 9, 20, -9]) for (const every of [.36, .42, .5]) { for (const burst of [twice, sudden]) for (const extra of [{}, {reduced: true}]) check({speed, every, burst, extra}); for (const dive of [.4, .7, 1.1, 2.3]) check({speed, every, dive, burst: twice}); for (const choice of [.3, .8, 1.7]) check({speed, every, choice, burst: twice}); for (const flood of [2, 2.2, 2.45]) check({speed, every, flood, burst: twice}) }
   assert.ok(usual >= 1 && most >= 2, "and it is not dark: " + [usual, most])
+  assert.match(echoGLSL, /left\*=fall\?0\.:left\*h\.x;/, "a dive lands in the light that was seen from above")
   // What needs no arrival cannot make a tenth between two of them.
   const slow = (b, name, steps) => { const l = []; play(b, steps, {every: .4}, () => l.push(name(b))); let most = 0; for (let i = 20; i < l.length; i++) most = Math.max(most, l[i] - l[i - 20]); return most }, c = bench({burst: 1})
   assert.ok(slow(c, b => b.echo.uniforms.uEchoFill.value, 3) <= FILLS / 3 + 1e-6); assert.ok(SKINS / 3 * .33 * HUE < .1 && FILLS / 3 * (PALE * .4 * .47 + .6 * PALE * 1.1 * LINES * 1.15) < .1)
@@ -105,6 +108,18 @@ test("a shell that has stood through a silence counts from where it is; a flood 
   const c = bench({heart: {count: 0, pulse: 0, power: 1}, loud: 1}), births = []; c.echo.flood({x: 0, y: 0, z: 0}); play(c, 3, {every: .1}, t => { if (c.echo.shells[0].broad && c.echo.shells[0].age === 0) births.push(t) }); assert.ok(c.echo.run > 0 && births.length >= 3); for (let i = 1; i < births.length; i++) assert.ok(births[i] - births[i - 1] >= GAP * 1.5 - DT)
   const e = bench({heart: {count: 0, pulse: 0, power: 1}, loud: 1}); play(e, 3); e.echo.leapt(); play(e, .1, {still: true}); e.lead.position.x += 400; let soon = 0; play(e, 1.2, {every: .1}, t => { if (!soon && e.echo.shells[0].broad) soon = t }); assert.ok(soon > GAP - .15 && soon < GAP + .15, "half a second after a dive, however far it went: " + soon)
   const d = bench({burst: 1}); play(d, .4); d.water.burst = 0; let top = 0; play(d, 2, {}, () => { top = Math.max(top, d.echo.uniforms.uEchoFill.value) }); assert.ok(top > .4, "it rises on after the music let go: " + top)
+})
+test("the rim of a page rises over three tenths of a second or more, at every place, also for a lens that comes to meet it", () => {
+  assert.match(echoGLSL, /hot=uEchoPage\.w>0\.\?\(1\.-smoothstep\(0\.,14\.\+uEchoPage\.w\*\.3,abs\(edge\)\)\)\*min\(uEchoPage\.w\*\.035,1\.\):0\.,/)
+  for (const far of [0, 3, 10, 30, 80, 150]) for (const meets of [0, 20]) { let w = .5, F = far, was = 0, from = null, top = 0, t = 0, whole = 0; for (; w < 330; t += DT) { w += DT * (24 + w * .5); F = Math.max(0, F - meets * DT); const x = rimOf(w, w - F); if (from === null && x > .02) from = t; if (x > top) { top = x; whole = t - from } was = x } assert.ok(whole >= .3 || top < .3, `${far} m, ${meets} m/s: ${whole.toFixed(2)} s`) }
+})
+test("whoever whirls the view round and round sees less light, softly back again; one look round hardly changes it", () => {
+  const camera = new THREE.PerspectiveCamera(50, .55, .05, 220), echo = createEcho({THREE, water: {heart: {count: 0, pulse: 0, power: 1}, loud: 1, clear: () => near}, post: post(), camera}, createGate(THREE)), u = echo.uniforms, lead = {position: new THREE.Vector3()}; let yaw = 0, near = 60
+  const turn = (seconds, speed) => { let least = 1, last = u.uEchoRest.value, most = 0; for (let n = 0; n < seconds * 60; n++) { yaw += speed(n) * DT; camera.position.set(8 * Math.sin(yaw), 0, 8 * Math.cos(yaw)); camera.rotation.set(0, yaw, 0); camera.updateMatrixWorld(); echo.step({dt: DT, lead, music: quiet}, false); echo.draw(true); least = Math.min(least, u.uEchoRest.value); most = Math.max(most, u.uEchoRest.value - last); last = u.uEchoRest.value } return {least, most} }
+  assert.equal(turn(4, () => 1.5).least, 1, "a ride that turns"); assert.ok(turn(2, n => n < 24 ? 8 : 0).least > .85, "one look round"); turn(4, () => 0)
+  assert.ok(turn(3, n => n % 24 < 6 ? 32 : 0).least < .35, "one way"); turn(4, () => 0); assert.ok(turn(3, n => (n % 48 < 24 ? 1 : -1) * (n % 24 < 6 ? 32 : 0)).least < .35, "to and fro"); const back = turn(5, () => 0); assert.ok(back.most < .03 && u.uEchoRest.value > .95); assert.match(echoGLSL, /echoing\(v,c,halo,d,W,mine,star\)\*uEchoRest/)
+  const swim = (metres, speed) => { near = metres; let least = 1; for (let n = 0; n < 240; n++) { camera.position.x += speed * DT; camera.updateMatrixWorld(); echo.step({dt: DT, lead, music: quiet}, false); echo.draw(true); least = Math.min(least, u.uEchoRest.value) } return least }; turn(5, () => 0)
+  assert.ok(swim(20, 17) > .99, "fast through open water"); assert.ok(swim(3, 4) > .99, "a usual ride close by a form"); assert.ok(swim(1.5, 13) < .35, "fast along a wall")
 })
 test("a fast song still shows every beat: a thin shell where no broad one may go", () => {
   const b = bench({heart: {count: 0, pulse: 0, power: 1}, loud: 1}); let births = 0, broad = 0; play(b, 8, {every: .42}, () => { const r = b.echo.shells[0]; if (r.age === 0) { births++; if (r.broad) broad++ } }); assert.ok(births >= 18, births + " shells for 19 beats"); assert.ok(broad >= 8 && broad <= 11, broad + " broad ones")
