@@ -3,10 +3,10 @@
 export const W=400,H=760,HZ=120,DT=1/HZ
 // speed, grip: how quick a swimmer is and how sharply it turns. tow: how much slower the tower is. go: the least share of its speed while a finger is down.
 // line, stream: how long the heart's line is and how strongly the water lays it straight. lift: how strongly the water raises a low tower.
-// coil, leap, past: the three parts of a strike in seconds: the sign, in which it still turns with the line, the straight way there, the way beyond it. reach: from how far. tumble: seconds a miss costs.
+// coil, leap, past: the three parts of a strike in seconds: the sign, in which it still turns with the line, the straight way there, the way beyond it. reach: from how far. tumble: seconds a miss costs. tired, weak: seconds a feint costs, and the share of its speed left then.
 // fling: the least speed of a thrown heart. drag: how soon it slows down. slow: the speed below which one who let go without need may take it again.
 // most: the most rings one beat can bring.
-export const BASE={speed:480,tow:.3,grip:6,go:.9,line:145,stream:260,lift:25,coil:.33,leap:.27,past:.12,reach:240,tumble:1.2,touch:28,full:90,most:4,body:46,shove:900,lane:62,bend:105,wind:.55,fling:600,drag:1.6,slow:110}
+export const BASE={speed:480,tow:.3,grip:6,go:.9,line:145,stream:260,lift:25,coil:.33,leap:.31,past:.12,reach:240,tumble:1.2,tired:.5,weak:.5,touch:28,most:4,body:46,shove:900,lane:62,bend:105,wind:.55,fling:600,drag:1.6,slow:110}
 export function random(seed){let n=seed|0;return()=>{let t=n=n+0x6D2B79F5|0;t=Math.imul(t^t>>>15,1|t);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 // The bright current: where the heart beats for whoever tows it. It winds, so the tower must turn.
 export const current=(s,y,tick=s.tick)=>{const t=tick/HZ-(y-300)/150,w=s.k.wind;return 200+s.k.bend*Math.sin(t*w+s.seed%7)*.8+s.k.bend*.35*Math.sin(t*w*2.3+s.seed%5)}
@@ -15,22 +15,26 @@ export const loose=(s,i)=>s.heart.tower===i?s.heart.loose:0
 // A strike has a sign, the coil, and then the leap, which nothing can stop or turn.
 export const coiled=(s,i)=>s.players[i].strike>=0&&s.players[i].strike<s.k.coil*HZ
 export const leaping=(s,i)=>s.players[i].strike>=s.k.coil*HZ
-export function begin(seed,k={}){
-  const r=random(seed)
-  return{seed,tick:0,k:{...BASE,...k},players:[0,1,2].map(i=>({x:80+120*i,y:470+r()*80,vx:0,vy:0,down:false,strike:-1,ax:0,ay:0,tumble:0})),
-    heart:{x:120+r()*160,y:190,vx:0,vy:0,tower:-1,since:-999,loose:0,beats:0,by:-1},rings:[0,0,0],flowers:[0,0,0],cuts:0,saves:0,misses:0,openings:0,spark:null}
+// tower: who begins with the heart; nobody, if it is left out.
+export function begin(seed,k={},tower=-1){
+  const r=random(seed),s={seed,tick:0,k:{...BASE,...k},players:[0,1,2].map(i=>({x:80+120*i,y:470+r()*80,vx:0,vy:0,down:false,strike:-1,ax:0,ay:0,tumble:0,tired:0})),
+    heart:{x:120+r()*160,y:190,vx:0,vy:0,tower:-1,since:-999,loose:0,beats:0,by:-1},rings:[0,0,0],flowers:[0,0,0],cuts:0,saves:0,misses:0,feints:0,openings:0,spark:null}
+  if(tower>=0){const p=s.players[tower],x=current(s,300);p.x=x;p.y=300;s.players.forEach((q,i)=>{if(i!==tower)q.x=i===(tower+1)%3?50:350});Object.assign(s.heart,{x,y:300+s.k.line,tower,since:0})}
+  return s
 }
 export const copy=s=>({...s,players:s.players.map(p=>({...p})),heart:{...s.heart},rings:s.rings.slice(),flowers:s.flowers.slice()})
 const LOW=560 // Below this is the thumb's place.
 const keep=(p,m)=>{if(p.x<m){p.x=m;p.vx=Math.max(0,p.vx)}if(p.x>W-m){p.x=W-m;p.vx=Math.min(0,p.vx)}if(p.y<60){p.y=60;p.vy=Math.max(0,p.vy)}if(p.y>LOW){p.y=LOW;p.vy=Math.min(0,p.vy)}}
-// Where the line will be in so many seconds: its middle, or higher when that lies in the thumb's place.
+// The place on the line that a strike aims at, 0 at the tower and 1 at the heart: the middle, or higher when that lies in the thumb's place.
+export const crossing=s=>{const h=s.heart,p=s.players[h.tower];return Math.max(.15,Math.min(.5,(LOW-10-p.y)/Math.max(1,h.y-p.y)))}
+// Where that place will be in so many seconds.
 function ahead(s,T){
-  const h=s.heart,p=s.players[h.tower],u=Math.max(.15,Math.min(.5,(LOW-10-p.y)/Math.max(1,h.y-p.y)))
+  const h=s.heart,p=s.players[h.tower],u=crossing(s)
   return{x:Math.max(20,Math.min(W-20,p.x+u*(h.x-p.x)+T*(p.vx+h.vx)/2)),y:Math.max(70,Math.min(LOW,p.y+u*(h.y-p.y)+T*(p.vy+h.vy)/2))}
 }
 // Can this swimmer strike now? It swipes at the line it sees, not at the place where the leap will meet it.
 export function reaches(s,i,dx=0,dy=0){
-  const h=s.heart,q=s.players[i];if(h.tower<0||h.tower===i||q.tumble||q.strike>=0)return false
+  const h=s.heart,q=s.players[i];if(h.tower<0||h.tower===i||q.tumble||q.tired||q.strike>=0)return false
   const to=ahead(s,0),x=to.x-q.x,y=to.y-q.y,d=Math.hypot(x,y);return d<=s.k.reach&&(x*dx+y*dy>=.5*d*Math.hypot(dx,dy))
 }
 // n: how many steps at once. A match is always played with 1; a hand that only thinks ahead may take longer ones.
@@ -47,6 +51,9 @@ export function step(s,inputs,{beat=false,opening=null}={},n=1){
   s.players.forEach((p,i)=>{
     const a=inputs[i]??{};p.down=!!a.down
     if(a.strike&&reaches(s,i,a.dx,a.dy)){const to=ahead(s,k.coil+k.leap);p.strike=0;p.ax=to.x;p.ay=to.y}
+    // A swipe back during the sign breaks the strike off: a feint. It costs: for a while one is slow and cannot strike.
+    else if(a.strike&&coiled(s,i)&&(p.ax-p.x)*a.dx+(p.ay-p.y)*a.dy<0){p.strike=-1;p.tired=k.tired*HZ;s.feints++}
+    if(p.tired)p.tired=Math.max(0,p.tired-n)
     if(p.tumble){p.tumble=Math.max(0,p.tumble-n);p.vx*=1-3*T;p.vy+=(120-p.vy)*3*T}
     else if(p.strike>=0){
       const C=k.coil*HZ,L=(k.coil+k.leap)*HZ,x=p.ax-p.x,y=p.ay-p.y,d=Math.hypot(x,y)||1
@@ -55,7 +62,7 @@ export function step(s,inputs,{beat=false,opening=null}={},n=1){
       else{if(p.strike<C){p.vx+=(-x/d*110-p.vx)*10*T;p.vy+=(-y/d*110-p.vy)*10*T}if(p.strike+n>=C&&p.strike<C){const left=(L-p.strike-n)/HZ,to=h.tower>=0&&h.tower!==i&&ahead(s,left);if(to){p.ax=to.x;p.ay=to.y}p.vx=(p.ax-p.x)/left;p.vy=(p.ay-p.y)/left}
         p.strike+=n;if(p.strike>L+k.past*HZ){p.strike=-1;p.tumble=k.tumble*HZ;s.misses++}}
     }else{
-      const top=k.speed*(i===h.tower?1-k.tow:1),m=Math.hypot(a.dx??0,a.dy??0)||1,pull=Math.min(1,m)
+      const top=k.speed*(i===h.tower?1-k.tow:1)*(p.tired?k.weak:1),m=Math.hypot(a.dx??0,a.dy??0)||1,pull=Math.min(1,m)
       let wx=p.down?a.dx/m*pull*top:0,wy=p.down?a.dy/m*pull*top:0
       // Nobody stands still in a river: whoever has the finger down swims on, at least so fast.
       if(p.down){const w=Math.hypot(wx,wy),v=Math.hypot(p.vx,p.vy),least=k.go*top;if(w<least){const ux=w>1?wx/w:v>1?p.vx/v:0,uy=w>1?wy/w:v>1?p.vy/v:-1;wx=ux*least;wy=uy*least}}
@@ -94,9 +101,9 @@ export function step(s,inputs,{beat=false,opening=null}={},n=1){
   }
   // The longer one holds, the more a beat brings: 0, 1, 2, 3, 4. So taking the heart and dropping it earns nothing.
   if(beat&&h.tower>=0&&inside(s)){const n=Math.min(k.most,h.beats++);s.rings[h.tower]+=n;h.loose+=n}
-  const size=opening??(s.rings[0]+s.rings[1]+s.rings[2]>=k.full?.4:null)
-  if(size===null)return null
-  const colours=s.rings.map(n=>n*size),out={colours,tower:h.tower,x:h.x,y:h.y,size,age:h.tower<0?null:(s.tick-h.since)*DT}
+  if(opening===null)return null
+  // The song opens: every ring counts for good, those at stake too. How wide the song opens is only for the eye.
+  const colours=s.rings,out={colours,tower:h.tower,x:h.x,y:h.y,size:opening,age:h.tower<0?null:(s.tick-h.since)*DT}
   colours.forEach((c,i)=>s.flowers[i]+=c);s.rings=[0,0,0];s.openings++
   const r=random(s.seed+s.openings*7919);s.heart={x:80+r()*240,y:130,vx:0,vy:0,tower:-1,since:s.tick,loose:0,beats:0,by:-1}
   return out

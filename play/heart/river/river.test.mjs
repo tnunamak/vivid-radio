@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import{begin,step,loose,coiled,leaping,HZ}from"./rules.mjs"
-import{createHand}from"./hands.mjs"
+import{createHand,STYLES,CAREER}from"./hands.mjs"
 const to=(x,y)=>{const d=Math.hypot(x,y)||1;return{down:true,dx:x/d,dy:y/d}},up=to(0,-1),none={down:false},strike=(x,y=0)=>({...to(x,y),strike:true})
 // Red tows, the heart hangs straight below; blue waits beside the line; yellow is far away.
 function scene(k={},{side=1,far=120}={}){
@@ -42,6 +42,27 @@ test("letting go too late loses the heart",()=>assert.equal(call(.62).cuts,1))
 test("nothing turns or stops a leap",()=>{
   const end=blue=>{const s=scene();step(s,[still,strike(-1),none]);run(s,.34,still);run(s,.2,none,blue);return[s.players[1].x,s.players[1].y]}
   assert.deepEqual(end(to(1,-1)),end(none))
+})
+test("a swipe back during the sign breaks the strike off, and it costs speed and the next strike",()=>{
+  for(const side of[-1,1]){const s=scene({},{side});step(s,[still,strike(-side),none]);run(s,.2,still);step(s,[still,strike(side),none]);const p=s.players[1];assert.equal(p.strike,-1);assert.equal(s.feints,1);assert.equal(p.tumble,0)
+    step(s,[still,strike(-side),none]);assert.equal(p.strike,-1);run(s,.3,still,up);assert.ok(Math.hypot(p.vx,p.vy)<.65*s.k.speed);assert.equal(s.cuts+s.misses,0);assert.deepEqual(s.rings,[7,2,1])
+    run(s,.25,still);const r=s.players[0],h=s.heart;step(s,[still,strike((r.x+h.x)/2-p.x,(r.y+h.y)/2-p.y),none]);assert.ok(coiled(s,1))}
+})
+test("a swipe onwards does not break a strike off, nor does any swipe during the leap",()=>{
+  for(const[wait,x]of[[.2,-1],[.4,1]]){const s=scene();step(s,[still,strike(-1),none]);run(s,wait,still);step(s,[still,strike(x),none]);assert.equal(s.feints,0);run(s,.5,still);assert.equal(s.cuts,1)}
+})
+test("who lets go at a strike that was broken off has lost the heart",()=>{
+  const s=scene();step(s,[still,strike(-1),none]);run(s,.2,still);step(s,[still,strike(1),none]);run(s,.2,still);run(s,.02,none);assert.equal(s.saves,0);assert.equal(s.heart.by,0)
+})
+test("only the song opens the heart, and then every ring counts, those at stake too",()=>{
+  const s=scene();s.rings=[70,30,20];s.heart.loose=9;step(s,[still,none,none],{beat:true});assert.equal(s.openings,0);const was=s.rings.slice();step(s,[still,none,none],{opening:.65});assert.deepEqual(s.flowers,was);assert.deepEqual(s.rings,[0,0,0]);assert.equal(s.heart.tower,-1)
+})
+test("who begins with the heart tows it in the bright current, and the rivals wait at both sides",()=>{
+  for(let seed=1;seed<30;seed++)for(const i of[0,1,2]){const s=begin(seed,{},i),p=s.players;assert.equal(s.heart.tower,i);s.heart.beats=1;step(s,[none,none,none],{beat:true});assert.equal(s.rings[i],1);for(const j of[0,1,2])if(j!==i)assert.ok(Math.hypot(p[j].x-p[i].x,p[j].y-p[i].y)>110);assert.ok(p[(i+1)%3].x<p[i].x&&p[(i+2)%3].x>p[i].x)}
+})
+test("the first rivals never break a strike off, the last ones do",()=>{
+  const feints=pair=>{let n=0;for(let seed=1;seed<6;seed++){const s=begin(seed,{},0),hands=["person",...pair].map((k,i)=>createHand(k,seed*7+i,i));for(let t=1;t<20*HZ;t++)step(s,hands.map(f=>f(s)),{beat:t%60===0});n+=s.feints}return n}
+  for(const pair of CAREER)for(const k of pair)assert.ok(STYLES[k]);assert.equal(feints(CAREER[0]),0);assert.ok(feints(CAREER.at(-1))>0)
 })
 test("swimming over the line takes nothing, nor does a swipe away from it or from afar",()=>{
   const s=scene({},{far:45});run(s,.4,still,to(-1,0));assert.ok(s.players[1].x<170);assert.equal(s.cuts,0)

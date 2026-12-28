@@ -1,47 +1,83 @@
-import{begin,step,HZ,W,H,random,loose,current,coiled,leaping}from"./rules.mjs"
-import{createHand}from"./hands.mjs"
+import{begin,step,HZ,W,H,random,loose,current,coiled,leaping,crossing}from"./rules.mjs"
+import{createHand,CAREER}from"./hands.mjs"
 import{TIMELINES,timeline}from"../hands.mjs"
-const q=new URLSearchParams(location.search),watch=q.has("watch"),seed=+(q.get("watch")??q.get("seed")??1)||1,{beats,openings}=timeline(TIMELINES.find(t=>t.name===q.get("song"))??TIMELINES[1])
-const cues=[...openings.keys()],ev=t=>({beat:beats.has(t),opening:openings.get(t)??null}),c=document.querySelector("canvas"),g=c.getContext("2d")
-const C=["#ff8f7e","#6fd6ce","#e6c65c"],r=random(9),motes=Array.from({length:60},()=>({x:r()*W,y:r()*H,z:.4+r()*.8}))
-let s=begin(seed,JSON.parse(q.get("k")??"{}")),hands=[0,1,2].map(i=>createHand("person",seed*31+i*77,i,{late:26+4*i})),prev=[0,1,2].map(()=>({down:true,dx:0,dy:-1})),trail=[[],[],[]],flight=[],petals=[],flash=[],glow=0,me={down:false,dx:0,dy:0},from=null,way=[],swipe=null
-c.addEventListener("pointerdown",e=>{c.setPointerCapture(e.pointerId);from=[e.clientX,e.clientY];way=[];me={down:true,dx:0,dy:0}})
+const q=new URLSearchParams(location.search),watch=q.has("watch"),{beats,openings}=timeline(TIMELINES.find(t=>t.name===q.get("song"))??TIMELINES[1])
+const cues=[...openings.keys()],end=cues.at(-1),ev=t=>({beat:beats.has(t),opening:openings.get(t)??null}),c=document.querySelector("canvas"),g=c.getContext("2d")
+const C=["#ff8f7e","#6fd6ce","#e6c65c"],PALE="#fff3d6",r=random(9),motes=Array.from({length:60},()=>({x:r()*W,y:r()*H,z:.4+r()*.8}))
+let seed=+(q.get("watch")??q.get("seed")??1)||1,level=Math.max(0,Math.min(CAREER.length-1,+(q.get("level")??1)-1||0))
+let s,hands,trail,flight,petals,flash,flying,pop,glow,hold,sign,over,going=watch,me={down:false,dx:0,dy:0},from=null,way=[],swipe=null
+// The player begins with the heart. Time stands still until the first touch.
+function start(){
+  s=begin(seed,JSON.parse(q.get("k")??"{}"),0);hands=["person",...CAREER[level]].map((n,i)=>createHand(n,seed*31+i*77,i,{late:26+4*i}))
+  trail=[[],[],[]];flight=[];petals=[];flash=[];flying=[];pop=[0,0,0];glow=0;hold=0;sign={w:0,u:.5,x:0,y:0};over=0
+  // A swipe made while the last match ended must not steer this one.
+  swipe=null;way=[]
+}
+start()
+c.addEventListener("pointerdown",e=>{if(over>2){if(first()===0)level=Math.min(CAREER.length-1,level+1);seed++;start()}going=true;c.setPointerCapture(e.pointerId);from=[e.clientX,e.clientY];way=[];me={down:true,dx:0,dy:0}})
 c.addEventListener("pointermove",e=>{if(!from)return;let x=(e.clientX-from[0])/42,y=(e.clientY-from[1])/42;const d=Math.hypot(x,y);if(d>1){from=[e.clientX-x/d*42,e.clientY-y/d*42];x/=d;y/=d}me={down:true,dx:x,dy:y}
-  // A quick swipe is a strike: 45 points of the picture in a tenth of a second, in one direction.
+  // A quick swipe is a strike: 45 points of the picture in a tenth of a second, in one direction. A swipe back during its sign breaks it off.
   way.push([e.timeStamp,e.clientX,e.clientY]);way=way.filter(w=>e.timeStamp-w[0]<=100);const u=(e.clientX-way[0][1])*W/c.clientWidth,v=(e.clientY-way[0][2])*W/c.clientWidth;if(Math.hypot(u,v)>45){swipe={dx:u,dy:v,until:s.tick+18};way=[]}})
 for(const n of["pointerup","pointercancel"])c.addEventListener(n,()=>{from=null;me={down:false,dx:0,dy:0}})
-const dot=(x,y,r,f)=>{g.fillStyle=f;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+// What counts for good: all rings but those at stake and those still flying up to the score.
+const score=i=>Math.round(s.flowers[i]+s.rings[i]-loose(s,i)-flying.reduce((n,f)=>n+(f.i===i?f.n:0),0)),first=()=>{const a=[0,1,2].map(score);return a.indexOf(Math.max(...a))},place=i=>[W/2+(i===0?0:i===1?-120:120),30]
+const dot=(x,y,r,f)=>{g.fillStyle=f;g.beginPath();g.arc(x,y,r,0,7);g.fill()},path=(...p)=>{g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke()}
+const number=(n,x,y,size,colour)=>{g.font=`700 ${size}px system-ui,sans-serif`;g.textAlign="center";g.textBaseline="middle";g.fillStyle=colour;g.fillText(n,x,y+size*.05)}
+const fade=(points,most,wide,colour)=>{g.strokeStyle=colour;g.lineCap="round";for(let j=1;j<points.length;j++){g.globalAlpha=most*j/points.length;g.lineWidth=2+wide*j/points.length;path(points[j-1],points[j])}g.globalAlpha=1}
 function draw(){
   const b=c.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);c.width=b.width*d;c.height=b.height*d;const k=c.width/W;g.setTransform(k,0,0,k,0,0)
+  const h=s.heart,next=cues.find(t=>t>s.tick),near=next?Math.max(0,1-(next-s.tick)/(15*HZ)):0,hit=flash[0]
   g.fillStyle="#2b353a";g.fillRect(0,0,W,H);for(const m of motes){g.fillStyle="#55656c";g.fillRect(m.x,m.y,1.5,6+10*m.z)}
   g.beginPath();for(let y=-10;y<=H+10;y+=20){const x=current(s,y)-s.k.lane;y<0?g.moveTo(x,y):g.lineTo(x,y)}for(let y=H+10;y>=-10;y-=20)g.lineTo(current(s,y)+s.k.lane,y);g.closePath();g.fillStyle="#3f5a63";g.fill()
-  const h=s.heart,next=cues.find(t=>t>s.tick)
-  // The place where the song opens comes down the picture and arrives in time.
-  if(next&&next-s.tick<6*HZ){const y=h.y-(next-s.tick)/HZ*150;g.strokeStyle="#f4ead0";g.lineWidth=7;g.globalAlpha=.8;g.beginPath();g.ellipse(current(s,y),y,95,26,0,0,7);g.stroke();g.globalAlpha=1}
-  for(let i=0;i<3;i++){const T=trail[i];g.strokeStyle=C[i];g.lineCap="round";for(let j=1;j<T.length;j++){g.globalAlpha=.5*j/T.length;g.lineWidth=1+9*j/T.length;g.beginPath();g.moveTo(...T[j-1]);g.lineTo(...T[j]);g.stroke()}}g.globalAlpha=1
-  if(h.tower>=0){const p=s.players[h.tower];g.strokeStyle=C[h.tower];g.lineWidth=5;g.beginPath();g.moveTo(p.x,p.y);g.lineTo(h.x,h.y);g.stroke()}
-  // A thrown heart draws a pale trail, so one sees where it goes.
-  g.strokeStyle="#fff3d6";for(let j=1;j<flight.length;j++){g.globalAlpha=.6*j/flight.length;g.lineWidth=2+14*j/flight.length;g.beginPath();g.moveTo(...flight[j-1]);g.lineTo(...flight[j]);g.stroke()}g.globalAlpha=1
-  // What is at stake is the heart itself: it swells and glows in its holder's colour. What is safe is the wreath.
-  const n=h.loose,big=14+4*Math.sqrt(n)+glow*6;if(n)for(const[w,o]of[[16,.18],[10,.32],[5,.6]]){g.globalAlpha=o;dot(h.x,h.y,big+w*Math.min(1,n/6),C[h.tower])}g.globalAlpha=1;dot(h.x,h.y,big,"#fff3d6")
-  for(let i=0;i<3;i++){const p=s.players[i],f=s.rings[i]-loose(s,i),coil=coiled(s,i),leap=leaping(s,i),w=coil?p.strike/(s.k.coil*HZ):leap?1:0,a=p.tumble?p.tumble/HZ*16:coil?Math.atan2(p.ay-p.y,p.ax-p.x):leap?Math.atan2(p.vy,p.vx):Math.atan2(p.vy-150,p.vx)
-    // The sign: the body stretches towards the line and a ring closes round it. The leap: a white streak.
+  // The water grows light while the song's opening comes near, and takes the thief's colour for a moment after a robbery.
+  if(near){g.globalAlpha=.3*near;g.fillStyle="#f4ead0";g.fill()}if(hit){g.globalAlpha=.5*hit.life;g.fillStyle=C[hit.i];g.fill()}g.globalAlpha=1
+  for(let i=0;i<3;i++)fade(trail[i],.5,9,C[i])
+  fade(flight,.6,14,PALE)
+  let hx=h.x,hy=h.y
+  if(h.tower>=0){const p=s.players[h.tower],w=sign.w,u=sign.u,at=v=>[p.x+v*(h.x-p.x),p.y+v*(h.y-p.y)]
+    g.lineCap="round";g.strokeStyle=C[h.tower];g.lineWidth=5;path([p.x,p.y],[h.x,h.y])
+    // The warning is on the line: white runs out from the place the strike will cross, and fills the line when the leap begins. The heart shrinks back from it.
+    if(w>0){g.strokeStyle="#fff";g.lineWidth=5+5*w;path(at(u*(1-w)),at(u+(1-u)*w));const x=h.x-sign.x,y=h.y-sign.y,d=Math.hypot(x,y)||1;hx+=x/d*9*w+2.5*w*Math.sin(s.tick*.9);hy+=y/d*9*w}}
+  const n=h.loose,big=(n?17+2.2*Math.sqrt(n):14)+glow*4-3*sign.w
+  // Fifteen petals close round the heart, one a second, until the song opens it.
+  if(near)for(let j=0;j<15;j++){const v=Math.min(1,near*15-j);if(v<=0)break;const a=j*2*Math.PI/15-Math.PI/2,R=big+7+3*glow;g.save();g.translate(hx+R*Math.cos(a),hy+R*Math.sin(a));g.rotate(a);g.scale(v,v);g.fillStyle="#f7b9d0";g.beginPath();g.ellipse(0,0,8,4,0,0,7);g.fill();g.restore()}
+  else if(n){g.globalAlpha=.45;dot(hx,hy,big+5,C[h.tower]);g.globalAlpha=1}
+  if(!over)dot(hx,hy,big,PALE);if(n)number(n,hx,hy,n>99?18:22,"#2b353a")
+  // A robbery: the line snaps, and its two ends fly back.
+  for(const f of flash){const e=1-(1-f.life)**.5;g.globalAlpha=Math.min(1,2*f.life);g.strokeStyle=C[f.was];g.lineWidth=6;const m=[f.x,f.y],back=(o,a)=>path(o,[o[0]+(m[0]-o[0])*e+14*a*(1-f.life),o[1]+(m[1]-o[1])*e]);back(f.a,1);back(f.b,-1);g.strokeStyle="#fff";g.lineWidth=8*f.life;g.beginPath();g.arc(f.x,f.y,30+40*(1-f.life),0,7);g.stroke()}g.globalAlpha=1
+  for(let i=0;i<3;i++){const p=s.players[i],coil=coiled(s,i),leap=leaping(s,i),w=coil?p.strike/(s.k.coil*HZ):leap?1:0,a=p.tumble?p.tumble/HZ*16:coil?Math.atan2(p.ay-p.y,p.ax-p.x):leap?Math.atan2(p.vy,p.vx):Math.atan2(p.vy-150,p.vx)
+    // The sign on the thief: the body stretches towards the line and a ring closes round it. The leap draws a wake.
     if(coil){g.globalAlpha=.3+.7*w;g.strokeStyle="#fff";g.lineWidth=2+3*w;g.beginPath();g.arc(p.x,p.y,48-20*w,0,7);g.stroke();g.globalAlpha=1}
-    if(leap){const T=trail[i].slice(-10);g.strokeStyle="#fff";for(let j=1;j<T.length;j++){g.globalAlpha=.25+.7*j/T.length;g.lineWidth=3+17*j/T.length;g.beginPath();g.moveTo(...T[j-1]);g.lineTo(...T[j]);g.stroke()}g.globalAlpha=1}
-    g.save();g.translate(p.x,p.y);g.rotate(a);g.scale(leap?1.9:1+.55*w,1-.3*w);g.globalAlpha=p.tumble?.5:1;g.fillStyle=C[i];g.beginPath();g.ellipse(0,0,19,11,0,0,7);g.fill();g.beginPath();g.moveTo(-14,0);g.lineTo(-30,-10);g.lineTo(-30,10);g.fill();g.restore();g.globalAlpha=1
+    if(leap)fade(trail[i].slice(-10),.9,16,"#a9c3cb")
+    g.save();g.translate(p.x,p.y);g.rotate(a);g.scale(leap?1.9:1+.55*w,1-.3*w);g.globalAlpha=p.tumble?.5:p.tired?.6:1;g.fillStyle=C[i];g.beginPath();g.ellipse(0,0,19,11,0,0,7);g.fill();g.beginPath();g.moveTo(-14,0);g.lineTo(-30,-10);g.lineTo(-30,10);g.fill();g.restore();g.globalAlpha=1
+    // A strike broken off: the ring bursts, and the swimmer is pale and slow for a while.
+    if(p.tired){const u=p.tired/(s.k.tired*HZ);g.globalAlpha=u;g.strokeStyle="#fff";g.lineWidth=3;for(let j=0;j<4;j++){g.beginPath();g.arc(p.x,p.y,62-30*u,j*1.57+.3,j*1.57+.95);g.stroke()}g.globalAlpha=1}
     if(p.tumble){g.strokeStyle="#c9d6d8";g.lineWidth=1.5;for(let j=0;j<3;j++){const e=a*.6+j*2.1;g.beginPath();g.arc(p.x+30*Math.cos(e),p.y+30*Math.sin(e),3,0,7);g.stroke()}}
-    if(i===0){g.strokeStyle="#fff";g.lineWidth=2.5;g.beginPath();g.arc(p.x,p.y,26,0,7);g.stroke()}
-    for(let j=0;j<f;j++){const a=j*.55-1.57,R=33+Math.floor(j/11)*8;dot(p.x+Math.cos(a)*R,p.y+Math.sin(a)*R,2.6,C[i])}}
-  for(const f of flash){g.globalAlpha=f.life;g.strokeStyle=C[f.i];g.lineWidth=5;g.beginPath();g.arc(f.x,f.y,20+70*(1-f.life),0,7);g.stroke()}
+    if(i===0){g.strokeStyle="#fff";g.lineWidth=2;g.beginPath();g.arc(p.x,p.y,26,0,7);g.stroke()}}
   for(const p of petals){g.globalAlpha=Math.min(1,p.life)*.85;dot(p.x,p.y,p.r,C[p.i])}g.globalAlpha=1
+  // Three scores at the top edge; a bright field marks the one who leads. What is saved or robbed flies there as a number.
+  const lead=first();for(let i=0;i<3;i++){const[x,y]=place(i),n=score(i),z=(i===lead&&n?30:22)+10*pop[i]+(over&&i===lead?24*Math.min(1,over):0),Y=y+(over&&i===lead?90*Math.min(1,over):0);if(i===lead&&n){g.fillStyle=C[i];g.beginPath();g.roundRect(x-z*1.05,Y-z*.66,z*2.1,z*1.32,z*.66);g.fill();number(n,x,Y,z,"#20262a")}else number(n,x,Y,z,C[i]);if(i===0){g.strokeStyle="#fff";g.lineWidth=2;g.beginPath();g.roundRect(x-z*1.05-4,Y-z*.66-4,z*2.1+8,z*1.32+8,z*.66+4);g.stroke()}}
+  for(const f of flying){const t=Math.max(0,1-f.life),e=t*t*(3-2*t),[x,y]=place(f.i),X=f.x+(x-f.x)*e,Y=f.y+(y-f.y)*e;g.lineWidth=6;g.strokeStyle="#20262a";g.lineJoin="round";g.font=`700 ${34-8*e}px system-ui,sans-serif`;g.textAlign="center";g.textBaseline="middle";g.strokeText("+"+f.n,X,Y+2);number("+"+f.n,X,Y,34-8*e,C[f.i])}
 }
+function tick(){
+  const h=s.heart,was=h.tower,n=h.loose,cuts=s.cuts,at=[h.x,h.y],own=was>=0?[s.players[was].x,s.players[was].y]:at
+  const all=hands.map((f,i)=>i===0&&!watch?swipe?{...me,dx:swipe.dx,dy:swipe.dy,strike:true}:me:f(s));if(swipe&&(s.tick>swipe.until||s.players[0].strike>=0||!me.down))swipe=null
+  const o=step(s,all,ev(s.tick+1)),now=s.heart
+  if(beats.has(s.tick))glow=1;glow*=.97;pop=pop.map(v=>v*.96)
+  if(s.cuts>cuts){flash=[{...s.spark,was,a:own,b:at,life:1}];hold=.12}
+  if(n&&(o||now.tower!==was))flying.push({n,i:s.cuts>cuts?now.tower:was,x:at[0],y:at[1]+42,life:1.15})
+  for(const f of flying){f.life-=1.4/HZ;if(f.life<=0)pop[f.i]=1}flying=flying.filter(f=>f.life>0)
+  // The strike that has come farthest warns; when it is over or broken off, the white runs back.
+  let w=0;if(now.tower>=0)s.players.forEach((p,i)=>{if(i!==now.tower&&p.strike>=0){const v=Math.min(1,(p.strike+1)/(s.k.coil*HZ));if(v>w){w=v;sign.x=p.x;sign.y=p.y}}});if(now.tower>=0)sign.u=crossing(s);sign.w=now.tower!==was?w:Math.max(w,sign.w-8/HZ)
+  if(o)o.colours.forEach((n,i)=>{for(let j=0;j<n*3*o.size;j++){const a=r()*7,v=60+r()*330*(i===o.tower?1.3:1);petals.push({x:o.x,y:o.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,r:5+r()*9,i,life:2})}})
+  if(s.tick%3===0)flight=now.tower<0?[...flight,[now.x,now.y]].slice(-14).map(([x,y])=>[x,y+4.2]):[]
+  if(s.tick%3===0)s.players.forEach((p,i)=>{trail[i].push([p.x,p.y]);trail[i]=trail[i].slice(-22).map(([x,y])=>[x,y+4.2])})
+}
+function water(dt){for(const m of motes){m.y+=225*m.z*dt;if(m.y>H)m.y=-16}for(const p of petals){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=1-1.8*dt;p.vy*=1-1.8*dt;p.life-=dt}petals=petals.filter(p=>p.life>0);for(const f of flash)f.life-=2.4*dt;flash=flash.filter(f=>f.life>0)}
 let last=null,acc=0
-function frame(now){if(last!==null)acc+=Math.min(.1,(now-last)/1000);last=now
-  while(acc>=1/HZ){acc-=1/HZ;prev=hands.map((f,i)=>i===0&&!watch?swipe?{...me,dx:swipe.dx,dy:swipe.dy,strike:true}:me:f(s));if(swipe&&(s.tick>swipe.until||s.players[0].strike>=0||!me.down))swipe=null;const cuts=s.cuts,o=step(s,prev,ev(s.tick+1))
-    if(beats.has(s.tick))glow=1;glow*=.97;if(s.cuts>cuts)flash.push({...s.spark,life:1})
-    if(o)o.colours.forEach((n,i)=>{for(let j=0;j<n*5;j++){const a=r()*7,v=60+r()*330*(i===o.tower?1.3:1);petals.push({x:o.x,y:o.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,r:5+r()*9,i,life:2})}})
-    if(s.tick%3===0)flight=s.heart.tower<0?[...flight,[s.heart.x,s.heart.y]].slice(-14).map(([x,y])=>[x,y+4.2]):[]
-    if(s.tick%3===0)s.players.forEach((p,i)=>{trail[i].push([p.x,p.y]);trail[i]=trail[i].slice(-22).map(([x,y])=>[x,y+4.2])})
-    for(const m of motes){m.y+=225*m.z/HZ;if(m.y>H)m.y=-16}for(const p of petals){p.x+=p.vx/HZ;p.y+=p.vy/HZ;p.vx*=.985;p.vy*=.985;p.life-=1/HZ}petals=petals.filter(p=>p.life>0);for(const f of flash)f.life-=2/HZ;flash=flash.filter(f=>f.life>0)}
+function frame(now){const dt=last===null?0:Math.min(.1,(now-last)/1000);last=now
+  // A robbery holds the picture for a moment. With the last opening the match is over; a touch begins the next one.
+  if(hold>0)hold-=dt;else{water(dt);if(s.tick>=end){over+=dt;for(const f of flying)f.life-=1.4*dt;flying=flying.filter(f=>f.life>0)}else if(going){acc+=dt;while(acc>=1/HZ&&hold<=0&&s.tick<end){acc-=1/HZ;tick()}}}
   draw();requestAnimationFrame(frame)}
 requestAnimationFrame(frame)
+export const look=()=>({s,over,level,scores:[0,1,2].map(score)})

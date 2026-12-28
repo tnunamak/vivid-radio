@@ -1,12 +1,16 @@
 import{HZ,W,copy,random,current,reaches}from"./rules.mjs"
 // What a hand does when it sees a strike coming: wait for the last moment, let go at once, or nothing (what is left to 1).
+// react: of those who wait, how many go by the leap itself and not by the count. feint: how many strikes are broken off.
 // sd: how far its moment is off, in seconds. enough: how many rings at stake make it let go without a strike. wants, eager: how many rings tempt it to strike, and how often a second.
-const person={wait:.5,flinch:.25,sd:.09,enough:18,wants:3,eager:1}
-export const STYLES={person,waits:{...person,wait:1,flinch:0,sd:.07,enough:99},careful:{...person,wait:0,flinch:1,enough:6},greedy:{...person,wait:0,flinch:0,enough:99},early:{...person,wait:0,flinch:1,enough:99},patient:{...person,wait:1,flinch:0,sd:.07,enough:99,eager:0},hunter:{...person,wants:0,eager:4},weaker:{...person,wait:.35,flinch:.25,sd:.17,eager:.5,blur:.5}}
+const person={wait:.5,react:0,feint:0,flinch:.25,sd:.09,enough:18,wants:3,eager:1}
+export const STYLES={person,waits:{...person,wait:1,flinch:0,sd:.07,enough:99},careful:{...person,wait:0,flinch:1,enough:6},greedy:{...person,wait:0,flinch:0,enough:99},early:{...person,wait:0,flinch:1,enough:99},patient:{...person,wait:1,flinch:0,sd:.07,enough:99,eager:0},hunter:{...person,wants:0,eager:4},reacts:{...person,wait:1,react:1,flinch:0,enough:99},mixes:{...person,wait:1,react:.5,flinch:0,sd:.07,enough:99},feinter:{...person,feint:1},blends:{...person,feint:.4},weaker:{...person,wait:.35,flinch:.25,sd:.17,eager:.5,blur:.5}}
+// The rivals of a career, two for each evening. The first ones often freeze or let go too soon; only later ones break off strikes.
+Object.assign(STYLES,{calm:{...person,wait:.25,flinch:.35,sd:.17,eager:.35,wants:5,blur:.5},steady:{...person,wait:.75,flinch:.15},sly:{...person,wait:.85,react:.1,flinch:.1,feint:.3},master:{...person,wait:1,react:.1,flinch:0,sd:.06,enough:99,feint:.2,eager:1.6}})
+export const CAREER=[["calm","calm"],["weaker","calm"],["person","weaker"],["steady","person"],["sly","steady"],["master","sly"],["master","master"]]
 const to=(x,y,d=Math.hypot(x,y)||1)=>({down:true,dx:x/d,dy:y/d})
 // late: steps between seeing and doing. Nobody knows another one's plans: a hand sees only the picture of then, and guesses where all swim on to.
 export function createHand(style,seed,i,{late=30}={}){
-  const w=STYLES[style],r=random(seed),gauss=()=>Math.sqrt(-2*Math.log(1-r()))*Math.cos(6.2832*r()),past=[];let plan=null,up=0,side=r()<.5?-1:1,drift=0
+  const w=STYLES[style],r=random(seed),gauss=()=>Math.sqrt(-2*Math.log(1-r()))*Math.cos(6.2832*r()),past=[];let plan=null,trick=0,up=0,side=r()<.5?-1:1,drift=0
   return now=>{
     past.push(copy(now));if(past.length>late+1)past.shift()
     const s=past[0],k=s.k,h=s.heart,me=now.players[i],L=(now.tick-s.tick)/HZ,mine=now.heart.tower===i,q=s.players.map((p,j)=>j===i?me:{...p,x:p.x+p.vx*L,y:p.y+p.vy*L}),x=h.x+h.vx*L,y=h.y+h.vy*L
@@ -18,8 +22,10 @@ export function createHand(style,seed,i,{late=30}={}){
       const j=s.players.findIndex((p,n)=>n!==i&&p.strike>=0)
       if(j>=0&&h.tower===i){
         const sign=s.tick-s.players[j].strike
-        if(!plan||sign>plan.end){const c=r();plan={end:sign+(k.coil+k.leap+k.past)*HZ,at:c<w.wait?sign+(k.coil+.14+w.sd*gauss())*HZ:c<w.wait+w.flinch?now.tick+.05*r()*HZ:1e9}}
+        if(!plan||sign>plan.end){const c=r();plan={end:sign+(k.coil+k.leap+k.past)*HZ,at:c<w.wait?sign+(k.coil+(r()<w.react?late/HZ+.02+.03*r():.14+w.sd*gauss()))*HZ:c<w.wait+w.flinch?now.tick+.05*r()*HZ:1e9}}
       }
+      // The strike was broken off, and one has seen it in time.
+      else plan=null
       if(plan&&now.tick>=plan.at)return off()
       if(plan&&now.tick>plan.end)plan=null
       if(!plan&&now.heart.loose>=w.enough&&r()<2/HZ)return off()
@@ -28,11 +34,12 @@ export function createHand(style,seed,i,{late=30}={}){
       return go(a,b)
     }
     plan=null
+    if(trick&&me.strike>=trick){trick=0;return{...to(me.x-me.ax,me.y-me.ay),strike:true}}
     if(h.tower===i||h.tower>=0&&me.strike>=0)return go(me.vx,me.vy)
     if(h.tower<0&&h.by!==i)return go(x+h.vx*.15-me.x,y+h.vy*.15-me.y)
     // A hunter keeps beside the line, on the side the other hunter leaves free, and strikes from there.
     const t=h.tower<0?{x,y}:q[h.tower],mx=(t.x+x)/2,my=(t.y+y)/2,o=q.find((_,n)=>n!==i&&n!==h.tower),room=mx+side*150;if(room<20||room>W-20)side=-side;else if(h.tower>=0&&Math.sign(o.x-mx)===side&&Math.abs(o.x-mx)>Math.abs(me.x-mx)&&mx-side*150>20&&mx-side*150<W-20)side=-side
-    if(h.tower>=0&&h.loose>=w.wants&&r()<w.eager/HZ&&reaches(now,i))return{...go(mx-me.x,my-me.y),strike:true}
+    if(h.tower>=0&&h.loose>=w.wants&&r()<w.eager/HZ&&reaches(now,i)){trick=r()<w.feint?Math.round(k.coil*HZ*(.65+.3*r())):0;return{...go(mx-me.x,my-me.y),strike:true}}
     // Where only one side has room, one waits higher and one lower.
     const both=o&&Math.sign(o.x-mx)===Math.sign(me.x-mx),high=both?(me.y>o.y?80:-80):20
     return go(mx+side*150-me.x,Math.max(80,Math.min(540,my+high))-me.y)
