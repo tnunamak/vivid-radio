@@ -1,51 +1,40 @@
-import{HZ,DT,step,copy,random,loose,current}from"./rules.mjs"
-const BIG=4 // Steps at once while a hand thinks ahead.
-export const STYLES={balanced:{hold:.75,ready:.5,far:.25},greedy:{hold:1,ready:.5,far:.1,never:true},careful:{hold:.5,ready:.5,far:.4},hunter:{hold:.65,ready:.9,far:.15}}
-const seg=(q,p,h)=>{const x=h.x-p.x,y=h.y-p.y,a=q.x-p.x,b=q.y-p.y,t=Math.max(.1,Math.min(1,(a*x+b*y)/(x*x+y*y||1)));return{t,d:Math.hypot(a-t*x,b-t*y),side:Math.sign(a*y-b*x)}}
-// How close a rival is to a cut: near, coming, and quick enough.
-const danger=(s,i)=>{const p=s.players[i],h=s.heart;let m=0;s.players.forEach((q,j)=>{if(j===i)return;const g=seg(q,p,h),L=Math.hypot(h.x-p.x,h.y-p.y)||1,v=-g.side*((q.vx-p.vx)*(h.y-p.y)-(q.vy-p.vy)*(h.x-p.x))/L;const eta=g.d/Math.max(30,v);m=Math.max(m,Math.max(0,1-eta/1.1))});return m}
-function value(s,i,until,w){
-  const h=s.heart,p=s.players[i],own=h.tower===i,l=loose(s,i),left=until-s.tick/HZ
-  let v=2.5*s.flowers[i]+s.rings[i]-l-.12*s.rings.reduce((n,r,j)=>n+(j===i?0:r),0)
-  if(own){const d=danger(s,i);v+=l*Math.min(1,w.hold+(left<1.5?.3:0))*(1-.7*d)+1.6-.8*d*w.far*4-.9*Math.min(1.5,Math.max(0,Math.abs(p.x-current(s,p.y))-s.k.lane*.7)/60)}
-  else if(h.tower<0)v+=w.ready*(1.6-Math.hypot(p.x-h.x,p.y-h.y)/220)
-  else{const g=seg(p,s.players[h.tower],h);v+=w.ready*(1.3-Math.max(0,Math.abs(g.d-130)-50)/150-Math.abs(g.t-.55)*.5)+(s.heart.loose*.02)}
-  return v
-}
-// What the song does in the next m steps.
-const soon=(event,tick,m)=>{let e=event(tick+m);for(let n=1;n<m;n++){const f=event(tick+n);e={beat:e.beat||f.beat,opening:e.opening??f.opening}}return e}
-// Nobody sees another one's thumb: a hand takes it that everybody swims on as the picture shows.
-const seems=(s,i,own)=>s.players.map((p,j)=>{if(j===i)return own;const v=Math.hypot(p.vx,p.vy);return{down:p.down,dx:v>20?p.vx/v:0,dy:v>20?p.vy/v:0}})
-// late: steps between seeing and doing. The hand knows its own strokes that are still on their way, and nothing newer about the others.
-// lets: when it may let go; without it the hand looks for the moment itself.
-export function createHand(style,seed,i,{skill=1,late=30,lets=null}={}){
-  const w=STYLES[style],r=random(seed),period=Math.round((skill<1?.4:.25)*HZ),err=skill<1?.2:.09,horizon=skill<1?.45:.9
-  let input={down:true,dx:0,dy:-1},next=0,noise=0,run=null;const way=Array(late).fill(input) // run: a run-up that was begun is swum to its end.
-  const across=(t,i,tower)=>{const p=t.players[tower],h=t.heart,q=t.players[i],mx=p.x+.55*(h.x-p.x)-q.x,my=p.y+.55*(h.y-p.y)-q.y,e=Math.min(.6,.1+Math.hypot(mx,my)/t.k.speed),x=mx+e*(p.vx+h.vx)/2,y=my+e*(p.vy+h.vy)/2,d=Math.hypot(x,y)||1;return{down:true,dx:x/d+noise,dy:y/d-noise}}
-  const ahead=(s,event)=>{const t=copy(s);for(let n=0;n<late;n+=BIG){const m=Math.min(BIG,late-n);step(t,seems(s,i,way[n]),soon(event,t.tick,m),m)}return t}
-  function decide(seen,until,event){
-    const now=seen.tick+late
-    if(run){if(seen.heart.tower!==run.seen)run=null;else if(now<run.turn)return input;else if(!run.turned){run.turned=true;return input=across(ahead(seen,event),i,run.tower)}else if(now<run.end)return input;else run=null}
-    if(now<next)return input
-    next=now+period;noise=noise*.8+(r()*2-1)*err
-    const s=ahead(seen,event),tower=s.heart.tower,own=tower===i
-    const acts=Array.from({length:14},(_,n)=>({down:true,dx:Math.cos(n*Math.PI/7+noise),dy:Math.sin(n*Math.PI/7+noise)}));acts.push({down:true,dx:0,dy:0})
-    if(own&&lets){if(lets(s,r))return input={down:false,dx:0,dy:0}}else if(own&&!w.never)acts.push({down:false,dx:0,dy:0})
-    // A run-up is two steps: away, and then across the line. It is begun only when it should cut.
-    const plans=acts.map(a=>[a,null,0]);if(skill>=1&&tower>=0&&!own)for(let n=0;n<7;n++)for(const wait of[.2,.4])plans.push([acts[n*2],"across",wait])
-    if(tower>=0&&!own)plans.push([null,"across",0])
-    let best=-1e9,chosen=null
-    for(const[a,then,wait]of plans){
-      const t=copy(s),others=seems(s,i,a);let first=a
-      for(let n=0,turned=false;n<(then?horizon+.35:horizon)*HZ;n+=BIG){
-        if(then&&!turned&&n>=wait*HZ){turned=true;others[i]=across(t,i,tower);first??=others[i]}
-        step(t,others,soon(event,t.tick,BIG),BIG)
+import{HZ,W,copy,random,current,reaches}from"./rules.mjs"
+// What a hand does when it sees a strike coming: wait for the last moment, let go at once, or nothing (what is left to 1).
+// sd: how far its moment is off, in seconds. enough: how many rings at stake make it let go without a strike. wants, eager: how many rings tempt it to strike, and how often a second.
+const person={wait:.5,flinch:.25,sd:.09,enough:18,wants:3,eager:1}
+export const STYLES={person,waits:{...person,wait:1,flinch:0,sd:.07,enough:99},careful:{...person,wait:0,flinch:1,enough:6},greedy:{...person,wait:0,flinch:0,enough:99},early:{...person,wait:0,flinch:1,enough:99},patient:{...person,wait:1,flinch:0,sd:.07,enough:99,eager:0},hunter:{...person,wants:0,eager:4},weaker:{...person,wait:.35,flinch:.25,sd:.17,eager:.5,blur:.5}}
+const to=(x,y,d=Math.hypot(x,y)||1)=>({down:true,dx:x/d,dy:y/d})
+// late: steps between seeing and doing. Nobody knows another one's plans: a hand sees only the picture of then, and guesses where all swim on to.
+export function createHand(style,seed,i,{late=30}={}){
+  const w=STYLES[style],r=random(seed),gauss=()=>Math.sqrt(-2*Math.log(1-r()))*Math.cos(6.2832*r()),past=[];let plan=null,up=0,side=r()<.5?-1:1,drift=0
+  return now=>{
+    past.push(copy(now));if(past.length>late+1)past.shift()
+    const s=past[0],k=s.k,h=s.heart,me=now.players[i],L=(now.tick-s.tick)/HZ,mine=now.heart.tower===i,q=s.players.map((p,j)=>j===i?me:{...p,x:p.x+p.vx*L,y:p.y+p.vy*L}),x=h.x+h.vx*L,y=h.y+h.vy*L
+    if(now.tick%30===0)drift=(w.blur??.12)*(r()*2-1)
+    const go=(a,b)=>to(a+drift*Math.abs(b),b+drift*Math.abs(a))
+    if(up>0){up--;return{down:false,dx:0,dy:0}}
+    const off=()=>{plan=null;up=Math.round((.14+.08*r())*HZ);return{down:false,dx:0,dy:0}}
+    if(mine){
+      const j=s.players.findIndex((p,n)=>n!==i&&p.strike>=0)
+      if(j>=0&&h.tower===i){
+        const sign=s.tick-s.players[j].strike
+        if(!plan||sign>plan.end){const c=r();plan={end:sign+(k.coil+k.leap+k.past)*HZ,at:c<w.wait?sign+(k.coil+.14+w.sd*gauss())*HZ:c<w.wait+w.flinch?now.tick+.05*r()*HZ:1e9}}
       }
-      if(then&&t.heart.tower!==i)continue
-      const v=value(t,i,until,w);if(v>best){best=v;input=first;chosen=then==="across"?wait:null}
+      if(plan&&now.tick>=plan.at)return off()
+      if(plan&&now.tick>plan.end)plan=null
+      if(!plan&&now.heart.loose>=w.enough&&r()<2/HZ)return off()
+      // The tower keeps to the bright current, high enough to have its heart below it, and off its hunters.
+      let a=(current(now,me.y-60)-me.x)*1.2,b=me.y>300?-60:me.y<220?40:-10;q.forEach((p,n)=>{const d=Math.hypot(me.x-p.x,me.y-p.y);if(n!==i&&d<130){a+=(me.x-p.x)/d*(130-d)*.6;b+=(me.y-p.y)/d*(130-d)*.6}})
+      return go(a,b)
     }
-    if(skill>=1&&chosen!==null)run={tower,seen:seen.heart.tower,turn:now+chosen*HZ,turned:!chosen,end:now+(chosen+.55)*HZ}
-    return input
+    plan=null
+    if(h.tower===i||h.tower>=0&&me.strike>=0)return go(me.vx,me.vy)
+    if(h.tower<0&&h.by!==i)return go(x+h.vx*.15-me.x,y+h.vy*.15-me.y)
+    // A hunter keeps beside the line, on the side the other hunter leaves free, and strikes from there.
+    const t=h.tower<0?{x,y}:q[h.tower],mx=(t.x+x)/2,my=(t.y+y)/2,o=q.find((_,n)=>n!==i&&n!==h.tower),room=mx+side*150;if(room<20||room>W-20)side=-side;else if(h.tower>=0&&Math.sign(o.x-mx)===side&&Math.abs(o.x-mx)>Math.abs(me.x-mx)&&mx-side*150>20&&mx-side*150<W-20)side=-side
+    if(h.tower>=0&&h.loose>=w.wants&&r()<w.eager/HZ&&reaches(now,i))return{...go(mx-me.x,my-me.y),strike:true}
+    // Where only one side has room, one waits higher and one lower.
+    const both=o&&Math.sign(o.x-mx)===Math.sign(me.x-mx),high=both?(me.y>o.y?80:-80):20
+    return go(mx+side*150-me.x,Math.max(80,Math.min(540,my+high))-me.y)
   }
-  return(s,until,event)=>{const a=decide(s,until,event);if(!late)return a;way.push(a);return way.shift()}
 }

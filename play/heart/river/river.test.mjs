@@ -1,54 +1,69 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import{begin,step,loose,HZ}from"./rules.mjs"
+import{begin,step,loose,coiled,leaping,HZ}from"./rules.mjs"
 import{createHand}from"./hands.mjs"
-const to=(x,y)=>{const d=Math.hypot(x,y)||1;return{down:true,dx:x/d,dy:y/d}},up=to(0,-1),none={down:false}
+const to=(x,y)=>{const d=Math.hypot(x,y)||1;return{down:true,dx:x/d,dy:y/d}},up=to(0,-1),none={down:false},strike=(x,y=0)=>({...to(x,y),strike:true})
 // Red tows, the heart hangs straight below; blue waits beside the line; yellow is far away.
-function scene(k={},{side=1,start=80}={}){
-  const s=begin(3,k);s.tick=20*HZ;Object.assign(s.players[0],{x:200,y:300,vx:0,vy:-60});Object.assign(s.players[1],{x:200+side*start,y:400,vx:0,vy:0});Object.assign(s.players[2],{x:200-side*170,y:80})
+function scene(k={},{side=1,far=120}={}){
+  const s=begin(3,k);s.tick=20*HZ;Object.assign(s.players[0],{x:200,y:300,vx:0,vy:0,down:true});Object.assign(s.players[1],{x:200+side*far,y:370,vx:0,vy:0,down:true});Object.assign(s.players[2],{x:200-side*170,y:80})
   Object.assign(s.heart,{x:200,y:300+s.k.line,tower:0,since:0,loose:4});s.rings=[7,2,1];return s
 }
-function runUp(s,side,tower){
-  let across=null;for(let n=0;n<1.8*HZ&&!s.cuts;n++){const t=n/HZ,[p,q]=s.players,h=s.heart
-    if(t>=.35)across??=to((p.x+h.x)/2+p.vx*.5-q.x,(p.y+h.y)/2+p.vy*.5-q.y)
-    step(s,[tower(t),across??to(side,.15),none])}
-  return s
-}
+const still={down:true,dx:0,dy:-.01},run=(s,secs,red,blue=none)=>{for(let n=0;n<secs*HZ;n++)step(s,[typeof red==="function"?red(n/HZ):red,blue,none]);return s}
+// Red holds still; blue strikes at once; red lets go so many seconds after the sign.
+const call=(lift,side=1,far=120)=>{const s=scene({},{side,far});step(s,[still,strike(-side),none]);return run(s,.8,t=>t<lift?still:none)}
 test("the same seed and the same fingers give the same match",()=>{
-  const s=begin(85),hands=[0,1,2].map(i=>createHand("balanced",32+i,i)),log=[]
-  for(let i=0;i<4*HZ;i++){const e={beat:i%60===0,opening:i===3*HZ?1:null};const now=hands.map(h=>({...h(s,3,()=>({}))}));log.push([now,e]);step(s,now,e)}
+  const s=begin(85),hands=[0,1,2].map(i=>createHand("person",32+i,i)),log=[]
+  for(let i=0;i<6*HZ;i++){const e={beat:i%60===0,opening:i===5*HZ?1:null},now=hands.map(h=>h(s));log.push([now,e]);step(s,now,e)}
   const play=seed=>{const r=begin(seed);for(const[hands,e]of log)step(r,hands,e);return r}
   assert.deepEqual(play(85),s);assert.notDeepEqual(play(86),s)
 })
-test("a run-up from either side takes the heart and only the loose rings, and the thief flies on",()=>{
-  for(const side of[-1,1]){const s=runUp(scene({},{side}),side,()=>up);assert.equal(s.heart.tower,1);assert.deepEqual(s.rings,[3,6,1]);assert.equal(loose(s,1),4)
-    const x=s.players[1].x;for(let n=0;n<.4*HZ;n++)step(s,[up,to(-side,-1),none]);assert.ok((s.players[1].x-x)*-side>50,"the thief leaves on the other side");assert.equal(s.heart.tower,1)}
+test("a strike shows its sign first, then takes the heart and only the rings at stake",()=>{
+  for(const side of[-1,1]){const s=scene({},{side});step(s,[still,strike(-side),none]);run(s,.3,still);assert.ok(coiled(s,1));assert.equal(s.cuts,0)
+    run(s,.1,still);assert.ok(leaping(s,1));run(s,.4,still);assert.equal(s.heart.tower,1);assert.deepEqual(s.rings,[3,6,1]);assert.equal(loose(s,1),0);assert.equal(s.players[1].tumble,0)}
 })
-test("turning away with the attacker saves the heart, turning towards it does not",()=>{
-  for(const side of[-1,1]){assert.equal(runUp(scene({},{side}),side,t=>t<.6?up:to(-side,-.2)).cuts,0);assert.equal(runUp(scene({},{side}),side,t=>t<.6?up:to(side,-.2)).cuts,1)}
+test("letting go under a leap keeps the rings, makes the striker tumble and leaves the heart to be caught again",()=>{
+  for(const side of[-1,1])for(const far of[80,120,170])for(const lift of[.35,.4,.47]){const s=call(lift,side,far);assert.equal(s.cuts,0);assert.equal(s.saves,1);assert.deepEqual(s.rings,[7,2,1]);assert.ok(s.players[1].tumble>0);assert.notEqual(s.heart.by,0)}
+  const s=call(.42);for(let n=0;n<2*HZ&&s.heart.tower<0;n++)step(s,[to(s.heart.x-s.players[0].x,s.heart.y-s.players[0].y),to(s.heart.x-s.players[1].x,s.heart.y-s.players[1].y),none]);assert.equal(s.heart.tower,0)
 })
-test("touching the line slowly takes nothing",()=>{
-  const s=scene();s.players[1].x=206;for(let n=0;n<HZ/2;n++){Object.assign(s.players[1],{vx:-40,vy:s.players[0].vy});step(s,[up,to(-1,-1),none]);if(s.tries)break}
-  assert.ok(s.tries>0);assert.equal(s.cuts,0)
+test("of two leaps the one that crosses the line first takes the heart, once",()=>{
+  for(const first of[1,2]){const s=scene();for(const i of[1,2]){const q=s.players[i],side=i===1?1:-1;Object.assign(q,{x:200+side*(i===first?4:7),y:370,vx:-side*1200,vy:0,strike:(s.k.coil+.1)*HZ})}step(s,[still,none,none]);assert.equal(s.heart.tower,first);assert.equal(s.cuts,1);assert.equal(s.players[first].strike,-1)}
+})
+test("a swipe at the line one sees strikes, however fast the tower swims",()=>{
+  for(const[vx,vy]of[[330,0],[-330,0],[0,-330]]){const s=scene({},{far:90});Object.assign(s.players[0],{vx,vy});Object.assign(s.heart,{vx,vy});step(s,[to(vx,vy),strike(-1),none]);assert.equal(s.players[1].strike,1)}
+})
+test("who tumbles cannot catch the heart",()=>{
+  const s=call(.42);for(let n=0;n<HZ&&!s.players[1].tumble;n++)step(s,[none,still,none]);let n=0;while(s.players[1].tumble&&n<3*HZ){Object.assign(s.players[1],{x:s.heart.x,y:s.heart.y});step(s,[none,still,none]);n++;if(s.players[1].tumble)assert.equal(s.heart.tower,-1)}
+  assert.ok(n/HZ>.7);step(s,[none,still,none]);Object.assign(s.players[1],{x:s.heart.x,y:s.heart.y});step(s,[none,still,none]);assert.equal(s.heart.tower,1)
+})
+test("letting go before the leap keeps the rings, but the heart is lost and the striker swims on",()=>{
+  const s=scene();step(s,[still,strike(-1),none]);run(s,.2,still);step(s,[none,none,none]);step(s,[none,none,none]);assert.equal(s.heart.by,0);assert.equal(s.saves,0);assert.deepEqual(s.rings,[7,2,1]);assert.equal(s.players[1].strike,-1);assert.equal(s.players[1].tumble,0)
+})
+test("letting go too late loses the heart",()=>assert.equal(call(.62).cuts,1))
+test("nothing turns or stops a leap",()=>{
+  const end=blue=>{const s=scene();step(s,[still,strike(-1),none]);run(s,.34,still);run(s,.2,none,blue);return[s.players[1].x,s.players[1].y]}
+  assert.deepEqual(end(to(1,-1)),end(none))
+})
+test("swimming over the line takes nothing, nor does a swipe away from it or from afar",()=>{
+  const s=scene({},{far:45});run(s,.4,still,to(-1,0));assert.ok(s.players[1].x<170);assert.equal(s.cuts,0)
+  const away=scene();step(away,[still,strike(1),none]);assert.equal(away.players[1].strike,-1)
+  const afar=scene({reach:100});step(afar,[still,strike(-1),none]);assert.equal(afar.players[1].strike,-1)
+})
+test("the longer one holds the more a beat brings, and every take starts again",()=>{
+  const s=scene({wind:0,bend:0});s.heart.loose=0;s.rings=[0,0,0];const got=[];for(let n=0;n<6;n++){const was=s.rings[0];step(s,[still,none,none],{beat:true});got.push(s.rings[0]-was)}assert.deepEqual(got,[0,1,2,3,4,4]);assert.equal(loose(s,0),14)
+  step(s,[still,strike(-1),none]);run(s,.7,still,still);assert.equal(s.heart.tower,1);s.players[1].x=200;const was=s.rings[1];step(s,[none,still,none],{beat:true});assert.equal(s.rings[1]-was,0);step(s,[none,still,none],{beat:true});assert.equal(s.rings[1]-was,1)
 })
 test("a tower cannot hide its line in the thumb's place",()=>{
-  // With the line below the lowest place a swimmer may go, nobody could cross it and all crowded round the tower's head.
-  const free=k=>{const s=scene(k);for(let n=0;n<3*HZ;n++)step(s,[to(0,1),none,none]);return(560-s.players[0].y)/s.k.line}
-  assert.ok(free({})>.35,`${free({})} of the line can be crossed`);assert.ok(free({lift:0})<.05)
+  const free=k=>{const s=scene(k);run(s,3,to(0,1));return(560-s.players[0].y)/s.k.line}
+  assert.ok(free({})>.35,`${free({})} of the line can be reached`);assert.ok(free({lift:0})<.05)
 })
-test("letting go keeps the rings and frees the heart",()=>{
-  const s=scene();step(s,[none,none,none]);assert.equal(s.heart.tower,-1);assert.equal(s.heart.loose,0);assert.deepEqual(s.rings,[7,2,1])
-})
-// The tower swims straight up and lets go while the heart swings to one side.
-const thrown=(side,k={})=>{const s=scene(k);s.heart.vx=side*150;s.heart.vy=-60;step(s,[none,none,none]);return s}
+const thrown=side=>{const s=scene();s.heart.vx=side*150;s.heart.vy=-60;step(s,[none,none,none]);return s}
 test("letting go throws the heart the way it swings, to either side",()=>{
-  for(const side of[-1,1]){const s=thrown(side),x=s.heart.x;assert.ok(s.heart.vx*side>550);for(let n=0;n<.3*HZ;n++)step(s,[none,none,none]);assert.ok((s.heart.x-x)*side>100,`flew ${(s.heart.x-x)*side}`)}
+  for(const side of[-1,1]){const s=thrown(side),x=s.heart.x;run(s,.3,none);assert.ok((s.heart.x-x)*side>100,`flew ${(s.heart.x-x)*side}`)}
 })
-test("the thrower gets its heart back only when it has slowed down, a rival sooner",()=>{
-  const chase=i=>{const s=thrown(1);for(let n=0;n<6*HZ;n++){const p=s.players[i];Object.assign(p,{x:s.heart.x,y:Math.min(560,s.heart.y),vx:0,vy:0});const v=Math.hypot(s.heart.vx,s.heart.vy);step(s,[0,1,2].map(j=>j===i?up:none));if(s.heart.tower===i)return{v,t:n/HZ}}return null}
-  const own=chase(0),rival=chase(1);assert.ok(own.v<130,`taken at speed ${own.v}`);assert.ok(rival.v>200);assert.ok(rival.t<own.t)
+test("who lets go without a leap gets the heart back only when it has slowed down, a rival sooner",()=>{
+  const chase=i=>{const s=thrown(1);for(let n=0;n<6*HZ;n++){Object.assign(s.players[i],{x:s.heart.x,y:Math.min(560,s.heart.y),vx:0,vy:0});const v=Math.hypot(s.heart.vx,s.heart.vy);step(s,[0,1,2].map(j=>j===i?up:none));if(s.heart.tower===i)return v}return null}
+  assert.ok(chase(0)<130);assert.ok(chase(1)>200)
 })
 test("a heart thrown low comes back to where swimmers can reach it",()=>{
-  const low=k=>{const s=scene(k);Object.assign(s.players[0],{y:540});Object.assign(s.heart,{x:200,y:684,vx:0,vy:200});let n=0;do step(s,[none,none,none]);while(s.heart.y>560&&++n<4*HZ);return n/HZ}
-  assert.ok(low({})<.8,`${low({})} s`)
+  const s=scene();Object.assign(s.players[0],{y:540});Object.assign(s.heart,{x:200,y:684,vx:0,vy:200});let n=0;do step(s,[none,none,none]);while(s.heart.y>560&&++n<4*HZ);assert.ok(n/HZ<.8,`${n/HZ} s`)
 })
