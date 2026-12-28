@@ -54,8 +54,8 @@ test("the first way in lasts until the line about the recording has stood for th
   const open = await visit(t, 412, 780);
   for (const high of [848, 712]) {
     const s = await open(), { heart } = await s.run(200, { until: "heart" }); await s.touch("touchStart", ...heart); await s.page.waitForFunction(() => document.body.classList.contains("atDoor"));
-    await s.run(1); await s.page.setViewportSize({ width: 412, height: high }); await s.page.waitForFunction(high => innerHeight === high, high); const { phase, down } = await s.run(6, { until: "playing" });
-    assert.equal(phase, "playing", "no second touch is needed"); assert.equal(down, true); const { read } = await s.page.evaluate(() => seen); assert.ok(read >= 2.95 && read < 5, `the line stood ${read} s`); assert.deepEqual(s.wrong, []); await s.close();
+    await s.run(1); await s.page.setViewportSize({ width: 412, height: high }); await s.page.waitForFunction(high => innerHeight === high, high); const { phase } = await s.run(6, { until: "playing" }), { read } = await s.page.evaluate(() => seen);
+    assert.equal(phase, "playing", "no second touch is needed"); assert.equal((await s.run(.1)).down, true, "the finger is still on the heart"); assert.ok(read >= 2.95 && read < 5, `the line stood ${read} s`); assert.deepEqual(s.wrong, []); await s.close();
   }
 });
 test("points rise beside the numbers and never lie on one, on a narrow phone and on a wide one", options, async t => {
