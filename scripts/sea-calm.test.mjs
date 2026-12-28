@@ -107,11 +107,17 @@ test("the same sea asked at the same moment lends the same stretch, and a longer
 })
 
 test("a lead that drifts off after a longer ask starts a fresh search, and senseless asks change nothing", async () => {
-  let push = 0; const it = open(10, {doors: {probe: {create: () => ({step(frame) { frame.lead.position.y += push; push = 0 }, dispose() {}})}, calm}}); it.run(start(10)); for (const seconds of [NaN, Infinity, -1, 0, 1201, "x"]) assert.equal(it.match.ask({seconds}), false); for (const room of [{wide: NaN}, {speed: Infinity}, {above: -3}]) assert.equal(it.match.ask({seconds: 60, room}), false); assert.equal(it.match.state, "none")
+  let push = 0; const it = open(10, {doors: {probe: {create: () => ({step(frame) { frame.lead.position.y += push; push = 0 }, dispose() {}})}, calm}}); it.run(start(10)); for (const seconds of [NaN, Infinity, -1, 0, 1201, "x", "60", true, null]) assert.equal(it.match.ask({seconds}), false); for (const room of [{wide: NaN}, {speed: Infinity}, {above: -3}, {above: "17.1"}, {back: true}, {high: null}]) assert.equal(it.match.ask({seconds: 60, room}), false); assert.equal(it.match.state, "none")
   assert.ok(await look(it, 60)); const first = JSON.stringify(it.match.ready); for (const seconds of [NaN, Infinity, 1201]) assert.equal(it.match.ask({seconds}), false); assert.equal(JSON.stringify(it.match.ready), first)
   assert.equal(it.match.ask({seconds: 120}), true); push = 25; it.step()
   assert.equal(it.match.state, "looking"); assert.equal(it.match.ready, null); while (it.match.state === "looking") it.step(); assert.equal(it.match.state, "ready"); assert.ok(it.match.ready.seconds > 110, "the longer time is still wanted")
   it.match.take(); it.match.gone = 900 * it.match.ready.speed; const length = it.match.ready.length; assert.equal(it.match.ask({seconds: 400}), false); assert.equal(it.match.ready.length, length); assert.equal(it.match.state, "playing"); it.sea.dispose()
+})
+
+test("the longest loan keeps to the samples of a step too", () => {
+  const it = open(10); it.run(start(10)); assert.equal(it.match.ask({seconds: 1200}), true); let most = 0; while (it.match.state === "looking") { it.step(); most = Math.max(most, it.match.spent) }
+  assert.equal(it.match.state, "ready"); assert.ok(it.match.ready.length > 6000); assert.equal(it.match.ask({seconds: 1200}), true); for (let i = 0; i < 300; i++) { it.step(); most = Math.max(most, it.match.spent) } assert.ok(most > 50 && most <= BUDGET, `${most} samples in one step`)
+  it.match.take(); it.match.gone = 5; assert.equal(it.match.ask({seconds: 1200 - 5 / 5.2 - .01}), true); for (let i = 0; i < 300; i++) { it.step(); most = Math.max(most, it.match.spent) } assert.ok(most <= BUDGET, `${most} samples in one step`); it.sea.dispose()
 })
 
 test("it can be given back in every state and at every tenth, without a jump, and the sea is whole again", async t => {

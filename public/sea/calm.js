@@ -111,7 +111,7 @@ export function create({camera, water}) {
     return true
   }
   function* reserve(c, from, to) {
-    if (full(100)) yield; const mid = (from + to) / 2; for (const w of wonders(new THREE.Vector3(c.x + c.wx * mid, c.y, c.z + c.wz * mid), (to - from) / 2 + 90)) if (passes(c, from, to, ...middle(w), w.R + 2)) wanted.set(w.id, w)
+    for (let s = from + 100; s < to + 100; s += 200) { if (full(20)) yield; for (const w of wonders(new THREE.Vector3(c.x + c.wx * s, c.y, c.z + c.wz * s), 190)) if (passes(c, from, to, ...middle(w), w.R + 2)) wanted.set(w.id, w) } // in parts: a long way passes thousands of places
     for (const w of arches()) if (arched(w.arch, c, from, to)) wanted.set(w.id, w)
     if (water.atlas) for (let s = from; s < to + 90; s += 60) { if (full(20)) yield; const all = new Map(); gather(all, c.x + c.wx * s, c.y + 5, c.z + c.wz * s, 88)
       for (const w of all.values()) if (!wanted.has(w.id) && passes(c, from, to, ...middle(w), (w.form ? w.bound : w.R * BOUND) + steady(w)) && (yield* touches(w, c, from, to))) wanted.set(w.id, w) }
@@ -151,7 +151,7 @@ export function create({camera, water}) {
     sees(x, y, z, R) { if (state === "none" && !out.size && !watch) return false; const d = len(x - shown.p.x, y - shown.p.y, z - shown.p.z); ball.center.set(x, y, z); ball.radius = R + PAD + d * .04; if (d - R > 130 || !lens.intersectsSphere(ball)) return false; watch = 60; return true }, // it asks twice a second, also when all else is over
     ask({seconds: more = 155, room: space} = {}) {
       const sized = {wide: 12.1, along: 10.3, high: 7.3, back: 12.2, above: 17.1, speed: 5.2, ...space}, before = state === "playing" ? match.gone / ready.speed : 0
-      if (!lead || !(more > 0) || !(before + more <= MOST) || !Object.values(sized).every(x => x > 0 && x < 1e3) || state === "back") return false
+      if (!lead || ![more, ...Object.values(sized)].every(x => Number.isFinite(x) && x > 0) || before + more > MOST || Object.values(sized).some(x => x > 1e3) || state === "back") return false
       if (state === "ready" || state === "playing") { // straight on, from where the game is now
         const c = plan.c, from = ready.length, length = max(from, match.gone + more * ready.speed); if (length === from) return true
         if (fixed(c, from, length)) return false
