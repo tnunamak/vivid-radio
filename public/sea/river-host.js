@@ -34,7 +34,7 @@ export function createHost({page = window, below = null, visible = () => true, h
   const joins = () => join().catch(breaks)
   /** A fault in the page's half would come again with every picture, and the page gives up a sea that fails so often. So the listener loses the match, and keeps the sea. */
   function breaks(error) {
-    if (gone || broken) return; const had = river; broken = true; river = joined = again = null; tells("unjoined"); console.warn("[jam] the match broke off", error)
+    if (gone || broken) return; const had = river; broken = true; river = joined = again = null; if (taken && taken === world && !world.water.match) { taken = null; out = true } /* the sea's half went first: one end, told once */ tells("unjoined"); console.warn("[jam] the match broke off", error)
     try { had?.dispose() } catch { /* by now it has let go of the page all the same (river-page.js) */ } finally { back.clear(host) }
   }
   /** The sea has let its half of the match go (sea.js). The page's half has seen it too and ended what was on. */

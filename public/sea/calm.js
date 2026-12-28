@@ -307,6 +307,7 @@ export function create({camera, water, needed, stands = () => true, frame: now})
       read(raw)
     },
     dispose() {
+      state = "none"; drop(); lead = null // whoever still holds the match hears no from now on, and moves nothing with it
       sheets.dispose(); veil.material.dispose(); water.deep = 0; if (water.match === match) delete water.match
       const {atlas} = water; for (const w of out.values()) if (w.arch) w.arch.away = false
       for (const w of moved.values()) try { atlas.settle(w, null, t) } catch (error) { console.warn("[jam] a world could not be put back", error) } // the others go home all the same
