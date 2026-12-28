@@ -41,12 +41,21 @@ test("held at the side, a thumb still slides up as it likes, and a lift gives th
 test("a thumb held at the edge may tremble and pulls on, but not once it goes back", () => {
   for (const way of [1, -1]) for (const stir of [1, 2, 4, 9]) {
     const it = edge(), end = way > 0 ? W - 1 : 0; let at = drag(it, [200, 400], [4 * way, 0], 50, 5).at(-1)[1]; const held = at;
-    for (let i = 0; i < 60; i++) { at = it.touch("m", end - way * (i % 3 ? stir : 0), 400, W, H)[1]; at = it.step()?.[1] ?? at; assert.ok((at - held) * way >= 0, "it was drawn back"); }
+    for (let i = 0; i < 150; i++) { const u = end - way * (i % 6 < 3 ? stir : 0); at = it.touch("m", u, 400, W, H)[1]; at = it.step()?.[1] ?? at; assert.ok((at - held) * way >= -stir - 1.05, "it was drawn back by more than the thumb went"); }
     assert.ok((at - end) * way >= 160, `trembling by ${stir} it only came to ${at}`);
   }
   const it = edge(), far = drag(it, [300, 400], [4, 0], 25, 10).at(-1)[1];
   it.touch("m", W - 15, 400, W, H); assert.equal(it.step(), null, "it pulls on while the thumb goes back");
-  assert.equal(it.touch("m", W - 45, 400, W, H)[1], far - 30);
+  assert.equal(it.touch("m", W - 45, 400, W, H)[1], far - 45); for (let i = 0; i < 40; i++) assert.equal(it.step(), null, "it pulls on after the thumb went back");
+});
+
+test("who turns back at the edge leads from the first point on, however slowly, and a thumb that lies there again is pulled on", () => {
+  for (const way of [1, -1]) for (const pace of [1, 2, 6]) {
+    const it = edge(), end = way > 0 ? W : 0, from = drag(it, [200, 400], [4 * way, 0], 50, 12).at(-1)[1]; let u = end;
+    for (let i = 1; i <= 12; i++) { u -= pace * way; assert.equal(it.touch("m", u, 400, W, H)[1], from - i * pace * way, `at ${pace} points it waits`); assert.equal(it.step(), null, "it pulls against the thumb"); it.step(); }
+  }
+  const it = edge(); let at = drag(it, [200, 400], [4, 0], 50, 5).at(-1)[1]; const held = at; it.touch("m", W - 1, 400, W, H); for (let i = 0; i < 100; i++) at = it.step()?.[1] ?? at;
+  assert.ok(at > held + 100, "one point back, and it is dead");
 });
 
 test("a thumb that rubs the edge back and forth earns no new pull each time, and one that goes far back does", () => {
@@ -119,7 +128,7 @@ async function cross(name, pointerType, x = 330, beyond = -1, box = null) {
   const touch = (type, x) => page.fire(type, x, 420, { pointerId: 7, pointerType }), run = n => { for (let i = 0; i < n; i++) { clock += 1000 / 60; page.frame(); } };
   if (box) page.find("canvas").getBoundingClientRect = () => box;
   run(5); touch("pointerdown", x); for (let i = 0; i < 40; i++) { const was = x; x = Math.min(end, x + 3); if (x !== was) touch("pointermove", x); run(1); }
-  return { touch, run, end, playing: page.playing, me: page.playing.s.needles[0] };
+  return { page, touch, run, end, playing: page.playing, me: page.playing.s.needles[0] };
 }
 const { start: begin, step: go } = await import("./next/double-cross/rules.mjs");
 function replays({ s, log, tune }) {
@@ -143,4 +152,12 @@ test("where the picture of Double Cross is narrower than the glass, the pull beg
   const box = { left: 100, top: 0, width: 200, height: 380 }, at = x => (x - 100) * 2;
   const inside = await cross("inside", "touch", 230, -100, box); assert.equal(inside.playing.log.at(-1)[2], at(300)); inside.run(30); assert.equal(inside.playing.log.at(-1)[2], at(300), "it pulls in the middle of the glass");
   const outside = await cross("outside", "touch", 330, -1, box); assert.ok(outside.playing.log.at(-1)[2] > at(399) + 20, "it does not pull at the end of the glass"); replays(outside.playing);
+});
+
+test("in Double Cross whoever turns back at the edge takes the fish along at once, and Again ends the pull", async () => {
+  const { page, touch, run, end, playing } = await cross("turn", "touch"), { log } = playing, x = log.at(-1)[2]; assert.ok(x > end + 20);
+  for (let i = 1; i < 5; i++) { touch("pointermove", end - i); assert.equal(log.at(-1)[2], Math.round((x - i) * 10) / 10, "the thumb waits"); const rows = log.length; run(1); assert.equal(log.length, rows, "it pulls against the thumb"); }
+  replays(playing); touch("pointermove", end); run(3); assert.ok(log.at(-1)[2] > x, "it does not go on");
+  page.again(); const { s, log: fresh } = page.playing; assert.notEqual(fresh, log); run(40); assert.equal(s.tick, 0);
+  page.fire("pointerdown", 200, 420, { pointerId: 9, pointerType: "mouse" }); run(40); assert.ok(s.tick > 0); assert.deepEqual(fresh.map(q => q.slice(1)), [["d", 200, 420]], "the old pull goes on in the new match");
 });
