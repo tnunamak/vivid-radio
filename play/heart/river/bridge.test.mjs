@@ -44,7 +44,9 @@ for(const[name,how]of Object.entries(radios))test(`a radio that ${name}: the hea
   const{s}=again(r);assert.ok(JSON.stringify(s)===JSON.stringify(r.s),"another match");assert.ok(r.s.score[0]===r.v.scores[0]&&r.v.winner===r.s.winner)
 })
 test("a sound that says its place in jumps still makes an even beat",()=>{
-  for(const grain of[.1,.25]){const beats=[];listen({grain,secs:60,evening:1,learned:1,each({t,v,fresh}){for(const r of fresh)if(r[2]>-4000)beats.push(t)}});const gaps=beats.slice(9).map((t,i)=>t-beats[i+8]);assert.ok(gaps.length>60);assert.ok(gaps.every(g=>Math.abs(g-.6)<.035),`${grain}: ${Math.min(...gaps)} to ${Math.max(...gaps)}`)}
+  // A robbery holds the picture for a moment, and a beat with it.
+  for(const grain of[0,.1,.25])for(const speed of[60,90,120,144]){const beats=[];let held=-9,cuts=0;listen({grain,dt:()=>1/speed,secs:60,evening:1,learned:1,each({t,bridge,fresh}){const{s}=bridge.match;if(s.cuts>cuts){cuts=s.cuts;held=t}for(const r of fresh)if(r[2]>-4000)beats.push([t,t-held<.15])}})
+    const gaps=beats.slice(9).flatMap(([t,h],i)=>h||beats[i+8][1]?[]:[t-beats[i+8][0]]);assert.ok(beats.length>94&&gaps.length>60,`${speed} pictures a second, ${grain}: ${beats.length} beats`);assert.ok(gaps.every(g=>Math.abs(g-.6)<.035),`${speed} pictures a second, ${grain}: ${Math.min(...gaps)} to ${Math.max(...gaps)}`)}
 })
 test("an opening that the sound jumps over still comes, and none comes twice",()=>{
   for(const[when,by]of[[24.6,.9],[25.3,-.9]]){const at=[];listen({faults:jump(when,by),each({t,fresh}){for(const r of fresh)if(r[2]<=-5000)at.push(t)}});assert.ok(Math.abs(at[0]-25)<.7,`${at}`);assert.ok(at[1]-at[0]>17,`${at}`)}
@@ -66,6 +68,32 @@ test("a radio without sound holds the match, then lets it go; it does not beat f
   const water=sea();listen({water,secs:50,faults:pause(25)});assert.equal(water.given,1)
   // Somewhere else than here the radio may play and say so, with its place running on: that is not heard here.
   const cast=listen({secs:30,faults:[[20,r=>{r.playing=false}]],each({t,fresh}){if(t>20.3)assert.equal(fresh.length,0)}});assert.equal(cast.v.phase,"held")
+})
+test("the rows of the song before are not taken for those of the next, and a song that comes again is known at once",()=>{
+  const heard=(faults,from,to)=>{let n=0;const r=listen({faults,each({t,fresh}){if(t>from&&t<to)n+=fresh.length}});return[n,r]}
+  // The next song is there, the rows of the old one stay for three seconds.
+  const[n,late]=heard([[30.2,(r,s)=>{r.id="b";s.at=0}],[33.2,r=>{r.rows=B}]],30.25,33.2);assert.equal(n,0);assert.equal(late.v.phase,"over");assert.ok(late.t>80,`${late.t}`)
+  // The same recording again, from its beginning; and one that comes back after another whose rows never came.
+  assert.ok(heard([[30.2,(r,s)=>{s.at=0}]],30.5,33)[0]>=3);assert.ok(heard([[30.2,r=>{r.id="b"}],[31.2,(r,s)=>{r.id="a";s.at=0}]],31.5,34)[0]>=3)
+})
+test("rows that are empty or broken are not known yet, and a place that is no number is none",()=>{
+  for(const none of[[],[null],[...A.slice(0,4000),null,...A.slice(4001)],undefined]){
+    const bridge=createBridge({cuesFrom:rows=>rows.cues}),radio={id:"a",rows:none,at:0,playing:true};bridge.begin({seed:3,evening:3,learned:2});for(let t=0;t<6;t+=1/60){radio.at=t;bridge.picture(t,radio);assert.equal(bridge.view.phase,"asking")}
+    radio.rows=A;for(let t=6;t<7;t+=1/60){radio.at=t;bridge.picture(t,radio)}assert.equal(bridge.view.phase,"ready")
+    let beats=0,after=0;const r=listen({faults:[[30.2,(r,s)=>{r.id="b";r.rows=none;s.at=0}]],each({t,fresh}){if(t>30.25&&t<33)beats+=fresh.length;after=t}});assert.equal(beats,0);assert.equal(r.v.phase,"over");assert.ok(after<36,`${after}`)}
+  for(const at of[NaN,undefined,null,Infinity]){const r=listen({faults:[[20,(r,s)=>{r.stuck=true;r.at=at}],[20.5,r=>{r.stuck=false}]],each({v}){assert.ok(Number.isFinite(v.heart.x)&&Number.isFinite(v.time))}});assert.equal(r.s.left,0);assert.ok(r.t>80)}
+})
+test("a page that slept without sound, and a radio that stays silent, give the water back, whatever the match was doing",()=>{
+  for(const[at,phase]of[[.2,"asking"],[3,"ready"],[30,"playing"]]){
+    // Ten minutes in one picture, and a minute in many.
+    const water=sea();listen({water,secs:at,grab:()=>phase==="playing",each:o=>{if(o.t+1/60<at||o.v.phase==="off")return;const{bridge,v,radio,t}=o;assert.equal(v.phase,phase);radio.playing=false;bridge.picture(t+.02,radio);bridge.picture(t+600,radio)}});assert.equal(water.given,1,phase);assert.ok(!water.held)
+    const slow=sea();let gone=0;listen({water:slow,secs:at+60,grab:()=>phase==="playing",faults:[[at,(r,s)=>{r.playing=false;s.runs=false}]],each({t,v}){if(v.phase==="off")gone||=t}});assert.equal(slow.given,1,phase);assert.ok(gone-at>19&&gone-at<21,`${phase}: ${gone-at}`)}
+  // Silence before somebody enters is not held against them.
+  const bridge=createBridge({cuesFrom:rows=>rows.cues}),water=sea(),radio={id:"a",rows:A,at:5,playing:false};for(let t=0;t<60;t++)bridge.picture(t,radio);bridge.begin({seed:3},water);for(let t=60;t<70;t++)bridge.picture(t,radio);assert.equal(water.given,0)
+})
+test("the water is one loan: asked for again while it is held, it is given back once",()=>{
+  const water=sea(),bridge=createBridge({cuesFrom:rows=>rows.cues});bridge.begin({seed:3},water);bridge.begin({seed:4},water);assert.equal(water.given,0);assert.ok(water.asked>=2);bridge.stop();bridge.stop();assert.equal(water.given,1)
+  const other=sea();bridge.begin({seed:3},water);bridge.begin({seed:4},other);assert.equal(water.given,2);assert.equal(other.given,0);bridge.stop();assert.equal(other.given,1)
 })
 test("between two steps of the rules the places are blended, at any speed of the pictures",()=>{
   for(const dt of[()=>1/60,()=>1/90,()=>1/144,n=>[.011,.02,.007,.031][n%4]]){

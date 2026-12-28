@@ -21,12 +21,12 @@ function rise(level,a,b){
   return best
 }
 /** What the radio knows of a song, as a match needs it, read a piece at a time so that no picture has to wait. rows: one for each sixtieth of a second, as the sea reads them;
- *  cuesFrom: public/sea/cues.js. Call what comes back until it gives the song. */
+ *  cuesFrom: public/sea/cues.js. Call what comes back until it gives the song; rows that are broken never do. */
 export function reader(rows,cuesFrom,piece=3000){
   const beats=[],level=[];let n=0,sum=0
   return()=>{
     if(n>=rows.length)return{secs:rows.length/60,beats,level,cues:cuesFrom(rows)}
-    for(const to=Math.min(rows.length,n+piece);n<to;n++){const r=rows[n];if(r.beat)beats.push(n/60);sum+=r.level??0;if(n%60===59){level.push(sum/60);sum=0}}
+    for(const to=Math.min(rows.length,n+piece);n<to;n++){const r=rows[n];if(!r)return null;if(r.beat)beats.push(n/60);sum+=r.level??0;if(n%60===59){level.push(sum/60);sum=0}}
     return null
   }
 }

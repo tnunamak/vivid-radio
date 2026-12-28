@@ -39,8 +39,8 @@ export function step(s,due){
   if(last||gone){s.over=true;s.left=+gone;s.winner=q[0]>=q[1]&&q[0]>=q[2]?0:q[1]>=q[2]?1:2}
   return o
 }
-/** For the list of recorded games (next/games.mjs): how a match is played again. */
-export const recorded={tune:({s})=>({evening:s.evening,teach:s.teach}),begin:(rules,seed,tune)=>{const s=rules.start(seed,tune);return{s,step:due=>rules.step(s,due)}}}
+/** For the list of recorded games (next/games.mjs): how a match is told of, played again and seen again. */
+export const recorded={name:"River",height:760,picture:"again.mjs",load:()=>import("./match.mjs"),says:({evening,teach}={})=>"on evening "+evening+(teach?", with lesson "+teach:""),tune:({s})=>({evening:s.evening,teach:s.teach}),begin:(rules,seed,tune)=>{const s=rules.start(seed,tune);return{s,step:due=>rules.step(s,due)}}}
 
 /** What the next match teaches. career: {evening, learned}, where learned is the last lesson somebody has finished. */
 export const lessonFor=({evening,learned})=>learned<1?1:evening>2&&learned<2?2:0
@@ -52,14 +52,18 @@ export function after({learned},s){
 
 const tenth=v=>Math.round(Math.max(-2000,Math.min(3000,v))*10)/10+0,STILL=.12,NOTHING={beats:new Set(),openings:new Map(),end:-1}
 /** A match while somebody plays it, to a song. The match has a clock of its own, the picture's; beats and openings fall by the song's, which may jump, stop or become another song's.
- *  The song never waits for the match, which may be slower for a moment. beats, openings and end come from song.mjs; without them there is no song yet. */
-export function play({seed,evening,teach,...plan}){
+ *  The song never waits for the match, which may be slower for a moment. beats, openings and end come from song.mjs; without them there is no song yet.
+ *  tape: the log of a match that is to be seen again. It holds the finger and the song, so nothing else is heard then. How long time waited for a finger is not in it, so that is always a second. */
+export function play({seed,evening,teach,tape=null,...plan}){
   const s=start(seed,{evening,teach}),log=[],due=[],go=()=>step(s,due);let{beats,openings,end}={...NOTHING,...plan}
   // tick, time: the match's clock, in whole steps and exactly. song, place: the song's in the same way. part: how much of the next step has gone by. waits: how long time has waited for the finger, from waited on.
-  let tick=0,time=0,song=0,place=0,part=0,still=0,waits=0,waited=0,beaten=-1e9,opened=0,beat=false,opens=null,last=false,given=-1,next=Infinity,x=0,y=0,moved=false
+  let tick=0,time=0,song=0,place=0,part=0,still=0,waits=0,waited=0,beaten=-1e9,opened=0,beat=false,opens=null,last=false,given=-1,next=Infinity,x=0,y=0,moved=false,row=0
   const write=(letter,x,y)=>{log.push([s.tick,letter,x,y]);due.push([letter,x,y])},settle=()=>{if(moved){moved=false;write("m",x,y)}},open=t=>{opens=openings.get(t);last=t===end;given=t;seek()}
+  // What the tape has for this step. Its next opening is so many steps of the match away.
+  const comes=()=>{for(let i=row;i<tape.length&&tape[i][0]<=s.tick;i++){const[,letter,x]=tape[i];if(letter==="u"||letter==="c"||letter==="w"&&x<=OPENS)return true}return false}
+  const feed=()=>{for(;row<tape.length&&tape[row][0]<=s.tick;row++){const r=tape[row];log.push(r);due.push(r.slice(1));if(r[1]==="w"){if(r[2]>OPENS)beaten=tick;else{opened=tick;next=-1}}}if(next<0)seek()}
   // The next opening after the song's place. An opening comes once, also when the sound goes back over it.
-  const seek=()=>{next=Infinity;for(const t of openings.keys())if(t>song&&t>given&&t<next)next=t}
+  const seek=()=>{next=Infinity;if(tape){for(let i=row;i<tape.length;i++){const[t,letter,x]=tape[i];if(letter==="w"&&x<=OPENS&&x>GONE){next=t;break}}}else for(const t of openings.keys())if(t>song&&t>given&&t<next)next=t}
   seek()
   return{s,log,tune:()=>recorded.tune({s}),
     /** The song's place, in steps. */
@@ -67,29 +71,29 @@ export function play({seed,evening,teach,...plan}){
     /** How long the match has lasted, in steps of the clock: exactly, up to the step it is at, since the last beat, and since the last opening. */
     get time(){return time},get age(){return tick},get since(){return time-beaten},get open(){return time-opened},
     /** How far the song is from the next opening and from the last, in steps. */
-    get next(){return next-place},get left(){return end-place},
+    get next(){return next-(tape?s.tick:place)},get left(){return end-place},
     /** How much of the next step has gone by, 0 to 1: for a picture between two steps. */
     get between(){return Math.min(1,part+(still>0?0:(time-tick)*pace(s,waits)))},
     /** The finger: d, m, u or c, at a place in the picture. Of all its moves within one step only the last is felt, and written down. */
-    send(letter,a,b){if(s.over||letter==="m"&&!log.length)return;x=tenth(a);y=tenth(b);if(letter==="m"){moved=true;return}settle();write(letter,x,y)},
+    send(letter,a,b){if(tape||s.over||letter==="m"&&!log.length)return;x=tenth(a);y=tenth(b);if(letter==="m"){moved=true;return}settle();write(letter,x,y)},
     /** The match goes on with other beats and openings from a place in a song on, in seconds; without any until the next song is known. */
     follow(plan,at=0){({beats,openings,end}=plan??NOTHING);song=Math.floor(at*HZ);place=at*HZ;given=-1;seek()},
     /** The sound is somewhere else in the same song. Beats that nobody heard do not count, but an opening is never lost. */
     jump(at){place=at*HZ;const to=Math.floor(place);while(next<=to)open(next);song=to;seek()},
     /** Time passes, seconds of it. now: where the song is then, if somebody knows it better. Nothing happens before the first touch. take: plays one step by calling what it is given. */
     run(secs,now=place/HZ+secs,take=play=>play()){
-      if(!log.length||s.over)return
+      if(!tape&&!log.length||s.over)return
       time+=secs*HZ;place=now*HZ
       // After a long pause the match goes on where it was, but the song has moved.
       const from=time-.1*HZ
       while(tick+1<=time&&!s.over){
-        tick++;const here=place-(time-tick)+1e-6;while(song+1<=here){song++;if(beats.has(song)&&tick-beaten>HZ/4){beat=true;beaten=tick}if(song===next)open(song)}
+        tick++;const here=tape?-1:place-(time-tick)+1e-6;while(song+1<=here){song++;if(beats.has(song)&&tick-beaten>HZ/4){beat=true;beaten=tick}if(song===next)open(song)}
         const v=pace(s,waits);if(v>=.1)waits=waited;else if(++waits>PATIENT)waited=PATIENT-AGAIN
         if(still>0)still--;else if(tick>from)part+=v
         // Time that waits for the finger waits no longer when it lifts.
-        const lift=v<.1&&due.some(r=>r[0]==="u"||r[0]==="c")
+        const lift=v<.1&&(tape?waits>HZ&&comes():due.some(r=>r[0]==="u"||r[0]==="c"))
         if(opens===null&&part<1&&!lift)continue
-        part=Math.max(0,part-1);settle();if(beat){write("w",x,y);beat=false}if(opens!==null){write("w",last?LAST:OPENS,Math.round(opens*100));opens=null;opened=tick}
+        part=Math.max(0,part-1);if(tape)feed();settle();if(beat){write("w",x,y);beat=false}if(opens!==null){write("w",last?LAST:OPENS,Math.round(opens*100));opens=null;opened=tick}
         // A robbery holds the picture for a moment.
         const cuts=s.cuts;take(go);if(s.cuts>cuts)still=Math.round(STILL*HZ)
       }

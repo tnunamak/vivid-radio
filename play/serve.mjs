@@ -37,7 +37,7 @@ export function createLab({ data = join(homedir(), ".local/share/game-lab"), rea
       if (path === "api/now") return send(200, JSON.stringify(players.count()), { "content-type": TYPES[".json"], "cache-control": "no-store" });
       if (path === "stamp.json") return send(200, JSON.stringify({ rules }), { "content-type": TYPES[".json"], "cache-control": "no-store" });
       // Old rules, taken from git, so an old match is watched in the game it was played in.
-      const past = /^at\/([0-9a-f]{16})\/((kit|games|versions)\/[a-z-]+\.mjs)$/.exec(path); if (past) { const dir = near(req) && find(past[1]); return dir ? send(200, await readFile(join(dir, past[2])), { "content-type": TYPES[".mjs"] }) : send(404); }
+      const past = /^at\/([0-9a-f]{16})\/((kit|games|versions|next(\/[a-z-]+)?)\/[a-z-]+\.mjs)$/.exec(path); if (past) { const dir = near(req) && find(past[1]); return dir ? send(200, await readFile(join(dir, past[2])), { "content-type": TYPES[".mjs"] }) : send(404); }
       if (kind && req.method === "GET") return near(req) ? send(200, await read(kind).catch(() => ""), { "content-type": "text/plain", "cache-control": "no-store" }) : send(404);
       if (kind) {
         if (req.method !== "POST" || !/^application\/json/.test(req.headers["content-type"] || "")) return send(405); let size = 0; const parts = []; for await (const c of req) { if ((size += c.length) > LIMIT) return send(413, "", { connection: "close" }); parts.push(c); }

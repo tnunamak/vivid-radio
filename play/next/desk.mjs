@@ -7,7 +7,7 @@ import { GAMES, look } from "./games.mjs";
 
 function openSession(id, page) {
   const { s, log } = page, { own, tune } = GAMES[id], mine = []; let at = 0;
-  return { seed: s.seed, height: H, tune: tune(page), get s() { return look(s); }, get log() { if (!own) return log; for (; at < log.length; at++) { const row = own(log[at]); if (row) mine.push(row); } return mine; } };
+  return { seed: s.seed, height: GAMES[id].height ?? H, tune: tune(page), get s() { return look(s); }, get log() { if (!own) return log; for (; at < log.length; at++) { const row = own(log[at]); if (row) mine.push(row); } return mine; } };
 }
 
 // The desk is there before the recorder, which joins it when it has loaded.

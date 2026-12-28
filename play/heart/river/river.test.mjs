@@ -25,6 +25,12 @@ test("letting go under a leap keeps the rings, makes the striker tumble and leav
   for(const side of[-1,1])for(const far of[80,120,170])for(const lift of[.35,.4,.47]){const s=call(lift,side,far);assert.equal(s.cuts,0);assert.equal(s.saves,1);assert.deepEqual(s.rings,[7,2,1]);assert.ok(s.players[1].tumble>0);assert.notEqual(s.heart.by,0)}
   const s=call(.42);for(let n=0;n<2*HZ&&s.heart.tower<0;n++)step(s,[to(s.heart.x-s.players[0].x,s.heart.y-s.players[0].y),to(s.heart.x-s.players[1].x,s.heart.y-s.players[1].y),none]);assert.equal(s.heart.tower,0)
 })
+test("a heart that is let go above the edge or at the side comes back by itself, without a jump",()=>{
+  for(const[x,y]of[[200,8],[200,-40],[11,300],[389,300],[12,20]])for(const v of[-500,0,300]){
+    const s=scene();Object.assign(s.players[0],{x:200,y:60});Object.assign(s.players[1],{x:200,y:560});Object.assign(s.players[2],{x:200,y:560});Object.assign(s.heart,{x,y,vx:0,vy:v,tower:-1,by:-1,since:0,loose:0});let back=null
+    for(let n=0;n<HZ;n++){const{x,y}=s.heart;run(s,1/HZ,none);if(s.heart.tower>=0)break;const way=Math.hypot(s.heart.x-x,s.heart.y-y);assert.ok(way<8,`from ${x},${y} to ${s.heart.x},${s.heart.y}`);if(s.heart.y>=70)back??=n;if(back!==null&&n>back)assert.ok(s.heart.y>=70)}
+    assert.ok(back!==null||s.heart.tower>=0,`${x},${y},${v}: still at ${s.heart.y}`)}
+})
 test("of two leaps the one that crosses the line first takes the heart, once",()=>{
   for(const first of[1,2]){const s=scene();for(const i of[1,2]){const q=s.players[i],side=i===1?1:-1;Object.assign(q,{x:200+side*(i===first?4:7),y:370,vx:-side*1200,vy:0,strike:(s.k.coil+.1)*HZ})}step(s,[still,none,none]);assert.equal(s.heart.tower,first);assert.equal(s.cuts,1);assert.equal(s.players[first].strike,-1)}
 })
