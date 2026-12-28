@@ -428,15 +428,20 @@ void main(){
   const seeds = Object.fromEntries(NAMES.map(n => [n, {size: KINDS[n].size, room: KINDS[n].room, known: KINDS[n].known, upright: KINDS[n].upright}])), sower = createSower(THREE, {kinds: seeds, noise: atlas.N, amount})
   // The page has a helper that carves. While it works the step only looks whether the answer is there. Where nobody can wait (a film, the first
   // picture) or no helper stands, the world is carved here in slices, to the same mesh.
-  // One that broke says so and is dropped at once. One that only says nothing is given 30 s of the garden's own time (its pictures): a slow phone has
-  // to fetch it and may work some seconds on a giant, and the page, carving a giant itself, would take 10 s and more, for the rest of the visit.
-  let helper = null, asked_ = 0, answer = null, waits = false
-  const alone = () => { helper?.terminate(); helper = null }
-  if (ctx.patient && typeof Worker === "function") try { helper = new Worker(new URL("./garden-carver.js", import.meta.url), {type: "module"}); helper.onmessage = e => { answer = e.data }; helper.onerror = helper.onmessageerror = alone } catch { /* carved here then */ }
+  // It has one request at a time: a world dropped meanwhile is still being worked on there, and the next is asked for after it. One that broke says so
+  // and is dropped at once. One that only says nothing is given 30 s of the garden's own time (its pictures): a slow phone has to fetch it and may work
+  // some seconds on a giant, and the page, carving a giant itself, would take 10 s and more, for the rest of the visit.
+  let helper = null, asked_ = 0, answer = null, waits = false, busy = false, since = 0 // since: when the request it works on was sent
+  const alone = () => { helper?.terminate(); helper = null; answer = null }
+  if (ctx.patient && typeof Worker === "function") try { helper = new Worker(new URL("./garden-carver.js", import.meta.url), {type: "module"}); helper.onmessage = e => { answer = e.data; busy = false }; helper.onerror = helper.onmessageerror = alone } catch { /* carved here then */ }
   function* carved(w, fine) { const fineness_ = fineness(w, fine), sun = sunFor(w)
-    if (helper && waits) { const n = ++asked_, grow = {slot: w.slot, families: w.families, growth: w.growth, feet: fine ? w.feet : null, sow: !fine, kinds: seeds, amount}; answer = null
-      try { helper.postMessage({seed, season, n, cell: w.cell, fineness: fineness_, sun: sun && Array.from(sun), grow}) } catch { alone() }
-      for (const since = now; helper && waits;) { yield; if (answer?.n === n) { const {solid} = answer; answer = null; return solid } if (now - since > 30) alone() } }
+    if (helper && waits) for (let n = 0; helper && waits;) {
+      if (!n && !busy) { n = ++asked_; busy = true; since = now; answer = null
+        const grow = {slot: w.slot, families: w.families, growth: w.growth, feet: fine ? w.feet : null, sow: !fine, kinds: seeds, amount}
+        try { helper.postMessage({seed, season, n, cell: w.cell, fineness: fineness_, sun: sun && Array.from(sun), grow}) } catch { alone() } }
+      yield
+      if (n && answer?.n === n) { const {solid} = answer; answer = null; return solid }
+      if (busy && now - since > 30) alone() }
     return yield* carve(w.form, fineness_, {sun}) }
   const loadingMeshes = new Map()
   const pourRocks = (immediate = false) => {
