@@ -46,6 +46,11 @@ test("with it on, nothing is loaded before the sea has come to rest, then the fo
 test("without a signal the sea is whole and has no match, and the switch can ask again", async () => {
   const s = stub(), p = phone(); s.fails = true; const host = createHost({page: p.page, below: p.lens}), sea = world(); await rests(host, sea); assert.equal(sea.joined.length, 0); const {length} = s.asked; host.picture(sea, {}); await settled(); assert.equal(s.asked.length, length, "it is not asked for with every picture"); s.fails = false; p.button.onclick(); p.button.onclick(); await settled(); assert.equal(sea.joined.length, 1); host.dispose()
 })
+test("when the files of the match do not come they are asked for again a minute later, and not where the games were turned off or the sea has gone", async () => {
+  for (const [what, leaves, joins] of [["stays", () => {}, 1], ["turned off", (h, p) => p.button.onclick(), 0], ["gone", h => h.lost(), 0]]) {
+    const s = stub(), p = phone(); s.fails = true; const host = createHost({page: p.page, below: p.lens}), sea = world(); await rests(host, sea); const {length} = s.asked; time += 50; host.picture(sea, {}); await settled(); assert.equal(s.asked.length, length, what); s.fails = false; leaves(host, p); time += 11; const next = what === "gone" ? world() : sea; for (let i = 0; i < 3; i++) { host.picture(next, {}); await settled() }
+    assert.equal(sea.joined.length + (next === sea ? 0 : next.joined.length), joins, what); host.dispose() }
+})
 test("a sea that has gone, a switch that was turned off or a radio that was left while the files came: nothing joins any more", async () => {
   for (const [what, leaves] of [["gone", h => h.lost()], ["built again", h => h.built(world(), {})], ["turned off", (h, p) => p.button.onclick()], ["left", h => h.dispose()]]) { const s = stub(), p = phone(), host = createHost({page: p.page, below: p.lens}), sea = world(); counted(host, sea); assert.equal(s.asked.length, 4); leaves(host, p); await settled(); assert.equal(sea.joined.length, 0, what) }
 })

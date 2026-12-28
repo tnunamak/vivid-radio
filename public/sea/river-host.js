@@ -22,9 +22,9 @@ const game = async () => { const sound = import(RIVER + "sound.mjs").catch(() =>
 /** page: the window. below: the line of the settings under which this one stands. visible(): does the radio show the sea? home(): somebody has come home, and the radio shows itself again. back: the step in the page's history, if the openings have it already (doors.js). says(what): for the report of how fast pictures come (live.js), and so never what somebody does: the match joins ("join"), "ten" seconds are over since, it could not ("unjoined"), or this device is too "slow" for one. */
 export function createHost({page = window, below = null, visible = () => true, home = () => {}, back: given = null, says = () => {}, clock = () => performance.now() / 1000, load = files}) {
   const back = given ?? createBack(page), games = createSwitch((() => { try { return page.localStorage } catch { return null } })()), can = suits(page), line = can && below ? lineIn(page.document, below, games) : () => {}
-  let all = null, coming = null, river = null, world = null, canvas = null, gone = false, still = null, asked = null, counts = null, quick = null, joined = null // still: the sea that has come to rest or has stood long enough. asked: the one that was asked to take the match in, which happens once
+  let all = null, coming = null, river = null, world = null, canvas = null, gone = false, still = null, asked = null, counts = null, quick = null, joined = null, again = null // still: the sea that has come to rest or has stood long enough. asked: the one that was asked to take the match in, which happens once
   const tells = what => { try { says(what) } catch { /* a report never touches a match */ } }
-  const fetched = () => coming ??= load().then(got => { all = got; make(); return true }, () => { coming = null; return false }) // a weak signal: the sea is whole without it
+  const fetched = () => coming ??= load().then(got => { all = got; make(); return true }, () => { coming = null; again = clock() + 60; return false }) // a weak signal: the sea is whole without it, and in a minute it is tried again
   /** The match joins the sea on show: calm water stands before the match that swims in it. */
   async function joins() {
     if (!can || !games.on || !quick || !still || still === asked || !await fetched() || gone || !games.on || !still || still !== world || still === asked) return
@@ -50,6 +50,7 @@ export function createHost({page = window, below = null, visible = () => true, h
     /** After every picture of the sea. busy: somebody is on the way into a game. */
     picture(now, on, busy = false) {
       if (now !== world) host.built(now, on); if (still === now && !quick && can && games.on) { const was = quick; quick = counts(clock()); if (quick) joins(); else if (was === null && quick === false) tells("slow") }
+      if (again !== null && clock() >= again) { again = null; joins() }
       river?.picture(visible() && !busy && all.page.mayAsk(world.water)); if (joined !== null && clock() - joined >= 10) { joined = null; tells("ten") }
     },
     dispose() { gone = true; deaf(); line(); try { river?.dispose() } finally { river = null; if (given) back.clear(host); else back.dispose() } },
