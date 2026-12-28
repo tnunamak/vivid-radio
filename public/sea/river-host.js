@@ -1,6 +1,7 @@
 // THE MATCH IN THE SEA AND THE RADIO'S PAGE. Everything the page does for a match stands here: whether there is one at all, when its files are loaded, what it may know
 // of the radio, and the phone's own Back. It needs no openings to the games (doors.js), and they know nothing of it.
 //
+// The sea stands and rests before any of this is loaded, and then the match joins it (sea.js, join). If a file does not come or the join fails, the listener keeps the sea and no heart ever comes.
 // With the switch off (river-switch.js), or where nobody could take a heart, not one of its files is asked for. The game itself comes later still, when a heart is on its way (river-page.js).
 import {createBack} from "./back.js"
 import {createSwitch, lineIn, suits} from "./river-switch.js"
@@ -18,35 +19,36 @@ const RIVER = "/play/heart/river/"
 const files = () => Promise.all([import("./calm.js"), import("./river.js"), import("./river-page.js"), import("./cues.js")]).then(([calm, river, page, cues]) => ({calm, river, page, cues}))
 const game = async () => { const sound = import(RIVER + "sound.mjs").catch(() => null); return {...await import(RIVER + "visit.mjs"), ...await sound} }
 
-/** page: the window. below: the line of the settings under which this one stands. visible(): does the radio show the sea? home(): somebody has come home, and the radio shows itself again. */
-export function createHost({page = window, below = null, visible = () => true, home = () => {}, load = files}) {
-  const back = createBack(page), games = createSwitch((() => { try { return page.localStorage } catch { return null } })()), can = suits(page), line = can && below ? lineIn(page.document, below, games) : () => {}
-  let all = null, coming = null, river = null, world = null, canvas = null, gone = false, owed = false // owed: it was turned on, and no sea has been built with the match since
+/** page: the window. below: the line of the settings under which this one stands. visible(): does the radio show the sea? home(): somebody has come home, and the radio shows itself again. back: the step in the page's history, if the openings have it already (doors.js). */
+export function createHost({page = window, below = null, visible = () => true, home = () => {}, back: given = null, load = files}) {
+  const back = given ?? createBack(page), games = createSwitch((() => { try { return page.localStorage } catch { return null } })()), can = suits(page), line = can && below ? lineIn(page.document, below, games) : () => {}
+  let all = null, coming = null, river = null, world = null, canvas = null, gone = false, still = null, asked = null // still: the sea that has come to rest. asked: the one that was asked to take the match in, which happens once
   const fetched = () => coming ??= load().then(got => { all = got; make(); return true }, () => { coming = null; return false }) // a weak signal: the sea is whole without it
+  /** The match joins the sea on show: calm water stands before the match that swims in it. */
+  async function joins() {
+    if (!can || !games.on || !still || still === asked || !await fetched() || gone || !games.on || !still || still !== world || still === asked) return
+    asked = still; try { await asked.join({calm: all.calm, river: all.river}) } catch (error) { console.warn("[jam] the match could not join the sea", error) }
+  }
   function make() {
     if (gone || river || !all || !games.on) return
     river = all.page.createRiver({load: game, sound: soundOf(page), station: stationOf(page), cuesFrom: all.cues.cuesFrom, page, stop: () => games.turn(false), moved: on => { if (on) { world?.hand?.home(); /* whoever still held the view lets go of it here: no lifted finger reaches it from now on (live.js) */ return back.set(host, () => river.end()) } back.clear(host); home() }})
     if (world) river.built(world, canvas)
   }
-  const deaf = games.hear(on => { river?.rest(!on); if (owed = on) { make(); fetched() } })
+  const deaf = games.hear(on => { river?.rest(!on); if (on) { make(); joins() } })
   const host = {
     /** The one step in the page's history, which the openings share when they are there too (doors.js). */
     back,
-    /** Asks for the files, if there is to be a match here at all. True once they are there. Never fails. */
-    ready: async () => can && games.on && fetched(),
-    /** What the sea takes in: calm water stands before the match that swims in it, and what else there is (others) between them. Undefined when there is nothing. A sea that was built without them has no match. */
-    parts(others) { if (!all || !games.on) return others; owed = false; return {calm: all.calm, ...others, river: all.river} },
-    /** Somebody has turned it on, and the sea on the page was built while it was off. No heart could come in it, so it has to be built once more. */
-    get lacks() { return owed && games.on && !!all && !!world && !world.water.match },
+    /** This sea stands on the page and has made all of itself ready. If there is to be a match here at all, its files are asked for now. Never fails. */
+    rested(now, on) { if (now !== world) host.built(now, on); still = now; return joins() },
     /** Somebody is in a match, or reads how it ended. */
     get on() { return !!river?.on },
     /** What the radio plays, before every step of the sea: the recording, what the sea hears of it, the place in it, whether it plays, and how loud it is. */
     hear(id, rows, at, playing, bands) { river?.hear(id, rows, at, playing, bands) },
     built(now, on) { world = now; canvas = on; river?.built(now, on) },
-    lost() { world = null; river?.lost() },
+    lost() { world = still = null; river?.lost() },
     /** After every picture of the sea. busy: somebody is on the way into a game. */
     picture(now, on, busy = false) { if (now !== world) host.built(now, on); river?.picture(visible() && !busy && all.page.mayAsk(world.water)) },
-    dispose() { gone = true; deaf(); line(); try { river?.dispose() } finally { river = null; back.dispose() } },
+    dispose() { gone = true; deaf(); line(); try { river?.dispose() } finally { river = null; if (given) back.clear(host); else back.dispose() } },
   }
   return host
 }
