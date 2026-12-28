@@ -105,7 +105,8 @@ export function withSound(game,{context,volume,bands=()=>null}){
       if(name==="coil")sign??=play(name,song);else acts(name,song)}
     if(sign&&!aimed())sign=cut(sign)
   }
-  globalThis.document?.addEventListener?.("visibilitychange",()=>{if(document.hidden)close(true)})
+  const page=globalThis.document,hidden=()=>{if(page.hidden)close(true)}
+  page?.addEventListener?.("visibilitychange",hidden)
   return Object.create(game,{
     begin:{value(...how){silent(()=>close());return game.begin(...how)}},
     touch:{value(letter,x,y,event){
@@ -115,5 +116,7 @@ export function withSound(game,{context,volume,bands=()=>null}){
     }},
     picture:{value(now,radio,shore){const v=game.picture(now,radio,shore);silent(()=>sounds(radio));return v}},
     stop:{value(){game.stop();silent(()=>close())}},
+    /** For good: silent at once and for ever, the page is let go, then the game's own. */
+    dispose:{value(){broken=true;each(()=>close(true),()=>page?.removeEventListener?.("visibilitychange",hidden));game.dispose?.()}},
   })
 }

@@ -121,6 +121,17 @@ test("no click where a sound ends or the volume changes, but mute, a hidden page
   // Ended and hidden in the same moment, as when somebody leaves the page.
   {const m=on();m.game.stop();document.hidden=true;for(const f of listeners)f();document.hidden=false;assert.equal(m.ac.wires,0)}
 })
+test("a game that is put away for good is silent at once, stays so, and lets go of the page",t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});ready()
+  const page=new Set(),had=globalThis.document;globalThis.document={hidden:false,addEventListener:(k,f)=>page.add(k+f),removeEventListener:(k,f)=>page.delete(k+f)};t.after(()=>{globalThis.document=had})
+  for(const own of[true,false])for(const fails of[{},{stop:true}])for(const stopped of[false,true]){
+    const m=by();let told=0;if(own)m.inner.dispose=()=>{told++;assert.equal(m.ac.wires,0,"the game was told first")}
+    assert.equal(page.size,1);m.wait(1);m.first();m.now([1],["strike",1,0]);assert.deepEqual(heard(m.ac),["coil"]);if(stopped)m.game.stop();m.ac.fails=fails;m.game.dispose()
+    assert.equal(m.ac.wires,0);assert.equal(page.size,0);assert.equal(told,own?1:0);if(!fails.stop)assert.equal(m.ac.played[0].to,m.ac.currentTime)
+    m.ac.fails={};m.view.phase="ready";m.first();m.now([1],["strike",1,0]);assert.equal(m.ac.played.length,1);assert.equal(m.ac.wires,0)
+    m.game.dispose();assert.equal(page.size,0)
+  }
+})
 test("however loud the song and however much sounds at once, there is a fixed limit",()=>{
   const flat=v=>Array(60).fill([v,v,v,v])
   for(const v of[190,204,255,1e4])assert.ok(loudness(flat(v),10)<=-18,`${v}`)
