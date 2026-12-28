@@ -17,35 +17,50 @@ function sea({at = 40, off = 12} = {}) {
   const went = (p, which) => { gate.local(p, a); const old = was[which]; was[which] = a.clone(); if (!old || room.door && !room.enter) return; const s = room[which] ? -1 : 1; if (old.z * s > 0 && a.z * s <= 0) { b.lerpVectors(old, a, old.z / (old.z - a.z)); if (gate.within(b.x, b.y)) room[which] ^= 1 } }
   let n = 0; const own = {c: new THREE.Vector3(off, 3, at), q: new THREE.Quaternion(), p: lead.position.clone()}
   return {camera, lead, water, room, own, gate, step() { // the director flies on by itself and writes first
-    n++; own.c.z -= .02; own.p.z -= .02; camera.position.copy(own.c); camera.quaternion.copy(own.q); lead.position.copy(own.p); lead.velocity.set(0, 0, -1.2); it.step({dt: 1 / 60, t: n / 60, lead}); went(lead.position, "lead"); went(camera.position, "cam") }}
+    n++; own.c.z -= .02; own.p.z -= .02; camera.position.copy(own.c); camera.quaternion.copy(own.q); camera.updateMatrixWorld(); lead.position.copy(own.p); lead.velocity.set(0, 0, -1.2); it.step({dt: 1 / 60, t: n / 60, lead}); went(lead.position, "lead"); went(camera.position, "cam") }}
 }
 
-test("going in, the lead goes first, the lens follows without a jump, and both are inside", () => {
+test("going in, the lead goes first, the lens follows without a jump, and stops where the picture is everything", () => {
   for (const [at, off] of [[40, 4], [30, -6], [14, 2]]) {
     const s = sea({at, off}); for (let i = 0; i < 5; i++) s.step(); assert.equal(s.water.door.enter(), true)
-    let last = s.camera.position.clone(), turn = s.camera.quaternion.clone(), leap = 0, spin = 0, leadIn = 0, camIn = 0
-    for (let i = 1; i < 200 && s.water.door.stage !== "in"; i++) { s.step(); leap = Math.max(leap, last.distanceTo(s.camera.position)); spin = Math.max(spin, turn.angleTo(s.camera.quaternion)); last = s.camera.position.clone(); turn = s.camera.quaternion.clone(); if (s.room.lead) leadIn ||= i; if (s.room.cam) camIn ||= i }
-    assert.equal(s.water.door.stage, "in", `from ${at} m`); assert.ok(leadIn && leadIn < camIn, "the lead is seen going through"); assert.ok(leap < at / 25 + .3, `${leap} m in one picture from ${at} m`); assert.ok(spin < .06, `${spin} radians in one picture`)
+    let last = s.camera.position.clone(), turn = s.camera.quaternion.clone(), leap = 0, spin = 0, leadIn = 0
+    for (let i = 1; i < 200 && s.water.door.stage !== "in"; i++) { s.step(); leap = Math.max(leap, last.distanceTo(s.camera.position)); spin = Math.max(spin, turn.angleTo(s.camera.quaternion)); last = s.camera.position.clone(); turn = s.camera.quaternion.clone(); if (s.lead.position.z < 0) leadIn ||= i; assert.ok(s.camera.position.z > 0, "the lens never leaves the sea") }
+    assert.equal(s.water.door.stage, "in", `from ${at} m`); assert.ok(leadIn && leadIn < 60 * part.GO * .8, "the lead is seen going in"); assert.ok(leap < at / 25 + .3, `${leap} m in one picture from ${at} m`); assert.ok(spin < .06, `${spin} radians in one picture`)
+    assert.deepEqual([s.room.lead, s.room.cam], [0, 0], "the sea has no second world to draw")
+    for (const [wide, high] of [[390, 844], [844, 390], [1280, 720]]) { s.camera.aspect = wide / high; s.camera.updateProjectionMatrix(); s.camera.updateMatrixWorld(); const hole = page.openingOn(s.gate, s.camera, {left: 0, top: 0, width: wide, height: high}); assert.ok(hole.r * .8 > Math.hypot(wide, high) / 2, `the opening reaches past every corner of ${wide}x${high}`); assert.deepEqual(page.layBehind(hole, wide, high), {s: 1, x: 0, y: 0}) }
   }
 })
 test("coming back ends exactly where the director is, without a jump on the way", () => {
   const s = sea(); for (let i = 0; i < 5; i++) s.step(); s.water.door.enter(); for (let i = 0; i < 230; i++) s.step(); assert.equal(s.water.door.stage, "in"); assert.equal(s.water.door.leave(), true)
-  s.step(); let last = s.camera.position.clone(), leap = 0, i = 0; for (; i < 500 && s.water.door.stage; i++) { s.step(); leap = Math.max(leap, last.distanceTo(s.camera.position)); last = s.camera.position.clone() }
-  assert.ok(i < 60 * (part.BACK + part.HOME) + 5); assert.deepEqual([s.room.lead, s.room.cam], [0, 0], "both came out"); s.step(); assert.ok(s.camera.position.distanceTo(s.own.c) < 1e-9); assert.ok(leap < 1.4, `${leap} m in one picture`)
+  let last = s.camera.position.clone(), leap = 0, i = 0; for (; i < 500 && s.water.door.stage; i++) { s.step(); leap = Math.max(leap, last.distanceTo(s.camera.position)); last = s.camera.position.clone() }
+  assert.ok(i < 60 * (part.BACK + part.HOME) + 5); s.step(); assert.ok(s.camera.position.distanceTo(s.own.c) < 1e-9); assert.ok(leap < 1.4, `${leap} m in one picture`)
+})
+test("an opening that goes away under somebody lets them down softly", () => {
+  const s = sea(); for (let i = 0; i < 5; i++) s.step(); s.water.door.enter(); for (let i = 0; i < 60; i++) s.step(); s.room.state = "away"; let last = s.camera.position.clone(), leap = 0
+  for (let i = 0; i < 400 && s.water.door.stage; i++) { s.step(); leap = Math.max(leap, last.distanceTo(s.camera.position)); last = s.camera.position.clone() } assert.equal(s.water.door.stage, null); assert.ok(leap < 1.4, `${leap} m in one picture`)
 })
 test("nobody falls into a game by accident, and whoever steers through one goes in", () => {
-  const swim = free => { const s = sea({at: 12, off: 0}); s.water.free = free; for (let i = 0; i < 700 && s.water.door.stage !== "in"; i++) s.step(); return s }
-  assert.equal(swim(0).room.lead, 0); assert.equal(swim(0).water.door.stage, null); assert.equal(swim(1).water.door.stage, "in")
+  const swim = (free, able = true) => { const s = sea({at: 12, off: 0}); s.water.free = free; s.water.door.able = able; for (let i = 0; i < 700 && s.water.door.stage !== "in"; i++) s.step(); return s }
+  assert.equal(swim(0).water.door.stage, null); assert.equal(swim(1).water.door.stage, "in"); assert.equal(swim(1, false).water.door.stage, null, "without a picture there is nothing to go into")
+  const s = sea({at: 22, off: 0}); s.water.free = 1; s.step(); assert.equal(s.water.door.near, true, "whoever swims at it is told what it is"); s.water.free = 0; s.step(); assert.equal(s.water.door.near, false)
 })
 test("a door does not open into a dive, from behind, or while it is still small", () => {
   const s = sea(); s.step(); assert.equal(s.water.door.ready, true); s.water.dive = {active: true, k: 1}; assert.equal(s.water.door.enter(), false); s.water.dive = null
   s.gate.open = .3; assert.equal(s.water.door.ready, false); s.gate.open = 1; s.camera.position.z = -10; assert.equal(s.water.door.ready, false)
 })
-test("doors are offered, rarely, and the sea's own rooms go first", () => {
-  const s = sea(); s.room.state = "away"; s.room.door = 0; for (let i = 0; i < 60 * 8; i++) s.step(); assert.equal(s.room.called, 0); for (let i = 0; i < 60 * 2; i++) s.step(); assert.ok(s.room.called > 0); assert.equal(s.room.mood, "door")
-  const t = sea(); t.room.state = "away"; t.room.door = 0; t.room.mood = "white"; for (let i = 0; i < 60 * 80; i++) t.step(); assert.equal(t.room.called, 0)
+test("a door comes after a minute, then minutes apart, never without its picture, and the sea's own rooms go first", () => {
+  const wait = (s, seconds) => { for (let i = 0; i < 60 * seconds; i++) s.step(); return s.room.called }, none = () => { const s = sea(); s.room.state = "away"; s.room.door = 0; return s }
+  const s = none(); assert.equal(wait(s, 40), 0); assert.equal(s.water.door.soon, false); wait(s, 15); assert.equal(s.water.door.soon, true, "in time to fetch the picture"); assert.equal(s.room.called, 0); assert.ok(wait(s, 10) > 0); assert.equal(s.room.mood, "door")
+  s.own.c.set(0, 3, 40); s.room.state = "open"; s.room.door = 1; s.step(); s.room.state = "away"; s.room.door = 0; s.room.called = 0; assert.equal(wait(s, 180), 0, "the next one is not for three minutes"); assert.ok(wait(s, 60) > 0)
+  const t = none(); t.room.mood = "white"; assert.equal(wait(t, 300), 0)
+  const u = none(); u.water.door.able = false; assert.equal(wait(u, 300), 0); u.water.door.able = true; u.water.door.offer = false; assert.equal(wait(u, 60), 0)
 })
-test("the page behind always covers the opening, and lies in its place when the opening is everything", () => {
+test("a door keeps away from the great moment of a song, and waits only for that one", () => {
+  const s = sea(); s.room.state = "away"; s.room.door = 0; s.water.cues = [{t: 40, size: .4}, {t: 75, size: 1}, {t: 95, size: .5}]
+  for (let i = 0; i < 60 * 74; i++) s.step(); assert.equal(s.room.called, 0); assert.equal(s.room.seat(), null, "nor does one that was asked for before find its place now")
+  let at = 74; for (; at < 200 && !s.room.called; at += 1 / 60) s.step(); assert.ok(at > 75 + part.BEFORE - 1 && at < 75 + part.BEFORE + 2, `${at} s`)
+})
+test("the picture behind always covers the opening, and lies in its place when the opening is everything", () => {
   for (const [w, h] of [[360, 740], [1280, 720], [740, 360]]) for (let r = 6; r < 900; r *= 1.07) for (const x of [0, w / 2, w]) for (const y of [0, h / 2, h]) {
     const lay = page.layBehind({x, y, r}, w, h); if (lay.s === 1) { assert.deepEqual([lay.x, lay.y], [0, 0]); continue }
     if (lay.s < .55) assert.ok(Math.abs(x - w / 2 - lay.x) + r * 1.2 <= w * lay.s / 2 + 1e-6 && Math.abs(y - h / 2 - lay.y) + r * 1.2 <= h * lay.s / 2 + 1e-6, `${w}x${h} r ${r}`)
@@ -111,4 +126,51 @@ test("the phone's Back leads to the sea at every moment, and never off the page"
   const p = phone(), way = page.createTrail(p); let away = true; p.tell(() => { way.moved(); way.fit(away) }); way.set(); for (let n = 0; n < 4; n++) { p.back(); p.settle(); assert.ok(!p.left, "Back number " + (n + 1)) }
   away = false; way.clear(); p.settle(); assert.equal(p.state, null, "and once home there is no step left over")
   const again = phone([null, {door: 1}]), next = page.createTrail(again); again.tell(() => next.moved()); again.settle(); assert.equal(again.state, null, "loaded again inside a game, the page takes the old step back itself"); assert.ok(!again.left)
+})
+
+// The page round the sea, as far as doors.js uses it.
+function around({reduced = false, saves = false, history = null} = {}) {
+  let clock = 0; const due = [], frames = [], all = [], asked = [], heard = {}
+  const element = kind => { const classes = new Set(), it = {kind, style: {}, hidden: false, kids: [], up: null, offsetWidth: 120, offsetHeight: 48, classList: {add: (...c) => c.forEach(x => classes.add(x)), remove: (...c) => c.forEach(x => classes.delete(x)), contains: c => classes.has(c), toggle: (c, on) => on ? classes.add(c) : classes.delete(c)},
+    append(...k) { for (const x of k) { x.up = it; it.kids.push(x) } }, before(x) { x.up = it.up; it.up.kids.splice(it.up.kids.indexOf(it), 0, x) }, remove() { it.up?.kids.splice(it.up.kids.indexOf(it), 1); it.up = null }, focus() { it.focused = true }, getBoundingClientRect: () => ({left: 0, top: 0, width: 390, height: 844})}; all.push(it); return it }
+  const trail = [null]; let at = 0
+  const view = {innerWidth: 390, innerHeight: 844, navigator: {connection: {saveData: saves}}, performance: {now: () => clock}, localStorage: {kept: {}, getItem(k) { return this.kept[k] ?? null }, setItem(k, v) { this.kept[k] = v }},
+    document: {createElement: element, head: element("head"), body: element("body")}, addEventListener: (k, f) => { heard[k] = f }, removeEventListener: k => { delete heard[k] },
+    history: {get state() { return trail[at] }, pushState(s) { trail.length = ++at; trail.push(s) }, back() { due.push([clock, () => { at--; heard.popstate?.() }]) }},
+    fetch: async url => { asked.push(url); return {ok: true, blob: async () => url} }, createImageBitmap: async (_, {resizeHeight}) => ({width: Math.round(resizeHeight * .7), height: resizeHeight, close() { this.closed = true }})}
+  const real = {setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout}
+  globalThis.setTimeout = (f, ms) => due.push([clock + ms, f]); globalThis.clearTimeout = n => { if (due[n - 1]) due[n - 1][1] = null }; globalThis.requestAnimationFrame = f => frames.push(f)
+  const order = ["one", "two", "three"], doors = page.createDoors({reduced: {matches: reduced}, wake() {}, setImmersive() {}, page: view, next: async last => { const id = order[(order.indexOf(last) + 1) % 3]; return {id, name: "Game " + id, picture: id + ".webp", page: "/play/?game=" + id} }})
+  const canvas = element("canvas"); view.document.body.append(canvas); const s = sea({off: 0}); s.water.shown = undefined; const world = {water: s.water, camera: s.camera}; s.room.state = "away"; s.room.door = 0; doors.built(world, canvas)
+  const it = {view, doors, s, canvas, asked, world, trail: () => at, byId: id => view.document.body.kids.find(k => k.id === id), press: () => { at--; heard.popstate() },
+    async run(seconds) { for (let i = 0; i < seconds * 60; i++) { clock += 1000 / 60; for (const d of due) if (d[1] && d[0] <= clock) { const f = d[1]; d[1] = null; f() } for (const f of frames.splice(0)) f(); if (!doors.inside) { s.step(); s.camera.updateMatrixWorld(); doors.picture(world, canvas) } if (i % 6 === 0) await null; if (i % 60 === 0) await new Promise(done => setImmediate(done)) } },
+    async come() { await it.run(55); s.own.c.set(0, 3, 40); s.own.p.set(4, 0, 31); s.room.state = "open"; s.room.door = 1; await it.run(.5) }, end() { doors.dispose(); Object.assign(globalThis, real); delete globalThis.requestAnimationFrame }}
+  return it
+}
+test("nothing is fetched until a door is due, and then one small picture and no page", async () => {
+  const it = around(); await it.run(40); assert.deepEqual(it.asked, []); await it.come(); assert.deepEqual(it.asked, ["one.webp"]); assert.equal(it.s.water.door.view.still.height, 512); assert.equal(it.byId("doorGame"), undefined); it.end()
+  const saver = around({saves: true}); await saver.run(120); assert.deepEqual(saver.asked, []); assert.equal(saver.s.room.called, 0, "none with Data Saver"); saver.end()
+})
+test("the words wait for a touch, and the button is there for whoever has no finger", async () => {
+  const it = around(); await it.come(); const sign = it.byId("doorSign"); assert.equal(sign.hidden, false); assert.equal(sign.textContent, "Play Game one"); assert.equal(sign.classList.contains("on"), false)
+  assert.equal(it.doors.tap({clientX: 5, clientY: 5}), false); await it.run(.1); assert.equal(sign.classList.contains("on"), true); await it.run(6); assert.equal(sign.classList.contains("on"), false); it.end()
+})
+test("a touch flies in, the game's page starts only when the sea has come to rest, and leaving takes it away again", async () => {
+  const it = around(); await it.come(); const hole = page.openingOn(it.s.gate, it.s.camera, {left: 0, top: 0, width: 390, height: 844}); assert.equal(it.doors.tap({clientX: hole.x, clientY: hole.y}), true); assert.equal(it.trail(), 1)
+  await it.run(2); assert.equal(it.byId("doorGame"), undefined, "nothing starts during the flight"); await it.run(1.5); const frame = it.byId("doorGame"), cover = it.byId("doorCover")
+  assert.equal(frame.src, "/play/?game=one"); assert.equal(it.doors.inside, true, "the sea rests"); assert.ok(cover.classList.contains("on"), "the picture lies over the game until it has drawn itself")
+  await it.run(7); assert.ok(cover.classList.contains("long"), "whoever waits long is offered the way out"); it.view.seaDoor.drawn(); assert.ok(!cover.classList.contains("on") && !cover.classList.contains("long")); assert.ok(frame.focused)
+  it.view.seaDoor.leave(); await it.run(.5); assert.equal(it.byId("doorGame"), undefined, "the game is gone with all that it held"); assert.equal(it.view.seaDoor, undefined); assert.equal(it.doors.inside, false); assert.equal(it.s.water.door.stage, "back")
+  await it.run(6); assert.equal(it.s.water.door.stage, null); assert.equal(it.trail(), 0, "no step is left in the history"); assert.ok(!it.view.document.body.classList.contains("atDoor")); assert.ok(!cover.classList.contains("on")); assert.ok(it.s.water.door.view.still, "the opening keeps its picture while it can be seen")
+  it.s.room.state = "away"; it.s.room.door = 0; await it.run(200); assert.deepEqual(it.asked, ["one.webp", "two.webp"], "the next door shows another game"); it.end()
+})
+test("Back leads to the sea from every part of the way", async () => {
+  for (const when of [1, 2.7, 3.5, 12]) { const it = around(); await it.come(); assert.ok(it.byId("doorSign").onclick()); await it.run(when); it.press(); await it.run(9); assert.equal(it.byId("doorGame"), undefined, `after ${when} s`); assert.equal(it.s.water.door.stage, null); assert.equal(it.trail(), 0); assert.ok(!it.view.document.body.classList.contains("atDoor")); assert.ok(!it.byId("doorCover").classList.contains("on")); assert.equal(it.doors.inside, false); it.end() }
+})
+test("whoever asked for less motion gets no flight, there or back", async () => {
+  const it = around({reduced: true}); await it.come(); const was = it.s.camera.position.clone(); assert.ok(it.byId("doorSign").onclick()); assert.equal(it.s.water.door.stage, null); await it.run(.5); assert.ok(it.byId("doorGame")); assert.ok(it.s.camera.position.distanceTo(was) < 1)
+  it.view.seaDoor.drawn(); it.view.seaDoor.leave(); await it.run(1); assert.equal(it.byId("doorGame"), undefined); assert.equal(it.trail(), 0); assert.ok(!it.view.document.body.classList.contains("atDoor")); it.end()
+})
+test("a sea that is built again leaves whoever is in a game in peace", async () => {
+  const it = around(); await it.come(); it.byId("doorSign").onclick(); await it.run(4); const fresh = sea(); it.doors.built({water: fresh.water, camera: fresh.camera}, it.canvas); assert.ok(it.byId("doorGame")); assert.ok(it.canvas.classList.contains("gone")); it.view.seaDoor.leave(); await it.run(1); assert.ok(!it.canvas.classList.contains("gone")); assert.ok(!it.view.document.body.classList.contains("atDoor")); it.end()
 })
