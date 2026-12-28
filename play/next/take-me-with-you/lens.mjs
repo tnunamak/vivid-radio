@@ -25,13 +25,20 @@ export function pairLens(v, p, b) {
   return { project, opacity };
 }
 
+// The sky draws back, with the moon and whoever is in it. The sea stays where it is, or rises to where `sea` says, on a low glass that has words under it.
+function away(v, { x, y, r, at, sea = v.horizon }) {
+  const { moon, project } = v, f = mix(1, r / moon.r, at), to = { x: mix(moon.x, x, at), y: mix(moon.y, y, at) };
+  return { ...v, horizon: mix(v.horizon, sea, at), scale: v.scale * f, moon: { ...moon, ...to, k: moon.k * f, r: moon.r * f }, project(a, b) { const q = project(a, b); return { x: to.x + (q.x - moon.x) * f, y: to.y + (q.y - moon.y) * f, k: q.k * f }; } };
+}
+
 // They are in: the pair turns once around each other in the light, and then the page says who won.
 export const DANCED = 2.3;
 
 // The hand lives in an undistorted band around the eye. Above that the
 // cylinder curves away from the viewer, so the crest and the moon stay in
 // the picture together. One body length always means the same near a catch.
-export function lens(s, w, h, end = 0, camera) {
+// rest: where the moon goes once the race has been seen to its end, { x, y, r, at }, with at from 0 to 1.
+export function lens(s, w, h, end = 0, camera, rest = null) {
   const p = s.bodies[0], sky = smooth(5, 23, p.y), bow = smooth(0, 1.2, end);
   const close = (camera?.close ?? 0) * (1 - bow);
   const arm = Math.min(48, h * .061), base = mix(arm, Math.min(w * .17, h * .105), bow);
@@ -74,5 +81,5 @@ export function lens(s, w, h, end = 0, camera) {
     moon.k = mix(moon.k, q.k, a);
     moon.r = K.radius * moon.k;
   }
-  return v;
+  return rest?.at > 0 ? away(v, rest) : v;
 }

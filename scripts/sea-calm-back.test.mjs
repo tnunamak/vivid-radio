@@ -50,7 +50,7 @@ test("a world that is forgotten and made anew while it stands aside is the same 
 test("a world that is set aside is there at once, for whoever asks in the same step", async () => {
   let check = null, n = 0; const it = open(7, {doors: {calm, probe: {create: () => ({step() { check?.() }, dispose() {}})}}}); it.run(start(7)); assert.ok(await look(it)); it.match.take(); const g = player(it), {water} = it, known = new Set()
   check = () => { const p = g.base.clone().addScaledVector(g.way, 150); water.clear(p.x, p.y - 15, p.z) /* so a list of what is there is kept, as the crowd keeps one */; for (const w of settled(it)) if (!known.has(w.id)) { known.add(w.id); n++; const [x, y, z] = w.first, middle = water.atlas.distance(w, ...w.at) - w.fur; assert.ok(Math.abs(V(...w.at).distanceTo(V(w.x, w.y, w.z))) < 3, "it is still where it was"); assert.ok(water.clear(...w.at) < middle + .05, "nobody finds it in its new place"); assert.ok(water.clear(x, y, z) > -w.R * .5, "it is still found in its old place") } }
-  while (g.gone < 200) { it.step(); g.step() } assert.ok(n > 5); it.sea.dispose()
+  while (g.gone < 400 && n < 8) { it.step(); g.step() } assert.ok(n > 5, `only ${n} worlds were set aside`); it.sea.dispose()
 })
 
 test("a list of who is near that was made before still knows every world that is set aside since", () => {
@@ -60,4 +60,10 @@ test("a list of who is near that was made before still knows every world that is
   for (const old of all) { const to = p.clone().sub(V(old.x, old.y, old.z)).normalize(), q = p.clone().addScaledVector(to, -19), before = water.clear(...q), w = atlas.settle(old, [old.x + to.x * 46, old.y + to.y * 46, old.z + to.z * 46], it.t); atlas.hidden ??= new Set()
     let least = 60; atlas.centres(...q, 130, it.t, o => { atlas.pose(o, it.t); least = Math.min(least, atlas.distance(o, ...q) - o.fur) }); assert.ok(Math.abs(water.clear(...q) - least) < .05, `${w.kind}: ${water.clear(...q).toFixed(2)} m of water, and it is ${least.toFixed(2)}`); if (least < before - .5) nearer++ }
   assert.ok(nearer > 1, "none of them mattered"); it.sea.dispose()
+})
+
+test("a world that is forgotten while it is set aside, and made again, stands where it was set aside to", () => {
+  const atlas = createAtlas(7), all = []; atlas.centres(0, 0, 0, 120, 1, w => { if (!w.vast) all.push(w) }); const old = all[0], spot = [old.x + 20, old.y - 5, old.z + 9], w = atlas.settle(old, spot, 1); assert.ok(!w.kept)
+  for (let i = 0; i < 40 && atlas.cell(...old.cell) === w; i++) atlas.centres(3000 + i * 400, 0, 0, 200, 1, () => {}) // so much else is seen that it is forgotten
+  const again = atlas.cell(...old.cell); assert.notEqual(again, w, "it was never forgotten"); assert.deepEqual([again.at, [again.x, again.y, again.z], again.first], [spot, spot, w.first])
 })

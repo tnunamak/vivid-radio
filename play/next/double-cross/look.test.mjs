@@ -16,7 +16,7 @@ import { sheet } from "./mark.mjs";
 import { BEATEN, DOOR, SAYS, VIOLET } from "./evening.mjs";
 import { crown } from "./crown.mjs";
 import { NAME } from "./name.mjs";
-import { ABC, write } from "./letters.mjs";
+import { ABC, write } from "../../kit/letters.mjs";
 import { opening } from "./title.mjs";
 import { finale } from "./last.mjs";
 import { seen as onGlass } from "../../kit/moment.mjs";
