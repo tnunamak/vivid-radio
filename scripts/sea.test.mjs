@@ -180,6 +180,17 @@ test("a stored score becomes one row for each sixtieth of a second", {skip: !exi
   const mean = (a, b) => rows.slice(a, b).reduce((s, r) => s + r.level, 0) / (b - a)
   assert.ok(mean(400, 700) > mean(40, 340), "loud is louder than quiet")
 })
+test("before Listen every visit draws a sea of its own, and an address can ask for one again", async () => {
+  const {visitSeed} = await alone("live.js"); let n = 0
+  const draw = () => [23, 4294967295, 5][n++]
+  assert.deepEqual([visitSeed("", draw), visitSeed("?sea=play", draw), visitSeed("?seed=x7", draw)], [23, 4294967295, 5])
+  assert.equal(visitSeed("?preview=1&seed=17", () => assert.fail("asked for, not drawn")), 17)
+  assert.ok(new Set(Array.from({length: 20}, () => visitSeed(""))).size > 15, "two visits do not open on the same sea")
+  assert.match(files["live.js"], /const visit = visitSeed\(location\.search\)/)
+  assert.match(files["live.js"], /seed = id \? parseInt\(id\.slice\(0, 8\), 16\) >>> 0 : visit\b/)
+  assert.match(files["live.js"], /\.\.\.\(!key && \{seed\}\)/, "a report never says which song")
+})
+
 test("the openings a listener saw last survive on the device, and damage counts as none", async () => {
   const {seen} = await import("data:text/javascript," + encodeURIComponent(files["live.js"].replace(/^import .*$/m, "const createSea = null, SILENCE = null")))
   const store = (kept => ({getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v }, kept}))({})
