@@ -932,6 +932,10 @@ test("a sheet that is bent says how thin it is, or the giant ones come out in ra
 test("no line of the sea ends in a backslash: behind a note in a shader it would take the next line of code away with the note", () => {
   const ends = text => /\\[ \t]*$/m.test(text); assert.ok(ends("float a; // so \\\nfloat b;")); assert.deepEqual(Object.keys(files).filter(name => ends(files[name])), [])
 })
+test("the shader that carves the distance asks for its forms in one place, or a phone builds all of them once more for each", () => {
+  const text = files["surface.js"], from = text.indexOf("const carveGLSL"), carve = text.slice(from, text.indexOf("const farGLSL", from)).replace(/\/\/[^\n]*/g, ""), calls = name => carve.split(name + "(").length - 2 // without the function itself
+  assert.ok(from > 0 && carve.length > 8000); assert.deepEqual(["shape", "field", "march", "slider", "skin"].map(calls), [1, 1, 1, 1, 1])
+})
 test("an outline never stands before the form it belongs to", () => assert.match(files["sea.js"], /o\.met && !hidden\.has\(o\.parent\) && stands\(o\)/))
 for (const name of ["phone", "strong"]) test("when every world near a still camera stands, no more are built: " + name, async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
