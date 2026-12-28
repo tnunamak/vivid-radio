@@ -41,7 +41,7 @@ const soon = (room, w, [s, v, l], R) => [s, s - 12].some(s => { const far = len(
 export function create({camera, water}) {
   const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), pose = () => ({p: V(), q: Q(), fov: 50, lead: V(), v: V(), f: V()})
   const shown = pose(), before = pose(), raw = pose(), left = pose(), dir = V(), to = V(), turn = Q(), none = Q(), lens = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere()
-  let state = "none", ready = null, room = null, seconds = 0, t = 0, dt = 1 / 60, waited = 0, asked = 0, work = null, plan = null, back = 0, reach = 0, adopt = false, host = 1, lead = null, spent = 0, watch = 0, n = 0
+  let state = "none", ready = null, room = null, seconds = 0, t = 0, dt = 1 / 60, waited = 0, asked = 0, work = null, plan = null, back = 0, reach = 0, adopt = false, host = 1, lead = null, spent = 0, watch = 0, n = 0, turns = 0
   const name = (x, y, z) => round(x) + "," + round(y) + "," + round(z), wanted = new Map(), out = new Map() // worlds that stand in the way, and those of them that are left out by now
   const steady = w => w.push ? 1.8 / (1 + w.R * .09) + 2 : 2 // it bobs, and the low notes lift it (pulse.js)
   const middle = w => [w.x + w.push[0], w.y + w.push[1], w.z + w.push[2]]
@@ -101,17 +101,17 @@ export function create({camera, water}) {
       const next = h + 1 < TURNS ? ahead / 5.5 + (h + 2 >> 1) * 5 * PI / TURNS : 99; found.sort((a, b) => a.cost - b.cost) // nothing sooner than that can come
       for (let tries = 0; found.length && found[0].cost < next + 1 && tries < 24; tries++) { const {c, doubt} = found.shift(); let bad = false
         if (full(4 + hall.length / 4)) yield; spent += 4 + hall.length / 4
-        if (fixed(c, -99, L) || hall.some(w => soon(room, w, along(c, w.x, w.y, w.z), w.R) && arched(w.arch, c, -99, L)) || !(yield* straight(lead.position, c))) continue
+        if (fixed(c, -99, L + 60) || hall.some(w => soon(room, w, along(c, w.x, w.y, w.z), w.R) && arched(w.arch, c, -99, L)) || !(yield* straight(lead.position, c))) continue
         for (const w of doubt) if (yield* touches(w, c, -99, L + SPARE)) { bad = true; break }
         if (bad || !(yield* bare(c, near))) continue
-        wanted.clear(); yield* reserve(c, -40, L + SPARE); return {c, L} }
+        wanted.clear(); yield* reserve(c, -40, L + SPARE); if (yield* straight(lead.position, c)) return {c, L} } /* it swam on meanwhile, and all things bob: once more from where it is now */
     }
     // Nothing here. Most often it is beside a wonder, for that is where a ride leads: away from what is largest and nearest, and then once more.
     dir.set(cos(yaw), 0, sin(yaw)); for (const w of near) { const x = P.x - w.x, z = P.z - w.z, far = len(x, P.y - w.y, z), k = w.R * w.R / max(far * far, 100) * 3 / max(1, len(x, z)); dir.x += x * k; dir.z += z * k } dir.normalize()
     match.aim = {x: P.x + dir.x * 60, y: P.y, z: P.z + dir.z * 60, way: {x: dir.x, y: 0, z: dir.z}}; return null
   }
   // Can the lead simply swim there?
-  function* straight(P, c) { const x = c.x - P.x, y = c.y - P.y, z = c.z - P.z, far = len(x, y, z); for (let r = 4; r < far; r += 4) { if (full(6)) yield; spent += 6; if ((water.clear?.(P.x + x * r / far, P.y + y * r / far, P.z + z * r / far) ?? 60) < 2) return false } return true }
+  function* straight({x: X, y: Y, z: Z}, c) { const x = c.x - X, y = c.y - Y, z = c.z - Z, far = len(x, y, z); for (let r = 2; r < far;) { if (full(6)) yield; spent += 6; const d = water.clear?.(X + x * r / far, Y + y * r / far, Z + z * r / far) ?? 60; if (d < 2) return false; r += clamp(d / 1.4 - 1, 1.5, 8) } return true }
   // The last word belongs to the sea itself: is there water, but for what will be left out?
   function* bare(c, near) {
     for (let s = -room.back; s < 45; s += 4) for (let v = -room.high + 1; v < room.above; v += 4) for (const l of v > room.high ? [0] : [-room.wide / 2 + .5, 0, room.wide / 2 - .5]) {
@@ -132,22 +132,23 @@ export function create({camera, water}) {
   const unseen = w => { if (farOff(w)) return true; const R = w.form ? w.bound : w.R * BOUND, d = len(w.at[0] - shown.p.x, w.at[1] - shown.p.y, w.at[2] - shown.p.z); ball.center.set(...w.at); ball.radius = R + d * .04 + (d < 45 ? 1.5 : PAD); /* close by it goes at the last moment, even if its shadow is missed */ return !lens.intersectsSphere(ball) }
   const keep = () => {
     if (n % 10 || !(out.size || plan)) return
-    const {atlas} = water, sea = w => !w.wonder && !w.arch, stir = w => sea(w) && atlas.stir(w, t); let changed = false
-    if (plan) for (const [id, w] of wanted) if (!out.has(id) && (state === "playing" || w.wonder)) { stir(w); if (state === "playing" && unseen(w) || empty(w)) { out.set(id, w); if (w.arch) w.arch.away = true; if (sea(w)) { (atlas.hidden ??= new Set()).add(id); changed = true } } }
-    if (state !== "playing") for (const [id, w] of out) if (!wanted.has(id)) { stir(w); if (farOff(w)) { out.delete(id); if (w.arch) w.arch.away = false; if (sea(w)) { atlas.hidden.delete(id); changed = true } } }
+    const {atlas} = water, sea = w => !w.wonder && !w.arch, stir = w => sea(w) && atlas.stir(w, t), open = plan ? [...wanted.values()].filter(w => w.wonder && !out.has(w.id)) : [], asks = new Set(); let changed = false; spent += (wanted.size + out.size) / 20
+    for (let i = min(8, open.length); i--;) asks.add(open[turns++ % open.length]) // a long way has dozens of wonders' places: some of them each time
+    if (plan) for (const [id, w] of wanted) if (!out.has(id) && (state === "playing" || w.wonder)) { stir(w); if (state === "playing" && unseen(w) || asks.has(w) && empty(w)) { out.set(id, w); if (w.arch) w.arch.away = true; if (sea(w)) { (atlas.hidden ??= new Set()).add(id); changed = true } } }
+    if (state !== "playing" && !plan && !work) /* a search cannot know of them: they would come back into its way */ for (const [id, w] of out) { stir(w); if (farOff(w)) { out.delete(id); if (w.arch) w.arch.away = false; if (sea(w)) { atlas.hidden.delete(id); changed = true } } }
     if (changed) atlas.changes++
   }
 
   // ---- the lens
   const write = o => { camera.position.copy(o.p); camera.quaternion.copy(o.q); if (camera.fov !== o.fov) { camera.fov = o.fov; camera.updateProjectionMatrix() } camera.updateMatrixWorld() }
   const read = o => { o.p.copy(camera.position); o.q.copy(camera.quaternion); o.fov = camera.fov; if (lead) { o.lead.copy(lead.position); o.v.copy(lead.velocity); o.f.copy(lead.forward) } }
-  const free = (P, d, far) => { for (let r = min(2.4, far); r < far; r += .5) if ((water.clear?.(P.x + d.x * r, P.y + d.y * r, P.z + d.z * r) ?? 99) < 1) return max(2.4, r - .5); return far }
+  const free = (P, d, far) => { for (let r = min(2.4, far); r < far;) { spent += 6; const room = water.clear?.(P.x + d.x * r, P.y + d.y * r, P.z + d.z * r) ?? 99; if (room < 1) return max(2.4, r - .5); r += max(.5, room / 1.4 - 1) } return far }
 
   // What must come to its end first. Each of them ends by itself, for none begins anew while .on.
   const taken = () => !!(match.held || water.free > .02 || water.looks || water.dive?.active || water.dive?.k > 0 || water.portal?.lead || water.portal?.cam || water.plane?.active || water.door?.stage || water.pearls?.on || water.sun?.still === false) // we may yet be led elsewhere
   const busy = () => { const g = water.portal; return !!(g && g.state !== "away" && g.gate?.open > .004 || water.temple?.on || water.morph?.on || water.song?.flying > 0 || water.beasts?.some(b => len(b.x - lead.position.x, b.y - lead.position.y, b.z - lead.position.z) < 32) || water.kit?.guests.some(x => x.state !== "gone" && x.home === "stand")) } // it goes while the search runs
   // From s metres along the way: is anything of what must go in the picture? And: the way begins there now.
-  const opens = (c, s) => ![...wanted.values()].some(w => { if (w.wonder && out.has(w.id)) return false; const at = along(c, ...middle(w)); at[0] -= s; return soon(room, w, at, (w.form ? w.bound : w.R * BOUND) + steady(w)) })
+  const opens = (c, s) => { spent += wanted.size / 20; return !fixed(c, s - 99, s + plan.L) && ![...wanted.values()].some(w => { if (w.wonder && out.has(w.id)) return false; const at = along(c, ...middle(w)); at[0] -= s; return soon(room, w, at, (w.form ? w.bound : w.R * BOUND) + steady(w)) }) }
   const slide = s => { const {c} = plan; c.x += c.wx * s; c.z += c.wz * s; plan.to -= s; ready.from.x = c.x; ready.from.z = c.z; ready.length = min(plan.L, plan.to - 60); Object.assign(match.aim, ready.from) }
   const drop = () => { ready = plan = work = match.aim = null; wanted.clear() } // the only way to give up a plan: work that is left over would go on with a plan that is gone
   const end = refused => { state = "none"; drop(); match.refused = refused }
@@ -168,7 +169,7 @@ export function create({camera, water}) {
       if (state === "ready" || state === "playing") { // straight on, from where the game is now
         const c = plan.c, from = ready.length, length = max(from, match.gone + more * ready.speed); if (length === from) return true
         if (fixed(c, from, length)) return false
-        ready.length = plan.L = length; seconds = ready.seconds = length / ready.speed; const old = work, start = plan.to; plan.to = max(plan.to, length + SPARE); work = function* () { if (old) yield* old; yield* reserve(c, start - 60, plan.to) }(); return true }
+        ready.length = plan.L = length; seconds = ready.seconds = length / ready.speed; const old = work, here = {...c}, start = plan.to, to = plan.to = max(start, length + SPARE); work = function* () { if (old) yield* old; yield* reserve(here, start - 60, to) }(); return true } // measured from here, wherever the start slides to meanwhile
       if (state === "looking") { if (more > seconds) { seconds = more; drop() } return true }
       room = sized; room.speed = clamp(room.speed, 2, 5.2)
       seconds = more; state = "looking"; match.refused = false; match.gone = waited = asked = 0; host = 1; drop()
@@ -184,7 +185,7 @@ export function create({camera, water}) {
     },
     /** The director calls this first in its step, while the lens and the lead still are as they were last shown. own = what it goes on from. */
     before(own, frame) {
-      lead = frame.lead; ({t, dt} = frame); n++; if (state === "none" && !out.size && !watch) return; watch = max(0, watch - 1); lens.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+      lead = frame.lead; ({t, dt} = frame); n++; spent = 0; if (state === "none" && !out.size && !watch) return; watch = max(0, watch - 1); lens.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
       read(shown); before.p.copy(shown.p); before.q.copy(shown.q); before.fov = shown.fov; before.lead.copy(shown.lead); before.v.copy(shown.v); before.f.copy(shown.f)
       if (state === "playing" || adopt) { own.p.copy(shown.lead); own.v.copy(shown.v); own.f.copy(shown.f); adopt = false }
       keep()
@@ -194,7 +195,7 @@ export function create({camera, water}) {
   return {
     step(frame) {
       if (state === "none") return
-      const P = lead.position; spent = 0; asked += dt; host = max(0, host - dt * .4); if (water.cast) water.cast.host = min(water.cast.host, host) // no great beast swims through
+      const P = lead.position; asked += dt; host = max(0, host - dt * .4); if (water.cast) water.cast.host = min(water.cast.host, host) // no great beast swims through
       if (state === "looking") {
         const waits = taken(); if (!waits && !plan) waited += dt
         if (waited > PATIENCE || asked > LONGEST) return end(true)
@@ -209,15 +210,14 @@ export function create({camera, water}) {
         if (len(max(0, abs(s - on) - 3), off) > 11) { state = "looking"; drop(); waited = asked = 0 } // the listener has swum off
       }
       if (state === "ready" || state === "playing") { if (work?.next().done) work = null; match.ends = t + (ready.length - match.gone) / ready.speed }
-      match.spent = spent
       if (state === "back") { // both lenses look after the same lead: from one to the other round it, never through it
         back += dt / HOME; const k = smooth(back), a = dir.subVectors(left.p, left.lead).length(), b = to.subVectors(camera.position, P).length()
-        if (back >= 1) { end(false); return }
+        if (back >= 1) return end(false)
         turn.setFromUnitVectors(dir.divideScalar(a), to.divideScalar(b)); dir.applyQuaternion(turn.slerp(none.identity(), 1 - k)); const l = Math.exp(Math.log(a) * (1 - k) + Math.log(b) * k), now = free(P, dir, l)
         if (reach < 0) reach = 0; reach += (l - now - reach) * (1 - Math.exp(-dt * (l - now > reach ? 9 : 2))); const fov = left.fov + (camera.fov - left.fov) * k
         camera.position.copy(P).addScaledVector(dir, max(2.4, l - reach * min(1, 4 * (1 - k)))); camera.quaternion.copy(turn.copy(left.q).slerp(camera.quaternion, k)); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld()
       }
-      read(raw)
+      match.spent = spent; read(raw)
     },
     dispose() { water.atlas?.hidden?.clear(); if (water.match === match) delete water.match },
   }
