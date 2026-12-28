@@ -133,3 +133,43 @@ for (const when of ["is built", "takes its first step"]) test(`a part that fails
   await assert.rejects(a.join({...MATCH, bad}), /no memory/); assert.equal(a.scene.children.length, things, "it stays in the picture"); assert.deepEqual(Object.keys(a.water), keys); assert.equal(gone, 1); const n = steps; run(120); assert.equal(steps, n, "it steps on"); assert.equal(seen(a), seen(b))
   a.renderer.compile = had; await a.join(MATCH); run(10); assert.equal(mine(a).length, 3, "the next try may succeed"); a.dispose(); b.dispose(); assert.equal(gone, 1)
 })
+
+// The first use of a thing's shader throws, as when the card has no memory left for its points.
+const cold = (sea, which) => { const had = sea.renderer.render, it = {thrown: 0}; sea.renderer.render = (scene, lens) => { const o = scene.children[0]; if (scene.children.length === 1 && Object.hasOwn(o, "children") && o.material && which(o)) { it.thrown++; it.at = o.name; throw Error("no memory") } return had.call(sea.renderer, scene, lens) }; return it }
+const ribbon = o => /uL\[/.test(o.material.vertexShader + o.material.fragmentShader), theirs = o => o.name === "deep" || !!o.material.uniforms?.uBand
+const hushed = t => { const {warn} = console, said = []; console.warn = (...a) => { said.push(a) }; t.after(() => { console.warn = warn }); return said }
+for (const parallel of [false, true]) test(`something that joined and cannot be drawn while the rest is made ready is refused alone, on a card that builds ${parallel ? "beside" : "between"} the pictures`, async t => {
+  const it = await page(t, {parallel}), said = hushed(t); let joined; await it.begin(() => { joined = it.early() }); await joined
+  const {renderer, scene} = it.sea, fault = cold(it.sea, ribbon), waits = () => { let n = 0; scene.traverse(o => { if (o.material && !theirs(o) && !o.layers.mask) n++ }); return n }; let then = -1
+  it.water.match.ask({seconds: 60}); it.covered = true; const rest = it.rest(); rest.catch(() => {}); const band = it.things().find(ribbon); it.each = () => { band.visible = true /* in sight, so it goes before the others */; if (fault.thrown && then < 0) { then = waits(); assert.equal(renderer.getRenderTarget(), null, "it still draws into the small picture") } }
+  await it.pictures(2500, () => it.over); assert.ok(it.over, "the rest never came to its end"); it.hidden = true; it.sea.wakePreparation() /* what only a rare world needs waits for a hidden page */; let ended = false; rest.then(() => { ended = true }); for (let i = 0; i < 2000 && !ended; i++) { it.sea.wakePreparation(); await new Promise(setImmediate) } assert.ok(ended); assert.equal(fault.thrown, 1); assert.equal(said.length, 1); assert.ok(then > 0, "nothing ordinary was left to come"); assert.equal(waits(), 0, "an ordinary thing was lost with it")
+  assert.equal(it.water.match.ask({seconds: 60}), false); assert.ok(it.things().some(o => !o.layers.mask))
+})
+for (const parallel of [false, true]) test(`an ordinary thing that cannot be drawn still ends the rest, on a card that builds ${parallel ? "beside" : "between"} the pictures`, async t => {
+  const it = await page(t, {parallel}); await it.begin(); const fault = cold(it.sea, o => !theirs(o)); it.covered = true; let why; const rest = it.rest().catch(error => { why = error }); await it.pictures(2500, () => why || it.over); await rest; assert.match(String(why), /no memory/); assert.equal(fault.thrown, 1)
+})
+test("after a refusal the match is silent: it looks at nothing, sends nobody away, lowers nothing, and nothing more of it goes to the card", async t => {
+  const it = await settled(t), said = hushed(t); await it.early(); const {match} = it.water; let left = 0; it.water.kit = {guests: [{state: "gone", leave() { left++ }}]}; it.water.cast = {host: 1}
+  match.watch({seconds: 60}); it.bad = x => OWN.test(x); it.sea.next(songOf(300, 9)); await it.pictures(12, () => said.length); assert.equal(said.length, 1); const links = it.own().length; assert.ok(links < 3)
+  for (let i = 0; i < 40; i++) { it.sea.step(SILENCE); assert.equal(match.spent, 0, "it still looks round") } assert.equal(match.watch({seconds: 60}), false); assert.equal(match.ask({seconds: 60}), false); assert.ok(match.refused && match.state === "none" && match.near === null)
+  it.sea.next(songOf(300, 10)); await it.pictures(30); assert.deepEqual([left, it.water.cast.host, it.own().length, said.length], [0, 1, links, 1]); assert.equal(match.watch(null), true)
+  // the same when it comes in the middle of a search
+  const two = await settled(t, {parallel: true}); await two.early(); two.late = x => OWN.test(x); assert.equal(two.water.match.ask({seconds: 60}), true); await two.pictures(100); two.bad = x => OWN.test(x); two.late = null; two.water.cast = {host: 1}; await two.pictures(20, () => two.water.match.state === "none"); assert.ok(two.water.match.refused); const {host} = two.water.cast; two.water.match.ask({seconds: 60}); await two.pictures(10); assert.equal(two.water.cast.host, host)
+})
+test("a film that is joined by a shader that does not link says so and stays as it was", async () => {
+  const plan = songOf(60, 3), a = film(3, null, plan), b = film(3, null, plan), run = (from, to) => { for (let i = from; i < to; i++) for (const s of [a, b]) s.step(plan[i]) }; run(0, 200)
+  const gl = a.renderer.getContext(), things = a.scene.children.length, keys = Object.keys(a.water), late = new Set(), {createProgram, getProgramParameter} = gl, {error} = console; console.error = () => {}
+  gl.createProgram = () => { const p = {}; late.add(p); return p }; gl.getProgramParameter = (p, k) => k === "LINK_STATUS" ? !late.has(p) : getProgramParameter(p, k)
+  try { await assert.rejects(a.join(MATCH), /does not link/) } finally { console.error = error } assert.equal(a.scene.children.length, things); assert.deepEqual(Object.keys(a.water), keys); run(200, 320); assert.equal(seen(a), seen(b))
+  Object.assign(gl, {createProgram, getProgramParameter}); await a.join(MATCH); assert.equal(mine(a).length, 3); a.dispose(); b.dispose()
+})
+test("of two joins of one name at once the first counts, and a sea that goes meanwhile takes nobody", async () => {
+  const sea = film(3, null, null); sea.step(SILENCE); let made = 0; const part = {create: () => { made++; return {step() {}, dispose() { made-- }} }}
+  const [one, two] = await Promise.allSettled([sea.join({part}), sea.join({part})]); assert.equal(one.status, "fulfilled"); assert.match(String(two.reason), /already has part/); assert.equal(made, 1)
+  const late = sea.join({late: part}); sea.dispose(); await assert.rejects(late, /has gone/); assert.equal(made, 0)
+})
+test("a program is a guest as long as nobody but what joined uses it", async t => {
+  const it = await settled(t), {renderer, scene, camera} = it.sea, {programs} = renderer.info, of = o => renderer.properties.get(o.material).currentProgram; assert.ok(programs.length && !programs.some(it.sea.guest)); await it.early(); it.sea.next(songOf(300, 9)); await it.pictures(12)
+  const own = it.things().map(of); assert.equal(own.length, 3); assert.deepEqual(programs.filter(it.sea.guest).sort((a, b) => a.id - b.id), own.sort((a, b) => a.id - b.id))
+  const band = it.things().find(ribbon), twin = new THREE.Mesh(band.geometry, band.material.clone()); scene.add(twin); renderer.compile(twin, camera, scene); assert.equal(of(twin), of(band), "three shares it"); assert.equal(it.sea.guest(of(band)), false); twin.material.dispose(); assert.equal(it.sea.guest(of(band)), true); scene.remove(twin)
+})
