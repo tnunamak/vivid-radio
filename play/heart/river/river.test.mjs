@@ -101,3 +101,11 @@ test("a strike surprises a rival; who strikes again and again is known",()=>{
 test("nobody can stop the match by holding the heart still beside the bright current",()=>{
   for(let seed=0;seed<12;seed++){const s=begin(seed,{},0),hands=CAREER[0].map((n,i)=>createHand(n,seed+i,i+1));let t=0;while(s.players[1].strike<0&&s.players[2].strike<0&&t++<20*HZ)step(s,[to(-1,0),...hands.map(h=>h(s))],{beat:t%60===0});assert.ok(t<20*HZ,`match ${seed}`)}
 })
+test("a rival decides from what it has seen, never from what is so now",()=>{
+  // Two worlds that were alike until a moment ago. In one of them the tower and its heart are somewhere else now: that cannot change what a rival does.
+  let struck=0;for(let seed=0;seed<600;seed++){
+    const hands=[0,1].map(()=>createHand(CAREER.at(-1)[0],seed,1)),worlds=[0,1].map(()=>{const s=scene();s.heart.loose=9;return s});let out
+    for(let t=0;t<HZ;t++){if(t===HZ-20){const[,b]=worlds;b.players[0].x+=170;b.heart.x+=170;b.heart.loose=0}out=worlds.map((s,i)=>{s.tick=t;const o=hands[i](s);return JSON.stringify(o)});assert.equal(out[0],out[1],`seed ${seed}, step ${t}`);if(t>=HZ-20&&JSON.parse(out[0]).strike)struck++}
+  }
+  assert.ok(struck>5,`${struck}`)
+})

@@ -1,5 +1,5 @@
 import{Math}from"../../kit/maths.mjs" // Every phone rounds sin and hypot in its own way; these come out alike everywhere, so a match can be played again.
-import{HZ,W,random,current,reaches}from"./rules.mjs"
+import{HZ,W,random,current,across}from"./rules.mjs"
 // What a hand does when it sees a strike coming: wait for the last moment, let go at once, or nothing (what is left to 1).
 // react: of those who wait, how many go by the leap itself and not by the count. feint: how many strikes are broken off.
 // fair: how much more it goes for the leader, and how much less for one who is behind. learn: how much less often it is surprised by a striker after each strike.
@@ -34,7 +34,7 @@ export function createHand(style,seed,i,{late=STYLES[style].late??30}={}){
       let j=-1;for(let n=0;n<3&&j<0;n++)if(n!==i&&past[m+P+n*WIDE+STRIKE]>=0)j=n
       if(j>=0&&tower===i){
         const sign=seen-past[m+P+j*WIDE+STRIKE]
-        if(!planned||sign>end){const c=r(),blind=(1-w.learn)**known[j]++;planned=true;end=sign+(k.coil+k.leap+k.past)*HZ;at=c<1-(1-w.wait)*blind?sign+(k.coil+(r()<w.react?late/HZ+.02+.03*r():.14+w.sd*gauss()))*HZ:c<1-(1-w.wait-w.flinch)*blind?now.tick+.05*r()*HZ:1e9}
+        if(!planned||sign>end){const c=r(),blind=Math.pow(1-w.learn,known[j]++);planned=true;end=sign+(k.coil+k.leap+k.past)*HZ;at=c<1-(1-w.wait)*blind?sign+(k.coil+(r()<w.react?late/HZ+.02+.03*r():.14+w.sd*gauss()))*HZ:c<1-(1-w.wait-w.flinch)*blind?now.tick+.05*r()*HZ:1e9}
       }
       // The strike was broken off, and one has seen it in time.
       else planned=false
@@ -54,7 +54,10 @@ export function createHand(style,seed,i,{late=STYLES[style].late??30}={}){
     if(room<20||room>W-20)side=-side;else if(tower>=0&&Math.sign(qx[o]-mx)===side&&Math.abs(qx[o]-mx)>Math.abs(me.x-mx)&&mx-side*150>20&&mx-side*150<W-20)side=-side
     // It waits until there is something to win, but not for ever: a heart that is only held gets struck at too.
     const urge=tower<0?0:loose>=w.wants?w.eager*(1+w.fair*lead(m,tower)):seen-since>6*HZ?w.eager:0
-    if(tower>=0&&r()<urge/HZ&&reaches(now,i)){trick=r()<w.feint?Math.round(k.coil*HZ*(.65+.3*r())):0;go(mx-me.x,my-me.y);out.strike=true;return out}
+    if(tower>=0&&r()<urge/HZ&&!me.tumble&&!me.tired){
+      // It swipes where it believes the line to be. If the line has swum out of reach meanwhile, nothing comes of it.
+      const u=across(ty,y),a=tx+u*(x-tx)-me.x,b=ty+u*(y-ty)-me.y;if(Math.hypot(a,b)<=k.reach){trick=r()<w.feint?Math.round(k.coil*HZ*(.65+.3*r())):0;swim(out,a,b);out.strike=true;return out}
+    }
     // Where only one side has room, one waits higher and one lower.
     const both=Math.sign(qx[o]-mx)===Math.sign(me.x-mx),high=both?(me.y>qy[o]?80:-80):20
     return go(mx+side*150-me.x,Math.max(80,Math.min(540,my+high))-me.y)

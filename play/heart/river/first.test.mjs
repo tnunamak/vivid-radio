@@ -14,8 +14,13 @@ const words=(seed,more)=>{const out=[];first(seed,{...more,each(m,t){const{text}
 test("the first strike comes when there is something to lose, waits for the lift, and keeps the rings",()=>{
   for(let seed=1;seed<=12;seed++){let struck=null,saved=null;const m=first(seed,{style:"waits",before(m){const s=m.s;if(struck===null&&s.players.some((p,i)=>i&&p.strike>=0)){struck=s.heart.loose;assert.ok(struck>=10,`${struck} at stake`)}if(s.lesson.at===2&&saved===null)saved=[s.saves,s.cuts]}});assert.ok(struck!==null);assert.deepEqual(saved,[1,0])}
 })
-test("somebody who never lifts sees time stand still, until the song opens; nothing is lost",()=>{
-  for(let seed=1;seed<=6;seed++){let still=0;const m=first(seed,{style:"greedy",reads:0,each(m,t){if(t<34&&pace(m.s)===0){still++;assert.equal(m.s.cuts,0);assert.equal(says(m.s,{}).text,"Let go!")}}});assert.ok(still>60*25);assert.equal(m.s.cuts,0);assert.ok(m.s.score[0]>0);assert.ok(m.s.over)}
+test("time stands still for somebody who does not lift, but not for ever: after twelve seconds it creeps on, the strike lands, and the match goes on",()=>{
+  for(let seed=1;seed<=6;seed++){
+    let still=0,creeps=0,later=0,robbed=null,was=-1;const m=first(seed,{style:"greedy",reads:0,each(m,t){if(m.s.cuts===0&&says(m.s,{}).text==="Let go!"){if(m.between===was)still++;else creeps++;was=m.between}else{if(robbed===null&&m.s.cuts)robbed=t;if(m.s.lesson.at===1&&m.between===was)later++;was=m.between}}})
+    assert.ok(still>60*11&&still<60*13,`${still}`);assert.ok(creeps>10&&creeps<60*4,`${creeps}`);assert.ok(robbed<20,`${robbed}`);assert.ok(m.s.over)
+    // The next time it waits only a moment.
+    assert.ok(later>60*2&&later<60*4*m.s.cuts,`${later} with ${m.s.cuts}`)
+  }
 })
 test("the first strike of one's own lands, always; each thing is said until it is learned and then never again",()=>{
   let asked=0;for(const style of["person","waits"])for(let seed=1;seed<=25;seed++){let on=false,done=false;const m=first(seed,{style,before(m){const{at}=m.s.lesson;if(at===4)on=true;else if(on){on=false;if(m.s.heart.tower>=0){asked++;assert.equal(m.s.heart.tower,0,`${style} ${seed}`)}}},each(m){if(done)assert.equal(says(m.s,{}).text,"");done||=m.s.lesson.at===DONE}});assert.ok(done,`${style} ${seed}`);assert.equal(after({evening:1,learned:0},m.s).learned,1)}

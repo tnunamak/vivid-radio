@@ -20,19 +20,30 @@ function rise(level,a,b){
   let best=(a+b)/2,most=.02;for(let t=Math.ceil(a);t<=b;t++){const mean=(p,q)=>{const x=level.slice(Math.max(0,p),q);return x.length?x.reduce((s,v)=>s+v,0)/x.length:0},d=mean(t,t+4)-mean(t-4,t);if(d>most){most=d;best=t}}
   return best
 }
-/** A match that begins at any moment of a song and may run on into the next one, if that is known already. Times come back in steps of the rules. */
-export function matchFrom(song,from=0,next=null){
-  const all=(key,at)=>[...(song[key]??[]).filter(x=>at(x)<song.secs),...(next?.[key]??[]).map(x=>typeof x==="number"?x+song.secs:{...x,t:x.t+song.secs})]
-  const cues=all("cues",c=>c.t).map(c=>({...c,t:c.t-from})),level=[...(song.level??[]),...(next?.level??[])],there=song.secs+(next?.secs??0)-from
+/** What the radio knows of a song, as a match needs it, read a piece at a time so that no picture has to wait. rows: one for each sixtieth of a second, as the sea reads them;
+ *  cuesFrom: public/sea/cues.js. Call what comes back until it gives the song. */
+export function reader(rows,cuesFrom,piece=3000){
+  const beats=[],level=[];let n=0,sum=0
+  return()=>{
+    if(n>=rows.length)return{secs:rows.length/60,beats,level,cues:cuesFrom(rows)}
+    for(const to=Math.min(rows.length,n+piece);n<to;n++){const r=rows[n];if(r.beat)beats.push(n/60);sum+=r.level??0;if(n%60===59){level.push(sum/60);sum=0}}
+    return null
+  }
+}
+/** The rest of a match, from any moment of a song on. age: how long the match has lasted, open: how long ago the song opened last. So a match can go on in the next song.
+ *  Times come back as the song's own, in steps of the rules. A time after the end of the song means: not in this one. */
+export function matchFrom(song,from=0,{age=0,open=age}={}){
+  const cues=song.cues.map(c=>({...c,t:c.t-from})),level=song.level??[],there=song.secs-from,soon=Math.max(2,APART-open)
   const grown=(a,b)=>({t:rise(level,a+from,Math.min(b,there-4)>a?Math.min(b,there-4)+from:b+from)-from,size:.6,ours:true})
   // The match ends with an opening of the song after about two minutes, or where the song grows most then.
-  const fit=c=>c.size-Math.abs(c.t-WANT)/60,last=cues.filter(c=>c.t>=SHORTEST&&c.t<=LAST).sort((a,b)=>fit(b)-fit(a))[0]??grown(100,120)
-  const kept=[last];for(const c of cues.filter(c=>c.t>=APART&&c.t<=last.t-APART).sort((a,b)=>b.size-a.size))if(kept.every(k=>Math.abs(k.t-c.t)>=APART))kept.push(c)
+  const fit=c=>c.size-Math.abs(c.t+age-WANT)/60,first=Math.max(soon,SHORTEST-age),late=Math.max(soon,100-age),last=cues.filter(c=>c.t>=first&&c.t<=LAST-age).sort((a,b)=>fit(b)-fit(a))[0]??grown(late,Math.max(late+4,120-age))
+  const kept=[last];for(const c of cues.filter(c=>c.t>=soon&&c.t<=last.t-APART).sort((a,b)=>b.size-a.size))if(kept.every(k=>Math.abs(k.t-c.t)>=APART))kept.push(c)
   // Nobody waits longer than this for an opening.
-  for(;;){kept.sort((a,b)=>a.t-b.t);const i=kept.findIndex((k,n)=>k.t-(kept[n-1]?.t??0)>LONGEST);if(i<0)break;const a=kept[i-1]?.t??0,b=kept[i].t,m=(a+b)/2,w=Math.max(0,(b-a)/2-APART);kept.push(grown(m-Math.min(w,9),m+Math.min(w,9)))}
-  const T=pulseOf(song.beats),late=next?.beats.length?pulseOf(next.beats):T,to=last.t+1,known=[...song.beats.filter(t=>t<song.secs).map(t=>[t-from,T]),...(next?.beats??[]).map(t=>[t+song.secs-from,late])].filter(([t])=>t>0&&t<to)
-  const beats=steady(known,late,to).map(t=>Math.round(t*HZ))
+  for(;;){
+    kept.sort((a,b)=>a.t-b.t);let a,b;const i=kept.findIndex((k,n)=>{const was=kept[n-1]?.t??-open;a=Math.max(2,was+APART);b=k.t-APART;return k.t-was>LONGEST&&b>=a});if(i<0)break
+    const m=(a+b)/2,w=Math.min(9,(b-a)/2);kept.push(grown(m-w,m+w))}
+  const T=pulseOf(song.beats),to=last.t+1,beats=steady(song.beats.map(t=>[t-from,T]).filter(([t])=>t>0&&t<to),T,to).map(t=>Math.round((t+from)*HZ))
   // An opening that the song did not bring itself comes on a beat.
-  const openings=kept.map(c=>{const t=Math.round(c.t*HZ);return[c.ours?beats.reduce((a,b)=>Math.abs(b-t)<Math.abs(a-t)?b:a):t,c.size]})
+  const openings=kept.map(c=>{const t=Math.round((c.t+from)*HZ);return[c.ours?beats.reduce((a,b)=>Math.abs(b-t)<Math.abs(a-t)?b:a):t,c.size]})
   return{beats:new Set(beats),openings:new Map(openings),end:openings.at(-1)[0]}
 }

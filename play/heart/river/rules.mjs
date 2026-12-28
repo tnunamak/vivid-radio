@@ -29,7 +29,8 @@ const LOW=560 // Below this is the thumb's place.
 const spot={x:0,y:0},wasX=new Float64Array(3),wasY=new Float64Array(3),PAIRS=[0,1,0,2,1,2],NOTHING={},NO={down:false,dx:0,dy:0}
 const keep=(p,m)=>{if(p.x<m){p.x=m;p.vx=Math.max(0,p.vx)}if(p.x>W-m){p.x=W-m;p.vx=Math.min(0,p.vx)}if(p.y<60){p.y=60;p.vy=Math.max(0,p.vy)}if(p.y>LOW){p.y=LOW;p.vy=Math.min(0,p.vy)}}
 // The place on the line that a strike aims at, 0 at the tower and 1 at the heart: the middle, or higher when that lies in the thumb's place.
-export const crossing=s=>{const h=s.heart,p=s.players[h.tower];return Math.max(.15,Math.min(.5,(LOW-10-p.y)/Math.max(1,h.y-p.y)))}
+export const across=(top,heart)=>Math.max(.15,Math.min(.5,(LOW-10-top)/Math.max(1,heart-top)))
+export const crossing=s=>across(s.players[s.heart.tower].y,s.heart.y)
 // Where that place will be in so many seconds, written into spot.
 function ahead(s,T){
   const h=s.heart,p=s.players[h.tower],u=crossing(s)

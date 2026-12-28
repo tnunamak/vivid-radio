@@ -12,7 +12,7 @@ test("time stands still until the first touch, and the player has the heart",()=
 })
 test("the match ends with the song's last opening; a touch begins the next one, and an old swipe does not steer it",()=>{
   let was=look().scores,n=0;while(!look().over&&n++<60*160){if(n%200===0){finger("pointerup");frames(2);finger("pointerdown")}frames(1);const a=look().scores;assert.ok(a.every((v,i)=>v>=was[i]),`${was} -> ${a}`);was=a}
-  assert.equal(look().song,look().end);const at=look().at;swipe(80,60);finger("pointerup");frames(180);assert.ok(look().over>2);assert.deepEqual(look().scores,look().s.flowers)
+  assert.equal(look().phase,"over");const at=look().at;swipe(80,60);finger("pointerup");frames(180);assert.ok(look().over>2);assert.deepEqual(look().scores,look().s.flowers)
   finger("pointerdown");assert.equal(look().over,0);assert.notEqual(look().at,at);const x=look().s.players[0].x;for(let i=1;i<=12;i++){finger("pointermove",200-i*3,650);frames(4)}assert.ok(look().s.players[0].x<x-60,`${x} -> ${look().s.players[0].x}`)
 })
 test("the petals of an opening never hide a swimmer: they lie below, and are pale after a third of a second",()=>{

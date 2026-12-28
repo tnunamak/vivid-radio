@@ -2,11 +2,12 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import{gather}from"../../gather.mjs"
 import{createRecorder}from"../../kit/recorder.mjs"
-import{pack}from"../../kit/tape.mjs"
+import{pack,unpack}from"../../kit/tape.mjs"
 import{createDesk}from"../../next/desk.mjs"
 import{GAMES,rulesOf}from"../../next/games.mjs"
 import{HZ}from"./rules.mjs"
 import{matchFrom}from"./song.mjs"
+import{pace}from"./first.mjs"
 import{start,step,play,after,lessonFor,recorded}from"./match.mjs"
 import{createThumb}from"./thumb.mjs"
 const song=(T,...cues)=>({secs:200,beats:Array.from({length:Math.floor(198/T)},(_,i)=>1+i*T),cues:cues.map(t=>({t,size:.7}))}),usual=matchFrom(song(.6,35,70,105)),long=matchFrom(song(.46,30,75,139))
@@ -54,4 +55,12 @@ test("a win leads to the next evening, a clear one over it, and who left early s
   const s=(score,evening=1,more={})=>({...start(1,{evening}),score,winner:score[0]>=Math.max(score[1],score[2])?0:1,...more}),e=(...a)=>after({evening:1,learned:2},s(...a)).evening
   assert.equal(e([40,45,10]),1);assert.equal(e([50,45,10]),2);assert.equal(e([90,45,10]),3);assert.equal(e([90,45,10],1,{left:1}),1);assert.equal(e([90,45,10],7),7);assert.equal(e([3,0,0],6),7)
   assert.equal(lessonFor({evening:1,learned:0}),1);assert.equal(lessonFor({evening:2,learned:1}),0);assert.equal(lessonFor({evening:4,learned:1}),2);assert.equal(lessonFor({evening:4,learned:2}),0)
+})
+test("of all moves within one step the last one is felt and written, so also a long still picture can be recorded",()=>{
+  const m=play({seed:8,evening:1,teach:1,...usual}),th=createThumb("greedy",3,{reads:0});m.send("d",200,660);let n=0;while(pace(m.s)!==0){th.look(m,1/60);m.run(1/60,undefined,go=>{th.step(m);return go()});assert.ok(n++<60*60)}
+  const{tick}=m.s,rows=m.log.length;for(let i=0;i<9000;i++){m.send("m",200+i%50,650);if(i%30===0)m.run(1/60)}assert.ok(m.s.tick-tick<5,`${m.s.tick-tick}`);assert.ok(m.log.length-rows<=6,`${m.log.length-rows}`);m.send("m",91,640);m.send("u",91,640);m.run(.1);assert.deepEqual(m.log.filter(r=>r[1]!=="w").slice(-2).map(r=>r.slice(1)),[["m",91,640],["u",91,640]])
+  const moves=m.log.filter(r=>r[1]==="m").map(r=>r[0]);assert.equal(new Set(moves).size,moves.length);assert.deepEqual(unpack(pack(m.log)),m.log)
+})
+test("no place is written as minus zero, which a recording gives back as zero",()=>{
+  const m=play({seed:1,evening:1,teach:0,...usual});m.send("d",-.01,-.04);m.send("m",-0,-.02);m.run(.1);assert.ok(m.log.length>1&&m.log.every(r=>!Object.is(r[2],-0)&&!Object.is(r[3],-0)))
 })
