@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import{createRequire}from"node:module"
-import{mkdtempSync,readFileSync,writeFileSync,rmSync}from"node:fs"
+import{existsSync,mkdtempSync,readFileSync,writeFileSync,rmSync}from"node:fs"
 import{tmpdir}from"node:os"
 import{join}from"node:path"
 import{Disk,keepOn}from"../../phones.mjs"
@@ -11,7 +11,10 @@ import{createRecorder}from"../../kit/recorder.mjs"
 import{tapeOf,visits}from"../../kit/tape.mjs"
 import{GAMES,rulesOf}from"../../next/games.mjs"
 import{files}from"../../files.mjs"
-import{ask}from"../../theatre.mjs"
+import{ask,film,gather,moments,rows as rowsIn}from"../../theatre.mjs"
+import{follow,sums}from"../../river-told.mjs"
+import{study}from"../../study.mjs"
+import{stamp}from"../../rules.mjs"
 import{execFile}from"node:child_process"
 import{fileURLToPath}from"node:url"
 import{released}from"../../../scripts/radio/released.mjs"
@@ -29,9 +32,9 @@ globalThis.document={hidden:false,createElement:name=>new Element(name),addEvent
 const{createVisit,read,both}=await import("./visit.mjs"),settled=()=>new Promise(r=>setTimeout(r,5))
 const rows=Array.from({length:12000},(_,n)=>({beat:n%36===0,level:.5}));rows.cues=[30,60,95].map(t=>({t,size:.7}));while(!warm());
 let now=0,phones=0
-function phone({line=new Element("p"),off=false,has=null,seed=3,sound=null,readable,station=()=>"",post=null,rules=null,remembers,note=null}={}){
+function phone({line=new Element("p"),off=false,has=null,seed=3,sound=null,readable,station=()=>"",post=null,rules=null,remembers,note=null,about}={}){
   const number=(++phones).toString(16).padStart(16,"0"),disk=globalThis.localStorage=new Disk(),page=keepOn(disk),site=[],made=[];if(has)page.set("progress:river",{v:1,...has});if(note)page.set("river-belief",{believes:note,stamp:number});page.set("phone",number);if(off)consentOf(keep).turn(false)
-  const load=async()=>hears=>{const r=createRecorder({...hears,keep,rules,shelf:disk,clock:()=>1e12+now*1000,every:()=>{},wait:()=>{},post:async(text,late,signal)=>{if(post)return post(text,signal);const body=JSON.parse(text);assert.ok(pieceOk(body),"the site would refuse this: "+text.slice(0,300));site.push({...body,at:new Date(1e12+now*1000).toISOString()});return 204}});made.push(r);return r}
+  const load=async()=>hears=>{const r=createRecorder({...hears,keep,rules,shelf:disk,clock:()=>1e12+now*1000,...about&&{about},every:()=>{},wait:()=>{},post:async(text,late,signal)=>{if(post)return post(text,signal);const body=JSON.parse(text);assert.ok(pieceOk(body),"the site would refuse this: "+text.slice(0,300));site.push({...body,at:new Date(1e12+now*1000).toISOString()});return 204}});made.push(r);return r}
   const visit=createVisit({cuesFrom:r=>r.cues,line,load,sound,readable,station,remembers}),sea={ready:false,ends:0,held:0,ask({seconds}){this.held=1;this.ends=now+seconds;this.ready=true},give(){this.held=0;this.ready=false}},radio={id:"a",rows,at:0,playing:true}
   const q={visit,number,line,disk,page,site,made,sea,radio,
     /** Pictures for so long, with a thumb if somebody plays. */
@@ -143,6 +146,42 @@ for(const[name,more,evening,tune]of[["such a visit",{has:{evening:4,learned:2}},
     const tale=await ask(["tell",id,"--from",file]);assert.match(tale,/River/);assert.match(tale,RegExp("evening "+evening));assert.ok(!/could not be played/.test(tale),tale)
     const{state,sure,of}=JSON.parse(await ask(["state",id,"1","--from",file]));assert.equal(sure,"exact");assert.deepEqual(state.state.score,q.visit.match.s.score);assert.ok(of>80);const early=JSON.parse(await ask(["state",id,"1","20","--from",file]));assert.equal(early.state.tick,20*HZ)
   }finally{rmSync(dir,{recursive:true,force:true})}
+})
+// What the page showed while it was played, counted here, against what the theatre says afterwards from the recording alone.
+async function watched(more,...matches){
+  now=0 // the same matches, whatever was played before in this file
+  const q=phone({rules:Promise.resolve(stamp()),about:()=>({page:"next",sea:true,w:390,h:844}),...more}),all=[],was=q.visit.picture;let n=null
+  q.visit.picture=(...a)=>{was(...a);const{view}=q.visit;for(let i=0;i<view.count;i++){const{kind,who,from}=view.events[i];if(kind==="opening")n.openings++;else if(kind==="theft"&&who&&from>0)n.among++;else{const mine=kind==="theft"?who===0?"stole":"robbed":{strike:"struck",miss:"missed",feint:"broke",save:"saved",catch:"caught"}[kind];if(mine&&(who===0||mine==="robbed"))n[mine]++}}}
+  for(const[secs,style]of matches){n={caught:0,struck:0,stole:0,missed:0,broke:0,saved:0,robbed:0,among:0,openings:0};all.push(n);await q.enter();await q.pass(3.5);await q.play(secs,style);n.score=[...q.visit.match.s.score];n.winner=q.visit.match.s.winner;n.over=q.visit.view.phase==="over";q.visit.stop();now+=5}
+  await q.told();const dir=mkdtempSync(join(tmpdir(),"river-"));writeFileSync(join(dir,"trace.jsonl"),q.site.map(r=>JSON.stringify(r)+"\n").join(""));return{q,all,dir,away:()=>rmSync(dir,{recursive:true,force:true})}
+}
+test("the theatre tells what happened in the sea as the page showed it: the heart, the swipes, the openings, who won and who left",async()=>{
+  const sum={stole:0,robbed:0,saved:0,missed:0};for(const more of[{},{has:{evening:6,learned:2},seed:11},{has:{evening:6,learned:2},seed:11,remembers:true}]){const{q,all,dir,away}=await watched(more,[200,"person"],[33,"person"]);try{
+    const visit=gather(await rowsIn(dir)).at(-1);assert.equal(visit.runs.length,2)
+    for(const[i,n]of all.entries()){const{sure,river:r}=await study(visit.runs[i],{deep:false});assert.equal(sure,"exact");for(const k of["caught","struck","stole","missed","broke","saved","robbed","among"])assert.equal(r[k],n[k],k);for(const k in sum)sum[k]+=n[k];const open=r.struck-r.stole-r.missed-r.broke-r.late;assert.ok(open===0||open===1,`every swipe has its end: ${open}`)
+      assert.equal(r.events.filter(e=>e.kind==="opening").length,n.openings);assert.deepEqual(r.score,n.score);assert.equal(r.winner,n.over?n.winner:null)}
+    const tale=await ask(["tell","last","--from",dir]),[whole,part]=all,three=([a,b,c])=>`the player ${a}, Blue ${b}, Gold ${c}`;assert.ok(whole.over&&!part.over)
+    assert.ok(tale.includes((whole.winner?["","Blue","Gold"][whole.winner]:"The player")+" won: "+three(whole.score)),tale);assert.match(tale,/Began with the heart/);assert.match(tale,/Last seen on the sea/);assert.ok(!/the list|\b0 times/.test(tale),tale);assert.match(tale,/An opening made these rings safe/);assert.match(tale,RegExp("Left at 3[0-9.]+ s, with "+three(part.score)));assert.ok(!/undefined|NaN|unknown|unsure/.test(tale),tale)
+    // From the third evening on the rivals remember, and their thread says beforehand whether they will hold on. What stands out is guessed at, with its reason.
+    const seen=await study(visit.runs[0],{deep:false}),end=visit.runs[0].tape.ticks,pictures=moments(seen,end),{river:r}=seen;assert.ok(pictures.length>=12&&end-pictures.at(-1)<=HZ,`the film ends at ${pictures.at(-1)} of ${end}`);assert.equal(pictures.filter(t=>t>pictures.at(-1)-3.5*HZ).length>=5,true);if(more.remembers){assert.ok(r.tight+r.slack>0&&r.tight+r.slack<=r.struck);assert.match(tale,/thread was slack every time/)}else assert.ok(!/thread/.test(tale));if(r.missed>=6&&r.missed>=2*r.stole)assert.match(tale,/when a strike lands/);if(part.score[0]===0)assert.match(tale,/No ring was safe/);if(!part.struck)assert.match(tale,/no swipe in 3\d s/)
+    if(!more.has)assert.match(tale,/[Ll]esson 1/)
+  }finally{away()}}
+  for(const k in sum)assert.ok(sum[k],"no "+k+" in any of these matches")
+})
+test("a strike counts as one at a tight thread if the rival would have held on as it began, and at a slack one if not",()=>{
+  const f=follow(),still={tumble:0,tired:0},s=(tick,strike,tight,more,rules=3)=>({tick,heart:{tower:1},players:[{strike,...still,...more}],spark:null,cuts:0,saves:0,openings:0,flowers:[0,0,0],score:[0,0,0],over:false,left:0,teach:0,memory:{rules,holds:i=>tight&&i===1}});let tick=0
+  for(const tight of[true,false,false]){f.see(s(++tick,-1,tight));f.see(s(++tick,0,!tight));f.see(s(++tick,-1,tight,{tumble:9}))}
+  const q=f.end();assert.deepEqual([q.struck,q.missed,q.tight,q.slack],[3,3,1,2]);assert.match(sums(q).join(" "),/tight at 1 of them and slack at 2/)
+  // By the rules before the thread showed anything, nothing is said of it.
+  const g=follow();for(const strike of[-1,0,-1])g.see(s(++tick,strike,true,{tumble:strike<0?9:0},2));const old=g.end();assert.deepEqual([old.struck,old.tight,old.slack],[1,0,0]);assert.ok(!/thread/.test(sums(old).join(" ")))
+})
+const{chromium}=createRequire(import.meta.url)("playwright-core"),CHROME=process.env.CHROME||chromium.executablePath()
+test("the theatre films a match in the sea",{skip:!existsSync(CHROME)&&"no browser here",timeout:110000},async()=>{
+  const{dir,away}=await watched({},[40,"person"]);process.env.CHROME=CHROME;try{
+    const visit=gather(await rowsIn(dir)).at(-1),{file,sure,seconds}=await film(visit,1,null,{out:dir}),png=readFileSync(file);assert.equal(sure,"exact");assert.ok(seconds.length>=12);assert.equal(png.toString("latin1",1,4),"PNG")
+    // Fifteen pictures of a night with three swimmers, and not fifteen times one colour.
+    assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[1500,594*Math.ceil(seconds.length/5)]);assert.ok(png.length>150e3,png.length+" bytes")
+  }finally{away()}
 })
 test("the whole way of a recording: played here, taken by the released station, read by the theatre in a process of its own, which has never seen this page",{timeout:110000},async()=>{
   const station=await released();try{
