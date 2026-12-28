@@ -69,7 +69,7 @@ function play() {
   const arrival = document.querySelector("#arrival");
   const winner = document.querySelector("#winner"), margin = document.querySelector("#margin");
   const onward = document.querySelector("#onward"), wrong = document.querySelector("#missing"), cause = document.querySelector("#missing b"), remedy = document.querySelector("#missing span");
-  const tries = trial(), ask = document.querySelector("#ask"), question = document.querySelector("#ask b"), answer = document.querySelector("#ask span"), ends = ["#one", "#other"].map(q => document.querySelector(q)); let moment = null, missedIt = 0, side = [], stale = false; // side: the touches of what is only tried.
+  const tries = trial(), ask = document.querySelector("#ask"), question = document.querySelector("#ask b"), answer = document.querySelector("#ask span"), ends = ["#one", "#other", "#third"].map(q => document.querySelector(q)); let moment = null, missedIt = 0, side = [], stale = false; // side: the touches of what is only tried.
   // Today's moon. day: its date, while it is the one of the race on the page. awaited: somebody new came for it by a link, and first races as everybody does.
   const days = daily.races("takeme:today"), door = document.querySelector("#today"), begins = document.querySelector("#begins"), [title1, title2] = ["b", "span"].map(q => begins.querySelector(q)); let day = null, awaited = false, owned = 0, idles = 0;
   let felt = { due: false, on: false, much: 0 }; // Alone in the moon for the first time (./alone.mjs).
@@ -309,7 +309,7 @@ function play() {
       rest: order && { ...place, at: smooth(0, 1, order.rest) }, left: result?.joins != null && order?.comes > 0, silver: !!day, alone: felt.much, quiet: smooth(0, .3, idles),
       over(g, v, people) {
         if (order?.rest > 0) {
-          if (result.today) told = daily.thread(g, place, result.today, order.comes ?? 0, smooth(.35, 1, order.rest), time, calm);
+          if (result.today) told = daily.thread(g, place, result.today, order.comes ?? 0, smooth(.35, 1, order.rest), time, calm, unit);
           else hands.chain(g, place, { ...result, ...order, from: people[s.focus]?.p, shown: smooth(.35, 1, order.rest) }, time, calm);
           if (result.cause) missing(g, result.cause, v.w * .27, place.sea, order.missing, time, calm);
         }
@@ -340,8 +340,8 @@ function play() {
     let above = null; // Where the first number stands: the second is never on it.
     ends.forEach((el, i) => {
       const q = (told ?? tries.marks)[i]; if (el.hidden !== !q) el.hidden = !q; if (!q) return;
-      if (el.textContent !== q.says) el.textContent = q.says; el.classList.toggle("falls", !!q.falls); el.classList.toggle("small", !!q.small);
-      const half = el.offsetWidth / 2 + 8, x = Math.max(half, Math.min(innerWidth - half, q.x * unit + (q.small ? half - 8 : 0))), foot = parseFloat(ask.style.top) > innerHeight / 2 ? innerHeight * .76 - 26 : innerHeight * .86;
+      if (el.textContent !== q.says) el.textContent = q.says; el.classList.toggle("falls", !!q.falls); el.classList.toggle("small", !!q.small); el.classList.toggle("left", !!q.left);
+      const half = el.offsetWidth / 2 + 8, x = Math.max(half, Math.min(innerWidth - half, q.x * unit + (q.small ? (half - 8) * (q.left ? -1 : 1) : 0))), foot = parseFloat(ask.style.top) > innerHeight / 2 ? innerHeight * .76 - 26 : innerHeight * .86;
       let y = Math.max(60, Math.min(foot, q.y * unit + (q.small ? 0 : q.falls ? 44 : -44)));
       if (above && Math.abs(above.x - x) < above.half + half && Math.abs(above.y - y) < 26) y = above.y + (above.y < 90 ? 26 : -26);
       above = { x, y, half }; el.style.left = x + "px"; el.style.top = y + "px";

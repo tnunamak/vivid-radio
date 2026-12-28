@@ -99,6 +99,7 @@ svg { fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; s
 .end { position:fixed; z-index:6; transform:translate(-50%,-50%); pointer-events:none; white-space:nowrap; color:#fff; font:800 21px/1 system-ui,sans-serif; paint-order:stroke; -webkit-text-stroke:5px #06131f }
 .end.falls { color:#8fb4ff }
 .end.small { font-size:15px; line-height:1.05; white-space:pre }
+.end.left { text-align:right }
 /* While the name is written nothing else has a word. */
 .opens .lesson b, .opens .lesson .go, .opens .who, .asks .lesson b, .asks .lesson i, .tries .who, .begins .who { visibility:hidden }
 @media (prefers-reduced-motion:no-preference) {
@@ -116,7 +117,7 @@ svg { fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; s
 <output id="missing" hidden><b></b><span></span></output>
 <output id="begins" hidden><b></b><span></span></output>
 <output id="ask" aria-live="polite" hidden><b></b><span></span></output>
-<i class="end" id="one" hidden></i><i class="end" id="other" hidden></i>
+<i class="end" id="one" hidden></i><i class="end" id="other" hidden></i><i class="end" id="third" hidden></i>
 <footer>
 <button id="again" data-sign="again" type="button" aria-label="Restart">
   <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">

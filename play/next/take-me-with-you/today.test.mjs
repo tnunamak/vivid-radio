@@ -62,15 +62,27 @@ test("the race of today is told with its date, and its recording plays the same"
 });
 test("yesterday's best hangs beside today's, and after midnight there is another sea", async () => {
   mock.timers.enable({ apis: ["Date"], now: new Date(2027, 2, 4, 23, 58) }); try {
-    const at = await open(veteran(), "?today&quiet&seed=5"), { page, keep, run } = at; race(at, 0, 3000); assert.ok(q("#one").hidden);
+    const at = await open(veteran(), "?today&quiet&seed=5"), { page, keep, run } = at; race(at, 0, 3000); assert.match(text("#one"), /^now\n25\.\d s$/, "the first time of a day stands beside its diver"); assert.ok(q("#other").hidden);
     page.down(155); page.up(155); run(300); mock.timers.setTime(new Date(2027, 2, 5, 0, 1).getTime()); assert.equal(page.playing.day, 20270304, "a race belongs to the day it began on");
     page.again(); run(100); page.down(155); page.up(155); assert.deepEqual([page.playing.day, page.playing.s.seed], [20270305, seedOf("2027-03-05")]); page.again();
-    race(at, 0, 2500); assert.deepEqual(keep.get("progress:takeme:today").races.map(r => r.day), ["2027-03-05", day]); assert.match(text("#one"), /^yesterday\n25\.\d s$/); assert.ok(q("#other").hidden);
+    race(at, 0, 2500); assert.deepEqual(keep.get("progress:takeme:today").races.map(r => r.day), ["2027-03-05", day]); assert.match(text("#one"), /^yesterday\n25\.\d s$/); assert.match(text("#other"), /^now\n20\.\d s$/); assert.ok(q("#third").hidden);
+    race(at, 0, 2200); assert.deepEqual(["#one", "#other", "#third"].map(id => text(id).split("\n")[0]), ["yesterday", "before", "now"]); assert.ok(!q("#third").hidden); race(at, 1); assert.ok(q("#third").hidden, "a loss has no time");
   } finally { mock.timers.reset(); }
 });
 test("the times beside the thread stand by their own rings, and close ones are never one on the other", () => {
-  const g = new Proxy({}, { get: () => () => {} }), place = { x: 256, top: 190, sea: 460 }, at = (a, b) => thread(g, place, { now: { won: false }, yesterday: { won: true, ticks: a }, best: { won: true, ticks: b } }, 0, 1, 0, true);
-  for (const [a, b] of [[3650, 4700], [4700, 3650], [4000, 4000], [2000, 8000], [900, 12000]]) { const [y, t] = at(a, b), apart = Math.abs(y.y - t.y); assert.ok(apart > 37.9, "apart by " + apart); if (a !== b) assert.equal(y.y < t.y, a < b, "the quicker one hangs higher"); assert.ok(Math.min(y.y, t.y) > place.top && Math.max(y.y, t.y) < place.sea); assert.equal(y.x, place.x + 16); }
+  const g = new Proxy({}, { get: () => () => {} }), place = { x: 256, top: 190, sea: 460 }, at = (a, b, unit) => thread(g, place, { now: { won: false }, yesterday: { won: true, ticks: a }, best: { won: true, ticks: b } }, 0, 1, 0, true, unit);
+  for (const unit of [.78, 1, 1.3]) for (const [a, b] of [[3650, 4700], [4700, 3650], [4000, 4000], [2000, 8000], [900, 12000]]) { const [y, t] = at(a, b, unit), apart = Math.abs(y.y - t.y) * unit; assert.ok(apart > 37.9, "apart by " + apart); if (a !== b) assert.equal(y.y < t.y, a < b, "the quicker one hangs higher"); assert.ok(Math.min(y.y, t.y) > place.top && Math.max(y.y, t.y) < place.sea); assert.equal(y.x, place.x + 16); }
+  for (const unit of [.78, 1, 1.3]) for (const ticks of [900, 1800, 3650, 4700, 12000]) {
+    const own = comes => thread(g, place, { now: { won: true, ticks }, yesterday: { won: true, ticks: 3650 }, best: { won: true, ticks: 4700 } }, comes, 1, 0, true, unit), all = own(1), mine = all[2];
+    assert.equal(all.length, 3); assert.equal(mine.says, "now\n" + clock(ticks)); assert.ok(mine.left && mine.x < place.x && all[0].x > place.x && all[1].x > place.x, "not on the side of the others"); assert.ok((mine.y - place.top) * unit > 16 && mine.y < place.sea - 26);
+    assert.equal(own(.9).length, 2, "it stands there before its diver does");
+  }
+});
+test("on a small glass the times are as far apart as on a big one", async () => {
+  noon(); try {
+    const other = veteran(); other.set("progress:takeme:today", { v: 1, races: [{ day, seed: seedOf(day), ticks: 4700, won: true }, { day: "2027-03-03", seed: seedOf("2027-03-03"), ticks: 3650, won: true }] });
+    race(await open(other, "?today&quiet&seed=5", { innerWidth: 312, innerHeight: 594 }), 0, 3900); const [yesterday, before] = ["#one", "#other"].map(id => parseFloat(q(id).style.top)); assert.ok(before - yesterday > 37.9, "apart by " + (before - yesterday)); assert.ok(!q("#third").hidden);
+  } finally { mock.timers.reset(); }
 });
 test("nobody sees the button before their first win, and by a link somebody new races first and then comes to today's", async () => {
   noon(); try {
@@ -82,6 +94,7 @@ test("nobody sees the button before their first win, and by a link somebody new 
 });
 test("a time swum in private stays private, and a kept race counts only in its own sea", async () => {
   noon(); try {
+    for (const wait of [0, 2500]) { const at = await open(veteran(), "?today&quiet&seed=5"); if (wait) at.run(wait); race(at, 0); assert.equal(at.keep.get("progress:takeme:today")?.races.length, 1, "an open time is not kept in the open"); assert.equal(at.keep.get("apart:progress:takeme:today"), undefined); }
     const keep = new Map([...veteran(), ...[...veteran()].map(([name, it]) => ["apart:" + name, it])]); consentOf(keep).turn(false); const at = await open(keep, "?today&quiet&seed=5"); race(at, 0); assert.equal(keep.get("progress:takeme:today"), undefined); assert.equal(keep.get("apart:progress:takeme:today").races.length, 1);
     consentOf(keep).turn(true); (await open(keep, "?today&quiet&seed=5")).run(2500); assert.match(begins(), /How fast are you/, "the private time stands in the open");
     const other = veteran(); other.set("progress:takeme:today", { v: 1, races: [{ day, seed: seedOf(day) + 1, ticks: 2000, won: true }] }); (await open(other, "?today&quiet&seed=5")).run(2500); assert.match(begins(), /How fast are you/); assert.equal(races("t").load({ day }), null);
