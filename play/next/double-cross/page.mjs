@@ -259,7 +259,7 @@ function tick(goes) {
       if (!real && !kept && !s.events.some(q => q.kind === "prize")) { const spot = beside(e), colour = e.by ? fire : ice; if (!lesson.why(e.by ? "Red cut your line!" : "You cut Red's line!", spot, colour, { cause: "cut" + e.by })) lesson.why("Cut!", spot, colour); }
       if (!e.by && !kept) learnt();
     }
-    if (e.kind === "hold") { sound.play(...crossed(e.by)); if (!e.by && !real && !kept && glows(s.needles[1].wake)) lesson.why("Cut where it glows!", beside(e), ice, { cause: "holds", times: 2 }); }
+    if (e.kind === "hold") { sound.play(...crossed(e.by)); if (!e.by && !real && !kept && glows(s.needles[1].wake)) lesson.why("Cut where it glows!", beside(e), ice, { cause: "glows", times: 2 }); }
     if (e.kind === "rise") { sound.play("chord", [8, 10, 12], .1, .09); if (!real && !kept) lesson.why("Big school!", beside(e)); }
     if (e.kind === "loop") {
       const note = e.side ? 1 : 6;
