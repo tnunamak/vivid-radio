@@ -38,11 +38,12 @@ const FINGERS = {
 // slingshot, or run to the gold on the glass. From 13 on, in that order
 // again, one stroke teaches only so much, and the next race of a visit
 // starts with some of what this one has learned. In 16, a first race,
-// the gold comes to who misses it, see help() in shoal.mjs.
+// the gold comes to who misses it, see help() in shoal.mjs. 17 is the last
+// race again, and lies turned round the shore, see start().
 const READS = [Object.freeze({ sure: 14 }), Object.freeze({ sure: 5, once: 2 })];
 export const FINGER = Object.freeze({
   ...FINGERS, 7: FINGERS[3], 8: FINGERS[4], 9: FINGERS[6],
-  16: Object.freeze({ ...FINGERS[3], reads: READS[1] }),
+  16: Object.freeze({ ...FINGERS[3], reads: READS[1] }), 17: Object.freeze({ ...FINGERS[6], reads: READS[1] }),
   ...Object.fromEntries(READS.flatMap((reads, j) => [3, 4, 6].map((race, i) => [10 + 3 * j + i, Object.freeze({ ...FINGERS[race], reads })]))),
 });
 // How a recording names its race. Plain values say which one it was: the
@@ -53,10 +54,13 @@ export const FINGER = Object.freeze({
 // gets a number, or every season would need one for each race and each rest.
 // What these rules do not know, they refuse: a guess would be another race.
 // Here are the leagues that each race has had, the newest last.
-const RACES = [[3, 7, 10, 13, 16], [4, 8, 11, 14], [5, 6, 9, 12, 15], [5, 6, 9, 12, 15]];
+const RACES = [[3, 7, 10, 13, 16], [4, 8, 11, 14], [5, 6, 9, 12, 15], [5, 6, 9, 12, 15, 17]];
 export const NEWEST = Math.max(...RACES.flat());
 // The second season began with these. There is no race of it by older rules.
 const SECOND = [16, 14, 15, 15];
+// The last race begins anywhere round the shore. With home always at the bottom
+// a thumb that only strokes down brought gold home without a look.
+const TURNED = 17;
 function knows(name, value, least, most) {
   if (!Number.isInteger(value) || value < least || value > most) throw new RangeError(`These rules know no race with ${name} ${value}, only ${least} to ${most}`);
   return value;
@@ -122,7 +126,9 @@ export function start(seed = 1, { mode = "rival", level = 1, league = NEWEST, ti
   s.grounds = grounds(s);
   if (both(s)) s.meals = [];
   if (home && mode === "rival") {
-    s.home = homes(level, s.players.length, s.tide); s.held = [];
+    const turn = s.league === TURNED ? dice.in(-Math.PI, Math.PI) : 0;
+    s.home = homes(level, s.players.length, s.tide, turn); s.held = [];
+    if (turn) s.grounds = s.grounds.map(g => ({ ...g, a: wrap(g.a + turn) }));
     s.players.forEach((f, i) => Object.assign(f, swimmer(s.home.at[i])));
   }
   return s;

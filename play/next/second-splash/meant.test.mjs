@@ -74,8 +74,9 @@ function race(level, seed, hand, { habit, held, tide = 1, home } = {}) {
 
 const misread = strokes => strokes.filter(it => it.wrong).length;
 
-// Beside it, how many of the races he wins, so that neither hides the other.
-const RACES = 10, HANDS = {
+// Beside it, how many of the races he wins, so that neither hides the other. Of
+// ten races a few unlucky strokes in one decided.
+const RACES = 30, HANDS = {
   points: { means: "points from the fish to the gold", most: .01 },
   slingshot: { means: "pulls back like a slingshot", most: .01 },
   glass: { means: "runs to the gold on the glass", most: .02 },
@@ -100,7 +101,7 @@ for (const [home, tide] of [[false, 1], [false, 2], [true, 1], [true, 2]]) for (
     assert.ok(wrong <= most * all, told);
     // No race may hide behind the others.
     for (const e of each) assert.ok(e.wrong <= 3 * most * e.all, told);
-    // Ten races are far too few to weigh one tuning against another.
+    // Thirty races are too few to weigh one tuning against another.
     assert.ok(each.reduce((n, e) => n + e.won, 0) >= RACES * 4 / 5, told);
   });
 }

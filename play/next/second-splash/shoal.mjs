@@ -16,7 +16,7 @@ export const alone = s => s.league === 3 || s.league === 7 || s.league === 10 ||
 export const breaks = s => s.league > 1 && !alone(s) || !!s.home;
 // Every school that has arrived can be eaten, not only the first. Then
 // several fish can carry a catch at the same time.
-export const both = s => s.league === 6 || s.league === 9 || s.league === 12 || s.league === 15;
+export const both = s => s.league === 6 || s.league === 9 || s.league === 12 || s.league === 15 || s.league === 17;
 // Here White leaps only when the finger says so. Nobody else ever waits.
 export const waits = s => s.league > 6;
 // Ticks that White has been on the shore without a touch. After FOLD he has

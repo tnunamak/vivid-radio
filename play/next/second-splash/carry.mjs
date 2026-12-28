@@ -29,9 +29,12 @@ const NIGHTS = [
   { eye: 1, haste: 1.4, sure: 2 },
   { eye: 1.1, haste: 1.7, sure: 3 },
 ];
-// White's is always at the bottom of the picture, and all lie equally far apart.
+// White's is at the bottom of the picture, and all lie equally far apart. The
+// last race turns them all by the same angle. Its homes are as wide as in the first
+// race then, for everybody, because a home that moves is harder to hit.
+const TURNED = { door: 18 };
 const AT = { 2: [0, Math.PI], 3: [0, 2.35, -2.35], 4: [0, 1.6, -1.6, Math.PI], 6: [0, 1.05, -1.05, 2.1, -2.1, Math.PI] };
-export const homes = (level, players, tide = 1) => ({ at: AT[players], among: AMONG, ...RACES[level - 1], ...(tide > 1 && NIGHTS[level - 1]) });
+export const homes = (level, players, tide = 1, turn = 0) => ({ at: turn ? AT[players].map(a => wrap(a + turn)) : AT[players], among: AMONG, ...RACES[level - 1], ...(tide > 1 && NIGHTS[level - 1]), ...(turn && TURNED) });
 
 export const carries = (s, i) => !!s.held?.some(h => h.who === i);
 export const indoors = (s, a, i) => R * Math.abs(wrap(a - s.home.at[i])) <= s.home.door;

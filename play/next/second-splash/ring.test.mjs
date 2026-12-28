@@ -62,12 +62,12 @@ test("a tide is part of the race and of its recording, and without one nothing c
   for (const level of [1, 2, 3, 4]) {
     const plain = start(7, { level }), first = start(7, { level, tide: 1 }), second = start(7, { level, tide: 2 });
     assert.equal(mark(plain), mark(first));
-    assert.equal(plain.tide, undefined); assert.equal(plain.league, [16, 14, 15, 15][level - 1]);
+    assert.equal(plain.tide, undefined); assert.equal(plain.league, [16, 14, 15, 17][level - 1]);
     assert.equal(second.tide, 2); assert.equal(second.league, plain.league, "a season took a number of its own");
     // Here the first race has the rest as well, not only its own help.
     assert.equal(start(7, { level, tide: 2, mercy: 1 }).mercy, 1);
-    // There are no recordings of this season by older rules.
-    assert.throws(() => start(7, { level, tide: 2, league: plain.league - 1 }), RangeError);
+    // There are no recordings of this season by older rules than these.
+    assert.throws(() => start(7, { level, tide: 2, league: [16, 14, 15, 15][level - 1] - 1 }), RangeError);
     for (let i = 0; i < 1500; i++) step(plain, i % 200 === 60 ? { down: true, x: X, y: Y } : i % 200 === 90 ? { down: false } : undefined);
     assert.equal(plain.players[0].ring, undefined); assert.equal(ring(plain), null);
   }

@@ -11,7 +11,7 @@ import { diary, plain, seedOf, today } from "./daily.mjs";
 import { task } from "./lesson.mjs";
 import * as rules from "./rules.mjs";
 import { goal, schools } from "./shoal.mjs";
-import { point } from "./water.mjs";
+import { point, wrap } from "./water.mjs";
 
 const { start, step } = rules;
 const swim = (s, ticks, each = () => {}) => { const all = []; for (let i = 0; i < ticks && !s.over; i++) { each(s); for (const e of step(s)) all.push({ ...e, tick: s.tick }); } return all; };
@@ -142,4 +142,18 @@ test("a time from before the homes stays, is shown as such, and is held against 
   const { was, best } = book.after(day, { tick: 4000, seed: seedOf(day), league: 14, home: {}, winner: 0, score: [5, 0] }, []);
   assert.deepEqual([was, best], [null, true]); assert.deepEqual([book.load(day).ticks, book.old(day).ticks], [4000, 1200]);
   assert.ok(plain(day));
+});
+
+test("the last race lies turned as a whole, another way each time, and no other race does", () => {
+  const ways = [];
+  for (const tide of [1, 2]) for (let seed = 1; seed <= 40; seed++) {
+    const now = start(seed, { level: 4, tide, home: true }), all = s => [...s.home.at, ...s.players.map(f => f.a), ...s.grounds.map(g => g.a)], turn = now.home.at[0];
+    if (tide === 1) {
+      const old = all(start(seed, { level: 4, home: true, league: 15 }));
+      all(now).forEach((a, i) => assert.ok(Math.abs(wrap(a - old[i] - turn)) < 1e-9, "something stayed behind when the race was turned"));
+    }
+    ways.push(Math.floor((turn + Math.PI) / (Math.PI / 2)));
+    for (const level of [1, 2, 3]) assert.equal(start(seed, { level, tide, home: true }).home.at[0], 0);
+  }
+  for (const way of [0, 1, 2, 3]) assert.ok(ways.filter(w => w === way).length > 10, "home hardly ever lies on one side");
 });
