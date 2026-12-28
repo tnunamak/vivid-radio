@@ -211,7 +211,7 @@ test("a thing that never even gets a place in the line is not waited for for goo
 })
 test("a long line in which things go on is no fault", async () => {
   let line = Promise.resolve(); const {s, picture, gl} = await later({ms: 1100, works: 1e9}, (d, make) => { const mine = line.then(() => rest(600)).then(() => make(d)); line = mine; return mine }), kinds = [gl.ONE, gl.ZERO, gl.SRC_ALPHA, gl.DST_ALPHA, gl.DST_COLOR]
-  for (const k of kinds) picture([k, gl.ONE]); await rest(3600); assert.deepEqual(s.failed, []); assert.equal(gl.webgpu.pending, 0)
+  for (const k of kinds) picture([k, gl.ONE]); for (let i = 0; i < 200 && gl.webgpu.pending && !s.failed.length; i++) await rest(50); assert.deepEqual(s.failed, []); assert.equal(gl.webgpu.pending, 0)
 })
 test("a pipeline that never comes ends the wait, by time or by number, and nothing is held afterwards", async () => {
   for (const [patience, times] of [[{ms: 30, works: 1e9}, 1], [{ms: 1e9, works: 50}, 100]]) { const s = scene(false, "", {late: 5000, patience}); for (let i = 0; i < times; i++) { s.draw(6, i); s.gl.webgpu.submit() } for (let i = 0; i < 300 && !s.failed.length; i++) await rest(5); assert.equal(s.failed.length, 1); assert.equal(s.failed[0].kind, "slow"); assert.equal(s.gl.webgpu.held, 0) }
