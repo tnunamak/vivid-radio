@@ -17,7 +17,7 @@ function card() {
 
 const LEAD = ["dive", "hand", "pulse", "hero"] // without all that comes before the lead, a sea of a few parts opens like a film: everything is made at once
 // A phone's sea on that card. more: for a sea of a few parts only, or one looked at from a set place.
-async function open(t, more) {
+async function open(t, more, watch) {
   t.mock.method(globalThis, "fetch", async () => Response.json({items: []})) // the kit's shelf: this page has no origin
   const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   globalThis.WebGL2RenderingContext = class WebGL2RenderingContext {}; globalThis.self = {cancelAnimationFrame() {}}
@@ -25,12 +25,12 @@ async function open(t, more) {
   const {openSea, SILENCE} = await import("../public/sea/sea.js"), {canvas, links, gl} = card(), breathe = async () => {}
   const sea = await openSea({canvas, width: 372, height: 678, quality: "phone", seed: 7, idle: () => false, ...more}, breathe)
   t.after(() => sea.dispose())
-  let there = false
+  let there = false; watch?.(sea, gl)
   await sea.begin(SILENCE, async () => { if (there) sea.draw() }, async () => { there = true; sea.draw() })
   sea.rest(breathe)
   // One picture: some steps, and then what the page does between two of them.
   const picture = async (steps = 3) => { for (let i = 0; i < steps; i++) sea.step(); sea.draw(); sea.spare(50, 16); await new Promise(done => setImmediate(done)) }
-  return {sea, links, picture, gl}
+  return {sea, links, picture}
 }
 
 test("the moving picture never stops for two things at once, nor for a gate nobody sees", async t => {
@@ -62,16 +62,17 @@ test("the moving picture never stops for two things at once, nor for a gate nobo
 
 // A driver builds a shader for one kind of picture. In another kind it builds it again, on the spot, and the picture stops for it.
 test("whatever is drawn while a gate opens was drawn small before, in the same kind of picture", async t => {
-  const {sea, picture, gl} = await open(t, {covered: () => true}), {renderer, water: {portal}} = sea, met = new Set(), cold = []; let program = null, passes = 0, watching = false
+  const met = new Map(), cold = []; let program = null, passes = 0, shown = 0
   const kind = ({texture, samples}) => [texture.format, texture.type, texture.internalFormat, samples].join()
-  gl.useProgram = p => { program = p }
-  for (const name of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced"]) gl[name] = () => {
-    const to = renderer.getRenderTarget(); if (!to?.samples) return // the pictures of the world, and their small likenesses (warm.js)
-    if (to !== sea.post.scene && to.width > 4) passes++
-    const key = renderer.info.programs.find(x => x.program === program)?.id + " in " + kind(to); if (met.has(key)) return
-    met.add(key); if (watching && to.width > 4) cold.push(key) }
-  for (let i = 0; i < 160; i++) await picture()
-  watching = true; for (let i = 0; i < 900 && !(portal.gate?.open > .5); i++) { if (i % 60 === 0) portal.call(); await picture() }
+  const {sea: {water: {portal}}, picture} = await open(t, {covered: () => true}, (sea, gl) => { // from the very first drawing on
+    const {renderer} = sea, draw = sea.draw; sea.draw = () => { draw.call(sea); shown++ }
+    gl.useProgram = p => { program = p }
+    for (const name of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced"]) gl[name] = () => {
+      const to = renderer.getRenderTarget(); if (!to?.samples) return // the pictures of the world, and their small likenesses (warm.js)
+      if (to !== sea.post.scene && to.width > 4) passes++
+      const key = renderer.info.programs.find(x => x.program === program)?.id + " in " + kind(to); if (met.has(key)) return
+      met.set(key, shown); if (shown && to.width > 4) cold.push(key + " at picture " + shown) } }) // the first picture waits for its shaders before anybody sees it
+  for (let i = 0; i < 1100 && !(portal.gate?.open > .5); i++) { if (i > 160 && i % 60 === 0) portal.call(); await picture() }
   assert.ok(portal.gate?.open > .5 && passes > 0, "no gate opened, so this shows nothing")
   assert.deepEqual(cold, [])
 })
