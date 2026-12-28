@@ -153,21 +153,28 @@ test("neither the player nor its worker requests the usual world until the new s
     assert.ok(span(1) > 1 && span(2) > .002, "the bell moves and breathes")
     await page.emulateMedia({reducedMotion: "reduce"})
     assert.equal(await dawn.evaluate(s => s.getAnimations({subtree:true}).length), 0)
+    let heard = null
     if (mode === "play") {
-      // Give the real door a gate already in sight. Its first game, Sun,
-      // imports the library from a second document.
+      // Give the real door a gate in sight as soon as it has its picture, and
+      // touch it. A game imports the library from a second document.
       await page.evaluate(async () => {
         const {createDoors} = await import("/sea/doors.js")
         const {PerspectiveCamera, Vector3} = await import("/vendor/three-160.module.js")
         const gate = {at: new Vector3(0, 0, -5), R: 2, open: 1}
-        const world = {camera: new PerspectiveCamera(), water: {door: {}, portal: {state: "open", door: 1, gate}}}
-        createDoors({reduced: {matches: true}, setImmersive(){}, wake(){}}).picture(world, document.getElementById("abyss"))
+        const portal = {state: "away", door: 1, gate}, door = {soon: true, ready: true}, sea = document.getElementById("abyss")
+        const world = {camera: new PerspectiveCamera(), water: {door, portal}}, doors = createDoors({reduced: {matches: true}, setImmersive(){}, wake(){}})
+        while (!door.able) { doors.picture(world, sea); await new Promise(done => setTimeout(done, 20)) }
+        portal.state = "open"; doors.picture(world, sea)
+        if (document.getElementById("doorGame")) throw Error("a game started before anybody touched it")
       })
-      await page.waitForFunction(() => document.getElementById("doorGame").contentWindow.lab?.desk.game?.id === "sun")
-      const door = page.frames().find(frame => frame.url().includes("/play/?inside"))
-      await door.evaluate(async () => { await import("./space/sun.mjs"); await import("./space/bowl.mjs") })
+      heard = [...libraries]
+      await page.evaluate(() => document.getElementById("doorSign").click())
+      await page.waitForFunction(() => document.getElementById("doorGame") && !document.getElementById("doorCover").classList.contains("on")) // the game says that it can be seen
     }
-    assert.deepEqual(libraries, [library], mode)
+    // Whoever only listens loads the library once, also with an opening in
+    // sight. The games page has it under its usual address, for all games.
+    assert.deepEqual(heard ?? libraries, [library], mode)
+    assert.deepEqual([...new Set(libraries)], heard ? [library, "/vendor/three-160.module.js"] : [library], mode)
     assert.deepEqual(requests, [], mode)
     await page.evaluate(() => window.recover())
     const scripts = await page.evaluate(() => [...document.scripts].filter(s => s.src && !s.async).map(s => s.getAttribute("src")))
@@ -182,14 +189,14 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
   // Run the page's real mount, clock turn and recovery. Control the two
   // waits in the replacement build and the answers from the graphics card.
   const live = readFileSync("public/sea/live.js", "utf8").replace(/^import .*$/m, "")
-    .replaceAll("export ", "").replace('import(API + name + ".mjs")', "({blank: () => ({})})").replace('import("./gpu/open.js")', "openDoor()")
-  const cases = ["reset", "empty", "shader", "opening", "fence", "before", "first", "second", "after", "clip", "pause250", "pause450", "linking", "stuck", "tv", "webgpu"]
+    .replaceAll("export ", "").replace('import(API + name + ".mjs")', "({blank: () => ({})})").replace('import("./gpu/open.js")', "openDoor()").replace('import("./doors.js")', "theDoors")
+  const cases = ["reset", "empty", "shader", "opening", "fence", "before", "first", "second", "after", "clip", "pause250", "pause450", "linking", "stuck", "tv", "webgpu", "game", "late", "anew", "early", "closed"]
   for (const fault of cases) for (const rebuild of [false, true]) {
     const drain = fault.startsWith("pause") || fault === "linking" || fault === "stuck", interval = fault === "pause250" ? 250 : 450
-    if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || ["clip", "tv", "webgpu"].includes(fault))) continue
+    if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || ["clip", "tv", "webgpu", "game", "late", "early", "closed"].includes(fault)) || !rebuild && fault === "anew") continue
     const which = Number(rebuild), label = fault + (rebuild ? " on rebuild" : " at opening")
     const failures = [], draws = [], disposed = [], noop = () => {}
-    let turn, programs, firstCount, idle, resize, resume, fallback = 0, now = 0, lost = false
+    let turn, programs, firstCount, idle, resize, resume, fallback = 0, now = 0, lost = false, opened = 0, gpuAsked = 0, stir, release
     const old = {replaceWith(next) { assert.equal(this, shown, label); shown = next }}
     let shown = old
     const lose = () => shown.dispatchEvent(new Event("webglcontextlost"))
@@ -207,6 +214,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     const openSea = async ({quality, width, height, canvas, idle: mayDrain}) => {
       idle = mayDrain
       const n = draws.length
+      if (++opened === 2 && fault === "anew") { lost = true; throw Error(label) } // the card takes that one back as well
       if (n && fault === "webgpu") throw Error(label) // and then WebGL 2 fails as well
       draws.push(0); Object.assign(canvas, {width, height})
       if (n && fault === "opening") { lose(); await Promise.resolve() }
@@ -230,15 +238,17 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
         }, shift: noop, async rest(breathe, settled) {
           // The queue can report settled while the remaining jobs await a hidden page.
           settled(); if (drain) await new Promise(noop)
+          if (fault === "late" && !n) { await new Promise(done => { resume = done }); await breathe() }
         }, step: noop}
     }
     const window = {console, document: {querySelector: () => null, body: {appendChild: noop, classList: {contains: () => false}}, createElement: element, addEventListener: noop},
-      innerWidth: 1100, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({matches: false}),
-      location: {search: fault === "webgpu" ? "?gpu=1" : ""}, openDoor: async () => ({openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {},
-      localStorage: {getItem: () => "1"}, addEventListener(name, f) { if (name === "resize") resize = f }, createWorldClock: () => ({reset: noop, advance: () => ({steps: 1, elapsed: interval})}),
+      innerWidth: 1100, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({matches: fault === "closed"}),
+      location: {hostname: fault === "webgpu" ? "localhost" : "jellyfishjam.vivid.fish", search: ["webgpu", "closed"].includes(fault) ? "?gpu=1" : ["game", "late", "anew"].includes(fault) ? "?sea=play" : ""}, theDoors: {parts: {}, createDoors: () => doors}, openDoor: async () => (gpuAsked++, {openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {},
+      localStorage: {getItem: () => "1"}, addEventListener(name, f) { if (name === "resize") resize = f; if (name === "jam:world-wake") stir = f }, createWorldClock: () => ({reset: noop, advance: () => ({steps: 1, elapsed: interval})}),
       requestAnimationFrame(f) { turn = f; return 1 }, cancelAnimationFrame: noop,
-      setTimeout(f, ms) { if (!ms || ms === 60 || ms === 50 || ms === 250) queueMicrotask(f) }, clearTimeout: noop}
+      setTimeout(f, ms) { if (ms === 60 && fault === "early") release = f; else if (!ms || ms === 60 || ms === 50 || ms === 250) queueMicrotask(f) }, clearTimeout: noop}
     window.window = window
+    const told = [], doors = {inside: false, picture: noop, lost: () => told.push("lost"), built: () => told.push("built"), dispose: () => told.push("gone")}
     const mount = runInNewContext(live + "\nmountSea", window)
     const audio = element()
     const dawn = element()
@@ -271,6 +281,58 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
       assert.equal(shown, old)
       assert.deepEqual(disposed, [0])
       assert.deepEqual(failures, [], "the TV's choice must not rule out the sea for the day")
+      continue
+    }
+    if (fault === "closed") { // the trial of WebGPU is closed for visitors, phones too: the page never even asks for it
+      await ready; await new Promise(setImmediate)
+      assert.deepEqual([gpuAsked, opened, fallback, failures], [0, 1, 0, []]); assert.notEqual(shown, old)
+      continue
+    }
+    if (fault === "early") { // the page is woken before the first build has begun
+      await new Promise(setImmediate); stir(); turn?.(17); await new Promise(setImmediate)
+      assert.equal(opened, 0, "one build, and the opening starts it")
+      release(); await ready; await new Promise(setImmediate)
+      assert.deepEqual([fallback, opened, disposed, failures], [0, 1, [], []]); turn(34); assert.notEqual(shown, old)
+      continue
+    }
+    if (fault === "late") { // the build notices the loss, and the browser's own word comes only after they left the game
+      await ready; await new Promise(setImmediate)
+      doors.inside = true; turn(17); lost = true; resume()
+      await new Promise(setImmediate)
+      assert.deepEqual([fallback, told.at(-1)], [0, "lost"])
+      lost = false; doors.inside = false; lose()
+      assert.equal(fallback, 0, "late word about the same picture")
+      turn(34); lose() // and once more while the new sea is being built
+      await new Promise(setImmediate); await new Promise(setImmediate)
+      assert.deepEqual([fallback, draws.length, told.at(-1), disposed, failures], [0, 2, "built", [0], []])
+      lose(); assert.equal(fallback, 1, "the new sea's own loss still counts")
+      continue
+    }
+    if (fault === "anew") { // simpler water is being built when they go in, and that build fails
+      await ready; await new Promise(setImmediate)
+      turn(17); assert.equal(told.at(-1), "lost", "the opening knows that its sea has gone"); doors.held = true
+      await new Promise(setImmediate)
+      assert.deepEqual([fallback, draws.length, told.includes("gone"), told.at(-1)], [0, 1, false, "lost"], "they play on")
+      lost = false; turn(34); assert.equal(draws.length, 1, "nothing is built while the game's picture lies over the sea")
+      doors.held = false; turn(51)
+      await new Promise(setImmediate); await new Promise(setImmediate)
+      assert.deepEqual([fallback, draws.length, told.at(-1), failures], [0, 2, "built", []], "home to a new sea")
+      continue
+    }
+    if (fault === "game") { // the card takes the picture back while somebody is in a game
+      await ready
+      await new Promise(setImmediate)
+      doors.inside = true; turn(17); lose(); turn(34); lose()
+      await new Promise(setImmediate)
+      assert.deepEqual([fallback, draws.length, told.includes("gone")], [0, 1, false], "they play on, and nothing is built behind them")
+      assert.ok(told.includes("lost"))
+      doors.inside = false; turn(51) // home again
+      await new Promise(setImmediate); await new Promise(setImmediate)
+      assert.deepEqual([fallback, draws.length, told.at(-1)], [0, 2, "built"], "a new sea stands")
+      assert.deepEqual([disposed, failures], [[0], []], "and it is not ruled out for the day")
+      assert.notEqual(shown, old)
+      lose()
+      assert.equal(fallback, 1, "lost in sight, the usual world takes over as before")
       continue
     }
     if (fault === "clip" || drain) {
