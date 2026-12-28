@@ -6,8 +6,26 @@ import {runSea, song} from "./sea-gpu/whole.mjs"
 after(() => setTimeout(() => process.exit(), 300).unref()) // the shelf of games asks again a minute later, and nobody is there
 const rows = song(48), told = r => [...r.found].map(([what, n]) => `${n} x ${what}`)
 
-test("the sea on a phone, from its first picture, with pipelines that take their time", async () => {
-  const r = await runSea({rows, seconds: 6, every: 30 /* the page never lets more than two pictures wait, and here they all do */, late: 1500 /* far more than one picture takes, also on a crowded computer */}); assert.deepEqual(told(r), []); assert.ok(r.programs > 100 && r.counts.draws > 1000, "it really drew"); assert.ok(r.counts.left > 0, "some things had to wait") })
+// Every turn drains promises before the next millisecond. CPU delays do not
+// advance this clock: translating a program can take as long as it needs.
+async function virtualTurns(t, play) {
+  let now = 0, finished = false
+  const originalNow = Object.getOwnPropertyDescriptor(performance, "now")
+  t.mock.timers.enable({apis: ["setTimeout", "setInterval"]})
+  Object.defineProperty(performance, "now", {configurable: true, value: () => now})
+  try {
+    const work = play().finally(() => { finished = true })
+    while (!finished) { now++; t.mock.timers.tick(1); await new Promise(setImmediate) }
+    return await work
+  } finally {
+    t.mock.timers.reset()
+    if (originalNow) Object.defineProperty(performance, "now", originalNow)
+    else delete performance.now
+  }
+}
+
+test("the sea on a phone, from its first picture, with pipelines that take their time", async t => {
+  const r = await virtualTurns(t, () => runSea({rows, seconds: 6, every: 30 /* the page never lets more than two pictures wait, and here they all do */, late: 1500, paced: true, random: () => .8 /* delay in test time, not real milliseconds */})); assert.deepEqual(told(r), []); assert.ok(r.programs > 100 && r.counts.draws > 1000, "it really drew"); assert.ok(r.counts.left > 0, "some things had to wait") })
 test("opened as the page opens it, while its programs are still being translated: what is drawn once waits, and all after it", async () => {
   const r = await runSea({rows, seconds: 3, page: 20}); assert.deepEqual(told(r), []); assert.ok(r.counts.waited > 0, "something had to wait"); assert.equal(r.first, 1, "the first picture was drawn once"); assert.ok(r.counts.draws > 500, "it really drew") })
 test("a picture that changes its size again and again, also in a dive, while pipelines are missing", async () => {

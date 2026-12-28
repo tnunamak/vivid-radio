@@ -2,7 +2,7 @@
 export const FLAGS = {GPUTextureUsage: {COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16}, GPUBufferUsage: {MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64}}
 
 /** @param {{wrong(message: string): void, late?: number, seen?: (drawing: object) => void, sent?: (job: {texts: string[], passes: number, copies: number, thousands: number, vertices: number}) => void}} given late: how long a pipeline takes, in milliseconds at the most; busy: how long it takes for each job, one after the other; sent: hears of every job: its passes, its copies, the fragment text of each of its drawings, and how many times 1024 instances and 65536 vertices they have */
-export function standIn({wrong, late = 0, busy = 0, seen, sent}) {
+export function standIn({wrong, late = 0, busy = 0, seen, sent, random = Math.random}) {
   let free = 0; const uses = FLAGS.GPUTextureUsage, gone = t => t.dead && wrong("a destroyed thing is used"), overlaps = (a, b) => a.of === b.of && a.layer < b.layer + b.layers && b.layer < a.layer + a.layers && a.level < b.level + b.levels && b.level < a.level + a.levels
   const pipeline = d => { const slots = d.vertex.buffers ?? []; if (slots.length > 8) wrong(slots.length + " vertex buffers"); if (!d.vertex.module.code || !d.fragment.module.code) wrong("a pipeline without its text")
     if (/@builtin\(frag_depth\)/.test(d.fragment.module.code) && !d.depthStencil) wrong("a program writes its own depth and there is no depth")
@@ -20,7 +20,7 @@ export function standIn({wrong, late = 0, busy = 0, seen, sent}) {
     createBuffer: d => ({d, destroy() { this.dead = true }}), createShaderModule: ({code}) => ({code}), createSampler: d => ({d}), createBindGroupLayout: d => ({entries: d.entries}), createPipelineLayout: d => ({d}),
     createTexture(d) { const t = {d, destroy() { this.dead = true }, createView: (v = {}) => { gone(t); return {of: t, level: v.baseMipLevel ?? 0, levels: v.mipLevelCount ?? d.mipLevelCount ?? 1, layer: v.baseArrayLayer ?? 0, layers: v.arrayLayerCount ?? (d.dimension === "3d" ? 1 : d.size[2] ?? 1)} }}; if (!d.format) wrong("a picture without a format"); return t },
     createBindGroup(d) { const want = d.layout.entries; if (want && want.length !== d.entries.length) wrong("a group that does not fit its layout"); for (const e of d.entries) if (e.resource === undefined) wrong("an empty place in a group"); return {d} },
-    createRenderPipeline(d) { made.now++; return pipeline(d) }, createRenderPipelineAsync: async d => { made.later++; if (late) await new Promise(done => setTimeout(done, seen ? late : late * (.2 + .8 * Math.random()))); return pipeline(d) },
+    createRenderPipeline(d) { made.now++; return pipeline(d) }, createRenderPipelineAsync: async d => { made.later++; if (late) await new Promise(done => setTimeout(done, seen ? late : late * (.2 + .8 * random()))); return pipeline(d) },
     createCommandEncoder: () => { const job = {texts: [], passes: 0, copies: 0, thousands: 0, vertices: 0}; return {beginRenderPass: sent ? d => told(pass(d), job) : pass, finish: () => ({job}), copyTextureToTexture(a, b) { job.copies++; gone(a.texture); gone(b.texture); if (a.texture.d.format !== b.texture.d.format) wrong(`a copy from ${a.texture.d.format} to ${b.texture.d.format}`) }} }}
   if (seen) observe(device, pass, gone, wrong, seen)
   return device
