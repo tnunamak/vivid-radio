@@ -25,7 +25,7 @@ export const SHOWN = [
   ["secondsplash", "Catch gold and carry it home. Rivals ram you for it.", { brief: "Catch gold. Get home.", at: "50% 40%", daily: "progress:secondsplash:today",
     sign: { mark: "dot", most: 10, what: "rivals beaten", colours: ["#ff6a4d", "#b78cff", "#ff8fc0", "#5fd39a", "#6fa8ff"], from: [["progress:secondsplash", "beaten", -5, [5, "season"]]] } }],
   ["takeme", "Grab a hand, pull, let go. Reach the moon as two.", { brief: "Pull. Let go. Fly.", at: "50% 0%",
-    sign: { mark: "dot", most: 18, what: "hands in your chain", colours: ["#ffe9a8"], from: [["progress:takeme", "won"], ["level:takeme", "at", -1]] } }],
+    sign: { mark: "dot", most: 19, what: "people in your chain", colours: ["#ffe9a8"], from: [["progress:takeme", "won", 1], ["level:takeme", "at"]] } }],
   ["doublecross", "Loop the fish. Cut Red's line before it closes.", { brief: "Cut your rival's line.", at: "50% 62%",
     sign: { mark: "ring", most: 7, what: "Reds beaten", colours: ["#8fe6ff"], from: [["progress:doublecross", "scars"], ["level:doublecross", "at", -1]] } }],
   ["byabreath", "Steer your ring through red. Surface first.", { brief: "Steer through. Surface first.", at: "50% 60%" }],

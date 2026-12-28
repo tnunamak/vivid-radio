@@ -77,7 +77,7 @@ export async function openPage(address, { search = "?seed=5&quiet", newcomer = f
   if (!newcomer) { const { localStorage: disk, parent: around } = world; world.localStorage = Object.create(disk, { getItem: { value: name => name.startsWith("lab:learnt:") ? "1" : disk.getItem(name) } }); if (around?.shelf) world.parent = { ...around, shelf: learnt(around.shelf) }; }
   // The floor is taken from whoever had it, and what this page has put there itself is kept for it.
   const take = () => { if (floor === world) return; if (floor) for (const k of ["playing"]) floor[k] = globalThis[k]; for (const k of Object.keys(world)) { if (!REAL.has(k)) REAL.set(k, Object.getOwnPropertyDescriptor(globalThis, k)); Object.defineProperty(globalThis, k, { value: world[k], configurable: true, writable: true }); } floor = world; };
-  const picture = () => { now += seconds; const due = [...waits.values()]; waits.clear(); for (const f of due) f(now); };
+  const picture = (ms = seconds) => { now += ms; const due = [...waits.values()]; waits.clear(); for (const f of due) f(now); };
   take();
   // A phone without WebGL: only what the page says of itself then.
   if (blind) { globalThis.playing = undefined; const { getContext } = canvas; canvas.getContext = (kind, ...a) => kind === "2d" ? getContext.call(canvas, kind, ...a) : null; await import(address).catch(nothing); for (let i = 0; i < 20; i++) { take(); picture(); await new Promise(r => setImmediate(r)); } return { playing: globalThis.playing }; }
@@ -93,6 +93,7 @@ export async function openPage(address, { search = "?seed=5&quiet", newcomer = f
     get playing() { return world.playing; }, find: q => found.get(q), made, // Every element that the page made itself.
     down(x, y = 400) { pointer++; fire("pointerdown", x, y); }, move(x, y = 400) { fire("pointermove", x, y); }, up(x, y = 400) { fire("pointerup", x, y); },
     fire, // Any other thing that happens to the glass, such as a mouse on it.
-    frame() { take(); picture(); }, again() { take(); found.get(button).onclick({ preventDefault: nothing }); },
+    frame() { take(); picture(); }, stands() { take(); picture(0); }, // stands: a stopped game is drawn again (kit/still.mjs).
+    again() { take(); found.get(button).onclick({ preventDefault: nothing }); },
   };
 }

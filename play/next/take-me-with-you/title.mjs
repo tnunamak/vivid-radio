@@ -36,6 +36,7 @@ export function title(name) {
     const all = dots(v.w, v.h, from, v.moon), here = 1 - p, pen = calm ? all.length : clamp((age - .05) / (writes - .05), 0, 1) * all.length, lit = calm ? 1 : clamp((age - writes) / .22, 0, 1), dim = smooth(0, .2, calm ? 1 : age) * here;
     // The sky behind it is a little darker, and the two at the bottom keep all their light.
     const low = Math.min(360, v.h * .5); for (let i = 0; i < VEIL; i++) { const a = i / VEIL, b = (i + 1) / VEIL; g.quad(0, low * a, v.w, low * a, v.w, low * b, 0, low * b, SKY, .62 * dim * (1 - smooth(.6, 1, a))); }
+    if (dim) g.disc(v.moon.x, v.moon.y, v.moon.r + 1, SKY, .42 * dim * (1 - lit), 48); // Where a letter passes the moon it has to win, until the moon is what lights up.
     const size = 2.75 * all.unit, blown = calm ? 0 : p;
     // It turns to spray: every dot flies off by itself, up at first, and then the sea has it back.
     const at = (q, i) => ({ x: q.x + blown * (Math.sin(i * 12.9) * 34 + 16), y: q.y - blown * (20 + 26 * Math.abs(Math.sin(i * 7.7))) + blown * blown * 74 });

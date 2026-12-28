@@ -305,11 +305,11 @@ export function paintDiver(g, d, t, asleep) {
   arm(g, d, false);
 }
 
-// Somebody at rest, for the pictures after a race: only a dress, a place and where the hands are. side is where the scarf flies.
+// Somebody at rest, for the pictures after a race: only a dress, a place and where the hands are. side is where the scarf flies. shade: nobody yet, only the shape in this one colour.
 const calm = { x: new Float32Array(13), y: new Float32Array(13), folded: 0, stretch: 0, flare: 0, glide: 0, spin: 0 };
-export function hanging({ id, silk, k, p, hand, second, side, time }) {
+export function hanging({ id, silk, k, p, hand, second, side, time, shade }) {
   const b = { id, silk, badge: 0, tape: silk > 0 }, face = -side, angle = .05 * Math.sin(time * 1.7 + id), phase = time * 2.1 + id * 4.721;
-  return { b, suit: b, m: calm, p, k, angle, phase, hand, second, face, finish: 1, light: 1, dark: false, lit: false, joined: true, lead: false, hero: !id, c: palette(b, 1, false), hip: shift(p, angle, -face * .03 * k, -.387 * k) };
+  return { b, suit: b, m: calm, p, k, angle, phase, hand, second, face, finish: 1, light: 1, dark: false, lit: false, joined: true, lead: false, hero: !id, c: shade ? Object.fromEntries(Object.keys(palette(b, 1, false)).map(q => [q, shade])) : palette(b, 1, false), hip: shift(p, angle, -face * .03 * k, -.387 * k) };
 }
 
 // The slack is visible even when both palms stay together.
