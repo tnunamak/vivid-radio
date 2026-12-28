@@ -45,7 +45,9 @@ test("the thread of a rival that will let go hangs slack, and of one that will h
   for(const drawn of threads(()=>false)){assert.equal(drawn.length,2,"nothing is wound round it");assert.ok(bow(drawn)>18,`it hangs only ${bow(drawn)}`)}
   for(const drawn of threads(()=>true).slice(30)){assert.equal(drawn.length,5);assert.ok(bow(drawn)<2,`it hangs ${bow(drawn)}`);for(const[,ax,ay,,,cx,cy]of drawn.slice(2))assert.ok(ay<-15&&cy>15&&Math.abs(ax)<20&&Math.abs(cx)<20,"a loop goes round the body")}
   // Either way it is one thread, from the body to the heart, and its middle stays on the line that a strike goes for.
-  for(const tight of[false,true])for(const[a,b]of threads(()=>tight)){assert.deepEqual([a[1],a[2],b[5],b[6]],[14,0,200,0]);assert.deepEqual(a.slice(5,7),b.slice(1,3));assert.ok(Math.abs(a[6])<8,`${a[6]}`)}
+  for(const tight of[false,true])for(const[a,b]of threads(()=>tight)){assert.deepEqual([a[1],a[2],b[5],b[6]],[14,0,200,0]);assert.deepEqual(a.slice(5,7),b.slice(1,3));assert.ok(Math.abs(a[6])<8,`${a[6]}`)
+    // Its white is that of one line: at the same place, as thick and as long, wherever the two halves meet.
+    assert.deepEqual([a[12]/2,(b[12]+1)/2,a[14],b[14]],[.5,.5,.5,.5]);assert.equal(a[13],b[13])}
 })
 test("a memory that knows nothing of holding on, as an older page may still have it, leaves the thread slack and breaks nothing",()=>{
   const drawn=[],belief=createBelief({tells:()=>0,drop:()=>null});for(let n=0;n<9;n++){drawn.length=0;belief.thread({line:(...a)=>drawn.push(a),LINE:0,i:1,t:n/60,ax:14,ay:0,zx:200,zy:0,ux:1,uy:0,tower:{x:0,y:0},wide:4.6,colour:[1,0,0],light:1,hot:.5,warn:0})}
