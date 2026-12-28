@@ -8,12 +8,13 @@
 // One mirror, and no more: half of the picture stays the true sea, and so it stays a place. Three that meet in the middle, or one more like still water, left a
 // sixth or a quarter of it, repeated: a toy.
 // Nobody moves the camera. The mirror follows the look, softly near the middle and quicker the further off it is, and never leaves the middle third.
+import {sizePicture} from "./gpu-upload.js"
 export const BEATS = 4, FAR = 260, STANDS = 3, OPENS = .35, REST = 5, MOST = 1.2, LEAST = .6, NEAR = 60, PHRASE = 13, LONGEST = 30 // beats that push the front, metres it goes, phrases it stays, seconds in which it opens for whoever steers, songs from one to the next, how much must stand near early in a song and at its end, and within how many metres, seconds after which a phrase is over without the song saying so, and after which it goes whatever the music does
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 
 export function create(ctx) {
   const {THREE, water, renderer, post, camera} = ctx, V = THREE.Vector3, shared = water.portal?.picture, own = shared ? null : post.scene.clone(), bare = shared ?? own
-  if (own) post.fit((w, h) => own.setSize(w, h))
+  if (own) { own.depthTexture.source = new THREE.Source({width: own.width, height: own.height}) /* a clone shares the size of the first one */; post.fit((w, h) => sizePicture(own, w, h)) }
   const u = {a: {value: bare.texture}, z: {value: bare.depthTexture}, uView: {value: new THREE.Vector2()}, uClip: {value: new THREE.Vector2()}, uN: {value: new V(1, 0, 0)}, uFront: {value: new THREE.Vector4()}, uEyeM: {value: new THREE.Matrix3()}, uEyeAt: {value: new V()}, uSunColor: water.uniforms.uSunColor}
   const material = new THREE.ShaderMaterial({uniforms: u, depthFunc: THREE.AlwaysDepth, blending: THREE.NoBlending, vertexShader: "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: /* glsl */`
 varying vec2 v; uniform sampler2D a; uniform highp sampler2D z; uniform vec2 uView,uClip; uniform vec3 uN,uEyeAt,uSunColor; uniform vec4 uFront; uniform mat3 uEyeM; // uN = away from the mirror, into the half that is kept, as the eye sees it; uFront = the jellyfish as the eye sees it, and how far the front has come (metres, below 0 it has arrived)

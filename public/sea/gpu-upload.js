@@ -9,6 +9,13 @@ export function bindUploadTexture(renderer, target, texture) {
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null)
 }
 
+/** A picture with its own depth gets another size, and the depth the same size at once. three.js would do that only when the picture is next drawn into:
+ *  whoever reads the depth before that makes it at the old size, for good, and WebGL draws nothing into a picture whose parts differ in size. */
+export function sizePicture(target, w, h) {
+  if (target.width === w && target.height === h) return
+  target.setSize(w, h); target.depthTexture.dispose(); Object.assign(target.depthTexture.image, {width: w, height: h})
+}
+
 export function meshUpload({THREE, renderer, pace}, source) {
   const gl = renderer.getContext(), target = gl.COPY_WRITE_BUFFER
   const attributes = []
