@@ -11,16 +11,16 @@ const OPENS=-5000,LAST=-6000,GONE=-7000
 export const SWIPE=45
 const STICK=42,WITHIN=12,GOOD=18
 // mercy: 1 if the first swipe somebody is asked for may be far off (first.mjs). Matches recorded before there was such a thing say nothing of it, and their state is as it was.
-/** believes, rules: only of a match whose rivals remember the player (remembers.mjs). One that was played by other rules than these is refused. */
+/** believes, rules: only of a match whose rivals remember the player (remembers.mjs). One by older rules is played by those, as far as they are still here; any other is refused. */
 export function start(seed,{evening=1,teach=0,mercy=0,believes,rules}={}){
   const b=fromTune({believes,rules}),s=begin(seed,{},0);evening=Math.max(1,Math.min(CAREER.length,evening))
   Object.assign(s,{evening,teach,score:[0,0,0],winner:-1,league:3,over:false,left:0,lesson:lessonOf(teach),finger:{down:false,x:0,y:0,ox:0,oy:0,dx:0,dy:0,sx:0,sy:0,until:-1,xs:new Float64Array(WITHIN),ys:new Float64Array(WITHIN)}})
   if(mercy&&teach===1){s.mercy=1;s.eased=false;s.lesson.low=0;s.lesson.last=-1}
   // Not part of what a match is marked by: a hand is known by its seed.
-  Object.defineProperty(s,"hands",{value:CAREER[evening-1].map((name,i)=>createHand(name,seed*31+(i+1)*77,i+1))});if(b!==null)recall(s,b);return s
+  Object.defineProperty(s,"hands",{value:CAREER[evening-1].map((name,i)=>createHand(name,seed*31+(i+1)*77,i+1))});if(b!==null)recall(s,b,rules);return s
 }
 // Not part of the mark either: what they believed at the start is in the tune.
-function recall(s,b){Object.defineProperty(s,"memory",{value:remember(s,b)})}
+function recall(s,b,rules){Object.defineProperty(s,"memory",{value:remember(s,b,rules)})}
 const event={beat:false,opening:null},me={down:false,dx:0,dy:0,strike:false},all=[me,null,null]
 // Takes every move, and at most one press or lift in a step; what is left of due waits for the next.
 function feel(s,due){
@@ -49,7 +49,7 @@ export function step(s,due){
   return o
 }
 /** For the list of recorded games (next/games.mjs): how a match is told of, played again and seen again. */
-export const recorded={name:"River",folder:"../heart/river",height:760,picture:"again.mjs",load:()=>import("./match.mjs"),says:({evening,teach}={})=>"on evening "+evening+(teach?", with lesson "+teach:""),tune:({s})=>({evening:s.evening,teach:s.teach,...s.mercy&&{mercy:1},...intoTune(s.memory?.began??null)}),begin:(rules,seed,tune)=>{const s=rules.start(seed,tune);return{s,step:due=>rules.step(s,due)}}}
+export const recorded={name:"River",folder:"../heart/river",height:760,picture:"again.mjs",load:()=>import("./match.mjs"),says:({evening,teach}={})=>"on evening "+evening+(teach?", with lesson "+teach:""),tune:({s})=>({evening:s.evening,teach:s.teach,...s.mercy&&{mercy:1},...intoTune(s.memory?.began??null,s.memory?.rules)}),begin:(rules,seed,tune)=>{const s=rules.start(seed,tune);return{s,step:due=>rules.step(s,due)}}}
 
 /** What the next match teaches. career: {evening, learned}, where learned is the last lesson somebody has finished. */
 export const lessonFor=({evening,learned})=>learned<1?1:evening>2&&learned<2?2:0

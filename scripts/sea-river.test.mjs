@@ -392,12 +392,12 @@ test("rivals of later evenings who remember the player show where they strike by
   const at_ = ownPhone(t)
   for (const evening of [1, 2, 5]) {
     at_(evening)
-    const s = around(), seen = new Set(), at = `evening ${evening}`; const red = 1.6 /* my ribbon's, in river.js */; let L = null, drawn = 0, now = 0, most = 0, played = 0, late = 0; s.more = evening === 5
+    const s = around(), seen = new Set(), at = `evening ${evening}`, threads = new Set(); const red = 1.6 /* my ribbon's, in river.js */; let L = null, drawn = 0, now = 0, most = 0, played = 0, late = 0; s.more = evening === 5
     await s.run(420, () => { const b = s.water.river?.belief ?? null, m = s.bridge?.memory ?? null, {phase} = s.river.view; late = !b === !m ? 0 : late + 1; assert.ok(late < 2, `${at}: the finger comes after the picture, so the sign has one picture's time`); if (phase === "playing") { played++; assert.equal(s.bridge.match.s.evening >= evening, true, at) } else if (phase === "ready" || phase === "over") assert.equal(b, null, `${at}, ${phase}`)
       if (b && seen.has(b)) { L = s.ribbons().material.uniforms.uL.value; const all = L.flatMap((x, i) => i % 4 === 3 && L[i - 1].w > 0 ? [x.x === 4 && L[i - 1].x === red ? "my own" : x.x] : []); most = Math.max(most, all.length); assert.equal(all.filter(kind => kind === 4).length, now, "no second ribbon of a rival, to the line, stands beside it") }
-      if (b && !seen.has(b)) { seen.add(b); const {show} = b; b.show = o => { now = 0; show({...o, line: (...a) => { drawn++; now++; assert.ok(a.slice(1, 9).every(Number.isFinite), at); o.line(...a) }}) } }
+      if (b && !seen.has(b)) { seen.add(b); const {show, thread} = b; b.thread = o => { const tight = played % 240 < 120; m.holds = () => tight; let n = 0; thread({...o, line: (...a) => { n++; assert.ok(a.slice(1, 9).every(Number.isFinite), at); o.line(...a) }}); assert.ok(o.i > 0, "only the thread of a rival says anything"); threads.add(n) }; b.show = o => { now = 0; show({...o, line: (...a) => { drawn++; now++; assert.ok(a.slice(1, 9).every(Number.isFinite), at); o.line(...a) }}) } }
       return evening === 5 ? seen.size < 2 || drawn < 200 : phase !== "over" })
-    assert.ok(played > 3000, `${at}: ${played}`); if (evening === 5) { assert.equal(seen.size, 2, "one for each match, not one for each picture"); assert.ok(drawn >= 200, `${drawn}`); assert.ok(most < L.length / 4, `${most} at once: there is room for all that is drawn`) } else assert.equal(seen.size + drawn, 0, at)
+    assert.ok(played > 3000, `${at}: ${played}`); if (evening === 5) { assert.equal(seen.size, 2, "one for each match, not one for each picture"); assert.ok(drawn >= 200, `${drawn}`); assert.deepEqual([...threads].sort(), [2, 5], "its thread hangs loose, or is wound round it"); assert.ok(most < L.length / 4, `${most} at once: there is room for all that is drawn`) } else assert.equal(seen.size + drawn, 0, at)
     s.kid("out").onclick(); assert.equal(s.water.river?.belief ?? null, null, "whoever leaves takes it along")
   }
 })
