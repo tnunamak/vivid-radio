@@ -88,10 +88,11 @@ export async function openPage(address, { search = "?seed=5&quiet", newcomer = f
   for (let i = 0; i < 3000 && (!globalThis.playing?.s || builds && globalThis.playing.ready === false); i++) { picture(); await new Promise(r => setImmediate(r)); }
   world.playing = globalThis.playing; if (!world.playing?.s) throw new Error("The page did not start: " + address);
   const button = ["#restart", "#again", "button"].find(q => found.get(q)?.onclick); if (!button) throw new Error("The page has no button to start over: " + address);
-  const fire = (type, x, y) => { take(); const e = { type, pointerId: pointer, isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, pointerType: "touch", pressure: .5, clientX: x, clientY: y, offsetX: x, offsetY: y, timeStamp: now, target: canvas, currentTarget: canvas, getCoalescedEvents: () => [], preventDefault: nothing, stopPropagation: nothing }; canvas["on" + type]?.(e); for (const f of [...canvas.told[type] ?? [], ...told[type] ?? [], ...document.told[type] ?? []]) f(e); };
+  const fire = (type, x, y, more) => { take(); const e = { type, pointerId: pointer, isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, pointerType: "touch", pressure: .5, clientX: x, clientY: y, offsetX: x, offsetY: y, timeStamp: now, target: canvas, currentTarget: canvas, getCoalescedEvents: () => [], preventDefault: nothing, stopPropagation: nothing, ...more }; canvas["on" + type]?.(e); for (const f of [...canvas.told[type] ?? [], ...told[type] ?? [], ...document.told[type] ?? []]) f(e); };
   return {
     get playing() { return world.playing; }, find: q => found.get(q), made, // Every element that the page made itself.
     down(x, y = 400) { pointer++; fire("pointerdown", x, y); }, move(x, y = 400) { fire("pointermove", x, y); }, up(x, y = 400) { fire("pointerup", x, y); },
+    fire, // Any other thing that happens to the glass, such as a mouse on it.
     frame() { take(); picture(); }, again() { take(); found.get(button).onclick({ preventDefault: nothing }); },
   };
 }
