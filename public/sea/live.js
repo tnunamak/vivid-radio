@@ -330,12 +330,12 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   }
 
   // One piece of work, then a pause until the card has done it: other apps and the page's own buttons get their turn.
-  const breather = (canvas, programs, dropped) => { let last = performance.now(); const checked = new WeakSet(); return async small => {
+  const breather = (canvas, programs, dropped, guest) => { let last = performance.now(); const checked = new WeakSet(), left = new WeakSet() /* to the sea: programs that do not link and that only what joined it later wants */; return async small => {
     if ((small === true || small === "sums") && performance.now() - last < 12) return
     if (small === "sums") { await new Promise(done => setTimeout(done)); last = performance.now(); return } // nothing was drawn: the card need not be asked, and it is busy with the first shaders
     // Only inspect links submitted BEFORE this fence. The page can draw
     // while we wait, and asking about a later link would stop a phone.
-    const pending = programs()?.filter(p => !checked.has(p))
+    const pending = programs()?.filter(p => !checked.has(p) && !(left.has(p) && guest(p)))
     if (pending?.length) linkingCanvas = canvas
     const gl = canvas.getContext("webgl2"), mark = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl?.flush()
     let ready = false
@@ -355,10 +355,12 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       if (!linked) {
         // A resetting card can forget the program before it reports the loss.
         // Only the compiler can rule this sea out for the day.
-        if (linked === false && gl.isProgram(p.program) && gl.getProgramInfoLog(p.program)?.trim() && !gl.isContextLost()) {
+        const own = !guest(p), refused = linked === false && gl.isProgram(p.program) && gl.getProgramInfoLog(p.program)?.trim() && !gl.isContextLost()
+        if (own && refused) {
           failed(); throw Error("A sea shader could not link")
         }
         await new Promise(done => setTimeout(done, 50))
+        if (!own && refused && !gl.isContextLost()) { left.add(p); continue }
         dropped(); throw Error("The graphics card dropped the picture")
       }
       checked.add(p)
@@ -420,7 +422,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       return later()
     }
     const dropped = () => { if (asleep()) return; if (!noticed && !lost && !over() && !inGame() && (!kept || canvas === next)) failed(true); noticed = true }
-    const pause = breather(next, () => made?.renderer.info.programs, dropped), breathe = async small => { await pause(small); if (gpu) await webgpu.wakes() }, key = id, planned = !!rows, from = place()
+    const pause = breather(next, () => made?.renderer.info.programs, dropped, p => made.guest(p)), breathe = async small => { await pause(small); if (gpu) await webgpu.wakes() }, key = id, planned = !!rows, from = place()
     if (gpu) await webgpu.give(next)
     // Before Listen the song is paused, but the jellyfish is already
     // swimming. Only a hidden page can spend whole frames preparing it.
