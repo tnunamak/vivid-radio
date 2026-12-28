@@ -6,11 +6,12 @@
 import {ROOM, MIDDLE, HIGH, highOf} from "./river.js"
 import {CALL, createCall, createTact} from "./river-call.js"
 import {createBelief} from "./river-belief.js"
-import {AWAY} from "./back.js"
+import {AWAY, setOut} from "./back.js"
+import {COUNTED, PICTURES, createCount} from "./river-switch.js"
 
 export const REST = 6, LAST = 15, SHORT = 100, PATIENCE = 65, AFTER = 30, WATER = 155, FAREWELL = 4, TELLS = .4, READING = 5, SWIPES = 150, SHOWS = 1.5, IDLE = 45, EDGE = .5, LEFT = 40, HOLDS = 20 // seconds of the open sea before a match is asked for; how long the end of one stays; with less calm water than this left the next match needs other water; how long to wait for calm water (the sea itself says no after 60 at the most); how long to leave the sea alone when it has none; how much of it a match asks for; how long what is said of a match that broke off stays; when the line about the recording comes after an end; how long the way in may last for somebody who has not read that line yet; how far the finger goes that shows a swipe, and how long it takes each time; how long a match waits for its first touch; so close to the end of its water a match is broken off, whatever the song does; how much of the song must be left for a heart to come, so that the call, the way in and the first touch all fall into it: after that the match runs on into the next song; and how long the sea is held at the most for a heart that has not come yet
 /** Nobody is asked to play at fewer pictures a second than this, counted over so many seconds. The sign before a rival takes the heart lasts a third of a second: seven pictures of it can be read and answered, three cannot. The sea's own clock keeps up down to 15 (world-clock.js), so above this every clock agrees. */
-export const PICTURES = 20, COUNTED = 5
+export {PICTURES, COUNTED}
 /** May a match ask for its water now? What cannot be cut short would only use up the time of the search: a dive, a visit inside, somebody on the way through a gate, and a drawn world, which comes seldom. And whoever has the view or the lead in hand is busy with the sea. An open gate that nobody is in closes by itself (portal.js). */
 export const mayAsk = ({portal, door, dive, plane, temple, looks, free}) => !looks && !(free > .02) && !!portal && !portal.lead && !portal.cam && portal.ink !== 1 && !door?.stage && !dive?.active && !(dive?.k > 0) && !plane?.active && !temple?.on
 /** What the radio lays over the sea: a dialog, the settings, a sheet, the view for drivers. Nobody is asked anything behind it. */
@@ -57,8 +58,8 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, s
   document.head.append(style); document.body.append(layer, grip)
 
   const radio = {id: "", rows: null, at: 0, playing: false, bands: null}, box = {left: 0, top: 0, width: 1, height: 1}, OFF = {phase: "off", events: [], count: 0}
-  let visit = null, coming = null, view = OFF
-  let world = null, on = false, here = false, calm = 0, clock = null, wall = 0, memory = null, counted = 0, from = null, quick = false, t = 0, turn = 0, early = null, held = null, since = 0, turnOf = 0, bye = 0, call = null, waited = 0, holds = 0, there = false, clear = false, idle = 0, off = false, eyes = false, mouse = null, over = false
+  const counts = createCount(); let visit = null, coming = null, view = OFF
+  let world = null, on = false, here = false, calm = 0, clock = null, wall = 0, memory = null, quick = false, t = 0, turn = 0, early = null, held = null, since = 0, turnOf = 0, bye = 0, call = null, waited = 0, holds = 0, there = false, clear = false, idle = 0, off = false, eyes = false, mouse = null, over = false
   const tact = createTact((() => { try { return page.localStorage } catch { return null } })(), asks, () => stop()), still = () => !!page.matchMedia?.("(prefers-reduced-motion: reduce)").matches, covered = () => !!document.querySelector(COVERS)
   /** What the sea's half reads (river.js). */
   const part = {shown: 0, high: HIGH, heart: {x: 200, y: MIDDLE, r: 20}, us: null, news: false, call: null, /** Where the rivals of later evenings will strike, who remember the player (river-belief.js), or null. */ belief: null, step: () => view, /** Seconds that the way in must still last (visit.mjs, unread). */ get left() { return since < READING ? visit?.unread || 0 : 0 }}
@@ -74,11 +75,11 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, s
   const fetched = () => coming ??= load().then(game => { there = true; return game })
   async function enter() {
     const mine = ++turnOf; on = true; since = 0; for (const f of fly) f.at = -9
-    try { const {createVisit, withSound} = await fetched(); if (!on || mine !== turnOf) return; if (!visit) { const sounds = withSound && sound, plain = createVisit({cuesFrom, line, sound: sounds || null, station, readable: legible, remembers: true}); visit = sounds ? withSound(plain, {...sound, bands: () => radio.bands}) : plain } } catch { coming = null; if (mine === turnOf) end(); return } // a weak signal: the sea stays as it is
+    try { const {createVisit, withSound} = await fetched(); if (!on || mine !== turnOf || left()) return; if (!visit) { const sounds = withSound && sound, plain = createVisit({cuesFrom, line, sound: sounds || null, station, readable: legible, remembers: true}); visit = sounds ? withSound(plain, {...sound, bands: () => radio.bands}) : plain } } catch { coming = null; if (mine === turnOf) end(); return } // a weak signal: the sea stays as it is
     view = visit.view; world.water.river = part; visit.begin({room: ROOM, seconds: WATER}, world.water.match)
   }
   /** From now on somebody is in the match and no longer in the radio. */
-  function appear() { if (bye) end(); here = true; layer.classList.add("on"); document.body.classList.add("atDoor"); moved(true) }
+  function appear() { if (bye) end(); here = true; layer.classList.add("on"); setOut(document, true); moved(true) }
   /** The invitation (river-call.js). Whoever listens keeps the sea as it is, so at first somebody only looks out (calm.js, watch). Once calm water is near the sea is asked for it, which takes some seconds, and then the heart comes. */
   const enough = () => radio.rows.length / 60 - radio.at >= LEFT
   const watch = yes => { if (eyes !== yes) { eyes = yes; world?.water.match?.watch?.(yes ? {seconds: WATER, room: ROOM} : null) } }
@@ -129,7 +130,7 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, s
   document.addEventListener("pointerdown", take, true)
   /** Another match, in the same calm water if enough of it is left. */
   function once() {
-    if (!on || view.phase !== "over") return
+    if (left() || !on || view.phase !== "over") return
     since = 0; for (const f of fly) f.at = -9; const water = world.water.match; visit.begin({room: ROOM, seconds: WATER}, water); const {ready} = water /* longer by now, if the sea could */; if (!ready || (ready.length - water.gone) / ready.speed < SHORT) { visit.stop(); visit.begin({room: ROOM, seconds: WATER}, water) }
   }
   again.onclick = once
@@ -137,23 +138,27 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, s
     if (bye) { clearTimeout(bye); bye = 0; return hide() }
     if (!on) return
     on = false; part.call = part.belief = memory = null; calm = world?.water.match?.refused ? -AFTER : 0; early = held = null
-    try { visit?.stop() } finally { view = OFF; if (world) { world.water.river = null; world.water.match?.give() } if (here) hide() }
+    try { visit?.stop() } finally { view = OFF; try { if (world) { world.water.river = null; world.water.match?.give() } } finally { if (here) hide() } }
   }
-  function hide() { here = false; turnOn("asks", false); turnOn("told", false) /* both show themselves even in a hidden layer */; layer.classList.remove("on"); document.body.classList.remove("atDoor"); moved(false) }
+  function hide() { here = false; turnOn("asks", false); turnOn("told", false) /* both show themselves even in a hidden layer */; layer.classList.remove("on"); setOut(document, false); moved(false) }
   /** A match breaks off and nobody has lost: its sea has gone, and the page keeps the last picture until another is built, or its water is at an end. The numbers stay for a moment. */
   function lost() {
     if (!on || !here || !view.scores || view.phase === "ready" || view.phase === "asking") return end()
     const {scores, phase} = view, told = phase !== "over"; if (told) farewell([...scores])
     here = false; end(); here = true; turnOn("asks", false); turnOn("told", false); bye = setTimeout(end, FAREWELL * 1000)
   }
+  /** The sea has let the match's half go, because it had a fault. Whoever is in a match comes home as from any that breaks off, and an invitation goes unseen. Another half may join later and is asked anew. */
+  function gone() { if (!on && !call && !eyes && calm !== Infinity) return; if (on) lost(); else withdraw(); eyes = false; calm = 0; part.shown = 0; part.us = null }
+  /** Has it? Asked before anything of a match goes on, for a picture may be long in coming while the song is heard and fingers move. */
+  const left = () => { if (!world || world.water.match) return false; gone(); return true }
   function farewell(all) {
     const k = box.height / part.high, at = (x, y) => onPage(x, y, box, part.high), [x, y] = at(200, 520); for (const it of [stake, said, hand, you, ...fly]) put(it, null, 0, 0, 1, 0)
     for (let i = 0; i < 3; i++) scores[i].node.textContent = scores[i].said = String(all[i]); put(told, soFar(all), x, y, 34 / 40 * k, 1, COLOURS[0])
   }
   const ready = () => view.phase === "ready" && part.shown === 1 // nobody plays before the lens is up
   const thumb = [200, 668] // where the finger was last, in the picture of the rules
-  const touch = (letter, e) => (onPlane(e.clientX, e.clientY, box, part.high).forEach((v, i) => { thumb[i] = v }), !!visit && on && (letter !== "d" || view.phase !== "ready" || ready()) && visit.touch(letter, ...thumb, e))
-  const down = e => { if (!on || e.target === out || line.contains(e.target)) return; if (view.phase === "over" || again === e.target) return; if (!touch("d", e)) { if (!early && e.isPrimary !== false && (view === OFF || view.phase === "asking" || view.phase === "ready")) early = e } else { held = e; try { layer.setPointerCapture(e.pointerId) } catch { /* the finger has gone already */ } } }
+  const touch = (letter, e) => (onPlane(e.clientX, e.clientY, box, part.high).forEach((v, i) => { thumb[i] = v }), !!visit && !left() && on && (letter !== "d" || view.phase !== "ready" || ready()) && visit.touch(letter, ...thumb, e))
+  const down = e => { if (left() || !on || e.target === out || line.contains(e.target)) return; if (view.phase === "over" || again === e.target) return; if (!touch("d", e)) { if (!early && e.isPrimary !== false && (view === OFF || view.phase === "asking" || view.phase === "ready")) early = e } else { held = e; try { layer.setPointerCapture(e.pointerId) } catch { /* the finger has gone already */ } } }
   const up = letter => e => { if (early?.pointerId === e.pointerId) early = null; if (touch(letter, e)) held = null }
   layer.addEventListener("pointerdown", down); layer.addEventListener("pointermove", e => { if (early?.pointerId === e.pointerId) early = e; if (touch("m", e)) held = e }); layer.addEventListener("pointerup", up("u")); layer.addEventListener("pointercancel", up("c")); out.onclick = end
   const hidden = () => { if (document.hidden) { end(); withdraw() } }; document.addEventListener("visibilitychange", hidden)
@@ -189,7 +194,7 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, s
     get on() { return on || !!bye }, get view() { return view }, end, lost,
     /** What the radio plays, once before the steps of every picture. bands: how loud the song is, two rows a second, or null while nobody knows. The match goes on here. */
     hear(id, rows, at, playing, bands = null) {
-      if (id !== radio.id) breaks(); if (playing) tact.song(id); radio.id = id; radio.rows = rows; radio.at = at; radio.playing = playing; radio.bands = bands; if (view === OFF) return
+      left(); if (id !== radio.id) breaks(); if (playing) tact.song(id); radio.id = id; radio.rows = rows; radio.at = at; radio.playing = playing; radio.bands = bands; if (view === OFF) return
       t = world.frame.t; visit.picture(now(), radio, t); if (visit.memory !== memory) { memory = visit.memory; part.belief = memory && createBelief(memory) } part.news = true; notice()
     },
     /** A sea was built, or built again: a match in the old one is over. */
@@ -198,7 +203,8 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, s
     picture(free) {
       // Whoever listens and waits does so in real seconds. The sea's clock takes four steps in a picture at most, so with few pictures it falls behind, and a slow phone would wait for a heart that never comes. While the sea rests nothing counts, and after a long sleep only one second does.
       clear = free; const {t: sea} = world.frame, real = now(), step = clock === null ? 0 : Math.max(0, Math.min(.25, sea - clock)); let dt = 0; if (sea !== clock) { if (clock !== null) dt = Math.max(0, Math.min(1, real - wall)); clock = sea; wall = real }
-      from ??= real; counted++; if (real - from >= COUNTED) { quick = counted / (real - from) >= PICTURES; from = real; counted = 0 }
+      quick = !!counts(real)
+      if (left()) return mark()
       if (!on) { offer(dt, free); return mark() }
       since += dt; if (view === OFF) { if (since > 20) end(); return } // the game is still on its way
       if (view.phase === "off") return end()

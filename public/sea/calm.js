@@ -1,6 +1,6 @@
 // CALM WATER. A stretch of the sea is lent to a game that is played with the sea's own jellyfish, seen from above.
 // The sea does not know this part. A page with such a game hands it in, before the game's own part: openSea({doors: {calm, ...}}). Without it there is no water.match.
-// It goes only together with its sea: dispose() does not bring back what was left out.
+// When it goes before its sea, all that it had moved or left out is back at once, whoever sees it.
 //
 //   water.match.ask({seconds, room}) -> true if it is taken up. room = {wide, along, high, back, above, speed}: metres round the lead's way, how far
 //                      behind and above it the lens stands, and metres a second. While a game plays, asking again lengthens the same way.
@@ -306,6 +306,12 @@ export function create({camera, water, needed, stands = () => true, frame: now})
       }
       read(raw)
     },
-    dispose() { water.atlas?.hidden?.clear(); water.atlas?.homes?.clear(); sheets.dispose(); veil.material.dispose(); water.deep = 0; if (water.match === match) delete water.match },
+    dispose() {
+      state = "none"; drop(); lead = null // whoever still holds the match hears no from now on, and moves nothing with it
+      sheets.dispose(); veil.material.dispose(); water.deep = 0; if (water.match === match) delete water.match
+      const {atlas} = water; for (const w of out.values()) if (w.arch) w.arch.away = false
+      for (const w of moved.values()) try { atlas.settle(w, null, t) } catch (error) { console.warn("[jam] a world could not be put back", error) } // the others go home all the same
+      atlas?.homes?.clear(); if (atlas?.hidden) { atlas.hidden.clear(); atlas.changes++ } out.clear(); moved.clear()
+    },
   }
 }

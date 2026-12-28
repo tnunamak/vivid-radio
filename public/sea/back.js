@@ -1,5 +1,11 @@
 /** What the page looks like while somebody is away from the radio, in a game or in a match: it carries the class atDoor, the radio's own words and buttons are gone, for the eye and for keys, and the sea has the whole picture. */
-export const AWAY = `body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.atDoor :is(.shell,.welcome,#rising){visibility:hidden}`
+export const AWAY = `body.atDoor{--lift:0px}@media (prefers-reduced-motion:no-preference){body.glides #abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}}body.atDoor :is(.shell,.welcome,#rising){visibility:hidden}`
+let turn = 0
+/** Somebody sets out from the radio, or is home again. The sea glides to its new place on both ways, and at no other time: when the radio hides or shows itself, nothing here has a part in it. */
+export function setOut({body}, away) {
+  const mine = ++turn; body.classList.add("glides"); if (away) return body.classList.add("atDoor")
+  body.classList.remove("atDoor"); setTimeout(() => { if (mine === turn) body.classList.remove("glides") }, 1000)
+}
 
 /** The phone's own Back leads to the sea and never off the page: one step in the history from the moment somebody sets out until they are home. */
 export function createTrail(history) {

@@ -58,6 +58,13 @@ test("what joins before the rest is made ready waits in the same line, one progr
   assert.equal(it.water.match.state, "none"); assert.equal(it.water.match.watch({seconds: 60}), true, "it can look out before its sheets are linked"); it.covered = true; it.rest(); await it.pictures(1500, () => it.own().length === 3 && it.over)
   assert.equal(it.own().length, 3, "the sheets, the current and the ribbons, which come only with the first step"); assert.equal(cost(it, 0) <= 2, true); assert.ok(it.things().length === 3 && it.things().every(o => o.layers.mask), "they may be drawn now")
 })
+for (const parallel of [false, true]) test(`what joins a sea that still makes itself ready ${parallel ? "is built with it beside the pictures" : "stops no open picture there either"}, and the rest does not wait for it`, async t => {
+  const opens = async () => { const it = await page(t, {parallel}); it.lull = false; Object.defineProperty(it.water.dive, "slow", {get: () => it.lull}); await it.begin(); it.rest(); await it.pictures(20); assert.equal(it.over, false, "the sea is ready too soon to tell"); await it.early(); return it }
+  const it = await opens(); await it.pictures(4000, () => it.over); assert.ok(it.over, "the rest waits for what nobody has asked for")
+  if (!parallel) { assert.equal(it.own().length, 0, "it stopped the open picture"); await it.pictures(200); assert.equal(it.own().length, 0); assert.ok(it.things().length === 3 && it.things().every(o => !o.layers.mask)); it.lull = true; await it.pictures(12) }
+  assert.equal(it.own().length, 3); await it.pictures(5); assert.ok(it.things().every(o => o.layers.mask))
+  const asked = await opens(); asked.water.match.ask({seconds: 60}); await asked.pictures(4000, () => asked.own().length === 3); assert.equal(asked.own().length, 3, "whoever has asked needs them soon"); if (!parallel) assert.equal(asked.over, false, "they go before what the sea only guesses")
+})
 for (const parallel of [false, true]) test(`what joins later waits until nobody sees a stop, or until somebody needs it, on a card that builds ${parallel ? "beside" : "between"} the pictures`, async t => {
   const it = await settled(t, {parallel}); await it.early(); await it.pictures(400); assert.equal(it.own().length, 0, "it stopped the open picture"); assert.equal(it.things().length, 3); assert.ok(it.things().every(o => !o.layers.mask))
   let from = it.n; it.sea.next(songOf(300, 9)); await it.pictures(12); assert.equal(it.own().length, 3, "the change of song is a good time"); assert.ok(cost(it, from) <= 1, "two at once"); await it.pictures(5); assert.ok(it.things().every(o => o.layers.mask))
@@ -155,6 +162,35 @@ test("after a refusal the match is silent: it looks at nothing, sends nobody awa
   it.sea.next(songOf(300, 10)); await it.pictures(30); assert.deepEqual([left, it.water.cast.host, it.own().length, said.length], [0, 1, links, 1]); assert.equal(match.watch(null), true)
   // the same when it comes in the middle of a search
   const two = await settled(t, {parallel: true}); await two.early(); two.late = x => OWN.test(x); assert.equal(two.water.match.ask({seconds: 60}), true); await two.pictures(100); two.bad = x => OWN.test(x); two.late = null; two.water.cast = {host: 1}; await two.pictures(20, () => two.water.match.state === "none"); assert.ok(two.water.match.refused); const {host} = two.water.cast; two.water.match.ask({seconds: 60}); await two.pictures(10); assert.equal(two.water.cast.host, host)
+})
+// The match in a film, in the middle of being played, with worlds set aside for it. fails: the part and what of it throws from then on.
+const inMatch = async (fails, how) => {
+  const plan = songOf(200, 8), sea = film(8, null, plan), {water} = sea, broken = {on: false, calls: 0, after: 0, gone: {}}, {warn} = console, said = []; let i = 0; const step = () => sea.step(plan[i++])
+  const wrap = (part, name) => ({create: ctx => { const it = part.create(ctx), {step, dispose} = it; it.step = frame => { if (broken.gone[name]) broken.after++; step.call(it, frame) }; it.dispose = () => { broken.gone[name] = (broken.gone[name] ?? 0) + 1; dispose.call(it) }; if (name === fails) { const does = it[how]; it[how] = frame => { if (broken.on) { broken.calls++; throw Error("a fault") } return does?.call(it, frame) } } return it }})
+  while (i < 900) step(); const things = sea.scene.children.length, keys = Object.keys(water); await sea.join({calm: wrap(MATCH.calm, "calm"), river: wrap(MATCH.river, "river")}); assert.ok(water.match.ask({seconds: 60}))
+  while (i < 60 * 70 && !(water.match.state === "playing" && water.match.aside)) { step(); if (water.match.state === "ready" && !water.river) water.river = playing() } assert.equal(water.match.state, "playing"); assert.ok(water.match.aside, "no world has been moved for it"); (water.atlas.hidden ??= new Set()).add("left out")
+  console.warn = (...words) => said.push(words.join(" ")); return {sea, water, broken, things, keys, step, said, now: () => sea.frame.t, end() { console.warn = warn; sea.dispose() }}
+}
+for (const [fails, how] of [["river", "step"], ["calm", "step"], ["river", "draw"]]) test(`${fails}.${how}() that fails in the middle of a match takes the match away and nothing else`, async () => {
+  const it = await inMatch(fails, how), {sea, water} = it, old = water.match; it.broken.on = true; if (how === "draw") sea.draw(); else it.step(); assert.equal(it.broken.calls, 1); assert.equal(it.said.length, 1)
+  const lens = sea.camera.position.clone(); assert.equal(old.ask({seconds: 60}), false); assert.equal(old.take(), false); old.give(); assert.equal(old.ready, null); assert.ok(sea.camera.position.equals(lens), "whoever still holds the old match moves nothing")
+  assert.equal(water.match, undefined); assert.equal(mine(sea).length, 0); assert.equal(sea.scene.children.length, it.things); assert.deepEqual(Object.keys(water).filter(k => k !== "river" && !it.keys.includes(k) && water[k]), []); assert.equal((water.atlas.hidden?.size ?? 0) + (water.atlas.homes?.size ?? 0), 0, "every world stands where it stood")
+  const near = [], P = sea.frame.lead.position; water.atlas.centres(P.x, P.y, P.z, 300, it.now(), w => near.push(w)); assert.ok(near.length > 9 && near.every(w => !w.first || w.x === w.first[0] && w.z === w.first[2]))
+  water.river = null; for (let n = 0; n < 1200; n++) it.step(); sea.draw(); assert.deepEqual(it.broken, {on: true, calls: 1, after: 0, gone: {calm: 1, river: 1}}); assert.ok(sea.camera.position.toArray().every(Number.isFinite)); assert.ok(sea.camera.position.distanceTo(sea.frame.lead.position) < 60); assert.ok(water.cast.host > .1, "great beasts come again")
+  const {fov} = sea.camera; assert.ok(fov > 20 && fov < 90, `the lens is at ${fov}`); await sea.join(MATCH); assert.equal(water.match.ask({seconds: 60}), true, "it may come back"); for (let n = 0; n < 60; n++) it.step(); assert.equal(mine(sea).length, 3); it.end(); assert.deepEqual(it.broken.gone, {calm: 1, river: 1}, "each goes once")
+})
+test("a fault in what other parts ask of a match ends it before the page gives up the sea, and a fault without a match is told as ever", async () => {
+  const it = await inMatch(), {sea, water} = it; water.match.before = () => { throw Error("asked") }; let thrown = 0; const all = () => { try { it.step() } catch { thrown++ } }
+  for (let n = 0; n < 60; n++) all(); assert.equal(thrown, 6); assert.equal(water.match, undefined); assert.equal(it.said.length, 1); water.river = null
+  const {stepMedium} = water; water.stepMedium = () => { throw Error("the sea itself") }; for (let n = 0; n < 20; n++) all(); assert.equal(thrown, 26); water.stepMedium = stepMedium; it.step(); it.end()
+})
+test("faults of other parts that lie far apart leave a healthy match alone, and a world that cannot go home keeps no other from it", async () => {
+  const it = await inMatch(), {sea, water} = it, {stepMedium} = water
+  for (let n = 0; n < 12; n++) { water.stepMedium = () => { throw Error("once") }; assert.throws(() => it.step()); water.stepMedium = stepMedium; for (let i = 0; i < 150; i++) it.step() }
+  assert.equal(water.match?.state, "playing"); assert.equal(mine(sea).length, 3)
+  const {atlas} = water, {settle} = atlas, all = atlas.homes.size; let asked = 0; assert.ok(all, "no world has been moved for it"); atlas.settle = (...what) => { if (!asked++) throw Error("stuck"); return settle(...what) }
+  water.match.before = () => { throw Error("asked") }; for (let n = 0; n < 6; n++) try { it.step() } catch { /* as the page does */ }
+  assert.equal(water.match, undefined); assert.equal(asked, all); assert.equal(atlas.homes.size + atlas.hidden.size, 0); assert.equal(it.said.length, 2); atlas.settle = settle; water.river = null; it.step(); it.end()
 })
 test("a program of which the card says nothing is not shown either", async t => {
   const it = await settled(t); it.unknown = true; it.bad = x => OWN.test(x); await it.early(); it.sea.next(songOf(300, 9)); await it.pictures(40); const {match} = it.water; assert.equal(match.watch({seconds: 60}), false); assert.equal(match.ask({seconds: 60}), false); assert.ok(match.refused); assert.ok(it.things().every(o => o.layers.mask === 0))

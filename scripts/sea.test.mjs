@@ -9,7 +9,7 @@ const missing = all => Object.entries(all).flatMap(([name, code]) => [...code.ma
   .filter(path => path !== "/vendor/three-160.module.js" && !(path.startsWith("./") && all[name.replace(/[^/]*$/, "") + path.slice(2)]) && !(path.startsWith("/play/") && existsSync("." + path))).map(path => name + " wants " + path))
 const strangers = all => Object.entries(all).flatMap(([name, code]) => [...code.matchAll(/\bmusic\??\.([A-Za-z]\w*)/g)].map(m => m[1]).filter(field => !HEARD.includes(field)).map(field => name + " reads music." + field))
 // Some parts have real time: the player, the layer's deadlines, and a match that must end when the radio stays silent.
-const clocks = all => Object.entries(all).filter(([name, code]) => !["live.js", "river-page.js", "gpu/open.js", "gpu/wait.js", "gpu/jobs.js", "gpu/note.js"].includes(name) && /Math\.random\(|Date\.now\(|performance\.now\(|getByteFrequencyData|getFloatFrequencyData|createAnalyser/.test(code.replace(/\/\/.*$/gm, ""))).map(([name]) => name)
+const clocks = all => Object.entries(all).filter(([name, code]) => !["live.js", "river-page.js", "river-host.js", "gpu/open.js", "gpu/wait.js", "gpu/jobs.js", "gpu/note.js"].includes(name) && /Math\.random\(|Date\.now\(|performance\.now\(|getByteFrequencyData|getFloatFrequencyData|createAnalyser/.test(code.replace(/\/\/.*$/gm, ""))).map(([name]) => name)
 
 test("every part of the new sea finds the parts it imports", () => {
   assert.deepEqual(missing(files), [])
@@ -864,7 +864,7 @@ test("the sea counts the size on screen through a resize, and times only queued 
   assert.deepEqual(rows[1].queued, [])
 })
 test("every file of the new sea is asked for at once", () => {
-  const seen = new Set(), walk = name => { if (seen.has(name)) return; seen.add(name); for (const m of files[name].replace(/import\("\.\/(doors|river-host)\.js"\)/g, "").matchAll(/(?:from|import)\s*\(?\s*"\.\/([\w-]+\.js)"/g)) walk(m[1]) }; walk("live.js") // the games have an address of their own (?sea=play), and so has the match (&river)
+  const seen = new Set(), walk = name => { if (seen.has(name)) return; seen.add(name); for (const m of files[name].replace(/import\("\.\/(doors|river-host)\.js"\)/g, "").matchAll(/(?:from|import)\s*\(?\s*"\.\/([\w-]+\.js)"/g)) walk(m[1]) }; walk("live.js") // the games have an address of their own (?sea=play), and the match comes when the sea has come to rest
   const listed = files["early.js"].match(/`([^`]+)`/)[1].split(" "); assert.deepEqual([...listed].sort(), [...seen].sort())
   assert.match(readFileSync("public/index.html", "utf8"), /\/sea\/early\.js/)
 })
@@ -1175,6 +1175,27 @@ test("a visit through WebGPU tells with every pace how long the card had with on
   const {createReport} = await alone("live.js")
   const rows = card => { let now = 0; const sent = [], report = createReport({store: null, clock: () => now, post: text => sent.push(JSON.parse(text)), ...(card && {card})}); report.open(); for (let i = 0; i < 5; i++) { now += 16; report.picture({every: 16, steps: 1, moving: 3, drawing: 5, card: 18}, 700000) } report.send(); return sent.flatMap(x => x.events).filter(e => e[1] === "pace").map(e => e[2]) }
   const [mine] = rows(() => ({job: 71, load: 128, again: 2, refused: 0})); assert.deepEqual(mine.webgpu, {job: 71, load: 128, again: 2, refused: 0}); const [other] = rows(); assert.ok(other && !("webgpu" in other))
+})
+test("a stop names the shaders of the last two pictures, four at most, and a window says how long the card took over its links", async () => {
+  const {createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
+  let now = 0; const sent = [], report = createReport({store: null, clock: () => now, post: text => sent.push(JSON.parse(text))}), picture = every => { now += every; report.picture({every, steps: 1, moving: 3, drawing: 5, card: 18}, 700000) }
+  report.open(); report.work("shader", "garden", ["0000000a"]); picture(16); picture(16); picture(200) // too long ago
+  report.work("shader", "dream", ["0000000b", "0000000c"]); picture(16); picture(300); picture(300)
+  report.work("shader", "life", ["00000001", "00000002", "00000003"]); picture(16); report.work("shader", "life", ["00000004", "00000005"]); picture(150)
+  for (const ms of [3, 19.9, 20, 79, 100, 160, 5000]) report.linked(ms); report.send(); picture(16); report.send()
+  const of = kind => sent.flatMap(x => x.events).filter(e => e[1] === kind).map(e => e[2]); assert.ok(sent.every(pieceOk), "the station takes it")
+  assert.deepEqual(of("stall").map(x => x.programs), [undefined, "0000000b 0000000c", undefined, "00000002 00000003 00000004 00000005"])
+  assert.deepEqual(of("pace").map(x => x.links), [[2, 1, 1, 1, 2], undefined], "each window counts its own")
+})
+test("only a wait for one thing and its shadow says how long a link took, and only once the card is done", async () => {
+  const text = files["live.js"], from = text.indexOf("  const breather = "), body = text.slice(from, text.indexOf("\n  const chipOf", from)); assert.ok(from > 0 && body.length > 500)
+  let now = 0, took = 0, due = 0, lost = false; const told = [], programs = [], one = () => ({program: {}, isReady: () => true})
+  const gl = {SIGNALED: 1, LINK_STATUS: 2, isContextLost: () => lost, fenceSync() { due = now + took; return {} }, flush() {}, deleteSync() {}, getSyncParameter: () => now >= due ? 1 : 0, getProgramParameter: () => true}
+  const breather = Function("performance", "setTimeout", "document", "let linkingCanvas = null, failed = () => {}\n" + body + "\nreturn breather")({now: () => now}, (f, ms) => { now += ms; queueMicrotask(f) }, {hidden: false})
+  const pause = breather({getContext: () => gl}, () => programs, () => {}, () => false, ms => told.push(ms)), link = async (many, ms) => { for (let i = 0; i < many; i++) programs.push(one()); took = ms; await pause() }
+  await link(20, 400); assert.deepEqual(told, [], "all that was built before the sea was there")
+  await link(1, 90); await link(0, 90); await link(2, 5); assert.equal(told.length, 2, "a wait without a link says nothing"); assert.ok(told[0] >= 90 && told[0] < 100 && told[1] < 12, told)
+  took = 30; programs.push(one()); const waits = pause(); lost = true; await assert.rejects(waits); assert.equal(told.length, 2, "the card dropped the picture")
 })
 test("stall notes name recent work, forget stale work, and stop after forty even across reports", async () => {
   const {createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")

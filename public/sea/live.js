@@ -100,7 +100,7 @@ export function picturePlace(water, post) {
 /** How the device kept up, so a phone that struggles can be understood without asking its owner. Only numbers about pictures, the
  * name of the graphics chip and, when the sea stumbles, the text of that error: a new random number for every visit, no name, no song, nothing anybody wrote. Kept beside the visits to the phone games (play-records.js). One tap stops it for good. */
 export function createReport({store, post, stoppable = () => true, clock = () => performance.now(), about = {}, card = () => {}, hex = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("")}) {
-  const key = "jj-sea-quiet", visit = hex(), sums = {}, samples = {}, intervals = [0, 0, 0, 0], steps = [0, 0, 0, 0, 0], calls = [0, 0, 0], triangles = [0, 0, 0], places = [0, 0, 0, 0, 0]; let quiet = false, n = 0, events = [], count = 0, worst = 0, since = clock(), size = 0, told = false, sawCanvas = false
+  const key = "jj-sea-quiet", visit = hex(), sums = {}, samples = {}, intervals = [0, 0, 0, 0], steps = [0, 0, 0, 0, 0], calls = [0, 0, 0], triangles = [0, 0, 0], places = [0, 0, 0, 0, 0], links = [0, 0, 0, 0, 0]; let quiet = false, n = 0, events = [], count = 0, worst = 0, since = clock(), size = 0, told = false, sawCanvas = false
   try { quiet = store?.getItem(key) === "1" } catch { /* private window */ }
   const say = (what, more) => { if (!quiet && events.length < 200) events.push([Math.max(0, Math.round(clock())), what, ...(more ? [more] : [])]) }
   // Each event belongs to the window in which we observe it. A fence or a missed
@@ -131,25 +131,27 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
       say("pace", {pictures: count, worst: Math.round(worst), pixels: rows.length === 1 ? rows[0][0] : undefined, ...averages,
         intervals: intervals.slice(), stepCounts: steps.slice(), sizes: rows, queued, pageMs: page.length ? [percentile(.5), percentile(.95)] : undefined,
         drawCalls: renderSummary(calls), triangles: renderSummary(triangles), mainTriangles: renderSummary(main), shadowTriangles: renderSummary(shadows),
-        places: places.some(x => x) ? places.slice() : undefined, webgpu: card()})
+        places: places.some(x => x) ? places.slice() : undefined, links: links.some(x => x) ? links.slice() : undefined, webgpu: card()})
     }
-    sizes.clear(); page.length = 0; main.fill(0); shadows.fill(0)
+    if (sizes.size) links.fill(0); sizes.clear(); page.length = 0; main.fill(0); shadows.fill(0)
     for (const k in sums) sums[k] = samples[k] = 0
     intervals.fill(0); steps.fill(0); calls.fill(0); triangles.fill(0); places.fill(0); count = worst = 0; since = clock()
   }
   // A second picture can already be on the card when the first one stalls. Keep
   // the last submission of each kind across that pair, without logging normal frames.
-  const work = {}, when = {}
+  const work = {}, when = {}, named = [] // named: the shaders of the last two pictures, by their short names (warm.js)
   let picture = 0, stalls = 0, last = "", previous = null
-  const note = (kind, value = true) => { if (!quiet && stalls < 40) { work[kind] = value; when[kind] = picture; last = kind } }
+  const note = (kind, value = true, names) => { if (!quiet && stalls < 40) { work[kind] = value; when[kind] = picture; last = kind; for (const name of names ?? []) named.push([picture, name]) } }
   const gap = (ms, now) => {
     const hidden = when.hidden === picture && previous !== null
     const elapsed = hidden ? now - previous : ms.every
     if (elapsed > 100 && stalls < 40) {
       const detail = {gap: Math.round(elapsed), last: hidden ? "hidden" : when[last] >= picture - 1 ? last : "none"}
       for (const kind in work) if (when[kind] >= picture - 1) detail[kind] = work[kind]
+      if (named.length) detail.programs = named.slice(-4).map(([, name]) => name).join(" ")
       say("stall", detail); stalls++
     }
+    while (named.length && named[0][0] < picture) named.shift()
     picture++; previous = now
   }
   say("visit", {where: "sea", ...about})
@@ -160,6 +162,9 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
     /** The page has said that it does this. Before that nothing leaves, nor while the way to stop it is out of reach. */
     open() { told = true },
     canvas(preserved) { if (!sawCanvas && typeof preserved === "boolean") { sawCanvas = true; say("canvas", {preserved: Number(preserved)}) } },
+    /** How long the page waited for the card after a link, in ms: under 20, 40, 80, 160, more. One that the browser had kept from an earlier visit stands in the first
+     * places. The wait holds what was left of the picture before, so a single one proves nothing. */
+    linked(ms) { if (!quiet) links[[20, 40, 80, 160, Infinity].findIndex(most => ms < most)]++ },
     finished(pixels, spacing) {
       if (quiet) return
       const s = atSize(pixels); s.finished++
@@ -265,9 +270,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const can = document.createElement("canvas").getContext("webgl2"); if (!can) { failed(); throw Error("This device does not offer WebGL 2") } can.getExtension("WEBGL_lose_context")?.loseContext()
   // ?sea=play: doors in the sea with games behind them.
   const play = new URLSearchParams(location.search).get("sea") === "play"
-  // &river: a match in the sea itself, on trial. Nobody else loads a byte of it.
-  const river = new URLSearchParams(location.search).has("river") ? (await files(import("./river-host.js"))).createHost({below: $("lensBtn")?.closest(".settings-row"), visible: () => $("tune")?.style.display === "none", home: () => setImmersive(false)}) : null
-  const [arc, reading, direction, score, games] = await files(Promise.all([...["arc", "reading", "direction", "score"].map(name => import(API + name + ".mjs")), play ? import("./doors.js") : null, river?.ready()])).catch(error => { river?.dispose(); throw error })
+  const [arc, reading, direction, score, games] = await files(Promise.all([...["arc", "reading", "direction", "score"].map(name => import(API + name + ".mjs")), play ? import("./doors.js") : null]))
   const kit = {composeArc: arc.composeArc, reader: reading.reader, blank: reading.blank, direction: direction.direction, present: direction.present}
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   const visit = visitSeed(location.search)
@@ -330,7 +333,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   }
 
   // One piece of work, then a pause until the card has done it: other apps and the page's own buttons get their turn.
-  const breather = (canvas, programs, dropped, guest) => { let last = performance.now(); const checked = new WeakSet(), left = new WeakSet() /* to the sea: programs that do not link and that only what joined it later wants */; return async small => {
+  const breather = (canvas, programs, dropped, guest, linked) => { let last = performance.now(); const checked = new WeakSet(), left = new WeakSet() /* to the sea: programs that do not link and that only what joined it later wants */; return async small => {
     if ((small === true || small === "sums") && performance.now() - last < 12) return
     if (small === "sums") { await new Promise(done => setTimeout(done)); last = performance.now(); return } // nothing was drawn: the card need not be asked, and it is busy with the first shaders
     // Only inspect links submitted BEFORE this fence. The page can draw
@@ -338,7 +341,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     const pending = programs()?.filter(p => !checked.has(p) && !(left.has(p) && guest(p)))
     if (pending?.length) linkingCanvas = canvas
     const gl = canvas.getContext("webgl2"), mark = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl?.flush()
-    let ready = false
+    let ready = false; const from = performance.now()
     for (let i = 0; i < 500 || gl?.webgpu; i++) { // through WebGPU a card that is late gets nothing more. The layer knows when it is too late (gpu/jobs.js)
       // A timer in a hidden tab may take a second per link. Give the page a
       // turn between submissions, still waiting for the card before the next.
@@ -348,6 +351,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       if (gl.getSyncParameter(mark, gl.SYNC_STATUS) === gl.SIGNALED) { ready = true; break }
     }
     if (mark) gl.deleteSync(mark)
+    if (ready && pending?.length && pending.length < 3) linked(performance.now() - from) // a thing and its shadow. More than that waited for this pause from before the sea was there
     if (linkingCanvas === canvas) linkingCanvas = null
     if (gl?.isContextLost()) { dropped(); throw Error("The graphics card dropped the picture") }
     if (ready && pending) for (const p of pending) if (p.program && p.isReady()) {
@@ -422,13 +426,13 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       return later()
     }
     const dropped = () => { if (asleep()) return; if (!noticed && !lost && !over() && !inGame() && (!kept || canvas === next)) failed(true); noticed = true }
-    const pause = breather(next, () => made?.renderer.info.programs, dropped, p => made.guest(p)), breathe = async small => { await pause(small); if (gpu) await webgpu.wakes() }, key = id, planned = !!rows, from = place()
+    const pause = breather(next, () => made?.renderer.info.programs, dropped, p => made.guest(p), report.linked), breathe = async small => { await pause(small); if (gpu) await webgpu.wakes() }, key = id, planned = !!rows, from = place()
     if (gpu) await webgpu.give(next)
     // Before Listen the song is paused, but the jellyfish is already
     // swimming. Only a hidden page can spend whole frames preparing it.
     const last = canvas, idle = last ? null : () => document.hidden
     made = await openSea({canvas: next, width, height, scale, steady, comparedMs, work: report.work, idle, covered: () => $("tune")?.style.display !== "none" /* the welcome lies over the picture */, quality: weak ? "phone" : "strong",
-      seed, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : [seen.today(), ...seen.read(store)], doors: river ? river.parts(games?.parts) : games?.parts}, breathe) // the same song built again opens the same way
+      seed, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : [seen.today(), ...seen.read(store)], doors: games?.parts}, breathe) // the same song built again opens the same way
     if (lost || over()) { made.dispose(); return }
     report.say("made", {heard, ...(!key && {seed})}); // never the number of a song: a report names none
     const at = place(); made.shift(from - at) // the song went on while the sea was built
@@ -456,9 +460,16 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (leaving || over()) return
     arriving = false; cut = true; since0 = 0; report.part(); report.say("whole") // cut: the phone may have been turned meanwhile
     resting = !last; restBy = performance.now() + 15000
-    const settled = () => { if (world === made) { resting = false; report.part(); report.say("rest") } }
+    const settled = () => { if (world === made) { resting = false; report.part(); report.say("rest"); match(made) } }
+    if (!last) setTimeout(() => { if (world === made) match(made) }, 25000) // a phone may need minutes to come to rest: then the match does not wait for that. Its pictures are counted for five seconds more
     if (last) settled()
     else await made.rest(breathe, settled).catch(() => { if (world === made && gone !== next) fall() })
+  }
+  // A match in the sea itself, for every listener. Not a byte of it is asked for before the sea has come to rest, or half a minute after its first whole picture. Without it, for a weak signal or a fault, the sea is whole.
+  let river = null, matches = true, rests = null // the last sea that came to rest or has stood long enough: another one may stand there by the time the file has come
+  async function match(made) {
+    rests = made; if (matches) { matches = false; try { const {createHost} = await import("./river-host.js"); if (lost) return; river = createHost({below: $("lensBtn")?.closest(".settings-row"), visible: () => $("tune")?.style.display === "none", home: () => setImmersive(false), back: doors?.back, says: what => { report.part(); report.say("river", {what}) } /* join, ten, unjoined, missing, slow: nothing of what somebody does (wiki, decision 25) */}) } catch { matches = !lost; setTimeout(() => { if (world && world === rests) match(world) }, 60000); return } } // a weak signal: once more in a minute, for the sea on show then
+    if (world && world === rests) river?.rested(world, canvas)
   }
   function stop(recover = true) { // the usual world takes over
     if (lost || leaving) return
@@ -547,7 +558,6 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (missing()) { build().then(wake, fall); return }
     if (!world) return // the first build has yet to begin, and it wakes the page itself
     if (webgpu?.on && !webgpu.awake) { webgpu.wakes().then(wake, () => {}); return } // the page was hidden, and the note is not on the disk again yet
-    if (river?.lacks && !arriving && !inGame()) { again(); return } // Games in the sea was turned on
     const gl = world.renderer.getContext()
     settled(gl); if (lost) return
     if (pictured) ticks++
@@ -610,7 +620,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     light.style.opacity = "0"
     setTimeout(clearLight, 750) // a hidden page may never start the dissolve
   }
-  if (games) doors = games.createDoors({reduced, wake, setImmersive, visible: () => $("tune")?.style.display === "none", back: river?.back})
+  if (games) doors = games.createDoors({reduced, wake, setImmersive, visible: () => $("tune")?.style.display === "none"})
   window.jamFilmReady = true; tell(); wake()
   window.__sea = {useOriginal: () => stop(), get arriving() { return arriving }, get frame() { return world?.frame }, get cues() { return world?.water.cues }, get pictureMs() { return world?.pace.mean ?? 0 }, get memory() { return world && {...world.renderer.info.memory, programs: world.renderer.info.programs.length} }, get heard() { return {id, rows: rows?.length ?? 0, full} }, get size() { return [canvas.width, canvas.height, weak, scale] }}
   // Last Light rests the picture but still hears the same score at the audio clock.
