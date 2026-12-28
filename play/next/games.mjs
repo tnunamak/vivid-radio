@@ -62,9 +62,9 @@ export const GAMES = {
   },
   unfell: {
     name: "Unfell", folder: "unfell", load: () => import("./unfell/rules.mjs"),
-    tune: ({ s }) => ({ level: s.level, pair: +s.pair, quickRallies: s.quickRallies ? 1 : 0 }),
+    tune: ({ s }) => ({ level: s.level, pair: +s.pair, quickRallies: s.quickRallies ? 1 : 0, ...s.stays && { stays: 1 } }),
     says: ({ level, pair }) => pair ? "with two hands" : "against tide " + level,
-    begin({ start, step }, seed, tune) { const s = start(seed, { quickRallies: false, ...tune }); return { s, step: due => step(s, due) }; },
+    begin({ start, step }, seed, tune) { const s = start(seed, { quickRallies: false, stays: false, ...tune }); return { s, step: due => step(s, due) }; },
   },
   byabreath: {
     name: "By a Breath", folder: "by-a-breath", load: () => import("./by-a-breath/rules.mjs"), tune: () => ({}),

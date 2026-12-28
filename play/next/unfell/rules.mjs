@@ -8,6 +8,7 @@ import { choose, LEVELS } from "./rival.mjs";
 export const SLOW = 4, WIND = 47, POINT = 120, TO_WIN = 3;
 const HURRY = 9;
 const PULL = 9; // A resting thumb can wander a little on glass.
+export const AGAIN = 12; // And one that has just pulled, a little more.
 export const isRival = s => !s.pair && s.turn === 1;
 export const canTake = s => !isRival(s) && (s.phase === "ready" || (s.phase === "fall" && s.point === -1));
 
@@ -38,7 +39,7 @@ function begin(s) {
   s.point = -1;
 }
 
-export function start(seed = 1, { level = 1, pair = false, quickRallies = true } = {}) {
+export function start(seed = 1, { level = 1, pair = false, quickRallies = true, stays = !pair } = {}) {
   const s = {
     seed: seed >>> 0, pair: !!pair, level: clamp(level | 0, 1, LEVELS),
     tick: 0, round: 0, score: [0, 0], winner: -1, past: [],
@@ -47,6 +48,9 @@ export function start(seed = 1, { level = 1, pair = false, quickRallies = true }
   // A recording's mark includes the names of its fields. Old matches
   // have no speed setting, so leave it absent when playing them back.
   if (quickRallies) s.quickRallies = true;
+  // The same for a thumb that stays on the glass after a pull. Two who
+  // share a phone still lift, or one of them would take the other's turn.
+  if (stays) s.stays = true;
   begin(s);
   return s;
 }
@@ -192,9 +196,12 @@ function input(s, letter, x, y) {
     }
   } else if (s.waiting) {
     const p = s.waiting;
+    // A thumb that stays goes back for its next pull first. So its pull
+    // begins on the way to its own shore, at the farthest place from it.
+    const home = p.after && (s.turn ? x - p.x : p.x - x);
     if (letter !== "m") s.waiting = null;
-    else if (!canTake(s)) { p.x = x; p.y = y; }
-    else if (Math.hypot(x - p.x, y - p.y) >= PULL) {
+    else if (!canTake(s) || home < 0) { p.x = x; p.y = y; }
+    else if (p.after ? home >= AGAIN : Math.hypot(x - p.x, y - p.y) >= PULL) {
       take(s, p.x, p.y);
       sweep(s, x, y);
     }
@@ -276,7 +283,13 @@ export function step(s, due = []) {
       const i = 2 * Math.min(SPAN - 1, Math.floor(s.age / SLOW));
       sweep(s, g.startX + s.plan.move.hand[i], g.startY + s.plan.move.hand[i + 1]);
     } else sweep(s, g.x, g.y);
-    if (s.age >= SLOW * (s.plan?.length ?? SPAN)) release(s);
+    if (s.age >= SLOW * (s.plan?.length ?? SPAN)) {
+      const thumb = s.stays && !s.plan && { x: g.x, y: g.y, after: true };
+      release(s);
+      // The pull is over and the thumb still down: it waits for its next
+      // turn like one that came early, and hurries nothing.
+      if (thumb) s.waiting = thumb;
+    }
   }
   if (canTake(s) || s.phase === "over") s.fast = false;
   if (s.phase === "over") s.waiting = null;

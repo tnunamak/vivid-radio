@@ -211,10 +211,11 @@ export function launch(s) {
   }
   return { vx: p.vx, vy: p.vy };
 }
-// The top is the last moment at which waiting still gave more height.
+// The top is the last moment at which waiting still gave more height. Who falls
+// has none: a lift just after a catch in the fall must not stop that fall.
 function swung(g, p, tick) {
   const height = carries(p);
-  if (!g.top || height >= g.height) g.top = { tick, height, vx: p.vx };
+  if (p.vy > 0 && (!g.top || height >= g.height)) g.top = { tick, height, vx: p.vx };
   g.height = height;
 }
 function letGo(s, who, actor = s) {

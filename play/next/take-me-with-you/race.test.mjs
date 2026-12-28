@@ -713,11 +713,11 @@ test("a ranked recording from before the shared race keeps its whole finish", as
 });
 
 // One swing, pulled down over 24 ticks: how high a lift carries, for each tick from the first pull to the other hand's own release.
-function lifts(seed, shared) {
+function lifts(seed, shared, letter = "u") {
   const s = start(seed, { level: 1, shared }), all = []; step(s, [["d", 200, 400]]);
   while (!s.grip) step(s); const from = s.tick;
   while (s.grip) {
-    const copy = structuredClone(s), y = Math.min(150, 6 * (s.tick - from)); step(copy, [["u", 200, 400 + y]]);
+    const copy = structuredClone(s), y = Math.min(150, 6 * (s.tick - from)); step(copy, [[letter, 200, 400 + y]]);
     const p = copy.bodies[0]; all.push(p.y + Math.max(0, p.vy) ** 2 / (2 * K.gravity)); step(s, y < 150 ? [["m", 200, 406 + y]] : []);
   }
   return all;
@@ -731,6 +731,28 @@ test("a lift a moment after the top of the swing carries as high as one at the t
     for (let late = 1; late <= 8; late++) assert.ok(was[top] - now[top + late] < .3, `seed ${seed}: ${late} ticks after the top it loses ${was[top] - now[top + late]} m`);
     if (was[top] - was[top + 8] < 2) continue;
     steep++; assert.ok(was[top] - now[top + 14] > 1.5, `seed ${seed}: there is no too late`);
+  }
+  assert.ok(steep >= 8, steep + " swings with a cliff");
+});
+
+test("a lift just after a catch in the fall does not stop the fall", () => {
+  let falls = 0;
+  for (let seed = 1; seed <= 120; seed++) {
+    const s = start(seed, { level: 1 }); step(s); s.awake = true; let speed = 0;
+    // The hand comes up when the body falls fast, so that the catch is made in the fall.
+    for (let i = 0; i < 900 && !s.grip && !s.over; i++) { speed = s.bodies[0].vy; step(s, !s.finger && speed < -4 ? [["d", 200, 400]] : []); }
+    if (!s.grip || s.bodies[0].vy > -4) continue;
+    falls++;
+    for (let late = 0; late < 9 && s.grip && s.bodies[0].vy < 0; late++) { const [now, plain] = [structuredClone(s), structuredClone(s)]; delete plain.grip.top; for (const it of [now, plain]) step(it, [["u", 200, 400]]); assert.equal(now.bodies[0].vy, plain.bodies[0].vy, `seed ${seed}, ${late} ticks after the catch`); step(s); }
+  }
+  assert.ok(falls >= 5, falls + " catches in the fall");
+});
+
+test("a touch that the phone breaks off just after the top gains nothing", () => {
+  let steep = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const now = lifts(seed), broken = lifts(seed, undefined, "c"), was = lifts(seed, 3), top = was.indexOf(Math.max(...was));
+    assert.deepEqual(broken, was, "seed " + seed); if (now[top + 8] - broken[top + 8] > 2) steep++;
   }
   assert.ok(steep >= 8, steep + " swings with a cliff");
 });
