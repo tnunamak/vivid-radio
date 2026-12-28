@@ -67,6 +67,12 @@ test("three seconds decide: a first touch before them leaves no trace, one after
   const then=q.site.length;for(const on of[false,true]){consentOf(q.page).turn(on);fire("storage")}now+=60;for(const r of q.made)r.tick();await q.told();assert.equal(q.site.length,then)
   consentOf(q.page).turn(false);fire("storage");q.visit.begin({seconds:155,seed:8},q.sea);await q.pass(.5);consentOf(q.page).turn(true);fire("storage");await q.pass(.5);q.visit.stop();await q.told();assert.equal(q.site.length,then)
 })
+test("the way in is told how long the line must still stand: for the first match of every visit, and never when nothing would be recorded",async()=>{
+  const q=phone();assert.equal(q.visit.unread,0);await q.enter();assert.ok(q.visit.unread>2.8);await q.pass(2);assert.ok(q.visit.unread>.8&&q.visit.unread<1.2);await q.pass(1.3);assert.equal(q.visit.unread,0)
+  await q.play(3);assert.equal(q.visit.unread,0);q.visit.stop();assert.equal((await q.told())[0].runs.length,1,"touched as soon as it says so, the match is recorded")
+  q.visit.begin({seconds:155,seed:4},q.sea);await q.pass(.1);assert.ok(q.visit.unread>2.8,"another visit reads anew");await q.pass(3.2);await q.play();q.visit.begin({seconds:155,seed:5},q.sea);await q.pass(.1);assert.equal(q.visit.unread,0,"a later match of the same visit")
+  for(const more of[{off:true},{line:null},{station:()=>"own"}]){const p=phone(more);await p.enter();assert.equal(p.visit.unread,0,JSON.stringify(more))}
+})
 test("no later match says how many were played that were not recorded, nor which song was heard",async()=>{
   const told=async first=>{const q=phone();q.radio.id="own-1";await q.enter();if(first){await q.pass(.5);await q.play(5);q.visit.stop();q.visit.begin({seconds:155,seed:4},q.sea)}await q.pass(3.5);await q.play(5);q.visit.stop();await q.told();assert.equal(q.site.length>0,true);assert.ok(!JSON.stringify([q.site,[...q.disk.m]]).includes("own-1"));assert.equal(q.page.get("plays:river"),first?2:1,"the phone itself counts on");return q.page.get("told")?.["plays:river"]}
   assert.equal(await told(false),1);assert.equal(await told(true),undefined)

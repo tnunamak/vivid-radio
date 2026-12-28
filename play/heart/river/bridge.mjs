@@ -13,7 +13,7 @@ import{createView}from"./view.mjs"
 //
 // radio: {id, rows, at, playing}: which recording, what the sea hears of it (null until it is known), the sound's own place in seconds, and whether it should be heard.
 // Rows that are still those of the recording before, that are empty or that are broken count as not known yet.
-// water.match: {ask({seconds,room}), ready, ends, give()}; ends is in the seconds of t. It is one loan: ask() while it runs only asks for longer, and one give() ends it, however often it was asked.
+// water.match: {ask({seconds,room}), ready, ends, give()}; ask says false if there is no more; ends is in the seconds of t. It is one loan: ask() while it runs only asks for longer, and one give() ends it, however often it was asked.
 //
 // The sound's place comes in jumps, on some phones only four times a second. So the heart runs on for up to AHEAD seconds until it comes. It follows it smoothly while it is less than NEAR off, and goes to it at once when it is farther.
 // While the sound stalls the heart is silent, and the swimmers swim on; after QUIET seconds they wait too, and after GONE seconds the water is given back, whatever the match is doing. These seconds are real ones, also when the page slept.
@@ -26,8 +26,10 @@ export function createBridge({cuesFrom}){
   let id,rows=null,song=null,read=null,found=null,was=-1,heard=0,quiet=0,unknown=0,closed=false,stale=null,whose
   const running=()=>view.phase==="playing"||view.phase==="held"
   function planned(){
-    plan=matchFrom(song,heard,{age:m.time/HZ,open:m.open/HZ,calm:m.s.teach===1?LEARNS:0});m.follow(plan,heard);closed=false
-    const seconds=m.left/HZ+SHORE;if(sea&&sea.ends<t+seconds)sea.ask({seconds,room})
+    const at={age:m.time/HZ,open:m.open/HZ,calm:m.s.teach===1?LEARNS:0};plan=matchFrom(song,heard,at);m.follow(plan,heard);closed=false
+    const seconds=m.left/HZ+SHORE;if(!sea||sea.ends>=t+seconds||sea.ask({seconds,room})!==false)return
+    // The sea has no more: the match ends in the water that it has.
+    at.most=sea.ends-t-SHORE;plan=matchFrom(song,heard,at);m.follow(plan,heard)
   }
   // The match ends with the next beat, as if the song had opened there: the calm water is running out, or nobody knows this song.
   function close(){

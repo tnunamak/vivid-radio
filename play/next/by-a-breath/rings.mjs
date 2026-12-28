@@ -212,7 +212,7 @@ export function racetrack(gl) {
     const inbound = wake ? (water?.id === id ? 1 - water.time * .47 : 0)
       : f.coming === id && !f.end ? f.promise : 0;
     const pulse = !wake && f.who === id ? f.pass : 0;
-    const size = (wake ? .055 + .026 * inbound : .105) / Math.sqrt(Math.max(r.r, .63));
+    const size = (wake ? .055 + .026 * inbound : .105 * (1 - .45 * f.weary[id])) / Math.sqrt(Math.max(r.r, .63));
     const spin = wake ? f.time * 3.2 + id : f.spin[id];
     const squash = Math.min(1, Math.max(0, -r.dr - .08));
     resin.four("body", r.x, r.h, r.r, r.a);
@@ -251,7 +251,7 @@ export function racetrack(gl) {
     dots.use(f);
     for (let i = 0; i < 2; i++) {
       const r = f.rings[i];
-      if (r.glass > .005) draw(f, dots, i, r, () => gl.drawArrays(gl.POINTS, 0, Math.round(1670 * detail)), r.glass);
+      if (r.glass > .005) draw(f, dots, i, r, () => gl.drawArrays(gl.POINTS, 0, Math.round(1670 * detail * (1 - .8 * f.weary[i]))), r.glass);
     }
     for (let i = 2; milk > 0 && detail > .5 && i < s.rings.length; i++) {
       const w = s.rings[i], rel = w.h - f.h;
