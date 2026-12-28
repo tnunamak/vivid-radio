@@ -9,7 +9,8 @@ import {homedir} from "node:os"
 import {dirname, join} from "node:path"
 import {fileURLToPath} from "node:url"
 
-export const LIMIT = 2, TENTH = .1, QUARTER = .25, RATE = 30, SECONDS = 12
+// EACH is the limit of the stricter count (judge, each): it adds up turns of blocks that need not turn together, so it tells more than an eye sees. More than three whole flashes, each a rise and a fall, are the danger.
+export const LIMIT = 2, EACH = 3, TENTH = .1, QUARTER = .25, RATE = 30, SECONDS = 12
 // [what happens, seed]. song: fast = 144 beats a minute, a snare between, two releases close together; swing = two seconds of silence, two loud; steady = a hundred a minute; real = a real song.
 export const RUNS = [
   ...[40, 21, 3, 9, 5, 12].map(seed => ({what: "fast song, fastest swim", song: "fast", hand: "swim", seed})),
@@ -28,12 +29,22 @@ export const RUNS = [
 export function turns(light, by = TENTH) { const out = []; let low = light[0], high = low, way = 0
   for (const [i, x] of light.entries()) { low = Math.min(low, x); high = Math.max(high, x); if (way <= 0 && x - low >= by - 1e-9) { out.push([i, 1]); way = 1; high = x } else if (way >= 0 && high - x >= by - 1e-9) { out.push([i, -1]); way = -1; low = x } }
   return out }
-/** pictures: [[light of each block, 0..1]...], RATE a second. rises, falls: the most within any second in which a quarter of the picture took part within a tenth of a second. share: the widest of them. at: where the worst second begins. */
-export function judge(pictures, rate = RATE) { const n = pictures.length, blocks = pictures[0].length, up = new Array(n).fill(0), down = new Array(n).fill(0), near = Math.round(rate / 10)
-  for (let b = 0; b < blocks; b++) { const seen = [new Set(), new Set()]; for (const [i, way] of turns(pictures.map(p => p[b]))) for (let j = i; j < Math.min(n, i + near); j++) seen[way > 0 ? 0 : 1].add(j); for (const j of seen[0]) up[j]++; for (const j of seen[1]) down[j]++ }
+/** pictures: [[light of each block, 0..1]...], RATE a second. rises, falls: the most within any second in which a quarter of the picture took part within a tenth of a second. share: the widest of them. at: where the worst second begins.
+ *  each: the most rises, or falls, that a quarter of the blocks have each made within one second. Only this sees two halves that change places so fast that the share never sinks. */
+export function judge(pictures, rate = RATE) { const n = pictures.length, blocks = pictures[0].length, up = new Array(n).fill(0), down = new Array(n).fill(0), near = Math.round(rate / 10), every = [[], []]
+  for (let b = 0; b < blocks; b++) { const seen = [new Set(), new Set()], all = turns(pictures.map(p => p[b])); for (const w of [1, -1]) every[w > 0 ? 0 : 1].push(all.filter(x => x[1] === w).map(x => x[0])); for (const [i, way] of all) for (let j = i; j < Math.min(n, i + near); j++) seen[way > 0 ? 0 : 1].add(j); for (const j of seen[0]) up[j]++; for (const j of seen[1]) down[j]++ }
   const times = share => { const out = []; let on = false; for (const [i, x] of share.entries()) { const part = x / blocks; if (!on && part >= QUARTER) { on = true; out.push(i) } else if (on && part < QUARTER * .8) on = false } return out }
-  const worst = list => list.reduce((best, i) => { const k = list.filter(j => j >= i && j < i + rate).length; return k > best[0] ? [k, i] : best }, [0, 0]), [rises, a] = worst(times(up)), [falls, c] = worst(times(down))
-  return {rises, falls, at: rises >= falls ? a : c, share: Math.max(...up, ...down) / blocks} }
+  const worst = list => list.reduce((best, i) => { const k = list.filter(j => j >= i && j < i + rate).length; return k > best[0] ? [k, i] : best }, [0, 0])
+  const each = lists => { let best = [0, 0]; for (let i = 0; i < n; i++) { const k = lists.map(l => l.filter(j => j >= i && j < i + rate).length).sort((x, y) => y - x)[Math.ceil(blocks * QUARTER) - 1]; if (k > Math.max(1, best[0])) best = [k, i] } return best } // once each is a front that passes, and no flash
+  const [rises, a] = worst(times(up)), [falls, c] = worst(times(down)), spots = every.map(each).sort((x, y) => y[0] - x[0])[0], alone = spots[0] > Math.max(rises, falls)
+  return {rises, falls, each: spots[0], at: alone ? spots[1] : rises >= falls ? a : c, share: Math.max(...up, ...down) / blocks} }
+/** Why these pictures prove nothing, or "". A shader that failed leaves a black or a still picture, and that never flashes. usual: the same moments of the usual sea. */
+export function blind({shown, without = [], error = 0, on = true}, faults = []) { const all = shown.flat(), first = shown[0]
+  if (faults.length) return faults[0]; if (error) return "gl error " + error; if (!on) return "the echo world was not there"; if (!all.length || all.some(x => !Number.isFinite(x))) return "no light was measured"
+  if (Math.max(...shown.map(p => Math.max(...p))) < .02) return "the picture is black"; if (!shown.some(p => p.some((x, b) => Math.abs(x - first[b]) > .01))) return "the picture stands still"
+  return without.length && !shown.some((p, i) => p.some((x, b) => Math.abs(x - without[i][b]) > .01)) ? "it is the usual sea" : "" }
+
+export const breaks = is => Math.max(is.rises, is.falls) > LIMIT || is.each > EACH
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)))
 // Everything in here runs in the page.
@@ -72,11 +83,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const tapes = () => readdirSync(folder).sort().map(f => JSON.parse(readFileSync(join(folder, f), "utf8")).rows).map(rows => [rows.reduce((s, r) => s + r.level, 0) / rows.length, rows]).sort((a, b) => b[0] - a[0]).map(x => x[1])
   for (const n of asked.length ? asked : RUNS.keys()) { const run = RUNS[n], tape = run.song.startsWith("real") ? tapes()[+run.song.slice(5)] : null
     const browser = await chromium.launch({executablePath: process.env.CHROME ?? "/usr/bin/google-chrome", args: ["--enable-gpu", "--use-angle=vulkan"]})
-    try { const page = await browser.newPage(); page.on("pageerror", e => console.log("ERROR", e.message))
+    try { const page = await browser.newPage(), faults = []; page.on("pageerror", e => faults.push(e.message)); page.on("console", m => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) faults.push(m.text().slice(0, 200)) })
       await page.route("**/*", r => { const p = new URL(r.request().url()).pathname; if (p === "/") return r.fulfill({contentType: "text/html", body: "<!doctype html><body>"}); const f = p === "/vendor/three-160.module.js" ? join(here, "node_modules/three/build/three.module.js") : /^\/sea\/[\w-]+\.js$/.test(p) ? join(here, "public" + p) : null; if (!f || !existsSync(f)) return r.fulfill({status: 404})
         let body = readFileSync(f, "utf8"); if (planted && p === "/sea/echo.js") { const now = body.replace("beat && may(P)", "beat"); if (now === body) throw Error("There is no place for the plant any more"); body = now } return r.fulfill({body, contentType: "text/javascript"}) })
-      await page.goto("https://reef.invalid/"); const got = await page.evaluate(measure, {run, tape, RATE, SECONDS, keep: !!keep}), is = judge(got.shown), sea = got.without.length ? judge(got.without) : null, broke = Math.max(is.rises, is.falls) > LIMIT; bad += broke
-      console.log(`${String(n).padStart(2)} ${broke ? "BROKE" : "ok   "} ${run.what}, seed ${run.seed}: rises ${is.rises}, falls ${is.falls} in the worst second, at ${(is.at / RATE).toFixed(1)} s; widest ${(is.share * 100).toFixed(0)} %${sea ? ` | the usual sea at the same moments: ${sea.rises}, ${sea.falls}, ${(sea.share * 100).toFixed(0)} %` : ""} | up to ${got.top.toFixed(1)} m/s${got.error ? ", gl error " + got.error : ""}`)
+      await page.goto("https://reef.invalid/"); const got = await page.evaluate(measure, {run, tape, RATE, SECONDS, keep: !!keep}), why = blind({...got, on: got.on || run.around === "leave"}, faults); if (why) throw Error("It proves nothing: " + why); const is = judge(got.shown), sea = got.without.length ? judge(got.without) : null, broke = breaks(is); bad += broke
+      console.log(`${String(n).padStart(2)} ${broke ? "BROKE" : "ok   "} ${run.what}, seed ${run.seed}: rises ${is.rises}, falls ${is.falls}, spot by spot ${is.each} in the worst second, at ${(is.at / RATE).toFixed(1)} s; widest ${(is.share * 100).toFixed(0)} %${sea ? ` | the usual sea at the same moments: ${sea.rises}, ${sea.falls}, spot by spot ${sea.each}, ${(sea.share * 100).toFixed(0)} %` : ""} | up to ${got.top.toFixed(1)} m/s`)
       if (keep) { mkdirSync(keep, {recursive: true}); writeFileSync(join(keep, `${n}.json`), JSON.stringify(got.shown.map(p => p.map(v => +v.toFixed(4))))); for (let j = is.at; j < Math.min(got.stills.length, is.at + RATE); j += 2) writeFileSync(join(keep, `${n}-${String(j).padStart(3, "0")}.jpg`), Buffer.from(got.stills[j].split(",")[1], "base64")) }
     } catch (error) { bad++; console.log(`${String(n).padStart(2)} FAILED ${run.what}, seed ${run.seed}: ${error.message.split("\n")[0]}`) } finally { await browser.close() } }
   process.exitCode = bad ? 1 : 0
