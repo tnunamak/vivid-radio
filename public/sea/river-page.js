@@ -6,7 +6,7 @@
 import {ROOM, MIDDLE, HIGH, highOf} from "./river.js"
 import {CALL, createCall, createTact} from "./river-call.js"
 import {createBelief} from "./river-belief.js"
-import {AWAY} from "./back.js"
+import {AWAY, setOut} from "./back.js"
 import {COUNTED, PICTURES, createCount} from "./river-switch.js"
 
 export const REST = 6, LAST = 15, SHORT = 100, PATIENCE = 65, AFTER = 30, WATER = 155, FAREWELL = 4, TELLS = .4, READING = 5, SWIPES = 150, SHOWS = 1.5, IDLE = 45, EDGE = .5, LEFT = 40, HOLDS = 20 // seconds of the open sea before a match is asked for; how long the end of one stays; with less calm water than this left the next match needs other water; how long to wait for calm water (the sea itself says no after 60 at the most); how long to leave the sea alone when it has none; how much of it a match asks for; how long what is said of a match that broke off stays; when the line about the recording comes after an end; how long the way in may last for somebody who has not read that line yet; how far the finger goes that shows a swipe, and how long it takes each time; how long a match waits for its first touch; so close to the end of its water a match is broken off, whatever the song does; how much of the song must be left for a heart to come, so that the call, the way in and the first touch all fall into it: after that the match runs on into the next song; and how long the sea is held at the most for a heart that has not come yet
@@ -79,7 +79,7 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, s
     view = visit.view; world.water.river = part; visit.begin({room: ROOM, seconds: WATER}, world.water.match)
   }
   /** From now on somebody is in the match and no longer in the radio. */
-  function appear() { if (bye) end(); here = true; layer.classList.add("on"); document.body.classList.add("atDoor"); moved(true) }
+  function appear() { if (bye) end(); here = true; layer.classList.add("on"); setOut(document, true); moved(true) }
   /** The invitation (river-call.js). Whoever listens keeps the sea as it is, so at first somebody only looks out (calm.js, watch). Once calm water is near the sea is asked for it, which takes some seconds, and then the heart comes. */
   const enough = () => radio.rows.length / 60 - radio.at >= LEFT
   const watch = yes => { if (eyes !== yes) { eyes = yes; world?.water.match?.watch?.(yes ? {seconds: WATER, room: ROOM} : null) } }
@@ -138,9 +138,9 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, s
     if (bye) { clearTimeout(bye); bye = 0; return hide() }
     if (!on) return
     on = false; part.call = part.belief = memory = null; calm = world?.water.match?.refused ? -AFTER : 0; early = held = null
-    try { visit?.stop() } finally { view = OFF; if (world) { world.water.river = null; world.water.match?.give() } if (here) hide() }
+    try { visit?.stop() } finally { view = OFF; try { if (world) { world.water.river = null; world.water.match?.give() } } finally { if (here) hide() } }
   }
-  function hide() { here = false; turnOn("asks", false); turnOn("told", false) /* both show themselves even in a hidden layer */; layer.classList.remove("on"); document.body.classList.remove("atDoor"); moved(false) }
+  function hide() { here = false; turnOn("asks", false); turnOn("told", false) /* both show themselves even in a hidden layer */; layer.classList.remove("on"); setOut(document, false); moved(false) }
   /** A match breaks off and nobody has lost: its sea has gone, and the page keeps the last picture until another is built, or its water is at an end. The numbers stay for a moment. */
   function lost() {
     if (!on || !here || !view.scores || view.phase === "ready" || view.phase === "asking") return end()

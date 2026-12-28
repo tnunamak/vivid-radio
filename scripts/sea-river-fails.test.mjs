@@ -12,12 +12,12 @@ function window_() {
 }
 // A listener in such a sea for so many seconds, thirty pictures in each. breaks(it): what goes wrong. early: the match joins before the sea has come to rest. Gives back what they saw.
 async function listener(breaks, {early = false, seconds = 30, none = false} = {}) {
-  const canvas = Object.assign(card(), {style: {}, getBoundingClientRect: () => ({left: 0, top: 0, width: W, height: H})}), gl = canvas.getContext("webgl2"), texts = new Map(), of = new Map(), text = p => (of.get(p) ?? []).map(s => texts.get(s)).join("\n"), it = {parts: {calm, river}, bad: null, failed: null, hearts: 0, path: [], warned: [], over: false}
+  const canvas = Object.assign(card(), {style: {}, getBoundingClientRect: () => ({left: 0, top: 0, width: W, height: H})}), gl = canvas.getContext("webgl2"), texts = new Map(), of = new Map(), text = p => (of.get(p) ?? []).map(s => texts.get(s)).join("\n"), it = {parts: {calm, river}, half: x => x, bad: null, failed: null, hearts: 0, path: [], warned: [], over: false}
   Object.assign(gl, {createShader: () => ({}), createProgram: () => ({}), shaderSource: (s, x) => texts.set(s, x), attachShader: (p, s) => of.set(p, [...of.get(p) ?? [], s])}); const said = gl.getProgramParameter; gl.getProgramParameter = (p, k) => k === "LINK_STATUS" ? !it.bad?.test(text(p)) : said(p, k)
   const {warn, error} = console; console.warn = (...x) => it.warned.push(x.join(" ")); console.error = () => {}
   try {
     const breathe = () => new Promise(setImmediate), sea = it.sea = await openSea({canvas, width: W, height: H, quality: "phone", seed: 7, plan: PLAN, idle: () => false, covered: () => !it.over}, breathe); let real = 0, n = 0
-    const host = createHost({page: window_(), below: null, clock: () => real, load: async () => ({...it.parts, cues: {cuesFrom}, page: {mayAsk, createRiver: more => createRiver({...more, sound: null, now: () => real, numbers: {...CALL, first: 5, early: 5}, load: async () => ({createVisit: () => ({})})})}})})
+    const host = createHost({page: window_(), below: null, clock: () => real, load: async () => ({...it.parts, cues: {cuesFrom}, page: {mayAsk, createRiver: more => it.half(createRiver({...more, sound: null, now: () => real, numbers: {...CALL, first: 5, early: 5}, load: async () => ({createVisit: () => ({})})}))}})})
     breaks?.(it); let shown = false; await sea.begin(SILENCE, async () => { if (shown) sea.draw(); await breathe() }, async () => { shown = true; sea.draw() })
     const picture = async () => { real += 1 / 30; host.hear("song", PLAN, real, true, null); for (let i = 0; i < 2; i++) sea.step(PLAN[n++] ?? SILENCE); sea.draw(); sea.spare(33, 8); host.picture(sea, canvas); await breathe() }
     const rests = async () => { host.rested(sea, canvas); for (let i = 0; i <= 5 * 30 + 1; i++) { host.picture(sea, canvas); real += 1 / 30 } await breathe() }; host.built(sea, canvas); if (early) await rests(); const rest = sea.rest(breathe, () => { it.over = true }); for (let i = 0; i < 3000 && !it.over; i++) await picture(); assert.ok(it.over, "the sea never came to rest"); rest.catch(error => { it.failed = error })
@@ -39,6 +39,9 @@ const FAULTS = {
   "fails when it is sent to the card": it => draws(it, OWN),
 }
 let alone = null
+for (const name of ["hear", "picture"]) test(`the page's half of the match fails in every "${name}": the sea goes on for ten seconds and more as if there were none, and no heart comes`, async () => {
+  let times = 0; alone ??= (await listener(null, {none: true})).path; const it = await listener(it => { it.half = half => Object.create(half, {[name]: {value() { times++; throw Error("fault") }}}) }); assert.equal(times, 1, "it is not asked again"); assert.equal(it.hearts, 0); assert.equal(it.warned.length, 1); assert.equal(it.failed, null); assert.deepEqual(it.path, alone)
+})
 for (const early of [false, true]) for (const [what, breaks] of Object.entries(FAULTS)) test(`a match that ${what}, ${early ? "while the sea makes itself ready" : "after the sea has come to rest"}: the sea goes on, and no heart comes`, async () => {
   alone ??= (await listener(null, {none: true})).path; const it = await listener(breaks, {early}); assert.equal(it.hearts, 0, "a heart that nobody could take"); assert.ok(it.warned.length, "nothing went wrong at all"); assert.equal(it.failed, null); assert.equal(it.path.length, 30)
   if (!it.asked) assert.deepEqual(it.path, alone)

@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 
 const code = name => readFileSync("public/sea/" + name, "utf8"), asData = text => "data:text/javascript," + encodeURIComponent(text), NOTE = asData(code("river-note.js")), SWITCH = asData(code("river-switch.js").replace("./river-note.js", NOTE)), BACK = asData(code("back.js"))
-const text = code("river-host.js").replace("./back.js", BACK).replace("./river-switch.js", SWITCH).replace(/\bimport\(/g, "globalThis.fetchedPart("), {createHost: hosts} = await import(asData(text)), {createSwitch, createCount, PICTURES, COUNTED} = await import(SWITCH), {createBack} = await import(BACK)
+const text = code("river-host.js").replace("./back.js", BACK).replace("./river-switch.js", SWITCH).replace(/\bimport\(/g, "globalThis.fetchedPart("), {createHost: hosts} = await import(asData(text)), {createSwitch, createCount, PICTURES, COUNTED} = await import(SWITCH), {createBack, setOut} = await import(BACK)
 
 // A page with a memory, a history like a phone's, and the settings.
 function phone({path = "/", points = true, had = {}, full = false} = {}) {
@@ -19,8 +19,8 @@ function phone({path = "/", points = true, had = {}, full = false} = {}) {
 }
 // The files of the match, as far as the page meets them. asked: which of them were loaded.
 function stub() {
-  const said = [], it = {said, asked: [], on: false, made: null, fails: false, free: true}, river = {get on() { return it.on }, hear: (...x) => said.push(["hear", ...x]), built: () => said.push("built"), lost: () => said.push("lost"), picture: free => said.push(["picture", free]), rest: off => said.push(off ? "off" : "on"), end() { it.on = false; it.made.moved(false) }, dispose: () => said.push("gone")}
-  globalThis.fetchedPart = async name => { it.asked.push(name); if (it.fails) throw Error("no signal"); return {name, cuesFrom: "cues", mayAsk: () => it.free, createRiver: o => { it.made = o; return river }} }
+  const said = [], it = {said, asked: [], on: false, made: null, fails: false, free: true, bad: null}, river = {get on() { return it.on }, hear: (...x) => does("hear", ["hear", ...x]), built: () => does("built", "built"), lost: () => does("lost", "lost"), picture: free => does("picture", ["picture", free]), rest: off => said.push(off ? "off" : "on"), end() { it.on = false; it.made.moved(false) }, dispose() { said.push("gone"); if (it.on) river.end(); if (it.worse) throw Error("and again") }}, does = (name, what) => { if (it.bad === name) { it.threw = (it.threw ?? 0) + 1; throw Error("fault") } said.push(what) }
+  globalThis.fetchedPart = async name => { it.asked.push(name); if (it.fails) throw Error("no signal"); return {name, cuesFrom: "cues", mayAsk: () => it.free, createRiver: o => { if (it.bad === "create") { it.threw = 1; throw Error("fault") } it.made = o; return river }} }
   it.enter = () => { it.on = true; it.made.moved(true) }; return it
 }
 let time = 0; const createHost = more => hosts({clock: () => time, ...more})
@@ -61,8 +61,24 @@ test("a device that draws too few pictures loads and joins nothing at all, and g
 test("the report hears when the match joins and when ten seconds of it are over, and nothing of what somebody does", async () => {
   const s = stub(), p = phone(), said = [], more = {page: p.page, below: p.lens, says: x => { said.push(x); throw Error("the report has a fault") }}, host = createHost(more), sea = world(); await rests(host, sea); assert.deepEqual(said, ["join"]); assert.equal(sea.joined.length, 1); const run = n => { for (let i = 0; i < n * 60; i++) { time += 1 / 60; host.picture(sea, {}) } }
   run(9.9); assert.deepEqual(said, ["join"]); run(.2); s.enter(); run(12); s.on = false; run(12); p.button.onclick(); p.button.onclick(); run(12); assert.deepEqual(said, ["join", "ten"]); host.dispose()
-  assert.deepEqual([...code("river-host.js").matchAll(/tells\((.*?)\)/g)].map(m => m[1]).sort(), ['"join"', '"slow"', '"ten"', '"unjoined"'], "the page promises to note how fast pictures come, and no more")
+  assert.deepEqual([...code("river-host.js").matchAll(/tells\((.*?)\)/g)].map(m => m[1]).sort(), ['"join"', '"missing"', '"slow"', '"ten"', '"unjoined"', '"unjoined"'], "the page promises to note how fast pictures come, and no more")
   const {warn} = console; console.warn = () => {}; try { s.on = false; const bad = createHost(more), sea = world({fails: true}); said.length = 0; await rests(bad, sea); time += 20; bad.picture(sea, {}); assert.deepEqual(said, ["join", "unjoined"]); bad.dispose() } finally { console.warn = warn }
+})
+test("a fault in the page's half costs the match and never the sea: somebody in it comes home, nothing is tried again, and the report hears one word", async t => {
+  const {warn} = console; let warned = 0; console.warn = () => { warned++ }; t.after(() => { console.warn = warn })
+  for (const bad of ["create", "built", "hear", "picture", "lost"]) for (const worse of [false, true]) {
+    const s = stub(), p = phone(), said = [], homes = [], host = createHost({page: p.page, below: p.lens, says: x => said.push(x), home: () => homes.push("radio")}), sea = world(), picture = () => { time += 1 / 60; host.hear("a", [], time, true, null); host.picture(sea, {}) }; warned = 0
+    if (/create|built/.test(bad)) s.bad = bad; await rests(host, sea); if (!s.bad) { assert.equal(sea.joined.length, 1); s.enter(); picture(); assert.ok(host.on && p.at === 1) } s.worse = worse; s.bad = bad; if (bad === "lost") host.lost()
+    for (let i = 0; i < 600; i++) picture(); await settled(); p.settle(); assert.equal(s.threw, 1, bad); assert.equal(host.on, false); assert.equal(p.at, 0, "the step in the history is given back"); assert.equal(warned, 1); assert.deepEqual(homes, /create|built/.test(bad) ? [] : ["radio"])
+    assert.deepEqual(said, /create|built/.test(bad) ? ["unjoined"] : ["join", "unjoined"], bad); s.bad = null; const next = world(), {length} = s.asked; p.button.onclick(); p.button.onclick(); await rests(host, next); time += 100; host.picture(next, {}); await settled(); assert.equal(next.joined.length, 0); assert.equal(s.asked.length, length); host.dispose(); assert.equal(p.settings.kids.length, 1)
+  }
+})
+test("the report hears once that the files of the match did not come", async () => {
+  const s = stub(), p = phone(), said = []; s.fails = true; const host = createHost({page: p.page, below: p.lens, says: x => said.push(x)}), sea = world(); await rests(host, sea); for (let i = 0; i < 3; i++) { time += 61; host.picture(sea, {}); await settled() } assert.deepEqual(said, ["missing"]); s.fails = false; time += 61; host.picture(sea, {}); await settled(); assert.deepEqual(said, ["missing", "join"]); host.dispose()
+})
+test("the sea glides when somebody sets out and when they come home, and at no other time", t => {
+  t.mock.timers.enable({apis: ["setTimeout"]}); const names = new Set(), page = {body: {classList: {add: n => names.add(n), remove: n => names.delete(n)}}}, are = (...all) => assert.deepEqual([...names].sort(), all)
+  setOut(page, true); are("atDoor", "glides"); t.mock.timers.tick(60000); are("atDoor", "glides"); setOut(page, false); are("glides"); t.mock.timers.tick(500); setOut(page, true); t.mock.timers.tick(2000); are("atDoor", "glides"); setOut(page, false); t.mock.timers.tick(1000); are()
 })
 test("a phone that draws well between its stops is not slow, and a sleep says nothing", () => {
   const run = gaps => { const f = createCount(); let t = 0, last = f(0); for (let i = 0; i < 400; i++) last = f(t += gaps[i % gaps.length]); return last }
