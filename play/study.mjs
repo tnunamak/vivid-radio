@@ -61,7 +61,7 @@ export async function study(run, { deep = true } = {}) {
 function byScore(run, { game, replay, sure, commit, dir }) {
   const { tape } = run, { log } = tape, out = { sure, whole: tape.whole !== false, commit, dir, next: true, name: game.name, says: game.says?.(tape.tune ?? {}) || "", seconds: at(tape.ticks), points: [], losses: [], choices: [], gaps: [], idle: [], heard: {}, taps: 0, held: 0 };
   let mine = 0, theirs = 0; const { s } = replay(game, tape, s => { if (s.score === mine && s.rival === theirs) return; if (s.score > mine) out.scored ??= at(s.tick); mine = s.score; theirs = s.rival; out.points.push({ at: at(s.tick), mine, theirs }); });
-  let since = null; for (const [t, letter] of log) { if (letter === "d") { out.taps++; out.touched ??= at(t); since = t; } else if (letter !== "m" && since != null) { out.held += t - since; since = null; } }
+  let since = null; for (const [t, letter] of log) { if (letter === "d") { out.taps++; out.touched ??= at(t); since = t; } else if ((letter === "u" || letter === "c") && since != null) { out.held += t - since; since = null; } }
   return Object.assign(out, { held: at(out.held + (since == null ? 0 : Math.max(0, tape.ticks - since))), score: s.score, rival: s.rival, why: s.why || null, won: s.won, over: s.over ? at(s.tick) : undefined });
 }
 

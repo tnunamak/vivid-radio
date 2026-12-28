@@ -9,7 +9,7 @@ import { ORIGINALS, EARLIER, CLASSICS, load } from "./games/index.mjs";
 import { gather, tally } from "./gather.mjs";
 import { current, measured, middle, read, sum } from "./measure.mjs";
 import { createLab } from "./serve.mjs";
-import { SHOWN } from "./next/games.mjs";
+import { GAMES, SHOWN } from "./next/games.mjs";
 import * as told from "./steps.mjs";
 
 const data = read(), ALL = [...ORIGINALS, ...EARLIER, ...CLASSICS];
@@ -89,14 +89,27 @@ test("the page draws every game on a phone, and asks for real plays only with a 
   await page.locator("td.m").first().focus(); assert.match(await page.locator("#tip").innerText(), /core enjoyment: \d/);
   for (const n of ["1", "2", "3"]) { await page.selectOption("#which", n); assert.ok(!/NaN|undefined|Infinity/.test(await page.locator("main").innerText())); }
   await page.locator(".bar").first().focus(); assert.ok(await page.locator("#tip").isVisible()); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "it scrolls sideways");
-  await open(url + "#k=" + "ab".repeat(32)); assert.equal(await page.locator("#plays tbody tr").count(), 1); assert.equal(page.url(), url, "the key stays in the address"); assert.ok(asked.every(a => a === "Bearer " + "ab".repeat(32)));
-  await open(url); assert.equal(await page.locator("#plays tbody tr").count(), 1, "this browser forgot the key"); assert.deepEqual(wrong, []);
+  await open(url + "#k=" + "ab".repeat(32)); assert.equal(await page.locator("#olderplays tbody tr").count(), 1); assert.equal(page.url(), url, "the key stays in the address"); assert.ok(asked.every(a => a === "Bearer " + "ab".repeat(32)));
+  await open(url); assert.equal(await page.locator("#olderplays tbody tr").count(), 1, "this browser forgot the key"); assert.deepEqual(wrong, []);
   // Without the newer games the page still shows the earlier ones, and says what is missing.
   for (const lost of [r => r.abort(), r => r.fulfill({ status: 404, body: "{}" }), r => r.fulfill({ body: '{"steps": [' })]) {
     await page.route("**/steps.json", lost); await open(url + "#hitch"); assert.match(await page.locator("#last").innerText(), /newer games are missing/); assert.equal(await page.locator(".bar").count(), ALL.length); assert.ok(await page.locator("#tries li").count());
     assert.deepEqual(await page.locator("section:visible h2").allInnerTexts().then(all => all.filter(it => /^(Design marks|Where the marks|How to read this)/.test(it))), [], "a card stands empty"); await page.unroute("**/steps.json");
   }
   assert.deepEqual(wrong, []);
+});
+
+test("real plays name the sea and every game on the games page, in its order, and say so where nobody has played", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), "climb-real-")), lab = createLab({ data: dir }); await new Promise(r => lab.listen(0, "127.0.0.1", r)); const browser = await chromium.launch({ executablePath: browserAt }); t.after(async () => { await browser.close(); lab.close(); rmSync(dir, { recursive: true }); });
+  const page = await browser.newPage({ viewport: { width: 360, height: 740 } }), url = "http://127.0.0.1:" + lab.address().port + "/climb.html", empty = listed.at(-1), hidden = Object.keys(GAMES).find(id => !listed.includes(id)), names = ["In the sea", ...listed.map(id => GAMES[id].name)];
+  // Made up: two short matches of each game but one, one of a game that is off the list, and one of an earlier game.
+  const visit = (id, game, n) => ({ v: 1, visit: id.toString(16).padStart(16, "a"), phone: "5".repeat(16), n: 0, at: new Date(Date.UTC(2027, 0, 1, id)).toISOString(), events: [[0, "visit", { w: 400 }], ...Array.from({ length: n }, (_, run) => [[run * 25e3, "start", { run, game, seed: 1, height: 760, level: 0 }], [run * 25e3 + 2e4, "end", { run, tick: 2400, score: 5 }]]).flat()] });
+  const show = async rows => { writeFileSync(join(dir, "trace.jsonl"), rows.map(r => JSON.stringify(r) + "\n").join("")); await page.goto("about:blank"); await page.goto(url + "#k=" + "ab".repeat(32)); await page.waitForSelector("body[data-ready]"); }, rows = at => page.locator(at + " tbody tr").evaluateAll(all => all.map(tr => [...tr.cells].map(c => c.textContent)));
+  await show([...["river", ...listed].filter(id => id !== empty).map((game, i) => visit(i + 1, game, 2)), visit(20, hidden, 1), visit(21, "sun", 1)]);
+  const played = ["2", "40 s", "20 s", "0", "1", "1"]; assert.deepEqual(await rows("#plays"), names.map(name => name === GAMES[empty].name ? [name, "no plays yet"] : [name, ...played]));
+  assert.deepEqual((await rows("#olderplays")).map(r => r[0]).sort(), [GAMES[hidden].name, "Little Sun"].sort()); assert.equal(await page.locator("#olderplays").isVisible(), false, "the other games are not folded away");
+  const seen = await rows("#visits"); assert.equal(seen.length, 1, "a single visit to a newer game is told"); assert.equal(seen[0][2], "Little Sun"); await page.locator("#older summary").click(); assert.ok(await page.locator("#olderplays").isVisible()); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "it scrolls sideways");
+  await show([]); assert.deepEqual(await rows("#plays"), names.map(name => [name, "no plays yet"])); assert.equal(await page.locator("#olderplays").textContent(), "No plays yet."); assert.doesNotMatch(await page.locator("#real").innerText(), /NaN|undefined|\?/);
 });
 
 test("every idea that was kept says how high it stands, and the best of them is the height of its climb", () => {

@@ -61,12 +61,15 @@ export function lens(s, w, h, end = 0, camera) {
   moon.r = K.radius * moon.k;
   const { y: water, k: shore } = project(eyeX, 0);
   const v = { w, h, x, y, eyeX, eyeY, scale, horizon, sky, moon, water, shore, project, bow, dx, dy, side, dance: camera && s.winner === 0 ? 2 * Math.PI * smooth(.85, 2.05, end) : 0 };
-  if (s.crew && s.tick > 30 && bow < 1) {
+  // A low moon is close, and would stand half beside a narrow picture. So
+  // it is bent into view from the start, and a high one once the race runs.
+  const settled = s.shared >= 3 ? 1 : smooth(30, 106, s.tick);
+  if (s.crew && settled && bow < 1) {
     // Keep both race lights in view more often on a narrow screen.
     // Never bend the rim when either chest could be inside it.
     const at = pairLens(v, { x: s.moon }), q = at.project(s.moon, height);
     const near = K.arm + K.radius;
-    const a = smooth(near, near + 5.4, Math.hypot(dx, dy)) * at.opacity * smooth(30, 106, s.tick) * (1 - bow);
+    const a = smooth(near, near + 5.4, Math.hypot(dx, dy)) * at.opacity * settled * (1 - bow);
     moon.x = mix(moon.x, q.x, a);
     moon.k = mix(moon.k, q.k, a);
     moon.r = K.radius * moon.k;

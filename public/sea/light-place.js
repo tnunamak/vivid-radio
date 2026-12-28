@@ -69,11 +69,11 @@ export function createPlace({THREE, water, camera, seed}) {
       camera.updateMatrixWorld()
       if (!state.wrapped) { // whoever steers clear of worlds steers clear of this too
         const under = state.under = water.clear; if (under) water.clear = state.wrapped = (x, y, z) => { const d = Math.hypot(x - sun.x, y - sun.y, z - sun.z) - sun.radius * 1.35; return state.placed && d < 60 ? Math.min(under(x, y, z), d) : under(x, y, z) } }
-      const wanted = cast(); if (!state.placed) choose(frame, wanted)
+      const still = !!water.match?.on, wanted = still && state.placed ? !!state.wanted : cast(); /* it is passed by like a rock: as long as a game has the sea it stays where it stands */ if (!state.placed) choose(frame, wanted)
       const tan = lens(); at.set(sun.x, sun.y, sun.z).sub(camera.position); const d = at.length(), depth = at.dot(ray), tall = tan * Math.max(depth, .1), px = at.dot(side), py = at.dot(up), beyond = Math.max(Math.abs(py) - tall, Math.abs(px) - tall * camera.aspect), out = depth < 0 || beyond > sun.radius * 1.1 // its solid part has left the picture
       if (state.enter >= 0 && state.enter < 1 && wanted) { // it rises into its place from outside
         state.enter = Math.min(1, state.enter + dt / 5); const left = state.off * (1 - smooth(0, 1, state.enter)); sun.x = home.x + way.x * left; sun.y = home.y + way.y * left; sun.z = home.z + way.z * left }
-      const leave = !wanted && depth > 0 && beyond < sun.radius * 1.9 // and sets by the nearest edge, as fast as the picture is high in three seconds
+      const leave = !still && !wanted && depth > 0 && beyond < sun.radius * 1.9 // and sets by the nearest edge, as fast as the picture is high in three seconds
       if (leave && state.push === 0) { state.enter = 1; edge(way, px / tall, py / tall) }
       if (leave) state.gone = 0; state.push = leave ? Math.min(1, state.push + dt / 1.4) : Math.max(0, state.push - dt / 1.4)
       if (state.push > 0) { const v = state.push * state.push * tall * .62 * dt; sun.x += way.x * v; sun.y += way.y * v; sun.z += way.z * v }
@@ -81,12 +81,13 @@ export function createPlace({THREE, water, camera, seed}) {
       state.hidden = state.shut && !out ? (state.hidden ?? 0) + dt : 0
       if (wanted && depth > 0) { // it gives way to the lead: a slow drift across the picture, at most an eighth of its height a second
         best.copy(frame.lead.position).sub(camera.position); const z = Math.max(best.dot(ray), .1) * tan, dx = px / tall - best.dot(side) / z, dy = py / tall - best.dot(up) / z, far = Math.hypot(dx, dy), behind = smooth(.45, .05, far - sun.radius / tall), need = sun.radius / tall + .30, over = smooth(0, .5, need - far)
-        state.yield = (state.yield ?? 0) + (over - (state.yield ?? 0)) * Math.min(1, dt / .8); const v = state.yield * .25 * tall * dt / Math.max(far, .05)
+        state.yield = (state.yield ?? 0) + ((still ? 0 : over) - (state.yield ?? 0)) * Math.min(1, dt / .8); const v = state.yield * .25 * tall * dt / Math.max(far, .05)
         state.behind = (state.behind ?? behind) + (behind - (state.behind ?? behind)) * Math.min(1, dt / 1.2); fire.flame.copy(flame).lerp(paler, .7 * state.behind) // behind the lead it burns paler, so the lead stands out by brightness too
         best.copy(side).multiplyScalar(dx * v).addScaledVector(up, dy * v); home.add(best); sun.x += best.x; sun.y += best.y; sun.z += best.z }
       state.unseen = out && !(state.enter >= 0 && state.enter < 1) ? state.unseen + dt : 0
       // Out of the picture and called again, or left far behind: it goes out unseen, and another stands ready
-      if (wanted && (state.unseen > 1.2 || state.hidden > 3.5) || !wanted && out && (d > 130 || depth < -60) && state.unseen > 3) { state.fade = Math.max(0, state.fade - dt / 1.2); if (state.fade <= 0) choose(frame, wanted) } else state.fade = Math.min(1, state.fade + dt / 1.5)
+      if (still && !(wanted && depth > 0)) state.yield = (state.yield ?? 0) * (1 - dt / .8); sun.still = !(state.enter >= 0 && state.enter < 1 && wanted) && state.push === 0 && !(state.yield > .02)
+      if (!still && (wanted && (state.unseen > 1.2 || state.hidden > 3.5) || !wanted && out && (d > 130 || depth < -60) && state.unseen > 3)) { state.fade = Math.max(0, state.fade - dt / 1.2); if (state.fade <= 0) choose(frame, wanted) } else state.fade = Math.min(1, state.fade + dt / 1.5)
       const dial = Math.min(1, Math.max(0, frame.dial ?? .5)); { const loud = water.loud ?? 1, big = .5 + .5 * loud; state.swell = state.swell === undefined ? big : state.swell + Math.max(-.4 * dt, Math.min(1.1 * dt, big - state.swell)) } // small and dim in a hush, and it grows with the song
       sun.grown = smooth(0, 2.5, frame.t - sun.born) * state.swell
       sun.level = sun.grown * state.fade * (.6 + .4 * dial) // without the song

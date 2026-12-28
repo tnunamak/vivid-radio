@@ -11,6 +11,7 @@ import { NAME as DOUBLECROSS } from "./double-cross/name.mjs";
 // says   what is worth telling about the setting.
 // A game on this list offers ready beside its state: whether it has drawn itself. Until then its picture lies over it.
 // One that cannot start on this phone says why on its page, and playing is null.
+// picture  the file in its folder that shows a recorded match: createMatch, as in ../kit/match.mjs. height, if it is not that of the others.
 // The games page shows these, in this order, with a picture (art/<name>.webp) and one line. The
 // others can still be opened by whoever has their address. All that the page knows of a game is here:
 // brief  two to four words, for whoever has not played it yet. A screen reader hears the whole line.
@@ -46,7 +47,7 @@ export const GAMES = {
   },
   takeme: {
     name: "Take Me With You", folder: "take-me-with-you", load: () => import("./take-me-with-you/rules.mjs"),
-    tune: ({ s }) => s.crew ? { level: s.level, shared: s.saves ? 2 : 1 } : s.level ? { level: s.level, gold: s.rival.sea.seed } : {},
+    tune: ({ s }) => s.crew ? { level: s.level, shared: s.shared ?? (s.saves ? 2 : 1) } : s.level ? { level: s.level, gold: s.rival.sea.seed } : {},
     says: ({ level, shared } = {}) => shared ? "in race " + level : level ? "against Gold " + level : "with house hands",
     begin({ start, step }, seed, { level = 0, gold, shared = 0 } = {}) { const s = start(seed, { level, gold, shared }); return { s, step: due => step(s, due.splice(0)) }; },
   },
@@ -61,9 +62,9 @@ export const GAMES = {
   },
   unfell: {
     name: "Unfell", folder: "unfell", load: () => import("./unfell/rules.mjs"),
-    tune: ({ s }) => ({ level: s.level, pair: +s.pair, quickRallies: s.quickRallies ? 1 : 0 }),
+    tune: ({ s }) => ({ level: s.level, pair: +s.pair, quickRallies: s.quickRallies ? 1 : 0, ...s.stays && { stays: 1 } }),
     says: ({ level, pair }) => pair ? "with two hands" : "against tide " + level,
-    begin({ start, step }, seed, tune) { const s = start(seed, { quickRallies: false, ...tune }); return { s, step: due => step(s, due) }; },
+    begin({ start, step }, seed, tune) { const s = start(seed, { quickRallies: false, stays: false, ...tune }); return { s, step: due => step(s, due) }; },
   },
   byabreath: {
     name: "By a Breath", folder: "by-a-breath", load: () => import("./by-a-breath/rules.mjs"), tune: () => ({}),
@@ -94,8 +95,9 @@ export const GAMES = {
 for (const it of Object.values(GAMES)) { const { tune } = it; it.tune = page => page.tune?.() ?? tune(page); }
 
 // Every game in one shape: what the recorder and the theatre ask of a match.
+// left, if it is 1: somebody went away in the middle of it. It has stopped, but nobody saw it end.
 export function look(s) {
-  const over = s.phase ? s.phase === "over" : s.over, [score] = s.score, won = over && s.winner === 0;
+  const over = (s.phase ? s.phase === "over" : s.over) && s.left !== 1, [score] = s.score, won = over && s.winner === 0;
   const rival = s.league ? Math.max(...s.score.slice(1)) : s.score[1];
   const lost = s.winner === 1 || (s.league && s.winner > 0);
   return { tick: s.tick, score, rival, over, won, why: over ? (won ? "You won " : lost ? "The rival won " : "A draw, ") + score + " to " + rival : "", state: s };
@@ -104,7 +106,7 @@ export function look(s) {
 // The rules of one game in the shape ../rules.mjs opens. each(look) follows every tick.
 export async function rulesOf(id) {
   const it = GAMES[id], parts = await it.load();
-  return { game: { id, name: it.name, next: true, says: it.says }, replay(_, { seed, tune, log, ticks }, each) {
+  return { game: { id, name: it.name, next: true, says: it.says, ...(it.picture && { picture: "next/" + it.folder + "/" + it.picture }) }, replay(_, { seed, tune, log, ticks }, each) {
     const { s, step } = it.begin(parts, seed, tune ?? {}), due = []; let at = 0;
     while (s.tick < ticks) { const { tick } = s; for (; at < log.length && log[at][0] <= tick; at++) due.push(log[at].slice(1)); step(due); if (s.tick === tick) break; each?.(look(s)); }
     return { get s() { return look(s); }, record: () => ({ mark: mark(look(s)) }) };

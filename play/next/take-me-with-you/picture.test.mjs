@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mark } from "../../kit/session.mjs";
-import { company, course, K, ocean, start, step, wrap } from "./rules.mjs";
+import { altitude } from "./meeting.mjs";
+import { company, course, crest, K, ocean, start, step, wrap } from "./rules.mjs";
 import { choreography } from "./motion.mjs";
 import { lens } from "./lens.mjs";
 import { aim, pose } from "./divers.mjs";
 import { surface, water } from "./water.mjs";
-import { gesture, lesson, opening } from "./signals.mjs";
+import { gesture, leap, lesson, timing } from "./signals.mjs";
 import { arc } from "./spray.mjs";
 import { swells } from "./tide.mjs";
 import { random, tenth } from "../../kit/run.mjs";
@@ -94,28 +95,98 @@ test("the recorded opening on each side wins with its aimed rebound and misses w
   }
 });
 
-test("the clasp opens to cue a lift on the way up and stays closed for a paired arrival", () => {
-  const s = start(5);
-  let lit = 0;
-  while (s.tick < 63) {
-    const { down, distance } = lesson(s.tick / 120);
-    step(s, [[!s.tick ? "d" : down ? "m" : "u", 220, 420 + distance]]);
-    if (s.tick < 8) assert.equal(opening(s), 0);
-    if (opening(s) > .6) lit++;
+// Made-up pulls: straight down by 100 to 200 points within .1 to .3 s, and then the thumb stays where it is.
+function swings(seed, look) {
+  const s = start(seed * 7919 + 11, { level: 1 + seed % 3 }), far = 100 + seed * 37 % 100, took = 12 + seed * 13 % 24, wait = seed * 7 % 30;
+  step(s, [["d", 200, 400]]);
+  for (let n = 0; n < 4 && !s.over && s.tick < 2400;) {
+    if (!s.grip || course(s, s.bodies[s.grip.id]) === "moon") { step(s); continue; }
+    const from = s.tick, swing = [];
+    while (s.grip && !s.over) {
+      const t = s.tick - from - wait;
+      step(s, t >= 0 && t <= took ? [["m", 200, 400 + far * t / took]] : []);
+      if (s.grip) { const p = s.bodies[0]; swing.push({ height: p.y + Math.max(0, p.vy) ** 2 / (2 * K.gravity), ...look(s) }); }
+    }
+    n++; if (s.finger) step(s, [["u", 200, 400 + far]]);
+    for (let i = 0; i < 30; i++) step(s);
+    step(s, [["d", 200, 400]]);
+    if (swing.length) swings.all.push(swing);
   }
-  assert.ok(lit >= 16);
-  assert.equal(opening(s), 0);
-  const [p, b] = s.bodies;
-  Object.assign(p, { x: s.moon, y: 19, vx: 0, vy: 17 });
-  Object.assign(b, { x: s.moon, y: 20, vx: 0, vy: 7 });
-  s.grip = { id: b.id, loaded: s.tick, pull: 4 };
-  assert.equal(opening(s), 0);
+}
+
+test("the leap turns gold just before the moment that carries highest, and has been climbing there before", () => {
+  swings.all = []; for (let seed = 1; seed <= 60; seed++) swings(seed, s => ({ now: timing(s) }));
+  const matter = swings.all.filter(w => Math.max(...w.map(q => q.height)) - w.at(-1).height > 3), told = matter.filter(w => w.some(q => q.now?.ripe));
+  assert.ok(matter.length > 60 && told.length >= matter.length * .75, told.length + " of " + matter.length + " swings that waiting would spoil say so");
+  const early = told.map(w => { const heights = w.map(q => q.height); return heights.indexOf(Math.max(...heights)) - w.findIndex(q => q.now?.ripe); });
+  assert.ok(early.filter(n => n >= 4 && n <= 12).length >= early.length * .9, "ticks from gold to the best moment: " + early);
+  const ahead = told.map(w => { const gold = w.findIndex(q => q.now?.ripe); return w.slice(0, gold).filter(q => q.now).length; });
+  assert.ok(ahead.filter(n => n >= 18).length >= ahead.length * .8, "too sudden for a thumb");
+});
+
+test("the way of the leap stays in the picture and never jumps to its other side, however far it carries", () => {
+  let far = 0;
+  for (const [w, h] of [[360, 640], [400, 760]]) for (let seed = 1; seed <= 16; seed++) {
+    const s = start(seed, { level: 1 + seed % 6 }); let from = 0, side = seed % 2 ? 1 : -1;
+    while (!s.over && s.tick < 2400) {
+      const t = s.tick - from, all = [], discs = [], lines = [], lift = s.finger && !s.grip && s.finger.spent || s.grip && t > 95;
+      step(s, !s.finger ? t > 12 ? [["d", 200, 400]] : [] : lift ? [["u", 200, 530]] : s.grip && t > 36 && t <= 66 ? [["m", 200 + side * 70 * (t - 36) / 30, 400 + 130 * (t - 36) / 30]] : []);
+      if (lift || s.events.some(e => e.kind === "catch")) from = s.tick; if (lift) side = -side;
+      leap({ disc: (x, y, r, c) => { all.push([x, y]); if (c !== 0x131738) discs.push(x); }, line: (x, y, u, v, k, c) => lines.push([y, v, c]), tri() {} }, s, lens(s, w, h));
+      if (!all.length) continue;
+      if (Math.abs(s.bodies[0].vx) * s.bodies[0].vy / K.gravity > K.width / 2) far++;
+      assert.ok(all.every(([x, y]) => x > 0 && x < w && y > 0 && y < h), "out of the picture, seed " + seed);
+      assert.ok(discs.every((x, i) => !i || Math.abs(x - discs[i - 1]) < w / 4), "a jump, seed " + seed);
+      if (timing(s)?.ripe) assert.ok(Math.abs(all.at(-1)[1] - lines.find(l => l[2] === 0xffd45a && l[0] === l[1])[0]) < 8);
+    }
+  }
+  assert.ok(far > 20, far + " pictures of a leap behind the world");
+});
+
+test("looking ahead changes nothing in the race", () => {
+  const s = start(7920, { level: 1 }); let looks = 0;
+  for (let t = 0; t < 400; t++) { step(s, !t ? [["d", 200, 400]] : t > 40 && t < 70 ? [["m", 200, 400 + (t - 40) * 4]] : []); const before = structuredClone(s); if (crest(s)) looks++; assert.deepEqual(s, before); }
+  assert.ok(looks > 100);
+});
+
+test("the leap is only drawn for a real pull, never when holding on is right, and its end is on the line when it is gold", () => {
+  const s = start(7920, { level: 1 }), v = () => lens(s, 400, 760), drawn = () => { const discs = [], lines = []; leap({ disc: (x, y, r, c) => discs.push({ x, y, c }), line: (x, y, u, w, k, c) => lines.push({ x, y, u, w, c }), tri() {} }, s, v()); return { discs, lines }; };
+  let gold = 0, pale = 0;
+  for (let t = 0; t < 200 && (!t || s.grip); t++) {
+    step(s, !t ? [["d", 200, 400]] : t > 40 && t <= 72 ? [["m", 200, 400 + (t - 40) * 4]] : []);
+    const { discs, lines } = drawn(); if (t <= 40) assert.equal(discs.length, 0, "a thumb that only holds on is told to let go");
+    if (!discs.length) continue;
+    const end = discs.at(-1), goal = lines.find(l => l.c === 0xffd45a && l.y === l.w).y, ripe = timing(s).ripe;
+    if (ripe) { gold++; assert.equal(end.c, 0xffd45a); assert.ok(Math.abs(end.y - goal) < 6, end.y + " is not on the line at " + goal); } else { pale++; assert.ok(end.y > goal - 1); }
+  }
+  assert.ok(gold > 3 && pale > 10);
+  const q = start(5); step(q, [["d", 200, 420]]); const [p, b] = q.bodies, height = altitude(q);
+  Object.assign(p, { x: q.moon, y: height - 5, vx: 0, vy: 17 }); Object.assign(b, { x: q.moon, y: height - 4, vx: 0, vy: 7 });
+  q.grip = { ...q.grip, id: b.id, loaded: q.tick, pull: 4 }; assert.equal(course(q, b), "moon"); assert.equal(timing(q), null);
+});
+
+test("the moment to let go is a change of shape, so that it is seen on a golden moon too: dark rims, a dark plate, a star and a ring that runs out", () => {
+  const DARK = 0x131738, race = calm => {
+    const s = start(7920, { level: 1 }), all = []; let since = null;
+    for (let t = 0; t < 200 && (!t || s.grip); t++) {
+      step(s, !t ? [["d", 200, 400]] : t > 40 && t <= 72 ? [["m", 200, 400 + (t - 40) * 4]] : []); const discs = [], lines = [], stars = [];
+      since = leap({ disc: (x, y, r, c, a) => discs.push({ x, y, r, c, a }), line: (x, y, u, w, k, c) => lines.push({ x, y, c }), tri: (...a) => stars.push(a) }, s, lens(s, 400, 760), since, calm); if (!discs.length) { assert.equal(since, null); continue; }
+      const end = discs.at(-1), rims = discs.filter(d => d.c === DARK), points = discs.filter(d => d.c !== DARK), far = Math.max(...lines.filter(l => l.c === 0xfffdf0).map(l => Math.hypot(l.x - end.x, l.y - end.y)), 0);
+      all.push({ ripe: timing(s).ripe, since, tick: s.tick, plate: Math.max(...rims.map(d => d.r)), rim: Math.min(...rims.map(d => d.r)) / points[0].r, far });
+    }
+    return all;
+  };
+  for (const calm of [false, true]) {
+    const all = race(calm), pale = all.filter(q => !q.ripe), gold = all.filter(q => q.ripe); assert.ok(pale.length > 10 && gold.length > 6, pale.length + " and " + gold.length);
+    for (const q of pale) assert.ok(q.since === null && q.plate < 5 && !q.far); for (const q of gold) assert.ok(q.since === gold[0].tick && q.plate >= 20 && q.rim >= 2, JSON.stringify(q));
+    const ring = gold.map(q => q.far); if (calm) assert.ok(ring.every(r => !r), "it moves on a calm phone"); else { assert.ok(ring[0] > 15 && ring[0] < 30 && ring.at(-1) > ring[0] + 10, "" + ring); }
+  }
 });
 
 test("the whole moon is in the opening picture and the nearest two metres stay undistorted", () => {
   for (const [w, h] of [[400, 600], [400, 930], [1080, 600]]) {
-    for (const seed of [2, 7, 13, 49, 607, 775817830]) {
-      const s = start(seed), p = s.bodies[0], { moon } = lens(s, w, h);
+    for (const level of [1, 2, 3, 5, 18]) for (const seed of [2, 7, 13, 49, 607, 775817830]) {
+      const s = start(seed, { level }), p = s.bodies[0], { moon } = lens(s, w, h);
       assert.equal(Math.sign(moon.x - w / 2), Math.sign(s.moon));
       assert.ok(moon.x - moon.r > 0 && moon.x + moon.r < w && moon.y - moon.r > 0);
       for (const y of [3.5, 10, 22, 26]) {
@@ -147,8 +218,8 @@ test("two sleeves end at the very same palm as the bodies pass and at rest in th
     group.tick(s);
     check(0);
   }
-  Object.assign(s.bodies[0], { x: s.moon - 1, y: K.moon });
-  Object.assign(s.bodies[1], { x: s.moon + 1, y: K.moon });
+  Object.assign(s.bodies[0], { x: s.moon - 1, y: altitude(s) });
+  Object.assign(s.bodies[1], { x: s.moon + 1, y: altitude(s) });
   step(s); group.tick(s);
   assert.ok(s.over);
   for (const end of [0, .15, .5, 1, 1.5]) check(end);
@@ -281,13 +352,13 @@ test("a diver lands over the hollow they made, even when the sea is far below th
   }
 });
 
-test("a tap or a forgotten finger gets one more wordless lesson, a real throw clears the view", () => {
-  for (const style of ["tap", "hold", "throw"]) {
-    const s = start(94701), group = choreography();
+test("a tap or a forgotten finger gets one more wordless lesson, a real throw clears the view, and a thumb that is down keeps its ring", () => {
+  for (const style of ["tap", "hold", "throw"]) for (const shared of [2, 3]) {
+    const s = start(94701, { shared }), group = choreography();
     group.reset(s);
-    let released, repeated = 0, repeatedLater = 0;
-    const g = { disc() {}, line(x, y, u, v, w, c, a) { if (a > .1) strokes++; } };
-    let strokes = 0;
+    let released, repeated = 0, repeatedLater = 0, asked = 0;
+    const g = { disc() {}, line(x, y, u, v, w, c, a) { if (a > .1) { strokes++; if (w === 1.9) lift = true; } } }; // The sign to lift is drawn in lines of its own width.
+    let strokes = 0, lift = false;
     while (s.tick < 1320 && !s.over) {
       const n = s.tick;
       const due = !n ? [["d", 200, 430]] : style === "tap" && n === 9 ? [["u", 200, 430]]
@@ -297,16 +368,18 @@ test("a tap or a forgotten finger gets one more wordless lesson, a real throw cl
       group.tick(s);
       if (s.events.some(e => e.kind === "release")) released = s.tick;
       if (!released) continue;
-      strokes = 0;
+      strokes = 0; lift = false;
       const v = lens(s, 400, 731);
       gesture(g, s, v, { m: group.dancers[0] }, s.tick / 120, false);
+      if (lift && n >= released + 60) asked++;
       if (strokes && n < released + 380) repeated++;
       if (strokes && n > 1200) repeatedLater++;
     }
     assert.ok(released);
     if (style === "throw") assert.equal(repeated, 0);
     else assert.ok(repeated >= 30);
-    assert.equal(repeatedLater, 0);
+    if (style === "hold") assert.ok(asked > 30, "nobody says how a thumb that lies still goes on");
+    if (style === "hold" && shared === 3) assert.ok(repeatedLater > 100, "a thumb that can go on looks dead"); else assert.equal(repeatedLater, 0);
   }
 });
 

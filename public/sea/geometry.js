@@ -20,10 +20,14 @@ export function create(ctx) {
     if (o.material?.colorWrite === false) ctx.prepare(o, () => stairs.far < 62 ? 8 : Infinity)
   })
   const nearest = (kind, p) => { let best = null, bd = 1e18; const I = Math.round(p.x / CELL), J = Math.round(p.y / RISE), K = Math.round(p.z / CELL)
-    for (let j = J - 2; j <= J + 2; j++) for (let i = I - 3; i <= I + 3; i++) for (let k = K - 3; k <= K + 3; k++) { if (kindOf(i, j, k, seed) !== kind) continue; const o = (j & 1) * .5, x = (i + o) * CELL, y = j * RISE, z = (k + o) * CELL, d = (x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2; if (d < bd) { bd = d; best = {i, j, k, x, y, z} } } return best }
+    for (let j = J - 2; j <= J + 2; j++) for (let i = I - 3; i <= I + 3; i++) for (let k = K - 3; k <= K + 3; k++) { if (kindOf(i, j, k, seed) !== kind) continue; const o = (j & 1) * .5, x = (i + o) * CELL, y = j * RISE, z = (k + o) * CELL, d = (x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2; if (d < bd) { bd = d; best = {i, j, k, x, y, z} } } return best && water.match?.closed(best.x, best.y, best.z) ? null : best }
   // the stair shows its steps to whoever comes: its top leans toward them by the angle at which the trick is clearest
   const lean = (t, eye) => { to.subVectors(eye, t.at).normalize(); side.copy(WORLD).addScaledVector(to, -WORLD.dot(to)); if (side.lengthSq() < .01) side.set(1, 0, 0).addScaledVector(to, -to.x); side.normalize(); up.copy(to).multiplyScalar(.68).addScaledVector(side, .733); side.crossVectors(up, to).normalize(); to.crossVectors(side, up); return goal.setFromRotationMatrix(basis.makeBasis(side, up, to)) }
-  const seat = (t, eye) => { const c = nearest(t.kind, eye), id = 2e11 + ((c.i + 500) * 1e6 + (c.j + 500) * 1e3 + c.k + 500) * 2 + (t.kind === "stairs" ? 1 : 0); if (id === t.id) return; t.id = id; t.seed = hash(c.i, c.j, c.k, seed + 1); t.at.set(c.x, c.y, c.z)
+  // While water is lent to a game (calm.js) a seat changes only out of its picture. Until then the old one stays, but never where the game wants to swim.
+  const sees = (t, p) => !!water.match?.sees(p.x, p.y, p.z, t.part.size), empty = t => { if (t.id) { t.id = 0; t.at.set(0, 1e6, 0); t.part.place(0, 1e6, 0, t.turn) } }
+  const seat = (t, eye) => { if (t.id && water.match?.closed(t.at.x, t.at.y, t.at.z)) empty(t)
+    const c = nearest(t.kind, eye); if (!c) { if (t.id && !sees(t, t.at)) empty(t); return }
+    const id = 2e11 + ((c.i + 500) * 1e6 + (c.j + 500) * 1e3 + c.k + 500) * 2 + (t.kind === "stairs" ? 1 : 0); if (id === t.id || t.id && sees(t, t.at) || sees(t, c)) return; t.id = id; t.seed = hash(c.i, c.j, c.k, seed + 1); t.at.set(c.x, c.y, c.z)
     if (t.kind === "stairs") t.turn.copy(lean(t, eye)); else t.turn.setFromEuler(new THREE.Euler(.35 + t.seed * .5, t.seed * 6.283, .12)); t.part.place(t.at.x, t.at.y, t.at.z, t.turn) }
   const plane = createPlane(ctx); object.add(plane.object)
   let n = 0, spin = 0, openingRoom; const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()

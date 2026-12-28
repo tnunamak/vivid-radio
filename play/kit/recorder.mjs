@@ -19,7 +19,8 @@ const zeros = edges => new Array(edges.length + 1).fill(0);
 // about      facts about the screen, asked for once.
 // rules      a promise of the name of the exact rules on this page.
 // sound      () => [state, clock] of the audio, or nothing.
-export function createRecorder({ keep, shelf = null, post, about = () => ({}), rules = null, sound = () => null, muted = () => false, clock = Date.now, wait = (f, ms) => setTimeout(f, ms), every = (f, ms) => setInterval(f, ms) }) {
+// may        () => may a visit begin here at all? Asked again until it may.
+export function createRecorder({ keep, shelf = null, post, about = () => ({}), rules = null, sound = () => null, may = () => true, muted = () => false, clock = Date.now, wait = (f, ms) => setTimeout(f, ms), every = (f, ms) => setInterval(f, ms) }) {
   let visit, phone, started, n, events, queue, size, flying, cancel, run, runs, frames, heard, faults, skip, touched, rate, pause = 0, strikes = 0, hold = 0, pumping = false, stamp = null, seen = null;
 
   // A visit has one stamp (consent.mjs), and all that is in it goes under that stamp or not at all.
@@ -75,7 +76,11 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
       run.tick = s.tick;
     }
     if (frames) { say("frames", frames); frames = null; }
-    const now = run && sound(); if (now) {
+    listen();
+  }
+  // Whether it can be heard, in every match and whenever that changes.
+  function listen() {
+    const now = run && !run.over && sound(); if (now) { // A match that is over is not heard, and the one after it may be one that is not told of.
       // Its clock is only asked again after a while, or a sound that runs would seem to stand still.
       const [admits, beat] = now, since = clock() - (run.asked ?? -Infinity), state = muted() ? "muted" : admits !== "running" ? admits : since > 1000 && since < 60000 && beat === run.beat ? "stuck" : heard === "stuck" && since <= 1000 ? heard : admits; if (!(since <= 1000)) { run.beat = beat; run.asked = clock(); }
       if (state !== heard) say("sound", { state: heard = state }); }
@@ -120,6 +125,10 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
     idle(where, x, y) { if (!apart()) say("idle", { where, x: Math.round(x), y: Math.round(y), ...(run && !run.over && { run: run.id, tick: run.session.s.tick }) }); },
     fault(what, where = "") { if (!apart() && faults++ < 20) say("fault", { what: String(what).slice(0, 160), where: String(where).slice(-80), ...(run && { run: run.id, tick: run.session.s.tick }) }); },
     away(hidden) { say(hidden ? "hidden" : "shown"); skip = true; if (hidden) flush(); else { hold = 0; pump(); } },
+    // From here on the match goes on untold, with what it holds from now. What was told of it stays.
+    cease() { if (run && !run.over) finish("ceased", { quit: true }); },
+    // The game says that its sound may have changed, for this looks only now and then. It is sent with the rest.
+    listen,
     flush,
     tick() { cut(); pump(); },
   };
@@ -129,7 +138,7 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
   // waits on the phone. When recording is on again a new one begins.
   function attend() {
     if (stamp !== null && !consent.good(stamp)) { stamp = null; cancel?.abort(); events = []; queue = []; run = frames = touched = null; for (const name of stored()) if (name.startsWith(SHELF + visit)) shelf.removeItem(name); }
-    if (stamp === null && consent.on && strikes <= 5) begin();
+    if (stamp === null && consent.on && strikes <= 5 && may()) begin();
     return stamp !== null && strikes <= 5;
   }
   // Off means off: what was not sent is thrown away, and so is this phone's number.

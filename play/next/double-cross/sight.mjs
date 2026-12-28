@@ -8,6 +8,8 @@ import { breaks } from "./wake.mjs";
 // How a line burns at d: 1 where it can break, 0 where it can't. The change lies inside the part that can.
 const SOFT = 12;
 export const ripe = (first, last, d) => clamp(Math.min(d - first - N.long, last - N.fresh - d) / SOFT, 0, 1);
+// Is there a place on this line that is seen to burn?
+export const glows = w => w.some(p => ripe(w[0].d, w.at(-1).d, p.d) === 1);
 
 function along(w, p) { // The way the line runs there.
   let best = 1, least = Infinity;

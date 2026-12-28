@@ -8,7 +8,18 @@
 import * as THREE from "/vendor/three-160.module.js"
 import * as door from "./door.js"
 import * as pearls from "./pearls.js"
-export const parts = {door, pearls}
+// ?sea=play&river: a match in the sea itself, on trial. Nobody else loads a byte of it.
+const match = new URLSearchParams(globalThis.location?.search).has("river") ? await Promise.all([import("./river.js"), import("./river-page.js"), import("./cues.js"), import("./calm.js")]) : null, RIVER = "/play/heart/river/"
+/** What a match may use of the radio's sound: the page's own small sound machine, never the music's way, and how loud the radio is here, which is not at all when it plays on another device. */
+export const soundOf = page => { const audio = page.document.getElementById("audio"); return {context: () => page.effectsContext?.() ?? null, volume: () => !audio || audio.muted || page.remotePlayback?.() ? 0 : audio.volume} }
+/** Which station the radio plays: "" for what everybody can hear, live or again; the name of a listener's own station or private room, whose songs were made for them; null when nobody can say. */
+export const stationOf = page => () => {
+  try {
+    const {mode, track} = page.jamPlayer.state(); if (mode === "live") return ""; if (mode !== "private" || !track) return null
+    return page.jamPlayer.queue().context?.station ?? track.station ?? (track.private || track.room ? null : "")
+  } catch { return null }
+}
+export const parts = {...(match && {calm: match[3]}), door, pearls, ...(match && {river: match[0]})} // the calm water stands before the match that swims in it
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
@@ -107,21 +118,24 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
   function home() { away = turned = false; trail.clear(); document.body.classList.remove("atDoor"); setImmersive(false) } // the opening may still be there with its picture, and somebody may go in again
   const drop = () => { asks++; asking = false; line?.abort(); game = null; still?.close?.(); still = null; sign.hidden = true } // once the opening has gone: the next one shows another game
   sign.onclick = enter; out.onclick = leave
-  const trail = createTrail(page.history), moved = () => { if (trail.moved()) { if (inside) leave(); else turned = away && world?.water.door?.stage === "go" } trail.fit(away) }; page.addEventListener("popstate", moved)
+  const trail = createTrail(page.history), moved = () => { if (trail.moved()) { if (river?.on) river.end(); else if (inside) leave(); else turned = away && world?.water.door?.stage === "go" } trail.fit(away || !!river?.on) }; page.addEventListener("popstate", moved)
+  const river = match && match[1].createRiver({load: async () => { const sound = import(RIVER + "sound.mjs").catch(() => null); return {...await import(RIVER + "visit.mjs"), ...await sound} }, sound: soundOf(page), station: stationOf(page), cuesFrom: match[2].cuesFrom, page, moved: on => { if (on) return trail.set(); trail.clear(); setImmersive(false) }})
   const doors = {
     inside: false, // the sea may rest
+    /** What the radio plays, before every step of the sea: the recording, what the sea hears of it, the place in it, whether it plays, and how loud it is. */
+    hear(id, rows, at, playing, bands) { river?.hear(id, rows, at, playing, bands) },
     /** Somebody is in a game, or its picture already covers the sea. */
     get held() { return inside || doors.inside },
     /** A sea was built: the first one, or again for a turned phone or a new song. Whoever is in a game stays in it, and the new sea waits behind. */
-    built(now, on) { world = now; canvas = on; if (inside) { if (doors.inside) canvas.classList.add("gone") } else if (away) { cover.classList.remove("on"); home() } },
+    built(now, on) { world = now; canvas = on; river?.built(now, on); if (inside) { if (doors.inside) canvas.classList.add("gone") } else if (away) { cover.classList.remove("on"); home() } },
     /** The sea has gone, and another is built now or when they come home. Whoever leaves a game before it stands keeps the game's picture. */
-    lost() { world = null },
+    lost() { world = null; river?.lost() },
     /** After every picture of the sea. */
     picture(now, on) {
       if (now !== world) doors.built(now, on)
-      const {portal, door: way} = world.water; if (!portal || !way) return
+      const {portal, door: way} = world.water; river?.picture(visible() && !away && match[1].mayAsk(world.water)); if (!portal || !way) return
       const there = portal.state !== "away" && !!portal.door && !!portal.gate, wide = page.innerWidth, high = page.innerHeight
-      way.offer = visible() && !dear(); way.still = still; way.able = !!still
+      way.offer = visible() && !dear() && !river?.on; way.still = still; way.able = !!still
       if (way.offer && way.soon && !still && !asking && !there) fetchStill()
       if (away) { if (inside) return; if (way.stage === "in") arrive(); else if (!way.stage) home() }
       else if (way.stage === "go") set() // somebody swam in
@@ -137,7 +151,7 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
     },
     /** A tap on the opening itself is the plainest way in. A tap beside it brings its name. */
     tap(e) { if (away) return false; speaks = true; clearTimeout(hush); hush = setTimeout(() => { speaks = false }, SPOKEN); return !!hole && Math.hypot(e.clientX - hole.x, e.clientY - hole.y) < Math.max(hole.r * 1.1, 44) && enter() },
-    dispose() { page.removeEventListener("popstate", moved); trail.clear(); clearTimeout(slow); clearTimeout(hush); drop(); inside = away = false; delete page.seaDoor; for (const it of [frame, cover, sign, style]) it?.remove(); document.body.classList.remove("atDoor") },
+    dispose() { try { river?.dispose() } finally { page.removeEventListener("popstate", moved); trail.clear(); clearTimeout(slow); clearTimeout(hush); drop(); inside = away = false; delete page.seaDoor; for (const it of [frame, cover, sign, style]) it?.remove(); document.body.classList.remove("atDoor") } },
   }
   return doors
 }

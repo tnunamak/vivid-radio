@@ -70,7 +70,7 @@ export function create(ctx) {
   const spot = new THREE.Vector3(); let trip = 1, leaving = false, turns = 0, aside = 0
   const go = () => { const k = trip * trip * (3 - 2 * trip); at.copy(spot).addScaledVector(seek.out, TRIP * (1 - k)); state.x = at.x; state.y = at.y; state.z = at.z }
   const nextBig = t => { const c = water.cues; if (c) for (let i = 0; i < c.length; i++) if (c[i].size > .97 && c[i].t > t && c[i].t < t + 34) return true; return false } // that moment has a wonder of its own
-  const owned = () => !!(water.dive?.active || water.plane?.active || water.portal?.lead || water.portal?.cam) // another part has the whole picture: arrive later, and start nothing unseen
+  const owned = () => !!(water.match?.on || water.dive?.active || water.plane?.active || water.portal?.lead || water.portal?.cam) // another part has the whole picture: arrive later, and start nothing unseen
   function appear(x, y, z, room, eye) { at.set(x, y, z); spot.copy(at); leaving = false; turns = 0; aside = 0; pace.set(0, 0, 0); full = clamp(room / 21, .74, 1.08); size = full * .02; state.on = false; offered = true; looked = 0; state.x = x; state.y = y; state.z = z; state.radius = 22 * full; state.id = ID + visits; turn.copy(face(eye)); seen = 0; state.held = 0; dirty = true }
 
   // ---- everyone else must know it is there

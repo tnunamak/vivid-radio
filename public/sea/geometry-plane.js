@@ -61,7 +61,7 @@ export function createPlane(ctx) {
       const at = begun ? pub.at : first.start(crossing, t, BEFORE, ready)
       if (at === null) return
       const u = t - at
-      if (!begun && (taken || water.portal?.waits || u > -BEFORE + 1)) { chosen = false; crossing = null; ask = t + 1; return } // someone else has the picture: look again later
+      if (!begun && (taken || water.match?.on || water.portal?.waits || u > -BEFORE + 1)) { chosen = false; crossing = null; ask = t + 1; return } // someone else has the picture: look again later
       if (begun && taken && !crossed && u < -TOUCH - 4) return finish()
       eye.copy(camera.position)
       if (u < -.4) aim(camera, lead, u, dt); frame3(); pub.active = true

@@ -1,5 +1,5 @@
 // Draws steps.json, the newer games step by step, then climb.json, which measure.mjs writes for the
-// earlier ones, and what people really played of those, for whoever has the key.
+// earlier ones, and what people really played of all of them, for whoever has the key.
 import { load } from "./games/index.mjs";
 import { gather, tally } from "./gather.mjs";
 import { rowsOf } from "./kit/tape.mjs";
@@ -132,11 +132,16 @@ if (!key) $("realabout").textContent = "What people really played is private. Op
 else try {
   const [trace, play] = await Promise.all([kept("trace"), kept("play")]); try { localStorage.setItem(KEY, key); } catch { /* It still works this once. */ }
   if (given) history.replaceState(null, "", location.pathname); // Only now, so that a reload after a failure still has the key.
-  const { games, visits } = tally(gather({ trace, play }), Object.keys(names)), plays = games.reduce((n, g) => n + g.plays, 0), minutes = games.reduce((n, g) => n + g.seconds, 0) / 60;
-  $("tiles").append(tile("Real plays", String(plays), Math.round(minutes) + " minutes in " + visits.length + (visits.length === 1 ? " visit" : " visits")));
-  $("realabout").textContent = "Our own test phones are left out, and anybody can send the site a made-up play. This is still few enough to read as stories, not as numbers. A game with levels saves an unfinished run, so leaving one of those may not show.";
-  $("plays").append(table(["Game", "Plays", "Time", "Usual length", "Left or cut off", "Played again at once", "Phones"], games.map(g => [called(g.game), g.plays, span(g.seconds), span(g.usual), g.left, g.again, g.phones])));
-  $("visits").append(make("h2", { style: "margin:22px 0 4px;font-size:16px" }, "Latest visits"), table(["When", "Played", { name: "Games, in order", words: true }], visits.slice(-12).reverse().map(v => [day(v.began), span(v.runs.reduce((n, r) => n + (r.end?.tick ?? r.ticks) / 120, 0)), v.runs.map(r => called(r.game)).filter((n, i, l) => n !== l[i - 1]).join(", ")])));
+  // A game on the games page is here by itself, also while nobody has played it. The others are folded away, and only those that somebody played.
+  const all = gather({ trace, play }), title = { river: "In the sea", ...Object.fromEntries(Object.entries(GAMES).map(([id, g]) => [id, g.name])), ...names }, live = ["river", ...SHOWN.map(([id]) => id)];
+  const { games, visits } = tally(all, Object.keys(title)), of = id => games.find(g => g.game === id), plays = games.reduce((n, g) => n + g.plays, 0), minutes = games.reduce((n, g) => n + g.seconds, 0) / 60;
+  const HEADS = ["Game", "Plays", "Time", "Usual length", "Left or cut off", "Played again at once", "Phones"], row = g => [title[g.game], g.plays, span(g.seconds), span(g.usual), g.left, g.again, g.phones], others = games.filter(g => !live.includes(g.game));
+  $("realabout").textContent = "Together " + plays + (plays === 1 ? " play, " : " plays, ") + Math.round(minutes) + " minutes in " + visits.length + (visits.length === 1 ? " visit" : " visits") + ". Our own test phones are left out, and anybody can send the site a made-up play. This is still few enough to read as stories, not as numbers.";
+  $("plays").append(table(HEADS, live.map(id => of(id) ? row(of(id)) : [title[id]])));
+  for (const tr of $("plays").querySelectorAll("tbody tr")) if (tr.cells.length === 1) tr.append(make("td", { class: "words", colspan: HEADS.length - 1 }, "no plays yet"));
+  $("older").hidden = false; $("olderplays").append(others.length ? table(HEADS, others.map(row)) : make("p", { class: "about" }, "No plays yet."));
+  // Single visits are told of the earlier games only.
+  const before = tally(all, Object.keys(names)).visits; if (before.length) $("visits").append(make("h2", { style: "margin:22px 0 4px;font-size:16px" }, "Latest visits to the earlier games"), table(["When", "Played", { name: "Games, in order", words: true }], before.slice(-12).reverse().map(v => [day(v.began), span(v.runs.reduce((n, r) => n + (r.end?.tick ?? r.ticks) / 120, 0)), v.runs.map(r => called(r.game)).filter((n, i, l) => n !== l[i - 1]).join(", ")])));
 } catch (e) {
   $("realabout").textContent = "The real plays could not be read just now. Reload to try again. If it stays like this, the link may have been replaced.";
 }
