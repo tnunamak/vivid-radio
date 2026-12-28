@@ -189,12 +189,13 @@ function catchHand(s) {
   s.catches++;
   s.events.push({ kind: "catch", id });
 }
-// The partner has gone and the thumb is still down. A moment later it is an
-// open palm again, right where it lies, as if it had just been put there.
-const REST = 12;
+// The partner has gone and the thumb is still down. Once it moves, it is an
+// open palm again, right where it lies, as if it had just been put there. A
+// thumb that only lies there, or trembles by 4 points, takes nobody.
+const REST = 12, STIR = 12;
 function reopen(s) {
   const f = s.finger;
-  if (!(s.shared >= 3) || !f?.spent || s.grip || s.tick < f.free) return;
+  if (!f?.left || s.grip || s.tick < f.free || Math.hypot(f.x - f.left.x, f.y - f.left.y) < STIR) return;
   s.finger = { x: f.x, y: f.y, sx: f.x, sy: f.y, spent: false, flying: false, open: true, rested: true };
 }
 function letGo(s, who, actor = s) {
@@ -212,7 +213,10 @@ function letGo(s, who, actor = s) {
   if (s.crew) p.link = b.link = null;
   if (actor === s) {
     s.events.push({ kind: "release", id, who, vx: p.vx, vy: p.vy });
-    if (s.shared >= 3 && who === "them") s.finger.free = s.tick + REST;
+    if (s.shared >= 3 && who === "them") {
+      s.finger.free = s.tick + REST;
+      s.finger.left = { x: s.finger.x, y: s.finger.y };
+    }
   } else {
     actor.ready = s.tick + 8;
     actor.move = null;
@@ -238,8 +242,9 @@ function touch(s, [letter, x, y]) {
     const f = s.finger, slide = (x - f.x) * (x - f.sx) > 0;
     f.x = x; f.y = y;
     // A thumb that stayed down goes back up for its next pull, which starts
-    // as high as it got before the hands meet.
-    if (f.rested && !s.grip) f.sy = Math.min(f.sy, y);
+    // as high as it got before the hands meet. So a crooked way up is no
+    // sweep to one side.
+    if (f.rested && !s.grip && y < f.sy) { f.sx = x; f.sy = y; }
     // A short sideways reach switches wrists before the catch. Start
     // the sweep here so this choice does not become an accidental throw.
     if (slide && !f.spent && s.crew && Math.abs(x - f.sx) >= 16 && Math.abs(y - f.sy) < 18 &&

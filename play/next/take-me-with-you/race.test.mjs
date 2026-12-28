@@ -603,23 +603,34 @@ function abandoned(shared, far = 120) {
   return s;
 }
 
-test("a thumb that stays down when the other hand has gone takes the next one, and pulls from where it lies", () => {
-  const s = abandoned(), { y } = s.finger, gone = s.tick, { catches } = s;
-  while (s.catches === catches && s.tick < gone + 1200) step(s);
+test("a thumb that stays down when the other hand has gone takes the next one once it moves, and pulls from where it lies", () => {
+  const s = abandoned(), { y } = s.finger, { catches } = s;
+  for (let i = 0; i < 6; i++) step(s);
+  step(s, [["m", 200, y - 12]]); assert.equal(s.finger.spent, true, "a moment to see that the first one has gone");
+  while (s.catches === catches && s.tick < 2400) step(s);
   assert.equal(s.catches, catches + 1);
-  assert.ok(s.tick >= gone + 12, "a moment to see that the first one has gone");
-  assert.deepEqual([s.finger.sy, s.finger.y], [y, y]);
+  assert.deepEqual([s.finger.sy, s.finger.y], [y - 12, y - 12]);
   while (s.grip.loaded < 0) step(s);
   assert.equal(s.grip.pull, 0, "what was pulled before is not pulled again");
-  step(s, [["m", 200, y + 60]]);
+  step(s, [["m", 200, y + 48]]);
   assert.ok(s.grip.pull > 2);
+});
+
+test("a thumb that only lies there takes one hand and wins no race, and no more if it trembles", () => {
+  for (const by of [0, 2, 4]) for (let seed = 1; seed <= 120; seed++) {
+    const s = start(seed, { level: 1 + seed % 5 });
+    step(s, [["d", 200, 400]]);
+    while (!s.over && s.tick < 1800) step(s, by && s.tick % 4 === 0 ? [["m", 200 + by * (s.tick * seed % 3 - 1), 400 + by * (s.tick * seed % 5 % 3 - 1)]] : []);
+    assert.ok(s.catches <= 1 && s.winner !== 0, s.catches + " hands, trembling by " + by + ", seed " + seed);
+  }
 });
 
 test("a thumb that stays down can go back up for its next pull, which starts as high as it got", () => {
   const s = abandoned(), { catches } = s, top = s.finger.y - 90;
   for (let i = 0; i < 12; i++) step(s);
-  assert.equal(s.grip, null); assert.equal(s.finger.spent, false);
+  assert.equal(s.grip, null);
   for (let y = s.finger.y; y >= top; y -= 10) step(s, [["m", 200, y]]);
+  assert.equal(s.finger.spent, false);
   while (s.catches === catches && s.tick < 2400) step(s);
   assert.equal(s.catches, catches + 1);
   while (s.grip.loaded < 0) step(s);
@@ -635,18 +646,25 @@ test("in a race recorded before, that thumb stays shut until it lifts", () => {
   assert.equal(s.finger.spent, true);
 });
 
-test("a resting thumb takes no wrist that a rival is reaching for, and not Gold's own", () => {
-  let hands = 0;
-  for (let seed = 1; seed <= 24; seed++) {
-    const s = start(seed, { level: 1 + seed % 9 }); let down = 0;
-    step(s, [["d", 200, 400]]);
-    while (!s.over && s.tick < 4800) {
-      const war = [s.contest?.id, ...s.crew.map(r => r.id)]; step(s);
-      const e = s.events.find(e => e.kind === "catch"); if (e) { hands++; assert.ok(down && !war.includes(e.id), "seed " + seed); }
-      down++;
+test("a thumb on a crooked way back up takes no wrist that a rival is reaching for, and one that sweeps can", () => {
+  const taken = sweep => {
+    let hands = 0, wars = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = start(seed, { level: 1 + seed % 9 }), side = seed % 2 ? 1 : -1; let x = 200, y = 400;
+      step(s, [["d", x, y]]);
+      while (!s.over && s.tick < 4800) {
+        const war = [s.contest?.id, ...s.crew.map(r => r.id)], was = [x, y];
+        if (s.grip) y = s.grip.loaded > 0 ? Math.min(560, y + 5) : y; else if (y > 400) { y -= 5; x += side * (sweep ? 0 : 1.2); } else if (sweep && Math.abs(x - 200) < 30) x += side * 5;
+        if (s.grip) x = 200;
+        step(s, x !== was[0] || y !== was[1] ? [["m", x, y]] : []);
+        if (s.events.some(e => e.kind === "catch")) { hands++; wars += war.includes(s.grip.id); }
+      }
     }
-  }
-  assert.ok(hands > 100, hands + " hands");
+    return { hands, wars };
+  };
+  const crooked = taken(false), swept = taken(true);
+  assert.ok(crooked.hands > 300, crooked.hands + " hands"); assert.equal(crooked.wars, 0);
+  assert.ok(swept.wars > 10, swept.wars + " of " + swept.hands + " hands were fought for");
 });
 
 test("a recorded throw and save against Iris plays through to the same win", async () => {

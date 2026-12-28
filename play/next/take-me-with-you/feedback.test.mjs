@@ -342,6 +342,23 @@ test("holding on that leads to the moon lights the way there, and a hand that le
   const q = practice(1); asleep(q); step(q, [["d", 200, 400]]); assert.ok(q.grip && !leads(q));
 });
 
+test("the way that asks to hold on ends in the moon, in whole races and not past it in the sea", () => {
+  let all = 0;
+  for (let seed = 1; seed <= 24; seed++) {
+    const s = start(seed, { level: 1 + seed % 6 }); let from = 0;
+    while (!s.over && s.tick < 2400) {
+      const t = s.tick - from, led = s.grip && leads(s), lift = s.finger && !s.grip && s.finger.spent || s.grip && !led && t > 95;
+      if (led && s.tick % 4 === 0) {
+        const v = lens(s, 360, 640), way = []; carried({ line: (x, y, u, w) => way.push([u, w]), disc: noop, tri: noop }, s, v, s.bodies[s.grip.id], 0);
+        if (way.length) { all++; const [x, y] = way.at(-1); assert.ok(Math.hypot(x - v.moon.x, y - v.moon.y) < 1.05 * v.moon.r, "seed " + seed + ", tick " + s.tick); }
+      }
+      step(s, !s.finger ? t > 12 ? [["d", 200, 400]] : [] : lift ? [["u", 200, 530]] : s.grip && !led && t > 36 && t <= 66 ? [["m", 200, 400 + 130 * (t - 36) / 30]] : []);
+      if (lift || s.events.some(e => e.kind === "catch")) from = s.tick;
+    }
+  }
+  assert.ok(all > 100, all + " pictures");
+});
+
 test("the word for the empty place stays off the hand that is coming, and does not move once that is known", () => {
   const s = start(1, { level: 1 }), moon = altitude(s); let next = null; const above = call(s, () => next), below = call(s, () => next); assert.ok(above.y > moon);
   next = 3; s.bodies[3].y = 30; assert.ok(above.y < moon - K.radius); s.bodies[3].y = 3; assert.ok(above.y < moon - K.radius); assert.ok(below.y > moon + K.radius);

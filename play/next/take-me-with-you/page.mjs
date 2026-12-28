@@ -188,9 +188,9 @@ function play() {
       }
     }
     const lost = slid(s); if (lost) lesson.worth(lost + " m back", { x: red.x, y: red.y - 1.7 }, "#fff", { pale: true });
-    // The moon takes nobody in alone. The empty place says so, for as long as somebody is there.
+    // The moon takes nobody in alone. The empty place says so, for as long as somebody is there, and no metres of before stand on it.
     const was = alone; alone = !s.over && !s.grip && inMoon(s, red);
-    if (alone && !was) lesson.why("Bring a hand!", first.call(s, () => scene.next), silks[0], { cause: "alone" });
+    if (alone && !was) lesson.why("Bring a hand!", first.call(s, () => scene.next), silks[0], { cause: "alone", last: true });
   }
 
   function frame(now) {
@@ -220,7 +220,8 @@ function play() {
     }
     scene.draw(s, width, height, time, ended, rate.detail, !!real, !lesson.guides);
     if (s.over) tags.hide();
-    else { const { x, y, r } = scene.moon, n = racers(); for (let i = 0; i < roles.length; i++) if (i < n) { const b = i ? s.bodies[s.crew[i - 1].id] : s.bodies[0]; tags.put(b.badge ?? 0, x * unit, (y + r) * unit + 15 + LINE * i, { more: first.near(s, b) }); } else tags.hide(i); }
+    // Under the moon. When a low moon goes down in the picture they stay in it, over the place where the lowest word stands and floats up, and over the buttons.
+    else { const { x, y, r } = scene.moon, n = racers(); for (let i = 0; i < roles.length; i++) if (i < n) { const b = i ? s.bodies[s.crew[i - 1].id] : s.bodies[0]; tags.put(b.badge ?? 0, x * unit, (y + r) * unit + 15 + LINE * i, { more: first.near(s, b), within: { left: 0, right: innerWidth, top: -Infinity, bottom: innerHeight - 126 - LINE * (n - 1 - i) } }); } else tags.hide(i); }
     lesson.draw(s);
     if (!firstLight.hidden) firstLight.hidden = true;
   }

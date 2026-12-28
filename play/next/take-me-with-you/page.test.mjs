@@ -197,6 +197,17 @@ test("Gold climbs after a win, falls after a loss and stays put on an unfinished
   assert.deepEqual(keep.get("level:takeme"), { at: 18 });
 });
 
+test("the metres of everybody stay above the buttons and the lowest word, one under the other, when the pair fly high over a low moon", async () => {
+  const page = await openPage(new URL("./page.mjs?high", import.meta.url).href), word = innerHeight - 80 - 18 - 24;
+  page.down(200); page.frame(); const s = page.playing.s; let low = 0;
+  for (const y of [3, 9, 16, 21]) {
+    Object.assign(s.bodies[0], { x: s.moon, y, vy: 0 }); page.frame();
+    const at = page.made.filter(it => it.className === "who" && it.style.display !== "none").map(it => +it.style.transform.match(/,([-\d.]+)px/)[1]);
+    assert.equal(at.length, 1 + s.crew.length); assert.ok(at.every(y => y < word), y + " m: " + at); assert.ok(at[1] - at[0] >= 17, y + " m: " + at); low = Math.max(low, ...at);
+  }
+  assert.ok(low > 0);
+});
+
 test("the first touch settles the recording choice and a private result never changes the public Gold", async () => {
   const keep = new Map([["level:takeme", { at: 4 }], ["apart:level:takeme", { at: 9 }]]);
   const parent = { shelf: shelfOf(keep) }, recording = consentOf(keep);

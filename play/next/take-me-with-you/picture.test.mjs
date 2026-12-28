@@ -124,6 +124,25 @@ test("the leap turns gold just before the moment that carries highest, and has b
   assert.ok(ahead.filter(n => n >= 18).length >= ahead.length * .8, "too sudden for a thumb");
 });
 
+test("the way of the leap stays in the picture and never jumps to its other side, however far it carries", () => {
+  let far = 0;
+  for (const [w, h] of [[360, 640], [400, 760]]) for (let seed = 1; seed <= 16; seed++) {
+    const s = start(seed, { level: 1 + seed % 6 }); let from = 0, side = seed % 2 ? 1 : -1;
+    while (!s.over && s.tick < 2400) {
+      const t = s.tick - from, all = [], discs = [], lines = [], lift = s.finger && !s.grip && s.finger.spent || s.grip && t > 95;
+      step(s, !s.finger ? t > 12 ? [["d", 200, 400]] : [] : lift ? [["u", 200, 530]] : s.grip && t > 36 && t <= 66 ? [["m", 200 + side * 70 * (t - 36) / 30, 400 + 130 * (t - 36) / 30]] : []);
+      if (lift || s.events.some(e => e.kind === "catch")) from = s.tick; if (lift) side = -side;
+      leap({ disc: (x, y, r, c) => { all.push([x, y]); if (c !== 0x131738) discs.push(x); }, line: (x, y, u, v, k, c) => lines.push([y, v, c]), tri() {} }, s, lens(s, w, h));
+      if (!all.length) continue;
+      if (Math.abs(s.bodies[0].vx) * s.bodies[0].vy / K.gravity > K.width / 2) far++;
+      assert.ok(all.every(([x, y]) => x > 0 && x < w && y > 0 && y < h), "out of the picture, seed " + seed);
+      assert.ok(discs.every((x, i) => !i || Math.abs(x - discs[i - 1]) < w / 4), "a jump, seed " + seed);
+      if (timing(s)?.ripe) assert.ok(Math.abs(all.at(-1)[1] - lines.find(l => l[2] === 0xffd45a && l[0] === l[1])[0]) < 8);
+    }
+  }
+  assert.ok(far > 20, far + " pictures of a leap behind the world");
+});
+
 test("looking ahead changes nothing in the race", () => {
   const s = start(7920, { level: 1 }); let looks = 0;
   for (let t = 0; t < 400; t++) { step(s, !t ? [["d", 200, 400]] : t > 40 && t < 70 ? [["m", 200, 400 + (t - 40) * 4]] : []); const before = structuredClone(s); if (crest(s)) looks++; assert.deepEqual(s, before); }
@@ -340,7 +359,7 @@ test("a tap or a forgotten finger gets one more wordless lesson, a real throw cl
     assert.ok(released);
     if (style === "throw") assert.equal(repeated, 0);
     else assert.ok(repeated >= 30);
-    if (style === "hold" && shared === 3) assert.ok(repeatedLater > 100, "a live thumb looks dead"); else assert.equal(repeatedLater, 0);
+    if (style === "hold" && shared === 3) assert.ok(repeatedLater > 100, "a thumb that can go on looks dead"); else assert.equal(repeatedLater, 0);
   }
 });
 

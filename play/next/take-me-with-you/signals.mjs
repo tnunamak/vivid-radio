@@ -3,7 +3,7 @@ import { approach, choosing, course, crest, duel, inMoon, K, throwPath, tucked, 
 import { altitude, drawnToBid, horizon, onLeft } from "./meeting.mjs";
 import { handOf, stroke } from "./hands.mjs";
 import { brush, glint, ring } from "./brush.mjs";
-import { smooth } from "./lens.mjs";
+import { pairLens, smooth } from "./lens.mjs";
 import { teamColour } from "./moon.mjs";
 import { rolesOf } from "../../kit/roles.mjs";
 
@@ -125,9 +125,10 @@ export function crossing(g, s, v, a, b, time, other, next) {
 // beads that hurry along it. No word is needed: it is there while holding on is right, and gone with the hand.
 export function carried(g, s, v, b, time) {
   const p = s.bodies[0], x = p.x + wrap(b.x - p.x) / 2, y = (p.y + b.y) / 2, vx = (p.vx + b.vx) / 2, vy = (p.vy + b.vy) / 2, way = [];
-  for (let t = 0; t < 4; t += .04) {
+  // It ends where the moon has them, and course in meeting.mjs says that they get there.
+  for (let t = 0; t < 4; t += .02) {
     const h = y + (vy - K.gravity * t / 2) * t, u = x + vx * t, height = altitude(s, t / K.step);
-    if (h < 0) break; way.push(v.project(u, h)); if (Math.hypot(wrap(u - s.moon), h - height) < K.radius * .6) break;
+    if (h < 0) break; way.push(v.project(u, h)); if (Math.hypot(wrap(u - s.moon), h - height) < K.radius - .5) break;
   }
   const lines = (w, c, a) => { for (let i = 1; i < way.length; i++) g.line(way[i - 1].x, way[i - 1].y, way[i].x, way[i].y, w, c, a); };
   lines(9, 0x121739, .45); lines(5, 0xffd45a, .9);
@@ -257,7 +258,10 @@ export function timing(s) {
 export function leap(g, s, v) {
   const now = timing(s); if (!now) return;
   const p = s.bodies[0], { shown, ripe } = now, top = Math.max(0, p.vy) / K.gravity, way = [];
-  for (let i = 2; i <= 22; i++) { const t = top * i / 22; way.push(v.project(p.x + p.vx * t, p.y + (p.vy - K.gravity * t / 2) * t)); }
+  // It bends at the sides like the divers and the moon, so its end stays in the picture. What would
+  // lie behind the world stays at that side, and never jumps to the other one.
+  const { project } = pairLens(v, p), far = K.width / 2 - .01;
+  for (let i = 2; i <= 22; i++) { const t = top * i / 22; way.push(project(p.x + clamp(p.vx * t, -far, far), p.y + (p.vy - K.gravity * t / 2) * t)); }
   const end = way.at(-1), goal = v.project(p.x, now.line).y, shade = ripe ? 0xffd45a : 0xf3ecff, r = ripe ? 15 : 9;
   for (const [more, c, a] of [[1.4, 0x131738, .6], [0, shade, 1]]) for (const q of way) g.disc(q.x, q.y, (ripe ? 3.8 : 2.4) + more, c, a * shown, 10);
   for (const side of [-1, 1]) for (const [w, c, a] of [[5, 0x131738, .5], [2.4, 0xffd45a, .95]]) g.line(end.x + side * 16, goal, end.x + side * 48, goal, w, c, a * shown);
@@ -300,9 +304,10 @@ export function gesture(g, s, v, d, time, calm) {
   const x = v.w / 2 + f.x - 200, sx = v.w / 2 + f.sx - 200;
   // Their fingers opened first. In older races our next action is to lift,
   // even when we have not moved. Put that motion just outside the hiding
-  // thumb. Since then a thumb that stays down simply reaches again.
-  if (f.spent && !s.grip && !(s.shared >= 3)) {
-    const ticks = s.tick - d.m.released;
+  // thumb. Since then a thumb that moves reaches again, so only one that
+  // goes on lying there is asked to lift for a while.
+  const moves = s.shared >= 3, ticks = s.tick - d.m.released - (moves ? 60 : 0);
+  if (f.spent && !s.grip && (!moves || ticks >= 0 && ticks < (learning ? 240 : 73))) {
     if (ticks >= (learning ? 240 : 73)) return;
     const t = calm ? .45 : (ticks % 80) / 80;
     const r = 24 + t * 24, a = .95 * (1 - smooth(.3, .95, t));
