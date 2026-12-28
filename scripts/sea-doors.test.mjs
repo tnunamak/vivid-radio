@@ -260,7 +260,7 @@ test("the released station gives out every file that a match in the sea needs, a
   } finally { await station.end() }
 })
 
-test("a lens on a long arm that swings through a gate goes through once, and is not thrown back and forth", async () => {
+test("a lens on a long arm in a gate is not thrown back and forth", async () => {
   const hand = await load(code("hand.js")), camera = new THREE.PerspectiveCamera(50, .5, .05, 220), portal = {lead: 0, cam: 0}, lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 0, -1)}, it = hand.create({camera, water: {portal}})
   let was = null, speed = 0, most = 0; const passed = [] // the gate stands 28 m behind the lead; the director films from 22 m, the listener's lens goes further back
   for (let i = 0; i < 1200; i++) { const t = i / 60; camera.position.set(0, 0, 22); camera.quaternion.identity(); it.step({dt: 1 / 60, t, lead}); const z = camera.position.z, cam = z > 28 ? 1 : 0
@@ -275,4 +275,12 @@ test("what passes between the lead and the lens moves the ride not at all, and w
   const jump = way => Math.max(...way.slice(2).map((z, i) => Math.abs(z - 2 * way[i + 1] + way[i]))), between = ride(8), behind = ride(21)
   assert.ok(Math.max(...between) - Math.min(...between) < .01, `the lens moved ${(Math.max(...between) - Math.min(...between)).toFixed(1)} m`)
   assert.ok(behind[230] < 19.2, `it stays in the solid, at ${behind[230].toFixed(1)} m`); assert.ok(behind.at(-1) > between[0] - .1, "it never went back"); assert.ok(jump(behind) < .04, `it was thrown ${(jump(behind) * 100).toFixed(1)} cm`)
+})
+
+test("a turn of the wheel takes the ride back in a curve and not into what stands there, and nearer at once", async () => {
+  const {create} = await load(code("hand.js")), camera = new THREE.PerspectiveCamera(50, .5, .05, 220), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 0, -1)}
+  for (const solid of [39.5, 99]) { const clear = z => Math.abs(z - solid) - 1, it = create({camera, water: {clear: (x, y, z) => clear(z)}}), way = []
+    for (let i = 0; i < 400; i++) { if (i === 100) it.hand.zoom(Math.exp(1.2)); camera.position.set(0, 0, 22); camera.quaternion.identity(); it.step({dt: 1 / 60, t: i / 60, lead}); way.push(camera.position.z); assert.ok(clear(camera.position.z) > 0, `in the solid at ${camera.position.z.toFixed(1)} m`) }
+    assert.ok(way[399] > way[99] + 3, "it did not go back"); way.slice(2).forEach((z, i) => assert.ok(Math.abs(z - 2 * way[i + 1] + way[i]) < .04, `thrown in step ${i + 2}`))
+    it.hand.zoom(.05); for (let i = 0; i < 30; i++) { camera.position.set(0, 0, 22); it.step({dt: 1 / 60, t: 9, lead}) } assert.ok(camera.position.z < 12, "nearer takes too long") }
 })
