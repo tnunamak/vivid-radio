@@ -110,6 +110,8 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
   const trail = createTrail(page.history), moved = () => { if (trail.moved()) { if (inside) leave(); else turned = away && world?.water.door?.stage === "go" } trail.fit(away) }; page.addEventListener("popstate", moved)
   const doors = {
     inside: false, // the sea may rest
+    /** Somebody is in a game, or its picture already covers the sea. */
+    get held() { return inside || doors.inside },
     /** A sea was built: the first one, or again for a turned phone or a new song. Whoever is in a game stays in it, and the new sea waits behind. */
     built(now, on) { world = now; canvas = on; if (inside) { if (doors.inside) canvas.classList.add("gone") } else if (away) { cover.classList.remove("on"); home() } },
     /** The card took the sea's picture back while somebody is in a game: they play on, and come home to a new sea. */
