@@ -1,6 +1,6 @@
 // What the rare worlds after the drawing share: the last-pass head (depth, the dive's lens, hashes) and the
 // controller that wishes, floods, turns its page on the phrases and waits for its own program. ink.js keeps
-// its own, older copy untouched; glass.js and woven.js are built from this, so a fourth world is rows, a
+// its own, older copy untouched; glass.js and woven.js are built from this, so another world is rows, a
 // shader body and one line in portal.js.
 import {gateGLSL} from "./portal-gate.js"
 import {PAGE, REST, ODDS} from "./ink.js"
