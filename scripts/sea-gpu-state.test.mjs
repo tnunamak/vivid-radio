@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import {switches, switchKey, describe, vertexLayout, samplerOf} from "../public/sea/gpu/state.js"
+import {switches, switchKey, switchWord, describe, vertexLayout, samplerOf, samplerWord} from "../public/sea/gpu/state.js"
 
 const set = patch => ({...switches(), ...patch})
 const target = {colours: ["rgba8unorm"], depth: "depth24plus", samples: 4, upright: true}
@@ -164,4 +164,16 @@ test("three.js takes the layer for WebGL 2", async () => { // it asks for the ki
   try { const device = {features: new Set(), limits: {minUniformBufferOffsetAlignment: 256}, queue: {}, lost: new Promise(() => {}), createBuffer: () => ({})}, gl = createLayer({device, canvas: Object.assign(new EventTarget(), {width: 1, height: 1}), context: {}, format: "rgba8unorm", translate: () => ({})})
     assert.equal(gl.constructor.name, "WebGL2RenderingContext"); assert.ok(gl instanceof WebGL2RenderingContext) }
   finally { for (const [k, v] of had) if (v === undefined) delete globalThis[k]; else globalThis[k] = v }
+})
+
+test("the quick words for switches and samplers never stand for two different things", () => {
+  const FACTORS = [0, 1, 0x300, 0x301, 0x302, 0x303, 0x304, 0x305, 0x306, 0x307, 0x308, 0x8001, 0x8002, 0x8003, 0x8004], EQUATIONS = [0x8006, 0x8007, 0x8008, 0x800a, 0x800b], both = [false, true]
+  const all = {blend: both, src: FACTORS, dst: FACTORS, srcAlpha: FACTORS, dstAlpha: FACTORS, equation: EQUATIONS, equationAlpha: EQUATIONS, mask: Array.from({length: 16}, (_, i) => i), depthTest: both, depthMask: both, depthFunc: Array.from({length: 8}, (_, i) => 0x200 + i), cull: both, cullFace: [0x404, 0x405, 0x408], frontFace: [0x900, 0x901], coverage: both}
+  // Every switch by itself, on two grounds, gives as many words as it has values. Each has its own bits, so this holds for all of them together.
+  for (const ground of [switches(), Object.assign(switches(), Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v.at(-1)])))]) for (const [k, values] of Object.entries(all)) { const words = values.map(v => switchWord({...ground, [k]: v})); assert.equal(new Set(words).size, values.length, k); assert.ok(words.every(w => Number.isSafeInteger(w) && w >= 0), k) }
+  let seed = 9; const pick = v => v[(seed = seed * 48271 % 0x7fffffff) % v.length], keys = new Map(); for (let i = 0; i < 20000; i++) { const s = Object.assign(switches(), Object.fromEntries(Object.entries(all).map(([k, v]) => [k, pick(v)]))), w = switchWord(s), key = JSON.stringify(s); assert.equal(keys.get(w) ?? key, key); keys.set(w, key) }
+  assert.equal(switchWord({...switches(), offset: true, factor: 1.5}), -1, "a shift is any number and gets no word"); assert.ok(switchWord({...switches(), offset: true}) >= 0)
+  const looks = {min: [0x2600, 0x2601, 0x2700, 0x2701, 0x2702, 0x2703], mag: [0x2600, 0x2601], s: [0x2901, 0x812f, 0x8370], t: [0x2901, 0x812f, 0x8370], r: [0x2901, 0x812f, 0x8370], anisotropy: [1, 2, 4, 16], smooth: both}, seen = new Map()
+  for (const min of looks.min) for (const mag of looks.mag) for (const s of looks.s) for (const t of looks.t) for (const r of looks.r) for (const anisotropy of looks.anisotropy) for (const smooth of both) { const p = {min, mag, s, t, r, anisotropy, smooth}, w = samplerWord(p); assert.ok(!seen.has(w)); seen.set(w, p) }
+  assert.throws(() => samplerWord({...looks, min: 0x2601, mag: 0x2601, s: 0xdead, t: 0x2901, r: 0x2901, anisotropy: 1, smooth: true}), /wrap 0xdead/)
 })
