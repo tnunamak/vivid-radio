@@ -44,7 +44,7 @@ test("wrong recordings, bad scores and unavailable analysis leave live audio in 
 })
 
 
-test("personal songs share the one worker with the radio, whose songs go first",{timeout:60000},async()=>{
+test("personal songs share the one worker with the radio, and the two take turns",{timeout:60000},async()=>{
   const lane=createLane(), order=[], reads=[], book=name=>createScores(file=>new Promise(done=>{order.push(name);reads.push(done)}),()=>{},{lane}), radio=book("radio"), own=book("own"), file="package.json"
   const step=()=>new Promise(done=>setImmediate(done)), until=async yes=>{while(!yes())await step()}
   const jobs=[own("a",file)]; await until(()=>reads.length===1)
@@ -52,6 +52,9 @@ test("personal songs share the one worker with the radio, whose songs go first",
   for(let i=0;i<20;i++)await step(); assert.equal(reads.length,1,"never two readings at once")
   for(let i=0;i<3;i++){await until(()=>reads.length===i+1);reads[i](Buffer.alloc(16000))}
   assert.ok((await Promise.all(jobs)).every(sheet=>sheet.durationMs===1000)); assert.deepEqual(order,["own","radio","own"])
+  const late=[radio("d",file)]; await until(()=>reads.length===4); late.push(radio("e",file)); await until(()=>radio.waiting===1); late.push(radio("f",file)); await until(()=>radio.waiting===2); late.push(own("g",file)); await until(()=>own.waiting===1)
+  for(let i=3;i<7;i++){await until(()=>reads.length===i+1);reads[i](Buffer.alloc(16000))}
+  await Promise.all(late); assert.deepEqual(order.slice(3),["radio","own","radio","radio"],"a queue of the radio does not keep a personal song waiting")
 })
 test("one active worker, eight waiting jobs, shared calls and queued mastering re-decodes",{timeout:120000},async()=>{
   const reads=[]

@@ -84,7 +84,7 @@ async function fileDigest(file) {
   return hash.digest("hex");
 }
 
-/** One reading at a time on this computer, and one of the loudness beside it, however many books of scores there are. The book that was made first goes first. */
+/** One reading at a time on this computer, and one of the loudness beside it, however many books of scores there are. They take turns, so a long queue of one never keeps the other waiting for more than one reading. */
 const createLane = () => ({active:false,bands:false,drains:[]});
 function createScores(read = decode, warn = console.warn, {workerFactory=spawnWorker,limitMs=workerLimitMs,readBands=read===decode?decode:null,now=Date.now,awaitBands=false,lane=createLane()}={}) {
   // Concurrent listeners share a decode; a changed sidecar must never reuse
@@ -95,7 +95,7 @@ function createScores(read = decode, warn = console.warn, {workerFactory=spawnWo
     if(lane.active||!waiting.length)return;
     lane.active=true;
     const {run,resolve,reject}=waiting.shift();
-    run().then(resolve,reject).finally(()=>{lane.active=false;for(const next of lane.drains)next();});
+    run().then(resolve,reject).finally(()=>{lane.active=false;for(const next of lane.drains)if(next!==drain)next();drain();});
   }
   lane.drains.push(drain);
   function warnOnce(key, error) {
@@ -178,7 +178,7 @@ function prepare(id,file,pcm,pcmSha256) {
     get(id,file,pcm,pcmSha256).catch(error=>console.warn("[jam] score unavailable",error.message));
 }
 /** The beats of a recording that only its listeners may know (private-access.js asks who that is). Nothing is written, and no line of the log names it. */
-const quiet = createScores(decode,()=>console.warn("[jam] a personal song has no score"),{lane:shared}); // the radio's songs go first
+const quiet = createScores(decode,()=>console.warn("[jam] a personal song has no score"),{lane:shared});
 const personal = async (key,file) => process.env.WORLD_SCORES === "0" ? null : quiet(key,file);
 const recordingFile = (track,recordDirectory,id) => path.join(recordDirectory(id),track.file);
 function install(app,trackInfo,recordDirectory) {
