@@ -57,7 +57,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
   const came = x => { x.clock?.stop(); x.clock = null; wanted.delete(x) }, moved = turn => { for (const x of wanted) if (x.turn > turn) x.clock.again() }
   const forget = () => { held = null; for (const x of wanted) came(x); encoder = pass = frame = torn = null }, giveUp = (why, kind = "slow") => { const e = fault(kind, "webgpu: " + why); if (left || lost) return e; left = true; forget(); failures.push(e.message); failed(e); return e }
   const commands = () => encoder ??= device.createCommandEncoder(), record = (work, needs) => { some = true; run(work, needs) }
-  const store = (to, at, bytes, from, many) => { if (held) { const own = bytes.slice(from, from + many); run(() => queue.writeBuffer(to, at, own)) } else queue.writeBuffer(to, at, bytes, from, many) }
+  const store = (to, at, bytes, from, many) => { if (left || lost) return; if (held) { const own = bytes.slice(from, from + many); run(() => queue.writeBuffer(to, at, own)) } else queue.writeBuffer(to, at, bytes, from, many) }
   const drop = thing => run(() => thing.destroy())
   // A job for the card. The system resets a card that is busy with one of them for more than two seconds, so none gets longer than LOAD, whatever the scene does. Every
   // pass, drawing and copy counts one, and every 1024 copies of a thing that is drawn many times, or points, and so does every 65536 vertices.
@@ -125,7 +125,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
   const usable = (t, usage, levels) => { if ((t.usage & usage) !== usage || t.levels < levels) allocate(t, Math.max(t.levels, levels), t.usage | usage) }
   const viewOf = (t, level, layer) => { const k = level * 64 + layer; let v = t.views.get(k); if (!v) t.views.set(k, v = t.gpu.createView({dimension: "2d", baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: layer, arrayLayerCount: 1})); return v }
   const wholeView = t => t.whole ??= t.gpu.createView({dimension: VIEWS[t.kind], mipLevelCount: Math.min(t.levels, t.top + 1), ...(t.format.depth && {aspect: "depth-only"})})
-  const blanks = {}, blank = kind => blanks[kind] ??= (() => { const t = newTexture(); shape(t, kind, 0x8058, 1, 1, kind === "Cube" ? 6 : 1, 1); for (let i = 0; i < t.d; i++) queue.writeTexture({texture: t.gpu, origin: [0, 0, i]}, new Uint8Array([0, 0, 0, 255]), {bytesPerRow: 4}, [1, 1, 1]); return t })()
+  const blanks = {}, blank = kind => blanks[kind] ??= (() => { const t = newTexture(); shape(t, kind, 0x8058, 1, 1, kind === "Cube" ? 6 : 1, 1); run(() => { for (let i = 0; i < t.d; i++) queue.writeTexture({texture: t.gpu, origin: [0, 0, i]}, new Uint8Array([0, 0, 0, 255]), {bytesPerRow: 4}, [1, 1, 1]) }); return t })()
   const still = (image, w, h) => { const c = new OffscreenCanvas(w, h); c.getContext("2d").drawImage(image, 0, 0); return c } // the page may paint over it, or close it, before its turn comes
   function fill(t, level, x, y, z, w, h, d, type, data, from = 0) {
     if (data == null || !w || !h || !d) return; settle(t)
