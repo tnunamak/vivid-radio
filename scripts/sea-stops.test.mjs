@@ -9,10 +9,10 @@ function card() {
   const canvas = {width: 372, height: 678, addEventListener() {}, removeEventListener() {}, setAttribute() {}, getContext: () => gl}
   const gl = new Proxy({canvas, constructor: WebGL2RenderingContext, getContextAttributes: () => ({alpha: false}), getShaderPrecisionFormat: () => ({precision: 23}),
     getExtension: k => k === "EXT_color_buffer_float" ? {} : null, getParameter: k => k === "VERSION" ? "WebGL 2.0" : k === "SCISSOR_BOX" || k === "VIEWPORT" ? [0, 0, 372, 678] : 16,
-    getProgramParameter: (_, k) => k === "LINK_STATUS", getShaderParameter: () => true, getProgramInfoLog: () => "", getShaderInfoLog: () => "", getUniformLocation: () => null,
+    getProgramParameter: (_, k) => k === "LINK_STATUS", getShaderParameter: () => true, getProgramInfoLog: () => "", getShaderInfoLog: () => "", getUniformLocation: () => null, getInternalformatParameter: () => [4],
     shaderSource: (s, text) => texts.set(s, text), attachShader: (p, s) => parts.set(p, [...parts.get(p) ?? [], s]), linkProgram: p => links.push(parts.get(p).map(s => texts.get(s)).join("\n")),
   }, {get: (o, k) => k in o ? o[k] : /^[A-Z]/.test(k) ? k : k.startsWith("create") ? make : noop})
-  return {canvas, links}
+  return {canvas, links, gl}
 }
 
 const LEAD = ["dive", "hand", "pulse", "hero"] // without all that comes before the lead, a sea of a few parts opens like a film: everything is made at once
@@ -22,7 +22,7 @@ async function open(t, more) {
   const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   globalThis.WebGL2RenderingContext = class WebGL2RenderingContext {}; globalThis.self = {cancelAnimationFrame() {}}
   t.after(() => { hooks.deregister(); delete globalThis.WebGL2RenderingContext; delete globalThis.self })
-  const {openSea, SILENCE} = await import("../public/sea/sea.js"), {canvas, links} = card(), breathe = async () => {}
+  const {openSea, SILENCE} = await import("../public/sea/sea.js"), {canvas, links, gl} = card(), breathe = async () => {}
   const sea = await openSea({canvas, width: 372, height: 678, quality: "phone", seed: 7, idle: () => false, ...more}, breathe)
   t.after(() => sea.dispose())
   let there = false
@@ -30,7 +30,7 @@ async function open(t, more) {
   sea.rest(breathe)
   // One picture: some steps, and then what the page does between two of them.
   const picture = async (steps = 3) => { for (let i = 0; i < steps; i++) sea.step(); sea.draw(); sea.spare(50, 16); await new Promise(done => setImmediate(done)) }
-  return {sea, links, picture}
+  return {sea, links, picture, gl}
 }
 
 test("the moving picture never stops for two things at once, nor for a gate nobody sees", async t => {
@@ -58,6 +58,22 @@ test("the moving picture never stops for two things at once, nor for a gate nobo
   assert.ok(gates() > before && shown > 0, "a gate that was called did not open")
   const frames = links.filter(text => text.includes("vec3 framed(")) // its skin, its branches and its leaves stand in two media at once
   assert.ok(frames.length && frames.every(text => text.includes("shadeOnce")), "the frame of a gate looks its shadow up once for each medium: portal-frame.js no longer finds seaShade")
+})
+
+// A driver builds a shader for one kind of picture. In another kind it builds it again, on the spot, and the picture stops for it.
+test("whatever is drawn while a gate opens was drawn small before, in the same kind of picture", async t => {
+  const {sea, picture, gl} = await open(t, {covered: () => true}), {renderer, water: {portal}} = sea, met = new Set(), cold = []; let program = null, passes = 0, watching = false
+  const kind = ({texture, samples}) => [texture.format, texture.type, texture.internalFormat, samples].join()
+  gl.useProgram = p => { program = p }
+  for (const name of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced"]) gl[name] = () => {
+    const to = renderer.getRenderTarget(); if (!to?.samples) return // the pictures of the world, and their small likenesses (warm.js)
+    if (to !== sea.post.scene && to.width > 4) passes++
+    const key = renderer.info.programs.find(x => x.program === program)?.id + " in " + kind(to); if (met.has(key)) return
+    met.add(key); if (watching && to.width > 4) cold.push(key) }
+  for (let i = 0; i < 160; i++) await picture()
+  watching = true; for (let i = 0; i < 900 && !(portal.gate?.open > .5); i++) { if (i % 60 === 0) portal.call(); await picture() }
+  assert.ok(portal.gate?.open > .5 && passes > 0, "no gate opened, so this shows nothing")
+  assert.deepEqual(cold, [])
 })
 
 test("a far gate that only reaches into the picture with its branches opens there, and is not there all at once", async t => {

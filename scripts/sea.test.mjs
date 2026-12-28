@@ -522,7 +522,7 @@ test("a failed draw retries the same piece of the phone's distance", async () =>
 test("the picture outside a portal and its depth change size together, before anybody reads them", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   const THREE = await import("three"), {createPass} = await import("../public/sea/portal-pass.js"), {createGate} = await import("../public/sea/portal-gate.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
-  const fits = [], room = new THREE.Group(), post = {scene: {width: 372, height: 678}, grade: {uPale: {value: 0}}, fit(f) { fits.push(f); f(372, 678) }}
+  const fits = [], room = new THREE.Group(), post = {scene: new THREE.WebGLRenderTarget(372, 678), grade: {uPale: {value: 0}}, fit(f) { fits.push(f); f(372, 678) }}
   createPass({THREE, water: createWater(), post, quality: {samples: 0}, camera: new THREE.PerspectiveCamera(50, .5)}, createGate(THREE), {}, room).attach()
   const {uOut, uOutDepth} = room.children[0].material.uniforms; let freed = 0; uOutDepth.value.addEventListener("dispose", () => freed++)
   for (const [w, h] of [[260, 474], [372, 678], [186, 339]]) { freed = 0; for (const f of fits) f(w, h); for (const {image} of [uOut.value, uOutDepth.value]) assert.deepEqual([image.width, image.height], [w, h]); assert.ok(freed) }
@@ -533,7 +533,7 @@ test("a portal leaves the sea visible while its compositor waits for its shader"
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, .5)
   const gate = createGate(THREE), room = new THREE.Group(), outside = new THREE.Group(), hidden = new THREE.Group(), lead = new THREE.Group()
   hidden.visible = false; lead.userData.lead = true; scene.add(room, outside, hidden, lead)
-  const water = createWater(), post = {scene: {width: 32, height: 64}, grade: {uPale: {value: 0}}, fit() {}}
+  const water = createWater(), post = {scene: new THREE.WebGLRenderTarget(32, 64), grade: {uPale: {value: 0}}, fit() {}}
   const pass = createPass({THREE, water, post, quality: {samples: 0}, camera}, gate, {}, room)
   pass.attach(); pass.plan.on = true; pass.plan.look = true
   const compositor = room.children[0]
