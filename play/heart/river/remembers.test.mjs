@@ -1,9 +1,10 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import{HZ,W,BASE,leaping,coiled,crossing,drops,falls,swing,begin,step as swim}from"./rules.mjs"
+import{createHash}from"node:crypto"
+import{HZ,W,BASE,reaches,leaping,coiled,crossing,drops,falls,swing,begin,step as swim}from"./rules.mjs"
 import{start,step,play,recorded}from"./match.mjs"
 import{createMatch}from"./again.mjs"
-import{createHand}from"./hands.mjs"
+import{createHand,GRIPS}from"./hands.mjs"
 import{GAMES,rulesOf}from"../../next/games.mjs"
 import{createPicture}from"./picture.mjs"
 import{createView}from"./view.mjs"
@@ -191,8 +192,68 @@ test("a recording says by which rules its memory was played: none without a memo
   assert.deepEqual(intoTune(null),{});assert.equal(fromTune({evening:7,teach:0}),null)
   const tune=JSON.parse(JSON.stringify({evening:7,teach:0,...intoTune(kept(.614))}));assert.equal(fromTune(tune),.61)
   const first=match(5,tune.evening,fromTune(tune),{secs:40}),again=match(5,tune.evening,fromTune(tune),{secs:40,log:first.rows});assert.equal(end(again),end(first))
-  for(const rules of[undefined,1,RULES+1])assert.throws(()=>fromTune({...tune,rules}),/other rules|by rules/)
+  for(const rules of[undefined,1,2.5,"2",RULES+1])assert.throws(()=>fromTune({...tune,rules}),/other rules|by rules/)
   for(const believes of[null,2,"1",.614])assert.throws(()=>fromTune({...tune,believes}))
+})
+// A finger that hunts whoever holds the heart and strikes at the line. turns: B for a feint, S for a strike it means, over and over.
+function robber(seed,evening,tune,turns,{secs=60,each=()=>{}}={}){
+  const s=start(seed,{evening,...tune}),due=[["d",200,660]],p=s.players[0];let n=0,back=0,rest=0
+  for(let t=1;t<=secs*HZ;t++){
+    const h=s.heart,put=(x,y,far)=>{const d=Math.hypot(x,y)||1;due.push(["m",200+x/d*far,660+y/d*far])}
+    if(t%72===0)due.push(["w",0,0]);if(t%(24*HZ)===0)due.push(["w",-5000,60])
+    if(back&&t===back){back=0;due.push(["d",200,660]);put(p.x-p.ax,p.y-p.ay,90)}
+    else if(!back&&t>=rest&&h.tower>0&&p.strike<0&&!p.tumble&&!p.tired){
+      const q=s.players[h.tower],u=crossing(s),x=q.x+u*(h.x-q.x)-p.x,y=q.y+u*(h.y-q.y)-p.y
+      if(reaches(s,0,x,y)){due.push(["d",200,660]);put(x,y,90);if(turns[n++%turns.length]==="B")back=t+26;rest=t+130}else if(t%12===5)put(x,y,40)
+    }else if(!back&&p.strike<0&&t%12===5)h.tower===0?put(200-p.x,250-p.y,40):put(h.x-p.x,h.y-p.y,40)
+    step(s,due);each(s)}
+  return s
+}
+const mark=s=>createHash("sha256").update(JSON.stringify(s)).digest("hex").slice(0,16)
+test("a match by the rules before the rivals counted feints is shown as it was, and so is every match without a memory",()=>{
+  // These marks were taken before there was a third set of rules.
+  for(const[seed,evening,turns,was]of[[3,3,"BBS","182516c5425a7857"],[8,5,"BBS","6c1e3e41d9b325e3"],[12,7,"BBBS","2ba4cf29351b6f04"]]){
+    const old=robber(seed,evening,{believes:.4,rules:2},turns),now=robber(seed,evening,{believes:.4,rules:RULES},turns);assert.equal(mark(old),was,`evening ${evening}`);assert.notEqual(mark(now),was,`evening ${evening}: the feints decide something`)
+    assert.equal(recorded.tune({s:old}).rules,2,"seen again it still says by which rules it was played");assert.equal(recorded.tune({s:now}).rules,RULES)}
+  for(const[evening,was]of[[1,"34e20562da88c4a5"],[2,"bf67aa56844ae23d"],[7,"93f03d9bd1309dff"]])assert.equal(mark(robber(4,evening,{},"BBS")),was,`evening ${evening}, nobody remembers`)
+})
+// Rival 1 has the heart and only looks on, while strikes at it leap or are broken off. Nothing else happens.
+function shown(rules=RULES,seed=6){
+  const s=start(seed,{evening:7}),m=remember(s,.5,rules),p=s.players[0],hand=s.hands[0];s.heart.tower=1;p.x=60;p.y=600
+  const wait=(steps,f=()=>{})=>{for(let n=0;n<steps;n++){f(n);const a=hand(s);s.hands[1](s);s.tick++;if(f.sees?.(a))return true}return false}
+  return{s,m,wait,kept:true,feint(){wait(24,n=>{p.strike=n});p.strike=-1},strike(){const says=m.holds(1),f=n=>{p.strike=n};f.sees=a=>{if(m.holds(1)!==says)this.kept=false;return!a.down};const gone=wait(91,f);p.strike=-1;return gone}}
+}
+test("after two feints that it has seen a rival holds on, and each strike that it has seen leap takes one of them back",()=>{
+  const says=(turns,rules)=>{const q=shown(rules);let last="";for(const t of turns){t==="B"?q.feint():q.strike();q.wait(60);last+=+q.m.holds(1)}assert.equal(q.m.holds(2),false,"nobody feinted at the other one");return last}
+  assert.equal(GRIPS,2)
+  assert.equal(says("BBBB"),"0111");assert.equal(says("BBSB"),"0101");assert.equal(says("BBBSS"),"01100","more than two count as two");assert.equal(says("SSSBB"),"00001","a strike is no debt");assert.equal(says("BSBSBS"),"000000");assert.equal(says("BBBB",2),"0000")
+  const q=shown();q.feint();q.wait(60);q.feint();q.wait(8);assert.equal(q.m.holds(1),false,"it knows only what it has had time to see");q.wait(60);assert.equal(q.m.holds(1),true)
+})
+test("what the thread says is kept: under a strike at a tight one no rival ever lets go",()=>{
+  let loose=0;for(let seed=1;seed<=60;seed++){const q=shown(RULES,seed),r=shown(RULES,seed);for(const o of[q,r]){o.feint();o.wait(60)}q.feint();q.wait(60);assert.equal(q.m.holds(1),true);assert.equal(q.strike(),false,`seed ${seed}: it let go`);assert.ok(q.kept,"it says so until the strike is over");q.wait(60);assert.equal(q.m.holds(1),false);assert.equal(r.m.holds(1),false);loose+=r.strike()}
+  assert.ok(loose>30,`at a loose one most do: ${loose} of 60`)
+})
+// Whole matches with both rivals at work, and a hand that feints at a slack thread and strikes in earnest at a tight one, once there are so many rings to win. It steers by the rules and not by a finger, whose turns can be swipes that nobody meant.
+function atTight(seed,evening,wants,each){
+  const s=start(seed,{evening,believes:.4,rules:RULES}),me={down:false,dx:0,dy:0,strike:false},p=s.players[0],beats={beat:false,opening:null};let off=0,rest=0
+  const go=(x,y,strike=false)=>{const d=Math.hypot(x,y)||1;me.down=true;me.dx=x/d;me.dy=y/d;me.strike=strike}
+  for(let t=1;t<=90*HZ;t++){const h=s.heart
+    if(p.strike>=0)off&&p.strike>=off?go(p.x-p.ax,p.y-p.ay,true):go(p.dx??0,p.dy??1)
+    else if(h.tower===0)go(200-p.x,250-p.y)
+    else{const q=s.players[h.tower],u=h.tower>0?crossing(s):0,x=h.tower>0?q.x+u*(h.x-q.x)-p.x:h.x-p.x,y=h.tower>0?q.y+u*(h.y-q.y)-p.y:h.y-p.y,tight=h.tower>0&&s.memory.holds(h.tower)
+      if(h.tower>0&&t>=rest&&!p.tumble&&!p.tired&&(!tight||h.loose>=wants)&&reaches(s,0,x,y)){go(x,y,true);off=tight?0:26;rest=t+100}else go(x,y)}
+    const all=[me,s.hands[0](s),s.hands[1](s)];beats.beat=t%66===0;beats.opening=t%(24*HZ)===0?.6:null;swim(s,all,beats);each(s)}
+}
+test("in whole matches too: under a strike at a tight thread the rival lets go for nothing, not for the other one's strike, and not to save its rings",()=>{
+  let strikes=0,both=0,rich=0;for(const evening of[3,4,5,6,7])for(const wants of[0,9])for(let seed=1;seed<=16;seed++){let was=-1,word=null;atTight(seed,evening,wants,s=>{const h=s.heart,v=s.players[0].strike,at=`evening ${evening}, seed ${seed}, step ${s.tick}`
+    if(word&&(s.openings>word.opens||s.cuts>word.cuts))word=null
+    if(word){word.other||=s.players[3-word.i].strike>=0&&++both>0;assert.equal(h.tower,word.i,`${at}: it let go`);/* A strike that is broken off ends in the step in which the heart is gone. */if(v<0)word=null;else assert.ok(s.memory.holds(word.i),`${at}: the thread went slack`)}
+    if(was<0&&v>=0&&h.tower>0&&s.memory.holds(h.tower)){strikes++;rich+=h.loose>=9;word={i:h.tower,opens:s.openings,cuts:s.cuts,other:false}}was=v})}
+  assert.ok(strikes>300&&both>60&&rich>40,`${strikes} strikes, ${both} while the other rival struck too, ${rich} at much`)
+})
+test("a strike right after a strike: what the rival has seen of the first counts once the second is over",()=>{
+  const q=shown(),p=q.s.players[0];q.feint();q.wait(60);q.feint();q.wait(60);q.wait(70,n=>{p.strike=n});p.strike=-1;q.wait(5);for(let n=0;n<80;n++){p.strike=n;q.wait(1);assert.equal(q.m.holds(1),true,`step ${n}`)}
+  p.strike=-1;q.wait(2);assert.equal(q.m.holds(1),false)
 })
 // A match as the page plays it, whose rivals begin to remember at the first touch.
 function played(b,secs=40){

@@ -18,6 +18,7 @@ import{released}from"../../../scripts/radio/released.mjs"
 import{HZ}from"./rules.mjs"
 import{warm}from"./match.mjs"
 import{CAREER}from"./hands.mjs"
+import{RULES}from"./remembers.mjs"
 import{createThumb}from"./thumb.mjs"
 import{createMatch}from"./again.mjs"
 const{pieceOk}=createRequire(import.meta.url)("../../../play-records.js")
@@ -136,7 +137,7 @@ test("in a browser it makes the recorder of the page of the games, which sends t
   }finally{Object.assign(globalThis,was)}
 })
 // One of today, one with rivals who remember the player, and a first one, whose missed swipes are forgiven.
-for(const[name,more,evening,tune]of[["such a visit",{has:{evening:4,learned:2}},4,{}],["a visit whose rivals remember",{remembers:true,has:{evening:5,learned:2},note:.7},5,{believes:.7,rules:2}],["a first visit",{remembers:true},1,{mercy:1}]])test(`the theatre lists ${name}, tells it and shows its state at any moment`,async()=>{
+for(const[name,more,evening,tune]of[["such a visit",{has:{evening:4,learned:2}},4,{}],["a visit whose rivals remember",{remembers:true,has:{evening:5,learned:2},note:.7},5,{believes:.7,rules:RULES}],["a first visit",{remembers:true},1,{mercy:1}]])test(`the theatre lists ${name}, tells it and shows its state at any moment`,async()=>{
   const q=phone(more);await q.enter();await q.pass(3.5);await q.play();q.visit.stop();await q.told();const dir=mkdtempSync(join(tmpdir(),"river-")),file=join(dir,"trace.jsonl");writeFileSync(file,q.site.map(r=>JSON.stringify(r)).join("\n"));const id=q.site[0].visit;for(const k of["believes","rules","mercy"])assert.equal(q.site.map(r=>JSON.stringify(r)).join().includes(k),k in tune,k);assert.equal(q.visit.match.tune().believes,tune.believes)
   try{const list=JSON.parse(await ask(["visits","--from",file,"--json"]));assert.equal(list[0].matches[0].game,"river");assert.equal(list[0].matches[0].how,"over");assert.equal(list[0].matches[0].score,q.visit.match.s.score[0])
     const tale=await ask(["tell",id,"--from",file]);assert.match(tale,/River/);assert.match(tale,RegExp("evening "+evening));assert.ok(!/could not be played/.test(tale),tale)
