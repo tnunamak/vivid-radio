@@ -9,7 +9,7 @@ const missing = all => Object.entries(all).flatMap(([name, code]) => [...code.ma
   .filter(path => path !== "/vendor/three-160.module.js" && !(path.startsWith("./") && all[name.replace(/[^/]*$/, "") + path.slice(2)]) && !(path.startsWith("/play/") && existsSync("." + path))).map(path => name + " wants " + path))
 const strangers = all => Object.entries(all).flatMap(([name, code]) => [...code.matchAll(/\bmusic\??\.([A-Za-z]\w*)/g)].map(m => m[1]).filter(field => !HEARD.includes(field)).map(field => name + " reads music." + field))
 // Some parts have real time: the player, the layer's deadlines, and a match that must end when the radio stays silent.
-const clocks = all => Object.entries(all).filter(([name, code]) => !["live.js", "river-page.js", "gpu/open.js", "gpu/wait.js"].includes(name) && /Math\.random\(|Date\.now\(|performance\.now\(|getByteFrequencyData|getFloatFrequencyData|createAnalyser/.test(code.replace(/\/\/.*$/gm, ""))).map(([name]) => name)
+const clocks = all => Object.entries(all).filter(([name, code]) => !["live.js", "river-page.js", "gpu/open.js", "gpu/wait.js", "gpu/jobs.js", "gpu/note.js"].includes(name) && /Math\.random\(|Date\.now\(|performance\.now\(|getByteFrequencyData|getFloatFrequencyData|createAnalyser/.test(code.replace(/\/\/.*$/gm, ""))).map(([name]) => name)
 
 test("every part of the new sea finds the parts it imports", () => {
   assert.deepEqual(missing(files), [])
@@ -249,6 +249,7 @@ test("two pictures overlap a near-display card, with a hard two-picture bound", 
   assert.equal(old.rate, 30); assert.ok(quick.rate >= 59); assert.ok(quick.peak <= 2)
   assert.equal(slow.peak, 2); assert.equal(slow.card, 40)
   const asleep = createPictureQueue(), gone = []; asleep.add("a", 0); asleep.add("b", 5); assert.equal(asleep.settle(1000, () => false, m => gone.push(m)), null); asleep.settle(9000, () => false, m => gone.push(m)); assert.deepEqual([gone, asleep.size], [["a", "b"], 0], "a mark that never comes does not hold the sea for ever")
+  const firm = createPictureQueue(undefined, () => true); firm.add("a", 0); firm.add("b", 5); firm.settle(6e4, () => false, () => assert.fail("it is not done")); assert.equal(firm.size, 2); assert.equal(firm.add("c", 6e4), false, "where somebody watches the card (gpu/jobs.js), nothing more is sent until it answers"); firm.settle(6e4, () => true, () => {}); assert.equal(firm.size, 0)
   for (const pause of [600, 1500, 3000, 3600e3]) for (const comes of [true, false]) { // the page stood still: that is no slow card
     const queue = createPictureQueue(), pace = createPace(); let now = 0, most = 0
     for (let i = 0; i < 900; i++) { queue.add(i, now); const stop = i === 300; now += stop ? pause : 10; const card = queue.settle(now, () => !stop || comes, () => {}); now += 7; pace.picture(17 + (stop ? pause : 0), card); most = Math.max(most, pace.card) }
@@ -1149,6 +1150,11 @@ test("a steady size lasts a day without extending the simpler water or a later v
   assert.equal(fits.steady(store, 7000), false); assert.equal(fits.steady(null, 7000), false)
 })
 
+test("a visit through WebGPU tells with every pace how long the card had with one job, and any other visit says nothing of it", async () => {
+  const {createReport} = await alone("live.js")
+  const rows = card => { let now = 0; const sent = [], report = createReport({store: null, clock: () => now, post: text => sent.push(JSON.parse(text)), ...(card && {card})}); report.open(); for (let i = 0; i < 5; i++) { now += 16; report.picture({every: 16, steps: 1, moving: 3, drawing: 5, card: 18}, 700000) } report.send(); return sent.flatMap(x => x.events).filter(e => e[1] === "pace").map(e => e[2]) }
+  const [mine] = rows(() => ({job: 71, load: 128, again: 2, refused: 0})); assert.deepEqual(mine.webgpu, {job: 71, load: 128, again: 2, refused: 0}); const [other] = rows(); assert.ok(other && !("webgpu" in other))
+})
 test("stall notes name recent work, forget stale work, and stop after forty even across reports", async () => {
   const {createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
   let now = 0
