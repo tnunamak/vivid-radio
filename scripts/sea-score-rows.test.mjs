@@ -15,16 +15,28 @@ test("one new row is the original object; merged skipped rows preserve pulses an
   heard.begin(rows,5); assert.equal(heard.take(5),rows[5])
 })
 
-test("no replay on repeated or backdated indices; seek, pause, new rows and a span over one second reset", () => {
+test("no replay on repeated or backdated indices; seek, pause and a span over one second reset", () => {
   const rows=rowsOf(200,{5:{beat:true},6:{beat:true},10:{beat:true},100:{beat:true}})
   const heard=createScoreRows(silence)
   heard.begin(rows,5); assert.equal(heard.take(5),rows[5]); assert.equal(heard.take(5).beat,false)
   heard.begin(rows,6); assert.equal(heard.take(4).beat,false); assert.equal(heard.take(6),rows[6])
-  heard.begin(rows,5); assert.equal(heard.take(5),rows[5], "a real backwards audio jump starts a new span")
-  heard.reset(); heard.begin(rows,12); assert.equal(heard.take(10),rows[12], "seek or pause never replays row 10, even on a backdated first step")
+  heard.begin(rows,30); heard.take(30); heard.begin(rows,5); assert.equal(heard.take(5),rows[5], "a real backwards audio jump starts a new span")
+  heard.reset(); heard.begin(rows,12); assert.equal(heard.take(12),rows[12], "seek or pause merges nothing from before")
   heard.begin(rows,120); assert.equal(heard.take(120),rows[120], "more than one second never replays row 100")
-  const other=rowsOf(200,{121:{beat:true}}); heard.begin(other,122); assert.equal(heard.take(122),other[122], "new score does not merge old span")
+  heard.reset(); const other=rowsOf(200,{121:{beat:true}}); heard.begin(other,122); assert.equal(heard.take(122),other[122], "another song does not merge the old span")
   heard.reset(rows,5); heard.begin(rows,6); assert.equal(heard.take(5).beat,false,"already delivered begin row is not replayed")
+})
+
+test("a fuller score of the same song in mid-play loses nothing and repeats nothing, and neither does a place that trembles by a row", () => {
+  const some=rowsOf(60,{7:{beat:true},8:{release:1},10:{beat:true}}), fuller=some.map(r=>Object.freeze({...r}))
+  const first=createScoreRows(silence); first.begin(some,10)
+  assert.deepEqual([7,8,9,10].map(i=>first.take(i)),some.slice(7,11),"the first steps that catch up are what they always were")
+  const heard=createScoreRows(silence); heard.begin(some,6); heard.take(6)
+  heard.begin(fuller,10); const got=[7,8,9,10].map(i=>heard.take(i))
+  assert.deepEqual(got.map(r=>[r.beat,r.release]),[[true,0],[false,1],[false,0],[true,0]])
+  heard.begin(some,10); assert.equal(heard.take(10).beat,false,"the same place in other rows is no new beat")
+  heard.begin(some,9); assert.equal(heard.take(9).beat,false); heard.begin(some,10); assert.equal(heard.take(10).beat,false)
+  heard.begin(some,11); assert.equal(heard.take(11),some[11])
 })
 
 test("variable-rate bounded sampling carries each separated synthetic beat and release once", () => {

@@ -585,7 +585,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       move = openingMotion.next(Math.max(0, now - firstPictureAt), {
         stop, pending: resting && world.frame.t > 3.2 /* the opening shot is over: slower, it would only keep the world dark for longer. Then until nothing is left but what the song has not chosen */, playing: !audio.paused,
         hand: !!world.hand?.taken || !!world.frame.steer /* now, not once before: a visitor who looked round early still gets the calm */,
-        eligible: !changedSong && !reduced.matches && !document.hidden && !river?.on && !webgpu?.on
+        eligible: !changedSong && !reduced.matches && !document.hidden && !river?.on && !webgpu?.on && !window.drawJamFilm
       })
     }
     preparedAgo++
@@ -597,7 +597,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     motionFrame = motionFrame === null ? now : motionFrame + moved * (lastSpeed + move.speed) / 2
     lastSpeed = move.speed
     const {steps} = clock.advance(motionFrame); world.pace.tick(elapsed)
-    if (calm) { unlit += Math.max(0, elapsed * HZ / 1000 - steps); const light = Math.floor(unlit); unlit -= light; world.uncover(light) }
+    if (calm) { unlit += elapsed * HZ / 1000 - steps; const light = Math.max(0, Math.floor(unlit)); unlit -= light; world.uncover(light) } else unlit = 0 // a step ahead of the clock is a debt, not nothing: else a fast screen would light the world too soon
     since0 += elapsed; owed ||= steps > 0 || move.speed < 1
     if (steps) {
       const playing = !audio.paused && !audio.seeking && !!rows, a = place(); river?.hear(id, rows, a, !audio.paused, bands)
@@ -631,7 +631,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       // picture clear of all links earns another minute, even across fences.
       linkingSince = linking(world.renderer.info.programs) ? linkingSince ?? began : null
       const occupied = !!window.drawJamFilm || linkingSince !== null && began - linkingSince < 60000
-      const pace = world.pace, fixed = !!webgpu?.on && webgpu.careful, verdict = world.spare(since0, sample, occupied || busy || arriving || resting && began < restBy), word = fixed && verdict !== "hopeless" ? "" : verdict; // fixed: that size is not chosen, and nothing is learned from it
+      const pace = world.pace, fixed = !!webgpu?.on && webgpu.careful, verdict = world.spare(since0, sample, occupied || busy || arriving || resting && began < restBy || calm /* pictures of the calm say nothing about the size to keep */), word = fixed && verdict !== "hopeless" ? "" : verdict; // fixed: that size is not chosen, and nothing is learned from it
       busy = occupied; sample = null; since0 = 0; owed = false
       if (word === "hopeless") { failed(); fall(); wake(); return } // it may be slow, but not a slide show
       if (word && !weak && pace.card > 70) { weak = true; plain = Date.now(); scale = 1; fits.keep(store, fit = 1, Date.now(), plain); again(); return } // simpler water, once. That does take a new world

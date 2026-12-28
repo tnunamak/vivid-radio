@@ -1,19 +1,19 @@
 // All of a bounded interval belongs to its next visible step. The newest row
 // still owns continuous readings; a missed attack or release must not go quiet.
-const MAX_SPAN = 60
+const MAX_SPAN = 60, JITTER = 6
 const PEAKS = ["release", "kick", "hitKick", "hitSnare", "hitSwell"]
 export function createScoreRows(silence) {
-  let rows = null, last = null, audio = null, floor = null
+  let rows = null, last = null, audio = null
   return {
-    reset(next = null, handed = null) { rows = next; last = audio = handed; floor = null },
+    reset(next = null, handed = null) { rows = next; last = audio = handed },
     begin(next, index) {
-      // Compare the actual audio position, not a backdated catch-up step.
-      if (rows !== next || audio !== null && (index < audio || index - audio > MAX_SPAN)) last = null
-      if (last === null) floor = index
+      // Compare the actual audio position, not a backdated catch-up step. Other rows in mid-song are a fuller score of the same
+      // song: what was handed over stays so. Another song, a pause and a seek are told by reset(). A place a few rows back is the
+      // audio clock's own jitter.
+      if (audio !== null && (index < audio - JITTER || index - audio > MAX_SPAN)) last = null
       rows = next; audio = index
     },
     take(index) {
-      if (floor !== null) { index = Math.max(index, floor); floor = null }
       if (last !== null && index < last) index = last
       const newest = rows?.[index] ?? silence
       if (index === last) return newest.beat ? {...newest, beat: false} : newest

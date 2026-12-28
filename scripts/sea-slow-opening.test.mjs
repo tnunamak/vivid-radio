@@ -91,3 +91,15 @@ test("synthetic low-new and all-new finite-job visit table", () => {
     if(label==="low-new")assert.ok(after.high<=before.high/3, "at least two thirds less high-speed stop time")
   }
 })
+
+test("the light keeps the clock's pace in the calm on every screen, and a film never sees the calm", async () => {
+  const {readFileSync} = await import("node:fs"), {runInNewContext} = await import("node:vm")
+  const clockFactory = runInNewContext(readFileSync("public/world-clock.js", "utf8") + "\ncreateWorldClock"), live = readFileSync("public/sea/live.js", "utf8")
+  const line = live.match(/if \(calm\) (\{ unlit \+= .*?world\.uncover\(light\) \})/)[1], uncover = new Function("s", "elapsed", "steps", "HZ", `let unlit = s.unlit; const world = {uncover: n => { s.lit += n }}; ${line}; s.unlit = unlit`)
+  for (const hz of [60, 90, 120]) {
+    const clock = clockFactory(), s = {unlit: 0, lit: 0}; let at = 0; clock.advance(0)
+    for (let i = 1; i <= hz * 6; i++) { const gap = i % 100 ? 1000 / hz : 300; at += Math.min(gap, 34) * .25; s.wall = (s.wall ?? 0) + gap; const {steps} = clock.advance(at); s.lit += steps; uncover(s, gap, steps, 60) }
+    assert.ok(Math.abs(s.lit - s.wall * .06) <= 1.01, `${hz}: ${s.lit} of ${s.wall * .06}`)
+  }
+  assert.match(live, /eligible: [^\n]*!window\.drawJamFilm/)
+})
