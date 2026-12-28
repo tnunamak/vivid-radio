@@ -147,6 +147,8 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, s
     const {scores, phase} = view, told = phase !== "over"; if (told) farewell([...scores])
     here = false; end(); here = true; turnOn("asks", false); turnOn("told", false); bye = setTimeout(end, FAREWELL * 1000)
   }
+  /** The sea has let the match's half go, because it had a fault. Whoever is in a match comes home as from any that breaks off, and an invitation goes unseen. Another half may join later and is asked anew. */
+  function gone() { if (!on && !call && !eyes && calm !== Infinity) return; if (on) lost(); else withdraw(); eyes = false; calm = 0; part.shown = 0; part.us = null }
   function farewell(all) {
     const k = box.height / part.high, at = (x, y) => onPage(x, y, box, part.high), [x, y] = at(200, 520); for (const it of [stake, said, hand, you, ...fly]) put(it, null, 0, 0, 1, 0)
     for (let i = 0; i < 3; i++) scores[i].node.textContent = scores[i].said = String(all[i]); put(told, soFar(all), x, y, 34 / 40 * k, 1, COLOURS[0])
@@ -200,6 +202,7 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, s
       // Whoever listens and waits does so in real seconds. The sea's clock takes four steps in a picture at most, so with few pictures it falls behind, and a slow phone would wait for a heart that never comes. While the sea rests nothing counts, and after a long sleep only one second does.
       clear = free; const {t: sea} = world.frame, real = now(), step = clock === null ? 0 : Math.max(0, Math.min(.25, sea - clock)); let dt = 0; if (sea !== clock) { if (clock !== null) dt = Math.max(0, Math.min(1, real - wall)); clock = sea; wall = real }
       quick = !!counts(real)
+      if (!world.water.match) { gone(); return mark() }
       if (!on) { offer(dt, free); return mark() }
       since += dt; if (view === OFF) { if (since > 20) end(); return } // the game is still on its way
       if (view.phase === "off") return end()
