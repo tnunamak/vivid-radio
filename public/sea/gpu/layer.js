@@ -78,8 +78,10 @@ export function createLayer({device, canvas, context, format, family = "", attri
   const came = x => { x.clock?.stop(); x.clock = null; wanted.delete(x) }, moved = turn => { for (const x of wanted) if (x.turn > turn) x.clock.again() }
   const forget = () => { held = null; moves(); jobs.stop(); some = false; ringAt = load = 0; for (const x of wanted) came(x); encoder = pass = frame = torn = null }, giveUp = (why, kind = "slow") => { const e = fault(kind, "webgpu: " + why); if (left || lost) return e; left = true; forget(); failures.push(e.message); failed(e); return e }
   const commands = () => encoder ??= device.createCommandEncoder(), record = (work, needs) => { some = true; run(work, needs) }
-  const store = (to, at, bytes, from, many) => { if (left || lost) return; if (!flows()) { const own = bytes.slice(from, from + many); puts(many, () => queue.writeBuffer(to, at, own)) } else { jobs.wrote(many); queue.writeBuffer(to, at, bytes, from, many) } }
-  const place = () => opened && !jobs.alone ? null : slot, puts = (bytes, work) => run(() => { jobs.wrote(bytes); work() }, place()) // what is written waits for its place like a job
+  // With a card of which nothing is known, one upload or copy that is larger than a whole job may be is never sent. The largest of the sea on a phone holds 4 MB.
+  const tooLarge = bytes => jobs.alone && bytes > jobs.load * MB && !!giveUp(`${Math.ceil(bytes / MB)} MB in one go`, "heavy")
+  const store = (to, at, bytes, from, many) => { if (left || lost || tooLarge(many)) return; if (!flows()) { const own = bytes.slice(from, from + many); puts(many, () => queue.writeBuffer(to, at, own)) } else { jobs.wrote(many); queue.writeBuffer(to, at, bytes, from, many) } }
+  const place = () => opened && !jobs.alone ? null : slot, puts = (bytes, work) => tooLarge(bytes) || run(() => { jobs.wrote(bytes); work() }, place()) // what is written waits for its place like a job
   const drop = thing => run(() => thing.destroy())
   // A job for the card. The system resets a card that is busy with one of them for too long, so none gets longer than jobs.js allows, whatever the scene does. Every
   // pass, drawing and copy counts one, and every 1024 copies of a thing that is drawn many times, or points, and so does every 65536 vertices.
@@ -125,7 +127,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     return false
   }
   // A write to memory happens before every command that has not left yet, so what those commands use must leave first.
-  const copy = (from, to, w, h, d = 1, bytes = 4) => { room(1 + Math.floor(w * h * d * bytes / MB)); record(() => commands().copyTextureToTexture(from, to, [w, h, d])) }
+  const copy = (from, to, w, h, d = 1, each = 4) => { const bytes = w * h * d * each; if (tooLarge(bytes)) return; room(1 + Math.floor(bytes / MB)); record(() => commands().copyTextureToTexture(from, to, [w, h, d])) }
   const settle = thing => { if (thing.used === serial) tear() }
   // A mark that a page sets behind a picture never says "done" for work that was thrown away: the card is lost then, and with it every mark, as in WebGL.
   const gone = info => { if (lost) return; lost = true; forget(); if (left) return; dropped(info); canvas.dispatchEvent(new Event("webglcontextlost", {cancelable: true})) }
@@ -398,7 +400,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
   const holder = target => target === 0x8892 ? numbers : target === 0x8893 ? vertices.index : bufferAt[target]
   function resize(b, size, target) { const shared = target === 0x8a11; if (b.gpu) { settle(b); drop(b.gpu) } if (b.stream) turned++; b.stream = false; b.times = 0; b.wrote = 0; b.shadow = target === 0x8892 && size <= SMALL ? new Uint8Array(Math.ceil(size / 4) * 4) : null; b.size = Math.ceil(size / 4) * 4 || 4; b.length = size; b.gpu = card.Buffer({size: b.size, usage: shared ? B.UNIFORM | B.COPY_DST : B.VERTEX | B.INDEX | B.COPY_DST | B.COPY_SRC}) }
   function write(b, at, v, from = 0, many = 0) {
-    const wide = v.BYTES_PER_ELEMENT ?? 1, bytes = new Uint8Array(v.buffer ?? v, (v.byteOffset ?? 0) + from * wide, many ? many * wide : v.byteLength - from * wide), end = at + bytes.length; if (!bytes.length) return
+    const wide = v.BYTES_PER_ELEMENT ?? 1, bytes = new Uint8Array(v.buffer ?? v, (v.byteOffset ?? 0) + from * wide, many ? many * wide : v.byteLength - from * wide), end = at + bytes.length; if (!bytes.length || tooLarge(bytes.length)) return
     if (end > b.length) cannot("a write past the end of a buffer"); if (at % 4 || end % 4 && end !== b.length) cannot("a write that begins or ends inside a word") // only words can be written, and what else lies in that word is not known here
     if (b.shadow) { b.shadow.set(bytes, at); b.fresh = true; if (b.stream) return; if (b.wrote !== serial) { b.wrote = serial; if (++b.times > 3) { b.stream = true; b.placed = 0; turned++; return } } }
     settle(b); if (flows() && !left && !lost && end % 4 === 0) { jobs.wrote(bytes.length); queue.writeBuffer(b.gpu, at, bytes); return } const even = bytes.length & ~3; if (even) store(b.gpu, at, bytes, 0, even)
