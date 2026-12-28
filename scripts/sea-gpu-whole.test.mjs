@@ -7,7 +7,7 @@ after(() => setTimeout(() => process.exit(), 300).unref()) // the shelf of games
 const rows = song(48), told = r => [...r.found].map(([what, n]) => `${n} x ${what}`)
 
 test("the sea on a phone, from its first picture, with pipelines that take their time", async () => {
-  const r = await runSea({rows, seconds: 6, late: 300}); assert.deepEqual(told(r), []); assert.ok(r.programs > 100 && r.counts.draws > 1000, "it really drew"); assert.ok(r.counts.left > 0, "some things had to wait") })
+  const r = await runSea({rows, seconds: 6, late: 1500 /* far more than one picture takes, also on a crowded computer */}); assert.deepEqual(told(r), []); assert.ok(r.programs > 100 && r.counts.draws > 1000, "it really drew"); assert.ok(r.counts.left > 0, "some things had to wait") })
 test("opened as the page opens it, while its programs are still being translated: what is drawn once waits, and all after it", async () => {
   const r = await runSea({rows, seconds: 3, page: 20}); assert.deepEqual(told(r), []); assert.ok(r.counts.waited > 0, "something had to wait"); assert.equal(r.first, 1, "the first picture was drawn once"); assert.ok(r.counts.draws > 500, "it really drew") })
 test("a picture that changes its size again and again, also in a dive, while pipelines are missing", async () => {
