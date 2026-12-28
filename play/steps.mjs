@@ -1,6 +1,6 @@
 // How the newer games improve, step by step, for climb.html. All of it is in steps.json:
 //   checks  for each part that pictures cannot show, the check that could. Its mark is null, which means: not known
-//   hands   what simulated hands of different skill get out of each game
+//   hands   what simulated hands of different skill get out of each game. Those of the match in the sea: node play/river-hands.mjs
 //   sheets  the marks of the design handbook. A new scoring is a new sheet with its date, and the old one stays.
 //           one: a single reader who had worked on the game gave them, not two who had not
 //   steps   one line for each change, also for those that were refused
