@@ -7,7 +7,7 @@ import {covered, filled} from "./lift.js"
 import {deadline, fault} from "./wait.js"
 import {FORMATS, describe, samplerOf, samplerWord, switchKey, switchWord, switches, targetKey, vertexLayout} from "./state.js"
 
-const RING = 1 << 20, SMALL = 1024, PARCEL = 8, DRAWINGS = 64, LOAD = 512, SAMPLER = /^([iu]?)sampler(2D|3D|Cube|2DArray)$/, VIEWS = {"2D": "2d", "3D": "3d", Cube: "cube", "2DArray": "2d-array"}
+const RING = 1 << 20, SMALL = 1024, PARCEL = 8, DRAWINGS = 64, LOAD = 512, HEAVIEST = 24e6, SAMPLER = /^([iu]?)sampler(2D|3D|Cube|2DArray)$/, VIEWS = {"2D": "2d", "3D": "3d", Cube: "cube", "2DArray": "2d-array"}
 const KINDS = ["2D", "3D", "Cube", "2DArray"], kindAt = target => target === 0xde1 ? 0 : target === 0x806f ? 1 : target === 0x8513 || target >= 0x8515 && target <= 0x851a ? 2 : target === 0x8c1a ? 3 : cannot("a texture target 0x" + target.toString(16))
 const TARGETS = {0xde1: "2D", 0x806f: "3D", 0x8513: "Cube", 0x8c1a: "2DArray"}
 const TYPES = {float: 0x1406, vec2: 0x8b50, vec3: 0x8b51, vec4: 0x8b52, int: 0x1404, ivec2: 0x8b53, ivec3: 0x8b54, ivec4: 0x8b55, bool: 0x8b56, bvec2: 0x8b57, bvec3: 0x8b58, bvec4: 0x8b59, mat2: 0x8b5a, mat3: 0x8b5b, mat4: 0x8b5c, uint: 0x1405, uvec2: 0x8dc6, uvec3: 0x8dc7, uvec4: 0x8dc8,
@@ -58,12 +58,13 @@ export function createLayer({device, canvas, context, format, family = "", attri
   const wanted = new Set(); let turns = 0
   const want = x => { if (x.gpu || x.clock || eager || left || lost) return; x.clock = deadline(patience.ms, () => giveUp("a program or pipeline never came"), {most: patience.most}); wanted.add(x) }
   const came = x => { x.clock?.stop(); x.clock = null; wanted.delete(x) }, moved = turn => { for (const x of wanted) if (x.turn > turn) x.clock.again() }
-  const forget = () => { held = null; for (const x of wanted) came(x); encoder = pass = frame = torn = null }, giveUp = why => { left = true; forget(); failed(fault("slow", "webgpu: " + why)) }
+  const forget = () => { held = null; for (const x of wanted) came(x); encoder = pass = frame = torn = null }, giveUp = (why, kind = "slow") => { const e = fault(kind, "webgpu: " + why); left = true; forget(); failures.push(e.message); failed(e); return e }
   const commands = () => encoder ??= device.createCommandEncoder(), record = (work, needs) => { some = true; run(work, needs) }
   const store = (to, at, bytes, from, many) => { if (held) { const own = bytes.slice(from, from + many); run(() => queue.writeBuffer(to, at, own)) } else queue.writeBuffer(to, at, bytes, from, many) }
   const drop = thing => run(() => thing.destroy())
   // A job for the card. The system resets a card that is busy with one of them for more than two seconds, so none gets longer than LOAD, whatever the scene does. Every
-  // pass, drawing and copy counts one, and every 1024 copies of a thing that is drawn many times, or points. The largest job of an ordinary picture comes to 360.
+  // pass, drawing and copy counts one, and every 1024 copies of a thing that is drawn many times, or points, and so does every 65536 vertices.
+  // The largest job of an ordinary picture comes to 432.
   let load = 0
   function send() {
     closePass(); if (!some) { load = 0; if (ringAt) { ringAt = 0; serial++ } return } // values that no command reads are forgotten
@@ -323,8 +324,8 @@ export function createLayer({device, canvas, context, format, family = "", attri
   }
   // The second line of defence, for a scene that forgets to flush. A program that comes back in pass after pass of one job, or again and again in the same pass, is
   // carving something piece by piece: it gets PARCEL such passes or DRAWINGS such drawings, and all programs together LOAD. An ordinary picture reaches none of these.
-  function charge(p, q, copies) {
-    const cost = 1 + (copies >> 10); if (p.sentWith !== serial) { p.sentWith = serial; p.times = p.drawn = p.within = 0 }
+  function charge(p, q, copies, all) {
+    const cost = 1 + (copies >> 10) + (all >> 16); if (p.sentWith !== serial) { p.sentWith = serial; p.times = p.drawn = p.within = 0 }
     if (p.within !== q.number) { p.within = q.number; p.times++ }
     if (++p.drawn > DRAWINGS || p.times > PARCEL || load > 1 && load + cost > LOAD) { tear(); q = openPass(); p.sentWith = serial; p.times = p.drawn = 1; p.within = q.number }
     load += cost; return q
@@ -332,11 +333,13 @@ export function createLayer({device, canvas, context, format, family = "", attri
   function draw(mode, count, first, copies, index, wide) {
     const p = program; if (!p) cannot("drawing without a program"); if (!count || !copies) return; partsOf(p)
     if (mode === 0) { if (!p.parts.points || copies > 1 || index) cannot("points of this kind") } else if (mode === 2 || mode === 6) cannot("a kind of drawing: " + mode)
+    // A single drawing cannot be cut in two. The largest that the sea makes has 1.2 million vertices, all copies together; one of twenty times as many is a mistake, and is not sent.
+    const many = mode === 0 ? count : copies, all = mode === 0 ? 6 * count : count * copies; if (all > HEAVIEST) throw giveUp(`a drawing of ${all} vertices`, "heavy") // each point is a square of its own
     const f = drawTo ?? screen; if (f.screen && s.depthTest && !f.needsDepth) { closePass(); f.needsDepth = true }
-    if (ringAt + p.bytes.length + 16 * (SMALL + step) + step > RING) tear(); const many = mode === 0 ? count : copies // each point is a square of its own
-    let q = charge(p, openPass(), many); if (q.draws.length === 0 || portOf === null || areaOf === null || portOf.w !== q.w || portOf.h !== q.h || portOf.up !== q.outline.upright) where(q)
+    if (ringAt + p.bytes.length + 16 * (SMALL + step) + step > RING) tear()
+    let q = charge(p, openPass(), many, all); if (q.draws.length === 0 || portOf === null || areaOf === null || portOf.w !== q.w || portOf.h !== q.h || portOf.up !== q.outline.upright) where(q)
     if (!areaOf[2] || !areaOf[3]) return
-    let group = groupFor(p); if (pass !== q) { q = charge(p, openPass(), many); where(q); group = groupFor(p) } // something has sent what was open: this drawing belongs to the next job
+    let group = groupFor(p); if (pass !== q) { q = charge(p, openPass(), many, all); where(q); group = groupFor(p) } // something has sent what was open: this drawing belongs to the next job
     const key = p.id; let layout = vertices.layouts.get(key)
     if (!layout || layout.stamp !== vertices.stamp) { const l = vertexLayout(p.wanted, vertices.held, p.parts.points); l.fixed = l.missing.length ? Object.fromEntries(l.missing.map(({at, from}) => [at, [...constants.subarray(from * 4, from * 4 + 4)]])) : null; l.key += l.fixed ? JSON.stringify(l.fixed) : ""; l.id = idOf(layoutIds, l.key); l.stamp = vertices.stamp; if (l.places.length > limits.maxVertexBuffers) cannot(l.places.length + " vertex buffers"); vertices.layouts.set(key, layout = l) }
     const pipeline = pipelineFor(p, group.exact, layout, mode === 0 ? 4 : mode, q.outline)

@@ -5,7 +5,7 @@ import {LAYER} from "./version.js"
 
 const KEY = "jj-sea-gpu", WEEK = 7 * 864e5, MONTH = 30 * 864e5, WANT = ["float32-filterable", "float32-blendable", "rg11b10ufloat-renderable"]
 // What this browser and this layer will do again next time. The rest says nothing about tomorrow: files that did not come, a slow start, a worker that died, no memory left.
-const LASTING = new Set(["feature", "text", "pipeline", "call"])
+const LASTING = new Set(["feature", "text", "pipeline", "call", "heavy"])
 const kindOf = why => why?.kind ?? (/^webgpu: /.test(why?.message) ? "call" : /^(lift|translate): /.test(why?.message) ? "text" : "other")
 
 /** What is known about this browser with this layer. Only what is sure keeps it from trying: a fault of texts that were made afresh, or the second fault in a week.
