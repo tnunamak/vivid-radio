@@ -121,10 +121,31 @@ test("the water waits for whoever still thinks: the start stays with the lead, a
   it.match.take(); const g = player(it); let n = 0; while (g.gone < 160) { it.step(); g.step(); if (++n % 20 === 0 && g.settled) assert.ok(sight(it, g) > .3, `${g.gone.toFixed()} m`) } it.sea.dispose()
 })
 
+// A world that stands elsewhere than the seed says: the one of the wanted size that is nearest to that place is brought there.
+const bring = (it, p, least, most) => { const {atlas} = it.water; let best = null, near = 1e9; atlas.centres(p.x, p.y, p.z, 60, it.t, w => { const d = p.distanceTo(V(w.x, w.y, w.z)); if (!w.vast && w.R > least && w.R < most && d < near) { near = d; best = w } }); [best.x, best.y, best.z] = p; best.when = -1; atlas.pose(best, it.t); return best }
+const pushed = () => { /* the lead is held off the course of the director */ const by = V(); return {by, doors: {probe: {create: () => ({step(frame) { frame.lead.position.add(by) }, dispose() {}})}, calm}} }
+
+test("a start that goes along while a longer way is still being looked through leaves no gap in it", async () => {
+  const {by, doors} = pushed(), it = open(10, {doors}); it.run(start(10)); assert.ok(await look(it, 60)); const r = it.match.ready, from = V().copy(r.from), way = V().copy(r.way), old = r.length + 240 // so far it has been looked through
+  const w = bring(it, from.clone().addScaledVector(way, old + 14), 1.7, 4); assert.equal(it.match.ask({seconds: 120}), true); by.copy(way).multiplyScalar(90); it.step(); assert.equal(it.match.state, "ready"); assert.ok(from.distanceTo(V().copy(r.from)) > 80, "the start did not go along")
+  for (let i = 0; i < 60; i++) it.step(); by.set(0, 0, 0); it.match.take(); const g = player(it); for (let i = 0; i < 300; i++) { it.step(); g.step() } assert.ok(it.water.atlas.hidden.has(w.id), "a world stands in the way, and nobody knows"); it.sea.dispose()
+})
+
+test("a world that has come into the line to the start since it was looked at sends the search elsewhere", () => {
+  let n = 0; const one = open(8); one.run(start(8)); one.match.ask({seconds: 60}); while (!one.match.aim?.found) { one.step(); n++ } const P = one.lead.position.clone(), to = V().copy(one.match.aim); assert.ok(P.distanceTo(to) > 20, `only ${P.distanceTo(to).toFixed()} m to swim`); one.sea.dispose()
+  const it = open(8); it.run(start(8)); it.match.ask({seconds: 60}); for (let i = 1; i < n; i++) it.step(); assert.ok(!it.match.aim?.found); bring(it, P.lerp(to, .5), 3, 8); it.step(); assert.ok(!it.match.aim?.found, "it was not looked at again")
+  while (it.match.state === "looking") it.step(); assert.equal(it.match.state, "ready"); it.sea.dispose()
+})
+
 test("the longest loan keeps to the samples of a step too", () => {
   const it = open(10); it.run(start(10)); assert.equal(it.match.ask({seconds: 1200}), true); let most = 0; while (it.match.state === "looking") { it.step(); most = Math.max(most, it.match.spent) }
   assert.equal(it.match.state, "ready"); assert.ok(it.match.ready.length > 6000); assert.equal(it.match.ask({seconds: 1200}), true); for (let i = 0; i < 300; i++) { it.step(); most = Math.max(most, it.match.spent) } assert.ok(most > 50 && most <= BUDGET, `${most} samples in one step`)
   it.match.take(); it.match.gone = 5; assert.equal(it.match.ask({seconds: 1200 - 5 / 5.2 - .01}), true); for (let i = 0; i < 300; i++) { it.step(); most = Math.max(most, it.match.spent) } assert.ok(most <= BUDGET, `${most} samples in one step`); it.sea.dispose()
+})
+
+test("the many wonders' places along a long way are asked in turns, not all in one step", () => {
+  const it = open(3); it.run(start(3)); assert.equal(it.match.ask({seconds: 1200}), true); let most = 0, found = false; while (it.match.state === "looking") { it.step(); const now = !!it.match.aim?.found; if (now && found) most = Math.max(most, it.match.spent); found = now }
+  assert.equal(it.match.state, "ready"); assert.ok(most > 30 && most < 80, `${most} samples in one step, with the search over`); it.sea.dispose()
 })
 
 test("it can be given back in every state and at every tenth, without a jump, and the sea is whole again", async t => {
