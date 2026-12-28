@@ -21,21 +21,23 @@ const game = async () => { const sound = import(RIVER + "sound.mjs").catch(() =>
 /** page: the window. below: the line of the settings under which this one stands. visible(): does the radio show the sea? home(): somebody has come home, and the radio shows itself again. */
 export function createHost({page = window, below = null, visible = () => true, home = () => {}, load = files}) {
   const back = createBack(page), games = createSwitch((() => { try { return page.localStorage } catch { return null } })()), can = suits(page), line = can && below ? lineIn(page.document, below, games) : () => {}
-  let all = null, coming = null, river = null, world = null, canvas = null, gone = false
+  let all = null, coming = null, river = null, world = null, canvas = null, gone = false, owed = false // owed: it was turned on, and no sea has been built with the match since
   const fetched = () => coming ??= load().then(got => { all = got; make(); return true }, () => { coming = null; return false }) // a weak signal: the sea is whole without it
   function make() {
     if (gone || river || !all || !games.on) return
-    river = all.page.createRiver({load: game, sound: soundOf(page), station: stationOf(page), cuesFrom: all.cues.cuesFrom, page, stop: () => games.turn(false), moved: on => { if (on) return back.set(host, () => river.end()); back.clear(host); home() }})
+    river = all.page.createRiver({load: game, sound: soundOf(page), station: stationOf(page), cuesFrom: all.cues.cuesFrom, page, stop: () => games.turn(false), moved: on => { if (on) { world?.hand?.home(); /* whoever still held the view lets go of it here: no lifted finger reaches it from now on (live.js) */ return back.set(host, () => river.end()) } back.clear(host); home() }})
     if (world) river.built(world, canvas)
   }
-  const deaf = games.hear(on => { river?.rest(!on); if (on) { make(); fetched() } })
+  const deaf = games.hear(on => { river?.rest(!on); if (owed = on) { make(); fetched() } })
   const host = {
     /** The one step in the page's history, which the openings share when they are there too (doors.js). */
     back,
     /** Asks for the files, if there is to be a match here at all. True once they are there. Never fails. */
     ready: async () => can && games.on && fetched(),
     /** What the sea takes in: calm water stands before the match that swims in it, and what else there is (others) between them. Undefined when there is nothing. A sea that was built without them has no match. */
-    parts: others => all && games.on ? {calm: all.calm, ...others, river: all.river} : others,
+    parts(others) { if (!all || !games.on) return others; owed = false; return {calm: all.calm, ...others, river: all.river} },
+    /** Somebody has turned it on, and the sea on the page was built while it was off. No heart could come in it, so it has to be built once more. */
+    get lacks() { return owed && games.on && !!all && !!world && !world.water.match },
     /** Somebody is in a match, or reads how it ended. */
     get on() { return !!river?.on },
     /** What the radio plays, before every step of the sea: the recording, what the sea hears of it, the place in it, whether it plays, and how loud it is. */

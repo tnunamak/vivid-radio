@@ -265,7 +265,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const play = new URLSearchParams(location.search).get("sea") === "play"
   // &river: a match in the sea itself, on trial. Nobody else loads a byte of it.
   const river = new URLSearchParams(location.search).has("river") ? (await files(import("./river-host.js"))).createHost({below: $("lensBtn")?.closest(".settings-row"), visible: () => $("tune")?.style.display === "none", home: () => setImmersive(false)}) : null
-  const [arc, reading, direction, score, games] = await files(Promise.all([...["arc", "reading", "direction", "score"].map(name => import(API + name + ".mjs")), play ? import("./doors.js") : null, river?.ready()]))
+  const [arc, reading, direction, score, games] = await files(Promise.all([...["arc", "reading", "direction", "score"].map(name => import(API + name + ".mjs")), play ? import("./doors.js") : null, river?.ready()])).catch(error => { river?.dispose(); throw error })
   const kit = {composeArc: arc.composeArc, reader: reading.reader, blank: reading.blank, direction: direction.direction, present: direction.present}
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   const visit = visitSeed(location.search)
@@ -459,7 +459,9 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     lensRow.hidden = false; window.jamFilmReady = false; clearLight()
     clearTimeout(timer); id = ""
     for (const event of ["playing", "emptied", "loadedmetadata"]) audio.removeEventListener(event, follow)
-    lost = true; arriving = false; building = false; clearPictures(); hint?.remove(); back.remove(); ways.innerHTML = oldWays; delete window.__sea; doors?.dispose(); doors = null; river?.dispose(); cancelAnimationFrame(frameId); if (canvas) showCanvas(old); webgpu?.close?.(); world?.dispose(); world = null; if (recover) fallback()
+    lost = true; arriving = false; building = false; clearPictures(); hint?.remove(); back.remove(); ways.innerHTML = oldWays; delete window.__sea; cancelAnimationFrame(frameId)
+    // Whatever goes wrong in a game or in the match, the page gets its own picture back.
+    try { doors?.dispose() } finally { doors = null; try { river?.dispose() } finally { if (canvas) showCanvas(old); webgpu?.close?.(); world?.dispose(); world = null; if (recover) fallback() } }
   }
 
   const clock = createWorldClock()
@@ -495,13 +497,14 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   let tapped = -1e9
   listenToHands(window, {over: e => !lost && !host.playing?.() && e.target === canvas, hand: () => building || lost || host.playing?.() || driving?.() || river?.on /* whoever plays holds nothing of the sea */ ? null : world?.hand ?? null, swims: mine,
     tap: e => {
+      if (river?.on) return // a finger from before the match is lifted
       const twice = e.timeStamp - tapped < 350; tapped = twice ? -1e9 : e.timeStamp
       if (doors?.tap(e)) return
       if (twice && world?.hand?.taken) { world.hand.home(); answer("reset", e.pointerType); return }
       if (document.body.classList.contains("immersive")) { setImmersive(false); answer("leave", e.pointerType) }
     },
     fly: games ? at => { const steer = games.steerTo(at, canvas.getBoundingClientRect()); if (world) world.frame.steer = steer }
-      : (at, from) => { if (reduced.matches) return // less motion: the lead keeps its own slow way
+      : (at, from) => { if (reduced.matches || at && river?.on) return // less motion: the lead keeps its own slow way. And in a match it is not theirs
         const x = at ? (at.x - from.x) / REACH : 0, y = at ? (from.y - at.y) / REACH : 0, l = Math.max(1, Math.hypot(x, y)); world?.hand?.swim(at && {x: x / l, y: y / l}); },
     used: (what, pointer) => { answer(acts[what], pointer); hint?.firstChild.remove(); hint = null; if (what === "home") return; try { store?.setItem("jj-sea-hand2", "1") } catch { /* told again next time */ } }})
   // What the hand can do, until it has done it once. And that the page notes its pace, once, in the open and before the first number leaves.
@@ -536,6 +539,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (doors?.inside || missing() && inGame()) { clock.reset(); ticks = 0; pictured = false; wake(); return }
     if (missing()) { build().then(wake, fall); return }
     if (!world) return // the first build has yet to begin, and it wakes the page itself
+    if (river?.lacks && !arriving && !inGame()) { again(); return } // Games in the sea was turned on
     const gl = world.renderer.getContext()
     settled(gl); if (lost) return
     if (pictured) ticks++

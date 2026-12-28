@@ -50,6 +50,12 @@ test("the line in the settings turns it off and on at once, forgets the hearts t
 test("turned on in the middle of a visit, it is loaded then and joins the radio", async () => {
   const s = stub(), p = phone({had: {"jj-sea-games": "off"}}), host = createHost({page: p.page, below: p.lens}); await host.ready(); host.built({water: {}}, {}); p.button.onclick(); await new Promise(setImmediate); assert.deepEqual(s.asked, FILES); assert.equal(s.said.at(-1), "built"); assert.ok(host.parts()); host.dispose()
 })
+test("a sea that was built while it was off has no match, so it is built once more after it was turned on, and only then", async () => {
+  const s = stub(), p = phone({had: {"jj-sea-games": "off"}}), host = createHost({page: p.page, below: p.lens}), bare = {water: {}}, settled = () => new Promise(setImmediate); await host.ready(); assert.equal(host.parts(), undefined); host.built(bare, {}); assert.equal(host.lacks, false)
+  s.fails = true; p.button.onclick(); await settled(); assert.equal(host.lacks, false, "nothing to build it with yet"); p.button.onclick(); s.fails = false; p.button.onclick(); assert.equal(host.lacks, false); await settled(); assert.equal(host.lacks, true); p.button.onclick(); assert.equal(host.lacks, false, "off again"); p.button.onclick(); assert.equal(host.lacks, true)
+  host.parts(); assert.equal(host.lacks, false, "asked for once, whatever comes of it"); host.built({water: {match: {}}}, {}); p.button.onclick(); p.button.onclick(); assert.equal(host.lacks, false, "this sea has its match already"); host.dispose()
+  const live = code("live.js"), at = live.indexOf("river?.lacks && !arriving && !inGame()) { again(); return }"); assert.ok(at > live.indexOf("  function picture(now)") && at < live.indexOf("world.pace.tick(elapsed)"), "before anything of this picture has begun")
+})
 test("Back leads home from a match and from a game behind an opening, in both orders, and the page is never left", async () => {
   for (const order of ["match first", "game first"]) {
     const s = stub(), p = phone(), homes = [], host = createHost({page: p.page, home: () => homes.push("radio")}), {back} = host, doors = {name: "doors"}; await host.ready(); let game = false; const enter = () => { game = true; back.set(doors, () => { game = false; back.clear(doors) }) }
@@ -67,6 +73,14 @@ test("a fault of the match keeps nothing of the page", async () => {
 test("without &river in the address nobody loads a byte of it, and no other file of the sea knows of the match", () => {
   const live = code("live.js"), bare = name => code(name).replace(/\/\/.*$|\/\*.*?\*\//gm, ""), mine = /\.\/(river[\w-]*|calm)\.js/; assert.equal(live.match(/river[\w-]*\.js/g).length, 1); assert.match(live, /river = new URLSearchParams\(location\.search\)\.has\("river"\) \? \(await files\(import\("\.\/river-host\.js"\)\)\)\.createHost\(/)
   for (const name of ["sea.js", "early.js", "director.js", "garden.js", "door.js", "doors.js", "pearls.js", "back.js"]) assert.doesNotMatch(bare(name), mine, name)
-  assert.match(live, /mine = \(\) => !games && /, "the listener takes the lead along wherever there are no openings, match or not"); assert.match(live, /river\?\.on \/\*[^*]*\*\/ \? null : world\?\.hand/, "no key and no wheel reaches the listener's hand during a match")
+  assert.match(live, /mine = \(\) => !games && /, "the listener takes the lead along wherever there are no openings, match or not"); assert.match(live, /river\?\.on \/\*[^*]*\*\/ \? null : world\?\.hand/, "no key and no wheel reaches the listener's hand during a match"); assert.match(live, /tap: e => \{\s+if \(river\?\.on\) return/); assert.match(live, /at && river\?\.on\) return/, "nor does a finger that was there before it")
   assert.doesNotMatch(code("river-switch.js") + code("river-host.js").replace(/^const files = .*$|^const game = .*$/gm, ""), /import\(/, "what is loaded stands in two lines")
+})
+test("whatever goes wrong in a game or a match when the sea stops, the page gets its own picture back", () => {
+  const live = code("live.js"), from = live.indexOf("  function stop(recover = true)"), body = live.slice(from, live.indexOf("\n  }\n", from) + 4), names = ["webgpu", "lensRow", "clearLight", "clearTimeout", "audio", "follow", "clearPictures", "hint", "back", "ways", "cancelAnimationFrame", "showCanvas", "fallback", "window", "leaveGpu", "river", "canvas", "old", "oldWays", "timer", "frameId"], nothing = () => {}
+  for (const broken of [[], ["doors"], ["river"], ["doors", "river"]]) {
+    const did = [], part = name => ({dispose() { did.push(name); if (broken.includes(name)) throw Error(name) }}), values = {webgpu: null, lensRow: {}, audio: {removeEventListener: nothing}, back: {remove: nothing}, ways: {}, window: {}, river: part("river"), canvas: {}, old: "old", showCanvas: x => did.push(x), fallback: () => did.push("usual world")}
+    const stop = new Function(...names, "doors", "world", `let lost = false, leaving = false, arriving, building, id; ${body}; return stop`)(...names.map(n => n in values ? values[n] : n === "hint" ? null : nothing), part("doors"), part("sea")); if (broken.length) assert.throws(stop); else stop()
+    assert.deepEqual(did, ["doors", "river", "old", "sea", "usual world"], broken.join())
+  }
 })

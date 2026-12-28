@@ -14,7 +14,7 @@ import {cuesFrom} from "../public/sea/cues.js"
 registerHooks({resolve: (name, from, next) => next(/\/world\/\w+\.mts$/.test(from.parentURL) ? name.replace(/\.mjs$/, ".mts") : name, from)}); const {readScore} = await import("../world/score.mts")
 // A whole match through both halves of the picture, with the real rules, a made-up song, a made-up thumb, and a director who goes on writing his own lens and lead.
 const three = pathToFileURL(createRequire(import.meta.url).resolve("three").replace("three.cjs", "three.module.js")).href, THREE = await import(three), dir = mkdtempSync(join(tmpdir(), "sea-river-"))
-for (const name of ["river-note", "river-switch", "river-lines", "river-call", "river-belief", "river", "river-page"]) writeFileSync(join(dir, name + ".mjs"), readFileSync("public/sea/" + name + ".js", "utf8").replaceAll("/vendor/three-160.module.js", three).replace(/\.\/(river[\w-]*)\.js/g, "./$1.mjs"))
+for (const name of ["river-note", "river-switch", "river-lines", "river-call", "river-belief", "river", "river-page", "back"]) writeFileSync(join(dir, name + ".mjs"), readFileSync("public/sea/" + name + ".js", "utf8").replaceAll("/vendor/three-160.module.js", three).replace(/\.\/(river[\w-]*|back)\.js/g, "./$1.mjs"))
 const sea = await import(pathToFileURL(join(dir, "river.mjs"))), page = await import(pathToFileURL(join(dir, "river-page.mjs"))), call = await import(pathToFileURL(join(dir, "river-call.mjs"))); rmSync(dir, {recursive: true})
 const song = Array.from({length: 60 * 200}, (_, i) => ({beat: i % 30 === 0, release: [1500, 3300, 5100, 7200].some(t => i >= t && i < t + 60) ? 1 : 0, level: .5}))
 
@@ -290,11 +290,18 @@ test("another match begins at once in the calm water that is left, and otherwise
   const o = await ended(false); o.plays = false; await o.run(1); o.match.short = true; o.match.leaves(60); const old = o.match.ready; o.kid("again").onclick(); await o.run(4); assert.notEqual(o.match.ready, old); assert.equal(o.river.view.phase, "ready"); assert.ok(o.lead.position.distanceTo(o.match.ready.from) < 12, "the lens has gone to the new water, not back to the old")
 })
 test("calm water is looked for unseen, then the heart comes, and it gives way to whatever else takes the sea", async () => {
-  const s = around(), seen = () => s.layer.classList.contains("on"); s.match.none = s.alone = true; await s.run(page.REST + 20); assert.equal(s.water.river ?? null, null); assert.ok(!s.river.on && !seen()); assert.notEqual(s.calls.at(-1), "give", "the sea may still find some")
+  const s = around(), seen = () => s.layer.classList.contains("on"); s.match.none = s.alone = true; await s.run(page.REST + page.HOLDS - 3); assert.equal(s.water.river ?? null, null); assert.ok(!s.river.on && !seen()); assert.notEqual(s.calls.at(-1), "give", "the sea may still find some")
   s.match.none = false; s.match.find(155 * 5.2); await s.run(3); assert.ok(s.water.river.call.shown); assert.ok(!seen() && !s.view.document.body.classList.contains("atDoor")); assert.deepEqual(s.homes, []); assert.ok(s.camera.position.equals(s.own.c) && s.lead.position.equals(s.own.p), "the sea swims on")
   s.busy = true; await s.run(call.CALL.sinks + .2); assert.equal(s.water.river, null); assert.equal(s.calls.at(-1), "give"); assert.equal(s.ribbons().visible, false); assert.deepEqual(s.homes, [])
   const t = around(); t.match.none = true; await t.run(page.REST + 5); t.busy = true; await t.run(.1); assert.equal(t.calls.at(-1), "give")
   const u = around(); let asked = 0; u.match.ask = () => { asked++; u.match.refused = true; return true }; await u.run(page.REST + 20); assert.equal(asked, 1, "a sea without room is left alone for a while"); await u.run(call.CALL.again); assert.equal(asked, 2); await u.run(300); assert.equal(asked, call.CALL.tries, "and in one song it is not asked for ever"); u.song = "next"; u.at = 0; await u.run(page.REST + 1); assert.equal(asked, call.CALL.tries + 1)
+})
+test("the sea is never held longer than twenty seconds for a heart that has not come, and later it is tried again", async () => {
+  assert.equal(page.HOLDS, 20)
+  for (const late of [99, 14]) { // the water never comes, or it comes late and then a rock is behind the heart
+    const s = around(); s.match.none = s.alone = true; s.water.clear = () => 0; let held = 0, most = 0; const look = () => { if (s.match.state === "none") { held = 0; return } most = Math.max(most, ++held); if (held === late * 60) { s.match.none = false; s.match.find(155 * 5.2) } }
+    await s.run(page.REST + page.HOLDS + 2, look); assert.ok(most > 19 * 60 && most < 20.2 * 60, `held for ${most / 60} s`); assert.equal(s.calls.at(-1), "give"); assert.equal(s.water.river ?? null, null); assert.equal(s.match.asked.length, 1)
+    s.match.none = false; s.water.clear = () => 9; await s.run(CALL.again - 5); assert.equal(s.match.asked.length, 1, "it is left alone for a while"); await s.run(12); assert.ok(s.water.river?.call?.shown, "then the heart comes") }
 })
 test("whoever taps for another match waits as long as the sea looks for its water, and no longer", async () => {
   const s = await ended(true); s.plays = false; s.match.leaves(20); s.match.none = true; s.kid("again").onclick(); await s.run(60); assert.ok(s.river.on, "the sea may still find some"); await s.run(7); assert.equal(s.river.on, false)

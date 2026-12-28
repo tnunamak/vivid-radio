@@ -1,3 +1,6 @@
+/** What the page looks like while somebody is away from the radio, in a game or in a match: it carries the class atDoor, the radio's own words and buttons are gone, for the eye and for keys, and the sea has the whole picture. */
+export const AWAY = `body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.atDoor :is(.shell,.welcome,#rising){visibility:hidden}`
+
 /** The phone's own Back leads to the sea and never off the page: one step in the history from the moment somebody sets out until they are home. */
 export function createTrail(history) {
   const here = () => history.state?.door === 1; let going = false // a step back that was asked for and has not been taken yet

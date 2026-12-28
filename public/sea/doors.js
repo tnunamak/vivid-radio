@@ -6,7 +6,7 @@
 // door.js carries the lens there and back. This file has the picture, the page, the words beside the opening, and the way back.
 // No game knows about the sea: the games page hears of it by seaDoor alone (play/next/page.mjs).
 import * as THREE from "/vendor/three-160.module.js"
-import {createBack} from "./back.js"
+import {AWAY, createBack} from "./back.js"
 import * as door from "./door.js"
 import * as pearls from "./pearls.js"
 export const parts = {door, pearls}
@@ -46,7 +46,7 @@ export function createDoors({reduced, wake, setImmersive, visible = () => true, 
   style.textContent = `#doorGame,#doorCover{position:fixed;z-index:0;left:0;top:0;width:100%;height:100%;border:0}
 #doorCover{z-index:1;opacity:0;visibility:hidden;background:#06111b;transition:opacity .35s,visibility .35s}#doorCover.on{opacity:1;visibility:visible}#doorCover img{width:100%;height:100%;object-fit:cover;display:block}
 #doorCover button{position:absolute;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s}#doorCover.long button{opacity:1;visibility:visible}
-body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.atDoor :is(.shell,.welcome,#rising){visibility:hidden}#abyss.gone{visibility:hidden}
+${AWAY}#abyss.gone{visibility:hidden}
 #doorSign,#doorCover button{min-height:48px;padding:8px 20px;border-radius:28px;border:0;background:#06111bb8;color:var(--paper);font:650 16px/1.2 var(--font);white-space:nowrap;cursor:pointer}
 #doorSign{position:fixed;z-index:1;left:0;top:0;opacity:0;pointer-events:none;transition:opacity .5s}#doorSign:is(.on,:focus-visible){opacity:1;pointer-events:auto}`
   cover.append(image, out); sign.hidden = true; document.head.append(style); document.body.append(cover, sign)
