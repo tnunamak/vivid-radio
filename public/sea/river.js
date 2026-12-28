@@ -115,7 +115,7 @@ export function create(ctx) {
       // While the words of a first match mean this line, and when a swipe has missed it, it is lit and breathes: "it" is neither the rival nor the heart.
       const bx = (ax + zx) / 2 - y / s * sag, by = (ay + zy) / 2 + x / s * sag, bright = Math.max(means, missed) * (.8 + .2 * Math.sin(t * 6)); if (bright > .01) line(LINE, ax, ay, bx, by, zx, zy, 17, 17, COLOURS[h.holder], 1.3, .34 * bright)
       const hot = over ? .5 : clamp((l.at * s - rim) / Math.max(1, s - rim - r * .55), .1, .9), wide = 4.6 + 3 * bright, light = 1 + 1.1 * bright, told = h.holder && !over ? water.river?.belief : null
-      if (told) told.thread({line, LINE, i: h.holder, t, ax, ay, zx, zy, ux: x / s, uy: y / s, tower: seen[h.holder], wide, colour: COLOURS[h.holder], light, hot, warn})
+      if (told) told.thread({line, LINE, i: h.holder, t, ax, ay, zx, zy, ux: x / s, uy: y / s, wide, colour: COLOURS[h.holder], light, hot, warn})
       else line(LINE, ax, ay, bx, by, zx, zy, wide, wide, COLOURS[h.holder], light, 1, hot, warn)
       lines.dim = drawn
     }
@@ -133,7 +133,7 @@ export function create(ctx) {
     if (held && !over) for (let i = 0; i < 3; i++) { const p = us[i], coil = p.mode === "coil" ? p.k : i === l.from ? l.warn * (p.mode === "leap" ? 0 : 1) : 0; if (i === h.holder || !coil || i && water.river?.belief) continue
       const cx = tower.x + (hx - tower.x) * l.at - p.x, cy = tower.y + (hy - tower.y) * l.at - p.y, s = Math.hypot(cx, cy) || 1, end = s - 4, start = Math.min(26, end - 62), x = cx / s, y = cy / s, mid = (start + end) / 2
       line(SIGN, p.x + x * start, p.y + y * start, p.x + x * mid, p.y + y * mid, p.x + x * end, p.y + y * end, 16, 6, COLOURS[i], 1, 1, t * 3 % 1, Math.max(1, (end - start) / 26), .2 + .8 * coil) }
-    water.river?.belief?.show({line, rivals, seen, us, heart, at: l.at, t, over, f, Y, v, w, point, SIGN, COLOURS})
+    water.river?.belief?.show({line, LINE, rivals, seen, us, heart, at: l.at, t, over, f, Y, v, w, point, SIGN, COLOURS})
     if (dark > .01) line(NIGHT, 200, -150, 200, 400, 200, 950, 600, 600, DARK, 1, .8 * dark, us[0].x, us[0].y)
     lines.end()
   }

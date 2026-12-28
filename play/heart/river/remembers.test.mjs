@@ -74,14 +74,15 @@ function told(seed,evening,b,opts={}){
   const all=[],now=[null,null,null];match(seed,evening,b,{...opts,each(s,m){for(const i of[1,2]){const t=m.tells(i),p=s.players[i],h=s.heart,me=s.players[0];let q=now[i]
     if(t){if(!q)q=now[i]={i,says:Math.sign(t),from:s.tick,grows:[],apart:[],far:[],coils:-1,mine:h.tower===0,sure:Math.abs(2*m.believes-1)};assert.equal(Math.sign(t),q.says,"it changes its mind");assert.ok(Math.abs(t)>=(q.grows.at(-1)??0)&&Math.abs(t)<=1,"it grows");q.grows.push(Math.abs(t));if(q.coils<0&&coiled(s,i))q.coils=s.tick
       if(t<0){const d=m.drop(i),u=crossing(s),lx=me.x+u*(h.x-me.x)-p.x,ly=me.y+u*(h.y-me.y)-p.y,x=d.x-p.x,y=d.y-p.y;assert.equal(h.tower,0,"only a heart that I hold can be dropped");q.apart.push(Math.abs(Math.atan2(lx*y-ly*x,lx*x+ly*y))*180/Math.PI);q.far.push(Math.hypot(x,y));q.at={x:d.x,y:d.y}}}
-    else if(q&&!q.end){q.end=s.tick;q.what=leaping(s,i)?"leap":p.tired?"broken":h.tower>=0&&h.tower!==i?"dropped":"free";q.to=drops(s,i)?{x:p.ax,y:p.ay}:null;q.near=1e9;all.push(q);if(q.what!=="leap")now[i]=null}
+    else if(q&&!q.end){q.end=s.tick;q.free=h.tower<0;q.what=leaping(s,i)?"leap":p.tired?"broken":h.tower>=0&&h.tower!==i?"dropped":"free";q.to=drops(s,i)?{x:p.ax,y:p.ay}:null;q.near=1e9;all.push(q);if(q.what!=="leap")now[i]=null}
     else if(q){q.gone||=h.tower!==0;if(leaping(s,i)&&h.tower>=0)q.near=Math.min(q.near,q.to?Math.hypot(p.x-q.to.x,p.y-q.to.y):0);else now[i]=null}}}});return all}
 test("the sign never lies: it ends in a leap to the very place it pointed to, at the line or at the drop, or in no leap",()=>{
   const n={line:0,drop:0,kept:0,broken:0,dropped:0,free:0};for(let seed=1;seed<=16;seed++)for(const q of told(seed,7,.6,{lets:()=>seed%2})){if(q.what!=="leap"){n[q.what]++;continue}
     n[q.to?"drop":"line"]++;assert.equal(q.says,q.to?-1:1,"it pointed to the other one");assert.equal(q.grows.at(-1),1)
     // If the heart comes free of anybody meanwhile, the leap bends to it.
     if(q.to&&!(seed%2)&&!q.gone){n.kept++;assert.ok(q.near<1e9);assert.ok(Math.hypot(q.to.x-q.at.x,q.to.y-q.at.y)<12,"the place jumps at the leap");assert.ok(q.near<12,`${q.near} away from where it pointed`)}
-    const secs=(q.end-q.from)/HZ;assert.ok(secs>=.55&&secs<=.33+WIND+SURE+.03,`${secs}`)}
+    // A heart that comes free under the coil is leapt at then and there.
+    const secs=(q.end-q.from)/HZ;assert.ok((secs>=.55||q.free)&&secs<=.33+WIND+SURE+.03,`${secs}`)}
   assert.ok(n.line>20&&n.drop>10&&n.kept>5,JSON.stringify(n))
 })
 test("the ribbon to the drop is long from its first moment, and its place lies clearly elsewhere than the line",()=>{
@@ -210,11 +211,12 @@ function robber(seed,evening,tune,turns,{secs=60,each=()=>{}}={}){
   return s
 }
 const mark=s=>createHash("sha256").update(JSON.stringify(s)).digest("hex").slice(0,16)
-test("a match by the rules before the rivals counted feints is shown as it was, and so is every match without a memory",()=>{
-  // These marks were taken before there was a third set of rules.
-  for(const[seed,evening,turns,was]of[[3,3,"BBS","182516c5425a7857"],[8,5,"BBS","6c1e3e41d9b325e3"],[12,7,"BBBS","2ba4cf29351b6f04"]]){
-    const old=robber(seed,evening,{believes:.4,rules:2},turns),now=robber(seed,evening,{believes:.4,rules:RULES},turns);assert.equal(mark(old),was,`evening ${evening}`);assert.notEqual(mark(now),was,`evening ${evening}: the feints decide something`)
-    assert.equal(recorded.tune({s:old}).rules,2,"seen again it still says by which rules it was played");assert.equal(recorded.tune({s:now}).rules,RULES)}
+test("a match by older rules is shown as it was, and so is every match without a memory",()=>{
+  // The marks of rules 2 were taken before there was a third set of rules, those of rules 3 before there was a fourth.
+  for(const[seed,evening,turns,...marks]of[[3,3,"BBS","182516c5425a7857","7b3840b5b1923200"],[8,5,"BBS","6c1e3e41d9b325e3","050f9c60264e58ca"],[12,7,"BBBS","2ba4cf29351b6f04","cba899d9931c9c81"]]){
+    const now=robber(seed,evening,{believes:.4,rules:RULES},turns);assert.equal(recorded.tune({s:now}).rules,RULES)
+    marks.forEach((was,n)=>{const rules=n+2,old=robber(seed,evening,{believes:.4,rules},turns);assert.equal(mark(old),was,`evening ${evening}, rules ${rules}`);assert.notEqual(mark(now),was,`evening ${evening}: the feints decide something`)
+      assert.equal(recorded.tune({s:old}).rules,rules,"seen again it still says by which rules it was played")})}
   for(const[evening,was]of[[1,"34e20562da88c4a5"],[2,"bf67aa56844ae23d"],[7,"93f03d9bd1309dff"]])assert.equal(mark(robber(4,evening,{},"BBS")),was,`evening ${evening}, nobody remembers`)
 })
 // Rival 1 has the heart and only looks on, while strikes at it leap or are broken off. Nothing else happens.
@@ -228,6 +230,32 @@ test("after two feints that it has seen a rival holds on, and each strike that i
   assert.equal(GRIPS,2)
   assert.equal(says("BBBB"),"0111");assert.equal(says("BBSB"),"0101");assert.equal(says("BBBSS"),"01100","more than two count as two");assert.equal(says("SSSBB"),"00001","a strike is no debt");assert.equal(says("BSBSBS"),"000000");assert.equal(says("BBBB",2),"0000")
   const q=shown();q.feint();q.wait(60);q.feint();q.wait(8);assert.equal(q.m.holds(1),false,"it knows only what it has had time to see");q.wait(60);assert.equal(q.m.holds(1),true)
+})
+// Two rivals and a player who only looks on, from the side. each: after every step.
+function lookOn(seed,evening,each,rules=RULES,secs=90){
+  const s=start(seed,{evening,believes:START,rules}),due=[["d",200,660]],p=s.players[0]
+  for(let t=1;t<=secs*HZ;t++){if(t%66===0)due.push(["w",0,0]);if(t%(26*HZ)===0)due.push(["w",-5000,60]);if(t%12===5){const x=(s.heart.x>200?70:330)-p.x,y=Math.max(200,Math.min(600,s.heart.y+60))-p.y,d=Math.hypot(x,y);due.push(["m",200+(d>25?x/d*40:0),660+(d>25?y/d*40:0)])}step(s,due);each(s)}
+}
+test("one rival fools the other before the player's eyes: it breaks off until the other one holds on, and then strikes in earnest; by older rules, and at the player, no rival ever feints",()=>{
+  let bluffs=0,wound=0,matches=0,robbed=0;for(let seed=1;seed<=40;seed++){let was=[-1,-1,-1],at=[-1,-1,-1],n=[0,0,0],two=0,cuts=0,sly=new Set()
+    lookOn(seed,FROM+seed%5,s=>{for(const i of[1,2]){const v=s.players[i].strike;if(was[i]<0&&v>=0)at[i]=s.heart.tower;if(was[i]>=0&&v<0&&was[i]<s.k.coil*HZ-1&&s.heart.tower===at[i]){bluffs++;sly.add(i);assert.notEqual(at[i],0,"it feints at the player")}was[i]=v
+        const f=s.memory.fooled(i);assert.ok(f>=0&&f<=GRIPS);assert.equal(s.memory.holds(i),f===GRIPS);if(f>n[i]){wound++;assert.equal(f,n[i]+1,"one loop for one feint");if(f===GRIPS){two=3-i;cuts=s.cuts}}n[i]=f}
+      if(two&&s.cuts>cuts){robbed+=s.spark.i===two;two=0}})
+    assert.ok(sly.size<2,"only one of them fools the other in a match");matches+=sly.size}
+  assert.ok(matches>=30,`in ${matches} of 40 matches`);assert.ok(wound>=.7*bluffs,`${wound} of ${bluffs} feints were seen through`);assert.ok(robbed>=5,`${robbed} robbed`)
+  for(const rules of[2,3])for(let seed=1;seed<=8;seed++){let was=[-1,-1,-1];lookOn(seed,7,s=>{for(const i of[1,2]){const v=s.players[i].strike;assert.ok(!(was[i]>=0&&was[i]<s.k.coil*HZ-1&&v<0&&s.heart.tower>0),"it feints by old rules");was[i]=v}},rules)}
+})
+test("all who strike share one count: what one swimmer has fooled a rival into, another one may use, and only a strike at that rival counts",()=>{
+  const q=shown(),p=q.s.players[2],by2=()=>{q.wait(24,n=>{p.strike=n});p.strike=-1;q.wait(60)};by2();assert.equal(q.m.fooled(1),1);assert.equal(q.m.holds(1),false);by2();assert.equal(q.m.holds(1),true,"it holds on under the player's strike too");assert.equal(q.strike(),false);q.wait(60);assert.equal(q.m.fooled(1),1)
+  // A strike at somebody else takes nothing back, and a feint at somebody else fools only that one.
+  q.s.heart.tower=2;q.wait(60);q.strike();q.wait(60);q.feint();q.wait(60);assert.equal(q.m.fooled(1),1);assert.equal(q.m.fooled(2),1)
+  const o=shown(3);o.wait(24,n=>{o.s.players[2].strike=n});o.s.players[2].strike=-1;o.wait(60);assert.equal(o.m.fooled(1),0,"by the third set of rules each has a count of its own")
+})
+test("the thread changes only while nobody strikes, whoever has struck before",()=>{
+  let changes=0;for(let seed=1;seed<=24;seed++){let n="00";lookOn(seed,7,s=>{const now=`${s.memory.fooled(1)}${s.memory.fooled(2)}`;if(now!==n){changes++;n=now;assert.ok(s.players.every(p=>p.strike<=1),"somebody is striking")}})}
+  assert.ok(changes>40,`${changes}`)
+  // Rival 2 breaks off while the player's strike is on: rival 1 has seen it, and says so only afterwards.
+  const q=shown(),{players}=q.s;q.feint();q.wait(60);q.wait(24,n=>{players[2].strike=n});players[2].strike=-1;for(let n=0;n<80;n++){players[0].strike=n;q.wait(1);assert.equal(q.m.fooled(1),1,`step ${n}`)}players[0].strike=-1;q.wait(2);assert.equal(q.m.fooled(1),2);
 })
 test("what the thread says is kept: under a strike at a tight one no rival ever lets go",()=>{
   let loose=0;for(let seed=1;seed<=60;seed++){const q=shown(RULES,seed),r=shown(RULES,seed);for(const o of[q,r]){o.feint();o.wait(60)}q.feint();q.wait(60);assert.equal(q.m.holds(1),true);assert.equal(q.strike(),false,`seed ${seed}: it let go`);assert.ok(q.kept,"it says so until the strike is over");q.wait(60);assert.equal(q.m.holds(1),false);assert.equal(r.m.holds(1),false);loose+=r.strike()}
