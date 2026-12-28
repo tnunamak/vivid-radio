@@ -3,6 +3,7 @@
 import { clamp } from "../../kit/run.mjs";
 import { rolesOf } from "../../kit/roles.mjs";
 import { REACH, start, step } from "./rules.mjs";
+import { weary } from "./water.mjs";
 
 const IDLE = { bank: 0, pull: 0 }, TAU = Math.PI * 2;
 export const ASIDE = .95, GAP = 1.5;
@@ -42,6 +43,10 @@ export const comes = (s, soon) => !s.over && s.rings[0].h > s.rings[1].h && soon
 // He gets through whichever way one swims. But who pulls down meanwhile is wide and slow, and soon through him again: that wins twice
 // as many races as doing nothing (race.test.mjs).
 export const ANSWER = "Pull down!";
+// A ring that nobody steers loses its spin. A thumb that is held up does steer, for its owner, but only the way up does something:
+// who lets go and pulls up again each second wins half as many races again as who holds.
+export const WAKE = "Steer to speed up!", AGAIN = "Let go and pull up again!";
+export const slow = (s, tired = weary(s.rings[0], s.sea)) => s.rings[1].h - s.rings[0].h < 1.5 ? "" : tired > .5 ? WAKE : tired > .2 && s.rings[0].pull < -.4 ? AGAIN : "";
 
 // What a pass was worth, by the race itself: how far the two moved against each other from half a second before it until half a
 // second after. feed it after every step.
