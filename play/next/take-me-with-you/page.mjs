@@ -21,6 +21,9 @@ import { FULL, LEAVES, SHORT, title } from "./title.mjs";
 import { smooth } from "./lens.mjs";
 import { asked, fork } from "./fork.mjs";
 import { trial } from "./trial.mjs";
+import { before, plain, today } from "../../kit/today.mjs";
+import * as daily from "./daily.mjs";
+import { SLOW, shade } from "./alone.mjs";
 
 // The end of a race in seconds: [from, takes]. The dance in the moon is seen first, or how the others get in. Then
 // the sky draws back, and there is the chain.
@@ -67,6 +70,9 @@ function play() {
   const winner = document.querySelector("#winner"), margin = document.querySelector("#margin");
   const onward = document.querySelector("#onward"), wrong = document.querySelector("#missing"), cause = document.querySelector("#missing b"), remedy = document.querySelector("#missing span");
   const tries = trial(), ask = document.querySelector("#ask"), question = document.querySelector("#ask b"), answer = document.querySelector("#ask span"), ends = ["#one", "#other"].map(q => document.querySelector(q)); let moment = null, missedIt = 0, side = [], stale = false; // side: the touches of what is only tried.
+  // Today's moon. day: its date, while it is the one of the race on the page. awaited: somebody new came for it by a link, and first races as everybody does.
+  const days = daily.races("takeme:today"), door = document.querySelector("#today"), begins = document.querySelector("#begins"), [title1, title2] = ["b", "span"].map(q => begins.querySelector(q)); let day = null, awaited = false, owned = 0, idles = 0;
+  let felt = { due: false, on: false, much: 0 }; // Alone in the moon for the first time (./alone.mjs).
   // stale: this thumb lay there before the race had the glass again.
   const firstLight = document.querySelector("#first-light");
   // The name comes only when the page is opened, whole for whoever is new here and short for everybody else.
@@ -98,12 +104,14 @@ function play() {
   const form = lesson.wanted ? FULL : SHORT;
   // The sea goes on under the thumb, and the race as it is now is put aside until that has been tried. The race stays the
   // same object all the time, for whoever looks at the page takes another one for a new race. The bodies that are painted go on.
-  function aside(found) { const now = { ...s }; kept = { s: Object.assign(s, structuredClone(s)), owed, ended }; s = now; tries.letby(found, s); moment = null; side = []; }
+  // owed: 0, for the steps of this picture are already being taken, and none may be taken again afterwards.
+  function aside(found) { const now = { ...s }; kept = { s: Object.assign(s, structuredClone(s)), owed: 0, ended }; s = now; tries.letby(found, s); moment = null; side = []; }
   function counts() {
     const race = kept.s; for (const k of Object.keys(race)) if (!(k in s)) delete race[k];
     s = Object.assign(race, s); kept = null; log.push(...side); if (tries.tried || missedIt++) learnt("letby");
   }
-  function learnt(id) { const now = memory.latest(s.level); memory.save({ ...now, tried: [...now.tried, id] }); }
+  function learnt(id) { const now = mine(); memory.save({ ...now, tried: [...now.tried, id] }); }
+  const mine = () => memory.latest(day ? 1 : s.level); // The race of today says nothing of how far somebody has come.
   function goOn() {
     learnt("letby"); queued.length = 0; stale = pointer !== null; back(); sound.reset();
   }
@@ -114,13 +122,16 @@ function play() {
     sound.on(!muted && !paused && !document.hidden);
     speaker.setAttribute("aria-pressed", String(!muted));
   }
-  function begin(seed, level = rungs.anew()) {
+  // The race after this one, and another day has another sea.
+  function next() { if (awaited || day) day = today(); awaited = false; begin(day ? daily.seedOf(day) : chance()); }
+  function begin(seed, level = day ? daily.FIELD : rungs.anew()) {
     if (tries.apart) kept = null; tries.stop(); stale = false;
     real = null; lesson.hush(); // It may still have a copy of the last match on.
-    s = start(seed, { level }); moment = fork(asked(level, memory.load(level).tried)); watched = missed(); result = null;
+    s = start(seed, { level }); const { hands: all, tried } = memory.load(day ? 1 : level); owned = all.length; idles = 0; felt = { due: !tried.includes("alone"), on: false, much: 0 };
+    moment = fork(asked(level, tried)); watched = missed(); result = null;
     scene.reset(s);
     pointer = null; queued = []; log = []; last = null; owed = ended = 0; alone = false; slid = first.slide(); heedless = first.heedless();
-    arrival.hidden = wrong.hidden = true;
+    arrival.hidden = wrong.hidden = begins.hidden = door.hidden = true; days.load({ day }); // A race belongs to the day and to the recording choice that it began with.
     rate.pause(); sound.reset();
   }
   function size() {
@@ -145,8 +156,9 @@ function play() {
     if (!lesson.hold()) return;
     // A last reach can land just after the winning catch.
     if (s.over && (ended < .8 || tries.apart)) return;
-    if (s.over) begin(chance());
-    if (!log.length && !real) {
+    if (s.over) next();
+    else if (day && !log.length && !real && day !== today()) next();
+    if (!log.length && !real) if (day) days.load({ day }); else {
       // Recording might have changed while the starting pair waited.
       const level = rungs.look();
       if (level !== undefined && level !== s.level) begin(s.seed, level);
@@ -219,16 +231,20 @@ function play() {
 
   // The race goes up or down, and the chain only grows: by whoever went into the moon in a race never won before.
   function settle() {
-    const won = s.winner === 0, was = memory.latest(s.level), b = s.bodies[s.grip?.id], joins = won && s.level > was.won ? b?.badge ? -2 - b.badge - (b.badge > 1) : b?.silk ?? 1 : null;
+    const won = s.winner === 0, cause = won ? null : watched.worst?.cause ?? null;
+    if (day) { const seen = days.after({ day, seed: s.seed, ticks: s.tick, won }); result = { won, joins: null, cause, moon: hands.MOONS[1], today: { ...seen, best: seen.was, yesterday: days.latest({ day: before(day) }) } }; return; }
+    const was = mine(), b = s.bodies[s.grip?.id], joins = won && s.level > was.won ? b?.badge ? -2 - b.badge - (b.badge > 1) : b?.silk ?? 1 : null;
     memory.save(joins === null ? was : hands.joined(was, joins)); // Also after a loss: the race may go down, and what was won before it may not.
     rungs.reach(s.level + (won ? 1 : -1));
-    result = { won, joins, hands: was.hands, moon: hands.moonOf(s.level), cause: won ? null : watched.worst?.cause ?? null, next: Math.max(1, Math.min(hands.RACES, s.level + (won ? 1 : -1))) };
+    owned = was.hands.length + (joins !== null);
+    result = { won, joins, hands: was.hands, moon: hands.moonOf(s.level), cause, next: Math.max(1, Math.min(hands.RACES, s.level + (won ? 1 : -1))) };
   }
   // What the chain came to, in one line, and what a touch leads to, in another.
-  function chained({ won, joins, hands: all, moon, next }) {
+  function chained({ won, joins, hands: all, moon, next, today }) {
+    if (today) return [daily.said(today), "Touch to race again"];
     const now = hands.held(moon, all.length) + (joins !== null), left = moon.hands - now, many = n => n + (n === 1 ? " hand" : " hands");
     const chain = joins !== null ? left ? "New hand in your chain! " + left + (moon === hands.MOONS.at(-1) ? " still missing" : " to the next moon") : "Your chain reaches the sea!" : now ? "Your chain keeps its " + many(now) : "Win, and your partner starts the chain";
-    return [chain, joins !== null && all.length + 1 === hands.RACES ? "All 18 races won! Touch to race again" : "Touch for race " + next + (JOINS[next] && won ? ": " + JOINS[next] + " joins in" : "")];
+    return [chain, awaited ? "Touch for today's moon" : joins !== null && all.length + 1 === hands.RACES ? "All 18 races won! Touch to race again" : "Touch for race " + next + (JOINS[next] && won ? ": " + JOINS[next] + " joins in" : "")];
   }
 
   // Why a race turned, and what a new moment in it is good for.
@@ -250,6 +266,8 @@ function play() {
     const lost = slid(s); if (lost) lesson.worth(lost + " m back", { x: red.x, y: red.y - 1.7 }, "#fff", { pale: true });
     // The moon takes nobody in alone. The empty place says so, for as long as somebody is there, and no metres of before stand on it.
     const was = alone; alone = !s.over && !s.grip && inMoon(s, red);
+    // The first time half of it goes dark as well (./alone.mjs).
+    felt.on &&= alone; if (alone && !was && felt.due) { felt.due = false; felt.on = true; learnt("alone"); }
     if (alone && !was) lesson.why("Bring a hand!", first.call(s, () => scene.next), silks[0], { cause: "alone", last: true });
   }
 
@@ -264,7 +282,7 @@ function play() {
     if (s.over && !kept) owed = 0;
     else if (lesson.shows(s) || lesson.waits(s)) owed = 0;
     else if (s.awake || queued.length) {
-      const pace = tries.pace(s, pointer !== null && !stale); owed += dt * pace;
+      const pace = tries.pace(s, pointer !== null && !stale) * (felt.on && pointer === null ? SLOW : 1); owed += dt * pace;
       if (queued.length && pace < 1 && dt) owed = Math.max(owed, STEP); // No touch waits for a slow sea. While the game is stopped every touch waits.
       while (owed >= STEP && !s.over) { run(queued); owed -= STEP; }
     }
@@ -281,21 +299,35 @@ function play() {
     }
     if (!named && s.awake && !real) written.leave(0); // Somebody was quicker than the first picture.
     if (named) written.pass(dt); if (written.left === null && written.shown >= form.stands) written.leave(form.stands);
+    felt.much = shade(felt.much, felt.on, dt);
+    // Before the first touch, once the name has gone: how far somebody has come, and who races next.
+    const idle = !s.awake && !s.over && !real && !kept && !lesson.on && !(written.left === null || written.gone < LEAVES) && !!(day || owned); idles = idle ? idles + dt : 0; let told = null;
     const order = result && !kept ? orders[+!result.won](ended) : null, place = order && hands.seat(width, height, result.moon, FOOT / unit);
     if (order && !result.won && result.cause && order.missing > .1 && wrong.hidden) { const [what, how] = WORDS[result.cause]; cause.textContent = what; remedy.textContent = how; wrong.hidden = false; }
     if (place) { arrival.style.top = place.sea * unit + 8 + "px"; wrong.style.left = width * .27 * unit + "px"; wrong.style.top = (place.sea - 172) * unit + "px"; } // Whoever turns the phone finds them where the sea is now.
     scene.draw(s, width, height, time, ended, rate.detail, !!real, !lesson.guides && !writing, {
-      rest: order && { ...place, at: smooth(0, 1, order.rest) }, left: result?.joins != null && order?.comes > 0,
+      rest: order && { ...place, at: smooth(0, 1, order.rest) }, left: result?.joins != null && order?.comes > 0, silver: !!day, alone: felt.much, quiet: smooth(0, .3, idles),
       over(g, v, people) {
         if (order?.rest > 0) {
-          hands.chain(g, place, { ...result, ...order, from: people[s.focus]?.p, shown: smooth(.35, 1, order.rest) }, time, calm);
+          if (result.today) told = daily.thread(g, place, result.today, order.comes ?? 0, smooth(.35, 1, order.rest), time, calm);
+          else hands.chain(g, place, { ...result, ...order, from: people[s.focus]?.p, shown: smooth(.35, 1, order.rest) }, time, calm);
           if (result.cause) missing(g, result.cause, v.w * .27, place.sea, order.missing, time, calm);
+        }
+        if (idle) {
+          const moon = hands.moonOf(s.level), top = v.moon.y + v.moon.r + 5, link = Math.min(21, (v.h * .56 - top) / moon.hands), sea = top + link * moon.hands;
+          if (!day) hands.chain(g, { ...v.moon, link, top, sea }, { moon, hands: mine().hands, shown: smooth(0, .3, idles), small: true }, time, calm);
+          // The words stand in the free sky beside the moon.
+          const right = v.moon.x < v.w / 2, a = right ? v.moon.x + v.moon.r : 0, b = right ? v.w : v.moon.x - v.moon.r; begins.style.top = Math.max(70, v.moon.y * unit) + "px"; begins.style.left = (a + b) / 2 * unit + "px"; begins.style.width = Math.min(230, (b - a) * unit - 20) + "px";
         }
         tries.draw(g, v, s, time);
         writing = !s.over && !kept && name(g, v, people[0].hand ?? people[0].p, written.shown, written.gone, form, calm); named = true;
       },
     });
-    document.body.classList.toggle("opens", writing);
+    document.body.classList.toggle("opens", writing); document.body.classList.toggle("begins", idle);
+    if (begins.hidden === idle) {
+      begins.hidden = !idle; if (idle) { const others = s.crew.map(r => names[s.bodies[r.id].badge]), best = day && days.latest({ day }); [title1.textContent, title2.textContent] = day ? ["Today's moon", best?.won ? "Your best: " + daily.clock(best.ticks) : "One race for everybody. How fast are you?"] : ["Race " + s.level, "against " + [others.slice(0, -1).join(", "), others.at(-1)].filter(Boolean).join(" and ")]; }
+    }
+    const opens = !lesson.on && !real && (idle || !arrival.hidden) && !!(day || owned); if (door.hidden === opens) { door.hidden = !opens; door.textContent = day ? "My chain" : "Today"; door.setAttribute("aria-label", day ? "Back to your chain" : "Today's moon: the same race for everybody"); door.classList.toggle("back", !!day); door.classList.toggle("waits", !day && !days.latest({ day: today() })); }
     if (s.over) tags.hide();
     // Under the moon.
     else { const n = racers(); for (let i = 0; i < roles.length; i++) if (i < n) { const b = i ? s.bodies[s.crew[i - 1].id] : s.bodies[0]; tags.put(b.badge ?? 0, scene.moon.x * unit, metres(i), { more: first.near(s, b), within: lesson.frame }); } else tags.hide(i); }
@@ -307,19 +339,21 @@ function play() {
     if (words && question.textContent !== words[0]) [question.textContent, answer.textContent] = words;
     let above = null; // Where the first number stands: the second is never on it.
     ends.forEach((el, i) => {
-      const q = tries.marks[i]; if (el.hidden !== !q) el.hidden = !q; if (!q) return;
-      if (el.textContent !== q.says) el.textContent = q.says; el.classList.toggle("falls", q.falls);
-      const half = el.offsetWidth / 2 + 8, x = Math.max(half, Math.min(innerWidth - half, q.x * unit)), foot = parseFloat(ask.style.top) > innerHeight / 2 ? innerHeight * .76 - 26 : innerHeight * .86;
-      let y = Math.max(60, Math.min(foot, q.y * unit + (q.falls ? 44 : -44)));
+      const q = (told ?? tries.marks)[i]; if (el.hidden !== !q) el.hidden = !q; if (!q) return;
+      if (el.textContent !== q.says) el.textContent = q.says; el.classList.toggle("falls", !!q.falls); el.classList.toggle("small", !!q.small);
+      const half = el.offsetWidth / 2 + 8, x = Math.max(half, Math.min(innerWidth - half, q.x * unit + (q.small ? half - 8 : 0))), foot = parseFloat(ask.style.top) > innerHeight / 2 ? innerHeight * .76 - 26 : innerHeight * .86;
+      let y = Math.max(60, Math.min(foot, q.y * unit + (q.small ? 0 : q.falls ? 44 : -44)));
       if (above && Math.abs(above.x - x) < above.half + half && Math.abs(above.y - y) < 26) y = above.y + (above.y < 90 ? 26 : -26);
       above = { x, y, half }; el.style.left = x + "px"; el.style.top = y + "px";
     });
     if (!firstLight.hidden) firstLight.hidden = true;
   }
-  size(); volume(); begin(query.has("seed") ? Number(query.get("seed")) | 0 : chance());
+  button(door, () => { day = day ? null : today(); awaited = false; begin(day ? daily.seedOf(day) : chance()); });
+  if (query.has("today")) { if (memory.load(rungs.anew()).hands.length || days.load({ day: today() })) day = today(); else awaited = true; }
+  size(); volume(); begin(day ? daily.seedOf(day) : query.has("seed") ? Number(query.get("seed")) | 0 : chance());
   if (lesson.wanted) lesson.first();
   sound.warm();
   requestAnimationFrame(frame);
   if (!muted && globalThis.AudioBuffer) requestAnimationFrame(() => setTimeout(() => prepare("string"), 0));
-  return { get ready() { return firstLight.hidden; }, get s() { return real ?? kept?.s ?? s; }, get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, get muted() { return muted; }, get detail() { return rate.tier; }, sound };
+  return { get ready() { return firstLight.hidden; }, get day() { return day ? plain(day) : undefined; }, get s() { return real ?? kept?.s ?? s; }, get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, get muted() { return muted; }, get detail() { return rate.tier; }, sound };
 }

@@ -121,6 +121,12 @@ test("whoever takes nobody just goes on, and is asked once more in a later race,
   it.page.again(); for (let i = 0; i < 3; i++) it.frame(); assert.ok(it.fly(), "the same sea has it again"); it.until(() => !it.asks());
   assert.deepEqual(it.tried(), ["letby"]);
 });
+test("when the race comes back it goes on from there, and takes no step of before again", async () => {
+  // The scene begins in the middle of a picture, and the steps left of that one are taken with the copy.
+  const keep = new Map([["level:takeme", { at: 6 }]]); let seen = 0;
+  for (const seed of [...known[6], ...SEAS.slice(0, 8)]) { const it = await open(seed, keep), { page } = it; if (!it.fly()) { keep.delete("progress:takeme"); keep.set("level:takeme", { at: 6 }); continue; } takes(it, false); const { tick } = page.playing.s; it.until(() => it.asks()?.[0] === WORDS.again[0]); it.frame(); const back = page.playing.s.tick - tick; assert.ok(back <= 1, "sea " + seed + ": " + back + " steps at once"); seen++; keep.delete("progress:takeme"); keep.set("level:takeme", { at: 6 }); }
+  assert.ok(seen >= 3, seen + " scenes");
+});
 test("a thumb that still lies on the glass when the race comes back holds on with its next move", async () => {
   const it = await scene(), { page } = it; it.run(60); page.down(200, 400); it.until(() => it.asks()?.[0] === WORDS.again[0], 20000); const rows = page.playing.log.length; assert.equal(page.playing.s.finger, null);
   page.move(203, 402); it.frame(); assert.deepEqual(page.playing.log.slice(rows).map(r => r[1]), ["d"]); assert.ok(page.playing.s.finger, "the thumb is dead"); page.move(203, 440); it.frame(); page.up(203, 440); it.frame(); assert.deepEqual(page.playing.log.slice(rows).map(r => r[1]), ["d", "m", "u"]);
@@ -133,7 +139,7 @@ test("in private it is remembered only in private", async () => {
   assert.deepEqual(it.tried("apart:progress:takeme"), ["letby"]); assert.equal(keep.get("progress:takeme"), undefined);
 });
 test("on the way into the Far moon the sea waits for a thumb that holds still, and lets a pull through at once", async () => {
-  const it = await scene(11, { tried: ["letby"] }), { page } = it, { s } = page.playing; assert.deepEqual(it.asks(), WORDS.hold); assert.deepEqual(it.tried(), ["letby", "hold"]);
+  const it = await scene(11, { tried: ["letby"] }), { page } = it, { s } = page.playing; assert.deepEqual(it.asks(), WORDS.hold); assert.deepEqual(it.tried().filter(id => id !== "alone"), ["letby", "hold"]);
   let at = s.tick; it.run(100); if (!s.over) assert.ok(s.tick - at <= 6, "it does not slow down");
   for (let i = 0; i < 12 && !s.over; i++) { at = s.tick; page.move(200 + i % 2, 400); it.frame(); assert.ok(s.tick > at, "a touch waits for the next picture"); } it.until(() => s.over, 12000); assert.equal(s.winner, 0, "whoever keeps holding gets in"); it.run(100); assert.equal(it.asks(), null);
   const other = await scene(11, { tried: ["letby"] }), q = other.page.playing.s; let y = 400; for (let i = 0; i < 30 && !q.grip?.pull; i++) { other.page.move(200, y += 2); other.frame(); } at = q.tick; other.frame(); assert.ok(q.tick - at >= 2, "the first bit of a pull, and the sea stays slow"); for (let i = 0; i < 12; i++) { other.page.move(200, y += 9); other.frame(); } assert.ok(q.grip?.pull, "no pull"); at = q.tick; other.run(100); assert.ok(q.tick - at >= 10 || q.over, "a pull, and the sea stays slow");
