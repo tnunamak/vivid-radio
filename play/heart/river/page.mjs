@@ -1,37 +1,38 @@
-import{begin,step,HZ,W,H,random,loose,current,coiled,leaping,crossing}from"./rules.mjs"
-import{createHand,CAREER}from"./hands.mjs"
+import{HZ,W,H,random,current,coiled,leaping,crossing}from"./rules.mjs"
+import{play,after,lessonFor,warm}from"./match.mjs"
+import{says}from"./first.mjs"
+import{createThumb}from"./thumb.mjs"
 import{matchFrom}from"./song.mjs"
 import{TIMELINES,timeline}from"../hands.mjs"
 const q=new URLSearchParams(location.search),watch=q.has("watch"),secs=t=>t/HZ
 // Four made-up songs stand in for the radio. It runs on and on: a match begins wherever the song is, and may last into the next one.
 const songs=TIMELINES.map(t=>{const{beats,openings}=timeline(t);return{secs:150,beats:[...beats].map(secs),cues:[...openings].map(([t,size])=>({t:secs(t),size}))}})
 let song=Math.max(0,TIMELINES.findIndex(t=>t.name===(q.get("song")??"normal"))),from0=Math.max(0,Math.min(149,+(q.get("from")??0)||0)),beats,openings,end
-const ev=t=>({beat:beats.has(t),opening:openings.get(t)??null}),c=document.querySelector("canvas"),g=c.getContext("2d")
+const c=document.querySelector("canvas"),g=c.getContext("2d")
 const C=["#ff8f7e","#6fd6ce","#e6c65c"],PALE="#fff3d6",r=random(9),motes=Array.from({length:60},()=>({x:r()*W,y:r()*H,z:.4+r()*.8}))
-let seed=+(q.get("watch")??q.get("seed")??1)||1,level=Math.max(0,Math.min(CAREER.length-1,+(q.get("level")??1)-1||0))
-let s,hands,trail,flight,petals,flash,flying,pop,glow,hold,sign,over,going=watch,me={down:false,dx:0,dy:0},from=null,way=[],swipe=null
+let seed=+(q.get("watch")??q.get("seed")??1)||1,career={evening:+(q.get("level")??1)||1,learned:+(q.get("learned")??(q.has("level")?2:0))}
+let m,s,thumb,trail,flight,petals,flash,flying,pop,sign,over,read=0,held=false,going=watch;const word={}
 // The player begins with the heart. Time stands still until the first touch.
 function start(){
   ({beats,openings,end}=matchFrom(songs[song],from0,songs[(song+1)%songs.length]))
-  s=begin(seed,JSON.parse(q.get("k")??"{}"),0);hands=["person",...CAREER[level]].map((n,i)=>createHand(n,seed*31+i*77,i,{late:26+4*i}))
-  trail=[[],[],[]];flight=[];petals=[];flash=[];flying=[];pop=[0,0,0];glow=0;hold=0;sign={w:0,u:.5,x:0,y:0};over=0
-  // A swipe made while the last match ended must not steer this one.
-  swipe=null;way=[]
+  m=play({seed,evening:career.evening,teach:lessonFor(career),beats,openings,end});s=m.s;thumb=watch?createThumb("person",seed*7):null;if(watch)m.send("d",200,660)
+  trail=[[],[],[]];flight=[];petals=[];flash=[];flying=[];pop=[0,0,0];sign={w:0,u:.5,x:0,y:0};over=0;held=false
 }
 start()
-c.addEventListener("pointerdown",e=>{if(over>2){if(first()===0)level=Math.min(CAREER.length-1,level+1);seed++;from0+=secs(end)+over;while(from0>=songs[song].secs){from0-=songs[song].secs;song=(song+1)%songs.length}start()}going=true;c.setPointerCapture(e.pointerId);from=[e.clientX,e.clientY];way=[];me={down:true,dx:0,dy:0}})
-c.addEventListener("pointermove",e=>{if(!from)return;let x=(e.clientX-from[0])/42,y=(e.clientY-from[1])/42;const d=Math.hypot(x,y);if(d>1){from=[e.clientX-x/d*42,e.clientY-y/d*42];x/=d;y/=d}me={down:true,dx:x,dy:y}
-  // A quick swipe is a strike: 45 points of the picture in a tenth of a second, in one direction. A swipe back during its sign breaks it off.
-  way.push([e.timeStamp,e.clientX,e.clientY]);way=way.filter(w=>e.timeStamp-w[0]<=100);const u=(e.clientX-way[0][1])*W/c.clientWidth,v=(e.clientY-way[0][2])*W/c.clientWidth;if(Math.hypot(u,v)>45){swipe={dx:u,dy:v,until:s.tick+18};way=[]}})
-for(const n of["pointerup","pointercancel"])c.addEventListener(n,()=>{from=null;me={down:false,dx:0,dy:0}})
+const touch=(letter,e)=>{const b=c.getBoundingClientRect();m.send(letter,(e.clientX-(b.left??0))*W/b.width,(e.clientY-(b.top??0))*W/b.width)}
+c.addEventListener("pointerdown",e=>{if(over>2){career=after(career,s);seed++;from0+=m.clock/HZ+over;while(from0>=songs[song].secs){from0-=songs[song].secs;song=(song+1)%songs.length}start()}going=held=true;c.setPointerCapture(e.pointerId);touch("d",e)})
+c.addEventListener("pointermove",e=>{if(held)touch("m",e)})
+for(const[n,letter]of[["pointerup","u"],["pointercancel","c"]])c.addEventListener(n,e=>{if(held)touch(letter,e);held=false})
+// Nobody plays on behind a hidden page.
+document.addEventListener?.("visibilitychange",()=>{if(document.hidden)m.leave()})
 // What counts for good: all rings but those at stake and those still flying up to the score.
-const score=i=>Math.round(s.flowers[i]+s.rings[i]-loose(s,i)-flying.reduce((n,f)=>n+(f.i===i?f.n:0),0)),first=()=>{const a=[0,1,2].map(score);return a.indexOf(Math.max(...a))},place=i=>[W/2+(i===0?0:i===1?-120:120),30]
+const score=i=>Math.round(s.score[i]-flying.reduce((n,f)=>n+(f.i===i?f.n:0),0)),first=()=>{const a=[0,1,2].map(score);return a.indexOf(Math.max(...a))},place=i=>[W/2+(i===0?0:i===1?-120:120),30]
 const dot=(x,y,r,f)=>{g.fillStyle=f;g.beginPath();g.arc(x,y,r,0,7);g.fill()},path=(...p)=>{g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke()}
 const number=(n,x,y,size,colour)=>{g.font=`700 ${size}px system-ui,sans-serif`;g.textAlign="center";g.textBaseline="middle";g.fillStyle=colour;g.fillText(n,x,y+size*.05)}
 const fade=(points,most,wide,colour)=>{g.strokeStyle=colour;g.lineCap="round";for(let j=1;j<points.length;j++){g.globalAlpha=most*j/points.length;g.lineWidth=2+wide*j/points.length;path(points[j-1],points[j])}g.globalAlpha=1}
 function draw(){
   const b=c.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);c.width=b.width*d;c.height=b.height*d;const k=c.width/W;g.setTransform(k,0,0,k,0,0)
-  const h=s.heart,next=[...openings.keys()].find(t=>t>s.tick),near=next?Math.max(0,1-(next-s.tick)/(15*HZ)):0,hit=flash[0]
+  const h=s.heart,glow=.97**m.since,next=[...openings.keys()].find(t=>t>m.clock),near=next?Math.max(0,1-(next-m.clock)/(15*HZ)):0,hit=flash[0]
   g.fillStyle="#2b353a";g.fillRect(0,0,W,H);for(const m of motes){g.fillStyle="#55656c";g.fillRect(m.x,m.y,1.5,6+10*m.z)}
   g.beginPath();for(let y=-10;y<=H+10;y+=20){const x=current(s,y)-s.k.lane;y<0?g.moveTo(x,y):g.lineTo(x,y)}for(let y=H+10;y>=-10;y-=20)g.lineTo(current(s,y)+s.k.lane,y);g.closePath();g.fillStyle="#3f5a63";g.fill()
   // The water grows light while the song's opening comes near, and takes the thief's colour for a moment after a robbery.
@@ -65,12 +66,20 @@ function draw(){
   const lead=first();for(let i=0;i<3;i++){const[x,y]=place(i),n=score(i),z=(i===lead&&n?30:22)+10*pop[i]+(over&&i===lead?24*Math.min(1,over):0),Y=y+(over&&i===lead?90*Math.min(1,over):0);if(i===lead&&n){g.fillStyle=C[i];g.beginPath();g.roundRect(x-z*1.05,Y-z*.66,z*2.1,z*1.32,z*.66);g.fill();number(n,x,Y,z,"#20262a")}else number(n,x,Y,z,C[i]);if(i===0){g.strokeStyle="#fff";g.lineWidth=2;g.beginPath();g.roundRect(x-z*1.05-4,Y-z*.66-4,z*2.1+8,z*1.32+8,z*.66+4);g.stroke()}}
   for(const f of flying){const t=Math.max(0,1-f.life),e=t*t*(3-2*t),[x,y]=place(f.i),X=f.x+(x-f.x)*e,Y=f.y+(y-f.y)*e;g.lineWidth=6;g.strokeStyle="#20262a";g.lineJoin="round";g.font=`700 ${34-8*e}px system-ui,sans-serif`;g.textAlign="center";g.textBaseline="middle";g.strokeText("+"+f.n,X,Y+2);number("+"+f.n,X,Y,34-8*e,C[f.i])}
 }
-function tick(){
+// The words of a first match, and the finger that shows what they mean.
+function teach(dt){
+  const was=word.text;says(s,word);read=word.text===was?read+dt:0;if(!word.text||over)return
+  const t=read%1.1/1.1,e=t*t*(3-2*t),in_=Math.min(1,read*8),swipes=word.hand==="swipe"||word.hand==="drag",x=W/2+(swipes?(e-.5)*80*word.dx:0),y=668+(swipes?(e-.5)*80*word.dy:word.hand==="lift"?-34*e:word.hand==="hold"?-26*Math.max(0,1-3*t):0),on=word.hand==="lift"?1-e:word.hand==="hold"?Math.min(1,3*t):1
+  g.globalAlpha=in_;g.font="700 40px system-ui,sans-serif";g.textAlign="center";g.textBaseline="middle";g.lineJoin="round";g.lineWidth=8;g.strokeStyle="#20262a";g.strokeText(word.text,W/2,598);g.fillStyle="#fff";g.fillText(word.text,W/2,598)
+  if(swipes&&word.hand==="swipe"){g.globalAlpha=.5*in_;g.strokeStyle="#fff";g.lineWidth=12;g.lineCap="round";path([W/2-40*word.dx,668-40*word.dy],[x,y])}
+  g.globalAlpha=in_*(.25+.55*on);g.strokeStyle="#fff";g.lineWidth=3;g.beginPath();g.arc(x,668*(swipes?0:1)+y*(swipes?1:0),24+10*(1-on),0,7);g.stroke()
+  g.globalAlpha=.9*in_;g.fillStyle="#fff";g.strokeStyle="#20262a";g.lineWidth=3;g.beginPath();g.roundRect(x-13,y-13,26,90,13);g.fill();g.stroke();g.globalAlpha=1
+}
+function tick(go){
   const h=s.heart,was=h.tower,n=h.loose,cuts=s.cuts,at=[h.x,h.y],own=was>=0?[s.players[was].x,s.players[was].y]:at
-  const all=hands.map((f,i)=>i===0&&!watch?swipe?{...me,dx:swipe.dx,dy:swipe.dy,strike:true}:me:f(s));if(swipe&&(s.tick>swipe.until||s.players[0].strike>=0||!me.down))swipe=null
-  const o=step(s,all,ev(s.tick+1)),now=s.heart
-  if(beats.has(s.tick))glow=1;glow*=.97;pop=pop.map(v=>v*.96)
-  if(s.cuts>cuts){flash=[{...s.spark,was,a:own,b:at,life:1}];hold=.12}
+  thumb?.step(m);const o=go(),now=s.heart
+  pop=pop.map(v=>v*.96)
+  if(s.cuts>cuts){flash=[{...s.spark,was,a:own,b:at,life:1}]}
   if(n&&(o||now.tower!==was))flying.push({n,i:s.cuts>cuts?now.tower:was,x:at[0],y:at[1]+42,life:1.15})
   for(const f of flying){f.life-=1.4/HZ;if(f.life<=0)pop[f.i]=1}flying=flying.filter(f=>f.life>0)
   // The strike that has come farthest warns; when it is over or broken off, the white runs back.
@@ -80,10 +89,12 @@ function tick(){
   if(s.tick%3===0)s.players.forEach((p,i)=>{trail[i].push([p.x,p.y]);trail[i]=trail[i].slice(-22).map(([x,y])=>[x,y+4.2])})
 }
 function water(dt){for(const m of motes){m.y+=225*m.z*dt;if(m.y>H)m.y=-16}for(const p of petals){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=1-1.8*dt;p.vy*=1-1.8*dt;p.life-=dt}petals=petals.filter(p=>p.life>0);for(const f of flash)f.life-=2.4*dt;flash=flash.filter(f=>f.life>0)}
-let last=null,acc=0
-function frame(now){const dt=last===null?0:Math.min(.1,(now-last)/1000);last=now
-  // A robbery holds the picture for a moment. With the last opening the match is over; a touch begins the next one.
-  if(hold>0)hold-=dt;else{water(dt);if(s.tick>=end){over+=dt;for(const f of flying)f.life-=1.4*dt;flying=flying.filter(f=>f.life>0)}else if(going){acc+=dt;while(acc>=1/HZ&&hold<=0&&s.tick<end){acc-=1/HZ;tick()}}}
-  draw();requestAnimationFrame(frame)}
+let last=null
+function frame(now){const dt=last===null?0:(now-last)/1000,seen=Math.min(.1,dt);last=now
+  // The first pictures are slow ones; the phone gets to know the rules before they count.
+  if(!going||over)warm()
+  // With the last opening the match is over; a touch begins the next one.
+  water(seen);if(s.over){over+=seen;for(const f of flying)f.life-=1.4*seen;flying=flying.filter(f=>f.life>0)}else if(going){thumb?.look(m,seen);m.run(dt,undefined,tick)}
+  draw();teach(seen);if(watch&&s.finger.down){g.globalAlpha=.3;dot(s.finger.x,s.finger.y,22,"#fff");g.globalAlpha=1}requestAnimationFrame(frame)}
 requestAnimationFrame(frame)
-export const look=()=>({s,end,at:from0,over,level,scores:[0,1,2].map(score)})
+export const look=()=>({s,end,at:from0,over,level:career.evening-1,scores:[0,1,2].map(score),song:m.clock,word:word.text})

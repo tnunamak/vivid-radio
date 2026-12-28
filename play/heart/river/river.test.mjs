@@ -13,7 +13,7 @@ const still={down:true,dx:0,dy:-.01},run=(s,secs,red,blue=none)=>{for(let n=0;n<
 const call=(lift,side=1,far=120)=>{const s=scene({},{side,far});step(s,[still,strike(-side),none]);return run(s,.8,t=>t<lift?still:none)}
 test("the same seed and the same fingers give the same match",()=>{
   const s=begin(85),hands=[0,1,2].map(i=>createHand("person",32+i,i)),log=[]
-  for(let i=0;i<6*HZ;i++){const e={beat:i%60===0,opening:i===5*HZ?1:null},now=hands.map(h=>h(s));log.push([now,e]);step(s,now,e)}
+  for(let i=0;i<6*HZ;i++){const e={beat:i%60===0,opening:i===5*HZ?1:null},now=hands.map(h=>({...h(s)}));log.push([now,e]);step(s,now,e)}
   const play=seed=>{const r=begin(seed);for(const[hands,e]of log)step(r,hands,e);return r}
   assert.deepEqual(play(85),s);assert.notDeepEqual(play(86),s)
 })

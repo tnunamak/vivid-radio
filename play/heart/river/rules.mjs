@@ -1,3 +1,4 @@
+import{Math}from"../../kit/maths.mjs" // Every phone rounds sin and hypot in its own way; these come out alike everywhere, so a match can be played again.
 // The sea carries everybody up the picture to the place where the song will open.
 // All places are in the moving picture, 400 wide and 760 high; the stream runs downwards.
 export const W=400,H=760,HZ=120,DT=1/HZ
@@ -24,33 +25,35 @@ export function begin(seed,k={},tower=-1){
 }
 export const copy=s=>({...s,players:s.players.map(p=>({...p})),heart:{...s.heart},rings:s.rings.slice(),flowers:s.flowers.slice()})
 const LOW=560 // Below this is the thumb's place.
+// A phone clears away what a program throws away, and that costs a picture. So a running match makes nothing new: these places are used again in every step.
+const spot={x:0,y:0},wasX=new Float64Array(3),wasY=new Float64Array(3),PAIRS=[0,1,0,2,1,2],NOTHING={},NO={down:false,dx:0,dy:0}
 const keep=(p,m)=>{if(p.x<m){p.x=m;p.vx=Math.max(0,p.vx)}if(p.x>W-m){p.x=W-m;p.vx=Math.min(0,p.vx)}if(p.y<60){p.y=60;p.vy=Math.max(0,p.vy)}if(p.y>LOW){p.y=LOW;p.vy=Math.min(0,p.vy)}}
 // The place on the line that a strike aims at, 0 at the tower and 1 at the heart: the middle, or higher when that lies in the thumb's place.
 export const crossing=s=>{const h=s.heart,p=s.players[h.tower];return Math.max(.15,Math.min(.5,(LOW-10-p.y)/Math.max(1,h.y-p.y)))}
-// Where that place will be in so many seconds.
+// Where that place will be in so many seconds, written into spot.
 function ahead(s,T){
   const h=s.heart,p=s.players[h.tower],u=crossing(s)
-  return{x:Math.max(20,Math.min(W-20,p.x+u*(h.x-p.x)+T*(p.vx+h.vx)/2)),y:Math.max(70,Math.min(LOW,p.y+u*(h.y-p.y)+T*(p.vy+h.vy)/2))}
+  spot.x=Math.max(20,Math.min(W-20,p.x+u*(h.x-p.x)+T*(p.vx+h.vx)/2));spot.y=Math.max(70,Math.min(LOW,p.y+u*(h.y-p.y)+T*(p.vy+h.vy)/2))
 }
 // Can this swimmer strike now? It swipes at the line it sees, not at the place where the leap will meet it.
 export function reaches(s,i,dx=0,dy=0){
   const h=s.heart,q=s.players[i];if(h.tower<0||h.tower===i||q.tumble||q.tired||q.strike>=0)return false
-  const to=ahead(s,0),x=to.x-q.x,y=to.y-q.y,d=Math.hypot(x,y);return d<=s.k.reach&&(x*dx+y*dy>=.5*d*Math.hypot(dx,dy))
+  ahead(s,0);const x=spot.x-q.x,y=spot.y-q.y,d=Math.hypot(x,y);return d<=s.k.reach&&(x*dx+y*dy>=.5*d*Math.hypot(dx,dy))
 }
 // n: how many steps at once. A match is always played with 1; a hand that only thinks ahead may take longer ones.
-export function step(s,inputs,{beat=false,opening=null}={},n=1){
-  s.tick+=n;const k=s.k,h=s.heart,T=DT*n
+export function step(s,inputs,event=NOTHING,n=1){
+  s.tick+=n;const k=s.k,h=s.heart,T=DT*n,beat=event.beat??false,opening=event.opening??null
   if(h.tower>=0&&s.players[h.tower].down&&!inputs[h.tower]?.down){
     // Letting go throws the heart the way it swings, across its line. Under a leap one may catch it again at once.
     const p=s.players[h.tower],x=h.x-p.x,y=h.y-p.y,d=Math.hypot(x,y)||1,ux=y/d,uy=-x/d,swing=(h.vx-p.vx)*ux+(h.vy-p.vy)*uy,side=swing<0?-1:1,v=(h.vx*ux+h.vy*uy)*side
     if(v<k.fling){h.vx+=ux*side*(k.fling-v);h.vy+=uy*side*(k.fling-v)}
-    const saved=s.players.some((_,i)=>leaping(s,i));if(saved)s.saves++
+    const saved=leaping(s,0)||leaping(s,1)||leaping(s,2);if(saved)s.saves++
     h.by=saved?-1:h.tower;h.tower=-1;h.since=s.tick;h.loose=0
   }
-  const was=s.players.map(p=>[p.x,p.y])
-  s.players.forEach((p,i)=>{
-    const a=inputs[i]??{};p.down=!!a.down
-    if(a.strike&&reaches(s,i,a.dx,a.dy)){const to=ahead(s,k.coil+k.leap);p.strike=0;p.ax=to.x;p.ay=to.y}
+  for(let i=0;i<3;i++){wasX[i]=s.players[i].x;wasY[i]=s.players[i].y}
+  for(let i=0;i<3;i++){
+    const p=s.players[i],a=inputs[i]??NO;p.down=!!a.down
+    if(a.strike&&reaches(s,i,a.dx,a.dy)){ahead(s,k.coil+k.leap);p.strike=0;p.ax=spot.x;p.ay=spot.y}
     // A swipe back during the sign breaks the strike off: a feint. It costs: for a while one is slow and cannot strike.
     else if(a.strike&&coiled(s,i)&&(p.ax-p.x)*a.dx+(p.ay-p.y)*a.dy<0){p.strike=-1;p.tired=k.tired*HZ;s.feints++}
     if(p.tired)p.tired=Math.max(0,p.tired-n)
@@ -59,7 +62,7 @@ export function step(s,inputs,{beat=false,opening=null}={},n=1){
       const C=k.coil*HZ,L=(k.coil+k.leap)*HZ,x=p.ax-p.x,y=p.ay-p.y,d=Math.hypot(x,y)||1
       // The heart came free before the leap: nothing to strike at, so one swims on.
       if(p.strike<C&&h.tower<0)p.strike=-1
-      else{if(p.strike<C){p.vx+=(-x/d*110-p.vx)*10*T;p.vy+=(-y/d*110-p.vy)*10*T}if(p.strike+n>=C&&p.strike<C){const left=(L-p.strike-n)/HZ,to=h.tower>=0&&h.tower!==i&&ahead(s,left);if(to){p.ax=to.x;p.ay=to.y}p.vx=(p.ax-p.x)/left;p.vy=(p.ay-p.y)/left}
+      else{if(p.strike<C){p.vx+=(-x/d*110-p.vx)*10*T;p.vy+=(-y/d*110-p.vy)*10*T}if(p.strike+n>=C&&p.strike<C){const left=(L-p.strike-n)/HZ;if(h.tower>=0&&h.tower!==i){ahead(s,left);p.ax=spot.x;p.ay=spot.y}p.vx=(p.ax-p.x)/left;p.vy=(p.ay-p.y)/left}
         p.strike+=n;if(p.strike>L+k.past*HZ){p.strike=-1;p.tumble=k.tumble*HZ;s.misses++}}
     }else{
       const top=k.speed*(i===h.tower?1-k.tow:1)*(p.tired?k.weak:1),m=Math.hypot(a.dx??0,a.dy??0)||1,pull=Math.min(1,m)
@@ -72,23 +75,23 @@ export function step(s,inputs,{beat=false,opening=null}={},n=1){
     // The heart needs its place below the tower, so the water lifts a tower that swims low: a dive becomes a swoop.
     const low=LOW-k.line;if(i===h.tower&&p.y>low)p.vy-=k.lift*(p.y-low)*T
     keep(p,14)
-  })
+  }
   // Bodies push each other apart, so nobody swims inside another; a leap goes through.
-  for(const[a,b]of[[0,1],[0,2],[1,2]]){if(leaping(s,a)||leaping(s,b))continue;const p=s.players[a],q=s.players[b],x=q.x-p.x,y=q.y-p.y,d=Math.hypot(x,y)||1;if(d<k.body){const f=k.shove*(1-d/k.body)*T*2,nx=x/d,ny=y/d;p.vx-=nx*f;p.vy-=ny*f;q.vx+=nx*f;q.vy+=ny*f}}
+  for(let j=0;j<6;j+=2){const a=PAIRS[j],b=PAIRS[j+1];if(leaping(s,a)||leaping(s,b))continue;const p=s.players[a],q=s.players[b],x=q.x-p.x,y=q.y-p.y,d=Math.hypot(x,y)||1;if(d<k.body){const f=k.shove*(1-d/k.body)*T*2,nx=x/d,ny=y/d;p.vx-=nx*f;p.vy-=ny*f;q.vx+=nx*f;q.vy+=ny*f}}
   if(h.tower>=0){
     // The stream lays the line straight behind the tower; a turn swings the heart like a tail.
     const p=s.players[h.tower];h.vy+=k.stream*T;h.vx*=1-1.1*T;h.vy*=1-1.1*T;h.x+=h.vx*T;h.y+=h.vy*T
     const x=h.x-p.x,y=h.y-p.y,d=Math.hypot(x,y)
     if(d>k.line){const nx=x/d,ny=y/d;h.x=p.x+nx*k.line;h.y=p.y+ny*k.line;const v=(h.vx-p.vx)*nx+(h.vy-p.vy)*ny;if(v>0){h.vx-=v*nx;h.vy-=v*ny}}
     if(h.y>H-24){h.y=H-24;h.vy=Math.min(0,h.vy)}h.x=Math.max(10,Math.min(W-10,h.x))
-    let first=2,by=-1;s.players.forEach((q,i)=>{
+    let first=2,by=-1;for(let i=0;i<3;i++){
       // Only a leap takes the line, and of two the one that crosses it first; whoever swims over it takes nothing.
-      if(i===h.tower||!leaping(s,i))return
-      const rx=h.x-p.x,ry=h.y-p.y,ox=was[i][0]-p.x,oy=was[i][1]-p.y,sx=q.x-was[i][0],sy=q.y-was[i][1],den=rx*sy-ry*sx
-      if(Math.abs(den)<1e-9)return
+      if(i===h.tower||!leaping(s,i))continue
+      const q=s.players[i],rx=h.x-p.x,ry=h.y-p.y,ox=wasX[i]-p.x,oy=wasY[i]-p.y,sx=q.x-wasX[i],sy=q.y-wasY[i],den=rx*sy-ry*sx
+      if(Math.abs(den)<1e-9)continue
       const t=(ox*sy-oy*sx)/den,u=(ox*ry-oy*rx)/den
       if(t>0&&t<1&&u>0&&u<=1&&u<first){first=u;by=i}
-    })
+    }
     if(by>=0){const i=by,q=s.players[i],n=h.loose;s.rings[h.tower]-=n;s.rings[i]+=n;s.cuts++;s.spark={x:q.x,y:q.y,tick:s.tick,i,n};take(s,i);q.strike=-1}
   }else{
     const o=1-k.drag*T;h.vx=h.vx*o+(200-h.x)*.4*T;h.vy=h.vy*o+(210-h.y)*.5*T
@@ -97,7 +100,7 @@ export function step(s,inputs,{beat=false,opening=null}={},n=1){
     h.x+=h.vx*T;h.y+=h.vy*T
     if(h.x<20||h.x>W-20){h.x=Math.max(20,Math.min(W-20,h.x));h.vx*=-.7}if(h.y<70){h.y=70;h.vy*=-.7}
     if(Math.hypot(h.vx,h.vy)<k.slow)h.by=-1
-    let near=k.touch,id=-1;s.players.forEach((p,i)=>{const d=Math.hypot(p.x-h.x,p.y-h.y);if(p.down&&!p.tumble&&p.strike<0&&i!==h.by&&d<near){near=d;id=i}});if(id>=0)take(s,id)
+    let near=k.touch,id=-1;for(let i=0;i<3;i++){const p=s.players[i],d=Math.hypot(p.x-h.x,p.y-h.y);if(p.down&&!p.tumble&&p.strike<0&&i!==h.by&&d<near){near=d;id=i}}if(id>=0)take(s,id)
   }
   // The longer one holds, the more a beat brings: 0, 1, 2, 3, 4. So taking the heart and dropping it earns nothing.
   if(beat&&h.tower>=0&&inside(s)){const n=Math.min(k.most,h.beats++);s.rings[h.tower]+=n;h.loose+=n}
@@ -108,4 +111,4 @@ export function step(s,inputs,{beat=false,opening=null}={},n=1){
   const r=random(s.seed+s.openings*7919);s.heart={x:80+r()*240,y:130,vx:0,vy:0,tower:-1,since:s.tick,loose:0,beats:0,by:-1}
   return out
 }
-function take(s,i){Object.assign(s.heart,{tower:i,since:s.tick,loose:0,beats:0,by:-1})}
+function take(s,i){const h=s.heart;h.tower=i;h.since=s.tick;h.loose=0;h.beats=0;h.by=-1}
