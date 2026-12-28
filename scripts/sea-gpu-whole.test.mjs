@@ -15,6 +15,8 @@ test("a picture that changes its size again and again, also in a dive, while pip
 test("a room behind a gate, and full quality", async () => {
   const room = await runSea({rows, seconds: 24, seed: 11, mood: "exact"}); assert.deepEqual(told(room), []); assert.equal(room.inside, 1, "it went through the gate")
   assert.deepEqual(told(await runSea({rows, seconds: 5, quality: "strong"})), []) })
+test("the openings with a picture of a game in them, in and out again, and the song's lights, while pipelines are missing", async () => {
+  const r = await runSea({rows, seconds: 74, late: 200, every: 30, play: true}); assert.deepEqual(told(r), []); assert.deepEqual(r.played.slice(0, 5), ["open", "go", "in", "back", "home"]) })
 test("the stand-in card notices a picture that is read while it is drawn into", () => {
   const said = [], card = standIn({wrong: what => said.push(what)}), t = card.createTexture({size: [4, 4, 1], format: "rgba8unorm", usage: 20}), group = card.createBindGroup({layout: {entries: null}, entries: [{binding: 0, resource: t.createView()}]})
   card.createCommandEncoder().beginRenderPass({colorAttachments: [{view: t.createView()}]}).setBindGroup(0, group); assert.match(said.join(), /read while it is drawn into/) })

@@ -274,3 +274,7 @@ test("destroying a buffer before submission is refused", () => {
   pass.setPipeline(p); pass.setVertexBuffer(0, b); pass.draw(3); pass.end(); b.destroy()
   assert.throws(() => card.queue.submit([encoder.finish()]), /destroyed/)
 })
+test("a picture that the layer cannot send is told to the page, also when three.js catches the error", () => {
+  const {gl, failed} = scene(); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 4, 4); const all = [() => gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 4, 4, gl.RGBA, gl.FLOAT, new Float32Array(64)), () => gl.texStorage2D(gl.TEXTURE_2D, 1, 0x9999, 4, 4), () => gl.compressedTexImage2D(gl.TEXTURE_2D, 0, 0x9999, 4, 4, 0, new Uint8Array(16))]
+  for (const [i, call] of all.entries()) { assert.throws(call, {kind: "call"}); assert.equal(failed.length, i + 1); assert.equal(failed.at(-1).kind, "call") }
+  assert.throws(() => gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)); assert.equal(failed.length, 3, "an error that is not the layer's own is no reason to leave") })

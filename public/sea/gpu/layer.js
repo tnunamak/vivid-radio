@@ -428,6 +428,8 @@ export function createLayer({device, canvas, context, format, family = "", attri
     for (let k = kind; k && k !== Object.prototype; k = Object.getPrototypeOf(k)) for (const [name, d] of Object.entries(Object.getOwnPropertyDescriptors(k))) if (name !== "constructor" && !Object.hasOwn(gl, name) && !("value" in d && typeof d.value !== "function")) Object.defineProperty(gl, name, {value: d.get || d.set ? undefined : () => cannot("the call " + name), writable: true, configurable: true})
     Object.setPrototypeOf(gl, kind) }
   if (globalThis.WebGL2RenderingContext) for (const k of Object.getOwnPropertyNames(WebGL2RenderingContext)) if (/^[A-Z][A-Z\d_]+$/.test(k)) gl[k] ??= WebGL2RenderingContext[k]
+  // three.js catches whatever goes wrong while a picture is on its way to the card, writes it down and draws on without it. The page has to hear of it.
+  for (const name of Object.getOwnPropertyNames(gl)) if (/^(compressedT|t)ex(Sub)?(Image|Storage)/.test(name)) { const call = gl[name]; gl[name] = function (...given) { try { return call.apply(this, given) } catch (e) { if (e.kind && !lost && !left) { failures.push(e.message); failed(e) } throw e } } }
   /** For the page and for checks: send what is written down, and tell how it stands. */
   gl.webgpu = {device, submit, whole, counts, failures, get pending() { return pending }, get held() { return held?.length ?? 0 }, screen}
   return gl

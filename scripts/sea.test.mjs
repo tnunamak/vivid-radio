@@ -6,13 +6,14 @@ import {existsSync, readFileSync, readdirSync} from "node:fs"
 const files = Object.fromEntries(readdirSync("public/sea", {recursive: true}).filter(name => name.endsWith(".js")).map(name => [name, readFileSync("public/sea/" + name, "utf8")]))
 const HEARD = "kick low air pres beat hitKick hitSnare hitSwell build after level intimacy harmonic spark airy gather release hush".split(" ")
 const missing = all => Object.entries(all).flatMap(([name, code]) => [...code.matchAll(/(?:^\s*import\s*|^\s*(?:import|export)\b[^"'`;]*\bfrom\s*|\bimport\(\s*)"([^"]+)"/gm)].map(m => m[1])
-  .filter(path => path !== "/vendor/three-160.module.js" && !(path.startsWith("./") && all[name.replace(/[^/]*$/, "") + path.slice(2)])).map(path => name + " wants " + path))
+  .filter(path => path !== "/vendor/three-160.module.js" && !(path.startsWith("./") && all[name.replace(/[^/]*$/, "") + path.slice(2)]) && !(path.startsWith("/play/") && existsSync("." + path))).map(path => name + " wants " + path))
 const strangers = all => Object.entries(all).flatMap(([name, code]) => [...code.matchAll(/\bmusic\??\.([A-Za-z]\w*)/g)].map(m => m[1]).filter(field => !HEARD.includes(field)).map(field => name + " reads music." + field))
 const clocks = all => Object.entries(all).filter(([name, code]) => !["live.js", "gpu/open.js", "gpu/wait.js"].includes(name) /* the page and its deadlines, not the sea */ && /Math\.random\(|Date\.now\(|performance\.now\(|getByteFrequencyData|getFloatFrequencyData|createAnalyser/.test(code.replace(/\/\/.*$/gm, ""))).map(([name]) => name)
 
 test("every part of the new sea finds the parts it imports", () => {
   assert.deepEqual(missing(files), [])
   assert.deepEqual(missing({"a.js": 'import {x} from "./gone.js"'}), ["a.js wants ./gone.js"])
+  assert.deepEqual(missing({"a.js": 'await import("/play/next/gone.mjs")'}), ["a.js wants /play/next/gone.mjs"])
 })
 test("the new sea hears only its fixed list, and keeps no clock, chance or spectrum of its own", () => {
   assert.deepEqual(strangers(files), []); assert.deepEqual(clocks(files), [])

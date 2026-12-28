@@ -195,7 +195,7 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
     *prepare({t}) { if (opensHere(t)) { ask(true); while (!coarse()) { primed = true; sculptSome(); yield true } } },
     step({t, life, music: m, dt, lead}) {
       const opens = opensHere(t); clock = t; ask(opens)
-      beside?.wait(water.stage?.id === home.id || water.opens === home.id || camera.position.distanceTo(home.middle) < 143 ? 150 : 480) // chosen or in sight: less patience
+      beside?.wait(!coarse() && (water.stage?.id === home.id || water.opens === home.id || camera.position.distanceTo(home.middle) < 143) ? 150 : 480) // chosen or in sight with nothing to draw yet: less patience
       if (primed) primed = false; else if (!ready) do sculptSome(); while (opens && !coarse()) // a song that opens on it has it at once: the coarse carving in one go, the fine one follows
       home.step(lead.position, t, state.open)
       const away = camera.position.distanceTo(home.middle), fade = root.userData.always ? 1 : 1 - THREE.MathUtils.smoothstep(away, 122, 143); shown += (((ready || shown > .9 && coarse()) && home.settled ? 1 : 0) - shown) * dt * .6; if (opens && home.settled) shown = 1
