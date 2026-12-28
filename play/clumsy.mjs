@@ -49,8 +49,8 @@ function swimmer(seed) {
 }
 // Strikes at whoever has the heart as soon as it is in reach, at any stake, and pulls straight back
 // before the leap, always. It aims well and reads the rivals' signs while it holds the heart, but what
-// it does when it has none it never decides.
-export function bluffer(seed) {
+// it does when it has none it never decides. Without feints it means every one of these strikes.
+export function bluffer(seed, feints = true) {
   const { HZ, W } = water, LATE = 32, MOVE = .06, dice = random(seed), past = [], from = [0, 0, 0], was = [-1, -1, -1], out = { down: false, dx: 0, dy: 0, strike: false };
   let off = 0, drift = 0, act = null, side = dice() < .5 ? -1 : 1, back = 0;
   const go = (x, y, strike = false) => { x += drift * Math.abs(y); y += drift * Math.abs(x); const d = Math.hypot(x, y) || 1; return Object.assign(out, { down: true, dx: x / d, dy: y / d, strike }); };
@@ -89,14 +89,15 @@ export function bluffer(seed) {
     if (!inside(mx + side * 150) || by > 0 && Math.sign(other.x - mx) === side && Math.abs(other.x - mx) > Math.abs(me.x - mx) && inside(mx - side * 150)) side = -side;
     if (by > 0 && !me.tumble && !me.tired && me.strike < 0) {
       const u = water.across(rival.y, at.y), x = rival.x + u * (at.x - rival.x) - me.x, y = rival.y + u * (at.y - rival.y) - me.y;
-      if (dice() < 3 / HZ && Math.hypot(x, y) <= s.k.reach) { back = Math.round(s.k.coil * HZ * (.65 + .3 * dice())); return go(x, y, true); }
+      if (dice() < 3 / HZ && Math.hypot(x, y) <= s.k.reach) { const pull = Math.round(s.k.coil * HZ * (.65 + .3 * dice())); back = feints ? pull : 0; return go(x, y, true); }
     }
     const high = Math.sign(other.x - mx) === Math.sign(me.x - mx) ? me.y > other.y ? 80 : -80 : 20;
     return go(mx + side * 150 - me.x, clamp(my + high, 80, 540) - me.y);
   };
 }
-function match(evening, seed, blind, player = swimmer) {
-  const s = river.start(seed * 7919 + 13, { evening, ...memory.intoTune(evening >= memory.FROM ? memory.START : null) });
+// How many rings the player has more than the better of the two rivals at the end. rules: older ones, of a match with a memory.
+export function ahead(evening, seed, blind, player = swimmer, rules) {
+  const s = river.start(seed * 7919 + 13, { evening, ...memory.intoTune(evening >= memory.FROM ? memory.START : null, rules) });
   const beat = Math.round((.5 + seed % 5 * .07) * water.HZ), end = 108 * water.HZ, f = blind && touches(blind), me = blind || player(seed * 3 + 1);
   for (let t = 1; t <= end; t++) {
     const pulse = t % beat === 0, opens = t === end ? -6000 : t % 2880 === 0 ? -5000 : 0;
@@ -104,8 +105,9 @@ function match(evening, seed, blind, player = swimmer) {
     else water.step(s, [me(s), s.hands[0](s), s.hands[1](s)], { beat: pulse, opening: opens ? .6 : null });
   }
   const [a, b, c] = [0, 1, 2].map(i => s.flowers[i] + s.rings[i] - water.loose(s, i));
-  return a >= b && a >= c;
+  return a - Math.max(b, c);
 }
+const match = (...all) => ahead(...all) >= 0;
 
 // Double Cross. Draws a loop round the school that pays best for the way, slowly and with a shake.
 function looper(seed) {

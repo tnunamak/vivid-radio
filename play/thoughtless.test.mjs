@@ -2,17 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Worker, isMainThread, parentPort } from "node:worker_threads";
 import { availableParallelism } from "node:os";
-import { GAMES, bluffer } from "./clumsy.mjs";
+import { GAMES, ahead, bluffer } from "./clumsy.mjs";
 import { THOUGHTLESS, hand } from "./kit/thoughtless.mjs";
 
 const rate = wins => 100 * wins.reduce((a, b) => a + b, 0) / wins.length;
 // In a game against somebody, a clumsy person who looks must win at least as often as the best hand
 // that never looks. Both play the same races. The blind one may be ahead by no more than chance
 // explains: two standard errors of the difference, race by race.
-function compare(blind, clumsy, name, spec, extra = 0) {
+function compare(blind, clumsy, name, spec, extra = 0, [one, other, unit] = ["blind", "clumsy", "%"]) {
   const n = blind.length, d = blind.map((v, i) => v - clumsy[i]), mean = rate(d) / 100;
   const noise = 200 * Math.sqrt(d.reduce((sum, v) => sum + (v - mean) ** 2, 0) / (n * (n - 1)));
-  const words = `${name}: blind ${rate(blind).toFixed(1)}%, clumsy ${rate(clumsy).toFixed(1)}%, two SE ${noise.toFixed(1)} pp, ${n} races, hand ${JSON.stringify(spec)}`;
+  const words = `${name}: ${one} ${rate(blind).toFixed(1)}${unit}, ${other} ${rate(clumsy).toFixed(1)}${unit}, chance ${noise.toFixed(1)}, ${n} races, ${JSON.stringify(spec)}`;
   assert.ok(100 * mean <= noise + extra + 1e-9, words);
   return words;
 }
@@ -30,7 +30,7 @@ async function races(game, setting, specs, n, first = 0, bluff = false) {
 }
 if (!isMainThread) {
   parentPort.on("message", job => {
-    const won = Array.from({ length: job.n }, (_, k) => { const seed = job.first + k + 1; return +!!GAMES[job.game].run(job.setting, seed, job.spec && hand(job.spec, seed), job.bluff ? bluffer : undefined); });
+    const won = Array.from({ length: job.n }, (_, k) => { const seed = job.first + k + 1; return job.bluff ? ahead(job.setting, seed, null, s => bluffer(s, job.spec !== "strikes"), job.spec === "before" ? 2 : undefined) / 100 : +!!GAMES[job.game].run(job.setting, seed, job.spec && hand(job.spec, seed)); });
     parentPort.postMessage({ job, won });
   });
 } else {
@@ -38,7 +38,6 @@ if (!isMainThread) {
   // The numbers fit two minutes online, so this sees a big hole and no small one. In 90 to 120 races chance is about
   // 10 points of 100: a blind hand 10 ahead goes unseen half the time, one 20 ahead hardly ever. In Double Cross, with
   // 30 races, it is 20 and 40. From its level 4 on the clumsy hand never wins, so 3 is the hardest that can be asked.
-  // Missing on purpose: race 4 of Second Splash, 1/4 and 2/4. There a blind hand wins far more than the clumsy one.
   const CASES = [["river", 1, 6, 120], ["river", 7, 6, 120], ["double-cross", 1, 3, 30], ["double-cross", 3, 3, 30], ["take-me-with-you", 1, 3, 80], ["take-me-with-you", 18, 6, 120], ["second-splash", "1/1", 4, 90], ["second-splash", "2/1", 4, 90]];
   for (const [game, setting, few, n] of CASES) test(`${game} ${setting}: looking pays`, async t => {
     const start = performance.now(), screen = await races(game, setting, THOUGHTLESS, few, 10000), ranked = THOUGHTLESS.map((spec, i) => ({ spec, wins: rate(screen[i]), i })).sort((a, b) => b.wins - a.wins || a.i - b.i).slice(0, 3);
@@ -55,10 +54,18 @@ if (!isMainThread) {
     t.diagnostic(`by-a-breath 1: 200 races, ${(performance.now() - start) / 1000 | 0}s; blind ${rate(blind).toFixed(1)}%, clumsy ${rate(clumsy).toFixed(1)}%`);
     t.diagnostic(compare(blind, clumsy, "KNOWN HOLE by-a-breath 1", BREATH, 1));
   });
-  test("KNOWN HOLE river 7: striking and always pulling back wins 98 of 100", async t => {
-    const start = performance.now(), [won] = await races("river", 7, [null], 100, 0, true);
-    t.diagnostic(`river 7 bluffer: ${rate(won).toFixed(1)}% of 100, ${(performance.now() - start) / 1000 | 0}s`);
-    assert.ok(rate(won) >= 80, `river 7 bluffer wins ${rate(won).toFixed(1)}%; the hole seems closed, make this a real bar now`);
+  // Race 4 of Second Splash: in 600 races this blind hand won 26 of 100 and the clumsy one 14 in the first season,
+  // 30 and 6 in the second. A repair was tried and did not do it.
+  for (const [setting, period, gap] of [["1/4", 90, 13], ["2/4", 260, 24]]) test(`KNOWN HOLE second-splash ${setting}: a stroke straight down wins far more than a clumsy hand`, async t => {
+    const spec = { kind: "rhythm", period, on: .9, rest: .4, far: 120, way: 2 }, [clumsy, blind] = await races("second-splash", setting, [null, spec], 200, 1000);
+    t.diagnostic(compare(blind, clumsy, `KNOWN HOLE second-splash ${setting}`, spec, gap));
+  });
+  // The match in the sea with rivals who remember. The same good hand twice: once every strike is a feint, once every one is
+  // meant. Compared in rings, because both win most matches. By the rules before the rivals counted feints, 2, it fails.
+  test("river 7: always feinting gets no further than always striking", async t => {
+    const [feints, strikes, before] = await races("river", 7, ["feints", "strikes", "before"], 80, 0, true), as = ["evening 7", "always", 0, ["feints", "strikes", " rings ahead"]];
+    t.diagnostic(compare(feints, strikes, ...as));
+    assert.throws(() => compare(before, strikes, ...as), /rings ahead/);
   });
   test("comparison rejects a made-up blind winner and accepts the reverse", () => {
     const win = [1, 1, 1, 1], lose = [0, 0, 0, 0];
