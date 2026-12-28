@@ -71,12 +71,15 @@ const cases = {
     assert.ok(steps > 200, "never all at once: " + steps)
   },
   async "two answers and then silence: those two are kept"() {
-    const {sea, carver, answer, shapes} = await opened()
+    const {sea, carver, answer, giant, shapes} = await opened()
     answer(0); answer(1); assert.equal(shapes(), 2)
+    for (let i = 0; i < 40; i++) { sea.step(); sea.draw() }
+    assert.equal(giant(), undefined, "the director hears of a giant of which nothing is in sight yet")
     let waited = 0; while (!carver.ended) { sea.step(); assert.ok(++waited < 600) }
     assert.equal(shapes(), 2)
     let steps = 0; while (shapes() < 4) { sea.step(); assert.ok(++steps < 2000) }
     assert.ok(steps > 100, "never all at once: " + steps)
+    steps = 0; while (!giant()) { sea.step(); sea.draw(); sea.spare?.(50, 16); assert.ok(++steps < 600, "it is never offered") }
   },
   async "a worker that fails, or cannot be asked, leaves the page to carve"() {
     const {sea, carver, shapes} = await opened()

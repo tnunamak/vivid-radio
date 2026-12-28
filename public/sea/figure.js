@@ -61,7 +61,7 @@ void main(){
   const sent = o => { if (!uploads || !pictures) return; const work = uploads.get(o); if (work) work.done = true; else stage(o, true) } // whole: it goes to the card a strip at a time
   // Carved beside the page where there is a worker: it is some 700 pieces, each a few thousandths of a second of a phone's
   // page. A song that opens on the giant has what is still missing carved here, for it is wanted in the first picture.
-  let beside = null, asked = false, clock = 0, handed = false // handed: a worker has had the job
+  let beside = null, asked = false, clock = 0
   const ask = atOnce => {
     if (atOnce) { asked = true; beside?.stop(); return }
     if (asked) return
@@ -72,9 +72,8 @@ void main(){
       if (uploads) { stage(o[i], true); if (i) preparing.unshift(preparing.pop()) } // by strips, and the coarse shapes go first
       ready = form.head[0] !== empty && form.palm[0] !== empty
     })
-    handed = beside.working
   }
-  const drawable = () => coarse() && stands(form.head[1]) && stands(form.palm[1])
+  const drawable = () => ready && [...form.head, ...form.palm].every(stands) // it comes into view only when all of it is there
   const sculptSome = () => { // a few thousandths of a second of carving in each step, until there is a face and a hand
     for (let i = 0; !beside?.working && i < (strong ? 4 : 2); i++) for (const [o, i, w] of [[form.head, 1, headRough], [form.palm, 1, handRough], [form.head, 0, headWork], [form.palm, 0, handWork]]) {
       if (o[i] !== empty) continue
@@ -157,8 +156,8 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
 
   // ---- where it dwells, and what it does
   const inside = body(THREE, {handGroup, root, SIZE})
-  // Where a worker carves it, the director does not hear of it until it can be drawn. In the first moment it may: choosing it then makes it at once.
-  const home = dwell(THREE, water, {inside, root, SIZE, offered: () => !handed || clock < .4 || drawable()})
+  // The director does not hear of it until all of it can be drawn: nobody flies to a giant that is not in sight. In the first moment it may: choosing it then makes it at once.
+  const home = dwell(THREE, water, {inside, root, SIZE, offered: () => clock < .4 || drawable()})
   // Three ways to come upon it, for whoever holds the lens. Each is a curve in its own space: eye(k, out) and look(k, out) in metres of the world, k from 0 to 1.
   const way = (id, seconds, eye, look) => { const at = ([a, b, c]) => (k, out) => { const j = 1 - k; return out.set(...a.map((q, i) => j * j * q + 2 * j * k * b[i] + k * k * c[i])).applyMatrix4(root.matrixWorld) }; return {id, seconds, eye: at(eye), look: at(look)} }
   // What tells anybody that this is somebody: the face and the open hand. at = where, to = the way it faces, in the world.
