@@ -25,8 +25,8 @@ test("looking out holds nothing back, takes few samples, and says near only when
 
 test("whoever asks while it says near has the water soon", t => {
   const waits = []
-  for (const seed of seas) { const it = open(seed); it.match.watch({seconds: 155}); it.run(12); let n = 0; while (it.match.near === null && n++ < 150 * 60) it.step(); if (it.match.near === null) { it.sea.dispose(); continue }
-    it.run(1); const from = it.t; assert.equal(it.match.ask({seconds: 155}), true); assert.equal(it.match.near, null, "it still invites"); while (it.match.state === "looking") it.step(); assert.equal(it.match.state, "ready"); waits.push(it.t - from); it.match.give(); assert.equal(it.match.near, null, "it says what it knew before the match"); it.sea.dispose() }
+  for (const seed of seas) { const it = open(seed); it.match.watch({seconds: 155}); it.run(12); let n = 0, on = 0; while (on < 60 && n++ < 150 * 60) { it.step(); on = it.match.near === null ? 0 : on + 1 } if (on < 60) { it.sea.dispose(); continue } // it has said so for a second, and still does
+    const from = it.t; assert.equal(it.match.ask({seconds: 155}), true); assert.equal(it.match.near, null, "it still invites"); while (it.match.state === "looking") it.step(); assert.equal(it.match.state, "ready"); waits.push(it.t - from); it.match.give(); assert.equal(it.match.near, null, "it says what it knew before the match"); it.sea.dispose() }
   waits.sort((a, b) => a - b); t.diagnostic(`ready after ${waits.map(x => x.toFixed(1)).join(", ")} s`); assert.ok(waits.length > seas.length / 2); assert.ok(waits.filter(x => x > 15).length <= waits.length / 10, `${waits.at(-1).toFixed(1)} s`)
 })
 
@@ -35,4 +35,9 @@ test("whatever great thing begins sends the invitation away in the same step", (
   for (const [part, key] of [[water.morph, "on"], [water.temple, "on"], [water.song, "flying"], [water.dive, "active"], [water.portal, "lead"]]) {
     wait(); const real = Object.getOwnPropertyDescriptor(part, key); Object.defineProperty(part, key, {get: () => 1, set() {}, configurable: true}); it.step(); assert.equal(it.match.near, null, key); Object.defineProperty(part, key, real) }
   it.sea.dispose()
+})
+
+test("an invitation is taken back as soon as a finished look finds the water closed", () => {
+  const it = open(8); it.match.watch({seconds: 155}); let n = 0; while (it.match.near === null && n++ < 150 * 60) it.step(); assert.ok(it.match.near !== null)
+  const {clear} = it.water; it.water.clear = () => 0; let late = 0; it.run(12, () => { if (it.match.near !== null) late++ }); assert.ok(late < 90, `it still invites ${(late / 60).toFixed(1)} s later`); it.water.clear = clear; it.sea.dispose()
 })

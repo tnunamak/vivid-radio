@@ -74,3 +74,10 @@ test("a world that somebody holds is never forgotten and made a second time, and
   for (let i = 0; i < 60; i++) { const t = 1 + i / 4; atlas.stir(mine, t); atlas.centres(3000 + i * 400, 0, 0, 200, t, () => {}); assert.ok(same(mine), `forgotten after ${i} looks elsewhere`) }
   assert.ok(!same(other), "nothing is ever forgotten"); for (let i = 0; i < 40 && same(mine); i++) { atlas.centres(-3000 - i * 400, 0, 0, 200, 30, () => {}); left = i } assert.ok(!same(mine) && left < 39, "it is kept for ever")
 })
+
+test("a list of worlds that nobody asked for a while has the same worlds as everybody else", () => {
+  const it = open(3); it.run(1); const {water} = it, {atlas} = water, at = V(900, 0, 900); let w = null; atlas.centres(at.x, at.y, at.z, 60, it.t, o => { if (!o.vast) w ??= o })
+  const p = V(w.x, w.y, w.z), clear = () => water.clear(p.x, p.y, p.z), first = clear(); assert.ok(first < 0, "that is inside it"); it.run(2.5) // the garden's clock goes on, and hardly anybody else asks for room far off
+  for (let i = 0; i < 60; i++) atlas.centres(-3000 - i * 400, 0, 0, 200, it.t, () => {}); const now = atlas.cell(...w.cell); assert.notEqual(now, w, "it was not forgotten")
+  now.push[0] = 40; now.when = -1; atlas.pose(now, it.t); assert.ok(clear() > 5, "the list still has the old one"); it.sea.dispose()
+})

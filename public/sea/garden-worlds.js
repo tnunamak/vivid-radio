@@ -267,7 +267,7 @@ export function createAtlas(seed, season = 0) {
   // Whoever holds a world brings it to the present again and again. Such a one is never forgotten: it would be made a second time, and stand in two seats of the garden, or be set aside in one list and not in the other.
   const held = w => w.kept || clock > 0 && Math.max(w.when ?? 0, w.stirred) > clock - 2
   const locate = (vast, i, j, k) => { const key = address(vast, i, j, k); let w = kept.get(key); if (w === undefined) { if (kept.size > most) { for (const [a, b] of kept) { if (!b || !held(b)) kept.delete(a); if (kept.size < 4000) break } most = Math.max(6000, kept.size + 2000) } kept.set(key, w = make(vast, i, j, k)) } return w }
-  const cell = (vast, i, j, k) => shape(locate(vast, i, j, k))
+  const cell = (vast, i, j, k) => shape(locate(vast, i, j, k)), again = w => locate(...w.cell) // the one that all others have now, for whoever has not looked at it for two seconds
   // Heavy things move slowly: a long bob and a few degrees of roll. A planet also turns.
   const move = (w, t, heavy, p) => {
     w.at[0] = w.x + w.push[0] + heavy * .9 * sin(t * .10 * heavy + p); w.at[1] = w.y + w.push[1] + heavy * 1.3 * sin(t * .17 * heavy + p * 2); w.at[2] = w.z + w.push[2] + heavy * .9 * cos(t * .12 * heavy + p)
@@ -291,7 +291,7 @@ export function createAtlas(seed, season = 0) {
     const d1 = w.form.f(X, Y, Z); return far ? mix(d1, l - w.bound, far) : d1 }
   // A small world stands elsewhere for a while, at most ASIDE from where it belongs, or goes home (spot = null). Its shape stays, so nothing is built anew. It is there at once, for whoever holds it in a list, and without what the ride had pushed it.
   const settle = (old, spot, t) => { const w = locate(...old.cell); w.first ??= [w.x, w.y, w.z]; if (spot) (atlas.homes ??= new Map()).set(w.id, spot); else atlas.homes?.delete(w.id); [w.x, w.y, w.z] = spot ?? w.first; w.push.fill(0); w.aside = undefined; w.when = -1; return stir(w, t) }
-  const atlas = {hidden: null /* a Set of worlds that calm.js, if it is there, leaves out for a while; it counts up .changes */, homes: null /* and a Map of those that it has set aside */, settle, changes: 0, seed, season, N, cell, pose, stir, each, centres, distance}
+  const atlas = {hidden: null /* a Set of worlds that calm.js, if it is there, leaves out for a while; it counts up .changes */, homes: null /* and a Map of those that it has set aside */, settle, changes: 0, seed, season, N, cell, again, pose, stir, each, centres, distance}
   return atlas
 }
 export const foldAngle = (w, l) => (1 - w.open) * .95 * ss(w.R * .1, w.R * .6, l)
