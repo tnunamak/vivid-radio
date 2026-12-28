@@ -47,10 +47,10 @@ const silent = post => {
   return {part, carver, frame, step(n) { for (; n--;) { frame.n++; frame.t += frame.dt; part.step(frame) } }, grown: () => part.object.userData.worlds().filter(w => w.plants).length}
 }
 
-test("a helper that says nothing for eight seconds is given up, and the page builds a piece at a time", () => {
+test("a helper that says nothing for thirty seconds is given up, and the page builds a piece at a time", () => {
   try {
     const sea = silent()
-    sea.step(8 * 60 - 5); assert.equal(sea.carver.asked, 1); assert.ok(!sea.carver.ended, "given up too soon"); assert.equal(sea.grown(), 0)
+    sea.step(30 * 60 - 5); assert.equal(sea.carver.asked, 1); assert.ok(!sea.carver.ended, "given up too soon"); assert.equal(sea.grown(), 0)
     sea.step(20); assert.ok(sea.carver.ended, "never given up")
     assert.equal(sea.grown(), 0, "not all in one step")
     sea.step(3000); assert.ok(sea.grown() > 2, "the page builds instead: " + sea.grown()); assert.equal(sea.carver.asked, 1)
