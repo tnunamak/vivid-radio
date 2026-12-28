@@ -157,8 +157,8 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, s
   }
   const ready = () => view.phase === "ready" && part.shown === 1 // nobody plays before the lens is up
   const thumb = [200, 668] // where the finger was last, in the picture of the rules
-  const touch = (letter, e) => (onPlane(e.clientX, e.clientY, box, part.high).forEach((v, i) => { thumb[i] = v }), !!visit && on && (letter !== "d" || view.phase !== "ready" || ready()) && visit.touch(letter, ...thumb, e))
-  const down = e => { if (!on || e.target === out || line.contains(e.target)) return; if (view.phase === "over" || again === e.target) return; if (!touch("d", e)) { if (!early && e.isPrimary !== false && (view === OFF || view.phase === "asking" || view.phase === "ready")) early = e } else { held = e; try { layer.setPointerCapture(e.pointerId) } catch { /* the finger has gone already */ } } }
+  const touch = (letter, e) => (onPlane(e.clientX, e.clientY, box, part.high).forEach((v, i) => { thumb[i] = v }), !!visit && !left() && on && (letter !== "d" || view.phase !== "ready" || ready()) && visit.touch(letter, ...thumb, e))
+  const down = e => { if (left() || !on || e.target === out || line.contains(e.target)) return; if (view.phase === "over" || again === e.target) return; if (!touch("d", e)) { if (!early && e.isPrimary !== false && (view === OFF || view.phase === "asking" || view.phase === "ready")) early = e } else { held = e; try { layer.setPointerCapture(e.pointerId) } catch { /* the finger has gone already */ } } }
   const up = letter => e => { if (early?.pointerId === e.pointerId) early = null; if (touch(letter, e)) held = null }
   layer.addEventListener("pointerdown", down); layer.addEventListener("pointermove", e => { if (early?.pointerId === e.pointerId) early = e; if (touch("m", e)) held = e }); layer.addEventListener("pointerup", up("u")); layer.addEventListener("pointercancel", up("c")); out.onclick = end
   const hidden = () => { if (document.hidden) { end(); withdraw() } }; document.addEventListener("visibilitychange", hidden)

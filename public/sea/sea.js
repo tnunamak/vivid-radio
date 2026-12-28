@@ -249,8 +249,8 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
    * If one fails before the promise is kept, all of them go again, and for parts that keep the rule the sea is as it was: a value inside another's entry is not brought back.
    * Whoever fills pictures of its own (ctx.early, ctx.late), prepares its first step or throws a shadow has to be there from the start.
    * What joined together also leaves together: at the first fault in a step or a picture of its own, for that fault would come again with every one, and the page gives up a sea
-   * that fails so often. Other parts call it too, by its entry of water, and then the fault is theirs. So after MANY of those within ten seconds, half of what the page puts up with (createFaults in live.js), it goes as well, in case it was the cause. */
-  const MANY = 6, company = new WeakMap(), came = new Set(), faults = [] // company: whom a part came with. came: those groups that are still here
+   * that fails so often. Other parts call it too, by its entry of water, and then the fault is theirs. So after MANY of those within 600 steps, ten seconds, half of what the page puts up with (createFaults in live.js), it goes as well, in case it was the cause. */
+  const MANY = 6, company = new WeakMap(), came = new Set(), faults = []; let tries = 0 // company: whom a part came with. came: those groups that are still here. tries: steps begun, also those that failed
   const leaves = (group, error) => {
     if (!came.delete(group)) return; console.warn("[jam] what joined the sea has left it", error)
     const {made, names, roots, words, things} = group; parts = parts.filter(it => !made.includes(it)); ahead -= made.length; for (const it of made) owned.splice(owned.indexOf(it), 1); for (const name of names) there.delete(name)
@@ -259,7 +259,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     for (const o of roots) scene.remove(o); for (const o of things) for (const m of [o.material].flat()) guests.delete(m); for (const key of words) delete water[key]
   }
   const run = (part, what) => { const group = company.get(part); if (!group) return part[what]?.(frame); if (came.has(group)) try { part[what]?.(frame) } catch (error) { leaves(group, error) } }
-  const suspect = error => { if (!came.size) return; const now = performance.now(); while (now - faults[0] > 1e4) faults.shift(); if (faults.push(now) >= MANY) { faults.length = 0; for (const group of [...came]) leaves(group, error) } }
+  const suspect = error => { if (!came.size) return; while (tries - faults[0] > 600) faults.shift(); if (faults.push(tries) >= MANY) { faults.length = 0; for (const group of [...came]) leaves(group, error) } }
   const joins = async more => {
     await null // never within a step or a picture
     if (gone) throw Error("The sea has gone")
@@ -325,7 +325,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     guest(p) { let n = 0; for (const m of guests) if (renderer.properties.get(m).programs?.get(p.cacheKey) === p) n++; return n > 0 && n === p.usedTimes },
     get record() { return water.record }, // {seed, history, opening, next}: keep next for this listener, there from the first step
     next(plan, history) { songAt = frame.t + .5; if (history) water.history = [...history]; water.heard = heardIn(plan); water.ends = frame.t + plan.length / 60; water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})); if (doors) water.beats = beatsFrom(plan).map(t => t + frame.t) }, // call before the first step of the next song: the world goes on, only the releases are new
-    step(music = SILENCE) { try { for (const _ of stepping(music)); } catch (error) { suspect(error); failed(error) } },
+    step(music = SILENCE) { tries++; try { for (const _ of stepping(music)); } catch (error) { suspect(error); failed(error) } },
     /** The first step and all that the first picture needs, in small pieces. For openSea only. */
     async begin(music, breathe, show, say) { frame.greeting = !!show; for (const small of stepping(music)) await breathe(small); await this.ready(breathe, show, say) },
     // A patient sea needs this between its first step and its first picture: the shaders are handed to the card one thing at a time.
