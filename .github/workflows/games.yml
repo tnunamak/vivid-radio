@@ -4,7 +4,7 @@ name: games
 on:
   push:
     branches: [main, "game-*"]
-    paths: ["play/**", "play-records*", "public/sea/river*.js", "scripts/sea-river.test.mjs", "package*.json", ".github/workflows/games.yml"]
+    paths: ["play/**", "play-records*", "public/sea/river*.js", "public/sea/doors.js", "public/sea/live.js", "scripts/sea-river.test.mjs", "scripts/sea-doors.test.mjs", "package*.json", ".github/workflows/games.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
           if [ "$GITHUB_REF" = refs/heads/main ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/games.yml/runs?head_sha=$GITHUB_SHA&status=success" -q .total_count)" -gt 0 ]; then echo "groups=[]" >> "$GITHUB_OUTPUT"; exit 0; fi
           export LC_ALL=C
           ls play/{next,moves,lesson-rival,lesson-words,fair,still,page,bowl-match,depth,safari,consent,closing}.test.mjs | sort > slow.txt
-          ls play/*.test.mjs play/kit/*.test.mjs play/next/*.test.mjs play/next/*/*.test.mjs play/heart/*.test.mjs play/heart/*/*.test.mjs scripts/sea-river.test.mjs play-records.test.js | sort | comm -23 - slow.txt > shared.txt
+          ls play/*.test.mjs play/kit/*.test.mjs play/next/*.test.mjs play/next/*/*.test.mjs play/heart/*.test.mjs play/heart/*/*.test.mjs scripts/sea-river.test.mjs scripts/sea-doors.test.mjs play-records.test.js | sort | comm -23 - slow.txt > shared.txt
           alone=$(jq -R . slow.txt | jq -sc .)
           small=$(jq -R . shared.txt | jq -sc '[range(6) as $g | [to_entries[] | select(.key % 6 == $g) | .value] | join(" ")]')
           echo "groups=$(jq -nc --argjson a "$alone" --argjson b "$small" '[$a[] | {name: ., files: .}] + [$b | to_entries[] | {name: "small tests \(.key + 1)", files: .value}]')" >> "$GITHUB_OUTPUT"

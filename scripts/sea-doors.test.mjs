@@ -230,3 +230,15 @@ test("a match in the sea hears all that the page knows of the song, and goes whe
   // A fault of the match keeps nothing of the page.
   globalThis.riverStub = {on: false, built() {}, picture() {}, lost() {}, dispose() { globalThis.riverStub.dispose = () => {}; throw Error("fault") }}; const bad = around({from: await load(trial.replaceAll("soundOf(page)", "null"))}); assert.throws(() => bad.doors.dispose(), /fault/); assert.deepEqual([bad.view.document.head.kids.length, bad.view.document.body.kids.map(k => k.kind)], [0, ["canvas"]]); bad.end(); delete globalThis.riverStub
 })
+test("whoever only listens loads nothing of the match in the sea, nor of its water, and gives neither to the sea", async () => {
+  const mine = /\.\/(river[\w-]*|calm)\.js/, live = code("live.js"); assert.doesNotMatch(live, mine); assert.match(live, /play = new URLSearchParams\(location\.search\)\.get\("sea"\) === "play"\n/); assert.equal(live.match(/doors\.js/g).length, 1); assert.match(live, /play \? import\("\.\/doors\.js"\) : null/)
+  assert.doesNotMatch(code("doors.js").replace(/^const match = .*$/m, ""), mine); for (const name of ["sea.js", "early.js", "director.js", "garden.js", "door.js", "pearls.js"]) assert.doesNotMatch(code(name).replace(/\/\/.*$|\/\*.*?\*\//gm, ""), mine, name)
+  const text = code("doors.js").replace(/^import \* as door.*$/m, "const door = null").replace(/^import \* as pearls.*$/m, "const pearls = null").replace(/\bimport\(/g, "globalThis.fetchedPart("), was = globalThis.location
+  try {
+    for (const [search, parts] of [["", []], ["?sea=play", []], ["?sea=play&river", ["./river.js", "./river-page.js", "./cues.js", "./calm.js"]]]) {
+      const got = []; globalThis.fetchedPart = async name => { got.push(name); return {} }; globalThis.location = {search}; const from = await load(text + "\n// " + search)
+      assert.deepEqual(got, parts, search); assert.deepEqual(Object.keys(from.parts), parts.length ? ["calm", "door", "pearls", "river"] : ["door", "pearls"]); if (parts.length) continue
+      const it = around({from}); await it.run(5); it.doors.hear("song", [], 3, true, null); assert.deepEqual([got, it.view.document.head.kids.length, it.byId("river")], [[], 1, undefined]); it.end()
+    }
+  } finally { delete globalThis.fetchedPart; if (was) globalThis.location = was; else delete globalThis.location }
+})
