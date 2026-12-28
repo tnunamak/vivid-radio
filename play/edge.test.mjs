@@ -110,3 +110,37 @@ test("a mouse does not pull on, for the page knows where it is outside too", asy
   const { page, playing, end } = await run("mouse", "mouse", 30); for (let i = 0; i < 30; i++) page.frame();
   assert.equal(playing.log.at(-1)[2], Math.round(end * 10) / 10); same(playing);
 });
+
+// Double Cross. The first match teaches, so this phone has had its lesson.
+// box: where the picture lies on the glass, if it does not fill it.
+async function cross(name, pointerType, x = 330, beyond = -1, box = null) {
+  let clock = 0; const kept = new Map([["lab:progress:doublecross", '{"cut":1,"v":1}']]), localStorage = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: k => void kept.delete(k) };
+  const page = await openPage(new URL("./next/double-cross/page.mjs?seed=5&" + name, import.meta.url).href, { performance: { now: () => clock }, localStorage }), end = innerWidth + beyond;
+  const touch = (type, x) => page.fire(type, x, 420, { pointerId: 7, pointerType }), run = n => { for (let i = 0; i < n; i++) { clock += 1000 / 60; page.frame(); } };
+  if (box) page.find("canvas").getBoundingClientRect = () => box;
+  run(5); touch("pointerdown", x); for (let i = 0; i < 40; i++) { const was = x; x = Math.min(end, x + 3); if (x !== was) touch("pointermove", x); run(1); }
+  return { touch, run, end, playing: page.playing, me: page.playing.s.needles[0] };
+}
+const { start: begin, step: go } = await import("./next/double-cross/rules.mjs");
+function replays({ s, log, tune }) {
+  const again = GAMES.doublecross.begin({ start: begin, step: go }, s.seed, tune()), rows = log.slice();
+  while (again.s.tick < s.tick) { const due = []; while (rows.length && rows[0][0] === again.s.tick) due.push(rows.shift().slice(1)); again.step(due); }
+  assert.deepEqual(again.s.needles[0].wake, s.needles[0].wake); assert.deepEqual(again.s.score, s.score);
+}
+
+test("in Double Cross a thumb held at the edge swims on, and the recording plays the same match", async () => {
+  const { touch, run, end, playing, me } = await cross("edge", "touch"), { log } = playing, x = me.x, rows = log.length; assert.ok(log.at(-1)[2] > end + 20, "it ends at " + log.at(-1)[2]);
+  run(20); assert.ok(me.x > x + 20, `it swam from ${x} to ${me.x}`); assert.ok(log.length <= rows + 41);
+  touch("pointerup", end); assert.equal(log.at(-1)[1], "u"); const last = log.length; run(30); assert.equal(log.length, last, "it pulls without a thumb"); replays(playing);
+});
+
+test("in Double Cross a touch that the phone breaks off at the edge pulls no more, and neither does a mouse", async () => {
+  const it = await cross("broken", "touch"), { log } = it.playing; assert.ok(log.at(-1)[2] > it.end + 20); it.touch("pointercancel", it.end); assert.equal(log.at(-1)[1], "c"); const rows = log.length; it.run(40); assert.equal(log.length, rows, "the lost touch goes on"); replays(it.playing);
+  const mouse = await cross("mouse", "mouse", 330, 30); mouse.run(30); assert.equal(mouse.playing.log.at(-1)[2], Math.round(mouse.end * 10) / 10); replays(mouse.playing);
+});
+
+test("where the picture of Double Cross is narrower than the glass, the pull begins where the glass ends and not where the picture does", async () => {
+  const box = { left: 100, top: 0, width: 200, height: 380 }, at = x => (x - 100) * 2;
+  const inside = await cross("inside", "touch", 230, -100, box); assert.equal(inside.playing.log.at(-1)[2], at(300)); inside.run(30); assert.equal(inside.playing.log.at(-1)[2], at(300), "it pulls in the middle of the glass");
+  const outside = await cross("outside", "touch", 330, -1, box); assert.ok(outside.playing.log.at(-1)[2] > at(399) + 20, "it does not pull at the end of the glass"); replays(outside.playing);
+});

@@ -1,4 +1,5 @@
 import { W, H, STEP, clamp, tenth } from "../../kit/run.mjs";
+import { edge } from "../../kit/edge.mjs";
 import { pack } from "../../kit/tape.mjs";
 import { createSound } from "../../kit/sound.mjs";
 import { EVENINGS, SNAP as N, LEVELS, named, numbers, start, step, view } from "./rules.mjs";
@@ -42,6 +43,7 @@ const rungs = ladder("doublecross", { most: LEVELS, falls: true }), strong = sav
 const waters = saved(fixed || wished ? null : "doublecross:evening", 1, dusk.read, dusk.both); // What this hand has come to in the evenings, which have nothing to do with all of that.
 const tells = asked(); // Whether the page around can say how strong Red was. If not, Red is as it was in the time of that page.
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const pull = edge(); // A thumb that has no more glass still wants to swim on.
 let s, pointer, queue, log, started, effects, spines, tails, clock, owed, previous, lastTurn, hold = 0;
 let finish = null, since = 0, landed = 0, wins = 0; // The moment of the last touch of a win, how long ago it was, how many of its fish are heard in the number, and the wins of this visit.
 let hint = false; // The hand shows the move over the match that waits.
@@ -136,7 +138,7 @@ function restart(wait = null, uses = 0) {
   eased = own ? now.left : left; trailed = false;
   s = start(seed, { snap: true, level, force, shy: !fixed && !cut, evening }); real = finish = null; opens = news = hinted = said = false; rang = 0; opened = now.open && !fixed && !wished && tells ? dusk.POOL : Infinity; look.says = null;
   if (wait) { real = wait; s = first.practice(seed, {}, uses); lit = performance.now(); }
-  pointer = null; queue = []; log = []; started = false; story = tale(); look.end = null;
+  pointer = null; pull.stop(); queue = []; log = []; started = false; story = tale(); look.end = null;
   effects = []; watch = marks(); look.marks = []; clock = owed = lastTurn = 0; look.whose = mine();
   spines = s.needles.map(n => Array(7).fill(n.angle));
   tails = [0, 0];
@@ -170,9 +172,13 @@ function resize() {
 }
 
 function send(e, letter) {
-  const rect = canvas.getBoundingClientRect();
-  const x = tenth((e.clientX - rect.left) * W / rect.width);
-  const y = tenth((e.clientY - rect.top) * H / rect.height);
+  const rect = canvas.getBoundingClientRect(), across = W / rect.width, down = H / rect.height; // The glass may be bigger than the picture, and it is the glass that ends.
+  let x = e.clientX * across, y = e.clientY * down; if (e.pointerType === "touch") [, x, y] = pull.touch(letter, x, y, innerWidth * across, innerHeight * down);
+  put(letter, x - rect.left * across, y - rect.top * down);
+}
+// What the match is told, and what the recording holds.
+function put(letter, x, y) {
+  x = tenth(x); y = tenth(y);
   if (!real) log.push([s.tick, letter, x, y]);
   lesson.touch(letter, x, y);
   queue.push({ down: letter === "d" || letter === "m", x, y });
@@ -200,12 +206,10 @@ for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) documen
     if (type === "pointerup") send(e, "u");
     else {
       const { x, y } = queue.at(-1) ?? s.needles[0].finger;
-      if (!real) log.push([s.tick, "c", x, y]);
-      lesson.touch("c", x, y);
-      queue.push({ down: false, x, y });
+      put("c", x, y);
     }
   }
-  pointer = null;
+  pointer = null; pull.stop();
 });
 pool.onclick = swaps;
 again.onclick = () => lesson.on ? lesson.first() : another();
@@ -218,6 +222,7 @@ audio.onclick = () => {
 };
 
 function tick(goes) {
+  if (!kept) { const on = pull.step(); if (on) { const rect = canvas.getBoundingClientRect(); put("m", on[1] - rect.left * W / rect.width, on[2] - rect.top * H / rect.height); } }
   const had = look.whose; if (goes) goes(s); else step(s, [real || hint ? first.follow(s, queue) : queue]);
   queue = [];
   if (!kept) lesson.saw(s); if (real || hint) first.wait(s); if (!real && !kept) story.saw(s, had);
