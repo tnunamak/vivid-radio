@@ -1,5 +1,6 @@
 // Count requests at the origin. This sees both speculative downloads by the
 // parser and background downloads by a newly installed service worker.
+import {wayOf} from "../public/sea/gpu/who.js"
 import test from "node:test"
 import assert from "node:assert/strict"
 import {existsSync, readFileSync} from "node:fs"
@@ -245,7 +246,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     }
     const window = {console, document: {querySelector: () => null, body: {appendChild: noop, classList: {contains: () => false}}, createElement: element, addEventListener(name, f) { if (name === "visibilitychange") turned = f }},
       innerWidth: 1100, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({matches: fault.startsWith("closed")}),
-      location: {hostname: fault === "webgpu" || fault.startsWith("gpu") ? "localhost" : "jellyfishjam.vivid.fish", search: fault === "closed2" ? "?gpu=careful" : ["webgpu", "closed"].includes(fault) ? "?gpu=1" : fault.startsWith("gpu") ? "?gpu=1&sea=play" : ["game", "late", "anew"].includes(fault) ? "?sea=play" : ""}, theDoors: {parts: {}, createDoors: () => doors}, openDoor: async () => (gpuAsked++, {openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {gpu: {requestAdapter: async () => { cardAsked++; return null }}}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {},
+      location: {hostname: fault === "webgpu" || fault.startsWith("gpu") ? "localhost" : "jellyfishjam.vivid.fish", search: fault === "closed2" ? "?gpu=careful" : ["webgpu", "closed"].includes(fault) ? "?gpu=1" : fault.startsWith("gpu") ? "?gpu=1&sea=play" : ["game", "late", "anew"].includes(fault) ? "?sea=play" : ""}, theDoors: {parts: {}, createDoors: () => doors}, openDoor: async () => (gpuAsked++, {openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {gpu: {requestAdapter: async () => { cardAsked++; return null }}}, URLSearchParams, crypto, performance: {now: () => now}, openSea, wayOf: (search, host) => wayOf(search, host, {userAgent: fault.startsWith("closed") ? "Mozilla/5.0 (Linux; Android 10; K) Mobile Safari" : "Mozilla/5.0 (X11; Linux x86_64)", gpu: !fault.startsWith("closed") && !new URLSearchParams(search).has("gpu") ? undefined : {}}), SILENCE: {},
       localStorage: {getItem: () => "1"}, addEventListener(name, f) { if (name === "resize") resize = f; if (name === "jam:world-wake") stir = f }, createWorldClock: () => ({reset: noop, advance: () => ({steps: 1, elapsed: interval})}),
       requestAnimationFrame(f) { turn = f; return 1 }, cancelAnimationFrame: noop,
       setTimeout(f, ms) { if (ms === 60 && fault === "early") release = f; else if (!ms || ms === 60 || ms === 50 || ms === 250) queueMicrotask(f) }, clearTimeout: noop}
@@ -285,7 +286,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
       assert.deepEqual(failures, [], "the TV's choice must not rule out the sea for the day")
       continue
     }
-    if (fault.startsWith("closed")) { // the trial of WebGPU is closed for visitors, phones too: the page never even asks for it
+    if (fault.startsWith("closed")) { // WebGPU is closed for phones, whatever the address says: the page never even asks for it
       await ready; await new Promise(setImmediate)
       assert.deepEqual([gpuAsked, cardAsked, opened, fallback, failures], [0, 1, 1, 0, []]); assert.notEqual(shown, old)
       continue

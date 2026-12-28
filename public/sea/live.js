@@ -2,7 +2,7 @@
 //
 // It hears the recording's stored score, never the audio itself, so listening stays out of Web Audio.
 // The whole song is turned into the same 60 rows a second that the films were made from (scripts/sea/plan.test.mjs).
-import {openSea, SILENCE} from "./sea.js"
+import {openSea, SILENCE} from "./sea.js"; import {wayOf} from "./gpu/who.js"
 
 const API = "/api/direction-v1/", RETRY = [4000, 15000, 30000, 60000], HZ = 60
 // A song of the radio, or one of somebody's own station, whose beats only they may ask for.

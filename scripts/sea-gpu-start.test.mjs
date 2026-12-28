@@ -5,6 +5,7 @@ import {readFileSync} from "node:fs"
 import {FLAGS, standIn} from "./sea-gpu/device.mjs"
 import {written} from "./sea-gpu/version.mjs"
 import {isPhone, memory, openGpu} from "../public/sea/gpu/open.js"
+import {wayOf} from "../public/sea/gpu/who.js"
 import {createShelf, createTranslator, createWork} from "../public/sea/gpu/translate.js"
 import {deadline} from "../public/sea/gpu/wait.js"
 import {TEXTS} from "../public/sea/gpu/version.js"
@@ -148,3 +149,10 @@ test("the note stays while the card owes an answer about itself or a device, als
     await rest(30); assert.deepEqual(ended, [], "if the page goes now, the next one finds the note: " + which); come(which === "adapter" ? good : w.device); await rest(5); assert.equal(ended.length, 1, "it has answered") } }))
 test("a note that fails before there is anything to give up is one word and no error", async () => {
   const lost = [], on = e => lost.push(e.message); process.on("unhandledRejection", on); const bad = Object.assign(Error("full"), {kind: "store"}), w = world({notes: given => ({...noNotes(), stand: async () => { queueMicrotask(async () => given.failed(bad)) }})}), way = await w.open(); await rest(5); process.off("unhandledRejection", on); assert.deepEqual([way.on, way.kind, lost, w.failed()], [false, "store", [], 0]) })
+
+test("a computer draws the sea through WebGPU, a phone never does, and an address can only turn it off", () => {
+  const gpu = {}, pc = {userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/159", gpu}, phones = [{userAgent: "Mozilla/5.0 (Linux; Android 10; K) Mobile Safari", gpu}, {userAgent: "Mozilla/5.0 (Macintosh)", maxTouchPoints: 5, gpu}, {userAgent: "Chrome", userAgentData: {mobile: true}, gpu}], home = "jellyfishjam.vivid.fish"
+  for (const search of ["", "?sea=play", "?gpu=1", "?gpu=careful", "?gpu=x"]) { assert.equal(wayOf(search, home, pc), "1", search); for (const n of phones) assert.equal(wayOf(search, home, n), "", search + n.userAgent) }
+  assert.equal(wayOf("?gpu=0", home, pc), ""); assert.equal(wayOf("", home, {...pc, gpu: undefined}), "", "a browser without it")
+  assert.deepEqual(["", "?gpu=0", "?gpu=1", "?gpu=careful"].map(s => wayOf(s, "localhost", pc)), ["", "", "1", "careful"], "measurements say which way they want")
+})
