@@ -18,9 +18,10 @@ export function browser(more = {}) { // what Node lacks of a page
 /** sizes: the picture gets the next of these shares of its size every three quarters of a second.
  * play: with the games' openings and the song's lights (?sea=play): it waits for an opening with a picture in it, flies in and out again, and then holds the lead.
  * page: opened piece by piece as the page does it, and each text comes only so many milliseconds after the one before, with the pipelines that states.json foresees.
- * @returns {Promise<{found: Map<string, number>, programs: number, counts: object, door: string}>} found: what the layer could not carry, each once with how often */
-export async function runSea({device: given, rows, seed = 7, seconds = 20, quality = "phone", mood = "", late = 0, page = 0, every = 15, sizes = [], play = false, tell = () => {}, learn = null}) {
-  const found = new Map(), rest = ms => new Promise(done => setTimeout(done, ms)), wrong = what => { if (!found.has(what)) tell(what); found.set(what, (found.get(what) ?? 0) + 1) }, device = given ?? standIn({wrong, late})
+ * @returns {Promise<{found: Map<string, number>, programs: number, counts: object, door: string}>} found: what the layer could not carry, each once with how often.
+ * next: in this second another song begins. carved: how many drawings of the carving program (surface.js, the heaviest of all) each job for the card held, in order; before: how many jobs there were when that song began. heard: is told of every job (device.mjs) */
+export async function runSea({device: given, rows, seed = 7, seconds = 20, quality = "phone", mood = "", late = 0, page = 0, every = 15, sizes = [], play = false, next = 0, tell = () => {}, learn = null, heard = () => {}}) {
+  const found = new Map(), rest = ms => new Promise(done => setTimeout(done, ms)), wrong = what => { if (!found.has(what)) tell(what); found.set(what, (found.get(what) ?? 0) + 1) }, carved = [], device = given ?? standIn({wrong, late, sent: job => { carved.push(job.texts.filter(t => /\buRays\b/.test(t)).length); heard(job) }}); let before = 0
   const {createLayer} = await import(new URL("gpu/layer.js", SEA)), {translateWith} = await import(new URL("gpu/translate.js", SEA)), {createSea, openSea} = await import(new URL("sea.js", SEA))
   device.addEventListener("uncapturederror", e => wrong("card: " + e.error.message.slice(0, 400)))
   const one = translateWith((await WebAssembly.instantiate(readFileSync(new URL("gpu/translate.wasm", SEA)), {})).instance.exports), jobs = new Map(), table = page && JSON.parse(readFileSync(new URL("gpu/states.json", SEA), "utf8")); let line = Promise.resolve()
@@ -34,16 +35,16 @@ export async function runSea({device: given, rows, seed = 7, seconds = 20, quali
     const sea = page ? await openSea(given, breathe) : createSea(given); door = sea.water.portal
     if (page) begun = sea.begin(rows[0], breathe, async () => { await gl.webgpu.whole(() => { sea.draw(); first++ }); shown = true }, () => {}).then(() => sea.rest(breathe)).catch(e => over || wrong("opening: " + e.message.slice(0, 300) + String(e.stack).split("\n").slice(1, 6).map(l => l.trim().replace(/\(.*\//, "(")).join(" ")))
     while (!shown && !found.size) await rest(2)
-    for (let i = 0; i < seconds * 60; i++) { sea.step(rows[i % rows.length]); if (sizes.length && i % 45 === 0) { const s = sizes[i / 45 % sizes.length]; sea.resize(Math.round(W * s), Math.round(H * s)) }
+    for (let i = 0; i < seconds * 60; i++) { if (next && i === next * 60) { before = carved.length; sea.next(rows, []) } sea.step(rows[i % rows.length]); if (sizes.length && i % 45 === 0) { const s = sizes[i / 45 % sizes.length]; sea.resize(Math.round(W * s), Math.round(H * s)) }
       if (mood && i > 300) { if (i === 301) { door.state = "away"; door.lead = door.cam = 0; door.mood = mood } if (door.state !== "open" && door.lead === 0 && i % 60 === 0) door.call(); if (door.state === "open" && i % 200 === 0) door.lead = door.cam = 1 }
       if (play) { const it = sea.water.door, stage = it.stage ?? (it.ready ? "open" : ""); it.still = still; it.view = view; if (stage && played.at(-1) !== stage) { played.push(stage); stay = i } // one of each, in the order they came
         if (stage === "open" && i - stay > 90) it.enter(); if (stage === "in" && i - stay > 30) it.leave(); sea.frame.steer = played.includes("home") && !it.stage ? {x: Math.sin(i / 90) * .4, y: 0, zoom: 0} : null }
       if (i % every === 0) { sea.draw(); gl.webgpu.submit(); drawn++; await rest(0) } }
     for (let i = 0; (late || page) && i < 400 && (gl.webgpu.pending || gl.webgpu.held); i++) { sea.draw(); gl.webgpu.submit(); await rest(5) } // what waits gets its turn
     if (gl.webgpu.held) wrong("it still waits: " + gl.webgpu.held)
-    if (page) { const counts = {...gl.webgpu.counts}, r = {found, programs: jobs.size, counts, drawn, first, door: door?.state, inside: door?.cam}; over = true; try { sea.dispose() } catch { /* three.js asks for a window at its very end */ } await Promise.race([begun, rest(2000)]); return r } // or it goes on preparing what nobody has seen yet
+    if (page) { const counts = {...gl.webgpu.counts}, r = {found, programs: jobs.size, counts, drawn, first, carved, before, door: door?.state, inside: door?.cam}; over = true; try { sea.dispose() } catch { /* three.js asks for a window at its very end */ } await Promise.race([begun, rest(2000)]); return r } // or it goes on preparing what nobody has seen yet
   } catch (e) { wrong("thrown: " + e.message.slice(0, 300) + " " + String(e.stack).split("\n").slice(1, 4).map(l => l.trim().replace(/\(.*\//, "(")).join(" ")) }
-  return {found, programs: jobs.size, counts: {...gl.webgpu.counts}, drawn, door: door?.state, inside: door?.cam, played}
+  return {found, programs: jobs.size, counts: {...gl.webgpu.counts}, drawn, carved, before, door: door?.state, inside: door?.cam, played}
 }
 /** A made-up song: a beat, a slow swell and a break, the same every time. */
 export const song = seconds => Array.from({length: seconds * 60}, (_, i) => { const t = i / 60, beat = i % 30 === 0, kick = Math.exp(-(i % 30) / 8), swell = .5 + .5 * Math.sin(t * .4), hush = t % 24 > 20 ? 1 : 0, loud = hush ? .25 : .6 + .3 * swell
