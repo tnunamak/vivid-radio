@@ -529,12 +529,13 @@ void main(){
 
   // ---- what everyone else reads
   const extras = Array.from({length: 32}, () => ({x: 1e9, y: 0, z: 0, t: -1, used: 0, list: []})); let asked = 0 // far from the lens the crowd asks from many places in turn: each keeps its list
+  const shy = w => ({at: w.at, bound: w.form ? w.bound : w.R * WIDEST, fur: w.fur, world: w, unshaped: !w.form})
   const listAt = (x, y, z) => { if ((x - heldAt.x) ** 2 + (y - heldAt.y) ** 2 + (z - heldAt.z) ** 2 < 1300) return nearby
     let e = null, old = extras[0]; for (const o of extras) { if ((x - o.x) ** 2 + (y - o.y) ** 2 + (z - o.z) ** 2 <= 400) { e = o; break } if (o.used < old.used) old = o }
     // Far off, a world is not shaped until a point comes near enough for its shape to matter. Shaping all of them at
     // once held a picture up for a hundredth of a second and more.
-    if (!e) { e = old; e.x = x; e.y = y; e.z = z; e.t = now; e.list.length = 0; atlas.centres(x, y, z, 125, now, w => e.list.push({at: w.at, bound: w.form ? w.bound : w.R * WIDEST, fur: w.fur, world: w, unshaped: !w.form})) }
-    else if (now - e.t > .25) { e.t = now; for (const o of e.list) atlas.stir(o.world, now) }
+    if (!e) { e = old; e.x = x; e.y = y; e.z = z; e.t = now; e.list.length = 0; atlas.centres(x, y, z, 125, now, w => e.list.push(shy(w))) }
+    else if (now - e.t > .25) { const stale = now - e.t > 1.9; e.t = now; for (let i = 0; i < e.list.length; i++) { const o = e.list[i], w = stale ? atlas.again(o.world) : o.world; atlas.stir(w, now) /* at once: the next look-up may forget whatever is not of the present */; if (w !== o.world) e.list[i] = shy(w) } /* forgotten meanwhile, and made anew for others */ }
     e.used = ++asked; return e.list }
   water.clear = (x, y, z) => { let best = 60; const list = listAt(x, y, z); for (let i = 0; i < list.length; i++) { const o = list[i], dx = x - o.at[0], dy = y - o.at[1], dz = z - o.at[2], r = o.bound + best + 2; if (dx * dx + dy * dy + dz * dz > r * r) continue
       if (o.unshaped) { const w = o.world; if (!(w.when >= w.stirred)) atlas.pose(w, w.stirred); o.bound = w.bound; o.unshaped = false; i--; continue } // now it matters: shaped where it was last brought to, and asked again

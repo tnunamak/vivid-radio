@@ -232,7 +232,7 @@ const wonder = (i, j, k) => (i + j + k + 1) % 3 === 0
 export const WIDEST = 1.38 // no shape's bound is more than this many of its radius: a world far off is trusted for that before it is shaped
 export function createAtlas(seed, season = 0) {
   const {small, vast: VAST, bent} = SEASONS[season % SEASONS.length] ?? SEASONS[0]
-  const N = createNoise(seed), kept = new Map()
+  const N = createNoise(seed), kept = new Map(); let clock = 0, most = 6000
   const make = (vast, i, j, k) => { // the world of one cell, or null where the water is open
     const L = vast ? 1 : 0, h = n => hash(i * 7 + n * 131, j * 11 - n * 17, k * 13 + seed * 29 + L * 977), size = vast ? FAR : NEAR
     if (vast && wonder(i, j, k)) return null
@@ -264,13 +264,15 @@ export function createAtlas(seed, season = 0) {
     const n = ((i + 512) * 1024 + j + 512) * 1024 + k + 512
     return vast ? -1 - n : n
   }
-  const locate = (vast, i, j, k) => { const key = address(vast, i, j, k); let w = kept.get(key); if (w === undefined) { if (kept.size > 6000) for (const [a, b] of kept) { if (!b || !b.kept) kept.delete(a); if (kept.size < 4000) break } kept.set(key, w = make(vast, i, j, k)) } return w }
-  const cell = (vast, i, j, k) => shape(locate(vast, i, j, k))
+  // Whoever holds a world brings it to the present again and again. Such a one is never forgotten: it would be made a second time, and stand in two seats of the garden, or be set aside in one list and not in the other.
+  const held = w => w.kept || clock > 0 && Math.max(w.when ?? 0, w.stirred) > clock - 2
+  const locate = (vast, i, j, k) => { const key = address(vast, i, j, k); let w = kept.get(key); if (w === undefined) { if (kept.size > most) { for (const [a, b] of kept) { if (!b || !held(b)) kept.delete(a); if (kept.size < 4000) break } most = Math.max(6000, kept.size + 2000) } kept.set(key, w = make(vast, i, j, k)) } return w }
+  const cell = (vast, i, j, k) => shape(locate(vast, i, j, k)), again = w => locate(...w.cell) // the one that all others have now, for whoever has not looked at it for two seconds
   // Heavy things move slowly: a long bob and a few degrees of roll. A planet also turns.
   const move = (w, t, heavy, p) => {
     w.at[0] = w.x + w.push[0] + heavy * .9 * sin(t * .10 * heavy + p); w.at[1] = w.y + w.push[1] + heavy * 1.3 * sin(t * .17 * heavy + p * 2); w.at[2] = w.z + w.push[2] + heavy * .9 * cos(t * .12 * heavy + p)
   }
-  const pose = (w, t) => { if (w.when === t) return w; shape(w); w.when = t; const heavy = 1 / (1 + w.R * .09), p = w.phase; move(w, t, heavy, p)
+  const pose = (w, t) => { if (w.when === t) return w; shape(w); w.when = clock = t; const heavy = 1 / (1 + w.R * .09), p = w.phase; move(w, t, heavy, p)
     const a = .06 * sin(t * .15 * heavy + p), b = .06 * cos(t * .12 * heavy + p * 3), c = (w.form.spin ?? 0) * t * .5, sc = sin(c), cc = cos(c), h = w.home, T = w.turn
     const x = a * cc - b * sc * 0, y = sc, z = b * cc, k = 1 / hypot(x, y, z, cc), X = x * k, Y = y * k, Z = z * k, W = cc * k // home, then the small roll in its own frame
     T[0] = h[3] * X + h[0] * W + h[1] * Z - h[2] * Y; T[1] = h[3] * Y - h[0] * Z + h[1] * W + h[2] * X; T[2] = h[3] * Z + h[0] * Y - h[1] * X + h[2] * W; T[3] = h[3] * W - h[0] * X - h[1] * Y - h[2] * Z
@@ -280,7 +282,7 @@ export function createAtlas(seed, season = 0) {
     for (let j = j0; j <= j1; j++) { const o = (j & 1) * .5; for (let i = Math.ceil((x - reach) / s - o - .5); i <= floor((x + reach) / s - o + .5); i++) for (let k = Math.ceil((z - reach) / s - o - .5); k <= floor((z + reach) / s - o + .5); k++) { const w = locate(vast, i, j, k); if (w) go(w) } } } }
   const each = (x, y, z, reach, go, wanted) => scan(x, y, z, reach, w => { if (!wanted || wanted(w)) go(shape(w)) })
   // A world brought to the time t. Only one that has been shaped also has its turn; of another the time is kept, for when it is shaped.
-  const stir = (w, t) => { if (w.form) pose(w, t); else { w.stirred = t; move(w, t, 1 / (1 + w.R * .09), w.phase) } return w }
+  const stir = (w, t) => { clock = t; if (w.form) pose(w, t); else { w.stirred = t; move(w, t, 1 / (1 + w.R * .09), w.phase) } return w }
   const centres = (x, y, z, reach, t, go) => scan(x, y, z, reach, w => go(stir(w, t)))
   const distance = (w, x, y, z) => { // metres from a point to this world's surface
     const T = w.turn, px = x - w.at[0], py = y - w.at[1], pz = z - w.at[2], l = hypot(px, py, pz); if (l > w.bound + 6) return l - w.bound; const far = ss(w.bound + 1, w.bound + 6, l)
@@ -289,7 +291,7 @@ export function createAtlas(seed, season = 0) {
     const d1 = w.form.f(X, Y, Z); return far ? mix(d1, l - w.bound, far) : d1 }
   // A small world stands elsewhere for a while, at most ASIDE from where it belongs, or goes home (spot = null). Its shape stays, so nothing is built anew. It is there at once, for whoever holds it in a list, and without what the ride had pushed it.
   const settle = (old, spot, t) => { const w = locate(...old.cell); w.first ??= [w.x, w.y, w.z]; if (spot) (atlas.homes ??= new Map()).set(w.id, spot); else atlas.homes?.delete(w.id); [w.x, w.y, w.z] = spot ?? w.first; w.push.fill(0); w.aside = undefined; w.when = -1; return stir(w, t) }
-  const atlas = {hidden: null /* a Set of worlds that calm.js, if it is there, leaves out for a while; it counts up .changes */, homes: null /* and a Map of those that it has set aside */, settle, changes: 0, seed, season, N, cell, pose, stir, each, centres, distance}
+  const atlas = {hidden: null /* a Set of worlds that calm.js, if it is there, leaves out for a while; it counts up .changes */, homes: null /* and a Map of those that it has set aside */, settle, changes: 0, seed, season, N, cell, again, pose, stir, each, centres, distance}
   return atlas
 }
 export const foldAngle = (w, l) => (1 - w.open) * .95 * ss(w.R * .1, w.R * .6, l)
