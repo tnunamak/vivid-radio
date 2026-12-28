@@ -99,7 +99,7 @@ export function hand(x, y, z) {
 
 // Surface nets over a sparse grid: blocks far from the skin are never looked at.
 // It stops to breathe after every small piece of work, so the caller can spread it over many steps.
-export function* sculpt(THREE, field, lo, hi, cell, info, outlineReady) {
+export function* sculpt(field, lo, hi, cell, info, outlineReady) {
   const n = [0, 1, 2].map(i => Math.ceil((hi[i] - lo[i]) / cell / 8) * 8 + 1), [nx, ny, nz] = n, grid = new Float32Array(nx * ny * nz).fill(9), at = (i, j, k) => i + nx * (j + ny * k)
   const reach = cell * 4 * 1.7321 * 1.55, blocks = []
   for (let k = 0; k < nz - 1; k += 8) for (let j = 0; j < ny - 1; j += 8) for (let i = 0; i < nx - 1; i += 8) {
@@ -122,8 +122,8 @@ export function* sculpt(THREE, field, lo, hi, cell, info, outlineReady) {
       const A = own[q], B = own[q - u], C = own[q - u - v], D = own[q - v]; if (B === undefined || C === undefined || D === undefined || B < 0 || C < 0 || D < 0) continue
       s0 ? I.push(A, B, C, A, C, D) : I.push(A, C, B, A, D, C) } }
   const N = new Float32Array(P.length), S = new Float32Array(P.length / 3 * 4), e = cell * .6
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("info", new THREE.BufferAttribute(S, 4)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(I), 1))
-  outlineReady?.(g)
+  const arrays = {position: new Float32Array(P), normal: N, info: S, index: new Uint32Array(I)}
+  outlineReady?.(arrays) // the outline is whole here; the two arrays for shading are still being filled
   for (let q = 0; q < P.length; q += 3) {
     if (q % 480 === 0) yield
     const x = P[q], y = P[q + 1], z = P[q + 2]; let a = field(x + e, y, z) - field(x - e, y, z), b = field(x, y + e, z) - field(x, y - e, z), c = field(x, y, z + e) - field(x, y, z - e); const l = hypot(a, b, c) || 1; a /= l; b /= l; c /= l
@@ -132,7 +132,7 @@ export function* sculpt(THREE, field, lo, hi, cell, info, outlineReady) {
     let thin = 0; for (const r of [.06, .13]) thin += .5 * min(1, max(0, 1 + field(x - a * r, y - b * r, z - c * r) / r))                       // and how little flesh is under it
     S[q / 3 * 4] = ao; S[q / 3 * 4 + 1] = thin; if (info) info(x, y, z, S, q / 3 * 4 + 2)
   }
-  return g
+  return arrays
 }
 // Which finger a point of the hand moves with, and how far along it lies.
 export function grip(x, y, z, out, o) {
@@ -140,3 +140,12 @@ export function grip(x, y, z, out, o) {
   for (let f = 0; f < 5; f++) { const d = finger(f, x, y, z); if (d < best) { best = d; const {p, d: v, l} = FINGERS[f]; who = f; along = ((x - p[0]) * v[0] + (y - p[1]) * v[1] + (z - p[2]) * v[2]) / l } }
   out[o] = who; out[o + 1] = along
 }
+// What is carved of the giant: field, the box it lies in, the grid's step at full detail, and what each point also carries.
+export const CARVED = {
+  headRough: [face, [-.8, -1.85, -.45], [.8, .95, 1.0], .030], handRough: [hand, [-1, -1.2, -.35], [.6, 1.85, .5], .026, grip],
+  headWork: [face, [-.8, -1.85, -.45], [.8, .95, 1.0], .0155], handWork: [hand, [-1, -1.2, -.35], [.6, 1.85, .5], .0158, grip],
+}
+/** The sculptor at work on one of them, k times coarser than full detail. It returns the arrays. */
+export const carving = (name, k, outlineReady) => { const [field, lo, hi, cell, info] = CARVED[name]; return sculpt(field, lo, hi, cell * k, info, outlineReady) }
+/** The same in one go, for a worker. */
+export function carved(name, k) { const work = carving(name, k); let r; while (!(r = work.next()).done); return r.value }
