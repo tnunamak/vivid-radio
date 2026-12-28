@@ -1,6 +1,7 @@
 // Every sound of the flat games is made here, in one key, so a good run plays a tune. Things are
 // struck, not beeped: see bodies.mjs. A game may name what its world is made of with one field,
-// material: "wood", "glass", "clay", "metal", "string", "water" or "skin".
+// material: "wood", "glass", "clay", "metal", "string", "water" or "skin". One of mostly light sounds may name with
+// loud how many times stronger all of it comes out. The ceiling still holds.
 import { BLOWS, COMMON, MATERIALS, OCTAVES, RATE, chamber, sung } from "./bodies.mjs";
 import { clamp } from "./run.mjs";
 const SCALE = [0, 2, 4, 7, 9];
@@ -29,13 +30,13 @@ export function prepare(of) {
 const copies = new WeakMap(), copy = data => { let b = copies.get(data); if (!b) { b = new AudioBuffer({ length: data.length, sampleRate: RATE }); b.copyToChannel(data, 0); copies.set(data, b); } return b; };
 // Give it a context of your own to write the sound of a recorded match to a file.
 export function createSound({ context = null } = {}) {
-  let ac, gate, near, far, bed, on = true, broken = false, of = "wood", root = 0, song = null, last = {}, turns = {}, tired = {}, climbs = {}, lane = 2, ducked = { at: -9, deep: 0 }, kept = new Map();
+  let ac, gate, half, near, far, bed, on = true, broken = false, of = "wood", root = 0, loud = 1, song = null, last = {}, turns = {}, tired = {}, climbs = {}, lane = 2, ducked = { at: -9, deep: 0 }, kept = new Map();
   const live = new Set();
   function build() {
     const A = globalThis.AudioContext || globalThis.webkitAudioContext; if (!A && !context) return false; ac = context ?? new A({ latencyHint: "interactive" });
     const gain = (g, to) => { const n = ac.createGain(); n.gain.value = g; if (to) n.connect(to); return n; };
     gate = gain(1, ac.destination); const top = ac.createWaveShaper(); top.curve = Float32Array.from({ length: 4097 }, (_, i) => ceiling((i / 2048 - 1) * 2)); top.connect(gate);
-    const half = gain(.5, top), out = ac.createDynamicsCompressor(); out.threshold.value = -12; out.knee.value = 10; out.ratio.value = 4; out.attack.value = .004; out.release.value = .16; out.connect(half);
+    half = gain(.5 * loud, top); const out = ac.createDynamicsCompressor(); out.threshold.value = -12; out.knee.value = 10; out.ratio.value = 4; out.attack.value = .004; out.release.value = .16; out.connect(half);
     // One small room for everything. The low part stays out of it, or it turns to mud.
     const room = ac.createConvolver(), thin = ac.createBiquadFilter(), b = ac.createBuffer(2, Math.round(ac.sampleRate * .5), ac.sampleRate); for (const side of [0, 1]) b.copyToChannel(chamber(side, ac.sampleRate).subarray(0, b.length), side); room.buffer = b; thin.type = "highpass"; thin.frequency.value = 320; thin.connect(room); room.connect(gain(.9, out));
     const lanes = wet => { const dry = gain(1, out); dry.connect(gain(wet, thin)); return LANES.map(p => { const n = ac.createStereoPanner(); n.pan.value = p; n.connect(dry); return n; }); };
@@ -120,7 +121,7 @@ export function createSound({ context = null } = {}) {
     if (!v) { song = null; for (const it of [...live]) hush(it, .004); }
   }
   // A new match: what this world is made of. Nothing of the last game's key or streak is left.
-  const from = game => { of = Object.hasOwn(MATERIALS, game?.material ?? "") ? game.material : "wood"; root = game?.music?.root ?? 0; song = null; last = {}; turns = {}; tired = {}; climbs = {}; lane = 2; };
+  const from = game => { of = Object.hasOwn(MATERIALS, game?.material ?? "") ? game.material : "wood"; root = game?.music?.root ?? 0; loud = game?.loud ?? 1; if (half) half.gain.value = .5 * loud; song = null; last = {}; turns = {}; tired = {}; climbs = {}; lane = 2; };
   // Where the next sounds come from, from -1 on the left to 1 on the right. Nothing means the middle.
   const place = x => { lane = Number.isFinite(x) ? clamp(Math.round(x * 2), -2, 2) + 2 : 2; };
   // Whether the phone is really playing it: the state it admits to, and a clock that must move.
