@@ -863,7 +863,7 @@ test("the sea counts the size on screen through a resize, and times only queued 
   assert.deepEqual(rows[1].queued, [])
 })
 test("every file of the new sea is asked for at once", () => {
-  const seen = new Set(), walk = name => { if (seen.has(name)) return; seen.add(name); for (const m of files[name].replace('import("./doors.js")', "").matchAll(/(?:from|import)\s*\(?\s*"\.\/([\w-]+\.js)"/g)) walk(m[1]) }; walk("live.js") // the games have an address of their own (?sea=play)
+  const seen = new Set(), walk = name => { if (seen.has(name)) return; seen.add(name); for (const m of files[name].replace(/import\("\.\/(doors|river-host)\.js"\)/g, "").matchAll(/(?:from|import)\s*\(?\s*"\.\/([\w-]+\.js)"/g)) walk(m[1]) }; walk("live.js") // the games have an address of their own (?sea=play), and so has the match (&river)
   const listed = files["early.js"].match(/`([^`]+)`/)[1].split(" "); assert.deepEqual([...listed].sort(), [...seen].sort())
   assert.match(readFileSync("public/index.html", "utf8"), /\/sea\/early\.js/)
 })

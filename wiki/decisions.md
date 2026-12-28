@@ -223,3 +223,13 @@ Decided 2026-12-27 · Stands
 A river match is played to the song that is heard, so its recording tells which song that was. On a listener's own station the song may have been made for them alone. There nothing is recorded before they tap "Record them", and turning recording off takes that yes back.
 
 A recorded match carries the phone's number, as [every phone game](#23-every-visit-to-the-phone-games-is-recorded-without-names) does. So visits with a river match can be joined to each other, and the hour and the screen may join them to what [the sea notes](#25-the-new-sea-notes-how-fast-its-pictures-appear) of the same visit. For whoever plays there, this limits what decision 25 says about visits that cannot be joined. For whoever only listens it stands unchanged.
+
+## 29. Somebody who does not want to play is left alone for good
+
+Decided 2026-12-28 · Stands
+
+The heart that invites to a match in the sea comes to everybody, so there must be an end to it. It comes five times at most to somebody who has never played: in their first song, then after one, three, seven and fifteen more. After the fifth it turns "Games in the sea" off by itself, in the settings where the listener finds it and can turn it on again. Whoever has begun a match even once is still invited, seldom at the worst.
+
+With the switch off, and on a television, the radio is what it was before there was a match: nothing more is loaded, the sea is asked for nothing, and the phone keeps one word, that it is off.
+
+Left out: a question on the screen, because asking somebody whether they want to be asked is one more interruption; and a rest that only grows longer, because it never ends.

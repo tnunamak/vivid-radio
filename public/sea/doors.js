@@ -6,20 +6,10 @@
 // door.js carries the lens there and back. This file has the picture, the page, the words beside the opening, and the way back.
 // No game knows about the sea: the games page hears of it by seaDoor alone (play/next/page.mjs).
 import * as THREE from "/vendor/three-160.module.js"
+import {createBack} from "./back.js"
 import * as door from "./door.js"
 import * as pearls from "./pearls.js"
-// ?sea=play&river: a match in the sea itself, on trial. Nobody else loads a byte of it.
-const match = new URLSearchParams(globalThis.location?.search).has("river") ? await Promise.all([import("./river.js"), import("./river-page.js"), import("./cues.js"), import("./calm.js")]) : null, RIVER = "/play/heart/river/"
-/** What a match may use of the radio's sound: the page's own small sound machine, never the music's way, and how loud the radio is here, which is not at all when it plays on another device. */
-export const soundOf = page => { const audio = page.document.getElementById("audio"); return {context: () => page.effectsContext?.() ?? null, volume: () => !audio || audio.muted || page.remotePlayback?.() ? 0 : audio.volume} }
-/** Which station the radio plays: "" for what everybody can hear, live or again; the name of a listener's own station or private room, whose songs were made for them; null when nobody can say. */
-export const stationOf = page => () => {
-  try {
-    const {mode, track} = page.jamPlayer.state(); if (mode === "live") return ""; if (mode !== "private" || !track) return null
-    return page.jamPlayer.queue().context?.station ?? track.station ?? (track.private || track.room ? null : "")
-  } catch { return null }
-}
-export const parts = {...(match && {calm: match[3]}), door, pearls, ...(match && {river: match[0]})} // the calm water stands before the match that swims in it
+export const parts = {door, pearls}
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
@@ -47,25 +37,11 @@ export function layBehind(hole, wide, high) {
 /** How much of a picture shows where it has to cover a box, as object-fit: cover does it: the share of its width and of its height. */
 export const covers = (picture, box) => { const k = picture / box; return k > 1 ? [1 / k, 1] : [1, k] }
 
-/** The phone's own Back leads to the sea and never off the page: one step in the history from the moment somebody sets out until they are home. */
-export function createTrail(history) {
-  const here = () => history.state?.door === 1; let going = false // a step back that was asked for and has not been taken yet
-  const trail = {
-    set() { if (!here()) history.pushState({door: 1}, "") },
-    clear() { if (here() && !going) { going = true; history.back() } },
-    /** The history moved. Was it somebody who wants out? */
-    moved() { const ours = going; going = false; return !ours && !here() },
-    /** After every move: one step while somebody is away, none once they are home. */
-    fit(away) { away ? trail.set() : trail.clear() },
-  }
-  trail.clear(); return trail // the page was loaded again inside a game: nobody is in one now
-}
-
 /** Where the canvas lies on a picture that is laid behind it: the picture's point under the canvas' first corner, and how much of the picture it spans. */
 export const onStill = ({s, x, y}, box, wide, high, [across, down]) => [(box.left - wide / 2 - x) / (s * wide) * across + .5, (box.top - high / 2 - y) / (s * high) * down + .5, box.width / (s * wide) * across, box.height / (s * high) * down]
 
 const STILL = 512, SPOKEN = 5000, LONG = 6000, STALLS = 20000 // dots from top to bottom of the picture in the opening; how long the words stay after a touch; when the way out is offered during a long wait; when a picture that does not come is asked for again
-export function createDoors({reduced, wake, setImmersive, visible = () => true, page = window, next = null}) {
+export function createDoors({reduced, wake, setImmersive, visible = () => true, page = window, next = null, back: given = null}) {
   const {document} = page, el = (kind, more) => Object.assign(document.createElement(kind), more), style = el("style"), sign = el("button", {id: "doorSign", type: "button"}), cover = el("div", {id: "doorCover"}), image = el("img", {alt: ""}), out = el("button", {type: "button", textContent: "To the sea"})
   style.textContent = `#doorGame,#doorCover{position:fixed;z-index:0;left:0;top:0;width:100%;height:100%;border:0}
 #doorCover{z-index:1;opacity:0;visibility:hidden;background:#06111b;transition:opacity .35s,visibility .35s}#doorCover.on{opacity:1;visibility:visible}#doorCover img{width:100%;height:100%;object-fit:cover;display:block}
@@ -94,7 +70,7 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
     if (reduced.matches ? !world?.water.door?.ready : !world?.water.door?.enter()) return false
     set(); if (reduced.matches) arrive(); return true // no flight for whoever asked for less motion: the picture comes up over the sea
   }
-  const set = () => { away = true; keep(game.id); sign.hidden = true; document.body.classList.add("atDoor"); trail.set() }
+  const set = () => { away = true; keep(game.id); sign.hidden = true; document.body.classList.add("atDoor"); steps.set(doors, leaves) }
   function arrive() { // the picture is everything
     if (turned) { turned = false; return back() } // Back was pressed on the way in
     inside = true; cover.classList.add("on"); setTimeout(() => { if (inside && !frame) begin() }, 400)
@@ -115,27 +91,26 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
     left ? setTimeout(goes, 360) : goes()
   }
   function back() { if (!world) return /* the picture stays until the new sea stands: built() */; const flies = !reduced.matches && world?.water.door?.leave(); requestAnimationFrame(() => requestAnimationFrame(() => { if (!inside) cover.classList.remove("on") })); if (!flies) home() }
-  function home() { away = turned = false; trail.clear(); document.body.classList.remove("atDoor"); setImmersive(false) } // the opening may still be there with its picture, and somebody may go in again
+  function home() { away = turned = false; steps.clear(doors); document.body.classList.remove("atDoor"); setImmersive(false) } // the opening may still be there with its picture, and somebody may go in again
   const drop = () => { asks++; asking = false; line?.abort(); game = null; still?.close?.(); still = null; sign.hidden = true } // once the opening has gone: the next one shows another game
   sign.onclick = enter; out.onclick = leave
-  const trail = createTrail(page.history), moved = () => { if (trail.moved()) { if (river?.on) river.end(); else if (inside) leave(); else turned = away && world?.water.door?.stage === "go" } trail.fit(away || !!river?.on) }; page.addEventListener("popstate", moved)
-  const river = match && match[1].createRiver({load: async () => { const sound = import(RIVER + "sound.mjs").catch(() => null); return {...await import(RIVER + "visit.mjs"), ...await sound} }, sound: soundOf(page), station: stationOf(page), cuesFrom: match[2].cuesFrom, page, moved: on => { if (on) return trail.set(); trail.clear(); setImmersive(false) }})
+  const steps = given ?? createBack(page), leaves = () => { if (inside) leave(); else turned = away && world?.water.door?.stage === "go" }
   const doors = {
     inside: false, // the sea may rest
-    /** What the radio plays, before every step of the sea: the recording, what the sea hears of it, the place in it, whether it plays, and how loud it is. */
-    hear(id, rows, at, playing, bands) { river?.hear(id, rows, at, playing, bands) },
     /** Somebody is in a game, or its picture already covers the sea. */
     get held() { return inside || doors.inside },
+    /** Somebody is on the way into a game, in one, or on the way home. */
+    get away() { return away },
     /** A sea was built: the first one, or again for a turned phone or a new song. Whoever is in a game stays in it, and the new sea waits behind. */
-    built(now, on) { world = now; canvas = on; river?.built(now, on); if (inside) { if (doors.inside) canvas.classList.add("gone") } else if (away) { cover.classList.remove("on"); home() } },
+    built(now, on) { world = now; canvas = on; if (inside) { if (doors.inside) canvas.classList.add("gone") } else if (away) { cover.classList.remove("on"); home() } },
     /** The sea has gone, and another is built now or when they come home. Whoever leaves a game before it stands keeps the game's picture. */
-    lost() { world = null; river?.lost() },
-    /** After every picture of the sea. */
-    picture(now, on) {
+    lost() { world = null },
+    /** After every picture of the sea. busy: a match runs in it (river-host.js), and no opening comes. */
+    picture(now, on, busy = false) {
       if (now !== world) doors.built(now, on)
-      const {portal, door: way} = world.water; river?.picture(visible() && !away && match[1].mayAsk(world.water)); if (!portal || !way) return
+      const {portal, door: way} = world.water; if (!portal || !way) return
       const there = portal.state !== "away" && !!portal.door && !!portal.gate, wide = page.innerWidth, high = page.innerHeight
-      way.offer = visible() && !dear() && !river?.on; way.still = still; way.able = !!still
+      way.offer = visible() && !dear() && !busy; way.still = still; way.able = !!still
       if (way.offer && way.soon && !still && !asking && !there) fetchStill()
       if (away) { if (inside) return; if (way.stage === "in") arrive(); else if (!way.stage) home() }
       else if (way.stage === "go") set() // somebody swam in
@@ -151,7 +126,7 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
     },
     /** A tap on the opening itself is the plainest way in. A tap beside it brings its name. */
     tap(e) { if (away) return false; speaks = true; clearTimeout(hush); hush = setTimeout(() => { speaks = false }, SPOKEN); return !!hole && Math.hypot(e.clientX - hole.x, e.clientY - hole.y) < Math.max(hole.r * 1.1, 44) && enter() },
-    dispose() { try { river?.dispose() } finally { page.removeEventListener("popstate", moved); trail.clear(); clearTimeout(slow); clearTimeout(hush); drop(); inside = away = false; delete page.seaDoor; for (const it of [frame, cover, sign, style]) it?.remove(); document.body.classList.remove("atDoor") } },
+    dispose() { steps.clear(doors); if (!given) steps.dispose(); clearTimeout(slow); clearTimeout(hush); drop(); inside = away = false; delete page.seaDoor; for (const it of [frame, cover, sign, style]) it?.remove(); document.body.classList.remove("atDoor") },
   }
   return doors
 }

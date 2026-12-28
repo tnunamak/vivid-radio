@@ -14,18 +14,18 @@ import {cuesFrom} from "../public/sea/cues.js"
 registerHooks({resolve: (name, from, next) => next(/\/world\/\w+\.mts$/.test(from.parentURL) ? name.replace(/\.mjs$/, ".mts") : name, from)}); const {readScore} = await import("../world/score.mts")
 // A whole match through both halves of the picture, with the real rules, a made-up song, a made-up thumb, and a director who goes on writing his own lens and lead.
 const three = pathToFileURL(createRequire(import.meta.url).resolve("three").replace("three.cjs", "three.module.js")).href, THREE = await import(three), dir = mkdtempSync(join(tmpdir(), "sea-river-"))
-for (const name of ["river-lines", "river-call", "river-belief", "river", "river-page"]) writeFileSync(join(dir, name + ".mjs"), readFileSync("public/sea/" + name + ".js", "utf8").replaceAll("/vendor/three-160.module.js", three).replace(/\.\/(river[\w-]*)\.js/g, "./$1.mjs"))
+for (const name of ["river-note", "river-switch", "river-lines", "river-call", "river-belief", "river", "river-page"]) writeFileSync(join(dir, name + ".mjs"), readFileSync("public/sea/" + name + ".js", "utf8").replaceAll("/vendor/three-160.module.js", three).replace(/\.\/(river[\w-]*)\.js/g, "./$1.mjs"))
 const sea = await import(pathToFileURL(join(dir, "river.mjs"))), page = await import(pathToFileURL(join(dir, "river-page.mjs"))), call = await import(pathToFileURL(join(dir, "river-call.mjs"))); rmSync(dir, {recursive: true})
 const song = Array.from({length: 60 * 200}, (_, i) => ({beat: i % 30 === 0, release: [1500, 3300, 5100, 7200].some(t => i >= t && i < t + 60) ? 1 : 0, level: .5}))
 
 function around({calm = true, wide = 390, high = 844, slow = false, sound = null, late = null, made = () => {}, still = false, numbers = {}, store = null} = {}) {
   const box = {left: 0, top: 0, width: wide, height: high}, heard = {}
   const element = kind => { const names = new Set(), on = {}, it = {kind, style: {}, kids: [], offsetTop: 8, on, classList: {add: n => names.add(n), remove: n => names.delete(n), contains: n => names.has(n)}, append(...k) { it.kids.push(...k) }, remove() { it.gone = true }, setAttribute() {}, setPointerCapture() {}, contains: () => false, addEventListener(k, f) { on[k] = f }, getBoundingClientRect: () => box}; return it }
-  const view = {localStorage: store, matchMedia: () => ({matches: still}), document: {hidden: false, createElement: element, head: element("head"), body: element("body"), querySelector: q => q === "dialog[open]" && it.dialog ? {} : null, addEventListener(k, f) { heard[k] = f }, removeEventListener(k) { delete heard[k] }}}
+  const view = {localStorage: store, matchMedia: () => ({matches: still}), document: {hidden: false, createElement: element, head: element("head"), body: element("body"), querySelector: q => { assert.equal(q, page.COVERS); return it.dialog ? {} : null }, addEventListener(k, f) { heard[k] = f }, removeEventListener(k) { delete heard[k] }}}
   const camera = new THREE.PerspectiveCamera(50, wide / high, .05, 220), lead = {position: new THREE.Vector3(5, 2, 0), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0)}, frame = {t: 0, dt: 1 / 60, lead, camera}, calls = []
   const water = {uniforms: {}, glsl: "", cast: {host: 1, growth: 1}}
   // The calm water as the sea keeps it (public/sea/calm.js): ends moves with its next step, and while its lens goes home it takes no word. short: seconds that are left and cannot be made more. none: it finds nothing.
-  const match = {asked: [], state: "none", ready: null, ends: 0, gone: 0, refused: false, back: 0, find(length) { match.state = "ready"; match.gone = 0; match.ready = {from: {x: 5, y: 2, z: frame.t * 3}, way: {x: Math.SQRT1_2, y: 0, z: Math.SQRT1_2}, speed: 5.2, length} }, leaves(seconds) { match.ready.length = match.gone + seconds * 5.2; match.settle() }, settle() { if (match.ready) match.ends = frame.t + (match.ready.length - match.gone) / 5.2; if (match.back && (match.back -= 1 / 60) <= 0) { match.back = 0; match.state = "none" } },
+  const match = {asked: [], eyes: null, get near() { return match.eyes && match.state === "none" && !match.far ? .5 : null }, watch(what) { match.eyes = what; return true }, state: "none", ready: null, ends: 0, gone: 0, refused: false, back: 0, find(length) { match.state = "ready"; match.gone = 0; match.ready = {from: {x: 5, y: 2, z: frame.t * 3}, way: {x: Math.SQRT1_2, y: 0, z: Math.SQRT1_2}, speed: 5.2, length} }, leaves(seconds) { match.ready.length = match.gone + seconds * 5.2; match.settle() }, settle() { if (match.ready) match.ends = frame.t + (match.ready.length - match.gone) / 5.2; if (match.back && (match.back -= 1 / 60) <= 0) { match.back = 0; match.state = "none" } },
     ask({seconds}) { calls.push("ask"); if (match.state !== "playing") match.asked.push(seconds); if (match.back) return false; match.refused = false; if (match.none) match.state = "looking"; else if (!match.ready) match.find(seconds * 5.2); else if (!match.short) match.ready.length = Math.max(match.ready.length, match.gone + seconds * 5.2); return !match.short }, take() { calls.push("take"); match.state = "playing" }, give() { calls.push("give"); if (match.state === "playing") { match.back = 2; match.state = "back" } else if (!match.back) match.state = "none"; match.ready = null; match.short = false }}; if (calm) water.match = match
   const station = () => ""; let bridge = null, loads = 0; const homes = [], part = sea.create({camera, water}), scene = new THREE.Scene(), life = new THREE.Group(); life.userData.life = [{more: []}, {more: []}]; scene.add(life, part.object)
   const river = page.createRiver({cuesFrom, sound, station, now: () => it.real, page: view, numbers: {...call.CALL, first: 0, calm: .05, comes: .05, ...numbers}, moved: on => homes.push(on), load: async () => { loads++; if (slow) throw Error("no signal"); await late; return {...(sound && {withSound}), createVisit({cuesFrom, line, sound: given, readable, station: heard, remembers}) { assert.equal(remembers, true, "the page draws the sign of rivals who remember, so it asks for them"); assert.equal(heard, station); it.readable = readable; assert.ok(line.hidden); assert.equal(given?.volume ?? null, sound?.volume ?? null, "the recording knows of the sound"); made(); const {begin} = bridge = createVisit({cuesFrom, remembers}); bridge.begin = ({room, seconds}, water) => begin({seed: it.seed ?? 9, room, seconds}, water); return bridge }} }}), layer = view.document.body.kids[0], now = {water, frame}, canvas = element("canvas"); river.built(now, canvas)
@@ -98,7 +98,7 @@ test("the notice about the recording is there from the touch on the heart, unles
   const s = await invited(); s.tap(...s.on()); await s.run(.1); assert.equal(s.readable(), true); s.dialog = true; assert.equal(s.readable(), false); s.dialog = false
   s.kid("out").onclick(); assert.equal(s.river.on, false); assert.equal(s.calls.at(-1), "give"); assert.deepEqual(s.homes, [true, false]); await s.run(1); assert.ok(s.camera.position.equals(s.own.c)); assert.equal(s.ribbons().visible, false)
 })
-const disk = () => { const had = {}; return {had, getItem: k => had[k] ?? null, setItem(k, v) { had[k] = v }} }, {CALL} = call
+const disk = (had = {}) => { had = {...had}; return {had, getItem: k => had[k] ?? null, setItem(k, v) { had[k] = v }} }, {CALL} = call
 test("a touch beside the heart is the sea's, a generous one on it is the match's, and nothing else on the page is", async () => {
   const s = await invited(), [x, y] = s.on(), beside = Math.PI / 5; for (const [far, takes] of [[CALL.finger + 2, false], [CALL.finger - 2, true]]) for (const more of takes ? [{target: s.element("button")}, {button: 2}, {}] : [{}]) {
     const yes = takes && !Object.keys(more).length; assert.equal(s.tap(x + far * Math.cos(beside), y + far * Math.sin(beside), more), yes, `${far} ${JSON.stringify(more)}`); assert.equal(s.river.on, yes) }
@@ -117,7 +117,7 @@ test("a slow phone waits no longer for its heart than a quick one, and one on wh
   for (const n of [60, 30, 20]) { const {at} = await came(n); assert.ok(at >= CALL.first && at < CALL.first + 1, `at ${n} pictures a second it comes after ${at} s`) }
   for (const n of [12, 6]) { const {at, s} = await came(n); assert.equal(at, null, `none at ${n}`); assert.deepEqual(s.calls, [], "and the sea is not even asked"); s.pictures = 60; s.at = 0; assert.ok(await s.run(page.COUNTED * 2 + 2, () => !s.water.river?.call?.shown), "but when the pictures are quick again it comes") }
   // One long picture between quick ones is no slow phone, and a sleep is no listening.
-  const s = around({numbers: {first: CALL.first}}); s.alone = true; await s.run(30); s.real += 300; await s.run(28); assert.ok(s.calls.includes("ask"), "the water is looked for before the minute is over"); assert.ok(!s.water.river?.call, "and the heart waits for its end"); await s.run(3, () => !s.water.river?.call?.shown); assert.ok(s.water.river?.call?.shown); assert.ok(page.PICTURES > 15, "above this the sea's clock is true")
+  const s = around({numbers: {first: CALL.first}}); s.alone = true; await s.run(30); s.real += 300; await s.run(28); assert.ok(s.match.eyes, "somebody looks out for water before the minute is over"); assert.deepEqual(s.calls, [], "and holds nothing of the sea back"); assert.ok(!s.water.river?.call, "the heart waits for its end"); await s.run(3, () => !s.water.river?.call?.shown); assert.ok(s.water.river?.call?.shown); assert.ok(page.PICTURES > 15, "above this the sea's clock is true")
 })
 test("the match follows the song also when there are few pictures", async () => {
   const s = around(); await s.run(12, () => s.river.view.phase !== "playing"); s.pictures = 12; const {match} = s.bridge, was = match.time, at = s.real; await s.run(20, () => s.river.view.phase === "playing"); assert.ok(s.real - at > 15); assert.ok(Math.abs((match.time - was) / 120 - (s.real - at)) < .2, `${(match.time - was) / 120} s of the match in ${s.real - at} s`)
@@ -216,7 +216,7 @@ test("a number goes to its owner before it goes to the score", () => {
   assert.deepEqual(page.flight(0, [10, 500], [200, 300], [80, 34]), [10, 500, 1]); const [x, y] = page.flight(page.FLY * .48, [10, 500], [200, 300], [80, 34]); assert.ok(Math.hypot(x - 200, y - 300) < 1); const end = page.flight(page.FLY, [10, 500], [200, 300], [80, 34]); assert.ok(Math.hypot(end[0] - 80, end[1] - 34) < 1e-9)
 })
 test("the sentence about the recording is not one of the numbers, which stay unseen until a match shows them", () => {
-  const s = around(), css = s.view.document.head.kids.map(k => k.textContent).join(""); for (const rule of css.matchAll(/([^{}]+)\{[^}]*opacity:0[^}]*\}/g)) for (const one of rule[1].split(",")) assert.match(one.trim(), /^#river>[.\w]+$/, "only the layer's own children")
+  const s = around(), css = s.view.document.head.kids.map(k => k.textContent).join(""); for (const rule of css.matchAll(/([^{}]+)\{[^}]*opacity:0[^}]*\}/g)) for (const one of rule[1].split(",")) assert.match(one.trim(), /^#river(Take$|>[.\w]+$)/, "only the layer's own children, and the button that shows itself to the keys alone")
   assert.match(css, /#river>span,#river>i\{pointer-events:none;/, "words and the finger lie over the buttons and must not take their touch")
 })
 test("a match does not outlast a radio that has long been silent, also when the sea's own clock stood still", async () => {
@@ -351,7 +351,7 @@ test("a sea that is built again in the middle of a match breaks it off kindly: n
   assert.deepEqual([[9, 4, 5], [9, 9, 5], [0, 0, 5]].map(page.soFar), ["You were ahead", "You had 9", "The sea moved on"])
 })
 test("a match may ask for water whenever nothing runs that cannot be cut short", () => {
-  const gate = {state: "open", lead: 0, cam: 0, ink: 0}; assert.ok(page.mayAsk({portal: gate}), "a gate that nobody is in closes by itself"); assert.ok(!page.mayAsk({}))
+  const gate = {state: "open", lead: 0, cam: 0, ink: 0}; assert.ok(page.mayAsk({portal: gate}), "a gate that nobody is in closes by itself"); assert.ok(!page.mayAsk({})); assert.ok(!page.mayAsk({portal: gate, looks: true}), "somebody has the view in hand"); assert.ok(!page.mayAsk({portal: gate, free: .5}), "or the lead"); assert.ok(page.mayAsk({portal: gate, looks: false, free: 0}))
   for (const more of [{portal: {...gate, lead: 1}}, {portal: {...gate, cam: .2}}, {portal: {...gate, ink: 1}}, {door: {stage: "go"}}, {dive: {active: true}}, {dive: {active: false, k: .1}}, {plane: {active: true}}, {temple: {on: true}}]) assert.ok(!page.mayAsk({portal: gate, ...more}), JSON.stringify(more))
 })
 /** The very lines with which the page keeps the score of the song (public/sea/live.js). */
@@ -364,7 +364,7 @@ test("the page keeps how loud a song is beside its rows, and lets both go with t
   const says = (id, rows, bands) => { answer = {status: 200, json: async () => ({id, sheet: {rows, bands}})} }
   says("one", ["a"]); await keep.follow(); assert.deepEqual(keep.now, {id: "one", rows: ["a"], bands: null, full: false}); says("one", ["b"], [[1, 2, 3, 4]]); await keep.load("one"); assert.deepEqual(keep.now, {id: "one", rows: ["b"], bands: [[1, 2, 3, 4]], full: true})
   now = "two"; says("two", ["c"]); const coming = keep.follow(); assert.deepEqual(keep.now, {id: "two", rows: null, bands: null, full: false}, "never the loudness of the song before"); await coming; assert.equal(keep.now.bands, null)
-  assert.match(live, /doors\?\.hear\?\.\(id, rows, a, !audio\.paused, bands\)/)
+  assert.match(live, /river\?\.hear\(id, rows, a, !audio\.paused, bands\)/)
 })
 test("all four numbers of a song's loudness come from its score through the page and the match to the sounds, and the warning clicks follow the fourth", async () => {
   while (!prepare()); const n = 400, four = [60, 70, 80, 130], sheet = {version: 1, recording: "a".repeat(64), durationMs: n * 500, lifts: [], arc: Array.from({length: n}, () => [9, 9, 9, 9]), bands: Array.from({length: n}, () => four)}
@@ -405,4 +405,38 @@ test("a score that is shown never falls, nor below nothing: what counts is never
     s.kid("out").onclick()
   }
   assert.ok(caught > 8 && most > 50, `${caught}, ${most}`)
+})
+test("whoever has left the heart alone five times and never played is not asked again, and whoever has played always is", () => {
+  const five = had => { const store = disk(had); let stops = 0; const tact = call.createTact(store, CALL, () => stops++), came = []; tact.hears(999); for (let n = 1; n <= 60; n++) { tact.song("s" + n); if (tact.may) { came.push(n); tact.ignored() } if (stops) { came.push("stop"); break } } return {came, stops, store, tact} }
+  const never = five(); assert.deepEqual(never.came, [1, 3, 7, 15, 31, "stop"]); assert.equal(never.stops, 1); assert.equal(JSON.parse(never.store.had["jj-river-call"]).left, 4, "the fifth is not written: the switch says it")
+  for (const had of [{"jj-river-call": '{"left":0,"rest":0,"played":true}'}, {"lab:progress:river": "{}"}, {"lab:apart:progress:river": "{}"}]) { const {came, stops} = five(had); assert.deepEqual([came, stops], [[1, 3, 7, 15, 31, 47], 0], JSON.stringify(had)) }
+  const {tact, store} = five(); tact.anew(); tact.song("next"); assert.ok(tact.may, "turned on again it comes in the next song"); tact.taken(); tact.plays(); assert.deepEqual(JSON.parse(store.had["jj-river-call"]), {left: 0, rest: 0, played: true}); tact.ignored(); assert.equal(JSON.parse(store.had["jj-river-call"]).played, true)
+})
+test("a match that has begun is what counts as having played, and not a heart that was only touched", async () => {
+  const store = disk(), s = await invited({store}), played = () => !!JSON.parse(store.had["jj-river-call"] ?? "{}").played; s.tap(...s.on()); await s.run(3); assert.equal(s.river.view.phase, "ready"); assert.equal(played(), false); s.finger("d", 200, 640); await s.run(.2); assert.equal(s.river.view.phase, "playing"); assert.equal(played(), true)
+})
+test("turned off in the settings, a heart that is there sinks, nobody looks out any more and nothing is written; turned on again it comes", async () => {
+  const store = disk(), s = await invited({store}), was = JSON.stringify(store.had); s.river.rest(true); assert.equal(s.tap(...s.on()), false, "no finger takes it from now on"); await s.run(CALL.sinks + .3); assert.equal(s.water.river, null); assert.equal(s.calls.at(-1), "give"); const n = s.calls.length; s.song = "next"; await s.run(90); assert.equal(s.calls.length, n); assert.equal(s.match.eyes, null); assert.equal(JSON.stringify(store.had), was)
+  s.river.rest(false); s.at = 0; await s.run(page.REST + 9, () => !s.water.river?.call?.can); assert.ok(s.water.river?.call?.can)
+  // A match goes on to its end.
+  s.tap(...s.on()); await s.run(3); s.finger("d", 200, 640); await s.run(5); s.river.rest(true); await s.run(5); assert.equal(s.river.view.phase, "playing"); assert.equal(JSON.stringify(store.had).includes("played"), true)
+  const v = around({store: disk()}); v.alone = true; await v.run(1); v.river.rest(true); await v.run(60); assert.deepEqual(v.calls, [], "whoever turned it off before is not looked after")
+})
+test("whoever uses keys finds a button while the heart is there, and it takes the match as a finger does", async () => {
+  const s = around(), grip = s.view.document.body.kids[1]; s.alone = true; assert.equal(grip.id, "riverTake"); assert.ok(grip.hidden); let early = false; await s.run(page.REST + 9, () => { early ||= !grip.hidden && !s.water.river?.call?.can; return !s.water.river?.call?.can }); assert.equal(early, false); s.step(); assert.equal(grip.hidden, false)
+  const {call: c} = s.water.river, [x, y] = page.onPage(c.x, c.y, s.box, sea.highOf(s.camera.aspect)), at = grip.style.transform.match(/[-\d.]+/g).map(Number); assert.ok(Math.hypot(at[0] - x, at[1] - y) < 1, "on the heart"); s.dialog = true; s.step(); assert.ok(grip.hidden); grip.onclick(); assert.equal(s.river.on, false, "no longer there, no match")
+  const t = await invited(), button = t.view.document.body.kids[1]; t.step(); let focus = 0; t.kid("out").focus = () => focus++; button.onclick(); assert.ok(t.river.on); assert.equal(focus, 1, "the way out is the next thing under the keys"); assert.ok(button.hidden); await t.run(3); assert.equal(t.river.view.phase, "ready"); button.onclick(); assert.equal(focus, 1)
+})
+test("a mouse sees that the heart can be taken, and only there", async () => {
+  const s = await invited(), at = (x, y, more) => s.heard.pointermove({pointerType: "mouse", clientX: x, clientY: y, target: s.canvas, ...more}), says = () => { s.step(); return s.canvas.style.cursor ?? "" }; await s.run(.5); const [x, y] = s.on(); at(x, y); assert.equal(says(), "pointer"); at(x - 150, y); assert.equal(says(), ""); at(x, y, {target: {}}); assert.equal(says(), "", "something of the radio lies there"); at(x, y, {pointerType: "touch"}); assert.equal(says(), "")
+  at(x, y); assert.equal(says(), "pointer"); s.tap(...s.on()); assert.equal(s.canvas.style.cursor, "", "and never in a match"); s.river.dispose(); assert.equal(s.heard.pointermove, undefined)
+})
+test("what counts as lying over the sea is there under these names in the radio", () => {
+  const html = readFileSync("public/index.html", "utf8"); for (const id of ["console", "sheet"]) assert.match(html, new RegExp(`id="${id}"[^>]*hidden|hidden[^>]*id="${id}"`)); assert.match(html, /body\.classList\.toggle\("drive"/); assert.deepEqual(page.COVERS.split(","), ["dialog[open]", "#console:not([hidden])", "#sheet:not([hidden])", "body.drive"])
+})
+test("while somebody only looks out for water, turning it off ends that at once, and a sea that is built again is looked at anew", async () => {
+  const s = around({store: disk()}); s.alone = true; s.match.far = true; await s.run(page.REST + 9); assert.ok(s.match.eyes, "nothing near yet"); assert.deepEqual(s.calls, []); s.river.rest(true); assert.equal(s.match.eyes, null); await s.run(9); assert.equal(s.match.eyes, null)
+  s.river.rest(false); await s.run(page.REST + 9); assert.ok(s.match.eyes); s.match.eyes = null /* the calm water of another sea, which knows of nobody */; s.river.built(s.now, s.canvas); await s.run(page.REST + 9); assert.ok(s.match.eyes)
+  const store = disk({"jj-river-call": '{"left":2,"rest":0}'}), t = await invited({store}); t.river.rest(true); await t.run(.1); assert.equal(store.had["jj-river-call"], '{"left":2,"rest":0}', "whoever turns it off has not left the heart alone")
+  const last = disk(), u = await invited({store: last}); u.water.river.call.going = true /* it has just begun to sink, and nobody has counted it yet */; u.river.rest(true); await u.run(1); assert.deepEqual(last.had, {})
 })

@@ -4,14 +4,16 @@
 //
 // The page says when it may come (createTact) and hears the finger. This file says how it looks, in the same places as the match: the heart that somebody touches is the one they then play for.
 import * as THREE from "/vendor/three-160.module.js"
+import {NOTE} from "./river-note.js"
 import {LINE, TRAIL, HEART, GLOW} from "./river-lines.js"
 
 /** When it comes, how long it stays and how it steps back: all of it, in seconds. */
 export const CALL = {
   first: 60, // of a visit in which the song is heard: before that nobody is asked anything
-  early: 20, // so long before that the sea is already asked for calm water, for it needs a while to find some; nobody sees that
-  tries: 3, again: 45, // in one song the sea is asked for calm water so often at most, and so long after it had none
+  early: 20, // so long before that somebody already keeps an eye out for calm water. It holds nothing back, and nobody sees it
+  tries: 3, again: 45, // in one song the sea is asked for calm water so often at most, once it is near, and so long after it had none
   rests: [1, 3, 7, 15], // after it was left alone once, twice, three times, and more often: so many songs without it. One touch, and all is forgotten
+  last: 5, // left alone so often by somebody who has never played, it does not come again. The line in the settings brings it back (river-switch.js)
   calm: .5, wait: 12, // so long the jellyfish must have been near the middle, before open water; so long that is waited for
   comes: 2.6, reaches: 3, sinks: 2.4, // the way up; how often it is reached for; the way down
   middle: [80, 130], // how far from the middle of the picture the jellyfish may be, across and along, of a picture 440 wide
@@ -20,27 +22,34 @@ export const CALL = {
 const HOT = [2.6, 1.5, .7], YOURS = [1.6, .40, .24], ARM = [2.1, 1.25, .95], MID = 398, SIDE = 120, LOW = 108, FAR = 55
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), soft = x => { x = clamp(x); return x * x * (3 - 2 * x) }, mix = (a, b, k) => a + (b - a) * k
 
-/** How often somebody is asked: once in a song at most, and seldomer each time they leave it. store: the phone's memory, which may be missing. */
-export function createTact(store, numbers = CALL) {
-  const KEY = "jj-river-call", whole = n => Number.isInteger(n) && n > 0 ? n : 0
-  const read = () => { try { const it = JSON.parse(store?.getItem(KEY)); return {left: whole(it?.left), rest: Math.min(whole(it?.rest), numbers.rests.at(-1))} } catch { return {left: 0, rest: 0} } }
+/** What the games keep of somebody who has played a match to its end (play/kit/progress.mjs), with recording on or off. It is only looked for. */
+const CAREER = ["lab:progress:river", "lab:apart:progress:river"]
+/** How often somebody is asked: once in a song at most, and seldomer each time they leave it. store: the phone's memory, which may be missing. stop(): whoever has never played does not want to. */
+export function createTact(store, numbers = CALL, stop = () => {}) {
+  const KEY = NOTE, whole = n => Number.isInteger(n) && n > 0 ? n : 0
+  const read = () => { try { const it = JSON.parse(store?.getItem(KEY)); return {left: whole(it?.left), rest: Math.min(whole(it?.rest), numbers.rests.at(-1)), ...(it?.played === true && {played: true})} } catch { return {left: 0, rest: 0} } }
   let now = read(), id = null, quiet = true, tries = 0, heard = 0; const keep = () => { try { store?.setItem(KEY, JSON.stringify(now)) } catch { /* then this visit alone remembers it */ } }
+  const played = () => { try { return !!now.played || CAREER.some(key => store?.getItem(key) != null) } catch { return !!now.played } }
   return {
     get left() { return now.left }, get rest() { return now.rest },
     /** Another song begins. */
     song(next) { if (next === id) return; id = next; tries = 0; quiet = now.rest > 0; if (quiet) { now.rest--; keep() } },
     hears(dt) { heard += dt },
-    /** May the sea be asked for calm water? And may the heart come, once there is some? */
+    /** May somebody look out for calm water? And may the heart come, once there is some? soon: in so many seconds from now. */
     get may() { return !quiet && heard >= numbers.first - numbers.early && tries < numbers.tries },
-    get due() { return heard >= numbers.first },
+    get due() { return heard >= numbers.first }, soon: seconds => heard + seconds >= numbers.first,
     tried() { tries++ },
     /** Something came between before it could be seen. */
     untried() { tries = Math.max(0, tries - 1) },
     /** It was there. Nobody is asked twice in one song, however it went. */
     was() { quiet = true },
     /** It was there to the end, and nobody took it. */
-    ignored() { quiet = true; now = {left: now.left + 1, rest: numbers.rests[Math.min(now.left, numbers.rests.length - 1)]}; keep() },
-    taken() { quiet = true; now = {left: 0, rest: 0}; keep() },
+    ignored() { quiet = true; now = {...now, left: now.left + 1, rest: numbers.rests[Math.min(now.left, numbers.rests.length - 1)]}; if (now.left >= numbers.last && !played()) return stop(); keep() },
+    taken() { quiet = true; now = {...now, left: 0, rest: 0}; keep() },
+    /** A match has begun. From now on the heart comes seldom at the worst, and never stays away for good. */
+    plays() { if (!now.played) { now.played = true; keep() } },
+    /** It was turned off, and the note is gone. When it is turned on again the count begins anew, in this song too. */
+    anew() { now = {left: 0, rest: 0}; quiet = false; tries = 0 },
   }
 }
 /** How far a line reaches, a seconds after it set out, and how long it has slipped off. slip: when it does. */

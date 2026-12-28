@@ -263,7 +263,9 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const can = document.createElement("canvas").getContext("webgl2"); if (!can) { failed(); throw Error("This device does not offer WebGL 2") } can.getExtension("WEBGL_lose_context")?.loseContext()
   // ?sea=play: doors in the sea with games behind them.
   const play = new URLSearchParams(location.search).get("sea") === "play"
-  const [arc, reading, direction, score, games] = await files(Promise.all([...["arc", "reading", "direction", "score"].map(name => import(API + name + ".mjs")), play ? import("./doors.js") : null]))
+  // &river: a match in the sea itself, on trial. Nobody else loads a byte of it.
+  const river = new URLSearchParams(location.search).has("river") ? (await files(import("./river-host.js"))).createHost({below: $("lensBtn")?.closest(".settings-row"), visible: () => $("tune")?.style.display === "none", home: () => setImmersive(false)}) : null
+  const [arc, reading, direction, score, games] = await files(Promise.all([...["arc", "reading", "direction", "score"].map(name => import(API + name + ".mjs")), play ? import("./doors.js") : null, river?.ready()]))
   const kit = {composeArc: arc.composeArc, reader: reading.reader, blank: reading.blank, direction: direction.direction, present: direction.present}
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   const visit = visitSeed(location.search)
@@ -397,14 +399,14 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   }
   // Whoever is in a game plays on, whatever happens to the sea behind it.
   const inGame = () => !webgpu?.on && !!(doors?.held || doors?.inside)
-  function later() { if (lost || leaving || !inGame()) return false; gone = canvas; resting = arriving = building = false; clearPictures(); doors.lost(); return true }
+  function later() { if (lost || leaving || !inGame()) return false; gone = canvas; resting = arriving = building = false; clearPictures(); doors.lost(); river?.lost(); return true }
   const fall = () => { if (!later()) stop() }
   const missing = () => !!gone && gone === canvas
   async function make(gpu, over) {
     building = true; clearPictures(); const seed = id ? parseInt(id.slice(0, 8), 16) >>> 0 : visit
     const [width, height] = measure(), next = document.createElement("canvas")
     next.setAttribute("aria-hidden", "true")
-    world?.dispose(); world = null; doors?.lost() // its last picture stays on the page meanwhile, and its memory is free for the next
+    world?.dispose(); world = null; doors?.lost(); river?.lost() // its last picture stays on the page meanwhile, and its memory is free for the next
     let made, noticed = false, kept = false
     const asleep = () => {
       if (gpu || !kept || canvas !== next) return false
@@ -419,7 +421,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     // swimming. Only a hidden page can spend whole frames preparing it.
     const last = canvas, idle = last ? null : () => document.hidden
     made = await openSea({canvas: next, width, height, scale, steady, comparedMs, work: report.work, idle, covered: () => $("tune")?.style.display !== "none" /* the welcome lies over the picture */, quality: weak ? "phone" : "strong",
-      seed, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : [seen.today(), ...seen.read(store)], doors: games?.parts}, breathe) // the same song built again opens the same way
+      seed, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : [seen.today(), ...seen.read(store)], doors: river ? river.parts(games?.parts) : games?.parts}, breathe) // the same song built again opens the same way
     if (lost || over()) { made.dispose(); return }
     report.say("made", {heard, ...(!key && {seed})}); // never the number of a song: a report names none
     const at = place(); made.shift(from - at) // the song went on while the sea was built
@@ -433,7 +435,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       next.id = "abyss"; showCanvas(next)
       made.draw(); check() // a canvas that joins the page starts empty
       next.addEventListener("webglcontextlost", event => { if (next !== canvas) return; event.preventDefault(); if (asleep()) return; dropped(); stop() })
-      report.canvas(made.renderer.getContext().getContextAttributes()?.preserveDrawingBuffer); doors?.built(made, next)
+      report.canvas(made.renderer.getContext().getContextAttributes()?.preserveDrawingBuffer); doors?.built(made, next); river?.built(made, next)
       world = made; kept = true; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); building = false; clock.reset(); remember(); opened(); wake()
       const gl = made.renderer.getContext()
       const since = !last && light?.dataset?.since
@@ -457,7 +459,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     lensRow.hidden = false; window.jamFilmReady = false; clearLight()
     clearTimeout(timer); id = ""
     for (const event of ["playing", "emptied", "loadedmetadata"]) audio.removeEventListener(event, follow)
-    lost = true; arriving = false; building = false; clearPictures(); hint?.remove(); back.remove(); ways.innerHTML = oldWays; delete window.__sea; doors?.dispose(); doors = null; cancelAnimationFrame(frameId); if (canvas) showCanvas(old); webgpu?.close?.(); world?.dispose(); world = null; if (recover) fallback()
+    lost = true; arriving = false; building = false; clearPictures(); hint?.remove(); back.remove(); ways.innerHTML = oldWays; delete window.__sea; doors?.dispose(); doors = null; river?.dispose(); cancelAnimationFrame(frameId); if (canvas) showCanvas(old); webgpu?.close?.(); world?.dispose(); world = null; if (recover) fallback()
   }
 
   const clock = createWorldClock()
@@ -491,7 +493,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     back.style.top = Math.max(14, Math.min(innerHeight * .3, (bar?.height ? bar.bottom : 0) + 10)) + "px"
   }
   let tapped = -1e9
-  listenToHands(window, {over: e => !lost && !host.playing?.() && e.target === canvas, hand: () => building || lost || host.playing?.() || driving?.() ? null : world?.hand ?? null, swims: mine,
+  listenToHands(window, {over: e => !lost && !host.playing?.() && e.target === canvas, hand: () => building || lost || host.playing?.() || driving?.() || river?.on /* whoever plays holds nothing of the sea */ ? null : world?.hand ?? null, swims: mine,
     tap: e => {
       const twice = e.timeStamp - tapped < 350; tapped = twice ? -1e9 : e.timeStamp
       if (doors?.tap(e)) return
@@ -541,7 +543,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     follow(); controls(now)
     since0 += elapsed; owed ||= steps > 0
     if (steps) {
-      const playing = !audio.paused && !!rows, a = place(); doors?.hear?.(id, rows, a, !audio.paused, bands)
+      const playing = !audio.paused && !!rows, a = place(); river?.hear(id, rows, a, !audio.paused, bands)
       if (changed && playing) { report.work("song"); world.next(since(a), [seen.today(), ...seen.read(store)]); offset = a - world.frame.t; changed = false; fresh = true } // another song: the world goes on
       else if (playing) {
         const drift = a - world.frame.t - offset
@@ -563,7 +565,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       const drawnPlace = report.quiet ? undefined : picturePlace(world.water, world.post)
       if (window.drawJamFilm) window.drawJamFilm(canvas) // after the grade, before the drawing buffer is discarded
       if (world.pace.uploaded) report.work("upload", world.pace.uploaded)
-      doors?.picture(world, canvas); const mark = gl.fenceSync(37143, 0); gl.flush(); const drawn = performance.now()
+      doors?.picture(world, canvas, river?.on); river?.picture(world, canvas, doors?.away); const mark = gl.fenceSync(37143, 0); gl.flush(); const drawn = performance.now()
       const pixels = canvas.width * canvas.height
       settled(gl); if (lost) { if (mark) gl.deleteSync(mark); return } if (!pictures.add(mark, drawn, pixels)) { if (mark) gl.deleteSync(mark); stop(); return } ask(gl)
       report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, pixels, ticks, drawCalls, drawnTriangles, drawnPlace, world.frame)
@@ -594,7 +596,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     light.style.opacity = "0"
     setTimeout(clearLight, 750) // a hidden page may never start the dissolve
   }
-  if (games) doors = games.createDoors({reduced, wake, setImmersive, visible: () => $("tune")?.style.display === "none"})
+  if (games) doors = games.createDoors({reduced, wake, setImmersive, visible: () => $("tune")?.style.display === "none", back: river?.back})
   window.jamFilmReady = true; tell(); wake()
   window.__sea = {useOriginal: () => stop(), get arriving() { return arriving }, get frame() { return world?.frame }, get cues() { return world?.water.cues }, get pictureMs() { return world?.pace.mean ?? 0 }, get memory() { return world && {...world.renderer.info.memory, programs: world.renderer.info.programs.length} }, get heard() { return {id, rows: rows?.length ?? 0, full} }, get size() { return [canvas.width, canvas.height, weak, scale] }}
   // Last Light rests the picture but still hears the same score at the audio clock.
