@@ -1224,7 +1224,7 @@ try {
     playable:track=>catalog.playable(track),
     maxBytes:Number(process.env.JAM_PRIVATE_GB ?? 10)*1024**3,
   });
-  require("./private-access").installPrivate(app, ownerDir, privateStations);
+  require("./private-access").installPrivate(app, ownerDir, privateStations, {score: require("./recording-score").personal});
 } catch {
   console.error("[jam] Private station storage unavailable");
   app.use("/api/private",(_req,res)=>res.sendStatus(503));

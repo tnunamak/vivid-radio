@@ -57,7 +57,8 @@ function comparisonKey(dir) {
   return key;
 }
 
-function installPrivate(app, dir, stations) {
+// score(key, file): the beats of a recording, or null while nobody knows them (recording-score.js).
+function installPrivate(app, dir, stations, {score = async () => null} = {}) {
   const api = express.Router();
   // The stamp only detects room changes. The cookie still determines access.
   const roomKey = comparisonKey(dir);
@@ -148,6 +149,16 @@ function installPrivate(app, dir, stations) {
     const file = stations.file(req.params.id,req.params.track,type,req.room);
     if (!file) return res.status(404).json({error:'This recording is not available.'});
     res.sendFile(file,{cacheControl:false,lastModified:false,acceptRanges:true});
+  });
+  // Whoever may hear a recording may know its beats, and nobody else: the same check as for the sound.
+  api.get('/:id/score/:track',async (req,res)=>{
+    const {id,track} = req.params, file = stations.file(id,track,'audio',req.room);
+    if (!file) return res.status(404).json({error:'This recording is not available.'});
+    const sheet = await score(id+'/'+track,file).catch(()=>null);
+    // A station can be removed or closed while its recording is being read.
+    if (!stations.file(id,track,'audio',req.room)) return res.status(404).json({error:'This recording is not available.'});
+    if (!sheet) return res.sendStatus(204);
+    res.json({id:track,sheet});
   });
   api.use((err,req,res,next)=>{
     if (res.headersSent) return next(err);

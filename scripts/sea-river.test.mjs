@@ -365,7 +365,7 @@ test("a match may ask for water whenever nothing runs that cannot be cut short",
 /** The very lines with which the page keeps the score of the song (public/sea/live.js). */
 function keeper(answer, now, read, planOf) {
   const live = readFileSync("public/sea/live.js", "utf8"), from = live.indexOf("  let doors = null, id = "), to = live.indexOf("  for (const event of [", from); assert.ok(from > 0 && to > from)
-  return new Function("fetch", "score", "kit", "window", "planOf", "recordingOf", "audio", "RETRY", "setTimeout", "clearTimeout", live.slice(from, to) + "; return {follow, load, get now() { return {id, rows, bands, full} }}")(async () => answer(), {readScore: read}, {reader: () => 1}, {}, planOf, now, {}, [1, 2], () => {}, () => {})
+  return new Function("fetch", "score", "kit", "window", "planOf", "recordingOf", "scoreOf", "audio", "RETRY", "setTimeout", "clearTimeout", live.slice(from, to) + "; return {follow, load, get now() { return {id, rows, bands, full} }}")(async () => answer(), {readScore: read}, {reader: () => 1}, {}, planOf, now, () => "/api/score/" + now(), {}, [1, 2], () => {}, () => {})
 }
 test("the page keeps how loud a song is beside its rows, and lets both go with the song", async () => {
   let now = "one", answer = null; const live = readFileSync("public/sea/live.js", "utf8"), keep = keeper(() => answer, () => now, sheet => ({sheet}), sheet => sheet.rows)
@@ -462,4 +462,11 @@ test("while somebody only looks out for water, turning it off ends that at once,
   s.river.rest(false); await s.run(page.REST + 9); assert.ok(s.match.eyes); s.match.eyes = null /* the calm water of another sea, which knows of nobody */; s.river.built(s.now, s.canvas); await s.run(page.REST + 9); assert.ok(s.match.eyes)
   const store = disk({"jj-river-call": '{"left":2,"rest":0}'}), t = await invited({store}); t.river.rest(true); await t.run(.1); assert.equal(store.had["jj-river-call"], '{"left":2,"rest":0}', "whoever turns it off has not left the heart alone")
   const last = disk(), u = await invited({store: last}); u.water.river.call.going = true /* it has just begun to sink, and nobody has counted it yet */; u.river.rest(true); await u.run(1); assert.deepEqual(last.had, {})
+})
+
+test("the page asks for the beats of a radio song and of a song from somebody's own station, each where only its listeners get it", () => {
+  const live = readFileSync("public/sea/live.js", "utf8"), from = live.indexOf("const heardIn = "), to = live.indexOf("\n", live.indexOf("const scoreOf = ")); assert.ok(from > 0 && to > from)
+  const {recordingOf, scoreOf} = new Function("location", live.slice(from, to) + "\nreturn {recordingOf, scoreOf}")({href: "https://sea.test/?sea"}), own = "0123456789abcdef", song = "fedcba9876543210", of = src => [recordingOf({src}), scoreOf({src})]
+  assert.deepEqual(of(`/audio/${song}?replay=1`), [song, `/api/score/${song}`]); assert.deepEqual(of(`/api/private/${own}/audio/${song}`), [song, `/api/private/${own}/score/${song}`])
+  for (const src of ["", "/live.mp3", `/api/private/audio/${song}`, `/api/private/${own}/cover/${song}`, `/api/private/${own}/x/audio/${song}`, `/audio/${song}/more`]) assert.deepEqual(of(src), ["", ""], src)
 })

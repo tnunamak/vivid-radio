@@ -238,6 +238,16 @@ test('a paired browser can make a song without affecting the shared station', {t
   assert.match(range.headers.get('cache-control'),/no-store/);
   assert.equal((await fetch(url+'/api/private'+media)).status,403);
   assert.equal((await fetch(url+'/audio/'+track)).status,404);
+  // Its beats: for whoever may hear it, and for nobody else.
+  const beats='/'+id+'/score/'+track, scored=await api(beats);
+  assert.equal(scored.status,200,errors.slice(-300));
+  assert.match(scored.headers.get('cache-control'),/no-store/);
+  const read=await scored.json();
+  assert.equal(read.id,track);
+  assert.ok(read.sheet.arc.length>=120 && Math.abs(read.sheet.durationMs-65000)<1500);
+  assert.equal((await fetch(url+'/api/private'+beats)).status,403);
+  assert.equal((await fetch(url+'/api/score/'+track)).status,404);
+  assert.equal((await api('/'+id+'/score/'+'0'.repeat(16))).status,404);
   const shared=await (await fetch(url+'/api/state?preview=1')).json();
   assert.equal(shared.directive.text,'');
   assert.equal(shared.current,null);
@@ -254,6 +264,7 @@ test('a paired browser can make a song without affecting the shared station', {t
   const initial=await start.json();
   assert.equal((await (await api()).json()).stations[0].id,initial.id);
   assert.equal((await api('/'+initial.id,'DELETE')).status,204);
+  assert.equal((await api(beats)).status,404,'another room never learns the beats');
   const secondStamp=(await api('/access')).headers.get('X-Jam-Room');
   assert.ok(secondStamp && secondStamp !== roomStamp);
   assert.equal((await api('','POST',more,draft)).status,412);

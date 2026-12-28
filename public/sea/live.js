@@ -5,7 +5,10 @@
 import {openSea, SILENCE} from "./sea.js"
 
 const API = "/api/direction-v1/", RETRY = [4000, 15000, 30000, 60000], HZ = 60
-const recordingOf = audio => { try { return new URL(audio.currentSrc || audio.src, location.href).pathname.match(/^\/audio\/([a-f0-9]{16})$/)?.[1] ?? "" } catch { return "" } }
+// A song of the radio, or one of somebody's own station, whose beats only they may ask for.
+const heardIn = audio => { try { return new URL(audio.currentSrc || audio.src, location.href).pathname.match(/^\/(api\/private\/[a-f0-9]{16}\/)?audio\/([a-f0-9]{16})$/) } catch { return null } }
+const recordingOf = audio => heardIn(audio)?.[2] ?? ""
+const scoreOf = audio => { const [, own, song] = heardIn(audio) ?? []; return song ? (own ? "/" + own : "/api/") + "score/" + song : "" }
 
 // The parts were tuned on a measured spectrum. The score ranks each band within its song, so treble, voice and swell stand higher there:
 // these factors bring the average of two whole minutes back to the measured one. Everything slower is the same number in both.
@@ -274,12 +277,12 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const kit = {composeArc: arc.composeArc, reader: reading.reader, blank: reading.blank, direction: direction.direction, present: direction.present}
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   const visit = visitSeed(location.search)
-  let doors = null, id = "", rows = null, read = null, bands = null, full = false, timer = 0, attempt = 0, changed = false
+  let doors = null, id = "", rows = null, read = null, bands = null, full = false, timer = 0, attempt = 0, changed = false, address = ""
 
   async function load(key) {
     let next = null, reader = null, loud = null, complete = false
     try {
-      const answer = await fetch("/api/score/" + key, {signal: AbortSignal.timeout(10000)})
+      const answer = await fetch(address, {signal: AbortSignal.timeout(10000)})
       const body = answer.status === 200 ? await answer.json() : null
       if (body?.id === key) { const {sheet} = score.readScore(body.sheet); loud = sheet.bands ?? null; complete = !!loud; reader = kit.reader(sheet); next = planOf(sheet, kit, window.createScoreRhythm, reader) }
     } catch { /* the sea swims on without a score */ }
@@ -290,7 +293,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   function follow() {
     const now = recordingOf(audio)
     if (now === id) return null
-    clearTimeout(timer); id = now; rows = read = bands = null; full = false; attempt = 0; changed = false
+    clearTimeout(timer); id = now; address = scoreOf(audio); rows = read = bands = null; full = false; attempt = 0; changed = false
     return id ? load(id) : null
   }
   for (const event of ["playing", "emptied", "loadedmetadata"]) audio.addEventListener(event, follow)

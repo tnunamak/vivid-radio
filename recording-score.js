@@ -175,6 +175,9 @@ function prepare(id,file,pcm,pcmSha256) {
   if (process.env.WORLD_SCORES !== "0")
     get(id,file,pcm,pcmSha256).catch(error=>console.warn("[jam] score unavailable",error.message));
 }
+/** The beats of a recording that only its listeners may know (private-access.js asks who that is). Nothing is written, and no line of the log names it. */
+const quiet = createScores(decode,()=>console.warn("[jam] a personal song has no score"));
+const personal = async (key,file) => process.env.WORLD_SCORES === "0" ? null : quiet(key,file);
 const recordingFile = (track,recordDirectory,id) => path.join(recordDirectory(id),track.file);
 function install(app,trackInfo,recordDirectory) {
   app.use("/api/direction-v1",require("express").static(path.join(__dirname,"runtime/world/core")));
@@ -192,4 +195,4 @@ function install(app,trackInfo,recordDirectory) {
     } catch { res.status(204).end(); }
   });
 }
-module.exports={decode,prepare,install,createScores,recordingFile};
+module.exports={decode,prepare,install,personal,createScores,recordingFile};
