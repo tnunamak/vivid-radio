@@ -632,7 +632,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       modeAge += dt; sinceWonder = wondrous() ? 0 : sinceWonder + dt; if (mode === "round" || mode === "meet") stay += dt; if (wondrous() && mode === "round" && age > 4) understood += dt; calm = life < .34 && ear.tension < .2 ? calm + dt : 0
       building = m.build > .02 ? building + dt : 0; gathering = m.gather > .02 ? gathering + dt : 0
       // A stretch of open water is lent to a game (calm.js). What is under way ends first. Then the lead goes there, and the ride goes along behind it.
-      const loan = !!water.match?.on, lent = loan && !act && !guest.on && !water.portal?.lead && !water.portal?.cam && !taken(); if (loan) water.match.held = !!act || guest.on || meet.k > .02
+      const loan = !!water.match?.on, lent = loan && !act && !guest.on && !water.portal?.lead && !water.portal?.cam && !taken(); if (water.match) water.match.held = !!act || guest.on || meet.k > .02
       const dived = taken() || grip > 0 || lent
       let widen = false; if (!act && wondrous() && mode === "round" && !wide && !dived && !changing(t) && !(main && main.t > t - 5 && main.t - t < 12) && (understood > (t < 40 ? 3.5 : 8) || stay > (t < 40 ? 7 : 13) || passed)) { wide = dt; widen = true; if (!been.includes(visit.id)) been.push(visit.id); if (been.length > 6) been.shift(); if (next?.id === visit.id) next = null } else if (wide) wide += dt
       const strong = ear.opening > .75 || ear.opening && (ear.energy > .4 || HIDE.includes(idea))

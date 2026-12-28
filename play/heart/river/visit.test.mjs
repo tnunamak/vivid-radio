@@ -43,7 +43,7 @@ test("a match in the sea is recorded like every other: the line first, then the 
   const q=phone();assert.equal(q.made.length,0);await q.enter();assert.equal(q.line.hidden,false);assert.match(q.line.children[0].textContent,/recorded without names/);assert.equal(q.line.children[1].textContent,"Turn off")
   await q.pass(3.5);assert.ok(!keep.get("notice"));await q.play(2);assert.equal(q.line.hidden,true);assert.equal(keep.get("notice"),true);await q.play();assert.equal(q.visit.view.phase,"over");assert.equal(q.line.hidden,false)
   q.visit.stop();assert.equal(q.sea.held,0);assert.equal(q.line.hidden,true)
-  const[visit]=await q.told(),[run]=visit.runs,tape=tapeOf(run),{game,replay}=await rulesOf("river");assert.equal(visit.runs.length,1);assert.equal(run.game,"river");assert.equal(run.end.how,"over");assert.equal(tape.height,760);assert.deepEqual(tape.tune,{evening:1,teach:1});assert.ok(tape.whole)
+  const[visit]=await q.told(),[run]=visit.runs,tape=tapeOf(run),{game,replay}=await rulesOf("river");assert.equal(visit.runs.length,1);assert.equal(run.game,"river");assert.equal(run.end.how,"over");assert.equal(tape.height,760);assert.deepEqual(tape.tune,{evening:1,teach:1,mercy:1});assert.ok(tape.whole)
   assert.deepEqual(tape.log,q.visit.match.log);assert.equal(replay(game,{...tape,ticks:tape.check.ticks}).record().mark,tape.check.mark)
   // The song's part is needed: without it another match comes out.
   assert.notEqual(replay(game,{...tape,log:tape.log.filter(r=>r[1]!=="w"),ticks:tape.check.ticks}).record().mark,tape.check.mark)

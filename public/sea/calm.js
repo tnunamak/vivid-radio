@@ -7,6 +7,8 @@
 //   water.match.state  "none" | "looking" | "ready" | "playing" | "back".   .refused: there was no such stretch
 //   water.match.ready  null, or {from, way (unit, level), speed, seconds, length}
 //   water.match.take() the game writes the lead, the lens and .gone (metres swum) from now on, after the director's step
+//   water.match.watch({seconds, room}) keeps an eye out while nobody has asked, and holds nothing back. watch(null) ends it. Only a page that has such an invitation to show calls it.
+//   water.match.near   null, or the seconds that asking now would take: then is the time to invite somebody
 //   water.match.ends   seconds of frame.t when the way is swum
 //   water.match.give() over or left, in every state, also twice
 //
@@ -19,7 +21,9 @@ import * as THREE from "/vendor/three-160.module.js"
 import {ASIDE} from "./garden-worlds.js"
 
 export const BUDGET = 200 // samples in one step, each about a microsecond: a look at a world's surface is one, a glance at forty middles is one
+export const GLANCE = 60, SOON = 11, STAYS = 14 // samples in a step while nobody has asked; and the seconds of waiting that are worth an invitation, and that end one: it does not flicker
 export const PATIENCE = 20, LONGEST = 60, HOME = 2, MOST = 1200 // seconds for the search, for all of it with what must end first, for the way back of the lens, and for one loan with all that lengthens it
+const BEHIND = 2, SHEET = .8, LEFT = [.42, .60, .70], AIR = .002, PALE = .03 // metres behind the lead where the depth begins, and between its three sheets; and what is left of red, green and blue
 const FOV = 62, WIDEST = 2.2 /* a picture as wide as any: a phone may be turned */, PAD = 6 /* metres for a shadow and a glow */, SPARE = 240 /* metres kept free behind the end, so that a longer loan finds them so */, GLIDE = 120 /* and beyond those, by which the start may still go along with the lead */, WAITING = 4 /* longer loans that may wait to be looked through: all of them take the game some 35 m at the most */
 const TURNS = 24, REACH = 18 // headings that are looked along, and how far to the side of the lead a lane may lie
 const CELL = 104, RISE = 95.68, AWAY = w => w.vast ? 124 : 84 /* garden.js draws none further off */, BOUND = 1.38
@@ -44,12 +48,12 @@ const soon = (room, w, [s, v, l], R) => [s, s - 12].some(s => { const far = len(
 export function create({camera, water}) {
   const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), pose = () => ({p: V(), q: Q(), fov: 50, lead: V(), v: V(), f: V()})
   const shown = pose(), before = pose(), raw = pose(), left = pose(), dir = V(), to = V(), turn = Q(), none = Q(), lens = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere()
-  let state = "none", ready = null, room = null, seconds = 0, t = 0, dt = 1 / 60, waited = 0, asked = 0, work = null, plan = null, back = 0, reach = 0, adopt = false, host = 1, lead = null, spent = 0, watch = 0, n = 0, turns = 0, lined = 0, tidy = null
+  let state = "none", ready = null, room = null, seconds = 0, t = 0, dt = 1 / 60, waited = 0, asked = 0, work = null, plan = null, back = 0, reach = 0, adopt = false, host = 1, lead = null, spent = 0, watch = 0, n = 0, turns = 0, lined = 0, tidy = null, limit = BUDGET, eyes = null, glance = null, spied = null, again = null, near = null, quiet = 0
   const name = (x, y, z) => round(x) + "," + round(y) + "," + round(z), wanted = new Map(), out = new Map(), moved = new Map(), stays = new Set() // worlds that stand in the way, those of them that are left out by now, those that stand aside, and those of them whose old place lies in the way
   const steady = w => w.push ? 1.8 / (1 + w.R * .09) + 2 : 2 // it bobs, and the low notes lift it (pulse.js)
   const middle = w => [w.x + w.push[0], w.y + w.push[1], w.z + w.push[2]]
 
-  const full = more => spent + more > BUDGET // asked before the work, which then waits for the next step
+  const full = more => spent + more > limit // asked before the work, which then waits for the next step
 
   // ---- what stands in a way c = {x, y, z, wx, wz}. Everything here that takes time is a generator and says what it has spent
   const along = (c, x, y, z) => { const a = x - c.x, b = z - c.z; return [a * c.wx + b * c.wz, y - c.y, b * c.wx - a * c.wz] }
@@ -83,7 +87,7 @@ export function create({camera, water}) {
   // The worlds in a block of water, by their middles only.
   const dear = far => 6 + ((far + (water.atlas.homes?.size ? ASIDE : 0)) / 17) ** 3 / 12, gather = (all, x, y, z, far) => { water.atlas.centres(x, y, z, far, t, w => all.set(w.id, w)); spent += dear(far) }
 
-  function* search() {
+  function* search(glancing) {
     const L = seconds * room.speed, P = lead.position.clone(), all = new Map(wonders(P, 260).map(w => [w.id, w]))
     if (water.atlas) for (let i = -3; i <= 3; i++) for (let k = -3; k <= 3; k++) for (let j = -1; j <= 1; j++) { while (full(dear(32))) yield; gather(all, P.x + i * 64, P.y + 6 + j * 64, P.z + k * 64, 32) }
     const near = [...all.values()], hall = arches(); for (const w of hall) w.bound = w.R
@@ -107,9 +111,11 @@ export function create({camera, water}) {
         if (fixed(c, -99, L + 60) || hall.some(w => soon(room, w, along(c, w.x, w.y, w.z), w.R) && arched(w.arch, c, -99, L)) || !(yield* straight(lead.position, c))) continue
         for (const w of doubt) if (yield* touches(w, c, -99, L + SPARE)) { bad = true; break }
         if (bad || !(yield* bare(c, near))) continue
+        if (glancing) return {c}
         forget(); yield* reserve(c, -40, L + SPARE + GLIDE); if (yield* still(c)) return {c, L} }
     }
     // Nothing here. Most often it is beside a wonder, for that is where a ride leads: away from what is largest and nearest, and then once more.
+    if (glancing) return null
     dir.set(cos(yaw), 0, sin(yaw)); for (const w of near) { const x = P.x - w.x, z = P.z - w.z, far = len(x, P.y - w.y, z), k = w.R * w.R / max(far * far, 100) * 3 / max(1, len(x, z)); dir.x += x * k; dir.z += z * k } dir.normalize()
     match.aim = {x: P.x + dir.x * 60, y: P.y, z: P.z + dir.z * 60, way: {x: dir.x, y: 0, z: dir.z}}; return null
   }
@@ -190,18 +196,34 @@ export function create({camera, water}) {
   const free = (P, d, far) => { for (let r = min(2.4, far); r < far;) { if (full(6)) return r; spent += 6; const room = water.clear?.(P.x + d.x * r, P.y + d.y * r, P.z + d.z * r) ?? 99; if (room < 1) return max(2.4, r - .5); r += max(1.1, room / 1.4 - 1) } return far }
 
   // What must come to its end first. Each of them ends by itself, for none begins anew while .on.
-  const taken = () => !!(match.held || water.free > .02 || water.looks || water.dive?.active || water.dive?.k > 0 || water.portal?.lead || water.portal?.cam || water.plane?.active || water.door?.stage || water.pearls?.on || water.sun?.still === false) // we may yet be led elsewhere
-  const busy = () => { const g = water.portal; return !!(g && g.state !== "away" && g.gate?.open > .004 || water.temple?.on || water.morph?.on || water.song?.flying > 0 || water.beasts?.some(b => len(b.x - lead.position.x, b.y - lead.position.y, b.z - lead.position.z) < 32) || water.kit?.guests.some(x => x.state !== "gone" && x.home === "stand")) } // it goes while the search runs
+  const taken = () => !!(match.held || water.free > .02 || water.looks || water.dive?.active || water.dive?.k > 0 || water.portal?.lead || water.portal?.cam || water.plane?.active || water.door?.stage || water.pearls?.on) // we may yet be led elsewhere
+  const beast = () => !!water.beasts?.some(b => len(b.x - lead.position.x, b.y - lead.position.y, b.z - lead.position.z) < 32)
+  const gated = () => { const g = water.portal; return !!g && g.state !== "away" && g.gate?.open > .004 }
+  const busy = () => !!(water.temple?.on || water.morph?.on || water.song?.flying > 0 || water.kit?.guests.some(x => x.state !== "gone" && x.home === "stand")) // it goes while the search runs
   // From s metres along the way: is anything of what must go in the picture? And: the way begins there now.
   const opens = (c, s) => { spent += wanted.size / 20; return !fixed(c, s - 99, s + plan.L) && ![...wanted.values()].some(w => { if (out.has(w.id)) return false; const at = along(c, ...middle(w)); at[0] -= s; return soon(room, w, at, (w.form ? w.bound : w.R * BOUND) + steady(w)) }) }
   const slide = s => { const {c} = plan; c.x += c.wx * s; c.z += c.wz * s; plan.to -= s; plan.sure -= s; ready.from.x = c.x; ready.from.z = c.z; Object.assign(match.aim, ready.from) }
+  // What will begin of itself within so many seconds, before anybody can have asked.
+  const comes = s => { const at = x => x != null && x > t - 1 && x - t < s; return at(water.dive?.next) || at(water.plane?.at - 14) || at(water.ends) }
+  // While nobody has asked: is there a way close by, and is nothing great under way or due? With few samples in a step, so a look takes some seconds.
+  const spy = () => {
+    limit = min(BUDGET, spent + GLANCE); room = eyes.room; seconds = eyes.seconds
+    if (spied && n % 10 === 0) { again ??= straight(lead.position, spied.c); const r = again.next(); if (r.done) { again = null; if (!r.value) spied = null } } // a whole look takes seconds, and meanwhile the way there may have closed
+    else { glance ??= search(true); const r = glance.next(); if (r.done) { glance = again = null; spied = r.value ? {c: r.value.c, t} : null } } // what was free a while ago is no invitation
+    limit = BUDGET
+    const was = near; near = null; quiet = taken() || busy() || comes(12) ? 0 : quiet + dt; if (quiet < 1 || !spied || t - spied.t > 12) return
+    const {c} = spied, P = lead.position, V = lead.velocity, turned = Math.acos(clamp((V.x * c.wx + V.z * c.wz) / max(.1, len(V.x, V.z)), -1, 1)), s = max(gated() ? 5 : 0, 1.5 + (water.sun?.still === false ? 2 : 0) + (beast() ? 3 : 0) + turned * 2.5 + len(c.x - P.x, c.y - P.y, c.z - P.z) / 5) /* the sun comes to rest, a beast swims off and a gate that nobody uses shuts as soon as somebody asks */; if (s < (was === null ? SOON : STAYS)) near = s
+  }
   const drop = () => { ready = plan = work = tidy = match.aim = null; forget() } // the only way to give up a plan: work that is left over would go on with a plan that is gone
   const end = refused => { state = "none"; drop(); match.refused = refused }
 
   const until = () => { match.ends = t + (ready.length - match.gone) / ready.speed } // also when a loan grows: who plays hears of it in the same step
+  const sizes = ({seconds = 155, room: space} = {}) => { const room = {wide: 12.1, along: 10.3, high: 7.3, back: 12.2, above: 17.1, speed: 5.2, ...space}, all = [seconds, ...Object.values(room)]; if (!all.every(x => Number.isFinite(x) && x > 0) || seconds > MOST || Object.values(room).some(x => x > 1e3)) return null; room.speed = clamp(room.speed, 2, 5.2); return {seconds, room} }
   const match = water.match = {
     refused: false, gone: 0, ends: 0, held: false, aim: null, get spent() { return spent },
     get state() { return state }, get ready() { return state === "ready" || state === "playing" ? ready : null },
+    get near() { return state === "none" ? near : null },
+    watch(what) { const o = what && sizes(what); if (what && !o) return false; eyes = o; glance = spied = again = near = null; return true },
     /** Nothing great begins, nothing new is set near the way. */
     get on() { return state !== "none" },
     /** So many metres of the way have been looked through. */
@@ -212,15 +234,13 @@ export function create({camera, water}) {
     /** Is it in the picture as last shown, while a match is on? A part that seats only the nearest one changes nothing there: the old one stays, or the seat stays empty. */
     sees(x, y, z, R) { if (state === "none" && !out.size && !moved.size && !watch) return false; const d = len(x - shown.p.x, y - shown.p.y, z - shown.p.z); ball.center.set(x, y, z); ball.radius = R + PAD + d * .04; if (d - R > 130 || !lens.intersectsSphere(ball)) return false; watch = 60; return true }, // it asks twice a second, also when all else is over
     ask({seconds: more = 155, room: space} = {}) {
-      const sized = {wide: 12.1, along: 10.3, high: 7.3, back: 12.2, above: 17.1, speed: 5.2, ...space}, before = state === "playing" ? match.gone / ready.speed : 0
-      if (!lead || ![more, ...Object.values(sized)].every(x => Number.isFinite(x) && x > 0) || before + more > MOST || Object.values(sized).some(x => x > 1e3) || state === "back") return false
+      const what = sizes({seconds: more, room: space}), before = state === "playing" ? match.gone / ready.speed : 0; if (!lead || !what || before + more > MOST || state === "back") return false
       if (state === "ready" || state === "playing") { // straight on, from where the game is now
         const c = plan.c, from = ready.length, length = max(from, match.gone + more * ready.speed); if (length === from) return true
         if (plan.asks >= WAITING || plan.sure - match.gone < SPARE || fixed(c, from, length)) return false // so what is new is looked through, and what stands in it can go, long before the game is there: for the longest loan that takes under two seconds
         plan.asks++; ready.length = plan.L = length; seconds = ready.seconds = length / ready.speed; const old = work, here = {...c}, start = plan.to, to = plan.to = max(start, length + SPARE + GLIDE); work = function* () { if (old) yield* old; yield* reserve(here, start - 60, to) }(); until(); return true } // measured from here, wherever the start slides to meanwhile
       if (state === "looking") { if (more > seconds) { seconds = more; drop() } return true }
-      room = sized; room.speed = clamp(room.speed, 2, 5.2)
-      seconds = more; state = "looking"; match.refused = false; match.gone = waited = asked = 0; host = 1; drop()
+      room = what.room; seconds = more; glance = spied = again = near = null; state = "looking"; match.refused = false; match.gone = waited = asked = 0; host = 1; drop()
       for (const g of water.kit?.guests ?? []) g.leave(); return true
     },
     take() { if (state !== "ready") return false; state = "playing"; match.gone = 0; lined = 64; tidy = tend(); return true },
@@ -240,15 +260,30 @@ export function create({camera, water}) {
     },
   }
 
+  // ---- What lies behind the field lies deeper in the water while a match runs. Water swallows red first, so what is behind loses light, most in the reds, and the heart and the swimmers have those to themselves.
+  // Three sheets across the whole picture stand behind the lead and are multiplied into it wherever the picture is deeper than they are. The card's own depth decides, and no other shader knows of it. Three, so that nothing is cut where it comes through.
+  // The sun burns far above white and would shine through them, so it dims its own fire by water.deep (light-sun.js).
+  const sheets = new THREE.BufferGeometry(); sheets.setAttribute("position", new THREE.Float32BufferAttribute([0, 1, 2].flatMap(i => [-1, -1, i, 3, -1, i, -1, 3, i]), 3))
+  const veil = new THREE.Mesh(sheets, new THREE.ShaderMaterial({uniforms: {uBehind: {value: 23}, uLeft: {value: new THREE.Color(1, 1, 1)}, uMilk: {value: 0}}, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor,
+    vertexShader: `uniform float uBehind; void main(){ vec4 c=projectionMatrix*vec4(0.,0.,-uBehind-position.z*${SHEET},1.); gl_Position=vec4(position.xy,c.z/c.w,1.); }`, fragmentShader: "uniform mediump vec3 uLeft; uniform mediump float uMilk; void main(){ gl_FragColor=vec4(uLeft,uMilk); }"}))
+  veil.name = "deep"; veil.frustumCulled = veil.visible = veil.userData.shadow = false; veil.renderOrder = -61 // over all that is solid, under the river and all that glows
+  const field = new THREE.Vector3(), eye = new THREE.Vector3(); let sunk = 0
+  const sink = () => { sunk = clamp(sunk + (state === "playing" ? dt : -dt) / HOME); water.deep = smooth(sunk); veil.visible = sunk > 0; if (state === "playing") field.copy(ready.from).addScaledVector(ready.way, match.gone) }
+  const deeper = at => dir.subVectors(at, camera.position).dot(eye) // metres into the picture
+  const draw = () => { if (!sunk) return; const u = veil.material.uniforms; eye.set(0, 0, -1).applyQuaternion(camera.quaternion)
+    u.uBehind.value = max(1, deeper(field), deeper(lead.position)) + BEHIND; u.uMilk.value = water.deep * (AIR + PALE * (water.medium?.pale ?? 0)); u.uLeft.value.setRGB(...LEFT.map(x => x ** (water.deep / 3))) }
+
   return {
+    object: veil, draw,
     step(frame) {
-      if (state === "none") return
+      if (sunk || state === "playing") sink()
+      if (state === "none") { if (eyes) spy(); return }
       const P = lead.position; asked += dt; host = max(0, host - dt * .4); if (water.cast) water.cast.host = min(water.cast.host, host) // no great beast swims through
       if (state === "looking") {
-        const waits = taken(); if (!waits && !plan) waited += dt
+        const waits = taken() || water.sun?.still === false; if (!waits && !plan) waited += dt
         if (waited > PATIENCE || asked > LONGEST) return end(true)
         if (!waits && !plan) { work ??= search(); const r = work.next(); if (r.done) { work = null; if (r.value) { const {c, L} = r.value; plan = {c, L, to: L + SPARE + GLIDE, sure: L + SPARE + GLIDE /* so far it has been looked through */, asks: 0, age: 0}; const from = {x: c.x, y: c.y, z: c.z}, way = {x: c.wx, y: 0, z: c.wz}; ready = {from, way, speed: room.speed, seconds, length: L}; match.aim = {...from, way, found: true} } } }
-        if (plan && !waits && !busy()) { // anywhere on the way will do, if nothing that stands in it is seen from there
+        if (plan && !waits && !gated() && !beast() && !busy()) { // anywhere on the way will do, if nothing that stands in it is seen from there
           const {c, L} = plan, [s, v, l] = along(c, P.x, P.y, P.z), off = len(v, l), on = max(0, s + min(10, off)); match.aim.x = c.x + c.wx * on; match.aim.z = c.z + c.wz * on // it joins the line where it can, for it turns slowly, and waits there: the further in, the more worlds are in the picture
           if (s > -7 && s < 60 && off < 7 && opens(c, max(0, s))) { state = "ready"; match.gone = 0; slide(max(0, s)) }
           else if (s > (off < 7 ? 6 : 45) || (plan.age += dt) > 18) drop() // swum past it, or not to be reached: another one, from here
@@ -267,6 +302,6 @@ export function create({camera, water}) {
       }
       read(raw)
     },
-    dispose() { water.atlas?.hidden?.clear(); water.atlas?.homes?.clear(); if (water.match === match) delete water.match },
+    dispose() { water.atlas?.hidden?.clear(); water.atlas?.homes?.clear(); sheets.dispose(); veil.material.dispose(); water.deep = 0; if (water.match === match) delete water.match },
   }
 }

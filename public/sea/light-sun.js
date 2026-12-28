@@ -107,7 +107,9 @@ void main(){ float arch=step(vF.z,.45),run=fract(vF.y*1.6-uClock*(.10+.12*vF.w)+
   for (const m of [skin, corona, threads]) { m.frustumCulled = m === skin; m.userData.shadow = false; group.add(m) }
   scene.add(group)
   const euler = new THREE.Euler(), turn = new THREE.Matrix4(), face = new THREE.Matrix4(), from = new THREE.Vector3(), X = new THREE.Vector3(0, 1, 0); let kind = -1, born = null, shown = true
-  const step = frame => { own.uClock.value = frame.t; own.uOpen.value = water.burst ?? 0; own.uPower.value = sun.power; own.uR.value = sun.radius * (.10 + .90 * sun.grown); own.uAt.value.set(sun.x, sun.y, sun.z)
+  const fires = [["core", own.uCore], ["flame", own.uFlame], ["crust", own.uCrust]], dimmed = []
+  const step = frame => { fires.forEach(([name, u], i) => { u.value = water.deep ? (dimmed[i] ??= place.fire[name].clone()).copy(place.fire[name]).multiplyScalar(1 - .58 * water.deep) : place.fire[name] }) // deeper in the water while a game plays before it (calm.js)
+    own.uClock.value = frame.t; own.uOpen.value = water.burst ?? 0; own.uPower.value = sun.power; own.uR.value = sun.radius * (.10 + .90 * sun.grown); own.uAt.value.set(sun.x, sun.y, sun.z)
     skin.boundingSphere.radius = own.uR.value * 1.25 + .02
     if (kind !== sun.kind) { kind = sun.kind; own.uKind.value = kind; skin.geometry = builds[kind]; ribbons.setAttribute("root", roots[kind][0]); ribbons.setAttribute("out_", roots[kind][1]) }
     if (born !== sun.born) { born = sun.born; from.copy(camera.position); face.lookAt(from, own.uAt.value, X) } // its good side toward whoever first sees it, then it turns by itself
