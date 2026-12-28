@@ -9,6 +9,8 @@ export const REST = 6, LAST = 15, SHORT = 100 // seconds of the open sea before 
 export const FLY = 98 / 60 // seconds a number takes to its owner and on to the score
 const soft = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v) }, NAMES = ["You", "Blue", "Gold"], COLOURS = ["#ff8f7e", "#6cc9f5", "#f0c84e"], SCORES = [[200, 34], [80, 34], [320, 34]]
 
+/** What one reads at the end: always your own distance. Whoever shares the most has won by the rules, and a loss is never by nothing. */
+export const endOf = (scores, winner) => { const best = Math.max(...scores.filter((n, i) => i !== 0)), by = Math.abs(scores[winner] - (winner ? scores[0] : best)); return winner ? `${NAMES[winner]} beat you by ${by}` : by ? `You won by ${by}` : "You won the tie" }
 /** Where a finger is in the picture of the rules. box: the sea's canvas on the page. high: how much of the plane it shows from top to bottom. */
 export const onPlane = (x, y, box, high) => [200 + (x - box.left - box.width / 2) * high / box.height, MIDDLE + (y - box.top - box.height / 2) * high / box.height]
 /** And back: a place of the rules on the page. */
@@ -24,6 +26,7 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
   const {document} = page, el = (kind, more) => Object.assign(document.createElement(kind), more), style = el("style"), layer = el("div", {id: "river"}), out = el("button", {type: "button", className: "out", textContent: "×"}), again = el("button", {type: "button", className: "again"}), line = el("div", {className: "line", hidden: true})
   style.textContent = `#river{position:fixed;z-index:1;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font:700 1px/1 system-ui,sans-serif;visibility:hidden}#river.on{visibility:visible}
 #river>span,#river>i{pointer-events:none;position:absolute;left:0;top:0;transform-origin:0 0;opacity:0;will-change:transform,opacity;white-space:nowrap;font-style:normal;font-variant-numeric:tabular-nums;text-shadow:0 0 3px #14060f,0 1px 6px #14060fcc}
+#river>.told::before{content:"";position:absolute;z-index:-1;inset:-34px -76px;background:radial-gradient(closest-side,#14060fd9,#14060fb3 45%,#14060f00)}
 #river .stake{color:#4a0713;text-shadow:none}#river .word{color:#fff3ec}#river>i{width:46px;height:46px;border-radius:50%;background:#fff}
 #river>.out{position:absolute;left:8px;top:calc(8px + env(safe-area-inset-top));width:48px;height:48px;border:0;border-radius:50%;background:none;color:#fff3ec;font:500 26px/48px system-ui,sans-serif;opacity:.6;text-shadow:0 0 4px #14060f;cursor:pointer}
 #river>.again{position:absolute;left:50%;bottom:calc(13% + env(safe-area-inset-bottom));min-width:210px;height:76px;margin-left:-105px;border:0;border-radius:38px;background:#fff3ec;color:#3a0a1c;font:700 28px/76px system-ui,sans-serif;cursor:pointer;visibility:hidden;opacity:0;transform:translateY(16px)}#river.asks>.again{visibility:visible;opacity:1;transform:none;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.3,1)}
@@ -81,7 +84,7 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
     if (waits) { const p = (part.us ?? view.swimmers)[0], [x, y] = at(p.x + (p.x > 260 ? -80 : 80), p.y - 6); put(you, "You", x, y, 34 / 40 * k, show) } else put(you, null, 0, 0, 1, 0)
     // The end: who has won and by how much, and one thing to do. Whoever has lost can go on at once.
     const over = view.phase === "over", {winner} = view, comes = over ? soft((view.over - (winner ? .3 : .8)) / .2) : 0, looks = view.phase === "asking" && !world.water.match?.ready && since > 1
-    if (over) { const s = view.scores, more = s[winner] - Math.max(...s.filter((n, i) => i !== winner)), next = visit.career?.evening, [x, y] = at(200, 470); put(told, NAMES[winner] + " won" + (more > 0 ? " by " + more : ""), x, y, 38 / 40 * k, comes, COLOURS[winner]); again.textContent = next > visit.match.s.evening ? "Evening " + next : "Again" }
+    if (over) { const next = visit.career?.evening, [x, y] = at(200, 520); put(told, endOf(view.scores, winner), x, y, (winner ? 34 : 44) / 40 * k, comes, COLOURS[winner]); again.textContent = next > visit.match.s.evening ? "Evening " + next : "Again" }
     else { const [x, y] = at(200, 560); put(told, "Looking for calm water", x, y, 24 / 40 * k, looks ? 1 : 0, "#fff3ec") }
     turnOn("asks", comes > 0); turnOn("told", !over || view.over > .4)
     // The words of a first match, and the finger that shows what they mean.

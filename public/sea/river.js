@@ -13,6 +13,7 @@ import {createLines, LINE, TRAIL, HEART, SIGN, GLOW, NIGHT, PETAL, SHADE} from "
 export const MIDDLE = 398, WIDE = 440, HIGH = 830 // the plane: what lies in the middle of the picture, and the least of it that a picture shows
 export const ROOM = {wide: 12.1, along: 10.3, high: 7.3, back: 12.2, above: 17.1, speed: 5.2} // the free water it needs, in metres round the lead's way
 const DEEP = 21, FOV = 62, SLANT = .95, COMES = 1.8, PAST = 64
+export const NEAR = .55, WAVE = .75 // you have won: how far your bell comes towards the lens, and when, in seconds of the end, its light runs through the whole river, once
 export const GONE = .5 // seconds until nothing of a match is to be seen
 const FULL = 9, COLOURS = [[1.6, .40, .24], [.20, 1.25, 1.1], [1.45, .92, .16]], HOT = [2.6, 1.5, .7], BLOSSOM = [.95, .30, .85], DARK = [.02, .012, .03], ASH = [.16, .15, .2]
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), soft = x => { x = clamp(x); return x * x * (3 - 2 * x) }
@@ -98,6 +99,7 @@ export function create(ctx) {
         if (e.n > 0) lines.round(GLOW, p.x, p.y, 74, c, 3.2, Math.sin(Math.PI * Math.min(1, .25 + a / 1.1 * .75)), FULL) // no ring: a ring is the song's
       } else lines.round(GLOW, e.x, e.y, 40 + 420 * a, HOT, 1, 1 - a / .8, .55 + .25 * a) // the song opens the heart
     }
+    const wave = over && !view.winner ? view.over - WAVE : -1; if (wave > 0 && wave < 2.2) { const p = us[0]; stain.set(1.7, .95, .42, Math.min(1, wave / .15) * (1 - soft((wave - .7) / 1.5))); own.uFrom.value.set(p.x, p.y, 60 + 1100 * wave); lines.round(GLOW, p.x, p.y, 60 + 760 * wave, HOT, .9, 1 - wave / 1.1, .8) }
     for (let i = 0; i < 3; i++) { const p = us[i], leap = p.mode === "leap", falls = p.mode === "tumble", missed = i && (falls || leap && !held)
       if (tired(p)) lines.round(SHADE, i ? seen[i].x : p.x, i ? seen[i].y : p.y, 44, DARK, 1, .55 * tired(p))
       if (missed) { const q = seen[i]; lines.round(SHADE, q.x, q.y, 46, DARK, 1, .5 * (falls ? Math.min(1, (1 - p.k) * 3.6) : 1)); trail(i, 17, 9, ASH, 1.6, .5) } else if (leap) trail(i, 17, 17, COLOURS[i], 1, .95); else if (i) trail(i, 20, 7, COLOURS[i], 1, .35) }
@@ -141,7 +143,7 @@ export function create(ctx) {
         right.crossVectors(way, Y).normalize(); up.crossVectors(right, way).normalize(); f.copy(way).multiplyScalar(Math.cos(SLANT)).addScaledVector(up, -Math.sin(SLANT)).normalize(); up.crossVectors(right, f).normalize()
         u = 2 * DEEP * Math.tan(FOV * Math.PI / 360) / highOf(camera.aspect); eye.copy(base).addScaledVector(f, -DEEP); lens.setFromRotationMatrix(m4.makeBasis(right, up, v.copy(f).negate()))
         camera.position.lerp(eye, show); camera.quaternion.slerp(lens, show); camera.fov += (FOV - camera.fov) * show; camera.updateProjectionMatrix(); camera.updateMatrixWorld()
-        stand(dt); const p = us[0]; place(p.x, p.y, to); if (!won) to.lerp(eye, .4 * grown); if (show < 1) v.copy(to).sub(lead.position); lead.position.lerp(to, show); point(p.dx, p.dy, aim).normalize(); lead.velocity.lerp(v.copy(aim).multiplyScalar(waits ? .6 : 3), show); if (aim.lengthSq() > .5) lead.forward.lerp(aim, .2 * show).normalize()
+        stand(dt); const p = us[0]; place(p.x, p.y, to); if (!won) to.lerp(eye, NEAR * grown); if (show < 1) v.copy(to).sub(lead.position); lead.position.lerp(to, show); point(p.dx, p.dy, aim).normalize(); lead.velocity.lerp(v.copy(aim).multiplyScalar(waits ? .6 : 3), show); if (aim.lengthSq() > .5) lead.forward.lerp(aim, .2 * show).normalize()
         own.uO.value.copy(eye).addScaledVector(f, DEEP); own.uRt.value.copy(right).multiplyScalar(u); own.uUp.value.copy(up).multiplyScalar(u); own.uF.value.copy(f); own.uT.value = view.stream.time; own.uWind.value.set(view.stream.a, view.stream.b, view.stream.bend, view.stream.wind)
         water.cast.host = water.cast.growth = 0 // no great beast and no new growth beside a match
         if (river.news) { river.news = false; keep(t) } if (!waits) { const o = kept % PAST * 8; for (let i = 0; i < 3; i++) { track[o + i * 2] = us[i].x; track[o + i * 2 + 1] = us[i].y } track[o + 6] = heart.x; track[o + 7] = heart.y; kept++ } else kept = 0
