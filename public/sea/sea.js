@@ -164,7 +164,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     const those = needs.get(o), all = new Set([...needs.keys()].filter(x => needs.get(x) === those)); console.warn("[jam] what joined the sea cannot be shown", error); those.refused = true
     for (const x of all) { free(x); x.layers.mask = 0 }
     for (const job of jobs) { job.items = job.items.filter(i => !all.has(i.o)); if (!job.items.length) jobs.delete(job) } }
-  const gl = renderer.getContext(), broken = o => [o.material].flat().some(m => { const p = renderer.properties.get(m).currentProgram; return p && gl.getProgramParameter(p.program, gl.LINK_STATUS) === false })
+  const gl = renderer.getContext(), broken = o => [o.material].flat().some(m => { const p = renderer.properties.get(m).currentProgram; return p && !gl.getProgramParameter(p.program, gl.LINK_STATUS) /* null: the card does not know it */ })
   // What joins is sent to the card with the next picture, and that picture waits for it: so much with one picture and no more, one new shader at most, but always something.
   let joined = -1, room = 0, fresh = 0; const weight = o => Object.values(o.geometry.attributes).reduce((n, a) => n + (a.array ?? a.data.array).byteLength, o.geometry.index?.array.byteLength ?? 0)
   const join = dark => {

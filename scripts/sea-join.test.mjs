@@ -37,7 +37,7 @@ async function page(t, more = {}) {
   const canvas = card(), gl = canvas.getContext("webgl2"), texts = new Map(), of = new Map(), text = p => (of.get(p) ?? []).map(s => texts.get(s)).join("\n"), links = [], it = {n: 0, hidden: false, covered: false, links}
   Object.assign(gl, {createShader: () => ({}), createProgram: () => ({}), shaderSource: (s, x) => texts.set(s, x), attachShader: (p, s) => of.set(p, [...of.get(p) ?? [], s]), linkProgram: p => links.push({at: it.n, text: text(p)})})
   if (more.parallel) { const had = gl.getExtension; gl.getExtension = k => k === "KHR_parallel_shader_compile" ? {} : had(k); const told = gl.getProgramParameter; gl.getProgramParameter = (p, k) => k === 37297 /* COMPLETION_STATUS_KHR */ ? !it.late?.(text(p)) : told(p, k) }
-  const said = gl.getProgramParameter; gl.getProgramParameter = (p, k) => k === "LINK_STATUS" ? !it.bad?.(text(p)) : said(p, k)
+  const said = gl.getProgramParameter; gl.getProgramParameter = (p, k) => k === "LINK_STATUS" ? it.bad?.(text(p)) ? it.unknown ? null : false : true : said(p, k)
   const breathe = async word => { if (it.stops && word === "rest") { it.stops = false; throw Error("the page gave up") } await new Promise(setImmediate) }, plan = songOf(300, 7), sea = await openSea({canvas, width: W, height: H, quality: "phone", seed: 7, plan, only: more.only, idle: () => it.hidden, covered: () => it.covered}, breathe); t.after(() => sea.dispose()); let there = false
   it.sea = sea; it.water = sea.water; it.early = () => sea.join(MATCH)
   it.own = () => links.filter(l => /uBand;|uL\[|uMilk/.test(l.text)); it.things = () => mine(sea)
@@ -155,6 +155,9 @@ test("after a refusal the match is silent: it looks at nothing, sends nobody awa
   it.sea.next(songOf(300, 10)); await it.pictures(30); assert.deepEqual([left, it.water.cast.host, it.own().length, said.length], [0, 1, links, 1]); assert.equal(match.watch(null), true)
   // the same when it comes in the middle of a search
   const two = await settled(t, {parallel: true}); await two.early(); two.late = x => OWN.test(x); assert.equal(two.water.match.ask({seconds: 60}), true); await two.pictures(100); two.bad = x => OWN.test(x); two.late = null; two.water.cast = {host: 1}; await two.pictures(20, () => two.water.match.state === "none"); assert.ok(two.water.match.refused); const {host} = two.water.cast; two.water.match.ask({seconds: 60}); await two.pictures(10); assert.equal(two.water.cast.host, host)
+})
+test("a program of which the card says nothing is not shown either", async t => {
+  const it = await settled(t); it.unknown = true; it.bad = x => OWN.test(x); await it.early(); it.sea.next(songOf(300, 9)); await it.pictures(40); const {match} = it.water; assert.equal(match.watch({seconds: 60}), false); assert.equal(match.ask({seconds: 60}), false); assert.ok(match.refused); assert.ok(it.things().every(o => o.layers.mask === 0))
 })
 test("a film that is joined by a shader that does not link says so and stays as it was", async () => {
   const plan = songOf(60, 3), a = film(3, null, plan), b = film(3, null, plan), run = (from, to) => { for (let i = from; i < to; i++) for (const s of [a, b]) s.step(plan[i]) }; run(0, 200)

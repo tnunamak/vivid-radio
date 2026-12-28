@@ -355,12 +355,12 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       if (!linked) {
         // A resetting card can forget the program before it reports the loss.
         // Only the compiler can rule this sea out for the day.
-        const own = !guest(p)
-        if (own && linked === false && gl.isProgram(p.program) && gl.getProgramInfoLog(p.program)?.trim() && !gl.isContextLost()) {
+        const own = !guest(p), refused = linked === false && gl.isProgram(p.program) && gl.getProgramInfoLog(p.program)?.trim() && !gl.isContextLost()
+        if (own && refused) {
           failed(); throw Error("A sea shader could not link")
         }
         await new Promise(done => setTimeout(done, 50))
-        if (!own && !gl.isContextLost()) { left.add(p); continue }
+        if (!own && refused && !gl.isContextLost()) { left.add(p); continue }
         dropped(); throw Error("The graphics card dropped the picture")
       }
       checked.add(p)
