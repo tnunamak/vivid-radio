@@ -19,7 +19,7 @@ const cannot = what => { throw fault("call", "webgpu: " + what) }
  *   translate: (vertex: string, fragment: string) => object, smooth?: boolean, eager?: boolean, failed?: (why: Error) => void, lost?: (info: object) => void}} given
  * failed(error), lost(info): called when a program cannot be had, or when the device is gone and nobody asked for it.
  * translate: gives a program's parts (lift.js) and `ready`, a promise of {vertex, fragment} in WGSL, or `code` as well if it is there already.
- * patience: so long may a pipeline take that a drawing asked for, and so many works may wait. Then it has failed.
+ * patience: so long may a pipeline or a program take that somebody waits for, and so many works may wait. Then it has failed.
  * eager: wait for a pipeline instead of leaving the thing out of the picture until it stands. For checks and films.
  */
 export function createLayer({device, canvas, context, format, family = "", attributes = {}, translate, failed = () => {}, lost: dropped = () => {}, patience = {ms: 20e3, works: 20e3}, smooth = device.features.has("float32-filterable"), eager = false}) {
@@ -48,10 +48,12 @@ export function createLayer({device, canvas, context, format, family = "", attri
     if (left || lost) return; if (!held && !needs?.some(x => !x.gpu)) return work()
     held ??= []; held.push({work, needs}); if (held.length > patience.works) giveUp("too much waits for a pipeline") }
   function resume() { if (!held) return; const all = held; let i = 0; try { while (i < all.length && !all[i].needs?.some(x => !x.gpu)) all[i++].work() } finally { if (held) held = i < all.length ? all.slice(i) : null } }
-  // Each pipeline that a drawing asked for has its own clock, whether the drawing waits or was left out: a thing must not be missing for good. The clock begins
-  // anew while others go before it, and once more when the card gets it. After that only its own arrival counts. What is made in advance has none.
-  const wanted = new Set(), want = x => { if (x.gpu || x.clock || eager || left || lost) return; x.clock = deadline(patience.ms, () => giveUp("a pipeline never came")); wanted.add(x) }
-  const came = x => { x.clock?.stop(); wanted.delete(x) }, moved = () => { for (const x of wanted) if (!x.begun) x.clock.again() }
+  // Whatever somebody waits for has its own clock: a pipeline that a drawing asked for, whether the drawing waits or was left out, and a program of which the page
+  // heard that it is not ready, for then it draws nothing of it and asks again. A thing must not be missing for good. Programs are read one by one and pipelines go
+  // to the card in turn (`turn`, none yet: Infinity), so the clock begins anew when something before it in the line has come. What comes behind it does not count.
+  const wanted = new Set(); let turns = 0
+  const want = x => { if (x.gpu || x.clock || eager || left || lost) return; x.clock = deadline(patience.ms, () => giveUp("a program or pipeline never came")); wanted.add(x) }
+  const came = x => { x.clock?.stop(); x.clock = null; wanted.delete(x) }, moved = turn => { for (const x of wanted) if (x.turn > turn) x.clock.again() }
   const forget = () => { held = null; for (const x of wanted) came(x); encoder = pass = null }, giveUp = why => { left = true; forget(); failed(fault("slow", "webgpu: " + why)) }
   const commands = () => encoder ??= device.createCommandEncoder(), record = (work, needs) => { some = true; run(work, needs) }
   const store = (to, at, bytes, from, many) => { if (held) { const own = bytes.slice(from, from + many); run(() => queue.writeBuffer(to, at, own)) } else queue.writeBuffer(to, at, bytes, from, many) }
@@ -150,7 +152,11 @@ export function createLayer({device, canvas, context, format, family = "", attri
     const parts = f.colours.filter((c, i) => c && f.draws[i] !== 0); if (f.depth) parts.push(f.depth)
     if (!parts.length) cannot("a framebuffer without a picture")
     for (const a of parts) if (!(a.t.usage & U.RENDER_ATTACHMENT) || a.t.levels <= a.level) { usable(a.t, U.RENDER_ATTACHMENT, a.level + 1) }
-    f.seen = made; const a = parts[0]; f.w = Math.max(1, a.t.w >> a.level); f.h = Math.max(1, a.t.h >> a.level)
+    const a = parts[0]; f.w = Math.max(1, a.t.w >> a.level); f.h = Math.max(1, a.t.h >> a.level)
+    // three.js leaves a depth at its old size when somebody read it between the change of the size and the next drawing. WebGL draws where both are, WebGPU
+    // refuses. So the depth gets the size that was meant. What it held was of another size and is of no use.
+    const d = f.depth?.t; if (d && d !== a.t && (d.w !== f.w || d.h !== f.h)) { settle(d); drop(d.gpu); d.gpu = null; d.w = f.w; d.h = f.h; allocate(d, d.levels, d.usage) }
+    f.seen = made
     return f.outline = outlineOf(f.colours.filter((c, i) => c && f.draws[i] !== 0).map(c => c.t.format.name), f.depth?.t.format.name ?? null, a.t.samples ?? 1, false)
   }
   function outlineOf(colours, depth, samples, upright) { const o = {colours, depth, samples, upright}, k = targetKey(o); let r = outlines.get(k); if (!r) outlines.set(k, r = {...o, id: outlines.size + 1, shown: colours.length > 0 && !colours.some(f => /32/.test(f))}); return r }
@@ -233,14 +239,15 @@ export function createLayer({device, canvas, context, format, family = "", attri
     return l }
   const layoutIds = new Map(), failures = []
   function broken(p, kind, e) { if (lost || left) return; p.failed = String(e?.message ?? e); failures.push(p.failed); failed(e?.kind ? e : fault(kind, p.failed)) }
+  const built = p => { p.building--; pending--; if (!p.building) came(p) }
   /** The pipeline of one combination: at hand, on its way, or begun now. Until it stands `gpu` is null and what wants it is left out. */
   function pipelineOf(p, state, outline, id, layout, exact, mode, early = false) {
     const k = `${id}.${outline.id}.${layout.id}.${exact}.${mode}`; let x = p.pipelines.get(k); if (x) return [k, x]
-    p.pipelines.set(k, x = {gpu: null}); counts.pipelines++; p.building++; pending++
+    p.pipelines.set(k, x = {gpu: null, turn: Infinity}); counts.pipelines++; p.building++; pending++
     const plan = code => describe(state, outline, layout.buffers, mode, code(state.coverage && outline.samples > 1, layout.fixed), layoutFor(p, exact).pipeline)
     x.now = () => { if (!x.gpu && p.code && !lost) x.gpu = device.createRenderPipeline(plan(p.code)) }
-    const make = async code => { if (lost || left) return; x.begun = true; x.clock?.again(); const gpu = await device.createRenderPipelineAsync(plan(code)); x.gpu ??= gpu; counts.ready++; moved(); resume() }
-    const done = () => { came(x); p.building--; pending-- }, bad = e => { done(); broken(p, e?.reason === "internal" ? "internal" : "pipeline", e) } // internal: the driver had no memory or no luck, and the text is not to blame
+    const make = async code => { if (lost || left) return; x.turn = p.turn = ++turns; x.clock?.again(); p.clock?.again(); const gpu = await device.createRenderPipelineAsync(plan(code)); x.gpu ??= gpu; counts.ready++; moved(x.turn); resume() }
+    const done = () => { came(x); built(p) }, bad = e => { done(); broken(p, e?.reason === "internal" ? "internal" : "pipeline", e) } // internal: the driver had no memory or no luck, and the text is not to blame
     if (eager && !early && p.code) { try { x.now(); done() } catch (e) { bad(e) } } else p.standing.then(make).then(done, bad)
     return [k, x, true]
   }
@@ -392,14 +399,14 @@ export function createLayer({device, canvas, context, format, family = "", attri
     vertexAttribPointer(i, size, kind, normal, stride, offset) { Object.assign(vertices.held[i], {buffer: bufferAt[0x8892], size, kind, normal: !!normal, stride, offset}); vertices.stamp = nextId++ }, vertexAttribIPointer(i, size, kind, stride, offset) { this.vertexAttribPointer(i, size, kind, false, stride, offset) },
     ...Object.fromEntries([1, 2, 3, 4].map(n => ["vertexAttrib" + n + "fv", (i, v) => { for (let k = 0; k < 4; k++) { const x = k < n ? v[k] : k === 3 ? 1 : 0; if (constants[i * 4 + k] !== x) { constants[i * 4 + k] = x; vertices.stamp = nextId++ } } }])),
 
-    createShader: kind => ({kind, text: ""}), shaderSource(x, text) { x.text = text }, getShaderSource: x => x.text, compileShader: nothing, deleteShader: nothing, detachShader: nothing, getShaderParameter: () => true, getShaderInfoLog: () => "", createProgram: () => ({id: nextId++, shaders: {}, pipelines: new Map(), groups: new Map(), building: 0, places: new Map(), numbers: new Map()}), attachShader(p, x) { p.shaders[x.kind] = x.text }, bindAttribLocation(p, i, name) { p.numbers.set(name, i) }, isProgram: p => !!p && !p.gone,
+    createShader: kind => ({kind, text: ""}), shaderSource(x, text) { x.text = text }, getShaderSource: x => x.text, compileShader: nothing, deleteShader: nothing, detachShader: nothing, getShaderParameter: () => true, getShaderInfoLog: () => "", createProgram: () => ({id: nextId++, shaders: {}, pipelines: new Map(), groups: new Map(), building: 0, turn: Infinity, places: new Map(), numbers: new Map()}), attachShader(p, x) { p.shaders[x.kind] = x.text }, bindAttribLocation(p, i, name) { p.numbers.set(name, i) }, isProgram: p => !!p && !p.gone,
     linkProgram(p) { p.job = translate(p.shaders[0x8b31], p.shaders[0x8b30]); p.building++; pending++
       const take = code => { const modules = {}, made = (stage, text) => modules[stage] ??= device.createShaderModule({code: text}); return p.code = (cover, fixed) => ({vertex: fixed ? made(JSON.stringify(fixed), filled(code.vertex, fixed)) : made("vertex", code.vertex), fragment: cover ? made("cover", covered(code.fragment)) : made("fragment", code.fragment)}) }
       if (p.job.code) take(p.job.code)
       p.standing = p.job.ready.then(async code => { if (!p.code) await inTurn(() => { if (p.gone || lost) return []; const c = take(code)(false, null); return [c.vertex, c.fragment] }); return p.code ?? take(code) })
-      p.standing.then(async () => { moved(); expect(p, (await p.job.ready).states); p.building--; pending-- }).catch(e => { p.building--; pending--; broken(p, "text", e) }) },
-    useProgram(p) { program = p }, deleteProgram(p) { if (p) p.gone = true }, getProgramInfoLog: p => p.failed ?? "", validateProgram: nothing,
-    getProgramParameter(p, k) { switch (k) { case 0x91b1: return !p.building || !!p.failed; case 0x8b82: return !p.failed; case 0x8b86: { const x = partsOf(p); return x.uniforms.length + x.samplers.length } case 0x8b89: return partsOf(p).attributes.length } return cannot("the program fact 0x" + k.toString(16)) },
+      p.standing.then(async () => { moved(turns); expect(p, (await p.job.ready).states); built(p) }).catch(e => { built(p); broken(p, "text", e) }) },
+    useProgram(p) { program = p }, deleteProgram(p) { if (p) { p.gone = true; came(p) } }, getProgramInfoLog: p => p.failed ?? "", validateProgram: nothing,
+    getProgramParameter(p, k) { switch (k) { case 0x91b1: if (!p.building || p.failed) return true; want(p); return false; case 0x8b82: return !p.failed; case 0x8b86: { const x = partsOf(p); return x.uniforms.length + x.samplers.length } case 0x8b89: return partsOf(p).attributes.length } return cannot("the program fact 0x" + k.toString(16)) },
     getActiveUniform(p, i) { const x = partsOf(p), u = x.uniforms[i] ?? x.samplers[i - x.uniforms.length]; return {name: u.name + (u.count ? "[0]" : ""), type: TYPES[u.type] ?? cannot("a value of type " + u.type), size: u.count || 1} },
     getActiveAttrib(p, i) { const a = partsOf(p).attributes[i]; return {name: a.name, type: TYPES[a.type], size: 1} }, getAttribLocation(p, name) { partsOf(p); return p.numbers.get(name) ?? -1 },
     getUniformLocation(p, name) { if (p.places.has(name)) return p.places.get(name); const x = partsOf(p), [, base, n = 0] = name.match(/^(\w+)(?:\[(\d+)\])?$/) ?? cannot("the name " + name), u = x.uniforms.find(u => u.name === base), i = x.samplers.findIndex(s => s.name === base)
