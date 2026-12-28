@@ -18,7 +18,7 @@ export const MACHINES = [ // n: blocks. drops: which of them are round. size: me
   {name: "pendulums", n: 180, drops: [60, 120], size: 19, clear: (x, y, z) => { const r = abs(hypot(x, z) - 12), h = 11 - y; return max(r * cos(SWING) - h * sin(SWING), hypot(r, h) - CORD, -h) - LAMP }},
   {name: "loom", n: 180, drops: [72, 120], size: 20, clear: (x, y, z, s) => { const r = hypot(x, z), h = y / 15, c = 12 * cos(s.twist / 2), d = 12 * sin(s.twist / 2) * h; return max(abs(r - hypot(c, d)) - .8, abs(y) - 15.6) }},
 ]
-// glass 0, skin 1, bone 2, light 3: for the body of a machine, for what holds it, for the drops on it. The first machines of each kind of matter stand furthest apart
+// glass 0, skin 1, bone 2, light 3: for the body of a machine, for what holds it, for the drops on it. Bone is only for what holds it: the shader knows no other bone, for that would be the light of the sea a second time. The first machines of each kind of matter stand furthest apart
 const MATTER = {slabs: [[0, 2, 3], [1, 2, 3]], fold: [[1, 2, 3], [0, 2, 3]], pendulums: [[0, 2, 3], [0, 3, 0]], loom: [[0, 2, 3], [0, 3, 0]]}
 const RULES = /* glsl */`
 uniform float uWhat,uTick,uRun,uOpen,uTwist; uniform vec4 uBeats; // uBeats: seconds since the last three beats, and how hard the last one was
@@ -70,15 +70,13 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n),M=abs(m); if(dot(
   vec4 A=vec4(.5),B=A; if(g.x<.5||g.x>1.5){ A=skin(x*.10,normalize(m)); B=skin(x*.45,normalize(m)); } vec3 k=len-abs(l); float e=drop?9.:M.x>M.y&&M.x>M.z?min(k.y,k.z):M.y>M.z?min(k.x,k.z):min(k.x,k.y),f=fwidth(e)+.004,fine=1.-smoothstep(.03,.25,length(fwidth(l))),face=min(abs(dot(N,V)),1.); vec3 L; // a little more than 1 by rounding would give pow a negative number, and a dead speck
   vec3 ink=g.y<.5?mix(uInk[0],uInk[1],g.y*2.):mix(uInk[1],uInk[2],g.y*2.-1.),lit=ink*ink*(.45+.75*uWake); float what=floor((g.x<.5?uMatter.x:g.x<1.5?uMatter.y:uMatter.z)+.5);
   if(g.x>.5&&g.x<1.5){ // what holds it is thin: a warm stick with a light side, no more than an eye can see of it
-    vec3 alb=what>2.5?ink:mix(vec3(.96,.86,.72),vec3(.80,.52,.42),.3+.3*at.x); L=whole(alb*(seaScatter(N)*1.1+uSunColor*(.10+.42*max(dot(N,uSun),0.))),N,p)+lit*(what>2.5?.9:.35)*(1.-face*face); gl_FragColor=finish(L,p); return; }
-  if(what<.5){ // glass: we see the open distance through it, bent and dyed; what light it has caught runs out at its edges
+    vec3 alb=what>2.5?ink:mix(vec3(.96,.86,.72),vec3(.80,.52,.42),.3+.3*at.x); L=whole(alb*(seaScatter(N)*1.1+uSunColor*(.10+.42*max(dot(N,uSun),0.))),N,p)+lit*(what>2.5?.9:.35)*(1.-face*face); }
+  else if(what<.5){ // glass: we see the open distance through it, bent and dyed; what light it has caught runs out at its edges
     N=rough(N,p,A.b*.8+B.r*.12,.35*fine); vec3 R=refract(-V,N,.72); float wave=.5+.5*sin(A.b*21.+at.x*6.),rim=exp(-max(e,0.)*5.)+pow(1.-face,3.)*.8,back=.5+.5*dot(R,uSun);
     L=seaScatter(R)*mix(vec3(1.),ink*1.7,.72)*(.75+.35*wave)+uSunColor*ink*pow(max(dot(R,uSun),0.),7.)*.9; L+=mirror(N,V,90.)*fresnel(N,V,.06)*1.2; L+=ink*(.30+.75*back*back)*(.55+.45*wave)*(.55+.45*uWake); L+=(lit+ink*.35)*(rim*(1.7+1.8*g.z)+1.1*g.z*(.4+.6*wave)); }
   else if(what<1.5){ // skin: a leaf lit from behind, with veins that carry the song outwards
     float vein=(1.-smoothstep(.04,.34,B.a))*.5+(1.-smoothstep(.03,.22,A.a)),pulse=.55+.45*sin(dot(x,vec3(.9,.7,.8))*.5-uTime*1.3); N=rough(N,p,vein*.5+B.r*.4,.10*fine); float fold_=1.-smoothstep(0.,sheet?.34:.5,e);
     vec3 alb=mix(ink,ink.gbr*.5+ink*.5,A.b*.55); L=seaLight(alb*mix(1.05,.55,fold_*.6),N,V,p,1.,1.-.25*fold_)+alb*pow(1.-face,2.5)*.6*seaScatter(-V); L+=lit*(vein*(.35+1.3*g.z)*pulse+fold_*.35*g.z+.10); }
-  else if(what<2.5){ // bone
-    float pore=smoothstep(.55,.75,B.r); vec3 alb=mix(vec3(.96,.86,.72),vec3(.80,.52,.42),A.b*.5+pore*.25); N=rough(N,p,B.r*.5+A.r*.3,.08*fine); L=whole(seaLight(alb,N,V,p,.45,1.-.3*pore),N,p)+mirror(N,V,18.)*fresnel(N,V,.04)*.6; L+=lit*pow(1.-face,2.)*.35; }
   else { // light, thickest in the middle
     float core=drop?face*face:.7; L=mix(ink*1.5,vec3(1.,.86,.66)*2.1,core*core*.75)*(.42+.55*uWake+.75*g.z)*(.82+.3*A.r); }
   gl_FragColor=finish(L,p); }`})

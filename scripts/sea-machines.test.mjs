@@ -29,3 +29,8 @@ test("the machines' shader asks nothing that is undefined", () => {
   const reversed = text => [...text.matchAll(/smoothstep\(([-\d.]+),([-\d.]+),/g)].filter(m => +m[1] >= +m[2]).map(m => m[0]), all = code + shader.fragmentShader
   assert.deepEqual(reversed(all), []); assert.equal(reversed("smoothstep(12.,0.,x)").length, 1); assert.match(shader.fragmentShader, /face=min\(abs\(dot\(N,V\)\),1\.\)/)
 })
+test("the shader has what every machine is made of, and builds the light of the sea once", () => {
+  const known = [...shader.fragmentShader.matchAll(/if\(what<(\d)?\.5\)/g)].map(m => +(m[1] ?? 0)); assert.deepEqual(known, [0, 1], "glass and skin; all the rest is light")
+  for (const thing of things) for (let x = 0; x < 1; x += .013) { thing.enter(x); const [body, , drop] = shader.uniforms.uMatter.value.toArray(); for (const m of [body, drop]) assert.ok([...known, 3].includes(m), `${thing.name} wears ${m}, which the shader does not know`) }
+  assert.equal(shader.fragmentShader.split("void main").at(-1).split("seaLight(").length - 1, 1, "a phone builds all of it once more for each place that asks")
+})
