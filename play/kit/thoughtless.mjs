@@ -13,14 +13,15 @@ const swing = p => { p -= Math.floor(p); return p < .5 ? 4 * p - 1 : 3 - 4 * p; 
 const KINDS = {
   still: ({ hold }) => n => !hold || n < 20 ? null : to(0, 0),
   // The same press in the same beat. on: share of the period on the glass. rest: share of that before
-  // it strokes. way: eighths of a turn, 0 right, 2 down, or "ud" for down and up in turn.
+  // it strokes. way: eighths of a turn, 0 right, 2 down, "ud" for down and up in turn,
+  // or "round" for all eight one after the other.
   rhythm({ period, on, rest = 0, far, way }, late) {
     const down = Math.max(5, Math.round(period * on)), wait = Math.round(down * rest);
     return n => {
       const k = (n -= 20 + late) % period, i = Math.floor(n / period);
       if (n < 0 || k >= down) return null;
       if (way === undefined) return to(0, 0);
-      return to((way === "ud" ? 2 + i % 2 * 4 : way) * TAU / 8, far * Math.min(1, Math.max(0, k - wait) / Math.min(16, down - wait)));
+      return to((way === "ud" ? 2 + i % 2 * 4 : way === "round" ? i % 8 : way) * TAU / 8, far * Math.min(1, Math.max(0, k - wait) / Math.min(16, down - wait)));
     };
   },
   circle: ({ period, far }, late) => n => n < 20 ? null : to(TAU * (n - 20 + late) / period, far * Math.min(1, (n - 20) / 20)),
@@ -45,11 +46,12 @@ export function hand({ kind, ...spec }, seed) {
   return KINDS[kind](spec, Math.floor(dice() * (spec.period ?? 40)), dice);
 }
 
-// Of some six hundred of these on four games, these 32 found nearly as much as all of them.
+// Of some six hundred of these on four games, these found nearly as much as all of them.
 export const THOUGHTLESS = [
   { kind: "still" }, { kind: "still", hold: true },
   ...[24, 60, 150].map(period => ({ kind: "rhythm", period, on: .3 })),
   ...[40, 90, 130, 260].flatMap(period => [2, 3, 6, "ud"].map(way => ({ kind: "rhythm", period, on: .9, rest: period > 60 ? .4 : 0, far: 120, way }))),
+  { kind: "rhythm", period: 70, on: .95, far: 94, way: "round" },
   ...[70, 190, 500].flatMap(period => [80, 165].map(far => ({ kind: "circle", period, far }))),
   { kind: "sweep", period: 70, far: 120 }, { kind: "sweep", period: 240, far: 120, up: true, aside: 40 },
   ...[4, 12, 40].map(on => ({ kind: "mash", on, off: 20, far: 60 })),
