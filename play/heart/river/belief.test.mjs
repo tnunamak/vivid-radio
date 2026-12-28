@@ -49,6 +49,13 @@ test("the thread of a rival that will let go hangs slack, and of one that will h
     // Its white is that of one line: at the same place, as thick and as long, wherever the two halves meet.
     assert.deepEqual([a[12]/2,(b[12]+1)/2,a[14],b[14]],[.5,.5,.5,.5]);assert.equal(a[13],b[13])}
 })
+test("the picture swells a thread of two halves exactly as it swells one whole line",()=>{
+  // The sum as the graphics card gets it, taken from its text: D is (kind, place, strength, what is missing), t runs along the line.
+  const[,part,off,more]=readFileSync(new URL("../../../public/sea/river-lines.js",import.meta.url),"utf8").match(/if\(D\.x<\.5\)\{float part=([^,;]+),off=([^;]+); w\+=([^;]+);\}/),swells=Function("D","t",`const{exp}=Math,w=1,part=${part},off=${off};return ${more}`)
+  // A half carries twice the place and twice the strength of the whole, and says that half is missing (public/sea/river-belief.js).
+  for(const h of[.3,.5,.7])for(const half of[0,1])for(let n=0;n<=20;n++){const t=n/20,is=swells({y:2*h-half,z:.8,w:.5},t),whole=swells({y:h,z:.4,w:0},(half+t)/2);assert.ok(Math.abs(is-whole)<1e-9,`struck at ${h}, half ${half}, at ${t}: ${is} and not ${whole}`)}
+  assert.ok(swells({y:.5,z:.4,w:0},.5)>.3,"and it does swell")
+})
 test("a memory that knows nothing of holding on, as an older page may still have it, leaves the thread slack and breaks nothing",()=>{
   const drawn=[],belief=createBelief({tells:()=>0,drop:()=>null});for(let n=0;n<9;n++){drawn.length=0;belief.thread({line:(...a)=>drawn.push(a),LINE:0,i:1,t:n/60,ax:14,ay:0,zx:200,zy:0,ux:1,uy:0,tower:{x:0,y:0},wide:4.6,colour:[1,0,0],light:1,hot:.5,warn:0})}
   assert.equal(drawn.length,2);assert.ok(bow(drawn)>18)
