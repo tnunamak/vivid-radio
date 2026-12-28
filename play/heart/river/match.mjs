@@ -7,7 +7,8 @@ import{lessonOf,guide,pace,ASK,STRIKE,DONE,PATIENT,AGAIN}from"./first.mjs"
 // because that is shortest to write, or one of these far outside the picture, with the size of the opening in hundredths as y.
 const OPENS=-5000,LAST=-6000,GONE=-7000
 // The finger drags from where it landed: this far for full speed. A swipe is this long within so many steps, and it is good for so many more.
-const STICK=42,SWIPE=45,WITHIN=12,GOOD=18
+export const SWIPE=45
+const STICK=42,WITHIN=12,GOOD=18
 // mercy: 1 if the first swipe somebody is asked for may be far off (first.mjs). Matches recorded before there was such a thing say nothing of it, and their state is as it was.
 export function start(seed,{evening=1,teach=0,mercy=0}={}){
   const s=begin(seed,{},0);evening=Math.max(1,Math.min(CAREER.length,evening))

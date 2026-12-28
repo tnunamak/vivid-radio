@@ -78,10 +78,10 @@ export function pace(s,waits=0){
   if(l.at===BREAK){const v=s.players[0].strike/HZ;return v>k.coil*.35&&v<k.coil?.14:1}
   return 1
 }
-/** What the picture says now: at most three words, and what the finger beside them does. dx, dy: which way it swipes. */
+/** What the picture says now: at most three words, and what the finger beside them does. dx, dy: which way it swipes. line: the words mean the line of whoever holds the heart, so it is lit. */
 // quiet: for how many steps nothing has happened.
 export function says(s,out,quiet=0){
-  const l=s.lesson,h=s.heart,p=s.players[0];out.text="";out.hand="";out.dx=0;out.dy=0
+  const l=s.lesson,h=s.heart,p=s.players[0];out.text="";out.hand="";out.dx=0;out.dy=0;out.line=false
   if(l.at===HOLD){if(h.tower<0)lost(s,out,0);else if(!p.down)hold(out);else if(h.tower===0&&Math.abs(p.x-current(s,p.y))>s.k.lane+10)light(s,out)}
   else if(l.at===SAVE){if(leaping(s,l.who)){out.text="Let go!";out.hand="lift"}else if(l.tries){out.text="Wait …";out.hand="hold"}}
   else if(l.at===CATCH){if(h.tower<0)lost(s,out,.25)}
@@ -92,7 +92,7 @@ export function says(s,out,quiet=0){
   return out
 }
 const hold=out=>{out.text="Hold on!";out.hand="hold"},light=(s,out)=>{const p=s.players[0];out.text="Into the light!";out.hand="drag";out.dx=current(s,p.y)>p.x?1:-1}
-function strike(s,out){toLine(s,0,aim);out.text="Swipe at it!";out.hand="swipe";const d=Math.sqrt(aim.dx*aim.dx+aim.dy*aim.dy)||1;out.dx=aim.dx/d;out.dy=aim.dy/d}
+function strike(s,out){toLine(s,0,aim);out.text="Swipe at it!";out.hand="swipe";out.line=true;const d=Math.sqrt(aim.dx*aim.dx+aim.dy*aim.dy)||1;out.dx=aim.dx/d;out.dy=aim.dy/d}
 function lost(s,out,after){
   const p=s.players[0],h=s.heart,t=free(s);if(t<=(p.down?LOST:after))return
   out.text="Catch it!";if(!p.down){out.hand="hold";return}

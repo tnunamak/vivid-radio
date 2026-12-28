@@ -7,6 +7,7 @@ import {join} from "node:path"
 import {pathToFileURL} from "node:url"
 import {createVisit} from "../play/heart/river/visit.mjs"
 import {withSound, prepare, room, SOUNDS} from "../play/heart/river/sound.mjs"
+import {warm} from "../play/heart/river/match.mjs"
 import {createThumb} from "../play/heart/river/thumb.mjs"
 import {cuesFrom} from "../public/sea/cues.js"
 // The page's own reader of a score, from its source: a fresh checkout has no runtime/world/core.
@@ -201,6 +202,20 @@ test("a match does not outlast a radio that has long been silent, also when the 
 })
 test("before the first touch one reads who one is and what to do, and the word goes with the touch", async () => {
   const s = around(); s.wait = true; await s.run(12); const {words} = s; assert.deepEqual(words(), ["Hold on!", "You"]); s.wait = false; await s.run(.5); assert.ok(!words().includes("You"))
+})
+// What a first match shows when it asks for a swipe. The same finger rests at a place of its own until then.
+test("the finger that shows a swipe sets out under your own and goes the way to the line, which is lit; a swipe that does nothing is seen passing it", async () => {
+  while (!warm()); const s = around(), last = [200, 660]; let asked = false
+  const lines = () => { const L = s.ribbons().material.uniforms.uL.value, out = []; for (let i = 0; i < L.length; i += 4) if (L[i + 2].w > 0) out.push({kind: L[i + 3].x, from: [L[i].x, L[i].y], to: [L[i].z, L[i].w], wide: L[i + 1].z}); return out }, held = () => Math.max(...lines().filter(l => l.kind === 0).map(l => l.wide))
+  const at = n => { const [, x, y] = n.style.transform.match(/translate\((.+?)px,(.+?)px\)/).map(Number); return page.onPlane(x, y, s.box, sea.highOf(s.box.width / s.box.height)) }
+  await s.run(150, () => { const {word} = s.river.view; asked = word?.text === "Swipe at it!"; return !asked }); assert.ok(asked, "it is asked for"); s.plays = false; assert.ok(s.river.view.word.line)
+  const {x, y} = s.bridge.match.s.finger; last[0] = x; last[1] = y; const hand = s.kid("hand"), way = s.kid("way"), {word} = s.river.view, seen = []
+  await s.run(.9, () => { if (hand.style.opacity > .5) seen.push([...at(hand), word.dx, word.dy, +way.style.opacity]) }); const [a] = seen, b = seen.at(-1), along = Math.hypot(b[0] - a[0], b[1] - a[1])
+  assert.ok(Math.hypot(a[0] - last[0], a[1] - last[1]) < 12, `it sets out at ${a} and the finger is at ${last}`); assert.ok(along > 120, `${along} is no swipe to copy`); assert.ok(((b[0] - a[0]) * b[2] + (b[1] - a[1]) * b[3]) / along > .95, "it goes to the line"); assert.ok(b[4] > .5, "and leaves a trail"); assert.ok(held() > 12, "the line that is meant is lit")
+  const t = around(); await t.run(150, () => t.river.view.word?.text !== "Swipe at it!"); t.plays = false; const w = {...t.river.view.word}, f = t.bridge.match.s.finger; let miss = null
+  for (let i = 1; i <= 8; i++) { t.finger("m", f.x - w.dx * 12, f.y - w.dy * 12); t.step(); for (let j = 0; j < t.river.view.count; j++) if (t.river.view.events[j].kind === "wide") miss = {...t.river.view.events[j]} }
+  assert.ok(miss && miss.dx * w.dx + miss.dy * w.dy < -.9, "a swipe away from the line is told"); await t.run(.3); const L = t.ribbons().material.uniforms.uL.value; let gone = false; for (let i = 0; i < L.length; i += 4) if (L[i + 2].w > .3 && L[i + 3].x === 1 && Math.abs(L[i].x - miss.x) < .1 && Math.abs(L[i].y - miss.y) < .1 && (L[i].z - miss.x) * miss.dx + (L[i].w - miss.y) * miss.dy > 150) gone = true
+  assert.ok(gone, "and one sees it go")
 })
 // A match up to its end. won: you have the most, or the blue one has.
 async function ended(won) { const s = around(); await s.run(200, () => { if (s.river.view.phase === "playing") [10, 10, 10].forEach((n, i) => { s.bridge.match.s.flowers[i] = i === (won ? 0 : 1) ? 900 : n }); const v = s.river.view; for (let j = 0; j < v.count; j++) if (v.events[j].kind === "opening") s.sung = [v.events[j].x, v.events[j].y]; return s.river.view.phase !== "over" }); assert.equal(s.river.view.phase, "over"); assert.equal(s.river.view.winner, won ? 0 : 1); return s }

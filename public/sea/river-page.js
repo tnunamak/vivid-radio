@@ -6,7 +6,7 @@
 import {ROOM, MIDDLE, HIGH, highOf} from "./river.js"
 import {CALL, createCall, createTact} from "./river-call.js"
 
-export const REST = 6, LAST = 15, SHORT = 100, PATIENCE = 65, AFTER = 30, WATER = 155, FAREWELL = 4, TELLS = .4, READING = 5 // seconds of the open sea before a match is asked for; how long the end of one stays; with less calm water than this left the next match needs other water; how long to wait for calm water (the sea itself says no after 60 at the most); how long to leave the sea alone when it has none; how much of it a match asks for; how long what is said of a match that broke off stays; when the line about the recording comes after an end; how long the way in may last for somebody who has not read that line yet
+export const REST = 6, LAST = 15, SHORT = 100, PATIENCE = 65, AFTER = 30, WATER = 155, FAREWELL = 4, TELLS = .4, READING = 5, SWIPES = 150, SHOWS = 1.5 // seconds of the open sea before a match is asked for; how long the end of one stays; with less calm water than this left the next match needs other water; how long to wait for calm water (the sea itself says no after 60 at the most); how long to leave the sea alone when it has none; how much of it a match asks for; how long what is said of a match that broke off stays; when the line about the recording comes after an end; how long the way in may last for somebody who has not read that line yet; how far the finger goes that shows a swipe, and how long it takes each time
 /** Nobody is asked to play at fewer pictures a second than this, counted over so many seconds. The sign before a rival takes the heart lasts a third of a second: seven pictures of it can be read and answered, three cannot. The sea's own clock keeps up down to 15 (world-clock.js), so above this every clock agrees. */
 export const PICTURES = 20, COUNTED = 5
 /** May a match ask for its water now? What cannot be cut short would only use up the time of the search: a dive, a visit inside, somebody on the way through a gate, and a drawn world, which comes seldom. An open gate that nobody is in closes by itself (portal.js). */
@@ -34,7 +34,7 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, p
   style.textContent = `#river{position:fixed;z-index:1;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font:700 1px/1 system-ui,sans-serif;visibility:hidden}#river.on{visibility:visible}
 #river>span,#river>i{pointer-events:none;position:absolute;left:0;top:0;transform-origin:0 0;opacity:0;will-change:transform,opacity;white-space:nowrap;font-style:normal;font-variant-numeric:tabular-nums;text-shadow:0 0 3px #14060f,0 1px 6px #14060fcc}
 #river>.told::before{content:"";position:absolute;z-index:-1;inset:-34px -76px;background:radial-gradient(closest-side,#14060fd9,#14060fb3 45%,#14060f00)}
-#river .stake{color:#4a0713;text-shadow:none}#river .word{color:#fff3ec}#river>i{width:46px;height:46px;border-radius:50%;background:#fff}
+#river .stake{color:#4a0713;text-shadow:none}#river .word{color:#fff3ec}#river>i{width:46px;height:46px;border-radius:50%;background:currentColor}#river>.way{width:100px;border-radius:0;background:linear-gradient(90deg,transparent,currentColor)}
 #river>.out{position:absolute;left:8px;top:calc(8px + env(safe-area-inset-top));width:48px;height:48px;border:0;border-radius:50%;background:none;color:#fff3ec;font:500 26px/48px system-ui,sans-serif;opacity:.6;text-shadow:0 0 4px #14060f;cursor:pointer}
 #river>.again{position:absolute;left:50%;bottom:calc(13% + env(safe-area-inset-bottom));min-width:210px;height:76px;margin-left:-105px;border:0;border-radius:38px;background:#fff3ec;color:#3a0a1c;font:700 28px/76px system-ui,sans-serif;cursor:pointer;visibility:hidden;opacity:0;transform:translateY(16px)}#river.asks>.again{visibility:visible;opacity:1;transform:none;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.3,1)}
 #river>.line{visibility:hidden;opacity:0;position:absolute;left:60px;right:4px;max-width:400px;top:calc(8px + env(safe-area-inset-top));display:flex;align-items:center;min-height:48px;pointer-events:none;color:#fff3ec;font:500 13px/1.35 system-ui,sans-serif;text-shadow:0 0 3px #14060f,0 1px 6px #14060f}#river>.line[hidden]{display:none}#river.told>.line{visibility:visible;opacity:1;transition:opacity .25s}#river>.line::before{content:"";position:absolute;z-index:-1;left:-60px;width:100vw;top:calc(-8px - env(safe-area-inset-top));bottom:-44px;background:linear-gradient(#14060fd9,#14060fb3 50%,#14060f00)}
@@ -47,7 +47,7 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, p
     if (text !== null && it.said !== text) it.node.textContent = it.said = text; if (it.hue !== hue) it.node.style.color = it.hue = hue
     it.node.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${size.toFixed(3)}) translate(-50%,-50%)`
   }
-  const scores = [0, 1, 2].map(() => word("score")), stake = word("stake"), said = word("word"), you = word("word"), told = word("told"), hand = word("hand", "i"), fly = Array.from({length: 4}, () => ({...word("fly"), who: 0, n: 0, from: [0, 0], at: -9}))
+  const scores = [0, 1, 2].map(() => word("score")), stake = word("stake"), way = word("way", "i"), hand = word("hand", "i") /* under the words */, said = word("word"), you = word("word"), told = word("told"), fly = Array.from({length: 4}, () => ({...word("fly"), who: 0, n: 0, from: [0, 0], at: -9}))
   for (const it of [...scores, stake, said, you, told, ...fly]) it.node.style.fontSize = "40px" // drawn large and made smaller, so that a number that grows stays sharp
   document.head.append(style); document.body.append(layer)
 
@@ -130,7 +130,8 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, p
     for (let i = 0; i < 3; i++) scores[i].node.textContent = scores[i].said = String(all[i]); put(told, soFar(all), x, y, 34 / 40 * k, 1, COLOURS[0])
   }
   const ready = () => view.phase === "ready" && part.shown === 1 // nobody plays before the lens is up
-  const touch = (letter, e) => !!visit && on && (letter !== "d" || view.phase !== "ready" || ready()) && visit.touch(letter, ...onPlane(e.clientX, e.clientY, box, part.high), e)
+  const thumb = [200, 668] // where the finger was last, in the picture of the rules
+  const touch = (letter, e) => (onPlane(e.clientX, e.clientY, box, part.high).forEach((v, i) => { thumb[i] = v }), !!visit && on && (letter !== "d" || view.phase !== "ready" || ready()) && visit.touch(letter, ...thumb, e))
   const down = e => { if (!on || e.target === out || line.contains(e.target)) return; if (view.phase === "over" || again === e.target) return; if (!touch("d", e)) { if (!early && e.isPrimary !== false && (view === OFF || view.phase === "asking" || view.phase === "ready")) early = e } else { held = e; try { layer.setPointerCapture(e.pointerId) } catch { /* the finger has gone already */ } } }
   const up = letter => e => { if (early?.pointerId === e.pointerId) early = null; if (touch(letter, e)) held = null }
   layer.addEventListener("pointerdown", down); layer.addEventListener("pointermove", e => { if (early?.pointerId === e.pointerId) early = e; if (touch("m", e)) held = e }); layer.addEventListener("pointerup", up("u")); layer.addEventListener("pointercancel", up("c")); out.onclick = end
@@ -151,11 +152,18 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, p
     else { const [x, y] = at(200, 560); put(told, "Looking for calm water", x, y, 24 / 40 * k, looks ? 1 : 0, "#fff3ec") }
     turnOn("asks", comes > 0); turnOn("told", !over || view.over > TELLS)
     // The words of a first match, and the finger that shows what they mean.
-    const w = view.word; if (w.text !== lesson) { lesson = w.text; read = t } if (!w.text || view.phase !== "playing" && view.phase !== "ready") { put(said, null, 0, 0, 1, 0); put(hand, null, 0, 0, 1, 0); return }
-    const a = (t - read) % 1.1 / 1.1, e = a * a * (3 - 2 * a), moves = w.hand === "swipe" || w.hand === "drag", [x, y] = at(200, 598), [fx, fy] = at(200 + (moves ? (e - .5) * 80 * w.dx : 0), 668 + (moves ? (e - .5) * 80 * w.dy : w.hand === "lift" ? -34 * e : w.hand === "hold" ? -26 * Math.max(0, 1 - 3 * a) : 0)), in_ = Math.min(1, (t - read) * 8) * show
-    put(said, w.text, x, y, k, in_); put(hand, null, fx, fy, k, (w.hand === "lift" ? 1 - e : w.hand === "hold" ? Math.min(1, 3 * a) : 1) * in_ * .85)
+    const w = view.word; if (w.text !== lesson) { lesson = w.text; read = t } if (!w.text || view.phase !== "playing" && view.phase !== "ready") { put(said, null, 0, 0, 1, 0); put(hand, null, 0, 0, 1, 0); put(way, null, 0, 0, 1, 0); round = -1; return }
+    const in_ = Math.min(1, (t - read) * 8) * show; put(said, w.text, ...at(200, 598), k, in_); if (w.hand === "swipe") return swipes(w, k, at, in_); put(way, null, 0, 0, 1, 0)
+    const a = (t - read) % 1.1 / 1.1, e = a * a * (3 - 2 * a), moves = w.hand === "drag", [fx, fy] = at(200 + (moves ? (e - .5) * 80 * w.dx : 0), 668 + (moves ? (e - .5) * 80 * w.dy : w.hand === "lift" ? -34 * e : w.hand === "hold" ? -26 * Math.max(0, 1 - 3 * a) : 0))
+    put(hand, null, fx, fy, k, (w.hand === "lift" ? 1 - e : w.hand === "hold" ? Math.min(1, 3 * a) : 1) * in_ * .85, "#fff")
   }
-  let lesson = "", read = 0
+  // The finger that shows a swipe sets out under the player's own, goes the very way that counts, and leaves a trail that stays for a moment: one only has to do the same. Near an edge the whole of it moves inwards.
+  function swipes(w, k, at, in_) {
+    const a = (t - read) % SHOWS / SHOWS, n = Math.floor((t - read) / SHOWS), wide = box.width / k / 2 - 30, low = MIDDLE + part.high / 2 - 30, inside = (x, dx, a, b) => Math.max(a - Math.min(0, dx), Math.min(b - Math.max(0, dx), x)); if (n !== round) { round = n; begins[0] = thumb[0]; begins[1] = thumb[1] }
+    const dx = w.dx * SWIPES, dy = w.dy * SWIPES, x = inside(begins[0], dx, 200 - wide, 200 + wide), y = inside(begins[1], dy, 0, low), e = soft(a / .4), much = in_ * (1 - soft((a - .8) / .2)), [fx, fy] = at(x + dx * e, y + dy * e), [mx, my] = at(x + dx * e / 2, y + dy * e / 2)
+    put(hand, null, fx, fy, k, much * .95, COLOURS[0]); put(way, null, mx, my, k, much * .8, COLOURS[0]); way.node.style.transform = `translate(${mx.toFixed(1)}px,${my.toFixed(1)}px) rotate(${Math.atan2(dy, dx).toFixed(3)}rad) scale(${(SWIPES * e * k / 100).toFixed(3)},${(.7 * k).toFixed(3)}) translate(-50%,-50%)`
+  }
+  let lesson = "", read = 0, round = -1; const begins = [0, 0]
   return {
     get on() { return on || !!bye }, get view() { return view }, end, lost,
     /** What the radio plays, once before the steps of every picture. bands: how loud the song is, two rows a second, or null while nobody knows. The match goes on here. */
