@@ -33,18 +33,20 @@ export function said({ was, now }) {
 
 // The picture after it: a thread from the moon into the sea, and whoever was quicker hangs higher. comes: how far the
 // player has climbed, 0 to 1. Gives the words that belong to the marks: [{ x, y, says }], each beside its own ring and
-// never one on the other.
-const QUICK = 15, SLOW = 70, APART = 38, height = (ticks, { top, sea }) => mix(top + 26, sea - 26, clamp(Math.log(ticks * STEP / QUICK) / Math.log(SLOW / QUICK), 0, 1));
-export function thread(g, place, { now, best, yesterday }, comes, shown, time, calm) {
-  const beaten = now.won && best?.won && now.ticks < best.ticks, { x, top, sea } = place, t = calm ? 0 : time, marks = []; g.alpha(shown);
+// never one on the other. The time of this race stands on the free side, over the scarf, once the player hangs there.
+// unit: pixels of the glass for one of the picture. The words are as tall on a small glass as on a big one.
+const QUICK = 15, SLOW = 70, TALL = 38, height = (ticks, { top, sea }) => mix(top + 26, sea - 26, clamp(Math.log(ticks * STEP / QUICK) / Math.log(SLOW / QUICK), 0, 1));
+export function thread(g, place, { now, best, yesterday }, comes, shown, time, calm, unit) {
+  const apart = TALL / unit, beaten = now.won && best?.won && now.ticks < best.ticks, { x, top, sea } = place, t = calm ? 0 : time, marks = []; g.alpha(shown);
   for (const [w, c, a] of [[5, RIM, .55], [2, 0xe8f3ff, .9]]) g.line(x, top - 6, x, sea, w, c, a);
   for (const [q, tone, says] of [[yesterday, 0xb9c3e8, "yesterday\n"], [best, GOLD, beaten ? "before\n" : "best\n"]]) if (q?.won) {
     const y = height(q.ticks, place); for (const [w, c, a] of [[5.4, RIM, .7], [2.8, tone, 1]]) ring(g, x, y, 9, w, c, a); marks.push({ x: x + 16, y, says: says + clock(q.ticks), small: true });
   }
-  if (marks.length > 1) { const [a, b] = marks, lack = Math.max(0, APART - Math.abs(a.y - b.y)) / 2 * (a.y <= b.y ? 1 : -1); a.y -= lack; b.y += lack; }
+  if (marks.length > 1) { const [a, b] = marks, lack = Math.max(0, apart - Math.abs(a.y - b.y)) / 2 * (a.y <= b.y ? 1 : -1); a.y -= lack; b.y += lack; }
   if (now.won) {
     const y = mix(sea + 10, height(now.ticks, place), calm ? 1 : 1 - (1 - comes) ** 3), k = 27, hand = { x, y };
     if (comes === 1 && (!best?.won || now.ticks < best.ticks)) { glint(g, x, y, 20 + 4 * Math.sin(t * 5), 0xfffdf0); ring(g, x, y, 13, 2.8, GOLD, 1); }
+    if (comes === 1) marks.push({ x: x - 16, y: Math.max(top + apart / 2, y - apart * .63), says: "now\n" + clock(now.ticks), small: true, left: true });
     paintDiver(g, hanging({ id: 0, silk: -1, k, p: { x: x - k * .35, y: y + k * .7 }, hand, second: null, side: -1, time: t }), t, false);
   }
   g.alpha(1); return marks;
