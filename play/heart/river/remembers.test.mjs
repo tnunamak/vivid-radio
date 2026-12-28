@@ -1,7 +1,10 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import{HZ,W,BASE,leaping,coiled,crossing,drops,falls,swing,begin,step as swim}from"./rules.mjs"
-import{start,step}from"./match.mjs"
+import{start,step,play,recorded}from"./match.mjs"
+import{createMatch}from"./again.mjs"
+import{createHand}from"./hands.mjs"
+import{GAMES,rulesOf}from"../../next/games.mjs"
 import{createView}from"./view.mjs"
 import{keepIn}from"../../kit/keep.mjs"
 import{remember,startOf,intoTune,fromTune,RULES,noteIn,share,kept,START,RATE,LOW,HIGH,FROM,ANSWER,EASY,WIND,SURE,APART,LEAST,FAR,GROWS}from"./remembers.mjs"
@@ -70,17 +73,25 @@ function told(seed,evening,b,opts={}){
     if(t){if(!q)q=now[i]={i,says:Math.sign(t),from:s.tick,grows:[],apart:[],far:[],coils:-1,mine:h.tower===0,sure:Math.abs(2*m.believes-1)};assert.equal(Math.sign(t),q.says,"it changes its mind");assert.ok(Math.abs(t)>=(q.grows.at(-1)??0)&&Math.abs(t)<=1,"it grows");q.grows.push(Math.abs(t));if(q.coils<0&&coiled(s,i))q.coils=s.tick
       if(t<0){const d=m.drop(i),u=crossing(s),lx=me.x+u*(h.x-me.x)-p.x,ly=me.y+u*(h.y-me.y)-p.y,x=d.x-p.x,y=d.y-p.y;assert.equal(h.tower,0,"only a heart that I hold can be dropped");q.apart.push(Math.abs(Math.atan2(lx*y-ly*x,lx*x+ly*y))*180/Math.PI);q.far.push(Math.hypot(x,y));q.at={x:d.x,y:d.y}}}
     else if(q&&!q.end){q.end=s.tick;q.what=leaping(s,i)?"leap":p.tired?"broken":h.tower>=0&&h.tower!==i?"dropped":"free";q.to=drops(s,i)?{x:p.ax,y:p.ay}:null;q.near=1e9;all.push(q);if(q.what!=="leap")now[i]=null}
-    else if(q){if(leaping(s,i)&&h.tower>=0)q.near=Math.min(q.near,q.to?Math.hypot(p.x-q.to.x,p.y-q.to.y):0);else now[i]=null}}}});return all}
+    else if(q){q.gone||=h.tower!==0;if(leaping(s,i)&&h.tower>=0)q.near=Math.min(q.near,q.to?Math.hypot(p.x-q.to.x,p.y-q.to.y):0);else now[i]=null}}}});return all}
 test("the sign never lies: it ends in a leap to the very place it pointed to, at the line or at the drop, or in no leap",()=>{
-  const n={line:0,drop:0,broken:0,dropped:0,free:0};for(let seed=1;seed<=16;seed++)for(const q of told(seed,7,.6,{lets:()=>seed%2})){if(q.what!=="leap"){n[q.what]++;continue}
+  const n={line:0,drop:0,kept:0,broken:0,dropped:0,free:0};for(let seed=1;seed<=16;seed++)for(const q of told(seed,7,.6,{lets:()=>seed%2})){if(q.what!=="leap"){n[q.what]++;continue}
     n[q.to?"drop":"line"]++;assert.equal(q.says,q.to?-1:1,"it pointed to the other one");assert.equal(q.grows.at(-1),1)
-    if(q.to&&!(seed%2)){assert.ok(q.near<1e9);assert.ok(Math.hypot(q.to.x-q.at.x,q.to.y-q.at.y)<12,"the place jumps at the leap");assert.ok(q.near<12,`${q.near} away from where it pointed`)}
+    // If the heart comes free of anybody meanwhile, the leap bends to it.
+    if(q.to&&!(seed%2)&&!q.gone){n.kept++;assert.ok(q.near<1e9);assert.ok(Math.hypot(q.to.x-q.at.x,q.to.y-q.at.y)<12,"the place jumps at the leap");assert.ok(q.near<12,`${q.near} away from where it pointed`)}
     const secs=(q.end-q.from)/HZ;assert.ok(secs>=.55&&secs<=.33+WIND+SURE+.03,`${secs}`)}
-  assert.ok(n.line>20&&n.drop>10,JSON.stringify(n))
+  assert.ok(n.line>20&&n.drop>10&&n.kept>5,JSON.stringify(n))
 })
 test("the ribbon to the drop is long from its first moment, and its place lies clearly elsewhere than the line",()=>{
-  let n=0;const last=[];for(let seed=1;seed<=20;seed++)for(const q of told(seed,7,.9,{lets:()=>false})){if(q.says>0)continue;n++;assert.ok(q.apart[0]>=APART-3,`${q.apart[0]}`);assert.ok(q.far[0]>=FAR-6,`${q.far[0]}`);if(q.what==="leap")last.push(q.apart.at(-1))}
-  last.sort((a,b)=>a-b);assert.ok(n>30,`${n}`);assert.ok(last[0]>15&&last[last.length>>1]>38,`${last[0]} ${last[last.length>>1]}`)
+  let n=0;const last=[],choose=[];for(let seed=1;seed<=20;seed++)for(const q of told(seed,7,.9,{lets:()=>false})){if(q.says>0)continue;n++;assert.ok(q.apart[0]>=APART-3,`${q.apart[0]}`);assert.ok(q.far[0]>=FAR-6,`${q.far[0]}`);if(q.what==="leap")last.push(q.apart.at(-1));if(q.coils>0)choose.push(q.apart[q.coils-q.from])}
+  // While one makes up one's mind the two are far apart. By the leap the heart may have swung nearer.
+  for(const v of[last,choose])v.sort((a,b)=>a-b);assert.ok(choose[choose.length*.1|0]>=40,`${choose[choose.length*.1|0]}`);assert.ok(n>30,`${n}`);assert.ok(last[last.length*.1|0]>12&&last[last.length>>1]>38,`${last[last.length*.1|0]} ${last[last.length>>1]}`)
+})
+test("a ribbon to the drop that is whole is kept: the strike comes, unless the heart is lost to somebody else; only while it grows may it be given up",()=>{
+  let whole=0,struck=0,grew=0;const early=[];for(let seed=1;seed<=40;seed++){const s=begin(seed*7919+13,{},0);s.evening=7;s.hands=[1,2].map(i=>createHand("evening 7, "+i,seed*31+77*i,i));const m=remember(s,.85),me=createHand("greedy",seed,0,{late:36}),was=[0,0,0]
+    for(let t=0;t<60*HZ;t++){swim(s,[{...me(s)},{...s.hands[0](s)},{...s.hands[1](s)}],{beat:t%72===0,opening:null})
+      for(const i of[1,2]){const v=m.tells(i);if(was[i]<0&&v>=0){if(was[i]>-1){grew++;early.push(-was[i])}else{whole++;if(leaping(s,i))struck++;else assert.notEqual(s.heart.tower,0,"I still hold it, and nothing came")}}was[i]=v}}}
+  assert.ok(whole>60,`${whole}`);assert.ok(struck>=.93*whole,`${struck} of ${whole}`);assert.ok(grew<.2*whole,`${grew}`)
 })
 // Lets go once, so long after a sign to the drop began, and sees what comes of it.
 function letsGo(secs,seeds=30){
@@ -180,4 +191,20 @@ test("a recording says by which rules its memory was played: none without a memo
   const first=match(5,tune.evening,fromTune(tune),{secs:40}),again=match(5,tune.evening,fromTune(tune),{secs:40,log:first.rows});assert.equal(end(again),end(first))
   for(const rules of[undefined,1,RULES+1])assert.throws(()=>fromTune({...tune,rules}),/other rules|by rules/)
   for(const believes of[null,2,"1",.614])assert.throws(()=>fromTune({...tune,believes}))
+})
+// A match as the page plays it, whose rivals begin to remember at the first touch.
+function played(b,secs=40){
+  const m=play({seed:5,evening:7,teach:0,beats:new Set(Array.from({length:99},(_,i)=>i*72+30)),openings:new Map([[24*HZ,.6],[99*HZ,1]]),end:99*HZ}),{s}=m;m.send("d",200,660);if(b!==null)m.recall(b)
+  for(let t=0;t<secs*60;t++){if(t%6===3){const h=s.heart,p=s.players[0],x=h.tower===0?200+110*Math.sin(t/60*1.1)-p.x:h.x-p.x,y=h.tower===0?250-p.y:h.y-p.y,d=Math.max(60,Math.hypot(x,y));m.send("m",200+x/d*40,660+y/d*40)}m.run(1/60)}
+  return m
+}
+test("every way to see a recording knows the memory: the same match comes out of the list of the games and of the picture, and other rules are refused in both",async()=>{
+  const m=played(.61),recording=JSON.parse(JSON.stringify({seed:5,tune:m.tune(),log:m.log,ticks:m.s.tick})),{game,replay}=(GAMES.river??=recorded,await rulesOf("river")),was=JSON.stringify(m.s)
+  assert.deepEqual(recording.tune,{evening:7,teach:0,believes:.61,rules:RULES});assert.notEqual(m.s.memory.believes,.61,"it has learnt something, and the recording holds what it began with")
+  const picture=r=>{const a=createMatch({},{recording:r});for(let n=0;n<1e4&&!a.finished;n++)a.run(1/60);return JSON.stringify(a.s.state)},list=r=>{let last;replay(game,r,q=>{last=q.state});return JSON.stringify(last)}
+  for(const[name,again]of[["picture",picture],["list",list]]){assert.equal(again(recording),was,name)
+    assert.notEqual(again({...recording,tune:{evening:7,teach:0}}),was,`${name}: the memory decides something`)
+    for(const wrong of[{rules:99},{rules:undefined},{believes:undefined},{believes:3}])assert.throws(()=>again({...recording,tune:{...recording.tune,...wrong}}),/by rules/,`${name} ${JSON.stringify(wrong)}`)}
+  const none=played(null);assert.deepEqual(none.tune(),{evening:7,teach:0});assert.equal(none.s.memory,undefined)
+  assert.throws(()=>m.recall(.5),/begun/);assert.deepEqual(recorded.tune({s:m.s}),recording.tune)
 })

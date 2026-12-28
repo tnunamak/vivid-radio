@@ -11,9 +11,9 @@ export const FROM=3
 // Seconds. A rival that remembers winds up before it strikes: WIND before the coil of the rules begins, so .58 before the leap, and up to SURE longer the surer it is of you. GROWS: until the sign is whole.
 // EASY: how much longer than that the first strike at the drop on the first evening shows itself. ANSWER: until when after the start of a strike letting go counts as an answer to it.
 export const WIND=.25,SURE=.2,GROWS=.12,EASY=.25,ANSWER=.76
-// A strike at the drop. FAR: how far off the drop must be. APART: the least angle, in degrees, between it and the line as the rival sees them; below LEAST before its coil it gives the strike up. PATIENT: so long the rival waits for its moment.
-// DEEP: how low it waits.
-export const FAR=150,APART=45,LEAST=40,PATIENT=4,DEEP=556
+// A strike at the drop. FAR: how far off the drop must be. APART: the least angle, in degrees, between it and the line as the rival sees them; below LEAST, while its sign still grows, it gives the strike up. Once the sign is whole the strike comes, wherever the two places have moved. PATIENT: so long the rival waits for its moment.
+// DEEP: how low it waits. CLEAR: when the angle falls below this while it winds up, it swims up towards the heart, RISES for each degree and HIGHEST at most, for from nearby the two places lie farther apart.
+export const FAR=150,APART=45,LEAST=40,PATIENT=4,DEEP=556,CLEAR=60,RISES=6,HIGHEST=120
 /** How many of its strikes at the player go to the drop. */
 export const share=believes=>LOW+(HIGH-LOW)*believes
 /** A belief as the phone keeps it and a recording holds it: in hundredths. Null for what is none. A recording without this number is played as if nobody remembered. */
@@ -24,7 +24,7 @@ export const RULES=2
 export const intoTune=b=>b===null?{}:{believes:b,rules:RULES}
 /** The belief a recorded match began with, null for none. One played by other rules cannot be shown again, and says so. */
 export function fromTune({believes,rules}={}){
-  if(believes===undefined)return null
+  if(believes===undefined&&rules===undefined)return null
   if(rules!==RULES||believes===null||kept(believes)!==believes)throw Error(`a match with a memory by rules ${rules}, and these are ${RULES}`)
   return believes
 }
@@ -85,10 +85,9 @@ export function remember(s,believes){
       }
       if(p.drop){
         if(p.phase==="waits")p.side=swing(s)<0?-1:1
-        post(p);swims(q,p,out);if(p.phase==="waits"){if(fits(q,p))wind();else if(s.tick-p.asked>PATIENT*HZ)stop();return out}
-        if(apart(q,p)<LEAST){stop();return out}
-        // From just before its sign is whole it lies in wait (rules.mjs, drops): the sign is never there without it.
-        if(s.tick-p.from>=GROWS*HZ-3)out.drop=p.side
+        post(p);if(p.phase!=="waits")p.py-=Math.max(0,Math.min(HIGHEST,(CLEAR-apart(q,p))*RISES));swims(q,p,out);if(p.phase==="waits"){if(fits(q,p))wind();else if(s.tick-p.asked>PATIENT*HZ)stop();return out}
+        // From just before its sign is whole it lies in wait (rules.mjs, drops), and nothing but the loss of the heart ends that: a sign that is not kept would teach nobody anything.
+        if(s.tick-p.from>=GROWS*HZ-3)out.drop=p.side;else if(apart(q,p)<LEAST){stop();return out}
         if(s.tick-p.from>=p.wind){p.phase="coil";out.strike=true}
         return out
       }
@@ -101,9 +100,11 @@ export function remember(s,believes){
   s.hands.forEach((hand,n)=>{s.hands[n]=through(hand,n+1)})
   const signs=(p,i)=>p.on&&s.heart.tower>=0&&(!p.drop||s.heart.tower===0)&&(p.phase==="wind"||p.phase==="coil"||p.phase==="leap"&&s.players[i].strike>=0&&s.players[i].strike<C)
   return{
+    /** The belief at the start, for the recording. */
+    began:believes,
     /** The belief now. */
     get believes(){saw();return b},
-    /** For the picture: how much of rival i's sign is there, from 0, nothing, to 1 for a strike at the line, or to -1 for one at the drop. It ends when the leap begins, or when the strike is given up. */
+    /** For the picture: how much of rival i's sign is there, from 0, nothing, to 1 for a strike at the line, or to -1 for one at the drop. It ends when the leap begins, or when the strike is given up; one at the drop only while its sign grows. */
     tells(i){const p=plans[i];if(!signs(p,i))return 0;const t=Math.min(1,(s.tick-p.from+1)/(GROWS*HZ));return p.drop?-t:t},
     /** The place in the picture that a strike at the drop is after, now. */
     drop:i=>plans[i]}
