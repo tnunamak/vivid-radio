@@ -126,6 +126,8 @@ ${AWAY}#abyss.gone{visibility:hidden}
     },
     /** A tap on the opening itself is the plainest way in. A tap beside it brings its name. */
     tap(e) { if (away) return false; speaks = true; clearTimeout(hush); hush = setTimeout(() => { speaks = false }, SPOKEN); return !!hole && Math.hypot(e.clientX - hole.x, e.clientY - hole.y) < Math.max(hole.r * 1.1, 44) && enter() },
+    /** The one step in the page's history, which a match in the sea shares (river-host.js). */
+    back: steps,
     dispose() { steps.clear(doors); if (!given) steps.dispose(); clearTimeout(slow); clearTimeout(hush); drop(); inside = away = false; delete page.seaDoor; for (const it of [frame, cover, sign, style]) it?.remove(); document.body.classList.remove("atDoor") },
   }
   return doors
