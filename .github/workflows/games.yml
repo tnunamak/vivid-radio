@@ -49,8 +49,17 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci --ignore-scripts
-      # Any test that names a browser gets it.
-      - run: for b in chromium webkit; do if grep -q "$b" ${{ matrix.group.files }}; then npx playwright-core install --with-deps "$b"; fi; done
+      # Any test that names a browser gets it. The download can hang, so a try has four minutes, and there are two.
+      # The first one may leave the package manager behind, which runs as root and holds its lock.
+      - run: |
+          get() { timeout -k 10 240 npx playwright-core install --with-deps "$1"; }
+          for b in chromium webkit; do
+            if ! grep -q "$b" ${{ matrix.group.files }}; then continue; fi
+            get "$b" && continue
+            echo "::warning::$b did not come in the first try"
+            sudo pkill -9 'apt|dpkg' || true; sudo dpkg --configure -a || true
+            get "$b"
+          done
       - run: set -o pipefail; node --test --test-concurrency=1 ${{ matrix.group.files }} | tee said.txt
       # A test that skipped itself for want of a browser must not pass for a check.
       - run: if grep -E "no (browser|webkit) here" said.txt; then exit 1; fi

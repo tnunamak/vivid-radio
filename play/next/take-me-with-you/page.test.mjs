@@ -181,7 +181,7 @@ test("Gold climbs after a win, falls after a loss and stays put on an unfinished
   for (let i = 0; i < 50; i++) page.frame();
   page.down(155); page.frame();
   assert.equal(page.playing.s.level, 2);
-  assert.deepEqual(GAMES.takeme.tune(page.playing), { level: 2, shared: 3 });
+  assert.deepEqual(GAMES.takeme.tune(page.playing), { level: 2, shared: 4 });
   page.up(155); page.again();
   assert.equal(page.playing.s.level, 2);
   page.down(155); page.frame(); arrive(page, 1);

@@ -1,4 +1,5 @@
 import { STEP, tenth, clamp } from "../../kit/run.mjs";
+import { edge } from "../../kit/edge.mjs";
 import { voice } from "./voice.mjs";
 import { GAMES } from "../games.mjs";
 import { start, step } from "./rules.mjs";
@@ -18,6 +19,7 @@ const soundButton=document.querySelector("#sound"), ask=new URLSearchParams(loca
 const sound=voice(), display=pace();
 const deal=()=>Math.floor(Math.random()*2147483647);
 const requested=ask.has("seed") && Number.isInteger(+ask.get("seed")) ? +ask.get("seed")|0 : deal();
+const pull=edge();
 let gl, render, match, m, s, log, due, previous, debt, pointer, scale, replaying;
 let muted=ask.has("quiet"), lost=false, shown="", elapsed=0, seen=0, asleep=false, ready=false;
 let maker, model, following, waves, example, introduced=false, real=null; // The match that waits while the first one teaches.
@@ -72,7 +74,7 @@ function open(seed,tune={level:1},teach=false) {
   match=GAMES.hitch.begin({start,step},seed,tune); s=match.s;
   m=movement(innerWidth,innerHeight);
   m.tier=display.tier; m.quality=display.mode; move(m,s,0);
-  log=[]; due=[]; pointer=null; previous=0; debt=0; shown=""; elapsed=seen=0;
+  log=[]; due=[]; pointer=null; pull.stop(); previous=0; debt=0; shown=""; elapsed=seen=0;
   display.reset(); sound.reset();
 }
 
@@ -97,6 +99,7 @@ function signs() {
 }
 
 function advance(audio) {
+  const on=replaying ? null : pull.step(); if(on) put(on);
   match.step(due);
   move(m,s,STEP);
   if(audio && !muted) sound.play(s,m);
@@ -191,9 +194,15 @@ function frame(now) {
   signs(); draw();
 }
 
-function send(letter,e) {
-  const row=[letter,tenth(e.clientX/scale),tenth(e.clientY/scale)];
+// What the game is told, and what the recording holds.
+function put([letter,x,y]) {
+  const row=[letter,tenth(x),tenth(y)];
   log.push([s.tick,...row]); due.push(row); lesson.touch(...row);
+  return row;
+}
+function send(letter,e) {
+  const x=e.clientX/scale, y=e.clientY/scale;
+  const row=put(e.pointerType==="touch" ? pull.touch(letter,x,y,innerWidth/scale,innerHeight/scale) : [letter,x,y]);
   if(!ready && !lost) {
     const [,,x,y]=log[0];
     const well=document.querySelector("#well");
@@ -205,9 +214,9 @@ function cancel() {
   if(pointer!==null && !s.over) {
     // A blur can arrive after a move and before its first physics tick.
     const [,,x,y]=log.at(-1);
-    const row=["c",x,y];
-    log.push([s.tick,...row]); due.push(row); lesson.touch(...row);
+    put(["c",x,y]);
   }
+  pull.stop();
   pointer=null;
 }
 function restart() {

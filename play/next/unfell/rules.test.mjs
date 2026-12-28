@@ -278,3 +278,39 @@ test("the first real pull spends its whole instant even if the finger comes back
     assert.deepEqual(openLink(link(s)).free, expected);
   }
 });
+
+// A pull held until it ends by itself, and on to the next turn of the same thumb.
+function stayed(options) {
+  const s = start(684109, { level: 3, ...options });
+  step(s, [["d", 322, 494]]);
+  for (let n = 1; n <= 32; n++) step(s, [["m", Math.round(322 - 89 * n / 32), 494 + n]]);
+  while (!s.events.some(e => e.kind === "release")) step(s);
+  for (let i = 0; i < 3000 && !(s.turn === 0 && s.phase === "ready"); i++) step(s);
+  assert.equal(s.moves.length, 2); assert.ok(canTake(s));
+  return s;
+}
+
+test("a thumb that stays down after its pull has the next one too, once it moves towards its own shore", () => {
+  const s = stayed();
+  for (let i = 0; i < 400; i++) step(s, [["m", 233 + [0, 5, -5, 3, -4][i % 5], 526 + [0, -4, 5][i % 3]]]);
+  assert.equal(s.grab, null, "a trembling thumb pulled"); assert.equal(s.phase, "ready");
+  for (let x = 233; x <= 300; x += 6) step(s, [["m", x, 526 - (x - 233)]]);
+  assert.equal(s.grab, null, "the way back was taken for a pull");
+  step(s, [["m", 290, 460]]); assert.equal(s.grab, null);
+  step(s, [["m", 280, 460]]); assert.ok(s.grab?.pulled);
+  assert.equal(s.grab.startX, 299, "it does not begin where the thumb turned");
+  for (let x = 270; x > 200; x -= 5) step(s, [["m", x, 460]]);
+  step(s, [["u", 204, 460]]); assert.equal(s.moves.length, 3);
+});
+
+test("two who share a phone still lift, and so did a match recorded before", async () => {
+  for (const options of [{ pair: true }, { stays: false }]) {
+    const s = start(684109, options); step(s, [["d", 322, 494]]);
+    for (let n = 1; n <= 32; n++) step(s, [["m", 322 - 3 * n, 494]]);
+    for (let i = 0; i < 2000; i++) step(s, [["m", 226 + 30 * Math.sin(i / 20), 494]]);
+    assert.equal(s.waiting, null); assert.ok(s.moves.length <= 2 && !s.grab);
+  }
+  const { begin, tune } = GAMES.unfell, before = begin(await import("./rules.mjs"), 684109, { level: 3, pair: 0, quickRallies: 1 });
+  assert.equal(before.s.stays, undefined); assert.equal("stays" in tune(before), false);
+  assert.deepEqual(tune({ s: start(1, { level: 3 }) }), { level: 3, pair: 0, quickRallies: 1, stays: 1 });
+});
