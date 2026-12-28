@@ -284,3 +284,18 @@ test("a turn of the wheel takes the ride back in a curve and not into what stand
     assert.ok(way[399] > way[99] + 3, "it did not go back"); way.slice(2).forEach((z, i) => assert.ok(Math.abs(z - 2 * way[i + 1] + way[i]) < .04, `thrown in step ${i + 2}`))
     it.hand.zoom(.05); for (let i = 0; i < 30; i++) { camera.position.set(0, 0, 22); it.step({dt: 1 / 60, t: 9, lead}) } assert.ok(camera.position.z < 12, "nearer takes too long") }
 })
+
+test("whatever wheel, gate, worlds and the director do together, the ride is never thrown back and goes into nothing solid", async () => {
+  const {create} = await load(code("hand.js")); let out = 0, held = 0
+  for (let seed = 1; seed <= 300; seed++) { let x = seed * 7919; const some = () => (x = x * 48271 % 2147483647) / 2147483647
+    const camera = new THREE.PerspectiveCamera(50, .5, .05, 220), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 0, -1)}, portal = {lead: 0, cam: 0}
+    let solid = 99, R = 1, d = 8 + 16 * some(), goal = d, was = null, before = 0, wasD = d, own = 0; const clear = z => Math.abs(z - solid) - R, it = create({camera, water: {portal, clear: (x, y, z) => clear(z)}})
+    for (let i = 0; i < 600; i++) {
+      if (some() < .02) it.hand.zoom(Math.exp(2.4 * some() - 1.2)); if (some() < .01) portal.cam ^= 1; if (some() < .01) goal = 6 + 24 * some()
+      if (some() < .01 && was !== null) { R = .1 + 2 * some(); solid = Math.max(was, d) + R + 2.5 + 12 * some() } // a world stands there: beyond the lens, for what comes over it is another matter
+      if (seed % 5 === 0 && some() < .005) d = goal; d += Math.max(-.1, Math.min(.1, goal - d)); d = Math.min(d, solid - R - .5) // the director's own lens keeps clear of it
+      camera.position.set(0, 0, d); camera.quaternion.identity(); it.step({dt: 1 / 60, t: i / 60, lead}); const z = camera.position.z, step = was === null ? 0 : z - was
+      if (was !== null) { assert.ok(clear(z) > 0, `seed ${seed}, step ${i}: in the solid at ${z.toFixed(1)} m`); const moved = Math.abs(d - wasD), most = .08 + 1.01 * (moved + own) /* what the director's lens does itself */; own = moved; if (was > wasD - .01) assert.ok(step - Math.max(0, before) < most, `seed ${seed}, step ${i}: thrown back ${step.toFixed(2)} m`); if (step > 0) out++; else held++ }
+      was = z; before = step; wasD = d } }
+  assert.ok(out > 20000 && held > 20000)
+})

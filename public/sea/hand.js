@@ -75,10 +75,12 @@ export function create({camera, water, reduced}) {
   const softly = () => { let reach = -1; return {from(x) { reach = x }, at(P, d, far, dt) { const now = free(P, d, far); if (reach < 0) reach = now; reach += (now - reach) * (1 - Math.exp(-dt * (now < reach ? 6 : 1.2))); return Math.min(far, reach) }} }
   // The director's lens has its own way with solids. Here only what stands on the piece that it goes further back counts. That piece is kept in metres and
   // grows and shrinks as a damped spring, so that neither a solid, nor a gate, nor a turn of the wheel throws the lens. Nearer, by hand, it goes at once.
-  const extra = () => { let more = -1, v = 0; return {at(P, dir, d, far, dt, near) {
-    let to = near ? 0 : Math.max(0, far - d); if (water.clear) for (let r = d; r < d + to; r += .5) if (water.clear(P.x + dir.x * r, P.y + dir.y * r, P.z + dir.z * r) < BARE + 1) { to = Math.max(0, r - .5 - d); break } // a metre early, for a curve takes its time
-    if (more < 0) more = to; const w = to >= more ? 2.5 : near ? 3 : 4; v += ((to - more) * w * w - v * 2 * w) * dt; more += v * dt; if (more < 0) more = v = 0
-    return Math.min(far, d + more) }} }
+  const extra = () => { let more = null, v = 0, was = 0; return {at(P, dir, d, far, dt, near) {
+    let to = near ? 0 : Math.max(0, far - d), wall = Infinity; if (water.clear) for (let r = d; r < d + Math.max(to, more); r += .5) if (water.clear(P.x + dir.x * r, P.y + dir.y * r, P.z + dir.z * r) < BARE + 1) { wall = Math.max(d, r - .5); to = Math.min(to, wall - d); break } // a metre early, for a curve takes its time
+    more ??= to; const w = to >= more ? 2.5 : near ? 3 : 4; v += ((to - more) * w * w - v * 2 * w) * dt; more += v * dt; if (more < 0) more = v = 0
+    const reach = Math.min(far, Math.max(d, d + more)), at = reach > wall && reach > was ? Math.min(reach, Math.max(was, wall)) : reach // whatever it does, it goes no further towards a solid, also where the director's own lens draws back
+    if (at !== d + more) { more = Math.max(0, at - d); v = Math.min(0, v) } // what is not shown is not kept: it would come out all at once later
+    return was = at }} }
   const his = extra(), hers = patient(), theirs = softly() // the director's line, the listener's, and the one between them on the way home
   return {
     hand,
