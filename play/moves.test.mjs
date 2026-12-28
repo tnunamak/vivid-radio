@@ -107,7 +107,7 @@ for (const [id, { folder, name }] of Object.entries(GAMES)) test(name + " moves 
   for (const learnt of [false, true]) {
     const context = await browser.newContext({ viewport: { width: 300, height: 560 } }), page = await context.newPage(); page.setDefaultTimeout(120000);
     await page.addInitScript(watcher); if (learnt) await page.addInitScript(id => localStorage.setItem("lab:learnt:" + id, "1"), id);
-    await page.goto(`${url}next/${folder}/index.html?quiet&seed=${learnt && CAUSE[id]?.seed || 3}`); await page.waitForFunction(() => globalThis.playing?.s && playing.ready !== false); await page.waitForTimeout(300);
+    await page.goto(`${url}next/${folder}/index.html?quiet&seed=${learnt && CAUSE[id]?.seed || 3}`); await page.waitForFunction(() => globalThis.playing?.s && playing.ready !== false && playing.lit !== false); await page.waitForTimeout(300); // lit: a slow machine has prepared the picture. Until then a simple drawing stands in for it.
     await page.evaluate(() => watch.begin());
     const pass = n => page.evaluate(n => { for (let i = 0; i < n; i++) watch.step(1000 / 30); return globalThis.playing.s.tick; }, n);
     await pass(75); const before = await pass(1);

@@ -131,6 +131,17 @@ const fit = (it, within = innerWidth - 12) => Math.min(1, within / (it.offsetWid
 const at = (x, y, half) => `translate(${Math.max(half, Math.min(innerWidth - half, x)).toFixed(1)}px,${Math.max(90, Math.min(innerHeight - 80, y)).toFixed(1)}px) translate(-50%,-50%)`;
 // A name stands over its ring, or under it where the words from top to low leave no room.
 const beside = (y, top, low) => { const over = Math.max(90, y - 60); return over > top - 16 && over < low + 16 ? Math.max(y + 60, low + 22) : over; };
+// Does a word with its middle at x and y, half as wide and high as given, lie on none of these boxes?
+const free = (x, y, half, rise, boxes) => boxes.every(b => x + half <= b.left || x - half >= b.right || y + rise <= b.top || y - rise >= b.bottom);
+// The first free place for the name "You": over its thing, under it, beside it, then beyond the words. Whole on the glass, and on none of the three
+// boxes, which are the thing, the words and Skip. Null: there is none, and no name is better than one that covers those.
+// It keeps the place it had, was, while that is free, so that it does not jump to and fro over a thing that moves. Gives back which place, too.
+export function room(half, rise, was, thing, words, skip) {
+  const x = (thing.left + thing.right) / 2, y = (thing.top + thing.bottom) / 2, off = rise + 4, boxes = [thing, words, skip].filter(Boolean);
+  const places = [[x, thing.top - off], [x, thing.bottom + off], [thing.right + half, y], [thing.left - half, y], ...words ? [[x, words.top - off], [x, words.bottom + off]] : []]
+    .map(([x, y]) => [Math.max(half, Math.min(innerWidth - half, x)), y]), fits = ([x, y]) => y >= 90 && y <= innerHeight - 80 && free(x, y, half, rise, boxes);
+  const which = places[was] && fits(places[was]) ? was : places.findIndex(fits); return which < 0 ? null : [...places[which], which];
+}
 const soft = u => u * u * (3 - 2 * u);
 
 // Where the hand is at this time of its way, and whether it touches the glass.
@@ -347,10 +358,15 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
       for (const it of g.sign) show(it, !!me && !alone); const mine = !!me && on && named && !hand.turns; show(g.self, mine);
       if (me) {
         const [x, y] = place(me.x, me.y, me.z), u = Math.min(1, run.ms / run.sign), r = calm ? 1 : 1 + (me.shape ? .4 : 1.15) * (1 - soft(Math.min(1, u * 1.6))) + (me.shape ? .02 : .07) * Math.sin(run.ms / 90), fade = Math.max(0, Math.min(1, (run.ms - (alone ? NAMED : 0)) / 160)) * Math.max(0, Math.min(1, (TOUCH + 250 - t) / 250));
+        const words = mine && text && { left: innerWidth / 2 - g.command.offsetWidth * g.size / 2 - 2, right: innerWidth / 2 + g.command.offsetWidth * g.size / 2 + 2, top: begins(), bottom: finish() }, skip = mine && button?.getBoundingClientRect();
         if (mine && tag) { // As big as the picture allows, for on a small glass a word of one size would be nearer to other things.
-          const [left, top] = place(0, 0), unit = (place(100, 0)[0] - left) / 100, size = Math.max(.6, Math.min(.85, unit * .9)), spot = tag(s, g.self.offsetWidth * size / unit, g.self.offsetHeight * .72 * size / unit), [x, y] = spot ? place(spot.x, spot.y) : [0, 0]; show(g.self, !!spot); // Its letters fill so much of its line.
+          const [left, top] = place(0, 0), unit = (place(100, 0)[0] - left) / 100, size = Math.max(.6, Math.min(.85, unit * .9)), spot = tag(s, g.self.offsetWidth * size / unit, g.self.offsetHeight * .72 * size / unit), [x, y] = spot ? place(spot.x, spot.y) : [0, 0]; show(g.self, !!spot && free(x, y, g.self.offsetWidth * size / 2, g.self.offsetHeight * .72 * size / 2, [words, skip].filter(Boolean))); // Its letters fill so much of its line.
           g.self.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${size.toFixed(3)})`; g.self.style.opacity = fade;
-        } else if (mine) { g.self.style.transform = at(x, text ? beside(y, begins(), finish()) : y - 60, g.self.offsetWidth / 2 + 6); g.self.style.opacity = fade; }
+        } else if (mine) {
+          const all = me.shape ? me.shape.map(p => place(p.x, p.y, p.z)) : ROUND.map(([a, b]) => [x + a, y + b]), xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+          const spot = room(g.self.offsetWidth / 2 + 6, g.self.offsetHeight / 2, run.stood, { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }, words, skip);
+          show(g.self, !!spot); if (spot) { run.stood = spot[2]; g.self.style.transform = `translate(${spot[0].toFixed(1)}px,${spot[1].toFixed(1)}px) translate(-50%,-50%)`; g.self.style.opacity = fade; }
+        }
         const points = joined(me.shape ? me.shape.map(p => place(p.x, p.y, p.z)).map(p => [x + (p[0] - x) * r, y + (p[1] - y) * r]) : ROUND.map(([a, b]) => [x + a * r, y + b * r]));
         g.sign.forEach((it, i) => set(it, { points, "stroke-width": i ? 4 : 9, opacity: fade }));
       }

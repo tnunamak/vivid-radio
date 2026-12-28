@@ -53,7 +53,7 @@ test("a visit reaches the site however it ends", { skip: !existsSync(browserAt) 
     const next = await q.context.newPage(); await visit(next); proven((await until(async () => (await kept()).find(v => v.visit === was.visit && v.runs[0]?.checks.length), "nothing of it was kept")).runs[0], was.tick - 6 * 120); await q.context.close();
   });
   await t.test("told to be quiet", async () => {
-    const q = await phone(), sent = []; await q.page.waitForTimeout(300); assert.match(await q.page.textContent("#record"), /recorded without names/); await q.page.tap("#record button"); assert.match(await q.page.textContent("#record"), /not being recorded/);
+    const q = await phone(), sent = []; await q.page.waitForTimeout(300); assert.match(await q.page.textContent("#record"), /recorded without names/); await q.page.tap("#record button"); assert.match(await q.page.textContent("#record"), /no plays are recorded/);
     q.page.on("request", r => r.method() === "POST" && sent.push(r.url())); await play(q, "leap"); await q.page.tap("#leave"); await q.page.tap("#pause .restart"); await q.page.evaluate(() => lab.desk.match.s.end("Test")); await q.page.waitForSelector("#over:not([hidden])"); await q.page.tap("[data-feel=fine]");
     await visit(q.page, "?again"); await play(q, "leap", 5500); await q.page.evaluate(() => lab.recorder.away(true)); await wait(300); assert.deepEqual(sent, []);
     assert.deepEqual(await q.page.evaluate(() => [Object.keys(localStorage).filter(k => k.startsWith("lab:trace:")).length, JSON.parse(localStorage.getItem("lab:phone"))]), [0, null]); await q.context.close();

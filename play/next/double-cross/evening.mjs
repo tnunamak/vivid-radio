@@ -4,13 +4,15 @@
 import { H, W, clamp } from "../../kit/run.mjs";
 import { whole } from "../../kit/progress.mjs";
 import { LEVELS } from "./rules.mjs";
-import { station } from "./red.mjs";
+import { MOST, station } from "./red.mjs";
 
 export const FIRST = 4; // Red is never weaker here: whoever comes in has beaten all seven.
+const REDS = [5, 35, 65, 95, 125, 210, MOST]; // Its strengths here. Those of the plain water would make the first two harder, for a cut costs more here.
+// left: a match here was left while Red was far ahead, as in the plain water.
 // open: the violet has come once. on: it is the water of the next match. at, lost: Red's own station here, and a loss since the last win.
-export const read = it => { const open = whole(it?.open, 0, 1, 0); return { open, on: open && whole(it?.on, 0, 1, 1), at: whole(it?.at, FIRST, LEVELS, FIRST), lost: whole(it?.lost, 0, 1, 0), best: whole(it?.best, 0, 99, 0) }; };
+export const read = it => { const open = whole(it?.open, 0, 1, 0); return { open, on: open && whole(it?.on, 0, 1, 1), at: whole(it?.at, FIRST, LEVELS, FIRST), lost: whole(it?.lost, 0, 1, 0), left: whole(it?.left, 0, 1, 0), best: whole(it?.best, 0, 99, 0) }; };
 export const both = (a, b) => ({ ...a, open: Math.max(a.open, b.open), on: a.open ? a.on : b.on, best: Math.max(a.best, b.best) });
-export const force = ({ at, lost }) => Math.max(station(FIRST), station(at, lost));
+export const force = ({ at, lost, left }) => Math.max(station(FIRST, 0, REDS), station(at, lost | left, REDS));
 
 // What a water does with the fish of a line that is cut, in big letters, of which a narrow phone has room for about twenty in a line. A water is called by its colour, for that is seen.
 export const VIOLET = "Violet water", SAYS = { plain: "Plain water:\na cut frees the fish.", loyal: VIOLET + ":\na cut takes the fish!", news: "New water:\na cut takes the fish!" };
