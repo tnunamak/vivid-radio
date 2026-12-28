@@ -287,8 +287,8 @@ export function createAtlas(seed, season = 0) {
     const a = -T[0], b = -T[1], c = -T[2], d = T[3], u = 2 * (b * pz - c * py), v = 2 * (c * px - a * pz), s = 2 * (a * py - b * px); let X = px + d * u + b * s - c * v, Y = py + d * v + c * u - a * s, Z = pz + d * s + a * v - b * u
     if (w.form.fold) { const q = hypot(X, Z) || 1e-4, a0 = foldAngle(w, l); let g = 0; for (let i = 0; i < 3; i++) g = -a0 * ss(-.35, -.02, (Y * cos(g) + q * sin(g)) / (l + .01)); const n = q * cos(g) - Y * sin(g); Y = Y * cos(g) + q * sin(g); X *= n / q; Z *= n / q }
     const d1 = w.form.f(X, Y, Z); return far ? mix(d1, l - w.bound, far) : d1 }
-  // A small world stands elsewhere for a while, at most ASIDE from where it belongs, or goes home (spot = null). Its shape stays, so nothing is built anew.
-  const settle = (old, spot) => { const w = locate(...old.cell); w.first ??= [w.x, w.y, w.z]; if (spot) (atlas.homes ??= new Map()).set(w.id, spot); else atlas.homes?.delete(w.id); [w.x, w.y, w.z] = spot ?? w.first; w.when = -1; return w }
+  // A small world stands elsewhere for a while, at most ASIDE from where it belongs, or goes home (spot = null). Its shape stays, so nothing is built anew. It is there at once, for whoever holds it in a list, and without what the ride had pushed it.
+  const settle = (old, spot, t) => { const w = locate(...old.cell); w.first ??= [w.x, w.y, w.z]; if (spot) (atlas.homes ??= new Map()).set(w.id, spot); else atlas.homes?.delete(w.id); [w.x, w.y, w.z] = spot ?? w.first; w.push.fill(0); w.aside = undefined; w.when = -1; return stir(w, t) }
   const atlas = {hidden: null /* a Set of worlds that calm.js, if it is there, leaves out for a while; it counts up .changes */, homes: null /* and a Map of those that it has set aside */, settle, changes: 0, seed, season, N, cell, pose, stir, each, centres, distance}
   return atlas
 }
