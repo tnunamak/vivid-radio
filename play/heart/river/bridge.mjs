@@ -76,13 +76,13 @@ export function createBridge({cuesFrom}){
         view.phase=quiet>QUIET?"held":"playing"
         if(!closed&&(unknown>UNKNOWN||sea&&t>sea.ends-SHORE))close()
         if(view.phase==="playing")m.run(dt,heard,take)
-        if(m.s.over){view.phase="over";view.winner=m.s.winner;career=after(career,m.s)}
+        if(m.s.over){view.phase="over";shown.end();career=after(career,m.s)}
       }else view.over+=dt
       show(dt);return view
     },
     /** The match is over now, whatever it is doing, and the sea has its water back. */
     stop(){
-      if(running()){m.leave();view.winner=m.s.winner;career=after(career,m.s)}
+      if(running()){m.leave();shown.end();career=after(career,m.s)}
       view.phase="off";view.count=0;owner=null;const water=sea;sea=null;water?.give()
     },
   }
