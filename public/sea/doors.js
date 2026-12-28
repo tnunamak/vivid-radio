@@ -1,14 +1,15 @@
-// Games in the sea (?sea=play). An opening in the picture is a real hole (post.js), and under the picture lies the page of the phone games,
-// showing one of them being played. So whatever stands before the opening hides the game, the light of the sea falls over its edge, and
-// going in changes nothing on the screen: the hole has simply become everything. Every game works, and none of them knows about the sea.
+// Games in the sea (?sea=play). Now and then an opening comes past, and in it one of today's games is to be seen: one flat picture that
+// lies as if far behind the opening. A touch flies in. When the picture is everything the same picture lies over the page as an image,
+// the sea rests, and only then the game's page starts under it. It fades when the game has drawn itself. Leaving takes the page away
+// again, with all that it held. So the sea and a game never run side by side, and whoever only listens pays for one small picture.
 //
-// door.js carries the lens through. This file keeps the page behind the hole, the words beside it, and who has the touches.
+// door.js carries the lens there and back. This file has the picture, the page, the words beside the opening, and the way back.
+// No game knows about the sea: the games page hears of it by seaDoor alone (play/next/page.mjs).
 import * as THREE from "/vendor/three-160.module.js"
 import * as door from "./door.js"
 import * as pearls from "./pearls.js"
 export const parts = {door, pearls}
 
-export const SHELF = ["sun", "bowl", "swallow", "moon", "drum", "splash", "root", "honey", "after", "cake", "pleat", "lead"] // the two with depth first
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
 /** Where a finger asks the lead to swim, from the middle of the picture: -1..1 each way. Near the middle means straight on. */
@@ -25,12 +26,15 @@ export function openingOn(gate, camera, box, v = new THREE.Vector3()) {
   const deep = -v.z; v.applyMatrix4(camera.projectionMatrix)
   return {x: box.left + (v.x + 1) / 2 * box.width, y: box.top + (1 - v.y) / 2 * box.height, r: gate.R * gate.open * camera.projectionMatrix.elements[5] / deep * box.height / 2, deep}
 }
-/** The page behind is small and far while the opening is, always covers it, and lies exactly in its place once the opening is everything. */
+/** The picture behind is small and far while the opening is, always covers it, and lies exactly in its place once the opening is everything. */
 export function layBehind(hole, wide, high) {
   if (!hole) return {s: 1, x: 0, y: 0}
   const s = clamp(hole.r * 3 / Math.min(wide, high), .02, 1), room = clamp((1 - s) / .45, 0, 1) // it slides home as it fills the picture
   return s === 1 ? {s, x: 0, y: 0} : {s, x: (hole.x - wide / 2) * room, y: (hole.y - high / 2) * room}
 }
+
+/** How much of a picture shows where it has to cover a box, as object-fit: cover does it: the share of its width and of its height. */
+export const covers = (picture, box) => { const k = picture / box; return k > 1 ? [1 / k, 1] : [1, k] }
 
 /** The phone's own Back leads to the sea and never off the page: one step in the history from the moment somebody sets out until they are home. */
 export function createTrail(history) {
@@ -46,77 +50,88 @@ export function createTrail(history) {
   trail.clear(); return trail // the page was loaded again inside a game: nobody is in one now
 }
 
-export function createDoors({reduced, wake, setImmersive, visible = () => true, page = window}) {
-  const {document} = page, style = document.createElement("style"), frame = document.createElement("iframe"), sign = document.createElement("button")
-  style.textContent = `#doorGame{position:fixed;z-index:0;left:0;top:calc(-1 * var(--lift));width:100%;height:100%;border:0;pointer-events:none;visibility:hidden;transform-origin:50% 50%}
-body.atDoor{--lift:0px}#abyss,#doorGame{transition:top .9s cubic-bezier(.4,0,.2,1)}
-body.atDoor :is(.shell,.welcome,#rising){visibility:hidden}
-#doorSign{position:fixed;z-index:1;left:0;top:0;min-height:48px;padding:8px 20px;border-radius:28px;border:0;background:#06111bb8;color:var(--paper);font:650 16px/1.2 var(--font);white-space:nowrap;opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s;cursor:pointer;backdrop-filter:blur(10px)}
-#doorSign small{display:block;font:500 13px/1.3 var(--font);opacity:.85;margin-top:2px}#doorSign.on{opacity:1;visibility:visible}#abyss.gone{visibility:hidden}#abyss.fades{opacity:0;transition:opacity .35s}`
-  frame.id = "doorGame"; frame.title = "A game"; frame.tabIndex = -1; frame.setAttribute("aria-hidden", "true"); sign.id = "doorSign"; sign.type = "button"; const title = document.createElement("span"), told = document.createElement("small"); sign.append(title, told); document.head.append(style); document.body.append(sign)
-  let world = null, canvas = null, inside = false, count = 0, game = "", loading = false, left = 0, turned = false, hole = null, sized = [0, 0]
-  const lab = () => { try { const it = frame.contentWindow?.lab; return it?.desk ? it : null } catch { return null } }
-  const show = () => { // the next game, as soon as there is a door to see it through
-    game = SHELF[count++ % SHELF.length]; const it = lab(); if (it) { it.peek(game); it.rest(true); return }
-    if (!loading) { loading = true; frame.src = "/play/?inside#" + game }
+/** Where the canvas lies on a picture that is laid behind it: the picture's point under the canvas' first corner, and how much of the picture it spans. */
+export const onStill = ({s, x, y}, box, wide, high, [across, down]) => [(box.left - wide / 2 - x) / (s * wide) * across + .5, (box.top - high / 2 - y) / (s * high) * down + .5, box.width / (s * wide) * across, box.height / (s * high) * down]
+
+const STILL = 512, SPOKEN = 5000, LONG = 6000 // dots from top to bottom of the picture in the opening; how long the words stay after a touch; when the way out is offered during a long wait
+export function createDoors({reduced, wake, setImmersive, visible = () => true, page = window, next = null}) {
+  const {document} = page, el = (kind, more) => Object.assign(document.createElement(kind), more), style = el("style"), sign = el("button", {id: "doorSign", type: "button"}), cover = el("div", {id: "doorCover"}), image = el("img", {alt: ""}), out = el("button", {type: "button", textContent: "To the sea"})
+  style.textContent = `#doorGame,#doorCover{position:fixed;z-index:0;left:0;top:0;width:100%;height:100%;border:0}
+#doorCover{z-index:1;opacity:0;visibility:hidden;background:#06111b;transition:opacity .35s,visibility .35s}#doorCover.on{opacity:1;visibility:visible}#doorCover img{width:100%;height:100%;object-fit:cover;display:block}
+#doorCover button{position:absolute;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s}#doorCover.long button{opacity:1;visibility:visible}
+body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.atDoor :is(.shell,.welcome,#rising){visibility:hidden}#abyss.gone{visibility:hidden}
+#doorSign,#doorCover button{min-height:48px;padding:8px 20px;border-radius:28px;border:0;background:#06111bb8;color:var(--paper);font:650 16px/1.2 var(--font);white-space:nowrap;cursor:pointer}
+#doorSign{position:fixed;z-index:1;left:0;top:0;opacity:0;pointer-events:none;transition:opacity .5s}#doorSign:is(.on,:focus-visible){opacity:1;pointer-events:auto}`
+  cover.append(image, out); sign.hidden = true; document.head.append(style); document.body.append(cover, sign)
+  let world = null, canvas = null, frame = null, inside = false, away = false, turned = false, hole = null, game = null, still = null, asks = 0, asking = false, speaks = false, hush = 0, first = true, slow = 0, sized = [0, 0], seen = false
+  const KEY = "jj-sea-door", kept = () => { try { return page.localStorage.getItem(KEY) } catch { return null } }, keep = id => { try { page.localStorage.setItem(KEY, id) } catch { /* then the turns begin again */ } }
+  const dear = () => !!page.navigator?.connection?.saveData, choose = next ?? (async (last, first) => (await import("/play/next/seen.mjs")).next(last, first))
+  // The next game and its picture, a few seconds before its door is due. It is read away from the page's own thread. A door without a picture does not come.
+  async function fetchStill() {
+    const mine = ++asks; asking = true
+    try {
+      const it = await choose(kept(), first), answer = await page.fetch(it.picture); if (!answer.ok) throw Error(it.picture)
+      const small = await page.createImageBitmap(await answer.blob(), {resizeHeight: STILL, resizeQuality: "high"})
+      if (mine !== asks) return small.close()
+      still?.close?.(); still = small; game = it; image.src = it.picture; first = false; title(it.name)
+    } catch { if (mine === asks) setTimeout(() => { asking = false }, 30000); return } // a weak signal: again a little later
+    asking = false
   }
-  const name = () => { const it = lab(); return it?.desk.game?.id === game ? it.desk.game.name : "" }
-  // Said on the first sign, before anybody plays. Afterwards it stands on the game's own pause sheet, with the way to turn it off.
-  const KEY = "jj-sea-door", been = () => { try { return page.localStorage.getItem(KEY) === "1" } catch { return false } }
-  function arrive() { // from here on the game has the glass
-    try { page.localStorage.setItem(KEY, "1") } catch { /* then it is said again */ }
-    inside = true; if (turned) return leave() // Back was pressed on the way in
-    trail.set(); frame.style.pointerEvents = "auto"; frame.style.transform = ""; frame.removeAttribute("aria-hidden"); sign.classList.remove("on")
-    const it = lab(); if (!it) return leave(); it.out = leave; it.enter(); frame.focus({preventScroll: true})
+  const title = name => { sign.textContent = "Play " + name; sized = [0, 0] }
+  function enter() {
+    if (inside || away || !game || !still) return false
+    if (reduced.matches ? !world?.water.door?.ready : !world?.water.door?.enter()) return false
+    set(); if (reduced.matches) arrive(); return true // no flight for whoever asked for less motion: the picture comes up over the sea
   }
-  function rest() { doors.inside = true; canvas.classList.add("gone") }
+  const set = () => { away = true; keep(game.id); sign.hidden = true; document.body.classList.add("atDoor"); trail.set() }
+  function arrive() { // the picture is everything
+    if (turned) { turned = false; return back() } // Back was pressed on the way in
+    inside = true; cover.classList.add("on"); setTimeout(() => { if (inside && !frame) begin() }, 400)
+  }
+  function begin() {
+    doors.inside = true; canvas.classList.add("gone"); const mine = frame = el("iframe", {id: "doorGame", title: game.name}); slow = setTimeout(() => cover.classList.add("long"), LONG)
+    page.seaDoor = {drawn() { if (frame !== mine) return; clearTimeout(slow); cover.classList.remove("on", "long"); mine.focus({preventScroll: true}) }, leave() { if (frame === mine) leave() }}
+    mine.src = game.page; cover.before(mine)
+  }
   function leave() {
     if (!inside) return
-    inside = turned = false; doors.inside = false; frame.style.pointerEvents = "none"; frame.setAttribute("aria-hidden", "true"); frame.blur(); canvas.classList.remove("gone", "fades")
-    const it = lab(); if (it?.desk.screen === "play") it.go("pause"); it?.rest(true)
-    if (reduced.matches || !world?.water.door?.leave()) home()
-    wake()
+    inside = false; clearTimeout(slow); cover.classList.remove("long"); cover.classList.add("on")
+    const goes = () => { // the picture lies over it again: now the game may go, and the sea comes back behind the picture
+      frame?.remove(); frame = null; delete page.seaDoor; doors.inside = false; canvas.classList.remove("gone"); back(); wake()
+    }
+    frame ? setTimeout(goes, 360) : goes()
   }
-  function home() { turned = false; trail.clear(); document.body.classList.remove("atDoor"); frame.style.visibility = "hidden"; setImmersive(false); game = "" }
-  function enter() {
-    const it = lab(); if (inside || !it?.able || !world?.water.door?.ready) return false
-    sign.classList.remove("on"); document.body.classList.add("atDoor"); it.rest(false)
-    if (reduced.matches) { frame.style.visibility = "visible"; frame.style.transform = ""; canvas.classList.add("fades"); arrive(); setTimeout(() => inside && rest(), 400); return true } // no flight for whoever asked for less motion
-    trail.set(); world.water.door.enter(); return true
-  }
-  sign.onclick = enter
-  const trail = createTrail(page.history), back = () => { const stage = () => world?.water.door?.stage; if (trail.moved()) { if (inside) leave(); else turned = stage() === "go" } trail.fit(inside || !!stage()) }; page.addEventListener("popstate", back)
-  // The game's page began again under somebody who is in it ("Try again" after a weak signal): let them in once more.
-  frame.addEventListener("load", async () => { if (!inside) return; for (let i = 0; i < 100 && inside && !lab(); i++) await new Promise(done => setTimeout(done, 100)); const it = lab(); if (inside && it) { it.out = leave; it.enter() } })
+  function back() { const flies = !reduced.matches && world?.water.door?.leave(); requestAnimationFrame(() => requestAnimationFrame(() => { if (!inside) cover.classList.remove("on") })); if (!flies) home() }
+  function home() { away = turned = false; trail.clear(); document.body.classList.remove("atDoor"); setImmersive(false) } // the opening may still be there with its picture, and somebody may go in again
+  const drop = () => { asks++; asking = false; game = null; still?.close?.(); still = null; sign.hidden = true } // once the opening has gone: the next one shows another game
+  sign.onclick = enter; out.onclick = leave
+  const trail = createTrail(page.history), moved = () => { if (trail.moved()) { if (inside) leave(); else turned = away && world?.water.door?.stage === "go" } trail.fit(away) }; page.addEventListener("popstate", moved)
   const doors = {
     inside: false, // the sea may rest
     /** A sea was built: the first one, or again for a turned phone or a new song. Whoever is in a game stays in it, and the new sea waits behind. */
-    built(now, on) { world = now; canvas = on; left = 0; if (frame.parentNode !== canvas.parentNode || frame.nextSibling !== canvas) canvas.before(frame); if (inside) rest(); else home() },
+    built(now, on) { world = now; canvas = on; if (inside) { if (doors.inside) canvas.classList.add("gone") } else if (away) { cover.classList.remove("on"); home() } },
     /** After every picture of the sea. */
     picture(now, on) {
-      if (now !== world) { doors.built(now, on); if (inside) return }
+      if (now !== world) doors.built(now, on)
       const {portal, door: way} = world.water; if (!portal || !way) return
-      const gate = portal.gate, there = portal.state !== "away" && portal.door && gate, wide = page.innerWidth, high = page.innerHeight
-      way.offer = visible(); way.able = !game || !!lab()?.able
-      if (way.stage === "in") { if (!inside) arrive(); else if (way.age > .9) rest(); return }
-      if (!there) { if (game && !way.stage) { game = ""; lab()?.rest(true); frame.style.visibility = "hidden"; sign.classList.remove("on") } if (!way.stage && (left || document.body.classList.contains("atDoor"))) { left = 0; home() } return }
-      if (!game) show()
-      if (way.stage === "go" && !document.body.classList.contains("atDoor")) { trail.set(); document.body.classList.add("atDoor"); sign.classList.remove("on") } // somebody swam in
-      if (!way.stage && left) { left = 0; home(); return }
-      if (way.stage === "back" || way.stage === "home") { left = 1; if (way.stage === "home") { frame.style.visibility = "hidden"; document.body.classList.remove("atDoor") } return }
-      if (inside && !way.stage) return // let in without a flight (less motion): the game lies in its place already
-      const box = canvas.getBoundingClientRect(); hole = openingOn(gate, world.camera, box)
-      const it = lab(), seen = hole && hole.r > 6 && hole.x > -hole.r && hole.x < wide + hole.r && hole.y > -hole.r && hole.y < high + hole.r, going = way.stage === "go"
-      frame.style.visibility = seen || going ? "visible" : "hidden"
-      const near = hole && hole.r > Math.min(wide, high) * .07; if (it && it.rests === !!(near || going)) it.rest(!(near || going)) // a far one is a still picture
-      const lay = layBehind(hole, wide, high); frame.style.transform = lay.s === 1 && !lay.x && !lay.y ? "" : `translate(${lay.x.toFixed(1)}px,${lay.y.toFixed(1)}px) scale(${lay.s.toFixed(4)})`
-      const label = seen && near && way.ready && it?.able && name(), says = label ? "Play " + label : ""
-      if (says) { if (title.textContent !== says) { title.textContent = says; told.textContent = been() ? "" : "Plays are recorded without names"; sized = [sign.offsetWidth, sign.offsetHeight] } const [w, h] = sized; sign.style.transform = `translate(${clamp(hole.x - w / 2, 12, wide - w - 12).toFixed(1)}px,${clamp(hole.y + hole.r * 1.05 + 10, world.water.looks ? 116 : 84, high * .74 - h).toFixed(1)}px)` }
-      sign.classList.toggle("on", !!says)
+      const there = portal.state !== "away" && !!portal.door && !!portal.gate, wide = page.innerWidth, high = page.innerHeight
+      way.offer = visible() && !dear(); way.still = still; way.able = !!still
+      if (way.offer && way.soon && !still && !asking && !there) fetchStill()
+      if (away) { if (inside) return; if (way.stage === "in") arrive(); else if (!way.stage) home() }
+      else if (way.stage === "go") set() // somebody swam in
+      if (!there) { hole = way.view = null; sign.hidden = true; if (seen && !away) drop(); seen = false; return }
+      const box = canvas.getBoundingClientRect(); hole = openingOn(portal.gate, world.camera, box); seen = true
+      const lay = layBehind(hole, wide, high); way.view = still && {still, lay: onStill(lay, box, wide, high, covers(still.width / still.height, wide / high))}
+      const open = !away && hole && way.ready && !!game && hole.x > -hole.r && hole.x < wide + hole.r && hole.y > -hole.r && hole.y < high + hole.r
+      if (sign.hidden === !!open) sign.hidden = !open
+      if (!open) return
+      if (!sized[0]) sized = [sign.offsetWidth, sign.offsetHeight]
+      const [w, h] = sized; sign.style.transform = `translate(${clamp(hole.x - w / 2, 12, wide - w - 12).toFixed(1)}px,${clamp(hole.y + hole.r * 1.05 + 10, world.water.looks ? 116 : 84, high * .74 - h).toFixed(1)}px)`
+      sign.classList.toggle("on", way.near || speaks) // no words until somebody comes near or touches the sea
     },
-    /** A tap on the opening itself is the plainest way in. */
-    tap(e) { return !!hole && Math.hypot(e.clientX - hole.x, e.clientY - hole.y) < Math.max(hole.r * 1.1, 44) && enter() },
-    dispose() { page.removeEventListener("popstate", back); trail.clear(); inside = false; frame.remove(); sign.remove(); style.remove(); document.body.classList.remove("atDoor") },
+    /** A tap on the opening itself is the plainest way in. A tap beside it brings its name. */
+    tap(e) { if (away) return false; speaks = true; clearTimeout(hush); hush = setTimeout(() => { speaks = false }, SPOKEN); return !!hole && Math.hypot(e.clientX - hole.x, e.clientY - hole.y) < Math.max(hole.r * 1.1, 44) && enter() },
+    dispose() { page.removeEventListener("popstate", moved); trail.clear(); clearTimeout(slow); clearTimeout(hush); drop(); inside = away = false; delete page.seaDoor; for (const it of [frame, cover, sign, style]) it?.remove(); document.body.classList.remove("atDoor") },
   }
   return doors
 }

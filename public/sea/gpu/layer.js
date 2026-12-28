@@ -4,6 +4,7 @@
 // Nothing is drawn when a draw is called. A pass is written down, and handed to the card when it is known how it ends: a picture with four
 // samples then becomes one with one sample inside the card, and what is thrown away is never written to memory.
 import {covered, filled} from "./lift.js"
+import {deadline, fault} from "./wait.js"
 import {FORMATS, describe, samplerOf, switchKey, switches, targetKey, vertexLayout} from "./state.js"
 
 const RING = 1 << 20, SAMPLER = /^([iu]?)sampler(2D|3D|Cube|2DArray)$/, VIEWS = {"2D": "2d", "3D": "3d", Cube: "cube", "2DArray": "2d-array"}
@@ -11,18 +12,20 @@ const TARGETS = {0xde1: "2D", 0x806f: "3D", 0x8513: "Cube", 0x8c1a: "2DArray"}
 const TYPES = {float: 0x1406, vec2: 0x8b50, vec3: 0x8b51, vec4: 0x8b52, int: 0x1404, ivec2: 0x8b53, ivec3: 0x8b54, ivec4: 0x8b55, bool: 0x8b56, bvec2: 0x8b57, bvec3: 0x8b58, bvec4: 0x8b59, mat2: 0x8b5a, mat3: 0x8b5b, mat4: 0x8b5c, uint: 0x1405, uvec2: 0x8dc6, uvec3: 0x8dc7, uvec4: 0x8dc8,
   sampler2D: 0x8b5e, sampler3D: 0x8b5f, samplerCube: 0x8b60, sampler2DArray: 0x8dc1, isampler2D: 0x8dca, usampler2D: 0x8dd2}
 const WIDE = {vec2: 2, vec3: 3, vec4: 4, ivec2: 2, ivec3: 3, ivec4: 4, uvec2: 2, uvec3: 3, uvec4: 4, bvec2: 2, bvec3: 3, bvec4: 4}
-const cannot = what => { throw Error("webgpu: " + what) }
+const cannot = what => { throw fault("call", "webgpu: " + what) }
 
 /**
  * @param {{device: GPUDevice, canvas: HTMLCanvasElement, context: GPUCanvasContext, format: string, family?: string, attributes?: object,
- *   translate: (vertex: string, fragment: string) => object, smooth?: boolean, eager?: boolean}} given
+ *   translate: (vertex: string, fragment: string) => object, smooth?: boolean, eager?: boolean, failed?: (why: Error) => void, lost?: (info: object) => void}} given
+ * failed(error), lost(info): called when a program cannot be had, or when the device is gone and nobody asked for it.
  * translate: gives a program's parts (lift.js) and `ready`, a promise of {vertex, fragment} in WGSL, or `code` as well if it is there already.
+ * patience: so long may a pipeline or a program take that somebody waits for (`most`: with all that comes before it), and so many works may wait. Then it has failed.
  * eager: wait for a pipeline instead of leaving the thing out of the picture until it stands. For checks and films.
  */
-export function createLayer({device, canvas, context, format, family = "", attributes = {}, translate, smooth = device.features.has("float32-filterable"), eager = false}) {
+export function createLayer({device, canvas, context, format, family = "", attributes = {}, translate, failed = () => {}, lost: dropped = () => {}, patience = {ms: 20e3, most: 300e3, works: 20e3}, smooth = device.features.has("float32-filterable"), eager = false}) {
   const {queue, limits} = device, U = GPUTextureUsage, B = GPUBufferUsage
   let encoder = null, serial = 1, pass = null, lost = false, nextId = 1, pending = 0
-  const counts = {draws: 0, left: 0, passes: 0, pipelines: 0, submits: 0, binds: 0}
+  const counts = {draws: 0, left: 0, waited: 0, passes: 0, pipelines: 0, submits: 0, binds: 0, ready: 0, programs: 0, read: 0}
 
   // --- the state as WebGL holds it ------------------------------------------------------------------------------------
   let s = switches(), switched = true, stateKey = "", stateId = 0; const stateIds = new Map(), idOf = (map, key) => { let id = map.get(key); if (id === undefined) map.set(key, id = map.size + 1); return id }
@@ -36,49 +39,84 @@ export function createLayer({device, canvas, context, format, family = "", attri
   const ring = new Uint8Array(RING), ringBuffer = device.createBuffer({size: RING, usage: B.UNIFORM | B.COPY_DST}), step = limits.minUniformBufferOffsetAlignment; let ringAt = 0
 
   // --- sending ---------------------------------------------------------------------------------------------------------
-  const commands = () => encoder ?? (encoder = device.createCommandEncoder(), owed.length && !paying && pay(), encoder)
+  // Everything that reaches the card goes through run(), in the order in which it was called. As a rule it goes at once. When a pass has to be whole and a
+  // pipeline of it does not stand yet, that pass waits, and so does all that comes after it, each with the values it was given: writes, copies, passes, deletions
+  // and fences. WebGL would hold up the page for so long. Here the page goes on, and sees by its fences that the card is behind.
+  let held = null, some = false // some: commands stand in the encoder, or will
+  let left = false // left: whoever holds the layer is done with it
+  const run = (work, needs = null) => {
+    if (left || lost) return; if (!held && !needs?.some(x => !x.gpu)) return work()
+    held ??= []; held.push({work, needs}); if (held.length > patience.works) giveUp("too much waits for a pipeline") }
+  function resume() { if (!held) return; const all = held; let i = 0; try { while (i < all.length && !all[i].needs?.some(x => !x.gpu)) all[i++].work() } finally { if (held) held = i < all.length ? all.slice(i) : null } }
+  // Whatever somebody waits for has its own clock: a pipeline that a drawing asked for, whether the drawing waits or was left out, and a program of which the page
+  // heard that it is not ready, for then it draws nothing of it and asks again. A thing must not be missing for good. Programs are read one by one and pipelines go
+  // to the card in turn (`turn`, none yet: Infinity), so the clock begins anew when something before it in the line has come. What comes behind it does not count.
+  // Of a thing that has no place in the line yet nobody knows what is before it: all that comes counts, but not for ever (`most`).
+  const wanted = new Set(); let turns = 0
+  const want = x => { if (x.gpu || x.clock || eager || left || lost) return; x.clock = deadline(patience.ms, () => giveUp("a program or pipeline never came"), {most: patience.most}); wanted.add(x) }
+  const came = x => { x.clock?.stop(); x.clock = null; wanted.delete(x) }, moved = turn => { for (const x of wanted) if (x.turn > turn) x.clock.again() }
+  const forget = () => { held = null; for (const x of wanted) came(x); encoder = pass = null }, giveUp = why => { left = true; forget(); failed(fault("slow", "webgpu: " + why)) }
+  const commands = () => encoder ??= device.createCommandEncoder(), record = (work, needs) => { some = true; run(work, needs) }
+  const store = (to, at, bytes, from, many) => { if (held) { const own = bytes.slice(from, from + many); run(() => queue.writeBuffer(to, at, own)) } else queue.writeBuffer(to, at, bytes, from, many) }
+  const drop = thing => run(() => thing.destroy())
   function submit() {
-    closePass(); if (!encoder && owed.some(o => o.pass?.draws.every(d => d.pipeline.gpu))) commands(); if (!encoder) return
-    if (ringAt) queue.writeBuffer(ringBuffer, 0, ring, 0, ringAt)
-    queue.submit([encoder.finish()]); encoder = null; ringAt = 0; serial++; counts.submits++; screen.view = null
+    closePass(); if (!some) { if (ringAt) { ringAt = 0; serial++ } return } // values that no command reads are forgotten
+    if (ringAt) store(ringBuffer, 0, ring, 0, ringAt)
+    run(() => { if (encoder) queue.submit([encoder.finish()]); encoder = null; screen.view = null }); // none when its only pass was for a canvas of another size
+    some = false; ringAt = 0; serial++; counts.submits++
+  }
+  /** Draws one picture until nothing is missing in it. What waits is drawn once: another picture of the same behind it would only pile up, and a card that gets
+   * dozens in one go can lose the device. So it is drawn again only when things were left out, some of them have come, and the card is done with the last one. */
+  async function whole(draw, goes = () => true) {
+    const rest = () => new Promise(done => setTimeout(done, 20)), on = () => goes() && !lost && !left
+    while (on()) {
+      const was = counts.left; draw(); submit(); while (held && on()) await rest(); if (!on()) break; if (counts.left === was) return true
+      let idle = false; const had = counts.ready, done = () => { idle = true }; queue.onSubmittedWorkDone().then(done, done)
+      do await rest(); while (on() && (!idle || pending && counts.ready === had))
+    }
+    return false
   }
   // A write to memory happens before every command that has not left yet, so what those commands use must leave first.
+  const copy = (from, to, w, h) => record(() => commands().copyTextureToTexture(from, to, [w, h, 1]))
   const settle = thing => { if (thing.used === serial) submit() }
-  let left = false; device.lost.then(() => { lost = true; if (!left) canvas.dispatchEvent(new Event("webglcontextlost", {cancelable: true})) })
+  device.lost.then(info => { lost = true; forget(); if (left) return; dropped(info); canvas.dispatchEvent(new Event("webglcontextlost", {cancelable: true})) })
 
   // --- textures --------------------------------------------------------------------------------------------------------
   const samplers = new Map(), samplerFor = p => { const d = samplerOf(p, p.smooth), k = Object.values(d).join(); let x = samplers.get(k); if (!x) samplers.set(k, x = device.createSampler(d)); return x }
-  const newTexture = () => ({id: nextId++, gpu: null, kind: null, format: null, w: 0, h: 0, d: 1, levels: 0, usage: 0, used: 0, views: new Map(), look: {min: 0x2702, mag: 0x2601, s: 0x2901, t: 0x2901, r: 0x2901, anisotropy: 1, smooth: true}, sampler: null, whole: null})
+  const newTexture = () => ({id: nextId++, gpu: null, kind: null, format: null, w: 0, h: 0, d: 1, levels: 0, usage: 0, used: 0, views: new Map(), look: {min: 0x2702, mag: 0x2601, s: 0x2901, t: 0x2901, r: 0x2901, anisotropy: 1, smooth: true}, sampler: null, whole: null, top: 1000}) // top: the smallest size that is made and read, in steps down from the first
   const bound = target => { const kind = TARGETS[target] ?? (target >= 0x8515 && target <= 0x851a ? "Cube" : cannot("a texture target 0x" + target.toString(16))); return units[unit][kind] ?? cannot("no texture is bound") }
   const sizes = t => Math.floor(Math.log2(Math.max(t.w, t.h, t.kind === "3D" ? t.d : 1))) + 1
+  let made = 0 // counts whatever gets another size, format or memory
   function allocate(t, levels, usage) { // also again, larger or for more uses, with what it held
-    const was = t.gpu, had = t.levels; t.levels = levels; t.usage = usage | U.TEXTURE_BINDING | U.COPY_DST | U.COPY_SRC
+    made++; const was = t.gpu, had = t.levels; t.levels = levels; t.usage = usage | U.TEXTURE_BINDING | U.COPY_DST | U.COPY_SRC
     t.gpu = device.createTexture({size: [t.w, t.h, t.d], dimension: t.kind === "3D" ? "3d" : "2d", mipLevelCount: levels, sampleCount: t.samples ?? 1, format: t.format.name, usage: t.samples > 1 ? U.RENDER_ATTACHMENT | U.TEXTURE_BINDING : t.usage})
     t.views.clear(); t.whole = null
-    if (was) { closePass(); for (let l = 0; l < Math.min(had, levels); l++) commands().copyTextureToTexture({texture: was, mipLevel: l}, {texture: t.gpu, mipLevel: l}, [Math.max(1, t.w >> l), Math.max(1, t.h >> l), t.kind === "3D" ? Math.max(1, t.d >> l) : t.d]); submit(); was.destroy() }
+    if (was) { closePass(); for (let l = 0; l < Math.min(had, levels); l++) { const to = t.gpu, size = [Math.max(1, t.w >> l), Math.max(1, t.h >> l), t.kind === "3D" ? Math.max(1, t.d >> l) : t.d]; record(() => commands().copyTextureToTexture({texture: was, mipLevel: l}, {texture: to, mipLevel: l}, size)) } submit(); drop(was) }
   }
   function shape(t, kind, name, w, h, d, levels) { // a texture gets its size
-    const f = FORMATS[name] ?? cannot("the picture format 0x" + name.toString(16)); if (t.gpu) { settle(t); t.gpu.destroy(); t.gpu = null }
+    const f = FORMATS[name] ?? cannot("the picture format 0x" + name.toString(16)); if (t.gpu) { settle(t); drop(t.gpu); t.gpu = null }
     t.kind = kind; t.format = f; t.w = w; t.h = h; t.d = d; t.look.smooth = !f.depth && (smooth || !/32float/.test(f.name)); t.sampler = null; allocate(t, levels, levels > 1 || f.depth ? U.RENDER_ATTACHMENT : 0)
   }
   const usable = (t, usage, levels) => { if ((t.usage & usage) !== usage || t.levels < levels) allocate(t, Math.max(t.levels, levels), t.usage | usage) }
   const viewOf = (t, level, layer) => { const k = level * 64 + layer; let v = t.views.get(k); if (!v) t.views.set(k, v = t.gpu.createView({dimension: "2d", baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: layer, arrayLayerCount: 1})); return v }
-  const wholeView = t => t.whole ??= t.gpu.createView({dimension: VIEWS[t.kind], ...(t.format.depth && {aspect: "depth-only"})})
+  const wholeView = t => t.whole ??= t.gpu.createView({dimension: VIEWS[t.kind], mipLevelCount: Math.min(t.levels, t.top + 1), ...(t.format.depth && {aspect: "depth-only"})})
   const blanks = {}, blank = kind => blanks[kind] ??= (() => { const t = newTexture(); shape(t, kind, 0x8058, 1, 1, kind === "Cube" ? 6 : 1, 1); for (let i = 0; i < t.d; i++) queue.writeTexture({texture: t.gpu, origin: [0, 0, i]}, new Uint8Array([0, 0, 0, 255]), {bytesPerRow: 4}, [1, 1, 1]); return t })()
+  const still = (image, w, h) => { const c = new OffscreenCanvas(w, h); c.getContext("2d").drawImage(image, 0, 0); return c } // the page may paint over it, or close it, before its turn comes
   function fill(t, level, x, y, z, w, h, d, type, data, from = 0) {
     if (data == null || !w || !h || !d) return; settle(t)
-    if (!ArrayBuffer.isView(data)) { usable(t, U.RENDER_ATTACHMENT, level + 1); queue.copyExternalImageToTexture({source: data, flipY: !!unpack[0x9240]}, {texture: t.gpu, mipLevel: level, origin: [x, y, z], premultipliedAlpha: !!unpack[0x9241]}, [w, h]); return }
+    if (!ArrayBuffer.isView(data)) { usable(t, U.RENDER_ATTACHMENT, level + 1); if (held) data = still(data, w, h); const to = t.gpu, flipY = !!unpack[0x9240], premultipliedAlpha = !!unpack[0x9241]; run(() => queue.copyExternalImageToTexture({source: data, flipY}, {texture: to, mipLevel: level, origin: [x, y, z], premultipliedAlpha}, [w, h])); return }
     if (unpack[0x9241]) cannot("numbers that are to be multiplied by their alpha")
     const {bytes, type: own} = t.format; if (type !== own) cannot(`numbers of type 0x${type.toString(16)} for ${t.format.name}`)
     const align = unpack[0xcf5], long = Math.ceil((unpack[0xcf2] || w) * bytes / align) * align, high = unpack[0x806e] || h, start = from * data.BYTES_PER_ELEMENT + unpack[0xcf4] * bytes + (unpack[0xcf3] + unpack[0x806d] * high) * long
     let all = new Uint8Array(data.buffer, data.byteOffset + start, Math.min(data.byteLength - start, long * high * d))
     if (unpack[0x9240]) { const turned = new Uint8Array(long * high * d); for (let k = 0; k < d; k++) for (let r = 0; r < h; r++) turned.set(all.subarray((k * high + r) * long, (k * high + r) * long + w * bytes), (k * high + h - 1 - r) * long); all = turned }
-    queue.writeTexture({texture: t.gpu, mipLevel: level, origin: [x, y, z]}, all, {bytesPerRow: long, rowsPerImage: high}, [w, h, d])
+    const to = t.gpu; if (held && all.buffer === data.buffer) all = all.slice(); run(() => queue.writeTexture({texture: to, mipLevel: level, origin: [x, y, z]}, all, {bytesPerRow: long, rowsPerImage: high}, [w, h, d]))
   }
 
   // --- small passes of our own: smaller sizes, one depth from four, clearing a part -----------------------------------------
   const own = new Map(), CORNER = "@vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{return vec4f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.,D,1.);}"
   function ownPipeline(key, code, target, more) { let p = own.get(key); if (!p) { const module = device.createShaderModule({code}); own.set(key, p = device.createRenderPipeline({layout: "auto", vertex: {module}, fragment: {module, targets: target}, ...more})) } return p }
+  function small(p, group, colour, depth) { counts.passes++; record(() => { const e = commands().beginRenderPass({colorAttachments: colour ? [{view: colour, loadOp: "clear", storeOp: "store"}] : [], ...(depth && {depthStencilAttachment: {view: depth, depthLoadOp: "clear", depthClearValue: 1, depthStoreOp: "store"}})}); e.setPipeline(p); e.setBindGroup(0, group); e.draw(3); e.end() }) }
   function shrink(t) {
     if (t.format.depth) cannot("smaller sizes of a depth"); usable(t, U.RENDER_ATTACHMENT, sizes(t)); closePass()
     if (t.kind === "3D") cannot("smaller sizes of a room")
@@ -87,20 +125,20 @@ export function createLayer({device, canvas, context, format, family = "", attri
       : "@group(0)@binding(0) var a:texture_2d<f32>;@group(0)@binding(1) var s:sampler;@fragment fn f(@builtin(position) p:vec4f)->@location(0) vec4f{let n=vec2f(max(textureDimensions(a)/2u,vec2u(1u)));return textureSampleLevel(a,s,p.xy/n,0.);}"), [{format: t.format.name}])
     const sampler = exact ? null : samplerFor({min: 0x2601, mag: 0x2601, s: 0x812f, t: 0x812f, r: 0x812f, anisotropy: 1, smooth: true})
     t.steps ??= new Map(); if (t.steps.of !== t.gpu) { t.steps = new Map(); t.steps.of = t.gpu }
-    for (let layer = 0; layer < t.d; layer++) for (let l = 1; l < t.levels; l++) {
+    for (let layer = 0; layer < t.d; layer++) for (let l = 1; l < t.levels && l <= t.top; l++) {
       const k = l * 64 + layer; let g = t.steps.get(k); if (!g) t.steps.set(k, g = device.createBindGroup({layout: p.getBindGroupLayout(0), entries: [{binding: 0, resource: viewOf(t, l - 1, layer)}, ...(sampler ? [{binding: 1, resource: sampler}] : [])]}))
-      const e = commands().beginRenderPass({colorAttachments: [{view: viewOf(t, l, layer), loadOp: "clear", storeOp: "store"}]}); e.setPipeline(p); e.setBindGroup(0, g); e.draw(3); e.end(); counts.passes++
+      small(p, g, viewOf(t, l, layer))
     }
     t.used = serial
   }
   function convert(a, b) { // WebGL copies between two kinds of numbers. Here that is a drawing
     usable(b.t, U.RENDER_ATTACHMENT, b.level + 1); const p = ownPipeline("convert" + b.t.format.name, CORNER.replace("D", "0.") + "@group(0)@binding(0) var a:texture_2d<f32>;@fragment fn f(@builtin(position) p:vec4f)->@location(0) vec4f{return textureLoad(a,vec2i(p.xy),0);}", [{format: b.t.format.name}])
-    const g = device.createBindGroup({layout: p.getBindGroupLayout(0), entries: [{binding: 0, resource: viewOf(a.t, a.level, a.layer)}]}), e = commands().beginRenderPass({colorAttachments: [{view: viewOf(b.t, b.level, b.layer), loadOp: "clear", storeOp: "store"}]}); e.setPipeline(p); e.setBindGroup(0, g); e.draw(3); e.end(); counts.passes++; a.t.used = b.t.used = serial
+    const g = device.createBindGroup({layout: p.getBindGroupLayout(0), entries: [{binding: 0, resource: viewOf(a.t, a.level, a.layer)}]}); small(p, g, viewOf(b.t, b.level, b.layer)); a.t.used = b.t.used = serial
   }
   function oneDepth(from, to) { // the depth of the first of the four samples, as WebGL's own copy takes it
     const p = ownPipeline("depth" + to.format.name, CORNER.replace("D", "0.") + "@group(0)@binding(0) var a:texture_depth_multisampled_2d;@fragment fn f(@builtin(position) p:vec4f)->@builtin(frag_depth) f32{return textureLoad(a,vec2i(p.xy),0);}", [], {depthStencil: {format: to.format.name, depthCompare: "always", depthWriteEnabled: true}})
     if (from.oneOf !== from.gpu) { from.oneOf = from.gpu; from.one = device.createBindGroup({layout: p.getBindGroupLayout(0), entries: [{binding: 0, resource: from.gpu.createView({aspect: "depth-only"})}]}) }
-    const e = commands().beginRenderPass({colorAttachments: [], depthStencilAttachment: {view: viewOf(to, 0, 0), depthLoadOp: "clear", depthClearValue: 1, depthStoreOp: "store"}}); e.setPipeline(p); e.setBindGroup(0, from.one); e.draw(3); e.end(); counts.passes++; from.used = to.used = serial
+    small(p, from.one, null, viewOf(to, 0, 0)); from.used = to.used = serial
   }
 
   // --- what is drawn into ------------------------------------------------------------------------------------------------
@@ -108,17 +146,21 @@ export function createLayer({device, canvas, context, format, family = "", attri
   /** The framebuffer as WebGPU sees it: views, sizes and the word that pipelines are chosen by. */
   function standing(f) {
     if (f === screen) { const w = canvas.width, h = canvas.height
-      if (f.w !== w || f.h !== h) { f.w = w; f.h = h; f.depth?.gpu.destroy(); f.depth = null; f.outline = null }
-      if (f.needsDepth && !f.depth) { const t = newTexture(); shape(t, "2D", 0x81a6, w, h, 1, 1); f.depth = {t, level: 0, layer: 0, gpu: t.gpu}; f.outline = null }
+      if (f.w !== w || f.h !== h) { if (f.depth) { settle(f.depth.t); drop(f.depth.t.gpu) } f.w = w; f.h = h; f.depth = null; f.outline = null }
+      if (f.needsDepth && !f.depth) { const t = newTexture(); shape(t, "2D", 0x81a6, w, h, 1, 1); f.depth = {t, level: 0, layer: 0}; f.outline = null }
       return f.outline ??= outlineOf([format], f.depth && "depth24plus", 1, true) }
+    if (f.outline && f.seen === made) return f.outline
     const parts = f.colours.filter((c, i) => c && f.draws[i] !== 0); if (f.depth) parts.push(f.depth)
     if (!parts.length) cannot("a framebuffer without a picture")
     for (const a of parts) if (!(a.t.usage & U.RENDER_ATTACHMENT) || a.t.levels <= a.level) { usable(a.t, U.RENDER_ATTACHMENT, a.level + 1) }
-    if (f.outline) return f.outline
     const a = parts[0]; f.w = Math.max(1, a.t.w >> a.level); f.h = Math.max(1, a.t.h >> a.level)
+    // three.js leaves a depth at its old size when somebody read it between the change of the size and the next drawing. WebGL draws where both are, WebGPU
+    // refuses. So the depth gets the size that was meant. What it held was of another size and is of no use.
+    const d = f.depth?.t; if (d && d !== a.t && (d.w !== f.w || d.h !== f.h)) { settle(d); drop(d.gpu); d.gpu = null; d.w = f.w; d.h = f.h; allocate(d, d.levels, d.usage) }
+    f.seen = made
     return f.outline = outlineOf(f.colours.filter((c, i) => c && f.draws[i] !== 0).map(c => c.t.format.name), f.depth?.t.format.name ?? null, a.t.samples ?? 1, false)
   }
-  function outlineOf(colours, depth, samples, upright) { const o = {colours, depth, samples, upright}, k = targetKey(o); let r = outlines.get(k); if (!r) outlines.set(k, r = {...o, id: outlines.size + 1}); return r }
+  function outlineOf(colours, depth, samples, upright) { const o = {colours, depth, samples, upright}, k = targetKey(o); let r = outlines.get(k); if (!r) outlines.set(k, r = {...o, id: outlines.size + 1, shown: colours.length > 0 && !colours.some(f => /32/.test(f))}); return r }
   const same = (a, b) => a === b || !a.screen && !b.screen && a.depth?.t === b.depth?.t && a.colours.length === b.colours.length && a.colours.every((c, i) => c?.t === b.colours[i]?.t && c?.level === b.colours[i]?.level && c?.layer === b.colours[i]?.layer)
 
   function openPass() {
@@ -132,20 +174,20 @@ export function createLayer({device, canvas, context, format, family = "", attri
   function closePass() {
     const p = pass; if (!p) return; pass = null
     if (!p.draws.length && !p.colours.some(c => c.clear || c.into) && p.depth?.clear == null) return
-    if (eager) for (const d of p.draws) d.pipeline.gpu ?? d.pipeline.now()
-    if (p.draws.length && p.draws.length < 4 && !p.f.screen && hold(p)) return
-    // Nothing of this pass can be drawn yet: what stands there from before is better than an empty picture.
-    if (p.draws.length && p.draws.every(d => !d.pipeline.gpu)) { counts.left += p.draws.length; return }
-    if (p.f.screen) { screen.view ??= context.getCurrentTexture().createView(); p.colours[0].view = screen.view }
-    commands(); encode(p)
+    // What cannot be drawn yet is left out only where the next picture brings it. Everywhere else the pass waits, and all after it.
+    const again = comesAgain(p), late = p.draws.filter(d => !d.pipeline.gpu); if (eager) for (const d of late) d.pipeline.now()
+    const waits = !eager && late.length && !(again && late.length < p.draws.length && late.every(d => alone(d, p))); if (waits) counts.waited += late.length; else if (!eager) counts.left += late.length
+    if (held || waits) for (const d of p.draws) { d.places = d.places.map(q => ({buffer: {gpu: q.buffer.gpu}, offset: q.offset})); d.index &&= {gpu: d.index.gpu} } // the memory as it is now
+    record(() => encode(p), waits ? late.map(d => d.pipeline) : null); if (p.then) p.then(); if (p.f.screen) picture++
   }
   function encode(p) {
+    if (p.f.screen) { const now = context.getCurrentTexture(); if (p.w !== (now.width ?? p.w) || p.h !== (now.height ?? p.h)) return; p.colours[0].view = screen.view ??= now.createView() } // it waited, and the canvas has another size meanwhile
     const e = commands().beginRenderPass({
       colorAttachments: p.colours.map(c => ({view: c.view, loadOp: c.clear ? "clear" : "load", clearValue: c.clear ?? undefined, storeOp: c.store ? "store" : "discard", ...(c.into && {resolveTarget: c.into})})),
       ...(p.depth && {depthStencilAttachment: {view: p.depth.view, depthLoadOp: p.depth.clear === null ? "load" : "clear", depthClearValue: p.depth.clear ?? 1, depthStoreOp: p.depth.store ? "store" : "discard"}})}); counts.passes++
     let pipe = null, group = null, offset = -1, places = null, index = null, wide = "", port = null, area = null
     for (const d of p.draws) {
-      const ready = d.pipeline.gpu; if (!ready) { counts.left++; continue }
+      const ready = d.pipeline.gpu; if (!ready) continue
       if (ready !== pipe) e.setPipeline(pipe = ready)
       if (d.group !== group || d.offset !== offset) { e.setBindGroup(0, group = d.group, [offset = d.offset]); counts.binds++ }
       if (d.places !== places) { for (let i = 0; i < d.places.length; i++) { const q = d.places[i], o = places?.[i]; if (!o || o.buffer !== q.buffer || o.offset !== q.offset || o.gpu !== q.gpu) e.setVertexBuffer(i, q.buffer.gpu, q.offset) } places = d.places }
@@ -155,33 +197,21 @@ export function createLayer({device, canvas, context, format, family = "", attri
       counts.draws++
     }
     e.end()
-    if (p.then) p.then()
   }
 
-  // --- what is owed: a picture that is drawn once, into a texture, by a program that does not stand yet -------------------------
-  // The sea draws its reflections and shapes once and never again. Such a pass waits here, and so does what reads or changes the same texture,
-  // until its pipeline stands; the caller goes on. A pass that comes again in every picture takes the place of its own older one.
-  const owed = [], owing = new Set(); let paying = false, came = 0; const PAID = 8 // so many at the head of one picture, more than came since the last: they can be heavy
-  function hold(p) {
-    const own = p.draws.filter(d => d.program); if (own.length !== 1 || own[0].count > 6 || own[0].copies > 1 || p.colours.some(c => c.into) || p.then) return false
-    const [d] = own, all = p.colours.map(c => c.c.t); if (p.depth) all.push(p.depth.c.t)
-    if (d.pipeline.gpu && !(owing.size && (all.some(t => owing.has(t)) || [...d.group.reads].some(t => owing.has(t))))) return false
-    const c = p.colours[0]?.c ?? p.depth.c, key = [c.t.id, c.level, c.layer, d.program.id, d.area].join(), i = owed.findIndex(o => o.key === key); if (i >= 0) owed.splice(i, 1)
-    owed.push({key, pass: p, all, reads: d.group.reads, texts: p.draws.map(d => ring.slice(d.offset, d.offset + (d.program?.bytes.length ?? 16)))}); owe(); came++; counts.left++; return true
+  // Which passes are drawn again in every picture: those that begin with empty targets, each of them the same and begun so in the last three pictures too. A thing
+  // that is missing there comes with the next one, and nobody keeps what was drawn without it. A target that is drawn once, now and then, or on top of what it held
+  // gets all of it at once. So does one that holds numbers and no picture: a depth, or a shadow, in which a gap would light up
+  // everything behind it. A shadow is known by its smaller copies, whatever its format: phones without smooth 32-bit numbers keep it in 16.
+  let picture = 0; const steady = new Map()
+  function comesAgain(p) {
+    if (!p.outline.shown || p.colours.some(c => !c.clear || c.c?.t.levels > 1) || p.depth && p.depth.clear === null) return false
+    if (p.f.screen) return run3(steady, 0, p.w * 65536 + p.h); let all = p.depth && !run3(p.depth.c.t.steady ??= new Map(), p.depth.c.level * 64 + p.depth.c.layer, p.depth.c.t.gpu) ? false : true
+    for (const {c} of p.colours) if (!run3(c.t.steady ??= new Map(), c.level * 64 + c.layer, c.t.gpu)) all = false; return all
   }
-  const owe = () => { owing.clear(); for (const o of owed) for (const t of o.all) owing.add(t) }
-  function pay() {
-    paying = true; const still = new Set(), most = came + PAID; let n = came = 0
-    for (let i = 0; i < owed.length && n < most; i++) { const o = owed[i], {pass: p, all, reads} = o, d = p?.draws.find(d => d.program)
-      const gone = all.some(t => !t.gpu) || p && ([...reads].some(t => !t.gpu) || p.draws.some(d => d.places.some(q => !q.buffer.gpu) || d.index && !d.index.gpu) || d.program.gone); if (gone) { owed.splice(i--, 1); continue }
-      const ready = !all.some(t => still.has(t)) && (!p || d.pipeline.gpu && ![...reads].some(t => still.has(t)) && ringAt + p.draws.length * step * Math.ceil(d.program.bytes.length / step + 1) < RING)
-      if (!ready) { for (const t of all) still.add(t); continue }
-      owed.splice(i--, 1); n++; if (!p) { shrink(all[0]); continue }
-      for (const x of [...p.colours, p.depth]) if (x) { x.view = viewOf(x.c.t, x.c.level, x.c.layer); x.c.t.used = serial }
-      p.draws.forEach((d, k) => { if (d.program) { d.group = regroup(d.group); for (const t of d.group.reads) t.used = serial; for (const q of d.places) q.buffer.used = serial; if (d.index) d.index.used = serial } ring.set(o.texts[k], ringAt); d.offset = ringAt; ringAt = Math.ceil((ringAt + o.texts[k].length) / step) * step })
-      encode(p) }
-    owe(); paying = false
-  }
+  function run3(of, k, now) { let h = of.get(k); if (!h) of.set(k, h = {at: -9, run: 0, now}); if (h.now !== now) { h.now = now; h.run = 0; h.at = -9 } if (h.at !== picture) { h.run = h.at === picture - 1 ? h.run + 1 : 0; h.at = picture } return h.run > 2 }
+  // What is laid down as depth alone and then drawn in colour comes as a pair or not at all: one half would leave a hole.
+  const alone = (d, p) => d.mask !== 0 && !p.draws.some(o => o.mask === 0 && o.places[0]?.buffer === d.places[0]?.buffer)
   const within = (v, w, h, upright) => { const x = Math.min(w, Math.max(0, v[0])), y0 = upright ? h - v[1] - v[3] : v[1], y = Math.min(h, Math.max(0, y0)); return [x, y, Math.max(0, Math.min(w, v[0] + v[2]) - x), Math.max(0, Math.min(h, y0 + v[3]) - y)] }
   // The same numbers again and again: one list for each picture size, so that a pass sees at once that nothing changed.
   let portOf = null, areaOf = null
@@ -191,7 +221,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
   }
 
   // --- programs ----------------------------------------------------------------------------------------------------------
-  const layouts = new Map()
+  const layouts = new Map(); let blockAt = null
   function partsOf(p) { // what the text says about itself. Known at once, long before the card has the program
     if (p.parts) return p.parts; const x = p.parts = p.job.parts; p.bytes = new Uint8Array(x.bytes); p.f = new Float32Array(p.bytes.buffer); p.i = new Int32Array(p.bytes.buffer)
     p.units = new Int32Array(x.samplers.length); p.wanted = []; p.touched = true; p.offset = -1; p.serial = 0
@@ -204,26 +234,28 @@ export function createLayer({device, canvas, context, format, family = "", attri
     return x
   }
   const layoutFor = (p, exact) => { // `exact`: a bit for each texture that may only be read dot by dot
-    const k = exact + ":" + p.parts.samplers.map(s => s.type + s.vertex + s.fragment).join(); let l = layouts.get(k)
+    const k = exact + ":" + p.parts.samplers.map(s => s.type + s.vertex + s.fragment).join() + p.parts.blocks.map(b => "b" + b.vertex + b.fragment); let l = layouts.get(k)
     if (!l) { const group = device.createBindGroupLayout({entries: [{binding: 0, visibility: 3, buffer: {type: "uniform", hasDynamicOffset: true}}, ...p.parts.samplers.flatMap((s, i) => { const [, sign, dim] = s.type.match(SAMPLER), only = exact & 1 << i, visibility = (s.vertex ? 1 : 0) | (s.fragment ? 2 : 0)
-      return [{binding: s.texture, visibility, texture: {viewDimension: VIEWS[dim], sampleType: sign ? sign === "i" ? "sint" : "uint" : only ? "unfilterable-float" : "float"}}, {binding: s.sampler, visibility, sampler: {type: only || sign ? "non-filtering" : "filtering"}}] })]}); layouts.set(k, l = {group, pipeline: device.createPipelineLayout({bindGroupLayouts: [group]})}) }
+      return [{binding: s.texture, visibility, texture: {viewDimension: VIEWS[dim], sampleType: sign ? sign === "i" ? "sint" : "uint" : only ? "unfilterable-float" : "float"}}, {binding: s.sampler, visibility, sampler: {type: only || sign ? "non-filtering" : "filtering"}}] }), ...p.parts.blocks.map(b => ({binding: b.binding, visibility: (b.vertex ? 1 : 0) | (b.fragment ? 2 : 0), buffer: {type: "uniform", minBindingSize: b.bytes}}))]}); layouts.set(k, l = {group, pipeline: device.createPipelineLayout({bindGroupLayouts: [group]})}) }
     return l }
   const layoutIds = new Map(), failures = []
+  function broken(p, kind, e) { if (lost || left) return; p.failed = String(e?.message ?? e); failures.push(p.failed); failed(e?.kind ? e : fault(kind, p.failed)) }
+  const built = p => { p.building--; pending--; if (!p.building) came(p) }
   /** The pipeline of one combination: at hand, on its way, or begun now. Until it stands `gpu` is null and what wants it is left out. */
   function pipelineOf(p, state, outline, id, layout, exact, mode, early = false) {
     const k = `${id}.${outline.id}.${layout.id}.${exact}.${mode}`; let x = p.pipelines.get(k); if (x) return [k, x]
-    p.pipelines.set(k, x = {gpu: null}); counts.pipelines++; p.building++; pending++
+    p.pipelines.set(k, x = {gpu: null, turn: Infinity}); counts.pipelines++; p.building++; pending++
     const plan = code => describe(state, outline, layout.buffers, mode, code(state.coverage && outline.samples > 1, layout.fixed), layoutFor(p, exact).pipeline)
-    x.now = () => { if (!x.gpu && p.code && !p.gone && !lost) x.gpu = device.createRenderPipeline(plan(p.code)); return x.gpu }
-    const make = async code => { if (p.gone || lost) return; const gpu = await device.createRenderPipelineAsync(plan(code)); x.gpu ??= gpu }
-    const done = () => { p.building--; pending-- }, bad = e => { done(); if (lost || p.gone) return; p.failed = String(e?.message ?? e); failures.push(p.failed); canvas.dispatchEvent(new CustomEvent("webgpufailed", {detail: p.failed})) }
+    x.now = () => { if (!x.gpu && p.code && !lost) x.gpu = device.createRenderPipeline(plan(p.code)) }
+    const make = async code => { if (lost || left) return; x.turn = p.turn = ++turns; x.clock?.again(); p.clock?.again(); const gpu = await device.createRenderPipelineAsync(plan(code)); x.gpu ??= gpu; counts.ready++; moved(x.turn); resume() }
+    const done = () => { came(x); built(p) }, bad = e => { done(); broken(p, e?.reason === "internal" ? "internal" : "pipeline", e) } // internal: the driver had no memory or no luck, and the text is not to blame
     if (eager && !early && p.code) { try { x.now(); done() } catch (e) { bad(e) } } else p.standing.then(make).then(done, bad)
     return [k, x, true]
   }
   function pipelineFor(p, exact, layout, mode, outline) {
     if (switched) { switched = false; stateKey = switchKey(s); stateId = idOf(stateIds, stateKey) }
     if (p.last && p.lastState === stateId && p.lastOutline === outline && p.lastLayout === layout && p.lastExact === exact && p.lastMode === mode) return p.last
-    const state = {...s}, [, x, fresh] = pipelineOf(p, state, outline, stateId, layout, exact, mode); if (fresh) p.job.learn?.({state, outline: {colours: outline.colours, depth: outline.depth, samples: outline.samples, upright: outline.upright}, layout: {key: layout.key, buffers: layout.buffers, fixed: layout.fixed}, exact, mode})
+    const state = {...s}, [, x, fresh] = pipelineOf(p, state, outline, stateId, layout, exact, mode); want(x); if (fresh) p.job.learn?.({state, outline: {colours: outline.colours, depth: outline.depth, samples: outline.samples, upright: outline.upright}, layout: {key: layout.key, buffers: layout.buffers, fixed: layout.fixed}, exact, mode})
     p.lastState = stateId; p.lastOutline = outline; p.lastLayout = layout; p.lastExact = exact; p.lastMode = mode; return p.last = x
   }
   const expect = (p, states) => { partsOf(p); for (const x of states ?? []) pipelineOf(p, x.state, outlineOf(x.outline.upright ? [format] : x.outline.colours, x.outline.depth, x.outline.samples, x.outline.upright), idOf(stateIds, switchKey(x.state)), {...x.layout, id: idOf(layoutIds, x.layout.key)}, x.exact, x.mode, true) }
@@ -236,6 +268,8 @@ export function createLayer({device, canvas, context, format, family = "", attri
       if (!t.look.smooth) exact |= 1 << i
       if (now[i * 2] !== v || now[i * 2 + 1] !== q) { now[i * 2] = v; now[i * 2 + 1] = q; changed = true }
     }
+    const shared = p.parts.blocks.length ? blockAt ?? cannot("a block of values without a buffer") : null // every block is read from place 0, as in WebGL when nobody says otherwise
+    if (shared) { shared.used = serial; const k = list.length * 2; if (now[k] !== shared.gpu) { now[k] = shared.gpu; changed = true } }
     if (changed) { // the same few sets come back in every picture
       const key = now.map(x => x.gpuId ??= nextId++).join(); let g = p.groups.get(key)
       if (!g) { if (p.groups.size > 64) p.groups.clear(); p.groups.set(key, g = grouped(p, exact, now, list.map((s, i) => { const kind = s.type.match(SAMPLER)[2], t = units[p.units[i]][kind]; return t?.gpu ? t : blank(kind) }))) }
@@ -244,9 +278,8 @@ export function createLayer({device, canvas, context, format, family = "", attri
   }
 
   function grouped(p, exact, now, from) {
-    const g = device.createBindGroup({layout: layoutFor(p, exact).group, entries: [{binding: 0, resource: {buffer: ringBuffer, size: p.parts.bytes}}, ...p.parts.samplers.flatMap((s, i) => [{binding: s.texture, resource: now[i * 2]}, {binding: s.sampler, resource: now[i * 2 + 1]}])]})
-    return Object.assign(g, {exact, reads: new Set(from), from, now: [...now], of: p, gpus: from.map(t => t.gpu)}) }
-  const regroup = g => g.from.every((t, i) => t.gpu === g.gpus[i]) ? g : grouped(g.of, g.exact, g.now.map((x, i) => i % 2 ? x : g.from[i / 2].whole ?? wholeView(g.from[i / 2])), g.from)
+    const g = device.createBindGroup({layout: layoutFor(p, exact).group, entries: [{binding: 0, resource: {buffer: ringBuffer, size: p.parts.bytes}}, ...p.parts.samplers.flatMap((s, i) => [{binding: s.texture, resource: now[i * 2]}, {binding: s.sampler, resource: now[i * 2 + 1]}]), ...p.parts.blocks.map(b => ({binding: b.binding, resource: {buffer: now[p.parts.samplers.length * 2], size: b.bytes}}))]})
+    return Object.assign(g, {exact, reads: new Set(from)}) }
 
   function draw(mode, count, first, copies, index, wide) {
     const p = program; if (!p) cannot("drawing without a program"); if (!count || !copies) return; partsOf(p)
@@ -263,7 +296,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     const up = q.outline.upright ? -1 : 1; if (p.f[0] !== up || p.f[1] !== q.h || p.f[2] !== view[2] || p.f[3] !== view[3]) { p.f[0] = up; p.f[1] = q.h; p.f[2] = view[2]; p.f[3] = view[3]; p.touched = true }
     if (p.touched || p.serial !== serial) { ring.set(p.bytes, ringAt); p.offset = ringAt; ringAt = Math.ceil((ringAt + p.bytes.length) / step) * step; p.touched = false; p.serial = serial }
     for (const b of layout.places) b.buffer.used = serial; if (index) index.used = serial
-    q.draws.push(mode === 0 ? {program: p, pipeline, group, offset: p.offset, places: layout.places, port: portOf, area: areaOf, index: null, wide: "", count: 6, copies: count, first: 0} : {program: p, pipeline, group, offset: p.offset, places: layout.places, port: portOf, area: areaOf, index, wide, count, copies, first})
+    q.draws.push(mode === 0 ? {program: p, pipeline, group, offset: p.offset, places: layout.places, port: portOf, area: areaOf, index: null, wide: "", count: 6, copies: count, first: 0, mask: s.mask} : {program: p, pipeline, group, offset: p.offset, places: layout.places, port: portOf, area: areaOf, index, wide, count, copies, first, mask: s.mask})
   }
 
   const uniform = (name, wide, whole) => (l, a, b, c, d) => { if (!l) return; const {p, u, at} = l; if (u.sampler >= 0) { p.units[u.sampler] = a; return } const to = whole ? p.i : p.f; to[at] = a; if (wide > 1) to[at + 1] = b; if (wide > 2) to[at + 2] = c; if (wide > 3) to[at + 3] = d; p.touched = true }
@@ -281,18 +314,18 @@ export function createLayer({device, canvas, context, format, family = "", attri
   const framed = target => target === 0x8ca8 ? readFrom : drawTo, changed = f => { f.outline = null; if (pass?.f === f) closePass() }
   const attach = (target, where, a) => { const f = framed(target) ?? cannot("an attachment for the screen"); changed(f); if (where === 0x8d00 || where === 0x821a) f.depth = a; else if (where >= 0x8ce0 && where < 0x8cf0) f.colours[where - 0x8ce0] = a; else cannot("an attachment 0x" + where.toString(16)) }
   const holder = target => target === 0x8893 ? vertices.index : bufferAt[target]
-  function resize(b, size, usage) { if (b.gpu) { settle(b); b.gpu.destroy() } b.size = Math.ceil(size / 4) * 4 || 4; b.gpu = device.createBuffer({size: b.size, usage: B.VERTEX | B.INDEX | B.COPY_DST | B.COPY_SRC}) }
+  function resize(b, size, shared) { if (b.gpu) { settle(b); drop(b.gpu) } b.size = Math.ceil(size / 4) * 4 || 4; b.length = size; b.gpu = device.createBuffer({size: b.size, usage: shared ? B.UNIFORM | B.COPY_DST : B.VERTEX | B.INDEX | B.COPY_DST | B.COPY_SRC}) }
   function write(b, at, v, from = 0, many = 0) {
-    settle(b); const wide = v.BYTES_PER_ELEMENT ?? 1, bytes = new Uint8Array(v.buffer ?? v, (v.byteOffset ?? 0) + from * wide, many ? many * wide : v.byteLength - from * wide); if (!bytes.length) return
-    if (at % 4) cannot("a write that begins inside a word"); if (at + bytes.length > b.size) cannot("a write past the end of a buffer")
-    const even = bytes.length & ~3; if (even) queue.writeBuffer(b.gpu, at, bytes, 0, even)
-    if (even < bytes.length) { if (at + bytes.length < b.size - 3) cannot("a write that ends inside a word"); const tail = new Uint8Array(4); tail.set(bytes.subarray(even)); queue.writeBuffer(b.gpu, at + even, tail) }
+    const wide = v.BYTES_PER_ELEMENT ?? 1, bytes = new Uint8Array(v.buffer ?? v, (v.byteOffset ?? 0) + from * wide, many ? many * wide : v.byteLength - from * wide), end = at + bytes.length; if (!bytes.length) return
+    if (end > b.length) cannot("a write past the end of a buffer"); if (at % 4 || end % 4 && end !== b.length) cannot("a write that begins or ends inside a word") // only words can be written, and what else lies in that word is not known here
+    settle(b); const even = bytes.length & ~3; if (even) store(b.gpu, at, bytes, 0, even)
+    if (even < bytes.length) { const tail = new Uint8Array(4); tail.set(bytes.subarray(even)); store(b.gpu, at + even, tail, 0, 4) }
   }
 
   const FACTS = {0x1f02: "WebGL 2.0 (WebGPU)", 0x1f01: "WebGPU " + family, 0x1f00: "WebGPU", 0x9246: "WebGPU " + family, 0x9245: "WebGPU", 0x8b8c: "WebGL GLSL ES 3.00", 0x8869: 16, 0x8872: 16, 0x8b4c: 16, 0x8b4d: 32, 0xd33: limits.maxTextureDimension2D, 0x851c: limits.maxTextureDimension2D, 0x8073: limits.maxTextureDimension3D, 0x88ff: limits.maxTextureArrayLayers, 0x84e8: limits.maxTextureDimension2D,
     0x8dfb: 1024, 0x8dfc: 15, 0x8dfd: 1024, 0x8d57: 4, 0x8a2f: 24, 0x84ff: 16, 0x8824: Math.min(8, limits.maxColorAttachments), 0x8cdf: Math.min(8, limits.maxColorAttachments), 0x8b9a: 0x1401, 0x8b9b: 0x1908}
   const EXTENSIONS = {EXT_color_buffer_float: {}, EXT_color_buffer_half_float: {}, EXT_float_blend: device.features.has("float32-blendable") ? {} : null, OES_texture_float_linear: smooth ? {} : null, EXT_texture_filter_anisotropic: {TEXTURE_MAX_ANISOTROPY_EXT: 0x84fe, MAX_TEXTURE_MAX_ANISOTROPY_EXT: 0x84ff}, KHR_parallel_shader_compile: {COMPLETION_STATUS_KHR: 0x91b1},
-    WEBGL_debug_renderer_info: {UNMASKED_VENDOR_WEBGL: 0x9245, UNMASKED_RENDERER_WEBGL: 0x9246}, WEBGL_lose_context: {loseContext() { left = true; device.destroy() }, restoreContext() {}}}
+    WEBGL_debug_renderer_info: {UNMASKED_VENDOR_WEBGL: 0x9245, UNMASKED_RENDERER_WEBGL: 0x9246}, WEBGL_lose_context: {loseContext() { left = true; forget(); device.destroy() }, restoreContext() {}}}
   const PARAMETERS = {0x2801: "min", 0x2800: "mag", 0x2802: "s", 0x2803: "t", 0x8072: "r", 0x84fe: "anisotropy"}
   const nothing = () => {}
 
@@ -324,8 +357,8 @@ export function createLayer({device, canvas, context, format, family = "", attri
     },
 
     createTexture: newTexture, bindTexture(target, t) { const kind = TARGETS[target] ?? cannot("a texture target"); units[unit][kind] = t; if (t) t.kind ??= kind }, activeTexture(k) { unit = k - 0x84c0 },
-    deleteTexture(t) { if (!t || t.gone) return; t.gone = true; for (const u of units) for (const k in u) if (u[k] === t) u[k] = null; if (t.gpu) { settle(t); t.gpu.destroy(); t.gpu = null } },
-    texParameteri(target, k, v) { const t = bound(target), name = PARAMETERS[k]; if (!name) { if (k === 0x884c && v || k === 0x813c && v) cannot("the texture setting 0x" + k.toString(16)); return } if (t.look[name] !== v) { t.look[name] = v; t.sampler = null } }, texParameterf(target, k, v) { this.texParameteri(target, k, v) },
+    deleteTexture(t) { if (!t || t.gone) return; t.gone = true; for (const u of units) for (const k in u) if (u[k] === t) u[k] = null; if (t.gpu) { settle(t); drop(t.gpu); t.gpu = null } },
+    texParameteri(target, k, v) { const t = bound(target), name = PARAMETERS[k]; if (k === 0x813d) { if (t.top !== v) { t.top = v; t.whole = null } return } if (!name) { if (k === 0x884c && v || k === 0x813c && v) cannot("the texture setting 0x" + k.toString(16)); return } if (t.look[name] !== v) { t.look[name] = v; t.sampler = null } }, texParameterf(target, k, v) { this.texParameteri(target, k, v) },
     texStorage2D(target, levels, name, w, h) { shape(bound(target), TARGETS[target], name, w, h, target === 0x8513 ? 6 : 1, levels) }, texStorage3D(target, levels, name, w, h, d) { shape(bound(target), TARGETS[target], name, w, h, d, levels) },
     texImage2D(target, level, name, w, h, edge, form, type, data, from) {
       if (h === undefined || typeof form !== "number") { data = edge; type = h; [w, h] = [data.width, data.height] } // (target, level, format, format, type, image)
@@ -335,11 +368,11 @@ export function createLayer({device, canvas, context, format, family = "", attri
     texImage3D(target, level, name, w, h, d, _, form, type, data, from) { if (level) cannot("a smaller size of a room by hand"); const t = bound(target); shape(t, TARGETS[target], name, w, h, d, 1); fill(t, 0, 0, 0, 0, w, h, d, type, data, from) },
     texSubImage2D(target, level, x, y, w, h, form, type, data, from) { if (typeof type !== "number") { data = form; type = h; [w, h] = [data.width, data.height] } fill(bound(target), level, x, y, target === 0xde1 ? 0 : target - 0x8515, w, h, 1, type, data, from) },
     texSubImage3D(target, level, x, y, z, w, h, d, form, type, data, from) { fill(bound(target), level, x, y, z, w, h, d, type, data, from) },
-    generateMipmap(target) { const t = bound(target); closePass(); if (owing.has(t)) { usable(t, U.RENDER_ATTACHMENT, sizes(t)); const i = owed.findIndex(o => !o.pass && o.all[0] === t); if (i >= 0) owed.splice(i, 1); owed.push({all: [t]}); came++; return } shrink(t) }, pixelStorei(k, v) { if (!(k in unpack)) { if (k === 0xd05) return; cannot("the setting 0x" + k.toString(16)) } unpack[k] = Number(v) },
-    copyTexSubImage2D(target, level, x, y, fx, fy, w, h) { closePass(); const t = bound(target), a = readFrom?.colours[0] ?? cannot("copying from the screen"); commands().copyTextureToTexture({texture: a.t.gpu, mipLevel: a.level, origin: [fx, fy, a.layer]}, {texture: t.gpu, mipLevel: level, origin: [x, y, 0]}, [w, h, 1]); a.t.used = t.used = serial },
+    generateMipmap(target) { const t = bound(target); shrink(t) }, pixelStorei(k, v) { if (!(k in unpack)) { if (k === 0xd05) return; cannot("the setting 0x" + k.toString(16)) } unpack[k] = Number(v) },
+    copyTexSubImage2D(target, level, x, y, fx, fy, w, h) { closePass(); const t = bound(target), a = readFrom?.colours[0] ?? cannot("copying from the screen"); copy({texture: a.t.gpu, mipLevel: a.level, origin: [fx, fy, a.layer]}, {texture: t.gpu, mipLevel: level, origin: [x, y, 0]}, w, h); a.t.used = t.used = serial },
 
-    createRenderbuffer: () => { const t = newTexture(); t.kind = "2D"; return t }, bindRenderbuffer(_, r) { renderbuffer = r }, deleteRenderbuffer(r) { if (r?.gpu) { settle(r); r.gpu.destroy(); r.gpu = null } },
-    renderbufferStorage(target, name, w, h) { this.renderbufferStorageMultisample(target, 1, name, w, h) }, renderbufferStorageMultisample(_, samples, name, w, h) { const r = renderbuffer; if (samples > 1 && samples !== 4) samples = 4; r.samples = Math.max(1, samples); if (r.gpu) { settle(r); r.gpu.destroy(); r.gpu = null } r.usage = 0; r.format = FORMATS[name] ?? cannot("the picture format 0x" + name.toString(16)); r.w = w; r.h = h; r.d = 1; allocate(r, 1, U.RENDER_ATTACHMENT) },
+    createRenderbuffer: () => { const t = newTexture(); t.kind = "2D"; return t }, bindRenderbuffer(_, r) { renderbuffer = r }, deleteRenderbuffer(r) { if (r?.gpu) { settle(r); drop(r.gpu); r.gpu = null } },
+    renderbufferStorage(target, name, w, h) { this.renderbufferStorageMultisample(target, 1, name, w, h) }, renderbufferStorageMultisample(_, samples, name, w, h) { const r = renderbuffer; if (samples > 1 && samples !== 4) samples = 4; r.samples = Math.max(1, samples); if (r.gpu) { settle(r); drop(r.gpu); r.gpu = null } r.usage = 0; r.format = FORMATS[name] ?? cannot("the picture format 0x" + name.toString(16)); r.w = w; r.h = h; r.d = 1; allocate(r, 1, U.RENDER_ATTACHMENT) },
     createFramebuffer: () => ({id: nextId++, colours: [], depth: null, draws: [0x8ce0], outline: null}), deleteFramebuffer(f) { if (!f) return; if (pass?.f === f) closePass(); if (drawTo === f) drawTo = null; if (readFrom === f) readFrom = null },
     bindFramebuffer(target, f) { if (target !== 0x8ca8) drawTo = f; if (target !== 0x8ca9) readFrom = f }, checkFramebufferStatus: () => 0x8cd5,
     framebufferTexture2D(target, where, kind, t, level = 0) { attach(target, where, t && {t, level, layer: kind === 0xde1 ? 0 : kind - 0x8515}) }, framebufferTextureLayer(target, where, t, level, layer) { if (t?.kind === "3D") cannot("drawing into a room"); attach(target, where, t && {t, level, layer}) }, framebufferRenderbuffer(target, where, _, r) { attach(target, where, r && {t: r, level: 0, layer: 0}) },
@@ -353,27 +386,28 @@ export function createLayer({device, canvas, context, format, family = "", attri
         if (bits & 0x4000) { pass.colours[0].into = viewOf(b.t, b.level, b.layer); b.t.used = serial } pass.sealed = true
         if (depth) { pass.depth.kept = true; const [one, other] = [from.depth.t, to.depth.t]; pass.then = () => oneDepth(one, other) }
         return }
-      closePass(); if (bits & 0x4000 && a.t.format !== b.t.format) convert(a, b); else if (bits & 0x4000) { commands().copyTextureToTexture({texture: a.t.gpu, mipLevel: a.level, origin: [0, 0, a.layer]}, {texture: b.t.gpu, mipLevel: b.level, origin: [0, 0, b.layer]}, [w, h, 1]); a.t.used = b.t.used = serial }
-      if (depth) { commands().copyTextureToTexture({texture: from.depth.t.gpu}, {texture: to.depth.t.gpu}, [w, h, 1]); from.depth.t.used = to.depth.t.used = serial } },
+      closePass(); if (bits & 0x4000 && a.t.format !== b.t.format) convert(a, b); else if (bits & 0x4000) { copy({texture: a.t.gpu, mipLevel: a.level, origin: [0, 0, a.layer]}, {texture: b.t.gpu, mipLevel: b.level, origin: [0, 0, b.layer]}, w, h); a.t.used = b.t.used = serial }
+      if (depth) { copy({texture: from.depth.t.gpu}, {texture: to.depth.t.gpu}, w, h); from.depth.t.used = to.depth.t.used = serial } },
     invalidateFramebuffer(target, list) { const f = framed(target) ?? screen; if (!pass || !same(pass.f, f)) return; for (const a of list) { if (a === 0x8d00 || a === 0x1801 || a === 0x821a) { if (pass.depth) pass.depth.store = !!pass.depth.kept } else if (a >= 0x8ce0 && a < 0x8cf0 && pass.colours[a - 0x8ce0]) pass.colours[a - 0x8ce0].store = false } pass.sealed = true },
     readPixels() { cannot("reading a picture back") },
 
     createBuffer: () => ({id: nextId++, gpu: null, size: 0, used: 0}), bindBuffer(target, b) { if (target === 0x8893) vertices.index = b; else if (target === 0x88ec) { if (b) cannot("a picture from a buffer") } else bufferAt[target] = b },
-    bufferData(target, v, use, from, many) { const b = holder(target); if (typeof v === "number") { resize(b, v); return } const wide = v.BYTES_PER_ELEMENT ?? 1, size = many ? many * wide : v.byteLength - (from || 0) * wide; if (!b.gpu || b.size !== (Math.ceil(size / 4) * 4 || 4)) resize(b, size); write(b, 0, v, from, many) },
-    bufferSubData(target, at, v, from, many) { write(holder(target), at, v, from, many) }, deleteBuffer(b) { if (!b?.gpu) return; settle(b); b.gpu.destroy(); b.gpu = null },
+    bufferData(target, v, use, from, many) { const b = holder(target); const shared = target === 0x8a11; if (typeof v === "number") { resize(b, v, shared); return } const wide = v.BYTES_PER_ELEMENT ?? 1, size = many ? many * wide : v.byteLength - (from || 0) * wide; if (!b.gpu || b.length !== size) resize(b, size, shared); write(b, 0, v, from, many) },
+    bufferSubData(target, at, v, from, many) { write(holder(target), at, v, from, many) }, deleteBuffer(b) { if (!b?.gpu) return; if (blockAt === b) blockAt = null; settle(b); drop(b.gpu); b.gpu = null },
+    bindBufferBase(target, place, b) { if (target !== 0x8a11 || place) cannot("a block at place " + place); blockAt = bufferAt[target] = b },
     createVertexArray: () => ({held: Array.from({length: 16}, () => ({})), index: null, layouts: new Map(), stamp: 0}), bindVertexArray(v) { vertices = v ?? plainVertices }, deleteVertexArray(v) { if (vertices === v) vertices = plainVertices },
     enableVertexAttribArray(i) { vertices.held[i].on = true; vertices.stamp = nextId++ }, disableVertexAttribArray(i) { vertices.held[i].on = false; vertices.stamp = nextId++ }, vertexAttribDivisor(i, n) { vertices.held[i].divisor = n; vertices.stamp = nextId++ },
     vertexAttribPointer(i, size, kind, normal, stride, offset) { Object.assign(vertices.held[i], {buffer: bufferAt[0x8892], size, kind, normal: !!normal, stride, offset}); vertices.stamp = nextId++ }, vertexAttribIPointer(i, size, kind, stride, offset) { this.vertexAttribPointer(i, size, kind, false, stride, offset) },
     ...Object.fromEntries([1, 2, 3, 4].map(n => ["vertexAttrib" + n + "fv", (i, v) => { for (let k = 0; k < 4; k++) { const x = k < n ? v[k] : k === 3 ? 1 : 0; if (constants[i * 4 + k] !== x) { constants[i * 4 + k] = x; vertices.stamp = nextId++ } } }])),
 
-    createShader: kind => ({kind, text: ""}), shaderSource(x, text) { x.text = text }, getShaderSource: x => x.text, compileShader: nothing, deleteShader: nothing, detachShader: nothing, getShaderParameter: () => true, getShaderInfoLog: () => "", createProgram: () => ({id: nextId++, shaders: {}, pipelines: new Map(), groups: new Map(), building: 0, places: new Map(), numbers: new Map()}), attachShader(p, x) { p.shaders[x.kind] = x.text }, bindAttribLocation(p, i, name) { p.numbers.set(name, i) }, isProgram: p => !!p && !p.gone,
-    linkProgram(p) { p.job = translate(p.shaders[0x8b31], p.shaders[0x8b30]); p.building++; pending++
+    createShader: kind => ({kind, text: ""}), shaderSource(x, text) { x.text = text }, getShaderSource: x => x.text, compileShader: nothing, deleteShader: nothing, detachShader: nothing, getShaderParameter: () => true, getShaderInfoLog: () => "", createProgram: () => ({id: nextId++, shaders: {}, pipelines: new Map(), groups: new Map(), building: 0, turn: Infinity, places: new Map(), numbers: new Map()}), attachShader(p, x) { p.shaders[x.kind] = x.text }, bindAttribLocation(p, i, name) { p.numbers.set(name, i) }, isProgram: p => !!p && !p.gone,
+    linkProgram(p) { p.job = translate(p.shaders[0x8b31], p.shaders[0x8b30]); p.building++; pending++; counts.programs++
       const take = code => { const modules = {}, made = (stage, text) => modules[stage] ??= device.createShaderModule({code: text}); return p.code = (cover, fixed) => ({vertex: fixed ? made(JSON.stringify(fixed), filled(code.vertex, fixed)) : made("vertex", code.vertex), fragment: cover ? made("cover", covered(code.fragment)) : made("fragment", code.fragment)}) }
       if (p.job.code) take(p.job.code)
       p.standing = p.job.ready.then(async code => { if (!p.code) await inTurn(() => { if (p.gone || lost) return []; const c = take(code)(false, null); return [c.vertex, c.fragment] }); return p.code ?? take(code) })
-      p.standing.then(async () => { expect(p, (await p.job.ready).states); p.building--; pending-- }).catch(e => { p.building--; pending--; if (lost || p.gone) return; p.failed = String(e?.message ?? e); failures.push(p.failed); canvas.dispatchEvent(new CustomEvent("webgpufailed", {detail: p.failed})) }) },
-    useProgram(p) { program = p }, deleteProgram(p) { if (p) p.gone = true }, getProgramInfoLog: p => p.failed ?? "", validateProgram: nothing,
-    getProgramParameter(p, k) { switch (k) { case 0x91b1: return !p.building || !!p.failed; case 0x8b82: return !p.failed; case 0x8b86: { const x = partsOf(p); return x.uniforms.length + x.samplers.length } case 0x8b89: return partsOf(p).attributes.length } return cannot("the program fact 0x" + k.toString(16)) },
+      p.standing.then(async () => { counts.read++; moved(turns); expect(p, (await p.job.ready).states); built(p) }).catch(e => { built(p); broken(p, "text", e) }) },
+    useProgram(p) { program = p }, deleteProgram(p) { if (p) { p.gone = true; came(p) } }, getProgramInfoLog: p => p.failed ?? "", validateProgram: nothing,
+    getProgramParameter(p, k) { switch (k) { case 0x91b1: if (!p.building || p.failed) return true; want(p); return false; case 0x8b82: return !p.failed; case 0x8b86: { const x = partsOf(p); return x.uniforms.length + x.samplers.length } case 0x8b89: return partsOf(p).attributes.length } return cannot("the program fact 0x" + k.toString(16)) },
     getActiveUniform(p, i) { const x = partsOf(p), u = x.uniforms[i] ?? x.samplers[i - x.uniforms.length]; return {name: u.name + (u.count ? "[0]" : ""), type: TYPES[u.type] ?? cannot("a value of type " + u.type), size: u.count || 1} },
     getActiveAttrib(p, i) { const a = partsOf(p).attributes[i]; return {name: a.name, type: TYPES[a.type], size: 1} }, getAttribLocation(p, name) { partsOf(p); return p.numbers.get(name) ?? -1 },
     getUniformLocation(p, name) { if (p.places.has(name)) return p.places.get(name); const x = partsOf(p), [, base, n = 0] = name.match(/^(\w+)(?:\[(\d+)\])?$/) ?? cannot("the name " + name), u = x.uniforms.find(u => u.name === base), i = x.samplers.findIndex(s => s.name === base)
@@ -386,7 +420,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     drawElements(mode, count, kind, at) { this.drawElementsInstanced(mode, count, kind, at, 1) }, drawElementsInstanced(mode, count, kind, at, copies) { const wide = kind === 0x1403 ? 2 : kind === 0x1405 ? 4 : cannot("an index of one byte"); draw(mode, count, at / wide, copies, vertices.index, wide === 2 ? "uint16" : "uint32") },
     // The page flushes after every picture and also in the middle of one, to keep a phone busy. Here only the end of a picture sends.
     flush: nothing, finish: nothing,
-    fenceSync() { submit(); const mark = {done: false}; queue.onSubmittedWorkDone().then(() => { mark.done = true }, () => { mark.done = true }); return mark }, getSyncParameter: (mark, k) => k === 0x9114 ? mark.done ? 0x9119 : 0x9118 : 0, deleteSync: nothing, clientWaitSync: mark => mark.done ? 0x911a : 0x911b,
+    fenceSync() { submit(); const mark = {done: false}; run(() => queue.onSubmittedWorkDone().then(() => { mark.done = true }, () => { mark.done = true })); return mark }, getSyncParameter: (mark, k) => k === 0x9114 ? mark.done ? 0x9119 : 0x9118 : 0, deleteSync: nothing, clientWaitSync: mark => mark.done ? 0x911a : 0x911b,
   }
   let clearParts = null
   const clearLayout = () => clearParts ??= (() => { const group = device.createBindGroupLayout({entries: [{binding: 0, visibility: 2, buffer: {type: "uniform", hasDynamicOffset: true}}]}); return {pipeline: device.createPipelineLayout({bindGroupLayouts: [group]}), bind: device.createBindGroup({layout: group, entries: [{binding: 0, resource: {buffer: ringBuffer, size: 16}}]})} })()
@@ -395,7 +429,9 @@ export function createLayer({device, canvas, context, format, family = "", attri
     for (let k = kind; k && k !== Object.prototype; k = Object.getPrototypeOf(k)) for (const [name, d] of Object.entries(Object.getOwnPropertyDescriptors(k))) if (name !== "constructor" && !Object.hasOwn(gl, name) && !("value" in d && typeof d.value !== "function")) Object.defineProperty(gl, name, {value: d.get || d.set ? undefined : () => cannot("the call " + name), writable: true, configurable: true})
     Object.setPrototypeOf(gl, kind) }
   if (globalThis.WebGL2RenderingContext) for (const k of Object.getOwnPropertyNames(WebGL2RenderingContext)) if (/^[A-Z][A-Z\d_]+$/.test(k)) gl[k] ??= WebGL2RenderingContext[k]
+  // three.js catches whatever goes wrong while a picture is on its way to the card, writes it down and draws on without it. The page has to hear of it.
+  for (const name of Object.getOwnPropertyNames(gl)) if (/^(compressedT|t)ex(Sub)?(Image|Storage)/.test(name)) { const call = gl[name]; gl[name] = function (...given) { try { return call.apply(this, given) } catch (e) { if (e.kind && !lost && !left) { failures.push(e.message); failed(e) } throw e } } }
   /** For the page and for checks: send what is written down, and tell how it stands. */
-  gl.webgpu = {device, submit, counts, failures, get pending() { return pending }, get owed() { return owed.length }, screen}
+  gl.webgpu = {device, submit, whole, counts, failures, get pending() { return pending }, get held() { return held?.length ?? 0 }, screen}
   return gl
 }

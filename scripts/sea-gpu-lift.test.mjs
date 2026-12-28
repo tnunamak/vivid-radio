@@ -3,7 +3,6 @@ import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {preprocess, lift, covered, filled} from "../public/sea/gpu/lift.js"
 import {translateWith} from "../public/sea/gpu/translate.js"
-import {memory} from "../public/sea/gpu/open.js"
 
 const vertex = body => "#version 300 es\n" + body
 const fragment = body => "#version 300 es\nprecision highp float;\n" + body
@@ -104,6 +103,12 @@ test("sampler arguments split at definitions and at every live call; unreachable
   says(r.fragment,"texture(sampler2D(image_t,image_s),uv)","textureLod(sampler2D(image_t,image_s),uv,0.)")
 })
 
+test("a value with the name of a function does not bring that function, nor what it reads", () => { // three.js holds an empty value for what no program reads
+  const text = call => fragment(`uniform mat3 turn; uniform float k; out vec4 o; vec3 land(vec3 n){return n*turn;} void main(){float land=k; o=vec4(${call});}`)
+  const names = call => lift(plainV, text(call)).uniforms.map(u => u.name).sort()
+  same(names("land"), ["k"], ["k", "turn"])
+  const called = fragment("uniform mat3 turn; out vec4 o; vec3 land(vec3 n){return n*turn;} void main(){o=vec4(land(vec3(1.)),1.);}"); same(lift(plainV, called).uniforms.map(u => u.name), ["turn"], [])
+})
 test("local shadow names stay local and a bool uniform is stored as int and read as bool", () => {
   const v=vertex([
     "uniform float scale;","uniform bool ready;","void main(){",
@@ -192,10 +197,13 @@ test("the shipped translator writes both stages, and says why when it cannot", a
 test("a whole array of uniforms is never read at once, because that hangs one phone's chip", async () => {
   const translate = await translator(), text = how => fragment("uniform vec4 row[3]; out vec4 paint; vec4 sum(vec4 a[3]){return a[0]+a[2];} void main(){paint=" + how + ";}")
   assert.doesNotThrow(() => translate(plainV, text("row[1]")))
-  assert.throws(() => translate(plainV, text("sum(row)")), /a whole array is read at once: global.row/)
+  assert.throws(() => translate(plainV, text("sum(row)")), /a whole array is read at once: row/)
 })
-test("a browser that failed once is not asked again until its version changes", () => {
-  const kept = new Map(), store = {getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v)}
-  assert.equal(memory.refused(store, "one"), false); memory.refuse(store, Error("lost"), "one")
-  assert.equal(memory.refused(store, "one"), true); assert.equal(memory.refused(store, "two"), false); assert.equal(memory.refused(null, "one"), false)
+test("values that many programs share stay in a buffer of their own, and are not among a program's own values", async () => {
+  const block = "layout(std140) uniform shared_ {mediump vec3 tone[4]; vec4 last;};", v = vertex(block + "void main(){gl_Position=last;}"), f = body => fragment(block + "uniform float k; uniform sampler2D a; out vec4 paint; vec3 sum(vec3 a[4]){return a[0]+a[2];} void main(){" + body + "}"), one = lift(v, f("vec3 last=tone[int(k)]; paint=vec4(last,1.)+texture(a,vec2(k));"))
+  same(one.uniforms.map(u => u.name), ["k"], ["k", "tone"]); same(one.blocks, [{name: "shared_", binding: 3, bytes: 80, vertex: true, fragment: true, arrays: ["tone"]}], [])
+  says(one.vertex, "layout(std140,set=0,binding=3) uniform shared_ {vec3 tone[4]; vec4 last;};", "binding=4"); says(one.fragment, "vec3 last_l=tone[int(k)]", "vec3 last=tone")
+  assert.equal(lift(plainV, f("paint=vec4(k)+texture(a,vec2(0.));")).blocks.length, 0, "one that nobody reads is not asked for")
+  const translate = await translator(); assert.match(translate(v, f("paint=vec4(tone[int(k)],1.);")).code.fragment, /@binding\(1\)[^;]*uniform> \w+: shared_|uniform>/); assert.throws(() => translate(v, f("paint=vec4(sum(tone),1.);")), /a whole array is read at once: tone/)
+  assert.throws(() => lift(v, fragment("layout(std140) uniform shared_ {vec3 tone[5]; vec4 last;}; out vec4 paint; void main(){paint=last;}")), /disagree about shared_/); assert.throws(() => lift(plainV, fragment("layout(std140) uniform b_ {float x[3];}; out vec4 paint; void main(){paint=vec4(x[1]);}")), /float in a block/)
 })

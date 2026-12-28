@@ -32,7 +32,7 @@ export function create(ctx) {
   const choose = frame => { try { kit.choose?.(frame, kit) } catch (error) { kit.choose = null; kit.missed.push("nobody chooses any more: " + error.message) } } // a guest never stops the sea
   const kit = water.kit = {shelf, object, missed: [], guests: [], ready, heard, choose: createHosting(water, seed),
     call(id, o = {}) { const guest = {id, o, state: "making", n: ++count, since: now, dish: ready(id, o), pos: V(), vel: V(), yaw: 0, show: 0, open: 0, phase: 0, slow: 0, age: 0, met: null, copies: null, leave() { if (this.state === "here") { this.state = "leaving"; this.left = now } else if (this.state === "making") this.state = "gone" }}; kit.guests.push(guest); return guest }}
-  const readyToDraw = ctx.prepare?.(object, () => kit.guests.length ? 0 : now <= awake ? 5 : 60)
+  const readyToDraw = ctx.prepare?.(object, () => kit.guests.length ? 0 : now <= awake ? 5 : Infinity)
   if (ctx.patient && typeof fetch === "function") shelf.open()
 
   const clear = kit.wall = water.clear // how far the nearest wall is from a place, as the rest of the world says it

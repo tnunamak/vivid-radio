@@ -43,7 +43,8 @@ uniform vec4 uColour[8],uCoreA,uCoreB; uniform int uFrom,uTo; uniform vec3 uAt; 
 varying vec3 p,n; varying vec4 q; varying vec4 g; varying vec3 h;
 float hash(vec2 a){return fract(sin(dot(a,vec2(41.3,289.1)))*4375.85);}
 float noise(vec2 x){vec2 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-float fbm(vec2 x){return noise(x)*.55+noise(x*2.13+7.)*.28+noise(x*4.41+3.)*.17;}
+// Three octaves from one place that asks: a phone's compiler copies the noise for each. The next octave is read from the last, so that it keeps the loop.
+float fbm(vec2 x){vec3 o=vec3(1.,0.,.55); float s=0.; while(o.z>.1){s+=noise(x*o.x+o.y)*o.z; o=o.x<2.?vec3(2.13,7.,.28):o.x<4.?vec3(4.41,3.,.17):vec3(0.);} return s;}
 struct Skin{vec3 alb;float height,thin,gloss;vec3 glow;};
 // u,v 0..1 and -1..1; s,x metres along and across; r luck. Fine lines fade before they are thinner than a pixel.
 Skin skin(int id,int o,float u,float v,float s,float x,float r,float role,float face){

@@ -6,6 +6,7 @@
 // the eye stands STAND from its middle. The eye does not fall straight: path(Z) says from which side it looks, and it swings round as it falls.
 // Each ball has a skin with thickness, which tears open from the middle when we come near.
 import * as THREE from "/vendor/three-160.module.js"
+import {sizePicture} from "./gpu-upload.js"
 import {NOISE, SHARED, CELL_SHAPE, TRUNK_SHAPE, STORM_SHEET, STORM_SHEET_SIZE, TISSUE, FOREST, STORM} from "./dive-carve.js"
 export const LAYERS = [0, 2.9, 5.7]
 const FIRST_RADIUS = .004
@@ -49,7 +50,7 @@ void main(){gl_FragColor=trunkShape(texelFetch(uTrunks,ivec2(gl_FragCoord.xy),0)
 `)
   const stormSheet = quality.name === "phone" ? shapeSheet(STORM_SHEET_SIZE, STORM_SHEET_SIZE, "uStormSheet", STORM_SHEET) : null
   const fitted = f => post.fit((w, h) => f(small(w), small(h)))
-  fitted((w, h) => { target.setSize(w, h); eye.aspect = all.uAspect.value = w / h; eye.updateProjectionMatrix(); all.uTall.value = h })
+  fitted((w, h) => { sizePicture(target, w, h); eye.aspect = all.uAspect.value = w / h; eye.updateProjectionMatrix(); all.uTall.value = h })
   const places = [TISSUE, FOREST, STORM].map((body, k) => {
     const own = {uR: {value: 1}, uScale: {value: 1}, uIn: {value: 0}, uH: {value: 0}, uNextH: {value: 0}, uNext: {value: SIZE[k] * Math.exp((LAYERS[k]) - (LAYERS[k + 1] ?? END))}, ...Object.fromEntries(["uDark", "uMid", "uLit", "uLamp", "uOuter", "uNextC"].map(n => [n, {value: V()}]))}
     const shape = k === 0 && divide ? {CELL_SHEET: 1} : k === 1 && trunksBase ? {TRUNK_SHEET: 1} : k === 2 && stormSheet ? {STORM_SHEET: 1} : {}

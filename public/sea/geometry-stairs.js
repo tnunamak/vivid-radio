@@ -6,57 +6,16 @@
 // go by the lengths are seen where they really are. Going away, it heals. All lengths are one piece whose two ends interlock, so the joins close exactly.
 import {grain} from "./geometry-rooms.js"
 import {SLOPE} from "./geometry-walls.js"
+import {createCarving} from "./helper.js"
+import {carvingLength, L, length, tear} from "./stairs-form.js"
 import {FIRM, outline} from "./outline.js"
 const {sin, cos, abs, max, min, sqrt, hypot, floor, atan2, PI} = Math, TAU = PI * 2
-const mix = (a, b, x) => a + (b - a) * x, ss = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
-const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * .25 }, smax = (a, b, k) => -smin(-a, -b, k)
-const COUNT = 24, GROUP = 3, R0 = 14.5, R1 = 5, UP = 6.5, L = 11.6, STEPS = 25, TREAD = L / STEPS, RISE = .25, LAMPS = 48
+const COUNT = 24, GROUP = 3, R0 = 14.5, R1 = 5, UP = 6.5, STEPS = 25, TREAD = L / STEPS, RISE = .25, LAMPS = 48
 
 // The path. u 0..1 goes three times round and closes. Out: place, and the level direction of travel.
 function path(u, o) { const a = u * TAU * 2, f = u * TAU * 3 - .41 * sin(a), r = R0 + R1 * cos(a), df = 3 - .82 * cos(a), dr = -2 * R1 * sin(a), c = cos(f), s = sin(f)
   o[0] = r * c; o[1] = UP * sin(a); o[2] = r * s; const x = dr * c - r * s * df, z = dr * s + r * c * df, l = hypot(x, z); o[3] = x / l; o[4] = z / l; o[5] = 2 * UP * cos(a) / l; return o }
-// where a length breaks: the same torn line at both ends, so they interlock
-const tear = (y, z) => ss(-.1, -1.4, y) * (.75 * sin(y * 1.5 + 1.2 * sin(z * 1.3)) + .4 * sin(z * 2.6 + y * 1.1)) + ss(.4, 1.2, y) * .3
-
-// One length, straight: x along the path, y up, z across. Shell and bone. Everything repeats over L.
-function length(x, y, z) {
-  const t = x / L * TAU, Z = abs(z), wide = 2.05 + .22 * cos(2 * t + 1), deep = 3.7 + 1.5 * cos(t) + .5 * cos(3 * t + 1)
-  // the hull: a keeled pod, ribbed like a shell, its ribs gathering toward the keel
-  const low = max(0, -y), q = low / deep, fan = cos(t * 8 + q * 2.2 * sin(t)), taper = max(.02, 1 - q), waist = wide * taper ** .62 * (1 - .28 * ss(.05, .3, q) * ss(.75, .35, q))
-  let d = (Z - waist - .09 * fan * ss(.02, .15, q)) * .72; d = smax(d, y + .06, .1); d = smax(d, (-y - deep) * .8, .3)
-  // great openings between the bones, clean through
-  const gx = (x / L * 4 - floor(x / L * 4) - .5) * L / 4, tall = .95 + .25 * cos(t + 2), hole = hypot(gx / (1.02 + .12 * sin(t)), (y + 1.35 + tall * .5) / tall) - 1
-  d = smax(d, -hole * .85, .28)
-  // the lip each side: a long rolled edge that swells and thins
-  const ly = .30 + .14 * cos(4 * t), lip = hypot(Z - wide + .02, (y - ly) * .8) - .20 - .06 * cos(4 * t); d = smin(d, lip, .3)
-  // ribs that spring from the lip and reach over, never meeting
-  const w = x / L * 4, id = ((floor(w) % 4) + 4) % 4, rx = (w - floor(w) - .5) * L / 4, end = [PI / 2, .25, 1.0, .02][id], an = atan2(y - 1.35, Z), k = min(1, max(0, (an + .55) / (end + .55)))
-  if (y > -.4) { const rr = 2.42 + .25 * k, thick = id ? mix(.22, .07, k) : .17 + .10 * (1 - k) + .05 * ss(.8, 1, k), over = max(0, an - end) * rr, under = max(0, -.55 - an) * rr; d = smin(d, hypot((rx - (id ? .55 : 0) * k * k) * .85, hypot(Z, y - 1.35) - rr, over, under) - thick, .22) }
-  d += .02 * sin(x / L * TAU * 9 + 2 * sin(z * 2.2)) * sin(y * 3.1 + z * 2)
-  const cut = tear(y, z); return max(d, (x - L / 2 - .1 - cut) * .7, (-x - L / 2 - .1 + cut) * .7)
-}
-
-function* carve(f, lo, hi, h) { // a closed smooth mesh from a distance rule, looking only where the surface can be
-  const B = 5, n = lo.map((l, i) => Math.ceil((hi[i] - l) / h / B) * B), nx = n[0] + 1, ny = n[1] + 1, V = new Float32Array(nx * ny * (n[2] + 1)).fill(1e3), slot = new Int32Array(V.length).fill(-1), live = [], half = B * h / 2, sy = nx, sz = nx * ny; let work = 0
-  for (let k = 0; k < n[2]; k += B) for (let j = 0; j < n[1]; j += B) for (let i = 0; i < n[0]; i += B) { if (abs(f(lo[0] + i * h + half, lo[1] + j * h + half, lo[2] + k * h + half)) > half * 1.9) continue
-    live.push([i, j, k]); for (let c = 0; c <= B; c++) for (let b = 0; b <= B; b++) for (let a = 0; a <= B; a++) { const e = (k + c) * sz + (j + b) * sy + i + a; if (V[e] === 1e3) V[e] = f(lo[0] + (i + a) * h, lo[1] + (j + b) * h, lo[2] + (k + c) * h) || 1e-6 } if (++work % 5 === 0) yield }
-  const P = [], I = []
-  for (const [i0, j0, k0] of live) for (let c = 0; c < B; c++) for (let b = 0; b < B; b++) for (let a = 0; a < B; a++) { const i = i0 + a, j = j0 + b, k = k0 + c, e = k * sz + j * sy + i, at = q => V[e + (q & 1) + (q >> 1 & 1) * sy + (q >> 2) * sz]; let neg = 0, s = [0, 0, 0], m = 0; for (let q = 0; q < 8; q++) if (at(q) < 0) neg++; if (!neg || neg === 8) continue
-    for (let q = 0; q < 8; q++) for (let t = 0; t < 3; t++) if (!(q >> t & 1)) { const u = at(q), v = at(q | 1 << t); if (u < 0 === v < 0) continue; const w = u / (u - v); for (let r = 0; r < 3; r++) s[r] += r === t ? w : q >> r & 1; m++ }
-    if (P.length % 9000 === 0) yield; slot[e] = P.length / 3; P.push(lo[0] + (i + s[0] / m) * h, lo[1] + (j + s[1] / m) * h, lo[2] + (k + s[2] / m) * h) }
-  yield
-  const quad = (a, b, c, d, flip) => { if (min(a, b, c, d) < 0) return; flip ? I.push(a, c, b, b, c, d) : I.push(a, b, c, b, d, c) }
-  for (const [i0, j0, k0] of live) { if (++work % 60 === 0) yield; for (let c = 0; c < B; c++) for (let b = 0; b < B; b++) for (let a = 0; a < B; a++) { const i = i0 + a, j = j0 + b, k = k0 + c, e = k * sz + j * sy + i, s = V[e] < 0
-    if (j && k && s !== V[e + 1] < 0) quad(slot[e - sy - sz], slot[e - sz], slot[e - sy], slot[e], !s); if (i && k && s !== V[e + sy] < 0) quad(slot[e - 1 - sz], slot[e - 1], slot[e - sz], slot[e], !s); if (i && j && s !== V[e + sz] < 0) quad(slot[e - 1 - sy], slot[e - sy], slot[e - 1], slot[e], !s) } }
-  const N = [], A = []
-  for (let v = 0; v < P.length; v += 3) { let x = P[v], y = P[v + 1], z = P[v + 2], a, b, c, l; const e = .03
-    for (let r = 0; r < 3; r++) { const d = f(x, y, z); a = f(x + e, y, z) - f(x - e, y, z); b = f(x, y + e, z) - f(x, y - e, z); c = f(x, y, z + e) - f(x, y, z - e); l = hypot(a, b, c) || 1; if (r === 2) break; const s = max(-h * .6, min(h * .6, d / max(.5, l / (2 * e)))); x -= a / l * s; y -= b / l * s; z -= c / l * s }
-    P[v] = x; P[v + 1] = y; P[v + 2] = z; N.push(a / l, b / l, c / l); let o = 0; for (const [d, w] of [[.2, .35], [.7, .35], [1.9, .3]]) o += w * min(1, max(0, f(x + a / l * d, y + b / l * d, z + c / l * d) / d * 1.25)); A.push(o); if (v % 900 === 0) yield }
-  return {P, N, A, I}
-}
-
-
-export function createStairs({THREE, water, quality, random, make, camera: lensNow}) {
+export function createStairs({THREE, water, quality, random, make, patient, camera: lensNow, expect, arrival}) {
   const phone = quality.detail < 1, object = new THREE.Group(), own = {uEye: {value: new THREE.Vector3()}, uTrue: {value: new THREE.Vector2()}, uAsk: {value: new THREE.Matrix4()}, uWake: {value: .5}, uPulse: {value: 0}, uClimb: {value: 0}, uGrain: {value: grain(THREE, random, make)}, uBroke: {value: Array.from({length: COUNT / GROUP}, (_, i) => (i % 2 ? 1 : -1) * (.05 + .10 * random()))}}
   const uniforms = {...water.uniforms, ...own}
   const BEND = /* glsl */`uniform vec3 uEye; uniform vec2 uTrue; uniform float uBroke[${COUNT / GROUP}]; uniform mat4 uAsk; uniform float uWake,uPulse,uClimb;
@@ -112,8 +71,8 @@ void main(){
 }`})
   // The stair stands whole from the first step, carved coarsely, so its shaders are built with all the others and it never arrives in
   // the middle of a picture. The fine carving of the near lengths takes some 340 steps and is put on when no near length is in sight.
-  const COARSE = phone ? [.32, 3] : [.25, 4], FULL = phone ? [.21, 6] : [.14, 10], carved = h => carve(length, [-L / 2 - 1.4, -6.4, -3.1], [L / 2 + 1.4, 4.6, 3.1], h), toEnd = job => { let r; do r = job.next(); while (!r.done); return r.value }
-  let body = null, farBody = null, work = null, fine = null, done = false, ticks = 0, drawn = -99
+  const COARSE = phone ? [.32, 3] : [.25, 4], FULL = phone ? [.21, 6] : [.14, 10], toEnd = job => { let r; do r = job.next(); while (!r.done); return r.value }
+  let body = null, farBody = null, work = null, fine = null, done = false, ticks = 0, drawn = -99, beside = null, asked = false
   const solidLength = ({P, N, A, I}, nz) => { const K = []; for (let i = 0; i < P.length; i += 3) { const c = L / 2 + .1 + tear(P[i + 1], P[i + 2]), b = -L / 2 - .1 + tear(P[i + 1], P[i + 2]); K.push(A[i / 3], P[i] > c - .05 || P[i] < b + .05 ? 2 : 0) }
     const put = (x, y, z, a, b, c, ao) => { P.push(x, y, z); const l = hypot(a, b, c); N.push(a / l, b / l, c / l); K.push(ao, 1) } // the steps: thin crescents like shelves of shell
     for (let i = 0; i < STEPS; i++) for (let face = 0; face < 2; face++) { const s = P.length / 3; for (let j = 0; j <= nz; j++) { const c = j / nz * 2 - 1, z = c * 1.72, x = -L / 2 + i * TREAD - .20 * (1 - c * c), dish = .13 * c * c; if (face) { put(x, dish + RISE, z, -RISE, TREAD, -.15 * c, 1); put(x + TREAD + .03, dish, z, -RISE, TREAD, -.15 * c, .15) } else { put(x + .05, dish - .06, z, -1, 0, -.23 * c, .1); put(x, dish + RISE, z, -1, .1, -.23 * c, .9) } }
@@ -216,10 +175,10 @@ void main(){ float g=turn,t=floor(g/${HEADS}.),k=mod(g,${HEADS}.),slope; vec3 T;
   vec4 v=viewMatrix*vec4(p,1.); v.xyz*=1.-.5/max(length(v.xyz),1.); v.xy+=s*(.95+.35*uPulse); gl_Position=projectionMatrix*v; }`,
     fragmentShader: water.glsl + /* glsl */`uniform float uWake,uPulse; varying vec2 s; varying vec3 p; void main(){ float r=length(s),c=smoothstep(.17,.10,r*(1.+.25*s.y)),h=pow(max(1.-r,0.),3.); gl_FragColor=seaGlow(seaFade((vec3(5.,3.2,1.5)*c+vec3(1.5,.48,.12)*h)*(.35+.75*uWake+.4*uPulse),p)*exp(uAbsorb*min(distance(p,cameraPosition),70.)*.6)); }`})
   const lamps = new THREE.Mesh(spark, lamp); lamps.frustumCulled = false; lamps.renderOrder = 5
-  { const rough = toEnd(carved(COARSE[0])), copy = {P: [...rough.P], N: [...rough.N], A: rough.A, I: [...rough.I]}; farBody = solidLength(rough, COARSE[1]); body = solidLength(copy, COARSE[1]); object.add(outline(body), farBody, flowers, farFlowers, lamps) }
+  { const rough = toEnd(carvingLength(COARSE[0])), copy = {P: [...rough.P], N: [...rough.N], A: rough.A, I: [...rough.I]}; farBody = solidLength(rough, COARSE[1]); body = solidLength(copy, COARSE[1]); object.add(outline(body), farBody, flowers, farFlowers, lamps) }
   // What the light sees of it: its own shapes, never in the picture itself. The fine shadow picture takes the coarse carving and the flowers of the few lengths that stand in it.
   // In the wide one a dot is a quarter of a metre, so there a plainer carving does.
-  const throwing = new Array(COUNT).fill(false), castNear = new THREE.Mesh(farBody.geometry.clone(), stone), castFlowers = new THREE.Mesh(farFlower.clone(), petal), castWide = solidLength(toEnd(carved(.5)), 1)
+  const throwing = new Array(COUNT).fill(false), castNear = new THREE.Mesh(farBody.geometry.clone(), stone), castFlowers = new THREE.Mesh(farFlower.clone(), petal), castWide = solidLength(toEnd(carvingLength(.5)), 1)
   for (const [m, wide, copies] of [[castNear, false, 1], [castWide, true, 1], [castFlowers, false, HEADS]]) { m.visible = m.frustumCulled = false; m.userData.shadow = true; m.userData.casting = true; object.add(m)
     m.userData.sift = (sees, far, camera) => {
       if (far !== wide) return 0
@@ -236,10 +195,20 @@ void main(){ float g=turn,t=floor(g/${HEADS}.),k=mod(g,${HEADS}.),slope; vec3 T;
   let climb = 0, wanted = 0, count = 0, free = 0, out = false
   const SPOTS = COUNT * 4, spot = Float32Array.from({length: SPOTS * 5}), o = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < SPOTS; i++) { path((i + .5) / SPOTS, o); spot.set(o.slice(0, 5), i * 5) }
   const slide = u => { const turn = min(COUNT - 1, floor(u * COUNT)), g = floor(turn / GROUP), k = (g + .5) * GROUP / COUNT; return 1 - own.uTrue.value.x * (k + (u - k) * .6 - .5) + own.uTrue.value.y * own.uBroke.value[g] }
+  for (const o of [flowers, body]) expect?.(o, () => arrival(centre, 60)) // the near forms
   return {
     object, own, size: 25, centre, get ready() { return done },
-    build() { // the fine carving: a slice each step, or all of it at once when the song opens beside the stair
-      if (done) return true; const opens = !work && centre.distanceTo(lensNow.position) < 60; work ??= carved(FULL[0]); const r = opens ? {done: true, value: toEnd(work)} : work.next(); if (!r.done) return false
+    // The fine carving: beside the page where there is a worker, or else a slice each step. All of it at once when the song
+    // opens beside the stair, or on it (atOnce): then it is wanted in the first picture.
+    build(atOnce) {
+      if (done) return true
+      const near = centre.distanceTo(lensNow.position) < 60, opens = atOnce || !asked && near
+      if (opens) beside?.stop()
+      else if (!asked) beside = createCarving(patient, [["stairs", [FULL[0]]]], (_, parts) => { fine = solidLength(Object.fromEntries(Object.entries(parts).map(([name, a]) => [name, Array.from(a)])), FULL[1]).geometry; done = true })
+      asked = true
+      if (beside?.wait(near ? 150 : 480)) return false
+      if (done) return true
+      work ??= carvingLength(FULL[0]); const r = opens ? {done: true, value: toEnd(work)} : work.next(); if (!r.done) return false
       fine = solidLength(r.value, FULL[1]).geometry; return done = true },
     place(x, y, z, q) { centre.set(x, y, z); spin.copy(q) },
     // Its shape depends on where one stands. Whoever plans a flight round it says so first: from then on clear() measures the stair that will be seen from there.
@@ -255,6 +224,6 @@ void main(){ float g=turn,t=floor(g/${HEADS}.),k=mod(g,${HEADS}.),slope; vec3 T;
       let best = sqrt(da) - 5.5; if (best > 1.5) return best; best = 99
       for (const i of [a, b]) { if (i < 0) continue; const e = i * 5, K = slide((i + .5) / SPOTS), X = from.x + (v.x - from.x) / K - spot[e], Y = from.y + (v.y - from.y) / K - spot[e + 1], Z = from.z + (v.z - from.z) / K - spot[e + 2], c = spot[e + 3], s = spot[e + 4], along = X * c + Z * s, x0 = ((i % 4) + .5) / 4 * L - L / 2; best = min(best, max(length(max(-L / 2, min(L / 2, x0 + along)), Y, -X * s + Z * c), abs(along) - 4) * K) }
       return best * .8 },
-    dispose() { fine?.dispose(); body.geometry.dispose(); farBody.geometry.dispose(); farFlower.dispose(); for (const m of [castNear, castFlowers, castWide]) m.geometry.dispose(); stone.dispose(); flower.dispose(); petal.dispose(); spark.dispose(); lamp.dispose(); own.uGrain.value.dispose() },
+    dispose() { beside?.stop(); fine?.dispose(); body.geometry.dispose(); farBody.geometry.dispose(); farFlower.dispose(); for (const m of [castNear, castFlowers, castWide]) m.geometry.dispose(); stone.dispose(); flower.dispose(); petal.dispose(); spark.dispose(); lamp.dispose(); own.uGrain.value.dispose() },
   }
 }

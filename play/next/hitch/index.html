@@ -6,6 +6,41 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0b6477">
 <title>Hitch</title>
+<link rel="modulepreload" href="../../kit/consent.mjs">
+<link rel="modulepreload" href="../../kit/foresee.mjs">
+<link rel="modulepreload" href="../../kit/hand.mjs">
+<link rel="modulepreload" href="../../kit/ink.mjs">
+<link rel="modulepreload" href="../../kit/journey.mjs">
+<link rel="modulepreload" href="../../kit/keep.mjs">
+<link rel="modulepreload" href="../../kit/lesson.mjs">
+<link rel="modulepreload" href="../../kit/maths.mjs">
+<link rel="modulepreload" href="../../kit/roles.mjs">
+<link rel="modulepreload" href="../../kit/room.mjs">
+<link rel="modulepreload" href="../../kit/run.mjs">
+<link rel="modulepreload" href="../../kit/session.mjs">
+<link rel="modulepreload" href="../../kit/shelf.mjs">
+<link rel="modulepreload" href="../double-cross/name.mjs">
+<link rel="modulepreload" href="../games.mjs">
+<link rel="modulepreload" href="body.mjs">
+<link rel="modulepreload" href="current.mjs">
+<link rel="modulepreload" href="first.mjs">
+<link rel="modulepreload" href="knot.mjs">
+<link rel="modulepreload" href="light.mjs">
+<link rel="modulepreload" href="mind.mjs">
+<link rel="modulepreload" href="motion.mjs">
+<link rel="modulepreload" href="pace.mjs">
+<link rel="modulepreload" href="page.mjs">
+<link rel="modulepreload" href="paint.mjs">
+<link rel="modulepreload" href="reef.mjs">
+<link rel="modulepreload" href="rules.mjs">
+<link rel="modulepreload" href="sculpt.mjs">
+<link rel="modulepreload" href="show.mjs">
+<link rel="modulepreload" href="signals.mjs">
+<link rel="modulepreload" href="skin.mjs">
+<link rel="modulepreload" href="spray.mjs">
+<link rel="modulepreload" href="voice.mjs">
+<link rel="modulepreload" href="water.mjs">
+<link rel="modulepreload" href="whale.mjs">
 <script src="../../kit/still.mjs"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%2309475a'/%3E%3Cpath d='M7 25C29 6 25 30 12 24S9 4 25 10' stroke='%23e99579' stroke-width='3.2' fill='none'/%3E%3Ccircle cx='15' cy='14' r='3' fill='%23fffad0'/%3E%3C/svg%3E">
 <style>
@@ -23,6 +58,7 @@
   header{position:fixed;display:flex;align-items:center;justify-content:space-between;gap:18px;top:calc(env(safe-area-inset-top) + 6px);left:max(24px,env(safe-area-inset-left));right:max(24px,env(safe-area-inset-right));pointer-events:none}
   button{height:46px;width:46px;display:grid;place-items:center;border:0;background:none;color:#063a50;pointer-events:auto;cursor:pointer;opacity:.86}
   button:active{transform:scale(.86)}
+  button:active::after{content:"";position:absolute;inset:-9%} /* Where a finger holds it stays as big as before, or its rim would let go of the finger. */
   svg{display:block;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 1px 2px #fff7)}
   #sound[aria-pressed=true] #off,#sound[aria-pressed=false] #on{display:none}
   #score{display:flex;gap:18px;align-items:center}

@@ -10,7 +10,7 @@ import { ladder, shelfOf } from "./kit/shelf.mjs";
 import { unpack } from "./kit/tape.mjs";
 import { openPage } from "./glass.mjs";
 import { createDesk } from "./next/desk.mjs";
-import { GAMES } from "./next/games.mjs";
+import { GAMES, SHOWN } from "./next/games.mjs";
 import { Disk, before, keepOn, oldPage } from "./phones.mjs";
 const { pieceOk } = createRequire(import.meta.url)("../play-records.js");
 
@@ -30,8 +30,8 @@ function phone(id, { quiet = false, look = true, disk = new Disk() } = {}) {
   const see = () => desk.look(page.playing), q = {
     keep, disk, sent, desk, posted: null, get other() { return friend ??= createRecorder({ ...late, keep: keepOn(disk), shelf: disk, post: async () => 204 }); }, get was() { return older ??= oldPage(old, [], disk, { post: async () => 204 }); }, changed(work) { const said = disk.m.get("lab:quiet"); work(); if (older && disk.m.get("lab:quiet") !== said) older.hears(); }, get page() { return page; }, get recorder() { return recorder; },
     // A finger is down and up again, as in a tap. The page of a frame passes both on.
-    touch(x) { page.down(x); if (look) see(); page.up(x); if (look) see(); }, frame() { page.frame(); desk.look(page.playing, seconds); },
-    ready() { recorder ??= make(); desk.join(recorder); }, turn(on) { see(); recorder.turn(on); see(); }, hears() { see(); recorder?.turn(null, true); see(); },
+    touch(x) { page.down(x); if (look) see(); page.up(x); if (look) see(); }, frame() { page.frame(); q.desk.look(page.playing, seconds); },
+    ready() { recorder ??= make(); q.desk.join(recorder); }, turn(on) { see(); recorder.turn(on); see(); }, hears() { see(); recorder?.turn(null, true); see(); },
     change(to = id) { desk.open(to, page.playing); page = pages[to][side ^= 1]; page.again(); }, again() { page.again(); if (look) see(); },
     async leave() { see(); recorder?.flush(); await rest(); return q.runs(); },
     runs: () => sent.flatMap(b => b.events).filter(e => e[1] === "start").length, fingers: () => sent.flatMap(b => b.events).flatMap(([, kind, more]) => kind === "hand" && more.log ? unpack(more.log).filter(row => row[1] === "d").map(row => row[2]) : []),
@@ -55,6 +55,29 @@ for (const id of Object.keys(GAMES)) {
 test("a match that was played in private is not counted in what is told, also on a phone that forgot that recording was off", async () => {
   const disk = new Disk(), match = (q, x) => { q.again(); q.frame(); q.touch(x); q.frame(); }, q = phone("whiptail", { disk }); q.ready(); match(q, 111); disk.stuck = true; q.turn(false); disk.stuck = false; match(q, 112); match(q, 113); await q.leave();
   const later = phone("whiptail", { disk }); later.ready(); match(later, 114); await later.leave(); assert.deepEqual(later.fingers(), [114]); assert.deepEqual(later.sent.flatMap(b => b.events).filter(e => e[1] === "start").map(e => e[2].plays), [2]);
+});
+
+// How long the first picture took is measured from the opening of the game, by a clock that nobody asks while recording is off.
+const drawn = q => q.sent.flatMap(b => b.events).filter(e => e[1] === "drawn").map(e => e[2]);
+for (const [id] of SHOWN) test(id + ": the time to its first picture is told once, and never when it was opened with recording off", async () => {
+  for (const quiet of [false, true]) {
+    const q = phone(id, { quiet }); q.ready(); for (let i = 0; i < 9; i++) q.frame(); if (quiet) q.turn(true); for (let i = 0; i < 9; i++) q.frame(); await q.leave();
+    assert.deepEqual(drawn(q).map(({ game, ms, ...more }) => [game, ms >= 0, more]), quiet ? [] : [[id, true, {}]]);
+  }
+});
+test("the time to the first picture counts only while recording stays on and somebody could look", async () => {
+  const quiet = { ready: false }, shown = { ready: true };
+  const ways = {
+    "nothing between": [nothing, [1234]], "a second look": [q => q.desk.look(quiet), [1234]], "the recorder came later": [nothing, [1234], { late: true }],
+    "recording was off": [nothing, [], { quiet: true }], "off, and on before the picture": [q => q.recorder.turn(true), [], { quiet: true }],
+    "turned off": [q => q.recorder.turn(false), []], "turned off and on again": [q => { q.recorder.turn(false); q.recorder.turn(true); }, []], "off and on by another page": [q => { q.other.turn(false); q.other.turn(true); }, []],
+    "out of sight": [q => q.desk.unseen(), []], "stopped": [q => { q.desk.rest(true, quiet); q.desk.rest(false, quiet); }, []], "back to the list": [q => q.desk.home(quiet), []],
+  };
+  for (const [what, [between, times, { quiet: off = false, late = false } = {}]] of Object.entries(ways)) {
+    let now = 5000, asked = 0; const q = phone("hitch", { quiet: off }), desk = q.desk = createDesk({ keep: q.keep, clock: () => { asked++; return now; } }); if (!late) q.ready();
+    desk.open("hitch"); assert.equal(asked, off ? 0 : 1, what + ": the clock was asked"); now += 1000; between(q); now += 234; desk.look(shown); if (late) q.ready(); now += 500; desk.look(shown); q.recorder.flush(); await rest();
+    assert.deepEqual(drawn(q), times.map(ms => ({ game: "hitch", ms })), what); if (off) assert.equal(asked, 0, what + ": measured in private");
+  }
 });
 
 // A sign that is asked for only at the end of a race would tell that a race had just ended.
@@ -106,16 +129,26 @@ test("doublecross: a match lost and a line cut in private change nothing in the 
 });
 // A cut that is shown because of a private match would let Red cut in the first open one, although nothing open came before it.
 test("doublecross: after a private match the first open one begins at once and says nothing of it", async () => {
-  const disk = new Disk(), q = phone("doublecross", { quiet: true, disk }), s = () => q.page.playing.s; q.ready(); q.frame(); q.touch(111); q.frame(); s().score = [3, 21]; for (let i = 0; i < 4 && !s().over; i++) q.frame(); assert.ok(s().over);
+  const disk = new Disk(), q = phone("doublecross", { quiet: true, disk }), s = () => q.page.playing.s; q.ready(); q.frame(); q.touch(111); q.frame(); s().score = [3, 21]; for (let i = 0; i < 4 && !s().over; i++) q.frame(); assert.ok(s().over); for (let i = 0; i < 90; i++) q.frame(); // Its result is there, and a touch goes on.
   q.turn(true); q.touch(112); for (let i = 0; i < 900; i++) q.frame(); assert.ok(s().tick > 0, "it waits for a cut to be shown"); await q.leave();
   const starts = q.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.equal(starts.length, 1); assert.equal(starts[0][2].tune.shy, 1, "a private match shows");
 });
 test("doublecross: scars and biggest wins of private matches stay private", async () => {
   const disk = new Disk(), q = phone("doublecross", { quiet: true, disk }), s = () => q.page.playing.s, side = name => JSON.parse(disk.m.get(name + "progress:doublecross") ?? "{}"); q.ready(); q.frame();
-  const wins = (x, you, red) => { q.touch(x); q.frame(); s().score = [you, red]; for (let i = 0; i < 4 && !s().over; i++) q.frame(); assert.ok(s().over); };
+  const wins = (x, you, red) => { q.touch(x); q.frame(); s().score = [you, red]; for (let i = 0; i < 4 && !s().over; i++) q.frame(); assert.ok(s().over); for (let i = 0; i < 90; i++) q.frame(); };
   wins(111, 21, 2); assert.deepEqual([side("lab:apart:").scars, side("lab:apart:").best, side("lab:apart:").told], [2, 19, 1]); assert.equal(side("lab:").scars, undefined);
   q.turn(true); wins(112, 21, 12); assert.deepEqual([side("lab:").scars, side("lab:").best], [1, 9], "the open side knows of the private win"); await q.leave();
   const [start] = q.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.deepEqual(Object.keys(start[2].tune).sort(), ["force", "level", "shy", "snap"]);
+});
+test("doublecross: what was won in private evenings changes nothing in the next open one", async () => {
+  const disk = new Disk(); for (const [k, v] of [["level:doublecross", 7], ["progress:doublecross", { cut: 1, scars: 7, v: 1 }], ["progress:doublecross:evening", { open: 1, on: 1, at: 5, lost: 0, best: 2, v: 1 }]]) disk.m.set("lab:" + k, JSON.stringify(v));
+  const q = phone("doublecross", { quiet: true, disk }), s = () => q.page.playing.s, side = name => JSON.parse(disk.m.get(name + "progress:doublecross:evening") ?? "{}"); q.ready(); q.frame(); const { force } = s(); assert.deepEqual([s().evening, s().level], ["loyal", 5]);
+  q.touch(111); q.frame(); s().score = [21, 2]; for (let i = 0; i < 40 && !s().over; i++) q.frame(); assert.ok(s().over); assert.deepEqual([side("lab:apart:").at, side("lab:apart:").best, side("lab:").at, side("lab:").best], [6, 19, 5, 2]);
+  q.again(); q.frame(); assert.ok(s().force > force, "in private it has to count, or this sees nothing"); q.turn(true); q.touch(112); q.frame(); await q.leave();
+  const starts = q.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.equal(starts.length, 1); assert.deepEqual(starts[0][2].tune, { snap: 2, level: 5, force, shy: 0, evening: 1 }); assert.deepEqual(q.fingers(), [112]);
+  // The water that somebody chose in private is theirs alone.
+  const other = new Disk(); other.m.set("lab:level:doublecross", "7"); other.m.set("lab:apart:progress:doublecross:evening", JSON.stringify({ open: 1, on: 1, at: 6, lost: 1, best: 9, v: 1 })); const p = phone("doublecross", { quiet: true, disk: other }); p.ready(); p.frame(); assert.equal(p.page.playing.s.evening, "loyal");
+  p.turn(true); p.touch(113); p.frame(); await p.leave(); const [start] = p.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.equal(start[2].tune.evening, undefined, "a private evening shows"); assert.equal(start[2].tune.level, 7);
 });
 test("a level that also falls keeps its last private step apart, and a ladder without a page around it still works", () => {
   const disk = new Disk(), keep = keepOn(disk); shelf = shelfOf(keep); globalThis.parent = around; try {
@@ -130,12 +163,13 @@ test("a level that also falls keeps its last private step apart, and a ladder wi
 const STEPS = ["touch", "frame", "ready", "turn", "other", "hears", "change", "again"], MORE = [...STEPS, ...(old ? ["old"] : []), "blind", "stuck", "full"], LONG = 5, ids = Object.keys(GAMES);
 async function follow(id, quiet, steps, look = true) {
   const wrong = [], leak = said => { wrong.push(said + ": " + what()); }; // Not thrown: the recorder survives whatever its post does.
-  const q = phone(id, { quiet, look }), matches = [], opened = [{ game: id, on: !quiet, age: 0 }], what = () => id + (look ? "" : " unwatched") + (quiet ? ", off: " : ", on: ") + steps.join(" "); let on = !quiet, age = 0, unheard = false, news = false, touches = 0, game = id, now;
+  const q = phone(id, { quiet, look }), matches = [], opened = [{ game: id, on: !quiet, age: 0 }], waited = [...opened], what = () => id + (look ? "" : " unwatched") + (quiet ? ", off: " : ", on: ") + steps.join(" "); let on = !quiet, age = 0, unheard = false, news = false, touches = 0, game = id, now;
   const clean = m => on && m.on && m.age === age, fresh = () => { matches.push(now = { touches: [], begun: false, on: false, age: 0, sure: true }); }, begins = () => { if (!now.begun) Object.assign(now, { begun: true, on, age, sure: !unheard }); };
   fresh();
   q.posted = body => { if (!on) leak("something left while it was off"); for (const [, kind, more] of body.events) {
     if (kind === "hand" && more.log) for (const row of unpack(more.log)) if (row[1] === "d" && !clean(matches.find(m => m.touches.includes(row[2])))) leak("a private touch was sent");
     if (kind === "do" && more.name === "open") { const i = opened.findIndex(o => o.game === more.game && clean(o)); if (i < 0) leak("a game opened in private was named"); else opened.splice(i, 1); }
+    if (kind === "drawn") { const i = waited.findIndex(o => o.game === more.game && clean(o)); if (i < 0) leak("the first picture of a game opened in private was told"); else waited.splice(i, 1); }
   } };
   for (const step of steps) {
     if (step === "touch") { const x = 100 + ++touches; begins(); now.touches.push(x); q.touch(x); }
@@ -150,7 +184,7 @@ async function follow(id, quiet, steps, look = true) {
     else if (step === "stuck") { q.disk.stuck = !q.disk.stuck; continue; }
     else if (step === "full") { q.disk.full = !q.disk.full; continue; }
     else if (step === "hears") q.hears();
-    else if (step === "change") { game = ids[(ids.indexOf(game) + 1) % ids.length]; opened.push({ game, on, age }); q.change(game); fresh(); }
+    else if (step === "change") { game = ids[(ids.indexOf(game) + 1) % ids.length]; opened.push({ game, on, age }); waited.push(opened.at(-1)); q.change(game); fresh(); }
     else if (step === "again") { q.again(); fresh(); }
     if (step !== "ready") unheard = false; if (q.recorder && q.recorder.on !== on) leak("the page shows " + (on ? "off" : "on") + " after " + step);
   }

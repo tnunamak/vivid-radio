@@ -18,6 +18,16 @@ function bench(prepare) {
   return {water, step, dispose: part.dispose}
 }
 
+test("a dive asks for its programs early enough to begin with its release, and not before the song's first building", () => {
+  const asked = [], {water, step, dispose} = bench((root, due) => { asked.push(due); return () => true })
+  try {
+    for (const cue of water.cues) cue.t += 60
+    step(1); const at = water.dive.next; assert.ok(at > 60); assert.equal(asked.length, 2)
+    for (const due of asked) assert.ok(due() > 12, "it would stop the picture long before anybody needs it")
+    step(at - 25); for (const due of asked) assert.equal(due(), 2, "eleven programs, one a second, and the fall itself take some twenty-five seconds")
+  } finally { dispose() }
+})
+
 test("a pause or seek moves both chosen dives without choosing different releases", () => {
   const {water, step, dispose} = bench()
   try {

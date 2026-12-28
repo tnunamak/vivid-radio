@@ -95,6 +95,7 @@ test("a page keeps the best race of each day apart, and nothing damaged", async 
 
 test("a kept race counts only in the lagoon it was swum in", async () => {
   const shelf = shelfOf(new Map()), day = today(), row = seed => ({ day, seed, league: 14, home: true, ticks: 2568, score: 5, won: true, log: [] });
+  shelf(shelf.stamp()).set("level:secondsplash", { at: 1 }); // He has played before.
   const put = race => shelf(shelf.stamp()).set("progress:secondsplash:today", { v: 2, races: [race] });
   let visit = 0; const words = async () => { await openPage(new URL("page.mjs?daily-lagoon" + ++visit, import.meta.url).href, { parent: { shelf }, search: "?today&quiet" }); return document.querySelector("#home").innerHTML; };
   put(row(seedOf(day))); assert.match(await words(), /Beat <b>21.4 s/);
@@ -210,13 +211,33 @@ test("today's water leaves the season alone, brings the best race back, and one 
   // A newcomer has a first race to learn and sees no second door.
   const fresh = await openPage(new URL("page.mjs?daily-new", import.meta.url).href, { parent: { shelf: shelfOf(new Map()) } });
   assert.ok(document.querySelector("#daily").hidden); assert.equal(fresh.playing.s.level, 1);
-  // By a link he comes straight to today's water, and it gives him nothing of the season.
-  const empty = shelfOf(new Map());
+  // By a link somebody who has lost his only race comes straight to today's water, and it gives him nothing of the season.
+  const empty = shelfOf(new Map()); empty(empty.stamp()).set("level:secondsplash", { at: 1 });
   await openPage(new URL("page.mjs?today=1&daily-link", import.meta.url).href, { parent: { shelf: empty }, search: "?today" });
   assert.ok(document.querySelector("#home").innerHTML.includes("Today's water")); assert.ok(document.querySelector("#daily").innerHTML.includes("Season"));
   const dress = document.querySelector("#coat"); dress.onclick(); dress.onclick();
   assert.ok(!empty(empty.stamp()).get("progress:secondsplash")?.beaten, "today's water gave away a win of the season");
   document.querySelector("#daily").onclick(); assert.ok(document.querySelector("#home").hidden);
+});
+
+test("a newcomer by a link to today's race begins like everybody, and his second race is today's", async t => {
+  t.mock.method(performance, "now", () => 0); const q = id => document.querySelector(id), day = plain(today()); let visit = 0;
+  const come = async (shelf, search) => { const page = await openPage(new URL("page.mjs?daily-newcomer" + ++visit, import.meta.url).href, { parent: { shelf }, search }); return page; };
+  // What he sees and swims at first, but for the lagoon, which is another one each time.
+  const first = page => { const { s, day } = page.playing; let hand = false; for (let i = 0; i < 300; i++) { page.frame(); hand ||= !q("#press").hidden; } return { day, level: s.level, fish: s.players.length, tide: s.tide, mercy: s.mercy, hand, home: q("#home").hidden, door: q("#daily").hidden, coat: q("#coat").hidden, brief: q("#home").classList.contains("brief"), today: document.body.classList.contains("today") }; };
+  const plainly = first(await come(shelfOf(new Map()), "")); assert.ok(plainly.hand && plainly.level === 1 && !plainly.day, "this shows nothing of the introduction");
+  for (const who of [0, 1]) {
+    const shelf = shelfOf(new Map()), page = await come(shelf, "?today"); assert.deepEqual(first(page), plainly);
+    page.down(125); page.up(125); const s = win(page, who); assert.equal(s.winner, who); assert.ok(!shelf(shelf.stamp()).get("progress:secondsplash:today"), "the first race was written down as today's");
+    // The card says where the next touch goes, and says nothing of the end of the season.
+    assert.match(q("#who").innerHTML, /First to four.*Today/); assert.ok(document.body.classList.contains("onward")); assert.doesNotMatch(q("#end").querySelector("strong").textContent, /tides/);
+    for (let i = 0; i < 400; i++) page.frame(); page.down(125); page.up(125);
+    assert.equal(page.playing.day, day); assert.equal(page.playing.s.seed, seedOf(today())); assert.ok(document.body.classList.contains("today") && !document.body.classList.contains("onward")); assert.match(q("#home").innerHTML, /Today's water/);
+    // From there it stays today's, and the season is behind the door as for everybody.
+    const again = win(page, 1); assert.equal(again.winner, 1); for (let i = 0; i < 400; i++) page.frame(); page.down(125); assert.equal(page.playing.day, day); q("#daily").onclick(); assert.equal(page.playing.day, undefined);
+    // The same link opened again goes straight there.
+    assert.equal((await come(shelf, "?today")).playing.day, day, "he is taken for a newcomer twice");
+  }
 });
 
 test("a race over midnight belongs to the day it began on, and the sun rises again for the new one", async () => {

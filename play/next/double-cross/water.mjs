@@ -1,13 +1,16 @@
 import { NAME } from "./name.mjs";
 import { W, H, clamp, mix } from "../../kit/run.mjs";
 import { big, box, disc, glow, line, ring, sky, text } from "../../kit/ink.mjs";
-import { LAST, SNAP as N } from "./rules.mjs";
-import { PLACE } from "./drawing.mjs";
-import { arrived, freed, ripe } from "./sight.mjs";
+import { LAST, LEVELS, SNAP as N } from "./rules.mjs";
+import { PLACE, heard, rule } from "./drawing.mjs";
+import { BEATEN, STILL, VIOLET } from "./evening.mjs";
+import { arrived, freed, ripe, scored } from "./sight.mjs";
+import { under } from "../../kit/moment.mjs";
+import { ended, runs } from "./last.mjs";
 
 const ice = "#88f5ff", fire = "#ff8b46", gold = "#ffe88b", deep = "#042534";
 const color = [ice, fire], light = ["#f7ffff", "#ffca7d"], name = ["YOU", "RED"];
-const pool = { W, H };
+const pool = { W, H }, WATERS = [["#041823", "#084458", "#063547", "#041823"], ["#170b25", "#3f1e5c", "#31184b", "#170b25"]]; // Plain and violet.
 function shape(g, points, fill) {
   g.beginPath();
   for (const p of points) g.lineTo(p.x, p.y);
@@ -127,9 +130,29 @@ function broken(g, e, age, s) {
   if (age < .95) for (let i = 0; i < 6; i++) { const p = (age * 1.5 + i / 6) % 1; ring(g, lost.x + 24 * Math.sin(i * 2.4 + 1), lost.y + 14 * Math.cos(i * 1.9) - 34 * p, 3 + i % 3 * 2, color[e.side], 1.6 * Math.sin(p * Math.PI)); }
 }
 
-function patch(g, e, age) {
+// The last touch: a flash where it was, and light that runs once round the ring to both sides.
+function strikes(g, { deed: e, strike: p }) {
+  if (p >= 1) return; const a = Math.min(1, 2.5 * (1 - p));
+  glow(g, e.x, e.y, 60 + 70 * p, gold, a); ring(g, e.x, e.y, 10 + 90 * p, gold, 4 * (1 - p) + 1);
+  for (let i = 0; i < 7; i++) for (const q of runs(e, clamp(p - i * .04, 0, 1))) glow(g, q.x, q.y, 28 - 3 * i, "white", a * (1 - i / 8));
+}
+// The number that the last fish leap into, on the glass and not in the water, and those that are on their way.
+function counts(g, { n, x, y, size, show, gold: enough, beat, burst }) {
+  if (show <= 0) return; g.save(); g.globalAlpha = show; glow(g, x, y, size * (1.1 + .5 * burst), enough ? gold : ice, .25 + .15 * beat + .25 * burst);
+  if (burst) ring(g, x, y, size * (1.7 - burst), gold, 5 * burst + 1); big(g, String(n), x, y, size, enough ? gold : ice, size / 9, deep); g.restore();
+}
+function leaps(g, { deed: e, number: q, gain, view }, t) {
+  const to = under(view, q);
+  for (const [j, f] of e.catch.entries()) {
+    const p = gain(j), s = p * p * (3 - 2 * p), up = Math.sin(p * Math.PI) * (20 + j % 3 * 9), x = mix(f.x, to.x, s), y = mix(f.y, to.y, s) - up; if (p >= 1) continue;
+    if (p) glow(g, x, y, 24, color[e.side], .6); fry(g, x, y, p ? Math.atan2(to.y - f.y - up, to.x - f.x) : Math.atan2(f.vy, f.vx), Math.sin(30 * p + t * 9), 1 + .4 * (p > 0), color[e.side]);
+  }
+}
+
+function patch(g, e, age, nought) {
   const i = e.side, won = e.catch.length, c = color[i];
   g.save();
+  if (e.kind === "prize") { g.globalAlpha = clamp((.7 - age) * 2, 0, 1); shape(g, e.polygon, c + "87"); return g.restore(); }
   g.globalAlpha = won ? clamp((1.14 - age) * 1.7, 0, 1) : clamp(1 - age * 2.6, 0, 1);
   shape(g, e.polygon, won ? c + "87" : deep + "88");
   if (won && i === 1) {
@@ -138,7 +161,7 @@ function patch(g, e, age) {
     g.restore();
   }
   if (e.rest?.length > 2) line(g, e.rest.slice(Math.floor(clamp(age * 2, 0, 1) * (e.rest.length - 2))), c, 2.2); // What lay before the ring runs into it.
-  if (!won && e.paths[0].at(-1).d - e.paths[0][0].d > 130) { g.globalAlpha = clamp((1 - age) * 3, 0, 1); text(g, "+0", e.x, clamp(e.y - 28 - 12 * age, N.top + 14, H), 20, "#dfeef0"); g.globalAlpha = clamp(1 - age * 2.6, 0, 1); }
+  if (nought && !won && e.paths[0].at(-1).d - e.paths[0][0].d > 130) { g.globalAlpha = clamp((1 - age) * 3, 0, 1); text(g, "+0", e.x, clamp(e.y - 28 - 12 * age, N.top + 14, H), 20, "#dfeef0"); g.globalAlpha = clamp(1 - age * 2.6, 0, 1); }
   for (const path of e.paths) {
     line(g, path, c, 9);
     line(g, path, deep, 5);
@@ -166,10 +189,10 @@ function breach(g, e, age, calm, quiet) {
   }
   if (!e.catch.length || quiet) return;
   const label = name[e.side] + " +" + e.catch.length;
-  const x = clamp(e.x, 67, W - 67);
+  const x = e.kind === "prize" && e.spot ? e.spot.x : clamp(e.x, 67, W - 67); // Over a cut there are words.
   const top = Math.min(...e.polygon.map(p => p.y)), bottom = Math.max(...e.polygon.map(p => p.y));
   const lift = 33 + Math.min(1, age * 2) * 20;
-  const y = top > N.top + 60 ? top - lift : Math.min(bottom + lift, H - 65);
+  const y = e.kind === "prize" && e.spot ? e.spot.y : top > N.top + 60 ? top - lift : Math.min(bottom + lift, H - 65);
   g.save(); g.globalAlpha = clamp((1.32 - age) * 4, 0, 1);
   const w = 88;
   box(g, x - w / 2, y - 15, w, 30, 15, color[e.side]);
@@ -177,7 +200,7 @@ function breach(g, e, age, calm, quiet) {
   g.restore();
 }
 
-function board(g, s, effects, clock, quiet, calm, time_ = 1, all = 1) { // How much is there of the clock, and of the rest.
+function board(g, s, effects, clock, quiet, calm, time_ = 1, all = 1, last = null) { // How much is there of the clock, and of the rest.
   const time = Math.max(0, Math.ceil(N.seconds - s.t));
   g.save(); g.globalAlpha = time_; text(g, "0:" + String(time).padStart(2, "0"), W / 2, 31, 27, time <= 5 ? gold : "#fff"); g.globalAlpha = all;
   const begins = s.t && s.t < 2.4 && !quiet, near = Math.max(...s.score) >= N.goal - 6 && !s.over; if (begins) big(g, "First to " + N.goal + "!", W / 2, 100, 23, gold, 5, deep);
@@ -186,24 +209,26 @@ function board(g, s, effects, clock, quiet, calm, time_ = 1, all = 1) { // How m
     const x = i ? 365 : 35;
     const hit = effects.some(e => e.side === i && e.catch?.length && clock - e.at < .55);
     if (hit) glow(g, x, 37, 60, color[i], .5);
-    text(g, s.score[i], x, 37, hit ? 40 : 33, light[i]);
+    const high = s.score[i] === Math.max(...s.score), more = last?.swell ? last.swell * (high ? 13 : 5) : 0; text(g, scored(s, i, last), x, 37, (last?.number && high ? 33 + 7 * last.number.beat : hit ? 40 : 33) + more, light[i]);
     box(g, i ? 220 : 15, 60, 165, 6, 3, "#e2fffe38");
-    const w = 165 * arrived(s, i, effects, clock, () => .5);
+    const w = 165 * arrived(s, i, effects, clock, () => .5, last);
     if (w) box(g, i ? 385 - w : 15, 60, w, 6, 3, color[i]);
   }
   g.restore();
 }
 
 // What was won on the water, the cut that decided most, what it came to, and Red, who shows what comes next.
-function closes(g, it, t) {
+function closes(g, it, t, says) {
+  it = heard(it, says);
   const solid = (a, f) => { if (a <= 0) return; g.save(); g.globalAlpha = Math.min(1, a); f(); g.restore(); };
   for (const q of [...it.lines, ...it.rope.lines]) { solid(q.fill * q.solid * .3, () => shape(g, q.line, color[q.side])); solid(q.solid, () => { thread(g, q.line, q.side); if (q.fire) burning(g, q.line, q.side, t, q.fire); }); }
   for (const f of it.fish) solid(f.solid, () => fry(g, f.x, f.y, Math.atan2(f.vy, f.vx), Math.sin(f.id + t * 7) * 1.8, 1.1, color[f.side]));
   for (const q of it.rope.open) solid(.75 * q.show, () => ring(g, q.x, q.y, q.size - .7, ice, 1.5));
   for (const q of it.sparks) glow(g, q.x, q.y, q.size, light[q.side] ?? gold, 1);
   const { red, cut, touch } = it, won = it.winner === 0, tint = it.news ? gold : light[it.winner] ?? "white";
-  if (cut) solid(cut.show, () => big(g, cut.by ? `Red cut ${cut.fish} fish!` : `You cut ${cut.fish}!`, 200, PLACE.cut.words, 24, light[cut.by], 5, deep));
-  solid(it.words, () => { big(g, it.winner === null ? "Draw" : (won ? "Won by " : "Red won by ") + it.lead, 200, PLACE.result, 38, tint, 6, deep); for (const i of [0, 1]) big(g, String(it.score[i]), i ? 232 : 168, PLACE.score, 25, light[i], 5, deep); text(g, ":", 200, PLACE.score, 22, "white"); });
+  if (cut) solid(cut.show, () => big(g, cut.took ? `${cut.by ? "Red" : "You"} took ${cut.fish} fish!` : cut.by ? `Red cut ${cut.fish} fish!` : `You cut ${cut.fish}!`, 200, PLACE.cut.words, 24, light[cut.by], 5, deep));
+  if (it.crown) { solid(it.words, () => big(g, BEATEN, 200, PLACE.result, 37, gold, 6, deep)); solid(it.second, () => big(g, "Won by " + it.lead, 200, PLACE.score, 19, ice, 4, deep)); }
+  else solid(it.words, () => { big(g, it.winner === null ? "Draw" : (won ? "Won by " : "Red won by ") + it.lead, 200, PLACE.result, 38, tint, 6, deep); for (const i of [0, 1]) big(g, String(it.score[i]), i ? 232 : 168, PLACE.score, 25, light[i], 5, deep); text(g, ":", 200, PLACE.score, 22, "white"); });
   if (it.news) solid(it.second, () => { big(g, "Your biggest win!", 200, PLACE.best, 22, gold, 5, deep); for (let i = 0; i < 10; i++) { const a = (i % 2) * Math.PI + ((i >> 1) - 2) * .36; glow(g, 200 + 156 * Math.cos(a), PLACE.result - 8 + 48 * Math.sin(a), 13 + 4 * Math.sin(t * 4 + i * 2), gold, 1); } });
   else if (it.best) solid(it.second * .85, () => text(g, "Your biggest win: " + it.best, 200, PLACE.best, 17, "#cfe9ee"));
   if (red) solid(red.show, () => {
@@ -211,6 +236,7 @@ function closes(g, it, t) {
     needle(g, { x: 0, y: 0, speed: N.speed * (.25 + .75 * red.swims) }, 1, Array.from({ length: 7 }, (_, i) => -.62 * red.turn * (1 - i / 6) ** 2), t * 5 + (1 - red.swims) * 14, red.scars, red.hot);
   });
   solid(it.tells, () => big(g, "Red remembers.", PLACE.says.x, PLACE.says.y, 17, light[1], 4, deep));
+  if (says) solid(says.show, () => says.text.split("\n").forEach((text, i) => big(g, text, 200, rule(it)[i], i ? 31 : 37, "white", 6, deep)));
   const { x, y } = PLACE.touch, beat = .5 + .5 * Math.sin(t * 4.2);
   solid(touch, () => { glow(g, x, y, 60, gold, .7); disc(g, x, y, 16 - 2.5 * beat, "#ffffff38"); ring(g, x, y, 16 - 2.5 * beat, "white", 2); big(g, "Again", x, PLACE.again, 30, gold, 6, deep); });
   solid(touch * (1 - beat), () => ring(g, x, y, 18 + 12 * beat, gold, 2.2));
@@ -223,22 +249,25 @@ function names(g, it, t) {
   for (const q of it.sparks) glow(g, q.x, q.y, q.size, q.side === 2 ? gold : light[q.side], q.solid);
 }
 
-export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, started, level, practice, quiet, calm, burns = 1, title, scars = s.level - 1 }) {
-  const t = calm ? 0 : clock;
-  sky(g, pool, "#041823", "#084458", "#063547", "#041823");
+export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, started, level, practice, quiet, calm, burns = 1, water = STILL, says, title, last = null, scars = s.evening ? LEVELS : s.level - 1 }) {
+  const t = calm ? 0 : clock, near = last?.view.near ?? 1, dim = last ? last.dark : 0, beaten = last?.fall ? 1 - s.winner : -1;
+  g.save(); if (near > 1) { g.scale(near, near); g.translate(-last.view.x, -last.view.y); } // All but what lies on the glass.
+  const { x: fromX, y: fromY, r, was, is } = water; sky(g, pool, ...WATERS[r < Infinity ? was : is]);
+  if (r < Infinity) { g.save(); g.beginPath(); g.arc(fromX, fromY, r, 0, 7); g.clip(); sky(g, pool, ...WATERS[is]); g.restore(); ring(g, fromX, fromY, r, is ? "#c79bff" : "#8fe6f2", 5); }
   for (let i = 0; i < 88; i++) {
     const x = (i * 137.64 + 3 * Math.sin(t + i)) % W, y = 89 + (i * 76.37 + t * 3) % 604;
     disc(g, x, y, i % 3 * .4 + .6, "#86e5e92e");
   }
-  const over = s.over && end?.(clock - effects.find(e => e.kind === "end")?.at), left = over ? over.left : 1; // How much of the match is still there.
+  if (dim && last.deed) { const { x, y } = last.deed, shade = g.createRadialGradient(x, y, 60, x, y, 230); shade.addColorStop(0, "#01080f00"); shade.addColorStop(1, "#01080f"); g.save(); g.globalAlpha = .6 * dim; g.fillStyle = shade; g.fillRect(0, 0, W, H); g.restore(); }
+  const over = s.over && end?.(ended({ last, clock, effects })), left = over ? over.left : 1; // How much of the match is still there.
   for (const e of effects) {
     const age = clock - e.at;
-    if (e.kind === "loop" && left) patch(g, e, e.finish ? Math.min(.7, age) : age);
+    if (e.catch && left) patch(g, e, e.finish ? Math.min(.7, age) : age, !s.evening);
   }
   if (left) {
     g.save(); g.globalAlpha = left;
     const loose = freed(effects, clock), gone = clock - painted, ease = gone < 0 || gone > .5 ? 1 : 1 - Math.exp(-gone * 14); painted = clock;
-    for (const f of s.fish) { g.globalAlpha = left * (title?.dim(f.y) ?? 1);
+    for (const f of s.fish) { g.globalAlpha = left * (1 - .45 * dim) * (title?.dim(f.y) ?? 1);
       const p = loose.get(f.id), up = p === undefined ? 0 : Math.sin(p * Math.PI); // Its loop was cut: it leaps up, gold again.
       if (up) ring(g, f.x, f.y, 6 + 13 * p, gold, 2.4 * (1 - p));
       const a = Math.atan2(f.vy, f.vx), wag = Math.sin(f.id + t * 9) * 1.8;
@@ -247,22 +276,27 @@ export function draw(g, s, { clock, spines, tails, effects, whose, marks, end, s
     }
     g.globalAlpha = left;
     if (title) names(g, title, t);
-    for (const i of [1, 0]) wake(g, s.needles[i].wake, i, t, burns);
+    for (const i of [1, 0]) { g.globalAlpha = left * (1 - .55 * dim) * (i === beaten ? 1 - .6 * last.fall : 1); wake(g, s.needles[i].wake, i, t, burns); } g.globalAlpha = left;
     for (const e of effects) if (e.kind === "snap") broken(g, e, clock - e.at, s);
     for (const e of effects) if (e.kind === "loop") {
-      breach(g, e, clock - e.at, calm, quiet);
+      if (last?.number && e === last.deed) continue; breach(g, e, clock - e.at, calm, quiet);
     }
-    for (const [i, n] of s.needles.entries()) needle(g, n, i, spines[i], calm ? 0 : t * 5 + tails[i], i && !practice ? scars : 0);
+    for (const [i, n] of s.needles.entries()) if (i === beaten) { // Its light goes out, it rolls over and sinks a little.
+      const p = last.fall; g.globalAlpha = left * (1 - .62 * p); needle(g, { ...n, speed: 0, y: n.y + 9 * p * !calm }, i, spines[i].map((a, j) => a + (Math.PI * 1.1 + .22 * j) * p * !calm), tails[i], scars); g.globalAlpha = left;
+      if (!calm) for (let j = 0; j < 6; j++) { const q = (clock * 1.5 + j / 6) % 1; ring(g, n.x + 24 * Math.sin(j * 2.4 + 1), n.y + 14 * Math.cos(j * 1.9) - 34 * q, 3 + j % 3 * 2, color[i], 1.6 * Math.sin(q * Math.PI)); }
+    } else needle(g, n, i, spines[i], calm ? 0 : t * 5 + tails[i], i && !practice ? scars : 0);
     g.restore();
   }
   for (const e of effects) { const p = clock - e.at; // A crossing where the line holds rings. The last school comes up out of a wide ring.
     if (e.kind === "hold" && p < .5) { glow(g, e.x, e.y, 24, light[e.by], 1 - 2 * p); ring(g, e.x, e.y, 5 + 42 * p, color[e.by], 2.6 - 4 * p); }
     if (e.kind === "rise" && p < .95) { glow(g, e.x, e.y, 80, gold, .7 * (1 - p)); ring(g, e.x, e.y, 14 + 62 * p, gold, 3.4 - 3 * p); }
   }
-  if (left) for (const m of marks) warning(g, s, { ...m, show: m.show * left }, t);
-  if (!practice) board(g, s, effects, clock, quiet, calm, left, over?.board);
-  if (level && !practice) text(g, "Level " + s.level, W / 2, title ? 97 : 122, 18, "white");
+  if (left) for (const m of marks) warning(g, s, { ...m, show: m.show * left * (1 - (last?.strike ?? 0)) }, t);
+  if (last?.deed) { if (last.number) leaps(g, last, t); if (!calm) strikes(g, last); }
+  g.restore(); if (!practice) board(g, s, effects, clock, quiet, calm, left, over?.board, last);
+  if (level && !practice) text(g, s.evening ? VIOLET : "Level " + s.level, W / 2, title ? 97 : 122, 18, "white");
   const tip = started && !practice && s.t < 8 ? "Circle fish to score" : NAME.toUpperCase();
   if (!over && !title) text(g, tip, 200, 704, 14, "#94cacc");
-  if (over) closes(g, over, t);
+  if (last?.number) counts(g, last.number);
+  if (over) closes(g, over, t, says);
 }

@@ -18,7 +18,7 @@
 import * as THREE from "/vendor/three-160.module.js"
 import {createHelper} from "./helper.js"
 import {createWarm} from "./warm.js"
-import {createAir, createCaustics, createWater} from "./water.js"
+import {createAir, createCaustics, createMedium, createWater} from "./water.js"
 import {createPace, createPreparation} from "./pace.js"
 import {createPost} from "./post.js"
 import {createFar} from "./surface.js"
@@ -58,9 +58,9 @@ export async function openSea(options, breathe) {
   catch (error) { for (const thing of owned.reverse()) try { thing.dispose?.() } catch { /* the rest goes all the same */ } throw error } // nobody holds the half-made sea: its workers and pictures go with it
   return r.value
 }
-function* making({canvas, width, height, scale, steady, comparedMs, work, idle, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = []}) {
+function* making({canvas, width, height, scale, steady, comparedMs, work, idle, covered = () => false, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = []}) {
   const q = QUALITY[quality], pace = createPace({phone: q.name === "phone", scale, steady, comparedMs})
-  const renderer = new THREE.WebGLRenderer({canvas, alpha: !!doors, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: !patient}) // films read the canvas later. A page does not, and keeping it costs a copy of every picture
+  const renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: !patient}) // films read the canvas later. A page does not, and keeping it costs a copy of every picture
   renderer.setPixelRatio(1); renderer.setSize(width, height, false)
   renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false; renderer.setClearAlpha(1)
   renderer.debug.checkShaderErrors = !patient // asking a phone for a shader's errors makes it wait for the answer. Films and checks ask
@@ -74,7 +74,8 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     throw error
   }
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, width / height, .05, 220)
-  const water = createWater(), caustics = createCaustics(renderer, water, q.name === "phone" ? 256 : 512), post = createPost(renderer, width, height, q, !!doors); owned.push(renderer, caustics, post)
+  const water = createWater(), caustics = createCaustics(renderer, water, q.name === "phone" ? 256 : 512), post = createPost(renderer, width, height, q); owned.push(renderer, caustics, post)
+  const medium = createMedium(renderer, water); owned.push(medium)
   let s = seed >>> 0
   const random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
   const heardIn = plan => { const o = {}; for (const k of ["level", "airy", "harmonic", "low", "intimacy"]) { let sum = 0; for (const m of plan) sum += m[k] ?? 0; o[k] = sum / Math.max(1, plan.length) } return o } // the character of a song, over the whole of it: its first moment is often silence
@@ -107,12 +108,20 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     }
     return () => !collecting && !group.left
   }
+  // What comes into sight goes first by itself. Until then a part can say in how many seconds its things may be needed, Infinity
+  // while the journey does not lead there: what this visit never shows then never stops its picture.
+  const expected = new Map()
+  if (queue) {
+    ctx.expect = (root, seconds) => expected.set(root, seconds)
+    ctx.arrival = (at, reach) => { // until the lead can be so near to a place, at the speed of a brisk ride
+      const s = (at.distanceTo(frame.lead.position) - reach) / 5; return s < 12 ? Math.max(1, s) : Infinity }
+  }
   const frame = {t: 0, dt: 1 / 60, n: 0, music: SILENCE, life: dial, dial, camera,
     lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
   owned.push({dispose: ctx.make.stop})
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null; if (lit) owned.push(lit) // before the parts: it adds its words to water.glsl
   const air = createAir(renderer, water); owned.push(air); ctx.aside(ctx.early, null, [air.material])
-  const names = {director, dive, hand, ...(doors && {door: doors.door}), ...(doors?.pearls && {pearls: doors.pearls}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song, kit, temple} // dive, the listener's hand and pulse run right after the director
+  const names = {director, dive, hand, ...doors, pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song, kit, temple} // dive, the listener's hand and pulse run right after the director
   // Only names from the part list go to the page. A material or a guest can carry
   // a name from outside, and two parts can share the same material.
   const owners = new WeakMap([[sky, "sky"], [scene, "light"]])
@@ -176,9 +185,10 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
       let group = groups.get(o.material) ?? groups.get(p)
       if (group) { groups.set(o, group); group.left++ }
       else {
-        const fallback = owner(o) === "song" ? 15 : 60
+        let q = o; while (q && !expected.has(q)) q = q.parent
+        const fallback = expected.get(q) ?? (() => owner(o) === "song" ? covered() ? 1 : 15 /* under the welcome it goes first, for every visit shows it within seconds. In the open picture it would push out a gate that is coming */ : 60)
         // The stairs and garden can cast into a picture they are outside.
-        group = {items: [], due: () => sighted(o) || o.userData.casting > 0 && sighted(o.parent) ? -1 : fallback}
+        group = {items: [], due: () => sighted(o) || o.userData.casting > 0 && sighted(o.parent) ? -1 : fallback()}
       }
       group.items.push({o, aside}); jobs.add(group)
     }
@@ -190,7 +200,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     while (!gone && (jobs.size || hidden.size)) {
       draining = idle()
       join(dark)
-      const job = queue.next(jobs, draining, far.refining)
+      const job = queue.next(jobs, draining, far.refining, covered())
       if (!job) {
         if (!reported && !far.refining && !joining && job === null) { reported = true; settled() }
         if (!jobs.size && !joining) break
@@ -297,7 +307,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
       try {
         pace.beginUploads(pictures > 1) // the first two draws put the lead on the page
         renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
-        caustics.draw(); air.draw(); far.draw(frame.t, camera)
+        medium.draw(); caustics.draw(); air.draw(); far.draw(frame.t, camera)
         for (const part of parts) part.draw?.(frame)
         // The lights, the portal and the main lens change what is visible,
         // never where it stands. Walk the finished scene once for them all.
@@ -313,11 +323,12 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
         frame.mainTriangles = render.triangles - beforeView
         lit?.after?.(frame)
         for (const part of parts) part.after?.(frame) // passes that need the finished depth, such as shafts
-        post.look?.({near: camera.near, far: camera.far, lead: frame.lead.position, camera, medium: water.medium, stage: water.stage, frame})
+        post.smoothed() // shade and shafts, together: the dive reads them before post.draw's own work
+        post.look?.({near: camera.near, far: camera.far, lead: frame.lead.position, camera, medium: water.plane?.light ?? water.medium, stage: water.stage, frame})
         post.draw(pictures); pictures++
       } catch (error) { failed(error) }
       finally { scene.matrixWorldAutoUpdate = auto }
     },
-    dispose() { gone = true; resume?.(); warm.dispose(); ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
+    dispose() { gone = true; resume?.(); warm.dispose(); ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); medium.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
   }
 }

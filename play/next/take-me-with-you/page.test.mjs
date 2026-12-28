@@ -25,7 +25,7 @@ test("a phone without WebGL 2 gets an explanation instead of a motionless moon",
   t.after(() => before ? Object.defineProperty(globalThis, "playing", before) : delete globalThis.playing);
   delete globalThis.playing;
   await import("./page.mjs?unsupported");
-  assert.equal("playing" in globalThis, false);
+  assert.equal(globalThis.playing, null);
   assert.match(screen.children[0].textContent, /WebGL 2/);
 });
 

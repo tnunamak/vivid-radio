@@ -3,6 +3,7 @@
 // picture (a mip) and needs no grain. The further a caster is from what it shades, the smaller the copy, the softer the edge.
 const WARP = .55                // exp(WARP * metres). Higher parts near layers better, but the squares must fit a float
 const SOFT = .045               // metres of blur per metre between caster and surface
+const WIDE = 3.4                // metres: the widest a soft edge gets, and so the smallest copy ever read
 
 export function createShadow({THREE, renderer, camera, water, quality, pace}, scene) {
   const strong = quality.name === "strong", RES = strong ? 1024 : 512
@@ -12,7 +13,8 @@ export function createShadow({THREE, renderer, camera, water, quality, pace}, sc
     const target = new THREE.WebGLRenderTarget(RES, RES, {type: fine ? THREE.FloatType : THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true})
     const range = o.up + o.half * 1.5, cam = new THREE.OrthographicCamera(-o.half, o.half, o.half, -o.half, 0, range)
     cam.layers.set(LAYER); cam.matrixAutoUpdate = false
-    return {...o, target, cam, range, matrix: new THREE.Matrix4(), drawn: -1}
+    const top = Math.ceil(Math.log2(WIDE * RES / (o.half * 2)) - (strong ? 0 : .5)) // the last copy shadeIn can ask for
+    return {...o, target, cam, range, top, matrix: new THREE.Matrix4(), drawn: -1, capped: null}
   })
   const own = {uLampOn: {value: 1}, uLampNow: {value: new THREE.Color()}, uShadeOn: {value: 1}, uShadeA: {value: maps[0].target.texture}, uShadeB: {value: maps[1].target.texture}, uShadeMA: {value: maps[0].matrix}, uShadeMB: {value: maps[1].matrix}}
   Object.assign(water.uniforms, own)
@@ -25,7 +27,7 @@ float shadeIn(highp sampler2D m,vec3 q,float size,float range,float bend){
     float d=(q.z-textureLod(m,q.xy+o,look).z)*range,w=clamp(d*2.-.1,0.,1.); n+=w; g+=w*d; }
   // Each small patch answers for itself and the answers are averaged. One wide patch would call everything lit as soon as it
   // holds a single gap, because the depth behind the gap outweighs all the rest: whole steps of a stair then flip at once.
-  float r=clamp(g/max(n,1e-3)*${SOFT}*uKeySoft,texel,3.4),lod=max(log2(r/texel)${strong ? "" : "-.5"},0.),t=exp(bend*(q.z-${FROM})),lit=0.; vec2 plain=vec2(0.);
+  float r=clamp(g/max(n,1e-3)*${SOFT}*uKeySoft,texel,${WIDE}),lod=max(log2(r/texel)${strong ? "" : "-.5"},0.),t=exp(bend*(q.z-${FROM})),lit=0.; vec2 plain=vec2(0.);
   for(int i=0;i<4;i++){ vec4 mo=textureLod(m,q.xy+(vec2(i&1,i>>1)-.5)*r/size,lod); plain+=mo.zw*.25; float v=max(mo.y-mo.x*mo.x,t*t*${LEAST}),d=t-mo.x; lit+=d<=0.?1.:smoothstep(.18,1.,v/(v+d*d)); }
   // And once by plain depth, over all four together: there a gap counts only for its size. The darker answer is the true one,
   // or a wide soft shadow is lost but for the coarse squares that lie wholly inside it.
@@ -87,7 +89,8 @@ mediump float seaShade(vec3 p,vec3 N){
   const reset = () => { for (const map of maps) map.drawn = -1 }
   renderer.domElement.addEventListener("webglcontextrestored", reset)
   const gl = renderer.getContext(), depthAttachment = [gl.DEPTH_ATTACHMENT]
-  const renderMoments = ({target, cam}, clearColour, clearDepth) => {
+  const renderMoments = (map, clearColour, clearDepth) => {
+    const {target, cam} = map
     renderer.setRenderTarget(target)
     if (clearColour || clearDepth) renderer.clear(clearColour, clearDepth, false) // render() normally clears both
     // The depth is finished when the casters are drawn. Discard it before making the mips, which
@@ -96,7 +99,10 @@ mediump float seaShade(vec3 p,vec3 N){
     texture.generateMipmaps = false
     try { renderer.render(scene, cam) } finally { texture.generateMipmaps = true }
     gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER, depthAttachment)
-    renderer.state.bindTexture(gl.TEXTURE_2D, renderer.properties.get(texture).__webglTexture)
+    const made = renderer.properties.get(texture).__webglTexture
+    renderer.state.bindTexture(gl.TEXTURE_2D, made)
+    // Each smaller copy is a pass for the card, so none is made that no shader reads. A restored context makes a new texture
+    if (map.capped !== made) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, map.top); map.capped = made }
     gl.generateMipmap(gl.TEXTURE_2D)
     renderer.state.unbindTexture()
   }

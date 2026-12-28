@@ -43,3 +43,23 @@ test("the check on the phone notices a command in that corner, and a lesson that
   const { covered, now, open } = await glassOf(t), { page, close } = await open("hitch", { width: 390, height: 664 }); await page.evaluate(() => { const view = document.querySelector("iframe").contentWindow; const it = view.document.createElement("style"); it.textContent = ".lesson b{left:0!important;top:94%!important;transform:none!important}"; view.document.head.append(it); view.still.stop = () => {}; });
   assert.deepEqual((await covered(page, 300)).found, [".lesson b"]); const was = await now(page); await page.tap("#mark"); await page.waitForTimeout(600); assert.notDeepEqual(await now(page), was); await close();
 });
+
+// A finger that holds a button for a moment, close to each edge of it. What is under it when it leaves the glass gets the click. The clicks are only counted, so that one page is enough for all.
+async function rims(page, frame, buttons) {
+  const line = await page.context().newCDPSession(page), missed = []; await frame.evaluate(() => { globalThis.clicks = []; addEventListener("click", e => { clicks.push(e.target); e.preventDefault(); e.stopImmediatePropagation(); }, true); });
+  for (const button of buttons) { const it = frame.locator(button).first(), { x, y, width, height } = await it.boundingBox();
+    for (const [side, at] of Object.entries({ left: [x + 2, y + height / 2], right: [x + width - 2, y + height / 2], top: [x + width / 2, y + 2], bottom: [x + width / 2, y + height - 2] })) {
+      await line.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at[0], y: at[1] }] }); await page.waitForTimeout(100); await line.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await page.waitForTimeout(300);
+      if (!await it.evaluate(it => { const hit = clicks.length === 1 && it.contains(clicks[0]); clicks.length = 0; return hit; })) missed.push(button + " " + side);
+    } }
+  return missed;
+}
+const inside = page => page.frames().find(q => q !== page.mainFrame());
+test("a finger that holds Skip 2 px inside any edge of it presses it, in every game", real, async t => {
+  const { start } = await glassOf(t), missed = {}; await Promise.all(LESSONS.map(async id => { const { page, close } = await start(id, { width: 390, height: 664 }); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.document.querySelector("#how")?.textContent === "Skip"); const all = await rims(page, inside(page), ["#how"]); if (all.length) missed[id] = all; await close(); })); assert.deepEqual(missed, {});
+});
+test("hitch: a finger that holds the rim of Skip skips the practice, and the other buttons of the page keep their rims, too", real, async t => {
+  const { start } = await glassOf(t), { page, close } = await start("hitch", { width: 390, height: 664 }), how = page.frameLocator("iframe").locator("#how"), what = () => page.evaluate(() => document.querySelector("iframe").contentWindow.playing.lesson.at(-1)?.what); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.document.querySelector("#how")?.textContent === "Skip");
+  const { x, y, width, height } = await how.boundingBox(), line = await page.context().newCDPSession(page); await line.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + width / 2, y: y + height - 3 }] }); await page.waitForTimeout(100); await line.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await page.waitForTimeout(300); assert.equal(await what(), "skip");
+  const at = new URL(page.url()).origin; await page.goto(at + "/next/hitch/index.html"); await page.waitForFunction(() => document.querySelector("#restart").checkVisibility()); assert.deepEqual(await rims(page, page.mainFrame(), ["#restart", "#sound"]), []); await close();
+});
