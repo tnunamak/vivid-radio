@@ -457,7 +457,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     lensRow.hidden = false; window.jamFilmReady = false; clearLight()
     clearTimeout(timer); id = ""
     for (const event of ["playing", "emptied", "loadedmetadata"]) audio.removeEventListener(event, follow)
-    lost = true; arriving = false; building = false; clearPictures(); hint?.remove(); back.remove(); ways.innerHTML = oldWays; delete window.__sea; doors?.dispose(); doors = null; cancelAnimationFrame(frameId); if (canvas) showCanvas(old); world?.dispose(); world = null; if (recover) fallback()
+    lost = true; arriving = false; building = false; clearPictures(); hint?.remove(); back.remove(); ways.innerHTML = oldWays; delete window.__sea; doors?.dispose(); doors = null; cancelAnimationFrame(frameId); if (canvas) showCanvas(old); webgpu?.close?.(); world?.dispose(); world = null; if (recover) fallback()
   }
 
   const clock = createWorldClock()
