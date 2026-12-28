@@ -17,7 +17,7 @@ export function createBelief(memory) {
       const s = all[i], dt = clamp(t - s.last, 0, .1), to = memory.holds?.(i) ? 1 : 0; s.grip = t - s.last > .5 ? to : s.grip + (to - s.grip) * (1 - Math.exp(-dt * 9)); s.last = t
       const g = s.grip, bow = BOW * (1 - g), one = bow * (1 + .25 * Math.sin(t * 2.6)), two = bow * (1 + .25 * Math.sin(t * 2.6 + 1.7)), hum = g * .9 * Math.sin(t * 95), nx = -uy, ny = ux, X = zx - ax, Y = zy - ay
       const px = ax + X * .25 + nx * (one + hum), py = ay + Y * .25 + ny * (one + hum), qx = ax + X * .75 - nx * (two - hum), qy = ay + Y * .75 - ny * (two - hum), mx = (px + qx) / 2, my = (py + qy) / 2, w = wide * (1 + .35 * g), l = light * (1 + .5 * g)
-      line(LINE, ax, ay, px, py, mx, my, w, w, colour, l, 1, hot * 2, warn * 2); line(LINE, mx, my, qx, qy, zx, zy, w, w, colour, l, 1, hot * 2 - 1, warn * 2)
+      line(LINE, ax, ay, px, py, mx, my, w, w, colour, l, 1, hot * 2, warn * 2, .5); line(LINE, mx, my, qx, qy, zx, zy, w, w, colour, l, 1, hot * 2 - 1, warn * 2, .5)
       if (g > .05) for (let j = 0; j < 3; j++) { const c = j * 10 - 14, h = (23 - 3 * Math.abs(j - 1)) * g, x = tower.x + ux * c, y = tower.y + uy * c; line(LINE, x - nx * h, y - ny * h, x + ux * 13, y + uy * 13, x + nx * h, y + ny * h, 4.2, 4.2, colour, l * 1.5, g) }
     },
     /** All of it is river.js's own. us: the three as they are drawn, seen: where a rival is drawn when it gives way, heart: {x, y, holder}, at: how far down the line a strike aims. over: the match is over. */

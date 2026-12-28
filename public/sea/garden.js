@@ -111,15 +111,15 @@ mediump vec4 skin(vec3 p,vec3 n,float layer,out mediump vec3 g){ // three flat p
 }`
 
 import {createGlow} from "./garden-glow.js"
+import {FIRM} from "./outline.js"
 export function create(ctx) {
   const {THREE, water, camera, quality, seed} = ctx, amount = quality.amount, detail = quality.detail, HEART = water.heartGLSL ?? "float heart(float late){return 0.;}\n", WAKE = wakeCode("")
   const skin = createSkin(ctx), season = water.almanac?.season ?? 0, atlas = createAtlas(seed, season), wears = SEASONS[season].wears.map(n => FAMILIES.findIndex(f => f.name === n)), object = new THREE.Group(), sheet = new Float32Array(SLOTS * 5 * 4), slotSheet = new THREE.DataTexture(sheet, SLOTS, 5, THREE.RGBAFormat, THREE.FloatType)
   const shared = {...water.uniforms, uSkin: {value: skin.texture}, uRoll: {value: 0}, uSlots: {value: slotSheet}, uMeet: {value: new THREE.Vector4()}}
 
   // ---- what the worlds are made of
-  const rockVertex = water.glsl + WAKE + /* glsl */`
+  const rockVertex = FIRM /* VEIL and UNDER draw the same triangles before, and they must fall on the same depth */ + water.glsl + WAKE + /* glsl */`
 attribute vec4 info; uniform float uSlot; varying vec3 vP,vN,vL,vM; varying vec4 vInfo; varying vec4 vWoken; flat varying vec4 vTurn; varying float vNear; varying vec3 vForm;
-invariant gl_Position; // UNDER draws the same triangles a second time, and they must fall on the same depth
 void main(){
   int slot=int(uSlot); vec4 shape=row(2,slot),fold=foldTurn(position,shape); vTurn=join(row(1,slot),fold);
   vec2 sprung=grown(position,row(3,slot),.35*sin(position.x*1.1+2.*sin(position.y*.7))*sin(position.z*.9)); float opened=min(sprung.y,1.);
@@ -137,9 +137,6 @@ float line(float x,float w){float f=abs(fract(x)-.5),e=fwidth(x); return smooths
 void main(){
   vec3 N=normalize(vN),V=normalize(cameraPosition-vP),M=normalize(vM); mediump vec3 g=vec3(0.),g1,g2,g3; mediump float wake=clamp(vWoken.x,0.,1.),met=clamp(vWoken.y,0.,1.);
   if(!gl_FrontFacing){N=-N;}
-#ifndef OPAQUE_ROCK
-  if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>smoothstep(.5,3.,distance(vP,cameraPosition))*1.01) discard;
-#endif
   mediump vec4 big=skin(vL*.13,M,0.,g1),fine=skin(vL*.7,M,0.,g2),dots=vec4(0.); g3=vec3(0.);
   // Both material kinds are constant for the draw, so the texture gradients stay defined.
   bool polypsA=uKindA==0.?uGround<1.5:uKindA<=4.,polypsB=uKindB==0.?uGround<1.5:uKindB<=4.;
@@ -392,8 +389,8 @@ void main(){
   const colour = w => { if (w.families) return; w.wear = wearOf(w.cell); const worn = hash(w.seed, 7, 5), a = worn < .3 ? wears[worn < .15 ? 0 : 1] : pick(hash(w.seed, 1, 5)), list = TAKES[w.kind], one = GROWTHS[list[Math.floor(hash(w.seed, 3, 5) * list.length)]], other = GROWTHS[list[Math.floor(hash(w.seed, 4, 5) * list.length)]]; w.families = [a, KIN[a][hash(w.seed, 2, 5) < .5 ? 0 : 1], ACCENT[a]]; w.growth = hash(w.seed, 8, 5) < .45 ? one : {kinds: [one.kinds[0], other.kinds[other === one || hash(w.seed, 9, 5) < .5 ? 1 : 0]], cover: one.cover, ground: other.ground} } // one garden inside another: books among mushrooms, doors in a field of lilies
   const sunFor = w => { if (w.form.spin) return null; q0.set(...w.home).invert(); sunAt.copy(water.uniforms.uSun.value).normalize().applyQuaternion(q0); return [sunAt.x, sunAt.y, sunAt.z] }
   const fineness = (w, fine) => { const h = (fine ? Math.max(.13, w.R / 42) : Math.max(.24, w.R / 17)) / Math.sqrt(detail); return Math.max(w.R / (fine ? 60 : 46), Math.min(h, w.form.thin / (fine ? 1.6 : 1.05))) }
-  const spare = [], nothing = new THREE.BufferGeometry(), opaque = {OPAQUE_ROCK: 1}, soften = {}
-  // A single hidden triangle with the rock's attributes lets the opening draw both materials before a world needs them.
+  const spare = [], nothing = new THREE.BufferGeometry()
+  // A single hidden triangle with the rock's attributes lets the opening draw the material before a world needs it.
   nothing.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, .1, 0, 0, 0, .1, 0], 3))
   nothing.setAttribute("normal", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3))
   nothing.setAttribute("info", new THREE.Float32BufferAttribute(new Float32Array(12), 4)); nothing.setIndex([0, 1, 2])
@@ -417,7 +414,7 @@ void main(){
     }
   }
   function rock(g, slot, [a, b, c], ka, kb, form, R, seed, ground, dress = 0) {
-    const v = c => ({value: new THREE.Vector3(...c)}), mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({side: THREE.DoubleSide, defines: opaque, userData: {shadowDefines: {}}, vertexShader: rockVertex, fragmentShader: rockFragment, uniforms: {...shared, uSlot: {value: slot}, uKindA: {value: ka}, uKindB: {value: kb}, uWindows: {value: form.windows ?? 0}, uCore: {value: form.core ?? 0}, uR: {value: R}, uSeed: {value: seed % 97}, uGround: {value: ground}, uWear: {value: dress},
+    const v = c => ({value: new THREE.Vector3(...c)}), mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({side: THREE.DoubleSide, vertexShader: rockVertex, fragmentShader: rockFragment, uniforms: {...shared, uSlot: {value: slot}, uKindA: {value: ka}, uKindB: {value: kb}, uWindows: {value: form.windows ?? 0}, uCore: {value: form.core ?? 0}, uR: {value: R}, uSeed: {value: seed % 97}, uGround: {value: ground}, uWear: {value: dress},
       uBodyA: v(a.body), uTipA: v(a.tip), uLampA: v(a.light), uBodyB: v(b.body), uTipB: v(b.tip), uBodyC: v(c.body), uTipC: v(c.tip), uLampC: v(c.light)}}))
     mesh.frustumCulled = false; mesh.renderOrder = 5; object.add(mesh); return mesh
   }
@@ -490,15 +487,23 @@ void main(){
     yield; w.guests = yield* sower.sow(w, solid, {from: other, ...spot, reach: Math.min(14, w.R * .9 + 3)}); w.solid = null }
 
   // ---- which worlds are up. known = every world near the camera, refreshed as it travels.
+  // VEIL: what is right at the lens dissolves into dots. Only its depth is laid down with those holes, and then the world is coloured where the depth is the same. A second
+  // shader of the whole rock with the holes in it made every phone wait twice for the dearest one of the garden, and what is large is thrown out of the browser's store first.
+  const veils = [], veil = k => { if (veils[k]) return veils[k]
+    const mesh = veils[k] = new THREE.Mesh(nothing, new THREE.ShaderMaterial({side: THREE.DoubleSide, colorWrite: false, vertexShader: rockVertex, uniforms: {...shared, uSlot: {value: 0}}, fragmentShader: /* glsl */`varying vec3 vP;
+void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>smoothstep(.5,3.,distance(vP,cameraPosition))*1.01) discard; gl_FragColor=vec4(0.); }`}))
+    mesh.frustumCulled = mesh.visible = mesh.userData.shadow = false; object.add(mesh); return mesh }
+  const stands = m => !!ctx.renderer.properties.get(m.material).currentProgram?.isReady()
+  let veilStands = false; const dissolves = () => !!veils[0].layers.mask && (veilStands ||= stands(veils[0])) // may a world at the lens go into dots? Not before the card has the veil and the sea lets it be drawn
   let dressed = () => true // a page hands the worlds' shader to the card while it runs: no world shows itself before it stands
   { const families = [FAMILIES[0], FAMILIES[0], FAMILIES[0]], first = rock(nothing, 0, families, 0, 0, {}, 1, 0, 0), close = rock(nothing, 0, families, 0, 0, {}, 1, 0, 0)
-    close.material.defines = soften; first.visible = close.visible = false; spare.push(close, first)
-    // Planting waits here, before a rock can become visible. Both distances
-    // must stand before cull() can change the material of either spare mesh.
-    let waiting = false
-    const rocks = ctx.prepare?.([first, close], () => waiting ? 0 : 8)
+    first.visible = close.visible = false; spare.push(close, first)
+    // Planting waits here, before a rock can become visible. The veil is made now, on
+    // every card and in a film: linked at the first world that comes to the lens, it would stop the ride there.
+    let waiting = false; veil(0)
+    const rocks = ctx.prepare?.([first, close, veil(0)], () => waiting ? 0 : 8)
     if (rocks) dressed = () => { waiting = true; return rocks() }
-    else if (ctx.patient) dressed = () => !!ctx.renderer.properties.get(first.material).currentProgram?.isReady()
+    else if (ctx.patient) dressed = () => stands(first)
   }
   // UNDER: the bare depth of one world, laid down before its colours. In a world of storeys one roof is painted over another many times;
   // with the depth there first, only what is seen gets a colour. For the nearest world only. It costs
@@ -633,7 +638,7 @@ void main(){
 
   const vast = [], soar = dt => { vast.length = 0; for (const w of slots) if (w?.vast && w.shown > .5) vast.push(w); vast.sort((a, b) => away(a, camera.position) - away(b, camera.position)); flights.step(vast, dt, w => FAMILIES[w.families[2]].tip) }
   const cull = () => { // nothing behind the lens, and the fine form only close by. What is near the lens stays, for the shadow it throws into the picture
-    const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05, scale = detailScale(ctx); let storeys = null, close = 1e9
+    const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05, scale = detailScale(ctx); let storeys = null, close = 1e9, veiled = 0
     if (quality.name === "phone") lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     for (const w of slots) { if (!w?.mesh) continue; here.set(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z); const D = here.length(), B = w.bound + 1.5
       w.mesh.renderOrder = D / 400; // the nearest first, so what it hides is never coloured
@@ -643,12 +648,14 @@ void main(){
       w.mesh.visible = shown && (D < B + 6 || Math.acos(Math.max(-1, Math.min(1, here.dot(eye) / D))) < half + Math.asin(Math.min(1, B / D))); w.mesh.userData.casting = !w.mesh.visible && shown && !!water.throwsInto?.(here.add(p), B)
       // At this distance every fragment survives the fade, so depth can reject hidden fragments early.
       const radius = w.mesh.geometry.userData.fadeRadius, slack = .01 + Math.max(p.length(), D, radius) * 1e-6
-      const material = w.mesh.material, words = D > radius + slack ? opaque : soften
-      if (material.defines !== words) { material.defines = words; material.needsUpdate = true }
+      const near = D <= radius + slack && dissolves() // until then it stands whole: coloured on a veil that is not there, it would be gone
+      w.mesh.material.depthFunc = near ? THREE.EqualDepth : THREE.LessEqualDepth
       // Even an empty range must keep its place in the shader queue and cast its full shadow.
       if (w.mesh.visible && quality.name === "phone" && w.mesh.layers.mask) w.mesh.geometry = trimRock(w.source, w, slack)
-      if (hides(w) && w.mesh.visible && w.mesh.layers.mask && words === opaque && D < Math.min(close, w.R * 5)) { close = D; storeys = w }
+      if (hides(w) && w.mesh.visible && w.mesh.layers.mask && !near && D < Math.min(close, w.R * 5)) { close = D; storeys = w }
+      if (near && w.mesh.visible && w.mesh.layers.mask) { const v = veil(veiled++); v.visible = true; v.geometry = w.mesh.geometry; v.material.uniforms.uSlot.value = w.slot; v.renderOrder = w.mesh.renderOrder - 1e-4 }
     }
+    for (let k = veiled; k < veils.length; k++) { veils[k].visible = false; veils[k].geometry = nothing }
     under.visible = !!storeys; if (storeys) { under.geometry = storeys.mesh.geometry; under.material.uniforms.uSlot.value = storeys.slot; under.renderOrder = storeys.mesh.renderOrder - 1e-4 } else under.geometry = nothing }
   let turn = 0, first = true, prepared = false
   const fill = (within = 50) => { waits = false; const p = camera.position; if (p.distanceTo(heldAt) > 6) look(p); if (job) { while (!job.next().done); job = null } while (next(p) < within) while (!job.next().done); job = null; for (const w of slots) if (w && !w.mesh) drop(w); pourRocks(true) }
@@ -674,6 +681,6 @@ void main(){
       gather(beds[turn++ % beds.length])
     },
     draw() { skin.draw(); pourRocks(); cull(); if (quality.name === "phone") drawPlants() },
-    dispose() { alone(); for (const w of slots) if (w) drop(w); under.material.dispose(); for (const m of spare) m.material.dispose(); nothing.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) { l.view?.g.dispose(); l.shadow?.g.dispose(); l.g.dispose() } } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
+    dispose() { alone(); for (const w of slots) if (w) drop(w); under.material.dispose(); for (const v of veils) v.material.dispose(); for (const m of spare) m.material.dispose(); nothing.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) { l.view?.g.dispose(); l.shadow?.g.dispose(); l.g.dispose() } } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
   }
 }

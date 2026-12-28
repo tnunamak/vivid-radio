@@ -93,7 +93,7 @@ void main(){
  // Lit walls must not bloom, or white turns to milk; what burns far brighter than any wall must, or it is orange paint and no light.
  c+=uPale*(max(near-1.15,0.)*.42+max(wide-.95,0.)*.34);
  // 0 at the lead and nearer, 1 from about nine times as far. Whatever writes no depth counts as far away.
- float away=smoothstep(.46,.10,uLens.z/(uLens.z+d))*uApart;
+ float away=(1.-smoothstep(.10,.46,uLens.z/(uLens.z+d)))*uApart;
  // Who may be loud. 1 on the lead and its arms; 1 on the thing on stage; and how far a colour belongs to a large area of the same colour.
  vec3 P=vec3((v*2.-1.)*uView*d,-d),arm=uTail-uLead; float own=1.-smoothstep(1.3,2.8,distance(P,uLead+arm*clamp(dot(P-uLead,arm)/dot(arm,arm),0.,1.)));
  float star=max(uStaged.x*(1.-smoothstep(1.05,1.45,distance(P,uStage[0].xyz)/uStage[0].w)),uStaged.y*(1.-smoothstep(1.05,1.45,distance(P,uStage[1].xyz)/uStage[1].w))),large=1.-smoothstep(.15,.7,distance(c/max(max(c.r,max(c.g,c.b)),1e-4),wide/max(max(wide.r,max(wide.g,wide.b)),1e-4)));

@@ -471,7 +471,6 @@ float field(vec3 p){
 // Nothing comes nearer than the rays begin: sheets end before that in a rounded rim, vessels in a point. The star keeps a clearing.
 // Never by thinning a sheet: thinner than one step of a ray, it would break into dust.
 float shape(vec3 p){float L=length(p),f=field(p),close=.30*smoothstep(.90,1.,dot(p,uSun)/L)*smoothstep(5.4,3.6,L)+.14*smoothstep(2.6,1.95,L+.055*waves(p*2.3)); if(uKind==3)return f-3.*close; close=.045-1.3*close; float h=clamp(.5+.5*(close-f)/.03,0.,1.); return mix(close,f,h)-.03*h*(1.-h);}
-float body(vec3 p){return smoothstep(-.003,.012,shape(p));}
 vec3 faceRay(vec2 v){return uFace==0?vec3(1.,-v.y,-v.x):uFace==1?vec3(-1.,-v.y,v.x):uFace==2?vec3(v.x,1.,v.y):uFace==3?vec3(v.x,-1.,-v.y):uFace==4?vec3(v.x,-v.y,1.):vec3(-v.x,-v.y,-1.);}
 // The skin: fine veins that run and branch with the form, drawn once at the point a ray meets, always at least as wide as the
 // picture can hold. x..z are places on the surface; a line lies wherever one of them passes a half.
@@ -503,71 +502,74 @@ vec2 skin(vec3 p,vec3 n,float px){ // x how much of the light it keeps, y its ow
   if(uKind==2)return vec2((.20+.62*near)*(.66+.46*silk)*mix(1.,pane,.8)+.25*one,(1.*one+.16*two+.36*net)*(.14+.70*run+.6*near)+.95*lip+.16*near);
   return vec2((.66+.4*silk)*mix(1.,pane,.35)+.15*one,(.55*one+.16*net+.2*two)*(.25+.75*run)+.55*lip);
 }
+// One loop for all that is asked along a ray, and one place in it that asks for the form: a card's compiler copies the whole form for each place, and that was most of
+// what this shader cost to build. ask: 0 a step along the ray; 1 settling on what was met; 2 the light there; 3 and 4 the same two for a guide (uRays<0), which wants only the distance.
 vec4 march(vec2 v){
   vec3 rd=normalize(faceRay(v));
-  vec3 L=normalize(uSun*vec3(1.,.22,1.)+vec3(.12,0.,.05)),M=normalize(cross(L,vec3(.3,.1,1.))-.55*L); float t=1.9; float own=h3(vec3(v*uSize*4.+9000.,float(uFace))).x; t+=.03*own; // each ray takes steps of its own, or the steps show as rings
-  float was=t,was2=t,f1=-1.,f2=-1.;
-  for(int i=0;i<STEPS;i++){
-    vec3 p=rd*t; float f=shape(p);
-    // One place asks for the form here, and one below: a phone's compiler copies the whole form for each place that asks.
-    int k=f<=0.&&f1>f&&f1>=f2&&f1>-.02?0:f>0.?15:21; float a=was2,b=t,fa=0.;
-    for(;k<21;k++){ // 0..14 the last two steps may straddle something thin: look for its middle. 15..20 settle exactly on the surface, or a sheet shades itself in specks
-      if(k==15){a=was;b=t;} float m=k<14?mix(a,b,(k&1)==0?.4:.6):.5*(a+b),fm=shape(rd*m);
-      if(k<14){if((k&1)==0)fa=fm; else if(fa>fm)b=m; else a=mix(a,b,.4);}
-      else if(k==14){if(fm>0.){was=was2;t=m;f=fm;}else break;}
-      else if(fm>0.)b=m; else a=m;
+  vec3 L=normalize(uSun*vec3(1.,.22,1.)+vec3(.12,0.,.05)),M=normalize(cross(L,vec3(.3,.1,1.))-.55*L); float t=1.9; float own=h3(vec3(v*uSize*4.+9000.,float(uFace))).x; if(uRays>0)t+=.03*own; // each ray takes steps of its own, or the steps show as rings
+  float was=t,was2=t,f=0.,f1=-1.,f2=-1.,a=0.,b=0.,fa=0.,m=0.; int ask=uRays<0?3:0,i=0,k=0;
+  float deep=0.,rimHere=0.,hemHere=0.,g=0.,shade=0.,far=.035,sky=0.,near=0.; const float h=.005; vec3 p=vec3(0.),n=vec3(0.),q=p; vec2 on=vec2(0.);
+  for(int all=0;all<STEPS*22;all++){
+    vec3 at=rd*t;
+    if(ask==1){ if(k==15){a=was;b=t;} m=k<14?mix(a,b,(k&1)==0?.4:.6):.5*(a+b); at=rd*m; }
+    else if(ask==2)at=k==0?p:k<4?p+h*vec3(k==1,k==2,k==3):k==4?p+L*.022:k==5?p+M*.03:k<12?q+L*far:k<14?q+M*(k==12?.05:.16):rd*(t+.035*float(k-13));
+    else if(ask==4){m=.5*(a+b); at=rd*m;}
+    float s=shape(at); bool on_=false; // on_: this step is done, go on along the ray
+    if(ask==0){
+      f=s; k=f<=0.&&f1>f&&f1>=f2&&f1>-.02?0:f>0.?15:21; a=was2; b=t; fa=0.; if(k<21)ask=1; else on_=true;
+    }else if(ask==1){ // 0..14 the last two steps may straddle something thin: look for its middle. 15..20 settle exactly on the surface, or a sheet shades itself in specks
+      if(k<14){if((k&1)==0)fa=s; else if(fa>s)b=m; else a=mix(a,b,.4);}
+      else if(k==14){if(s>0.){was=was2;t=m;f=s;}else on_=true;}
+      else if(s>0.)b=m; else a=m;
+      if(on_)ask=0; else if(++k==21){t=b; p=rd*t; q=p; k=0; ask=2;}
+    }else if(ask==2){
+      if(k==0){f=s;deep=inner;rimHere=rimAt;hemHere=uKind==0?nightHem:0.;}
+      else if(k<4){n[k-1]=f-s; if(k==3){n/=max(length(n),1e-6); if(dot(n,rd)>0.)n-=rd*dot(n,rd)*1.05; q=p+n*.016;}}
+      else if(k==4)g=clamp((f-s)/.022*1.1+.12,0.,1.); else if(k==5)near=clamp((f-s)/.03+.5,0.,1.);
+      else { float solid_=smoothstep(-.003,.012,s); if(k<12){shade+=solid_*(.35+.25*float(k-6));far*=1.75;} else if(k<14)sky+=solid_*(k==12?.9:1.1); else on[k-14]=s; }
+      if(++k==(uKind==0?16:14))break;
+    }else if(ask==3){ // met, or passed so close that its edge may reach here
+      if(s>0.){a=was2;b=t;k=0;ask=4;} else if(f1>-.012&&s<f1)return vec4(was2);
+      else { f1=s; was2=t; t+=clamp(-s*.8,.006+.003*t,.10); if(t>7.||++i==160)return vec4(min(t,7.)); }
+    }else{ if(s>0.)b=m; else a=m; if(++k==6)return vec4(b); }
+    if(on_){
+      was2=was; was=t; f2=f1; f1=f; t+=(uKind==3?clamp(-f*.76,.003+.0016*t,1.6):clamp(-f*.8,(.004+.0035*t+.004*max(t-5.,0.))*mix(.5,1.,smoothstep(2.3,2.8,t)),.13+.03*max(t-5.,0.)))*(.75+.5*fract(own+.618*float(i)));
+      if(t>(uKind==3?32.:10.5)||++i==STEPS)return vec4(0.);
     }
-    if(f>0.){
-      t=b; p=rd*t; float deep=0.,rimHere=0.,hemHere=0.,h=.005,g=0.,shade=0.,far=.035,sky=0.,near=0.; vec3 n=vec3(0.),q=p; vec2 on=vec2(0.);
-      for(int k=0;k<(uKind==0?16:14);k++){
-        vec3 at=k==0?p:k<4?p+h*vec3(k==1,k==2,k==3):k==4?p+L*.022:k==5?p+M*.03:k<12?q+L*far:k<14?q+M*(k==12?.05:.16):rd*(t+.035*float(k-13)); float s=shape(at);
-        if(k==0){f=s;deep=inner;rimHere=rimAt;hemHere=uKind==0?nightHem:0.;}
-        else if(k<4){n[k-1]=f-s; if(k==3){n/=max(length(n),1e-6); if(dot(n,rd)>0.)n-=rd*dot(n,rd)*1.05; q=p+n*.016;}}
-        else if(k==4)g=clamp((f-s)/.022*1.1+.12,0.,1.); else if(k==5)near=clamp((f-s)/.03+.5,0.,1.);
-        else { float solid_=smoothstep(-.003,.012,s); if(k<12){shade+=solid_*(.35+.25*float(k-6));far*=1.75;} else if(k<14)sky+=solid_*(k==12?.9:1.1); else on[k-14]=s; }
-      }
-      float lit=g*exp(-shade*1.5),fill=(.18+.82*exp(-sky))*(.45+.55*near);
-      rimAt=rimHere; vec2 k=skin(p,n,t*2./uSize); float through_=exp(-max(rimHere,0.)*16.); // light sinks into what is thin
-      float glow=k.y+(uKind==3?deep*.95:uKind==2?deep*.10:0.),dim=exp(-(t-1.9)*(uKind==0?.55:uKind==3?.055:.38));
-      if(uKind==3)return vec4(dim*lit*k.x,dim*(fill*(.45+.55*k.x)+.22*through_+.35*deep),exp(-(t-1.9)*.035)*glow,exp(-max(t-3.,0.)*.052)); // the height is far deeper than the others
-      // A ray that barely grazes the cut softens over its footprint. A ray that goes into the fold still picks up its bright rim.
-      float solid=1.;
-      if(uKind==0){
-        float width=clamp(t*1.1/uSize,.0015,.009);
-        if(hemHere<width){
-                    solid=mix(.5,1.,smoothstep(-.002,width,max(hemHere,max(on.x,on.y))));
-          glow*=1.+.22*(1.-solid);
-        }
-      }
-      return vec4(dim*lit*k.x,dim*(fill*(.45+.55*k.x)+.22*through_),exp(-(t-1.9)*.17-.16*max(t-3.8,0.))*glow,exp(-max(t-4.2,0.)*.20)*solid);
-    }
-    was2=was; was=t; f2=f1; f1=f; t+=(uKind==3?clamp(-f*.76,.003+.0016*t,1.6):clamp(-f*.8,(.004+.0035*t+.004*max(t-5.,0.))*mix(.5,1.,smoothstep(2.3,2.8,t)),.13+.03*max(t-5.,0.)))*(.75+.5*fract(own+.618*float(i))); if(t>(uKind==3?32.:10.5))break;
   }
-  return vec4(0.);
+  if(ask!=2)return vec4(0.);
+  float lit=g*exp(-shade*1.5),fill=(.18+.82*exp(-sky))*(.45+.55*near);
+  rimAt=rimHere; vec2 look=skin(p,n,t*2./uSize); float through_=exp(-max(rimHere,0.)*16.); // light sinks into what is thin
+  float glow=look.y+(uKind==3?deep*.95:uKind==2?deep*.10:0.),dim=exp(-(t-1.9)*(uKind==0?.55:uKind==3?.055:.38));
+  if(uKind==3)return vec4(dim*lit*look.x,dim*(fill*(.45+.55*look.x)+.22*through_+.35*deep),exp(-(t-1.9)*.035)*glow,exp(-max(t-3.,0.)*.052)); // the height is far deeper than the others
+  // A ray that barely grazes the cut softens over its footprint. A ray that goes into the fold still picks up its bright rim.
+  float solid=1.;
+  if(uKind==0){
+    float width=clamp(t*1.1/uSize,.0015,.009);
+    if(hemHere<width){
+      solid=mix(.5,1.,smoothstep(-.002,width,max(hemHere,max(on.x,on.y))));
+      glow*=1.+.22*(1.-solid);
+    }
+  }
+  return vec4(dim*lit*look.x,dim*(fill*(.45+.55*look.x)+.22*through_),exp(-(t-1.9)*.17-.16*max(t-3.8,0.))*glow,exp(-max(t-4.2,0.)*.20)*solid);
 }
 // The guide: xyz the way this spot slides over the sky for one unit of its medium's number, w a place along the form.
 float slider(vec3 p){return uKind==0?nightRun(nightQ(p)):uKind==1?whiteG(p):uKind==2?goldL(p):p.y;}
-vec2 reach(vec3 rd){ // how far to the form, and whether there is any
-  float t=1.9,at=-1.,was=-1.,back=t; 
-  for(int i=0;i<160;i++){ float f=shape(rd*t);
-    if(f>0.){float a=back,b=t; for(int k=0;k<6;k++){float m=.5*(a+b); if(shape(rd*m)>0.)b=m; else a=m;} at=b;break;} if(was>-.012&&f<was){at=back;break;}                       // met, or passed so close that its edge may reach here
-    was=f; back=t; t+=clamp(-f*.8,.006+.003*t,.10); if(t>7.)break; }
-  bool miss=t>7.; return vec2(at<0.?min(t,7.):at,miss?0.:1.);
-}
 uniform highp samplerCube uReach;
 vec4 guide(vec2 v){
   vec3 rd=normalize(faceRay(v)); vec2 to; float at; bool miss=false;
   { // a wall slides as one piece: its distance is taken over a wide patch, or near and far would tear apart where they overlap
     vec3 a=normalize(cross(rd,vec3(.31,.83,.46))),b=cross(rd,a); at=0.; for(int i=0;i<24;i++){float k=float(i)+.5,x=k*2.39996,y=.17*sqrt(k/24.); at+=1./textureLod(uReach,rd+y*(cos(x)*a+sin(x)*b),0.).r;} at=24./at; }
   vec3 p=rd*at,go; float w;
-    { float h=.01,s0=slider(p); vec3 g=vec3(slider(p+vec3(h,0.,0.)),slider(p+vec3(0.,h,0.)),slider(p+vec3(0.,0.,h))); g=(g-s0)/h; go=g/max(dot(g,g),uKind==1?3.:.5); if(uKind==1)go=-go;
+    { float h=.01,s0; vec3 g; for(int k=0;k<4;k++){float x=slider(p+h*vec3(k==1,k==2,k==3)); if(k==0)s0=x; else g[k-1]=x;} g=(g-s0)/h; go=g/max(dot(g,g),uKind==1?3.:.5); if(uKind==1)go=-go;
     if(miss)go*=0.; w=uKind==0?s0:uKind==1?at:uKind==2?s0/4.:rd.y*2.2+.35*sin(rd.x*3.1+rd.z*2.3); }
   go-=rd*dot(go,rd); return vec4(go/at,w);
 }
 void main(){ // several rays for each point of the picture, so that every edge is clean
-  if(uRays<0){gl_FragColor=vec4(reach(normalize(faceRay(v))).x);return;} if(uRays==0){gl_FragColor=guide(v);return;}
+  if(uRays==0){gl_FragColor=guide(v);return;}
   float px=2./uSize; vec4 sum=vec4(0.);
-  for(int i=0;i<uRays;i++)sum+=march(v+(uRays==1?vec2(0.):px*(i==0?vec2(.25):vec2(-.25))))/float(uRays); // one call: the card's compiler copies the whole march for each
+  for(int i=0;i<abs(uRays);i++)sum+=march(v+(uRays<2?vec2(0.):px*(i==0?vec2(.25):vec2(-.25))))/float(abs(uRays)); // one call: the card's compiler copies the whole march for each
+  if(uRays<0){gl_FragColor=sum;return;}
   gl_FragColor=vec4(sqrt(clamp(sum.rgb,0.,1.)),sum.a);
 }`
 

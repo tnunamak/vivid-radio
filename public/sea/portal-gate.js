@@ -9,7 +9,7 @@ float rimAt(float a){return uGateR*(1.+uRim.x*cos(2.*a)+uRim.y*sin(a)+uRim.z*cos
 float gateHit(vec3 rd){
   vec3 o=(cameraPosition-uGateAt)*uGate,d=rd*uGate; float side=uWorld<.5?1.:-1.;
   if(uGateOpen<.004||o.z*side<0.||d.z*side>=-1e-5)return -1.;
-  float L=-o.z/d.z; vec2 q=o.xy+d.xy*L; q.x/=uGateOpen; return length(q)<rimAt(atan(q.y,q.x))?max(L,0.):-1.;
+  float L=-o.z/d.z; vec2 q=o.xy+d.xy*L; q.x/=uGateOpen; return length(q)<rimAt(q==vec2(0.)?0.:atan(q.y,q.x))?max(L,0.):-1.;
 }
 // 0 outside, 1 the room, for a point seen from the eye.
 float worldOf(vec3 p){vec3 d=p-cameraPosition; float D=length(d),L=gateHit(d/max(D,1e-5)); return L>=0.&&L<D?1.-uWorld:uWorld;}

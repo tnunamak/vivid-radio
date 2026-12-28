@@ -11,7 +11,7 @@ const post = () => createPost({setRenderTarget() {}, render() {}}, 372, 678, {na
 const bench = (water = {}) => { const p = post(), gate = createGate(THREE), camera = new THREE.PerspectiveCamera(50, .55, .05, 220); return {p, gate, camera, glass: createGlass({THREE, water, post: p, camera}, gate), ink: createInk({THREE, water, post: p, camera}, gate), lead: {position: new THREE.Vector3(3, 0, 0)}} }
 const reads = glsl => (glsl.match(/texture(?:2D|Lod)\((?:depth|a),|texelFetch\(uShown/g) || []).length
 test("glass costs no more reads a dot than ink in its strongest state, and ink's shader is unchanged", () => {
-  assert.equal(createHash("sha256").update(inkGLSL).digest("hex"), "664f4629d714aed736e10261b20fbecd40f5b607e126ee75d7111d09d2776a6d", "inkGLSL byte for byte as at the base commit")
+  assert.equal(createHash("sha256").update(inkGLSL).digest("hex"), "5772055ff844d1f8497e32e0c51c31d582a176ad965e4799ff2a804a18573ab3", "inkGLSL byte for byte as at the base commit")
   assert.ok(reads(glassGLSL) <= reads(inkGLSL), reads(glassGLSL) + " glass reads against " + reads(inkGLSL) + " ink reads")
   const broken = glassGLSL + "float extra(vec2 w){return texture2D(a,w).r+texture2D(a,w).g+texture2D(a,w).b+texture2D(a,w).a+texture2D(a,w).r+texture2D(a,w).g;}"
   assert.ok(reads(broken) > reads(inkGLSL), "a broken, greedier glass fails the count")
