@@ -163,6 +163,11 @@ test("a touch at any moment of the name starts the match in that very step, and 
 
 // Every glass that the lesson is looked at on (../../lesson-words.test.mjs), and how big "You" is there before it is made smaller.
 const GLASSES = [[390, 664], [320, 568], [844, 390], [300, 533], [320, 460], [360, 640], [430, 800]], WORD = { offsetWidth: 48, offsetHeight: 29 };
+// The command and Skip as big as they are, for the made-up glass takes each thing for as big as itself.
+const lay = (page, wide, high) => {
+  page.find("#how").getBoundingClientRect = () => ({ left: wide / 2 - 35, right: wide / 2 + 35, top: high - 50, bottom: high });
+  Object.defineProperties(page.made.find(q => q.tagName === "B"), { offsetWidth: { value: 270 }, offsetHeight: { value: 42 }, offsetTop: { get() { const all = String(this.style.top).match(/[\d.]+(?=px)/g); return all ? Math.min(...all.map(Number)) : high * .17; } } });
+};
 // What stands on the glass of the lesson now: the hand, how far it is down, and everything else that is drawn there.
 const glass = page => {
   const seen = q => q.style.display !== "none", root = page.made.find(q => q.className === "lesson"), hand = page.made.find(q => q.innerHTML?.includes?.("hand-palm")), part = name => hand.querySelector(".hand-" + name);
@@ -175,6 +180,7 @@ test("the first lesson shows one thing at a time: the name, the words, \"You\", 
   const { page, run } = await open("one-thing", phone(), { newcomer: true }), { picture } = await import("./page.mjs?one-thing"), start = page.playing.s, at = {}, x = start.needles[0].x; let you = null;
   const hand = () => page.made.find(q => q.innerHTML?.includes?.("hand-palm")).querySelector(".hand-palm").style.transform.match(/scale\((.+)\)/)[1];
   Object.assign(page.made.find(q => q.textContent === "You" && q.className !== "who"), WORD);
+  lay(page, innerWidth, innerHeight);
   for (let ms = 500; ms < 4600; ms += 1000 / 60) {
     const now = glass(page), has = (key, is) => { if (is) at[key] ??= ms; }, rest = now.drawn.filter(q => q !== "You"); has("words", words(page)); has("hand", now.hand);
     if (now.drawn.includes("You") && +page.made.find(q => q.textContent === "You" && q.className !== "who").style.opacity > 0) { at.you ??= ms; you = ms; }
@@ -195,7 +201,7 @@ test("no fish is nearer to the word \"You\" than the swimmer that it names, on e
     let clock = 0; const page = await openPage(new URL(`./page.mjs?you${wide}x${high}s${seed}`, import.meta.url).href, { newcomer: true, search: `?seed=${seed}&quiet`, performance: { now: () => clock }, localStorage: phone(), innerWidth: wide, innerHeight: high }), { picture } = await import(`./page.mjs?you${wide}x${high}s${seed}`);
     const width = Math.min(wide, high * 400 / 760), unit = width / 400, left = (wide - width) / 2, top = (high - 760 * unit) / 2; page.find("canvas").getBoundingClientRect = () => ({ left, top, width, height: 760 * unit });
     let seen = 0; for (let i = 0; i < 260; i++) {
-      clock += 1000 / 60; page.frame(); const it = page.made.find(q => q.textContent === "You" && q.className !== "who"); if (!it) continue; Object.assign(it, WORD); if (it.style.display === "none" || !(+it.style.opacity > .5)) continue; seen++;
+      clock += 1000 / 60; page.frame(); const it = page.made.find(q => q.textContent === "You" && q.className !== "who"); if (!it) continue; if (it.offsetWidth !== WORD.offsetWidth) lay(page, wide, high); Object.assign(it, WORD); if (it.style.display === "none" || !(+it.style.opacity > .5)) continue; seen++;
       const [, x, y] = /translate\(([-\d.]+)px, ?([-\d.]+)px\)/.exec(it.style.transform).map(Number), size = +(/scale\(([\d.]+)\)/.exec(it.style.transform)?.[1] ?? 1), w = WORD.offsetWidth * size / 2, h = WORD.offsetHeight * size * .36, s = picture(), [me, red] = s.needles;
       const far = p => Math.hypot(Math.max(0, Math.abs(left + p.x * unit - x) - w), Math.max(0, Math.abs(top + p.y * unit - y) - h)) / unit, along = n => [0, 10, 20, 30, 40].map(d => ({ x: n.x - d * Math.cos(n.angle), y: n.y - d * Math.sin(n.angle) }));
       const mine = Math.min(...along(me).map(far)), other = Math.min(...[...s.fish, ...along(red)].map(far)); assert.ok(mine < 26 && mine < other, `at ${wide}x${high}, sea ${seed}: ${mine.toFixed(1)} to the swimmer and ${other.toFixed(1)} to another fish`);

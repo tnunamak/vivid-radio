@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { existsSync, readFileSync } from "node:fs";
 import { openPage } from "./glass.mjs";
 import { LESSONS } from "./lesson-phone.mjs";
-import { ages, along, createLesson, follower, halfway, moves, press } from "./kit/lesson.mjs";
+import { ages, along, createLesson, follower, halfway, moves, press, room } from "./kit/lesson.mjs";
 import { foresee, share, spend } from "./kit/foresee.mjs";
 import { keepIn } from "./kit/keep.mjs";
 import { rolesOf } from "./kit/roles.mjs";
@@ -320,15 +320,29 @@ async function plain(facts, tag = "b") {
   const made = [], all = [], keepers = [document.createElement, document.createElementNS]; document.createElement = q => { const it = keepers[0](q); all.push(it); if (q === tag) made.push(it); return it; }; document.createElementNS = (...a) => { const it = keepers[1](...a); it.setAttribute = (k, v) => { it[k] = v; }; if (a[1] === tag) made.push(it); return it; };
   const world = { x: 0, copies: 0 }, copy = { begin() { world.copies++; world.was = world.x; }, step() { world.x++; }, end() { world.x = world.was; world.copies--; } };
   const lesson = createLesson({ name: "plain", canvas() {}, wake: "Win!", say: () => "Go!", path: () => [{ x: 0, y: 0, ms: 0, down: true }, { x: 50, y: 0, ms: 100, down: true }, { x: 50, y: 0, ms: 0, down: false }], judge: () => null, you: () => ({ x: world.x, y: 7 }), demo: copy, place: (x, y) => [x, y], begin() {}, done() { lesson.hush(); }, needs: 1, clock: () => clock, ...facts({ copy, world }) });
-  return { lesson, world, made, gone: () => all.find(it => it.className === "lesson")?.style.display === "none", run(ms, each = () => {}) { for (const end = clock + ms; clock < end;) { clock += 1000 / 60; lesson.shows({}); lesson.draw({}); each(); } }, text: () => [made[0], all.find(it => it.className === "lesson")].some(it => it?.style.display === "none") ? "" : made[0]?.textContent, over() { [document.createElement, document.createElementNS] = keepers; } };
+  return { lesson, world, made, all, gone: () => all.find(it => it.className === "lesson")?.style.display === "none", run(ms, each = () => {}) { for (const end = clock + ms; clock < end;) { clock += 1000 / 60; lesson.shows({}); lesson.draw({}); each(); } }, text: () => [made[0], all.find(it => it.className === "lesson")].some(it => it?.style.display === "none") ? "" : made[0]?.textContent, over() { [document.createElement, document.createElementNS] = keepers; } };
 }
 
-test("the word You never lies on Skip, where the command under a low disc leaves it no other place", async () => {
-  for (const up of [40, 90, 130, 170]) {
-    const { lesson, made, run, over } = await plain(() => ({ you: () => ({ x: 100, y: innerHeight - up }), clear: () => ({ x: 100, y: innerHeight - 260, r: 40 }) }), "i"), top = innerHeight - 72; document.querySelector("#how").getBoundingClientRect = () => ({ top });
-    lesson.first(); let seen = 0; run(1600, () => { const it = made.find(it => it.textContent === "You"); if (!it) return; it.offsetHeight = 28; if (it.style.display === "none" || seen++ < 1) return; const y = +/,(.+?)px\)/.exec(it.style.transform)[1]; assert.ok(y + 14 <= top, "it ends at " + (y + 14) + " and Skip begins at " + top); });
-    over(); assert.ok(seen > 20, seen + " pictures");
+test("the word You lies on neither the command, Skip nor its own ring, wherever these stand, and is whole on the glass", async () => {
+  let shown = 0, asked = 0;
+  for (const wide of [300, 400]) for (const skip of [130, 180, 300, 480, 688]) for (const low of [null, 200, 520]) for (const y of [110, 180, 260, 340, 470, 560, 680]) {
+    const { lesson, all, run, over } = await plain(() => ({ you: () => ({ x: wide / 3, y }), clear: () => low && { x: 100, y: low, r: 40 } })), box = { top: skip, bottom: skip + 48, left: wide / 2 - 40, right: wide / 2 + 40 }, was = innerWidth; globalThis.innerWidth = wide; document.querySelector("#how").getBoundingClientRect = () => box;
+    let seen = 0, pictures = 0; lesson.first(); run(900, () => {
+      const you = all.find(it => it.textContent === "You"), command = all.find(it => it.tagName === "B"); if (!you || !command) return; Object.assign(you, { offsetHeight: 29, offsetWidth: 46 }); Object.assign(command, { offsetHeight: 42, offsetWidth: 220, offsetTop: 129 });
+      if (pictures++ < 3 || you.style.display === "none" || !you.style.transform) return; seen++; const [, x, y0] = /\((.+?)px,(.+?)px\)/.exec(you.style.transform).map(Number), top = (low ? 0 : 129) + moved(command), size = +/scale\((.+?)\)/.exec(command.style.transform)[1];
+      const boxes = { "the command": { left: wide / 2 - 110 * size, right: wide / 2 + 110 * size, top, bottom: top + 42 }, Skip: box, "its own ring": { left: wide / 3 - 40, right: wide / 3 + 40, top: y - 40, bottom: y + 40 } };
+      for (const [name, b] of Object.entries(boxes)) assert.ok(x + 23 <= b.left || x - 23 >= b.right || y0 + 14.5 <= b.top || y0 - 14.5 >= b.bottom, `You at ${x}, ${y0} lies on ${name}: ring at ${y}, Skip at ${skip}, command at ${top}, ${wide} wide`);
+      assert.ok(x >= 23 && x <= wide - 23 && y0 >= 90 && y0 <= innerHeight - 80);
+    });
+    globalThis.innerWidth = was; over(); asked++; if (seen) shown++;
   }
+  assert.ok(shown > asked * .95, `You stands in only ${shown} of ${asked} lessons`);
+});
+
+test("the word You is left out where nothing is free, and stays where it stood while that is", () => {
+  const was = [globalThis.innerWidth, globalThis.innerHeight]; Object.assign(globalThis, { innerWidth: 300, innerHeight: 533 }); const ring = y => ({ left: 110, right: 190, top: y - 40, bottom: y + 40 }), words = { left: 20, right: 280, top: 90, bottom: 460 };
+  assert.equal(room(29, 15, undefined, ring(260), words, null), null); const [, over, first] = room(29, 15, undefined, ring(260), null, null), [, under, then] = room(29, 15, undefined, ring(140), null, null); assert.deepEqual([over, first, under, then], [201, 0, 199, 1]);
+  assert.equal(room(29, 15, then, ring(260), null, null)[2], then, "it jumps back over the ring"); assert.equal(room(29, 15, 0, ring(140), null, null)[2], 1, "it stays where there is no room"); Object.assign(globalThis, { innerWidth: was[0], innerHeight: was[1] });
 });
 
 test("what a game is about is shown once, before the hand, in a copy that a touch ends", async () => {
