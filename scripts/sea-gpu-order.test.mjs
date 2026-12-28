@@ -294,7 +294,8 @@ test("a flush ends a job, and a program that comes back in pass after pass ends 
   const send = x.device.queue.submit; x.device.queue.submit = list => { const was = x.drawings.length; send(list); jobs.push(x.drawings.length - was) }
   const frames = [x.frame().framebuffer, x.frame().framebuffer], go = i => { x.gl.bindFramebuffer(x.gl.FRAMEBUFFER, frames[i % 2]); x.draw() }; go(0); go(1); x.gl.webgpu.submit(); jobs.length = 0 // both have their memory now
   for (let i = 0; i < 6; i++) { go(i); if (i % 3 === 2) x.gl.flush() } assert.deepEqual(jobs.splice(0), [3, 3]); x.gl.flush(); assert.deepEqual(jobs, [], "nothing to send, no job")
-  for (let i = 0; i < 20; i++) go(i); x.gl.webgpu.submit(); assert.deepEqual(jobs, [8, 8, 4]) })
+  for (let i = 0; i < 20; i++) go(i); x.gl.webgpu.submit(); assert.deepEqual(jobs.splice(0), [8, 8, 4])
+  for (let i = 0; i < 150; i++) x.draw(); x.gl.webgpu.submit(); assert.deepEqual(jobs, [64, 64, 22], "also when all of it lies in one pass") })
 test("destroying a picture before submission is refused", () => {
   const card = standIn({wrong: what => { throw Error(what) }, seen() {}})
   const tex = () => card.createTexture({size: [1, 1, 1], format: "rgba8unorm", usage: 23})
