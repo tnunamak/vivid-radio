@@ -49,13 +49,18 @@ function store({blocked = false, silent = false} = {}) { // as much of IndexedDB
   const s = {get: k => ask(() => all.get(k)), put: (x, k) => ask(() => { all.set(k, structuredClone(x)) }), delete: k => ask(() => { all.delete(k) }), clear: () => ask(() => all.clear()), getAllKeys: () => ask(() => [...all.keys()])}, db = {createObjectStore() {}, transaction: () => ({objectStore: () => s}), close() { db.closed = true }}
   return {all, db, open() { const r = {}; queueMicrotask(() => { if (blocked) return; r.result = db; r.onupgradeneeded?.(); r.onsuccess() }); return r }} }
 const table = Promise.resolve(null), {subtle} = crypto, good = {code: {vertex: "v", fragment: "f"}, parts: {bytes: 16, uniforms: [], samplers: [], blocks: [], attributes: []}}
-async function asks(idb, version, pairs, work = () => structuredClone(good)) { let n = 0; const said = [], shelf = createShelf(idb, version), on = createWork({post: x => said.push(x), shelf, subtle, table, translator: Promise.resolve((v, f) => { n++; return work(v, f) })}); for (const [i, [vertex, fragment]] of pairs.entries()) on({data: {id: i + 1, vertex, fragment}}); await until(() => said.length === pairs.length, 9000); return {n, said, shelf, on} }
+async function asks(idb, version, pairs, work = () => structuredClone(good), shapes) { let n = 0; const said = [], shelf = createShelf(idb, version, shapes), on = createWork({post: x => said.push(x), shelf, subtle, table, translator: Promise.resolve((v, f) => { n++; return work(v, f) })}); for (const [i, [vertex, fragment]] of pairs.entries()) on({data: {id: i + 1, vertex, fragment}}); await until(() => said.length === pairs.length, 9000); return {n, said, shelf, on} }
 
 test("what is kept is used once more by the same version only, and what is damaged is translated again", async () => {
   const idb = store(); assert.equal((await asks(idb, "one", [["a", "b"]])).n, 1); { const r = await asks(idb, "one", [["a", "b"]]); assert.equal(r.n, 0, "it was kept"); assert.equal(r.said[0].warm, true) }
   const next = await asks(idb, "two", [["a", "b"]]); assert.equal(next.n, 1, "another version translates itself"); await next.shelf.swept; await rest(5); assert.deepEqual([...idb.all.keys()].map(k => k.split(":")[0]), ["two"], "and sweeps the old out")
   const [key] = idb.all.keys(); for (const bad of [{...good}, {...good, states: [{}]}, {...good, code: {vertex: "v"}, states: []}, "text", {...good, parts: {}, states: []}]) { idb.all.set(key, bad); const r = await asks(idb, "two", [["a", "b"]]); assert.equal(r.n, 1, JSON.stringify(bad)); assert.equal(r.said[0].code.vertex, "v"); await rest(5); assert.deepEqual(idb.all.get(key).states, []) }
   const many = store(); for (let i = 0; i < 701; i++) many.all.set("two:" + i, 1); await createShelf(many, "two").swept; assert.equal(many.all.size, 0, "it does not grow without end"); idb.db.onversionchange(); assert.ok(idb.db.closed, "it gives way to another page")
+})
+test("pipelines that were learned by another layer are dropped, and the texts stay", async () => {
+  const idb = store(), state = {state: {a: 1}, outline: {upright: false}, layout: {key: "x"}, exact: 0, mode: 4}, ask = shapes => asks(idb, "one", [["a", "b"]], undefined, shapes)
+  const one = await ask("old"); await rest(5); one.on({data: {key: one.said[0].key, state}}); await rest(20); assert.equal((await ask("old")).said[0].states.length, 1, "it was learned")
+  const next = await ask("new"); assert.equal(next.n, 0, "nothing is translated again"); assert.deepEqual(next.said[0].states, []); next.on({data: {key: next.said[0].key, state}}); await rest(20); assert.equal((await ask("new")).said[0].states.length, 1); assert.deepEqual((await ask("old")).said[0].states, [])
 })
 test("without a store, or with one that never answers, it translates each time", async () => {
   assert.equal((await asks(undefined, "one", [["a", "b"], ["a", "b"]])).n, 2)

@@ -3,7 +3,7 @@
 //
 // This file is both ends: imported by the page it gives createTranslator(), started as a worker it does the work.
 import {lift} from "./lift.js"
-import {STATES, TEXTS, TRANSLATOR} from "./version.js"
+import {SHAPES, STATES, TEXTS, TRANSLATOR} from "./version.js"
 import {deadline, fault} from "./wait.js"
 
 const HEAD = "diagnostic(off, derivative_uniformity);\n" // WebGL lets a shader ask for its neighbours anywhere, and so do these texts
@@ -52,15 +52,16 @@ const asked = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r
 const soon = (p, ms = 2000) => Promise.race([p, new Promise((_, no) => { const t = setTimeout(() => no(Error("no answer")), ms); t.unref?.() })]) // a store that never answers is no store
 const whole = x => typeof x?.code?.vertex === "string" && typeof x.code.fragment === "string" && x.parts?.bytes > 0 && ["uniforms", "samplers", "blocks", "attributes"].every(k => Array.isArray(x.parts[k])) && Array.isArray(x.states) && x.states.every(s => s?.state && s.outline && s.layout)
 
-/** What was translated before, on this device. The key begins with the version of everything that shapes an entry, so another version never meets it, and what is not whole counts as nothing. Without a store (a private window, a full phone) each visit translates. */
-export function createShelf(idb, version) {
+/** What was translated before, on this device. The key begins with the version of everything that shapes an entry, so another version never meets it, and what is not whole counts as nothing. Without a store (a private window, a full phone) each visit translates.
+ * The pipelines that were learned speak the language of the layer (`shapes`), which changes more often: of another one they are dropped, and the texts stay. */
+export function createShelf(idb, version, shapes = "") {
   const opened = async () => { if (!idb) return null; const d = await asked(Object.assign(idb.open(SHELF, 1), {onupgradeneeded() { this.result.createObjectStore("programs") }})); d.onversionchange = () => d.close(); return d }
   let gone = false; const db = soon(opened()).catch(() => null), on = async mode => (await db)?.transaction("programs", mode).objectStore("programs"), own = key => version + ":" + key
   const quietly = f => async (...a) => { if (gone) return null; try { return await soon(f(...a)) } catch { gone = true; return null } } // it is asked no more once it has failed: one wait is enough
   const swept = quietly(async () => { const s = await on("readwrite"); if (!s) return; const keys = await asked(s.getAllKeys()), old = keys.filter(k => !String(k).startsWith(version + ":")); if (keys.length - old.length > MOST) await asked(s.clear()); else for (const k of old) s.delete(k) })()
   return {swept,
-    get: quietly(async key => { const s = await on("readwrite"); if (!s) return null; const x = await asked(s.get(own(key))); if (x === undefined || whole(x)) return x ?? null; await asked(s.delete(own(key))); return null }),
-    put: quietly(async (key, x) => { const s = await on("readwrite"); if (s) await asked(s.put(x, own(key))) })}
+    get: quietly(async key => { const s = await on("readwrite"); if (!s) return null; const x = await asked(s.get(own(key))); if (x === undefined) return null; if (whole(x)) return x.shapes === shapes ? x : {...x, states: []}; await asked(s.delete(own(key))); return null }),
+    put: quietly(async (key, x) => { const s = await on("readwrite"); if (s) await asked(s.put({...x, shapes}, own(key))) })}
 }
 
 /** @param {{post, shelf, translator, table, subtle}} given translator: a promise of what translateWith gives. table: a promise of states.json or null */
@@ -88,5 +89,5 @@ if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScop
     const b = await new Blob(parts).arrayBuffer()
     if (subtle && Array.from(new Uint8Array(await subtle.digest("SHA-256", b)), x => x.toString(16).padStart(2, "0")).join("") !== sum) throw fault("files", name + " is of another version"); return b }
   const translator = file("./translate.wasm", TRANSLATOR).then(b => WebAssembly.instantiate(b, {})).then(r => translateWith(r.instance.exports)); translator.catch(() => {})
-  onmessage = createWork({post: x => postMessage(x), shelf: createShelf(subtle && idb, TEXTS), translator, subtle, table: file("./states.json", STATES).then(b => JSON.parse(new TextDecoder().decode(b))).catch(() => null)})
+  onmessage = createWork({post: x => postMessage(x), shelf: createShelf(subtle && idb, TEXTS, SHAPES), translator, subtle, table: file("./states.json", STATES).then(b => JSON.parse(new TextDecoder().decode(b))).catch(() => null)})
 }

@@ -25,7 +25,7 @@ const cannot = what => { throw fault("call", "webgpu: " + what) }
 export function createLayer({device, canvas, context, format, family = "", attributes = {}, translate, failed = () => {}, lost: dropped = () => {}, patience = {ms: 20e3, works: 20e3}, smooth = device.features.has("float32-filterable"), eager = false}) {
   const {queue, limits} = device, U = GPUTextureUsage, B = GPUBufferUsage
   let encoder = null, serial = 1, pass = null, lost = false, nextId = 1, pending = 0
-  const counts = {draws: 0, left: 0, waited: 0, passes: 0, pipelines: 0, submits: 0, binds: 0}
+  const counts = {draws: 0, left: 0, waited: 0, passes: 0, pipelines: 0, submits: 0, binds: 0, ready: 0}
 
   // --- the state as WebGL holds it ------------------------------------------------------------------------------------
   let s = switches(), switched = true, stateKey = "", stateId = 0; const stateIds = new Map(), idOf = (map, key) => { let id = map.get(key); if (id === undefined) map.set(key, id = map.size + 1); return id }
@@ -57,6 +57,17 @@ export function createLayer({device, canvas, context, format, family = "", attri
     if (ringAt) store(ringBuffer, 0, ring, 0, ringAt)
     run(() => { if (encoder) queue.submit([encoder.finish()]); encoder = null; screen.view = null }); // none when its only pass was for a canvas of another size
     some = false; ringAt = 0; serial++; counts.submits++
+  }
+  /** Draws one picture until nothing is missing in it. What waits is drawn once: another picture of the same behind it would only pile up, and a card that gets
+   * dozens in one go can lose the device. So it is drawn again only when things were left out, some of them have come, and the card is done with the last one. */
+  async function whole(draw, goes = () => true) {
+    const rest = () => new Promise(done => setTimeout(done, 20)), on = () => goes() && !lost && !left
+    while (on()) {
+      const was = counts.left; draw(); submit(); while (held && on()) await rest(); if (!on()) break; if (counts.left === was) return true
+      let idle = false; const had = counts.ready, done = () => { idle = true }; queue.onSubmittedWorkDone().then(done, done)
+      do await rest(); while (on() && (!idle || pending && counts.ready === had))
+    }
+    return false
   }
   // A write to memory happens before every command that has not left yet, so what those commands use must leave first.
   const copy = (from, to, w, h) => record(() => commands().copyTextureToTexture(from, to, [w, h, 1]))
@@ -223,7 +234,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     p.pipelines.set(k, x = {gpu: null}); counts.pipelines++; p.building++; pending++
     const plan = code => describe(state, outline, layout.buffers, mode, code(state.coverage && outline.samples > 1, layout.fixed), layoutFor(p, exact).pipeline)
     x.now = () => { if (!x.gpu && p.code && !lost) x.gpu = device.createRenderPipeline(plan(p.code)) }
-    const make = async code => { if (lost || left) return; const gpu = await device.createRenderPipelineAsync(plan(code)); x.gpu ??= gpu; resume() }
+    const make = async code => { if (lost || left) return; const gpu = await device.createRenderPipelineAsync(plan(code)); x.gpu ??= gpu; counts.ready++; resume() }
     const done = () => { p.building--; pending-- }, bad = e => { done(); broken(p, e?.reason === "internal" ? "internal" : "pipeline", e) } // internal: the driver had no memory or no luck, and the text is not to blame
     if (eager && !early && p.code) { try { x.now(); done() } catch (e) { bad(e) } } else p.standing.then(make).then(done, bad)
     return [k, x, true]
@@ -406,6 +417,6 @@ export function createLayer({device, canvas, context, format, family = "", attri
     Object.setPrototypeOf(gl, kind) }
   if (globalThis.WebGL2RenderingContext) for (const k of Object.getOwnPropertyNames(WebGL2RenderingContext)) if (/^[A-Z][A-Z\d_]+$/.test(k)) gl[k] ??= WebGL2RenderingContext[k]
   /** For the page and for checks: send what is written down, and tell how it stands. */
-  gl.webgpu = {device, submit, counts, failures, get pending() { return pending }, get held() { return held?.length ?? 0 }, screen}
+  gl.webgpu = {device, submit, whole, counts, failures, get pending() { return pending }, get held() { return held?.length ?? 0 }, screen}
   return gl
 }

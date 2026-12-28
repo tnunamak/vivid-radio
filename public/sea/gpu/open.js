@@ -51,7 +51,7 @@ export async function openGpu({store, failed, gpu = navigator.gpu, patience = {s
       if (!way.on) return; way.on = false; way.kind ||= kindOf(why); memory.keep(store, way.kind, {warm: !!translate?.warm}); console.warn("The sea leaves WebGPU: " + way.kind + ". " + (way.why ?? why?.message ?? why))
       start?.stop(); translate?.stop(LASTING.has(way.kind)); layer?.getExtension("WEBGL_lose_context").loseContext(); layer = translate = first = null },
     /** Draws until nothing had to be left out: the first picture is whole or it is not shown. */
-    async whole(draw) { const {webgpu} = layer, {counts} = webgpu; while (way.on && !way.kind) { const left = counts.left; draw(); webgpu.submit(); if (counts.left === left && !webgpu.held) { start.stop(); return } await new Promise(done => setTimeout(done, 20)) } throw fault(way.kind || "other", way.why ?? "WebGPU was left") },
+async whole(draw) { if (!await layer.webgpu.whole(draw, () => way.on && !way.kind)) throw fault(way.kind || "other", way.why ?? "WebGPU was left"); start.stop() },
   }
   const stopped = why => { if (!way.on || way.kind) return; way.kind = kindOf(why); way.why = why?.message; failed() }
   return way

@@ -153,6 +153,14 @@ test("smaller sizes are made and read only as far down as the caller wants them"
   assert.equal(made(), 3); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 1); assert.equal(made(), 1); s.draw(); assert.equal(looks.at(-1), 2)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 1000); assert.equal(made(), 3); s.draw(); assert.equal(looks.at(-1), 4)
 })
+test("a first picture that has to wait is drawn once, not again and again behind itself", async () => {
+  const s = scene(false, "", {late: 400}), {gl} = s; let drawn = 0; assert.equal(await gl.webgpu.whole(() => { drawn++; s.bind(s.start); gl.clear(gl.COLOR_BUFFER_BIT); s.draw() }), true)
+  assert.equal(drawn, 1); assert.equal(own(s).length, 1); assert.equal(gl.webgpu.held, 0)
+  // what is left out of a picture that comes again is asked for once more when it has come, and not before
+  const again = extra => { s.bind(s.start); gl.clear(gl.COLOR_BUFFER_BIT); s.draw(); if (extra) { gl.enable(gl.BLEND); s.draw(6, 29); gl.disable(gl.BLEND) } gl.bindFramebuffer(gl.FRAMEBUFFER, null); s.draw() }
+  for (let i = 0; i < 5; i++) { again(); gl.webgpu.submit(); await s.drain() } drawn = 0; const left = gl.webgpu.counts.left; assert.equal(await gl.webgpu.whole(() => { drawn++; again(true) }), true); assert.equal(gl.webgpu.counts.left, left + 1); assert.equal(drawn, 2)
+  const never = scene(false, "", {late: 5000}); let goes = true; setTimeout(() => { goes = false }, 60); assert.equal(await never.gl.webgpu.whole(() => never.draw(), () => goes), false, "it ends when nobody wants it"); assert.equal(await s.gl.webgpu.whole(() => s.gl.getExtension("WEBGL_lose_context").loseContext()), false, "and with the device")
+})
 test("a pipeline that never comes ends the wait, by time or by number, and nothing is held afterwards", async () => {
   for (const [patience, times] of [[{ms: 30, works: 1e9}, 1], [{ms: 1e9, works: 50}, 100]]) { const s = scene(false, "", {late: 5000, patience}); for (let i = 0; i < times; i++) { s.draw(6, i); s.gl.webgpu.submit() } for (let i = 0; i < 300 && !s.failed.length; i++) await rest(5); assert.equal(s.failed.length, 1); assert.equal(s.failed[0].kind, "slow"); assert.equal(s.gl.webgpu.held, 0) }
   const s = scene(false, "", {late: 5000}); s.draw(); s.gl.webgpu.submit(); assert.ok(s.gl.webgpu.held > 0); s.gl.getExtension("WEBGL_lose_context").loseContext(); assert.equal(s.gl.webgpu.held, 0); s.draw(); s.gl.webgpu.submit(); assert.equal(s.gl.webgpu.held, 0, "nor is anything held after the end")

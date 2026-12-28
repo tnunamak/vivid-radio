@@ -6,6 +6,8 @@ const HERE = new URL("../../public/sea/gpu/", import.meta.url), read = n => read
 export const written = () => `// Written by scripts/sea-gpu/version.mjs. Do not change it by hand.
 /** Of everything that shapes a translated program. What another version left on a device is not read. */
 export const TEXTS = "${sum("lift.js", "translate.js", "translate.wasm").slice(0, 16)}"
+/** Of what says how a pipeline is described. Pipelines that were learned with another one are not wanted. */
+export const SHAPES = "${sum("layer.js", "state.js").slice(0, 16)}"
 /** Of the whole layer. A browser that could not do it may try again with another one. */
 export const LAYER = "${sum("layer.js", "lift.js", "open.js", "state.js", "states.json", "translate.js", "translate.wasm", "wait.js").slice(0, 16)}"
 export const TRANSLATOR = "${sum("translate.wasm")}"

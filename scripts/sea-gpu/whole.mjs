@@ -25,17 +25,17 @@ export async function runSea({device: given, rows, seed = 7, seconds = 20, quali
   const translate = (v, f) => { const k = v + "\0" + f; let j = jobs.get(k); if (!j) { try { const x = one(v, f); j = page ? {parts: x.parts, ready: line = line.then(() => rest(page)).then(() => ({...x.code, states: foreseen(k)}))} : {...x, ready: Promise.resolve(x.code), learn: learn && (state => learn(k, state))} } catch (e) { wrong("text: " + e.message.slice(0, 300)); throw e } jobs.set(k, j) } return j }
   const canvas = Object.assign(new EventTarget(), {width: W, height: H, style: {}, getContext: () => gl}); let screen; globalThis.document ??= {createElementNS: () => canvas, createElement: () => canvas}
   const gl = createLayer({device, canvas, format: "bgra8unorm", translate, eager: !late && !page, attributes: {}, failed: e => wrong(e.kind + ": " + e.message.slice(0, 400)), context: {getCurrentTexture: () => screen ??= device.createTexture({size: [W, H, 1], format: "bgra8unorm", usage: 16})}})
-  let door = null, drawn = 0
+  let door = null, drawn = 0, first = 0
   try { const given = {canvas, width: W, height: H, quality, seed, plan: rows}, breathe = async () => { if (over) throw Error("over"); gl.fenceSync(); await rest(0) }; let shown = !page, begun = null, over = false
     const sea = page ? await openSea(given, breathe) : createSea(given); door = sea.water.portal
-    if (page) begun = sea.begin(rows[0], breathe, async () => { for (let left = -1; left !== gl.webgpu.counts.left || gl.webgpu.held; await rest(1)) { left = gl.webgpu.counts.left; sea.draw(); gl.webgpu.submit() } shown = true }, () => {}).then(() => sea.rest(breathe)).catch(e => over || wrong("opening: " + e.message.slice(0, 300) + String(e.stack).split("\n").slice(1, 6).map(l => l.trim().replace(/\(.*\//, "(")).join(" ")))
+    if (page) begun = sea.begin(rows[0], breathe, async () => { await gl.webgpu.whole(() => { sea.draw(); first++ }); shown = true }, () => {}).then(() => sea.rest(breathe)).catch(e => over || wrong("opening: " + e.message.slice(0, 300) + String(e.stack).split("\n").slice(1, 6).map(l => l.trim().replace(/\(.*\//, "(")).join(" ")))
     while (!shown && !found.size) await rest(2)
     for (let i = 0; i < seconds * 60; i++) { sea.step(rows[i % rows.length])
       if (mood && i > 300) { if (i === 301) { door.state = "away"; door.lead = door.cam = 0; door.mood = mood } if (door.state !== "open" && door.lead === 0 && i % 60 === 0) door.call(); if (door.state === "open" && i % 200 === 0) door.lead = door.cam = 1 }
       if (i % every === 0) { sea.draw(); gl.webgpu.submit(); drawn++; await rest(0) } }
     for (let i = 0; (late || page) && i < 400 && (gl.webgpu.pending || gl.webgpu.held); i++) { sea.draw(); gl.webgpu.submit(); await rest(5) } // what waits gets its turn
     if (gl.webgpu.held) wrong("it still waits: " + gl.webgpu.held)
-    if (page) { const counts = {...gl.webgpu.counts}, r = {found, programs: jobs.size, counts, drawn, door: door?.state, inside: door?.cam}; over = true; try { sea.dispose() } catch { /* three.js asks for a window at its very end */ } await Promise.race([begun, rest(2000)]); return r } // or it goes on preparing what nobody has seen yet
+    if (page) { const counts = {...gl.webgpu.counts}, r = {found, programs: jobs.size, counts, drawn, first, door: door?.state, inside: door?.cam}; over = true; try { sea.dispose() } catch { /* three.js asks for a window at its very end */ } await Promise.race([begun, rest(2000)]); return r } // or it goes on preparing what nobody has seen yet
   } catch (e) { wrong("thrown: " + e.message.slice(0, 300) + " " + String(e.stack).split("\n").slice(1, 4).map(l => l.trim().replace(/\(.*\//, "(")).join(" ")) }
   return {found, programs: jobs.size, counts: {...gl.webgpu.counts}, drawn, door: door?.state, inside: door?.cam}
 }
