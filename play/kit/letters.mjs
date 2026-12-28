@@ -1,5 +1,5 @@
-// Any words, written with the line of the game. A letter is a few strokes on a grid: 1 is the height of an o, y goes up.
-// Where a letter is round the line closes, and what it closes is a ring of the game: { ring: true }.
+// Any words, written with whatever line a game is made of: its first picture (./opening.mjs) writes its name so. A letter is a few strokes on a grid: 1 is the height of an o, y goes up.
+// Where a letter is round the line closes, and says so: { ring: true }.
 const RAD = Math.PI / 180;
 const arc = (cx, cy, r, from, to, ry = r) => { const n = Math.max(2, Math.ceil(Math.abs(to - from) / 9)); return Array.from({ length: n + 1 }, (_, i) => { const a = (from + (to - from) * i / n) * RAD; return [cx + r * Math.cos(a), cy + ry * Math.sin(a)]; }); };
 const line = (...points) => points, open = (...parts) => ({ path: parts.flat() }), ring = (...parts) => ({ path: parts.flat(), ring: true });

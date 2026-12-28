@@ -14,14 +14,14 @@ import { engraving } from "./moon.mjs";
 import { farPair } from "./distance.mjs";
 import { arrange, exchange, rivals } from "./pairs.mjs";
 
-export function foreground(g, s, v, people, time, first = false) {
+export function foreground(g, s, v, people, time, first = false, left = false) {
   const a = people[0], b = people[s.focus], other = people[s.other];
   const show = s.awake && !s.over && !tucked(s.finger);
   if (other && !first) paintDiver(g, other, time, !s.awake);
-  if (b) paintDiver(g, b, time, !s.awake);
+  if (b && !left) paintDiver(g, b, time, !s.awake);
   if (show && s.grip && b) tell(g, s, v, b, time);
   paintDiver(g, a, time, !s.awake);
-  if (b && a.joined) thread(g, a, b, s.grip);
+  if (b && a.joined && !left) thread(g, a, b, s.grip);
   // An open hand can pass right behind the player before the catch.
   if (show && !s.grip) {
     if (other && !first && choosing(s)) tell(g, s, v, other, time);
@@ -54,11 +54,12 @@ export function picture(gl, calm = false) {
     }
   }
   // first: somebody learns the move, so whoever has no part in it stands back. own: the game's own sign for the finger.
-  function draw(s, w, h, time, end, detail, first = false, own = true) {
+  // rest: where the moon goes at the end (lens). left: the partner has gone on, to the chain. over: paints the last of it, (g, v, people).
+  function draw(s, w, h, time, end, detail, first = false, own = true, { rest, left, over } = {}) {
     const back = first ? .3 : 1;
     if (calm) time *= .18;
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-    const v = lens(s, w, h, end, calm ? null : group.camera);
+    const v = lens(s, w, h, end, calm ? null : group.camera, rest);
     seen = v;
     v.beat = s.awake && !calm ? (s.tick + end * 120) / measure : time * 120 / measure;
     const { near, far } = swells(v, time, seed * 6.28, pulse, pan);
@@ -105,7 +106,7 @@ export function picture(gl, calm = false) {
     golden = leap(g, s, v, golden, calm);
     crossing(g, s, v, a, b, time, people[s.other], people[a.m.next]);
     g.alpha(beaten ? crowd : 1);
-    foreground(g, s, v, people, time, first);
+    foreground(g, s, v, people, time, first, left);
     if (s.crew) exchange(g, s, v, people);
     parting(g, s, v, people);
     flying.sparks(g, s, v, end);
@@ -116,6 +117,7 @@ export function picture(gl, calm = false) {
     g.alpha(1);
     sea.edge(g, v, time);
     if (own) gesture(g, s, v, a, time, calm);
+    over?.(g, v, people);
     g.draw();
   }
   // Where something in the sea is in the picture that was drawn last.
