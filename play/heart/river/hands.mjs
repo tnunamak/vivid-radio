@@ -11,16 +11,24 @@ export const STYLES={person,waits:{...person,wait:1,flinch:0,sd:.07,enough:99},c
 const rival=(wait,eager,blur,enough,learn,feint,late)=>({...person,fair:.9,wait,flinch:Math.min(.2,1-wait),sd:late>36?.1:.08,enough,eager,blur,learn,feint,late})
 export const CAREER=[[[.45,.55,.5,6,.85,0,37],[.4,.5,.5,6,.85,0,37]],[[.4,.6,.5,8,.7,0,36],[.35,.55,.5,8,.7,0,36]],[[.4,.6,.5,8,.7,.2,36],[.4,.65,.5,8,.7,0,36]],[[.45,.7,.45,9,.7,.2,35],[.45,.65,.45,9,.6,.1,35]],[[.5,.8,.4,10,.6,.25,34],[.6,.8,.4,10,.6,.1,34]],[[.55,.9,.35,11,.5,.3,33],[.65,.9,.35,11,.5,.2,32]],[[.65,1.1,.3,13,.4,.35,31],[.75,1.2,.25,14,.4,.25,30]]].map((pair,n)=>pair.map((v,i)=>{const name=`evening ${n+1}, ${i+1}`;STYLES[name]=rival(...v);return name}))
 const swim=(o,x,y)=>{const d=Math.hypot(x,y)||1;o.down=true;o.dx=x/d;o.dy=y/d;o.strike=false;return o},rest=o=>{o.down=false;o.dx=0;o.dy=0;o.strike=false;return o}
+// GRIPS: after so many strikes at it that it has seen broken off it takes the next one for a feint too, and holds on. Every strike it sees leap takes one of them back.
+export const GRIPS=2
 // What a hand remembers of one step: the heart, the swimmers, and how many rings each has for sure.
 const FIELDS=27,HX=1,HY=2,HVX=3,HVY=4,TOWER=5,SINCE=6,LOOSE=7,P=8,WIDE=6,PX=0,PY=1,PVX=2,PVY=3,STRIKE=4,WORTH=5,FREED=26
 // late: steps between seeing and doing. Nobody knows another one's plans: a hand sees only the picture of then, and guesses where all swim on to.
 export function createHand(style,seed,i,{late=STYLES[style].late??30}={}){
   const w=STYLES[style],r=random(seed),gauss=()=>Math.sqrt(-2*Math.log(1-r()))*Math.cos(6.2832*r()),known=new Float64Array(3),past=new Float64Array((late+1)*FIELDS),out={down:false,dx:0,dy:0,strike:false},qx=new Float64Array(3),qy=new Float64Array(3)
   let steps=0,planned=false,end=0,at=0,trick=0,up=0,side=r()<.5?-1:1,drift=0
+  // Of each swimmer: how many of its feints count by now, and how far its strike was when last seen.
+  const feints=[0,0,0],struck=[-1,-1,-1]
+  function count(j,strike,mine,C){
+    const was=struck[j];struck[j]=strike;if(was<0||was>=C)return
+    if(strike>=C)feints[j]=Math.max(0,feints[j]-1);else if(strike<0&&mine&&was<C-1)feints[j]=Math.min(GRIPS,feints[j]+1)
+  }
   const go=(a,b)=>swim(out,a+drift*Math.abs(b),b+drift*Math.abs(a)),off=()=>{planned=false;up=Math.round((.14+.08*r())*HZ);return rest(out)}
   // Is this one ahead of the others (1), level with the best of them (0) or behind (-1)?
   const lead=(m,i)=>{let best=0;for(let j=0;j<3;j++)if(j!==i)best=Math.max(best,past[m+P+j*WIDE+WORTH]);return Math.sign(past[m+P+i*WIDE+WORTH]-best)}
-  return now=>{
+  const hand=now=>{
     const N=now.heart;let m=steps%(late+1)*FIELDS
     past[m]=now.tick;past[m+HX]=N.x;past[m+HY]=N.y;past[m+HVX]=N.vx;past[m+HVY]=N.vy;past[m+TOWER]=N.tower;past[m+SINCE]=N.since;past[m+LOOSE]=N.loose;past[m+FREED]=N.by
     for(let j=0;j<3;j++){const p=now.players[j],o=m+P+j*WIDE;past[o+PX]=p.x;past[o+PY]=p.y;past[o+PVX]=p.vx;past[o+PVY]=p.vy;past[o+STRIKE]=p.strike;past[o+WORTH]=now.flowers[j]+now.rings[j]-(N.tower===j?N.loose:0)}
@@ -29,12 +37,13 @@ export function createHand(style,seed,i,{late=STYLES[style].late??30}={}){
     const k=now.k,me=now.players[i],seen=past[m],tower=past[m+TOWER],since=past[m+SINCE],loose=past[m+LOOSE],L=(now.tick-seen)/HZ,mine=N.tower===i,x=past[m+HX]+past[m+HVX]*L,y=past[m+HY]+past[m+HVY]*L
     for(let j=0;j<3;j++){const o=m+P+j*WIDE;qx[j]=j===i?me.x:past[o+PX]+past[o+PVX]*L;qy[j]=j===i?me.y:past[o+PY]+past[o+PVY]*L}
     if(now.tick%30===0){for(let j=0;j<3;j++)known[j]*=.985;drift=(w.blur??.12)*(r()*2-1)}
+    if(hand.wary)for(let j=0;j<3;j++)if(j!==i)count(j,past[m+P+j*WIDE+STRIKE],tower===i,k.coil*HZ)
     if(up>0){up--;return rest(out)}
     if(mine){
       let j=-1;for(let n=0;n<3&&j<0;n++)if(n!==i&&past[m+P+n*WIDE+STRIKE]>=0)j=n
       if(j>=0&&tower===i){
         const sign=seen-past[m+P+j*WIDE+STRIKE]
-        if(!planned||sign>end){const c=r(),blind=Math.pow(1-w.learn,known[j]++);planned=true;end=sign+(k.coil+k.leap+k.past)*HZ;at=c<1-(1-w.wait)*blind?sign+(k.coil+(r()<w.react?late/HZ+.02+.03*r():.14+w.sd*gauss()))*HZ:c<1-(1-w.wait-w.flinch)*blind?now.tick+.05*r()*HZ:1e9}
+        if(!planned||sign>end){const c=r(),blind=Math.pow(1-w.learn,known[j]++);planned=true;end=sign+(k.coil+k.leap+k.past)*HZ;at=hand.grips(j)?1e9:c<1-(1-w.wait)*blind?sign+(k.coil+(r()<w.react?late/HZ+.02+.03*r():.14+w.sd*gauss()))*HZ:c<1-(1-w.wait-w.flinch)*blind?now.tick+.05*r()*HZ:1e9}
       }
       // The strike was broken off, and one has seen it in time.
       else planned=false
@@ -62,4 +71,9 @@ export function createHand(style,seed,i,{late=STYLES[style].late??30}={}){
     const both=Math.sign(qx[o]-mx)===Math.sign(me.x-mx),high=both?(me.y>qy[o]?80:-80):20
     return go(mx+side*150-me.x,Math.max(80,Math.min(540,my+high))-me.y)
   }
+  // wary: whether it counts feints at all. Only a memory switches that on (remembers.mjs).
+  hand.wary=false
+  /** Whether it will hold on when swimmer j strikes, whatever comes. */
+  hand.grips=j=>feints[j]>=GRIPS
+  return hand
 }
