@@ -71,7 +71,7 @@ test("a phone from before the chain has a hand for every race it had won, also w
   assert.equal(at.keep.get("level:takeme").at, 5); assert.equal(at.keep.get("progress:takeme").hands.length, 5); assert.equal(at.keep.get("progress:takeme").won, 5);
   race(at, 1); assert.equal(at.keep.get("progress:takeme").hands.length, 5);
   const last = await open(new Map([["level:takeme", { at: 18 }]])); race(last, 0); assert.equal(last.keep.get("progress:takeme").won, RACES); assert.equal(said("#onward"), "All 18 races won! Touch to race again"); race(last, 0); assert.equal(last.keep.get("progress:takeme").won, RACES);
-  const far = await open(new Map([["level:takeme", { at: 12 }]])); race(far, 0); assert.equal(said("#margin"), "New hand in your chain! 6 more to the sea"); // There is no moon behind the last one.
+  const far = await open(new Map([["level:takeme", { at: 12 }]])); race(far, 0); assert.equal(said("#margin"), "New hand in your chain! 6 still missing"); // There is no moon behind the last one.
 });
 
 test("a hand won in private hangs only in the private chain", async () => {
@@ -83,7 +83,7 @@ test("whatever lies on the phone becomes a chain, and of two the longer one coun
   for (const it of [undefined, null, {}, { hands: "x" }, { hands: [null, 99, "a", {}, -1, 0] }, { hands: Array(40).fill(3) }]) for (const level of [1, 5, 18]) {
     const now = read(it, level); assert.ok(now.hands.length <= RACES && now.hands.length >= level - 1); assert.equal(now.won, now.hands.length); assert.ok(now.hands.every(q => Number.isInteger(q) && q && q !== -1 && q >= -6 && q <= 10), now.hands + "");
   }
-  const a = read({ hands: [2, 3] }), b = read({ hands: [4] }); assert.equal(both(a, b), a); assert.equal(both(b, a), a); assert.deepEqual(joined(b, 7).hands, [4, 7]); assert.equal(joined(read({}, 19), 5).won, RACES);
+  const a = read({ hands: [2, 3] }), b = read({ hands: [4] }); assert.deepEqual(both(a, b), a); assert.deepEqual(both(b, a), a); assert.deepEqual(both(a, read({ hands: [4], tried: ["hold", "x"] })), { ...a, tried: ["hold"] }, "what was tried in another page counts too"); assert.deepEqual(joined(b, 7).hands, [4, 7]); assert.equal(joined(read({}, 19), 5).won, RACES);
 });
 
 test("the three moons share the 18 races, each begins with one more rival, and every chain fits between its moon and the sea", async () => {
@@ -118,7 +118,7 @@ test("whoever lets go while the dots are gold is never told that it was too earl
   const rules = await GAMES.takeme.load(); for (const seed of [3, 7, 12, 21]) for (const picks of [() => true, c => c === "fall"]) { const { lost } = careless(rules, seed, { picks, ripe: true }); assert.ok(lost.early < 2 && lost.late < 2, "sea " + seed + ": " + JSON.stringify(lost)); }
 });
 test("after a lost race the cause stands there in words, over the picture of it, and is gone with the next touch", async () => {
-  const { page, run } = await open(new Map([["level:takeme", { at: 8 }]])), box = page.find("#missing"), { s } = page.playing; let held = 0, y = 0;
+  const { page, run } = await open(new Map([["level:takeme", { at: 8 }], ["progress:takeme", { v: 1, tried: ["letby"] }]])), box = page.find("#missing"), { s } = page.playing; let held = 0, y = 0;
   for (let i = 0; i < 60 * 14; i++) { // It takes any hand, pulls and lets go at once, long before the dots are gold.
     if (!y) page.down(195, y = 400); else if (!s.grip && ++held > 60) { page.up(195, y); y = held = 0; } else if (s.grip && y < 500) page.move(195, y += 20); else if (s.grip) { page.up(195, y); y = held = 0; } run(17);
   }

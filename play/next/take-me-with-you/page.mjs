@@ -19,6 +19,8 @@ import { WORDS, missing } from "./missing.mjs";
 import { NAME } from "./name.mjs";
 import { FULL, LEAVES, SHORT, title } from "./title.mjs";
 import { smooth } from "./lens.mjs";
+import { asked, fork } from "./fork.mjs";
+import { trial } from "./trial.mjs";
 
 // The end of a race in seconds: [from, takes]. The dance in the moon is seen first, or how the others get in. Then
 // the sky draws back, and there is the chain.
@@ -64,6 +66,8 @@ function play() {
   const arrival = document.querySelector("#arrival");
   const winner = document.querySelector("#winner"), margin = document.querySelector("#margin");
   const onward = document.querySelector("#onward"), wrong = document.querySelector("#missing"), cause = document.querySelector("#missing b"), remedy = document.querySelector("#missing span");
+  const tries = trial(), ask = document.querySelector("#ask"), question = document.querySelector("#ask b"), answer = document.querySelector("#ask span"), ends = ["#one", "#other"].map(q => document.querySelector(q)); let moment = null, missedIt = 0, side = [], stale = false; // side: the touches of what is only tried.
+  // stale: this thumb lay there before the race had the glass again.
   const firstLight = document.querySelector("#first-light");
   // The name comes only when the page is opened, whole for whoever is new here and short for everybody else.
   const name = title(NAME); let named = false, writing = false; const written = opening(() => named);
@@ -89,9 +93,15 @@ function play() {
     },
     goal: { say: "Take somebody to the moon!", top: "77%", ms: 1900, begin() { copy(first.goal(s)); }, step() { run([]); }, end: back },
     clear(q) { if (q.grip && first.leads(q)) return { top: "77%" }; const { x, y, r } = scene.moon; return { x: x * unit, y: y * unit, r: r * unit + 8 + LINE * racers() }; }, // And the metres under it.
-    match: () => real ?? s, begin(wait) { teach(wait, 0); }, renew(uses, wait) { teach(wait, uses); }, done(wait) { begin(wait.seed); },
+    match: () => real ?? (tries.apart ? kept.s : s), begin(wait) { teach(wait, 0); }, renew(uses, wait) { teach(wait, uses); }, done(wait) { begin(wait.seed); },
   });
   const form = lesson.wanted ? FULL : SHORT;
+  // The sea goes on under the thumb, and the race as it is now is put aside until that has been tried.
+  function aside(found) { kept = { s: structuredClone(s), owed, ended }; tries.letby(found, s); moment = null; side = []; }
+  function learnt(id) { const now = memory.latest(s.level); memory.save({ ...now, tried: [...now.tried, id] }); }
+  function goOn() {
+    learnt("letby"); queued.length = 0; stale = pointer !== null; back(); sound.reset();
+  }
   function copy(other) { kept = { s, owed, ended }; s = other; scene.reset(s); }
   function back() { ({ s, owed, ended } = kept); kept = null; scene.reset(s); }
   function teach(wait, uses) { begin(wait.seed); real = wait; s = first.practice(wait.seed, uses); scene.reset(s); }
@@ -100,8 +110,9 @@ function play() {
     speaker.setAttribute("aria-pressed", String(!muted));
   }
   function begin(seed, level = rungs.anew()) {
+    if (tries.apart) kept = null; tries.stop(); stale = false;
     real = null; lesson.hush(); // It may still have a copy of the last match on.
-    s = start(seed, { level }); memory.load(level); watched = missed(); result = null;
+    s = start(seed, { level }); moment = fork(asked(level, memory.load(level).tried)); watched = missed(); result = null;
     scene.reset(s);
     pointer = null; queued = []; log = []; last = null; owed = ended = 0; alone = false; slid = first.slide(); heedless = first.heedless();
     arrival.hidden = wrong.hidden = true;
@@ -119,7 +130,7 @@ function play() {
   function touch(e, key) {
     if (s.over) return;
     const row = [key, tenth(200 + (e.clientX - innerWidth / 2) / unit), tenth(e.clientY / unit)];
-    if (!real) log.push([s.tick, ...row]);
+    if (!real) (tries.apart ? side : log).push([s.tick, ...row]);
     queued.push(row); lesson.touch(...row);
   }
   canvas.oncontextmenu = e => e.preventDefault();
@@ -128,7 +139,7 @@ function play() {
     if (paused) resume();
     if (!lesson.hold()) return;
     // A last reach can land just after the winning catch.
-    if (s.over && ended < .8) return;
+    if (s.over && (ended < .8 || tries.apart)) return;
     if (s.over) begin(chance());
     if (!log.length && !real) {
       // Recording might have changed while the starting pair waited.
@@ -140,15 +151,15 @@ function play() {
     pointer = e.pointerId; canvas.setPointerCapture(pointer);
     touch(e, "d");
   };
-  canvas.onpointermove = e => { if (pointer === e.pointerId) touch(e, "m"); };
+  canvas.onpointermove = e => { if (pointer !== e.pointerId) return; touch(e, stale ? "d" : "m"); stale = false; };
   canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e => {
     if (pointer !== e.pointerId) return;
     if (!muted && e.type === "pointerup") sound.ready();
-    touch(e, e.type === "pointerup" ? "u" : "c"); pointer = null;
+    if (!stale) touch(e, e.type === "pointerup" ? "u" : "c"); pointer = null; stale = false;
   };
   function cancel() {
-    if (pointer !== null) touch({ clientX: innerWidth / 2, clientY: 0 }, "c");
-    pointer = null; last = null;
+    if (pointer !== null && !stale) touch({ clientX: innerWidth / 2, clientY: 0 }, "c");
+    pointer = null; stale = false; last = null;
     rate.pause();
   }
   function pause() { paused = true; cancel(); sound.on(false, true); }
@@ -179,9 +190,15 @@ function play() {
   });
 
   function run(queued) {
-    if (real || kept) first.asleep(s);
+    if (real || kept && !tries.apart) first.asleep(s);
     step(s, queued);
+    if (tries.see(s)) { kept = null; log.push(...side); if (tries.tried || missedIt++) learnt("letby"); }
     if (!kept) { if (!real) { watched.see(s); tell(); } lesson.saw(s); }
+    if (moment && !real && !kept) {
+      const found = moment(s);
+      if (found === true) { tries.hold(); moment = null; learnt("hold"); }
+      else if (found) aside(found);
+    }
     if (s.over && !real && !kept) settle();
     scene.tick(s, queued);
     queued.length = 0;
@@ -205,7 +222,7 @@ function play() {
   // What the chain came to, in one line, and what a touch leads to, in another.
   function chained({ won, joins, hands: all, moon, next }) {
     const now = hands.held(moon, all.length) + (joins !== null), left = moon.hands - now, many = n => n + (n === 1 ? " hand" : " hands");
-    const chain = joins !== null ? left ? "New hand in your chain! " + left + (moon === hands.MOONS.at(-1) ? " more to the sea" : " to the next moon") : "Your chain reaches the sea!" : now ? "Your chain keeps its " + many(now) : "Win, and your partner starts the chain";
+    const chain = joins !== null ? left ? "New hand in your chain! " + left + (moon === hands.MOONS.at(-1) ? " still missing" : " to the next moon") : "Your chain reaches the sea!" : now ? "Your chain keeps its " + many(now) : "Win, and your partner starts the chain";
     return [chain, joins !== null && all.length + 1 === hands.RACES ? "All 18 races won! Touch to race again" : "Touch for race " + next + (JOINS[next] && won ? ": " + JOINS[next] + " joins in" : "")];
   }
 
@@ -242,10 +259,11 @@ function play() {
     if (s.over && !kept) owed = 0;
     else if (lesson.shows(s) || lesson.waits(s)) owed = 0;
     else if (s.awake || queued.length) {
-      owed += dt;
+      owed += dt * tries.pace(s, pointer !== null && !stale); if (queued.length) owed = Math.max(owed, STEP); // No touch waits for a slow sea.
       while (owed >= STEP && !s.over) { run(queued); owed -= STEP; }
     }
-    if (s.over && !real && ended >= (s.winner === 0 && !calm ? DANCED : 1.25) && arrival.hidden) {
+    if (tries.pass(dt, pointer !== null)) goOn();
+    if (s.over && !real && !tries.apart && ended >= (s.winner === 0 && !calm ? DANCED : 1.25) && arrival.hidden) {
       const won = s.winner === 0;
       const next = won ? s.crew.reduce((a, b) => (a.nearest ?? Infinity) <= (b.nearest ?? Infinity) ? a : b) : s;
       const name = id => names[s.bodies[id].badge ?? 0];
@@ -253,12 +271,13 @@ function play() {
       winner.textContent = name(s.champion) + " won  ·  " + elapsed(s.tick);
       if (!won && gap != null) winner.textContent += "  ·  you: " + (Math.ceil(gap * 10) / 10).toFixed(1) + " m short";
       [margin.textContent, onward.textContent] = chained(result);
-      arrival.style.top = hands.seat(width, height, result.moon, FOOT / unit).sea * unit + 8 + "px"; arrival.classList.toggle("lost", !won); arrival.hidden = false;
+      arrival.classList.toggle("lost", !won); arrival.hidden = false;
     }
     if (!named && s.awake && !real) written.leave(0); // Somebody was quicker than the first picture.
     if (named) written.pass(dt); if (written.left === null && written.shown >= form.stands) written.leave(form.stands);
     const order = result && !kept ? orders[+!result.won](ended) : null, place = order && hands.seat(width, height, result.moon, FOOT / unit);
-    if (order && !result.won && result.cause && order.missing > .1 && wrong.hidden) { const [what, how] = WORDS[result.cause]; cause.textContent = what; remedy.textContent = how; wrong.style.left = width * .27 * unit + "px"; wrong.style.top = (place.sea - 172) * unit + "px"; wrong.hidden = false; }
+    if (order && !result.won && result.cause && order.missing > .1 && wrong.hidden) { const [what, how] = WORDS[result.cause]; cause.textContent = what; remedy.textContent = how; wrong.hidden = false; }
+    if (place) { arrival.style.top = place.sea * unit + 8 + "px"; wrong.style.left = width * .27 * unit + "px"; wrong.style.top = (place.sea - 172) * unit + "px"; } // Whoever turns the phone finds them where the sea is now.
     scene.draw(s, width, height, time, ended, rate.detail, !!real, !lesson.guides && !writing, {
       rest: order && { ...place, at: smooth(0, 1, order.rest) }, left: result?.joins != null && order?.comes > 0,
       over(g, v, people) {
@@ -266,6 +285,7 @@ function play() {
           hands.chain(g, place, { ...result, ...order, from: people[s.focus]?.p, shown: smooth(.35, 1, order.rest) }, time, calm);
           if (result.cause) missing(g, result.cause, v.w * .27, place.sea, order.missing, time, calm);
         }
+        tries.draw(g, v, s, time);
         writing = !s.over && !kept && name(g, v, people[0].hand ?? people[0].p, written.shown, written.gone, form, calm); named = true;
       },
     });
@@ -274,6 +294,20 @@ function play() {
     // Under the moon.
     else { const n = racers(); for (let i = 0; i < roles.length; i++) if (i < n) { const b = i ? s.bodies[s.crew[i - 1].id] : s.bodies[0]; tags.put(b.badge ?? 0, scene.moon.x * unit, metres(i), { more: first.near(s, b), within: lesson.frame }); } else tags.hide(i); }
     lesson.draw(s);
+    const words = tries.words; if (ask.hidden !== !words) ask.hidden = !words; document.body.classList.toggle("asks", !!words); document.body.classList.toggle("tries", tries.apart || tries.marks.length > 0);
+    if (words && question.textContent !== words[0]) { // Under the moon, where no hand comes from, or at the foot of the glass if the player is up there.
+      const free = (scene.moon.y + scene.moon.r) * unit + 16; ask.style.top = (!tries.apart || scene.at(s.bodies[0].x, s.bodies[0].y).y * unit - free < 150 ? innerHeight * .76 : free) + "px";
+    }
+    if (words && question.textContent !== words[0]) [question.textContent, answer.textContent] = words;
+    let above = null; // Where the first number stands: the second is never on it.
+    ends.forEach((el, i) => {
+      const q = tries.marks[i]; if (el.hidden !== !q) el.hidden = !q; if (!q) return;
+      if (el.textContent !== q.says) el.textContent = q.says; el.classList.toggle("falls", q.falls);
+      const half = el.offsetWidth / 2 + 8, x = Math.max(half, Math.min(innerWidth - half, q.x * unit)), foot = parseFloat(ask.style.top) > innerHeight / 2 ? innerHeight * .76 - 26 : innerHeight * .86;
+      let y = Math.max(60, Math.min(foot, q.y * unit + (q.falls ? 44 : -44)));
+      if (above && Math.abs(above.x - x) < above.half + half && Math.abs(above.y - y) < 26) y = above.y + (above.y < 90 ? 26 : -26);
+      above = { x, y, half }; el.style.left = x + "px"; el.style.top = y + "px";
+    });
     if (!firstLight.hidden) firstLight.hidden = true;
   }
   size(); volume(); begin(query.has("seed") ? Number(query.get("seed")) | 0 : chance());
