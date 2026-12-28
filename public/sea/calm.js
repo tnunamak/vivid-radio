@@ -1,5 +1,6 @@
 // CALM WATER. A stretch of the sea is lent to a game that is played with the sea's own jellyfish, seen from above.
 // The sea does not know this part. A page with such a game hands it in, before the game's own part: openSea({doors: {calm, ...}}). Without it there is no water.match.
+// It goes only together with its sea: dispose() does not bring back what was left out.
 //
 //   water.match.ask({seconds, room}) -> true if it is taken up. room = {wide, along, high, back, above, speed}: metres round the lead's way, how far
 //                      behind and above it the lens stands, and metres a second. While a game plays, asking again lengthens the same way.
@@ -16,7 +17,7 @@
 import * as THREE from "/vendor/three-160.module.js"
 
 export const BUDGET = 200 // samples in one step, each about a microsecond: a look at a world's surface is one, a glance at forty middles is one
-export const PATIENCE = 20, LONGEST = 60, HOME = 2 // seconds for the search, for all of it with what must end first, and for the way back of the lens
+export const PATIENCE = 20, LONGEST = 60, HOME = 2, MOST = 1200 // seconds for the search, for all of it with what must end first, for the way back of the lens, and for one loan with all that lengthens it
 const FOV = 62, WIDEST = 2.2 /* a picture as wide as any: a phone may be turned */, PAD = 6 /* metres for a shadow and a glow */, SPARE = 240 /* metres kept free behind the end, so that a longer loan finds them so */
 const CELL = 104, RISE = 95.68, AWAY = w => w.vast ? 124 : 84 /* garden.js draws none further off */, BOUND = 1.38
 const {sqrt, abs, max, min, sin, cos, round, ceil, PI} = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), smooth = x => (x = clamp(x)) * x * x * (10 + x * (6 * x - 15)), mod = (a, n) => (a % n + n) % n, part = x => x - Math.floor(x), len = (a, b, c = 0) => sqrt(a * a + b * b + c * c)
@@ -135,7 +136,8 @@ export function create({camera, water}) {
   // What must come to its end first. Each of them ends by itself, for none begins anew while .on.
   const taken = () => !!(match.held || water.free > .02 || water.looks || water.dive?.active || water.dive?.k > 0 || water.portal?.lead || water.portal?.cam || water.plane?.active || water.door?.stage || water.pearls?.on || water.sun?.still === false) // we may yet be led elsewhere
   const busy = () => { const g = water.portal; return !!(g && g.state !== "away" && g.gate?.open > .004 || water.temple?.on || water.morph?.on || water.song?.flying > 0 || water.kit?.guests.some(x => x.state !== "gone" && x.home === "stand")) } // it goes while the search runs
-  const end = refused => { state = "none"; ready = plan = work = match.aim = null; wanted.clear(); match.refused = refused }
+  const drop = () => { ready = plan = work = match.aim = null; wanted.clear() } // the only way to give up a plan: work that is left over would go on with a plan that is gone
+  const end = refused => { state = "none"; drop(); match.refused = refused }
 
   const match = water.match = {
     refused: false, gone: 0, ends: 0, held: false, aim: null, spent: 0,
@@ -148,14 +150,15 @@ export function create({camera, water}) {
     /** Is it in the picture as last shown, while a match is on? A part that seats only the nearest one changes nothing there: the old one stays, or the seat stays empty. */
     sees(x, y, z, R) { if (state === "none" && !out.size && !watch) return false; const d = len(x - shown.p.x, y - shown.p.y, z - shown.p.z); ball.center.set(x, y, z); ball.radius = R + PAD + d * .04; if (d - R > 130 || !lens.intersectsSphere(ball)) return false; watch = 60; return true }, // it asks twice a second, also when all else is over
     ask({seconds: more = 155, room: space} = {}) {
-      if (!lead || !(more > 0) || state === "back") return false
+      const sized = {wide: 12.1, along: 10.3, high: 7.3, back: 12.2, above: 17.1, speed: 5.2, ...space}, before = state === "playing" ? match.gone / ready.speed : 0
+      if (!lead || !(more > 0) || !(before + more <= MOST) || !Object.values(sized).every(x => x > 0 && x < 1e3) || state === "back") return false
       if (state === "ready" || state === "playing") { // straight on, from where the game is now
         const c = plan.c, from = ready.length, length = max(from, match.gone + more * ready.speed); if (length === from) return true
         if (fixed(c, from, length)) return false
-        ready.length = length; ready.seconds = length / ready.speed; const old = work, start = plan.to; plan.to = max(plan.to, length + SPARE); work = function* () { if (old) yield* old; yield* reserve(c, start - 60, plan.to) }(); return true }
-      if (state === "looking") { if (more > seconds) { seconds = more; work = plan = match.aim = null } return true }
-      room = {wide: 12.1, along: 10.3, high: 7.3, back: 12.2, above: 17.1, speed: 5.2, ...space}; room.speed = clamp(room.speed, 2, 5.2)
-      seconds = more; state = "looking"; match.refused = false; match.gone = waited = asked = 0; host = 1; work = plan = null
+        ready.length = length; seconds = ready.seconds = length / ready.speed; const old = work, start = plan.to; plan.to = max(plan.to, length + SPARE); work = function* () { if (old) yield* old; yield* reserve(c, start - 60, plan.to) }(); return true }
+      if (state === "looking") { if (more > seconds) { seconds = more; drop() } return true }
+      room = sized; room.speed = clamp(room.speed, 2, 5.2)
+      seconds = more; state = "looking"; match.refused = false; match.gone = waited = asked = 0; host = 1; drop()
       for (const g of water.kit?.guests ?? []) g.leave(); return true
     },
     take() { if (state !== "ready") return false; state = "playing"; match.gone = 0; return true },
@@ -164,7 +167,7 @@ export function create({camera, water}) {
       if (state !== "playing") return
       // Given in the middle of a step, before the game has written, the lens would stand where the director wants it for one picture.
       if (camera.position.equals(raw.p) && camera.quaternion.equals(raw.q)) { write(before); lead.position.copy(before.lead); lead.velocity.copy(before.v); lead.forward.copy(before.f) }
-      read(left); state = "back"; ready = work = match.aim = null; wanted.clear(); back = 0; reach = -1; adopt = true
+      read(left); state = "back"; drop(); back = 0; reach = -1; adopt = true
     },
     /** The director calls this first in its step, while the lens and the lead still are as they were last shown. own = what it goes on from. */
     before(own, frame) {
@@ -187,9 +190,9 @@ export function create({camera, water}) {
           const {c, L} = plan, [s, v, l] = along(c, P.x, P.y, P.z), off = len(v, l), on = max(0, s + min(10, off)); match.aim.x = c.x + c.wx * on; match.aim.z = c.z + c.wz * on // it joins the line where it can, for it turns slowly, and waits there: the further in, the more worlds are in the picture
           if (s > -7 && s < 60 && off < 7 && ![...wanted.values()].some(w => { const at = along(c, ...middle(w)); at[0] -= max(0, s); return soon(room, w, at, (w.form ? w.bound : w.R * BOUND) + steady(w)) })) {
             if (s > 0) { c.x += c.wx * s; c.z += c.wz * s; ready.length = min(L, plan.to - s - 60) } match.aim.x = ready.from.x = c.x; match.aim.z = ready.from.z = c.z; state = "ready"; match.gone = 0 }
-          else if (s > (off < 7 ? 6 : 45) || (plan.age += dt) > 18) { plan = ready = match.aim = null; wanted.clear() } // swum past it, or not to be reached: another one, from here
+          else if (s > (off < 7 ? 6 : 45) || (plan.age += dt) > 18) drop() // swum past it, or not to be reached: another one, from here
         }
-      } else if (state === "ready" && P.distanceTo(match.aim) > 14) { state = "looking"; ready = plan = match.aim = null; waited = asked = 0 } // the listener has swum off
+      } else if (state === "ready" && P.distanceTo(match.aim) > 14) { state = "looking"; drop(); waited = asked = 0 } // the listener has swum off
       if (state === "ready" || state === "playing") { if (work?.next().done) work = null; match.ends = t + (ready.length - match.gone) / ready.speed }
       match.spent = spent
       if (state === "back") { // both lenses look after the same lead: from one to the other round it, never through it

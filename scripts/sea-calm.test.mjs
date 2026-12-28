@@ -106,6 +106,14 @@ test("the same sea asked at the same moment lends the same stretch, and a longer
   let done = false, n = 0; while (!done) { one.step(); done = g.step(); if (++n % 20 === 0) assert.ok(sight(one, g) > .3, `${g.gone.toFixed()} m`) } assert.ok(lens.angleTo(one.camera.quaternion) < 1e-6 && g.gone > first + 300); one.sea.dispose()
 })
 
+test("a lead that drifts off after a longer ask starts a fresh search, and senseless asks change nothing", async () => {
+  let push = 0; const it = open(10, {doors: {probe: {create: () => ({step(frame) { frame.lead.position.y += push; push = 0 }, dispose() {}})}, calm}}); it.run(start(10)); for (const seconds of [NaN, Infinity, -1, 0, 1201, "x"]) assert.equal(it.match.ask({seconds}), false); for (const room of [{wide: NaN}, {speed: Infinity}, {above: -3}]) assert.equal(it.match.ask({seconds: 60, room}), false); assert.equal(it.match.state, "none")
+  assert.ok(await look(it, 60)); const first = JSON.stringify(it.match.ready); for (const seconds of [NaN, Infinity, 1201]) assert.equal(it.match.ask({seconds}), false); assert.equal(JSON.stringify(it.match.ready), first)
+  assert.equal(it.match.ask({seconds: 120}), true); push = 25; it.step()
+  assert.equal(it.match.state, "looking"); assert.equal(it.match.ready, null); while (it.match.state === "looking") it.step(); assert.equal(it.match.state, "ready"); assert.ok(it.match.ready.seconds > 110, "the longer time is still wanted")
+  it.match.take(); it.match.gone = 900 * it.match.ready.speed; const length = it.match.ready.length; assert.equal(it.match.ask({seconds: 400}), false); assert.equal(it.match.ready.length, length); assert.equal(it.match.state, "playing"); it.sea.dispose()
+})
+
 test("it can be given back in every state and at every tenth, without a jump, and the sea is whole again", async t => {
   const seed = 11, most = {place: 0, turn: 0, fov: 0, lead: 0}; let room = 60, probe = null
   { const it = open(seed); it.match.give(); it.run(start(seed)); it.match.ask({seconds: 60}); it.step(); it.match.give(); it.match.give(); assert.equal(it.match.state, "none"); assert.equal(it.match.refused, false); assert.equal(it.match.take(), false)
