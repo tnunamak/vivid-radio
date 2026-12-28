@@ -6,7 +6,7 @@ import {tmpdir} from "node:os"
 import {join} from "node:path"
 import test from "node:test"
 import {fileURLToPath} from "node:url"
-import {renewed} from "./sea-texts.mjs"
+import {namesNow, renewed} from "./sea-texts.mjs"
 
 const here = fileURLToPath(new URL("..", import.meta.url)), tool = fileURLToPath(new URL("sea-texts.mjs", import.meta.url))
 test("one letter in the water's text is new for nearly every shader, one in the creatures' for a few, and none for none", async t => {
@@ -20,4 +20,17 @@ test("one letter in the water's text is new for nearly every shader, one in the 
   const few = renewed(same, life); assert.ok(few.length > 0 && few.length < 15, `${few.length}`); assert.ok(few.every(x => life[x].owner === "life"))
   const last = renewed(same, touch).length; assert.ok(last > 0 && last < 4, `a letter that only a fragment text has: ${last}`)
   assert.deepEqual(renewed({}, {a: {}, b: {}, c: {}}, {a: 1, b: 9, c: 5}), ["b", "c", "a"], "the dearest first")
+})
+
+/** What a change makes every listener's browser build again. */
+export const told = (kept, now) => { const had = new Set(kept), fresh = now.filter(name => !had.has(name)); return fresh.length ? `${fresh.length} of ${now.length} shaders have a new text (${fresh.slice(0, 5).join(" ")}).` : "" }
+
+// Dec 28, 2026: one computer lost 0.5 and 0.4 s to stops where 0 and 11 programs were new, and 8.8 s where all 129 were. A shared line of a shader had changed overnight.
+test("no change makes everybody build the sea's shaders again without somebody having decided it", async () => {
+  const kept = JSON.parse(readFileSync(new URL("sea-texts.json", import.meta.url), "utf8")); assert.ok(kept.length > 100)
+  const words = told(kept, await namesNow())
+  assert.equal(words, "", `${words} Each one stops the picture of every listener once more, on phones and computers. See what it costs: node scripts/sea-texts.mjs origin/main. Is it worth that? Collect such changes for one release, then: node scripts/sea-texts.mjs --keep`)
+})
+test("a new text is told, a text that is gone is not", () => {
+  assert.equal(told(["a", "b"], ["a"]), ""); assert.match(told(["a", "b"], ["a", "c"]), /^1 of 2 shaders have a new text \(c\)/)
 })

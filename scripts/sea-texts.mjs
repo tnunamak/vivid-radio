@@ -2,6 +2,7 @@
 // A browser keeps a built shader under its whole text, comments included. One changed letter in a text that many shaders share, and every listener waits for all of
 // them once more, some seconds of stops. So collect such changes and send them out together. This says how many programs of a usual visit get a new text and, where
 // Arm's offline compiler is (MALIOC=path), how long they take together: about what a phone took, a quarter more or less for a single one. It refuses nothing.
+// --keep: writes scripts/sea-texts.json, the names that sea-texts.test.mjs holds every change against. Do it only when that release may cost everybody the new ones.
 // --list: every program of a visit, on both kinds of card, with its name, as the record of a stop on a phone gives it (`programs`, public/sea/warm.js). After --names: only those.
 import {execFileSync, spawn} from "node:child_process"
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs"
@@ -48,7 +49,16 @@ async function costs(programs) {
   } finally { rmSync(dir, {recursive: true}) }
 }
 
-if (args[0] === "--one") { const all = await visit(args[1], +args[2], args[4] === "exact"); writeFileSync(args[3], JSON.stringify(all)); process.exit(0) }
+/** The names of all programs of the visits that the record keeps (scripts/sea-texts.json): a phone's card and a computer's. */
+export async function namesNow(root = here) {
+  const work = mkdtempSync(join(tmpdir(), "sea-texts-"))
+  try { const all = await Promise.all([[SEEDS[0], "half"], [SEEDS[1], "exact"]].map(([seed, exact]) => new Promise((done, fail) => { const file = join(work, exact + ".json"); spawn(process.execPath, [self, "--one", root, String(seed), file, exact], {stdio: "ignore"}).on("close", code => code || !existsSync(file) ? fail(Error("the visit broke")) : done(Object.keys(JSON.parse(readFileSync(file, "utf8"))))) })))
+    return [...new Set(all.flat())].sort()
+  } finally { rmSync(work, {recursive: true}) }
+}
+
+if (args[0] === "--keep") writeFileSync(join(here, "scripts/sea-texts.json"), JSON.stringify(await namesNow(), null, 1) + "\n")
+else if (args[0] === "--one") { const all = await visit(args[1], +args[2], args[4] === "exact"); writeFileSync(args[3], JSON.stringify(all)); process.exit(0) }
 else if (process.argv[1] === self) {
   const at = args.indexOf("--names"), only = at < 0 ? null : args.splice(at).slice(1).join(" ").split(/[\s,]+/).filter(Boolean), list = args.includes("--list") || !!only, ref = args.find(a => !a.startsWith("--")) ?? "origin/main"
   const git = (...a) => execFileSync("git", ["-C", here, ...a], {maxBuffer: 1 << 28}), work = mkdtempSync(join(tmpdir(), "sea-texts-")), old = join(work, "old")
