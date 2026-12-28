@@ -42,6 +42,8 @@ export const comes = (s, soon) => !s.over && s.rings[0].h > s.rings[1].h && soon
 // He gets through whichever way one swims. But who pulls down meanwhile is wide and slow, and soon through him again: that wins twice
 // as many races as doing nothing (race.test.mjs).
 export const ANSWER = "Pull down!";
+// A ring that nobody steers loses its spin.
+export const WAKE = "Steer to speed up!";
 
 // What a pass was worth, by the race itself: how far the two moved against each other from half a second before it until half a
 // second after. feed it after every step.

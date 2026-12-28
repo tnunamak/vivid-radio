@@ -67,8 +67,8 @@ export const GAMES = {
     begin({ start, step }, seed, tune) { const s = start(seed, { quickRallies: false, stays: false, ...tune }); return { s, step: due => step(s, due) }; },
   },
   byabreath: {
-    name: "By a Breath", folder: "by-a-breath", load: () => import("./by-a-breath/rules.mjs"), tune: () => ({}),
-    begin: ({ start, step }, seed) => singly(start(seed), step),
+    name: "By a Breath", folder: "by-a-breath", load: () => import("./by-a-breath/rules.mjs"), tune: ({ s }) => s.sea?.still ? { still: 1 } : {},
+    begin: ({ start, step }, seed, { still = 0 } = {}) => singly(start(seed, { still }), step),
   },
   hitch: {
     name: "Hitch", folder: "hitch", load: () => import("./hitch/rules.mjs"), tune: ({ s }) => ({ level: s.newcomer ? 1 : 2 }),

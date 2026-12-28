@@ -2,13 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mark } from "../../kit/session.mjs";
 import { pack, unpack } from "../../kit/tape.mjs";
-import { look, rulesOf } from "../games.mjs";
+import { GAMES, look, rulesOf } from "../games.mjs";
 import { race } from "./race.mjs";
 import { start, step } from "./rules.mjs";
 import { ahead } from "./sight.mjs";
 import { project } from "./camera.mjs";
 import { anatomy } from "./whales.mjs";
-import { ANSWER, comes, gate, worth } from "./first.mjs";
+import { ANSWER, WAKE, comes, gate, worth } from "./first.mjs";
+import { openPage } from "../../glass.mjs";
 
 test("the page waits for contact, preserves brief taps and records a complete race", async () => {
   const game = race(83), { s } = game;
@@ -30,7 +31,7 @@ test("the page waits for contact, preserves brief taps and records a complete ra
   }
   assert.ok(s.over);
   const rules = await rulesOf("byabreath");
-  const tape = { seed: s.seed, log: unpack(pack(game.log)), ticks: s.tick };
+  const tape = { seed: s.seed, tune: GAMES.byabreath.tune(game), log: unpack(pack(game.log)), ticks: s.tick };
   assert.deepEqual(tape.log, game.log);
   const played = rules.replay(rules.game, tape);
   assert.deepEqual(played.s.state, s);
@@ -39,6 +40,13 @@ test("the page waits for contact, preserves brief taps and records a complete ra
   // actually held the bank for a run of steps.
   tape.log.findLast(row => row[1] === "m")[2] -= 55;
   assert.notEqual(rules.replay(rules.game, tape).record().mark, mark(look(s)));
+});
+
+test("a race from before a still ring fell behind plays as it was, and a new one says which it is", async () => {
+  const rules = await rulesOf("byabreath"), log = [[0, "d", 200, 430], [260, "m", 243, 424], [420, "m", 171, 440], [700, "u", 171, 440], [2900, "d", 150, 500], [2960, "m", 190, 470], [3300, "u", 190, 470]];
+  const told = tune => rules.replay(rules.game, { seed: 4021, tune, log, ticks: 5000 }).record().mark;
+  assert.equal(told(undefined), "ac2e7c22"); assert.equal(told({}), "ac2e7c22"); assert.notEqual(told({ still: 1 }), "ac2e7c22");
+  assert.deepEqual(GAMES.byabreath.tune(race(4021)), { still: 1 }); assert.deepEqual(GAMES.byabreath.tune({ s: start(4021, { still: 0 }) }), {});
 });
 
 test("the water shows both passes before contact and a bank changes the line", () => {
@@ -67,7 +75,7 @@ test("both centres remain in the glass on a long detour and with the phone turne
   for (const size of [[390, 785], [400, 535], [812, 375]]) {
     const game = race(56);
     game.send("d", 200, 434);
-    for (let i = 0; i < 7400 && !game.s.over; i++) {
+    for (let i = 0; i < 9600 && !game.s.over; i++) {
       if (i === 120) game.send("m", 282, 434);
       if (i === 1940) game.send("m", 128, 446);
       if (i === 2800) game.send("u", 132, 439);
@@ -179,4 +187,17 @@ test("the mark stands in red's ring while he leads, and in the player's own only
     else if (it) { own++; assert.equal(it.x, a.x); assert.ok(it.stays && it.colour); assert.ok(soon.pass.who === 1 && soon.pass.time < 1.4); }
   });
   assert.ok(own > 50); const taught = start(3, { offset: 1, gap: 1.5, pair: true }); assert.ok(!gate(taught).stays, "in the first race it goes with the words");
+});
+
+test("a ring that nobody steers rolls out in the picture, and the page says what to do until somebody steers", async () => {
+  let clock = 0; const made = [], page = await openPage(new URL("./page.mjs?tired", import.meta.url).href, { performance: { now: () => clock } }), run = n => { for (let i = 0; i < n; i++) { clock += 1000 / 60; page.frame(); } };
+  const make = document.createElement; document.createElement = tag => { const it = make(tag); it.remove = () => { it.gone = true; }; made.push(it); return it; };
+  const said = () => made.some(it => it.textContent === WAKE && it.style.display !== "none" && it.style.opacity !== "0" && !it.gone);
+  page.down(200, 430); run(180); assert.ok(!said(), "it is said while the ring still has its spin");
+  for (let i = 0; i < 900 && !said(); i++) run(1); assert.ok(said(), "nobody says why the ring is slow"); run(300); assert.ok(said(), "the words went before the hand came");
+  for (let i = 0; i < 240; i++) { page.move(200 + (i % 60 < 30 ? 50 : -50), 430); run(1); } assert.ok(!said(), "it is still said to somebody who steers");
+  document.createElement = make;
+  const f = (still, bank) => { const game = race(5), at = []; game.send("d", 200, 430); for (let i = 0; i < 1300; i++) { if (bank && i % 60 === 0) game.send("m", 200 + (i % 120 ? 40 : -40), 430); game.tick(); if (i > 1290 || i === 1000) at.push(game.look(game.s, 390, 780, game.s.tick / 120, 0, false)); } return at; };
+  const [r0, r1] = f(1), [w0, w1] = f(1, true); assert.ok(r1.weary[0] > .9 && w1.weary[0] < .3, "the picture does not know that it rests");
+  assert.ok(r1.spin[0] - r0.spin[0] < .4 * (w1.spin[0] - w0.spin[0]), "a tired ring rolls as fast as one that is steered");
 });

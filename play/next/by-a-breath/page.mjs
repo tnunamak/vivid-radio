@@ -10,6 +10,7 @@ import { createLesson } from "../../kit/lesson.mjs";
 import { namesOf, rolesOf } from "../../kit/roles.mjs";
 import { marks } from "./depth.mjs";
 import * as first from "./first.mjs";
+import { weary } from "./water.mjs";
 
 const ask = new URLSearchParams(location.search);
 const calm = ask.has("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -46,13 +47,15 @@ function back() { ({ game, elapsed, time } = kept); kept = null; }
 function teach(wait, uses) { const { seed } = wait.s; tries = uses; reset(seed); real = wait; game = race(seed, first.practice(seed, uses)); }
 function send(letter, x, y) { game.send(letter, x, y); lesson.touch(letter, x, y); }
 // Why the lead changed, what that was worth, and what to do when red comes. Words stand over the ring and the number in it, but Red's is under his, whose opening is where to go next.
-let measure = first.worth(), warned = false;
+let measure = first.worth(), warned = false, tired = false;
 const over = r => ({ get x() { return r.x; }, get y() { return r.h; }, get z() { return r.r * 1.5; } }), within = r => ({ get x() { return r.x; }, get y() { return r.h; } }), under = r => ({ get x() { return r.x; }, get y() { return r.h; }, get z() { return -r.r * 1.6; } });
 function tell(s) {
   for (const e of s.events) if (e.kind === "through" || e.kind === "beside")
     lesson.why((e.who ? "Red" : "You") + (e.kind === "through" ? " went through " + (e.who ? "you" : "Red") : " slipped past"), over(s.rings[e.who]), (e.who ? theirs : mine).colour, { cause: e.kind + e.who });
   const won = measure(s); if (won) lesson.worth(won.text, (won.who ? under : within)(s.rings[won.who]), (won.who ? theirs : mine).colour, { pale: !!won.who, to: () => { const m = marks(seen, s); return [m.x * innerWidth / seen.w, m.mid * innerHeight / seen.tall]; } });
   const comes = first.comes(s, seen?.forecast); if (comes && !warned) lesson.why(first.ANSWER, over(s.rings[0]), mine.colour, { cause: "comes" }); warned = comes;
+  // Red swims away because nobody steers the ring. The words stay until somebody does.
+  const slow = weary(s.rings[0], s.sea), left = slow > .5 && s.rings[1].h - s.rings[0].h > 1.5; if (left && !tired) lesson.why(first.WAKE, over(s.rings[0]), mine.colour, { cause: "tired", stays: () => !game.s.over && weary(game.s.rings[0], game.s.sea) > .15 }); tired = left || tired && slow > .15;
 }
 
 function size() {
@@ -94,7 +97,7 @@ function cancel() {
 function reset(seed) {
   cancel();
   sound.clear();
-  game = race(seed); real = null; lesson.hush(); measure = first.worth(); warned = false;
+  game = race(seed); real = null; lesson.hush(); measure = first.worth(); warned = tired = false;
   time = elapsed = ending = 0;
   previous = null;
   budget.clear();

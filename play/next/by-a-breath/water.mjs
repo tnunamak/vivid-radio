@@ -46,13 +46,19 @@ export function breathe(a, sea = false) {
 
   // Leave a rim flat long enough in the open sea and its spin disperses.
   // One bank or a flex of the lip restores it, equally for both racers.
+  // It has to cost enough that a ring which nobody steers falls behind:
+  // at 1.55, as it was, such a ring won one race in five.
   const effort = clamp(4.2 * Math.abs(a.a) + 2.7 * Math.abs(a.open) + 1.07 * Math.abs(a.rate), 0, 1);
   a.slack = clamp(a.slack + STEP * ((1 - effort) * .48 - effort * 4.4), 0, 1);
-  const rest = clamp((a.slack - .21) / .79, 0, 1);
-  const drag = sea ? rest * rest * (3 - 2 * rest) * clamp((a.h - 4) / 4, 0, 1) : 0;
   // An open lip costs circulation even after the radius has settled.
   // Holding it wide lets the other ring catch us from open water.
-  a.g = 7 - 1.55 * drag + a.kick - 5 * Math.max(0, a.open);
+  a.g = 7 - (sea?.still ? 3 : 1.55) * weary(a, sea) + a.kick - 5 * Math.max(0, a.open);
+}
+
+// How much of its spin a ring has lost because nobody steers it, from 0 to 1. The picture shows it too.
+export function weary(a, sea) {
+  const rest = clamp((a.slack - .21) / .79, 0, 1);
+  return sea ? rest * rest * (3 - 2 * rest) * clamp((a.h - 4) / 4, 0, 1) : 0;
 }
 
 // Project the current of each filament onto the other's centre, radius and

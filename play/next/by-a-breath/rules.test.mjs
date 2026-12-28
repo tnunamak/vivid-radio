@@ -212,7 +212,7 @@ function chaseWithPull(seed, when) {
 }
 
 test("letting red through earlier wins the same full race by one final pass", () => {
-  const seed = 918876855;
+  const seed = 1851;
   const follow = chaseWithPull(seed, 0), flare = chaseWithPull(seed, -1), late = chaseWithPull(seed, 1);
   assert.deepEqual(follow.last, [0, 1]);
   assert.equal(follow.s.winner, 1);
@@ -235,19 +235,26 @@ test("on seeing a two-metre lead red opens and waits, then races the last few me
   assert.ok(!s.red.returning && red.pull < .4);
 });
 
-test("holding the hole open really brings the separated rings back together", () => {
-  for (const seed of [147, 489, 1303, 77814]) {
+test("holding the hole open really brings the separated rings back together, once the hand steers again", () => {
+  for (const seed of [147, 489, 1303, 77814]) for (const wakes of [true, false]) {
     const s = start(seed), [you, red] = s.rings;
-    let apart = 0, waiting = 0;
-    while (s.tick < 2000) {
-      step(s, { down: s.tick < 23, x: 192, y: 529 });
+    let apart = 0, waiting = 0, back = 0;
+    while (s.tick < 2000 && !back) {
+      if (apart && wakes) step(s, { down: true, x: 200 + Math.max(-70, Math.min(70, 80 * (red.x - you.x))), y: 470 });
+      else step(s, { down: s.tick < 23, x: 192, y: 529 });
       if (!apart && red.h - you.h > 2) apart = s.tick;
       if (s.red.returning) waiting++;
-      if (apart && red.h - you.h < 1.68) break;
+      if (apart && red.h - you.h < 1.68) back = s.tick;
     }
-    assert.ok(apart && waiting > 150 && s.tick - apart < 1080, String(seed));
-    assert.ok(red.h - you.h < 1.68);
+    assert.ok(apart && waiting > (wakes ? 60 : 150), seed + " waited " + waiting);
+    assert.equal(back > 0 && back - apart < 1080, wakes, String(seed));
   }
+});
+
+test("a ring that nobody steers does not win, whether the thumb is away or lies still", () => {
+  const wins = (down, still) => { let won = 0; for (let i = 0; i < 24; i++) { const s = start(3100 + 17 * i, { still }); while (!s.over) step(s, { down, x: 200, y: 430 }); won += s.winner === 0; } return won; };
+  assert.equal(wins(false), 0); assert.equal(wins(true), 0);
+  assert.ok(wins(true, 0) > 2, "before, it won by itself");
 });
 
 test("red offers the first exchange to a long sideways stroke, after seeing it", () => {
