@@ -96,8 +96,13 @@ function play() {
     match: () => real ?? (tries.apart ? kept.s : s), begin(wait) { teach(wait, 0); }, renew(uses, wait) { teach(wait, uses); }, done(wait) { begin(wait.seed); },
   });
   const form = lesson.wanted ? FULL : SHORT;
-  // The sea goes on under the thumb, and the race as it is now is put aside until that has been tried.
-  function aside(found) { kept = { s: structuredClone(s), owed, ended }; tries.letby(found, s); moment = null; side = []; }
+  // The sea goes on under the thumb, and the race as it is now is put aside until that has been tried. The race stays the
+  // same object all the time, for whoever looks at the page takes another one for a new race. The bodies that are painted go on.
+  function aside(found) { const now = { ...s }; kept = { s: Object.assign(s, structuredClone(s)), owed, ended }; s = now; tries.letby(found, s); moment = null; side = []; }
+  function counts() {
+    const race = kept.s; for (const k of Object.keys(race)) if (!(k in s)) delete race[k];
+    s = Object.assign(race, s); kept = null; log.push(...side); if (tries.tried || missedIt++) learnt("letby");
+  }
   function learnt(id) { const now = memory.latest(s.level); memory.save({ ...now, tried: [...now.tried, id] }); }
   function goOn() {
     learnt("letby"); queued.length = 0; stale = pointer !== null; back(); sound.reset();
@@ -192,7 +197,7 @@ function play() {
   function run(queued) {
     if (real || kept && !tries.apart) first.asleep(s);
     step(s, queued);
-    if (tries.see(s)) { kept = null; log.push(...side); if (tries.tried || missedIt++) learnt("letby"); }
+    if (tries.see(s)) counts();
     if (!kept) { if (!real) { watched.see(s); tell(); } lesson.saw(s); }
     if (moment && !real && !kept) {
       const found = moment(s);
@@ -259,7 +264,8 @@ function play() {
     if (s.over && !kept) owed = 0;
     else if (lesson.shows(s) || lesson.waits(s)) owed = 0;
     else if (s.awake || queued.length) {
-      owed += dt * tries.pace(s, pointer !== null && !stale); if (queued.length) owed = Math.max(owed, STEP); // No touch waits for a slow sea.
+      const pace = tries.pace(s, pointer !== null && !stale); owed += dt * pace;
+      if (queued.length && pace < 1 && dt) owed = Math.max(owed, STEP); // No touch waits for a slow sea. While the game is stopped every touch waits.
       while (owed >= STEP && !s.over) { run(queued); owed -= STEP; }
     }
     if (tries.pass(dt, pointer !== null)) goOn();

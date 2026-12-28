@@ -5,6 +5,7 @@ import test from "node:test";
 import { openPage } from "../../glass.mjs";
 import { consentOf } from "../../kit/consent.mjs";
 import { shelfOf } from "../../kit/shelf.mjs";
+import { createDesk } from "../desk.mjs";
 import { asked, flown, fork } from "./fork.mjs";
 import { altitude } from "./meeting.mjs";
 import { course, crest, start, step } from "./rules.mjs";
@@ -50,8 +51,10 @@ test("each moon asks for its own thing, from its own race on, and only for what 
 let pages = 0;
 async function open(seed, keep, more = {}) {
   let clock = 1000; const page = await openPage(new URL("./page.mjs?trial" + ++pages, import.meta.url).href, { search: "?quiet&seed=" + seed, parent: { shelf: shelfOf(keep) }, performance: { now: () => clock }, ...more });
+  // The recorder's desk looks on from the first picture, as it does around the real page.
+  const told = [], desk = createDesk({ keep, recorder: { see: (_, name) => told.push(name), frame() {} } }), first = page.playing.s; desk.open("takeme", null);
   const it = {
-    page, keep, frame() { clock += 1000 / 60; page.frame(); }, run(ms) { for (let i = Math.max(1, Math.round(ms * .06)); i--;) it.frame(); },
+    page, keep, told, first, diver: first.bodies[0], frame() { clock += 1000 / 60; page.frame(); desk.look(page.playing, 1000 / 60); }, run(ms) { for (let i = Math.max(1, Math.round(ms * .06)); i--;) it.frame(); },
     asks: () => document.querySelector("#ask").hidden ? null : [document.querySelector("#ask b").textContent, document.querySelector("#ask span").textContent],
     ends: () => ["#one", "#other"].map(q => document.querySelector(q)).filter(q => !q.hidden).map(q => q.textContent),
     tried: (name = "progress:takeme") => keep.get(name)?.tried ?? [],
@@ -97,6 +100,18 @@ test("the rising hand gets its yes and counts at once: the race goes on with it,
   assert.deepEqual(log.slice(0, was.length), was); assert.deepEqual(log.slice(was.length).map(r => r[1]).filter(k => k !== "m"), ["d", "u"]);
   const again = start(s.seed ?? 1, { level: 6 }); let i = 0; while (again.tick < s.tick) { const due = []; for (; i < log.length && log[i][0] === again.tick; i++) due.push(log[i].slice(1)); step(again, due); } assert.deepEqual([again.bodies[0], again.catches, again.crew], [s.bodies[0], s.catches, s.crew], "the recording leads elsewhere");
   it.until(() => !it.asks(), 4000); assert.equal(it.page.playing.s, s, "it was taken back"); const at = s.tick; it.run(100); assert.ok(s.tick - at >= 10); assert.equal(it.fly(25), false, "it comes a second time");
+});
+test("whoever looks on sees one race and one start, whichever hand is taken, and the divers that are painted go on", async () => {
+  for (const [hand, second] of [["falling", false], ["rising", true], ["nobody"]]) {
+    const keep = new Map(), it = await scene(6, { keep }), { page, first } = it;
+    if (second === undefined) it.until(() => !it.asks()); else { takes(it, second); it.until(() => !it.asks() || it.asks()[0] === WORDS.again[0]); it.run(500); }
+    assert.ok(page.playing.s === first, hand + ": another race"); assert.deepEqual([it.told.filter(name => name === "start").length, keep.get("plays:takeme")], [1, 1], hand);
+    if (second !== false) assert.ok(first.bodies[0] === it.diver, hand + ": the picture has to begin anew"); page.again(); it.frame(); assert.ok(page.playing.s !== first);
+  }
+});
+test("a stopped game stands, also with a touch that it has not taken yet", async () => {
+  const plain = await open(5, new Map()); plain.page.down(200); plain.run(400); const holds = await scene(11, { tried: ["letby"] }); holds.run(60);
+  for (const it of [plain, holds]) { const { page } = it, { s } = page.playing, was = s.tick; page.move(210, 402); page.stands(); page.stands(); assert.equal(s.tick, was); it.frame(); assert.ok(s.tick > was); }
 });
 test("when the same moment comes back the sea is slow, and goes at full speed as soon as a thumb is there", async () => {
   const it = await scene(); it.run(60); takes(it, false); it.until(() => it.asks()?.[0] === WORDS.again[0]); const { s } = it.page.playing; let at = s.tick; it.run(200); assert.ok(s.tick - at <= 14, "slow until somebody touches: " + (s.tick - at)); at = s.tick; it.page.down(200); it.run(100); assert.ok(s.tick - at >= 12, "the thumb is down and the sea stays slow: " + (s.tick - at));
