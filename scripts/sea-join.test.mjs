@@ -183,6 +183,14 @@ test("a fault in what other parts ask of a match ends it before the page gives u
   for (let n = 0; n < 60; n++) all(); assert.equal(thrown, 6); assert.equal(water.match, undefined); assert.equal(it.said.length, 1); water.river = null
   const {stepMedium} = water; water.stepMedium = () => { throw Error("the sea itself") }; for (let n = 0; n < 20; n++) all(); assert.equal(thrown, 26); water.stepMedium = stepMedium; it.step(); it.end()
 })
+test("faults of other parts that lie far apart leave a healthy match alone, and a world that cannot go home keeps no other from it", async () => {
+  const it = await inMatch(), {sea, water} = it, {now} = performance, {stepMedium} = water; let late = 0; performance.now = () => now.call(performance) + late
+  try { for (let n = 0; n < 12; n++) { water.stepMedium = () => { throw Error("once") }; assert.throws(() => it.step()); water.stepMedium = stepMedium; it.step(); late += 3000 } } finally { performance.now = now }
+  assert.equal(water.match?.state, "playing"); assert.equal(mine(sea).length, 3)
+  const {atlas} = water, {settle} = atlas, all = atlas.homes.size; let asked = 0; assert.ok(all, "no world has been moved for it"); atlas.settle = (...what) => { if (!asked++) throw Error("stuck"); return settle(...what) }
+  water.match.before = () => { throw Error("asked") }; for (let n = 0; n < 6; n++) try { it.step() } catch { /* as the page does */ }
+  assert.equal(water.match, undefined); assert.equal(asked, all); assert.equal(atlas.homes.size + atlas.hidden.size, 0); assert.equal(it.said.length, 2); atlas.settle = settle; water.river = null; it.step(); it.end()
+})
 test("a program of which the card says nothing is not shown either", async t => {
   const it = await settled(t); it.unknown = true; it.bad = x => OWN.test(x); await it.early(); it.sea.next(songOf(300, 9)); await it.pictures(40); const {match} = it.water; assert.equal(match.watch({seconds: 60}), false); assert.equal(match.ask({seconds: 60}), false); assert.ok(match.refused); assert.ok(it.things().every(o => o.layers.mask === 0))
 })

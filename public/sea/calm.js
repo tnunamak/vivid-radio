@@ -307,8 +307,10 @@ export function create({camera, water, needed, stands = () => true, frame: now})
       read(raw)
     },
     dispose() {
+      sheets.dispose(); veil.material.dispose(); water.deep = 0; if (water.match === match) delete water.match
       const {atlas} = water; for (const w of out.values()) if (w.arch) w.arch.away = false
-      for (const w of moved.values()) atlas.settle(w, null, t); atlas?.homes?.clear(); if (atlas?.hidden) { atlas.hidden.clear(); atlas.changes++ } out.clear(); moved.clear()
-      sheets.dispose(); veil.material.dispose(); water.deep = 0; if (water.match === match) delete water.match },
+      for (const w of moved.values()) try { atlas.settle(w, null, t) } catch (error) { console.warn("[jam] a world could not be put back", error) } // the others go home all the same
+      atlas?.homes?.clear(); if (atlas?.hidden) { atlas.hidden.clear(); atlas.changes++ } out.clear(); moved.clear()
+    },
   }
 }

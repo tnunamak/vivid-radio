@@ -249,17 +249,17 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
    * If one fails before the promise is kept, all of them go again, and for parts that keep the rule the sea is as it was: a value inside another's entry is not brought back.
    * Whoever fills pictures of its own (ctx.early, ctx.late), prepares its first step or throws a shadow has to be there from the start.
    * What joined together also leaves together: at the first fault in a step or a picture of its own, for that fault would come again with every one, and the page gives up a sea
-   * that fails so often. Other parts call it too, by its entry of water, and then the fault is theirs. So after MANY of those it goes as well, in case it was the cause. */
-  const MANY = 6, company = new Map(); let faults = 0
+   * that fails so often. Other parts call it too, by its entry of water, and then the fault is theirs. So after MANY of those within ten seconds, half of what the page puts up with (createFaults in live.js), it goes as well, in case it was the cause. */
+  const MANY = 6, company = new WeakMap(), came = new Set(), faults = [] // company: whom a part came with. came: those groups that are still here
   const leaves = (group, error) => {
-    if (group.gone) return; group.gone = true; console.warn("[jam] what joined the sea has left it", error)
-    const {made, names, roots, words, things} = group; parts = parts.filter(it => !made.includes(it)); ahead -= made.length; for (const name of names) there.delete(name)
+    if (!came.delete(group)) return; console.warn("[jam] what joined the sea has left it", error)
+    const {made, names, roots, words, things} = group; parts = parts.filter(it => !made.includes(it)); ahead -= made.length; for (const it of made) owned.splice(owned.indexOf(it), 1); for (const name of names) there.delete(name)
     const waits = things.find(o => needs.has(o)); if (waits) refuse(waits, error)
-    for (const it of [...made].reverse()) try { it.dispose?.() } catch { /* the rest goes all the same */ }
+    for (const it of [...made].reverse()) try { it.dispose?.() } catch (error) { console.warn("[jam] and not all of it could be put back", error) }
     for (const o of roots) scene.remove(o); for (const o of things) for (const m of [o.material].flat()) guests.delete(m); for (const key of words) delete water[key]
   }
-  const run = (part, what) => { const group = company.get(part); if (!group) return part[what]?.(frame); if (!group.gone) try { part[what]?.(frame) } catch (error) { leaves(group, error) } }
-  const suspect = error => { if (company.size && ++faults >= MANY) { faults = 0; for (const group of new Set(company.values())) leaves(group, error) } }
+  const run = (part, what) => { const group = company.get(part); if (!group) return part[what]?.(frame); if (came.has(group)) try { part[what]?.(frame) } catch (error) { leaves(group, error) } }
+  const suspect = error => { if (!came.size) return; const now = performance.now(); while (now - faults[0] > 1e4) faults.shift(); if (faults.push(now) >= MANY) { faults.length = 0; for (const group of [...came]) leaves(group, error) } }
   const joins = async more => {
     await null // never within a step or a picture
     if (gone) throw Error("The sea has gone")
@@ -283,7 +283,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     }
     parts.splice(ahead, 0, ...made); ahead += made.length; owned.push(...made); for (const [name] of list) there.add(name)
     for (const o of all) for (const m of [o.material].flat()) guests.add(m)
-    const group = {made, names: list.map(([name]) => name), roots: scene.children.slice(stood), things: all, words: Object.keys(water).filter(key => !Object.hasOwn(before, key)), gone: false}; faults = 0; for (const it of made) company.set(it, group)
+    const group = {made, names: list.map(([name]) => name), roots: scene.children.slice(stood), things: all, words: Object.keys(water).filter(key => !Object.hasOwn(before, key))}; faults.length = 0; came.add(group); for (const it of made) company.set(it, group)
     if (patient) for (const o of all) { needs.set(o, those); hidden.set(o, o.layers.mask); o.layers.mask = 0; if (tending) add(o) } // held back like all that nobody has seen yet
     tend(); resume?.()
   }
@@ -399,6 +399,6 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
       } catch (error) { suspect(error); failed(error) }
       finally { scene.matrixWorldAutoUpdate = auto }
     },
-    dispose() { gone = true; for (const list of [jobs, needs, hidden, guests]) list.clear(); resume?.(); warm.dispose(); ctx.make.stop(); company.clear(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); medium.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
+    dispose() { gone = true; for (const list of [jobs, needs, hidden, guests]) list.clear(); resume?.(); warm.dispose(); ctx.make.stop(); came.clear(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); medium.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
   }
 }
