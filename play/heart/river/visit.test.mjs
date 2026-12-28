@@ -19,8 +19,8 @@ import{createMatch}from"./again.mjs"
 const{pieceOk}=createRequire(import.meta.url)("../../../play-records.js")
 // A stand-in for the page of the radio: a line with a button, a phone, a song and a sea.
 class Element{on={};hidden=false;textContent="";constructor(name){this.name=name}addEventListener(n,f){this.on[n]=f}replaceChildren(...all){this.children=all}tell(n,e={}){this.on[n]?.({pointerId:1,timeStamp:0,detail:1,stopPropagation(){},...e})}}
-const heard={},fire=(n,e={})=>{for(const f of heard[n]??[])f(e)};globalThis.addEventListener=(n,f)=>(heard[n]??=[]).push(f)
-globalThis.document={hidden:false,createElement:name=>new Element(name),addEventListener:globalThis.addEventListener};globalThis.localStorage=new Disk()
+const heard={},fire=(n,e={})=>{for(const f of heard[n]??[])f(e)};globalThis.addEventListener=(n,f)=>(heard[n]??=[]).push(f);globalThis.removeEventListener=(n,f)=>{heard[n]=(heard[n]??[]).filter(g=>g!==f)}
+globalThis.document={hidden:false,createElement:name=>new Element(name),addEventListener:globalThis.addEventListener,removeEventListener:globalThis.removeEventListener};globalThis.localStorage=new Disk()
 const{createVisit,read,both}=await import("./visit.mjs"),settled=()=>new Promise(r=>setTimeout(r,5))
 const rows=Array.from({length:12000},(_,n)=>({beat:n%36===0,level:.5}));rows.cues=[30,60,95].map(t=>({t,size:.7}));while(!warm());
 let now=0,phones=0
@@ -91,6 +91,9 @@ test("what is won in private stays in private, also when recording is switched w
 test("a page that is hidden or left gives the water back, ends the match and sends what there is",async()=>{
   for(const leave of[()=>{document.hidden=true;fire("visibilitychange");document.hidden=false},()=>fire("pagehide")]){
     const q=phone();await q.enter();await q.pass(1.5);await q.play(5);leave();assert.equal(q.sea.held,0);assert.equal(q.visit.view.phase,"off");await settled();const[visit]=visits(q.site);assert.equal(visit.runs.length,1);assert.equal(visit.runs[0].end.quit,true);assert.equal(q.visit.match.s.left,1);assert.equal(q.line.hidden,true)}
+})
+test("a visit that is done with for good leaves nothing that listens, and sends what there is",async()=>{
+  const count=()=>["pagehide","error","visibilitychange"].reduce((n,k)=>n+(heard[k]??[]).length,0),n=count(),q=phone();assert.equal(count(),n+3);await q.enter();await q.pass(1.5);await q.play(5);q.visit.dispose();q.visit.dispose();assert.equal(count(),n);assert.equal(q.sea.held,0);await settled();assert.equal(visits(q.site)[0].runs[0].end.quit,true)
 })
 test("in a browser it makes the recorder of the page of the games, which sends to the same place; faults of the radio itself stay out",async()=>{
   const sent=[],here=new URL("../../",import.meta.url).href,was={fetch:globalThis.fetch,setInterval:globalThis.setInterval,setTimeout:globalThis.setTimeout};Object.assign(globalThis,{innerWidth:390,innerHeight:844,devicePixelRatio:3,matchMedia:()=>({matches:false}),setInterval:()=>0,setTimeout:()=>0,

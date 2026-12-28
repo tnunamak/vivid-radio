@@ -81,10 +81,12 @@ export function createVisit({cuesFrom,line=null,load=browser}){
       return view
     },
     stop(){const was=runs();bridge.stop();if(was)settle();left()},
+    /** The page is done with it for good. */
+    dispose(){try{visit.stop()}finally{for(const[on,name,f]of ears)on?.removeEventListener?.(name,f)}},
   }
   // A hidden page ends the visit, and every picture of a visit asks the phone what holds now, so no news of a switch elsewhere is needed. Outside of a visit the page of the radio tells nothing, and its own faults are not the game's.
-  const{addEventListener:hear}=globalThis
-  hear?.("pagehide",()=>visit.stop());hear?.("error",e=>{if(desk.game&&e.filename?.startsWith(HERE.href))recorder?.fault(e.message,(e.filename??"").split("/").pop()+":"+e.lineno)})
-  globalThis.document?.addEventListener?.("visibilitychange",()=>{if(document.hidden)visit.stop()})
+  const ears=[],hear=(on,name,f)=>{if(!on?.addEventListener)return;on.addEventListener(name,f);ears.push([on,name,f])}
+  hear(globalThis,"pagehide",()=>visit.stop());hear(globalThis,"error",e=>{if(desk.game&&e.filename?.startsWith(HERE.href))recorder?.fault(e.message,(e.filename??"").split("/").pop()+":"+e.lineno)})
+  hear(globalThis.document,"visibilitychange",()=>{if(document.hidden)visit.stop()})
   return visit
 }

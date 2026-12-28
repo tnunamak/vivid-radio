@@ -50,15 +50,18 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
 
   const radio = {id: "", rows: null, at: 0, playing: false, bands: null}, box = {left: 0, top: 0, width: 1, height: 1}, OFF = {phase: "off", events: [], count: 0}
   let visit = null, coming = null, view = OFF
-  let world = null, on = false, here = false, calm = 0, clock = null, t = 0, turn = 0, early = null, since = 0, turnOf = 0, bye = 0
+  let world = null, on = false, here = false, calm = 0, clock = null, t = 0, turn = 0, early = null, held = null, since = 0, turnOf = 0, bye = 0
   /** What the sea's half reads (river.js). */
   const part = {shown: 0, high: HIGH, heart: {x: 200, y: MIDDLE, r: 20}, us: null, news: false, step: () => view}
   function notice() { for (let j = 0; j < view.count; j++) { const e = view.events[j]; if (e.kind === "theft" || e.kind === "save" || e.kind === "free" || e.kind === "opening" && e.who >= 0) if (e.n > 0) { const f = fly[turn++ % fly.length]; f.who = e.who; f.n = e.n; f.from[0] = e.x; f.from[1] = e.y; f.at = t; f.own = e.kind === "save" || e.kind === "free" } } }
-  function lay() { const b = world.canvas.getBoundingClientRect(); box.left = b.left; box.top = b.top; box.width = b.width; box.height = b.height; part.high = highOf(b.width / b.height) }
+  function lay() {
+    const b = world.canvas.getBoundingClientRect(); if (b.left === box.left && b.top === box.top && b.width === box.width && b.height === box.height) return
+    early = null; if (held) { touch("c", held); held = null } // the same place of the glass is another place of the match now: that is no swipe, so the finger is let go where it was
+    box.left = b.left; box.top = b.top; box.width = b.width; box.height = b.height; part.high = highOf(b.width / b.height)
+  }
   async function enter() {
     const mine = ++turnOf; on = true; since = 0; for (const f of fly) f.at = -9
-    try { const {createVisit, withSound} = await (coming ??= load()); if (!visit) { const plain = createVisit({cuesFrom, line}); visit = withSound && sound ? withSound(plain, {...sound, bands: () => radio.bands}) : plain } } catch { coming = null; if (mine === turnOf) end(); return } // a weak signal: the sea stays as it is
-    if (!on || mine !== turnOf) return
+    try { const {createVisit, withSound} = await (coming ??= load()); if (!on || mine !== turnOf) return; if (!visit) { const plain = createVisit({cuesFrom, line}); visit = withSound && sound ? withSound(plain, {...sound, bands: () => radio.bands}) : plain } } catch { coming = null; if (mine === turnOf) end(); return } // a weak signal: the sea stays as it is
     view = visit.view; world.water.river = part; visit.begin({room: ROOM}, world.water.match)
   }
   /** The water is there. Until then the first match is looked for unseen, which can take a minute, and whoever listens keeps the sea as it is. */
@@ -72,7 +75,8 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
   function end() {
     if (bye) { clearTimeout(bye); bye = 0; return hide() }
     if (!on) return
-    on = false; calm = world?.water.match?.refused ? -AFTER : 0; early = null; visit?.stop(); view = OFF; if (world) world.water.river = null; if (here) hide()
+    on = false; calm = world?.water.match?.refused ? -AFTER : 0; early = held = null
+    try { visit?.stop() } finally { view = OFF; if (world) { world.water.river = null; world.water.match?.give() } if (here) hide() }
   }
   function hide() { here = false; turnOn("asks", false); turnOn("told", false) /* both show themselves even in a hidden layer */; layer.classList.remove("on"); document.body.classList.remove("atDoor"); moved(false) }
   /** The sea with this match in it has gone, and another is built. The page keeps the sea's last picture meanwhile, and the numbers stay on it for a moment. */
@@ -86,9 +90,9 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
     for (let i = 0; i < 3; i++) scores[i].node.textContent = scores[i].said = String(all[i]); put(told, soFar(all), x, y, 34 / 40 * k, 1, COLOURS[0])
   }
   const touch = (letter, e) => !!visit && on && visit.touch(letter, ...onPlane(e.clientX, e.clientY, box, part.high), e)
-  const down = e => { if (!on || e.target === out || line.contains(e.target)) return; if (view.phase === "over" || again === e.target) return; if (!touch("d", e)) { if (view === OFF || view.phase === "asking") early = e } else try { layer.setPointerCapture(e.pointerId) } catch { /* the finger has gone already */ } }
-  const up = letter => e => { if (early?.pointerId === e.pointerId) early = null; touch(letter, e) }
-  layer.addEventListener("pointerdown", down); layer.addEventListener("pointermove", e => touch("m", e)); layer.addEventListener("pointerup", up("u")); layer.addEventListener("pointercancel", up("c")); out.onclick = end
+  const down = e => { if (!on || e.target === out || line.contains(e.target)) return; if (view.phase === "over" || again === e.target) return; if (!touch("d", e)) { if (!early && e.isPrimary !== false && (view === OFF || view.phase === "asking")) early = e } else { held = e; try { layer.setPointerCapture(e.pointerId) } catch { /* the finger has gone already */ } } }
+  const up = letter => e => { if (early?.pointerId === e.pointerId) early = null; if (touch(letter, e)) held = null }
+  layer.addEventListener("pointerdown", down); layer.addEventListener("pointermove", e => { if (early?.pointerId === e.pointerId) early = e; if (touch("m", e)) held = e }); layer.addEventListener("pointerup", up("u")); layer.addEventListener("pointercancel", up("c")); out.onclick = end
   const hidden = () => { if (document.hidden) end() }; document.addEventListener("visibilitychange", hidden)
 
   const kept = {}, turnOn = (name, yes) => { if (kept[name] !== yes) layer.classList[(kept[name] = yes) ? "add" : "remove"](name) }
@@ -127,11 +131,11 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
       since += dt; if (view === OFF) { if (since > 20) end(); return } // the game is still on its way
       if (view.phase === "off" || !here && !free) return end()
       if (!here && view.phase !== "asking") appear()
-      lay(); if (early && view.phase === "ready") { touch("d", early); early = null }
+      lay(); if (early && view.phase === "ready") { if (touch("d", early)) held = early; early = null }
       if (view.phase === "over") for (const f of fly) f.at -= 4 * dt // the last ones hurry: what has been won stands there with who has won
       numbers(); if (view.phase === "asking") { const water = world.water.match; if (water?.refused || since > PATIENCE) end(); else if (water?.state === "none") water.ask({seconds: WATER, room: ROOM}) /* it takes no word while its lens goes home from the last match */ } // no free water, or a song that nobody knows
       else if (view.phase === "over" && (view.over > LAST || world.water.match.ends - now < 1)) end()
     },
-    dispose() { end(); document.removeEventListener("visibilitychange", hidden); layer.remove(); style.remove() },
+    dispose() { if (bye) end(); try { end() } finally { visit?.dispose?.(); visit = null; document.removeEventListener("visibilitychange", hidden); layer.remove(); style.remove() } },
   }
 }
