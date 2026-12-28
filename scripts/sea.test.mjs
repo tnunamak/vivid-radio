@@ -249,6 +249,7 @@ test("two pictures overlap a near-display card, with a hard two-picture bound", 
   assert.equal(old.rate, 30); assert.ok(quick.rate >= 59); assert.ok(quick.peak <= 2)
   assert.equal(slow.peak, 2); assert.equal(slow.card, 40)
   const asleep = createPictureQueue(), gone = []; asleep.add("a", 0); asleep.add("b", 5); assert.equal(asleep.settle(1000, () => false, m => gone.push(m)), null); asleep.settle(9000, () => false, m => gone.push(m)); assert.deepEqual([gone, asleep.size], [["a", "b"], 0], "a mark that never comes does not hold the sea for ever")
+  const firm = createPictureQueue(undefined, () => true); firm.add("a", 0); firm.add("b", 5); firm.settle(6e4, () => false, () => assert.fail("it is not done")); assert.equal(firm.size, 2); assert.equal(firm.add("c", 6e4), false, "where somebody watches the card (gpu/jobs.js), nothing more is sent until it answers"); firm.settle(6e4, () => true, () => {}); assert.equal(firm.size, 0)
   for (const pause of [600, 1500, 3000, 3600e3]) for (const comes of [true, false]) { // the page stood still: that is no slow card
     const queue = createPictureQueue(), pace = createPace(); let now = 0, most = 0
     for (let i = 0; i < 900; i++) { queue.add(i, now); const stop = i === 300; now += stop ? pause : 10; const card = queue.settle(now, () => !stop || comes, () => {}); now += 7; pace.picture(17 + (stop ? pause : 0), card); most = Math.max(most, pace.card) }

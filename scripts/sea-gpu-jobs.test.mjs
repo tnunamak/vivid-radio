@@ -1,7 +1,8 @@
 // How large a job for the card may be (public/sea/gpu/jobs.js), against a card whose time is made up.
 import test from "node:test"
 import assert from "node:assert/strict"
-import {TOO_LONG, createJobs} from "../public/sea/gpu/jobs.js"
+import * as file from "../public/sea/gpu/jobs.js"
+const {TOO_LONG, createJobs} = file
 
 // The card does its jobs one after another, each as long as asked for. `page` and `process`: from when to when the page, or the browser's process for the card, does something else. behind: so much later than an answer comes the word that a job is done.
 function card({page = [0, 0], process = [0, 0], behind = 0, sizes = {}} = {}) {
@@ -39,3 +40,18 @@ test("words that a stop of the page has kept back come all at once, and make no 
 test("after the end, or with a device that is gone, nobody is asked and nothing is told", async () => {
   const c = card(); c.send(5000); await c.run(100); c.jobs.stop(); await c.run(); assert.deepEqual(c.told, []); c.send(5000); await c.run(); assert.deepEqual(c.told, [])
   const gone = {pushErrorScope() {}, popErrorScope: async () => { throw Error("lost") }, queue: {onSubmittedWorkDone: async () => { throw Error("lost") }}}, j = createJobs({device: gone, tooLong: () => assert.fail("told")}); j.sent({load: 1, programs: [], full: null}); await new Promise(done => setTimeout(done, 5)); assert.equal(j.longest, 0) })
+
+// A card that never answers anything. The page's own clock is made up as well.
+function mute(t, {hidden = () => false, ...more} = {}) {
+  let now = 0; t.mock.timers.enable({apis: ["setInterval", "setTimeout"]}); const never = () => new Promise(() => {}), told = [], open = [], device = {pushErrorScope() {}, popErrorScope: never, queue: {onSubmittedWorkDone: () => new Promise(done => open.push(done))}}
+  const jobs = createJobs({device, tooLong: ms => told.push(["busy", ms]), silent: ms => told.push(["silent", ms]), clock: () => now, hidden, ...more}), wait = async (ms, step = 250) => { for (let past = 0; past < ms; past += step) { now += step; t.mock.timers.tick(Math.min(step, 250)); await Promise.resolve() } }
+  return {jobs, told, open, wait, send: () => jobs.sent({load: 1, programs: [], full: null}), stall(ms) { now += ms }}
+}
+test("a card that answers nothing at all is given up after three seconds, by a clock that asks nobody", async t => {
+  const c = mute(t); c.send(); await c.wait(2750); assert.deepEqual(c.told, []); await c.wait(1000); assert.equal(c.told.length, 1); assert.equal(c.told[0][0], "silent"); assert.ok(c.told[0][1] <= 3500); await c.wait(9000); assert.equal(c.told.length, 1, "once"); assert.equal(file.SILENT, 3000) })
+test("a hidden page, a page that stood still and a card that goes on are no silence", async t => {
+  let hidden = true; const c = mute(t, {hidden: () => hidden}); c.send(); await c.wait(60000); assert.deepEqual(c.told, [], "nobody sees it"); hidden = false; await c.wait(1500); for (let i = 0; i < 3; i++) { c.stall(20000); await c.wait(250) } assert.deepEqual(c.told, [], "three stops of twenty seconds are the page's own")
+  c.open.shift()(); await c.wait(0); for (let i = 0; i < 20; i++) { c.send(); await c.wait(2000); c.open.shift()(); await c.wait(0) } assert.deepEqual(c.told, [], "slow, but it goes on"); c.send(); await c.wait(3500); assert.equal(c.told[0][0], "silent"); c.jobs.stop() })
+test("pipelines that never come end it too, after a minute, and they take turns where only one may be built", async t => {
+  const c = mute(t, {builds: 1}); let begun = 0; const make = () => { begun++; return new Promise(() => {}) }; c.jobs.build(make); c.jobs.build(make); await c.wait(500); assert.equal(begun, 1); assert.equal(c.jobs.idle, false); await c.wait(58000); assert.deepEqual(c.told, []); await c.wait(3000); assert.equal(c.told[0][0], "silent")
+  t.mock.timers.reset(); const d = mute(t, {builds: 1}), order = []; await Promise.all([1, 2, 3].map(i => d.jobs.build(async () => { order.push(i); await null; order.push(-i) }))); assert.deepEqual(order, [1, -1, 2, -2, 3, -3]); assert.equal(d.jobs.idle, true); d.jobs.stop() })

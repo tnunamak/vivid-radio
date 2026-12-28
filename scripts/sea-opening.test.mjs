@@ -190,13 +190,13 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
   // waits in the replacement build and the answers from the graphics card.
   const live = readFileSync("public/sea/live.js", "utf8").replace(/^import .*$/m, "")
     .replaceAll("export ", "").replace('import(API + name + ".mjs")', "({blank: () => ({})})").replace('import("./gpu/open.js")', "openDoor()").replace('import("./doors.js")', "theDoors")
-  const cases = ["reset", "empty", "shader", "opening", "fence", "before", "first", "second", "after", "clip", "pause250", "pause450", "linking", "stuck", "tv", "webgpu", "game", "late", "anew", "early", "closed", "gpugame", "gpuheld"]
+  const cases = ["reset", "empty", "shader", "opening", "fence", "before", "first", "second", "after", "clip", "pause250", "pause450", "linking", "stuck", "tv", "webgpu", "game", "late", "anew", "early", "closed", "closed2", "gpugame", "gpuheld", "gpuback"]
   for (const fault of cases) for (const rebuild of [false, true]) {
     const drain = fault.startsWith("pause") || fault === "linking" || fault === "stuck", interval = fault === "pause250" ? 250 : 450
-    if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || ["clip", "tv", "webgpu", "game", "late", "early", "closed", "gpugame", "gpuheld"].includes(fault)) || !rebuild && fault === "anew") continue
+    if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || ["clip", "tv", "webgpu", "game", "late", "early", "closed", "closed2", "gpugame", "gpuheld", "gpuback"].includes(fault)) || !rebuild && fault === "anew") continue
     const which = Number(rebuild), label = fault + (rebuild ? " on rebuild" : " at opening")
     const failures = [], draws = [], disposed = [], noop = () => {}
-    let turn, programs, firstCount, idle, resize, resume, fallback = 0, now = 0, lost = false, opened = 0, gpuAsked = 0, stir, release
+    let cardAsked = 0, prepared = 0, turned, turn, programs, firstCount, idle, resize, resume, fallback = 0, now = 0, lost = false, opened = 0, gpuAsked = 0, stir, release
     const old = {replaceWith(next) { assert.equal(this, shown, label); shown = next }}
     let shown = old
     const lose = () => shown.dispatchEvent(new Event("webglcontextlost"))
@@ -209,7 +209,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
       getProgramParameter: () => false, isProgram: () => fault !== "reset",
       getProgramInfoLog: () => fault === "shader" ? "Vertex shader is not compiled." : "",
     }
-    const way = {on: true, kind: "", give: noop, whole: async draw => draw(), refuse() { way.on = false; way.kind = "slow" }}
+    const way = {on: true, kind: "", awake: true, wakes: async () => {}, give: noop, whole: async draw => draw(), refuse() { way.on = false; way.kind = "slow" }}
     const element = () => Object.assign(new EventTarget(), old, {style: {}, setAttribute: noop, remove: noop, getContext: () => gl, closest: () => ({})})
     const openSea = async ({quality, width, height, canvas, idle: mayDrain}) => {
       idle = mayDrain
@@ -236,15 +236,15 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
           if (n === which && fault === "before") throw Error(label)
           await present?.()
           if (fault === "tv") await new Promise(done => { resume = done })
-        }, shift: noop, async rest(breathe, settled) {
+        }, shift: noop, wakePreparation() { prepared++ }, async rest(breathe, settled) {
           // The queue can report settled while the remaining jobs await a hidden page.
           settled(); if (drain) await new Promise(noop)
           if (fault === "late" && !n) { await new Promise(done => { resume = done }); await breathe() }
         }, step: noop}
     }
-    const window = {console, document: {querySelector: () => null, body: {appendChild: noop, classList: {contains: () => false}}, createElement: element, addEventListener: noop},
-      innerWidth: 1100, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({matches: fault === "closed"}),
-      location: {hostname: fault === "webgpu" || fault.startsWith("gpu") ? "localhost" : "jellyfishjam.vivid.fish", search: ["webgpu", "closed"].includes(fault) ? "?gpu=1" : fault.startsWith("gpu") ? "?gpu=1&sea=play" : ["game", "late", "anew"].includes(fault) ? "?sea=play" : ""}, theDoors: {parts: {}, createDoors: () => doors}, openDoor: async () => (gpuAsked++, {openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {},
+    const window = {console, document: {querySelector: () => null, body: {appendChild: noop, classList: {contains: () => false}}, createElement: element, addEventListener(name, f) { if (name === "visibilitychange") turned = f }},
+      innerWidth: 1100, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({matches: fault.startsWith("closed")}),
+      location: {hostname: fault === "webgpu" || fault.startsWith("gpu") ? "localhost" : "jellyfishjam.vivid.fish", search: fault === "closed2" ? "?gpu=careful" : ["webgpu", "closed"].includes(fault) ? "?gpu=1" : fault.startsWith("gpu") ? "?gpu=1&sea=play" : ["game", "late", "anew"].includes(fault) ? "?sea=play" : ""}, theDoors: {parts: {}, createDoors: () => doors}, openDoor: async () => (gpuAsked++, {openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {gpu: {requestAdapter: async () => { cardAsked++; return null }}}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {},
       localStorage: {getItem: () => "1"}, addEventListener(name, f) { if (name === "resize") resize = f; if (name === "jam:world-wake") stir = f }, createWorldClock: () => ({reset: noop, advance: () => ({steps: 1, elapsed: interval})}),
       requestAnimationFrame(f) { turn = f; return 1 }, cancelAnimationFrame: noop,
       setTimeout(f, ms) { if (ms === 60 && fault === "early") release = f; else if (!ms || ms === 60 || ms === 50 || ms === 250) queueMicrotask(f) }, clearTimeout: noop}
@@ -284,9 +284,9 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
       assert.deepEqual(failures, [], "the TV's choice must not rule out the sea for the day")
       continue
     }
-    if (fault === "closed") { // the trial of WebGPU is closed for visitors, phones too: the page never even asks for it
+    if (fault.startsWith("closed")) { // the trial of WebGPU is closed for visitors, phones too: the page never even asks for it
       await ready; await new Promise(setImmediate)
-      assert.deepEqual([gpuAsked, opened, fallback, failures], [0, 1, 0, []]); assert.notEqual(shown, old)
+      assert.deepEqual([gpuAsked, cardAsked, opened, fallback, failures], [0, 1, 1, 0, []]); assert.notEqual(shown, old)
       continue
     }
     if (fault === "early") { // the page is woken before the first build has begun
@@ -322,12 +322,19 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     }
     if (fault === "gpugame") { // WebGPU ends while somebody is in a game
       await ready; await new Promise(setImmediate)
+      assert.equal(cardAsked, 0, "whoever tries WebGPU leaves a note first, and asks for the card himself (gpu/open.js)")
       doors.inside = true; turn(17); told.length = 0; way.failed(); assert.deepEqual(told, ["lost"], "the opening hears of it at once")
       await new Promise(setImmediate); await new Promise(setImmediate); turn(34)
       assert.deepEqual([fallback, opened, told.includes("gone")], [0, 1, false], "they play on, and nothing is built behind them")
       doors.inside = false; turn(51)
       await new Promise(setImmediate); await new Promise(setImmediate)
       assert.deepEqual([fallback, opened, told.at(-1), way.on, failures], [0, 2, "built", false, []], "home to a new sea, with WebGL 2")
+      continue
+    }
+    if (fault === "gpuback") { // they were in another app, and the note for the card is not on the disk again yet (gpu/note.js)
+      await ready; await new Promise(setImmediate); turn(17); const had = draws[0]; let lies; way.awake = false; way.wakes = () => new Promise(done => { lies = done }); turned(); turn(34); turn = null
+      await new Promise(setImmediate); assert.deepEqual([prepared, draws[0], turn], [0, had, null], "nothing is drawn and nothing is built"); way.awake = true; lies(); await new Promise(setImmediate); assert.ok(turn, "and then the picture goes on")
+      way.awake = false; turned(); way.awake = true; lies(); await new Promise(setImmediate); assert.equal(prepared, 1, "and so does the building"); way.awake = true; way.wakes = async () => {}; turned(); assert.equal(prepared, 2)
       continue
     }
     if (fault === "gpuheld") { // they go into a game while the sea that takes its place is being built, and that build fails

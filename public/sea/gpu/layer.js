@@ -8,7 +8,7 @@ import {covered, filled} from "./lift.js"
 import {deadline, fault} from "./wait.js"
 import {FORMATS, describe, samplerOf, samplerWord, switchKey, switchWord, switches, targetKey, vertexLayout} from "./state.js"
 
-const RING = 1 << 20, SMALL = 1024, DRAWINGS = 8, LOAD = 512, HEAVIEST = 24e6, SAMPLER = /^([iu]?)sampler(2D|3D|Cube|2DArray)$/, VIEWS = {"2D": "2d", "3D": "3d", Cube: "cube", "2DArray": "2d-array"}
+const RING = 1 << 20, SMALL = 1024, HEAVIEST = 24e6, SAMPLER = /^([iu]?)sampler(2D|3D|Cube|2DArray)$/, VIEWS = {"2D": "2d", "3D": "3d", Cube: "cube", "2DArray": "2d-array"}
 const KINDS = ["2D", "3D", "Cube", "2DArray"], kindAt = target => target === 0xde1 ? 0 : target === 0x806f ? 1 : target === 0x8513 || target >= 0x8515 && target <= 0x851a ? 2 : target === 0x8c1a ? 3 : cannot("a texture target 0x" + target.toString(16))
 const TARGETS = {0xde1: "2D", 0x806f: "3D", 0x8513: "Cube", 0x8c1a: "2DArray"}
 const TYPES = {float: 0x1406, vec2: 0x8b50, vec3: 0x8b51, vec4: 0x8b52, int: 0x1404, ivec2: 0x8b53, ivec3: 0x8b54, ivec4: 0x8b55, bool: 0x8b56, bvec2: 0x8b57, bvec3: 0x8b58, bvec4: 0x8b59, mat2: 0x8b5a, mat3: 0x8b5b, mat4: 0x8b5c, uint: 0x1405, uvec2: 0x8dc6, uvec3: 0x8dc7, uvec4: 0x8dc8,
@@ -27,17 +27,18 @@ const cannot = what => { throw fault("call", "webgpu: " + what) }
  *   still: so long may the picture stand because all of it waits, once the visitor has seen one. On that phone the sea needs about eight seconds to come back in WebGL,
  *   so whoever has waited ten has nothing to win by waiting on.
  * jobs: how large a job for the card may be, at first and at the most (jobs.js).
- * begins: called before every job and every pipeline that goes to the card (note.js).
+ * note: nothing goes to the card unless note.stands. Work waits for note.stand() (note.js). Things cannot wait, for the page wants them at once: whoever holds the layer asks for
+ *   the note before it draws or builds, and what is made without it ends WebGPU.
  * eager: wait for a pipeline instead of leaving the thing out of the picture until it stands. For checks and films.
  */
-export function createLayer({device, canvas, context, format, family = "", attributes = {}, translate, failed = () => {}, lost: dropped = () => {}, patience = {ms: 60e3, most: 300e3, still: 10e3, works: 20e3}, jobs: sized = {}, begins = () => {}, smooth = device.features.has("float32-filterable"), eager = false}) {
-  const {queue, limits} = device, jobs = createJobs({device, tooLong: ms => giveUp(`one job kept the card busy for ${ms} ms`, "busy"), ...sized}), U = GPUTextureUsage, B = GPUBufferUsage
+export function createLayer({device, canvas, context, format, family = "", attributes = {}, translate, failed = () => {}, lost: dropped = () => {}, patience = {ms: 60e3, most: 300e3, still: 10e3, works: 20e3}, jobs: sized = {}, note = {stands: true, stand: async () => {}}, smooth = device.features.has("float32-filterable"), eager = false}) {
+  const {queue, limits} = device, jobs = createJobs({device, tooLong: ms => giveUp(`one job kept the card busy for ${ms} ms`, "busy"), silent: ms => giveUp(`the card has finished nothing for ${ms} ms`, "silent"), freed: () => resume(), ...sized}), U = GPUTextureUsage, B = GPUBufferUsage
   let encoder = null, serial = 1, pass = null, lost = false, nextId = 1, pending = 0, left = false // left: whoever holds the layer is done with it
   const counts = {draws: 0, left: 0, waited: 0, passes: 0, pipelines: 0, submits: 0, binds: 0, ready: 0, programs: 0, read: 0, refused: 0}
 
   // Whoever draws on after the end gets things that do nothing. The card is asked for nothing any more.
   const nothingMade = {destroy() {}, createView: () => nothingMade, getBindGroupLayout: () => nothingMade}
-  const card = Object.fromEntries(["Buffer", "Texture", "Sampler", "ShaderModule", "BindGroup", "BindGroupLayout", "PipelineLayout", "RenderPipeline"].map(k => [k, d => { if (left || lost) return nothingMade; if (k === "RenderPipeline") begins(); return device["create" + k](d) }]))
+  const card = Object.fromEntries(["Buffer", "Texture", "Sampler", "ShaderModule", "BindGroup", "BindGroupLayout", "PipelineLayout", "RenderPipeline"].map(k => [k, d => { if (left || lost) return nothingMade; if (!note.stands) throw giveUp("something was made while no note stood", "asleep"); jobs.wrote(); return device["create" + k](d) }]))
 
   // --- the state as WebGL holds it ------------------------------------------------------------------------------------
   let s = switches(), switched = true, stateId = 0; const stateIds = new Map(), stateWords = new Map(), idOf = (map, key) => { let id = map.get(key); if (id === undefined) map.set(key, id = map.size + 1); return id }
@@ -55,37 +56,42 @@ export function createLayer({device, canvas, context, format, family = "", attri
   // --- sending ---------------------------------------------------------------------------------------------------------
   // Everything that reaches the card goes through run(), in the order in which it was called. As a rule it goes at once. When a pass has to be whole and a
   // pipeline of it does not stand yet, that pass waits, and so does all that comes after it, each with the values it was given: writes, copies, passes, deletions
-  // and fences. WebGL would hold up the page for so long. Here the page goes on, and sees by its fences that the card is behind.
+  // and fences. WebGL would hold up the page for so long. Here the page goes on, and sees by its fences that the card is behind. A job also waits while too many are open
+  // (`slot`), and everything while the note is not on the disk.
   let held = null, some = false // some: commands stand in the encoder, or will
   let shown = false, halted = null // shown: the visitor has seen a whole picture. halted: the clock of a picture that stands still meanwhile
+  const slot = [{get gpu() { return jobs.free }}], flows = () => !held && note.stands, sleeps = () => note.asleep
   const run = (work, needs = null) => {
-    if (left || lost) return; if (!held && !needs?.some(x => !x.gpu)) return work()
-    if (!held) { held = []; if (shown && patience.still) halted = deadline(patience.still, () => giveUp("the picture stood still for too long")) } held.push({work, needs}); if (held.length > patience.works) giveUp("too much waits for a pipeline") }
-  function resume() { if (!held) return; const all = held; let i = 0; try { while (i < all.length && !all[i].needs?.some(x => !x.gpu)) all[i++].work() } finally { if (held) held = i < all.length ? all.slice(i) : null; if (!held) moves() } }
+    if (left || lost) return; if (flows() && !needs?.some(x => !x.gpu)) return work()
+    if (!note.stands) wakes()
+    if (!held) { held = []; if (shown && patience.still) halted = deadline(patience.still, () => giveUp("the picture stood still for too long"), {sleeps}) } held.push({work, needs}); if (held.length > patience.works) giveUp("too much waits for a pipeline") }
+  let resuming = false, waking = false
+  const wakes = () => { if (waking) return; waking = true; const then = () => { waking = false; if (note.stands) resume() }; note.stand().then(then, then) } // who keeps the note tells of a failure
+  function resume() { if (!held || resuming) return; if (!note.stands) return wakes(); resuming = true; const all = held; let i = 0; try { while (i < all.length && !all[i].needs?.some(x => !x.gpu)) all[i++].work() } finally { resuming = false; if (held) held = i < all.length ? all.slice(i) : null; if (!held) moves(); else if (i) halted?.again() } }
   const moves = () => { halted?.stop(); halted = null }
   // Whatever somebody waits for has its own clock: a pipeline that a drawing asked for, whether the drawing waits or was left out, and a program of which the page
   // heard that it is not ready, for then it draws nothing of it and asks again. A thing must not be missing for good. Programs are read one by one and pipelines go
   // to the card in turn (`turn`, none yet: Infinity), so the clock begins anew when something before it in the line has come. What comes behind it does not count.
   // Of a thing that has no place in the line yet nobody knows what is before it: all that comes counts, but not for ever (`most`).
   const wanted = new Set(); let turns = 0
-  const want = x => { if (x.gpu || x.clock || eager || left || lost) return; x.clock = deadline(patience.ms, () => giveUp("a program or pipeline never came"), {most: patience.most}); wanted.add(x) }
+  const want = x => { if (x.gpu || x.clock || eager || left || lost) return; x.clock = deadline(patience.ms, () => giveUp("a program or pipeline never came"), {most: patience.most, sleeps}); wanted.add(x) }
   const came = x => { x.clock?.stop(); x.clock = null; wanted.delete(x) }, moved = turn => { for (const x of wanted) if (x.turn > turn) x.clock.again() }
   const forget = () => { held = null; moves(); jobs.stop(); some = false; ringAt = load = 0; for (const x of wanted) came(x); encoder = pass = frame = torn = null }, giveUp = (why, kind = "slow") => { const e = fault(kind, "webgpu: " + why); if (left || lost) return e; left = true; forget(); failures.push(e.message); failed(e); return e }
   const commands = () => encoder ??= device.createCommandEncoder(), record = (work, needs) => { some = true; run(work, needs) }
-  const store = (to, at, bytes, from, many) => { if (left || lost) return; if (held) { const own = bytes.slice(from, from + many); run(() => queue.writeBuffer(to, at, own)) } else queue.writeBuffer(to, at, bytes, from, many) }
+  const store = (to, at, bytes, from, many) => { if (left || lost) return; if (!flows()) { const own = bytes.slice(from, from + many); run(() => { jobs.wrote(); queue.writeBuffer(to, at, own) }) } else { jobs.wrote(); queue.writeBuffer(to, at, bytes, from, many) } }
   const drop = thing => run(() => thing.destroy())
-  // A job for the card. The system resets a card that is busy with one of them for too long, so none gets longer than LOAD, whatever the scene does, and on a slow card
-  // much less (jobs.js). Every
+  // A job for the card. The system resets a card that is busy with one of them for too long, so none gets longer than jobs.js allows, whatever the scene does. Every
   // pass, drawing and copy counts one, and every 1024 copies of a thing that is drawn many times, or points, and so does every 65536 vertices.
   // The largest job of an ordinary picture comes to 432.
   let load = 0, used = [], cause = null // used: the programs in it. cause: which limit ends it (jobs.js)
   function send() {
     if (left || lost) { forget(); return } closePass(); const job = {load, programs: used.map(p => [p.limit, p.many]), full: cause}; cause = null; used = []; if (!some) { load = 0; if (ringAt) { ringAt = 0; serial++ } return } // values that no command reads are forgotten
     if (ringAt) store(ringBuffer, 0, ring, 0, ringAt)
-    run(() => { if (encoder) { begins(); queue.submit([encoder.finish()]); jobs.sent(job) } encoder = null; screen.view = null }); // none when its only pass was for a canvas of another size
+    run(() => { if (encoder) { queue.submit([encoder.finish()]); jobs.sent(job) } encoder = null; screen.view = null }, opened ? null : slot); if (frame) opened = true // none when its only pass was for a canvas of another size
     some = false; ringAt = 0; serial++; load = 0; counts.submits++
   }
   const room = n => { if (load && load + n > jobs.load) { cause = "load"; send() } load += n } // for what comes next. Between two passes a job may end anywhere
+  const apart = () => { if (jobs.alone && load) { cause = "load"; send() } } // before a pass: with a card of which nothing is known it gets a job to itself
   // The layer itself has to end a pass in the middle: its job is full, or something is about to be made or changed. When the drawing goes on in the
   // same picture, the second half is no pass of its own: whether things may be missing in it was settled with the first (closePass).
   let torn = null
@@ -95,10 +101,11 @@ export function createLayer({device, canvas, context, format, family = "", attri
   }
   // A picture for the screen is shown whole. If something ends its pass before the picture is over, that part waits here, and all after it, until the picture ends and every
   // pipeline that one of its parts needs is there. Then all of it goes to the card at once, in as many jobs as it takes. The canvas is another one in the next picture.
-  let frame = null, ending = false
+  // The canvas lends its memory for one turn of the page only. So the first part for the screen is written down when a job may leave, and the others follow at once, however many are open (`opened`).
+  let frame = null, ending = false, opened = false
   const framing = () => frame ??= {ended: ending, needs: [], get gpu() { return this.ended && !this.needs.some(x => !x.gpu) }}
   function submit() { // here a picture ends
-    ending = true; if (frame) frame.ended = true; try { send() } finally { ending = false } torn = null
+    ending = true; if (frame) frame.ended = true; try { send() } finally { ending = opened = false } torn = null
     if (frame) { frame = null; picture++; resume() }
   }
   // Whoever draws on the screen and says nothing more: the picture ends with the page's turn, as in WebGL. So no part of it waits for a call that never comes.
@@ -109,7 +116,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
   async function whole(draw, goes = () => true) {
     const rest = () => new Promise(done => setTimeout(done, 20)), on = () => goes() && !lost && !left
     while (on()) {
-      const was = counts.left; draw(); submit(); while (held && on()) await rest(); if (!on()) break; if (counts.left === was) { shown = true; return true }
+      await note.stand(); if (!on()) break; const was = counts.left; draw(); submit(); while (held && on()) await rest(); if (!on()) break; if (counts.left === was) { shown = true; return true }
       let idle = false; const had = counts.ready, done = () => { idle = true }; queue.onSubmittedWorkDone().then(done, done)
       do await rest(); while (on() && (!idle || pending && counts.ready === had))
     }
@@ -141,23 +148,26 @@ export function createLayer({device, canvas, context, format, family = "", attri
   const usable = (t, usage, levels) => { if ((t.usage & usage) !== usage || t.levels < levels) allocate(t, Math.max(t.levels, levels), t.usage | usage) }
   const viewOf = (t, level, layer) => { const k = level * 64 + layer; let v = t.views.get(k); if (!v) t.views.set(k, v = t.gpu.createView({dimension: "2d", baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: layer, arrayLayerCount: 1})); return v }
   const wholeView = t => t.whole ??= t.gpu.createView({dimension: VIEWS[t.kind], mipLevelCount: Math.min(t.levels, t.top + 1), ...(t.format.depth && {aspect: "depth-only"})})
-  const blanks = {}, blank = kind => blanks[kind] ??= (() => { const t = newTexture(); shape(t, kind, 0x8058, 1, 1, kind === "Cube" ? 6 : 1, 1); run(() => { for (let i = 0; i < t.d; i++) queue.writeTexture({texture: t.gpu, origin: [0, 0, i]}, new Uint8Array([0, 0, 0, 255]), {bytesPerRow: 4}, [1, 1, 1]) }); return t })()
+  const blanks = {}, blank = kind => blanks[kind] ??= (() => { const t = newTexture(); shape(t, kind, 0x8058, 1, 1, kind === "Cube" ? 6 : 1, 1); run(() => { jobs.wrote(); for (let i = 0; i < t.d; i++) queue.writeTexture({texture: t.gpu, origin: [0, 0, i]}, new Uint8Array([0, 0, 0, 255]), {bytesPerRow: 4}, [1, 1, 1]) }); return t })()
   const still = (image, w, h) => { const c = new OffscreenCanvas(w, h); c.getContext("2d").drawImage(image, 0, 0); return c } // the page may paint over it, or close it, before its turn comes
   function fill(t, level, x, y, z, w, h, d, type, data, from = 0) {
     if (data == null || !w || !h || !d) return; settle(t)
-    if (!ArrayBuffer.isView(data)) { usable(t, U.RENDER_ATTACHMENT, level + 1); if (held) data = still(data, w, h); const to = t.gpu, flipY = !!unpack[0x9240], premultipliedAlpha = !!unpack[0x9241]; run(() => queue.copyExternalImageToTexture({source: data, flipY}, {texture: to, mipLevel: level, origin: [x, y, z], premultipliedAlpha}, [w, h])); return }
+    if (!ArrayBuffer.isView(data)) { usable(t, U.RENDER_ATTACHMENT, level + 1); if (!flows()) data = still(data, w, h); const to = t.gpu, flipY = !!unpack[0x9240], premultipliedAlpha = !!unpack[0x9241]; run(() => { jobs.wrote(); queue.copyExternalImageToTexture({source: data, flipY}, {texture: to, mipLevel: level, origin: [x, y, z], premultipliedAlpha}, [w, h]) }); return }
     if (unpack[0x9241]) cannot("numbers that are to be multiplied by their alpha")
     const {bytes, type: own} = t.format; if (type !== own) cannot(`numbers of type 0x${type.toString(16)} for ${t.format.name}`)
     const align = unpack[0xcf5], long = Math.ceil((unpack[0xcf2] || w) * bytes / align) * align, high = unpack[0x806e] || h, start = from * data.BYTES_PER_ELEMENT + unpack[0xcf4] * bytes + (unpack[0xcf3] + unpack[0x806d] * high) * long
     let all = new Uint8Array(data.buffer, data.byteOffset + start, Math.min(data.byteLength - start, long * high * d))
     if (unpack[0x9240]) { const turned = new Uint8Array(long * high * d); for (let k = 0; k < d; k++) for (let r = 0; r < h; r++) turned.set(all.subarray((k * high + r) * long, (k * high + r) * long + w * bytes), (k * high + h - 1 - r) * long); all = turned }
-    const to = t.gpu; if (held && all.buffer === data.buffer) all = all.slice(); run(() => queue.writeTexture({texture: to, mipLevel: level, origin: [x, y, z]}, all, {bytesPerRow: long, rowsPerImage: high}, [w, h, d]))
+    const to = t.gpu; if (!flows() && all.buffer === data.buffer) all = all.slice(); run(() => { jobs.wrote(); queue.writeTexture({texture: to, mipLevel: level, origin: [x, y, z]}, all, {bytesPerRow: long, rowsPerImage: high}, [w, h, d]) })
   }
 
   // --- small passes of our own: smaller sizes, one depth from four, clearing a part -----------------------------------------
   const own = new Map(), CORNER = "@vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{return vec4f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.,D,1.);}"
-  function ownPipeline(key, code, target, more) { let p = own.get(key); if (!p) { const module = card.ShaderModule({code: code()}); own.set(key, p = card.RenderPipeline({layout: "auto", vertex: {module}, fragment: {module, targets: target}, ...more})) } return p }
-  function small(p, group, colour, depth) { counts.passes++; room(2); record(() => { const e = commands().beginRenderPass({colorAttachments: colour ? [{view: colour, loadOp: "clear", storeOp: "store"}] : [], ...(depth && {depthStencilAttachment: {view: depth, depthLoadOp: "clear", depthClearValue: 1, depthStoreOp: "store"}})}); e.setPipeline(p); e.setBindGroup(0, group); e.draw(3); e.end() }) }
+  function ownPipeline(key, code, target, more) { let p = own.get(key); if (!p) { const module = card.ShaderModule({code: code()}); own.set(key, p = {gpu: card.RenderPipeline({layout: "auto", vertex: {module}, fragment: {module, targets: target}, ...more})}) } return p }
+  // They count like any program. lesser: a further step of the same chain of sizes. All of these together cost a third of the first one.
+  function small(o, group, colour, depth, lesser = false) {
+    const p = o.gpu; counts.passes++; apart(); room(2); o.limit ??= jobs.program(); if (o.sentWith !== serial) joins(o)
+    if (!lesser && o.times >= o.limit.now) { cause = o.limit; send(); load = 2; joins(o) } if (!lesser || !o.times) o.times++; o.many = o.times; record(() => { const e = commands().beginRenderPass({colorAttachments: colour ? [{view: colour, loadOp: "clear", storeOp: "store"}] : [], ...(depth && {depthStencilAttachment: {view: depth, depthLoadOp: "clear", depthClearValue: 1, depthStoreOp: "store"}})}); e.setPipeline(p); e.setBindGroup(0, group); e.draw(3); e.end() }) }
   function shrink(t) {
     if (t.format.depth) cannot("smaller sizes of a depth"); usable(t, U.RENDER_ATTACHMENT, sizes(t)); tear(closePass)
     if (t.kind === "3D") cannot("smaller sizes of a room")
@@ -167,18 +177,18 @@ export function createLayer({device, canvas, context, format, family = "", attri
     const sampler = exact ? null : samplerFor({min: 0x2601, mag: 0x2601, s: 0x812f, t: 0x812f, r: 0x812f, anisotropy: 1, smooth: true})
     t.steps ??= new Map(); if (t.steps.of !== t.gpu) { t.steps = new Map(); t.steps.of = t.gpu }
     for (let layer = 0; layer < t.d; layer++) for (let l = 1; l < t.levels && l <= t.top; l++) {
-      const k = l * 64 + layer; let g = t.steps.get(k); if (!g) t.steps.set(k, g = card.BindGroup({layout: p.getBindGroupLayout(0), entries: [{binding: 0, resource: viewOf(t, l - 1, layer)}, ...(sampler ? [{binding: 1, resource: sampler}] : [])]}))
-      small(p, g, viewOf(t, l, layer))
+      const k = l * 64 + layer; let g = t.steps.get(k); if (!g) t.steps.set(k, g = card.BindGroup({layout: p.gpu.getBindGroupLayout(0), entries: [{binding: 0, resource: viewOf(t, l - 1, layer)}, ...(sampler ? [{binding: 1, resource: sampler}] : [])]}))
+      small(p, g, viewOf(t, l, layer), null, l > 1)
     }
     t.used = serial
   }
   function convert(a, b) { // WebGL copies between two kinds of numbers. Here that is a drawing
     usable(b.t, U.RENDER_ATTACHMENT, b.level + 1); const p = ownPipeline("convert" + b.t.format.name, () => CORNER.replace("D", "0.") + "@group(0)@binding(0) var a:texture_2d<f32>;@fragment fn f(@builtin(position) p:vec4f)->@location(0) vec4f{return textureLoad(a,vec2i(p.xy),0);}", [{format: b.t.format.name}])
-    const g = card.BindGroup({layout: p.getBindGroupLayout(0), entries: [{binding: 0, resource: viewOf(a.t, a.level, a.layer)}]}); small(p, g, viewOf(b.t, b.level, b.layer)); a.t.used = b.t.used = serial
+    const g = card.BindGroup({layout: p.gpu.getBindGroupLayout(0), entries: [{binding: 0, resource: viewOf(a.t, a.level, a.layer)}]}); small(p, g, viewOf(b.t, b.level, b.layer)); a.t.used = b.t.used = serial
   }
   function oneDepth(from, to) { // the depth of the first of the four samples, as WebGL's own copy takes it
     const p = ownPipeline("depth" + to.format.name, () => CORNER.replace("D", "0.") + "@group(0)@binding(0) var a:texture_depth_multisampled_2d;@fragment fn f(@builtin(position) p:vec4f)->@builtin(frag_depth) f32{return textureLoad(a,vec2i(p.xy),0);}", [], {depthStencil: {format: to.format.name, depthCompare: "always", depthWriteEnabled: true}})
-    if (from.oneOf !== from.gpu) { from.oneOf = from.gpu; from.one = card.BindGroup({layout: p.getBindGroupLayout(0), entries: [{binding: 0, resource: from.gpu.createView({aspect: "depth-only"})}]}) }
+    if (from.oneOf !== from.gpu) { from.oneOf = from.gpu; from.one = card.BindGroup({layout: p.gpu.getBindGroupLayout(0), entries: [{binding: 0, resource: from.gpu.createView({aspect: "depth-only"})}]}) }
     small(p, from.one, null, viewOf(to, 0, 0)); from.used = to.used = serial
   }
 
@@ -208,7 +218,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
   function openPass() {
     const f = drawTo ?? screen, outline = standing(f)
     if (pass && pass.f === f && pass.outline === outline && !pass.sealed) return pass
-    closePass(); room(1); const goes = torn?.f === f && torn.outline === outline ? torn : null, list = f.screen ? [null] : f.colours.filter((c, i) => c && f.draws[i] !== 0)
+    closePass(); apart(); room(1); const goes = torn?.f === f && torn.outline === outline ? torn : null, list = f.screen ? [null] : f.colours.filter((c, i) => c && f.draws[i] !== 0)
     pass = {f, outline, w: f.w, h: f.h, colours: list.map(c => ({c, view: c && viewOf(c.t, c.level, c.layer), clear: null, store: true, into: null})), depth: f.depth && {c: f.depth, view: viewOf(f.depth.t, f.depth.level, f.depth.layer), clear: null, store: true}, draws: [], sealed: false, number: ++passes, goes, again: undefined}; torn = null; if (f.screen) endsLater()
     for (const p of [...list, f.depth]) if (p?.t) p.t.used = serial
     return pass
@@ -221,8 +231,8 @@ export function createLayer({device, canvas, context, format, family = "", attri
     if (p.goes && (p.colours.some(c => c.clear) || p.depth && p.depth.clear !== null)) p.goes = null // it begins anew
     const again = p.again = p.goes ? p.goes.again : comesAgain(p), late = p.draws.some(d => !d.pipeline.gpu) ? p.draws.filter(d => !d.pipeline.gpu) : NONE; if (eager) for (const d of late) d.pipeline.now()
     const waits = !eager && late.length && !(again && late.length < p.draws.length && late.every(d => alone(d, p))); if (waits) counts.waited += late.length; else if (!eager) counts.left += late.length
-    let needs = waits ? late.map(d => d.pipeline) : null; if (p.f.screen) { framing().needs.push(...needs ?? []); needs = [frame] }
-    if (held || needs?.some(x => !x.gpu)) for (const d of p.draws) { d.places = d.places.map(q => ({buffer: {gpu: q.buffer.gpu}, offset: q.offset, size: q.size})); d.index &&= {gpu: d.index.gpu} } // the memory as it is now
+    let needs = waits ? late.map(d => d.pipeline) : null; if (p.f.screen) { framing().needs.push(...needs ?? []); needs = opened ? [frame] : [frame, ...slot] }
+    if (!flows() || needs?.some(x => !x.gpu)) for (const d of p.draws) { d.places = d.places.map(q => ({buffer: {gpu: q.buffer.gpu}, offset: q.offset, size: q.size})); d.index &&= {gpu: d.index.gpu} } // the memory as it is now
     record(() => encode(p), needs); if (p.then) p.then()
   }
   const offsets = new Uint32Array(1), full = (v, p) => v[0] === 0 && v[1] === 0 && v[2] === p.w && v[3] === p.h
@@ -292,7 +302,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     p.pipelines.set(k, x = {gpu: null, turn: Infinity}); counts.pipelines++; p.building++; pending++
     const plan = code => describe(state, outline, layout.buffers, mode, code(state.coverage && outline.samples > 1, layout.fixed), layoutFor(p, exact).pipeline)
     x.now = () => { if (!x.gpu && p.code && !lost) x.gpu = card.RenderPipeline(plan(p.code)) }
-    const make = async code => { if (lost || left) return; x.turn = p.turn = ++turns; x.clock?.again(); p.clock?.again(); const text = plan(code); begins(); const gpu = await jobs.building(device.createRenderPipelineAsync(text)); x.gpu ??= gpu; counts.ready++; moved(x.turn); resume() }
+    const make = async code => { if (lost || left) return; x.turn = p.turn = ++turns; x.clock?.again(); p.clock?.again(); const gpu = await jobs.build(async () => { await note.stand(); return left || lost ? null : device.createRenderPipelineAsync(plan(code)) }); if (!gpu) return; x.gpu ??= gpu; counts.ready++; moved(x.turn); resume() }
     const done = () => { came(x); built(p) }, bad = e => { done(); broken(p, e?.reason === "internal" ? "internal" : "pipeline", e) } // internal: the driver had no memory or no luck, and the text is not to blame
     if (eager && !early && p.code) { try { x.now(); done() } catch (e) { bad(e) } } else p.standing.then(make).then(done, bad)
     return [k, x, true]
@@ -336,12 +346,12 @@ export function createLayer({device, canvas, context, format, family = "", attri
     layout.live = live; layout.used = serial; layout.turned = turned; return layout.now
   }
   // The second line of defence, for a scene that forgets to flush. A program that comes back in pass after pass of one job, or again and again in the same pass, is
-  // carving something piece by piece. At first it gets one such pass for a job, or DRAWINGS such drawings, and at the most eight times as many. Each program earns this for itself (jobs.js).
+  // carving something piece by piece. At first it gets one such pass for a job, or as many drawings as jobs.js says, and at the most eight times as many. Each program earns this for itself (jobs.js).
   const joins = p => { p.sentWith = serial; p.times = p.drawn = p.within = p.many = 0; used.push(p) }
   function charge(p, q, cost) {
     p.limit ??= jobs.program(); if (p.sentWith !== serial) joins(p)
     if (p.within !== q.number) { p.within = q.number; p.times++ }
-    const many = Math.max(p.times, Math.ceil(++p.drawn / DRAWINGS)), again = many > p.limit.now
+    const many = Math.max(p.times, Math.ceil(++p.drawn / jobs.drawings)), again = many > p.limit.now
     if (again || load > 1 && load + cost > jobs.load) { cause = again ? p.limit : "load"; tear(); q = openPass(); joins(p); p.times = p.drawn = p.many = 1; p.within = q.number }
     else p.many = many; load += cost; return q
   }
@@ -349,9 +359,9 @@ export function createLayer({device, canvas, context, format, family = "", attri
     const p = program; if (!p) cannot("drawing without a program"); if (!count || !copies) return; partsOf(p)
     if (mode === 0) { if (!p.parts.points || copies > 1 || index) cannot("points of this kind") } else if (mode === 2 || mode === 6) cannot("a kind of drawing: " + mode)
     // A single drawing cannot be cut in two. The largest that the sea makes has 1.2 million vertices, all copies together; one of twenty times as many is a mistake, and
-    // is not sent. Nor is one that a job for itself alone could not hold: its cost and one for its pass come to more than LOAD, where the largest of the sea costs less than 20.
+    // is not sent. Nor is one that a job of the present size could not hold for itself alone: its cost and one for its pass come to more, where the largest of the sea costs less than 20.
     const many = mode === 0 ? count : copies, all = mode === 0 ? 6 * count : count * copies, cost = 1 + Math.floor(many / 1024) + Math.floor(all / 65536) // each point is a square of its own
-    if (all > HEAVIEST || cost + 1 > LOAD) { if (!left && !lost) counts.refused++; throw giveUp(`a drawing of ${all} vertices in ${many} copies`, "heavy") }
+    if (all > HEAVIEST || cost + 1 > jobs.load) { if (!left && !lost) counts.refused++; throw giveUp(`a drawing of ${all} vertices in ${many} copies`, "heavy") }
     const f = drawTo ?? screen; if (f.screen && s.depthTest && !f.needsDepth) { closePass(); f.needsDepth = true }
     if (ringAt + p.bytes.length + 16 * (SMALL + step) + step > RING) tear()
     let q = charge(p, openPass(), cost); if (q.draws.length === 0 || portOf === null || areaOf === null || portOf.w !== q.w || portOf.h !== q.h || portOf.up !== q.outline.upright) where(q)
@@ -389,7 +399,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     const wide = v.BYTES_PER_ELEMENT ?? 1, bytes = new Uint8Array(v.buffer ?? v, (v.byteOffset ?? 0) + from * wide, many ? many * wide : v.byteLength - from * wide), end = at + bytes.length; if (!bytes.length) return
     if (end > b.length) cannot("a write past the end of a buffer"); if (at % 4 || end % 4 && end !== b.length) cannot("a write that begins or ends inside a word") // only words can be written, and what else lies in that word is not known here
     if (b.shadow) { b.shadow.set(bytes, at); b.fresh = true; if (b.stream) return; if (b.wrote !== serial) { b.wrote = serial; if (++b.times > 3) { b.stream = true; b.placed = 0; turned++; return } } }
-    settle(b); if (!held && !left && !lost && end % 4 === 0) { queue.writeBuffer(b.gpu, at, bytes); return } const even = bytes.length & ~3; if (even) store(b.gpu, at, bytes, 0, even)
+    settle(b); if (flows() && !left && !lost && end % 4 === 0) { jobs.wrote(); queue.writeBuffer(b.gpu, at, bytes); return } const even = bytes.length & ~3; if (even) store(b.gpu, at, bytes, 0, even)
     if (even < bytes.length) { const tail = new Uint8Array(4); tail.set(bytes.subarray(even)); store(b.gpu, at + even, tail, 0, 4) }
   }
 
@@ -421,7 +431,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
         const key = `clear${p.outline.id}${colour ? "c" : ""}${depth ? "d" + clearDepth : ""}`, code = () => CORNER.replace("D", String(clearDepth)) + `struct O{${p.colours.map((_, i) => `@location(${i}) c${i}:vec4f`)}};@group(0)@binding(0) var<uniform> a:vec4f;@fragment fn f()${p.colours.length ? `->O{return O(${p.colours.map(() => "a")});}` : "{_=a.x;}"}`
         const gpu = ownPipeline(key, code, p.outline.colours.map(format => ({format, writeMask: colour ? 15 : 0})), {layout: clearLayout().pipeline, multisample: {count: p.outline.samples}, ...(p.depth && {depthStencil: {format: p.outline.depth, depthCompare: "always", depthWriteEnabled: !!depth}})})
         if (ringAt + 512 > RING || load >= jobs.load) { if (load >= jobs.load) cause = "load"; tear(); p = openPass() } load++; new Float32Array(ring.buffer, ringAt, 4).set(clearTo); const offset = ringAt; ringAt += step
-        p.draws.push({program: null, pipeline: {gpu}, group: clearLayout().bind, offset, places: [], port: [0, 0, p.w, p.h], area: c, index: null, wide: "", count: 3, copies: 1, first: 0, mask: 15}); return }
+        p.draws.push({program: null, pipeline: gpu, group: clearLayout().bind, offset, places: [], port: [0, 0, p.w, p.h], area: c, index: null, wide: "", count: 3, copies: 1, first: 0, mask: 15}); return }
       if (p.draws.length) { closePass(); p = openPass() }
       if (colour) for (const c of p.colours) c.clear = {r: clearTo[0], g: clearTo[1], b: clearTo[2], a: clearTo[3]}
       if (depth) p.depth.clear = clearDepth
@@ -475,7 +485,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     linkProgram(p) { p.job = translate(p.shaders[0x8b31], p.shaders[0x8b30]); p.building++; pending++; counts.programs++
       const take = code => { const modules = {}, made = (stage, text) => modules[stage] ??= card.ShaderModule({code: text}); return p.code = (cover, fixed) => ({vertex: fixed ? made(JSON.stringify(fixed), filled(code.vertex, fixed)) : made("vertex", code.vertex), fragment: cover ? made("cover", covered(code.fragment)) : made("fragment", code.fragment)}) }
       if (p.job.code) take(p.job.code)
-      p.standing = p.job.ready.then(async code => { if (!p.code) await inTurn(() => { if (p.gone || lost) return []; const c = take(code)(false, null); return [c.vertex, c.fragment] }); return p.code ?? take(code) })
+      p.standing = p.job.ready.then(async code => { if (!p.code) await inTurn(async () => { await note.stand(); if (p.gone || lost || left) return []; const c = take(code)(false, null); return [c.vertex, c.fragment] }); return p.code ?? take(code) })
       p.standing.then(async () => { counts.read++; moved(turns); expect(p, (await p.job.ready).states); built(p) }).catch(e => { built(p); broken(p, "text", e) }) },
     useProgram(p) { program = p }, deleteProgram(p) { if (p) { p.gone = true; came(p) } }, getProgramInfoLog: p => p.failed ?? "", validateProgram: nothing,
     getProgramParameter(p, k) { switch (k) { case 0x91b1: if (!p.building || p.failed) return true; want(p); return false; case 0x8b82: return !p.failed; case 0x8b86: { const x = partsOf(p); return x.uniforms.length + x.samplers.length } case 0x8b89: return partsOf(p).attributes.length } return cannot("the program fact 0x" + k.toString(16)) },
@@ -505,6 +515,6 @@ export function createLayer({device, canvas, context, format, family = "", attri
   for (const name of Object.getOwnPropertyNames(gl)) if (/^(compressedT|t)ex(Sub)?(Image|Storage)/.test(name)) { const call = gl[name]; gl[name] = function (...given) { try { return call.apply(this, given) } catch (e) { if (e.kind && !lost && !left) { failures.push(e.message); failed(e) } throw e } } }
   /** For the page and for checks: send what is written down, and tell how it stands. */
   const face = Object.create(gl)
-  gl.webgpu = {device, submit, whole, counts, failures, jobs, get pending() { return pending }, get quiet() { return jobs.idle }, get silent() { return jobs.silent }, get held() { return held?.length ?? 0 }, screen}
+  gl.webgpu = {device, submit, whole, counts, failures, jobs, get pending() { return pending }, get quiet() { return jobs.idle }, get held() { return held?.length ?? 0 }, screen}
   return face
 }
