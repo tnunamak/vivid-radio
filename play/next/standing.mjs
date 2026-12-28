@@ -1,6 +1,9 @@
 // What somebody has done in each game, for the page that shows them all (SHOWN in games.mjs says where it lies).
 // It only reads what this phone has kept, with the stamp of now, as the games do: what was done in private is seen
 // in private. Nothing is written, and nobody else is told.
+import { today } from "../kit/date.mjs";
+
+export { today }; // The date on the phone, as the games write it.
 const kept = (shelf, name) => { try { return name.startsWith("level:") ? [shelf.get(name)] : shelf.all(name); } catch { return []; } };
 const number = v => Number.isFinite(v) ? v : 0;
 
@@ -15,8 +18,6 @@ export function lit(shelf, { sign } = {}) {
   return Math.max(0, Math.min(sign.most, Math.max(...all)));
 }
 const often = n => n + (n === 1 ? " play" : " plays");
-// day: the date on the phone, as the game writes it.
-export const today = (now = new Date()) => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, "0")).join("-");
 const waits = (shelf, it, day) => !!it.daily && lit(shelf, it) > 0 && !kept(shelf, it.daily).some(q => Array.isArray(q?.races) && q.races.some(r => r?.day === day));
 
 // New is the first game in the order that was never played here. When there is none it is the race of today,
