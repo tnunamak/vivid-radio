@@ -31,11 +31,11 @@ function around({calm = true, wide = 390, high = 844, slow = false, sound = null
   const finger = (letter, x, y, more) => { const [clientX, clientY] = page.onPage(x, y, box, sea.highOf(wide / high)); layer.on[{d: "pointerdown", m: "pointermove", u: "pointerup", c: "pointercancel"}[letter]]({clientX, clientY, pointerId: 1, isPrimary: true, target: layer, ...more}) }
   // Somebody taps on the page, or on the heart that invites them.
   const tap = (x, y, more) => { let went = false; const e = {clientX: x, clientY: y, pointerId: 1, isPrimary: true, button: 0, target: canvas, preventDefault() {}, stopImmediatePropagation() { went = true }, ...more}; heard.pointerdown(e); if (went && !more?.stays) layer.on.pointerup({...e, target: layer}); return went }
-  const own = {f: new THREE.Vector3(0, 0, 1), p: new THREE.Vector3(5, 2, 0), c: new THREE.Vector3(5, 2.6, -9), q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI) /* behind the lead, as the ride is */}, it = {water, camera, lead, frame, match, calls, homes, part, scene, river, layer, view, box, own, heard, now, finger, tap, canvas, element, get bridge() { return bridge }, get loads() { return loads }, at: 0, real: 0, playing: true, song: "song", thumb: createThumb("person", 7), plays: true, kid: name => layer.kids.find(k => k.className === name), words: () => layer.kids.filter(k => ["word", "told"].includes(k.className) && k.style.opacity > 0).map(k => k.textContent).sort(), bodies: () => life.userData.life[1].more[0].slice(0, 2), ribbons: () => scene.children.find(o => o.userData.lead),
-    step() { frame.t += 1 / 60; match.settle(); it.real += 1 / 60; it.at += it.playing ? 1 / 60 : 0; frame.music = song[Math.floor(it.at * 60) % song.length]; own.p.z += .05; own.c.z += .05; camera.position.copy(own.c); camera.quaternion.copy(own.q); if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix() } lead.position.copy(own.p); lead.velocity.set(0, 0, 3); lead.forward.copy(own.f)
-      river.hear(it.song, song, it.at, it.playing, it.bands); part.step(frame); part.draw(); river.picture(!it.busy); const v = river.view, c = water.river?.call; if (c?.can && !it.alone) tap(...page.onPage(c.x, c.y, box, sea.highOf(camera.aspect)))
+  const own = {f: new THREE.Vector3(0, 0, 1), p: new THREE.Vector3(5, 2, 0), c: new THREE.Vector3(5, 2.6, -9), q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI) /* behind the lead, as the ride is */}, it = {water, camera, lead, frame, match, calls, homes, part, scene, river, layer, view, box, own, heard, now, finger, tap, canvas, element, get bridge() { return bridge }, get loads() { return loads }, at: 0, real: 0, /* pictures a second: the sea takes four steps of a sixtieth in one at most (world-clock.js) */ pictures: 60, playing: true, song: "song", thumb: createThumb("person", 7), plays: true, kid: name => layer.kids.find(k => k.className === name), words: () => layer.kids.filter(k => ["word", "told"].includes(k.className) && k.style.opacity > 0).map(k => k.textContent).sort(), bodies: () => life.userData.life[1].more[0].slice(0, 2), ribbons: () => scene.children.find(o => o.userData.lead),
+    step() { const long = 1 / it.pictures, steps = Math.max(1, Math.min(4, Math.round(60 * long))); frame.t += steps / 60; match.settle(); it.real += long; it.at += !it.playing ? 0 : it.creeps ? Math.floor(it.real * 2) > Math.floor((it.real - long) * 2) ? .005 : 0 : long; frame.music = song[Math.floor(it.at * 60) % song.length]; own.p.z += .05; own.c.z += .05; camera.position.copy(own.c); camera.quaternion.copy(own.q); if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix() } lead.position.copy(own.p); lead.velocity.set(0, 0, 3); lead.forward.copy(own.f)
+      river.hear(it.song, song, it.at, it.playing, it.bands); for (let i = 0; i < steps; i++) part.step(frame); part.draw(); river.picture(!it.busy); const v = river.view, c = water.river?.call; if (c?.can && !it.alone) tap(...page.onPage(c.x, c.y, box, sea.highOf(camera.aspect)))
       if (it.more && v.phase === "over" && layer.classList.contains("asks")) it.kid("again").onclick(); if (it.plays && v.phase === "ready" && !it.wait) finger("d", 200, 660); if (it.plays && v.phase === "playing") { const m = {s: bridge.match.s, send: finger}; it.thumb.look(m, 1 / 60); it.thumb.step(m); it.thumb.step(m) } },
-    async run(seconds, look) { for (let i = 0; i < seconds * 60; i++) { it.step(); if (loads && !river.view.scores) await new Promise(setImmediate); if (look?.() === false) return true } return false }}
+    async run(seconds, look) { for (let i = 0; i < seconds * it.pictures; i++) { it.step(); if (loads && !river.view.scores) await new Promise(setImmediate); if (look?.() === false) return true } return false }}
   return it
 }
 
@@ -74,6 +74,25 @@ test("the finger on the heart stays the match's while the sea slides into its pl
   const s = await invited(); s.box.top = -52; s.step(); assert.ok(s.tap(...s.on(), {stays: true})); let n = 0; await s.run(5, () => { s.box.top = Math.min(0, -52 + n++); return s.bridge.view.phase !== "playing" }); assert.equal(s.box.top, 0)
   assert.equal(s.bridge.view.phase, "playing", "no second touch is needed"); s.step(); const {finger} = s.bridge.match.s, was = [finger.x, finger.y]; assert.ok(finger.down); for (let i = 0; i < 30; i++) s.step(); assert.ok(finger.down && !(finger.until >= 0)); assert.deepEqual([finger.x, finger.y], was)
 })
+test("the way in lasts until the line about the recording has stood long enough, the lens moves all the while, and a slow phone does not wait for ever", async () => {
+  for (const [need, least, most] of [[3, 2.9, 3.3], [0, 1.7, 2.1], [-3, page.READING, page.READING + 1]]) { // the last one: a line that never comes
+    const s = await invited(); s.tap(...s.on(), {stays: true}); let at = 0, still = 0, was = s.camera.position.clone(), left = Math.abs(need), early = false, told = false
+    await s.run(9, () => { if (s.bridge && !told) { told = true; Object.defineProperty(s.bridge, "unread", {get: () => left}) } if (s.river.view.phase === "playing") return false; at += 1 / 60; if (at > .1 && need > 0) left = Math.max(0, left - 1 / 60); early ||= s.water.river.shown === 1 && s.water.river.left > 0
+      if (at > .2 && need) { still = was.distanceTo(s.camera.position) < 1e-4 ? still + 1 : 0; assert.ok(still < 20, `the picture stands still after ${at} s`) } was = s.camera.position.clone() })
+    assert.ok(at > least && at < most, `${need} s to read: ${at} s`); assert.equal(early, false, "the lens is never up before the line was read") }
+})
+test("the browser's own bar may come or go on the way in: the finger stays, and plays from its place on the glass", async () => {
+  for (const [from, to] of [[844, 780], [780, 844]]) { const s = await invited({high: from}); assert.ok(s.tap(...s.on(), {stays: true})); let n = 0, last = null
+    await s.run(6, () => { if (++n > 40) { s.box.height = from + (to - from) * Math.min(1, (n - 40) / 20); s.camera.aspect = s.box.width / s.box.height } last = [150, 600]; s.layer.on.pointermove({clientX: 150, clientY: 600, pointerId: 1, isPrimary: true, target: s.layer}); return s.river.view.phase !== "playing" })
+    assert.equal(s.river.view.phase, "playing", `${from} to ${to}`); s.step(); const {finger} = s.bridge.match.s, [x, y] = page.onPlane(...last, s.box, sea.highOf(s.box.width / s.box.height)); assert.ok(finger.down && Math.hypot(finger.x - x, finger.y - y) < .1 && !(finger.until >= 0), JSON.stringify([finger, x, y])) }
+})
+test("what is won rises beside the three scores and never lies on one, on every phone", async () => {
+  // The room a number takes: digits and "+" are .6 of its size wide, and the digits .74 high.
+  const room = n => { const [, x, y, k] = n.style.transform.match(/translate\((.+?)px,(.+?)px\) scale\((.+?)\)/).map(Number); return {x, y, w: n.textContent.length * .6 * 40 * k / 2, h: .74 * 40 * k / 2} }
+  for (const [wide, high] of [[300, 640], [320, 568], [360, 584], [412, 860]]) { const s = around({wide, high}); let flights = 0, near = 0
+    await s.run(150, () => { const all = n => s.layer.kids.filter(k => k.className === n && k.style.opacity > 0); for (const f of all("fly")) { flights++; const a = room(f); for (const it of all("score")) { const b = room(it); near += Math.abs(a.x - b.x) < a.w + b.w && Math.abs(a.y - b.y) < a.h + b.h } } return s.river.view.phase !== "over" || s.river.view.over < 1 })
+    assert.ok(flights > 100); assert.equal(near, 0, `${wide}x${high}: a number lies on a score in ${near} of ${flights} pictures`) }
+})
 test("the notice about the recording is there from the touch on the heart, unless a dialog of the radio covers it, and the way in can be left", async () => {
   const s = await invited(); s.tap(...s.on()); await s.run(.1); assert.equal(s.readable(), true); s.dialog = true; assert.equal(s.readable(), false); s.dialog = false
   s.kid("out").onclick(); assert.equal(s.river.on, false); assert.equal(s.calls.at(-1), "give"); assert.deepEqual(s.homes, [true, false]); await s.run(1); assert.ok(s.camera.position.equals(s.own.c)); assert.equal(s.ribbons().visible, false)
@@ -91,6 +110,16 @@ test("nobody is invited in the first minute, twice in one song, or soon after th
   const next = around({store}); next.alone = true; let songs = 0, came = false; for (; songs < 9 && !came; songs++) { next.song = "later " + songs; await next.run(40, () => { came ||= !!next.water.river?.call?.shown }) } assert.equal(songs, 3, "it is still rare on the next day")
   assert.ok(CALL.rests.every((n, i) => !i || n > CALL.rests[i - 1])); const tact = call.createTact(store, CALL); tact.song("a"); tact.hears(99); tact.taken(); assert.equal(tact.may, false); tact.song("b"); assert.equal(tact.may, true, "one touch, and all is forgotten")
   for (const bad of [null, "x", "{}", '{"left":-3,"rest":1e9}', '{"left":"2"}']) { const t = call.createTact({getItem: () => bad, setItem() { throw Error("full") }}, CALL); t.song("a"); assert.ok(t.rest <= CALL.rests.at(-1)); t.ignored(); assert.equal(t.left, 1) }
+})
+test("a slow phone waits no longer for its heart than a quick one, and one on which nobody could play has none", async () => {
+  const came = async (pictures, numbers = {first: CALL.first}) => { const s = around({numbers}); s.alone = true; s.pictures = pictures; let at = null; await s.run(200, () => { if (s.water.river?.call?.shown) { at = s.real; return false } }); return {at, s} }
+  for (const n of [60, 30, 20]) { const {at} = await came(n); assert.ok(at >= CALL.first && at < CALL.first + 1, `at ${n} pictures a second it comes after ${at} s`) }
+  for (const n of [12, 6]) { const {at, s} = await came(n); assert.equal(at, null, `none at ${n}`); assert.deepEqual(s.calls, [], "and the sea is not even asked"); s.pictures = 60; assert.ok(await s.run(page.COUNTED * 2 + 2, () => !s.water.river?.call?.shown), "but when the pictures are quick again it comes") }
+  // One long picture between quick ones is no slow phone, and a sleep is no listening.
+  const s = around({numbers: {first: CALL.first}}); s.alone = true; await s.run(30); s.real += 300; await s.run(28); assert.ok(s.calls.includes("ask"), "the water is looked for before the minute is over"); assert.ok(!s.water.river?.call, "and the heart waits for its end"); await s.run(3, () => !s.water.river?.call?.shown); assert.ok(s.water.river?.call?.shown); assert.ok(page.PICTURES > 15, "above this the sea's clock is true")
+})
+test("the match follows the song also when there are few pictures", async () => {
+  const s = around(); await s.run(12, () => s.river.view.phase !== "playing"); s.pictures = 12; const {match} = s.bridge, was = match.time, at = s.real; await s.run(20, () => s.river.view.phase === "playing"); assert.ok(s.real - at > 15); assert.ok(Math.abs((match.time - was) / 120 - (s.real - at)) < .2, `${(match.time - was) / 120} s of the match in ${s.real - at} s`)
 })
 test("whoever could not see it has not left it alone: a page that is hidden, a song that stops, another thing in the sea", async () => {
   for (const [name, stop] of Object.entries({hidden: s => { s.view.document.hidden = true; s.heard.visibilitychange(); s.view.document.hidden = false }, pause: s => { s.playing = false }, busy: s => { s.busy = true }, lost: s => { s.match.give() }})) {
@@ -169,6 +198,15 @@ test("the sentence about the recording is not one of the numbers, which stay uns
 })
 test("a match does not outlast a radio that has long been silent, also when the sea's own clock stood still", async () => {
   const s = around(); await s.run(20); assert.equal(s.river.view.phase, "playing"); s.playing = false; await s.run(.5); s.real += 30; await s.run(.1); assert.equal(s.river.on, false); assert.equal(s.calls.at(-1), "give")
+})
+test("a match never swims past the end of its water, though the sound only creeps and no beat comes to end it", async t => {
+  t.mock.timers.enable({apis: ["setTimeout"]}); for (const pictures of [60, 20]) { const s = around(); s.pictures = pictures; await s.run(20); assert.equal(s.river.view.phase, "playing"); s.creeps = true; let least = 1e9, had = null; const {match} = s, {evening} = s.bridge.career
+    assert.ok(await s.run(300, () => { if (match.state !== "playing") return false; least = Math.min(least, match.ready.length - match.gone); had = [...s.river.view.scores] }), "it ends"); assert.ok(least > 0 && least < 5.2, `${least} m of water were left`)
+    assert.equal(s.calls.at(-1), "give"); assert.equal(s.water.river, null); assert.equal(s.bridge.match.s.left, 1); assert.equal(s.bridge.career.evening, evening, "nobody has lost"); assert.deepEqual(s.words(), [page.soFar(had)]); s.step(); assert.ok(s.camera.position.equals(s.own.c), "the lens is the sea's"); t.mock.timers.tick(page.FAREWELL * 1000); assert.ok(!s.river.on && !s.layer.classList.contains("on")) }
+})
+test("whoever takes the heart and lays the phone down gives the water back, and a touch starts the wait anew", async () => {
+  const s = around(); s.wait = true; await s.run(page.REST + 6); assert.equal(s.river.view.phase, "ready"); await s.run(page.IDLE - 10); assert.ok(s.river.on); s.heard.pointerdown({clientX: 5, clientY: 5, target: s.kid("line")}); await s.run(page.IDLE - 1); assert.ok(s.river.on, "a touch on the line about the recording counts too")
+  await s.run(2); assert.equal(s.river.on, false); assert.equal(s.calls.at(-1), "give"); assert.ok(!(s.kid("told").style.opacity > 0), "without a word of loss"); assert.equal(s.bridge.career.evening, 1); assert.ok(!s.layer.classList.contains("on")); assert.deepEqual(s.homes, [true, false])
 })
 test("before the first touch one reads who one is and what to do, and the word goes with the touch", async () => {
   const s = around(); s.wait = true; await s.run(12); const {words} = s; assert.deepEqual(words(), ["Hold on!", "You"]); s.wait = false; await s.run(.5); assert.ok(!words().includes("You"))

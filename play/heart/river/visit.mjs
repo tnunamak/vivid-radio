@@ -15,6 +15,7 @@ import{createBridge}from"./bridge.mjs"
 //                                              station: ()=>which station is heard: "" for what everybody can hear, a name for a listener's own, null if nobody knows
 //   visit.begin({room,seconds},water.match)    somebody enters, or wants another match, for which the page asks for so much calm water
 //   visit.touch, picture, stop, view, stream   as on the bridge
+//   visit.unread                               seconds the line must still stand before the first match of a visit would be recorded; 0 for later ones, and if nothing is recorded anyway. The page makes the way in last so long
 //
 // Nothing is recorded that nobody was told of: a match counts only if the line could be read for READS seconds before its first touch. Before that the recorder begins nothing: whoever plays at once, or leaves again, leaves no trace.
 // A recording holds the song's beats, so it tells which song was heard. A song made for one listener points to them, so on their own station nothing is recorded before they say yes (consent.mjs, own).
@@ -33,7 +34,7 @@ export function createVisit({cuesFrom,line=null,sound=null,readable=()=>true,sta
   const bridge=createBridge({cuesFrom}),{view}=bridge,consent=consentOf(keep),memory=saved("river",1,read,both),desk=createDesk({keep}),page=()=>bridge.match
   const waits=()=>view.phase==="asking"||view.phase==="ready",runs=()=>view.phase==="playing"||view.phase==="held"
   // make, recorder: how to make one, and the one there is. joined: it hears of this match. seen: how long the line could be read.
-  let make=null,asked=false,recorder=null,joined=false,refused=false,at=null,stamp=null,career=read(),water=null,room,long,last=null,seen=0,text=null,button=null
+  let make=null,asked=false,later=false,failed=false,recorder=null,joined=false,refused=false,at=null,stamp=null,career=read(),water=null,room,long,last=null,seen=0,text=null,button=null
   // The sound as the recorder asks for it. It only looks: the machine is the one that the sounds have opened at the last touch, and none is ever asked for before.
   let machine=null,plays=false,into=0,noted=null
   const muted=()=>!!sound&&!(sound.volume()>0),hears={muted,may:()=>may()&&joined,sound:()=>[plays?machine?.state??"none":"paused",machine?.currentTime??0]}
@@ -52,7 +53,7 @@ export function createVisit({cuesFrom,line=null,sound=null,readable=()=>true,sta
   }
   function tell(dt){
     if(!line)return;const on=(waits()||view.phase==="over")&&readable()
-    if(on&&make&&!recorder&&may())try{recorder=make(hears)}catch{make=null}
+    if(on&&make&&!recorder&&may())try{recorder=make(hears)}catch{make=null;failed=true}
     // The time before it was there does not count, nor does a long picture, in which nobody could read.
     const shows=on&&!!(recorder||make&&!may());if(!shows||line.hidden)seen=0;else seen+=Math.min(.25,dt)
     if(line.hidden===shows)line.hidden=!shows;if(shows)say();join()
@@ -77,9 +78,10 @@ export function createVisit({cuesFrom,line=null,sound=null,readable=()=>true,sta
     get match(){return bridge.match},
     /** Where the player stands: {evening, learned, best}. */
     get career(){return career},
+    get unread(){return !line||later||failed||!waits()||!consent.on||!may()?0:Math.max(0,READS-seen)},
     begin({room:free,seconds,seed=crypto.getRandomValues(new Uint32Array(1))[0]>>>1}={},sea=null){
-      if(runs())visit.stop();water=sea;room=free;long=seconds;stamp=consent.stamp();career=memory.load();at=station();bridge.begin({seed,...career,room,seconds},water)
-      if(line&&!asked){asked=true;furnish();load().then(it=>{make=it},()=>{})}
+      if(runs())visit.stop();water=sea;room=free;long=seconds;later=!!desk.game;stamp=consent.stamp();career=memory.load();at=station();bridge.begin({seed,...career,room,seconds},water)
+      if(line&&!asked){asked=true;furnish();load().then(it=>{make=it},()=>{failed=true})}
       // The recorder comes only when the line was read, and hears then what this visit has been so far. The match before, which may be one that is not told of, is gone by then.
       desk.look(page());refused=joined=false;machine=null;desk.wait();if(may())join();else part();if(!desk.game){desk.open("river",page());desk.look(page())}
     },

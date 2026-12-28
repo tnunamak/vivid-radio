@@ -9,6 +9,7 @@ import {LINE, TRAIL, HEART, GLOW} from "./river-lines.js"
 /** When it comes, how long it stays and how it steps back: all of it, in seconds. */
 export const CALL = {
   first: 60, // of a visit in which the song is heard: before that nobody is asked anything
+  early: 20, // so long before that the sea is already asked for calm water, for it needs a while to find some; nobody sees that
   tries: 3, again: 45, // in one song the sea is asked for calm water so often at most, and so long after it had none
   rests: [1, 3, 7, 15], // after it was left alone once, twice, three times, and more often: so many songs without it. One touch, and all is forgotten
   calm: .5, wait: 12, // so long the jellyfish must have been near the middle, before open water; so long that is waited for
@@ -29,7 +30,9 @@ export function createTact(store, numbers = CALL) {
     /** Another song begins. */
     song(next) { if (next === id) return; id = next; tries = 0; quiet = now.rest > 0; if (quiet) { now.rest--; keep() } },
     hears(dt) { heard += dt },
-    get may() { return !quiet && heard >= numbers.first && tries < numbers.tries },
+    /** May the sea be asked for calm water? And may the heart come, once there is some? */
+    get may() { return !quiet && heard >= numbers.first - numbers.early && tries < numbers.tries },
+    get due() { return heard >= numbers.first },
     tried() { tries++ },
     /** Something came between before it could be seen. */
     untried() { tries = Math.max(0, tries - 1) },

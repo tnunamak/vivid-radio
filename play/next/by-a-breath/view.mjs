@@ -14,6 +14,7 @@ import { kelp } from "./kelp.mjs";
 import { jet } from "./throat.mjs";
 import { contact } from "./contact.mjs";
 import { grip } from "./grip.mjs";
+import { weary } from "./water.mjs";
 import { sounding } from "./depth.mjs";
 
 export function motion() {
@@ -27,7 +28,8 @@ export function motion() {
   function watch(s) {
     for (let i = 0; i < 2; i++) {
       const r = s.rings[i];
-      spin[i] += STEP * (2.1 + 3.8 * Math.sqrt(Math.max(.1, r.dh)) / Math.sqrt(r.r));
+      // A ring that nobody steers loses its spin, and one sees it roll out.
+      spin[i] += STEP * (1 - .85 * weary(r, s.sea)) * (2.1 + 3.8 * Math.sqrt(Math.max(.1, r.dh)) / Math.sqrt(r.r));
       if (s.tick % 4 === 0) {
         past[i].unshift(rim(s, i));
         if (past[i].length > 25) past[i].pop();
@@ -51,6 +53,7 @@ export function motion() {
     f.coming = into; f.promise = strength; f.who = who;
     f.forecast = forecast; f.past = past;
     f.spin = spin.map(h => h + (time - s.tick * STEP) * 2.9);
+    f.weary = [0, 1].map(i => weary(s.rings[i], s.sea));
     f.bursts = bursts;
     for (const burst of bursts) burst.age = (s.tick - burst.tick) * STEP + end;
     return arrival(f, s);

@@ -66,6 +66,11 @@ test("a song that nobody knows ends the match kindly after some seconds, and so 
   // Even when the sound goes back while the match is closing.
   const late=sea(),b=listen({water:late,faults:[[50,()=>{late.ends=60}],[56.05,(r,s)=>{s.at-=40}]]});assert.ok(b.t<=59,`${b.t}`)
 })
+test("a sea that has no more water gets a match that ends in what there is, with an opening of the song if one fits",()=>{
+  // The song opens at 35, 70 and 110; the sound is at 10 when the match begins, so 70 is sixty seconds away.
+  for(const[left,at]of[[70,70],[50,null]]){const water=sea(),{ask}=water;let sung=0;water.ask=function(o){if(this.ready){this.refused=true;return false}ask.call(this,o);this.ends=this.t+left;return true}
+    const r=listen({water,each({v,sound}){for(let i=0;i<v.count;i++)if(v.events[i].kind==="opening")sung=sound.at}});assert.ok(water.refused);assert.equal(r.v.phase,"over");assert.equal(r.s.left,0);assert.ok(r.t<water.ends-3&&r.t>water.ends-15,`${r.t} of ${water.ends}`);if(at)assert.ok(Math.abs(sung-at)<.1,`${sung}`)}
+})
 test("more is known of the same song later: the match goes on with it, and opens where the song does",()=>{
   const thin=A.map(r=>({...r}));thin.cues=[];const at=[];listen({rows:thin,faults:[[15,r=>{r.rows=A}]],each({sound,fresh}){for(const r of fresh)if(r[2]<=-5000)at.push(sound.at)}});assert.ok(at.some(t=>Math.abs(t-70)<.1)&&at.some(t=>Math.abs(t-110)<.1),`${at}`)
 })
