@@ -191,6 +191,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
   // after the last mesh has joined. A hidden page may have no pictures at all.
   const jobs = new Set(); let pause = null, tending = false, rested = false, songAt = -1 // rested: rest() is over
   // When nobody sees a stop: the lull inside a dive and the change of song, as for the rare worlds behind a gate (portal.js). A hidden page takes everything anyway.
+  // A joined thing that nobody has asked for waits for one, also while the sea still makes itself ready, and rest() does not wait for it.
   const lull = () => water.dive?.slow || frame.t < songAt ? 0 : covered() ? 1 : Infinity
   const add = (o, aside) => {
     let p = o; while (p && !groups.has(p)) p = p.parent
@@ -199,7 +200,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     else {
       let q = o; while (q && !expected.has(q)) q = q.parent
       const usual = expected.get(q) ?? (() => owner(o) === "song" ? covered() ? 1 : 15 /* under the welcome it goes first, for every visit shows it within seconds. In the open picture it would push out a gate that is coming */ : 60)
-      const need = needs.get(o), fallback = need ? () => Math.min(need.soon(), rested ? lull() : usual()) : usual
+      const need = needs.get(o), fallback = need ? () => Math.min(need.soon(), lull()) : usual
       // The stairs and garden can cast into a picture they are outside.
       group = {items: [], due: () => sighted(o) || o.userData.casting > 0 && sighted(o.parent) ? -1 : fallback()}
     }

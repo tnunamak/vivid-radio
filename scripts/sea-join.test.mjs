@@ -58,6 +58,13 @@ test("what joins before the rest is made ready waits in the same line, one progr
   assert.equal(it.water.match.state, "none"); assert.equal(it.water.match.watch({seconds: 60}), true, "it can look out before its sheets are linked"); it.covered = true; it.rest(); await it.pictures(1500, () => it.own().length === 3 && it.over)
   assert.equal(it.own().length, 3, "the sheets, the current and the ribbons, which come only with the first step"); assert.equal(cost(it, 0) <= 2, true); assert.ok(it.things().length === 3 && it.things().every(o => o.layers.mask), "they may be drawn now")
 })
+for (const parallel of [false, true]) test(`what joins a sea that still makes itself ready ${parallel ? "is built with it beside the pictures" : "stops no open picture there either"}, and the rest does not wait for it`, async t => {
+  const opens = async () => { const it = await page(t, {parallel}); it.lull = false; Object.defineProperty(it.water.dive, "slow", {get: () => it.lull}); await it.begin(); it.rest(); await it.pictures(20); assert.equal(it.over, false, "the sea is ready too soon to tell"); await it.early(); return it }
+  const it = await opens(); await it.pictures(4000, () => it.over); assert.ok(it.over, "the rest waits for what nobody has asked for")
+  if (!parallel) { assert.equal(it.own().length, 0, "it stopped the open picture"); await it.pictures(200); assert.equal(it.own().length, 0); assert.ok(it.things().length === 3 && it.things().every(o => !o.layers.mask)); it.lull = true; await it.pictures(12) }
+  assert.equal(it.own().length, 3); await it.pictures(5); assert.ok(it.things().every(o => o.layers.mask))
+  const asked = await opens(); asked.water.match.ask({seconds: 60}); await asked.pictures(4000, () => asked.own().length === 3); assert.equal(asked.own().length, 3, "whoever has asked needs them soon"); if (!parallel) assert.equal(asked.over, false, "they go before what the sea only guesses")
+})
 for (const parallel of [false, true]) test(`what joins later waits until nobody sees a stop, or until somebody needs it, on a card that builds ${parallel ? "beside" : "between"} the pictures`, async t => {
   const it = await settled(t, {parallel}); await it.early(); await it.pictures(400); assert.equal(it.own().length, 0, "it stopped the open picture"); assert.equal(it.things().length, 3); assert.ok(it.things().every(o => !o.layers.mask))
   let from = it.n; it.sea.next(songOf(300, 9)); await it.pictures(12); assert.equal(it.own().length, 3, "the change of song is a good time"); assert.ok(cost(it, from) <= 1, "two at once"); await it.pictures(5); assert.ok(it.things().every(o => o.layers.mask))
