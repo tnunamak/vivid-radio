@@ -4,9 +4,9 @@ import { night, paper } from "./night.mjs";
 import { swells, tide } from "./tide.mjs";
 import { spray } from "./spray.mjs";
 import { water } from "./water.mjs";
-import { wake, flight } from "./wake.mjs";
+import { wake } from "./wake.mjs";
 import { choosing, tucked, wrap } from "./rules.mjs";
-import { crossing, gesture, parting, tell } from "./signals.mjs";
+import { crossing, gesture, leap, parting, tell } from "./signals.mjs";
 import { lens, smooth } from "./lens.mjs";
 import { choreography, measure } from "./motion.mjs";
 import { aim, paintDiver, pose, thread } from "./divers.mjs";
@@ -33,12 +33,12 @@ export function picture(gl, calm = false) {
   const g = ink(gl), group = choreography(), rival = farPair();
   const texture = paper(gl), sky = night(gl, texture), wave = tide(gl, texture), stars = spray(gl);
   const sea = water(gl), flying = wake();
-  let seed, pan, lastX, pulse, seen;
+  let seed, pan, lastX, pulse, seen, golden = null;
   function reset(s) {
     group.reset(s);
     if (!s.crew) rival.reset(s);
     sea.reset(); flying.reset();
-    pan = pulse = 0; lastX = s.bodies[0].x;
+    pan = pulse = 0; golden = null; lastX = s.bodies[0].x;
     seed = random(s.seed)();
   }
   function tick(s, touches) {
@@ -102,7 +102,7 @@ export function picture(gl, calm = false) {
     }
     g.alpha(1 - v.bow);
     flying.air(g, s, v, end, calm ? 0 : group.camera.rush, pan, calm);
-    flight(g, s, v);
+    golden = leap(g, s, v, golden, calm);
     crossing(g, s, v, a, b, time, people[s.other], people[a.m.next]);
     g.alpha(beaten ? crowd : 1);
     foreground(g, s, v, people, time, first);

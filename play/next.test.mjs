@@ -144,7 +144,7 @@ test("a finished match is followed by a new draw, a restart keeps its own, and t
     assert.deepEqual(visit.runs.map(r => [r.seed, r.end?.how]), [[seeds[0], "over"], [seeds[1], "start"], [seeds[2], undefined]], id); assert.deepEqual(await sure(visit), Array(3).fill("exact"), id); t.diagnostic(id + ": seeds " + seeds.join(", ") + "; " + visit.runs[0].end.why + "; all exact");
   }));
   const { page, swipe } = await open("whiptail"), line = () => page.textContent("#record"), stored = name => page.evaluate(name => JSON.parse(localStorage.getItem("lab:" + name)), name);
-  assert.match(await line(), /^Plays are recorded without names/); assert.ok(await page.isVisible("#record")); await swipe(); const phone = await stored("phone"); await page.click("#off"); assert.deepEqual([await line(), await page.textContent("#off"), await stored("quiet"), await stored("phone")], ["Plays are not being recorded.", "Turn on", true, null]);
+  assert.match(await line(), /^Plays are recorded without names/); assert.ok(await page.isVisible("#record")); await swipe(); const phone = await stored("phone"); await page.click("#off"); assert.deepEqual([await line(), await page.textContent("#off"), await stored("quiet"), await stored("phone")], ["From now on, no plays are recorded.", "Turn on", true, null]);
   await wait(300); const before = (await kept()).length; await swipe(); await page.goto("about:blank"); await wait(500); assert.equal((await kept()).length, before, "something was sent after it was turned off"); assert.ok(phone);
 });
 
@@ -307,7 +307,7 @@ async function reach(page) {
   await big("#mark"); await page.touchscreen.tap(...await page.evaluate(() => { const { x, y, width, height } = document.querySelector("#mark").getBoundingClientRect(); return [x + width / 2, y + height / 2]; }));
   await ready("#record"); assert.equal(await page.textContent("#record"), "Plays are recorded without names, to make the games better."); await big("#off");
   const quiet = () => page.evaluate(() => [localStorage.getItem("lab:quiet"), localStorage.getItem("lab:phone")]);
-  await page.locator("#off").tap({ timeout: 2000 }); assert.deepEqual(await quiet(), ["true", "null"]); assert.equal(await page.textContent("#record"), "Plays are not being recorded."); await page.locator("#off").tap({ timeout: 2000 }); assert.equal((await quiet())[0], "false");
+  await page.locator("#off").tap({ timeout: 2000 }); assert.deepEqual(await quiet(), ["true", "null"]); assert.equal(await page.textContent("#record"), "From now on, no plays are recorded."); await page.locator("#off").tap({ timeout: 2000 }); assert.equal((await quiet())[0], "false");
 }
 test("while a game runs there is one sign over it, and the line about recording and its switch are one touch away in every game", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
   const { browser, url } = await lab(t), context = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true }), page = await context.newPage(), ready = () => page.waitForFunction(() => !document.querySelector("header").className && document.querySelector("iframe")?.contentWindow.playing?.s);

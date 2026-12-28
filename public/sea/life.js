@@ -16,7 +16,7 @@ export function create(ctx) {
   const loop = (n, reach, high, near, deep) => { const s = flip(), tilt = mix(-.9, .9), lift = random() * 6.28; return Array.from({length: n}, (_, i) => { const a = i / n * Math.PI * 2, r = mix(.75, 1.2); return [s * Math.cos(a) * reach * r, high * (Math.sin(a * 2 + lift) * .7 + Math.sin(a + tilt * 3) * .7), near + (deep - near) * (.5 + .5 * Math.sin(a + tilt)) * r] }) }
   const away = () => { const a = random() * 6.28, h = mix(-20, 20); return [Math.cos(a) * 30, h, Math.abs(Math.sin(a)) * 24 + 12] }
   const mood = () => { const s = [2, 1, 3]; for (let i = 2; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [s[i], s[j]] = [s[j], s[i]] } return s.filter(k => k !== 2) }
-  const stage = {free: 14 + 20 * random(), who: null, meet: null, beasts: []} // only one school at a time makes a great shape, or goes to meet the lead
+  const stage = {free: 14 + 20 * random(), who: null, meet: null, beasts: ctx.water.beasts = []} // only one school at a time makes a great shape, or goes to meet the lead
   const schools = [
     createSchool(ctx, {...kinds.ember, count: many(1500), shy: 1.9, dims: [2.6, 1.6, 1.8], clear: 2, size: .15, segments, at: .52, phase: random(), pace: 1.5, home: away(), stage, forms: mood(), mill: mix(1.5, 2.1), great: mix(5, 6.5), loop: loop(8, 7, 3.6, 4, 12)}),
   ]

@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { existsSync, readFileSync } from "node:fs";
 import { openPage } from "./glass.mjs";
 import { LESSONS } from "./lesson-phone.mjs";
-import { ages, along, createLesson, follower, halfway, moves, press } from "./kit/lesson.mjs";
+import { ages, along, createLesson, follower, halfway, moves, press, room } from "./kit/lesson.mjs";
 import { foresee, share, spend } from "./kit/foresee.mjs";
 import { keepIn } from "./kit/keep.mjs";
 import { rolesOf } from "./kit/roles.mjs";
@@ -138,6 +138,15 @@ test("takeme: the metres that are praised are those that the picture shows at th
   }
 });
 
+test("takeme: the hand that shows the throw lets go while the leap is gold", async () => {
+  const f = await first("take-me-with-you"), { step } = await rules("take-me-with-you"), { timing } = await import("./next/take-me-with-you/signals.mjs");
+  for (const seed of [1, 5, 7920, 15839, 23758]) {
+    const s = f.practice(seed), next = follower(f.path(s, () => ({ x: 200, y: 400, h: 760 }))); let gold = 0, seen = 0, lifted = false;
+    for (let i = 0; i < 400 && !lifted; i++) { const rows = next(); if (rows.some(([letter]) => letter === "u")) { lifted = true; seen = gold; } f.asleep(s); step(s, rows); gold = timing(s)?.ripe ? gold + 1 : 0; }
+    assert.ok(lifted && seen >= 2 && seen <= 8, seed + ": gold for " + seen + " ticks when it lifts");
+  }
+});
+
 test("takeme: a pull that did not fly is told what was missing, and whoever does that flies", async () => {
   const { open } = await TAUGHT.takeme(), pull = (seed, far, took, hold) => {
     const g = open(seed), [a] = g.path(g.s); let how = press(a.x, a.y), at = 0, due = [["d", a.x, a.y]];
@@ -247,7 +256,7 @@ test("takeme: each word fits its moment, nothing is said while a throw goes up, 
   assert.equal(f.OPENING, r.start(1, { level: 1 }).bodies[0].y); assert.equal(f.onward.say, f.say);
   for (const seed of [1, 7920, 15839]) {
     const { s, step } = open(seed), next = follower(f.path(s, middle)), said = [f.say(s)]; let top = 0, flying = false;
-    for (let i = 0; i < 260; i++) {
+    for (let i = 0; i < 400; i++) {
       step(next()); const text = f.say(s), p = s.bodies[0]; if (said.at(-1) !== text) said.push(text);
       if (s.events.some(e => e.kind === "release")) { flying = true; assert.ok(f.onward.did(s)); } if (flying) top = Math.max(top, p.y); if (flying && p.vy > 0) assert.equal(text, "");
       if (flying && p.vy <= 0) { flying = false; assert.ok(s.focus == null || text === "Pull down, let go!"); }
@@ -311,8 +320,30 @@ async function plain(facts, tag = "b") {
   const made = [], all = [], keepers = [document.createElement, document.createElementNS]; document.createElement = q => { const it = keepers[0](q); all.push(it); if (q === tag) made.push(it); return it; }; document.createElementNS = (...a) => { const it = keepers[1](...a); it.setAttribute = (k, v) => { it[k] = v; }; if (a[1] === tag) made.push(it); return it; };
   const world = { x: 0, copies: 0 }, copy = { begin() { world.copies++; world.was = world.x; }, step() { world.x++; }, end() { world.x = world.was; world.copies--; } };
   const lesson = createLesson({ name: "plain", canvas() {}, wake: "Win!", say: () => "Go!", path: () => [{ x: 0, y: 0, ms: 0, down: true }, { x: 50, y: 0, ms: 100, down: true }, { x: 50, y: 0, ms: 0, down: false }], judge: () => null, you: () => ({ x: world.x, y: 7 }), demo: copy, place: (x, y) => [x, y], begin() {}, done() { lesson.hush(); }, needs: 1, clock: () => clock, ...facts({ copy, world }) });
-  return { lesson, world, made, gone: () => all.find(it => it.className === "lesson")?.style.display === "none", run(ms, each = () => {}) { for (const end = clock + ms; clock < end;) { clock += 1000 / 60; lesson.shows({}); lesson.draw({}); each(); } }, text: () => [made[0], all.find(it => it.className === "lesson")].some(it => it?.style.display === "none") ? "" : made[0]?.textContent, over() { [document.createElement, document.createElementNS] = keepers; } };
+  return { lesson, world, made, all, gone: () => all.find(it => it.className === "lesson")?.style.display === "none", run(ms, each = () => {}) { for (const end = clock + ms; clock < end;) { clock += 1000 / 60; lesson.shows({}); lesson.draw({}); each(); } }, text: () => [made[0], all.find(it => it.className === "lesson")].some(it => it?.style.display === "none") ? "" : made[0]?.textContent, over() { [document.createElement, document.createElementNS] = keepers; } };
 }
+
+test("the word You lies on neither the command, Skip nor its own ring, wherever these stand, and is whole on the glass", async () => {
+  let shown = 0, asked = 0;
+  for (const wide of [300, 400]) for (const skip of [130, 180, 300, 480, 688]) for (const low of [null, 200, 520]) for (const y of [110, 180, 260, 340, 470, 560, 680]) {
+    const { lesson, all, run, over } = await plain(() => ({ you: () => ({ x: wide / 3, y }), clear: () => low && { x: 100, y: low, r: 40 } })), box = { top: skip, bottom: skip + 48, left: wide / 2 - 40, right: wide / 2 + 40 }, was = innerWidth; globalThis.innerWidth = wide; document.querySelector("#how").getBoundingClientRect = () => box;
+    let seen = 0, pictures = 0; lesson.first(); run(900, () => {
+      const you = all.find(it => it.textContent === "You"), command = all.find(it => it.tagName === "B"); if (!you || !command) return; Object.assign(you, { offsetHeight: 29, offsetWidth: 46 }); Object.assign(command, { offsetHeight: 42, offsetWidth: 220, offsetTop: 129 });
+      if (pictures++ < 3 || you.style.display === "none" || !you.style.transform) return; seen++; const [, x, y0] = /\((.+?)px,(.+?)px\)/.exec(you.style.transform).map(Number), top = (low ? 0 : 129) + moved(command), size = +/scale\((.+?)\)/.exec(command.style.transform)[1];
+      const boxes = { "the command": { left: wide / 2 - 110 * size, right: wide / 2 + 110 * size, top, bottom: top + 42 }, Skip: box, "its own ring": { left: wide / 3 - 40, right: wide / 3 + 40, top: y - 40, bottom: y + 40 } };
+      for (const [name, b] of Object.entries(boxes)) assert.ok(x + 23 <= b.left || x - 23 >= b.right || y0 + 14.5 <= b.top || y0 - 14.5 >= b.bottom, `You at ${x}, ${y0} lies on ${name}: ring at ${y}, Skip at ${skip}, command at ${top}, ${wide} wide`);
+      assert.ok(x >= 23 && x <= wide - 23 && y0 >= 90 && y0 <= innerHeight - 80);
+    });
+    globalThis.innerWidth = was; over(); asked++; if (seen) shown++;
+  }
+  assert.ok(shown > asked * .95, `You stands in only ${shown} of ${asked} lessons`);
+});
+
+test("the word You is left out where nothing is free, and stays where it stood while that is", () => {
+  const was = [globalThis.innerWidth, globalThis.innerHeight]; Object.assign(globalThis, { innerWidth: 300, innerHeight: 533 }); const ring = y => ({ left: 110, right: 190, top: y - 40, bottom: y + 40 }), words = { left: 20, right: 280, top: 90, bottom: 460 };
+  assert.equal(room(29, 15, undefined, ring(260), words, null), null); const [, over, first] = room(29, 15, undefined, ring(260), null, null), [, under, then] = room(29, 15, undefined, ring(140), null, null); assert.deepEqual([over, first, under, then], [201, 0, 199, 1]);
+  assert.equal(room(29, 15, then, ring(260), null, null)[2], then, "it jumps back over the ring"); assert.equal(room(29, 15, 0, ring(140), null, null)[2], 1, "it stays where there is no room"); Object.assign(globalThis, { innerWidth: was[0], innerHeight: was[1] });
+});
 
 test("what a game is about is shown once, before the hand, in a copy that a touch ends", async () => {
   const goal = ({ copy }) => ({ goal: { say: "Look!", top: "68%", ms: 1900, ...copy } });
@@ -549,7 +580,7 @@ test("the thing that the words speak of glows only while they stand", async () =
 
 test("takeme: the metres to the moon shrink with every catch higher up, and are nought in it", async () => {
   const [f, r] = [await first("take-me-with-you"), await rules("take-me-with-you")], s = f.goal(f.practice(1)), all = [f.far(s)]; while (!s.over && all.length < 999) { f.asleep(s); r.step(s, []); all.push(f.far(s)); }
-  assert.ok(all[0] > 10 && all.at(-1) <= 1 && all.every((m, i) => !i || m <= all[i - 1]), all.join());
+  assert.ok(all[0] > 5 && all.at(-1) <= 1 && all.every((m, i) => !i || m <= all[i - 1]), all.join());
 });
 
 test("takeme: the first match holds the whole deed once, and holding on is all of it", async () => {

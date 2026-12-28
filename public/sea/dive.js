@@ -85,7 +85,7 @@ export function create(ctx) {
       // and the director reads the next one before this part takes its step.
       if (!chosen && cues?.length) { chosen = []; const open = cues.filter(c => c.t > songAt + 14), top = Math.max(...open.map(c => c.size)), first = open.find(c => c.size > top - .06); for (const c of [first, ...open.sort((a, b) => b.size - a.size)]) if (c && chosen.length < 2 && (!chosen.length || c.size > .8) && chosen.every(x => Math.abs(x.t - c.t) > 60)) chosen.push(c); chosen.sort((a, b) => a.t - b.t) }
       while (chosen?.length && chosen[0] !== first.cue && chosen[0].t < t - .1) chosen.shift()
-      const far = Math.log(SPECK * STAND / Math.max(1, camera.position.distanceTo(lead_.copy(lead.position)) - .6)), free = !((water.free ?? 0) > .02 || water.looks) // worlds that meet do not stop it: it falls from among them
+      const far = Math.log(SPECK * STAND / Math.max(1, camera.position.distanceTo(lead_.copy(lead.position)) - .6)), free = !((water.free ?? 0) > .02 || water.looks || water.match?.on) // worlds that meet do not stop it: it falls from among them
       const scored = TEST.at === null && cues?.length
       const signal = TEST.at !== null ? t >= TEST.at && dive.count === 0 : !scored && release && (planned?.size ?? promised) > .78 && t - last > 55 && t > 12
       const cue = first.cue ?? (scored ? chosen[0] : signal ? {t} : null)

@@ -1,5 +1,6 @@
 // What the recorder promises: a visit can be seen again by somebody who was not there, and
 // nobody who plays can tell that it is being written down.
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -362,4 +363,8 @@ test("in every order of matches, switches on three pages, ratings, runs put down
   for (const quiet of [false, true]) { await walk(STEPS, 5, quiet, []); await walk(MORE, 4, quiet, []); }
   // The longer ways: a run put down, a phone that did not take the "off", and what comes after.
   for (const from of [["root", "stuck", "turn", "stuck"], ["root", "carry", "full", "turn"], ["root", "end", "stuck", "turn", "stuck"], ["root", "stuck", "turn", "stuck", "carry", "reload"], ["root", "stuck", "turn", "stuck", "leap", "end", "reload"]]) await walk(LATE, from.length + 3, false, from); t.diagnostic(all + " orders, " + kept + " matches that had to come"); assert.ok(kept > 1000);
+});
+
+test("wherever a piece is sent from, no cookie and no address of the page go with it", () => {
+  for (const name of ["app.mjs", "next/page.mjs", "heart/river/visit.mjs"]) { const code = readFileSync(new URL(name, import.meta.url), "utf8"), post = code.slice(code.indexOf("api/trace")).slice(0, 420); assert.match(post, /credentials: ?"omit"/, name); assert.match(post, /referrerPolicy: ?"no-referrer"/, name); assert.doesNotMatch(code, /sendBeacon/, name); }
 });
