@@ -25,10 +25,10 @@ test("the water waits for whoever still thinks: the start stays with the lead, a
   it.match.take(); const g = player(it); let n = 0; while (g.gone < 160) { it.step(); g.step(); if (++n % 20 === 0 && g.settled) assert.ok(sight(it, g) > .3, `${g.gone.toFixed()} m`) } it.sea.dispose()
 })
 
-test("a start that goes along while a longer way is still being looked through leaves no gap in it", async () => {
-  const {by, doors} = pushed(), it = open(10, {doors}); it.run(start(10)); assert.ok(await look(it, 60)); const r = it.match.ready, from = V().copy(r.from), way = V().copy(r.way), old = r.length + 240 // so far it has been looked through
-  const w = bring(it, from.clone().addScaledVector(way, old + 14), 1.7, 5); assert.equal(it.match.ask({seconds: 120}), true); by.copy(way).multiplyScalar(90); it.step(); assert.equal(it.match.state, "ready"); assert.ok(from.distanceTo(V().copy(r.from)) > 80, "the start did not go along")
-  for (let i = 0; i < 60; i++) it.step(); by.set(0, 0, 0); it.match.take(); const g = player(it), ahead = () => V(...w.at).sub(g.base).dot(way); do { it.step(); g.step() } while (!it.water.atlas.homes?.has(w.id) && !it.water.atlas.hidden?.has(w.id) && ahead() > 130); assert.ok(it.water.atlas.homes?.has(w.id) || it.water.atlas.hidden?.has(w.id), "a world stands in the way, and nobody knows"); it.sea.dispose()
+test("the start goes along with the lead only as far as the whole way and 240 m more are known", async () => {
+  const {by, doors} = pushed(), it = open(10, {doors}); it.run(start(10)); assert.ok(await look(it, 60)); const r = it.match.ready, way = V().copy(r.way), knows = () => assert.ok(it.match.sure >= r.length + 240, `${it.match.sure.toFixed()} m of ${r.length.toFixed()} are known`)
+  knows(); assert.equal(it.match.ask({seconds: 120}), true); while (it.match.sure < r.length + 240) it.step(); assert.equal(it.match.state, "ready"); knows(); const from = V().copy(r.from), length = r.length; by.copy(way).multiplyScalar(90); it.step(); assert.equal(it.match.state, "ready"); assert.ok(from.distanceTo(V().copy(r.from)) > 80, "the start did not go along"); assert.equal(r.length, length); knows()
+  by.setLength(135); it.step(); assert.equal(it.match.state, "looking", "it went further than anybody has looked"); it.sea.dispose()
 })
 
 test("a lead that is elsewhere by the end of the last look has its new line looked at", () => {
@@ -45,9 +45,9 @@ test("a world that has come into the line to the start since it was looked at se
 
 test("what a longer ask has not looked through yet lies far ahead, also for a game that sets off in the same step", async () => {
   for (const twice of [false, true]) {
-    const {by, doors} = pushed(), it = open(10, {doors}); it.run(start(10)); assert.ok(await look(it, 60)); const r = it.match.ready, from = V().copy(r.from), way = V().copy(r.way), put = s => bring(it, from.clone().addScaledVector(way, s), 1.7, 5), away = w => it.water.atlas.hidden?.has(w.id) || it.water.atlas.homes?.has(w.id)
-    const first = put(r.length + 254); let second = null; assert.equal(it.match.ask({seconds: 120}), true)
-    if (twice) { by.copy(way).multiplyScalar(90); it.step(); second = put(120 * 5.2 + 254); assert.equal(it.match.ask({seconds: 240}), true); by.addScaledVector(way, 3); it.step(); assert.equal(it.match.state, "ready"); assert.ok(from.distanceTo(V().copy(r.from)) > 80); by.set(0, 0, 0) }
+    const {by, doors} = pushed(), it = open(10, {doors}); it.run(start(10)); assert.ok(await look(it, 60)); const r = it.match.ready, from = V().copy(r.from), way = V().copy(r.way), away = w => it.water.atlas.hidden?.has(w.id) || it.water.atlas.homes?.has(w.id)
+    const next = () => { const w = bring(it, V().copy(r.from).addScaledVector(way, it.match.sure + 14), 1.7, 5); assert.ok(w); return w }, first = next(); let second = null; assert.equal(it.match.ask({seconds: 120}), true) // just behind what is known
+    if (twice) { while (it.match.sure < r.length + 240) it.step(); by.copy(way).multiplyScalar(90); it.step(); second = next(); assert.equal(it.match.ask({seconds: 240}), true); by.addScaledVector(way, 3); it.step(); assert.equal(it.match.state, "ready"); assert.ok(from.distanceTo(V().copy(r.from)) > 80); by.set(0, 0, 0) }
     assert.equal(it.match.take(), true); const g = player(it); while (!(away(first) && (!second || away(second)))) { it.step(); g.step(); assert.ok(g.gone + (twice ? 90 : 0) < r.length, "it was never found"); for (const w of [first, second]) if (w && !away(w)) { const s = V(...w.at).sub(g.base).dot(way); assert.ok(s > 130, `${s.toFixed()} m ahead, and nobody knows`) } }
     it.sea.dispose() }
 })
@@ -63,7 +63,14 @@ test("the many wonders' places along a long way are asked in turns, not all in o
   assert.equal(it.match.state, "ready"); assert.ok(most > 30 && most < 80, `${most} samples in one step, with the search over`); it.sea.dispose()
 })
 
-test("water that nobody has looked through yet is looked through before it comes near, by rule", async () => {
-  const it = open(10); it.run(start(10)); assert.ok(await look(it, 60)); it.match.take(); it.step(); assert.equal(it.match.ask({seconds: 1200}), true); it.step(); const before = it.match.sure; assert.ok(before < it.match.ready.length, "it was all looked through in one step, so nothing is shown here")
-  it.match.gone = before - 131; it.step(); assert.ok(it.match.sure < it.match.ready.length); it.match.gone = before - 129; it.step(); assert.ok(it.match.sure > it.match.ready.length, `only ${it.match.sure.toFixed()} m are known`); it.sea.dispose()
+test("a longer loan is only given while 240 m are known, and then the longest one is looked through long before the game is there", async t => {
+  let longest = 0, nearest = 999
+  for (const seed of [3, 10, 11]) {
+    const it = open(seed); it.run(start(seed)); assert.ok(await look(it, 60)); it.match.take(); const r = it.match.ready, known = it.match.sure; assert.ok(known >= r.length + 240, "at the end of the way it could not go on"); for (let i = 0; i < 60; i++) it.step() // what stood in the way is seen to, as in a match
+    const words = JSON.stringify(r), rest = gone => 1200 - gone / r.speed - .01; it.match.gone = known - 239; assert.equal(it.match.ask({seconds: rest(known - 239)}), false); assert.equal(JSON.stringify(r), words); assert.equal(it.match.state, "playing"); assert.ok(!it.match.refused)
+    it.match.gone = known - 240; assert.equal(it.match.ask({seconds: rest(known - 240)}), true); assert.ok(r.length > 6200); assert.equal(it.match.ask({seconds: 30}), true) /* a shorter one changes nothing */; let n = 0, most = 0
+    while (it.match.sure < r.length) { it.match.gone += r.speed / 60; it.step(); n++; most = Math.max(most, it.match.spent); assert.ok(n < 150, "it takes too long") }
+    longest = Math.max(longest, n); nearest = Math.min(nearest, known - it.match.gone); assert.ok(known - it.match.gone > 220, `what is new was only ${(known - it.match.gone).toFixed()} m ahead`); assert.ok(most <= BUDGET, `${most} samples in one step`); it.sea.dispose()
+  }
+  t.diagnostic(`the longest loan is looked through in ${longest} steps, and what is new in it is still ${nearest.toFixed()} m ahead then`)
 })

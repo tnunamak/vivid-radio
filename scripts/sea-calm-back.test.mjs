@@ -52,3 +52,12 @@ test("a world that is set aside is there at once, for whoever asks in the same s
   check = () => { const p = g.base.clone().addScaledVector(g.way, 150); water.clear(p.x, p.y - 15, p.z) /* so a list of what is there is kept, as the crowd keeps one */; for (const w of settled(it)) if (!known.has(w.id)) { known.add(w.id); n++; const [x, y, z] = w.first, middle = water.atlas.distance(w, ...w.at) - w.fur; assert.ok(Math.abs(V(...w.at).distanceTo(V(w.x, w.y, w.z))) < 3, "it is still where it was"); assert.ok(water.clear(...w.at) < middle + .05, "nobody finds it in its new place"); assert.ok(water.clear(x, y, z) > -w.R * .5, "it is still found in its old place") } }
   while (g.gone < 200) { it.step(); g.step() } assert.ok(n > 5); it.sea.dispose()
 })
+
+test("a list of who is near that was made before still knows every world that is set aside since", () => {
+  // A list reaches 125 m round the place it was made for and serves 20 m round it, water.clear looks 60 m far, and a world is moved 46 m at the most: whoever matters is in it, and its place is fresh.
+  const it = open(7); it.run(20); const {water} = it, {atlas} = water, p = it.lead.position.clone().add(V(400, 0, 0)), all = []; water.clear(p.x, p.y, p.z); atlas.centres(p.x, p.y, p.z, 125, it.t, w => { const d = p.distanceTo(V(w.x, w.y, w.z)); if (!w.vast && d > 75 && d < 120) all.push(w) }); all.sort((a, b) => p.distanceTo(V(b.x, b.y, b.z)) - p.distanceTo(V(a.x, a.y, a.z))); assert.ok(all.length > 5)
+  let nearer = 0
+  for (const old of all) { const to = p.clone().sub(V(old.x, old.y, old.z)).normalize(), q = p.clone().addScaledVector(to, -19), before = water.clear(...q), w = atlas.settle(old, [old.x + to.x * 46, old.y + to.y * 46, old.z + to.z * 46], it.t); atlas.hidden ??= new Set()
+    let least = 60; atlas.centres(...q, 130, it.t, o => { atlas.pose(o, it.t); least = Math.min(least, atlas.distance(o, ...q) - o.fur) }); assert.ok(Math.abs(water.clear(...q) - least) < .05, `${w.kind}: ${water.clear(...q).toFixed(2)} m of water, and it is ${least.toFixed(2)}`); if (least < before - .5) nearer++ }
+  assert.ok(nearer > 1, "none of them mattered"); it.sea.dispose()
+})
