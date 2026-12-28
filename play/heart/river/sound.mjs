@@ -18,11 +18,11 @@ function*noise(a,seed,f,w,g,from=0,to=a.length/RATE){
 }
 const click=(a,seed,at,f,long,g,w=.7)=>noise(a,seed,()=>f,w,t=>g*Math.min(1,t/.0008)*Math.exp(-t/long),at,at+long*7)
 function*bubble(a,at,f0,f1,long,g){let p=0;for(let i=Math.round(at*RATE),n=0;n<long*RATE&&i<a.length;i++,n++){const u=n/(long*RATE);p+=2*Math.PI*glide(f0,f1,u)/RATE;a[i]+=g*Math.sin(p)*Math.min(1,u*12)*(1-u)**1.5}yield}
-// Every sound: how long, what brings its strongest tenth of a second above 400 Hz to 1, how many dB it stays under the song, and how it is made.
+// Every sound: how long, what brings its strongest tenth of a second above 400 Hz to 1, how many dB it stands over the song's loudness (the clicks: over the song's highest band, see room), and how it is made.
 const COIL=.33,LEAP=.31
 export const SOUNDS={
-  // A line pulled tight: clicks that come ever faster and higher until the leap. After that they hold, for time runs slower in a first match.
-  coil:[1,7.294,-1,function*(a){yield*click(a,1,0,3600,.012,1.7,1);let t=.052,n=2;while(t<.95){const u=Math.min(1,t/COIL);yield*click(a,n++,t,glide(1900,5600,u),.0055,mix(.7,1.25,u)*Math.max(0,Math.min(1,(.95-t)/.4)));t+=1/mix(17,52,u)}}],
+  // A line pulled tight: clicks that come ever faster and higher until the leap. After that they hold, for time runs slower in a first match. They lie around 5 to 6 kHz, where songs leave the most room.
+  coil:[1,4.897,38,function*(a){const tick=(t,f,long,g)=>bubble(a,t,f*1.12,f*.92,long,g);yield*tick(0,5000,.014,1);let t=.052;while(t<.95){const u=Math.min(1,t/COIL);yield*tick(t,glide(5000,6500,u),.01,mix(.8,1,u)*Math.max(0,Math.min(1,(.95-t)/.4)));t+=1/mix(17,52,u)}}],
   // Now: one bright crack, then the rush past, ending where the line is crossed.
   leap:[LEAP+.03,7.613,-2,function*(a){yield*click(a,31,0,4800,.006,2.4,1.2);yield*click(a,32,0,2200,.009,1.2,1);yield*noise(a,33,t=>glide(5200,1500,t/LEAP),.5,t=>.5*Math.min(1,t/.02)*mix(.6,1,t/LEAP)*(t>LEAP?Math.exp(-(t-LEAP)/.008):1))}],
   // They shoot past into the water, and bubbles go up.
@@ -47,8 +47,15 @@ export function loudness(bands,at){
   const loud=10*Math.log10(Math.min((power(i-2)+power(i-1)+power(i))/3,power(i),power(i+1))+1e-9)+1
   return Number.isFinite(loud)?Math.max(SOFT,Math.min(LOUDEST,loud)):UNKNOWN
 }
+/** How much the song covers where the clicks lie, in dB: its highest band (4 to 9 kHz), the louder of the half seconds they sound in. They are the one sound that must never be missed. */
+export function room(bands,at){
+  if(!bands?.length)return -75
+  const dB=t=>(bands[Math.floor(t*2)]?.[3]??0)*100/255-100,loud=Math.max(dB(at),dB(at+COIL))
+  return Number.isFinite(loud)?Math.max(-80,Math.min(FULL,loud)):-75
+}
 // Never softer than SOFT, never louder than LOUDEST: about one song in five goes past it for a moment, and there the sounds stay a little further under it, for louder they would be crushed by LIMIT. A song that nobody knows counts as a soft one.
-const SOFT=-46,LOUDEST=-18,UNKNOWN=-36,FADE=.008,RINGS=1.2
+// FULL: there the clicks alone reach nine tenths of LIMIT, so that it never bends them.
+const SOFT=-46,LOUDEST=-18,FULL=-54.8,UNKNOWN=-36,FADE=.008,RINGS=1.2
 // Whatever sounds at once, all of it together never goes above half of what the phone can play.
 const LIMIT=Float32Array.of(-.5,-.5,0,.5,.5)
 
@@ -91,10 +98,9 @@ export function withSound(game,{context,volume,bands=()=>null}){
     if(!branch)return
     const now=radio.playing?heard():0;if(!now)for(const v of branch.live)free(branch,v);if(now!==loud){ramp(branch.out.gain,loud,now);loud=now}
     if(!loud)return
-    let song=null
     for(let j=0;j<view.count;j++){const{kind,who,from}=view.events[j]
       const name=from===0?kind==="strike"?"coil":kind==="leap"?"leap":kind==="theft"?"lost":null:who===0?kind==="save"?"save":kind==="theft"?"took":null:null
-      if(!name)continue;song??=loudness(bands(),radio.at)
+      if(!name)continue;const song=(name==="coil"?room:loudness)(bands(),radio.at)
       // Two who aim at once are one danger: the clicks go on, and each leap has its crack.
       if(name==="coil")sign??=play(name,song);else acts(name,song)}
     if(sign&&!aimed())sign=cut(sign)

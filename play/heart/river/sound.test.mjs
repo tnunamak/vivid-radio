@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import{readFileSync}from"node:fs"
-import{SOUNDS,pieces,prepare,loudness,withSound}from"./sound.mjs"
+import{SOUNDS,pieces,prepare,loudness,room,withSound}from"./sound.mjs"
 import{createBridge}from"./bridge.mjs"
 import{warm}from"./match.mjs"
 import{createThumb}from"./thumb.mjs"
@@ -141,4 +141,18 @@ test("whole matches: the same match as without sound, and only what is meant for
   }
   for(const seed of [1,2,3]){const a=listen(seed,false),b=listen(seed,true),n={};for(const{name}of b.ac.played)n[name]=(n[name]??0)+1
     assert.equal(b.over,"over");assert.equal(b.log,a.log);assert.deepEqual(b.score,a.score);const{coil,...rest}=n;assert.deepEqual(Object.entries(rest).sort(),Object.entries(b.told).sort());assert.ok(coil<=b.strikes.length&&b.strikes.every(t=>b.ac.played.some(p=>p.name==="coil"&&p.from<=t+1e-9&&p.to>t)),"somebody aims, and nothing is heard");assert.ok(b.most<=4,`${b.most} at once`)}
+})
+test("the clicks, the one sound nobody may miss, lie where songs leave room and follow the song there, not its voice",()=>{
+  // Nearly all of their strength lies between 4.4 and 7.3 kHz: the first 0.33 s, measured at steps of 20 Hz.
+  const a=OWN.coil.subarray(0,15840);let all=0,there=0
+  for(let f=400;f<12000;f+=20){let x=0,y=0;const w=2*Math.PI*f/48000;for(let i=0;i<a.length;i+=1){x+=a[i]*Math.cos(w*i);y+=a[i]*Math.sin(w*i)}const p=x*x+y*y;all+=p;if(f>4400&&f<7300)there+=p}
+  assert.ok(there/all>.95,`${there/all}`)
+  const at=(row,name="strike")=>{const m=by();m.set.bands=Array(60).fill(row);m.first();m.now([1],[name,1,0]);return 20*Math.log10(m.ac.played[0].loud)}
+  // A louder highest band lifts them just as much. A louder voice does not, and it still lifts the crack.
+  const dB=100/255;assert.ok(Math.abs(at([90,90,90,100])-at([90,90,90,80])-20*dB)<.01);assert.ok(Math.abs(at([90,90,140,80])-at([90,90,90,80]))<.01);assert.ok(at([90,90,140,80],"leap")>at([90,90,90,80],"leap")+3)
+  // The louder of the half seconds they sound in, the last one of a song too; a song nobody knows, or with a wrong number, counts as a soft one.
+  const song=Array(20).fill([0,0,0,80]);song[11]=[0,0,0,100];assert.equal(room(song,5.3),100*dB-100);assert.equal(room(song,5.1),80*dB-100);assert.equal(room(song,9.9),80*dB-100)
+  for(const none of[null,[],Array(20).fill([0,0,0,NaN])])assert.equal(room(none,5),-75)
+  // In the loudest song they alone stay just under the limit, so that it never bends them.
+  const m=by();m.set.bands=Array(60).fill([255,255,255,255]);m.first();m.now([1],["strike",1,0]);const most=m.ac.peak();assert.ok(most>.4&&most<.47,`${most}`)
 })
