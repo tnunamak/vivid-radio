@@ -115,7 +115,7 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
   const river = match && match[1].createRiver({load: async () => { const sound = import(RIVER + "sound.mjs").catch(() => null); return {...await import(RIVER + "visit.mjs"), ...await sound} }, sound: soundOf(page), cuesFrom: match[2].cuesFrom, page, moved: on => { if (on) return trail.set(); trail.clear(); setImmersive(false) }})
   const doors = {
     inside: false, // the sea may rest
-    /** What the radio plays, before every step of the sea: the recording, what the sea hears of it, the place in it, and whether it plays. */
+    /** What the radio plays, before every step of the sea: the recording, what the sea hears of it, the place in it, whether it plays, and how loud it is. */
     hear(...now) { river?.hear(...now) },
     /** A sea was built: the first one, or again for a turned phone or a new song. Whoever is in a game stays in it, and the new sea waits behind. */
     built(now, on) { world = now; canvas = on; river?.built(now, on); if (inside) { if (doors.inside) canvas.classList.add("gone") } else if (away) { cover.classList.remove("on"); home() } },

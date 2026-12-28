@@ -148,7 +148,7 @@ test("the phone's Back leads to the sea at every moment, and never off the page"
 })
 
 // The page round the sea, as far as doors.js uses it.
-function around({reduced = false, saves = false, history = null} = {}) {
+function around({reduced = false, saves = false, history = null, from = page} = {}) {
   let clock = 0; const due = [], frames = [], all = [], asked = [], heard = {}
   const element = kind => { const classes = new Set(), it = {kind, style: {}, hidden: false, kids: [], up: null, offsetWidth: 120, offsetHeight: 48, classList: {add: (...c) => c.forEach(x => classes.add(x)), remove: (...c) => c.forEach(x => classes.delete(x)), contains: c => classes.has(c), toggle: (c, on) => on ? classes.add(c) : classes.delete(c)},
     append(...k) { for (const x of k) { x.up = it; it.kids.push(x) } }, before(x) { x.up = it.up; it.up.kids.splice(it.up.kids.indexOf(it), 0, x) }, remove() { it.up?.kids.splice(it.up.kids.indexOf(it), 1); it.up = null }, focus() { it.focused = true }, getBoundingClientRect: () => ({left: 0, top: 0, width: 390, height: 844})}; all.push(it); return it }
@@ -159,7 +159,7 @@ function around({reduced = false, saves = false, history = null} = {}) {
     fetch: async url => { asked.push(url); return {ok: true, blob: async () => url} }, createImageBitmap: async (_, {resizeHeight}) => ({width: Math.round(resizeHeight * .7), height: resizeHeight, close() { this.closed = true }})}
   const real = {setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout}
   globalThis.setTimeout = (f, ms) => due.push([clock + ms, f]); globalThis.clearTimeout = n => { if (due[n - 1]) due[n - 1][1] = null }; globalThis.requestAnimationFrame = f => frames.push(f)
-  const order = ["one", "two", "three"], doors = page.createDoors({reduced: {matches: reduced}, wake() {}, setImmersive() {}, page: view, next: async last => { const id = order[(order.indexOf(last) + 1) % 3]; return {id, name: "Game " + id, picture: id + ".webp", page: "/play/?game=" + id} }})
+  const order = ["one", "two", "three"], doors = from.createDoors({reduced: {matches: reduced}, wake() {}, setImmersive() {}, page: view, next: async last => { const id = order[(order.indexOf(last) + 1) % 3]; return {id, name: "Game " + id, picture: id + ".webp", page: "/play/?game=" + id} }})
   const canvas = element("canvas"); view.document.body.append(canvas); const s = sea({off: 0}); s.water.shown = undefined; const world = {water: s.water, camera: s.camera}; s.room.state = "away"; s.room.door = 0; doors.built(world, canvas)
   const it = {view, doors, s, canvas, asked, world, trail: () => at, byId: id => view.document.body.kids.find(k => k.id === id), press: () => { at--; heard.popstate() },
     async run(seconds) { for (let i = 0; i < seconds * 60; i++) { clock += 1000 / 60; for (const d of due) if (d[1] && d[0] <= clock) { const f = d[1]; d[1] = null; f() } for (const f of frames.splice(0)) f(); if (!doors.inside) { s.step(); s.camera.updateMatrixWorld(); doors.picture(world, canvas) } if (i % 6 === 0) await null; if (i % 60 === 0) await new Promise(done => setImmediate(done)) } },
@@ -208,4 +208,9 @@ test("a sea that is built again leaves whoever is in a game in peace", async () 
 test("a game in the sea is as loud as the radio is here: silent when it is muted or plays on another device", () => {
   const audio = {muted: false, volume: .6}, machine = {}, view = {document: {getElementById: id => id === "audio" ? audio : null}, effectsContext: () => machine, remotePlayback: () => away}; let away = false; const {volume, context} = page.soundOf(view)
   assert.equal(volume(), .6); assert.equal(context(), machine); away = true; assert.equal(volume(), 0); away = false; audio.muted = true; assert.equal(volume(), 0); assert.equal(page.soundOf({document: {getElementById: () => null}}).volume(), 0)
+})
+test("a match in the sea hears all that the page knows of the song, and goes when the picture is lost", async () => {
+  const text = code("doors.js").replace(/^import \* as door.*$/m, "const door = null").replace(/^import \* as pearls.*$/m, "const pearls = null"), trial = text.replace(/^const match = .*? : null, RIVER/m, "const match = [null, {createRiver: () => globalThis.riverStub}, {}], RIVER"); assert.notEqual(trial, text)
+  const said = []; globalThis.riverStub = {on: true, hear: (...now) => said.push(now), built() {}, picture() {}, end() {}, dispose: () => said.push("gone")}
+  const it = around({from: await load(trial.replaceAll("soundOf(page)", "null"))}), bands = [[1, 2, 3, 4]]; it.doors.hear("song", [], 3, true, bands); assert.deepEqual(said, [["song", [], 3, true, bands]]); it.end(); assert.equal(said.at(-1), "gone"); delete globalThis.riverStub
 })

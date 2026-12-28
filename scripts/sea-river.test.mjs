@@ -27,7 +27,7 @@ function around({calm = true, wide = 390, high = 844, slow = false, sound = null
   const finger = (letter, x, y, more) => { const [clientX, clientY] = page.onPage(x, y, box, sea.highOf(wide / high)); layer.on[{d: "pointerdown", m: "pointermove", u: "pointerup", c: "pointercancel"}[letter]]({clientX, clientY, pointerId: 1, isPrimary: true, target: layer, ...more}) }
   const own = {p: new THREE.Vector3(5, 2, 0), c: new THREE.Vector3(5, 4, -9), q: new THREE.Quaternion()}, it = {water, camera, lead, frame, match, calls, homes, part, scene, river, layer, view, box, own, heard, now, finger, element, get bridge() { return bridge }, get loads() { return loads }, at: 0, real: 0, playing: true, thumb: createThumb("person", 7), plays: true, kid: name => layer.kids.find(k => k.className === name), words: () => layer.kids.filter(k => ["word", "told"].includes(k.className) && k.style.opacity > 0).map(k => k.textContent).sort(), bodies: () => life.userData.life[1].more[0].slice(0, 2), ribbons: () => scene.children.find(o => o.userData.lead),
     step() { frame.t += 1 / 60; it.real += 1 / 60; it.at += it.playing ? 1 / 60 : 0; own.p.z += .05; own.c.z += .05; camera.position.copy(own.c); camera.quaternion.copy(own.q); if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix() } lead.position.copy(own.p); lead.velocity.set(0, 0, 3); lead.forward.set(0, 0, 1)
-      river.hear("song", song, it.at, it.playing); part.step(frame); part.draw(); river.picture(true); const v = river.view
+      river.hear("song", song, it.at, it.playing, it.bands); part.step(frame); part.draw(); river.picture(true); const v = river.view
       if (it.plays && v.phase === "ready" && !it.wait) finger("d", 200, 660); if (it.plays && v.phase === "playing") { const m = {s: bridge.match.s, send: finger}; it.thumb.look(m, 1 / 60); it.thumb.step(m); it.thumb.step(m) } },
     async run(seconds, look) { for (let i = 0; i < seconds * 60; i++) { it.step(); if (river.on && !river.view.scores) await new Promise(setImmediate); if (look?.() === false) return true } return false }}
   return it
@@ -107,7 +107,7 @@ test("rivals never jump, and the heart is lit again as soon as somebody has it",
 // The page's small sound machine, as far as the river uses it: how many of its parts are joined, and what was played.
 function machine() {
   const join = n => Object.assign(n, {connect() { it.joined++; n.on = true }, disconnect() { if (n.on) it.joined--; n.on = false }}), gain = () => ({value: 1, cancelScheduledValues() {}, setValueAtTime(v) { this.value = v }, linearRampToValueAtTime(v) { this.value = v }})
-  const it = {state: "running", currentTime: 0, joined: 0, played: 0, out: null, resume: async () => {}, createBuffer: () => ({copyToChannel() {}}), createWaveShaper: () => join({}), createGain() { const n = join({gain: gain()}); it.out ??= n; return n }, createBufferSource: () => join({start() { it.played++ }, stop() {}})}
+  const it = {state: "running", currentTime: 0, joined: 0, played: 0, out: null, loud: [], resume: async () => {}, createBuffer: () => ({copyToChannel() {}}), createWaveShaper: () => join({}), createGain() { const n = join({gain: gain()}); it.out ??= n; return n }, createBufferSource() { const n = join({start() { it.played++ }, stop() {}}), {connect} = n; n.connect = to => { it.loud.push(to.gain.value); connect() }; return n }}
   return it
 }
 test("the match is the same with sound, without it and muted, and the sound is as loud as the radio and leaves with the match", async () => {
@@ -119,4 +119,26 @@ test("the match is the same with sound, without it and muted, and the sound is a
     s.kid("again").onclick(); s.plays = true; await s.run(4); assert.ok(ac.joined > 0, "the next match sounds again"); s.view.document.hidden = true; s.heard.visibilitychange(); await new Promise(done => setTimeout(done, 60)); assert.equal(ac.joined, 0, "nor when the page is hidden")
   }
   assert.ok(ends[0].length > 1000); assert.equal(ends[1], ends[0]); assert.equal(ends[2], ends[0])
+})
+test("the sounds are as loud as the song is at that moment, and a song that nobody knows counts as a soft one", async () => {
+  while (!prepare()); const all = [], ends = [], rows = n => Array.from({length: 400}, () => [n, n, n, n])
+  for (const bands of [null, rows(60), rows(190)]) { const ac = machine(), s = around({sound: {context: () => ac, volume: () => 1}}); s.bands = bands; await s.run(200, () => s.river.view.phase !== "over"); all.push(Math.max(...ac.loud)); ends.push(JSON.stringify(s.bridge.match.log)); s.river.dispose() }
+  assert.ok(all[2] > 4 * all[0] && all[0] > 1.5 * all[1], all.join(" ")); assert.equal(ends[1], ends[0]); assert.equal(ends[2], ends[0])
+  // The score of a song often comes late, or comes again with more in it.
+  const ac = machine(), s = around({sound: {context: () => ac, volume: () => 1}}); await s.run(200, () => ac.loud.length < 3); s.bands = rows(190); const n = ac.loud.length; await s.run(200, () => ac.loud.length < n + 5); assert.ok(Math.max(...ac.loud.slice(n)) > 4 * Math.max(...ac.loud.slice(0, n)))
+  s.bands = null; const m = ac.loud.length; await s.run(200, () => ac.loud.length < m + 3); assert.ok(ac.loud.length >= m + 3 && Math.max(...ac.loud.slice(m)) * 4 < Math.max(...ac.loud.slice(n, m)), "and goes with the song"); s.river.dispose()
+})
+test("the sound leaves with a sea whose picture was lost, in the middle of a match", async () => {
+  while (!prepare()); for (const state of ["running", "suspended"]) {
+    const ac = machine(), s = around({sound: {context: () => ac, volume: () => 1}}); await s.run(200, () => ac.played < 3); assert.equal(s.river.view.phase, "playing"); assert.ok(ac.joined > 0); ac.state = state
+    s.river.dispose(); await new Promise(done => setTimeout(done, 60)); assert.equal(ac.joined, 0, state); assert.ok(s.layer.gone)
+  }
+})
+test("the page keeps how loud a song is beside its rows, and lets both go with the song", async () => {
+  const live = readFileSync("public/sea/live.js", "utf8"), from = live.indexOf("  let doors = null, id = "), to = live.indexOf("  for (const event of [", from); assert.ok(from > 0 && to > from)
+  let now = "one", answer = null; const answers = [], keep = new Function("fetch", "score", "kit", "window", "planOf", "recordingOf", "audio", "RETRY", "setTimeout", "clearTimeout", live.slice(from, to) + "; return {follow, load, get now() { return {id, rows, bands, full} }}")(async () => answer, {readScore: sheet => ({sheet})}, {reader: () => 1}, {}, sheet => sheet.rows, () => now, {}, [1, 2], f => answers.push(f), () => {})
+  const says = (id, rows, bands) => { answer = {status: 200, json: async () => ({id, sheet: {rows, bands}})} }
+  says("one", ["a"]); await keep.follow(); assert.deepEqual(keep.now, {id: "one", rows: ["a"], bands: null, full: false}); says("one", ["b"], [[1, 2, 3, 4]]); await keep.load("one"); assert.deepEqual(keep.now, {id: "one", rows: ["b"], bands: [[1, 2, 3, 4]], full: true})
+  now = "two"; says("two", ["c"]); const coming = keep.follow(); assert.deepEqual(keep.now, {id: "two", rows: null, bands: null, full: false}, "never the loudness of the song before"); await coming; assert.equal(keep.now.bands, null)
+  assert.match(live, /doors\?\.hear\?\.\(id, rows, a, !audio\.paused, bands\)/)
 })

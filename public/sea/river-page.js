@@ -41,7 +41,7 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
   for (const it of [...scores, stake, said, you, told, ...fly]) it.node.style.fontSize = "40px" // drawn large and made smaller, so that a number that grows stays sharp
   document.head.append(style); document.body.append(layer)
 
-  const radio = {id: "", rows: null, at: 0, playing: false}, box = {left: 0, top: 0, width: 1, height: 1}, OFF = {phase: "off", events: [], count: 0}
+  const radio = {id: "", rows: null, at: 0, playing: false, bands: null}, box = {left: 0, top: 0, width: 1, height: 1}, OFF = {phase: "off", events: [], count: 0}
   let visit = null, coming = null, view = OFF
   let world = null, on = false, calm = 0, clock = null, t = 0, turn = 0, early = null, since = 0, turnOf = 0
   /** What the sea's half reads (river.js). */
@@ -50,7 +50,7 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
   function lay() { const b = world.canvas.getBoundingClientRect(); box.left = b.left; box.top = b.top; box.width = b.width; box.height = b.height; part.high = highOf(b.width / b.height) }
   async function enter() {
     const mine = ++turnOf; on = true; since = 0; for (const f of fly) f.at = -9; layer.classList.add("on"); document.body.classList.add("atDoor"); moved(true)
-    try { const {createVisit, withSound} = await (coming ??= load()); if (!visit) { const plain = createVisit({cuesFrom, line}); visit = withSound && sound ? withSound(plain, sound) : plain } } catch { coming = null; if (mine === turnOf) end(); return } // a weak signal: the sea stays as it is
+    try { const {createVisit, withSound} = await (coming ??= load()); if (!visit) { const plain = createVisit({cuesFrom, line}); visit = withSound && sound ? withSound(plain, {...sound, bands: () => radio.bands}) : plain } } catch { coming = null; if (mine === turnOf) end(); return } // a weak signal: the sea stays as it is
     if (!on || mine !== turnOf) return
     view = visit.view; world.water.river = part; visit.begin({room: ROOM}, world.water.match)
   }
@@ -92,9 +92,9 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
   let lesson = "", read = 0
   return {
     get on() { return on }, get view() { return view }, end,
-    /** What the radio plays, once before the steps of every picture. The match goes on here. */
-    hear(id, rows, at, playing) {
-      radio.id = id; radio.rows = rows; radio.at = at; radio.playing = playing; if (view === OFF) return
+    /** What the radio plays, once before the steps of every picture. bands: how loud the song is, two rows a second, or null while nobody knows. The match goes on here. */
+    hear(id, rows, at, playing, bands = null) {
+      radio.id = id; radio.rows = rows; radio.at = at; radio.playing = playing; radio.bands = bands; if (view === OFF) return
       t = world.frame.t; visit.picture(now(), radio, t); part.news = true; notice()
     },
     /** A sea was built, or built again: a match in the old one is over. */
