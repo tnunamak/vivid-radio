@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {FLAGS, standIn} from "./sea-gpu/device.mjs"
 import {written} from "./sea-gpu/version.mjs"
-import {memory, openGpu} from "../public/sea/gpu/open.js"
+import {isPhone, memory, openGpu} from "../public/sea/gpu/open.js"
 import {createShelf, createTranslator, createWork} from "../public/sea/gpu/translate.js"
 import {deadline} from "../public/sea/gpu/wait.js"
 import {TEXTS} from "../public/sea/gpu/version.js"
@@ -22,8 +22,15 @@ test("only what is sure keeps a browser from trying again, and not for ever", ()
   const s = keep(); keeps(s, "lost", 10); assert.equal(memory.refused(s, 11, "a"), false, "once"); keeps(s, "lost", 20); assert.equal(memory.refused(s, 19 + MONTH, "a"), true, "twice"); assert.equal(memory.refused(s, 20 + MONTH, "a"), false, "a month later"); assert.equal(memory.refused(s, 21, "b"), false)
   const far = keep(); keeps(far, "lost", 0); keeps(far, "lost", WEEK); assert.equal(memory.refused(far, WEEK, "a"), false, "twice, but far apart")
   const both = keep(); keeps(both, "pipeline", 0, {warm: true}); keeps(both, "lost", 1); assert.equal(memory.refused(both, 2, "a"), false, "two different things")
+  const busy = keep(); keeps(busy, "busy", 0); assert.equal(memory.refused(busy, 1, "a"), false, "one long job may be chance"); keeps(busy, "busy", 2); assert.equal(memory.refused(busy, 1 + WEEK, "a"), true, "two are not"); assert.equal(memory.refused(busy, 2 + WEEK, "a"), false)
+  const mixed = keep(); keeps(mixed, "busy", 0); keeps(mixed, "lost", 1); assert.equal(memory.refused(mixed, 2, "a"), false, "two different things")
+  const phone = keep(); keeps(phone, "lost", 10, {phone: true}); for (const who of ["a", "a newer layer"]) { assert.equal(memory.refused(phone, 9 + MONTH, who), true, "a phone loses its device once, and never again that month: " + who); assert.equal(memory.refused(phone, 10 + MONTH, who), false) }
+  const calm = keep(); keeps(calm, "busy", 0, {phone: true}); assert.equal(memory.refused(calm, 1, "a"), false, "only a lost device does that")
   const odd = keep(); odd.setItem("jj-sea-gpu", "{"); assert.equal(memory.refused(odd, 0, "a"), false); odd.setItem("jj-sea-gpu", '{"browser":"a 1","why":"old"}'); assert.equal(memory.refused(odd, 0, "a"), false); assert.doesNotThrow(() => memory.keep(null, "call")); assert.equal(memory.refused(null), false)
 })
+
+test("a phone is known by what the browser says of itself", () => {
+  for (const [n, is] of [[{userAgent: "Mozilla/5.0 (Linux; Android 10; K) Mobile Safari", userAgentData: {mobile: true}}, true], [{userAgent: "Mozilla/5.0 (Linux; Android 14) Safari", userAgentData: {mobile: false}}, true], [{userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18)"}, true], [{userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X)", maxTouchPoints: 5}, true], [{userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X)", maxTouchPoints: 0}, false], [{userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome", userAgentData: {mobile: false}}, false], [{userAgent: "Mozilla/5.0 (Windows NT 10.0)", maxTouchPoints: 10}, false]]) assert.equal(isPhone(n), is, n.userAgent) })
 
 test("a page that slept is not charged for it", async () => {
   let t = 0, over = 0; const d = deadline(3000, () => over++, {now: () => t, every: 5}); t = 1e6; await rest(12); assert.equal(over, 0); for (let i = 0; i < 6; i++) { t += 900; await rest(8) } assert.equal(over, 1); d.stop() })
@@ -95,7 +102,7 @@ test("a lost device, an error of the card and a first picture that never stands 
   assert.ok(![...lost.store.m.values()].join().includes("secret"), "no text of the driver is kept"); assert.equal((await lost.open()).on, true, "once is not enough"); way = await lost.open(); const again = world({store: lost.store}); way = await again.open(); await way.give(again.canvas); again.device.lose(); await rest(5); way.refuse(); assert.equal((await again.open()).kind, "remembered")
   const wrong = world(), w = await wrong.open(); await w.give(wrong.canvas); wrong.device.err({preventDefault() {}, error: {message: "bad"}}); wrong.device.err({preventDefault() {}, error: {message: "bad"}}); assert.equal(w.kind, "call"); assert.equal(wrong.failed(), 1)
   const full = world(), f = await full.open(); await f.give(full.canvas); full.device.err({preventDefault() {}, error: new (class GPUOutOfMemoryError { message = "" })()}); assert.equal(f.kind, "memory")
-  let thrown = null; const never = world({stopped: x => { thrown = x }}), n = await never.open(); await n.give(never.canvas); await assert.rejects(n.whole(() => { never.canvas.getContext("webgl2").webgpu.counts.left++ }), {kind: "slow"}); assert.equal(never.failed(), 1); assert.ok(n.told.tried >= 50 && !("first" in n.told)); n.refuse(); const {tried, ...of} = n.told; assert.deepEqual(of, {programs: 0, read: 0, pipelines: 0, ready: 0}, "the report hears how far it came"); await rest(20); assert.equal(n.told.tried, tried); assert.equal(thrown, false, "good texts stay"); assert.ok(never.device.dead); assert.equal(never.failed(), 1)
+  let thrown = null; const never = world({stopped: x => { thrown = x }}), n = await never.open(); await n.give(never.canvas); await assert.rejects(n.whole(() => { never.canvas.getContext("webgl2").webgpu.counts.left++ }), {kind: "slow"}); assert.equal(never.failed(), 1); assert.ok(n.told.tried >= 50 && !("first" in n.told)); n.refuse(); const {tried, ...of} = n.told; assert.deepEqual(of, {programs: 0, read: 0, pipelines: 0, ready: 0, job: 0, load: 64, again: 1, refused: 0}, "the report hears how far it came"); assert.deepEqual(n.jobs, {}); await rest(20); assert.equal(n.told.tried, tried); assert.equal(thrown, false, "good texts stay"); assert.ok(never.device.dead); assert.equal(never.failed(), 1)
   assert.equal((await never.open()).on, true, "it may try again")
 }))
 test("the old picture's device goes quietly when the next one stands", async () => {

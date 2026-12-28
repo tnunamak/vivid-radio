@@ -19,9 +19,10 @@ export function browser(more = {}) { // what Node lacks of a page
  * play: with the games' openings and the song's lights (?sea=play): it waits for an opening with a picture in it, flies in and out again, and then holds the lead.
  * page: opened piece by piece as the page does it, and each text comes only so many milliseconds after the one before, with the pipelines that states.json foresees.
  * @returns {Promise<{found: Map<string, number>, programs: number, counts: object, door: string}>} found: what the layer could not carry, each once with how often.
+ * busy: so many milliseconds the card takes for each job.
  * next: in this second another song begins. carved: how many drawings of the carving program (surface.js, the heaviest of all) each job for the card held, in order; before: how many jobs there were when that song began. heard: is told of every job (device.mjs) */
-export async function runSea({device: given, rows, seed = 7, seconds = 20, quality = "phone", mood = "", late = 0, page = 0, every = 15, sizes = [], play = false, next = 0, tell = () => {}, learn = null, heard = () => {}}) {
-  const found = new Map(), rest = ms => new Promise(done => setTimeout(done, ms)), wrong = what => { if (!found.has(what)) tell(what); found.set(what, (found.get(what) ?? 0) + 1) }, carved = [], device = given ?? standIn({wrong, late, sent: job => { carved.push(job.texts.filter(t => /\buRays\b/.test(t)).length); heard(job) }}); let before = 0
+export async function runSea({device: given, rows, seed = 7, seconds = 20, quality = "phone", mood = "", late = 0, busy = 0, page = 0, every = 15, sizes = [], play = false, next = 0, tell = () => {}, learn = null, heard = () => {}}) {
+  const found = new Map(), rest = ms => new Promise(done => setTimeout(done, ms)), wrong = what => { if (!found.has(what)) tell(what); found.set(what, (found.get(what) ?? 0) + 1) }, carved = [], device = given ?? standIn({wrong, late, busy, sent: job => { carved.push(job.texts.filter(t => /\buRays\b/.test(t)).length); heard(job) }}); let before = 0
   const {createLayer} = await import(new URL("gpu/layer.js", SEA)), {translateWith} = await import(new URL("gpu/translate.js", SEA)), {createSea, openSea} = await import(new URL("sea.js", SEA))
   device.addEventListener("uncapturederror", e => wrong("card: " + e.error.message.slice(0, 400)))
   const one = translateWith((await WebAssembly.instantiate(readFileSync(new URL("gpu/translate.wasm", SEA)), {})).instance.exports), jobs = new Map(), table = page && JSON.parse(readFileSync(new URL("gpu/states.json", SEA), "utf8")); let line = Promise.resolve()
@@ -42,7 +43,7 @@ export async function runSea({device: given, rows, seed = 7, seconds = 20, quali
       if (i % every === 0) { sea.draw(); gl.webgpu.submit(); drawn++; await rest(0) } }
     for (let i = 0; (late || page) && i < 400 && (gl.webgpu.pending || gl.webgpu.held); i++) { sea.draw(); gl.webgpu.submit(); await rest(5) } // what waits gets its turn
     if (gl.webgpu.held) wrong("it still waits: " + gl.webgpu.held)
-    if (page) { const counts = {...gl.webgpu.counts}, r = {found, programs: jobs.size, counts, drawn, first, carved, before, door: door?.state, inside: door?.cam}; over = true; try { sea.dispose() } catch { /* three.js asks for a window at its very end */ } await Promise.race([begun, rest(2000)]); return r } // or it goes on preparing what nobody has seen yet
+    if (page) { const counts = {...gl.webgpu.counts}, jobs_ = gl.webgpu.jobs, r = {load: jobs_.load, again: jobs_.again, found, programs: jobs.size, counts, drawn, first, carved, before, door: door?.state, inside: door?.cam}; over = true; try { sea.dispose() } catch { /* three.js asks for a window at its very end */ } await Promise.race([begun, rest(2000)]); return r } // or it goes on preparing what nobody has seen yet
   } catch (e) { wrong("thrown: " + e.message.slice(0, 300) + " " + String(e.stack).split("\n").slice(1, 4).map(l => l.trim().replace(/\(.*\//, "(")).join(" ")) }
   return {found, programs: jobs.size, counts: {...gl.webgpu.counts}, drawn, carved, before, door: door?.state, inside: door?.cam, played}
 }
