@@ -49,7 +49,10 @@ void main(){gl_FragColor=trunkShape(texelFetch(uTrunks,ivec2(gl_FragCoord.xy),0)
 `)
   const stormSheet = quality.name === "phone" ? shapeSheet(STORM_SHEET_SIZE, STORM_SHEET_SIZE, "uStormSheet", STORM_SHEET) : null
   const fitted = f => post.fit((w, h) => f(small(w), small(h)))
-  fitted((w, h) => { target.setSize(w, h); eye.aspect = all.uAspect.value = w / h; eye.updateProjectionMatrix(); all.uTall.value = h })
+  // three.js gives a depth its new size only when its target is next drawn into. The lens reads this one before that, and it would keep the old size
+  // for the whole fall: WebGL draws nothing into a target whose parts differ in size, and the fall would be black.
+  const sized = (w, h) => { const other = target.width !== w || target.height !== h; target.setSize(w, h); if (other) { target.depthTexture.dispose(); Object.assign(target.depthTexture.image, {width: w, height: h}) } }
+  fitted((w, h) => { sized(w, h); eye.aspect = all.uAspect.value = w / h; eye.updateProjectionMatrix(); all.uTall.value = h })
   const places = [TISSUE, FOREST, STORM].map((body, k) => {
     const own = {uR: {value: 1}, uScale: {value: 1}, uIn: {value: 0}, uH: {value: 0}, uNextH: {value: 0}, uNext: {value: SIZE[k] * Math.exp((LAYERS[k]) - (LAYERS[k + 1] ?? END))}, ...Object.fromEntries(["uDark", "uMid", "uLit", "uLamp", "uOuter", "uNextC"].map(n => [n, {value: V()}]))}
     const shape = k === 0 && divide ? {CELL_SHEET: 1} : k === 1 && trunksBase ? {TRUNK_SHEET: 1} : k === 2 && stormSheet ? {STORM_SHEET: 1} : {}
