@@ -455,11 +455,12 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     arriving = false; cut = true; since0 = 0; report.part(); report.say("whole") // cut: the phone may have been turned meanwhile
     resting = !last; restBy = performance.now() + 15000
     const settled = () => { if (world === made) { resting = false; report.part(); report.say("rest"); match(made) } }
+    if (!last) setTimeout(() => { if (world === made) match(made) }, 25000) // a phone may need minutes to come to rest: then the match does not wait for that. Its pictures are counted for five seconds more
     if (last) settled()
     else await made.rest(breathe, settled).catch(() => { if (world === made && gone !== next) fall() })
   }
-  // &river: a match in the sea itself, on trial. Nobody else loads a byte of it, and whoever has it gets it when the sea stands and has come to rest. Without it, for a weak signal or a fault, the sea is whole.
-  let river = null, matches = new URLSearchParams(location.search).has("river"), rests = null // the last sea that came to rest: another one may stand there by the time the file has come
+  // &river: a match in the sea itself, on trial. Nobody else loads a byte of it, and whoever has it gets it when the sea has come to rest, or half a minute after its first whole picture. Without it, for a weak signal or a fault, the sea is whole.
+  let river = null, matches = new URLSearchParams(location.search).has("river"), rests = null // the last sea that came to rest or has stood long enough: another one may stand there by the time the file has come
   async function match(made) {
     rests = made; if (matches) { matches = false; try { const {createHost} = await import("./river-host.js"); if (lost) return; river = createHost({below: $("lensBtn")?.closest(".settings-row"), visible: () => $("tune")?.style.display === "none", home: () => setImmersive(false), back: doors?.back, says: what => { report.part(); report.say("river", {what}) } /* join, ten, unjoined, slow: nothing of what somebody does (wiki, decision 25) */}) } catch { matches = !lost; setTimeout(() => { if (world && world === rests) match(world) }, 60000); return } } // a weak signal: once more in a minute, for the sea on show then
     if (world && world === rests) river?.rested(world, canvas)
