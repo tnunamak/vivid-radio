@@ -81,3 +81,10 @@ test("a list of worlds that nobody asked for a while has the same worlds as ever
   for (let i = 0; i < 60; i++) atlas.centres(-3000 - i * 400, 0, 0, 200, it.t, () => {}); const now = atlas.cell(...w.cell); assert.notEqual(now, w, "it was not forgotten")
   now.push[0] = 40; now.when = -1; atlas.pose(now, it.t); assert.ok(clear() > 5, "the list still has the old one"); it.sea.dispose()
 })
+
+test("a list that is brought up to date does not lose the worlds that it has just found", () => {
+  // It looked all of them up first and brought them to the present after. A look-up may forget many others, so some of those just found were gone again.
+  const it = open(3); it.run(1); const {water} = it, {atlas} = water, at = [900, 0, 900], crowd = () => { for (let i = 0; i < 60; i++) atlas.centres(-3000 - i * 400, 0, 0, 200, it.t, () => {}) }
+  water.clear(...at); it.run(2.5); crowd(); const {again} = atlas, found = []; atlas.again = w => { if (found.length === 30) crowd(); const now = again(w); found.push(now); return now }
+  water.clear(...at); atlas.again = again; assert.ok(found.length > 60, "it did not look them up"); assert.equal(found.filter(w => again(w) !== w).length, 0); it.sea.dispose()
+})

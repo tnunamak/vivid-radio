@@ -535,7 +535,7 @@ void main(){
     // Far off, a world is not shaped until a point comes near enough for its shape to matter. Shaping all of them at
     // once held a picture up for a hundredth of a second and more.
     if (!e) { e = old; e.x = x; e.y = y; e.z = z; e.t = now; e.list.length = 0; atlas.centres(x, y, z, 125, now, w => e.list.push(shy(w))) }
-    else if (now - e.t > .25) { if (now - e.t > 1.9) for (let i = 0; i < e.list.length; i++) { const w = atlas.again(e.list[i].world); if (w !== e.list[i].world) e.list[i] = shy(w) } /* forgotten meanwhile, and made anew for others */ e.t = now; for (const o of e.list) atlas.stir(o.world, now) }
+    else if (now - e.t > .25) { const stale = now - e.t > 1.9; e.t = now; for (let i = 0; i < e.list.length; i++) { const o = e.list[i], w = stale ? atlas.again(o.world) : o.world; atlas.stir(w, now) /* at once: the next look-up may forget whatever is not of the present */; if (w !== o.world) e.list[i] = shy(w) } /* forgotten meanwhile, and made anew for others */ }
     e.used = ++asked; return e.list }
   water.clear = (x, y, z) => { let best = 60; const list = listAt(x, y, z); for (let i = 0; i < list.length; i++) { const o = list[i], dx = x - o.at[0], dy = y - o.at[1], dz = z - o.at[2], r = o.bound + best + 2; if (dx * dx + dy * dy + dz * dz > r * r) continue
       if (o.unshaped) { const w = o.world; if (!(w.when >= w.stirred)) atlas.pose(w, w.stirred); o.bound = w.bound; o.unshaped = false; i--; continue } // now it matters: shaped where it was last brought to, and asked again
