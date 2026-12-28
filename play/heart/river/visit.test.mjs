@@ -64,7 +64,7 @@ test("without a line, and before somebody enters, there is no recorder",async()=
 })
 test("one touch of the button turns recording off, here and on the page of the games: what was not sent is thrown away, and nothing more is told",async()=>{
   const q=phone();await q.enter();await q.pass(1.5);await q.play(5);q.visit.stop();q.visit.begin({seed:5},q.sea);await q.pass(.2);const sent=q.site.length;q.press()
-  assert.equal(consentOf(q.page).on,false);assert.equal(q.page.get("phone"),undefined);assert.ok(![...q.disk.m.keys()].some(k=>k.startsWith("lab:trace:")));assert.match(q.line.children[0].textContent,/not being recorded/);assert.equal(q.line.children[1].textContent,"Turn on")
+  assert.equal(consentOf(q.page).on,false);assert.equal(q.page.get("phone"),undefined);assert.ok(![...q.disk.m.keys()].some(k=>k.startsWith("lab:trace:")));assert.match(q.line.children[0].textContent,/no plays are recorded/);assert.equal(q.line.children[1].textContent,"Turn on")
   await q.pass(2);await q.play(5);q.visit.stop();await q.told();assert.equal(q.site.length,sent)
   // And on again: from then on, with another number.
   q.visit.begin({seed:6},q.sea);await q.pass(.2);q.press();assert.equal(consentOf(q.page).on,true);await q.pass(.1);await q.play(5);q.visit.stop();const all=await q.told(),last=all.at(-1);assert.deepEqual(all.flatMap(v=>v.runs.map(r=>r.seed)).filter(s=>s===5),[]);assert.equal(last.runs[0].seed,6);assert.notEqual(last.phone,q.number)

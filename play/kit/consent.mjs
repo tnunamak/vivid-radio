@@ -16,7 +16,7 @@ export function consentOf(keep) {
   return known.get(keep);
 }
 // What a page says of it. Worked out anew at each look, for the phone may have changed since the last.
-export const words = ({ on, kept }) => [on ? "Plays are recorded without names, to make the games better." : kept ? "Plays are not being recorded." : "Plays are not being recorded. The phone could not save your choice, so look again when you next open this page.", on ? "Turn off" : "Turn on"];
+export const words = ({ on, kept }) => [on ? "Plays are recorded without names, to make the games better." : kept ? "From now on, no plays are recorded." : "From now on, no plays are recorded. The phone could not save your choice, so look again when you next open this page.", on ? "Turn off" : "Turn on"];
 function open(keep) {
   // closed holds the numbers this page has seen end. They stay closed when the phone could not
   // write that down. mine is a number the phone did not take: it holds until the phone changes.

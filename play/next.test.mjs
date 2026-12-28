@@ -288,7 +288,7 @@ async function reach(page) {
   await big("#mark"); await page.touchscreen.tap(...await page.evaluate(() => { const { x, y, width, height } = document.querySelector("#mark").getBoundingClientRect(); return [x + width / 2, y + height / 2]; }));
   await ready("#record"); assert.equal(await page.textContent("#record"), "Plays are recorded without names, to make the games better."); await big("#off");
   const quiet = () => page.evaluate(() => [localStorage.getItem("lab:quiet"), localStorage.getItem("lab:phone")]);
-  await page.locator("#off").tap({ timeout: 2000 }); assert.deepEqual(await quiet(), ["true", "null"]); assert.equal(await page.textContent("#record"), "Plays are not being recorded."); await page.locator("#off").tap({ timeout: 2000 }); assert.equal((await quiet())[0], "false");
+  await page.locator("#off").tap({ timeout: 2000 }); assert.deepEqual(await quiet(), ["true", "null"]); assert.equal(await page.textContent("#record"), "From now on, no plays are recorded."); await page.locator("#off").tap({ timeout: 2000 }); assert.equal((await quiet())[0], "false");
 }
 test("while a game runs there is one sign over it, and the line about recording and its switch are one touch away in every game", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
   const { browser, url } = await lab(t), context = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true }), page = await context.newPage(), ready = () => page.waitForFunction(() => !document.querySelector("header").className && document.querySelector("iframe")?.contentWindow.playing?.s);
