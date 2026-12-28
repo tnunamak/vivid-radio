@@ -378,7 +378,8 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (last !== old && next !== old) last.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
   }
   // ?gpu=1: the same sea through WebGPU (gpu/open.js). When it fails there, the same picture is built once more with WebGL 2. The report hears one word about why, and how far it had come.
-  const webgpu = new URLSearchParams(location.search).get("gpu") !== "1" ? null : await gpuDoor(() => import("./gpu/open.js"), {store, failed: () => stop()}), ruled = failed
+  // Closed for visitors: the carving of the far distance (surface.js) hung a graphics chip through it (Dec 27). Only a page served from this very computer may still try.
+  const webgpu = new URLSearchParams(location.search).get("gpu") !== "1" ? null : !["localhost", "127.0.0.1"].includes(location.hostname) ? {on: false, kind: "closed"} : await gpuDoor(() => import("./gpu/open.js"), {store, failed: () => stop()}), ruled = failed
   const leftGpu = () => report.say("fault", {what: "webgpu " + webgpu.kind, ...webgpu.told}); if (webgpu && !webgpu.on) leftGpu()
   let current = null, leaving = false, stumble = null, turn = 0, opening = true, gone = null // gone: the canvas whose picture was lost while somebody was in a game. The sea is built again when they come home, and later word about the same canvas changes nothing. turn: which build the page waits for. opening: whoever mounted the sea still waits for its first picture
   failed = lasting => { if (!webgpu?.on && !leaving) ruled(lasting) }
