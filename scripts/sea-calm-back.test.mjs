@@ -41,7 +41,7 @@ test("it can be given back in every state and at every tenth, without a jump, an
 test("a world that is forgotten and made anew while it stands aside is the same one in the same place, and goes home", async () => {
   const it = open(7); it.run(start(7)); assert.ok(await look(it)); it.match.take(); const g = player(it); while (g.gone < 150) { it.step(); g.step() }
   const {atlas} = it.water, points = [[0, 0, 0], [2, 1, 3], [-4, 2, 1], [3, -5, -2], [9, 3, -7], [-14, 0, 6]], say = w => { atlas.pose(w, it.t); return JSON.stringify([w.id, w.R, w.at, w.turn, w.bound, points.map(([x, y, z]) => atlas.distance(w, w.at[0] + x, w.at[1] + y, w.at[2] + z))]) }
-  const old = settled(it), was = old.map(say), cells = old.map(w => w.cell); assert.ok(old.length > 3); for (let i = 1; i < 14; i++) atlas.centres(i * 900, 5000, 0, 172, it.t, () => {}) // so many others that these are let go
+  const old = settled(it), was = old.map(say), cells = old.map(w => w.cell); assert.ok(old.length > 3); for (const w of old) assert.deepEqual([w.x, w.y, w.z], atlas.homes.get(w.id), "it is not where it was set aside to"); for (let i = 1; i < 14; i++) atlas.centres(i * 900, 5000, 0, 172, it.t + 9, () => {}) // so many others, and so long after, that these are let go
   const anew = cells.map(c => atlas.cell(...c)); assert.ok(anew.filter((w, i) => w !== old[i]).length > 1, "none was made anew"); assert.deepEqual(anew.map(say), was)
   while (g.gone < 300) { it.step(); g.step() } it.match.give(); for (let i = 0; i < 180 && it.match.kept; i++) it.run(1); assert.equal(it.match.kept, 0); assert.ok(!atlas.homes.size)
   const fresh = createAtlas(7, it.water.almanac.season); for (const c of cells) { const [a, b] = [atlas, fresh].map(x => x.pose(x.cell(...c), it.t)); assert.deepEqual([a.at, a.turn], [b.at, b.turn]) } it.sea.dispose()
@@ -64,6 +64,13 @@ test("a list of who is near that was made before still knows every world that is
 
 test("a world that is forgotten while it is set aside, and made again, stands where it was set aside to", () => {
   const atlas = createAtlas(7), all = []; atlas.centres(0, 0, 0, 120, 1, w => { if (!w.vast) all.push(w) }); const old = all[0], spot = [old.x + 20, old.y - 5, old.z + 9], w = atlas.settle(old, spot, 1); assert.ok(!w.kept)
-  for (let i = 0; i < 40 && atlas.cell(...old.cell) === w; i++) atlas.centres(3000 + i * 400, 0, 0, 200, 1, () => {}) // so much else is seen that it is forgotten
+  for (let i = 0; i < 40 && atlas.cell(...old.cell) === w; i++) atlas.centres(3000 + i * 400, 0, 0, 200, 9, () => {}) // so much else is seen, and nobody has asked for it, that it is forgotten
   const again = atlas.cell(...old.cell); assert.notEqual(again, w, "it was never forgotten"); assert.deepEqual([again.at, [again.x, again.y, again.z], again.first], [spot, spot, w.first])
+})
+
+test("a world that somebody holds is never forgotten and made a second time, and one that nobody holds is", () => {
+  // Forgotten while it was held, one world stood in two seats of the garden, up to a minute long, and was drawn twice.
+  const atlas = createAtlas(7), all = []; atlas.centres(0, 0, 0, 120, 1, w => { if (!w.vast) all.push(w) }); const [mine, other] = all, same = w => atlas.cell(...w.cell) === w; let left = 0
+  for (let i = 0; i < 60; i++) { const t = 1 + i / 4; atlas.stir(mine, t); atlas.centres(3000 + i * 400, 0, 0, 200, t, () => {}); assert.ok(same(mine), `forgotten after ${i} looks elsewhere`) }
+  assert.ok(!same(other), "nothing is ever forgotten"); for (let i = 0; i < 40 && same(mine); i++) { atlas.centres(-3000 - i * 400, 0, 0, 200, 30, () => {}); left = i } assert.ok(!same(mine) && left < 39, "it is kept for ever")
 })
