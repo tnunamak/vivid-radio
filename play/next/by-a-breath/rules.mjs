@@ -8,14 +8,15 @@ import { enter, tide, undertow } from "./sea.mjs";
 
 export const REACH = 80; // a short thumb arc on the 400-wide glass
 
-export function start(seed = 1, { height, offset, gap, pair = false } = {}) {
+// still: a ring that nobody steers falls behind. A tape from before that says 0.
+export function start(seed = 1, { height, offset, gap, pair = false, still = 1 } = {}) {
   const r = random(seed);
   const rings = [ring(0, 0), ring(offset ?? r.in(-.43, .43), gap ?? r.in(1.24, 1.47))];
   height ??= r.in(65, 86);
   return {
     seed, tick: 0, height, rings, score: [0, 0], winner: null, over: false,
     lead: 1, passes: 0, finish: null, events: [], hand: null,
-    sea: pair ? null : tide(seed, height), red: opponent(seed),
+    sea: pair ? null : { ...tide(seed, height), ...still && { still: 1 } }, red: opponent(seed),
   };
 }
 
