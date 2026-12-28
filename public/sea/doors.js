@@ -114,7 +114,7 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
     get held() { return inside || doors.inside },
     /** A sea was built: the first one, or again for a turned phone or a new song. Whoever is in a game stays in it, and the new sea waits behind. */
     built(now, on) { world = now; canvas = on; if (inside) { if (doors.inside) canvas.classList.add("gone") } else if (away) { cover.classList.remove("on"); home() } },
-    /** The card took the sea's picture back while somebody is in a game: they play on, and come home to a new sea. */
+    /** The sea has gone, and another is built now or when they come home. Whoever leaves a game before it stands keeps the game's picture. */
     lost() { world = null },
     /** After every picture of the sea. */
     picture(now, on) {

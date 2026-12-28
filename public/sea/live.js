@@ -398,11 +398,12 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const inGame = () => !webgpu?.on && !!(doors?.held || doors?.inside)
   function later() { if (lost || leaving || !inGame()) return false; gone = canvas; resting = arriving = building = false; clearPictures(); doors.lost(); return true }
   const fall = () => { if (!later()) stop() }
+  const missing = () => !!gone && gone === canvas
   async function make(gpu, over) {
     building = true; clearPictures(); const seed = id ? parseInt(id.slice(0, 8), 16) >>> 0 : visit
     const [width, height] = measure(), next = document.createElement("canvas")
     next.setAttribute("aria-hidden", "true")
-    world?.dispose(); world = null // its last picture stays on the page meanwhile, and its memory is free for the next
+    world?.dispose(); world = null; doors?.lost() // its last picture stays on the page meanwhile, and its memory is free for the next
     let made, noticed = false, kept = false
     const asleep = () => {
       if (gpu || !kept || canvas !== next) return false
@@ -529,8 +530,9 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     frameId = 0
     if (document.hidden || lost || building) return
     if (driving?.() || host.playing?.()) { show(back, false); clock.reset(); ticks = 0; pictured = false; return }
-    if (doors?.inside || gone === canvas && inGame()) { clock.reset(); ticks = 0; pictured = false; wake(); return }
-    if (gone === canvas) { build().then(wake, fall); return }
+    if (doors?.inside || missing() && inGame()) { clock.reset(); ticks = 0; pictured = false; wake(); return }
+    if (missing()) { build().then(wake, fall); return }
+    if (!world) return // the first build has yet to begin, and it wakes the page itself
     const gl = world.renderer.getContext()
     settled(gl); if (lost) return
     if (pictured) ticks++
@@ -572,7 +574,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       linkingSince = linking(world.renderer.info.programs) ? linkingSince ?? began : null
       const occupied = !!window.drawJamFilm || linkingSince !== null && began - linkingSince < 60000
       const pace = world.pace, word = world.spare(since0, sample, occupied || busy || arriving || resting && began < restBy); busy = occupied; sample = null; since0 = 0; owed = false
-      if (word === "hopeless") { failed(); stop(); return } // it may be slow, but not a slide show
+      if (word === "hopeless") { failed(); fall(); wake(); return } // it may be slow, but not a slide show
       if (word && !weak && pace.card > 70) { weak = true; plain = Date.now(); scale = 1; fits.keep(store, fit = 1, Date.now(), plain); again(); return } // simpler water, once. That does take a new world
       if (word) { scale = pace.scale; cut = true; report.say("size", {scale: Math.round(scale * 100) / 100}) }
       if (!pace.trying && (scale !== fit || steady !== pace.steady || comparedMs !== pace.comparedMs)) { fit = scale; steady = pace.steady; comparedMs = pace.comparedMs; fits.keep(store, fit, Date.now(), plain, steady, comparedMs) }
@@ -580,7 +582,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     wake()
   }
   function wake() { if (!frameId && !lost && !building && !document.hidden) frameId = requestAnimationFrame(frame) }
-  document.addEventListener("visibilitychange", () => { if (gone !== canvas) world?.wakePreparation(!document.hidden); if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } clock.reset(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
+  document.addEventListener("visibilitychange", () => { if (!missing()) world?.wakePreparation(!document.hidden); if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } clock.reset(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
   addEventListener("jam:world-wake", wake)
   await new Promise(done => setTimeout(done, 60)) // let the notice show
   try { await new Promise((ok, no) => { opened = () => { opening = false; ok() }; barred = no; build().catch(error => world ? fall() : no(error)) }) }
