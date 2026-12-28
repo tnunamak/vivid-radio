@@ -182,11 +182,11 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
   // Run the page's real mount, clock turn and recovery. Control the two
   // waits in the replacement build and the answers from the graphics card.
   const live = readFileSync("public/sea/live.js", "utf8").replace(/^import .*$/m, "")
-    .replaceAll("export ", "").replace('import(API + name + ".mjs")', "({blank: () => ({})})")
-  const cases = ["reset", "empty", "shader", "opening", "fence", "before", "first", "second", "after", "clip", "pause250", "pause450", "linking", "stuck", "tv"]
+    .replaceAll("export ", "").replace('import(API + name + ".mjs")', "({blank: () => ({})})").replace('import("./gpu/open.js")', "openDoor()")
+  const cases = ["reset", "empty", "shader", "opening", "fence", "before", "first", "second", "after", "clip", "pause250", "pause450", "linking", "stuck", "tv", "webgpu"]
   for (const fault of cases) for (const rebuild of [false, true]) {
     const drain = fault.startsWith("pause") || fault === "linking" || fault === "stuck", interval = fault === "pause250" ? 250 : 450
-    if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || fault === "clip" || fault === "tv")) continue
+    if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || ["clip", "tv", "webgpu"].includes(fault))) continue
     const which = Number(rebuild), label = fault + (rebuild ? " on rebuild" : " at opening")
     const failures = [], draws = [], disposed = [], noop = () => {}
     let turn, programs, firstCount, idle, resize, resume, fallback = 0, now = 0, lost = false
@@ -202,10 +202,12 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
       getProgramParameter: () => false, isProgram: () => fault !== "reset",
       getProgramInfoLog: () => fault === "shader" ? "Vertex shader is not compiled." : "",
     }
+    const way = {on: true, kind: "", give: noop, whole: async draw => draw(), refuse() { way.on = false; way.kind = "slow" }}
     const element = () => Object.assign(new EventTarget(), old, {style: {}, setAttribute: noop, remove: noop, getContext: () => gl, closest: () => ({})})
     const openSea = async ({quality, width, height, canvas, idle: mayDrain}) => {
       idle = mayDrain
       const n = draws.length
+      if (n && fault === "webgpu") throw Error(label) // and then WebGL 2 fails as well
       draws.push(0); Object.assign(canvas, {width, height})
       if (n && fault === "opening") { lose(); await Promise.resolve() }
       programs = n === which && ["reset", "empty", "shader"].includes(fault) ? [{program: {}, isReady: () => true}] : []
@@ -219,6 +221,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
           if (n !== which) return
           if (fault === "first" && draws[n] === 1 || fault === "second" && draws[n] === 2) throw Error(label)
           if (fault === "after" && draws[n] === 2) lost = true
+          if (fault === "webgpu" && draws[n] === 2) way.failed() // on the page, and the opening is not over
         }, dispose() { disposed.push(n) },
         async begin(row, breathe, present) {
           if (n === which && fault === "before") throw Error(label)
@@ -231,7 +234,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     }
     const window = {console, document: {querySelector: () => null, body: {appendChild: noop, classList: {contains: () => false}}, createElement: element, addEventListener: noop},
       innerWidth: 1100, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({matches: false}),
-      location: {search: ""}, navigator: {}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {},
+      location: {search: fault === "webgpu" ? "?gpu=1" : ""}, openDoor: async () => ({openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {},
       localStorage: {getItem: () => "1"}, addEventListener(name, f) { if (name === "resize") resize = f }, createWorldClock: () => ({reset: noop, advance: () => ({steps: 1, elapsed: interval})}),
       requestAnimationFrame(f) { turn = f; return 1 }, cancelAnimationFrame: noop,
       setTimeout(f, ms) { if (!ms || ms === 60 || ms === 50 || ms === 250) queueMicrotask(f) }, clearTimeout: noop}

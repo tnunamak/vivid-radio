@@ -73,10 +73,10 @@ export function createFaults({say, over, most = 12, sure = () => false}) {
   return (error, now) => { if (sure(error)) { over(error); return false } while (at.length && now - at[0] > 1e4) at.shift(); at.push(now); if (told++ < 5) say(error); if (at.length <= most) return true; over(); return false }
 }
 
-/** The door to WebGPU (gpu/open.js), or one word about why it stays shut. A line that stalls costs `ms` and no more, and what comes later is not looked at. */
-export async function gpuDoor(load, given, ms = 10000) {
-  let clock; const late = new Promise((_, no) => { clock = setTimeout(() => no({kind: "slow"}), ms) })
-  try { const {openGpu} = await Promise.race([load(), late]); return await openGpu(given) } catch (e) { return {on: false, kind: e?.kind ?? "files"} } finally { clearTimeout(clock) }
+/** The door to WebGPU (gpu/open.js), or one word about why it stays shut. Its file, the card's answer and the other files have `ms` together. What comes later is not looked at. */
+export async function gpuDoor(load, given, ms = 15000) {
+  let clock, over = false; const late = new Promise((_, no) => { clock = setTimeout(() => { over = true; no({kind: "slow"}) }, ms) })
+  try { return await Promise.race([load().then(m => over || m.openGpu(given)), late]) } catch (e) { return {on: false, kind: e?.kind ?? "files"} } finally { clearTimeout(clock) }
 }
 
 /** One place per picture, using the existing scene's state. Packed order: plane, portal, drawn, dive, open sea. */
@@ -372,7 +372,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   // ?gpu=1: the same sea through WebGPU (gpu/open.js). When it fails there, the same picture is built once more with WebGL 2. The report hears one word about why.
   const webgpu = new URLSearchParams(location.search).get("gpu") !== "1" ? null : await gpuDoor(() => import("./gpu/open.js"), {store, failed: () => stop()}), ruled = failed
   const leftGpu = () => report.say("fault", {what: "webgpu " + webgpu.kind}); if (webgpu && !webgpu.on) leftGpu()
-  let current = null, leaving = false, stumble = null, turn = 0 // turn: which build the page waits for
+  let current = null, leaving = false, stumble = null, turn = 0, opening = true // turn: which build the page waits for. opening: whoever mounted the sea still waits for its first picture
   failed = lasting => { if (!webgpu?.on && !leaving) ruled(lasting) }
   async function build() {
     const mine = ++turn
@@ -384,7 +384,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (leaving) return; leaving = true; refuse(stumble ?? "the picture was lost"); clearPictures(); building = true
     world?.dispose(); world = null // its last picture stays, and whatever waited for the next one goes on and ends
     // The build that was under way ends by itself. If it does not within five seconds, nobody waits for it, and it can show nothing any more.
-    Promise.race([current, new Promise(done => setTimeout(done, 5000))]).catch(() => {}).then(() => { leaving = arriving = resting = false; if (!lost) build().then(wake, error => canvas ? stop() : barred(error)) })
+    Promise.race([current, new Promise(done => setTimeout(done, 5000))]).catch(() => {}).then(() => { leaving = arriving = resting = false; if (!lost) build().then(wake, error => opening ? barred(error) : stop()) })
   }
   async function make(gpu, over) {
     building = true; clearPictures()
@@ -563,7 +563,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   document.addEventListener("visibilitychange", () => { world?.wakePreparation(!document.hidden); if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } clock.reset(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
   addEventListener("jam:world-wake", wake)
   await new Promise(done => setTimeout(done, 60)) // let the notice show
-  try { await new Promise((ok, no) => { opened = ok; barred = no; build().catch(error => world ? stop() : no(error)) }) }
+  try { await new Promise((ok, no) => { opened = () => { opening = false; ok() }; barred = no; build().catch(error => world ? stop() : no(error)) }) }
   catch (error) { stop(false); throw error }
   finally { clearTimeout(soon); notice.style.opacity = "0"; setTimeout(() => notice.remove(), 900) }
   if (light) {

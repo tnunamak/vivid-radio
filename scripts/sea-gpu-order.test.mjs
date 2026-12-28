@@ -128,8 +128,8 @@ test("thousands of waiting drawings do not run off the end of the uniform buffer
 })
 
 // What may be left out: a drawing in a pass that begins empty, did so in the last three pictures too, and shows something else. `pictures` such pictures come first.
-async function newcomer({pictures = 6, clears = true, alone = false, resized = false, kind = null, pair = false} = {}) {
-  const s = scene(), {gl} = s; if (kind) { s.bind(s.start); s.gl.texImage2D(gl.TEXTURE_2D, 0, kind, 8, 8, 0, gl.RGBA, gl.FLOAT, null) } const picture = extra => { s.bind(s.start); if (clears) gl.clear(gl.COLOR_BUFFER_BIT); if (!alone || !extra) s.draw(); if (pair) { gl.colorMask(false, false, false, false); s.draw(6, 17); gl.colorMask(true, true, true, true) } if (extra) { gl.enable(gl.BLEND); s.draw(6, 29); gl.disable(gl.BLEND) } gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, 8, 8); gl.clear(gl.COLOR_BUFFER_BIT); s.draw(6, 5); gl.webgpu.submit() }
+async function newcomer({pictures = 6, clears = true, alone = false, resized = false, kind = null, small = false, pair = false} = {}) {
+  const s = scene(), {gl} = s; if (kind) { s.bind(s.start); if (small) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); s.gl.texImage2D(gl.TEXTURE_2D, 0, kind, 8, 8, 0, gl.RGBA, gl.FLOAT, null) } const picture = extra => { s.bind(s.start); if (clears) gl.clear(gl.COLOR_BUFFER_BIT); if (!alone || !extra) s.draw(); if (pair) { gl.colorMask(false, false, false, false); s.draw(6, 17); gl.colorMask(true, true, true, true) } if (extra) { gl.enable(gl.BLEND); s.draw(6, 29); gl.disable(gl.BLEND) } gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, 8, 8); gl.clear(gl.COLOR_BUFFER_BIT); s.draw(6, 5); gl.webgpu.submit() }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); s.draw(); s.bind(s.start); s.draw(); if (pair) { gl.colorMask(false, false, false, false); s.draw(); gl.colorMask(true, true, true, true) } gl.webgpu.submit(); await s.drain(); for (let i = 0; i < pictures; i++) picture(false)
   if (resized) { gl.bindTexture(gl.TEXTURE_2D, s.start.color); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 9, 9, 0, gl.RGBA, gl.UNSIGNED_BYTE, null) }
   s.drawings.length = 0; const left = gl.webgpu.counts.left; picture(true); const at = {left: gl.webgpu.counts.left - left, held: gl.webgpu.held > 0, shown: own(s).map(value)}; await s.drain(); return {...at, later: own(s).map(value)}
@@ -140,7 +140,7 @@ test("a newcomer is left out for a moment only where the next picture brings it,
 test("everywhere else the picture waits for it, and what comes later waits behind it", async () => {
   for (const [why, how] of [["a picture that has not come three times", {pictures: 2}], ["one drawn on top of what it held", {clears: false}]]) assert.deepEqual(await newcomer(how), {left: 0, held: true, shown: [], later: [13, 29, 5]}, why)
   assert.deepEqual(await newcomer({alone: true}), {left: 0, held: true, shown: [], later: [29, 5]}, "one that would be empty without it")
-  assert.equal((await newcomer({resized: true})).held, true, "a target that was made anew"); assert.equal((await newcomer({kind: 0x8814})).held, true, "one that holds numbers, such as a shadow"); assert.deepEqual((await newcomer({pair: true})).later, [13, 17, 29, 5], "one half of a thing that is laid down as depth first")
+  assert.equal((await newcomer({resized: true})).held, true, "a target that was made anew"); assert.equal((await newcomer({kind: 0x8814})).held, true, "one that holds numbers, such as a shadow"); assert.equal((await newcomer({kind: 0x881a})).held, false, "a picture in half floats"); assert.equal((await newcomer({kind: 0x881a, small: true})).held, true, "a shadow in half floats"); assert.deepEqual((await newcomer({pair: true})).later, [13, 17, 29, 5], "one half of a thing that is laid down as depth first")
 })
 
 test("a waiting picture for the screen is dropped when the canvas gets another size, and nothing stays stuck behind it", async () => {
@@ -160,6 +160,18 @@ test("a first picture that has to wait is drawn once, not again and again behind
   const again = extra => { s.bind(s.start); gl.clear(gl.COLOR_BUFFER_BIT); s.draw(); if (extra) { gl.enable(gl.BLEND); s.draw(6, 29); gl.disable(gl.BLEND) } gl.bindFramebuffer(gl.FRAMEBUFFER, null); s.draw() }
   for (let i = 0; i < 5; i++) { again(); gl.webgpu.submit(); await s.drain() } drawn = 0; const left = gl.webgpu.counts.left; assert.equal(await gl.webgpu.whole(() => { drawn++; again(true) }), true); assert.equal(gl.webgpu.counts.left, left + 1); assert.equal(drawn, 2)
   const never = scene(false, "", {late: 5000}); let goes = true; setTimeout(() => { goes = false }, 60); assert.equal(await never.gl.webgpu.whole(() => never.draw(), () => goes), false, "it ends when nobody wants it"); assert.equal(await s.gl.webgpu.whole(() => s.gl.getExtension("WEBGL_lose_context").loseContext()), false, "and with the device")
+})
+// `then`: what every pipeline after the first ones does
+async function later(patience, then) { const s = scene(false, "", {patience}), {gl} = s, picture = extra => { s.bind(s.start); gl.clear(gl.COLOR_BUFFER_BIT); s.draw(); if (extra) { gl.enable(gl.BLEND); gl.blendFunc(...extra); s.draw(6, 29); gl.disable(gl.BLEND) } gl.bindFramebuffer(gl.FRAMEBUFFER, null); s.draw(); gl.webgpu.submit() }
+  for (let i = 0; i < 6; i++) { picture(); await s.drain() } const make = s.device.createRenderPipelineAsync; s.device.createRenderPipelineAsync = d => then(d, make); return {s, gl, picture} }
+test("a thing that was left out does not stay away for good when its pipeline never comes", async () => {
+  const {s, gl, picture} = await later({ms: 700, works: 1e9}, () => new Promise(() => {})); assert.deepEqual(s.failed, []); const {left} = gl.webgpu.counts
+  for (let i = 0; i < 400 && !s.failed.length; i++) { picture([gl.ONE, gl.ONE]); assert.equal(gl.webgpu.held, 0, "the rest goes on"); await rest(10) } assert.ok(gl.webgpu.counts.left > left + 20); await rest(1200); assert.deepEqual(s.failed.map(e => e.kind), ["slow"], "once"); assert.ok(gl.isContextLost())
+})
+test("others that arrive do not lengthen the wait for one that never comes, and a slow one is no fault", async () => {
+  let n = 0; const {s, gl, picture} = await later({ms: 1200, works: 1e9}, (d, make) => n++ ? make(d) : new Promise(() => {})), kinds = [gl.ONE, gl.ZERO, gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.DST_ALPHA, gl.ONE_MINUS_DST_ALPHA, gl.DST_COLOR], from = performance.now()
+  for (let i = 0; i < 49 && !s.failed.length; i++) { picture([kinds[i % 7], kinds[Math.floor(i / 7)]]); await rest(100) } assert.deepEqual(s.failed.map(e => e.kind), ["slow"]); assert.ok(n > 5, "others came"); assert.ok(performance.now() - from < 3500)
+  const slow = await later({ms: 1200, works: 1e9}, async (d, make) => { await rest(700); return make(d) }); slow.picture([gl.ONE, gl.ONE]); await rest(1800); assert.deepEqual(slow.s.failed, []); assert.equal(slow.gl.webgpu.pending, 0)
 })
 test("a pipeline that never comes ends the wait, by time or by number, and nothing is held afterwards", async () => {
   for (const [patience, times] of [[{ms: 30, works: 1e9}, 1], [{ms: 1e9, works: 50}, 100]]) { const s = scene(false, "", {late: 5000, patience}); for (let i = 0; i < times; i++) { s.draw(6, i); s.gl.webgpu.submit() } for (let i = 0; i < 300 && !s.failed.length; i++) await rest(5); assert.equal(s.failed.length, 1); assert.equal(s.failed[0].kind, "slow"); assert.equal(s.gl.webgpu.held, 0) }

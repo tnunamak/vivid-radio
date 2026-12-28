@@ -19,7 +19,7 @@ const cannot = what => { throw fault("call", "webgpu: " + what) }
  *   translate: (vertex: string, fragment: string) => object, smooth?: boolean, eager?: boolean, failed?: (why: Error) => void, lost?: (info: object) => void}} given
  * failed(error), lost(info): called when a program cannot be had, or when the device is gone and nobody asked for it.
  * translate: gives a program's parts (lift.js) and `ready`, a promise of {vertex, fragment} in WGSL, or `code` as well if it is there already.
- * patience: so long may nothing arrive while something waits, and so many works may wait. Then it has failed.
+ * patience: so long may a pipeline take that a drawing asked for, and so many works may wait. Then it has failed.
  * eager: wait for a pipeline instead of leaving the thing out of the picture until it stands. For checks and films.
  */
 export function createLayer({device, canvas, context, format, family = "", attributes = {}, translate, failed = () => {}, lost: dropped = () => {}, patience = {ms: 20e3, works: 20e3}, smooth = device.features.has("float32-filterable"), eager = false}) {
@@ -43,12 +43,16 @@ export function createLayer({device, canvas, context, format, family = "", attri
   // pipeline of it does not stand yet, that pass waits, and so does all that comes after it, each with the values it was given: writes, copies, passes, deletions
   // and fences. WebGL would hold up the page for so long. Here the page goes on, and sees by its fences that the card is behind.
   let held = null, some = false // some: commands stand in the encoder, or will
-  let left = false, clock = null // left: whoever holds the layer is done with it
+  let left = false // left: whoever holds the layer is done with it
   const run = (work, needs = null) => {
     if (left || lost) return; if (!held && !needs?.some(x => !x.gpu)) return work()
-    if (!held) { held = []; clock = deadline(patience.ms, () => giveUp("no pipeline came")) } held.push({work, needs}); if (held.length > patience.works) giveUp("too much waits for a pipeline") }
-  function resume() { if (!held) return; const all = held; let i = 0; try { while (i < all.length && !all[i].needs?.some(x => !x.gpu)) all[i++].work() } finally { if (held) { held = i < all.length ? all.slice(i) : null; if (held) clock.again(); else clock.stop() } } }
-  const forget = () => { held = null; clock?.stop(); encoder = pass = null }, giveUp = why => { left = true; forget(); failed(fault("slow", "webgpu: " + why)) }
+    held ??= []; held.push({work, needs}); if (held.length > patience.works) giveUp("too much waits for a pipeline") }
+  function resume() { if (!held) return; const all = held; let i = 0; try { while (i < all.length && !all[i].needs?.some(x => !x.gpu)) all[i++].work() } finally { if (held) held = i < all.length ? all.slice(i) : null } }
+  // Each pipeline that a drawing asked for has its own clock, whether the drawing waits or was left out: a thing must not be missing for good. The clock begins
+  // anew while others go before it, and once more when the card gets it. After that only its own arrival counts. What is made in advance has none.
+  const wanted = new Set(), want = x => { if (x.gpu || x.clock || eager || left || lost) return; x.clock = deadline(patience.ms, () => giveUp("a pipeline never came")); wanted.add(x) }
+  const came = x => { x.clock?.stop(); wanted.delete(x) }, moved = () => { for (const x of wanted) if (!x.begun) x.clock.again() }
+  const forget = () => { held = null; for (const x of wanted) came(x); encoder = pass = null }, giveUp = why => { left = true; forget(); failed(fault("slow", "webgpu: " + why)) }
   const commands = () => encoder ??= device.createCommandEncoder(), record = (work, needs) => { some = true; run(work, needs) }
   const store = (to, at, bytes, from, many) => { if (held) { const own = bytes.slice(from, from + many); run(() => queue.writeBuffer(to, at, own)) } else queue.writeBuffer(to, at, bytes, from, many) }
   const drop = thing => run(() => thing.destroy())
@@ -190,10 +194,11 @@ export function createLayer({device, canvas, context, format, family = "", attri
 
   // Which passes are drawn again in every picture: those that begin with empty targets, each of them the same and begun so in the last three pictures too. A thing
   // that is missing there comes with the next one, and nobody keeps what was drawn without it. A target that is drawn once, now and then, or on top of what it held
-  // gets all of it at once. So does one that holds numbers and no picture: a depth, or a shadow, in which a gap would light up everything behind it.
+  // gets all of it at once. So does one that holds numbers and no picture: a depth, or a shadow, in which a gap would light up
+  // everything behind it. A shadow is known by its smaller copies, whatever its format: phones without smooth 32-bit numbers keep it in 16.
   let picture = 0; const steady = new Map()
   function comesAgain(p) {
-    if (!p.outline.shown || p.colours.some(c => !c.clear) || p.depth && p.depth.clear === null) return false
+    if (!p.outline.shown || p.colours.some(c => !c.clear || c.c?.t.levels > 1) || p.depth && p.depth.clear === null) return false
     if (p.f.screen) return run3(steady, 0, p.w * 65536 + p.h); let all = p.depth && !run3(p.depth.c.t.steady ??= new Map(), p.depth.c.level * 64 + p.depth.c.layer, p.depth.c.t.gpu) ? false : true
     for (const {c} of p.colours) if (!run3(c.t.steady ??= new Map(), c.level * 64 + c.layer, c.t.gpu)) all = false; return all
   }
@@ -234,15 +239,15 @@ export function createLayer({device, canvas, context, format, family = "", attri
     p.pipelines.set(k, x = {gpu: null}); counts.pipelines++; p.building++; pending++
     const plan = code => describe(state, outline, layout.buffers, mode, code(state.coverage && outline.samples > 1, layout.fixed), layoutFor(p, exact).pipeline)
     x.now = () => { if (!x.gpu && p.code && !lost) x.gpu = device.createRenderPipeline(plan(p.code)) }
-    const make = async code => { if (lost || left) return; const gpu = await device.createRenderPipelineAsync(plan(code)); x.gpu ??= gpu; counts.ready++; resume() }
-    const done = () => { p.building--; pending-- }, bad = e => { done(); broken(p, e?.reason === "internal" ? "internal" : "pipeline", e) } // internal: the driver had no memory or no luck, and the text is not to blame
+    const make = async code => { if (lost || left) return; x.begun = true; x.clock?.again(); const gpu = await device.createRenderPipelineAsync(plan(code)); x.gpu ??= gpu; counts.ready++; moved(); resume() }
+    const done = () => { came(x); p.building--; pending-- }, bad = e => { done(); broken(p, e?.reason === "internal" ? "internal" : "pipeline", e) } // internal: the driver had no memory or no luck, and the text is not to blame
     if (eager && !early && p.code) { try { x.now(); done() } catch (e) { bad(e) } } else p.standing.then(make).then(done, bad)
     return [k, x, true]
   }
   function pipelineFor(p, exact, layout, mode, outline) {
     if (switched) { switched = false; stateKey = switchKey(s); stateId = idOf(stateIds, stateKey) }
     if (p.last && p.lastState === stateId && p.lastOutline === outline && p.lastLayout === layout && p.lastExact === exact && p.lastMode === mode) return p.last
-    const state = {...s}, [, x, fresh] = pipelineOf(p, state, outline, stateId, layout, exact, mode); if (fresh) p.job.learn?.({state, outline: {colours: outline.colours, depth: outline.depth, samples: outline.samples, upright: outline.upright}, layout: {key: layout.key, buffers: layout.buffers, fixed: layout.fixed}, exact, mode})
+    const state = {...s}, [, x, fresh] = pipelineOf(p, state, outline, stateId, layout, exact, mode); want(x); if (fresh) p.job.learn?.({state, outline: {colours: outline.colours, depth: outline.depth, samples: outline.samples, upright: outline.upright}, layout: {key: layout.key, buffers: layout.buffers, fixed: layout.fixed}, exact, mode})
     p.lastState = stateId; p.lastOutline = outline; p.lastLayout = layout; p.lastExact = exact; p.lastMode = mode; return p.last = x
   }
   const expect = (p, states) => { partsOf(p); for (const x of states ?? []) pipelineOf(p, x.state, outlineOf(x.outline.upright ? [format] : x.outline.colours, x.outline.depth, x.outline.samples, x.outline.upright), idOf(stateIds, switchKey(x.state)), {...x.layout, id: idOf(layoutIds, x.layout.key)}, x.exact, x.mode, true) }
@@ -392,7 +397,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
       const take = code => { const modules = {}, made = (stage, text) => modules[stage] ??= device.createShaderModule({code: text}); return p.code = (cover, fixed) => ({vertex: fixed ? made(JSON.stringify(fixed), filled(code.vertex, fixed)) : made("vertex", code.vertex), fragment: cover ? made("cover", covered(code.fragment)) : made("fragment", code.fragment)}) }
       if (p.job.code) take(p.job.code)
       p.standing = p.job.ready.then(async code => { if (!p.code) await inTurn(() => { if (p.gone || lost) return []; const c = take(code)(false, null); return [c.vertex, c.fragment] }); return p.code ?? take(code) })
-      p.standing.then(async () => { expect(p, (await p.job.ready).states); p.building--; pending-- }).catch(e => { p.building--; pending--; broken(p, "text", e) }) },
+      p.standing.then(async () => { moved(); expect(p, (await p.job.ready).states); p.building--; pending-- }).catch(e => { p.building--; pending--; broken(p, "text", e) }) },
     useProgram(p) { program = p }, deleteProgram(p) { if (p) p.gone = true }, getProgramInfoLog: p => p.failed ?? "", validateProgram: nothing,
     getProgramParameter(p, k) { switch (k) { case 0x91b1: return !p.building || !!p.failed; case 0x8b82: return !p.failed; case 0x8b86: { const x = partsOf(p); return x.uniforms.length + x.samplers.length } case 0x8b89: return partsOf(p).attributes.length } return cannot("the program fact 0x" + k.toString(16)) },
     getActiveUniform(p, i) { const x = partsOf(p), u = x.uniforms[i] ?? x.samplers[i - x.uniforms.length]; return {name: u.name + (u.count ? "[0]" : ""), type: TYPES[u.type] ?? cannot("a value of type " + u.type), size: u.count || 1} },

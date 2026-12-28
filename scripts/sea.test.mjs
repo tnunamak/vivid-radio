@@ -210,6 +210,7 @@ test("a line that stalls, breaks or brings nonsense on the way to WebGPU costs a
   const {gpuDoor} = await alone("live.js"), way = {on: true}; let asked = 0; const good = {openGpu: async given => { asked++; assert.equal(given, "given"); return way }}
   assert.equal(await gpuDoor(async () => good, "given", 20), way); assert.deepEqual(await gpuDoor(() => new Promise(() => {}), "given", 20), {on: false, kind: "slow"})
   let come; assert.equal((await gpuDoor(() => new Promise(done => { come = done }), "given", 20)).kind, "slow"); come(good); await new Promise(done => setTimeout(done, 5)); assert.equal(asked, 1, "what comes too late is not opened")
+  const by = performance.now(); assert.equal((await gpuDoor(async () => { await new Promise(done => setTimeout(done, 30)); return {openGpu: () => new Promise(() => {})} }, "given", 50)).kind, "slow"); assert.ok(performance.now() - by < 75, "one time for all of it")
   assert.equal((await gpuDoor(async () => { throw TypeError("404") }, "given", 20)).kind, "files"); assert.equal((await gpuDoor(async () => ({}), "given", 20)).kind, "files")
   assert.match(files["live.js"], /await gpuDoor\(\(\) => import\("\.\/gpu\/open\.js"\)/)
 })
