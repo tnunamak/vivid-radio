@@ -43,6 +43,8 @@ export function create({camera, water}) {
   const steady = w => w.push ? 1.8 / (1 + w.R * .09) + 2 : 2 // it bobs, and the low notes lift it (pulse.js)
   const middle = w => [w.x + w.push[0], w.y + w.push[1], w.z + w.push[2]]
 
+  const full = more => spent + more > BUDGET // then the work waits for the next step
+
   // ---- what stands in a way c = {x, y, z, wx, wz}. Everything here that takes time is a generator and says what it has spent
   const along = (c, x, y, z) => { const a = x - c.x, b = z - c.z; return [a * c.wx + b * c.wz, y - c.y, b * c.wx - a * c.wz] }
   const passes = (c, from, length, x, y, z, R) => { const [s, v, l] = along(c, x, y, z); return s + R > from && beside(room, length, s, v, l) < R }
@@ -61,14 +63,13 @@ export function create({camera, water}) {
   // Does its surface come into the way? Asked at its resting place, with room for its bob, its slow roll and the low notes.
   function* touches(w, c, from, length) {
     const atlas = water.atlas, [x, y, z] = middle(w), [s0] = along(c, x, y, z), M = steady(w)
-    if (!w.form) spent += 60; if (spent > BUDGET) yield; atlas.pose(w, t)
+    if (!w.form) { if (full(60)) yield; spent += 60 } atlas.pose(w, t)
     const R = w.bound + M; if (!passes(c, from, length, x, y, z, R)) return false
     if (w.form.spin || w.form.fold) return true // it turns or opens: the whole ball is its own
     const dx = w.at[0] - x, dy = w.at[1] - y, dz = w.at[2] - z, need = M + .09 * w.bound + w.fur + 1.2, top = room.above + 1.5, steep = max(1.4, (w.form.steep ?? 1.35) * 1.05) // its rule can say more metres than there are
     for (let v = -room.high; v <= top; v += 2.4) for (let i = -2; i <= 2; i++) { const l = i / 2 * (v <= room.high ? room.wide / 2 : room.wide / 2 + (1.5 - room.wide / 2) * (v - room.high) / (top - room.high))
       if (abs(v + c.y - y) > R) continue
-      for (let s = max(from, -room.back - 1.5, s0 - R); s <= min(length + room.along, s0 + R);) { const d = atlas.distance(w, c.x + c.wx * s - c.wz * l + dx, c.y + v + dy, c.z + c.wz * s + c.wx * l + dz) / steep; spent++; if (d < need) return true; s += max(1.6, d - need) }
-      if (spent > BUDGET) yield }
+      for (let s = max(from, -room.back - 1.5, s0 - R); s <= min(length + room.along, s0 + R);) { if (full(1)) yield; spent++; const d = atlas.distance(w, c.x + c.wx * s - c.wz * l + dx, c.y + v + dy, c.z + c.wz * s + c.wx * l + dz) / steep; if (d < need) return true; s += max(1.6, d - need) } }
     return false
   }
   // The worlds in a block of water, by their middles only.
@@ -76,11 +77,11 @@ export function create({camera, water}) {
 
   function* search() {
     const L = seconds * room.speed, P = lead.position.clone(), yaw = Math.atan2(lead.velocity.z, lead.velocity.x), all = new Map(wonders(P, 260).map(w => [w.id, w]))
-    if (water.atlas) for (let i = -3; i <= 3; i++) for (let k = -3; k <= 3; k++) for (let j = -1; j <= 1; j++) { gather(all, P.x + i * 64, P.y + 6 + j * 64, P.z + k * 64, 32); if (spent > BUDGET) yield }
+    if (water.atlas) for (let i = -3; i <= 3; i++) for (let k = -3; k <= 3; k++) for (let j = -1; j <= 1; j++) { if (full(7)) yield; gather(all, P.x + i * 64, P.y + 6 + j * 64, P.z + k * 64, 32) }
     const near = [...all.values()], hall = arches(); for (const w of hall) w.bound = w.R
     for (let i = 0; i < 700; i++) {
       const wide = sqrt(i / 700), side = i & 1 ? 1 : -1, a = yaw + side * PI * wide * part(i * .7548777), r = 14 + (i < 250 ? 20 : 42) * part(i * .6180340), b = a + (part(i * .5698403) - .5) * (.6 + 1.6 * wide), c = {x: P.x + cos(a) * r, y: P.y + (part(i * .4142136) - .5) * .8 * r, z: P.z + sin(a) * r, wx: cos(b), wz: sin(b)}
-      spent += 4; if (spent > BUDGET) yield
+      if (full(4 + near.length / 40 + hall.length / 4)) yield; spent += 4
       if (fixed(c, -99, L)) continue
       spent += near.length / 40; const doubt = []; let bad = false
       for (const w of near) { const R = (w.form ? w.bound : w.R * BOUND) + steady(w), [x, y, z] = middle(w), [s, v, l] = along(c, x, y, z); if (beside(room, L + SPARE, s, v, l) >= R) continue
@@ -88,7 +89,7 @@ export function create({camera, water}) {
         if (w.form?.spin || w.form?.fold || beside(room, L, s, v, l) < w.R * .3) { bad = true; break } doubt.push(w) }
       if (bad || doubt.length > 6) continue
       spent += hall.length / 4; if (hall.some(w => soon(room, w, along(c, w.x, w.y, w.z), w.R) && arched(w.arch, c, -99, L))) continue
-      if (!straight(P, c)) continue
+      if (!(yield* straight(P, c))) continue
       for (const w of doubt) if (yield* touches(w, c, -99, L + SPARE)) { bad = true; break }
       if (bad || !(yield* bare(c, near))) continue
       wanted.clear(); yield* reserve(c, -40, L + SPARE); return {c, L}
@@ -98,18 +99,19 @@ export function create({camera, water}) {
     match.aim = {x: P.x + dir.x * 60, y: P.y, z: P.z + dir.z * 60, way: {x: dir.x, y: 0, z: dir.z}}; return null
   }
   // Can the lead simply swim there?
-  const straight = (P, c) => { const x = c.x - P.x, y = c.y - P.y, z = c.z - P.z, far = len(x, y, z); for (let r = 4; r < far; r += 4) { spent += 6; if ((water.clear?.(P.x + x * r / far, P.y + y * r / far, P.z + z * r / far) ?? 60) < 2) return false } return true }
+  function* straight(P, c) { const x = c.x - P.x, y = c.y - P.y, z = c.z - P.z, far = len(x, y, z); for (let r = 4; r < far; r += 4) { if (full(6)) yield; spent += 6; if ((water.clear?.(P.x + x * r / far, P.y + y * r / far, P.z + z * r / far) ?? 60) < 2) return false } return true }
   // The last word belongs to the sea itself: is there water, but for what will be left out?
   function* bare(c, near) {
     for (let s = -room.back; s < 45; s += 4) for (let v = -room.high + 1; v < room.above; v += 4) for (const l of v > room.high ? [0] : [-room.wide / 2 + .5, 0, room.wide / 2 - .5]) {
-      const x = c.x + c.wx * s - c.wz * l, y = c.y + v, z = c.z + c.wz * s + c.wx * l, d = water.clear?.(x, y, z) ?? 60; spent += 6; if (spent > BUDGET) yield
+      if (full(6)) yield; spent += 6
+      const x = c.x + c.wx * s - c.wz * l, y = c.y + v, z = c.z + c.wz * s + c.wx * l, d = water.clear?.(x, y, z) ?? 60
       if (d < 1.2 && !near.some(w => { if (len(w.at[0] - x, w.at[1] - y, w.at[2] - z) > w.R * BOUND + 4) return false; return !soon(room, w, along(c, ...middle(w)), (w.form ? w.bound : w.R * BOUND) + steady(w)) })) return false }
     return true
   }
   function* reserve(c, from, to) {
-    const mid = (from + to) / 2; for (const w of wonders(new THREE.Vector3(c.x + c.wx * mid, c.y, c.z + c.wz * mid), (to - from) / 2 + 90)) if (passes(c, from, to, ...middle(w), w.R + 2)) wanted.set(w.id, w)
+    if (full(100)) yield; const mid = (from + to) / 2; for (const w of wonders(new THREE.Vector3(c.x + c.wx * mid, c.y, c.z + c.wz * mid), (to - from) / 2 + 90)) if (passes(c, from, to, ...middle(w), w.R + 2)) wanted.set(w.id, w)
     for (const w of arches()) if (arched(w.arch, c, from, to)) wanted.set(w.id, w)
-    if (water.atlas) for (let s = from; s < to + 90; s += 60) { const all = new Map(); gather(all, c.x + c.wx * s, c.y + 5, c.z + c.wz * s, 88); if (spent > BUDGET) yield
+    if (water.atlas) for (let s = from; s < to + 90; s += 60) { if (full(20)) yield; const all = new Map(); gather(all, c.x + c.wx * s, c.y + 5, c.z + c.wz * s, 88)
       for (const w of all.values()) if (!wanted.has(w.id) && passes(c, from, to, ...middle(w), (w.form ? w.bound : w.R * BOUND) + steady(w)) && (yield* touches(w, c, from, to))) wanted.set(w.id, w) }
   }
 
