@@ -11,7 +11,7 @@ export const STYLES={person,waits:{...person,wait:1,flinch:0,sd:.07,enough:99},c
 const rival=(wait,eager,blur,enough,learn,feint,late)=>({...person,fair:.9,wait,flinch:Math.min(.2,1-wait),sd:late>36?.1:.08,enough,eager,blur,learn,feint,late})
 export const CAREER=[[[.45,.55,.5,6,.85,0,37],[.4,.5,.5,6,.85,0,37]],[[.4,.6,.5,8,.7,0,36],[.35,.55,.5,8,.7,0,36]],[[.4,.6,.5,8,.7,.2,36],[.4,.65,.5,8,.7,0,36]],[[.45,.7,.45,9,.7,.2,35],[.45,.65,.45,9,.6,.1,35]],[[.5,.8,.4,10,.6,.25,34],[.6,.8,.4,10,.6,.1,34]],[[.55,.9,.35,11,.5,.3,33],[.65,.9,.35,11,.5,.2,32]],[[.65,1.1,.3,13,.4,.35,31],[.75,1.2,.25,14,.4,.25,30]]].map((pair,n)=>pair.map((v,i)=>{const name=`evening ${n+1}, ${i+1}`;STYLES[name]=rival(...v);return name}))
 const swim=(o,x,y)=>{const d=Math.hypot(x,y)||1;o.down=true;o.dx=x/d;o.dy=y/d;o.strike=false;return o},rest=o=>{o.down=false;o.dx=0;o.dy=0;o.strike=false;return o}
-// GRIPS: after so many strikes at it that it has seen broken off it takes the next one for a feint too, and holds on. Every strike it sees leap takes one of them back.
+// GRIPS: after so many strikes at it that it has seen broken off it takes the next one for a feint too, and holds on. Every strike that leaps takes one of them back, once it is over: under a strike the rival never changes its mind.
 export const GRIPS=2
 // What a hand remembers of one step: the heart, the swimmers, and how many rings each has for sure.
 const FIELDS=27,HX=1,HY=2,HVX=3,HVY=4,TOWER=5,SINCE=6,LOOSE=7,P=8,WIDE=6,PX=0,PY=1,PVX=2,PVY=3,STRIKE=4,WORTH=5,FREED=26
@@ -22,8 +22,8 @@ export function createHand(style,seed,i,{late=STYLES[style].late??30}={}){
   // Of each swimmer: how many of its feints count by now, and how far its strike was when last seen.
   const feints=[0,0,0],struck=[-1,-1,-1]
   function count(j,strike,mine,C){
-    const was=struck[j];struck[j]=strike;if(was<0||was>=C)return
-    if(strike>=C)feints[j]=Math.max(0,feints[j]-1);else if(strike<0&&mine&&was<C-1)feints[j]=Math.min(GRIPS,feints[j]+1)
+    const was=struck[j];struck[j]=strike;if(was<0||strike>=0)return
+    if(was>=C)feints[j]=Math.max(0,feints[j]-1);else if(mine&&was<C-1)feints[j]=Math.min(GRIPS,feints[j]+1)
   }
   const go=(a,b)=>swim(out,a+drift*Math.abs(b),b+drift*Math.abs(a)),off=()=>{planned=false;up=Math.round((.14+.08*r())*HZ);return rest(out)}
   // Is this one ahead of the others (1), level with the best of them (0) or behind (-1)?
