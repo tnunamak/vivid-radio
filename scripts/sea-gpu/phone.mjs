@@ -81,12 +81,13 @@ async function stop() {
     doubt ||= confirmed && runs === null; again = !confirmed || runs === true && !doubt
   }
 }
-/** The way from the phone's port to this computer: "no", "yes", or "unknown" while the phone has not confirmed it. It is taken back only if the phone's list shows it as ours. @returns whether it is sure how that stands */
+/** The way from the phone's port to this computer: "no", "yes", or "unknown" while the phone has not confirmed it. It is taken back only if the phone confirmed the lending and its list still shows it as ours:
+ *  what was never confirmed may be somebody else's, whatever it looks like. @returns whether it is sure how that stands */
 let lent = "no"
 async function giveBack() {
   if (lent === "no") return true; let sure = lent === "yes"
-  try { if (new RegExp(`\\btcp:${DOOR} tcp:${OWN}\\s*$`, "m").test(await adb("reverse", "--list"))) await adb("reverse", "--remove", "tcp:" + DOOR) } catch { sure = false }
-  if (!sure) say("WHETHER THE PHONE'S PORT IS STILL LENT IS NOT KNOWN", {look: `adb reverse --list should not show tcp:${DOOR} tcp:${OWN}`}); return sure
+  if (sure) try { if (new RegExp(`\\btcp:${DOOR} tcp:${OWN}\\s*$`, "m").test(await adb("reverse", "--list"))) await adb("reverse", "--remove", "tcp:" + DOOR) } catch { sure = false }
+  if (!sure) say("WHETHER THE PHONE'S PORT IS STILL LENT IS NOT KNOWN", {look: `adb reverse --list should not show tcp:${DOOR} tcp:${OWN}. If it does, and no other visit is on: adb reverse --remove tcp:${DOOR}`}); return sure
 }
 let ending = false // everything ends here, once, and ten seconds later it is over whatever the phone says
 async function end(code) { if (ending) return new Promise(() => {}); ending = true; by = clock() + 10e3; const sure = await Promise.all([stop(), giveBack()]); server.close(); process.exit(sure.every(Boolean) ? code : 1) }
