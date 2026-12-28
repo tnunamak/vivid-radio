@@ -114,7 +114,10 @@ export function create(ctx) {
       const x = hx - tower.x, y = hy - tower.y, s = Math.hypot(x, y) || 1, rim = h.holder ? 14 : 19, ax = tower.x + x / s * rim, ay = tower.y + y / s * rim, zx = hx - x / s * r * .55, zy = hy - y / s * r * .55, sag = 7 * Math.sin(t * 6) * (1 - warn)
       // While the words of a first match mean this line, and when a swipe has missed it, it is lit and breathes: "it" is neither the rival nor the heart.
       const bx = (ax + zx) / 2 - y / s * sag, by = (ay + zy) / 2 + x / s * sag, bright = Math.max(means, missed) * (.8 + .2 * Math.sin(t * 6)); if (bright > .01) line(LINE, ax, ay, bx, by, zx, zy, 17, 17, COLOURS[h.holder], 1.3, .34 * bright)
-      line(LINE, ax, ay, bx, by, zx, zy, 4.6 + 3 * bright, 4.6 + 3 * bright, COLOURS[h.holder], 1 + 1.1 * bright, 1, over ? .5 : clamp((l.at * s - rim) / Math.max(1, s - rim - r * .55), .1, .9), warn); lines.dim = drawn
+      const hot = over ? .5 : clamp((l.at * s - rim) / Math.max(1, s - rim - r * .55), .1, .9), wide = 4.6 + 3 * bright, light = 1 + 1.1 * bright, told = h.holder && !over ? water.river?.belief : null
+      if (told) told.thread({line, LINE, i: h.holder, t, ax, ay, zx, zy, ux: x / s, uy: y / s, tower: seen[h.holder], wide, colour: COLOURS[h.holder], light, hot, warn})
+      else line(LINE, ax, ay, bx, by, zx, zy, wide, wide, COLOURS[h.holder], light, 1, hot, warn)
+      lines.dim = drawn
     }
     // The clock: for the last fifteen seconds before the song opens five petals grow from the heart, three seconds each, and the water round it grows light. The flower is full when the song opens.
     // At the end all five open wide, once.

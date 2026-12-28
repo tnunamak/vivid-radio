@@ -35,6 +35,21 @@ test("one ribbon for each strike and no other sign: it ends where the strike goe
       assert.ok(rivals[i].drive>2.5,"its wings fold for either");const{dir}=rivals[i],x=to.x-us[i].x,y=to.y-us[i].y,l=Math.hypot(x,y);if(l>15){looks++;close+=(dir.x*x-dir.y*y)/l>.9}}},30,seed%2===0)
   assert.ok(n.drop>100&&n.line>100,JSON.stringify(n));assert.ok(close>.8*looks,`${close} of ${looks}`)
 })
+// The thread of the rival that holds the heart, from its body at 0,0 to the heart 200 to the right.
+function threads(tight,secs=2){
+  const LINE=0,memory={holds:()=>tight()},belief=createBelief(memory),all=[];for(let n=0;n<=secs*60;n++){const drawn=[],t=n/60;belief.thread({line:(...a)=>drawn.push(a),LINE,i:1,t,ax:14,ay:0,zx:200,zy:0,ux:1,uy:0,tower:{x:0,y:0},wide:4.6,colour:[1,0,0],light:1,hot:.5,warn:0});all.push(drawn)}
+  return all
+}
+const bow=drawn=>Math.max(...drawn.slice(0,2).map(([,,ay,,by,,cy])=>Math.abs(by-(ay+cy)/2)))
+test("the thread of a rival that will let go hangs slack, and of one that will hold on it is straight and wound round its body",()=>{
+  for(const drawn of threads(()=>false)){assert.equal(drawn.length,2,"nothing is wound round it");assert.ok(bow(drawn)>18,`it hangs only ${bow(drawn)}`)}
+  for(const drawn of threads(()=>true).slice(30)){assert.equal(drawn.length,5);assert.ok(bow(drawn)<2,`it hangs ${bow(drawn)}`);for(const[,ax,ay,,,cx,cy]of drawn.slice(2))assert.ok(ay<-15&&cy>15&&Math.abs(ax)<20&&Math.abs(cx)<20,"a loop goes round the body")}
+  // Either way it is one thread, from the body to the heart, and its middle stays on the line that a strike goes for.
+  for(const tight of[false,true])for(const[a,b]of threads(()=>tight)){assert.deepEqual([a[1],a[2],b[5],b[6]],[14,0,200,0]);assert.deepEqual(a.slice(5,7),b.slice(1,3));assert.ok(Math.abs(a[6])<8,`${a[6]}`)}
+})
+test("the thread is drawn tight within half a second, and never jumps",()=>{
+  let n=0;const all=threads(()=>n++>60,2).map(bow);for(let k=1;k<all.length;k++)assert.ok(Math.abs(all[k]-all[k-1])<8,`${all[k-1]} to ${all[k]}`);assert.ok(all[60]>18&&all[95]<3,`${all[60]}, ${all[95]}`)
+})
 test("with the leap the ribbon is gone, and the body is the sea's own again",()=>{
   let n=0;for(let seed=1;seed<=6;seed++)watch(seed,.9,({rivals,drawn,us})=>{for(const i of[1,2])if(us[i].mode==="leap"){n++;assert.equal(rivals[i].drive,1);assert.equal(drawn.filter(d=>d[9][0]===(i===1?0:1)).length,0)}})
   assert.ok(n>60,`${n}`)

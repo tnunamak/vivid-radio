@@ -18,14 +18,15 @@ export const FAR=150,APART=45,LEAST=40,PATIENT=4,DEEP=556,CLEAR=60,RISES=6,HIGHE
 export const share=believes=>LOW+(HIGH-LOW)*believes
 /** A belief as the phone keeps it and a recording holds it: in hundredths. Null for what is none. A recording without this number is played as if nobody remembered. */
 export const kept=b=>typeof b==="number"&&b>=0&&b<=1?Math.round(b*100)/100:null
-/** Which rules a match with a memory was played by. 2: the strike at the drop is a strike (rules.mjs, drops). Count up when anything here or there changes what such a match does. A match without a memory has no number, for nothing has changed in it. */
-export const RULES=2
+/** Which rules a match with a memory was played by. 2: the strike at the drop is a strike (rules.mjs, drops). 3: a rival counts the feints at it, and after two it holds on (hands.mjs, GRIPS). Count up when anything here or there changes what such a match does. A match without a memory has no number, for nothing has changed in it.
+ *  OLDEST: from this number on they can still be played, so that a recording is shown as it was. New matches always go by RULES. */
+export const RULES=3,OLDEST=2
 /** What a recording adds to its tune, {evening, teach}: nothing if nobody remembers. */
-export const intoTune=b=>b===null?{}:{believes:b,rules:RULES}
-/** The belief a recorded match began with, null for none. One played by other rules cannot be shown again, and says so. */
+export const intoTune=(b,rules=RULES)=>b===null?{}:{believes:b,rules}
+/** The belief a recorded match began with, null for none. One played by rules that are gone cannot be shown again, and says so. */
 export function fromTune({believes,rules}={}){
   if(believes===undefined&&rules===undefined)return null
-  if(rules!==RULES||believes===null||kept(believes)!==believes)throw Error(`a match with a memory by rules ${rules}, and these are ${RULES}`)
+  if(!Number.isInteger(rules)||rules<OLDEST||rules>RULES||believes===null||kept(believes)!==believes)throw Error(`a match with a memory by rules ${rules}, and these are ${OLDEST} to ${RULES}`)
   return believes
 }
 /** What a new match starts with, asked at its first touch, when it is settled whether it is recorded: null means that nobody remembers.
@@ -38,8 +39,8 @@ export function startOf({evening,teach=0,stamp=null,note}){
 /** The phone's note. keep: its memory (kit/keep.mjs). stamp: the number under which the match was recorded, null if it was not, or not to its end. It is read at the start of a match and written at its end, and of two pages the one that writes later counts. */
 export const noteIn=(keep,at="river-belief")=>({read:()=>keep.get(at),write:(believes,stamp=null)=>keep.set(at,{believes:kept(believes),stamp})})
 /** The memory during one match. s: the match (match.mjs) before its first step. It takes the hands of both rivals: when one strikes, and whether it means it, is settled here from then on.
- *  The seed, the evening and the belief at its start decide everything, so a recording needs no more than those. */
-export function remember(s,believes){
+ *  The seed, the evening, the belief at its start and the rules decide everything, so a recording needs no more than those. */
+export function remember(s,believes,rules=RULES){
   const r=random(s.seed*31+509),plans=[0,1,2].map(()=>({on:false,drop:false,phase:"",from:0,asked:0,wind:0,first:false,x:0,y:0,px:0,py:0,side:1})),was=s.players.map(p=>p.strike),C=s.k.coil*HZ
   let b=believes,on=-1,opened=s.openings,seen=s.tick,easy=s.evening===FROM
   // Only with these does a match know strikes at the drop. Every other match stays what it was, to the last digit.
@@ -98,15 +99,17 @@ export function remember(s,believes){
       p.phase="coil";out.down=out.strike=true;return out
     }
   }
-  s.hands.forEach((hand,n)=>{s.hands[n]=through(hand,n+1)})
+  const hands=[...s.hands];hands.forEach((hand,n)=>{hand.wary=rules>=3;s.hands[n]=through(hand,n+1)})
   const signs=(p,i)=>p.on&&s.heart.tower>=0&&(!p.drop||s.heart.tower===0)&&(p.phase==="wind"||p.phase==="coil"||p.phase==="leap"&&s.players[i].strike>=0&&s.players[i].strike<C)
   return{
-    /** The belief at the start, for the recording. */
-    began:believes,
+    /** The belief at the start and the rules, for the recording. */
+    began:believes,rules,
     /** The belief now. */
     get believes(){saw();return b},
     /** For the picture: how much of rival i's sign is there, from 0, nothing, to 1 for a strike at the line, or to -1 for one at the drop. It ends when the leap begins, or when the strike is given up; one at the drop only while its sign grows. */
     tells(i){const p=plans[i];if(!signs(p,i))return 0;const t=Math.min(1,(s.tick-p.from+1)/(GROWS*HZ));return p.drop?-t:t},
+    /** For the picture: whether rival i, when it has the heart, will hold on to it under the player's next strike. */
+    holds:i=>hands[i-1].grips(0),
     /** The place in the picture that a strike at the drop is after, now. */
     drop:i=>plans[i]}
 }
