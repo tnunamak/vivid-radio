@@ -17,7 +17,7 @@
 // lead  = {position, velocity, forward (unit, where the bell points), pulse 0..1 (phase of the stroke), squeeze 0..1}
 import * as THREE from "/vendor/three-160.module.js"
 import {createHelper} from "./helper.js"
-import {createWarm, namesOf} from "./warm.js"
+import {bare, createWarm, namesOf} from "./warm.js"
 import {createAir, createCaustics, createMedium, createWater} from "./water.js"
 import {createPace, createPreparation} from "./pace.js"
 import {createPost} from "./post.js"
@@ -61,6 +61,7 @@ export async function openSea(options, breathe) {
 function* making({canvas, width, height, scale, steady, comparedMs, work, idle, covered = () => false, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = []}) {
   const q = QUALITY[quality], pace = createPace({phone: q.name === "phone", scale, steady, comparedMs})
   const renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: !patient}) // films read the canvas later. A page does not, and keeping it costs a copy of every picture
+  { const gl = renderer.getContext(), send = gl.shaderSource; gl.shaderSource = (shader, text) => send.call(gl, shader, bare(text)) }
   renderer.setPixelRatio(1); renderer.setSize(width, height, false)
   renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false; renderer.setClearAlpha(1)
   renderer.debug.checkShaderErrors = !patient // asking a phone for a shader's errors makes it wait for the answer. Films and checks ask
@@ -175,7 +176,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
         const look = warm.cold(o, post.scene), cast = t ? warm.cold(t, dark.map.target) : 0
         if (look || cast) { if (Math.max(look, cast) === 2) { if (!fresh) continue; fresh-- } work?.("warm", owner(o)); if (look) warm.draw(o, camera, post.scene); if (cast) warm.draw(t, dark.map.cam, dark.map.target) }
         room -= weight(o); free(o) } catch (error) { if (!needs.has(o)) throw error; refuse(o, error) } } }
-  const linked = (o, had) => work?.("shader", owner(o), namesOf(gl, renderer.info.programs, had))
+  const linked = (o, had) => work?.("shader", owner(o), () => namesOf(gl, renderer.info.programs, had)) // whoever listens asks for the names, or does not
   const meet = async (o, dark, breathe) => { // its picture and its shadow go to the card together: two waits for each thing would let the card idle
     const had = renderer.info.programs.length, t = dark?.of.get(o); try { compile(o, scene, camera, null) } catch (error) { if (!needs.has(o)) throw error; return refuse(o, error) } if (t) compile(t, dark.all, dark.map.cam, dark.map.target)
     if (renderer.info.programs.length > had) { linked(o, had); await breathe() }

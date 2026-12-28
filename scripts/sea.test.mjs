@@ -929,27 +929,46 @@ test("a sheet that is bent says how thin it is, or the giant ones come out in ra
   const form = {f: (x, y, z) => Math.abs(y) - .2, ext: [30, 1, 30], mats: [0, 1], thin: .4}; for (const make of [bend, twist, split]) assert.ok(make(form, 30, () => .5).thin <= .4, make.name)
   for (const w of giants) assert.doesNotMatch(w.recipe, /nest|orbit|hollow|windows|lace|melt/, "small copies are too thin for a giant's grid"); assert.ok(new Set(giants.map(w => w.recipe)).size > 20)
 })
+test("no line of the sea ends in a backslash: behind a note in a shader it would take the next line of code away with the note", () => {
+  const ends = text => /\\[ \t]*$/m.test(text); assert.ok(ends("float a; // so \\\nfloat b;")); assert.deepEqual(Object.keys(files).filter(name => ends(files[name])), [])
+})
+test("the shader that carves the distance asks for its forms in one place, or a phone builds all of them once more for each", () => {
+  const text = files["surface.js"], from = text.indexOf("const carveGLSL"), carve = text.slice(from, text.indexOf("const farGLSL", from)).replace(/\/\/[^\n]*/g, ""), calls = name => carve.split(name + "(").length - 2 // without the function itself
+  assert.ok(from > 0 && carve.length > 8000); assert.deepEqual(["shape", "field", "march", "slider", "skin"].map(calls), [1, 1, 1, 1, 1])
+})
 test("an outline never stands before the form it belongs to", () => assert.match(files["sea.js"], /o\.met && !hidden\.has\(o\.parent\) && stands\(o\)/))
-test("when every world near a still camera stands, no more are built", async () => {
+for (const name of ["phone", "strong"]) test("when every world near a still camera stands, no more are built: " + name, async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   const THREE = await import("three"), garden = await import("../public/sea/garden.js"), {createWater} = await import("../public/sea/water.js"), {createAtlas, carve} = await import("../public/sea/garden-worlds.js"), {createHelper} = await import("../public/sea/helper.js"); hooks.deregister()
-  const atlas = createAtlas(11); let jobs = 0
+  const atlas = createAtlas(11); let jobs = 0, veiled = false
   globalThis.Worker = class { terminate() {} postMessage({n, cell, fineness, sun}) { if (++jobs > 300) return; const work = carve(atlas.cell(...cell).form, fineness * 2.5, {sun}); let r; do r = work.next(); while (!r.done); this.onmessage({data: {n, solid: r.value}}) } }
   try {
     const camera = new THREE.PerspectiveCamera(50, .5, .1, 400), water = createWater(), music = Object.fromEntries(HEARD.map(k => [k, 0])), frame = {t: 0, n: 0, dt: 1 / 60, life: .5, music, lead: {position: new THREE.Vector3(60, 0, 0), forward: new THREE.Vector3(1, 0, 0)}}
     camera.position.set(60, 0, 8); camera.lookAt(60, 0, 0); camera.updateMatrixWorld()
-    const part = garden.create({THREE, water, camera, quality: {name: "phone", amount: .1, detail: .3}, seed: 11, patient: true, random: () => .5, make: createHelper(false), renderer: {properties: {get: () => ({currentProgram: {isReady: () => true}})}}}), step = n => { for (; n--;) { frame.n++; frame.t += frame.dt; part.step(frame) } }, forms = () => new THREE.BufferGeometry().id
+    const part = garden.create({THREE, water, camera, quality: {name, amount: .1, detail: .3}, seed: 11, patient: true, random: () => .5, make: createHelper(false), renderer: {properties: {get: m => ({currentProgram: {isReady: () => veiled || m.colorWrite}})}}}), step = n => { for (; n--;) { frame.n++; frame.t += frame.dt; part.step(frame) } }, forms = () => new THREE.BufferGeometry().id
     let last = -1; for (let k = 0; k < 60 && last !== jobs; k++) { last = jobs; step(400) }
     assert.ok(jobs > 10 && jobs < 300 && last === jobs, "it comes to rest: " + jobs); const had = forms(); step(600); assert.equal(jobs, last, "no new job"); assert.equal(forms(), had + 1, "no new geometry")
-    const under = part.object.children.find(o => o.material?.colorWrite === false), worlds = part.object.userData.worlds(), w = worlds.find(w => !/maze|bloom/.test(w.recipe) && w.mesh.geometry.index.count < 2e5), [x, y, z] = w.at
+    const depths = holes => part.object.children.find(o => o.material?.colorWrite === false && /discard/.test(o.material.fragmentShader) === holes), under = depths(false), worlds = part.object.userData.worlds(), w = worlds.find(w => !/maze|bloom/.test(w.recipe) && w.mesh.geometry.index.count < 2e5), [x, y, z] = w.at
     camera.position.set(x + w.R * 3, y, z); camera.lookAt(x, y, z); camera.updateMatrixWorld(); for (const o of worlds) if (o !== w) o.shown = 0; part.draw(frame)
     assert.ok(under.visible && under.geometry === w.mesh.geometry && under.material.uniforms.uSlot.value === w.slot && under.renderOrder < w.mesh.renderOrder, "the nearest world has its depth laid down first"); assert.equal(under.material.vertexShader, w.mesh.material.vertexShader, "and in the same place")
     const kept = w.recipe; w.recipe = "maze"; part.draw(frame); assert.ok(!under.visible, "a maze would lose by it"); w.recipe = kept
     camera.lookAt(x + w.R * 3 - 1, y, z - 1); part.draw(frame)
-    assert.equal(w.mesh.geometry.drawRange.count, 0, "outside the narrow view the stone costs no triangles")
-    assert.ok(w.mesh.userData.shadowForm(w.mesh.geometry, .05, () => true, 0).drawRange.count > 0, "it still casts into the picture")
+    if (name === "phone") assert.equal(w.mesh.geometry.drawRange.count, 0, "outside the narrow view the stone costs no triangles")
+    if (name === "phone") assert.ok(w.mesh.userData.shadowForm(w.mesh.geometry, .05, () => true, 0).drawRange.count > 0, "it still casts into the picture")
     camera.lookAt(x, y, z); part.draw(frame); assert.ok(under.visible && w.mesh.visible, "turning back restores both passes")
-    w.mesh.layers.mask = 0; part.draw(frame); assert.ok(!under.visible, "a world that is held back leaves no hole"); part.dispose()
+    assert.ok(!depths(true)?.visible && w.mesh.material.depthFunc === THREE.LessEqualDepth, "far from the lens nothing dissolves"); const rocks = new Set(worlds.map(o => o.mesh.material.vertexShader + o.mesh.material.fragmentShader + JSON.stringify(o.mesh.material.defines ?? {})))
+    camera.position.set(x + w.R * 1.02, y, z); camera.updateMatrixWorld(); part.draw(frame); const veil = depths(true)
+    assert.ok(!veil.visible && w.mesh.visible && w.mesh.material.depthFunc === THREE.LessEqualDepth, "a card that has not built the veil yet holds no world back, and shows a near one whole"); veiled = true; part.draw(frame); assert.ok(veil.visible); veiled = false; part.draw(frame); assert.ok(veil.visible, "once built, always there")
+    veil.material.uniforms.uSlot.value = -1; part.draw(frame); for (const o of worlds) rocks.add(o.mesh.material.vertexShader + o.mesh.material.fragmentShader + JSON.stringify(o.mesh.material.defines ?? {}))
+    assert.equal(rocks.size, 1, "near or far, a rock is one shader: a second one is the dearest wait of the garden once more")
+    assert.ok(veil.visible && !under.visible && w.mesh.material.depthFunc === THREE.EqualDepth && veil.geometry === w.mesh.geometry && veil.material.uniforms.uSlot.value === w.slot && veil.renderOrder < w.mesh.renderOrder, "at the lens the dots are laid down as depth first, and the world is coloured on them")
+    assert.equal(veil.material.vertexShader, w.mesh.material.vertexShader, "on the same triangles"); assert.ok(veil.material.vertexShader.startsWith("invariant gl_Position;"), "which every phone must put in the same place"); assert.doesNotMatch(w.mesh.material.fragmentShader, /discard/)
+    const other = worlds.find(o => o !== w && o.mesh.geometry !== w.mesh.geometry), home = other.at, second = () => part.object.children.find(o => o !== veil && /discard/.test(o.material?.fragmentShader) && o.material.colorWrite === false)
+    other.at = [x + w.R * 1.02 + .2, y, z]; other.shown = 1; part.draw(frame); const two = second()
+    for (const [v, o] of [w, other].map(o => [[veil, two].find(v => v.material.uniforms.uSlot.value === o.slot), o])) assert.ok(v?.visible && v.geometry === o.mesh.geometry && o.mesh.material.depthFunc === THREE.EqualDepth && v.renderOrder < o.mesh.renderOrder, "each of two worlds at the lens has a veil of its own")
+    other.at = home; other.shown = 0; part.draw(frame); assert.ok(veil.visible !== two.visible, "and the second one goes with its world")
+    veil.layers.mask = 0; part.draw(frame); assert.ok(w.mesh.material.depthFunc === THREE.LessEqualDepth && !veil.visible, "while the sea holds the veil back, the world stands whole"); veil.layers.mask = 1
+    w.mesh.layers.mask = 0; part.draw(frame); assert.ok(!under.visible && !veil.visible, "a world that is held back leaves no hole"); part.dispose()
   } finally { delete globalThis.Worker }
 })
 test("sums done beside the page come out as they do on it, and none is lost when the worker breaks", async () => {
@@ -1179,13 +1198,16 @@ test("a visit through WebGPU tells with every pace how long the card had with on
 test("a stop names the shaders of the last two pictures, four at most, and a window says how long the card took over its links", async () => {
   const {createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
   let now = 0; const sent = [], report = createReport({store: null, clock: () => now, post: text => sent.push(JSON.parse(text))}), picture = every => { now += every; report.picture({every, steps: 1, moving: 3, drawing: 5, card: 18}, 700000) }
-  report.open(); report.work("shader", "garden", ["0000000a"]); picture(16); picture(16); picture(200) // too long ago
-  report.work("shader", "dream", ["0000000b", "0000000c"]); picture(16); picture(300); picture(300)
-  report.work("shader", "life", ["00000001", "00000002", "00000003"]); picture(16); report.work("shader", "life", ["00000004", "00000005"]); picture(150)
+  let asked = 0; const names = (...all) => () => { asked++; return all }
+  report.open(); report.work("shader", "garden", names("0000000a")); picture(16); picture(16); picture(200) // too long ago
+  report.work("shader", "dream", names("0000000b", "0000000c")); picture(16); picture(300); picture(300)
+  report.work("shader", "life", names("00000001", "00000002", "00000003")); picture(16); report.work("shader", "life", names("00000004", "00000005")); picture(150)
   for (const ms of [3, 19.9, 20, 79, 100, 160, 5000]) report.linked(ms); report.send(); picture(16); report.send()
   const of = kind => sent.flatMap(x => x.events).filter(e => e[1] === kind).map(e => e[2]); assert.ok(sent.every(pieceOk), "the station takes it")
   assert.deepEqual(of("stall").map(x => x.programs), [undefined, "0000000b 0000000c", undefined, "00000002 00000003 00000004 00000005"])
   assert.deepEqual(of("pace").map(x => x.links), [[2, 1, 1, 1, 2], undefined], "each window counts its own")
+  assert.equal(asked, 4); for (let i = 0; i < 40; i++) picture(150); report.work("shader", "life", names("00000006")); assert.equal(asked, 4, "no room for another stop: nobody works out a name")
+  const off = createReport({store: null, clock: () => now, post() {}}); off.stop(); off.work("shader", "life", names("00000007")); assert.equal(asked, 4, "nor after Stop")
 })
 test("only a wait for one thing and its shadow says how long a link took, and only once the card is done", async () => {
   const text = files["live.js"], from = text.indexOf("  const breather = "), body = text.slice(from, text.indexOf("\n  const chipOf", from)); assert.ok(from > 0 && body.length > 500)
