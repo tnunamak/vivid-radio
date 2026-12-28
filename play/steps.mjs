@@ -1,7 +1,8 @@
 // How the newer games improve, step by step, for climb.html. All of it is in steps.json:
 //   checks  for each part that pictures cannot show, the check that could. Its mark is null, which means: not known
 //   hands   what simulated hands of different skill get out of each game
-//   sheets  the marks of the design handbook. A new scoring is a new sheet with its date, and the old one stays
+//   sheets  the marks of the design handbook. A new scoring is a new sheet with its date, and the old one stays.
+//           one: a single reader who had worked on the game gave them, not two who had not
 //   steps   one line for each change, also for those that were refused
 // The newest line of a game that is live, or waits for its release, carries a seal of its folder. When
 // the folder changes, the line no longer fits and climb.test.mjs fails until the change has a line of its own:
@@ -19,7 +20,10 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ROOT } from "./files.mjs";
-import { GAMES, SHOWN } from "./next/games.mjs";
+import { GAMES as NEXT, SHOWN } from "./next/games.mjs";
+
+// The match in the sea is told here too, but it is not on the games page, so nothing fails when it has no line for a change.
+const GAMES = { ...NEXT, river: { folder: "../heart/river" } };
 
 const KEPT = join(ROOT, "steps.json");
 export const read = () => JSON.parse(readFileSync(KEPT, "utf8"));
