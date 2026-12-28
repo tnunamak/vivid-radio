@@ -161,7 +161,7 @@ test("sampling never chooses smaller sizes without mips; anisotropy needs all li
 test("three.js takes the layer for WebGL 2", async () => { // it asks for the kind of the context, and writes older shaders and formats for any other
   const {createLayer} = await import("../public/sea/gpu/layer.js"), had = ["WebGL2RenderingContext", "GPUTextureUsage", "GPUBufferUsage"].map(k => [k, globalThis[k]])
   Object.assign(globalThis, {WebGL2RenderingContext: class WebGL2RenderingContext {}, GPUTextureUsage: {}, GPUBufferUsage: {}})
-  try { const device = {features: new Set(), limits: {minUniformBufferOffsetAlignment: 256}, queue: {}, lost: new Promise(() => {}), createBuffer: () => ({})}, gl = createLayer({device, canvas: Object.assign(new EventTarget(), {width: 1, height: 1}), context: {}, format: "rgba8unorm", translate: () => ({})})
+  try { const device = {features: new Set(), limits: {minUniformBufferOffsetAlignment: 256}, queue: {onSubmittedWorkDone: async () => {}}, lost: new Promise(() => {}), createBuffer: () => ({})}, gl = createLayer({device, canvas: Object.assign(new EventTarget(), {width: 1, height: 1}), context: {}, format: "rgba8unorm", translate: () => ({})})
     assert.equal(gl.constructor.name, "WebGL2RenderingContext"); assert.ok(gl instanceof WebGL2RenderingContext) }
   finally { for (const [k, v] of had) if (v === undefined) delete globalThis[k]; else globalThis[k] = v }
 })

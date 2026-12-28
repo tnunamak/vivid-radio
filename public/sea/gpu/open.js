@@ -38,26 +38,30 @@ export const memory = {
 /** @param {{store: Storage | null, failed: () => void, gpu?: GPU, phone?: boolean, careful?: boolean, patience?: {start: number, answer: number}, load?: () => Promise<object[]>, notes?: (given: object) => ReturnType<typeof createNote>}}  given failed: called once when the picture cannot go on this way. careful: small jobs, one at a time (jobs.js), and a small picture (live.js). Always so on a phone
  * @returns {on, kind} with on = false where WebGPU is not to be used, else also give(canvas), whole(draw), refuse(why) and close(). kind: one word about why not */
 export async function openGpu({store, failed, gpu = navigator.gpu, phone = isPhone(), careful = phone, patience = {start: 60e3, answer: 10e3, kept: 10e3}, load = () => Promise.all([import("./layer.js"), import("./translate.js")]), notes = createNote}) {
-  let note = null, asking = 0; const no = kind => { note?.end(); memory.keep(store, kind); return {on: false, kind} }
+  let note = null, asking = 0, waits = null, way = null, early = null // early: what went wrong before there was a way to refuse
+  // The note must outlast every question that the card has not answered, also when nobody waits for the answer any more. If the page goes meanwhile, the next one finds it.
+  const ends = (...how) => { if (asking) waits ??= how; else note?.end(...how) }, no = kind => { ends(); memory.keep(store, kind); return {on: false, kind} }
+  const stopped = why => { if (!way) { early ??= why; return } if (!way.on || way.kind) return; way.kind = kindOf(why); way.why = why?.message; failed() }
   if (!gpu) return no("none"); if (memory.refused(store)) return {on: false, kind: "remembered"}
   // Who keeps nothing would run into the same trouble again and again: no store, no WebGPU. After a page that died this visit stays with WebGL 2 on any device.
   try { store.setItem(KEY + "-try", "1"); if (store.getItem(KEY + "-try") !== "1") throw 0; store.removeItem(KEY + "-try") } catch { return {on: false, kind: "store"} }
   const all = new Set() // the layers whose card has not been given back. While a picture is replaced there are two
-  const asks = question => { asking++; const done = () => { asking-- }; question.then(done, done); return question } // the card is asked for itself or for a device: that is work too, also when nobody waits for the answer any more
+  const asks = question => { asking++; const done = () => { asking--; if (!asking && waits) note.end(...waits) }; question.then(done, done); return question } // the card is asked for itself or for a device: that is work too, also when nobody waits for the answer any more
   note = notes({who: memory.who(), failed: e => stopped(e), quiet: () => !asking && [...all].map(x => x.webgpu.quiet).every(Boolean)})
   try {
     const dead = await note.died(), [last] = dead; if (last) { // the month begins when the death is found: when it happened only a clock tells. The notes stay until it is surely kept, and for ever if it cannot be
-      const ids = dead.map(n => n.id); note.end(); memory.keep(store, "died", {phone, who: last.who, notes: ids}); setTimeout(() => { if (memory.has(store, "died", ids, last.who)) note.forget(dead) }, patience.kept)
+      const ids = dead.map(n => n.id); ends(); memory.keep(store, "died", {phone, who: last.who, notes: ids}); setTimeout(() => { if (memory.has(store, "died", ids, last.who)) note.forget(dead) }, patience.kept)
       return {on: false, kind: "died", told: {ago: Math.max(0, Math.round((Date.now() - last.at) / 6e4)), same: last.who === memory.who() ? 1 : 0}} }
     await note.stand() // before the card is asked for anything
-  } catch (e) { note.end(); return {on: false, kind: e.kind ?? "store"} }
+  } catch (e) { ends(); return {on: false, kind: e.kind ?? "store"} }
   let first; try { first = await within(patience.answer, "the adapter", asks((async () => gpu.requestAdapter({powerPreference: "high-performance"}))())) } catch (e) { return no(e.kind ?? "adapter") }
   if (!first || first.info?.isFallbackAdapter) return no("adapter"); if (!first.features.has("rg11b10ufloat-renderable")) return no("feature")
   let createLayer, createTranslator; try { [{createLayer}, {createTranslator}] = await within(patience.answer, "the files", load()) } catch (e) { return no(e.kind ?? "files") }
   let translate = null, layer = null, seen = null, turns = 0, start = null, begun = 0, took = null, told = {}, past = {job: 0, refused: 0} // told: how far it had come when it ended. past: of the layers before this one. seen: the last one whose picture stood whole
   const jobs = () => { const w = layer?.webgpu; return w ? {job: Math.max(past.job, w.jobs.longest), load: w.jobs.load, again: w.jobs.again, refused: past.refused + w.counts.refused, ...(careful && {careful: 1})} : {} }
   const far = () => { const c = layer?.webgpu.counts, ms = Math.round(performance.now() - begun); return begun ? {...(took === null ? {tried: ms} : {first: took}), ...(c && {programs: c.programs, read: c.read, pipelines: c.pipelines, ready: c.ready}), ...jobs()} : {} }
-  const way = {
+  if (early) return no(kindOf(early))
+  way = {
     on: true, kind: "", careful,
     /** The note stands, so the page may draw. If not, wakes() waits for it. */
     get awake() { return note.stands },
@@ -89,14 +93,13 @@ export async function openGpu({store, failed, gpu = navigator.gpu, phone = isPho
       for (const x of all) if (x.isContextLost()) all.delete(x); const {job = 0, refused = 0} = jobs(); past = {job, refused}; all.add(layer = mine); canvas.getContext = kind => kind === "webgl2" ? mine : null
     },
     /** The page shows none of these pictures any more. Until then the last one stands, also after refuse(). */
-    close() { if (way.on) note.end(); seen = null; for (const x of all) x.getExtension("WEBGL_lose_context").loseContext(); all.clear() },
+    close() { if (way.on) ends(); seen = null; for (const x of all) x.getExtension("WEBGL_lose_context").loseContext(); all.clear() },
     /** The end of it. Nothing stays behind but the picture on show: the worker, the newest device, the clock, and texts that may be the cause. */
     refuse(why) {
-      if (!way.on) return; told = far(); way.on = false; way.kind ||= kindOf(why); memory.keep(store, way.kind, {warm: !!translate?.warm, phone}); { const kind = way.kind; note.end(BAD.has(kind), () => !TWICE.has(kind) || memory.has(store, kind)) } console.warn("The sea leaves WebGPU: " + way.kind + ". " + (way.why ?? why?.message ?? why))
+      if (!way.on) return; told = far(); way.on = false; way.kind ||= kindOf(why); memory.keep(store, way.kind, {warm: !!translate?.warm, phone}); { const kind = way.kind; ends(BAD.has(kind), () => !TWICE.has(kind) || memory.has(store, kind)) } console.warn("The sea leaves WebGPU: " + way.kind + ". " + (way.why ?? why?.message ?? why))
       start?.stop(); translate?.stop(LASTING.has(way.kind)); layer?.getExtension("WEBGL_lose_context").loseContext(); layer = translate = first = null },
     /** Draws until nothing had to be left out: the first picture is whole or it is not shown. */
     async whole(draw) { if (!await layer.webgpu.whole(draw, () => way.on && !way.kind)) throw fault(way.kind || "other", way.why ?? "WebGPU was left"); start.stop(); seen = layer; took ??= Math.round(performance.now() - begun) },
   }
-  const stopped = why => { if (!way.on || way.kind) return; way.kind = kindOf(why); way.why = why?.message; failed() }
   return way
 }
