@@ -88,3 +88,16 @@ test("who lets go without a leap gets the heart back only when it has slowed dow
 test("a heart thrown low comes back to where swimmers can reach it",()=>{
   const s=scene();Object.assign(s.players[0],{y:540});Object.assign(s.heart,{x:200,y:684,vx:0,vy:200});let n=0;do step(s,[none,none,none]);while(s.heart.y>560&&++n<4*HZ);assert.ok(n/HZ<.8,`${n/HZ} s`)
 })
+// A rival of the first evening as blue, for a few seconds beside red's line, many times over: how often does it strike?
+const pressed=rings=>{let n=0;for(let seed=0;seed<60;seed++){const s=scene(),hand=createHand(CAREER[0][0],seed,1);s.rings=[...rings];s.heart.loose=5;for(let t=0;t<2*HZ;t++){step(s,[still,hand(s),none]);if(s.players[1].strike>=0){n++;break}}}return n}
+test("rivals go for the one who leads and leave the last one in peace",()=>{
+  const leads=pressed([25,10,10]),last=pressed([15,20,20]);assert.ok(leads>=20,`${leads}`);assert.ok(last<=leads/3,`${last} of ${leads}`)
+})
+// The same rival as the tower: how often is it robbed by the first strike, and by the sixth in a row?
+test("a strike surprises a rival; who strikes again and again is known",()=>{
+  const robbed=[0,0,0,0,0,0];for(let seed=0;seed<80;seed++){const hand=createHand(CAREER[0][0],seed,0);for(let n=0;n<6;n++){const s=scene();for(let t=0;t<1.5*HZ;t++)step(s,[t<.5*HZ||s.cuts?(hand(s),still):hand(s).down?still:none,t===Math.round(.5*HZ)?strike(-1):still,none]);robbed[n]+=s.cuts}}
+  assert.ok(robbed[0]>=18,`${robbed}`);assert.ok(robbed[5]<=robbed[0]/2,`${robbed}`)
+})
+test("nobody can stop the match by holding the heart still beside the bright current",()=>{
+  for(let seed=0;seed<12;seed++){const s=begin(seed,{},0),hands=CAREER[0].map((n,i)=>createHand(n,seed+i,i+1));let t=0;while(s.players[1].strike<0&&s.players[2].strike<0&&t++<20*HZ)step(s,[to(-1,0),...hands.map(h=>h(s))],{beat:t%60===0});assert.ok(t<20*HZ,`match ${seed}`)}
+})

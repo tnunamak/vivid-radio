@@ -1,20 +1,25 @@
 import{begin,step,HZ,W,H,random,loose,current,coiled,leaping,crossing}from"./rules.mjs"
 import{createHand,CAREER}from"./hands.mjs"
+import{matchFrom}from"./song.mjs"
 import{TIMELINES,timeline}from"../hands.mjs"
-const q=new URLSearchParams(location.search),watch=q.has("watch"),{beats,openings}=timeline(TIMELINES.find(t=>t.name===q.get("song"))??TIMELINES[1])
-const cues=[...openings.keys()],end=cues.at(-1),ev=t=>({beat:beats.has(t),opening:openings.get(t)??null}),c=document.querySelector("canvas"),g=c.getContext("2d")
+const q=new URLSearchParams(location.search),watch=q.has("watch"),secs=t=>t/HZ
+// Four made-up songs stand in for the radio. It runs on and on: a match begins wherever the song is, and may last into the next one.
+const songs=TIMELINES.map(t=>{const{beats,openings}=timeline(t);return{secs:150,beats:[...beats].map(secs),cues:[...openings].map(([t,size])=>({t:secs(t),size}))}})
+let song=Math.max(0,TIMELINES.findIndex(t=>t.name===(q.get("song")??"normal"))),from0=Math.max(0,Math.min(149,+(q.get("from")??0)||0)),beats,openings,end
+const ev=t=>({beat:beats.has(t),opening:openings.get(t)??null}),c=document.querySelector("canvas"),g=c.getContext("2d")
 const C=["#ff8f7e","#6fd6ce","#e6c65c"],PALE="#fff3d6",r=random(9),motes=Array.from({length:60},()=>({x:r()*W,y:r()*H,z:.4+r()*.8}))
 let seed=+(q.get("watch")??q.get("seed")??1)||1,level=Math.max(0,Math.min(CAREER.length-1,+(q.get("level")??1)-1||0))
 let s,hands,trail,flight,petals,flash,flying,pop,glow,hold,sign,over,going=watch,me={down:false,dx:0,dy:0},from=null,way=[],swipe=null
 // The player begins with the heart. Time stands still until the first touch.
 function start(){
+  ({beats,openings,end}=matchFrom(songs[song],from0,songs[(song+1)%songs.length]))
   s=begin(seed,JSON.parse(q.get("k")??"{}"),0);hands=["person",...CAREER[level]].map((n,i)=>createHand(n,seed*31+i*77,i,{late:26+4*i}))
   trail=[[],[],[]];flight=[];petals=[];flash=[];flying=[];pop=[0,0,0];glow=0;hold=0;sign={w:0,u:.5,x:0,y:0};over=0
   // A swipe made while the last match ended must not steer this one.
   swipe=null;way=[]
 }
 start()
-c.addEventListener("pointerdown",e=>{if(over>2){if(first()===0)level=Math.min(CAREER.length-1,level+1);seed++;start()}going=true;c.setPointerCapture(e.pointerId);from=[e.clientX,e.clientY];way=[];me={down:true,dx:0,dy:0}})
+c.addEventListener("pointerdown",e=>{if(over>2){if(first()===0)level=Math.min(CAREER.length-1,level+1);seed++;from0+=secs(end)+over;while(from0>=songs[song].secs){from0-=songs[song].secs;song=(song+1)%songs.length}start()}going=true;c.setPointerCapture(e.pointerId);from=[e.clientX,e.clientY];way=[];me={down:true,dx:0,dy:0}})
 c.addEventListener("pointermove",e=>{if(!from)return;let x=(e.clientX-from[0])/42,y=(e.clientY-from[1])/42;const d=Math.hypot(x,y);if(d>1){from=[e.clientX-x/d*42,e.clientY-y/d*42];x/=d;y/=d}me={down:true,dx:x,dy:y}
   // A quick swipe is a strike: 45 points of the picture in a tenth of a second, in one direction. A swipe back during its sign breaks it off.
   way.push([e.timeStamp,e.clientX,e.clientY]);way=way.filter(w=>e.timeStamp-w[0]<=100);const u=(e.clientX-way[0][1])*W/c.clientWidth,v=(e.clientY-way[0][2])*W/c.clientWidth;if(Math.hypot(u,v)>45){swipe={dx:u,dy:v,until:s.tick+18};way=[]}})
@@ -26,11 +31,13 @@ const number=(n,x,y,size,colour)=>{g.font=`700 ${size}px system-ui,sans-serif`;g
 const fade=(points,most,wide,colour)=>{g.strokeStyle=colour;g.lineCap="round";for(let j=1;j<points.length;j++){g.globalAlpha=most*j/points.length;g.lineWidth=2+wide*j/points.length;path(points[j-1],points[j])}g.globalAlpha=1}
 function draw(){
   const b=c.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);c.width=b.width*d;c.height=b.height*d;const k=c.width/W;g.setTransform(k,0,0,k,0,0)
-  const h=s.heart,next=cues.find(t=>t>s.tick),near=next?Math.max(0,1-(next-s.tick)/(15*HZ)):0,hit=flash[0]
+  const h=s.heart,next=[...openings.keys()].find(t=>t>s.tick),near=next?Math.max(0,1-(next-s.tick)/(15*HZ)):0,hit=flash[0]
   g.fillStyle="#2b353a";g.fillRect(0,0,W,H);for(const m of motes){g.fillStyle="#55656c";g.fillRect(m.x,m.y,1.5,6+10*m.z)}
   g.beginPath();for(let y=-10;y<=H+10;y+=20){const x=current(s,y)-s.k.lane;y<0?g.moveTo(x,y):g.lineTo(x,y)}for(let y=H+10;y>=-10;y-=20)g.lineTo(current(s,y)+s.k.lane,y);g.closePath();g.fillStyle="#3f5a63";g.fill()
   // The water grows light while the song's opening comes near, and takes the thief's colour for a moment after a robbery.
   if(near){g.globalAlpha=.3*near;g.fillStyle="#f4ead0";g.fill()}if(hit){g.globalAlpha=.5*hit.life;g.fillStyle=C[hit.i];g.fill()}g.globalAlpha=1
+  // The petals of an opening drift below the swimmers and are pale after a third of a second; a dark rim keeps a swimmer apart from petals of its own colour.
+  for(const p of petals){g.globalAlpha=Math.min(1,p.life)*(.2+.65*Math.max(0,1-(2-p.life)/.33));dot(p.x,p.y,p.r,C[p.i])}g.globalAlpha=1
   for(let i=0;i<3;i++)fade(trail[i],.5,9,C[i])
   fade(flight,.6,14,PALE)
   let hx=h.x,hy=h.y
@@ -49,12 +56,11 @@ function draw(){
     // The sign on the thief: the body stretches towards the line and a ring closes round it. The leap draws a wake.
     if(coil){g.globalAlpha=.3+.7*w;g.strokeStyle="#fff";g.lineWidth=2+3*w;g.beginPath();g.arc(p.x,p.y,48-20*w,0,7);g.stroke();g.globalAlpha=1}
     if(leap)fade(trail[i].slice(-10),.9,16,"#a9c3cb")
-    g.save();g.translate(p.x,p.y);g.rotate(a);g.scale(leap?1.9:1+.55*w,1-.3*w);g.globalAlpha=p.tumble?.5:p.tired?.6:1;g.fillStyle=C[i];g.beginPath();g.ellipse(0,0,19,11,0,0,7);g.fill();g.beginPath();g.moveTo(-14,0);g.lineTo(-30,-10);g.lineTo(-30,10);g.fill();g.restore();g.globalAlpha=1
+    g.save();g.translate(p.x,p.y);g.rotate(a);g.scale(leap?1.9:1+.55*w,1-.3*w);g.globalAlpha=p.tumble?.5:p.tired?.6:1;g.fillStyle=C[i];g.beginPath();g.ellipse(0,0,19,11,0,0,7);g.fill();g.beginPath();g.moveTo(-14,0);g.lineTo(-30,-10);g.lineTo(-30,10);g.fill();if(petals.length){g.globalAlpha=Math.min(1,petals[0].life);g.strokeStyle="#20262a";g.lineWidth=4;g.beginPath();g.ellipse(0,0,21,13,0,0,7);g.stroke()}g.restore();g.globalAlpha=1
     // A strike broken off: the ring bursts, and the swimmer is pale and slow for a while.
     if(p.tired){const u=p.tired/(s.k.tired*HZ);g.globalAlpha=u;g.strokeStyle="#fff";g.lineWidth=3;for(let j=0;j<4;j++){g.beginPath();g.arc(p.x,p.y,62-30*u,j*1.57+.3,j*1.57+.95);g.stroke()}g.globalAlpha=1}
     if(p.tumble){g.strokeStyle="#c9d6d8";g.lineWidth=1.5;for(let j=0;j<3;j++){const e=a*.6+j*2.1;g.beginPath();g.arc(p.x+30*Math.cos(e),p.y+30*Math.sin(e),3,0,7);g.stroke()}}
     if(i===0){g.strokeStyle="#fff";g.lineWidth=2;g.beginPath();g.arc(p.x,p.y,26,0,7);g.stroke()}}
-  for(const p of petals){g.globalAlpha=Math.min(1,p.life)*.85;dot(p.x,p.y,p.r,C[p.i])}g.globalAlpha=1
   // Three scores at the top edge; a bright field marks the one who leads. What is saved or robbed flies there as a number.
   const lead=first();for(let i=0;i<3;i++){const[x,y]=place(i),n=score(i),z=(i===lead&&n?30:22)+10*pop[i]+(over&&i===lead?24*Math.min(1,over):0),Y=y+(over&&i===lead?90*Math.min(1,over):0);if(i===lead&&n){g.fillStyle=C[i];g.beginPath();g.roundRect(x-z*1.05,Y-z*.66,z*2.1,z*1.32,z*.66);g.fill();number(n,x,Y,z,"#20262a")}else number(n,x,Y,z,C[i]);if(i===0){g.strokeStyle="#fff";g.lineWidth=2;g.beginPath();g.roundRect(x-z*1.05-4,Y-z*.66-4,z*2.1+8,z*1.32+8,z*.66+4);g.stroke()}}
   for(const f of flying){const t=Math.max(0,1-f.life),e=t*t*(3-2*t),[x,y]=place(f.i),X=f.x+(x-f.x)*e,Y=f.y+(y-f.y)*e;g.lineWidth=6;g.strokeStyle="#20262a";g.lineJoin="round";g.font=`700 ${34-8*e}px system-ui,sans-serif`;g.textAlign="center";g.textBaseline="middle";g.strokeText("+"+f.n,X,Y+2);number("+"+f.n,X,Y,34-8*e,C[f.i])}
@@ -80,4 +86,4 @@ function frame(now){const dt=last===null?0:Math.min(.1,(now-last)/1000);last=now
   if(hold>0)hold-=dt;else{water(dt);if(s.tick>=end){over+=dt;for(const f of flying)f.life-=1.4*dt;flying=flying.filter(f=>f.life>0)}else if(going){acc+=dt;while(acc>=1/HZ&&hold<=0&&s.tick<end){acc-=1/HZ;tick()}}}
   draw();requestAnimationFrame(frame)}
 requestAnimationFrame(frame)
-export const look=()=>({s,over,level,scores:[0,1,2].map(score)})
+export const look=()=>({s,end,at:from0,over,level,scores:[0,1,2].map(score)})
