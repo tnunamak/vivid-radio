@@ -1,5 +1,5 @@
 import{HZ}from"./rules.mjs"
-import{reader,matchFrom}from"./song.mjs"
+import{reader,planOf,matchFrom}from"./song.mjs"
 import{play,after,lessonFor,warm}from"./match.mjs"
 import{createView}from"./view.mjs"
 // Between the running radio, the finger and whoever draws: a match to the song that is heard. It knows no page and no three.js, and a picture makes nothing new.
@@ -41,11 +41,11 @@ export function createBridge({cuesFrom}){
       if(off>NEAR||off<-BACK){const far=Math.abs(off)>FAR;heard=at;if(running()){if(closed)close();else if(song&&far)planned();else m.jump(at)}}
       // A little too early: the heart waits for the sound, for it must not beat the same beat twice.
       else if(off>=-NEAR)heard+=Math.max(0,dt+off*Math.min(1,4*dt))}
-    // A song is read in some pictures, for all at once would be seen. Before a match the plan is only practice, so that the first touch is quick.
+    // A song is read in some pictures, for all at once would be seen. Before a match the choice of an end is only practice, so that the first touch is quick.
     const now=radio.rows?.length&&(radio.rows!==stale||id===whose)?radio.rows:null
     if(now!==rows){rows=now;read=rows?reader(rows,cuesFrom):null;found=null;if(!rows)song=null}
     else if(read){found=read();if(found)read=null}
-    else if(found){song=found;found=null;if(running())planned();else matchFrom(song,heard)}
+    else if(found){song=planOf(found);found=null;if(running())planned();else matchFrom(song,heard)}
     unknown=song?0:quiet<QUIET?unknown+dt:unknown
   }
   const bridge={view,stream,
