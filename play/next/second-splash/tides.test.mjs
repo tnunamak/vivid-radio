@@ -7,7 +7,7 @@ import { colours, names } from "./crew.mjs";
 import { shoal } from "./shoal.mjs";
 import { shelfOf } from "../../kit/shelf.mjs";
 
-const page = await openPage(new URL("page.mjs", import.meta.url).href), { WATERS, mood, water } = await import("./tides.mjs"), { WAKES } = await import("./looks.mjs");
+const page = await openPage(new URL("page.mjs", import.meta.url).href), { ember, WATERS, mood, water } = await import("./tides.mjs"), { WAKES } = await import("./looks.mjs"), { night } = await import("./coats.mjs");
 
 test("the tide follows the seasons and stays at the last one", () => {
   assert.deepEqual([1, 2, 3, 4, 5, 6, 40].map(season => tideOf({ season })), [1, 2, 3, 4, 5, 5, 5]);
@@ -30,6 +30,17 @@ test("the first water is the painted one, and its evening ends in a night withou
   here.leave(water(1), water(2), 0); assert.equal(u.turn.value, 0, "the evening begins with a jump");
   here.leave(water(1), water(2), 1); assert.equal(u.turn.value, water(2).turn); assert.equal(u.glow.value, 0);
   here.set(water(2)); assert.equal(u.glow.value, 1);
+});
+
+test("at night a wave flashes and is dim .4 s later, a rival's always below the own one, and by day nothing changes", () => {
+  for (const players of [2, 3, 6]) for (let age = 0; age < 400; age++) {
+    const own = ember(age, 1, 0, players), old = ember(age, 0, 0, players), theirs = ember(age, 0, 1, players);
+    assert.ok(theirs < own && theirs <= old && old <= own, `at ${age} with ${players}: ${[own, old, theirs]}`);
+    if (age) assert.ok(own <= ember(age - 1, 1, 0, players), "it lights up again");
+    if (age >= 48) assert.ok(own < .4 && theirs < .2, `still ${[own, theirs]} bright at ${age}`);
+  }
+  assert.ok(ember(0, 1, 0, 3) > .8 && ember(300, 2, 0, 3) > ember(300, 1, 0, 3), "the wave he aims at does not show");
+  const { set } = mood(); set(water(1)); assert.equal(night.value, 0); set(water(2)); assert.equal(night.value, 1); set(water(1));
 });
 
 // CIE 1976. By day the nearest pair in play is about 50 apart.

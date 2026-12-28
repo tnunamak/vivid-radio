@@ -1,4 +1,4 @@
-import { coats } from "./coats.mjs";
+import { coats, night } from "./coats.mjs";
 import * as T from "/vendor/three-160.module.js";
 import { clamp, mix, STEP, TAU } from "../../kit/run.mjs";
 import { K, launch, finLoad, waterLeft } from "./rules.mjs";
@@ -130,7 +130,7 @@ const finPaint = `
   uniform vec3 dye;
   uniform vec3 before;
   uniform float early, grown;
-  uniform float scarlet, taut, time, level, rush, edge, loaded;
+  uniform float scarlet, taut, time, level, rush, edge, loaded, night;
   void main() {
     float u = st.x, v = st.y;
     // New fins run out over the old ones, from the body to the tips.
@@ -144,8 +144,9 @@ const finPaint = `
     float ink = 1. - smoothstep(.002, .022 + .65 * fwidth(hem), hem);
     float stripe = 1. - smoothstep(.005,.06,abs(v - .79 - .045 * cos(u * 7.)));
     float shine = smoothstep(.67,1.,sin(8. * v + 3. * u + 2. * time));
-    vec3 sea = mix(vec3(.026,.40,.69),tint*.76,share);
-    vec3 milk = mix(vec3(.87,1.,1.),tint*.9+.17,share);
+    // In the dark the pale blue of White is too near to Blue. There the wings are white.
+    vec3 sea = mix(mix(vec3(.026,.40,.69),vec3(.60,.74,.80),night),tint*.76,share);
+    vec3 milk = mix(mix(vec3(.87,1.,1.),vec3(1.),night),tint*.9+.17,share);
     vec3 spar = mix(vec3(1.,.89,.39),mix(tint,vec3(1.),.53),share);
     vec3 c = mix(sea,milk,.32 + .46 * v + .17 * shine);
     c = mix(c,sea,.69 * stripe);
@@ -211,7 +212,7 @@ function wetSkin(geometry, vertexShader, u) {
 
 function model(red, i) {
   const body = new T.Group(), hide = skin();
-  const uniforms = { scarlet: { value: +red }, dye: { value: coats[i] }, before: { value: coats[i] }, early: { value: +red }, grown: { value: 9 } }, flesh = { value: +red };
+  const uniforms = { night, scarlet: { value: +red }, dye: { value: coats[i] }, before: { value: coats[i] }, early: { value: +red }, grown: { value: 9 } }, flesh = { value: +red };
   for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush", "edge", "outline", "loaded"]) uniforms[name] = { value: 0 };
   body.add(new T.Mesh(hide, new T.ShaderMaterial({
     uniforms: { ...uniforms, scarlet: flesh, border: { value: 0 } }, vertexShader: bodyVertex, fragmentShader: bodyPaint,
