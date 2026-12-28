@@ -61,10 +61,10 @@ test("no card is asked for a step with its edges the wrong way round", () => {
   assert.deepEqual(wrong(glassGLSL), []); assert.equal(wrong("smoothstep(.45,.05,x)").length, 1); assert.doesNotMatch(glassGLSL, /texture2D\(/)
 })
 test("each requested rare world waits for its own program only", () => {
-  for (const kind of ["ink", "glass", "woven", "paper"]) {
+  for (const kind of ["ink", "glass", "woven", "paper", "echo"]) {
     const water = createWater(), camera = new THREE.PerspectiveCamera(50, .55, .05, 220), jobs = new Map(), stand = new Set()
     const it = portal.create({THREE, water, camera, post: post(), quality: {name: "phone", amount: .3, detail: .4, samples: 0}, seed: 7, random: () => .5, renderer: {}, make: createHelper(false), prepare(o, due) { jobs.set(o, due); return () => stand.has(o) }})
-    const hall = water.portal, materials = {ink: hall.drawing.material, glass: hall.glass.material, woven: hall.woven.material, paper: hall.paper.material}, other = kind === "ink" ? "glass" : "ink"
+    const hall = water.portal, materials = {ink: hall.drawing.material, glass: hall.glass.material, woven: hall.woven.material, paper: hall.paper.material, echo: hall.echo.material}, other = kind === "ink" ? "glass" : "ink"
     assert.equal(jobs.get(materials.glass)(), Infinity, "nobody has asked for the glass"); for (const o of jobs.keys()) if (!Object.values(materials).includes(o)) stand.add(o)
     const lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -4), forward: new THREE.Vector3(0, 0, -1)}; let t = 0
     const go = s => { for (let n = 0; n < s * 60; n++) { t += 1 / 60; lead.position.addScaledVector(lead.velocity, 1 / 60); camera.position.copy(lead.position).add({x: 0, y: 1, z: 7}); camera.lookAt(lead.position); water.uniforms.uHeroPos.value.copy(lead.position); it.step({dt: 1 / 60, t, music: quiet, lead, life: .5}); it.draw({camera, lead, t}) } }
@@ -83,7 +83,7 @@ test("when a temple takes the visit away, nothing is prepared for it any more", 
   const it = portal.create({THREE, water, camera, post: post(), quality: {name: "phone", amount: .3, detail: .4, samples: 0}, seed: 7, random: () => .5, renderer: {}, make: createHelper(false), prepare(o, due) { jobs.set(o, due); return () => true }})
   const glass = water.portal.glass, lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -4), forward: new THREE.Vector3(0, 0, -1)}, step = t => it.step({dt: 1 / 60, t, music: quiet, lead})
   try {
-    const a = water.almanac = createAlmanac(23, ["@20813", "*1 20805 20812 4 11|temple:11"]), hidden = () => jobs.get(glass.material)(6, true); step(1); assert.equal(hidden(), -2)
+    const a = water.almanac = createAlmanac(316, ["@20813", "*1 20805 20812 4 11|temple:11"]), hidden = () => jobs.get(glass.material)(6, true); step(1); assert.equal(hidden(), -2)
     a.note("temple"); for (let i = 1; i <= 20; i++) step(5 + i / 60)
     assert.equal(hidden(), Infinity, "no program for a visit that cannot come"); water.dive = {active: true, covered: true, k: 1, slow: true}; assert.equal(jobs.get(glass.material)(6, false), Infinity)
   } finally { it.dispose() }
@@ -91,12 +91,12 @@ test("when a temple takes the visit away, nothing is prepared for it any more", 
 test("only the journal's choice gets the first hidden turn, the slow part of a dive or a change of song", () => {
   const water = createWater(), camera = new THREE.PerspectiveCamera(50, .55, .05, 220), jobs = new Map(), queue = createPreparation()
   const it = portal.create({THREE, water, camera, post: post(), quality: {name: "phone", amount: .3, detail: .4, samples: 0}, seed: 7, random: () => .5, renderer: {}, make: createHelper(false), prepare(o, due) { jobs.set(o, due); return () => true }})
-  const hall = water.portal, all = {ink: hall.drawing, glass: hall.glass, woven: hall.woven, paper: hall.paper}
+  const hall = water.portal, all = {ink: hall.drawing, glass: hall.glass, woven: hall.woven, paper: hall.paper, echo: hall.echo}
   const lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -4), forward: new THREE.Vector3(0, 0, -1)}
   const step = t => it.step({dt: 1 / 60, t, music: quiet, lead})
   const wanted = t => Object.keys(all).filter(k => jobs.get(all[k].material)(t, false) < Infinity)
   try {
-    const a = water.almanac = createAlmanac(23, ["@20813", "*1 20805 20812 4 11|temple:11"]), before = a.text()
+    const a = water.almanac = createAlmanac(316, ["@20813", "*1 20805 20812 4 11|temple:11"]), before = a.text()
     step(1)
     assert.deepEqual(wanted(1), [], "even a returning listener starts without a rare link")
     const visible = {due: () => -1}, choices = Object.values(all).map(c => ({due: hidden => jobs.get(c.material)(1, hidden)}))

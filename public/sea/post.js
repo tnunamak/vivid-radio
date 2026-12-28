@@ -188,7 +188,7 @@ vec3 contactAt(vec2 v){
       finish.needsUpdate = true
     },
     fall: null, drawing: null, // stands in for the last curve while it is set: made with another()
-    // The same curve with something more done to the finished colour. call = one line of GLSL that may use v, c, near, d and own
+    // The same curve with something more done to the finished colour. call = one line of GLSL that may use v, c, near, d, own and star
     another({glsl, call, uniforms}) { const s = finish.fragmentShader, at = s.lastIndexOf(" gl_FragColor="), main = s.lastIndexOf("void main(){"); return pass(s.slice(0, main) + glsl + s.slice(main, at) + " " + call + (phone ? " c*=.5;" : "") + s.slice(at), {...finish.uniforms, ...uniforms}) },
     draw(frameNumber) {
       const layer = this.layer ?? black
