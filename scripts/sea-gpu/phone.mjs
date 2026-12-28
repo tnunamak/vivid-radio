@@ -13,12 +13,15 @@ const [where, folder, trial = ""] = process.argv.slice(2), phone = where === "ph
 if (!["pc", "phone"].includes(where) || !folder || !["", "hang", "freeze"].includes(trial) || phone && (trial || !process.env.PHONE || process.env.ALLOWED !== "yes")) { console.error("see the first lines of this file"); process.exit(2) }
 // By this computer's clock, one that nobody can set. beat: between two signs of life. still: without a finished job or picture. first: from the start to the first finished picture. after: so long it goes on then. The software card is slower than any phone
 const LIMIT = phone ? {beat: 1500, still: 1500, job: 300, first: 30e3, after: 15e3} : {beat: 6e3, still: 4e3, job: 1e9, first: 60e3, after: 22e3}
-const PORT = +(process.env.PORT ?? 18793), BROWSER = process.env.BROWSER ?? "com.android.chrome", clock = () => performance.now(), from = clock(), log = folder + "/log.jsonl", STOP = folder + "/STOP"
+// The port on the phone belongs to the page's address, and what a browser remembers of a visit that died belongs to that address. So it is always the same one, a rare one above those that systems give away by themselves.
+// The port on this computer is a new one each time. So the pair of them is ours alone.
+const DOOR = 63417, BROWSER = process.env.BROWSER ?? "com.android.chrome", clock = () => performance.now(), from = clock(), log = folder + "/log.jsonl", STOP = folder + "/STOP"
 mkdirSync(folder, {recursive: true}); writeFileSync(log, "")
 // Whoever wants it to end is heard at any time, also before the start.
 let wanted = false; const halted = () => wanted || ending || existsSync(STOP), nap = ms => new Promise(done => setTimeout(done, ms)); for (const sign of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sign, () => { wanted = true }); process.stdin.on("data", () => { wanted = true }); process.stdin.unref?.()
 const say = (what, more = {}) => { appendFileSync(log, JSON.stringify({at: Math.round(clock() - from), what, ...more}) + "\n"); if (what !== "beat") console.log(((Math.round(clock() - from)) / 1000).toFixed(1).padStart(6), what, JSON.stringify(more)) }
-const run = promisify(execFile), adb = async (...a) => (await run("adb", ["-s", process.env.PHONE, ...a], {timeout: 5000, killSignal: "SIGKILL"})).stdout // nobody waits for it while the page is watched
+// One call to the phone takes five seconds at the most, and none goes on after `by`, when all must be over. Nobody waits for one while the page is watched.
+let by = Infinity; const run = promisify(execFile), adb = async (...a) => { const timeout = Math.max(1, Math.min(5000, Math.round(by - clock()))); return (await Promise.race([run("adb", ["-s", process.env.PHONE, ...a], {timeout, killSignal: "SIGKILL"}), nap(timeout + 50).then(() => { throw Error("no answer in time: adb " + a[0] + " " + a[1]) })])).stdout }
 
 // --- in the page --------------------------------------------------------------------------------------------------------
 // A worker reports four times a second, also when the page itself stands still. It draws nothing and asks the card for nothing: it only looks on when the page does. A picture counts
@@ -55,26 +58,39 @@ const server = createServer(async (q, r) => { try {
   let {type, body} = kept.get(key); if (/html/.test(type)) body = Buffer.from(String(body).replace(/<head[^>]*>/, m => m + '<script src="/__watch.js"></script>'))
   const part = /^bytes=(\d+)-(\d*)$/.exec(q.headers.range ?? ""); if (!part) return send(type, body, 200, {"Accept-Ranges": "bytes"}); const a = +part[1], b = Math.min(body.length - 1, part[2] ? +part[2] : body.length - 1); send(type, body.subarray(a, b + 1), 206, {"Accept-Ranges": "bytes", "Content-Range": `bytes ${a}-${b}/${body.length}`})
 } catch (e) { say("server", {fault: e.message.slice(0, 200)}); r.writeHead(502); r.end() } })
-await new Promise((ok, no) => { server.on("error", no); server.listen(PORT, "127.0.0.1", ok) })
+await new Promise((ok, no) => { server.on("error", no); server.listen(0, "127.0.0.1", ok) }); const OWN = server.address().port
 
 // --- the browser -------------------------------------------------------------------------------------------------------
-let child = null; const URL_ = `http://localhost:${PORT}/?sea=new&preview=1&seed=17&gpu=careful`, profile = folder + "/profile"
+let child = null; const URL_ = `http://localhost:${phone ? DOOR : OWN}/?sea=new&preview=1&seed=17&gpu=careful`, profile = folder + "/profile"
 const PC = ["--user-data-dir=" + profile, "--no-first-run", "--no-sandbox", "--headless=new", "--window-size=412,915", "--user-agent=Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36", "--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=vulkan", "--enable-features=Vulkan", "--use-vulkan=native", "--enable-unsafe-swiftshader", "--use-webgpu-adapter=swiftshader", "--disable-gpu-watchdog", "--enable-unsafe-webgpu", "--mute-audio"]
-let opened = false, landed = false // opened: the start was asked for. Without that nothing is stopped. landed: that call is over, so no browser comes of it any more
+let opened = false, landed = false // opened: the start was asked for. Without that nothing is stopped. landed: the phone has confirmed it, so no browser comes of it any more. A call that only ran out of time or failed proves nothing
 const start = async () => { if (phone) await adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", `'${URL_}'`, BROWSER); else child = spawn("google-chrome", [...PC, URL_], {stdio: "ignore", detached: true}) }
 async function lives() {
   if (!phone) try { process.kill(-child.pid, 0); return true } catch { return false }
   const all = (await adb("shell", "ps -A -o NAME")).split(/\s+/); if (all[0] !== "NAME") throw Error("the phone does not say what runs"); return all.some(n => n === BROWSER || n.startsWith(BROWSER + ":"))
 }
-/** Ends the browser that was opened here, at once and again until it is gone and none can come any more. */
+/** Ends the browser that was opened here and looks until it is proven gone or the time is over. Once a stop is confirmed, another one goes out only if every look since then has shown the browser running:
+ *  after a look that failed it may be one that somebody has opened. @returns whether it is proven */
 async function stop() {
   if (!opened) return true
-  let fault = ""
-  for (const until = clock() + 10e3; clock() < until; await nap(100)) try { if (phone) await adb("shell", "am", "force-stop", BROWSER); else if (await lives()) process.kill(-child.pid, "SIGKILL"); const last = landed; if (!await lives() && last) return true } catch (e) { fault = e.message.slice(0, 200) }
-  say("THE BROWSER DID NOT STOP", {fault}); return false
+  let fault = "", again = true, confirmed = false, doubt = false; const failed = e => { fault = e.message.slice(0, 200); return null }
+  for (;; await nap(100)) {
+    if (clock() >= by) { say("THE BROWSER MAY STILL BE RUNNING", {look: phone ? `Look at the phone: if ${BROWSER} is open or opens now, close it there by hand` : "Look for a Chrome with the folder " + profile, start: landed ? "confirmed" : "never confirmed", fault}); return false }
+    const sure = landed; if (again) { const went = await (phone ? adb("shell", "am", "force-stop", BROWSER) : lives().then(is => is && process.kill(-child.pid, "SIGKILL"))).then(() => true, failed); confirmed ||= sure && went === true }
+    const runs = await lives().catch(failed); if (runs === false && sure) { say("the browser is gone"); return true }
+    doubt ||= confirmed && runs === null; again = !confirmed || runs === true && !doubt
+  }
 }
-let lent = false, ending = false // lent: the way from the phone's port to this computer is ours
-async function end(code) { if (ending) return new Promise(() => {}); ending = true; if (!await stop()) code = 1; if (lent) await adb("reverse", "--remove", "tcp:" + PORT).catch(() => {}); server.close(); process.exit(code) }
+/** The way from the phone's port to this computer: "no", "yes", or "unknown" while the phone has not confirmed it. It is taken back only if the phone confirmed the lending and its list still shows it as ours:
+ *  what was never confirmed may be somebody else's, whatever it looks like. @returns whether it is sure how that stands */
+let lent = "no"
+async function giveBack() {
+  if (lent === "no") return true; let sure = lent === "yes"
+  if (sure) try { if (new RegExp(`\\btcp:${DOOR} tcp:${OWN}\\s*$`, "m").test(await adb("reverse", "--list"))) await adb("reverse", "--remove", "tcp:" + DOOR) } catch { sure = false }
+  if (!sure) say("WHETHER THE PHONE'S PORT IS STILL LENT IS NOT KNOWN", {look: `adb reverse --list should not show tcp:${DOOR} tcp:${OWN}. If it does, and no other visit is on: adb reverse --remove tcp:${DOOR}`}); return sure
+}
+let ending = false // everything ends here, once, and ten seconds later it is over whatever the phone says
+async function end(code) { if (ending) return new Promise(() => {}); ending = true; by = clock() + 10e3; const sure = await Promise.all([stop(), giveBack()]); server.close(); process.exit(sure.every(Boolean) ? code : 1) }
 
 /** Watches the visit until something ends it. @returns why */
 const watch = () => new Promise(over => { const began = clock(); heard.at = began; let why = null, pictures = 0, first = 0, moved = 0; const done = x => { if (why) return; why = x; clearInterval(looks); over(x) }
@@ -88,11 +104,12 @@ async function main() {
   const early = async () => { if (halted()) { say("stopped from here, before it began"); await end(0) } }, not = async why => { say(why + ". Nothing was opened"); await end(1) }
   await early()
   if (phone) {
-    if ((await adb("reverse", "--list")).includes("tcp:" + PORT + " ")) await not("the phone's port " + PORT + " is somebody else's")
-    if (await lives()) await not("the browser runs already"); await early(); lent = true; await adb("reverse", "tcp:" + PORT, "tcp:" + PORT); await early()
+    if (await lives()) await not("the browser runs already"); await early(); lent = "unknown"
+    try { await adb("reverse", "--no-rebind", "tcp:" + DOOR, "tcp:" + OWN); lent = "yes" } catch (e) { if (!/cannot rebind/i.test(e.message)) throw e; lent = "no"; await not("the phone's port " + DOOR + " is somebody else's") }
+    await early()
     if (await lives()) await not("the browser runs already"); await early() // the last question before the start
   }
-  say("the visit"); opened = true; start().catch(e => say("fault", {fault: e.message.slice(0, 200)})).then(() => { landed = true }); const why = await watch()
-  say("it ends", {why, last: heard.last}); say("stopped", {gone: await stop()}); await end(why === OVER || why === "stopped from here" ? 0 : 1)
+  say("the visit"); opened = true; start().then(() => { landed = true }, e => say("the start was not confirmed", {fault: e.message.slice(0, 200)})); const why = await watch()
+  say("it ends", {why, last: heard.last}); await end(why === OVER || why === "stopped from here" ? 0 : 1)
 }
 main()

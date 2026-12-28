@@ -45,7 +45,7 @@ export function pictured(room, s, v, l, R, broad = WIDEST) {
 // The same from the first 12 m of the way: a game may set off while its lens still comes over.
 const soon = (room, w, [s, v, l], R) => [s, s - 12].some(s => { const far = len(s + room.back, v - room.above, l); return far - w.R < AWAY(w) && pictured(room, s, v, l, R + PAD + far * .04) })
 
-export function create({camera, water}) {
+export function create({camera, water, needed, stands = () => true, frame: now}) { // the last three only in a sea that this part joins later
   const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), pose = () => ({p: V(), q: Q(), fov: 50, lead: V(), v: V(), f: V()})
   const shown = pose(), before = pose(), raw = pose(), left = pose(), dir = V(), to = V(), turn = Q(), none = Q(), lens = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere()
   let state = "none", ready = null, room = null, seconds = 0, t = 0, dt = 1 / 60, waited = 0, asked = 0, work = null, plan = null, back = 0, reach = 0, adopt = false, host = 1, lead = null, spent = 0, watch = 0, n = 0, turns = 0, lined = 0, tidy = null, limit = BUDGET, eyes = null, glance = null, spied = null, again = null, near = null, quiet = 0
@@ -222,7 +222,7 @@ export function create({camera, water}) {
   const match = water.match = {
     refused: false, gone: 0, ends: 0, held: false, aim: null, get spent() { return spent },
     get state() { return state }, get ready() { return state === "ready" || state === "playing" ? ready : null },
-    get near() { return state === "none" ? near : null },
+    get near() { return state === "none" && stands() !== null ? near : null },
     watch(what) { const o = what && sizes(what); if (what && !o) return false; eyes = o; glance = spied = again = near = null; return true },
     /** Nothing great begins, nothing new is set near the way. */
     get on() { return state !== "none" },
@@ -253,7 +253,7 @@ export function create({camera, water}) {
     },
     /** The director calls this first in its step, while the lens and the lead still are as they were last shown. own = what it goes on from. */
     before(own, frame) {
-      lead = frame.lead; ({t, dt} = frame); n++; spent = 0; if (state === "none" && !out.size && !moved.size && !watch) return; watch = max(0, watch - 1); lens.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+      lead = frame.lead; ({t, dt, n} = frame); spent = 0; if (state === "none" && !out.size && !moved.size && !watch) return; watch = max(0, watch - 1); lens.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
       read(shown); before.p.copy(shown.p); before.q.copy(shown.q); before.fov = shown.fov; before.lead.copy(shown.lead); before.v.copy(shown.v); before.f.copy(shown.f)
       if (state === "playing" || adopt) { own.p.copy(shown.lead); own.v.copy(shown.v); own.f.copy(shown.f); adopt = false }
       keep()
@@ -267,6 +267,8 @@ export function create({camera, water}) {
   const veil = new THREE.Mesh(sheets, new THREE.ShaderMaterial({uniforms: {uBehind: {value: 23}, uLeft: {value: new THREE.Color(1, 1, 1)}, uMilk: {value: 0}}, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor,
     vertexShader: `uniform float uBehind; void main(){ vec4 c=projectionMatrix*vec4(0.,0.,-uBehind-position.z*${SHEET},1.); gl_Position=vec4(position.xy,c.z/c.w,1.); }`, fragmentShader: "uniform mediump vec3 uLeft; uniform mediump float uMilk; void main(){ gl_FragColor=vec4(uLeft,uMilk); }"}))
   veil.name = "deep"; veil.frustumCulled = veil.visible = veil.userData.shadow = false; veil.renderOrder = -61 // over all that is solid, under the river and all that glows
+  if (now) { ({lead, t, dt, n} = now); read(raw) } // it can be asked at once
+  needed?.(() => state === "none" ? Infinity : 2) // for a sea that this part joined later: whoever has asked is there in some seconds, and then the whole match is drawn
   const field = new THREE.Vector3(), eye = new THREE.Vector3(); let sunk = 0
   const sink = () => { sunk = clamp(sunk + (state === "playing" ? dt : -dt) / HOME); water.deep = smooth(sunk); veil.visible = sunk > 0; if (state === "playing") field.copy(ready.from).addScaledVector(ready.way, match.gone) }
   const deeper = at => dir.subVectors(at, camera.position).dot(eye) // metres into the picture
@@ -281,9 +283,9 @@ export function create({camera, water}) {
       const P = lead.position; asked += dt; host = max(0, host - dt * .4); if (water.cast) water.cast.host = min(water.cast.host, host) // no great beast swims through
       if (state === "looking") {
         const waits = taken() || water.sun?.still === false; if (!waits && !plan) waited += dt
-        if (waited > PATIENCE || asked > LONGEST) return end(true)
+        if (waited > PATIENCE || asked > LONGEST || stands() === null) return end(true) // null: the card will never draw it
         if (!waits && !plan) { work ??= search(); const r = work.next(); if (r.done) { work = null; if (r.value) { const {c, L} = r.value; plan = {c, L, to: L + SPARE + GLIDE, sure: L + SPARE + GLIDE /* so far it has been looked through */, asks: 0, age: 0}; const from = {x: c.x, y: c.y, z: c.z}, way = {x: c.wx, y: 0, z: c.wz}; ready = {from, way, speed: room.speed, seconds, length: L}; match.aim = {...from, way, found: true} } } }
-        if (plan && !waits && !gated() && !beast() && !busy()) { // anywhere on the way will do, if nothing that stands in it is seen from there
+        if (plan && stands() && !waits && !gated() && !beast() && !busy()) { // anywhere on the way will do, if nothing that stands in it is seen from there
           const {c, L} = plan, [s, v, l] = along(c, P.x, P.y, P.z), off = len(v, l), on = max(0, s + min(10, off)); match.aim.x = c.x + c.wx * on; match.aim.z = c.z + c.wz * on // it joins the line where it can, for it turns slowly, and waits there: the further in, the more worlds are in the picture
           if (s > -7 && s < 60 && off < 7 && opens(c, max(0, s))) { state = "ready"; match.gone = 0; slide(max(0, s)) }
           else if (s > (off < 7 ? 6 : 45) || (plan.age += dt) > 18) drop() // swum past it, or not to be reached: another one, from here

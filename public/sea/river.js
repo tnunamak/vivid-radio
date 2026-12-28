@@ -169,6 +169,6 @@ export function create(ctx) {
     draw() { // no wild twin near: these three kinds are the match's. The next step brings the others back
       if (k > .5) for (const s of life?.userData.life ?? []) for (const list of s.more ?? []) if (list !== ours) for (const b of list) if (b.kind === "moth" || b.kind === "plume" || b.kind === "petal") b.show = 0
     },
-    dispose() { lines.dispose(); lines.ribbons.removeFromParent() },
+    dispose() { lines.dispose(); lines.ribbons.removeFromParent(); const more = life?.userData.life[1].more; if (more?.includes(ours)) more.splice(more.indexOf(ours), 1) },
   }
 }
