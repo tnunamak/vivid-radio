@@ -172,7 +172,7 @@ A listener joining halfway through a song should see the same pulse as someone w
 
 Decided 2026-12-24 · Stands
 
-A person who plays should not have to explain what it was like. The page records what they did, how the phone kept up and how they left, and a tool tells it back. Pictures are not recorded. A match is a seed and a finger, so the rules can draw it again exactly, for far less than a video would cost the phone. Recording is on from the start, because the runs worth most are the ones people leave, and nobody turns something on before leaving. In return it never names a person, says so on the page, and stops completely with one tap.
+A person who plays should not have to explain what it was like. The page records what they did, how the phone kept up and how they left, and a tool tells it back. Pictures are not recorded. A match is a seed and a finger, so the rules can draw it again exactly, for far less than a video would cost the phone. In a game that is played to the radio's song, the recording also holds the beats and openings of the song that played, for the match needs them, so the song can be worked out from it. Recording is on from the start, because the runs worth most are the ones people leave, and nobody turns something on before leaving. In return it never names a person, says so on the page, and stops completely with one tap.
 
 What a person felt is not in the record. The tool may guess at it, with a reason, and must never write a guess down as a fact.
 

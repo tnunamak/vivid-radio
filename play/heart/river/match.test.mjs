@@ -19,8 +19,8 @@ test("a whole match, one tapped away and one behind a hidden page are played aga
   const recorder=createRecorder({keep,clock:()=>clock,wait:()=>{},every:()=>{},post:async text=>{trace.push({...JSON.parse(text),at:new Date(clock).toISOString()});return 204}}),desk=createDesk({keep,recorder});desk.open("river")
   const kept=[];for(const[seed,evening,teach,stop]of[[11,1,1,0],[12,3,2,0],[13,7,0,31],[14,1,1,3.4]]){
     const m=play({seed,evening,teach,...usual});desk.look(m);perform(m,seed,n=>{clock+=1000/60;desk.look(m,1000/60);if(n%300===0){recorder.tick()}return stop&&n/60>=stop});if(stop){m.leave();desk.look(m,1000/60);assert.equal(m.s.left,1)}kept.push(m);await new Promise(setImmediate)}
-  recorder.away(true);const[visit]=gather({trace,play:[]}),simulator=await rulesOf("river");assert.deepEqual(visit.missing,[]);assert.equal(visit.runs.length,4)
-  visit.runs.forEach(({tape,end},i)=>{const{s,log}=kept[i];assert.equal(end.how,"over");assert.equal(end.score,s.score[0]);assert.ok(JSON.stringify(tape.log)===JSON.stringify(log),"another finger");assert.equal(tape.ticks,s.tick);const again=simulator.replay(null,tape);assert.equal(again.record().mark,tape.check.mark);assert.deepEqual(again.s.state.score,s.score)
+  desk.home(kept.at(-1));recorder.away(true);const[visit]=gather({trace,play:[]}),simulator=await rulesOf("river");assert.deepEqual(visit.missing,[]);assert.equal(visit.runs.length,4)
+  visit.runs.forEach(({tape,end},i)=>{const{s,log}=kept[i];if(s.left)assert.equal(end.quit,true);else assert.equal(end.how,"over");assert.equal(end.score,s.score[0]);assert.ok(JSON.stringify(tape.log)===JSON.stringify(log),"another finger");assert.equal(tape.ticks,s.tick);const again=simulator.replay(null,tape);assert.equal(again.record().mark,tape.check.mark);assert.deepEqual(again.s.state.score,s.score)
     if(i<3){const mute=simulator.replay(null,{...tape,log:tape.log.filter(r=>r[1]!=="w")});assert.notEqual(mute.record().mark,tape.check.mark)}})
 })
 test("the longest match fits into a recording",()=>{

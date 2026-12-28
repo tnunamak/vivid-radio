@@ -98,8 +98,10 @@ export function step(s,inputs,event=NOTHING,n=1){
     const o=1-k.drag*T;h.vx=h.vx*o+(200-h.x)*.4*T;h.vy=h.vy*o+(210-h.y)*.5*T
     // Below, where nobody may swim, the water lifts the heart back; at the sides it bounces off.
     if(h.y>LOW-40)h.vy-=k.lift*(h.y-LOW+40)*T
-    h.x+=h.vx*T;h.y+=h.vy*T
-    if(h.x<20||h.x>W-20){h.x=Math.max(20,Math.min(W-20,h.x));h.vx*=-.7}if(h.y<70){h.y=70;h.vy*=-.7}
+    const above=h.y<70;h.x+=h.vx*T;h.y+=h.vy*T
+    if(h.x<10||h.x>W-10){h.x=Math.max(10,Math.min(W-10,h.x));h.vx*=-.7}
+    // Whoever holds the heart may carry it above the edge. Let go there it comes back by itself; it is never put back.
+    if(h.y<70)if(above)h.vy=Math.max(150,Math.abs(h.vy)*(h.vy<0?.7:1));else{h.y=70;h.vy*=-.7}
     if(Math.hypot(h.vx,h.vy)<k.slow)h.by=-1
     let near=k.touch,id=-1;for(let i=0;i<3;i++){const p=s.players[i],d=Math.hypot(p.x-h.x,p.y-h.y);if(p.down&&!p.tumble&&p.strike<0&&i!==h.by&&d<near){near=d;id=i}}if(id>=0)take(s,id)
   }
