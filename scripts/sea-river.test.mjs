@@ -153,6 +153,20 @@ test("the sound leaves with a sea whose picture was lost, in the middle of a mat
     s.river.dispose(); await new Promise(done => setTimeout(done, 60)); assert.equal(ac.joined, 0, state); assert.ok(s.layer.gone)
   }
 })
+test("a sea that is built again in the middle of a match breaks it off kindly: no loss, a word, and the open sea", async t => {
+  t.mock.timers.enable({apis: ["setTimeout"]}); const s = around(), on = () => s.layer.classList.contains("on"); await s.run(60); assert.equal(s.river.view.phase, "playing"); const {evening} = s.bridge.career, had = [...s.river.view.scores]
+  s.river.lost(); assert.equal(s.calls.at(-1), "give"); assert.equal(s.bridge.view.phase, "off"); assert.equal(s.bridge.match.s.left, 1); assert.equal(s.bridge.career.evening, evening, "nobody has lost"); assert.equal(s.water.river, null)
+  assert.ok(on() && s.river.on); assert.deepEqual(s.words(), [page.soFar(had)], "one sentence"); assert.deepEqual(s.layer.kids.filter(it => it.className === "score").map(it => it.textContent), had.map(String), "and the numbers"); assert.ok(!s.layer.classList.contains("asks"))
+  s.river.built(s.now, s.element("canvas")); assert.ok(on(), "the new sea does not cut the word short"); t.mock.timers.tick(page.FAREWELL * 1000); assert.ok(!on() && !s.river.on); assert.deepEqual(s.homes, [true, false]); s.calls.length = 0
+  await s.run(page.REST + 1); assert.ok(on(), "the next match comes in the new sea"); assert.equal(s.bridge.match.s.evening, evening)
+  const u = around(); await u.run(60); u.river.lost(); u.kid("out").onclick(); assert.ok(!u.layer.classList.contains("on")); const w = around(); w.match.none = true; await w.run(page.REST + 5); w.river.lost(); assert.equal(w.river.on, false); assert.deepEqual(w.homes, [])
+  const e = await ended(true); e.plays = false; await e.run(2); const {words} = e, said = words(); e.river.lost(); assert.deepEqual(words(), said, "whoever has won still reads it"); assert.ok(e.layer.classList.contains("on") && !e.layer.classList.contains("asks"))
+  assert.deepEqual([[9, 4, 5], [9, 9, 5], [0, 0, 5]].map(page.soFar), ["You were ahead", "You had 9", "The sea moved on"])
+})
+test("a match may ask for water whenever nothing runs that cannot be cut short", () => {
+  const gate = {state: "open", lead: 0, cam: 0, ink: 0}; assert.ok(page.mayAsk({portal: gate}), "a gate that nobody is in closes by itself"); assert.ok(!page.mayAsk({}))
+  for (const more of [{portal: {...gate, lead: 1}}, {portal: {...gate, cam: .2}}, {portal: {...gate, ink: 1}}, {door: {stage: "go"}}, {dive: {active: true}}, {dive: {active: false, k: .1}}, {plane: {active: true}}, {temple: {on: true}}]) assert.ok(!page.mayAsk({portal: gate, ...more}), JSON.stringify(more))
+})
 test("the page keeps how loud a song is beside its rows, and lets both go with the song", async () => {
   const live = readFileSync("public/sea/live.js", "utf8"), from = live.indexOf("  let doors = null, id = "), to = live.indexOf("  for (const event of [", from); assert.ok(from > 0 && to > from)
   let now = "one", answer = null; const answers = [], keep = new Function("fetch", "score", "kit", "window", "planOf", "recordingOf", "audio", "RETRY", "setTimeout", "clearTimeout", live.slice(from, to) + "; return {follow, load, get now() { return {id, rows, bands, full} }}")(async () => answer, {readScore: sheet => ({sheet})}, {reader: () => 1}, {}, sheet => sheet.rows, () => now, {}, [1, 2], f => answers.push(f), () => {})

@@ -5,7 +5,11 @@
 // Whatever goes wrong or is left, end() gives the sea its water back at once.
 import {ROOM, MIDDLE, HIGH, highOf} from "./river.js"
 
-export const REST = 6, LAST = 15, SHORT = 100, PATIENCE = 65, AFTER = 30, WATER = 155 // seconds of the open sea before a match is asked for; how long the end of one stays; with less calm water than this left the next match needs other water; how long to wait for calm water (the sea itself says no after 60 at the most); how long to leave the sea alone when it has none; how much of it a match asks for
+export const REST = 6, LAST = 15, SHORT = 100, PATIENCE = 65, AFTER = 30, WATER = 155, FAREWELL = 4 // seconds of the open sea before a match is asked for; how long the end of one stays; with less calm water than this left the next match needs other water; how long to wait for calm water (the sea itself says no after 60 at the most); how long to leave the sea alone when it has none; how much of it a match asks for
+/** May a match ask for its water now? What cannot be cut short would only use up the time of the search: a dive, a visit inside, somebody on the way through a gate, and a drawn world, which comes seldom. An open gate that nobody is in closes by itself (portal.js). */
+export const mayAsk = ({portal, door, dive, plane, temple}) => !!portal && !portal.lead && !portal.cam && portal.ink !== 1 && !door?.stage && !dive?.active && !(dive?.k > 0) && !plane?.active && !temple?.on
+/** What somebody reads whose match was broken off with its sea. Nobody has won or lost. */
+export const soFar = ([you, ...others]) => you > Math.max(...others) ? "You were ahead" : you > 0 ? "You had " + you : "The sea moved on"
 export const FLY = 98 / 60 // seconds a number takes to its owner and on to the score
 const soft = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v) }, NAMES = ["You", "Blue", "Gold"], COLOURS = ["#ff8f7e", "#6cc9f5", "#f0c84e"], SCORES = [[200, 34], [80, 34], [320, 34]]
 
@@ -46,7 +50,7 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
 
   const radio = {id: "", rows: null, at: 0, playing: false, bands: null}, box = {left: 0, top: 0, width: 1, height: 1}, OFF = {phase: "off", events: [], count: 0}
   let visit = null, coming = null, view = OFF
-  let world = null, on = false, here = false, calm = 0, clock = null, t = 0, turn = 0, early = null, since = 0, turnOf = 0
+  let world = null, on = false, here = false, calm = 0, clock = null, t = 0, turn = 0, early = null, since = 0, turnOf = 0, bye = 0
   /** What the sea's half reads (river.js). */
   const part = {shown: 0, high: HIGH, heart: {x: 200, y: MIDDLE, r: 20}, us: null, news: false, step: () => view}
   function notice() { for (let j = 0; j < view.count; j++) { const e = view.events[j]; if (e.kind === "theft" || e.kind === "save" || e.kind === "free" || e.kind === "opening" && e.who >= 0) if (e.n > 0) { const f = fly[turn++ % fly.length]; f.who = e.who; f.n = e.n; f.from[0] = e.x; f.from[1] = e.y; f.at = t; f.own = e.kind === "save" || e.kind === "free" } } }
@@ -58,7 +62,7 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
     view = visit.view; world.water.river = part; visit.begin({room: ROOM}, world.water.match)
   }
   /** The water is there. Until then the first match is looked for unseen, which can take a minute, and whoever listens keeps the sea as it is. */
-  function appear() { here = true; layer.classList.add("on"); document.body.classList.add("atDoor"); moved(true) }
+  function appear() { if (bye) end(); here = true; layer.classList.add("on"); document.body.classList.add("atDoor"); moved(true) }
   /** Another match, in the same calm water if enough of it is left. */
   function once() {
     if (!on || view.phase !== "over") return
@@ -66,8 +70,20 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
   }
   again.onclick = once
   function end() {
+    if (bye) { clearTimeout(bye); bye = 0; return hide() }
     if (!on) return
-    on = false; calm = world?.water.match?.refused ? -AFTER : 0; early = null; visit?.stop(); view = OFF; if (world) world.water.river = null; if (!here) return; here = false; turnOn("asks", false); turnOn("told", false) /* both show themselves even in a hidden layer */; layer.classList.remove("on"); document.body.classList.remove("atDoor"); moved(false)
+    on = false; calm = world?.water.match?.refused ? -AFTER : 0; early = null; visit?.stop(); view = OFF; if (world) world.water.river = null; if (here) hide()
+  }
+  function hide() { here = false; turnOn("asks", false); turnOn("told", false) /* both show themselves even in a hidden layer */; layer.classList.remove("on"); document.body.classList.remove("atDoor"); moved(false) }
+  /** The sea with this match in it has gone, and another is built. The page keeps the sea's last picture meanwhile, and the numbers stay on it for a moment. */
+  function lost() {
+    if (!on || !here || !view.scores || view.phase === "ready" || view.phase === "asking") return end()
+    const {scores, phase} = view, told = phase !== "over"; if (told) farewell([...scores])
+    here = false; end(); here = true; turnOn("asks", false); turnOn("told", false); bye = setTimeout(end, FAREWELL * 1000)
+  }
+  function farewell(all) {
+    const k = box.height / part.high, at = (x, y) => onPage(x, y, box, part.high), [x, y] = at(200, 520); for (const it of [stake, said, hand, you, ...fly]) put(it, null, 0, 0, 1, 0)
+    for (let i = 0; i < 3; i++) scores[i].node.textContent = scores[i].said = String(all[i]); put(told, soFar(all), x, y, 34 / 40 * k, 1, COLOURS[0])
   }
   const touch = (letter, e) => !!visit && on && visit.touch(letter, ...onPlane(e.clientX, e.clientY, box, part.high), e)
   const down = e => { if (!on || e.target === out || line.contains(e.target)) return; if (view.phase === "over" || again === e.target) return; if (!touch("d", e)) { if (view === OFF || view.phase === "asking") early = e } else try { layer.setPointerCapture(e.pointerId) } catch { /* the finger has gone already */ } }
@@ -96,14 +112,14 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
   }
   let lesson = "", read = 0
   return {
-    get on() { return on }, get view() { return view }, end,
+    get on() { return on || !!bye }, get view() { return view }, end, lost,
     /** What the radio plays, once before the steps of every picture. bands: how loud the song is, two rows a second, or null while nobody knows. The match goes on here. */
     hear(id, rows, at, playing, bands = null) {
       radio.id = id; radio.rows = rows; radio.at = at; radio.playing = playing; radio.bands = bands; if (view === OFF) return
       t = world.frame.t; visit.picture(now(), radio, t); part.news = true; notice()
     },
     /** A sea was built, or built again: a match in the old one is over. */
-    built(now, canvas) { end(); world = {water: now.water, canvas, frame: now.frame} },
+    built(now, canvas) { if (!bye) end(); world = {water: now.water, canvas, frame: now.frame} },
     /** After every picture. free: nothing else has the sea now. */
     picture(free) {
       const now = world.frame.t, dt = clock === null ? 0 : Math.max(0, Math.min(.25, now - clock)); clock = now

@@ -221,6 +221,6 @@ test("a game in the sea is as loud as the radio is here: silent when it is muted
 })
 test("a match in the sea hears all that the page knows of the song, and goes when the picture is lost", async () => {
   const text = code("doors.js").replace(/^import \* as door.*$/m, "const door = null").replace(/^import \* as pearls.*$/m, "const pearls = null"), trial = text.replace(/^const match = .*? : null, RIVER/m, "const match = [null, {createRiver: () => globalThis.riverStub}, {}], RIVER"); assert.notEqual(trial, text)
-  const said = []; globalThis.riverStub = {on: true, hear: (...now) => said.push(now), built() {}, picture() {}, end: () => said.push("end"), dispose: () => said.push("gone")}
+  const said = []; globalThis.riverStub = {on: true, hear: (...now) => said.push(now), built() {}, picture() {}, end() {}, lost: () => said.push("end"), dispose: () => said.push("gone")}
   const it = around({from: await load(trial.replaceAll("soundOf(page)", "null"))}), bands = [[1, 2, 3, 4]]; it.doors.hear("song", [], 3, true, bands); assert.deepEqual(said, [["song", [], 3, true, bands]]); it.doors.lost(); assert.equal(said.at(-1), "end", "a match ends with the sea it is in"); it.end(); assert.equal(said.at(-1), "gone"); delete globalThis.riverStub
 })

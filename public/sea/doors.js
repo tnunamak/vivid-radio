@@ -122,11 +122,11 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
     /** A sea was built: the first one, or again for a turned phone or a new song. Whoever is in a game stays in it, and the new sea waits behind. */
     built(now, on) { world = now; canvas = on; river?.built(now, on); if (inside) { if (doors.inside) canvas.classList.add("gone") } else if (away) { cover.classList.remove("on"); home() } },
     /** The sea has gone, and another is built now or when they come home. Whoever leaves a game before it stands keeps the game's picture. */
-    lost() { world = null; river?.end() },
+    lost() { world = null; river?.lost() },
     /** After every picture of the sea. */
     picture(now, on) {
       if (now !== world) doors.built(now, on)
-      const {portal, door: way} = world.water; river?.picture(visible() && !away && portal?.state === "away"); if (!portal || !way) return
+      const {portal, door: way} = world.water; river?.picture(visible() && !away && match[1].mayAsk(world.water)); if (!portal || !way) return
       const there = portal.state !== "away" && !!portal.door && !!portal.gate, wide = page.innerWidth, high = page.innerHeight
       way.offer = visible() && !dear() && !river?.on; way.still = still; way.able = !!still
       if (way.offer && way.soon && !still && !asking && !there) fetchStill()
