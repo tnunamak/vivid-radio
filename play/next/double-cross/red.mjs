@@ -32,12 +32,16 @@ export function strength(force) {
   return made.get(force);
 }
 // The seven Reds on the ladder, each with its place on that scale. After a loss the next one is half a step easier.
-export const STATIONS = [5, 35, 65, 95, 125, 210, MOST];
-export const station = (level, lost = 0) => Math.round(mix(STATIONS[level - 1], STATIONS[level - 2] ?? 0, lost / 2));
-// The station after a win. Whoever wins by CLEAR fish or more skips one, so that a good hand soon meets a Red that can beat it. The last
-// two are never skipped to: there a clear win says little, and somebody would stand before the strongest without having beaten the one before.
-export const CLEAR = 14, SKIPS = 5;
+// From one to the next, simulated hands of middling skill lose at most about a third of all matches more (the weakest of them two in
+// five, at the sixth). So the last one is not the strongest there is: that one waits in the evenings (./evening.mjs).
+export const STATIONS = [5, 35, 65, 105, 150, 200, 255];
+export const station = (level, lost = 0, all = STATIONS) => Math.round(mix(all[level - 1], all[level - 2] ?? 0, lost / 2));
+// The station after a win. Whoever wins by CLEAR fish or more skips one, so that a good hand soon meets a Red that can beat it. From
+// the fourth on nobody is left out: each is as big a step as somebody can take, and two at once were a wall right after an easy win.
+export const CLEAR = 14, SKIPS = 4;
 export const after = (level, lead) => Math.min(STATIONS.length, level + (lead >= CLEAR && level + 2 <= SKIPS ? 2 : 1));
+// Whoever leaves a match with Red so many fish ahead meets the easier Red as after a loss. Of matches like that one in seven is still won, by simulated hands.
+export const BEHIND = 7;
 // Where somebody stands after a match: a win goes up, a second loss in a row one down, and a draw goes nowhere.
 export function climb(level, lost, winner, lead) {
   if (winner === 0) return { level: after(level, lead), lost: 0 };

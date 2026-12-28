@@ -2,14 +2,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DOOR, FIRST, both, force, read, tide } from "./evening.mjs";
-import { station } from "./red.mjs";
 import { DONE } from "./crown.mjs";
 
 test("whatever lies on the phone becomes an evening that can be played, and nobody is in one before the violet came", () => {
-  const none = { open: 0, on: 0, at: FIRST, lost: 0, best: 0 }; for (const it of [undefined, null, {}, 7, { open: "1", on: 1, at: 1, lost: 9, best: -1 }, { on: 1 }]) assert.deepEqual(read(it), none);
-  assert.deepEqual(read({ open: 1, on: 0, at: 6, lost: 1, best: 12 }), { open: 1, on: 0, at: 6, lost: 1, best: 12 }); assert.equal(read({ open: 1, at: 99 }).at, FIRST);
-  const a = read({ open: 1, on: 0, at: 5, best: 3 }), b = read({ open: 1, on: 1, at: 7, best: 9 }); assert.deepEqual(both(a, b), { open: 1, on: 0, at: 5, lost: 0, best: 9 }); assert.equal(both(read({}), b).on, 1);
-  for (let at = FIRST; at <= 7; at++) for (const lost of [0, 1]) assert.ok(force({ at, lost }) >= station(FIRST)); assert.ok(force({ at: 6, lost: 1 }) < force({ at: 6, lost: 0 }));
+  const none = { open: 0, on: 0, at: FIRST, lost: 0, left: 0, best: 0 }; for (const it of [undefined, null, {}, 7, { open: "1", on: 1, at: 1, lost: 9, best: -1 }, { on: 1 }]) assert.deepEqual(read(it), none);
+  assert.deepEqual(read({ open: 1, on: 0, at: 6, lost: 1, best: 12 }), { open: 1, on: 0, at: 6, lost: 1, left: 0, best: 12 }); assert.equal(read({ open: 1, at: 99 }).at, FIRST);
+  const a = read({ open: 1, on: 0, at: 5, best: 3 }), b = read({ open: 1, on: 1, at: 7, best: 9 }); assert.deepEqual(both(a, b), { open: 1, on: 0, at: 5, lost: 0, left: 0, best: 9 }); assert.equal(both(read({}), b).on, 1);
+  for (let at = FIRST; at <= 7; at++) for (const lost of [0, 1]) assert.ok(force({ at, lost }) >= force({ at: FIRST, lost: 0 })); assert.ok(force({ at: 6, lost: 1 }) < force({ at: 6, lost: 0 })); assert.equal(force({ at: 6, lost: 0, left: 1 }), force({ at: 6, lost: 1 }));
+  assert.deepEqual([4, 5, 6, 7].map(at => force({ at, lost: 0 })), [95, 125, 210, 300], "the evenings have a climb of their own");
 });
 
 test("the violet waits for the last ring and a breath, runs over the whole picture in less than a second, and with reduced motion it is there at once", () => {
