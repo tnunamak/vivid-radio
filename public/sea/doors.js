@@ -9,10 +9,10 @@ import * as THREE from "/vendor/three-160.module.js"
 import * as door from "./door.js"
 import * as pearls from "./pearls.js"
 // ?sea=play&river: a match in the sea itself, on trial. Nobody else loads a byte of it.
-const match = new URLSearchParams(globalThis.location?.search).has("river") ? await Promise.all([import("./river.js"), import("./river-page.js"), import("./cues.js")]) : null, RIVER = "/play/heart/river/"
+const match = new URLSearchParams(globalThis.location?.search).has("river") ? await Promise.all([import("./river.js"), import("./river-page.js"), import("./cues.js"), import("./calm.js")]) : null, RIVER = "/play/heart/river/"
 /** What a match may use of the radio's sound: the page's own small sound machine, never the music's way, and how loud the radio is here, which is not at all when it plays on another device. */
 export const soundOf = page => { const audio = page.document.getElementById("audio"); return {context: () => page.effectsContext?.() ?? null, volume: () => !audio || audio.muted || page.remotePlayback?.() ? 0 : audio.volume} }
-export const parts = {door, pearls, ...(match && {river: match[0]})}
+export const parts = {...(match && {calm: match[3]}), door, pearls, ...(match && {river: match[0]})} // the calm water stands before the match that swims in it
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 

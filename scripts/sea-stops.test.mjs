@@ -15,7 +15,7 @@ function card() {
   return {canvas, links}
 }
 
-const LEAD = ["dive", "hand", "calm", "pulse", "hero"] // without all that comes before the lead, a sea of a few parts opens like a film: everything is made at once
+const LEAD = ["dive", "hand", "pulse", "hero"] // without all that comes before the lead, a sea of a few parts opens like a film: everything is made at once
 // A phone's sea on that card. more: for a sea of a few parts only, or one looked at from a set place.
 async function open(t, more) {
   t.mock.method(globalThis, "fetch", async () => Response.json({items: []})) // the kit's shelf: this page has no origin
