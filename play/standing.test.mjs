@@ -33,6 +33,8 @@ test("one card at most is new: the first game never played, then today's race, t
   assert.deepEqual(fresh({}), [], "for a newcomer everything is new"); assert.deepEqual(fresh({ "plays:hitch": 1 }), ["secondsplash"]); assert.deepEqual(fresh({ "plays:secondsplash": 1 }), ["takeme"]); assert.deepEqual(fresh({ ...all, "plays:hitch": 0 }), ["hitch"]);
   const race = (day, career = { season: 1, beaten: 1 }) => ({ ...all, "progress:secondsplash": career, "progress:secondsplash:today": { races: [{ day: "2027-01-03" }, { day }] } });
   assert.deepEqual(fresh(race("2027-01-04")), ["secondsplash"]); assert.equal(of(race("2027-01-04"), "secondsplash").says, "Today's race"); assert.deepEqual(seen(race("2027-01-04")).filter(q => q.race).map(q => q.id), ["secondsplash"]); assert.ok(!seen({ "plays:hitch": 1 }).some(q => q.race), "a game never played opens as it always does"); assert.deepEqual(fresh(race("2027-01-05")), []); assert.deepEqual(fresh(race("2027-01-04", { season: 1, beaten: 0 })), [], "its door is still shut"); assert.deepEqual(fresh({ ...race("2027-01-04"), "plays:unfell": 0 }), ["unfell"]);
+  // Two games have one. The second says so when the first was raced, and a lost race counts as raced.
+  const climbs = { ...race("2027-01-05"), "level:takeme": { at: 3 }, "progress:takeme": { hands: [1, 2], won: 2 } }; assert.deepEqual(fresh(climbs), ["takeme"]); assert.deepEqual(fresh({ ...climbs, ...race("2027-01-04"), "level:takeme": { at: 3 } }), ["secondsplash"]); assert.deepEqual(fresh({ ...climbs, "progress:takeme:today": { races: [{ day: "2027-01-05", won: false }] } }), []);
 });
 
 const browserAt = process.env.CHROME || chromium.executablePath();

@@ -12,7 +12,10 @@ export function reader(buffer, ops) {
   return {list, marks}
 }
 const PROGRAM = /^(createShader|shaderSource|compileShader|createProgram|attachShader|bindAttribLocation|linkProgram)$/, MAKING = /^(create|delete|LOC|shaderSource|compile|attach|link|bindAttrib)/
-/** @returns {{programs(from, to), rest(), picture(n), pictures, texts}} programs first, then whatever stands before the pictures, then any picture again and again */
+// The program that carves the sea's far surface (surface.js). A few hundred of its drawings in one job kept a chip busy for so long that the system reset it.
+const CARVES = /\buRays\b/
+/** @returns {{programs(breathe), rest(breathe, alone), picture(n), pictures, texts}} programs first, then whatever stands before the pictures, then any picture again and again.
+ * alone(): called after each drawing of the carving that comes before the pictures. Nothing more is asked of the card until it is over. */
 export function player(gl, {list, marks}) {
   const thing = [null], place = [], kinds = [], sources = [], pair = {}
   for (const [f, a] of list) if (f === "createShader") kinds[a[0]] = a[1]; else if (f === "shaderSource") sources[a[0]] = a[1]; else if (f === "attachShader") (pair[a[0]] ??= {})[kinds[a[1]] === 0x8b31 ? "vertex" : "fragment"] = sources[a[1]]
@@ -21,11 +24,12 @@ export function player(gl, {list, marks}) {
     if (name.startsWith("create")) { thing[a[0]] = gl[name](...a.slice(1)); return }
     if (name === "bufferData") { gl.bufferData(a[0], a[2], a[1]); return } if (name === "clearDepthf") { gl.clearDepth(a[0]); return }
     gl[name](...a.map((v, k) => sig[k] === "o" ? thing[v] ?? null : sig[k] === "L" ? place[v] : v)) }
-  const slice = async (work, breathe) => { let t = performance.now(); for (let i = 0; i < work.length; i++) { one(work[i]); if (performance.now() - t > 6) { await breathe(i, work.length); t = performance.now() } } }
+  const carving = new Set(Object.keys(pair).filter(p => CARVES.test(pair[p].fragment)).map(Number)); let used = 0
+  const slice = async (work, breathe, alone) => { let t = performance.now(); for (let i = 0; i < work.length; i++) { const [name, a] = work[i]; if (name === "useProgram") used = a[0]; const heavy = alone && carving.has(used) && /^draw(Arrays|Elements)/.test(name); if (heavy) await alone(false); one(work[i]); if (heavy) { await alone(true); t = performance.now() } if (performance.now() - t > 6) { await breathe(i, work.length); t = performance.now() } } }
   const kept = []
   return {pictures: marks.length - 1, texts: pair,
     programs: breathe => slice(list.filter(x => PROGRAM.test(x[0])), breathe),
-    rest: breathe => slice(list.slice(0, marks[1]).filter(x => !PROGRAM.test(x[0])), breathe), // the first picture is everything that came before the last ones
+    rest: (breathe, alone) => slice(list.slice(0, marks[1]).filter(x => !PROGRAM.test(x[0])), breathe, alone), // the first picture is everything that came before the last ones
     linked: () => list.filter(x => x[0] === "linkProgram").map(x => thing[x[1][0]]),
     /** The calls of a picture with their values at hand, so that the time of a picture is the time of its calls. */
     picture(n) { const calls = kept[n] ??= list.slice(marks[n], marks[n + 1]).filter(x => !MAKING.test(x[0])).map(([name, a, sig]) => name === "bufferData" ? ["bufferData", [a[0], a[2], a[1]]] : name === "clearDepthf" ? ["clearDepth", a] : [name, a.map((v, k) => sig[k] === "o" ? thing[v] ?? null : sig[k] === "L" ? place[v] : v)])

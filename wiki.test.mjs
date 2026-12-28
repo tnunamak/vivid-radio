@@ -41,6 +41,12 @@ test('the checker accepts a sound wiki, with dated words inside a quotation', ()
   assert.deepEqual(run({}), []);
 });
 
+test('the checker reads the words of a link and not the name of its file', () => {
+  const page = words => ({'terms.md': `# Terms\n\n[${words}](../today.mjs)\n`}), look = words => check({pages: {...sound, ...page(words)}, read: path => path === 'today.mjs' ? '' : repository[path] ?? null});
+  assert.deepEqual(look('The race of the day'), []);
+  assert.match(look('The race today').join(), /"today" is true only on the day/);
+});
+
 const faults = [
   ['a page that the home page does not link', {'orphan.md': '# Orphan\n'}, /orphan\.md is not linked/],
   ['a link to a file that is gone', {'terms.md': '# Terms\n\n[the room](../gone.js)\n'}, /points at nothing/],
