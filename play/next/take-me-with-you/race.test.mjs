@@ -3,6 +3,7 @@ import test from "node:test";
 import { mark } from "../../kit/session.mjs";
 import { GAMES, look, rulesOf } from "../games.mjs";
 import { move, strokeFor } from "./climbers.mjs";
+import { altitude } from "./meeting.mjs";
 import { approach, course, inMoon, K, step, start, throwPath, wrap } from "./rules.mjs";
 
 const race = (seed, level = 1) => start(seed, { level, shared: true });
@@ -15,7 +16,7 @@ function leaping(s) {
 }
 
 test("somebody who only waits is never carried to the deciding hands", () => {
-  for (const [seed, level] of [[7, 2], [972, 6], [6, 18]]) {
+  for (const [seed, level] of [[7, 2], [9, 6], [6, 18]]) {
     const s = race(seed, level);
     step(s, tap);
     while (!s.over && !s.contest?.goal && s.tick < 12000) step(s);
@@ -35,7 +36,7 @@ test("somebody who only waits is never carried to the deciding hands", () => {
 });
 
 test("a rival shows a real winning flight, and either wrist can stop it through the last tick", () => {
-  const s = race(7, 2);
+  const s = race(22, 7);
   step(s, tap);
   while (!s.over && !s.contest?.goal && s.tick < 12000) step(s);
   const t = s.contest;
@@ -126,7 +127,7 @@ test("a delayed throw has enough sideways speed to aim at either moon", () => {
 
 test("a still wrist brings both chests inside the rim without steering their flight", () => {
   for (const side of [-1, 1]) for (const silk of [0, 1, 2, 3]) {
-    const s = race(4), [p, b] = s.bodies;
+    const s = race(4, 18), [p, b] = s.bodies;
     s.crew = []; s.bodies.length = 2; s.catches = 2;
     s.moon = side * 6.9;
     Object.assign(p, { x: wrap(s.moon + side * .55), y: 20, vx: -side, vy: 10 });
@@ -143,7 +144,7 @@ test("a still wrist brings both chests inside the rim without steering their fli
 
 test("a gold crossing can close even while the arm is slack, without starting the other tug", () => {
   for (const side of [-1, 1]) {
-    const s = race(35), [p, b] = s.bodies;
+    const s = race(35, 18), [p, b] = s.bodies;
     s.crew = []; s.bodies.length = 2; s.moon = 6.67 * side; s.catches = 2;
     Object.assign(p, { x: wrap(s.moon + .82 * side), y: 19.9, vx: 0, vy: 10 });
     Object.assign(b, { x: wrap(s.moon + 2.92 * side), y: 19.9, vx: 0, vy: 10 });
@@ -158,17 +159,17 @@ test("a gold crossing can close even while the arm is slack, without starting th
 });
 
 test("in a long race the moon comes down to both teams, and only a pair can still enter", () => {
-  const s = race(333), [p, b] = s.bodies;
+  const s = race(333, 18), [p, b] = s.bodies;
   s.crew = []; s.bodies.length = 2;
-  s.tick = 50 * 120;
+  s.tick = 6354 + 15 * 120;
   for (const d of [p, b]) Object.assign(d, { x: s.moon + (d.id ? .35 : -.35), y: 14.22, vy: 5, vx: 0 });
   assert.ok(p.y + p.vy ** 2 / (2 * K.gravity) < 18 - 2);
   assert.equal(course(s, b), "moon");
   const solo = structuredClone(s);
   step(s, [["d", 200, 420]]);
   step(solo, tap);
-  while (!s.over && s.tick < 51 * 120) step(s);
-  while (!inMoon(solo, solo.bodies[0]) && solo.tick < 51 * 120) step(solo);
+  while (!s.over && s.tick < 6354 + 16 * 120) step(s);
+  while (!inMoon(solo, solo.bodies[0]) && solo.tick < 6354 + 16 * 120) step(solo);
   assert.ok(inMoon(solo, solo.bodies[0]));
   assert.equal(solo.winner, null);
   assert.ok(inMoon(s, p) && inMoon(s, b));
@@ -258,7 +259,7 @@ function crossing(level = 4, spare = true) {
 }
 
 test("Red can keep a faster pair or break away to climb while Gold still goes for the moon", () => {
-  const s = crossing(), [p, b, partner, high] = s.bodies, [r] = s.crew;
+  const s = crossing(18), [p, b, partner, high] = s.bodies, [r] = s.crew;
   s.moon = 0;
   for (const [a, x] of [[p, -1.8], [partner, -1.2], [b, 1.2], [s.bodies[r.id], 1.8]]) {
     Object.assign(a, { x, y: 17, vy: 13, vx: 0 });
@@ -569,7 +570,7 @@ test("a passing rival does not promise a push after a splash, and an empty relea
 
 test("the same shared race comes back from the recording, including the rival's decision", async () => {
   const s = race(435, 16), tune = GAMES.takeme.tune({ s });
-  assert.deepEqual(tune, { level: 16, shared: 2 });
+  assert.deepEqual(tune, { level: 16, shared: 3 });
   step(s, tap);
   while (!s.over && s.tick < 3600) step(s);
   const { game, replay } = await rulesOf("takeme");
@@ -584,6 +585,103 @@ test("the first shared races keep their finishes without a last chance at the mo
     ticks: 8972, log: tap.map(row => [0, ...row]) });
   assert.equal(match.record().mark, "04478e3c");
   assert.equal(match.s.state.winner, 1);
+});
+
+test("the moon hangs low in the first race and climbs a little with each, and never in a race recorded before", () => {
+  const top = (level, shared) => altitude(start(9, { level, shared })), levels = [...Array(18).keys()].map(i => i + 1);
+  assert.equal(top(1), 12);
+  for (const level of levels.slice(1)) assert.ok(top(level) >= top(level - 1) && top(level) - top(level - 1) <= 3, "a jump into race " + level);
+  for (const level of levels) { assert.ok(level < 7 || top(level) === K.moon); for (const shared of [1, 2]) assert.equal(top(level, shared), K.moon); }
+});
+
+// Holds a hand until its owner lets go, and leaves the finger where it is.
+function abandoned(shared, far = 120) {
+  const s = start(13, { level: 1, shared });
+  step(s, [["d", 200, 400]]);
+  while (!s.events.some(e => e.kind === "release")) step(s, s.tick < 20 ? [["m", 200, 400 + far * s.tick / 20]] : []);
+  assert.equal(s.events.find(e => e.kind === "release").who, "them");
+  return s;
+}
+
+test("a thumb that stays down when the other hand has gone takes the next one once it moves, and pulls from where it lies", () => {
+  const s = abandoned(), { y } = s.finger, { catches } = s;
+  for (let i = 0; i < 6; i++) step(s);
+  step(s, [["m", 200, y - 12]]); assert.equal(s.finger.spent, true, "a moment to see that the first one has gone");
+  while (s.catches === catches && s.tick < 2400) step(s);
+  assert.equal(s.catches, catches + 1);
+  assert.deepEqual([s.finger.sy, s.finger.y], [y - 12, y - 12]);
+  while (s.grip.loaded < 0) step(s);
+  assert.equal(s.grip.pull, 0, "what was pulled before is not pulled again");
+  step(s, [["m", 200, y + 48]]);
+  assert.ok(s.grip.pull > 2);
+});
+
+test("a thumb that only lies there takes one hand and wins no race, and no more if it trembles", () => {
+  for (const by of [0, 2, 4]) for (let seed = 1; seed <= 120; seed++) {
+    const s = start(seed, { level: 1 + seed % 5 });
+    step(s, [["d", 200, 400]]);
+    while (!s.over && s.tick < 1800) step(s, by && s.tick % 4 === 0 ? [["m", 200 + by * (s.tick * seed % 3 - 1), 400 + by * (s.tick * seed % 5 % 3 - 1)]] : []);
+    assert.ok(s.catches <= 1 && s.winner !== 0, s.catches + " hands, trembling by " + by + ", seed " + seed);
+  }
+});
+
+test("a thumb that stays down can go back up for its next pull, which starts as high as it got", () => {
+  const s = abandoned(), { catches } = s, top = s.finger.y - 90;
+  for (let i = 0; i < 12; i++) step(s);
+  assert.equal(s.grip, null);
+  for (let y = s.finger.y; y >= top; y -= 10) step(s, [["m", 200, y]]);
+  assert.equal(s.finger.spent, false);
+  while (s.catches === catches && s.tick < 2400) step(s);
+  assert.equal(s.catches, catches + 1);
+  while (s.grip.loaded < 0) step(s);
+  assert.equal(s.grip.pull, 0, "the way up is no pull");
+  step(s, [["m", 200, top + 60]]);
+  assert.ok(s.grip.pull > 2 && s.grip.effort >= 0, "a pull down from there counts in full");
+});
+
+test("in a race recorded before, that thumb stays shut until it lifts", () => {
+  const s = abandoned(2), { catches } = s;
+  for (let i = 0; i < 1200 && !s.over; i++) step(s);
+  assert.equal(s.catches, catches);
+  assert.equal(s.finger.spent, true);
+});
+
+test("a thumb on a crooked way back up takes no wrist that a rival is reaching for, and one that sweeps can", () => {
+  const taken = sweep => {
+    let hands = 0, wars = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = start(seed, { level: 1 + seed % 9 }), side = seed % 2 ? 1 : -1; let x = 200, y = 400;
+      step(s, [["d", x, y]]);
+      while (!s.over && s.tick < 4800) {
+        const war = [s.contest?.id, ...s.crew.map(r => r.id)], was = [x, y];
+        if (s.grip) y = s.grip.loaded > 0 ? Math.min(560, y + 5) : y; else if (y > 400) { y -= 5; x += side * (sweep ? 0 : 1.2); } else if (sweep && Math.abs(x - 200) < 30) x += side * 5;
+        if (s.grip) x = 200;
+        step(s, x !== was[0] || y !== was[1] ? [["m", x, y]] : []);
+        if (s.events.some(e => e.kind === "catch")) { hands++; wars += war.includes(s.grip.id); }
+      }
+    }
+    return { hands, wars };
+  };
+  const crooked = taken(false), swept = taken(true);
+  assert.ok(crooked.hands > 300, crooked.hands + " hands"); assert.equal(crooked.wars, 0);
+  assert.ok(swept.wars > 10, swept.wars + " of " + swept.hands + " hands were fought for");
+});
+
+test("a sweep of a thumb that stayed down chooses the other hand, also when it rises or goes in an arc, as a thumb does", () => {
+  const ways = { flat: () => 0, rising: u => 5 * u, steeper: u => 15 * u, arc: u => 8 * Math.sin(u * Math.PI), "small arc": u => 3 * Math.sin(u * Math.PI) }, chosen = {}; let all = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = start(seed, { level: 1 + seed % 9 }); let y = 400, asked = false; step(s, [["d", 200, y]]);
+    while (!s.over && s.tick < 3600) {
+      if (s.grip) { asked = false; y = s.grip.loaded > 0 ? Math.min(560, y + 5) : y; } else if (y > 400) y -= 5;
+      else if (!asked && s.finger.rested && !s.finger.spent && s.other != null) { // The same moment once for every way of the thumb.
+        asked = true; all++; const want = s.other, side = Math.sign(wrap(s.bodies[want].x - s.bodies[0].x));
+        for (const [name, rise] of Object.entries(ways)) { const c = structuredClone(s); for (let i = 1; i <= 10 && c.focus !== want; i++) step(c, [["m", 200 + side * 4.8 * i, y - rise(i / 10)]]); chosen[name] = (chosen[name] ?? 0) + (c.focus === want); }
+      }
+      step(s, y !== s.finger.y ? [["m", 200, y]] : []);
+    }
+  }
+  assert.ok(all > 50 && chosen.flat > all * .7, JSON.stringify(chosen) + " of " + all);
+  for (const name in ways) assert.ok(chosen[name] >= chosen.flat * .95, name + ": " + JSON.stringify(chosen) + " of " + all);
 });
 
 test("a recorded throw and save against Iris plays through to the same win", async () => {

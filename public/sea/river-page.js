@@ -1,0 +1,179 @@
+// THE PAGE'S HALF OF A MATCH IN THE RIVER (river.js has the sea's half): when it begins and ends, what the song is, the finger, and the numbers.
+//
+// The rules, the song's beats, where the player stands and the recording are the game's own (visit.mjs), which is not even loaded before somebody enters.
+// Its view is the only thing that both halves read. The numbers are words of the page that are moved and faded, never laid out again while a match runs.
+// Whatever goes wrong or is left, end() gives the sea its water back at once.
+import {ROOM, MIDDLE, HIGH, highOf} from "./river.js"
+import {CALL, createCall, createTact} from "./river-call.js"
+
+export const REST = 6, LAST = 15, SHORT = 100, PATIENCE = 65, AFTER = 30, WATER = 155, FAREWELL = 4, TELLS = .4 // seconds of the open sea before a match is asked for; how long the end of one stays; with less calm water than this left the next match needs other water; how long to wait for calm water (the sea itself says no after 60 at the most); how long to leave the sea alone when it has none; how much of it a match asks for; how long what is said of a match that broke off stays; when the line about the recording comes after an end
+/** May a match ask for its water now? What cannot be cut short would only use up the time of the search: a dive, a visit inside, somebody on the way through a gate, and a drawn world, which comes seldom. An open gate that nobody is in closes by itself (portal.js). */
+export const mayAsk = ({portal, door, dive, plane, temple}) => !!portal && !portal.lead && !portal.cam && portal.ink !== 1 && !door?.stage && !dive?.active && !(dive?.k > 0) && !plane?.active && !temple?.on
+/** What somebody reads whose match was broken off with its sea. Nobody has won or lost. */
+export const soFar = ([you, ...others]) => you > Math.max(...others) ? "You were ahead" : you > 0 ? "You had " + you : "The sea moved on"
+export const FLY = 98 / 60 // seconds a number takes to its owner and on to the score
+const soft = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v) }, NAMES = ["You", "Blue", "Gold"], COLOURS = ["#ff8f7e", "#6cc9f5", "#f0c84e"], SCORES = [[200, 34], [80, 34], [320, 34]]
+
+/** What one reads at the end: always your own distance. Whoever shares the most has won by the rules, and a loss is never by nothing. */
+export const endOf = (scores, winner) => { const best = Math.max(...scores.filter((n, i) => i !== 0)), by = Math.abs(scores[winner] - (winner ? scores[0] : best)); return winner ? `${NAMES[winner]} beat you by ${by}` : by ? `You won by ${by}` : "You won the tie" }
+/** Where a finger is in the picture of the rules. box: the sea's canvas on the page. high: how much of the plane it shows from top to bottom. */
+export const onPlane = (x, y, box, high) => [200 + (x - box.left - box.width / 2) * high / box.height, MIDDLE + (y - box.top - box.height / 2) * high / box.height]
+/** And back: a place of the rules on the page. */
+export const onPage = (x, y, box, high) => [box.left + box.width / 2 + (x - 200) * box.height / high, box.top + box.height / 2 + (y - MIDDLE) * box.height / high]
+/** A number that flies: first to whoever owns it now, so that one sees who, and then to the score. What was saved begins at its owner. from, to, score: [x, y]. */
+export function flight(age, from, to, score) {
+  const a = soft(age / FLY / .45), e = soft((age / FLY - .5) / .5), x = from[0] + (to[0] - from[0]) * a, y = from[1] + (to[1] - from[1]) * a
+  return [x + (score[0] - x) * e, y + (score[1] - y) * e, 1 - .32 * e]
+}
+
+/** load() -> {createVisit, withSound}: the game and its sounds, without which it can also be played. sound, station: what they may use of the radio and which station it plays (doors.js, soundOf, stationOf). moved(on): somebody has entered, or is home again. now(): real seconds, which also pass while the sea rests. */
+export function createRiver({load, sound, station, cuesFrom, moved = () => {}, page = window, numbers: asks = CALL, now = () => performance.now() / 1000}) {
+  const {document} = page, el = (kind, more) => Object.assign(document.createElement(kind), more), style = el("style"), layer = el("div", {id: "river"}), out = el("button", {type: "button", className: "out", textContent: "×"}), again = el("button", {type: "button", className: "again"}), line = el("div", {className: "line", hidden: true})
+  style.textContent = `#river{position:fixed;z-index:1;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font:700 1px/1 system-ui,sans-serif;visibility:hidden}#river.on{visibility:visible}
+#river>span,#river>i{pointer-events:none;position:absolute;left:0;top:0;transform-origin:0 0;opacity:0;will-change:transform,opacity;white-space:nowrap;font-style:normal;font-variant-numeric:tabular-nums;text-shadow:0 0 3px #14060f,0 1px 6px #14060fcc}
+#river>.told::before{content:"";position:absolute;z-index:-1;inset:-34px -76px;background:radial-gradient(closest-side,#14060fd9,#14060fb3 45%,#14060f00)}
+#river .stake{color:#4a0713;text-shadow:none}#river .word{color:#fff3ec}#river>i{width:46px;height:46px;border-radius:50%;background:#fff}
+#river>.out{position:absolute;left:8px;top:calc(8px + env(safe-area-inset-top));width:48px;height:48px;border:0;border-radius:50%;background:none;color:#fff3ec;font:500 26px/48px system-ui,sans-serif;opacity:.6;text-shadow:0 0 4px #14060f;cursor:pointer}
+#river>.again{position:absolute;left:50%;bottom:calc(13% + env(safe-area-inset-bottom));min-width:210px;height:76px;margin-left:-105px;border:0;border-radius:38px;background:#fff3ec;color:#3a0a1c;font:700 28px/76px system-ui,sans-serif;cursor:pointer;visibility:hidden;opacity:0;transform:translateY(16px)}#river.asks>.again{visibility:visible;opacity:1;transform:none;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.3,1)}
+#river>.line{visibility:hidden;opacity:0;position:absolute;left:60px;right:4px;max-width:400px;top:calc(8px + env(safe-area-inset-top));display:flex;align-items:center;min-height:48px;pointer-events:none;color:#fff3ec;font:500 13px/1.35 system-ui,sans-serif;text-shadow:0 0 3px #14060f,0 1px 6px #14060f}#river>.line[hidden]{display:none}#river.told>.line{visibility:visible;opacity:1;transition:opacity .25s}#river>.line::before{content:"";position:absolute;z-index:-1;left:-60px;width:100vw;top:calc(-8px - env(safe-area-inset-top));bottom:-44px;background:linear-gradient(#14060fd9,#14060fb3 50%,#14060f00)}
+#river .line button{flex:none;min-width:44px;height:44px;border:0;padding:0 12px;background:none;color:inherit;cursor:pointer;font:650 13px/44px system-ui,sans-serif;text-decoration:underline;opacity:1;pointer-events:auto}` // the line about the recording: at the top edge beside the button; on a dark that fades out downwards. The final scores make room for it before it comes
+  out.setAttribute("aria-label", "To the sea"); layer.append(line, out, again)
+  // One number: it writes only what has changed, and moves without a new layout.
+  const word = (kind, tag = "span") => { const node = el(tag, {className: kind}), it = {node, said: null, dim: -1, hue: ""}; layer.append(node); return it }
+  const put = (it, text, x, y, size, dim, hue = "") => {
+    if (it.dim !== dim) it.node.style.opacity = it.dim = dim; if (!dim) return
+    if (text !== null && it.said !== text) it.node.textContent = it.said = text; if (it.hue !== hue) it.node.style.color = it.hue = hue
+    it.node.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${size.toFixed(3)}) translate(-50%,-50%)`
+  }
+  const scores = [0, 1, 2].map(() => word("score")), stake = word("stake"), said = word("word"), you = word("word"), told = word("told"), hand = word("hand", "i"), fly = Array.from({length: 4}, () => ({...word("fly"), who: 0, n: 0, from: [0, 0], at: -9}))
+  for (const it of [...scores, stake, said, you, told, ...fly]) it.node.style.fontSize = "40px" // drawn large and made smaller, so that a number that grows stays sharp
+  document.head.append(style); document.body.append(layer)
+
+  const radio = {id: "", rows: null, at: 0, playing: false, bands: null}, box = {left: 0, top: 0, width: 1, height: 1}, OFF = {phase: "off", events: [], count: 0}
+  let visit = null, coming = null, view = OFF
+  let world = null, on = false, here = false, calm = 0, clock = null, t = 0, turn = 0, early = null, held = null, since = 0, turnOf = 0, bye = 0, call = null, waited = 0, there = false, clear = false
+  const tact = createTact((() => { try { return page.localStorage } catch { return null } })(), asks), still = () => !!page.matchMedia?.("(prefers-reduced-motion: reduce)").matches, dialog = () => !!document.querySelector("dialog[open]")
+  /** What the sea's half reads (river.js). */
+  const part = {shown: 0, high: HIGH, heart: {x: 200, y: MIDDLE, r: 20}, us: null, news: false, call: null, step: () => view}
+  function notice() { for (let j = 0; j < view.count; j++) { const e = view.events[j]; if (e.kind === "theft" || e.kind === "save" || e.kind === "free" || e.kind === "opening" && e.who >= 0) if (e.n > 0) { const f = fly[turn++ % fly.length]; f.who = e.who; f.n = e.n; f.from[0] = e.x; f.from[1] = e.y; f.at = t; f.own = e.kind === "save" || e.kind === "free" } } }
+  function lay() {
+    const b = world.canvas.getBoundingClientRect(); if (b.left === box.left && b.top === box.top && b.width === box.width && b.height === box.height) return
+    if (held) { touch("c", held); held = null } // the same place of the glass is another place of the match now: that is no swipe, so the finger is let go where it was. A finger that does not play yet (early) stays: on the way in the sea always slides, for the radio's bar goes away
+    box.left = b.left; box.top = b.top; box.width = b.width; box.height = b.height; part.high = highOf(b.width / b.height)
+  }
+  /** Can the line about the recording be read? A dialog of the radio lies over everything, and at an end the line comes a moment later (numbers). */
+  const legible = () => here && !dialog() && !(view.phase === "over" && view.over <= TELLS)
+  const fetched = () => coming ??= load().then(game => { there = true; return game })
+  async function enter() {
+    const mine = ++turnOf; on = true; since = 0; for (const f of fly) f.at = -9
+    try { const {createVisit, withSound} = await fetched(); if (!on || mine !== turnOf) return; if (!visit) { const sounds = withSound && sound, plain = createVisit({cuesFrom, line, sound: sounds || null, station, readable: legible}); visit = sounds ? withSound(plain, {...sound, bands: () => radio.bands}) : plain } } catch { coming = null; if (mine === turnOf) end(); return } // a weak signal: the sea stays as it is
+    view = visit.view; world.water.river = part; visit.begin({room: ROOM, seconds: WATER}, world.water.match)
+  }
+  /** From now on somebody is in the match and no longer in the radio. */
+  function appear() { if (bye) end(); here = true; layer.classList.add("on"); document.body.classList.add("atDoor"); moved(true) }
+  /** The invitation (river-call.js). The sea looks for calm water unseen, which can take a minute, and only then the heart comes. Whoever listens keeps the sea as it is. */
+  function offer(dt, free) {
+    const water = world.water.match; if (!water) return
+    if (call) {
+      if (call.done) return retract()
+      if (call.going) { if (!call.told) { call.told = true; tact.ignored() } return } // it sinks because nobody took it, and that belongs to the song in which it came
+      if (!heard()) return breaks()
+      if (!free || water.state !== "ready") return call.shown ? sinks() : retract()
+      if (!call.shown && (waited += dt) > asks.wait) retract(); return
+    }
+    if (radio.playing && radio.rows) tact.hears(dt)
+    if (calm === Infinity && !heard()) return breaks()
+    if (water.state === "ready" && calm === Infinity) { if (!free || !there && (waited += dt) > asks.wait) return retract(); if (!there) return; call = part.call = createCall({still: still(), numbers: asks}); waited = 0; world.water.river = part; return }
+    if (calm === Infinity) { if (water.state !== "looking" || !free) retract(); return }
+    calm = free && radio.rows && tact.may && heard() ? calm + dt : Math.min(calm + dt, 0)
+    if (calm > REST && water.ask({seconds: WATER, room: ROOM})) { tact.tried(); calm = Infinity; waited = 0; fetched().catch(() => { coming = null }) } // from here on the sea looks, and the game comes: nobody is invited to one that is not there
+  }
+  /** It is over, and the sea is the sea again. */
+  function retract() { if (call) call = part.call = world.water.river = null; calm = -asks.again; world.water.match?.give() }
+  /** Something came between, so nobody has left it alone. It sinks, and from now on no finger takes it. */
+  function sinks() { if (call.going) return; call.going = call.told = true; call.can = false; tact.was() }
+  /** Nobody looks any more. What was only looked for has cost no try. */
+  function withdraw() { if (on || !world || !call && calm !== Infinity) return; untold(); call = part.call = world.water.river = null; calm = 0; world.water.match?.give() }
+  const untold = () => { if (!call?.told) call?.shown ? tact.was() : tact.untried() }
+  /** The song has stopped or another one begins, or a dialog of the radio lies over the sea. */
+  const heard = () => radio.playing && !dialog(), breaks = () => call?.shown ? sinks() : withdraw()
+  /** A finger on the heart takes it. That is not yet play: the lens rises first, and until then one can read what is recorded. */
+  function take(e) {
+    if (on || !call?.can || !clear || !heard() || e.isPrimary === false /* the first finger is busy with the sea */ || e.button || e.target !== world.canvas || world.water.match?.state !== "ready") return
+    lay(); const [x, y] = onPage(call.x, call.y, box, part.high); if (Math.hypot(e.clientX - x, e.clientY - y) > asks.finger) return
+    e.stopImmediatePropagation(); e.preventDefault(); call.taken = true; call.can = false; call = null; tact.taken(); appear(); early = e; try { layer.setPointerCapture(e.pointerId) } catch { /* the finger has gone already */ } enter()
+  }
+  document.addEventListener("pointerdown", take, true)
+  /** Another match, in the same calm water if enough of it is left. */
+  function once() {
+    if (!on || view.phase !== "over") return
+    since = 0; for (const f of fly) f.at = -9; const water = world.water.match; visit.begin({room: ROOM, seconds: WATER}, water); const {ready} = water /* longer by now, if the sea could */; if (!ready || (ready.length - water.gone) / ready.speed < SHORT) { visit.stop(); visit.begin({room: ROOM, seconds: WATER}, water) }
+  }
+  again.onclick = once
+  function end() {
+    if (bye) { clearTimeout(bye); bye = 0; return hide() }
+    if (!on) return
+    on = false; part.call = null; calm = world?.water.match?.refused ? -AFTER : 0; early = held = null
+    try { visit?.stop() } finally { view = OFF; if (world) { world.water.river = null; world.water.match?.give() } if (here) hide() }
+  }
+  function hide() { here = false; turnOn("asks", false); turnOn("told", false) /* both show themselves even in a hidden layer */; layer.classList.remove("on"); document.body.classList.remove("atDoor"); moved(false) }
+  /** The sea with this match in it has gone, and another is built. The page keeps the sea's last picture meanwhile, and the numbers stay on it for a moment. */
+  function lost() {
+    if (!on || !here || !view.scores || view.phase === "ready" || view.phase === "asking") return end()
+    const {scores, phase} = view, told = phase !== "over"; if (told) farewell([...scores])
+    here = false; end(); here = true; turnOn("asks", false); turnOn("told", false); bye = setTimeout(end, FAREWELL * 1000)
+  }
+  function farewell(all) {
+    const k = box.height / part.high, at = (x, y) => onPage(x, y, box, part.high), [x, y] = at(200, 520); for (const it of [stake, said, hand, you, ...fly]) put(it, null, 0, 0, 1, 0)
+    for (let i = 0; i < 3; i++) scores[i].node.textContent = scores[i].said = String(all[i]); put(told, soFar(all), x, y, 34 / 40 * k, 1, COLOURS[0])
+  }
+  const ready = () => view.phase === "ready" && part.shown === 1 // nobody plays before the lens is up
+  const touch = (letter, e) => !!visit && on && (letter !== "d" || view.phase !== "ready" || ready()) && visit.touch(letter, ...onPlane(e.clientX, e.clientY, box, part.high), e)
+  const down = e => { if (!on || e.target === out || line.contains(e.target)) return; if (view.phase === "over" || again === e.target) return; if (!touch("d", e)) { if (!early && e.isPrimary !== false && (view === OFF || view.phase === "asking" || view.phase === "ready")) early = e } else { held = e; try { layer.setPointerCapture(e.pointerId) } catch { /* the finger has gone already */ } } }
+  const up = letter => e => { if (early?.pointerId === e.pointerId) early = null; if (touch(letter, e)) held = null }
+  layer.addEventListener("pointerdown", down); layer.addEventListener("pointermove", e => { if (early?.pointerId === e.pointerId) early = e; if (touch("m", e)) held = e }); layer.addEventListener("pointerup", up("u")); layer.addEventListener("pointercancel", up("c")); out.onclick = end
+  const hidden = () => { if (document.hidden) { end(); withdraw() } }; document.addEventListener("visibilitychange", hidden)
+
+  const kept = {}, turnOn = (name, yes) => { if (kept[name] !== yes) layer.classList[(kept[name] = yes) ? "add" : "remove"](name) }
+  function numbers() {
+    const k = box.height / part.high, at = (x, y) => onPage(x, y, box, part.high), show = part.shown, waits = view.phase === "ready" || view.phase === "asking", edge = MIDDLE - part.high / 2 + (out.offsetTop - 8 + (view.phase === "over" ? 52 * soft(view.over / .2) : 0)) / k; let first = -1, best = 0
+    const held = [0, 0, 0]; for (const f of fly) if (t - f.at < FLY) held[f.who] += f.n
+    for (let i = 0; i < 3; i++) { const n = view.scores[i] - held[i]; if (n > best) { best = n; first = i } }
+    for (let i = 0; i < 3; i++) { const [x, y] = at(SCORES[i][0], edge + SCORES[i][1]), best = view.phase === "over" ? view.winner : first; put(scores[i], String(view.scores[i] - held[i]), x, y, (i === best ? 36 : 21) / 40 * k, waits ? 0 : show, COLOURS[i]) }
+    const {heart} = part, [hx, hy] = at(heart.x, heart.y - 1); put(stake, String(view.heart.stake), hx, hy, (view.heart.stake > 99 ? 19 : 24) / 40 * k, view.heart.stake > 0 && view.heart.holder >= 0 ? show : 0)
+    for (const f of fly) { const age = t - f.at; if (age >= FLY) { put(f, null, 0, 0, 1, 0); continue } const p = (part.us ?? view.swimmers)[f.who], mine = at(p.x, p.y - 44), [x, y, s] = flight(age, f.own ? mine : at(...f.from), mine, at(SCORES[f.who][0], edge + SCORES[f.who][1])); put(f, "+" + f.n, x, y, 38 / 40 * k * s, show, COLOURS[f.who]) }
+    if (waits) { const p = (part.us ?? view.swimmers)[0], [x, y] = at(p.x + (p.x > 260 ? -80 : 80), p.y - 6); put(you, "You", x, y, 34 / 40 * k, show) } else put(you, null, 0, 0, 1, 0)
+    // The end: who has won and by how much, and one thing to do. Whoever has lost can go on at once.
+    const over = view.phase === "over", {winner} = view, comes = over ? soft((view.over - (winner ? .3 : .8)) / .2) : 0, looks = view.phase === "asking" && !world.water.match?.ready && since > 1
+    if (over) { const next = visit.career?.evening, [x, y] = at(200, 520); put(told, endOf(view.scores, winner), x, y, (winner ? 34 : 44) / 40 * k, comes, COLOURS[winner]); again.textContent = next > visit.match.s.evening ? "Evening " + next : "Again" }
+    else { const [x, y] = at(200, 560); put(told, "Looking for calm water", x, y, 24 / 40 * k, looks ? 1 : 0, "#fff3ec") }
+    turnOn("asks", comes > 0); turnOn("told", !over || view.over > TELLS)
+    // The words of a first match, and the finger that shows what they mean.
+    const w = view.word; if (w.text !== lesson) { lesson = w.text; read = t } if (!w.text || view.phase !== "playing" && view.phase !== "ready") { put(said, null, 0, 0, 1, 0); put(hand, null, 0, 0, 1, 0); return }
+    const a = (t - read) % 1.1 / 1.1, e = a * a * (3 - 2 * a), moves = w.hand === "swipe" || w.hand === "drag", [x, y] = at(200, 598), [fx, fy] = at(200 + (moves ? (e - .5) * 80 * w.dx : 0), 668 + (moves ? (e - .5) * 80 * w.dy : w.hand === "lift" ? -34 * e : w.hand === "hold" ? -26 * Math.max(0, 1 - 3 * a) : 0)), in_ = Math.min(1, (t - read) * 8) * show
+    put(said, w.text, x, y, k, in_); put(hand, null, fx, fy, k, (w.hand === "lift" ? 1 - e : w.hand === "hold" ? Math.min(1, 3 * a) : 1) * in_ * .85)
+  }
+  let lesson = "", read = 0
+  return {
+    get on() { return on || !!bye }, get view() { return view }, end, lost,
+    /** What the radio plays, once before the steps of every picture. bands: how loud the song is, two rows a second, or null while nobody knows. The match goes on here. */
+    hear(id, rows, at, playing, bands = null) {
+      if (id !== radio.id) breaks(); if (playing) tact.song(id); radio.id = id; radio.rows = rows; radio.at = at; radio.playing = playing; radio.bands = bands; if (view === OFF) return
+      t = world.frame.t; visit.picture(now(), radio, t); part.news = true; notice()
+    },
+    /** A sea was built, or built again: a match in the old one is over. */
+    built(now, canvas) { if (!bye) end(); withdraw(); calm = 0; world = {water: now.water, canvas, frame: now.frame} },
+    /** After every picture. free: nothing else has the sea now. */
+    picture(free) {
+      clear = free; const now = world.frame.t, dt = clock === null ? 0 : Math.max(0, Math.min(.25, now - clock)); clock = now
+      if (!on) return offer(dt, free)
+      since += dt; if (view === OFF) { if (since > 20) end(); return } // the game is still on its way
+      if (view.phase === "off") return end()
+      lay(); if (early && ready()) { if (touch("d", early)) held = early; early = null }
+      if (view.phase === "over") for (const f of fly) f.at -= 4 * dt // the last ones hurry: what has been won stands there with who has won
+      numbers(); if (view.phase === "asking") { const water = world.water.match; if (water?.refused || since > PATIENCE) end(); else if (water?.state === "none") water.ask({seconds: WATER, room: ROOM}) /* it takes no word while its lens goes home from the last match */ } // no free water, or a song that nobody knows
+      else if (view.phase === "over" && (view.over > LAST || world.water.match.ends - now < 1)) end()
+    },
+    dispose() { if (bye) end(); try { end(); withdraw() } finally { try { visit?.dispose?.() } finally { visit = null; document.removeEventListener("visibilitychange", hidden); document.removeEventListener("pointerdown", take, true); layer.remove(); style.remove() } } },
+  }
+}

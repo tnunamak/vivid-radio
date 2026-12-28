@@ -172,7 +172,7 @@ A listener joining halfway through a song should see the same pulse as someone w
 
 Decided 2026-12-24 · Stands
 
-A person who plays should not have to explain what it was like. The page records what they did, how the phone kept up and how they left, and a tool tells it back. Pictures are not recorded. A match is a seed and a finger, so the rules can draw it again exactly, for far less than a video would cost the phone. Recording is on from the start, because the runs worth most are the ones people leave, and nobody turns something on before leaving. In return it never names a person, says so on the page, and stops completely with one tap.
+A person who plays should not have to explain what it was like. The page records what they did, how the phone kept up and how they left, and a tool tells it back. Pictures are not recorded. A match is a seed and a finger, so the rules can draw it again exactly, for far less than a video would cost the phone. In a game that is played to the radio's song, the recording also holds the beats and openings of the song that played, for the match needs them, so the song can be worked out from it. Recording is on from the start, because the runs worth most are the ones people leave, and nobody turns something on before leaving. In return it never names a person, says so on the page, and stops completely with one tap.
 
 What a person felt is not in the record. The tool may guess at it, with a reason, and must never write a guess down as a fact.
 
@@ -215,3 +215,11 @@ Creatures, places, effects and skins can be added to the new sea without a relea
 Left out: shader text from outside, because its cost and its end cannot be known before it runs and each one makes a phone wait; a tree of nodes, because it says the same as arithmetic at several times the length; and plain settings of forms we built, because a setting can only give what we thought of.
 
 > "Maybe we can even make it easy in the future for LLMs to incrementally or dynamically generate new worlds or ingredients for worlds or visual effects or all kinds of things!" — Tim, 2026-12-25
+
+## 28. A match in the sea may tell more than the sea does
+
+Decided 2026-12-27 · Stands
+
+A river match is played to the song that is heard, so its recording tells which song that was. On a listener's own station the song may have been made for them alone. There nothing is recorded before they tap "Record them", and turning recording off takes that yes back.
+
+A recorded match carries the phone's number, as [every phone game](#23-every-visit-to-the-phone-games-is-recorded-without-names) does. So visits with a river match can be joined to each other, and the hour and the screen may join them to what [the sea notes](#25-the-new-sea-notes-how-fast-its-pictures-appear) of the same visit. For whoever plays there, this limits what decision 25 says about visits that cannot be joined. For whoever only listens it stands unchanged.

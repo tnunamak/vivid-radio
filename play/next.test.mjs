@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OPEN, ROOT } from "./files.mjs";
-import { gather } from "./gather.mjs";
+import { gather, tally } from "./gather.mjs";
 import { createRecorder } from "./kit/recorder.mjs";
 import { rowsOf } from "./kit/tape.mjs";
 import { createDesk } from "./next/desk.mjs";
@@ -44,7 +44,7 @@ function phone() {
   let now = 1e12; const rows = [], keep = new Map(), recorder = createRecorder({ keep, clock: () => now, wait: () => {}, every: () => {}, rules: Promise.resolve(stamp()), about: () => ({ page: "next", first: "puff", w: 390, h: 664 }), post: async text => { const body = JSON.parse(text); assert.ok(pieceOk(body), "the site would refuse this: " + text.slice(0, 300)); rows.push({ ...body, at: new Date(now).toISOString() }); return 204; } });
   const desk = createDesk({ keep, recorder }), over = page => page.s.over ?? page.s.phase === "over";
   // Waits a little, then swings a finger about until the match ends or the time is up.
-  const play = (page, seconds) => { for (let i = 0; i < seconds * 60 && !over(page); i++) { now += 1000 / 60; if (i >= 30 && i % 5 === 0) { const k = (i - 30) / 5; page.send(["d", "m", "m", "u"][k % 4], 60 + k * 37 % 280, 300 + k * 53 % 380); } page.tick(); if (!over(page)) page.tick(); desk.look(page, 1000 / 60); if (i % 300 === 0) recorder.tick(); } };
+  const play = (page, seconds, late = 0) => { for (let i = 0; i < seconds * 60 && !over(page); i++) { now += 1000 / 60; if (i >= 30 && i % 5 === 0) { const k = (i - 30) / 5; page.send(["d", "m", "m", "u"][k % 4], 60 + k * 37 % 280, 300 + k * 53 % 380); } page.tick(); if (!over(page)) page.tick(); desk.look(page, 1000 / 60); if (i % 300 === late) recorder.tick(); } };
   return { rows, desk, recorder, play, over, pass: ms => { now += ms; } };
 }
 test("matches, endings, restarts, changes of game and leaving are all recorded, and each match plays again to its mark", async t => {
@@ -62,6 +62,25 @@ test("matches, endings, restarts, changes of game and leaving are all recorded, 
   assert.match(await ask(["visits", "--from", dir]), /doublecross \d+s, doublecross \d+s\*, doublecross \d+s\*, whiptail \d+s, whiptail \d+s\*, onepearl \d+s\*, puff \d+s\*/);
   const told = await ask(["tell", "last", "--from", dir]); for (const line of [/Opened Double Cross\./, /Match 7, Puff\. Their first time\. Played against House 4\./, /Started over at/, /Went to another game at/, /Touched it \d+ times/, /The visit stops here/, /(You|The rival) won \d+ to \d+|A draw/]) assert.match(told, line); assert.doesNotMatch(told, /unsure|may be wrong|undefined|NaN/);
   assert.match(await ask(["compare", "whiptail", "--from", dir]), /whiptail: 2 runs by 1 phone/); assert.equal(JSON.parse(await ask(["state", "last", "1", "--from", dir])).state.over, true);
+});
+test("whoever only leaves by a swipe over the next match has not played it again, and whoever touches it has", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "next-swipe-")); t.after(() => rm(dir, { recursive: true }));
+  const next = async rows => {
+    const q = phone(), page = pageOf("doublecross"); q.desk.open("doublecross"); q.play(page, 60); assert.ok(q.over(page)); q.pass(900); page.again(); let ticks = 0;
+    for (const [wait, ...row] of rows) { for (; ticks < wait; ticks++) { page.tick(); q.pass(1000 / 120); q.desk.look(page, 1000 / 120); } page.send(...row); q.desk.look(page, 1); } page.tick(); q.desk.look(page, 1); q.desk.home(page); q.recorder.flush(); await new Promise(r => setTimeout(r, 5));
+    await writeFile(join(dir, "trace.jsonl"), q.rows.map(r => JSON.stringify(r) + "\n").join("")); const all = gather({ trace: q.rows, play: [] }), told = await ask(["tell", "last", "--from", dir]); assert.equal(all[0].runs.length, 2);
+    const says = [/Played it again/.test(told), /Wanted another go/.test(told), tally(all, ids).games[0].again === 1, /within 30 s 1 of 1/.test(await ask(["compare", "doublecross", "--from", dir]))]; assert.equal(new Set(says).size, 1, says.join()); return says[0];
+  };
+  for (const [what, rows, again] of [["taken away", [[0, "d", 398, 400], [6, "m", 340, 402], [12, "c", 300, 404]], false], ["still down", [[0, "d", 2, 400], [8, "m", 90, 402]], false], ["a tap", [[0, "d", 200, 400], [8, "u", 200, 400]], true], ["a swipe after a tap", [[0, "d", 200, 400], [8, "u", 200, 400], [40, "d", 398, 400], [52, "c", 300, 404]], true], ["a long touch that a call takes away", [[0, "d", 200, 400], [90, "m", 260, 420], [200, "c", 260, 430]], true]]) assert.equal(await next(rows), again, what);
+});
+test("what happened in a match after the page came back is told after it, and what came before stays before", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "next-away-")); t.after(() => rm(dir, { recursive: true })); let before = 0, later = 0;
+  for (const stop of [6, 8, 11]) {
+    const q = phone(), page = pageOf("doublecross"); q.desk.open("doublecross"); q.play(page, stop); assert.ok(!q.over(page)); const gone = page.s.tick / 120; q.recorder.away(true); q.pass(240e3); q.recorder.away(false); q.play(page, 60, 290); /* A phone writes down nothing until almost five seconds after it came back. */ q.pass(500); q.recorder.flush(); await new Promise(r => setTimeout(r, 5));
+    await writeFile(join(dir, "trace.jsonl"), q.rows.map(r => JSON.stringify(r) + "\n").join("")); const { facts } = JSON.parse(await ask(["tell", "last", "--from", dir, "--json"])), at = kind => facts.findIndex(f => f.kind === kind), points = facts.map((f, i) => [f, i]).filter(([f]) => f.kind === "points"); assert.ok(at("away") > 0 && at("back") > at("away"));
+    for (const [f, i] of points) { const s = Number(/at ([\d.]+) s/.exec(f.text)[1]); if (Math.abs(s - gone) < .6) continue; /* From ten seconds on they are told whole. */ if (s < gone) { before++; assert.ok(i < at("away"), f.text); } else { later++; assert.ok(i > at("back"), f.text + ", but the page went away at " + gone); } }
+  }
+  assert.ok(before > 1 && later > 1, before + " before, " + later + " later");
 });
 test("a match that just began is kept when the game is changed before the next picture", async () => {
   const q = phone(), page = pageOf("doublecross"); q.desk.open("doublecross"); q.desk.look(page, 16); page.send("d", 200, 400); q.desk.open("whiptail", page); q.recorder.flush(); await new Promise(r => setTimeout(r, 5));
@@ -125,7 +144,7 @@ test("a finished match is followed by a new draw, a restart keeps its own, and t
     assert.deepEqual(visit.runs.map(r => [r.seed, r.end?.how]), [[seeds[0], "over"], [seeds[1], "start"], [seeds[2], undefined]], id); assert.deepEqual(await sure(visit), Array(3).fill("exact"), id); t.diagnostic(id + ": seeds " + seeds.join(", ") + "; " + visit.runs[0].end.why + "; all exact");
   }));
   const { page, swipe } = await open("whiptail"), line = () => page.textContent("#record"), stored = name => page.evaluate(name => JSON.parse(localStorage.getItem("lab:" + name)), name);
-  assert.match(await line(), /^Plays are recorded without names/); assert.ok(await page.isVisible("#record")); await swipe(); const phone = await stored("phone"); await page.click("#off"); assert.deepEqual([await line(), await page.textContent("#off"), await stored("quiet"), await stored("phone")], ["Plays are not being recorded.", "Turn on", true, null]);
+  assert.match(await line(), /^Plays are recorded without names/); assert.ok(await page.isVisible("#record")); await swipe(); const phone = await stored("phone"); await page.click("#off"); assert.deepEqual([await line(), await page.textContent("#off"), await stored("quiet"), await stored("phone")], ["From now on, no plays are recorded.", "Turn on", true, null]);
   await wait(300); const before = (await kept()).length; await swipe(); await page.goto("about:blank"); await wait(500); assert.equal((await kept()).length, before, "something was sent after it was turned off"); assert.ok(phone);
 });
 
@@ -288,7 +307,7 @@ async function reach(page) {
   await big("#mark"); await page.touchscreen.tap(...await page.evaluate(() => { const { x, y, width, height } = document.querySelector("#mark").getBoundingClientRect(); return [x + width / 2, y + height / 2]; }));
   await ready("#record"); assert.equal(await page.textContent("#record"), "Plays are recorded without names, to make the games better."); await big("#off");
   const quiet = () => page.evaluate(() => [localStorage.getItem("lab:quiet"), localStorage.getItem("lab:phone")]);
-  await page.locator("#off").tap({ timeout: 2000 }); assert.deepEqual(await quiet(), ["true", "null"]); assert.equal(await page.textContent("#record"), "Plays are not being recorded."); await page.locator("#off").tap({ timeout: 2000 }); assert.equal((await quiet())[0], "false");
+  await page.locator("#off").tap({ timeout: 2000 }); assert.deepEqual(await quiet(), ["true", "null"]); assert.equal(await page.textContent("#record"), "From now on, no plays are recorded."); await page.locator("#off").tap({ timeout: 2000 }); assert.equal((await quiet())[0], "false");
 }
 test("while a game runs there is one sign over it, and the line about recording and its switch are one touch away in every game", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
   const { browser, url } = await lab(t), context = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true }), page = await context.newPage(), ready = () => page.waitForFunction(() => !document.querySelector("header").className && document.querySelector("iframe")?.contentWindow.playing?.s);

@@ -267,23 +267,23 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const kit = {composeArc: arc.composeArc, reader: reading.reader, blank: reading.blank, direction: direction.direction, present: direction.present}
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   const visit = visitSeed(location.search)
-  let doors = null, id = "", rows = null, read = null, full = false, timer = 0, attempt = 0, changed = false
+  let doors = null, id = "", rows = null, read = null, bands = null, full = false, timer = 0, attempt = 0, changed = false
 
   async function load(key) {
-    let next = null, reader = null, complete = false
+    let next = null, reader = null, loud = null, complete = false
     try {
       const answer = await fetch("/api/score/" + key, {signal: AbortSignal.timeout(10000)})
       const body = answer.status === 200 ? await answer.json() : null
-      if (body?.id === key) { const {sheet} = score.readScore(body.sheet); complete = !!sheet.bands; reader = kit.reader(sheet); next = planOf(sheet, kit, window.createScoreRhythm, reader) }
+      if (body?.id === key) { const {sheet} = score.readScore(body.sheet); loud = sheet.bands ?? null; complete = !!loud; reader = kit.reader(sheet); next = planOf(sheet, kit, window.createScoreRhythm, reader) }
     } catch { /* the sea swims on without a score */ }
     if (key !== id) return
-    if (next && (complete || !rows)) { changed ||= !rows; rows = next; read = reader; full = complete } // a fuller score of the same song is not a new song
+    if (next && (complete || !rows)) { changed ||= !rows; rows = next; read = reader; bands = loud; full = complete } // a fuller score of the same song is not a new song
     if (!full && attempt < RETRY.length) timer = setTimeout(load, RETRY[attempt++], key)
   }
   function follow() {
     const now = recordingOf(audio)
     if (now === id) return null
-    clearTimeout(timer); id = now; rows = read = null; full = false; attempt = 0; changed = false
+    clearTimeout(timer); id = now; rows = read = bands = null; full = false; attempt = 0; changed = false
     return id ? load(id) : null
   }
   for (const event of ["playing", "emptied", "loadedmetadata"]) audio.addEventListener(event, follow)
@@ -378,7 +378,8 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (last !== old && next !== old) last.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
   }
   // ?gpu=1: the same sea through WebGPU (gpu/open.js). When it fails there, the same picture is built once more with WebGL 2. The report hears one word about why, and how far it had come.
-  const webgpu = new URLSearchParams(location.search).get("gpu") !== "1" ? null : await gpuDoor(() => import("./gpu/open.js"), {store, failed: () => stop()}), ruled = failed
+  // Closed for visitors: the carving of the far distance (surface.js) hung a graphics chip through it (Dec 27). Only a page served from this very computer may still try.
+  const webgpu = new URLSearchParams(location.search).get("gpu") !== "1" ? null : !["localhost", "127.0.0.1"].includes(location.hostname) ? {on: false, kind: "closed"} : await gpuDoor(() => import("./gpu/open.js"), {store, failed: () => stop()}), ruled = failed
   const leftGpu = () => report.say("fault", {what: "webgpu " + webgpu.kind, ...webgpu.told}); if (webgpu && !webgpu.on) leftGpu()
   let current = null, leaving = false, stumble = null, turn = 0, opening = true, gone = null // gone: the canvas whose picture was lost while somebody was in a game. The sea is built again when they come home, and later word about the same canvas changes nothing. turn: which build the page waits for. opening: whoever mounted the sea still waits for its first picture
   failed = lasting => { if (!webgpu?.on && !leaving) ruled(lasting) }
@@ -540,7 +541,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     follow(); controls(now)
     since0 += elapsed; owed ||= steps > 0
     if (steps) {
-      const playing = !audio.paused && !!rows, a = place()
+      const playing = !audio.paused && !!rows, a = place(); doors?.hear?.(id, rows, a, !audio.paused, bands)
       if (changed && playing) { report.work("song"); world.next(since(a), [seen.today(), ...seen.read(store)]); offset = a - world.frame.t; changed = false; fresh = true } // another song: the world goes on
       else if (playing) {
         const drift = a - world.frame.t - offset

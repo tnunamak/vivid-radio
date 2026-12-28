@@ -1,8 +1,10 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import {readFileSync} from "node:fs"
+import {readFileSync, writeFileSync} from "node:fs"
 import {createRequire} from "node:module"
 import {pathToFileURL} from "node:url"
+import {released} from "./radio/released.mjs"
+import {stamp} from "../play/rules.mjs"
 
 const three = pathToFileURL(createRequire(import.meta.url).resolve("three").replace("three.cjs", "three.module.js")).href, code = name => readFileSync("public/sea/" + name, "utf8").replaceAll("/vendor/three-160.module.js", three)
 const load = text => import("data:text/javascript," + encodeURIComponent(text))
@@ -148,7 +150,7 @@ test("the phone's Back leads to the sea at every moment, and never off the page"
 })
 
 // The page round the sea, as far as doors.js uses it.
-function around({reduced = false, saves = false, history = null} = {}) {
+function around({reduced = false, saves = false, history = null, from = page} = {}) {
   let clock = 0; const due = [], frames = [], all = [], asked = [], heard = {}
   const element = kind => { const classes = new Set(), it = {kind, style: {}, hidden: false, kids: [], up: null, offsetWidth: 120, offsetHeight: 48, classList: {add: (...c) => c.forEach(x => classes.add(x)), remove: (...c) => c.forEach(x => classes.delete(x)), contains: c => classes.has(c), toggle: (c, on) => on ? classes.add(c) : classes.delete(c)},
     append(...k) { for (const x of k) { x.up = it; it.kids.push(x) } }, before(x) { x.up = it.up; it.up.kids.splice(it.up.kids.indexOf(it), 0, x) }, remove() { it.up?.kids.splice(it.up.kids.indexOf(it), 1); it.up = null }, focus() { it.focused = true }, getBoundingClientRect: () => ({left: 0, top: 0, width: 390, height: 844})}; all.push(it); return it }
@@ -159,7 +161,7 @@ function around({reduced = false, saves = false, history = null} = {}) {
     fetch: async url => { asked.push(url); return {ok: true, blob: async () => url} }, createImageBitmap: async (_, {resizeHeight}) => ({width: Math.round(resizeHeight * .7), height: resizeHeight, close() { this.closed = true }})}
   const real = {setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout}
   globalThis.setTimeout = (f, ms) => due.push([clock + ms, f]); globalThis.clearTimeout = n => { if (due[n - 1]) due[n - 1][1] = null }; globalThis.requestAnimationFrame = f => frames.push(f)
-  const order = ["one", "two", "three"], doors = page.createDoors({reduced: {matches: reduced}, wake() {}, setImmersive() {}, page: view, next: async last => { const id = order[(order.indexOf(last) + 1) % 3]; return {id, name: "Game " + id, picture: id + ".webp", page: "/play/?game=" + id} }})
+  const order = ["one", "two", "three"], doors = from.createDoors({reduced: {matches: reduced}, wake() {}, setImmersive() {}, page: view, next: async last => { const id = order[(order.indexOf(last) + 1) % 3]; return {id, name: "Game " + id, picture: id + ".webp", page: "/play/?game=" + id} }})
   const canvas = element("canvas"); view.document.body.append(canvas); const s = sea({off: 0}); s.water.shown = undefined; const world = {water: s.water, camera: s.camera}; s.room.state = "away"; s.room.door = 0; doors.built(world, canvas)
   const it = {view, doors, s, canvas, asked, world, trail: () => at, byId: id => view.document.body.kids.find(k => k.id === id), press: () => { at--; heard.popstate() },
     async run(seconds) { for (let i = 0; i < seconds * 60; i++) { clock += 1000 / 60; for (const d of due) if (d[1] && d[0] <= clock) { const f = d[1]; d[1] = null; f() } for (const f of frames.splice(0)) f(); if (!doors.inside) { s.step(); s.camera.updateMatrixWorld(); doors.picture(world, canvas) } if (i % 6 === 0) await null; if (i % 60 === 0) await new Promise(done => setImmediate(done)) } },
@@ -214,4 +216,46 @@ test("the page knows that somebody is in a game from the moment its picture cove
 })
 test("a sea that is built again leaves whoever is in a game in peace", async () => {
   const it = around(); await it.come(); it.byId("doorSign").onclick(); await it.run(4); const fresh = sea(); it.doors.built({water: fresh.water, camera: fresh.camera}, it.canvas); assert.ok(it.byId("doorGame")); assert.ok(it.canvas.classList.contains("gone")); it.view.seaDoor.leave(); await it.run(1); assert.ok(!it.canvas.classList.contains("gone")); assert.ok(!it.view.document.body.classList.contains("atDoor")); it.end()
+})
+test("a game in the sea is as loud as the radio is here: silent when it is muted or plays on another device", () => {
+  const audio = {muted: false, volume: .6}, machine = {}, view = {document: {getElementById: id => id === "audio" ? audio : null}, effectsContext: () => machine, remotePlayback: () => away}; let away = false; const {volume, context} = page.soundOf(view)
+  const radio = (mode, track = {id: "a"}, context = null) => page.stationOf({jamPlayer: {state: () => ({mode, track}), queue: () => ({context})}})()
+  assert.equal(radio("live"), ""); assert.equal(radio("live", null, {station: "night"}), "", "a queue that waits is not heard"); assert.equal(radio("private"), "", "a song of the library, heard again"); assert.equal(radio("private", {id: "a"}, {title: "Liked"}), "")
+  assert.equal(radio("private", {id: "a"}, {station: "night"}), "night", "also while it plays a song from the library"); assert.equal(radio("private", {id: "a", station: "night"}), "night"); for (const own of [{private: true}, {room: "x"}]) assert.equal(radio("private", {id: "a", ...own}), null)
+  for (const unknown of [radio("private", null), radio("other"), page.stationOf({})(), page.stationOf({jamPlayer: {state() { throw Error() }}})()]) assert.equal(unknown, null)
+  assert.equal(volume(), .6); assert.equal(context(), machine); away = true; assert.equal(volume(), 0); away = false; audio.muted = true; assert.equal(volume(), 0); assert.equal(page.soundOf({document: {getElementById: () => null}}).volume(), 0)
+})
+test("a match in the sea hears all that the page knows of the song, and goes when the picture is lost", async () => {
+  const text = code("doors.js").replace(/^import \* as door.*$/m, "const door = null").replace(/^import \* as pearls.*$/m, "const pearls = null"), trial = text.replace(/^const match = .*? : null, RIVER/m, "const match = [null, {createRiver: () => globalThis.riverStub}, {}], RIVER"); assert.notEqual(trial, text)
+  const said = []; globalThis.riverStub = {on: true, hear: (...now) => said.push(now), built() {}, picture() {}, end() {}, lost: () => said.push("end"), dispose: () => said.push("gone")}
+  const it = around({from: await load(trial.replaceAll("soundOf(page)", "null"))}), bands = [[1, 2, 3, 4]]; it.doors.hear("song", [], 3, true, bands); assert.deepEqual(said, [["song", [], 3, true, bands]]); it.doors.lost(); assert.equal(said.at(-1), "end", "a match ends with the sea it is in"); it.end(); assert.equal(said.at(-1), "gone"); delete globalThis.riverStub
+  // A fault of the match keeps nothing of the page.
+  globalThis.riverStub = {on: false, built() {}, picture() {}, lost() {}, dispose() { globalThis.riverStub.dispose = () => {}; throw Error("fault") }}; const bad = around({from: await load(trial.replaceAll("soundOf(page)", "null"))}); assert.throws(() => bad.doors.dispose(), /fault/); assert.deepEqual([bad.view.document.head.kids.length, bad.view.document.body.kids.map(k => k.kind)], [0, ["canvas"]]); bad.end(); delete globalThis.riverStub
+})
+test("whoever only listens loads nothing of the match in the sea, nor of its water, and gives neither to the sea", async () => {
+  const mine = /\.\/(river[\w-]*|calm)\.js/, live = code("live.js"); assert.doesNotMatch(live, mine); assert.match(live, /play = new URLSearchParams\(location\.search\)\.get\("sea"\) === "play"\n/); assert.equal(live.match(/doors\.js/g).length, 1); assert.match(live, /play \? import\("\.\/doors\.js"\) : null/)
+  assert.doesNotMatch(code("doors.js").replace(/^const match = .*$/m, ""), mine); for (const name of ["sea.js", "early.js", "director.js", "garden.js", "door.js", "pearls.js"]) assert.doesNotMatch(code(name).replace(/\/\/.*$|\/\*.*?\*\//gm, ""), mine, name)
+  const text = code("doors.js").replace(/^import \* as door.*$/m, "const door = null").replace(/^import \* as pearls.*$/m, "const pearls = null").replace(/\bimport\(/g, "globalThis.fetchedPart("), was = globalThis.location
+  try {
+    for (const [search, parts] of [["", []], ["?sea=play", []], ["?sea=play&river", ["./river.js", "./river-page.js", "./cues.js", "./calm.js"]]]) {
+      const got = []; globalThis.fetchedPart = async name => { got.push(name); return {} }; globalThis.location = {search}; const from = await load(text + "\n// " + search)
+      assert.deepEqual(got, parts, search); assert.deepEqual(Object.keys(from.parts), parts.length ? ["calm", "door", "pearls", "river"] : ["door", "pearls"]); if (parts.length) continue
+      const it = around({from}); await it.run(5); it.doors.hear("song", [], 3, true, null); assert.deepEqual([got, it.view.document.head.kids.length, it.byId("river")], [[], 1, undefined]); it.end()
+    }
+  } finally { delete globalThis.fetchedPart; if (was) globalThis.location = was; else delete globalThis.location }
+})
+test("the released station gives out every file that a match in the sea needs, and none of its tests and studies", async () => {
+  const station = await released(), seen = new Map(), missing = []
+  try {
+    // Every import from the doors on, also those of later (import(...)), each asked of the station that a phone asks.
+    const walk = async path => {
+      if (seen.has(path)) return; seen.set(path, 0); const answer = await fetch(station.url + path), text = await answer.text(); seen.set(path, answer.status); if (answer.status !== 200 || !/javascript/.test(answer.headers.get("content-type"))) { missing.push(path); return }
+      if (path.startsWith("/vendor/")) return; const plain = text.replace(/^\s*\/\/.*$/gm, "").replaceAll('import(RIVER + "', 'import("' + (/RIVER = "([^"]+)"/.exec(text)?.[1] ?? "")), names = [...plain.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*(["'`])([./][^"'`]*)\1/g)].map(m => m[2])
+      assert.equal(plain.match(/\bimport\s*\(/g)?.length ?? 0, plain.match(/\bimport\s*\(\s*["']/g)?.length ?? 0, path + ": an import whose name this test cannot read"); for (const name of names) await walk(new URL(name, station.url + path).pathname)
+    }
+    await walk("/sea/doors.js"); assert.deepEqual(missing, []); for (const path of ["/sea/river.js", "/sea/river-page.js", "/sea/calm.js", "/play/heart/river/visit.mjs", "/play/heart/river/sound.mjs", "/play/heart/river/bridge.mjs", "/play/heart/river/rules.mjs", "/play/kit/recorder.mjs", "/play/next/desk.mjs"]) assert.equal(seen.get(path), 200, path)
+    const status = async path => (await fetch(station.url + path)).status; for (const path of ["heart/page.mjs", "heart/river/page.mjs", "heart/river/index.html", "heart/river/visit.test.mjs", "heart/river/picture.mjs"]) assert.equal(await status("/play/" + path), 404, path)
+    // A recording names the rules it was played by, those of the river among them.
+    const {rules} = await (await fetch(station.url + "/play/stamp.json")).json(); assert.equal(rules, stamp()); const file = station.dir + "/public/play/heart/river/rules.mjs"; writeFileSync(file, readFileSync(file, "utf8") + "\n"); assert.notEqual(stamp(station.dir + "/public/play"), rules)
+  } finally { await station.end() }
 })

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { altitude } from "./meeting.mjs";
 import { K, wrap, start, step } from "./rules.mjs";
 import { lens, pairLens } from "./lens.mjs";
 import { choreography } from "./motion.mjs";
@@ -98,15 +99,15 @@ test("the moon keeps its true rim anywhere a linked pair can enter", () => {
   s.tick = 581;
   for (const [w, h] of screens) for (let angle = 0; angle < 6.2; angle += .33) {
     p.x = wrap(s.moon + 5.09 * Math.cos(angle));
-    p.y = K.moon + 5.09 * Math.sin(angle);
-    const v = lens(s, w, h, 0, { close: .94, x: .54, y: -.72 }), raw = v.project(s.moon, K.moon);
+    p.y = altitude(s) + 5.09 * Math.sin(angle);
+    const v = lens(s, w, h, 0, { close: .94, x: .54, y: -.72 }), raw = v.project(s.moon, altitude(s));
     assert.equal(v.moon.x, raw.x);
     assert.equal(v.moon.r, raw.k * K.radius);
   }
 });
 
 test("the setting disc stays with its real rim and leaves older recordings alone", () => {
-  for (const [level, tick, y] of [[1, 4200, 24], [1, 6000, 18], [1, 7800, 12], [18, 10000, 12]]) {
+  for (const [level, tick, y] of [[1, 4200, 12], [1, 7800, 12], [5, 7368, 21], [18, 6354, 24], [18, 8154, 18], [18, 10000, 12]]) {
     const s = start(94, { level });
     s.tick = tick;
     Object.assign(s.bodies[0], { x: s.moon, y: y - 1.5 });
