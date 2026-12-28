@@ -2,8 +2,8 @@
 /** Of everything that shapes a translated program. What another version left on a device is not read. */
 export const TEXTS = "e1b71aa062826299"
 /** Of what says how a pipeline is described. Pipelines that were learned with another one are not wanted. */
-export const SHAPES = "0ed3fe20325daa84"
+export const SHAPES = "fa2c96f85e2bf32b"
 /** Of the whole layer. A browser that could not do it may try again with another one. */
-export const LAYER = "47ae80489b20c5c7"
+export const LAYER = "af02ec23bc20ef7a"
 export const TRANSLATOR = "cca1672847cebec04399d4bf26b03500c24bb70e5c0269c8e1714fba01769320"
 export const STATES = "e8d0b0c2211e2eb79e50a3402e13e3a4cfdede261fd0cef853004354199e3d2f"

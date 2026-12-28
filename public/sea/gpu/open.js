@@ -14,23 +14,26 @@ const DEADLY = new Set(["lost", "silent", "died"])
 const TWICE = new Set(["lost", "silent", "busy", "died"])
 // The card itself may be in trouble, and the browser with it.
 const BAD = new Set(["lost", "silent", "busy", "slow"])
+// No answer, or a no. On a computer that says nothing about tomorrow. On a phone nobody knows what state the chip is in, so nothing asks it again by itself.
+const DOUBT = new Set(["slow", "adapter", "device"])
 /** A phone may have to be started again when its chip hangs, and its owner does not know why. */
 export const isPhone = (n = navigator) => !!n.userAgentData?.mobile || /Android|iPhone|iPad|iPod|Mobile/.test(n.userAgent) || /Macintosh/.test(n.userAgent) && n.maxTouchPoints > 1
+const once = (kind, phone) => phone && (DEADLY.has(kind) || DOUBT.has(kind)) // enough for the whole month
 const kindOf = why => why?.kind ?? (/^webgpu: /.test(why?.message) ? "call" : /^(lift|translate): /.test(why?.message) ? "text" : "other")
 
 /** What is known about this browser with this layer. Only what is sure keeps it from trying: a fault of texts that were made afresh, or the second fault in a week.
  * After one of kept texts they are thrown away, and the next visit makes new ones. A device that was lost says little, nor does one job that took far too long, but twice
  * in a week is no chance: one phone's chip hangs in its own shader compiler. Sure is for a week, for what is deadly a month, and never for another version of the browser or
- * of the layer. Only a phone on which that happened once is left alone for the whole month, whatever comes out meanwhile.
+ * of the layer. Only a phone on which that happened once, or whose chip gave no answer or a no, is left alone for the whole month, whatever comes out meanwhile.
  * A clock that was set back proves nothing, so a time that lies ahead counts as just now. */
 export const memory = {
   who: () => navigator.userAgent + " " + LAYER,
   read(store, who = this.who()) { try { const m = JSON.parse(store.getItem(KEY)); return (m?.who === who || m?.phone === true) && Number.isFinite(m.at) ? m : null } catch { return null } },
-  refused(store, now = Date.now(), who = this.who()) { const m = this.read(store, who); return m?.sure === true && now - m.at < (DEADLY.has(m.kind) ? MONTH : WEEK) },
+  refused(store, now = Date.now(), who = this.who()) { const m = this.read(store, who); return m?.sure === true && now - m.at < (m.phone || DEADLY.has(m.kind) ? MONTH : WEEK) },
   keep(store, kind, {warm = false, now = Date.now(), who = this.who(), phone = false, notes = []} = {}) {
-    const twice = TWICE.has(kind), once = DEADLY.has(kind) && phone; if (!twice && !LASTING.has(kind)) return; const m = this.read(store, who); if (notes.length && notes.every(id => m?.notes?.includes(id))) return // the same death, read twice
+    const twice = TWICE.has(kind), sure = once(kind, phone); if (!twice && !sure && !LASTING.has(kind)) return; const m = this.read(store, who); if (notes.length && notes.every(id => m?.notes?.includes(id))) return // the same death, read twice
     const again = !!m && (twice ? m.kind === kind : !TWICE.has(m.kind)) && Math.abs(now - m.at) < WEEK
-    try { store.setItem(KEY, JSON.stringify({who, kind, at: now, sure: again || once || !twice && !warm, ...(once && {phone}), ...(notes.length && {notes: notes.slice(0, 20)})})) } catch { /* the note stays, and tells the next visit (`has`) */ } },
+    try { store.setItem(KEY, JSON.stringify({who, kind, at: now, sure: again || sure || !twice && !warm, ...(sure && {phone}), ...(notes.length && {notes: notes.slice(0, 20)})})) } catch { /* the note stays, and tells the next visit (`has`) */ } },
   /** It is really kept: this kind, and these deaths. */
   has(store, kind, notes = [], who = this.who()) { const m = this.read(store, who); return m?.kind === kind && notes.every(id => m.notes?.includes(id)) },
 }
@@ -40,7 +43,8 @@ export const memory = {
 export async function openGpu({store, failed, gpu = navigator.gpu, phone = isPhone(), careful = phone, patience = {start: 60e3, answer: 10e3, kept: 10e3}, load = () => Promise.all([import("./layer.js"), import("./translate.js")]), notes = createNote}) {
   let note = null, asking = 0, waits = null, way = null, early = null // early: what went wrong before there was a way to refuse
   // The note must outlast every question that the card has not answered, also when nobody waits for the answer any more. If the page goes meanwhile, the next one finds it.
-  const ends = (...how) => { if (asking) waits ??= how; else note?.end(...how) }, no = kind => { ends(); memory.keep(store, kind); return {on: false, kind} }
+  const ends = (...how) => { if (asking) waits ??= how; else note?.end(...how) }, no = kind => { memory.keep(store, kind, {phone}); leaves(kind, once(kind, phone)); return {on: false, kind} }
+  const leaves = (kind, bad) => ends(bad, () => !TWICE.has(kind) && !once(kind, phone) || memory.has(store, kind)) // the note goes only when what must be remembered is
   const stopped = why => { if (!way) { early ??= why; return } if (!way.on || way.kind) return; way.kind = kindOf(why); way.why = why?.message; failed() }
   if (!gpu) return no("none"); if (memory.refused(store)) return {on: false, kind: "remembered"}
   // Who keeps nothing would run into the same trouble again and again: no store, no WebGPU. After a page that died this visit stays with WebGL 2 on any device.
@@ -96,7 +100,7 @@ export async function openGpu({store, failed, gpu = navigator.gpu, phone = isPho
     close() { if (way.on) ends(); seen = null; for (const x of all) x.getExtension("WEBGL_lose_context").loseContext(); all.clear() },
     /** The end of it. Nothing stays behind but the picture on show: the worker, the newest device, the clock, and texts that may be the cause. */
     refuse(why) {
-      if (!way.on) return; told = far(); way.on = false; way.kind ||= kindOf(why); memory.keep(store, way.kind, {warm: !!translate?.warm, phone}); { const kind = way.kind; ends(BAD.has(kind), () => !TWICE.has(kind) || memory.has(store, kind)) } console.warn("The sea leaves WebGPU: " + way.kind + ". " + (way.why ?? why?.message ?? why))
+      if (!way.on) return; told = far(); way.on = false; way.kind ||= kindOf(why); memory.keep(store, way.kind, {warm: !!translate?.warm, phone}); leaves(way.kind, BAD.has(way.kind) || once(way.kind, phone)); console.warn("The sea leaves WebGPU: " + way.kind + ". " + (way.why ?? why?.message ?? why))
       start?.stop(); translate?.stop(LASTING.has(way.kind)); layer?.getExtension("WEBGL_lose_context").loseContext(); layer = translate = first = null },
     /** Draws until nothing had to be left out: the first picture is whole or it is not shown. */
     async whole(draw) { if (!await layer.webgpu.whole(draw, () => way.on && !way.kind)) throw fault(way.kind || "other", way.why ?? "WebGPU was left"); start.stop(); seen = layer; took ??= Math.round(performance.now() - begun) },
