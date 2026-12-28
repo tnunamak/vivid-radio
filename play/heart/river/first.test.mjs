@@ -1,9 +1,10 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import{HZ,leaping}from"./rules.mjs"
+import{HZ,leaping,crossing}from"./rules.mjs"
+import{mark}from"../../kit/session.mjs"
 import{planOf,matchFrom}from"./song.mjs"
 import{play,after}from"./match.mjs"
-import{says,pace,guide,DONE,STILL}from"./first.mjs"
+import{says,pace,guide,ASK,DONE,STILL}from"./first.mjs"
 import{createThumb}from"./thumb.mjs"
 import{createView}from"./view.mjs"
 // It opens for the first time when the first lesson is long over.
@@ -85,4 +86,28 @@ test("a match that stands still says what helps, on every evening, and not a mom
     assert.ok(longest<6*60,`${teach} ${seed}: ${longest/60} s, holds ${holds}`);assert.equal(early,0)
   }
   assert.ok(texts["Hold on!"]&&texts["Into the light!"],Object.keys(texts).join())
+})
+
+// Somebody who flicks straight up, or some other way off the line, whatever they are told: a second after the words, and long after they are gone.
+function flicks(seed,{off=null,after=1,mercy=1}={}){
+  const m=play({seed,evening:1,teach:1,mercy,...song}),th=createThumb("person",seed*7),w={},out={asked:0,first:null,took:false,below:0,word:null};let x=200,y=660,on=0,n=-1,dx=0,dy=-1;const{send}=m;m.send=(l,a,b)=>{x=a;y=b;send(l,a,b)};m.send("d",x,y)
+  for(let i=0;!m.s.over&&i<60*120&&out.first===null;i++){
+    const ask=m.s.lesson.at===ASK;if(ask){if(!on){out.asked++;says(m.s,w);out.below+=w.dy>0;out.word={...w}}on+=1/60}
+    if(ask&&on>=after&&n<0){n=0;if(off!==null){says(m.s,w);const c=Math.cos(off),s=Math.sin(off);dx=w.dx*c-w.dy*s;dy=w.dx*s+w.dy*c}}
+    if(n>=0){if(n++<6)m.send("m",x+13*dx,y+13*dy);const p=m.s.players[0];if(p.strike>=0&&!out.aim){const h=m.s.heart,q=m.s.players[h.tower],u=crossing(m.s);out.aim=Math.hypot(p.ax-q.x-u*(h.x-q.x),p.ay-q.y-u*(h.y-q.y))}if(n>90)out.first=m.s.lesson.took||m.s.spark?.i===0}else if(!ask){on=0;th.look(m,1/60)}
+    m.run(1/60,undefined,go=>{if(n<0&&!ask)th.step(m);return go()})}
+  return out
+}
+test("the first swipe that is asked for counts straight up too, and for slow readers, and goes to the line; one away from it does nothing",()=>{
+  let up=0,was=0,slow=0,right=0,away=0,n=0;for(let seed=1;seed<=60;seed++){const u=flicks(seed);if(u.first===null)continue;n++;up+=u.first;was+=!!flicks(seed,{mercy:0}).first;if(u.first)assert.ok(u.aim<90,`it goes to the line: ${u.aim}`);const s=flicks(seed,{off:0,after:2});if(s.first!==null){slow++;right+=s.first}away+=!!flicks(seed,{off:Math.PI}).first}
+  assert.ok(n>=25,`${n}`);assert.ok(up>=.6*n&&was<=.45*n,`${up} of ${n} straight up, ${was} before`);assert.ok(right>=.85*slow,`${right} of ${slow} after two seconds`);assert.equal(away,0)
+})
+test("whoever has not taken the heart yet is asked for it in every first match",()=>{
+  for(let seed=1;seed<=60;seed++){const m=play({seed,evening:1,teach:1,...song}),th=createThumb("waits",seed*7,{reads:.7}),word={};let asked=false;m.send("d",200,660)
+    for(let i=0;!m.s.over&&i<60*120&&!asked;i++){if(says(m.s,word).hand!=="swipe")th.look(m,1/60);m.run(1/60,undefined,go=>{th.step(m);return go()});asked=m.s.lesson.at===ASK||m.s.lesson.took}
+    assert.ok(asked,`${seed}`)}
+})
+test("matches recorded before the first swipe became easier are played again as they were",()=>{
+  for(const[seed,ticks,was]of[[1,12365,"00a862ac"],[2,12379,"e856f208"],[4,12393,"63ed4a21"]]){const m=play({seed,evening:1,teach:1,mercy:0,...song}),th=createThumb("person",seed*7);m.send("d",200,660);for(let n=0;!m.s.over&&n<60*120;n++){th.look(m,1/60);m.run(1/60,undefined,go=>{th.step(m);return go()})}assert.deepEqual([m.s.tick,mark(m.s)],[ticks,was]);assert.deepEqual(m.tune(),{evening:1,teach:1})
+    const again=play({seed,evening:1,teach:1,tape:m.log});for(let n=0;!again.s.over&&n<60*140;n++)again.run(1/60);assert.equal(mark(again.s),was)}
 })

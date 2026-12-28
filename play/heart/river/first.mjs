@@ -45,7 +45,7 @@ export function guide(s,all){
     if(h.tower===0){l.took||=s.spark?.i===0;if(!l.kept)to(l,HOLD);else if(l.took)to(l,DONE);if(l.at!==CATCH)return}
     if(h.tower<0&&l.n<ALONE*HZ&&l.free<ALONE*HZ){shy(s,1,a);shy(s,2,b)}
     // A rival has it, and one could swipe at it now.
-    if(h.tower>0&&h.loose>=3&&l.n>0&&!busy(s)&&!a.strike&&!b.strike&&s.tick-h.since>HZ/2){toLine(s,0,aim);if(reaches(s,0,aim.dx,aim.dy))to(l,ASK,h.tower)}
+    if(h.tower>0&&h.loose>=3&&l.n>0&&!busy(s)&&!a.strike&&!b.strike&&s.tick-h.since>HZ/2){toLine(s,0,aim);if(reaches(s,0,aim.dx,aim.dy)&&!(s.mercy&&low(s,l)))to(l,ASK,h.tower)}
   }
   if(l.at===ASK||l.at===STRIKE){
     a.strike=b.strike=false
@@ -68,6 +68,8 @@ export function guide(s,all){
   if(l.at===FALL){a.strike=b.strike=false;if(l.n<.15*HZ)calm(s,l.who,all[l.who]);else if(h.tower===l.who)off(all[l.who]);else{shy(s,1,a);shy(s,2,b)}if(l.n>1.8*HZ||h.tower===0)to(l,DONE)}
 }
 const aim={dx:0,dy:0}
+// Many flick straight up whatever they are told. So the words wait for a line that is not below, but not for ever: the third rival that could be asked about is, wherever its line is.
+const low=(s,l)=>{if(aim.dy<=0)return false;if(l.last!==s.heart.since){l.last=s.heart.since;l.low++}return l.low<3}
 /** How fast time goes, 1 as usual. At 0 it waits until the finger lets go; waits: for how many steps of the clock already. After a while time creeps on, and the strike lands. */
 export function pace(s,waits=0){
   const l=s.lesson,k=s.k
