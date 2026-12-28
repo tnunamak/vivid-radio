@@ -1,10 +1,11 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import{gather}from"../../gather.mjs"
+import{gather,played}from"../../gather.mjs"
 import{createRecorder}from"../../kit/recorder.mjs"
 import{pack,unpack}from"../../kit/tape.mjs"
 import{createDesk}from"../../next/desk.mjs"
 import{GAMES,rulesOf}from"../../next/games.mjs"
+import{study}from"../../study.mjs"
 import{HZ}from"./rules.mjs"
 import{planOf,matchFrom}from"./song.mjs"
 import{pace}from"./first.mjs"
@@ -22,6 +23,12 @@ test("a whole match, one tapped away and one behind a hidden page are played aga
   desk.home(kept.at(-1));recorder.away(true);const[visit]=gather({trace,play:[]}),simulator=await rulesOf("river");assert.deepEqual(visit.missing,[]);assert.equal(visit.runs.length,4)
   visit.runs.forEach(({tape,end},i)=>{const{s,log}=kept[i];if(s.left)assert.equal(end.quit,true);else assert.equal(end.how,"over");assert.equal(end.score,s.score[0]);assert.ok(JSON.stringify(tape.log)===JSON.stringify(log),"another finger");assert.equal(tape.ticks,s.tick);const again=simulator.replay(null,tape);assert.equal(again.record().mark,tape.check.mark);assert.deepEqual(again.s.state.score,s.score)
     if(i<3){const mute=simulator.replay(null,{...tape,log:tape.log.filter(r=>r[1]!=="w")});assert.notEqual(mute.record().mark,tape.check.mark)}})
+})
+test("the rows of the song are no finger: neither for whether a match was played, nor for how long a finger was down",async()=>{
+  const left=(...rows)=>{const m=play({seed:21,evening:1,teach:0,...usual});for(const[letter,secs]of rows){m.send(letter,200,650);for(let n=0;n<secs*60;n++)m.run(1/60)}m.leave();assert.equal(m.log.at(-1)[1],"w");return{game:"river",tape:{game:"river",seed:21,height:760,level:0,tune:{evening:1,teach:0},ticks:m.s.tick,log:m.log},end:{quit:true}}}
+  assert.equal(played(left(["d",.05],["u",.05])),true,"a short tap, and then the match was tapped away")
+  assert.equal(played(left(["d",.05],["c",1.5])),false,"a swipe that left the page, and the song went on")
+  const run=left(["d",4],["u",1]),beats=run.tape.log.filter(r=>r[1]==="w").length,{held,taps,seconds}=await study(run,{deep:false});assert.ok(beats>5,`${beats}`);assert.equal(taps,1);assert.ok(Math.abs(held-4)<.2,`down for ${held} of ${seconds} s`)
 })
 test("the longest match fits into a recording",()=>{
   const m=perform(play({seed:3,evening:4,teach:0,...long}),3),text=pack(m.log);assert.ok(m.clock>138*HZ);assert.ok(text.length<40000,`${text.length}`);assert.match(text,/^[\w-]{0,60000}$/)
