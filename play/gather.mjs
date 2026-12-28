@@ -11,6 +11,15 @@ export function gather({ trace, play }) {
   return [...sittings, ...known].sort((a, b) => a.began - b.began);
 }
 
+// Was a match really played? The next one lies ready under the finger, so the swipe that leaves the page often touches it. The phone takes
+// that touch away, or the page is gone before it ends. A finger that is not kept may have done anything.
+const SWIPE = 60, LAST = 240; // ticks
+export function played({ tape, end }) {
+  const log = tape?.log; if (!log || end && !end.quit) return true;
+  const downs = log.filter(([, letter]) => letter === "d"), from = downs.at(-1)?.[0], off = log.findLast(([, letter]) => letter !== "m"); if (downs.length !== 1) return downs.length > 1;
+  return off[1] === "u" || (off[1] === "c" ? off[0] : tape.ticks) - from > SWIPE || tape.ticks - from > LAST;
+}
+
 // Our own test phones. They visit after a release to see that recording works.
 const OURS = ["0c25dd", "a16974", "9f025d"], AGAIN = 30e3;
 // What people did in each game. Counts and lengths only: no scores are guessed, and nobody is named.
@@ -20,7 +29,7 @@ export function tally(all, known) {
   const games = Object.create(null), long = run => (run.end?.tick ?? run.ticks) / 120, real = all.filter(v => !OURS.some(p => v.phone?.startsWith(p))).map(v => ({ ...v, began: Math.min(v.began, v.arrived || v.began), runs: v.runs.filter(r => known.includes(r.game) && Number.isFinite(long(r))) })).filter(v => v.runs.length && Number.isFinite(v.began)).sort((a, b) => a.began - b.began), middle = l => l.length ? [...l].sort((a, b) => a - b)[l.length >> 1] : null;
   for (const v of real) v.runs.forEach((run, i) => {
     const g = games[run.game] ??= { game: run.game, plays: 0, seconds: 0, left: 0, again: 0, lengths: [], phones: new Set() }, next = v.runs[i + 1], end = run.end?.t ?? run.t + run.ticks / .12;
-    g.plays++; g.seconds += long(run); g.lengths.push(long(run)); g.phones.add(v.phone ?? "before phones had numbers"); if (!run.end || run.end.quit) g.left++; if (next?.game === run.game && next.t - end < AGAIN) g.again++;
+    g.plays++; g.seconds += long(run); g.lengths.push(long(run)); g.phones.add(v.phone ?? "before phones had numbers"); if (!run.end || run.end.quit) g.left++; if (next?.game === run.game && next.t - end < AGAIN && played(next)) g.again++;
   });
   return { visits: real, games: Object.values(games).map(({ lengths, phones, ...g }) => ({ ...g, usual: middle(lengths), phones: phones.size })).sort((a, b) => b.seconds - a.seconds) };
 }

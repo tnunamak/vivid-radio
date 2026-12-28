@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { gather } from "./gather.mjs";
+import { gather, played } from "./gather.mjs";
 import { rowsOf as lines } from "./kit/tape.mjs";
 import { rulesFor } from "./rules.mjs";
 import { span, story, words } from "./story.mjs";
@@ -40,7 +40,7 @@ const studied = async (visit, deep) => { const out = []; for (const run of visit
 
 export { gather };
 export async function compare(all, game, { deep = false } = {}) {
-  const people = new Map(), runs = []; for (const v of all) for (const [i, run] of v.runs.entries()) if (run.game === game && !run.version) { const who = v.phone ?? "unknown phone", next = v.runs[i + 1]; const q = await study(run, { deep }).catch(() => null); if (!q) continue; if (!people.has(who)) people.set(who, []); const it = { who, visit: v.visit, match: i + 1, seconds: run.ticks / 120, score: run.end?.score ?? q.score, how: run.end ? run.end.quit ? "quit" : "ended" : "cut off", why: run.end?.why || q.why, again: !!next && next.game === game && next.t - (run.end?.t ?? 0) < 30e3, q, smooth: run.frames.length ? smooth(run) : null }; people.get(who).push(it); runs.push(it); }
+  const people = new Map(), runs = []; for (const v of all) for (const [i, run] of v.runs.entries()) if (run.game === game && !run.version) { const who = v.phone ?? "unknown phone", next = v.runs[i + 1]; const q = await study(run, { deep }).catch(() => null); if (!q) continue; if (!people.has(who)) people.set(who, []); const it = { who, visit: v.visit, match: i + 1, seconds: run.ticks / 120, score: run.end?.score ?? q.score, how: run.end ? run.end.quit ? "quit" : "ended" : "cut off", why: run.end?.why || q.why, again: !!next && next.game === game && next.t - (run.end?.t ?? 0) < 30e3 && played(next), q, smooth: run.frames.length ? smooth(run) : null }; people.get(who).push(it); runs.push(it); }
   const middle = list => { const l = list.filter(v => v != null).sort((a, b) => a - b); return l.length ? Math.round(l[l.length >> 1] * 10) / 10 : null; }, tally = list => Object.entries(list.reduce((o, k) => ({ ...o, [k]: (o[k] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1]), ended = runs.filter(r => r.how === "ended"), first = [...people.values()].map(l => l[0]);
   return { game, people: [...people.keys()].filter(w => w !== "unknown phone").length, unknown: people.has("unknown phone"), runs: runs.length, ended: ended.length, quit: runs.filter(r => r.how !== "ended").length, minutes: Math.round(runs.reduce((a, r) => a + r.seconds, 0) / 6) / 10, again: ended.filter(r => r.again).length, score: { middle: middle(runs.map(r => r.score)), best: Math.max(0, ...runs.map(r => r.score ?? 0)) }, lasts: middle(ended.map(r => r.seconds)), quitAt: middle(runs.filter(r => r.how !== "ended").map(r => r.seconds)), firstTouch: middle(first.map(r => r.q.touched)), firstPoints: middle(first.map(r => r.q.scored)), ends: tally(ended.map(r => r.why)), losses: tally(runs.flatMap(r => (r.q.losses ?? []).map(l => l.by))), chose: tally(runs.flatMap(r => (r.q.choices ?? []).map(c => c.chose))), rough: runs.filter(r => r.smooth && (r.smooth.stalls.length || r.smooth.slow > r.smooth.frames * .02)).length, unread: runs.filter(r => r.q.sure === "lost").length, each: runs.map(({ q, smooth: _, ...r }) => ({ ...r, touched: q.touched, scored: q.scored })) };
 }
