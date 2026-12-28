@@ -561,11 +561,11 @@ void main(){
     let e = null, old = extras[0]; for (const o of extras) { if ((x - o.x) ** 2 + (y - o.y) ** 2 + (z - o.z) ** 2 <= 400) { e = o; break } if (o.used < old.used) old = o }
     // Far off, a world is not shaped until a point comes near enough for its shape to matter. Shaping all of them at
     // once held a picture up for a hundredth of a second and more.
-    if (!e) { e = old; e.x = x; e.y = y; e.z = z; e.t = now; e.list.length = 0; atlas.centres(x, y, z, 125, now, w => e.list.push({at: w.at, bound: w.form ? w.bound : w.R * WIDEST, fur: w.fur, world: w, when: w.form ? null : e})) }
+    if (!e) { e = old; e.x = x; e.y = y; e.z = z; e.t = now; e.list.length = 0; atlas.centres(x, y, z, 125, now, w => e.list.push({at: w.at, bound: w.form ? w.bound : w.R * WIDEST, fur: w.fur, world: w, unshaped: !w.form})) }
     else if (now - e.t > .25) { e.t = now; for (const o of e.list) atlas.stir(o.world, now) }
     e.used = ++asked; return e.list }
   water.clear = (x, y, z) => { let best = 60; const list = listAt(x, y, z); for (let i = 0; i < list.length; i++) { const o = list[i], dx = x - o.at[0], dy = y - o.at[1], dz = z - o.at[2], r = o.bound + best + 2; if (dx * dx + dy * dy + dz * dz > r * r) continue
-      if (o.when) { if (!(o.world.when >= o.when.t)) atlas.pose(o.world, o.when.t); o.bound = o.world.bound; o.when = null; i--; continue } // now it matters: shaped, and asked again
+      if (o.unshaped) { const w = o.world; if (!(w.when >= w.stirred)) atlas.pose(w, w.stirred); o.bound = w.bound; o.unshaped = false; i--; continue } // now it matters: shaped where it was last brought to, and asked again
       const d = atlas.distance(o.world, x, y, z) - o.fur; if (d < best) best = d } return best }
   water.places = (x, y, z, reach, out) => { const found = []; atlas.centres(x, y, z, reach, now, w => { const d = Math.hypot(w.at[0] - x, w.at[1] - y, w.at[2] - z); if (d <= reach) found.push([d, w]) }); found.sort((a, b) => a[0] - b[0]); found.forEach(([, w], i) => { const o = out[i] ??= {}; o.id = w.id; o.x = w.at[0]; o.y = w.at[1]; o.z = w.at[2]; o.radius = w.R; o.kind = w.kind; o.seed = w.seed; o.focus = w.focus }); return found.length } // out is never shortened: read the count
 
