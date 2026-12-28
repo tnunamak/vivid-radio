@@ -165,6 +165,24 @@ test("the leap is only drawn for a real pull, never when holding on is right, an
   q.grip = { ...q.grip, id: b.id, loaded: q.tick, pull: 4 }; assert.equal(course(q, b), "moon"); assert.equal(timing(q), null);
 });
 
+test("the moment to let go is a change of shape, so that it is seen on a golden moon too: dark rims, a dark plate, a star and a ring that runs out", () => {
+  const DARK = 0x131738, race = calm => {
+    const s = start(7920, { level: 1 }), all = []; let since = null;
+    for (let t = 0; t < 200 && (!t || s.grip); t++) {
+      step(s, !t ? [["d", 200, 400]] : t > 40 && t <= 72 ? [["m", 200, 400 + (t - 40) * 4]] : []); const discs = [], lines = [], stars = [];
+      since = leap({ disc: (x, y, r, c, a) => discs.push({ x, y, r, c, a }), line: (x, y, u, w, k, c) => lines.push({ x, y, c }), tri: (...a) => stars.push(a) }, s, lens(s, 400, 760), since, calm); if (!discs.length) { assert.equal(since, null); continue; }
+      const end = discs.at(-1), rims = discs.filter(d => d.c === DARK), points = discs.filter(d => d.c !== DARK), far = Math.max(...lines.filter(l => l.c === 0xfffdf0).map(l => Math.hypot(l.x - end.x, l.y - end.y)), 0);
+      all.push({ ripe: timing(s).ripe, since, tick: s.tick, plate: Math.max(...rims.map(d => d.r)), rim: Math.min(...rims.map(d => d.r)) / points[0].r, far });
+    }
+    return all;
+  };
+  for (const calm of [false, true]) {
+    const all = race(calm), pale = all.filter(q => !q.ripe), gold = all.filter(q => q.ripe); assert.ok(pale.length > 10 && gold.length > 6, pale.length + " and " + gold.length);
+    for (const q of pale) assert.ok(q.since === null && q.plate < 5 && !q.far); for (const q of gold) assert.ok(q.since === gold[0].tick && q.plate >= 20 && q.rim >= 2, JSON.stringify(q));
+    const ring = gold.map(q => q.far); if (calm) assert.ok(ring.every(r => !r), "it moves on a calm phone"); else { assert.ok(ring[0] > 15 && ring[0] < 30 && ring.at(-1) > ring[0] + 10, "" + ring); }
+  }
+});
+
 test("the whole moon is in the opening picture and the nearest two metres stay undistorted", () => {
   for (const [w, h] of [[400, 600], [400, 930], [1080, 600]]) {
     for (const level of [1, 2, 3, 5, 18]) for (const seed of [2, 7, 13, 49, 607, 775817830]) {

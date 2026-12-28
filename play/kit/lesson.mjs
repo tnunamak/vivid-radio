@@ -129,7 +129,7 @@ const ROUND = Array.from({ length: 48 }, (_, i) => [40 * Math.cos(i * Math.PI / 
 const fit = (it, within = innerWidth - 12) => Math.min(1, within / (it.offsetWidth || 1));
 // The middle of a word that belongs to a place, but whole on the glass and above the corner of the sign.
 const at = (x, y, half) => `translate(${Math.max(half, Math.min(innerWidth - half, x)).toFixed(1)}px,${Math.max(90, Math.min(innerHeight - 80, y)).toFixed(1)}px) translate(-50%,-50%)`;
-// A name stands over its ring, or under it where the words from top to low leave no room.
+// A name stands over its ring, or under it where the words from top to low leave no room. Never on Skip.
 const beside = (y, top, low) => { const over = Math.max(90, y - 60); return over > top - 16 && over < low + 16 ? Math.max(y + 60, low + 22) : over; };
 const soft = u => u * u * (3 - 2 * u);
 
@@ -350,7 +350,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, you, named 
         if (mine && tag) { // As big as the picture allows, for on a small glass a word of one size would be nearer to other things.
           const [left, top] = place(0, 0), unit = (place(100, 0)[0] - left) / 100, size = Math.max(.6, Math.min(.85, unit * .9)), spot = tag(s, g.self.offsetWidth * size / unit, g.self.offsetHeight * .72 * size / unit), [x, y] = spot ? place(spot.x, spot.y) : [0, 0]; show(g.self, !!spot); // Its letters fill so much of its line.
           g.self.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${size.toFixed(3)})`; g.self.style.opacity = fade;
-        } else if (mine) { g.self.style.transform = at(x, text ? beside(y, begins(), finish()) : y - 60, g.self.offsetWidth / 2 + 6); g.self.style.opacity = fade; }
+        } else if (mine) { const free = on && button ? button.getBoundingClientRect().top - g.self.offsetHeight / 2 - 2 : Infinity; g.self.style.transform = at(x, Math.min(free, text ? beside(y, begins(), finish()) : y - 60), g.self.offsetWidth / 2 + 6); g.self.style.opacity = fade; }
         const points = joined(me.shape ? me.shape.map(p => place(p.x, p.y, p.z)).map(p => [x + (p[0] - x) * r, y + (p[1] - y) * r]) : ROUND.map(([a, b]) => [x + a * r, y + b * r]));
         g.sign.forEach((it, i) => set(it, { points, "stroke-width": i ? 4 : 9, opacity: fade }));
       }

@@ -223,7 +223,7 @@ function play() {
     scene.draw(s, width, height, time, ended, rate.detail, !!real, !lesson.guides);
     if (s.over) tags.hide();
     // Under the moon.
-    else { const n = racers(); for (let i = 0; i < roles.length; i++) if (i < n) { const b = i ? s.bodies[s.crew[i - 1].id] : s.bodies[0]; tags.put(b.badge ?? 0, scene.moon.x * unit, metres(i), { more: first.near(s, b) }); } else tags.hide(i); }
+    else { const n = racers(); for (let i = 0; i < roles.length; i++) if (i < n) { const b = i ? s.bodies[s.crew[i - 1].id] : s.bodies[0]; tags.put(b.badge ?? 0, scene.moon.x * unit, metres(i), { more: first.near(s, b), within: lesson.frame }); } else tags.hide(i); }
     lesson.draw(s);
     if (!firstLight.hidden) firstLight.hidden = true;
   }

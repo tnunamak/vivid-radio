@@ -323,6 +323,14 @@ async function plain(facts, tag = "b") {
   return { lesson, world, made, gone: () => all.find(it => it.className === "lesson")?.style.display === "none", run(ms, each = () => {}) { for (const end = clock + ms; clock < end;) { clock += 1000 / 60; lesson.shows({}); lesson.draw({}); each(); } }, text: () => [made[0], all.find(it => it.className === "lesson")].some(it => it?.style.display === "none") ? "" : made[0]?.textContent, over() { [document.createElement, document.createElementNS] = keepers; } };
 }
 
+test("the word You never lies on Skip, where the command under a low disc leaves it no other place", async () => {
+  for (const up of [40, 90, 130, 170]) {
+    const { lesson, made, run, over } = await plain(() => ({ you: () => ({ x: 100, y: innerHeight - up }), clear: () => ({ x: 100, y: innerHeight - 260, r: 40 }) }), "i"), top = innerHeight - 72; document.querySelector("#how").getBoundingClientRect = () => ({ top });
+    lesson.first(); let seen = 0; run(1600, () => { const it = made.find(it => it.textContent === "You"); if (!it) return; it.offsetHeight = 28; if (it.style.display === "none" || seen++ < 1) return; const y = +/,(.+?)px\)/.exec(it.style.transform)[1]; assert.ok(y + 14 <= top, "it ends at " + (y + 14) + " and Skip begins at " + top); });
+    over(); assert.ok(seen > 20, seen + " pictures");
+  }
+});
+
 test("what a game is about is shown once, before the hand, in a copy that a touch ends", async () => {
   const goal = ({ copy }) => ({ goal: { say: "Look!", top: "68%", ms: 1900, ...copy } });
   const { lesson, world, run, text, over } = await plain(goal); lesson.first(); run(1800); assert.deepEqual([text(), world.copies], ["Look!", 1]); assert.ok(world.x > 190); assert.ok(!lesson.rows.some(q => q.what === "hand"));

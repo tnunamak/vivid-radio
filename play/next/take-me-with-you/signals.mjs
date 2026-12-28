@@ -254,19 +254,28 @@ export function timing(s) {
 // Where letting go now would carry us. The far end climbs with the swing to
 // a gold line, as high as this pull can surely give. When it gets there all
 // of it turns gold. Whoever waits sees it sink. It stands over the pair,
-// for the thumb that has to lift covers the hands.
-export function leap(g, s, v) {
-  const now = timing(s); if (!now) return;
+// for the thumb that has to lift covers the hands. The moon is gold too, so
+// that moment is also a change of shape: each point gets a wide dark rim and the
+// end a dark plate, a star stands there, and one ring runs out of it.
+// Not a solid line, for that one says to hold on. Takes and gives back since
+// which tick it has been gold.
+export function leap(g, s, v, since = null, calm = false) {
+  const now = timing(s); if (!now) return null;
   const p = s.bodies[0], { shown, ripe } = now, top = Math.max(0, p.vy) / K.gravity, way = [];
   // It bends at the sides like the divers and the moon, so its end stays in the picture. What would
   // lie behind the world stays at that side, and never jumps to the other one.
   const { project } = pairLens(v, p), far = K.width / 2 - .01;
   for (let i = 2; i <= 22; i++) { const t = top * i / 22; way.push(project(p.x + clamp(p.vx * t, -far, far), p.y + (p.vy - K.gravity * t / 2) * t)); }
   const end = way.at(-1), goal = v.project(p.x, now.line).y, shade = ripe ? 0xffd45a : 0xf3ecff, r = ripe ? 15 : 9;
-  for (const [more, c, a] of [[1.4, 0x131738, .6], [0, shade, 1]]) for (const q of way) g.disc(q.x, q.y, (ripe ? 3.8 : 2.4) + more, c, a * shown, 10);
+  if (ripe) { since ??= s.tick; g.disc(end.x, end.y, 22, 0x131738, .9 * shown, 24); }
+  for (const [more, c, a] of [ripe ? [4.6, 0x131738, .9] : [1.4, 0x131738, .6], [0, shade, 1]]) for (const q of way) g.disc(q.x, q.y, (ripe ? 4.4 : 2.4) + more, c, a * shown, 14);
   for (const side of [-1, 1]) for (const [w, c, a] of [[5, 0x131738, .5], [2.4, 0xffd45a, .95]]) g.line(end.x + side * 16, goal, end.x + side * 48, goal, w, c, a * shown);
   ring(g, end.x, end.y, r, 5.4, 0x131738, .6 * shown); ring(g, end.x, end.y, r, ripe ? 3.8 : 2, shade, shown);
-  if (ripe) glint(g, end.x, end.y, 13, 0xfff9d4, shown);
+  if (!ripe) return null;
+  glint(g, end.x, end.y, 21, 0xfffdf0, shown);
+  const u = (s.tick - since) / 30;
+  if (!calm && u >= 0 && u < 1) for (const [w, c, a] of [[7, 0x131738, .6], [3.4, 0xfffdf0, 1]]) ring(g, end.x, end.y, 22 + 30 * Math.sqrt(u), w, c, a * (1 - u) * shown, 0, Math.PI * 2, 32);
+  return since;
 }
 
 // A stationary thumb sees the motion again. Once the player starts a

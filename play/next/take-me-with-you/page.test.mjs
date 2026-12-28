@@ -220,6 +220,22 @@ for (const [from, level] of [[30, 1], [3, 1], [30, 5], [3, 5]]) test("the word f
   assert.ok(seen > 60, seen + " pictures"); assert.ok(from > 9 ? under > 60 : !under, under + " under");
 });
 
+test("in the framed picture of the rival both names stand whole inside its line, one under the other, wherever the moon is", async () => {
+  const sides = new Set();
+  for (const [innerWidth, innerHeight, seed] of [[300, 500, 5], [360, 580, 5], [390, 784, 1], [430, 932, 2], [300, 500, 3], [844, 390, 4]]) {
+    let clock = 0; const page = await openPage(new URL("./page.mjs?framed" + innerWidth + seed, import.meta.url).href, { newcomer: true, innerWidth, innerHeight, search: "?quiet&seed=" + seed, performance: { now: () => clock }, parent: { shelf: shelfOf(new Map()) } });
+    const [wide, high] = [33, 7], on = { left: innerWidth * .06 + 5, right: innerWidth * .94 - 5, top: innerHeight * .09 + 5, bottom: innerHeight * .85 - 5 }; let seen = 0; // Half a name, and the line of the frame (kit/lesson.mjs).
+    for (let i = 0; i < 900; i++) {
+      if (i === 500) page.find("#how").onclick({}); // Until then the lesson looks for the moment of the rival.
+      clock += 1000 / 60; for (const it of page.made) if (it.className === "who") Object.assign(it, { offsetWidth: 2 * wide, offsetHeight: 2 * high, half: 0 }); page.frame(); const frame = page.made.find(it => it.className === "frame"); if (!frame || frame.style.display === "none" || frame.dataset.is !== "Your rival") continue;
+      const tags = page.made.filter(it => it.className === "who" && it.style.display !== "none").map(it => it.style.transform.match(/\(([-\d.]+)px,([-\d.]+)px/).slice(1).map(Number)); if (!tags.length) continue; assert.equal(tags.length, 2); if (seen++ < 1) continue; // The first picture still measures with the letters of this test.
+      for (const [x, y] of tags) assert.ok(x - wide >= on.left && x + wide <= on.right && y - high >= on.top && y + high <= on.bottom, [x, y] + " at " + innerWidth + "x" + innerHeight); assert.ok(tags[1][1] - tags[0][1] >= 17, "on each other: " + tags); sides.add(Math.sign(tags[0][0] - innerWidth / 2));
+    }
+    assert.ok(seen > 30, "the rival was seen in " + seen + " pictures at " + innerWidth + ", sea " + seed);
+  }
+  assert.equal(sides.size, 2);
+});
+
 test("the metres of the last throw leave the glass when the empty place asks for a hand", async () => {
   const page = await openPage(new URL("./page.mjs?last", import.meta.url).href, { parent: { shelf: shelfOf(new Map([["level:takeme", { at: 1 }]])) } }), s = page.playing.s, red = s.bodies[0], says = text => page.made.find(it => it.textContent?.endsWith(text));
   page.down(200); for (let i = 0; i < 300 && !(s.grip?.loaded > 0); i++) page.frame();
