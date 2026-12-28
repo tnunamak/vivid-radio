@@ -153,21 +153,28 @@ test("neither the player nor its worker requests the usual world until the new s
     assert.ok(span(1) > 1 && span(2) > .002, "the bell moves and breathes")
     await page.emulateMedia({reducedMotion: "reduce"})
     assert.equal(await dawn.evaluate(s => s.getAnimations({subtree:true}).length), 0)
+    let heard = null
     if (mode === "play") {
-      // Give the real door a gate already in sight. Its first game, Sun,
-      // imports the library from a second document.
+      // Give the real door a gate in sight as soon as it has its picture, and
+      // touch it. A game imports the library from a second document.
       await page.evaluate(async () => {
         const {createDoors} = await import("/sea/doors.js")
         const {PerspectiveCamera, Vector3} = await import("/vendor/three-160.module.js")
         const gate = {at: new Vector3(0, 0, -5), R: 2, open: 1}
-        const world = {camera: new PerspectiveCamera(), water: {door: {}, portal: {state: "open", door: 1, gate}}}
-        createDoors({reduced: {matches: true}, setImmersive(){}, wake(){}}).picture(world, document.getElementById("abyss"))
+        const portal = {state: "away", door: 1, gate}, door = {soon: true, ready: true}, sea = document.getElementById("abyss")
+        const world = {camera: new PerspectiveCamera(), water: {door, portal}}, doors = createDoors({reduced: {matches: true}, setImmersive(){}, wake(){}})
+        while (!door.able) { doors.picture(world, sea); await new Promise(done => setTimeout(done, 20)) }
+        portal.state = "open"; doors.picture(world, sea)
+        if (document.getElementById("doorGame")) throw Error("a game started before anybody touched it")
       })
-      await page.waitForFunction(() => document.getElementById("doorGame").contentWindow.lab?.desk.game?.id === "sun")
-      const door = page.frames().find(frame => frame.url().includes("/play/?inside"))
-      await door.evaluate(async () => { await import("./space/sun.mjs"); await import("./space/bowl.mjs") })
+      heard = [...libraries]
+      await page.evaluate(() => document.getElementById("doorSign").click())
+      await page.waitForFunction(() => document.getElementById("doorGame") && !document.getElementById("doorCover").classList.contains("on")) // the game says that it can be seen
     }
-    assert.deepEqual(libraries, [library], mode)
+    // Whoever only listens loads the library once, also with an opening in
+    // sight. The games page has it under its usual address, for all games.
+    assert.deepEqual(heard ?? libraries, [library], mode)
+    assert.deepEqual([...new Set(libraries)], heard ? [library, "/vendor/three-160.module.js"] : [library], mode)
     assert.deepEqual(requests, [], mode)
     await page.evaluate(() => window.recover())
     const scripts = await page.evaluate(() => [...document.scripts].filter(s => s.src && !s.async).map(s => s.getAttribute("src")))
