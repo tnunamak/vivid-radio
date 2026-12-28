@@ -151,14 +151,16 @@ function installPrivate(app, dir, stations, {score = async () => null} = {}) {
     res.sendFile(file,{cacheControl:false,lastModified:false,acceptRanges:true});
   });
   // Whoever may hear a recording may know its beats, and nobody else: the same check as for the sound.
-  api.get('/:id/score/:track',async (req,res)=>{
-    const {id,track} = req.params, file = stations.file(id,track,'audio',req.room);
-    if (!file) return res.status(404).json({error:'This recording is not available.'});
-    const sheet = await score(id+'/'+track,file).catch(()=>null);
-    // A station can be removed or closed while its recording is being read.
-    if (!stations.file(id,track,'audio',req.room)) return res.status(404).json({error:'This recording is not available.'});
-    if (!sheet) return res.sendStatus(204);
-    res.json({id:track,sheet});
+  api.get('/:id/score/:track',async (req,res,next)=>{
+    try {
+      const {id,track} = req.params, file = stations.file(id,track,'audio',req.room);
+      if (!file) return res.status(404).json({error:'This recording is not available.'});
+      const sheet = await score(id+'/'+track,file);
+      // A station can be removed or closed while its recording is being read.
+      if (!stations.file(id,track,'audio',req.room)) return res.status(404).json({error:'This recording is not available.'});
+      if (!sheet) return res.sendStatus(204);
+      res.json({id:track,sheet});
+    } catch (error) { next(error); }
   });
   api.use((err,req,res,next)=>{
     if (res.headersSent) return next(err);

@@ -277,24 +277,24 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const kit = {composeArc: arc.composeArc, reader: reading.reader, blank: reading.blank, direction: direction.direction, present: direction.present}
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   const visit = visitSeed(location.search)
-  let doors = null, id = "", rows = null, read = null, bands = null, full = false, timer = 0, attempt = 0, changed = false, address = ""
+  let doors = null, id = "", rows = null, read = null, bands = null, full = false, timer = 0, attempt = 0, changed = false, songs = 0 // songs: how often another song began. What was asked for in an earlier one is no longer wanted, also when the same song comes back
 
-  async function load(key) {
+  async function load(key, address, mine = songs) {
     let next = null, reader = null, loud = null, complete = false
     try {
       const answer = await fetch(address, {signal: AbortSignal.timeout(10000)})
       const body = answer.status === 200 ? await answer.json() : null
       if (body?.id === key) { const {sheet} = score.readScore(body.sheet); loud = sheet.bands ?? null; complete = !!loud; reader = kit.reader(sheet); next = planOf(sheet, kit, window.createScoreRhythm, reader) }
     } catch { /* the sea swims on without a score */ }
-    if (key !== id) return
+    if (key !== id || mine !== songs) return
     if (next && (complete || !rows)) { changed ||= !rows; rows = next; read = reader; bands = loud; full = complete } // a fuller score of the same song is not a new song
-    if (!full && attempt < RETRY.length) timer = setTimeout(load, RETRY[attempt++], key)
+    if (!full && attempt < RETRY.length) timer = setTimeout(load, RETRY[attempt++], key, address, mine)
   }
   function follow() {
     const now = recordingOf(audio)
     if (now === id) return null
-    clearTimeout(timer); id = now; address = scoreOf(audio); rows = read = bands = null; full = false; attempt = 0; changed = false
-    return id ? load(id) : null
+    clearTimeout(timer); id = now; songs++; rows = read = bands = null; full = false; attempt = 0; changed = false
+    return id ? load(id, scoreOf(audio)) : null
   }
   for (const event of ["playing", "emptied", "loadedmetadata"]) audio.addEventListener(event, follow)
 

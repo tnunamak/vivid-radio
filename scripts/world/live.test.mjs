@@ -4,7 +4,7 @@ import {liveDirection} from "../../runtime/world/core/live.mjs"
 import {score} from "../../runtime/world/core/score.mjs"
 import {EventEmitter} from "node:events"
 import {spawnSync} from "node:child_process"
-import {createScores} from "../../recording-score.js"
+import {createLane, createScores} from "../../recording-score.js"
 
 const sheet=score("d".repeat(64),20000,[{atMs:4000,strength:1}])
 
@@ -44,6 +44,15 @@ test("wrong recordings, bad scores and unavailable analysis leave live audio in 
 })
 
 
+test("personal songs share the one worker with the radio, whose songs go first",{timeout:60000},async()=>{
+  const lane=createLane(), order=[], reads=[], book=name=>createScores(file=>new Promise(done=>{order.push(name);reads.push(done)}),()=>{},{lane}), radio=book("radio"), own=book("own"), file="package.json"
+  const step=()=>new Promise(done=>setImmediate(done)), until=async yes=>{while(!yes())await step()}
+  const jobs=[own("a",file)]; await until(()=>reads.length===1)
+  jobs.push(own("b",file)); await until(()=>own.waiting===1); jobs.push(radio("c",file)); await until(()=>radio.waiting===1)
+  for(let i=0;i<20;i++)await step(); assert.equal(reads.length,1,"never two readings at once")
+  for(let i=0;i<3;i++){await until(()=>reads.length===i+1);reads[i](Buffer.alloc(16000))}
+  assert.ok((await Promise.all(jobs)).every(sheet=>sheet.durationMs===1000)); assert.deepEqual(order,["own","radio","own"])
+})
 test("one active worker, eight waiting jobs, shared calls and queued mastering re-decodes",{timeout:120000},async()=>{
   const reads=[]
   const get=createScores(file=>new Promise(resolve=>{reads.push(resolve)}),()=>{})

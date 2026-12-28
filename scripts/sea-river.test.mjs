@@ -464,6 +464,11 @@ test("while somebody only looks out for water, turning it off ends that at once,
   const last = disk(), u = await invited({store: last}); u.water.river.call.going = true /* it has just begun to sink, and nobody has counted it yet */; u.river.rest(true); await u.run(1); assert.deepEqual(last.had, {})
 })
 
+test("an answer that was asked for before another song began is thrown away, also when the first song is back", async () => {
+  let now = "one"; const asked = [], keep = keeper(() => new Promise(done => asked.push(done)), () => now, sheet => ({sheet}), sheet => sheet.rows), says = rows => ({status: 200, json: async () => ({id: "one", sheet: {rows, bands: [[1, 2, 3, 4]]}})})
+  const first = keep.follow(); now = "two"; keep.follow(); now = "one"; const back = keep.follow(); assert.equal(asked.length, 3)
+  asked[0](says(["old"])); await first; assert.deepEqual(keep.now, {id: "one", rows: null, bands: null, full: false}); asked[2](says(["new"])); await back; assert.deepEqual(keep.now.rows, ["new"])
+})
 test("the page asks for the beats of a radio song and of a song from somebody's own station, each where only its listeners get it", () => {
   const live = readFileSync("public/sea/live.js", "utf8"), from = live.indexOf("const heardIn = "), to = live.indexOf("\n", live.indexOf("const scoreOf = ")); assert.ok(from > 0 && to > from)
   const {recordingOf, scoreOf} = new Function("location", live.slice(from, to) + "\nreturn {recordingOf, scoreOf}")({href: "https://sea.test/?sea"}), own = "0123456789abcdef", song = "fedcba9876543210", of = src => [recordingOf({src}), scoreOf({src})]

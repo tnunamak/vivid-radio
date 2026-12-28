@@ -284,3 +284,21 @@ test('a paired browser can make a song without affecting the shared station', {t
   assert.equal((await api('/lock','POST')).status,204);
   assert.deepEqual((await (await api()).json()).stations,[]);
 });
+
+test('the beats of a personal song end with an answer whatever happens while they are read', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'private-beats-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  let there = true, read;
+  const app = require('express')();
+  installPrivate(app,path.join(root,'owner'),{snapshot:()=>({stations:[]}),file(){if(there==='broken')throw Error('disk');return there?'/a/song':null;}},{score:(...args)=>read(...args)});
+  const server = app.listen(0,'127.0.0.1'); await once(server,'listening'); t.after(()=>server.close());
+  const url = 'http://127.0.0.1:'+server.address().port+'/api/private', json = {'x-jam-private':'1','content-type':'application/json'};
+  const cookie = (await fetch(url+'/browser',{method:'POST',headers:json,body:'{}'})).headers.get('set-cookie').split(';')[0];
+  const beats = () => fetch(url+'/a/score/b',{headers:{cookie},signal:AbortSignal.timeout(5000)}), sheet = {arc:[]};
+  read = async (key,file)=>{assert.deepEqual([key,file],['a/b','/a/song']);return sheet;};
+  assert.deepEqual(await (await beats()).json(),{id:'b',sheet});
+  read = async ()=>null; assert.equal((await beats()).status,204);
+  read = async ()=>{throw Error('worker');}; assert.equal((await beats()).status,500);
+  read = async ()=>{there=false;return sheet;}; assert.equal((await beats()).status,404,'removed while it was read');
+  there = true; read = async ()=>{there='broken';return sheet;}; assert.equal((await beats()).status,500);
+});

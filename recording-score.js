@@ -84,18 +84,20 @@ async function fileDigest(file) {
   return hash.digest("hex");
 }
 
-function createScores(read = decode, warn = console.warn, {workerFactory=spawnWorker,limitMs=workerLimitMs,readBands=read===decode?decode:null,now=Date.now,awaitBands=false}={}) {
+/** One reading at a time on this computer, and one of the loudness beside it, however many books of scores there are. The book that was made first goes first. */
+const createLane = () => ({active:false,bands:false,drains:[]});
+function createScores(read = decode, warn = console.warn, {workerFactory=spawnWorker,limitMs=workerLimitMs,readBands=read===decode?decode:null,now=Date.now,awaitBands=false,lane=createLane()}={}) {
   // Concurrent listeners share a decode; a changed sidecar must never reuse
   // a cached pulse (including the cached absence of one).
   const cache = new Map(), pending = new Map(), warned = new Set();
   const waiting = [];
-  let active = false, bandsActive = false;
   function drain(){
-    if(active||!waiting.length)return;
-    active=true;
+    if(lane.active||!waiting.length)return;
+    lane.active=true;
     const {run,resolve,reject}=waiting.shift();
-    run().then(resolve,reject).finally(()=>{active=false;drain();});
+    run().then(resolve,reject).finally(()=>{lane.active=false;for(const next of lane.drains)next();});
   }
+  lane.drains.push(drain);
   function warnOnce(key, error) {
     if (warned.has(key)) return;
     if (warned.size >= 256) warned.delete(warned.values().next().value);
@@ -105,8 +107,8 @@ function createScores(read = decode, warn = console.warn, {workerFactory=spawnWo
   // One optional extra decoder, without using any of the original score's
   // waiting places. Busy requests still receive the sheet and may ask again.
   function offerBands(key,entry,file,size,mtimeMs){
-    if(!readBands||bandsActive||entry.sheet.bands||entry.retryAt>now())return;
-    bandsActive=true;
+    if(!readBands||lane.bands||entry.sheet.bands||entry.retryAt>now())return;
+    lane.bands=true;
     const original=entry.sheet;
     entry.bandTask=(async()=>{
       try {
@@ -117,7 +119,7 @@ function createScores(read = decode, warn = console.warn, {workerFactory=spawnWo
         if(after.size!==size||after.mtimeMs!==mtimeMs)throw RangeError("Recording changed during band analysis");
         if(cache.get(key)===entry)entry.sheet=attachBandLevels(original,bands);
       } catch(error) { entry.retryAt=now()+BAND_RETRY_MS;warnOnce(key+"/bands",error); }
-      finally { bandsActive=false; }
+      finally { lane.bands=false; }
     })();
   }
   async function scoreFile(id,file,pcm,pcmSha256) {
@@ -133,7 +135,7 @@ function createScores(read = decode, warn = console.warn, {workerFactory=spawnWo
     if (waiting.length >= MAX_WAITING) return null;
     // Keep mastering PCM only when this job takes the idle lane. Neither
     // the queued closure nor a suspended caller needs to retain it.
-    if(active||waiting.length){pcm=undefined;pcmSha256=undefined;}
+    if(lane.active||waiting.length){pcm=undefined;pcmSha256=undefined;}
     const run = async () => {
       const {attachPulse} = await import("./runtime/world/core/score.mjs");
       let sheet = await analyzeOffThread(pcm || await read(file),pcmSha256,workerFactory,limitMs);
@@ -170,13 +172,13 @@ function createScores(read = decode, warn = console.warn, {workerFactory=spawnWo
   return Object.defineProperty(get,"waiting",{get:()=>waiting.length});
 }
 
-const get = createScores();
+const shared = createLane(), get = createScores(decode,console.warn,{lane:shared});
 function prepare(id,file,pcm,pcmSha256) {
   if (process.env.WORLD_SCORES !== "0")
     get(id,file,pcm,pcmSha256).catch(error=>console.warn("[jam] score unavailable",error.message));
 }
 /** The beats of a recording that only its listeners may know (private-access.js asks who that is). Nothing is written, and no line of the log names it. */
-const quiet = createScores(decode,()=>console.warn("[jam] a personal song has no score"));
+const quiet = createScores(decode,()=>console.warn("[jam] a personal song has no score"),{lane:shared}); // the radio's songs go first
 const personal = async (key,file) => process.env.WORLD_SCORES === "0" ? null : quiet(key,file);
 const recordingFile = (track,recordDirectory,id) => path.join(recordDirectory(id),track.file);
 function install(app,trackInfo,recordDirectory) {
@@ -195,4 +197,4 @@ function install(app,trackInfo,recordDirectory) {
     } catch { res.status(204).end(); }
   });
 }
-module.exports={decode,prepare,install,personal,createScores,recordingFile};
+module.exports={decode,prepare,install,personal,createScores,createLane,recordingFile};
