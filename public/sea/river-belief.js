@@ -14,7 +14,7 @@ export function createBelief(memory) {
     /** WHETHER THE RIVAL THAT HOLDS THE HEART WILL LET GO WHEN YOU STRIKE, told by its thread. Loose: it hangs in a slack bow, and the rival lets it slip. Tight: it is wound round the body and drawn straight, and the rival holds on.
      *  From a to z, u is its direction. hot, warn: where on it the white of a strike begins, and how much of it there is. The middle of the slack thread stays where a strike goes. */
     thread({line, LINE, i, t, ax, ay, zx, zy, ux, uy, tower, wide, colour, light, hot, warn}) {
-      const s = all[i], dt = clamp(t - s.last, 0, .1), to = memory.holds(i) ? 1 : 0; s.grip = t - s.last > .5 ? to : s.grip + (to - s.grip) * (1 - Math.exp(-dt * 9)); s.last = t
+      const s = all[i], dt = clamp(t - s.last, 0, .1), to = memory.holds?.(i) ? 1 : 0; s.grip = t - s.last > .5 ? to : s.grip + (to - s.grip) * (1 - Math.exp(-dt * 9)); s.last = t
       const g = s.grip, bow = BOW * (1 - g), one = bow * (1 + .25 * Math.sin(t * 2.6)), two = bow * (1 + .25 * Math.sin(t * 2.6 + 1.7)), hum = g * .9 * Math.sin(t * 95), nx = -uy, ny = ux, X = zx - ax, Y = zy - ay
       const px = ax + X * .25 + nx * (one + hum), py = ay + Y * .25 + ny * (one + hum), qx = ax + X * .75 - nx * (two - hum), qy = ay + Y * .75 - ny * (two - hum), mx = (px + qx) / 2, my = (py + qy) / 2, w = wide * (1 + .35 * g), l = light * (1 + .5 * g)
       line(LINE, ax, ay, px, py, mx, my, w, w, colour, l, 1, hot * 2, warn * 2); line(LINE, mx, my, qx, qy, zx, zy, w, w, colour, l, 1, hot * 2 - 1, warn * 2)
