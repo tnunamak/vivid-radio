@@ -17,7 +17,7 @@
 // lead  = {position, velocity, forward (unit, where the bell points), pulse 0..1 (phase of the stroke), squeeze 0..1}
 import * as THREE from "/vendor/three-160.module.js"
 import {createHelper} from "./helper.js"
-import {createWarm} from "./warm.js"
+import {createWarm, namesOf} from "./warm.js"
 import {createAir, createCaustics, createMedium, createWater} from "./water.js"
 import {createPace, createPreparation} from "./pace.js"
 import {createPost} from "./post.js"
@@ -175,12 +175,13 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
         const look = warm.cold(o, post.scene), cast = t ? warm.cold(t, dark.map.target) : 0
         if (look || cast) { if (Math.max(look, cast) === 2) { if (!fresh) continue; fresh-- } work?.("warm", owner(o)); if (look) warm.draw(o, camera, post.scene); if (cast) warm.draw(t, dark.map.cam, dark.map.target) }
         room -= weight(o); free(o) } catch (error) { if (!needs.has(o)) throw error; refuse(o, error) } } }
+  const linked = (o, had) => work?.("shader", owner(o), namesOf(gl, renderer.info.programs, had))
   const meet = async (o, dark, breathe) => { // its picture and its shadow go to the card together: two waits for each thing would let the card idle
     const had = renderer.info.programs.length, t = dark?.of.get(o); try { compile(o, scene, camera, null) } catch (error) { if (!needs.has(o)) throw error; return refuse(o, error) } if (t) compile(t, dark.all, dark.map.cam, dark.map.target)
-    if (renderer.info.programs.length > had) { work?.("shader", owner(o)); await breathe() }
+    if (renderer.info.programs.length > had) { linked(o, had); await breathe() }
     if (!gone && hidden.has(o)) { o.met = true; joining++; join(dark) } }
   const opening = breathe => {
-    const hand = async (all, root, lens, target) => { for (const o of all) { const had = renderer.info.programs.length; compile(o, root, lens, target); if (renderer.info.programs.length > had) { work?.("shader", owner(o)); await breathe() } } }
+    const hand = async (all, root, lens, target) => { for (const o of all) { const had = renderer.info.programs.length; compile(o, root, lens, target); if (renderer.info.programs.length > had) { linked(o, had); await breathe() } } }
     const until = async (test, most = 400) => { for (let i = 0; i < most && !test(); i++) await breathe() }
     const dark = lit?.parts?.shadow?.twinned?.(), shade = async list => { if (!dark) return; for (const o of list ?? dark.of.keys()) { const t = dark.of.get(o); if (t) { owners.set(t, owner(o)); await hand([t], dark.all, dark.map.cam, dark.map.target) } } } // the same shapes as the light sees them
     const late = async () => { for (const [thing, lens, target] of ctx.late) await hand(within(thing), thing, lens, target); await until(() => renderer.info.programs.every(p => p.isReady())); ctx.built.whole = true; ctx.make.close() }

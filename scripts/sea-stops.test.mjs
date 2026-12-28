@@ -33,6 +33,18 @@ async function open(t, more, watch) {
   return {sea, links, picture}
 }
 
+test("the names of shaders on a phone stand for the whole text that its browser got", async t => {
+  const told = [], errors = [], gone = new Set(), texts = new Map(); let gl
+  const {links, picture} = await open(t, {work: (what, who, names) => { if (what === "shader") told.push([who, names]) }}, (sea, card) => { gl = card
+    const {shaderSource, attachShader} = card; let made = 0
+    Object.assign(card, {createShader: () => ({n: ++made}), shaderSource(s, text) { texts.set(s, text); shaderSource(s, text) }, attachShader, deleteShader: s => gone.add(s), getShaderSource(s) { if (gone.has(s)) { errors.push(s); return null } return texts.get(s) ?? null }}) })
+  const had = links.length; for (let i = 0; i < 400; i++) await picture()
+  const {nameOf} = await import("../public/sea/warm.js"), real = new Set(links.map(text => { const at = text.indexOf("#version", 9); return nameOf(text.slice(0, at - 1), text.slice(at)) })), names = told.flatMap(([, x]) => x)
+  assert.deepEqual(errors, [], "asked after three.js had given the text away"); assert.ok(links.length - had > 20 && names.length >= links.length - had, `${names.length} names, ${links.length - had} links`)
+  assert.ok(names.every(x => /^[0-9a-f]{8}$/.test(x) && real.has(x)), "a name that no text of this sea has"); assert.equal(new Set(names).size, names.length)
+  assert.notEqual(nameOf("ab", "c"), nameOf("a", "bc")); assert.equal(nameOf("a", "b"), nameOf("a", "b"))
+})
+
 test("the moving picture never stops for two things at once, nor for a gate nobody sees", async t => {
   let covered = true // under the welcome all that may come is made ready, sooner than later
   const {sea, links, picture} = await open(t, {covered: () => covered})
