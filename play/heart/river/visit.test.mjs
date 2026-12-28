@@ -114,8 +114,8 @@ test("the picture of a recorded match shows the same match, lessons too, and sto
     const q=phone({has});await q.enter();await q.pass(1.5);await q.play(secs);if(secs<99)q.visit.stop();const run=(await q.told())[0].runs[0],recording=tapeOf(run),was=q.visit.match.s
     for(const dt of[1/120,1/60,1/14]){let long=0;const m=createMatch({},{recording});assert.equal(m.height,760);let n=0,x=null;while(!m.finished&&n++<4e4){m.run(dt);long+=dt;if(n%50===0){dots=[];m.draw(g);const{heart:h,over}=m.s.state;assert.ok(over||dots.some(([x,y])=>Math.hypot(x-h.x,y-h.y)<25),"no heart in the picture")}x=m.s.state.players[0].x;assert.ok(Number.isFinite(x))}
       assert.equal(m.s.tick,was.tick);assert.equal(m.s.score,was.score[0]);assert.equal(JSON.stringify(m.s.state),JSON.stringify(was));m.run(dt);assert.equal(m.s.tick,was.tick)
-      // Time that waited for the finger waits one second here, and not until patience ends.
-      assert.ok(long-was.tick/HZ<2.5,`${long} s for ${was.tick/HZ}`)}
+      // Time that waited for the finger waits one second here, and not until patience ends after twelve; a strike that is asked for goes slowly, too.
+      assert.ok(long-was.tick/HZ<5,`${long} s for ${was.tick/HZ}`)}
     // The rest of a recording may be lost with the page.
     const cut={...recording,ticks:1500,log:recording.log.filter(r=>r[0]<=1500)},m=createMatch({},{recording:cut});for(let n=0;n<3000&&!m.finished;n++)m.run(1/60);assert.ok(m.finished);m.run(1/60);assert.equal(m.s.tick,1500);assert.equal(m.s.over,false)}
 })

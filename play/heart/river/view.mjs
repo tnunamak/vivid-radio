@@ -8,13 +8,14 @@ export function createView(){
   const view={phase:"off",swimmers:[swimmer(),swimmer(),swimmer()],heart:{x:.5,y:.5,dx:.5,dy:.5,holder:-1,stake:0},line:{on:false,warn:.5,from:-1,x:.5,y:.5,at:.5},
     scores:[0,0,0],leader:-1,petals:.5,beat:.5,time:.5,stream:{time:.5,a:.5,b:.5,bend:.5,wind:.5},word:{text:"",hand:"",dx:.5,dy:.5},winner:-1,over:.5,count:0,
     events:Array.from({length:EVENTS},()=>({kind:"",who:-1,from:-1,n:0,x:.5,y:.5,ago:.5,size:.5,colours:[0,0,0],at:0}))}
-  let m=null,me=0;const seen=i=>i<0?-1:(i-me+3)%3,running=()=>view.phase==="playing"||view.phase==="held"
+  // still: for how many steps nothing has happened and no ring has come.
+  let m=null,me=0,still=0,sum=0;const seen=i=>i<0?-1:(i-me+3)%3,running=()=>view.phase==="playing"||view.phase==="held"
   // Where the three and the heart were before the last step: x, y and speed.
   const old=new Float64Array(16),hold=(o,p)=>{old[o]=p.x;old[o+1]=p.y;old[o+2]=p.vx;old[o+3]=p.vy},remember=s=>{for(let i=0;i<3;i++)hold(4*i,s.players[i]);hold(12,s.heart)}
   function tell(kind,who,from,n,x,y){if(view.count===EVENTS)return null;const e=view.events[view.count++],c=e.colours;e.kind=kind;e.who=seen(who);e.from=seen(from);e.n=n;e.x=x;e.y=y;e.size=0;c[0]=c[1]=c[2]=0;e.at=m.age;return e}
   const strikes=new Float64Array(3)
   function take(go){
-    const s=m.s,p=s.players,h=s.heart,holder=h.tower,stake=h.loose,{cuts,saves,feints}=s,C=s.k.coil*HZ;remember(s);for(let i=0;i<3;i++)strikes[i]=p[i].strike
+    const told=view.count,s=m.s,p=s.players,h=s.heart,holder=h.tower,stake=h.loose,{cuts,saves,feints}=s,C=s.k.coil*HZ;remember(s);for(let i=0;i<3;i++)strikes[i]=p[i].strike
     const o=go(),now=s.heart
     // A strike that lands is told twice. "touch": it crosses the line, and nobody knows yet what that means. Then the verdict: "theft", or "save", if the other one had let go in time.
     // For one player both come in the same picture. Whoever draws or sounds them must bear some time between them, up to .2 s, and may show rings, a number or a colour only with the verdict.
@@ -25,6 +26,7 @@ export function createView(){
     else if(s.cuts>cuts)tell("theft",now.tower,holder,stake,s.spark.x,s.spark.y)
     else if(holder>=0&&now.tower!==holder){tell(s.saves>saves?"save":"free",holder,-1,stake,old[12],old[13]);if(now.tower>=0)tell("catch",now.tower,-1,0,now.x,now.y)}
     else if(holder<0&&now.tower>=0)tell("catch",now.tower,-1,0,now.x,now.y)
+    const all=s.rings[0]+s.rings[1]+s.rings[2];still=told<view.count||all!==sum?0:still+1;sum=all
     if(s.over)tell("end",s.winner,-1,s.score[s.winner],now.x,now.y)
   }
   const blend=(a,b,v)=>a+(b-a)*v
@@ -45,14 +47,15 @@ export function createView(){
     let best=-1;for(let i=0;i<3;i++){view.scores[seen(i)]=s.score[i];if(s.score[i]>(best<0?0:s.score[best]))best=i}view.leader=seen(best)
     view.petals=running()?Math.max(0,Math.min(PETALS,PETALS-m.next/HZ)):0;view.beat=Math.min(99,m.since/HZ)
     const f=view.stream;view.time=f.time=tick/HZ;f.a=s.seed%7;f.b=s.seed%5;f.bend=k.bend;f.wind=k.wind
-    says(s,view.word)
+    // Before the first touch nothing moves at all, so it says at once what to do.
+    says(s,view.word,view.phase==="ready"?Infinity:still)
     for(let j=0;j<view.count;j++){const e=view.events[j];e.ago=Math.max(0,(m.time-e.at)/HZ)}
   }
   return{view,show,
     /** Plays one step of the match by calling go, and notes what happened in it. */
     take,
     /** From now on it shows this match (match.mjs, play), which is not over yet. mine: which of its swimmers is me. */
-    follow(match,mine=0){m=match;me=mine;remember(m.s);view.count=0;view.winner=-1;view.over=0;view.line.on=false},
+    follow(match,mine=0){m=match;me=mine;remember(m.s);still=sum=0;view.count=0;view.winner=-1;view.over=0;view.line.on=false},
     /** The match is over: who has won? */
     end(){view.winner=seen(m.s.winner)},
     /** The middle of the bright current at a height. */
