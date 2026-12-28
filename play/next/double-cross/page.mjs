@@ -18,6 +18,7 @@ import { draw } from "./water.mjs";
 import { createScene, free } from "./scene.mjs";
 import { ended, finale } from "./last.mjs";
 import { NAME } from "./name.mjs";
+import { MADE, crossed, cut } from "./notes.mjs";
 import { STANDS, opening } from "./title.mjs";
 
 const RISES = [1, 3, 5, 6, 8, 10, 13]; // The rings of the last ending, each higher than the one before.
@@ -130,7 +131,7 @@ function restart(wait = null, uses = 0) {
   effects = []; watch = marks(); look.marks = []; clock = owed = lastTurn = 0; look.whose = mine();
   spines = s.needles.map(n => Array(7).fill(n.angle));
   tails = [0, 0];
-  sound.from({ material: "string" });
+  sound.from(MADE);
   tide.turn(!!s.evening);
   if (evening && !real) lesson.why(dusk.SAYS.news, { x: W / 2, y: 194 }, undefined, { cause: evening, stays: () => !started }); // All that is said of its rule before the first touch.
   look.scars = s.evening ? LEVELS : Math.max(memory.latest().scars, s.level - 1); // As the end counts them, also for an easier Red after two losses.
@@ -244,12 +245,12 @@ function tick(goes) {
     if (e.kind === "snap") { // The match stands still for a moment, with the body in the gap.
       const w = s.needles[e.by].wake, from = w.at(-1).d - 30, [a, b] = [e.dead.at(-2), e.dead.at(-1)], n = s.needles[e.by];
       Object.assign(effects.at(-1), { free: numbers(s).loyal ? [] : [...had].filter(([, side]) => side === e.side).map(([id]) => id), from, turn: Math.sign((b.x - a.x) * Math.sin(n.angle) - (b.y - a.y) * Math.cos(n.angle)) || 1 });
-      hold = HOLD; sound.play("pluck", -5, .3); sound.play("swish", .3);
+      hold = HOLD; sound.play(...cut(e.by)); sound.play("swish", .3);
       for (const id of effects.at(-1).free) look.whose.delete(id);
       if (!real && !kept && !s.events.some(q => q.kind === "prize")) { const spot = beside(e), colour = e.by ? fire : ice; if (!lesson.why(e.by ? "Red cut your line!" : "You cut Red's line!", spot, colour, { cause: "cut" + e.by })) lesson.why("Cut!", spot, colour); }
       if (!e.by && !kept) learnt();
     }
-    if (e.kind === "hold") { if (!e.by) sound.play("pluck", 12, .06); if (!e.by && !real && !kept) lesson.why("Cut it while it burns!", beside(e), ice, { cause: "holds", times: 2 }); }
+    if (e.kind === "hold") { sound.play(...crossed(e.by)); if (!e.by && !real && !kept) lesson.why("Cut it while it burns!", beside(e), ice, { cause: "holds", times: 2 }); }
     if (e.kind === "rise") { sound.play("chord", [8, 10, 12], .1, .09); if (!real && !kept) lesson.why("Big school!", beside(e)); }
     if (e.kind === "loop") {
       const note = e.side ? 1 : 6;

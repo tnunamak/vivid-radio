@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { voice } from "./voice.mjs";
+import { prepare, voice } from "./voice.mjs";
 
 test("a first press can sound even before the device finishes going to sleep",()=>{
   const calls=[];
@@ -37,4 +37,14 @@ test("a browser that needs a touch before opening gets another chance",()=>{
   instrument.ready();
   assert.equal(awake,1);
   assert.equal(tries,2);
+});
+
+test("the animal is heard as soon as it calls, and does not click",()=>{
+  const call=prepare().throat, n=88, loud=[];
+  for(let i=0;i+n<=.3*44100;i+=n) loud.push(Math.hypot(...call.subarray(i,i+n)));
+  const heard=loud.findIndex(v=>v>=Math.max(...loud)/4)*n/44100;
+  // The lowest call plays at .61 of this speed.
+  assert.ok(heard/.61<.03,"heard after "+Math.round(1000*heard/.61)+" ms");
+  assert.equal(call[0],0);
+  for(let i=1;i<130;i++) assert.ok(Math.abs(call[i]-call[i-1])<.05,"a click at "+i);
 });
