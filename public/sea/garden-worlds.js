@@ -247,7 +247,7 @@ export function createAtlas(seed, season = 0) {
     const w = {id: ((i + 2048) * 4096 + j + 2048) * 4096 + k + 2048 + (vast ? 6.9e10 : 0), cell: [vast, i, j, k], kind, x, y, z, R, seed: floor(h(9) * 1e6), focus: vast ? 1 : mix(.35, .9, R / 9.5), vast: L, phase: h(10) * TAU,
       home: [q[0] * t[3] + q[3] * t[0] + q[1] * t[2] - q[2] * t[1], q[1] * t[3] + q[3] * t[1] + q[2] * t[0] - q[0] * t[2], q[2] * t[3] + q[3] * t[2] + q[0] * t[1] - q[1] * t[0], q[3] * t[3] - q[0] * t[0] - q[1] * t[1] - q[2] * t[2]],
       turn: [0, 0, 0, 1], at: [x, y, z], push: [0, 0, 0], open: 0, form: null, bound: 0, fur: min(1.3, .12 * R + .2), side: 0, state: 0, shown: 0, stirred: 0}
-    const now = atlas.homes?.get(w.id); if (now) { w.first = [x, y, z]; [w.x, w.y, w.z] = now }
+    const now = atlas.homes?.get(w.id); if (now) { w.first = [x, y, z]; [w.x, w.y, w.z] = now; w.at = [...now] } // forgotten and made again: it stands where it was set aside to, at once
     return w
   }
   // The director can choose a place from its moving centre. Make the form when the sea needs its surface.
