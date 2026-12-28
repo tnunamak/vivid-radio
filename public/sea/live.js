@@ -9,6 +9,13 @@ const recordingOf = audio => { try { return new URL(audio.currentSrc || audio.sr
 
 // The parts were tuned on a measured spectrum. The score ranks each band within its song, so treble, voice and swell stand higher there:
 // these factors bring the average of two whole minutes back to the measured one. Everything slower is the same number in both.
+/** The sea of a visit in which no song plays yet. Before Listen no recording is attached, so its number cannot come from the song:
+ *  every visit draws its own, and keeps it when the sea is built again. ?seed=17 in the address brings one back, for a test or a report. */
+export function visitSeed(search, draw = () => crypto.getRandomValues(new Uint32Array(1))[0]) {
+  const asked = new URLSearchParams(search).get("seed")
+  return /^\d{1,10}$/.test(asked ?? "") ? Number(asked) >>> 0 : draw() >>> 0
+}
+
 /** One row for each sixtieth of a second of the song: what the sea hears. */
 export function planOf(sheet, {composeArc, reader, blank, direction, present}, createScoreRhythm, read = reader(sheet)) {
   const arc = composeArc(sheet.arc), out = blank(), rhythm = createScoreRhythm(), bands = {kick: 0, low: 0, pres: 0, air: 0}
@@ -259,6 +266,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const [arc, reading, direction, score, games] = await files(Promise.all([...["arc", "reading", "direction", "score"].map(name => import(API + name + ".mjs")), play ? import("./doors.js") : null]))
   const kit = {composeArc: arc.composeArc, reader: reading.reader, blank: reading.blank, direction: direction.direction, present: direction.present}
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
+  const visit = visitSeed(location.search)
   let doors = null, id = "", rows = null, read = null, full = false, timer = 0, attempt = 0, changed = false
 
   async function load(key) {
@@ -387,7 +395,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     Promise.race([current, new Promise(done => setTimeout(done, 5000))]).catch(() => {}).then(() => { leaving = arriving = resting = false; if (!lost) build().then(wake, error => opening ? barred(error) : stop()) })
   }
   async function make(gpu, over) {
-    building = true; clearPictures()
+    building = true; clearPictures(); const seed = id ? parseInt(id.slice(0, 8), 16) >>> 0 : visit
     const [width, height] = measure(), next = document.createElement("canvas")
     next.setAttribute("aria-hidden", "true")
     world?.dispose(); world = null // its last picture stays on the page meanwhile, and its memory is free for the next
@@ -399,9 +407,10 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     // swimming. Only a hidden page can spend whole frames preparing it.
     const last = canvas, idle = last ? null : () => document.hidden
     made = await openSea({canvas: next, width, height, scale, steady, comparedMs, work: report.work, idle, covered: () => $("tune")?.style.display !== "none" /* the welcome lies over the picture */, quality: weak ? "phone" : "strong",
-      seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : [seen.today(), ...seen.read(store)], doors: games?.parts}, breathe) // the same song built again opens the same way
+      seed, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : [seen.today(), ...seen.read(store)], doors: games?.parts}, breathe) // the same song built again opens the same way
     if (lost || over()) { made.dispose(); return }
-    report.say("made", {heard}); const at = place(); made.shift(from - at) // the song went on while the sea was built
+    report.say("made", {heard, ...(!key && {seed})}); // never the number of a song: a report names none
+    const at = place(); made.shift(from - at) // the song went on while the sea was built
     const present = async () => { // onto the page with it
       const check = () => {
         if (lost || leaving || over()) throw Error("Another picture is already on show or on its way")

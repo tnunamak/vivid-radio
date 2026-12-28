@@ -180,6 +180,17 @@ test("a stored score becomes one row for each sixtieth of a second", {skip: !exi
   const mean = (a, b) => rows.slice(a, b).reduce((s, r) => s + r.level, 0) / (b - a)
   assert.ok(mean(400, 700) > mean(40, 340), "loud is louder than quiet")
 })
+test("before Listen every visit draws a sea of its own, and an address can ask for one again", async () => {
+  const {visitSeed} = await alone("live.js"); let n = 0
+  const draw = () => [23, 4294967295, 5][n++]
+  assert.deepEqual([visitSeed("", draw), visitSeed("?sea=play", draw), visitSeed("?seed=x7", draw)], [23, 4294967295, 5])
+  assert.equal(visitSeed("?preview=1&seed=17", () => assert.fail("asked for, not drawn")), 17)
+  assert.ok(new Set(Array.from({length: 20}, () => visitSeed(""))).size > 15, "two visits do not open on the same sea")
+  assert.match(files["live.js"], /const visit = visitSeed\(location\.search\)/)
+  assert.match(files["live.js"], /seed = id \? parseInt\(id\.slice\(0, 8\), 16\) >>> 0 : visit\b/)
+  assert.match(files["live.js"], /\.\.\.\(!key && \{seed\}\)/, "a report never says which song")
+})
+
 test("the openings a listener saw last survive on the device, and damage counts as none", async () => {
   const {seen} = await import("data:text/javascript," + encodeURIComponent(files["live.js"].replace(/^import .*$/m, "const createSea = null, SILENCE = null")))
   const store = (kept => ({getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v }, kept}))({})
@@ -617,6 +628,13 @@ test("a gate that was not ready in time is left once, not flown to again and aga
   for (let i = 0; i < 60 && water.stage.id !== gate.id; i++) f.run(1)
   assert.equal(water.stage.id, gate.id, "the ride never chose it"); water.portal.missed = gate.id; water.portal.state = "away"
   f.run(.1); let again = 0; f.run(20, () => { again += water.stage.id === gate.id }); assert.equal(again, 0, "it flies to the empty place again")
+})
+test("on the way into the white room the ride takes the opening that stands now, not one that is gone from an old list", async () => {
+  const f = await flight({solid: WORLDS}), {water, frame, director} = f; f.run(6); const P = frame.lead.position, gate = (id, x) => ({id, kind: "wonder", x: P.x + x, y: P.y, z: P.z, radius: 9, focus: .6})
+  const gone = gate(4e11 + 6, 40), stands = gate(4e11 + 8, 60); water.places = (x, y, z, r, out) => { out.length = 0; out.push(gone, stands, ...WORLDS); return out.length }
+  water.portal = {state: "open", white: true, id: stands.id, lead: 0, cam: 0, call() {}}
+  Object.assign(director.guest, {on: true, from: frame.t, entered: 0, gate: -1, met: 0}); let wrong = 0, right = 0
+  f.run(8, () => { wrong += water.stage.id === gone.id; right += water.stage.id === stands.id }); assert.ok(right > 0, "the ride never took the opening"); assert.equal(wrong, 0, "it flew to one that is gone")
 })
 test("the view belongs to whoever touched it: nothing else turns it or brings it nearer, and it stays when the finger leaves", async () => {
   const f = await flight({solid: WORLDS}); f.run(6); const before = f.heading(); let own = 0; f.run(6, () => { own = Math.max(own, f.heading().angleTo(before)) }); assert.ok(own > .1, "the director does turn the untouched view, so this test can see it: " + own)

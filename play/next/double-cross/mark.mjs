@@ -63,7 +63,7 @@ uniform sampler2D sheet;
 in vec2 at; in vec4 ink; out vec4 color;
 void main() { color = vec4(ink.rgb, 1.)*ink.a*texture(sheet, at).a; }`];
 
-const FONT = "system-ui, sans-serif", ROW = 72, WIDE = 1024, TALL = 768;
+const FONT = "system-ui, sans-serif", ROW = 72, WIDE = 1024, LOW = 768, HIGH = 192, TALL = LOW + HIGH; // Below the words stand the ten figures once more, big.
 export const WORDS = ["Won by", "Red won by", "Draw", "Your biggest win!", "Your biggest win", "Level", "First to 21!", "Red cut", "You cut", "Red took", "You took", "fish!", "!", "Again", "Red remembers.", VIOLET, BEATEN, ...new Set(Object.values(SAYS).flatMap(q => q.split("\n")))];
 
 // All of them once, white on nothing. VEIL is a soft dark cushion.
@@ -80,9 +80,11 @@ export function sheet(paper) {
     cuts.set(word, { x: x / WIDE, y: y / TALL, w: w / WIDE, h: ROW / TALL, wide: (w - 8) / 52, room: w / ROW });
     x += w + 4;
   }
-  const soft = g.createRadialGradient(960, TALL - 36, 2, 960, TALL - 36, 34);
+  const soft = g.createRadialGradient(960, LOW - 36, 2, 960, LOW - 36, 34);
   soft.addColorStop(0, "#fff"); soft.addColorStop(.55, "#fffc"); soft.addColorStop(1, "#fff0");
-  g.fillStyle = soft; g.fillRect(924, TALL - 72, 72, 72);
-  cuts.set("veil", { x: 926 / WIDE, y: (TALL - 70) / TALL, w: 68 / WIDE, h: 68 / TALL });
+  g.fillStyle = soft; g.fillRect(924, LOW - 72, 72, 72);
+  cuts.set("veil", { x: 926 / WIDE, y: (LOW - 70) / TALL, w: 68 / WIDE, h: 68 / TALL });
+  const big = 52 * HIGH / ROW; g.fillStyle = "#fff"; g.font = `700 ${big}px ${FONT}`;
+  for (let i = 0; i < 10; i++) { const w = Math.min(100, Math.ceil(g.measureText(String(i)).width || 90) + 8); g.fillText(String(i), 102 * i + 4, LOW + HIGH / 2); cuts.set("big" + i, { x: 102 * i / WIDE, y: LOW / TALL, w: w / WIDE, h: HIGH / TALL, wide: (w - 8) / big, room: w / HIGH }); }
   return cuts;
 }

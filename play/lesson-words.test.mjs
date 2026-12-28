@@ -48,14 +48,14 @@ test("the check on the phone notices a command in that corner, and a lesson that
 async function rims(page, frame, buttons) {
   const line = await page.context().newCDPSession(page), missed = []; await frame.evaluate(() => { globalThis.clicks = []; addEventListener("click", e => { clicks.push(e.target); e.preventDefault(); e.stopImmediatePropagation(); }, true); });
   for (const button of buttons) { const it = frame.locator(button).first(), { x, y, width, height } = await it.boundingBox();
-    for (const [side, at] of Object.entries({ left: [x + 3, y + height / 2], right: [x + width - 3, y + height / 2], top: [x + width / 2, y + 3], bottom: [x + width / 2, y + height - 3] })) {
-      await line.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at[0], y: at[1] }] }); await page.waitForTimeout(100); await line.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await page.waitForTimeout(60);
+    for (const [side, at] of Object.entries({ left: [x + 2, y + height / 2], right: [x + width - 2, y + height / 2], top: [x + width / 2, y + 2], bottom: [x + width / 2, y + height - 2] })) {
+      await line.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at[0], y: at[1] }] }); await page.waitForTimeout(100); await line.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await page.waitForTimeout(300);
       if (!await it.evaluate(it => { const hit = clicks.length === 1 && it.contains(clicks[0]); clicks.length = 0; return hit; })) missed.push(button + " " + side);
     } }
   return missed;
 }
 const inside = page => page.frames().find(q => q !== page.mainFrame());
-test("a finger that holds Skip 3 px inside any edge of it presses it, in every game", real, async t => {
+test("a finger that holds Skip 2 px inside any edge of it presses it, in every game", real, async t => {
   const { start } = await glassOf(t), missed = {}; await Promise.all(LESSONS.map(async id => { const { page, close } = await start(id, { width: 390, height: 664 }); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.document.querySelector("#how")?.textContent === "Skip"); const all = await rims(page, inside(page), ["#how"]); if (all.length) missed[id] = all; await close(); })); assert.deepEqual(missed, {});
 });
 test("hitch: a finger that holds the rim of Skip skips the practice, and the other buttons of the page keep their rims, too", real, async t => {

@@ -21,7 +21,7 @@ export function body(THREE, {handGroup}) {
 
 // It stands in one empty colossal cell of garden's lattice out of nine, 312 m apart, and only the nearest is ever there.
 const WIDE = 104, TALL = 95.68, MID = -1.2 // the middle of the body, in its own units
-export function dwell(THREE, water, {inside, root, SIZE}) {
+export function dwell(THREE, water, {inside, root, SIZE, offered = () => true}) {
   const middle = new THREE.Vector3(1e6, 0, 0), found = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), back = new THREE.Matrix4(), RADIUS = 3.45 * SIZE
   const cell = (a, b, c, out) => { const j = b * 3, odd = (j & 1) * .5; return out.set((a * 3 + odd) * WIDE, j * TALL, (c * 3 + 2 + odd) * WIDE) }
   const ways = new Float32Array(8), touch = new Float32Array(8); let key = "", pace = 0, trial = -1, best = 1e9, seed = 0, facing = 0, base = 0
@@ -51,7 +51,7 @@ export function dwell(THREE, water, {inside, root, SIZE}) {
   const here = {id: "", x: 0, y: 0, z: 0, radius: RADIUS, kind: "wonder", seed: 0, focus: 1}
   const clear = (x, y, z) => { let d = around ? around(x, y, z) : 60; const m = middle, l = (x - m.x) ** 2 + (y - m.y) ** 2 + (z - m.z) ** 2; if (l > (RADIUS + d + 14) ** 2) return d; probe.set(x, y, z).applyMatrix4(back); return min(d, inside.distance(probe.x, probe.y, probe.z) * SIZE) }
   const spot = new THREE.Vector3(), places = (x, y, z, reach, out) => {
-    let n = others ? others(x, y, z, reach, out) : 0; if (typeof n !== "number") n = out.length; const id = nearest(x, y, z, spot), d = spot.distanceTo(probe.set(x, y, z)); if (d > reach) return n
+    let n = others ? others(x, y, z, reach, out) : 0; if (typeof n !== "number") n = out.length; const id = nearest(x, y, z, spot), d = spot.distanceTo(probe.set(x, y, z)); if (d > reach || !offered()) return n
     let i = n; const w = out[n] ?? {}; while (i > 0 && hypot(out[i - 1].x - x, out[i - 1].y - y, out[i - 1].z - z) > d) { out[i] = out[i - 1]; i-- } out[i] = w
     w.id = "figure:" + id; w.x = spot.x; w.y = spot.y; w.z = spot.z; w.radius = here.radius; w.kind = "wonder"; w.seed = id % 9973; w.focus = 1; return n + 1 }
   water.clear = clear; water.places = places

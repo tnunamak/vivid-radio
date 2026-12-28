@@ -29,7 +29,8 @@ float ns(vec3 p){vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   corners(i,low,high);
   vec4 h=mix(low,high,f.z); vec2 g=mix(h.xy,h.zw,f.y); return mix(g.x,g.y,f.x);}
 // Three octaves from one place that asks. The next octave is read from the last, so that a phone's compiler keeps the loop and does not copy ns three times.
-float fbm(vec3 p){vec3 o=vec3(1.,0.,.55); float s=0.; while(o.z>.1){s+=ns(p*o.x+o.y)*o.z; o=o.x<2.?vec3(2.1,7.,.28):o.x<4.?vec3(4.3,3.,.17):vec3(0.);} return s;}
+float octaves(vec3 p,bool one){vec3 o=vec3(1.,0.,one?1.:.55); float s=0.; while(o.z>.1){s+=ns(p*o.x+o.y)*o.z; o=one?vec3(0.):o.x<2.?vec3(2.1,7.,.28):o.x<4.?vec3(4.3,3.,.17):vec3(0.);} return s;}
+float fbm(vec3 p){return octaves(p,false);}
 vec3 corner(int j){return vec3(j==0||j==3?1.:-1.,j>1?1.:-1.,j==1||j==3?1.:-1.);} // of a tetrahedron, 0..3
 float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25;}
 `
@@ -44,7 +45,6 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),tile=p/${STORM_CELLS};
 export const SHARED = /* glsl */`
 varying vec2 v; uniform vec3 uEye,uE,uAxis,uDark,uMid,uLit,uLamp,uOuter,uNextC,uWin; uniform mat3 uCam; uniform float uAspect,uT,uBeats,uBeat,uR,uScale,uIn,uH,uNext,uNextH,uSeed,uTall;
 vec2 ball(vec3 o,vec3 d,float r){float b=dot(o,d),e=b*b-dot(o,o)+r*r; if(e<0.)return vec2(1e6,-1e6); e=sqrt(e); return vec2(-b-e,-b+e);}
-float torn(vec3 n){float w=fbm(n*2.3+uSeed); return (w-.5)*2.6+(fbm(n*7.+w*3.+uSeed)-.5)*.55+(ns(n*26.)-.5)*.07;}
 vec3 trace(vec3 ro,vec3 rd,out float T);
 float gFrom=0.,gFar=1e6; // the way that is known to be empty, and where the next place takes over: a ray need not walk either
 #ifdef FIRST
@@ -63,18 +63,30 @@ void main(){
   if(uIn<.5){
     vec2 b=ball(ro,rd,uR); if(b.x>1e5)discard; t0=max(b.x,0.);
     // The skin. It is closed far off. Near, it tears from the middle, and the torn wall shows its own thickness.
-    float reach=acos(clamp(uR/length(ro),0.,1.)),near=uR/length(ro),open=smoothstep(0.,1.,log(near/.15)/1.61)*2.95-1.0+.8*smoothstep(.45,.95,near); vec3 n=normalize(ro+rd*t0); float a=acos(clamp(dot(n,uE),-1.,1.))/reach+torn(n);
+    float reach=acos(clamp(uR/length(ro),0.,1.)),near=uR/length(ro),open=smoothstep(0.,1.,log(near/.15)/1.61)*2.95-1.0+.8*smoothstep(.45,.95,near); vec3 n=normalize(ro+rd*t0); float a=acos(clamp(dot(n,uE),-1.,1.))/reach; vec2 c=vec2(1e6); vec3 n2=n;
+    // One place asks for all the noise of the skin, one step after the other: a phone's compiler copies the noise for each place that asks.
+    // 0..2 how it is torn, 3..8 where it is whole, 9 how thick the wall is behind a tear, then 0..2 again for that wall, 10 its grain.
+    float a2=0.,w=0.,x=0.,fold=0.,grain=0.,vein=0.,wave=0.,band=0.,pleat=0.; bool behind=false;
+    for(int j=0;j<11;){
+      vec3 by=vec3(j==0?2.3:j==1||j==3?7.:j==2?26.:j==4?46.:j==5?9.:j==6||j==8?3.:j==9?6.:30.); if(j==7)by=vec3(2.,8.,2.);
+      vec3 p=(behind?n2:n)*by; float plus=j==0||j==8?uSeed:j==1?w*3.+uSeed:j==3?uSeed*2.:j==5?4.:j==6?uT*.1:j==9?uSeed*3.:0.;
+      if(j==7){p.y+=2.*wave; plus=uSeed;}
+      float h=octaves(p+plus,j==2||j==4||j==5||j==6||j==10); int next=j+1;
+      if(j==0)w=h; else if(j==1)x=(w-.5)*2.6+(h-.5)*.55;
+      else if(j==2){x+=(h-.5)*.07; if(behind){a2=acos(clamp(dot(n2,uE),-1.,1.))/max(reach,.35)+x+.02; next=a2>open?10:11;}else{a+=x; next=a>open?3:9;}}
+      else if(j==3)fold=h; else if(j==4)grain=h; else if(j==5){vein=1.-abs(2.*h-1.); if(K!=2)next=11;} else if(j==6)wave=h; else if(j==7)band=h; else if(j==8){pleat=h; next=11;}
+      else if(j==9){c=ball(ro,rd,uR*(.995-.20*smoothstep(.30,.72,h))); a2=a+2.5*smoothstep(.36,.62,h)*smoothstep(.95,.25,near); if(c.x<1e5){n2=normalize(ro+rd*c.x); behind=true; next=0;}else next=a2>open?10:11;}
+      else grain=h;
+      j=next;
+    }
     if(a>open){
-      float mu=max(dot(n,-rd),0.),fold=fbm(n*7.+uSeed*2.),grain=ns(n*46.),vein=1.-abs(2.*ns(n*9.+4.)-1.); vec3 key=normalize(uCam*vec3(-.55,.6,.45)); float lit=.18+.82*max(dot(n,key)*.7+.3,0.);
+      float mu=max(dot(n,-rd),0.),lit=.18+.82*max(dot(n,normalize(uCam*vec3(-.55,.6,.45)))*.7+.3,0.);
       float lip=a-open; vec3 body=mix(uOuter*.06+uMid*.45,uOuter*.55+uMid*.5,smoothstep(.35,.75,fold))*(.65+.45*grain)*lit; body*=.45+.9*pow(vein,3.); body+=uLit*.30*pow(vein,8.)*mu;
       body+=(uLit*.8+uLamp*.3)*(exp(-lip/.05)*.9+exp(-lip/.30)*.22)*(K==1?.5:.85)+uOuter*pow(1.-mu,3.)*.35;       // light from within comes through where it is thin
-      if(K==2){float band=fbm(vec3(n.x*2.,n.y*8.+2.*ns(n*3.+uT*.1),n.z*2.)+uSeed),far=smoothstep(1.5,.3,uH); float pleat=abs(sin(atan(n.z,n.x)*9.+1.6*fbm(n*3.+uSeed))),core=pow(mu,2.6); vec3 warm=mix(uLamp*uLamp*vec3(.50,.32,.40),uLamp*1.15+uLit*.12,core*(.55+.45*pleat)); body=mix(body,warm*(.30+.9*core)*(.45+.95*smoothstep(.3,.72,band))*(.55+.45*smoothstep(.0,.35,pleat)),far*.85+.1);}              // the lamp is lit
+      if(K==2){float far=smoothstep(1.5,.3,uH); pleat=abs(sin(atan(n.z,n.x)*9.+1.6*pleat)); float core=pow(mu,2.6); vec3 warm=mix(uLamp*uLamp*vec3(.50,.32,.40),uLamp*1.15+uLit*.12,core*(.55+.45*pleat)); body=mix(body,warm*(.30+.9*core)*(.45+.95*smoothstep(.3,.72,band))*(.55+.45*smoothstep(.0,.35,pleat)),far*.85+.1);}              // the lamp is lit
       body=mix(uNextC*0.+uOuter*.9+uLamp*float(K==2),body,smoothstep(.012,.06,uH)); skin=vec4(body*(K==1?.55:.8),1.);
-    }else{ // only through a tear do we see the wall behind
-      float rag=fbm(n*6.+uSeed*3.); vec2 c=ball(ro,rd,uR*(.995-.20*smoothstep(.30,.72,rag))); float a2=a+2.5*smoothstep(.36,.62,rag)*smoothstep(.95,.25,near); vec3 n2=n; if(c.x<1e5){n2=normalize(ro+rd*c.x); a2=acos(clamp(dot(n2,uE),-1.,1.))/max(reach,.35)+torn(n2)+.02;}
-      if(a2>open){
-        float lip=a2-open; skin=vec4((uLit*.75+uLamp*.35)*(.25+.75*exp(-lip/.10))*(.55+.6*ns(n2*30.)),1.); if(c.x<1e5)t0=c.x;
-      }
+    }else if(a2>open){ // only through a tear do we see the wall behind
+      float lip=a2-open; skin=vec4((uLit*.75+uLamp*.35)*(.25+.75*exp(-lip/.10))*(.55+.6*grain),1.); if(c.x<1e5)t0=c.x;
     }
     skin.rgb*=mix(1.,.20,smoothstep(.30,.80,near)); // the rags fall into shade as they come up to the eye, so none leaves the picture as a flash
   }
@@ -136,14 +148,17 @@ vec3 trace(vec3 o,vec3 rd,out float T){
     vec3 N=vec3(0.); for(int j=0;j<6;j++){vec3 w=corner(j); float m=map(q+(j<4?w*e:j==4?vec3(0.):N*.45)); if(j<4)N+=w*rough(q+w*e,m); else if(j==4){cc=gC;r=gR;h=gH;N=normalize(N);} else ao=clamp(m/.45,0.,1.);} // one place asks, see the storm
     float mu=clamp(dot(N,-rd),0.,1.),f=pow(1.-mu,3.); vec3 L=normalize(-q),key=normalize(uCam*vec3(-.5,.7,.25));
     vec3 rr=refract(rd,N,.90); float chord=2.*max(-dot(rr,q-cc),.02)*1.; vec2 nu=ball(q-cc,rr,r*.44);
-    float g1=fbm((q+rr*.18)*vec3(3.,5.,3.)+h*9.),g2=fbm((q+rr*.55)*2.6+h*5.); vec3 hue=mix(mix(uLit,uLamp,h*h*.5),uMid*2.6+uLit*.25,step(.62,fract(h*5.3))*.75); float dots=smoothstep(.74,.90,ns((q+rr*.10)*15.))+.7*smoothstep(.76,.9,ns((q+rr*.35)*11.)); // grains swim at two depths under the wall
+    float g1=0.,g2=0.,dots=0.,gleam=0.;
+    for(int j=0;j<5;j++){float m=octaves(j==0?(q+rr*.18)*vec3(3.,5.,3.)+h*9.:j==1?(q+rr*.55)*2.6+h*5.:j==2?(q+rr*.10)*15.:j==3?(q+rr*.35)*11.:q*9.,j>1); // again one place that asks
+      if(j==0)g1=m; else if(j==1)g2=m; else if(j==2)dots=smoothstep(.74,.90,m); else if(j==3)dots+=.7*smoothstep(.76,.9,m); else gleam=m;} // the dots: grains swim at two depths under the wall
+    vec3 hue=mix(mix(uLit,uLamp,h*h*.5),uMid*2.6+uLit*.25,step(.62,fract(h*5.3))*.75);
     float inside=nu.x<1e5?max(nu.x,0.):chord,thick=1.-exp(-inside*1.35*(.45+1.2*g2*g2));
     float near=1./(1.+dot(q,q)*.10),key1=max(dot(N,key)*.6+.4,0.),lampward=max(dot(N,L)*.55+.45,0.);
     vec3 gel=(mix(uMid*.40,hue*.50,smoothstep(.25,.85,g1)*.6)+hue*dots*.42)*(key1*.80+.07+lampward*near*1.9);
     c=mix(back(q,rr,R)*mix(vec3(1.),hue,.4),gel,thick);
     if(nu.x<1e5){ vec3 p=q-cc+rr*nu.x,m=normalize(p); float knots=smoothstep(.34,.72,ns(p*13./r+h*20.)*.6+ns(p*31./r)*.4),mm=clamp(dot(m,-rr),0.,1.);
       vec3 seed=mix(uDark+uMid*.20,mix(uMid*1.1,uLamp,.18),knots*.8)*(.35+.8*max(dot(m,key),0.))+uLit*.35*pow(1.-mm,2.); c=mix(c,seed,exp(-max(nu.x,0.)*.8)*smoothstep(0.,.35,mm)); }
-    c*=mix(.22+.78*ao,1.,f); c+=hue*f*(.22+.75*near)*(.4+.6*ao)+vec3(1.,.9,.8)*pow(max(dot(N,normalize(key-rd)),0.),36.)*.16*(.4+ns(q*9.));
+    c*=mix(.22+.78*ao,1.,f); c+=hue*f*(.22+.75*near)*(.4+.6*ao)+vec3(1.,.9,.8)*pow(max(dot(N,normalize(key-rd)),0.),36.)*.16*(.4+gleam);
     c=mix(bg,c,exp(-max(t-1.,0.)/(R*.75+4.)));
   }
   // The cell that holds the way on. Its wall is only a film, and we pass through it.
@@ -233,7 +248,8 @@ float cloud(vec3 n,int fine){
   return h+1.25*exp(-pow((r-1.35)/.36,2.))*(.35+1.1*f);
 }
 float well(vec3 n){float ax=dot(n,uAxis); return ax>0.?smoothstep(.33,.17,length(n-uAxis*ax)):0.;}
-float map(vec3 q,int fine){vec3 e=q+uAxis*.385; float l=length(e); if(l>RP+.16)return l-RP-.12; vec3 n=e/l; float w=well(n); float wall=w*(1.-w)*4.; if(wall>.02&&fine>0){vec3 s=swirl(q,l*14.); wall*=.022*heap(s*19.)+.011*heap(s*43.)+(fine>1?.005*heap(s*100.):0.);}else wall*=.018; return l-RP-.052*cloud(n,fine)*(1.-.6*w)+w*w*.17-wall;}
+float over=0.; // the height of the cloud where map() last looked
+float map(vec3 q,int fine){vec3 e=q+uAxis*.385; float l=length(e); if(l>RP+.16)return l-RP-.12; vec3 n=e/l; float w=well(n); float wall=w*(1.-w)*4.; if(wall>.02&&fine>0){vec3 s=swirl(q,l*14.); wall*=.022*heap(s*19.)+.011*heap(s*43.)+(fine>1?.005*heap(s*100.):0.);}else wall*=.018; over=cloud(n,fine); return l-RP-.052*over*(1.-.6*w)+w*w*.17-wall;}
 vec3 back(vec3 rd){float n=fbm(rd*2.3+uSeed),m=fbm(rd*vec3(3.,9.,3.)+n*2.); return mix(uDark,uMid*.55,smoothstep(.35,.8,n*.6+m*.5))+uLit*.10*pow(m,3.);}
 vec3 trace(vec3 o,vec3 rd,out float T){
   vec3 C=-uAxis*.385,e=o-C; vec2 b=ball(e,rd,RP+.16); vec3 side=normalize(cross(uAxis,vec3(.15,1.,.1))),sun=normalize(side*.95+uAxis*.16+vec3(0.,.25,0.)); T=1e4;
@@ -243,21 +259,27 @@ vec3 trace(vec3 o,vec3 rd,out float T){
   if(!got&&t<far&&d<.05)got=true; if(!got)return c;
   T=t; vec3 q=o+rd*t; float s=.0006+.0016*t; // One place asks for the cloud's height near the point met, eleven times: a phone's compiler copies all of the cloud for each place that asks.
   vec3 N=vec3(0.),n=normalize(q-C); float d0=0.,sh=1.,hollow=0.;
-  for(int j=0;j<11;j++){
+  for(int j=0;j<12;j++){
     vec3 w=corner(j); float i=float(j-4),g=.010+.0052*i*i; // 0..3 the slope, 4..9 the shade from the coarse surface under us, or its difference from the fine one paints patches, 10 the hollow
-    float m=map(q+(j<4?w*s:j==4?vec3(0.):j<10?sun*g:n*.03),j<4?2:j<10?0:1);
-    if(j<4)N+=w*m; else if(j==4)d0=m; else if(j<10)sh=min(sh,clamp(.72+(m-d0)/g*1.1,0.,1.)); else hollow=clamp((m-d)/.03,0.,1.);
+    float m=map(j==11?C+n*RP:q+(j<4?w*s:j==4?vec3(0.):j<10?sun*g:n*.03),j<4?2:j<10?0:1);
+    if(j<4)N+=w*m; else if(j==4)d0=m; else if(j<10)sh=min(sh,clamp(.72+(m-d0)/g*1.1,0.,1.)); else if(j==10)hollow=clamp((m-d)/.03,0.,1.);
   }
   N=normalize(N);
-  float h=cloud(n,1),hole=well(n),wrap=max(dot(normalize(N+n*.45),sun)*.62+.38,0.),up=dot(n,sun),dusk=smoothstep(-.18,.35,up);
-  sh=sh*sh*(3.-2.*sh)*(1.-.88*smoothstep(.25,.8,hole)); vec3 tq=swirl(q,1.3*log(max(length(q),.03))); float fluff=ns(tq*34.)*.45+ns(tq*83.+3.)*.33+ns(tq*190.)*.22; vec3 tops=mix(uLit,vec3(1.35,1.22,1.15),.40)*.60*mix(vec3(1.),vec3(1.08,.62,.55),smoothstep(.55,.0,up)),shade=(uMid*1.2+uLit*.05)*(.7+.7*hollow);
+  float h=over,hole=well(n),wrap=max(dot(normalize(N+n*.45),sun)*.62+.38,0.),up=dot(n,sun),dusk=smoothstep(-.18,.35,up);
+  sh=sh*sh*(3.-2.*sh)*(1.-.88*smoothstep(.25,.8,hole)); vec3 tq=swirl(q,1.3*log(max(length(q),.03))); 
+  float fluff=0.,land=0.,grid=0.,town=0.,bolt=0.,flash=0.;
+  for(int j=0;j<8;){ // again one place that asks
+    vec3 p=j==0?tq*34.:j==1?tq*83.+3.:j==2?tq*190.:j==3?n*5.2+uSeed+8.:j==4?n*150.:j==5?n*22.+3.:j==6?vec3(uT*1.7,2.,uSeed):n*3.+floor(uT*.8)*5.;
+    float m=octaves(p,j!=3); if(j<3)fluff+=m*(j==0?.45:j==1?.33:.22); else if(j==3)land=m; else if(j==4)grid=m; else if(j==5)town=m; else if(j==6)bolt=m; else flash=m; j++;
+  }
+   vec3 tops=mix(uLit,vec3(1.35,1.22,1.15),.40)*.60*mix(vec3(1.),vec3(1.08,.62,.55),smoothstep(.55,.0,up)),shade=(uMid*1.2+uLit*.05)*(.7+.7*hollow);
   vec3 cl=mix(shade*(.22+.5*dusk),tops*.80,wrap*sqrt(wrap)*sh*dusk*(.55+.60*fluff))*(.70+.50*fluff)*(.35+.65*hollow)*(.62+.38*max(smoothstep(.0,1.3,h),hole)); cl+=uLit*.22*pow(1.-max(dot(N,-rd),0.),3.)*dusk;
   // Under the cloud: a dark sea, shores, and the lamps of towns along them.
-  float land=fbm(n*5.2+uSeed+8.),shore=smoothstep(.09,.0,abs(land-.52)),grid=ns(n*150.),fade=smoothstep(.0032,.0010,t*.0013),lamps=mix(.10,smoothstep(.70,.90,grid),fade)*smoothstep(.40,.62,ns(n*22.+3.));
+  float shore=smoothstep(.09,.0,abs(land-.52)),fade=smoothstep(.0032,.0010,t*.0013),lamps=mix(.10,smoothstep(.70,.90,grid),fade)*smoothstep(.40,.62,town);
   vec3 low=mix(vec3(.004,.030,.075)+uDark*.5,vec3(.05,.10,.09)+uMid*.22+uLit*.04,smoothstep(.50,.56,land))*(.35+.8*dusk*sh)+uLamp*lamps*(shore+.35*step(.52,land))*1.5+uLit*.35*dusk*pow(max(dot(reflect(rd,n),sun),0.),24.)*step(land,.5);
   c=mix(low,cl,max(smoothstep(.02,.30,h),smoothstep(.0,.25,hole)));
   float dl=length(q); c+=mix(uMid,uLit,.3)*uWin*max(dot(N,-q/dl)*.6+.4,0.)*(.006/(.008+dl*dl))*(.15+.85*hollow)*(1.+1.2*hole);       // the light of the world in the eye climbs its wall
-  float bolt=ns(vec3(uT*1.7,2.,uSeed)); c+=uLit*.55*smoothstep(.74,.92,bolt)*smoothstep(.55,.75,ns(n*3.+floor(uT*.8)*5.))*h*(1.-dusk); // far weather, slow and soft
+  c+=uLit*.55*smoothstep(.74,.92,bolt)*smoothstep(.55,.75,flash)*h*(1.-dusk); // far weather, slow and soft
   return mix(bg,c*.44,mix(1.,exp(-t/2.2),.55))+uMid*.16*day*pow(1.-max(dot(n,-rd),0.),2.); // under the bend of the film curve, or the relief burns flat
 }
 `

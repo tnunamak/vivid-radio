@@ -143,7 +143,7 @@ void main() {
 }`];
 
 export const water = [whole, pool + `
-uniform sampler2D land, waves, glow; uniform float t, before; uniform vec4 ray, dusk; // dusk: the water that runs from a place, how far, and whether it is the violet one. before: the one that was there.
+uniform sampler2D land, waves, glow; uniform float t, before; uniform vec4 ray, dusk, dim; // dusk: the water that runs from a place, how far, and whether it is the violet one. before: the one that was there.
 in vec2 p; out vec4 color;
 // A great ray, far below. Its wings beat slowly.
 float wings(vec2 v) {
@@ -183,6 +183,7 @@ void main() {
   float foam = smoothstep(.22, .30, edge)*smoothstep(.50, .36, edge)*(.30+1.1*one.a*two.a*2.);
   c += vec3(.42, .33, .33)*foam*mix(1., .55, q.y < .5 ? 1. : 0.);
   c += mix(vec3(.30, .75, .80), vec3(.72, .42, 1.), dusk.w)*rim*.75;
+  c *= 1.-dim.w*smoothstep(dim.z, dim.z+150., distance(p, dim.xy)); // The last touch of a match: all but its place gets dark.
   color = vec4(c, 1.);
 }`];
 export const painted = { land, waves };
