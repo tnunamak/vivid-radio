@@ -870,7 +870,7 @@ test("looking for nearby reefs builds only the ones the camera can reach", async
 test("the helper means the same world as the page, and carves the same mesh", async () => {
   const {createAtlas, carve} = await import("../public/sea/garden-worlds.js"), run = work => { let r; do r = work.next(); while (!r.done); return r.value }
   const page = createAtlas(11), near = []; page.each(0, 0, 0, 90, w => near.push(w)); const w = near.find(w => !w.vast && w.recipe !== w.kind), told = JSON.parse(JSON.stringify(w.cell)), sent = []
-  globalThis.postMessage = m => sent.push(m); await import("../public/sea/garden-carver.js"); globalThis.onmessage({data: {seed: 11, n: 7, cell: told, fineness: .6, sun: [0, 1, 0]}}); delete globalThis.onmessage; delete globalThis.postMessage
+  globalThis.postMessage = m => sent.push(m); const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)}); await import("../public/sea/garden-carver.js"); hooks.deregister(); globalThis.onmessage({data: {seed: 11, n: 7, cell: told, fineness: .6, sun: [0, 1, 0]}}); delete globalThis.onmessage; delete globalThis.postMessage
   const here = run(carve(w.form, .6, {sun: [0, 1, 0]})); assert.equal(sent[0].n, 7); assert.ok(here.count > 100); assert.deepEqual(sent[0].solid.position, here.position); assert.deepEqual(sent[0].solid.index, here.index)
 })
 test("a sheet that is bent says how thin it is, or the giant ones come out in rags", async () => {
