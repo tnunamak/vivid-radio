@@ -13,7 +13,7 @@ export const PICTURES = 20, COUNTED = 5
 export const mayAsk = ({portal, door, dive, plane, temple}) => !!portal && !portal.lead && !portal.cam && portal.ink !== 1 && !door?.stage && !dive?.active && !(dive?.k > 0) && !plane?.active && !temple?.on
 /** What somebody reads whose match was broken off with its sea. Nobody has won or lost. */
 export const soFar = ([you, ...others]) => you > Math.max(...others) ? "You were ahead" : you > 0 ? "You had " + you : "The sea moved on"
-export const FLY = 98 / 60, UNDER = 34 // seconds a number takes to its owner and on to the score; how far below a score it stays, so that both can be read
+export const FLY = 98 / 60, LEADS = 36, FLIES = 38, UNDER = (LEADS + FLIES) / 2 + 1 // seconds a number takes to its owner and on to the score; how large the best score is, and a number that sets out; how far below a score it stays, so that they never touch, also beside a swimmer at the top
 const soft = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v) }, NAMES = ["You", "Blue", "Gold"], COLOURS = ["#ff8f7e", "#6cc9f5", "#f0c84e"], SCORES = [[200, 34], [80, 34], [320, 34]]
 
 /** What one reads at the end: always your own distance. Whoever shares the most has won by the rules, and a loss is never by nothing. */
@@ -141,9 +141,9 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, p
     const k = box.height / part.high, at = (x, y) => onPage(x, y, box, part.high), show = part.shown, waits = view.phase === "ready" || view.phase === "asking", edge = MIDDLE - part.high / 2 + (out.offsetTop - 8 + (view.phase === "over" ? 52 * soft(view.over / .2) : 0)) / k; let first = -1, best = 0
     const held = [0, 0, 0]; for (const f of fly) if (t - f.at < FLY) held[f.who] += f.n
     for (let i = 0; i < 3; i++) { const n = view.scores[i] - held[i]; if (n > best) { best = n; first = i } }
-    for (let i = 0; i < 3; i++) { const [x, y] = at(SCORES[i][0], edge + SCORES[i][1]), best = view.phase === "over" ? view.winner : first; put(scores[i], String(view.scores[i] - held[i]), x, y, (i === best ? 36 : 21) / 40 * k, waits ? 0 : show, COLOURS[i]) }
+    for (let i = 0; i < 3; i++) { const [x, y] = at(SCORES[i][0], edge + SCORES[i][1]), best = view.phase === "over" ? view.winner : first; put(scores[i], String(view.scores[i] - held[i]), x, y, (i === best ? LEADS : 21) / 40 * k, waits ? 0 : show, COLOURS[i]) }
     const {heart} = part, [hx, hy] = at(heart.x, heart.y - 1); put(stake, String(view.heart.stake), hx, hy, (view.heart.stake > 99 ? 19 : 24) / 40 * k, view.heart.stake > 0 && view.heart.holder >= 0 ? show : 0)
-    for (const f of fly) { const age = t - f.at; if (age >= FLY) { put(f, null, 0, 0, 1, 0); continue } const p = (part.us ?? view.swimmers)[f.who], low = edge + SCORES[f.who][1] + UNDER, under = (x, y) => at(x, Math.max(low, y)), mine = under(p.x, p.y - 44), [x, y, s] = flight(age, f.own ? mine : under(...f.from), mine, under(SCORES[f.who][0], low)); put(f, "+" + f.n, x, y, 38 / 40 * k * s, show * Math.min(1, (FLY - age) * 6), COLOURS[f.who]) }
+    for (const f of fly) { const age = t - f.at; if (age >= FLY) { put(f, null, 0, 0, 1, 0); continue } const p = (part.us ?? view.swimmers)[f.who], low = edge + SCORES[f.who][1] + UNDER, under = (x, y) => at(x, Math.max(low, y)), mine = under(p.x, p.y - 44), [x, y, s] = flight(age, f.own ? mine : under(...f.from), mine, under(SCORES[f.who][0], low)); put(f, "+" + f.n, x, y, FLIES / 40 * k * s, show * Math.min(1, (FLY - age) * 6), COLOURS[f.who]) }
     if (waits) { const p = (part.us ?? view.swimmers)[0], [x, y] = at(p.x + (p.x > 260 ? -80 : 80), p.y - 6); put(you, "You", x, y, 34 / 40 * k, show) } else put(you, null, 0, 0, 1, 0)
     // The end: who has won and by how much, and one thing to do. Whoever has lost can go on at once.
     const over = view.phase === "over", {winner} = view, comes = over ? soft((view.over - (winner ? .3 : .8)) / .2) : 0, looks = view.phase === "asking" && !world.water.match?.ready && since > 1
