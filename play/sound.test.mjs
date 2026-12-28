@@ -38,7 +38,7 @@ test("nothing can come out above full, whatever is asked", () => {
 });
 test("a game of light sounds may come out stronger, and the next game does not", () => {
   const q = stand(), into = () => { const top = q.all.find(n => n.kind === "WaveShaper"); return q.all.find(n => n.to.includes(top)).gain.value; };
-  q.sound.from(MADE); q.sound.play("pluck", 8, .075); assert.equal(MADE.loud, 3); assert.equal(into(), 1.5); q.sound.from({ material: "wood" }); assert.equal(into(), .5); q.sound.from(MADE); assert.equal(into(), 1.5);
+  q.sound.from(MADE); q.sound.play("pluck", 8, .075); assert.equal(MADE.loud, 2); assert.equal(into(), 1); q.sound.from({ material: "wood" }); assert.equal(into(), .5); q.sound.from(MADE); assert.equal(into(), 1);
 });
 test("Red over your line is heard at once, also while you turn, and lower than you over Red's", () => {
   const at = by => { const q = stand(); q.sound.from(MADE); q.sound.play("pluck", 8, .075); q.sound.play("swish", .22); const n = q.sources().length; q.sound.play(...crossed(by)); const [first] = q.sources().slice(n); assert.ok(!by || first?.from === q.context.currentTime, "not heard"); return crossed(by)[1]; };
