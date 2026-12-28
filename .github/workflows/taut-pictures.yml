@@ -1,0 +1,32 @@
+# Still pictures of a rival's thread in the real sea, for looking at. Only on this branch.
+name: taut pictures
+on:
+  push:
+    branches: [game-taut-pictures]
+permissions:
+  contents: read
+jobs:
+  shoot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx playwright-core install --with-deps chromium
+      # jobs.txt: what each machine draws, a line for each.
+      - run: |
+          mkdir -p out
+          timeout 1500 node scripts/taut-pictures/shoot.mjs out $(sed -n "${{ matrix.group }}p" scripts/taut-pictures/jobs.txt) | tee out/log-${{ matrix.group }}.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-${{ matrix.group }}
+          path: out

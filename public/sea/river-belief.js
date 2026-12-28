@@ -3,12 +3,22 @@
 //
 //   water.river.belief = createBelief(memory)   from the page, when a match with a memory begins (play/heart/river/remembers.mjs: tells(i), drop(i)). Without it the river is drawn as before.
 //   water.river?.belief?.show({...})            from river.js, once in every picture, between its last ribbon and lines.end(). While there is a belief river.js draws no ribbon of its own.
+const BOW = 30 // how far the slack thread is pulled to either side; it hangs half as far
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), GOES = .12, WHOLE = .58, HEAD = 40
 /** How the sea's body takes it, as its drive (life-dream.js): 0 to 2 is swimming, above it the wings fold. g: 0 swims, 1 is folded. */
 export const driveOf = (g, swims) => { const q = Math.min(1, g / .15), more = Math.max(0, (g - .15) / .85); return swims + (2 - swims) * q + 2 * more }
 export function createBelief(memory) {
-  const all = [null, 1, 2].map(i => i && {g: 0, sign: 0, age: 0, x: 0, y: 0}); let before = 0
+  const all = [null, 1, 2].map(i => i && {g: 0, sign: 0, age: 0, x: 0, y: 0, grip: 0, last: 0}); let before = 0
   return {
+    /** WHETHER THE RIVAL THAT HOLDS THE HEART WILL LET GO WHEN YOU STRIKE, told by its thread. Loose: it hangs in a slack bow, and the rival lets it slip. Tight: it is wound round the body and drawn straight, and the rival holds on.
+     *  From a to z, u is its direction. hot, warn: where on it the white of a strike begins, and how much of it there is. The middle of the slack thread stays where a strike goes. */
+    thread({line, LINE, i, t, ax, ay, zx, zy, ux, uy, tower, wide, colour, light, hot, warn}) {
+      const s = all[i], dt = clamp(t - s.last, 0, .1), to = memory.holds?.(i) ? 1 : 0; s.grip = t - s.last > .5 ? to : s.grip + (to - s.grip) * (1 - Math.exp(-dt * 9)); s.last = t
+      const g = s.grip, bow = BOW * (1 - g), one = bow * (1 + .25 * Math.sin(t * 2.6)), two = bow * (1 + .25 * Math.sin(t * 2.6 + 1.7)), hum = g * .9 * Math.sin(t * 95), nx = -uy, ny = ux, X = zx - ax, Y = zy - ay
+      const px = ax + X * .25 + nx * (one + hum), py = ay + Y * .25 + ny * (one + hum), qx = ax + X * .75 - nx * (two - hum), qy = ay + Y * .75 - ny * (two - hum), mx = (px + qx) / 2, my = (py + qy) / 2, w = wide * (1 + .35 * g), l = light * (1 + .5 * g)
+      line(LINE, ax, ay, px, py, mx, my, w, w, colour, l, 1, hot * 2, warn * 2); line(LINE, mx, my, qx, qy, zx, zy, w, w, colour, l, 1, hot * 2 - 1, warn * 2)
+      if (g > .05) for (let j = 0; j < 3; j++) { const c = j * 10 - 14, h = (23 - 3 * Math.abs(j - 1)) * g, x = tower.x + ux * c, y = tower.y + uy * c; line(LINE, x - nx * h, y - ny * h, x + ux * 13, y + uy * 13, x + nx * h, y + ny * h, 4.2, 4.2, colour, l * 1.5, g) }
+    },
     /** All of it is river.js's own. us: the three as they are drawn, seen: where a rival is drawn when it gives way, heart: {x, y, holder}, at: how far down the line a strike aims. over: the match is over. */
     show({line, rivals, seen, us, heart, at, t, over, f, Y, v, w, point, SIGN, COLOURS}) {
       const dt = clamp(t - before, 0, .1), tower = heart.holder < 0 ? null : us[heart.holder]; before = t

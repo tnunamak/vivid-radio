@@ -1,0 +1,6 @@
+film loose:5:4:1:1
+film tight:5:4:1:1
+film loose:11:5:2:-1
+film tight:11:5:2:-1
+film loose:3:3:2:1
+film tight:3:3:2:1
