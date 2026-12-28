@@ -7,6 +7,7 @@ import { engraving, OPEN, teamColour, triangles } from "./moon.mjs";
 import { silkOf } from "./divers.mjs";
 import { asleep, call, far, heedless, leads, practice, say, slide, worth } from "./first.mjs";
 import { foreground } from "./picture.mjs";
+import { altitude } from "./meeting.mjs";
 import { K, ocean, start, step, throwPath } from "./rules.mjs";
 import { carried, crossing, offer, parting } from "./signals.mjs";
 import { shower } from "./shower.mjs";
@@ -155,7 +156,7 @@ test("both open hands point toward the side that takes the offered partner", () 
 test("the red scarf stays red when the moon turns a lone diver into a shadow", () => {
   const s = start(521), [hero, stranger] = s.bodies, group = choreography();
   s.awake = true; s.focus = null;
-  for (const p of [hero, stranger]) Object.assign(p, { x: s.moon, y: K.moon });
+  for (const p of [hero, stranger]) Object.assign(p, { x: s.moon, y: altitude(s) });
   group.reset(s);
   const v = lens(s, 400, 731);
   function red(b) {
@@ -174,7 +175,7 @@ test("the red scarf stays red when the moon turns a lone diver into a shadow", (
 test("only the player has the light forked ribbon, even when everyone wears the same shadow", () => {
   const s = start(8), group = choreography();
   s.awake = true; s.focus = null;
-  for (const b of s.bodies) Object.assign(b, { x: s.moon, y: K.moon });
+  for (const b of s.bodies) Object.assign(b, { x: s.moon, y: altitude(s) });
   group.reset(s);
   const v = lens(s, 400, 720);
   for (const m of group.dancers) {
@@ -293,8 +294,8 @@ test("the moon keeps two places for the whole race, and each is filled only whil
     assert.equal(engraving(g, s, v, group.dancers[0], 1.83), 1); return inside.map(m => [...m].sort((a, b) => b[1] - a[1])[0][0]); };
   const suit = 0xff5935, partner = silkOf(b), put = (q, y) => Object.assign(q, { x: s.moon, y, vx: 0, vy: 0 });
   assert.deepEqual(colours(), [OPEN, OPEN]); s.awake = true; s.tick = 900; assert.deepEqual(colours(), [OPEN, OPEN], "also long after the start");
-  put(p, K.moon); let now = colours(); assert.equal(now[0], suit); assert.notEqual(now[1], partner, "alone, the other stays empty");
-  put(b, K.moon); assert.notEqual(colours()[1], partner, "a stranger fills nothing"); s.grip = { id: 1 }; assert.deepEqual(colours(), [suit, partner]); put(p, 12); assert.deepEqual(colours(), [OPEN, partner]);
+  put(p, altitude(s)); let now = colours(); assert.equal(now[0], suit); assert.notEqual(now[1], partner, "alone, the other stays empty");
+  put(b, altitude(s)); assert.notEqual(colours()[1], partner, "a stranger fills nothing"); s.grip = { id: 1 }; assert.deepEqual(colours(), [suit, partner]); put(p, 6); assert.deepEqual(colours(), [OPEN, partner]);
 });
 
 test("sliding back is told once where it ends, by as much as the metres at the moon grew, and a short slide is not", () => {
@@ -305,7 +306,7 @@ test("sliding back is told once where it ends, by as much as the metres at the m
 
 test("over many races nobody is scolded for a throw that the page has just ordered, and its metres are told", () => {
   let scolded = 0, saved = 0;
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 80; i++) {
     let r = i * 31 + 7; const rnd = () => (r = r * 1103515245 + 12345 & 0x7fffffff) / 0x7fffffff, s = start(100005 + i * 7919, { level: 1 + i % 18 }), left = heedless(); let stage = 0, t = 0, wait, far, long, thrown = -999;
     while (!s.over && s.tick < 9000) {
       const rows = []; t++;
@@ -328,7 +329,7 @@ test("a figure is cut into triangles that cover it once, whichever way round it 
 test("alone in the moon, the hand that is ringed is the one that the race then brings", () => {
   let found = 0;
   for (let seed = 1; seed < 60 * 7919 && found < 12; seed += 7919) {
-    const s = start(seed, { level: 1 }), group = choreography(); s.awake = true; s.bodies[1].wait = 9999; Object.assign(s.bodies[0], { x: s.moon, y: K.moon - 1, vx: 0, vy: 9 }); group.reset(s); let told = null;
+    const s = start(seed, { level: 1 }), group = choreography(); s.awake = true; s.bodies[1].wait = 9999; Object.assign(s.bodies[0], { x: s.moon, y: altitude(s) - 1, vx: 0, vy: 9 }); group.reset(s); let told = null;
     for (let i = 0; i < 300 && s.focus == null | i < 2; i++) { step(s); group.tick(s); const { next } = group.dancers[0]; if (next != null) told = next; if (told != null && s.focus != null) break; }
     if (told != null && s.focus != null) { found++; assert.equal(told, s.focus, "seed " + seed); }
   }
@@ -342,6 +343,6 @@ test("holding on that leads to the moon lights the way there, and a hand that le
 });
 
 test("the word for the empty place stays off the hand that is coming, and does not move once that is known", () => {
-  const s = start(1, { level: 1 }); let next = null; const above = call(s, () => next), below = call(s, () => next); assert.ok(above.y > K.moon);
-  next = 3; s.bodies[3].y = 30; assert.ok(above.y < K.moon - K.radius); s.bodies[3].y = 3; assert.ok(above.y < K.moon - K.radius); assert.ok(below.y > K.moon + K.radius);
+  const s = start(1, { level: 1 }), moon = altitude(s); let next = null; const above = call(s, () => next), below = call(s, () => next); assert.ok(above.y > moon);
+  next = 3; s.bodies[3].y = 30; assert.ok(above.y < moon - K.radius); s.bodies[3].y = 3; assert.ok(above.y < moon - K.radius); assert.ok(below.y > moon + K.radius);
 });

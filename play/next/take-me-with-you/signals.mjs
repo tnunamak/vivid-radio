@@ -1,5 +1,5 @@
 import { clamp, mix } from "../../kit/run.mjs";
-import { approach, choosing, course, duel, inMoon, K, throwPath, tucked, wrap } from "./rules.mjs";
+import { approach, choosing, course, crest, duel, inMoon, K, throwPath, tucked, wrap } from "./rules.mjs";
 import { altitude, drawnToBid, horizon, onLeft } from "./meeting.mjs";
 import { handOf, stroke } from "./hands.mjs";
 import { brush, glint, ring } from "./brush.mjs";
@@ -242,15 +242,27 @@ export function lesson(seconds, longitude = 0) {
   };
 }
 
-// A good throw is already moving. The ring opens as the other person's
-// feet swing past. Keep it closed if we have the speed to arrive together.
-export function opening(s) {
-  const g = s.grip;
-  if (!g?.pull || s.over) return 0;
-  const p = s.bodies[0], b = s.bodies[g.id];
-  if (course(s, b) === "moon") return 0;
-  const start = s.catches === 1 && !s.splashes ? 4 : 0;
-  return smooth(6.5 - start, 12.2 - start, p.vy) * smooth(.3, 7, p.vy - b.vy) * smooth(.22, 1.4, g.pull);
+// When to let go. Only a real pull is worth a sign, and only if waiting for
+// the other hand to open would cost height. Not if holding on is right.
+export function timing(s) {
+  if (!s.grip?.pull || s.over || course(s, s.bodies[s.grip.id]) === "moon") return null;
+  const c = crest(s), shown = smooth(.8, 2, s.grip.pull) * smooth(1, 3, c.best - c.last);
+  return shown ? { ...c, shown, ripe: !c.early && s.grip.pull > 1.6 && s.bodies[0].vy > 3 } : null;
+}
+
+// Where letting go now would carry us. The far end climbs with the swing to
+// a gold line, as high as this pull can surely give. When it gets there all
+// of it turns gold. Whoever waits sees it sink. It stands over the pair,
+// for the thumb that has to lift covers the hands.
+export function leap(g, s, v) {
+  const now = timing(s); if (!now) return;
+  const p = s.bodies[0], { shown, ripe } = now, top = Math.max(0, p.vy) / K.gravity, way = [];
+  for (let i = 2; i <= 22; i++) { const t = top * i / 22; way.push(v.project(p.x + p.vx * t, p.y + (p.vy - K.gravity * t / 2) * t)); }
+  const end = way.at(-1), goal = v.project(p.x, now.line).y, shade = ripe ? 0xffd45a : 0xf3ecff, r = ripe ? 15 : 9;
+  for (const [more, c, a] of [[1.4, 0x131738, .6], [0, shade, 1]]) for (const q of way) g.disc(q.x, q.y, (ripe ? 3.8 : 2.4) + more, c, a * shown, 10);
+  for (const side of [-1, 1]) for (const [w, c, a] of [[5, 0x131738, .5], [2.4, 0xffd45a, .95]]) g.line(end.x + side * 16, goal, end.x + side * 48, goal, w, c, a * shown);
+  ring(g, end.x, end.y, r, 5.4, 0x131738, .6 * shown); ring(g, end.x, end.y, r, ripe ? 3.8 : 2, shade, shown);
+  if (ripe) glint(g, end.x, end.y, 13, 0xfff9d4, shown);
 }
 
 // A stationary thumb sees the motion again. Once the player starts a
@@ -286,9 +298,10 @@ export function gesture(g, s, v, d, time, calm) {
   }
   if (!f) return;
   const x = v.w / 2 + f.x - 200, sx = v.w / 2 + f.sx - 200;
-  // Their fingers opened first. Our next action is to lift, even when
-  // we have not moved. Put that motion just outside the hiding thumb.
-  if (f.spent && !s.grip) {
+  // Their fingers opened first. In older races our next action is to lift,
+  // even when we have not moved. Put that motion just outside the hiding
+  // thumb. Since then a thumb that stays down simply reaches again.
+  if (f.spent && !s.grip && !(s.shared >= 3)) {
     const ticks = s.tick - d.m.released;
     if (ticks >= (learning ? 240 : 73)) return;
     const t = calm ? .45 : (ticks % 80) / 80;
@@ -306,15 +319,7 @@ export function gesture(g, s, v, d, time, calm) {
     g.line(sx, f.sy, x, f.y, 1.7, tint, .37, 1);
     ring(g, sx, f.sy, 4, .91, tint, .72);
   }
-  const ready = opening(s), size = 17.5 + 4.5 * (s.grip?.effort ?? 0) + 7 * ready;
-  if (ready > 0) {
-    const q = d.hand, wide = 6 + ready * 11;
-    for (const side of [-1, 1]) {
-      const a = side < 0 ? Math.PI : 0;
-      ring(g, q.x + side * ready * 4, q.y, wide, 1.8, 0xffdf80, ready, a - 1.19, a + 1.19, 15);
-    }
-    glint(g, q.x, q.y - wide, 3 + 6 * ready, 0xfffacc, ready);
-  }
+  const size = 17.5 + 4.5 * (s.grip?.effort ?? 0);
   ring(g, x, f.y, size, 1.2, tint, .63);
   ring(g, x, f.y, size + 3.1, 1.5, tint, .85, -Math.PI / 2,
     Math.PI * (Math.min(1, reach / 100) * 2 - .5));

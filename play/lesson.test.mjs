@@ -138,6 +138,15 @@ test("takeme: the metres that are praised are those that the picture shows at th
   }
 });
 
+test("takeme: the hand that shows the throw lets go while the leap is gold", async () => {
+  const f = await first("take-me-with-you"), { step } = await rules("take-me-with-you"), { timing } = await import("./next/take-me-with-you/signals.mjs");
+  for (const seed of [1, 5, 7920, 15839, 23758]) {
+    const s = f.practice(seed), next = follower(f.path(s, () => ({ x: 200, y: 400, h: 760 }))); let gold = 0, seen = 0, lifted = false;
+    for (let i = 0; i < 400 && !lifted; i++) { const rows = next(); if (rows.some(([letter]) => letter === "u")) { lifted = true; seen = gold; } f.asleep(s); step(s, rows); gold = timing(s)?.ripe ? gold + 1 : 0; }
+    assert.ok(lifted && seen >= 2 && seen <= 8, seed + ": gold for " + seen + " ticks when it lifts");
+  }
+});
+
 test("takeme: a pull that did not fly is told what was missing, and whoever does that flies", async () => {
   const { open } = await TAUGHT.takeme(), pull = (seed, far, took, hold) => {
     const g = open(seed), [a] = g.path(g.s); let how = press(a.x, a.y), at = 0, due = [["d", a.x, a.y]];
@@ -247,7 +256,7 @@ test("takeme: each word fits its moment, nothing is said while a throw goes up, 
   assert.equal(f.OPENING, r.start(1, { level: 1 }).bodies[0].y); assert.equal(f.onward.say, f.say);
   for (const seed of [1, 7920, 15839]) {
     const { s, step } = open(seed), next = follower(f.path(s, middle)), said = [f.say(s)]; let top = 0, flying = false;
-    for (let i = 0; i < 260; i++) {
+    for (let i = 0; i < 400; i++) {
       step(next()); const text = f.say(s), p = s.bodies[0]; if (said.at(-1) !== text) said.push(text);
       if (s.events.some(e => e.kind === "release")) { flying = true; assert.ok(f.onward.did(s)); } if (flying) top = Math.max(top, p.y); if (flying && p.vy > 0) assert.equal(text, "");
       if (flying && p.vy <= 0) { flying = false; assert.ok(s.focus == null || text === "Pull down, let go!"); }
@@ -549,7 +558,7 @@ test("the thing that the words speak of glows only while they stand", async () =
 
 test("takeme: the metres to the moon shrink with every catch higher up, and are nought in it", async () => {
   const [f, r] = [await first("take-me-with-you"), await rules("take-me-with-you")], s = f.goal(f.practice(1)), all = [f.far(s)]; while (!s.over && all.length < 999) { f.asleep(s); r.step(s, []); all.push(f.far(s)); }
-  assert.ok(all[0] > 10 && all.at(-1) <= 1 && all.every((m, i) => !i || m <= all[i - 1]), all.join());
+  assert.ok(all[0] > 5 && all.at(-1) <= 1 && all.every((m, i) => !i || m <= all[i - 1]), all.join());
 });
 
 test("takeme: the first match holds the whole deed once, and holding on is all of it", async () => {

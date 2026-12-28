@@ -104,6 +104,7 @@
 {"at":"2026-12-28T01:53Z","game":"doublecross","end":"live","what":"Its sounds are about as loud as those of the other games.","why":"A whole match was ten decibels too soft, and a song under it hid up to a third of its sounds.","seal":"025155bf50d9"},
 {"at":"2026-12-28T01:53Z","game":"doublecross","end":"live","what":"When Red swims over your line there is a sound.","why":"There was one only for you over Red's, so Red's cut came out of silence.","seal":"e8a0e6f461bb"},
 {"at":"2026-12-28T01:53Z","game":"hitch","end":"live","what":"The animal's voice is heard as soon as it calls.","why":"It swelled so slowly that some calls came up to 80 ms late.","seal":"95a9a006f95a"},
-{"at":"2026-12-28T01:53Z","game":"doublecross","end":"live","what":"A cut rises when you made it, and falls when Red did.","why":"Both had the same sound.","seal":"1768e42117fe"}
+{"at":"2026-12-28T01:53Z","game":"doublecross","end":"live","what":"A cut rises when you made it, and falls when Red did.","why":"Both had the same sound.","seal":"1768e42117fe"},
+{"at":"2026-12-28T04:58Z","game":"takeme","end":"waiting","what":"While you pull, a dotted path shows how high letting go would carry you, and it turns gold when it is time. The first moon hangs low, and each race hangs it higher. A thumb that stays down can catch the next hand.","why":"The picture never said when to let go, and simulated hands that are new to it rarely had a point within half a minute.","seal":"78cce68b1d93"}
 ]
 }

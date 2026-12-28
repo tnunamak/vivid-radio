@@ -194,21 +194,3 @@ export function wake() {
   }
   return { reset, tick, air, sparks };
 }
-
-// A few drops of future rain show the actual tangent when the hand opens.
-// There is no extra launch impulse at the end of the line.
-export function flight(g, s, v) {
-  if (s.over || !s.grip || !s.grip.pull) return;
-  const b = s.bodies[0];
-  let prev;
-  for (let n = 0; n <= 18; n++) {
-    const t = n * .027, y = b.y + b.vy * t - K.gravity * t * t / 2;
-    if (y < 0) return;
-    const a = .55 * (1 - n / 24), q = v.project(b.x + b.vx * t, y);
-    if (prev && Math.abs(q.x - prev.x) < v.scale) {
-      g.line(prev.x, prev.y, q.x, q.y, 1.1, 0xffbb68, a);
-      if (n % 3 === 0) g.disc(q.x, q.y, 1.6, 0xffec9f, .18 + a, 8);
-    }
-    prev = q;
-  }
-}

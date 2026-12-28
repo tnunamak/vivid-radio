@@ -4,6 +4,7 @@ import test from "node:test";
 import { openPage } from "../../glass.mjs";
 import { consentOf } from "../../kit/consent.mjs";
 import { shelfOf } from "../../kit/shelf.mjs";
+import { altitude } from "./meeting.mjs";
 import { GAMES } from "../games.mjs";
 
 test("a phone without WebGL 2 gets an explanation instead of a motionless moon", async t => {
@@ -137,8 +138,8 @@ test("returning from another app clears frame debt, then sustained long frames l
 function arrive(page, winner) {
   const { s } = page.playing, actor = winner ? s.crew[0] : s;
   const p = s.bodies[actor.id ?? 0], b = s.bodies[actor.grip.id];
-  Object.assign(p, { x: s.moon, y: 24, vx: 0, vy: 0 });
-  Object.assign(b, { x: s.moon + 1, y: 24, vx: 0, vy: 0 });
+  Object.assign(p, { x: s.moon, y: altitude(s), vx: 0, vy: 0 });
+  Object.assign(b, { x: s.moon + 1, y: altitude(s), vx: 0, vy: 0 });
   page.frame();
   assert.equal(s.winner, winner);
   page.up(155);
@@ -180,7 +181,7 @@ test("Gold climbs after a win, falls after a loss and stays put on an unfinished
   for (let i = 0; i < 50; i++) page.frame();
   page.down(155); page.frame();
   assert.equal(page.playing.s.level, 2);
-  assert.deepEqual(GAMES.takeme.tune(page.playing), { level: 2, shared: 2 });
+  assert.deepEqual(GAMES.takeme.tune(page.playing), { level: 2, shared: 3 });
   page.up(155); page.again();
   assert.equal(page.playing.s.level, 2);
   page.down(155); page.frame(); arrive(page, 1);

@@ -46,7 +46,7 @@ export const near = (s, b) => inMoon(s, b) ? "1 of 2" : far(s, b) + " m";
 // What a flight from here is worth, in the same metres, if nobody does anything more.
 export function worth(s, { x, y } = s.bodies[0], { vx, vy } = s.bodies[0]) {
   let least = Infinity; const now = Math.hypot(wrap(x - s.moon), y - altitude(s)) - K.radius;
-  for (let t = 0; t <= Math.max(0, vy) / K.gravity + .6; t += .05) { const h = y + (vy - K.gravity * t / 2) * t; if (h < 0) break; least = Math.min(least, Math.hypot(wrap(x + vx * t - s.moon), h - altitude(s, t / K.step)) - K.radius); }
+  for (let t = 0; t <= Math.max(0, vy) / K.gravity + .6; t += K.step) { const h = y + (vy - K.gravity * t / 2) * t; if (h < 0) break; least = Math.min(least, Math.hypot(wrap(x + vx * t - s.moon), h - altitude(s, t / K.step)) - K.radius); }
   return Math.max(0, Math.ceil(now)) - Math.max(0, Math.ceil(least));
 }
 
@@ -67,7 +67,7 @@ export function goal(from) {
 function thrown(s, p, b, time = CLIMB) {
   // The sea goes round in a circle. They fly past the player, never by the way behind their back, which nobody sees.
   const you = s.bodies[0].x, x = wrap(p.x - you) + wrap(b.x - p.x) / 2, y = (p.y + b.y) / 2;
-  for (const q of [p, b]) { q.vx = (wrap(s.moon - you) - x) / time; q.vy = (K.moon - y) / time + K.gravity * time / 2; }
+  for (const q of [p, b]) { q.vx = (wrap(s.moon - you) - x) / time; q.vy = (altitude(s) - y) / time + K.gravity * time / 2; }
   return s;
 }
 
@@ -78,21 +78,22 @@ export const threat = {
   say: s => s.over ? "Gold wins!" : "Gold wants it too!", goes: s => s.bodies[s.crew[0].id],
 };
 
+const GOLD = 125;
 // at gives a place of the sea on the glass, and h, how tall the glass is.
 export function path(s, at) {
   if (leads(s)) { // Nothing but hold, until both are in.
     const q = s.finger ?? at(s.bodies[s.grip?.id ?? s.focus]), x = clamp(q.x, 50, 350), y = q.h ? clamp(q.y, 150, q.h - 190) : q.y;
     return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: (HOLD + .5) * 1000 }, { x, y, down: false, ms: 0 }];
   }
-  if (s.grip) { // Off the glass right at the bottom, or the swing is lost.
+  if (s.grip) { // At the bottom until the leap in the picture is gold, and off. Any later, and the swing is lost.
     const { x, y } = s.finger ?? { x: 200, y: 300 }, low = y + 130;
-    return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: 350 }, { x, y: low, down: true, even: true, ms: 320 }, { x, y: low, down: false, ms: 0 }];
+    return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: 350 }, { x, y: low, down: true, even: true, ms: 320 }, { x, y: low, down: true, ms: GOLD }, { x, y: low, down: false, ms: 0 }];
   }
   // The whole move in one: touch, hold until the hands have met, pull down, let go. When they meet is tried in a copy.
   const b = s.bodies[s.focus] ?? s.bodies.slice(1).filter(b => b.link == null).sort((a, b) => apart(a, s.bodies[0]) - apart(b, s.bodies[0]))[0], q = at(b), x = clamp(q.x, 50, 350), y = clamp(q.y, 150, q.h - 190);
   const c = structuredClone(s); let ticks = 0; for (const due = [["d", x, y]]; ticks < 240 && !c.grip; ticks++) { if (c.crew) asleep(c); step(c, due.splice(0)); }
   const low = Math.min(q.h - 40, y + 130);
-  return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: ticks / .12 + 350 }, { x, y: low, down: true, even: true, ms: 320 }, { x, y: low, down: false, ms: 0 }];
+  return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: ticks / .12 + 350 }, { x, y: low, down: true, even: true, ms: 320 }, { x, y: low, down: true, ms: GOLD }, { x, y: low, down: false, ms: 0 }];
 }
 export const you = s => s.bodies[0];
 const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -107,8 +108,8 @@ export function judge(s, how) {
   if (end && end.who !== "cancel") {
     if (end.who === "them" || !flew(p, end.vy) || how.far < PULL) return { no: missing(how, end.who === "them"), x: p.x, y: p.y, again: 1100 };
     for (let t = 0; t <= end.vy / K.gravity; t += .05) arc.push({ x: p.x + end.vx * t, y: p.y + (end.vy - K.gravity * t / 2) * t });
-    // The moon is still far away, so the praise says what this throw is worth on the way there, and stands until its top.
-    return { yes: far(s, start(s.seed, { level: 1 }).bodies[0]) - Math.min(...arc.map(q => far(s, q))) + " m closer!", next: true, x: p.x, y: p.y, shape: arc, again: Math.max(1700, end.vy / K.gravity * 1000 + 700) };
+    // The praise says how much nearer to the moon this throw comes than where everybody starts, and stands until its top.
+    return { yes: far(s, start(s.seed, { level: 1 }).bodies[0]) - far(s) + worth(s) + " m closer!", next: true, x: p.x, y: p.y, shape: arc, again: Math.max(1700, end.vy / K.gravity * 1000 + 700) };
   }
   if (s.events.some(e => e.kind === "catch")) return { step: "Caught a hand" };
   return !s.grip && how.up === 45 ? { no: "Press and hold!", x: p.x, y: p.y } : null;

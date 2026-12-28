@@ -90,12 +90,17 @@ function together(s) {
   return s;
 }
 
+// Which rules a shared race has, for its recording. 1: the first ones. 2: a
+// last save at the moon. 3: a low first moon, and a thumb that can stay down.
+const SHARED = 3;
 export function start(seed = 1, { level = 1, gold, shared = !!level && gold == null } = {}) {
   const s = ocean(seed);
   // Before the ladder, the seed alone picked Gold. Keep the original
   // shape of that match too, since its recorded mark includes every field.
   if (level) s.level = level;
-  if (shared && shared !== 1) s.saves = true;
+  if (shared === true) shared = SHARED;
+  if (shared >= 2) s.saves = true;
+  if (shared >= 3) s.shared = shared;
   if (shared) return together(s);
   const tide = gold ?? (level ? bySpeed[level - 1] : random(seed ^ 439781).pick(crossings));
   s.rival = { sea: ocean(tide), next: 0, move: null, companion: 1 };
@@ -184,6 +189,14 @@ function catchHand(s) {
   s.catches++;
   s.events.push({ kind: "catch", id });
 }
+// The partner has gone and the thumb is still down. A moment later it is an
+// open palm again, right where it lies, as if it had just been put there.
+const REST = 12;
+function reopen(s) {
+  const f = s.finger;
+  if (!(s.shared >= 3) || !f?.spent || s.grip || s.tick < f.free) return;
+  s.finger = { x: f.x, y: f.y, sx: f.x, sy: f.y, spent: false, flying: false, open: true, rested: true };
+}
 function letGo(s, who, actor = s) {
   if (!actor.grip) return;
   const { id, rows, peak, rival } = actor.grip, p = s.bodies[actor.id ?? 0], b = s.bodies[id];
@@ -197,8 +210,10 @@ function letGo(s, who, actor = s) {
   }
   b.wait = s.tick + 40;
   if (s.crew) p.link = b.link = null;
-  if (actor === s) s.events.push({ kind: "release", id, who, vx: p.vx, vy: p.vy });
-  else {
+  if (actor === s) {
+    s.events.push({ kind: "release", id, who, vx: p.vx, vy: p.vy });
+    if (s.shared >= 3 && who === "them") s.finger.free = s.tick + REST;
+  } else {
     actor.ready = s.tick + 8;
     actor.move = null;
   }
@@ -222,6 +237,9 @@ function touch(s, [letter, x, y]) {
   } else if (letter === "m" && s.finger) {
     const f = s.finger, slide = (x - f.x) * (x - f.sx) > 0;
     f.x = x; f.y = y;
+    // A thumb that stayed down goes back up for its next pull, which starts
+    // as high as it got before the hands meet.
+    if (f.rested && !s.grip) f.sy = Math.min(f.sy, y);
     // A short sideways reach switches wrists before the catch. Start
     // the sweep here so this choice does not become an accidental throw.
     if (slide && !f.spent && s.crew && Math.abs(x - f.sx) >= 16 && Math.abs(y - f.sy) < 18 &&
@@ -344,6 +362,33 @@ export function throwPath(s, rival) {
     if (red.y <= 0 || other.y <= 0 || inMoon(pair, red) && inMoon(pair, other)) return null;
   }
   return { red, rival: other, push: speed - K.gravity * K.step * 48 - other.vy };
+}
+
+// When does letting go carry us highest, if the thumb stays where it is? Both
+// strokes are known, so the rest of this swing can be rehearsed to the moment
+// the other hand opens. In ticks from now, with the height of each leap.
+// Past the best moment the arms are straight, the partner takes the speed
+// and metres are gone within a hundredth. A little too early costs next to
+// nothing. So the call comes EARLY, and line is how high that leap goes.
+const EARLY = 8;
+export function crest(s) {
+  if (!s.grip || s.over) return null;
+  const red = { ...s.bodies[0] }, other = { ...s.bodies[s.grip.id] };
+  const pair = { ...s, bodies: s.bodies.slice(), events: [], finger: { ...s.finger }, grip: { ...s.grip, rows: [] } };
+  pair.bodies[0] = red; pair.bodies[other.id] = other;
+  const leap = () => red.y + Math.max(0, red.vy) ** 2 / (2 * K.gravity);
+  const heights = [leap()]; let at = 0;
+  while (heights.length < 240) {
+    pair.tick++;
+    swing(pair, red, other);
+    if (!pair.grip) break;
+    fly(red); fly(other); reach(red, other);
+    sea(pair, red); sea(pair, other);
+    heights.push(leap());
+    if (heights.at(-1) > heights[at]) at = heights.length - 1;
+  }
+  const early = Math.max(0, at - EARLY);
+  return { early, line: heights[early], best: heights[at], last: heights.at(-1) };
 }
 
 function sea(s, b) {
@@ -500,6 +545,7 @@ export function step(s, due = []) {
   s.high = Math.max(s.high, p.y);
   const first = s.focus, second = s.other;
   if (!s.grip) {
+    reopen(s);
     offers(s);
     if (s.finger && !s.finger.spent && !tucked(s.finger)) catchHand(s);
   }
