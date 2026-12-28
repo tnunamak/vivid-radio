@@ -496,12 +496,12 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
   let dressed = () => true // a page hands the worlds' shader to the card while it runs: no world shows itself before it stands
   { const families = [FAMILIES[0], FAMILIES[0], FAMILIES[0]], first = rock(nothing, 0, families, 0, 0, {}, 1, 0, 0), close = rock(nothing, 0, families, 0, 0, {}, 1, 0, 0)
     first.visible = close.visible = false; spare.push(close, first)
-    // Planting waits here, before a rock can become visible. The veil must
-    // stand as well: without it a world right at the lens would not be drawn.
-    let waiting = false
+    // Planting waits here, before a rock can become visible. The veil is made now, on
+    // every card and in a film: linked at the first world that comes to the lens, it would stop the ride there.
+    let waiting = false; const both = [first, veil(0)], stands = m => !!ctx.renderer.properties.get(m.material).currentProgram?.isReady()
     const rocks = ctx.prepare?.([first, close, veil(0)], () => waiting ? 0 : 8)
     if (rocks) dressed = () => { waiting = true; return rocks() }
-    else if (ctx.patient) dressed = () => !!ctx.renderer.properties.get(first.material).currentProgram?.isReady()
+    else if (ctx.patient) dressed = () => both.every(stands)
   }
   // UNDER: the bare depth of one world, laid down before its colours. In a world of storeys one roof is painted over another many times;
   // with the depth there first, only what is seen gets a colour. For the nearest world only. It costs
@@ -646,7 +646,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
       w.mesh.visible = shown && (D < B + 6 || Math.acos(Math.max(-1, Math.min(1, here.dot(eye) / D))) < half + Math.asin(Math.min(1, B / D))); w.mesh.userData.casting = !w.mesh.visible && shown && !!water.throwsInto?.(here.add(p), B)
       // At this distance every fragment survives the fade, so depth can reject hidden fragments early.
       const radius = w.mesh.geometry.userData.fadeRadius, slack = .01 + Math.max(p.length(), D, radius) * 1e-6
-      const near = D <= radius + slack
+      const near = D <= radius + slack && !!veils[0].layers.mask // while the sea still holds the veil back, a world stands whole: coloured on a veil that is not there, it would be gone
       w.mesh.material.depthFunc = near ? THREE.EqualDepth : THREE.LessEqualDepth
       // Even an empty range must keep its place in the shader queue and cast its full shadow.
       if (w.mesh.visible && quality.name === "phone" && w.mesh.layers.mask) w.mesh.geometry = trimRock(w.source, w, slack)

@@ -4,12 +4,12 @@ import assert from "node:assert/strict"
 import {registerHooks} from "node:module"
 import test from "node:test"
 
-function card() {
+function card(parallel = false) { // parallel: a card that builds shaders beside the page, and says when each stands
   const links = [], texts = new Map(), parts = new Map(), noop = () => {}, make = () => ({})
   const canvas = {width: 372, height: 678, addEventListener() {}, removeEventListener() {}, setAttribute() {}, getContext: () => gl}
   const gl = new Proxy({canvas, constructor: WebGL2RenderingContext, getContextAttributes: () => ({alpha: false}), getShaderPrecisionFormat: () => ({precision: 23}),
-    getExtension: k => k === "EXT_color_buffer_float" ? {} : null, getParameter: k => k === "VERSION" ? "WebGL 2.0" : k === "SCISSOR_BOX" || k === "VIEWPORT" ? [0, 0, 372, 678] : 16,
-    getProgramParameter: (_, k) => k === "LINK_STATUS", getShaderParameter: () => true, getProgramInfoLog: () => "", getShaderInfoLog: () => "", getUniformLocation: () => null, getInternalformatParameter: () => [4],
+    getExtension: k => k === "EXT_color_buffer_float" || parallel && k === "KHR_parallel_shader_compile" ? {} : null, getParameter: k => k === "VERSION" ? "WebGL 2.0" : k === "SCISSOR_BOX" || k === "VIEWPORT" ? [0, 0, 372, 678] : 16,
+    getProgramParameter: (_, k) => k === "LINK_STATUS" || k === 0x91B1, getShaderParameter: () => true, getProgramInfoLog: () => "", getShaderInfoLog: () => "", getUniformLocation: () => null, getInternalformatParameter: () => [4],
     shaderSource: (s, text) => texts.set(s, text), getShaderSource: s => texts.get(s) ?? null, attachShader: (p, s) => parts.set(p, [...parts.get(p) ?? [], s]), linkProgram: p => links.push(parts.get(p).map(s => texts.get(s)).join("\n")),
   }, {get: (o, k) => k in o ? o[k] : /^[A-Z]/.test(k) ? k : k.startsWith("create") ? make : noop})
   return {canvas, links, gl}
@@ -17,19 +17,20 @@ function card() {
 
 const LEAD = ["dive", "hand", "pulse", "hero"] // without all that comes before the lead, a sea of a few parts opens like a film: everything is made at once
 // A phone's sea on that card. more: for a sea of a few parts only, or one looked at from a set place.
-async function open(t, more, watch) {
+async function open(t, {parallel, film, ...more} = {}, watch) {
   t.mock.method(globalThis, "fetch", async () => Response.json({items: []})) // the kit's shelf: this page has no origin
   const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   globalThis.WebGL2RenderingContext = class WebGL2RenderingContext {}; globalThis.self = {cancelAnimationFrame() {}}
   t.after(() => { hooks.deregister(); delete globalThis.WebGL2RenderingContext; delete globalThis.self })
-  const {openSea, SILENCE} = await import("../public/sea/sea.js"), {canvas, links, gl} = card(), breathe = async () => {}
+  const {openSea, createSea, SILENCE} = await import("../public/sea/sea.js"), {canvas, links, gl} = card(parallel), breathe = async () => { if (parallel) await new Promise(setImmediate) }
+  if (film) { const sea = createSea({canvas, width: 372, height: 678, quality: "phone", seed: 7, ...more}); t.after(() => sea.dispose()); return {sea, links, picture: async (steps = 3) => { for (let i = 0; i < steps; i++) sea.step(); sea.draw() }} }
   const sea = await openSea({canvas, width: 372, height: 678, quality: "phone", seed: 7, idle: () => false, ...more}, breathe)
   t.after(() => sea.dispose())
   let there = false; watch?.(sea, gl)
   await sea.begin(SILENCE, async () => { if (there) sea.draw() }, async () => { there = true; sea.draw() })
   sea.rest(breathe)
   // One picture: some steps, and then what the page does between two of them.
-  const picture = async (steps = 3) => { for (let i = 0; i < steps; i++) sea.step(); sea.draw(); sea.spare(50, 16); await new Promise(done => setImmediate(done)) }
+  const picture = async (steps = 3) => { for (let i = 0; i < steps; i++) sea.step(); sea.draw(); sea.spare(...parallel ? [16, 2] : [50, 16]); await new Promise(done => setImmediate(done)) }
   return {sea, links, picture}
 }
 
@@ -52,6 +53,17 @@ test("no note of ours and no empty line goes to the card, and the garden's rock 
   for (let i = 0; i < 400; i++) await picture(); const having = (...marks) => links.filter(text => marks.every(m => text.includes(m))).length
   assert.deepEqual([having("uKindA"), having("52.9829189", "uSlot")], [1, 1], "the garden's rock is built once, and its veil for the lens stands before anybody comes near")
 })
+
+for (const [way, more] of [["a page whose card builds in the foreground", {}], ["a page whose card builds beside it", {parallel: true}], ["a film", {film: true}]])
+  test("nothing is built when the first world of the garden comes to the lens: " + way, async t => {
+    const {sea, links, picture} = await open(t, more), {camera} = sea; let garden = null; sea.scene.traverse(o => { if (o.userData.worlds) garden ??= o })
+    const veils = () => garden.children.filter(o => o.visible && o.material?.colorWrite === false && /discard/.test(o.material.fragmentShader)), stand = () => garden.userData.worlds().filter(w => w.mesh && w.shown === 1)
+    for (let i = 0; i < 2400 && !stand().length; i++) { await picture(); assert.equal(veils().length, 0, "no world came to the lens by itself") } // the first one that stands, at once
+    const worlds = stand(), had = links.length; assert.ok(worlds.length, "a world stands")
+    for (const w of worlds.slice(0, 3)) { camera.position.set(w.at[0] + w.R * 1.02, w.at[1], w.at[2]); camera.lookAt(...w.at); camera.updateMatrixWorld(); sea.draw()
+      assert.ok(veils().some(v => v.material.uniforms.uSlot.value === w.slot && v.layers.mask), "its veil is in the picture") }
+    assert.deepEqual(links.slice(had).map(text => text.slice(-300)), [], "the ride stops here for a shader")
+  })
 
 test("the moving picture never stops for two things at once, nor for a gate nobody sees", async t => {
   let covered = true // under the welcome all that may come is made ready, sooner than later
