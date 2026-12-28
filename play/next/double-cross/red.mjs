@@ -32,9 +32,9 @@ export function strength(force) {
   return made.get(force);
 }
 // The seven Reds on the ladder, each with its place on that scale. After a loss the next one is half a step easier.
-// From one to the next, simulated hands of middling skill lose at most about a third of all matches more (the weakest of them two in
-// five, at the sixth). So the last one is not the strongest there is: that one waits in the evenings (./evening.mjs).
-export const STATIONS = [5, 35, 65, 105, 150, 200, 255];
+// From one to the next, simulated hands of middling skill lose at most about a third of all matches more. So the last
+// one is not the strongest there is: that one waits in the evenings (./evening.mjs).
+export const STATIONS = [5, 35, 65, 105, 150, 190, 255];
 export const station = (level, lost = 0, all = STATIONS) => Math.round(mix(all[level - 1], all[level - 2] ?? 0, lost / 2));
 // The station after a win. Whoever wins by CLEAR fish or more skips one, so that a good hand soon meets a Red that can beat it. From
 // the fourth on nobody is left out: each is as big a step as somebody can take, and two at once were a wall right after an easy win.

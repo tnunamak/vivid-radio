@@ -361,7 +361,7 @@ test("a recording says how strong Red was, and plays the same match again", asyn
 // Red alone in the pool: how long it takes to 21, and how many of its loops catch nothing.
 function alone(force) { let t = 0, loops = 0, empty = 0; for (let seed = 1; seed <= 12; seed++) { const s = start(seed, { snap: true, level: 7, ...(force !== undefined && { force }) }); while (!s.over) { step(s, []); for (const e of s.events) if (e.kind === "loop") { loops++; empty += !e.catch.length; } } t += s.t / 12; } return { t, empty: empty / loops }; }
 test("each Red on the ladder is stronger than the one before, and the last closes its rings around fish", () => {
-  const all = STATIONS.map(alone), times = all.map(q => q.t); assert.equal(STATIONS.length, LEVELS); assert.deepEqual(STATIONS.slice(3), [105, 150, 200, 255], "measured with simulated hands: measure again before you change one"); assert.ok(STATIONS.at(-1) <= MOST);
+  const all = STATIONS.map(alone), times = all.map(q => q.t); assert.equal(STATIONS.length, LEVELS); assert.deepEqual(STATIONS.slice(3), [105, 150, 190, 255], "measured with simulated hands: measure again before you change one"); assert.ok(STATIONS.at(-1) <= MOST);
   for (let i = 1; i < LEVELS; i++) assert.ok(times[i] < times[i - 1], "level " + (i + 1) + ": " + times.map(t => t.toFixed(1)).join(" "));
   const before = alone(); assert.ok(before.empty > .3 && all.at(-1).empty < .15, `${all.at(-1).empty} of its loops are empty, before ${before.empty}`); assert.ok(times.at(-1) < before.t - 2, times.at(-1) + " s, before " + before.t);
 });
