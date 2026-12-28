@@ -21,9 +21,9 @@ test("the openings with a picture of a game in them, in and out again, and the s
 // All of them once went to the card as one job, and it was reset.
 const heaviest = r => Math.max(...r.carved), sum = a => a.reduce((x, y) => x + y, 0)
 for (const quality of ["phone", "strong"]) test("no job holds more than eight drawings of the carving, " + quality + ": all of it before the first picture, a visit, and the next song", async () => {
-  const film = await runSea({rows, seconds: 4, quality, next: 2}), visit = await runSea({rows, seconds: 8, quality, page: 5, every: 1, next: 5}); assert.deepEqual([...told(film), ...told(visit)], [])
+  let most = 0; const film = await runSea({rows, seconds: 4, quality, next: 2}), visit = await runSea({rows, seconds: 8, quality, page: 5, every: 1, next: 5, heard: j => { most = Math.max(most, j.passes + j.texts.length + j.copies + j.thousands) }}); assert.deepEqual([...told(film), ...told(visit)], [])
   assert.ok(sum(film.carved) > 1700, "it carved everything at once"); assert.ok(sum(visit.carved.slice(visit.before)) > 100, "it went on carving in the next song")
-  assert.ok(heaviest(film) <= 8, "one job of the film holds " + heaviest(film)); assert.ok(heaviest(visit) <= 8, "one job of the visit holds " + heaviest(visit)) })
+  assert.ok(heaviest(film) <= 8, "one job of the film holds " + heaviest(film)); assert.ok(heaviest(visit) <= 8, "one job of the visit holds " + heaviest(visit)); assert.ok(most > 100 && most < 420, "an ordinary picture stays well below the limit for one job (LOAD in layer.js): " + most) })
 test("the stand-in card notices a picture that is read while it is drawn into", () => {
   const said = [], card = standIn({wrong: what => said.push(what)}), t = card.createTexture({size: [4, 4, 1], format: "rgba8unorm", usage: 20}), group = card.createBindGroup({layout: {entries: null}, entries: [{binding: 0, resource: t.createView()}]})
   card.createCommandEncoder().beginRenderPass({colorAttachments: [{view: t.createView()}]}).setBindGroup(0, group); assert.match(said.join(), /read while it is drawn into/) })
