@@ -215,3 +215,11 @@ Creatures, places, effects and skins can be added to the new sea without a relea
 Left out: shader text from outside, because its cost and its end cannot be known before it runs and each one makes a phone wait; a tree of nodes, because it says the same as arithmetic at several times the length; and plain settings of forms we built, because a setting can only give what we thought of.
 
 > "Maybe we can even make it easy in the future for LLMs to incrementally or dynamically generate new worlds or ingredients for worlds or visual effects or all kinds of things!" — Tim, 2026-12-25
+
+## 28. A match in the sea may tell more than the sea does
+
+Decided 2026-12-27 · Stands
+
+A river match is played to the song that is heard, so its recording tells which song that was. On a listener's own station the song may have been made for them alone. There nothing is recorded before they tap "Record them", and turning recording off takes that yes back.
+
+A recorded match carries the phone's number, as [every phone game](#23-every-visit-to-the-phone-games-is-recorded-without-names) does. So visits with a river match can be joined to each other, and the hour and the screen may join them to what [the sea notes](#25-the-new-sea-notes-how-fast-its-pictures-appear) of the same visit. For whoever plays there, this limits what decision 25 says about visits that cannot be joined. For whoever only listens it stands unchanged.

@@ -123,7 +123,7 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
   const doors = {
     inside: false, // the sea may rest
     /** What the radio plays, before every step of the sea: the recording, what the sea hears of it, the place in it, whether it plays, and how loud it is. */
-    hear(...now) { river?.hear(...now) },
+    hear(id, rows, at, playing, bands) { river?.hear(id, rows, at, playing, bands) },
     /** Somebody is in a game, or its picture already covers the sea. */
     get held() { return inside || doors.inside },
     /** A sea was built: the first one, or again for a turned phone or a new song. Whoever is in a game stays in it, and the new sea waits behind. */
@@ -151,7 +151,7 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
     },
     /** A tap on the opening itself is the plainest way in. A tap beside it brings its name. */
     tap(e) { if (away) return false; speaks = true; clearTimeout(hush); hush = setTimeout(() => { speaks = false }, SPOKEN); return !!hole && Math.hypot(e.clientX - hole.x, e.clientY - hole.y) < Math.max(hole.r * 1.1, 44) && enter() },
-    dispose() { river?.dispose(); page.removeEventListener("popstate", moved); trail.clear(); clearTimeout(slow); clearTimeout(hush); drop(); inside = away = false; delete page.seaDoor; for (const it of [frame, cover, sign, style]) it?.remove(); document.body.classList.remove("atDoor") },
+    dispose() { try { river?.dispose() } finally { page.removeEventListener("popstate", moved); trail.clear(); clearTimeout(slow); clearTimeout(hush); drop(); inside = away = false; delete page.seaDoor; for (const it of [frame, cover, sign, style]) it?.remove(); document.body.classList.remove("atDoor") } },
   }
   return doors
 }

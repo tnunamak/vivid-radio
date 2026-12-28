@@ -17,7 +17,7 @@ export function consentOf(keep) {
 }
 // What a page says of it. Worked out anew at each look, for the phone may have changed since the last.
 // personal: what is heard here was made for this listener, so a play to it could point to them (own, below).
-export const words = ({ on, kept, own }, personal = false) => on && personal && !own ? ["Your plays are not recorded here.", "Record them"] : [on ? "Plays are recorded without names, to make the games better." : kept ? "From now on, no plays are recorded." : "From now on, no plays are recorded. The phone could not save your choice, so look again when you next open this page.", on ? "Turn off" : "Turn on"];
+export const words = ({ on, kept, own, since }, personal = false) => on && personal && !own ? ["Your plays are not recorded here.", "Record them"] : [on ? "Plays are recorded without names, to make the games better." : (since ? "From now on, no plays are recorded." : "Plays are not being recorded.") + (kept ? "" : " The phone could not save your choice, so look again when you next open this page."), on ? "Turn off" : "Turn on"];
 function open(keep) {
   // closed holds the numbers this page has seen end. They stay closed when the phone could not
   // write that down. mine is a number the phone did not take: it holds until the phone changes.
@@ -43,6 +43,8 @@ function open(keep) {
     get own() { const stamp = now(); try { return stamp !== null && (yes === stamp || read("own") === stamp); } catch { return false; } },
     allow() { const stamp = now(); if (stamp !== null) keep.set("own", yes = stamp); },
     good: stamp => typeof stamp === "string" && stamp === now(),
+    // Was it turned off since this page was opened?
+    get since() { now(); return closed.size > 0; },
     // Was it ever off? Then a best score or a count of plays may tell of that time.
     get ever() { return closed.size > 0 || phone().ever; },
     // Will "off" still be so when this page is loaded again? Not if the phone did not write it down, and

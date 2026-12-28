@@ -13,7 +13,7 @@ function openSession(id, page) {
 // The desk is there before the recorder, which joins it when it has loaded.
 export function createDesk({ keep, recorder = null, clock = () => performance.now() }) {
   const consent = consentOf(keep), shelf = shelfOf(keep);
-  let early = [], lessons = 0, taught = null, practice, held = null, waiting = null, begun = false, permit = null, opening = null, stamp = consent.stamp();
+  let early = [], untold = false, lessons = 0, taught = null, practice, held = null, waiting = null, begun = false, permit = null, opening = null, stamp = consent.stamp();
   const desk = {
     game: null, match: null, permit: null, turn: null, screen: "title",
     do: name => name === "games" ? Object.keys(GAMES).map(id => ({ id, told: { plays: shelf.told("plays:" + id) } })) : null,
@@ -45,7 +45,11 @@ export function createDesk({ keep, recorder = null, clock = () => performance.no
       if (waiting) waiting.tune = GAMES[desk.game.id].tune(page); begin(before);
     },
     // Hears first what it missed while it was loading, as far as that may still be told.
-    join(it) { const missed = early ?? []; early = null; recorder = it; if (it) for (const { was, name, more } of missed) if (consent.good(was.stamp)) { it.see(was, name, more); it.frame(was); } },
+    join(it) { const missed = early ?? []; early = null; untold = false; recorder = it; if (it) for (const { was, name, more } of missed) if (consent.good(was.stamp)) { it.see(was, name, more); it.frame(was); } },
+    // The recorder may come or not, as at the start: until then nothing is told, and what is seen is kept for it.
+    wait() { recorder = null; early = []; untold = false; },
+    // What comes now is told to nobody, nor what was kept, and no later match gives it away by its count.
+    part() { recorder = early = null; untold = true; },
   };
   // A match has the stamp of the last look at which nothing had happened in it. If recording was
   // switched since, that stamp is old, and nobody has to know which of the two came first.
@@ -53,7 +57,7 @@ export function createDesk({ keep, recorder = null, clock = () => performance.no
     if (!waiting) return; const { log, s } = waiting;
     if (!begun) { permit = before; begun = log.length > 0 || s.tick > 0; } // Puff goes by itself.
     if (!log.length) return;
-    desk.match = waiting; desk.permit = permit; waiting = null; desk.screen = "play"; const count = "plays:" + desk.game.id, learnt = shelf(permit); learnt.set(count, learnt.get(count, 0) + 1, { past: true }); if (consent.good(permit)) tell("start");
+    desk.match = waiting; desk.permit = permit; waiting = null; desk.screen = "play"; const count = "plays:" + desk.game.id, learnt = shelf(permit, untold); learnt.set(count, learnt.get(count, 0) + 1, { past: true }); if (consent.good(permit)) tell("start");
   }
   // What the first match, which is not recorded, has shown. It has the stamp from when it began, as a match has, so
   // one that began in private is never told of, however the switch is moved. What a later match shows is told

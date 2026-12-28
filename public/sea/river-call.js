@@ -12,7 +12,7 @@ export const CALL = {
   tries: 3, again: 45, // in one song the sea is asked for calm water so often at most, and so long after it had none
   rests: [1, 3, 7, 15], // after it was left alone once, twice, three times, and more often: so many songs without it. One touch, and all is forgotten
   calm: .5, wait: 12, // so long the jellyfish must have been near the middle, before open water; so long that is waited for
-  comes: 2.6, reaches: 3, sinks: 2.4, seen: 2, // the way up; how often it is reached for; the way down; whoever saw it reached for so often has left it alone
+  comes: 2.6, reaches: 3, sinks: 2.4, // the way up; how often it is reached for; the way down
   middle: [80, 130], // how far from the middle of the picture the jellyfish may be, across and along, of a picture 440 wide
   finger: 64, // pixels round the heart that count as the heart
 }
@@ -31,16 +31,20 @@ export function createTact(store, numbers = CALL) {
     hears(dt) { heard += dt },
     get may() { return !quiet && heard >= numbers.first && tries < numbers.tries },
     tried() { tries++ },
-    /** It was there. Nobody is asked twice in one song, however it went. seen: they saw what it wants. */
-    was(seen) { quiet = true; if (seen) { now = {left: now.left + 1, rest: numbers.rests[Math.min(now.left, numbers.rests.length - 1)]}; keep() } },
+    /** Something came between before it could be seen. */
+    untried() { tries = Math.max(0, tries - 1) },
+    /** It was there. Nobody is asked twice in one song, however it went. */
+    was() { quiet = true },
+    /** It was there to the end, and nobody took it. */
+    ignored() { quiet = true; now = {left: now.left + 1, rest: numbers.rests[Math.min(now.left, numbers.rests.length - 1)]}; keep() },
     taken() { quiet = true; now = {left: 0, rest: 0}; keep() },
   }
 }
 /** How far a line reaches, a seconds after it set out, and how long it has slipped off. slip: when it does. */
 export const reachOf = (a, slip) => a < slip ? .9 * (1 - Math.exp(-a * 9)) + .1 * soft(a / slip) : 1 - soft((a - slip) / .45)
 
-/** One invitation, as the page and the sea share it. x, y, r: the heart in the picture. shown: there is something to be seen. can: a finger may take it. */
-export const createCall = ({still = false, numbers = CALL} = {}) => ({still, numbers, shown: false, can: false, taken: false, going: false, done: false, reached: 0, x: 200, y: MID, r: 24})
+/** One invitation, as the page and the sea share it. x, y, r: the heart in the picture. shown: there is something to be seen. can: a finger may take it. told: the song in which it came knows how it went. */
+export const createCall = ({still = false, numbers = CALL} = {}) => ({still, numbers, shown: false, can: false, taken: false, going: false, told: false, done: false, reached: 0, x: 200, y: MID, r: 24})
 
 /** Its picture. lines, bloom: those of the match. */
 export function createCallPicture({lines, bloom, camera, water}) {

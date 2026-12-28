@@ -5,7 +5,7 @@ import{mkdtempSync,writeFileSync,rmSync}from"node:fs"
 import{tmpdir}from"node:os"
 import{join}from"node:path"
 import{Disk,keepOn}from"../../phones.mjs"
-import{consentOf}from"../../kit/consent.mjs"
+import{consentOf,words}from"../../kit/consent.mjs"
 import{keep}from"../../kit/keep.mjs"
 import{createRecorder}from"../../kit/recorder.mjs"
 import{tapeOf,visits}from"../../kit/tape.mjs"
@@ -31,7 +31,7 @@ function phone({line=new Element("p"),off=false,has=null,seed=3,sound=null,reada
   const q={visit,number,line,disk,page,site,made,sea,radio,
     /** Pictures for so long, with a thumb if somebody plays. */
     async pass(secs,thumb=null,until=()=>false){const player={get s(){return visit.match.s},send:(l,x,y)=>visit.touch(l,x,y)};for(const to=now+secs;now<to&&!until();){now+=1/60;radio.at+=1/60;if(thumb&&visit.view.phase==="playing"){thumb.look(player,1/60);thumb.step(player);thumb.step(player)}visit.picture(now,radio)}},
-    async enter(){visit.begin({seed},sea);await settled();await q.pass(.1)},
+    async enter(){visit.begin({seconds:155,seed},sea);await settled();await q.pass(.1)},
     async play(secs=200,style="person"){visit.touch("d",200,660);await q.pass(secs,createThumb(style,21),()=>visit.view.phase==="over")},
     async told(){for(const r of made)r.flush();await settled();return visits(site)},press(){const[,b]=line.children;b.tell("pointerdown");b.tell("pointerup");b.tell("click")}}
   return q
@@ -47,27 +47,44 @@ test("a match in the sea is recorded like every other: the line first, then the 
 })
 test("who touches the water before the line could be read is not recorded; the next match is, for its line was there",async()=>{
   const q=phone();await q.enter();await q.pass(.5);await q.play();assert.equal(q.visit.view.phase,"over");assert.ok(!keep.get("notice"));assert.equal(q.line.hidden,false);await q.pass(3.5)
-  let[visit]=await q.told();assert.equal(visit.runs.length,0);assert.ok(!visit.events.some(e=>["start","hand","end"].includes(e.kind)))
-  q.visit.begin({seed:4},q.sea);await q.pass(.5);assert.equal(q.line.hidden,false);await q.pass(1);await q.play(5);q.visit.stop();[visit]=await q.told();assert.equal(visit.runs.length,1);assert.equal(visit.runs[0].seed,4);assert.equal(visit.runs[0].end.quit,true)
+  assert.deepEqual(await q.told(),[],"no trace at all");q.visit.begin({seconds:155,seed:4},q.sea);await q.pass(.5);assert.equal(q.line.hidden,false);await q.pass(1);await q.play(5);q.visit.stop();let[visit]=await q.told();assert.equal(visit.runs.length,1);assert.equal(visit.runs[0].seed,4);assert.equal(visit.runs[0].end.quit,true)
   // The line has been away, so it must be read anew.
-  q.visit.begin({seed:5},q.sea);await q.pass(.3);await q.play(3);q.visit.stop();[visit]=await q.told();assert.deepEqual(visit.runs.map(r=>r.seed),[4])
+  q.visit.begin({seconds:155,seed:5},q.sea);await q.pass(.3);await q.play(3);q.visit.stop();[visit]=await q.told();assert.deepEqual(visit.runs.map(r=>r.seed),[4])
   // One long picture is not time to read.
-  const slow=phone();await slow.enter();now+=3;slow.radio.at+=3;slow.visit.picture(now,slow.radio);await slow.pass(.1);await slow.play(3);slow.visit.stop();assert.equal((await slow.told())[0].runs.length,0)
+  const slow=phone();await slow.enter();now+=3;slow.radio.at+=3;slow.visit.picture(now,slow.radio);await slow.pass(.1);await slow.play(3);slow.visit.stop();assert.deepEqual(await slow.told(),[])
+})
+test("three seconds decide: a first touch before them leaves no trace, one after them is recorded, and so is what came before it in this visit",async()=>{
+  const go=async(secs,f)=>{const q=phone();await q.enter();for(let n=0;q.line.hidden&&n++<9;)await q.pass(1/60);await q.pass(secs-.1);await f(q);q.visit.stop();return{q,all:await q.told()}},play=q=>q.play(5),trace=q=>[...q.disk.m.keys()].filter(k=>k.startsWith("lab:trace:")||k==="lab:visits")
+  for(const[secs,f]of[[2.9,play],[.2,play],[1,async()=>{}],[2.9,async()=>{}]]){const{q,all}=await go(secs,f);assert.deepEqual(all,[],secs+" s");assert.deepEqual(trace(q),[],secs+" s")}
+  const{q,all:[visit]}=await go(3.2,play);assert.equal(visit.runs.length,1);assert.deepEqual(visit.events.filter(e=>e.kind==="do").map(e=>e.name),["open","start","home"]);assert.ok(visit.events.some(e=>e.kind==="visit"))
+  // Another visit of the same page that is left at once, or played at once, adds nothing.
+  const was=q.site.length;for(const f of[async()=>{},play]){q.visit.begin({seconds:155,seed:8},q.sea);await q.pass(1);await f(q);q.visit.stop();now+=60;q.radio.at+=60;await q.told()}assert.equal(q.site.length,was);assert.deepEqual(trace(q).filter(k=>k.startsWith("lab:trace:")),[])
+  q.visit.begin({seconds:155,seed:9},q.sea);await q.pass(3.5);await q.play(5);q.visit.stop();assert.deepEqual((await q.told())[0].events.filter(e=>e.kind==="do").map(e=>e.name),["open","start","home","open","start","home"])
+  // Nor does a switch in another tab begin one after a visit, or while the line is not yet read.
+  const then=q.site.length;for(const on of[false,true]){consentOf(q.page).turn(on);fire("storage")}now+=60;for(const r of q.made)r.tick();await q.told();assert.equal(q.site.length,then)
+  consentOf(q.page).turn(false);fire("storage");q.visit.begin({seconds:155,seed:8},q.sea);await q.pass(.5);consentOf(q.page).turn(true);fire("storage");await q.pass(.5);q.visit.stop();await q.told();assert.equal(q.site.length,then)
+})
+test("no later match says how many were played that were not recorded, nor which song was heard",async()=>{
+  const told=async first=>{const q=phone();q.radio.id="own-1";await q.enter();if(first){await q.pass(.5);await q.play(5);q.visit.stop();q.visit.begin({seconds:155,seed:4},q.sea)}await q.pass(3.5);await q.play(5);q.visit.stop();await q.told();assert.equal(q.site.length>0,true);assert.ok(!JSON.stringify([q.site,[...q.disk.m]]).includes("own-1"));assert.equal(q.page.get("plays:river"),first?2:1,"the phone itself counts on");return q.page.get("told")?.["plays:river"]}
+  assert.equal(await told(false),1);assert.equal(await told(true),undefined)
+})
+test("the line says what is so: not recorded, and right after the switch, from now on",async()=>{
+  const q=phone({off:true}),text=()=>q.line.children[0].textContent;const fresh=words(consentOf(keepOn(q.disk)));assert.equal(fresh[0],"Plays are not being recorded.");await q.enter();q.press();assert.match(text(),/recorded without names/);q.press();assert.equal(text(),"From now on, no plays are recorded.")
 })
 test("a line that stands where nobody can see it yet has told nobody anything: no recorder, and no time to read it",async()=>{
-  let seen=false;const q=phone({readable:()=>seen});await q.enter();await q.pass(20);assert.equal(q.made.length,0);assert.equal(q.line.hidden,true);seen=true;await q.pass(.5);assert.equal(q.line.hidden,false);await q.play(3);q.visit.stop();assert.equal((await q.told())[0].runs.length,0,"touched before it could be read")
-  seen=false;q.visit.begin({seed:4},q.sea);await q.pass(20);seen=true;await q.pass(3.5);await q.play(3);q.visit.stop();assert.deepEqual((await q.told())[0].runs.map(r=>r.seed),[4])
+  let seen=false;const q=phone({readable:()=>seen});await q.enter();await q.pass(20);assert.equal(q.made.length,0);assert.equal(q.line.hidden,true);seen=true;await q.pass(.5);assert.equal(q.line.hidden,false);await q.play(3);q.visit.stop();assert.deepEqual(await q.told(),[],"touched before it could be read")
+  seen=false;q.visit.begin({seconds:155,seed:4},q.sea);await q.pass(20);seen=true;await q.pass(3.5);await q.play(3);q.visit.stop();assert.deepEqual((await q.told())[0].runs.map(r=>r.seed),[4])
 })
 test("without a line, and before somebody enters, there is no recorder",async()=>{
   const q=phone({line:null});await q.enter();await q.pass(3.5);await q.play(5);assert.equal(q.visit.view.phase,"playing");q.visit.stop();assert.equal(q.made.length,0);assert.equal(q.site.length,0)
   const idle=phone();await idle.pass(3);assert.equal(idle.made.length,0)
 })
 test("one touch of the button turns recording off, here and on the page of the games: what was not sent is thrown away, and nothing more is told",async()=>{
-  const q=phone();await q.enter();await q.pass(3.5);await q.play(5);q.visit.stop();q.visit.begin({seed:5},q.sea);await q.pass(.2);const sent=q.site.length;q.press()
+  const q=phone();await q.enter();await q.pass(3.5);await q.play(5);q.visit.stop();q.visit.begin({seconds:155,seed:5},q.sea);await q.pass(.2);const sent=q.site.length;q.press()
   assert.equal(consentOf(q.page).on,false);assert.equal(q.page.get("phone"),undefined);assert.ok(![...q.disk.m.keys()].some(k=>k.startsWith("lab:trace:")));assert.match(q.line.children[0].textContent,/no plays are recorded/);assert.equal(q.line.children[1].textContent,"Turn on")
   await q.pass(3.5);await q.play(5);q.visit.stop();await q.told();assert.equal(q.site.length,sent)
   // And on again: from then on, with another number.
-  q.visit.begin({seed:6},q.sea);await q.pass(.2);q.press();assert.equal(consentOf(q.page).on,true);await q.pass(.1);await q.play(5);q.visit.stop();const all=await q.told(),last=all.at(-1);assert.deepEqual(all.flatMap(v=>v.runs.map(r=>r.seed)).filter(s=>s===5),[]);assert.equal(last.runs[0].seed,6);assert.notEqual(last.phone,q.number)
+  q.visit.begin({seconds:155,seed:6},q.sea);await q.pass(.2);q.press();assert.equal(consentOf(q.page).on,true);await q.pass(.1);await q.play(5);q.visit.stop();const all=await q.told(),last=all.at(-1);assert.deepEqual(all.flatMap(v=>v.runs.map(r=>r.seed)).filter(s=>s===5),[]);assert.equal(last.runs[0].seed,6);assert.notEqual(last.phone,q.number)
 })
 test("turned off at the end of a match, the match that waited on the phone goes too",async()=>{
   const q=phone();await q.enter();await q.pass(3.5);await q.play();assert.equal(q.visit.view.phase,"over");await q.pass(.5);q.press();await q.told();assert.equal(q.site.length,0);q.visit.stop();await q.told();assert.equal(q.site.length,0)
@@ -79,9 +96,9 @@ test("the phone remembers the evening, the lessons and the best: they only grow,
   const q=phone({has:{evening:3,learned:2,best:4}});await q.enter();assert.deepEqual(q.visit.career,{evening:3,learned:2,best:4});assert.equal(q.visit.match.s.evening,3);await q.pass(3.5);await q.play()
   const{s}=q.visit.match,kept=q.page.get("progress:river");assert.equal(kept.best,Math.max(4,s.score[0]));assert.equal(kept.evening,s.winner===0?s.score[0]>=2*Math.max(s.score[1],s.score[2],1)?5:4:3);assert.deepEqual(read(kept),q.visit.career)
   // Who leaves stays where they were, and a match that was left has no best.
-  q.visit.begin({seed:9},q.sea);await q.pass(3.5);await q.play(40);q.visit.stop();assert.deepEqual(read(q.page.get("progress:river")),read(kept))
+  q.visit.begin({seconds:155,seed:9},q.sea);await q.pass(3.5);await q.play(40);q.visit.stop();assert.deepEqual(read(q.page.get("progress:river")),read(kept))
   // Another page won more meanwhile.
-  q.visit.begin({seed:9},q.sea);await q.pass(3.5);await q.play(3);q.page.set("progress:river",{v:1,evening:7,learned:2,best:500});q.visit.stop();assert.deepEqual(read(q.page.get("progress:river")),{evening:7,learned:2,best:500})
+  q.visit.begin({seconds:155,seed:9},q.sea);await q.pass(3.5);await q.play(3);q.page.set("progress:river",{v:1,evening:7,learned:2,best:500});q.visit.stop();assert.deepEqual(read(q.page.get("progress:river")),{evening:7,learned:2,best:500})
   for(const bad of[null,7,"x",{evening:0},{evening:CAREER.length+1,learned:9,best:-3},{evening:"4",best:1.5}])assert.deepEqual(read(bad),{evening:1,learned:0,best:0})
   assert.deepEqual(both({evening:2,learned:0,best:9},{evening:1,learned:2,best:3}),{evening:2,learned:2,best:9})
 })
@@ -89,7 +106,7 @@ test("what is won in private stays in private, also when recording is switched w
   const q=phone({off:true,has:{evening:2,learned:2,best:4}});keep.set("apart:progress:river",{v:1,evening:6,learned:2,best:90});await q.enter();assert.equal(q.visit.match.s.evening,6);assert.equal(q.line.children[1].textContent,"Turn on")
   q.press();assert.equal(q.visit.match.s.evening,2);assert.deepEqual(q.visit.career,{evening:2,learned:2,best:4});await q.pass(.2);await q.play(5);q.visit.stop();const[visit]=(await q.told()).slice(-1);assert.equal(visit.runs[0].tune.evening,2);assert.ok(!JSON.stringify(q.site).includes("90,"))
   // Also when another page switched, and the touch comes before the next picture.
-  q.visit.begin({seed:3},q.sea);await q.pass(3.5);consentOf(q.page).turn(false);assert.equal(q.visit.touch("d",200,660),false);assert.equal(q.visit.match.s.evening,6);assert.equal(q.visit.match.s.tick,0)
+  q.visit.begin({seconds:155,seed:3},q.sea);await q.pass(3.5);consentOf(q.page).turn(false);assert.equal(q.visit.touch("d",200,660),false);assert.equal(q.visit.match.s.evening,6);assert.equal(q.visit.match.s.tick,0)
   const p=phone({off:true});await p.enter();await p.pass(.5);await p.play();assert.ok(p.page.get("apart:progress:river").best>0);assert.equal(p.page.get("progress:river"),undefined);await p.told();assert.equal(p.site.length,0)
 })
 test("a page that is hidden or left gives the water back, ends the match and sends what there is",async()=>{
@@ -103,8 +120,8 @@ test("in a browser it makes the recorder of the page of the games, which sends t
   const sent=[],here=new URL("../../",import.meta.url).href,was={fetch:globalThis.fetch,setInterval:globalThis.setInterval,setTimeout:globalThis.setTimeout};Object.assign(globalThis,{innerWidth:390,innerHeight:844,devicePixelRatio:3,matchMedia:()=>({matches:false}),setInterval:()=>0,setTimeout:()=>0,
     fetch:async(to,how)=>{to=String(to);if(to===here+"stamp.json")return{ok:true,json:async()=>({rules:"00112233445566aa"})};assert.equal(to,here+"api/trace");assert.equal(how.method,"POST");assert.equal(how.credentials,"omit","no cookie of a private room goes along");assert.equal(how.referrerPolicy,"no-referrer");sent.push(JSON.parse(how.body));return{status:204}}})
   const rest=()=>new Promise(r=>setImmediate(r)),line=new Element("p");globalThis.localStorage=new Disk();keep.set("phone","00000000000000ff")
-  try{const visit=createVisit({cuesFrom:r=>r.cues,line,station:()=>""}),radio={id:"a",rows,at:0,playing:true},pass=n=>{while(n--){now+=1/60;radio.at+=1/60;visit.picture(now,radio)}};assert.equal(sent.length,0);visit.begin({seed:3});for(let n=0;n<50&&line.hidden!==false||n<3;n++){await was.fetch;await rest();pass(1)}
-    pass(190);visit.touch("d",200,660);pass(60);visit.touch("m",220,640);fire("error",{message:"the game",filename:here+"heart/river/rules.mjs",lineno:3});fire("error",{message:"the radio",filename:new URL("../public/sea/live.js",here).href,lineno:4});visit.stop();await rest();await rest()
+  try{const visit=createVisit({cuesFrom:r=>r.cues,line,station:()=>""}),radio={id:"a",rows,at:0,playing:true},pass=n=>{while(n--){now+=1/60;radio.at+=1/60;visit.picture(now,radio)}};assert.equal(sent.length,0);visit.begin({seconds:155,seed:3});for(let n=0;n<50&&line.hidden!==false||n<3;n++){await was.fetch;await rest();pass(1)}
+    pass(190);await rest();visit.touch("d",200,660);pass(60);visit.touch("m",220,640);fire("error",{message:"the game",filename:here+"heart/river/rules.mjs",lineno:3});fire("error",{message:"the radio",filename:new URL("../public/sea/live.js",here).href,lineno:4});visit.stop();await rest();await rest()
     for(const piece of sent)assert.ok(pieceOk(piece),JSON.stringify(piece).slice(0,300));const text=JSON.stringify(sent);assert.match(text,/"start"/);assert.match(text,/"sea":true/);assert.match(text,/00112233445566aa/);assert.match(text,/the game/);assert.ok(!text.includes("the radio"))
   }finally{Object.assign(globalThis,was)}
 })
@@ -141,17 +158,17 @@ test("a recording says whether the match could be heard as it began, and when th
 test("of a match that is not told of nothing is said, nor of the radio after a match: not the sound, not a fault",async()=>{
   const set={volume:.4},q=phone({sound:{context:()=>({state:"running",get currentTime(){return now}}),volume:()=>set.volume}}),fault=()=>fire("error",{message:"in between",filename:new URL("../../",import.meta.url).href+"heart/river/rules.mjs",lineno:3})
   await q.enter();await q.pass(3.5);await q.play();for(const r of q.made)r.tick();await settled();const before=q.site.length
-  q.visit.begin({seed:4},q.sea);await q.pass(.2);q.visit.touch("d",200,660);await q.pass(3.5);set.volume=0;await q.pass(6);fault();for(const r of q.made)r.tick();q.visit.stop();for(const v of[.4,0]){set.volume=v;now+=60;for(const r of q.made)r.tick();fault()}await settled()
-  assert.deepEqual(q.site.slice(before).flatMap(p=>p.events),[]);q.visit.begin({seed:5},q.sea);await q.pass(3.5);await q.play(3);q.visit.stop();assert.deepEqual((await q.told()).flatMap(v=>v.runs.map(r=>r.seed)),[3,5])
+  q.visit.begin({seconds:155,seed:4},q.sea);await q.pass(.2);q.visit.touch("d",200,660);await q.pass(3.5);set.volume=0;await q.pass(6);fault();for(const r of q.made)r.tick();q.visit.stop();for(const v of[.4,0]){set.volume=v;now+=60;for(const r of q.made)r.tick();fault()}await settled()
+  assert.deepEqual(q.site.slice(before).flatMap(p=>p.events),[]);q.visit.begin({seconds:155,seed:5},q.sea);await q.pass(3.5);await q.play(3);q.visit.stop();assert.deepEqual((await q.told()).flatMap(v=>v.runs.map(r=>r.seed)),[3,5])
 })
 test("on a listener's own station, and where nobody knows which it is, nothing is recorded before they say yes; the yes is kept, and Turn off takes it back",async()=>{
   for(const own of["night",null]){
     const q=phone({station:()=>own}),[text,button]=[()=>q.line.children[0].textContent,()=>q.line.children[1].textContent];await q.enter();await q.pass(3.5);assert.equal(q.line.hidden,false);assert.equal(text(),"Your plays are not recorded here.");assert.equal(button(),"Record them")
     await q.play(5);q.visit.stop();assert.equal(q.made.length,0);assert.ok(![...q.disk.m.keys()].some(k=>k.startsWith("lab:trace:")));assert.equal(consentOf(q.page).on,true,"elsewhere it stays as it was")
-    q.visit.begin({seed:4},q.sea);await q.pass(.2);q.press();assert.match(text(),/recorded without names/);assert.equal(button(),"Turn off");await q.pass(.1);await q.play(5);q.visit.stop();let runs=(await q.told()).flatMap(v=>v.runs.map(r=>r.seed));assert.deepEqual(runs,[4])
+    q.visit.begin({seconds:155,seed:4},q.sea);await q.pass(.2);q.press();assert.match(text(),/recorded without names/);assert.equal(button(),"Turn off");await q.pass(.1);await q.play(5);q.visit.stop();assert.deepEqual((await q.told())[0].events.filter(e=>e.kind==="do").map(e=>e.name),["start","home"],"what came before the yes is not told");let runs=(await q.told()).flatMap(v=>v.runs.map(r=>r.seed));assert.deepEqual(runs,[4])
     // It holds on a later visit to the page.
-    const kept=createVisit({cuesFrom:r=>r.cues,line:new Element("p"),station:()=>own,load:async()=>()=>({see(){},frame(){},flush(){},listen(){}})});kept.begin({seed:9});await settled();kept.picture(now,q.radio);assert.equal(consentOf(keep).own,true);kept.dispose()
-    q.visit.begin({seed:5},q.sea);await q.pass(3.5);q.press();assert.match(text(),/no plays are recorded/);assert.equal(consentOf(q.page).own,false);assert.equal(q.page.get("own"),undefined);const sent=q.site.length
+    const kept=createVisit({cuesFrom:r=>r.cues,line:new Element("p"),station:()=>own,load:async()=>()=>({see(){},frame(){},flush(){},listen(){}})});kept.begin({seconds:155,seed:9});await settled();kept.picture(now,q.radio);assert.equal(consentOf(keep).own,true);kept.dispose()
+    q.visit.begin({seconds:155,seed:5},q.sea);await q.pass(3.5);q.press();assert.match(text(),/no plays are recorded/);assert.equal(consentOf(q.page).own,false);assert.equal(q.page.get("own"),undefined);const sent=q.site.length
     q.press();assert.equal(text(),"Your plays are not recorded here.","on again is no yes to this");await q.pass(3.5);await q.play(3);q.visit.stop();await q.told();assert.equal(q.site.length,sent)
   }
 })
@@ -162,8 +179,8 @@ test("another station during a match ends its recording there and then, and the 
     assert.match(await (async()=>{const dir=mkdtempSync(join(tmpdir(),"river-")),file=join(dir,"trace.jsonl");writeFileSync(file,q.site.map(r=>JSON.stringify(r)).join("\n"));try{return await ask(["tell",q.site[0].visit,"--from",file])}finally{rmSync(dir,{recursive:true,force:true})}})(),/no longer recorded/)
   }
   let at="night";const q=phone({station:()=>at});await q.enter();await q.pass(5);at="";q.visit.touch("d",200,660);await q.pass(3);q.visit.stop();await q.told();assert.equal(q.site.flatMap(p=>p.events).filter(e=>["start","hand"].includes(e[1])).length,0,"the line of the other station told nothing of this one")
-  q.visit.begin({seed:6},q.sea);await q.pass(3.5);at="night";await q.pass(.2);assert.equal(q.line.children[1].textContent,"Record them");await q.play(3);q.visit.stop();await q.told();assert.equal(q.site.flatMap(p=>p.events).filter(e=>["start","hand"].includes(e[1])).length,0)
-  assert.equal(q.made.length,1);q.visit.begin({seed:7},q.sea);await q.pass(3);at="";q.visit.touch("d",200,660);await q.pass(3);q.visit.stop();await q.told();assert.equal(q.site.flatMap(p=>p.events).filter(e=>["start","hand"].includes(e[1])).length,0,"nor when there is a recorder already")
+  q.visit.begin({seconds:155,seed:6},q.sea);await q.pass(3.5);at="night";await q.pass(.2);assert.equal(q.line.children[1].textContent,"Record them");await q.play(3);q.visit.stop();await q.told();assert.equal(q.site.flatMap(p=>p.events).filter(e=>["start","hand"].includes(e[1])).length,0)
+  assert.equal(q.made.length,1);q.visit.begin({seconds:155,seed:7},q.sea);await q.pass(3);at="";q.visit.touch("d",200,660);await q.pass(3);q.visit.stop();await q.told();assert.equal(q.site.flatMap(p=>p.events).filter(e=>["start","hand"].includes(e[1])).length,0,"nor when there is a recorder already")
 })
 test("turned off in another tab after the river was left, what is still on its way is stopped at once",async()=>{
   let on=null;const q=phone({post:(text,signal)=>new Promise(()=>{on=signal})});await q.enter();await q.pass(3.5);await q.play(3);q.visit.stop();await settled();assert.equal(on.aborted,false);consentOf(q.page).turn(false);fire("storage",{key:"lab:quiet"});assert.equal(on.aborted,true);q.visit.dispose()

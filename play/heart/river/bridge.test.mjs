@@ -14,7 +14,7 @@ const sea=()=>({asked:0,given:0,ready:false,ends:0,t:0,held:false,ask({seconds})
 // Somebody listens and plays. faults: [second, what happens to the radio]. The sound itself runs exactly; what it says of its place is as coarse as grain.
 function listen({dt=()=>1/60,grain=0,faults=[],seed=3,evening=3,learned=2,style="person",each=()=>{},secs=170,rows=A,water=sea(),grab=()=>true}={}){
   const bridge=createBridge({cuesFrom:rows=>rows.cues}),v=bridge.view,radio={id:"a",rows,at:0,playing:true},sound={at:10,runs:true},thumb=createThumb(style,seed*7);let t=0,n=0,due=[...faults]
-  const player={get s(){return bridge.match.s},send:(l,x,y)=>bridge.touch(l,x,y)};bridge.begin({seed,evening,learned,room:{wide:12}},water)
+  const player={get s(){return bridge.match.s},send:(l,x,y)=>bridge.touch(l,x,y)};bridge.begin({seconds:155,seed,evening,learned,room:{wide:12}},water)
   for(;t<secs&&v.phase!=="over";n++){
     const d=dt(n);t+=d;if(sound.runs)sound.at+=d;while(due.length&&due[0][0]<=t)due.shift()[1](radio,sound,bridge)
     if(!radio.stuck)radio.at=grain?Math.floor(sound.at/grain)*grain:sound.at;water?.pass(t)
@@ -85,7 +85,7 @@ test("the rows of the song before are not taken for those of the next, and a son
 })
 test("rows that are empty or broken are not known yet, and a place that is no number is none",()=>{
   for(const none of[[],[null],[...A.slice(0,4000),null,...A.slice(4001)],undefined]){
-    const bridge=createBridge({cuesFrom:rows=>rows.cues}),radio={id:"a",rows:none,at:0,playing:true};bridge.begin({seed:3,evening:3,learned:2});for(let t=0;t<6;t+=1/60){radio.at=t;bridge.picture(t,radio);assert.equal(bridge.view.phase,"asking")}
+    const bridge=createBridge({cuesFrom:rows=>rows.cues}),radio={id:"a",rows:none,at:0,playing:true};bridge.begin({seconds:155,seed:3,evening:3,learned:2});for(let t=0;t<6;t+=1/60){radio.at=t;bridge.picture(t,radio);assert.equal(bridge.view.phase,"asking")}
     radio.rows=A;for(let t=6;t<7;t+=1/60){radio.at=t;bridge.picture(t,radio)}assert.equal(bridge.view.phase,"ready")
     let beats=0,after=0;const r=listen({faults:[[30.2,(r,s)=>{r.id="b";r.rows=none;s.at=0}]],each({t,fresh}){if(t>30.25&&t<33)beats+=fresh.length;after=t}});assert.equal(beats,0);assert.equal(r.v.phase,"over");assert.ok(after<36,`${after}`)}
   for(const at of[NaN,undefined,null,Infinity]){const r=listen({faults:[[20,(r,s)=>{r.stuck=true;r.at=at}],[20.5,r=>{r.stuck=false}]],each({v}){assert.ok(Number.isFinite(v.heart.x)&&Number.isFinite(v.time))}});assert.equal(r.s.left,0);assert.ok(r.t>80)}
@@ -96,11 +96,11 @@ test("a page that slept without sound, and a radio that stays silent, give the w
     const water=sea();listen({water,secs:at,grab:()=>phase==="playing",each:o=>{if(o.t+1/60<at||o.v.phase==="off")return;const{bridge,v,radio,t}=o;assert.equal(v.phase,phase);radio.playing=false;bridge.picture(t+.02,radio);bridge.picture(t+600,radio)}});assert.equal(water.given,1,phase);assert.ok(!water.held)
     const slow=sea();let gone=0;listen({water:slow,secs:at+60,grab:()=>phase==="playing",faults:[[at,(r,s)=>{r.playing=false;s.runs=false}]],each({t,v}){if(v.phase==="off")gone||=t}});assert.equal(slow.given,1,phase);assert.ok(gone-at>19&&gone-at<21,`${phase}: ${gone-at}`)}
   // Silence before somebody enters is not held against them.
-  const bridge=createBridge({cuesFrom:rows=>rows.cues}),water=sea(),radio={id:"a",rows:A,at:5,playing:false};for(let t=0;t<60;t++)bridge.picture(t,radio);bridge.begin({seed:3},water);for(let t=60;t<70;t++)bridge.picture(t,radio);assert.equal(water.given,0)
+  const bridge=createBridge({cuesFrom:rows=>rows.cues}),water=sea(),radio={id:"a",rows:A,at:5,playing:false};for(let t=0;t<60;t++)bridge.picture(t,radio);bridge.begin({seconds:155,seed:3},water);for(let t=60;t<70;t++)bridge.picture(t,radio);assert.equal(water.given,0)
 })
 test("the water is one loan: asked for again while it is held, it is given back once",()=>{
-  const water=sea(),bridge=createBridge({cuesFrom:rows=>rows.cues});bridge.begin({seed:3},water);bridge.begin({seed:4},water);assert.equal(water.given,0);assert.ok(water.asked>=2);bridge.stop();bridge.stop();assert.equal(water.given,1)
-  const other=sea();bridge.begin({seed:3},water);bridge.begin({seed:4},other);assert.equal(water.given,2);assert.equal(other.given,0);bridge.stop();assert.equal(other.given,1)
+  const water=sea(),bridge=createBridge({cuesFrom:rows=>rows.cues});bridge.begin({seconds:155,seed:3},water);bridge.begin({seconds:155,seed:4},water);assert.equal(water.given,0);assert.ok(water.asked>=2);bridge.stop();bridge.stop();assert.equal(water.given,1)
+  const other=sea();bridge.begin({seconds:155,seed:3},water);bridge.begin({seconds:155,seed:4},other);assert.equal(water.given,2);assert.equal(other.given,0);bridge.stop();assert.equal(other.given,1)
 })
 test("between two steps of the rules the places are blended, at any speed of the pictures",()=>{
   for(const dt of[()=>1/60,()=>1/90,()=>1/144,n=>[.011,.02,.007,.031][n%4]]){
@@ -121,7 +121,7 @@ test("the line is always where the heart can be cut off, and its warning belongs
 })
 test("a second finger moves nothing, and its lifting lets nothing go",()=>{
   const bridge=createBridge({cuesFrom:rows=>rows.cues}),radio={id:1,rows:A,at:5,playing:true},one={pointerId:7,isPrimary:true},two={pointerId:8,isPrimary:false};let t=0;const pass=n=>{while(n--){t+=1/60;radio.at+=1/60;bridge.picture(t,radio)}},f=()=>bridge.match.s.finger
-  bridge.begin({seed:2,evening:1,learned:2});pass(9);assert.ok(bridge.touch("d",200,650,one));pass(5);assert.ok(bridge.touch("m",230,650,one));pass(2);const{ox,oy}=f()
+  bridge.begin({seconds:155,seed:2,evening:1,learned:2});pass(9);assert.ok(bridge.touch("d",200,650,one));pass(5);assert.ok(bridge.touch("m",230,650,one));pass(2);const{ox,oy}=f()
   for(const l of["d","m","u","d","c"])assert.equal(bridge.touch(l,80,300,two),false);pass(5);assert.deepEqual([f().ox,f().oy,f().down],[ox,oy,true]);assert.equal(bridge.match.s.heart.tower,0)
   bridge.touch("u",230,650,one);pass(3);assert.equal(f().down,false);assert.equal(bridge.match.s.heart.tower,-1)
   // The browser may forget to say that a finger has gone. The next first finger steers all the same.
@@ -132,7 +132,7 @@ test("it can stop at every moment and begin again: the sea gets its water back o
   const sane=()=>{for(const p of[...v.swimmers,v.heart,v.line,v.word,v.stream])for(const[k,x]of Object.entries(p))if(typeof x==="number")assert.ok(Number.isFinite(x),k);assert.ok(water.given<=1&&water.held===(v.phase!=="off"&&water.asked>0),`${v.phase}`)}
   for(let i=0;i<60000;i++){
     const dt=rnd()<.01?rnd()*3:1/60,x=rnd();t+=dt;if(rnd()>.02&&radio.playing)radio.at+=dt
-    if(x<.0006){bridge.stop();bridge.stop();assert.equal(v.phase,"off");assert.equal(water.held,false)}else if(x<.004&&v.phase==="off"){water=sea();water.pass(t);begun++;bridge.begin({seed:i,evening:1+i%7,learned:i%3},water);assert.equal(v.phase,"asking")}else if(x<.0045&&v.phase==="over")bridge.begin({seed:i},water)
+    if(x<.0006){bridge.stop();bridge.stop();assert.equal(v.phase,"off");assert.equal(water.held,false)}else if(x<.004&&v.phase==="off"){water=sea();water.pass(t);begun++;bridge.begin({seconds:155,seed:i,evening:1+i%7,learned:i%3},water);assert.equal(v.phase,"asking")}else if(x<.0045&&v.phase==="over")bridge.begin({seconds:155,seed:i},water)
     else if(x<.0055){radio.id++;radio.rows=null;radio.at=0}else if(x<.012)radio.rows??=rnd()<.5?A:B;else if(x<.0125)radio.playing=!radio.playing;else if(x<.0135)radio.at=Math.max(0,radio.at+(rnd()-.5)*20)
     else if(x<.2)bridge.touch("dmuc"[rnd()*4|0],rnd()*400,rnd()*760,{pointerId:1+(rnd()*2|0),isPrimary:rnd()<.5})
     water.pass(t);bridge.picture(t,radio);phases[v.phase]=(phases[v.phase]??0)+1;sane()
@@ -144,7 +144,7 @@ test("a match that is stopped ends there, for the recording too",()=>{
 })
 test("a picture makes nothing new: the view and all in it stay the same objects from match to match",()=>{
   const bridge=createBridge({cuesFrom:rows=>rows.cues}),radio={id:1,rows:A,at:5,playing:true};let t=0;const pass=n=>{for(;n>0;n--){t+=1/60;radio.at+=1/60;bridge.picture(t,radio)}},used=()=>v8.getHeapStatistics().total_allocated_bytes??0
-  const parts=(o,out=[])=>{for(const x of Object.values(o))if(x&&typeof x==="object")parts(x,out);out.push(o);return out},was=parts(bridge.view),begin=()=>{radio.at=5;bridge.begin({seed:2,evening:5,learned:2});pass(9);bridge.touch("d",200,650)}
+  const parts=(o,out=[])=>{for(const x of Object.values(o))if(x&&typeof x==="object")parts(x,out);out.push(o);return out},was=parts(bridge.view),begin=()=>{radio.at=5;bridge.begin({seconds:155,seed:2,evening:5,learned:2});pass(9);bridge.touch("d",200,650)}
   begin();pass(6600);assert.equal(bridge.view.phase,"over");begin();pass(300);let least=1e9;for(let i=0;i<5;i++){const was=used();pass(1000);least=Math.min(least,(used()-was)/1000)}assert.equal(bridge.view.phase,"playing")
   const now=parts(bridge.view);assert.equal(now.length,was.length);assert.ok(now.every((o,i)=>o===was[i]))
   // Code that is not compiled yet costs some memory of its own.
