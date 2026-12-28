@@ -1,7 +1,8 @@
 import{Math}from"../../kit/maths.mjs"
-import{HZ,random,reaches,crossing}from"./rules.mjs"
+import{HZ,random,reaches,crossing,swing,falls}from"./rules.mjs"
 // What the two rivals of an evening believe about this player: how often a strike makes them let go, 0 never to 1 always. One number, which both share and which goes from match to match.
-// Whoever expects the line to be held strikes at the line. Whoever expects to be let go at strikes at the drop: it dashes to where the heart falls on its side of the line. That one is no strike of the rules: it swims there. The heart swings on after the sign, so let go of it falls to that side only about half of the time; hardly ever does it come back to me.
+// Whoever expects the line to be held strikes at the line. Whoever expects to be let go at strikes at the drop: into the open water, to where the heart falls. Both are strikes of the rules (rules.mjs, drops): the same coil, the same leap, the same price for a miss.
+// For the drop it waits below the heart, and it takes the side to which the heart swings. From there the way is long, and it lies clearly elsewhere than the line.
 // So no single habit wins: let go of a strike at the line, hold on under a strike at the drop. And the sign always says which of the two it is, for it points to the place.
 // START: what they believe of somebody they do not know. RATE: how far one strike moves the belief. After four strikes against it a third of it is left.
 export const START=.25,RATE=.25,LOW=.1,HIGH=.85
@@ -10,19 +11,23 @@ export const FROM=3
 // Seconds. A rival that remembers winds up before it strikes: WIND before the coil of the rules begins, so .58 before the leap, and up to SURE longer the surer it is of you. GROWS: until the sign is whole.
 // EASY: how much longer than that the first strike at the drop on the first evening shows itself. ANSWER: until when after the start of a strike letting go counts as an answer to it.
 export const WIND=.25,SURE=.2,GROWS=.12,EASY=.25,ANSWER=.76
-// A strike at the drop. APART: the least angle, in degrees, between the two places as the rival sees them; below it the rival does not choose the drop. LEAST: when it falls below that during the sign, the rival gives the strike up. AWAY: from how high above the place it dashes. PATIENT: so many seconds it waits for a heart that swings its way. DASH, SPENT: how long it dashes at most, and how long it hangs there afterwards.
-export const APART=50,LEAST=35,AWAY=105,PATIENT=1.2,DASH=.5,SPENT=.6
-/** Where the heart would be a third of a second after letting go, into out. The rules throw it across its line (rules.mjs, step). side: 1 or -1, that way. */
-export function fallsTo(px,py,hx,hy,side,out){
-  const x=hx-px,y=hy-py,d=Math.hypot(x,y)||1,far=600*(1-Math.exp(-.56))/1.6*side;let a=hx+y/d*far
-  if(a<10)a=10+(10-a)*.7;if(a>390)a=390-(a-390)*.7;out.x=a;out.y=Math.max(70,Math.min(545,hy-x/d*far));return out
-}
-/** To which side the heart swings round the one who tows it, and how fast: above 0 it would fall to the right. */
-export const swing=s=>{const p=s.players[s.heart.tower],h=s.heart,x=h.x-p.x,y=h.y-p.y;return((h.vx-p.vx)*y-(h.vy-p.vy)*x)/(Math.hypot(x,y)||1)}
+// A strike at the drop. FAR: how far off the drop must be. APART: the least angle, in degrees, between it and the line as the rival sees them; below LEAST before its coil it gives the strike up. PATIENT: so long the rival waits for its moment.
+// DEEP: how low it waits.
+export const FAR=150,APART=45,LEAST=40,PATIENT=4,DEEP=556
 /** How many of its strikes at the player go to the drop. */
 export const share=believes=>LOW+(HIGH-LOW)*believes
 /** A belief as the phone keeps it and a recording holds it: in hundredths. Null for what is none. A recording without this number is played as if nobody remembered. */
 export const kept=b=>typeof b==="number"&&b>=0&&b<=1?Math.round(b*100)/100:null
+/** Which rules a match with a memory was played by. 2: the strike at the drop is a strike (rules.mjs, drops). Count up when anything here or there changes what such a match does. A match without a memory has no number, for nothing has changed in it. */
+export const RULES=2
+/** What a recording adds to its tune, {evening, teach}: nothing if nobody remembers. */
+export const intoTune=b=>b===null?{}:{believes:b,rules:RULES}
+/** The belief a recorded match began with, null for none. One played by other rules cannot be shown again, and says so. */
+export function fromTune({believes,rules}={}){
+  if(believes===undefined)return null
+  if(rules!==RULES||believes===null||kept(believes)!==believes)throw Error(`a match with a memory by rules ${rules}, and these are ${RULES}`)
+  return believes
+}
 /** What a new match starts with, asked at its first touch, when it is settled whether it is recorded: null means that nobody remembers.
  *  note: what the phone keeps. told: is this match recorded? What was learnt in a match that was not never goes into one that is: there they do not know the player. */
 export function startOf({evening,teach=0,told=false,note}){
@@ -34,8 +39,10 @@ export const noteIn=(keep,at="river-belief")=>({read:()=>keep.get(at),write:(bel
 /** The memory during one match. s: the match (match.mjs) before its first step. It takes the hands of both rivals: when one strikes, and whether it means it, is settled here from then on.
  *  The seed, the evening and the belief at its start decide everything, so a recording needs no more than those. */
 export function remember(s,believes){
-  const r=random(s.seed*31+509),plans=[0,1,2].map(()=>({on:false,drop:false,phase:"",from:0,wind:0,since:0,first:false,x:0,y:0,side:1})),was=s.players.map(p=>p.strike),C=s.k.coil*HZ
+  const r=random(s.seed*31+509),plans=[0,1,2].map(()=>({on:false,drop:false,phase:"",from:0,asked:0,wind:0,first:false,x:0,y:0,px:0,py:0,side:1})),was=s.players.map(p=>p.strike),C=s.k.coil*HZ
   let b=believes,on=-1,opened=s.openings,seen=s.tick,easy=s.evening===FROM
+  // Only with these does a match know strikes at the drop. Every other match stays what it was, to the last digit.
+  for(const p of s.players){p.drop=0;p.from=-1;p.n=0}
   const learn=letGo=>{b+=((letGo?1:0)-b)*RATE;on=-1}
   // It goes by what the player did, and not by how the strike ended: a stolen heart was held on to.
   function saw(){
@@ -46,43 +53,43 @@ export function remember(s,believes){
       else if(s.heart.tower<0)learn(true)
       else if(!holds||s.tick-on>ANSWER*HZ)learn(false)
     }
-    for(let i=1;i<3;i++){const p=plans[i],at=p.phase==="coil"||p.phase==="dash"?s.tick-p.since:s.players[i].strike;if(at>=0&&was[i]<0&&holds&&on<0)on=s.tick;was[i]=at}
+    for(let i=1;i<3;i++){const p=plans[i],at=s.players[i].strike;if(at>=0&&was[i]<0&&on<0){if(holds)on=s.tick;else if(s.players[i].drop&&s.players[i].from===0)learn(true)}was[i]=at}
     opened=s.openings
   }
-  const toLine=(q,out)=>{const h=s.heart,p=s.players[h.tower],u=crossing(s);out.dx=p.x+u*(h.x-p.x)-q.x;out.dy=p.y+u*(h.y-p.y)-q.y},line={dx:0,dy:0},to=(q,p,out)=>{const x=p.x-q.x,y=p.y-q.y,d=Math.hypot(x,y)||1;out.down=true;out.dx=x/d;out.dy=y/d;return d}
-  const falls=p=>{const h=s.heart,q=s.players[h.tower];fallsTo(q.x,q.y,h.x,h.y,p.side,p)}
-  // The heart swings to this rival's side, and from here the drop lies clearly elsewhere than the line.
-  const apart=(q,p)=>{falls(p);toLine(q,line);const x=p.x-q.x,y=p.y-q.y;return Math.abs(Math.atan2(line.dx*y-line.dy*x,line.dx*x+line.dy*y))*180/Math.PI}
-  function fits(q,p){
-    const h=s.heart,me=s.players[h.tower];p.side=q.x<(me.x+h.x)/2?-1:1;return swing(s)*p.side>0&&apart(q,p)>=APART
-  }
+  const toLine=(q,out)=>{const h=s.heart,p=s.players[h.tower],u=crossing(s);out.dx=p.x+u*(h.x-p.x)-q.x;out.dy=p.y+u*(h.y-p.y)-q.y},line={dx:0,dy:0}
+  // Where the drop is, and where to wait for it.
+  const post=p=>{const h=s.heart;falls(s,p.side,s.k.leap,p);p.px=h.x;p.py=DEEP}
+  const apart=(q,p)=>{toLine(q,line);const x=p.x-q.x,y=p.y-q.y;return Math.abs(Math.atan2(line.dx*y-line.dy*x,line.dx*x+line.dy*y))*180/Math.PI}
+  // Whoever lets the water carry it glides on for a sixth of a second.
+  const swims=(q,p,out)=>{const x=p.px-q.x-q.vx/s.k.grip,y=p.py-q.y-q.vy/s.k.grip,d=Math.hypot(x,y);out.down=d>25;out.dx=out.down?x/d:0;out.dy=out.down?y/d:0}
+  // It never lies in wait together with the other one, or nobody could say to which side the heart falls.
+  const fits=(q,p)=>apart(q,p)>=APART&&Math.hypot(p.x-q.x,p.y-q.y)>=FAR&&!plans.some(o=>o!==p&&o.drop&&o.phase&&o.phase!=="waits")
   // The rival's own hand still says where to swim and when to strike.
   function through(hand,i){
-    const p=plans[i],out={down:false,dx:0,dy:0,strike:false},phase=name=>{p.phase=name;p.since=s.tick},stop=()=>{if(p.first&&p.phase==="wind")easy=true;p.on=p.drop=p.first=false;p.phase=""}
-    const wind=()=>{phase("wind");p.from=s.tick;p.wind=Math.round((WIND+SURE*Math.abs(2*b-1)+(p.first?EASY:0))*HZ)}
+    const p=plans[i],out={down:false,dx:0,dy:0,strike:false},stop=()=>{if(p.first&&(p.phase==="waits"||p.phase==="wind"))easy=true;p.on=p.drop=p.first=false;p.phase=""}
+    const wind=()=>{p.phase="wind";p.from=s.tick;p.wind=Math.round((WIND+SURE*Math.abs(2*b-1)+(p.first?EASY:0))*HZ)}
     return now=>{
       saw();const a=hand(now),q=s.players[i],h=s.heart,strikes=a.strike
-      out.down=a.down;out.dx=a.dx;out.dy=a.dy;out.strike=false
-      if(q.strike>=0){p.phase="leap";return out}
-      const mine=h.tower===0,gone=p.phase==="dash"||p.phase==="spent"
-      if(p.on&&!gone&&(p.phase==="leap"||h.tower<0||p.drop&&!mine||h.tower===i||q.tumble||q.tired))stop()
+      out.down=a.down;out.dx=a.dx;out.dy=a.dy;out.strike=false;out.drop=0
+      if(q.strike>=0){
+        p.phase="leap";if(!p.drop)return out
+        p.x=q.ax;p.y=q.ay;return out
+      }
+      const mine=h.tower===0
+      if(p.on&&(p.phase==="leap"||h.tower<0||p.drop&&!mine||h.tower===i||q.tumble||q.tired))stop()
       if(!p.on){
         // While one winds up for the easy one the other one waits.
         if(!strikes||plans.some(o=>o.on&&o.first))return out
-        p.first=easy&&mine;p.drop=mine&&(r()<share(b)||p.first);p.on=true;if(p.first)easy=false
-        if(p.drop)phase("waits");else wind()
+        p.asked=s.tick;p.first=easy&&mine;p.drop=mine&&(r()<share(b)||p.first);p.on=true;if(p.first)easy=false
+        if(p.drop)p.phase="waits";else wind()
       }
-      if(p.phase==="waits"){if(fits(q,p))wind();else{if(s.tick-p.since>PATIENT*HZ){if(p.first)easy=true;stop()}return out}}
       if(p.drop){
-        if(p.phase==="wind"||p.phase==="coil"){
-          // It draws back above the place it is after, from where that and the line lie apart. The place follows the heart up to the dash, as the aim of a strike at the line does.
-          if(apart(q,p)<LEAST){stop();return out}
-          // Whoever lets the water carry it glides on for a sixth of a second.
-          const x=p.x-q.x-q.vx/s.k.grip,y=Math.max(75,p.y-AWAY)-q.y-q.vy/s.k.grip,d=Math.hypot(x,y);out.down=d>25;out.dx=out.down?x/d:0;out.dy=out.down?y/d:0
-          if(p.phase==="wind"&&s.tick-p.from>=p.wind)phase("coil");else if(p.phase==="coil"&&s.tick-p.since>=C)phase("dash")
-        }
-        if(p.phase==="dash"&&(to(q,p,out)<14||s.tick-p.since>DASH*HZ))phase("spent")
-        if(p.phase==="spent"){if(h.tower<0||s.tick-p.since>SPENT*HZ){stop();out.down=a.down;out.dx=a.dx;out.dy=a.dy}else{out.down=false;out.dx=out.dy=0}}
+        if(p.phase==="waits")p.side=swing(s)<0?-1:1
+        post(p);swims(q,p,out);if(p.phase==="waits"){if(fits(q,p))wind();else if(s.tick-p.asked>PATIENT*HZ)stop();return out}
+        if(apart(q,p)<LEAST){stop();return out}
+        // From just before its sign is whole it lies in wait (rules.mjs, drops): the sign is never there without it.
+        if(s.tick-p.from>=GROWS*HZ-3)out.drop=p.side
+        if(s.tick-p.from>=p.wind){p.phase="coil";out.strike=true}
         return out
       }
       if(s.tick-p.from<p.wind)return out
@@ -96,10 +103,8 @@ export function remember(s,believes){
   return{
     /** The belief now. */
     get believes(){saw();return b},
-    /** For the picture: how much of rival i's sign is there, from 0, nothing, to 1 for a strike at the line, or to -1 for one at the drop. It ends when the leap or the dash begins, and it never lies. */
+    /** For the picture: how much of rival i's sign is there, from 0, nothing, to 1 for a strike at the line, or to -1 for one at the drop. It ends when the leap begins, or when the strike is given up. */
     tells(i){const p=plans[i];if(!signs(p,i))return 0;const t=Math.min(1,(s.tick-p.from+1)/(GROWS*HZ));return p.drop?-t:t},
     /** The place in the picture that a strike at the drop is after, now. */
-    drop:i=>plans[i],
-    /** For the picture: what rival i does in a strike at the drop: "wind", "coil", "dash", "spent", or "". */
-    does:i=>plans[i].drop&&plans[i].phase!=="waits"?plans[i].phase:""}
+    drop:i=>plans[i]}
 }

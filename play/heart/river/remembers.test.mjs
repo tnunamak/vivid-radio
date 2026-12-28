@@ -1,9 +1,10 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import{HZ,leaping,coiled,crossing,step as swim}from"./rules.mjs"
+import{HZ,W,BASE,leaping,coiled,crossing,drops,falls,swing,begin,step as swim}from"./rules.mjs"
 import{start,step}from"./match.mjs"
+import{createView}from"./view.mjs"
 import{keepIn}from"../../kit/keep.mjs"
-import{remember,startOf,noteIn,share,kept,START,RATE,LOW,HIGH,FROM,ANSWER,EASY,WIND,SURE,APART,LEAST,fallsTo,swing}from"./remembers.mjs"
+import{remember,startOf,intoTune,fromTune,RULES,noteIn,share,kept,START,RATE,LOW,HIGH,FROM,ANSWER,EASY,WIND,SURE,APART,LEAST,FAR,GROWS}from"./remembers.mjs"
 // A finger that tows the heart up the river, and lets go or holds on when it is struck at. log: the rows of a match to be played again.
 function match(seed,evening,believes,{lets=()=>true,secs=60,log=null,each=()=>{}}={}){
   const s=start(seed,{evening}),m=believes===null?null:remember(s,believes),rows=[],due=[["d",200,660]];let asks=-1,down=true,back=0;rows.push([0,...due[0]])
@@ -12,11 +13,11 @@ function match(seed,evening,believes,{lets=()=>true,secs=60,log=null,each=()=>{}
     else{const say=(...r)=>{due.push(r);rows.push([t,...r])},p=s.players
       if(t&&t%72===0)say("w",0,0)
       if(t&&t%(24*HZ)===0)say("w",-5000,60)
-      if(asks<0&&down&&s.heart.tower===0&&(begun(s,m,1)||begun(s,m,2)))asks=t
+      if(asks<0&&down&&s.heart.tower===0&&(begun(s,1)||begun(s,2)))asks=t
       if(asks>=0&&t===asks+Math.round(.4*HZ)){asks=-1;if(lets(t)&&s.heart.tower===0){say("u",200,660);down=false;back=t+Math.round(.2*HZ)}}
       if(!down&&t===back){say("d",200,660);down=true}
-      // Towards the heart while it is loose, up the river while one holds it.
-      if(down&&t%12===5){const h=s.heart,q=p[0],x=h.tower===0?200-q.x:h.x-q.x,y=h.tower===0?250-q.y:h.y-q.y,d=Math.hypot(x,y)||1;say("m",Math.round(200+x/d*40),Math.round(660+y/d*40))}}
+      // Towards the heart while it is loose, up the winding river while one holds it.
+      if(down&&t%12===5){const h=s.heart,q=p[0],x=h.tower===0?200+110*Math.sin(t/HZ*1.1)-q.x:h.x-q.x,y=h.tower===0?250-q.y:h.y-q.y,d=Math.max(60,Math.hypot(x,y));say("m",Math.round(200+x/d*40),Math.round(660+y/d*40))}}
     step(s,due);each(s,m)}
   return{s,m,rows}
 }
@@ -41,11 +42,10 @@ test("of two pages the one that writes later counts, whichever began first and w
   const disk=phone(),a=noteIn(keepIn(()=>disk)),b=noteIn(keepIn(()=>disk));a.write(.9,true);const mine=a.read().believes,theirs=b.read().believes;assert.equal(mine,theirs)
   b.write(.2,true);a.write(.6,false);assert.deepEqual(b.read(),{believes:.6,told:false});b.write(.1,true);assert.deepEqual(a.read(),{believes:.1,told:true})
 })
-// A strike of the rules, or one at the drop: has this rival begun it?
-const begun=(s,m,i)=>s.players[i].strike>=0||["coil","dash"].includes(m?.does(i))
+const begun=(s,i)=>s.players[i].strike>=0
 test("the share of strikes at the drop follows the belief, between a few and most, and never all or none",()=>{
   assert.ok(LOW>0&&HIGH<1)
-  for(const b of[0,1]){let n=0,f=0;for(let seed=1;seed<=24;seed++){const was=[0,0,0];match(seed,7,b,{secs:40,lets:()=>b===1,each(s,m){for(const i of[1,2]){const t=m.tells(i);if(t&&!was[i]&&s.heart.tower===0){n++;f+=t<0}was[i]=t}}})}assert.ok(n>80);assert.ok(Math.abs(f/n-share(b))<.15,`${b}: ${f/n} of ${n}`)}
+  for(const b of[0,1]){let n=0,f=0;for(let seed=1;seed<=24;seed++){const was=[0,0,0];match(seed,7,b,{secs:40,lets:()=>b===1,each(s,m){for(const i of[1,2]){const t=m.tells(i);if(t&&s.heart.tower===0&&was[i]!==m.drop(i).asked){was[i]=m.drop(i).asked;n++;f+=t<0}}}})}assert.ok(n>60,`${n}`);assert.ok(Math.abs(f/n-share(b))<.15,`${b}: ${f/n} of ${n}`)}
 })
 test("who always lets go is struck at the drop, who always holds at the line, and four strikes the other way turn the belief",()=>{
   const last={};for(const[name,lets]of[["lets",()=>true],["holds",()=>false]]){let b=START;for(let seed=1;seed<=6;seed++)b=kept(match(seed,6,b,{lets}).m.believes);last[name]=b}
@@ -67,47 +67,117 @@ test("it learns from what the player did: letting go, holding on, a heart stolen
 // Every strike of a match, as its sign told it: from when, where to at each moment, and what came of it.
 function told(seed,evening,b,opts={}){
   const all=[],now=[null,null,null];match(seed,evening,b,{...opts,each(s,m){for(const i of[1,2]){const t=m.tells(i),p=s.players[i],h=s.heart,me=s.players[0];let q=now[i]
-    if(t){if(!q)q=now[i]={i,says:Math.sign(t),from:s.tick,grows:[],apart:[],coils:-1,mine:h.tower===0,sure:Math.abs(2*m.believes-1)};assert.equal(Math.sign(t),q.says,"it changes its mind");assert.ok(Math.abs(t)>=(q.grows.at(-1)??0)&&Math.abs(t)<=1,"it grows");q.grows.push(Math.abs(t));if(q.coils<0&&(coiled(s,i)||m.does(i)==="coil"))q.coils=s.tick
-      if(t<0){const d=m.drop(i),u=crossing(s),lx=me.x+u*(h.x-me.x)-p.x,ly=me.y+u*(h.y-me.y)-p.y,x=d.x-p.x,y=d.y-p.y;assert.equal(h.tower,0,"only a heart that I hold can be dropped");q.apart.push(Math.abs(Math.atan2(lx*y-ly*x,lx*x+ly*y))*180/Math.PI);q.at={x:d.x,y:d.y};q.side=Math.sign(d.x-h.x)*Math.sign(p.x-(me.x+h.x)/2)}}
-    else if(q&&!q.end){q.end=s.tick;q.what=leaping(s,i)?"leap":m.does(i)==="dash"?"dash":q.coils<0&&h.tower>=0&&h.tower!==i?"dropped":"free";q.near=1e9;all.push(q);if(q.what!=="dash")now[i]=null}
-    else if(q){q.near=Math.min(q.near,Math.hypot(p.x-q.at.x,p.y-q.at.y));q.leapt||=p.strike>=0;if(!m.does(i))now[i]=null}}}});return all}
-test("the sign never lies: it ends in a leap at the line or in a dash to the very place it pointed to, and never in the other one",()=>{
-  const n={leap:0,dash:0,dropped:0,free:0};for(let seed=1;seed<=16;seed++)for(const q of told(seed,7,.6,{lets:()=>seed%2})){n[q.what]++
-    if(q.what==="leap"){assert.equal(q.says,1,"it pointed to the drop and leapt");assert.equal(q.grows.at(-1),1)}
-    if(q.what==="dash"){assert.equal(q.says,-1,"it pointed to the line and dashed");assert.ok(!q.leapt);assert.ok(q.near<20,`${q.near} away from where it pointed`);assert.equal(q.grows.at(-1),1)}
-    if(q.what==="leap"||q.what==="dash"){const secs=(q.end-q.from)/HZ;assert.ok(secs>=.55&&secs<=.33+WIND+SURE+.03,`${secs}`)}}
-  assert.ok(n.leap>20&&n.dash>20,JSON.stringify(n));assert.ok(n.dropped<=.1*(n.leap+n.dash),"it seldom winds up for nothing: "+JSON.stringify(n))
+    if(t){if(!q)q=now[i]={i,says:Math.sign(t),from:s.tick,grows:[],apart:[],far:[],coils:-1,mine:h.tower===0,sure:Math.abs(2*m.believes-1)};assert.equal(Math.sign(t),q.says,"it changes its mind");assert.ok(Math.abs(t)>=(q.grows.at(-1)??0)&&Math.abs(t)<=1,"it grows");q.grows.push(Math.abs(t));if(q.coils<0&&coiled(s,i))q.coils=s.tick
+      if(t<0){const d=m.drop(i),u=crossing(s),lx=me.x+u*(h.x-me.x)-p.x,ly=me.y+u*(h.y-me.y)-p.y,x=d.x-p.x,y=d.y-p.y;assert.equal(h.tower,0,"only a heart that I hold can be dropped");q.apart.push(Math.abs(Math.atan2(lx*y-ly*x,lx*x+ly*y))*180/Math.PI);q.far.push(Math.hypot(x,y));q.at={x:d.x,y:d.y}}}
+    else if(q&&!q.end){q.end=s.tick;q.what=leaping(s,i)?"leap":p.tired?"broken":h.tower>=0&&h.tower!==i?"dropped":"free";q.to=drops(s,i)?{x:p.ax,y:p.ay}:null;q.near=1e9;all.push(q);if(q.what!=="leap")now[i]=null}
+    else if(q){if(leaping(s,i)&&h.tower>=0)q.near=Math.min(q.near,q.to?Math.hypot(p.x-q.to.x,p.y-q.to.y):0);else now[i]=null}}}});return all}
+test("the sign never lies: it ends in a leap to the very place it pointed to, at the line or at the drop, or in no leap",()=>{
+  const n={line:0,drop:0,broken:0,dropped:0,free:0};for(let seed=1;seed<=16;seed++)for(const q of told(seed,7,.6,{lets:()=>seed%2})){if(q.what!=="leap"){n[q.what]++;continue}
+    n[q.to?"drop":"line"]++;assert.equal(q.says,q.to?-1:1,"it pointed to the other one");assert.equal(q.grows.at(-1),1)
+    if(q.to&&!(seed%2)){assert.ok(q.near<1e9);assert.ok(Math.hypot(q.to.x-q.at.x,q.to.y-q.at.y)<12,"the place jumps at the leap");assert.ok(q.near<12,`${q.near} away from where it pointed`)}
+    const secs=(q.end-q.from)/HZ;assert.ok(secs>=.55&&secs<=.33+WIND+SURE+.03,`${secs}`)}
+  assert.ok(n.line>20&&n.drop>10,JSON.stringify(n))
 })
-test("the drop lies clearly elsewhere than the line, on the rival's own side, from the first moment of the sign to the last",()=>{
-  let n=0;for(let seed=1;seed<=20;seed++)for(const q of told(seed,7,.9,{lets:()=>false})){if(q.says>0)continue;n++;assert.ok(q.apart[0]>=APART-3,`${q.apart[0]}`);assert.ok(Math.min(...q.apart)>=LEAST-3,`${Math.min(...q.apart)}`);assert.equal(q.side,1)}
-  assert.ok(n>30,`${n}`)
+test("the ribbon to the drop is long from its first moment, and its place lies clearly elsewhere than the line",()=>{
+  let n=0;const last=[];for(let seed=1;seed<=20;seed++)for(const q of told(seed,7,.9,{lets:()=>false})){if(q.says>0)continue;n++;assert.ok(q.apart[0]>=APART-3,`${q.apart[0]}`);assert.ok(q.far[0]>=FAR-6,`${q.far[0]}`);if(q.what==="leap")last.push(q.apart.at(-1))}
+  last.sort((a,b)=>a-b);assert.ok(n>30,`${n}`);assert.ok(last[0]>15&&last[last.length>>1]>38,`${last[0]} ${last[last.length>>1]}`)
+})
+// Lets go once, so long after a sign to the drop began, and sees what comes of it.
+function letsGo(secs,seeds=30){
+  const out={n:0,there:0,against:0,taken:0,mine:0,rings:0};for(let seed=1;seed<=seeds;seed++){const s=start(seed,{evening:7}),m=remember(s,.95),due=[["d",200,660]];let from=[0,0,0],up=0,who=0,stake=0,cuts=0,had=0,side=0,x0=0
+    for(let t=0;t<40*HZ;t++){
+      if(t&&t%72===0)due.push(["w",0,0])
+      for(const i of[1,2]){const v=m.tells(i);if(v<0)from[i]||=s.tick;else if(!(drops(s,i)&&s.players[i].strike>=0))from[i]=0
+        if(!up&&from[i]&&s.heart.tower===0&&s.tick-from[i]===Math.round(secs*HZ)){up=t;who=i;stake=s.heart.loose;cuts=s.cuts;had=s.rings[0];out.n++;out.against+=Math.sign(swing(s))!==m.drop(i).side;side=m.drop(i).side;x0=s.heart.x;due.push(["u",200,660])}}
+      if(up&&t===up+30)due.push(["d",200,660])
+      if((!up||t>up+30)&&t%12===5){const h=s.heart,q=s.players[0],x=h.tower===0?200+110*Math.sin(s.tick/HZ*1.1)-q.x:h.x-q.x,y=h.tower===0?250-q.y:h.y-q.y,d=Math.max(60,Math.hypot(x,y));due.push(["m",200+x/d*40,660+y/d*40])}
+      step(s,due);if(up&&t===up+10)out.there+=Math.sign(s.heart.x-x0)===side;if(up&&s.heart.tower>=0&&t>up){if(s.heart.tower===who&&s.cuts>cuts){out.taken++;out.rings+=stake;assert.equal(s.rings[0],had-stake,"what was at stake goes with it");assert.equal(s.spark.n,stake)}else out.mine+=s.heart.tower===0;up=0;from=[0,0,0]}}}
+  return out}
+test("whoever lets go of a strike at the drop loses the heart to it, with all that was at stake, from the whole sign on until the leap has gone by",()=>{
+  let against=0;for(const secs of[.2,.35,.5,.65,.8]){const o=letsGo(secs);assert.ok(o.n>=12,`${secs}: ${o.n}`);assert.ok(o.taken>=.8*o.n,`${secs}: ${JSON.stringify(o)}`);assert.ok(o.there>=.9*o.n,`${secs}: ${JSON.stringify(o)}`);against+=o.against;assert.ok(o.mine<=.1*o.n,`${secs}: ${JSON.stringify(o)}`);assert.ok(o.rings>0)}
+  assert.ok(against>5,`the heart swung the other way only ${against} times`)
+})
+test("whoever holds on under it keeps the heart, and the rival pays what every miss costs",()=>{
+  let n=0;for(let seed=1;seed<=20;seed++){const was=[-1,-1,-1];match(seed,7,.95,{secs:40,lets:()=>false,each(s){for(const i of[1,2]){const p=s.players[i];if(was[i]>=0&&p.strike<0&&drops(s,i)&&!p.tired&&s.heart.tower===0){n++;assert.equal(p.tumble,BASE.tumble*HZ)}was[i]=p.strike}}})}
+  assert.ok(n>10,`${n}`)
+})
+// One rival below the heart strikes at the drop, and I do what is said when it is told how many steps its strike is old. I stay where I am, and the heart swings a little to the right.
+function alone(drop,when={},{x=200,y=556,secs=1,strikes=true}={}){
+  const s=begin(1,{},0),me=s.players[0],q=s.players[1];for(const p of s.players){p.drop=0;p.from=-1;p.n=0}
+  Object.assign(me,{x:200,y:250,down:true});Object.assign(q,{x,y,vx:0,vy:0});Object.assign(s.players[2],{x:30,y:70});Object.assign(s.heart,{x:200,y:395,vx:40,vy:0,loose:5});s.rings[0]=5;const at=[]
+  let down=true;for(let n=0;n<secs*HZ;n++){if(when[n]!==undefined)down=when[n];Object.assign(me,{x:200,y:250,vx:0,vy:0});swim(s,[{down,dx:0,dy:0},{down:true,dx:0,dy:0,strike:strikes&&n===0,drop},{down:false,dx:0,dy:0}]);at.push({x:q.x,y:q.y,strike:q.strike,tower:s.heart.tower,cuts:s.cuts,saves:s.saves,tumble:q.tumble})}return{s,at}}
+test("the rule of a strike at the drop: it leaps after the coil of every strike, cuts no line, catches a loose heart, and bends to it only once and only to its own side",()=>{
+  const held=alone(1);assert.equal(held.at.findIndex(p=>p.strike>=BASE.coil*HZ)+1,Math.ceil(BASE.coil*HZ));assert.equal(held.s.heart.tower,0);assert.equal(held.s.cuts,0);assert.equal(held.s.misses,1);assert.ok(held.at.some(p=>p.tumble))
+  for(const n of[10,30,45,60]){const{s,at}=alone(1,{[n]:false});assert.equal(s.heart.tower,1,`let go at ${n}`);assert.equal(s.cuts,1);assert.deepEqual([s.rings[0],s.rings[1]],[0,5]);assert.equal(s.saves,0,"nothing was saved");assert.equal(s.misses,0);const caught=at.findIndex(p=>p.cuts);assert.ok(caught-n<=(BASE.leap+.02)*HZ,`${caught-n} steps later`)}
+  // The heart falls to the side of the one who waits there, whichever way it swings; and to its own side again when nobody does.
+  for(const n of[10,30,45,60]){const{s,at}=alone(-1,{[n]:false},{x:230});assert.equal(s.heart.tower,1,`against its swing, let go at ${n}`);assert.ok(at.find(p=>p.cuts).x<200)}
+  // Lying in wait is enough: whoever lets go before the strike is leapt at at once.
+  const early=alone(1,{20:false},{strikes:false});assert.equal(early.s.heart.tower,1);assert.ok(early.at.findIndex(p=>p.cuts)<=20+(BASE.leap+.02)*HZ);assert.equal(alone(0,{20:false},{strikes:false}).s.cuts,0)
+  // Once it has shot past, letting go is safe.
+  assert.equal(alone(1,{[Math.round((BASE.coil+BASE.leap)*HZ)+3]:false}).s.cuts,0)
+  // A leap through the line does nothing to it, if it went for the drop.
+  const through=alone(1,{},{x:60,y:320});assert.ok(through.at.some(p=>p.x>200));assert.equal(through.s.cuts,0)
+  // Too far away it does not leap at all.
+  const far=alone(1,{10:false},{x:30,y:90});assert.equal(far.s.cuts,0);assert.equal(far.s.misses,0)
+})
+test("an opening of the song ends the claim to the heart: a leap under way cannot take what has already counted",()=>{
+  const s=alone(1,{45:false},{secs:46/HZ}).s;assert.equal(s.players[1].from,0);const none={down:false,dx:0,dy:0};swim(s,[none,none,none],{beat:false,opening:.6});assert.equal(s.players[1].from,-1)
+  Object.assign(s.heart,{x:s.players[1].x+s.players[1].vx/HZ,y:s.players[1].y+s.players[1].vy/HZ,vx:0,vy:0});swim(s,[none,none,none]);assert.equal(s.heart.tower,-1);assert.ok(s.rings.every(r=>r===0))
+})
+test("the picture is told of it as of every other strike: strike, leap, touch and theft, with me as the one it was taken from; and the warning stays off the line",()=>{
+  let n=0;for(let seed=1;seed<=12;seed++){const s=start(seed,{evening:7}),m=remember(s,.95),view=createView(),game={s,between:1,age:0,time:0,since:0,next:60*HZ},due=[["d",200,660]];view.follow(game);view.view.phase="playing";let up=0,kinds=[],other=0
+    for(let t=0;t<30*HZ;t++){if(t&&t%72===0)due.push(["w",0,0]);if(!up&&s.heart.tower===0&&(m.tells(1)<=-1||m.tells(2)<=-1)){up=t;kinds=[];other=[1,2].find(i=>leaping(s,i)&&!drops(s,i));due.push(["u",0,0])}if(up&&t===up+60){up=0;due.push(["d",200,660])}
+      if(!up&&t%12===5){const h=s.heart,q=s.players[0],x=h.tower===0?200+110*Math.sin(t/HZ*1.1)-q.x:h.x-q.x,y=h.tower===0?250-q.y:h.y-q.y,d=Math.max(60,Math.hypot(x,y));due.push(["m",200+x/d*40,660+y/d*40])}
+      const cuts=s.cuts,loose=s.heart.tower<0;view.view.count=0;view.take(()=>step(s,due));view.show(1/HZ)
+      const aims=[1,2].filter(i=>s.players[i].strike>=0);if(s.heart.tower===0&&aims.length&&aims.every(i=>drops(s,i)))assert.ok(view.view.line.warn<1&&(view.view.line.from<0||!drops(s,view.view.line.from)))
+      for(let j=0;j<view.view.count;j++)kinds.push({...view.view.events[j]})
+      if(s.cuts>cuts&&loose){n++;const e=kinds.find(e=>e.kind==="theft");assert.equal(e.from,0);assert.equal(e.who,s.spark.i);assert.equal(e.n,s.spark.n);for(const k of["strike","leap","touch"])assert.ok(kinds.some(e=>e.kind===k&&(k==="touch"||e.who===s.spark.i)),k);if(kinds.some(e=>e.kind==="save"))assert.ok(other&&other!==s.spark.i,"only from the other one, who leapt at the line just then")}}}
+  assert.ok(n>8,`${n}`)
 })
 test("the surer it is of you, the earlier it shows where it strikes",()=>{
-  const wind=b=>{const v=[];for(let seed=1;seed<=10;seed++)for(const q of told(seed,7,b,{secs:40,lets:()=>b>.5}).filter(q=>q.coils>0))v.push([(q.coils-q.from)/HZ,q.sure]);return v}
+  const wind=b=>{const v=[];for(let seed=1;seed<=10;seed++)for(const q of told(seed,7,b,{secs:40,lets:()=>b>.5}).filter(q=>q.coils>0&&q.mine))v.push([(q.coils-q.from)/HZ,q.sure]);return v}
   let lo=[],hi=[];for(const b of[0,.5,1])for(const[secs,sure]of wind(b)){assert.ok(Math.abs(secs-WIND-SURE*sure)<.03,`${secs} ${sure}`);(sure<.4?lo:sure>.8?hi:[]).push(secs)}
   assert.ok(lo.length>5&&hi.length>5);assert.ok(Math.min(...hi)>Math.max(...lo))
 })
-test("whoever has dashed at nothing hangs there for a while",()=>{
-  let n=0;for(let seed=1;seed<=20;seed++){const from=[0,0,0];match(seed,7,.9,{secs:40,lets:()=>false,each(s,m){for(const i of[1,2]){const d=m.does(i),k=(s.tick-from[i])/HZ;if(d==="spent"){from[i]||=s.tick}else if(from[i]){if(s.heart.tower===0){n++;assert.ok(k>.55,`${k}`)}from[i]=0}}}})}
-  assert.ok(n>10,`${n}`)
-})
-test("the drop is where the heart would really be, on the side to which it swings",()=>{
-  const off=[],out={};for(let seed=1;seed<=12;seed++)match(seed,7,.9,{secs:20,lets:()=>false,each(s){
+test("the drop is exactly where the heart is when a leap that begins now ends",()=>{
+  let n=0;const out={};for(let seed=1;seed<=12;seed++)match(seed,7,.9,{secs:20,lets:()=>false,each(s){
     if(s.heart.tower!==0||s.tick%36||s.tick<HZ)return
-    const c=structuredClone({...s,finger:undefined,hands:undefined}),p=c.players[0],h=c.heart;fallsTo(p.x,p.y,h.x,h.y,swing(s)<0?-1:1,out)
-    const no={down:false,dx:0,dy:0};for(let n=0;n<.35*HZ;n++)swim(c,[no,no,no]);if(h.tower<0)off.push(Math.hypot(h.x-out.x,h.y-out.y))}})
-  off.sort((a,b)=>a-b);assert.ok(off.length>60,`${off.length}`);assert.ok(off[off.length>>1]<45,`half of them within ${off[off.length>>1]}`);assert.ok(off[off.length*.9|0]<110,`nine of ten within ${off[off.length*.9|0]}`)
+    const c=structuredClone({...s,finger:undefined,hands:undefined}),h=c.heart,no={down:false,dx:0,dy:0};falls(s,swing(s)<0?-1:1,s.k.leap,out);for(let k=0;k<Math.round(s.k.leap*HZ);k++)swim(c,[no,no,no]);if(h.tower<0){n++;assert.ok(Math.hypot(h.x-out.x,h.y-out.y)<1e-6)}}})
+  assert.ok(n>60,`${n}`)
 })
 test("the first evening on which they remember begins with a strike at the drop that shows itself for longer, and no other evening does",()=>{
-  let seen=0;for(let seed=1;seed<=12;seed++){const mine=told(seed,FROM,0,{secs:40,lets:()=>false}).filter(q=>q.mine&&(q.what==="leap"||q.what==="dash"));if(!mine.length)continue;seen++
-    assert.equal(mine[0].what,"dash");assert.ok((mine[0].coils-mine[0].from)/HZ>=WIND+EASY);for(const q of mine.slice(1))assert.ok((q.coils-q.from)/HZ<=WIND+SURE+.03,"only the first")}
+  let seen=0;for(let seed=1;seed<=12;seed++){const mine=told(seed,FROM,0,{secs:40,lets:()=>false}).filter(q=>q.mine&&q.what==="leap");if(!mine.length)continue;seen++
+    assert.ok(mine[0].to,"it goes to the drop");assert.ok((mine[0].coils-mine[0].from)/HZ>=WIND+EASY);for(const q of mine.slice(1))assert.ok((q.coils-q.from)/HZ<=WIND+SURE+.03,"only the first")}
   assert.ok(seen>=8,`${seen}`)
-  let real=0;for(let seed=1;seed<=12;seed++){const q=told(seed,FROM+1,0,{secs:40}).find(q=>q.mine&&(q.what==="leap"||q.what==="dash"));real+=q?.what==="leap"}assert.ok(real>=6,`${real}`)
+  let real=0;for(let seed=1;seed<=12;seed++){const q=told(seed,FROM+1,0,{secs:40}).find(q=>q.mine&&q.what==="leap");real+=!!q&&!q.to}assert.ok(real>=6,`${real}`)
 })
 test("seed, belief and finger give the same match again, and another belief gives another match",()=>{
   for(const evening of[FROM,6]){const a=match(4,evening,.7,{secs:40}),b=match(4,evening,.7,{secs:40,log:a.rows});assert.equal(end(a),end(b));assert.equal(a.m.believes,b.m.believes)
     assert.notEqual(end(match(4,evening,0,{secs:40,log:a.rows})),end(a));assert.ok(!("believes"in a.s))}
 })
 test("without a memory a match is the one of today, to the last digit",()=>{
-  for(const evening of[1,4,7]){const a=match(9,evening,null,{secs:40}),s=start(9,{evening}),due=[];for(let t=0;t<40*HZ;t++){due.push(...a.rows.filter(r=>r[0]===t).map(r=>r.slice(1)));step(s,due)}assert.equal(JSON.stringify(s),end(a))}
+  for(const evening of[1,4,7]){const a=match(9,evening,null,{secs:40}),s=start(9,{evening}),due=[];for(let t=0;t<40*HZ;t++){due.push(...a.rows.filter(r=>r[0]===t).map(r=>r.slice(1)));step(s,due)}assert.equal(JSON.stringify(s),end(a));assert.ok(s.players.every(p=>p.drop===undefined&&p.from===undefined))}
+})
+test("while a strike at the drop is under way, held on under, the picture never warns of the line",()=>{
+  let n=0;for(let seed=1;seed<=10;seed++){const s=start(seed,{evening:7});remember(s,.95);const view=createView(),game={s,between:1,age:0,time:0,since:0,next:60*HZ},due=[["d",200,660]];view.follow(game);view.view.phase="playing";let calm=0
+    for(let t=0;t<30*HZ;t++){if(t&&t%72===0)due.push(["w",0,0]);if(t%12===5){const h=s.heart,q=s.players[0],x=(h.tower===0?200:h.x)-q.x,y=(h.tower===0?250:h.y)-q.y,d=Math.max(60,Math.hypot(x,y));due.push(["m",200+x/d*40,660+y/d*40])}
+      view.view.count=0;view.take(()=>step(s,due));view.show(1/HZ);const aims=[1,2].filter(i=>s.players[i].strike>=0),only=s.heart.tower===0&&aims.length&&aims.every(i=>drops(s,i));calm=only?calm+1:0
+      // A warning from before may run back first.
+      if(calm>.2*HZ){n++;assert.equal(view.view.line.warn,0)}}}
+  assert.ok(n>200,`${n}`)
+})
+test("letting go while it still lies in wait teaches it the same as letting go under the strike",()=>{
+  let n=0;for(let seed=1;seed<=40;seed++){const s=start(seed,{evening:7}),m=remember(s,.6),me=s.players[0];s.heart.tower=0
+    for(let t=0;t<12*HZ;t++){const h=s.heart,had=h.tower===0,lies=[1,2].some(i=>drops(s,i)&&s.players[i].strike<0),sure=m.believes
+      const a={down:true,dx:((had?200+110*Math.sin(t/HZ*1.1):h.x)-me.x)/40,dy:((had?250:h.y)-me.y)/40};if(had&&lies&&![1,2].some(i=>s.players[i].strike>=0))a.down=false
+      swim(s,[a,{...s.hands[0](s)},{...s.hands[1](s)}],{beat:t%72===0,opening:null})
+      if(had&&!a.down&&[1,2].some(i=>s.players[i].from===0)){n++;assert.ok(Math.abs(m.believes-sure-(1-sure)*RATE)<1e-9,`${sure} -> ${m.believes}`)}}}
+  assert.ok(n>5,`${n}`)
+})
+test("a recording says by which rules its memory was played: none without a memory, and one by other rules is refused and not shown wrongly",()=>{
+  assert.deepEqual(intoTune(null),{});assert.equal(fromTune({evening:7,teach:0}),null)
+  const tune=JSON.parse(JSON.stringify({evening:7,teach:0,...intoTune(kept(.614))}));assert.equal(fromTune(tune),.61)
+  const first=match(5,tune.evening,fromTune(tune),{secs:40}),again=match(5,tune.evening,fromTune(tune),{secs:40,log:first.rows});assert.equal(end(again),end(first))
+  for(const rules of[undefined,1,RULES+1])assert.throws(()=>fromTune({...tune,rules}),/other rules|by rules/)
+  for(const believes of[null,2,"1",.614])assert.throws(()=>fromTune({...tune,believes}))
 })

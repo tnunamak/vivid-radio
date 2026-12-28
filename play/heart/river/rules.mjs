@@ -41,29 +41,56 @@ export function reaches(s,i,dx=0,dy=0){
   const h=s.heart,q=s.players[i];if(h.tower<0||h.tower===i||q.tumble||q.tired||q.strike>=0)return false
   ahead(s,0);const x=spot.x-q.x,y=spot.y-q.y,d=Math.hypot(x,y);return d<=s.k.reach&&(x*dx+y*dy>=.5*d*Math.hypot(dx,dy))
 }
+// Letting go throws the heart the way it swings, across its line.
+export const swing=s=>{const p=s.players[s.heart.tower],h=s.heart,x=h.x-p.x,y=h.y-p.y,d=Math.hypot(x,y)||1;return(h.vx-p.vx)*(y/d)+(h.vy-p.vy)*(-x/d)}
+function thrown(h,p,k,side){const x=h.x-p.x,y=h.y-p.y,d=Math.hypot(x,y)||1,ux=y/d,uy=-x/d,v=(h.vx*ux+h.vy*uy)*side;if(v<k.fling){h.vx+=ux*side*(k.fling-v);h.vy+=uy*side*(k.fling-v)}}
+function flies(h,k,T){
+  const o=1-k.drag*T;h.vx=h.vx*o+(200-h.x)*.4*T;h.vy=h.vy*o+(210-h.y)*.5*T
+  // Below, where nobody may swim, the water lifts the heart back; at the sides it bounces off.
+  if(h.y>LOW-40)h.vy-=k.lift*(h.y-LOW+40)*T
+  const above=h.y<70;h.x+=h.vx*T;h.y+=h.vy*T
+  if(h.x<10||h.x>W-10){h.x=Math.max(10,Math.min(W-10,h.x));h.vx*=-.7}
+  // Whoever holds the heart may carry it above the edge. Let go there it comes back by itself; it is never put back.
+  if(h.y<70)if(above)h.vy=Math.max(150,Math.abs(h.vy)*(h.vy<0?.7:1));else{h.y=70;h.vy*=-.7}
+}
+const far={x:0,y:0,vx:0,vy:0}
+/** Where the heart will be in so many seconds if it is let go now and falls to this side, 1 right or -1 left, or if it is loose already: into out. */
+export function falls(s,side,T,out){const h=s.heart;far.x=h.x;far.y=h.y;far.vx=h.vx;far.vy=h.vy;if(h.tower>=0)thrown(far,s.players[h.tower],s.k,side);for(let n=Math.round(T*HZ);n>0;n--)flies(far,s.k,DT);out.x=far.x;out.y=far.y;return out}
+/** A STRIKE AT THE DROP, the second kind, only in a match whose rivals remember (remembers.mjs): it goes into the open water, to where the heart falls if it is let go. a.drop: to which side, 1 or -1.
+ *  A hand that says a.drop without striking lies in wait there. From then on until its leap is over the heart, let go of, falls to that side, for the one who waits draws the water; so the place is known, and the sign for it is always true.
+ *  Coil, leap and tumble are those of every strike. Held on to, the heart is not there, and it is a miss: it never cuts a line. Let go of, the heart is caught: whoever waits or coils leaps at once, and a leap bends to it.
+ *  It takes what a strike at the line takes. Only the leap itself catches, not the way beyond it. */
+export const drops=(s,i)=>s.players[i].drop??0
+// How long the leap still takes of one who waits or strikes at the drop, 0 for everybody else and once it has shot past.
+const drawn=(s,i)=>{const p=s.players[i],k=s.k;return p.drop&&s.heart.tower!==i?Math.max(0,k.coil+k.leap-Math.max(p.strike/HZ,k.coil)):0}
+const FAST=900,BEND=.15 // how fast a leap may be to reach the loose heart, a second; how long it needs at least to bend to it
+function meets(s,p,T){falls(s,p.drop,T,spot);const x=spot.x-p.x,y=spot.y-p.y;if(Math.hypot(x,y)>FAST*T)return false;p.ax=spot.x;p.ay=spot.y;p.vx=x/T;p.vy=y/T;p.strike=(s.k.coil+s.k.leap-T)*HZ;return true}
 // n: how many steps at once. A match is always played with 1; a hand that only thinks ahead may take longer ones.
 export function step(s,inputs,event=NOTHING,n=1){
   s.tick+=n;const k=s.k,h=s.heart,T=DT*n,beat=event.beat??false,opening=event.opening??null
   if(h.tower>=0&&s.players[h.tower].down&&!inputs[h.tower]?.down){
-    // Letting go throws the heart the way it swings, across its line. Under a leap one may catch it again at once.
-    const p=s.players[h.tower],x=h.x-p.x,y=h.y-p.y,d=Math.hypot(x,y)||1,ux=y/d,uy=-x/d,swing=(h.vx-p.vx)*ux+(h.vy-p.vy)*uy,side=swing<0?-1:1,v=(h.vx*ux+h.vy*uy)*side
-    if(v<k.fling){h.vx+=ux*side*(k.fling-v);h.vy+=uy*side*(k.fling-v)}
-    const saved=leaping(s,0)||leaping(s,1)||leaping(s,2);if(saved)s.saves++
-    h.by=saved?-1:h.tower;h.tower=-1;h.since=s.tick;h.loose=0
+    // Under a leap at the line one may catch it again at once.
+    const from=h.tower;let side=swing(s)<0?-1:1;for(let i=0;i<3;i++)if(drawn(s,i)>0)side=drops(s,i);thrown(h,s.players[from],k,side)
+    let saved=false,n=h.loose;for(let i=0;i<3;i++)if(leaping(s,i)&&!drops(s,i))saved=true;if(saved)s.saves++
+    h.by=saved?-1:from;h.tower=-1;h.since=s.tick;h.loose=0
+    for(let i=0;i<3;i++){const q=s.players[i];if(q.drop===undefined)continue;q.n=n;q.from=from;const left=drawn(s,i);if(!left||!meets(s,q,Math.max(left,BEND)))q.from=-1}
   }
   for(let i=0;i<3;i++){wasX[i]=s.players[i].x;wasY[i]=s.players[i].y}
   for(let i=0;i<3;i++){
     const p=s.players[i],a=inputs[i]??NO;p.down=!!a.down
-    if(a.strike&&reaches(s,i,a.dx,a.dy)){ahead(s,k.coil+k.leap);p.strike=0;p.ax=spot.x;p.ay=spot.y}
+    if(p.drop!==undefined&&p.strike<0)p.drop=a.drop&&h.tower>=0&&h.tower!==i&&!p.tumble&&!p.tired?a.drop:0
+    if(a.drop){if(a.strike&&p.drop&&p.strike<0)p.strike=0}
+    else if(a.strike&&reaches(s,i,a.dx,a.dy)){ahead(s,k.coil+k.leap);p.strike=0;p.ax=spot.x;p.ay=spot.y}
     // A swipe back during the sign breaks the strike off: a feint. It costs: for a while one is slow and cannot strike.
     else if(a.strike&&coiled(s,i)&&(p.ax-p.x)*a.dx+(p.ay-p.y)*a.dy<0){p.strike=-1;p.tired=k.tired*HZ;s.feints++}
     if(p.tired)p.tired=Math.max(0,p.tired-n)
     if(p.tumble){p.tumble=Math.max(0,p.tumble-n);p.vx*=1-3*T;p.vy+=(120-p.vy)*3*T}
     else if(p.strike>=0){
+      if(p.drop&&p.strike<k.coil*HZ&&h.tower>=0){falls(s,p.drop,k.leap,spot);p.ax=spot.x;p.ay=spot.y}
       const C=k.coil*HZ,L=(k.coil+k.leap)*HZ,x=p.ax-p.x,y=p.ay-p.y,d=Math.hypot(x,y)||1
       // The heart came free before the leap: nothing to strike at, so one swims on.
       if(p.strike<C&&h.tower<0)p.strike=-1
-      else{if(p.strike<C){p.vx+=(-x/d*110-p.vx)*10*T;p.vy+=(-y/d*110-p.vy)*10*T}if(p.strike+n>=C&&p.strike<C){const left=(L-p.strike-n)/HZ;if(h.tower>=0&&h.tower!==i){ahead(s,left);p.ax=spot.x;p.ay=spot.y}p.vx=(p.ax-p.x)/left;p.vy=(p.ay-p.y)/left}
+      else{if(p.strike<C){p.vx+=(-x/d*110-p.vx)*10*T;p.vy+=(-y/d*110-p.vy)*10*T}if(p.strike+n>=C&&p.strike<C){const left=(L-p.strike-n)/HZ;if(h.tower>=0&&h.tower!==i&&!p.drop){ahead(s,left);p.ax=spot.x;p.ay=spot.y}p.vx=(p.ax-p.x)/left;p.vy=(p.ay-p.y)/left}
         p.strike+=n;if(p.strike>L+k.past*HZ){p.strike=-1;p.tumble=k.tumble*HZ;s.misses++}}
     }else{
       const top=k.speed*(i===h.tower?1-k.tow:1)*(p.tired?k.weak:1),m=Math.hypot(a.dx??0,a.dy??0)||1,pull=Math.min(1,m)
@@ -87,7 +114,7 @@ export function step(s,inputs,event=NOTHING,n=1){
     if(h.y>H-24){h.y=H-24;h.vy=Math.min(0,h.vy)}h.x=Math.max(10,Math.min(W-10,h.x))
     let first=2,by=-1;for(let i=0;i<3;i++){
       // Only a leap takes the line, and of two the one that crosses it first; whoever swims over it takes nothing.
-      if(i===h.tower||!leaping(s,i))continue
+      if(i===h.tower||!leaping(s,i)||drops(s,i))continue
       const q=s.players[i],rx=h.x-p.x,ry=h.y-p.y,ox=wasX[i]-p.x,oy=wasY[i]-p.y,sx=q.x-wasX[i],sy=q.y-wasY[i],den=rx*sy-ry*sx
       if(Math.abs(den)<1e-9)continue
       const t=(ox*sy-oy*sx)/den,u=(ox*ry-oy*rx)/den
@@ -95,23 +122,20 @@ export function step(s,inputs,event=NOTHING,n=1){
     }
     if(by>=0){const i=by,q=s.players[i],n=h.loose;s.rings[h.tower]-=n;s.rings[i]+=n;s.cuts++;s.spark={x:q.x,y:q.y,tick:s.tick,i,n};take(s,i);q.strike=-1}
   }else{
-    const o=1-k.drag*T;h.vx=h.vx*o+(200-h.x)*.4*T;h.vy=h.vy*o+(210-h.y)*.5*T
-    // Below, where nobody may swim, the water lifts the heart back; at the sides it bounces off.
-    if(h.y>LOW-40)h.vy-=k.lift*(h.y-LOW+40)*T
-    const above=h.y<70;h.x+=h.vx*T;h.y+=h.vy*T
-    if(h.x<10||h.x>W-10){h.x=Math.max(10,Math.min(W-10,h.x));h.vx*=-.7}
-    // Whoever holds the heart may carry it above the edge. Let go there it comes back by itself; it is never put back.
-    if(h.y<70)if(above)h.vy=Math.max(150,Math.abs(h.vy)*(h.vy<0?.7:1));else{h.y=70;h.vy*=-.7}
+    flies(h,k,T)
     if(Math.hypot(h.vx,h.vy)<k.slow)h.by=-1
-    let near=k.touch,id=-1;for(let i=0;i<3;i++){const p=s.players[i],d=Math.hypot(p.x-h.x,p.y-h.y);if(p.down&&!p.tumble&&p.strike<0&&i!==h.by&&d<near){near=d;id=i}}if(id>=0)take(s,id)
+    let near=k.touch,id=-1;for(let i=0;i<3;i++){const p=s.players[i],d=Math.hypot(p.x-h.x,p.y-h.y);if((p.down&&!p.tumble&&p.strike<0&&i!==h.by||leaping(s,i)&&drops(s,i)&&p.from>=0)&&d<near){near=d;id=i}}
+    if(id>=0){const q=s.players[id],{n,from}=q;if(q.strike>=0){s.rings[from]-=n;s.rings[id]+=n;s.cuts++;s.spark={x:q.x,y:q.y,tick:s.tick,i:id,n,from};q.strike=-1}take(s,id)}
   }
   // The longer one holds, the more a beat brings: 0, 1, 2, 3, 4. So taking the heart and dropping it earns nothing.
   if(beat&&h.tower>=0&&inside(s)){const n=Math.min(k.most,h.beats++);s.rings[h.tower]+=n;h.loose+=n}
   if(opening===null)return null
   // The song opens: every ring counts for good, those at stake too. How wide the song opens is only for the eye.
   const colours=s.rings,out={colours,tower:h.tower,x:h.x,y:h.y,size:opening,age:h.tower<0?null:(s.tick-h.since)*DT}
-  colours.forEach((c,i)=>s.flowers[i]+=c);s.rings=[0,0,0];s.openings++
+  colours.forEach((c,i)=>s.flowers[i]+=c);for(const p of s.players)if(p.drop!==undefined)p.from=-1
+  s.rings=[0,0,0];s.openings++
   const r=random(s.seed+s.openings*7919);s.heart={x:80+r()*240,y:130,vx:0,vy:0,tower:-1,since:s.tick,loose:0,beats:0,by:-1}
   return out
 }
-function take(s,i){const h=s.heart;h.tower=i;h.since=s.tick;h.loose=0;h.beats=0;h.by=-1}
+function take(s,i){for(const p of s.players)if(p.drop!==undefined)p.from=-1
+  const h=s.heart;h.tower=i;h.since=s.tick;h.loose=0;h.beats=0;h.by=-1}

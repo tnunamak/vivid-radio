@@ -1,4 +1,4 @@
-import{HZ,current,across,coiled,leaping}from"./rules.mjs"
+import{HZ,current,across,coiled,leaping,drops}from"./rules.mjs"
 import{says}from"./first.mjs"
 // What a match looks like at this moment, for whoever draws it: the bridge to the radio and the replay of a recording fill the same view. It is always the same object, and a picture makes nothing new.
 // The view counts from whoever looks at it: 0 is always me, whichever swimmer of the match that is, and the other two follow in their order.
@@ -19,11 +19,13 @@ export function createView(){
     const o=go(),now=s.heart
     // A strike that lands is told twice. "touch": it crosses the line, and nobody knows yet what that means. Then the verdict: "theft", or "save", if the other one had let go in time.
     // For one player both come in the same picture. Whoever draws or sounds them must bear some time between them, up to .2 s, and may show rings, a number or a colour only with the verdict.
-    if(!o&&s.cuts>cuts)tell("touch",now.tower,holder,stake,s.spark.x,s.spark.y)
+    // A heart that was let go of into a strike at the drop is stolen like any other, from the one who let it go.
+    const robs=!o&&s.cuts>cuts,from=robs&&holder<0?s.spark.from:holder,lost=robs&&holder<0?s.spark.n:stake
+    if(robs)tell("touch",now.tower,from,lost,s.spark.x,s.spark.y)
     for(let i=0;i<3;i++){const q=p[i],a=strikes[i],b=q.strike
-      if(a<0&&b>=0)tell("strike",i,holder,0,q.x,q.y);else if(a<C&&b>=C)tell("leap",i,holder,0,q.x,q.y);else if(a>=0&&b<0&&q.tumble)tell("miss",i,-1,0,q.x,q.y);else if(s.feints>feints&&a>=0&&q.tired&&b<0)tell("feint",i,holder,0,q.x,q.y)}
+      if(a<0&&b>=0)tell("strike",i,holder,0,q.x,q.y);if(a<C&&b>=C)tell("leap",i,holder,0,q.x,q.y);else if(a>=0&&b<0&&q.tumble)tell("miss",i,-1,0,q.x,q.y);else if(s.feints>feints&&a>=0&&q.tired&&b<0)tell("feint",i,holder,0,q.x,q.y)}
     if(o){const e=tell("opening",o.tower,-1,stake,o.x,o.y);if(e){e.size=o.size;for(let i=0;i<3;i++)e.colours[seen(i)]=o.colours[i]}hold(12,now)}
-    else if(s.cuts>cuts)tell("theft",now.tower,holder,stake,s.spark.x,s.spark.y)
+    else if(robs)tell("theft",now.tower,from,lost,s.spark.x,s.spark.y)
     else if(holder>=0&&now.tower!==holder){tell(s.saves>saves?"save":"free",holder,-1,stake,old[12],old[13]);if(now.tower>=0)tell("catch",now.tower,-1,0,now.x,now.y)}
     else if(holder<0&&now.tower>=0)tell("catch",now.tower,-1,0,now.x,now.y)
     const all=s.rings[0]+s.rings[1]+s.rings[2];still=told<view.count||all!==sum?0:still+1;sum=all
@@ -34,12 +36,12 @@ export function createView(){
   function show(dt){
     const s=m.s,h=s.heart,k=s.k,v=s.over||s.tick===0?1:m.between,C=k.coil*HZ,L=(k.leap+k.past)*HZ,tick=s.tick-1+v
     let warn=0,from=-1
-    for(let i=0;i<3;i++){const p=s.players[i],o=view.swimmers[seen(i)],j=4*i,vx=blend(old[j+2],p.vx,v),vy=blend(old[j+3],p.vy,v);o.x=blend(old[j],p.x,v);o.y=blend(old[j+1],p.y,v);o.holds=h.tower===i
+    for(let i=0;i<3;i++){const p=s.players[i],o=view.swimmers[seen(i)],j=4*i,vx=blend(old[j+2],p.vx,v),vy=blend(old[j+3],p.vy,v);o.x=blend(old[j],p.x,v);o.y=blend(old[j+1],p.y,v);o.holds=h.tower===i;o.drop=p.strike>=0?drops(s,i):0
       const mode=coiled(s,i)?"coil":leaping(s,i)?"leap":p.tumble?"tumble":p.tired?"tired":"swim",on=p.strike-1+v
       o.mode=mode;o.k=Math.max(0,Math.min(1,mode==="coil"?on/C:mode==="leap"?(on-C)/L:mode==="tumble"?1-(p.tumble+1-v)/(k.tumble*HZ):mode==="tired"?1-(p.tired+1-v)/(k.tired*HZ):0))
       // Whoever swims looks where it goes in the water, which comes towards it.
       if(mode==="coil")face(o,p.ax-o.x,p.ay-o.y);else if(mode==="leap")face(o,vx,vy);else face(o,vx,vy-150)
-      if(h.tower>=0&&i!==h.tower&&p.strike>=0){const w=mode==="leap"?1:o.k;if(from<0||p.strike>s.players[from].strike){warn=w;from=i}}}
+      if(h.tower>=0&&i!==h.tower&&p.strike>=0&&!o.drop){const w=mode==="leap"?1:o.k;if(from<0||p.strike>s.players[from].strike){warn=w;from=i}}}
     const H=view.heart,l=view.line,same=l.on&&seen(h.tower)===H.holder;H.x=blend(old[12],h.x,v);H.y=blend(old[13],h.y,v);face(H,blend(old[14],h.vx,v),blend(old[15],h.vy,v));H.holder=seen(h.tower);H.stake=h.loose
     // A strike that is broken off: the warning runs back.
     l.on=h.tower>=0;l.warn=same?Math.max(warn,l.warn-8*dt):warn;l.from=from>=0?seen(from):l.warn>0?l.from:-1
