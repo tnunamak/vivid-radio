@@ -423,6 +423,14 @@ test("whoever has left the heart alone five times and never played is not asked 
 test("a match that has begun is what counts as having played, and not a heart that was only touched", async () => {
   const store = disk(), s = await invited({store}), played = () => !!JSON.parse(store.had["jj-river-call"] ?? "{}").played; s.tap(...s.on()); await s.run(3); assert.equal(s.river.view.phase, "ready"); assert.equal(played(), false); s.finger("d", 200, 640); await s.run(.2); assert.equal(s.river.view.phase, "playing"); assert.equal(played(), true)
 })
+test("when the sea takes out its half of the match, a match that is on breaks off kindly, an invitation goes, nothing throws, and another half is asked anew", async t => {
+  t.mock.timers.enable({apis: ["setTimeout"]}); for (const [after, wait] of [[1, 0], [4, 0], [6, 0], [6.2, 0], [7, 0], [9, 0], [21.3, 0], [40, 0], [60, 0], [9, 1]]) {
+    const s = around(), {match, part} = s, {step: does, draw} = part; s.wait = !!wait; await s.run(after); const plays = s.river.view.phase === "playing", came = s.river.on, had = plays && [...s.river.view.scores]; delete s.water.match; part.step = part.draw = () => {}; s.step()
+    assert.equal(s.water.river ?? null, null, `${after} s`); assert.equal(s.water.match, undefined); assert.ok(s.camera.position.equals(s.own.c)); if (s.bridge) assert.equal(s.bridge.view.phase, "off"); if (plays) assert.deepEqual(s.words(), [page.soFar(had)]); else assert.equal(s.river.on, false)
+    for (let i = 0; i < 5; i++) s.step(); t.mock.timers.tick(page.FAREWELL * 1000); assert.equal(s.river.on, false); assert.ok(!s.layer.classList.contains("on") && !s.view.document.body.classList.contains("atDoor")); assert.deepEqual(s.homes, came ? [true, false] : []); await s.run(30); assert.equal(s.river.on, false)
+    Object.assign(match, {state: "none", ready: null, back: 0, eyes: null}); s.water.match = match; Object.assign(part, {step: does, draw}); s.wait = false; s.at = 0; s.song = "next"; await s.run(page.REST + 9, () => !(s.river.view.phase === "playing")); assert.equal(s.river.view.phase, "playing", `after ${after} s another one can be played`); s.river.dispose()
+  }
+})
 test("turned off in the settings, a heart that is there sinks, nobody looks out any more and nothing is written; turned on again it comes", async () => {
   const store = disk(), s = await invited({store}), was = JSON.stringify(store.had); s.river.rest(true); assert.equal(s.tap(...s.on()), false, "no finger takes it from now on"); await s.run(CALL.sinks + .3); assert.equal(s.water.river, null); assert.equal(s.calls.at(-1), "give"); const n = s.calls.length; s.song = "next"; await s.run(90); assert.equal(s.calls.length, n); assert.equal(s.match.eyes, null); assert.equal(JSON.stringify(store.had), was)
   s.river.rest(false); s.at = 0; await s.run(page.REST + 9, () => !s.water.river?.call?.can); assert.ok(s.water.river?.call?.can)
