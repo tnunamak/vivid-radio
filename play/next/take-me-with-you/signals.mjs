@@ -1,5 +1,5 @@
 import { clamp, mix } from "../../kit/run.mjs";
-import { approach, choosing, course, crest, duel, inMoon, K, throwPath, tucked, wrap } from "./rules.mjs";
+import { approach, choosing, course, crest, duel, inMoon, K, launch, throwPath, tucked, wrap } from "./rules.mjs";
 import { altitude, drawnToBid, horizon, onLeft } from "./meeting.mjs";
 import { handOf, stroke } from "./hands.mjs";
 import { brush, glint, ring } from "./brush.mjs";
@@ -248,7 +248,7 @@ export function lesson(seconds, longitude = 0) {
 export function timing(s) {
   if (!s.grip?.pull || s.over || course(s, s.bodies[s.grip.id]) === "moon") return null;
   const c = crest(s), shown = smooth(.8, 2, s.grip.pull) * smooth(1, 3, c.best - c.last);
-  return shown ? { ...c, shown, ripe: !c.early && s.grip.pull > 1.6 && s.bodies[0].vy > 3 } : null;
+  return shown ? { ...c, shown, ripe: !c.early && s.grip.pull > 1.6 && launch(s).vy > 3 } : null;
 }
 
 // Where letting go now would carry us. The far end climbs with the swing to
@@ -261,11 +261,11 @@ export function timing(s) {
 // which tick it has been gold.
 export function leap(g, s, v, since = null, calm = false) {
   const now = timing(s); if (!now) return null;
-  const p = s.bodies[0], { shown, ripe } = now, top = Math.max(0, p.vy) / K.gravity, way = [];
+  const p = s.bodies[0], { vx, vy } = launch(s), { shown, ripe } = now, top = Math.max(0, vy) / K.gravity, way = [];
   // It bends at the sides like the divers and the moon, so its end stays in the picture. What would
   // lie behind the world stays at that side, and never jumps to the other one.
   const { project } = pairLens(v, p), far = K.width / 2 - .01;
-  for (let i = 2; i <= 22; i++) { const t = top * i / 22; way.push(project(p.x + clamp(p.vx * t, -far, far), p.y + (p.vy - K.gravity * t / 2) * t)); }
+  for (let i = 2; i <= 22; i++) { const t = top * i / 22; way.push(project(p.x + clamp(vx * t, -far, far), p.y + (vy - K.gravity * t / 2) * t)); }
   const end = way.at(-1), goal = v.project(p.x, now.line).y, shade = ripe ? 0xffd45a : 0xf3ecff, r = ripe ? 15 : 9;
   if (ripe) { since ??= s.tick; g.disc(end.x, end.y, 22, 0x131738, .9 * shown, 24); }
   for (const [more, c, a] of [ripe ? [4.6, 0x131738, .9] : [1.4, 0x131738, .6], [0, shade, 1]]) for (const q of way) g.disc(q.x, q.y, (ripe ? 4.4 : 2.4) + more, c, a * shown, 14);

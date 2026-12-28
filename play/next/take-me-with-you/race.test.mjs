@@ -570,7 +570,7 @@ test("a passing rival does not promise a push after a splash, and an empty relea
 
 test("the same shared race comes back from the recording, including the rival's decision", async () => {
   const s = race(435, 16), tune = GAMES.takeme.tune({ s });
-  assert.deepEqual(tune, { level: 16, shared: 3 });
+  assert.deepEqual(tune, { level: 16, shared: 4 });
   step(s, tap);
   while (!s.over && s.tick < 3600) step(s);
   const { game, replay } = await rulesOf("takeme");
@@ -710,4 +710,35 @@ test("a ranked recording from before the shared race keeps its whole finish", as
     ticks: 11769, log: tap.map(row => [0, ...row]) });
   assert.equal(match.record().mark, "3cb80595");
   assert.ok(inMoon(match.s.state.rival.sea, match.s.state.rival.sea.bodies[0]));
+});
+
+// One swing, pulled down over 24 ticks: how high a lift carries, for each tick from the first pull to the other hand's own release.
+function lifts(seed, shared) {
+  const s = start(seed, { level: 1, shared }), all = []; step(s, [["d", 200, 400]]);
+  while (!s.grip) step(s); const from = s.tick;
+  while (s.grip) {
+    const copy = structuredClone(s), y = Math.min(150, 6 * (s.tick - from)); step(copy, [["u", 200, 400 + y]]);
+    const p = copy.bodies[0]; all.push(p.y + Math.max(0, p.vy) ** 2 / (2 * K.gravity)); step(s, y < 150 ? [["m", 200, 406 + y]] : []);
+  }
+  return all;
+}
+
+test("a lift a moment after the top of the swing carries as high as one at the top, and a later or an earlier one does not", () => {
+  let steep = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const now = lifts(seed), was = lifts(seed, 3), top = was.indexOf(Math.max(...was)); if (was.length < top + 24) continue;
+    assert.deepEqual(now.slice(0, top + 1), was.slice(0, top + 1), "a lift before the top is what it was");
+    for (let late = 1; late <= 8; late++) assert.ok(was[top] - now[top + late] < .3, `seed ${seed}: ${late} ticks after the top it loses ${was[top] - now[top + late]} m`);
+    if (was[top] - was[top + 8] < 2) continue;
+    steep++; assert.ok(was[top] - now[top + 14] > 1.5, `seed ${seed}: there is no too late`);
+  }
+  assert.ok(steep >= 8, steep + " swings with a cliff");
+});
+
+test("a race from before a late lift counted replays as it was", async () => {
+  const { game, replay } = await rulesOf("takeme"), log = [[0, "d", 200, 400], [1, "m", 200, 460], [2, "m", 200, 530], [65, "u", 200, 530], [86, "d", 200, 400], [92, "m", 200, 460], [93, "m", 200, 530], [128, "u", 200, 530],
+    [149, "d", 200, 400], [186, "m", 200, 460], [187, "m", 200, 530], [195, "u", 200, 530], [216, "d", 200, 400], [262, "m", 200, 460], [263, "m", 200, 530], [271, "u", 200, 530]];
+  const again = shared => replay(game, { seed: 41, tune: { level: 3, shared }, ticks: 292, log });
+  assert.equal(again(3).record().mark, "e1f68966");
+  assert.ok(again(4).s.state.high > again(3).s.state.high + 5, "these lifts came late");
 });

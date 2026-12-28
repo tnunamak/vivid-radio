@@ -92,7 +92,8 @@ function together(s) {
 
 // Which rules a shared race has, for its recording. 1: the first ones. 2: a
 // last save at the moon. 3: a low first moon, and a thumb that can stay down.
-const SHARED = 3;
+// 4: a lift a moment after the top of a swing counts as one at the top.
+const SHARED = 4;
 export function start(seed = 1, { level = 1, gold, shared = !!level && gold == null } = {}) {
   const s = ocean(seed);
   // Before the ladder, the seed alone picked Gold. Keep the original
@@ -198,9 +199,28 @@ function reopen(s) {
   if (!f?.left || s.grip || s.tick < f.free || Math.hypot(f.x - f.left.x, f.y - f.left.y) < STIR) return;
   s.finger = { x: f.x, y: f.y, sx: f.x, sy: f.y, spent: false, flying: false, open: true, rested: true };
 }
+// Past the top of a swing metres are gone within a hundredth, and a thumb that
+// lifts right at it reaches us later than that. So for LATE ticks a lift still
+// has the speed of the top. One that comes too early has what it has.
+const LATE = 10;
+function carries(b) { return b.y + Math.max(0, b.vy) ** 2 / (2 * K.gravity); }
+export function launch(s) {
+  const p = s.bodies[0], top = s.grip?.top;
+  if (top && s.tick - top.tick <= LATE && top.height > carries(p)) {
+    return { vx: top.vx, vy: Math.sqrt(2 * K.gravity * (top.height - p.y)) };
+  }
+  return { vx: p.vx, vy: p.vy };
+}
+// The top is the last moment at which waiting still gave more height.
+function swung(g, p, tick) {
+  const height = carries(p);
+  if (!g.top || height >= g.height) g.top = { tick, height, vx: p.vx };
+  g.height = height;
+}
 function letGo(s, who, actor = s) {
   if (!actor.grip) return;
   const { id, rows, peak, rival } = actor.grip, p = s.bodies[actor.id ?? 0], b = s.bodies[id];
+  if (who === "you") Object.assign(p, launch(s));
   if (rival && who === "you" && peak > 0 && b.wet <= rival.tick && p.wet <= rival.tick) {
     const push = rival.vy - K.gravity * K.step * (s.tick - rival.tick) - b.vy;
     if (p.vy > 0 && b.vy < 0 && push > 0) s.events.push({ kind: "throw", id, push });
@@ -382,7 +402,7 @@ export function crest(s) {
   const pair = { ...s, bodies: s.bodies.slice(), events: [], finger: { ...s.finger }, grip: { ...s.grip, rows: [] } };
   pair.bodies[0] = red; pair.bodies[other.id] = other;
   const leap = () => red.y + Math.max(0, red.vy) ** 2 / (2 * K.gravity);
-  const heights = [leap()]; let at = 0;
+  const now = launch(s), heights = [red.y + Math.max(0, now.vy) ** 2 / (2 * K.gravity)]; let at = 0;
   while (heights.length < 240) {
     pair.tick++;
     swing(pair, red, other);
@@ -546,6 +566,7 @@ export function step(s, due = []) {
   if (s.grip) reach(p, s.bodies[s.grip.id]);
   if (s.crew) for (const r of s.crew) if (r.grip) reach(s.bodies[r.id], s.bodies[r.grip.id]);
   for (const b of s.bodies) sea(s, b);
+  if (s.grip && s.shared >= 4) swung(s.grip, p, s.tick);
   echo(s);
   s.high = Math.max(s.high, p.y);
   const first = s.focus, second = s.other;
