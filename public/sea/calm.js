@@ -198,6 +198,7 @@ export function create({camera, water}) {
   const drop = () => { ready = plan = work = tidy = match.aim = null; forget() } // the only way to give up a plan: work that is left over would go on with a plan that is gone
   const end = refused => { state = "none"; drop(); match.refused = refused }
 
+  const until = () => { match.ends = t + (ready.length - match.gone) / ready.speed } // also when a loan grows: who plays hears of it in the same step
   const match = water.match = {
     refused: false, gone: 0, ends: 0, held: false, aim: null, get spent() { return spent },
     get state() { return state }, get ready() { return state === "ready" || state === "playing" ? ready : null },
@@ -216,7 +217,7 @@ export function create({camera, water}) {
       if (state === "ready" || state === "playing") { // straight on, from where the game is now
         const c = plan.c, from = ready.length, length = max(from, match.gone + more * ready.speed); if (length === from) return true
         if (plan.asks >= WAITING || plan.sure - match.gone < SPARE || fixed(c, from, length)) return false // so what is new is looked through, and what stands in it can go, long before the game is there: for the longest loan that takes under two seconds
-        plan.asks++; ready.length = plan.L = length; seconds = ready.seconds = length / ready.speed; const old = work, here = {...c}, start = plan.to, to = plan.to = max(start, length + SPARE + GLIDE); work = function* () { if (old) yield* old; yield* reserve(here, start - 60, to) }(); return true } // measured from here, wherever the start slides to meanwhile
+        plan.asks++; ready.length = plan.L = length; seconds = ready.seconds = length / ready.speed; const old = work, here = {...c}, start = plan.to, to = plan.to = max(start, length + SPARE + GLIDE); work = function* () { if (old) yield* old; yield* reserve(here, start - 60, to) }(); until(); return true } // measured from here, wherever the start slides to meanwhile
       if (state === "looking") { if (more > seconds) { seconds = more; drop() } return true }
       room = sized; room.speed = clamp(room.speed, 2, 5.2)
       seconds = more; state = "looking"; match.refused = false; match.gone = waited = asked = 0; host = 1; drop()
@@ -256,7 +257,7 @@ export function create({camera, water}) {
         const {c, L} = plan, [s, v, l] = along(c, P.x, P.y, P.z), off = len(v, l), on = s > 0 && plan.sure - s >= L + SPARE && opens(c, s) ? s : 0; /* the whole way and what a longer loan needs stay known */ if (on > 0) slide(on)
         if (len(max(0, abs(s - on) - 3), off) > 11) { state = "looking"; drop(); waited = asked = 0 } // the listener has swum off
       }
-      if (state === "ready" || state === "playing") { if (work?.next().done) { work = null; plan.sure = plan.to; plan.asks = 0 } if (state === "playing") tidy.next(); match.ends = t + (ready.length - match.gone) / ready.speed }
+      if (state === "ready" || state === "playing") { if (work?.next().done) { work = null; plan.sure = plan.to; plan.asks = 0 } if (state === "playing") tidy.next(); until() }
       if (state === "back") { // both lenses look after the same lead: from one to the other round it, never through it
         back += dt / HOME; const k = smooth(back), a = dir.subVectors(left.p, left.lead).length(), b = to.subVectors(camera.position, P).length()
         if (back >= 1) return end(false)
