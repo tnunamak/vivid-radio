@@ -10,7 +10,7 @@ function card() {
   const gl = new Proxy({canvas, constructor: WebGL2RenderingContext, getContextAttributes: () => ({alpha: false}), getShaderPrecisionFormat: () => ({precision: 23}),
     getExtension: k => k === "EXT_color_buffer_float" ? {} : null, getParameter: k => k === "VERSION" ? "WebGL 2.0" : k === "SCISSOR_BOX" || k === "VIEWPORT" ? [0, 0, 372, 678] : 16,
     getProgramParameter: (_, k) => k === "LINK_STATUS", getShaderParameter: () => true, getProgramInfoLog: () => "", getShaderInfoLog: () => "", getUniformLocation: () => null, getInternalformatParameter: () => [4],
-    shaderSource: (s, text) => texts.set(s, text), attachShader: (p, s) => parts.set(p, [...parts.get(p) ?? [], s]), linkProgram: p => links.push(parts.get(p).map(s => texts.get(s)).join("\n")),
+    shaderSource: (s, text) => texts.set(s, text), getShaderSource: s => texts.get(s) ?? null, attachShader: (p, s) => parts.set(p, [...parts.get(p) ?? [], s]), linkProgram: p => links.push(parts.get(p).map(s => texts.get(s)).join("\n")),
   }, {get: (o, k) => k in o ? o[k] : /^[A-Z]/.test(k) ? k : k.startsWith("create") ? make : noop})
   return {canvas, links, gl}
 }
@@ -34,15 +34,23 @@ async function open(t, more, watch) {
 }
 
 test("the names of shaders on a phone stand for the whole text that its browser got", async t => {
-  const told = [], errors = [], gone = new Set(), texts = new Map(); let gl
-  const {links, picture} = await open(t, {work: (what, who, names) => { if (what === "shader") told.push([who, names]) }}, (sea, card) => { gl = card
-    const {shaderSource, attachShader} = card; let made = 0
-    Object.assign(card, {createShader: () => ({n: ++made}), shaderSource(s, text) { texts.set(s, text); shaderSource(s, text) }, attachShader, deleteShader: s => gone.add(s), getShaderSource(s) { if (gone.has(s)) { errors.push(s); return null } return texts.get(s) ?? null }}) })
+  const told = [], errors = [], gone = new Set()
+  const {links, picture} = await open(t, {work: (what, who, names) => { if (what === "shader") told.push([who, names()]) }}, (sea, card) => {
+    const {getShaderSource} = card; Object.assign(card, {deleteShader: s => gone.add(s), getShaderSource(s) { if (gone.has(s)) { errors.push(s); return null } return getShaderSource(s) }}) })
   const had = links.length; for (let i = 0; i < 400; i++) await picture()
   const {nameOf} = await import("../public/sea/warm.js"), real = new Set(links.map(text => { const at = text.indexOf("#version", 9); return nameOf(text.slice(0, at - 1), text.slice(at)) })), names = told.flatMap(([, x]) => x)
   assert.deepEqual(errors, [], "asked after three.js had given the text away"); assert.ok(links.length - had > 20 && names.length >= links.length - had, `${names.length} names, ${links.length - had} links`)
   assert.ok(names.every(x => /^[0-9a-f]{8}$/.test(x) && real.has(x)), "a name that no text of this sea has"); assert.equal(new Set(names).size, names.length)
+  const {namesOf} = await import("../public/sea/warm.js"); assert.deepEqual(namesOf({getShaderSource() { throw Error("lost") }}, [{vertexShader: 1, fragmentShader: 2}], 0), [], "a fault in here never reaches the sea")
   assert.notEqual(nameOf("ab", "c"), nameOf("a", "bc")); assert.equal(nameOf("a", "b"), nameOf("a", "b"))
+})
+
+test("no note of ours and no empty line goes to the card, and the garden's rock goes there once", async t => {
+  const {links, picture} = await open(t), {bare} = await import("../public/sea/warm.js")
+  assert.ok(links.length > 20); for (const text of links) assert.doesNotMatch(text.replace("\n\n#version", "\n#version"), /\/\/|\/\*|\n[ \t]*\n/, "a word in a note would build this shader again on every phone")
+  assert.equal(bare("#version 300 es\n#define A 1 // one\n\n/* two\n three */\n  float a=4./2.; // http://x /* y\nint/**/b;\n"), "#version 300 es\n#define A 1\n  float a=4./2.;\nint b;\n")
+  for (let i = 0; i < 400; i++) await picture(); const having = (...marks) => links.filter(text => marks.every(m => text.includes(m))).length
+  assert.deepEqual([having("uKindA"), having("52.9829189", "uSlot")], [1, 1], "the garden's rock is built once, and its veil for the lens stands before anybody comes near")
 })
 
 test("the moving picture never stops for two things at once, nor for a gate nobody sees", async t => {

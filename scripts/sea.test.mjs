@@ -941,7 +941,7 @@ test("when every world near a still camera stands, no more are built", async () 
     const part = garden.create({THREE, water, camera, quality: {name: "phone", amount: .1, detail: .3}, seed: 11, patient: true, random: () => .5, make: createHelper(false), renderer: {properties: {get: () => ({currentProgram: {isReady: () => true}})}}}), step = n => { for (; n--;) { frame.n++; frame.t += frame.dt; part.step(frame) } }, forms = () => new THREE.BufferGeometry().id
     let last = -1; for (let k = 0; k < 60 && last !== jobs; k++) { last = jobs; step(400) }
     assert.ok(jobs > 10 && jobs < 300 && last === jobs, "it comes to rest: " + jobs); const had = forms(); step(600); assert.equal(jobs, last, "no new job"); assert.equal(forms(), had + 1, "no new geometry")
-    const under = part.object.children.find(o => o.material?.colorWrite === false), worlds = part.object.userData.worlds(), w = worlds.find(w => !/maze|bloom/.test(w.recipe) && w.mesh.geometry.index.count < 2e5), [x, y, z] = w.at
+    const depths = holes => part.object.children.find(o => o.material?.colorWrite === false && /discard/.test(o.material.fragmentShader) === holes), under = depths(false), worlds = part.object.userData.worlds(), w = worlds.find(w => !/maze|bloom/.test(w.recipe) && w.mesh.geometry.index.count < 2e5), [x, y, z] = w.at
     camera.position.set(x + w.R * 3, y, z); camera.lookAt(x, y, z); camera.updateMatrixWorld(); for (const o of worlds) if (o !== w) o.shown = 0; part.draw(frame)
     assert.ok(under.visible && under.geometry === w.mesh.geometry && under.material.uniforms.uSlot.value === w.slot && under.renderOrder < w.mesh.renderOrder, "the nearest world has its depth laid down first"); assert.equal(under.material.vertexShader, w.mesh.material.vertexShader, "and in the same place")
     const kept = w.recipe; w.recipe = "maze"; part.draw(frame); assert.ok(!under.visible, "a maze would lose by it"); w.recipe = kept
@@ -949,7 +949,12 @@ test("when every world near a still camera stands, no more are built", async () 
     assert.equal(w.mesh.geometry.drawRange.count, 0, "outside the narrow view the stone costs no triangles")
     assert.ok(w.mesh.userData.shadowForm(w.mesh.geometry, .05, () => true, 0).drawRange.count > 0, "it still casts into the picture")
     camera.lookAt(x, y, z); part.draw(frame); assert.ok(under.visible && w.mesh.visible, "turning back restores both passes")
-    w.mesh.layers.mask = 0; part.draw(frame); assert.ok(!under.visible, "a world that is held back leaves no hole"); part.dispose()
+    assert.ok(!depths(true)?.visible && w.mesh.material.depthFunc === THREE.LessEqualDepth, "far from the lens nothing dissolves"); const rocks = new Set(worlds.map(o => o.mesh.material.vertexShader + o.mesh.material.fragmentShader + JSON.stringify(o.mesh.material.defines ?? {})))
+    camera.position.set(x + w.R * 1.02, y, z); camera.updateMatrixWorld(); part.draw(frame); const veil = depths(true); veil.material.uniforms.uSlot.value = -1; part.draw(frame); for (const o of worlds) rocks.add(o.mesh.material.vertexShader + o.mesh.material.fragmentShader + JSON.stringify(o.mesh.material.defines ?? {}))
+    assert.equal(rocks.size, 1, "near or far, a rock is one shader: a second one is the dearest wait of the garden once more")
+    assert.ok(veil.visible && !under.visible && w.mesh.material.depthFunc === THREE.EqualDepth && veil.geometry === w.mesh.geometry && veil.material.uniforms.uSlot.value === w.slot && veil.renderOrder < w.mesh.renderOrder, "at the lens the dots are laid down as depth first, and the world is coloured on them")
+    assert.equal(veil.material.vertexShader, w.mesh.material.vertexShader, "on the same triangles"); assert.ok(veil.material.vertexShader.startsWith("invariant gl_Position;"), "which every phone must put in the same place"); assert.doesNotMatch(w.mesh.material.fragmentShader, /discard/)
+    w.mesh.layers.mask = 0; part.draw(frame); assert.ok(!under.visible && !veil.visible, "a world that is held back leaves no hole"); part.dispose()
   } finally { delete globalThis.Worker }
 })
 test("sums done beside the page come out as they do on it, and none is lost when the worker breaks", async () => {
@@ -1179,13 +1184,16 @@ test("a visit through WebGPU tells with every pace how long the card had with on
 test("a stop names the shaders of the last two pictures, four at most, and a window says how long the card took over its links", async () => {
   const {createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
   let now = 0; const sent = [], report = createReport({store: null, clock: () => now, post: text => sent.push(JSON.parse(text))}), picture = every => { now += every; report.picture({every, steps: 1, moving: 3, drawing: 5, card: 18}, 700000) }
-  report.open(); report.work("shader", "garden", ["0000000a"]); picture(16); picture(16); picture(200) // too long ago
-  report.work("shader", "dream", ["0000000b", "0000000c"]); picture(16); picture(300); picture(300)
-  report.work("shader", "life", ["00000001", "00000002", "00000003"]); picture(16); report.work("shader", "life", ["00000004", "00000005"]); picture(150)
+  let asked = 0; const names = (...all) => () => { asked++; return all }
+  report.open(); report.work("shader", "garden", names("0000000a")); picture(16); picture(16); picture(200) // too long ago
+  report.work("shader", "dream", names("0000000b", "0000000c")); picture(16); picture(300); picture(300)
+  report.work("shader", "life", names("00000001", "00000002", "00000003")); picture(16); report.work("shader", "life", names("00000004", "00000005")); picture(150)
   for (const ms of [3, 19.9, 20, 79, 100, 160, 5000]) report.linked(ms); report.send(); picture(16); report.send()
   const of = kind => sent.flatMap(x => x.events).filter(e => e[1] === kind).map(e => e[2]); assert.ok(sent.every(pieceOk), "the station takes it")
   assert.deepEqual(of("stall").map(x => x.programs), [undefined, "0000000b 0000000c", undefined, "00000002 00000003 00000004 00000005"])
   assert.deepEqual(of("pace").map(x => x.links), [[2, 1, 1, 1, 2], undefined], "each window counts its own")
+  assert.equal(asked, 4); for (let i = 0; i < 40; i++) picture(150); report.work("shader", "life", names("00000006")); assert.equal(asked, 4, "no room for another stop: nobody works out a name")
+  const off = createReport({store: null, clock: () => now, post() {}}); off.stop(); off.work("shader", "life", names("00000007")); assert.equal(asked, 4, "nor after Stop")
 })
 test("only a wait for one thing and its shadow says how long a link took, and only once the card is done", async () => {
   const text = files["live.js"], from = text.indexOf("  const breather = "), body = text.slice(from, text.indexOf("\n  const chipOf", from)); assert.ok(from > 0 && body.length > 500)

@@ -3,14 +3,16 @@
 // So each thing is drawn once before it is wanted: three of its corners, into a picture of four dots by four that is otherwise like the real one.
 import * as THREE from "/vendor/three-160.module.js"
 
+/** The text of a shader without our notes and empty lines. A browser keeps a built shader under its whole text, so one word in a note would make every phone build it again. */
+export const bare = text => text.replace(/\/\*[^]*?\*\/|\/\/[^\n]*/g, " ").replace(/[ \t]+$/gm, "").replace(/\n{2,}/g, "\n")
 /** Short names of the programs from number `had` on, made from their whole text, as the browser gets it: vertex, a zero, fragment. The same text has the same name in
  * every visit, so a stop on somebody's phone says which shader it was, and whether the browser could have kept it (scripts/sea-texts.mjs reads the names).
- * Ask right after the link. The browser answers from its own memory, but three.js gives the texts away at the first draw. */
+ * No name where the browser gives no answer: a record is never worth a picture. Ask right after the link. The browser answers from its own memory, but three.js gives the texts away at the first draw. */
 export function namesOf(gl, programs, had) {
-  return programs.slice(had).map(({vertexShader: v, fragmentShader: f}) => {
+  try { return programs.slice(had).map(({vertexShader: v, fragmentShader: f}) => {
     const text = v && f && [v, f].map(s => gl.getShaderSource(s)); if (!text || text.some(t => typeof t !== "string")) return ""
     return nameOf(...text)
-  }).filter(Boolean)
+  }).filter(Boolean) } catch { return [] }
 }
 export function nameOf(vertex, fragment) { // FNV-1a
   const text = vertex + "\0" + fragment; let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193)

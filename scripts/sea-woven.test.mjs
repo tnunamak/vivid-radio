@@ -13,7 +13,7 @@ const reads = glsl => (glsl.match(/texture(?:2D|Lod)\((?:depth|a),|texelFetch\(u
 // Every read a dot really makes: the depth neighbours and the thread's middle, the picture there, and the dive's lens.
 const dotReads = (glsl, deep, tone) => (glsl.match(new RegExp(deep + "\\(", "g")) || []).length - 1 + (tone ? (glsl.match(new RegExp(tone + "\\(", "g")) || []).length - 1 : (glsl.match(/textureLod\(a,/g) || []).length) + (glsl.match(/texelFetch\(uShown/g) || []).length
 test("woven costs no more reads a dot than ink in its strongest state, and ink's shader is unchanged", () => {
-  assert.equal(createHash("sha256").update(inkGLSL).digest("hex"), "664f4629d714aed736e10261b20fbecd40f5b607e126ee75d7111d09d2776a6d", "inkGLSL byte for byte as at the base commit")
+  assert.equal(createHash("sha256").update(inkGLSL).digest("hex"), "5772055ff844d1f8497e32e0c51c31d582a176ad965e4799ff2a804a18573ab3", "inkGLSL byte for byte as at the base commit")
   assert.ok(reads(wovenGLSL) <= reads(inkGLSL), reads(wovenGLSL) + " woven reads against " + reads(inkGLSL) + " ink reads")
   assert.equal(dotReads(wovenGLSL, "wovenDeep"), 7, "four depth neighbours, the middle's depth, the picture, the lens")
   assert.equal(dotReads(glassGLSL, "glassDeep"), 7)

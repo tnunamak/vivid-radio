@@ -139,16 +139,16 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
   }
   // A second picture can already be on the card when the first one stalls. Keep
   // the last submission of each kind across that pair, without logging normal frames.
-  const work = {}, when = {}, named = [] // named: the shaders of the last two pictures, by their short names (warm.js)
+  const work = {}, when = {}, named = [] // named: the last four shaders of the last two pictures, by their short names (warm.js)
   let picture = 0, stalls = 0, last = "", previous = null
-  const note = (kind, value = true, names) => { if (!quiet && stalls < 40) { work[kind] = value; when[kind] = picture; last = kind; for (const name of names ?? []) named.push([picture, name]) } }
+  const note = (kind, value = true, names) => { if (!quiet && stalls < 40) { work[kind] = value; when[kind] = picture; last = kind; if (names) { for (const name of names()) named.push([picture, name]); named.splice(0, named.length - 4) } } } // a page out of sight links many between two pictures
   const gap = (ms, now) => {
     const hidden = when.hidden === picture && previous !== null
     const elapsed = hidden ? now - previous : ms.every
     if (elapsed > 100 && stalls < 40) {
       const detail = {gap: Math.round(elapsed), last: hidden ? "hidden" : when[last] >= picture - 1 ? last : "none"}
       for (const kind in work) if (when[kind] >= picture - 1) detail[kind] = work[kind]
-      if (named.length) detail.programs = named.slice(-4).map(([, name]) => name).join(" ")
+      if (named.length) detail.programs = named.map(([, name]) => name).join(" ")
       say("stall", detail); stalls++
     }
     while (named.length && named[0][0] < picture) named.shift()
