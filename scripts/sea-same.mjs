@@ -16,10 +16,11 @@ if (args[0] !== "--one") {
   mkdirSync(join(homedir(), ".tmp"), {recursive: true}); const old = mkdtempSync(join(homedir(), ".tmp", "sea-same-")); let wrong = 0
   try {
     for (const file of git("ls-tree", "-r", "--name-only", commit, "--", "public/sea").toString().trim().split("\n")) { mkdirSync(join(old, dirname(file)), {recursive: true}); writeFileSync(join(old, file), git("show", commit + ":" + file)) }
-    writeFileSync(join(old, "package.json"), '{"type": "module"}'); const runs = seeds.split(",").flatMap(seed => [[seed, "ref", old], [seed, "here", here], [seed, "asked nothing", here]]).filter(r => r[1] !== "asked nothing" || existsSync(join(here, "public/sea/calm.js"))), said = {}
-    const lane = async () => { for (let r; (r = runs.shift());) { const [seed, kind, root] = r; await new Promise(done => { const child = spawn(process.execPath, [self, "--one", root, seed, kind, ...tapes], {stdio: ["ignore", "pipe", "ignore"]}); let out = ""; child.stdout.on("data", d => { out += d }); child.on("close", () => { (said[seed] ??= {})[kind] = out.trim() || "it broke"; done() }) }) } }
+    writeFileSync(join(old, "package.json"), '{"type": "module"}'); const runs = seeds.split(",").flatMap(seed => [[seed, "ref", old], [seed, "here", here], [seed, "asked nothing", here]]).filter(r => r[1] !== "asked nothing" || existsSync(join(here, "public/sea/calm.js"))), kinds = new Set(runs.map(r => r[1])).size, said = {}
+    const lane = async () => { for (let r; (r = runs.shift());) { const [seed, kind, root] = r; await new Promise(done => { const child = spawn(process.execPath, [self, "--one", root, seed, kind, ...tapes], {stdio: ["ignore", "pipe", "ignore"]}); let out = ""; child.stdout.on("data", d => { out += d }); child.on("close", code => { (said[seed] ??= {})[kind] = code === 0 && /^[0-9a-f]{16} with [^\n]*$/.test(out.trim()) ? out.trim() : null; done() }) }) } }
     await Promise.all([lane(), lane(), lane()])
-    for (const [seed, all] of Object.entries(said)) { const same = new Set(Object.values(all)).size === 1 && all.ref !== "it broke"; wrong += !same; console.log(`seed ${seed}: ${same ? "the same as " + commit + ", " + all.ref : "DIFFERENT " + JSON.stringify(all)}`) }
+    for (const [seed, all] of Object.entries(said)) { const same = Object.keys(all).length === kinds && Object.values(all).every(Boolean) && new Set(Object.values(all)).size === 1; // null: that run broke
+      wrong += !same; console.log(`seed ${seed}: ${same ? "the same as " + commit + ", " + all.ref : "DIFFERENT " + JSON.stringify(all)}`) }
   } finally { rmSync(old, {recursive: true}) }
   process.exit(wrong ? 1 : 0)
 }

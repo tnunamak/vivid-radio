@@ -19,6 +19,7 @@ import * as THREE from "/vendor/three-160.module.js"
 export const BUDGET = 200 // samples in one step, each about a microsecond: a look at a world's surface is one, a glance at forty middles is one
 export const PATIENCE = 20, LONGEST = 60, HOME = 2, MOST = 1200 // seconds for the search, for all of it with what must end first, for the way back of the lens, and for one loan with all that lengthens it
 const FOV = 62, WIDEST = 2.2 /* a picture as wide as any: a phone may be turned */, PAD = 6 /* metres for a shadow and a glow */, SPARE = 240 /* metres kept free behind the end, so that a longer loan finds them so */
+const TURNS = 24, REACH = 18 // headings that are looked along, and how far to the side of the lead a lane may lie
 const CELL = 104, RISE = 95.68, AWAY = w => w.vast ? 124 : 84 /* garden.js draws none further off */, BOUND = 1.38
 const {sqrt, abs, max, min, sin, cos, round, ceil, PI} = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), smooth = x => (x = clamp(x)) * x * x * (10 + x * (6 * x - 15)), mod = (a, n) => (a % n + n) % n, part = x => x - Math.floor(x), len = (a, b, c = 0) => sqrt(a * a + b * b + c * c)
 
@@ -53,6 +54,8 @@ export function create({camera, water}) {
   // Places of garden's lattice that are kept for wonders (garden-worlds.js), as worlds whose whole ball counts. The gates' own places are left out: none opens now.
   const wonders = (P, far) => { const all = [], put = (x, y, z, R) => all.push({id: name(x, y, z), x, y, z, R, bound: R, vast: 1, wonder: true, form: {spin: 1}, at: [x, y, z], push: [0, 0, 0]}), J = round(P.y / RISE); for (let j = J - 1; j <= J + 2; j++) { const o = (j & 1) * .5, I = round(P.x / CELL - o), K = round(P.z / CELL - o), N = ceil(far / CELL)
     for (let i = I - N; i <= I + N; i++) for (let k = K - N; k <= K + N; k++) if (mod(i + j + k + 1, 3) === 0 && !(mod(i, 3) === 2 && mod(j, 3) === 2)) put((i + o) * CELL, j * RISE, (k + o) * CELL, mod(i, 3) === 0 && mod(j, 3) === 0 ? 50 /* the great figure */ : 28 /* rooms, stairs and dreams reach 26 at the most */) } spent += all.length / 8; return all }
+  // Of all these places only the nearest of each kind has its wonder. The others are open water, and stay so from the moment they are wanted. Small worlds keep 50 m from the middle.
+  const empty = w => { if (!w.wonder) return false; spent += 6; return (water.clear?.(w.x, w.y, w.z) ?? 60) > 30 }
   const fixed = (c, from, length) => {
     const S = water.sun; if (S?.radius && passes(c, from, length, S.x, S.y, S.z, S.radius * 1.2 + 2)) return true
     return false
@@ -68,33 +71,40 @@ export function create({camera, water}) {
     if (!w.form) { if (full(60)) yield; spent += 60 } atlas.pose(w, t)
     const R = w.bound + M; if (!passes(c, from, length, x, y, z, R)) return false
     if (w.form.spin || w.form.fold) return true // it turns or opens: the whole ball is its own
-    const dx = w.at[0] - x, dy = w.at[1] - y, dz = w.at[2] - z, need = M + .09 * w.bound + w.fur + 1.2, top = room.above + 1.5, steep = max(1.4, (w.form.steep ?? 1.35) * 1.05) // its rule can say more metres than there are
+    const dx = w.at[0] - x, dy = w.at[1] - y, dz = w.at[2] - z, need = M + .06 * w.bound + w.fur + .3, top = room.above + 1.5, steep = max(1.4, (w.form.steep ?? 1.35) * 1.05) // its rule can say more metres than there are
     for (let v = -room.high; v <= top; v += 2.4) for (let i = -2; i <= 2; i++) { const l = i / 2 * (v <= room.high ? room.wide / 2 : room.wide / 2 + (1.5 - room.wide / 2) * (v - room.high) / (top - room.high))
       if (abs(v + c.y - y) > R) continue
-      for (let s = max(from, -room.back - 1.5, s0 - R); s <= min(length + room.along, s0 + R);) { if (full(1)) yield; spent++; const d = atlas.distance(w, c.x + c.wx * s - c.wz * l + dx, c.y + v + dy, c.z + c.wz * s + c.wx * l + dz) / steep; if (d < need) return true; s += max(1.6, d - need) } }
+      for (let s = max(from, -room.back - 1.5, s0 - R); s <= min(length + room.along, s0 + R);) { if (full(1)) yield; spent++; const X = c.x + c.wx * s - c.wz * l + dx, Y = c.y + v + dy, Z = c.z + c.wz * s + c.wx * l + dz, d = max(atlas.distance(w, X, Y, Z) / steep, len(X - w.at[0], Y - w.at[1], Z - w.at[2]) - w.bound); if (d < need) return true; s += max(1.6, d - need) } }
     return false
   }
   // The worlds in a block of water, by their middles only.
   const gather = (all, x, y, z, far) => { water.atlas.centres(x, y, z, far, t, w => all.set(w.id, w)); spent += 6 + (far / 17) ** 3 / 12 }
 
   function* search() {
-    const L = seconds * room.speed, P = lead.position.clone(), yaw = Math.atan2(lead.velocity.z, lead.velocity.x), all = new Map(wonders(P, 260).map(w => [w.id, w]))
+    const L = seconds * room.speed, P = lead.position.clone(), all = new Map(wonders(P, 260).map(w => [w.id, w]))
     if (water.atlas) for (let i = -3; i <= 3; i++) for (let k = -3; k <= 3; k++) for (let j = -1; j <= 1; j++) { if (full(7)) yield; gather(all, P.x + i * 64, P.y + 6 + j * 64, P.z + k * 64, 32) }
     const near = [...all.values()], hall = arches(); for (const w of hall) w.bound = w.R
-    for (let i = 0; i < 700; i++) {
-      const wide = sqrt(i / 700), side = i & 1 ? 1 : -1, a = yaw + side * PI * wide * part(i * .7548777), r = 14 + (i < 250 ? 20 : 42) * part(i * .6180340), b = a + (part(i * .5698403) - .5) * (.6 + 1.6 * wide), c = {x: P.x + cos(a) * r, y: P.y + (part(i * .4142136) - .5) * .8 * r, z: P.z + sin(a) * r, wx: cos(b), wz: sin(b)}
-      if (full(4 + near.length / 40 + hall.length / 4)) yield; spent += 4
-      if (fixed(c, -99, L)) continue
-      spent += near.length / 40; const doubt = []; let bad = false
-      for (const w of near) { const R = (w.form ? w.bound : w.R * BOUND) + steady(w), [x, y, z] = middle(w), [s, v, l] = along(c, x, y, z); if (beside(room, L + SPARE, s, v, l) >= R) continue
-        if (!soon(room, w, [s, v, l], R)) continue
-        if (w.form?.spin || w.form?.fold || beside(room, L, s, v, l) < w.R * .3) { bad = true; break } doubt.push(w) }
-      if (bad || doubt.length > 6) continue
-      spent += hall.length / 4; if (hall.some(w => soon(room, w, along(c, w.x, w.y, w.z), w.R) && arched(w.arch, c, -99, L))) continue
-      if (!(yield* straight(P, c))) continue
-      for (const w of doubt) if (yield* touches(w, c, -99, L + SPARE)) { bad = true; break }
-      if (bad || !(yield* bare(c, near))) continue
-      wanted.clear(); yield* reserve(c, -40, L + SPARE); return {c, L}
+    // Along one heading all that stands there is laid on the plane across it. Then many lanes side by side are tried at the price of one. The soonest reached comes first.
+    let yaw = 0; const found = []
+    for (const ahead of [0, 24, 48]) for (let h = 0; h < TURNS; h++) {
+      const off = (h + 1 >> 1) * (h & 1 ? 1 : -1) * 2 * PI / TURNS; if (full(near.length / 40)) yield; spent += near.length / 40
+      P.copy(lead.position); yaw = Math.atan2(lead.velocity.z, lead.velocity.x) // it swims on while we look
+      const b = yaw + off, o = {x: P.x, y: P.y, z: P.z, wx: cos(b), wz: sin(b)}, those = []
+      for (const w of near) { const [s, v, l] = along(o, ...middle(w)), R = (w.form ? w.bound : w.R * BOUND) + steady(w); if (s < -45 - R || s > ahead + 175 || abs(l) > REACH + room.wide / 2 + R || v > REACH + room.above + R || v < -REACH - room.high - R) continue
+        if (w.wonder) { if (w.asked === undefined) { if (full(6)) yield; w.asked = empty(w) } if (w.asked) continue }
+        those.push({w, s, v, l, R, hard: w.wonder || w.vast || w.form?.spin || w.form?.fold}) }
+      those.sort((a, b) => abs(a.s - ahead - 25) - a.R - abs(b.s - ahead - 25) + b.R) // what is in the way most often is asked first
+      for (let dv = -REACH; dv <= REACH; dv += 3) for (let dl = -REACH; dl <= REACH; dl += 3) { const f = ahead + 1.2 * len(dv, dl), doubt = []; let bad = false; if (full(those.length / 10 + 1)) yield; spent++
+        for (const a of those) { spent += .1; const s = a.s - f, v = a.v - dv, l = a.l - dl, d = beside(room, L + SPARE, s, v, l); if (d >= a.R || !soon(room, a.w, [s, v, l], a.R)) continue
+          if (a.hard || d < a.w.R * .5 || doubt.length > 2) { bad = true; break } doubt.push(a.w) }
+        if (!bad) found.push({cost: abs(off) * 2.5 + len(f, dv, dl) / 5.5 + doubt.length * .4, doubt, c: {x: P.x + o.wx * f - o.wz * dl, y: P.y + dv, z: P.z + o.wz * f + o.wx * dl, wx: o.wx, wz: o.wz}}) }
+      const next = h + 1 < TURNS ? ahead / 5.5 + (h + 2 >> 1) * 5 * PI / TURNS : 99; found.sort((a, b) => a.cost - b.cost) // nothing sooner than that can come
+      for (let tries = 0; found.length && found[0].cost < next + 1 && tries < 24; tries++) { const {c, doubt} = found.shift(); let bad = false
+        if (full(4 + hall.length / 4)) yield; spent += 4 + hall.length / 4
+        if (fixed(c, -99, L) || hall.some(w => soon(room, w, along(c, w.x, w.y, w.z), w.R) && arched(w.arch, c, -99, L)) || !(yield* straight(lead.position, c))) continue
+        for (const w of doubt) if (yield* touches(w, c, -99, L + SPARE)) { bad = true; break }
+        if (bad || !(yield* bare(c, near))) continue
+        wanted.clear(); yield* reserve(c, -40, L + SPARE); return {c, L} }
     }
     // Nothing here. Most often it is beside a wonder, for that is where a ride leads: away from what is largest and nearest, and then once more.
     dir.set(cos(yaw), 0, sin(yaw)); for (const w of near) { const x = P.x - w.x, z = P.z - w.z, far = len(x, P.y - w.y, z), k = w.R * w.R / max(far * far, 100) * 3 / max(1, len(x, z)); dir.x += x * k; dir.z += z * k } dir.normalize()
@@ -111,7 +121,7 @@ export function create({camera, water}) {
     return true
   }
   function* reserve(c, from, to) {
-    if (full(100)) yield; const mid = (from + to) / 2; for (const w of wonders(new THREE.Vector3(c.x + c.wx * mid, c.y, c.z + c.wz * mid), (to - from) / 2 + 90)) if (passes(c, from, to, ...middle(w), w.R + 2)) wanted.set(w.id, w)
+    for (let s = from + 100; s < to + 100; s += 200) { if (full(20)) yield; for (const w of wonders(new THREE.Vector3(c.x + c.wx * s, c.y, c.z + c.wz * s), 190)) if (passes(c, from, to, ...middle(w), w.R + 2)) wanted.set(w.id, w) } // in parts: a long way passes thousands of places
     for (const w of arches()) if (arched(w.arch, c, from, to)) wanted.set(w.id, w)
     if (water.atlas) for (let s = from; s < to + 90; s += 60) { if (full(20)) yield; const all = new Map(); gather(all, c.x + c.wx * s, c.y + 5, c.z + c.wz * s, 88)
       for (const w of all.values()) if (!wanted.has(w.id) && passes(c, from, to, ...middle(w), (w.form ? w.bound : w.R * BOUND) + steady(w)) && (yield* touches(w, c, from, to))) wanted.set(w.id, w) }
@@ -121,9 +131,9 @@ export function create({camera, water}) {
   const farOff = w => len(w.at[0] - shown.p.x, w.at[1] - shown.p.y, w.at[2] - shown.p.z) - w.R > AWAY(w)
   const unseen = w => { if (farOff(w)) return true; const R = w.form ? w.bound : w.R * BOUND, d = len(w.at[0] - shown.p.x, w.at[1] - shown.p.y, w.at[2] - shown.p.z); ball.center.set(...w.at); ball.radius = R + d * .04 + (d < 45 ? 1.5 : PAD); /* close by it goes at the last moment, even if its shadow is missed */ return !lens.intersectsSphere(ball) }
   const keep = () => {
-    if (n % 10 || !(out.size || state === "playing")) return
+    if (n % 10 || !(out.size || plan)) return
     const {atlas} = water, sea = w => !w.wonder && !w.arch, stir = w => sea(w) && atlas.stir(w, t); let changed = false
-    if (state === "playing") for (const [id, w] of wanted) if (!out.has(id)) { stir(w); if (unseen(w)) { out.set(id, w); if (w.arch) w.arch.away = true; if (sea(w)) { (atlas.hidden ??= new Set()).add(id); changed = true } } }
+    if (plan) for (const [id, w] of wanted) if (!out.has(id) && (state === "playing" || w.wonder)) { stir(w); if (state === "playing" && unseen(w) || empty(w)) { out.set(id, w); if (w.arch) w.arch.away = true; if (sea(w)) { (atlas.hidden ??= new Set()).add(id); changed = true } } }
     if (state !== "playing") for (const [id, w] of out) if (!wanted.has(id)) { stir(w); if (farOff(w)) { out.delete(id); if (w.arch) w.arch.away = false; if (sea(w)) { atlas.hidden.delete(id); changed = true } } }
     if (changed) atlas.changes++
   }
@@ -135,7 +145,10 @@ export function create({camera, water}) {
 
   // What must come to its end first. Each of them ends by itself, for none begins anew while .on.
   const taken = () => !!(match.held || water.free > .02 || water.looks || water.dive?.active || water.dive?.k > 0 || water.portal?.lead || water.portal?.cam || water.plane?.active || water.door?.stage || water.pearls?.on || water.sun?.still === false) // we may yet be led elsewhere
-  const busy = () => { const g = water.portal; return !!(g && g.state !== "away" && g.gate?.open > .004 || water.temple?.on || water.morph?.on || water.song?.flying > 0 || water.kit?.guests.some(x => x.state !== "gone" && x.home === "stand")) } // it goes while the search runs
+  const busy = () => { const g = water.portal; return !!(g && g.state !== "away" && g.gate?.open > .004 || water.temple?.on || water.morph?.on || water.song?.flying > 0 || water.beasts?.some(b => len(b.x - lead.position.x, b.y - lead.position.y, b.z - lead.position.z) < 32) || water.kit?.guests.some(x => x.state !== "gone" && x.home === "stand")) } // it goes while the search runs
+  // From s metres along the way: is anything of what must go in the picture? And: the way begins there now.
+  const opens = (c, s) => ![...wanted.values()].some(w => { if (w.wonder && out.has(w.id)) return false; const at = along(c, ...middle(w)); at[0] -= s; return soon(room, w, at, (w.form ? w.bound : w.R * BOUND) + steady(w)) })
+  const slide = s => { const {c} = plan; c.x += c.wx * s; c.z += c.wz * s; plan.to -= s; ready.from.x = c.x; ready.from.z = c.z; ready.length = min(plan.L, plan.to - 60); Object.assign(match.aim, ready.from) }
   const drop = () => { ready = plan = work = match.aim = null; wanted.clear() } // the only way to give up a plan: work that is left over would go on with a plan that is gone
   const end = refused => { state = "none"; drop(); match.refused = refused }
 
@@ -151,11 +164,11 @@ export function create({camera, water}) {
     sees(x, y, z, R) { if (state === "none" && !out.size && !watch) return false; const d = len(x - shown.p.x, y - shown.p.y, z - shown.p.z); ball.center.set(x, y, z); ball.radius = R + PAD + d * .04; if (d - R > 130 || !lens.intersectsSphere(ball)) return false; watch = 60; return true }, // it asks twice a second, also when all else is over
     ask({seconds: more = 155, room: space} = {}) {
       const sized = {wide: 12.1, along: 10.3, high: 7.3, back: 12.2, above: 17.1, speed: 5.2, ...space}, before = state === "playing" ? match.gone / ready.speed : 0
-      if (!lead || !(more > 0) || !(before + more <= MOST) || !Object.values(sized).every(x => x > 0 && x < 1e3) || state === "back") return false
+      if (!lead || ![more, ...Object.values(sized)].every(x => Number.isFinite(x) && x > 0) || before + more > MOST || Object.values(sized).some(x => x > 1e3) || state === "back") return false
       if (state === "ready" || state === "playing") { // straight on, from where the game is now
         const c = plan.c, from = ready.length, length = max(from, match.gone + more * ready.speed); if (length === from) return true
         if (fixed(c, from, length)) return false
-        ready.length = length; seconds = ready.seconds = length / ready.speed; const old = work, start = plan.to; plan.to = max(plan.to, length + SPARE); work = function* () { if (old) yield* old; yield* reserve(c, start - 60, plan.to) }(); return true }
+        ready.length = plan.L = length; seconds = ready.seconds = length / ready.speed; const old = work, start = plan.to; plan.to = max(plan.to, length + SPARE); work = function* () { if (old) yield* old; yield* reserve(c, start - 60, plan.to) }(); return true }
       if (state === "looking") { if (more > seconds) { seconds = more; drop() } return true }
       room = sized; room.speed = clamp(room.speed, 2, 5.2)
       seconds = more; state = "looking"; match.refused = false; match.gone = waited = asked = 0; host = 1; drop()
@@ -185,14 +198,16 @@ export function create({camera, water}) {
       if (state === "looking") {
         const waits = taken(); if (!waits && !plan) waited += dt
         if (waited > PATIENCE || asked > LONGEST) return end(true)
-        if (!waits && !plan) { work ??= search(); const r = work.next(); if (r.done) { work = null; if (r.value) { const {c, L} = r.value; plan = {c, L, to: L + SPARE, age: 0}; const from = {x: c.x, y: c.y, z: c.z}, way = {x: c.wx, y: 0, z: c.wz}; ready = {from, way, speed: room.speed, seconds, length: L}; match.aim = {...from, way} } } }
+        if (!waits && !plan) { work ??= search(); const r = work.next(); if (r.done) { work = null; if (r.value) { const {c, L} = r.value; plan = {c, L, to: L + SPARE, age: 0}; const from = {x: c.x, y: c.y, z: c.z}, way = {x: c.wx, y: 0, z: c.wz}; ready = {from, way, speed: room.speed, seconds, length: L}; match.aim = {...from, way, found: true} } } }
         if (plan && !waits && !busy()) { // anywhere on the way will do, if nothing that stands in it is seen from there
           const {c, L} = plan, [s, v, l] = along(c, P.x, P.y, P.z), off = len(v, l), on = max(0, s + min(10, off)); match.aim.x = c.x + c.wx * on; match.aim.z = c.z + c.wz * on // it joins the line where it can, for it turns slowly, and waits there: the further in, the more worlds are in the picture
-          if (s > -7 && s < 60 && off < 7 && ![...wanted.values()].some(w => { const at = along(c, ...middle(w)); at[0] -= max(0, s); return soon(room, w, at, (w.form ? w.bound : w.R * BOUND) + steady(w)) })) {
-            if (s > 0) { c.x += c.wx * s; c.z += c.wz * s; ready.length = min(L, plan.to - s - 60) } match.aim.x = ready.from.x = c.x; match.aim.z = ready.from.z = c.z; state = "ready"; match.gone = 0 }
+          if (s > -7 && s < 60 && off < 7 && opens(c, max(0, s))) { state = "ready"; match.gone = 0; slide(max(0, s)) }
           else if (s > (off < 7 ? 6 : 45) || (plan.age += dt) > 18) drop() // swum past it, or not to be reached: another one, from here
         }
-      } else if (state === "ready" && P.distanceTo(match.aim) > 14) { state = "looking"; drop(); waited = asked = 0 } // the listener has swum off
+      } else if (state === "ready") { // the start goes along with the lead, which glides on and then waits, as long as the way is open from there too
+        const {c, L} = plan, [s, v, l] = along(c, P.x, P.y, P.z), off = len(v, l), on = s > 0 && plan.to - s > L + 60 && opens(c, s) ? s : 0; if (on > 0) slide(on)
+        if (len(max(0, abs(s - on) - 3), off) > 11) { state = "looking"; drop(); waited = asked = 0 } // the listener has swum off
+      }
       if (state === "ready" || state === "playing") { if (work?.next().done) work = null; match.ends = t + (ready.length - match.gone) / ready.speed }
       match.spent = spent
       if (state === "back") { // both lenses look after the same lead: from one to the other round it, never through it
