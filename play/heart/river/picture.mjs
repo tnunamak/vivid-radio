@@ -64,7 +64,7 @@ export function createPicture(v,stream){
       if(kind==="touch")touch=[{x,y,life:1}]
       if(kind==="theft"){const p=v.swimmers[e.from];flash=[{x,y,i:who,was:e.from,a:[p.x,p.y],b:[v.heart.x,v.heart.y],life:1}]}
       // Rings that were let go of and then caught never reach the score of the one who let go.
-      if(kind==="theft"&&e.loose){const j=flying.findLastIndex(f=>f.i===e.from&&f.let);if(j>=0)flying.splice(j,1)}
+      if(kind==="theft"&&e.loose){const j=flying.findLastIndex(f=>f.i===e.from&&f.let&&f.n===n);if(j>=0)flying.splice(j,1)}
       if(n&&(kind==="theft"||kind==="save"||kind==="free"||kind==="opening"&&who>=0))flying.push({n,i:who,x,y:y+42,life:1.15,let:kind==="save"||kind==="free"})
       if(kind==="opening"){flight=[];e.colours.forEach((n,i)=>{for(let j=0;j<n*3*e.size;j++){const a=r()*7,s=60+r()*330*(i===who?1.3:1);petals.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,r:5+r()*9,i,life:2})}})}}
     pop=pop.map(p=>p*.92);for(const f of flying){f.life-=1.4*dt;if(f.life<=0)pop[f.i]=1}flying=flying.filter(f=>f.life>0)
