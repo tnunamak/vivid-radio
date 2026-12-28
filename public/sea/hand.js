@@ -46,7 +46,7 @@ export function create({camera, water, reduced}) {
   const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), hand = createHand(), angles = new THREE.Euler(0, 0, 0, "YXZ")
   // own = the listener's lens. rel = where the lead stands in its picture, as a direction. at = what it holds on to: the lead, without its strokes
   const own = {p: V(), q: Q(), rel: V(), at: V(), v: V(), far: 6, zoom: 0, roll: 0}, shown = {p: V(), q: Q()}, dir = V(), to = V(), turn = Q(), none = Q(), pilot = {taken: false, swims: false, swum: false, thrust: 0, q: own.q}
-  let farewell = 0, k = 0, started = false, room = 1 // k: 0 the director's lens, 1 the listener's
+  let farewell = 0, k = 0, started = false, room = 1, roomV = 0, within = 0 // k: 0 the director's lens, 1 the listener's
   // From the lead outwards: the lens stops in front of whatever stands there, soon when it nears and slowly when it opens again.
   const free = (P, d, far) => { for (let r = Math.min(2, far); r < far; r += .5) if ((water.clear?.(P.x + d.x * r, P.y + d.y * r, P.z + d.z * r) ?? 99) < BARE) return Math.max(NEAR, r - .5); return far }
   // What passes between lens and lead is let pass: the lens keeps its distance. It gives way only to a solid that reaches the lens itself,
@@ -73,7 +73,11 @@ export function create({camera, water, reduced}) {
   }
   // Where the view itself swings round the lead, the way through solids goes in front of them.
   const softly = () => { let reach = -1; return {from(x) { reach = x }, at(P, d, far, dt) { const now = free(P, d, far); if (reach < 0) reach = now; reach += (now - reach) * (1 - Math.exp(-dt * (now < reach ? 6 : 1.2))); return Math.min(far, reach) }} }
-  const his = softly(), hers = patient(), theirs = softly() // the director's line, the listener's, and the one between them on the way home
+  // The director's lens has its own way with solids. Only what stands on the piece that it goes further back counts here, and the lens gives way in a curve, never at once.
+  const share = () => { let left = -1, v = 0; return {at(P, dir, d, far, dt) {
+    let now = 1; if (water.clear) for (let r = d; r < far; r += .5) if (water.clear(P.x + dir.x * r, P.y + dir.y * r, P.z + dir.z * r) < BARE) { now = Math.max(0, r - .5 - d) / (far - d); break }
+    if (left < 0) left = now; const w = now < left ? 4 : 1.5; v += ((now - left) * w * w - v * 2 * w) * dt; left = clamp(left + v * dt, 0, 1); return d + (far - d) * left }} }
+  const his = share(), hers = patient(), theirs = softly() // the director's line, the listener's, and the one between them on the way home
   return {
     hand,
     step(frame) {
@@ -82,9 +86,10 @@ export function create({camera, water, reduced}) {
       Object.assign(pilot, {taken: hand.taken, swims: hand.swims, swum: hand.swum, thrust: hand.thrust}); water.looks = hand.taken
       const plunge = smooth(water.dive?.k ?? 0) // the plunge into the bell has one way in
       // The ride, seen from further back. In a doorway the lens keeps to the director's line, or it would come through beside the opening.
-      room += ((water.portal?.lead || water.portal?.cam || water.door?.stage ? 0 : 1) - room) * (1 - Math.exp(-dt * 1.5))
+      // It eases both ways and lets a moment pass first: else going further back would take the lens through the opening again, and that would call it near again.
+      within = water.portal?.lead || water.portal?.cam || water.door?.stage ? 2 : Math.max(0, within - dt); roomV += (((within ? 0 : 1) - room) * 6.25 - roomV * 5) * dt; room += roomV * dt
       dir.subVectors(camera.position, P); const d = dir.length(); if (d < .5) return
-      dir.divideScalar(d); const far = clamp(d * Math.exp(hand.wide * room * (1 - plunge)), Math.min(d, NEAR), Math.max(d, FAR)), ride = far > d ? Math.max(d, his.at(P, dir, far, dt)) : far
+      dir.divideScalar(d); const far = clamp(d * Math.exp(hand.wide * room * (1 - plunge)), Math.min(d, NEAR), Math.max(d, FAR)), ride = far > d ? his.at(P, dir, d, far, dt) : far
       if (!hand.taken && k > 0) k = Math.max(0, k - dt / HOME)
       if (!hand.taken && k === 0) camera.position.copy(P).addScaledVector(dir, ride)
       // The swimmer on the welcome is this pose at a 50 degree field of

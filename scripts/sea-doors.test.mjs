@@ -259,3 +259,20 @@ test("the released station gives out every file that a match in the sea needs, a
     const {rules} = await (await fetch(station.url + "/play/stamp.json")).json(); assert.equal(rules, stamp()); const file = station.dir + "/public/play/heart/river/rules.mjs"; writeFileSync(file, readFileSync(file, "utf8") + "\n"); assert.notEqual(stamp(station.dir + "/public/play"), rules)
   } finally { await station.end() }
 })
+
+test("a lens on a long arm that swings through a gate goes through once, and is not thrown back and forth", async () => {
+  const hand = await load(code("hand.js")), camera = new THREE.PerspectiveCamera(50, .5, .05, 220), portal = {lead: 0, cam: 0}, lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 0, -1)}, it = hand.create({camera, water: {portal}})
+  let was = null, speed = 0, most = 0; const passed = [] // the gate stands 28 m behind the lead; the director films from 22 m, the listener's lens goes further back
+  for (let i = 0; i < 1200; i++) { const t = i / 60; camera.position.set(0, 0, 22); camera.quaternion.identity(); it.step({dt: 1 / 60, t, lead}); const z = camera.position.z, cam = z > 28 ? 1 : 0
+    if (was !== null) { most = Math.max(most, Math.abs(z - was - speed)); speed = z - was } was = z; if (i === 0) portal.cam = cam; if (cam !== portal.cam) { portal.cam = cam; passed.push(t) } }
+  assert.ok(passed.length > 1, "it never went through"); passed.slice(2).forEach((t, i) => assert.ok(t - passed[i] > 2, `there and back in ${(t - passed[i]).toFixed(2)} s`)); assert.ok(most < .03, `it was thrown ${(most * 100).toFixed(1)} cm`)
+})
+
+test("what passes between the lead and the lens moves the ride not at all, and what stands behind the lens moves it softly", async () => {
+  const {create} = await load(code("hand.js")), ride = solid => { const camera = new THREE.PerspectiveCamera(50, .5, .05, 220), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 0, -1)}
+    let i = 0; const it = create({camera, water: {clear: (x, y, z) => i > 60 && i < 240 ? Math.abs(z - solid) - 1 : 60}}), way = []
+    for (; i < 900; i++) { camera.position.set(0, 0, 16); camera.quaternion.identity(); it.step({dt: 1 / 60, t: i / 60, lead}); way.push(camera.position.z) } return way }
+  const jump = way => Math.max(...way.slice(2).map((z, i) => Math.abs(z - 2 * way[i + 1] + way[i]))), between = ride(8), behind = ride(21)
+  assert.ok(Math.max(...between) - Math.min(...between) < .01, `the lens moved ${(Math.max(...between) - Math.min(...between)).toFixed(1)} m`)
+  assert.ok(behind[230] < 19.2, `it stays in the solid, at ${behind[230].toFixed(1)} m`); assert.ok(behind.at(-1) > between[0] - .1, "it never went back"); assert.ok(jump(behind) < .04, `it was thrown ${(jump(behind) * 100).toFixed(1)} cm`)
+})
