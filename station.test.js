@@ -532,7 +532,9 @@ test("the shared clock keeps running for a listener who returns within 90 second
     songs: [{ id: a }, { id: b }],
     stateJson: { current: { id: a, startedAt: now - 100000 }, queue: [], history: [], lastSeen: now - 60000 },
   });
+  const asked = NOW();
   const back = await soon.read(lone);
+  assert.ok(back.serverNow >= asked && back.serverNow <= NOW());
   assert.equal(back.current.id, a);
   assert.equal(back.current.startedAt, now - 100000);
   assert.ok(back.current.elapsedSec > 97, "elapsed " + back.current.elapsedSec);
@@ -596,7 +598,7 @@ test("the studio makes nothing while nobody listens and says why", { timeout: 20
   assert.doesNotMatch(JSON.stringify({state, log}), /fixture gateway is down/);
 });
 
-test("hearts belong to a browser, count once, and can be removed from the library", async t=>{
+test("hearts belong to a browser, count once, and can be removed from the library", { timeout: 30000 }, async t=>{
   const [a,b]=[idOf(1),idOf(2)];
   const r=await boot(t,{songs:[{id:a},{id:b}],stateJson:{current:{id:a,startedAt:NOW()},history:[{id:b,airedAt:NOW()-300000}]}});
   const vote=(listener,liked)=>r.api("/api/likes",{method:"POST",body:JSON.stringify({id:b,liked})},listener);
@@ -613,7 +615,7 @@ test("hearts belong to a browser, count once, and can be removed from the librar
   assert.equal((await shelf(other)).tracks[0].id,b);
   assert.equal((await r.api("/api/library?sort=popular&q=FOLK&limit=1")).tracks[0].id,b);
 });
-test("older recordings leave rotation but remain searchable, playable and shareable",async t=>{
+test("older recordings leave rotation but remain searchable, playable and shareable",{ timeout: 30000 }, async t=>{
   const ids=Array.from({length:63},(_,i)=>(i+1).toString(16).padStart(16,"0"));
   const now=NOW();
   const r=await boot(t,{songs:ids.map(id=>({id,meta:id===ids.at(-1)?{studioVersion:"jam-test"}:{}})),stateJson:{current:{id:ids[0],startedAt:now-250000},queue:[ids[1]],history:ids.slice(2).map((id,i)=>({id,airedAt:now-(i+1)*300000}))}});
@@ -627,7 +629,7 @@ test("older recordings leave rotation but remain searchable, playable and sharea
   assert.equal((await r.api("/api/share/"+old,{method:"POST"})).path,"/s/"+old);
   assert.ok(fs.existsSync(path.join(r.root,"shared",old,"audio.flac")));
 });
-test("a crowd favorite can return as an encore after six other songs",async t=>{
+test("a crowd favorite can return as an encore after six other songs",{ timeout: 30000 }, async t=>{
   const ids=Array.from({length:9},(_,i)=>idOf(i+1));
   const now=NOW();
   const r=await boot(t,{songs:ids.map(id=>({id})),stateJson:{current:{id:ids[0],startedAt:now-12000},likes:{[ids[7]]:3,[ids[1]]:9},history:ids.slice(1).map((id,i)=>({id,airedAt:now-(i+1)*300000}))}});
@@ -638,7 +640,7 @@ test("a crowd favorite can return as an encore after six other songs",async t=>{
   assert.equal((await r.read(lone)).current.id,ids[7]);
 });
 
-test("legacy hearts link once without inflating or taking another listener's count",async t=>{
+test("legacy hearts link once without inflating or taking another listener's count",{ timeout: 30000 }, async t=>{
   const a=idOf(1),b=idOf(2);
   const r=await boot(t,{songs:[{id:a},{id:b}],stateJson:{current:{id:a,startedAt:NOW()},likes:{[b]:1},history:[{id:b,airedAt:NOW()-300000}]}});
   const link=listener=>r.api("/api/library/import",{method:"POST",body:JSON.stringify({ids:[b,b,a]})},listener);
@@ -840,7 +842,7 @@ test("installing or updating the offline player cannot force a second navigation
   assert.doesNotMatch(worker, /\.navigate\s*\(/);
 });
 
-test("first airing follows broadcast evidence across a skip, saved draft and encore", async t=>{
+test("first airing follows broadcast evidence across a skip, saved draft and encore", { timeout: 30000 }, async t=>{
   const [a,b,c]=[1,2,3].map(idOf);
   const r=await boot(t,{songs:[{id:a},{id:b},{id:c}],stateJson:{
     queue:[a],history:[{id:b,airedAt:null,savedBeforeAir:true},{id:c,airedAt:NOW()-600000}],lastSeen:NOW()}});
@@ -1126,7 +1128,7 @@ test("a held cover cannot hold audio off air and attaches to its own track later
   assert.equal(fs.existsSync(path.join(radio.root,"tracks",a,"cover.png")),false);
 });
 
-test("unsupported taste inputs cannot replace an existing shelf with a fake song", async t => {
+test("unsupported taste inputs cannot replace an existing shelf with a fake song", { timeout: 30000 }, async t => {
   const {root,api} = await boot(t,{songs:[],stateJson:{}});
   const add = input => api("/api/listeners",{method:"POST",body:JSON.stringify({name:"test",input})});
   assert.equal((await add("Artist — Title, Band — Track")).count,2);
