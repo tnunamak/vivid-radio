@@ -6,17 +6,17 @@ import {pathToFileURL} from "node:url"
 
 const three = pathToFileURL(createRequire(import.meta.url).resolve("three").replace("three.cjs", "three.module.js")).href, code = name => readFileSync("public/sea/" + name, "utf8").replaceAll("/vendor/three-160.module.js", three)
 const load = text => import("data:text/javascript," + encodeURIComponent(text))
-const THREE = await import(three), part = await load(code("door.js")), {createGate} = await load(code("portal-gate.js"))
+const THREE = await import(three), part = await load(code("door.js").replace(/^import .*door-still.*$/m, "const createStill = ctx => ctx.film")), {createGate} = await load(code("portal-gate.js"))
 const page = await load(code("doors.js").replace(/^import \* as door.*$/m, "const door = null").replace(/^import \* as pearls.*$/m, "const pearls = null"))
 
 // The opening as portal.js keeps it, without its drawing: who went through is decided the same way.
 function sea({at = 40, off = 12} = {}) {
   const camera = new THREE.PerspectiveCamera(50, .5, .05, 220), gate = createGate(THREE), lead = {position: new THREE.Vector3(off * .3, 0, at - 9), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0)}
   gate.at.set(0, 0, 0); gate.face(new THREE.Vector3(0, 0, 1)); gate.open = 1
-  const room = {state: "open", door: 1, lead: 0, cam: 0, gate, mood: undefined, called: 0, call() { this.called++ }}, water = {portal: room, free: 0}, it = part.create({camera, water}), a = new THREE.Vector3(), b = new THREE.Vector3(), was = {lead: null, cam: null}
+  const room = {state: "open", door: 1, lead: 0, cam: 0, gate, mood: undefined, called: 0, call() { this.called++ }, framed: true, ready() { return this.framed }}, water = {portal: room, free: 0}, film = {dressed: true, asked: 0, ready() { this.asked++; return this.dressed }, draw() {}, dispose() {}}, it = part.create({camera, water, film}), a = new THREE.Vector3(), b = new THREE.Vector3(), was = {lead: null, cam: null}
   const went = (p, which) => { gate.local(p, a); const old = was[which]; was[which] = a.clone(); if (!old || room.door && !room.enter) return; const s = room[which] ? -1 : 1; if (old.z * s > 0 && a.z * s <= 0) { b.lerpVectors(old, a, old.z / (old.z - a.z)); if (gate.within(b.x, b.y)) room[which] ^= 1 } }
   let n = 0; const own = {c: new THREE.Vector3(off, 3, at), q: new THREE.Quaternion(), p: lead.position.clone()}
-  return {camera, lead, water, room, own, gate, step() { // the director flies on by itself and writes first
+  return {camera, lead, water, room, own, gate, film, step() { // the director flies on by itself and writes first
     n++; own.c.z -= .02; own.p.z -= .02; camera.position.copy(own.c); camera.quaternion.copy(own.q); camera.updateMatrixWorld(); lead.position.copy(own.p); lead.velocity.set(0, 0, -1.2); it.step({dt: 1 / 60, t: n / 60, lead}); went(lead.position, "lead"); went(camera.position, "cam") }}
 }
 
@@ -54,6 +54,25 @@ test("a door comes after a minute, then minutes apart, never without its picture
   s.own.c.set(0, 3, 40); s.room.state = "open"; s.room.door = 1; s.step(); s.room.state = "away"; s.room.door = 0; s.room.called = 0; assert.equal(wait(s, 180), 0, "the next one is not for three minutes"); assert.ok(wait(s, 60) > 0)
   const t = none(); t.room.mood = "white"; assert.equal(wait(t, 300), 0)
   const u = none(); u.water.door.able = false; assert.equal(wait(u, 300), 0); u.water.door.able = true; u.water.door.offer = false; assert.equal(wait(u, 60), 0)
+})
+test("a door waits until its frame and its picture have been drawn once, and nothing is made ready before it is due", () => {
+  const s = sea(); s.room.state = "away"; s.room.door = 0; s.film.dressed = s.room.framed = false; const wait = seconds => { for (let i = 0; i < 60 * seconds; i++) s.step() }
+  wait(40); assert.equal(s.film.asked, 0); wait(60); assert.ok(s.film.asked > 0); assert.equal(s.room.called, 0)
+  s.film.dressed = true; wait(5); assert.equal(s.room.called, 0, "the picture alone is not enough"); s.room.framed = true; s.film.dressed = false; wait(5); assert.equal(s.room.called, 0, "nor the frame"); s.film.dressed = true; wait(1); assert.ok(s.room.called > 0)
+})
+test("the picture goes to the card alone and once, and shows only in a door that is open", async () => {
+  const still = await load(code("door-still.js").replace(/^import .*portal-gate.*$/m, "const gateGLSL = ''")); let card, freed = 0; const sent = [], gate = createGate(THREE), pace = {uploaded: 5, uploadBytes: 300000, claimUpload(n) { this.uploaded += n; return n }}
+  const it = still.createStill({renderer: {properties: new Map([[null, 0]]), initTexture: t => { sent.push(t.image); card = t }}, water: {uniforms: {}, glsl: ""}, pace}), one = {height: 512}, hall = {state: "open", door: 1, gate}, view = {still: one, lay: [0, 0, 1, 1]}; gate.uniforms.uGateR.value = 4; gate.open = 1
+  it.draw({still: one, view}, hall); assert.deepEqual(sent, [], "another thing goes with this picture of the sea"); assert.equal(it.object.visible, false); pace.uploaded = 0; it.draw({still: one, view}, hall); assert.deepEqual(sent, [one]); assert.ok(pace.uploaded >= pace.uploadBytes, "and nothing goes with it"); assert.equal(it.object.visible, true)
+  pace.uploaded = 0; it.draw({still: one, view}, hall); assert.equal(sent.length, 1); for (const other of [{state: "away"}, {door: 0}]) { it.draw({still: one, view}, {...hall, ...other}); assert.equal(it.object.visible, false) } gate.open = 0; it.draw({still: one, view}, hall); assert.equal(it.object.visible, false)
+  card.addEventListener("dispose", () => freed++); it.draw({still: null, view: null}, {...hall, state: "away"}); assert.equal(freed, 1, "once the opening has gone, the card has its memory back"); assert.equal(card.image, null); it.dispose()
+})
+test("once the opening is everything, its picture lies exactly as the image that comes over it", () => {
+  for (const [wide, high] of [[390, 844], [1280, 720]]) for (const box of [{left: 0, top: 0, width: wide, height: high}, {left: 0, top: -40, width: wide, height: high + 40}]) {
+    const ratio = .7, [u, v, across, down] = page.onStill({s: 1, x: 0, y: 0}, box, wide, high, page.covers(ratio, wide / high)), at = (x, y) => [u + (x - box.left) / box.width * across, v + (y - box.top) / box.height * down], tall = Math.max(high, wide / ratio) // object-fit: cover
+    for (const [x, y] of [[0, 0], [wide, high], [wide / 2, high / 3]]) { const got = at(x, y); assert.ok(Math.abs(got[0] - (.5 + (x - wide / 2) / (tall * ratio))) < 1e-9 && Math.abs(got[1] - (.5 + (y - high / 2) / tall)) < 1e-9, `${wide}x${high} ${x},${y}`) }
+  }
+  const box = {left: 0, top: 0, width: 400, height: 800}, [u, v, across, down] = page.onStill({s: .5, x: 60, y: -100}, box, 400, 800, [1, 1]); assert.ok(Math.abs(u + 260 / 400 * across - .5) < 1e-9 && Math.abs(v + 300 / 800 * down - .5) < 1e-9, "the middle of the picture lies where layBehind puts it")
 })
 test("a door keeps away from the great moment of a song, and waits only for that one", () => {
   const s = sea(); s.room.state = "away"; s.room.door = 0; s.water.cues = [{t: 40, size: .4}, {t: 75, size: 1}, {t: 95, size: .5}]
@@ -162,7 +181,7 @@ test("a touch flies in, the game's page starts only when the sea has come to res
   await it.run(7); assert.ok(cover.classList.contains("long"), "whoever waits long is offered the way out"); it.view.seaDoor.drawn(); assert.ok(!cover.classList.contains("on") && !cover.classList.contains("long")); assert.ok(frame.focused)
   it.view.seaDoor.leave(); await it.run(.5); assert.equal(it.byId("doorGame"), undefined, "the game is gone with all that it held"); assert.equal(it.view.seaDoor, undefined); assert.equal(it.doors.inside, false); assert.equal(it.s.water.door.stage, "back")
   await it.run(6); assert.equal(it.s.water.door.stage, null); assert.equal(it.trail(), 0, "no step is left in the history"); assert.ok(!it.view.document.body.classList.contains("atDoor")); assert.ok(!cover.classList.contains("on")); assert.ok(it.s.water.door.view.still, "the opening keeps its picture while it can be seen")
-  it.s.room.state = "away"; it.s.room.door = 0; await it.run(200); assert.deepEqual(it.asked, ["one.webp", "two.webp"], "the next door shows another game"); it.end()
+  const shown = it.s.water.door.view.still; assert.ok(!shown.closed); it.s.room.state = "away"; it.s.room.door = 0; await it.run(200); assert.ok(shown.closed, "the picture that was shown is given back"); assert.deepEqual(it.asked, ["one.webp", "two.webp"], "the next door shows another game"); it.end()
 })
 test("Back leads to the sea from every part of the way", async () => {
   for (const when of [1, 2.7, 3.5, 12]) { const it = around(); await it.come(); assert.ok(it.byId("doorSign").onclick()); await it.run(when); it.press(); await it.run(9); assert.equal(it.byId("doorGame"), undefined, `after ${when} s`); assert.equal(it.s.water.door.stage, null); assert.equal(it.trail(), 0); assert.ok(!it.view.document.body.classList.contains("atDoor")); assert.ok(!it.byId("doorCover").classList.contains("on")); assert.equal(it.doors.inside, false); it.end() }
