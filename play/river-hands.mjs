@@ -1,6 +1,7 @@
 // The figures of the match in the sea for climb.html: how often made-up hands win, of 100 matches against the two rivals of an evening.
 //   node play/river-hands.mjs                        the whole table, 500 matches a figure
 //   node play/river-hands.mjs 200 7 clumsy holds     fewer matches, one evening, one hand, one plan
+// The rivals here do not remember the player from match to match, as they do in the sea from evening 3 on (heart/river/remembers.mjs): this calls the rules directly.
 // Every hand swims and steals alike. They differ in how late they see (steps of 1/120 s) and how far they miss the moment (sd, in seconds), not in what they choose.
 // Plans: "lets go" opens the hand at every strike of a rival, also at a feint. "holds" never does.
 import { begin, step, HZ, random } from "./heart/river/rules.mjs";
