@@ -34,7 +34,7 @@ export function create(ctx) {
   const calls = createCallPicture({lines, bloom, camera, water}), SWAP = .6; let lit = false // the invitation, how far the lens has come when the match takes its heart over, and whether it did
   const past = (i, back, axis) => { const k = Math.min(back, kept - 1); return track[((kept - 1 - k) % PAST) * 8 + i * 2 + axis] + (axis ? k / 60 * 140 : 0) }
   // What has just happened, for a second. A sea makes nothing new in a step, so there are four places for it.
-  const after = Array.from({length: 4}, () => ({kind: "", who: 0, was: 0, n: 0, x: 0, y: 0, hx: 0, hy: 0, t: -9})); let turn = 0, free = true
+  const after = Array.from({length: 4}, () => ({kind: "", who: 0, was: 0, n: 0, x: 0, y: 0, hx: 0, hy: 0, t: -9})), wide = {x: 0, y: 0, dx: 0, dy: 0, far: 0, t: -9}; let turn = 0, free = true, means = 0
   // The three and the heart as they are drawn. That is the view, but at the end, when the match stands still and the picture goes on, and just after it, when all swim back to their places.
   const spot = () => ({x: 200, y: MIDDLE, dx: 0, dy: -1, mode: "swim", k: 0, holds: false}), us = [spot(), spot(), spot()], old = [spot(), spot(), spot(), spot()], last = spot(), heart = {x: 200, y: MIDDLE, holder: -1, stake: 0, open: 0, given: 0}; let back = 0, ended = false, grown = 0, won = 0
   function stand(dt) {
@@ -76,7 +76,7 @@ export function create(ctx) {
   const tired = p => p.mode === "tired" ? Math.min(1, (1 - p.k) * 3, p.k * 10) : 0
   /** What has happened in this step stays to be seen for a while. */
   function keep(t) {
-    for (let j = 0; j < view.count; j++) { const e = view.events[j]; if (e.kind === "save") free = false; else if (e.kind === "catch" || e.kind === "opening") free = true; if (e.kind !== "theft" && e.kind !== "save" && e.kind !== "opening") continue
+    for (let j = 0; j < view.count; j++) { const e = view.events[j]; if (e.kind === "wide") { wide.x = e.x; wide.y = e.y; wide.dx = e.dx; wide.dy = e.dy; wide.far = e.size; wide.t = t; continue } if (e.kind === "save") free = false; else if (e.kind === "catch" || e.kind === "opening") free = true; if (e.kind !== "theft" && e.kind !== "save" && e.kind !== "opening") continue
       const a = after[turn++ % 4], was = e.kind === "theft" ? e.from : e.who; a.kind = e.kind; a.who = e.who; a.was = was; a.n = e.n; a.x = e.x; a.y = e.y; a.hx = kept ? past(3, 0, 0) : e.x; a.hy = kept ? past(3, 0, 1) : e.y; a.t = t }
   }
   function draw(t, drawn) {
@@ -108,7 +108,9 @@ export function create(ctx) {
     if (!held && !over && kept > 4) trail(3, Math.min(21, kept - 1), 24, HOT, 1, .95 * (1 - out))
     if (held) { lines.dim = lit ? 1 : drawn // whoever has taken the heart sees it held all the way
       const x = hx - tower.x, y = hy - tower.y, s = Math.hypot(x, y) || 1, rim = h.holder ? 14 : 19, ax = tower.x + x / s * rim, ay = tower.y + y / s * rim, zx = hx - x / s * r * .55, zy = hy - y / s * r * .55, sag = 7 * Math.sin(t * 6) * (1 - warn)
-      line(LINE, ax, ay, (ax + zx) / 2 - y / s * sag, (ay + zy) / 2 + x / s * sag, zx, zy, 4.6, 4.6, COLOURS[h.holder], 1, 1, over ? .5 : clamp((l.at * s - rim) / Math.max(1, s - rim - r * .55), .1, .9), warn); lines.dim = drawn
+      // While the words of a first match mean this line it is lit, and breathes: "it" is neither the rival nor the heart.
+      const bx = (ax + zx) / 2 - y / s * sag, by = (ay + zy) / 2 + x / s * sag, bright = means * (.8 + .2 * Math.sin(t * 6)); if (bright > .01) line(LINE, ax, ay, bx, by, zx, zy, 17, 17, COLOURS[h.holder], 1.3, .34 * bright)
+      line(LINE, ax, ay, bx, by, zx, zy, 4.6 + 3 * bright, 4.6 + 3 * bright, COLOURS[h.holder], 1 + 1.1 * bright, 1, over ? .5 : clamp((l.at * s - rim) / Math.max(1, s - rim - r * .55), .1, .9), warn); lines.dim = drawn
     }
     // The clock: for the last fifteen seconds before the song opens five petals grow from the heart, three seconds each, and the water round it grows light. The flower is full when the song opens.
     // At the end all five open wide, once.
@@ -117,6 +119,8 @@ export function create(ctx) {
       const a = Math.PI / 2 + (i - 2) * 2 * Math.PI / 5, c = Math.cos(a), s = Math.sin(a), z = r * (1 + .95 * o), fold = 14 * (1 - o), mid = (r * .7 + z) / 2; line(PETAL, hx + c * r * .7, hy + s * r * .7, hx + c * mid - s * fold, hy + s * mid + c * fold, hx + c * z, hy + s * z, r * .42 * o + 1, r * .42 * o + 1, BLOSSOM, 1 - .65 * out, .95) }
     if (mine) lines.round(GLOW, us[0].x, us[0].y, 150 * (1 + .08 * beat), HOT, .3 + .25 * beat, mine, FULL) // you have won: the heart beats in your bell, and gives light from there
     lines.dim = lit ? 1 : drawn; lines.round(HEART, hx, hy, r * 1.32 * (1 - .15 * mine), HOT, 1, 1 - .15 * mine, out); lines.dim = drawn
+    // A swipe that did nothing leaves you all the same, as far as a strike reaches, and passes beside the line or stops before it.
+    const ago = t - wide.t; if (held && !over && ago >= 0 && ago < .9) { const e = soft(ago / .35), a = 1 - soft((ago - .5) / .4), x = wide.x + wide.dx * wide.far * e, y = wide.y + wide.dy * wide.far * e; line(TRAIL, wide.x, wide.y, (wide.x + x) / 2, (wide.y + y) / 2, x, y, 4, 15, COLOURS[0], 1.3, a); lines.round(GLOW, x, y, 20, COLOURS[0], 1.6, a, .5) }
     // The signs lie over the heart, for they must be seen wherever they come from. They are never short: one who is already at the line has it through the body.
     if (held && !over) for (let i = 0; i < 3; i++) { const p = us[i], coil = p.mode === "coil" ? p.k : i === l.from ? l.warn * (p.mode === "leap" ? 0 : 1) : 0; if (i === h.holder || !coil) continue
       const cx = tower.x + (hx - tower.x) * l.at - p.x, cy = tower.y + (hy - tower.y) * l.at - p.y, s = Math.hypot(cx, cy) || 1, end = s - 4, start = Math.min(26, end - 62), x = cx / s, y = cy / s, mid = (start + end) / 2
@@ -134,7 +138,7 @@ export function create(ctx) {
       if (river) { view = river.step(); river.us = us } if (!view) return
       // Between two matches in one calm water the lens stays. Other water is another place, so first the sea leads there.
       const on = !!river && view.phase !== "off" && (view.phase !== "asking" || (!!calm || !!call?.taken) && !!match?.ready) && (!calm || match?.ready === calm.ready)
-      if (on && !calm && match?.ready) { calm = {speed: match.ready.speed, ready: match.ready}; from.copy(match.ready.from); way.copy(match.ready.way).normalize(); gone = 0; k = 0; kept = 0; free = true; for (const e of after) e.t = -9; match.take() }
+      if (on && !calm && match?.ready) { calm = {speed: match.ready.speed, ready: match.ready}; from.copy(match.ready.from); way.copy(match.ready.way).normalize(); gone = 0; k = 0; kept = 0; free = true; for (const e of after) e.t = -9; wide.t = -9; match.take() }
       if (!calm) { if (call) calls.step(frame, call, highOf(camera.aspect)); else if (calls.on) hide(); return }
       const left = on ? river.left : 0, rate = left ? Math.min(1 / COMES, (1 - k) / left) : 1 / COMES // so long the line about the recording must still be read: the lens rises more slowly and is up just then
       k = on ? Math.max(k, Math.min(left ? .999 : 1, k + dt * rate)) : clamp(k - dt / GONE); const show = soft(k), drawn = on ? soft((k - .6) / .4) : show; if (river) river.shown = drawn; if (!on && !k) return hide()
@@ -152,6 +156,7 @@ export function create(ctx) {
         water.cast.host = water.cast.growth = 0 // no great beast and no new growth beside a match
         if (river.news) { river.news = false; keep(t) } if (!waits) { const o = kept % PAST * 8; for (let i = 0; i < 3; i++) { track[o + i * 2] = us[i].x; track[o + i * 2 + 1] = us[i].y } track[o + 6] = heart.x; track[o + 7] = heart.y; kept++ } else kept = 0
       } else for (const b of ours) b.show = Math.min(b.show, show)
+      means = clamp(means + dt * (on && view.word?.line && view.phase === "playing" ? 5 : -5))
       if (on) { swim(t, dt); if (!call) return draw(t, drawn); place(heart.x, heart.y, to); calls.step(frame, call, highOf(camera.aspect), to, k / SWAP); if (k >= SWAP) { river.call = null; calls.end(); lit = true; draw(t, drawn) } }
     },
     draw() { // no wild twin near: these three kinds are the match's. The next step brings the others back

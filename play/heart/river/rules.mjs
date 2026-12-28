@@ -36,10 +36,12 @@ function ahead(s,T){
   const h=s.heart,p=s.players[h.tower],u=crossing(s)
   spot.x=Math.max(20,Math.min(W-20,p.x+u*(h.x-p.x)+T*(p.vx+h.vx)/2));spot.y=Math.max(70,Math.min(LOW,p.y+u*(h.y-p.y)+T*(p.vy+h.vy)/2))
 }
+// While the words of a first match ask for a swipe (s.eased) the player's own counts from so far, and in every direction but away from the line. Nobody can aim at what they have not understood yet; the leap goes to the line all the same.
+const FAR=340
 // Can this swimmer strike now? It swipes at the line it sees, not at the place where the leap will meet it.
 export function reaches(s,i,dx=0,dy=0){
   const h=s.heart,q=s.players[i];if(h.tower<0||h.tower===i||q.tumble||q.tired||q.strike>=0)return false
-  ahead(s,0);const x=spot.x-q.x,y=spot.y-q.y,d=Math.hypot(x,y);return d<=s.k.reach&&(x*dx+y*dy>=.5*d*Math.hypot(dx,dy))
+  ahead(s,0);const x=spot.x-q.x,y=spot.y-q.y,d=Math.hypot(x,y),eased=!i&&s.eased;return d<=(eased?FAR:s.k.reach)&&(x*dx+y*dy>=(eased?0:.5)*d*Math.hypot(dx,dy))
 }
 // n: how many steps at once. A match is always played with 1; a hand that only thinks ahead may take longer ones.
 export function step(s,inputs,event=NOTHING,n=1){
