@@ -19,7 +19,7 @@ function drag(it, [x, y], [dx, dy], steps, rest = 200) {
 test("a thumb that runs into any edge pulls on at its own speed, and not for ever", () => {
   for (const [way, axis, end] of [[[3, 0], 1, W], [[-3, 0], 1, 0], [[0, 3], 2, H], [[0, -3], 2, 0]]) {
     const all = drag(edge(), [200, 400], way, 150), side = Math.sign(way[axis - 1]), over = (all.at(-1)[axis] - end) * side;
-    assert.ok(over >= 160 && over <= 175, way + ": " + over);
+    assert.ok(over >= 160 && over <= 170.05, way + ": " + over);
     for (let i = 1; i < all.length; i++) { const by = (all[i][axis] - all[i - 1][axis]) * side; assert.ok(by >= -.05 && by <= 3.2, way + ": a jump of " + by); }
     assert.equal(all.at(-1)[3 - axis], all[0][3 - axis], "it went astray");
   }
@@ -49,8 +49,31 @@ test("a thumb held at the edge may tremble and pulls on, but not once it goes ba
   assert.equal(it.touch("m", W - 45, 400, W, H)[1], far - 30);
 });
 
+test("a thumb that rubs the edge back and forth earns no new pull each time, and one that goes far back does", () => {
+  const rub = (back, pace) => { const it = edge(); let x = 300, way = pace, at = it.touch("d", x, 400, W, H)[1], all = [];
+    for (let t = 0; t < 480; t++) { if (t % 2 === 0) { x += way; if (x >= W - 1) { x = W - 1; way = -pace; } if (x <= W - 1 - back) way = pace; at = it.touch("m", x, 400, W, H)[1]; } at = it.step()?.[1] ?? at; all.push(at); } return Math.max(...all); };
+  // Half of its own way in 4 s is all that a hand has that lifts.
+  for (const pace of [6, 9, 12]) for (const back of [11, 14, 20, 40]) assert.ok(rub(back, pace) < W + 170 + pace * 120, `rubbing by ${back} at ${pace} takes it to ${rub(back, pace)}`);
+  const it = edge(); let at = drag(it, [300, 400], [4, 0], 25, 60).at(-1)[1]; for (let x = W; x >= 200; x -= 5) at = it.touch("m", x, 400, W, H)[1];
+  for (let x = 200; x <= W; x += 5) { at = it.touch("m", x, 400, W, H)[1]; it.step(); } const from = at; for (let i = 0; i < 200; i++) at = it.step()?.[1] ?? at;
+  assert.ok(at - from > 150, "after a real way back it pulls on by " + (at - from));
+});
+
+test("a phone that tells of the edge a little late, or in one leap after a standstill, still gives the pull its measure", () => {
+  for (const short of [0, 1, 2, 3]) for (const [x, way, end] of [[200, 5, W - short], [200, -5, short]]) {
+    const it = edge(); it.touch("d", x, 400, W, H); let at = x, last; while (at !== end) { at = way > 0 ? Math.min(end, at + way) : Math.max(end, at + way); last = it.touch("m", at, 400, W, H)[1]; it.step(); }
+    for (let i = 0; i < 100; i++) last = it.step()?.[1] ?? last;
+    assert.ok(Math.abs(last - end) > 165, `held ${short} points before the edge it only came to ${last}`);
+  }
+  for (const [from, end] of [[30, W], [370, 0]]) for (const wait of [0, 1, 90]) {
+    const it = edge(); it.touch("d", from, 400, W, H); for (let i = 0; i < wait; i++) it.step();
+    let last = it.touch("m", end, 400, W, H)[1]; for (let i = 0; i < 100; i++) { const at = it.step()?.[1] ?? last; assert.ok(Math.abs(at - last) <= 8.05, "a leap of " + (at - last)); last = at; }
+    assert.ok(Math.abs(last - end) <= 170.05 && Math.abs(last - end) > 165, `after a wait of ${wait} it came to ${last}`);
+  }
+});
+
 test("near the edge is not at the edge: who stops before it has stopped", () => {
-  for (const short of [3, 5, 8]) for (const [x, way, end] of [[200, 5, W - short], [200, -5, short]]) {
+  for (const short of [5, 6, 8]) for (const [x, way, end] of [[200, 5, W - short], [200, -5, short]]) {
     const it = edge(); it.touch("d", x, 400, W, H); let at = x;
     while (at !== end) { at = way > 0 ? Math.min(end, at + way) : Math.max(end, at + way); it.touch("m", at, 400, W, H); assert.equal(it.step(), null); }
     for (let i = 0; i < 100; i++) assert.equal(it.step(), null, "it goes on from " + at);
