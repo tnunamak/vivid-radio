@@ -2,6 +2,7 @@
 // vertex shader from (across, along, which limb), so all of it can flow; normals come from the moving surface itself.
 //   silk   four veils that whirl open round a knot       petal  two rings of petals that take turns to row
 //   moth   four round fans of veins and lamps   plume  a rowing back of paired feathers   bone   a spine and open ribs with a running fin, nothing between them
+// moth and plume have two gestures that no wild one makes: drive under 0, their wings reach forward, all of it at -1; drive over 2, they fold back to a point, all of it at 4 (river-belief.js).
 // They are lit from inside: a hot heart, fine shining veins and small lamps behind thin skin that lets the distance through. Six pairs of
 // colours, one for a party. How bright they are follows water.burst, the ones near the lead first.
 import * as THREE from "/vendor/three-160.module.js"
@@ -95,9 +96,9 @@ export const dreams = {
       if(part<.5){ float r=.050*pow(max(sin(PI*pow(v,.55)),0.),.8)*(1.-.35*v)*(1.+.10*sin(v*44.)*smoothstep(.3,.5,v)); return tube(vec3(.34-.66*v,heave*(1.-v)+.05*v*v*sin(ph-2.2),0.),r,u,.9); }
       float side=mod(k,2.)<.5?1.:-1.;
       if(part>1.5){ float w=.040*pow(max(sin(PI*pow(v,.6)),0.),.8)+.002; return vec3(.32+.22*sin(v*1.5)+(u-.5)*w,.02+.16*v*v+heave+.02*v*sin(ph-1.),side*(.02+.20*v)+(u-.5)*w*side*2.); }
-      float hind=k<1.5?0.:1.,late=ph-hind*.7-v*.55,a=mix(mix(1.02,-.20,u),mix(.02,-1.34,u),hind);
+      float hind=k<1.5?0.:1.,late=ph-hind*.7-v*.55,fold=clamp(drive*.5-1.,0.,1.),open=clamp(-drive,0.,1.),still=1.-.85*max(fold,open),a=mix(mix(mix(1.02,-.20,u),mix(.02,-1.34,u),hind)+open*mix(.32,.5,hind),mix(mix(-1.2,-1.5,u),mix(-1.3,-1.6,u),hind),fold);
       float r=mix(.80-.22*pow(abs(u-.22)*1.25,1.6),.52+.10*sin(u*3.),hind)*(.94+.06*abs(cos(PI*6.*u))),tail=hind*exp(-pow((u-.80)/.085,2.)); r+=.40*tail; float x=r*v*sin(a),out_=r*v*cos(a),span=mix(.80,.56,hind);
-      float A=.14+.70*sin(late)*(.6+.4*drive),C=.95*sin(late-1.2)+.10; vec2 q=arc(A,-C,out_/span)*span;
+      float A=(.14+.70*sin(late)*(.6+.4*clamp(drive,0.,2.)))*still,C=(.95*sin(late-1.2)+.10)*still; vec2 q=arc(A,-C,out_/span)*span;
       float lift=q.y-x*.30*cos(late)*v+.022*v*v*sin(u*21.-ph*2.+k)+.03*v*(1.-v)*cos(PI*12.*u)*.5+tail*v*v*.10*sin(ph-2.4);
       return vec3(x+.10-hind*.12,heave+.012-hind*.014+lift,side*(.012+q.x)); }`,
     skin: `if(part<.5){ a=mix(hot*.5,body,smoothstep(.2,.9,v)); a*=.75+.25*sin(v*44.); core=.75*(1.-smoothstep(.1,.9,v)); line=.35*(1.-smoothstep(.1,.35,abs(fract(v*7.)-.5))); thin=.4; } else if(part>1.5){ a=body; line=.3+.6*smoothstep(.75,1.,v); core=.3; }
@@ -113,7 +114,7 @@ export const dreams = {
       if(part>2.5){ vec3 c=spine(1.); float w=.022*pow(max(sin(PI*pow(v,.75)),0.),.8),t=k-1.; return c+vec3(-.42*v,.07*v*sin(ph*.5-v*5.+t)+t*.05*v,.10*v*sin(ph*.7-6.5-v*4.+t*.6)+(u-.5)*w*2.); }
       if(part>1.5){ float a=(k-2.)*.55; vec3 c=spine(0.); float r=.0022+.011*smoothstep(.80,.92,v)*sqrt(max(1.-v,0.)*8.); c+=vec3(.12*sin(v*2.4)-.07*v,.15*v*cos(a)+.01*sin(ph+k)*v,.15*v*sin(a)); return tube(c,max(r,wide*.7),u,1.); }
       float i=floor(k*.5),side=mod(k,2.)<.5?1.:-1.,f=(i+.5)/PAIRS,s=.07+.80*f,beat=ph-f*4.6,len=.33*pow(max(sin(PI*pow(f*.90+.08,.62)),0.),.75)+.03;
-      float A=.20+.62*sin(beat)-.45*v*cos(beat),sweep=.35+.55*f+.35*v,w=.038*pow(max(sin(PI*pow(v*.94+.03,.72)),0.),.65)*(1.-.35*f),x=(u-.5)*2.;
+      float fold=clamp(drive*.5-1.,0.,1.),open=clamp(-drive,0.,1.),A=(.20+.62*sin(beat)-.45*v*cos(beat))*(1.-.8*max(fold,open)),sweep=mix(mix(.35+.55*f+.35*v,1.45,fold),.2*f-.35-.5*v,open); len*=1.+.35*open; float w=.038*pow(max(sin(PI*pow(v*.94+.03,.72)),0.),.65)*(1.-.35*f),x=(u-.5)*2.;
       vec3 d=vec3(-sin(sweep),cos(sweep)*sin(A),side*cos(sweep)*cos(A)); return spine(s)+d*len*v+vec3(cos(sweep),0.,side*sin(sweep))*x*w+vec3(0.,-x*x*w*.45,0.); }`,
     skin: `if(part<.5){ a=mix(hot*.5,body*1.3,smoothstep(0.,.7,v)); core=.35+.5*(1.-smoothstep(0.,.5,v)); line=.7*(1.-smoothstep(.12,.3,abs(fract(v*18.)-.5)))*(1.-smoothstep(.3,.7,fwidth(v*18.))); thin=.4; } else if(part>2.5){ float e=min(u,1.-u); a=body*1.3; line=max((1.-smoothstep(0.,.05+fwidth(u),e))*.5,fil(u*2.,.06)*.6)*(1.-.5*v); clear=.4; }
       else if(part>1.5){ a=body; lampy=smoothstep(.80,.9,v); line=.3; }
