@@ -6,6 +6,7 @@ import{GAMES}from"../../next/games.mjs"
 import{CAREER}from"./hands.mjs"
 import{recorded}from"./match.mjs"
 import{createBridge}from"./bridge.mjs"
+import{startOf,noteIn}from"./remembers.mjs"
 // Somebody plays in the page of the radio. This stands before the bridge and has its calls, and adds what the page of the games does for the others:
 // it remembers where the player stands, records the matches, and says so beforehand, with the switch. The recorder, the switch and the phone's memory are those of that page, and what is chosen here holds there.
 //
@@ -13,6 +14,8 @@ import{createBridge}from"./bridge.mjs"
 //                                              readable: ()=>is what stands over the water to be seen at all? The page may look for calm water before anybody sees a match
 //                                              sound: {context,volume} as for withSound (sound.mjs), so that a recording says whether the match could be heard; nothing if it has no sounds
 //                                              station: ()=>which station is heard: "" for what everybody can hear, a name for a listener's own, null if nobody knows
+//                                              remembers: true if the rivals of later evenings remember the player from match to match (remembers.mjs); off until the page draws their sign
+//   visit.memory                               the memory of the match that runs, for that sign, or null
 //   visit.begin({room,seconds},water.match)    somebody enters, or wants another match, for which the page asks for so much calm water
 //   visit.touch, picture, stop, view, stream   as on the bridge
 //   visit.unread                               seconds the line must still stand before the first match of a visit would be recorded; 0 for later ones, and if nothing is recorded anyway. The page makes the way in last so long
@@ -30,11 +33,11 @@ const browser=()=>import("../../kit/recorder.mjs").then(({createRecorder})=>hear
   about:()=>({page:"next",sea:true,w:innerWidth,h:innerHeight,ratio:Math.round((devicePixelRatio||1)*100)/100,touch:navigator.maxTouchPoints>0,installed:matchMedia("(display-mode: standalone)").matches||navigator.standalone===true,calm:matchMedia("(prefers-reduced-motion: reduce)").matches}),
   post:(text,late,signal)=>{const to=new URL("api/trace"+(late?"?late":""),HERE).href;return fetch(to,{method:"POST",headers:{"content-type":"application/json"},body:text,keepalive:text.length<6e4,credentials:"omit",referrerPolicy:"no-referrer",signal}).then(r=>r.status)}}))
 /** load: gives a function that makes the recorder, which gets how to ask about the sound. */
-export function createVisit({cuesFrom,line=null,sound=null,readable=()=>true,station=()=>null,load=browser}){
-  const bridge=createBridge({cuesFrom}),{view}=bridge,consent=consentOf(keep),memory=saved("river",1,read,both),desk=createDesk({keep}),page=()=>bridge.match
+export function createVisit({cuesFrom,line=null,sound=null,readable=()=>true,station=()=>null,remembers=false,load=browser}){
+  const bridge=createBridge({cuesFrom}),{view}=bridge,consent=consentOf(keep),memory=saved("river",1,read,both),note=noteIn(keep),desk=createDesk({keep}),page=()=>bridge.match
   const waits=()=>view.phase==="asking"||view.phase==="ready",runs=()=>view.phase==="playing"||view.phase==="held"
   // make, recorder: how to make one, and the one there is. joined: it hears of this match. seen: how long the line could be read.
-  let make=null,asked=false,later=false,failed=false,recorder=null,joined=false,refused=false,at=null,stamp=null,career=read(),water=null,room,long,last=null,seen=0,text=null,button=null
+  let make=null,asked=false,later=false,failed=false,recorder=null,joined=false,refused=false,at=null,stamp=null,career=read(),water=null,room,long,last=null,seen=0,text=null,button=null,touched=null
   // The sound as the recorder asks for it. It only looks: the machine is the one that the sounds have opened at the last touch, and none is ever asked for before.
   let machine=null,plays=false,into=0,noted=null
   const muted=()=>!!sound&&!(sound.volume()>0),hears={muted,may:()=>may()&&joined,sound:()=>[plays?machine?.state??"none":"paused",machine?.currentTime??0]}
@@ -71,11 +74,15 @@ export function createVisit({cuesFrom,line=null,sound=null,readable=()=>true,sta
     let down=null,lifted=-1e9;const on=(type,f)=>button.addEventListener(type,e=>{e.stopPropagation();f(e)})
     on("pointerdown",e=>{down=e.pointerId});on("pointermove",()=>{});on("pointercancel",()=>{down=null});on("pointerup",e=>{if(down!==e.pointerId)return;down=null;lifted=e.timeStamp;flip()});on("click",e=>{if(!(e.detail>0&&e.timeStamp-lifted<3000))flip()})
   }
-  function settle(){const{s}=page();career=memory.save(both(memory.latest(),{...bridge.career,best:s.left?0:s.score[0]}))}
+  // Is this match recorded, from its first touch until now? It must hold at both ends: what is learnt after a recording has ended, or after somebody has turned it off, never goes into a recorded match.
+  const told=()=>joined&&consent.good(touched)&&station()===at&&may()
+  function recall(){touched=consent.stamp();if(!remembers)return;const m=page(),b=startOf({evening:m.s.evening,teach:m.s.teach,stamp:told()?touched:null,note:note.read()});if(b!==null)m.recall(b)}
+  function settle(){const{s}=page();if(s.memory)note.write(s.memory.believes,told()?touched:null);career=memory.save(both(memory.latest(),{...bridge.career,best:s.left?0:s.score[0]}))}
   function left(){if(!desk.game)return;desk.home(page());recorder?.flush();joined=false;desk.part();tell(0)}
   const visit={view,stream:bridge.stream,
     /** The match itself: {s, log, tune()}. */
     get match(){return bridge.match},
+    get memory(){return runs()?page().s.memory??null:null},
     /** Where the player stands: {evening, learned, best}. */
     get career(){return career},
     get unread(){return !line||later||failed||!waits()||!consent.on||!may()?0:Math.max(0,READS-seen)},
@@ -89,7 +96,7 @@ export function createVisit({cuesFrom,line=null,sound=null,readable=()=>true,sta
       where();if(switched())return false
       const first=letter==="d"&&view.phase==="ready";if(!bridge.touch(letter,x,y,event))return false
       if(letter==="d"&&!machine&&!muted())machine=sound?.context()??null // as the sounds do: they open at a touch and only if they can be heard then
-      if(first){into=0;noted=null;if(!joined||seen<READS){refused=true;joined=false;desk.part()}else keep.set("notice",true);desk.look(page());tell(0)}
+      if(first){into=0;noted=null;if(!joined||seen<READS){refused=true;joined=false;desk.part()}else keep.set("notice",true);recall();desk.look(page());tell(0)}
       return true
     },
     picture(now,radio,shore=now){

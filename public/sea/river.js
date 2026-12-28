@@ -105,7 +105,7 @@ export function create(ctx) {
       } else lines.round(GLOW, e.x, e.y, 40 + 420 * a, HOT, 1, 1 - a / .8, .55 + .25 * a) // the song opens the heart
     }
     const wave = over && !view.winner ? view.over - WAVE : -1; if (wave > 0 && wave < 2.2) { const p = us[0]; stain.set(1.7, .95, .42, Math.min(1, wave / .15) * (1 - soft((wave - .7) / 1.5))); own.uFrom.value.set(p.x, p.y, 60 + 1100 * wave); lines.round(GLOW, p.x, p.y, 60 + 760 * wave, HOT, .9, .55 * (1 - wave / 1.1), .8) }
-    for (let i = 0; i < 3; i++) { const p = us[i], leap = p.mode === "leap", falls = p.mode === "tumble", missed = i && (falls || leap && !held)
+    for (let i = 0; i < 3; i++) { const p = us[i], leap = p.mode === "leap", falls = p.mode === "tumble", missed = i && (falls || leap && !held && !view.swimmers[i].drop)
       if (tired(p)) lines.round(SHADE, i ? seen[i].x : p.x, i ? seen[i].y : p.y, 44, DARK, 1, .55 * tired(p))
       if (missed) { const q = seen[i]; lines.round(SHADE, q.x, q.y, 46, DARK, 1, .5 * (falls ? Math.min(1, (1 - p.k) * 3.6) : 1)); trail(i, 17, 9, ASH, 1.6, .5) } else if (leap) trail(i, 17, 17, COLOURS[i], 1, .95); else if (i) trail(i, 20, 7, COLOURS[i], 1, .35) }
     if (!held && !over && kept > 4) trail(3, Math.min(21, kept - 1), 24, HOT, 1, .95 * (1 - out))
@@ -127,9 +127,10 @@ export function create(ctx) {
     if (missed) { const p = us[0], e = soft(ago / .35), g = soft((ago - .3) / .35), edge = Math.min(wide.dx ? ((wide.dx > 0 ? 385 : 15) - p.x) / wide.dx : 1e9, wide.dy ? (MIDDLE + (wide.dy > 0 ? 330 : -330) - p.y) / wide.dy : 1e9), far = Math.min(wide.far, Math.max(60, Math.min(edge, Math.max(90, Math.hypot(l.x - p.x, l.y - p.y))))) * e
       streak(p.x, p.y, p.x + wide.dx * far, p.y + wide.dy * far, missed, 15); if (g) streak(p.x, p.y, p.x + (l.x - p.x) * g, p.y + (l.y - p.y) * g, .7 * missed, 11) }
     // The signs lie over the heart, for they must be seen wherever they come from. They are never short: one who is already at the line has it through the body.
-    if (held && !over) for (let i = 0; i < 3; i++) { const p = us[i], coil = p.mode === "coil" ? p.k : i === l.from ? l.warn * (p.mode === "leap" ? 0 : 1) : 0; if (i === h.holder || !coil) continue
+    if (held && !over) for (let i = 0; i < 3; i++) { const p = us[i], coil = p.mode === "coil" ? p.k : i === l.from ? l.warn * (p.mode === "leap" ? 0 : 1) : 0; if (i === h.holder || !coil || i && water.river?.belief) continue
       const cx = tower.x + (hx - tower.x) * l.at - p.x, cy = tower.y + (hy - tower.y) * l.at - p.y, s = Math.hypot(cx, cy) || 1, end = s - 4, start = Math.min(26, end - 62), x = cx / s, y = cy / s, mid = (start + end) / 2
       line(SIGN, p.x + x * start, p.y + y * start, p.x + x * mid, p.y + y * mid, p.x + x * end, p.y + y * end, 16, 6, COLOURS[i], 1, 1, t * 3 % 1, Math.max(1, (end - start) / 26), .2 + .8 * coil) }
+    water.river?.belief?.show({line, rivals, seen, us, heart, at: l.at, t, over, f, Y, v, w, point, SIGN, COLOURS})
     if (dark > .01) line(NIGHT, 200, -150, 200, 400, 200, 950, 600, 600, DARK, 1, .8 * dark, us[0].x, us[0].y)
     lines.end()
   }
