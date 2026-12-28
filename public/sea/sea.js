@@ -128,7 +128,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
   const owners = new WeakMap([[sky, "sky"], [scene, "light"]])
   for (const [thing] of ctx.early) owners.set(thing, "light")
   const owner = o => { for (; o; o = o.parent) if (owners.has(o)) return owners.get(o); return "post" }
-  const parts = [], there = new Set(); let touch = null, ahead = 0 // ahead: so many parts run before all that read the water
+  const there = new Set(); let parts = [], touch = null, ahead = 0 // ahead: so many parts run before all that read the water
   const compile = (o, root, lens, target) => { const before = renderer.getRenderTarget(); try { renderer.setRenderTarget(target); renderer.compile({traverse: f => f(o), traverseVisible() {}}, lens, root) } finally { renderer.setRenderTarget(before) } }
   const early = function* () { // the card starts on the first picture's shaders while the rest of the world is still being worked out here
     for (const [root, target] of [[scene, null], [parts.at(-1).object, null], ...ctx.early.map(([thing, , target]) => [thing, target])]) { const all = []; root.traverse(o => { if (o.material) all.push(o) }); for (const o of all) { compile(o, root === parts.at(-1).object ? scene : root, camera, target); yield true } } }
@@ -247,7 +247,19 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
    * asks for them. stands(): may all of these things be drawn? null: never, for the card has refused one.
    * A joining part keeps one rule: of all that it shares with others it changes only its own entry of water, and what its first step does elsewhere its dispose() undoes.
    * If one fails before the promise is kept, all of them go again, and for parts that keep the rule the sea is as it was: a value inside another's entry is not brought back.
-   * Whoever fills pictures of its own (ctx.early, ctx.late), prepares its first step or throws a shadow has to be there from the start. */
+   * Whoever fills pictures of its own (ctx.early, ctx.late), prepares its first step or throws a shadow has to be there from the start.
+   * What joined together also leaves together: at the first fault in a step or a picture of its own, for that fault would come again with every one, and the page gives up a sea
+   * that fails so often. Other parts call it too, by its entry of water, and then the fault is theirs. So after MANY of those it goes as well, in case it was the cause. */
+  const MANY = 6, company = new Map(); let faults = 0
+  const leaves = (group, error) => {
+    if (group.gone) return; group.gone = true; console.warn("[jam] what joined the sea has left it", error)
+    const {made, names, roots, words, things} = group; parts = parts.filter(it => !made.includes(it)); ahead -= made.length; for (const name of names) there.delete(name)
+    const waits = things.find(o => needs.has(o)); if (waits) refuse(waits, error)
+    for (const it of [...made].reverse()) try { it.dispose?.() } catch { /* the rest goes all the same */ }
+    for (const o of roots) scene.remove(o); for (const o of things) for (const m of [o.material].flat()) guests.delete(m); for (const key of words) delete water[key]
+  }
+  const run = (part, what) => { const group = company.get(part); if (!group) return part[what]?.(frame); if (!group.gone) try { part[what]?.(frame) } catch (error) { leaves(group, error) } }
+  const suspect = error => { if (company.size && ++faults >= MANY) { faults = 0; for (const group of new Set(company.values())) leaves(group, error) } }
   const joins = async more => {
     await null // never within a step or a picture
     if (gone) throw Error("The sea has gone")
@@ -271,6 +283,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     }
     parts.splice(ahead, 0, ...made); ahead += made.length; owned.push(...made); for (const [name] of list) there.add(name)
     for (const o of all) for (const m of [o.material].flat()) guests.add(m)
+    const group = {made, names: list.map(([name]) => name), roots: scene.children.slice(stood), things: all, words: Object.keys(water).filter(key => !Object.hasOwn(before, key)), gone: false}; faults = 0; for (const it of made) company.set(it, group)
     if (patient) for (const o of all) { needs.set(o, those); hidden.set(o, o.layers.mask); o.layers.mask = 0; if (tending) add(o) } // held back like all that nobody has seen yet
     tend(); resume?.()
   }
@@ -285,7 +298,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     lit?.step?.(frame) // water.burst for this step, before any part reads it
     for (const [i, part] of parts.entries()) {
       if (patient && frame.n === 1 && part.prepare) yield* part.prepare(frame)
-      part.step(frame)
+      run(part, "step")
       if (i) continue
       if (fixedLife !== undefined) frame.life = fixedLife
       if (view) { // inspection only: look at the lead from a set distance, turn and height (metres, radians, metres)
@@ -312,7 +325,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     guest(p) { let n = 0; for (const m of guests) if (renderer.properties.get(m).programs?.get(p.cacheKey) === p) n++; return n > 0 && n === p.usedTimes },
     get record() { return water.record }, // {seed, history, opening, next}: keep next for this listener, there from the first step
     next(plan, history) { songAt = frame.t + .5; if (history) water.history = [...history]; water.heard = heardIn(plan); water.ends = frame.t + plan.length / 60; water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})); if (doors) water.beats = beatsFrom(plan).map(t => t + frame.t) }, // call before the first step of the next song: the world goes on, only the releases are new
-    step(music = SILENCE) { try { for (const _ of stepping(music)); } catch (error) { failed(error) } },
+    step(music = SILENCE) { try { for (const _ of stepping(music)); } catch (error) { suspect(error); failed(error) } },
     /** The first step and all that the first picture needs, in small pieces. For openSea only. */
     async begin(music, breathe, show, say) { frame.greeting = !!show; for (const small of stepping(music)) await breathe(small); await this.ready(breathe, show, say) },
     // A patient sea needs this between its first step and its first picture: the shaders are handed to the card one thing at a time.
@@ -365,7 +378,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
         pace.beginUploads(pictures > 1) // the first two draws put the lead on the page
         renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
         medium.draw(); caustics.draw(); air.draw(); far.draw(frame.t, camera)
-        for (const part of parts) part.draw?.(frame)
+        for (const part of parts) run(part, "draw")
         // The lights, the portal and the main lens change what is visible,
         // never where it stands. Walk the finished scene once for them all.
         if (auto) { scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false }
@@ -379,13 +392,13 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
         renderer.setRenderTarget(post.scene); renderer.clear(); if (water.temple?.on) water.temple.draw(scene, forget); else renderer.render(scene, camera); forget(post.scene)
         frame.mainTriangles = render.triangles - beforeView
         lit?.after?.(frame)
-        for (const part of parts) part.after?.(frame) // passes that need the finished depth, such as shafts
+        for (const part of parts) run(part, "after") // passes that need the finished depth, such as shafts
         post.smoothed() // shade and shafts, together: the dive reads them before post.draw's own work
         post.look?.({near: camera.near, far: camera.far, lead: frame.lead.position, camera, medium: water.plane?.light ?? water.medium, stage: water.stage, frame})
         post.draw(pictures); pictures++
-      } catch (error) { failed(error) }
+      } catch (error) { suspect(error); failed(error) }
       finally { scene.matrixWorldAutoUpdate = auto }
     },
-    dispose() { gone = true; for (const list of [jobs, needs, hidden, guests]) list.clear(); resume?.(); warm.dispose(); ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); medium.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
+    dispose() { gone = true; for (const list of [jobs, needs, hidden, guests]) list.clear(); resume?.(); warm.dispose(); ctx.make.stop(); company.clear(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); medium.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
   }
 }
