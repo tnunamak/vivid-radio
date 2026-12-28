@@ -123,3 +123,19 @@ test("the light goes over into the other water as slowly as one swims through", 
   assert.ok(through, "nobody went through")
   assert.ok(most < .05, `the light jumped by ${most.toFixed(2)} from one step to the next`)
 })
+
+test("the other side of the great figure is made for the lens that comes under it, wherever the lead is and before the lens turns to it", async t => {
+  const {sea, links} = await open(t, {only: [...LEAD, "figure"]}), {water, camera} = sea, {Vector3} = await import("three"), eye = new Vector3(), to = new Vector3(), {middle} = water.figure, P = sea.frame.lead.position, own = new Vector3()
+  const made = (part, lined) => links.filter(text => text.includes("#define PART " + part) && text.includes("#define LINING 1") === lined && text.includes("silk(")).length
+  // The lens stands on one of the ways round the figure and looks at it, or right away from it.
+  const run = async (id, k, away, n = 420) => { for (let i = 0; i < n; i++) {
+    sea.step(); water.figure.ways.find(way => way.id === id).eye(k, eye);
+    camera.position.copy(eye); camera.lookAt(away ? to.copy(eye).multiplyScalar(2).sub(middle) : middle); camera.updateMatrixWorld(); sea.draw()
+    own.copy(P); P.set(0, 0, 400); sea.spare(50, 16); await new Promise(done => setImmediate(done)); P.copy(own) } } // whoever asks what comes next finds the lead far off
+  await run("cliff", 1.6); assert.ok(made(0, false), "the figure itself was never made")
+  assert.equal(made(0, true) + made(1, false), 0, "programs were linked that nobody above it can see")
+  await run("out", -1.5, true) // outside and low: the foot of the bowl shows from there, the lining does not
+  assert.ok(made(1, false), "the foot of the bowl was not made in time"); assert.equal(made(0, true), 0)
+  await run("out", 0, true); assert.ok(made(0, true), "the lining was not made in time"); const had = links.length
+  await run("out", 0, false, 40); assert.equal(links.length, had, "the lens turned round, and the picture stopped")
+})

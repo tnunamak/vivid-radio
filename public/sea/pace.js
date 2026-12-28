@@ -131,14 +131,14 @@ export function createPace({phone = false, scale = 1, steady = false, comparedMs
 // Infinity for a choice the song has not made. Only a hidden page buys those last ones.
 // While hidden, the journal's choice (-2) can come before even a missing draw.
 export function createPreparation() {
-  let ordinary = 0, elapsed = 0, frames = 0, returning = false
+  let ordinary = 0, quiet = 0, elapsed = 0, frames = 0, returning = false // quiet: since the last late picture. ordinary: since the last link too
   return {
     picture(ms) {
       frames++; elapsed += Math.min(80, ms)
-      ordinary = ms > 80 ? 0 : ordinary + ms
+      ordinary = ms > 80 ? 0 : ordinary + ms; quiet = ms > 80 ? 0 : quiet + ms
       if (frames >= 3) returning = false
     },
-    resume(back) { returning = back; frames = elapsed = ordinary = 0 },
+    resume(back) { returning = back; frames = elapsed = ordinary = quiet = 0 },
     linked() { frames = elapsed = ordinary = 0 },
     next(jobs, idle, refining, covered = false) {
       if (returning || !idle && !frames) return
@@ -161,8 +161,9 @@ export function createPreparation() {
       if (!best) return null // only unchosen things remain
       if (soonest <= 0) return best
       // When the ordinary sea is covered, prepare what is actually coming
-      // sooner, but still leave a run of pictures between links.
-      if (covered) return ordinary >= 500 || elapsed >= 1000 ? best : undefined
+      // sooner, but still leave a run of pictures after each stop. A small
+      // link that stopped nothing makes room for the next at once.
+      if (covered) return frames >= 4 && quiet >= 500 || elapsed >= 1000 ? best : undefined
       // A family may need many links. Leave enough runway for every family
       // due before it, even if the nearest one alone would not be urgent.
       let near = soonest <= 12, remaining = 0

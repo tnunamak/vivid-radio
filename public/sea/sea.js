@@ -186,7 +186,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
       if (group) { groups.set(o, group); group.left++ }
       else {
         let q = o; while (q && !expected.has(q)) q = q.parent
-        const fallback = expected.get(q) ?? (() => owner(o) === "song" ? 15 : 60)
+        const fallback = expected.get(q) ?? (() => owner(o) === "song" ? covered() ? 1 : 15 /* under the welcome it goes first, for every visit shows it within seconds. In the open picture it would push out a gate that is coming */ : 60)
         // The stairs and garden can cast into a picture they are outside.
         group = {items: [], due: () => sighted(o) || o.userData.casting > 0 && sighted(o.parent) ? -1 : fallback()}
       }

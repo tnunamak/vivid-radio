@@ -25,6 +25,21 @@ test("no positive foreground link before a picture; missing, waiting, hidden and
   assert.equal(q.next(new Set([unchosen]), true, false, true), unchosen)
 })
 
+test("under the welcome a link that stopped nothing makes room for the next at once, one that stopped the picture does not", () => {
+  const q = createPreparation(), jobs = new Set([job(4), job(4)])
+  pictures(q, 20)
+  q.linked(); pictures(q, 3)
+  assert.equal(q.next(jobs, false, true, true), undefined, "a late picture may still be on its way")
+  q.picture(60)
+  assert.ok(q.next(jobs, false, true, true), "60 ms stop nothing")
+  q.linked(); q.picture(230); pictures(q, 19)
+  assert.equal(q.next(jobs, false, true, true), undefined, "half a second of quiet after each stop")
+  pictures(q, 1)
+  assert.ok(q.next(jobs, false, true, true))
+  q.linked(); pictures(q, 4)
+  assert.equal(q.next(jobs, false, true), undefined, "in the open picture nothing changes")
+})
+
 test("covered water starts a finite job at 500 ordinary ms or 1000 elapsed ms, even while refining", () => {
   const q = createPreparation(), first = job(80), tied = job(80), farther = job(90), unchosen = job(Infinity)
   const jobs = new Set([unchosen, farther, first, tied])
