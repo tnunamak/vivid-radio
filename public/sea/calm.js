@@ -1,4 +1,5 @@
 // CALM WATER. A stretch of the sea is lent to a game that is played with the sea's own jellyfish, seen from above.
+// The sea does not know this part. A page with such a game hands it in, before the game's own part: openSea({doors: {calm, ...}}). Without it there is no water.match.
 //
 //   water.match.ask({seconds, room}) -> true if it is taken up. room = {wide, along, high, back, above, speed}: metres round the lead's way, how far
 //                      behind and above it the lens stands, and metres a second. While a game plays, asking again lengthens the same way.
@@ -33,12 +34,12 @@ export function pictured(room, s, v, l, R) {
 }
 
 // The same from the first 12 m of the way: a game may set off while its lens still comes over.
-const soon = (room, w, [s, v, l], R) => { const far = len(s + room.back, v - room.above, l), reach = R + PAD + far * .04; return far - w.R < AWAY(w) && (pictured(room, s, v, l, reach) || pictured(room, s - 12, v, l, reach)) }
+const soon = (room, w, [s, v, l], R) => [s, s - 12].some(s => { const far = len(s + room.back, v - room.above, l); return far - w.R < AWAY(w) && pictured(room, s, v, l, R + PAD + far * .04) })
 
 export function create({camera, water}) {
   const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), pose = () => ({p: V(), q: Q(), fov: 50, lead: V(), v: V(), f: V()})
   const shown = pose(), before = pose(), raw = pose(), left = pose(), dir = V(), to = V(), turn = Q(), none = Q(), lens = new THREE.Frustum(), m4 = new THREE.Matrix4(), ball = new THREE.Sphere()
-  let state = "none", ready = null, room = null, seconds = 0, t = 0, dt = 1 / 60, waited = 0, asked = 0, work = null, plan = null, back = 0, reach = 0, adopt = false, host = 1, lead = null, spent = 0, turned = 0, n = 0
+  let state = "none", ready = null, room = null, seconds = 0, t = 0, dt = 1 / 60, waited = 0, asked = 0, work = null, plan = null, back = 0, reach = 0, adopt = false, host = 1, lead = null, spent = 0, watch = 0, n = 0
   const name = (x, y, z) => round(x) + "," + round(y) + "," + round(z), wanted = new Map(), out = new Map() // worlds that stand in the way, and those of them that are left out by now
   const steady = w => w.push ? 1.8 / (1 + w.R * .09) + 2 : 2 // it bobs, and the low notes lift it (pulse.js)
   const middle = w => [w.x + w.push[0], w.y + w.push[1], w.z + w.push[2]]
@@ -120,8 +121,8 @@ export function create({camera, water}) {
   const unseen = w => { if (farOff(w)) return true; const R = w.form ? w.bound : w.R * BOUND, d = len(w.at[0] - shown.p.x, w.at[1] - shown.p.y, w.at[2] - shown.p.z); ball.center.set(...w.at); ball.radius = R + d * .04 + (d < 45 ? 1.5 : PAD); /* close by it goes at the last moment, even if its shadow is missed */ return !lens.intersectsSphere(ball) }
   const keep = () => {
     if (n % 10 || !(out.size || state === "playing")) return
-    const {atlas} = water, sea = w => !w.wonder && !w.arch, stir = w => sea(w) && atlas.stir(w, t); let changed = false; lens.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    if (state === "playing") for (const [id, w] of wanted) if (!out.has(id)) { stir(w); if (unseen(w)) { out.set(id, w); if (w.arch) w.arch.away = true; if (sea(w)) { atlas.hidden.add(id); changed = true } } }
+    const {atlas} = water, sea = w => !w.wonder && !w.arch, stir = w => sea(w) && atlas.stir(w, t); let changed = false
+    if (state === "playing") for (const [id, w] of wanted) if (!out.has(id)) { stir(w); if (unseen(w)) { out.set(id, w); if (w.arch) w.arch.away = true; if (sea(w)) { (atlas.hidden ??= new Set()).add(id); changed = true } } }
     if (state !== "playing") for (const [id, w] of out) if (!wanted.has(id)) { stir(w); if (farOff(w)) { out.delete(id); if (w.arch) w.arch.away = false; if (sea(w)) { atlas.hidden.delete(id); changed = true } } }
     if (changed) atlas.changes++
   }
@@ -144,6 +145,8 @@ export function create({camera, water}) {
     get kept() { return out.size },
     /** Does the wonder of this place stay away for now? For the parts that seat the nearest one. */
     closed: (x, y, z) => out.size > 0 && out.has(name(x, y, z)),
+    /** Is it in the picture as last shown, while a match is on? A part that seats only the nearest one changes nothing there: the old one stays, or the seat stays empty. */
+    sees(x, y, z, R) { if (state === "none" && !out.size && !watch) return false; const d = len(x - shown.p.x, y - shown.p.y, z - shown.p.z); ball.center.set(x, y, z); ball.radius = R + PAD + d * .04; if (d - R > 130 || !lens.intersectsSphere(ball)) return false; watch = 60; return true }, // it asks twice a second, also when all else is over
     ask({seconds: more = 155, room: space} = {}) {
       if (!lead || !(more > 0) || state === "back") return false
       if (state === "ready" || state === "playing") { // straight on, from where the game is now
@@ -165,7 +168,7 @@ export function create({camera, water}) {
     },
     /** The director calls this first in its step, while the lens and the lead still are as they were last shown. own = what it goes on from. */
     before(own, frame) {
-      lead = frame.lead; ({t, dt} = frame); n++; if (state === "none" && !out.size) return
+      lead = frame.lead; ({t, dt} = frame); n++; if (state === "none" && !out.size && !watch) return; watch = max(0, watch - 1); lens.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
       read(shown); before.p.copy(shown.p); before.q.copy(shown.q); before.fov = shown.fov; before.lead.copy(shown.lead); before.v.copy(shown.v); before.f.copy(shown.f)
       if (state === "playing" || adopt) { own.p.copy(shown.lead); own.v.copy(shown.v); own.f.copy(shown.f); adopt = false }
       keep()
@@ -181,10 +184,10 @@ export function create({camera, water}) {
         if (waited > PATIENCE || asked > LONGEST) return end(true)
         if (!waits && !plan) { work ??= search(); const r = work.next(); if (r.done) { work = null; if (r.value) { const {c, L} = r.value; plan = {c, L, to: L + SPARE, age: 0}; const from = {x: c.x, y: c.y, z: c.z}, way = {x: c.wx, y: 0, z: c.wz}; ready = {from, way, speed: room.speed, seconds, length: L}; match.aim = {...from, way} } } }
         if (plan && !waits && !busy()) { // anywhere on the way will do, if nothing that stands in it is seen from there
-          const {c, L} = plan, [s, v, l] = along(c, P.x, P.y, P.z)
-          if (s > -7 && s < 60 && len(v, l) < 7 && ![...wanted.values()].some(w => { const at = along(c, ...middle(w)); at[0] -= max(0, s); return soon(room, w, at, (w.form ? w.bound : w.R * BOUND) + steady(w)) })) {
+          const {c, L} = plan, [s, v, l] = along(c, P.x, P.y, P.z), off = len(v, l), on = max(0, s + min(10, off)); match.aim.x = c.x + c.wx * on; match.aim.z = c.z + c.wz * on // it joins the line where it can, for it turns slowly, and waits there: the further in, the more worlds are in the picture
+          if (s > -7 && s < 60 && off < 7 && ![...wanted.values()].some(w => { const at = along(c, ...middle(w)); at[0] -= max(0, s); return soon(room, w, at, (w.form ? w.bound : w.R * BOUND) + steady(w)) })) {
             if (s > 0) { c.x += c.wx * s; c.z += c.wz * s; ready.length = min(L, plan.to - s - 60) } match.aim.x = ready.from.x = c.x; match.aim.z = ready.from.z = c.z; state = "ready"; match.gone = 0 }
-          else if (s > 6 || (plan.age += dt) > 14) { plan = ready = match.aim = null; wanted.clear() } // swum past it, or not to be reached: another one, from here
+          else if (s > (off < 7 ? 6 : 45) || (plan.age += dt) > 18) { plan = ready = match.aim = null; wanted.clear() } // swum past it, or not to be reached: another one, from here
         }
       } else if (state === "ready" && P.distanceTo(match.aim) > 14) { state = "looking"; ready = plan = match.aim = null; waited = asked = 0 } // the listener has swum off
       if (state === "ready" || state === "playing") { if (work?.next().done) work = null; match.ends = t + (ready.length - match.gone) / ready.speed }
@@ -198,6 +201,6 @@ export function create({camera, water}) {
       }
       read(raw)
     },
-    dispose() { water.atlas?.hidden.clear(); if (water.match === match) delete water.match },
+    dispose() { water.atlas?.hidden?.clear(); if (water.match === match) delete water.match },
   }
 }

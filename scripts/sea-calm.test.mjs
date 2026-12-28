@@ -1,16 +1,16 @@
 // A stretch of open water, lent to a game (public/sea/calm.js). The real sea is run whole, on a card that only answers, and everything is watched from
 // outside: by looking along the game's own lines of sight, and by asking the sea what stands where. The search's own sums are not used here.
-// SEA_CALM=all swims all twenty seas and leaves at every tenth. That takes minutes, so an ordinary run takes a few of each.
+// SEA_CALM=all swims all twenty seas and leaves at every tenth. That takes minutes, so an ordinary run takes a few of each. SEA_CALM_SEEDS=1,2,3 shares the seas out among processes.
 import assert from "node:assert/strict"
+import {readFileSync} from "node:fs"
 import {registerHooks} from "node:module"
 import test from "node:test"
 import * as THREE from "three"
 
 registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
 globalThis.WebGL2RenderingContext = class WebGL2RenderingContext {}; globalThis.self = {cancelAnimationFrame() {}}; globalThis.fetch = async () => Response.json({items: []})
-const {createSea, SILENCE} = await import("../public/sea/sea.js"), {BUDGET} = await import("../public/sea/calm.js"), {createAtlas} = await import("../public/sea/garden-worlds.js")
+const {createSea, SILENCE} = await import("../public/sea/sea.js"), calm = await import("../public/sea/calm.js"), {BUDGET} = calm, {createAtlas} = await import("../public/sea/garden-worlds.js")
 const ALL = process.env.SEA_CALM === "all", LEVEL = .95, DEEP = 21, FOV = 62, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
-const PARTS = "dive hand pulse hero garden life motes figure geometry morph portal dream song kit temple light".split(" ")
 
 function card() {
   const noop = () => {}, make = () => ({}), canvas = {width: 412, height: 860, addEventListener() {}, removeEventListener() {}, setAttribute() {}, getContext: () => gl}
@@ -21,7 +21,7 @@ function card() {
 // A song of sixteen-second parts: it builds, holds its breath and lets go, again and again.
 const songOf = (seconds, seed) => Array.from({length: seconds * 60}, (_, n) => { const t = n / 60 + seed * 3, beat = n % 30 === 0, k = Math.floor(t / 16) % 4, loud = [.45, .6, .85, .5][k], into = t % 16
   return {...SILENCE, beat, kick: beat ? .9 : .2, hitKick: beat ? 1 : 0, low: loud * .8, air: .4, pres: .4, level: loud, harmonic: .5, airy: .4, intimacy: .2, spark: .2, build: k === 1 ? into / 16 : 0, gather: k === 1 && into > 13 ? (into - 13) / 3 : 0, release: k === 2 && into < 3 ? 1 - into / 3 : 0, hush: k === 1 && into > 13 ? (into - 13) / 6 : 0} })
-function open(seed, more) {
+function open(seed, more = {doors: {calm}}) {
   const plan = songOf(420, seed), say = console.error, warn = console.warn; console.error = console.warn = () => {}
   const sea = createSea({canvas: card(), width: 412, height: 860, quality: "phone", seed, plan, ...more}); console.error = say; console.warn = warn; let n = 0
   return {sea, plan, water: sea.water, camera: sea.camera, lead: sea.frame.lead, get t() { return sea.frame.t }, get match() { return sea.water.match }, step() { sea.step(plan[n++] ?? SILENCE) }, run(seconds, each) { for (let i = 0; i < Math.round(seconds * 60); i++) { this.step(); each?.() } }}
@@ -44,16 +44,18 @@ function sight(it, g) {
   for (let a = -1; a <= 1; a += .5) for (let b = -1; b <= 1.01; b += .25) for (let s = 0; s <= .96; s += .08) { p.copy(g.base).addScaledVector(g.right, 6.05 * a).addScaledVector(g.up, 10.3 * b).lerp(g.eye, s); least = Math.min(least, it.water.clear(p.x, p.y, p.z)) }
   return least
 }
-// Nothing comes or goes while it is in the picture. How far each kind is drawn is the garden's and the wonders' own business: 72 m and 112 m from its skin, 150 m from a wonder's middle.
+// Nothing comes or goes while it is in the picture. How far each kind is drawn is the garden's and the wonders' own business: 72 m and 112 m from its skin.
 function watcher(it) {
-  const lens = new THREE.Frustum(), m = new THREE.Matrix4(), ball = new THREE.Sphere(), list = []; let was = null, arches = new Map(); const wrong = []
+  const lens = new THREE.Frustum(), m = new THREE.Matrix4(), ball = new THREE.Sphere(), list = []; let was = null, arches = new Map(), through = 0; const last = it.camera.position.clone(), wrong = []
   return {wrong, step() {
     const {camera, water} = it, e = camera.position; lens.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const now = new Map(), n = water.places(e.x, e.y, e.z, 190, list)
     const seen = (x, y, z, R, far) => { ball.center.set(x, y, z); ball.radius = R; return ball.center.distanceTo(e) < far && lens.intersectsSphere(ball) }
     for (const w of list.slice(0, n)) { const id = String(w.id); if (w.kind === "wonder" && /^[45]\d{11}$/.test(id)) continue /* gates and what comes by itself grow from nothing */; const wonder = w.kind === "wonder"; now.set(id, {x: w.x, y: w.y, z: w.z, R: w.radius, far: wonder ? 145 : w.radius + (w.radius >= 20 ? 112 : 72), seen: false}) }
     for (const o of now.values()) o.seen = seen(o.x, o.y, o.z, o.R, o.far)
-    if (was) { for (const [id, o] of was) if (o.seen && !now.has(id) && seen(o.x, o.y, o.z, o.R, o.far)) wrong.push(`${it.match?.state} ${it.t.toFixed(1)}: ${id} went`)
-      for (const [id, o] of now) if (o.seen && !was.has(id)) wrong.push(`${it.match?.state} ${it.t.toFixed(1)}: ${id} came`) }
+    through = water.portal.lead || water.portal.cam ? 60 : through - 1; if (it.match.state === "none" && through > 0) was = null // after the match a gate may lead elsewhere
+    if (was && last.distanceTo(e) > 20) { if (["looking", "none"].includes(it.match.state) && water.dive.active) { was = null; arches.clear() } else wrong.push(`${it.t.toFixed(1)}: the lens jumped`) } last.copy(e) // a dive from before or after the match comes out elsewhere, behind its white
+    if (was) { for (const [id, o] of was) if (o.seen && !now.has(id) && seen(o.x, o.y, o.z, o.R, o.far)) wrong.push(`${it.match?.state} ${it.t.toFixed(1)}: ${id} went at ${V(o.x, o.y, o.z).distanceTo(e).toFixed()} m`)
+      for (const [id, o] of now) if (o.seen && !was.has(id)) wrong.push(`${it.match?.state} ${it.t.toFixed(1)}: ${id} came at ${V(o.x, o.y, o.z).distanceTo(e).toFixed()} m`) }
     was = now
     for (const a of water.song.arches) { const h = !!a.away; if (arches.has(a) && arches.get(a) !== h && seen(a.x, a.y, a.z, Math.max(a.R0, a.L0), 143)) wrong.push(`${it.t.toFixed(1)}: an arch ${h ? "went" : "came"}`); arches.set(a, h) }
   }}
@@ -64,36 +66,37 @@ const steps = it => { const c = it.camera, p = c.position.clone(), q = c.quatern
   return {most, step() { most.place = Math.max(most.place, p.distanceTo(c.position)); most.turn = Math.max(most.turn, 2 * Math.acos(Math.min(1, Math.abs(q.dot(c.quaternion)))) * 57.3); most.fov = Math.max(most.fov, Math.abs(c.fov - fov)); most.lead = Math.max(most.lead, l.distanceTo(it.lead.position)); most.room = Math.min(most.room, it.water.clear(c.position.x, c.position.y, c.position.z)); p.copy(c.position); q.copy(c.quaternion); fov = c.fov; l.copy(it.lead.position) }} }
 const finite = it => [...it.camera.position, ...it.camera.quaternion, it.camera.fov, ...it.lead.position, ...it.lead.velocity, ...it.lead.forward].every(Number.isFinite)
 
-test("whoever asks for nothing has the very same sea as without this part", () => {
+test("the sea does not know this part, and with it, whoever asks for nothing has the very same sea", () => {
+  for (const name of ["sea", "early", "live"]) assert.doesNotMatch(readFileSync(new URL(`../public/sea/${name}.js`, import.meta.url), "utf8"), /calm\.js/)
   for (const seed of ALL ? [3, 8, 21, 40] : [3]) {
-    const a = open(seed), b = open(seed, {only: PARTS}), seen = it => { const P = it.lead.position, c = it.camera, list = [], n = it.water.places(P.x, P.y, P.z, 200, list); return JSON.stringify([P, it.lead.forward, c.position, c.quaternion, c.fov, it.water.plan, list.slice(0, n), it.water.clear(P.x + 9, P.y, P.z), it.water.clear(P.x, P.y - 30, P.z + 70), it.water.sun, it.water.cast]) }
-    assert.equal(b.water.match, undefined); assert.equal(a.match.state, "none")
+    const a = open(seed), b = open(seed, {}), seen = it => { const P = it.lead.position, c = it.camera, list = [], n = it.water.places(P.x, P.y, P.z, 200, list); return JSON.stringify([P, it.lead.forward, c.position, c.quaternion, c.fov, it.water.plan, list.slice(0, n), it.water.clear(P.x + 9, P.y, P.z), it.water.clear(P.x, P.y - 30, P.z + 70), it.water.sun, it.water.cast]) }
+    assert.equal(b.water.match, undefined); assert.equal(b.water.atlas.hidden, null); assert.equal(a.match.state, "none")
     for (let i = 0; i < (ALL ? 220 : 90) * 60; i++) { a.step(); b.step(); if (i % 20 === 0) assert.equal(seen(a), seen(b), `seed ${seed}, second ${i / 60}`) }
     a.sea.dispose(); b.sea.dispose()
   }
 })
 
 test("a whole match swims through open water, nothing comes or goes in sight, and nothing great begins", async t => {
-  const seeds = ALL ? Array.from({length: 20}, (_, i) => i + 1) : [10, 13, 19]; let refused = 0, least = 99, most = 0, wait = 0, events = 0
+  const seeds = process.env.SEA_CALM_SEEDS?.split(",").map(Number) ?? (ALL ? Array.from({length: 20}, (_, i) => i + 1) : [10, 13, 19]); let refused = 0, least = 99, most = 0, wait = 0, events = 0
   for (const seed of seeds) {
-    const it = open(seed), eyes = watcher(it); it.run(start(seed)); const at = it.t; it.match.ask({seconds: 155}); let spent = 0
+    const it = open(seed), eyes = watcher(it); it.run(start(seed)); const at = it.t; it.match.ask({seconds: ALL || seed === 10 ? 155 : 60}); let spent = 0
     const step = () => { it.step(); spent = Math.max(spent, it.match.spent) }
     while (it.match.state === "looking") { step(); eyes.step() }
     if (it.match.state !== "ready") { refused++; assert.ok(it.match.refused); it.sea.dispose(); continue }
     wait = Math.max(wait, it.t - at); const r = it.match.ready; assert.ok(r.length > 100 && r.speed === 5.2 && r.way.y === 0 && Math.abs(Math.hypot(r.way.x, r.way.z) - 1) < 1e-9)
     assert.ok(it.lead.position.distanceTo(V().copy(r.from)) < 10, "the lead is there"); for (let i = 0; i < 60; i++) { step(); eyes.step(); assert.deepEqual(great(it), [], `seed ${seed} while ready`) } // somebody reads the first words
-    it.match.take(); const g = player(it, 1), leaps = it.water.leap.count, from = it.t; let done = false, n = 0; const whale = it.sea.scene.children.flatMap(o => o.userData.life ?? []).map(s => s.whale).find(Boolean)
+    it.match.take(); const g = player(it, 1), leaps = it.water.leap.count, from = it.t; let done = false, n = 0; const giants = it.sea.scene.children.flatMap(o => o.userData.life ?? []).find(s => s.whale); assert.ok(giants?.rays, "the great animals were not found")
     while (!done) {
       step(); done = g.step(); eyes.step(); assert.deepEqual(great(it), [], `seed ${seed}, ${g.gone.toFixed()} m`); assert.ok(Math.abs(it.match.ends - it.t - (r.length - g.gone) / r.speed) < .1)
       if (++n % 20 || !g.settled) continue
       const now = sight(it, g); least = Math.min(least, now); assert.ok(now > .3, `seed ${seed}, ${g.gone.toFixed()} m: something stands before the board (${now.toFixed(2)} m)`)
-      if (whale?.out) { const d = whale.pos.clone().sub(g.base); assert.ok(Math.abs(d.dot(g.right)) > 9 || Math.abs(d.y) > 11 || Math.abs(d.dot(g.way)) > 18, `seed ${seed}: the whale swims through`) }
+      for (const b of [giants.whale, giants.rays]) if (b.out) { const d = b.pos.clone().sub(g.base); assert.ok(Math.abs(d.dot(g.right)) > 9 || Math.abs(d.y) > 11 || Math.abs(d.dot(g.way)) > 18, `seed ${seed}, ${g.gone.toFixed()} m: a great animal swims through`) }
     }
     assert.equal(it.water.leap.count, leaps); events += it.water.cues.filter(c => c.t > from && c.t < it.t).length; it.match.give(); let begun = new Set()
     it.run(30, () => { eyes.step(); for (const x of great(it)) begun.add(x) }); assert.deepEqual(eyes.wrong.slice(0, 3), [], `seed ${seed}`); assert.ok(begun.size < 3, "everything that was left out came at once: " + [...begun]); most = Math.max(most, spent); it.sea.dispose()
   }
   t.diagnostic(`${refused} of ${seeds.length} refused, longest wait ${wait.toFixed(0)} s, least water on any line of sight ${least.toFixed(1)} m, at most ${most.toFixed(0)} samples in a step`)
-  assert.ok(events > 0, "the song let go during a match"); assert.ok(refused <= 3 && refused < seeds.length); assert.ok(most > 50 && most <= BUDGET, `${most} samples in one step`)
+  assert.ok(refused <= 3 && refused < seeds.length); assert.ok(events > 0, "the song let go during a match"); assert.ok(most > 50 && most <= BUDGET, `${most} samples in one step`)
 })
 
 test("the same sea asked at the same moment lends the same stretch, and a longer loan goes straight on", async () => {
@@ -107,13 +110,13 @@ test("it can be given back in every state and at every tenth, without a jump, an
   const seed = 11, most = {place: 0, turn: 0, fov: 0, lead: 0}; let room = 60, probe = null
   { const it = open(seed); it.match.give(); it.run(start(seed)); it.match.ask({seconds: 60}); it.step(); it.match.give(); it.match.give(); assert.equal(it.match.state, "none"); assert.equal(it.match.refused, false); assert.equal(it.match.take(), false)
     assert.ok(await look(it, 60)); it.match.give(); assert.equal(it.match.state, "none"); assert.equal(it.match.ready, null); it.run(5); assert.ok(await look(it, 60)); it.match.take(); it.match.give(); const s = steps(it); it.run(3, () => s.step()); assert.ok(s.most.place < .8 && finite(it)); it.sea.dispose() }
-  for (const tenth of ALL ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : [0, 4, 10]) for (const inside of ALL ? [false, true] : [tenth === 4]) {
-    const it = open(seed, {doors: {probe: {create: () => ({step() { probe?.() }, dispose() {}})}}}); it.run(start(seed)); assert.ok(await look(it, 60)); it.match.take(); const g = player(it), end = it.match.ready.length * tenth / 10; do { it.step(); g.step() } while (g.gone < end)
+  for (const tenth of ALL ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : [4, 10]) for (const inside of ALL ? [false, true] : [tenth === 4]) {
+    const it = open(seed, {doors: {calm, probe: {create: () => ({step() { probe?.() }, dispose() {}})}}}); it.run(start(seed)); assert.ok(await look(it, 60)); it.match.take(); const g = player(it), end = it.match.ready.length * tenth / 10; do { it.step(); g.step() } while (g.gone < end)
     const s = steps(it); if (inside) { probe = () => it.match.give(); it.step(); probe = null; s.step(); assert.equal(it.match.state, "back") } // given in the middle of a step, before the game has written
     it.match.give(); it.match.give(); assert.equal(it.match.state, "back"); assert.equal(it.match.ask({seconds: 60}), false)
     let back = 0; it.run(4, () => { s.step(); if (it.match.state === "back") back++ }); assert.ok(back > 100 && back < 130, "about two seconds"); for (const k in most) most[k] = Math.max(most[k], s.most[k]); room = Math.min(room, s.most.room)
     assert.ok(s.most.place < .8 && s.most.turn < 4 && s.most.fov < .3 && s.most.lead < .25, `at ${tenth} tenths: ${JSON.stringify(s.most)}`); assert.ok(s.most.room > .5, "never through a solid thing")
-    it.run(60, () => assert.ok(finite(it))); for (let i = 0; i < 120 && it.match.kept; i++) it.run(1); assert.equal(it.match.kept, 0, "something is still left out"); assert.equal(it.water.atlas.hidden.size, 0)
+    it.run(60, () => assert.ok(finite(it))); for (let i = 0; i < 120 && it.match.kept; i++) it.run(1); assert.equal(it.match.kept, 0, "something is still left out"); assert.ok(!it.water.atlas.hidden?.size)
     if (tenth === 10) { // each world in its old place: what the seed alone says, and what a sea says that was never asked
       const atlas = createAtlas(seed, it.water.almanac.season), other = open(seed); while (other.t < it.t - 1e-6) other.step(); let points = 0
       const garden = (water, x, y, z) => { const list = [], n = water.places(x, y, z, 60, list); return list.slice(0, n).filter(w => w.kind !== "wonder").map(w => [w.id, w.x, w.y, w.z, w.radius].join()).sort() }

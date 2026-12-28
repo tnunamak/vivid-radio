@@ -231,7 +231,7 @@ const wonder = (i, j, k) => (i + j + k + 1) % 3 === 0
 export const WIDEST = 1.38 // no shape's bound is more than this many of its radius: a world far off is trusted for that before it is shaped
 export function createAtlas(seed, season = 0) {
   const {small, vast: VAST, bent} = SEASONS[season % SEASONS.length] ?? SEASONS[0]
-  const N = createNoise(seed), kept = new Map(), hidden = new Set() // hidden: worlds that calm.js leaves out for a while. Whoever changes it counts up .changes
+  const N = createNoise(seed), kept = new Map()
   const make = (vast, i, j, k) => { // the world of one cell, or null where the water is open
     const L = vast ? 1 : 0, h = n => hash(i * 7 + n * 131, j * 11 - n * 17, k * 13 + seed * 29 + L * 977), size = vast ? FAR : NEAR
     if (vast && wonder(i, j, k)) return null
@@ -274,8 +274,8 @@ export function createAtlas(seed, season = 0) {
     T[0] = h[3] * X + h[0] * W + h[1] * Z - h[2] * Y; T[1] = h[3] * Y - h[0] * Z + h[1] * W + h[2] * X; T[2] = h[3] * Z + h[0] * Y - h[1] * X + h[2] * W; T[3] = h[3] * W - h[0] * X - h[1] * Y - h[2] * Z
     return w }
   // The cells that could have a world within reach, in the same order for both kinds of query.
-  const scan = (x, y, z, reach, go) => { for (let vast = 0; vast < 2; vast++) { const s = vast ? FAR : NEAR, j0 = Math.ceil((y - reach) / s / .92 - .5), j1 = floor((y + reach) / s / .92 + .5)
-    for (let j = j0; j <= j1; j++) { const o = (j & 1) * .5; for (let i = Math.ceil((x - reach) / s - o - .5); i <= floor((x + reach) / s - o + .5); i++) for (let k = Math.ceil((z - reach) / s - o - .5); k <= floor((z + reach) / s - o + .5); k++) { const w = locate(vast, i, j, k); if (w && !(hidden.size && hidden.has(w.id))) go(w) } } } }
+  const scan = (x, y, z, reach, all) => { const out = atlas.hidden, go = out?.size ? w => { if (!out.has(w.id)) all(w) } : all; for (let vast = 0; vast < 2; vast++) { const s = vast ? FAR : NEAR, j0 = Math.ceil((y - reach) / s / .92 - .5), j1 = floor((y + reach) / s / .92 + .5)
+    for (let j = j0; j <= j1; j++) { const o = (j & 1) * .5; for (let i = Math.ceil((x - reach) / s - o - .5); i <= floor((x + reach) / s - o + .5); i++) for (let k = Math.ceil((z - reach) / s - o - .5); k <= floor((z + reach) / s - o + .5); k++) { const w = locate(vast, i, j, k); if (w) go(w) } } } }
   const each = (x, y, z, reach, go, wanted) => scan(x, y, z, reach, w => { if (!wanted || wanted(w)) go(shape(w)) })
   // A world brought to the time t. Only one that has been shaped also has its turn; of another the time is kept, for when it is shaped.
   const stir = (w, t) => { if (w.form) pose(w, t); else { w.stirred = t; move(w, t, 1 / (1 + w.R * .09), w.phase) } return w }
@@ -285,7 +285,8 @@ export function createAtlas(seed, season = 0) {
     const a = -T[0], b = -T[1], c = -T[2], d = T[3], u = 2 * (b * pz - c * py), v = 2 * (c * px - a * pz), s = 2 * (a * py - b * px); let X = px + d * u + b * s - c * v, Y = py + d * v + c * u - a * s, Z = pz + d * s + a * v - b * u
     if (w.form.fold) { const q = hypot(X, Z) || 1e-4, a0 = foldAngle(w, l); let g = 0; for (let i = 0; i < 3; i++) g = -a0 * ss(-.35, -.02, (Y * cos(g) + q * sin(g)) / (l + .01)); const n = q * cos(g) - Y * sin(g); Y = Y * cos(g) + q * sin(g); X *= n / q; Z *= n / q }
     const d1 = w.form.f(X, Y, Z); return far ? mix(d1, l - w.bound, far) : d1 }
-  return {hidden, changes: 0, seed, season, N, cell, pose, stir, each, centres, distance}
+  const atlas = {hidden: null /* a Set of worlds that calm.js, if it is there, leaves out for a while; it counts up .changes */, changes: 0, seed, season, N, cell, pose, stir, each, centres, distance}
+  return atlas
 }
 export const foldAngle = (w, l) => (1 - w.open) * .95 * ss(w.R * .1, w.R * .6, l)
 
