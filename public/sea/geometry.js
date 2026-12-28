@@ -44,7 +44,7 @@ export function create(ctx) {
     step(frame) {
       const {dt, music, life, camera} = frame; plane.step(frame)
       const eye = camera.position; if (n++ % 30 === 0) survey(eye)
-      while (!stairs.part.build() && frame.t < .1 && water.stage?.id === stairs.id); const pulse = water.heart?.pulse ?? music.hitKick ?? 0
+      stairs.part.build(frame.t < .1 && water.stage?.id === stairs.id); const pulse = water.heart?.pulse ?? music.hitKick ?? 0
       for (const w of things) w.far = w.at.distanceTo(eye)
       // the fourth dimension turns slowly always, and lets go on a release
       spin += ((.35 + .9 * (music.level ?? 0) + 2.2 * (music.release ?? 0)) - spin) * Math.min(1, dt * .8)

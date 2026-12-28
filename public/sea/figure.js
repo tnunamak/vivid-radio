@@ -1,9 +1,10 @@
 // The colossal being: a thin land wrapped round a night. It lies back asleep, and it is never seen whole:
 // a brow that goes up into cloud, a hand like a coast, and slopes of folded ground with a night and one small world inside.
-import {FINGERS, face, grip, hand, sculpt} from "./figure-form.js"
+import {carving, FINGERS} from "./figure-form.js"
 import {breathAt, cellTable, clothCorners, clothVisibility, CLOTH, CLOTH_CORNERS, LOOK} from "./figure-cloth.js"
 import {body, dwell} from "./figure-place.js"
 import {geometryUpload} from "./gpu-upload.js"
+import {createCarving} from "./helper.js"
 
 export const SIZE = 14 // metres in one unit: the face is 28 m from chin to crown, and all of it would be near 200 m
 
@@ -39,9 +40,9 @@ void main(){
   gl_FragColor=land(vP,vL,vH,N,V,L,ao,thin);
 }`
   const headGroup = new THREE.Group(), handGroup = new THREE.Group(); root.add(headGroup, handGroup)
-  const carve = (field, lo, hi, cell, info) => sculpt(THREE, field, lo, hi, cell, info, g => { if (uploads && pictures) stage(g, false) })
-  const headWork = carve(face, [-.8, -1.85, -.45], [.8, .95, 1.0], .0155 * k), handWork = carve(hand, [-1, -1.2, -.35], [.6, 1.85, .5], .0158 * k, grip)
-  const headRough = carve(face, [-.8, -1.85, -.45], [.8, .95, 1.0], .030 * k), handRough = carve(hand, [-1, -1.2, -.35], [.6, 1.85, .5], .026 * k, grip)
+  const shape = a => { const g = new THREE.BufferGeometry(); for (const [name, size] of [["position", 3], ["normal", 3], ["info", 4]]) g.setAttribute(name, new THREE.BufferAttribute(a[name], size)); return g.setIndex(new THREE.BufferAttribute(a.index, 1)) }
+  function* carve(name) { let g; const arrays = yield* carving(name, k, a => { g = shape(a); if (uploads && pictures) stage(g, false) }); return g ?? shape(arrays) }
+  const headWork = carve("headWork"), handWork = carve("handWork"), headRough = carve("headRough"), handRough = carve("handRough")
   const turned = () => ({uOwn: {value: new THREE.Matrix3()}, uRotOwn: {value: new THREE.Matrix3()}})
   const headMat = material(FLESH_VERT, FLESH_FRAG, {transparent: true, defines: {FACE: 1, PART: 8, FACING: "true"}})
   const handMat = material(FLESH_VERT, FLESH_FRAG, {transparent: true, defines: {HAND: 1, PART: 9, FACING: "true"}})
@@ -57,17 +58,29 @@ void main(){
   }
   const stands = geometry => !uploads?.has(geometry) || uploads.get(geometry).upload.ready
   let ready = false, shown = 0; const coarse = () => form.head[1] !== empty && form.palm[1] !== empty
+  const sent = o => { if (!uploads || !pictures) return; const work = uploads.get(o); if (work) work.done = true; else stage(o, true) } // whole: it goes to the card a strip at a time
+  // Carved beside the page where there is a worker: it is some 700 pieces, each a few thousandths of a second of a phone's
+  // page. A song that opens on the giant has what is still missing carved here, for it is wanted in the first picture.
+  let beside = null, asked = false, clock = 0, handed = false // handed: a worker has had the job
+  const ask = atOnce => {
+    if (atOnce) { asked = true; beside?.stop(); return }
+    if (asked) return
+    asked = true
+    const jobs = [[form.head, 1, "headRough"], [form.palm, 1, "handRough"], [form.head, 0, "headWork"], [form.palm, 0, "handWork"]]
+    beside = createCarving(ctx.patient, jobs.map(([, , name]) => ["figure", [name, k]]), (which, arrays) => {
+      const [o, i] = jobs[which]; o[i] = shape(arrays)
+      if (uploads) { stage(o[i], true); if (i) preparing.unshift(preparing.pop()) } // by strips, and the coarse shapes go first
+      ready = form.head[0] !== empty && form.palm[0] !== empty
+    })
+    handed = beside.working
+  }
+  const drawable = () => coarse() && stands(form.head[1]) && stands(form.palm[1])
   const sculptSome = () => { // a few thousandths of a second of carving in each step, until there is a face and a hand
-    for (let i = 0; i < (strong ? 4 : 2); i++) for (const [o, i, w] of [[form.head, 1, headRough], [form.palm, 1, handRough], [form.head, 0, headWork], [form.palm, 0, handWork]]) {
+    for (let i = 0; !beside?.working && i < (strong ? 4 : 2); i++) for (const [o, i, w] of [[form.head, 1, headRough], [form.palm, 1, handRough], [form.head, 0, headWork], [form.palm, 0, handWork]]) {
       if (o[i] !== empty) continue
       const r = w.next()
       if (r.done) {
-        o[i] = r.value
-        if (uploads && pictures) {
-          const work = uploads.get(r.value)
-          if (work) work.done = true
-          else stage(r.value, true)
-        }
+        o[i] = r.value; sent(r.value)
       }
       break
     }
@@ -143,12 +156,14 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
   const above = [palm, head, robe, lining, bowl, heart, hull], under = [lining, bowl, heart, robe, head, palm, hull] // what lies behind is laid down first
 
   // ---- where it dwells, and what it does
-  const inside = body(THREE, {handGroup, root, SIZE}), home = dwell(THREE, water, {inside, root, SIZE})
+  const inside = body(THREE, {handGroup, root, SIZE})
+  // Where a worker carves it, the director does not hear of it until it can be drawn. In the first moment it may: choosing it then makes it at once.
+  const home = dwell(THREE, water, {inside, root, SIZE, offered: () => !handed || clock < .4 || drawable()})
   // Three ways to come upon it, for whoever holds the lens. Each is a curve in its own space: eye(k, out) and look(k, out) in metres of the world, k from 0 to 1.
   const way = (id, seconds, eye, look) => { const at = ([a, b, c]) => (k, out) => { const j = 1 - k; return out.set(...a.map((q, i) => j * j * q + 2 * j * k * b[i] + k * k * c[i])).applyMatrix4(root.matrixWorld) }; return {id, seconds, eye: at(eye), look: at(look)} }
   // What tells anybody that this is somebody: the face and the open hand. at = where, to = the way it faces, in the world.
   const marks = () => { root.updateMatrixWorld(true); return [[headGroup, 0, -.35, .62], [handGroup, -.05, .3, .1]].map(([g, x, y, z]) => ({at: g.localToWorld(new THREE.Vector3(x, y, z)), to: new THREE.Vector3(0, 0, 1).transformDirection(g.matrixWorld)})) }
-  water.figure = {middle: home.middle, marks, settle(at) { pose(0); home.settle(at, 0, state.open); pose(0) }, radius: 3.45 * SIZE, get ready() { return own.uFade.value > .9 }, ways: [
+  water.figure = {middle: home.middle, marks, settle(at) { pose(0); home.settle(at, 0, state.open); pose(0) }, radius: 3.45 * SIZE, get ready() { return own.uFade.value > .9 }, get shapes() { return [...form.head, ...form.palm].filter(g => g !== empty).length }, ways: [
     way("coast", 24, [[4.1, -3.7, 1.35], [3.0, -2.9, 1.0], [1.75, -2.35, 1.15]], [[1.5, -1.7, .4], [1.0, -1.3, .45], [.1, -.35, .5]]), // low along the open hand, until what lies behind it is a cheek
     way("cliff", 22, [[1.05, -2.35, .85], [.85, -1.5, 1.05], [.75, -.35, 1.45]], [[.05, -.7, .45], [.08, -.3, .6], [.12, .15, .5]]), // from under the chin, up over the mouth, to the closed eyes
     way("out", 20, [[-.75, -2.7, -1.0], [-1.45, -2.4, -.45], [-1.0, -2.8, 1.35]], [[-1.55, -1.95, -.95], [-.8, -1.2, .4], [.1, -.4, .5]])]} // from the night inside, past the small world, up through the rent, to the face
@@ -178,9 +193,11 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
   for (const o of [hull, fronts[1][0], fronts[1][2]]) ctx.expect?.(o, () => shows(s => Math.min(s.sheet, s.foot)))
   return {
     object: root,
-    *prepare({t}) { if (opensHere(t)) while (!coarse()) { primed = true; sculptSome(); yield true } },
+    *prepare({t}) { if (opensHere(t)) { ask(true); while (!coarse()) { primed = true; sculptSome(); yield true } } },
     step({t, life, music: m, dt, lead}) {
-      const opens = opensHere(t); if (primed) primed = false; else if (!ready) do sculptSome(); while (opens && !coarse()) // a song that opens on it has it at once: the coarse carving in one go, the fine one follows
+      const opens = opensHere(t); clock = t; ask(opens)
+      beside?.wait(water.stage?.id === home.id || water.opens === home.id || camera.position.distanceTo(home.middle) < 143 ? 150 : 480) // chosen or in sight: less patience
+      if (primed) primed = false; else if (!ready) do sculptSome(); while (opens && !coarse()) // a song that opens on it has it at once: the coarse carving in one go, the fine one follows
       home.step(lead.position, t, state.open)
       const away = camera.position.distanceTo(home.middle), fade = root.userData.always ? 1 : 1 - THREE.MathUtils.smoothstep(away, 122, 143); shown += (((ready || shown > .9 && coarse()) && home.settled ? 1 : 0) - shown) * dt * .6; if (opens && home.settled) shown = 1
       own.uFade.value = fade * Math.min(1, shown * 1.02); root.visible = own.uFade.value > .004; 
@@ -237,6 +254,6 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
       patches?.begin(camera, root)
       for (const [mesh, part, passes] of cloth) if (passes.some(inPicture) && (!patches || patches.use(mesh.geometry, part))) corners?.use(mesh, part, n)
     },
-    dispose() { home.dispose(); corners?.dispose(); own.uCells3.value.dispose(); delete water.figure; for (const work of preparing) if (!work.done) work.geometry.dispose(); for (const x of [empty, ...form.head, ...form.palm, robeGeo, liningGeo, robeFar, robeLast, bowlGeo, ballGeo, ballMat, ...skins, ...fronts.flatMap(([o, , edge]) => [o.material, edge.material])]) x.dispose() },
+    dispose() { beside?.stop(); home.dispose(); corners?.dispose(); own.uCells3.value.dispose(); delete water.figure; for (const work of preparing) if (!work.done) work.geometry.dispose(); for (const x of [empty, ...form.head, ...form.palm, robeGeo, liningGeo, robeFar, robeLast, bowlGeo, ballGeo, ballMat, ...skins, ...fronts.flatMap(([o, , edge]) => [o.material, edge.material])]) x.dispose() },
   }
 }
