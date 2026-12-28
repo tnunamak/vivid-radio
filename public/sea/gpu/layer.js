@@ -55,7 +55,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
   const wanted = new Set(); let turns = 0
   const want = x => { if (x.gpu || x.clock || eager || left || lost) return; x.clock = deadline(patience.ms, () => giveUp("a program or pipeline never came"), {most: patience.most}); wanted.add(x) }
   const came = x => { x.clock?.stop(); x.clock = null; wanted.delete(x) }, moved = turn => { for (const x of wanted) if (x.turn > turn) x.clock.again() }
-  const forget = () => { held = null; for (const x of wanted) came(x); encoder = pass = frame = torn = null }, giveUp = (why, kind = "slow") => { const e = fault(kind, "webgpu: " + why); left = true; forget(); failures.push(e.message); failed(e); return e }
+  const forget = () => { held = null; for (const x of wanted) came(x); encoder = pass = frame = torn = null }, giveUp = (why, kind = "slow") => { const e = fault(kind, "webgpu: " + why); if (left || lost) return e; left = true; forget(); failures.push(e.message); failed(e); return e }
   const commands = () => encoder ??= device.createCommandEncoder(), record = (work, needs) => { some = true; run(work, needs) }
   const store = (to, at, bytes, from, many) => { if (held) { const own = bytes.slice(from, from + many); run(() => queue.writeBuffer(to, at, own)) } else queue.writeBuffer(to, at, bytes, from, many) }
   const drop = thing => run(() => thing.destroy())
@@ -311,8 +311,8 @@ export function createLayer({device, canvas, context, format, family = "", attri
 
   // The second line of defence, for a scene that forgets to flush. A program that comes back in pass after pass of one job, or again and again in the same pass, is
   // carving something piece by piece: it gets PARCEL such passes or DRAWINGS such drawings, and all programs together LOAD. An ordinary picture reaches none of these.
-  function charge(p, q, copies, all) {
-    const cost = 1 + (copies >> 10) + (all >> 16); if (p.sentWith !== serial) { p.sentWith = serial; p.times = p.drawn = p.within = 0 }
+  function charge(p, q, cost) {
+    if (p.sentWith !== serial) { p.sentWith = serial; p.times = p.drawn = p.within = 0 }
     if (p.within !== q.number) { p.within = q.number; p.times++ }
     if (++p.drawn > DRAWINGS || p.times > PARCEL || load > 1 && load + cost > LOAD) { tear(); q = openPass(); p.sentWith = serial; p.times = p.drawn = 1; p.within = q.number }
     load += cost; return q
@@ -320,13 +320,15 @@ export function createLayer({device, canvas, context, format, family = "", attri
   function draw(mode, count, first, copies, index, wide) {
     const p = program; if (!p) cannot("drawing without a program"); if (!count || !copies) return; partsOf(p)
     if (mode === 0) { if (!p.parts.points || copies > 1 || index) cannot("points of this kind") } else if (mode === 2 || mode === 6) cannot("a kind of drawing: " + mode)
-    // A single drawing cannot be cut in two. The largest that the sea makes has 1.2 million vertices, all copies together; one of twenty times as many is a mistake, and is not sent.
-    const many = mode === 0 ? count : copies, all = mode === 0 ? 6 * count : count * copies; if (all > HEAVIEST) throw giveUp(`a drawing of ${all} vertices`, "heavy") // each point is a square of its own
+    // A single drawing cannot be cut in two. The largest that the sea makes has 1.2 million vertices, all copies together; one of twenty times as many is a mistake, and
+    // is not sent. Nor is one that a job for itself alone could not hold: its cost and one for its pass come to more than LOAD, where the largest of the sea costs less than 20.
+    const many = mode === 0 ? count : copies, all = mode === 0 ? 6 * count : count * copies, cost = 1 + Math.floor(many / 1024) + Math.floor(all / 65536) // each point is a square of its own
+    if (all > HEAVIEST || cost + 1 > LOAD) throw giveUp(`a drawing of ${all} vertices in ${many} copies`, "heavy")
     const f = drawTo ?? screen; if (f.screen && s.depthTest && !f.needsDepth) { closePass(); f.needsDepth = true }
     if (ringAt + p.bytes.length + step > RING) tear()
-    let q = charge(p, openPass(), many, all); if (q.draws.length === 0 || portOf === null || areaOf === null || portOf.w !== q.w || portOf.h !== q.h || portOf.up !== q.outline.upright) where(q)
+    let q = charge(p, openPass(), cost); if (q.draws.length === 0 || portOf === null || areaOf === null || portOf.w !== q.w || portOf.h !== q.h || portOf.up !== q.outline.upright) where(q)
     if (!areaOf[2] || !areaOf[3]) return
-    let group = groupFor(p); if (pass !== q) { q = charge(p, openPass(), many, all); where(q); group = groupFor(p) } // something has sent what was open: this drawing belongs to the next job
+    let group = groupFor(p); if (pass !== q) { q = charge(p, openPass(), cost); where(q); group = groupFor(p) } // something has sent what was open: this drawing belongs to the next job
     const key = p.id; let layout = vertices.layouts.get(key)
     if (!layout || layout.stamp !== vertices.stamp) { const l = vertexLayout(p.wanted, vertices.held, p.parts.points); l.fixed = l.missing.length ? Object.fromEntries(l.missing.map(({at, from}) => [at, [...constants.subarray(from * 4, from * 4 + 4)]])) : null; l.key += l.fixed ? JSON.stringify(l.fixed) : ""; l.id = idOf(layoutIds, l.key); l.stamp = vertices.stamp; if (l.places.length > limits.maxVertexBuffers) cannot(l.places.length + " vertex buffers"); vertices.layouts.set(key, layout = l) }
     const pipeline = pipelineFor(p, group.exact, layout, mode === 0 ? 4 : mode, q.outline)
