@@ -75,6 +75,10 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
       run.tick = s.tick;
     }
     if (frames) { say("frames", frames); frames = null; }
+    listen();
+  }
+  // Whether it can be heard, in every match and whenever that changes.
+  function listen() {
     const now = run && sound(); if (now) {
       // Its clock is only asked again after a while, or a sound that runs would seem to stand still.
       const [admits, beat] = now, since = clock() - (run.asked ?? -Infinity), state = muted() ? "muted" : admits !== "running" ? admits : since > 1000 && since < 60000 && beat === run.beat ? "stuck" : heard === "stuck" && since <= 1000 ? heard : admits; if (!(since <= 1000)) { run.beat = beat; run.asked = clock(); }
@@ -120,6 +124,8 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
     idle(where, x, y) { if (!apart()) say("idle", { where, x: Math.round(x), y: Math.round(y), ...(run && !run.over && { run: run.id, tick: run.session.s.tick }) }); },
     fault(what, where = "") { if (!apart() && faults++ < 20) say("fault", { what: String(what).slice(0, 160), where: String(where).slice(-80), ...(run && { run: run.id, tick: run.session.s.tick }) }); },
     away(hidden) { say(hidden ? "hidden" : "shown"); skip = true; if (hidden) flush(); else { hold = 0; pump(); } },
+    // The game says that its sound may have changed, for this looks only now and then. It is sent with the rest.
+    listen,
     flush,
     tick() { cut(); pump(); },
   };

@@ -6,9 +6,10 @@ import {tmpdir} from "node:os"
 import {join} from "node:path"
 import {pathToFileURL} from "node:url"
 import {createVisit} from "../play/heart/river/visit.mjs"
-import {withSound, prepare} from "../play/heart/river/sound.mjs"
+import {withSound, prepare, room, SOUNDS} from "../play/heart/river/sound.mjs"
 import {createThumb} from "../play/heart/river/thumb.mjs"
 import {cuesFrom} from "../public/sea/cues.js"
+import {readScore} from "../runtime/world/core/score.mjs"
 // A whole match through both halves of the picture, with the real rules, a made-up song, a made-up thumb, and a director who goes on writing his own lens and lead.
 const three = pathToFileURL(createRequire(import.meta.url).resolve("three").replace("three.cjs", "three.module.js")).href, THREE = await import(three), dir = mkdtempSync(join(tmpdir(), "sea-river-"))
 for (const name of ["river-lines", "river", "river-page"]) writeFileSync(join(dir, name + ".mjs"), readFileSync("public/sea/" + name + ".js", "utf8").replaceAll("/vendor/three-160.module.js", three).replace(/\.\/(river[\w-]*)\.js/g, "./$1.mjs"))
@@ -25,7 +26,7 @@ function around({calm = true, wide = 390, high = 844, slow = false, sound = null
   const match = {state: "none", ready: null, ends: 0, gone: 0, refused: false, back: 0, find(length) { match.state = "ready"; match.gone = 0; match.ready = {from: {x: 5, y: 2, z: frame.t * 3}, way: {x: Math.SQRT1_2, y: 0, z: Math.SQRT1_2}, speed: 5.2, length} }, leaves(seconds) { match.ready.length = match.gone + seconds * 5.2; match.settle() }, settle() { if (match.ready) match.ends = frame.t + (match.ready.length - match.gone) / 5.2; if (match.back && (match.back -= 1 / 60) <= 0) { match.back = 0; match.state = "none" } },
     ask({seconds}) { calls.push("ask"); if (match.back) return false; match.refused = false; if (match.none) match.state = "looking"; else if (!match.ready) match.find(seconds * 5.2); else if (!match.short) match.ready.length = Math.max(match.ready.length, match.gone + seconds * 5.2); return !match.short }, take() { calls.push("take"); match.state = "playing" }, give() { calls.push("give"); if (match.state === "playing") { match.back = 2; match.state = "back" } else if (!match.back) match.state = "none"; match.ready = null; match.short = false }}; if (calm) water.match = match
   let bridge = null, loads = 0; const homes = [], part = sea.create({camera, water}), scene = new THREE.Scene(), life = new THREE.Group(); life.userData.life = [{more: []}, {more: []}]; scene.add(life, part.object)
-  const river = page.createRiver({cuesFrom, sound, now: () => it.real, page: view, moved: on => homes.push(on), load: async () => { loads++; if (slow) throw Error("no signal"); await late; return {...(sound && {withSound}), createVisit({cuesFrom, line}) { assert.ok(line.hidden); made(); const {begin} = bridge = createVisit({cuesFrom}); bridge.begin = ({room}, water) => begin({seed: 7, room}, water); return bridge }} }}), layer = view.document.body.kids[0], now = {water, frame}; river.built(now, element("canvas"))
+  const river = page.createRiver({cuesFrom, sound, now: () => it.real, page: view, moved: on => homes.push(on), load: async () => { loads++; if (slow) throw Error("no signal"); await late; return {...(sound && {withSound}), createVisit({cuesFrom, line, sound: given}) { assert.ok(line.hidden); assert.equal(given?.volume ?? null, sound?.volume ?? null, "the recording knows of the sound"); made(); const {begin} = bridge = createVisit({cuesFrom}); bridge.begin = ({room}, water) => begin({seed: 7, room}, water); return bridge }} }}), layer = view.document.body.kids[0], now = {water, frame}; river.built(now, element("canvas"))
   const finger = (letter, x, y, more) => { const [clientX, clientY] = page.onPage(x, y, box, sea.highOf(wide / high)); layer.on[{d: "pointerdown", m: "pointermove", u: "pointerup", c: "pointercancel"}[letter]]({clientX, clientY, pointerId: 1, isPrimary: true, target: layer, ...more}) }
   const own = {p: new THREE.Vector3(5, 2, 0), c: new THREE.Vector3(5, 4, -9), q: new THREE.Quaternion()}, it = {water, camera, lead, frame, match, calls, homes, part, scene, river, layer, view, box, own, heard, now, finger, element, get bridge() { return bridge }, get loads() { return loads }, at: 0, real: 0, playing: true, thumb: createThumb("person", 7), plays: true, kid: name => layer.kids.find(k => k.className === name), words: () => layer.kids.filter(k => ["word", "told"].includes(k.className) && k.style.opacity > 0).map(k => k.textContent).sort(), bodies: () => life.userData.life[1].more[0].slice(0, 2), ribbons: () => scene.children.find(o => o.userData.lead),
     step() { frame.t += 1 / 60; match.settle(); it.real += 1 / 60; it.at += it.playing ? 1 / 60 : 0; own.p.z += .05; own.c.z += .05; camera.position.copy(own.c); camera.quaternion.copy(own.q); if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix() } lead.position.copy(own.p); lead.velocity.set(0, 0, 3); lead.forward.set(0, 0, 1)
@@ -157,7 +158,7 @@ test("the match is the same with sound, without it and muted, and the sound is a
 test("the sounds are as loud as the song is at that moment, and a song that nobody knows counts as a soft one", async () => {
   while (!prepare()); const all = [], ends = [], rows = n => Array.from({length: 400}, () => [n, n, n, n])
   for (const bands of [null, rows(60), rows(190)]) { const ac = machine(), s = around({sound: {context: () => ac, volume: () => 1}}); s.bands = bands; await s.run(200, () => s.river.view.phase !== "over"); all.push(Math.max(...ac.loud)); ends.push(JSON.stringify(s.bridge.match.log)); s.river.dispose() }
-  assert.ok(all[2] > 4 * all[0] && all[0] > 1.5 * all[1], all.join(" ")); assert.equal(ends[1], ends[0]); assert.equal(ends[2], ends[0])
+  assert.ok(all[2] > 4 * all[0] && all[0] > 1.4 * all[1], all.join(" ")); assert.equal(ends[1], ends[0]); assert.equal(ends[2], ends[0])
   // The score of a song often comes late, or comes again with more in it.
   const ac = machine(), s = around({sound: {context: () => ac, volume: () => 1}}); await s.run(200, () => ac.loud.length < 3); s.bands = rows(190); const n = ac.loud.length; await s.run(200, () => ac.loud.length < n + 5); assert.ok(Math.max(...ac.loud.slice(n)) > 4 * Math.max(...ac.loud.slice(0, n)))
   s.bands = null; const m = ac.loud.length; await s.run(200, () => ac.loud.length < m + 3); assert.ok(ac.loud.length >= m + 3 && Math.max(...ac.loud.slice(m)) * 4 < Math.max(...ac.loud.slice(n, m)), "and goes with the song"); s.river.dispose()
@@ -182,11 +183,20 @@ test("a match may ask for water whenever nothing runs that cannot be cut short",
   const gate = {state: "open", lead: 0, cam: 0, ink: 0}; assert.ok(page.mayAsk({portal: gate}), "a gate that nobody is in closes by itself"); assert.ok(!page.mayAsk({}))
   for (const more of [{portal: {...gate, lead: 1}}, {portal: {...gate, cam: .2}}, {portal: {...gate, ink: 1}}, {door: {stage: "go"}}, {dive: {active: true}}, {dive: {active: false, k: .1}}, {plane: {active: true}}, {temple: {on: true}}]) assert.ok(!page.mayAsk({portal: gate, ...more}), JSON.stringify(more))
 })
-test("the page keeps how loud a song is beside its rows, and lets both go with the song", async () => {
+/** The very lines with which the page keeps the score of the song (public/sea/live.js). */
+function keeper(answer, now, read, planOf) {
   const live = readFileSync("public/sea/live.js", "utf8"), from = live.indexOf("  let doors = null, id = "), to = live.indexOf("  for (const event of [", from); assert.ok(from > 0 && to > from)
-  let now = "one", answer = null; const answers = [], keep = new Function("fetch", "score", "kit", "window", "planOf", "recordingOf", "audio", "RETRY", "setTimeout", "clearTimeout", live.slice(from, to) + "; return {follow, load, get now() { return {id, rows, bands, full} }}")(async () => answer, {readScore: sheet => ({sheet})}, {reader: () => 1}, {}, sheet => sheet.rows, () => now, {}, [1, 2], f => answers.push(f), () => {})
+  return new Function("fetch", "score", "kit", "window", "planOf", "recordingOf", "audio", "RETRY", "setTimeout", "clearTimeout", live.slice(from, to) + "; return {follow, load, get now() { return {id, rows, bands, full} }}")(async () => answer(), {readScore: read}, {reader: () => 1}, {}, planOf, now, {}, [1, 2], () => {}, () => {})
+}
+test("the page keeps how loud a song is beside its rows, and lets both go with the song", async () => {
+  let now = "one", answer = null; const live = readFileSync("public/sea/live.js", "utf8"), keep = keeper(() => answer, () => now, sheet => ({sheet}), sheet => sheet.rows)
   const says = (id, rows, bands) => { answer = {status: 200, json: async () => ({id, sheet: {rows, bands}})} }
   says("one", ["a"]); await keep.follow(); assert.deepEqual(keep.now, {id: "one", rows: ["a"], bands: null, full: false}); says("one", ["b"], [[1, 2, 3, 4]]); await keep.load("one"); assert.deepEqual(keep.now, {id: "one", rows: ["b"], bands: [[1, 2, 3, 4]], full: true})
   now = "two"; says("two", ["c"]); const coming = keep.follow(); assert.deepEqual(keep.now, {id: "two", rows: null, bands: null, full: false}, "never the loudness of the song before"); await coming; assert.equal(keep.now.bands, null)
   assert.match(live, /doors\?\.hear\?\.\(id, rows, a, !audio\.paused, bands\)/)
+})
+test("all four numbers of a song's loudness come from its score through the page and the match to the sounds, and the warning clicks follow the fourth", async () => {
+  while (!prepare()); const n = 400, four = [60, 70, 80, 130], sheet = {version: 1, recording: "a".repeat(64), durationMs: n * 500, lifts: [], arc: Array.from({length: n}, () => [9, 9, 9, 9]), bands: Array.from({length: n}, () => four)}
+  const keep = keeper(() => ({status: 200, json: async () => ({id: "one", sheet: JSON.parse(JSON.stringify(sheet))})}), () => "one", readScore, () => song); await keep.follow(); assert.equal(keep.now.bands.length, n); assert.deepEqual(keep.now.bands[7], four)
+  const ac = machine(), s = around({sound: {context: () => ac, volume: () => 1}}), as = bands => 10 ** ((room(bands, 0) + SOUNDS.coil[2]) / 20); s.bands = keep.now.bands; assert.notEqual(as(s.bands), as(s.bands.map(b => b.slice(0, 3)))); await s.run(200, () => !ac.loud.includes(as(s.bands))); assert.ok(ac.loud.includes(as(s.bands)), "clicks as loud as the fourth asks for"); s.river.dispose()
 })

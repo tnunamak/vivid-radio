@@ -24,10 +24,10 @@ globalThis.document={hidden:false,createElement:name=>new Element(name),addEvent
 const{createVisit,read,both}=await import("./visit.mjs"),settled=()=>new Promise(r=>setTimeout(r,5))
 const rows=Array.from({length:12000},(_,n)=>({beat:n%36===0,level:.5}));rows.cues=[30,60,95].map(t=>({t,size:.7}));while(!warm());
 let now=0,phones=0
-function phone({line=new Element("p"),off=false,has=null,seed=3}={}){
+function phone({line=new Element("p"),off=false,has=null,seed=3,sound=null}={}){
   const number=(++phones).toString(16).padStart(16,"0"),disk=globalThis.localStorage=new Disk(),page=keepOn(disk),site=[],made=[];if(has)page.set("progress:river",{v:1,...has});page.set("phone",number);if(off)consentOf(keep).turn(false)
-  const load=async()=>()=>{const r=createRecorder({keep,shelf:disk,clock:()=>1e12+now*1000,every:()=>{},wait:()=>{},post:async text=>{const body=JSON.parse(text);assert.ok(pieceOk(body),"the site would refuse this: "+text.slice(0,300));site.push({...body,at:new Date(1e12+now*1000).toISOString()});return 204}});made.push(r);return r}
-  const visit=createVisit({cuesFrom:r=>r.cues,line,load}),sea={ready:false,ends:0,held:0,ask({seconds}){this.held=1;this.ends=now+seconds;this.ready=true},give(){this.held=0;this.ready=false}},radio={id:"a",rows,at:0,playing:true}
+  const load=async()=>hears=>{const r=createRecorder({...hears,keep,shelf:disk,clock:()=>1e12+now*1000,every:()=>{},wait:()=>{},post:async text=>{const body=JSON.parse(text);assert.ok(pieceOk(body),"the site would refuse this: "+text.slice(0,300));site.push({...body,at:new Date(1e12+now*1000).toISOString()});return 204}});made.push(r);return r}
+  const visit=createVisit({cuesFrom:r=>r.cues,line,load,sound}),sea={ready:false,ends:0,held:0,ask({seconds}){this.held=1;this.ends=now+seconds;this.ready=true},give(){this.held=0;this.ready=false}},radio={id:"a",rows,at:0,playing:true}
   const q={visit,number,line,disk,page,site,made,sea,radio,
     /** Pictures for so long, with a thumb if somebody plays. */
     async pass(secs,thumb=null,until=()=>false){const player={get s(){return visit.match.s},send:(l,x,y)=>visit.touch(l,x,y)};for(const to=now+secs;now<to&&!until();){now+=1/60;radio.at+=1/60;if(thumb&&visit.view.phase==="playing"){thumb.look(player,1/60);thumb.step(player);thumb.step(player)}visit.picture(now,radio)}},
@@ -121,4 +121,16 @@ test("the picture of a recorded match shows the same match, lessons too, and sto
       assert.ok(long-was.tick/HZ<2.5,`${long} s for ${was.tick/HZ}`)}
     // The rest of a recording may be lost with the page.
     const cut={...recording,ticks:1500,log:recording.log.filter(r=>r[0]<=1500)},m=createMatch({},{recording:cut});for(let n=0;n<3000&&!m.finished;n++)m.run(1/60);assert.ok(m.finished);m.run(1/60);assert.equal(m.s.tick,1500);assert.equal(m.s.over,false)}
+})
+test("a recording says whether the match could be heard as it began, and when that changed, and nobody opens a sound for it",async()=>{
+  const states=async(volume,during=async()=>{},sounds=true)=>{
+    let asked=0;const machine={state:"running",get currentTime(){return now}},set={volume},q=phone({sound:sounds?{context:()=>{asked++;return machine},volume:()=>set.volume}:null})
+    await q.enter();await q.pass(1.5);assert.equal(asked,0);await q.play(2);await during(q,set,machine);q.visit.stop();const[visit]=await q.told(),[run]=visit.runs,tape=tapeOf(run),{game,replay}=await rulesOf("river")
+    assert.equal(replay(game,{...tape,ticks:tape.check.ticks}).record().mark,tape.check.mark,"it can still be played again exactly")
+    const start=visit.events.find(e=>e.kind==="start").t;assert.ok(asked<60,`asked ${asked} times`);return{asked:asked>0,said:visit.events.filter(e=>e.kind==="sound").map(e=>[e.state,Math.round((e.t-start)/100)/10])}
+  }
+  assert.deepEqual(await states(.4),{asked:true,said:[["running",.5]]});assert.deepEqual(await states(0),{asked:false,said:[["muted",.5]]});assert.deepEqual(await states(.4,undefined,false),{asked:false,said:[["none",.5]]})
+  // Off and on again within a moment, in which the recorder by itself does not look.
+  assert.deepEqual((await states(.4,async(q,set)=>{set.volume=0;await q.pass(1);set.volume=.4;await q.pass(1)})).said.map(([s])=>s),["running","muted","running"])
+  assert.deepEqual((await states(.4,async(q,set,machine)=>{machine.state="interrupted";await q.pass(1)})).said.map(([s])=>s),["running","interrupted"])
 })
