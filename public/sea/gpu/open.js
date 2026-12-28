@@ -4,6 +4,9 @@ import {CAREFUL} from "./jobs.js"
 import {createNote} from "./note.js"
 import {deadline, fault, within} from "./wait.js"
 import {LAYER} from "./version.js"
+import {isPhone} from "./who.js"
+
+export {isPhone}
 
 const KEY = "jj-sea-gpu", WEEK = 7 * 864e5, MONTH = 30 * 864e5, WANT = ["float32-filterable", "float32-blendable", "rg11b10ufloat-renderable"]
 // What this browser and this layer will do again next time. The rest says nothing about tomorrow: files that did not come, a slow start, a worker that died, no memory left.
@@ -16,8 +19,6 @@ const TWICE = new Set(["lost", "silent", "busy", "died"])
 const BAD = new Set(["lost", "silent", "busy", "slow"])
 // No answer, or a no. On a computer that says nothing about tomorrow. On a phone nobody knows what state the chip is in, so nothing asks it again by itself.
 const DOUBT = new Set(["slow", "adapter", "device"])
-/** A phone may have to be started again when its chip hangs, and its owner does not know why. */
-export const isPhone = (n = navigator) => !!n.userAgentData?.mobile || /Android|iPhone|iPad|iPod|Mobile/.test(n.userAgent) || /Macintosh/.test(n.userAgent) && n.maxTouchPoints > 1
 const once = (kind, phone) => phone && (DEADLY.has(kind) || DOUBT.has(kind)) // enough for the whole month
 const kindOf = why => why?.kind ?? (/^webgpu: /.test(why?.message) ? "call" : /^(lift|translate): /.test(why?.message) ? "text" : "other")
 

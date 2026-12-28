@@ -304,7 +304,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const notice = document.createElement("div"); notice.setAttribute("role", "status"); notice.textContent = "Opening the new sea…"
   notice.style.cssText = "position:fixed;left:0;right:0;top:31%;z-index:3;text-align:center;pointer-events:none;color:var(--sand);font:550 15px/1.4 var(--font);transition:opacity .8s;opacity:0;text-shadow:0 0 3px rgba(0,0,0,.9),0 1px 14px rgba(0,0,0,.9),0 0 34px rgba(0,0,0,.7)"
   document.body.appendChild(notice); const soon = setTimeout(() => { notice.style.opacity = "1" }, 3500) // most phones never need the words
-  const search = new URLSearchParams(location.search).get("gpu"), here = ["localhost", "127.0.0.1"].includes(location.hostname), tries = here && (search === "1" || search === "careful") // ?gpu=
+  const tries = wayOf(location.search, location.hostname) // through WebGPU, and how (gpu/who.js)
   const adapter = tries ? null : adapterOf(navigator.gpu) // whoever tries WebGPU asks for it himself, and leaves a note before (gpu/note.js). For all others: the question may cost the chip a moment, so it is put while the page still waits for the score and nothing moves
   await Promise.race([follow() ?? 0, new Promise(done => setTimeout(done, 4000))])
   const heard = Math.round(performance.now())
@@ -393,8 +393,8 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (last !== old && next !== old) last.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
   }
   // ?gpu=1: the same sea through WebGPU (gpu/open.js). ?gpu=careful: with small jobs and a small picture, as always on a phone. When it fails there, the same picture is built once more with WebGL 2. The report hears one word about why, and how far it had come.
-  // Closed for visitors: the carving of the far distance (surface.js) hung a graphics chip through it (Dec 27). Only a page served from this very computer may still try.
-  const webgpu = tries ? await gpuDoor(() => import("./gpu/open.js"), {store, failed: () => stop(), ...(search === "careful" && {careful: true})}) : search === "1" ? {on: false, kind: "closed"} : null, ruled = failed
+  // The carving of the far distance (surface.js) hung a graphics chip through it once (Dec 27). Since then no job may grow beyond what the card does quickly (gpu/jobs.js).
+  const webgpu = tries ? await gpuDoor(() => import("./gpu/open.js"), {store, failed: () => stop(), ...(tries === "careful" && {careful: true})}) : null, ruled = failed
   const leftGpu = () => report.say("fault", {what: "webgpu " + webgpu.kind, ...webgpu.told}); if (webgpu && !webgpu.on) leftGpu(); else if (webgpu) jobs = () => webgpu.on ? webgpu.jobs : undefined
   let current = null, leaving = false, stumble = null, turn = 0, opening = true, gone = null // gone: the canvas whose picture was lost while somebody was in a game. The sea is built again when they come home, and later word about the same canvas changes nothing. turn: which build the page waits for. opening: whoever mounted the sea still waits for its first picture
   failed = lasting => { if (!webgpu?.on && !leaving) ruled(lasting) }
