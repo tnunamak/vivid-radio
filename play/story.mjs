@@ -2,9 +2,10 @@
 // be watched again. `guesses` are what it may have been like, each with its reason, and none
 // of them has been checked with the person who played.
 import { played } from "./gather.mjs";
+import { guessed, sums } from "./river-told.mjs";
 import { at, smooth } from "./study.mjs";
 
-const NAMES = { home: "the list", choose: "the two-version choice", title: "its first page", play: "the game", pause: "the pause page", over: "the result page", stage: "the game" };
+const PLACES = { home: "the list", choose: "the two-version choice", title: "its first page", play: "the game", pause: "the pause page", over: "the result page", stage: "the game" };
 // What a first match, which teaches the game and is not recorded, has to tell (kit/lesson.mjs).
 const LESSON = { begin: "The first match began", hand: "The hand showed the move", wrong: "Tried, and was told \"$\"", step: "Did the first half, \"$\"", right: "Did it: \"$\"", skip: "Skipped the first match", done: "The rival woke", idea: "Was told a new idea, \"$\"" };
 
@@ -14,6 +15,7 @@ const times = n => n === 1 ? "once" : n === 2 ? "twice" : n + " times", some = (
 
 // studies[i] belongs to visit.runs[i]. `before` is what this phone had scored in earlier visits.
 export function story(visit, studies) {
+  const NAMES = visit.events.find(e => e.kind === "visit")?.sea ? { ...PLACES, home: "the sea" } : PLACES; // Whoever plays in the sea has seen no list.
   const facts = [], guesses = [], say = (t, kind, text, data) => facts.push({ t: Math.round(t), kind, text, ...data }), guess = (t, text, because, run) => guesses.push({ t: Math.round(t), text, because, ...(run != null && { match: run + 1 }) });
   const { events, runs } = visit, best = {}, name = i => studies[i]?.name ?? runs[i].game, open = events.find(e => e.kind === "visit"), hz = events.find(e => e.kind === "rate")?.hz, bare = open?.page === "next"; // A page with no list opens straight into a game.
   const titles = Object.fromEntries(runs.map((r, i) => [r.game, studies[i]?.name ?? r.game]));
@@ -27,7 +29,7 @@ export function story(visit, studies) {
       else if (e.name === "rate") say(e.t, "rate", "Said it felt: " + ({ hooked: "Hooked", fine: "Fine", no: "Not for me" })[e.feel] + ".");
       else if (e.name === "prefer") say(e.t, "prefer", "Chose " + (e.game ?? e.side) + " as the one to play again.");
       else if (e.name === "mute") say(e.t, "sound", "Tapped the sound button.");
-      else if (e.name === "home" && e.screen === "home" && !runs.some(r => r.end?.how === "home" && Math.abs(r.end.t - e.t) < 50)) say(e.t, "home", "Went back to the list.");
+      else if (e.name === "home" && e.screen === "home" && !runs.some(r => r.end?.how === "home" && Math.abs(r.end.t - e.t) < 50)) say(e.t, "home", "Went back to " + NAMES.home + ".");
       if (e.screen !== seen) { seen = e.screen; since = e.t; }
     } else if (e.kind === "hidden") say(e.t, "away", "Left the page or locked the phone.", { away: true });
     else if (e.kind === "shown") { const gone = events.findLast(q => q.kind === "hidden" && q.t <= e.t); say(e.t, "back", "Came back after " + span((e.t - (gone?.t ?? e.t)) / 1000) + "."); }
@@ -48,9 +50,13 @@ export function story(visit, studies) {
     if (q.sure === "lost") did(run.t, "lost", q.why + (end ? " It lasted " + span(run.ticks / 120) + " and scored " + end.score + "." : ""));
     else if (q.next) {
       if (q.sure === "differs") did(run.t, "unsure", "Played again, it does not end as it did, so the details below may be wrong."); if (!q.whole) did(run.t, "unsure", "Part of the finger never arrived, so what follows the gap may be wrong.");
-      for (const p of q.points) did(where(p.at * 120), "points", p.mine + " to " + p.theirs + " at " + span(p.at) + ".");
+      // The match in the sea has three in it, and a ring on nearly every beat. So what they did is told, and not each count.
+      if (q.river) { for (const e of q.river.events) did(where(e.at * 120), e.kind, e.text + ", at " + span(e.at) + "."); }
+      else for (const p of q.points) did(where(p.at * 120), "points", p.mine + " to " + p.theirs + " at " + span(p.at) + ".");
       did(stop - 1, "touches", "Touched it " + times(q.taps) + ", with the finger down for " + span(q.held) + " of " + span(q.seconds) + ".");
-      const stood = " at " + span(q.seconds) + ", with " + q.score + " to " + q.rival + "."; if (!end) did(stop, "cut off", "The visit stops here" + stood); else if (end.quit) did(end.t, "quit", ({ start: "Started over", open: "Went to another game", ceased: "Another station came on, so it was no longer recorded," }[end.how] ?? "Left") + stood); else did(end.t, "ended", "Ended after " + span(q.seconds) + ". \"" + (end.why ?? q.why) + "\"");
+      const stood = " at " + span(q.seconds) + ", with " + (q.river ? q.river.stood : q.score + " to " + q.rival) + "."; if (!end) did(stop, "cut off", "The visit stops here" + stood); else if (end.quit) did(end.t, "quit", ({ start: "Started over", open: "Went to another game", ceased: "Another station came on, so it was no longer recorded," }[end.how] ?? "Left") + stood); else did(end.t, "ended", "Ended after " + span(q.seconds) + ". " + (q.river?.won ? q.river.won + ": " + q.river.stood + "." : "\"" + (end.why ?? q.why) + "\""));
+      if (q.river) for (const text of sums(q.river)) did(end?.t ?? stop, "sum", text);
+      if (q.river) for (const [text, because] of guessed(q.river, q.seconds, !!end?.quit && end.how !== "ceased")) guess(end?.t ?? stop, text, because, i);
     } else {
       if (q.sure === "differs") did(run.t, "unsure", "Played again, it does not end as it did, so the details below may be wrong.");
       if (!q.whole) did(run.t, "unsure", "Part of the finger never arrived, so what follows the gap may be wrong.");
