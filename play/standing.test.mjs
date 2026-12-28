@@ -21,13 +21,13 @@ test("the page has its name in the same lettering as the radio", async () => {
 test("a card shows what was done, from the numbers on the phone", () => {
   for (const [kept, id, have] of [
     [{ "progress:secondsplash": { season: 1, beaten: 3 } }, "secondsplash", 3], [{ "progress:secondsplash": { season: 2, beaten: 0 } }, "secondsplash", 5], [{ "progress:secondsplash": { season: 3, beaten: 0 } }, "secondsplash", 10],
-    [{ "progress:doublecross": { scars: 4 }, "level:doublecross": 2 }, "doublecross", 4], [{ "level:doublecross": 6 }, "doublecross", 5], [{ "level:takeme": { at: 7 } }, "takeme", 7], [{ "level:unfell": 9 }, "unfell", 5],
+    [{ "progress:doublecross": { scars: 4 }, "level:doublecross": 2 }, "doublecross", 4], [{ "level:doublecross": 6 }, "doublecross", 5], [{ "level:takeme": { at: 7 } }, "takeme", 6], [{ "level:takeme": { at: 1 } }, "takeme", 0], [{ "progress:takeme": { won: 9 }, "level:takeme": { at: 7 } }, "takeme", 9], [{ "level:unfell": 9 }, "unfell", 5],
     [{ "progress:secondsplash": "broken" }, "secondsplash", 0], [{ "progress:doublecross": { scars: "7" } }, "doublecross", 0], [{ "progress:secondsplash": null }, "secondsplash", 0],
   ]) assert.equal(of(kept, id).have, have, JSON.stringify(kept));
   assert.equal(of({}, "hitch").says, "Knot the serpent."); assert.equal(of({ "plays:hitch": 1 }, "hitch").says, "1 play"); assert.equal(of({ "plays:hitch": 12 }, "hitch").says, "12 plays"); assert.equal(of({ ...all, "progress:doublecross": { scars: 4 } }, "doublecross").tells, "4 of 7 Reds beaten.");
   // What was done in private is seen in private, and is gone from the page when recording is on again.
   const apart = { "plays:hitch": 2, "apart:plays:hitch": 6, "level:takeme": { at: 3 }, "apart:level:takeme": { at: 9 } }, own = phone({ ...apart, quiet: true }), open = phone({ ...apart, quiet: false }), view = shelf => shelf(shelf.stamp());
-  assert.equal(plays(view(own), "hitch"), 6); assert.equal(plays(view(open), "hitch"), 2); const takeme = SHOWN.find(([id]) => id === "takeme")[2]; assert.equal(lit(view(own), takeme), 9); assert.equal(lit(view(open), takeme), 3);
+  assert.equal(plays(view(own), "hitch"), 6); assert.equal(plays(view(open), "hitch"), 2); const takeme = SHOWN.find(([id]) => id === "takeme")[2]; assert.equal(lit(view(own), takeme), 8); assert.equal(lit(view(open), takeme), 2);
 });
 test("one card at most is new: the first game never played, then today's race, then none", () => {
   assert.deepEqual(fresh({}), [], "for a newcomer everything is new"); assert.deepEqual(fresh({ "plays:hitch": 1 }), ["secondsplash"]); assert.deepEqual(fresh({ "plays:secondsplash": 1 }), ["takeme"]); assert.deepEqual(fresh({ ...all, "plays:hitch": 0 }), ["hitch"]);

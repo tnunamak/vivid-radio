@@ -243,12 +243,14 @@ export function lesson(seconds, longitude = 0) {
   };
 }
 
+// Are the dots gold now? c is the crest of this swing.
+export const ripe = (s, c) => !c.early && s.grip.pull > 1.6 && launch(s).vy > 3;
 // When to let go. Only a real pull is worth a sign, and only if waiting for
 // the other hand to open would cost height. Not if holding on is right.
 export function timing(s) {
   if (!s.grip?.pull || s.over || course(s, s.bodies[s.grip.id]) === "moon") return null;
   const c = crest(s), shown = smooth(.8, 2, s.grip.pull) * smooth(1, 3, c.best - c.last);
-  return shown ? { ...c, shown, ripe: !c.early && s.grip.pull > 1.6 && launch(s).vy > 3 } : null;
+  return shown ? { ...c, shown, ripe: ripe(s, c) } : null;
 }
 
 // Where letting go now would carry us. The far end climbs with the swing to

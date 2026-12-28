@@ -78,7 +78,7 @@ test("a hidden page releases the finger once, ignores further touches and keeps 
 test("a returning throw leaves the whole flight wordless, including a long first race", async () => {
   const page = await openPage(new URL("./page.mjs?race", import.meta.url).href);
   page.frame();
-  const line = document.querySelector("#company"), end = document.querySelector("#arrival"), s = page.playing.s;
+  const line = document.querySelector("#missing"), end = document.querySelector("#arrival"), s = page.playing.s;
   page.down(180); page.frame(); page.up(180); page.frame();
   s.rising = { ...s.bodies[0], rows: [[0, 0, 0], [19, 1, 0]], at: 20 * 120 };
   for (const seconds of [2, 14, 15, 19, 20, 50]) {

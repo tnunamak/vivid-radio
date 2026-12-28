@@ -1,4 +1,7 @@
 import { STEP, tenth } from "../../kit/run.mjs";
+import { closing } from "../../kit/closing.mjs";
+import { opening } from "../../kit/opening.mjs";
+import { saved } from "../../kit/progress.mjs";
 import { ladder } from "../../kit/shelf.mjs";
 import { prepare } from "../../kit/sound.mjs";
 import { elapsed, pace } from "./pace.mjs";
@@ -10,6 +13,18 @@ import { DANCED } from "./lens.mjs";
 import { createLesson } from "../../kit/lesson.mjs";
 import { LESSON, namesOf, rolesOf } from "../../kit/roles.mjs";
 import * as first from "./first.mjs";
+import * as hands from "./chain.mjs";
+import { missed } from "./missed.mjs";
+import { WORDS, missing } from "./missing.mjs";
+import { NAME } from "./name.mjs";
+import { FULL, LEAVES, SHORT, title } from "./title.mjs";
+import { smooth } from "./lens.mjs";
+
+// The end of a race in seconds: [from, takes]. The dance in the moon is seen first, or how the others get in. Then
+// the sky draws back, and there is the chain.
+const WON = { rest: [1.7, .9], comes: [2.35, .7], kicks: [3.05, 1.2], lights: [3.4, .8] }, LOST = { rest: [1, .8], missing: [1.6, 1.3] };
+const FOOT = 160; // Points of the glass under the sea of that picture: three lines of words, and the buttons.
+const JOINS = { 5: "Jade", 11: "Iris" }; // Who else races from there on.
 
 const query = new URLSearchParams(location.search), canvas = document.querySelector("canvas");
 const gl = canvas.getContext("webgl2", { alpha: false, depth: false, antialias: true });
@@ -17,7 +32,7 @@ globalThis.playing = gl ? play() : unavailable();
 
 function unavailable() {
   const line = document.createElement("p");
-  line.textContent = "Take Me With You needs WebGL 2. This browser couldn’t start it.";
+  line.textContent = NAME + " needs WebGL 2. This browser couldn’t start it.";
   document.body.replaceChildren(line);
   return null;
 }
@@ -44,10 +59,15 @@ function play() {
   let scene = picture(gl, calm), s, log, queued, pointer, width, height, unit;
   let last = null, owed = 0, ended = 0, time = 0, muted = query.has("quiet");
   const sound = instrument(), speaker = document.querySelector("#sound"), rate = pace();
-  const rungs = ladder("takeme", { most: 18, falls: true });
-  const arrival = document.querySelector("#arrival"), company = document.querySelector("#company");
+  const rungs = ladder("takeme", { most: 18, falls: true }), memory = saved("takeme", 1, hands.read, hands.both);
+  const orders = [closing(WON, calm), closing(LOST, calm)]; let watched = missed(), result = null; // What the race that is over has come to, for the picture after it.
+  const arrival = document.querySelector("#arrival");
   const winner = document.querySelector("#winner"), margin = document.querySelector("#margin");
+  const onward = document.querySelector("#onward"), wrong = document.querySelector("#missing"), cause = document.querySelector("#missing b"), remedy = document.querySelector("#missing span");
   const firstLight = document.querySelector("#first-light");
+  // The name comes only when the page is opened, whole for whoever is new here and short for everybody else.
+  const name = title(NAME); let named = false, writing = false; const written = opening(() => named);
+  document.title = NAME; canvas.setAttribute("aria-label", NAME + ". " + canvas.getAttribute("aria-label"));
   const roles = rolesOf("takeme").who, names = roles.map(it => it.name), tags = namesOf("takeme");
   const LINE = 18; // How far the moon still is stands under it: for everybody who races, and in the practice for the player.
   // When a low moon goes down in the picture they stay in it, over the buttons and the place of the lowest word.
@@ -57,6 +77,7 @@ function play() {
   const none = [], silks = roles.map(it => it.colour), badge = id => s.bodies[id]?.badge ?? 0;
   const lesson = createLesson({
     name: "takeme", canvas: () => canvas, calm, wake: "Take somebody to the moon!", say: first.say, judge: first.judge, you: first.you, rests: first.rests, ideas: first.ideas, onward: first.onward, threat: { ...first.threat, top: "77%", begin: copy, run() { run([]); }, end: back }, steady: true, night: true,
+    opens: () => written.left === null ? 1000 * Math.max(0, form.stands + LEAVES - written.shown) : 0, // One thing at a time: first the name, then what the game is about.
     path: q => first.path(q, b => { const p = scene.at(b.x, b.y); return { x: 200 + p.x - width / 2, y: p.y, h: height }; }),
     place(x, y, side) { const p = scene.at(x, y), at = p.y * unit; return [p.x * unit, side < 0 ? Math.max(at, metres(racers() - 1) + 55) : side > 0 ? Math.min(at, metres(0) - 30) : at]; }, // side: a word under the metres, with room for how far it floats up, or over them.
     glass: (x, y) => [innerWidth / 2 + (x - 200) * unit, y * unit],
@@ -70,6 +91,7 @@ function play() {
     clear(q) { if (q.grip && first.leads(q)) return { top: "77%" }; const { x, y, r } = scene.moon; return { x: x * unit, y: y * unit, r: r * unit + 8 + LINE * racers() }; }, // And the metres under it.
     match: () => real ?? s, begin(wait) { teach(wait, 0); }, renew(uses, wait) { teach(wait, uses); }, done(wait) { begin(wait.seed); },
   });
+  const form = lesson.wanted ? FULL : SHORT;
   function copy(other) { kept = { s, owed, ended }; s = other; scene.reset(s); }
   function back() { ({ s, owed, ended } = kept); kept = null; scene.reset(s); }
   function teach(wait, uses) { begin(wait.seed); real = wait; s = first.practice(wait.seed, uses); scene.reset(s); }
@@ -79,10 +101,10 @@ function play() {
   }
   function begin(seed, level = rungs.anew()) {
     real = null; lesson.hush(); // It may still have a copy of the last match on.
-    s = start(seed, { level });
+    s = start(seed, { level }); memory.load(level); watched = missed(); result = null;
     scene.reset(s);
     pointer = null; queued = []; log = []; last = null; owed = ended = 0; alone = false; slid = first.slide(); heedless = first.heedless();
-    arrival.hidden = company.hidden = true;
+    arrival.hidden = wrong.hidden = true;
     rate.pause(); sound.reset();
   }
   function size() {
@@ -159,8 +181,8 @@ function play() {
   function run(queued) {
     if (real || kept) first.asleep(s);
     step(s, queued);
-    if (!kept) { if (!real) tell(); lesson.saw(s); }
-    if (s.over && !real && !kept) rungs.reach(s.level + (s.winner === 0 ? 1 : -1));
+    if (!kept) { if (!real) { watched.see(s); tell(); } lesson.saw(s); }
+    if (s.over && !real && !kept) settle();
     scene.tick(s, queued);
     queued.length = 0;
     sound.tick(s);
@@ -171,6 +193,20 @@ function play() {
         if (buzz) try { navigator.vibrate?.(buzz); } catch { glass = false; }
       }
     }
+  }
+
+  // The race goes up or down, and the chain only grows: by whoever went into the moon in a race never won before.
+  function settle() {
+    const won = s.winner === 0, was = memory.latest(s.level), b = s.bodies[s.grip?.id], joins = won && s.level > was.won ? b?.badge ? -2 - b.badge - (b.badge > 1) : b?.silk ?? 1 : null;
+    memory.save(joins === null ? was : hands.joined(was, joins)); // Also after a loss: the race may go down, and what was won before it may not.
+    rungs.reach(s.level + (won ? 1 : -1));
+    result = { won, joins, hands: was.hands, moon: hands.moonOf(s.level), cause: won ? null : watched.worst?.cause ?? null, next: Math.max(1, Math.min(hands.RACES, s.level + (won ? 1 : -1))) };
+  }
+  // What the chain came to, in one line, and what a touch leads to, in another.
+  function chained({ won, joins, hands: all, moon, next }) {
+    const now = hands.held(moon, all.length) + (joins !== null), left = moon.hands - now, many = n => n + (n === 1 ? " hand" : " hands");
+    const chain = joins !== null ? left ? "New hand in your chain! " + left + (moon === hands.MOONS.at(-1) ? " more to the sea" : " to the next moon") : "Your chain reaches the sea!" : now ? "Your chain keeps its " + many(now) : "Win, and your partner starts the chain";
+    return [chain, joins !== null && all.length + 1 === hands.RACES ? "All 18 races won! Touch to race again" : "Touch for race " + next + (JOINS[next] && won ? ": " + JOINS[next] + " joins in" : "")];
   }
 
   // Why a race turned, and what a new moment in it is good for.
@@ -215,12 +251,25 @@ function play() {
       const name = id => names[s.bodies[id].badge ?? 0];
       const gap = next.nearest;
       winner.textContent = name(s.champion) + " won  ·  " + elapsed(s.tick);
-      company.textContent = "Race " + s.level + " of 18 · House-made strokes";
-      margin.textContent = gap == null ? "Enter the moon hand in hand"
-        : name(next.id ?? 0) + " got within " + (Math.ceil(gap * 10) / 10).toFixed(1) + " m";
-      arrival.hidden = company.hidden = false;
+      if (!won && gap != null) winner.textContent += "  ·  you: " + (Math.ceil(gap * 10) / 10).toFixed(1) + " m short";
+      [margin.textContent, onward.textContent] = chained(result);
+      arrival.style.top = hands.seat(width, height, result.moon, FOOT / unit).sea * unit + 8 + "px"; arrival.classList.toggle("lost", !won); arrival.hidden = false;
     }
-    scene.draw(s, width, height, time, ended, rate.detail, !!real, !lesson.guides);
+    if (!named && s.awake && !real) written.leave(0); // Somebody was quicker than the first picture.
+    if (named) written.pass(dt); if (written.left === null && written.shown >= form.stands) written.leave(form.stands);
+    const order = result && !kept ? orders[+!result.won](ended) : null, place = order && hands.seat(width, height, result.moon, FOOT / unit);
+    if (order && !result.won && result.cause && order.missing > .1 && wrong.hidden) { const [what, how] = WORDS[result.cause]; cause.textContent = what; remedy.textContent = how; wrong.style.left = width * .27 * unit + "px"; wrong.style.top = (place.sea - 172) * unit + "px"; wrong.hidden = false; }
+    scene.draw(s, width, height, time, ended, rate.detail, !!real, !lesson.guides && !writing, {
+      rest: order && { ...place, at: smooth(0, 1, order.rest) }, left: result?.joins != null && order?.comes > 0,
+      over(g, v, people) {
+        if (order?.rest > 0) {
+          hands.chain(g, place, { ...result, ...order, from: people[s.focus]?.p, shown: smooth(.35, 1, order.rest) }, time, calm);
+          if (result.cause) missing(g, result.cause, v.w * .27, place.sea, order.missing, time, calm);
+        }
+        writing = !s.over && !kept && name(g, v, people[0].hand ?? people[0].p, written.shown, written.gone, form, calm); named = true;
+      },
+    });
+    document.body.classList.toggle("opens", writing);
     if (s.over) tags.hide();
     // Under the moon.
     else { const n = racers(); for (let i = 0; i < roles.length; i++) if (i < n) { const b = i ? s.bodies[s.crew[i - 1].id] : s.bodies[0]; tags.put(b.badge ?? 0, scene.moon.x * unit, metres(i), { more: first.near(s, b), within: lesson.frame }); } else tags.hide(i); }
