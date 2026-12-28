@@ -4,7 +4,7 @@ name: games
 on:
   push:
     branches: [main, "game-*"]
-    paths: ["play/**", "play-records*", "public/sea/river*.js", "public/sea/doors.js", "public/sea/live.js", "scripts/sea-river.test.mjs", "scripts/sea-doors.test.mjs", "package*.json", ".github/workflows/games.yml"]
+    paths: ["play/**", "play-records*", "public/sea/river*.js", "public/sea/doors.js", "public/sea/live.js", "scripts/sea-river.test.mjs", "scripts/sea-doors.test.mjs", "scripts/radio/**", "world/**", "server.js", "Dockerfile", "package*.json", ".github/workflows/games.yml"]
   workflow_dispatch:
 permissions:
   contents: read

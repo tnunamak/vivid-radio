@@ -40,7 +40,7 @@ export function step(s,due){
   return o
 }
 /** For the list of recorded games (next/games.mjs): how a match is told of, played again and seen again. */
-export const recorded={name:"River",height:760,picture:"again.mjs",load:()=>import("./match.mjs"),says:({evening,teach}={})=>"on evening "+evening+(teach?", with lesson "+teach:""),tune:({s})=>({evening:s.evening,teach:s.teach}),begin:(rules,seed,tune)=>{const s=rules.start(seed,tune);return{s,step:due=>rules.step(s,due)}}}
+export const recorded={name:"River",folder:"../heart/river",height:760,picture:"again.mjs",load:()=>import("./match.mjs"),says:({evening,teach}={})=>"on evening "+evening+(teach?", with lesson "+teach:""),tune:({s})=>({evening:s.evening,teach:s.teach}),begin:(rules,seed,tune)=>{const s=rules.start(seed,tune);return{s,step:due=>rules.step(s,due)}}}
 
 /** What the next match teaches. career: {evening, learned}, where learned is the last lesson somebody has finished. */
 export const lessonFor=({evening,learned})=>learned<1?1:evening>2&&learned<2?2:0

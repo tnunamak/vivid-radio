@@ -21,7 +21,7 @@ import{createBridge}from"./bridge.mjs"
 const READS=3
 /** What the phone remembers. All of it only grows, so of two answers the greater holds. best: the most rings in one whole match. */
 export const read=it=>({evening:whole(it?.evening,1,CAREER.length,1),learned:whole(it?.learned,0,2,0),best:whole(it?.best,0,9999,0)}),both=(a,b)=>({evening:Math.max(a.evening,b.evening),learned:Math.max(a.learned,b.learned),best:Math.max(a.best,b.best)})
-GAMES.river??={folder:"../heart/river",...recorded}
+GAMES.river??=recorded
 // As on the page of the games (next/page.mjs).
 const HERE=new URL("../../",import.meta.url)
 const browser=()=>import("../../kit/recorder.mjs").then(({createRecorder})=>hears=>createRecorder({...hears,keep,shelf:(()=>{try{return localStorage}catch{return null}})(),

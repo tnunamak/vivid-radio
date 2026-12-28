@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs"
-import {createRequire} from "node:module"
+import {createRequire, registerHooks} from "node:module"
 import {tmpdir} from "node:os"
 import {join} from "node:path"
 import {pathToFileURL} from "node:url"
@@ -9,7 +9,8 @@ import {createVisit} from "../play/heart/river/visit.mjs"
 import {withSound, prepare, room, SOUNDS} from "../play/heart/river/sound.mjs"
 import {createThumb} from "../play/heart/river/thumb.mjs"
 import {cuesFrom} from "../public/sea/cues.js"
-import {readScore} from "../runtime/world/core/score.mjs"
+// The page's own reader of a score, from its source: a fresh checkout has no runtime/world/core.
+registerHooks({resolve: (name, from, next) => next(/\/world\/\w+\.mts$/.test(from.parentURL) ? name.replace(/\.mjs$/, ".mts") : name, from)}); const {readScore} = await import("../world/score.mts")
 // A whole match through both halves of the picture, with the real rules, a made-up song, a made-up thumb, and a director who goes on writing his own lens and lead.
 const three = pathToFileURL(createRequire(import.meta.url).resolve("three").replace("three.cjs", "three.module.js")).href, THREE = await import(three), dir = mkdtempSync(join(tmpdir(), "sea-river-"))
 for (const name of ["river-lines", "river-call", "river", "river-page"]) writeFileSync(join(dir, name + ".mjs"), readFileSync("public/sea/" + name + ".js", "utf8").replaceAll("/vendor/three-160.module.js", three).replace(/\.\/(river[\w-]*)\.js/g, "./$1.mjs"))

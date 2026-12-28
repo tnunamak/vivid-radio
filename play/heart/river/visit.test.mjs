@@ -11,6 +11,9 @@ import{createRecorder}from"../../kit/recorder.mjs"
 import{tapeOf,visits}from"../../kit/tape.mjs"
 import{GAMES,rulesOf}from"../../next/games.mjs"
 import{ask}from"../../theatre.mjs"
+import{execFile}from"node:child_process"
+import{fileURLToPath}from"node:url"
+import{released}from"../../../scripts/radio/released.mjs"
 import{HZ}from"./rules.mjs"
 import{warm}from"./match.mjs"
 import{CAREER}from"./hands.mjs"
@@ -24,9 +27,9 @@ globalThis.document={hidden:false,createElement:name=>new Element(name),addEvent
 const{createVisit,read,both}=await import("./visit.mjs"),settled=()=>new Promise(r=>setTimeout(r,5))
 const rows=Array.from({length:12000},(_,n)=>({beat:n%36===0,level:.5}));rows.cues=[30,60,95].map(t=>({t,size:.7}));while(!warm());
 let now=0,phones=0
-function phone({line=new Element("p"),off=false,has=null,seed=3,sound=null,readable,station=()=>"",post=null}={}){
+function phone({line=new Element("p"),off=false,has=null,seed=3,sound=null,readable,station=()=>"",post=null,rules=null}={}){
   const number=(++phones).toString(16).padStart(16,"0"),disk=globalThis.localStorage=new Disk(),page=keepOn(disk),site=[],made=[];if(has)page.set("progress:river",{v:1,...has});page.set("phone",number);if(off)consentOf(keep).turn(false)
-  const load=async()=>hears=>{const r=createRecorder({...hears,keep,shelf:disk,clock:()=>1e12+now*1000,every:()=>{},wait:()=>{},post:async(text,late,signal)=>{if(post)return post(text,signal);const body=JSON.parse(text);assert.ok(pieceOk(body),"the site would refuse this: "+text.slice(0,300));site.push({...body,at:new Date(1e12+now*1000).toISOString()});return 204}});made.push(r);return r}
+  const load=async()=>hears=>{const r=createRecorder({...hears,keep,rules,shelf:disk,clock:()=>1e12+now*1000,every:()=>{},wait:()=>{},post:async(text,late,signal)=>{if(post)return post(text,signal);const body=JSON.parse(text);assert.ok(pieceOk(body),"the site would refuse this: "+text.slice(0,300));site.push({...body,at:new Date(1e12+now*1000).toISOString()});return 204}});made.push(r);return r}
   const visit=createVisit({cuesFrom:r=>r.cues,line,load,sound,readable,station}),sea={ready:false,ends:0,held:0,ask({seconds}){this.held=1;this.ends=now+seconds;this.ready=true},give(){this.held=0;this.ready=false}},radio={id:"a",rows,at:0,playing:true}
   const q={visit,number,line,disk,page,site,made,sea,radio,
     /** Pictures for so long, with a thumb if somebody plays. */
@@ -131,6 +134,17 @@ test("the theatre lists such a visit, tells it and shows its state at any moment
     const tale=await ask(["tell",id,"--from",file]);assert.match(tale,/River/);assert.match(tale,/evening 4/);assert.ok(!/could not be played/.test(tale),tale)
     const{state,sure,of}=JSON.parse(await ask(["state",id,"1","--from",file]));assert.equal(sure,"exact");assert.deepEqual(state.state.score,q.visit.match.s.score);assert.ok(of>80);const early=JSON.parse(await ask(["state",id,"1","20","--from",file]));assert.equal(early.state.tick,20*HZ)
   }finally{rmSync(dir,{recursive:true,force:true})}
+})
+test("the whole way of a recording: played here, taken by the released station, read by the theatre in a process of its own, which has never seen this page",{timeout:110000},async()=>{
+  const station=await released();try{
+    const went=[],rules=fetch(station.url+"/play/stamp.json").then(r=>r.json()).then(q=>q.rules),post=text=>{const it=fetch(station.url+"/play/api/trace",{method:"POST",headers:{"content-type":"application/json"},body:text}).then(r=>r.status);went.push(it);return it}
+    const q=phone({has:{evening:4,learned:2},post,rules});await rules;await q.enter();await q.pass(3.5);await q.play();const{score,tick}=structuredClone(q.visit.match.s);q.visit.stop();for(const r of q.made)r.flush();await settled()
+    assert.ok(went.length);assert.deepEqual([...new Set(await Promise.all(went))],[204]);assert.ok(score[0]+score[1]+score[2]>0)
+    const theatre=(...args)=>new Promise((done,fail)=>execFile(process.execPath,[fileURLToPath(new URL("../../theatre.mjs",import.meta.url)),...args,"--from",join(station.dir,"kept/play")],{maxBuffer:1e8},(e,out,err)=>e?fail(Error(err)):done(out)))
+    const[visit]=JSON.parse(await theatre("visits","--json")),tale=await theatre("tell","last"),{state,sure,of}=JSON.parse(await theatre("state","last","1")),first=JSON.parse(await theatre("state","last","1","0"))
+    assert.deepEqual([visit.matches.length,visit.matches[0].game,visit.matches[0].how,visit.matches[0].score],[1,"river","over",score[0]]);assert.match(tale,/River/);assert.match(tale,/evening 4/);assert.ok(!/could not be|not sure/.test(tale),tale)
+    assert.equal(sure,"exact");assert.deepEqual(state.state.score,score);assert.equal(state.tick,tick);assert.equal(of,Math.round(tick/HZ*10)/10);assert.deepEqual(first.state.state.score,[0,0,0])
+  }finally{await station.end()}
 })
 test("the picture of a recorded match shows the same match, lessons too, and stops where the recording stops",async()=>{
   assert.equal(GAMES.river.picture,"again.mjs");let dots=[];const g=new Proxy({},{get:(_,n)=>n==="arc"?(x,y)=>{dots.push([x,y])}:n==="createRadialGradient"||n==="createLinearGradient"?()=>({addColorStop(){}}):n==="measureText"?()=>({width:9}):()=>{},set:()=>true})

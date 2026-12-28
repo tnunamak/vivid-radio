@@ -1,8 +1,10 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import {readFileSync} from "node:fs"
+import {readFileSync, writeFileSync} from "node:fs"
 import {createRequire} from "node:module"
 import {pathToFileURL} from "node:url"
+import {released} from "./radio/released.mjs"
+import {stamp} from "../play/rules.mjs"
 
 const three = pathToFileURL(createRequire(import.meta.url).resolve("three").replace("three.cjs", "three.module.js")).href, code = name => readFileSync("public/sea/" + name, "utf8").replaceAll("/vendor/three-160.module.js", three)
 const load = text => import("data:text/javascript," + encodeURIComponent(text))
@@ -241,4 +243,19 @@ test("whoever only listens loads nothing of the match in the sea, nor of its wat
       const it = around({from}); await it.run(5); it.doors.hear("song", [], 3, true, null); assert.deepEqual([got, it.view.document.head.kids.length, it.byId("river")], [[], 1, undefined]); it.end()
     }
   } finally { delete globalThis.fetchedPart; if (was) globalThis.location = was; else delete globalThis.location }
+})
+test("the released station gives out every file that a match in the sea needs, and none of its tests and studies", async () => {
+  const station = await released(), seen = new Map(), missing = []
+  try {
+    // Every import from the doors on, also those of later (import(...)), each asked of the station that a phone asks.
+    const walk = async path => {
+      if (seen.has(path)) return; seen.set(path, 0); const answer = await fetch(station.url + path), text = await answer.text(); seen.set(path, answer.status); if (answer.status !== 200 || !/javascript/.test(answer.headers.get("content-type"))) { missing.push(path); return }
+      if (path.startsWith("/vendor/")) return; const plain = text.replace(/^\s*\/\/.*$/gm, "").replaceAll('import(RIVER + "', 'import("' + (/RIVER = "([^"]+)"/.exec(text)?.[1] ?? "")), names = [...plain.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*(["'`])([./][^"'`]*)\1/g)].map(m => m[2])
+      assert.equal(plain.match(/\bimport\s*\(/g)?.length ?? 0, plain.match(/\bimport\s*\(\s*["']/g)?.length ?? 0, path + ": an import whose name this test cannot read"); for (const name of names) await walk(new URL(name, station.url + path).pathname)
+    }
+    await walk("/sea/doors.js"); assert.deepEqual(missing, []); for (const path of ["/sea/river.js", "/sea/river-page.js", "/sea/calm.js", "/play/heart/river/visit.mjs", "/play/heart/river/sound.mjs", "/play/heart/river/bridge.mjs", "/play/heart/river/rules.mjs", "/play/kit/recorder.mjs", "/play/next/desk.mjs"]) assert.equal(seen.get(path), 200, path)
+    const status = async path => (await fetch(station.url + path)).status; for (const path of ["heart/page.mjs", "heart/river/page.mjs", "heart/river/index.html", "heart/river/visit.test.mjs", "heart/river/picture.mjs"]) assert.equal(await status("/play/" + path), 404, path)
+    // A recording names the rules it was played by, those of the river among them.
+    const {rules} = await (await fetch(station.url + "/play/stamp.json")).json(); assert.equal(rules, stamp()); const file = station.dir + "/public/play/heart/river/rules.mjs"; writeFileSync(file, readFileSync(file, "utf8") + "\n"); assert.notEqual(stamp(station.dir + "/public/play"), rules)
+  } finally { await station.end() }
 })
