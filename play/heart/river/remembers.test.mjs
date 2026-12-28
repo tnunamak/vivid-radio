@@ -221,7 +221,7 @@ test("a match by the rules before the rivals counted feints is shown as it was, 
 function shown(rules=RULES,seed=6){
   const s=start(seed,{evening:7}),m=remember(s,.5,rules),p=s.players[0],hand=s.hands[0];s.heart.tower=1;p.x=60;p.y=600
   const wait=(steps,f=()=>{})=>{for(let n=0;n<steps;n++){f(n);const a=hand(s);s.hands[1](s);s.tick++;if(f.sees?.(a))return true}return false}
-  return{s,m,wait,feint(){wait(24,n=>{p.strike=n});p.strike=-1},strike(){const f=n=>{p.strike=n};f.sees=a=>!a.down;const gone=wait(91,f);p.strike=-1;return gone}}
+  return{s,m,wait,kept:true,feint(){wait(24,n=>{p.strike=n});p.strike=-1},strike(){const says=m.holds(1),f=n=>{p.strike=n};f.sees=a=>{if(m.holds(1)!==says)this.kept=false;return!a.down};const gone=wait(91,f);p.strike=-1;return gone}}
 }
 test("after two feints that it has seen a rival holds on, and each strike that it has seen leap takes one of them back",()=>{
   const says=(turns,rules)=>{const q=shown(rules);let last="";for(const t of turns){t==="B"?q.feint():q.strike();q.wait(60);last+=+q.m.holds(1)}assert.equal(q.m.holds(2),false,"nobody feinted at the other one");return last}
@@ -230,7 +230,7 @@ test("after two feints that it has seen a rival holds on, and each strike that i
   const q=shown();q.feint();q.wait(60);q.feint();q.wait(8);assert.equal(q.m.holds(1),false,"it knows only what it has had time to see");q.wait(60);assert.equal(q.m.holds(1),true)
 })
 test("what the thread says is kept: under a strike at a tight one no rival ever lets go",()=>{
-  let loose=0;for(let seed=1;seed<=60;seed++){const q=shown(RULES,seed),r=shown(RULES,seed);for(const o of[q,r]){o.feint();o.wait(60)}q.feint();q.wait(60);assert.equal(q.m.holds(1),true);assert.equal(q.strike(),false,`seed ${seed}: it let go`);assert.equal(r.m.holds(1),false);loose+=r.strike()}
+  let loose=0;for(let seed=1;seed<=60;seed++){const q=shown(RULES,seed),r=shown(RULES,seed);for(const o of[q,r]){o.feint();o.wait(60)}q.feint();q.wait(60);assert.equal(q.m.holds(1),true);assert.equal(q.strike(),false,`seed ${seed}: it let go`);assert.ok(q.kept,"it says so until the strike is over");q.wait(60);assert.equal(q.m.holds(1),false);assert.equal(r.m.holds(1),false);loose+=r.strike()}
   assert.ok(loose>30,`at a loose one most do: ${loose} of 60`)
 })
 // A match as the page plays it, whose rivals begin to remember at the first touch.
