@@ -7,25 +7,26 @@ export function createView(){
   const swimmer=()=>({x:.5,y:.5,dx:.5,dy:.5,mode:"swim",k:.5,holds:false})
   const view={phase:"off",swimmers:[swimmer(),swimmer(),swimmer()],heart:{x:.5,y:.5,dx:.5,dy:.5,holder:-1,stake:0},line:{on:false,warn:.5,from:-1,x:.5,y:.5,at:.5},
     scores:[0,0,0],leader:-1,petals:.5,beat:.5,time:.5,stream:{time:.5,a:.5,b:.5,bend:.5,wind:.5},word:{text:"",hand:"",dx:.5,dy:.5},winner:-1,over:.5,count:0,
-    events:Array.from({length:EVENTS},()=>({kind:"",who:-1,from:-1,n:0,x:.5,y:.5,ago:.5,size:.5,colours:[0,0,0],at:0}))}
+    events:Array.from({length:EVENTS},()=>({kind:"",who:-1,from:-1,n:0,x:.5,y:.5,ago:.5,size:.5,colours:[0,0,0],at:0,loose:false}))}
   // still: for how many steps nothing has happened and no ring has come.
   let m=null,me=0,still=0,sum=0;const seen=i=>i<0?-1:(i-me+3)%3,running=()=>view.phase==="playing"||view.phase==="held"
   // Where the three and the heart were before the last step: x, y and speed.
   const old=new Float64Array(16),hold=(o,p)=>{old[o]=p.x;old[o+1]=p.y;old[o+2]=p.vx;old[o+3]=p.vy},remember=s=>{for(let i=0;i<3;i++)hold(4*i,s.players[i]);hold(12,s.heart)}
-  function tell(kind,who,from,n,x,y){if(view.count===EVENTS)return null;const e=view.events[view.count++],c=e.colours;e.kind=kind;e.who=seen(who);e.from=seen(from);e.n=n;e.x=x;e.y=y;e.size=0;c[0]=c[1]=c[2]=0;e.at=m.age;return e}
+  function tell(kind,who,from,n,x,y){if(view.count===EVENTS)return null;const e=view.events[view.count++],c=e.colours;e.kind=kind;e.who=seen(who);e.from=seen(from);e.n=n;e.x=x;e.y=y;e.size=0;e.loose=false;c[0]=c[1]=c[2]=0;e.at=m.age;return e}
   const strikes=new Float64Array(3)
   function take(go){
     const told=view.count,s=m.s,p=s.players,h=s.heart,holder=h.tower,stake=h.loose,{cuts,saves,feints}=s,C=s.k.coil*HZ;remember(s);for(let i=0;i<3;i++)strikes[i]=p[i].strike
     const o=go(),now=s.heart
     // A strike that lands is told twice. "touch": it crosses the line, and nobody knows yet what that means. Then the verdict: "theft", or "save", if the other one had let go in time.
     // For one player both come in the same picture. Whoever draws or sounds them must bear some time between them, up to .2 s, and may show rings, a number or a colour only with the verdict.
-    // A heart that was let go of into a strike at the drop is stolen like any other, from the one who let it go.
+    // A heart that was let go of into a strike at the drop is stolen like any other, from the one who let it go. Then loose is true, in both: the rings of that
+    // "free" or "save" are taken back, so whoever still shows them on their way to the score must end that way, or the score is too low by them.
     const robs=!o&&s.cuts>cuts,from=robs&&holder<0?s.spark.from:holder,lost=robs&&holder<0?s.spark.n:stake
-    if(robs)tell("touch",now.tower,from,lost,s.spark.x,s.spark.y)
+    const rob=kind=>{const e=tell(kind,now.tower,from,lost,s.spark.x,s.spark.y);if(e)e.loose=holder<0};if(robs)rob("touch")
     for(let i=0;i<3;i++){const q=p[i],a=strikes[i],b=q.strike
       if(a<0&&b>=0)tell("strike",i,holder,0,q.x,q.y);if(a<C&&b>=C)tell("leap",i,holder,0,q.x,q.y);else if(a>=0&&b<0&&q.tumble)tell("miss",i,-1,0,q.x,q.y);else if(s.feints>feints&&a>=0&&q.tired&&b<0)tell("feint",i,holder,0,q.x,q.y)}
     if(o){const e=tell("opening",o.tower,-1,stake,o.x,o.y);if(e){e.size=o.size;for(let i=0;i<3;i++)e.colours[seen(i)]=o.colours[i]}hold(12,now)}
-    else if(robs)tell("theft",now.tower,from,lost,s.spark.x,s.spark.y)
+    else if(robs)rob("theft")
     else if(holder>=0&&now.tower!==holder){tell(s.saves>saves?"save":"free",holder,-1,stake,old[12],old[13]);if(now.tower>=0)tell("catch",now.tower,-1,0,now.x,now.y)}
     else if(holder<0&&now.tower>=0)tell("catch",now.tower,-1,0,now.x,now.y)
     const all=s.rings[0]+s.rings[1]+s.rings[2];still=told<view.count||all!==sum?0:still+1;sum=all
