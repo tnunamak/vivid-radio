@@ -5,9 +5,9 @@
 // Whatever goes wrong or is left, end() gives the sea its water back at once.
 import {ROOM, MIDDLE, HIGH, highOf} from "./river.js"
 
-export const REST = 6, LAST = 6 // seconds of the open sea before a match is asked for, and how long the end of one stays
+export const REST = 6, LAST = 15, SHORT = 100 // seconds of the open sea before a match is asked for; how long the end of one stays; with less calm water than this left the next match needs other water
 export const FLY = 98 / 60 // seconds a number takes to its owner and on to the score
-const soft = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v) }, COLOURS = ["#ff8f7e", "#6fd6ce", "#f0c84e"], SCORES = [[200, 34], [80, 34], [320, 34]]
+const soft = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v) }, NAMES = ["You", "Blue", "Gold"], COLOURS = ["#ff8f7e", "#6cc9f5", "#f0c84e"], SCORES = [[200, 34], [80, 34], [320, 34]]
 
 /** Where a finger is in the picture of the rules. box: the sea's canvas on the page. high: how much of the plane it shows from top to bottom. */
 export const onPlane = (x, y, box, high) => [200 + (x - box.left - box.width / 2) * high / box.height, MIDDLE + (y - box.top - box.height / 2) * high / box.height]
@@ -21,14 +21,15 @@ export function flight(age, from, to, score) {
 
 /** load() -> {createVisit}: the game. moved(on): somebody has entered, or is home again. now(): real seconds, which also pass while the sea rests. */
 export function createRiver({load, cuesFrom, moved = () => {}, page = window, now = () => performance.now() / 1000}) {
-  const {document} = page, el = (kind, more) => Object.assign(document.createElement(kind), more), style = el("style"), layer = el("div", {id: "river"}), out = el("button", {type: "button", textContent: "×"}), line = el("div", {className: "line", hidden: true})
+  const {document} = page, el = (kind, more) => Object.assign(document.createElement(kind), more), style = el("style"), layer = el("div", {id: "river"}), out = el("button", {type: "button", className: "out", textContent: "×"}), again = el("button", {type: "button", className: "again"}), line = el("div", {className: "line", hidden: true})
   style.textContent = `#river{position:fixed;z-index:1;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font:700 1px/1 system-ui,sans-serif;visibility:hidden}#river.on{visibility:visible}
-#river>span,#river>i{position:absolute;left:0;top:0;transform-origin:0 0;opacity:0;will-change:transform,opacity;white-space:nowrap;font-style:normal;font-variant-numeric:tabular-nums;text-shadow:0 0 3px #14060f,0 1px 6px #14060fcc}
+#river>span,#river>i{pointer-events:none;position:absolute;left:0;top:0;transform-origin:0 0;opacity:0;will-change:transform,opacity;white-space:nowrap;font-style:normal;font-variant-numeric:tabular-nums;text-shadow:0 0 3px #14060f,0 1px 6px #14060fcc}
 #river .stake{color:#4a0713;text-shadow:none}#river .word{color:#fff3ec}#river>i{width:46px;height:46px;border-radius:50%;background:#fff}
-#river>button{position:absolute;left:8px;top:calc(8px + env(safe-area-inset-top));width:48px;height:48px;border:0;border-radius:50%;background:none;color:#fff3ec;font:500 26px/48px system-ui,sans-serif;opacity:.6;text-shadow:0 0 4px #14060f;cursor:pointer}
-#river .line{position:absolute;left:60px;right:4px;max-width:400px;top:calc(8px + env(safe-area-inset-top));display:flex;align-items:center;min-height:48px;pointer-events:none;color:#fff3ec;font:500 13px/1.35 system-ui,sans-serif;text-shadow:0 0 3px #14060f,0 1px 6px #14060f}#river .line[hidden]{display:none}
-#river .line button{flex:none;min-width:44px;height:44px;border:0;padding:0 12px;background:none;color:inherit;cursor:pointer;font:650 13px/44px system-ui,sans-serif;text-decoration:underline;opacity:1;pointer-events:auto}` // the line about the recording: at the top edge beside the button; the final scores make room for it
-  out.setAttribute("aria-label", "To the sea"); layer.append(out, line)
+#river>.out{position:absolute;left:8px;top:calc(8px + env(safe-area-inset-top));width:48px;height:48px;border:0;border-radius:50%;background:none;color:#fff3ec;font:500 26px/48px system-ui,sans-serif;opacity:.6;text-shadow:0 0 4px #14060f;cursor:pointer}
+#river>.again{position:absolute;left:50%;bottom:calc(13% + env(safe-area-inset-bottom));min-width:210px;height:76px;margin-left:-105px;border:0;border-radius:38px;background:#fff3ec;color:#3a0a1c;font:700 28px/76px system-ui,sans-serif;cursor:pointer;visibility:hidden;opacity:0;transform:translateY(16px)}#river.asks>.again{visibility:visible;opacity:1;transform:none;transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.3,1)}
+#river>.line{visibility:hidden;opacity:0;position:absolute;left:60px;right:4px;max-width:400px;top:calc(8px + env(safe-area-inset-top));display:flex;align-items:center;min-height:48px;pointer-events:none;color:#fff3ec;font:500 13px/1.35 system-ui,sans-serif;text-shadow:0 0 3px #14060f,0 1px 6px #14060f}#river>.line[hidden]{display:none}#river.told>.line{visibility:visible;opacity:1;transition:opacity .25s}#river>.line::before{content:"";position:absolute;z-index:-1;left:-60px;width:100vw;top:calc(-8px - env(safe-area-inset-top));bottom:-44px;background:linear-gradient(#14060fd9,#14060fb3 50%,#14060f00)}
+#river .line button{flex:none;min-width:44px;height:44px;border:0;padding:0 12px;background:none;color:inherit;cursor:pointer;font:650 13px/44px system-ui,sans-serif;text-decoration:underline;opacity:1;pointer-events:auto}` // the line about the recording: at the top edge beside the button; on a dark that fades out downwards. The final scores make room for it before it comes
+  out.setAttribute("aria-label", "To the sea"); layer.append(line, out, again)
   // One number: it writes only what has changed, and moves without a new layout.
   const word = (kind, tag = "span") => { const node = el(tag, {className: kind}), it = {node, said: null, dim: -1, hue: ""}; layer.append(node); return it }
   const put = (it, text, x, y, size, dim, hue = "") => {
@@ -36,15 +37,15 @@ export function createRiver({load, cuesFrom, moved = () => {}, page = window, no
     if (text !== null && it.said !== text) it.node.textContent = it.said = text; if (it.hue !== hue) it.node.style.color = it.hue = hue
     it.node.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${size.toFixed(3)}) translate(-50%,-50%)`
   }
-  const scores = [0, 1, 2].map(() => word("score")), stake = word("stake"), said = word("word"), you = word("word"), hand = word("hand", "i"), fly = Array.from({length: 4}, () => ({...word("fly"), who: 0, n: 0, from: [0, 0], at: -9}))
-  for (const it of [...scores, stake, said, you, ...fly]) it.node.style.fontSize = "40px" // drawn large and made smaller, so that a number that grows stays sharp
+  const scores = [0, 1, 2].map(() => word("score")), stake = word("stake"), said = word("word"), you = word("word"), told = word("told"), hand = word("hand", "i"), fly = Array.from({length: 4}, () => ({...word("fly"), who: 0, n: 0, from: [0, 0], at: -9}))
+  for (const it of [...scores, stake, said, you, told, ...fly]) it.node.style.fontSize = "40px" // drawn large and made smaller, so that a number that grows stays sharp
   document.head.append(style); document.body.append(layer)
 
   const radio = {id: "", rows: null, at: 0, playing: false}, box = {left: 0, top: 0, width: 1, height: 1}, OFF = {phase: "off", events: [], count: 0}
   let visit = null, coming = null, view = OFF
   let world = null, on = false, calm = 0, clock = null, t = 0, turn = 0, early = null, since = 0, turnOf = 0
   /** What the sea's half reads (river.js). */
-  const part = {shown: 0, high: HIGH, heart: {x: 200, y: MIDDLE, r: 20}, news: false, step: () => view}
+  const part = {shown: 0, high: HIGH, heart: {x: 200, y: MIDDLE, r: 20}, us: null, news: false, step: () => view}
   function notice() { for (let j = 0; j < view.count; j++) { const e = view.events[j]; if (e.kind === "theft" || e.kind === "save" || e.kind === "free" || e.kind === "opening" && e.who >= 0) if (e.n > 0) { const f = fly[turn++ % fly.length]; f.who = e.who; f.n = e.n; f.from[0] = e.x; f.from[1] = e.y; f.at = t; f.own = e.kind === "save" || e.kind === "free" } } }
   function lay() { const b = world.canvas.getBoundingClientRect(); box.left = b.left; box.top = b.top; box.width = b.width; box.height = b.height; part.high = highOf(b.width / b.height) }
   async function enter() {
@@ -53,24 +54,36 @@ export function createRiver({load, cuesFrom, moved = () => {}, page = window, no
     if (!on || mine !== turnOf) return
     view = visit.view; world.water.river = part; visit.begin({room: ROOM}, world.water.match)
   }
+  /** Another match, in the same calm water if enough of it is left. */
+  function once() {
+    if (!on || view.phase !== "over") return
+    since = 0; for (const f of fly) f.at = -9; const water = world.water.match; visit.begin({room: ROOM}, water); if (water.ends - world.frame.t < SHORT) { visit.stop(); visit.begin({room: ROOM}, water) }
+  }
+  again.onclick = once
   function end() {
     if (!on) return
     on = false; calm = 0; early = null; visit?.stop(); view = OFF; if (world) world.water.river = null; layer.classList.remove("on"); document.body.classList.remove("atDoor"); moved(false)
   }
   const touch = (letter, e) => !!visit && on && visit.touch(letter, ...onPlane(e.clientX, e.clientY, box, part.high), e)
-  const down = e => { if (!on || e.target === out || line.contains(e.target)) return; if (view.phase === "over") { if (view.over > 1.5) end(); return } if (!touch("d", e)) { if (view === OFF || view.phase === "asking") early = e } else try { layer.setPointerCapture(e.pointerId) } catch { /* the finger has gone already */ } }
+  const down = e => { if (!on || e.target === out || line.contains(e.target)) return; if (view.phase === "over" || again === e.target) return; if (!touch("d", e)) { if (view === OFF || view.phase === "asking") early = e } else try { layer.setPointerCapture(e.pointerId) } catch { /* the finger has gone already */ } }
   const up = letter => e => { if (early?.pointerId === e.pointerId) early = null; touch(letter, e) }
   layer.addEventListener("pointerdown", down); layer.addEventListener("pointermove", e => touch("m", e)); layer.addEventListener("pointerup", up("u")); layer.addEventListener("pointercancel", up("c")); out.onclick = end
   const hidden = () => { if (document.hidden) end() }; document.addEventListener("visibilitychange", hidden)
 
+  const kept = {}, turnOn = (name, yes) => { if (kept[name] !== yes) layer.classList[(kept[name] = yes) ? "add" : "remove"](name) }
   function numbers() {
     const k = box.height / part.high, at = (x, y) => onPage(x, y, box, part.high), show = part.shown, waits = view.phase === "ready" || view.phase === "asking", edge = MIDDLE - part.high / 2 + (out.offsetTop - 8 + (view.phase === "over" ? 52 * soft(view.over / .2) : 0)) / k; let first = -1, best = 0
     const held = [0, 0, 0]; for (const f of fly) if (t - f.at < FLY) held[f.who] += f.n
     for (let i = 0; i < 3; i++) { const n = view.scores[i] - held[i]; if (n > best) { best = n; first = i } }
-    for (let i = 0; i < 3; i++) { const [x, y] = at(SCORES[i][0], edge + SCORES[i][1]), won = view.phase === "over" && view.winner === i, large = won ? 1 + .9 * soft(view.over / .6) : 1; put(scores[i], String(view.scores[i] - held[i]), x, y + (large - 1) * 34 * k, (i === first ? 30 : 22) / 40 * k * large, waits ? 0 : show, COLOURS[i]) }
+    for (let i = 0; i < 3; i++) { const [x, y] = at(SCORES[i][0], edge + SCORES[i][1]), best = view.phase === "over" ? view.winner : first; put(scores[i], String(view.scores[i] - held[i]), x, y, (i === best ? 36 : 21) / 40 * k, waits ? 0 : show, COLOURS[i]) }
     const {heart} = part, [hx, hy] = at(heart.x, heart.y - 1); put(stake, String(view.heart.stake), hx, hy, (view.heart.stake > 99 ? 19 : 24) / 40 * k, view.heart.stake > 0 && view.heart.holder >= 0 ? show : 0)
-    for (const f of fly) { const age = t - f.at; if (age >= FLY) { put(f, null, 0, 0, 1, 0); continue } const p = view.swimmers[f.who], mine = at(p.x, p.y - 44), [x, y, s] = flight(age, f.own ? mine : at(...f.from), mine, at(SCORES[f.who][0], edge + SCORES[f.who][1])); put(f, "+" + f.n, x, y, 38 / 40 * k * s, show, COLOURS[f.who]) }
-    if (waits) { const p = view.swimmers[0], [x, y] = at(p.x + (p.x > 260 ? -80 : 80), p.y - 6); put(you, "You", x, y, 34 / 40 * k, show) } else put(you, null, 0, 0, 1, 0)
+    for (const f of fly) { const age = t - f.at; if (age >= FLY) { put(f, null, 0, 0, 1, 0); continue } const p = (part.us ?? view.swimmers)[f.who], mine = at(p.x, p.y - 44), [x, y, s] = flight(age, f.own ? mine : at(...f.from), mine, at(SCORES[f.who][0], edge + SCORES[f.who][1])); put(f, "+" + f.n, x, y, 38 / 40 * k * s, show, COLOURS[f.who]) }
+    if (waits) { const p = (part.us ?? view.swimmers)[0], [x, y] = at(p.x + (p.x > 260 ? -80 : 80), p.y - 6); put(you, "You", x, y, 34 / 40 * k, show) } else put(you, null, 0, 0, 1, 0)
+    // The end: who has won and by how much, and one thing to do. Whoever has lost can go on at once.
+    const over = view.phase === "over", {winner} = view, comes = over ? soft((view.over - (winner ? .3 : .8)) / .2) : 0, looks = view.phase === "asking" && !world.water.match?.ready && since > 1
+    if (over) { const s = view.scores, more = s[winner] - Math.max(...s.filter((n, i) => i !== winner)), next = visit.career?.evening, [x, y] = at(200, 470); put(told, NAMES[winner] + " won" + (more > 0 ? " by " + more : ""), x, y, 38 / 40 * k, comes, COLOURS[winner]); again.textContent = next > visit.match.s.evening ? "Evening " + next : "Again" }
+    else { const [x, y] = at(200, 560); put(told, "Looking for calm water", x, y, 24 / 40 * k, looks ? 1 : 0, "#fff3ec") }
+    turnOn("asks", comes > 0); turnOn("told", !over || view.over > .4)
     // The words of a first match, and the finger that shows what they mean.
     const w = view.word; if (w.text !== lesson) { lesson = w.text; read = t } if (!w.text || view.phase !== "playing" && view.phase !== "ready") { put(said, null, 0, 0, 1, 0); put(hand, null, 0, 0, 1, 0); return }
     const a = (t - read) % 1.1 / 1.1, e = a * a * (3 - 2 * a), moves = w.hand === "swipe" || w.hand === "drag", [x, y] = at(200, 598), [fx, fy] = at(200 + (moves ? (e - .5) * 80 * w.dx : 0), 668 + (moves ? (e - .5) * 80 * w.dy : w.hand === "lift" ? -34 * e : w.hand === "hold" ? -26 * Math.max(0, 1 - 3 * a) : 0)), in_ = Math.min(1, (t - read) * 8) * show
@@ -93,8 +106,9 @@ export function createRiver({load, cuesFrom, moved = () => {}, page = window, no
       since += dt; if (view === OFF) { if (since > 20) end(); return } // the game is still on its way
       if (view.phase === "off") return end()
       lay(); if (early && view.phase === "ready") { touch("d", early); early = null }
+      if (view.phase === "over") for (const f of fly) f.at -= 4 * dt // the last ones hurry: what has been won stands there with who has won
       numbers(); if (view.phase === "asking") { if (world.water.match?.refused || since > 40) end() } // no free water, or a song that nobody knows
-      else if (view.phase === "over" && view.over > LAST) end()
+      else if (view.phase === "over" && (view.over > LAST || world.water.match.ends - now < 1)) end()
     },
     dispose() { end(); document.removeEventListener("visibilitychange", hidden); layer.remove(); style.remove() },
   }
