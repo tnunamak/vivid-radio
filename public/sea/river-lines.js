@@ -25,10 +25,10 @@ void main(){ float d=vD.x,run=vD.y,bend=9.*sin(run*.013+d*.03)+4.*sin(run*.031);
   const at = [], idx = []; for (let k = 0; k < RIBBONS; k++) for (let i = 0; i <= SEG; i++) { at.push(i / SEG, -1, k, i / SEG, 1, k); if (i < SEG) { const b = (k * (SEG + 1) + i) * 2; idx.push(b, b + 1, b + 2, b + 2, b + 1, b + 3) } }
   const strips = new THREE.BufferGeometry(); strips.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); strips.setIndex(idx)
   // One ribbon is four of uL: A = its first and last point; B = the point it is drawn towards, and both widths; C = colour and strength;
-  // D = its kind, two numbers of that kind (a line: place and strength of the white; a sign: how far its arrowheads are and how many), and how far a sign has come.
+  // D = its kind, two numbers of that kind (a line: place and strength of the white, and last how much of a longer line is missing here, so that the white is the same on two halves; a sign: how far its arrowheads are and how many), and how far a sign has come.
   const ribbons = new THREE.Mesh(strips, new THREE.ShaderMaterial({...over, depthTest: false,
     vertexShader: PLACE + `uniform vec4 uL[${RIBBONS * 4}]; varying vec2 vS; varying vec4 vC,vK; void main(){int k=int(position.z+.5)*4; vec4 A=uL[k],B=uL[k+1],D=uL[k+3]; vC=uL[k+2]; vK=D; float t=position.x,v=1.-t; vS=position.xy;
-      vec2 p=A.xy*v*v+B.xy*2.*v*t+A.zw*t*t,d=normalize((B.xy-A.xy)*v+(A.zw-B.xy)*t+vec2(1e-4,0.)); float w=mix(B.z,B.w,t); if(D.x<.5)w+=w*2.2*D.z*exp(-(t-D.y)*(t-D.y)/.0256);
+      vec2 p=A.xy*v*v+B.xy*2.*v*t+A.zw*t*t,d=normalize((B.xy-A.xy)*v+(A.zw-B.xy)*t+vec2(1e-4,0.)); float w=mix(B.z,B.w,t); if(D.x<.5){float part=1.-D.w,off=(t-D.y)*part; w+=w*2.2*D.z*part*exp(-off*off/.0256);}
       gl_Position=vC.a>0.?projectionMatrix*viewMatrix*vec4(at3(p+vec2(-d.y,d.x)*w*position.y,0.),1.):vec4(2.,2.,2.,1.);}`,
     fragmentShader: `uniform float uShow; varying vec2 vS; varying vec4 vC,vK; void main(){ float x=abs(vS.y),t=vS.x,r=length(vec2(vS.y,1.-2.*t)),cover=.95; vec3 c=vC.rgb; float a=vC.a;
       if(vK.x<.5){ float body=1.-smoothstep(.70,.95,x),run=1.-smoothstep(vK.z*1.05-.12,vK.z*1.05,abs(t-vK.y)); c=mix(c*(1.+.7*exp(-x*x*8.)),vec3(3.2,3.,2.6),run*step(.001,vK.z)); a*=body; }
