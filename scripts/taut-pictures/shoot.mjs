@@ -8,14 +8,14 @@ try { for (const job of jobs) { const page = await browser.newPage(), name = job
   await page.route("**/*", r => { const p = new URL(r.request().url()).pathname, body = body => r.fulfill({body, contentType: "text/javascript"}), file = f => existsSync(f) ? body(readFileSync(f)) : r.fulfill({status: 404})
     if (p === "/") return r.fulfill({contentType: "text/html", body: '<!doctype html><script type="importmap">{"imports":{"three":"/three.js","/vendor/three-160.module.js":"/three.js"}}</script><canvas id="a"></canvas>'})
     if (p.startsWith("/save/")) { writeFileSync(join(out, p.slice(6)), Buffer.from(r.request().postData().split(",")[1], "base64")); return r.fulfill({body: "ok"}) }
-    if (p === "/play.js") return file(join(import.meta.dirname, "play.js"))
+    if (p === "/play.js" || p === "/real.js") return file(join(import.meta.dirname, p.slice(1)))
     if (p === "/three.js") return file(ROOT + "/node_modules/three/build/three.module.js")
     if (p.startsWith("/s/")) return file(ROOT + "/public/sea/" + p.slice(3))
     if (p.startsWith("/play/")) return file(ROOT + p)
     return r.fulfill({status: 404}) })
   await page.goto("https://reef.invalid/")
   console.log(job, await page.evaluate(async ([name, which, sea, match, who, side, look]) => {
-    const {createSea, SILENCE} = await import("/s/sea.js"), calm = await import("/s/calm.js"), part = await import("/s/river.js"), {scene} = await import("/play.js"), t0 = performance.now()
+    const {createSea, SILENCE} = await import("/s/sea.js"), calm = await import("/s/calm.js"), part = await import("/s/river.js"), {scene} = await import("/play.js"), {real} = await import("/real.js"), t0 = performance.now()
     const row = i => { const b = i % 33, k = Math.exp(-b / 6), w = .5 + .5 * Math.sin(i / 200); return {...SILENCE, kick: k, low: .3 + .3 * k, air: .3 + .2 * w, pres: .4, beat: b === 0, hitKick: k, level: .55, airy: .4, harmonic: .5, intimacy: .3} }
     const W = 412, H = 860, s = createSea({canvas: document.getElementById("a"), width: W, height: H, quality: "phone", seed: +sea, plan: Array.from({length: 12000}, (_, i) => row(i)), doors: {calm, river: part}}), m = s.water.match, z = H / part.highOf(W / H)
     const say = w => console.log(`${name} ${((performance.now() - t0) / 1000).toFixed(0)} s: ${w}`); say("built")
@@ -27,6 +27,10 @@ try { for (const job of jobs) { const page = await browser.newPage(), name = job
     const tick = async () => { s.step(row(i++)); if (i % 60 === 0) await new Promise(r => setTimeout(r)) }
     await tick(); say("first step"); while (i < 8 * 60) await tick(); say("8 s of sea")
     while (m.state !== "ready") { m.ask({seconds: 60, room: part.ROOM}); await tick(); if (i > 90 * 60) return "no calm water" }
+    if (which === "real") { // which:sea:match:frames,... : a whole real match with a finger
+      const at = who.split(",").map(Number); p = real({seed: +match}); s.water.river = p.river; say("calm water"); let n = 0
+      for (let k = 1; k <= at.at(-1); k++) { p.run(); await tick(); if (at.some(x => x - k >= 0 && x - k < 2)) s.draw(); if (at.includes(k)) { n++; await save(`${name.split("_").slice(0, 3).join("_")}-${String(n).padStart(2, "0")}-${k}.png`); say(`frame ${k}: heart at ${p.s.heart.tower}, holds on ${+p.s.memory.holds(1)}${+p.s.memory.holds(2)}, my strike ${p.s.players[0].strike.toFixed(0)}, robbed ${p.s.cuts}`) } }
+      return `${n} pictures, ${m.state}, ${JSON.stringify(p.marks)}` }
     // When the strike begins is known only when it comes, so the scene is played once beforehand, without a sea.
     const make = () => scene({which, seed: +match, who: +who, side: +side}), q = make(); let first = 0; while (q.at < 0 && first < 900) { q.run(); first++ } for (let j = 0; j < 90; j++) q.run(); if (!q.log.includes(which === "tight" ? "theft0" : "miss0")) return "not the strike of this film: " + q.log
     p = make(); s.water.river = p.river; say("calm water"); const from = i, picks = look ? [-1] : [-42, -28, -14, -1, 5, 9, 14, 18, 22, 30], last = first + picks.at(-1) * 2; let n = 0

@@ -1,6 +1,2 @@
-film loose:5:4:1:1
-film tight:5:4:1:1
-film loose:11:5:2:-1
-film tight:11:5:2:-1
-film loose:3:3:2:1
-film tight:3:3:2:1
+film real:5:2:712,735,765,780,800,812,824,832
+film real:11:8:270,300,345,378,920,945,1000,1012
