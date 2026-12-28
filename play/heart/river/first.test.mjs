@@ -1,11 +1,12 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import{HZ,leaping}from"./rules.mjs"
-import{matchFrom}from"./song.mjs"
+import{planOf,matchFrom}from"./song.mjs"
 import{play,after}from"./match.mjs"
 import{says,pace,DONE}from"./first.mjs"
 import{createThumb}from"./thumb.mjs"
-const song=matchFrom({secs:200,beats:Array.from({length:330},(_,i)=>1+i*.6),cues:[35,70,105].map(t=>({t,size:.7}))})
+// It opens for the first time when the first lesson is long over.
+const song=matchFrom(planOf({secs:200,beats:Array.from({length:330},(_,i)=>1+i*.6),cues:[26,70,105].map(t=>({t,size:.7}))}))
 // The same thumb in many first matches. each(m, seconds) sees every picture, before(m) every step.
 function first(seed,{teach=1,style="person",reads=.7,each=()=>{},before=()=>{}}={}){
   const m=play({seed,evening:teach===2?3:1,teach,...song}),th=createThumb(style,seed*7,{reads});m.send("d",200,660);for(let n=0;!m.s.over&&n<60*120;n++){th.look(m,1/60);m.run(1/60,undefined,go=>{th.step(m);before(m);return go()});each(m,n/60)}return m

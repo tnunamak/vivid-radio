@@ -6,11 +6,11 @@ import{pack,unpack}from"../../kit/tape.mjs"
 import{createDesk}from"../../next/desk.mjs"
 import{GAMES,rulesOf}from"../../next/games.mjs"
 import{HZ}from"./rules.mjs"
-import{matchFrom}from"./song.mjs"
+import{planOf,matchFrom}from"./song.mjs"
 import{pace}from"./first.mjs"
 import{start,step,play,after,lessonFor,recorded}from"./match.mjs"
 import{createThumb}from"./thumb.mjs"
-const song=(T,...cues)=>({secs:200,beats:Array.from({length:Math.floor(198/T)},(_,i)=>1+i*T),cues:cues.map(t=>({t,size:.7}))}),usual=matchFrom(song(.6,35,70,105)),long=matchFrom(song(.46,30,75,139))
+const song=(T,...cues)=>({secs:200,beats:Array.from({length:Math.floor(198/T)},(_,i)=>1+i*T),cues:cues.map(t=>({t,size:.7}))}),usual=matchFrom(planOf(song(.6,35,70,105))),long=matchFrom(planOf({...song(.46),cues:[[49,.7],[94,.3],[139,1]].map(([t,size])=>({t,size}))}))
 // A thumb plays to a song, 60 pictures a second. each: after every picture; true ends it there.
 function perform(m,seed,each=()=>false,{style="person",reads=.7,dt=1/60}={}){const th=createThumb(style,seed,{reads});m.send("d",200,660);for(let n=0;!m.s.over&&n<60*160;n++){th.look(m,dt);m.run(dt,undefined,go=>{th.step(m);return go()});if(each(n))return m}return m}
 GAMES.river={name:"River",folder:"../heart/river",load:()=>import("./match.mjs"),...recorded}
