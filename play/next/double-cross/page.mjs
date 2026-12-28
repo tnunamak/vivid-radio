@@ -21,6 +21,7 @@ import { ended, finale } from "./last.mjs";
 import { NAME } from "./name.mjs";
 import { MADE, crossed, cut } from "./notes.mjs";
 import { STANDS, opening } from "./title.mjs";
+import { opening as clockOf } from "../../kit/opening.mjs";
 
 const RISES = [1, 3, 5, 6, 8, 10, 13]; // The rings of the last ending, each higher than the one before.
 const WON = [5, 8, 10, 12]; // It sounds when the number is enough.
@@ -56,11 +57,10 @@ const none = [], names = namesOf("doublecross"), [ice, fire] = rolesOf("doublecr
 let watch = marks(), story = tale(); // What the drawing at the end is made of.
 const look = { clock: 0, spines: null, tails: null, effects: null, whose: null, marks: [], end: null, started: false, calm };
 // The name is written once, when the page is opened, and leaves at the first touch, which counts for the match or the lesson as if no name were there.
-const title = opening(NAME); let shown = 0, left = null; // Seconds of it that were seen, and how many when it was touched.
+const title = opening(NAME);
 document.title = NAME; canvas.setAttribute("aria-label", NAME + ". " + canvas.getAttribute("aria-label"));
 const seen = () => look.title !== undefined; // A touch before the first picture cannot send away a name that nobody saw. If it began a match, that goes on without the name.
-for (const type of ["pointerdown", "click"]) document.addEventListener(type, e => { if (seen() && (type !== "click" || e.target.closest("button"))) left ??= shown; }, true); // Also for a button, and before it is heard there.
-const stands = () => !!look.title && left === null && (calm || shown >= STANDS); // It lies still, and nobody has touched it.
+const written = clockOf(seen), stands = () => !!look.title && written.left === null && (calm || written.shown >= STANDS); // It lies still, and nobody has touched it.
 
 // These are the actual page strokes, in the same format as run().
 export function recording() { return { seed, level: s.level, force: s.force, shy: s.shy, evening: s.evening, logs: [pack(log)], ticks: s.tick }; }
@@ -71,7 +71,7 @@ const mine = () => numbers(s).loyal ? new Map(s.fish.filter(f => f.whose !== und
 const place = (x, y) => { const box = canvas.getBoundingClientRect(); return [box.left + x * box.width / W, box.top + y * box.height / H]; };
 const lesson = createLesson({
   name: "doublecross", canvas: () => canvas, calm, wake: "Beat Red!", ...first, say: s => first.say(kept?.s ?? s),
-  place, alone: true, opens: () => calm || s.evening ? 0 : 1000 * (STANDS - shown), // One thing at a time: first the name, then the hand.
+  place, alone: true, opens: () => calm || s.evening ? 0 : 1000 * (STANDS - written.shown), // One thing at a time: first the name, then the hand.
   clear: () => stands() ? { top: place(0, 600)[1].toFixed(1) + "px" } : null, // Below the name and the hand. Without the name the words have its place.
   match: () => real ?? s, begin: wait => restart(wait), renew: (uses, wait) => restart(wait, uses), done: () => restart(),
   // The hand swims with a copy of the sea. Over a match that waits its clock stands, so Red never wakes, and nobody scores.
@@ -310,8 +310,8 @@ function frame(now) {
     sound.place(e.x / 200 - 1);
     sound.play("drop", (e.side ? 2 : 7) + e.sounded++, .15);
   }
-  if (!seen() && started && !real) left = 0;
-  shown += dt; look.title = s.evening ? null : title(shown, left === null ? null : shown - left, calm); /* An evening says its own rule there. */ document.body.classList.toggle("opens", !!look.title); document.body.classList.toggle("stands", stands());
+  if (!seen() && started && !real) written.leave(0);
+  written.pass(dt); look.title = s.evening ? null : title(written.shown, written.gone, calm); /* An evening says its own rule there. */ document.body.classList.toggle("opens", !!look.title); document.body.classList.toggle("stands", stands());
   look.clock = clock; look.spines = spines; look.tails = tails;
   look.effects = effects; look.started = started && !hint || !!real; look.burns = s.cut ? clamp((performance.now() - lit - 450) / 700, 0, 1) : +!real; // Nothing burns before that is taught.
   look.practice = !!real; look.level = !look.started && (!kept || hint) && !lesson.waiting && !(said && s.evening); /* "Beat Red!" has that place. */ look.quiet = !!real || !!kept; // A score that falls back to nothing would look lost, and what the hand catches in its copy is nobody's.
