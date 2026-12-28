@@ -61,7 +61,7 @@ export function createRiver({load, sound, cuesFrom, moved = () => {}, page = win
   }
   async function enter() {
     const mine = ++turnOf; on = true; since = 0; for (const f of fly) f.at = -9
-    try { const {createVisit, withSound} = await (coming ??= load()); if (!on || mine !== turnOf) return; if (!visit) { const sounds = withSound && sound, plain = createVisit({cuesFrom, line, sound: sounds || null}); visit = sounds ? withSound(plain, {...sound, bands: () => radio.bands}) : plain } } catch { coming = null; if (mine === turnOf) end(); return } // a weak signal: the sea stays as it is
+    try { const {createVisit, withSound} = await (coming ??= load()); if (!on || mine !== turnOf) return; if (!visit) { const sounds = withSound && sound, plain = createVisit({cuesFrom, line, sound: sounds || null, readable: () => here}); visit = sounds ? withSound(plain, {...sound, bands: () => radio.bands}) : plain } } catch { coming = null; if (mine === turnOf) end(); return } // a weak signal: the sea stays as it is
     view = visit.view; world.water.river = part; visit.begin({room: ROOM}, world.water.match)
   }
   /** The water is there. Until then the first match is looked for unseen, which can take a minute, and whoever listens keeps the sea as it is. */

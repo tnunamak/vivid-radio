@@ -10,6 +10,7 @@ import{createBridge}from"./bridge.mjs"
 // it remembers where the player stands, records the matches, and says so beforehand, with the switch. The recorder, the switch and the phone's memory are those of that page, and what is chosen here holds there.
 //
 //   const visit=createVisit({cuesFrom,line})   line: an empty element over the water, which gets a sentence and a button and is hidden while a match runs
+//                                              readable: ()=>is what stands over the water to be seen at all? The page may look for calm water before anybody sees a match
 //                                              sound: {context,volume} as for withSound (sound.mjs), so that a recording says whether the match could be heard; nothing if it has no sounds
 //   visit.begin({room},water.match)            somebody enters, or wants another match
 //   visit.touch, picture, stop, view, stream   as on the bridge
@@ -26,7 +27,7 @@ const browser=()=>import("../../kit/recorder.mjs").then(({createRecorder})=>hear
   about:()=>({page:"next",sea:true,w:innerWidth,h:innerHeight,ratio:Math.round((devicePixelRatio||1)*100)/100,touch:navigator.maxTouchPoints>0,installed:matchMedia("(display-mode: standalone)").matches||navigator.standalone===true,calm:matchMedia("(prefers-reduced-motion: reduce)").matches}),
   post:(text,late,signal)=>{const to=new URL("api/trace"+(late?"?late":""),HERE).href;try{return fetch(to,{method:"POST",headers:{"content-type":"application/json"},body:text,keepalive:text.length<6e4,signal}).then(r=>r.status)}catch{return navigator.sendBeacon?.(to,new Blob([text],{type:"application/json"}))?204:0}}}))
 /** load: gives a function that makes the recorder, which gets how to ask about the sound. */
-export function createVisit({cuesFrom,line=null,sound=null,load=browser}){
+export function createVisit({cuesFrom,line=null,sound=null,readable=()=>true,load=browser}){
   const bridge=createBridge({cuesFrom}),{view}=bridge,consent=consentOf(keep),memory=saved("river",1,read,both),desk=createDesk({keep}),page=()=>bridge.match
   const waits=()=>view.phase==="asking"||view.phase==="ready",runs=()=>view.phase==="playing"||view.phase==="held"
   // make, recorder: how to make one, and the one there is. joined: it hears of this match. seen: how long the line could be read.
@@ -45,7 +46,7 @@ export function createVisit({cuesFrom,line=null,sound=null,load=browser}){
     text.textContent=now;button.textContent=label;seen=0
   }
   function tell(dt){
-    if(!line)return;const on=waits()||view.phase==="over"
+    if(!line)return;const on=(waits()||view.phase==="over")&&readable()
     if(on&&make&&!recorder)try{recorder=make(hears);join()}catch{make=null}
     // The time before it was there does not count, nor does a long picture, in which nobody could read.
     const shows=!!recorder&&on;if(!shows||line.hidden)seen=0;else seen+=Math.min(.25,dt)

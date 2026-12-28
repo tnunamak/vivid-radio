@@ -24,10 +24,10 @@ globalThis.document={hidden:false,createElement:name=>new Element(name),addEvent
 const{createVisit,read,both}=await import("./visit.mjs"),settled=()=>new Promise(r=>setTimeout(r,5))
 const rows=Array.from({length:12000},(_,n)=>({beat:n%36===0,level:.5}));rows.cues=[30,60,95].map(t=>({t,size:.7}));while(!warm());
 let now=0,phones=0
-function phone({line=new Element("p"),off=false,has=null,seed=3,sound=null}={}){
+function phone({line=new Element("p"),off=false,has=null,seed=3,sound=null,readable}={}){
   const number=(++phones).toString(16).padStart(16,"0"),disk=globalThis.localStorage=new Disk(),page=keepOn(disk),site=[],made=[];if(has)page.set("progress:river",{v:1,...has});page.set("phone",number);if(off)consentOf(keep).turn(false)
   const load=async()=>hears=>{const r=createRecorder({...hears,keep,shelf:disk,clock:()=>1e12+now*1000,every:()=>{},wait:()=>{},post:async text=>{const body=JSON.parse(text);assert.ok(pieceOk(body),"the site would refuse this: "+text.slice(0,300));site.push({...body,at:new Date(1e12+now*1000).toISOString()});return 204}});made.push(r);return r}
-  const visit=createVisit({cuesFrom:r=>r.cues,line,load,sound}),sea={ready:false,ends:0,held:0,ask({seconds}){this.held=1;this.ends=now+seconds;this.ready=true},give(){this.held=0;this.ready=false}},radio={id:"a",rows,at:0,playing:true}
+  const visit=createVisit({cuesFrom:r=>r.cues,line,load,sound,readable}),sea={ready:false,ends:0,held:0,ask({seconds}){this.held=1;this.ends=now+seconds;this.ready=true},give(){this.held=0;this.ready=false}},radio={id:"a",rows,at:0,playing:true}
   const q={visit,number,line,disk,page,site,made,sea,radio,
     /** Pictures for so long, with a thumb if somebody plays. */
     async pass(secs,thumb=null,until=()=>false){const player={get s(){return visit.match.s},send:(l,x,y)=>visit.touch(l,x,y)};for(const to=now+secs;now<to&&!until();){now+=1/60;radio.at+=1/60;if(thumb&&visit.view.phase==="playing"){thumb.look(player,1/60);thumb.step(player);thumb.step(player)}visit.picture(now,radio)}},
@@ -53,6 +53,10 @@ test("who touches the water before the line could be read is not recorded; the n
   q.visit.begin({seed:5},q.sea);await q.pass(.3);await q.play(3);q.visit.stop();[visit]=await q.told();assert.deepEqual(visit.runs.map(r=>r.seed),[4])
   // One long picture is not time to read.
   const slow=phone();await slow.enter();now+=3;slow.radio.at+=3;slow.visit.picture(now,slow.radio);await slow.pass(.1);await slow.play(3);slow.visit.stop();assert.equal((await slow.told())[0].runs.length,0)
+})
+test("a line that stands where nobody can see it yet has told nobody anything: no recorder, and no time to read it",async()=>{
+  let seen=false;const q=phone({readable:()=>seen});await q.enter();await q.pass(20);assert.equal(q.made.length,0);assert.equal(q.line.hidden,true);seen=true;await q.pass(.5);assert.equal(q.line.hidden,false);await q.play(3);q.visit.stop();assert.equal((await q.told())[0].runs.length,0,"touched before it could be read")
+  seen=false;q.visit.begin({seed:4},q.sea);await q.pass(20);seen=true;await q.pass(1.5);await q.play(3);q.visit.stop();assert.deepEqual((await q.told())[0].runs.map(r=>r.seed),[4])
 })
 test("without a line, and before somebody enters, there is no recorder",async()=>{
   const q=phone({line:null});await q.enter();await q.pass(2);await q.play(5);assert.equal(q.visit.view.phase,"playing");q.visit.stop();assert.equal(q.made.length,0);assert.equal(q.site.length,0)
