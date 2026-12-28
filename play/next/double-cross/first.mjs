@@ -73,7 +73,7 @@ export function tag(s, wide, high) {
 }
 const GAP = 11, FIN = 6; // Half the height of the swimmer, and half the length of a little fish.
 
-export const say = s => s.cut ? "Cut Red's burning line!" : ready(s) ? "Cross your trail!" : "Loop the fish!";
+export const say = s => s.cut ? "Cut Red's glowing line!" : ready(s) ? "Cross your trail!" : "Loop the fish!";
 // The loop that the match opens with, three quarters round its fish, and nobody has swum yet.
 const ready = s => !s.score[0] && s.needles[0].wake.at(-1).d < 420;
 
@@ -106,7 +106,7 @@ function through(s) {
 export function judge(s, how) {
   if (s.cut) {
     const e = s.events.find(e => e.kind === "snap" && !e.by), n = s.needles[0]; if (e) return { yes: "Cut! Fish are free!", x: e.x, y: e.y, shape: e.dead };
-    return how.up >= 75 && how.far > 30 && !s.line?.way.length ? { no: "Cut where it burns!", x: n.x, y: n.y } : null;
+    return how.up >= 75 && how.far > 30 && !s.line?.way.length ? { no: "Cut where it glows!", x: n.x, y: n.y } : null;
   }
   const e = s.events.find(e => e.kind === "loop" && !e.side), n = s.needles[0];
   if (e?.catch.length) return { yes: "Looped " + e.catch.length + "! +" + e.catch.length, x: e.x, y: e.y, shape: e.polygon.concat(e.polygon[0]), next: true, again: 1500 };
@@ -145,7 +145,7 @@ function hunted(s) {
   return !!it && it.polygon.some(p => Math.hypot(p.x - eye.x, p.y - eye.y) < 20);
 }
 export const ideas = [
-  { id: "cut", text: "Cut Red's burning line!", when: chance, did: s => s.events.some(e => e.kind === "snap" && !e.by) },
+  { id: "cut", text: "Cut Red's glowing line!", when: chance, did: s => s.events.some(e => e.kind === "snap" && !e.by) },
   { id: "close", text: "Close it fast!", when: s => s.cpu?.plan === "look" && hunted(s), holds: hunted, did: s => cuts(s) && mine(s)?.catch.length > 0 },
   { id: "more", text: "Loop two schools!", when: s => !s.over && s.score[0] >= 6 && mine(s)?.catch.length > 0 && mine(s).catch.length < 6, did: s => mine(s)?.catch.length > 6 },
 ];

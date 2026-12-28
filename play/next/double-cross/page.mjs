@@ -6,14 +6,14 @@ import { createLesson } from "../../kit/lesson.mjs";
 import { asked, ladder } from "../../kit/shelf.mjs";
 import { saved, whole } from "../../kit/progress.mjs";
 import { namesOf, rolesOf } from "../../kit/roles.mjs";
-import { climb, station } from "./red.mjs";
+import { BEHIND, climb, station } from "./red.mjs";
 import * as rank from "./rank.mjs";
 import * as first from "./first.mjs";
 import * as dusk from "./evening.mjs";
 import { LAST, crown } from "./crown.mjs";
 import { claims } from "./wake.mjs";
 import { PLACE, ending, tale } from "./drawing.mjs";
-import { FREE, marks } from "./sight.mjs";
+import { FREE, glows, marks } from "./sight.mjs";
 import { draw } from "./water.mjs";
 import { createScene, free } from "./scene.mjs";
 import { ended, finale } from "./last.mjs";
@@ -32,12 +32,13 @@ let seed = query.has("seed") ? Number(query.get("seed")) | 0 : crypto.getRandomV
 // A win goes one level up, a clear one two, and two losses in a row one down. cut: this phone has seen how a line is cut, so Red may do it too.
 // shown: how often it was to be shown that. scars: how many Reds were ever beaten or left out, and it never falls. told: somebody has said what a scar is.
 // best: the biggest win over any Red, for the words say no less. Phones from before hold one for each Red, and the highest of those is it.
+// left: a match was left while Red was far ahead, or this one would be. The next Red is easier, and nothing else comes of it.
 // strong: how strong this hand is (./rank.mjs), which nobody sees yet. It has a name of its own, for a page from before there was a rank writes the other one without it.
 const fixed = query.has("level") ? clamp(Math.trunc(+query.get("level")) || 1, 1, LEVELS) : null;
 const wished = Object.hasOwn(EVENINGS, query.get("evening") ?? "") ? query.get("evening") : null; // An address may name an evening, and then every match is one.
 const rungs = ladder("doublecross", { most: LEVELS, falls: true }), strong = saved(fixed ? null : "doublecross:rank", 1, rank.read, rank.both), memory = saved(fixed ? null : "doublecross", 1,
-  it => ({ lost: whole(it?.lost, 0, 1, 0), cut: whole(it?.cut, 0, 1, 0), shown: whole(it?.shown, 0, SHOWS, 0), scars: whole(it?.scars, 0, LEVELS, 0), told: whole(it?.told, 0, 1, 0), best: Math.max(0, ...[it?.best].flat().map(q => whole(q, 0, 99, 0))) }),
-  (a, b) => ({ lost: a.lost, cut: Math.max(a.cut, b.cut), shown: Math.max(a.shown, b.shown), scars: Math.max(a.scars, b.scars), told: Math.max(a.told, b.told), best: Math.max(a.best, b.best) }));
+  it => ({ lost: whole(it?.lost, 0, 1, 0), left: whole(it?.left, 0, 1, 0), cut: whole(it?.cut, 0, 1, 0), shown: whole(it?.shown, 0, SHOWS, 0), scars: whole(it?.scars, 0, LEVELS, 0), told: whole(it?.told, 0, 1, 0), best: Math.max(0, ...[it?.best].flat().map(q => whole(q, 0, 99, 0))) }),
+  (a, b) => ({ lost: a.lost, left: a.left, cut: Math.max(a.cut, b.cut), shown: Math.max(a.shown, b.shown), scars: Math.max(a.scars, b.scars), told: Math.max(a.told, b.told), best: Math.max(a.best, b.best) }));
 const waters = saved(fixed || wished ? null : "doublecross:evening", 1, dusk.read, dusk.both); // What this hand has come to in the evenings, which have nothing to do with all of that.
 const tells = asked(); // Whether the page around can say how strong Red was. If not, Red is as it was in the time of that page.
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -47,6 +48,7 @@ let hint = false; // The hand shows the move over the match that waits.
 let audible = true, bad = 0, kept = null, real = null; // The match that waits while the first one teaches.
 let lit = 0; // When the line that the first match gives to cut was laid. It catches fire before the eyes.
 const tide = dusk.tide(calm); let opens = false, opened = Infinity; // Whether this end brings the violet, and from when on an end has the sign with both waters: never, before there was any violet.
+let eased = 0, trailed = false; // Whether an earlier match was left like that, and whether this one would be now.
 let news = false, rang = 0, hinted = false, said = false, shines = 0; // Whether it is still too early to have read what the violet brings, how many rings have sounded, whether this match has said what Red's fish are good for, and whether words before it name its water. And which water the sign shows as chosen.
 const none = [], names = namesOf("doublecross"), [ice, fire] = rolesOf("doublecross").who.map(it => it.colour);
 let watch = marks(), story = tale(); // What the drawing at the end is made of.
@@ -87,12 +89,18 @@ function settle() {
   // Whoever came this far before scars were counted has beaten all Reds below. The last Red leaves one, too.
   const next = fixed ?? clamp(level, 1, LEVELS), had = Math.max(now.scars, s.level - 1), scars = !won || fixed ? had : Math.max(had, s.level === LEVELS ? LEVELS : next - 1);
   opens = news = won && !fixed && tells && scars === LEVELS && !waters.latest().open; look.end = opens ? crown({ ...end, had, touch: dusk.DOOR.pool }) : ending(story, { ...end, had, scars, best: now.best, tell: !now.told && !opens });
-  memory.save({ ...now, lost, best: Math.max(now.best, lead), scars, told: scars > had ? 1 : now.told }); if (s.force !== undefined) strong.save(rank.after(strong.latest(), s.force, s.winner === null ? .5 : 1 - s.winner)); if (!fixed) rungs.reach(next);
+  memory.save({ ...now, lost, left: 0, best: Math.max(now.best, lead), scars, told: scars > had ? 1 : now.told }); if (s.force !== undefined) strong.save(rank.after(strong.latest(), s.force, s.winner === null ? .5 : 1 - s.winner)); if (!fixed) rungs.reach(next);
 }
 // An evening changes only what belongs to the evenings.
 function settles(lead, end) {
   const now = waters.latest(), { level, lost } = climb(s.level, now.lost, s.winner, lead); look.end = ending(story, { ...end, had: LEVELS, scars: LEVELS, best: now.best, evening: s.evening });
-  waters.save({ ...now, at: Math.max(dusk.FIRST, level), lost, best: Math.max(now.best, lead) });
+  waters.save({ ...now, at: Math.max(dusk.FIRST, level), lost, left: 0, best: Math.max(now.best, lead) });
+}
+// Nobody says that they leave, and a phone may close the page without a word. So it is kept while Red is far ahead, and taken back when
+// that is over or the match has its end. It counts for nothing else: only a match that was played to its end is lost.
+function trails() {
+  const far = s.score[1] - s.score[0] >= BEHIND; if (far === trailed) return; trailed = far;
+  const its = s.evening ? waters : memory; its.save({ ...its.latest(), left: far ? 1 : eased });
 }
 // Another water comes from a place. Where a match has ended, its rule is said at once.
 function turn(is, from) { tide.turn(is, from); if (s.over) look.says = { text: is ? dusk.SAYS.loyal : dusk.SAYS.plain }; }
@@ -123,8 +131,9 @@ const beside = e => ({ x: clamp(e.x, 110, W - 110), y: clamp(e.y - 56, N.top + 2
 function restart(wait = null, uses = 0) {
   if (!wait) lesson.hush(); // First, for a copy that is still shown gives the page its old match back.
   if (s?.over && !real) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own, and so does the match that waits.
-  const rung = fixed ?? rungs.anew(), { lost, cut } = memory.load(), now = waters.load(); strong.load();
-  const evening = wished ?? (now.on && !fixed && tells ? "loyal" : null), own = evening && !fixed, level = own ? now.at : rung, force = !tells ? null : own ? dusk.force(now) : station(level, fixed ? 0 : lost);
+  const rung = fixed ?? rungs.anew(), { lost, left, cut } = memory.load(), now = waters.load(); strong.load();
+  const evening = wished ?? (now.on && !fixed && tells ? "loyal" : null), own = evening && !fixed, level = own ? now.at : rung, force = !tells ? null : evening ? dusk.force(own ? now : { at: level }) : station(level, fixed ? 0 : lost | left);
+  eased = own ? now.left : left; trailed = false;
   s = start(seed, { snap: true, level, force, shy: !fixed && !cut, evening }); real = finish = null; opens = news = hinted = said = false; rang = 0; opened = now.open && !fixed && !wished && tells ? dusk.POOL : Infinity; look.says = null;
   if (wait) { real = wait; s = first.practice(seed, {}, uses); lit = performance.now(); }
   pointer = null; queue = []; log = []; started = false; story = tale(); look.end = null;
@@ -250,7 +259,7 @@ function tick(goes) {
       if (!real && !kept && !s.events.some(q => q.kind === "prize")) { const spot = beside(e), colour = e.by ? fire : ice; if (!lesson.why(e.by ? "Red cut your line!" : "You cut Red's line!", spot, colour, { cause: "cut" + e.by })) lesson.why("Cut!", spot, colour); }
       if (!e.by && !kept) learnt();
     }
-    if (e.kind === "hold") { sound.play(...crossed(e.by)); if (!e.by && !real && !kept) lesson.why("Cut it while it burns!", beside(e), ice, { cause: "holds", times: 2 }); }
+    if (e.kind === "hold") { sound.play(...crossed(e.by)); if (!e.by && !real && !kept && glows(s.needles[1].wake)) lesson.why("Cut where it glows!", beside(e), ice, { cause: "glows", times: 2 }); }
     if (e.kind === "rise") { sound.play("chord", [8, 10, 12], .1, .09); if (!real && !kept) lesson.why("Big school!", beside(e)); }
     if (e.kind === "loop") {
       const note = e.side ? 1 : 6;
@@ -261,6 +270,7 @@ function tick(goes) {
     if (e.kind === "end" && !real && !kept) { settle(); if (s.winner === 0) finish = finale(s, effects, { first: !wins++, crown: opens, calm }); since = landed = 0; }
     if (e.kind === "end" && !finish?.at(0).number) sound.play("chord", e.winner === 0 ? WON : [7, 5, 3, 1], .1, .11);
   }
+  if (!s.over && !real && !kept) trails();
 }
 
 let drawn = false;
