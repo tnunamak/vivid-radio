@@ -2,9 +2,9 @@
 export const fault = (kind, why) => Object.assign(Error(why), {kind})
 
 /** Calls `over` when so much time has passed for the page. A page that slept, or a hidden one whose clock is slowed down, is charged a second at most for each look at the clock.
- *  again() gives it the whole time once more, but all together it is never more than `most`. */
-export function deadline(ms, over, {now = () => performance.now(), every = 500, most = Infinity} = {}) {
-  let left = ms, last = now(); const charge = () => { const at = now(), past = Math.min(at - last, 1000); left -= past; most -= past; last = at }, look = () => { charge(); if (left <= 0 || most <= 0) { clearInterval(clock); over() } }, clock = setInterval(look, every)
+ *  While `sleeps` says so nothing is charged. again() gives it the whole time once more, but all together it is never more than `most`. */
+export function deadline(ms, over, {now = () => performance.now(), every = 500, most = Infinity, sleeps = () => false} = {}) {
+  let left = ms, last = now(); const charge = () => { const at = now(), past = sleeps() ? 0 : Math.min(at - last, 1000); left -= past; most -= past; last = at }, look = () => { charge(); if (left <= 0 || most <= 0) { clearInterval(clock); over() } }, clock = setInterval(look, every)
   return {again() { charge(); left = ms }, stop() { clearInterval(clock) }}
 }
 

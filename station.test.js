@@ -1,12 +1,66 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { execFileSync, spawn } = require("node:child_process");
-const { once } = require("node:events");
+const { EventEmitter, once } = require("node:events");
 const { setTimeout: delay } = require("node:timers/promises");
 const http = require("node:http");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+
+function waitForListening(child, signal) {
+  return new Promise((resolve, reject) => {
+    let stdout = "", stderr = "";
+    const finish = (error, url) => {
+      child.stdout.off("data", onData);
+      child.stderr?.off("data", onErrorData);
+      child.off("close", onClose);
+      child.off("error", onError);
+      signal?.removeEventListener("abort", onAbort);
+      if (error) reject(error); else resolve(url);
+    };
+    const onData = chunk => {
+      stdout += String(chunk);
+      const match = stdout.match(/listening on :(\d+)\r?\n/);
+      if (match) finish(null, "http://127.0.0.1:" + match[1]);
+    };
+    const onErrorData = chunk => { stderr += String(chunk); };
+    const onError = error => finish(new Error("Station could not start: " + error.message + "\n" + stdout + stderr));
+    const onClose = (code, why) => finish(new Error("Station stopped before listening (" + (why ?? code) + "):\n" + stdout + stderr));
+    const onAbort = () => finish(new Error("Station did not start before the test ended:\n" + stdout + stderr));
+    child.stdout.on("data", onData);
+    child.stderr?.on("data", onErrorData);
+    child.once("close", onClose);
+    child.once("error", onError);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    if (signal?.aborted) onAbort();
+  });
+}
+
+// Wait for the observed state; the enclosing test owns the one overall deadline.
+async function untilState(t, read, ready, ms = 100) {
+  for (;;) {
+    t.signal.throwIfAborted();
+    const state = await read();
+    if (ready(state)) return state;
+    await delay(ms, undefined, { signal: t.signal });
+  }
+}
+
+test("a station's listening line may arrive in pieces, and an early exit explains why", async () => {
+  const { PassThrough } = require("node:stream");
+  const fixture = () => Object.assign(new EventEmitter(), { stdout: new PassThrough(), exitCode: null, signalCode: null });
+  const child = fixture();
+  const address = waitForListening(child);
+  child.stdout.write("starting\n[jam] listening on :12");
+  child.stdout.write("345\nother output\n");
+  assert.equal(await address, "http://127.0.0.1:12345");
+  const early = fixture();
+  const stopped = waitForListening(early);
+  early.stdout.write("startup failed before listening\n");
+  early.emit("close", 1, null);
+  await assert.rejects(stopped, /startup failed before listening/);
+});
 
 test(
   "retuning a full station puts playable, newly scored audio next without interrupting live",
@@ -87,15 +141,14 @@ test(
       },
     });
     t.after(async () => {
-      if (child.exitCode === null) {
+      if (child.exitCode === null && child.signalCode === null) {
         child.kill();
         await once(child, "exit");
       }
     });
     child.stderr.pipe(process.stderr);
-    const [line] = await once(child.stdout, "data");
-    const url = "http://127.0.0.1:" + String(line).match(/listening on :(\d+)/)[1];
-    const read = async () => (await fetch(url + "/api/state")).json();
+    const url = await waitForListening(child, t.signal);
+    const read = async () => (await fetch(url + "/api/state", {signal:t.signal})).json();
     const tune = async (body) =>
       (
         await fetch(url + "/api/retune", {
@@ -112,10 +165,8 @@ test(
     let state = await read();
     assert.equal(state.history[0].id, ids[2]);
     assert.equal(state.queue[0].id, ids[1]);
-    for (let i = 0; i < 100 && !state.station.lastError && !state.retuneStatus.ready; i++) {
-      await delay(120);
-      state = await read();
-    }
+    if (!state.station.lastError && !state.retuneStatus.ready)
+      state = await untilState(t, read, s => s.station.lastError || s.retuneStatus.ready, 120);
     assert.equal(state.station.lastError, null);
     assert.equal(state.current.id, ids[0]);
     // two fresh songs, plus the song the retune displaced as archive reserve
@@ -341,16 +392,16 @@ async function boot(t, { songs, stateJson, env = {}, respond }) {
     if (song.mtime) fs.utimesSync(meta, song.mtime / 1000, song.mtime / 1000);
   }
   fs.writeFileSync(path.join(root, "state.json"), JSON.stringify(stateJson));
-  const hits = [], pulseHits = [];
+  const hits = [], pulseHits = [], activity = new EventEmitter();
   const gateway = http.createServer(async (req, res) => {
     let raw = "";
     for await (const chunk of req) raw += chunk;
     if(req.url.endsWith("/models")) return res.writeHead(503).end();
     if(req.url.startsWith("/gateway/v1/")) {
-      pulseHits.push(req.url);
+      pulseHits.push(req.url); activity.emit("pulse");
       return res.end(JSON.stringify({workflows:[]}));
     }
-    hits.push(req.url);
+    hits.push(req.url); activity.emit("hit");
     if (respond) return respond(req.url, raw, res);
     // never answers well: the point is whether the station asks at all
     res.statusCode = 500;
@@ -365,22 +416,23 @@ async function boot(t, { songs, stateJson, env = {}, respond }) {
       LIBRARY_LOOKUP:"off", AZIZAM_BASE: "http://127.0.0.1:" + gateway.address().port, ...env },
   });
   t.after(async () => {
-    if (child.exitCode === null) { child.kill(); await once(child, "exit"); }
+    if (child.exitCode === null && child.signalCode === null) { child.kill(); await once(child, "exit"); }
     // Only now: a station that still writes would make this fail and leave the gateway open.
     fs.rmSync(root, { recursive: true, force: true });
   });
   child.stderr.on("data", () => {});
-  const [line] = await once(child.stdout, "data");
-  const url = "http://127.0.0.1:" + String(line).match(/listening on :(\d+)/)[1];
+  const url = await waitForListening(child, t.signal);
   const api = async (route, init = {}, listener) =>
     (await fetch(url + route, {
-      ...init,
+      signal: t.signal, ...init,
       headers: { "Content-Type": "application/json", ...(listener ? { "X-Jam-Listener": listener } : {}) },
     })).json();
   const read = (listener, preview = false) => api("/api/state" + (preview ? "?preview=1" : ""), {}, listener);
   const skip = (listener, airing) =>
     api("/api/skip", { method: "POST", body: JSON.stringify({ listener, id: airing.id, startedAt: airing.startedAt }) });
-  return { root, hits, pulseHits, read, skip, api };
+  const waitForHit = async () => { if (!hits.length) await once(activity, "hit", {signal:t.signal}); };
+  const waitForPulse = async () => { if (!pulseHits.length) await once(activity, "pulse", {signal:t.signal}); };
+  return { root, hits, pulseHits, read, skip, api, waitForHit, waitForPulse };
 }
 const lone = "listener-lone-browser";
 
@@ -432,7 +484,7 @@ test("fresh studio music airs before the reserve, which only fills the gap", { t
   assert.equal(state.studio.target, 2);
   assert.equal(state.station.songsReady, 1);
   // backfill is not generated music: the studio still asks the gateway for a fresh song
-  for (let i = 0; i < 40 && !radio.hits.length; i++) await delay(100);
+  await radio.waitForHit();
   assert.ok(radio.hits.length > 0, "generation must not be starved by backfill");
 });
 
@@ -480,9 +532,13 @@ test("the shared clock keeps running for a listener who returns within 90 second
     songs: [{ id: a }, { id: b }],
     stateJson: { current: { id: a, startedAt: now - 100000 }, queue: [], history: [], lastSeen: now - 60000 },
   });
+  const asked = NOW();
   const back = await soon.read(lone);
+  assert.ok(back.serverNow >= asked && back.serverNow <= NOW());
   assert.equal(back.current.id, a);
-  assert.ok(Math.abs(back.current.elapsedSec - 100) < 3, "elapsed " + back.current.elapsedSec);
+  assert.equal(back.current.startedAt, now - 100000);
+  assert.ok(back.current.elapsedSec > 97, "elapsed " + back.current.elapsedSec);
+  assert.equal(back.current.elapsedSec, (back.serverNow - back.current.startedAt) / 1000);
 
   // gone for half an hour: the song was frozen 90 seconds after the last listener
   const idle = await boot(t, {
@@ -493,13 +549,20 @@ test("the shared clock keeps running for a listener who returns within 90 second
   const peek = await idle.read(lone, true);
   assert.equal(peek.studio.stage, "paused");
   assert.equal(peek.studio.audience, false);
+  const beforeWake = NOW();
   const woke = await idle.read(lone);
   assert.equal(woke.current.id, a);
-  assert.ok(Math.abs(woke.current.elapsedSec - 110) < 3, "elapsed " + woke.current.elapsedSec);
+  // The clock froze at 110s. The server received the wake between these two readings.
+  assert.ok(woke.current.startedAt >= beforeWake - 110000);
+  assert.ok(woke.current.startedAt <= woke.serverNow - 110000);
+  assert.equal(woke.current.elapsedSec, (woke.serverNow - woke.current.startedAt) / 1000);
+  assert.ok(woke.current.elapsedSec > 107, "elapsed " + woke.current.elapsedSec);
   await delay(1100);
   const later = await idle.read(lone);
   assert.ok(later.current.elapsedSec > woke.current.elapsedSec + 0.9);
-  assert.ok(later.current.elapsedSec < woke.current.elapsedSec + 3);
+  assert.equal(later.current.id, woke.current.id);
+  assert.equal(later.current.startedAt, woke.current.startedAt);
+  assert.ok(Math.abs((later.current.elapsedSec - woke.current.elapsedSec) - (later.serverNow - woke.serverNow) / 1000) < 1e-9);
 });
 
 test("the studio makes nothing while nobody listens and says why", { timeout: 20000 }, async (t) => {
@@ -510,7 +573,8 @@ test("the studio makes nothing while nobody listens and says why", { timeout: 20
     stateJson: { current: { id: a, startedAt: now - 1000 }, queue: [], history: [], lastSeen: now - 600000 },
     env: { QUEUE_TARGET: "2" },
   });
-  await delay(1500);
+  await radio.waitForPulse();
+  await delay(1500, undefined, {signal:t.signal});
   assert.equal(radio.hits.length, 0);
   assert.deepEqual(radio.pulseHits, ["/gateway/v1/workflows"], "beat discovery is not making a song and uploads nothing when absent");
   const quiet = await radio.read(lone, true);
@@ -520,14 +584,9 @@ test("the studio makes nothing while nobody listens and says why", { timeout: 20
   assert.match(quiet.studio.detail, /no one/);
   // the first listener wakes it; the fake gateway fails, which the studio reports honestly
   await radio.read(lone);
-  for (let i = 0; i < 80 && !radio.hits.length; i++) await delay(100);
+  await radio.waitForHit();
   assert.ok(radio.hits.length > 0);
-  let state;
-  for (let i = 0; i < 80; i++) {
-    state = await radio.read(lone);
-    if (state.studio.lastError) break;
-    await delay(100);
-  }
+  const state = await untilState(t, () => radio.read(lone), s => !!s.studio.lastError);
   assert.ok(state.studio.lastError, "failed generation must be visible");
   assert.equal(state.studio.stage, "retrying");
   assert.ok(state.studio.since <= Date.now());
@@ -539,7 +598,7 @@ test("the studio makes nothing while nobody listens and says why", { timeout: 20
   assert.doesNotMatch(JSON.stringify({state, log}), /fixture gateway is down/);
 });
 
-test("hearts belong to a browser, count once, and can be removed from the library", async t=>{
+test("hearts belong to a browser, count once, and can be removed from the library", { timeout: 30000 }, async t=>{
   const [a,b]=[idOf(1),idOf(2)];
   const r=await boot(t,{songs:[{id:a},{id:b}],stateJson:{current:{id:a,startedAt:NOW()},history:[{id:b,airedAt:NOW()-300000}]}});
   const vote=(listener,liked)=>r.api("/api/likes",{method:"POST",body:JSON.stringify({id:b,liked})},listener);
@@ -556,7 +615,7 @@ test("hearts belong to a browser, count once, and can be removed from the librar
   assert.equal((await shelf(other)).tracks[0].id,b);
   assert.equal((await r.api("/api/library?sort=popular&q=FOLK&limit=1")).tracks[0].id,b);
 });
-test("older recordings leave rotation but remain searchable, playable and shareable",async t=>{
+test("older recordings leave rotation but remain searchable, playable and shareable",{ timeout: 30000 }, async t=>{
   const ids=Array.from({length:63},(_,i)=>(i+1).toString(16).padStart(16,"0"));
   const now=NOW();
   const r=await boot(t,{songs:ids.map(id=>({id,meta:id===ids.at(-1)?{studioVersion:"jam-test"}:{}})),stateJson:{current:{id:ids[0],startedAt:now-250000},queue:[ids[1]],history:ids.slice(2).map((id,i)=>({id,airedAt:now-(i+1)*300000}))}});
@@ -570,7 +629,7 @@ test("older recordings leave rotation but remain searchable, playable and sharea
   assert.equal((await r.api("/api/share/"+old,{method:"POST"})).path,"/s/"+old);
   assert.ok(fs.existsSync(path.join(r.root,"shared",old,"audio.flac")));
 });
-test("a crowd favorite can return as an encore after six other songs",async t=>{
+test("a crowd favorite can return as an encore after six other songs",{ timeout: 30000 }, async t=>{
   const ids=Array.from({length:9},(_,i)=>idOf(i+1));
   const now=NOW();
   const r=await boot(t,{songs:ids.map(id=>({id})),stateJson:{current:{id:ids[0],startedAt:now-12000},likes:{[ids[7]]:3,[ids[1]]:9},history:ids.slice(1).map((id,i)=>({id,airedAt:now-(i+1)*300000}))}});
@@ -581,7 +640,7 @@ test("a crowd favorite can return as an encore after six other songs",async t=>{
   assert.equal((await r.read(lone)).current.id,ids[7]);
 });
 
-test("legacy hearts link once without inflating or taking another listener's count",async t=>{
+test("legacy hearts link once without inflating or taking another listener's count",{ timeout: 30000 }, async t=>{
   const a=idOf(1),b=idOf(2);
   const r=await boot(t,{songs:[{id:a},{id:b}],stateJson:{current:{id:a,startedAt:NOW()},likes:{[b]:1},history:[{id:b,airedAt:NOW()-300000}]}});
   const link=listener=>r.api("/api/library/import",{method:"POST",body:JSON.stringify({ids:[b,b,a]})},listener);
@@ -623,14 +682,7 @@ test("one draft overlaps a blocked recording and retuning discards both", {timeo
         caption:"A slow acoustic waltz, bowed bass, delicate strings, warm piano and an open instrumental melody."};
       res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(song)}}]}));
     }});
-  async function until(ready){
-    for(let i=0;i<140;i++){
-      const s=await r.read(lone);
-      if(ready(s))return s;
-      await delay(100);
-    }
-    assert.fail("Studio did not reach expected state: "+JSON.stringify({writes,renders,studio:(await r.read(lone)).studio}));
-  }
+  const until = ready => untilState(t, () => r.read(lone), ready);
   const held=await until(s=>s.studio.production?.draftReady);
   assert.equal(held.studio.stage,"rendering");
   assert.equal(writes,2);
@@ -679,23 +731,16 @@ test("a rejected draft reports a safe reason and never reaches recording", {time
         {...require("./songs/dont-make-me-say-it-for-you.json"),lyrics:"Unreleased line "+(++writes)};
       res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(reply)}}]}));
     }});
-  for(let i=0;i<90;i++){
-    const s=await r.read(lone);
-    if(s.studio.production.rejected){
-      assert.equal(s.studio.production.completed,0);
-      assert.equal(s.studio.production.ratio,null);
-      assert.match(s.studio.production.lastIssue,/Lyrics/);
-      assert.doesNotMatch(JSON.stringify(s),/private unpublished text/);
-      const log = JSON.parse(fs.readFileSync(path.join(r.root,"studio-log.json")));
-      const failure = log.find(e=>e.type==="rejected");
-      assert.match(failure.reason,/private unpublished text/);
-      assert.ok(log.some(e=>e.attempt===failure.attempt && e.type==="revision"));
-      assert.ok(!r.hits.includes("/v1/audio/generate"));
-      return;
-    }
-    await delay(100);
-  }
-  assert.fail("Missing studio rejection");
+  const s = await untilState(t, () => r.read(lone), s => s.studio.production.rejected);
+  assert.equal(s.studio.production.completed,0);
+  assert.equal(s.studio.production.ratio,null);
+  assert.match(s.studio.production.lastIssue,/Lyrics/);
+  assert.doesNotMatch(JSON.stringify(s),/private unpublished text/);
+  const log = JSON.parse(fs.readFileSync(path.join(r.root,"studio-log.json")));
+  const failure = log.find(e=>e.type==="rejected");
+  assert.match(failure.reason,/private unpublished text/);
+  assert.ok(log.some(e=>e.attempt===failure.attempt && e.type==="revision"));
+  assert.ok(!r.hits.includes("/v1/audio/generate"));
 });
 
 test("archive reserve prefers the current tuning, after fresh songs and encores, without breaking repeat protection", { timeout: 20000 }, async (t) => {
@@ -797,7 +842,7 @@ test("installing or updating the offline player cannot force a second navigation
   assert.doesNotMatch(worker, /\.navigate\s*\(/);
 });
 
-test("first airing follows broadcast evidence across a skip, saved draft and encore", async t=>{
+test("first airing follows broadcast evidence across a skip, saved draft and encore", { timeout: 30000 }, async t=>{
   const [a,b,c]=[1,2,3].map(idOf);
   const r=await boot(t,{songs:[{id:a},{id:b},{id:c}],stateJson:{
     queue:[a],history:[{id:b,airedAt:null,savedBeforeAir:true},{id:c,airedAt:NOW()-600000}],lastSeen:NOW()}});
@@ -1069,11 +1114,7 @@ test("a held cover cannot hold audio off air and attaches to its own track later
       const song={title:"Waltz "+(++count),caption:"A very intimate piano and brushed snare waltz with double bass and shimmering tremolo strings.",tags:["waltz"],lyrics:"[Instrumental]"};
       res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(song)}}]}));
     }});
-  let track;
-  for(let n=0;n<150&&!track;n++){
-    track=(await radio.read(lone)).queue.find(q=>!q.reserve);
-    if(!track) await delay(100);
-  }
+  const track = await untilState(t, async () => (await radio.read(lone)).queue.find(q=>!q.reserve), Boolean);
   assert.ok(image);
   assert.ok(track,"recording must queue before cover responds");
   assert.ok(!track.cover);
@@ -1081,16 +1122,13 @@ test("a held cover cannot hold audio off air and attaches to its own track later
   const file=path.join(radio.root,"tracks",track.id,"cover.png");
   // A file can exist before the write completes. The API publishes the
   // cover only after the bytes and updated metadata are both in place.
-  for(let n=0;n<50;n++){
-    if((await radio.read(lone)).queue.find(q=>q.id===track.id)?.cover) break;
-    await delay(50);
-  }
+  await untilState(t, () => radio.read(lone), s => s.queue.find(q=>q.id===track.id)?.cover, 50);
   assert.equal(fs.readFileSync(file,"utf8"),"abc");
   assert.equal((await radio.read(lone)).queue.find(q=>q.id===track.id).cover,"cover.png");
   assert.equal(fs.existsSync(path.join(radio.root,"tracks",a,"cover.png")),false);
 });
 
-test("unsupported taste inputs cannot replace an existing shelf with a fake song", async t => {
+test("unsupported taste inputs cannot replace an existing shelf with a fake song", { timeout: 30000 }, async t => {
   const {root,api} = await boot(t,{songs:[],stateJson:{}});
   const add = input => api("/api/listeners",{method:"POST",body:JSON.stringify({name:"test",input})});
   assert.equal((await add("Artist — Title, Band — Track")).count,2);
