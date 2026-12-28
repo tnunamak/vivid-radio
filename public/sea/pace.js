@@ -140,7 +140,7 @@ export function createPreparation() {
     },
     resume(back) { returning = back; frames = elapsed = ordinary = quiet = 0 },
     linked() { frames = elapsed = ordinary = 0 },
-    next(jobs, idle, refining, covered = false) {
+    next(jobs, idle, refining, covered = false, hurried = false) {
       if (returning || !idle && !frames) return
       let best, soonest = Infinity
       // Flat [due, remaining] pairs in due order, with ties in the order we met
@@ -159,7 +159,7 @@ export function createPreparation() {
       }
       if (idle) return best ?? jobs.values().next().value ?? null
       if (!best) return null // only unchosen things remain
-      if (soonest <= 0) return best
+      if (soonest <= 0 || hurried) return best
       // When the ordinary sea is covered, prepare what is actually coming
       // sooner, but still leave a run of pictures after each stop. A small
       // link that stopped nothing makes room for the next at once.

@@ -9,6 +9,8 @@ import express from "express"
 import {chromium} from "playwright-core"
 import player from "../player-page.js"
 import {createPace} from "../public/sea/pace.js"
+import {createScoreRows, alignScore} from "../public/sea/score-rows.js"
+import {createSlowOpening} from "../public/sea/slow-opening.js"
 
 const html = readFileSync("public/index.html", "utf8")
 const files = [...html.matchAll(/(?:src|href)="(\/[^"]+\.js(?:\?v=\d+)?)"/g)].map(m => m[1])
@@ -188,7 +190,7 @@ test("neither the player nor its worker requests the usual world until the new s
 test("only a real compiler error rules out the sea, and a lost picture cancels its replacement", async () => {
   // Run the page's real mount, clock turn and recovery. Control the two
   // waits in the replacement build and the answers from the graphics card.
-  const live = readFileSync("public/sea/live.js", "utf8").replace(/^import .*$/m, "")
+  const live = readFileSync("public/sea/live.js", "utf8").replace(/^import .*$/gm, "")
     .replaceAll("export ", "").replace('import(API + name + ".mjs")', "({blank: () => ({})})").replace('import("./gpu/open.js")', "openDoor()").replace('import("./doors.js")', "theDoors")
   const cases = ["reset", "empty", "shader", "joined", "joinedreset", "joinedunknown", "opening", "fence", "before", "first", "second", "after", "clip", "pause250", "pause450", "linking", "stuck", "tv", "webgpu", "game", "late", "anew", "early", "closed", "closed2", "gpugame", "gpuheld", "gpuback"]
   for (const fault of cases) for (const rebuild of [false, true]) {
@@ -221,7 +223,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
       if (n && fault === "opening") { lose(); await Promise.resolve() }
       programs = n === which && ["reset", "empty", "shader", "joined", "joinedreset", "joinedunknown"].includes(fault) ? [{program: {}, isReady: () => true}] : []
       const pace = createPace()
-      return {renderer: {getContext: () => gl, info: {programs}}, frame: {t: 0}, water: {}, pace: rebuild ? {tick: noop, card: 90} : pace,
+      return {renderer: {getContext: () => gl, info: {programs}}, frame: {t: 0}, water: {}, rushPreparation: noop, uncover: noop, pace: rebuild ? {tick: noop, card: 90} : pace,
         guest: () => own && fault.startsWith("joined"), resize(width, height) { Object.assign(canvas, {width, height}) },
         spare(ms, card, loading) { if (!loading) firstCount ??= now; return rebuild ? quality === "strong" : pace.picture(ms, 10, loading) },
         draw() {
@@ -245,7 +247,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     }
     const window = {console, document: {querySelector: () => null, body: {appendChild: noop, classList: {contains: () => false}}, createElement: element, addEventListener(name, f) { if (name === "visibilitychange") turned = f }},
       innerWidth: 1100, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({matches: fault.startsWith("closed")}),
-      location: {hostname: fault === "webgpu" || fault.startsWith("gpu") ? "localhost" : "jellyfishjam.vivid.fish", search: fault === "closed2" ? "?gpu=careful" : ["webgpu", "closed"].includes(fault) ? "?gpu=1" : fault.startsWith("gpu") ? "?gpu=1&sea=play" : ["game", "late", "anew"].includes(fault) ? "?sea=play" : ""}, theDoors: {parts: {}, createDoors: () => doors}, openDoor: async () => (gpuAsked++, {openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {gpu: {requestAdapter: async () => { cardAsked++; return null }}}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {},
+      location: {hostname: fault === "webgpu" || fault.startsWith("gpu") ? "localhost" : "jellyfishjam.vivid.fish", search: fault === "closed2" ? "?gpu=careful" : ["webgpu", "closed"].includes(fault) ? "?gpu=1" : fault.startsWith("gpu") ? "?gpu=1&sea=play" : ["game", "late", "anew"].includes(fault) ? "?sea=play" : ""}, theDoors: {parts: {}, createDoors: () => doors}, openDoor: async () => (gpuAsked++, {openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {gpu: {requestAdapter: async () => { cardAsked++; return null }}}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {}, createScoreRows, alignScore, createSlowOpening,
       localStorage: {getItem: () => "1"}, addEventListener(name, f) { if (name === "resize") resize = f; if (name === "jam:world-wake") stir = f }, createWorldClock: () => ({reset: noop, advance: () => ({steps: 1, elapsed: interval})}),
       requestAnimationFrame(f) { turn = f; return 1 }, cancelAnimationFrame: noop,
       setTimeout(f, ms) { if (ms === 60 && fault === "early") release = f; else if (!ms || ms === 60 || ms === 50 || ms === 250) queueMicrotask(f) }, clearTimeout: noop}

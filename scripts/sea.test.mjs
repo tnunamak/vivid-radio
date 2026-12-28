@@ -195,7 +195,7 @@ test("a stored score becomes one row for each sixtieth of a second", {skip: !exi
   for (let i = 0; i < 96000; i++) { const s = i / 8000, on = s % .5; pcm.writeInt16LE(Math.round((s > 6 ? 20000 : 3000) * Math.sin(2 * Math.PI * 70 * s) * Math.exp(-9 * on)), i * 2) }
   const id = createHash("sha256").update(pcm).digest("hex"), made = await scores(id, "scripts/sea.test.mjs", pcm, id), {sheet} = score.readScore(made)
   const world = {window: {}}; new Function("window", readFileSync("public/rhythm.js", "utf8"))(world.window)
-  const {planOf} = await import("data:text/javascript," + encodeURIComponent(files["live.js"].replace(/^import .*$/m, "const createSea = null, SILENCE = null")))
+  const {planOf} = await alone("live.js")
   const rows = planOf(sheet, {composeArc: arc.composeArc, reader: reading.reader, blank: reading.blank, direction: direction.direction, present: direction.present}, world.window.createScoreRhythm)
   assert.equal(rows.length, 720)
   for (const row of rows) { assert.deepEqual(Object.keys(row).sort(), [...HEARD].sort()); for (const [k, v] of Object.entries(row)) if (k !== "beat") assert.ok(Number.isFinite(v), k) }
@@ -215,7 +215,7 @@ test("before Listen every visit draws a sea of its own, and an address can ask f
 })
 
 test("the openings a listener saw last survive on the device, and damage counts as none", async () => {
-  const {seen} = await import("data:text/javascript," + encodeURIComponent(files["live.js"].replace(/^import .*$/m, "const createSea = null, SILENCE = null")))
+  const {seen} = await alone("live.js")
   const store = (kept => ({getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v }, kept}))({})
   assert.deepEqual(seen.read(store), []); const many = Array.from({length: 30}, (_, i) => "rooms far " + i); seen.keep(store, many); assert.deepEqual(seen.read(store), many.slice(-24))
   seen.keep(store, ["@20812", "*1 20800 20812 3 40|giant:39", ...many]); assert.deepEqual(seen.read(store), ["*1 20800 20812 3 40|giant:39", ...many.slice(-24)], "the journal stays first, and no day is written beside it")
@@ -224,7 +224,7 @@ test("the openings a listener saw last survive on the device, and damage counts 
   seen.keep(store, undefined); assert.deepEqual(seen.read(store), ["rooms swim"]); assert.deepEqual(seen.read(null), []); seen.keep(null, ["x"])
 })
 test("a device that needed a smaller picture starts with it for a day, and never with a broken size", async () => {
-  const {fits} = await import("data:text/javascript," + encodeURIComponent(files["live.js"].replace(/^import .*$/m, "const createSea = null, SILENCE = null")))
+  const {fits} = await alone("live.js")
   const kept = {}, store = {getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v }}, day = 864e5
   assert.equal(fits.read(store, 5), 1); fits.keep(store, .6, 1000)
   assert.equal(fits.read(store, 1000), .6); assert.equal(fits.read(store, 999 + day), .6); assert.equal(fits.read(store, 1000 + day), 1); assert.equal(fits.read(store, 10), 1)
@@ -640,7 +640,7 @@ test("a flight round the giant or the stair is planned after they have taken the
   const measured = plan.indexOf("clear(") < 0 ? -1 : plan.indexOf("let way = 9"); assert.ok(plan.indexOf("settle?.(") > 0 && plan.indexOf("settle?.(") < measured, "the giant first, then the measuring"); assert.ok(plan.indexOf("standAt?.(") > 0 && plan.indexOf("standAt?.(") < measured, "the stair first, then the measuring")
 })
 
-const alone = name => import("data:text/javascript," + encodeURIComponent(files[name].replace(/^import .*$/m, "const THREE = null, openSea = null, SILENCE = null")))
+const alone = name => import("data:text/javascript," + encodeURIComponent("const THREE = null, openSea = null, SILENCE = null;\n" + files[name].replace(name === "live.js" ? /^import .*$/gm : /^import .*$/m, "")))
 // The real director and the real hand, among a few round worlds, without a picture.
 async function flight({solid = []} = {}) {
   const THREE = await import("three"), load = name => import("data:text/javascript," + encodeURIComponent(files[name].replace(/^import .*$/m, `import * as THREE from "${import.meta.resolve("three")}"; import {createAlmanac, openingsIn} from "${new URL("../public/sea/almanac.js", import.meta.url)}"`)))
@@ -1033,7 +1033,7 @@ test("what belongs to an opening stays with it, and a glow keeps its halo", () =
 })
 test("a sea that breaks while it opens leaves no worker behind", async () => {
   const start = files["live.js"].indexOf("    try { await made.begin("), body = files["live.js"].slice(start, files["live.js"].indexOf("arriving = false; cut", start)); assert.ok(start > 0)
-  const open = new (Object.getPrototypeOf(async () => {}).constructor)("made", "kept", "last", "present", "rows", "at", "HZ", "SILENCE", "breathe", "report", body)
+  const open = new (Object.getPrototypeOf(async () => {}).constructor)("made", "kept", "last", "present", "firstRows", "firstIndex", "HZ", "SILENCE", "breathe", "report", body)
   for (const [shown, times] of [[false, 1], [true, 0]]) { let gone = 0; const made = {begin: async () => { throw Error("broken") }, dispose: () => gone++}
     await assert.rejects(open(made, shown, null, null, null, 0, 60, {}, null, {}), /broken/); assert.equal(gone, times, shown ? "the page itself lets go of a sea it shows" : "a sea never shown is thrown away") }
   assert.match(files["sea.js"], /owned\.push\(\{dispose: ctx\.make\.stop\}\)/); assert.match(files["sea.js"], /owned\.push\(parts\.at\(-1\)\)/)

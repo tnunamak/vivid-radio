@@ -191,7 +191,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
   // Group a choice once, so a family with twenty meshes only consults the plan
   // once per picture. A group leaves the queue on submission, but stands only
   // after the last mesh has joined. A hidden page may have no pictures at all.
-  const jobs = new Set(); let pause = null, tending = false, rested = false, songAt = -1 // rested: rest() is over
+  const jobs = new Set(); let pause = null, tending = false, rested = false, songAt = -1, hurried = false // rested: rest() is over
   // When nobody sees a stop: the lull inside a dive and the change of song, as for the rare worlds behind a gate (portal.js). A hidden page takes everything anyway.
   // A joined thing that nobody has asked for waits for one, also while the sea still makes itself ready, and rest() does not wait for it.
   const lull = () => water.dive?.slow || frame.t < songAt ? 0 : covered() ? 1 : Infinity
@@ -218,7 +218,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
       while (!gone && (jobs.size || hidden.size)) {
         draining = idle?.() ?? false
         join(dark)
-        const job = line.next(jobs, draining, far.refining, covered())
+        const job = line.next(jobs, draining, far.refining, covered(), hurried)
         if (!job) {
           if (!reported && !far.refining && !joining && job === null) { reported = rested = true; settled() }
           if (!jobs.size && !joining) break
@@ -289,9 +289,11 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     tend(); resume?.()
   }
   let pictures = 0, dawn = 0, reach = 11 // dawn: 0 the whole world stands there, 1 it is still being built round the lead, 2 it grows outwards. reach: how far one sees meanwhile (metres)
+  // The light: it creeps while more is built, comes to all that stands, then runs out to the far in about four seconds
+  const uncover = () => { if (dawn) { const d = water.uniforms.uDawn; d.value = dawn === 1 ? d.value + (reach - d.value) * .006 : d.value * 1.017 + .012; if (d.value > 260) { d.value = 1e4; dawn = 0 } } }
   // One sixtieth of a second. Only a patient sea's first one stops on the way, where a part has much to build for the first picture.
   function* stepping(music) {
-    if (dawn) { const d = water.uniforms.uDawn; d.value = dawn === 1 ? d.value + (reach - d.value) * .006 : d.value * 1.017 + .012; if (d.value > 260) { d.value = 1e4; dawn = 0 } } // it creeps while more is built, comes to all that stands, then runs out to the far in about four seconds
+    uncover()
     frame.music = music; frame.n++; frame.t = frame.n / 60; water.uniforms.uTime.value = frame.t
     const u = water.uniforms, ease = (a, b) => a + (b - a) * .25
     u.uKick.value = Math.max(u.uKick.value * .9, music.hitKick); u.uSwell.value = Math.max(u.uSwell.value * .96, music.hitSwell)
@@ -317,6 +319,9 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     /** The page says how long it was from the last picture to this one (milliseconds), so that work which can wait does. */
     spare(ms, cardMs, loading = true) { line?.picture(ms); resume?.(); return pace.picture(ms, cardMs, loading, far.opening || far.refining) },
     wakePreparation(back = !idle?.()) { line?.resume(back); resume?.() },
+    /** The light goes on by so many sixtieths without a step: it keeps its pace while the page lets the world drift slowly (slow-opening.js). */
+    uncover(sixtieths) { for (let i = 0; i < sixtieths && dawn; i++) uncover() },
+    rushPreparation(on) { if (hurried !== on) { hurried = on; resume?.() } },
     set dial(x) { frame.dial = Math.min(1, Math.max(0, x)) },
     get dial() { return frame.dial },
     shift(seconds) { for (const c of water.cues) c.t += seconds; water.beats = water.beats.map(t => t + seconds); water.pearls?.rules.shift(seconds); if (water.ends) water.ends += seconds }, // the song moved against the picture (a pause or a seek): the same releases, later or sooner

@@ -3,7 +3,10 @@
 // It hears the recording's stored score, never the audio itself, so listening stays out of Web Audio.
 // The whole song is turned into the same 60 rows a second that the films were made from (scripts/sea/plan.test.mjs).
 import {openSea, SILENCE} from "./sea.js"
+import {createScoreRows, alignScore} from "./score-rows.js"
+import {createSlowOpening} from "./slow-opening.js"
 
+const NORMAL_MOTION = Object.freeze({speed: 1, rush: false})
 const API = "/api/direction-v1/", RETRY = [4000, 15000, 30000, 60000], HZ = 60
 // A song of the radio, or one of somebody's own station, whose beats only they may ask for.
 const heardIn = audio => { try { return new URL(audio.currentSrc || audio.src, location.href).pathname.match(/^\/(api\/private\/[a-f0-9]{16}\/)?audio\/([a-f0-9]{16})$/) } catch { return null } }
@@ -277,6 +280,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const kit = {composeArc: arc.composeArc, reader: reading.reader, blank: reading.blank, direction: direction.direction, present: direction.present}
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   const visit = visitSeed(location.search)
+  const scoreRows = createScoreRows(SILENCE), resetRows = () => scoreRows.reset()
   let doors = null, id = "", rows = null, read = null, bands = null, full = false, timer = 0, attempt = 0, changed = false, songs = 0 // songs: how often another song began. What was asked for in an earlier one is no longer wanted, also when the same song comes back
 
   async function load(key, address, mine = songs) {
@@ -297,6 +301,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     return id ? load(id, scoreOf(audio)) : null
   }
   for (const event of ["playing", "emptied", "loadedmetadata"]) audio.addEventListener(event, follow)
+  for (const event of ["pause", "seeking", "seeked"]) audio.addEventListener(event, resetRows)
 
   let light = $("seaDawn") // what the sea comes out of. It stands since the page began (index.html)
   const clearLight = () => { light?.remove(); light = null }
@@ -434,11 +439,11 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     // Before Listen the song is paused, but the jellyfish is already
     // swimming. Only a hidden page can spend whole frames preparing it.
     const last = canvas, idle = last ? null : () => document.hidden
-    made = await openSea({canvas: next, width, height, scale, steady, comparedMs, work: report.work, idle, covered: () => $("tune")?.style.display !== "none" /* the welcome lies over the picture */, quality: weak ? "phone" : "strong",
+    made = await openSea({canvas: next, width, height, scale, steady, comparedMs, work: (...words) => { if ((words[0] === "shader" || words[0] === "warm") && kept && world === made) preparedAgo = 0; return report.work(...words) }, idle, covered: () => $("tune")?.style.display !== "none" /* the welcome lies over the picture */, quality: weak ? "phone" : "strong",
       seed, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : [seen.today(), ...seen.read(store)], doors: games?.parts}, breathe) // the same song built again opens the same way
     if (lost || over()) { made.dispose(); return }
     report.say("made", {heard, ...(!key && {seed})}); // never the number of a song: a report names none
-    const at = place(); made.shift(from - at) // the song went on while the sea was built
+    const at = place(), firstRows = rows, firstIndex = Math.round(at * HZ); made.shift(from - at) // the song went on while the sea was built
     const present = async () => { // onto the page with it
       const check = () => {
         if (lost || leaving || over()) throw Error("Another picture is already on show or on its way")
@@ -450,7 +455,8 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       made.draw(); check() // a canvas that joins the page starts empty
       next.addEventListener("webglcontextlost", event => { if (next !== canvas) return; event.preventDefault(); if (asleep()) return; dropped(); stop() })
       report.canvas(made.renderer.getContext().getContextAttributes()?.preserveDrawingBuffer); doors?.built(made, next); river?.built(made, next)
-      world = made; kept = true; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); building = false; clock.reset(); remember(); opened(); wake()
+      world = made; kept = true; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); building = false; resetMotionClock(); scoreRows.reset(firstRows, firstIndex);
+      openingMotion = !last && !gpu && !made.renderer.getContext().getExtension("KHR_parallel_shader_compile") ? createSlowOpening() : null; firstPictureAt = performance.now(); realFrame = firstPictureAt; openingSong = id; preparedAgo = Infinity; remember(); opened(); wake()
       const gl = made.renderer.getContext()
       const since = !last && light?.dataset?.since
       report.say("lead", {chip: String(chipOf(gl)).slice(0, 120), parallel: !!gl.getExtension("KHR_parallel_shader_compile"),
@@ -458,7 +464,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     }
     // The first time, the lead swims as soon as it can, and the world grows round it. Later there is a whole picture to keep until the next.
     arriving = !last
-    try { await made.begin(rows?.[Math.round(at * HZ)] ?? SILENCE, breathe, last ? undefined : present, last ? undefined : report.say); if (last) await present() }
+    try { await made.begin(firstRows?.[firstIndex] ?? SILENCE, breathe, last ? undefined : present, last ? undefined : report.say); if (last) await present() }
     catch (error) { if (!kept) made.dispose(); throw error } // it never came onto the page, so nothing else lets it go
     if (leaving || over()) return
     arriving = false; cut = true; since0 = 0; report.part(); report.say("whole") // cut: the phone may have been turned meanwhile
@@ -480,12 +486,16 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     lensRow.hidden = false; window.jamFilmReady = false; clearLight()
     clearTimeout(timer); id = ""
     for (const event of ["playing", "emptied", "loadedmetadata"]) audio.removeEventListener(event, follow)
+    for (const event of ["pause", "seeking", "seeked"]) audio.removeEventListener(event, resetRows)
     lost = true; arriving = false; building = false; clearPictures(); hint?.remove(); back.remove(); ways.innerHTML = oldWays; delete window.__sea; cancelAnimationFrame(frameId)
     // Whatever goes wrong in a game or in the match, the page gets its own picture back.
     try { doors?.dispose() } finally { doors = null; try { river?.dispose() } finally { if (canvas) showCanvas(old); webgpu?.close?.(); world?.dispose(); world = null; if (recover) fallback() } }
   }
 
   const clock = createWorldClock()
+  let openingMotion = null, firstPictureAt = 0, openingSong = "", preparedAgo = Infinity /* pictures since the last shader went to the card. Its stop often shows only in the gap of the picture after next */, realFrame = null, motionFrame = null, lastSpeed = 1, unlit = 0 // unlit: the part of a sixtieth that the light which uncovers the world is still owed
+  function resetMotionClock() { clock.reset(); realFrame = motionFrame = null; lastSpeed = 1; unlit = 0 }
+  function endOpening() { openingMotion?.finish(); world?.rushPreparation(false); preparedAgo = Infinity }
   const lensRow = $("lensBtn").closest(".settings-row"); lensRow.hidden = true // the sea has one lens
   // The old world's ways of moving do not hold here, so the help and the hint say what does.
   const touch = matchMedia("(pointer: coarse)").matches, ways = $("gestures"), oldWays = ways.innerHTML; let hint = null
@@ -556,26 +566,46 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   function picture(now) {
     frameId = 0
     if (document.hidden || lost || building) return
-    if (driving?.() || host.playing?.()) { show(back, false); clock.reset(); ticks = 0; pictured = false; return }
-    if (doors?.inside || missing() && inGame()) { clock.reset(); ticks = 0; pictured = false; wake(); return }
+    if (driving?.() || host.playing?.()) { show(back, false); endOpening(); resetMotionClock(); resetRows(); ticks = 0; pictured = false; return }
+    if (doors?.inside || missing() && inGame()) { endOpening(); resetMotionClock(); resetRows(); ticks = 0; pictured = false; wake(); return }
     if (missing()) { build().then(wake, fall); return }
     if (!world) return // the first build has yet to begin, and it wakes the page itself
     if (webgpu?.on && !webgpu.awake) { webgpu.wakes().then(wake, () => {}); return } // the page was hidden, and the note is not on the disk again yet
     const gl = world.renderer.getContext()
     settled(gl); if (lost) return
     if (pictured) ticks++
-    const {steps, elapsed} = clock.advance(now); world.pace.tick(elapsed)
+    const elapsed = realFrame === null ? 0 : Math.max(0, now - realFrame)
+    realFrame = now
     follow(); controls(now)
-    since0 += elapsed; owed ||= steps > 0
+    let move = NORMAL_MOTION
+    if (openingMotion && !openingMotion.done) {
+      if (!openingSong && id) openingSong = id
+      const changedSong = !!openingSong && openingSong !== id
+      const stop = elapsed > 100 && (preparedAgo < 2 || linkingCanvas === canvas)
+      move = openingMotion.next(Math.max(0, now - firstPictureAt), {
+        stop, pending: resting && world.frame.t > 3.2 /* the opening shot is over: slower, it would only keep the world dark for longer. Then until nothing is left but what the song has not chosen */, playing: !audio.paused,
+        hand: !!world.hand?.taken || !!world.frame.steer /* now, not once before: a visitor who looked round early still gets the calm */,
+        eligible: !changedSong && !reduced.matches && !document.hidden && !river?.on && !webgpu?.on
+      })
+    }
+    preparedAgo++
+    world.rushPreparation(move.rush)
+    // The scheduling/picture gap is wall time; only world travel takes fewer
+    // steps. Score sampling still uses the audio playhead with bounded merging.
+    // In the calm nothing is caught up after a stop: that would be a lurch many times the drift around it.
+    const calm = move.speed < 1, moved = calm ? Math.min(elapsed, 34) : elapsed
+    motionFrame = motionFrame === null ? now : motionFrame + moved * (lastSpeed + move.speed) / 2
+    lastSpeed = move.speed
+    const {steps} = clock.advance(motionFrame); world.pace.tick(elapsed)
+    if (calm) { unlit += Math.max(0, elapsed * HZ / 1000 - steps); const light = Math.floor(unlit); unlit -= light; world.uncover(light) }
+    since0 += elapsed; owed ||= steps > 0 || move.speed < 1
     if (steps) {
-      const playing = !audio.paused && !!rows, a = place(); river?.hear(id, rows, a, !audio.paused, bands)
-      if (changed && playing) { report.work("song"); world.next(since(a), [seen.today(), ...seen.read(store)]); offset = a - world.frame.t; changed = false; fresh = true } // another song: the world goes on
-      else if (playing) {
-        const drift = a - world.frame.t - offset
-        if (Math.abs(drift) > .12) { world.shift(-drift); offset += drift } // a pause, a stall or a seek moves the releases, it is not a new song
-      }
+      const playing = !audio.paused && !audio.seeking && !!rows, a = place(); river?.hear(id, rows, a, !audio.paused, bands)
+      if (changed && playing) { resetRows(); report.work("song"); world.next(since(a), [seen.today(), ...seen.read(store)]); offset = a - world.frame.t; changed = false; fresh = true } // another song: the world goes on
+      else if (playing) offset = alignScore(a, world.frame.t, offset, world.shift) // a pause, a stall or a seek moves the releases, it is not a new song
+      if (playing) scoreRows.begin(rows, Math.round(a * HZ)); else resetRows()
       const began = performance.now()
-      for (let i = 0; i < steps; i++) world.step(playing ? rows[Math.round((a - (steps - 1 - i) / HZ) * HZ)] ?? SILENCE : SILENCE)
+      for (let i = 0; i < steps; i++) world.step(playing ? scoreRows.take(Math.round((a - (steps - 1 - i) / HZ) * HZ)) : SILENCE)
       moving += performance.now() - began; walked += steps
       if (fresh) { fresh = false; remember() }
     }
@@ -612,7 +642,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   }
   function wake() { if (!frameId && !lost && !building && !document.hidden) frameId = requestAnimationFrame(frame) }
   const prepares = () => { if (!missing()) world?.wakePreparation(!document.hidden) }
-  document.addEventListener("visibilitychange", () => { if (webgpu?.on && !webgpu.awake) webgpu.wakes().then(prepares, () => {}); else prepares(); if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } clock.reset(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
+  document.addEventListener("visibilitychange", () => { if (webgpu?.on && !webgpu.awake) webgpu.wakes().then(prepares, () => {}); else prepares(); if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } endOpening(); resetMotionClock(); resetRows(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
   addEventListener("jam:world-wake", wake)
   await new Promise(done => setTimeout(done, 60)) // let the notice show
   try { await new Promise((ok, no) => { opened = () => { opening = false; ok() }; barred = no; build().catch(error => world ? fall() : no(error)) }) }
