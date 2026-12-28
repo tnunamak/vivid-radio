@@ -28,7 +28,7 @@ function around({calm = true, wide = 390, high = 844, slow = false, sound = null
   const match = {asked: [], state: "none", ready: null, ends: 0, gone: 0, refused: false, back: 0, find(length) { match.state = "ready"; match.gone = 0; match.ready = {from: {x: 5, y: 2, z: frame.t * 3}, way: {x: Math.SQRT1_2, y: 0, z: Math.SQRT1_2}, speed: 5.2, length} }, leaves(seconds) { match.ready.length = match.gone + seconds * 5.2; match.settle() }, settle() { if (match.ready) match.ends = frame.t + (match.ready.length - match.gone) / 5.2; if (match.back && (match.back -= 1 / 60) <= 0) { match.back = 0; match.state = "none" } },
     ask({seconds}) { calls.push("ask"); if (match.state !== "playing") match.asked.push(seconds); if (match.back) return false; match.refused = false; if (match.none) match.state = "looking"; else if (!match.ready) match.find(seconds * 5.2); else if (!match.short) match.ready.length = Math.max(match.ready.length, match.gone + seconds * 5.2); return !match.short }, take() { calls.push("take"); match.state = "playing" }, give() { calls.push("give"); if (match.state === "playing") { match.back = 2; match.state = "back" } else if (!match.back) match.state = "none"; match.ready = null; match.short = false }}; if (calm) water.match = match
   const station = () => ""; let bridge = null, loads = 0; const homes = [], part = sea.create({camera, water}), scene = new THREE.Scene(), life = new THREE.Group(); life.userData.life = [{more: []}, {more: []}]; scene.add(life, part.object)
-  const river = page.createRiver({cuesFrom, sound, station, now: () => it.real, page: view, numbers: {...call.CALL, first: 0, calm: .05, comes: .05, ...numbers}, moved: on => homes.push(on), load: async () => { loads++; if (slow) throw Error("no signal"); await late; return {...(sound && {withSound}), createVisit({cuesFrom, line, sound: given, readable, station: heard, remembers}) { assert.equal(remembers, true, "the page draws the sign of rivals who remember, so it asks for them"); assert.equal(heard, station); it.readable = readable; assert.ok(line.hidden); assert.equal(given?.volume ?? null, sound?.volume ?? null, "the recording knows of the sound"); made(); const {begin} = bridge = createVisit({cuesFrom, remembers}); bridge.begin = ({room, seconds}, water) => begin({seed: 9, room, seconds}, water); return bridge }} }}), layer = view.document.body.kids[0], now = {water, frame}, canvas = element("canvas"); river.built(now, canvas)
+  const river = page.createRiver({cuesFrom, sound, station, now: () => it.real, page: view, numbers: {...call.CALL, first: 0, calm: .05, comes: .05, ...numbers}, moved: on => homes.push(on), load: async () => { loads++; if (slow) throw Error("no signal"); await late; return {...(sound && {withSound}), createVisit({cuesFrom, line, sound: given, readable, station: heard, remembers}) { assert.equal(remembers, true, "the page draws the sign of rivals who remember, so it asks for them"); assert.equal(heard, station); it.readable = readable; assert.ok(line.hidden); assert.equal(given?.volume ?? null, sound?.volume ?? null, "the recording knows of the sound"); made(); const {begin} = bridge = createVisit({cuesFrom, remembers}); bridge.begin = ({room, seconds}, water) => begin({seed: it.seed ?? 9, room, seconds}, water); return bridge }} }}), layer = view.document.body.kids[0], now = {water, frame}, canvas = element("canvas"); river.built(now, canvas)
   const finger = (letter, x, y, more) => { const [clientX, clientY] = page.onPage(x, y, box, sea.highOf(wide / high)); layer.on[{d: "pointerdown", m: "pointermove", u: "pointerup", c: "pointercancel"}[letter]]({clientX, clientY, pointerId: 1, isPrimary: true, target: layer, ...more}) }
   // Somebody taps on the page, or on the heart that invites them.
   const tap = (x, y, more) => { let went = false; const e = {clientX: x, clientY: y, pointerId: 1, isPrimary: true, button: 0, target: canvas, preventDefault() {}, stopImmediatePropagation() { went = true }, ...more}; heard.pointerdown(e); if (went && !more?.stays) layer.on.pointerup({...e, target: layer}); return went }
@@ -377,11 +377,14 @@ test("after an end the line counts only from when it is there", async () => {
   await s.run(1, () => { const shows = s.layer.classList.contains("told"); if (was !== null) assert.equal(s.readable(), s.river.view.over > page.TELLS); assert.ok(!s.readable() || shows, "readable at " + s.river.view.over + " but not shown"); was = shows }); assert.equal(was, true)
 })
 
-test("rivals of later evenings who remember the player show where they strike by one ribbon, a new one for each match, and before that evening nothing is drawn otherwise", async t => {
-  const was = Object.getOwnPropertyDescriptor(globalThis, "localStorage"), phone = new Map(); t.after(() => was ? Object.defineProperty(globalThis, "localStorage", was) : delete globalThis.localStorage)
+/** What this phone keeps, for one test: somebody on a later evening. */
+const ownPhone = t => { const was = Object.getOwnPropertyDescriptor(globalThis, "localStorage"), phone = new Map(); t.after(() => was ? Object.defineProperty(globalThis, "localStorage", was) : delete globalThis.localStorage)
   Object.defineProperty(globalThis, "localStorage", {configurable: true, value: {getItem: k => phone.get(k) ?? null, setItem: (k, v) => void phone.set(k, v), removeItem: k => void phone.delete(k)}})
+  return evening => { phone.clear(); for (const n of ["", "apart:"]) phone.set(`lab:${n}progress:river`, JSON.stringify({v: 1, evening, learned: 2, best: 4})) } }
+test("rivals of later evenings who remember the player show where they strike by one ribbon, a new one for each match, and before that evening nothing is drawn otherwise", async t => {
+  const at_ = ownPhone(t)
   for (const evening of [1, 2, 5]) {
-    phone.clear(); for (const n of ["", "apart:"]) phone.set(`lab:${n}progress:river`, JSON.stringify({v: 1, evening, learned: 2, best: 4}))
+    at_(evening)
     const s = around(), seen = new Set(), at = `evening ${evening}`; const red = 1.6 /* my ribbon's, in river.js */; let L = null, drawn = 0, now = 0, most = 0, played = 0, late = 0; s.more = evening === 5
     await s.run(420, () => { const b = s.water.river?.belief ?? null, m = s.bridge?.memory ?? null, {phase} = s.river.view; late = !b === !m ? 0 : late + 1; assert.ok(late < 2, `${at}: the finger comes after the picture, so the sign has one picture's time`); if (phase === "playing") { played++; assert.equal(s.bridge.match.s.evening >= evening, true, at) } else if (phase === "ready" || phase === "over") assert.equal(b, null, `${at}, ${phase}`)
       if (b && seen.has(b)) { L = s.ribbons().material.uniforms.uL.value; const all = L.flatMap((x, i) => i % 4 === 3 && L[i - 1].w > 0 ? [x.x === 4 && L[i - 1].x === red ? "my own" : x.x] : []); most = Math.max(most, all.length); assert.equal(all.filter(kind => kind === 4).length, now, "no second ribbon of a rival, to the line, stands beside it") }
@@ -390,4 +393,16 @@ test("rivals of later evenings who remember the player show where they strike by
     assert.ok(played > 3000, `${at}: ${played}`); if (evening === 5) { assert.equal(seen.size, 2, "one for each match, not one for each picture"); assert.ok(drawn >= 200, `${drawn}`); assert.ok(most < L.length / 4, `${most} at once: there is room for all that is drawn`) } else assert.equal(seen.size + drawn, 0, at)
     s.kid("out").onclick(); assert.equal(s.water.river?.belief ?? null, null, "whoever leaves takes it along")
   }
+})
+
+test("a score that is shown never falls, nor below nothing: what counts is never lost, also when a rival catches the heart that somebody has just let go of", async t => {
+  const at_ = ownPhone(t); let caught = 0, last = null, most = 0
+  for (const evening of [3, 4, 5, 7]) for (const seed of [1, 9]) {
+    at_(evening); const s = around(), at = `evening ${evening}, ${seed}`; s.seed = seed; s.thumb = createThumb("person", seed); last = null
+    await s.run(200, () => { const {view} = s.river; if (view.phase !== "playing") return view.phase === "over" ? false : undefined
+      for (let j = 0; j < view.count; j++) caught += view.events[j].loose && view.events[j].n > 0
+      const shown = s.layer.kids.filter(k => k.className === "score").map(k => +(k.textContent ?? 0)); assert.equal(shown.length, 3); most = Math.max(most, shown[0]); shown.forEach((n, i) => assert.ok(n >= (last?.[i] ?? 0) && n <= view.scores[i], `${at}: ${last} and then ${shown}, true ${view.scores}`)); last = shown })
+    s.kid("out").onclick()
+  }
+  assert.ok(caught > 8 && most > 50, `${caught}, ${most}`)
 })

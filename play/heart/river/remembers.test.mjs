@@ -5,6 +5,7 @@ import{start,step,play,recorded}from"./match.mjs"
 import{createMatch}from"./again.mjs"
 import{createHand}from"./hands.mjs"
 import{GAMES,rulesOf}from"../../next/games.mjs"
+import{createPicture}from"./picture.mjs"
 import{createView}from"./view.mjs"
 import{keepIn}from"../../kit/keep.mjs"
 import{remember,startOf,intoTune,fromTune,RULES,noteIn,share,kept,START,RATE,LOW,HIGH,FROM,ANSWER,EASY,WIND,SURE,APART,LEAST,FAR,GROWS}from"./remembers.mjs"
@@ -136,13 +137,14 @@ test("an opening of the song ends the claim to the heart: a leap under way canno
   Object.assign(s.heart,{x:s.players[1].x+s.players[1].vx/HZ,y:s.players[1].y+s.players[1].vy/HZ,vx:0,vy:0});swim(s,[none,none,none]);assert.equal(s.heart.tower,-1);assert.ok(s.rings.every(r=>r===0))
 })
 test("the picture is told of it as of every other strike: strike, leap, touch and theft, with me as the one it was taken from; and the warning stays off the line",()=>{
-  let n=0;for(let seed=1;seed<=12;seed++){const s=start(seed,{evening:7}),m=remember(s,.95),view=createView(),game={s,between:1,age:0,time:0,since:0,next:60*HZ},due=[["d",200,660]];view.follow(game);view.view.phase="playing";let up=0,kinds=[],other=0
+  let n=0;for(let seed=1;seed<=12;seed++){const s=start(seed,{evening:7}),m=remember(s,.95),view=createView(),game={s,between:1,age:0,time:0,since:0,next:60*HZ},due=[["d",200,660]];view.follow(game);view.view.phase="playing";let up=0,kinds=[],other=0;const picture=createPicture(view.view,()=>200);let shown=picture.scores[0]
     for(let t=0;t<30*HZ;t++){if(t&&t%72===0)due.push(["w",0,0]);if(!up&&s.heart.tower===0&&(m.tells(1)<=-1||m.tells(2)<=-1)){up=t;kinds=[];other=[1,2].find(i=>leaping(s,i)&&!drops(s,i));due.push(["u",0,0])}if(up&&t===up+60){up=0;due.push(["d",200,660])}
       if(!up&&t%12===5){const h=s.heart,q=s.players[0],x=h.tower===0?200+110*Math.sin(t/HZ*1.1)-q.x:h.x-q.x,y=h.tower===0?250-q.y:h.y-q.y,d=Math.max(60,Math.hypot(x,y));due.push(["m",200+x/d*40,660+y/d*40])}
       const cuts=s.cuts,loose=s.heart.tower<0;view.view.count=0;view.take(()=>step(s,due));view.show(1/HZ)
       const aims=[1,2].filter(i=>s.players[i].strike>=0);if(s.heart.tower===0&&aims.length&&aims.every(i=>drops(s,i)))assert.ok(view.view.line.warn<1&&(view.view.line.from<0||!drops(s,view.view.line.from)))
       for(let j=0;j<view.view.count;j++)kinds.push({...view.view.events[j]})
-      if(s.cuts>cuts&&loose){n++;const e=kinds.find(e=>e.kind==="theft");assert.equal(e.from,0);assert.equal(e.who,s.spark.i);assert.equal(e.n,s.spark.n);for(const k of["strike","leap","touch"])assert.ok(kinds.some(e=>e.kind===k&&(k==="touch"||e.who===s.spark.i)),k);if(kinds.some(e=>e.kind==="save"))assert.ok(other&&other!==s.spark.i,"only from the other one, who leapt at the line just then")}}}
+      const before=shown;picture.run(1/HZ);shown=picture.scores[0];assert.ok(shown>=0,`my score says ${shown}`)
+      if(s.cuts>cuts&&loose){n++;assert.ok(shown===before||shown===s.score[0],`my score says ${shown} after ${before}, and it is ${s.score[0]}`);for(const e of kinds)if(e.kind==="theft"||e.kind==="touch")assert.equal(e.loose,true);const e=kinds.find(e=>e.kind==="theft");assert.equal(e.from,0);assert.equal(e.who,s.spark.i);assert.equal(e.n,s.spark.n);for(const k of["strike","leap","touch"])assert.ok(kinds.some(e=>e.kind===k&&(k==="touch"||e.who===s.spark.i)),k);if(kinds.some(e=>e.kind==="save"))assert.ok(other&&other!==s.spark.i,"only from the other one, who leapt at the line just then")}}}
   assert.ok(n>8,`${n}`)
 })
 test("the surer it is of you, the earlier it shows where it strikes",()=>{
