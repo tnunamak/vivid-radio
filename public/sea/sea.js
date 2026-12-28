@@ -40,6 +40,7 @@ import * as dream from "./dream.js"
 import * as song from "./song.js"
 import * as kit from "./kit.js"
 import * as temple from "./temple.js"
+import {keepStill} from "./still.js"
 
 export const QUALITY = {
   strong: {name: "strong", samples: 4, glowMips: 7, amount: 1, shaftSteps: 24, detail: 1},
@@ -73,6 +74,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     renderer.setClearAlpha(renderer.getClearAlpha())
     throw error
   }
+  keepStill(THREE)
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, width / height, .05, 220)
   const water = createWater(), caustics = createCaustics(renderer, water, q.name === "phone" ? 256 : 512), post = createPost(renderer, width, height, q, !!doors); owned.push(renderer, caustics, post)
   const medium = createMedium(renderer, water); owned.push(medium)

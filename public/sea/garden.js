@@ -9,7 +9,7 @@ import {crystal, mushroom, house, sapling} from "./garden-growth.js"
 import {book, candle, door, lamp} from "./garden-library.js"
 import {createCrossing, createFlights} from "./garden-between.js"
 import {createSkin, ROCK, POLYPS, VALLEYS, PORES} from "./garden-skin.js"
-import {carve, createAtlas, foldAngle, reserve, rockShadows, rockView} from "./garden-worlds.js"
+import {carve, createAtlas, foldAngle, reserve, rockShadows, rockView, WIDEST} from "./garden-worlds.js"
 import {detailScale, level as detailLevel} from "./life-sight.js"
 import {SEASONS} from "./almanac.js"
 import {meshUpload} from "./gpu-upload.js"
@@ -461,8 +461,9 @@ void main(){
   function* shadeFeet(w, solid) { // what stands on a surface darkens it
     if (!w.feet) return; const {position: P, info: F} = solid, cells = new Map(), C = 1.6, key = (x, y, z) => (x + 500) * 1e6 + (y + 500) * 1e3 + z + 500
     for (let v = 0; v < P.length; v += 3) { const k = key(Math.floor(P[v] / C), Math.floor(P[v + 1] / C), Math.floor(P[v + 2] / C)), l = cells.get(k); l ? l.push(v) : cells.set(k, [v]); if (v % 9000 === 8997) yield }
-    for (let e = 0; e < w.feet.length; e += 4) { const [x, y, z, r] = [w.feet[e], w.feet[e + 1], w.feet[e + 2], w.feet[e + 3]], n = Math.ceil(r / C); if (e % 100 === 96) yield
-      for (let c = -n; c <= n; c++) for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) { const l = cells.get(key(Math.floor(x / C) + a, Math.floor(y / C) + b, Math.floor(z / C) + c)); if (l) for (const v of l) { const d = Math.hypot(P[v] - x, P[v + 1] - y, P[v + 2] - z) / r; if (d < 1) { const o = v / 3 * 4 + 2, k = F[o] > .5 ? 1 : 0; F[o] = k + (1 - (1 - (F[o] - k) * 4) * (.45 + .55 * d * d)) * .25 } } } } }
+    let seen = 0 // a wide foot looks at many points, so a page rests by those; a film keeps its old count, so that its worlds stand in the same picture
+    for (let e = 0; e < w.feet.length; e += 4) { const [x, y, z, r] = [w.feet[e], w.feet[e + 1], w.feet[e + 2], w.feet[e + 3]], n = Math.ceil(r / C); if (ctx.patient ? seen > 12000 : e % 100 === 96) { seen = 0; yield }
+      for (let c = -n; c <= n; c++) for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) { const l = cells.get(key(Math.floor(x / C) + a, Math.floor(y / C) + b, Math.floor(z / C) + c)); if (!l) continue; seen += l.length; for (const v of l) { const d = Math.hypot(P[v] - x, P[v + 1] - y, P[v + 2] - z) / r; if (d < 1) { const o = v / 3 * 4 + 2, k = F[o] > .5 ? 1 : 0; F[o] = k + (1 - (1 - (F[o] - k) * 4) * (.45 + .55 * d * d)) * .25 } } } } }
   const q0v = new THREE.Vector3()
   // The page has a helper that carves. While it works the step only looks whether the answer is there. Where nobody can wait (a film, the first
   // picture) or no helper stands, the world is carved here in slices, to the same mesh.
@@ -558,10 +559,14 @@ void main(){
   const extras = Array.from({length: 32}, () => ({x: 1e9, y: 0, z: 0, t: -1, used: 0, list: []})); let asked = 0 // far from the lens the crowd asks from many places in turn: each keeps its list
   const listAt = (x, y, z) => { if ((x - heldAt.x) ** 2 + (y - heldAt.y) ** 2 + (z - heldAt.z) ** 2 < 1300) return nearby
     let e = null, old = extras[0]; for (const o of extras) { if ((x - o.x) ** 2 + (y - o.y) ** 2 + (z - o.z) ** 2 <= 400) { e = o; break } if (o.used < old.used) old = o }
-    if (!e) { e = old; e.x = x; e.y = y; e.z = z; e.t = now; e.list.length = 0; atlas.each(x, y, z, 125, w => e.list.push(obstacle(atlas.pose(w, now)))) }
-    else if (now - e.t > .25) { e.t = now; for (const o of e.list) atlas.pose(o.world, now) }
+    // Far off, a world is not shaped until a point comes near enough for its shape to matter. Shaping all of them at
+    // once held a picture up for a hundredth of a second and more.
+    if (!e) { e = old; e.x = x; e.y = y; e.z = z; e.t = now; e.list.length = 0; atlas.centres(x, y, z, 125, now, w => e.list.push({at: w.at, bound: w.form ? w.bound : w.R * WIDEST, fur: w.fur, world: w, when: w.form ? null : e})) }
+    else if (now - e.t > .25) { e.t = now; for (const o of e.list) atlas.stir(o.world, now) }
     e.used = ++asked; return e.list }
-  water.clear = (x, y, z) => { let best = 60; const list = listAt(x, y, z); for (let i = 0; i < list.length; i++) { const o = list[i], dx = x - o.at[0], dy = y - o.at[1], dz = z - o.at[2], r = o.bound + best + 2; if (dx * dx + dy * dy + dz * dz > r * r) continue; const d = atlas.distance(o.world, x, y, z) - o.fur; if (d < best) best = d } return best }
+  water.clear = (x, y, z) => { let best = 60; const list = listAt(x, y, z); for (let i = 0; i < list.length; i++) { const o = list[i], dx = x - o.at[0], dy = y - o.at[1], dz = z - o.at[2], r = o.bound + best + 2; if (dx * dx + dy * dy + dz * dz > r * r) continue
+      if (o.when) { if (!(o.world.when >= o.when.t)) atlas.pose(o.world, o.when.t); o.bound = o.world.bound; o.when = null; i--; continue } // now it matters: shaped, and asked again
+      const d = atlas.distance(o.world, x, y, z) - o.fur; if (d < best) best = d } return best }
   water.places = (x, y, z, reach, out) => { const found = []; atlas.centres(x, y, z, reach, now, w => { const d = Math.hypot(w.at[0] - x, w.at[1] - y, w.at[2] - z); if (d <= reach) found.push([d, w]) }); found.sort((a, b) => a[0] - b[0]); found.forEach(([, w], i) => { const o = out[i] ??= {}; o.id = w.id; o.x = w.at[0]; o.y = w.at[1]; o.z = w.at[2]; o.radius = w.R; o.kind = w.kind; o.seed = w.seed; o.focus = w.focus }); return found.length } // out is never shortened: read the count
 
   // ---- two worlds meet. The director says who, where and how much: water.meet = {k, a, b, x, y, z}
