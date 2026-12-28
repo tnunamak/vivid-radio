@@ -6,7 +6,7 @@
 // door.js carries the lens there and back. This file has the picture, the page, the words beside the opening, and the way back.
 // No game knows about the sea: the games page hears of it by seaDoor alone (play/next/page.mjs).
 import * as THREE from "/vendor/three-160.module.js"
-import {AWAY, createBack} from "./back.js"
+import {AWAY, createBack, setOut} from "./back.js"
 import * as door from "./door.js"
 import * as pearls from "./pearls.js"
 export const parts = {door, pearls}
@@ -70,7 +70,7 @@ ${AWAY}#abyss.gone{visibility:hidden}
     if (reduced.matches ? !world?.water.door?.ready : !world?.water.door?.enter()) return false
     set(); if (reduced.matches) arrive(); return true // no flight for whoever asked for less motion: the picture comes up over the sea
   }
-  const set = () => { away = true; keep(game.id); sign.hidden = true; document.body.classList.add("atDoor"); steps.set(doors, leaves) }
+  const set = () => { away = true; keep(game.id); sign.hidden = true; setOut(document, true); steps.set(doors, leaves) }
   function arrive() { // the picture is everything
     if (turned) { turned = false; return back() } // Back was pressed on the way in
     inside = true; cover.classList.add("on"); setTimeout(() => { if (inside && !frame) begin() }, 400)
@@ -91,7 +91,7 @@ ${AWAY}#abyss.gone{visibility:hidden}
     left ? setTimeout(goes, 360) : goes()
   }
   function back() { if (!world) return /* the picture stays until the new sea stands: built() */; const flies = !reduced.matches && world?.water.door?.leave(); requestAnimationFrame(() => requestAnimationFrame(() => { if (!inside) cover.classList.remove("on") })); if (!flies) home() }
-  function home() { away = turned = false; steps.clear(doors); document.body.classList.remove("atDoor"); setImmersive(false) } // the opening may still be there with its picture, and somebody may go in again
+  function home() { away = turned = false; steps.clear(doors); setOut(document, false); setImmersive(false) } // the opening may still be there with its picture, and somebody may go in again
   const drop = () => { asks++; asking = false; line?.abort(); game = null; still?.close?.(); still = null; sign.hidden = true } // once the opening has gone: the next one shows another game
   sign.onclick = enter; out.onclick = leave
   const steps = given ?? createBack(page), leaves = () => { if (inside) leave(); else turned = away && world?.water.door?.stage === "go" }
