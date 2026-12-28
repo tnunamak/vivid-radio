@@ -509,7 +509,7 @@ void main(){
   // Several thousand checks a step just need the centre and radius. Keep those together regardless of
   // how much of the world is built. Its centre moves in place, so the same list follows every bob and push.
   const nearby = [], obstacle = w => ({at: w.at, bound: w.bound, fur: w.fur, world: w})
-  let known = [], heldAt = new THREE.Vector3(1e9, 0, 0), job = null, jobFor = null, now = 0
+  let known = [], heldAt = new THREE.Vector3(1e9, 0, 0), job = null, jobFor = null, now = 0, changes = 0, lent = false /* to a game: calm.js */; water.atlas = atlas
   const AWAY = w => w.vast ? 112 : 72, away = (w, p) => Math.hypot(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z) - w.R
   const look = p => {
     heldAt.copy(p); known.length = nearby.length = 0
@@ -518,6 +518,7 @@ void main(){
     atlas.each(p.x, p.y, p.z, 172, w => { colour(w); atlas.pose(w, now); known.push(w); nearby.push(obstacle(w)) }, close)
   }
   const drop = w => { if (job && jobFor === w) { job.return(); job = null } if (w.mesh) { object.remove(w.mesh); (w.coarse ?? w.source).dispose(); w.fine?.dispose(); w.source = w.coarse = w.fine = null; w.mesh.geometry = nothing; spare.push(w.mesh) } w.tinted = undefined; slots[w.slot] = null; w.slot = undefined; w.kept = false; w.mesh = w.plants = w.solid = w.feet = w.guests = null; w.state = 0; w.shown = 0 }
+  const rearrange = () => { changes = atlas.changes; for (const w of known) if (atlas.hidden.has(w.id)) { if (w.slot !== undefined) drop(w); w.push.fill(0); w.aside = undefined } heldAt.set(1e9, 0, 0); for (const e of extras) e.x = 1e9 } // calm.js has left some out, or let them in again
   const next = p => { let best = null, score = 1e9; if (waits) camera.getWorldDirection(eye)
     for (const w of known) { const d = away(w, p), wants = !w.state ? d * (w.vast ? .6 : 1) : w.state === 1 && d < (w.vast ? 44 : 26) ? d * .8 + 14 : null; if (wants === null) continue // it stands, as fine as it need be
       const ahead = waits ? 1.35 - .65 * ((w.at[0] - p.x) * eye.x + (w.at[1] - p.y) * eye.y + (w.at[2] - p.z) * eye.z) / Math.max(1, away(w, p) + w.R) : 1 // what we are swimming towards comes first
@@ -611,7 +612,7 @@ void main(){
       // never the lead's own colour close behind it
       const bx = w.at[0] - C.x, by = w.at[1] - C.y, bz = w.at[2] - C.z, D = Math.hypot(bx, by, bz) || 1, behind = Math.acos(Math.max(-1, Math.min(1, (bx * hx + by * hy + bz * hz) / D / hl))) < Math.asin(Math.min(1, w.R * 1.2 / D)) + .12 && D < 100, shy = d < (w.vast ? 30 : 14) || behind ? 1 : 0; w.shy += (shy - w.shy) * Math.min(1, dt * (shy ? .9 : .25))
       // small worlds drift out of the line from the lens to its subject
-      if (!w.vast && !w.side && stage) { const to = stage.focus === "lead" ? H : stage, sx = to.x - C.x, sy = to.y - C.y, sz = to.z - C.z, L = Math.hypot(sx, sy, sz) || 1, k = w.id === stage.id ? 0 : Math.max(0, Math.min(1, ((bx * sx + by * sy + bz * sz) / L / L))); let ox = bx - sx * k, oy = by - sy * k, oz = bz - sz * k; const o = Math.hypot(ox, oy, oz) || 1, need = k > .04 && k < .96 ? Math.max(0, w.R * 1.25 + 1.5 - o) : 0; w.aside ??= [0, 0, 0]
+      if (!w.vast && !w.side && stage && !lent) { const to = stage.focus === "lead" ? H : stage, sx = to.x - C.x, sy = to.y - C.y, sz = to.z - C.z, L = Math.hypot(sx, sy, sz) || 1, k = w.id === stage.id ? 0 : Math.max(0, Math.min(1, ((bx * sx + by * sy + bz * sz) / L / L))); let ox = bx - sx * k, oy = by - sy * k, oz = bz - sz * k; const o = Math.hypot(ox, oy, oz) || 1, need = k > .04 && k < .96 ? Math.max(0, w.R * 1.25 + 1.5 - o) : 0; w.aside ??= [0, 0, 0]
         for (let i = 0; i < 3; i++) { const n = [ox, oy, oz][i] / o; w.aside[i] += (need ? n * Math.min(2.2, need) : -w.aside[i] * .05) * dt; w.push[i] = w.aside[i] = Math.max(-7, Math.min(7, w.aside[i])) } } }
     const g = water.growing ??= {id: -1, x: 0, y: 0, z: 0, radius: 0, k: 0, front: 0}; if (bloom) { g.id = bloom.id; g.x = bloom.at[0]; g.y = bloom.at[1]; g.z = bloom.at[2]; g.radius = bloom.R; g.front = bloom.front; g.k = bloom.burst >= 0 && frame.t >= bloom.burst ? Math.max(0, 1 - (frame.t - bloom.burst) / 6) : 0 } } // the world whose growth is best worth watching: front 0 = still bare, k = 1 at the moment it opens
   const clamp01 = x => Math.min(1, Math.max(0, x)), SHY = [4, 2, 2, 6, 4, 2, 6, 4]
@@ -664,7 +665,7 @@ void main(){
     prepare(frame) { now = frame.t; look(camera.position); for (const w of known) w.open = ss(.08, .62, frame.life); prepared = waits = true; return [] }, // a page opens with the lead alone in the light: the helper raises the worlds meanwhile
     step(frame) {
       now = frame.t; glow.step(frame); shared.uRoll.value += (frame.music.low * (.3 + .7 * frame.life) - shared.uRoll.value) * frame.dt * 1.6
-      const p = camera.position
+      const p = camera.position; lent = !!water.match?.on; if (atlas.changes !== changes) rearrange()
       if (first && !prepared) for (const _ of worldsFirst(frame)); else if (p.distanceTo(heldAt) > 6) { look(p); for (const w of slots) if (w && away(w, p) > AWAY(w) + 10 && !w.side) drop(w) }
       settle(frame, first ? 9 : frame.dt); soar(first ? 9 : frame.dt)
       if (first) { camera.updateMatrixWorld(); beds.forEach(gather); first = false; waits = true; return }

@@ -58,8 +58,8 @@ const record = async () => (await Promise.race([recording, new Promise(done => s
   keep, shelf: (() => { try { return localStorage; } catch { return null; } })(), sound: sound.heard, muted: () => desk.muted,
   rules: named,
   about: () => ({ w: innerWidth, h: innerHeight, ratio: Math.round((devicePixelRatio || 1) * 100) / 100, lens: !!lens, touch: navigator.maxTouchPoints > 0, installed: matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, calm, ...(inside && { inside: true }) }),
-  // A closed page still sends what was asked with keepalive. Some phones only have the beacon.
-  post: (text, late, signal) => { const to = "api/trace" + (late ? "?late" : ""); try { return fetch(to, { method: "POST", headers: { "content-type": "application/json" }, body: text, keepalive: text.length < 6e4, signal }).then(r => r.status); } catch { return navigator.sendBeacon?.(to, new Blob([text], { type: "application/json" })) ? 204 : 0; } },
+  // A closed page still sends what was asked with keepalive. No cookie and no address of the page go with it, which a beacon would send.
+  post: (text, late, signal) => { const to = "api/trace" + (late ? "?late" : ""); return fetch(to, { method: "POST", headers: { "content-type": "application/json" }, body: text, keepalive: text.length < 6e4, credentials: "omit", referrerPolicy: "no-referrer", signal }).then(r => r.status); },
 })).catch(() => null));
 let recorder = inside ? null : await record(), parked = null; // A game that is only seen through a door is not a visit.
 const plain = lens ? null : field.getContext("2d", { alpha: false });

@@ -35,7 +35,7 @@ export function story(visit, studies) {
     else if (e.kind === "drawn" && e.ms >= 0) say(e.t, "drawn", (titles[e.game] ?? e.game) + " showed its first picture after " + span(e.ms / 1000) + ".");
     else if (e.kind === "idle") dead.push({ ...e, where: String(e.where) });
     else if (e.kind === "fault") say(e.t, "fault", "The page failed: " + e.what + " (" + e.where + ").");
-    else if (e.kind === "sound" && !["running", "muted"].includes(e.state)) say(e.t, "sound", "The sound was on but the phone was not playing it (" + e.state + ").");
+    else if (e.kind === "sound" && !["running", "muted", "paused"].includes(e.state)) say(e.t, "sound", "The sound was on but the phone was not playing it (" + e.state + ").");
   }
   for (const [where, n] of Object.entries(count(dead.map(e => e.where)))) { const first = dead.find(e => e.where === where); say(first.t, "idle", where === "second finger" ? "Put a second finger down " + times(n) + ". Only the first is listened to." : "Tapped " + times(n) + " where there was nothing to tap, on " + (NAMES[where] ?? where) + ".", { n }); if (n >= 3 && where !== "second finger") guess(first.t, "Something on " + (NAMES[where] ?? where) + " looked like a button and was not.", n + " taps there hit nothing."); }
 
@@ -50,7 +50,7 @@ export function story(visit, studies) {
       if (q.sure === "differs") did(run.t, "unsure", "Played again, it does not end as it did, so the details below may be wrong."); if (!q.whole) did(run.t, "unsure", "Part of the finger never arrived, so what follows the gap may be wrong.");
       for (const p of q.points) did(where(p.at * 120), "points", p.mine + " to " + p.theirs + " at " + span(p.at) + ".");
       did(stop - 1, "touches", "Touched it " + times(q.taps) + ", with the finger down for " + span(q.held) + " of " + span(q.seconds) + ".");
-      const stood = " at " + span(q.seconds) + ", with " + q.score + " to " + q.rival + "."; if (!end) did(stop, "cut off", "The visit stops here" + stood); else if (end.quit) did(end.t, "quit", ({ start: "Started over", open: "Went to another game" }[end.how] ?? "Left") + stood); else did(end.t, "ended", "Ended after " + span(q.seconds) + ". \"" + (end.why ?? q.why) + "\"");
+      const stood = " at " + span(q.seconds) + ", with " + q.score + " to " + q.rival + "."; if (!end) did(stop, "cut off", "The visit stops here" + stood); else if (end.quit) did(end.t, "quit", ({ start: "Started over", open: "Went to another game", ceased: "Another station came on, so it was no longer recorded," }[end.how] ?? "Left") + stood); else did(end.t, "ended", "Ended after " + span(q.seconds) + ". \"" + (end.why ?? q.why) + "\"");
     } else {
       if (q.sure === "differs") did(run.t, "unsure", "Played again, it does not end as it did, so the details below may be wrong.");
       if (!q.whole) did(run.t, "unsure", "Part of the finger never arrived, so what follows the gap may be wrong.");
@@ -73,8 +73,8 @@ export function story(visit, studies) {
           if (!signs.length && (q.avoidable ?? 9) > 2) guess(end.t, "The end may have come as a surprise.", "Nothing on the screen warned of it.", i);
         }
       } else if (end) {
-        did(end.t, "quit", ({ start: "Started over", home: "Left for the list", next: "Went to the next game", open: "Opened another game", choose: "Had enough of this version" }[end.how] ?? "Left") + " at " + span(q.seconds) + " with " + score + (q.most ? " and " + some(q.hearts, "heart") + " left" : "") + "." + (q.waits && !["start", "choose"].includes(end.how) ? " The run waits for them." : "") + stage + toward + record);
-        if (q.sinceLoss != null && q.sinceLoss < 4 && !q.losses.at(-1).spent) guess(end.t, "Quit out of annoyance with a mistake.", "They left " + span(q.sinceLoss) + " after losing a heart.", i); else if (q.dry > 8 && q.seconds > 10) guess(end.t, "Had lost the thread, or interest.", "Nothing had scored for " + span(q.dry) + ".", i);
+        did(end.t, "quit", ({ start: "Started over", home: "Left for the list", next: "Went to the next game", open: "Opened another game", choose: "Had enough of this version", ceased: "Another station came on, so it was no longer recorded," }[end.how] ?? "Left") + " at " + span(q.seconds) + " with " + score + (q.most ? " and " + some(q.hearts, "heart") + " left" : "") + "." + (q.waits && !["start", "choose"].includes(end.how) ? " The run waits for them." : "") + stage + toward + record);
+        if (end.how === "ceased") { /* they played on */ } else if (q.sinceLoss != null && q.sinceLoss < 4 && !q.losses.at(-1).spent) guess(end.t, "Quit out of annoyance with a mistake.", "They left " + span(q.sinceLoss) + " after losing a heart.", i); else if (q.dry > 8 && q.seconds > 10) guess(end.t, "Had lost the thread, or interest.", "Nothing had scored for " + span(q.dry) + ".", i);
       } else did(stop, "cut off", "The visit stops here, " + span(q.seconds) + " in with " + q.score + (q.most ? " and " + some(q.hearts, "heart") + " left" : "") + "." + stage + toward);
     }
     best[run.game] = Math.max(best[run.game] ?? 0, run.best ?? 0, end?.score ?? 0);

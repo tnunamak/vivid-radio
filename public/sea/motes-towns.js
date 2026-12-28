@@ -299,7 +299,7 @@ void main(){
       water.towns = []; water.meetings = []
       drum = Math.max(drum * Math.exp(-dt * 3.2), beatAge < .02 ? beat : 0); sing += ((music.harmonic ?? 0) * .5 + (music.airy ?? 0) * .5 - sing) * Math.min(1, dt * 1.5); loud += ((music.level ?? .5) - loud) * Math.min(1, dt * .1)
       cloud.uDrum.value.set(drum, beatAge); cloud.uSing.value = sing
-      const rest = (water.stage?.crowd ?? 1) < .2 // the ear rests after a release: nothing new arrives, and what is here withdraws
+      const rest = (water.stage?.crowd ?? 1) < .2 || !!water.match?.on // the ear rests after a release: nothing new arrives, and what is here withdraws
       here += ((rest ? 0 : 1) - here) * Math.min(1, dt * .8)
       const busy = rest || water.stage && (water.stage.focus === "wonder" || water.stage.focus === "meet") // one great thing at a time
       // While we look at a wonder nothing passes by. But something may come and join it: once a visit, after a moment in which it was alone.

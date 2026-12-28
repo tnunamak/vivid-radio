@@ -55,7 +55,7 @@ void main(){
   const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
   const held = p => { if (!p || p.state === "away") return !!(p?.active || p?.drawing?.on); if (p.state !== "open" || p.lead || p.cam || p.ink || p.drawing?.on) return true
     ball.center.set(p.x, p.y, p.z); ball.radius = p.radius * 1.9 + 11; return ball.center.distanceTo(camera.position) < ball.radius + 14 || lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).intersectsSphere(ball) }
-  const free = t => !(water.free > .02 || water.looks || water.dive?.active || water.dive?.k > 0 || held(water.portal) || water.plane?.active || water.door?.stage)
+  const free = t => !(water.match?.on || water.free > .02 || water.looks || water.dive?.active || water.dive?.k > 0 || held(water.portal) || water.plane?.active || water.door?.stage)
   const soon = t => [water.dive?.next, water.plane?.at].some(at => at > t && at - t < 24) // the next great change would cut it short
   const level = out => { camera.updateMatrixWorld(); const e = camera.matrixWorld.elements; return out.set(e[0], 0, e[2]).normalize() } // to the right, level
   const half = () => Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect)

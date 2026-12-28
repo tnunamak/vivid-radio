@@ -26,7 +26,7 @@ export function dwell(THREE, water, {inside, root, SIZE, offered = () => true}) 
   const cell = (a, b, c, out) => { const j = b * 3, odd = (j & 1) * .5; return out.set((a * 3 + odd) * WIDE, j * TALL, (c * 3 + 2 + odd) * WIDE) }
   const ways = new Float32Array(8), touch = new Float32Array(8); let key = "", pace = 0, trial = -1, best = 1e9, seed = 0, facing = 0, base = 0
   const around = water.clear, others = water.places, nearest = (x, y, z, out) => { const B = round(y / TALL / 3); let d = 1e18, n = 0
-    for (let b = B - 1; b <= B + 1; b++) { const odd = (b * 3 & 1) * .5, A = round((x / WIDE - odd) / 3), C = round((z / WIDE - odd - 2) / 3); cell(A, b, C, p); const l = p.distanceToSquared(probe.set(x, y, z)); if (l < d) { d = l; out.copy(p); n = ((A + 512) * 1024 + b + 512) * 1024 + C + 512 } } return n }
+    for (let b = B - 1; b <= B + 1; b++) { const odd = (b * 3 & 1) * .5, A = round((x / WIDE - odd) / 3), C = round((z / WIDE - odd - 2) / 3); cell(A, b, C, p); const l = p.distanceToSquared(probe.set(x, y, z)); if (l < d) { d = l; out.copy(p); n = ((A + 512) * 1024 + b + 512) * 1024 + C + 512 } } if (water.match?.closed(out.x, out.y, out.z)) { out.set(0, 1e6, 0); return -1 } /* it stays away: calm.js */ return n }
   const probe = new THREE.Vector3(), turn = (w, out) => out.setFromEuler(e.set(-1.12, w, .05 * Math.sin(seed), "YXZ")), sample = [[0, .3, 1], [0, 1.6, .2], [0, -.6, 1], [2.2, -1.2, .3], [-2.2, -1.2, .3], [2.6, -2.4, .3], [1.6, -3.2, .3], [-1.6, -3.2, .3], [0, -4, 0], [0, -1.2, -1.9], [1.5, 0, -1.4], [-1.5, 0, -1.4], [0, -2.6, -1.6]]
   const stand = t => { root.position.set(0, -MID * SIZE, 0).applyQuaternion(root.quaternion).add(middle); root.position.y += 1.1 * Math.sin(t * .07) }
   const api = {

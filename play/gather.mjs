@@ -13,9 +13,10 @@ export function gather({ trace, play }) {
 
 // Was a match really played? The next one lies ready under the finger, so the swipe that leaves the page often touches it. The phone takes
 // that touch away, or the page is gone before it ends. A finger that is not kept may have done anything.
+// The song of the match in the sea has rows of its own ("w") and goes on under any finger, so they say nothing about one.
 const SWIPE = 60, LAST = 240; // ticks
 export function played({ tape, end }) {
-  const log = tape?.log; if (!log || end && !end.quit) return true;
+  const log = tape?.log?.filter(([, letter]) => letter !== "w"); if (!log || end && !end.quit) return true;
   const downs = log.filter(([, letter]) => letter === "d"), from = downs.at(-1)?.[0], off = log.findLast(([, letter]) => letter !== "m"); if (downs.length !== 1) return downs.length > 1;
   return off[1] === "u" || (off[1] === "c" ? off[0] : tape.ticks) - from > SWIPE || tape.ticks - from > LAST;
 }

@@ -7,10 +7,10 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } 
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { ROOT } from "./files.mjs";
+import { RIVER, ROOT } from "./files.mjs";
 import { unpack } from "./kit/tape.mjs";
 
-const PARTS = ["games", "kit", "versions", "next"], RULE = /^((games|kit|versions)|next(\/[a-z-]+)?)\/[a-z-]+\.mjs$/, KEEP = join(homedir(), ".local/share/game-lab/rules");
+const PARTS = ["games", "kit", "versions", "next", "heart/river"], RULE = new RegExp(/^((games|kit|versions)|next(\/[a-z-]+)?)\/[a-z-]+\.mjs$/.source + "|" + RIVER.source), KEEP = join(homedir(), ".local/share/game-lab/rules");
 const named = files => createHash("sha256").update(Object.keys(files).sort().map(name => name + " " + files[name]).join("\n")).digest("hex").slice(0, 16);
 export function stamp(root = ROOT) {
   const files = {};
@@ -43,7 +43,10 @@ export function find(name) {
 const from = (dir, name) => import(pathToFileURL(join(dir, name)).href);
 async function open(dir, tape) {
   // The newer games have rules of their own and say themselves how to play one again.
-  if (existsSync(join(dir, "next/games.mjs"))) { const { GAMES, rulesOf } = await from(dir, "next/games.mjs"); if (Object.hasOwn(GAMES, tape.game)) return { dir, ...await rulesOf(tape.game) }; }
+  if (existsSync(join(dir, "next/games.mjs"))) { const { GAMES, rulesOf } = await from(dir, "next/games.mjs"), river = "heart/river/match.mjs";
+    // The match in the sea is no game of the page of games, so it stands in no list there.
+    if (tape.game === "river" && existsSync(join(dir, river))) GAMES.river ??= (await from(dir, river)).recorded;
+    if (Object.hasOwn(GAMES, tape.game)) return { dir, ...await rulesOf(tape.game) }; }
   const [{ replay, openSession }, { default: game }] = await Promise.all([from(dir, "kit/session.mjs"), from(dir, tape.version?.includes("-") ? "versions/" + tape.version + ".mjs" : "games/" + (tape.version ?? tape.game) + ".mjs")]);
   return { dir, game, replay, openSession };
 }
@@ -59,6 +62,6 @@ export async function rulesFor(tape, { name = null, at = Infinity, deep = 80 } =
   if (own) { const rules = await open(own, tape); if (!proof) return { ...rules, sure: "named" }; if (holds(rules, tape)) return { ...rules, sure: "exact" }; }
   const today = await open(ROOT, tape).catch(() => null); if (today && proof && holds(today, tape)) return { ...today, sure: "exact" };
   // An old row names no rules, so the ones in force before it are tried until one fits.
-  if (proof) { const tried = new Set(); for (const it of (() => { try { return commits(); } catch { return []; } })()) { if (it.at > at || tried.size >= deep) continue; const { files } = look(it.commit), key = named(Object.fromEntries(Object.entries(files).filter(([f]) => f.startsWith("kit/") || today?.game.next && f.startsWith("next/") || f.endsWith("/" + (tape.version ?? tape.game) + ".mjs")))); if (tried.has(key)) continue; tried.add(key); const rules = await (async () => open(folder(it), tape))().catch(() => null); if (rules && holds(rules, tape)) return { ...rules, sure: "exact", commit: it.commit }; } }
+  if (proof) { const tried = new Set(); for (const it of (() => { try { return commits(); } catch { return []; } })()) { if (it.at > at || tried.size >= deep) continue; const { files } = look(it.commit), key = named(Object.fromEntries(Object.entries(files).filter(([f]) => f.startsWith("kit/") || today?.game.next && f.startsWith("next/") || tape.game === "river" && f.startsWith("heart/") || f.endsWith("/" + (tape.version ?? tape.game) + ".mjs")))); if (tried.has(key)) continue; tried.add(key); const rules = await (async () => open(folder(it), tape))().catch(() => null); if (rules && holds(rules, tape)) return { ...rules, sure: "exact", commit: it.commit }; } }
   const best = own ? await open(own, tape) : today; return best && { ...best, sure: "differs" };
 }

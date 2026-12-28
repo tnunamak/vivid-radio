@@ -103,14 +103,14 @@ export function create(ctx) {
     pub.phrase = phrase.id // for whoever wants to begin something with a phrase
     if (up) opened = 1; opened *= exp(-dt * .5)
     const gone = last ? hypot(p.x - last.x, p.y - last.y, p.z - last.z) : 9
-    const builds = !water.temple?.on // then the whole sea is the hall, and nothing is built in it
+    const builds = !water.temple?.on && !water.match?.on // then the whole sea is the hall, and nothing is built in it
     if (builds && (m.beat && gone > ORDERS[order ?? "nave"].gap * .8 || gone > 5.6)) lay(frame, m.beat); else if (m.beat && last) last.strong = max(last.strong, m.kick)
 
     // the greatest release: known if the plan of the song is known, else the first big one after the building has a body
     const cues = water.cues, bodied = laid > 24 && arches.length > 20
     if (cues !== planned) { if (planned) { fixed = false; order = null; began = t; pub.seen = false; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} } planned = cues; takeoff = undefined } // another song: its own order, its own flight
     if (cues?.length && pub.next === undefined) { let main = cues[0]; for (const c of cues) if (c.size > main.size) main = c; const mine = cues.filter(c => c !== main && c.t > t + 40).pop(); takeoff = mine ?? {get t() { return max(main.t + 22, t + 45) }} } // the largest belongs to the dive
-    if (!flight && bodied && last && t - lastFlight > 60 && (cues?.length ? t >= pub.next && t < pub.next + 6 : up && t - began > 34)) {
+    if (!flight && builds && bodied && last && t - lastFlight > 60 && (cues?.length ? t >= pub.next && t < pub.next + 6 : up && t - began > 34)) {
       if (takeoff) takeoff = {t: takeoff.t} // the song can move a future release, never a flight under way
       arches.pop(); const head = arches[arches.length - 1], tail = arches[0], look = frame.camera.position, C = last.c, S = last.s, side = (look.x - p.x) * -S + (look.z - p.z) * C > 0 ? -1 : 1, long = head.arc - tail.arc
       flight = {t, to: head.id, side, c: C, s: S, x: head.x, y: head.y, z: head.z, arc: head.arc, long, body: clamp(long * .5, 46, 84), k: rnd(phrase.id, 13)}; lastFlight = t
@@ -121,7 +121,7 @@ export function create(ctx) {
 
     for (const a of arches) {
       const behind = travel - a.arc, age = t - a.birth, wave = beatAt(t - behind / 48) * (1 + .65 * (water.bold ?? 0)), D = a.i * 4
-      a.grow = ss(1, 13, behind) * ss(.05, 2.6, age); a.set = max(ss(13, 30, behind) * ss(3, 9, age), ss(14, 26, age)); a.glow = wave * .8 + (1 - a.set) * .25
+      a.grow = a.away ? 0 /* out of a game's way: calm.js */ : ss(1, 13, behind) * ss(.05, 2.6, age); a.set = max(ss(13, 30, behind) * ss(3, 9, age), ss(14, 26, age)); a.glow = wave * .8 + (1 - a.set) * .25
       const fly = flight && a.id <= flight.to ? open : 0, breath = (.010 + .012 * a.e) * wave + .012 * sin(t * .5 - behind * .03) + .05 * opened * ss(0, 20, behind) * (1 - fly)
       a.px = a.x; a.py = a.y; a.pz = a.z; let lift = a.lift1, land = a.land1, r = a.roll0
       let hc = a.c, hs = a.s, R0 = a.R0, L0 = a.L0; a.wing = 0
