@@ -127,6 +127,11 @@ test("doublecross: a match lost and a line cut in private change nothing in the 
   q.again(); q.frame(); assert.equal(s().level, 4); assert.ok(s().force < force, "in private it is easier now"); assert.equal(s().shy, false); q.turn(true); q.touch(112); q.frame(); await q.leave();
   const starts = q.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.equal(starts.length, 1); assert.equal(starts[0][2].tune.force, force, "a private loss shows"); assert.equal(starts[0][2].tune.shy, 1, "a private cut shows"); assert.deepEqual(q.fingers(), [112]);
 });
+test("doublecross: a match left in private with Red far ahead changes nothing in the next open one", async () => {
+  const disk = new Disk(); disk.m.set("lab:level:doublecross", "4"); const q = phone("doublecross", { quiet: true, disk }), s = () => q.page.playing.s; q.ready(); q.frame(); const { force } = s();
+  q.touch(111); for (let i = 0; i < 4; i++) q.frame(); s().score = [2, 14]; for (let i = 0; i < 4; i++) q.frame(); assert.ok(!s().over); q.again(); q.frame(); assert.ok(s().force < force, "in private it has to count, or this sees nothing"); q.turn(true); q.touch(112); q.frame(); await q.leave();
+  const starts = q.sent.flatMap(b => b.events).filter(e => e[1] === "start"); assert.equal(starts.length, 1); assert.equal(starts[0][2].tune.force, force, "it shows that a private match was left"); assert.deepEqual(q.fingers(), [112]);
+});
 // A cut that is shown because of a private match would let Red cut in the first open one, although nothing open came before it.
 test("doublecross: after a private match the first open one begins at once and says nothing of it", async () => {
   const disk = new Disk(), q = phone("doublecross", { quiet: true, disk }), s = () => q.page.playing.s; q.ready(); q.frame(); q.touch(111); q.frame(); s().score = [3, 21]; for (let i = 0; i < 4 && !s().over; i++) q.frame(); assert.ok(s().over); for (let i = 0; i < 90; i++) q.frame(); // Its result is there, and a touch goes on.

@@ -11,10 +11,15 @@ export const K = Object.freeze({
 // In long races the moon sets over the shared water. The last twelve
 // metres take half a minute. Neither team gets a lift or a free finish.
 const low = 12, descent = (K.moon - low) / (30 * 120);
+// The first moon hangs as low as it ever sinks, so that somebody new gets
+// there. Each race hangs it higher. After the third the steps get smaller,
+// for in the fifth a second rival joins. The seventh has its full height.
+const stairs = [low, 15, 18, 20, 21, 22.5];
 export function altitude(s, ahead = 0) {
   if (!s.crew) return K.moon;
+  const full = s.shared >= 3 ? stairs[s.level - 1] ?? K.moon : K.moon;
   const dusk = s.level === 1 ? 35 * 120 : 64 * 120 - ((s.level ?? 1) - 1) * 78;
-  return Math.max(low, K.moon - Math.max(0, s.tick + ahead - dusk) * descent);
+  return Math.max(low, full - Math.max(0, s.tick + ahead - dusk) * descent);
 }
 
 export const wrap = x => x - K.width * Math.floor(x / K.width + .5);

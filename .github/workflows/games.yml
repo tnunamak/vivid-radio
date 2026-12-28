@@ -4,7 +4,7 @@ name: games
 on:
   push:
     branches: [main, "game-*"]
-    paths: ["play/**", "play-records*", "package*.json", ".github/workflows/games.yml"]
+    paths: ["play/**", "play-records*", "public/sea/river*.js", "public/sea/doors.js", "public/sea/live.js", "scripts/sea-river.test.mjs", "scripts/sea-doors.test.mjs", "scripts/radio/**", "world/**", "server.js", "Dockerfile", "package*.json", ".github/workflows/games.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
           if [ "$GITHUB_REF" = refs/heads/main ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/games.yml/runs?head_sha=$GITHUB_SHA&status=success" -q .total_count)" -gt 0 ]; then echo "groups=[]" >> "$GITHUB_OUTPUT"; exit 0; fi
           export LC_ALL=C
           ls play/{next,moves,lesson-rival,lesson-words,fair,still,page,bowl-match,depth,safari,consent,closing}.test.mjs | sort > slow.txt
-          ls play/*.test.mjs play/kit/*.test.mjs play/next/*.test.mjs play/next/*/*.test.mjs play-records.test.js | sort | comm -23 - slow.txt > shared.txt
+          ls play/*.test.mjs play/kit/*.test.mjs play/next/*.test.mjs play/next/*/*.test.mjs play/heart/*.test.mjs play/heart/*/*.test.mjs scripts/sea-river.test.mjs scripts/sea-doors.test.mjs play-records.test.js | sort | comm -23 - slow.txt > shared.txt
           alone=$(jq -R . slow.txt | jq -sc .)
           small=$(jq -R . shared.txt | jq -sc '[range(6) as $g | [to_entries[] | select(.key % 6 == $g) | .value] | join(" ")]')
           echo "groups=$(jq -nc --argjson a "$alone" --argjson b "$small" '[$a[] | {name: ., files: .}] + [$b | to_entries[] | {name: "small tests \(.key + 1)", files: .value}]')" >> "$GITHUB_OUTPUT"
@@ -49,8 +49,17 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci --ignore-scripts
-      # Any test that names a browser gets it.
-      - run: for b in chromium webkit; do if grep -q "$b" ${{ matrix.group.files }}; then npx playwright-core install --with-deps "$b"; fi; done
+      # Any test that names a browser gets it. The download can hang, so a try has four minutes, and there are two.
+      # The first one may leave the package manager behind, which runs as root and holds its lock.
+      - run: |
+          get() { timeout -k 10 240 npx playwright-core install --with-deps "$1"; }
+          for b in chromium webkit; do
+            if ! grep -q "$b" ${{ matrix.group.files }}; then continue; fi
+            get "$b" && continue
+            echo "::warning::$b did not come in the first try"
+            sudo pkill -9 'apt|dpkg' || true; sudo dpkg --configure -a || true
+            get "$b"
+          done
       - run: set -o pipefail; node --test --test-concurrency=1 ${{ matrix.group.files }} | tee said.txt
       # A test that skipped itself for want of a browser must not pass for a check.
       - run: if grep -E "no (browser|webkit) here" said.txt; then exit 1; fi

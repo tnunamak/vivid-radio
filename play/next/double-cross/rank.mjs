@@ -30,4 +30,6 @@ export function after(it, force, won) {
   return { played: it.played + 1, at, last, best: last.length < over ? it.best : Math.max(it.best, average(last)) };
 }
 // 0 before ten matches, then up to 20 for whoever holds the strongest Red.
+// Open: only matches in plain water count, and its last Red is 255 (STATIONS), not MOST. So the top marks are almost out of reach.
+// Settle that before anybody sees a mark.
 export const marks = it => clamp(Math.floor((it.best - (MOST - RANK.marks * RANK.mark)) / RANK.mark), 0, RANK.marks);

@@ -552,6 +552,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
     debug: () => ({A: +(turn.x + from(IDEAS[idea]).x).toFixed(4), turn: +turn.x.toFixed(4), tv: +turn.v.toFixed(4), ta: +turn.a.toFixed(4), el: +(rise.x + tipped(IDEAS[idea]).x).toFixed(4), away: +away.x.toFixed(4), av: +away.v.toFixed(4), dolly: +dolly.x.toFixed(4), room: +room.x.toFixed(4), space: +space.x.toFixed(4), guard: guard.p.length().toFixed(2), shove: shove.p.length().toFixed(3), fv: follow.v.toArray().map(x => +x.toFixed(2))}),
     step(frame) {
       const {music: m, dt, lead, t, dial} = frame, P = lead.position
+      water.match?.before(own, frame) // a game may have had both since then (calm.js)
       if (own.kept) { P.copy(own.p); lead.velocity.copy(own.v); lead.forward.copy(own.f); camera.position.copy(own.c); camera.quaternion.copy(own.q); if (camera.fov !== own.fov) { camera.fov = own.fov; camera.updateProjectionMatrix() } }
       const catching = waveAge >= 0 && waveAge < 4.5
       // The dive comes out somewhere else. Nobody sees us go: everything is set up there afresh, as at the start of a song.
@@ -630,7 +631,9 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       if (mode === "song" && visit?.id === "song") { visit.x = water.song.x; visit.y = water.song.y; visit.z = water.song.z; visit.radius = water.song.radius }
       modeAge += dt; sinceWonder = wondrous() ? 0 : sinceWonder + dt; if (mode === "round" || mode === "meet") stay += dt; if (wondrous() && mode === "round" && age > 4) understood += dt; calm = life < .34 && ear.tension < .2 ? calm + dt : 0
       building = m.build > .02 ? building + dt : 0; gathering = m.gather > .02 ? gathering + dt : 0
-      const dived = taken() || grip > 0
+      // A stretch of open water is lent to a game (calm.js). What is under way ends first. Then the lead goes there, and the ride goes along behind it.
+      const loan = !!water.match?.on, lent = loan && !act && !guest.on && !water.portal?.lead && !water.portal?.cam && !taken(); if (loan) water.match.held = !!act || guest.on || meet.k > .02
+      const dived = taken() || grip > 0 || lent
       let widen = false; if (!act && wondrous() && mode === "round" && !wide && !dived && !changing(t) && !(main && main.t > t - 5 && main.t - t < 12) && (understood > (t < 40 ? 3.5 : 8) || stay > (t < 40 ? 7 : 13) || passed)) { wide = dt; widen = true; if (!been.includes(visit.id)) been.push(visit.id); if (been.length > 6) been.shift(); if (next?.id === visit.id) next = null } else if (wide) wide += dt
       const strong = ear.opening > .75 || ear.opening && (ear.energy > .4 || HIDE.includes(idea))
       let moved = false // a new world to look at
@@ -664,7 +667,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       // for STAY seconds, turns, and comes out by the same door. It takes about VISIT seconds, so it begins only where that long is left before the
       // song's last 20 s, and never when a dive would cut it short, nor while the sea is a drawing (ink.js). water.ends (sea.js) = when the song is over; without it nobody knows, and it goes.
       const room0 = water.portal, dives = water.dive?.next > t ? water.dive.next - t : 99
-      if (room0?.call && !room0.drawing?.on && !guest.on && !guest.done && !act && medium.glad > 3 && t - began > 9 && !dived && !flown && !landing && mode !== "meet" && mode !== "song" && !room0.lead && !water.plane?.active && dives > VISIT && (water.ends ?? 1e9) - 20 - t > VISIT && guest.tries < 3) {
+      if (room0?.call && !loan && !room0.drawing?.on && !guest.on && !guest.done && !act && medium.glad > 3 && t - began > 9 && !dived && !flown && !landing && mode !== "meet" && mode !== "song" && !room0.lead && !water.plane?.active && dives > VISIT && (water.ends ?? 1e9) - 20 - t > VISIT && guest.tries < 3) {
         Object.assign(guest, {on: true, from: t, entered: 0, gate: -1, met: 0}); guest.tries++; room0.mood = "white"; room0.call(); if (wondrous()) { if (!been.includes(visit.id)) been.push(visit.id); setVisit(pickWorld(P, "far")); setMode("far"); moved = true } }
       if (guest.on) {
         if (room0.lead && !guest.entered) guest.entered = t
@@ -680,7 +683,8 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       if (great && !dived && !flown && !wondrous() && !(main && Math.abs(main.t - t) < 1) && meet.k === 0 && meetAge > 46 && dial > .12 && visit && gap < 30) pickPair(P)
       const ask = () => { const w = water.song; setVisit({id: "song", kind: "song", x: w.x, y: w.y, z: w.z, radius: w.radius, gap: 0}); setMode("song"); widen = true }
       if (door && !guest.met) guest.met = t
-      if (guest.on && !act && !dived) { // nothing else is visited until it is out again
+      if (lent) { if (visit && idea && IDEAS[idea].of !== "world") { setVisit(null); setMode("far") } next = null }
+      else if (guest.on && !act && !dived) { // nothing else is visited until it is out again
         if (!guest.entered && room0.state !== "open" && visit && familyOf(visit) === "portal") { setVisit(pickWorld(P, "far")); setMode("far"); moved = true } // the one that stood here is gone, another opens
         if (door && door.id !== visit?.id) { setVisit({...door, gap: 0}); setMode("near"); moved = true; opened = 0 }
       } else if (act) { // the turn comes on the song's own great moment, or on a beat
@@ -708,7 +712,8 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
         if (meetGoal === .5 && meetAge > 16) meetGoal = 0
         if (meet.k > .97) { meetHeld += dt; if (meetHeld > 14) meetGoal = 0 }
       }
-      const drawn = meetGoal === 1 ? .62 : meetGoal ? .3 : .13
+      if (loan) meetGoal = 0
+      const drawn = meetGoal === 1 ? .62 : meetGoal || loan ? .3 : .13
       meetSpeed += ((meetGoal - meet.k) * drawn * drawn - meetSpeed * 2 * drawn) * dt; meet.k = clamp(meet.k + meetSpeed * dt)
       if (meetGoal === 0 && meet.k < .002) { meet.k = 0; meetSpeed = 0 }
       const focus = mode === "meet" ? meet : visit, R = mode === "meet" ? meet.larger * .7 : visit?.radius ?? 8
@@ -774,14 +779,15 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       wish.normalize(); if (pull > 0) wish.lerp(way, pull); const loose = (1 - pull) * (mode === "far" ? .34 : mode === "near" ? .24 : .12) // a wandering animal, not a missile
       wish.x += Math.sin(t * .061 + phases[0]) * loose; wish.z += Math.cos(t * .053 + phases[1]) * loose; wish.y += Math.sin(t * .083 + phases[2]) * loose * 1.2
       if (!reduced && mode !== "meet") { const s = (1 - pull) * Math.sin(t * .39 + phases[4]) * mix(.45, .9, life) * (mode === "far" ? .6 : wondrous() && mode === "near" ? .4 : 1); wish.x -= way.z * s; wish.z += way.x * s; wish.y += (1 - pull) * Math.cos(t * .27 + phases[5]) * .3 }
+      if (lent && water.match.aim) { const a = water.match.aim, D = out.set(a.x - P.x, a.y - P.y, a.z - P.z).length(), k = water.match.state === "playing" ? 0 : Math.min(1, D / 8); wish.copy(out).multiplyScalar(k / Math.max(D, .01)).addScaledVector(a.way, 1 - k) } // there, and then along its way
       const behind = water.behind ?? (swims ? pilot.q : undefined) // the listener's own lens (hand.js), or the lens of pearls.js: whoever swims goes where the thumb points in the picture, and at once
       if (pull > 0) { side.set(1, 0, 0).applyQuaternion(behind ?? own.q); if (behind) wish.lerp(out.set(0, 0, -1).applyQuaternion(behind), pull); out.set(0, 1, 0); wish.addScaledVector(side, hand.x * (behind ? .5 : 1.6) * pull).addScaledVector(out, hand.y * (behind ? .4 : 1.3) * pull) } // long swings to either side, so that it is seen from more than one side
       if (narrow) wish.lerp(doorway, 1 - pull).normalize() // a doorway is swum through straight, whatever the sun, the slope and the wandering would like
       // Steer round whatever lies ahead, sooner when it is dead ahead.
-      let danger = 0
+      let danger = 0; const togo = lent && water.match.aim?.found ? P.distanceTo(water.match.aim) : 99
       for (const L of [0, 5, 10, 16, 23]) {
         if (narrow && L > (doorway.dot(way) < .5 ? 0 : before > 0 ? before : 99)) break // while it turns to the opening it goes nowhere; and what stands behind an opening is not in the way of whoever goes in: it is in another water
-        const x = P.x + way.x * L, y = P.y + way.y * L, z = P.z + way.z * L, need = behind ? 2.2 - L * .08 : 3 + L * .16, over = need - clear(x, y, z)
+        const x = P.x + way.x * L, y = P.y + way.y * L, z = P.z + way.z * L, need = behind ? 2.2 - L * .08 : togo < 99 ? L < togo && L < 8 ? 2 : 0 : 3 + L * .16 /* calm.js has looked at the line to its water */, over = need - clear(x, y, z)
         if (over > 0) { slope(x, y, z, out); const k = Math.min(1.6, over / need * 1.9); if (out.dot(way) < -.85) out.addScaledVector(tmp, .8); wish.addScaledVector(out, k); danger = Math.max(danger, k) }
       }
       if (act) { // straight along its part
@@ -789,12 +795,12 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
         if (!act.there) wish.copy(out).normalize(); else { tmp.subVectors(act.W, P).normalize(); wish.copy(way).addScaledVector(tmp, -way.dot(tmp)).normalize() } danger = 0 // arrived: round it, no further
         for (const L of [0, 3, 6]) { const x = P.x + way.x * L, y = P.y + way.y * L, z = P.z + way.z * L, over = 2.1 - clear(x, y, z); if (over > 0) { slope(x, y, z, out); wish.addScaledVector(out, Math.min(1.2, over * .7)); danger = .5 } }
       }
-      wish.normalize(); if (!act) wish.y = swims ? clamp(wish.y, -.97, .97) : clamp(wish.y, narrow ? -.9 : danger > .4 || pull > .2 ? -.75 : -.34, mix(.7, .85, pull)); wish.normalize()
+      wish.normalize(); if (!act) wish.y = swims || lent ? clamp(wish.y, -.97, .97) : clamp(wish.y, narrow ? -.9 : danger > .4 || pull > .2 ? -.75 : -.34, mix(.7, .85, pull)); wish.normalize()
       // It turns like something with weight: at most about 14 degrees a second.
       if (narrow && wish.dot(way) < -.3) { out.copy(wish).addScaledVector(way, -wish.dot(way)); if (out.lengthSq() < .1) { side.set(-way.z, 0, way.x); out.addScaledVector(side, out.dot(side) < 0 ? -1 : 1) } wish.copy(out).normalize() } // what lies straight behind is turned to by one side
-      const eager = mix(narrow ? 1.5 : danger > .4 ? 1.1 : .85, behind ? 7 : 2.6, pull); tmp.subVectors(wish, way)
+      const eager = mix(togo < 99 ? 2.4 : narrow ? 1.5 : danger > .4 ? 1.1 : .85, behind ? 7 : 2.6, pull); tmp.subVectors(wish, way)
       wayTurn.addScaledVector(tmp, eager * eager * dt).multiplyScalar(1 - 2 * eager * dt)
-      const nimble = act || narrow ? .6 : mode === "near" ? mix(.5, .3, smooth(-.2, .5, to.dot(way))) : .3, limit = mix(nimble, behind ? 2.5 : 1, pull); if (wayTurn.length() > limit) wayTurn.setLength(limit)
+      const nimble = togo < 99 ? 1.1 : act || narrow || lent ? .6 : mode === "near" ? mix(.5, .3, smooth(-.2, .5, to.dot(way))) : .3, limit = mix(nimble, behind ? 2.5 : 1, pull); if (wayTurn.length() > limit) wayTurn.setLength(limit)
       way.addScaledVector(wayTurn, dt).normalize()
 
       // Its body leans up a little more than its way, and its strokes carry it.
@@ -812,18 +818,19 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       if (t < 12 && wondrous() && !reduced) cruise = Math.max(cruise, mode === "near" ? 5 : 3.4) // a song opens by going to something
       if (taken()) cruise = Math.min(cruise, .8)
       if (wondrous() && mode === "round") cruise = Math.min(cruise, 3) // slowly: it must be misread, then understood
+      if (lent) cruise = water.match.aim ? clamp(P.distanceTo(water.match.aim) * .9 - .8, .3, 8) * mix(.3, 1, smooth(-.3, .7, wish.dot(way))) : Math.min(cruise, 5)
       if (mode === "meet") cruise = clamp(cruise, 2.6, 3.2) // in time to see it
       if (pull > 0) cruise = mix(cruise, swims ? .25 + 9.5 * pilot.thrust : behind ? 2.4 * (water.haste ?? 1) : 2 + 2.6 * Math.min(1, Math.hypot(hand.x, hand.y)) * (water.haste ?? 1), pull) // seen from behind, straight on is a way to go, not a rest
       cruise *= bold < 0 ? mix(1, .55, -bold) : mix(1, 1.12, bold)
       if (reduced) cruise *= .8
       if (act) cruise = act.phase ? Math.min(act.there ? 2.6 : 2 + .55 * act.p1.distanceTo(P), act.kind === "near" || act.kind === "none" ? 5.5 : 7.5, (act.phase === 1 && act.kind === "inside" ? 2 + 4.5 * (t - act.go) : 9)) : act.kind === "none" ? 3 : 1.1 // it holds back in the hush, and goes with the release
       space0 += (Math.min(clear(P.x + way.x * 4, P.y + way.y * 4, P.z + way.z * 4), clear(P.x, P.y, P.z), clear(camera.position.x + follow.v.x, camera.position.y + follow.v.y, camera.position.z + follow.v.z) + 1.5) - space0) * dt * 2
-      if (!act) cruise = Math.min(cruise, 1.1 + Math.max(0, space0 - 1.5) * .75 + (swims ? 9 : behind ? 5 : 0) * pull) // gently where it is narrow, for the animal and for the lens
+      if (!act) cruise = Math.min(cruise, 1.1 + Math.max(0, space0 - 1.5) * .75 + (swims ? 9 : behind ? 5 : 0) * pull + (togo < 99 ? 4 : 0)) // gently where it is narrow, for the animal and for the lens
       if (narrow && guest.on && guest.met && !guest.entered) cruise = Math.min(cruise, before / Math.max(1, guest.met + 10 - t)) // the opening takes 7 s to grow: it is seen open before anybody goes in
       if (mode === "near" && !behind) cruise *= mix(.3, 1, smooth(-.5, .5, (narrow ? doorway : to).dot(way))) // it slows to turn round
       surge.addScaledVector(tmp.copy(way).multiplyScalar(.7).addScaledVector(lead.forward, .3), push * dt * .95 * strength * cruise).multiplyScalar(1 - dt * .62)
       tmp.copy(way).multiplyScalar(cruise * (behind ? mix(.55, .85, pull) : .55)).addScaledVector(surge, behind ? 1 - .8 * pull : 1) // held, it keeps an even pace: the lights are laid by it
-      const c0 = clear(P.x, P.y, P.z) + (act ? 1.2 : 0); { const berth = behind ? 1.8 : 3.2; if (c0 < berth) { slope(P.x, P.y, P.z, out); tmp.addScaledVector(out, (berth - c0) * (behind ? 3.4 : 1.8)) } } // whoever steers may pass as close as the lights do
+      const c0 = clear(P.x, P.y, P.z) + (act ? 1.2 : 0); { const berth = behind || togo < 99 ? 1.8 : 3.2; if (c0 < berth) { slope(P.x, P.y, P.z, out); tmp.addScaledVector(out, (berth - c0) * (behind ? 3.4 : 1.8)) } } // whoever steers may pass as close as the lights do
       lead.velocity.addScaledVector(tmp.sub(lead.velocity), idea ? dt * (behind ? 7 : 2.4) : 1)
       if (!idea) lead.forward.copy(way).setY(.55).normalize()
       P.addScaledVector(lead.velocity, dt)
@@ -847,6 +854,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
           if (watching) { rebase(turn, had, bearing); rebase(rise, hadLift, lift) }
         }
         if (grip > 0 && idle < .05 && idea !== "behind") begin(choose(life, 0, ["behind"]), 2.4, true)
+        else if (lent) { if (idea !== "behind") begin(choose(life, 0, ["behind"]), 5) }
         else if (act) { if (!act.phase && loudNow) turn.drift = .05 * act.side } // it has its own two shots
         else if (dived || changing(t) && watching && age > 3) { /* whoever has the picture keeps it */ }
         else if (wondrous() && visit.through && !passed && gap < 14) { if (idea !== "behind") begin(choose(life, 0, ["behind"]), 6) }

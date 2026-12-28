@@ -80,8 +80,8 @@ test("the desk keeps a mid-swing restart, a complete match and a final touch bef
   assert.deepEqual(visit.runs.map(r => r.end.how), ["start", "over", "open"]);
   assert.deepEqual(visit.runs.map(r => r.end.mark), [held, final, left]);
   assert.deepEqual(visit.runs.map(r => r.tune), [
-    { level: 2, pair: 0, quickRallies: 1 },
-    { level: 2, pair: 0, quickRallies: 1 },
+    { level: 2, pair: 0, quickRallies: 1, stays: 1 },
+    { level: 2, pair: 0, quickRallies: 1, stays: 1 },
     { level: 1, pair: 1, quickRallies: 1 },
   ]);
   assert.deepEqual(tapeOf(visit.runs[2]).log, [[2, "d", 76, 88]]);

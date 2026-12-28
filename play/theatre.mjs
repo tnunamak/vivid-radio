@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { gather } from "./gather.mjs";
+import { gather, played } from "./gather.mjs";
 import { rowsOf as lines } from "./kit/tape.mjs";
 import { rulesFor } from "./rules.mjs";
 import { span, story, words } from "./story.mjs";
@@ -40,7 +40,7 @@ const studied = async (visit, deep) => { const out = []; for (const run of visit
 
 export { gather };
 export async function compare(all, game, { deep = false } = {}) {
-  const people = new Map(), runs = []; for (const v of all) for (const [i, run] of v.runs.entries()) if (run.game === game && !run.version) { const who = v.phone ?? "unknown phone", next = v.runs[i + 1]; const q = await study(run, { deep }).catch(() => null); if (!q) continue; if (!people.has(who)) people.set(who, []); const it = { who, visit: v.visit, match: i + 1, seconds: run.ticks / 120, score: run.end?.score ?? q.score, how: run.end ? run.end.quit ? "quit" : "ended" : "cut off", why: run.end?.why || q.why, again: !!next && next.game === game && next.t - (run.end?.t ?? 0) < 30e3, q, smooth: run.frames.length ? smooth(run) : null }; people.get(who).push(it); runs.push(it); }
+  const people = new Map(), runs = []; for (const v of all) for (const [i, run] of v.runs.entries()) if (run.game === game && !run.version) { const who = v.phone ?? "unknown phone", next = v.runs[i + 1]; const q = await study(run, { deep }).catch(() => null); if (!q) continue; if (!people.has(who)) people.set(who, []); const it = { who, visit: v.visit, match: i + 1, seconds: run.ticks / 120, score: run.end?.score ?? q.score, how: run.end ? run.end.quit ? "quit" : "ended" : "cut off", why: run.end?.why || q.why, again: !!next && next.game === game && next.t - (run.end?.t ?? 0) < 30e3 && played(next), q, smooth: run.frames.length ? smooth(run) : null }; people.get(who).push(it); runs.push(it); }
   const middle = list => { const l = list.filter(v => v != null).sort((a, b) => a - b); return l.length ? Math.round(l[l.length >> 1] * 10) / 10 : null; }, tally = list => Object.entries(list.reduce((o, k) => ({ ...o, [k]: (o[k] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1]), ended = runs.filter(r => r.how === "ended"), first = [...people.values()].map(l => l[0]);
   return { game, people: [...people.keys()].filter(w => w !== "unknown phone").length, unknown: people.has("unknown phone"), runs: runs.length, ended: ended.length, quit: runs.filter(r => r.how !== "ended").length, minutes: Math.round(runs.reduce((a, r) => a + r.seconds, 0) / 6) / 10, again: ended.filter(r => r.again).length, score: { middle: middle(runs.map(r => r.score)), best: Math.max(0, ...runs.map(r => r.score ?? 0)) }, lasts: middle(ended.map(r => r.seconds)), quitAt: middle(runs.filter(r => r.how !== "ended").map(r => r.seconds)), firstTouch: middle(first.map(r => r.q.touched)), firstPoints: middle(first.map(r => r.q.scored)), ends: tally(ended.map(r => r.why)), losses: tally(runs.flatMap(r => (r.q.losses ?? []).map(l => l.by))), chose: tally(runs.flatMap(r => (r.q.choices ?? []).map(c => c.chose))), rough: runs.filter(r => r.smooth && (r.smooth.stalls.length || r.smooth.slow > r.smooth.frames * .02)).length, unread: runs.filter(r => r.q.sure === "lost").length, each: runs.map(({ q, smooth: _, ...r }) => ({ ...r, touched: q.touched, scored: q.scored })) };
 }
@@ -53,7 +53,7 @@ export async function state(visit, n, second) {
 
 // Fifteen pictures on one sheet, with the finger. A moment is shown a tenth of a second at a time.
 export async function film(visit, n, second, { out = process.env.SHOTS || join(homedir(), ".tmp/lab-shots") } = {}) {
-  const run = match(visit, n), rules = await rulesFor(run.tape, { name: run.rules, at: run.when }); if (rules?.game.next) throw new Error("There are no pictures of this game yet. Say tell or state.");
+  const run = match(visit, n), rules = await rulesFor(run.tape, { name: run.rules, at: run.when }); if (rules?.game.next && !rules.game.picture) throw new Error("There are no pictures of this game yet. Say tell or state.");
   const q = second == null ? await study(run, { deep: false }) : null, end = run.tape.ticks, limit = t => Math.max(1, Math.min(end, Math.round(t)));
   // Without a moment: how it began, what went wrong or best, and how it ended.
   const ticks = second != null ? Array.from({ length: 15 }, (_, i) => limit(second * 120 + (i - 7) * 12)) : [...new Set([1, limit((q.touched ?? 0) * 120 + 12), ...[q.scored, q.best?.at, ...q.losses.map(l => l.at), ...q.choices.map(c => c.at + .6)].filter(t => t != null).slice(0, 7).map(t => limit(t * 120)), ...[3, 2, 1, .5, 0].map(t => limit((q.over ?? end) - t * 120))])].sort((a, b) => a - b);
@@ -62,9 +62,9 @@ export async function film(visit, n, second, { out = process.env.SHOTS || join(h
   const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   try {
     const page = await browser.newPage(); page.on("pageerror", e => console.error(e.message)); await page.goto("http://127.0.0.1:" + lab.address().port + "/app.css");
-    const shot = { base: "/at/" + stamp(rules.dir) + "/", tape: run.tape, ticks, file: run.version?.includes("-") ? "versions/" + run.version : "games/" + (run.version ?? run.game) };
-    const url = await page.evaluate(async ({ base, tape, ticks, file }) => {
-      const [{ default: game }, { createMatch }, { createLens }] = await Promise.all([import(base + file + ".mjs"), import(base + "kit/match.mjs"), import(base + "kit/lens.mjs")]), wide = 300, high = 570, k = wide / 400, make = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h }), sheet = make(wide * 5, (high + 24) * Math.ceil(ticks.length / 5)), picture = make(wide, high), glass = make(1, 1), g = picture.getContext("2d"), lens = createLens(glass), match = createMatch(game, { recording: tape }), c = sheet.getContext("2d"); c.fillStyle = "#0c0f1f"; c.fillRect(0, 0, sheet.width, sheet.height);
+    const shot = { base: "/at/" + stamp(rules.dir) + "/", tape: run.tape, ticks, own: rules.game.picture, file: run.version?.includes("-") ? "versions/" + run.version : "games/" + (run.version ?? run.game) };
+    const url = await page.evaluate(async ({ base, tape, ticks, file, own }) => {
+      const [{ default: game }, { createMatch }, { createLens }] = await Promise.all(own ? [{}, import(base + own), { createLens() {} }] : [import(base + file + ".mjs"), import(base + "kit/match.mjs"), import(base + "kit/lens.mjs")]), wide = 300, high = 570, k = wide / 400, make = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h }), sheet = make(wide * 5, (high + 24) * Math.ceil(ticks.length / 5)), picture = make(wide, high), glass = make(1, 1), g = picture.getContext("2d"), lens = createLens(glass), match = createMatch(game, { recording: tape }), c = sheet.getContext("2d"); c.fillStyle = "#0c0f1f"; c.fillRect(0, 0, sheet.width, sheet.height);
       ticks.forEach((tick, i) => {
         while (match.s.tick < tick && !match.finished) match.run(1 / 120); g.setTransform(k, 0, 0, k, 0, 0); match.draw(g); lens?.show(picture, { bloom: game.bloom ?? .22, split: 0 });
         const x = i % 5 * wide, y = Math.floor(i / 5) * (high + 24), { input } = match.session; c.drawImage(lens ? glass : picture, x, y + 24); c.fillStyle = "#fff"; c.font = "700 15px sans-serif"; c.fillText((match.s.tick / 120).toFixed(1) + " s   " + Math.round(match.s.score) + (match.s.hearts != null ? "   " + match.s.hearts + " left" : ""), x + 8, y + 17);

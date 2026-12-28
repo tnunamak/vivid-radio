@@ -21,7 +21,7 @@ for (const id of LESSONS) test(id + " on a phone: the sign that stops the game c
 const crowd = (page, late = false) => page.evaluate(([late, PICTURES]) => new Promise((done, fail) => {
   const view = document.querySelector("iframe").contentWindow, inside = view.document, found = new Set(), all = new Set(), limit = performance.now() + 35000; let since = 0, drawn = 0;
   (function look() {
-    const seen = []; for (const it of inside.querySelectorAll(".lesson b, .lesson i, .who, #how")) { const text = it.textContent, b = it.getBoundingClientRect(); if (text && b.width && it.checkVisibility({ opacityProperty: true })) { seen.push({ text, b }); all.add(text); } }
+    const seen = []; for (const it of inside.querySelectorAll(".lesson b, .lesson i, .who, #how")) { const text = it.textContent, b = it.getBoundingClientRect(); if (text && b.width && it.checkVisibility({ opacityProperty: true })) { seen.push({ text, b }); all.add(text); if (it.matches(".lesson i")) all.add("sign: " + text); } }
     seen.forEach((p, i) => seen.slice(0, i).forEach(q => { if (Math.min(p.b.right, q.b.right) - Math.max(p.b.left, q.b.left) > 3 && Math.min(p.b.bottom, q.b.bottom) - Math.max(p.b.top, q.b.top) > 3) found.add(q.text + " / " + p.text); }));
     const frame = inside.querySelector(".lesson .frame"), hand = inside.querySelector(".lesson>div"); if (!since && (late ? frame.checkVisibility() && frame.dataset.is === "Your rival" : hand && hand.style.display !== "none")) since = performance.now();
     if (since && performance.now() > since + 900) done({ found: [...found], all: [...all] }); else if (++drawn > PICTURES && performance.now() > limit) fail(new Error("it never came so far: " + [...all])); else requestAnimationFrame(look);
@@ -32,6 +32,7 @@ for (const id of LESSONS) test(id + " on a phone: no word of the lesson lies on 
   const { start } = await glassOf(t); for (const two of [NARROW.slice(0, 2), NARROW.slice(2)]) await Promise.all(two.map(async ([width, height]) => { // Four at once are too slow where a computer draws without a graphics chip.
     const { page, close } = await start(id, { width, height }, true); await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow?.document.querySelector(".lesson"));
     const first = await crowd(page); assert.deepEqual(first.found, [], `the lesson at ${width}x${height}`); assert.ok(first.all.includes("Skip") && first.all.length > 1, "it was not looked at: " + first.all);
+    if (width >= 360 && id !== "unfell") assert.ok(first.all.includes("sign: You"), "nothing says which one is you, at " + width); // On a tiny glass there may be no room for it, and Unfell has nobody to name.
     await page.frameLocator("iframe").locator("#how").tap(); const then = await crowd(page, true); assert.deepEqual(then.found, [], `how the rival scores at ${width}x${height}`); await close();
   }));
 });
