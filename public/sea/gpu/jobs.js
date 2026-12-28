@@ -23,7 +23,7 @@ function size(from, most) {
  * for itself (program()): that a cheap one was quick eight times says nothing about the next one, and that may be the heaviest of all.
  * tooLong: called once, when a job has surely kept the card busy for longer than TOO_LONG, while it still does */
 export function createJobs({device, tooLong, load = [64, 512], again = [1, 8], clock = () => performance.now()}) {
-  const all = size(...load), programs = [], open = []; let before = 0, longest = 0, asking = false, over = false // before: until then the card surely had not begun with the next one
+  const all = size(...load), programs = [], open = []; let before = 0, sign = 0, builds = 0, built = 0, longest = 0, asking = false, over = false // before: until then the card surely had not begun with the next one. sign, built: when the last job was done, and the last pipeline
   const surely = job => job.taken === null ? 0 : Math.max(0, job.seen - Math.max(job.taken, job.after))
   async function ask() { // an answer says that everything sent before the question has been handed to the card
     asking = true
@@ -37,7 +37,7 @@ export function createJobs({device, tooLong, load = [64, 512], again = [1, 8], c
   }
   // After a long job nobody knows what in it was heavy: all that it held gets less.
   function done(job) {
-    if (over) return; const now = clock(), sure = surely(job), atMost = now - Math.max(job.sent, before); before = Math.max(before, job.sent, job.seen); open.splice(open.indexOf(job), 1); if (open[0]) open[0].after = now
+    if (over) return; const now = sign = clock(), sure = surely(job), atMost = now - Math.max(job.sent, before); before = Math.max(before, job.sent, job.seen); open.splice(open.indexOf(job), 1); if (open[0]) open[0].after = now
     if (sure > LONG) { all.long(job.load); for (const [p, times] of job.programs) p.long(times) } else if (atMost >= QUICK) { all.slow(); for (const [p] of job.programs) p.slow() } else (job.full === "load" ? all : job.full)?.quick()
   }
   return {
@@ -48,9 +48,14 @@ export function createJobs({device, tooLong, load = [64, 512], again = [1, 8], c
     get again() { return programs.reduce((most, p) => Math.max(most, p.now), again[0]) },
     /** The longest time in milliseconds that one job has surely kept the card busy. */
     get longest() { return Math.round(longest) },
+    /** The card builds a pipeline. Nobody measures it, but until it stands the card has something to do. */
+    async building(pipeline) { if (!builds++) built = clock(); try { return await pipeline } finally { builds--; built = clock() } },
+    /** For how many milliseconds the card has finished no job, or no pipeline, although it has one. */
+    get silent() { return Math.max(open.length ? clock() - sign : 0, builds ? clock() - built : 0) },
+    get idle() { return !open.length && !builds },
     /** A job has just left. load: how much it held in all. programs: each program's limit and how often it came back. full: what ended the job, "load", the limit of one program, or null */
     sent(job) {
-      if (over) return; const mine = {...job, sent: clock(), taken: null, seen: 0, heard: 0, after: open.length ? Infinity : 0}; open.push(mine)
+      if (over) return; if (!open.length) sign = clock(); const mine = {...job, sent: clock(), taken: null, seen: 0, heard: 0, after: open.length ? Infinity : 0}; open.push(mine)
       device.queue.onSubmittedWorkDone().then(() => done(mine), () => { over = true }); if (!asking) ask()
     },
     stop() { over = true; open.length = 0 },

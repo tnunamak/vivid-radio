@@ -27,16 +27,17 @@ const cannot = what => { throw fault("call", "webgpu: " + what) }
  *   still: so long may the picture stand because all of it waits, once the visitor has seen one. On that phone the sea needs about eight seconds to come back in WebGL,
  *   so whoever has waited ten has nothing to win by waiting on.
  * jobs: how large a job for the card may be, at first and at the most (jobs.js).
+ * begins: called before every job and every pipeline that goes to the card (note.js).
  * eager: wait for a pipeline instead of leaving the thing out of the picture until it stands. For checks and films.
  */
-export function createLayer({device, canvas, context, format, family = "", attributes = {}, translate, failed = () => {}, lost: dropped = () => {}, patience = {ms: 60e3, most: 300e3, still: 10e3, works: 20e3}, jobs: sized = {}, smooth = device.features.has("float32-filterable"), eager = false}) {
+export function createLayer({device, canvas, context, format, family = "", attributes = {}, translate, failed = () => {}, lost: dropped = () => {}, patience = {ms: 60e3, most: 300e3, still: 10e3, works: 20e3}, jobs: sized = {}, begins = () => {}, smooth = device.features.has("float32-filterable"), eager = false}) {
   const {queue, limits} = device, jobs = createJobs({device, tooLong: ms => giveUp(`one job kept the card busy for ${ms} ms`, "busy"), ...sized}), U = GPUTextureUsage, B = GPUBufferUsage
   let encoder = null, serial = 1, pass = null, lost = false, nextId = 1, pending = 0, left = false // left: whoever holds the layer is done with it
   const counts = {draws: 0, left: 0, waited: 0, passes: 0, pipelines: 0, submits: 0, binds: 0, ready: 0, programs: 0, read: 0, refused: 0}
 
   // Whoever draws on after the end gets things that do nothing. The card is asked for nothing any more.
   const nothingMade = {destroy() {}, createView: () => nothingMade, getBindGroupLayout: () => nothingMade}
-  const card = Object.fromEntries(["Buffer", "Texture", "Sampler", "ShaderModule", "BindGroup", "BindGroupLayout", "PipelineLayout", "RenderPipeline"].map(k => [k, d => left || lost ? nothingMade : device["create" + k](d)]))
+  const card = Object.fromEntries(["Buffer", "Texture", "Sampler", "ShaderModule", "BindGroup", "BindGroupLayout", "PipelineLayout", "RenderPipeline"].map(k => [k, d => { if (left || lost) return nothingMade; if (k === "RenderPipeline") begins(); return device["create" + k](d) }]))
 
   // --- the state as WebGL holds it ------------------------------------------------------------------------------------
   let s = switches(), switched = true, stateId = 0; const stateIds = new Map(), stateWords = new Map(), idOf = (map, key) => { let id = map.get(key); if (id === undefined) map.set(key, id = map.size + 1); return id }
@@ -81,7 +82,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
   function send() {
     if (left || lost) { forget(); return } closePass(); const job = {load, programs: used.map(p => [p.limit, p.many]), full: cause}; cause = null; used = []; if (!some) { load = 0; if (ringAt) { ringAt = 0; serial++ } return } // values that no command reads are forgotten
     if (ringAt) store(ringBuffer, 0, ring, 0, ringAt)
-    run(() => { if (encoder) { queue.submit([encoder.finish()]); jobs.sent(job) } encoder = null; screen.view = null }); // none when its only pass was for a canvas of another size
+    run(() => { if (encoder) { begins(); queue.submit([encoder.finish()]); jobs.sent(job) } encoder = null; screen.view = null }); // none when its only pass was for a canvas of another size
     some = false; ringAt = 0; serial++; load = 0; counts.submits++
   }
   const room = n => { if (load && load + n > jobs.load) { cause = "load"; send() } load += n } // for what comes next. Between two passes a job may end anywhere
@@ -291,7 +292,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     p.pipelines.set(k, x = {gpu: null, turn: Infinity}); counts.pipelines++; p.building++; pending++
     const plan = code => describe(state, outline, layout.buffers, mode, code(state.coverage && outline.samples > 1, layout.fixed), layoutFor(p, exact).pipeline)
     x.now = () => { if (!x.gpu && p.code && !lost) x.gpu = card.RenderPipeline(plan(p.code)) }
-    const make = async code => { if (lost || left) return; x.turn = p.turn = ++turns; x.clock?.again(); p.clock?.again(); const gpu = await device.createRenderPipelineAsync(plan(code)); x.gpu ??= gpu; counts.ready++; moved(x.turn); resume() }
+    const make = async code => { if (lost || left) return; x.turn = p.turn = ++turns; x.clock?.again(); p.clock?.again(); const text = plan(code); begins(); const gpu = await jobs.building(device.createRenderPipelineAsync(text)); x.gpu ??= gpu; counts.ready++; moved(x.turn); resume() }
     const done = () => { came(x); built(p) }, bad = e => { done(); broken(p, e?.reason === "internal" ? "internal" : "pipeline", e) } // internal: the driver had no memory or no luck, and the text is not to blame
     if (eager && !early && p.code) { try { x.now(); done() } catch (e) { bad(e) } } else p.standing.then(make).then(done, bad)
     return [k, x, true]
@@ -504,6 +505,6 @@ export function createLayer({device, canvas, context, format, family = "", attri
   for (const name of Object.getOwnPropertyNames(gl)) if (/^(compressedT|t)ex(Sub)?(Image|Storage)/.test(name)) { const call = gl[name]; gl[name] = function (...given) { try { return call.apply(this, given) } catch (e) { if (e.kind && !lost && !left) { failures.push(e.message); failed(e) } throw e } } }
   /** For the page and for checks: send what is written down, and tell how it stands. */
   const face = Object.create(gl)
-  gl.webgpu = {device, submit, whole, counts, failures, jobs, get pending() { return pending }, get held() { return held?.length ?? 0 }, screen}
+  gl.webgpu = {device, submit, whole, counts, failures, jobs, get pending() { return pending }, get quiet() { return jobs.idle }, get silent() { return jobs.silent }, get held() { return held?.length ?? 0 }, screen}
   return face
 }
