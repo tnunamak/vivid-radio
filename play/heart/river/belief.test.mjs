@@ -47,6 +47,10 @@ test("the thread of a rival that will let go hangs slack, and of one that will h
   // Either way it is one thread, from the body to the heart, and its middle stays on the line that a strike goes for.
   for(const tight of[false,true])for(const[a,b]of threads(()=>tight)){assert.deepEqual([a[1],a[2],b[5],b[6]],[14,0,200,0]);assert.deepEqual(a.slice(5,7),b.slice(1,3));assert.ok(Math.abs(a[6])<8,`${a[6]}`)}
 })
+test("a memory that knows nothing of holding on, as an older page may still have it, leaves the thread slack and breaks nothing",()=>{
+  const drawn=[],belief=createBelief({tells:()=>0,drop:()=>null});for(let n=0;n<9;n++){drawn.length=0;belief.thread({line:(...a)=>drawn.push(a),LINE:0,i:1,t:n/60,ax:14,ay:0,zx:200,zy:0,ux:1,uy:0,tower:{x:0,y:0},wide:4.6,colour:[1,0,0],light:1,hot:.5,warn:0})}
+  assert.equal(drawn.length,2);assert.ok(bow(drawn)>18)
+})
 test("the thread is drawn tight within half a second, and never jumps",()=>{
   let n=0;const all=threads(()=>n++>60,2).map(bow);for(let k=1;k<all.length;k++)assert.ok(Math.abs(all[k]-all[k-1])<8,`${all[k-1]} to ${all[k]}`);assert.ok(all[60]>18&&all[95]<3,`${all[60]}, ${all[95]}`)
 })

@@ -233,6 +233,28 @@ test("what the thread says is kept: under a strike at a tight one no rival ever 
   let loose=0;for(let seed=1;seed<=60;seed++){const q=shown(RULES,seed),r=shown(RULES,seed);for(const o of[q,r]){o.feint();o.wait(60)}q.feint();q.wait(60);assert.equal(q.m.holds(1),true);assert.equal(q.strike(),false,`seed ${seed}: it let go`);assert.ok(q.kept,"it says so until the strike is over");q.wait(60);assert.equal(q.m.holds(1),false);assert.equal(r.m.holds(1),false);loose+=r.strike()}
   assert.ok(loose>30,`at a loose one most do: ${loose} of 60`)
 })
+// Whole matches with both rivals at work, and a hand that feints at a slack thread and strikes in earnest at a tight one, once there are so many rings to win. It steers by the rules and not by a finger, whose turns can be swipes that nobody meant.
+function atTight(seed,evening,wants,each){
+  const s=start(seed,{evening,believes:.4,rules:RULES}),me={down:false,dx:0,dy:0,strike:false},p=s.players[0],beats={beat:false,opening:null};let off=0,rest=0
+  const go=(x,y,strike=false)=>{const d=Math.hypot(x,y)||1;me.down=true;me.dx=x/d;me.dy=y/d;me.strike=strike}
+  for(let t=1;t<=90*HZ;t++){const h=s.heart
+    if(p.strike>=0)off&&p.strike>=off?go(p.x-p.ax,p.y-p.ay,true):go(p.dx??0,p.dy??1)
+    else if(h.tower===0)go(200-p.x,250-p.y)
+    else{const q=s.players[h.tower],u=h.tower>0?crossing(s):0,x=h.tower>0?q.x+u*(h.x-q.x)-p.x:h.x-p.x,y=h.tower>0?q.y+u*(h.y-q.y)-p.y:h.y-p.y,tight=h.tower>0&&s.memory.holds(h.tower)
+      if(h.tower>0&&t>=rest&&!p.tumble&&!p.tired&&(!tight||h.loose>=wants)&&reaches(s,0,x,y)){go(x,y,true);off=tight?0:26;rest=t+100}else go(x,y)}
+    const all=[me,s.hands[0](s),s.hands[1](s)];beats.beat=t%66===0;beats.opening=t%(24*HZ)===0?.6:null;swim(s,all,beats);each(s)}
+}
+test("in whole matches too: under a strike at a tight thread the rival lets go for nothing, not for the other one's strike, and not to save its rings",()=>{
+  let strikes=0,both=0,rich=0;for(const evening of[3,4,5,6,7])for(const wants of[0,9])for(let seed=1;seed<=16;seed++){let was=-1,word=null;atTight(seed,evening,wants,s=>{const h=s.heart,v=s.players[0].strike,at=`evening ${evening}, seed ${seed}, step ${s.tick}`
+    if(word&&(s.openings>word.opens||s.cuts>word.cuts))word=null
+    if(word){word.other||=s.players[3-word.i].strike>=0&&++both>0;assert.equal(h.tower,word.i,`${at}: it let go`);/* A strike that is broken off ends in the step in which the heart is gone. */if(v<0)word=null;else assert.ok(s.memory.holds(word.i),`${at}: the thread went slack`)}
+    if(was<0&&v>=0&&h.tower>0&&s.memory.holds(h.tower)){strikes++;rich+=h.loose>=9;word={i:h.tower,opens:s.openings,cuts:s.cuts,other:false}}was=v})}
+  assert.ok(strikes>300&&both>60&&rich>40,`${strikes} strikes, ${both} while the other rival struck too, ${rich} at much`)
+})
+test("a strike right after a strike: what the rival has seen of the first counts once the second is over",()=>{
+  const q=shown(),p=q.s.players[0];q.feint();q.wait(60);q.feint();q.wait(60);q.wait(70,n=>{p.strike=n});p.strike=-1;q.wait(5);for(let n=0;n<80;n++){p.strike=n;q.wait(1);assert.equal(q.m.holds(1),true,`step ${n}`)}
+  p.strike=-1;q.wait(2);assert.equal(q.m.holds(1),false)
+})
 // A match as the page plays it, whose rivals begin to remember at the first touch.
 function played(b,secs=40){
   const m=play({seed:5,evening:7,teach:0,beats:new Set(Array.from({length:99},(_,i)=>i*72+30)),openings:new Map([[24*HZ,.6],[99*HZ,1]]),end:99*HZ}),{s}=m;m.send("d",200,660);if(b!==null)m.recall(b)
