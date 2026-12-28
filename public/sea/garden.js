@@ -461,8 +461,9 @@ void main(){
   function* shadeFeet(w, solid) { // what stands on a surface darkens it
     if (!w.feet) return; const {position: P, info: F} = solid, cells = new Map(), C = 1.6, key = (x, y, z) => (x + 500) * 1e6 + (y + 500) * 1e3 + z + 500
     for (let v = 0; v < P.length; v += 3) { const k = key(Math.floor(P[v] / C), Math.floor(P[v + 1] / C), Math.floor(P[v + 2] / C)), l = cells.get(k); l ? l.push(v) : cells.set(k, [v]); if (v % 9000 === 8997) yield }
-    for (let e = 0; e < w.feet.length; e += 4) { const [x, y, z, r] = [w.feet[e], w.feet[e + 1], w.feet[e + 2], w.feet[e + 3]], n = Math.ceil(r / C); if (e % 100 === 96) yield
-      for (let c = -n; c <= n; c++) for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) { const l = cells.get(key(Math.floor(x / C) + a, Math.floor(y / C) + b, Math.floor(z / C) + c)); if (l) for (const v of l) { const d = Math.hypot(P[v] - x, P[v + 1] - y, P[v + 2] - z) / r; if (d < 1) { const o = v / 3 * 4 + 2, k = F[o] > .5 ? 1 : 0; F[o] = k + (1 - (1 - (F[o] - k) * 4) * (.45 + .55 * d * d)) * .25 } } } } }
+    let seen = 0 // a wide foot looks at many points, so a page rests by those; a film keeps its old count, so that its worlds stand in the same picture
+    for (let e = 0; e < w.feet.length; e += 4) { const [x, y, z, r] = [w.feet[e], w.feet[e + 1], w.feet[e + 2], w.feet[e + 3]], n = Math.ceil(r / C); if (ctx.patient ? seen > 12000 : e % 100 === 96) { seen = 0; yield }
+      for (let c = -n; c <= n; c++) for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) { const l = cells.get(key(Math.floor(x / C) + a, Math.floor(y / C) + b, Math.floor(z / C) + c)); if (!l) continue; seen += l.length; for (const v of l) { const d = Math.hypot(P[v] - x, P[v + 1] - y, P[v + 2] - z) / r; if (d < 1) { const o = v / 3 * 4 + 2, k = F[o] > .5 ? 1 : 0; F[o] = k + (1 - (1 - (F[o] - k) * 4) * (.45 + .55 * d * d)) * .25 } } } } }
   const q0v = new THREE.Vector3()
   // The page has a helper that carves. While it works the step only looks whether the answer is there. Where nobody can wait (a film, the first
   // picture) or no helper stands, the world is carved here in slices, to the same mesh.
