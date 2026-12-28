@@ -391,9 +391,10 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const refuse = why => { webgpu.refuse(why); leftGpu() }
   function leaveGpu() {
     if (leaving) return; leaving = true; refuse(stumble ?? "the picture was lost"); clearPictures(); building = true
-    world?.dispose(); world = null // its last picture stays, and whatever waited for the next one goes on and ends
+    world?.dispose(); world = null; doors?.lost() // its last picture stays, and whatever waited for the next one goes on and ends
     // The build that was under way ends by itself. If it does not within five seconds, nobody waits for it, and it can show nothing any more.
-    Promise.race([current, new Promise(done => setTimeout(done, 5000))]).catch(() => {}).then(() => { leaving = arriving = resting = false; if (!lost) build().then(wake, error => opening ? barred(error) : stop()) })
+    Promise.race([current, new Promise(done => setTimeout(done, 5000))]).catch(() => {}).then(() => { leaving = arriving = resting = false; if (lost) return; if (later()) return wake() // in a game: the sea is built when they come home
+      build().then(wake, error => { if (opening) return barred(error); fall(); wake() }) })
   }
   // Whoever is in a game plays on, whatever happens to the sea behind it.
   const inGame = () => !webgpu?.on && !!(doors?.held || doors?.inside)
