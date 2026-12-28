@@ -38,19 +38,21 @@ test("the helper plants and shades as the page does, to the last bit", () => {
 // A patient garden whose helper is a stand-in: it takes what it is asked and says nothing.
 const silent = post => {
   const carver = {asked: 0, ended: false}
-  globalThis.Worker = class { terminate() { carver.ended = true } postMessage(m) { carver.asked++; post?.(m) } }
+  globalThis.Worker = class { constructor() { carver.worker = this } terminate() { carver.ended = true } postMessage(m) { carver.asked++; post?.(m) } }
   const camera = new THREE.PerspectiveCamera(50, .5, .1, 400), water = createWater(); camera.position.set(60, 0, 8); camera.lookAt(60, 0, 0); camera.updateMatrixWorld()
   const part = garden.create({THREE, water, camera, quality: {name: "phone", amount: .1, detail: .3}, seed: 11, patient: true, random: () => .5, make: createHelper(false), renderer: {properties: {get: () => ({currentProgram: {isReady: () => true}})}}})
   const music = Object.fromEntries("low mid high air pres kick hat snare onsetLow onsetMid onsetHigh hitKick hitSnare hitHat hitSwell loud build drop section beat bar".split(" ").map(k => [k, 0]))
   const frame = {t: 0, n: 0, dt: 1 / 60, life: .5, music, lead: {position: new THREE.Vector3(60, 0, 0), forward: new THREE.Vector3(1, 0, 0)}}
   part.prepare(frame)
-  return {part, carver, frame, step(n) { for (; n--;) { frame.n++; frame.t += frame.dt; part.step(frame) } }, grown: () => part.object.userData.worlds().filter(w => w.plants).length}
+  // The camera leaps far off, and every world near where it was is dropped, the one being carved too.
+  const leap = x => { camera.position.x = x; camera.updateMatrixWorld() }
+  return {part, carver, frame, leap, step(n) { for (; n--;) { frame.n++; frame.t += frame.dt; part.step(frame) } }, grown: () => part.object.userData.worlds().filter(w => w.plants).length}
 }
 
-test("a helper that says nothing for eight seconds is given up, and the page builds a piece at a time", () => {
+test("a helper that says nothing for thirty seconds is given up, and the page builds a piece at a time", () => {
   try {
     const sea = silent()
-    sea.step(8 * 60 - 5); assert.equal(sea.carver.asked, 1); assert.ok(!sea.carver.ended, "given up too soon"); assert.equal(sea.grown(), 0)
+    sea.step(30 * 60 - 5); assert.equal(sea.carver.asked, 1); assert.ok(!sea.carver.ended, "given up too soon"); assert.equal(sea.grown(), 0)
     sea.step(20); assert.ok(sea.carver.ended, "never given up")
     assert.equal(sea.grown(), 0, "not all in one step")
     sea.step(3000); assert.ok(sea.grown() > 2, "the page builds instead: " + sea.grown()); assert.equal(sea.carver.asked, 1)
@@ -62,5 +64,25 @@ test("a helper that cannot be asked is given up at once", () => {
     const sea = silent(() => { throw new Error("cannot clone") })
     sea.step(3); assert.ok(sea.carver.ended)
     sea.step(3000); assert.ok(sea.grown() > 2, "the page builds instead: " + sea.grown()); assert.equal(sea.carver.asked, 1)
+  } finally { delete globalThis.Worker }
+})
+
+test("worlds dropped while the helper works leave one request with it, and its silence counts from that one", () => {
+  try {
+    const asked = [], sea = silent(m => asked.push(m))
+    for (let k = 0; k < 29; k++) { sea.leap(k % 2 ? 360 : 60); sea.step(60) }
+    assert.equal(sea.carver.asked, 1, "no line grows at the helper"); assert.ok(!sea.carver.ended)
+    sea.step(90); assert.ok(sea.carver.ended, "silent for thirty seconds, though the newest world is new")
+  } finally { delete globalThis.Worker }
+})
+
+test("the answer for a dropped world is not taken, and the next is asked after it", () => {
+  try {
+    const asked = [], sea = silent(m => asked.push(m))
+    for (let k = 0; k < 10; k++) { sea.leap(k % 2 ? 360 : 60); sea.step(60) }
+    assert.equal(asked.length, 1)
+    sea.carver.worker.onmessage({data: {n: asked[0].n, solid: null}}); sea.step(2) // nothing may be made of it
+    assert.equal(asked.length, 2); assert.notDeepEqual(asked[1].cell, asked[0].cell); assert.equal(sea.grown(), 0)
+    sea.step(25 * 60); assert.ok(!sea.carver.ended, "it was heard 25 s ago")
   } finally { delete globalThis.Worker }
 })

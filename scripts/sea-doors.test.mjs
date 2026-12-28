@@ -174,6 +174,10 @@ test("a picture that stalls is asked for again, and a game that nobody wanted gi
   const it = around(), {fetch} = it.view; it.view.fetch = url => { it.asked.push(url); return new Promise(() => {}) }; await it.run(55); assert.deepEqual(it.asked, ["one.webp"]); it.view.fetch = fetch; await it.run(25); assert.deepEqual(it.asked, ["one.webp", "one.webp"]); assert.ok(it.s.water.door.able)
   it.s.own.c.set(0, 3, 40); it.s.own.p.set(4, 0, 31); it.s.room.state = "open"; it.s.room.door = 1; await it.run(1); it.s.room.state = "away"; it.s.room.door = 0; await it.run(200); assert.equal(it.asked.at(-1), "two.webp"); it.end()
 })
+test("a stalled request is closed when the picture is asked for again, and none is left at the end", async () => {
+  const it = around(), open = new Set(); let most = 0; it.view.fetch = (url, {signal}) => new Promise((_, no) => { open.add(signal); most = Math.max(most, open.size); signal.addEventListener("abort", () => { open.delete(signal); no(signal.reason) }) })
+  await it.run(200); assert.equal(most, 1); assert.equal(open.size, 1); it.end(); assert.equal(open.size, 0)
+})
 test("whoever leaves and is in another game at once keeps that one", async () => {
   const it = around({reduced: true}); await it.come(); it.byId("doorSign").onclick(); await it.run(.5); it.view.seaDoor.leave(); it.doors.built({water: it.s.water, camera: it.s.camera}, it.canvas)
   assert.ok(it.byId("doorSign").onclick()); await it.run(1); const frames = it.view.document.body.kids.filter(k => k.id === "doorGame"); assert.equal(frames.length, 1); assert.ok(it.view.seaDoor); assert.ok(it.doors.inside); assert.ok(it.view.document.body.classList.contains("atDoor")); it.end()
@@ -197,6 +201,16 @@ test("Back leads to the sea from every part of the way", async () => {
 test("whoever asked for less motion gets no flight, there or back", async () => {
   const it = around({reduced: true}); await it.come(); const was = it.s.camera.position.clone(); assert.ok(it.byId("doorSign").onclick()); assert.equal(it.s.water.door.stage, null); await it.run(.5); assert.ok(it.byId("doorGame")); assert.ok(it.s.camera.position.distanceTo(was) < 1)
   it.view.seaDoor.drawn(); it.view.seaDoor.leave(); await it.run(1); assert.equal(it.byId("doorGame"), undefined); assert.equal(it.trail(), 0); assert.ok(!it.view.document.body.classList.contains("atDoor")); it.end()
+})
+test("whoever comes home from a game to a lost picture sees the game's picture until a new sea stands", async () => {
+  for (const reduced of [false, true]) { const it = around({reduced}); await it.come(); it.byId("doorSign").onclick(); await it.run(4); assert.ok(it.byId("doorGame")); it.doors.lost(); it.doors.picture = () => {} /* nothing is drawn any more */; it.view.seaDoor.drawn(); it.view.seaDoor.leave(); await it.run(2)
+    assert.equal(it.byId("doorGame"), undefined); assert.equal(it.doors.inside, false, "the page may build"); assert.ok(it.byId("doorCover").classList.contains("on")); const fresh = sea(); it.doors.built({water: fresh.water, camera: fresh.camera}, it.canvas)
+    assert.ok(!it.byId("doorCover").classList.contains("on")); assert.ok(!it.view.document.body.classList.contains("atDoor")); await it.run(.2); assert.equal(it.trail(), 0); it.end() }
+})
+test("the page knows that somebody is in a game from the moment its picture covers the sea", async () => {
+  const it = around(); await it.come(); assert.equal(it.doors.held, false); it.byId("doorSign").onclick()
+  while (!it.byId("doorCover").classList.contains("on")) await it.run(.02)
+  assert.deepEqual([it.doors.inside, it.doors.held], [false, true]); await it.run(4); assert.ok(it.doors.held); it.view.seaDoor.drawn(); it.view.seaDoor.leave(); await it.run(1); assert.equal(it.doors.held, false); it.end()
 })
 test("a sea that is built again leaves whoever is in a game in peace", async () => {
   const it = around(); await it.come(); it.byId("doorSign").onclick(); await it.run(4); const fresh = sea(); it.doors.built({water: fresh.water, camera: fresh.camera}, it.canvas); assert.ok(it.byId("doorGame")); assert.ok(it.canvas.classList.contains("gone")); it.view.seaDoor.leave(); await it.run(1); assert.ok(!it.canvas.classList.contains("gone")); assert.ok(!it.view.document.body.classList.contains("atDoor")); it.end()

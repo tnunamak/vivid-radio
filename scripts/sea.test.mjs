@@ -3,12 +3,12 @@ import {createPace, createPreparation} from "../public/sea/pace.js"
 import assert from "node:assert/strict"
 import {existsSync, readFileSync, readdirSync} from "node:fs"
 
-const files = Object.fromEntries(readdirSync("public/sea").map(name => [name, readFileSync("public/sea/" + name, "utf8")]))
+const files = Object.fromEntries(readdirSync("public/sea", {recursive: true}).filter(name => name.endsWith(".js")).map(name => [name, readFileSync("public/sea/" + name, "utf8")]))
 const HEARD = "kick low air pres beat hitKick hitSnare hitSwell build after level intimacy harmonic spark airy gather release hush".split(" ")
 const missing = all => Object.entries(all).flatMap(([name, code]) => [...code.matchAll(/(?:^\s*import\s*|^\s*(?:import|export)\b[^"'`;]*\bfrom\s*|\bimport\(\s*)"([^"]+)"/gm)].map(m => m[1])
-  .filter(path => path !== "/vendor/three-160.module.js" && !(path.startsWith("./") && all[path.slice(2)]) && !(path.startsWith("/play/") && existsSync("." + path))).map(path => name + " wants " + path))
+  .filter(path => path !== "/vendor/three-160.module.js" && !(path.startsWith("./") && all[name.replace(/[^/]*$/, "") + path.slice(2)]) && !(path.startsWith("/play/") && existsSync("." + path))).map(path => name + " wants " + path))
 const strangers = all => Object.entries(all).flatMap(([name, code]) => [...code.matchAll(/\bmusic\??\.([A-Za-z]\w*)/g)].map(m => m[1]).filter(field => !HEARD.includes(field)).map(field => name + " reads music." + field))
-const clocks = all => Object.entries(all).filter(([name, code]) => name !== "live.js" && /Math\.random\(|Date\.now\(|performance\.now\(|getByteFrequencyData|getFloatFrequencyData|createAnalyser/.test(code.replace(/\/\/.*$/gm, ""))).map(([name]) => name)
+const clocks = all => Object.entries(all).filter(([name, code]) => !["live.js", "gpu/open.js", "gpu/wait.js"].includes(name) /* the page and its deadlines, not the sea */ && /Math\.random\(|Date\.now\(|performance\.now\(|getByteFrequencyData|getFloatFrequencyData|createAnalyser/.test(code.replace(/\/\/.*$/gm, ""))).map(([name]) => name)
 
 test("every part of the new sea finds the parts it imports", () => {
   assert.deepEqual(missing(files), [])
@@ -214,8 +214,18 @@ test("one mistake costs one picture, and a sea that keeps stumbling gives way to
   const {createFaults, createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js"); let over = 0, said = 0; const make = () => createFaults({say: () => said++, over: () => over++, most: 12})
   const now = make(); for (let i = 0; i < 100; i++) assert.equal(now(Error("x"), i * 2000), true); assert.equal(over, 0, "now and then is no reason to leave"); assert.equal(said, 5, "and it is not told for ever")
   const often = make(); let i = 0; while (often(Error("x"), i * 16)) i++; assert.equal(i, 12); assert.equal(over, 1)
+  const told = [], lasting = createFaults({say: () => told.push("say"), over: e => told.push(e.kind), sure: e => !!e.kind}); assert.equal(lasting(Error("x"), 0), true); assert.equal(lasting(Object.assign(Error("x"), {kind: "call"}), 1), false); assert.deepEqual(told, ["say", "call"], "one that is sure to come back ends it at once")
   const sent = [], report = createReport({store: null, post: text => sent.push(JSON.parse(text)), clock: () => 5}); report.open(); report.say("fault", {what: "Cannot read properties of undefined (reading 'count')"}); report.send(); assert.ok(sent.length === 1 && pieceOk(sent[0]), "the station would refuse this")
   assert.match(files["live.js"], /function frame\(now\) \{ try \{ picture\(now\) \} catch/)
+})
+test("a line that stalls, breaks or brings nonsense on the way to WebGPU costs a moment, never the sea", async () => {
+  const {gpuDoor} = await alone("live.js"), way = {on: true}; let asked = 0; const good = {openGpu: async given => { asked++; assert.equal(given, "given"); return way }}
+  assert.equal(await gpuDoor(async () => good, "given", 20), way); assert.deepEqual(await gpuDoor(() => new Promise(() => {}), "given", 20), {on: false, kind: "slow"})
+  let come; assert.equal((await gpuDoor(() => new Promise(done => { come = done }), "given", 20)).kind, "slow"); come(good); await new Promise(done => setTimeout(done, 5)); assert.equal(asked, 1, "what comes too late is not opened")
+  const by = performance.now(); assert.equal((await gpuDoor(async () => { await new Promise(done => setTimeout(done, 30)); return {openGpu: () => new Promise(() => {})} }, "given", 50)).kind, "slow"); assert.ok(performance.now() - by < 75, "one time for all of it")
+  assert.equal((await gpuDoor(async () => { throw TypeError("404") }, "given", 20)).kind, "files"); assert.equal((await gpuDoor(async () => ({}), "given", 20)).kind, "files")
+  assert.match(files["live.js"], /await gpuDoor\(\(\) => import\("\.\/gpu\/open\.js"\)/)
+  assert.match(files["live.js"], /\.\.\.\(gpu && webgpu\.told\)/, "a sea drawn with WebGL 2 does not carry the numbers of the one that was left")
 })
 test("two pictures overlap a near-display card, with a hard two-picture bound", async () => {
   const {createPictureQueue} = await alone("live.js")
