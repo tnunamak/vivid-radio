@@ -1,25 +1,27 @@
 // A thumb that runs into the edge of the glass still wants to go on, but the phone has nothing more to tell.
 // For games that follow how far a thumb moves, and not where it lies: held by the edge, it pulls on at the
-// speed it came with, for as long as it stays there, up to MOST points. Across and down each for itself, for
-// at the side a thumb may still slide up. The page asks before it writes a touch down, so a recording holds
-// what the game was told, and the rules know nothing of it.
-const NEAR = 8, SLOW = .4, SPAN = 12, MOST = 170; // points; points a step; steps over which the speed is taken; points
+// speed it came with, up to MOST points, until it lifts or clearly goes back. Across and down each for itself,
+// for at the side a thumb may still slide up. The page asks before it writes a touch down, so a recording holds
+// what the game was told, and the rules know nothing of it. Not for a mouse, which goes on beyond the edge.
+//
+// SIDE: a phone tells of a thumb as far as the last point or two. Who stops before that has stopped.
+// RUN: so far in SPAN steps, and it ran into the edge. Who came by less crept there, or only trembles.
+// STIR: no thumb lies quite still. Phones themselves take about so much for a tap and not for a drag, so less is no way back.
+const SIDE = 2, RUN = 8, SPAN = 12, STIR = 10, MOST = 170; // points, points, steps, points, points
 function axis() {
-  let way = [], more = 0, left = MOST, clock = 0, size = 0;
+  let way = [], more = 0, speed = 0, since = 0, left = 0, clock = 0, size = 0;
   return {
-    down(v, all) { way = [[clock, v]]; more = 0; left = MOST; size = all; },
+    down(v, all) { way = [[clock, v]]; more = speed = 0; size = all; },
     move(v) {
-      if (v === way.at(-1)[1]) return;
-      // Back from the edge: the next time it gets there counts anew.
-      if (Math.abs(v - way.at(-1)[1]) > NEAR || v > NEAR && v < size - NEAR) left = MOST;
+      const was = way.at(-1)[1]; if (v === was) return;
+      // Held: nothing moves by the thumb itself. Once it goes back it takes the game along from where that is.
+      if (speed) { if ((was - v) * Math.sign(speed) <= STIR) return; more += was - v; speed = 0; way = [[clock, v]]; return; }
       way.push([clock, v]); while (way.length > 2 && way[1][0] <= clock - SPAN) way.shift();
+      const [at, from] = way[0], by = v - from;
+      if (v >= size - SIDE && by > RUN || v <= SIDE && by < -RUN) { speed = by / Math.max(1, Math.min(SPAN, clock - at)); since = clock; left = MOST; }
     },
     // Whether the edge moved it on.
-    step() {
-      clock++; const [at, v] = way.at(-1), [since, from] = way[0]; if (clock - at < 2 || at === since || left <= 0) return false;
-      const speed = (v - from) / (at - since); if (!(v >= size - NEAR && speed > SLOW || v <= NEAR && speed < -SLOW)) return false;
-      more += speed; left -= Math.abs(speed); return true;
-    },
+    step() { clock++; if (!speed || clock - since < 2 || left <= 0) return false; more += speed; left -= Math.abs(speed); return true; },
     get at() { return Math.round((way.at(-1)[1] + more) * 10) / 10 + 0; },
   };
 }

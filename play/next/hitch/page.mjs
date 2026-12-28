@@ -201,7 +201,8 @@ function put([letter,x,y]) {
   return row;
 }
 function send(letter,e) {
-  const row=put(pull.touch(letter,e.clientX/scale,e.clientY/scale,innerWidth/scale,innerHeight/scale));
+  const x=e.clientX/scale, y=e.clientY/scale;
+  const row=put(e.pointerType==="touch" ? pull.touch(letter,x,y,innerWidth/scale,innerHeight/scale) : [letter,x,y]);
   if(!ready && !lost) {
     const [,,x,y]=log[0];
     const well=document.querySelector("#well");
