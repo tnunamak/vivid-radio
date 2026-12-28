@@ -190,10 +190,10 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
   // waits in the replacement build and the answers from the graphics card.
   const live = readFileSync("public/sea/live.js", "utf8").replace(/^import .*$/m, "")
     .replaceAll("export ", "").replace('import(API + name + ".mjs")', "({blank: () => ({})})").replace('import("./gpu/open.js")', "openDoor()").replace('import("./doors.js")', "theDoors")
-  const cases = ["reset", "empty", "shader", "joined", "joinedreset", "opening", "fence", "before", "first", "second", "after", "clip", "pause250", "pause450", "linking", "stuck", "tv", "webgpu", "game", "late", "anew", "early", "closed", "closed2", "gpugame", "gpuheld", "gpuback"]
+  const cases = ["reset", "empty", "shader", "joined", "joinedreset", "joinedunknown", "opening", "fence", "before", "first", "second", "after", "clip", "pause250", "pause450", "linking", "stuck", "tv", "webgpu", "game", "late", "anew", "early", "closed", "closed2", "gpugame", "gpuheld", "gpuback"]
   for (const fault of cases) for (const rebuild of [false, true]) {
     const drain = fault.startsWith("pause") || fault === "linking" || fault === "stuck", interval = fault === "pause250" ? 250 : 450
-    if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || ["joined", "joinedreset", "clip", "tv", "webgpu", "game", "late", "early", "closed", "closed2", "gpugame", "gpuheld", "gpuback"].includes(fault)) || !rebuild && fault === "anew") continue
+    if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || ["joined", "joinedreset", "joinedunknown", "clip", "tv", "webgpu", "game", "late", "early", "closed", "closed2", "gpugame", "gpuheld", "gpuback"].includes(fault)) || !rebuild && fault === "anew") continue
     const which = Number(rebuild), label = fault + (rebuild ? " on rebuild" : " at opening")
     const failures = [], draws = [], disposed = [], noop = () => {}
     let own = true, resets = false, cardAsked = 0, prepared = 0, turned, turn, programs, firstCount, idle, resize, resume, fallback = 0, now = 0, lost = false, opened = 0, gpuAsked = 0, stir, release
@@ -206,8 +206,8 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
         if (fault === "fence" && draws.length === 2 && shown !== old) lose()
         return this.SIGNALED
       }, SIGNALED: 1,
-      getProgramParameter: () => { if (resets) lost = true; return false }, isProgram: () => fault !== "reset",
-      getProgramInfoLog: () => fault === "shader" || fault === "joined" ? "Vertex shader is not compiled." : "",
+      getProgramParameter: () => { if (resets && fault === "joinedunknown") return null; if (resets) lost = true; return false }, isProgram: () => fault !== "reset",
+      getProgramInfoLog: () => fault === "shader" || fault.startsWith("joined") ? "Vertex shader is not compiled." : "",
     }
     const way = {on: true, kind: "", awake: true, wakes: async () => {}, give: noop, whole: async draw => draw(), refuse() { way.on = false; way.kind = "slow" }}
     const element = () => Object.assign(new EventTarget(), old, {style: {}, setAttribute: noop, remove: noop, getContext: () => gl, closest: () => ({})})
@@ -219,7 +219,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
       if (n && fault === "webgpu") throw Error(label) // and then WebGL 2 fails as well
       draws.push(0); Object.assign(canvas, {width, height})
       if (n && fault === "opening") { lose(); await Promise.resolve() }
-      programs = n === which && ["reset", "empty", "shader", "joined", "joinedreset"].includes(fault) ? [{program: {}, isReady: () => true}] : []
+      programs = n === which && ["reset", "empty", "shader", "joined", "joinedreset", "joinedunknown"].includes(fault) ? [{program: {}, isReady: () => true}] : []
       const pace = createPace()
       return {renderer: {getContext: () => gl, info: {programs}}, frame: {t: 0}, water: {}, pace: rebuild ? {tick: noop, card: 90} : pace,
         guest: () => own && fault.startsWith("joined"), resize(width, height) { Object.assign(canvas, {width, height}) },
@@ -299,9 +299,9 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     }
     if (fault.startsWith("joined")) { // a program that does not link, and only what joined the sea wants it: that is the sea's to refuse
       await ready; await new Promise(setImmediate); assert.ok(resume, label); assert.deepEqual([fallback, disposed, failures], [0, [], []], "the sea stays")
-      if (fault === "joined") own = false; else { resets = true; programs.push({program: {}, isReady: () => true}) } // now something ordinary shares it; or the card has forgotten another one, for it is resetting
+      if (fault === "joined") own = false; else { resets = true; programs.push({program: {}, isReady: () => true}) } // now something ordinary shares it; or the card has forgotten another one, for it is resetting, and may say so late
       const next = resume; resume = null; next(); await new Promise(setImmediate); await new Promise(setImmediate)
-      if (fault === "joinedreset") { assert.equal(resume, null, "the loss is seen") }
+      if (fault !== "joined") { assert.equal(resume, null, "the loss is seen") }
       assert.deepEqual([disposed, failures], [[0], [fault !== "joined"]], label); assert.equal(shown, old); continue
     }
     if (fault === "late") { // the build notices the loss, and the browser's own word comes only after they left the game
