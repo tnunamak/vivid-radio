@@ -1,6 +1,6 @@
 import { STEP, tenth } from "../../kit/run.mjs";
 import { ladder } from "../../kit/shelf.mjs";
-import { start, step, TO_WIN } from "./rules.mjs";
+import { AGAIN, canTake, start, step, TO_WIN } from "./rules.mjs";
 import { link, openLink } from "./link.mjs";
 import { painter } from "./paint.mjs";
 import { view } from "./gl.mjs";
@@ -144,6 +144,17 @@ function send(letter, e) {
   const [x, y] = stage.point(e.clientX, e.clientY);
   queue(letter, x, y);
 }
+// The touch that lets the first star fall holds nothing, and a swipe with it pulls nothing. But a thumb that stays
+// down can pull after half a second: towards its own shore, from the farthest place from it, as after a pull (rules.mjs).
+let rests = null;
+function rest(e) { if (!s.pair) { const [x, y] = stage.point(e.clientX, e.clientY); rests = { id: e.pointerId, x, y }; } }
+function wake(e) {
+  const [x, y] = stage.point(e.clientX, e.clientY);
+  if (s.tick < 60 || !canTake(s) || s.pair || x > rests.x) { rests.x = x; rests.y = y; return; }
+  if (rests.x - x < AGAIN) return;
+  queue("d", rests.x, rests.y); mine = rests.id; rests = null;
+  canvas.setPointerCapture(mine);
+}
 canvas.addEventListener("pointerdown", e => {
   if (mine !== null || e.button !== 0 || !lesson.hold()) return;
   changeUntil = 0;
@@ -152,26 +163,28 @@ canvas.addEventListener("pointerdown", e => {
   if (s.phase === "over") {
     // A hand still pulling at the last fall must not wipe the result away.
     if (seen < .8) return;
-    again(false);
+    again(false); rest(e);
     sound.ready();
     return;
   }
   settle();
   // The first touch only lets the star fall. It holds nothing, so no pull is in the match that nobody could aim.
-  if (lesson.waiting) { lesson.touch("d", 0, 0); lesson.touch("u", 0, 0); sound.ready(); return; }
-  mine = e.pointerId;
+  if (lesson.waiting) { lesson.touch("d", 0, 0); lesson.touch("u", 0, 0); rest(e); sound.ready(); return; }
+  mine = e.pointerId; rests = null;
   canvas.setPointerCapture(mine);
   send("d", e);
   sound.ready();
 });
-canvas.addEventListener("pointermove", e => { if (e.pointerId === mine) send("m", e); });
+canvas.addEventListener("pointermove", e => { if (e.pointerId === rests?.id) wake(e); if (e.pointerId === mine) send("m", e); });
 canvas.addEventListener("pointerup", e => {
+  if (e.pointerId === rests?.id) rests = null;
   if (e.pointerId !== mine) return;
   mine = null;
   send("u", e);
   sound.ready();
 });
 function lost(e) {
+  if (e.pointerId == null || e.pointerId === rests?.id) rests = null;
   if (mine === null || (e.pointerId != null && e.pointerId !== mine)) return;
   mine = null;
   queue("c", 0, 0);
