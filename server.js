@@ -1303,11 +1303,11 @@ app.get("/api/state", (req, res) => {
   const cur = state.current ? Object.assign(trackInfo(state.current.id) || {}, {
     startedAt: state.current.startedAt,
     firstAir: state.current.firstAir ?? null,
-    elapsedSec: (Date.now() - state.current.startedAt) / 1000,
+    elapsedSec: (now - state.current.startedAt) / 1000,
   }) : null;
   const shift=currentShift();
   res.json({
-    serverNow: Date.now(),
+    serverNow: now,
     room: room.snapshot(state.current, req.get("X-Jam-Listener"), req.query.preview !== "1"),
     station: {
       name: "Jellyfish Jam",
