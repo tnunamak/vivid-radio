@@ -202,6 +202,16 @@ test("whoever asked for less motion gets no flight, there or back", async () => 
   const it = around({reduced: true}); await it.come(); const was = it.s.camera.position.clone(); assert.ok(it.byId("doorSign").onclick()); assert.equal(it.s.water.door.stage, null); await it.run(.5); assert.ok(it.byId("doorGame")); assert.ok(it.s.camera.position.distanceTo(was) < 1)
   it.view.seaDoor.drawn(); it.view.seaDoor.leave(); await it.run(1); assert.equal(it.byId("doorGame"), undefined); assert.equal(it.trail(), 0); assert.ok(!it.view.document.body.classList.contains("atDoor")); it.end()
 })
+test("whoever comes home from a game to a lost picture sees the game's picture until a new sea stands", async () => {
+  for (const reduced of [false, true]) { const it = around({reduced}); await it.come(); it.byId("doorSign").onclick(); await it.run(4); assert.ok(it.byId("doorGame")); it.doors.lost(); it.doors.picture = () => {} /* nothing is drawn any more */; it.view.seaDoor.drawn(); it.view.seaDoor.leave(); await it.run(2)
+    assert.equal(it.byId("doorGame"), undefined); assert.equal(it.doors.inside, false, "the page may build"); assert.ok(it.byId("doorCover").classList.contains("on")); const fresh = sea(); it.doors.built({water: fresh.water, camera: fresh.camera}, it.canvas)
+    assert.ok(!it.byId("doorCover").classList.contains("on")); assert.ok(!it.view.document.body.classList.contains("atDoor")); await it.run(.2); assert.equal(it.trail(), 0); it.end() }
+})
+test("the page knows that somebody is in a game from the moment its picture covers the sea", async () => {
+  const it = around(); await it.come(); assert.equal(it.doors.held, false); it.byId("doorSign").onclick()
+  while (!it.byId("doorCover").classList.contains("on")) await it.run(.02)
+  assert.deepEqual([it.doors.inside, it.doors.held], [false, true]); await it.run(4); assert.ok(it.doors.held); it.view.seaDoor.drawn(); it.view.seaDoor.leave(); await it.run(1); assert.equal(it.doors.held, false); it.end()
+})
 test("a sea that is built again leaves whoever is in a game in peace", async () => {
   const it = around(); await it.come(); it.byId("doorSign").onclick(); await it.run(4); const fresh = sea(); it.doors.built({water: fresh.water, camera: fresh.camera}, it.canvas); assert.ok(it.byId("doorGame")); assert.ok(it.canvas.classList.contains("gone")); it.view.seaDoor.leave(); await it.run(1); assert.ok(!it.canvas.classList.contains("gone")); assert.ok(!it.view.document.body.classList.contains("atDoor")); it.end()
 })
@@ -211,6 +221,6 @@ test("a game in the sea is as loud as the radio is here: silent when it is muted
 })
 test("a match in the sea hears all that the page knows of the song, and goes when the picture is lost", async () => {
   const text = code("doors.js").replace(/^import \* as door.*$/m, "const door = null").replace(/^import \* as pearls.*$/m, "const pearls = null"), trial = text.replace(/^const match = .*? : null, RIVER/m, "const match = [null, {createRiver: () => globalThis.riverStub}, {}], RIVER"); assert.notEqual(trial, text)
-  const said = []; globalThis.riverStub = {on: true, hear: (...now) => said.push(now), built() {}, picture() {}, end() {}, dispose: () => said.push("gone")}
-  const it = around({from: await load(trial.replaceAll("soundOf(page)", "null"))}), bands = [[1, 2, 3, 4]]; it.doors.hear("song", [], 3, true, bands); assert.deepEqual(said, [["song", [], 3, true, bands]]); it.end(); assert.equal(said.at(-1), "gone"); delete globalThis.riverStub
+  const said = []; globalThis.riverStub = {on: true, hear: (...now) => said.push(now), built() {}, picture() {}, end: () => said.push("end"), dispose: () => said.push("gone")}
+  const it = around({from: await load(trial.replaceAll("soundOf(page)", "null"))}), bands = [[1, 2, 3, 4]]; it.doors.hear("song", [], 3, true, bands); assert.deepEqual(said, [["song", [], 3, true, bands]]); it.doors.lost(); assert.equal(said.at(-1), "end", "a match ends with the sea it is in"); it.end(); assert.equal(said.at(-1), "gone"); delete globalThis.riverStub
 })

@@ -107,7 +107,7 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
     }
     left ? setTimeout(goes, 360) : goes()
   }
-  function back() { const flies = !reduced.matches && world?.water.door?.leave(); requestAnimationFrame(() => requestAnimationFrame(() => { if (!inside) cover.classList.remove("on") })); if (!flies) home() }
+  function back() { if (!world) return /* the picture stays until the new sea stands: built() */; const flies = !reduced.matches && world?.water.door?.leave(); requestAnimationFrame(() => requestAnimationFrame(() => { if (!inside) cover.classList.remove("on") })); if (!flies) home() }
   function home() { away = turned = false; trail.clear(); document.body.classList.remove("atDoor"); setImmersive(false) } // the opening may still be there with its picture, and somebody may go in again
   const drop = () => { asks++; asking = false; line?.abort(); game = null; still?.close?.(); still = null; sign.hidden = true } // once the opening has gone: the next one shows another game
   sign.onclick = enter; out.onclick = leave
@@ -117,8 +117,12 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
     inside: false, // the sea may rest
     /** What the radio plays, before every step of the sea: the recording, what the sea hears of it, the place in it, whether it plays, and how loud it is. */
     hear(...now) { river?.hear(...now) },
+    /** Somebody is in a game, or its picture already covers the sea. */
+    get held() { return inside || doors.inside },
     /** A sea was built: the first one, or again for a turned phone or a new song. Whoever is in a game stays in it, and the new sea waits behind. */
     built(now, on) { world = now; canvas = on; river?.built(now, on); if (inside) { if (doors.inside) canvas.classList.add("gone") } else if (away) { cover.classList.remove("on"); home() } },
+    /** The sea has gone, and another is built now or when they come home. Whoever leaves a game before it stands keeps the game's picture. */
+    lost() { world = null; river?.end() },
     /** After every picture of the sea. */
     picture(now, on) {
       if (now !== world) doors.built(now, on)

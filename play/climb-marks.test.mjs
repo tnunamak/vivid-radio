@@ -16,5 +16,7 @@ test("the page says not known where nobody judged, and leaves it out of the tota
   const known = Object.entries(sheet.marks).filter(([, m]) => m.mark !== null), most = known.reduce((n, [part]) => n + told.weights[part], 0), got = Math.round(known.reduce((n, [part, m]) => n + told.weights[part] * m.mark / 5, 0));
   assert.equal(known.length, Object.keys(told.weights).length - 3); assert.match(await page.locator("#totals li", { has: page.locator('a[href="#hitch"]') }).innerText(), new RegExp("\\b" + got + "\\s+of the " + most + " points that could be judged"));
   const row = Object.keys(told.weights).indexOf(gone), column = await page.locator("#marks thead th a").evaluateAll(all => all.findIndex(a => a.hash === "#hitch")), cell = page.locator("#marks tbody tr").nth(row).locator("td.m").nth(column);
-  assert.equal(await cell.innerText(), "", "an empty field, not a mark"); await cell.focus(); assert.match(await page.locator("#tip").innerText(), /: not known\nNext check: Ask somebody\./);
+  assert.equal(await cell.innerText(), "?"); await cell.focus(); assert.match(await page.locator("#tip").innerText(), /: not known\nNext check: Ask somebody\./);
+  // An older steps.json names no checks. The page still shows everything.
+  delete told.checks; await page.reload(); await page.waitForSelector("body[data-ready]"); assert.equal(await page.locator(".game").count(), new Set(log.sheets.map(s => s.game)).size); assert.doesNotMatch(await page.locator("main").innerText(), /undefined/); await cell.focus(); assert.match(await page.locator("#tip").innerText(), /: not known\nNobody could judge it yet\./);
 });
