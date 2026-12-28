@@ -264,14 +264,14 @@ export function create({camera, water}) {
   // Three sheets across the whole picture stand behind the lead and are multiplied into it wherever the picture is deeper than they are. The card's own depth decides, and no other shader knows of it. Three, so that nothing is cut where it comes through.
   // The sun burns far above white and would shine through them, so it dims its own fire by water.deep (light-sun.js).
   const sheets = new THREE.BufferGeometry(); sheets.setAttribute("position", new THREE.Float32BufferAttribute([0, 1, 2].flatMap(i => [-1, -1, i, 3, -1, i, -1, 3, i]), 3))
-  const veil = new THREE.Mesh(sheets, new THREE.ShaderMaterial({uniforms: {uBehind: {value: 23}, uLeft: {value: new THREE.Color(1, 1, 1)}, uAir: {value: 0}}, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor,
-    vertexShader: `uniform float uBehind; void main(){ vec4 c=projectionMatrix*vec4(0.,0.,-uBehind-position.z*${SHEET},1.); gl_Position=vec4(position.xy,c.z/c.w,1.); }`, fragmentShader: "uniform mediump vec3 uLeft; uniform mediump float uAir; void main(){ gl_FragColor=vec4(uLeft,uAir); }"}))
+  const veil = new THREE.Mesh(sheets, new THREE.ShaderMaterial({uniforms: {uBehind: {value: 23}, uLeft: {value: new THREE.Color(1, 1, 1)}, uMilk: {value: 0}}, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor,
+    vertexShader: `uniform float uBehind; void main(){ vec4 c=projectionMatrix*vec4(0.,0.,-uBehind-position.z*${SHEET},1.); gl_Position=vec4(position.xy,c.z/c.w,1.); }`, fragmentShader: "uniform mediump vec3 uLeft; uniform mediump float uMilk; void main(){ gl_FragColor=vec4(uLeft,uMilk); }"}))
   veil.name = "deep"; veil.frustumCulled = veil.visible = veil.userData.shadow = false; veil.renderOrder = -61 // over all that is solid, under the river and all that glows
   const field = new THREE.Vector3(), eye = new THREE.Vector3(); let sunk = 0
   const sink = () => { sunk = clamp(sunk + (state === "playing" ? dt : -dt) / HOME); water.deep = smooth(sunk); veil.visible = sunk > 0; if (state === "playing") field.copy(ready.from).addScaledVector(ready.way, match.gone) }
   const deeper = at => dir.subVectors(at, camera.position).dot(eye) // metres into the picture
   const draw = () => { if (!sunk) return; const u = veil.material.uniforms; eye.set(0, 0, -1).applyQuaternion(camera.quaternion)
-    u.uBehind.value = max(1, deeper(field), deeper(lead.position)) + BEHIND; u.uAir.value = water.deep * (AIR + PALE * (water.medium?.pale ?? 0)); u.uLeft.value.setRGB(...LEFT.map(x => x ** (water.deep / 3))) }
+    u.uBehind.value = max(1, deeper(field), deeper(lead.position)) + BEHIND; u.uMilk.value = water.deep * (AIR + PALE * (water.medium?.pale ?? 0)); u.uLeft.value.setRGB(...LEFT.map(x => x ** (water.deep / 3))) }
 
   return {
     object: veil, draw,

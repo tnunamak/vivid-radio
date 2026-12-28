@@ -6,7 +6,7 @@ import {ALL, V, THREE, open, start, player, look} from "./sea-calm-kit.mjs"
 const seas = ALL ? [1, 2, 3, 5, 8, 13] : [3], EASE = 1.9 / 60 / 2 // the most that a soft change over two seconds moves in one step
 // Read from the scene as it goes to the card: the sheets themselves, and the fire of the sun.
 const seen = it => { const veil = it.sea.scene.getObjectByName("deep"), fires = new Set(); it.sea.scene.traverse(o => { const u = o.material?.uniforms; if (u?.uCrust) for (const k of ["uCore", "uFlame", "uCrust"]) fires.add(u[k]) }); assert.ok(veil && fires.size === 3)
-  return {veil, fires: [...fires], get deep() { return it.water.deep ?? 0 }, get left() { return veil.material.uniforms.uLeft.value }, get air() { return veil.material.uniforms.uAir.value }, get near() { return veil.material.uniforms.uBehind.value }} }
+  return {veil, fires: [...fires], get deep() { return it.water.deep ?? 0 }, get left() { return veil.material.uniforms.uLeft.value }, get air() { return veil.material.uniforms.uMilk.value }, get near() { return veil.material.uniforms.uBehind.value }} }
 const depth = (it, p) => -V().copy(p).applyMatrix4(it.camera.matrixWorldInverse).z
 
 test("outside a match there is nothing of it: no sheet is drawn, and the sun has the very fire of its place", () => {
