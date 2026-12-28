@@ -3,11 +3,7 @@
 // nobody loses anything by staying away. Each game has its own list of good seas and says what a better race is.
 import { saved } from "./progress.mjs";
 
-const two = n => String(n).padStart(2, "0");
-export const today = (now = new Date()) => [now.getFullYear(), two(now.getMonth() + 1), two(now.getDate())].join("-");
-export const before = day => new Date(Date.parse(day + "T00:00:00Z") - 864e5).toISOString().slice(0, 10);
-// How a recording writes it: a number, and only in a race of today.
-export const plain = day => Number(day.replaceAll("-", ""));
+export * from "./date.mjs";
 // The date is all there is to know: phones that have never met get the same one.
 export const pick = (seas, day) => seas[Math.round(Date.parse(day + "T00:00:00Z") / 864e5) % seas.length];
 

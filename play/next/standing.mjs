@@ -1,7 +1,7 @@
 // What somebody has done in each game, for the page that shows them all (SHOWN in games.mjs says where it lies).
 // It only reads what this phone has kept, with the stamp of now, as the games do: what was done in private is seen
 // in private. Nothing is written, and nobody else is told.
-import { today } from "../kit/today.mjs";
+import { today } from "../kit/date.mjs";
 
 export { today }; // The date on the phone, as the games write it.
 const kept = (shelf, name) => { try { return name.startsWith("level:") ? [shelf.get(name)] : shelf.all(name); } catch { return []; } };
