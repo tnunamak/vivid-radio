@@ -34,3 +34,6 @@ test("no change makes everybody build the sea's shaders again without somebody h
 test("a new text is told, a text that is gone is not", () => {
   assert.equal(told(["a", "b"], ["a"]), ""); assert.match(told(["a", "b"], ["a", "c"]), /^1 of 2 shaders have a new text \(c\)/)
 })
+test("a visit that breaks is told, and never counts as one without new texts", async () => {
+  await assert.rejects(namesNow(join(tmpdir(), "no-such-sea"), [[7, "half"]]), /the visit 7 half broke/)
+})

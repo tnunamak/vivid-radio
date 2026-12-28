@@ -1,0 +1,24 @@
+# Would a change make every listener's device build the sea's shaders again? Their pictures stop meanwhile (scripts/sea-texts.test.mjs).
+name: sea
+on:
+  push:
+    branches: [main, "sea-*", "game-*"]
+    paths: ["public/sea/**", "scripts/sea-texts*", "package*.json", ".github/workflows/sea.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sea-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  texts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node --test scripts/sea-texts.test.mjs

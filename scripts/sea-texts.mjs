@@ -4,8 +4,8 @@
 // Arm's offline compiler is (MALIOC=path), how long they take together: about what a phone took, a quarter more or less for a single one. It refuses nothing.
 // --keep: writes scripts/sea-texts.json, the names that sea-texts.test.mjs holds every change against. Do it only when that release may cost everybody the new ones.
 // --list: every program of a visit, on both kinds of card, with its name, as the record of a stop on a phone gives it (`programs`, public/sea/warm.js). After --names: only those.
-import {execFileSync, spawn} from "node:child_process"
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs"
+import {execFile, execFileSync, spawn} from "node:child_process"
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync} from "node:fs"
 import {registerHooks} from "node:module"
 import {homedir, tmpdir} from "node:os"
 import {dirname, join} from "node:path"
@@ -16,7 +16,8 @@ const self = fileURLToPath(import.meta.url), here = dirname(dirname(self)), args
 export const renewed = (old, now, cost = {}) => Object.keys(now).filter(name => !(name in old)).sort((a, b) => (cost[b] ?? 0) - (cost[a] ?? 0))
 
 // One visit without a screen, on a card that only takes the texts. exact: it can smooth shadow maps of full precision, and then the shadows are written another way. Everything a visit may show is made: the page is covered, so nothing waits for its hour.
-async function visit(root, seed, exact) {
+// strong: as a computer gets it.
+async function visit(root, seed, exact, strong = false) {
   registerHooks({resolve: (name, from, next) => name === "/vendor/three-160.module.js" ? {url: three, format: "module", shortCircuit: true} : next(name, from)})
   const {nameOf} = await import("../public/sea/warm.js")
   globalThis.WebGL2RenderingContext = class WebGL2RenderingContext {}; globalThis.self = {cancelAnimationFrame() {}}; globalThis.fetch = async () => Response.json({items: []}); console.warn = console.error = () => {}
@@ -28,7 +29,7 @@ async function visit(root, seed, exact) {
   {get: (o, k) => k in o ? o[k] : /^[A-Z]/.test(k) ? k : k.startsWith("create") ? make : noop})
   const breathe = () => new Promise(setImmediate), row = n => { const t = n / 60 + seed % 16, beat = n % 30 === 0, k = Math.floor(t / 16) % 4, loud = [.45, .6, .85, .5][k], into = t % 16 // builds, holds its breath, lets go
     return {...SILENCE, beat, kick: beat ? .9 : .2, hitKick: beat ? 1 : 0, low: loud * .8, air: .4, pres: .4, level: loud, harmonic: .5, airy: .4, intimacy: .2, spark: .2, build: k === 1 ? into / 16 : 0, release: k === 2 && into < 3 ? 1 - into / 3 : 0} }
-  const sea = await openSea({canvas, width: 448, height: 819, quality: "phone", seed, plan: Array.from({length: SECONDS * 60}, (_, n) => row(n)), idle: () => false, covered: () => true, work(what, who) { if (what === "shader") for (const l of links) l.owner ??= who }}, breathe)
+  const sea = await openSea({canvas, width: 448, height: 819, quality: strong ? "strong" : "phone", seed, plan: Array.from({length: SECONDS * 60}, (_, n) => row(n)), idle: () => false, covered: () => true, work(what, who) { if (what === "shader") for (const l of links) l.owner ??= who }}, breathe)
   let there = false, n = 0; const picture = async () => { for (let i = 0; i < 3; i++) sea.step(row(n++)); sea.draw(); for (const l of links) l.owner ??= "opening"; sea.spare(50, 16); await breathe() }
   await sea.begin(row(0), async () => { if (there) await picture() }, async () => { there = true; sea.draw() }); sea.rest(breathe).catch(noop)
   while (n < SECONDS * 60) { await picture(); if (n > 600 && n < 640 || n > 3000 && n < 3040) sea.water.portal?.call?.() }
@@ -49,16 +50,21 @@ async function costs(programs) {
   } finally { rmSync(dir, {recursive: true}) }
 }
 
-/** The names of all programs of the visits that the record keeps (scripts/sea-texts.json): a phone's card and a computer's. */
-export async function namesNow(root = here) {
+/** The visits that the record keeps (scripts/sea-texts.json): a phone's card, one that smooths exact shadow maps, and a computer's stronger picture.
+ * They reach what an ordinary visit builds in its first 100 seconds. They do not reach the games and their doors, guests that a maker sent, a listener's history, or WebGPU. */
+export const VISITS = [[SEEDS[0], "half"], [SEEDS[1], "half"], [SEEDS[1], "exact"], [SEEDS[0], "strong"], [SEEDS[1], "strong"]]
+export async function namesNow(root = here, visits = VISITS) {
   const work = mkdtempSync(join(tmpdir(), "sea-texts-"))
-  try { const all = await Promise.all([[SEEDS[0], "half"], [SEEDS[1], "exact"]].map(([seed, exact]) => new Promise((done, fail) => { const file = join(work, exact + ".json"); spawn(process.execPath, [self, "--one", root, String(seed), file, exact], {stdio: "ignore"}).on("close", code => code || !existsSync(file) ? fail(Error("the visit broke")) : done(Object.keys(JSON.parse(readFileSync(file, "utf8"))))) })))
-    return [...new Set(all.flat())].sort()
+  const one = ([seed, kind]) => new Promise((done, fail) => { const file = join(work, seed + kind + ".json"); execFile(process.execPath, [self, "--one", root, String(seed), file, kind], {timeout: 240e3, killSignal: "SIGKILL"}, (error, _, said) => {
+    try { if (error) throw Error(`the visit ${seed} ${kind} broke: ${said || error.message}`); const names = Object.keys(JSON.parse(readFileSync(file, "utf8"))); if (names.length < 90) throw Error(`the visit ${seed} ${kind} built only ${names.length} programs`); done(names) } catch (e) { fail(e) } }) })
+  try { // every visit has ended before their folder goes
+    const all = await Promise.allSettled(visits.map(one)), broken = all.find(x => x.status === "rejected"); if (broken) throw broken.reason
+    return [...new Set(all.flatMap(x => x.value))].sort()
   } finally { rmSync(work, {recursive: true}) }
 }
 
-if (args[0] === "--keep") writeFileSync(join(here, "scripts/sea-texts.json"), JSON.stringify(await namesNow(), null, 1) + "\n")
-else if (args[0] === "--one") { const all = await visit(args[1], +args[2], args[4] === "exact"); writeFileSync(args[3], JSON.stringify(all)); process.exit(0) }
+if (args[0] === "--keep") { const to = join(here, "scripts/sea-texts.json"), text = JSON.stringify(await namesNow(), null, 1) + "\n"; writeFileSync(to + ".new", text); renameSync(to + ".new", to) }
+else if (args[0] === "--one") { const all = await visit(args[1], +args[2], args[4] !== "half", args[4] === "strong"); writeFileSync(args[3], JSON.stringify(all)); process.exit(0) }
 else if (process.argv[1] === self) {
   const at = args.indexOf("--names"), only = at < 0 ? null : args.splice(at).slice(1).join(" ").split(/[\s,]+/).filter(Boolean), list = args.includes("--list") || !!only, ref = args.find(a => !a.startsWith("--")) ?? "origin/main"
   const git = (...a) => execFileSync("git", ["-C", here, ...a], {maxBuffer: 1 << 28}), work = mkdtempSync(join(tmpdir(), "sea-texts-")), old = join(work, "old")
