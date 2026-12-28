@@ -28,6 +28,13 @@ export function switchKey(s) {
     (s.depthTest ? s.depthFunc + (s.depthMask ? "w" : "") : "") + "|" + (s.cull ? s.cullFace : "") + "|" + s.frontFace + "|" + (s.depthTest && s.offset && (s.factor || s.units) ? s.factor + "," + s.units : "") + "|" + (s.coverage ? 1 : 0)
 }
 
+/** The same as one number, for the many draws where nothing new came: every switch as it stands, so two words may mean one key. -1 when the depth is shifted, for that is any number. */
+export function switchWord(s) {
+  if (s.offset && (s.factor || s.units)) return -1; const f = v => v < 2 ? v : v < 0x309 ? v - 0x2fe : (v & 7) + 10
+  const low = f(s.src) | f(s.dst) << 4 | f(s.srcAlpha) << 8 | f(s.dstAlpha) << 12 | s.equation - 0x8006 << 16 | s.equationAlpha - 0x8006 << 19 | s.mask << 22
+  return low + 0x4000000 * ((s.depthFunc & 7) | (s.cullFace === 0x408 ? 2 : s.cullFace & 1) << 3 | (s.frontFace & 1) << 5 | (s.blend ? 64 : 0) | (s.depthTest ? 128 : 0) | (s.depthMask ? 256 : 0) | (s.cull ? 512 : 0) | (s.coverage ? 1024 : 0))
+}
+
 /** What a picture is drawn into, as far as a pipeline cares. @param {{colours: string[], depth: string | null, samples: number, upright: boolean}} t */
 export const targetKey = t => t.colours.join(",") + "/" + (t.depth ?? "") + "/" + t.samples + (t.upright ? "u" : "")
 
@@ -65,6 +72,8 @@ export function describe(s, target, buffers, mode, modules, layout) {
 }
 
 const WRAP = {0x2901: "repeat", 0x812f: "clamp-to-edge", 0x8370: "mirror-repeat"}
+/** The way a texture is looked at as one number. */
+export const samplerWord = p => { const w = v => v === 0x2901 ? 0 : v === 0x812f ? 1 : v === 0x8370 ? 2 : need(WRAP, v, "a wrap"); return (p.min & 3) | (p.min & 0x100 ? 4 : 0) | (p.mag & 1) << 3 | w(p.s) << 4 | w(p.t) << 6 | w(p.r) << 8 | Math.max(1, Math.min(16, p.anisotropy | 0)) << 10 | (p.smooth ? 1 << 15 : 0) }
 /** How a texture is looked at. `lodMaxClamp` .25 with the nearest size is how one asks for "never a smaller size" without losing the choice between near and far filters. */
 export function samplerOf(p, smooth = true) {
   const mips = p.min > 0x2601, linear = f => smooth && (f === 0x2601 || f === 0x2701 || f === 0x2703) ? "linear" : "nearest", minFilter = linear(p.min), magFilter = linear(p.mag), mipmapFilter = smooth && (p.min === 0x2702 || p.min === 0x2703) ? "linear" : "nearest"

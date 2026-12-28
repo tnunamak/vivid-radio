@@ -73,6 +73,27 @@ test("deleting a vertex buffer cannot erase a drawing already made", async () =>
   const s = scene(); cold(s); s.gl.deleteBuffer(s.buffer); await s.drain()
   assert.deepEqual(numbers(firstDrawing(s).vertices[0].slice(0, 24)), numbers(original.slice(0, 24)))
 })
+test("a buffer that is written in every picture is read as it was at each drawing, also in part, in a new size, and while a pipeline is missing", async () => {
+  const s = scene(), {gl} = s; let numbers_ = Uint8Array.from(original), seed = 5, id = 100, small = 0; const want = new Map(), chance = n => (seed = seed * 48271 % 0x7fffffff) % n, write = s.device.queue.writeBuffer
+  s.device.queue.writeBuffer = (b, ...more) => { small++; write(b, ...more) }
+  for (let picture = 0; picture < 60; picture++) {
+    small = 0; const sized = picture === 25 || picture === 41
+    if (sized) { numbers_ = new Uint8Array(picture === 25 ? 96 : 48).fill(picture); gl.bufferData(gl.ARRAY_BUFFER, numbers_, gl.DYNAMIC_DRAW) }
+    if (picture === 33) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE) } // a pipeline that is not there yet
+    for (let k = 0; k < 3; k++) {
+      if (chance(4)) { const from = 4 * chance(numbers_.length / 4), many = 4 + 4 * chance((numbers_.length - from) / 4), part = Uint8Array.from({length: many}, () => chance(256)); numbers_.set(part, from); gl.bufferSubData(gl.ARRAY_BUFFER, from, part) }
+      want.set(++id, numbers_.slice()); s.draw(6, id)
+    }
+    gl.webgpu.submit(); if (picture > 12 && picture < 25) { assert.equal(small, 1, "one upload for all"); await rest(1) } else if (picture % 9 === 8) await s.drain()
+  }
+  await s.drain(); const seen = new Map(own(s).map(d => [value(d), d]))
+  for (const [id, bytes] of want) assert.deepEqual(numbers(seen.get(id)?.vertices[0] ?? []), numbers(bytes), "drawing " + id)
+})
+test("each drawing keeps to its own part of the picture, before and after one that fills it", async () => {
+  const s = scene(), {gl} = s, part = [2, 3, 4, 5], all = [0, 0, 8, 8]
+  s.draw(6, 1); gl.viewport(...part); s.draw(6, 2); gl.viewport(...all); s.draw(6, 3); gl.enable(gl.SCISSOR_TEST); gl.scissor(...part); s.draw(6, 4); gl.disable(gl.SCISSOR_TEST); s.draw(6, 5); gl.webgpu.submit(); await s.drain()
+  const where = Object.fromEntries(own(s).map(d => [value(d), [d.viewport.slice(0, 4), d.scissor]])); assert.deepEqual(where, {1: [all, all], 2: [part, part], 3: [all, all], 4: [all, part], 5: [all, all]})
+})
 test("a drawing reads the old picture when its texture is edited", async () => {
   const s = scene(true), old = s.writes.at(-1).version; cold(s)
   s.gl.texSubImage2D(s.gl.TEXTURE_2D, 0, 0, 0, 1, 1, s.gl.RGBA, s.gl.UNSIGNED_BYTE, Uint8Array.of(8, 9, 10, 255))
