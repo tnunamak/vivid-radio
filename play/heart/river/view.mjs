@@ -16,6 +16,9 @@ export function createView(){
   function take(go){
     const s=m.s,p=s.players,h=s.heart,holder=h.tower,stake=h.loose,{cuts,saves,feints}=s,C=s.k.coil*HZ;remember(s);for(let i=0;i<3;i++)strikes[i]=p[i].strike
     const o=go(),now=s.heart
+    // A strike that lands is told twice. "touch": it crosses the line, and nobody knows yet what that means. Then the verdict: "theft", or "save", if the other one had let go in time.
+    // For one player both come in the same picture. Whoever draws or sounds them must bear some time between them, up to .2 s, and may show rings, a number or a colour only with the verdict.
+    if(!o&&s.cuts>cuts)tell("touch",now.tower,holder,stake,s.spark.x,s.spark.y)
     for(let i=0;i<3;i++){const q=p[i],a=strikes[i],b=q.strike
       if(a<0&&b>=0)tell("strike",i,holder,0,q.x,q.y);else if(a<C&&b>=C)tell("leap",i,holder,0,q.x,q.y);else if(a>=0&&b<0&&q.tumble)tell("miss",i,-1,0,q.x,q.y);else if(s.feints>feints&&a>=0&&q.tired&&b<0)tell("feint",i,holder,0,q.x,q.y)}
     if(o){const e=tell("opening",o.tower,-1,stake,o.x,o.y);if(e){e.size=o.size;for(let i=0;i<3;i++)e.colours[seen(i)]=o.colours[i]}hold(12,now)}
