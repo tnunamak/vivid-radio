@@ -225,6 +225,7 @@ test("a line that stalls, breaks or brings nonsense on the way to WebGPU costs a
   const by = performance.now(); assert.equal((await gpuDoor(async () => { await new Promise(done => setTimeout(done, 30)); return {openGpu: () => new Promise(() => {})} }, "given", 50)).kind, "slow"); assert.ok(performance.now() - by < 75, "one time for all of it")
   assert.equal((await gpuDoor(async () => { throw TypeError("404") }, "given", 20)).kind, "files"); assert.equal((await gpuDoor(async () => ({}), "given", 20)).kind, "files")
   assert.match(files["live.js"], /await gpuDoor\(\(\) => import\("\.\/gpu\/open\.js"\)/)
+  assert.match(files["live.js"], /\.\.\.\(gpu && webgpu\.told\)/, "a sea drawn with WebGL 2 does not carry the numbers of the one that was left")
 })
 test("two pictures overlap a near-display card, with a hard two-picture bound", async () => {
   const {createPictureQueue} = await alone("live.js")

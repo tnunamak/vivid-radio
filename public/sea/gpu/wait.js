@@ -1,10 +1,11 @@
-/** An error of a known kind. The kind decides whether it is remembered (open.js), and is all that the visit report hears of it. */
+/** An error of a known kind. The kind decides whether it is remembered (open.js), and is all that the visit report hears of the error itself. */
 export const fault = (kind, why) => Object.assign(Error(why), {kind})
 
-/** Calls `over` when so much time has passed for the page. A page that slept, or a hidden one whose clock is slowed down, is charged a second at most for each look at the clock. */
-export function deadline(ms, over, {now = () => performance.now(), every = 500} = {}) {
-  let left = ms, last = now(); const look = () => { const at = now(); left -= Math.min(at - last, 1000); last = at; if (left <= 0) { clearInterval(clock); over() } }, clock = setInterval(look, every)
-  return {again() { left = ms; last = now() }, stop() { clearInterval(clock) }}
+/** Calls `over` when so much time has passed for the page. A page that slept, or a hidden one whose clock is slowed down, is charged a second at most for each look at the clock.
+ *  again() gives it the whole time once more, but all together it is never more than `most`. */
+export function deadline(ms, over, {now = () => performance.now(), every = 500, most = Infinity} = {}) {
+  let left = ms, last = now(); const charge = () => { const at = now(), past = Math.min(at - last, 1000); left -= past; most -= past; last = at }, look = () => { charge(); if (left <= 0 || most <= 0) { clearInterval(clock); over() } }, clock = setInterval(look, every)
+  return {again() { charge(); left = ms }, stop() { clearInterval(clock) }}
 }
 
 /** The answer, or a fault when it takes too long. What comes later still goes to `late`, so that nothing is left lying. */

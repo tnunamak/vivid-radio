@@ -16,10 +16,10 @@ const value = d => new DataView(d.uniforms.buffer, d.uniforms.byteOffset, d.unif
 const rest = ms => new Promise(done => setTimeout(done, ms))
 
 function scene(sample = false, more = "", {late = 50, patience, states = [], learned = []} = {}) {
-  const drawings = [], writes = [], failed = [], device = standIn({wrong: what => assert.fail(what), late, seen: d => drawings.push(d)})
+  let hangs = null; const drawings = [], writes = [], failed = [], device = standIn({wrong: what => assert.fail(what), late, seen: d => drawings.push(d)})
   const write = device.queue.writeTexture
   device.queue.writeTexture = (...args) => { write(...args); writes.push({texture: args[0].texture, version: args[0].texture.version}) }
-  const canvas = Object.assign(new EventTarget(), {width: 8, height: 8}), gl = createLayer({device, canvas, context: {getCurrentTexture: () => Object.assign(device.createTexture({size: [canvas.width, canvas.height, 1], format: "rgba8unorm", usage: 16}), {width: canvas.width, height: canvas.height})}, format: "rgba8unorm", translate: (v, f) => ({parts: lift(v, f), ready: Promise.resolve({...code, states}), learn: x => learned.push(x)}), eager: false, failed: e => failed.push(e), patience})
+  const canvas = Object.assign(new EventTarget(), {width: 8, height: 8}), gl = createLayer({device, canvas, context: {getCurrentTexture: () => Object.assign(device.createTexture({size: [canvas.width, canvas.height, 1], format: "rgba8unorm", usage: 16}), {width: canvas.width, height: canvas.height})}, format: "rgba8unorm", translate: (v, f) => ({parts: lift(v, f), ready: hangs ?? Promise.resolve({...code, states}), learn: x => learned.push(x)}), eager: false, failed: e => failed.push(e), patience})
   const v = gl.createShader(gl.VERTEX_SHADER), f = gl.createShader(gl.FRAGMENT_SHADER), p = gl.createProgram()
   gl.shaderSource(v, vertex); gl.shaderSource(f, fragment(sample).replace("void main(){", more ? `layout(std140) uniform shared_ {vec4 tint;}; void main(){${more}` : "void main(){")); gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p); gl.useProgram(p)
   const position = gl.getAttribLocation(p, "position"), tone = gl.getUniformLocation(p, "tone"), buffer = gl.createBuffer()
@@ -53,7 +53,7 @@ function scene(sample = false, more = "", {late = 50, patience, states = [], lea
     assert.deepEqual(gl.webgpu.failures, [], "pipelines themselves must work")
     assert.ok(device.made.later > 0, "the drawing really needed an asynchronous pipeline")
   }
-  const another = () => { const q = gl.createProgram(); gl.attachShader(q, v); gl.attachShader(q, f); gl.linkProgram(q); return () => gl.getProgramParameter(q, 0x91b1) } // a program that is prepared, and whether it is ready
+  const another = (instead = null) => { hangs = instead; const q = gl.createProgram(); gl.attachShader(q, v); gl.attachShader(q, f); gl.linkProgram(q); hangs = null; return () => gl.getProgramParameter(q, 0x91b1) } // a program that is prepared, and whether it is ready
   return {gl, device, canvas, failed, states, learned, another, drawings, writes, buffer, start, source, frame, bind, draw, drain, tone}
 }
 
@@ -183,6 +183,10 @@ test("a program that never gets ready is not waited for for good, though nothing
   { const {s, gl} = await later({ms: 700, works: 1e9}, () => new Promise(() => {})); s.states.push(...s.learned); const ready = s.another(); assert.equal(await until(s, ready), false, "one made in advance never comes"); assert.deepEqual(s.failed.map(e => e.kind), ["slow"]); assert.ok(gl.isContextLost()) }
   { const {s} = await later({ms: 700, works: 1e9}, (d, make) => make(d)), make = s.device.createShaderModule; s.device.createShaderModule = d => ({...make(d), getCompilationInfo: () => new Promise(() => {})}); assert.equal(await until(s, s.another()), true, "it is ready, and its check never ends"); assert.equal(await until(s, s.another()), false, "so the next is never read"); assert.deepEqual(s.failed.map(e => e.kind), ["slow"]) }
   const {s} = await later({ms: 700, works: 1e9}, () => new Promise(() => {})); s.states.push(...s.learned); s.another(); await rest(1600); assert.deepEqual(s.failed, [], "nobody waits for what is only made in advance")
+})
+test("a thing that never even gets a place in the line is not waited for for good, however much comes meanwhile", async () => {
+  const {s, picture, gl} = await later({ms: 600, most: 2500, works: 1e9}, (d, make) => make(d)), hung = s.another(new Promise(() => {})), kinds = [gl.ONE, gl.ZERO, gl.SRC_ALPHA, gl.DST_ALPHA, gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA, gl.ONE_MINUS_DST_ALPHA], from = performance.now(); assert.equal(hung(), false)
+  for (let i = 0; i < 49 && !s.failed.length; i++) { picture([kinds[i % 7], kinds[Math.floor(i / 7)]]); await rest(100) } assert.deepEqual(s.failed.map(e => e.kind), ["slow"]); const took = performance.now() - from; assert.ok(took > 1800 && took < 4000, "what came was counted, and then no more: " + took)
 })
 test("a long line in which things go on is no fault", async () => {
   let line = Promise.resolve(); const {s, picture, gl} = await later({ms: 1100, works: 1e9}, (d, make) => { const mine = line.then(() => rest(600)).then(() => make(d)); line = mine; return mine }), kinds = [gl.ONE, gl.ZERO, gl.SRC_ALPHA, gl.DST_ALPHA, gl.DST_COLOR]

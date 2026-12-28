@@ -377,9 +377,9 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     canvas = next === old ? null : next
     if (last !== old && next !== old) last.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
   }
-  // ?gpu=1: the same sea through WebGPU (gpu/open.js). When it fails there, the same picture is built once more with WebGL 2. The report hears one word about why.
+  // ?gpu=1: the same sea through WebGPU (gpu/open.js). When it fails there, the same picture is built once more with WebGL 2. The report hears one word about why, and how far it had come.
   const webgpu = new URLSearchParams(location.search).get("gpu") !== "1" ? null : await gpuDoor(() => import("./gpu/open.js"), {store, failed: () => stop()}), ruled = failed
-  const leftGpu = () => report.say("fault", {what: "webgpu " + webgpu.kind}); if (webgpu && !webgpu.on) leftGpu()
+  const leftGpu = () => report.say("fault", {what: "webgpu " + webgpu.kind, ...webgpu.told}); if (webgpu && !webgpu.on) leftGpu()
   let current = null, leaving = false, stumble = null, turn = 0, opening = true // turn: which build the page waits for. opening: whoever mounted the sea still waits for its first picture
   failed = lasting => { if (!webgpu?.on && !leaving) ruled(lasting) }
   async function build() {
@@ -426,7 +426,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       const gl = made.renderer.getContext()
       const since = !last && light?.dataset?.since
       report.say("lead", {chip: String(chipOf(gl)).slice(0, 120), parallel: !!gl.getExtension("KHR_parallel_shader_compile"),
-        ...(since && {dawnMs: Math.round(performance.now() - since)})})
+        ...(since && {dawnMs: Math.round(performance.now() - since)}), ...(gpu && webgpu.told)})
     }
     // The first time, the lead swims as soon as it can, and the world grows round it. Later there is a whole picture to keep until the next.
     arriving = !last
