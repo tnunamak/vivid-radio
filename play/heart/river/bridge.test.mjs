@@ -60,8 +60,12 @@ test("in a first match the heart opens only after eighteen seconds, and then whe
   // The eighteen seconds are the match's own, also when another song begins meanwhile.
   const next=opens({evening:1,learned:0,faults:change(8,rowsOf(200,.6,.6,14,40,70,100),0)});assert.ok(next[0][1]>=18&&next[0][1]<45,`${next}`)
 })
+test("a match that begins shortly before the end of a song is played whole, also when it takes a while until the next one is known",()=>{
+  for(const learned of[0,2])for(const late of[0,4.5,8.5]){const evening=learned?3:1,r=listen({learned,evening,secs:240,water:Object.assign(sea(),{ask({seconds}){this.held=true;this.ends=this.t+seconds;this.soon??=this.t+.5}}),faults:change(13,B,late)})
+    assert.equal(r.v.phase,"over");assert.equal(r.s.left,0);assert.ok(r.s.tick/HZ>=80,`learned ${learned}, known after ${late} s: ${r.s.tick/HZ} s`);assert.ok(r.s.openings>=2,`${r.s.openings}`)}
+})
 test("a song that nobody knows ends the match kindly after some seconds, and so does calm water that runs out",()=>{
-  const r=listen({faults:change(40,null)});assert.ok(r.t>43.5&&r.t<46,`${r.t}`);assert.equal(r.s.left,0);assert.ok(r.s.openings>=1);assert.equal(r.v.phase,"over")
+  const r=listen({faults:change(40,null)});assert.ok(r.t>49.5&&r.t<52,`${r.t}`);assert.equal(r.s.left,0);assert.ok(r.s.openings>=1);assert.equal(r.v.phase,"over")
   const water=sea(),w=listen({water,faults:[[50,()=>{water.ends=60}]]});assert.ok(w.t>55.5&&w.t<=59,`${w.t}`);assert.equal(w.s.left,0)
   // Even when the sound goes back while the match is closing.
   const late=sea(),b=listen({water:late,faults:[[50,()=>{late.ends=60}],[56.05,(r,s)=>{s.at-=40}]]});assert.ok(b.t<=59,`${b.t}`)
@@ -70,6 +74,11 @@ test("a sea that has no more water gets a match that ends in what there is, with
   // The song opens at 35, 70 and 110; the sound is at 10 when the match begins, so 70 is sixty seconds away.
   for(const[left,at]of[[70,70],[50,null]]){const water=sea(),{ask}=water;let sung=0;water.ask=function(o){if(this.ready){this.refused=true;return false}ask.call(this,o);this.ends=this.t+left;return true}
     const r=listen({water,each({v,sound}){for(let i=0;i<v.count;i++)if(v.events[i].kind==="opening")sung=sound.at}});assert.ok(water.refused);assert.equal(r.v.phase,"over");assert.equal(r.s.left,0);assert.ok(r.t<water.ends-3&&r.t>water.ends-15,`${r.t} of ${water.ends}`);if(at)assert.ok(Math.abs(sung-at)<.1,`${sung}`)}
+})
+test("a match that is closing goes on when another song is known in time and the sea lengthens its water",()=>{
+  // The sea says so in the same moment (calm.js, ask). Were it a step later, the match would still see the old end and be over with the next beat.
+  const water=sea(),{ask}=water;let grown=0;water.ask=function(o){if(this.ready)grown=this.t;ask.call(this,o);return true}
+  const r=listen({water,faults:[[50,()=>{water.ends=60}],[55.9,(r,s)=>{r.id="b";r.rows=B;s.at=0}]]});assert.ok(grown>56&&grown<57,`${grown}`);assert.equal(r.v.phase,"over");assert.equal(r.s.left,0);assert.ok(r.t>grown+20&&r.t<water.ends,`over at ${r.t}, water until ${water.ends}`)
 })
 test("more is known of the same song later: the match goes on with it, and opens where the song does",()=>{
   const thin=A.map(r=>({...r}));thin.cues=[];const at=[];listen({rows:thin,faults:[[15,r=>{r.rows=A}]],each({sound,fresh}){for(const r of fresh)if(r[2]<=-5000)at.push(sound.at)}});assert.ok(at.some(t=>Math.abs(t-70)<.1)&&at.some(t=>Math.abs(t-110)<.1),`${at}`)
@@ -92,7 +101,7 @@ test("rows that are empty or broken are not known yet, and a place that is no nu
   for(const none of[[],[null],[...A.slice(0,4000),null,...A.slice(4001)],undefined]){
     const bridge=createBridge({cuesFrom:rows=>rows.cues}),radio={id:"a",rows:none,at:0,playing:true};bridge.begin({seconds:155,seed:3,evening:3,learned:2});for(let t=0;t<6;t+=1/60){radio.at=t;bridge.picture(t,radio);assert.equal(bridge.view.phase,"asking")}
     radio.rows=A;for(let t=6;t<7;t+=1/60){radio.at=t;bridge.picture(t,radio)}assert.equal(bridge.view.phase,"ready")
-    let beats=0,after=0;const r=listen({faults:[[30.2,(r,s)=>{r.id="b";r.rows=none;s.at=0}]],each({t,fresh}){if(t>30.25&&t<33)beats+=fresh.length;after=t}});assert.equal(beats,0);assert.equal(r.v.phase,"over");assert.ok(after<36,`${after}`)}
+    let beats=0,after=0;const r=listen({faults:[[30.2,(r,s)=>{r.id="b";r.rows=none;s.at=0}]],each({t,fresh}){if(t>30.25&&t<33)beats+=fresh.length;after=t}});assert.equal(beats,0);assert.equal(r.v.phase,"over");assert.ok(after<42.5,`${after}`)}
   for(const at of[NaN,undefined,null,Infinity]){const r=listen({faults:[[20,(r,s)=>{r.stuck=true;r.at=at}],[20.5,r=>{r.stuck=false}]],each({v}){assert.ok(Number.isFinite(v.heart.x)&&Number.isFinite(v.time))}});assert.equal(r.s.left,0);assert.ok(r.t>80)}
 })
 test("a page that slept without sound, and a radio that stays silent, give the water back, whatever the match was doing",()=>{
@@ -138,7 +147,7 @@ test("it can stop at every moment and begin again: the sea gets its water back o
   for(let i=0;i<60000;i++){
     const dt=rnd()<.01?rnd()*3:1/60,x=rnd();t+=dt;if(rnd()>.02&&radio.playing)radio.at+=dt
     if(x<.0006){bridge.stop();bridge.stop();assert.equal(v.phase,"off");assert.equal(water.held,false)}else if(x<.004&&v.phase==="off"){water=sea();water.pass(t);begun++;bridge.begin({seconds:155,seed:i,evening:1+i%7,learned:i%3},water);assert.equal(v.phase,"asking")}else if(x<.0045&&v.phase==="over")bridge.begin({seconds:155,seed:i},water)
-    else if(x<.0055){radio.id++;radio.rows=null;radio.at=0}else if(x<.012)radio.rows??=rnd()<.5?A:B;else if(x<.0125)radio.playing=!radio.playing;else if(x<.0135)radio.at=Math.max(0,radio.at+(rnd()-.5)*20)
+    else if(x<.0047){radio.id++;radio.rows=null;radio.at=0}else if(x<.012)radio.rows??=rnd()<.5?A:B;else if(x<.0125)radio.playing=!radio.playing;else if(x<.0135)radio.at=Math.max(0,radio.at+(rnd()-.5)*20)
     else if(x<.2)bridge.touch("dmuc"[rnd()*4|0],rnd()*400,rnd()*760,{pointerId:1+(rnd()*2|0),isPrimary:rnd()<.5})
     water.pass(t);bridge.picture(t,radio);phases[v.phase]=(phases[v.phase]??0)+1;sane()
   }

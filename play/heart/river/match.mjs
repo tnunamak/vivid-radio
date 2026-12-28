@@ -1,16 +1,19 @@
 import{Math}from"../../kit/maths.mjs"
 import{begin,step as swim,loose,HZ}from"./rules.mjs"
 import{createHand,CAREER}from"./hands.mjs"
-import{lessonOf,guide,pace,DONE,PATIENT,AGAIN}from"./first.mjs"
+import{lessonOf,guide,pace,ASK,STRIKE,DONE,PATIENT,AGAIN}from"./first.mjs"
 // One whole match as the seed, the evening and one log decide it. The log holds the finger, and also what the song gave: a recording knows no song.
 // Its rows are those of kit/tape.mjs: [tick, letter, x, y], places in the picture in tenths. d, m, u and c are the finger. w is the song: a beat, at the finger's last place
 // because that is shortest to write, or one of these far outside the picture, with the size of the opening in hundredths as y.
 const OPENS=-5000,LAST=-6000,GONE=-7000
 // The finger drags from where it landed: this far for full speed. A swipe is this long within so many steps, and it is good for so many more.
-const STICK=42,SWIPE=45,WITHIN=12,GOOD=18
-export function start(seed,{evening=1,teach=0}={}){
+export const SWIPE=45
+const STICK=42,WITHIN=12,GOOD=18
+// mercy: 1 if the first swipe somebody is asked for may be far off (first.mjs). Matches recorded before there was such a thing say nothing of it, and their state is as it was.
+export function start(seed,{evening=1,teach=0,mercy=0}={}){
   const s=begin(seed,{},0);evening=Math.max(1,Math.min(CAREER.length,evening))
   Object.assign(s,{evening,teach,score:[0,0,0],winner:-1,league:3,over:false,left:0,lesson:lessonOf(teach),finger:{down:false,x:0,y:0,ox:0,oy:0,dx:0,dy:0,sx:0,sy:0,until:-1,xs:new Float64Array(WITHIN),ys:new Float64Array(WITHIN)}})
+  if(mercy&&teach===1){s.mercy=1;s.eased=false;s.lesson.low=0;s.lesson.last=-1}
   // Not part of what a match is marked by: a hand is known by its seed.
   Object.defineProperty(s,"hands",{value:CAREER[evening-1].map((name,i)=>createHand(name,seed*31+(i+1)*77,i+1))});return s
 }
@@ -33,6 +36,8 @@ export function step(s,due){
   let w=0,last=false,gone=false;event.beat=false;event.opening=null
   for(let j=0;j<due.length;j++){const r=due[j];if(r[0]!=="w")due[w++]=r;else if(r[1]===GONE)gone=true;else if(r[1]===OPENS||r[1]===LAST){event.opening=r[2]/100;last=r[1]===LAST}else event.beat=true}
   due.length=w;feel(s,due);all[1]=s.hands[0](s);all[2]=s.hands[1](s);guide(s,all)
+  // The first strike goes on whatever the rest of a long swipe does: nobody has learned yet that a swipe back breaks it off.
+  if(s.mercy){s.eased=s.lesson.at===ASK;if(s.lesson.at===STRIKE)me.strike=false}
   const o=swim(s,all,event),f=s.finger,q=s.score;if(!f.down||s.players[0].strike>=0)f.until=-1
   // What counts for good: all rings but those at stake.
   for(let i=0;i<3;i++)q[i]=s.flowers[i]+s.rings[i]-loose(s,i)
@@ -40,7 +45,7 @@ export function step(s,due){
   return o
 }
 /** For the list of recorded games (next/games.mjs): how a match is told of, played again and seen again. */
-export const recorded={name:"River",folder:"../heart/river",height:760,picture:"again.mjs",load:()=>import("./match.mjs"),says:({evening,teach}={})=>"on evening "+evening+(teach?", with lesson "+teach:""),tune:({s})=>({evening:s.evening,teach:s.teach}),begin:(rules,seed,tune)=>{const s=rules.start(seed,tune);return{s,step:due=>rules.step(s,due)}}}
+export const recorded={name:"River",folder:"../heart/river",height:760,picture:"again.mjs",load:()=>import("./match.mjs"),says:({evening,teach}={})=>"on evening "+evening+(teach?", with lesson "+teach:""),tune:({s})=>({evening:s.evening,teach:s.teach,...s.mercy&&{mercy:1}}),begin:(rules,seed,tune)=>{const s=rules.start(seed,tune);return{s,step:due=>rules.step(s,due)}}}
 
 /** What the next match teaches. career: {evening, learned}, where learned is the last lesson somebody has finished. */
 export const lessonFor=({evening,learned})=>learned<1?1:evening>2&&learned<2?2:0
@@ -54,8 +59,8 @@ const tenth=v=>Math.round(Math.max(-2000,Math.min(3000,v))*10)/10+0,STILL=.12,NO
 /** A match while somebody plays it, to a song. The match has a clock of its own, the picture's; beats and openings fall by the song's, which may jump, stop or become another song's.
  *  The song never waits for the match, which may be slower for a moment. beats, openings and end come from song.mjs; without them there is no song yet.
  *  tape: the log of a match that is to be seen again. It holds the finger and the song, so nothing else is heard then. How long time waited for a finger is not in it, so that is always a second. */
-export function play({seed,evening,teach,tape=null,...plan}){
-  const s=start(seed,{evening,teach}),log=[],due=[],go=()=>step(s,due);let{beats,openings,end}={...NOTHING,...plan}
+export function play({seed,evening,teach,tape=null,mercy=tape?0:1,...plan}){
+  const s=start(seed,{evening,teach,mercy}),log=[],due=[],go=()=>step(s,due);let{beats,openings,end}={...NOTHING,...plan}
   // tick, time: the match's clock, in whole steps and exactly. song, place: the song's in the same way. part: how much of the next step has gone by. waits: how long time has waited for the finger, from waited on.
   let tick=0,time=0,song=0,place=0,part=0,still=0,waits=0,waited=0,beaten=-1e9,opened=0,beat=false,opens=null,last=false,given=-1,next=Infinity,x=0,y=0,moved=false,row=0
   const write=(letter,x,y)=>{log.push([s.tick,letter,x,y]);due.push([letter,x,y])},settle=()=>{if(moved){moved=false;write("m",x,y)}},open=t=>{opens=openings.get(t);last=t===end;given=t;seek()}

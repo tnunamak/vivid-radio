@@ -1,18 +1,21 @@
 import{HZ,current,across,coiled,leaping}from"./rules.mjs"
-import{says}from"./first.mjs"
+import{says,ASK}from"./first.mjs"
+import{SWIPE}from"./match.mjs"
 // What a match looks like at this moment, for whoever draws it: the bridge to the radio and the replay of a recording fill the same view. It is always the same object, and a picture makes nothing new.
 // The view counts from whoever looks at it: 0 is always me, whichever swimmer of the match that is, and the other two follow in their order.
 const PETALS=15,EVENTS=32
+// A missed swipe is told at most so often. While the words ask for one it is as long as the rules want it; later only a flick counts, so far within so many steps, for a thumb that steers fast makes many short ones.
+const WIDE=.6*HZ,FLICK=75,AGO=12
 export function createView(){
   const swimmer=()=>({x:.5,y:.5,dx:.5,dy:.5,mode:"swim",k:.5,holds:false})
   const view={phase:"off",swimmers:[swimmer(),swimmer(),swimmer()],heart:{x:.5,y:.5,dx:.5,dy:.5,holder:-1,stake:0},line:{on:false,warn:.5,from:-1,x:.5,y:.5,at:.5},
-    scores:[0,0,0],leader:-1,petals:.5,beat:.5,time:.5,stream:{time:.5,a:.5,b:.5,bend:.5,wind:.5},word:{text:"",hand:"",dx:.5,dy:.5},winner:-1,over:.5,count:0,
-    events:Array.from({length:EVENTS},()=>({kind:"",who:-1,from:-1,n:0,x:.5,y:.5,ago:.5,size:.5,colours:[0,0,0],at:0}))}
+    scores:[0,0,0],leader:-1,petals:.5,beat:.5,time:.5,stream:{time:.5,a:.5,b:.5,bend:.5,wind:.5},word:{text:"",hand:"",dx:.5,dy:.5,line:false},winner:-1,over:.5,count:0,
+    events:Array.from({length:EVENTS},()=>({kind:"",who:-1,from:-1,n:0,x:.5,y:.5,dx:.5,dy:.5,ago:.5,size:.5,colours:[0,0,0],at:0}))}
   // still: for how many steps nothing has happened and no ring has come.
-  let m=null,me=0,still=0,sum=0;const seen=i=>i<0?-1:(i-me+3)%3,running=()=>view.phase==="playing"||view.phase==="held"
+  let m=null,me=0,still=0,sum=0,wide=-1e9,flicks=0;const way=new Float64Array(2*AGO),seen=i=>i<0?-1:(i-me+3)%3,running=()=>view.phase==="playing"||view.phase==="held"
   // Where the three and the heart were before the last step: x, y and speed.
   const old=new Float64Array(16),hold=(o,p)=>{old[o]=p.x;old[o+1]=p.y;old[o+2]=p.vx;old[o+3]=p.vy},remember=s=>{for(let i=0;i<3;i++)hold(4*i,s.players[i]);hold(12,s.heart)}
-  function tell(kind,who,from,n,x,y){if(view.count===EVENTS)return null;const e=view.events[view.count++],c=e.colours;e.kind=kind;e.who=seen(who);e.from=seen(from);e.n=n;e.x=x;e.y=y;e.size=0;c[0]=c[1]=c[2]=0;e.at=m.age;return e}
+  function tell(kind,who,from,n,x,y){if(view.count===EVENTS)return null;const e=view.events[view.count++],c=e.colours;e.kind=kind;e.who=seen(who);e.from=seen(from);e.n=n;e.x=x;e.y=y;e.dx=e.dy=e.size=0;c[0]=c[1]=c[2]=0;e.at=m.age;return e}
   const strikes=new Float64Array(3)
   function take(go){
     const told=view.count,s=m.s,p=s.players,h=s.heart,holder=h.tower,stake=h.loose,{cuts,saves,feints}=s,C=s.k.coil*HZ;remember(s);for(let i=0;i<3;i++)strikes[i]=p[i].strike
@@ -28,6 +31,10 @@ export function createView(){
     else if(holder<0&&now.tower>=0)tell("catch",now.tower,-1,0,now.x,now.y)
     const all=s.rings[0]+s.rings[1]+s.rings[2];still=told<view.count||all!==sum?0:still+1;sum=all
     if(s.over)tell("end",s.winner,-1,s.score[s.winner],now.x,now.y)
+    // "wide": in a first match a swipe that does nothing is told too: from where it went which way, and how far a strike reaches. So one can see it pass beside the line.
+    const f=s.finger,q=p[me];if(s.teach!==1||me)return
+    if(!f.down){flicks=0;return}const n=2*(flicks%AGO),far=flicks<AGO?0:n,x=f.x-(flicks?way[far]:f.x),y=f.y-(flicks?way[far+1]:f.y),d=Math.sqrt(x*x+y*y);way[n]=f.x;way[n+1]=f.y;flicks++
+    if(d>(s.lesson.at===ASK?SWIPE:FLICK)&&now.tower>0&&q.strike<0&&!q.tumble&&!q.tired&&m.age-wide>WIDE){wide=m.age;const e=tell("wide",me,now.tower,0,q.x,q.y);if(e){e.dx=x/d;e.dy=y/d;e.size=s.k.reach}}
   }
   const blend=(a,b,v)=>a+(b-a)*v
   function face(out,x,y){const d=Math.sqrt(x*x+y*y);if(d>1e-6){out.dx=x/d;out.dy=y/d}}
@@ -55,7 +62,7 @@ export function createView(){
     /** Plays one step of the match by calling go, and notes what happened in it. */
     take,
     /** From now on it shows this match (match.mjs, play), which is not over yet. mine: which of its swimmers is me. */
-    follow(match,mine=0){m=match;me=mine;remember(m.s);still=sum=0;view.count=0;view.winner=-1;view.over=0;view.line.on=false},
+    follow(match,mine=0){m=match;me=mine;remember(m.s);still=sum=0;flicks=0;wide=-1e9;view.count=0;view.winner=-1;view.over=0;view.line.on=false},
     /** The match is over: who has won? */
     end(){view.winner=seen(m.s.winner)},
     /** The middle of the bright current at a height. */
