@@ -1,0 +1,14 @@
+// Builds programs through either way of drawing, as a page would that wants no stop, and uses each once.
+export function program(gl, [vertex, fragment]) { const p = gl.createProgram(); for (const [kind, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) { const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s) } gl.linkProgram(p); return p }
+export const fresh = ({vertex, fragment}) => { const i = fragment.lastIndexOf("void main"), j = fragment.indexOf("{", i) + 1; return [vertex, fragment.slice(0, j) + ` if (gl_FragCoord.x < -${(1e5 + Math.random() * 9e5).toFixed(3)}) discard;` + fragment.slice(j)] } // no cache knows it
+export async function build(way, texts, check) { // from the first call to the first drawing with all of them, as a page would that wants no stop
+  const {gl} = way, from = performance.now(), ps = texts.map(t => program(gl, t)), none = gl.createVertexArray(), side = 8; way.send(); await way.linked(ps)
+  const draws = ps.map((p, k) => { if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(way.name + " did not take a program: " + gl.getProgramInfoLog(p))
+    const many = Math.max(1, ...[...texts[k][1].matchAll(/layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*out/g)].map(m => +m[1] + 1)), f = gl.createFramebuffer(), units = []; gl.bindFramebuffer(gl.FRAMEBUFFER, f)
+    for (let i = 0; i < many; i++) { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, side, side); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0); gl.bindTexture(gl.TEXTURE_2D, null) } gl.drawBuffers(Array.from({length: many}, (_, i) => gl.COLOR_ATTACHMENT0 + i))
+    const deep = /gl_FragDepth/.test(texts[k][1]); if (deep) { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, side, side); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, r) } // it writes its own depth
+    gl.useProgram(p); for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const u = gl.getActiveUniform(p, i); if ([gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_ARRAY, gl.SAMPLER_2D_SHADOW, gl.INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_2D].includes(u.type)) { gl.uniform1i(gl.getUniformLocation(p, u.name), units.length); units.push(u.name) } }
+    return () => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.bindVertexArray(none); gl.viewport(0, 0, side, side); gl.useProgram(p); gl[deep ? "enable" : "disable"](gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.drawArrays(gl.TRIANGLES, 0, 3) } })
+  for (;;) { check(); const left = way.left(); for (const d of draws) d(); await way.arrived(); if (way.left() === left) break; await new Promise(done => setTimeout(done, 2)) }
+  return [from, performance.now()] }
+
