@@ -205,3 +205,7 @@ test("whoever asked for less motion gets no flight, there or back", async () => 
 test("a sea that is built again leaves whoever is in a game in peace", async () => {
   const it = around(); await it.come(); it.byId("doorSign").onclick(); await it.run(4); const fresh = sea(); it.doors.built({water: fresh.water, camera: fresh.camera}, it.canvas); assert.ok(it.byId("doorGame")); assert.ok(it.canvas.classList.contains("gone")); it.view.seaDoor.leave(); await it.run(1); assert.ok(!it.canvas.classList.contains("gone")); assert.ok(!it.view.document.body.classList.contains("atDoor")); it.end()
 })
+test("a game in the sea is as loud as the radio is here: silent when it is muted or plays on another device", () => {
+  const audio = {muted: false, volume: .6}, machine = {}, view = {document: {getElementById: id => id === "audio" ? audio : null}, effectsContext: () => machine, remotePlayback: () => away}; let away = false; const {volume, context} = page.soundOf(view)
+  assert.equal(volume(), .6); assert.equal(context(), machine); away = true; assert.equal(volume(), 0); away = false; audio.muted = true; assert.equal(volume(), 0); assert.equal(page.soundOf({document: {getElementById: () => null}}).volume(), 0)
+})

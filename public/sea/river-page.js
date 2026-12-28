@@ -19,8 +19,8 @@ export function flight(age, from, to, score) {
   return [x + (score[0] - x) * e, y + (score[1] - y) * e, 1 - .32 * e]
 }
 
-/** load() -> {createVisit}: the game. moved(on): somebody has entered, or is home again. now(): real seconds, which also pass while the sea rests. */
-export function createRiver({load, cuesFrom, moved = () => {}, page = window, now = () => performance.now() / 1000}) {
+/** load() -> {createVisit, withSound}: the game and its sounds, without which it can also be played. sound: what they may use of the radio (doors.js, soundOf). moved(on): somebody has entered, or is home again. now(): real seconds, which also pass while the sea rests. */
+export function createRiver({load, sound, cuesFrom, moved = () => {}, page = window, now = () => performance.now() / 1000}) {
   const {document} = page, el = (kind, more) => Object.assign(document.createElement(kind), more), style = el("style"), layer = el("div", {id: "river"}), out = el("button", {type: "button", className: "out", textContent: "×"}), again = el("button", {type: "button", className: "again"}), line = el("div", {className: "line", hidden: true})
   style.textContent = `#river{position:fixed;z-index:1;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font:700 1px/1 system-ui,sans-serif;visibility:hidden}#river.on{visibility:visible}
 #river>span,#river>i{pointer-events:none;position:absolute;left:0;top:0;transform-origin:0 0;opacity:0;will-change:transform,opacity;white-space:nowrap;font-style:normal;font-variant-numeric:tabular-nums;text-shadow:0 0 3px #14060f,0 1px 6px #14060fcc}
@@ -50,7 +50,7 @@ export function createRiver({load, cuesFrom, moved = () => {}, page = window, no
   function lay() { const b = world.canvas.getBoundingClientRect(); box.left = b.left; box.top = b.top; box.width = b.width; box.height = b.height; part.high = highOf(b.width / b.height) }
   async function enter() {
     const mine = ++turnOf; on = true; since = 0; for (const f of fly) f.at = -9; layer.classList.add("on"); document.body.classList.add("atDoor"); moved(true)
-    try { visit ??= (await (coming ??= load())).createVisit({cuesFrom, line}) } catch { coming = null; if (mine === turnOf) end(); return } // a weak signal: the sea stays as it is
+    try { const {createVisit, withSound} = await (coming ??= load()); if (!visit) { const plain = createVisit({cuesFrom, line}); visit = withSound && sound ? withSound(plain, sound) : plain } } catch { coming = null; if (mine === turnOf) end(); return } // a weak signal: the sea stays as it is
     if (!on || mine !== turnOf) return
     view = visit.view; world.water.river = part; visit.begin({room: ROOM}, world.water.match)
   }

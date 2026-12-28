@@ -9,7 +9,9 @@ import * as THREE from "/vendor/three-160.module.js"
 import * as door from "./door.js"
 import * as pearls from "./pearls.js"
 // ?sea=play&river: a match in the sea itself, on trial. Nobody else loads a byte of it.
-const match = new URLSearchParams(globalThis.location?.search).has("river") ? await Promise.all([import("./river.js"), import("./river-page.js"), import("./cues.js")]) : null, RIVER = "/play/heart/river/visit.mjs"
+const match = new URLSearchParams(globalThis.location?.search).has("river") ? await Promise.all([import("./river.js"), import("./river-page.js"), import("./cues.js")]) : null, RIVER = "/play/heart/river/"
+/** What a match may use of the radio's sound: the page's own small sound machine, never the music's way, and how loud the radio is here, which is not at all when it plays on another device. */
+export const soundOf = page => { const audio = page.document.getElementById("audio"); return {context: () => page.effectsContext?.() ?? null, volume: () => !audio || audio.muted || page.remotePlayback?.() ? 0 : audio.volume} }
 export const parts = {door, pearls, ...(match && {river: match[0]})}
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
@@ -110,7 +112,7 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
   const drop = () => { asks++; asking = false; line?.abort(); game = null; still?.close?.(); still = null; sign.hidden = true } // once the opening has gone: the next one shows another game
   sign.onclick = enter; out.onclick = leave
   const trail = createTrail(page.history), moved = () => { if (trail.moved()) { if (river?.on) river.end(); else if (inside) leave(); else turned = away && world?.water.door?.stage === "go" } trail.fit(away || !!river?.on) }; page.addEventListener("popstate", moved)
-  const river = match && match[1].createRiver({load: () => import(RIVER), cuesFrom: match[2].cuesFrom, page, moved: on => { if (on) return trail.set(); trail.clear(); setImmersive(false) }})
+  const river = match && match[1].createRiver({load: async () => { const sound = import(RIVER + "sound.mjs").catch(() => null); return {...await import(RIVER + "visit.mjs"), ...await sound} }, sound: soundOf(page), cuesFrom: match[2].cuesFrom, page, moved: on => { if (on) return trail.set(); trail.clear(); setImmersive(false) }})
   const doors = {
     inside: false, // the sea may rest
     /** What the radio plays, before every step of the sea: the recording, what the sea hears of it, the place in it, and whether it plays. */

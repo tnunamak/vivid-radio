@@ -6,6 +6,7 @@ import {tmpdir} from "node:os"
 import {join} from "node:path"
 import {pathToFileURL} from "node:url"
 import {createVisit} from "../play/heart/river/visit.mjs"
+import {withSound, prepare} from "../play/heart/river/sound.mjs"
 import {createThumb} from "../play/heart/river/thumb.mjs"
 import {cuesFrom} from "../public/sea/cues.js"
 // A whole match through both halves of the picture, with the real rules, a made-up song, a made-up thumb, and a director who goes on writing his own lens and lead.
@@ -14,7 +15,7 @@ for (const name of ["river-lines", "river", "river-page"]) writeFileSync(join(di
 const sea = await import(pathToFileURL(join(dir, "river.mjs"))), page = await import(pathToFileURL(join(dir, "river-page.mjs"))); rmSync(dir, {recursive: true})
 const song = Array.from({length: 60 * 200}, (_, i) => ({beat: i % 30 === 0, release: [1500, 3300, 5100, 7200].some(t => i >= t && i < t + 60) ? 1 : 0, level: .5}))
 
-function around({calm = true, wide = 390, high = 844, slow = false} = {}) {
+function around({calm = true, wide = 390, high = 844, slow = false, sound = null} = {}) {
   const box = {left: 0, top: 0, width: wide, height: high}, heard = {}
   const element = kind => { const names = new Set(), on = {}, it = {kind, style: {}, kids: [], offsetTop: 8, on, classList: {add: n => names.add(n), remove: n => names.delete(n), contains: n => names.has(n)}, append(...k) { it.kids.push(...k) }, remove() { it.gone = true }, setAttribute() {}, setPointerCapture() {}, contains: () => false, addEventListener(k, f) { on[k] = f }, getBoundingClientRect: () => box}; return it }
   const view = {document: {hidden: false, createElement: element, head: element("head"), body: element("body"), addEventListener(k, f) { heard[k] = f }, removeEventListener(k) { delete heard[k] }}}
@@ -22,7 +23,7 @@ function around({calm = true, wide = 390, high = 844, slow = false} = {}) {
   const water = {uniforms: {}, glsl: "", cast: {host: 1, growth: 1}}
   const match = {ready: null, ends: 0, ask({seconds}) { calls.push("ask"); match.ready ??= match.none ? null : {from: new THREE.Vector3(5, 2, frame.t * 3), way: new THREE.Vector3(1, 0, 1), speed: 5.2}; match.ends = match.short ?? frame.t + seconds }, take() { calls.push("take") }, give() { calls.push("give"); match.ready = match.short = null }}; if (calm) water.match = match
   let bridge = null, loads = 0; const homes = [], part = sea.create({camera, water}), scene = new THREE.Scene(), life = new THREE.Group(); life.userData.life = [{more: []}, {more: []}]; scene.add(life, part.object)
-  const river = page.createRiver({cuesFrom, now: () => it.real, page: view, moved: on => homes.push(on), load: async () => { loads++; if (slow) throw Error("no signal"); return {createVisit({cuesFrom, line}) { assert.ok(line.hidden); const {begin} = bridge = createVisit({cuesFrom}); bridge.begin = ({room}, water) => begin({seed: 7, room}, water); return bridge }} }}), layer = view.document.body.kids[0], now = {water, frame}; river.built(now, element("canvas"))
+  const river = page.createRiver({cuesFrom, sound, now: () => it.real, page: view, moved: on => homes.push(on), load: async () => { loads++; if (slow) throw Error("no signal"); return {...(sound && {withSound}), createVisit({cuesFrom, line}) { assert.ok(line.hidden); const {begin} = bridge = createVisit({cuesFrom}); bridge.begin = ({room}, water) => begin({seed: 7, room}, water); return bridge }} }}), layer = view.document.body.kids[0], now = {water, frame}; river.built(now, element("canvas"))
   const finger = (letter, x, y, more) => { const [clientX, clientY] = page.onPage(x, y, box, sea.highOf(wide / high)); layer.on[{d: "pointerdown", m: "pointermove", u: "pointerup", c: "pointercancel"}[letter]]({clientX, clientY, pointerId: 1, isPrimary: true, target: layer, ...more}) }
   const own = {p: new THREE.Vector3(5, 2, 0), c: new THREE.Vector3(5, 4, -9), q: new THREE.Quaternion()}, it = {water, camera, lead, frame, match, calls, homes, part, scene, river, layer, view, box, own, heard, now, finger, element, get bridge() { return bridge }, get loads() { return loads }, at: 0, real: 0, playing: true, thumb: createThumb("person", 7), plays: true, kid: name => layer.kids.find(k => k.className === name), words: () => layer.kids.filter(k => ["word", "told"].includes(k.className) && k.style.opacity > 0).map(k => k.textContent).sort(), bodies: () => life.userData.life[1].more[0].slice(0, 2), ribbons: () => scene.children.find(o => o.userData.lead),
     step() { frame.t += 1 / 60; it.real += 1 / 60; it.at += it.playing ? 1 / 60 : 0; own.p.z += .05; own.c.z += .05; camera.position.copy(own.c); camera.quaternion.copy(own.q); if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix() } lead.position.copy(own.p); lead.velocity.set(0, 0, 3); lead.forward.set(0, 0, 1)
@@ -102,4 +103,20 @@ test("rivals never jump, and the heart is lit again as soon as somebody has it",
     const L = s.ribbons().material.uniforms.uL.value; for (let i = 0; i < L.length; i += 4) if (L[i + 3].x === 2 && L[i + 2].w > 0 && L[i + 3].y > 0 && v.heart.holder >= 0) dim++
     let shine = 0; for (let i = 0; i < L.length; i += 4) if (L[i + 3].x === 5 && L[i + 2].w > 0 && L[i + 3].y > 1) shine++; for (let j = 0; j < v.count; j++) if (v.events[j].kind === "save") { saves++; if (!v.events[j].n) { none++; idle += shine }  } })
   assert.ok(saves > 2, `${saves} saves`); assert.ok(none, "one of them with nothing at stake"); assert.equal(idle, 0, "nothing was at stake, so nothing shines"); assert.equal(dim, 0, "somebody holds a heart that is out"); assert.ok(leap < .75, `a rival moves ${leap} m in one step`)
+})
+// The page's small sound machine, as far as the river uses it: how many of its parts are joined, and what was played.
+function machine() {
+  const join = n => Object.assign(n, {connect() { it.joined++; n.on = true }, disconnect() { if (n.on) it.joined--; n.on = false }}), gain = () => ({value: 1, cancelScheduledValues() {}, setValueAtTime(v) { this.value = v }, linearRampToValueAtTime(v) { this.value = v }})
+  const it = {state: "running", currentTime: 0, joined: 0, played: 0, out: null, resume: async () => {}, createBuffer: () => ({copyToChannel() {}}), createWaveShaper: () => join({}), createGain() { const n = join({gain: gain()}); it.out ??= n; return n }, createBufferSource: () => join({start() { it.played++ }, stop() {}})}
+  return it
+}
+test("the match is the same with sound, without it and muted, and the sound is as loud as the radio and leaves with the match", async () => {
+  while (!prepare()); const ends = []
+  for (const volume of [null, 0, .4]) {
+    const ac = machine(), set = {volume}, s = around({sound: volume === null ? null : {context: () => ac, volume: () => set.volume}}); let most = 0; await s.run(200, () => { most = Math.max(most, ac.joined); if (s.river.view.phase === "playing" && set.volume && s.river.view.time > 60) { set.volume = .2 } return s.river.view.phase !== "over" })
+    ends.push(JSON.stringify([s.bridge.match.s.score, s.bridge.match.log])); if (!volume) { assert.equal(ac.played + most, 0, "a muted radio, a silent match"); continue }
+    assert.ok(ac.played > 5, `${ac.played} sounds`); assert.equal(ac.out.gain.value, .2, "it follows the radio's volume"); s.plays = false; await s.run(2); await new Promise(done => setTimeout(done, 60)); assert.equal(ac.joined, 0, "nothing is left when the match is over")
+    s.kid("again").onclick(); s.plays = true; await s.run(4); assert.ok(ac.joined > 0, "the next match sounds again"); s.view.document.hidden = true; s.heard.visibilitychange(); await new Promise(done => setTimeout(done, 60)); assert.equal(ac.joined, 0, "nor when the page is hidden")
+  }
+  assert.ok(ends[0].length > 1000); assert.equal(ends[1], ends[0]); assert.equal(ends[2], ends[0])
 })
