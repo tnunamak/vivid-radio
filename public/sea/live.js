@@ -380,7 +380,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   // ?gpu=1: the same sea through WebGPU (gpu/open.js). When it fails there, the same picture is built once more with WebGL 2. The report hears one word about why, and how far it had come.
   const webgpu = new URLSearchParams(location.search).get("gpu") !== "1" ? null : await gpuDoor(() => import("./gpu/open.js"), {store, failed: () => stop()}), ruled = failed
   const leftGpu = () => report.say("fault", {what: "webgpu " + webgpu.kind, ...webgpu.told}); if (webgpu && !webgpu.on) leftGpu()
-  let current = null, leaving = false, stumble = null, turn = 0, opening = true // turn: which build the page waits for. opening: whoever mounted the sea still waits for its first picture
+  let current = null, leaving = false, stumble = null, turn = 0, opening = true, gone = false // gone: the card took the picture back while somebody was in a game. The sea is built again when they come home. turn: which build the page waits for. opening: whoever mounted the sea still waits for its first picture
   failed = lasting => { if (!webgpu?.on && !leaving) ruled(lasting) }
   async function build() {
     const mine = ++turn
@@ -400,7 +400,8 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     next.setAttribute("aria-hidden", "true")
     world?.dispose(); world = null // its last picture stays on the page meanwhile, and its memory is free for the next
     let made, noticed = false, kept = false
-    const dropped = () => { if (!noticed && !lost && !over() && (!kept || canvas === next)) failed(true); noticed = true }
+    const asleep = () => { if (gpu || !kept || canvas !== next || !doors?.inside) return false; gone = true; resting = false; clearPictures(); doors.lost(); return true }
+    const dropped = () => { if (asleep()) return; if (!noticed && !lost && !over() && (!kept || canvas === next)) failed(true); noticed = true }
     const breathe = breather(next, () => made?.renderer.info.programs, dropped), key = id, planned = !!rows, from = place()
     if (gpu) await webgpu.give(next)
     // Before Listen the song is paused, but the jellyfish is already
@@ -420,7 +421,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       fitCanvas(made, next) // the phone can turn while the first picture is being prepared
       next.id = "abyss"; showCanvas(next)
       made.draw(); check() // a canvas that joins the page starts empty
-      next.addEventListener("webglcontextlost", event => { if (next !== canvas) return; event.preventDefault(); dropped(); stop() })
+      next.addEventListener("webglcontextlost", event => { if (next !== canvas) return; event.preventDefault(); if (asleep()) return; dropped(); stop() })
       report.canvas(made.renderer.getContext().getContextAttributes()?.preserveDrawingBuffer); doors?.built(made, next)
       world = made; kept = true; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); building = false; clock.reset(); remember(); opened(); wake()
       const gl = made.renderer.getContext()
@@ -437,7 +438,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     resting = !last; restBy = performance.now() + 15000
     const settled = () => { if (world === made) { resting = false; report.part(); report.say("rest") } }
     if (last) settled()
-    else await made.rest(breathe, settled).catch(() => { if (world === made) stop() })
+    else await made.rest(breathe, settled).catch(() => { if (world === made && !gone) stop() })
   }
   function stop(recover = true) { // the usual world takes over
     if (lost || leaving) return
@@ -520,6 +521,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (document.hidden || lost || building) return
     if (driving?.() || host.playing?.()) { show(back, false); clock.reset(); ticks = 0; pictured = false; return }
     if (doors?.inside) { clock.reset(); ticks = 0; pictured = false; wake(); return }
+    if (gone) { gone = false; build().then(wake, stop); return }
     const gl = world.renderer.getContext()
     settled(gl); if (lost) return
     if (pictured) ticks++

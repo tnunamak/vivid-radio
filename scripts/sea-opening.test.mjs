@@ -189,11 +189,11 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
   // Run the page's real mount, clock turn and recovery. Control the two
   // waits in the replacement build and the answers from the graphics card.
   const live = readFileSync("public/sea/live.js", "utf8").replace(/^import .*$/m, "")
-    .replaceAll("export ", "").replace('import(API + name + ".mjs")', "({blank: () => ({})})").replace('import("./gpu/open.js")', "openDoor()")
-  const cases = ["reset", "empty", "shader", "opening", "fence", "before", "first", "second", "after", "clip", "pause250", "pause450", "linking", "stuck", "tv", "webgpu"]
+    .replaceAll("export ", "").replace('import(API + name + ".mjs")', "({blank: () => ({})})").replace('import("./gpu/open.js")', "openDoor()").replace('import("./doors.js")', "theDoors")
+  const cases = ["reset", "empty", "shader", "opening", "fence", "before", "first", "second", "after", "clip", "pause250", "pause450", "linking", "stuck", "tv", "webgpu", "game"]
   for (const fault of cases) for (const rebuild of [false, true]) {
     const drain = fault.startsWith("pause") || fault === "linking" || fault === "stuck", interval = fault === "pause250" ? 250 : 450
-    if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || ["clip", "tv", "webgpu"].includes(fault))) continue
+    if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || ["clip", "tv", "webgpu", "game"].includes(fault))) continue
     const which = Number(rebuild), label = fault + (rebuild ? " on rebuild" : " at opening")
     const failures = [], draws = [], disposed = [], noop = () => {}
     let turn, programs, firstCount, idle, resize, resume, fallback = 0, now = 0, lost = false
@@ -241,11 +241,12 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     }
     const window = {console, document: {querySelector: () => null, body: {appendChild: noop, classList: {contains: () => false}}, createElement: element, addEventListener: noop},
       innerWidth: 1100, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({matches: false}),
-      location: {search: fault === "webgpu" ? "?gpu=1" : ""}, openDoor: async () => ({openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {},
+      location: {search: fault === "webgpu" ? "?gpu=1" : fault === "game" ? "?sea=play" : ""}, theDoors: {parts: {}, createDoors: () => doors}, openDoor: async () => ({openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {},
       localStorage: {getItem: () => "1"}, addEventListener(name, f) { if (name === "resize") resize = f }, createWorldClock: () => ({reset: noop, advance: () => ({steps: 1, elapsed: interval})}),
       requestAnimationFrame(f) { turn = f; return 1 }, cancelAnimationFrame: noop,
       setTimeout(f, ms) { if (!ms || ms === 60 || ms === 50 || ms === 250) queueMicrotask(f) }, clearTimeout: noop}
     window.window = window
+    const told = [], doors = {inside: false, picture: noop, lost: () => told.push("lost"), built: () => told.push("built"), dispose: () => told.push("gone")}
     const mount = runInNewContext(live + "\nmountSea", window)
     const audio = element()
     const dawn = element()
@@ -278,6 +279,22 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
       assert.equal(shown, old)
       assert.deepEqual(disposed, [0])
       assert.deepEqual(failures, [], "the TV's choice must not rule out the sea for the day")
+      continue
+    }
+    if (fault === "game") { // the card takes the picture back while somebody is in a game
+      await ready
+      await new Promise(setImmediate)
+      doors.inside = true; turn(17); lose(); turn(34); lose()
+      await new Promise(setImmediate)
+      assert.deepEqual([fallback, draws.length, told.includes("gone")], [0, 1, false], "they play on, and nothing is built behind them")
+      assert.ok(told.includes("lost"))
+      doors.inside = false; turn(51) // home again
+      await new Promise(setImmediate); await new Promise(setImmediate)
+      assert.deepEqual([fallback, draws.length, told.at(-1)], [0, 2, "built"], "a new sea stands")
+      assert.deepEqual([disposed, failures], [[0], []], "and it is not ruled out for the day")
+      assert.notEqual(shown, old)
+      lose()
+      assert.equal(fallback, 1, "lost in sight, the usual world takes over as before")
       continue
     }
     if (fault === "clip" || drain) {
