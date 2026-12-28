@@ -223,7 +223,7 @@ export function create({camera, water, needed, stands = () => true, frame: now})
     refused: false, gone: 0, ends: 0, held: false, aim: null, get spent() { return spent },
     get state() { return state }, get ready() { return state === "ready" || state === "playing" ? ready : null },
     get near() { return state === "none" && stands() !== null ? near : null },
-    watch(what) { const o = what && sizes(what); if (what && !o) return false; eyes = o; glance = spied = again = near = null; return true },
+    watch(what) { if (what && stands() === null) return false; const o = what && sizes(what); if (what && !o) return false; eyes = o; glance = spied = again = near = null; return true },
     /** Nothing great begins, nothing new is set near the way. */
     get on() { return state !== "none" },
     /** So many metres of the way have been looked through. */
@@ -234,6 +234,7 @@ export function create({camera, water, needed, stands = () => true, frame: now})
     /** Is it in the picture as last shown, while a match is on? A part that seats only the nearest one changes nothing there: the old one stays, or the seat stays empty. */
     sees(x, y, z, R) { if (state === "none" && !out.size && !moved.size && !watch) return false; const d = len(x - shown.p.x, y - shown.p.y, z - shown.p.z); ball.center.set(x, y, z); ball.radius = R + PAD + d * .04; if (d - R > 130 || !lens.intersectsSphere(ball)) return false; watch = 60; return true }, // it asks twice a second, also when all else is over
     ask({seconds: more = 155, room: space} = {}) {
+      if (stands() === null) { match.refused = true; return false }
       const what = sizes({seconds: more, room: space}), before = state === "playing" ? match.gone / ready.speed : 0; if (!lead || !what || before + more > MOST || state === "back") return false
       if (state === "ready" || state === "playing") { // straight on, from where the game is now
         const c = plan.c, from = ready.length, length = max(from, match.gone + more * ready.speed); if (length === from) return true
@@ -279,11 +280,12 @@ export function create({camera, water, needed, stands = () => true, frame: now})
     object: veil, draw,
     step(frame) {
       if (sunk || state === "playing") sink()
-      if (state === "none") { if (eyes) spy(); return }
+      const never = stands() === null; if (state === "none") { if (eyes && !never) spy(); return }
+      if (state === "looking" && never) return end(true) // the card will never draw it
       const P = lead.position; asked += dt; host = max(0, host - dt * .4); if (water.cast) water.cast.host = min(water.cast.host, host) // no great beast swims through
       if (state === "looking") {
         const waits = taken() || water.sun?.still === false; if (!waits && !plan) waited += dt
-        if (waited > PATIENCE || asked > LONGEST || stands() === null) return end(true) // null: the card will never draw it
+        if (waited > PATIENCE || asked > LONGEST) return end(true)
         if (!waits && !plan) { work ??= search(); const r = work.next(); if (r.done) { work = null; if (r.value) { const {c, L} = r.value; plan = {c, L, to: L + SPARE + GLIDE, sure: L + SPARE + GLIDE /* so far it has been looked through */, asks: 0, age: 0}; const from = {x: c.x, y: c.y, z: c.z}, way = {x: c.wx, y: 0, z: c.wz}; ready = {from, way, speed: room.speed, seconds, length: L}; match.aim = {...from, way, found: true} } } }
         if (plan && stands() && !waits && !gated() && !beast() && !busy()) { // anywhere on the way will do, if nothing that stands in it is seen from there
           const {c, L} = plan, [s, v, l] = along(c, P.x, P.y, P.z), off = len(v, l), on = max(0, s + min(10, off)); match.aim.x = c.x + c.wx * on; match.aim.z = c.z + c.wz * on // it joins the line where it can, for it turns slowly, and waits there: the further in, the more worlds are in the picture

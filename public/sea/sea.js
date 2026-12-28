@@ -129,7 +129,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
   for (const [thing] of ctx.early) owners.set(thing, "light")
   const owner = o => { for (; o; o = o.parent) if (owners.has(o)) return owners.get(o); return "post" }
   const parts = [], there = new Set(); let touch = null, ahead = 0 // ahead: so many parts run before all that read the water
-  const compile = (o, root, lens, target) => { const before = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile({traverse: f => f(o), traverseVisible() {}}, lens, root); renderer.setRenderTarget(before) }
+  const compile = (o, root, lens, target) => { const before = renderer.getRenderTarget(); try { renderer.setRenderTarget(target); renderer.compile({traverse: f => f(o), traverseVisible() {}}, lens, root) } finally { renderer.setRenderTarget(before) } }
   const early = function* () { // the card starts on the first picture's shaders while the rest of the world is still being worked out here
     for (const [root, target] of [[scene, null], [parts.at(-1).object, null], ...ctx.early.map(([thing, , target]) => [thing, target])]) { const all = []; root.traverse(o => { if (o.material) all.push(o) }); for (const o of all) { compile(o, root === parts.at(-1).object ? scene : root, camera, target); yield true } } }
   ctx.aside(ctx.early, post.scene, post.passes); ctx.aside(ctx.early, null, [post.last])
@@ -151,15 +151,19 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
   }
   // The opening of a page. `hidden`: what stands in the scene and may not be drawn yet, with the layers it had.
   // `needs`: of what joined later and does not stand yet, those that it came with: {soon() in how many seconds somebody needs it, refused}.
-  const hidden = new Map(), needs = new Map(), warm = createWarm(renderer); owned.push(warm); let gone = false
+  // `guests`: the materials of all that joined later.
+  const hidden = new Map(), needs = new Map(), guests = new Set(), warm = createWarm(renderer); owned.push(warm); let gone = false
   const within = root => { const all = []; root.traverse(o => { if (o.material) all.push(o) }); return all }
   const sighted = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true } // some part has put it into the picture
   const isReady = o => !o || !o.geometry.userData.uploading && [o.material].flat().every(m => renderer.properties.get(m).currentProgram?.isReady() ?? true)
   let resume, draining = false, joining = 0
   const finished = o => { if (!collecting && groups.has(o)) groups.get(o).left-- }
   const free = o => { if (!hidden.has(o)) return; o.layers.mask = hidden.get(o); hidden.delete(o); needs.delete(o); if (o.met) joining--; delete o.met; finished(o) }
-  // The card will not have the program of something that joined later. It stays out of the picture, whoever brought it is told, and the sea goes on.
-  const refuse = (o, error) => { console.warn("[jam] what joined the sea cannot be shown", error); needs.get(o).refused = true; free(o); o.layers.mask = 0 }
+  // The card will not have something that joined later. What came with it and does not stand yet stays out of the picture and is sent to the card no more, whoever brought it is told, and the sea goes on.
+  const refuse = (o, error) => {
+    const those = needs.get(o), all = new Set([...needs.keys()].filter(x => needs.get(x) === those)); console.warn("[jam] what joined the sea cannot be shown", error); those.refused = true
+    for (const x of all) { free(x); x.layers.mask = 0 }
+    for (const job of jobs) { job.items = job.items.filter(i => !all.has(i.o)); if (!job.items.length) jobs.delete(job) } }
   const gl = renderer.getContext(), broken = o => [o.material].flat().some(m => { const p = renderer.properties.get(m).currentProgram; return p && gl.getProgramParameter(p.program, gl.LINK_STATUS) === false })
   // What joins is sent to the card with the next picture, and that picture waits for it: so much with one picture and no more, one new shader at most, but always something.
   let joined = -1, room = 0, fresh = 0; const weight = o => Object.values(o.geometry.attributes).reduce((n, a) => n + (a.array ?? a.data.array).byteLength, o.geometry.index?.array.byteLength ?? 0)
@@ -167,14 +171,14 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     if (!joining) return
     if (draining && idle()) { joined = -1; room = fresh = Infinity } else if (joined !== pictures) { joined = pictures; room = pace.uploadBytes; fresh = pace.newShaders }
     for (const o of hidden.keys()) { const t = dark?.of.get(o), stands = o => isReady(o) && isReady(t)
-      if (room > 0 && o.met && !hidden.has(o.parent) && stands(o)) { if (needs.has(o) && broken(o)) { refuse(o, "its program does not link"); continue }
+      if (room > 0 && o.met && !hidden.has(o.parent) && stands(o)) try { if (needs.has(o) && broken(o)) throw Error("Its program does not link")
         const look = warm.cold(o, post.scene), cast = t ? warm.cold(t, dark.map.target) : 0
         if (look || cast) { if (Math.max(look, cast) === 2) { if (!fresh) continue; fresh-- } work?.("warm", owner(o)); if (look) warm.draw(o, camera, post.scene); if (cast) warm.draw(t, dark.map.cam, dark.map.target) }
-        room -= weight(o); free(o) } } }
+        room -= weight(o); free(o) } catch (error) { if (!needs.has(o)) throw error; refuse(o, error) } } }
   const meet = async (o, dark, breathe) => { // its picture and its shadow go to the card together: two waits for each thing would let the card idle
     const had = renderer.info.programs.length, t = dark?.of.get(o); try { compile(o, scene, camera, null) } catch (error) { if (!needs.has(o)) throw error; return refuse(o, error) } if (t) compile(t, dark.all, dark.map.cam, dark.map.target)
     if (renderer.info.programs.length > had) { work?.("shader", owner(o)); await breathe() }
-    if (!gone) { o.met = true; joining++; join(dark) } }
+    if (!gone && hidden.has(o)) { o.met = true; joining++; join(dark) } }
   const opening = breathe => {
     const hand = async (all, root, lens, target) => { for (const o of all) { const had = renderer.info.programs.length; compile(o, root, lens, target); if (renderer.info.programs.length > had) { work?.("shader", owner(o)); await breathe() } } }
     const until = async (test, most = 400) => { for (let i = 0; i < most && !test(); i++) await breathe() }
@@ -255,7 +259,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
       for (const it of made) if (it.object) scene.add(it.object)
       made.forEach((it, i) => { const from = scene.children.length; it.step(frame); for (const o of [it.object, ...scene.children.slice(from)]) if (o) owners.set(o, list[i][0]) }) // what a part lays into the scene in its first step belongs to it
       all = scene.children.slice(stood).flatMap(within)
-      if (!patient) for (const o of all) { compile(o, scene, camera, null); if (warm.cold(o, post.scene)) warm.draw(o, camera, post.scene) } // a film waits for it, as before its first picture
+      if (!patient) for (const o of all) { compile(o, scene, camera, null); if (broken(o)) throw Error("Its program does not link"); if (warm.cold(o, post.scene)) warm.draw(o, camera, post.scene) } // a film waits for it, as before its first picture
     } catch (error) {
       for (const it of made.reverse()) try { it.dispose?.() } catch { /* the rest goes all the same */ }
       for (const o of scene.children.slice(stood)) scene.remove(o)
@@ -264,6 +268,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
       Object.defineProperties(water, before); throw error
     }
     parts.splice(ahead, 0, ...made); ahead += made.length; owned.push(...made); for (const [name] of list) there.add(name)
+    for (const o of all) for (const m of [o.material].flat()) guests.add(m)
     if (patient) for (const o of all) { needs.set(o, those); hidden.set(o, o.layers.mask); o.layers.mask = 0; if (tending) add(o) } // held back like all that nobody has seen yet
     tend(); resume?.()
   }
@@ -301,6 +306,8 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     shift(seconds) { for (const c of water.cues) c.t += seconds; water.beats = water.beats.map(t => t + seconds); water.pearls?.rules.shift(seconds); if (water.ends) water.ends += seconds }, // the song moved against the picture (a pause or a seek): the same releases, later or sooner
     get hand() { return touch }, // hold, move, zoom, release: the listener looks round (hand.js)
     join: joins,
+    /** Has nobody but what joined later a use for this program? Two materials with the same text share one. The page leaves it to the sea if it does not link. */
+    guest(p) { let n = 0; for (const m of guests) if (renderer.properties.get(m).programs?.get(p.cacheKey) === p) n++; return n > 0 && n === p.usedTimes },
     get record() { return water.record }, // {seed, history, opening, next}: keep next for this listener, there from the first step
     next(plan, history) { songAt = frame.t + .5; if (history) water.history = [...history]; water.heard = heardIn(plan); water.ends = frame.t + plan.length / 60; water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})); if (doors) water.beats = beatsFrom(plan).map(t => t + frame.t) }, // call before the first step of the next song: the world goes on, only the releases are new
     step(music = SILENCE) { try { for (const _ of stepping(music)); } catch (error) { failed(error) } },
@@ -377,6 +384,6 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
       } catch (error) { failed(error) }
       finally { scene.matrixWorldAutoUpdate = auto }
     },
-    dispose() { gone = true; for (const list of [jobs, needs, hidden]) list.clear(); resume?.(); warm.dispose(); ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); medium.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
+    dispose() { gone = true; for (const list of [jobs, needs, hidden, guests]) list.clear(); resume?.(); warm.dispose(); ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); medium.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
   }
 }
