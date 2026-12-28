@@ -29,13 +29,14 @@ export function fromTune({believes,rules}={}){
   return believes
 }
 /** What a new match starts with, asked at its first touch, when it is settled whether it is recorded: null means that nobody remembers.
- *  note: what the phone keeps. told: is this match recorded? What was learnt in a match that was not never goes into one that is: there they do not know the player. */
-export function startOf({evening,teach=0,told=false,note}){
+ *  note: what the phone keeps. stamp: the number the phone has now (kit/consent.mjs) if this match is recorded, null if not. A recorded one knows only what was learnt in recorded ones under the same number.
+ *  Otherwise they do not know the player there: what nobody was told of would come out, or two numbers could be seen to be one phone. */
+export function startOf({evening,teach=0,stamp=null,note}){
   if(evening<FROM||teach)return null
-  const b=kept(note?.believes);return b===null||told&&note.told!==true?START:b
+  const b=kept(note?.believes);return b===null||stamp!==null&&note.stamp!==stamp?START:b
 }
-/** The phone's note. keep: its memory (kit/keep.mjs). It is read at the start of a match and written at its end, and of two pages the one that writes later counts. */
-export const noteIn=(keep,at="river-belief")=>({read:()=>keep.get(at),write:(believes,told)=>keep.set(at,{believes:kept(believes),told:told===true})})
+/** The phone's note. keep: its memory (kit/keep.mjs). stamp: the number under which the match was recorded, null if it was not, or not to its end. It is read at the start of a match and written at its end, and of two pages the one that writes later counts. */
+export const noteIn=(keep,at="river-belief")=>({read:()=>keep.get(at),write:(believes,stamp=null)=>keep.set(at,{believes:kept(believes),stamp})})
 /** The memory during one match. s: the match (match.mjs) before its first step. It takes the hands of both rivals: when one strikes, and whether it means it, is settled here from then on.
  *  The seed, the evening and the belief at its start decide everything, so a recording needs no more than those. */
 export function remember(s,believes){

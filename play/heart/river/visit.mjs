@@ -76,8 +76,8 @@ export function createVisit({cuesFrom,line=null,sound=null,readable=()=>true,sta
   }
   // Is this match recorded, from its first touch until now? It must hold at both ends: what is learnt after a recording has ended, or after somebody has turned it off, never goes into a recorded match.
   const told=()=>joined&&consent.good(touched)&&station()===at&&may()
-  function recall(){touched=consent.stamp();if(!remembers)return;const m=page(),b=startOf({evening:m.s.evening,teach:m.s.teach,told:told(),note:note.read()});if(b!==null)m.recall(b)}
-  function settle(){const{s}=page();if(s.memory)note.write(s.memory.believes,told());career=memory.save(both(memory.latest(),{...bridge.career,best:s.left?0:s.score[0]}))}
+  function recall(){touched=consent.stamp();if(!remembers)return;const m=page(),b=startOf({evening:m.s.evening,teach:m.s.teach,stamp:told()?touched:null,note:note.read()});if(b!==null)m.recall(b)}
+  function settle(){const{s}=page();if(s.memory)note.write(s.memory.believes,told()?touched:null);career=memory.save(both(memory.latest(),{...bridge.career,best:s.left?0:s.score[0]}))}
   function left(){if(!desk.game)return;desk.home(page());recorder?.flush();joined=false;desk.part();tell(0)}
   const visit={view,stream:bridge.stream,
     /** The match itself: {s, log, tune()}. */

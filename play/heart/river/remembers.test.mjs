@@ -26,24 +26,24 @@ function match(seed,evening,believes,{lets=()=>true,secs=60,log=null,each=()=>{}
 }
 const end=o=>JSON.stringify(o.s),phone=()=>{const at=new Map();return{getItem:k=>at.get(k)??null,setItem:(k,v)=>{at.set(k,v)},removeItem:k=>{at.delete(k)}}}
 test("nobody remembers on the first evenings, in a lesson, or in a recording without the number",()=>{
-  const note={believes:.9,told:true};for(let evening=1;evening<FROM;evening++)assert.equal(startOf({evening,note}),null)
+  const note={believes:.9,stamp:null};for(let evening=1;evening<FROM;evening++)assert.equal(startOf({evening,note}),null)
   for(const teach of[1,2])assert.equal(startOf({evening:4,teach,note}),null)
-  assert.equal(startOf({evening:FROM}),START);assert.equal(startOf({evening:7,note:{believes:0,told:true}}),0)
+  assert.equal(startOf({evening:FROM}),START);assert.equal(startOf({evening:7,note:{believes:0,stamp:null}}),0)
   for(const bad of[-1,2,NaN,"1",null,undefined,{}]){assert.equal(kept(bad),null);assert.equal(startOf({evening:7,note:{believes:bad}}),START)}assert.equal(kept(.123456),.12)
 })
 test("what was learnt in a match that is not recorded never goes into one that is",()=>{
-  const note=noteIn(keepIn(phone)),disk=phone(),own=noteIn(keepIn(()=>disk)),begin=told=>startOf({evening:7,told,note:own.read()})
+  const A="0123456789abcdef",B="fedcba9876543210",note=noteIn(keepIn(phone)),disk=phone(),own=noteIn(keepIn(()=>disk)),begin=stamp=>startOf({evening:7,stamp,note:own.read()})
   assert.equal(note.read(),undefined)
-  own.write(.8,true);assert.equal(begin(true),.8);assert.equal(begin(false),.8)
-  own.write(.9,false);assert.equal(begin(false),.9);assert.equal(begin(true),START,"a recorded match knows nothing of the private one")
-  own.write(.4,true);assert.equal(begin(true),.4)
-  // A note that does not say so was not recorded.
-  for(const told of[undefined,null,1,"yes"]){own.write(.7,told);assert.equal(begin(true),START)}
-  disk.setItem("lab:river-belief",'{"believes":0.7}');assert.equal(begin(true),START)
+  own.write(.8,A);assert.equal(begin(A),.8);assert.equal(begin(null),.8);assert.equal(begin(B),START,"another number is somebody else")
+  own.write(.9,null);assert.equal(begin(null),.9);assert.equal(begin(A),START,"a recorded match knows nothing of the private one")
+  own.write(.4,A);assert.equal(begin(A),.4)
+  // A note that does not say under which number was not recorded.
+  for(const stamp of[undefined,null,true,"yes"]){own.write(.7,stamp);assert.equal(begin(A),START)}
+  disk.setItem("lab:river-belief",'{"believes":0.7}');assert.equal(begin(A),START)
 })
 test("of two pages the one that writes later counts, whichever began first and whichever belief is greater",()=>{
-  const disk=phone(),a=noteIn(keepIn(()=>disk)),b=noteIn(keepIn(()=>disk));a.write(.9,true);const mine=a.read().believes,theirs=b.read().believes;assert.equal(mine,theirs)
-  b.write(.2,true);a.write(.6,false);assert.deepEqual(b.read(),{believes:.6,told:false});b.write(.1,true);assert.deepEqual(a.read(),{believes:.1,told:true})
+  const disk=phone(),a=noteIn(keepIn(()=>disk)),b=noteIn(keepIn(()=>disk));a.write(.9,"a");const mine=a.read().believes,theirs=b.read().believes;assert.equal(mine,theirs)
+  b.write(.2,"b");a.write(.6,null);assert.deepEqual(b.read(),{believes:.6,stamp:null});b.write(.1,"b");assert.deepEqual(a.read(),{believes:.1,stamp:"b"})
 })
 const begun=(s,i)=>s.players[i].strike>=0
 test("the share of strikes at the drop follows the belief, between a few and most, and never all or none",()=>{
