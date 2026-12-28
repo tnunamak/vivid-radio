@@ -28,8 +28,8 @@ function falls(f) {
 const at = (by, far) => ({ down: true, x: X + far * Math.cos(by), y: Y + far * Math.sin(by) });
 
 // luck: another number makes other small mistakes in the same lagoon.
-export function race(seed, hand, luck) {
-  const s = start(seed, { level: FIELD, home: true }), f = s.players[0], seen = [], own = { x: R * Math.sin(s.home.at[0]), y: R * Math.cos(s.home.at[0]) };
+export function race(seed, hand, luck, { level = FIELD, tide = 1 } = {}) {
+  const s = start(seed, { level, tide, home: true }), f = s.players[0], seen = [], own = { x: R * Math.sin(s.home.at[0]), y: R * Math.cos(s.home.at[0]) };
   let r = (luck * 7919 + 13) * 48271 % 2147483647, down = null, press = 60, off = 0;
   const any = () => (r = r * 48271 % 2147483647) / 2147483647;
   for (let i = 0; i < 5; i++) any();
