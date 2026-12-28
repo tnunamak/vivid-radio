@@ -480,6 +480,15 @@ test("a small world whose first picture failed is drawn whole when somebody fall
   assert.equal(sheetDraws, 1, "a different fall reuses the same noise")
   inside.dispose()
 })
+test("a picture that changes its size before a fall gets a depth of the same size at once", async () => {
+  const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const THREE = await import("three"), {createInside} = await import("../public/sea/dive-places.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
+  const fits = [], renderer = {extensions: {has: () => true}, getRenderTarget: () => null, setRenderTarget() {}, clear() {}, render() {}}
+  const inside = createInside({renderer, post: {scene: {width: 372, height: 678}, fit(f) { fits.push(f); f(372, 678) }}, camera: new THREE.PerspectiveCamera(50, 372 / 678, .05, 220), water: createWater(), quality: {name: "phone", detail: .55}}, 8.4)
+  const depth = inside.target.depthTexture, sizes = () => [depth.image.width, depth.image.height]; let freed = 0; depth.addEventListener("dispose", () => freed++)
+  for (const [w, h] of [[260, 474], [372, 678], [186, 339]]) { freed = 0; for (const f of fits) f(w, h); assert.deepEqual(sizes(), [inside.target.width, inside.target.height]); assert.ok(freed, "the card gives the old one back") }
+  freed = 0; for (const f of fits) f(186, 339); assert.equal(freed, 0, "the same size again leaves it alone: its target still holds it"); inside.dispose()
+})
 test("a failed draw retries the same piece of the phone's distance", async () => {
   const pieces = [
     ["full copy", (t, f, u) => t.width === 768 && f === 5 && u.uLow],
