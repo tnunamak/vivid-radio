@@ -109,10 +109,10 @@ test("the theatre lists such a visit, tells it and shows its state at any moment
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 test("the picture of a recorded match shows the same match, lessons too, and stops where the recording stops",async()=>{
-  assert.equal(GAMES.river.picture,"again.mjs");const g=new Proxy({},{get:(_,n)=>n==="createRadialGradient"||n==="createLinearGradient"?()=>({addColorStop(){}}):n==="measureText"?()=>({width:9}):()=>{},set:()=>true})
+  assert.equal(GAMES.river.picture,"again.mjs");let dots=[];const g=new Proxy({},{get:(_,n)=>n==="arc"?(x,y)=>{dots.push([x,y])}:n==="createRadialGradient"||n==="createLinearGradient"?()=>({addColorStop(){}}):n==="measureText"?()=>({width:9}):()=>{},set:()=>true})
   for(const[has,secs]of[[null,200],[{evening:3,learned:1},200],[{evening:5,learned:2},33.3]]){
     const q=phone({has});await q.enter();await q.pass(1.5);await q.play(secs);if(secs<99)q.visit.stop();const run=(await q.told())[0].runs[0],recording=tapeOf(run),was=q.visit.match.s
-    for(const dt of[1/120,1/60,1/14]){let long=0;const m=createMatch({},{recording});assert.equal(m.height,760);let n=0,x=null;while(!m.finished&&n++<4e4){m.run(dt);long+=dt;if(n%50===0)m.draw(g);x=m.s.state.players[0].x;assert.ok(Number.isFinite(x))}
+    for(const dt of[1/120,1/60,1/14]){let long=0;const m=createMatch({},{recording});assert.equal(m.height,760);let n=0,x=null;while(!m.finished&&n++<4e4){m.run(dt);long+=dt;if(n%50===0){dots=[];m.draw(g);const{heart:h,over}=m.s.state;assert.ok(over||dots.some(([x,y])=>Math.hypot(x-h.x,y-h.y)<25),"no heart in the picture")}x=m.s.state.players[0].x;assert.ok(Number.isFinite(x))}
       assert.equal(m.s.tick,was.tick);assert.equal(m.s.score,was.score[0]);assert.equal(JSON.stringify(m.s.state),JSON.stringify(was));m.run(dt);assert.equal(m.s.tick,was.tick)
       // Time that waited for the finger waits one second here, and not until patience ends.
       assert.ok(long-was.tick/HZ<2.5,`${long} s for ${was.tick/HZ}`)}
