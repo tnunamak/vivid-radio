@@ -70,6 +70,10 @@ test("the finger that took the heart plays with it as soon as the lens is up, fr
   s.finger("d", 390, 100, {pointerId: 2, isPrimary: false}); s.finger("m", 390, 100, {pointerId: 2, isPrimary: false}); assert.ok(Math.abs(finger.x - 120) < 1e-6)
   const t = await invited(); t.tap(...t.on()); await t.run(1); t.finger("d", 100, 640); t.finger("u", 100, 640); await t.run(4); assert.equal(t.river.view.phase, "ready", "a tap while the lens still rises begins nothing"); t.finger("d", 100, 640); await t.run(.1); assert.equal(t.river.view.phase, "playing")
 })
+test("the finger on the heart stays the match's while the sea slides into its place, as it does when the radio's bar goes away", async () => {
+  const s = await invited(); s.box.top = -52; s.step(); assert.ok(s.tap(...s.on(), {stays: true})); let n = 0; await s.run(5, () => { s.box.top = Math.min(0, -52 + n++); return s.bridge.view.phase !== "playing" }); assert.equal(s.box.top, 0)
+  assert.equal(s.bridge.view.phase, "playing", "no second touch is needed"); s.step(); const {finger} = s.bridge.match.s, was = [finger.x, finger.y]; assert.ok(finger.down); for (let i = 0; i < 30; i++) s.step(); assert.ok(finger.down && !(finger.until >= 0)); assert.deepEqual([finger.x, finger.y], was)
+})
 test("the notice about the recording is there from the touch on the heart, unless a dialog of the radio covers it, and the way in can be left", async () => {
   const s = await invited(); s.tap(...s.on()); await s.run(.1); assert.equal(s.readable(), true); s.dialog = true; assert.equal(s.readable(), false); s.dialog = false
   s.kid("out").onclick(); assert.equal(s.river.on, false); assert.equal(s.calls.at(-1), "give"); assert.deepEqual(s.homes, [true, false]); await s.run(1); assert.ok(s.camera.position.equals(s.own.c)); assert.equal(s.ribbons().visible, false)
