@@ -174,6 +174,10 @@ test("a picture that stalls is asked for again, and a game that nobody wanted gi
   const it = around(), {fetch} = it.view; it.view.fetch = url => { it.asked.push(url); return new Promise(() => {}) }; await it.run(55); assert.deepEqual(it.asked, ["one.webp"]); it.view.fetch = fetch; await it.run(25); assert.deepEqual(it.asked, ["one.webp", "one.webp"]); assert.ok(it.s.water.door.able)
   it.s.own.c.set(0, 3, 40); it.s.own.p.set(4, 0, 31); it.s.room.state = "open"; it.s.room.door = 1; await it.run(1); it.s.room.state = "away"; it.s.room.door = 0; await it.run(200); assert.equal(it.asked.at(-1), "two.webp"); it.end()
 })
+test("a stalled request is closed when the picture is asked for again, and none is left at the end", async () => {
+  const it = around(), open = new Set(); let most = 0; it.view.fetch = (url, {signal}) => new Promise((_, no) => { open.add(signal); most = Math.max(most, open.size); signal.addEventListener("abort", () => { open.delete(signal); no(signal.reason) }) })
+  await it.run(200); assert.equal(most, 1); assert.equal(open.size, 1); it.end(); assert.equal(open.size, 0)
+})
 test("whoever leaves and is in another game at once keeps that one", async () => {
   const it = around({reduced: true}); await it.come(); it.byId("doorSign").onclick(); await it.run(.5); it.view.seaDoor.leave(); it.doors.built({water: it.s.water, camera: it.s.camera}, it.canvas)
   assert.ok(it.byId("doorSign").onclick()); await it.run(1); const frames = it.view.document.body.kids.filter(k => k.id === "doorGame"); assert.equal(frames.length, 1); assert.ok(it.view.seaDoor); assert.ok(it.doors.inside); assert.ok(it.view.document.body.classList.contains("atDoor")); it.end()
