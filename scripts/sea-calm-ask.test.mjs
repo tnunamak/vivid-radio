@@ -79,3 +79,9 @@ test("somebody who asks for a little more again and again is told no until the s
   assert.deepEqual([1, 2, 3, 4, 5].map(more), [true, true, true, true, false]); const {length} = it.match.ready; assert.ok(Math.abs(length - 64 * it.match.ready.speed) < 1, "the refused one changes nothing")
   let n = 0; while (it.match.sure < length + 359 && n < 600) { it.step(); n++ } assert.ok(n < 400, `${n} steps`); assert.equal(more(5), true); it.sea.dispose()
 })
+
+test("whoever is lent more reads the new end at once, not a step later", async () => {
+  const it = open(10); it.run(start(10)); assert.ok(await look(it, 60)); it.match.take(); it.step(); const r = it.match.ready; it.match.gone = r.length - 250; it.step(); const {length} = r, before = it.match.ends
+  assert.equal(it.match.ask({seconds: 120}), true); assert.ok(r.length > length + 300); const now = it.match.ends; assert.ok(Math.abs(now - before - (r.length - length) / r.speed) < .05, `it still says ${now.toFixed(1)} s`); it.step(); assert.ok(Math.abs(it.match.ends - now) < .05)
+  const {ends} = it.match; assert.equal(it.match.ask({seconds: 1201}), false); assert.equal(it.match.ends, ends); it.sea.dispose()
+})
