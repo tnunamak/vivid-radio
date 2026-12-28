@@ -7,10 +7,11 @@ import {ROOM, MIDDLE, HIGH, highOf} from "./river.js"
 import {CALL, createCall, createTact} from "./river-call.js"
 import {createBelief} from "./river-belief.js"
 import {AWAY} from "./back.js"
+import {COUNTED, PICTURES, createCount} from "./river-switch.js"
 
 export const REST = 6, LAST = 15, SHORT = 100, PATIENCE = 65, AFTER = 30, WATER = 155, FAREWELL = 4, TELLS = .4, READING = 5, SWIPES = 150, SHOWS = 1.5, IDLE = 45, EDGE = .5, LEFT = 40, HOLDS = 20 // seconds of the open sea before a match is asked for; how long the end of one stays; with less calm water than this left the next match needs other water; how long to wait for calm water (the sea itself says no after 60 at the most); how long to leave the sea alone when it has none; how much of it a match asks for; how long what is said of a match that broke off stays; when the line about the recording comes after an end; how long the way in may last for somebody who has not read that line yet; how far the finger goes that shows a swipe, and how long it takes each time; how long a match waits for its first touch; so close to the end of its water a match is broken off, whatever the song does; how much of the song must be left for a heart to come, so that the call, the way in and the first touch all fall into it: after that the match runs on into the next song; and how long the sea is held at the most for a heart that has not come yet
 /** Nobody is asked to play at fewer pictures a second than this, counted over so many seconds. The sign before a rival takes the heart lasts a third of a second: seven pictures of it can be read and answered, three cannot. The sea's own clock keeps up down to 15 (world-clock.js), so above this every clock agrees. */
-export const PICTURES = 20, COUNTED = 5
+export {PICTURES, COUNTED}
 /** May a match ask for its water now? What cannot be cut short would only use up the time of the search: a dive, a visit inside, somebody on the way through a gate, and a drawn world, which comes seldom. And whoever has the view or the lead in hand is busy with the sea. An open gate that nobody is in closes by itself (portal.js). */
 export const mayAsk = ({portal, door, dive, plane, temple, looks, free}) => !looks && !(free > .02) && !!portal && !portal.lead && !portal.cam && portal.ink !== 1 && !door?.stage && !dive?.active && !(dive?.k > 0) && !plane?.active && !temple?.on
 /** What the radio lays over the sea: a dialog, the settings, a sheet, the view for drivers. Nobody is asked anything behind it. */
@@ -57,8 +58,8 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, s
   document.head.append(style); document.body.append(layer, grip)
 
   const radio = {id: "", rows: null, at: 0, playing: false, bands: null}, box = {left: 0, top: 0, width: 1, height: 1}, OFF = {phase: "off", events: [], count: 0}
-  let visit = null, coming = null, view = OFF
-  let world = null, on = false, here = false, calm = 0, clock = null, wall = 0, memory = null, counted = 0, from = null, quick = false, t = 0, turn = 0, early = null, held = null, since = 0, turnOf = 0, bye = 0, call = null, waited = 0, holds = 0, there = false, clear = false, idle = 0, off = false, eyes = false, mouse = null, over = false
+  const counts = createCount(); let visit = null, coming = null, view = OFF
+  let world = null, on = false, here = false, calm = 0, clock = null, wall = 0, memory = null, quick = false, t = 0, turn = 0, early = null, held = null, since = 0, turnOf = 0, bye = 0, call = null, waited = 0, holds = 0, there = false, clear = false, idle = 0, off = false, eyes = false, mouse = null, over = false
   const tact = createTact((() => { try { return page.localStorage } catch { return null } })(), asks, () => stop()), still = () => !!page.matchMedia?.("(prefers-reduced-motion: reduce)").matches, covered = () => !!document.querySelector(COVERS)
   /** What the sea's half reads (river.js). */
   const part = {shown: 0, high: HIGH, heart: {x: 200, y: MIDDLE, r: 20}, us: null, news: false, call: null, /** Where the rivals of later evenings will strike, who remember the player (river-belief.js), or null. */ belief: null, step: () => view, /** Seconds that the way in must still last (visit.mjs, unread). */ get left() { return since < READING ? visit?.unread || 0 : 0 }}
@@ -198,7 +199,7 @@ export function createRiver({load, sound, station, cuesFrom, moved = () => {}, s
     picture(free) {
       // Whoever listens and waits does so in real seconds. The sea's clock takes four steps in a picture at most, so with few pictures it falls behind, and a slow phone would wait for a heart that never comes. While the sea rests nothing counts, and after a long sleep only one second does.
       clear = free; const {t: sea} = world.frame, real = now(), step = clock === null ? 0 : Math.max(0, Math.min(.25, sea - clock)); let dt = 0; if (sea !== clock) { if (clock !== null) dt = Math.max(0, Math.min(1, real - wall)); clock = sea; wall = real }
-      from ??= real; counted++; if (real - from >= COUNTED) { quick = counted / (real - from) >= PICTURES; from = real; counted = 0 }
+      quick = !!counts(real)
       if (!on) { offer(dt, free); return mark() }
       since += dt; if (view === OFF) { if (since > 20) end(); return } // the game is still on its way
       if (view.phase === "off") return end()

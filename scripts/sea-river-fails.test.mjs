@@ -17,11 +17,11 @@ async function listener(breaks, {early = false, seconds = 30, none = false} = {}
   const {warn, error} = console; console.warn = (...x) => it.warned.push(x.join(" ")); console.error = () => {}
   try {
     const breathe = () => new Promise(setImmediate), sea = it.sea = await openSea({canvas, width: W, height: H, quality: "phone", seed: 7, plan: PLAN, idle: () => false, covered: () => !it.over}, breathe); let real = 0, n = 0
-    const host = createHost({page: window_(), below: null, load: async () => ({...it.parts, cues: {cuesFrom}, page: {mayAsk, createRiver: more => createRiver({...more, sound: null, now: () => real, numbers: {...CALL, first: 5, early: 5}, load: async () => ({createVisit: () => ({})})})}})})
+    const host = createHost({page: window_(), below: null, clock: () => real, load: async () => ({...it.parts, cues: {cuesFrom}, page: {mayAsk, createRiver: more => createRiver({...more, sound: null, now: () => real, numbers: {...CALL, first: 5, early: 5}, load: async () => ({createVisit: () => ({})})})}})})
     breaks?.(it); let shown = false; await sea.begin(SILENCE, async () => { if (shown) sea.draw(); await breathe() }, async () => { shown = true; sea.draw() })
     const picture = async () => { real += 1 / 30; host.hear("song", PLAN, real, true, null); for (let i = 0; i < 2; i++) sea.step(PLAN[n++] ?? SILENCE); sea.draw(); sea.spare(33, 8); host.picture(sea, canvas); await breathe() }
-    host.built(sea, canvas); if (early) await host.rested(sea, canvas); const rest = sea.rest(breathe, () => { it.over = true }); for (let i = 0; i < 3000 && !it.over; i++) await picture(); assert.ok(it.over, "the sea never came to rest"); rest.catch(error => { it.failed = error })
-    if (!early && !none) await host.rested(sea, canvas); for (let i = 0; i < seconds * 30 && !it.hearts; i++) { await picture(); const {match, river: part} = sea.water; it.hearts += !!part?.call?.can; it.asked ||= !!match && match.state !== "none"; if (i % 30 === 0) it.path.push([...sea.frame.lead.position, ...sea.camera.position]) }
+    const rests = async () => { host.rested(sea, canvas); for (let i = 0; i <= 5 * 30 + 1; i++) { host.picture(sea, canvas); real += 1 / 30 } await breathe() }; host.built(sea, canvas); if (early) await rests(); const rest = sea.rest(breathe, () => { it.over = true }); for (let i = 0; i < 3000 && !it.over; i++) await picture(); assert.ok(it.over, "the sea never came to rest"); rest.catch(error => { it.failed = error })
+    if (!early && !none) await rests(); for (let i = 0; i < seconds * 30 && !it.hearts; i++) { await picture(); const {match, river: part} = sea.water; it.hearts += !!part?.call?.can; it.asked ||= !!match && match.state !== "none"; if (i % 30 === 0) it.path.push([...sea.frame.lead.position, ...sea.camera.position]) }
     it.match = sea.water.match; host.dispose(); sea.dispose()
   } finally { Object.assign(console, {warn, error}) }
   return it

@@ -459,10 +459,10 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     else await made.rest(breathe, settled).catch(() => { if (world === made && gone !== next) fall() })
   }
   // &river: a match in the sea itself, on trial. Nobody else loads a byte of it, and whoever has it gets it when the sea stands and has come to rest. Without it, for a weak signal or a fault, the sea is whole.
-  let river = null, matches = new URLSearchParams(location.search).has("river")
+  let river = null, matches = new URLSearchParams(location.search).has("river"), rests = null // the last sea that came to rest: another one may stand there by the time the file has come
   async function match(made) {
-    if (matches) { matches = false; try { const {createHost} = await import("./river-host.js"); if (lost) return; river = createHost({below: $("lensBtn")?.closest(".settings-row"), visible: () => $("tune")?.style.display === "none", home: () => setImmersive(false), back: doors?.back}) } catch { matches = !lost; return } }
-    if (world === made) river?.rested(made, canvas)
+    rests = made; if (matches) { matches = false; try { const {createHost} = await import("./river-host.js"); if (lost) return; river = createHost({below: $("lensBtn")?.closest(".settings-row"), visible: () => $("tune")?.style.display === "none", home: () => setImmersive(false), back: doors?.back, says: what => { report.part(); report.say("river", {what}) } /* join, ten, unjoined, slow: nothing of what somebody does (wiki, decision 25) */}) } catch { matches = !lost; setTimeout(() => { if (world && world === rests) match(world) }, 60000); return } } // a weak signal: once more in a minute, for the sea on show then
+    if (world && world === rests) river?.rested(world, canvas)
   }
   function stop(recover = true) { // the usual world takes over
     if (lost || leaving) return

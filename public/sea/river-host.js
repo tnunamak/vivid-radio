@@ -1,10 +1,10 @@
 // THE MATCH IN THE SEA AND THE RADIO'S PAGE. Everything the page does for a match stands here: whether there is one at all, when its files are loaded, what it may know
 // of the radio, and the phone's own Back. It needs no openings to the games (doors.js), and they know nothing of it.
 //
-// The sea stands and rests before any of this is loaded, and then the match joins it (sea.js, join). If a file does not come or the join fails, the listener keeps the sea and no heart ever comes.
+// The sea stands and rests before any of this is loaded. Then the pictures are counted, and only a device that draws enough of them loads the match, which joins the sea (sea.js, join). If a file does not come or the join fails, the listener keeps the sea and no heart ever comes.
 // With the switch off (river-switch.js), or where nobody could take a heart, not one of its files is asked for. The game itself comes later still, when a heart is on its way (river-page.js).
 import {createBack} from "./back.js"
-import {createSwitch, lineIn, suits} from "./river-switch.js"
+import {createCount, createSwitch, lineIn, suits} from "./river-switch.js"
 /** What a match may use of the radio's sound: the page's own small sound machine, never the music's way, and how loud the radio is here, which is not at all when it plays on another device. */
 export const soundOf = page => { const audio = page.document.getElementById("audio"); return {context: () => page.effectsContext?.() ?? null, volume: () => !audio || audio.muted || page.remotePlayback?.() ? 0 : audio.volume} }
 /** Which station the radio plays: "" for what everybody can hear, live or again; the name of a listener's own station or private room, whose songs were made for them; null when nobody can say. */
@@ -19,15 +19,16 @@ const RIVER = "/play/heart/river/"
 const files = () => Promise.all([import("./calm.js"), import("./river.js"), import("./river-page.js"), import("./cues.js")]).then(([calm, river, page, cues]) => ({calm, river, page, cues}))
 const game = async () => { const sound = import(RIVER + "sound.mjs").catch(() => null); return {...await import(RIVER + "visit.mjs"), ...await sound} }
 
-/** page: the window. below: the line of the settings under which this one stands. visible(): does the radio show the sea? home(): somebody has come home, and the radio shows itself again. back: the step in the page's history, if the openings have it already (doors.js). */
-export function createHost({page = window, below = null, visible = () => true, home = () => {}, back: given = null, load = files}) {
+/** page: the window. below: the line of the settings under which this one stands. visible(): does the radio show the sea? home(): somebody has come home, and the radio shows itself again. back: the step in the page's history, if the openings have it already (doors.js). says(what): for the report of how fast pictures come (live.js), and so never what somebody does: the match joins ("join"), "ten" seconds are over since, it could not ("unjoined"), or this device is too "slow" for one. */
+export function createHost({page = window, below = null, visible = () => true, home = () => {}, back: given = null, says = () => {}, clock = () => performance.now() / 1000, load = files}) {
   const back = given ?? createBack(page), games = createSwitch((() => { try { return page.localStorage } catch { return null } })()), can = suits(page), line = can && below ? lineIn(page.document, below, games) : () => {}
-  let all = null, coming = null, river = null, world = null, canvas = null, gone = false, still = null, asked = null // still: the sea that has come to rest. asked: the one that was asked to take the match in, which happens once
+  let all = null, coming = null, river = null, world = null, canvas = null, gone = false, still = null, asked = null, counts = null, quick = null, joined = null // still: the sea that has come to rest. asked: the one that was asked to take the match in, which happens once
+  const tells = what => { try { says(what) } catch { /* a report never touches a match */ } }
   const fetched = () => coming ??= load().then(got => { all = got; make(); return true }, () => { coming = null; return false }) // a weak signal: the sea is whole without it
   /** The match joins the sea on show: calm water stands before the match that swims in it. */
   async function joins() {
-    if (!can || !games.on || !still || still === asked || !await fetched() || gone || !games.on || !still || still !== world || still === asked) return
-    asked = still; try { await asked.join({calm: all.calm, river: all.river}) } catch (error) { console.warn("[jam] the match could not join the sea", error) }
+    if (!can || !games.on || !quick || !still || still === asked || !await fetched() || gone || !games.on || !still || still !== world || still === asked) return
+    asked = still; joined = clock(); tells("join"); try { await asked.join({calm: all.calm, river: all.river}) } catch (error) { joined = null; tells("unjoined"); console.warn("[jam] the match could not join the sea", error) }
   }
   function make() {
     if (gone || river || !all || !games.on) return
@@ -38,16 +39,19 @@ export function createHost({page = window, below = null, visible = () => true, h
   const host = {
     /** The one step in the page's history, which the openings share when they are there too (doors.js). */
     back,
-    /** This sea stands on the page and has made all of itself ready. If there is to be a match here at all, its files are asked for now. Never fails. */
-    rested(now, on) { if (now !== world) host.built(now, on); still = now; return joins() },
+    /** This sea stands on the page and has made all of itself ready. If there is to be a match here at all, its files are asked for once the pictures come fast enough. */
+    rested(now, on) { if (now !== world) host.built(now, on); if (still !== now) { still = now; counts = createCount(); quick = null } },
     /** Somebody is in a match, or reads how it ended. */
     get on() { return !!river?.on },
     /** What the radio plays, before every step of the sea: the recording, what the sea hears of it, the place in it, whether it plays, and how loud it is. */
     hear(id, rows, at, playing, bands) { river?.hear(id, rows, at, playing, bands) },
     built(now, on) { world = now; canvas = on; river?.built(now, on) },
-    lost() { world = still = null; river?.lost() },
+    lost() { world = still = joined = null; river?.lost() },
     /** After every picture of the sea. busy: somebody is on the way into a game. */
-    picture(now, on, busy = false) { if (now !== world) host.built(now, on); river?.picture(visible() && !busy && all.page.mayAsk(world.water)) },
+    picture(now, on, busy = false) {
+      if (now !== world) host.built(now, on); if (still === now && !quick && can && games.on) { const was = quick; quick = counts(clock()); if (quick) joins(); else if (was === null && quick === false) tells("slow") }
+      river?.picture(visible() && !busy && all.page.mayAsk(world.water)); if (joined !== null && clock() - joined >= 10) { joined = null; tells("ten") }
+    },
     dispose() { gone = true; deaf(); line(); try { river?.dispose() } finally { river = null; if (given) back.clear(host); else back.dispose() } },
   }
   return host
