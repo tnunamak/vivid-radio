@@ -500,7 +500,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     follow(); controls(now)
     since0 += elapsed; owed ||= steps > 0
     if (steps) {
-      const playing = !audio.paused && !!rows, a = place()
+      const playing = !audio.paused && !!rows, a = place(); doors?.hear?.(id, rows, a, !audio.paused)
       if (changed && playing) { report.work("song"); world.next(since(a), [seen.today(), ...seen.read(store)]); offset = a - world.frame.t; changed = false; fresh = true } // another song: the world goes on
       else if (playing) {
         const drift = a - world.frame.t - offset
