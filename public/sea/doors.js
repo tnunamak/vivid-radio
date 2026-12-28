@@ -50,6 +50,9 @@ export function createTrail(history) {
   trail.clear(); return trail // the page was loaded again inside a game: nobody is in one now
 }
 
+/** Where the canvas lies on a picture that is laid behind it: the picture's point under the canvas' first corner, and how much of the picture it spans. */
+export const onStill = ({s, x, y}, box, wide, high, [across, down]) => [(box.left - wide / 2 - x) / (s * wide) * across + .5, (box.top - high / 2 - y) / (s * high) * down + .5, box.width / (s * wide) * across, box.height / (s * high) * down]
+
 const STILL = 512, SPOKEN = 5000, LONG = 6000 // dots from top to bottom of the picture in the opening; how long the words stay after a touch; when the way out is offered during a long wait
 export function createDoors({reduced, wake, setImmersive, visible = () => true, page = window, next = null}) {
   const {document} = page, el = (kind, more) => Object.assign(document.createElement(kind), more), style = el("style"), sign = el("button", {id: "doorSign", type: "button"}), cover = el("div", {id: "doorCover"}), image = el("img", {alt: ""}), out = el("button", {type: "button", textContent: "To the sea"})
@@ -60,7 +63,7 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
 #doorSign,#doorCover button{min-height:48px;padding:8px 20px;border-radius:28px;border:0;background:#06111bb8;color:var(--paper);font:650 16px/1.2 var(--font);white-space:nowrap;cursor:pointer}
 #doorSign{position:fixed;z-index:1;left:0;top:0;opacity:0;pointer-events:none;transition:opacity .5s}#doorSign:is(.on,:focus-visible){opacity:1;pointer-events:auto}`
   cover.append(image, out); sign.hidden = true; document.head.append(style); document.body.append(cover, sign)
-  let world = null, canvas = null, frame = null, inside = false, away = false, turned = false, hole = null, game = null, still = null, asks = 0, asking = false, spoken = -1e9, first = true, slow = 0, sized = [0, 0], seen = false
+  let world = null, canvas = null, frame = null, inside = false, away = false, turned = false, hole = null, game = null, still = null, asks = 0, asking = false, speaks = false, hush = 0, first = true, slow = 0, sized = [0, 0], seen = false
   const KEY = "jj-sea-door", kept = () => { try { return page.localStorage.getItem(KEY) } catch { return null } }, keep = id => { try { page.localStorage.setItem(KEY, id) } catch { /* then the turns begin again */ } }
   const dear = () => !!page.navigator?.connection?.saveData, choose = next ?? (async (last, first) => (await import("/play/next/seen.mjs")).next(last, first))
   // The next game and its picture, a few seconds before its door is due. It is read away from the page's own thread. A door without a picture does not come.
@@ -112,23 +115,23 @@ body.atDoor{--lift:0px}#abyss{transition:top .9s cubic-bezier(.4,0,.2,1)}body.at
       if (now !== world) doors.built(now, on)
       const {portal, door: way} = world.water; if (!portal || !way) return
       const there = portal.state !== "away" && !!portal.door && !!portal.gate, wide = page.innerWidth, high = page.innerHeight
-      way.offer = visible() && !dear(); way.able = !!still
+      way.offer = visible() && !dear(); way.still = still; way.able = !!still
       if (way.offer && way.soon && !still && !asking && !there) fetchStill()
       if (away) { if (inside) return; if (way.stage === "in") arrive(); else if (!way.stage) home() }
       else if (way.stage === "go") set() // somebody swam in
       if (!there) { hole = way.view = null; sign.hidden = true; if (seen && !away) drop(); seen = false; return }
       const box = canvas.getBoundingClientRect(); hole = openingOn(portal.gate, world.camera, box); seen = true
-      const lay = layBehind(hole, wide, high); way.view = still && {still, ...lay, share: covers(still.width / still.height, wide / high)}
+      const lay = layBehind(hole, wide, high); way.view = still && {still, lay: onStill(lay, box, wide, high, covers(still.width / still.height, wide / high))}
       const open = !away && hole && way.ready && !!game && hole.x > -hole.r && hole.x < wide + hole.r && hole.y > -hole.r && hole.y < high + hole.r
       if (sign.hidden === !!open) sign.hidden = !open
       if (!open) return
       if (!sized[0]) sized = [sign.offsetWidth, sign.offsetHeight]
       const [w, h] = sized; sign.style.transform = `translate(${clamp(hole.x - w / 2, 12, wide - w - 12).toFixed(1)}px,${clamp(hole.y + hole.r * 1.05 + 10, world.water.looks ? 116 : 84, high * .74 - h).toFixed(1)}px)`
-      sign.classList.toggle("on", way.near || page.performance.now() - spoken < SPOKEN) // no words until somebody comes near or touches the sea
+      sign.classList.toggle("on", way.near || speaks) // no words until somebody comes near or touches the sea
     },
     /** A tap on the opening itself is the plainest way in. A tap beside it brings its name. */
-    tap(e) { if (away) return false; spoken = page.performance.now(); return !!hole && Math.hypot(e.clientX - hole.x, e.clientY - hole.y) < Math.max(hole.r * 1.1, 44) && enter() },
-    dispose() { page.removeEventListener("popstate", moved); trail.clear(); clearTimeout(slow); drop(); inside = away = false; delete page.seaDoor; for (const it of [frame, cover, sign, style]) it?.remove(); document.body.classList.remove("atDoor") },
+    tap(e) { if (away) return false; speaks = true; clearTimeout(hush); hush = setTimeout(() => { speaks = false }, SPOKEN); return !!hole && Math.hypot(e.clientX - hole.x, e.clientY - hole.y) < Math.max(hole.r * 1.1, 44) && enter() },
+    dispose() { page.removeEventListener("popstate", moved); trail.clear(); clearTimeout(slow); clearTimeout(hush); drop(); inside = away = false; delete page.seaDoor; for (const it of [frame, cover, sign, style]) it?.remove(); document.body.classList.remove("atDoor") },
   }
   return doors
 }

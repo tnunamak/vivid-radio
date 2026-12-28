@@ -30,7 +30,7 @@ import {createGlass, GLASSES} from "./glass.js"
 import {createWoven, WEAVES} from "./woven.js"
 import {createPaper, PAPERSETS} from "./paper.js"
 
-const CELL = 104, RISE = 95.68, ID = 4e11, mod = (a, n) => ((a % n) + n) % n
+const CELL = 104, RISE = 95.68, ID = 4e11, DOOR = 2 /* the shell: one thing with one shader, where bone and wood take three and stand twice as wide */, mod = (a, n) => ((a % n) + n) % n
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 const hash = (a, b) => { let h = Math.imul(a + 77, 374761393) ^ Math.imul(b + 13, 668265263); h = Math.imul(h ^ h >>> 13, 1103515245); return ((h ^ h >>> 16) >>> 0) / 4294967296 }
 
@@ -46,7 +46,7 @@ export function chooseRare(cands, chance) {
 
 export function create(ctx) {
   const {THREE, water, camera, seed} = ctx, V = THREE.Vector3, object = new THREE.Group(), gate = createGate(THREE)
-  const own = {uDark: {value: 0}, uRoomPulse: {value: 0}, uRoomTint: {value: new V(1, 1, 1)}, uGrow: {value: 0}, uDoor: {value: 0}, uKind: {value: 0}, uGateSeed: {value: 0}, uCross: {value: 0}, uPlay: {value: 0}, uWhite: {value: 0}, uWhiteSun: {value: new V(0, 1, 0)}, uRoomDeep: {value: new V(0, 0, -1)}, uRoomBurst: {value: 0}, uRoomFire: {value: .112}}
+  const own = {uDark: {value: 0}, uRoomPulse: {value: 0}, uRoomTint: {value: new V(1, 1, 1)}, uGrow: {value: 0}, uKind: {value: 0}, uGateSeed: {value: 0}, uCross: {value: 0}, uPlay: {value: 0}, uWhite: {value: 0}, uWhiteSun: {value: new V(0, 1, 0)}, uRoomDeep: {value: new V(0, 0, -1)}, uRoomBurst: {value: 0}, uRoomFire: {value: .112}}
   const room = createToys(ctx, gate, own, roomGLSL), frame = createFrame(ctx, gate, own), pass = createPass(ctx, gate, own, object), ink = createInk(ctx, gate), glass = createGlass(ctx, gate), woven = createWoven(ctx, gate), paper = createPaper(ctx, gate)
   // seen = the journal words that say when this world last came.
   const worlds = [
@@ -61,7 +61,7 @@ export function create(ctx) {
   const outerClear = water.clear, outerPlaces = water.places, outside = (x, y, z) => outerClear ? outerClear(x, y, z) : 60
   const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, paper, outside, picture: pass.picture, call() { asked = true },
     /** Can the frame of this kind (0 bone, 1 wood, 2 shell) come into the picture without a stop? True when all its programs are linked and drawn once. Asking has them made ready. */
-    ready(kind) { wanted.add(kind); return frame.of(kind).every(o => o.layers.mask && !!ctx.renderer.properties.get(o.material).currentProgram?.isReady()) }}
+    ready(kind = DOOR) { wanted.add(kind); return frame.of(kind).every(o => o.layers.mask && !!ctx.renderer.properties.get(o.material).currentProgram?.isReady()) }}
   // grow() selects the skin and the branches before they come into view.
   // Waiting for every variation here would cost more than the opening itself.
   // Most openings are never seen: the ride stays far off, or a dive takes everybody elsewhere first. So nothing is made before the lead is
@@ -69,8 +69,9 @@ export function create(ctx) {
   // a time, take some nine seconds, and by then the ride has gone past.
   const chosen = () => water.stage?.id === ID + count * 2 + info.lead // the ride is on its way to this one
   const when = t => {
+    if (info.mood === "door" || info.door && info.state !== "away") return Infinity // a game needs no room behind it, and its frame is there before it is asked for
     if (info.state === "away") return asked || due ? 1 : Infinity
-    if (called || info.door || info.ink || info.lead || info.cam) return 0
+    if (called || info.ink || info.lead || info.cam) return 0
     const fall = water.dive?.next
     if (falling() || fall > t && fall - t < 6) return Infinity
     return chosen() ? 1 : gate.at.distanceTo(water.uniforms.uHeroPos.value) < 72 || grow && inPicture() ? 4 : Infinity
@@ -127,11 +128,11 @@ export function create(ctx) {
   function make(key, at, facing, keep, back = false) {
     gate.at.copy(at); gate.face(facing); drift.set(0, 0, 0); fresh = true; count++; age = 0; if (keep) return
     const askedWorld = info.mood && !worlds.some(w => w.ctrl.on) ? worlds.find(w => w.key === info.mood) : null, drawn = back ? {row: world.paper, ctrl: world} : info.mood ? askedWorld ? {row: askedWorld.ctrl.paper, ctrl: askedWorld.ctrl} : null : due; info.ink = drawn ? 1 : 0; due = null; if (drawn && !back) { world = drawn.ctrl; world.choose(drawn.row) }
-    const first = water.opening ?? null, kind = info.want ?? (first === null ? Math.floor(hash(key, seed + 1) * 3) : (Math.abs(first) + count) % 3), r = k => hash(key * 7 + k, seed + 5); own.uKind.value = info.kind = kind; own.uGateSeed.value = r(1) * 50
+    const first = water.opening ?? null, kind = info.mood === "door" ? DOOR : info.want ?? (first === null ? Math.floor(hash(key, seed + 1) * 3) : (Math.abs(first) + count) % 3), r = k => hash(key * 7 + k, seed + 5); own.uKind.value = info.kind = kind; own.uGateSeed.value = r(1) * 50
     gate.uniforms.uGateR.value = 7.6 + r(2) * 1.6; gate.uniforms.uRim.value.set(-.10 - .10 * r(3), kind === 2 ? .06 : -.07, .035 + .03 * r(4), r(5) * 6.28)
     const m = water.medium, mood = drawn ? "exact" : info.mood ?? (first !== null && count < 2 ? ["white", "exact", "dark", "play", "white"][Math.abs(first) * 2 % 5] : m.white + m.gold > .34 || liveliness > .62 ? (r(9) < .55 ? "white" : "play") : m.violet > .5 && r(6) < .6 ? "dark" : "exact"), dark = mood === "dark", door = mood === "door", white = mood === "white", play = white || mood === "play" // glad songs play or are white, heavy ones darken, the rest are exact
      if (door) gate.uniforms.uGateR.value = 3.6 + r(2) * .6 // small enough to find room beside the lead, and to stand whole in a narrow picture
-     own.uDoor.value = info.door = door ? 1 : 0; own.uDark.value = info.dark = dark ? 1 : 0; own.uPlay.value = info.play = play ? 1 : 0; own.uWhite.value = info.white = white ? 1 : 0; weights = dark ? {night: .4, gold: .6} : {white: 1}
+     info.door = door ? 1 : 0; own.uDark.value = info.dark = dark ? 1 : 0; own.uPlay.value = info.play = play ? 1 : 0; own.uWhite.value = info.white = white ? 1 : 0; weights = dark ? {night: .4, gold: .6} : {white: 1}
     own.uRoomTint.value.set(1 + .06 * (r(7) - .5), 1, 1 + .06 * (r(8) - .5)); room.align(roomKey = 1 + key % 9973, mood); frame.grow(own.uGateSeed.value + 1, kind)
   }
   // Open space ahead of the lead for it to grow in.
@@ -227,7 +228,7 @@ export function create(ctx) {
       // A dive can cancel a pending opening. Keep its chosen growth (a far
       // arch can start full size), but let nobody see or enter it yet.
       // Nor does it open in the middle of a crossing into other water, which may begin while a gate still waits.
-      const held = pending; pending = ready && info.state === "open" && (!ready() || held && !!water.plane?.active || choices.some(missing => missing()))
+      const held = pending; pending = ready && info.state === "open" && (!info.door && !ready() || held && !!water.plane?.active || choices.some(missing => missing()))
       info.waits = pending && when(t) < Infinity // geometry-plane.js: no crossing begins meanwhile
       if (pending) { info.gate = gate; gate.open = 0; const D = gate.at.distanceTo(P), missed = chosen() && D < 24; if (missed) info.missed = water.stage.id /* the director looks elsewhere: nobody waits at an empty place */; if (missed || D > 175 || age > 150) { info.state = "away"; home = null; grow = 0; since = 40 } return } // nobody ever saw it
       if (held && grow === 1 && inPicture()) grow = .01 // a far one opens, where it would else be there from one picture to the next
@@ -296,12 +297,11 @@ export function create(ctx) {
       own.uRoomFire.value = info.cam ? .112 : Math.min(.112, .42 * Math.atan(gate.R / Math.max(.1, camera.position.distanceTo(gate.at))))
       const live = !pending && info.state !== "away", plan = pass.plan, near = inPicture() /* sets the lens for all below */, seen = near && live && grow > .001
       if (seen) frame.fit(lens)
-      frame.object.visible = seen; plan.on = !info.ink && seen || info.cam === 1 || info.lead === 1; object.visible = plan.on || seen; world.draw(seen && info.ink === 1 && gate.open > .004); plan.look = seen && gate.open > .004
+      frame.object.visible = seen; plan.on = !info.ink && !info.door && seen || info.cam === 1 || info.lead === 1; object.visible = plan.on || seen; world.draw(seen && info.ink === 1 && gate.open > .004); plan.look = seen && gate.open > .004
       gate.local(camera.position, q); const by = q.z, wide = gate.R * 1.3, close = live && Math.hypot(q.x, q.y) < wide && Math.abs(by) < 5
       plan.cross = close ? clamp(.5 - by / 4) : info.cam; own.uCross.value = plan.cross
       gate.local(lead.position, q); plan.plane = live && (info.cam !== info.lead || close || Math.abs(q.z) < 9 && Math.hypot(q.x, q.y) < wide)
-      ctx.post.hole = plan.on && !!info.door
-      room.object.visible = plan.on && !info.door && !info.ink && (info.cam === 1 || seen && by > 0 && gate.open > .004)
+      room.object.visible = plan.on && !info.ink && (info.cam === 1 || seen && by > 0 && gate.open > .004)
       if (room.object.visible) { room.lay(camera, lens, ball, !info.cam, t, own.uRoomPulse.value) }
     },
     dispose() { for (const w of worlds) w.ctrl.dispose(); pass.dispose(); room.dispose(); frame.dispose(); water.clear = outerClear; water.places = outerPlaces },

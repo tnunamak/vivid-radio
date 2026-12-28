@@ -60,7 +60,7 @@ export async function openSea(options, breathe) {
 }
 function* making({canvas, width, height, scale, steady, comparedMs, work, idle, covered = () => false, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = []}) {
   const q = QUALITY[quality], pace = createPace({phone: q.name === "phone", scale, steady, comparedMs})
-  const renderer = new THREE.WebGLRenderer({canvas, alpha: !!doors, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: !patient}) // films read the canvas later. A page does not, and keeping it costs a copy of every picture
+  const renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: !patient}) // films read the canvas later. A page does not, and keeping it costs a copy of every picture
   renderer.setPixelRatio(1); renderer.setSize(width, height, false)
   renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false; renderer.setClearAlpha(1)
   renderer.debug.checkShaderErrors = !patient // asking a phone for a shader's errors makes it wait for the answer. Films and checks ask
@@ -74,7 +74,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     throw error
   }
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, width / height, .05, 220)
-  const water = createWater(), caustics = createCaustics(renderer, water, q.name === "phone" ? 256 : 512), post = createPost(renderer, width, height, q, !!doors); owned.push(renderer, caustics, post)
+  const water = createWater(), caustics = createCaustics(renderer, water, q.name === "phone" ? 256 : 512), post = createPost(renderer, width, height, q); owned.push(renderer, caustics, post)
   const medium = createMedium(renderer, water); owned.push(medium)
   let s = seed >>> 0
   const random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }

@@ -15,13 +15,13 @@ const SHAFT = `vec3 shaftAt(vec2 v,float z){
  for(int x=0;x<2;x++) for(int y=0;y<2;y++){vec4 t=texture2D(layer,base+vec2(x,y)/size); float w=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)*(1./(abs(t.a-z)/(z*.04+.03)+1.)+1e-4); sum+=t.rgb*w; total+=w;}
  return sum/total;}`
 
-export function createPost(renderer, width, height, quality, doors = false) {
+export function createPost(renderer, width, height, quality) {
   const phone = quality.name === "phone", half = {type: THREE.HalfFloatType, depthBuffer: false}
-  // Glow and the opaque sea need only positive light. A door needs the fourth channel to let the page
-  // show through. A renderable format may still lack four samples, so ask once before choosing the scene.
+  // Glow and the opaque sea need only positive light. A renderable format
+  // may still lack four samples, so ask once before choosing the scene.
   const packed = phone && renderer.extensions?.has("EXT_color_buffer_float")
   const light = packed ? {format: "RGB", type: "UNSIGNED_INT_10F_11F_11F_REV", internalFormat: "R11F_G11F_B10F", depthBuffer: false} : half
-  const gl = packed && !doors && renderer.getContext?.()
+  const gl = packed && renderer.getContext?.()
   const colour = gl && (!quality.samples || gl.getInternalformatParameter(gl.RENDERBUFFER, gl.R11F_G11F_B10F, gl.SAMPLES)?.includes(quality.samples)) ? light : half
   const scene = new THREE.WebGLRenderTarget(width, height, {...colour, depthBuffer: true, samples: quality.samples})
   scene.depthTexture = new THREE.DepthTexture(width, height, THREE.UnsignedIntType)
@@ -128,7 +128,7 @@ void main(){
   // Samples are averaged before the curve, so an edge between bright and dark is still a stair afterwards. This pass
   // smooths along such edges on the screen colours, then adds the dither. Light ink on dark paper
   // can reach twice white. Store it at half strength in another() and restore it before judging edges.
-  const clean = pass(`varying vec2 v; uniform sampler2D a,world; uniform vec2 px; uniform float uSeed,uHole;
+  const clean = pass(`varying vec2 v; uniform sampler2D a; uniform vec2 px; uniform float uSeed;
 uniform float uRange;
 vec4 printAt(vec2 p){vec4 s=texture2D(a,p); ${phone ? "s.rgb*=uRange; s.a=dot(s.rgb,vec3(.299,.587,.114));" : ""} return s;}
 float L(vec2 o){return printAt(v+o*px).a;}
@@ -141,8 +141,8 @@ void main(){vec4 m=printAt(v); vec3 c=m.rgb;
   d=clamp(d*small,-6.,6.);
   vec3 A=.5*(printAt(v+d*px*(-1./6.)).rgb+printAt(v+d*px*(1./6.)).rgb),B=A*.5+.25*(printAt(v-d*px*.5).rgb+printAt(v+d*px*.5).rgb);
   float b=dot(B,vec3(.299,.587,.114)); c=b<lo||b>hi?A:B;}
- vec3 g=vec3(gl_FragCoord.xy,uSeed); c+=(vec3(h(g),h(g+57.3),h(g+113.1))+vec3(h(g+171.7),h(g+231.9),h(g+297.1))-1.)/255.; gl_FragColor=vec4(c,uHole>.5?clamp(texture2D(world,v).a,0.,1.):1.);}`, // through a hole in the scene the page behind the picture shows, and what glows here still glows over it
-  {a: {value: toned.texture}, world: {value: scene.texture}, uHole: {value: 0}, uRange: {value: 1}, px: {value: new THREE.Vector2(1 / width, 1 / height)}, uSeed: {value: 0}})
+ vec3 g=vec3(gl_FragCoord.xy,uSeed); c+=(vec3(h(g),h(g+57.3),h(g+113.1))+vec3(h(g+171.7),h(g+231.9),h(g+297.1))-1.)/255.; gl_FragColor=vec4(c,1.);}`,
+  {a: {value: toned.texture}, uRange: {value: 1}, px: {value: new THREE.Vector2(1 / width, 1 / height)}, uSeed: {value: 0}})
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true
   const clear = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); clear.needsUpdate = true
   const run = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quad, cam) }
@@ -174,7 +174,7 @@ void main(){vec4 m=printAt(v); vec3 c=m.rgb;
     smoothed() { bench.run() }, // once a picture, when all are asked for and before anything reads them
     resize(w, h) { scene.setSize(w, h); toned.setSize(w, h); mips.forEach((m, i) => { for (const t of [m.down, m.up]) t?.setSize(Math.max(1, w >> i + 1), Math.max(1, h >> i + 1)) }); clean.uniforms.px.value.set(1 / w, 1 / h); for (const use of fitted) use(w, h) },
     passes: [down, up, finish], last: clean, // for sea.js, which has their shaders built early
-    scene, grade, set hole(on) { clean.uniforms.uHole.value = on ? 1 : 0 }, layer: null, shade: null, contact: null, // shade: multipliers, or the little depth picture on phone
+    scene, grade, layer: null, shade: null, contact: null, // shade: multipliers, or the little depth picture on phone
     contactLift(glsl, uniforms) {
       // A dive looks through a bent window. There the sample can be anywhere in the scene.
       this.contact = {uniforms: {...uniforms, uContactDepth: {value: scene.depthTexture}, uContactScene: {value: scene.texture}}, glsl: glsl + `

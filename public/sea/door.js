@@ -13,9 +13,11 @@
 //     able    is its picture there? No door comes without one.
 //     soon    a door is due in a few seconds: time to fetch its picture
 //     near    somebody swims at it
-//     view    what the opening shows, for the part that draws it (doors.js): {still, x, y, s, share}. The still covers the screen when s is 1,
-//             and shrinks towards the opening with it, x and y pixels from the middle. share is how much of it a covered screen shows
+//     still   that picture, as soon as it is there
+//     view    how it lies while a door stands there (doors.js): {still, lay}. lay = where the canvas begins on the picture, and how much of it
+//             the canvas spans, both across and down
 import * as THREE from "/vendor/three-160.module.js"
+import {createStill} from "./door-still.js"
 
 export const GO = 2.6, BACK = 2.2, HOME = 2.8, NEAR = .5, OUT = 16 // seconds, and where the lens comes to rest before the opening (in its radii), and metres to where it draws back
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * k * (k * (6 * k - 15) + 10) }
@@ -26,7 +28,8 @@ export const GREAT = .7, BEFORE = 12, AFTER = 26 // a door keeps away from the g
 /** Would a door that comes now be in the way of a great moment? It takes a while to open, stays, and closes. */
 export const climax = (cues, t) => !!cues?.some(c => c.size >= GREAT && c.t > t - BEFORE && c.t < t + AFTER)
 
-export function create({camera, water}) {
+export function create(ctx) {
+  const {camera, water} = ctx, film = createStill(ctx)
   const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), m4 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0)
   const c0 = V(), prev = V(), l0 = V(), q0 = Q(), a = V(), c = V(), to = V(), was = V(), eye = V(), body = V(), dir = V(), look = Q()
   const lens = new THREE.Frustum(), ball = new THREE.Sphere(); let age = 0, since = REST - FIRST, asked = false, side = 0
@@ -50,7 +53,7 @@ export function create({camera, water}) {
   const set = stage => { door.stage = stage; age = 0; if (stage === "home") { c0.copy(eye); q0.copy(look); l0.copy(body) } }
   let now = 0, seat = null, stay = 0, blind = 0
   const door = water.door = {
-    stage: null, offer: true, able: true, near: false, view: null, get soon() { return since > REST - SOON }, get age() { return age },
+    stage: null, offer: true, able: true, near: false, still: null, view: null, get soon() { return since > REST - SOON }, get age() { return age },
     /** Can somebody go in now? Only from the front, and only when nothing else has the picture. */
     get ready() { return !door.stage && there() && gate().open > .5 && calm() && dir.subVectors(camera.position, gate().at).dot(gate().N) > 1 && sees() },
     enter() { if (!door.ready) return false; door.stage = "go"; age = 0; c0.copy(camera.position); q0.copy(camera.quaternion); l0.copy(was); return true },
@@ -70,12 +73,16 @@ export function create({camera, water}) {
     it.face(way.subVectors(camera.position, it.at).normalize().lerp(it.N, 1 - Math.min(1, dt * 2)))
   }
   return {
+    object: film.object,
+    draw() { film.draw(door, water.portal) },
     step(frame) {
       const {dt, lead, t} = frame, P = lead.position, hall = water.portal; now = t; if (!hall) return
       hall.seat = open; hall.carry = carry; const parted = there() && !seat && !door.stage && !((water.free ?? 0) > .3); if (parted && hall.state === "open" && (gate().at.distanceTo(camera.position) > 45 || !lens.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).intersectsSphere(ball.set(gate().at, gate().R * 1.5)))) hall.state = "shut" // nobody wanted it, and nobody sees it close
       age += dt; since = hall.door && hall.state !== "away" ? 0 : since + dt
       // A door is offered now and then. The room that glad songs visit (director.js) goes first.
-      if (door.offer && door.able && !door.stage && (hall.state === "away" || !hall.door && !hall.lead && !hall.cam && gate()?.at.distanceTo(P) > 70) && since > REST && hall.mood === undefined && calm() && !climax(water.cues, t)) { hall.mood = "door"; hall.call(); asked = true }
+      // It asks only when the frame and what stands in it have been drawn once: a door never makes the sea wait.
+      const due = door.offer && door.able && door.soon, dressed = due && film.ready(door.still), framed = due && hall.ready(), stands = dressed && framed
+      if (stands && !door.stage && (hall.state === "away" || !hall.door && !hall.lead && !hall.cam && gate()?.at.distanceTo(P) > 70) && since > REST && hall.mood === undefined && calm() && !climax(water.cues, t)) { hall.mood = "door"; hall.call(); asked = true }
       if (asked && hall.state === "open" && hall.door) { asked = false; if (hall.mood === "door") hall.mood = undefined }
       // Nobody falls into a game by accident: a door lets in whoever touched it, or whoever steers through it. The portal never counts
       // anybody as being inside, for there is no inside.
@@ -114,6 +121,6 @@ export function create({camera, water}) {
       camera.position.copy(eye); camera.updateMatrixWorld(); P.copy(body); lead.velocity.subVectors(body, before).divideScalar(dt)
       if (lead.velocity.lengthSq() > .5) lead.forward.lerp(dir.copy(lead.velocity).normalize(), dt * 4).normalize()
     },
-    dispose() { delete water.door },
+    dispose() { film.dispose(); delete water.door },
   }
 }
