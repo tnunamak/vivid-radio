@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import{createRequire}from"node:module"
-import{mkdtempSync,writeFileSync,rmSync}from"node:fs"
+import{mkdtempSync,readFileSync,writeFileSync,rmSync}from"node:fs"
 import{tmpdir}from"node:os"
 import{join}from"node:path"
 import{Disk,keepOn}from"../../phones.mjs"
@@ -10,6 +10,7 @@ import{keep}from"../../kit/keep.mjs"
 import{createRecorder}from"../../kit/recorder.mjs"
 import{tapeOf,visits}from"../../kit/tape.mjs"
 import{GAMES,rulesOf}from"../../next/games.mjs"
+import{files}from"../../files.mjs"
 import{ask}from"../../theatre.mjs"
 import{execFile}from"node:child_process"
 import{fileURLToPath}from"node:url"
@@ -27,10 +28,10 @@ globalThis.document={hidden:false,createElement:name=>new Element(name),addEvent
 const{createVisit,read,both}=await import("./visit.mjs"),settled=()=>new Promise(r=>setTimeout(r,5))
 const rows=Array.from({length:12000},(_,n)=>({beat:n%36===0,level:.5}));rows.cues=[30,60,95].map(t=>({t,size:.7}));while(!warm());
 let now=0,phones=0
-function phone({line=new Element("p"),off=false,has=null,seed=3,sound=null,readable,station=()=>"",post=null,rules=null}={}){
-  const number=(++phones).toString(16).padStart(16,"0"),disk=globalThis.localStorage=new Disk(),page=keepOn(disk),site=[],made=[];if(has)page.set("progress:river",{v:1,...has});page.set("phone",number);if(off)consentOf(keep).turn(false)
+function phone({line=new Element("p"),off=false,has=null,seed=3,sound=null,readable,station=()=>"",post=null,rules=null,remembers,note=null}={}){
+  const number=(++phones).toString(16).padStart(16,"0"),disk=globalThis.localStorage=new Disk(),page=keepOn(disk),site=[],made=[];if(has)page.set("progress:river",{v:1,...has});if(note)page.set("river-belief",{believes:note,stamp:number});page.set("phone",number);if(off)consentOf(keep).turn(false)
   const load=async()=>hears=>{const r=createRecorder({...hears,keep,rules,shelf:disk,clock:()=>1e12+now*1000,every:()=>{},wait:()=>{},post:async(text,late,signal)=>{if(post)return post(text,signal);const body=JSON.parse(text);assert.ok(pieceOk(body),"the site would refuse this: "+text.slice(0,300));site.push({...body,at:new Date(1e12+now*1000).toISOString()});return 204}});made.push(r);return r}
-  const visit=createVisit({cuesFrom:r=>r.cues,line,load,sound,readable,station}),sea={ready:false,ends:0,held:0,ask({seconds}){this.held=1;this.ends=now+seconds;this.ready=true},give(){this.held=0;this.ready=false}},radio={id:"a",rows,at:0,playing:true}
+  const visit=createVisit({cuesFrom:r=>r.cues,line,load,sound,readable,station,remembers}),sea={ready:false,ends:0,held:0,ask({seconds}){this.held=1;this.ends=now+seconds;this.ready=true},give(){this.held=0;this.ready=false}},radio={id:"a",rows,at:0,playing:true}
   const q={visit,number,line,disk,page,site,made,sea,radio,
     /** Pictures for so long, with a thumb if somebody plays. */
     async pass(secs,thumb=null,until=()=>false){const player={get s(){return visit.match.s},send:(l,x,y)=>visit.touch(l,x,y)};for(const to=now+secs;now<to&&!until();){now+=1/60;radio.at+=1/60;if(thumb&&visit.view.phase==="playing"){thumb.look(player,1/60);thumb.step(player);thumb.step(player)}visit.picture(now,radio)}},
@@ -134,10 +135,11 @@ test("in a browser it makes the recorder of the page of the games, which sends t
     for(const piece of sent)assert.ok(pieceOk(piece),JSON.stringify(piece).slice(0,300));const text=JSON.stringify(sent);assert.match(text,/"start"/);assert.match(text,/"sea":true/);assert.match(text,/00112233445566aa/);assert.match(text,/the game/);assert.ok(!text.includes("the radio"))
   }finally{Object.assign(globalThis,was)}
 })
-test("the theatre lists such a visit, tells it and shows its state at any moment",async()=>{
-  const q=phone({has:{evening:4,learned:2}});await q.enter();await q.pass(3.5);await q.play();q.visit.stop();await q.told();const dir=mkdtempSync(join(tmpdir(),"river-")),file=join(dir,"trace.jsonl");writeFileSync(file,q.site.map(r=>JSON.stringify(r)).join("\n"));const id=q.site[0].visit
+// One of today, one with rivals who remember the player, and a first one, whose missed swipes are forgiven.
+for(const[name,more,evening,tune]of[["such a visit",{has:{evening:4,learned:2}},4,{}],["a visit whose rivals remember",{remembers:true,has:{evening:5,learned:2},note:.7},5,{believes:.7,rules:2}],["a first visit",{remembers:true},1,{mercy:1}]])test(`the theatre lists ${name}, tells it and shows its state at any moment`,async()=>{
+  const q=phone(more);await q.enter();await q.pass(3.5);await q.play();q.visit.stop();await q.told();const dir=mkdtempSync(join(tmpdir(),"river-")),file=join(dir,"trace.jsonl");writeFileSync(file,q.site.map(r=>JSON.stringify(r)).join("\n"));const id=q.site[0].visit;for(const k of["believes","rules","mercy"])assert.equal(q.site.map(r=>JSON.stringify(r)).join().includes(k),k in tune,k);assert.equal(q.visit.match.tune().believes,tune.believes)
   try{const list=JSON.parse(await ask(["visits","--from",file,"--json"]));assert.equal(list[0].matches[0].game,"river");assert.equal(list[0].matches[0].how,"over");assert.equal(list[0].matches[0].score,q.visit.match.s.score[0])
-    const tale=await ask(["tell",id,"--from",file]);assert.match(tale,/River/);assert.match(tale,/evening 4/);assert.ok(!/could not be played/.test(tale),tale)
+    const tale=await ask(["tell",id,"--from",file]);assert.match(tale,/River/);assert.match(tale,RegExp("evening "+evening));assert.ok(!/could not be played/.test(tale),tale)
     const{state,sure,of}=JSON.parse(await ask(["state",id,"1","--from",file]));assert.equal(sure,"exact");assert.deepEqual(state.state.score,q.visit.match.s.score);assert.ok(of>80);const early=JSON.parse(await ask(["state",id,"1","20","--from",file]));assert.equal(early.state.tick,20*HZ)
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
@@ -209,4 +211,46 @@ test("a sound is said to run only while it can be heard: not while the radio is 
   const go=async f=>{const set={volume:.4},q=phone({sound:{context:()=>({state:"running",get currentTime(){return now}}),volume:()=>set.volume}});await q.enter();await q.pass(3.5);await f(q,set);q.visit.stop();return(await q.told())[0].events.filter(e=>e.kind==="sound").map(e=>e.state)}
   assert.deepEqual(await go(async q=>{await q.play(2);q.radio.playing=false;await q.pass(1);q.radio.playing=true;await q.pass(1)}),["running","paused","running"])
   assert.deepEqual(await go(async(q,set)=>{set.volume=0;await q.play(2);set.volume=.4;await q.pass(1);q.visit.touch("u",200,660);q.visit.touch("d",200,660);await q.pass(1)}),["muted","none","running"])
+})
+// Evening 5, and what the phone says about this player.
+const LATE={evening:5,learned:2},belief=q=>q.page.get("river-belief")
+test("the rivals remember from match to match, the recording says what they began with, and it can be played again exactly",async()=>{
+  const q=phone({remembers:true,has:LATE,note:.7});await q.enter();await q.pass(3.5);assert.equal(q.visit.memory,null);await q.play(90);assert.equal(q.visit.memory,q.visit.match.s.memory);q.visit.stop();assert.equal(q.visit.memory,null)
+  const now=q.visit.match.s.memory.believes;assert.notEqual(now,.7);assert.deepEqual(belief(q),{believes:Math.round(now*100)/100,stamp:q.number})
+  const tape=tapeOf((await q.told())[0].runs[0]),{game,replay}=await rulesOf("river");assert.equal(tape.tune.believes,.7);assert.equal(replay(game,{...tape,ticks:tape.check.ticks}).record().mark,tape.check.mark)
+})
+test("what is learnt after the recording of a match has ended, in the same match, never gets into a recorded one",async()=>{
+  // Another station, recording turned off here or in another tab, and off and on again: each while the match runs.
+  const ends={station:()=>{},"another tab":q=>consentOf(q.page).turn(false),"off and on":q=>{const c=consentOf(q.page);c.turn(false);c.turn(true)}}
+  for(const[name,ends_]of Object.entries(ends))for(const last of[true,false]){
+    const at={at:""},q=phone({remembers:true,has:LATE,note:.7,station:()=>at.at});await q.enter();await q.pass(3.5);await q.play(8);assert.equal(q.visit.match.tune().believes,.7,name)
+    // last: it ends in the moment before the visit does, and no picture comes in between.
+    if(name==="station")at.at="night";else ends_(q);if(!last)await q.pass(12,createThumb("person",4));q.visit.stop();const kept=belief(q);assert.equal(kept.stamp,null,`${name} ${last}`)
+    // The next one is recorded, on the station of everybody.
+    at.at="";consentOf(q.page).turn(true);q.visit.begin({seconds:155,seed:8},q.sea);await q.pass(4);await q.play(3);assert.equal(q.visit.match.tune().believes,.25,`${name}: it does not know the player`);q.visit.stop();assert.equal(belief(q).stamp,q.page.get("phone"))
+  }
+})
+test("recording turned off and on again between two matches gives the phone a new number, and the next recording knows nothing from before",async()=>{
+  // Here, on another page while nobody plays, and with the match before gone unsent or already sent.
+  const c=q=>consentOf(q.page),turns={"by the button":async q=>{q.press();await q.pass(.5);q.press()},"on another page":q=>{c(q).turn(false);c(q).turn(true);fire("storage")},"in another visit":async q=>{q.visit.stop();c(q).turn(false);c(q).turn(true)}}
+  for(const[name,turn]of Object.entries(turns))for(const sent of[true,false]){
+    const q=phone({remembers:true,has:LATE,note:.7});await q.enter();await q.pass(3.5);await q.play(20);q.visit.stop();if(sent)await q.told();const was=belief(q).believes;assert.equal(belief(q).stamp,q.number);assert.notEqual(was,.25)
+    q.visit.begin({seconds:155,seed:8},q.sea);await q.pass(4);await turn(q);if(name==="in another visit")q.visit.begin({seconds:155,seed:8},q.sea);await q.pass(4);await q.play(5);assert.notEqual(q.page.get("phone"),q.number)
+    assert.equal(q.visit.match.tune().believes,.25,`${name}, sent ${sent}: it does not know the player`);q.visit.stop();assert.equal(belief(q).stamp,q.page.get("phone"));const run=(await q.told()).flatMap(v=>v.runs).at(-1);assert.equal(tapeOf(run).tune.believes,.25)
+  }
+  // Without a switch in between the next recording goes on from there.
+  const q=phone({remembers:true,has:LATE,note:.7});await q.enter();await q.pass(3.5);await q.play(20);q.visit.stop();const was=belief(q).believes;q.visit.begin({seconds:155,seed:8},q.sea);await q.pass(4);await q.play(5);assert.equal(q.visit.match.tune().believes,was);q.visit.stop()
+})
+test("a match that is not recorded may know all, and what it learns stays out of recorded ones",async()=>{
+  const q=phone({remembers:true,has:LATE,note:.8});await q.enter();await q.pass(.5);await q.play(6);assert.equal(q.visit.match.tune().believes,.8);q.visit.stop();assert.equal(belief(q).stamp,null);assert.deepEqual(await q.told(),[])
+  q.visit.begin({seconds:155,seed:4},q.sea);await q.pass(4);await q.play(3);assert.equal(q.visit.match.tune().believes,.25);q.visit.stop();const[visit]=await q.told();assert.equal(visit.runs.length,1);assert.ok(!JSON.stringify(q.site).includes(":0.8"))
+})
+test("nobody remembers unless the page asks for it, nor on the first evenings, nor in a lesson, and then nothing is written down",async()=>{
+  for(const[has,remembers]of[[LATE,undefined],[{evening:2,learned:2},true],[{evening:5,learned:1},true]]){const q=phone({has,remembers});await q.enter();await q.pass(3.5);await q.play(5);assert.equal(q.visit.memory,null);assert.deepEqual(Object.keys(q.visit.match.tune()),["evening","teach"]);q.visit.stop();assert.equal(belief(q)??null,null)}
+})
+// The station gives out only what is on that list, and its fingerprint of the rules is made of it (files.mjs, rules.mjs).
+test("every file that a match in the sea is made of is on the list of the files that are given out",()=>{
+  const seen=new Set(),walk=url=>{if(seen.has(url.href))return;seen.add(url.href);for(const[,,name]of readFileSync(url,"utf8").replace(/^\s*\/\/.*$/gm,"").matchAll(/(?:\bfrom|\bimport)\s*\(?\s*(["'`])(\.[^"'`]*)\1/g))walk(new URL(name,url))}
+  walk(new URL("visit.mjs",import.meta.url));const all=[...seen].map(u=>u.slice(new URL("../../",import.meta.url).href.length)),given=new Set(files())
+  assert.ok(all.includes("heart/river/remembers.mjs")&&all.includes("heart/river/rules.mjs"),all.join(" "));assert.deepEqual(all.filter(f=>!given.has(f)),[])
 })
