@@ -1209,15 +1209,47 @@ test("a stop names the shaders of the last two pictures, four at most, and a win
   assert.equal(asked, 4); for (let i = 0; i < 40; i++) picture(150); report.work("shader", "life", names("00000006")); assert.equal(asked, 4, "no room for another stop: nobody works out a name")
   const off = createReport({store: null, clock: () => now, post() {}}); off.stop(); off.work("shader", "life", names("00000007")); assert.equal(asked, 4, "nor after Stop")
 })
+test("named fence waits and timed warm draws fit bounded ordinary pace and stall records", async () => {
+  const {createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
+  let now = 100
+  const sent = [], report = createReport({store: null, clock: () => now, post: text => sent.push(JSON.parse(text))})
+  const picture = every => { now += every; report.picture({every, steps: 1, moving: 3, drawing: 5, card: 18}, 700000) }
+  const named = (...names) => { const programs = names.map(() => ({})); report.work("shader", "garden", () => names, programs); return programs }
+  report.open()
+  report.linkWait(3, named("a923a966")); report.linkWait(300, named("059c6990", "71c85901"))
+  report.warmed("garden", 2, 70); report.warmed("motes", 1, 9); report.work("upload", 300000); picture(300)
+  for (let i = 0; i < 40; i++) report.linkWait(5, named("853e5bdb"))
+  for (let i = 0; i < 40; i++) report.warmed("garden", 1, 1)
+  report.linkWait(250, named("f40e40e5")); report.warmed("motes", 2, 60)
+  report.send()
+  const rows = type => sent.flatMap(p => p.events).filter(e => e[1] === type).map(e => e[2])
+  const [pace] = rows("pace"), [stall] = rows("stall")
+  assert.ok(sent.every(pieceOk))
+  assert.deepEqual(pace.linkWaits.slice(0, 2), [[300, 0x059c6990, 0x71c85901], [5, 0x853e5bdb]])
+  assert.equal(pace.linkWaits.length, 40); assert.equal(pace.linkOmitted, 3)
+  assert.deepEqual(pace.warmRuns.slice(0, 2), [[9, 2, 70], [11, 1, 9]])
+  assert.equal(pace.warmRuns.length, 40); assert.equal(pace.warmOmitted, 3)
+  assert.equal(stall.upload, 300000); assert.equal(stall.linkAgo, 300); assert.equal(stall.warmAgo, 309); assert.equal(stall.warmMs, 9)
+  assert.deepEqual([pace.linkWaits.at(-1), pace.warmRuns.at(-1)], [[250, 0xf40e40e5], [11, 2, 60]], "a slow one that comes late pushes a quick one out")
+  picture(16); report.send(); assert.equal(rows("pace")[1].linkWaits, undefined); assert.equal(rows("pace")[1].warmRuns, undefined)
+  report.calm(100, 500, "built"); report.calm(null, 21000, "wait"); report.send()
+  assert.deepEqual(rows("calm"), [{began: 100, ended: 500, why: "built"}])
+  const count = sent.length; report.stop(); report.linkWait(100, named("00000001")); report.warmed("garden", 2, 50); report.calm(null, 21000, "wait"); picture(16); report.send(); assert.equal(sent.length, count)
+  const newer = [], other = createReport({store: null, clock: () => now, post: text => newer.push(JSON.parse(text))})
+  other.open(); other.calm(null, 21000, "parallel"); other.send()
+  assert.deepEqual(newer[0].events.find(e => e[1] === "calm")[2], {began: null, ended: 21000, why: "parallel"}); assert.ok(newer.every(pieceOk))
+})
 test("only a wait for one thing and its shadow says how long a link took, and only once the card is done", async () => {
   const text = files["live.js"], from = text.indexOf("  const breather = "), body = text.slice(from, text.indexOf("\n  const chipOf", from)); assert.ok(from > 0 && body.length > 500)
-  let now = 0, took = 0, due = 0, lost = false; const told = [], programs = [], one = () => ({program: {}, isReady: () => true})
+  let now = 0, took = 0, due = 0, lost = false; const told = [], namedWaits = [], programs = [], one = () => ({program: {}, isReady: () => true})
   const gl = {SIGNALED: 1, LINK_STATUS: 2, isContextLost: () => lost, fenceSync() { due = now + took; return {} }, flush() {}, deleteSync() {}, getSyncParameter: () => now >= due ? 1 : 0, getProgramParameter: () => true}
   const breather = Function("performance", "setTimeout", "document", "let linkingCanvas = null, failed = () => {}\n" + body + "\nreturn breather")({now: () => now}, (f, ms) => { now += ms; queueMicrotask(f) }, {hidden: false})
-  const pause = breather({getContext: () => gl}, () => programs, () => {}, () => false, ms => told.push(ms)), link = async (many, ms) => { for (let i = 0; i < many; i++) programs.push(one()); took = ms; await pause() }
+  const pause = breather({getContext: () => gl}, () => programs, () => {}, () => false, ms => told.push(ms), (ms, pending) => namedWaits.push([ms, pending.slice()])), link = async (many, ms) => { for (let i = 0; i < many; i++) programs.push(one()); took = ms; await pause() }
   await link(20, 400); assert.deepEqual(told, [], "all that was built before the sea was there")
+  assert.equal(namedWaits[0][1].length, 20, "a shared fence is not silently treated as one program")
   await link(1, 90); await link(0, 90); await link(2, 5); assert.equal(told.length, 2, "a wait without a link says nothing"); assert.ok(told[0] >= 90 && told[0] < 100 && told[1] < 12, told)
-  took = 30; programs.push(one()); const waits = pause(); lost = true; await assert.rejects(waits); assert.equal(told.length, 2, "the card dropped the picture")
+  assert.deepEqual(namedWaits.map(x => x[1].length), [20, 1, 2]); assert.equal(namedWaits[1][1][0], programs[20]); assert.equal(namedWaits[2][1][0], programs[21])
+  took = 30; programs.push(one()); const waits = pause(); lost = true; await assert.rejects(waits); assert.equal(told.length, 2, "the card dropped the picture"); assert.equal(namedWaits.length, 3)
 })
 test("stall notes name recent work, forget stale work, and stop after forty even across reports", async () => {
   const {createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")

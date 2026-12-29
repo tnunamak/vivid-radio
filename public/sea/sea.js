@@ -58,7 +58,7 @@ export async function openSea(options, breathe) {
   catch (error) { for (const thing of owned.reverse()) try { thing.dispose?.() } catch { /* the rest goes all the same */ } throw error } // nobody holds the half-made sea: its workers and pictures go with it
   return r.value
 }
-function* making({canvas, width, height, scale, steady, comparedMs, work, idle, covered = () => false, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = []}) {
+function* making({canvas, width, height, scale, steady, comparedMs, work, warmTime, idle, covered = () => false, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = []}) {
   const q = QUALITY[quality], pace = createPace({phone: q.name === "phone", scale, steady, comparedMs})
   const renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: !patient}) // films read the canvas later. A page does not, and keeping it costs a copy of every picture
   { const gl = renderer.getContext(), send = gl.shaderSource; gl.shaderSource = (shader, text) => send.call(gl, shader, bare(text)) }
@@ -156,6 +156,10 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
   const hidden = new Map(), needs = new Map(), guests = new Set(), warm = createWarm(renderer); owned.push(warm); let gone = false
   const within = root => { const all = []; root.traverse(o => { if (o.material) all.push(o) }); return all }
   const sighted = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true } // some part has put it into the picture
+  const drawWarm = (o, lens, target, cold, who = owner(o)) => {
+    if (!warmTime) return warm.draw(o, lens, target)
+    return warmTime(who, cold, () => warm.draw(o, lens, target))
+  }
   const isReady = o => !o || !o.geometry.userData.uploading && [o.material].flat().every(m => renderer.properties.get(m).currentProgram?.isReady() ?? true)
   let resume, draining = false, joining = 0
   const finished = o => { if (!collecting && groups.has(o)) groups.get(o).left-- }
@@ -174,9 +178,9 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
     for (const o of hidden.keys()) { const t = dark?.of.get(o), stands = o => isReady(o) && isReady(t)
       if (room > 0 && o.met && !hidden.has(o.parent) && stands(o)) try { if (needs.has(o) && broken(o)) throw Error("Its program does not link")
         const look = warm.cold(o, post.scene), cast = t ? warm.cold(t, dark.map.target) : 0
-        if (look || cast) { if (Math.max(look, cast) === 2) { if (!fresh) continue; fresh-- } work?.("warm", owner(o)); if (look) warm.draw(o, camera, post.scene); if (cast) warm.draw(t, dark.map.cam, dark.map.target) }
+        if (look || cast) { if (Math.max(look, cast) === 2) { if (!fresh) continue; fresh-- } work?.("warm", owner(o)); if (look) drawWarm(o, camera, post.scene, look); if (cast) drawWarm(t, dark.map.cam, dark.map.target, cast, owner(o)) }
         room -= weight(o); free(o) } catch (error) { if (!needs.has(o)) throw error; refuse(o, error) } } }
-  const linked = (o, had) => work?.("shader", owner(o), () => namesOf(gl, renderer.info.programs, had)) // whoever listens asks for the names, or does not
+  const linked = (o, had) => work?.("shader", owner(o), () => namesOf(gl, renderer.info.programs, had), renderer.info.programs.slice(had)) // whoever listens asks for the names, or does not
   const meet = async (o, dark, breathe) => { // its picture and its shadow go to the card together: two waits for each thing would let the card idle
     const had = renderer.info.programs.length, t = dark?.of.get(o); try { compile(o, scene, camera, null) } catch (error) { if (!needs.has(o)) throw error; return refuse(o, error) } if (t) compile(t, dark.all, dark.map.cam, dark.map.target)
     if (renderer.info.programs.length > had) { linked(o, had); await breathe() }
@@ -232,7 +236,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, idle, 
           await hand([o], ...aside)
           if (gone) return
           const [, lens, target] = aside
-          if (warm.cold(o, target)) { work?.("warm", owner(o)); warm.draw(o, lens, target) }
+          const cold = warm.cold(o, target); if (cold) { work?.("warm", owner(o)); drawWarm(o, lens, target, cold) }
           finished(o)
         } else await meet(o, dark, pause)
         if (renderer.info.programs.length > before) line.linked()

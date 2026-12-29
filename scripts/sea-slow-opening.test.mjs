@@ -3,6 +3,14 @@ import assert from "node:assert/strict"
 import {createSlowOpening} from "../public/sea/slow-opening.js"
 import {createPreparation} from "../public/sea/pace.js"
 
+test("calm records its first begin and completion reason without changing motion", () => {
+  const built = createSlowOpening(); built.next(100, {stop: true, pending: true}); assert.equal(built.beganAt, 100)
+  built.next(400, {pending: false}); built.next(850, {pending: false}); assert.equal(built.done, true); assert.equal(built.reason, "built")
+  built.finish(); assert.equal(built.reason, "built")
+  const cap = createSlowOpening(); cap.next(100, {stop: true, pending: true}); cap.next(6100, {pending: true}); assert.equal(cap.reason, "cap")
+  const hand = createSlowOpening(); hand.next(100, {stop: true, pending: true}); hand.next(300, {pending: true, hand: true}); hand.next(400, {pending: true, hand: true}); assert.equal(hand.reason, "hand")
+  const never = createSlowOpening(); never.next(13000, {pending: true}); assert.equal(never.beganAt, null); assert.equal(never.reason, "wait")
+})
 test("one measured stop starts one eased, bounded opening, hand ends it and no stop never starts it", () => {
   const quiet=createSlowOpening()
   assert.equal(quiet.next(1000,{pending:true}).speed,1)

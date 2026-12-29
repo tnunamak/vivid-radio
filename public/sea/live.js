@@ -105,9 +105,17 @@ export function picturePlace(water, post) {
 
 /** How the device kept up, so a phone that struggles can be understood without asking its owner. Only numbers about pictures, the
  * name of the graphics chip and, when the sea stumbles, the text of that error: a new random number for every visit, no name, no song, nothing anybody wrote. Kept beside the visits to the phone games (play-records.js). One tap stops it for good. */
+// Numeric owner codes keep each pace row inside the station's existing record limits.
+const WARM_OWNERS = ["other", "sky", "light", "post", "director", "dive", "hand", "pulse", "hero", "garden", "life", "motes", "figure", "geometry", "morph", "portal", "dream", "song", "kit", "temple"]
+const shortName = s => typeof s === "string" && /^[0-9a-f]{8}$/.test(s)
 export function createReport({store, post, stoppable = () => true, clock = () => performance.now(), about = {}, card = () => {}, hex = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("")}) {
   const key = "jj-sea-quiet", visit = hex(), sums = {}, samples = {}, intervals = [0, 0, 0, 0], steps = [0, 0, 0, 0, 0], calls = [0, 0, 0], triangles = [0, 0, 0], places = [0, 0, 0, 0, 0], links = [0, 0, 0, 0, 0]; let quiet = false, n = 0, events = [], count = 0, worst = 0, since = clock(), size = 0, told = false, sawCanvas = false
   try { quiet = store?.getItem(key) === "1" } catch { /* private window */ }
+  const linkWaits = [], warmRuns = [], programNames = new WeakMap(), waited = new WeakSet()
+  let linkOmitted = 0, warmOmitted = 0, lastLinkAt = null, lastWarmAt = null, lastWarmMs = null, calmTold = false
+  // Forty rows at most, and the slow ones stay: a visit draws two hundred things once, nearly all of them at no cost. True when every row still has its place.
+  const keep = (rows, row, ms) => { if (rows.length < 40) { rows.push(row); return true } const least = rows.reduce((m, r, i) => r[ms] < rows[m][ms] ? i : m, 0); if (row[ms] > rows[least][ms]) { rows.splice(least, 1); rows.push(row) } return false }
+  const millis = v => Number.isFinite(v) && v >= 0
   const say = (what, more) => { if (!quiet && events.length < 200) events.push([Math.max(0, Math.round(clock())), what, ...(more ? [more] : [])]) }
   // Each event belongs to the window in which we observe it. A fence or a missed
   // refresh can cross a cut, so sum by actual pixels across windows.
@@ -137,7 +145,10 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
       say("pace", {pictures: count, worst: Math.round(worst), pixels: rows.length === 1 ? rows[0][0] : undefined, ...averages,
         intervals: intervals.slice(), stepCounts: steps.slice(), sizes: rows, queued, pageMs: page.length ? [percentile(.5), percentile(.95)] : undefined,
         drawCalls: renderSummary(calls), triangles: renderSummary(triangles), mainTriangles: renderSummary(main), shadowTriangles: renderSummary(shadows),
-        places: places.some(x => x) ? places.slice() : undefined, links: links.some(x => x) ? links.slice() : undefined, webgpu: card()})
+        places: places.some(x => x) ? places.slice() : undefined, links: links.some(x => x) ? links.slice() : undefined, webgpu: card(),
+        linkWaits: linkWaits.length ? linkWaits.splice(0) : undefined, linkOmitted: linkOmitted || undefined,
+        warmRuns: warmRuns.length ? warmRuns.splice(0) : undefined, warmOmitted: warmOmitted || undefined})
+      linkOmitted = warmOmitted = 0
     }
     if (sizes.size) links.fill(0); sizes.clear(); page.length = 0; main.fill(0); shadows.fill(0)
     for (const k in sums) sums[k] = samples[k] = 0
@@ -147,7 +158,21 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
   // the last submission of each kind across that pair, without logging normal frames.
   const work = {}, when = {}, named = [] // named: the last four shaders of the last two pictures, by their short names (warm.js)
   let picture = 0, stalls = 0, last = "", previous = null
-  const note = (kind, value = true, names) => { if (!quiet && stalls < 40) { work[kind] = value; when[kind] = picture; last = kind; if (names) { for (const name of names()) named.push([picture, name]); named.splice(0, named.length - 4) } } } // a page out of sight links many between two pictures
+  const note = (kind, value = true, names, programs) => {
+    if (quiet) return
+    if (kind === "shader" && programs?.length) lastLinkAt = clock()
+    if (stalls >= 40 && !programs?.length) return
+    let all = []
+    if (names) { try { const value = names(); if (Array.isArray(value)) all = value } catch { /* a note is not worth a picture */ } }
+    // A missing source cannot shift a short name onto the wrong program.
+    if (programs?.length && programs.length === all.length && all.every(shortName)) {
+      for (const [i, p] of programs.entries()) if (p && typeof p === "object") programNames.set(p, all[i])
+    }
+    if (stalls >= 40) return
+    work[kind] = value; when[kind] = picture; last = kind
+    for (const name of all) if (shortName(name)) named.push([picture, name])
+    named.splice(0, named.length - 4)
+  } // a page out of sight links many between two pictures
   const gap = (ms, now) => {
     const hidden = when.hidden === picture && previous !== null
     const elapsed = hidden ? now - previous : ms.every
@@ -155,6 +180,8 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
       const detail = {gap: Math.round(elapsed), last: hidden ? "hidden" : when[last] >= picture - 1 ? last : "none"}
       for (const kind in work) if (when[kind] >= picture - 1) detail[kind] = work[kind]
       if (named.length) detail.programs = named.map(([, name]) => name).join(" ")
+      if (lastLinkAt !== null && millis(now - lastLinkAt)) detail.linkAgo = Math.round(now - lastLinkAt)
+      if (lastWarmAt !== null && millis(now - lastWarmAt)) { detail.warmAgo = Math.round(now - lastWarmAt); detail.warmMs = lastWarmMs }
       say("stall", detail); stalls++
     }
     while (named.length && named[0][0] < picture) named.shift()
@@ -170,7 +197,35 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
     canvas(preserved) { if (!sawCanvas && typeof preserved === "boolean") { sawCanvas = true; say("canvas", {preserved: Number(preserved)}) } },
     /** How long the page waited for the card after a link, in ms: under 20, 40, 80, 160, more. One that the browser had kept from an earlier visit stands in the first
      * places. The wait holds what was left of the picture before, so a single one proves nothing. */
-    linked(ms) { if (!quiet) links[[20, 40, 80, 160, Infinity].findIndex(most => ms < most)]++ },
+    linked(ms) { if (!quiet && millis(ms)) links[[20, 40, 80, 160, Infinity].findIndex(most => ms < most)]++ },
+    // Each row is [wait ms, name as uint32, optional second name]. More than
+    // two programs on one fence are separate rows [ms, name, 0, total].
+    // That shared wait belongs to the queue, not exclusively to any shader.
+    linkWait(ms, pending = []) {
+      if (quiet || !millis(ms) || !Array.isArray(pending) || !pending.length) return
+      const all = []
+      for (const p of pending) {
+        if (!p || typeof p !== "object" || waited.has(p)) continue
+        const name = programNames.get(p)
+        if (shortName(name)) { waited.add(p); all.push(parseInt(name, 16)) }
+      }
+      const time = Math.round(ms)
+      if (pending.length <= 2 && all.length === pending.length) {
+        if (!keep(linkWaits, [time, ...all], 0)) linkOmitted++
+      } else for (const name of all) if (!keep(linkWaits, [time, name, 0, pending.length], 0)) linkOmitted++
+    },
+    // [owner code, 2 shader / 1 points, ms spent in the call itself].
+    warmed(owner, cold, ms) {
+      if (quiet || !millis(ms) || cold !== 1 && cold !== 2) return
+      lastWarmAt = clock() - ms; lastWarmMs = Math.round(ms)
+      if (!keep(warmRuns, [Math.max(0, WARM_OWNERS.indexOf(owner)), cold, lastWarmMs], 2)) warmOmitted++
+    },
+    calm(began, ended, why) {
+      if (quiet || calmTold || !millis(ended) || began !== null && (!millis(began) || began > ended)) return
+      calmTold = true
+      say("calm", {began: began === null ? null : Math.round(began), ended: Math.round(ended),
+        why: ["built", "cap", "hand", "other", "wait", "parallel"].includes(why) ? why : "other"})
+    },
     finished(pixels, spacing) {
       if (quiet) return
       const s = atSize(pixels); s.finished++
@@ -198,7 +253,7 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
       // A browser refuses to finish more than 64 KiB for a page that goes away. After a long welcome the oldest part leaves first, the rest with the next call.
       let many = 0, bytes = 200; while (many < events.length && (bytes += new TextEncoder().encode(JSON.stringify(events[many])).length + 1) <= 48000) many++
       const text = JSON.stringify({v: 1, visit, phone: visit, n: n++, events: events.splice(0, Math.max(1, many))}); try { post(text) } catch { /* the picture matters more */ } },
-    stop() { quiet = true; events = []; page.length = 0; try { store?.setItem(key, "1") } catch { /* for this visit then */ } },
+    stop() { quiet = true; events = []; page.length = linkWaits.length = warmRuns.length = 0; linkOmitted = warmOmitted = 0; try { store?.setItem(key, "1") } catch { /* for this visit then */ } },
   }
 }
 
@@ -341,7 +396,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   }
 
   // One piece of work, then a pause until the card has done it: other apps and the page's own buttons get their turn.
-  const breather = (canvas, programs, dropped, guest, linked) => { let last = performance.now(); const checked = new WeakSet(), left = new WeakSet() /* to the sea: programs that do not link and that only what joined it later wants */; return async small => {
+  const breather = (canvas, programs, dropped, guest, linked, linkWait = () => {}) => { let last = performance.now(); const checked = new WeakSet(), left = new WeakSet() /* to the sea: programs that do not link and that only what joined it later wants */; return async small => {
     if ((small === true || small === "sums") && performance.now() - last < 12) return
     if (small === "sums") { await new Promise(done => setTimeout(done)); last = performance.now(); return } // nothing was drawn: the card need not be asked, and it is busy with the first shaders
     // Only inspect links submitted BEFORE this fence. The page can draw
@@ -359,7 +414,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       if (gl.getSyncParameter(mark, gl.SYNC_STATUS) === gl.SIGNALED) { ready = true; break }
     }
     if (mark) gl.deleteSync(mark)
-    if (ready && pending?.length && pending.length < 3) linked(performance.now() - from) // a thing and its shadow. More than that waited for this pause from before the sea was there
+    if (ready && pending?.length) { const ms = performance.now() - from; if (pending.length < 3) linked(ms); linkWait(ms, pending) } // the old histogram counts a thing and its shadow
     if (linkingCanvas === canvas) linkingCanvas = null
     if (gl?.isContextLost()) { dropped(); throw Error("The graphics card dropped the picture") }
     if (ready && pending) for (const p of pending) if (p.program && p.isReady()) {
@@ -434,12 +489,12 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       return later()
     }
     const dropped = () => { if (asleep()) return; if (!noticed && !lost && !over() && !inGame() && (!kept || canvas === next)) failed(true); noticed = true }
-    const pause = breather(next, () => made?.renderer.info.programs, dropped, p => made.guest(p), report.linked), breathe = async small => { await pause(small); if (gpu) await webgpu.wakes() }, key = id, planned = !!rows, from = place()
+    const pause = breather(next, () => made?.renderer.info.programs, dropped, p => made.guest(p), report.linked, gpu ? undefined : report.linkWait), breathe = async small => { await pause(small); if (gpu) await webgpu.wakes() }, key = id, planned = !!rows, from = place()
     if (gpu) await webgpu.give(next)
     // Before Listen the song is paused, but the jellyfish is already
     // swimming. Only a hidden page can spend whole frames preparing it.
     const last = canvas, idle = last ? null : () => document.hidden
-    made = await openSea({canvas: next, width, height, scale, steady, comparedMs, work: (...words) => { if ((words[0] === "shader" || words[0] === "warm") && kept && world === made) preparedAgo = 0; return report.work(...words) }, idle, covered: () => $("tune")?.style.display !== "none" /* the welcome lies over the picture */, quality: weak ? "phone" : "strong",
+    made = await openSea({canvas: next, width, height, scale, steady, comparedMs, work: (...words) => { if ((words[0] === "shader" || words[0] === "warm") && kept && world === made) preparedAgo = 0; return report.work(...(gpu ? words.slice(0, 3) : words)) }, warmTime: gpu ? undefined : (who, cold, draw) => { const at = performance.now(); try { return draw() } finally { report.warmed(who, cold, performance.now() - at) } }, idle, covered: () => $("tune")?.style.display !== "none" /* the welcome lies over the picture */, quality: weak ? "phone" : "strong",
       seed, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : [seen.today(), ...seen.read(store)], doors: games?.parts}, breathe) // the same song built again opens the same way
     if (lost || over()) { made.dispose(); return }
     report.say("made", {heard, ...(!key && {seed})}); // never the number of a song: a report names none
@@ -456,7 +511,8 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       next.addEventListener("webglcontextlost", event => { if (next !== canvas) return; event.preventDefault(); if (asleep()) return; dropped(); stop() })
       report.canvas(made.renderer.getContext().getContextAttributes()?.preserveDrawingBuffer); doors?.built(made, next); river?.built(made, next)
       world = made; kept = true; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); building = false; resetMotionClock(); scoreRows.reset(firstRows, firstIndex);
-      openingMotion = !last && !gpu && !made.renderer.getContext().getExtension("KHR_parallel_shader_compile") ? createSlowOpening() : null; firstPictureAt = performance.now(); realFrame = firstPictureAt; openingSong = id; preparedAgo = Infinity; remember(); opened(); wake()
+      recordCalm(performance.now(), true)
+      openingMotion = !last && !gpu && !made.renderer.getContext().getExtension("KHR_parallel_shader_compile") ? createSlowOpening() : null; firstPictureAt = performance.now(); if (!gpu && !calmTrace) calmTrace = {motion: openingMotion, at: firstPictureAt, why: last ? "other" : openingMotion ? "wait" : "parallel"}; realFrame = firstPictureAt; openingSong = id; preparedAgo = Infinity; remember(); opened(); wake()
       const gl = made.renderer.getContext()
       const since = !last && light?.dataset?.since
       report.say("lead", {chip: String(chipOf(gl)).slice(0, 120), parallel: !!gl.getExtension("KHR_parallel_shader_compile"),
@@ -495,7 +551,15 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const clock = createWorldClock()
   let openingMotion = null, firstPictureAt = 0, openingSong = "", preparedAgo = Infinity /* pictures since the last shader went to the card. Its stop often shows only in the gap of the picture after next */, realFrame = null, motionFrame = null, lastSpeed = 1, unlit = 0 // unlit: the part of a sixtieth that the light which uncovers the world is still owed
   function resetMotionClock() { clock.reset(); realFrame = motionFrame = null; lastSpeed = 1; unlit = 0 }
-  function endOpening() { openingMotion?.finish(); world?.rushPreparation(false); preparedAgo = Infinity }
+  let calmTrace = null
+  function recordCalm(now, replaced = false) {
+    if (!calmTrace) return
+    const {motion, at, why} = calmTrace
+    if (motion?.beganAt !== null && motion?.beganAt !== undefined) {
+      if (motion.done || replaced) report.calm(at + motion.beganAt, now, motion.done ? motion.reason : "other")
+    } else if (now >= 20000) report.calm(null, now, motion?.reason ?? why)
+  }
+  function endOpening() { openingMotion?.finish(); recordCalm(performance.now()); world?.rushPreparation(false); preparedAgo = Infinity }
   const lensRow = $("lensBtn").closest(".settings-row"); lensRow.hidden = true // the sea has one lens
   // The old world's ways of moving do not hold here, so the help and the hint say what does.
   const touch = matchMedia("(pointer: coarse)").matches, ways = $("gestures"), oldWays = ways.innerHTML; let hint = null
@@ -588,6 +652,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
         eligible: !changedSong && !reduced.matches && !document.hidden && !river?.on && !webgpu?.on && !window.drawJamFilm
       })
     }
+    recordCalm(now)
     preparedAgo++
     world.rushPreparation(move.rush)
     // The scheduling/picture gap is wall time; only world travel takes fewer
