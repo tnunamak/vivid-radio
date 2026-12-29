@@ -47,7 +47,7 @@ export function create(ctx) {
     small.parties.forEach((p, i) => { const k = Math.floor(i / 3); p.on = !sleep && !cast.low && (i % 3 === 2 ? !great.whale.out && !cast.back && k === big : i % 3 === T % 2 ? k === (T * 2 + 3) % kinds : more && k === (T * 2 + 4) % kinds) })
     // the swarm of torn silk is for the loud: called by a burst, a while after the song began, soon gone, and never while a wonder arrives
     const wonder = (ctx.water.stage?.id ?? -1) !== -1 && (ctx.water.stage.focus === "wonder" || ctx.water.stage.focus === "meet"), off = sleep || cast.back || wonder || cast.low
-    cast.swarm = off ? 0 : b > .5 && t > 15 && bold > -.5 ? 11 : Math.max(0, (cast.swarm ?? 0) - dt); schools.forEach(s => { s.hurry = wonder || cast.low; s.on = cast.swarm > 0 })
+    cast.swarm = off ? 0 : b > .5 && (frame.songAge ?? t) > 15 && bold > -.5 ? 11 : Math.max(0, (cast.swarm ?? 0) - dt); schools.forEach(s => { s.hurry = wonder || cast.low; s.on = cast.swarm > 0 })
   }
   const was = [] // the light spreads: far ones follow the near ones by a third of a second
   return {

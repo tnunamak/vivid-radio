@@ -9,6 +9,18 @@ import {dreamMesh, dreams} from "./life-dream.js"
 const temper = {moth: "bold", plume: "mate", silk: "mate", petal: "shy", bone: "wary"}
 const OUT = 30, ways = ["ring", "file", "cloud", "spiral"]
 
+// The drawn right axis comes from crossing the heading with world up.
+// At either pole that axis collapses, so keep a small horizontal component.
+export function keepPartyPitch(dir, before) {
+  const limit = .97
+  if (Math.abs(dir.y) <= limit) return
+  let x = dir.x, z = dir.z, flat = Math.hypot(x, z)
+  if (flat < 1e-6) { x = before.x; z = before.z; flat = Math.hypot(x, z) }
+  if (flat < 1e-6) { x = 1; z = 0; flat = 1 }
+  const ring = Math.sqrt(1 - limit * limit)
+  dir.set(x * ring / flat, Math.sign(dir.y) * limit, z * ring / flat)
+}
+
 export function createParties(ctx, glow, spare_ = {}) { // spare_: how many more of a kind others will ask to have drawn
   const {THREE, random, water, quality: q} = ctx, object = new THREE.Group(), fine = q.detail > .8, V3 = () => new THREE.Vector3()
   const between = (a, b) => a + (b - a) * random(), parties = [], kinds = []
@@ -99,6 +111,7 @@ export function createParties(ctx, glow, spare_ = {}) { // spare_: how many more
           f.vel.lerp(to, dt * (p.huge > 1 ? .7 : 1.7)); f.pos.addScaledVector(f.vel, dt)
           const v = f.vel.length(), drive = Math.min(1.6, .3 + v / (k.speed * 1.6)); f.drive += (drive - f.drive) * dt * 2; f.phase += dt * (1 - .85 * f.fold) * k.rate / Math.sqrt(p.huge) * (.55 + .75 * f.drive)
           old.copy(f.dir); if (v > .03) { want.copy(f.vel).divideScalar(v); want.y = Math.max(-.8, Math.min(.8, want.y)) * (k.speed < .4 && !p.world ? .5 : 1); if (f.eye > .01) { e1.copy(L).sub(f.pos).normalize(); e1.y = Math.max(-.8, Math.min(.8, e1.y)); want.lerp(e1, f.eye) } f.dir.lerp(want.normalize(), Math.min(1, dt * (p.huge > 1 ? .8 : 1.9) * Math.min(1, v / k.speed + .25))).normalize() }
+          if (Math.abs(f.dir.y) > .97) keepPartyPitch(f.dir, old)
           side.crossVectors(f.dir, up).normalize(); const yaw = old.sub(f.dir).dot(side) / -dt; f.turn += (Math.max(-1.1, Math.min(1.1, yaw * .85)) - f.turn) * dt * 3
           let roll = 0; if (p.world && !visiting) { want.set(f.pos.x - p.world.x, f.pos.y - p.world.y, f.pos.z - p.world.z); e1.crossVectors(side, f.dir); roll = Math.atan2(want.dot(side), want.dot(e1)) } // its down is the middle of its world
           let turnTo = roll - f.lean; turnTo -= Math.round(turnTo / 6.2832) * 6.2832; f.lean += turnTo * Math.min(1, first || lost ? 1 : dt * 1.6); f.bank = f.lean + f.turn * .4

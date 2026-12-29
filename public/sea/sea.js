@@ -118,7 +118,8 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, warmTi
     ctx.arrival = (at, reach) => { // until the lead can be so near to a place, at the speed of a brisk ride
       const s = (at.distanceTo(frame.lead.position) - reach) / 5; return s < 12 ? Math.max(1, s) : Infinity }
   }
-  const frame = {t: 0, dt: 1 / 60, n: 0, music: SILENCE, life: dial, dial, camera,
+  let songStart = 0
+  const frame = {t: 0, songAge: 0, dt: 1 / 60, n: 0, music: SILENCE, life: dial, dial, camera,
     lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
   owned.push({dispose: ctx.make.stop})
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null; if (lit) owned.push(lit) // before the parts: it adds its words to water.glsl
@@ -298,7 +299,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, warmTi
   // One sixtieth of a second. Only a patient sea's first one stops on the way, where a part has much to build for the first picture.
   function* stepping(music) {
     uncover()
-    frame.music = music; frame.n++; frame.t = frame.n / 60; water.uniforms.uTime.value = frame.t
+    frame.music = music; frame.n++; frame.t = frame.n / 60; frame.songAge = frame.t - songStart; water.uniforms.uTime.value = frame.t
     const u = water.uniforms, ease = (a, b) => a + (b - a) * .25
     u.uKick.value = Math.max(u.uKick.value * .9, music.hitKick); u.uSwell.value = Math.max(u.uSwell.value * .96, music.hitSwell)
     u.uLow.value = ease(u.uLow.value, music.low); u.uAir.value = ease(u.uAir.value, music.air); u.uPres.value = ease(u.uPres.value, music.pres)
@@ -334,7 +335,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, warmTi
     /** Has nobody but what joined later a use for this program? Two materials with the same text share one. The page leaves it to the sea if it does not link. */
     guest(p) { let n = 0; for (const m of guests) if (renderer.properties.get(m).programs?.get(p.cacheKey) === p) n++; return n > 0 && n === p.usedTimes },
     get record() { return water.record }, // {seed, history, opening, next}: keep next for this listener, there from the first step
-    next(plan, history) { songAt = frame.t + .5; if (history) water.history = [...history]; water.heard = heardIn(plan); water.ends = frame.t + plan.length / 60; water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})); if (doors) water.beats = beatsFrom(plan).map(t => t + frame.t) }, // call before the first step of the next song: the world goes on, only the releases are new
+    next(plan, history) { songStart = frame.t; frame.songAge = 0; songAt = frame.t + .5; if (history) water.history = [...history]; water.heard = heardIn(plan); water.ends = frame.t + plan.length / 60; water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})); if (doors) water.beats = beatsFrom(plan).map(t => t + frame.t) }, // call before the first step of the next song: the world goes on, only the releases are new
     step(music = SILENCE) { tries++; try { for (const _ of stepping(music)); } catch (error) { suspect(error); failed(error) } },
     /** The first step and all that the first picture needs, in small pieces. For openSea only. */
     async begin(music, breathe, show, say) { frame.greeting = !!show; for (const small of stepping(music)) await breathe(small); await this.ready(breathe, show, say) },

@@ -212,7 +212,7 @@ function weather(roll, song) { // song() = {n, blue, darks}: its number, whether
 
 // Which family a wonder belongs to. Every song has its own running order of them, so that no two songs open on, or build to, the same.
 const familyOf = w => typeof w.id === "number" ? ["", "", w.id % 2 ? "stairs" : "rooms", "dream", "portal", "morph"][Math.floor(w.id / 1e11)] ?? "other" : /^figure/.test(w.id) || w.radius > 40 ? "giant" : w.radius > 24 ? "stairs" : "rooms"
-// THE FIRST ACT. Every song begins with one of five moves, each with one great turn on the music, after which the picture is another one:
+// THE FIRST ACT. The first song of a visit begins with one of five moves; later songs are swum to, for the world goes on. Each move has one great turn on the music, after which the picture is another one:
 //   near     we begin against its skin, it overflows the picture; then the lens falls far back and it is vast
 //   far      a mote before an enormous place; then the lead goes in and the lens falls after it
 //   inside   we begin in its hollow; then the lead shoots out towards us and what we were in stands behind it

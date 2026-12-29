@@ -19,7 +19,7 @@ export function createHost(ctx, dreams) {
   const place = (f, L, view, r) => { const wide = random() < .8 ? 1 : 3, x = between(-1, 1) * wide * (.35 + .65 * view.wide), y = between(-.62, .62) * wide; return to.copy(view.B).addScaledVector(view.R, x).addScaledVector(view.U, y).normalize().multiplyScalar(r) }
   let begun = false
   const COMPANY = [], byKind = ["moth", "silk", "plume", "bone"].map(k => list.filter(f => f.kind === k && f.long > .6 && f.long < 3.2)); for (let i = 0; COMPANY.length < 14 && i < 40; i++) { const f = byKind[i % 4][Math.floor(i / 4) * 5 % Math.max(1, byKind[i % 4].length)]; if (f && !COMPANY.includes(f)) COMPANY.push(f) }
-  COMPANY.forEach((f, i) => { f.star = {i, x: between(-1, 1), y: (i % 2 ? 1 : -1) * between(.12, .74), way: i % 4 < 2 ? 1 : -1, pace: between(.15, .27), share: between(.055, .105), close: 1, last: V3(), dash: 0} })
+  COMPANY.forEach((f, i) => { f.star = {i, x: between(-1, 1), y: (i % 2 ? 1 : -1) * between(.12, .74), way: i % 4 < 2 ? 1 : -1, pace: between(.15, .27), share: between(.055, .105), close: 1, pull: 0, glide: 0, last: V3(), dash: 0} })
   const R = V3(), U = V3(), B = V3(), eye = V3(), pull = V3(), go = V3(); let lx = 0, ly = 0, lr = .3, tan = .47, wideness = 1.78, seen = false, active = 0
   // where a member of the company should be now
   function seat(f, dt, n, loud) {
@@ -28,7 +28,8 @@ export function createHost(ctx, dreams) {
     else { const out = (s.x < 0 ? -1 : 1) * 1.14; s.x += Math.max(-.5 * dt, Math.min(.5 * dt, out - s.x)); s.way = -Math.sign(out); s.dash = 1.05 + .5 * f.at } // called, it darts in and settles to its own pace
     const depth = Math.max(f.long / (2 * tan * .118), f.long / (2 * tan * s.share) * s.close) * far; let y = s.y + .07 * Math.sin(f.phase * .31 + f.a)
     const dx = (s.x - lx) * wideness; if (Math.abs(dx) < lr * 1.5) { const h = lr * 1.25 * Math.sqrt(1 - (dx / (lr * 1.5)) ** 2), up = s.y >= ly ? 1 : -1; if ((y - ly) * up < h) y = ly + up * h } // over or under the lead
-    if (water.clear && (n + s.i) % 12 === 0) { let open = 9; for (const k of [.35, .55, .75, .9, 1]) { const d = depth * k; pull.copy(eye).addScaledVector(B, d).addScaledVector(R, s.x * d * tan * wideness).addScaledVector(U, y * d * tan); open = Math.min(open, water.clear(pull.x, pull.y, pull.z)) } s.close = open < .5 + f.long * .5 ? Math.max(.4, s.close * .88) : Math.min(1, s.close * 1.02) } // before what is solid, not behind it
+    if (water.clear && (n + s.i) % 12 === 0) { let open = 9; for (const k of [.35, .55, .75, .9, 1]) { const d = depth * k; pull.copy(eye).addScaledVector(B, d).addScaledVector(R, s.x * d * tan * wideness).addScaledVector(U, y * d * tan); open = Math.min(open, water.clear(pull.x, pull.y, pull.z)) } const need = .5 + f.long * .5; s.pull = open < need ? -.65 : open > need * 1.5 ? .1 : 0 } // before what is solid, not behind it
+    s.glide += (s.pull - s.glide) * Math.min(1, dt * 4); s.close = Math.min(1, Math.max(.4, s.close * (1 + s.glide * dt))) // it comes nearer in one glide: in steps, and back again, it would shake on the spot
     return pull.copy(eye).addScaledVector(B, depth).addScaledVector(R, s.x * depth * tan * wideness).addScaledVector(U, y * depth * tan)
   }
   return {
@@ -60,7 +61,7 @@ export function createHost(ctx, dreams) {
         old.copy(f.pos).sub(L); const al = old.dot(sight); if (al > 0 && al < len + 9) { old.addScaledVector(sight, -al); const e = old.length(), room = 4.5 + f.long * 1.2; if (e < room) to.addScaledVector(old, (room - e) / Math.max(e, .1) * 2.4) }
         // A distant swimmer ignores walls. Looking one up there can build a whole list of distant worlds for nothing.
         if (water.clear && (n + i) % 10 === 0) { const room = .8 + f.long * .7, s = .8, c = d < 40 ? water.clear(f.pos.x, f.pos.y, f.pos.z) : room; f.push = 0; if (c < room) { f.push = Math.min(4, room - c); (f.wall ??= V3()).set(water.clear(f.pos.x + s, f.pos.y, f.pos.z) - c, water.clear(f.pos.x, f.pos.y + s, f.pos.z) - c, water.clear(f.pos.x, f.pos.y, f.pos.z + s) - c); if (f.wall.lengthSq() > 1e-6) f.wall.normalize() } }
-        if (f.push) to.addScaledVector(f.wall, f.push * 1.5)
+        if (f.wall) to.add((f.shove ??= V3()).lerp(old.copy(f.wall).multiplyScalar((f.push ?? 0) * 1.5), Math.min(1, dt * 5))) // the wall is felt six times a second, the push must not come in six knocks
         f.vel.lerp(to, Math.min(1, dt * (f.star ? 7 : 1.3))); f.pos.addScaledVector(f.vel, dt); const v = f.vel.length(); f.drive += (Math.min(1.5, .35 + v * .16) - f.drive) * dt * 2; f.phase += dt * f.rate * (.6 + .7 * f.drive)
         old.copy(f.dir); if (v > .05) { to.copy(f.vel).divideScalar(v); to.y = Math.max(-.8, Math.min(.8, to.y)); f.dir.lerp(to, Math.min(1, dt * 1.6)).normalize() } side.crossVectors(f.dir, up).normalize(); const yaw = old.sub(f.dir).dot(side) / -dt; f.turn += (Math.max(-1, Math.min(1, yaw * .8)) - f.turn) * dt * 2.5; f.bank = f.turn * .5
         const x = Math.min(1, Math.max(0, (EDGE - f.pos.distanceTo(L)) / FADE)); f.show = x * x * (3 - 2 * x)
