@@ -5,6 +5,8 @@
 import {openSea, SILENCE} from "./sea.js"
 import {createScoreRows, alignScore} from "./score-rows.js"
 import {createSlowOpening} from "./slow-opening.js"
+import {createAhead} from "./ahead.js"
+import {nameOf} from "./warm.js"
 
 const NORMAL_MOTION = Object.freeze({speed: 1, rush: false})
 const API = "/api/direction-v1/", RETRY = [4000, 15000, 30000, 60000], HZ = 60
@@ -377,6 +379,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     stoppable: () => $("tune")?.style.display === "none", // the welcome covers the settings until somebody listens
     post: text => fetch("/play/api/trace", {method: "POST", headers: {"content-type": "application/json"}, body: text, keepalive: true}).catch(() => {})})
   adapter?.then(answer => report.say("webgpu", answer))
+  const ahead = tries || !store ? null : createAhead({worker: window.__seaAhead, flags: store, nameOf, say: report.say}) // what this browser did not keep is built first in the next visit
   let shown = "", before = [] // the recording whose opening is already remembered, and what had been seen before it
   const remember = () => { if (id && world.record) { shown = id; before = world.record.history; seen.keep(store, world.record.next) } }
 
@@ -489,7 +492,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       return later()
     }
     const dropped = () => { if (asleep()) return; if (!noticed && !lost && !over() && !inGame() && (!kept || canvas === next)) failed(true); noticed = true }
-    const pause = breather(next, () => made?.renderer.info.programs, dropped, p => made.guest(p), report.linked, gpu ? undefined : report.linkWait), breathe = async small => { await pause(small); if (gpu) await webgpu.wakes() }, key = id, planned = !!rows, from = place()
+    const pause = breather(next, () => made?.renderer.info.programs, dropped, p => made.guest(p), report.linked, gpu ? undefined : (ms, pending) => { report.linkWait(ms, pending); ahead?.waited(ms, pending, next.getContext("webgl2")) }), breathe = async small => { await pause(small); if (gpu) await webgpu.wakes() }, key = id, planned = !!rows, from = place()
     if (gpu) await webgpu.give(next)
     // Before Listen the song is paused, but the jellyfish is already
     // swimming. Only a hidden page can spend whole frames preparing it.
@@ -504,7 +507,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
         if (lost || leaving || over()) throw Error("Another picture is already on show or on its way")
         if (made.renderer.getContext().isContextLost()) { dropped(); throw Error("The graphics card dropped the picture") }
       }
-      check(); if (gpu) await webgpu.whole(() => made.draw()); else made.draw(); await breathe(); check()
+      check(); ahead?.enough(); if (gpu) await webgpu.whole(() => made.draw()); else made.draw(); await breathe(); check()
       fitCanvas(made, next) // the phone can turn while the first picture is being prepared
       next.id = "abyss"; showCanvas(next)
       made.draw(); check() // a canvas that joins the page starts empty
@@ -525,7 +528,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (leaving || over()) return
     arriving = false; cut = true; since0 = 0; report.part(); report.say("whole") // cut: the phone may have been turned meanwhile
     resting = !last; restBy = performance.now() + 15000
-    const settled = () => { if (world === made) { resting = false; report.part(); report.say("rest"); match(made) } }
+    const settled = () => { if (world === made) { ahead?.rest(); resting = false; report.part(); report.say("rest"); match(made) } }
     if (!last) setTimeout(() => { if (world === made) match(made) }, 25000) // a phone may need minutes to come to rest: then the match does not wait for that. Its pictures are counted for five seconds more
     if (last) settled()
     else await made.rest(breathe, settled).catch(() => { if (world === made && gone !== next) fall() })

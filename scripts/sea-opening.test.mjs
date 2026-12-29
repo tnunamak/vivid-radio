@@ -11,6 +11,7 @@ import player from "../player-page.js"
 import {createPace} from "../public/sea/pace.js"
 import {createScoreRows, alignScore} from "../public/sea/score-rows.js"
 import {createSlowOpening} from "../public/sea/slow-opening.js"
+import {createAhead} from "../public/sea/ahead.js"
 
 const html = readFileSync("public/index.html", "utf8")
 const files = [...html.matchAll(/(?:src|href)="(\/[^"]+\.js(?:\?v=\d+)?)"/g)].map(m => m[1])
@@ -247,7 +248,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     }
     const window = {console, document: {querySelector: () => null, body: {appendChild: noop, classList: {contains: () => false}}, createElement: element, addEventListener(name, f) { if (name === "visibilitychange") turned = f }},
       innerWidth: 1100, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({matches: fault.startsWith("closed")}),
-      location: {hostname: fault === "webgpu" || fault.startsWith("gpu") ? "localhost" : "jellyfishjam.vivid.fish", search: fault === "closed2" ? "?gpu=careful" : ["webgpu", "closed"].includes(fault) ? "?gpu=1" : fault.startsWith("gpu") ? "?gpu=1&sea=play" : ["game", "late", "anew"].includes(fault) ? "?sea=play" : ""}, theDoors: {parts: {}, createDoors: () => doors}, openDoor: async () => (gpuAsked++, {openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {gpu: {requestAdapter: async () => { cardAsked++; return null }}}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {}, createScoreRows, alignScore, createSlowOpening,
+      location: {hostname: fault === "webgpu" || fault.startsWith("gpu") ? "localhost" : "jellyfishjam.vivid.fish", search: fault === "closed2" ? "?gpu=careful" : ["webgpu", "closed"].includes(fault) ? "?gpu=1" : fault.startsWith("gpu") ? "?gpu=1&sea=play" : ["game", "late", "anew"].includes(fault) ? "?sea=play" : ""}, theDoors: {parts: {}, createDoors: () => doors}, openDoor: async () => (gpuAsked++, {openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {gpu: {requestAdapter: async () => { cardAsked++; return null }}}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {}, createScoreRows, alignScore, createAhead, nameOf: () => "00000000", createSlowOpening,
       localStorage: {getItem: () => "1"}, addEventListener(name, f) { if (name === "resize") resize = f; if (name === "jam:world-wake") stir = f }, createWorldClock: () => ({reset: noop, advance: () => ({steps: 1, elapsed: interval})}),
       requestAnimationFrame(f) { turn = f; return 1 }, cancelAnimationFrame: noop,
       setTimeout(f, ms) { if (ms === 60 && fault === "early") release = f; else if (!ms || ms === 60 || ms === 50 || ms === 250) queueMicrotask(f) }, clearTimeout: noop}
