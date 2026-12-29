@@ -17,6 +17,7 @@ const crypto = require("crypto");
 const { execFile, execFileSync } = require("child_process");
 
 // ---------------------------------------------------------------- config
+const queuePolicy = require("./queue-policy");
 const CONFIG = {
   port: parseInt(process.env.PORT || "3000", 10),
   dataDir: process.env.DATA_DIR || path.join(__dirname, "runtime"),
@@ -41,6 +42,7 @@ const CONFIG = {
   historyLimit: 60,
   eventLimit: 80,
 };
+CONFIG.idleQueueTarget = queuePolicy.idleTarget(CONFIG.queueTarget, process.env.IDLE_QUEUE_TARGET);
 
 // A production fingerprint follows a recording through replays and upgrades.
 // Include the station glue conservatively. A UI-only change cannot change it.
@@ -517,8 +519,8 @@ async function postProcess(flacPath, quiet=false) {
 }
 
 // ---------------------------------------------------------------- presence
-// The station only spends gateway cycles, and only runs its clock, while somebody
-// is tuned in. A listener who returns within the grace window finds the shared
+// The station only runs its clock while somebody is tuned in. Optional
+// stocking fills the fresh queue while the clock is held. A listener who returns within the grace window finds the shared
 // clock where it would have been; after a longer absence the clock was frozen.
 const hasListeners = (now = Date.now()) => now - lastSeen < CONFIG.idleGraceMs;
 function holdIdleClock(now) {
@@ -782,10 +784,10 @@ let measuredAt = Date.now();
 setInterval(() => {
   const now = Date.now();
   // Include writing failures, backoff and all finishing work, count overlap once.
-  if (generating || (ahead && !ahead.ready) || (hasListeners(now) && state.queue.length < CONFIG.queueTarget))
+  if (generating || (ahead && !ahead.ready) || queuePolicy.demand(CONFIG, hasListeners(now), state.queue.length))
     production.activeMs += Math.max(0, now - measuredAt);
   measuredAt = now;
-  if (!hasListeners(now) && ahead && !ahead.ready) discardDraft();
+  if (!hasListeners(now) && ahead && !ahead.ready && !queuePolicy.demand(CONFIG, false, state.queue.length)) discardDraft();
 }, 1000);
 
 function discardDraft() {
@@ -886,7 +888,7 @@ async function recordTrack(cancel, tuning) {
     prepared = await slot.result;
     if (ahead === slot) ahead = null;
     if (cancel.aborted || !wanted(tuning)) return;
-    if (!hasListeners()) {
+    if (!hasListeners() && !queuePolicy.demand(CONFIG, false, state.queue.length)) {
       if (prepared) journal.append("discarded",tuning,prepared.attempt,{reason:"idle"});
       return;
     }
@@ -897,8 +899,9 @@ async function recordTrack(cancel, tuning) {
     ? `Writing "${song.title}" (${Math.floor(targetLen / 60)}:${String(targetLen % 60).padStart(2, "0")}) — ${song.note}`
     : `Writing "${song.title}"`);
 
-  // Check presence again after writing, before spending a render.
-  if (!hasListeners()) return journal.append("discarded",tuning,attempt,{reason:"idle"});
+  // The admitted recording may finish if a listener arrives; otherwise
+  // record only while idle stocking still needs a song.
+  if (!hasListeners() && !queuePolicy.demand(CONFIG, false, state.queue.length)) return journal.append("discarded",tuning,attempt,{reason:"idle"});
   try {
     await finishTrack(tuning, song, attempt, cancel);
   } catch(error) {
@@ -1089,11 +1092,14 @@ async function engineLoop() {
     try {
       // Reserve the slot across asynchronous writing, rendering and transcription.
       // Only fresh songs count: archive backfill must never starve generation.
-      if (!hasListeners()) {
-        setStage("paused", "no one is tuned in", lastSeen ? lastSeen + CONFIG.idleGraceMs : Date.now());
-      } else if (generating || state.queue.length + inFlight >= CONFIG.queueTarget) {
+      const listening = hasListeners();
+      tuning = line.ready();
+      const needsSong = queuePolicy.demand(CONFIG, listening, state.queue.length, inFlight, tuning);
+      if (!listening && !needsSong) {
+        setStage("paused", queuePolicy.stockEnabled(CONFIG) ? "songs are ready for the next listener" : "no one is tuned in", lastSeen ? lastSeen + CONFIG.idleGraceMs : Date.now());
+      } else if (generating || !needsSong) {
         if (!generating) setStage("idle", "the studio queue is full");
-      } else if (maintenance.closed() || !(tuning = line.ready())) {
+      } else if (maintenance.closed() || !tuning) {
         // A single failure keeps its own status until the next try.
         if (maintenance.away()) rest();
       } else {
@@ -1102,7 +1108,7 @@ async function engineLoop() {
         inFlight++;
         generation = new AbortController();
         lastError = null;
-        setStage("starting", "picking the next record");
+        setStage("starting", listening ? "picking the next record" : "stocking songs for the next listener");
         const completed = production.completed;
         const {signal} = generation;
         try { await maintenance.start("a song", () => generateTrack(signal, tuning)); } finally { inFlight--; }
@@ -1261,8 +1267,8 @@ function studioReport(now, upcoming, shift) {
   const ready = upcoming.filter((u) => !u.reserve).length;
   const base = { stage: studio.stage, since: studio.since, detail: studio.detail };
   // the loop re-labels the studio every few seconds; a lapsed audience is visible sooner
-  if (!generating && !hasListeners(now)) {
-    Object.assign(base, { stage: "paused", detail: "no one is tuned in",
+  if (!generating && !hasListeners(now) && !queuePolicy.demand(CONFIG, false, ready)) {
+    Object.assign(base, { stage: "paused", detail: queuePolicy.stockEnabled(CONFIG) ? "songs are ready for the next listener" : "no one is tuned in",
       since: studio.stage === "paused" ? studio.since : (lastSeen ? lastSeen + CONFIG.idleGraceMs : now) });
   }
   return {
@@ -1275,7 +1281,7 @@ function studioReport(now, upcoming, shift) {
       lastIssue: production.lastIssue,
     },
     ready,                                   // fresh songs queued by the studio
-    target: CONFIG.queueTarget,              // fresh songs the studio keeps queued
+    target: queuePolicy.targetFor(CONFIG, hasListeners(now)), // active or idle fresh-song threshold
     backfill: upcoming.length - ready,       // archive songs filling the reserve
     reserve: { ready: upcoming.length, target: CONFIG.reserveTarget },
     audience: hasListeners(now),
@@ -1451,6 +1457,8 @@ function retune(text, by, influence, who) {
   // the displaced track for replay just like a skip before airtime.
   // During a break, or behind others, no song for this request is coming to take that
   // place yet. A song somebody was promised never leaves the queue unheard.
+  // Songs stocked for the old tuning go too: they stay in the archive, and the station
+  // does not fall back to the old sound after one song of the new one.
   while (!resting && !state.owed.length && state.queue.length >= CONFIG.queueTarget) {
     const last = state.queue.findLastIndex(q => !trackInfo(q)?.promised);
     if (last < Math.min(1, CONFIG.queueTarget - 1)) break;

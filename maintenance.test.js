@@ -255,6 +255,19 @@ async function station(t, {state = {}, library = 12, gate = () => null, env = {}
 }
 
 describe("the station through a break", {concurrency: true}, () => {
+  test("nobody listens: the studio stocks up to its number and stops; a listener hears those undisturbed; a request still plays next", {timeout: 240000}, async t => {
+    const r = await station(t, {env: {QUEUE_TARGET: "2", IDLE_QUEUE_TARGET: "4"}, state: {directive: {text: "Slow waltz, instrumental only", at: 1, influence: 35}}});
+    const look = async () => (await r.api("/api/state?preview=1")).body, renders = () => r.log.filter(x => x.endsWith("/audio/generate")).length;
+    let full; for (let i = 0; i < 900 && !(full?.studio.ready === 4 && full.studio.stage === "paused"); i++) { await delay(100); full = await look(); }
+    assert.equal(full.studio.ready, 4, JSON.stringify(full.studio)); assert.equal(full.studio.target, 4); assert.equal(full.studio.audience, false);
+    assert.equal(full.current.id, r.ids[0], "the clock stands while nobody listens");
+    await delay(4000); assert.equal(renders(), 4, "not one song more than its number");
+    assert.equal((await r.read()).studio.target, 2); await delay(4000); assert.equal(renders(), 4, "nothing is recorded beside a listener who has enough");
+    await r.api("/api/retune", "POST", {text: "Fast waltz, instrumental only", influence: 35});
+    const tuned = await r.until(s => s.retuneStatus.ready, "the request made"), old = new Set(full.queue.map(q => q.id));
+    assert.equal(old.has(tuned.queue[0].id), false, "the request plays next");
+    assert.ok(tuned.queue.filter(q => !q.reserve && old.has(q.id)).length <= 1, "and the station does not fall back to the old sound after it");
+  });
   test("a break during a recording: it finishes, the library plays, a restart changes nothing, requests are made in order", {timeout: 240000}, async t => {
     let release; const held = new Promise(done => { release = done; }); let first = true;
     const r = await station(t, {gate: url => { if (url.endsWith("/audio/generate") && first) { first = false; return held; } }});

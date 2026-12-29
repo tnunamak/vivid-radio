@@ -1,6 +1,7 @@
 "use strict";
 const fs = require("node:fs");
 const {createLine} = require("../../../line");
+const queuePolicy = require("../../../queue-policy");
 const path = require("node:path");
 const vm = require("node:vm");
 const assert = require("node:assert/strict");
@@ -10,7 +11,7 @@ const {metaWords, metaSignature, tuningScore, alike} = require("../../../library
 const src = fs.readFileSync(process.argv[2] || "server.js", "utf8");
 const sourceSha = crypto.createHash("sha256").update(src).digest("hex");
 const mutation = process.argv[3] || "none";
-const expectedSrc = "fa68579fe97328498caa897a1a3922ca5d3c8cdb4cfe58edbd6adc5011b05b04";
+const expectedSrc = "61ad961b2fe275d2beb83639fd57cab9788d9395a0c23f4d0f5d5046b341a1d3";
 if (!["none","trim-scratch","hold-scratch","counter-scratch"].includes(mutation)) throw Error("unknown mode");
 function extract(name) {
   const re = new RegExp("^(?:async )?function " + name + "\\([\\s\\S]*?^\\}", "m");
@@ -43,7 +44,7 @@ function create({ cur = null, start = 0, q = [], h = [], disk = {}, target = 2, 
   const state = { current: cur ? {id:cur, startedAt:start} : null, queue:q.slice(), owed:[], directive:{text:""}, history:h.map((x,i)=>typeof x==="string"?{id:x, airedAt:-i}:x), events:[] };
   const flight = [], waits=[], saves=[], retries=[];
   const ctx = {
-    metaWords, metaSignature, tuningScore, alike,
+    metaWords, metaSignature, tuningScore, alike, queuePolicy,
     // The switch itself is modelled in Break.tla and tested in maintenance.test.js.
     line:createLine({state}), maintenance:{closed:()=>resting,away:()=>resting?{planned:true,until:t+1}:null,start:(_,f)=>resting?null:f()},
     catalog:{songs:()=>[...entries].map(([id,o])=>({...o.music,id}))},

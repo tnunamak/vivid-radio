@@ -11,7 +11,7 @@ One word for one idea. Each word links to the code that defines it. When the cod
 | Route | One of the sounds a tuning asks for. The station takes turns so that no requested sound is starved. | [`chooseRoute`](../rotation.js) |
 | Recording | One finished song: the mastered audio and the facts of how it was made. | [`producerVersion`](../server.js) |
 | Airing | One playing of a recording on the shared clock. Its start time is the same for everyone. | [`startedAt`](../server.js) |
-| Queue | Recordings that are finished and waiting to air. | [`queueTarget`](../server.js) |
+| Queue | Recordings that are finished and waiting to air. The studio has a live refill threshold and may stock more while nobody listens; archive backups are separate. | [`queueTarget`](../server.js) |
 | Encore | A recording the room liked that returns to the air. | [`encore`](../server.js) |
 | Library | Where a listener searches public recordings, finds likes and plays songs again. | [`jamLibrary`](../public/library.js) |
 | Playlist | An ordered selection of public recordings saved in this browser. Each song appears once. | [`openPlaylists`](../public/collection.js) |

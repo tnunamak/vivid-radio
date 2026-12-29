@@ -2936,7 +2936,7 @@ function renderUpNext(st, privatePlay) {
     if (pr.lastIssue && !v.bad && v.stage !== "paused") line("issue", pr.lastIssue);
   }
   if (pips) {
-    const p = add("span", "pips"); p.title = v.ready + " of " + pips + " fresh songs ready (archive backups not counted)";
+    const p = add("span", "pips"); p.title = v.ready >= v.target ? v.ready + " fresh songs ready (target " + v.target + "; archive backups not counted)" : v.ready + " of " + v.target + " fresh songs ready (archive backups not counted)";
     p.setAttribute("aria-label", p.title);
     for (let i = 0; i < pips; i++) { const i2 = document.createElement("i"); if (i < v.ready) i2.className = "on"; p.append(i2); }
   }
