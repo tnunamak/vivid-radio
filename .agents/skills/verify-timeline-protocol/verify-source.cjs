@@ -11,7 +11,7 @@ const {metaWords, metaSignature, tuningScore, alike} = require("../../../library
 const src = fs.readFileSync(process.argv[2] || "server.js", "utf8");
 const sourceSha = crypto.createHash("sha256").update(src).digest("hex");
 const mutation = process.argv[3] || "none";
-const expectedSrc = "61ad961b2fe275d2beb83639fd57cab9788d9395a0c23f4d0f5d5046b341a1d3";
+const expectedSrc = "8b945163227f75ee0558fed705fde2f9f73446cde027b2a74fdcbece27e223ec";
 if (!["none","trim-scratch","hold-scratch","counter-scratch"].includes(mutation)) throw Error("unknown mode");
 function extract(name) {
   const re = new RegExp("^(?:async )?function " + name + "\\([\\s\\S]*?^\\}", "m");

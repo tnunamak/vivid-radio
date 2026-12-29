@@ -4,10 +4,7 @@ const { idleTarget, stockEnabled, targetFor, demand } = require("./queue-policy"
 const legacy={queueTarget:3}, stocked={queueTarget:3,idleQueueTarget:10};
 
 test("idle target is opt in and audience keeps the live threshold", () => {
-  assert.equal(idleTarget(3, undefined),3);
-  assert.equal(idleTarget(3, "x"),3);
-  assert.equal(idleTarget(3, "2"),3);
-  assert.equal(idleTarget(3, "10"),10);
+  for (const [set, want] of [[undefined,3],[0,3],[NaN,3],[2,3],[-5,3],[10,10],[1000000,20]]) assert.equal(idleTarget({queueTarget:3,idleQueueTarget:set}),want);
   assert.equal(stockEnabled(legacy),false);
   assert.equal(demand(legacy,false,0,0,null),false);
   assert.equal(targetFor(stocked,false),10);

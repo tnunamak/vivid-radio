@@ -255,6 +255,13 @@ async function station(t, {state = {}, library = 12, gate = () => null, env = {}
 }
 
 describe("the station through a break", {concurrency: true}, () => {
+  test("a studio that fails with nobody there stops trying, and starts again when somebody comes", {timeout: 240000}, async t => {
+    let tries = 0; const r = await station(t, {env: {QUEUE_TARGET: "2", IDLE_QUEUE_TARGET: "4"}, state: {directive: {text: "", at: null, influence: 35}},
+      gate: (url, res, raw) => { if (!url.endsWith("/chat/completions")) return null; if (!JSON.parse(raw).messages[0].content.includes("songwriter") && JSON.parse(raw).model === "fast") return null; tries++; res.end(JSON.stringify({choices: [{message: {content: "{}"}}]})); return "done"; }});
+    let last = -1, same = 0; for (let i = 0; i < 120 && same < 9; i++) { await delay(1000); same = tries === last && tries ? same + 1 : 0; last = tries; }
+    assert.equal(same, 9, "it never stopped: " + tries); assert.equal((await r.api("/api/state?preview=1")).body.studio.stage, "paused");
+    await r.read(); await r.until(() => tries > last, "work for a listener", 150);
+  });
   test("nobody listens: the studio stocks up to its number and stops; a listener hears those undisturbed; a request still plays next", {timeout: 240000}, async t => {
     const r = await station(t, {env: {QUEUE_TARGET: "2", IDLE_QUEUE_TARGET: "4"}, state: {directive: {text: "Slow waltz, instrumental only", at: 1, influence: 35}}});
     const look = async () => (await r.api("/api/state?preview=1")).body, renders = () => r.log.filter(x => x.endsWith("/audio/generate")).length;

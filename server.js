@@ -33,6 +33,8 @@ const CONFIG = {
   // ask for headroom beyond the written lyrics and let the outro land.
   endingHeadroom: 25,
   queueTarget: Math.max(1, parseInt(process.env.QUEUE_TARGET || "2", 10)),
+  // how many to have ready when nobody listens; without it the studio rests then
+  idleQueueTarget: parseInt(process.env.IDLE_QUEUE_TARGET || "0", 10),
   // songs that must be ready to air after the current one, counting archive backfill
   reserveTarget: Math.max(0, parseInt(process.env.RESERVE_TARGET || "3", 10)),
   // the archive is scanned newest-first; older songs are on their way off the volume
@@ -42,7 +44,6 @@ const CONFIG = {
   historyLimit: 60,
   eventLimit: 80,
 };
-CONFIG.idleQueueTarget = queuePolicy.idleTarget(CONFIG.queueTarget, process.env.IDLE_QUEUE_TARGET);
 
 // A production fingerprint follows a recording through replays and upgrades.
 // Include the station glue conservatively. A UI-only change cannot change it.
@@ -784,7 +785,7 @@ let measuredAt = Date.now();
 setInterval(() => {
   const now = Date.now();
   // Include writing failures, backoff and all finishing work, count overlap once.
-  if (generating || (ahead && !ahead.ready) || queuePolicy.demand(CONFIG, hasListeners(now), state.queue.length))
+  if (generating || (ahead && !ahead.ready) || (queuePolicy.demand(CONFIG, hasListeners(now), state.queue.length) && idleMisses < IDLE_TRIES))
     production.activeMs += Math.max(0, now - measuredAt);
   measuredAt = now;
   if (!hasListeners(now) && ahead && !ahead.ready && !queuePolicy.demand(CONFIG, false, state.queue.length)) discardDraft();
@@ -1086,6 +1087,8 @@ function noteFailure(tuning, error) {
     else saveState();
   } catch (problem) { console.error("[jam] could not note a failed song:", String(problem.message || problem).slice(0, 300)); }
 }
+// With nobody there a studio that fails so often in a row waits for the next listener, instead of trying all night.
+const IDLE_TRIES = 5; let idleMisses = 0;
 async function engineLoop() {
   while (true) {
     let backoff = 3000, tuning;
@@ -1094,9 +1097,10 @@ async function engineLoop() {
       // Only fresh songs count: archive backfill must never starve generation.
       const listening = hasListeners();
       tuning = line.ready();
-      const needsSong = queuePolicy.demand(CONFIG, listening, state.queue.length, inFlight, tuning);
+      if (listening) idleMisses = 0;
+      const needsSong = queuePolicy.demand(CONFIG, listening, state.queue.length, inFlight, tuning) && (listening || idleMisses < IDLE_TRIES);
       if (!listening && !needsSong) {
-        setStage("paused", queuePolicy.stockEnabled(CONFIG) ? "songs are ready for the next listener" : "no one is tuned in", lastSeen ? lastSeen + CONFIG.idleGraceMs : Date.now());
+        setStage("paused", queuePolicy.stockEnabled(CONFIG) && idleMisses < IDLE_TRIES ? "songs are ready for the next listener" : "no one is tuned in", lastSeen ? lastSeen + CONFIG.idleGraceMs : Date.now());
       } else if (generating || !needsSong) {
         if (!generating) setStage("idle", "the studio queue is full");
       } else if (maintenance.closed() || !tuning) {
@@ -1106,13 +1110,14 @@ async function engineLoop() {
         generating = true;
         writingFor = tuning;
         inFlight++;
+        if (!listening) idleMisses++; // until it is finished
         generation = new AbortController();
         lastError = null;
         setStage("starting", listening ? "picking the next record" : "stocking songs for the next listener");
         const completed = production.completed;
         const {signal} = generation;
         try { await maintenance.start("a song", () => generateTrack(signal, tuning)); } finally { inFlight--; }
-        if (production.completed > completed) backoff = 0;
+        if (production.completed > completed) backoff = idleMisses = 0;
       }
     } catch (e) {
       if (generation?.signal.aborted) {
