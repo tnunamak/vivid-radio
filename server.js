@@ -55,6 +55,11 @@ const hostedVersion = require("./studio-evidence").studioVersion({...CONFIG,llmM
 const currentShift = () => writers.readShift(CONFIG.dataDir);
 const journal = require("./studio-log").createStudioLog(CONFIG.dataDir, () => currentShift() ? hostedVersion : studioVersion);
 const TRACKS_DIR = path.join(CONFIG.dataDir, "tracks");
+const songArchive = require("./song-archive").createSongArchive({
+  library: path.join(CONFIG.dataDir,"library"), remote: require("./song-archive").createRemote(),
+  limitBytes: Number(process.env.JAM_LIBRARY_DISK_MB || 2000) * 1e6,
+  busy: () => [state.current?.id, ...state.queue, ...state.history.map(h => h.id)],
+});
 // The switch for a break: the station plays on, and the studio starts nothing new.
 const maintenance = createMaintenance({dir: CONFIG.dataDir, troubled: () => line.away()});
 const gateway = maintenance.send;
@@ -423,8 +428,13 @@ const pulses = require("./recording-pulse").createRecordingPulse({
   // The playing song and the songs about to play come before the rest.
   list:async (includeArchive,signal)=>({queue:[state.current?.id,...state.queue,...reservePicks(3)].filter(Boolean),
     ...(includeArchive ? {archive:await allPulseIds(signal)} : {})}),
-  locate:id=>{
-    const track=trackInfo(id);
+  locate:async id=>{
+    const track=trackInfo(id), dir=recordDirectory(id);
+    if(typeof track?.file==="string" && !fs.existsSync(path.join(dir,track.file))) {
+      // A stored song with its beats needs no second look. Another comes back first.
+      if(["pulse.json","pulse-skip.json"].some(name=>fs.existsSync(path.join(dir,name))))return null;
+      await songArchive.local(dir,track.file);
+    }
     return typeof track?.file==="string" && track.file===path.basename(track.file) &&
       {file:scores.recordingFile(track,recordDirectory,id),durationSec:track.durationSec};
   },
@@ -549,7 +559,7 @@ function trackOnDisk(id) {
   if (!fs.existsSync(metaPath)) return null;
   try {
     const m = JSON.parse(fs.readFileSync(metaPath, "utf8"));
-    if (!fs.existsSync(path.join(dir, m.file || "audio.mp3"))) return null;
+    if (!songArchive.onDisk(dir, m.file || "audio.mp3")) return null;
     return m;
   } catch { return null; }
 }
@@ -1243,13 +1253,13 @@ try {
 require("./play-records").installPlayRecords(app, path.join(CONFIG.dataDir,"play"));
 app.use(express.json());
 const audience=require("./room").createRoom({app,dir:CONFIG.dataDir,current:()=>state.current,trackInfo});
-const catalog=require("./catalog").installCatalog(app,CONFIG.dataDir,()=>state,trackInfo,recordDirectory,saveState);
+const catalog=require("./catalog").installCatalog(app,CONFIG.dataDir,()=>state,trackInfo,recordDirectory,saveState,songArchive);
 require("./tv").installTV(app);
 maintenance.install(app);
-scores.install(app,trackInfo,recordDirectory);
+scores.install(app,trackInfo,recordDirectory,songArchive.local);
 require("./player-page").installPlayerPage(app);
 app.get("/tv", (_req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
-require("./moments").installMoments(app,CONFIG.dataDir,TRACKS_DIR,trackInfo);
+require("./moments").installMoments(app,CONFIG.dataDir,TRACKS_DIR,trackInfo,(id,file)=>songArchive.local(recordDirectory(id),file));
 app.use(express.static(path.join(__dirname, "public")));
 app.get("/vendor/three-160.min.js", (_req, res) => {
   res.sendFile(path.join(__dirname, "node_modules/three/build/three.min.js"), {maxAge:"1y", immutable:true});
@@ -1332,6 +1342,7 @@ app.get("/api/state", (req, res) => {
       generating,
       lastError,
       stats: state.stats,
+      songArchive: songArchive.status(),
       tasteSummary: {
         playlists: taste.playlists.length,
         indexedSongs: styleIndex.songs.length,
@@ -1527,8 +1538,8 @@ app.get("/api/verify-lyrics", async (req, res) => {
   if (!/^[a-f0-9]{16}$/.test(id)) return res.status(400).json({ ok: false, msg: "id" });
   const meta = trackInfo(id);
   if (!meta || !Array.isArray(meta.timings) || !meta.timings.length) return res.status(404).json({ ok: false, msg: "no timed track" });
-  const src = path.join(recordDirectory(id), meta.file);
-  if (!fs.existsSync(src)) return res.status(404).json({ ok: false, msg: "no audio" });
+  const src = await songArchive.local(recordDirectory(id), meta.file).catch(() => null);
+  if (!src) return res.status(404).json({ ok: false, msg: "no audio" });
   const lines = meta.timings.filter((l) => l.measured && l.start != null && l.end != null && l.end > l.start);
   if (!lines.length) return res.status(404).json({ok:false,msg:"no matched lyric lines"});
   const check = maintenance.start("checking lyrics", async () => {
@@ -1576,10 +1587,10 @@ async function retime(id) {
   if (repairing) return {ok:false,msg:"Already repairing a song"};
   const original=trackInfo(id);
   if (!original?.lyrics || /^\[instrumental\]$/i.test(original.lyrics.trim())) return {ok:false,msg:"No lyrics"};
-  const file=path.join(recordDirectory(id),original.file || "audio.mp3");
-  if (!fs.existsSync(file)) return {ok:false,msg:"No audio"};
   repairing=true;
   try {
+    const file=await songArchive.local(recordDirectory(id),original.file || "audio.mp3").catch(()=>null);
+    if (!file) return {ok:false,msg:"No audio"};
     const stats={};
     const segments=await maintenance.start("timing lyrics",()=>transcribeTimings(file,original.durationSec,stats,original));
     if (!segments) return {ok:false,msg:"The studio is taking a break"};
@@ -1615,13 +1626,18 @@ app.use("/audio", (_req,res,next)=>{
   if(_req.method==="OPTIONS")return res.sendStatus(204);
   next();
 });
-app.get("/audio/:id", (req, res) => {
+app.get("/audio/:id", async (req, res) => {
   const id = req.params.id;
   if (!/^[a-f0-9]{16}$/.test(id)) return res.status(400).end();
   const meta = trackInfo(id);
   if (!meta) return res.status(404).end();
   if (req.query.replay !== "1" && state.current?.id === id) markPresent();
-  const file = path.join(recordDirectory(id),meta.file);
+  let file;
+  try { file = await songArchive.local(recordDirectory(id),meta.file); }
+  catch (error) {
+    if (error.code === "ENOENT") return res.status(404).end();
+    return res.set("Retry-After","15").set("Cache-Control","no-store").status(503).end();
+  }
   res.setHeader("Content-Type", meta.file.endsWith(".mp3") ? "audio/mpeg" : "audio/flac");
   res.setHeader("Cache-Control", "no-store");
   res.sendFile(file);
@@ -1683,5 +1699,6 @@ const server = app.listen(CONFIG.port, () => {
   console.log(`[jam] taste: ${styleIndex.songs.length} indexed songs, ${Object.keys(styleIndex.buckets).length} style buckets`);
   pulses.note(state.current?.id);
   pulses.start();
+  songArchive.start();
   engineLoop();
 });

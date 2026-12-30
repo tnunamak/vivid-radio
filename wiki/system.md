@@ -89,7 +89,7 @@ The first station gives the browser a [private room](../private-access.js), held
 
 The station keeps a [small set of musical cues](../sound-seed.js). These come from the recording notes. They describe what the producer asked for. The listener can hear whether the recording delivered it. The new station takes no source titles, lyrics, prompts, links or recording IDs. Its words, queue and songs stay out of the shared broadcast.
 
-The live station and personal stations share [one recorder](../render-lane.js) and take turns. Only a listener who is hearing their station holds a turn, so a paused or closed tab costs nothing. [Library songs that suit the words, or sound like the songs it started from](../library-match.js), fill the time between new ones.
+The live station and personal stations share [one recorder](../render-lane.js) and take turns. Only a listener who is hearing their station holds a turn, so a paused or closed tab costs nothing. [Library songs that suit the words, or sound like the songs it started from](../library-match.js), fill the time between new ones. A song that left rotation keeps its page, cover and beats on the station's disk. [The song archive](../song-archive.js) keeps its audio in object storage, and the disk holds a limited part of it. The audio leaves the disk only after storage returned the same bytes. While storage is away the station plays what its disk has. Nothing deletes from storage.
 
 ## When the studio takes a break
 

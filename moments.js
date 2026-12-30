@@ -10,7 +10,7 @@ const encode = (value) =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
   );
 
-function installMoments(app, root, tracks, readTrack) {
+function installMoments(app, root, tracks, readTrack, fetchAudio = async () => {}) {
   const saved = path.join(root, "shared");
   const {playerPage} = require("./player-page");
   const origin = process.env.PUBLIC_ORIGIN || "https://radio.vivid.fish";
@@ -47,10 +47,14 @@ function installMoments(app, root, tracks, readTrack) {
       fs.rmSync(path.join(saved, old.name), { recursive: true, force: true });
     }
   }
-  app.post("/api/share/:id", (req, res) => {
+  app.post("/api/share/:id", async (req, res) => {
     const id = req.params.id;
-    if (!valid(id) || !readTrack(id)) return res.sendStatus(404);
-    keep(id);
+    const track = valid(id) && readTrack(id);
+    if (!track) return res.sendStatus(404);
+    try {
+      await fetchAudio(id, track.file);
+      keep(id);
+    } catch (error) { return error.code === "ENOENT" ? res.sendStatus(404) : res.set("Retry-After", "15").sendStatus(503); }
     res.json({ path: "/s/" + id });
   });
   app.get("/s/:id", (req, res) => {
