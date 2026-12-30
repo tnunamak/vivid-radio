@@ -51,9 +51,10 @@ function installMoments(app, root, tracks, readTrack, fetchAudio = async () => {
     const id = req.params.id;
     const track = valid(id) && readTrack(id);
     if (!track) return res.sendStatus(404);
-    try { await fetchAudio(id, track.file); }
-    catch (error) { return error.code === "ENOENT" ? res.sendStatus(404) : res.set("Retry-After", "15").sendStatus(503); }
-    keep(id);
+    try {
+      await fetchAudio(id, track.file);
+      keep(id);
+    } catch (error) { return error.code === "ENOENT" ? res.sendStatus(404) : res.set("Retry-After", "15").sendStatus(503); }
     res.json({ path: "/s/" + id });
   });
   app.get("/s/:id", (req, res) => {

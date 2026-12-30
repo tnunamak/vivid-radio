@@ -132,10 +132,36 @@ test("while storage is away stored songs are listed but not chosen, and return w
   await assert.rejects(archive.local(songs.dir(3), "audio.mp3"), {code:"ENOENT"});
 });
 
+test("the shared timeline skips a stored song, which is then on the disk for the next pick", async t => {
+  const store = await storage(t), songs = shelf(t, [1,2,3]);
+  const archive = createSongArchive({library:songs.library, remote:createRemote(store.env), limitBytes:0, log:quiet});
+  await archive.sweep();
+  const before = store.faults.gets;
+  assert.deepEqual([1,2,3].map(n => archive.onDisk(songs.dir(n), "audio.mp3")), [false,false,false]);
+  while (songs.here().length < 2) await new Promise(setImmediate);
+  assert.equal(store.faults.gets, before + 2, "a long list of candidates does not fetch them all");
+  assert.equal(archive.onDisk(songs.dir(1), "audio.mp3"), true);
+});
+
+test("one lost song does not keep storage marked as away", async t => {
+  const store = await storage(t), songs = shelf(t, [1,2]);
+  const archive = createSongArchive({library:songs.library, remote:createRemote(store.env), limitBytes:0, log:quiet});
+  await archive.sweep();
+  store.faults.down = true;
+  await assert.rejects(archive.local(songs.dir(1), "audio.mp3"));
+  assert.equal(archive.status().trouble, true);
+  store.faults.down = false;
+  for (const key of store.objects.keys()) if (key.includes(songId(1))) store.objects.delete(key);
+  await archive.sweep();
+  assert.equal(archive.status().trouble, false);
+  assert.equal(archive.ready(songs.dir(2), "audio.mp3"), true);
+});
+
 test("storage is off without settings and refuses half of them", async t => {
   assert.equal(createRemote({}), null);
   assert.throws(() => createRemote({JAM_S3_BUCKET:"radio"}), /JAM_S3_SECRET_KEY/);
   const songs = shelf(t, [1]);
+  assert.throws(() => createSongArchive({library:songs.library, remote:{}, limitBytes:NaN}), /JAM_LIBRARY_DISK_MB/);
   const archive = createSongArchive({library:songs.library, remote:null, limitBytes:0});
   await archive.sweep();
   assert.deepEqual(songs.here(), [1]);
@@ -171,4 +197,7 @@ test("the station plays, lists and shares a song that only storage has", {timeou
   assert.deepEqual(Buffer.from(await part.arrayBuffer()), Buffer.alloc(10, 1));
   assert.equal((await get(`/api/share/${songId(2)}`, {method:"POST"})).status, 200);
   assert.equal(fs.statSync(path.join(songs.root, "shared", songId(2), "audio.mp3")).nlink, 2);
+  fs.rmSync(path.join(songs.root, "shared"), {recursive:true}); // a disk fault
+  assert.equal((await get(`/api/share/${songId(1)}`, {method:"POST"})).ok, false);
+  assert.equal((await get("/healthz")).status, 200, "a failed share does not stop the station");
 });

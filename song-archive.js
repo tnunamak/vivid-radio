@@ -46,6 +46,7 @@ function createRemote(env = process.env, timeoutMs = 20000) {
 
 /** `busy` names the songs that must stay on the disk: on air, queued or recently aired. */
 function createSongArchive({library, remote, limitBytes, busy = () => [], now = Date.now, log = console.warn}) {
+  if (remote && !(limitBytes >= 0)) throw Error("JAM_LIBRARY_DISK_MB must be a number of megabytes");
   const used = new Map(), fetching = new Map(), lost = new Set();
   let trouble = false, sweeping = null, counts = {stored:0, onDisk:0, bytesOnDisk:0};
   const saved = dir => path.dirname(path.resolve(dir)) === path.resolve(library);
@@ -69,10 +70,18 @@ function createSongArchive({library, remote, limitBytes, busy = () => [], now = 
     if (!plain(file)) return false;
     return fs.existsSync(path.join(dir, file)) || Boolean(remote && !trouble && !lost.has(path.basename(dir)) && note(dir, file));
   }
+  /** For the shared timeline, which must never wait: whether the audio is on the disk.
+      A stored song is skipped this time and fetched for the next. */
+  function onDisk(dir, file) {
+    if (!plain(file)) return false;
+    if (fs.existsSync(path.join(dir, file))) return true;
+    if (fetching.size < 2 && ready(dir, file)) local(dir, file).catch(() => {});
+    return false;
+  }
   async function reach(action) {
     try { const value = await action(); trouble = false; return value; }
     catch (error) {
-      if (error.code === "BAD_COPY") throw error;
+      if (error.code === "BAD_COPY") { trouble = false; throw error; } // it did answer
       if (!trouble) log("[jam] song storage unavailable:", error.message);
       trouble = true;
       throw error;
@@ -114,10 +123,13 @@ function createSongArchive({library, remote, limitBytes, busy = () => [], now = 
     const bytes = await fs.promises.readFile(path.join(dir, file));
     const kept = {file, size:bytes.length, sha256:sha(bytes)};
     await reach(() => remote.put(objectKey(dir, kept), bytes));
-    const temporary = path.join(dir, NOTE + ".tmp");
-    const handle = await fs.promises.open(temporary, "w");
+    const temporary = path.join(dir, `.${randomUUID()}.part`);
+    const handle = await fs.promises.open(temporary, "wx");
     try { await handle.writeFile(JSON.stringify(kept)); await handle.sync(); } finally { await handle.close(); }
     await fs.promises.rename(temporary, path.join(dir, NOTE));
+    // The note must outlast a power cut before the audio may go.
+    const folder = await fs.promises.open(dir, "r");
+    try { await folder.sync(); } finally { await folder.close(); }
     return kept;
   }
   // Runs without a pause between its checks and the removal, so that no
@@ -200,9 +212,9 @@ function createSongArchive({library, remote, limitBytes, busy = () => [], now = 
     if (!remote) return;
     const turn = () => sweep().catch(error => log("[jam] song storage pass stopped:", error.message))
       .finally(() => setTimeout(turn, (trouble ? 1 : 10) * 60000).unref());
-    setTimeout(turn, 30000).unref();
+    setTimeout(turn, 5 * 60000).unref(); // by then a deploy has stopped the copy of the station before this one
   }
-  return {size, ready, local, sweep, start, status:() => ({enabled:Boolean(remote), trouble, lost:lost.size, ...counts})};
+  return {size, ready, onDisk, local, sweep, start, status:() => ({enabled:Boolean(remote), trouble, lost:lost.size, ...counts})};
 }
 
 module.exports = {createSongArchive, createRemote};

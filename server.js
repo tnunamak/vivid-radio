@@ -559,7 +559,7 @@ function trackOnDisk(id) {
   if (!fs.existsSync(metaPath)) return null;
   try {
     const m = JSON.parse(fs.readFileSync(metaPath, "utf8"));
-    if (!songArchive.ready(dir, m.file || "audio.mp3")) return null;
+    if (!songArchive.onDisk(dir, m.file || "audio.mp3")) return null;
     return m;
   } catch { return null; }
 }
