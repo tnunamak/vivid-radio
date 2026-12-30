@@ -35,6 +35,7 @@
     "world:pair": "npm run world:build --silent && node scripts/world/pair.mjs"
   },
   "dependencies": {
+    "aws4fetch": "1.0.20",
     "express": "^4.21.0",
     "three": "0.160.0"
   },

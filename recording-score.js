@@ -181,7 +181,7 @@ function prepare(id,file,pcm,pcmSha256) {
 const quiet = createScores(decode,()=>console.warn("[jam] a personal song has no score"),{lane:shared});
 const personal = async (key,file) => process.env.WORLD_SCORES === "0" ? null : quiet(key,file);
 const recordingFile = (track,recordDirectory,id) => path.join(recordDirectory(id),track.file);
-function install(app,trackInfo,recordDirectory) {
+function install(app,trackInfo,recordDirectory,local=async (dir,file)=>path.join(dir,file)) {
   app.use("/api/direction-v1",require("express").static(path.join(__dirname,"runtime/world/core")));
   app.get("/api/score/:id", async (req,res)=>{
     const {id} = req.params;
@@ -191,7 +191,7 @@ function install(app,trackInfo,recordDirectory) {
     try {
       const track=trackInfo(id);
       if (!track) return res.sendStatus(404);
-      const sheet=await get(id,recordingFile(track,recordDirectory,id));
+      const sheet=await get(id,await local(recordDirectory(id),track.file));
       if (!sheet) return res.status(204).end();
       res.json({id,sheet});
     } catch { res.status(204).end(); }

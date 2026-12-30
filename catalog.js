@@ -30,7 +30,11 @@ function broadcastLookup({ current, queue, history, lastAir }) {
 
 // Only the active broadcast needs a short history. The library indexes
 // compact search fields and reads complete lyrics only for the requested page.
-function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
+const onDisk = {
+  size(folder,file){ try { return fs.statSync(path.join(folder,file)).size; } catch { return null; } },
+  ready:(folder,file)=>fs.existsSync(path.join(folder,file)),
+};
+function installCatalog(app,dir,getState,trackInfo,recordDirectory,save,audio=onDisk) {
   const index=new Map();
   let lastScan=-Infinity, privateMatch=null;
   // A saved reference can outlive an archive entry. Check the same public
@@ -38,7 +42,7 @@ function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
   function recording(id) {
     if (!valid(id)) return null;
     const t=trackInfo(id);
-    return t?.file && fs.existsSync(path.join(recordDirectory(id),t.file)) ? t : null;
+    return t?.file && audio.size(recordDirectory(id),t.file)!==null ? t : null;
   }
   function refresh() {
     if(Date.now()-lastScan<15000 && (!getState().current || index.has(getState().current.id)))return;
@@ -75,11 +79,9 @@ function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
       typeof song.title==="string" && Number.isFinite(song.durationSec) && song.durationSec>0));
     return privateMatch(profile, wide);
   }
-  const playable = track => fs.existsSync(path.join(recordDirectory(track.id),track.file));
+  const playable = track => audio.ready(recordDirectory(track.id),track.file);
   // The public file's size lets the Library estimate a download honestly.
-  function bytes(id,t){
-    try { return fs.statSync(path.join(recordDirectory(id),t.file)).size; } catch { return null; }
-  }
+  const bytes = (id,t) => audio.size(recordDirectory(id),t.file);
   function mine(listener){
     const key=owner(listener);
     return key ? getState().hearts?.[key] || [] : [];
