@@ -2,7 +2,7 @@
 //
 // Nothing here is an X-ray. The far wall, the organs and the strands are solid and hide each other. The near wall is drawn
 // last as one thick lens: it reads the finished picture behind it, bends and softens it, then adds its own lit gel.
-import {createShape, shapeGlsl} from "./hero-shape.js"
+import {createAccent, createShape, shapeGlsl} from "./hero-shape.js"
 import {ARM_FRAG, ARM_VERT, ARMS, createStrands, TENT_FRAG, TENT_VERT} from "./hero-strands.js"
 import {geometryUpload} from "./gpu-upload.js"
 import {gelGlsl, lookGlsl} from "./hero-look.js"
@@ -155,7 +155,7 @@ void main(){
 
 export function create(ctx) {
   const {THREE, water, quality, renderer, post, camera, random} = ctx, detail = quality.detail, strong = quality.name === "strong"
-  const shape = createShape(THREE)
+  const shape = createShape(THREE), accent = ctx.reduced ? null : createAccent()
   const own = {uProfile: {value: shape.texture}, uFlick: {value: 0}, uFold: {value: 0}, uBend: {value: new THREE.Vector2()}, uWarm: {value: .5}, uGlow: {value: .5}, uHits: {value: 0},
     uSqueezeNow: {value: 0}, uSqueezeV: {value: 0}, uLamp: {value: new THREE.Vector3(0, .1, 0)}, uTurn: {value: new THREE.Matrix3()}, uBehind: {value: post.scene.texture}, uPixel: {value: new THREE.Vector2()}, projectionMatrix1: {value: 1}}
   const uniforms = {...water.uniforms, ...own}
@@ -252,7 +252,7 @@ export function create(ctx) {
     step(frame) {
       const {lead, life, music: m, dt, t} = frame
       if (first) { trail.copy(lead.forward); first = false }
-      shape.step(lead.squeeze, life, dt)
+      shape.step(lead.squeeze, life, dt, accent?.step(m.beat, m.hitKick, life, dt), lead.quick)
       animal.position.copy(lead.position); // turned on from where it pointed last, so no heading, not even straight down, can spin it
       facing.premultiply(back.setFromUnitVectors(pointed, lead.forward)).normalize(); pointed.copy(lead.forward)
       animal.quaternion.copy(facing).multiply(roll.setFromAxisAngle(up, t * .035)); animal.updateMatrixWorld()

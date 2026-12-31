@@ -8,11 +8,23 @@ export const ROWS = 160
 const LENGTH = 1.62, HISTORY = 64
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
+// A short tightening on each beat that is played, on top of the long swimming stroke. It is the plainest thing on screen that keeps
+// the song's time, so it comes only with a beat, never by itself, and at most twice a second or so.
+const DEPTH = .36, REST = .43, TIGHTENS = .09, OPENS = .4
+export function createAccent() {
+  let age = 9, depth = 0
+  return {step(beat, strength, life, dt) {
+    age += dt
+    if (beat && age >= REST) { age = 0; depth = DEPTH * Math.min(1, strength) * (.2 + .8 * Math.min(1, Math.max(0, life))) }
+    return depth * smooth(0, TIGHTENS, age) * (1 - smooth(TIGHTENS, OPENS, age))
+  }}
+}
+
 export function createShape(THREE) {
   // row 0 outer wall (radius, height, normal radius, normal height), row 1 inner wall, row 2 (wall thickness, squeeze here, 0, 0)
   const data = new Float32Array(ROWS * 3 * 4)
   const texture = new THREE.DataTexture(data, ROWS, 3, THREE.RGBAFormat, THREE.FloatType)
-  const past = new Float32Array(HISTORY), rest = new Float32Array(ROWS)
+  const past = new Float32Array(HISTORY), beats = new Float32Array(HISTORY), rest = new Float32Array(ROWS)
   const mid = new Float32Array(ROWS * 3), ds = LENGTH / (ROWS - 1)
   // The same rings bend at every stroke. Only the squeeze travelling down them changes.
   const ring = s => ({delay: 17 * s * s + 2 * s, angle: .3 * s + 1.3 * Math.pow(s, 1.35) - .16 * smooth(.84, 1, s), bend: .8 * smooth(.12, .8, s) + .3 * smooth(.6, 1, s)})
@@ -24,14 +36,17 @@ export function createShape(THREE) {
     if (i) q += Math.cos(.3 * a + 1.3 * Math.pow(a, 1.35)) * ds
     rest[i] = q + 1e-3
   }
-  let head = 0, soft = 0, flick = 0, flickSpeed = 0, rim = 0, sink = 0
-  const heard = ago => { const i = Math.floor(ago), f = ago - i, a = past[(head - i + HISTORY * 4) % HISTORY], b = past[(head - i - 1 + HISTORY * 4) % HISTORY]; return a + (b - a) * f }
+  let head = 0, soft = 0, flick = 0, flickSpeed = 0, rim = 0, sink = 0, hurry = 1
+  const at = (row, ago) => { const i = Math.floor(ago), f = ago - i, a = row[(head - i + HISTORY * 4) % HISTORY], b = row[(head - i - 1 + HISTORY * 4) % HISTORY]; return a + (b - a) * f }
+  // The stroke takes a third of a second to the rim. A beat would be over by then, so it runs down four times as fast, and takes only what the stroke leaves.
+  const heard = ago => { const stroke = at(past, ago / hurry); return stroke + at(beats, ago / 4) * (1 - stroke) }
   const shape = {
     texture, flick: 0, rimSqueeze: 0, height: 0,
     // squeeze 0..1 from the director, life 0..1. An awake animal strokes deeper.
-    step(squeeze, life, dt) {
+    step(squeeze, life, dt, accent = 0, quick = 0) {
+      hurry += (1 + 1.2 * quick - hurry) * dt // a quick stroke also runs faster down the bell
       soft += (squeeze - soft) * Math.min(1, dt * 16)
-      head = (head + 1) % HISTORY; past[head] = soft * (.72 + .28 * life)
+      head = (head + 1) % HISTORY; past[head] = soft * (.72 + .28 * life); beats[head] = accent
       rim = heard(17)
       // the lappets are passive flaps on a spring: they trail the rim, then overshoot
       flickSpeed += ((heard(15) - heard(23)) * 5.5 - flick) * 90 * dt - flickSpeed * 8 * dt; flick += flickSpeed * dt

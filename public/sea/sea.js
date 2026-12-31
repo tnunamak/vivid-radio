@@ -120,7 +120,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, warmTi
   }
   let songStart = 0
   const frame = {t: 0, songAge: 0, dt: 1 / 60, n: 0, music: SILENCE, life: dial, dial, camera,
-    lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
+    lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0, quick: 0 /* 0 a long glide, 1 a stroke on every second beat */}}
   owned.push({dispose: ctx.make.stop})
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null; if (lit) owned.push(lit) // before the parts: it adds its words to water.glsl
   const air = createAir(renderer, water); owned.push(air); ctx.aside(ctx.early, null, [air.material])

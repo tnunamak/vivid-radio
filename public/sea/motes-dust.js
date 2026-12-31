@@ -266,7 +266,7 @@ export function createDust(ctx) {
   const places = []
   const towns = createTowns(ctx, shared, plane); object.add(towns.object)
   const current = new THREE.Vector3(), axis = new THREE.Vector3()
-  let slot = 0, last = 0
+  let slot = 0, last = 0, rang = -9
   return {
     object,
     step(frame) {
@@ -288,7 +288,8 @@ export function createDust(ctx) {
       shared.uFlow.value.addScaledVector(current, dt * (.6 + 1.1 * life))
       shared.uRise.value += dt * (.6 + .8 * life)
       // the stroke sheds a ring as the bell finishes closing
-      if (last < .22 && lead.pulse >= .22) {
+      if (last < .22 && lead.pulse >= .22 && t - rang > 2.2) { // four at most are in the water, and quick strokes must not hide the bell behind them
+        rang = t
         axis.copy(lead.forward)
         const at = shared.uRing.value[slot]
         at.set(lead.position.x - axis.x * .45, lead.position.y - axis.y * .45, lead.position.z - axis.z * .45, t)

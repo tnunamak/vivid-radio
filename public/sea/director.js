@@ -733,15 +733,17 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
        stage.x = subject.x; stage.y = subject.y; stage.z = subject.z; stage.radius = stage.focus === "lead" ? 1 : stage.focus === "meet" ? meet.radius + meet.larger : visit.radius
 
       // The stroke. A new one waits, coasting, for the next beat, and is held through a gather so it lands on the release.
-      const pace = mix(4.4, 2.5, clamp(life * .5 + ear.energy * .5)) * (reduced ? 1.25 : 1)
-      const ready = stroke > .8 * strokeLength, waits = m.gather > .3
+      // It is what a viewer looks at, so a lively song is swum in time, about a stroke on every second beat. A quiet one is a long glide.
+      const vivid = clamp(life * .5 + ear.energy * .5), glide = mix(4.4, 2.5, vivid), pace = reduced ? glide * 1.25 : mix(glide, .95, smooth(.3, .75, vivid))
+      const ready = stroke > .82 * strokeLength /* open again: the next may begin on the very step of the beat */, waits = m.gather > .3
       if (ready && !answered && ((m.beat && !waits) || ear.opening)) answered = true
       if (ear.opening && stroke > .55 * strokeLength) answered = true
-      if (answered) stroke += (strokeLength - stroke) * .2 + dt
-      else stroke += dt * (ready ? (waits ? .12 : .55) : 1)
+      if (answered) stroke = ready ? strokeLength : stroke + (strokeLength - stroke) * .2 + dt
+      else stroke += dt * (ready ? (waits ? .12 : mix(.55, .2, lead.quick)) : 1)
       if (stroke >= strokeLength) {
         stroke = 0; answered = false; strokeLength = pace * (.94 + roll() * .12)
-        strength = ear.opening || waveAge >= 0 && waveAge < .6 ? 1.5 : mix(.75, 1.1, ear.energy)
+        strength = (ear.opening || waveAge >= 0 && waveAge < .6 ? 1.5 : mix(.75, 1.1, ear.energy)) * Math.min(1, pace / glide) // many quick strokes carry it as far as few long ones
+        lead.quick += (clamp((2.5 - pace) / 1.55) - lead.quick) * .5
       }
       const p = lead.pulse = clamp(stroke / strokeLength, 0, .9999)
       // fast squeeze, slow opening, long glide; exactly 0 at both ends
