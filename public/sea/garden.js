@@ -61,7 +61,7 @@ const TAKES = { // which growths each kind of world will carry
   foam: ["crystal", "fungus"], urchin: ["fungus", "crystal", "flowers"], columns: ["town", "flowers", "crystal", "library"], pagoda: ["flowers", "street", "town"], maze: ["library", "fungus", "street", "flowers"], cascade: ["flowers", "fungus", "crystal"],
 }
 const SLOTS = 44
-const BOW = .42 // how far every plant leans when the drum lets it go: metres at the tip per metre tall
+const BOW = .6 // how far every plant leans when the drum lets it go: metres at the tip per metre tall
 
 const wakeCode = heart => /* glsl */`#define SLOTS ${SLOTS}
 ${heart}
@@ -635,7 +635,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
       const reached = wave.w < 0 ? 0 : fade * ss(0, 12, wave.w - Math.hypot(w.at[0] - wave.x, w.at[1] - wave.y, w.at[2] - wave.z)), want = Math.max(ss(.08, .62, frame.life), reached); w.open += (want - w.open) * Math.min(1, dt * .8)
       if (w.mesh) w.shown = Math.min(1, w.shown + dt * .4)
       // It waits drawn in and the drum lets it go to its full size, which is the one that everybody else keeps clear of. So nothing can grow into the lens.
-      const beat = water.pulse?.at?.(water.pulse.late(Math.max(0, away(w, frame.lead?.position ?? camera.position))), word).bow, inward = beat === undefined || !w.shown ? 0 : Math.min(.10, 1.5 / w.R) * Math.min(1, Math.max(0, (1 - beat) / 1.6)) * drums
+      const beat = water.pulse?.at?.(water.pulse.late(Math.max(0, away(w, frame.lead?.position ?? camera.position))), word).bow, inward = beat === undefined || !w.shown ? 0 : Math.min(.16, 2.4 / w.R) * Math.min(1, Math.max(0, (1 - beat) / 1.6)) * drums
       w.drawn = w.shown * (1 - Math.sqrt(inward / 3)) // the shader's own curve is flat at the top: this much less there is `inward` less here
       const shown = w.mesh?.geometry.userData.uploading ? 0 : w.drawn
       put(0, w.slot, w.at[0], w.at[1], w.at[2], shown); put(1, w.slot, ...w.turn); put(2, w.slot, w.R, w.form.fold ? (1 - w.open * mix(.35, 1, Math.min(1, w.front))) * .95 : 0, w.side ?? 0, w.catches ?? 0); put(3, w.slot, ...(w.pole ?? [0, 1, 0]), w.front); put(4, w.slot, w.sprout, w.keep, w.shy, w.haze); tint(w); if (w.mesh) w.mesh.visible = shown > 0 }
