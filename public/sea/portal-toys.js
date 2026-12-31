@@ -5,6 +5,7 @@
 //   white  see portal-white.js
 //   dark   black stone at night with a light in every other window, lanterns, glowing moths
 import {gateGLSL} from "./portal-gate.js"
+import {ROOMS, roomText} from "./portal-room.js"
 import {createWings} from "./portal-wings.js"
 import {createUnicorn} from "./portal-unicorn.js"
 import {createWhite, wallOutlines, whiteGLSL} from "./portal-white.js"
@@ -141,11 +142,12 @@ export function createToys(ctx, gate, own, roomGLSL) {
   const data = new Float32Array(M * 2 * lines.length * 4); lines.forEach((l, k) => l.forEach((p, i) => data.set([p[0], p[1], p[2], p[3], p[4], p[5], 0, 0], (k * M * 2 + i * 2) * 4)))
   const table = new THREE.DataTexture(data, M * 2, lines.length, THREE.RGBAFormat, THREE.FloatType); table.needsUpdate = true
   own.uOutline = {value: table}; const settle = parts => join(parts), white = createWhite(ctx, own, reach, {settle: p => settle(p)}), uniforms = {...water.uniforms, ...gate.uniforms, ...own, uOutline: {value: table}}, head = water.glsl + gateGLSL + roomGLSL + softGLSL, NAMES = ["iAt", "iSize", "iTurn", "iLook", "iOcc", "iNear"], MAX = 3200
-  const material = new THREE.ShaderMaterial({uniforms, vertexShader: VERT, fragmentShader: head + whiteGLSL + FRAG, side: THREE.DoubleSide})
+  const materials = Object.fromEntries(Object.keys(ROOMS).map(as => [as, new THREE.ShaderMaterial({uniforms, vertexShader: VERT, fragmentShader: water.glsl + gateGLSL + roomText(as) + softGLSL + whiteGLSL + FRAG, side: THREE.DoubleSide})]))
   const level = (step, caps, bend) => {
     const {p, ix} = toyGrid(step, caps, bend)
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix)
-    const b = NAMES.map(x => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(x, a); return a }), mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.renderOrder = -60; mesh.userData.shadow = false; object.add(mesh); return {g, b, mesh, n: 0}
+    const b = NAMES.map(x => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(x, a); return a }), of = Object.fromEntries(Object.entries(materials).map(([as, material]) => { const mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.renderOrder = -60; mesh.userData.shadow = false; mesh.visible = false; object.add(mesh); return [as, mesh] }))
+    return {g, b, of, mesh: of.play, n: 0}
   }
   const levels = [level(phone ? 2 : 1, phone ? [0, .5, .9] : [0, .5, .8, .96], phone ? [1, .5, 0] : [1, .66, .33, 0]), level(2, [0, .55, .92], [1, .5, 0]), level(4, [0], [1, 0])]
   const wings = createWings(ctx, gate, own, head); object.add(wings.object)
@@ -230,9 +232,9 @@ export function createToys(ctx, gate, own, roomGLSL) {
   const aside = at => { const d = at.distanceTo(gate.at) - gate.R; return d > 9 ? 1 : 1 - gate.uniforms.uGateOpen.value * Math.min(1, Math.max(0, (9 - d) / 4)) }
   const spread = (t, at) => { let k = 0; for (const b of bursts) { const a = (t - b.t - at.distanceTo(b.at) / 40) / 4.5; if (a > 0 && a < 1) k = Math.max(k, Math.sin(Math.PI * Math.pow(a, .55)) ** 2) } return k }
   return {
-    object, S, unicorn: unicorn.mesh,
+    object, S, unicorn: unicorn.mesh, of: as => levels.map(l => l.of[as]),
     swing,
-    align(s, as) { mood = as; seed = s | 0; cells = new Map(); O.copy(gate.at); X.copy(gate.X); Y.copy(gate.Y); Z.copy(gate.N);
+    align(s, as) { mood = as; for (const l of levels) { l.mesh.visible = false; l.mesh = l.of[ROOMS[as] ? as : "exact"] } seed = s | 0; cells = new Map(); O.copy(gate.at); X.copy(gate.X); Y.copy(gate.Y); Z.copy(gate.N);
       base.setFromRotationMatrix(m4.makeBasis(X, Y, Z)); bend.identity(); if (mood === "white") { avenue = []; white.align(s, O, X, Y, Z) } else wind(); swing(0, ahead.copy(Z).negate().clone(), 1, 0); wings.align(); ride.on = false },
     // The unicorn runs a wide ring round the lead, across the view to begin with, and climbs over what is in its way.
     run(t, lead) {
@@ -293,6 +295,6 @@ export function createToys(ctx, gate, own, roomGLSL) {
       for (const l of levels) { l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; for (const x of l.b) { x.clearUpdateRanges?.(); x.addUpdateRange?.(0, l.n * 4); x.needsUpdate = true } }
       wings.lay(through)
     },
-    dispose() { table.dispose(); white.dispose(); material.dispose(); levels.forEach(l => l.g.dispose()); wings.dispose(); unicorn.dispose() },
+    dispose() { table.dispose(); white.dispose(); for (const m of Object.values(materials)) m.dispose(); levels.forEach(l => l.g.dispose()); wings.dispose(); unicorn.dispose() },
   }
 }

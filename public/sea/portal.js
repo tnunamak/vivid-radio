@@ -22,7 +22,7 @@
 //     state   away | open | shut. lead and cam say which world each is in: 0 outside, 1 the room
 //     call()  asks for one ahead of the lead as soon as there is space
 import {createGate} from "./portal-gate.js"
-import {roomGLSL} from "./portal-room.js"
+import {ROOMS, roomGLSL} from "./portal-room.js"
 import {createToys} from "./portal-toys.js"
 import {createFrame} from "./portal-frame.js"
 import {createPass} from "./portal-pass.js"
@@ -60,7 +60,7 @@ export function create(ctx) {
   ]
   const wanted = new Set() // the kinds of frame that somebody else will need
   let world = ink /* the rare world that is coming, or is on */; object.add(room.object, frame.object); room.object.visible = frame.object.visible = false
-  let apart = 0, roomKey = 1, asked = false, home = null, grow = 0, since = 40, inside = 0, count = 0, fresh = true, tries = 0, age = 0, wasRelease = 0, released = -99, n = 0, liveliness = .4, leaps = 0, poured = false, due = null, song = null, songAt = 0, weights = {white: 1}
+  let mood = "exact" /* the room behind it, by its name in ROOMS */, apart = 0, roomKey = 1, asked = false, home = null, grow = 0, since = 40, inside = 0, count = 0, fresh = true, tries = 0, age = 0, wasRelease = 0, released = -99, n = 0, liveliness = .4, leaps = 0, poured = false, due = null, song = null, songAt = 0, weights = {white: 1}
   const outerClear = water.clear, outerPlaces = water.places, outside = (x, y, z) => outerClear ? outerClear(x, y, z) : 60
   const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, paper, echo, outside, picture: pass.picture, call() { asked = true },
     /** What the director knows this opening by, on this side of it. */
@@ -99,6 +99,7 @@ export function create(ctx) {
     }
     for (const o of frame.object.children) choice(o, () => o.visible, null, () => { for (const kind of wanted) if (frame.of(kind).includes(o)) return true; return false })
     choice(room.unicorn, () => info.play)
+    for (const as in ROOMS) for (const o of [pass.of(as), ...room.of(as)]) choice(o, () => !info.ink && !info.door && mood === as)
     for (const w of worlds) if (w.ctrl.material) choice(w.ctrl.material, () => info.ink && world === w.ctrl, w.ctrl)
   }
   const p = new V(), q = new V(), d = new V(), drift = new V(), nudge = new V(), nudgeV = new V(), camWas = new V(0, 0, 9), leadWas = new V(0, 0, 9), turn = new THREE.Quaternion(), dir = new V(0, 0, -1)
@@ -135,10 +136,10 @@ export function create(ctx) {
     const askedWorld = info.mood && !worlds.some(w => w.ctrl.on) ? worlds.find(w => w.key === info.mood) : null, drawn = back ? {row: world.paper, ctrl: world} : info.mood ? askedWorld ? {row: askedWorld.ctrl.paper, ctrl: askedWorld.ctrl} : null : due; info.ink = drawn ? 1 : 0; due = null; if (drawn && !back) { world = drawn.ctrl; world.choose(drawn.row) }
     const first = water.opening ?? null, kind = info.mood === "door" ? DOOR : info.want ?? (first === null ? Math.floor(hash(key, seed + 1) * 3) : (Math.abs(first) + count) % 3), r = k => hash(key * 7 + k, seed + 5); own.uKind.value = info.kind = kind; own.uGateSeed.value = r(1) * 50
     gate.uniforms.uGateR.value = 7.6 + r(2) * 1.6; gate.uniforms.uRim.value.set(-.10 - .10 * r(3), kind === 2 ? .06 : -.07, .035 + .03 * r(4), r(5) * 6.28)
-    const m = water.medium, mood = drawn ? "exact" : info.mood ?? (first !== null && count < 2 ? ["white", "exact", "dark", "play", "white"][Math.abs(first) * 2 % 5] : m.white + m.gold > .34 || liveliness > .62 ? (r(9) < .55 ? "white" : "play") : m.violet > .5 && r(6) < .6 ? "dark" : "exact"), dark = mood === "dark", door = mood === "door", white = mood === "white", play = white || mood === "play" // glad songs play or are white, heavy ones darken, the rest are exact
+    const m = water.medium, as = drawn ? "exact" : info.mood ?? (first !== null && count < 2 ? ["white", "exact", "dark", "play", "white"][Math.abs(first) * 2 % 5] : m.white + m.gold > .34 || liveliness > .62 ? (r(9) < .55 ? "white" : "play") : m.violet > .5 && r(6) < .6 ? "dark" : "exact"), dark = as === "dark", door = as === "door", white = as === "white", play = white || as === "play" // glad songs play or are white, heavy ones darken, the rest are exact
      if (door) gate.uniforms.uGateR.value = 3.6 + r(2) * .6 // small enough to find room beside the lead, and to stand whole in a narrow picture
-     info.door = door ? 1 : 0; own.uDark.value = info.dark = dark ? 1 : 0; own.uPlay.value = info.play = play ? 1 : 0; own.uWhite.value = info.white = white ? 1 : 0; weights = dark ? {night: .4, gold: .6} : {white: 1}
-    own.uRoomTint.value.set(1 + .06 * (r(7) - .5), 1, 1 + .06 * (r(8) - .5)); room.align(roomKey = 1 + key % 9973, mood); frame.grow(own.uGateSeed.value + 1, kind)
+     info.door = door ? 1 : 0; own.uDark.value = info.dark = dark ? 1 : 0; own.uPlay.value = info.play = play ? 1 : 0; own.uWhite.value = info.white = white ? 1 : 0; weights = dark ? {night: .4, gold: .6} : {white: 1}; mood = ROOMS[as] ? as : "exact"; pass.room(mood)
+    own.uRoomTint.value.set(1 + .06 * (r(7) - .5), 1, 1 + .06 * (r(8) - .5)); room.align(roomKey = 1 + key % 9973, as); frame.grow(own.uGateSeed.value + 1, kind)
   }
   // Open space ahead of the lead for it to grow in.
   function ahead(lead, far) {

@@ -1,5 +1,10 @@
 // THE AIR OF THE ROOM: how far away looks in it, and how things go into its haze. Paper white, a glad morning, or night.
 // The room's own distance and haze. Dark = 0 paper, 1 night.
+// The rooms: paper and stone, a glad morning, night, white. What tells them apart never changes within one, so each has its own text for what fills the picture.
+// All four in one shader had no room in a phone's chip, which then kept half its sums in slow memory.
+export const ROOMS = {exact: {uPlay: 0, uDark: 0, uWhite: 0}, play: {uPlay: 1, uDark: 0, uWhite: 0}, dark: {uPlay: 0, uDark: 1, uWhite: 0}, white: {uPlay: 1, uDark: 0, uWhite: 1}}
+const SHARED = "uniform float uRoomFire,uDark,uRoomPulse,uPlay,uRoomBurst,uWhite;"
+export const roomText = mood => roomGLSL.replace(SHARED, "uniform float uRoomFire,uRoomPulse,uRoomBurst; const float " + Object.entries(ROOMS[mood]).map(([k, v]) => `${k}=${v}.`).join() + ";")
 export const roomGLSL = /* glsl */`
 uniform float uRoomFire,uDark,uRoomPulse,uPlay,uRoomBurst,uWhite; uniform vec3 uRoomTint,uRoomDeep,uWhiteSun; vec3 sunDir(){return uWhite>.5?uWhiteSun:uSun;} // which way the heart of the room lies: straight on from the opening one came by
 vec3 roomHeart(){return normalize(uRoomDeep+vec3(.05,.09,.04));}
