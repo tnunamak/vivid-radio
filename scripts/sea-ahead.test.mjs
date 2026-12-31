@@ -16,7 +16,7 @@ test("what the sea waited for after its first picture is remembered with its who
   const p = page(); p.a.waited(900, [program(1)], card()); p.a.enough(); p.go(500)
   p.a.waited(SLOW - 1, [program(2)], card()); p.a.waited(300, [program(3)], card()); p.a.waited(400, [program(4), program(5)], card()); p.a.waited(900, [program(6), program(7), program(8)], card())
   p.a.rest(); assert.equal(p.store.list.length, 0, "nothing is written while the page still opens"); await p.flush()
-  assert.deepEqual(p.store.list.map(x => x.f), [3, 4, 5].map(n => text("f" + n))); assert.deepEqual(p.store.list.map(x => x.ms), [300, 200, 200]); assert.equal(p.store.list[0].at, 500); assert.equal(p.flags.m.get(FLAG), "1")
+  assert.deepEqual(p.store.list.map(x => [x.f,x.ms]).sort(), [[text("f3"),300],[text("f4"),200],[text("f5"),200]].sort()); assert.equal(p.store.list[0].at, 500); assert.equal(p.flags.m.get(FLAG), "1")
 })
 test("a card that builds beside the picture remembers nothing, and neither does a visit without slow ones", async () => {
   for (const [ms, parallel] of [[400, true], [60, false]]) { const p = page(); p.a.enough(); p.a.waited(ms, [program(1)], card(parallel)); p.a.rest(); await p.flush(); assert.deepEqual(p.store.list, []); assert.equal(p.flags.m.size, 0) }
@@ -29,8 +29,8 @@ test("what was built ahead stays on the list although nobody waits for it now; w
   for (let i = 0; i < MISSES; i++) { const p = page({store}); p.a.enough(); p.a.waited(5, [program(1)], card()); p.a.rest(); await p.flush() }
   assert.deepEqual(store.list.map(x => x.f), [text("f1")])
 })
-test("the worker builds the soonest first and no more than the page has time for", () => {
-  const list = [row(1, 500, 70000), row(2, 335, 3), row(3, 255, 6), row(4, 314, 7), row(5, 700, 9)]; assert.deepEqual(choose(list).map(x => x.at), [3, 6, 7, 70000])
+test("the worker chooses costly waits, builds those chosen soonest first, and stays within the estimated budget", () => {
+  const list = [row(1, 500, 70000), row(2, 335, 3), row(3, 255, 6), row(4, 314, 7), row(5, 700, 9)]; assert.deepEqual(choose(list).map(x => x.at), [6, 9, 70000])
   assert.ok(choose(list).reduce((s, x) => s + x.ms, 0) <= BUDGET); assert.equal(choose(Array.from({length: 20}, (_, i) => row(i, 10))).length, MOST)
 })
 test("a damaged list is no list", () => {
@@ -54,4 +54,108 @@ test("the visit says what was built ahead, and the station takes that", async ()
 test("early.js starts the worker only where something was remembered, and never without storage or for WebGPU", () => {
   const run = (kept, search = "?sea=new") => { const made = [], window = {}; runInNewContext(readFileSync("public/sea/early.js", "utf8"), {document: {head: {append() {}}, createElement: () => ({}), getElementById: () => null}, Object, URLSearchParams, location: {search}, window, performance, localStorage: kept === "none" ? undefined : {getItem: k => k === FLAG ? kept : null}, Worker: class { constructor(...x) { made.push(x) } }}); return made.length }
   assert.equal(run("1"), 1); assert.equal(run(null), 0); assert.equal(run("none"), 0); assert.equal(run("1", "?sea=new&gpu=1"), 0)
+})
+
+test("replayed visits retain the costly forms and shadows despite one return-from-background burst", async () => {
+  const form = (name, ms, at, pair) => ({...row(parseInt(name, 16) % 100, ms, at), name, ...(pair ? {pair} : {})})
+  const garden = ["a923a966", "059c6990"], plants = "853e5bdb", dust = "71c85901", portal = "f66cfdf3"
+  const pair = [...garden].sort().join(":")
+  const dear = [form(garden[0], 350, 10, pair), form(garden[1], 19, 10, pair), form(plants, 448, 20), form(dust, 452, 30), form(portal, 700, 40)]
+  const late = Array.from({length: 10}, (_, i) => form((0xabc00000+i).toString(16), 150+i*8, 50+i))
+  const first = after([], {used: new Set([...dear, ...late].map(x => x.name)), slow: [...dear, ...late]})
+  // The recorded worker made these expensive page links cheap on visit two.
+  const built = [[garden[0], 307], [garden[1], 13], [plants, 29], [dust, 26]]
+  const cheap = ["c4bed470", "461c840c", "29be55a3", "2218e7c7"].map((n,i) => form(n, 150+i*5, i+1))
+  const second = after(first, {used: new Set([...dear, ...cheap].map(x => x.name)), slow: [form(portal, 611, 40), ...cheap], built})
+  const third = choose(second).map(x => x.name)
+  for (const name of [...garden, plants, dust, portal]) assert.ok(third.includes(name), name)
+  const next = after(second, {used: new Set(dear.map(x => x.name)), slow: [form(plants,233,20), form(dust,267,30), form(portal,450,40)]})
+  for (const name of [...garden, plants, dust, portal]) assert.ok(choose(next).some(x => x.name === name), name)
+  // Visit four started a worker but had no completion receipt by rest.
+  const fourth = page({store:shelf(next), worker:{postMessage(){}}}); fourth.a.enough(); fourth.a.rest(); await fourth.flush()
+  assert.equal(fourth.said[0][1].reason, "not_reported_at_rest")
+})
+
+test("bad text is dropped even when the page writes it back as slow", () => {
+  const x = row(1)
+  assert.equal(after([x], {used:new Set([x.name]), slow:[x], bad:[x.name]}).length, 0)
+})
+
+test("a failed read never overwrites the list and a thrown extension is harmless", async () => {
+  let writes = 0
+  const p = page({store: {read:async () => {throw Error("failed")}, write:async () => {writes++}}})
+  p.a.enough()
+  assert.doesNotThrow(() => p.a.waited(400, [program(9)], {getExtension(){throw Error("gone")}}))
+  p.a.waited(400, [program(9)], card()); p.a.rest(); await p.flush()
+  assert.equal(writes, 0)
+})
+
+test("worker started without a usable reply still emits exactly one ahead event", () => {
+  for (const told of [undefined, {asked:2, built:null, ended:3, bad:null}]) {
+    const p = page({worker:{told, postMessage(){}}})
+    p.a.enough(); p.a.rest(); p.a.rest()
+    assert.equal(p.said.length, 1)
+    assert.equal(p.said[0][0], "ahead")
+    assert.equal(typeof p.said[0][1].reason, "string"); assert.ok(pieceOk({v: 1, n: 0, phone: "0".repeat(16), visit: "0".repeat(16), events: [[1,...p.said[0]]]}))
+  }
+})
+
+test("program text and name are read only once", () => {
+  let reads = 0
+  const a = page(), gl = {...card(), getShaderSource(s){reads++;return s}}, p = program(12)
+  a.a.enough(); a.a.waited(400,[p],gl); a.a.waited(450,[p],gl)
+  assert.equal(reads, 2)
+})
+
+test("the cap counts paired programs once, preserving each pair whole", () => {
+  const list = Array.from({length:7}, (_,i) => [row(2*i+1,20,i), row(2*i+2,20,i)]).flatMap(rows => {
+    const pair = rows.map(x=>x.name).sort().join(":")
+    return rows.map(x=>({...x,pair}))
+  })
+  const chosen = choose(list)
+  assert.equal(chosen.length, 2*MOST)
+  for (const x of chosen) assert.equal(chosen.filter(y=>y.pair===x.pair).length, 2)
+  assert.ok(choose([row(1,BUDGET/2+1)]).length===0)
+})
+
+test("elapsed time and a link's estimate prevent beginning another link", async () => {
+  let now = 0, links = 0
+  const gl = {VERTEX_SHADER:1, FRAGMENT_SHADER:2, LINK_STATUS:3, isContextLost:()=>false, createProgram:()=>({}), createShader:()=>({}), shaderSource(){}, compileShader(){}, attachShader(){}, linkProgram(){links++;now+=1000}, getProgramParameter:()=>true, deleteProgram(){}, deleteShader(){}}
+  const result = await build([row(1,400),row(2,600)],gl,{clock:()=>now,breathe:async()=>{}})
+  assert.equal(links, 1)
+  assert.equal(result.built.length,1)
+})
+
+test("an empty finished worker reports its reason, and a later rest does not duplicate it", () => {
+  const p = page({worker:{postMessage(){},told:{asked:0,built:[],bad:[],ended:12,reason:"nothing_chosen"}}})
+  p.a.enough(); p.a.rest(); p.a.rest()
+  assert.deepEqual(p.said,[["ahead",{asked:0,built:[],bad:0,ended:12,reason:"nothing_chosen"}]])
+})
+
+test("legacy rows learn their pair from a fast link without losing the expensive wait", async () => {
+  const old = [row(8,300),row(9,200)].map((x,i)=>({...x,name:nameOf(text("v"+(i+8)),text("f"+(i+8)))}))
+  const p=page({store:shelf(old)})
+  p.a.enough();p.a.waited(5,[program(8),program(9)],card());p.a.rest();await p.flush()
+  assert.equal(p.store.list.length,2)
+  assert.equal(p.store.list[0].pair,p.store.list[1].pair)
+  assert.equal(p.store.list.reduce((n,x)=>n+x.ms,0),500)
+})
+
+test("the actual worker posts one receipt for empty, stopped and missing-context visits", async () => {
+  const source = readFileSync("public/sea/ahead.js","utf8").replace(/\bexport /g,"")
+  const run = async (list, stop) => {
+    const sent = []; let closed
+    const done = new Promise(resolve => { closed = resolve })
+    class Scope {}
+    const db = {close(){}, transaction(){const t={objectStore:()=>({get:()=>({result:list})})};queueMicrotask(()=>t.oncomplete());return t}}
+    const indexedDB = {open(){const q={result:db};queueMicrotask(()=>q.onsuccess());return q}}
+    const ctx = {WorkerGlobalScope:Scope,self:new Scope(),onmessage:null,indexedDB,postMessage:x=>sent.push(x),close:closed,performance:{timeOrigin:1000,now:()=>0},OffscreenCanvas:class{getContext(){return null}}}
+    runInNewContext(source,ctx); if(stop) ctx.onmessage(); await done
+    assert.equal(sent.length,1)
+    return sent[0]
+  }
+  for (const [list,stop,reason,asked] of [[[],false,"nothing_chosen",0],[[row(1)],true,"stopped_before_build",1],[[row(1)],false,"no_context",1]]) {
+    const receipt=await run(list,stop)
+    assert.equal(receipt.reason,reason);assert.equal(receipt.asked,asked);assert.equal(receipt.built.length,0)
+  }
 })
