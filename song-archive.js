@@ -36,10 +36,11 @@ function createRemote(env = process.env, timeoutMs = 20000) {
     /** The stored bytes as they arrive. Only silence ends a slow transfer. */
     get: async function* (key) {
       const quiet = new AbortController();
-      const timer = setTimeout(() => quiet.abort(Error("song storage went quiet")), timeoutMs);
+      const listen = () => setTimeout(() => quiet.abort(Error("song storage went quiet")), timeoutMs);
+      let timer = listen();
       try {
         const reply = await send(key, {method:"GET"}, quiet.signal);
-        for await (const chunk of reply.body) { timer.refresh(); yield chunk; timer.refresh(); }
+        for await (const chunk of reply.body) { clearTimeout(timer); yield chunk; timer = listen(); }
       } finally { clearTimeout(timer); quiet.abort(); }
     },
   };

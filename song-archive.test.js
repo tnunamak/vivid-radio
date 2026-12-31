@@ -219,6 +219,14 @@ test("a stored song that breaks off, goes quiet or is damaged never ends well or
   assert.equal(archive.ready(songs.dir(1), "audio.mp3"), false, "a damaged copy is not offered again");
 });
 
+test("a slow disk is not taken for silent storage", async t => {
+  const store = await storage(t), remote = createRemote(store.env, 100);
+  store.objects.set("/radio/slow", Buffer.alloc(1000, 5));
+  const go = hold(store), got = [];
+  for await (const chunk of remote.get("slow")) { got.push(chunk); await new Promise(done => setTimeout(done, 250)); go("rest"); }
+  assert.equal(Buffer.concat(got).length, 1000);
+});
+
 test("the station plays, lists and shares a song that only storage has", {timeout:30000}, async t => {
   const store = await storage(t), songs = shelf(t, [1,2]);
   await createSongArchive({library:songs.library, remote:createRemote(store.env), limitBytes:0, log:quiet}).sweep();

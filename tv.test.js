@@ -146,6 +146,7 @@ function radio({volume=90,storage=new Map(),url}={}) {
       const snapshot={current:p.current,serverNow:p.now,studio:{audience:p.awake||path==="/api/state"},
         station:{tasteSummary:{}},queue:p.queue||[],history:[{id:"c",airedAt:900}],likes:{}};
       if(p.read)await p.read.promise;
+      if(p.away&&path.startsWith("/audio/"))return {ok:false};
       return {ok:true,json:async()=>snapshot};
     },
     chrome:{cast:{AutoJoinPolicy:{},media:{
@@ -1229,8 +1230,10 @@ test("the page asks for the next song of a queue early, and once",async()=>{
   assert.deepEqual(early(),[one(songs[1])]);
   p.window.jamPlayer.setRepeat("all");
   assert.deepEqual(early(),[],"the same next song is asked for once");
-  p.window.jamPlayer.playNext(songs[2]);
+  p.away=true;p.window.jamPlayer.playNext(songs[2]);
   assert.deepEqual(early(),[one(songs[2])],"a change of the queue counts");
+  await settle();p.away=false;p.window.jamPlayer.setRepeat("off");
+  assert.deepEqual(early(),[one(songs[2])],"a song that was not there is asked for again");
   p.window.jamPlayer.setRepeat("one");
   assert.deepEqual(early(),[],"the song that plays is already here");
   p.window.jamPlayer.playQueue([{...songs[0],station:"own"},{...songs[1],station:"own"}]);

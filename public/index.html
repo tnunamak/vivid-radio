@@ -1899,7 +1899,8 @@ function prepareNext() {
     const next = queuePlaying() && privateQueue.upcoming(1)[0]?.track;
     if (!next || next.station || next.id === preparedId || next.id === archiveTrack?.id) return;
     preparedId = next.id;
-    fetch("/audio/" + next.id + "?replay=1", { headers: { Range: "bytes=0-0" } }).catch(() => { preparedId = null; });
+    const again = () => { if (preparedId === next.id) preparedId = null; };
+    fetch("/audio/" + next.id + "?replay=1", { headers: { Range: "bytes=0-0" } }).then(r => { if (!r.ok) again(); }, again);
   }, 3000);
 }
 function playEntry(entry, start = 0, keepLost = false) {
