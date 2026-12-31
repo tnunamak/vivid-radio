@@ -122,7 +122,7 @@ export function createParties(ctx, glow, spare_ = {}) { // spare_: how many more
       look(ctx, camera)
       for (const {name, fish, drawn, long} of kinds) {
         drawn.begin(); for (const f of fish) if (!f.gone) drawn.put(f, f.pos.x, f.pos.y, f.pos.z, f.size, f.long, f.long * 1.3 + 1, f.dir.x, f.dir.y, f.dir.z, f.bank, f.phase, name === "petal" ? f.fold : f.drive, f.turn, f.seed)
-        for (const list of this.more) for (const f of list) if (f.kind === name && f.show > 0) { const l = f.size * long; drawn.put(f, f.pos.x, f.pos.y, f.pos.z, f.size * f.show, l * f.show, l * 1.3 + 1, f.dir.x, f.dir.y, f.dir.z, f.bank, f.phase, name === "petal" ? 0 : f.drive, f.turn, f.seed) } drawn.end() }
+        for (const list of this.more) for (const f of list) if (f.kind === name && f.show > 0) { const l = f.size * long; drawn.put(f, f.pos.x, f.pos.y, f.pos.z, f.size * f.show, l * f.show, l * 1.3 + 1, f.dir.x, f.dir.y, f.dir.z, f.bank, f.stroke ?? f.phase, name === "petal" ? 0 : f.drive, f.turn, f.seed) } drawn.end() }
     },
     dispose() { for (const k of kinds) k.drawn.dispose() },
   }
