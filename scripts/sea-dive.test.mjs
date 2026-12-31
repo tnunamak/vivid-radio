@@ -9,12 +9,12 @@ const {create: director} = await import("../public/sea/director.js"), {create: p
 const {createWater} = await import("../public/sea/water.js"), {createPost} = await import("../public/sea/post.js"), {createHelper} = await import("../public/sea/helper.js")
 hooks.deregister()
 
-function bench(prepare) {
+function bench(prepare, score = [{t: 10, size: 1}, {t: 24, size: .98}, {t: 32, size: 1}, {t: 97, size: .9}]) {
   const camera = new THREE.PerspectiveCamera(50, 1, .05, 220), lead = {position: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0)}
   camera.position.z = 8
-  const water = {uniforms: {uPale: {value: 0}}, cues: [{t: 10, size: 1}, {t: 24, size: .98}, {t: 32, size: 1}, {t: 97, size: .9}]}
+  const water = {uniforms: {uPale: {value: 0}}, cues: score}
   const part = create({THREE, camera, water, prepare, renderer: {extensions: {has: () => false}}, post: {scene: {width: 16, height: 16}, fit() {}}, quality: {name: "phone"}, seed: 17})
-  const step = t => part.step({t, dt: 1 / 60, lead, music: {release: 0, gather: 0}})
+  const step = (t, music = {release: 0, gather: 0}) => part.step({t, dt: 1 / 60, lead, music})
   return {water, step, dispose: part.dispose}
 }
 
@@ -107,12 +107,12 @@ test("a surprise dive waits for its first view, then falls while the forest is b
   const {water, step, dispose} = bench((root, due) => {
     const group = {due, ready: false}; groups.push(group)
     return () => group.ready
-  })
+  }, [])
   try {
     const [first, deep] = groups
     step(1)
     assert.ok(first.due() < deep.due(), "the lens, cells and dust come first")
-    step(22)
+    step(21.9, {release: 0, gather: 1}); step(22, {release: .5, gather: 0}) // no score names it: it is heard when it is there
     assert.equal(first.due(), 0); assert.equal(water.dive.active, false)
     step(25) // even if the release has passed, the request is not lost
     first.ready = true; step(25 + 1 / 60)
@@ -154,7 +154,7 @@ for (const [change, by] of [["seek back", 45], ["seek forward", -5], ["pause", 8
       assert.deepEqual([water.plane.active, dive.water.dive.active], [false, false])
       shift(water); shift(dive.water)
       ready = true; frame.t += frame.dt; plane.step(frame); dive.step(21.5 + frame.dt); building.step(frame)
-      assert.deepEqual([water.plane.active, dive.water.dive.active], [by < 0, by < 0], "a moved approach must wait, an expired one may start late")
+      assert.deepEqual([water.plane.active, dive.water.dive.active], [by < 0, false], "a moved approach must wait. An expired crossing may start late, a fall never does")
       assert.equal(water.song.next, by === null ? undefined : 70 + by, "the flight follows its own release while the ribs are hidden")
       assert.ok(water.song.arches.length, "the song keeps building while hidden")
       if (by > 0) {
@@ -195,3 +195,17 @@ for (const [change, by] of [["seek back", 45], ["seek forward", -5], ["pause", 8
     assert.equal(view.act?.phase, by > 0 ? 0 : 1)
   })
 }
+
+// The skin breaks on the release. Late by the time that place needs, a fall hurries; later still, it leaves this release alone.
+for (const [late, what] of [[0, "on time"], [.8, "hurries"], [2.4, "takes the next"]]) test(`a fall whose place inside stands ${late} s late ${what}`, () => {
+  let ready = late === 0, group = 0
+  const {water, step, dispose} = bench(() => { const near = !group++; return () => near || ready }, // the speck can be shown at once, the place inside it not yet
+    [{t: 24, size: 1}, {t: 60, size: .7}, {t: 70, size: .9}]), broke = []
+  water.medium = {night: 1, white: 0, gold: 0, violet: 0}; water.setMedium = () => {}; water.uniforms.uLife = {value: 1}
+  try {
+    let from = null, stage = null
+    for (let n = 60; n < 74 * 60; n++) { const t = n / 60; if (t > 24 - 3.13 + late) ready = true; step(t); if (water.dive.active && from === null) from = t; if (water.dive.stage === "inside" && stage !== "inside") broke.push(t); stage = water.dive.stage }
+    // The place inside is reached some .4 s after the skin has begun to open.
+    const due = late > 1 ? 70 : 24; assert.equal(broke.length, 1); assert.ok(Math.abs(broke[0] - due - .42) < .12, `${broke[0]} for a release at ${due}`); assert.ok(from < due - 1.9 && from > due - 3.6, `${from}`)
+  } finally { dispose() }
+})

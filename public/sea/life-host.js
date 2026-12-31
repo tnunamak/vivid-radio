@@ -30,7 +30,7 @@ export function createHost(ctx, dreams) {
   let lastBeat = -99, beats = 0, weight = 0
   function listen(t, music, loud) {
     if (music?.beat && t - lastBeat >= .22) { lastBeat = t; beats++ }
-    weight = clamp((loud - .3) / .35) * (1 - clamp((t - lastBeat - 1.2) / 1.5))
+    weight = clamp((loud - .3) / .35) * (1 - clamp((t - lastBeat - 1.2) / 1.5)) || 0 // what is no number would stay in the stroke for good
   }
   function stroke(f, dt, advance) {
     const s = f.star, cycle = f.kind === "bone" ? Math.PI : TAU, x = (f.stroke - down[f.kind]) / cycle + .5, u = x - Math.floor(x) // 0 wings up, half: down

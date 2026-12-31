@@ -55,10 +55,16 @@ export function create(ctx) {
   // The score can name a release before the first picture. The lens, cells
   // and dust can show at once. Forest and storm first appear during the fall.
   const first = firstView()
+  // Two seconds late, the greatest moment of a song belongs to nothing. A fall that could not set out in time hurries to its skin,
+  // and one that would still come late leaves this release to the light and takes the greatest of those to come.
+  const HURRY = 1.7; let hurry = 1
+  const choose = () => { chosen = []; const open = cues.filter(c => c.t > songAt + 14), top = Math.max(...open.map(c => c.size)), first = open.find(c => c.size > top - .06); for (const c of [first, ...open.sort((a, b) => b.size - a.size)]) if (c && chosen.length < 2 && (!chosen.length || c.size > .8) && chosen.every(x => Math.abs(x.t - c.t) > 60)) chosen.push(c); chosen.sort((a, b) => a.t - b.t) }
+  const inTime = (far, left) => { if (fallTime(far, tempo) <= left + .05) return 1; if (fallTime(far, tempo * HURRY) > left + .05) return 0; let a = 1, b = HURRY; for (let i = 0; i < 6; i++) { const c = (a + b) / 2; if (fallTime(far, tempo * c) > left) a = c; else b = c } return a }
   // The fall begins up to nine seconds before the release, and its eleven programs take some twenty more, one between two runs of pictures.
   const due = () => dive.next === null ? 24 : Math.max(2, dive.next - now - 29)
   const approach = ctx.prepare?.([lens.pass, ...inside.approach], () => first.cue ? 0 : due())
   const ready = ctx.prepare?.(object, () => !approach() ? Infinity : dive.active ? 0 : due())
+  const whole = () => approach?.() !== false && ready?.() !== false // with the place inside: without it the fall would hang before the skin while the moment passes
   const aim = (eye, at, out) => out.setFromRotationMatrix(m4.lookAt(eye, at, up))
   function begin(frame) {
     const {lead} = frame
@@ -83,14 +89,15 @@ export function create(ctx) {
       tempo = mix(.80, 1.05, frame.dial ?? .5)
       // Keep the releases themselves. A pause or seek moves their times in place,
       // and the director reads the next one before this part takes its step.
-      if (!chosen && cues?.length) { chosen = []; const open = cues.filter(c => c.t > songAt + 14), top = Math.max(...open.map(c => c.size)), first = open.find(c => c.size > top - .06); for (const c of [first, ...open.sort((a, b) => b.size - a.size)]) if (c && chosen.length < 2 && (!chosen.length || c.size > .8) && chosen.every(x => Math.abs(x.t - c.t) > 60)) chosen.push(c); chosen.sort((a, b) => a.t - b.t) }
+      if (!chosen && cues?.length) choose()
       while (chosen?.length && chosen[0] !== first.cue && chosen[0].t < t - .1) chosen.shift()
       const far = Math.log(SPECK * STAND / Math.max(1, camera.position.distanceTo(lead_.copy(lead.position)) - .6)), free = !((water.free ?? 0) > .02 || water.looks || water.match?.on) // worlds that meet do not stop it: it falls from among them
       const scored = TEST.at === null && cues?.length
       const signal = TEST.at !== null ? t >= TEST.at && dive.count === 0 : !scored && release && (planned?.size ?? promised) > .78 && t - last > 55 && t > 12
-      const cue = first.cue ?? (scored ? chosen[0] : signal ? {t} : null)
+      let cue = first.cue ?? (scored ? chosen[0] : signal ? {t} : null); hurry = 1
+      if (scored && cue && !(hurry = inTime(far, cue.t - t))) { first.clear(); cue = null; songAt = t; choose() }
       if (!free || !cue || cue.t - t >= 9) first.clear()
-      else if (first.start(cue, t, scored ? fallTime(far, tempo) : 0, approach) !== null) begin(frame)
+      else if (first.start(cue, t, scored ? fallTime(far, tempo * hurry) : 0, scored ? whole : approach) !== null) begin(frame)
     }
     if (colour) { // the new place has its own medium. It gives way to the song's choice over half a minute
       colourAge += dt; const k = 1 - smooth(18, 48, colourAge), M = water.medium
@@ -102,7 +109,7 @@ export function create(ctx) {
     // How fast we fall: it gathers like a drop, runs, and lets go gently at the end.
     // If the listener takes the camera before the skin is pierced, it lets go and the speck sinks back to a light.
     if (Z < PIERCE && ((water.free ?? 0) > .02 || water.looks)) given = true
-    const past = Z > END + .9, goal = given ? -TOP : past ? 0 : pace(Z, dive.age) * tempo
+    const past = Z > END + .9, goal = given ? -TOP : past ? 0 : pace(Z, dive.age) * tempo * (Z < PIERCE ? hurry : 1)
     speed += (goal - speed) * Math.min(1, dt * (past ? 1.5 : 4.5)); Z += speed * dt
     // On a surprise release, never let the first ray into the forest link a shader.
     if (ready?.() === false) Z = Math.min(Z, inside.beforeForest)
