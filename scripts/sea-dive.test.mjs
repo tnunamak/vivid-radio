@@ -209,3 +209,12 @@ for (const [late, what] of [[0, "on time"], [.8, "hurries"], [2.4, "takes the ne
     const due = late > 1 ? 70 : 24; assert.equal(broke.length, 1); assert.ok(Math.abs(broke[0] - due - .42) < .12, `${broke[0]} for a release at ${due}`); assert.ok(from < due - 1.9 && from > due - 3.6, `${from}`)
   } finally { dispose() }
 })
+
+test("a fall that had to leave its release takes none that the crossing or the flight has booked, and gets it back after a seek", () => {
+  const start = () => { const b = bench(() => () => false, [{t: 24, size: 1}, {t: 60, size: .9}, {t: 100, size: .7}]); for (let n = 60; n < 21 * 60; n++) b.step(n / 60); return b }
+  const run = (b, from, to) => { for (let n = from * 60; n < to * 60; n++) b.step(n / 60) }
+  for (const [name, by, next] of [["nobody", {}, 60], ["the crossing", {plane: {at: 60}}, 100], ["the flight", {song: {next: 100}}, 60], ["both", {plane: {at: 60}, song: {next: 100}}, null]]) {
+    const b = start(); try { assert.equal(b.water.dive.next, 24); Object.assign(b.water, by); run(b, 21, 25); assert.equal(b.water.dive.next, next, name) } finally { b.dispose() } }
+  const b = start(); try { b.water.plane = {at: 60}; b.water.song = {next: 100}; run(b, 21, 25); assert.equal(b.water.dive.next, null)
+    for (const c of b.water.cues) c.t += 20; b.water.plane.at += 20; b.water.song.next += 20; run(b, 25, 26); assert.equal(b.water.dive.next, 44) } finally { b.dispose() }
+})

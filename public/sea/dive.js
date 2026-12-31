@@ -57,8 +57,10 @@ export function create(ctx) {
   const first = firstView()
   // Two seconds late, the greatest moment of a song belongs to nothing. A fall that could not set out in time hurries to its skin,
   // and one that would still come late leaves this release to the light and takes the greatest of those to come.
-  const HURRY = 1.7; let hurry = 1
-  const choose = () => { chosen = []; const open = cues.filter(c => c.t > songAt + 14), top = Math.max(...open.map(c => c.size)), first = open.find(c => c.size > top - .06); for (const c of [first, ...open.sort((a, b) => b.size - a.size)]) if (c && chosen.length < 2 && (!chosen.length || c.size > .8) && chosen.every(x => Math.abs(x.t - c.t) > 60)) chosen.push(c); chosen.sort((a, b) => a.t - b.t) }
+  const HURRY = 1.7; let hurry = 1, left = null // left: the release it had to leave
+  // The crossing and the flight made their plans round the first choice. What they have booked since is theirs.
+  const booked = c => !!left && [water.plane?.at, water.song?.next].some(at => at != null && Math.abs(at - c.t) < 16)
+  const choose = () => { chosen = []; const open = cues.filter(c => c.t > songAt + 14 && !booked(c)), top = Math.max(...open.map(c => c.size)), first = open.find(c => c.size > top - .06); for (const c of [first, ...open.sort((a, b) => b.size - a.size)]) if (c && chosen.length < 2 && (!chosen.length || c.size > .8) && chosen.every(x => Math.abs(x.t - c.t) > 60)) chosen.push(c); chosen.sort((a, b) => a.t - b.t) }
   const inTime = (far, left) => { if (fallTime(far, tempo) <= left + .05) return 1; if (fallTime(far, tempo * HURRY) > left + .05) return 0; let a = 1, b = HURRY; for (let i = 0; i < 6; i++) { const c = (a + b) / 2; if (fallTime(far, tempo * c) > left) a = c; else b = c } return a }
   // The fall begins up to nine seconds before the release, and its eleven programs take some twenty more, one between two runs of pictures.
   const due = () => dive.next === null ? 24 : Math.max(2, dive.next - now - 29)
@@ -85,7 +87,8 @@ export function create(ctx) {
     was = m.release
     if (!dive.active) {
       // The song's plan names its releases before the first note: take the first of the largest, and a second if it is great and a minute away.
-      if (cues !== water.cues) { first.clear(); songAt = cues ? t : 0; cues = water.cues; chosen = null } // another song: choose again
+      if (cues !== water.cues) { first.clear(); songAt = cues ? t : 0; cues = water.cues; chosen = left = null } // another song: choose again
+      if (left && left.t > t + 14) { left = null; songAt = t; choose() } // a seek has brought it back
       tempo = mix(.80, 1.05, frame.dial ?? .5)
       // Keep the releases themselves. A pause or seek moves their times in place,
       // and the director reads the next one before this part takes its step.
@@ -95,8 +98,8 @@ export function create(ctx) {
       const scored = TEST.at === null && cues?.length
       const signal = TEST.at !== null ? t >= TEST.at && dive.count === 0 : !scored && release && (planned?.size ?? promised) > .78 && t - last > 55 && t > 12
       let cue = first.cue ?? (scored ? chosen[0] : signal ? {t} : null); hurry = 1
-      if (scored && cue && !(hurry = inTime(far, cue.t - t))) { first.clear(); cue = null; songAt = t; choose() }
-      if (!free || !cue || cue.t - t >= 9) first.clear()
+      if (scored && cue && cue.t - t < 5 && !(hurry = inTime(far, cue.t - t))) { first.clear(); left = cue; cue = null; songAt = t; choose() }
+      if (!free || !cue || cue.t - t >= 9 || left && (water.plane?.active || water.song?.flying > 0)) first.clear()
       else if (first.start(cue, t, scored ? fallTime(far, tempo * hurry) : 0, scored ? whole : approach) !== null) begin(frame)
     }
     if (colour) { // the new place has its own medium. It gives way to the song's choice over half a minute
