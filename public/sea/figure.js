@@ -1,6 +1,7 @@
 // The colossal being: a thin land wrapped round a night. It lies back asleep, and it is never seen whole:
 // a brow that goes up into cloud, a hand like a coast, and slopes of folded ground with a night and one small world inside.
-import {carving, FINGERS} from "./figure-form.js"
+import {carving, curl, FINGERS} from "./figure-form.js"
+import {skinVisibility} from "./figure-parts.js"
 import {breathAt, cellTable, clothCorners, clothVisibility, CLOTH, CLOTH_CORNERS, LOOK} from "./figure-cloth.js"
 import {body, dwell} from "./figure-place.js"
 import {geometryUpload} from "./gpu-upload.js"
@@ -40,8 +41,8 @@ void main(){
   gl_FragColor=land(vP,vL,vH,N,V,L,ao,thin);
 }`
   const headGroup = new THREE.Group(), handGroup = new THREE.Group(); root.add(headGroup, handGroup)
-  const shape = a => { const g = new THREE.BufferGeometry(); for (const [name, size] of [["position", 3], ["normal", 3], ["info", 4]]) g.setAttribute(name, new THREE.BufferAttribute(a[name], size)); return g.setIndex(new THREE.BufferAttribute(a.index, 1)) }
-  function* carve(name) { let g; const arrays = yield* carving(name, k, a => { g = shape(a); if (uploads && pictures) stage(g, false) }); return g ?? shape(arrays) }
+  const shape = a => { const g = new THREE.BufferGeometry(); for (const [name, size] of [["position", 3], ["normal", 3], ["info", 4]]) g.setAttribute(name, new THREE.BufferAttribute(a[name], size)); if (a.parts) g.userData.parts = a.parts; return g.setIndex(new THREE.BufferAttribute(a.index, 1)) }
+  function* carve(name) { let g; const arrays = yield* carving(name, k, a => { g = shape(a); if (uploads && pictures) stage(g, false, false) }); if (g) g.userData.parts = arrays.parts; return g ?? shape(arrays) }
   const headWork = carve("headWork"), handWork = carve("handWork"), headRough = carve("headRough"), handRough = carve("handRough")
   const turned = () => ({uOwn: {value: new THREE.Matrix3()}, uRotOwn: {value: new THREE.Matrix3()}})
   const headMat = material(FLESH_VERT, FLESH_FRAG, {transparent: true, defines: {FACE: 1, PART: 8, FACING: "true"}})
@@ -58,7 +59,7 @@ void main(){
   }
   const stands = geometry => !uploads?.has(geometry) || uploads.get(geometry).upload.ready
   let ready = false, shown = 0; const coarse = () => form.head[1] !== empty && form.palm[1] !== empty
-  const sent = o => { if (!uploads || !pictures) return; const work = uploads.get(o); if (work) work.done = true; else stage(o, true) } // whole: it goes to the card a strip at a time
+  const sent = o => { if (!uploads || !pictures) return; const work = uploads.get(o); if (work) work.done = true; else stage(o, true, false) } // whole: it goes to the card a strip at a time
   // Carved beside the page where there is a worker: it is some 700 pieces, each a few thousandths of a second of a phone's
   // page. A song that opens on the giant has what is still missing carved here, for it is wanted in the first picture.
   let beside = null, asked = false, clock = 0
@@ -69,7 +70,7 @@ void main(){
     const jobs = [[form.head, 1, "headRough"], [form.palm, 1, "handRough"], [form.head, 0, "headWork"], [form.palm, 0, "handWork"]]
     beside = createCarving(ctx.patient, jobs.map(([, , name]) => ["figure", [name, k]]), (which, arrays) => {
       const [o, i] = jobs[which]; o[i] = shape(arrays)
-      if (uploads) { stage(o[i], true); if (i) preparing.unshift(preparing.pop()) } // by strips, and the coarse shapes go first
+      if (uploads) { stage(o[i], true, false); if (i) preparing.unshift(preparing.pop()) } // by strips, and the coarse shapes go first
       ready = form.head[0] !== empty && form.palm[0] !== empty
     })
   }
@@ -89,7 +90,7 @@ void main(){
   handGroup.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z)); handGroup.position.set(1.02, -1.42, .36); handGroup.scale.setScalar(.92)
 
   // ---- the folds
-  const corners = clothCorners(ctx), patches = strong ? null : clothVisibility(THREE)
+  const corners = clothCorners(ctx), patches = strong ? null : clothVisibility(THREE), skin = skinVisibility(THREE)
   const sheet = (a, b) => {
     const g = new THREE.PlaneGeometry(1, 1, a, b); g.translate(.5, .5, 0)
     // The cloth shader makes the normal and surface coordinates from its grid position.
@@ -99,7 +100,6 @@ void main(){
   }
   const robeGeo = sheet(Math.round(290 / k), Math.round(290 / k)), liningGeo = sheet(Math.round(190 / k), Math.round(190 / k)), robeFar = sheet(Math.round(230 / k), Math.round(230 / k)), robeLast = sheet(Math.round(130 / k), Math.round(130 / k)), bowlGeo = sheet(Math.round(90 / k), Math.round(90 / k))
   let robeResident = false
-  if (uploads) robeGeo.index.onUpload(() => { robeResident = true })
   const clothMat = (part, side, lined) => material(CLOTH_CORNERS + /* glsl */`
 varying vec3 vP,vN,vH; varying vec4 vC; varying vec2 vU;
 void main(){
@@ -124,7 +124,7 @@ void main(){
 }`, {side, transparent: true, defines: {PART: part, ...(corners && {CLOTH_CACHED: 1}), ...(lined && {LINING: 1}), FACING: side === THREE.DoubleSide ? "gl_FrontFacing" : side === THREE.FrontSide ? "true" : "false"}})
   const robeMat = clothMat(0, THREE.FrontSide, false), liningMat = clothMat(0, THREE.BackSide, true), bowlMat = clothMat(1, THREE.FrontSide, true), hullMat = clothMat(1, THREE.BackSide, false)
   for (const m of [robeMat, liningMat, bowlMat, hullMat]) Object.assign(m.uniforms, {uClothShape: {value: null}, uClothNormal: {value: null}, uClothShapeNext: {value: null}, uClothNormalNext: {value: null}, uClothMix: {value: 0}})
-  const robe = add(robeGeo, robeMat), lining = add(liningGeo, liningMat), bowl = add(bowlGeo, bowlMat), hull = add(bowlGeo, hullMat); lining.userData.shadow = bowl.userData.shadow = false
+  const robe = add(robeGeo, robeMat), lining = add(liningGeo, liningMat), bowl = add(bowlGeo, bowlMat), hull = add(bowlGeo, hullMat); bowl.userData.form = hull.userData.form = bowlGeo; robe.userData.form = robeGeo; lining.userData.form = liningGeo; lining.userData.shadow = bowl.userData.shadow = false
   const skins = [headMat, handMat, robeMat, liningMat, bowlMat, hullMat]
 
   // Its skin and robe fill the picture, with fold behind fold, and each point of them is dear. So their nearest surface is laid
@@ -141,6 +141,7 @@ void main(){
   const FLESH_NEAREST = "varying vec3 vP,vN,vL,vH; varying vec4 vI; void main(){ if(there(vL,vH,distance(vP,cameraPosition))<.75)discard; gl_FragColor=vec4(0.); }"
   const fronts = [nearest(robe, ...CLOTH_NEAREST), nearest(hull, ...CLOTH_NEAREST), nearest(head, FLESH_VERT, FLESH_NEAREST), nearest(palm, FLESH_VERT, FLESH_NEAREST)]
   const cloth = [[robe, 0, fronts[0]], [lining, 0, [lining]], [bowl, 1, [bowl]], [hull, 1, fronts[1]]]
+  const cloths = new Map(cloth.map(([mesh, part]) => [mesh, part]))
   const inPicture = mesh => mesh.visible && mesh.layers.test(camera.layers)
 
   // ---- the small world where a heart would be
@@ -169,7 +170,7 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
   const state = {open: .2, breath: 0, yaw: 0, nod: 0, glow: .4, held: 0, aside: 0, asidePace: 0}, v = new THREE.Vector3(), m4 = new THREE.Matrix4(), to = new THREE.Vector3(), lens = new THREE.Frustum(), ball = new THREE.Sphere(), rest = handGroup.position.clone(), curls = handMat.uniforms.uCurl.value
   const pose = t => {
     const b = state.breath; headGroup.rotation.set(-.05 + .035 * b + state.nod, .26 + state.yaw, -.12 + state.yaw * .15, "YXZ"); headGroup.position.set(0, -1.35, -.16 + .03 * b).add(v.set(0, 1.35, .2).applyEuler(headGroup.rotation))
-    const curl = .56 - .32 * state.open; curls[0] = curl * .80; curls[1] = curl * .95 + .02 * Math.sin(t * .17); curls[2] = curl * 1.1; curls[3] = curl * 1.3 + .03 * Math.sin(t * .13 + 1); curls[4] = curl * .45
+    for (let f = 0; f < 5; f++) curls[f] = curl(f, state.open); curls[1] += .02 * Math.sin(t * .17); curls[3] += .03 * Math.sin(t * .13 + 1)
     const lift = .16 * state.open + .03 * b; own.uLift.value = lift; handGroup.position.copy(rest); handGroup.position.z += lift
     heart.rotation.set(-.2, -t * .04, .1); heart.scale.setScalar(.40 + .015 * own.uHeart1.value)
     root.updateMatrixWorld(true); for (const [g, m] of [[headGroup, headMat], [handGroup, handMat]]) { const u = m.uniforms; u.uRotOwn.value.setFromMatrix4(m4.extractRotation(g.matrixWorld)); u.uOwn.value.copy(u.uRotOwn.value) }
@@ -223,7 +224,7 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
         pictures++
         // Send the outline while the sculptor is still shading its surfaces.
         const work = preparing[0]
-        if (work) { work.upload.draw(work.done ? undefined : 2); if (work.upload.ready) preparing.shift() }
+        if (work) { work.upload.draw(work.done ? undefined : 1); if (work.upload.ready) preparing.shift() }
       }
       if (!root.visible) return
       camera.updateMatrixWorld(); lens.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
@@ -234,8 +235,8 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
         let i = 0
         while (i < steps.length && d > steps[i]) i++
         while ((forms[i] === empty || !stands(forms[i])) && i < forms.length - 1) i++
-        if (stands(forms[i])) o.geometry = forms[i]
-        else o.visible = forms.includes(o.geometry) && stands(o.geometry)
+        if (stands(forms[i])) o.userData.form = forms[i]
+        else o.visible = forms.includes(o.userData.form) && stands(o.userData.form)
       }
       // the sheet has two sides, and only in the rent can one see both
       v.copy(camera.position).applyMatrix4(own.uRootI.value); const at = sides(v), over = v.z > inside.height(v.x, v.y), near = at.near < 0, below = at.foot < 0
@@ -244,14 +245,22 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
       put(robe, over || near ? wide : -1, [robeGeo, robeFar, robeLast], [4, 45]); put(lining, !over || near ? wide : -1, [liningGeo, robeLast], [30])
       bowl.visible = wide >= 0 && !below; hull.visible = wide >= 0 && (below || !over); heart.visible = off(-1.55, -1.95, -1.05, .6) >= 0
       const solid = own.uFade.value > .998; // stepped aside it pales into the haze, but stays whole
+      // What the lens can see of each form, and of that only what its drawing can show.
+      patches?.begin(camera, root)
+      const seen = (mesh, split) => {
+        const form = mesh.userData.form ?? mesh.geometry, cloth = cloths.get(mesh)
+        return cloth === undefined ? skin.use(form, mesh === head ? "head" : "hand", camera, mesh.parent, own.uRootI.value, split) : patches ? patches.use(form, cloth, split) : {whole: form, soft: form}
+      }
       // The three belong together. While one still waits for its shader (layers 0), the surface draws its soft edges itself; the others only stand by, in sight, so that their turn comes soon.
       for (const [o, mesh, edge] of fronts) {
         const shown = solid && mesh.visible, all = o.layers.mask && mesh.layers.mask && edge.layers.mask
-        for (const x of [o, edge]) { x.visible = shown && (!!all || !x.layers.mask); x.geometry = mesh.geometry }
         mesh.material.uniforms.uCut.value = shown && all ? 1 : 0
+        for (const x of [o, edge]) x.visible = shown && (!!all || !x.layers.mask)
+        if (!mesh.visible) continue
+        const {whole, soft} = seen(mesh, !!(shown && all)); o.geometry = mesh.geometry = whole; edge.geometry = soft
       }
-      patches?.begin(camera, root)
-      for (const [mesh, part, passes] of cloth) if (passes.some(inPicture) && (!patches || patches.use(mesh.geometry, part))) corners?.use(mesh, part, n)
+      for (const mesh of [lining, bowl]) if (mesh.visible) mesh.geometry = seen(mesh, false).whole
+      for (const [mesh, part, passes] of cloth) if (passes.some(inPicture) && passes.some(o => o.geometry.drawRange.count)) { corners?.use(mesh, part, n); if (mesh === robe && mesh.userData.form === robeGeo) robeResident = true }
     },
     dispose() { beside?.stop(); home.dispose(); corners?.dispose(); own.uCells3.value.dispose(); delete water.figure; for (const work of preparing) if (!work.done) work.geometry.dispose(); for (const x of [empty, ...form.head, ...form.palm, robeGeo, liningGeo, robeFar, robeLast, bowlGeo, ballGeo, ballMat, ...skins, ...fronts.flatMap(([o, , edge]) => [o.material, edge.material])]) x.dispose() },
   }
