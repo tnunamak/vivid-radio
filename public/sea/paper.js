@@ -83,8 +83,16 @@ vec3 papering(vec2 v,vec3 c,vec3 halo,float d,float mine){
 `
 
 export function createPaper(ctx, gate) {
-  return createRare(ctx, gate, {p: "Paper", glsl: paperGLSL, call: "c=papering(v,c,near,d,own);", rows: PAPERSETS, salt: "paper",
+  const ctrl = createRare(ctx, gate, {p: "Paper", glsl: paperGLSL, call: "c=papering(v,c,near,d,own);", rows: PAPERSETS, salt: "paper",
     notes: ctrl => ["paper", ctrl.pane.name],
     extra: THREE => ({uPaperRim: {value: new THREE.Vector3(1, .96, .88)}, uPaperLamp: {value: new THREE.Vector3(1, .74, .34)}, uPaperKind: {value: new THREE.Vector3(.55, 0, 0)}}),
     choose: (u, row) => { u.uPaperRim.value.set(...row.rim); u.uPaperLamp.value.set(...row.lamp); u.uPaperKind.value.set(row.deep, row.white ?? 0, row.night ?? 0) }})
+  // A sheet is cut anew on the song's big moment too, as a page of the drawing is, not only after its count of beats in rare.js.
+  // music.release is where water.cues land in the song. Six seconds at least between two sheets, so a release cannot churn them.
+  const step = ctrl.step; let clock = 0, lastSheet = -9, wasRelease = 0, wasPage = 0
+  ctrl.step = (frame, turned) => { clock += frame.dt; step(frame, turned)
+    const P = ctrl.uniforms.uPaperPage.value; if (P.w > 0 && !wasPage) lastSheet = clock; wasPage = P.w
+    const release = Number.isFinite(frame.music.release) ? Math.min(1, Math.max(0, frame.music.release)) : 0, big = release > .08 && wasRelease <= .08; wasRelease = release
+    if (big && ctrl.world && !ctrl.run && ctrl.age > 4 && !P.w && clock - lastSheet > 6) { lastSheet = clock; ctrl.pages++; ctrl.uniforms.uPaperTick.value.y = ctrl.pages; P.set(frame.lead.position.x, frame.lead.position.y, frame.lead.position.z, .5); wasPage = P.w } }
+  return ctrl
 }
