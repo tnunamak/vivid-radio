@@ -63,8 +63,8 @@ gl_FragColor=vec4(mix(texture2D(a,v).rgb,c/16.,mixUp),1.);}`,
   {a: {value: null}, b: {value: null}, px: {value: new THREE.Vector2()}, mixUp: {value: .62}})
   // uGlow is the wide halo, uTight the narrow one. Light hugs its source: a wide halo any stronger lays fog over the whole picture.
   // uContrast stretches the picture, uApart prints down what lies behind the lead, uRank keeps full colour for the lead and
-  // the thing on stage. 0 turns any of them off. uMood is the song's slow energy, 0 hushed to 1 loud: cooler and softer to warmer and richer.
-  const grade = {uExposure: {value: 1.}, uGlow: {value: .07}, uTight: {value: .20}, uSaturation: {value: 1.06}, uContrast: {value: 1}, uApart: {value: 1}, uRank: {value: 1}, uMood: {value: .5}, uVignette: {value: .2}, uLife: {value: .4}, uPale: {value: 0}} // uPale: a white medium already fills the frame, so halos and overlaid light step back
+  // the thing on stage, uStand clears the ground round the lead. 0 turns any of them off. uMood is the song's slow energy, 0 hushed to 1 loud: cooler and softer to warmer and richer.
+  const grade = {uExposure: {value: 1.}, uGlow: {value: .07}, uTight: {value: .20}, uSaturation: {value: 1.06}, uContrast: {value: 1}, uApart: {value: 1}, uRank: {value: 1}, uStand: {value: 1}, uMood: {value: .5}, uVignette: {value: .2}, uLife: {value: .4}, uPale: {value: 0}} // uPale: a white medium already fills the frame, so halos and overlaid light step back
   const lens = {value: new THREE.Vector3(.05, 220, 7)} // near, far, metres to the lead
   // Seen from the camera, in metres: the lead, the end of its trailing arms, and the thing on stage with its radius.
   const acts = [0, 1].map(() => ({id: null, x: 0, y: 1e4, z: 0, r: 1})), spot = new THREE.Vector3(); acts.t = null
@@ -72,8 +72,8 @@ gl_FragColor=vec4(mix(texture2D(a,v).rgb,c/16.,mixUp),1.);}`,
   // What a colour leans to as it loses strength: a little of its medium, never grey.
   const AIR = {night: [.72, 1.02, 1.45], white: [1.04, 1, .97], gold: [1.3, .96, .62], violet: [1.15, .9, 1.5]}
   let clock = null
-  const finish = pass(`varying vec2 v; uniform sampler2D a,glow,tight,quarter,layer,shade; uniform highp sampler2D depth; uniform vec3 uLens,uLead,uTail,uAir; uniform vec4 uStage[2]; uniform vec2 uView,uStaged;
-uniform float uExposure,uGlow,uTight,uSaturation,uVignette,uLife,uPale,uContrast,uApart,uRank,uMood,uViolet;
+  const finish = pass(`varying vec2 v; uniform sampler2D a,glow,tight,quarter,layer,shade,side; uniform highp sampler2D depth; uniform vec3 uLens,uLead,uTail,uAir; uniform vec4 uStage[2]; uniform vec2 uView,uStaged;
+uniform float uExposure,uGlow,uTight,uSaturation,uVignette,uLife,uPale,uContrast,uApart,uRank,uStand,uMood,uViolet;
 const vec3 Y=vec3(.2126,.7152,.0722);
 ${SOFT}
 // The house curve, chosen by eye over Khronos neutral, AgX and a Tony McMapface-like curve on one frame. The strongest channel is compressed and the others follow in ratio, so the hue holds. Very bright
@@ -114,6 +114,12 @@ void main(){
  // What lies behind the lead is printed down, its lights hardest, so nothing far away outshines the lead.
  c*=1.+(1.-own)*mix(mix(-.22,-.08,away),mix(.38,-.05,smoothstep(.05,.5,l)),star)*(1.-uPale)*uRank; // Dark gold is khaki and dark orange is brown, so warm colours are let off lightly, and the thing on stage almost wholly.
  c*=1.-away*(1.-uPale)*(1.-.75*star)*mix(1.,.42,smoothstep(.1,.6,(c.r-c.b)/max(c.r,1e-4)))*mix(.18,.52+.06*large,smoothstep(.14,.9,l));
+ // Whoever looks for the lead must find it in the first half second, also with the colour taken away. So the ground just behind it, out to a few
+ // bells round it, sinks a little, the thing on stage too, and the lead comes up. How much has been measured (weigh). What stands before the lead is left alone.
+ vec2 mark=uLead.xy/max(-uLead.z,1.),drift=uTail.xy/max(-uTail.z,1.)-mark,gaze=(v*2.-1.)*uView-mark; drift*=min(1.,2.5/max(-uLead.z*length(drift),1e-3)); // half the length of its arms
+ float push=uStand*step(uLead.z,-1.)*texture2D(side,vec2(.5)).y,reach=length(gaze-drift*clamp(dot(gaze,drift)/max(dot(drift,drift),1e-6),0.,1.))*max(-uLead.z,1.);
+ float ground=push*(1.-smoothstep(1.,4.2,reach))*(1.-own)*smoothstep(-1.5,.5,d+uLead.z),bell=push*(1.-smoothstep(1.,1.6,distance(P,uLead)));
+ l=dot(c,Y); c=mix(c,vec3(l),.25*ground)*(1.-.66*ground*smoothstep(.02,.32,l)+.85*bell);
  // A print has range: the picture is stretched about the middle tone of its medium, up to "top", where lights go on unstretched.
  // Half of the stretch acts on each colour by itself, as film dye does, so shade grows richer as it darkens. The other half
  // acts on brightness alone, which holds the hue.
@@ -124,7 +130,22 @@ void main(){
  c=reef(c);
  c=clamp(c,0.,1.); c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));
  gl_FragColor=vec4(c,dot(c,vec3(.299,.587,.114)));}`,
-  {a: {value: scene.texture}, depth: {value: scene.depthTexture}, uLens: lens, ...seen, glow: {value: null}, tight: {value: null}, quarter: {value: joined ? mips[1].down.texture : null}, layer: {value: null}, shade: {value: null}, ...grade})
+  {a: {value: scene.texture}, depth: {value: scene.depthTexture}, uLens: lens, ...seen, glow: {value: null}, tight: {value: null}, quarter: {value: joined ? mips[1].down.texture : null}, layer: {value: null}, shade: {value: null}, side: {value: null}, ...grade})
+  // How far the lead stands out in the picture that was just shown, in grey: 72 looks at it, 24 on the lead and 48 on the ground round it. x is the gap, y the push
+  // the grading gives, 0 to 1. It grows over two seconds while the gap is too small. Where the lead stands out by itself nothing is done, nor where it is a dark shape before
+  // a bright ground: to lift it there would hide it. Played over six worlds, 4 minutes: lost in its ground 7 % of the time, where it was 31 %. A rule that also
+  // darkened the lead did no better, and went back and forth.
+  const sides = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthBuffer: false})); let turn = 0, owed = -1 // seconds since it last looked. It looks at every third picture: a pass costs a phone 0.15 ms
+  const weigh = pass(`uniform sampler2D a,was; uniform highp sampler2D depth; uniform vec3 uLens,uLead; uniform vec2 uView; uniform float uStep,uPale;
+void main(){ vec4 o=texture2D(was,vec2(.5)); vec2 g=vec2(0.),b=vec2(0.); if(uStep<0.){gl_FragColor=vec4(0.);return;} // no picture has been shown yet; w says so
+ for(int i=0;i<72;i++){ float f=float(i),w=f*2.39996,r=i<24?.9*sqrt((f+.5)/24.):1.2+1.3*(f-23.5)/48.; vec2 at=(uLead.xy+r*vec2(cos(w),sin(w)))/max(-uLead.z,1.)/uView*.5+.5;
+  if(at!=clamp(at,0.,1.))continue; float l=dot(texture2D(a,at).rgb,vec3(.299,.587,.114)),past=uLens.x*uLens.y/(uLens.y-texture2D(depth,at).r*(uLens.y-uLens.x))+uLead.z;
+  if(i<24){if(abs(past)<1.3)b+=vec2(l,1.);} else if(past>-1.)g+=vec2(l,1.); } // of the lead only what is as near as it, of the ground nothing that stands before it
+ if(uStep<=0.||b.y<4.||g.y<12.||uLead.z>-1.){gl_FragColor=o;return;}
+ float now=b.x/b.y-g.x/g.y,gap=o.w<.5?now:mix(o.x,now,1.-exp(-uStep/1.5)),bare=gap-mix(.17,.32,uPale)*o.y; // about what the gap would be without the push
+ if(isnan(bare)||isinf(bare)){gl_FragColor=vec4(0.);return;} // one broken point of light must not stay in here for the whole visit
+ float want=smoothstep(-.24,-.10,bare)*(1.-smoothstep(.24,.36,gap));
+ gl_FragColor=vec4(gap,o.y+clamp(want-o.y,-.5*uStep,.5*uStep),0.,1.); }`, {a: {value: toned.texture}, was: {value: null}, depth: {value: scene.depthTexture}, uLens: lens, uLead: seen.uLead, uView: seen.uView, uPale: grade.uPale, uStep: {value: -1}})
   // Samples are averaged before the curve, so an edge between bright and dark is still a stair afterwards. This pass
   // smooths along such edges on the screen colours, then adds the dither. Light ink on dark paper
   // can reach twice white. Store it at half strength in another() and restore it before judging edges.
@@ -158,7 +179,7 @@ void main(){vec4 m=printAt(v); vec3 c=m.rgb;
       const tan = Math.tan(camera.fov * Math.PI / 360); seen.uView.value.set(tan * camera.aspect, tan)
       if (f) see(seen.uTail.value, lead.x - f.x * 5, lead.y - f.y * 5, lead.z - f.z * 5); else seen.uTail.value.copy(at).x += .01
       // The subject changes at once, its place in the picture's order does not: the old one steps back while the new one comes forward.
-      const who = stage && stage.focus !== "lead" ? stage.focus + stage.id : null, t = frame?.t ?? 0, w = seen.uStaged.value, begun = acts.t !== null, ease = begun ? Math.min(1, Math.max(0, t - acts.t) / .9) : 1; acts.t = t
+      const who = stage && stage.focus !== "lead" ? stage.focus + stage.id : null, t = frame?.t ?? 0, w = seen.uStaged.value, begun = acts.t !== null, ease = begun ? Math.min(1, Math.max(0, t - acts.t) / .9) : 1; owed = begun && owed >= 0 ? Math.min(.1, owed + Math.max(0, t - acts.t)) : -1; acts.t = t
       let on = who === null ? -1 : acts.findIndex(a => a.id === who); if (who !== null && on < 0) { on = w.x <= w.y ? 0 : 1; w.setComponent(on, 0); acts[on].id = who }
       if (on >= 0) { const a = acts[on]; a.x = stage.x; a.y = stage.y; a.z = stage.z; a.r = Math.max(.5, stage.radius) }
       acts.forEach((a, i) => { w.setComponent(i, i === on ? Math.min(1, w.getComponent(i) + ease) : Math.max(0, w.getComponent(i) - ease)); const p = see(spot, a.x, a.y, a.z); seen.uStage.value[i].set(p.x, p.y, p.z, a.r) })
@@ -173,7 +194,7 @@ void main(){vec4 m=printAt(v); vec3 c=m.rgb;
     smooth(job) { bench.add(job) }, // a small picture to be made and blurred before this one is graded (bench.js)
     smoothed() { bench.run() }, // once a picture, when all are asked for and before anything reads them
     resize(w, h) { scene.setSize(w, h); toned.setSize(w, h); mips.forEach((m, i) => { for (const t of [m.down, m.up]) t?.setSize(Math.max(1, w >> i + 1), Math.max(1, h >> i + 1)) }); clean.uniforms.px.value.set(1 / w, 1 / h); for (const use of fitted) use(w, h) },
-    passes: [down, up, finish], last: clean, // for sea.js, which has their shaders built early
+    passes: [down, up, finish], gauge: weigh, last: clean, // for sea.js, which has their shaders built early
     scene, grade, layer: null, shade: null, contact: null, // shade: multipliers, or the little depth picture on phone
     contactLift(glsl, uniforms) {
       // A dive looks through a bent window. There the sample can be anywhere in the scene.
@@ -205,11 +226,13 @@ vec3 contactAt(vec2 v){
         for (let i = mips.length - 2; i >= 1; i--) src = rise(i, src, .68)
         tight = rise(0, mips[1].down, .5)
       }
+      if (this.drawing) owed = Math.min(0, owed) // ink on paper is no measure for the next picture in colour
+      if (owed < 0 || owed > 0 && frameNumber % 3 === 0) { weigh.uniforms.uStep.value = owed; weigh.uniforms.was.value = sides[turn].texture; turn ^= 1; run(weigh, sides[turn]); finish.uniforms.side.value = sides[turn].texture; owed = 0 }
       finish.uniforms.glow.value = src.texture; finish.uniforms.tight.value = tight.texture; finish.uniforms.layer.value = layer; finish.uniforms.shade.value = this.shade ?? clear
       if (this.contact) this.contact.uniforms.uContactOn.value = this.shade ? 1 : 0
       clean.uniforms.uRange.value = phone && this.drawing ? 2 : 1
       run(this.drawing ?? finish, toned); clean.uniforms.uSeed.value = frameNumber % 64; run(clean, null)
     },
-    dispose() { bench.dispose(); scene.dispose(); toned.dispose(); mips.forEach(m => { m.down.dispose(); m.up?.dispose() }); for (const m of [down, up, finish, clean]) m.dispose(); quad.geometry.dispose(); black.dispose(); clear.dispose() },
+    dispose() { bench.dispose(); scene.dispose(); toned.dispose(); mips.forEach(m => { m.down.dispose(); m.up?.dispose() }); for (const t of sides) t.dispose(); for (const m of [down, up, weigh, finish, clean]) m.dispose(); quad.geometry.dispose(); black.dispose(); clear.dispose() },
   }
 }
