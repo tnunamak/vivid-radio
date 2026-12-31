@@ -30,7 +30,10 @@ async function storage(t) {
     faults.gets++;
     const bytes = objects.get(req.url);
     if (!bytes) return res.writeHead(404).end();
-    res.end(faults.damage ? Buffer.concat([bytes.subarray(1), Buffer.from("x")]) : bytes);
+    const body = faults.damage ? Buffer.concat([bytes.subarray(1), Buffer.from("x")]) : bytes;
+    if (!faults.pause) return res.end(body);
+    res.writeHead(200, {"content-length":body.length}).write(body.subarray(0, 400));
+    if (await faults.pause === "cut") res.destroy(); else res.end(body.subarray(400));
   }).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => { server.closeAllConnections(); server.close(); });
@@ -52,6 +55,13 @@ function shelf(t, songs) {
   return {root, library, dir, audio, here:() => songs.filter(n => fs.existsSync(audio(n)))};
 }
 const quiet = () => {};
+// Storage sends 400 bytes of each song, then waits for "rest" or "cut".
+function hold(store) {
+  let go;
+  store.faults.pause = new Promise(resolve => { go = resolve; });
+  return how => { store.faults.pause = null; go(how); };
+}
+const bytesOf = async stream => Buffer.concat(await stream.toArray());
 
 test("the disk keeps the newest songs up to its limit, and a stored song comes back unchanged", async t => {
   const store = await storage(t), songs = shelf(t, [1,2,3,4]);
@@ -168,6 +178,55 @@ test("storage is off without settings and refuses half of them", async t => {
   assert.equal(await archive.local(songs.dir(1), "audio.mp3"), songs.audio(1));
 });
 
+test("a listener hears a stored song while the rest is still on its way", async t => {
+  const store = await storage(t), songs = shelf(t, [1]);
+  const archive = createSongArchive({library:songs.library, remote:createRemote(store.env), limitBytes:0, log:quiet});
+  await archive.sweep();
+  const go = hold(store), before = store.faults.gets;
+  const [one, two] = await Promise.all([1,2].map(() => archive.open(songs.dir(1), "audio.mp3")));
+  assert.equal(one.size, 1000);
+  assert.deepEqual(await bytesOf(one.read(100, 399)), Buffer.alloc(300, 1));
+  const left = one.read(0, 999);
+  left.on("error", quiet);
+  await once(left, "readable");
+  left.destroy(); // this listener leaves
+  const end = bytesOf(two.read(990, 999)), whole = bytesOf(two.read(0, 999)), file = archive.local(songs.dir(1), "audio.mp3");
+  assert.equal(songs.here().length, 0, "an unproven song has no name yet");
+  go("rest");
+  assert.deepEqual(await end, Buffer.alloc(10, 1));
+  assert.deepEqual(await whole, Buffer.alloc(1000, 1));
+  assert.equal(await file, songs.audio(1));
+  assert.equal(store.faults.gets, before + 1, "everybody shares one fetch");
+  assert.deepEqual(await bytesOf(two.read(0, 999)), Buffer.alloc(1000, 1), "a late read follows the finished file");
+  assert.deepEqual(await archive.open(songs.dir(1), "audio.mp3"), {file:songs.audio(1)});
+});
+
+test("a stored song that breaks off, goes quiet or is damaged never ends well or stays on the disk", async t => {
+  const store = await storage(t), songs = shelf(t, [1]);
+  const archive = createSongArchive({library:songs.library, remote:createRemote(store.env, 300), limitBytes:0, log:quiet});
+  await archive.sweep();
+  for (const how of ["cut", "quiet", "damage"]) {
+    const go = hold(store);
+    store.faults.damage = how === "damage";
+    const song = await archive.open(songs.dir(1), "audio.mp3");
+    const whole = bytesOf(song.read(0, 999)), file = archive.local(songs.dir(1), "audio.mp3");
+    const ends = Promise.all([assert.rejects(whole, how), assert.rejects(file, how)]);
+    if (how !== "quiet") go(how === "cut" ? "cut" : "rest");
+    await ends;
+    go("rest");
+    assert.deepEqual(fs.readdirSync(songs.dir(1)).filter(name => !name.endsWith(".json")), [], how);
+  }
+  assert.equal(archive.ready(songs.dir(1), "audio.mp3"), false, "a damaged copy is not offered again");
+});
+
+test("a slow disk is not taken for silent storage", async t => {
+  const store = await storage(t), remote = createRemote(store.env, 100);
+  store.objects.set("/radio/slow", Buffer.alloc(1000, 5));
+  const go = hold(store), got = [];
+  for await (const chunk of remote.get("slow")) { got.push(chunk); await new Promise(done => setTimeout(done, 250)); go("rest"); }
+  assert.equal(Buffer.concat(got).length, 1000);
+});
+
 test("the station plays, lists and shares a song that only storage has", {timeout:30000}, async t => {
   const store = await storage(t), songs = shelf(t, [1,2]);
   await createSongArchive({library:songs.library, remote:createRemote(store.env), limitBytes:0, log:quiet}).sweep();
@@ -195,6 +254,20 @@ test("the station plays, lists and shares a song that only storage has", {timeou
   assert.equal(part.status, 206);
   assert.equal(part.headers.get("content-range"), "bytes 10-19/1000");
   assert.deepEqual(Buffer.from(await part.arrayBuffer()), Buffer.alloc(10, 1));
+  const go = hold(store), url = `/audio/${songId(2)}?replay=1`;
+  const early = await get(url), first = await early.body.getReader().read();
+  assert.equal(early.headers.get("content-length"), "1000");
+  assert.equal(early.headers.get("accept-ranges"), "bytes");
+  assert.ok(first.value.length > 0, "the song starts before storage has sent all of it");
+  const head = await get(url, {method:"HEAD"});
+  assert.deepEqual([head.status, head.headers.get("content-length")], [200, "1000"]);
+  const opening = await get(url, {headers:{Range:"bytes=0-0"}});
+  assert.deepEqual([opening.status, opening.headers.get("content-range"), (await opening.arrayBuffer()).byteLength], [206, "bytes 0-0/1000", 1]);
+  const beyond = await get(url, {headers:{Range:"bytes=1000-"}});
+  assert.deepEqual([beyond.status, beyond.headers.get("content-range")], [416, "bytes */1000"]);
+  const seek = get(url, {headers:{Range:"bytes=900-"}});
+  go("rest");
+  assert.deepEqual(Buffer.from(await (await seek).arrayBuffer()), Buffer.alloc(100, 2));
   assert.equal((await get(`/api/share/${songId(2)}`, {method:"POST"})).status, 200);
   assert.equal(fs.statSync(path.join(songs.root, "shared", songId(2), "audio.mp3")).nlink, 2);
   fs.rmSync(path.join(songs.root, "shared"), {recursive:true}); // a disk fault

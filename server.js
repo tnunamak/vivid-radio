@@ -14,6 +14,7 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { pipeline } = require("stream");
 const { execFile, execFileSync } = require("child_process");
 
 // ---------------------------------------------------------------- config
@@ -1632,15 +1633,25 @@ app.get("/audio/:id", async (req, res) => {
   const meta = trackInfo(id);
   if (!meta) return res.status(404).end();
   if (req.query.replay !== "1" && state.current?.id === id) markPresent();
-  let file;
-  try { file = await songArchive.local(recordDirectory(id),meta.file); }
+  let song;
+  try { song = await songArchive.open(recordDirectory(id),meta.file); }
   catch (error) {
     if (error.code === "ENOENT") return res.status(404).end();
     return res.set("Retry-After","15").set("Cache-Control","no-store").status(503).end();
   }
   res.setHeader("Content-Type", meta.file.endsWith(".mp3") ? "audio/mpeg" : "audio/flac");
   res.setHeader("Cache-Control", "no-store");
-  res.sendFile(file);
+  if (song.file) return res.sendFile(song.file);
+  // The rest of the song is still on its way from storage.
+  const {size} = song, ranges = req.range(size);
+  res.setHeader("Accept-Ranges", "bytes");
+  if (ranges === -1) return res.status(416).set("Content-Range", `bytes */${size}`).end();
+  const one = Array.isArray(ranges) && ranges.type === "bytes" && ranges.length === 1 ? ranges[0] : null;
+  const {start, end} = one || {start:0, end:size - 1};
+  if (one) res.status(206).set("Content-Range", `bytes ${start}-${end}/${size}`);
+  res.set("Content-Length", String(end - start + 1));
+  if (req.method === "HEAD") return res.end();
+  pipeline(song.read(start, end), res, () => {}); // a failure cuts the reply short, and the player asks again
 });
 
 app.get("/cover/:id", (req, res) => {

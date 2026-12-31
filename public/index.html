@@ -1890,6 +1890,19 @@ function keepSounding(entry) {
   renderPrivateQueue();
   keepSession();
 }
+// An older song may have to come from storage. One byte of the next song, asked
+// for while this one plays, has the station fetch all of it in time.
+let preparedId = null, prepareTimer = null;
+function prepareNext() {
+  prepareTimer ??= setTimeout(() => {
+    prepareTimer = null;
+    const next = queuePlaying() && privateQueue.upcoming(1)[0]?.track;
+    if (!next || next.station || next.id === preparedId || next.id === archiveTrack?.id) return;
+    preparedId = next.id;
+    const again = () => { if (preparedId === next.id) preparedId = null; };
+    fetch("/audio/" + next.id + "?replay=1", { headers: { Range: "bytes=0-0" } }).then(r => { if (!r.ok) again(); }, again);
+  }, 3000);
+}
 function playEntry(entry, start = 0, keepLost = false) {
   return entry ? playArchive(entry.track, start, entry, keepLost) : false;
 }
@@ -2271,6 +2284,7 @@ function showPrivateQueue() {
 }
 $("queueStart").onclick = () => startPrivateQueue();
 function renderPrivateQueue() {
+  prepareNext();
   const view = privateQueue.view();
   const box = $("privateQueue");
   const waiting = !queuePlaying();

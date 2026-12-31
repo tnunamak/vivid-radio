@@ -146,6 +146,7 @@ function radio({volume=90,storage=new Map(),url}={}) {
       const snapshot={current:p.current,serverNow:p.now,studio:{audience:p.awake||path==="/api/state"},
         station:{tasteSummary:{}},queue:p.queue||[],history:[{id:"c",airedAt:900}],likes:{}};
       if(p.read)await p.read.promise;
+      if(p.away&&path.startsWith("/audio/"))return {ok:false};
       return {ok:true,json:async()=>snapshot};
     },
     chrome:{cast:{AutoJoinPolicy:{},media:{
@@ -1217,6 +1218,26 @@ test("a private queue advances inside the ended event, repeats one on its own en
   assert.equal(p.plays.at(-1),"/audio/"+songs[2].id+"?replay=1","Next leaves a repeated song");
   assert.equal(legacy,0);
   assert.equal(p.actions.seekto!==undefined,true,"a private song can seek from the lock screen");
+});
+test("the page asks for the next song of a queue early, and once",async()=>{
+  const p=await tuned();
+  const early=()=>{p.timers.get(3000)?.();p.timers.delete(3000);return p.reads.splice(0).filter(r=>r.path.startsWith("/audio/")).map(r=>[r.path,r.options.headers.Range]);};
+  const one=song=>["/audio/"+song.id+"?replay=1","bytes=0-0"];
+  early();
+  p.window.jamPlayer.playNext(songs[2]);
+  assert.deepEqual(early(),[],"a waiting queue asks for nothing");
+  p.window.jamPlayer.playQueue(songs);
+  assert.deepEqual(early(),[one(songs[1])]);
+  p.window.jamPlayer.setRepeat("all");
+  assert.deepEqual(early(),[],"the same next song is asked for once");
+  p.away=true;p.window.jamPlayer.playNext(songs[2]);
+  assert.deepEqual(early(),[one(songs[2])],"a change of the queue counts");
+  await settle();p.away=false;p.window.jamPlayer.setRepeat("off");
+  assert.deepEqual(early(),[one(songs[2])],"a song that was not there is asked for again");
+  p.window.jamPlayer.setRepeat("one");
+  assert.deepEqual(early(),[],"the song that plays is already here");
+  p.window.jamPlayer.playQueue([{...songs[0],station:"own"},{...songs[1],station:"own"}]);
+  assert.deepEqual(early(),[],"a personal station has its own songs on the disk");
 });
 test("live mode offers no lock-screen seek; a replay does",async()=>{
   const p=await tuned();
