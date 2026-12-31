@@ -285,7 +285,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
   // the heart
   let sinceBeat = 9
   // the lead
-  let stroke = 0, strokeLength = 4, answered = false, strength = .8
+  let stroke = 0, quick = 0, strokeLength = 4, answered = false, strength = .8
   const way = V(0, 0, -1), wayTurn = V(), surge = V(), wish = V(), out = V(), to = V(), tmp = V(), trail = V(0, -.4, 1), up = V(), want = V(), side = V(), centre = V()
   // the visit: which world, and what we do about it. far = keep it at a distance, near = go to it, round = go round it, meet = two of them touch
   let sinceWonder = 40, understood = 0, mode = "far", modeAge = 0, calm = 0, stay = 0, visit = null, last = null, lastRadius = 8, tilt = 0
@@ -739,12 +739,13 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       if (ready && !answered && ((m.beat && !waits) || ear.opening)) answered = true
       if (ear.opening && stroke > .55 * strokeLength) answered = true
       if (answered) stroke = ready ? strokeLength : stroke + (strokeLength - stroke) * .2 + dt
-      else stroke += dt * (ready ? (waits ? mix(.12, .03, lead.quick) : mix(.55, .2, lead.quick)) : 1)
+      else stroke += dt * (ready ? (waits ? mix(.12, .03, quick) : mix(.55, .2, quick)) : 1)
       if (stroke >= strokeLength) {
         stroke = 0; answered = false; strokeLength = pace * (.94 + roll() * .12)
         strength = (ear.opening || waveAge >= 0 && waveAge < .6 ? 1.5 : mix(.75, 1.1, ear.energy)) * Math.min(1, pace / glide) // many quick strokes carry it as far as few long ones
-        lead.quick += (clamp((2.5 - pace) / 1.55) - lead.quick) * .5
+        quick += (clamp((2.5 - pace) / 1.55) - quick) * .5
       }
+      lead.quick = quick
       const p = lead.pulse = clamp(stroke / strokeLength, 0, .9999)
       // fast squeeze, slow opening, long glide; exactly 0 at both ends
       const old = lead.squeeze
