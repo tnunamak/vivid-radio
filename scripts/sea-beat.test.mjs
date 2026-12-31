@@ -59,3 +59,18 @@ test("whoever asked for less motion gets no quick strokes", async () => {
   const less = await strokes({reduced: true}, 60, r => ({...r, level: .85, low: .7, gather: 0, hush: 0, build: 0, intimacy: 0}))
   assert.ok(less.gaps[less.gaps.length >> 1] > 2.6, `a stroke every ${less.gaps[less.gaps.length >> 1]} s`)
 })
+
+test("through a held breath it waits, and strokes with the release", async () => {
+  // twelve seconds of loud song, two seconds of drawn breath in which beats still sound, the release on a beat
+  const quiet = {hush: 0, build: 0, intimacy: 0, gather: 0, release: 0}, {begun} = await strokes({}, 60, (r, n) => { const at = n % 840; return {...r, ...quiet, level: .85, low: .7, gather: at >= 720 ? (at - 720) / 120 : 0, release: at < 60 && n > 60 ? 1 - at / 60 : 0, beat: n % 30 === 0} })
+  const lets = [840, 1680, 2520, 3360]
+  for (const go of lets) {
+    assert.ok(begun.some(n => n >= go && n <= go + 6), `none at the release (${go}): ${begun}`)
+    assert.equal(begun.filter(n => n > go - 78 && n < go).length, 0, `a stroke in the held breath before ${go}: ${begun}`)
+  }
+})
+
+test("a song that stops, starts again or has no beats never freezes it nor makes it race", async () => {
+  const {begun, gaps} = await strokes({}, 90, (r, n) => { const part = Math.floor(n / 600) % 3; return part === 1 ? {...r, beat: false, kick: 0, hitKick: 0, level: .85, gather: 0} : part === 2 ? {...r, beat: false, kick: 0, hitKick: 0, hitSnare: 0, hitSwell: 0, level: 0, low: 0, air: 0, pres: 0, gather: 0, build: 0, release: 0, hush: 0} : {...r, level: .85, gather: 0} })
+  assert.ok(gaps[0] >= .75 && gaps.at(-1) < 9, `from ${gaps[0]} to ${gaps.at(-1)} s`); assert.ok(begun.at(-1) > 90 * 60 - 600)
+})

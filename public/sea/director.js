@@ -739,7 +739,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       if (ready && !answered && ((m.beat && !waits) || ear.opening)) answered = true
       if (ear.opening && stroke > .55 * strokeLength) answered = true
       if (answered) stroke = ready ? strokeLength : stroke + (strokeLength - stroke) * .2 + dt
-      else stroke += dt * (ready ? (waits ? .12 : mix(.55, .2, lead.quick)) : 1)
+      else stroke += dt * (ready ? (waits ? mix(.12, .03, lead.quick) : mix(.55, .2, lead.quick)) : 1)
       if (stroke >= strokeLength) {
         stroke = 0; answered = false; strokeLength = pace * (.94 + roll() * .12)
         strength = (ear.opening || waveAge >= 0 && waveAge < .6 ? 1.5 : mix(.75, 1.1, ear.energy)) * Math.min(1, pace / glide) // many quick strokes carry it as far as few long ones
