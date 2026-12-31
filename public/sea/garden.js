@@ -40,7 +40,7 @@ const KINDS = {
   candle: {size: [.8, 1.8], room: .34, reach: 56, bend: 0, wiggle: 0, skin: ROCK, grain: 1, rough: .05, dots: 0, near: 8, far: 20, paper: 1},
   door: {size: [1.0, 2.4], room: .50, reach: 66, bend: 0, wiggle: 0, skin: ROCK, grain: 1.6, rough: .10, dots: 0, near: 9, far: 24, paper: 1},
   lamp: {size: [1.2, 2.8], room: .40, reach: 70, bend: 0, wiggle: 0, skin: ROCK, grain: 1, rough: .04, dots: 0, near: 8, far: 22, paper: 1},
-  lily: {size: [1.6, 2.9], room: .38, reach: 60, bend: .1, wiggle: .008, skin: ROCK, grain: 1.2, rough: .12, dots: 0, near: 10, far: 24},
+  lily: {size: [1.6, 2.9], room: .38, reach: 60, bend: .06, wiggle: .008, skin: ROCK, grain: 1.2, rough: .12, dots: 0, near: 10, far: 24},
   crystal: {size: [1.0, 3.6], room: .5, reach: 68, bend: 0, wiggle: 0, skin: ROCK, grain: .5, rough: .10, dots: 0, near: 9, far: 24},
   mushroom: {size: [.8, 2.8], room: .42, reach: 62, bend: .02, wiggle: 0, skin: PORES, grain: .5, rough: .12, dots: 0, near: 9, far: 24},
   house: {size: [1.0, 1.7], room: .52, reach: 95, bend: 0, wiggle: 0, skin: ROCK, grain: 1.4, rough: .22, dots: 0, near: 9, far: 24, known: 1, upright: 1, lit: 1},
@@ -61,6 +61,7 @@ const TAKES = { // which growths each kind of world will carry
   foam: ["crystal", "fungus"], urchin: ["fungus", "crystal", "flowers"], columns: ["town", "flowers", "crystal", "library"], pagoda: ["flowers", "street", "town"], maze: ["library", "fungus", "street", "flowers"], cascade: ["flowers", "fungus", "crystal"],
 }
 const SLOTS = 44
+const BOW = .42 // how far every plant leans when the drum lets it go: metres at the tip per metre tall
 
 const wakeCode = heart => /* glsl */`#define SLOTS ${SLOTS}
 ${heart}
@@ -228,7 +229,7 @@ void main(){
   float t=k.x,late=fract(iMeta.z),storey=floor(iMeta.z),away=distance(root,cameraPosition);
   float w=max(gardenWake(root,late),met*min(1.,uLife*3.));
   vec4 lives=row(4,slot); vec2 sprung=guest?vec2(9.,1.):grown(iPos.xyz,row(3,slot),late*.55+storey*.5); float gr=max(sprung.y,met),full=min(gr,1.),shoot=storey>.5||guest?0.:.34*smoothstep(late,late+.25,lives.x*1.25); w=min(w,.2+full);
-  float ow=full*mix(.5,1.,w),o=clamp(ow*1.35-t*.35*(1.-ow),0.,1.12);                         // the root opens first, the tip follows
+  float late0=lateAt(root),ow=full*mix(.5,1.,w),o=clamp(ow*1.35-t*.35*(1.-ow)+t*uBuoy*(.45*sparkAt(late0).x-.14),0.,1.12);                         // the root opens first, the tip follows
   vec3 e=vec3(2.*(o-.5)*(o-1.),4.*o*(1.-o),2.*o*(o-.5));
   vec3 q=p0*e.x+p1*e.y+position*e.z,n=n0.xyz*e.x+n1.xyz*e.y+n2.xyz*e.z;
   float size=iPos.w*(1.-smoothstep(uReach*.8,uReach,away))*smoothstep(.35,1.3,away)*at.w*(guest?met:1.+.25*met)*smoothstep(0.,.18,lives.y*1.18-fract(iMeta.y*13.7));
@@ -238,7 +239,7 @@ void main(){
   float part=n0.w*6.283,lively=mix(.45,1.,min(w,1.));
   q+=uWiggle*lively*t*vec3(sin(uTime*.9+part*3.+t*3.),.4*sin(uTime*.7+part*5.),cos(uTime*.8+part*4.+t*2.5));
   vec3 r=spin(q*size,turn),axis=spin(vec3(0.,1.,0.),turn); float tall=length(r);
-  vec3 flow=current(root+r*.6); flow=(flow-axis*dot(flow,axis))*uBend*lively*tall*smoothstep(0.,1.,length(q)); r+=flow-axis*dot(flow,flow)/(2.*max(tall,.05));
+  vec3 flow=current(root+r*.6)*uBend*lively+normalize(root-uHeroPos)*swayAt(late0,0.)*uBuoy*${BOW}; flow=(flow-axis*dot(flow,axis))*tall*smoothstep(0.,1.,length(q)); r+=flow-axis*dot(flow,flow)/(2.*max(tall,.05));
   vP=root+r; vN=spin(normalize(n+1e-5),turn); vTurn=turn; vRest=position*iPos.w; vRestN=n2.xyz;
   int f=int(mod(iMeta.x,10.)+.5); float s=iMeta.y; if(met>.35+.4*fract(s*9.1)&&!guest)f=int(shape.w+.5);
   vec3 body=mix(uBody[f],uBody[SHY[f]],lives.z),tip=mix(uTip[f],uTip[SHY[f]],lives.z); body=mix(body,body.gbr*.8+.1,(s-.5)*.12+.02)*(.82+.36*fract(s*7.3));
@@ -301,7 +302,7 @@ void main(){
     const reach = 2.08 * length + 1.5 * kind.wiggle + (kind.lit ? .14 : 0)
     return (picture, sees, slack) => {
       ids.length = 0
-      const data = look.buffer.array, drag = kind.bend * (.79 + 1.02 * Math.abs(shared.uRoll.value)), swell = 1 + drag + .5 * drag * drag
+      const data = look.buffer.array, drag = kind.bend * (.79 + 1.02 * Math.abs(shared.uRoll.value)) + BOW * 1.1 * drums, swell = 1 + drag + .5 * drag * drag
       let last = -1, centre = 0, form = 0, pole = 0, lit = 0, shown, rose
       for (let i = 0; i < look.n * 12; i += 12) {
         const slot = Math.trunc(data[i + 11]), size = data[i + 3], seed = data[i + 9]
@@ -450,7 +451,7 @@ void main(){
       g.setAttribute("position", position); g.setAttribute("normal", normal); g.setAttribute("info", info); g.setIndex(index)
       delete g.userData.uploading; loadingMeshes.delete(g)
       if (world.mesh?.geometry === g) {
-        sheet[world.slot * 4 + 3] = world.shown
+        sheet[world.slot * 4 + 3] = world.drawn ?? world.shown
         slotSheet.needsUpdate = true
       }
     }
@@ -624,6 +625,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
   const clamp01 = x => Math.min(1, Math.max(0, x)), SHY = [4, 2, 2, 6, 4, 2, 6, 4]
   const tint = w => { if (!w.mesh || w.tinted !== undefined && Math.abs(w.tinted - w.shy) < .004) return; w.tinted = w.shy; const u = w.mesh.material.uniforms; for (const [n, i] of [["A", 0], ["B", 1]]) { const f = FAMILIES[w.families[i]], g = FAMILIES[SHY[w.families[i]]]; for (const [k, key] of [["uBody", "body"], ["uTip", "tip"], ["uLamp", "light"]]) if (u[k + n]) u[k + n].value.set(mix(f[key][0], g[key][0], w.shy), mix(f[key][1], g[key][1], w.shy), mix(f[key][2], g[key][2], w.shy)) } }
 
+  const word = {}, drums = ctx.reduced ? 0 : 1
   const settle = (frame, dt) => { // place every world for this moment
     const wave = water.uniforms.uWave.value, fade = water.uniforms.uWaveFade.value
     if (frame.music) listen(frame, dt)
@@ -632,7 +634,10 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
     for (const w of slots) if (w) { atlas.pose(w, frame.t)
       const reached = wave.w < 0 ? 0 : fade * ss(0, 12, wave.w - Math.hypot(w.at[0] - wave.x, w.at[1] - wave.y, w.at[2] - wave.z)), want = Math.max(ss(.08, .62, frame.life), reached); w.open += (want - w.open) * Math.min(1, dt * .8)
       if (w.mesh) w.shown = Math.min(1, w.shown + dt * .4)
-      const shown = w.mesh?.geometry.userData.uploading ? 0 : w.shown
+      // It waits drawn in and the drum lets it go to its full size, which is the one that everybody else keeps clear of. So nothing can grow into the lens.
+      const beat = water.pulse?.at?.(water.pulse.late(Math.max(0, away(w, frame.lead?.position ?? camera.position))), word).bow, inward = beat === undefined || !w.shown ? 0 : Math.min(.10, 1.5 / w.R) * Math.min(1, Math.max(0, (1 - beat) / 1.6)) * drums
+      w.drawn = w.shown * (1 - Math.sqrt(inward / 3)) // the shader's own curve is flat at the top: this much less there is `inward` less here
+      const shown = w.mesh?.geometry.userData.uploading ? 0 : w.drawn
       put(0, w.slot, w.at[0], w.at[1], w.at[2], shown); put(1, w.slot, ...w.turn); put(2, w.slot, w.R, w.form.fold ? (1 - w.open * mix(.35, 1, Math.min(1, w.front))) * .95 : 0, w.side ?? 0, w.catches ?? 0); put(3, w.slot, ...(w.pole ?? [0, 1, 0]), w.front); put(4, w.slot, w.sprout, w.keep, w.shy, w.haze); tint(w); if (w.mesh) w.mesh.visible = shown > 0 }
     slotSheet.needsUpdate = true }
 

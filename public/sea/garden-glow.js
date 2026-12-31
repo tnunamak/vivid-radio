@@ -155,7 +155,7 @@ export function createGlow({THREE, water, camera, quality, seed}) {
   // How far a new growth would stand in front of the others, in half heights of the picture.
   const crowded = (g, deep, x, y, tan) => slots.reduce((a, o) => { if (o === g || !o.live) return a; S.copy(o.at).sub(camera.position); const z = S.dot(Z); if (z < 2) return a
     return a + max(0, (g.size / deep + o.size / z) * .7 / tan - hypot(x * camera.aspect - S.dot(X) / z / tan, y - S.dot(Y) / z / tan)) }, 0)
-  let hot = 0 // how far the last one asked about reaches over the lead
+  const word = {}; let hot = 0 // how far the last one asked about reaches over the lead
   // How much of the lead, the wonder on stage or the burning body a growth covers, in half heights of the picture, seen from (px, py) at this depth.
   const cover = (g, lead, px, py, deep, tan) => {
     const p = g.place, l = hypot(p.ax, p.ay) || 1, r = g.size / (deep * tan), reach = r * .45 * (1 - min(1, p.show)); let own = r * mix(.42, .66, min(1, p.show)); px += p.ax / l * reach; py += p.ay / l * reach
@@ -209,7 +209,9 @@ export function createGlow({THREE, water, camera, quality, seed}) {
         // The burst reaches the near ones first and the far ones up to half a second later.
         const b = past[(tick - 1 - floor(min(46, D * .8)) + past.length * 4) % past.length], want = rest || g.off ? .10 : mix(.16 + .20 * frame.life, 1, b)
         g.rush += ((want - g.open) * 26 - g.rush * 6.6) * dt; g.open += clamp(g.rush, -1.4, 1.7) * dt
-        const u = g.own; u.uTurn.value.set(g.turn.x, g.turn.y, g.turn.z, g.turn.w); u.uScale.value = g.size * ss(0, 1, g.grow) * ss(-.6, .6, room + g.size * .1); u.uOpen.value = clamp(g.open, 0, 1.1); u.uShine.value += (clamp(rest ? .16 : .30 + .16 * frame.life + .60 * b) - u.uShine.value) * (1 - Math.exp(-dt * 5))
+        // The drums: a kick springs one open, a snare the next, and each waits half shut for it.
+        const hit = (water.pulse?.at?.(water.pulse.late(d), word)[g.kind === "fan" ? "snap" : "bow"] ?? 0) * (g.off ? 0 : 1), sprung = hit > 0 ? .42 * hit : .30 * hit
+        const u = g.own; u.uTurn.value.set(g.turn.x, g.turn.y, g.turn.z, g.turn.w); u.uScale.value = g.size * (1 + .10 * hit) * ss(0, 1, g.grow) * ss(-.6, .6, room + g.size * .1); u.uOpen.value = clamp(g.open + sprung, 0, 1.1); u.uShine.value += (clamp(rest ? .16 : .30 + .16 * frame.life + .60 * b) - u.uShine.value) * (1 - Math.exp(-dt * 5))
         g.mesh.visible = g.halo.visible = !out && u.uScale.value > .02
       }
       started = true
