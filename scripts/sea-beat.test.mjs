@@ -61,12 +61,12 @@ test("whoever asked for less motion gets no quick strokes", async () => {
 })
 
 test("through a held breath it waits, and strokes with the release", async () => {
-  // twelve seconds of loud song, two seconds of drawn breath in which beats still sound, the release on a beat
-  const quiet = {hush: 0, build: 0, intimacy: 0, gather: 0, release: 0}, {begun} = await strokes({}, 60, (r, n) => { const at = n % 840; return {...r, ...quiet, level: .85, low: .7, gather: at >= 720 ? (at - 720) / 120 : 0, release: at < 60 && n > 60 ? 1 - at / 60 : 0, beat: n % 30 === 0} })
+  // eleven and a half seconds of loud song, two and a half seconds of drawn breath in which beats still sound, the release on a beat
+  const quiet = {hush: 0, build: 0, intimacy: 0, gather: 0, release: 0}, {begun} = await strokes({}, 60, (r, n) => { const at = n % 840; return {...r, ...quiet, level: .85, low: .7, gather: at >= 690 ? Math.min(1, (at - 690) / 60) : 0, release: at < 60 && n > 60 ? 1 - at / 60 : 0, beat: n % 30 === 0} })
   const lets = [840, 1680, 2520, 3360]
   for (const go of lets) {
     assert.ok(begun.some(n => n >= go && n <= go + 6), `none at the release (${go}): ${begun}`)
-    assert.equal(begun.filter(n => n > go - 78 && n < go).length, 0, `a stroke in the held breath before ${go}: ${begun}`)
+    assert.equal(begun.filter(n => n > go - 110 && n < go).length, 0, `a stroke in the held breath before ${go}: ${begun}`)
   }
 })
 
