@@ -272,17 +272,19 @@ void main(){
   expect?.(group, () => next?.town || due?.row.town ? 8 : Infinity)
   let here = 1; object.userData.call = (name, host) => { town = null; const row = MEETINGS.find(m => m.name === name); if (host) { if (row.town) { due = {row}; job = null; letGo(coming); coming = null; work(true); due = null } guest = [row, host] } else { if (row.town && next?.town !== row.town) { job = null; letGo(coming); coming = null } next = row; wait = 0 } } // for contact sheets
   let guest = null
+  // A town waits a little drawn in and is let go by the drum that reaches it, houses and lamps together.
+  const word = {}, swell = lead => 1 + .11 * (water.pulse?.at?.(water.pulse.late(group.position.distanceTo(lead.position)), word).bow ?? 0)
   const note = w => { almanac?.note(w.row.name); w.word = `${w.row.name}, ${w.body}s` + (w.host ? " on " + w.host.family : "") }
   // It gathers on the wonder we look at. Its middle and its axes follow that wonder.
   function join(camera, host, row) {
     const w = send(camera, {position: spare.set(host.x, host.y, host.z)}, row); w.host = host; w.turns = null; w.R = 1; w.at.set(host.x, host.y, host.z); show(w); cloud.uHosted.value = 0; return w
   }
-  function follow(w, camera) {
+  function follow(w, camera, lead) {
     rightV.setFromMatrixColumn(camera.matrixWorld, 0); rightV.y = 0; rightV.normalize(); back.crossVectors(up.set(0, 1, 0), rightV).negate() // away from us, level
     if (!w.side0) w.side0 = rightV.clone(); if (!w.back0) w.back0 = back.clone()                       // it keeps the bearings it began with: it stands there, it does not turn with our head
     if (w.host.family === "giant" && water.figure?.marks) { const m = water.figure.marks(), hand = w.row.town, at = m[hand ? 1 : 0]; w.host.x = at.at.x - at.to.x * (hand ? 0 : 8); w.host.y = at.at.y - at.to.y * (hand ? 0 : 8); w.host.z = at.at.z - at.to.z * (hand ? 0 : 8); w.host.radius = 14; const M = water.figure.middle; w.host.up = (w.host.up ?? new THREE.Vector3()).subVectors(m[0].at, M).normalize(); w.host.face = m[0].to } // on its head, and out of its hand: all of it is 200 m tall
     stand(w.row, w.host, w.side0, w.back0, placed); w.at.copy(placed.at)
-    if (w.row.town) { group.position.copy(w.at); group.scale.setScalar(own.uScale.value = w.host.radius * w.row.size * .8); group.quaternion.copy(base) }
+    if (w.row.town) { group.position.copy(w.at); group.scale.setScalar(own.uScale.value = w.host.radius * w.row.size * .8 * swell(lead)); group.quaternion.copy(base) }
     const [X, Y, Z] = placed.axes; cloud.uBasis.value.set(X.x, Y.x, Z.x, X.y, Y.y, Z.y, X.z, Y.z, Z.z)
     cloud.uGrow.value = Math.min(5, Math.max(1.3, camera.position.distanceTo(w.at) / 17))                // far away each of them must be larger to be a body at all
   }
@@ -323,14 +325,14 @@ void main(){
       const parting = town.leave === undefined ? 1 : 1 - (t - town.leave) / 3; water.meetings = town.host ? [{word: town.word}] : []
       if (town.host) { // it gathers, stands for a while and scatters; when we turn to something else it goes sooner
         const age = t - born; if (!town.host.held && stage?.id !== town.host.id) town.leave ??= t
-        follow(town, camera); own.uCentre.value.copy(town.at); cloud.uHosted.value = Math.min(1, age / 6) * Math.min(1, Math.max(0, (26 - age) / 4))
+        follow(town, camera, lead); own.uCentre.value.copy(town.at); cloud.uHosted.value = Math.min(1, age / 6) * Math.min(1, Math.max(0, (26 - age) / 4))
         own.uIn.value = here * parting * Math.min(1, age / 2.5) * Math.min(1, Math.max(0, (26 - age) / 3)); water.towns = [{x: town.at.x, y: town.at.y, z: town.at.z, radius: town.host.radius, what: town.word}]; return
       }
       if (town.turns && (cloud.uTurned.value > 0 || t - born > 8 && (music.release > .5 || music.hitKick > .8 && t - born > 11))) cloud.uTurned.value = Math.min(1, cloud.uTurned.value + dt / 2.6) // the song lets go, and it becomes something else
       const age = t - born, come = Math.min(1, age / 16), go = Math.min(1, Math.max(0, (age - 16) / 8))
       aim(goal, camera, 46 - 29 * come * come * (3 - 2 * come), town.side * (.65 + 1.05 * go * go), town.lift + (town.lift > 0 ? .5 : -.4) * go * go)
       town.at.addScaledVector(goal.sub(town.at), 1 - Math.exp(-dt * 1.4))
-      group.position.copy(town.at); own.uCentre.value.copy(town.at)
+      group.position.copy(town.at); own.uCentre.value.copy(town.at); group.scale.setScalar(own.uScale.value = town.size * swell(lead))
       water.towns = [{x: town.at.x, y: town.at.y, z: town.at.z, radius: town.R, what: town.word + (cloud.uTurned.value > .5 ? " as " + town.turns : "")}]
       own.uIn.value = here * parting * Math.min(1, age / 3) * Math.min(1, Math.max(0, (24 - age) / 3))
       group.quaternion.setFromAxisAngle(up.set(0, 1, 0), town.turn + t * town.spin).premultiply(base)
