@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {runInNewContext} from "node:vm"
-import {after, build, choose, clean, createAhead, BUDGET, FLAG, MISSES, MOST, SLOW} from "../public/sea/ahead.js"
+import {GONE, after, build, choose, clean, createAhead, BUDGET, FLAG, MISSES, MOST, SLOW} from "../public/sea/ahead.js"
 import {createRequire} from "node:module"
 const {pieceOk} = createRequire(import.meta.url)("../play-records.js")
 
@@ -58,7 +58,7 @@ test("early.js starts the worker only where something was remembered, and never 
 
 test("replayed visits retain the costly forms and shadows despite one return-from-background burst", async () => {
   const form = (name, ms, at, pair) => ({...row(parseInt(name, 16) % 100, ms, at), name, ...(pair ? {pair} : {})})
-  const garden = ["a923a966", "059c6990"], plants = "853e5bdb", dust = "71c85901", portal = "f66cfdf3"
+  const garden = ["a923a966", "059c6990"], plants = "853e5bdb", dust = "71c85901", portal = "0f0a7a10"
   const pair = [...garden].sort().join(":")
   const dear = [form(garden[0], 350, 10, pair), form(garden[1], 19, 10, pair), form(plants, 448, 20), form(dust, 452, 30), form(portal, 700, 40)]
   const late = Array.from({length: 10}, (_, i) => form((0xabc00000+i).toString(16), 150+i*8, 50+i))
@@ -211,4 +211,10 @@ test("other late hints do not modify an already counted visit at the visit cap",
   assert.equal(p.store.list.find(x=>x.name===prior.name).visits,4)
   p.a.waited(400,[program(213)],card());await p.flush()
   assert.equal(p.store.list.find(x=>x.name===prior.name).visits,4)
+})
+
+test("a shader that the sea has given up takes no time from one that it needs", () => {
+  const waits = {a923a966: 260, "059c6990": 109, "853e5bdb": 448, "71c85901": 452, "2a78a3d3": 150, f66cfdf3: 700}, list = Object.entries(waits).map(([name, ms], i) => ({...row(300 + i, ms, i), name})) // what a real phone had waited for by Dec 31
+  assert.deepEqual(new Set(choose(list).map(x => x.name)), new Set(["a923a966", "059c6990", "853e5bdb", "71c85901", "2a78a3d3"]))
+  const kept = readFileSync("scripts/sea-texts.json", "utf8"); for (const name of GONE) assert.ok(!kept.includes(name), name + " is in use")
 })

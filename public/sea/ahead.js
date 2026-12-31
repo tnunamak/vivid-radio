@@ -9,6 +9,8 @@
 // beside the picture, nothing here ever runs.
 export const SLOW = 150, MOST = 6, BUDGET = 1500, MISSES = 4, FLAG = "jj-sea-ahead"
 const LETTERS = 200000
+// Shaders that no sea asks for any more. A device may still remember them, and building one takes the time of those that are needed.
+export const GONE = ["6a2ad9c9", "a421b528", "c79ebed0", "f66cfdf3"]
 
 const nameOk = n => typeof n === "string" && /^[0-9a-f]{8}$/.test(n)
 const timeOk = n => Number.isFinite(n) && n >= 0
@@ -27,7 +29,7 @@ export function choose(list) {
   return out.sort((a,b) => a.at - b.at).flatMap(g => g.rows)
 }
 /** Only rows that can be what we wrote. Old rows have no pair, visits or measured build cost. */
-export const clean = list => (Array.isArray(list) ? list : []).filter(x => x && nameOk(x.name) && [x.v, x.f].every(s => typeof s === "string" && s.length > 20) && x.v.length + x.f.length < LETTERS && [x.ms, x.at].every(timeOk) && Number.isInteger(x.missed) && x.missed >= 0)
+export const clean = list => (Array.isArray(list) ? list : []).filter(x => x && nameOk(x.name) && !GONE.includes(x.name) && [x.v, x.f].every(s => typeof s === "string" && s.length > 20) && x.v.length + x.f.length < LETTERS && [x.ms, x.at].every(timeOk) && Number.isInteger(x.missed) && x.missed >= 0)
 const buildRows = list => Array.isArray(list) ? list.filter(x => Array.isArray(x) && nameOk(x[0]) && timeOk(x[1])) : []
 /** The list after a visit. A fast link after a build is a success, not evidence that its former wait was cheap. */
 export function after(list, {used, slow, bad = [], built = [], pairs = new Map(), counted = new Set(), credited = new Set()}) {
