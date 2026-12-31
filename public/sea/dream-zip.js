@@ -2,8 +2,8 @@
 // ball of clouds that opens on stars. The drums pull the slider, tooth by tooth, and it waits on the spot between two strokes; what is above it
 // springs apart like the peel of an orange. The tune runs along the open teeth as beads of light. On the song's great moment it flies open
 // from pole to pole. Then it draws itself shut again, and the next time there is another sky inside.
-import {pile, mix, clamp, LIGHT} from "./dream-kit.js"
-const {sin, cos, min, max, floor, abs, exp, hypot, sqrt, PI} = Math, TAU = PI * 2, R = 12.8
+import {pile, mix, clamp, unit, LIGHT} from "./dream-kit.js"
+const {sin, cos, min, max, floor, abs, exp, hypot, sqrt, PI} = Math, TAU = PI * 2, R = 11.8
 // high, low, cloud (or star), then how much cloud and how many stars. The first four are light, the others dark: a globe wears one kind and holds the other
 export const SKIES = [
   [[.10, .42, 1.05], [.62, .90, 1.10], [1.25, 1.18, 1.10], 1, 0],     // noon
@@ -64,7 +64,9 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); mediump float fa
   const peel = add(cloth.done(THREE, {strand: [[0, 1, 2], 1]}, 1), sky), heart = add(inner.done(THREE, {strand: [[0], 1]}, 1), sky); heart.userData.shadow = false
 
   // ---- the metal. tag.x: 0 a tooth, 1 the slider, 2 its tab. x across the seam, y outwards, z along it
-  const tooth = pile(); tooth.box(.62, .30, .22, .10, 1, 1, 1, [0, 0, 0, 0], [.16, 0, 0]); for (let i = 0; i < tooth.P.length; i += 3) { const k = tooth.P[i]; if (k > .2) { tooth.P[i + 2] *= 1.25; tooth.P[i + 1] *= 1.2 } }
+  // A tooth is seen by the hundred, so it has 26 triangles: a neck, a thicker head, and normals that lean out over its edges
+  const tooth = pile(), cuts = [[-.46, .24, .17], [.12, .25, .18], [.34, .36, .27], [.80, .30, .22]], quad = (a, b, c, d, n) => { const s = tooth.P.length / 3; for (const q of [a, b, c, d]) { tooth.P.push(...q); tooth.N.push(...unit([n[0] + .25 * Math.sign(q[0]) * (abs(n[0]) + .4), n[1] + .5 * Math.sign(q[1]), n[2] + .5 * Math.sign(q[2])])); tooth.T.push(0, 0, 0, 0) } tooth.I.push(s, s + 1, s + 2, s, s + 2, s + 3) }
+  const corner = ([x, y, z], k) => [x, k === 0 || k === 3 ? y : -y, k < 2 ? z : -z]; for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++) { const e = (k + 1) % 4; quad(corner(cuts[i], k), corner(cuts[i + 1], k), corner(cuts[i + 1], e), corner(cuts[i], e), [[0, 0, 1], [0, -1, 0], [0, 0, -1], [0, 1, 0]][k]) } quad(...[0, 1, 2, 3].map(k => corner(cuts[3], k)), [1, 0, 0])
   const pull = pile(); pull.box(1.75, .34, 1.7, .26, 1, 1, 2, [1, 0, 0, 0], [0, .62, 0]); pull.box(1.75, .28, 1.7, .24, 1, 1, 2, [1, 0, 0, 0], [0, -.62, 0]); pull.box(.34, .55, 1.0, .2, 1, 1, 1, [1, 0, 0, 0], [0, 1.35, -.1])
   pull.sheet((u, v) => { const a = u * TAU, b = v * TAU, r = .62 + .17 * cos(b); return [cos(a) * r, .17 * sin(b), .5 + sin(a) * r] }, 12, 6, [2, 0, 0, 0]) // the ring
   pull.sheet((u, v) => { const a = u * TAU, b = v * TAU, wide = 1.05 - .3 * cos(a), r = .22; return [sin(a) * wide + sin(a) * r * cos(b), r * .8 * sin(b), 3.35 - cos(a) * 2.25 - cos(a) * r * cos(b)] }, 20, 6, [2, 0, 0, 0]) // the tab, a long eye
@@ -83,7 +85,7 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
   const strike = v => { const r = own.uRun.value[next++ % 6]; r.set(at * PI * 2 * it.turns, v, 1, 0) }
   const TOP = .97, LOW = .10, PULL = reduced ? .5 : 1
   return {
-    object, size: 18, name: "zip", get open() { return at }, get rounds() { return rounds },
+    object, size: 17, name: "zip", get open() { return at }, get rounds() { return rounds },
     enter(x) {
       it = wear(x); rounds = 0; turn = 1; at = goal = LOW + .30 * part(x, 14); gape = .3; speed = 0; held = 0; own.uForm.value.set(it.turns, it.strands, it.hand, it.tooth); own.uShape.value.set(it.tall, it.pear); own.uLining.value.fromArray(it.lining); own.uMetal.value.fromArray(it.metal)
       paint(0, it.skin); paint(1, it.inside(0)); body.rotation.set(0, it.turn, it.tilt); peel.geometry.instanceCount = sliders.instanceCount = it.strands; for (const r of own.uRun.value) r.set(0, 0, 0, 0)
