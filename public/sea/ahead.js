@@ -30,8 +30,11 @@ export function choose(list) {
 export const clean = list => (Array.isArray(list) ? list : []).filter(x => x && nameOk(x.name) && [x.v, x.f].every(s => typeof s === "string" && s.length > 20) && x.v.length + x.f.length < LETTERS && [x.ms, x.at].every(timeOk) && Number.isInteger(x.missed) && x.missed >= 0)
 const buildRows = list => Array.isArray(list) ? list.filter(x => Array.isArray(x) && nameOk(x[0]) && timeOk(x[1])) : []
 /** The list after a visit. A fast link after a build is a success, not evidence that its former wait was cheap. */
-export function after(list, {used, slow, bad = [], built = [], pairs = new Map()}) {
-  const rows = new Map(clean(list).map(x => [x.name, {...x, missed: used.has(x.name) ? 0 : x.missed + 1, visits: visits(x) + Number(used.has(x.name))}]))
+export function after(list, {used, slow, bad = [], built = [], pairs = new Map(), counted = new Set(), credited = new Set()}) {
+  const rows = new Map(clean(list).map(x => {
+    const firstUse = used.has(x.name) && !credited.has(x.name)
+    return [x.name, {...x, missed: firstUse ? 0 : counted.has(x.name) ? x.missed : x.missed + 1, visits: firstUse ? visits(x) + 1 : counted.has(x.name) && x.visits === 4 ? 4 : visits(x)}]
+  }))
   for (const x of clean(slow)) {
     const old = rows.get(x.name)
     rows.set(x.name, {...old, ...x, ms: Math.max(x.ms, old?.ms ?? 0), at: Math.min(x.at, old?.at ?? Infinity), missed: 0, visits: old?.visits ?? 1})
@@ -44,18 +47,44 @@ export function after(list, {used, slow, bad = [], built = [], pairs = new Map()
 
 const open = () => new Promise((done, fail) => { const q = indexedDB.open(FLAG, 1); q.onupgradeneeded = () => q.result.createObjectStore("list"); q.onsuccess = () => done(q.result); q.onerror = q.onblocked = () => fail(q.error) })
 const once = async (mode, act) => { const db = await open(); try { return await new Promise((done, fail) => { const t = db.transaction("list", mode), q = act(t.objectStore("list")); t.oncomplete = () => done(q.result); t.onerror = t.onabort = () => fail(t.error) }) } finally { db.close() } }
-export const disk = {read: () => once("readonly", s => s.get("list")), write: list => once("readwrite", s => s.put(list, "list"))}
+// Read and put in one transaction, with the merge synchronous in the read's success handler.
+const update = async merge => {
+  const db = await open()
+  try { return await new Promise((done, fail) => {
+    const t = db.transaction("list", "readwrite"), s = t.objectStore("list"), q = s.get("list")
+    t.oncomplete = () => done(); t.onerror = t.onabort = () => fail(t.error)
+    q.onsuccess = () => {
+      try { const next = merge(q.result); if (next !== undefined) s.put(next, "list") }
+      catch (error) { t.abort(); fail(error) }
+    }
+  }) } finally { db.close() }
+}
+export const disk = {read: () => once("readonly", s => s.get("list")), write: list => once("readwrite", s => s.put(list, "list")), update}
 
 /** The page's side. gl: the card's context of a program that was just linked. nameOf: warm.js. */
 export function createAhead({worker = null, store = disk, flags, nameOf, clock = () => performance.now(), later = setTimeout, say = () => {}}) {
-  const used = new Set(), slow = new Map(), texts = new WeakMap(), pairs = new Map(); let shown = null, known = null, told = false, due = false
-  const save = async () => {
+  const used = new Set(), slow = new Map(), texts = new WeakMap(), pairs = new Map(), counted = new Set(), credited = new Set()
+  let shown = null, told = false, due = false, heard = null, saving = Promise.resolve()
+  const save = () => {
     due = false
-    try {
-      known ??= clean(await store.read())
-      if (!known.length && !slow.size) return
-      await store.write(after(known, {used, slow: [...slow.values()], bad: worker?.told?.bad, built: worker?.told?.built, pairs})); flags.setItem(FLAG, "1")
-    } catch { /* no room, or a private window: then the next visit is like this one */ }
+    return saving = saving.then(async () => {
+      const observations = new Set(used), waits = new Map(slow), pairing = new Map(pairs), reply = worker?.told
+      let names
+      try {
+        await store.update(list => {
+          const known = clean(list)
+          if (!known.length && !waits.size) return
+          names = new Set([...known.map(x => x.name), ...waits.keys()])
+          return after(known, {used: observations, slow: [...waits.values()], bad: reply === heard ? [] : reply?.bad, built: reply === heard ? [] : reply?.built, pairs: pairing, counted, credited})
+        })
+        if (!names) return
+        // A failed read or aborted write counts nothing. Later observations stay pending.
+        for (const name of names) { counted.add(name); if (observations.has(name)) credited.add(name) }
+        for (const [name, value] of waits) if (slow.get(name) === value) slow.delete(name)
+        for (const [name, value] of pairing) if (pairs.get(name) === value) pairs.delete(name)
+        heard = reply; flags.setItem(FLAG, "1")
+      } catch { /* no room, or a private window: then the next visit is like this one */ }
+    })
   }
   return {
     /** The first picture is due: what is not begun is not begun any more. */

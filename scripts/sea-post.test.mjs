@@ -93,3 +93,18 @@ test("the grading reads how far the lead stands out from the picture before, and
 test("the page shows the sea without a hole: whatever stands in an opening is a thing of the scene", () => {
   const made = readFileSync("public/sea/sea.js", "utf8").match(/new THREE\.WebGLRenderer\(\{[^}]*\}/g); assert.equal(made?.length, 1); assert.doesNotMatch(made[0], /alpha/)
 })
+
+test("the gauge skips ink and empty resized color without discarding owed time", () => {
+  const {post, targets} = picture(), {uStep, was} = post.gauge.uniforms, side = post.passes.at(-1).uniforms.side
+  const camera = {fov:50,aspect:.55,matrixWorldInverse:new THREE.Matrix4()}, lead={x:0,y:0,z:-9}
+  const look=t=>post.look({near:.05,far:220,lead,camera,frame:{t,lead}})
+  const measures=()=>targets.filter(t=>t?.width===1).length
+  try {
+    look(1); post.draw(1); assert.equal(measures(),1); const first=side.value; assert.ok(uStep.value<0)
+    look(1.02); post.drawing=post.passes.at(-1); post.draw(2)
+    look(1.04); post.drawing=null; post.draw(3); assert.equal(measures(),1,"prior ink must not be measured"); assert.equal(side.value,first)
+    look(1.06); post.draw(6); assert.equal(measures(),2); assert.ok(Math.abs(uStep.value-.06)<1e-9); assert.equal(was.value,first)
+    post.resize(377,689); const previous=side.value; look(1.08); post.draw(9); assert.equal(measures(),2,"newly allocated toned must not be measured"); assert.equal(side.value,previous)
+    look(1.10); post.draw(12); assert.equal(measures(),3); assert.ok(Math.abs(uStep.value-.04)<1e-9)
+  } finally {post.dispose()}
+})

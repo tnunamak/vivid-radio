@@ -135,7 +135,7 @@ void main(){
   // the grading gives, 0 to 1. It grows over two seconds while the gap is too small. Where the lead stands out by itself nothing is done, nor where it is a dark shape before
   // a bright ground: to lift it there would hide it. Played over six worlds, 4 minutes: lost in its ground 7 % of the time, where it was 31 %. A rule that also
   // darkened the lead did no better, and went back and forth.
-  const sides = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthBuffer: false})); let turn = 0, owed = -1 // seconds since it last looked. It looks at every third picture: a pass costs a phone 0.15 ms
+  const sides = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthBuffer: false})); let turn = 0, owed = -1, tonedOrdinary = false // seconds since it last looked. It looks at every third picture: a pass costs a phone 0.15 ms
   const weigh = pass(`uniform sampler2D a,was; uniform highp sampler2D depth; uniform vec3 uLens,uLead; uniform vec2 uView; uniform float uStep,uPale;
 void main(){ vec4 o=texture2D(was,vec2(.5)); vec2 g=vec2(0.),b=vec2(0.); if(uStep<0.){gl_FragColor=vec4(0.);return;} // no picture has been shown yet; w says so
  for(int i=0;i<72;i++){ float f=float(i),w=f*2.39996,r=i<24?.9*sqrt((f+.5)/24.):1.2+1.3*(f-23.5)/48.; vec2 at=(uLead.xy+r*vec2(cos(w),sin(w)))/max(-uLead.z,1.)/uView*.5+.5;
@@ -193,7 +193,7 @@ void main(){vec4 m=printAt(v); vec3 c=m.rgb;
     fit(use) { fitted.push(use); use(scene.width, scene.height) },
     smooth(job) { bench.add(job) }, // a small picture to be made and blurred before this one is graded (bench.js)
     smoothed() { bench.run() }, // once a picture, when all are asked for and before anything reads them
-    resize(w, h) { scene.setSize(w, h); toned.setSize(w, h); mips.forEach((m, i) => { for (const t of [m.down, m.up]) t?.setSize(Math.max(1, w >> i + 1), Math.max(1, h >> i + 1)) }); clean.uniforms.px.value.set(1 / w, 1 / h); for (const use of fitted) use(w, h) },
+    resize(w, h) { scene.setSize(w, h); toned.setSize(w, h); tonedOrdinary = false; mips.forEach((m, i) => { for (const t of [m.down, m.up]) t?.setSize(Math.max(1, w >> i + 1), Math.max(1, h >> i + 1)) }); clean.uniforms.px.value.set(1 / w, 1 / h); for (const use of fitted) use(w, h) },
     passes: [down, up, finish], gauge: weigh, last: clean, // for sea.js, which has their shaders built early
     scene, grade, layer: null, shade: null, contact: null, // shade: multipliers, or the little depth picture on phone
     contactLift(glsl, uniforms) {
@@ -226,12 +226,12 @@ vec3 contactAt(vec2 v){
         for (let i = mips.length - 2; i >= 1; i--) src = rise(i, src, .68)
         tight = rise(0, mips[1].down, .5)
       }
-      if (this.drawing) owed = Math.min(0, owed) // ink on paper is no measure for the next picture in colour
-      if (owed < 0 || owed > 0 && frameNumber % 3 === 0) { weigh.uniforms.uStep.value = owed; weigh.uniforms.was.value = sides[turn].texture; turn ^= 1; run(weigh, sides[turn]); finish.uniforms.side.value = sides[turn].texture; owed = 0 }
+      // Ink or a resized empty target cannot teach the gauge; keep the owed time and its last push.
+      if (owed < 0 || tonedOrdinary && !this.drawing && owed > 0 && frameNumber % 3 === 0) { weigh.uniforms.uStep.value = owed; weigh.uniforms.was.value = sides[turn].texture; turn ^= 1; run(weigh, sides[turn]); finish.uniforms.side.value = sides[turn].texture; owed = 0 }
       finish.uniforms.glow.value = src.texture; finish.uniforms.tight.value = tight.texture; finish.uniforms.layer.value = layer; finish.uniforms.shade.value = this.shade ?? clear
       if (this.contact) this.contact.uniforms.uContactOn.value = this.shade ? 1 : 0
       clean.uniforms.uRange.value = phone && this.drawing ? 2 : 1
-      run(this.drawing ?? finish, toned); clean.uniforms.uSeed.value = frameNumber % 64; run(clean, null)
+      run(this.drawing ?? finish, toned); tonedOrdinary = !this.drawing; clean.uniforms.uSeed.value = frameNumber % 64; run(clean, null)
     },
     dispose() { bench.dispose(); scene.dispose(); toned.dispose(); mips.forEach(m => { m.down.dispose(); m.up?.dispose() }); for (const t of sides) t.dispose(); for (const m of [down, up, weigh, finish, clean]) m.dispose(); quad.geometry.dispose(); black.dispose(); clear.dispose() },
   }

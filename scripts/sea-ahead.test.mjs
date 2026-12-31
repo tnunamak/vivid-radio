@@ -9,7 +9,7 @@ const {pieceOk} = createRequire(import.meta.url)("../play-records.js")
 const text = n => `#version 300 es\n// ${n}\nvoid main(){}`, names = new Map(), nameOf = (v, f) => { const k = v + f; if (!names.has(k)) names.set(k, (names.size + 1).toString(16).padStart(8, "0")); return names.get(k) }
 const row = (n, ms = 300, at = n, missed = 0) => ({name: n.toString(16).padStart(8, "a"), v: text("v" + n), f: text("f" + n), ms, at, missed})
 const program = n => ({vertexShader: text("v" + n), fragmentShader: text("f" + n)}), card = (parallel = false) => ({getShaderSource: s => s, getExtension: k => parallel && k === "KHR_parallel_shader_compile" ? {} : null})
-const shelf = (list = []) => ({list, async read() { return this.list }, async write(x) { this.list = x }}), flag = () => { const m = new Map(); return {m, setItem: (k, v) => m.set(k, v)} }
+const shelf = (list = []) => ({list, async read() { return this.list }, async write(x) { this.list = x }, async update(merge) { const next = merge(this.list); if (next !== undefined) this.list = next }}), flag = () => { const m = new Map(); return {m, setItem: (k, v) => m.set(k, v)} }
 const page = (more = {}) => { let now = 1000; const waits = [], said = [], store = more.store ?? shelf(), flags = more.flags ?? flag(), a = createAhead({nameOf, clock: () => now, later: f => waits.push(f), say: (...x) => said.push(x), ...more, store, flags}); return {a, said, store, flags, go: ms => { now += ms }, waits, async flush() { for (const f of waits.splice(0)) await f() }} }
 
 test("what the sea waited for after its first picture is remembered with its whole text; quick ones and the opening's are not", async () => {
@@ -158,4 +158,57 @@ test("the actual worker posts one receipt for empty, stopped and missing-context
     const receipt=await run(list,stop)
     assert.equal(receipt.reason,reason);assert.equal(receipt.asked,asked);assert.equal(receipt.built.length,0)
   }
+})
+
+test("two tabs merge current hints and count each visit only once", async () => {
+  const old = {...row(200), name:nameOf(text("v200"),text("f200"))}, store=shelf([old])
+  const a=page({store}), b=page({store})
+  a.a.enough(); a.a.waited(5,[program(200)],card()); a.a.rest(); await a.flush()
+  b.a.enough(); b.a.waited(5,[program(200)],card()); b.a.waited(400,[program(201)],card()); b.a.rest(); await b.flush()
+  a.a.waited(400,[program(202)],card()); await a.flush()
+  assert.deepEqual(new Set(store.list.map(x=>x.f)),new Set([text("f200"),text("f201"),text("f202")]))
+  assert.equal(store.list.find(x=>x.name===old.name).visits,3,"A's second save is not a new visit")
+})
+
+test("a late first use is counted once, and another save does not age an unused row twice", async () => {
+  const old={...row(203),name:nameOf(text("v203"),text("f203"))}, never=row(204), store=shelf([old,never])
+  const a=page({store}); a.a.enough(); a.a.rest(); await a.flush()
+  assert.equal(store.list.find(x=>x.name===old.name).missed,1)
+  a.a.waited(400,[program(203)],card()); await a.flush()
+  assert.equal(store.list.find(x=>x.name===old.name).missed,0)
+  assert.equal(store.list.find(x=>x.name===old.name).visits,2)
+  a.a.waited(400,[program(205)],card()); await a.flush()
+  assert.equal(store.list.find(x=>x.name===old.name).visits,2)
+  assert.equal(store.list.find(x=>x.name===never.name).missed,1)
+})
+
+test("disk update writes synchronously in the same readwrite transaction; failed read never puts", async () => {
+  const source=readFileSync("public/sea/ahead.js","utf8").replace(/\bexport /g,"")+"\ndisk"
+  let current=[row(210)], puts=0, transactions=0, failed=false
+  const db={close(){},transaction(_name,mode){
+    assert.equal(mode,"readwrite"); transactions++
+    let active=false
+    const t={error:null,abort(){this.onabort?.()},objectStore(){return {
+      get(){const q={result:current};queueMicrotask(()=>{
+        if(failed){t.error=Error("read failed");t.onabort();return}
+        active=true;q.onsuccess();active=false;queueMicrotask(()=>t.oncomplete())
+      });return q},
+      put(value){assert.ok(active,"put must run inside read success");puts++;current=value}
+    }}}
+    return t
+  }}
+  const indexedDB={open(){const q={result:db};queueMicrotask(()=>q.onsuccess());return q}}
+  const disk=runInNewContext(source,{indexedDB})
+  await disk.update(list=>[...list,row(211)])
+  assert.equal(puts,1);assert.equal(transactions,1);assert.equal(current.length,2)
+  failed=true;await assert.rejects(disk.update(()=>[]),/read failed/)
+  assert.equal(puts,1);assert.equal(current.length,2)
+})
+
+test("other late hints do not modify an already counted visit at the visit cap", async () => {
+  const prior={...row(212), name:nameOf(text("v212"),text("f212")), visits:3}, p=page({store:shelf([prior])})
+  p.a.enough();p.a.waited(5,[program(212)],card());p.a.rest();await p.flush()
+  assert.equal(p.store.list.find(x=>x.name===prior.name).visits,4)
+  p.a.waited(400,[program(213)],card());await p.flush()
+  assert.equal(p.store.list.find(x=>x.name===prior.name).visits,4)
 })
