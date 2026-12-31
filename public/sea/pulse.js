@@ -95,6 +95,22 @@ export function create(ctx) {
     reach(near, far) { if (far <= 4 || u.uCarry.value <= 0) return 0; const first = Math.floor(clamp(pulse.late(near), .04, 8) * 60) - 1, last = Math.min(LONG - 1, Math.ceil(clamp(pulse.late(far), .04, 8) * 60) + 1); let lift = 0, rock = 0, draw = 0
       for (let k = first; k <= last; k++) { const i = ((u.uSongHead.value - k) % LONG + LONG) % LONG * 8; lift = Math.max(lift, Math.abs(past[i])); rock = Math.max(rock, Math.abs(past[i + 6]), Math.abs(past[i + 7])); draw = Math.max(draw, Math.abs(past[i + 2])) }
       return (Math.min(far * .085, 7) * lift * u.uBuoy.value + Math.min(far * .017, 1.7) * Math.sqrt(3) * rock + Math.min(far, 60) * Math.hypot(.045, .05) * draw) * u.uCarry.value * 1.002 }, // half floats round
+    // The same for a form of a few metres, told by points on its outside, and only in one direction: how far it can be carried along `n`.
+    // reach() alone let whole lengths of the stair be drawn that no lens could see. The directions change slowly from point to point; the
+    // song does not, so of that the most and the least of all that is on its way through the form are taken.
+    around(points) {
+      const hero = u.uHeroPos.value, sun = u.uSun.value, rs = points.map(p => p.distanceTo(hero)), near = Math.min(...rs), far = Math.max(...rs), carry = u.uCarry.value; if (carry <= 0 || far <= 4) return () => 0
+      const first = Math.floor(clamp(pulse.late(near - 1), .04, 8) * 60) - 1, last = Math.min(LONG - 1, Math.ceil(clamp(pulse.late(far + 1), .04, 8) * 60) + 1); let lift = 0, sink = 0, rock = 0, drawn = 0, sprung = 0
+      for (let k = first; k <= last; k++) { const i = ((u.uSongHead.value - k) % LONG + LONG) % LONG * 8; lift = Math.max(lift, past[i]); sink = Math.min(sink, past[i]); rock = Math.max(rock, Math.abs(past[i + 6]), Math.abs(past[i + 7])); drawn = Math.max(drawn, past[i + 2]); sprung = Math.min(sprung, past[i + 2]) }
+      lift *= u.uBuoy.value; sink *= u.uBuoy.value
+      const ways = points.map((p, k) => { // as carried() above
+        const r = Math.max(rs[k], 1e-3), x = p.x - hero.x, y = p.y - hero.y, z = p.z - hero.z, qx = p.x * .021, qy = p.y * .021, qz = p.z * .021, A = Math.min(r * .085, 7), B = Math.min(r * .017, 1.7) * rock, C = Math.min(1, 60 / r)
+        const w = [Math.sin(qy * 1.9 + qz + .7), Math.sin(qz * 1.7 - qx * 1.3 + 2.4), Math.sin(qx * 2.1 + qy * .8 + 4.1)], a = .35 * Math.sin(qz * 2.3 + 1), b = .35 * Math.sin(qx * 2.7), l = Math.hypot(a, 1, b), v = [a / l, 1 / l, b / l]
+        const wn = (w[0] * x + w[1] * y + w[2] * z) / r / r * .7, vn = (v[0] * x + v[1] * y + v[2] * z) / r / r * .8
+        return [(v[0] - x * vn) * A, (v[1] - y * vn) * A, (v[2] - z * vn) * A, (w[0] - x * wn) * B, (w[1] - y * wn) * B, (w[2] - z * wn) * B, ((sun.y * z - sun.z * y) * .045 - x * .05) * C, ((sun.z * x - sun.x * z) * .045 - y * .05) * C, ((sun.x * y - sun.y * x) * .045 - z * .05) * C]
+      })
+      return n => { let most = 0; for (const w of ways) { const up = w[0] * n.x + w[1] * n.y + w[2] * n.z, side = w[3] * n.x + w[4] * n.y + w[5] * n.z, rest = w[6] * n.x + w[7] * n.y + w[8] * n.z; most = Math.max(most, Math.max(0, up * lift, up * sink) + Math.abs(side) + Math.max(rest * drawn, rest * sprung, 0)) } return (most * 1.06 + (most ? .15 : 0)) * carry }
+    },
     get carry() { return u.uCarry.value }, set carry(x) { u.uCarry.value = x }}
   return {
     step(frame) {
