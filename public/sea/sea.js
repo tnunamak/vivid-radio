@@ -134,7 +134,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, warmTi
   const compile = (o, root, lens, target) => { const before = renderer.getRenderTarget(); try { renderer.setRenderTarget(target); renderer.compile({traverse: f => f(o), traverseVisible() {}}, lens, root) } finally { renderer.setRenderTarget(before) } }
   const early = function* () { // the card starts on the first picture's shaders while the rest of the world is still being worked out here
     for (const [root, target] of [[scene, null], [parts.at(-1).object, null], ...ctx.early.map(([thing, , target]) => [thing, target])]) { const all = []; root.traverse(o => { if (o.material) all.push(o) }); for (const o of all) { compile(o, root === parts.at(-1).object ? scene : root, camera, target); yield true } } }
-  ctx.aside(ctx.early, post.scene, post.passes); ctx.aside(ctx.early, null, [post.last])
+  ctx.aside(ctx.early, post.scene, [...post.passes, post.gauge]); ctx.aside(ctx.early, null, [post.last])
   for (const [name, part] of Object.entries(names)) if (name === "director" || !only || only.includes(name)) {
     yield; const start = ctx.late.length; parts.push(part.create({...ctx, random: named(name)})); owned.push(parts.at(-1)); there.add(name); if (name === "hand") touch = parts.at(-1).hand
     if (["director", "dive", "hand"].includes(name)) ahead = parts.length
