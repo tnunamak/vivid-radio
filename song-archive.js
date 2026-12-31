@@ -3,6 +3,7 @@
 // working copy. Without storage settings every song simply stays on the disk.
 const fs = require("node:fs");
 const path = require("node:path");
+const {Readable} = require("node:stream");
 const {createHash, randomUUID} = require("node:crypto");
 
 const NOTE = "audio.stored.json"; // beside meta.json: where the audio is kept, and what it must hash to
@@ -18,9 +19,8 @@ function createRemote(env = process.env, timeoutMs = 20000) {
   const [endpoint, region, bucket, accessKeyId, secretAccessKey] = SETTINGS.map(name => env[name]);
   const {AwsClient} = require("aws4fetch");
   const client = new AwsClient({accessKeyId, secretAccessKey, region, service:"s3", retries:1});
-  const send = async (key, init) => {
-    const reply = await client.fetch(new URL(`/${bucket}/${key}`, endpoint).href,
-      {...init, signal:AbortSignal.timeout(timeoutMs)});
+  const send = async (key, init, signal = AbortSignal.timeout(timeoutMs)) => {
+    const reply = await client.fetch(new URL(`/${bucket}/${key}`, endpoint).href, {...init, signal});
     if (!reply.ok) {
       await reply.body?.cancel();
       throw Object.assign(Error(`song storage answered ${reply.status}`),
@@ -33,13 +33,14 @@ function createRemote(env = process.env, timeoutMs = 20000) {
     // The digest is part of the signature, so storage refuses damaged bytes.
     put: async (key, bytes) => { await (await send(key, {method:"PUT", body:bytes,
       headers:{"X-Amz-Content-Sha256":sha(bytes)}})).arrayBuffer(); },
-    get: async key => {
-      const reply = await send(key, {method:"GET"});
-      if (Number(reply.headers.get("content-length")) > MAX_BYTES) {
-        await reply.body?.cancel();
-        throw Error("stored song is too large");
-      }
-      return Buffer.from(await reply.arrayBuffer());
+    /** The stored bytes as they arrive. Only silence ends a slow transfer. */
+    get: async function* (key) {
+      const quiet = new AbortController();
+      const timer = setTimeout(() => quiet.abort(Error("song storage went quiet")), timeoutMs);
+      try {
+        const reply = await send(key, {method:"GET"}, quiet.signal);
+        for await (const chunk of reply.body) { timer.refresh(); yield chunk; timer.refresh(); }
+      } finally { clearTimeout(timer); quiet.abort(); }
     },
   };
 }
@@ -88,33 +89,100 @@ function createSongArchive({library, remote, limitBytes, busy = () => [], now = 
     }
   }
   const objectKey = (dir, kept) => `songs/${path.basename(dir)}/${kept.sha256}`;
-  async function download(dir, kept) {
-    const bytes = await reach(() => remote.get(objectKey(dir, kept)));
-    if (bytes.length !== kept.size || sha(bytes) !== kept.sha256)
-      throw Object.assign(Error("stored song does not match its note"), {code:"BAD_COPY"});
-    return bytes;
+  /** Passes the stored bytes on as they arrive, and throws at the end unless they were the right ones. */
+  async function download(dir, kept, take = () => {}) {
+    const wrong = () => Object.assign(Error("stored song does not match its note"), {code:"BAD_COPY"});
+    await reach(async () => {
+      const digest = createHash("sha256");
+      let bytes = 0;
+      for await (const chunk of remote.get(objectKey(dir, kept))) {
+        bytes += chunk.length;
+        if (bytes > kept.size) throw wrong();
+        digest.update(chunk);
+        await take(chunk);
+      }
+      if (bytes !== kept.size || digest.digest("hex") !== kept.sha256) throw wrong();
+    });
   }
-  /** A path that can be read now. Fetches the song first when only storage has it. */
-  async function local(dir, file) {
+  // One transfer serves everybody who asks for the song. `at` is the file that
+  // grows, and `grown` settles at each step and at the end.
+  function transfer(dir, file, kept) {
+    const full = path.join(dir, file), part = path.join(dir, `.${randomUUID()}.part`);
+    const job = {at:part, bytes:0, error:null, ended:false};
+    let wake;
+    const wait = () => { job.grown = new Promise(resolve => { wake = resolve; }); };
+    const step = () => { const told = wake; wait(); told(); };
+    wait();
+    job.done = (async () => {
+      const handle = await fs.promises.open(part, "wx");
+      try {
+        await download(dir, kept, async chunk => {
+          await handle.appendFile(chunk);
+          job.bytes += chunk.length;
+          step();
+        });
+        await handle.close();
+        fs.renameSync(part, full);
+        job.at = full;
+        lost.delete(path.basename(dir));
+      } finally {
+        await handle.close();
+        if (job.at === part) await fs.promises.rm(part, {force:true});
+      }
+    })().catch(error => {
+      if (error.code === "BAD_COPY") lost.add(path.basename(dir));
+      job.error = error;
+      throw error;
+    }).finally(() => { job.ended = true; fetching.delete(full); step(); });
+    job.done.catch(() => {}); // a listener who left has nobody to tell
+    fetching.set(full, job);
+    return job;
+  }
+  /** The transfer that brings a song only storage has, or null when the disk has it. */
+  function bring(dir, file) {
     const full = path.join(dir, file);
     if (saved(dir)) used.set(path.basename(dir), now());
-    if (fs.existsSync(full)) return full;
+    if (fs.existsSync(full)) return null;
     const kept = plain(file) && note(dir, file);
     if (!kept) throw Object.assign(Error("no audio"), {code:"ENOENT"});
     if (!remote) throw Error("song storage is not set up");
-    if (!fetching.has(full)) fetching.set(full, (async () => {
-      const part = path.join(dir, `.${randomUUID()}.part`);
+    return fetching.get(full) || transfer(dir, file, kept);
+  }
+  /** A path that can be read now. Fetches the whole song first when only storage has it. */
+  async function local(dir, file) {
+    await bring(dir, file)?.done;
+    return path.join(dir, file);
+  }
+  /** For a listener: {file} when the disk has the song. Otherwise {size, read}
+      as soon as its first bytes are here; read(start, end) keeps pace with the rest. */
+  async function open(dir, file) {
+    const job = bring(dir, file), full = path.join(dir, file);
+    if (!job) return {file:full};
+    while (!job.bytes && !job.ended) await job.grown;
+    if (job.error) throw job.error;
+    const total = size(dir, file);
+    async function* read(start, end) {
+      if (job.error) throw job.error;
+      const fd = fs.openSync(job.at, "r"); // no pause since the check, so the file is there
       try {
-        await fs.promises.writeFile(part, await download(dir, kept), {flag:"wx"});
-        await fs.promises.rename(part, full);
-        lost.delete(path.basename(dir));
-      } catch (error) {
-        if (error.code === "BAD_COPY") lost.add(path.basename(dir));
-        throw error;
-      } finally { await fs.promises.rm(part, {force:true}); }
-    })().finally(() => fetching.delete(full)));
-    await fetching.get(full);
-    return full;
+        for (let from = start; from <= end;) {
+          // The last byte waits for the check, so a damaged song never ends well.
+          const grown = job.grown, sound = job.ended ? total : Math.min(job.bytes, total - 1);
+          const ready = Math.min(end + 1, sound) - from;
+          if (job.error) throw job.error;
+          if (ready > 0) {
+            const chunk = Buffer.allocUnsafe(Math.min(ready, 65536));
+            const count = await new Promise((resolve, reject) =>
+              fs.read(fd, chunk, 0, chunk.length, from, (error, n) => error ? reject(error) : resolve(n)));
+            if (!count) throw Error("song ended early");
+            from += count;
+            yield chunk.subarray(0, count);
+          } else if (job.ended) throw Error("song ended early");
+          else await grown;
+        }
+      } finally { fs.closeSync(fd); }
+    }
+    return {size:total, read:(start, end) => Readable.from(read(start, end), {objectMode:false})};
   }
 
   // The signed digest makes storage refuse damaged bytes. pass() reads the copy
@@ -214,7 +282,7 @@ function createSongArchive({library, remote, limitBytes, busy = () => [], now = 
       .finally(() => setTimeout(turn, (trouble ? 1 : 10) * 60000).unref());
     setTimeout(turn, 5 * 60000).unref(); // by then a deploy has stopped the copy of the station before this one
   }
-  return {size, ready, onDisk, local, sweep, start, status:() => ({enabled:Boolean(remote), trouble, lost:lost.size, ...counts})};
+  return {size, ready, onDisk, local, open, sweep, start, status:() => ({enabled:Boolean(remote), trouble, lost:lost.size, ...counts})};
 }
 
 module.exports = {createSongArchive, createRemote};
