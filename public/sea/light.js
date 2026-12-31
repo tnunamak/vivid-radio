@@ -6,7 +6,8 @@
 //
 //   seaShade(p, N)   0..1, how much of the main light reaches a point. seaLight already uses it.
 //   seaShadeAir(p)   the same in one cheap look, for shafts and haze
-//   seaLamp(p, N)    the lead's own light on a surface. seaLight already uses it
+//   seaLamp(p, N)    the lead's own light on a surface: a pool round it on whatever lies behind. seaLight already uses it. What stands
+//                    between a surface and the lead throws a shadow outward: light-contact.js
 //   seaStage(p), seaRim(..) and the light of each medium: see light-keys.js
 //   mesh.userData.shadow = false keeps a mesh from casting.
 import {createShadow} from "./light-shadow.js"
@@ -26,7 +27,7 @@ export function create(ctx, scene) {
     parts: {shadow, contact}, skip, keys, burst, place, fire,         // skip is for measuring
     step(frame) { now = frame; burst.step(frame) }, // before the parts, so all of them read this step's burst
     draw(frame) { // the lamp swells as the bell squeezes and on the heartbeat. Warm whatever colour the lead is
-      const u = water.uniforms, g = u.uHeroGlow.value; shadow.own.uLampNow.value.setRGB(g.r * 2.7, g.g * 2., g.b * 1.7).multiplyScalar(.85 + .55 * frame.lead.squeeze + .45 * (water.heart?.pulse ?? 0))
+      const u = water.uniforms, g = u.uHeroGlow.value; shadow.own.uLampNow.value.setRGB(g.r * 1.8, g.g * 2.4, g.b * 2.4).multiplyScalar(.85 + .55 * frame.lead.squeeze + .45 * (water.heart?.pulse ?? 0))
       if (!this.skip.shadow && !this.skip.all) shadow.draw(frame)
     },
     after(frame) { if (!this.skip.contact && !this.skip.all) contact.draw(frame); else ctx.post.shade = null }, // from the finished depth

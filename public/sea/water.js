@@ -183,23 +183,23 @@ Lit seaLit(vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao){
   mediump float wake=mix(uLife,wakeAt(p),.7),day=smoothstep(0.,.9,wake); int s=sideOf(p);
   // Antialiasing reads a normal just outside each triangle, so at the very edge of a shape it may flip.
   // There both sides are averaged, which makes the light continuous and keeps outlines free of sparkle.
-  float nv=dot(N,V),edge=.5+.5*smoothstep(0.,.14,abs(nv)),nl=dot(N,uSun);
-  mediump float lit=seaShade(p,N);
+  mediump float nv=dot(N,V),edge=.5+.5*smoothstep(0.,.14,abs(nv)),nl=dot(N,uSun);
+  mediump vec3 lamp=seaLamp(p,N*(edge*2.-1.))*mix(.4,1.,ao); // first of all: a phone's card then has nothing else to hold on to meanwhile
+  mediump float lit=seaShade(p,N); lamp*=.4+.6*lit; // the lead must not wash out its own shadow
   // The net falls on what faces the light. Turned away, a form gets only soft light, so undersides stay calm.
   mediump vec3 sun=mix(MED(M_moon,s),MED(M_sun,s),day)*exp(-MED(M_sunAbsorb,s)*16.)*mix(.8,caustic(p),smoothstep(-.25,.30,nl*(edge*2.-1.)))*lit;
   mediump float front=mix(max((.22-nl)/1.22,0.),max((nl+.22)/1.22,0.),edge); front*=1.-exp(-front*6.); // a soft shoulder, so night comes on gently round a form
   mediump float back=mix(max(nl,0.),max(-nl,0.),edge),toward=max(.5-.5*dot(V,uSun),0.);
   mediump float passed=thin*(back*.9+.30)*(.35+1.5*toward*toward)*(.72+.5*(1.-min(abs(nv),1.)));
-  float ny=nl*(edge*2.-1.); // the fill comes from where the distance is bright, which is around the light
+  mediump float ny=nl*(edge*2.-1.); // the fill comes from where the distance is bright, which is around the light
   mediump vec3 sky=mix(mix(MED(M_nightMid,s)*1.6,MED(M_nightBright,s)*1.5,ny*.5+.5),mix(MED(M_low,s),MED(M_high,s),ny*.5+.5),day);
   seaSet(sun,sky,lit,p); // the hour of this medium, its shade, and who the picture is about: light-keys.js
-  mediump vec3 lamp=seaLamp(p,N*(edge*2.-1.))*mix(1.,ao,.6)*(.25+.75*lit); // the lead must not wash out its own shadow
   // Wet sheen: a broad glint of the light and a thin film of sky at grazing angles.
-  float shine=max(dot(N,normalize(V+uSun)),0.),graze=1.-clamp(abs(nv),0.,1.); shine*=shine; shine*=shine; shine*=shine; shine*=shine*shine;
+  mediump float shine=max(dot(N,normalize(V+uSun)),0.),graze=1.-clamp(abs(nv),0.,1.); shine*=shine; shine*=shine; shine*=shine; shine*=shine*shine;
   mediump float pale=MED(M_far,s).z,film=graze*graze*graze*.22*edge*(1.-pale);
   mediump vec3 wet=(sun*shine*.16*step(0.,nl)+sky*film)*(.5+.5*thin)*ao;
   Lit o=seaRim(N,V,p,thin,lit); mediump float held=mix(1.,ao,.7); // light that crossed a petal comes out richer
-  return Lit(sun*front*mix(1.,ao,.35)+sky*ao+lamp+o.plain*held,sun*passed+o.rich*held,wet+o.wet*held,vec3(0.),pale*graze*graze*edge,0.);
+  return Lit(sun*front*mix(1.,ao,.35)+sky*ao+lamp+o.plain*held,sun*passed+o.rich*held,wet+(o.wet+lamp*.12)*held,vec3(0.),pale*graze*graze*edge,0.);
 }
 mediump vec3 seaDyed(Lit l,mediump vec3 albedo){
   mediump vec3 root=sqrt(max(albedo,0.)),c=albedo*(l.plain+root*l.rich)+l.wet;

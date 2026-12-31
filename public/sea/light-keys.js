@@ -40,18 +40,19 @@ export function createKeys({THREE, water}) {
 uniform vec3 uKeyTint,uKeyShade,uKeyRim,uKeyShare,uFireCol; uniform vec4 uFireAt; uniform float uKeyOn,uFireWave; uniform vec4 uKeyPlace[${SLOTS}];
 mediump float seaStage(vec3 p){ // whole inside the subject, then a long slope: a pool of day, not a lamp
   mediump float k=0.; for(int i=0;i<${SLOTS};i++){float r=uKeyPlace[i].w,d=distance(p,uKeyPlace[i].xyz); k+=uKeyShare[i]*smoothstep(r*2.4+34.,r*1.05+3.,d);} return k;}
+mediump float staged=1.; // seaSet asks where the stage is, and seaRim, right after it, takes the same answer
 void seaSet(inout mediump vec3 sun,inout mediump vec3 sky,mediump float lit,vec3 p){
   if(uKeyOn<.5){sky*=mix(mix(vec3(.36,.38,.60),vec3(.46,.44,.70),uPale),vec3(1.),lit);return;}
-  mediump float k=seaStage(p),rest=mix(1.,.86,uPale); sun*=uKeyTint*mix(.88*rest,1.14,k); sky*=mix(uKeyShade,vec3(1.),lit)*mix(mix(.88,.97,uPale),1.02,k);
+  mediump float k=staged=seaStage(p),rest=mix(1.,.86,uPale); sun*=uKeyTint*mix(.88*rest,1.14,k); sky*=mix(uKeyShade,vec3(1.),lit)*mix(mix(.88,.97,uPale),1.02,k);
 }
 struct Lit{mediump vec3 plain,rich,wet,glow; mediump float ink,sung;}; // see seaLit in water.js
-Lit seaRim(vec3 N,vec3 V,vec3 p,mediump float thin,mediump float lit){ // from behind, on the side the light already stands, so it belongs to the same source
+Lit seaRim(mediump vec3 N,mediump vec3 V,vec3 p,mediump float thin,mediump float lit){ // from behind, on the side the light already stands, so it belongs to the same source
   if(uKeyOn<.5) return Lit(vec3(0.),vec3(0.),vec3(0.),vec3(0.),0.,0.);
-  vec3 l=uFireAt.xyz-p; float d=length(l); l/=max(d,.01); float n=clamp(1.-abs(dot(N,V)),0.,1.),f=dot(N,l),through=max(-dot(V,l)*.5+.5,0.),reach=1./(1.+pow(d/(uFireAt.w*6.),2.)); // the burning body: rims, front and glow through
+  vec3 l=uFireAt.xyz-p; float d=length(l); l/=max(d,.01); mediump float n=clamp(1.-abs(dot(N,V)),0.,1.),f=dot(N,l),through=max(-dot(V,l)*.5+.5,0.),off=d/(uFireAt.w*6.),reach=1./(1.+off*off); // the burning body: rims, front and glow through
   reach*=1.+2.1*smoothstep(uFireWave,uFireWave*.45-1.,d); // the burst runs outward from it
   mediump vec3 fire=uFireCol*reach*mix(.55,1.,lit); mediump float skirt=pow(n,2.4)*smoothstep(-.35,.45,f)*(.5+2.2*through),body=smoothstep(-.25,1.,f)*.55+.75*skirt+thin*through*through*.45;
-  float nv=clamp(1.-abs(dot(N,V)),0.,1.),k=seaStage(p); vec3 b=uSun-V*1.15; b/=max(length(b),.2);
-  float edge=nv*nv*smoothstep(.05,.85,dot(N,b)),toward=max(-dot(V,uSun)*.5+.5,0.);
+  mediump float k=staged; mediump vec3 b=uSun-V*1.15; b/=max(length(b),.2);
+  mediump float edge=n*n*smoothstep(.05,.85,dot(N,b)),toward=max(-dot(V,uSun)*.5+.5,0.);
   mediump vec3 rim=uKeyRim*(.25+.75*k)*mix(.45,1.,lit);
   return Lit(fire*body+rim*edge*.92,rim*thin*(.02+.20*toward*toward),fire*.10*(1.-uPale)*skirt+rim*edge*.069,vec3(0.),0.,0.);
 }

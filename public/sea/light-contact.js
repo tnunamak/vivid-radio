@@ -22,6 +22,7 @@ export function createContact({THREE, renderer, camera, water, post, quality, as
   for(int i=0;i<6;i++){float s=(float(i)+j)/6.,t=end*s,w=exp(-t*.022); sum+=(1.-seaShadeAir(cameraPosition+e*t))*w; n+=w;} return sum/n*(1.-exp(-end*.03));}\n` : "float air(vec2 v,float z,float j){return 0.;}\n"
   const look = pass(LIN + AIR + /* glsl */`
 uniform vec2 uAt; // where this picture begins in the target it shares
+uniform vec4 uLampAt; // the lead as the lens sees it, x y and metres away; and how strong its shadows are
 vec3 at(ivec2 p){p=clamp(p,ivec2(0),ivec2(uSize)-1); float z=zOf(p); return vec3(((vec2(p)+.5)/uSize*2.-1.)*uLens.xy*z,z);}
 vec3 slope(vec3 a,vec3 b){return abs(a.z)<abs(b.z)?a:b;}
 void main(){
@@ -31,8 +32,13 @@ void main(){
   for(int i=0;i<TAPS;i++){
     float a=(float(i)+turn)/float(TAPS),t=6.2831853*(a*TURNS+turn); vec3 d=at(p+ivec2(vec2(cos(t),sin(t))*px*(.03+a*a*.97)))-c;
     float vv=dot(d,d),vn=dot(d,n)-.012*c.z*.3-.004,f=max(1.-vv/R2,0.); sum+=f*f*max(vn,0.)/sqrt(vv+1e-4)*(1.+a);}
-  gl_FragColor=vec4(clamp(1.-sum/float(TAPS)*8.,0.,1.),c.z,shut,1.);
-}`.replaceAll("STEP", STEP).replaceAll("TAPS", strong ? "12" : "6").replaceAll("TURNS", strong ? "5." : "3."), {...(strong ? {...water.uniforms, ...own} : {}), ...depth, uAt: {value: new THREE.Vector2()}})
+  // The lead is a lamp: walk from here toward it. What stands in the way throws its shadow outward from the lead, and it turns as the lead swims by.
+  vec3 to=uLampAt.xyz-c; float far=length(to),hid=0.; to/=far; float walk=min(far-2.,.6+.28*c.z),side=length(to.xy)*far*8./max(uLampAt.z,1.); // how far off in the picture
+  if(walk>0.&&uLampAt.w>0.) for(int i=0;i<LOOKS;i++){ float t=walk*(float(i)+.3+turn)/float(LOOKS); t*=.25+.75*t/walk; vec3 s=c+to*t; float gap=s.z-zOf(clamp(ivec2((s.xy/(s.z*uLens.xy)*.5+.5)*uSize),ivec2(0),ivec2(uSize)-1));
+    hid=max(hid,smoothstep(.02+.006*c.z,.05+.02*c.z,gap)*smoothstep(.5+.2*c.z,.3+.1*c.z,gap)*(1.-t/walk*.6)); }
+  hid*=uLampAt.w*max(dot(n,to)*.8+.4,0.)/(1.+side*side*.02);
+  gl_FragColor=vec4(clamp(1.-sum/float(TAPS)*8.,0.,1.)*(1.-min(hid,1.)),c.z,shut,1.);
+}`.replaceAll("STEP", STEP).replaceAll("TAPS", strong ? "12" : "6").replaceAll("TURNS", strong ? "5." : "3.").replaceAll("LOOKS", strong ? "10" : "5"), {...(strong ? {...water.uniforms, ...own} : {}), ...depth, uAt: {value: new THREE.Vector2()}, uLampAt: {value: new THREE.Vector4()}})
   // Bounce: a surface takes some colour from the bright thing beside it. Eight looks round each point at the finished picture.
   const gather = strong && pass(LIN + /* glsl */`uniform sampler2D uScene;
 vec3 at(ivec2 p){p=clamp(p,ivec2(0),ivec2(uSize)-1); float z=zOf(p); return vec3(((vec2(p)+.5)/uSize*2.-1.)*uLens.xy*z,z);}
@@ -77,6 +83,7 @@ vec3 contactAt(vec2 v,float z,vec3 c){
       depth.uLens.value.set(1 / e[0], 1 / e[5], camera.near, camera.far)
       lift.uniforms.uTint.value.set(c.r, c.g, c.b).multiplyScalar(.22 / m).addScalar(.08 + .14 * pale)
       own.uCam.value.copy(camera.matrixWorld)
+      const l = look.uniforms.uLampAt.value.set(water.uniforms.uHeroPos.value.x, water.uniforms.uHeroPos.value.y, water.uniforms.uHeroPos.value.z, 1).applyMatrix4(camera.matrixWorldInverse); l.z = -l.z; l.w = .8
       post.smooth({out: half, make: look, blur, then: full && (() => {
         if (strong) { run(gather, warm); spread.uniforms.a.value = warm.texture; spread.uniforms.px.value.set(1 / w, 0); run(spread, warm2)
           spread.uniforms.a.value = warm2.texture; spread.uniforms.px.value.set(0, 1 / h); run(spread, warm) }
