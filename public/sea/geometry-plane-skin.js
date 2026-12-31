@@ -15,6 +15,9 @@ float deep(vec2 l){
 }
 vec3 onSkin(vec2 l,float w){return uFoot+uAxisX*l.x+uAxisY*l.y-uAxisN*w;}
 `
+// The same rest in numbers, without the slow rings: how far the skin lies beyond its plane at x, y metres from the lead's foot.
+const deepAt = (own, time, x, y) => { const Q = own.uQ.value, press = own.uPress.value, a = x + Q.x, b = y + Q.y, r = Math.hypot(x, y), {sin} = Math, k = (1 + r * r / (press.y * press.y)) ** -.72
+  return (1.7 * sin(a * .061 + 1.6 * sin(b * .043)) * sin(b * .052 + 1.1 * sin(a * .031) + 1) + .55 * sin(a * .17 + b * .13 + 1.8 * sin(b * .11)) + .16 * sin(a * .55 - b * .41 + 1.5 * sin(a * .23)) + .05 * own.uBeat.value * sin(a * .9 + time * 1.3) * sin(b * .8 - time)) * (1 - soft(300, 2000, r)) * (1 - k) + press.x * k }
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), soft = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 /** How much of what is at `at` the skin takes from the eye, 0..1. The same shape, tear, spread and thin places as in the shaders of this file: who changes one changes the other. */
 export function coverOf(own, {uTime, uPlane}, eye, at) {
@@ -106,10 +109,31 @@ void main(){
 void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N=-N; float h=smoothstep(.55,.75,v); vec4 a=texture2D(uGrain,vec2(A*.955+D.x+.12*sin(v*9.),D.y+v*.35)),b=texture2D(uGrain,vec2(A*2.865,D.y+v*.9)),wide=texture2D(uGrain,vec2(A*.1592,v*.8+D.w)); float strand=a.r*.6+b.r*.4; N=normalize(N+cross(N,vec3(.3,.9,.2))*(strand-.42)*1.5);
   vec3 alb=mix(vec3(.20,.03,.17),mix(vec3(.80,.30,.16),vec3(.10,.32,.34),smoothstep(.35,.7,D.z*.5+wide.a*.6)),h)*(.12+1.7*strand*strand+.3*strand); alb=mix(alb,vec3(.95,.82,.62),smoothstep(.93,1.,v)*.7); vec3 c=seaLight(alb,N,V,p,.30+.25*h,mix(.25,1.,smoothstep(0.,.3,v))*mix(.45,1.,smoothstep(.15,.6,strand)))+alb*pow(1.-abs(dot(N,V)),2.5)*uSunColor*.5; gl_FragColor=vec4(seaFog(c,p),1.); }`})
   const [short, tall] = [buds, giants].map(g => { const m = new THREE.Mesh(g, flesh); m.frustumCulled = false; m.userData.shadow = false; object.add(m); return m })
+  // Of the hundred that stand round the lens most are behind it or beside the picture. The first of each list are those it can see.
+  const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere(), root = new THREE.Vector3(), first = [buds, giants].map(g => ({g, seats: g.attributes.seat.array.slice(), at: g.attributes.seat.array, dice: new Float32Array(COUNT * 4)}))
+  for (const f of first) f.g.setAttribute("dice", new THREE.InstancedBufferAttribute(f.dice, 4))
+  const choose = ({g, seats, at, dice: thrown}, tall) => {
+    const wide = across * CELL * (tall ? 1 : .29), k = tall ? 1 : .29, Q = own.uQ.value, E = own.uEyeFoot.value, X = own.uAxisX.value, Y = own.uAxisY.value, N = own.uAxisN.value, ring = own.uRing.value, time = water.uniforms.uTime.value, hero = water.uniforms.uHeroPos.value; let n = 0
+    const round = (x, m) => x - m * Math.floor(x / m)
+    for (let i = 0; i < COUNT; i++) {
+      const x = round(seats[i * 4] * k - Q.x - E.x, wide) - wide / 2 + E.x, y = round(seats[i * 4 + 1] * k - Q.y - E.y, wide) - wide / 2 + E.y
+      if (Math.hypot(x - E.x, y - E.y) > wide * .5) continue // it has drawn in there
+      const long = tall ? (16 + 46 * dice[i * 4] ** 2) * own.uTall.value : (.5 + 1.9 * dice[i * 4 + 1] ** 2) * own.uGrow.value
+      root.copy(own.uFoot.value).addScaledVector(X, x).addScaledVector(Y, y).addScaledVector(N, -deepAt(own, time, x, y))
+      // Half of it on each side of its middle; how far that can lean, bend and be thick; the rings of the skin; and what the song carries it.
+      if (tall) ball.center.copy(N).multiplyScalar(-1).addScaledVector(X, .22 * (dice[i * 4 + 2] - .5)).addScaledVector(Y, .22 * (dice[i * 4 + 3] - .5)).normalize().multiplyScalar(long * .5).add(root)
+      else ball.center.copy(root)
+      const own_ = tall ? long * .5 + long * .34 : long * 1.7, r = ball.center.distanceTo(hero); ball.radius = own_ + ring.y * .65 + .5
+      if (!lens.intersectsSphere(ball)) { ball.radius += water.pulse ? water.pulse.reach(Math.max(0, r - own_), r + own_) : 0; if (!lens.intersectsSphere(ball)) continue }
+      for (let c = 0; c < 4; c++) { at[n * 4 + c] = seats[i * 4 + c]; thrown[n * 4 + c] = dice[i * 4 + c] } n++
+    }
+    g.instanceCount = n; g.attributes.seat.needsUpdate = g.attributes.dice.needsUpdate = n > 0; return n > 0
+  }
   const eye = new THREE.Vector3(); let cutAt = -99
   const draw = () => {
     if (!object.visible) return
-    short.visible = own.uGrow.value > 0; tall.visible = own.uTall.value > 0
+    ctx.camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse))
+    short.visible = own.uGrow.value > 0 && choose(first[0], false); tall.visible = own.uTall.value > 0 && choose(first[1], true)
     const camera = ctx.camera.position, hole = own.uHole.value, reach = own.uReach.value
     eye.copy(camera).sub(own.uFoot.value)
     const x = eye.dot(own.uAxisX.value), y = eye.dot(own.uAxisY.value), z = eye.dot(own.uAxisN.value)
@@ -125,11 +149,11 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
     const apart = Math.hypot(x - hole.x, y - hole.y) + .55 + slack
     const outer = (Math.abs(z) + depth) * Math.sqrt(1 / (grazing * grazing) - 1)
     const inner = front < 1 ? Math.max(0, Math.abs(z) - depth) * Math.sqrt(1 / (front * front) - 1) : 0
-    let end = front > grazing ? RINGS : 0, first = 0
+    let end = front > grazing ? RINGS : 0, from = 0
     while (end > 0 && chord * (radii[end - 1] * .99999 + .74 * hole.z) - apart > outer) end--
-    while (first < end && radii[first + 1] * 1.00001 + 1.26 * hole.z + apart < inner) first++
-    mesh.visible = first < end
-    web.setDrawRange(first * indicesPerRing, (end - first) * indicesPerRing)
+    while (from < end && radii[from + 1] * 1.00001 + 1.26 * hole.z + apart < inner) from++
+    mesh.visible = from < end
+    web.setDrawRange(from * indicesPerRing, (end - from) * indicesPerRing)
   }
   return {object, own, draw, dispose() { web.dispose(); buds.dispose(); giants.dispose(); stuff.dispose(); flesh.dispose(); tex.dispose() }}
 }

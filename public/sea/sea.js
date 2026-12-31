@@ -388,7 +388,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, warmTi
       try {
         pace.beginUploads(pictures > 1) // the first two draws put the lead on the page
         renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
-        medium.draw(); caustics.draw(); air.draw(); far.draw(frame.t, camera)
+        medium.draw(); caustics.draw(frame.n, lit?.parts?.shadow ? frame.n - lit.parts.shadow.maps[0].drawn >= 2 : false); air.draw(); far.draw(frame.t, camera)
         for (const part of parts) run(part, "draw")
         // The lights, the portal and the main lens change what is visible,
         // never where it stands. Walk the finished scene once for them all.
