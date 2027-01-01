@@ -5,7 +5,7 @@
 //   gate             [x, y, z] in its own metres: the middle of its gate, which faces +z. One of its metres is one of ours
 //   box              [x0, y0, z0, x1, y1, z1]: what of it is seen from outside
 //   stay             set here: after its great moment it holds its last picture, and does not go back to its first
-//   see(eye, own, open)  the eye it is drawn with now. own: 1 as the world itself wants it, 0 as the sea's lens stands. open: 0 only its walls, 1 its ground and its sky too. Called before and after each picture
+//   see(eye, own, open, she)  the eye it is drawn with now. own: 1 as the world itself wants it, 0 as the sea's lens stands. open: 0 only its walls, 1 its ground and its sky too. she: where the jellyfish is in the world, by the sea's measure. Called before and after each picture
 // This file knows where the two stand to each other, and lays the picture of the one over the other.
 export const STOP = 12, WIDEN = 36, IN = 4.5, OUT = 7 // metres from the gate to the lens where she is in, and where its ground and sky begin to grow; seconds from the sea's lens to the world's own, and back
 
@@ -23,7 +23,9 @@ export function createPlace(THREE) {
   const now = V(), last = V(), speed = V(), from = V(), dash = V(); let known = false
   const face = yaw => { turn.setFromAxisAngle(up, yaw); back.copy(turn).invert() }, yawOf = d => Math.atan2(-d.x, -d.z)
   const over = camera => now.copy(camera.position).sub(at).applyQuaternion(back).add(gate) // where the sea's lens stands in the world
-  const place = {
+  const she = V(), place = {
+    /** Where something of the sea stands in the world. The same vector each time. */
+    where(p) { return she.copy(p).sub(at).applyQuaternion(back).add(gate) },
     sheet, u, at, box: [0, 0, 0, 1, 1, 1],
     /** It stands at `to`, and its gate looks to where she comes from. */
     stand(world, to, along) { gate.set(...world.gate); place.box = world.box; at.copy(to); face(yawOf(along)); known = false },
