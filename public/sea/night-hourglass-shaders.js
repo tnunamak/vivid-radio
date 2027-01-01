@@ -61,9 +61,9 @@ export function land(x, y, {seed, hill, wave, swell}) {
   return .5 * (d + k + Math.sqrt((d - k) * (d - k) + 1.2)) + swell * Math.pow(Math.max(.5 + .5 * sin(r * .17 - wave), 0), 3) * 1.5 * sm(18, 46, r) * Math.exp(-Math.max(0, r - 40) * .012)
 }
 export const GROUND_VERT = HEAD + PLACE + LAND + `varying vec3 vW;void main(){vec3 p=position;p.y=land(p.xz);vW=p;gl_Position=projectionMatrix*viewMatrix*vec4(place(p*uCarry),1.);}`
-export const GROUND_FRAG = HEAD + LAND + `varying vec3 vW;
+export const GROUND_FRAG = HEAD + LAND + `varying vec3 vW;uniform float uHole;
 void main(){
-  vec2 p=vW.xz;float r=length(p);if(uMouth>.5&&r*uCarry>262.&&(uOpen<.5||p.y*uCarry>235.))discard; // what would lie before the glass, and as long as she is far what lies behind it
+  vec2 p=vW.xz;float r=length(p);if(uMouth>.5&&(uHole>.5?r*uCarry>262.&&(uOpen<.5||p.y*uCarry>235.):r*uCarry>280.&&dot(p,uEye.xz)*uCarry>78400.))discard; // what would lie before the glass, and as long as she is far what lies behind it
   float far=length(vW-seat()/uCarry),e=.22+far*.0016,h0=0.,hx=0.,hz=0.,shade=1.;vec2 to=-p/max(r,.01);vec3 lamp=vec3(0.);
   // Its height here and close by, and then three steps toward the thread: what stands between it and its lamp.
   for(int i=0;i<6;i++){vec2 q=p;float s=0.;if(i==1)q.x+=e;else if(i==2)q.y+=e;else if(i>2){if(r>=125.)break;s=float((i-2)*(i-2))*3.2;q+=to*s;}
@@ -71,7 +71,7 @@ void main(){
   shade=mix(1.,mix(shade,.6,smoothstep(95.,125.,r)),smoothstep(uHill*1.75,uHill*3.2,r));
   float onCone=smoothstep(-3.2,-.5,cone(p)-h0),a=atan(p.x,p.y),down=r/max(uHill*1.5,1.),tongue=.45;
   float rq=p.y*2.3+p.x*.55+1.5*sin(p.x*.17+1.4*sin(p.y*.11+p.x*.05))+.5*sin(p.x*.37+p.y*.21),near=1.-smoothstep(.5,1.6,fwidth(rq)); // fine ripples of wind, gone before they could shimmer
-  vec3 n=normalize(normalize(vec3(h0-hx,e,h0-hz))+vec3(.10,0.,.34)*cos(rq)*.34*near*(1.-onCone)),v=normalize(uEye-vW*uCarry),flat_=-v;float out_=uMouth*(1.-smoothstep(.5,1.,uOpen));flat_.y=mix(.012,-v.y,out_);
+  vec3 n=normalize(normalize(vec3(h0-hx,e,h0-hz))+vec3(.10,0.,.34)*cos(rq)*.34*near*(1.-onCone)),v=normalize(uEye-vW*uCarry),flat_=-v;float out_=uHole*(1.-smoothstep(.5,1.,uOpen));flat_.y=mix(.012,-v.y,out_);
   vec3 air=evening(normalize(flat_),1.);float grain=.86+.28*hash(floor(p*17.))*near;
   vec3 c=sand(p,h0,onCone,n,v,shade,far,air)*grain;
   // Small avalanches: tongues that let go under the tip and run down with the low notes.
@@ -90,10 +90,10 @@ export const FALL_FRAG = HEAD + `varying vec2 vP;
 void main(){
   float x=vP.x,y=vP.y,px=fwidth(x),t=sqrt(max(TOP+6.-y,0.))*.9,down=clamp((TOP-y)/TOP,0.,1.); // t: how long a grain has been falling
   float river=uRiver*smoothstep(uFront-4.,uFront+16.,y);
-  float beat=uPhase,N[10];N[7]=0.;float wide=1.,u=0.;vec2 c0;
-  for(int i=0;i<9;i++){ // its ten threads and clumps, one after the other: 0..2 hang on the time alone, the rest on where in the fall they are
-    c0=i==0?vec2(1.7,t*2.6-beat):i==1?vec2(8.3,t*4.1-beat*1.6):i==2?vec2(21.,t*1.5-beat*.6):i==3?vec2(u*2.,t*.9-beat*.4):i==4?vec2(u*5.5+1.3*N[3],t*1.1-beat*.55):i==5?vec2(u*15.,t*2.4-beat*1.25):i==6?vec2(u*3.1+9.,t*1.7-beat*.8):i==7?vec2(u*19.+2.,t*1.3-beat*.8):vec2(0.);
-    if(i<8)N[i]=noise(c0);if(i==2){wide=mix(.42+.40*down,1.5+4.0*down*down,river);x+=(N[2]-.5)*wide*.7*down;u=x/wide;}}
+  float beat=uPhase,N[8];float wide=1.,u=0.;vec2 c0;
+  for(int i=0;i<8;i++){ // its eight threads and clumps, one after the other: 0..2 hang on the time alone, the rest on where in the fall they are
+    c0=i==0?vec2(1.7,t*2.6-beat):i==1?vec2(8.3,t*4.1-beat*1.6):i==2?vec2(21.,t*1.5-beat*.6):i==3?vec2(u*2.,t*.9-beat*.4):i==4?vec2(u*5.5+1.3*N[3],t*1.1-beat*.55):i==5?vec2(u*15.,t*2.4-beat*1.25):i==6?vec2(u*3.1+9.,t*1.7-beat*.8):vec2(u*19.+2.,t*1.3-beat*.8);
+    N[i]=noise(c0);if(i==2){wide=mix(.42+.40*down,1.5+4.0*down*down,river);x+=(N[2]-.5)*wide*.7*down;u=x/wide;}}
   float clump=N[0],gap=smoothstep(.16,.52,N[1]);
   float au=abs(u);
   float w=max(wide*mix(.36,.25,river),px*.62),core=exp(-x*x/(w*w))*min(1.,wide*.9/px+.35);
@@ -149,10 +149,10 @@ void main(){
       d=melt(d,seg(p,k.xy,k.zw,r.x,r.y),r.z);}
     a=1.-smoothstep(-px,px,d);
     if(camel){vec2 b=p-vec2(-.35,3.62);float load=max(abs(b.x)-.95+.10*b.y,abs(b.y-.10)-.95)-.10,bag=length(vec2(max(abs(p.x+.35)-.8,0.),p.y-4.96))-.27,cloth=1.-smoothstep(-px,px,load),sack=1.-smoothstep(-px,px,bag);
-      c=dark*1.3+vec3(.17,.066,.030)*smoothstep(-.24,-.02,d)*smoothstep(-2.,2.5,p.x+p.y-3.5);c=mix(c,vec3(.095,.030,.038)*(.6+.6*step(.5,fract(b.y*2.2)))+vec3(.20,.085,.02)*step(.86,fract(b.y*1.1+.1)),cloth);c=mix(c,vec3(.075,.030,.022)*(.55+.9*smoothstep(-.5,.5,b.x+b.y)),sack);a=max(a,max(cloth,sack));}
+      c=dark*1.3+vec3(.17,.066,.030)*smoothstep(-.24,-.02,d)*smoothstep(-2.,2.5,p.x+p.y-3.5);c=mix(c,vec3(.095,.030,.038)*(.6+.6*step(.5,fract(b.y*2.2))),cloth);c=mix(c,vec3(.075,.030,.022)*(.55+.9*smoothstep(-.5,.5,b.x+b.y)),sack);a=max(a,max(cloth,sack));}
     else{lamp=hand+vec2(.62,1.62);vec2 b=p-lamp;float fold=mix(.5+.5*sin((p.x-back)/w*7.5+1.2*t),.55,smoothstep(3.3,4.1,p.y)),face=1.-smoothstep(-.10,.05,length((p-vec2(.42,4.62))*vec2(1.3,.85))-.27),l2=dot(b,b),light=first/(1.+l2*.55),front=smoothstep(-.9,.5,p.x-back);
       c=dark*(.7+.9*fold)+warm*light*(.20+.34*fold)*front+vec3(.16,.062,.030)*smoothstep(-.20,-.02,d)*front;c=mix(c,vec3(.018,.007,.008)+warm*light*.05,face*.9);
-      c*=1.-.72*smoothstep(hand.x-.30,hand.x-.16,p.x); // the staff is dark wood before the light
+      c*=1.-.72*step(hand.x-.2,p.x); // the staff is dark wood before the light
       float pane=first*(1.-smoothstep(-px,px,max(abs(b.x)-.24+.08*b.y,abs(b.y)-.36)));c=mix(c+warm*.5*first*exp(-l2*2.6),vec3(2.3,1.20,.40),pane);a=max(a,pane);}
   }
   vec2 l=p-lamp;vec3 glow=warm*(vKind<.5?.13*max(exp(-dot(l,l)*.045)-.03,0.)*smoothstep(-.9,.6,p.y):vKind<1.5?.16*exp(-dot(l,l)*.28)+.9*exp(-dot(l,l)*2.6):0.);
