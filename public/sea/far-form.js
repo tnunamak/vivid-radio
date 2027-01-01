@@ -50,13 +50,13 @@ function curve1(K) { return s => { const x = min(.9999, max(0, s)) * (K.length -
 // ---- the wood that is an eyelid
 const W = 37, arc = x => max(0, 1 - (x / W) ** 2)
 function wood(seed) {
-  const s = sheet(), r = n => part(seed, n), crest = x => 8.5 * arc(x) ** .9 + .7 * sin(x * .23 + 1) * arc(x) - 2, top = x => 17.5 * arc(x * .985 + .6) ** .72 - 3, low = x => -12.5 * arc(x) ** .85 - 2, nu = 56
+  const s = sheet(), r = n => part(seed, n), crest = x => 8.5 * arc(x) ** .9 + .7 * sin(x * .23 + 1) * arc(x) - 2, top = x => 12.2 * arc(x * .985 + .6) ** .72 - 3, low = x => -11 * arc(x) ** .85 - 2, nu = 56
   // the hill below is the lower lid; the upper lid lies folded behind its crest
   { const nv = 14, from = s.add([0, 0, 0], [0, 0, 0], [0, 0, 0], [SKIN, 0, 0, 1]) + 1; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const x = (i / nu * 2 - 1) * W * 1.5, v = j / nv, c = abs(x) < W ? crest(x) : -2 - (abs(x) - W) * .30, l = abs(x) < W ? low(x) : c, y = c - v * v * 62, z = 7 * sin(min(1, v * 2.2) * PI / 2) * (.3 + .7 * arc(x * .7)) - 2; s.add([x, y, z], [0, (l - c) * (1 - v * .55), 1.5 * (1 - v) * arc(x)], [0, 0, 0], [SKIN, x * .5, v * 20, min(.995, ss(.60, .98, v) + ss(W * .92, W * 1.46, abs(x)))]) } s.quads(from, nu, nv) }
-  { const nv = 8, from = s.add([0, 0, 0], [0, 0, 0], [0, 0, 0], [SKIN, 0, 0, 1]) + 1; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const x = (i / nu * 2 - 1) * W, v = j / nv, c = crest(x) - .8 - v * 1.5, y = top(x) + v * (3 + 9 * arc(x)), z = -2.5 + 5 * sin(v * 2.4) * arc(x); s.add([x, c, -3], [0, y - c, z + 3], [0, 0, 0], [SKIN, x * .5, 24 + v * 9, 0]) } s.quads(from, nu, nv) }
+  { const nv = 8, from = s.add([0, 0, 0], [0, 0, 0], [0, 0, 0], [SKIN, 0, 0, 1]) + 1; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const x = (i / nu * 2 - 1) * W, v = j / nv, c = crest(x) - .8 - v * 1.5, y = top(x) + v * (3 + 11 * arc(x)), z = -2.5 + 5 * sin(v * 2.4) * arc(x); s.add([x, c, -3], [0, y - c, z + 3], [0, 0, 0], [SKIN, x * .5, 24 + v * 9, 0]) } s.quads(from, nu, nv) }
   const n = 31; for (let i = 0; i < n; i++) { const x = ((i + .5 + .5 * (r(i) - .5)) / n * 2 - 1) * W * .94, tall = mix(4.2, 9.5, r(i + 50)) * (.45 + .55 * arc(x)), fat = tall * mix(.13, .20, r(i + 90)), o = [x, crest(x) - 1, -3], e = [x, top(x) + .4, -1.5], out = x / W, l = (7 + 6.5 * arc(x)) * mix(.85, 1.1, r(i + 130))
     s.limb({path: k => [o[0], o[1] + k * tall, o[2]], r: k => fat * (k < .12 ? .22 : 1.25 * sqrt(max(0, 1 - ((k - .30) / .72) ** 2)) * (1 - .35 * k)) + .02, to: k => [e[0] + out * l * (.35 * k + .55 * k * k), e[1] + l * (1.05 * k - .30 * k * k * (.5 + abs(out))), e[2] + 5 * k - 3 * k * k], rTo: k => .62 * (1 - k) ** .8 + .03, n: 12, m: 7, along: tall}) }
-  return s.done({light: [0, 1, -14, 15], rises: [0, 1, -14, 15], size: 44, eye: true})
+  return s.done({light: [0, -1, -14, 14.5], rises: [0, 1, -14, 15], size: 44, eye: true})
 }
 
 // ---- the mountain that is a moth. Joints: 0 body, 1 2 upper wings, 3 4 lower wings

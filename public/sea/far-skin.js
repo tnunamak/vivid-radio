@@ -34,12 +34,12 @@ void main(){
   gl_FragColor=vec4(c*mix(.75,1.,uDim),uSeen*(1.-(vT.w<1.003?vT.w:(vT.w-1.)*1.01*(1.-smoothstep(.1,.7,uTurned))))); }`})
   const light = new THREE.ShaderMaterial({uniforms, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
     vertexShader: PLACE + /* glsl */`uniform vec4 uLamp; uniform float uWide; uniform vec3 uFace; varying vec2 v; void main(){ float R=uWide*3.; v=position.xy*R; vec3 x=vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x),y=vec3(viewMatrix[0].y,viewMatrix[1].y,viewMatrix[2].y); gl_Position=afar(uLamp.xyz+x*v.x+y*v.y); }`,
-    fragmentShader: /* glsl */`uniform mediump vec3 uWarm,uCool,uNight; uniform highp float uWide,uTime; uniform highp vec4 uLamp; uniform mediump float uSeen,uBeat,uDim,uIris; varying highp vec2 v;
+    fragmentShader: /* glsl */`uniform mediump vec3 uWarm,uCool,uNight; uniform highp float uWide; uniform highp vec4 uLamp; uniform mediump float uSeen,uBeat,uDim,uIris; varying highp vec2 v;
 float bit(vec2 c){ vec3 q=fract(vec3(c.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 mediump float soft(vec2 x){ vec2 i=floor(x),f=x-i; f*=f*(3.-2.*f); return mix(mix(bit(i),bit(i+vec2(1.,0.)),f.x),mix(bit(i+vec2(0.,1.)),bit(i+1.),f.x),f.y); }
 void main(){ highp float l=length(v),r=l/uLamp.w; mediump float far=clamp(l/(uWide*3.),0.,1.),clear_=1.-far; clear_=clear_*clear_*(3.-2.*clear_);
   mediump float disc=smoothstep(1.02,.95,r),halo=exp(-r*.62),marks=.82+.25*soft(v*.33)+.10*soft(v*1.1); mediump vec3 moon=mix(uWarm,vec3(1.),.35)*marks*(1.-.28*r*r);
-  if(uIris>0.){ float a=atan(v.y,v.x),q=.5+.5*sin(a*2.); mediump float threads=.55+.6*soft(vec2(a*14.,r*2.6+2.))*mix(.7,1.2,soft(vec2(a*5.+9.,r*5.))),pupil=smoothstep(.34,.42,r+.01*sin(uTime*.4)),rim=smoothstep(1.,.78,r); mediump vec3 iris=mix(uWarm*1.15,vec3(.13,.58,.82),smoothstep(.45,.95,r+.10*q))*threads*rim*1.15+uWarm*.5*exp(-pow((r-.44)*12.,2.)); iris=mix(uNight*.5,iris,pupil); iris+=vec3(1.)*smoothstep(.13,.08,length(v/uLamp.w-vec2(-.27,.30)))*.9; moon=mix(moon,iris,uIris); }
+  if(uIris>0.){ float a=atan(v.y,v.x),q=.5+.5*sin(a*2.); mediump float threads=.55+.6*soft(vec2(a*14.,r*2.6+2.))*mix(.7,1.2,soft(vec2(a*5.+9.,r*5.))),pupil=smoothstep(.34,.50,r),rim=smoothstep(1.,.78,r); mediump vec3 iris=mix(vec3(1.05,.74,.34),vec3(.10,.55,.52),smoothstep(.50,1.,r+.10*q))*threads*rim*1.15+uWarm*.5*exp(-pow((r-.44)*12.,2.)); iris=mix(uNight*.5,iris,pupil); iris+=vec3(1.)*smoothstep(.13,.08,length(v/uLamp.w-vec2(-.27,.30)))*.9; moon=mix(moon,iris,uIris); }
   mediump vec3 air=uNight+uCool*.16*exp(-r*.20)+uWarm*halo*(.34+.05*uBeat); mediump float cover=.90*clear_;
   gl_FragColor=vec4(mix(air*cover,moon*1.45,disc)*mix(.55,1.,uDim),max(cover,disc))*uSeen; }`})
   return {own, body, light, dispose() { body.dispose(); light.dispose() }}
