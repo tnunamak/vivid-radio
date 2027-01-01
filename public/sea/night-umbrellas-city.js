@@ -15,7 +15,7 @@ vec3 petal(vec3 q,float r){ vec3 a=vec3(.95,.34,.08),b=vec3(.80,.11,.12),c=vec3(
 `
 // Six rings of twelve petals: where a petal begins and ends, and how wide its streets are
 const RINGS = [[20, 56, 1.6], [30, 94, 2], [52, 148, 2.6], [88, 220, 3.5], [140, 320, 4.8], [215, 458, 6.4]]
-const SIZE = [5, 5.8, 7.2, 9.4, 12.5, 16.5]
+const SIZE = [4.6, 5.4, 7.2, 9.4, 12.5, 16.5]
 export function cityPlan(random) {
   const petals = RINGS.map(([r0, r1, w], k) => Array.from({length: 12}, (_, i) => ({a: (i + (k & 1) * .5) / 12 * TAU + (random() - .5) * .035, r0, r1: r1 * (1 + (random() - .5) * .07), w, k, fat: TAU / 24 * (k ? 1.1 : .98) * (1 + (random() - .5) * .08)})))
   const half = (p, t) => t <= 0 ? p.fat * .8 : t >= 1 ? 0 : p.fat * Math.pow(1 - t, .66) * (.56 + 1.12 * t) / .69
@@ -24,8 +24,8 @@ export function cityPlan(random) {
     for (let i = 0; i <= N; i++) { const [t, d] = f(i / N), r = mix(p.r0, p.r1, t), a = p.a + d; if (inside(r, a, p.k, .6)) end(); else run.push([Math.cos(a) * r, Math.sin(a) * r, r]) } end() }
   for (const p of petals.flat()) {
     for (const s of [-1, 1]) line(p, t => [t, s * half(p, t)], p.w, 1)
-    line(p, t => [t * .9, 0], p.w * .62, .62, 6)
-    for (const s of [-1, 1]) for (const at of p.k ? [.3, .47, .63] : [.5]) line(p, t => { const q = at + t * .2; return [q, s * half(p, q) * .97 * Math.pow(t, .8)] }, p.w * .42, .42, 7)
+    if (p.k) line(p, t => [t * .9, 0], p.w * .62, .62, 6)
+    if (p.k > 1) for (const s of [-1, 1]) for (const at of [.3, .47, .63]) line(p, t => { const q = at + t * .2; return [q, s * half(p, q) * .97 * Math.pow(t, .8)] }, p.w * .42, .42, 7)
   }
   const side = (x, z) => Math.floor(x / 24) * 4096 + Math.floor(z / 24), cells = new Map(), put = (map, x, z, v) => { const c = side(x, z), l = map.get(c); l ? l.push(v) : map.set(c, [v]) }
   const free = (map, x, z, need) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of map.get(side(x + i * 24, z + j * 24)) ?? []) if (Math.hypot(q[0] - x, q[1] - z) < need + q[2]) return false; return true }
@@ -39,11 +39,11 @@ export function cityPlan(random) {
   // what is left inside the petals, courts left open here and there
   for (const p of petals.flat()) for (let i = 0; i < 70; i++) { const t = .08 + .86 * random(), d = (random() * 2 - 1) * half(p, t) * .92, r = mix(p.r0, p.r1, t), a = p.a + d; if (!inside(r, a, p.k, .5)) build(Math.cos(a) * r, Math.sin(a) * r, a + (random() < .5 ? 0 : Math.PI / 2), SIZE[p.k] * .9) }
   for (const h of houses) { const r = Math.hypot(h.x, h.z), a = Math.atan2(h.z, h.x); h.p = [0, 0, 7]; for (let k = 0; k < 6 && h.p[2] > 6; k++) for (const p of petals[k]) { const t = (r - p.r0) / (p.r1 - p.r0); if (t < 0 || t > 1) continue; const e = Math.abs(((a - p.a) % TAU + TAU * 1.5) % TAU - Math.PI) / half(p, t); if (e < 1.05) h.p = [t, Math.min(1, e), k] } }
-  return {lines, houses, leaves: petals.flat().reverse().map(p => ({...p, half: t => half(p, t)}))}
+  return {lines, houses, leaves: petals.flat().map(p => ({...p, half: t => half(p, t)}))}
 }
-// The petals as surfaces, the outermost first, so each ring lies over the next
+// The petals as surfaces. Each ring lies a little over the next one, and the inner ones are drawn first, so what they cover costs nothing
 export function leafGeometry(THREE, leaves) {
-  const pos = [], q = [], ix = []; for (const p of leaves) { const first = pos.length / 3; for (let i = 0; i <= 12; i++) for (let j = -3; j <= 3; j++) { const t = i / 12, a = p.a + p.half(t) * j / 3, r = mix(p.r0, p.r1, t); pos.push(Math.cos(a) * r, 0, Math.sin(a) * r); q.push(t, j / 3, p.k); if (i && j > -3) { const n = first + i * 7 + j + 3; ix.push(n - 8, n - 7, n - 1, n - 7, n, n - 1) } } }
+  const pos = [], q = [], ix = []; for (const p of leaves) { const first = pos.length / 3; for (let i = 0; i <= 12; i++) for (let j = -3; j <= 3; j++) { const t = i / 12, a = p.a + p.half(t) * j / 3, r = mix(p.r0, p.r1, t); pos.push(Math.cos(a) * r, 3.6 - p.k * .55, Math.sin(a) * r); q.push(t, j / 3, p.k); if (i && j > -3) { const n = first + i * 7 + j + 3; ix.push(n - 8, n - 7, n - 1, n - 7, n, n - 1) } } }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("aLeaf", new THREE.Float32BufferAttribute(q, 3)); g.setIndex(ix); return g
 }
 export const LEAF_V = `attribute vec3 aLeaf; varying vec3 vW,vQ; void main(){ vW=position; vQ=aLeaf; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`
@@ -52,11 +52,11 @@ export function streets(THREE, lines) {
   const pos = [], nor = [], run = [], ix = []
   for (const l of lines) { let v = Math.abs(l.pts[0][0] * 7.3) % 97; const first = pos.length / 3
     l.pts.forEach((p, i) => { const a = l.pts[Math.max(0, i - 1)], b = l.pts[Math.min(l.pts.length - 1, i + 1)], n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / n, nz = (b[0] - a[0]) / n; if (i) v += Math.hypot(p[0] - a[0], p[1] - a[1])
-      for (const s of [-1, 1]) { pos.push(p[0], 0, p[1]); nor.push(nx * s, nz * s, s); run.push(v, l.w, l.lum * (i && i < l.pts.length - 1 ? 1 : .4)) } if (i) { const q = first + i * 2; ix.push(q - 2, q - 1, q, q - 1, q + 1, q) } }) }
+      for (const s of [-1, 1]) { pos.push(p[0], 4, p[1]); nor.push(nx * s, nz * s, s); run.push(v, l.w, l.lum * (i && i < l.pts.length - 1 ? 1 : .12)) } if (i) { const q = first + i * 2; ix.push(q - 2, q - 1, q, q - 1, q + 1, q) } }) }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("aSide", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("aRun", new THREE.Float32BufferAttribute(run, 3)); g.setIndex(ix); return g
 }
-export const STREET_V = wide => /* glsl */`attribute vec3 aSide,aRun; varying vec3 vW,vRun; varying float vS;
-void main(){ vec3 p=position; p.xz+=aSide.xy*aRun.y*${wide}; vW=p; vRun=aRun; vS=aSide.z*${wide}; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
+export const STREET_V = wide => /* glsl */`uniform float uHigh; attribute vec3 aSide,aRun; varying vec3 vW,vRun; varying float vS;
+void main(){ vec3 p=position; p.xz+=aSide.xy*aRun.y*${wide}*(1.+.45*uHigh); vW=p; vRun=aRun; vS=aSide.z*${wide}; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
 export const STREET_F = AIR + /* glsl */`uniform float uTime,uOpen,uLow; varying vec3 vW,vRun; varying float vS;
 void main(){ float r=length(vW.xz),lit=smoothstep(r-6.,r+36.,uOpen); if(lit<.004) discard;
  float a=abs(vS),body=.42*(1.-smoothstep(.30,1.,a)),v=vRun.x/vRun.y; // v counts street widths
@@ -68,7 +68,7 @@ void main(){ float r=length(vW.xz),lit=smoothstep(r-6.,r+36.,uOpen); if(lit<.004
  gl_FragColor=vec4(air(c*lit,vW)-air(vec3(0.),vW),1.); }`
 // The same streets once more above the roofs, wide and faint: light in the rain
 export const MIST_F = AIR + /* glsl */`uniform float uTime,uOpen; varying vec3 vW,vRun; varying float vS;
-void main(){ float r=length(vW.xz),lit=smoothstep(r-6.,r+36.,uOpen),a=clamp(1.-abs(vS)/3.4,0.,1.); vec3 c=warm(r+30.)*glow(r)*vRun.z*a*a*.12*mix(.25,1.,uFar); gl_FragColor=vec4(air(c*lit,vW)-air(vec3(0.),vW),1.); }`
+void main(){ float r=length(vW.xz),lit=smoothstep(r-6.,r+36.,uOpen),a=clamp(1.-abs(vS)/2.9,0.,1.); vec3 c=warm(r+30.)*glow(r)*vRun.z*a*a*.14*mix(.25,1.,uFar); gl_FragColor=vec4(air(c*lit,vW)-air(vec3(0.),vW),1.); }`
 
 export function houseGeometry(THREE, houses) {
   const pos = [], nor = [], quad = (a, b, c, d, n) => { for (const p of d ? [a, b, c, a, c, d] : [a, b, c]) { pos.push(...p); nor.push(...n) } }, e = .5, t = 1, k = 1.42, r = .2
@@ -81,13 +81,13 @@ export const HOUSE_V = /* glsl */`attribute vec4 aAt,aBig; attribute vec3 aLeaf;
 void main(){ vec3 p=position*vec3(aBig.x,aBig.z,aBig.y); vP=p; vBig=aBig; vQ=aLeaf; vec2 c=aAt.zw; vec3 w=vec3(p.x*c.x-p.z*c.y+aAt.x,p.y,p.x*c.y+p.z*c.x+aAt.y); vW=w; vN=vec3(normal.x*c.x-normal.z*c.y,normal.y,normal.x*c.y+normal.z*c.x); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`
 export const HOUSE_F = AIR + /* glsl */`uniform float uOpen; varying vec3 vW,vN,vP,vQ; varying vec4 vBig;
 void main(){ float r=length(vW.xz),lit=smoothstep(r-6.,r+36.,uOpen),near=max(lit,.5*(1.-smoothstep(20.,40.,r))),s=vBig.w; vec3 c,g=warm(r)*glow(r);
- if(vN.y<.1){ float up=vP.y/vBig.z; c=vec3(.020,.018,.034)+g*.62*near*exp(-up*2.2); vec2 q=vec2((abs(vN.y)<.1?(vP.x+vP.z):0.)*.55,vP.y*.5),i=floor(q),f=abs(q-i-.5); float win=step(.62,h2(i+s*91.))*(1.-smoothstep(.2,.27,f.x))*(1.-smoothstep(.26,.33,f.y)); c+=vec3(1.,.62,.26)*win*.55*near; }
+ if(vN.y<.1){ float up=vP.y/vBig.z; c=vec3(.020,.018,.034)+g*.62*near*mix(.30,1.,uFar)*exp(-up*2.2); vec2 q=vec2((abs(vN.y)<.1?(vP.x+vP.z):0.)*.55,vP.y*.5),i=floor(q),f=abs(q-i-.5); float win=step(.62,h2(i+floor(s*91.)))*(1.-smoothstep(.2,.27,f.x))*(1.-smoothstep(.26,.33,f.y)); c+=vec3(1.,.62,.26)*win*.55*near; }
  else { float cold=clamp(dot(vN,normalize(vec3(-.55,.6,-.6))),0.,1.),eave=1.-clamp((vP.y/vBig.z-1.)/.42,0.,1.); c=mix(vec3(.013,.014,.034),vec3(.036,.036,.082),cold)*(.65+.7*s); c+=g*.07*near*eave*eave; if(vQ.z<6.5) c+=petal(vQ,r)*lit*(.25+.75*cold+.45*s)*mix(.45,1.,uFar); }
  gl_FragColor=vec4(air(c,vW),1.); }`
 
 // The square. Setts lie in rings round its middle; each has its own small tilt, so a lamp's image breaks over them into a long trembling streak.
 export const GROUND_V = `varying vec3 vW; void main(){ vW=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`
-export const GROUND_F = AIR + /* glsl */`uniform float uTime,uNear,uDrops,uOpen,uPix,uLow,uBreath; uniform vec3 uLamp[10],uRed; varying vec3 vW;
+export const GROUND_F = AIR + /* glsl */`uniform float uTime,uNear,uDrops,uOpen,uPix,uLow,uBreath; uniform vec3 uLamp[8],uRed; varying vec3 vW;
 void main(){ vec2 p=vW.xz; float r=length(p),a=atan(p.y,p.x); vec3 c=vec3(.010,.011,.026); vec3 gold=vec3(1.,.55,.17);
  if(uNear>.002&&r<60.){ float fp=distance(vW,cameraPosition)*uPix;
   float ring=r/.25,ri=floor(ring),rf=ring-ri,many=max(3.,floor(6.2832*(ri+.5)*.25/.34)),q=(a/6.2832+.5)*many+h1(ri)*.9,qi=floor(q),qf=q-qi; qi=mod(qi,many);
@@ -100,8 +100,8 @@ void main(){ vec2 p=vW.xz; float r=length(p),a=atan(p.y,p.x); vec3 c=vec3(.010,.
   c=mix(vec3(.007,.011,.030),vec3(.016,.024,.058),tone*.8+.2*band); c=mix(c,vec3(.012,.021,.047),pud*.8); c*=1.-.72*joint*(1.-.8*pud);
   c+=vec3(.05,.08,.17)*max(0.,rip)*(.25+.75*pud);
   vec2 foot=cameraPosition.xz; float hc=cameraPosition.y; vec3 shine=vec3(0.);
-  for(int i=0;i<10;i++){ vec2 L=uLamp[i].xy; float s=uLamp[i].z; vec2 to=foot-L; float far=length(to); to/=max(far,.01); vec2 m=p-mix(L,foot,4.2/(4.2+hc)); float al=dot(m,to)+tilt.y*1.5,ac=dot(m,vec2(-to.y,to.x))+tilt.x*.40; 
-   float w=.11+.030*abs(al); float st=.80*exp(-ac*ac/(w*w*2.))*exp(-al*al*(al<0.?.5:.030))+.10*exp(-ac*ac*1.3)*exp(-al*al*.05); vec2 b=p-L; shine+=s*(gold*st*(1.-.75*joint*(1.-pud))*(.75+.5*tone)+vec3(1.,.40,.12)*.036/(1.+dot(b,b)*.30)*(.7+.6*tone)*(1.-.6*joint)); }
+  for(int i=0;i<8;i++){ vec2 L=uLamp[i].xy; float s=uLamp[i].z; vec2 b=p-L; float near=1.-smoothstep(70.,190.,dot(b,b)); if(near<=0.) continue; vec2 to=foot-L; float far=length(to); to/=max(far,.01); vec2 m=p-mix(L,foot,4.2/(4.2+hc)); float al=dot(m,to)+tilt.y*1.5,ac=dot(m,vec2(-to.y,to.x))+tilt.x*.40; 
+   float w=.11+.030*abs(al); float st=.80*exp(-ac*ac/(w*w*2.))*exp(-al*al*(al<0.?.5:.030))+.10*exp(-ac*ac*1.3)*exp(-al*al*.05); shine+=s*near*(gold*st*(1.-.75*joint*(1.-pud))*(.75+.5*tone)+vec3(1.,.40,.12)*.036/(1.+dot(b,b)*.30)*(.7+.6*tone)*(1.-.6*joint)); }
   // the red one lies in the wet stone under itself
   { vec2 m=p-uRed.xy,to=normalize(foot-uRed.xy); float al=dot(m,to)-1.2+tilt.y*1.1,ac=dot(m,vec2(-to.y,to.x))+tilt.x*.5; shine+=vec3(.55,.02,.03)*uRed.z*exp(-ac*ac*2.2)*exp(-al*al*.45)*.42*(1.-.6*joint); }
   // tram rails, two tracks in long curves

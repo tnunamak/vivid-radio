@@ -20,11 +20,11 @@ void main(){ float o=aMood.y,s=aMood.w; mat3 m=stand(aUp.xyz,aUp.w); vec3 p,n; v
  if(position.z>.5){ float th=position.y*6.28318; p=vec3(cos(th)*.018,position.x*1.05-1.,sin(th)*.018); n=vec3(cos(th),0.,sin(th)); }
  else { float r=max(position.x,.001); p=cloth(r,position.y,o,s); vec3 a=cloth(r+.02,position.y,o,s)-p,b=cloth(r,position.y+.004,o,s)-p; n=normalize(cross(b,a)); }
  vL=p; vQ=position.xy; vMood=aMood; vLook=aLook; vec3 w=aHand.xyz+m*(p+vec3(0.,.98,0.))*aHand.w; vN=m*n; vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`
-export const CANOPY_F = NEAR + /* glsl */`uniform float uSky,uPix; varying vec3 vN,vW,vL; varying vec2 vQ; varying vec4 vMood,vLook; varying float vPart;
-uniform vec3 uEyeAt; float line(float d,float w,float aa){ return 1.-smoothstep(w,w+aa,abs(d)); }
+export const CANOPY_F = NEAR + /* glsl */`uniform float uPix; varying vec3 vN,vW,vL; varying vec2 vQ; varying vec4 vMood,vLook; varying float vPart;
+float line(float d,float w,float aa){ return 1.-smoothstep(w,w+aa,abs(d)); }
 void main(){ float lit=vMood.x,s=vMood.w,r=vQ.x; vec3 col=vLook.rgb,V=normalize(cameraPosition-vW),n=normalize(vN); if(dot(n,V)<0.) n=-n; bool over=dot(normalize(vN),V)>0.;
  if(vPart>.5){ gl_FragColor=vec4(airy(vec3(.03,.025,.035)+vec3(.5,.28,.1)*.3*lit,vW),1.); return; }
- float aa=distance(vW,cameraPosition)*uPix*1.2,pan=vQ.y*8.,pf=abs(fract(pan)-.5)*2.,rib=(1.-pf)*r*.40; float ribs=line(rib,.012,aa+.012)*clamp(.03/aa,0.,1.); // pf: 1 at a rib, 0 in the middle of a panel
+ float aa=distance(vW,cameraPosition)*uPix*1.2,pan=vQ.y*8.,pf=abs(fract(pan)-.5)*2.,rib=(1.-pf)*r*.40; float ribs=line(rib,.007,aa*.8+.008)*clamp(.03/aa,0.,1.); // pf: 1 at a rib, 0 in the middle of a panel
  pf=1.-pf; // now 0 at a rib
  float k=vLook.w,x=(1.-pf)*r,pat=0.,fine=clamp(.05/aa,0.,1.);
  if(k<1.) pat=line(fract(r*9.)-.5,.10,aa*9.)*smoothstep(.45,.55,r);
@@ -38,10 +38,10 @@ void main(){ float lit=vMood.x,s=vMood.w,r=vQ.x; vec3 col=vLook.rgb,V=normalize(
  vec3 dark=mix(vec3(.010,.012,.022),col*.05+vec3(.008,.010,.02),.7)*(.6+.7*up); dark+=vec3(.05,.07,.13)*sheen*.9+vec3(.42,.20,.055)*gold*.38+vec3(.03,.04,.075)*smoothstep(.86,1.,r)*.8; dark*=1.-.45*ribs;
  if(s>1.5) { dark=col*(.20+.42*up)*(1.-.55*ribs)*(.78+.3*pf)*(1.+.7*vMood.z*(.4+.6*r))+vec3(.5,.22,.16)*sheen*.5; dark+=col*.22*smoothstep(.82,1.,r); }
  // lit through from below: the silk glows, more toward the rim, and the panels are deeper in colour beside the ribs
- float thin=(.30+.70*smoothstep(0.,.9,r))*(.62+.50*smoothstep(0.,.75,pf)); vec3 silk=mix(col,col*col*1.25,.45*(1.-pf)); vec3 side=normalize(vec3(0.,0.,0.)-vW*vec3(1.,0.,1.)+vec3(.01)); float toward=.5+.5*dot(normalize(n*vec3(1.,.25,1.)+vec3(.001)),side); thin*=mix(.55,1.35,toward)*(.80+.35*r); vec3 glow=silk*thin*(over?.60:.95);
- vec3 thread=mix(col*1.5+vec3(.10,.06,.03),vec3(.95,.62,.32),.35); glow=mix(glow,mix(glow*.34,thread*thin*.72,step(.5,fract(s*7.3))),pat*.48); glow*=1.-.72*ribs; glow*=1.-.5*(1.-smoothstep(.03,.10,r));
+ float thin=(.46+.54*smoothstep(0.,.9,r))*(.62+.50*smoothstep(0.,.75,pf)); vec3 silk=mix(col,col*col*1.25,.45*(1.-pf)); vec3 side=normalize(vec3(0.,0.,0.)-vW*vec3(1.,0.,1.)+vec3(.01)); float toward=.5+.5*dot(normalize(n*vec3(1.,.25,1.)+vec3(.001)),side); thin*=mix(.55,1.35,toward)*(.80+.35*r); vec3 glow=silk*thin*(over?.60:.95);
+ vec3 thread=mix(col*1.5+vec3(.10,.06,.03),vec3(.95,.62,.32),.35); glow=mix(glow,mix(glow*.34,thread*thin*.72,step(.5,fract(s*7.3))),pat*.48); glow*=1.-.58*ribs; glow*=1.-.5*(1.-smoothstep(.03,.10,r));
  glow+=vec3(1.,.55,.25)*pow(1.-clamp(dot(n,V),0.,1.),3.)*.16;
- vec3 c=mix(dark,glow,lit); float bead=smoothstep(.93,.97,r)*pow(.5+.5*cos(vQ.y*6.28318*40.),8.)*clamp(.03/aa,0.,1.); c+=mix(vec3(.10,.13,.20),vec3(1.1,.85,.62),lit)*bead*.8;
+ vec3 c=mix(dark,glow,lit); float bead=smoothstep(.93,.97,r)*pow(max(0.,.5+.5*cos(vQ.y*6.28318*40.)),8.)*clamp(.03/aa,0.,1.); c+=mix(vec3(.10,.13,.20),vec3(1.1,.85,.62),lit)*bead*.8;
  gl_FragColor=vec4(airy(c,vW),1.); }`
 
 // Parts of a person. Local origin is the hand on the handle. part: 0 coat, 1 head, 2 hair or hat, 3 leg, 4 the arm that holds, 5 scarf, 6 cello case, 7 the other arm
@@ -61,7 +61,7 @@ export function personGeometry(THREE, fine) {
 export const PERSON_V = POSE + /* glsl */`attribute vec2 aTag; attribute vec2 aWho; uniform float uTime,uWalk; varying vec3 vN,vW; varying vec4 vMood,vLook; varying float vPart,vY,vWho;
 void main(){ float hang=aMood.z,s=aMood.w,part=aTag.x,k=aTag.y; mat3 m=stand(aBody.xyz,aBody.w); vec3 p=position,n=normal; float lift=(1.-hang)*.80; vec3 side=vec3(.13,0.,-.02);
  if(part==4.){ vec3 from=vec3(0.,.02,0.),to=vec3(-.02,-.66+lift,0.)-side*-.0; p=vec3(p.x,0.,p.z)+mix(from,to+side*.6,k); }
- else { if(part==0.){ float th=atan(p.z,p.x),fold=sin(th*5.+s*20.); p.xz*=1.+k*(.12*fold+hang*.28); p+=vec3(sin(uTime*2.3+s*30.),.35*k*sin(th*2.+uTime*3.+s*9.),cos(uTime*1.9+s*17.))*k*k*.16*hang; }
+ else { if(part==0.){ float th=atan(p.z,p.x),fold=sin(th*5.+s*20.); p.xz*=1.+k*(.16*fold+hang*.08); p+=vec3(sin(uTime*2.3+s*30.),.35*k*sin(th*2.+uTime*3.+s*9.),cos(uTime*1.9+s*17.))*k*k*.16*hang; }
   if(part==3.){ float sgn=sign(p.x),a=mix(sin(uWalk*6.+s*30.)*.42*aWho.y,(sin(uTime*1.7+s*30.+sgn)*.22+.12*sgn),hang)*mix(sgn,1.,hang*.6),q=-1.4-p.y; p.z+=sin(a)*q; p.y+=(1.-cos(a))*q; }
   if(part==5.){ float e=k; if(aWho.x<.5) p*=0.; else { float l=aWho.x>3.5?1.7:1.; p=vec3(p.x,-.56,.0)+vec3(-.35*e,mix(-.55*e,.10*e+.14*sin(e*6.-uTime*4.+s*20.)*e,hang),mix(.16,-.85*e+.12*cos(e*5.-uTime*3.3)*e,hang))*l; n=vec3(.3,.8,.3); } }
   if(part==6.&&(aWho.x<1.5||aWho.x>2.5)) p=vec3(0.,-.9,0.);
