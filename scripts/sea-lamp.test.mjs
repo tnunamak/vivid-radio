@@ -14,8 +14,8 @@ const lead = [0, 0, 0], eye = [0, 0, 8], lamp = (p, N) => run(less(lead, p), les
 test("the lead lights the ground behind it, in a pool that stays round it", () => {
   for (const far of [6, 12, 20, 30]) {
     const at = aside => { const wide = aside * (far + 8) / 8; return lamp([wide, 0, -far], [0, 0, 1]) } // aside: metres across the picture, where the lead is. A phone sees four
-    assert.ok(at(0) > .2, `ground ${far} m behind takes light: ${at(0)}`)
-    assert.ok(at(4) < at(0) * .5, `and beside it, still in the picture, it has faded: ${at(4)}`)
+    assert.ok(at(2) > .1, `ground ${far} m behind takes light round the bell: ${at(2)}`)
+    assert.ok(at(4) < at(2) * .5, `and beside it, still in the picture, it has faded: ${at(4)}`)
   }
   assert.ok(lamp([3, 0, 0], [-1, 0, 0]) > 5 * lamp([3, 0, 0], [1, 0, 0]), "what turns away from the lead stays dark, so shapes stand out")
 })

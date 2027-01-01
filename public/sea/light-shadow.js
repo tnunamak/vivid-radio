@@ -43,8 +43,8 @@ float seaShadeAir(vec3 p){ // the same for a point in the open medium, in one lo
 // So the way along the line of sight counts for little: its pool lies round the lead on whatever is behind, and slides over it.
 uniform mediump vec3 uLampNow;
 mediump vec3 seaLamp(vec3 p,vec3 N){
-  vec3 h=uHeroPos-p,e=cameraPosition-p; float r2=dot(h,h),a=dot(h,e); mediump float d=(r2-a*a/dot(e,e)*.997)*.12,wrap=max(dot(N,h)*inversesqrt(r2)*.74+.26,0.);
-  return uLampNow*(wrap*wrap/(1.+d*d));
+  vec3 h=uHeroPos-p,e=cameraPosition-p; float r2=dot(h,h),a=dot(h,e); mediump float d=(r2-a*a/dot(e,e)*.997)*.12,wrap=max(dot(N,h)*inversesqrt(r2)*.95+.05,0.);
+  return uLampNow*(wrap*wrap*(d+.042)/((d+.35)*(1.+d*d))); // least right behind the lead, or its threads drown in their own light
 }
 mediump float seaShade(vec3 p,vec3 N){
   if(uShadeOn<.5) return 1.;

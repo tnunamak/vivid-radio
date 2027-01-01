@@ -184,7 +184,7 @@ mediump vec3 lit(mediump vec3 alb,vec3 N,vec3 V,vec3 p,mediump float thin,medium
   vec3 nl3=N*uTo; if(dot(mass,mass)>0.)nl3=normalize(nl3*.55+mass); mediump float side=dot(nl3,KEY),given=mix(1.,mix(.07,1.,smoothstep(-.50,.55,side)),.55+.45*far),edge=pow(1.-abs(dot(N,V)),2.2)*smoothstep(-.05,.6,side);
   mediump float front=max((nl+.3)/1.3,0.); front*=front*1.25; mediump vec3 sky=.46*mix(mix(uNightMid*1.6,uNightShallow*1.5,nl*.5+.5),mix(vec3(.06,.07,.22),vec3(.16,.40,.58),nl*.5+.5),day);
   
-  return alb*(sun*front*mix(1.,ao,.6)*mix(.45,1.,given)*(1.+.35*far)+sky*ao*given)+(alb+.18)*lamp+(alb*.75+.05)*sun*edge*(.6+1.3*far)*mix(.4,1.,ao)+alb*sun*max(side,0.)*max(side,0.)*(.25+.65*far)*ao+alb*sqrt(max(alb,0.))*thin*sun*(max(-nl,0.)*.8+.12)*(.35+1.4*toward*toward)*mix(.35,1.,given);}
+  return alb*(sun*front*mix(1.,ao,.6)*mix(.45,1.,given)*(1.+.35*far)+sky*ao*given)+(alb+.04)*lamp+(alb*.75+.05)*sun*edge*(.6+1.3*far)*mix(.4,1.,ao)+alb*sun*max(side,0.)*max(side,0.)*(.25+.65*far)*ao+alb*sqrt(max(alb,0.))*thin*sun*(max(-nl,0.)*.8+.12)*(.35+1.4*toward*toward)*mix(.35,1.,given);}
 // It is a thin land wrapped round a night. Face, hand and folds are all the same ground.
 // How much of the being is there at all: the rest is weather. l is the part's own space, h the whole being's.
 float along=0.; // how far out toward its edges

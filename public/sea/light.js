@@ -27,7 +27,7 @@ export function create(ctx, scene) {
     parts: {shadow, contact}, skip, keys, burst, place, fire,         // skip is for measuring
     step(frame) { now = frame; burst.step(frame) }, // before the parts, so all of them read this step's burst
     draw(frame) { // the lamp swells a little as the bell squeezes and on the heartbeat: its pool is wide, and more would flash. Warm whatever colour the lead is
-      const u = water.uniforms, g = u.uHeroGlow.value; shadow.own.uLampNow.value.setRGB(g.r * 3.2, g.g * 4.3, g.b * 4.3).multiplyScalar(1 + .25 * frame.lead.squeeze + .2 * (water.heart?.pulse ?? 0))
+      const u = water.uniforms, g = u.uHeroGlow.value; shadow.own.uLampNow.value.setRGB(g.r * 2.6, g.g * 3.4, g.b * 3.4).multiplyScalar(1 + .25 * frame.lead.squeeze + .2 * (water.heart?.pulse ?? 0))
       if (!this.skip.shadow && !this.skip.all) shadow.draw(frame)
     },
     after(frame) { if (!this.skip.contact && !this.skip.all) contact.draw(frame); else ctx.post.shade = null }, // from the finished depth
