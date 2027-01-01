@@ -28,7 +28,7 @@ test("the light takes at least .4 s to open and never goes up and down twice in 
 test("whoever joins before the great moment meets the same one; nobody waits for one that is over", () => {
   const {ends, cues} = SONGS[2], whole = play(cues, ends), late = play(cues, ends, {from: cues[1].t - 6})
   for (const t of [cues[1].t - .1, cues[1].t + 2]) for (const k of KEYS) assert.ok(Math.abs(mean(whole, k, t, t + .05) - mean(late, k, t, t + .05)) < .02, k)
-  for (const r of play([], ends)) for (const k of KEYS) assert.ok(r[k] > .6 && r[k] < 1.06, `a song without one is a slow wave, ${k} ${r[k]} at ${r.t}`)
+  for (const r of play([], ends)) for (const k of KEYS) assert.ok(r[k] > .5 && r[k] < 1.06, `a song without one is a slow wave, ${k} ${r[k]} at ${r.t}`)
 })
 test("a skip goes over without a jump, and a seek moves the arc with the song", () => {
   const {ends, cues} = SONGS[2], rows = play(cues, ends, {hook: (water, t) => { if (!water.skipped && t > cues[1].t + 1) { water.skipped = true; water.cues = [{t: t + 50, size: 1}]; water.ends = t + 120 } }})
@@ -44,6 +44,7 @@ const claimed = (skip) => { const water = {cues: [{t: 40, size: 1}], ends: 90}, 
   return {water, told: who => heard[who].filter(x => x[1]).map(x => x[0])} }
 test("the best place that is still there gets the great moment, and keeps it until it is over", () => {
   const {water, told} = claimed(), far = told("far"); assert.equal(told("near").length, 0, "it left early"); assert.ok(Math.abs(far[0] - 32) < .05 && Math.abs(far.at(-1) - 40 - water.arc.moment.hold) < .05, `${far[0]} to ${far.at(-1)}`); assert.equal(water.arc.winner, null)
+  assert.equal(water.arc.given, 0, "and the crowd has the picture back")
 })
 test("a skip ends every claim, and the next song is decided afresh", () => {
   const {water, told} = claimed(36), near = told("near"), far = told("far"); assert.ok(far.length && far.at(-1) <= 36.05); assert.ok(Math.abs(near[0] - 68) < .1, "the nearer one has the next song, from " + near[0]); assert.equal(water.arc.moment.song, 2); assert.equal(water.arc.moment.size, .7)

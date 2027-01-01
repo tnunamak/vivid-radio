@@ -113,6 +113,7 @@ export function create(ctx) {
       const scored = TEST.at === null && cues?.length
       const signal = TEST.at !== null ? t >= TEST.at && dive.count === 0 : !scored && release && (planned?.size ?? promised) > .78 && t - last > 55 && t > 12
       let cue = first.cue ?? (scored ? chosen[0] : signal ? {t} : null); hurry = 1
+      if (scored && cue && cue.t === water.arc?.key && water.arc.wanted) { first.clear(); cue = null } // a place wants to be the song's great moment (arc.js): then nothing falls
       if (scored && cue && cue.t - t < 5 && !(hurry = inTime(far, cue.t - t, whole()))) { first.clear(); left = cue; moved = true; cue = null; songAt = t; choose() }
       if (!free || !cue || cue.t - t >= 9 || moved && (water.plane?.active || water.song?.flying > 0)) first.clear()
       else if (first.start(cue, t, scored ? fallTime(far, tempo * hurry) : 0, scored ? whole : approach) !== null) begin(frame)

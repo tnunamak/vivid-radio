@@ -5,13 +5,13 @@ const LIT = ["deep", "mid", "bright", "nightDeep", "nightMid", "nightBright", "s
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k
 
 export function lightOfArc({water, post}) {
-  const arc = water.arc
+  const arc = water.arc; if (!water.stepMedium) return // a rig without water
   // The world sinks to its own night, and the jellyfish, which burns by itself, does not: what sun, moon and sky lay on things is turned down, and the far with them.
   // stepMedium has just worked all of these out afresh, so nothing adds up from step to step.
   const turn = water.stepMedium.bind(water), u = water.uniforms, COUNT = ROWS.length
   water.stepMedium = (dt, eye) => { turn(dt, eye)
-    const k = arc.light, pale = water.medium.pale, own = k < 1 ? mix(k, 1, .3 * pale) : mix(1, k, .5 * (1 - .7 * pale))
+    const k = arc.light, pale = water.medium.pale, own = k < 1 ? mix(k, 1, .2 * pale) * mix(1, k, .7 * clamp(water.medium.gold + .5 * pale)) /* gold is far brighter than a picture can show: it takes more to see it sink */ : mix(1, k, .5 * (1 - .7 * pale))
     for (const r of LIT) { for (let m = 0; m < 4; m++) u.uTable.value[m * COUNT + r].multiplyScalar(own); u.uMedium.value[r].multiplyScalar(own); if (u.uPlaneOn.value > 0) u.uMedium.value[COUNT + r].multiplyScalar(own) }
     for (const name of SINGLE) u[name].value.multiplyScalar(own)
-    const seen = post?.grade; if (seen) { seen.uExposure.value = k < 1 ? mix(1, k, .25) : 1 + (k - 1) * .5 * (1 - .6 * pale); seen.uVignette.value = .35 + .45 * clamp(1 - k) } }
+    const seen = post?.grade; if (seen) { seen.uExposure.value = k < 1 ? mix(1, k, .25) : 1 + (k - 1) * (.5 + .6 * (water.dive?.k ?? 0)) * (1 - .6 * pale); seen.uVignette.value = .35 + .45 * clamp(1 - k) } }
 }
