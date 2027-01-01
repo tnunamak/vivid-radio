@@ -20,43 +20,43 @@ const MAP = `uniform float uSpan; vec2 mapOf(vec2 p){float d=max(4.,-p.y); retur
 const CAST = MAP + `uniform vec3 uLight; vec3 fall(vec3 P){vec3 S=P; for(int i=0;i<4;i++){float up=max(0.,P.y-land(S.xz)); S=P+(P-uLight)*min(.9,up/max(4.,uLight.y-P.y)); } return S;}`
 const LIT = MAP + `uniform sampler2D uCloth,uShade; uniform vec3 uLight; uniform float uT,uWind,uShow,uWarm,uFront,uGlowX,uLow;
 // How much of the moon reaches a spot; softer toward us, where the shadows are long
-float moonAt(vec2 p){vec2 u=mapOf(p)*.5+.5; float k=smoothstep(.95,.25,u.y); vec2 e=vec2(.0022+.0055*k,.0016+.0040*k); float s=texture2D(uShade,u).r*.28;
- s+=(texture2D(uShade,u+e).r+texture2D(uShade,u-e).r+texture2D(uShade,u+vec2(e.x,-e.y)).r+texture2D(uShade,u+vec2(-e.x,e.y)).r)*.18; return 1.-s*(.95-.40*k);}
+float moonAt(vec2 p){vec2 u=mapOf(p)*.5+.5; float k=smoothstep(.95,.25,u.y); vec2 e=vec2(.0016+.0048*k,.0012+.0034*k); float s=texture2D(uShade,u).r*.28;
+ s+=(texture2D(uShade,u+e).r+texture2D(uShade,u-e).r+texture2D(uShade,u+vec2(e.x,-e.y)).r+texture2D(uShade,u+vec2(-e.x,e.y)).r)*.18; return 1.-min(1.,s*1.15)*(.97-.34*k);}
 float gust(vec2 p){return texture2D(uCloth,p*vec2(.0085,.013)+vec2(-uWind*.020,uWind*.006)).r;}
 // The silver front that comes over the hill on the release and runs down to us
 float front(vec2 p){return smoothstep(uFront-9.,uFront+9.,-p.y+3.*sin(p.x*.11));}`
 const GROUND = `varying vec3 vW,vN;` + LIT + `
 void main(){vec2 p=vW.xz; vec3 to=cameraPosition-vW; float dist=length(to); vec3 V=to/dist,N=normalize(vN),L=normalize(uLight-vW);
  float g=gust(p),comb=smoothstep(.40,.66,g+.10*texture2D(uCloth,p*.031+uWind*.01).g);
- vec2 along=vec2(p.x*.82+p.y*.30,p.y*.95-p.x*.30)+2.2*(g-.5); float blade=texture2D(uCloth,along*vec2(.20,.040)).a,fine=texture2D(uCloth,along*vec2(.47,.085)+.3).a; float hair=(blade*.6+fine*.4-.5)*2.;
+ vec2 along=vec2(p.x*.82+p.y*.30,p.y*.95-p.x*.30)+2.2*(g-.5); float blade=texture2D(uCloth,along*vec2(.20,.040)).a,fine=texture2D(uCloth,along*vec2(.47,.085)+.3).a; float hair=(blade*.6+fine*.4-.5)*mix(2.6,1.5,smoothstep(25.,60.,dist));
  float graze=1.-clamp(dot(N,V),0.,1.),rim=pow(graze,3.5); vec2 a=normalize(p-cameraPosition.xz),b=normalize(uLight.xz-cameraPosition.xz); float path=exp(-pow((a.x-b.x)*3.4,2.));
  float hill=smoothstep(-16.,-58.,p.y),far=smoothstep(72.,110.,-p.y),lit=uShow*front(p),moon=mix(1.,moonAt(p),1.-far);
  float face=clamp(dot(N,L)*1.15+.30,0.,1.);
  vec3 ivory=mix(vec3(.60,.70,.86),vec3(.90,.70,.46),uWarm);
  vec3 c=vec3(.0042,.0085,.024)+vec3(.014,.030,.076)*(.25+.75*hill)*(.55+.55*comb)*(1.+.5*hair);
- float quiet=exp(-pow((p.x-uGlowX)*.055,2.))*(1.-.7*uShow); c+=vec3(.050,.082,.150)*quiet*hill*(.35+.9*rim+.5*comb*rim)*(1.+.7*hair);
- c*=mix(1.,.62+.38*moon,uShow);
- c+=ivory*lit*moon*(.020+.15*face*hill+.26*rim*hill)*(.42+.75*comb)*(.38+.62*path)*(1.+.85*hair)*mix(.30,1.,hill);
- vec3 air=mix(vec3(.034,.066,.158),vec3(.055,.098,.200),uShow*.8); c=mix(c,air+ivory*.10*path*uShow,(1.-exp(-pow(max(0.,dist-66.)*.0072,1.1)))*.96);
+ float quiet=exp(-pow((p.x-uGlowX)*.055,2.))*(1.-.7*uShow); c+=vec3(.074,.092,.134)*quiet*hill*(.35+.9*rim+.5*comb*rim)*(1.+.7*hair);
+ c*=mix(1.,.30+.70*moon,uShow);
+ c+=ivory*lit*moon*(.030+.34*face*hill+.30*rim*hill)*(.72+.50*comb)*(.58+.42*path)*(1.+.8*hair)*mix(.20,1.,hill);
+ vec3 air=mix(vec3(.030,.060,.140),vec3(.040,.074,.155),uShow*.8); c=mix(c,air+ivory*.10*path*uShow,(1.-exp(-pow(max(0.,dist-66.)*.0072,1.1)))*.96);
  gl_FragColor=vec4(c,1.);}`
 const BLADE_VERT = `attribute vec4 aRoot; attribute vec3 aKind; uniform float uPix; varying vec3 vC; varying float vU;` + LAND + LIT + `
 void main(){vec2 r=aRoot.xy; float y=land(r),d=-r.y,t=position.y; vec3 R=vec3(r.x,y-.06,r.y); float g=gust(r),sway=(g-.42)*1.9+.10*sin(uT*1.7+aRoot.z*6.3+r.x*.7);
  float h=aRoot.w; vec3 P=R+vec3((sway+aKind.x*.45)*h*t*t*.75,h*t*(1.-.18*abs(sway)*t),aKind.y*h*t*t*.3); float px=uPix*d/60.; P.x+=position.x*max(.026*(1.-t*.75),px*.62);
  float moon=moonAt(r),hill=smoothstep(16.,56.,d),lit=uShow*front(r); vec2 a=normalize(r-cameraPosition.xz),b=normalize(uLight.xz-cameraPosition.xz); float path=exp(-pow((a.x-b.x)*3.4,2.)),comb=smoothstep(.40,.66,g);
  vec3 ivory=mix(vec3(.60,.70,.86),vec3(.90,.70,.46),uWarm); float quiet=exp(-pow((r.x-uGlowX)*.055,2.))*(1.-.7*uShow);
- vC=vec3(.0045,.010,.028)+vec3(.012,.026,.066)*hill*t+vec3(.055,.09,.165)*quiet*hill*t*t*(.35+.5*comb); vC+=ivory*lit*moon*t*t*(.03+.34*hill)*(.25+.9*comb)*(.30+.70*path)*(.55+.9*aKind.z); vU=t;
+ vC=vec3(.0048,.0105,.029)+vec3(.012,.026,.066)*hill+vec3(.074,.092,.134)*quiet*hill*(.25+.75*t)*(.45+.6*comb); vC+=ivory*lit*moon*(.25+.75*t)*(.02+.36*hill)*(.55+.55*comb)*(.55+.45*path)*(.55+.9*aKind.z); vU=t;
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`
 // Trees, fence and house are made of straight pieces that always turn their flat side to whoever looks: the eye, or the moon.
 const PIECE = `attribute vec4 aA,aB; attribute vec3 aC; uniform float uPix,uT,uWind;
 vec3 swayed(vec3 P,float k){return P+vec3(1.,0.,.3)*k*(.020*sin(uT*1.1+P.y*.35+P.x)+.012*sin(uT*2.3+P.x*2.1));}`
-const WOOD_VERT = PIECE + `varying float vSide,vUp; varying vec2 vDir2; uniform vec3 uLight; varying vec3 vP; varying float vThin;
+const WOOD_VERT = PIECE + `varying float vSide,vUp; varying vec2 vDir2; uniform vec3 uLight; varying vec3 vP; varying float vThin,vWide;
 void main(){vec3 A=swayed(aA.xyz,aC.z),B=swayed(aB.xyz,aC.z),P=mix(A,B,aC.x),t=normalize(B-A),e=normalize(cameraPosition-P),s=normalize(cross(t,e)); if(s.y<0.)s=-s; float r=mix(aA.w,aB.w,aC.x),d=distance(P,cameraPosition),m=uPix*d/60.*.62; vThin=clamp(r/m,.30,1.); r=max(r,m);
- P+=s*aC.y*r+t*(aC.x*2.-1.)*min(r,.08)*.8; vSide=aC.y; vUp=s.y; vDir2=s.xy; vP=P; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`
-const WOOD = `varying float vSide,vUp,vThin; varying vec2 vDir2; varying vec3 vP; uniform vec3 uLight; uniform float uShow,uWarm;
+ vWide=smoothstep(.3,1.,r); P+=s*aC.y*r+t*(aC.x*2.-1.)*min(r,.08)*.8; vSide=aC.y; vUp=s.y; vDir2=s.xy; vP=P; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`
+const WOOD = `varying float vSide,vUp,vThin,vWide; varying vec2 vDir2; varying vec3 vP; uniform vec3 uLight; uniform float uShow,uWarm;
 void main(){vec2 to=normalize((uLight-vP).xy*vec2(1.,1.)); float toward=dot(vDir2,to)*vSide,e=smoothstep(.15,1.,toward); vec3 ivory=mix(vec3(.56,.66,.82),vec3(.90,.68,.43),uWarm);
- float far=smoothstep(60.,110.,-vP.z); vec3 c=mix(vec3(.0035,.0065,.018),vec3(.016,.034,.086),far)+ivory*e*(.030+.36*uShow)*(1.-.5*far); gl_FragColor=vec4(c,vThin);}`
-const WOOD_SHADE = PIECE + LAND + CAST + `void main(){vec3 A=aA.xyz,B=aB.xyz,a=fall(A),b=fall(B),P=mix(a,b,aC.x); vec2 t=b.xz-a.xz; if(dot(t,t)<1e-4)t=vec2(1.,0.); t=normalize(t); float r=max(mix(aA.w,aB.w,aC.x),.045); P.xz+=vec2(-t.y,t.x)*aC.y*r; gl_Position=vec4(mapOf(P.xz),0.,1.);}`
-const CHILD_FALL = LAND + CAST + `uniform vec3 uPlace; uniform float uRoll,uPlane,uSize,uEye; varying vec2 vP; void main(){vP=position.xy*1.9+vec2(0.,.75); vec2 p=vP*uSize; float c=cos(uRoll),s=sin(uRoll); p=vec2(c*p.x-s*p.y,s*p.x+c*p.y)+uPlace.xy; gl_Position=vec4(mapOf(fall(vec3(p.x,p.y+uEye,uPlane)).xz),0.,1.);}`
+ float far=smoothstep(60.,110.,-vP.z); vec3 c=mix(vec3(.0035,.0065,.018),vec3(.016,.034,.086),far)+ivory*e*(.030+.36*uShow)*(1.-.5*far)*(1.-.75*vWide); gl_FragColor=vec4(c,vThin);}`
+const WOOD_SHADE = PIECE + LAND + CAST + `void main(){vec3 A=aA.xyz,B=aB.xyz,a=fall(A),b=fall(B),P=mix(a,b,aC.x); vec2 t=b.xz-a.xz; if(dot(t,t)<1e-4)t=vec2(1.,0.); t=normalize(t); float r=max(mix(aA.w,aB.w,aC.x)*1.25,.075); P.xz+=vec2(-t.y,t.x)*aC.y*r; gl_Position=vec4(mapOf(P.xz),0.,1.);}`
+const CHILD_FALL = LAND + CAST.replaceAll("uLight.y-P.y", "uLight.y+34.-P.y").replace("(P-uLight)", "(P-uLight-vec3(0.,34.,0.))") + `uniform vec3 uPlace; uniform float uRoll,uPlane,uSize,uEye; varying vec2 vP; void main(){vP=position.xy*1.9+vec2(0.,.75); vec2 p=vP*uSize; float c=cos(uRoll),s=sin(uRoll); p=vec2(c*p.x-s*p.y,s*p.x+c*p.y)+uPlace.xy; gl_Position=vec4(mapOf(fall(vec3(p.x,p.y+uEye,uPlane)).xz),0.,1.);}`
 
 export function createLand({THREE, scene, u, random, detail, childShade}) {
   const made = [], keep = x => (made.push(x), x)
@@ -82,17 +82,17 @@ export function createLand({THREE, scene, u, random, detail, childShade}) {
       let at = p, dir = d
       for (let i = 0; i < 3; i++) { const to = [0, 1, 2].map(k => at[k] + dir[k] * len / 3); piece(at, to, r * (1 - i * .13), r * (1 - (i + 1) * .13), (6 - depth) * .5); at = to; dir = turn(dir, .16, .05); if (depth < 5 && depth > 0 && i < 2 && random() < .55) grow(at, turn(dir, .95, .10), len * .52, r * .42, depth - 2) }
       if (depth <= 0) return
-      const n = depth > 4 ? 3 : 2; for (let i = 0; i < n; i++) grow(at, turn(dir, .62, .13, n > 1 ? (i / (n - 1) * 2 - 1) * .42 : 0), len * (.66 + .17 * random()), r * .61 * (.72 + .28 * random()), depth - 1)
+      const n = depth > 4 ? 3 : 2; for (let i = 0; i < n; i++) grow(at, turn(dir, .55, .04 - .05 * (5 - depth), n > 1 ? (i / (n - 1) * 2 - 1) * (.72 - .06 * (5 - depth)) : 0), len * (.58 + .32 * random()), r * .61 * (.72 + .28 * random()), depth - 1)
     }
-    const turn = (d, much, up, side = 0) => { const q = [d[0] + side + (random() * 2 - 1) * much * .6, d[1] + up, d[2] + (random() * 2 - 1) * much * .6], l = Math.hypot(...q); return q.map(c => c / l) }
+    const turn = (d, much, up, side = 0) => { const q = [d[0] + side + (random() * 2 - 1) * much * .8, d[1] + up, d[2] + (random() * 2 - 1) * much * .8], l = Math.hypot(...q); return q.map(c => c / l) }
     grow([x, landAt(x, z) - .3, z], [lean, 1, 0], tall * .25, tall * .026, 5)
   }
-  tree(-9.6, -56, 10.5, .14); tree(9.7, -63, 7.2, -.12); tree(-4.6, -70, 5.6, .05); if (detail) { tree(-27, -60, 9, .1); tree(31, -58, 11, -.1) }
+  tree(-10.2, -55, 11, .20); tree(11.6, -57, 7.6, -.22); tree(-5.3, -66, 5.2, .12); if (detail) { tree(-27, -60, 9, .1); tree(31, -58, 11, -.1) }
   // a fence that climbs the hill to the house
-  let last = null; for (let i = 0; i < 30; i++) { const s = i / 29, x = -34 + s * 41, z = -37 - 27 * Math.pow(s, 1.25) + 1.4 * Math.sin(s * 9), y = landAt(x, z), tilt = (random() - .5) * .16, top = [x + tilt, y + 1.15 + random() * .15, z]; piece([x, y - .2, z], top, .06, .05); const wire = [[x + tilt * .8, y + .98, z], [x + tilt * .4, y + .55, z]]; if (last) wire.forEach((w, k) => piece(last[k], w, .028, .028)); last = wire }
-  const hx = 7.6, hz = -72, hy = landAt(hx, hz) - .2; piece([hx, hy, hz], [hx, hy + 2.5, hz], 1.75, 1.75); piece([hx, hy + 2.35, hz], [hx, hy + 4.1, hz], 2.15, .25); piece([hx + .95, hy + 2.5, hz], [hx + .95, hy + 4.3, hz], .2, .2)
+  let last = null; for (let i = 0; i < 34; i++) { const s = i / 33, x = -27 + s * 33.5, z = -35 - 25 * Math.pow(s, 1.1) + 1.2 * Math.sin(s * 8), y = landAt(x, z), tilt = (random() - .5) * .16, top = [x + tilt, y + 1.15 + random() * .15, z]; piece([x, y - .2, z], top, .06, .05); const wire = [[x + tilt * .8, y + .98, z], [x + tilt * .4, y + .55, z]]; if (last) wire.forEach((w, k) => piece(last[k], w, .028, .028)); last = wire }
+  const hx = 7.4, hz = -62.5, hy = landAt(hx, hz) - .2; piece([hx, hy, hz], [hx, hy + 2.5, hz], 1.75, 1.75); piece([hx, hy + 2.35, hz], [hx, hy + 4.1, hz], 2.15, .25); piece([hx + .95, hy + 2.5, hz], [hx + .95, hy + 4.3, hz], .2, .2)
   // tall tufts here and there: each has its own long shadow
-  for (let i = 0; i < 90; i++) { const d = 27 + 36 * random(), x = (random() * 2 - 1) * (2 + d * (i < 60 ? .24 : .8)), y = landAt(x, -d); for (let k = 0; k < 4; k++) { const a = (k - 1.5) * .20 + (random() - .5) * .12, h = .8 + random() * .7; piece([x + a * .3, y - .1, -d], [x + a * h + .08, y + h * .6, -d], .028, .022, 3); piece([x + a * h + .08, y + h * .6, -d], [x + a * h * 2.1 + .2, y + h, -d], .022, .008, 5) } }
+  for (let i = 0; i < 34; i++) { const d = 42 + 20 * random(), x = (random() * 2 - 1) * (2 + d * (i < 60 ? .24 : .8)), y = landAt(x, -d); for (let k = 0; k < 4; k++) { const a = (k - 1.5) * .20 + (random() - .5) * .12, h = .5 + random() * .5; piece([x + a * .3, y - .1, -d], [x + a * h + .08, y + h * .6, -d], .028, .022, 3); piece([x + a * h + .08, y + h * .6, -d], [x + a * h * 2.1 + .2, y + h, -d], .022, .008, 5) } }
   const wood = keep(new THREE.BufferGeometry()); wood.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(A.length / 4 * 3), 3)); wood.setAttribute("aA", new THREE.Float32BufferAttribute(A, 4)); wood.setAttribute("aB", new THREE.Float32BufferAttribute(B, 4)); wood.setAttribute("aC", new THREE.Float32BufferAttribute(C, 3)); wood.setIndex(id)
   mesh(wood, mat(WOOD_VERT, WOOD, {side: THREE.DoubleSide, transparent: true}), scene, -3)
   // the picture of the shadows, seen straight down

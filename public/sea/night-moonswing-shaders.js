@@ -6,9 +6,10 @@ export const FULL = `varying vec2 v; void main(){v=uv; gl_Position=vec4(position
 // Four soft noises that repeat at the edge, so the sky and the grass only have to look them up.
 export const CLOTH = `varying vec2 v; uniform float uSeed;
 float h(vec2 p,float k){p=mod(p,k); return fract(sin(dot(p,vec2(127.1,311.7))+uSeed*3.1+k)*43758.5453);}
-float n(vec2 p,float k){vec2 i=floor(p),f=fract(p); f=f*f*f*(f*(f*6.-15.)+10.); return mix(mix(h(i,k),h(i+vec2(1.,0.),k),f.x),mix(h(i+vec2(0.,1.),k),h(i+vec2(1.,1.),k),f.x),f.y);}
+float g(vec2 i,vec2 f,float k){float a=h(i,k)*6.2832; return dot(vec2(cos(a),sin(a)),f);}
+float n(vec2 p,float k){vec2 i=floor(p),f=fract(p),w=f*f*f*(f*(f*6.-15.)+10.); return .5+.72*mix(mix(g(i,f,k),g(i+vec2(1.,0.),f-vec2(1.,0.),k),w.x),mix(g(i+vec2(0.,1.),f-vec2(0.,1.),k),g(i+vec2(1.,1.),f-vec2(1.,1.),k),w.x),w.y);}
 float fbm(vec2 q,float k,float o){float s=0.,a=.5,t=0.; for(int i=0;i<6;i++){s+=a*n(q*k+o,k);t+=a;a*=.5;k*=2.;} return s/t;}
-float puff(vec2 q,float k,float o){float s=0.,a=.5,t=0.; for(int i=0;i<5;i++){float w=n(q*k+o,k)*2.-1.; s+=a*(1.-sqrt(w*w+.01));t+=a;a*=.5;k*=2.;} return s/t;}
+float puff(vec2 q,float k,float o){float s=0.,a=.5,t=0.; for(int i=0;i<5;i++){float w=n(q*k+o,k)*2.-1.; s+=a*(1.-sqrt(w*w*1.6+.03));t+=a;a*=.5;k*=2.;} return s/t;}
 void main(){gl_FragColor=vec4(fbm(v,5.,0.),fbm(v,7.,13.),puff(v,5.,29.),fbm(v,48.,7.));}`
 
 const ROCK = `
@@ -35,13 +36,13 @@ void main(){vec3 n=onBall((v*2.-1.)*1.03);
 // Second picture: the same ground under a sun that stands low, each rim with its shadow. uCut lets it be made in strips.
 export const MOON_LIGHT = `varying vec2 v; uniform sampler2D uRaw; uniform float uSeed,uGrain;` + ROCK + `
 float H(vec2 q){return texture2D(uRaw,q/2.06+.5).r;}
-void main(){vec2 q=(v*2.-1.)*1.03; float r=length(q); if(r>.995)q*=.995/r; vec3 n=onBall(q),S=normalize(vec3(.05,-.93,-.37)); float e=uGrain*2.06;
+void main(){vec2 q=(v*2.-1.)*1.03; float r=length(q); if(r>.995)q*=.995/r; vec3 n=onBall(q),S=normalize(vec3(.03,-.93,-.30)); float e=uGrain*2.06;
  vec2 g=vec2(H(q+vec2(e,0.))-H(q-vec2(e,0.)),H(q+vec2(0.,e))-H(q-vec2(0.,e)))/(2.*e); g*=min(1.,2.4/(length(g)+1e-4)); vec3 G=vec3(g,0.); G-=n*dot(G,n);
  vec3 N=normalize(n-G*1.25); float h=H(q),open=1.;
  for(int i=0;i<30;i++){float t=.004+.0030*float(i)*(1.+float(i)*.11); vec3 P=n*(1.+h+.0006)+S*t; if(P.z<0.)break; open=min(open,.5+(length(P)-1.-H(P.xy))/(t*.10+.0012));}
- open=clamp(open,0.,1.); float mu=max(0.,dot(N,S)),ball=dot(n,S), lit=pow(mu,.82)*open*smoothstep(-.05,.10,ball), pale=texture2D(uRaw,q/2.06+.5).g;
+ open=clamp(open,0.,1.); float mu=max(0.,dot(N,S)),ball=dot(n,S), lit=pow(mu,mix(.55,.80,n.z))*open*smoothstep(-.03,.07,ball), pale=texture2D(uRaw,q/2.06+.5).g;
  vec3 tint=mix(vec3(.16,.27,.52),vec3(1.,.86,.64),smoothstep(.03,.42,lit));
- vec3 c=tint*lit*pale*1.02+vec3(.012,.022,.050)*pale*(.35+.65*max(0.,N.z))+vec3(.010,.020,.045)*pow(1.-n.z,3.);
+ vec3 c=tint*lit*pale*1.10+vec3(.011,.022,.056)*pale*(.35+.85*max(0.,N.z))+vec3(.012,.026,.062)*pow(1.-n.z,3.);
  gl_FragColor=vec4(c,1.);}`
 
 export const SKY_VERT = `varying vec3 vDir; uniform mat4 uBack; void main(){vec4 p=uBack*vec4(position.xy,1.,1.); vDir=p.xyz/p.w-cameraPosition; gl_Position=vec4(position.xy,.99999,1.);}`
@@ -53,30 +54,30 @@ float bank(vec2 p,float edge,float size,float pace,float off,float gone){
  vec2 m=p-uAt.xy; float side=m.x/(3.+abs(m.x)); p.x-=side*gone*9.; p.y-=gone*2.5;
  vec2 q=p*size*vec2(.62,1.)+vec2(uT*pace+off,off*1.7); vec4 a=texture2D(uCloth,q),b=texture2D(uCloth,q*2.3+a.rg*.16);
  float body=a.r*.55+a.b*.50+b.b*.26-.60; float hang=(p.y-edge)*.115; hang=hang>0.?min(hang,.9):hang*1.5;
- return body*1.25+hang-gone*(1.55-.045*length(m*vec2(1.,.8)));}
+ return body*1.25+hang-gone*(2.05-.050*length(m*vec2(1.,.8)));}
 void main(){vec3 d=normalize(vDir); float dz=max(.02,-d.z); vec2 p=d.xy/dz*uFar; float y=max(p.y,0.);
  vec2 m=p-uAt.xy; float away=length(m); vec2 q=vec2(m.x*uTilt.x-m.y*uTilt.y,m.x*uTilt.y+m.y*uTilt.x)/uAt.z; float r=length(q);
  vec3 ivory=mix(vec3(.80,.84,.92),vec3(1.05,.84,.56),uWarm);
  // the night: nearly black above, a breath of blue above the hills
- vec3 col=mix(vec3(.030,.066,.170),vec3(.0045,.0115,.040),smoothstep(0.,26.,y))+vec3(.030,.052,.100)*exp(-y*.20);
+ vec3 col=mix(vec3(.013,.030,.080),vec3(.0026,.0066,.022),smoothstep(0.,20.,y))+vec3(.036,.058,.100)*exp(-y*.16);
  // stars, few
- vec2 g=p*.62,id=floor(g); vec4 k=texture2D(uCloth,(id+.5)*.0371); vec2 s=fract(vec2(k.a*37.,k.r*53.)); float star=exp(-dot2(g-id-.2-.6*s)*420.)*step(.80,fract(k.g*91.));
+ vec2 g=p*.42+7.,id=floor(g); vec3 k=fract(sin(vec3(dot(id,vec2(127.1,311.7)),dot(id,vec2(269.5,183.3)),dot(id,vec2(419.2,371.9))))*43758.5453); float star=exp(-dot2(g-id-.15-.7*k.xy)*900.)*step(.66,k.z)*(.3+2.2*(k.z-.66));
  col+=vec3(.50,.62,.85)*star*uOpen*smoothstep(3.,14.,y)*step(1.01,r);
  // the halo, round the lit side
- float low=away*.5+.5*length(m-vec2(-uTilt.y,-uTilt.x)*uAt.z*.55), halo=exp(-low*.105)*.17+exp(-low*.33)*.20*step(0.,1.)+.016*exp(-abs(away-uAt.z*2.05)*.45);
+ float low=away*.5+.5*length(m-vec2(-uTilt.y,-uTilt.x)*uAt.z*.55), halo=exp(-low*.115)*.150+exp(-low*.36)*.26+.010*exp(-abs(away-uAt.z*1.9)*.45);
  halo*=uShow; col+=ivory*mix(vec3(.52,.74,1.18),vec3(1.),.35)*halo;
- if(r<1.02){float w=fwidth(r)+1e-4,disc=(1.-smoothstep(1.-w*1.6,1.,r))*uShow; vec3 face=texture2D(uMoon,q/2.06+.5).rgb; face=mix(face,face*vec3(1.16,.93,.66),uWarm);
-  col=mix(col,face*.98+col*.16,disc);}
+ float disc=0.; if(r<1.02){float w=fwidth(r)+1e-4; disc=(1.-smoothstep(1.-w*1.6,1.,r))*uShow; vec3 face=texture2D(uMoon,q/2.06+.5).rgb; face=mix(face,face*vec3(1.16,.93,.66),uWarm);
+  col=mix(col,face*.98+min(col,vec3(.020,.038,.092))*.62,disc);}
  // thin veils that stay and drift past, lit where the moon is near
  vec4 v1=texture2D(uCloth,p*vec2(.0075,.026)+vec2(uT*.0035,.2)),v2=texture2D(uCloth,p*vec2(.017,.052)+vec2(-uT*.0048,.63)+v1.rg*.12);
- float veil=smoothstep(.50,.78,v1.r*.62+v2.b*.46)*smoothstep(1.5,8.,y); col=mix(col,vec3(.012,.026,.066)+ivory*vec3(.52,.68,1.)*(.30*exp(-away*.085)*mix(.32,1.,uShow)),veil*.42);
+ float veil=smoothstep(.50,.78,v1.r*.62+v2.b*.46)*smoothstep(1.5,8.,y); col=mix(col,vec3(.012,.026,.066)+ivory*vec3(.52,.68,1.)*(.30*exp(-away*.085)*mix(.32,1.,uShow)),veil*(.40-.30*disc));
  // the cloud: three banks, the farthest first, a pearl light inside
  float inside=1.-uShow*.55, glow=exp(-dot2(m*vec2(1.,1.15))*.0060)*inside, wide=exp(-away*.062);
  vec2 to=-m/(away+.5);
  for(int i=0;i<3;i++){float f=float(i),gone=clamp(uOpen*1.5-.25*(2.-f),0.,1.); if(p.y<2.)break;
   float e=10.6+f*2.5,z=.0135+.0045*f,o=.17+f*.31; float here=bank(p,e,z,.0011+.0007*f,o,gone),near=bank(p+to*1.7+vec2(0.,.5),e,z,.0011+.0007*f,o,gone);
   float a=smoothstep(.0,.52,here); float shade=exp(-max(0.,near)*1.15)+.9*clamp((here-near)*1.5,-.25,.8), thin=exp(-max(0.,here)*1.5);
-  vec3 c=vec3(.011,.023,.060)+vec3(.016,.030,.068)*shade+ivory*vec3(.78,.90,1.08)*(glow*(.14+.52*max(0.,shade))*(.58+.16*f+.10*uLow)+wide*.20*thin*(.5+uShow));
+  vec3 c=vec3(.011,.023,.060)+vec3(.016,.030,.068)*shade+ivory*vec3(1.02,.97,.92)*(glow*(.14+.52*max(0.,shade))*(.58+.16*f+.10*uLow)+wide*.20*thin*(.5+uShow));
   col=mix(col,c,a*(.97-.25*gone));}
  gl_FragColor=vec4(max(col,0.),1.);}`
 
@@ -84,7 +85,7 @@ void main(){vec3 d=normalize(vDir); float dz=max(.02,-d.z); vec2 p=d.xy/dz*uFar;
 export const THREAD_VERT = `attribute vec3 aT; uniform vec4 uSeat,uHorns,uAt; uniform vec2 uLean; uniform float uPix,uPlane; varying float vS,vSide; varying vec2 vP;
 vec2 line(float s,float k){vec2 a=uSeat.xy+k*uSeat.zw,b=k<0.?uHorns.xy:uHorns.zw; float w=s*(1.-s); return vec2(mix(a.x,b.x,s),mix(a.y,b.y,s))+uLean*w+vec2(-k*(b.x-a.x)*k*.20,0.)*w;}
 void main(){vec2 c=line(aT.x,aT.y),n=normalize(line(min(1.,aT.x+.01),aT.y)-line(max(0.,aT.x-.01),aT.y)); vS=aT.x; vSide=aT.z; vP=c;
- c+=vec2(-n.y,n.x)*aT.z*uPix*1.15; gl_Position=projectionMatrix*viewMatrix*vec4(c.x,c.y+cameraPosition.y,uPlane,1.);}`
+ c+=vec2(-n.y,n.x)*aT.z*uPix*.80; gl_Position=projectionMatrix*viewMatrix*vec4(c.x,c.y+cameraPosition.y,uPlane,1.);}`
 export const THREAD = `varying float vS,vSide; varying vec2 vP; uniform vec4 uAt; uniform vec2 uTilt; uniform float uT,uOpen,uShow,uWarm,uLow,uRun;
 void main(){vec2 m=vP-uAt.xy,q=vec2(m.x*uTilt.x-m.y*uTilt.y,m.x*uTilt.y+m.y*uTilt.x)/uAt.z; float over=(1.-smoothstep(.97,1.,length(q)))*smoothstep(-.05,-.35,q.y)*uShow;
  float run=fract(vS*1.1+uRun),sheen=exp(-pow((run-.5)*9.,2.)); vec3 c=mix(vec3(.30,.36,.48),vec3(.52,.44,.33),uWarm)*(.62+.5*uShow)+vec3(.85,.80,.68)*sheen*(.35+.65*uLow);
@@ -94,14 +95,14 @@ void main(){vec2 m=vP-uAt.xy,q=vec2(m.x*uTilt.x-m.y*uTilt.y,m.x*uTilt.y+m.y*uTil
 const BODY = `uniform float uStand,uKick,uHair,uT;
 float bone(vec2 p,vec2 a,vec2 b,float r,float s){vec2 d=b-a; float h=clamp(dot(p-a,d)/dot(d,d),0.,1.); return length(p-a-d*h)-mix(r,s,h);}
 float join(float a,float b,float k){float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25;}
-float child(vec2 p){float k=uKick,s=uStand;
+float child(vec2 p){float k=uKick,s=uStand; if(s>.5)p.x=-p.x;
  vec2 hip=mix(vec2(-.10,.17),vec2(0.,1.02),s),neck=mix(vec2(-.30+.10*k,.98),vec2(-.07,1.74),s),head=neck+mix(vec2(-.02+.03*k,.27),vec2(-.09,.25),s);
  vec2 knee=mix(vec2(.52,.24),vec2(.05,.52),s),foot=mix(vec2(mix(.52,1.12,k),mix(-.42,.20,k)),vec2(.0,.02),s),knee2=mix(vec2(.46,.13),vec2(-.12,.52),s),foot2=mix(vec2(mix(.30,.98,k),mix(-.44,-.10,k)),vec2(-.15,.02),s);
- float d=bone(p,neck-vec2(0.,.08),hip,.13,.17); d=join(d,bone(p,hip,mix(hip+vec2(.30,.02),hip+vec2(-.02,-.34),s),.18,mix(.17,.29,s)),.12);
+ float d=bone(p,neck-vec2(0.,.08),hip,.13,.17); d=join(d,bone(p,hip,mix(hip+vec2(.30,.02),hip+vec2(-.02,-.34),s),.18,mix(.17,.33,s)),.12);
  d=min(d,length((p-head)*vec2(1.06,.96))-.205); d=min(d,bone(p,neck+vec2(0.,-.02),head,.06,.06));
  d=min(d,min(bone(p,hip,knee,.10,.065),bone(p,knee,foot,.062,.038))); d=min(d,min(bone(p,hip,knee2,.10,.065),bone(p,knee2,foot2,.062,.038)));
  d=min(d,min(bone(p,foot,foot+mix(vec2(.10,.13),vec2(.17,-.01),s),.040,.026),bone(p,foot2,foot2+mix(vec2(.11,.11),vec2(.16,-.01),s),.040,.026)));
- vec2 h1=mix(vec2(.60,1.02),vec2(.30,1.05),s),h2=mix(vec2(-.72,.98),vec2(-.30,1.02),s); d=min(d,min(bone(p,neck+vec2(.05,-.10),h1,.060,.038),bone(p,neck+vec2(-.05,-.10),h2,.060,.038)));
+ vec2 h1=mix(vec2(.60,1.02),vec2(.46,2.22),s),h2=mix(vec2(-.72,.98),vec2(-.30,1.02),s); d=min(d,min(bone(p,neck+vec2(.05,-.10),h1,.060,.038),bone(p,neck+vec2(-.05,-.10),h2,.060,.038)));
  // hair: five locks that stream away from the flight
  for(int i=0;i<5;i++){float f=float(i),w=sin(uT*(2.1+.3*f)+f*1.9); vec2 a=head+vec2(-.05*uHair,.15-.06*f),b=a+vec2(-uHair*(.34+.05*f),-.10+.05*w-.05*f-.14*(1.-abs(uHair))),c=b+vec2(-uHair*(.34-.03*f),.02+.11*w-.05*f-.20*(1.-abs(uHair)));
   d=join(d,min(bone(p,a,b,.10,.055),bone(p,b,c,.055,.010)),.05);}

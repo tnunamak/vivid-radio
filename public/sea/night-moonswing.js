@@ -13,7 +13,7 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), .5, 600), made = [], keep = x => (made.push(x), x)
   const detail = Math.max(.45, Math.min(1, quality?.detail ?? .7)), size = detail > .8 ? 1280 : 1024, V = (...a) => ({value: a.length === 2 ? new THREE.Vector2(...a) : a.length === 3 ? new THREE.Vector3(...a) : new THREE.Vector4(...a)}), N = (value = 0) => ({value})
   const u = {uT: N(), uSeed: N(seed % 89 + 1), uOpen: N(), uShow: N(), uWarm: N(), uLow: N(), uFar: N(60), uAt: V(0, 22, MOON, 0), uTilt: V(1, 0), uBack: N(new THREE.Matrix4()), uCloth: N(null), uMoon: N(null), uShade: N(null), uRaw: N(null), uGrain: N(1 / size),
-    uSeat: V(0, 4, .8, 0), uHorns: V(0, 0, 0, 0), uLean: V(0, 0), uPix: N(.06), uPx: N(height), uPlane: N(FAR), uRun: N(), uPlace: V(0, 4, 1), uRoll: N(), uSize: N(1.22), uStand: N(), uKick: N(.4), uHair: N(.5), uBoard: N(), uEye: N(EYE),
+    uSeat: V(0, 4, .8, 0), uHorns: V(0, 0, 0, 0), uLean: V(0, 0), uPix: N(.06), uPx: N(height), uPlane: N(FAR), uRun: N(), uPlace: V(0, 4, 1), uRoll: N(), uSize: N(1.5), uStand: N(), uKick: N(.4), uHair: N(.5), uBoard: N(), uEye: N(EYE),
     uLight: V(0, 42, -150), uWind: N(), uFront: N(140), uGlowX: N(), uSpan: N(.3)}
   // painted once
   const soft = {depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4}
@@ -31,7 +31,7 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
   const own = (place, roll, boardOnly) => ({...u, uPlace: place, uRoll: roll, uBoard: N(boardOnly)}), seatAt = V(0, 4, 1), seatRoll = N()
   const plank = mesh(sheet, CHILD_VERT, CHILD, 4, clear), child = mesh(sheet, CHILD_VERT, CHILD, 5, clear); plank.material.uniforms = own(seatAt, seatRoll, 1); child.material.uniforms = u
   // dust from the lower horn
-  const COUNT = 84, grain = Array.from({length: COUNT}, () => ({x: 0, y: -99, vx: 0, vy: 0, age: 9, life: 1, size: .5 + random() * random() * 1.3, turn: random() * 6})), pos = new Float32Array(COUNT * 3), life = new Float32Array(COUNT * 2), dust = keep(new THREE.BufferGeometry())
+  const COUNT = 130, grain = Array.from({length: COUNT}, () => ({x: 0, y: -99, vx: 0, vy: 0, age: 9, life: 1, size: .5 + random() * random() * 1.3, turn: random() * 6})), pos = new Float32Array(COUNT * 3), life = new Float32Array(COUNT * 2), dust = keep(new THREE.BufferGeometry())
   const posA = new THREE.BufferAttribute(pos, 3), lifeA = new THREE.BufferAttribute(life, 2); posA.setUsage(THREE.DynamicDrawUsage); lifeA.setUsage(THREE.DynamicDrawUsage); dust.setAttribute("position", posA); dust.setAttribute("aLife", lifeA)
   const specks = new THREE.Points(dust, keep(new THREE.ShaderMaterial({uniforms: u, vertexShader: DUST_VERT, fragmentShader: DUST, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false}))); specks.frustumCulled = false; specks.renderOrder = 6; scene.add(specks)
 
@@ -70,8 +70,8 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
     // dust
     const right = u.uHorns.value.w < u.uHorns.value.y, ox = right ? u.uHorns.value.z : u.uHorns.value.x, oy = right ? u.uHorns.value.w : u.uHorns.value.y
     next -= dt * show * (.35 + Math.abs(vx) * .28); for (let i = 0; i < COUNT; i++) { const g = grain[i]
-      if (g.age >= g.life && next < 0) { next += .10; g.turn = (g.turn * 7.3 + 1.7) % 6.283; g.x = ox + Math.sin(g.turn * 5) * .5; g.y = oy - .2; g.vx = vx * .30 + Math.sin(g.turn) * .30; g.vy = -.2; g.age = 0; g.life = 5.5 + 2.5 * Math.sin(g.turn * 3) }
-      if (g.age < g.life) { g.age += dt; g.vx += (.22 * Math.sin(T * .7 + g.turn) - g.vx * .5) * dt; g.vy += (-1.5 - g.vy) * .55 * dt; g.x += g.vx * dt; g.y += g.vy * dt }
+      if (g.age >= g.life && next < 0) { next += .075; g.turn = (g.turn * 7.3 + 1.7) % 6.283; g.x = ox + Math.sin(g.turn * 5) * 1.3; g.y = oy - .4 + Math.cos(g.turn * 3) * .7; g.vx = vx * .30 + Math.sin(g.turn) * .30; g.vy = -.9; g.age = 0; g.life = 8 + 2.5 * Math.sin(g.turn * 3) }
+      if (g.age < g.life) { g.age += dt; g.vx += (.22 * Math.sin(T * .7 + g.turn) - g.vx * .5) * dt; g.vy += (-1.9 - g.vy) * .55 * dt; g.x += g.vx * dt; g.y += g.vy * dt }
       const q = Math.min(1, g.age / g.life); pos[i * 3] = g.x; pos[i * 3 + 1] = g.y; pos[i * 3 + 2] = FAR; life[i * 2] = q >= 1 ? 0 : Math.min(1, q * 8) * (1 - q) * (.65 + .35 * Math.sin(T * 3 + g.turn * 9)); life[i * 2 + 1] = 1.5 + 1.7 * g.size }
     posA.needsUpdate = lifeA.needsUpdate = true
     // the eye: a slow walk toward the swing, then it looks up
