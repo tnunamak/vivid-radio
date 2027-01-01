@@ -67,3 +67,8 @@ test("Glass: the leads swell and sink where one can see it; they do not blink", 
   for (const n of hits) { const top = Math.max(...beat.slice(n, n + 7)); assert.ok(beat[n + 8] > top * .5, `.13 s after the kick at ${n} only ${(beat[n + 8] / top).toFixed(2)} of it is left`) }
   for (const n of cracks) { const rest = loud[n - 1], top = Math.max(...loud.slice(n, n + 6)) - rest; assert.ok(loud[n + 8] - rest > top * .38, `.13 s after the snare at ${n} only ${((loud[n + 8] - rest) / top).toFixed(2)} of it is left`) }
 })
+
+test("Glass: fast snares never make the whole picture flicker, two strokes a second at the most", () => {
+  const b = bench(createGlass), u = b.it.uniforms.uGlassSnare; for (let n = 0; n < 120; n++) b.step({}); let was = 0, up = false, strokes = 0
+  for (let n = 0; n < 600; n++) { b.step({hitSnare: n % 10 ? 0 : 1}); const more = u.value > was + 1e-4; if (more && !up) strokes++; if (more || u.value < was - 1e-4) up = more; was = u.value } assert.ok(strokes > 8 && strokes <= 20, `${strokes} in ten seconds of six snares a second`)
+})

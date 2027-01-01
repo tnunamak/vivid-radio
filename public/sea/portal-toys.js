@@ -244,7 +244,7 @@ export function createToys(ctx, gate, own, roomGLSL) {
   // A snare blows up the plump ones, stars, hearts and moons, like balloons: within .06 s, and they sink back. Never with less motion.
   const puff = {was: 0, last: -9, t: -1, aim: 0, k: 0}
   function swell(t, snare) {
-    const d = puff, dt = d.t < 0 ? 0 : Math.min(.1, Math.max(0, t - d.t)); d.t = t; snare = Number.isFinite(snare) ? snare : 0; d.aim *= Math.exp(-dt / .12)
+    const d = puff, gap = d.t < 0 ? 0 : Math.max(0, t - d.t), dt = Math.min(.1, gap); d.t = t; snare = Number.isFinite(snare) ? snare : 0; d.aim *= Math.exp(-gap / .12); if (gap > .5) d.k = d.aim // nobody saw the room meanwhile
     if (!ctx.reduced && snare > .35 && snare > d.was + .1 && t - d.last > .25) { d.last = t; d.aim = .6 + .6 * Math.min(1, snare) } d.was = snare
     return d.k += (d.aim - d.k) * (1 - Math.exp(-dt / .03))
   }

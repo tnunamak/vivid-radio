@@ -145,7 +145,7 @@ export function createSchool(ctx, {count, dims, clear, size, spec, skin, gait, s
       here = here === null ? (inside ? 1 : 0) : Math.min(1, Math.max(0, here + (inside ? dt / 3 : -dt / (this.hurry ? 5 : 11))))
       // the music gives the cue: it gathers into a figure before a phrase and is let go on the downbeat
       // once in a while one school, and only one, draws together into a single great shape for a breath, then is a school again
-      if (here === 0 && t - age > 512) { age = Math.floor(t / 512) * 512; u.uWave.value.x = -99 }
+      if (here === 0 && t - age > 512 && !seen()) { age = Math.floor(t / 512) * 512; u.uWave.value.x = -99 }
       since += dt
       if (!stage.always) { if (form === 0) { if (here > .95 && t > stage.free && !stage.who && (m.gather > .3 || (t > stage.free + 25 && m.hush < .5))) { stage.who = object; form = forms[turn++ % forms.length]; since = 0 } }
         else if (since > 11 || (since > 5 && m.release > .3) || !inside) { form = 0; since = 0; stage.who = null; stage.free = t + 30 + 25 * random() } }
