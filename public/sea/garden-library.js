@@ -9,7 +9,7 @@ const ALONG = [[0, .55, 1], [0, .2, .62, 1], [0, .1, .26, .55, .95, 1]]
 export function book(m, q, o, v) {
   const us = pick(q, ...ALONG), nu = us.length - 1, nw = pick(q, 1, 2, 4), leaves = pick(q, 1, 2, 3)
   const lay = (X, Y, Z, turn, tilt, size, own) => {
-    const c = cos(turn), s = sin(turn), ct = cos(tilt), st = sin(tilt), part = hash(own, v), off = mix(.075, .03, o)
+    const c = cos(turn), s = sin(turn), ct = cos(tilt), st = sin(tilt), part = own === 1 ? .25 : .75, off = mix(.075, .03, o)
     const at = (x, y, z) => { const y2 = y * ct - z * st, z2 = y * st + z * ct; return [X + (x * c - z2 * s) * size, Y + y2 * size, Z + (x * s + z2 * c) * size] }
     const curve = (u, wide, bend) => { let x = 0, y = 0, a = bend(0); const n = 10; for (let i = 0; i < n; i++) { const g = Math.min(1, Math.max(0, u * n - i)); if (g > 0) a = bend((i + .5) / n); x += sin(a) * wide * g / n; y += cos(a) * wide * g / n } return [x, y, cos(a), sin(a)] }
     // a solid board or a block of pages: it bends, it has thickness, its far edge is round
@@ -62,4 +62,21 @@ export function lamp(m, q, o, v) {
   m.tube(line(pick(q, 3, 5, 8), y => [ax(y), y * h - .05, 0]), line(pick(q, 3, 5, 8), y => .02 + .045 * (1 - y) ** 5), pick(q, 4, 6, 10), () => iron, .3, 0)
   const r = .075; box(m, at, [-r, -.01, -r], [r, .02, r], iron, .3); box(m, at, [-r * .75, .02, -r * .75], [r * .75, .15, r * .75], [.45, mix(.2, 2.3, o), .9, 1], .3, 1.35); box(m, at, [-r * 1.35, .15, -r * 1.35], [r * 1.35, .235, r * 1.35], [.8, 0, .1, .7], .3, .2)
   m.ball(at(0, .25, 0), .02, pick(q, 4, 5, 8), pick(q, 3, 4, 6), () => iron, .3)
+}
+
+// How far the drums have opened the books: a real kick the large ones, a real snare the small ones, and a big moment all of them.
+// A page falls open at the strike and sinks back before the next one. Without added motion `on` stays 0, and the books stand as open as the song makes them.
+export function bookDrums() {
+  const it = {kick: 0, snare: 0, big: 0, on: 0}, to = {kick: 0, snare: 0, big: 0}, at = {kick: -9, snare: -9, big: -9}, was = {kick: 0, snare: 0, big: 0}
+  let last = -1
+  it.step = ({t, dt, music, life}, reduced, cues = []) => {
+    it.on = reduced ? 0 : 1
+    const cue = cues.some(c => c.t > last && c.t <= t && t - c.t < .12), now = {kick: music.beat && music.hitKick > .3, snare: music.hitSnare > .35, big: cue || !cues.length && music.release > .05}
+    for (const k in to) {
+      if (now[k] && !was[k] && life > .15 && t - at[k] > (k === "big" ? 2 : .16)) { to[k] = 1; at[k] = t }
+      was[k] = now[k]; it[k] += (to[k] - it[k]) * (1 - Math.exp(-dt * (k === "big" ? 9 : 25))); to[k] *= Math.exp(-dt * (k === "big" ? .5 : 5))
+    }
+    last = t
+  }
+  return it
 }
