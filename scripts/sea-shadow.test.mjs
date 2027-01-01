@@ -51,7 +51,7 @@ test("a caster can use its own geometry without changing the visible picture", (
     assert.deepEqual(tops.map(([level]) => level), [6, 4])
     handles.clear(); shadow.draw({n: 15}); shadow.draw({n: 17}); shadow.draw({n: 19}); shadow.draw({n: 21})
     assert.deepEqual(tops.map(([level]) => level).sort(), [4, 4, 6, 6])
-    // The layer over WebGPU (gpu/layer.js) knows a shadow by its smaller copies, in 16-bit numbers too, and never draws one with a gap
+    // A shadow is known by its smaller copies, in 16-bit numbers too, and never drawn with a gap
     const plain = createShadow({THREE, camera, renderer: {...renderer, extensions: {has: () => false}}, water, quality: {name: "phone"}, pace: createPace({phone: true})}, scene)
     try { for (const {target: {texture}} of plain.maps) { assert.equal(texture.type, THREE.HalfFloatType); assert.ok(texture.generateMipmaps && texture.minFilter === THREE.LinearMipmapLinearFilter) } } finally { plain.dispose() }
   } finally { shadow.dispose() }

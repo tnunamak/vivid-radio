@@ -59,10 +59,8 @@ export const fits = {
   keep(store, scale, at, plain = 0, steady = false, comparedMs = 0) { try { store.setItem(this.key, JSON.stringify({scale, at, plain, steady, comparedMs})) } catch { /* private window: found out again next time */ } },
 }
 
-const SMALLEST = .3 // as in pace.js. For a card of which nothing is known (gpu/jobs.js)
 // Two draws may overlap; a third waits. A missed poll is not a finished draw.
-// firm: whoever answers true watches the card himself. Then an old draw is no finished one either, and nothing more is sent until it is.
-export function createPictureQueue(finished, firm = () => false) {
+export function createPictureQueue(finished) {
   const waiting = []; let previous = null, signalled = false
   return {
     get size() { return waiting.length },
@@ -71,7 +69,7 @@ export function createPictureQueue(finished, firm = () => false) {
       let card = null
       while (waiting.length) {
         const done = ready(waiting[0].mark)
-        if (!done && (firm() || now - waiting[0].at <= 2000)) break
+        if (!done && now - waiting[0].at <= 2000) break
         const {mark, at, pixels, behind, dark} = waiting.shift(), ms = behind && previous !== null ? now - previous : now - at
         // We poll after flushing and before adding the new mark. Only a still-pending
         // predecessor rules out a gap waiting for the page to submit this picture.
@@ -89,16 +87,10 @@ export function createPictureQueue(finished, firm = () => false) {
 }
 
 /** One mistake somewhere in the world must not stop the picture for good. After each it goes on with the next picture; when it happens again and again, more
- * than `most` times within ten seconds, there is no picture worth keeping, and `over` hands the page to the usual world. One that is `sure` to come back with each picture does so at once. */
-export function createFaults({say, over, most = 12, sure = () => false}) {
+ * than `most` times within ten seconds, there is no picture worth keeping, and `over` hands the page to the usual world. */
+export function createFaults({say, over, most = 12}) {
   const at = []; let told = 0
-  return (error, now) => { if (sure(error)) { over(error); return false } while (at.length && now - at[0] > 1e4) at.shift(); at.push(now); if (told++ < 5) say(error); if (at.length <= most) return true; over(); return false }
-}
-
-/** The door to WebGPU (gpu/open.js), or one word about why it stays shut. Its file, the card's answer and the other files have `ms` together. What comes later is not looked at. */
-export async function gpuDoor(load, given, ms = 15000) {
-  let clock, over = false; const late = new Promise((_, no) => { clock = setTimeout(() => { over = true; no({kind: "slow"}) }, ms) })
-  try { return await Promise.race([load().then(m => over || m.openGpu(given)), late]) } catch (e) { return {on: false, kind: e?.kind ?? "files"} } finally { clearTimeout(clock) }
+  return (error, now) => { while (at.length && now - at[0] > 1e4) at.shift(); at.push(now); if (told++ < 5) say(error); if (at.length <= most) return true; over(); return false }
 }
 
 /** One place per picture, using the existing scene's state. Packed order: plane, portal, drawn, dive, open sea. */
@@ -115,7 +107,7 @@ export function picturePlace(water, post) {
 // Numeric owner codes keep each pace row inside the station's existing record limits.
 const WARM_OWNERS = ["other", "sky", "light", "post", "director", "dive", "hand", "pulse", "hero", "garden", "life", "motes", "figure", "geometry", "morph", "portal", "dream", "song", "kit", "temple"]
 const shortName = s => typeof s === "string" && /^[0-9a-f]{8}$/.test(s)
-export function createReport({store, post, stoppable = () => true, clock = () => performance.now(), about = {}, card = () => {}, hex = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("")}) {
+export function createReport({store, post, stoppable = () => true, clock = () => performance.now(), about = {}, hex = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("")}) {
   const key = "jj-sea-quiet", visit = hex(), sums = {}, samples = {}, intervals = [0, 0, 0, 0], steps = [0, 0, 0, 0, 0], calls = [0, 0, 0], triangles = [0, 0, 0], places = [0, 0, 0, 0, 0], links = [0, 0, 0, 0, 0]; let quiet = false, n = 0, events = [], count = 0, worst = 0, since = clock(), size = 0, told = false, sawCanvas = false
   try { quiet = store?.getItem(key) === "1" } catch { /* private window */ }
   const linkWaits = [], warmRuns = [], programNames = new WeakMap(), waited = new WeakSet()
@@ -152,7 +144,7 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
       say("pace", {pictures: count, worst: Math.round(worst), pixels: rows.length === 1 ? rows[0][0] : undefined, ...averages,
         intervals: intervals.slice(), stepCounts: steps.slice(), sizes: rows, queued, pageMs: page.length ? [percentile(.5), percentile(.95)] : undefined,
         drawCalls: renderSummary(calls), triangles: renderSummary(triangles), mainTriangles: renderSummary(main), shadowTriangles: renderSummary(shadows),
-        places: places.some(x => x) ? places.slice() : undefined, links: links.some(x => x) ? links.slice() : undefined, webgpu: card(),
+        places: places.some(x => x) ? places.slice() : undefined, links: links.some(x => x) ? links.slice() : undefined,
         linkWaits: linkWaits.length ? linkWaits.splice(0) : undefined, linkOmitted: linkOmitted || undefined,
         warmRuns: warmRuns.length ? warmRuns.splice(0) : undefined, warmOmitted: warmOmitted || undefined})
       linkOmitted = warmOmitted = 0
@@ -406,20 +398,18 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   let sketch = createSketchLink({dawn: light, sketch: window.__seaSketch, reduced: reduced.matches}) // the drawing on it, which the first picture takes over from
   const drums = () => { if (!sketch || !rows || audio.paused || audio.seeking) return; const at = audio.currentTime, now = performance.now(), list = []; for (let i = Math.max(0, Math.ceil(at * HZ)), end = Math.min(rows.length, i + 30 * HZ); i < end; i++) if (rows[i].beat) list.push({at: now + (i / HZ - at) * 1000, size: .35 + .65 * Math.min(1, rows[i].hitKick || 0)}); sketch.beats(list) }
   const clearDrums = () => sketch?.beats([]), unlinkDrums = linkSketchDrums(audio, clearDrums, drums)
-  const search = new URLSearchParams(location.search).get("gpu"), here = ["localhost", "127.0.0.1"].includes(location.hostname), tries = here && (search === "1" || search === "careful") // ?gpu=
-  const adapter = tries ? null : adapterOf(navigator.gpu) // whoever tries WebGPU asks for it himself, and leaves a note before (gpu/note.js). For all others: the question may cost the chip a moment, so it is put while the page still waits for the score and nothing moves
+  const adapter = adapterOf(navigator.gpu) // the question may cost the chip a moment, so it is put while the page still waits for the score and nothing moves
   await Promise.race([follow() ?? 0, new Promise(done => setTimeout(done, 4000))])
   const heard = Math.round(performance.now())
   const old = $("abyss"), place = () => audio.currentTime || 0, since = n => rows ? rows.slice(Math.max(0, Math.round(n * HZ))) : []
   let world = null, canvas = null, offset = 0, frameId = 0, building = false, arriving = false, resting = false, restBy = 0 /* a device that is still busy with the rest by then is judged all the same */, opened = () => {}, barred = () => {}, since0 = 0, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, cut = false, lost = false
   const store = (() => { try { return localStorage } catch { return null } })()
   scale = fits.read(store, Date.now()); let fit = scale, comparedMs = fits.comparedMs(store, scale), steady = fits.steady(store, Date.now()), plain = fits.plain(store, Date.now()); weak ||= plain > 0
-  let jobs = () => {} // what the report says about the jobs for the card, while the sea is drawn through WebGPU
-  const report = createReport({store, card: () => jobs(), about: {wide: innerWidth, high: innerHeight, density: devicePixelRatio || 1, cores: navigator.hardwareConcurrency ?? 0, memory: navigator.deviceMemory ?? 0, weak},
+  const report = createReport({store, about: {wide: innerWidth, high: innerHeight, density: devicePixelRatio || 1, cores: navigator.hardwareConcurrency ?? 0, memory: navigator.deviceMemory ?? 0, weak},
     stoppable: () => $("tune")?.style.display === "none", // the welcome covers the settings until somebody listens
     post: text => fetch("/play/api/trace", {method: "POST", headers: {"content-type": "application/json"}, body: text, keepalive: true}).catch(() => {})})
-  adapter?.then(answer => report.say("webgpu", answer))
-  const ahead = tries || !store ? null : createAhead({worker: window.__seaAhead, flags: store, nameOf, say: report.say}) // what this browser did not keep is built first in the next visit
+  adapter.then(answer => report.say("webgpu", answer))
+  const ahead = !store ? null : createAhead({worker: window.__seaAhead, flags: store, nameOf, say: report.say}) // what this browser did not keep is built first in the next visit
   let shown = "", before = [] // the recording whose opening is already remembered, and what had been seen before it
   const remember = () => { if (id && world.record) { shown = id; before = world.record.history; seen.keep(store, world.record.next) } }
 
@@ -448,7 +438,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (pending?.length) linkingCanvas = canvas
     const gl = canvas.getContext("webgl2"), mark = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl?.flush()
     let ready = false; const from = performance.now()
-    for (let i = 0; i < 500 || gl?.webgpu; i++) { // through WebGPU a card that is late gets nothing more. The layer knows when it is too late (gpu/jobs.js)
+    for (let i = 0; i < 500; i++) {
       // A timer in a hidden tab may take a second per link. Give the page a
       // turn between submissions, still waiting for the card before the next.
       if (small === "rest" && document.hidden && globalThis.scheduler?.postTask) await scheduler.postTask(() => {}, {delay: i ? 12 : 0})
@@ -479,7 +469,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   } }
   const chipOf = gl => { const more = gl.getExtension("WEBGL_debug_renderer_info"); return gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER) }
   const measure = () => { // the picture's size: what the window shows, and no more dots than this device bears
-    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), k = Math.min(devicePixelRatio || 1, Math.sqrt((weak ? 700000 : 1500000) * (webgpu?.on && webgpu.careful ? SMALLEST : scale) / (w * h)))
+    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), k = Math.min(devicePixelRatio || 1, Math.sqrt((weak ? 700000 : 1500000) * scale / (w * h)))
     return [Math.round(w * k / 2) * 2, Math.round(h * k / 2) * 2]
   }
   const fitCanvas = (sea, target) => {
@@ -495,59 +485,45 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     canvas = next === old ? null : next
     if (last !== old && next !== old) last.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
   }
-  // ?gpu=1: the same sea through WebGPU (gpu/open.js). ?gpu=careful: with small jobs and a small picture, as always on a phone. When it fails there, the same picture is built once more with WebGL 2. The report hears one word about why, and how far it had come.
-  // Closed for visitors: the carving of the far distance (surface.js) hung a graphics chip through it (Dec 27). Only a page served from this very computer may still try.
-  const webgpu = tries ? await gpuDoor(() => import("./gpu/open.js"), {store, failed: () => stop(), ...(search === "careful" && {careful: true})}) : search === "1" ? {on: false, kind: "closed"} : null, ruled = failed
-  const leftGpu = () => report.say("fault", {what: "webgpu " + webgpu.kind, ...webgpu.told}); if (webgpu && !webgpu.on) leftGpu(); else if (webgpu) jobs = () => webgpu.on ? webgpu.jobs : undefined
-  let current = null, leaving = false, stumble = null, turn = 0, opening = true, gone = null // gone: the canvas whose picture was lost while somebody was in a game. The sea is built again when they come home, and later word about the same canvas changes nothing. turn: which build the page waits for. opening: whoever mounted the sea still waits for its first picture
-  failed = lasting => { if (!webgpu?.on && !leaving) ruled(lasting) }
+  let turn = 0, opening = true, gone = null // gone: the canvas whose picture was lost while somebody was in a game. The sea is built again when they come home, and later word about the same canvas changes nothing. turn: which build the page waits for. opening: whoever mounted the sea still waits for its first picture
   async function build() {
     const mine = ++turn
-    try { return await (current = make(webgpu?.on, () => mine !== turn)) }
-    catch (error) { if (leaving || mine !== turn) return; if (!webgpu?.on || lost) throw error; refuse(error); return build() }
-  }
-  const refuse = why => { webgpu.refuse(why); leftGpu() }
-  function leaveGpu() {
-    if (leaving) return; leaving = true; refuse(stumble ?? "the picture was lost"); clearPictures(); building = true
-    world?.dispose(); world = null; doors?.lost(); river?.lost() // its last picture stays, and whatever waited for the next one goes on and ends
-    // The build that was under way ends by itself. If it does not within five seconds, nobody waits for it, and it can show nothing any more.
-    Promise.race([current, new Promise(done => setTimeout(done, 5000))]).catch(() => {}).then(() => { leaving = arriving = resting = false; if (lost) return; if (later()) return wake() // in a game: the sea is built when they come home
-      build().then(wake, error => { if (opening) return barred(error); fall(); wake() }) })
+    try { return await make(() => mine !== turn) }
+    catch (error) { if (mine !== turn) return; throw error }
   }
   // Whoever is in a game plays on, whatever happens to the sea behind it.
-  const inGame = () => !webgpu?.on && !!(doors?.held || doors?.inside)
-  function later() { if (lost || leaving || !inGame()) return false; gone = canvas; resting = arriving = building = false; clearPictures(); doors.lost(); river?.lost(); return true }
+  const inGame = () => !!(doors?.held || doors?.inside)
+  function later() { if (lost || !inGame()) return false; gone = canvas; resting = arriving = building = false; clearPictures(); doors.lost(); river?.lost(); return true }
   const fall = () => { if (!later()) stop() }
   const missing = () => !!gone && gone === canvas
-  async function make(gpu, over) {
+  async function make(over) {
     building = true; clearPictures(); const seed = id ? parseInt(id.slice(0, 8), 16) >>> 0 : visit
     const [width, height] = measure(), next = document.createElement("canvas")
     next.setAttribute("aria-hidden", "true")
     world?.dispose(); world = null; doors?.lost(); river?.lost() // its last picture stays on the page meanwhile, and its memory is free for the next
     let made, noticed = false, kept = false
     const asleep = () => {
-      if (gpu || !kept || canvas !== next) return false
+      if (!kept || canvas !== next) return false
       if (gone === next) return true
       if (building && inGame()) { gone = next; return true } // the next sea is on its way already
       return later()
     }
     const dropped = () => { if (asleep()) return; if (!noticed && !lost && !over() && !inGame() && (!kept || canvas === next)) failed(true); noticed = true }
-    const pause = breather(next, () => made?.renderer.info.programs, dropped, p => made.guest(p), report.linked, gpu ? undefined : (ms, pending) => { report.linkWait(ms, pending); ahead?.waited(ms, pending, next.getContext("webgl2")) }), breathe = async small => { await pause(small); if (gpu) await webgpu.wakes() }, key = id, planned = !!rows, from = place()
-    if (gpu) await webgpu.give(next)
+    const breathe = breather(next, () => made?.renderer.info.programs, dropped, p => made.guest(p), report.linked, (ms, pending) => { report.linkWait(ms, pending); ahead?.waited(ms, pending, next.getContext("webgl2")) }), key = id, planned = !!rows, from = place()
     // Before Listen the song is paused, but the jellyfish is already
     // swimming. Only a hidden page can spend whole frames preparing it.
     const last = canvas, idle = last ? null : () => document.hidden
-    made = await openSea({canvas: next, width, height, scale, steady, comparedMs, work: (...words) => { if ((words[0] === "shader" || words[0] === "warm") && kept && world === made) preparedAgo = 0; return report.work(...(gpu ? words.slice(0, 3) : words)) }, warmTime: gpu ? undefined : (who, cold, draw) => { const at = performance.now(); try { return draw() } finally { report.warmed(who, cold, performance.now() - at) } }, idle, covered: () => $("tune")?.style.display !== "none" /* the welcome lies over the picture */, quality: weak ? "phone" : "strong",
+    made = await openSea({canvas: next, width, height, scale, steady, comparedMs, work: (...words) => { if ((words[0] === "shader" || words[0] === "warm") && kept && world === made) preparedAgo = 0; return report.work(...words) }, warmTime: (who, cold, draw) => { const at = performance.now(); try { return draw() } finally { report.warmed(who, cold, performance.now() - at) } }, idle, covered: () => $("tune")?.style.display !== "none" /* the welcome lies over the picture */, quality: weak ? "phone" : "strong",
       seed, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : [seen.today(), ...seen.read(store)], doors: games?.parts}, breathe) // the same song built again opens the same way
     if (lost || over()) { made.dispose(); return }
     report.say("made", {heard, ...(!key && {seed})}); // never the number of a song: a report names none
     const at = place(), firstRows = rows, firstIndex = Math.round(at * HZ); made.shift(from - at) // the song went on while the sea was built
     const present = async () => { // onto the page with it
       const check = () => {
-        if (lost || leaving || over()) throw Error("Another picture is already on show or on its way")
+        if (lost || over()) throw Error("Another picture is already on show or on its way")
         if (made.renderer.getContext().isContextLost()) { dropped(); throw Error("The graphics card dropped the picture") }
       }
-      check(); ahead?.enough(); if (gpu) await webgpu.whole(() => made.draw()); else made.draw(); await breathe(); check()
+      check(); ahead?.enough(); made.draw(); await breathe(); check()
       fitCanvas(made, next) // the phone can turn while the first picture is being prepared
       next.id = "abyss"; showCanvas(next); if (!last && sketch && !sketch.open(made)) sketch = null
       made.draw(); check() // a canvas that joins the page starts empty
@@ -555,17 +531,17 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       report.canvas(made.renderer.getContext().getContextAttributes()?.preserveDrawingBuffer); doors?.built(made, next); river?.built(made, next)
       world = made; kept = true; offset = at - made.frame.t; changed = key !== id || !!rows && !planned; building = false; resetMotionClock(); scoreRows.reset(firstRows, firstIndex);
       recordCalm(performance.now(), true)
-      openingMotion = !last && !gpu && !made.renderer.getContext().getExtension("KHR_parallel_shader_compile") ? createSlowOpening() : null; firstPictureAt = performance.now(); if (!gpu && !calmTrace) calmTrace = {motion: openingMotion, at: firstPictureAt, why: last ? "other" : openingMotion ? "wait" : "parallel"}; realFrame = firstPictureAt; openingSong = id; preparedAgo = Infinity; remember(); opened(); wake()
+      openingMotion = !last && !made.renderer.getContext().getExtension("KHR_parallel_shader_compile") ? createSlowOpening() : null; firstPictureAt = performance.now(); if (!calmTrace) calmTrace = {motion: openingMotion, at: firstPictureAt, why: last ? "other" : openingMotion ? "wait" : "parallel"}; realFrame = firstPictureAt; openingSong = id; preparedAgo = Infinity; remember(); opened(); wake()
       const gl = made.renderer.getContext()
       const since = !last && light?.dataset?.since
       report.say("lead", {chip: String(chipOf(gl)).slice(0, 120), parallel: !!gl.getExtension("KHR_parallel_shader_compile"),
-        ...(since && {dawnMs: Math.round(performance.now() - since)}), ...(gpu && webgpu.told)})
+        ...(since && {dawnMs: Math.round(performance.now() - since)})})
     }
     // The first time, the lead swims as soon as it can, and the world grows round it. Later there is a whole picture to keep until the next.
     arriving = !last
     try { await made.begin(firstRows?.[firstIndex] ?? SILENCE, breathe, last ? undefined : present, last ? undefined : (what, more) => { if (what === "stepped") return sketch?.stepped(made); if (what === "joined") sketch?.close(); report.say(what, more) }); if (last) await present() }
     catch (error) { if (!kept) made.dispose(); throw error } // it never came onto the page, so nothing else lets it go
-    if (leaving || over()) return
+    if (over()) return
     arriving = false; cut = true; since0 = 0; report.part(); report.say("whole") // cut: the phone may have been turned meanwhile
     resting = !last; restBy = performance.now() + 15000
     const settled = () => { if (world === made) { ahead?.rest(); resting = false; report.part(); report.say("rest"); match(made) } }
@@ -580,8 +556,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (world && world === rests) river?.rested(world, canvas)
   }
   function stop(recover = true) { // the usual world takes over
-    if (lost || leaving) return
-    if (webgpu?.on) return leaveGpu()
+    if (lost) return
     lensRow.hidden = false; window.jamFilmReady = false; sketch?.leave(); sketch = null; clearLight()
     clearTimeout(timer); id = ""
     for (const event of ["playing", "emptied", "loadedmetadata"]) audio.removeEventListener(event, follow)
@@ -589,7 +564,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     unlinkDrums()
     lost = true; arriving = false; building = false; clearPictures(); hint?.remove(); back.remove(); ring.remove(); onward.remove(); ways.innerHTML = oldWays; delete window.__sea; cancelAnimationFrame(frameId)
     // Whatever goes wrong in a game or in the match, the page gets its own picture back.
-    try { doors?.dispose() } finally { doors = null; try { river?.dispose() } finally { if (canvas) showCanvas(old); webgpu?.close?.(); world?.dispose(); world = null; if (recover) fallback() } }
+    try { doors?.dispose() } finally { doors = null; try { river?.dispose() } finally { if (canvas) showCanvas(old); world?.dispose(); world = null; if (recover) fallback() } }
   }
 
   const clock = createWorldClock()
@@ -692,13 +667,12 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   let shapeTimer = 0, fresh = false, busy = false
   addEventListener("resize", () => { clearTimeout(shapeTimer); shapeTimer = setTimeout(() => { cut = true; wake() }, 250) }) // the page fits the picture at once; its true size follows
 
-  const pictures = createPictureQueue(report.finished, () => !!webgpu?.on); let poll = 0, card = 0, sample = null, moving = 0, walked = 0, owed = false, ticks = 0, pictured = false
+  const pictures = createPictureQueue(report.finished); let poll = 0, card = 0, sample = null, moving = 0, walked = 0, owed = false, ticks = 0, pictured = false
   const clearPictures = () => { clearTimeout(poll); poll = 0; const gl = world?.renderer.getContext(); pictures.clear(mark => gl?.deleteSync(mark)); card = 0; sample = null; ticks = 0; pictured = false }
   const settled = gl => { const observation = pictures.settle(performance.now(), mark => gl.getSyncParameter(mark, 37140) === 37145, mark => gl.deleteSync(mark)); if (observation !== null) card = sample = observation }
   // Poll between display ticks too; never count two coalesced signals as a zero-time picture.
   const ask = gl => { if (poll || !pictures.size) return; poll = setTimeout(() => { poll = 0; if (building || lost || world?.renderer.getContext() !== gl) return; settled(gl); if (!lost) ask(gl) }, 3) }
-  // A call that the layer cannot carry comes back with every picture, so it is left at once. What else goes wrong there is told in one word too.
-  const goOn = createFaults({sure: error => webgpu?.on && !!error?.kind, over: error => { stumble = error?.kind ? error : null; stop() }, say: error => { console.warn("[jam] the sea stumbled", error); report.say("fault", {what: webgpu?.on ? "webgpu other" : String(error?.message ?? error).slice(0, 100)}) }})
+  const goOn = createFaults({over: () => stop(), say: error => { console.warn("[jam] the sea stumbled", error); report.say("fault", {what: String(error?.message ?? error).slice(0, 100)}) }})
   function frame(now) { try { picture(now) } catch (error) { if (!lost && goOn(error, now)) wake() } }
   function picture(now) {
     frameId = 0
@@ -707,7 +681,6 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (doors?.inside || missing() && inGame()) { endOpening(); resetMotionClock(); resetRows(); ticks = 0; pictured = false; wake(); return }
     if (missing()) { build().then(wake, fall); return }
     if (!world) return // the first build has yet to begin, and it wakes the page itself
-    if (webgpu?.on && !webgpu.awake) { webgpu.wakes().then(wake, () => {}); return } // the page was hidden, and the note is not on the disk again yet
     const gl = world.renderer.getContext()
     settled(gl); if (lost) return
     if (pictured) ticks++
@@ -722,7 +695,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       move = openingMotion.next(Math.max(0, now - firstPictureAt), {
         stop, pending: resting && world.frame.t > 3.2 /* the opening shot is over: slower, it would only keep the world dark for longer. Then until nothing is left but what the song has not chosen */, playing: !audio.paused,
         hand: !!world.hand?.taken || !!world.hand?.finger.down || !!world.frame.steer /* now, not once before: a visitor who looked round early still gets the calm */,
-        eligible: !changedSong && !reduced.matches && !document.hidden && !river?.on && !webgpu?.on && !window.drawJamFilm
+        eligible: !changedSong && !reduced.matches && !document.hidden && !river?.on && !window.drawJamFilm
       })
     }
     recordCalm(now)
@@ -771,18 +744,18 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       // picture clear of all links earns another minute, even across fences.
       linkingSince = linking(world.renderer.info.programs) ? linkingSince ?? began : null
       const occupied = !!window.drawJamFilm || linkingSince !== null && began - linkingSince < 60000
-      const pace = world.pace, fixed = !!webgpu?.on && webgpu.careful, verdict = world.spare(since0, sample, occupied || busy || arriving || resting && began < restBy || calm /* pictures of the calm say nothing about the size to keep */), word = fixed && verdict !== "hopeless" ? "" : verdict; // fixed: that size is not chosen, and nothing is learned from it
+      const pace = world.pace, word = world.spare(since0, sample, occupied || busy || arriving || resting && began < restBy || calm /* pictures of the calm say nothing about the size to keep */)
       busy = occupied; sample = null; since0 = 0; owed = false
       if (word === "hopeless") { failed(); fall(); wake(); return } // it may be slow, but not a slide show
       if (word && !weak && pace.card > 70) { weak = true; plain = Date.now(); scale = 1; fits.keep(store, fit = 1, Date.now(), plain); again(); return } // simpler water, once. That does take a new world
       if (word) { scale = pace.scale; cut = true; report.say("size", {scale: Math.round(scale * 100) / 100}) }
-      if (!fixed && !pace.trying && (scale !== fit || steady !== pace.steady || comparedMs !== pace.comparedMs)) { fit = scale; steady = pace.steady; comparedMs = pace.comparedMs; fits.keep(store, fit, Date.now(), plain, steady, comparedMs) }
+      if (!pace.trying && (scale !== fit || steady !== pace.steady || comparedMs !== pace.comparedMs)) { fit = scale; steady = pace.steady; comparedMs = pace.comparedMs; fits.keep(store, fit, Date.now(), plain, steady, comparedMs) }
     }
     wake()
   }
   function wake() { if (!frameId && !lost && !building && !document.hidden) frameId = requestAnimationFrame(frame) }
   const prepares = () => { if (!missing()) world?.wakePreparation(!document.hidden) }
-  document.addEventListener("visibilitychange", () => { if (webgpu?.on && !webgpu.awake) webgpu.wakes().then(prepares, () => {}); else prepares(); if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } endOpening(); resetMotionClock(); resetRows(); pictures.rest(); card = 0; sample = null; if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
+  document.addEventListener("visibilitychange", () => { prepares(); if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } endOpening(); resetMotionClock(); resetRows(); pictures.rest(); card = 0; sample = null; if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
   addEventListener("jam:world-wake", wake)
   try { await new Promise((ok, no) => { opened = () => { opening = false; ok() }; barred = no; build().catch(error => world ? fall() : no(error)) }) }
   catch (error) { stop(false); throw error }
