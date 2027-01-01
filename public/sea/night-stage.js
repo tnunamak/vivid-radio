@@ -17,7 +17,7 @@
 import {createDim, createHole} from "./night-stage-hole.js"
 import {createGuest} from "./night-stage-guest.js"
 import {createRiver} from "./night-stage-river.js"
-import {IN, OUT, STOP, WIDEN, clear, createPlace} from "./night-place.js"
+import {IN, OUT, STOP, WIDEN, clear, createPlace, createSwing} from "./night-place.js"
 
 /** The worlds. Another one is one more line. tint: the light its opening gives far off, linear. heart: where in its picture (-1..1) its main thing stands, which is then in the middle of
  *  the small opening. light: what shines on the lead in there, if the world does not say so itself (`light` below). */
@@ -81,6 +81,7 @@ export const EVERY = 2 // one song in so many has one
 /** For films and tests. at: seconds of frame.t when the opening appears, whatever the song does; name: which world, also one that is not in the list. */
 export const TEST = {at: null, name: null, calm: null /* true, false: whether its shaders are built with regard for a phone that stops for each; by itself only without `at` */}
 
+const LOOK = 12 * Math.PI / 180 // no more than this the lens looks down as it comes to a gate: else one sees bare floor or empty water
 const STAND = 45 // seconds a place is left standing at the most
 export const FAR = 124, WAY = 30, BEFORE = 10.5, REST = 12, MOST = 25, HOME = 84, BACK = 11, PREPARE = 24 // metres to the opening; seconds of the way there, inside before the release, and after it at least and at most; metres and seconds of the way back; seconds to make a world ready
 const LIVE = .7 // of the picture's size, while it is seen through the opening: inside it is whole
@@ -101,7 +102,7 @@ export function chooseCue(cues, ends, t, lead = WAY + BEFORE + PREPARE) {
 export function create(ctx) {
   if (!ON) return {object: new ctx.THREE.Group(), step() {}, draw() {}, dispose() {}}
   const {THREE, renderer, camera, water, post, quality, random, reduced, seed} = ctx, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
-  const hole = createHole(THREE, water), dim = createDim(THREE, renderer), object = new THREE.Group(), u = hole.u; const site = createPlace(THREE); object.add(hole.sheet, hole.plug, site.sheet); const river = createRiver({THREE, quality}); object.add(river.object)
+  const hole = createHole(THREE, water), dim = createDim(THREE, renderer), object = new THREE.Group(), u = hole.u; const site = createPlace(THREE), swing = createSwing(THREE); object.add(hole.sheet, hole.plug, site.sheet); const river = createRiver({THREE, quality}); object.add(river.object)
   const some = reduced ? WORLDS.filter(w => !w.whirls) : WORLDS // whoever has asked for less motion is spared the worlds that turn over whole
   const phase = Math.floor(random() * EVERY), turn = Math.floor(random() * 997), way = reduced ? WAY + 6 : WAY
   const night = water.night = {state: "away", name: null, at: null, k: 0, guest: null, veil: 0 /* 1 as she comes home, 0 twelve seconds later: how much of the sea's large forms is still dark water */, bare: false /* for a measurement: the plain sea at this moment */, paid: 0, spared: 0 /* and the pixels of this picture drawn for the opening alone, and those of the sea left out behind it */,
@@ -226,19 +227,17 @@ export function create(ctx) {
 
   // The lens on the way: behind the lead, she low in the picture and the opening above her, so both are always seen.
   function lens(dt, {position: P}) {
-    const want = night.state === "away" || night.state === "closing" || night.state === "stays" && age > OUT + 5 ? 0 : smooth(.3, reduced ? 9 : 6.5, night.state === "approach" ? age : 99) * (1 - clamp(water.free ?? 0)); hold += clamp(want - hold, -dt / 5, dt / 2); if (hold <= 0) return
+    const want = night.state === "away" || night.state === "closing" || night.state === "stays" && age > OUT + 5 ? 0 : smooth(.3, reduced ? 9 : 6.5, night.state === "approach" ? age : 99) * (1 - clamp(water.free ?? 0)); hold += clamp(want - hold, -dt / 5, dt / 2); if (hold <= 0) return swing.free()
     const k = hold * hold * (3 - 2 * hold), tall = clamp((1 - camera.aspect) / .54), tan = Math.tan(camera.fov * Math.PI / 360), inside = night.state === "inside", ease = Math.min(1, dt * (reduced ? 1 : 2)); near += ((inside ? 1 : smooth(.45, 1, look.full)) - near) * ease
     const d = mix(8.5, 10.5, tall) + (apartBy += ((inside && parting < 0 ? 5 : 0) - apartBy) * Math.min(1, dt * .3)), sway = reduced ? 0 : .12 * Math.sin(t * .09)
     const hx = mix(-.06, 0, near), hy = mix(mix(.10, .24, tall), 0, near), lx = mix(.26, .14, tall) + sway, ly = mix(-.30, -.40, tall)
-    if (inside || night.state === "stays") a.copy(along); else { a.subVectors(at, stood); if (place) a.y += 13 * smooth(25, 110, a.length()); /* far off the whole of it, near by its gate */ a.normalize() }
+    if (inside || night.state === "stays") a.copy(along); else { a.subVectors(at, stood); if (place) a.y += 13 * smooth(25, 110, a.length()); /* far off the whole of it, near by its gate */ const far = a.length(); a.normalize(); if (place) { const least = -Math.sin(mix(1.2, LOOK, smooth(48, 24, far))); if (a.y < least) a.setY(0).setLength(Math.sqrt(1 - least * least)).setY(least) } }
     if (hold < .02) camera.getWorldDirection(gaze)
     const off = gaze.angleTo(a), most = reduced ? .18 : .42; speed += (Math.min(most, off * 1.1) - speed) * Math.min(1, dt * 2); if (off > 1e-4) gaze.lerp(a, Math.min(1, speed * dt / off)).normalize() // it goes round like something with weight
     b.crossVectors(gaze, up).normalize(); c.crossVectors(b, gaze)
     a.copy(gaze).multiplyScalar(-d).addScaledVector(b, (hx - lx) * tan * camera.aspect * d).addScaledVector(c, (hy - ly) * tan * d) // from the lead to the lens
-    const own = b.subVectors(camera.position, P), l0 = own.length(), l1 = a.length(); own.divideScalar(l0); a.divideScalar(l1)
-    q.setFromUnitVectors(own, a); q2.identity().slerp(q, k); own.applyQuaternion(q2); camera.position.copy(P).addScaledVector(own, Math.exp(mix(Math.log(l0), Math.log(l1), k)))
-    b.copy(camera.position).add(gaze); q.setFromRotationMatrix(m4.lookAt(camera.position, b, up)); q.multiply(q2.setFromEuler(new THREE.Euler(-Math.atan(hy * tan), Math.atan(hx * tan * camera.aspect), 0, "YXZ")))
-    camera.quaternion.slerp(q, k); camera.updateMatrixWorld()
+    const far = a.length(); a.divideScalar(far); q.setFromRotationMatrix(m4.lookAt(c.set(0, 0, 0), gaze, up)); q.multiply(q2.setFromEuler(new THREE.Euler(-Math.atan(hy * tan), Math.atan(hx * tan * camera.aspect), 0, "YXZ")))
+    swing.move(camera, P, a, far, q, k)
   }
 
   // A world has one great moment. A real song breathes and lets go many times before it, and a world that heard all of that would be over when the moment comes.
@@ -283,7 +282,7 @@ export function create(ctx) {
       if (water.match === lent?.mine) water.match.aim = {x: P.x + along.x * 3, y: P.y + along.y * 3, z: P.z + along.z * 3, way: {x: along.x, y: along.y, z: along.z}}
     } else if (night.state === "approach") {
       // There in time: the further behind, the quicker, within what she can swim.
-      a.subVectors(at, P); if (place) a.y -= 3.4 * smooth(70, 25, a.length()) /* the lens is over her, and it is to pass the gate in the middle */; const far = a.length(); a.divideScalar(far); along.lerp(a, dt * 2).normalize()
+      a.subVectors(at, P); if (place) a.y -= 3.4 * smooth(70, 25, a.length()) /* the lens is over her, and it is to pass the gate in the middle */; if (place) a.y *= 1 + .9 * smooth(22, 50, a.length()) /* and she is level with it well before */; const far = a.length(); a.divideScalar(far); along.lerp(a, dt * 2).normalize()
       const stop = place ? STOP : NEAR, left = Math.max(1, due), togo = Math.max(0, stood.distanceTo(at) - stop); if (!place && togo / left > 7.6) over += dt * clamp(Math.log(1 / Math.max(.02, look.full)) / .3 / left, 0, 1.5) // whatever held her up, it opens wider by itself, and she is there in time, not before
       const v = clamp(togo / left, 2, 7.6), real = lead.velocity.dot(along); gain = clamp(gain + (v - real) * dt * .12, .7, 2.2)
       const ask = (clamp(v * gain, .8, 8) + .8) / .9; if (water.match === lent.mine) water.match.aim = {x: P.x + along.x * ask, y: P.y + along.y * ask, z: P.z + along.z * ask, way: {x: along.x, y: along.y, z: along.z}}
