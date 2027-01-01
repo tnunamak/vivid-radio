@@ -14,19 +14,19 @@ vec3 paper(float k){ k=mod(k,6.); return k<.5?vec3(.80,.70,.55):k<1.5?vec3(.74,.
 const vec2 LAMP=vec2(-.62,-.78);
 vec3 lamp(vec3 w){ vec2 q=(w.xz-vec2(-42.,-92.))/vec2(128.,150.); float l=dot(q,q); return vec3(1.,.80,.58)*(.66*exp(-l*.85)+.035)+vec3(.022,.030,.050); }`
 const SHEET = `
-uniform vec4 uFoot,uShape,uPhase,uPop,uShapeB,uPhaseB; uniform vec2 uRing;
+uniform vec4 uFoot,uShape,uPhase,uPop,uShapeB,uPhaseB; uniform vec2 uRing,uInner;
 float pop(float t){ t=max(0.,t); return 1.-exp(-2.7*t)*(cos(4.4*t)+.6136*sin(4.4*t)); }
 float edge(float a,vec4 S,vec4 P){ float m=1.-2.*abs(sin(a*7.+P.z)), n=1.-2.*abs(sin(a*12.+P.w*2.)); return S.x+S.y*(mix(.52*sin(a*4.+P.x)+.42*sin(a*9.+P.y)+.20*sin(a*15.+P.z),.25*sin(a*4.+P.x)+.52*m+.30*n,S.z)+.07*sin(a*37.+P.w)); }
 float zig(float a){ float x=a*${PLEATS.toFixed(1)}/TAU; return abs(fract(x*.5)-.5)*4.-1.; }
 // s outward from the hinge, o in front of the sheet, h up along something that stands at s and leans by rel against the sheet
 vec3 put(float a,float s,float o,float x,float h,float rel,out float psi){ float late=.15+.15*sin(a*3.+uPhase.x)+.06*sin(a*11.+uPhase.y), p=pop(uPop.x-late)*(1.-.07*uRest); psi=uPop.y*p+uPop.z*(.5+.5*sin(a*2.+uPhase.w));
- float b=(s/uShape.x-.45)*(.30*p+uPop.z*1.5); o+=zig(a)*mix(.10,2.1,p)+.18*sin(s*.5+a*9.)*(1.-.5*p); float t=a+uPop.w, c=cos(psi+b), q=sin(psi+b); vec2 rr=vec2(uFoot.y+s*c-o*sin(psi),uFoot.z+s*q+o*cos(psi)); float w=psi+b+rel; rr+=vec2(cos(w),sin(w))*h;
+ float b=(s/uShape.x-.45)*(.30*p+uPop.z*1.5); o+=zig(a)*mix(.10,2.1,p)+.18*sin(s*.5+a*9.)*(1.-.5*p); float t=a+uPop.w, c=cos(psi+b), q=sin(psi+b); vec2 rr=vec2(uFoot.y+s*c-o*sin(psi),uFoot.z+s*q+o*cos(psi)); float w=psi+b+rel; rr+=vec2(cos(w),sin(w))*h; if(s<0.) rr=mix(uFoot.yz,uInner-vec2(0.,.6),-s/14.)-vec2(0.,.3); // inward of the hinge the sheet lies on the ground, as far as the next hinge
  vec3 e=vec3(sin(t),0.,-cos(t)); return vec3(e.x*rr.x,rr.y,e.z*rr.x)+vec3(cos(t),0.,sin(t))*x; }`
 const MAP = `
 float river(float r){ return .27+.30*sin(r*.036+.9)+.10*sin(r*.083+2.); }
 float track(float a){ return 64.+7.*sin(a*3.+.4)+2.5*sin(a*8.); }`
 export const LAND = [COMMON + SHEET + `attribute vec2 aAt; varying vec3 vP; varying vec2 vQ,vS; varying float vPsi;
-void main(){ float s=aAt.y*(uShape.x+uShape.y*1.25), psi; vQ=vec2(aAt.x,s); vP=put(aAt.x,s,0.,0.,0.,0.,psi); vPsi=psi; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); vS=gl_Position.xy/max(.01,gl_Position.w); }`, COMMON + SHEET + MAP + `
+void main(){ float s=aAt.y<0.?-14.*step(.01,uRing.x):aAt.y*(uShape.x+uShape.y*1.25), psi; vQ=vec2(aAt.x,s); vP=put(aAt.x,s,0.,0.,0.,0.,psi); vPsi=psi; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); vS=gl_Position.xy/max(.01,gl_Position.w); }`, COMMON + SHEET + MAP + `
 varying vec3 vP; varying vec2 vQ,vS; varying float vPsi; uniform float uRail;
 // how far outside the cut edge of a sheet that lies a little higher: its shade (x) here, soft by the distance
 float shade(float d,float facing,float gap){ float w=gap*(.55+1.5*max(0.,facing)); return d>0.?0.:exp(d/w*1.5)*(.34+.52*max(0.,facing)+.10*min(0.,facing)); }
@@ -52,12 +52,12 @@ void main(){ float a=vQ.x,s=vQ.y,rho=uFoot.x+s, R=mix(rho,78.,uFold); vec2 e=vec
  if(uRing.x>.05){ float sb=rho-uFoot.w, Eb=edge(a,uShapeB,uPhaseB), sb1=(edge(a+.006,uShapeB,uPhaseB)-Eb)/.006/R, gb=inversesqrt(1.+sb1*sb1), fb=-dot((e-n*sb1)*gb,LAMP); dark=max(dark,1.05*shade(min(0.,(Eb-sb)*gb),fb,3.6+uPop.z*26.)); }
  flat_*=mix(vec3(1.),vec3(.26,.30,.40),sat(dark));
  // light: inside the valley. Lamps burn behind each sheet at the foot of the next; the rest is the cool of the evening that falls in from above, and what comes through the paper
- float up=sat(s/E), high=smoothstep(.12,.75,uRing.x), low=exp(-max(0.,s-6.)/mix(6.5,8.,uLow)); vec3 warm=mix(vec3(1.,.50,.25),vec3(1.,.66,.40),high);
- vec3 dusk=warm*low*(.20+1.05*high)*(.8+.5*uFull*uLit)+vec3(.17,.20,.30)*(.25+.75*up*up)*(.55+.6*high)+warm*(.055+.10*high)*(1.+1.7*cloud+1.4*fibre)*(1.-.4*up);
+ float up=sat(s/E), high=smoothstep(.12,.75,uRing.x), low=exp(-max(0.,s-6.)/mix(6.5,8.,uLow)); vec3 warm=mix(vec3(1.,.52,.26),vec3(1.,.68,.40),high);
+ vec3 dusk=warm*low*(.035+1.5*high)*(.75+.6*uFull*uLit)+vec3(.110,.150,.235)*(.35+.65*up*up)*(.62+.43*high)+warm*(.085*high)*(1.+1.7*cloud+1.4*fibre)*(1.-.4*up);
  dusk*=(1.+side*.13+.24*fibre+.10*cloud)*(1.-.20*crease)*mix(vec3(1.),vec3(.55,.55,.66),dark*.55); dusk*=mix(vec3(1.),vec3(.16,.17,.24),calm(vS));
  vec3 irr=mix(flat_,dusk,uFold); vec3 c=body*irr;
  // foil
- vec2 fq=vec2(dr,rho+uT*mix(.35,3.2,uFold))*.55; fq+=.35*sin(fq.yx*1.7); vec2 cell=floor(fq); vec2 fr=fract(fq); float tri=step(fr.x+fr.y,1.), h=hash(cell+tri*17.3), gl=pow(.5+.5*sin(h*40.+uT*(.5+h)+dot(fq,vec2(.9,.4))),14.);
+ vec2 fq=mix(vec2(dr,rho+uT*mix(.35,3.2,uFold)),q+uT*.2,smoothstep(20.,13.,rho))*.55; fq+=.35*sin(fq.yx*1.7); vec2 cell=floor(fq); vec2 fr=fract(fq); float tri=step(fr.x+fr.y,1.), h=hash(cell+tri*17.3), gl=pow(.5+.5*sin(h*40.+uT*(.5+h)+dot(fq,vec2(.9,.4))),14.);
  vec3 foil=(vec3(.030,.075,.20)*(.45+1.1*h)+mix(vec3(.9,.80,.62),vec3(.55,.70,1.),h)*(gl*1.1+.05))*(irr*1.5+vec3(.012,.018,.03)); foil*=mix(1.,.30,exp(-max(0.,in_)*.8)*(1.-.5*uFold)*(dr<0.?1.:.35)); c=mix(c,foil,wet);
  // the cut edge is bright: there we look on the thickness of the sheet
  float cut=1.-smoothstep(0.,max(.34,px*1.3),d); vec3 er=mix(lamp(vP)*(.95-.55*facing),(vec3(.42,.40,.44)+warm*.25*uLit)*(.35+.9*high)*mix(vec3(1.),vec3(.16,.17,.24),calm(vS)),uFold); c=mix(c,vec3(.95,.88,.76)*er,sat(cut*.85+rim*.55)*(1.-wet*.8));
@@ -67,7 +67,7 @@ void main(){ float cell=floor(iB.x+.5), size=abs(iA.w)*mix(1.28,1.,uFold), psi, 
  float off=mix(.22+.12*hs,iB.z,uFold)*(1.-.92*uSoft), x=position.x*size*sign(iA.w), h=(position.y-${FOOT.toFixed(5)})*size; vec2 m=vec2(0.);
  if(cell==10.){ float w=uT*(.55+.5*uFull)*.9+hs*6.; x=(position.x*cos(w)-(position.y-.5)*sin(w))*size; h=(position.x*sin(w)+(position.y-.5)*cos(w))*size+iB.y; off+=.35; }
  if(uSoft>.5){ vec2 e=vec2(sin(iA.x),-cos(iA.x)), n=vec2(-e.y,e.x); float lift=.055*size*(1.+uPop.z*3.); m=mix(-vec2(dot(LAMP,n),dot(LAMP,e))*lift,vec2(.02*size,.05*size),uFold); }
- vP=put(iA.x,iA.y+m.y,off,x+m.x,h,rel,psi); vUv=(vec2(mod(cell,4.),3.-floor(cell*.25))+clamp(position.xy+vec2(.5,0.),.004,.996))*.25; vI=vec4(iB.y,hs,iA.x,h/size); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); vS=gl_Position.xy/max(.01,gl_Position.w); }`
+ vP=put(iA.x,iA.y+m.y-(1.-uFold)*size*(iB.x>12.5?0.:.55),off,x+m.x,h,rel,psi); vUv=(vec2(mod(cell,4.),3.-floor(cell*.25))+clamp(position.xy+vec2(.5,0.),.004,.996))*.25; vI=vec4(iB.y,hs,iA.x,h/size); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); vS=gl_Position.xy/max(.01,gl_Position.w); }`
 export const CUTS = [COMMON + SHEET + SHAPES, COMMON + SHEET + `
 varying vec2 vUv,vS; varying vec3 vP; varying vec4 vI; uniform float uSoft,uTrain;
 void main(){
@@ -77,29 +77,29 @@ void main(){
  float k=floor(vI.y*29.); bool tree=vI.x<-.5; vec3 body=tree?mix(vec3(.44,.47,.47),mix(vec3(.60,.42,.40),vec3(.30,.36,.42),step(.5,fract(vI.y*7.))),step(.45,fract(vI.y*13.))):mix(vec3(.84,.76,.63),mix(vec3(.72,.55,.50),vec3(.56,.60,.65),step(.55,fract(k*.37))),step(.5,fract(k*.61)));
  vec3 top=mix(vec3(.26,.30,.38),mix(vec3(.50,.27,.25),vec3(.62,.055,.030),step(.80,fract(k*.73))),step(.45,fract(k*.29))); if(uTrain>.5){ body=vec3(.58,.050,.028); top=vec3(.10,.085,.10); } body=mix(body,top,roof);
  float high=smoothstep(.12,.75,uRing.x), q=mix(1.,.20,calm(vS)*uFold); vec3 warm=vec3(1.,.60,.34);
- vec3 irr=mix(lamp(vP)*1.06,(vec3(.20,.22,.32)*(.45+.5*high)+warm*(.05+.22*high)*(1.1-.8*sat(vI.w*1.4)))*q,uFold); vec3 c=body*irr*(1.+.35*fibre);
- c=mix(c,c*.45,win); float id=t.b, lit=uTrain>.5?1.:uLit*mix(.25,1.,uFold), on=smoothstep(id*.55+vI.y*.45-.05,id*.55+vI.y*.45+.05,lit); c+=mix(vec3(1.75,.72,.22),vec3(2.1,1.15,.50),fract(id*9.))*win*on*mix(.55,.95,uFold)*(.8+.4*uLow)*mix(1.,.45,calm(vS));
- float rim=sat(em*1.6)*(1.-win); c=mix(c,vec3(.95,.86,.72)*mix(lamp(vP)*1.35,(vec3(.34,.33,.40)+warm*.22)*(.4+.8*high)*q,uFold),rim*.75);
+ vec3 irr=mix(lamp(vP)*1.06,(vec3(.115,.140,.215)*(.5+.5*high)+warm*(.02+.13*high)*(1.1-.9*sat(vI.w*1.4)))*q,uFold); vec3 c=body*irr*(1.+.35*fibre);
+ c=mix(c,c*.45,win); float id=t.b, lit=uTrain>.5?1.:uLit*mix(.25,1.,uFold), on=smoothstep(id*.55+vI.y*.45-.05,id*.55+vI.y*.45+.05,lit); c+=mix(vec3(1.75,.72,.22),vec3(2.1,1.15,.50),fract(id*9.))*win*on*mix(.55,1.15,uFold)*(.8+.4*uLow)*mix(1.,.45,calm(vS));
+ float rim=sat(em*1.6)*(1.-win); c=mix(c,vec3(.95,.86,.72)*mix(lamp(vP)*1.35,(vec3(.34,.33,.40)+warm*.22)*(.4+.8*high)*q,uFold),rim*(tree?.5:.75));
  gl_FragColor=vec4(c*al,al); }`]
 // the table, dark, and the shade of the country on it
 export const TABLE = [`varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`, COMMON + `varying vec3 vP;
 void main(){ float r=length(vP.xz-vec2(10.,13.)); float g=noise(vec2(vP.x*.05+noise(vP.xz*.02)*3.,vP.z*.9))*.5+noise(vec2(vP.x*.02,vP.z*.22))*.5; vec3 c=mix(vec3(.060,.030,.020),vec3(.125,.066,.040),g)*(lamp(vP)*1.1+vec3(.016,.014,.018)); c*=mix(.10,1.,smoothstep(196.,262.,r)); gl_FragColor=vec4(mix(c,vec3(.006,.007,.014),uFold),1.); }`]
 // above the valley: a sheet of ink blue with pinholes in it
 export const SKY = [`varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); gl_Position.z=gl_Position.w*.99999; }`, COMMON + `varying vec3 vP;
-void main(){ vec3 d=normalize(vP); float m=max(0.,dot(d,uMoon)); vec2 q=d.xz/max(.25,d.y+.3); float n=noise(q*3.+2.)*.6+noise(q*9.)*.4, f=texture2D(tPaper,q*1.6).r-.5; vec3 c=vec3(.020,.040,.105)*(.75+.5*n)*(1.+.5*f); c+=vec3(.20,.13,.095)*pow(m,10.)+vec3(.24,.16,.10)*pow(m,60.);
+void main(){ vec3 d=normalize(vP); float m=max(0.,dot(d,uMoon)); vec2 q=d.xz/max(.25,d.y+.3); float n=noise(q*3.+2.)*.6+noise(q*9.)*.4, f=texture2D(tPaper,q*1.6).r-.5; vec3 c=vec3(.010,.034,.072)*(.7+.6*n)*(1.+.5*f); c+=vec3(.060,.045,.030)*pow(m,9.)+vec3(.22,.14,.075)*pow(m,70.);
  vec2 g=q*17., id=floor(g), fr=fract(g)-.5; float h=hash(id), dd=length(fr-(vec2(hash(id+3.),hash(id+7.))-.5)*.6), w=fwidth(g.x)+.02; c+=vec3(1.3,.95,.60)*step(.72,h)*(1.-smoothstep(.03+.05*h,.03+.05*h+w,dd))*(.55+.45*sin(uT*(.4+h)+h*40.))*smoothstep(.1,.4,d.y)*min(1.,.16/w); gl_FragColor=vec4(c*uFold,1.); }`]
 const SWING = `uniform vec4 uHang; uniform vec3 uRight,uUp; varying vec2 vQ; varying vec2 vS;`
 // the moon: three round sheets on each other, lit from behind, on a thread
 export const MOON = [SWING + `void main(){ vQ=position.xy; gl_Position=projectionMatrix*viewMatrix*vec4(uHang.xyz+(uRight*position.x+uUp*position.y)*uHang.w,1.); vS=gl_Position.xy/gl_Position.w; }`, COMMON + SWING + `
 float disc(vec2 c,float r,out float e,float px){ float d=r-length(vQ-c); e=(1.-smoothstep(0.,max(.03,px*1.3),d)); return sat(d/px+.5); }
 void main(){ float px=fwidth(vQ.x)+1e-4, r=length(vQ), al=sat((1.-r)/px+.5), e, f=texture2D(tPaper,vQ*.6).r-.5, th=sat((.012-abs(vQ.x))/px+.5)*step(1.,vQ.y)*min(1.,.03/px+.25);
- vec3 c=vec3(.98,.80,.55)*(.86+.22*f)*(1.-.10*noise(vQ*2.5)); vec2 ps[5]; ps[0]=vec2(-.32,.30); ps[1]=vec2(.38,.05); ps[2]=vec2(-.10,-.42); ps[3]=vec2(.18,.58); ps[4]=vec2(-.62,-.15); float rs[5]; rs[0]=.27; rs[1]=.20; rs[2]=.16; rs[3]=.10; rs[4]=.12;
- for(int i=0;i<5;i++){ float in_=disc(ps[i],rs[i],e,px), sh=exp(-max(0.,rs[i]-length(vQ-ps[i]-vec2(.05,-.05)))*9.); c=mix(c,c*vec3(.74,.66,.62)*(1.-.45*sh),in_*.8); }
- c*=.80+.25*sat(.5+.5*dot(vQ,vec2(-.5,-.6))); c=mix(c,vec3(1.25,1.05,.78),(1.-smoothstep(0.,max(.035,px*1.4),1.-r))*.7); float A=max(al,th*.8); c=mix(vec3(.62,.52,.42)*.5,c,al); if(A<.02) discard; gl_FragColor=vec4(c*A,A); }`]
+ vec3 c=vec3(.30,.215,.150)*(.9+.3*f+.25*(noise(vQ*3.)-.5)); vec2 o=vec2(-.83,.56);
+ for(int i=0;i<4;i++){ float k=float(i), hole=.95-.055*k; vec2 at=-o*(.16+.155*k); float d=(length(vQ-at)-hole), on=sat(d/px+.5); c*=1.-.42*(1.-on)*exp(min(0.,d)*11.); c=mix(c,mix(vec3(.62,.44,.27),vec3(1.65,1.25,.78),k/3.)*(.92+.25*f),on); c+=vec3(.55,.42,.26)*on*(1.-smoothstep(0.,max(.022,px*1.2),d)); }
+ c=mix(c,vec3(1.25,1.,.70),(1.-smoothstep(0.,max(.025,px*1.3),1.-r))*.55);  float A=max(al,th*.8); c=mix(vec3(.62,.52,.42)*.5,c,al); if(A<.02) discard; gl_FragColor=vec4(c*A,A); }`]
 // clouds on threads (iH: round, up, far, size; iG: kind, hue)
 export const CLOUDS = [COMMON + `attribute vec4 iH; attribute vec2 iG; uniform float uDrop; varying vec2 vUv,vQ,vS; varying float vG,vT;
 void main(){ float q=iG.y, a=iH.x+.10*sin(uT*.07+q*9.), el=iH.y+uDrop*(.8+q); vec3 d=vec3(sin(a)*cos(el),sin(el),-cos(a)*cos(el)), r=vec3(cos(a),0.,sin(a)), u=cross(r,d); float w=.05*sin(uT*.5+q*20.); vec2 p=position.xy; vT=iG.x; if(iG.x>.5) p=vec2(p.x*.004,.55+p.y*9.); else p.y-=.5; p=vec2(p.x*cos(w)-(p.y-6.)*sin(w),p.x*sin(w)+(p.y-6.)*cos(w)+6.); vec3 P=d*iH.z+(r*p.x+u*p.y)*iH.w; vQ=position.xy; vUv=(vec2(0.,0.)+clamp(position.xy+vec2(.5,0.),.004,.996))*.25; vG=q; gl_Position=projectionMatrix*viewMatrix*vec4(P+vec3(0.,8.,0.),1.); vS=gl_Position.xy/gl_Position.w; }`, COMMON + `varying vec2 vUv,vQ,vS; varying float vG,vT;
-void main(){ if(vT>.5){ gl_FragColor=vec4(vec3(.30,.26,.25)*.5,.5); return; } vec2 uv=vUv; float t=texture2D(tCut,uv).r, al=smoothstep(.28,.62,t); if(al<.04) discard; float e=t-texture2D(tCut,uv+vec2(-.0016,.0016)).r, f=texture2D(tPaper,vQ*.9+vG).r-.5; vec3 c=mix(vec3(.50,.47,.50),vec3(.66,.46,.42),step(.5,vG))*(.42+.34*(1.-vQ.y))*(1.+.35*f); c=mix(c,vec3(.95,.82,.66),sat(e*1.5)*.7); gl_FragColor=vec4(c*al,al); }`]
+void main(){ if(vT>.5){ gl_FragColor=vec4(vec3(.30,.26,.25)*.5,.5); return; } vec2 uv=vUv; float t=texture2D(tCut,uv).r, al=smoothstep(.28,.62,t); if(al<.04) discard; float e=t-texture2D(tCut,uv+vec2(-.0016,.0016)).r, f=texture2D(tPaper,vQ*.9+vG).r-.5; vec3 c=mix(vec3(.50,.47,.50),vec3(.66,.46,.42),step(.5,vG))*(.26+.34*(1.-vQ.y))*(1.+.35*f); c=mix(c,vec3(.95,.82,.66),sat(e*1.5)*.7); gl_FragColor=vec4(c*al,al); }`]
 // the bridge: a bow of cut paper. In the quiet it lies small across the river
 export const BRIDGE = [`uniform vec3 uAt,uRight,uUp; uniform float uSize; varying vec2 vQ,vS; varying vec3 vP; void main(){ vQ=position.xy; vP=uAt+(uRight*position.x+uUp*position.y)*uSize; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); vS=gl_Position.xy/gl_Position.w; }`, COMMON + `varying vec2 vQ,vS; varying vec3 vP; uniform float uSoft;
 void main(){ float x=vQ.x, X=x/46., top=-7.*X*X, low=top-1.9-11.*X*X, y=vQ.y, px=max(fwidth(y),1e-4)+uSoft*2.; 
