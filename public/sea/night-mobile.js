@@ -17,14 +17,15 @@ export function create({THREE, quality, random, width, height}) {
   // the tree of rods. A rod: at, drop below what it hangs on, arms, and at each end an island or another rod
   let islands = 0; const perKind = [0, 0, 0, 0, 0], leaves = []
   const leaf = (size, drop, kind = Math.floor(random() * 5)) => { const o = {size, drop, kind, at: perKind[kind]++, turn: random() * 6.28, fall: random() < .24, seed: random()}; leaves.push(o); islands++; return o }
-  const rod = (left, right, a, b, drop, yaw, spin, depth) => ({left, right, a, b, drop, yaw, spin, depth, amp: .1 + .1 * random(), pace: .5 + .25 * random(), phase: random() * 6.28, bow: (a + b) * .07})
+  const rod = (left, right, a, b, drop, yaw, spin, depth) => ({left, right, a, b, drop, yaw, spin, depth, amp: .1 + .1 * random(), pace: .5 + .25 * random(), phase: random() * 6.28, bow: (a + b) * .07, way: random() < .5 ? 1 : -1})
   const chain = (n, yaw, depth) => { // a cascade: at every rod one island weighs against all that hangs below
-    const size = .66 + .5 * random(), one = random() < .22 ? rod(leaf(.5 + .25 * random(), 5), leaf(.5 + .25 * random(), 7), 6, 7, 7, random() * 3, .2, depth + 1) : leaf(size, 5 + 3 * random())
+    const size = depth === 2 ? 1.02 + .3 * random() : .62 + .42 * random(), one = random() < .22 ? rod(leaf(.5 + .25 * random(), 5), leaf(.5 + .25 * random(), 7), 6, 7, 7, random() * 3, .2, depth + 1) : leaf(size, 5 + 3 * random())
     return rod(one, n ? chain(n - 1, yaw + 2.5 + random() * 1.2, depth + 1) : leaf(.6 + .4 * random(), 7), 7 + 4 * random(), 6 + 3 * random(), 9 + 6 * random(), yaw, (depth % 2 ? -1 : 1) * (.05 + .05 * random()), depth)
   }
   const beams = [[47, 47, 31, .5], [41.5, 39, 25, -.45], [36.5, 35, 21, .1]].map(([y, a, b, yaw], i) => ({y, rod: rod(chain(3 + i % 2, yaw, 2), chain(3, yaw + 2, 2), a, b, 0, yaw, (i % 2 ? -1 : 1) * .035, 1)}))
+  beams.forEach(({rod: r}, i) => { r.way = i % 2 ? -1 : 1; r.amp = .13; r.phase = i * 2.4; r.pace = .45 + .09 * i; r.bow *= 1.25 - i * .3 })
   const others = [[-26, 54, -95, 2.7], [34, 44, -120, .5], [2, 30, -160, 1.6]].map(([x, y, z, yaw], i) => ({x, y, z, rod: rod(chain(2, yaw, 3), chain(2, yaw + 2, 3), 20 + i * 6, 17 + i * 5, 0, yaw, .05, 2)}))
-  const homeLeaf = {home: true, drop: 0}, homeRod = rod(homeLeaf, chain(2, 1.2, 3), 13.5, 19, 0, .22, 0, 1); homeRod.amp = .1
+  const homeLeaf = {home: true, drop: 0}, homeRod = rod(homeLeaf, chain(2, 1.2, 3), 13.5, 19, 0, .22, 0, 1); homeRod.amp = .1; homeRod.way = -1
 
   const landPaint = paint(LAND_V, LAND_F), kinds = seasons(THREE).map((g, i) => { const m = new THREE.InstancedMesh(keep(g), landPaint, Math.max(1, perKind[i])); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m })
   const home = new THREE.Group(); scene.add(home); show(garden(THREE, random), landPaint, home)
@@ -46,7 +47,7 @@ export function create({THREE, quality, random, width, height}) {
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), look = new THREE.Vector3(), from = new THREE.Vector3()
   let clock = 0, turn = 0, open = 0, fired = false, since = 0, going = 0, rest = false, full = false, airS = 0, gatherS = 0, kickS = 0, beatS = 0, levelS = 0, slow = 0, hx = 0, hy = 0, hz = 0, tipS = 0
   const tilt = r => { // how far the left arm is down now: a slow sway, and after the release one great swing that runs down the tiers
-    const own = r.amp * (.35 + .9 * open) * Math.sin(turn * r.pace + r.phase), a = since - .15 * r.depth; return own + (a > 0 ? .36 * (r.depth % 2 ? 1 : -1) * Math.exp(-a / 7) * (1 - Math.exp(-a * 1.2)) * Math.sin(a * .95) : 0) }
+    const own = r.amp * (.35 + .9 * open) * Math.sin(turn * r.pace + r.phase), a = since - .15 * r.depth; return own + (a > 0 ? (r.depth === 1 ? .36 : .44) * r.way * Math.exp(-a / 11) * (1 - Math.exp(-a * 1.2)) * Math.sin(a * (r.depth === 1 ? .58 : .8)) : 0) }
   const hangLeaf = (l, x, y, z, lean) => {
     if (l.home) { hx = x; hy = y - KNOT; hz = z; return }
     const R = 6 * l.size, top = y - l.drop, yaw = l.turn + turn * .05; E.set(0, yaw, lean * .35, "ZYX"); Q.setFromEuler(E); P.set(x, top - R * 1.1, z); S.setScalar(l.size); M.compose(P, Q, S); kinds[l.kind].setMatrixAt(l.at, M)
@@ -56,7 +57,7 @@ export function create({THREE, quality, random, width, height}) {
   }
   const hangRod = (r, x, y, z) => {
     const t = tilt(r), yaw = r.yaw + (r.depth === 1 ? .3 * Math.sin(r.spin * turn * 3) : r.b && r.right.a ? .6 * Math.sin(r.spin * turn * 2 + r.phase) : r.spin * 2 * turn), c = Math.cos(yaw) * Math.cos(t), s = Math.sin(yaw) * Math.cos(t), up = Math.sin(t), lx = x - c * r.a, ly = y - r.bow - up * r.a, lz = z - s * r.a, rx = x + c * r.b, ry = y - r.bow + up * r.b, rz = z + s * r.b
-    line(lx, ly, lz, rx, ry, rz, r.depth === 1 ? .46 : .22, r.bow, r.depth === 1 ? 1 : .45, r.phase)
+    line(lx, ly, lz, rx, ry, rz, r.depth === 1 ? .36 : .2, r.bow, r.depth === 1 ? 1 : .45, r.phase)
     hang(r.left, lx, ly, lz, t); hang(r.right, rx, ry, rz, t)
   }
   const hang = (o, x, y, z, lean) => { if (o.a) { line(x, y, z, x, y - o.drop, z, .08, 0, 0, o.phase); hangRod(o, x, y - o.drop, z) } else hangLeaf(o, x, y, z, lean) }
