@@ -49,17 +49,26 @@ export function create(ctx) {
     const wonder = (ctx.water.stage?.id ?? -1) !== -1 && (ctx.water.stage.focus === "wonder" || ctx.water.stage.focus === "meet"), off = sleep || cast.back || wonder || cast.low
     cast.swarm = off ? 0 : b > .5 && (frame.songAge ?? t) > 15 && bold > -.5 ? 11 : Math.max(0, (cast.swarm ?? 0) - dt); schools.forEach(s => { s.hurry = wonder || cast.low; s.on = cast.swarm > 0 })
   }
+  // When the world falls to another place the lens is there from one step to the next. The company goes with it: each keeps its place in the picture,
+  // and swims on from there. It asks the lens, which follows a step after the lead.
+  const eye = new THREE.Vector3(), turned = new THREE.Quaternion(), turn = new THREE.Quaternion()
+  const along = ({position, quaternion}) => {
+    if (!host.company || position.distanceTo(eye) < 20) return
+    turn.copy(quaternion).multiply(turned.invert())
+    for (const f of host.company) { for (const p of [f.pos, f.star.last]) p.sub(eye).applyQuaternion(turn).add(position); f.dir.applyQuaternion(turn); f.vel.applyQuaternion(turn) }
+  }
   const was = [] // the light spreads: far ones follow the near ones by a third of a second
   return {
     object,
     step(frame) {
-      const {camera, lead, dt} = frame; to.set(0, 0, -1).applyQuaternion(camera.quaternion); up.set(0, 1, 0).applyQuaternion(camera.quaternion)
+      const {camera, lead, dt} = frame; along(camera); to.set(0, 0, -1).applyQuaternion(camera.quaternion); up.set(0, 1, 0).applyQuaternion(camera.quaternion)
       view.wide = Math.min(1, Math.max(.42, camera.aspect / 1.6)) // a tall screen sees less to the sides
       if (!view.B) { view.B = to.clone(); view.U.copy(up) } else { view.B.addScaledVector(to.sub(view.B), dt * 1.4).normalize(); view.U.addScaledVector(up.sub(view.U), dt * 1.4) }
       view.U.addScaledVector(view.B, -view.U.dot(view.B)).normalize(); view.R.crossVectors(view.B, view.U)
       to.copy(lead.position).sub(camera.position).normalize().add(view.B).normalize(); if (!view.A.lengthSq()) view.A.copy(to); view.A.addScaledVector(to.sub(view.A), dt * 1.4).normalize() // from the lens, past the lead, half way to the middle of the picture
       choose(frame); was.push(glow.uBurst.value); if (was.length > 20) was.shift(); glow.uWas.value = was[0]; view.whale = great.whale; for (const s of all) s.step(frame, view); host.step(frame, view)
       const B = stage.beasts, W = great.whale, Y = great.rays; B.length = 0; if (W.out) for (const x of [7, 1, -6]) B.push({x: W.pos.x + W.dir.x * x, y: W.pos.y + W.dir.y * x, z: W.pos.z + W.dir.z * x, r: x < -5 ? 2 : 3.2}); if (Y.out) B.push({x: Y.pos.x, y: Y.pos.y, z: Y.pos.z, r: 2.6})
+      eye.copy(camera.position); turned.copy(camera.quaternion)
     },
     draw(frame) { great.draw(frame); for (const s of all) if (s !== great) s.draw(frame) },
     dispose() { for (const s of all) s.dispose() },

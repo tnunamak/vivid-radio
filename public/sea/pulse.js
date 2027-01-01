@@ -6,8 +6,11 @@
 // and the vertex part wraps each shader's own main().
 //
 // Each voice has its own body:
-//   low notes   move mass: whole worlds sway sideways, each its own way, to the other side on each heartbeat (vertex, metres)
-//   snare       sparks edges, a different third of the place each time, never more than SNARE_GAP apart
+//   low notes   light the far, and give the lift its ground
+//   kick        the bow. All that stands waits wound up, is let go by the drum within a tenth of a second and settles in half a one: the
+//               worlds lift and lean (vertex, metres), plants bow outward (garden.js), worlds swell to their full size, great growths spring open (garden-glow.js)
+//   snare       the snap: fans spring with every kick, and with a snare that stands alone they spring by themselves. One in a run of hats does not count
+//   snare too   sparks edges, a different third of the place each time, never more than SNARE_GAP apart
 //   singing     opens things: wakeAt rises in patches, thin things let light through
 //   quiet       folds: wakeAt sinks, time slows
 //   gather      the held breath: the world winds up round the lead and leans in, drift almost stops, edges
@@ -15,14 +18,24 @@
 //
 // For other parts, in GLSL after water.glsl:
 //   float lateAt(p)      seconds the music needs to reach p
-//   vec4  songAt(late)   x mass 0..1, y singing 0..1, z breath (1 fully drawn in, below 0 springing out), w fold 0..1
-//   float swayAt(late,k) -1..1, the rocking. k 0 = small things, every beat; 1 = vast ones, every second beat
+//   vec4  songAt(late)   x lift, a little below 0 while it waits for the drum, 1 let go, y singing 0..1, z breath (1 fully drawn in, below 0 springing out), w fold 0..1
+//   float swayAt(late,k) k 0 = the bow, below 0 wound up and waiting, 1 let go; k 1 = the slow rocking of vast things, every second beat
 //   vec2  sparkAt(late)  x spark 0..1, y a number 0..1 that changes with each hit
 //   #define STILL        before water.glsl: this vertex shader is not carried (full-screen quads)
 // In JavaScript: water.pulse = {mass, sway, heave, sing, spark, breath, fold, rate (speed of drift, 1 = plain),
-// toRelease (seconds, 9 = unknown), late(metres from the lead), at(late, out), carry}
+// toRelease (seconds, 9 = unknown), late(metres from the lead), at(late, out), carry}. at() also gives bow and snap, still for whoever wants less motion
 const REACH = 55, FREE = 10, LONG = 512, SNARE_GAP = .37
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }
+
+// One drum. It does not guess when the next hit will come: it waits, wound up, and answers. lively 0 = a quiet song: a slow swell instead.
+export function createDrum(gap) {
+  let age = 9, from = 0, power = 0, value = 0
+  return (hit, lively, dt) => {
+    if (hit > .45 && age > gap) { age = 0; from = value; power = hit * (.35 + .65 * lively) }
+    age += dt; const rise = .4 - .3 * lively, x = (age - rise) / (1.3 - .9 * lively)
+    return value = x < 0 ? from + (power - from) * smooth(0, rise, age) : power * (Math.exp(-3 * x) * Math.cos(3.6 * x) - .6 * lively * smooth(.35, 1.2, x) * (1 - smooth(1.6, 3.4, age)))
+  }
+}
 
 const WORDS = /* glsl */`
 uniform highp sampler2D uSong; uniform float uSongHead,uCarry,uBuoy,uShellR,uShell;
@@ -84,13 +97,14 @@ export function create(ctx) {
   water.glsl = water.glsl.replace(wake, WORDS + "mediump float wakePlain(vec3 p){").replace(light, WAKE + light.replace("seaLit(", "seaLitPlain(")).replace(dyed, LIGHT + dyed) + CARRY
   if (water.heartGLSL) water.heartGLSL = water.heartGLSL.replace("float heart(float late){", `float heart(float late){late=max(late*${(25 / REACH).toFixed(3)}-${(FREE / REACH).toFixed(3)},0.);`) // others give distance / 25
 
-  const past = new Float32Array(LONG * 8)
+  const past = new Float32Array(LONG * 8), snaps = new Float32Array(LONG), weights = new Float32Array(LONG)
   let push = 0, mass = 0, sing = 0, spark = 0, sparkTo = 0, pick = 0, sinceSnare = 9, fold = 0, lo = .2, hi = .5, voice = .2, calm = .2 // the voices
-  let sway = 0, swayTo = 0, swayV = 0, heave = 0, heaveTo = 0, heaveV = 0, beats = 0, turn = 1                                            // the rocking
+  const kick = createDrum(.2), snare = createDrum(.26), still = ctx.reduced ? 0 : 1; let bow = 0, snap = 0, loud = .5, quiet = 9, tide = 0, alone = 9                // the drums
+  let heave = 0, heaveTo = 0, heaveV = 0, beats = 0, turn = 1                                            // the rocking
   let breath = 0, speed = 0, held = 0, lag = 0, rate = 1                                             // the breath and the clock
   let age = -1, power = 0, mine = -1                          // the wave of waking
   const pulse = water.pulse = {mass: 0, sway: 0, heave: 0, rate: 1, lag: 0, sing: 0, spark: 0, breath: 0, fold: 0, toRelease: 9, count: 0, late: r => Math.max(0, r - FREE) / REACH,
-    at(late, out = {}) { const i = ((u.uSongHead.value - Math.round(clamp(late, 0, 8) * 60)) % LONG + LONG) % LONG * 8; out.mass = past[i]; out.sing = past[i + 1]; out.breath = past[i + 2]; out.fold = past[i + 3]; out.spark = past[i + 4]; out.sway = past[i + 6]; out.heave = past[i + 7]; return out },
+    at(late, out = {}) { const i = ((u.uSongHead.value - Math.round(clamp(late, 0, 8) * 60)) % LONG + LONG) % LONG * 8; out.mass = weights[i / 8]; out.lift = past[i]; out.sing = past[i + 1]; out.breath = past[i + 2]; out.fold = past[i + 3]; out.spark = past[i + 4]; out.sway = past[i + 6]; out.heave = past[i + 7]; out.bow = past[i + 6] * still; out.snap = snaps[i / 8] * still; return out },
     // The most carried() can move any point between near and far metres from the lead, for whoever leaves out what no lens can see.
     reach(near, far) { if (far <= 4 || u.uCarry.value <= 0) return 0; const first = Math.floor(clamp(pulse.late(near), .04, 8) * 60) - 1, last = Math.min(LONG - 1, Math.ceil(clamp(pulse.late(far), .04, 8) * 60) + 1); let lift = 0, rock = 0, draw = 0
       for (let k = first; k <= last; k++) { const i = ((u.uSongHead.value - k) % LONG + LONG) % LONG * 8; lift = Math.max(lift, Math.abs(past[i])); rock = Math.max(rock, Math.abs(past[i + 6]), Math.abs(past[i + 7])); draw = Math.max(draw, Math.abs(past[i + 2])) }
@@ -117,10 +131,13 @@ export function create(ctx) {
       const {music: m, dt, life, lead, n} = frame, near = (rate, x = dt) => 1 - Math.exp(-rate * x)
       // Low notes: a push on each kick, and the weight of the bass under it. Slow to start, slower to stop.
       push = Math.max(push * Math.exp(-dt * 5.5), m.hitKick * (.55 + .45 * m.low)); mass += (clamp(push * .85 + Math.max(0, m.low - .45) * .5) * (.35 + .65 * life) - mass) * near(mass < push ? 13 : 4.5)
-      // Each heartbeat throws the weight to the other side. A spring with no overshoot carries it, so nothing jolts.
-      if (water.heart.count !== beats) { beats = water.heart.count; turn = -turn; swayTo = turn * clamp((.25 + .75 * m.low) * (.3 + .7 * life) * (.5 + .6 * water.heart.power) * (held ? .35 : 1)); if (beats & 1) heaveTo = Math.abs(swayTo) * (heaveTo > 0 ? -1 : 1) }
-      swayTo *= Math.exp(-dt * .55); swayV += ((swayTo - sway) * 64 - swayV * 15.5) * dt; sway += swayV * dt
+      // Every second heartbeat throws the vast and far to the other side. A spring with no overshoot carries it, so nothing jolts.
+      if (water.heart.count !== beats) { beats = water.heart.count; if (beats & 1) heaveTo = (turn = -turn) * clamp((.25 + .75 * m.low) * (.3 + .7 * life) * (.5 + .6 * water.heart.power) * (held ? .35 : 1)) }
       heaveTo *= Math.exp(-dt * .3); heaveV += ((heaveTo - heave) * 12 - heaveV * 6.9) * dt; heave += heaveV * dt
+      // The drums. Where none has been heard for a while, or the song is soft, everything breathes together instead, slowly.
+      loud = loud + (m.level - loud) * near(1.5) || 0; quiet = m.hitKick > .45 || m.hitSnare > .6 ? 0 : quiet + dt; tide += dt * rate
+      const lively = clamp((loud - .3) / .35) * (1 - smooth(1.2, 2.7, quiet)), swell = (1 - lively) * .4 * Math.sin(tide * 1.1)
+      bow = kick(m.hitKick, lively, dt) + swell; snap = snare(Math.max(m.hitKick, m.hitSnare > .6 && alone > .33 ? m.hitSnare : 0), lively, dt) + swell; alone = m.hitSnare > .6 ? 0 : alone + dt
       // The snare
       sinceSnare += dt; if (m.hitSnare > .4 && sinceSnare > SNARE_GAP) { sinceSnare = 0; sparkTo = m.hitSnare * (.5 + .5 * life); pick = (pick + .381966) % 1; pulse.count++ }
       sparkTo *= Math.exp(-dt * 6.5); spark += (sparkTo - spark) * near(28)
@@ -154,9 +171,10 @@ export function create(ctx) {
       mine = w.w
       // Remember it
       const i = n % LONG; u.uSongHead.value = i
-      const row = [mass, sing, breath, fold, spark, pick, sway, heave]
+      const lift = clamp(.12 + .30 * mass + .36 * bow, -.3, 1)   // the drum itself carries the worlds: the weight of the low notes hardly changes between two of them
+      const row = [lift, sing, breath, fold, spark, pick, bow, heave]; snaps[i] = snap; weights[i] = mass
       row.forEach((x, k) => { past[i * 8 + k] = x; data[(k > 3 ? LONG * 4 : 0) + i * 4 + (k & 3)] = half(x) }); song.needsUpdate = true
-      pulse.mass = mass; pulse.sway = sway; pulse.heave = heave; pulse.sing = sing; pulse.spark = spark; pulse.breath = breath; pulse.fold = fold; pulse.rate = rate; pulse.lag = lag
+      pulse.mass = mass; pulse.sway = bow; pulse.heave = heave; pulse.sing = sing; pulse.spark = spark; pulse.breath = breath; pulse.fold = fold; pulse.rate = rate; pulse.lag = lag
     },
     dispose() { song.dispose() },
   }

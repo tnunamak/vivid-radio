@@ -230,7 +230,21 @@ export function createToys(ctx, gate, own, roomGLSL) {
   const stray = (eye, lens) => { const D = unicorn.at.distanceTo(eye); if (!ride.n || D > 45 && D < 170 || D < 240 && lens.containsPoint(unicorn.at)) return; ride.miss++
     for (let n = 0; n < 4; n++) { const w = (n + ride.miss * 4) * 2.4 + D, u = Math.sin((n + ride.miss) * 1.7) * .4, l = Math.sqrt(1 - u * u); spot.copy(eye).addScaledVector(X, Math.cos(w) * l * 88).addScaledVector(Z, Math.sin(w) * l * 88).addScaledVector(Y, u * 88); ringAt(-1, side1); ball_.center.copy(side1); ball_.radius = 9; if (lens.intersectsSphere(ball_) || white.clear(side1.x, side1.y, side1.z) < 4) continue; if (ride.miss > 60 || glimpse(eye) > 1) return settleRide() } }
   const aside = at => { const d = at.distanceTo(gate.at) - gate.R; return d > 9 ? 1 : 1 - gate.uniforms.uGateOpen.value * Math.min(1, Math.max(0, (9 - d) / 4)) }
+  // The small and middle ones tumble with the drum: they hang still and turn one step on each kick, quick, then hold again. The kicks of a song
+  // come unevenly, so none is guessed; each is read from the room's pulse as it rises. With no drum for a while, or less motion, the small
+  // ones turn slowly on and the middle ones rest, as they always did.
+  const drum = {was: 0, at: -9, last: -9, t: -1, from: 0, to: 0, kicked: 0, slow: 0}
+  function tumble(t, pulse) {
+    const d = drum, dt = d.t < 0 ? 0 : Math.min(.1, Math.max(0, t - d.t)); d.t = t; pulse = Number.isFinite(pulse) ? pulse : d.was
+    if (!ctx.reduced && pulse - d.was > .035 && pulse > .08 && t - d.last > .22) { d.last = d.at = t; d.from = d.kicked; d.to = Math.max(d.to, d.kicked) + 1 }
+    d.was = pulse; const k = Math.min(1, (t - d.at) / .1); d.kicked = d.from + (d.to - d.from) * k * k * (3 - 2 * k)
+    if (ctx.reduced || t - d.last > 2.5) d.slow += dt * .4
+    return d
+  }
   const spread = (t, at) => { let k = 0; for (const b of bursts) { const a = (t - b.t - at.distanceTo(b.at) / 40) / 4.5; if (a > 0 && a < 1) k = Math.max(k, Math.sin(Math.PI * Math.pow(a, .55)) ** 2) } return k }
+  // How far apart a heap will stand at that time, as lay() draws it: the great moment that is due runs out from the lead
+  const opened = (o, when, due, lead) => { const a = (when - due - o.at.distanceTo(lead) / 40) / 4.5, next = a > 0 && a < 1 ? Math.sin(Math.PI * Math.pow(a, .55)) ** 2 : 0, blown = when > due ? Math.max(.85 * Math.exp(-(when - due) * .5), own.uRoomBurst.value) : own.uRoomBurst.value
+    return Math.max(next, spread(when, o.at), .11 + .5 * blown + .11 * Math.sin(when * .42 + (o.at.x + o.at.y * .7 + o.at.z * .4) * .05)) * (o.parts[0]?.s[0] && o.r > 40 ? .3 : 1) }
   return {
     object, S, unicorn: unicorn.mesh, of: as => levels.map(l => l.of[as]),
     swing,
@@ -246,20 +260,21 @@ export function createToys(ctx, gate, own, roomGLSL) {
         let best = -1e9; for (let i = -4; i <= 4; i++) { const lift = i * 5; let free = 7; for (let s = 0; s < 5; s++) { put(a + s * .075, lift); free = Math.min(free, this.clear(at.x, at.y, at.z)) } const good = free - Math.abs(lift - ride.want) * .06 - Math.abs(lift) * .03; if (good > best) { best = good; ride.want = lift } }
         if (ride.n === 1) ride.lift = ride.want }
       ride.lift += Math.max(-5 * dt, Math.min(5 * dt, (ride.want - ride.lift) * dt * 1.3)); put(a, ride.lift)
-      unicorn.way.copy(Z).multiplyScalar(Math.sin(a)).addScaledVector(X, Math.cos(a)).addScaledVector(Y, .17 * Math.cos(a * 2.3)); unicorn.size.value = 4.6; unicorn.run.value = t * 8.2; unicorn.mesh.visible = glad
+      unicorn.way.copy(Z).multiplyScalar(Math.sin(a)).addScaledVector(X, Math.cos(a)).addScaledVector(Y, .17 * Math.cos(a * 2.3)); if (!pale && !unicorn.visits) unicorn.size.value = 4.6; unicorn.mesh.visible = glad
       if (pale) { side1.subVectors(ride.at, lead); const D = at.distanceTo(lead); if (D < 70) ride.at.addScaledVector(side1.normalize(), dt * 7 * Math.min(1, (70 - D) / 25)) } // it keeps its distance
+      if (glad && unicorn.gallop(t, lead, (x, y, z, when, due) => this.clear(x, y, z, pale ? null : o => 1 + .75 * opened(o, when, due, lead)), water.portal.cam)) { c.copy(at); side1.subVectors(at, lead); ride.a = Math.atan2(side1.dot(X), -side1.dot(Z)); put(ride.a, ride.lift); ride.at.add(c.sub(at)); at.add(c) } // after a visit its ring goes on from there
     },
     release(t, at) { bursts.push({t, at: at.clone()}); if (bursts.length > 5) bursts.shift() },
-    clear(x, y, z) { if (mood === "white") return white.clear(x, y, z); p.set(x, y, z); c.subVectors(p, O); const I = Math.floor(c.dot(X) / S + .5), J = Math.floor(c.dot(Y) / S + .5), K = Math.floor(c.dot(Z) / S + .5); let best = 99
+    clear(x, y, z, wide /* how far a heap is blown open, where it is asked for as it is drawn; else as it rests */) { if (mood === "white") return white.clear(x, y, z); p.set(x, y, z); c.subVectors(p, O); const I = Math.floor(c.dot(X) / S + .5), J = Math.floor(c.dot(Y) / S + .5), K = Math.floor(c.dot(Z) / S + .5); let best = 99
       const i0 = 4000 + Math.floor(c.dot(X) / FAR), j0 = Math.floor(c.dot(Y) / FAR), k0 = Math.floor(c.dot(Z) / FAR)
-      for (let n = 0; n < 9; n++) { const o = n < 8 ? cell(I - (n & 1), J - (n >> 1 & 1), K - (n >> 2)) : cell(i0, j0, k0), dx = x - o.at.x, dy = y - o.at.y, dz = z - o.at.z, far = Math.sqrt(dx * dx + dy * dy + dz * dz) - o.r; if (far > best || far > 12) { best = Math.min(best, Math.max(far, 1)); continue } for (const a of o.parts) { const u = dx - a.p.x, v = dy - a.p.y, w = dz - a.p.z, d = Math.sqrt(u * u + v * v + w * w) - a.ball; if (d < best && room_(ax.copy(a.p).add(o.at), a.ball) > .05) best = d } }
+      for (let n = 0; n < 9; n++) { const o = n < 8 ? cell(I - (n & 1), J - (n >> 1 & 1), K - (n >> 2)) : cell(i0, j0, k0), dx = x - o.at.x, dy = y - o.at.y, dz = z - o.at.z, g = wide ? wide(o) : 1, far = Math.sqrt(dx * dx + dy * dy + dz * dz) - o.r * g; if (far > best || far > 12) { best = Math.min(best, Math.max(far, 1)); continue } for (const a of o.parts) { const u = dx - a.p.x * g, v = dy - a.p.y * g, w = dz - a.p.z * g, d = Math.sqrt(u * u + v * v + w * w) - a.ball; if (d < best && room_(ax.copy(a.p).add(o.at), a.ball) > .05) best = d } }
       for (const o of avenue) { const dx = x - o.at.x, dy = y - o.at.y, dz = z - o.at.z, far = Math.sqrt(dx * dx + dy * dy + dz * dz) - o.r; if (far > Math.min(best, 0)) continue; for (const a of o.parts) { const u = dx - a.p.x, v = dy - a.p.y, w = dz - a.p.z, d = Math.sqrt(u * u + v * v + w * w) - a.ball; if (d < best) best = d } } return best },
     places(x, y, z, reach, out) { const list = []; let big = null; if (mood === "white") white.near(x, y, z, reach, list); else { p.set(x, y, z); cellOf(p, e); const [a, b, d] = [e.x, e.y, e.z]
       c.subVectors(p, O); big = cell(4000 + Math.floor(c.dot(X) / FAR), Math.floor(c.dot(Y) / FAR), Math.floor(c.dot(Z) / FAR)); const bigD = big.at.distanceTo(p); if (bigD < reach) list.push([bigD - 40, big, 4.8e11 + Math.abs(Math.round(big.at.x * 7 + big.at.y * 1e4 + big.at.z * 1e7))])
       for (let k = -2; k <= 2; k++) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const o = cell(a + i, b + j, d + k); if (!o.parts.length) continue; const D = o.at.distanceTo(p); if (D < reach) list.push([D, o, 4.7e11 + (a + i + 500) * 1e6 + (b + j + 500) * 1e3 + d + k + 500]) } }
       list.sort((u, v) => u[0] - v[0]); const many = Math.min(24, list.length); for (let n = 0; n < many; n++) { const [, o, id] = list[n], t = out[n] ??= {}; t.x = o.at.x; t.y = o.at.y; t.z = o.at.z; t.radius = o === big ? 34 : Math.min(13, o.r * .85); t.id = id; t.kind = "world"; t.seed = 0; t.focus = .6; t.through = t.hold = undefined } return many },
     lay(camera, lens, ball, through, t, pulse) {
-      const eye = camera.position, scale = detailScale(ctx); cellOf(eye, e); const [a, b, d] = [e.x, e.y, e.z]; for (const l of levels) l.n = 0
+      const eye = camera.position, scale = detailScale(ctx), beat = tumble(t, pulse); cellOf(eye, e); const [a, b, d] = [e.x, e.y, e.z]; for (const l of levels) l.n = 0
       const wallDetail = [1 / 45, 1 / 120], toyDetail = [.20, .075]
       const gd = eye.distanceTo(gate.at), gr = gate.R * 1.35, gx = (gate.at.x - eye.x) / gd, gy = (gate.at.y - eye.y) / gd, gz = (gate.at.z - eye.z) / gd, wide = gd > gr ? Math.asin(gr / gd) : 9
       const hidden = (o, r, D) => through && wide < 3 && Math.acos(Math.min(1, Math.max(-1, ((o.x - eye.x) * gx + (o.y - eye.y) * gy + (o.z - eye.z) * gz) / Math.max(D, .1)))) > wide + Math.asin(Math.min(1, r / D))
@@ -269,14 +284,14 @@ export function createToys(ctx, gate, own, roomGLSL) {
           const far = p.distanceTo(eye); if (far > 70 && s.ball / far < .008) continue; ball.center.copy(p); ball.radius = s.ball * 1.3; if (!lens.intersectsSphere(ball) || hidden(p, s.ball * 1.3, far)) continue
           const size = s.wall ? 1 : (link ? 1 : whole * room_(p, s.ball)) * aside(p) * (1 + (s.still ? 0 : .05) * pulse * (s.shape >= STAR ? 1.8 : .4)); if (size < .02) continue
           s.detail = s.wall ? detailLevel(s.detail, scale / Math.max(.1, far - s.ball * .75), wallDetail) : detailLevel(s.detail, scale * size * s.ball / Math.max(.1, far), toyDetail)
-          const l = levels[s.detail]; if (l.n >= MAX) continue; const at = l.n++ * 4, small = s.ball < 1.6
-          q.copy(s.q); if (!s.still && (small || ex > .001)) q.premultiply(q2.setFromAxisAngle(ax.set(s.h - .5, .8, .5 - s.h).normalize(), s.spin * ((small ? t * (.15 + .3 * s.h) : 0) + ex * 1.6)))
+          const l = levels[s.detail]; if (l.n >= MAX) continue; const at = l.n++ * 4, small = s.ball < 1.6, middle = !small && s.ball < 4.5
+          q.copy(s.q); if (!s.still && (small || middle && beat.kicked || ex > .001)) q.premultiply(q2.setFromAxisAngle(ax.set(s.h - .5, .8, .5 - s.h).normalize(), s.spin * ((small ? (beat.kicked + beat.slow) * (.25 + .35 * s.h) : middle ? beat.kicked * (.16 + .2 * s.h) : 0) + ex * 1.6)))
           const B = l.b; let A = B[0].array; A[at] = p.x; A[at + 1] = p.y; A[at + 2] = p.z; A[at + 3] = s.edge * size; A = B[1].array; A[at] = s.s[0] * size; A[at + 1] = s.s[1] * size; A[at + 2] = s.s[2] * size; A[at + 3] = s.shape; A = B[2].array; A[at] = q.x; A[at + 1] = q.y; A[at + 2] = q.z; A[at + 3] = q.w
           A = B[3].array; A[at] = s.paint; A[at + 1] = s.h; A[at + 2] = s.pic; B[4].array.set(s.occ, at); B[5].array.set(s.near, at); if (g > 1) for (let x = 0; x < 3; x++) { B[4].array[at + x] *= g; B[5].array[at + x] *= g }
         }
       }
       if (mood === "white") {
-        stray(eye, lens); unicorn.size.value = Math.min(3.4, .094 * 2 / (2.35 * camera.projectionMatrix.elements[5]) * unicorn.at.distanceTo(eye)) // never taller than a tenth of the picture
+        if (!unicorn.visits) stray(eye, lens), unicorn.size.value = Math.min(3.4, .094 * 2 / (2.35 * camera.projectionMatrix.elements[5]) * unicorn.at.distanceTo(eye)) // never taller than a tenth of the picture
         white.each(eye, phone, o => {
           if (!o.parts.length || through && gate.N.dot(ax.subVectors(o.at, gate.at)) > o.r + 8) return; const D = o.at.distanceTo(eye); if (D - o.r > white.SEE) return
           ball.center.copy(o.at); ball.radius = o.r * (o.wall ? 1 : 1.7) + 1; if (!lens.intersectsSphere(ball) || hidden(o.at, ball.radius, D)) return

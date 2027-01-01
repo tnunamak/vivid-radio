@@ -364,7 +364,7 @@ export function rockView(THREE, water, sees) {
   }
   const kept = (runs, i, scale, reach) => sees(point.fromArray(runs, i + 1).multiplyScalar(scale).applyQuaternion(turn).add(centre), reach)
   return (source, world, slack) => {
-    const swell = Math.min(world.R * .035, 1.1), shown = world.shown, scale = shown > 0 ? shown * shown * (3 - 2 * shown) : 1
+    const swell = Math.min(world.R * .035, 1.1), shown = world.drawn ?? world.shown, scale = shown > 0 ? shown * shown * (3 - 2 * shown) : 1
     centre.fromArray(world.at)
     const extent = source.userData.radius * scale + swell + slack
     const d = centre.distanceTo(water.uniforms.uHeroPos.value), motion = water.pulse?.reach(d - extent, d + extent) ?? 0
@@ -390,7 +390,7 @@ export function rockShadows(THREE, world) {
   return (source, texel, sees, picture) => {
     const blocks = source.userData.lightBlocks
     if (!blocks) return source
-    const {runs, radius} = blocks, shown = world.shown
+    const {runs, radius} = blocks, shown = world.drawn ?? world.shown
     const scale = shown > 0 ? shown * shown * (3 - 2 * shown) : 1
     centre.fromArray(world.at); turn.fromArray(world.turn)
     const reach = radius * scale + Math.min(world.R * .035, 1.1) + texel + .02 + centre.length() * 1e-6
