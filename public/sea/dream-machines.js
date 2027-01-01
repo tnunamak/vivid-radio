@@ -89,7 +89,7 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n),M=abs(m); if(dot(
   // ---- what the song does to them. A hit only says where a block should be: each has weight and comes to rest there by itself, so a new hit never makes one jump, however early it comes
   const now = new Float32Array(200), speed = new Float32Array(200), goal = new Float32Array(200), pace = new Float32Array(200).fill(4)
   const state = {a: 2, b: 2, h: 3, twist: 1, bow: 0}, was = {kick: 0, snare: 0, release: 0}
-  let what = 0, calm = 1, since = 9, kicks = 0, great = 9, armed = true, held = 0, tick = 0, glow = 0, loud = .5
+  let what = 0, calm = 1, since = 9, kicks = 0, great = 9, armed = true, held = 0, tick = 0, glow = 0, shownGlow = 0, veinGoal = 0, shownVein = 0, loud = .5
   let front = 0, tail = 0, push = 0, lift = 0, sideA = 1, sideB = 1, petals = 3, notch = 1, way = 1, thrown = 1, stretch = 0, flap = 1
   const open = {x: .3, v: 0}, twist = {x: 1, v: 0}, bow = {x: 0, v: 0}
   const to = (o, aim, w, dt) => { o.v += (w * w * (aim - o.x) - 2 * w * o.v) * dt; o.x += o.v * dt } // a weight on a spring that never swings past
@@ -115,20 +115,20 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n),M=abs(m); if(dot(
   const hit = (name, x, dt) => { const hard = x > .3 && x > was[name] + .12 && x > .6 * top[name] && last[name] > .2; was[name] = x; top[name] = max(x, top[name] - dt * .06); last[name] = hard ? 0 : last[name] + dt; return hard && !reduced ? .55 + .45 * min(1, x) : 0 }
   const settle = () => { LAWS[what](1 / 60); for (let i = 0; i < COUNTS[what]; i++) { now[i] = goal[i]; speed[i] = 0 } }
   const step = ({music, dt}) => {
-    const level = music.level ?? .5, release = music.release ?? 0, kick = hit("kick", music.hitKick ?? 0, dt), snare = hit("snare", music.hitSnare ?? 0, dt)
+    const number = (x, fallback = 0) => Number.isFinite(x) ? x : fallback, level = number(music.level, .5), release = number(music.release), kick = hit("kick", number(music.hitKick), dt), snare = hit("snare", number(music.hitSnare), dt)
     since += dt; great += dt; tick += dt * (.7 + .5 * level); loud += (clamp(.45 + .75 * level) - loud) * min(1, dt * 2)
     if (kick || snare) since = 0; const quiet = since > 1.6 || reduced ? 1 : 0; calm += (quiet - calm) * min(1, dt * (quiet ? .9 : 14))
-    const gather = reduced ? 0 : ss(.06, .34, music.gather ?? 0); held += (gather - held) * min(1, dt * (gather > held ? 5 : 12)) // it winds up, and lets go at once
+    const gather = reduced ? 0 : ss(.06, .34, number(music.gather)); held += (gather - held) * min(1, dt * (gather > held ? 5 : 12)) // it winds up, and lets go at once
     if (release < .08) armed = true; if (armed && !reduced && release > .15 && release > was.release) { armed = false; great = 0; glow = 1; tail = 26 } was.release = release
-    if (kick) { kicks++; glow = max(glow, .7 * kick); own.uVein.value += .9 * kick; push += 14 * kick; sideA = -sideA; if (kicks % 8 === 0) petals = [3, 5, 2, 6, 4][kicks / 8 % 5]; stretch = kick; notch += .62 * way * kick; if (abs(notch) > 1.75) { notch = 1.75 * way; way = -way } }
+    if (kick) { kicks++; glow = max(glow, .7 * kick); veinGoal += .9 * kick; push += 14 * kick; sideA = -sideA; if (kicks % 8 === 0) petals = [3, 5, 2, 6, 4][kicks / 8 % 5]; stretch = kick; notch += .62 * way * kick; if (abs(notch) > 1.75) { notch = 1.75 * way; way = -way } }
     if (snare) { sideB = -sideB; flap = -flap; thrown = -thrown; lift += max(0, (tail + push - lift) * .55) }
-    stretch *= 1 - dt * 2.1; glow *= 1 - dt * 3.2; own.uVein.value = (own.uVein.value + dt * .25) % TAU
+    stretch *= 1 - dt * 2.1; glow *= 1 - dt * 3.2; veinGoal += dt * .25; shownGlow += clamp((glow - shownGlow) * min(1, dt * 14), -.149, .149); shownVein += clamp((veinGoal - shownVein) * min(1, dt * 14), 0, .249); own.uVein.value = mod(shownVein, TAU)
     // the front of the slabs runs on after the kick and stops; the end of the fallen ones moves up by the snare, and slowly by itself so that the road never lies down for good
     const run = min(push, push * dt * 11 + (push > .01 ? dt * 6 : 0)) + dt * 2.2 * calm, rise = min(tail + run, min(lift, lift * dt * 9 + dt * 4) + dt * (2.2 * calm + max(0, tail - 24) * .9)); push = max(0, push - run + dt * 2.2 * calm); front = mod(front + run, WIDE); tail = clamp(tail + run - rise, 0, WIDE - 8); lift = max(0, lift - rise)
     LAWS[what](dt); for (let i = 0; i < COUNTS[what]; i++) { const w = pace[i]; speed[i] += (w * w * (goal[i] - now[i]) - 2 * w * speed[i]) * dt; now[i] += speed[i] * dt }
     place()
   }
-  const place = () => { own.uOpen.value = clamp(open.x); own.uTwist.value = state.twist = twist.x; own.uBow.value = state.bow = bow.x; own.uGlow.value = glow
+  const place = () => { own.uOpen.value = clamp(open.x); own.uTwist.value = state.twist = twist.x; own.uBow.value = state.bow = bow.x; own.uGlow.value = shownGlow
     const t = 1.36 + (.22 - 1.36) * own.uOpen.value, ct = cos(t), q = sqrt(1 + ct * ct * 3.0625); state.a = 2.75 * ct * 1.75 / q; state.b = 2.55 * sqrt(1 - sin(t) ** 2 * .7534); state.h = 2.55 * sin(t) * .434 + .5 + abs(bow.x) * (7 * state.a) ** 2 / 2 }
   // One machine for each name; they share the blocks, so entering one lets go of the last.
   return MACHINES.map((m, k) => ({name: m.name, object, size: m.size, step, moves: now,

@@ -8,6 +8,7 @@
 // The turn always carries the eye's far point from the middle of one room to the next through the middle of a window, so no
 // column ever comes near that point and nothing grows without end.
 import {FIRM, outline} from "./outline.js"
+import {follow, publish, under} from "./figure-parts.js"
 import {SLOPE, WINDOWS, solid} from "./geometry-walls.js"
 import {meshUpload} from "./gpu-upload.js"
 const {sin, cos, abs, max, min, sqrt, hypot, atan2, acos, PI} = Math, TAU = PI * 2
@@ -154,10 +155,13 @@ void main(){
   vec3 L=seaLight(alb,N,V,p,mix(1.,.35,thick),mix(.30,1.,smoothstep(0.,.5,s))*mix(1.,.72,thick)); L*=1.-.10*vein; L=mix(L,alb*dot(L/max(alb,.05),vec3(.4,.4,.2)),.45); L+=b*pow(1.-abs(dot(N,V)),3.)*(.08+.25*uWake); L*=mix(.34,1.,smoothstep(0.,.75,s))*mix(.72,1.08,I.y)*mix(.30,1.05,smoothstep(-.85,.55,dot((p-uBase[3].xyz)/25.,uSun)+.25*dot(N,uSun))); L+=alb*alb*(.08+.42*uWake+.35*uPulse)*(.08+.55*pow(s,3.))*(.4+.6*I.w)*2.;
   gl_FragColor=vec4(yields(seaFog(carry(L,p),mix(cameraPosition,p,.22)),p),1.);
 }`})
-  const object = new THREE.Group(), body = new THREE.Mesh(shape, stone); body.frustumCulled = false; object.add(outline(body))
+  const object = new THREE.Group(), body = new THREE.Mesh(shape, stone); body.frustumCulled = false; const twice = quality.name === "phone" ? mesh => mesh : outline // a phone lays its walls down once, the near ones first: to do it twice costs it more shapes than it saves shade
+  object.add(twice(body))
   const flowers = new THREE.Mesh(petalShape, petal); flowers.frustumCulled = false; object.add(outline(flowers))
-  const farBody = new THREE.Mesh(farShape, stone); farBody.frustumCulled = false; farBody.visible = false; object.add(outline(farBody))
-  const released = mesh => mesh.layers.mask && mesh.children[0].layers.mask
+  const farBody = new THREE.Mesh(farShape, stone); farBody.frustumCulled = false; farBody.visible = false; object.add(twice(farBody))
+  const released = mesh => mesh.layers.mask && (!mesh.children.length || mesh.children[0].layers.mask)
+  // A dot of the light's near picture is six centimetres wide. The plainer walls lie closer than that to the fine ones.
+  if (quality.name === "phone") body.userData.shadowForm = form => farShape.index ? farShape : form; farBody.userData.shadowForm = () => farShape
 
   const centre = new THREE.Vector3(), spin = new THREE.Quaternion(), one = new THREE.Vector3(SIZE, SIZE, SIZE), rest = new THREE.Matrix4(), step4 = new THREE.Matrix4(), inverse = new THREE.Matrix4(), v = new THREE.Vector4(), p3 = new THREE.Vector3()
   // Stone and petals both start on the unit sphere. The eighth norm of q is
@@ -174,7 +178,7 @@ void main(){
   const reaches = (lens, motion) => {
     if (quality.name !== "phone") return true
     for (let i = 0; i < 4; i++) { // shared sides even when the portal or the light moves the near plane
-      const plane = lens.planes[i], d = -plane.distanceToPoint(centre) - motion - .2
+      const plane = lens.planes[i], d = -plane.distanceToPoint(centre) - (typeof motion === "number" ? motion : motion(plane.normal)) - .2
       if (d <= 0) continue
       p3.copy(plane.normal).transformDirection(inverse).multiplyScalar(SIZE)
       v.set(p3.x, p3.y, p3.z, d).applyMatrix4(back)
@@ -192,7 +196,46 @@ void main(){
     const d = centre.distanceTo(water.uniforms.uHeroPos.value)
     const motion = water.pulse.reach(max(0, d - radius), d + radius)
     bounds.radius += motion
-    return motion > 0 && lens.intersectsSphere(bounds) && reaches(lens, motion)
+    if (!(motion > 0 && lens.intersectsSphere(bounds) && reaches(lens, motion))) return false
+    if (!water.pulse.around || quality.name !== "phone") return true
+    // That was the most it can sway anywhere, in every direction. Ask what the song does here, on the building's outside and half-way in.
+    sway ??= Array.from({length: 52}, () => new THREE.Vector3())
+    let k = 0; for (const half of [1, .5]) for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) if (x || y || z) sway[k++].set(x, y, z).setLength(radius * half).add(centre)
+    const push = water.pulse.around(sway); return reaches(lens, n => Math.min(motion, push(n) * 1.2 + .3))
+  }
+  let sway = null
+  // The walls stand in 192 patches. The card gets those that can be in the picture, the near ones first. The answer holds until the lens or the building has moved a little.
+  const patches = new Map(), PATCH = 4, looks = new THREE.Frustum(), at4 = new THREE.Vector4(), LEAN = .012, MOVE = .8, SWING = .04
+  const cutUp = source => {
+    const thin = source === farShape, q = source.attributes.q4, all = source.index.array, across = thin ? ROUND / 2 : ROUND, down = thin ? Math.ceil(DEEP / 2) : DEEP, list = []
+    for (let f = 0; f < 48; f++) for (let k = 0; k < PATCH; k++) {
+      const wide = across / PATCH, take = new Uint32Array(wide * down * 6), lo = [9, 9, 9, 9], hi = [-9, -9, -9, -9], points = []
+      for (let i = 0; i < down; i++) take.set(all.subarray((f * down * across + i * across + k * wide) * 6, (f * down * across + i * across + (k + 1) * wide) * 6), i * wide * 6)
+      for (const v of new Set(take)) { const p = [0, 1, 2, 3].map(c => q.array[v * 4 + c]), w = swell(...p); p.forEach((x, c) => { p[c] = x * w; lo[c] = min(lo[c], p[c]); hi[c] = max(hi[c], p[c]) }); points.push(p) }
+      const mid = lo.map((x, c) => (x + hi[c]) / 2); let r = 0; for (const p of points) r = max(r, hypot(p[0] - mid[0], p[1] - mid[1], p[2] - mid[2], p[3] - mid[3])); list.push({take, mid, r: r + LEAN, far: 0})
+    }
+    return list
+  }
+  const trim = camera => {
+    if (quality.name !== "phone") return
+    for (const [mesh, source] of [[body, shape], [farBody, farShape]]) {
+      if (!mesh.visible || !source.index || !source.drawRange.count) continue
+      let p = patches.get(mesh); if (!p) patches.set(mesh, p = {list: cutUp(source), view: under(THREE, source), turn: new THREE.Matrix4().multiplyScalar(9), base: new THREE.Matrix4(), eye: new THREE.Vector3(1e9, 0, 0), planes: Array.from({length: 4}, () => new THREE.Vector3()), motion: 0})
+      follow(p.view); mesh.geometry = p.view
+      looks.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+      const d = centre.distanceTo(water.uniforms.uHeroPos.value), motion = water.pulse?.reach(max(0, d - radius), d + radius) ?? 0, T = turn.elements, eye = camera.position; let leant = 0; for (let i = 0; i < 16; i++) leant += (T[i] - p.turn.elements[i]) ** 2
+      if (leant < LEAN * LEAN && motion <= p.motion && motion > p.motion - 3 && p.base.equals(base) && p.eye.distanceTo(eye) < MOVE && p.planes.every((n, i) => n.distanceTo(looks.planes[i].normal) < SWING)) continue
+      p.turn.copy(turn); p.base.copy(base); p.eye.copy(eye); p.motion = motion + .5; p.planes.forEach((n, i) => n.copy(looks.planes[i].normal))
+      const seen = []
+      for (const one of p.list) {
+        at4.fromArray(one.mid).applyMatrix4(turn); const e = EYE - at4.w, least = max(EYE - 1.001, e - one.r), long = hypot(at4.x, at4.y, at4.z), reach = SIZE * (one.r / least + long * one.r / (least * max(e, least))) + p.motion + MOVE
+        p3.set(at4.x, at4.y, at4.z).divideScalar(max(e, least)).applyMatrix4(base); const far = p3.distanceTo(eye); one.far = far - reach
+        let out = false; for (let i = 0; i < 4 && !out; i++) out = looks.planes[i].distanceToPoint(p3) < -reach - SWING * far
+        if (!out) seen.push(one)
+      }
+      seen.sort((a, b) => a.far - b.far); const to = p.view.index.array; let end = 0; for (const {take} of seen) { to.set(take, end); end += take.length }
+      publish(p.view, end); p.view.boundingSphere = source.boundingSphere
+    }
   }
   const casts = (sees, wide, camera) => {
     if (!sees(centre, radius)) return false
@@ -228,6 +271,7 @@ void main(){
       farShape.setDrawRange(0, joined ? farShape.index?.count ?? 0 : 0)
       petalShape.setDrawRange(0, joined && shape.index ? Infinity : 0)
     },
+    trim,
     draw(opening) {
       if (source) {
         // A room already in the first view should arrive with the sunrise.

@@ -16,7 +16,7 @@ export function createShadow({THREE, renderer, camera, water, quality, pace}, sc
     const top = Math.ceil(Math.log2(WIDE * RES / (o.half * 2)) - (strong ? 0 : .5)) // the last copy shadeIn can ask for
     return {...o, target, cam, range, top, matrix: new THREE.Matrix4(), drawn: -1, capped: null}
   })
-  const own = {uLampOn: {value: 1}, uLampNow: {value: new THREE.Color()}, uShadeOn: {value: 1}, uShadeA: {value: maps[0].target.texture}, uShadeB: {value: maps[1].target.texture}, uShadeMA: {value: maps[0].matrix}, uShadeMB: {value: maps[1].matrix}}
+  const own = {uLampNow: {value: new THREE.Color()}, uShadeOn: {value: 1}, uShadeA: {value: maps[0].target.texture}, uShadeB: {value: maps[1].target.texture}, uShadeMA: {value: maps[0].matrix}, uShadeMB: {value: maps[1].matrix}}
   Object.assign(water.uniforms, own)
   const glsl = /* glsl */`
 uniform highp sampler2D uShadeA,uShadeB; uniform mat4 uShadeMA,uShadeMB; uniform float uShadeOn,uKeySoft;
@@ -39,11 +39,12 @@ float seaShadeAir(vec3 p){ // the same for a point in the open medium, in one lo
   float t=exp(${bend(maps[1].range).toFixed(2)}*(b.z-${FROM})),d=t-mo.x,v=max(mo.y-mo.x*mo.x,t*t*1e-3);
   return d<=0.||uShadeOn<.5?1.:mix(1.,smoothstep(.15,1.,v/(v+d*d)),smoothstep(.98,.8,max(f.x,f.y)));
 }
-// The lead is a lamp: a glowing bell about a metre across, so its light starts at its skin and wraps round what it passes.
-uniform vec3 uLampNow; uniform float uLampOn;
+// The lead is a lamp. The ground lies ten to thirty metres behind it, and a true lamp would light all of that evenly or not at all.
+// So the way along the line of sight counts for little: its pool lies round the lead on whatever is behind, and slides over it.
+uniform mediump vec3 uLampNow;
 mediump vec3 seaLamp(vec3 p,vec3 N){
-  vec3 h=uHeroPos-p; float r=length(h),d=max(r-.9,0.),wrap=max((dot(N,h)/max(r,1e-3)+.35)/1.35,0.);
-  return uLampOn<.5?vec3(0.):uLampNow*wrap*wrap/(.45+d*d*.42)*smoothstep(26.,8.,r);
+  vec3 h=uHeroPos-p,e=cameraPosition-p; float r2=dot(h,h),a=dot(h,e); mediump float d=(r2-a*a/dot(e,e)*.997)*.12,wrap=max(dot(N,h)*inversesqrt(r2)*.74+.26,0.);
+  return uLampNow*(wrap*wrap/(1.+d*d));
 }
 mediump float seaShade(vec3 p,vec3 N){
   if(uShadeOn<.5) return 1.;

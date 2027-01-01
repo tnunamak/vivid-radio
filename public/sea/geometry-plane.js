@@ -92,7 +92,8 @@ export function createPlane(ctx) {
       // At one blow it is torn so wide that its rim stands round the lead in the picture. Then it swallows us.
       const torn = open ? .62 * (1 - Math.exp(-14 * u) * (1 + 14 * u)) + .38 * ss(.55, 1.5, u) : 0, lens = ss(6, 2.4, Math.abs(he)); if (he < -2.6) healed += dt / 3.2
       wound = Math.max(3.5 * torn * (1 - ss(0, 1, healed)) * (1 + .09 * drum.y), 4.2 * lens * torn) // it opens, it never appears
-      const slide = ss(.45, 1.4, u) * ss(7, 2.8, he); own.uHole.value.set(ex * slide, ey * slide, wound, u < 0 ? 0 : 1)
+      // It leans less than a metre toward the lens from the start, so that one sees past the lead, and goes over to the lens as that comes through.
+      const lean = Math.min(.2, .8 / (Math.hypot(ex, ey) + .01)), slide = (lean * ss(0, .2, u) + (1 - lean) * ss(.45, 1.4, u)) * ss(7, 2.8, he); own.uHole.value.set(ex * slide, ey * slide, wound, u < 0 ? 0 : 1)
       own.uPress.value.set(spring.y + .55 * drum.y * (1 - torn), 1.9 + .28 * Math.max(0, spring.y) + .5 * drum.y, 0, 0); own.uRing.value.set(Math.max(0, u) * 2.2, open ? RING : 0, 0, 0)
       own.uTail.value.copy(lead.forward).normalize(); own.uAxisN.value.copy(N); own.uAxisX.value.copy(X); own.uAxisY.value.copy(Y); own.uFoot.value.copy(foot); own.uEyeFoot.value.set(ex, ey, he, 0)
       // It spreads from its horizon to our feet, and goes the same way.

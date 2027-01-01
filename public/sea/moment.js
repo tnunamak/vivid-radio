@@ -78,7 +78,7 @@ export function createMoment({THREE, camera, water, quality, seed, reduced, prep
       lead.position.addScaledVector(gone, reach * own); lead.velocity.addScaledVector(tmp.subVectors(gone, tmp).divideScalar(dt), reach * own)
       if (goes.lengthSq() && u >= 0) lead.forward.lerp(tmp.copy(goes).normalize(), .85 * own * loose(u, 9) * (1 - smooth(1.2, 3.5, u))).normalize()
       // The lens: as much of its wish as open water allows.
-      pivot.copy(P).addScaledVector(gone, s.along * reach); const base = Math.min(1.7, water.clear(camera.position.x, camera.position.y, camera.position.z)); let free = 0
+      pivot.copy(P).addScaledVector(gone, s.along * reach * own); const base = Math.min(1.7, water.clear(camera.position.x, camera.position.y, camera.position.z)); let free = 0
       for (let f = 1; f > 0; f -= .125) { place(P, f * own); if (water.clear(lens.x, lens.y, lens.z) >= base && water.clear((lens.x + pivot.x) / 2, (lens.y + pivot.y) / 2, (lens.z + pivot.z) / 2) > .3) { free = f; break } }
       room += (free - room) * Math.min(1, dt * (free < room ? 9 : 2.5)); place(P, room * own)
       camera.position.copy(lens); camera.quaternion.premultiply(turn)

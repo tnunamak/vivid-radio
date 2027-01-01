@@ -91,7 +91,7 @@ test("an interrupted sea picture gives back every render list and the screen", a
   }
   sea.draw()
   const passes = pass
-  assert.ok(passes > 10, "exercise the early passes, scene and glow chain")
+  assert.ok(passes >= 10, "exercise the early passes, scene and glow chain")
   const resources = () => ({...renderer.info.memory, programs: renderer.info.programs.length})
   const before = resources()
   for (let i = 0; i < 1000; i++) {

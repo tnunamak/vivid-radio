@@ -1,4 +1,5 @@
 // Where the being stands, how far anything is from it, and how it sleeps.
+import {FIST, WIDE_OPEN} from "./figure-form.js"
 const {sqrt, abs, max, min, round, atan2, hypot, PI} = Math
 const len = (x, y, z) => sqrt(x * x + y * y + z * z), clamp = (x, a, b) => min(b, max(a, x))
 const seg = (x, y, z, a, b, r) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, h = clamp(((x - a.x) * dx + (y - a.y) * dy + (z - a.z) * dz) / (dx * dx + dy * dy + dz * dz), 0, 1); return len(x - a.x - dx * h, y - a.y - dy * h, z - a.z - dz * h) - r }
@@ -11,7 +12,7 @@ const seg = (x, y, z, a, b, r) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b
 //           by finger, the breath goes out of it, the head lifts, and from the palm a light runs out along the rings over all of it
 export const FULL = .03, SUNK = -.46, THUMP = .075, RAISED = .42, CHEST = [0, -2.3, .35] // the bounds of lift and of the hand; where the breath lifts most, and how wide
 export const swell = (x, y) => Math.exp(-((x - CHEST[0]) ** 2 + (y - CHEST[1]) ** 2) * CHEST[2])
-const BEND = [.80, .95, 1.1, 1.3, .45], FIST = [1.16, 1.22, 1.24, 1.26, .74], WIDE_OPEN = [.03, .02, .04, .07, -.08], TURNS = [1, 3, 0, 2], ease = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x) }
+const BEND = [.80, .95, 1.1, 1.3, .45], TURNS = [1, 3, 0, 2], ease = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x) }
 export function sleep({reduced = false} = {}) {
   const spring = (x = 0) => ({x, v: 0, to(aim, w, damp, dt) { this.v += ((aim - this.x) * w * w - this.v * 2 * damp * w) * dt; this.x += this.v * dt; return this.x }})
   const air = spring(.5), rise = spring(0), head = spring(0), bend = BEND.map(b => spring(b * .5)), tap = BEND.map(() => 0)
