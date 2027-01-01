@@ -33,7 +33,7 @@ void main(){
   vec3 V = cameraPosition - vP; float dist = length(V); V /= dist; vec3 N = cross(pu, pv); N /= max(length(N), 1e-5); if (dot(N, V) < 0.) N = -N; vec3 T = pv / max(length(pv), 1e-5);
   float f = clamp(fillAt(q), 0., 1.), slack = 1. - f, lobe = lobeAt(q, slack), gf = q.x * 24., g = floor(gf), x = fract(gf), side = min(x, 1. - x), wx = fwidth(gf) + 1e-4;
   vec3 C = uGore[int(mod(g, 24.))];
-  vec2 at = vec2(gf, q.y); vec4 pa = patchAt(at, vec2(11.42, .842), vec2(.17, .22), vec3(.20, .05, .02)); C = mix(C, pa.rgb, pa.a); pa = patchAt(at, vec2(13.6, .775), vec2(.15, .26), vec3(.13, .020, .06)); C = mix(C, pa.rgb, pa.a); pa = patchAt(at, vec2(10.4, .720), vec2(.20, .17), vec3(.10, .016, .05)); C = mix(C, pa.rgb, pa.a);
+  vec2 at = vec2(gf, q.y); vec4 pa = patchAt(at, vec2(11.42, .842), vec2(.17, .22), vec3(.20, .05, .02)); C = mix(C, pa.rgb, pa.a); pa = patchAt(at, vec2(10.4, .720), vec2(.20, .17), vec3(.10, .016, .05)); C = mix(C, pa.rgb, pa.a);
   // threads: long soft slubs, and a weave only close by
   float slub = noise(vec2(gf * 16., q.y * 9.)); C *= 1. + .16 * (slub - .5) * clear(fwidth(gf * 16.));
   float seam = smoothstep(.028 + wx, .006, side), twin = smoothstep(.012 + wx, 0., abs(side - .07)) * clear(wx * 9.), band = abs(fract(q.y * 14.) - .5), wb = fwidth(q.y * 14.), tape = smoothstep(.022 + wb, .006, .5 - band) * clear(wb * 5.);
@@ -48,9 +48,9 @@ void main(){
   vec3 L = uLamp - vP; float d2 = dot(L, L); L /= sqrt(d2); float lit = smoothstep(-.25, 1., dot(N, L)), near = 1. / (1. + d2 / 34.) * exp(-d2 / 900.); vec3 H = normalize(L + V); float th = dot(T, H), sheen = pow(max(0., 1. - th * th), 26.);
   col += (C * 1.6 + vec3(.105, .060, .034)) * vec3(1., .48, .17) * uLampOn * (1. - .86 * uGlow) * (.25 + .75 * lit) * near * 24. * hollow * cover + vec3(1., .60, .30) * (C + .04) * uLampOn * sheen * 1.7 / (1. + d2 / 300.) * hollow;
   // the fire below: strong in the belly, sinking into deep colour towards the crown; full in the middle of a gore
-  vec3 F = normalize(vec3(-22., -50., 6.) - vP); float soft = smoothstep(.05, .95, dot(N, F)), fp = fwidth(q.y * 150.), puck = 1. + .34 * f * exp(-side * 9.) * sin(q.y * 942. + 5. * noise(vec2(q.y * 60., g * 7.)) + 9. * side) * (1. - smoothstep(.12, .40, fp)), long_ = .86 + .28 * noise(vec2(gf * 5. + 3. * sin(q.y * 9.), q.y * 7.)), heart = .07 + .93 * pow(max(0., sin(3.14159 * x)), 2.); vec3 ga = vP - vec3(-17., 30., -22.), gb = vP - vec3(24., 22., -24.);
+  vec3 F = normalize(vec3(-22., -50., 6.) - vP); float soft = smoothstep(.05, .95, dot(N, F)), fp = fwidth(q.y * 150.), puck = 1. + .30 * f * exp(-side * 7.) * (noise(vec2(q.y * 190. + 6. * side, g * 7. + side * 3.)) - .5) * (1. - smoothstep(.12, .40, fp)), long_ = .86 + .28 * noise(vec2(gf * 5. + 3. * sin(q.y * 9.), q.y * 7.)), heart = .07 + .93 * pow(max(0., sin(3.14159 * x)), 2.); vec3 ga = vP - vec3(-17., 30., -22.), gb = vP - vec3(24., 22., -24.);
   float pool = .085 + 2.5 * exp(-dot(ga, ga) / 330.) + 1.35 * exp(-dot(gb, gb) / 330.) + .10 * smoothstep(.72, .50, q.y), fire = uGlow * f * pool * heart * puck * long_ * cover * (.15 + .85 * soft * soft) * (.35 + .65 * thin);
-  col += (C * vec3(1.15, .84, .70) * 1.7 + (C * C * vec3(2.2, 2.0, .7) + C * .22 + vec3(.040, .016, .008)) * vec3(1.3, .75, .42) * fire) * fire * 1.25;
+  col += (C * vec3(1.15, .84, .70) * 1.7 + (C * C * vec3(2.2, 2.0, .7) + C * .16 + vec3(.060, .050, .018)) * vec3(1.3, .75, .42) * fire) * fire * 1.25;
   // the front of the wave
   float go = uT - .10 - 1.45 * q.y; col += (C + .03) * vec3(1., .55, .25) * exp(-go * go * 9.) * step(.001, uT) * uGlow * 1.6 * heart;
   // air between us and the far cloth
