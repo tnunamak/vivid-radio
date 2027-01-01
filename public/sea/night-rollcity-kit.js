@@ -8,6 +8,7 @@ export function mason(THREE) {
       const n = pos.length / 3, e = b.map((x, i) => x - a[i]), q = Math.hypot(...d.map((x, i) => x - a[i])) > 1e-4 ? d : c, f = q.map((x, i) => x - a[i]), N = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...N) || 1
       for (const p of [a, b, c, d]) { pos.push(...p); nor.push(N[0] / l, N[1] / l, N[2] / l); kind.push(k) }
       uv.push(0, 0, u, 0, u, v, 0, v); index.push(n, n + 1, n + 2); if (Math.hypot(...c.map((x, i) => x - d[i])) > 1e-4) index.push(n, n + 2, n + 3); return me },
+    gable(a, b, c, k) { me.quad(a, b, c, c, k); uv.splice(-8, 8, 0, 0, 3, 0, 1.5, 2.6, 1.5, 2.6); return me },
     box(x, y, z, w, h, d, k = 0, {bay = 2.5, storey = 3, top = true, foot = false} = {}) { const X = w / 2, Z = d / 2, t = y + h, u = Math.max(1, Math.round(w / bay)), q = Math.max(1, Math.round(d / bay)), v = Math.max(1, Math.round(h / storey))
       me.quad([x - X, y, z + Z], [x + X, y, z + Z], [x + X, t, z + Z], [x - X, t, z + Z], k, u, v).quad([x + X, y, z - Z], [x - X, y, z - Z], [x - X, t, z - Z], [x + X, t, z - Z], k, u, v)
       me.quad([x + X, y, z + Z], [x + X, y, z - Z], [x + X, t, z - Z], [x + X, t, z + Z], k, q, v).quad([x - X, y, z - Z], [x - X, y, z + Z], [x - X, t, z + Z], [x - X, t, z - Z], k, q, v)
@@ -16,7 +17,7 @@ export function mason(THREE) {
     roof(x, y, z, w, h, d, {turn = false, hip = 0, over = .7, wall = 0} = {}) { const X = (turn ? d : w) / 2, Z = (turn ? w : d) / 2, e = over, s = h / X, at = (a, b, c) => turn ? [x + c, y + b, z - a] : [x + a, y + b, z + c], r = Z * (1 - hip) + (hip ? 0 : e * .6), zz = Z + (hip ? e : e * .6), low = -e * s * .75, sl = Math.hypot(X, h)
       me.quad(at(X + e, low, zz), at(X + e, low, -zz), at(0, h, -r), at(0, h, r), 1, zz, sl).quad(at(-X - e, low, -zz), at(-X - e, low, zz), at(0, h, r), at(0, h, -r), 1, zz, sl)
       if (hip) me.quad(at(-X - e, low, zz), at(X + e, low, zz), at(0, h, r), at(0, h, r), 1, X, sl).quad(at(X + e, low, -zz), at(-X - e, low, -zz), at(0, h, -r), at(0, h, -r), 1, X, sl)
-      else { me.quad(at(-X, 0, Z), at(X, 0, Z), at(0, h - .3, Z), at(0, h - .3, Z), wall, 2, 2).quad(at(X, 0, -Z), at(-X, 0, -Z), at(0, h - .3, -Z), at(0, h - .3, -Z), wall, 2, 2) // a pale board under each end of the roof draws the gable
+      else { me.gable(at(-X, 0, Z), at(X, 0, Z), at(0, h - .3, Z), wall || 10).gable(at(X, 0, -Z), at(-X, 0, -Z), at(0, h - .3, -Z), wall || 10) // a pale board under each end of the roof draws the gable
         for (const q of [-1, 1]) { const p = at(q * (X + e), low, zz + .02), o = at(q * (X + e - .75), low, zz + .02), m = at(0, h, zz + .02), i = at(0, h - 1.15, zz + .02); q > 0 ? me.quad(o, p, m, i, 2) : me.quad(p, o, i, m, 2) } } return me },
     lathe(x, y, z, sides, rings, turn = 0, squash = 1) { const at = (r, h, i) => { const a = turn + i / sides * Math.PI * 2; return [x + Math.cos(a) * r, y + h, z - Math.sin(a) * r * squash] }; for (let j = 1; j < rings.length; j++) { const [r0, h0] = rings[j - 1], [r1, h1, k = 0, u = 1, v = 1] = rings[j]; for (let i = 0; i < sides; i++) me.quad(at(r0, h0, i), at(r0, h0, i + 1), at(r1, h1, i + 1), at(r1, h1, i), k, u, v) } return me },
     stick(a, b, t, k = 7) { const D = b.map((x, i) => x - a[i]), l = Math.hypot(...D), up = Math.abs(D[1]) / l > .8 ? [0, 0, 1] : [0, 1, 0], S = [D[1] * up[2] - D[2] * up[1], D[2] * up[0] - D[0] * up[2], D[0] * up[1] - D[1] * up[0]], sl = Math.hypot(...S), s = S.map(x => x / sl * t / 2), V = [s[1] * D[2] - s[2] * D[1], s[2] * D[0] - s[0] * D[2], s[0] * D[1] - s[1] * D[0]].map(x => x / l), P = (p, i, j) => p.map((x, c) => x + s[c] * i + V[c] * j)
@@ -46,7 +47,7 @@ export function houses(THREE) {
   out.push(M().lathe(0, 0, 0, 5, [[.4, 0], [.3, 2.4, 7]]).lathe(0, 2, 0, 7, [[.3, 0], [2.3, 1.6, 4], [2.7, 3.6, 4], [1.9, 6, 4], [.1, 8, 4]]).done())
   return out }
 // One plain house for everything far: a box of one by one by one with a roof that stands from 1 to 2.
-export function plain(THREE) { return mason(THREE).box(0, 0, 0, 1, 1, 1, 0, {bay: .25, storey: .5, top: false}).quad([.56, .96, .54], [.56, .96, -.54], [0, 2, -.5], [0, 2, .5], 1).quad([-.56, .96, -.54], [-.56, .96, .54], [0, 2, .5], [0, 2, -.5], 1).quad([-.5, 1, .5], [.5, 1, .5], [0, 2, .5], [0, 2, .5], 0, 2, 2).quad([.5, 1, -.5], [-.5, 1, -.5], [0, 2, -.5], [0, 2, -.5], 0, 2, 2).done() }
+export function plain(THREE) { return mason(THREE).box(0, 0, 0, 1, 1, 1, 0, {bay: .25, storey: .5, top: false}).quad([.56, .96, .54], [.56, .96, -.54], [0, 2, -.5], [0, 2, .5], 1).quad([-.56, .96, -.54], [-.56, .96, .54], [0, 2, .5], [0, 2, -.5], 1).gable([-.5, 1, .5], [.5, 1, .5], [0, 2, .5], 10).gable([.5, 1, -.5], [-.5, 1, -.5], [0, 2, -.5], 10).done() }
 // Who stands where: for each ring of the town a list of [type, a, s, width, height, depth, seed, colour of the roof].
 export function layout(rnd) {
   const block = GIRTH / LANES, rows = []
@@ -60,7 +61,7 @@ export function layout(rnd) {
     rows.push(list) }
   return rows }
 // The bridge: its two halves, each fast to its own wall, in the numbers of the stiff frame at that wall. In the quiet the town stands on its head, so its people do too.
-export const DECK = 4, HUMP = 5
+export const DECK = -4, HUMP = 5
 export function bridge(THREE) { const halves = [], deck = x => -DECK - HUMP * (1 - (x / 44) ** 2), foot = Math.acos(DECK / R)
   for (const s of [-1, 1]) { const m = mason(THREE), n = 11, X = i => s * 44 * (1 - i / n) // y here: the head of who walks there
     for (let i = 0; i < n; i++) { const a = X(i), b = X(i + 1), ya = -deck(a), yb = -deck(b), da = ya - 1.1 - 7 * (a / 44) ** 2, db = yb - 1.1 - 7 * (b / 44) ** 2

@@ -65,15 +65,15 @@ export function create({THREE, random, seed, width, height, plan}) {
     // the quiet glide runs out by itself, so the bridge stands at the same place whenever the release comes
     const want = since < 0 ? (START - s) * .035 : since < 3 ? 2.5 : mix(2.5, 15, soft((since - 3) / 3.5)) * mix(.45, 1, full); v += (want - v) * Math.min(1, dt * 1.6); s += v * dt; u.uS.value = s
     if (since > 7 && full < .55) falling = true; if (since > 3.9) open = falling ? Math.max(0, open - dt * 1.15) : Math.min(6.6, open + dt)
-    const bent = lay(turned, open, .25 * Math.sin(T * .07)), wide = soft((open - .2) / 4.2); settle(s)
+    const bent = lay(turned + .24 * soft((open - .5) / 5.5), open, .25 * Math.sin(T * .07)), wide = soft((open - .2) / 4.2); settle(s)
     if (since > .35) { floats += dt; flow += v * dt } u.uFloat.value = floats; u.uFlow.value = flow; u.uOpen.value = wide; u.uT.value = T; u.uLow.value = low; u.uLit.value = lit; u.uGlow.value = glow * .5
     for (const x of adrift) x.visible = floats > 0; for (const x of others) x.visible = open > .3; thread.visible = wide < .98
     // down, as the washing feels it: it comes after the town, and for a while there is none
     const loose = since < 0 ? 0 : soft(since / 1.2) * (1 - soft((since - 4.5) / 4)); u.uLoose.value = loose; u.uDown.value.set(Math.sin(T * .5) * .12 * (1 + 3 * loose), -1 + loose * .9, 0)
     bands.move(T, flow)
     // the eye: a little under the middle, and it rises through it as we fall upward
-    const rise = since < 0 ? 0 : soft((since - .2) / 5.5), y = mix(-9, 7, rise) + 12 * wide; eye.position.set(.6 * Math.sin(T * .11), y + .5 * Math.sin(T * .17), 0)
-    const dip = mix(-.155, mix(-.215, -.10, wide), rise); gaze.set(.02 * Math.sin(T * .09), dip, -1).add(eye.position); eye.up.copy(UP); eye.lookAt(gaze)
+    const rise = since < 0 ? 0 : soft((since - .2) / 5.5), y = mix(-5, 8, rise) + 12 * wide; eye.position.set(.6 * Math.sin(T * .11), y + .5 * Math.sin(T * .17), 0)
+    const dip = mix(-.165, mix(-.215, -.10, wide), rise); gaze.set(.02 * Math.sin(T * .09), dip, -1).add(eye.position); eye.up.copy(UP); eye.lookAt(gaze)
     { const i = HERE + Math.round(mix(330, 400, wide) / STEP); goal.set(way[i * 4], way[i * 4 + 1], way[i * 4 + 2]).sub(eye.position).normalize(); spot.set(.10, .10, -1).normalize(); u.uFar.value.copy(goal).lerp(spot, wide).normalize() }
     { const a = (since < .45 ? turned : hold) + SHIFT, hi = DECK + HUMP + .9, go = since < .45 ? 0 : ease((since - .45) / 6.5), off = START + SPAN - s; if (since < .45) { hold = turned; left = off }
       spot.set(Math.sin(a) * hi, -Math.cos(a) * hi, -left); goal.set(-4.6 + 1.5 * Math.sin(T * .23), y + 4.6 + 1.1 * Math.sin(T * .31), -37); who.position.lerpVectors(spot, goal, go)
