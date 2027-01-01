@@ -73,7 +73,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const petalList = []; for (let i = 0, n = Math.round(150 + 130 * detail); i < n; i++) { petalList.push([random(), random(), random(), random()]); if (i % 64 === 63) yield "petals" }
   const petals = add(planted(quad(), petalList), PETAL_V, PETAL_F, 7, {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthWrite: false, transparent: true})
   // Two shaders for all that is small, for most phones stop for every one
-  const of = (...texts) => [...trees, caps, seated, flame, petals].map(x => x.material).filter(m => texts.includes(m.fragmentShader)); yield "small things"; yield* sharing(of(CYPRESS_F, BLOSSOM_F, CAP_F, SEATED_F), THREE.DoubleSide); yield* sharing(of(SPARK_F, FLAME_F, PETAL_F)); yield "small things"
+  const of = (...texts) => [...trees, caps, seated, flame, petals].map(x => x.material).filter(m => texts.includes(m.fragmentShader)); yield "small things"; yield* sharing(of(CYPRESS_F, BLOSSOM_F, CAP_F), THREE.DoubleSide) /* not the one who sits there: they have one side only, and to throw the other away in the shader would keep a phone from leaving out the ground behind the trees */; yield* sharing(of(SPARK_F, FLAME_F, PETAL_F)); yield "small things"
   yield "petals"
   const EMPTY = {}; let clock = 0, age = -1, last = false, build = 0, gather = 0, low = 0, kick = 0, full = 0, up = 0, rise = 1, dusk = .1, way = 0, pace = 0, rollZ = REST, rollS = 0, wound = 0
   const song = createClock()
