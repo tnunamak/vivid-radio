@@ -163,7 +163,7 @@ export function create(ctx) {
   }
   const off = V()
   function leave(frame) { if (place && !guest.failed) return depart(frame); say("home"); covered = false; show = all = 0; const P = frame.lead.position; u_.uDawn.value = clamp((water.clear?.(P.x, P.y, P.z) ?? 60) * .9, 7, 17); camera.updateMatrixWorld(); along.set(row?.heart?.[0] ?? 0, row?.heart?.[1] ?? 0, .5).unproject(camera).sub(camera.position).normalize(); /* out of the heart of that world */ at.copy(camera.position).addScaledVector(along, HOME); river.begin(row?.tint ?? [1, .9, .8], along) }
-  function home() { covered = false; waking = true; rising = 0; river.through(); river.object.visible = river.on; say("away"); unlend(); hole.sheet.visible = hole.plug.visible = site.sheet.visible = false; place = null; let_go(...targets.keys()); u.uPicture.value = u.uPast.value = u.uDepth.value = null; forget() }
+  function home() { const stayed = night.state === "stays"; /* then the sea has long been back, and nothing of it is to come a second time */ covered = false; if (!stayed) { waking = true; rising = 0 } if (!stayed || lent) river.through(); river.object.visible = river.on; say("away"); unlend(); hole.sheet.visible = hole.plug.visible = site.sheet.visible = false; place = null; let_go(...targets.keys()); u.uPicture.value = u.uPast.value = u.uDepth.value = null; forget() }
   /** Nobody is to see that something went wrong: what stands open closes, or the sea comes back at once. */
   function give(frame) { if (night.state === "approach") say("closing"); else if (night.state === "stays") ended = Math.max(ended, 1e-3); else if (night.state === "inside") leave(frame) }
 
@@ -271,12 +271,13 @@ export function create(ctx) {
       const m = great(); if (!m) won = !water.arc; else if (m.in <= ASK) { won = water.arc.claim(night.name, clamp(.35 + (guest.ready ? .25 : 0) + (seen() ? .25 : 0) + .15 * (1 - clamp((camera.position.distanceTo(at) - 75) / 40)))) === true; if (!won && m.in < LOSE) { unlend(); say("closing"); slow = true } } // another has it: this stays a far sight for a while, and she swims where she likes
     }
     if (wanted() && night.state !== "home") { if (night.state === "stays") unlend(); else give(frame) }
-    if (guest.failed && night.state === "stays") return home()
+    const over_ = () => { home(); lens(dt, lead); stood.copy(camera.position); river.object.visible = river.on } // also this last picture is seen by our lens, which gives way slowly
+    if (guest.failed && night.state === "stays") return over_()
     const shows = night.state === "stays" ? ended > 0 ? -1 / 3 : 1 : night.state === "closing" ? slow ? age < 5 ? 0 : -1 / 6 : -1 / 2.5 : 1 / (night.state === "home" ? guest.failed ? 1.2 : 3.5 : place ? 3 : 5); if (shows <= 0 || show > 0 || age > 9 || Math.abs(look.x) < .8 && Math.abs(look.y) < .85 && look.r > 0) show = clamp(show + shows * dt) // nobody misses how it opens
-    if ((night.state === "closing" || night.state === "stays") && show <= 0) { home(); lens(dt, lead); stood.copy(camera.position); return }
+    if ((night.state === "closing" || night.state === "stays") && show <= 0) return over_()
     if (night.state === "stays") {
       if (lent) { if (water.match === lent.mine) water.match.aim = {x: P.x + off.x * 5, y: P.y + off.y * 5, z: P.z + off.z * 5, way: {x: off.x, y: off.y, z: off.z}}; if (age > OUT + 6) { unlend(); river.through() } }
-      blind = site.bounds(camera) ? 0 : blind + dt; if (age > OUT + 6 && blind > 1 || cues !== water.cues && age > 20) return home(); if (age > STAND) ended = 1 // nobody sees it: it is gone
+      blind = site.bounds(camera) ? 0 : blind + dt; if (age > OUT + 6 && blind > 1 || cues !== water.cues && age > 20) return over_(); if (age > STAND) ended = 1 // nobody sees it: it is gone
     } else if (night.state === "home") { // in the dark nobody can tell who of the two moves: she swims slowly, and the opening comes
       const e = clamp(age / BACK), D = HOME * (18 / HOME) ** (e * e * (3 - 2 * e) * .6 + e * .4) * Math.exp(-Math.max(0, age - BACK) * .5); at.copy(stood).addScaledVector(along, D); u_.uDawn.value = Math.min(u_.uDawn.value, Math.max(6, (water.clear?.(P.x, P.y, P.z) ?? 60) * .9))
       if (water.match === lent?.mine) water.match.aim = {x: P.x + along.x * 3, y: P.y + along.y * 3, z: P.z + along.z * 3, way: {x: along.x, y: along.y, z: along.z}}
