@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import {open} from "./sea-calm-kit.mjs"
 
-const THREE = await import("three"), {carved, FIST, WIDE_OPEN, PAST} = await import("../public/sea/figure-form.js"), {skinVisibility} = await import("../public/sea/figure-parts.js")
+const THREE = await import("three"), {carved, carving, FIST, WIDE_OPEN, PAST} = await import("../public/sea/figure-form.js"), {skinVisibility} = await import("../public/sea/figure-parts.js")
 const mix = (a, b, x) => a + (b - a) * x, smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 
 test("of the giant's head the card gets what faces the lens and is in the picture, and little else", () => {
@@ -55,12 +55,12 @@ test("the pattern of light on the ground is drawn every second step, and again a
 test("the walls of the house of four dimensions are the same walls when only those in the picture are sent", async () => {
   const {createRooms} = await import("../public/sea/geometry-rooms.js"), {MAKE} = await import("../public/sea/maker.js"), water = {uniforms: {uHeroPos: {value: new THREE.Vector3()}}, glsl: ""}, camera = new THREE.PerspectiveCamera(50, .48, .05, 220)
   const rooms = createRooms({THREE, quality: {name: "phone", detail: .55}, water, random: () => .5, make: (name, asked, then) => { then(MAKE[name](...asked)) }}), wall = rooms.object.children[0], whole = wall.geometry, all = whole.index.array, own = new Set(); for (let i = 0; i < all.length; i += 3) own.add(all[i] + "," + all[i + 1] + "," + all[i + 2])
-  rooms.place(0, 0, 0, new THREE.Quaternion()); const sent = (x, z) => { camera.position.set(x, 0, z); camera.updateMatrixWorld(); rooms.far(false, true, new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))); rooms.trim(camera); return wall.geometry }
+  rooms.place(0, 0, 0, new THREE.Quaternion()); const sent = (x, z, back = false) => { camera.position.set(x, 0, z); camera.rotation.y = back ? Math.PI : 0; camera.updateMatrixWorld(); rooms.far(false, true, new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))); rooms.trim(camera); return wall.geometry }
   const far = sent(0, 170); assert.notEqual(far, whole); assert.equal(far.drawRange.count, all.length, "from afar all of it is in the picture")
-  const {version} = far.index; sent(1, 172); assert.equal(far.index.version, version, "the same patches from a step aside are not sent again"); sent(0, -170); assert.equal(far.index.version, version + 1, "from behind, the same ones in another order: the near first")
+  const {version} = far.index; sent(1, 172); assert.equal(far.index.version, version, "the same patches from a step aside are not sent again"); sent(0, -170, true); assert.equal(far.index.version, version + 1, "from behind, the same ones in another order: the near first")
   const near = sent(20, 24); assert.ok(near.drawRange.count > 0 && near.drawRange.count < all.length * .9, `${near.drawRange.count} of ${all.length}`)
   for (let i = 0; i < near.drawRange.count; i += 3) assert.ok(own.has(near.index.array[i] + "," + near.index.array[i + 1] + "," + near.index.array[i + 2]), "a triangle that the wall does not have")
-  const list = near.index.array.slice(0, near.drawRange.count); sent(-20, -24)
+  const list = near.index.array.slice(0, near.drawRange.count); sent(-20, -24, true); assert.ok(near.drawRange.count > 0)
   assert.notDeepEqual(near.index.array.slice(0, near.drawRange.count), list, "from the other side others come, and the near ones first")
   rooms.dispose()
 })
@@ -69,4 +69,12 @@ test("the giant's fingers never bend farther than its skin was measured for, als
   const {sleep} = await import("../public/sea/figure-place.js"), it = sleep(), low = WIDE_OPEN.map(() => 9), high = WIDE_OPEN.map(() => -9), cues = [9, 21, 26, 40].map(t => ({t, size: 1}))
   for (let n = 0; n < 3000; n++) { const t = n / 60; it.step({t, dt: 1 / 60, life: 1, music: {beat: n % 29 === 0, hitKick: n % 29 === 0 ? 1 : 0, hitSnare: n % 29 === 14 ? 1 : 0, release: cues.some(c => t >= c.t && t < c.t + 1) ? 1 : 0, level: 1}, cues}); it.curls.forEach((c, f) => { low[f] = Math.min(low[f], c); high[f] = Math.max(high[f], c) }) }
   low.forEach((c, f) => { assert.ok(c >= WIDE_OPEN[f] - PAST && high[f] <= FIST[f] + .04, `finger ${f}: ${c.toFixed(3)} to ${high[f].toFixed(3)}`); assert.ok(high[f] - c > .5, "it does clench and open") })
+})
+
+test("where the page itself carves the giant's hand, between two pictures, no single piece of the work holds the picture up", () => {
+  const work = carving("handRough", 1.5), POSES = 15; let whole = null, pieces = 0, r // the many poses are looked at after the outline stands
+  const shading = carving("handRough", 1.5, a => { whole = a }); while (!whole) shading.next(); const shades = Math.ceil(whole.position.length / 480)
+  let outline = 0, stands = false; const again = carving("handRough", 1.5, () => { stands = true }); while (!stands) { again.next(); outline++ }
+  while (!(r = work.next()).done) pieces++
+  const corners = r.value.index.length * POSES, each = corners / (pieces - outline - shades); assert.ok(each > 0 && each < 9000, `${Math.round(each)} corners in one piece`)
 })
