@@ -7,7 +7,7 @@ export const about = {name: "giantshadow", says: "a finger-sized person carries 
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const FOV = 46, DUST = 170, FAR = {x: -.62, y: 1.5, z: 15, shift: .18}, STAND = -1.05
 // when each shadow sets out after the release: back, breast, pin, head, lap, knee, three fingers, arm, thumb
-const WHEN = [.35, .40, .50, .30, .75, .80, .95, 1.0, .9, .65, .85]
+const WHEN = [.05, .40, .50, .30, .75, .80, .95, 1.0, .9, .65, .85]
 // the things on the ledge: kind, x, z, half width, half height. 0 jug, 1 pear, 2 cloth, 3 cup, 4 eggs, 5 stick, 6 the person (only their shadow is in this list)
 const THINGS = [[0, -.72, -.12, .21, .36], [1, -.28, .05, .17, .23], [2, .42, -.42, .42, .15], [3, .68, .10, .17, .18], [4, .08, .16, .26, .16], [5, 1.04, -.34, .30, .52]]
 const COMMON = /* glsl */`
@@ -43,7 +43,7 @@ float shape(float kind,vec2 p){
 const WALL_VERT = /* glsl */`varying vec2 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xy; gl_Position=projectionMatrix*viewMatrix*w; }`
 // the ledge: a worn top and its front, lit from the lamp and falling away into umber
 const LEDGE_VERT = /* glsl */`attribute float aFace; uniform float uBoard; varying vec3 vW; varying float vFace;
-void main(){ vec3 p=position; p.x*=mix(1.,.40,uBoard); vW=p; vFace=aFace; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
+void main(){ vec3 p=position; p.x*=mix(1.,.183,uBoard); vW=p; vFace=aFace; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
 const LEDGE_FRAG = COMMON + /* glsl */`
 uniform vec3 uLampAt; uniform float uLampGlow,uJoin,uBoard; varying vec3 vW; varying float vFace;
 void main(){
@@ -184,7 +184,7 @@ export function create({THREE, random, width, height}) {
   { const m = new THREE.ShaderMaterial({vertexShader: BAND_VERT, fragmentShader: COMMON + ROOM + BAND_FRAG, uniforms: u, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false})
     const mesh = new THREE.Mesh(bands(THREE), m); mesh.frustumCulled = false; mesh.renderOrder = .5; scene.add(mesh); owned.push(mesh.geometry, m) }
   { // ledge top and front as one drawing
-    const at = [-5.5, 0, -1.7, 5.5, 0, -1.7, 5.5, 0, 1.05, -5.5, 0, 1.05, -5.5, -8, 1.05, 5.5, -8, 1.05, 5.5, 0, 1.05, -5.5, 0, 1.05]
+    const at = [-12, 0, -1.7, 12, 0, -1.7, 12, 0, 1.05, -12, 0, 1.05, -12, -8, 1.05, 12, -8, 1.05, 12, 0, 1.05, -12, 0, 1.05]
     const faces = [0, 0, 0, 0, 1, 1, 1, 1], ix = [0, 2, 1, 0, 3, 2, 4, 6, 5, 4, 7, 6]
     const g = new THREE.BufferGeometry()
     g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("aFace", new THREE.Float32BufferAttribute(faces, 1)); g.setIndex(ix)
@@ -259,8 +259,8 @@ export function create({THREE, random, width, height}) {
       u.uS.value = S; u.uOrg.value.set(FAR.x + (STAND - .155 - FAR.x) * tf + .30 * S, FAR.y + (.175 - FAR.y) * tf - .08 * S)
       // every shadow sways with the lamp, and glides to its place in the figure, one after the other
       u.uManX.value = (px + .12) * 1.5; u.uGlide.value = (.92 - lampX) * .9; u.uGrow.value = .10 * gather + .25 * ease(0, 1.2, open) * stay
-      for (let i = 0; i < COUNT; i++) { const d = WHEN[i]; u.uK.value[i] = ease(d, d + 2.0, open) * stay }
-      u.uBoard.value = ease(1.45, 2.95, open) * stay
+      for (let i = 0; i < COUNT; i++) { const d = WHEN[i]; u.uK.value[i] = ease(d, d + 2.0, open) * (i ? stay : Math.pow(stay, .6)) }
+      u.uBoard.value = ease(1.45, 2.95, open) * stay * stay * stay
       ring = hit && ring > 2.7 ? -.4 : Math.min(9, ring + dt * .62); u.uRing.value = ring; u.uAlive.value = ease(3, 5, open) * stay
       u.uTime.value = age; u.uJoin.value = join; u.uHand.value = hand
       u.uBreath.value = Math.sin(age * .9) * (.7 + .5 * low) * ease(2, 5, open) * stay
