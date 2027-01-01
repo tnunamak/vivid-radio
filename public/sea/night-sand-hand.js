@@ -1,6 +1,6 @@
 // The hand that holds the garden: its bones, its skin as one smooth mesh, and how its fingers bend.
 // Made straight and flat (x across, y up out of the palm, z towards the wrist); the shader bends it, chain by chain, with the same rule as bend() here.
-// The skin is built in one piece while a song plays, so it must be quick: thickness comes from a table, a place asks only the bones near it, and normals and shade come from distances already known.
+// The skin is built while a song plays, so it must be quick: thickness comes from a table, a place asks only the bones near it, and normals and shade come from distances already known.
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a, b, k) => a + (b - a) * k, ease = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k) }
 const unit = v => { const l = Math.hypot(...v); return v.map(x => x / l) }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const FINE = 64
@@ -37,13 +37,15 @@ export function shape(x, y, z, ask = ALL) {
 export const ground = (x, z) => { let hi = 4, lo = -1; for (let i = 0; i < 24; i++) { const m = (hi + lo) / 2; shape(x, m, z) > 0 ? hi = m : lo = m } return hi }
 
 // the skin: one smooth net round the shape (surface nets). First a coarse grid, then the small cells, only where the skin can be
-export function skin(THREE, cell = .125) {
-  const B = 4, X0 = -9.6, Y0 = -3.4, Z0 = -14.2, nx = Math.round(17 / cell / B) * B, ny = Math.round(6.25 / cell / B) * B + B, nz = Math.round(29.5 / cell / B) * B, NX = nx + 1, NY = ny + 1, NXY = NX * NY, field = new Float32Array(NXY * (nz + 1)).fill(9), index = new Int32Array(field.length), R = B * cell * .8661, r = R / 2
-  const bx = nx / B, by = ny / B, bz = nz / B, coarse = new Float32Array(bx * by * bz), cells = []
+export function* skin(THREE, cell = .125) {
+  const B = 4, X0 = -9.6, Y0 = -3.4, Z0 = -14.2, nx = Math.round(17 / cell / B) * B, ny = Math.round(6.25 / cell / B) * B + B, nz = Math.round(29.5 / cell / B) * B, NX = nx + 1, NY = ny + 1, NXY = NX * NY, field = new Float32Array(NXY * (nz + 1)), index = new Int32Array(field.length), R = B * cell * .8661, r = R / 2
+  const bx = nx / B, by = ny / B, bz = nz / B, coarse = new Float32Array(bx * by * bz), cells = []; let done = 0
+  for (let i = 0; i < field.length; i += 262144) { field.fill(9, i, i + 262144); yield "room" }
   const need = (ask, d, far) => { let m = 0; for (let i = 0; i < 12; i++) if (ask >> i & 1 && part[i] - d < far + (i < 4 ? .75 : i === 4 ? .9 : Math.max(RODS[i - 5].k, .9))) m |= 1 << i; return m }
   for (let k = 0, q = 0; k < bz; k++) for (let j = 0; j < by; j++) for (let i = 0; i < bx; i++, q++) {
+    if (++done > 800) { done = 0; yield "distances" }
     const d = coarse[q] = shape(X0 + (i + .5) * B * cell, Y0 + (j + .5) * B * cell, Z0 + (k + .5) * B * cell); if (Math.abs(d) > R + .02) continue
-    const near = need(ALL, d, 2 * R)
+    const near = need(ALL, d, 2 * R); done += 60 // what follows takes so much longer
     for (let c = 0; c < 8; c++) { const I = i * B + (c & 1) * 2, J = j * B + (c >> 1 & 1) * 2, K = k * B + (c >> 2) * 2, e = shape(X0 + (I + 1) * cell, Y0 + (J + 1) * cell, Z0 + (K + 1) * cell, near); if (Math.abs(e) > r + .02) continue
       cells.push(I, J, K); for (let n = 0; n < 27; n++) { const a = I + n % 3, b = J + (n / 3 | 0) % 3, w = K + (n / 9 | 0), at = a + NX * b + NXY * w; if (field[at] === 9) field[at] = shape(X0 + a * cell, Y0 + b * cell, Z0 + w * cell, near) } } }
   // the distance at any place, from the coarse grid: good enough for how open to the sky it is
@@ -63,15 +65,16 @@ export function skin(THREE, cell = .125) {
     let one = 0, two = 0, d1 = 99, d2 = 99; for (let q = 0; q < 6; q++) { const e = q === 5 ? z > 3 ? -2 * ease(3, 6, z) + .6 : 9 : finger(CHAINS[q], x, y, z); if (e < d1) { two = one; d2 = d1; one = q; d1 = e } else if (e < d2) { two = q; d2 = e } }
     const shut = (clamp(1 - open(x + gx * .35, y + gy * .35, z + gz * .35) / .35, 0, 1) + clamp(1 - open(x + gx * .8, y + gy * .8, z + gz * .8) / .8, 0, 1) + clamp(1 - open(x + gx * 1.6, y + gy * 1.6, z + gz * 1.6) / 1.6, 0, 1)) / 3
     who[N * 4] = one; who[N * 4 + 1] = two; who[N * 4 + 2] = clamp(.5 + (d2 - d1) / 1.1, .5, 1); who[N * 4 + 3] = 1 - shut
+    if (N % 400 === 399) yield "points"
     const C = CHAINS[Math.min(one, 4)], X = x - C.base[0], Y = y - C.base[1], Z = z - C.base[2], s = X * C.D[0] + Y * C.D[1] + Z * C.D[2], a = X * C.A[0] + Y * C.A[1] + Z * C.A[2], b = X * C.U[0] + Y * C.U[1] + Z * C.U[2], across = mix(Math.abs(a), Math.abs(Math.atan2(a, b + .15)) * .92 * C.r0, ease(.2, 2, s)), past = Math.max(s - C.L + 1.55, 0)
     line[N * 2] = Math.sqrt(across * across + past * past); line[N * 2 + 1] = one === 5 ? 0 : s / C.L; N++ }
-  const ix = new Uint32Array(N * 9); let T = 0
+  yield "points"; const ix = new Uint32Array(N * 9); let T = 0
   const face = (a, p, q, r, flip) => { if (!p || !q || !r) return; ix[T++] = a; ix[T++] = (flip ? r : p) - 1; ix[T++] = (flip ? p : r) - 1; ix[T++] = (flip ? r : r) - 1; ix[T++] = (flip ? q : p) - 1; ix[T++] = (flip ? p : q) - 1 }
-  for (let a = 0; a < N && T + 18 <= ix.length; a++) { const o = home[a], s = field[o] < 0
+  for (let a = 0; a < N && T + 18 <= ix.length; a++) { if (a % 6000 === 5999) yield "skin"; const o = home[a], s = field[o] < 0
     if (s !== field[o + 1] < 0) face(a, index[o - NX], index[o - NX - NXY], index[o - NXY], !s)
     if (s !== field[o + NX] < 0) face(a, index[o - NXY], index[o - 1 - NXY], index[o - 1], !s)
     if (s !== field[o + NXY] < 0) face(a, index[o - 1], index[o - 1 - NX], index[o - NX], !s) }
-  const g = new THREE.BufferGeometry(), put = (name, list, size) => g.setAttribute(name, new THREE.BufferAttribute(list.slice(0, N * size), size)); put("position", at, 3); put("normal", normal, 3); put("who", who, 4); put("line", line, 2); g.setIndex(new THREE.BufferAttribute(ix.slice(0, T), 1)); return g
+  yield "skin"; const g = new THREE.BufferGeometry(), put = (name, list, size) => g.setAttribute(name, new THREE.BufferAttribute(list.slice(0, N * size), size)); put("position", at, 3); put("normal", normal, 3); put("who", who, 4); put("line", line, 2); g.setIndex(new THREE.BufferAttribute(ix.slice(0, T), 1)); return g
 }
 
 // where a point of chain i (s along it, a beside, b towards its bend) is when its joints are bent by the three angles

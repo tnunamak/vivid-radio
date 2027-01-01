@@ -4,13 +4,14 @@
 // side of the sky. It is the only light, so every shadow on the hill turns with it.
 import {FULL, CLOTH, MOON_HEIGHT, MOON_LIGHT, SKY_VERT, SKY, THREAD_VERT, THREAD, CHILD_VERT, CHILD, CHILD_SHADE, DUST_VERT, DUST} from "./night-moonswing-shaders.js"
 import {createLand, landAt} from "./night-moonswing-land.js"
+import {built} from "./night-pieces.js"
 
 export const about = {name: "moonswing", says: "a swing hangs from the moon, and it is the moon that swings"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
 const FAR = -60, EYE = 8, MOON = 10.2, ROPE = 18, HALF = Math.PI / 7.2 // the plane of the swing, the height of the eye, the moon's radius, the threads, half a swing in 7.2 s
 
-export function create({THREE, renderer, quality, random, seed, width, height}) {
-  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), .5, 600), made = [], keep = x => (made.push(x), x)
+export function* create({THREE, renderer, quality, random, seed, width, height, kept = []}) {
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), .5, 600), made = [], keep = x => (made.push(x), kept.push(x), x)
   const detail = Math.max(.45, Math.min(1, quality?.detail ?? .7)), size = detail > .8 ? 1280 : 1024, V = (...a) => ({value: a.length === 2 ? new THREE.Vector2(...a) : a.length === 3 ? new THREE.Vector3(...a) : new THREE.Vector4(...a)}), N = (value = 0) => ({value})
   const u = {uT: N(), uSeed: N(seed % 89 + 1), uOpen: N(), uShow: N(), uWarm: N(), uLow: N(), uFar: N(60), uAt: V(0, 22, MOON, 0), uTilt: V(1, 0), uBack: N(new THREE.Matrix4()), uCloth: N(null), uMoon: N(null), uShade: N(null), uRaw: N(null), uGrain: N(1 / size),
     uSeat: V(0, 4, .8, 0), uHorns: V(0, 0, 0, 0), uLean: V(0, 0), uPix: N(.06), uPx: N(height), uPlane: N(FAR), uRun: N(), uPlace: V(0, 4, 1), uRoll: N(), uSize: N(1.5), uStand: N(), uKick: N(.4), uHair: N(.5), uBoard: N(), uEye: N(EYE),
@@ -21,25 +22,25 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
   u.uCloth.value = cloth.texture; u.uMoon.value = face.texture; u.uRaw.value = raw.texture
   const flat = new THREE.Camera(), sheet = keep(new THREE.PlaneGeometry(2, 2)), paint = f => keep(new THREE.ShaderMaterial({uniforms: f === CLOTH ? u : {...u, uSeed: N(18)}, vertexShader: FULL, // the moon always turns its best face to us
     fragmentShader: f, depthTest: false, depthWrite: false, toneMapped: false}))
-  const works = [[cloth, paint(CLOTH), 1], [raw, paint(MOON_HEIGHT), 8], [face, paint(MOON_LIGHT), 4]], board = new THREE.Scene(), card = new THREE.Mesh(sheet, works[0][1]); card.frustumCulled = false; board.add(card); let work = 0, strip = 0
+  const works = [[cloth, paint(CLOTH), 1], [raw, paint(MOON_HEIGHT), 8], [face, paint(MOON_LIGHT), 4]], board = new THREE.Scene(), card = new THREE.Mesh(sheet, works[0][1]); card.frustumCulled = false; board.add(card); let work = 0, strip = 0; yield "works"
   // the sky and the swing
   const mesh = (g, vertexShader, fragmentShader, order, more) => { const m = keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, depthWrite: false, ...more})), x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; scene.add(x); return x }
-  mesh(sheet, SKY_VERT, SKY, -2, {depthFunc: THREE.LessEqualDepth}) // after the land, so it is only worked out where it shows
-  const land = createLand({THREE, scene, u, random, detail, childShade: CHILD_SHADE})
+  mesh(sheet, SKY_VERT, SKY, -2, {depthFunc: THREE.LessEqualDepth}); yield "sky" // after the land, so it is only worked out where it shows
+  const land = yield* createLand({THREE, scene, u, random, detail, childShade: CHILD_SHADE, kept}); yield "land"
   const line = keep(new THREE.BufferGeometry()), at = [], ix = []; for (const side of [-1, 1]) for (let i = 0; i <= 40; i++) { const k = at.length / 3; at.push(i / 40, side, -1, i / 40, side, 1); if (i < 40) ix.push(k, k + 1, k + 2, k + 1, k + 3, k + 2) }
   line.setAttribute("aT", new THREE.Float32BufferAttribute(at, 3)); line.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(at.length), 3)); line.setIndex(ix)
-  const clear = {transparent: true, side: THREE.DoubleSide, depthTest: false}; mesh(line, THREAD_VERT, THREAD, 3, clear)
+  const clear = {transparent: true, side: THREE.DoubleSide, depthTest: false}; mesh(line, THREAD_VERT, THREAD, 3, clear); yield "threads"
   const own = (place, roll, boardOnly) => ({...u, uPlace: place, uRoll: roll, uBoard: N(boardOnly)}), seatAt = V(0, 4, 1), seatRoll = N()
-  const plank = mesh(sheet, CHILD_VERT, CHILD, 4, clear), child = mesh(sheet, CHILD_VERT, CHILD, 5, clear); plank.material.uniforms = own(seatAt, seatRoll, 1); child.material.uniforms = u
+  const plank = mesh(sheet, CHILD_VERT, CHILD, 4, clear), child = mesh(sheet, CHILD_VERT, CHILD, 5, clear); plank.material.uniforms = own(seatAt, seatRoll, 1); child.material.uniforms = u; yield "child"
   // dust from the lower horn
-  const COUNT = 130, grain = Array.from({length: COUNT}, () => ({x: 0, y: -99, vx: 0, vy: 0, age: 9, life: 1, size: .5 + random() * random() * 1.3, turn: random() * 6})), pos = new Float32Array(COUNT * 3), life = new Float32Array(COUNT * 2), dust = keep(new THREE.BufferGeometry())
+  const COUNT = 130, grain = []; for (let i = 0; i < COUNT; i++) { grain.push({x: 0, y: -99, vx: 0, vy: 0, age: 9, life: 1, size: .5 + random() * random() * 1.3, turn: random() * 6}); if (i % 64 === 63) yield "dust" } const pos = new Float32Array(COUNT * 3), life = new Float32Array(COUNT * 2), dust = keep(new THREE.BufferGeometry())
   const posA = new THREE.BufferAttribute(pos, 3), lifeA = new THREE.BufferAttribute(life, 2); posA.setUsage(THREE.DynamicDrawUsage); lifeA.setUsage(THREE.DynamicDrawUsage); dust.setAttribute("position", posA); dust.setAttribute("aLife", lifeA)
   const specks = new THREE.Points(dust, keep(new THREE.ShaderMaterial({uniforms: u, vertexShader: DUST_VERT, fragmentShader: DUST, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false}))); specks.frustumCulled = false; specks.renderOrder = 6; scene.add(specks)
 
   const EMPTY = {}, toward = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-dt * rate))
   let T = 0, free = false, was = false, age = 0, x = 0, vx = 0, bx = 0, vb = 0, near = 0, tilt = 0, rest = 0, low = 0, stand = 0, held = 0, next = 0, turn = 0, vh = 0, hair = .5, wide = 1
   const fit = (w, h) => { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); u.uPx.value = h; u.uSpan.value = Math.tan(eye.fov * Math.PI / 360) * eye.aspect * 1.35 + .04; wide = Math.min(1.7, Math.max(1, eye.aspect / .55)) }
-  fit(width, height)
+  fit(width, height); yield* built(renderer, board, flat, cloth); yield* built(renderer, land.under, flat, land.shade)
   return {scene, eye, step({dt, music}) {
     dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); T += dt
     const m = music || EMPTY, after = sat(m.after), build = sat(m.build), gather = sat(m.gather), on = sat(m.release) > .15, reach = 8.1 * wide, pole = reach / .40

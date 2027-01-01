@@ -7,7 +7,7 @@ const sat = x => x > 0 ? x < 1 ? x : 1 : 0, ease = x => { x = sat(x); return x *
 // The stem everything hangs on, from the light down; heights are above the garden.
 const STEM = {x: 10, z: -9}, APEX = 53, KNOT = 15, LINES = 640, FALLS = 106 /* every island could have one, and the garden's own comes last */
 
-export function create({THREE, quality, random, width, height}) {
+export function* create({THREE, quality, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), .5, 1200), gone = [], keep = x => (gone.push(x), x)
   const u = {uT: {value: 0}, uEve: {value: 0}, uLevel: {value: 200}, uNear: {value: 34}, uTip: {value: 0}, uAir: {value: 0}, uGleam: {value: 0}, uHalf: {value: .001}, uHome: {value: new THREE.Vector3()}, uApex: {value: new THREE.Vector3(STEM.x, APEX, STEM.z)}}
   const paint = (vertexShader, fragmentShader, more = {}, own = {}) => keep(new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader, fragmentShader, toneMapped: false, ...more}))
@@ -27,12 +27,12 @@ export function create({THREE, quality, random, width, height}) {
   const others = [[-26, 54, -95, 2.7], [34, 44, -120, .5], [2, 30, -160, 1.6]].map(([x, y, z, yaw], i) => ({x, y, z, rod: rod(chain(2, yaw, 3), chain(2, yaw + 2, 3), 20 + i * 6, 17 + i * 5, 0, yaw, .05, 2)}))
   const homeLeaf = {home: true, drop: 0}, homeRod = rod(homeLeaf, chain(2, 1.2, 3), 13.5, 19, 0, .22, 0, 1); homeRod.amp = .1; homeRod.way = -1
 
-  const landPaint = paint(LAND_V, LAND_F), kinds = seasons(THREE).map((g, i) => { const m = new THREE.InstancedMesh(keep(g), landPaint, Math.max(1, perKind[i])); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m })
-  const home = new THREE.Group(); scene.add(home); show(garden(THREE, random), landPaint, home)
-  const made = somebody(THREE), who = new THREE.Group(); home.add(who); who.position.set(2.3, 1.05, -2); show(made.body, landPaint, who)
+  const landPaint = paint(LAND_V, LAND_F), kinds = (yield* seasons(THREE)).map((g, i) => { const m = new THREE.InstancedMesh(keep(g), landPaint, Math.max(1, perKind[i])); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m })
+  const home = new THREE.Group(); scene.add(home); show(yield* garden(THREE, random), landPaint, home)
+  const made = yield* somebody(THREE), who = new THREE.Group(); home.add(who); who.position.set(2.3, 1.05, -2); show(made.body, landPaint, who)
   const armGeo = made.arm, arms = [-.24, .24].map((x, i) => { const a = new THREE.Mesh(armGeo, landPaint); a.position.set(x, 1.55, -.05); who.add(a); return a }); keep(armGeo); show(made.basket, landPaint, home).position.set(3.3, 1, -1.5)
 
-  // lines and falls: two instanced strips
+  yield // lines and falls: two instanced strips
   const strip = (rows, count, names) => { const g = new THREE.InstancedBufferGeometry(), p = [], ix = []; for (let i = 0; i <= rows; i++) p.push(-1, i / rows, 0, 1, i / rows, 0); for (let i = 0; i < rows; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); const out = {g}; for (const [n, k] of names) { out[n] = new THREE.InstancedBufferAttribute(new Float32Array(count * k), k).setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, out[n]) } g.instanceCount = 0; return out }
   const lines = strip(8, LINES, [["aA", 3], ["aB", 3], ["aS", 4]]), falls = strip(14, FALLS, [["aA", 3], ["aS", 4]])
   show(lines.g, paint(LINE_V, LINE_F, {side: THREE.DoubleSide})); show(falls.g, paint(FALL_V, FALL_F, {side: THREE.DoubleSide, transparent: true, depthWrite: false})).renderOrder = 2
@@ -43,7 +43,7 @@ export function create({THREE, quality, random, width, height}) {
   const count = Math.round(260 * (quality?.detail ?? 1)), mg = new THREE.BufferGeometry(), mp = new Float32Array(count * 3), mm = new Float32Array(count * 4); for (let i = 0; i < count; i++) { mp[i * 3] = (random() - .5) * 130; mp[i * 3 + 1] = 0; mp[i * 3 + 2] = (random() - .5) * 150; for (let k = 0; k < 4; k++) mm[i * 4 + k] = random() }
   mg.setAttribute("position", new THREE.BufferAttribute(mp, 3)); mg.setAttribute("aM", new THREE.BufferAttribute(mm, 4)); const px = {value: height * .5}, motes = new THREE.Points(keep(mg), paint(MOTE_V, MOTE_F, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, {uPx: px})); motes.frustumCulled = false; motes.renderOrder = 3; scene.add(motes)
 
-  // one step of the balance
+  yield // one step of the balance
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), look = new THREE.Vector3(), from = new THREE.Vector3()
   let clock = 0, turn = 0, open = 0, fired = false, since = 0, begun = 0, veil = 0, going = 0, rest = false, full = false, airS = 0, gatherS = 0, kickS = 0, beatS = 0, levelS = 0, slow = 0, hx = 0, hy = 0, hz = 0, tipS = 0
   const tilt = r => { // how far the left arm is down now: a slow sway, and after the release one great swing that runs down the tiers

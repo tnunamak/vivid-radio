@@ -1,5 +1,6 @@
 // An old grey tower of bark, seen from its foot by moonlight; somebody small climbs it with a lamp. The bark is sleeping moths: on the release they open from the lamp outwards,
 // burn crimson, saffron, violet and green, and leave as one great winding flock, and what they covered is a slender lantern of many storeys. At rest they come home and are bark again.
+import {built} from "./night-pieces.js"
 import {paintWings, mothGeometry} from "./night-moths-wings.js"
 import {BAKE_V, BAKE_F, MOTH_V, MOTH_F, SKIN_V, SKIN_F, SKY_V, SKY_F, GLOW_V, GLOW_F} from "./night-moths-shaders.js"
 import {towerGeometry, towerRadius, TOWER_V, TOWER_F, stairGeometry, STAIR_V, STAIR_F, WHO_V, WHO_F} from "./night-moths-tower.js"
@@ -7,11 +8,12 @@ export const about = {name: "moths", says: "the bark of an old grey tower opens 
 const sat = x => x > 0 ? x < 1 ? x : 1 : 0, mix = (a, b, k) => a + (b - a) * k, ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 const K = 2 * Math.PI / 15, HH = 45, FOV = 56, TAN = Math.tan(FOV * Math.PI / 360), LAMP_Y = 10.6, LAMP_TH = .16, STEPS = 250
 
-export function create({THREE, renderer, random, width, height}) {
+export function* create({THREE, renderer, random, width, height, kept}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .5, 200), things = [], v = x => ({value: x})
   const bark = new THREE.WebGLRenderTarget(512, 1024, {depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping}); bark.texture.anisotropy = 4
-  const square = new THREE.PlaneGeometry(2, 2), wings = paintWings(THREE, random); things.push(bark, square, wings.colour, wings.shape)
-  { const m = new THREE.ShaderMaterial({vertexShader: BAKE_V, fragmentShader: BAKE_F, depthTest: false}), s = new THREE.Scene(), q = new THREE.Mesh(square, m); q.frustumCulled = false; s.add(q); const was = renderer.getRenderTarget(); renderer.setRenderTarget(bark); renderer.render(s, new THREE.Camera()); renderer.setRenderTarget(was); m.dispose() }
+  const square = new THREE.PlaneGeometry(2, 2), wings = yield* paintWings(THREE, random); kept.push(bark, square); things.push(bark, square, wings.colour, wings.shape)
+  { const m = new THREE.ShaderMaterial({vertexShader: BAKE_V, fragmentShader: BAKE_F, depthTest: false}), s = new THREE.Scene(), q = new THREE.Mesh(square, m); q.frustumCulled = false; s.add(q); kept.push(m); const lens = new THREE.Camera(); yield* built(renderer, s, lens, bark)
+    const was = renderer.getRenderTarget(); renderer.setRenderTarget(bark); renderer.render(s, lens); renderer.setRenderTarget(was); m.dispose(); yield "the bark" }
   const u = {uTime: v(0), uSink: v(0), uFly: v(-1), uBack: v(0), uBuild: v(0), uGather: v(0), uLevel: v(0), uLow: v(0), uKick: v(0), uBare: v(0), uLampAt: v(new THREE.Vector3(LAMP_TH, LAMP_Y, 1)), uEyeAt: v(new THREE.Vector3()), uBark: v(bark.texture), uWing: v(wings.colour), uShape: v(wings.shape),
     uMoon: v(new THREE.Vector3(.86, .34, .38).normalize()), uHaze: v(new THREE.Vector3(.010, .020, .030)), uView: v(new THREE.Vector2(1, 1)), uAim: v(new THREE.Vector3()), uStair: v(0), uSteps: v(STEPS), uTurn: v(LAMP_TH - K * LAMP_Y), uWalk: v(0), uRaise: v(0)}
   const add = (g, vs, fs, order, more = {}, own = {}) => { const m = new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader: vs, fragmentShader: fs, toneMapped: false, ...more}), mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); things.push(g, m); return mesh }
@@ -19,15 +21,15 @@ export function create({THREE, renderer, random, width, height}) {
 
   add(square, SKY_V, SKY_F, 9, {depthWrite: false})
   const skin = new THREE.PlaneGeometry(1, 1, 110, 24); { const p = skin.attributes.position.array; for (let i = 0; i < p.length; i += 3) { p[i] = p[i] * 2 * Math.PI; p[i + 1] = (p[i + 1] + .5) * HH - 11; p[i + 2] = 0 } }
-  const cover = add(skin, SKIN_V, SKIN_F, .5)
-  const tower = add(towerGeometry(THREE), TOWER_V, TOWER_F, 2); add(stairGeometry(THREE, STEPS), STAIR_V, STAIR_F, 1)
+  yield "the skin"; const cover = add(skin, SKIN_V, SKIN_F, .5)
+  const tower = add(yield* towerGeometry(THREE), TOWER_V, TOWER_F, 2); yield "the tower"; add(stairGeometry(THREE, STEPS), STAIR_V, STAIR_F, 1)
 
   // ---- the moths: shingles in rows. Some of those before us are finely made and pass close by; the rest wind round the tower; far ones are sparks
   const ROWS = 72, ROUND = 30, near = [], mid = [], far = []
   for (let j = 0; j < ROWS; j++) for (let i = 0; i < ROUND; i++) { const th = (i + (j % 2) * .5 + (random() - .5) * .8) / ROUND * 2 * Math.PI, y = (j + (random() - .5) * .9) / ROWS * HH - 11, r = Math.floor(random() * 1024) / 1024, fine = random() < .11;
-    (fine ? near : mid).push([th, y, r, .86 + random() * .46, 0, fine ? 0 : 1, (random() + random() + random() - 1.5) * .9, random()]) }
-  for (let i = 0; i < 2400; i++) far.push([random() * 2 * Math.PI, random() * HH - 11, Math.floor(random() * 1024) / 1024, .55 + random() * .4, 0, 2, (random() - .5) * 2, random()])
-  for (const [list, across, along, body, order] of [[near, 5, 3, true, 4], [mid, 2, 2, false, 5], [far, 1, 1, false, 6]]) { const made = mothGeometry(THREE, across, along, body), g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", made.position); g.setIndex(made.index)
+    (fine ? near : mid).push([th, y, r, .86 + random() * .46, 0, fine ? 0 : 1, (random() + random() + random() - 1.5) * .9, random()]); if (i === ROUND - 1 && j % 12 === 11) yield "moths" }
+  for (let i = 0; i < 2400; i++) { if (i % 800 === 799) yield "moths"; far.push([random() * 2 * Math.PI, random() * HH - 11, Math.floor(random() * 1024) / 1024, .55 + random() * .4, 0, 2, (random() - .5) * 2, random()]) }
+  for (const [list, across, along, body, order] of [[near, 5, 3, true, 4], [mid, 2, 2, false, 5], [far, 1, 1, false, 6]]) { yield "moths"; const made = mothGeometry(THREE, across, along, body), g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", made.position); g.setIndex(made.index)
     g.setAttribute("aSeat", new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(m => m.slice(0, 4))), 4)); g.setAttribute("aFly", new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(m => m.slice(4))), 4)); g.instanceCount = list.length; const mesh = add(g, MOTH_V, MOTH_F, order, leaf); if (list === far) things.far = mesh }
 
   const at = new THREE.Vector3(), lampAt = new THREE.Vector3(), halo = new THREE.Vector3(0, 12, 0), lampTint = new THREE.Vector3(), haloTint = new THREE.Vector3(), coreTint = new THREE.Vector3(), big = new THREE.Vector2(2.3, 2.3), tall = new THREE.Vector2(8, 30), core = new THREE.Vector2(.26, .26)

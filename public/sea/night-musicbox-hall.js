@@ -1,10 +1,11 @@
 // The mirrors of the open box: rows of golden arches that rise behind the dancer, each row farther and higher, and in every arch her image, and in every image the next smaller arch with the next smaller image.
+import {Numbers} from "./night-pieces.js"
 export const TALL = 30, CELL = 22, HIGH = 41, EYE_Y = 12, EYE_Z = 62, ROWS = 9
-export function hallGeometry(THREE) {
-  const one = new THREE.PlaneGeometry(1, 1, 2, 1), g = new THREE.InstancedBufferGeometry(), a = []; let rise = -.06 - HIGH / (120 / 1.72 + EYE_Z)
+export function* hallGeometry(THREE) {
+  const one = new THREE.PlaneGeometry(1, 1, 2, 1), g = new THREE.InstancedBufferGeometry(), a = new Numbers(); let rise = -.06 - HIGH / (120 / 1.72 + EYE_Z)
   const rows = []; for (let k = 0; k < ROWS; k++) { const R = 120 * Math.pow(1.72, k - 1), far = R + EYE_Z; rows.push({k, R, far, y: EYE_Y + rise * far}); rise += HIGH / far }
-  for (const r of rows.reverse()) { const M = Math.ceil(Math.min(.95 * r.far, 1.25 * r.R) / CELL) + 2; for (let i = -M; i <= M; i++) a.push(r.k, i, r.R, r.y) }
-  g.index = one.index; g.setAttribute("position", one.attributes.position); g.setAttribute("aCell", new THREE.InstancedBufferAttribute(new Float32Array(a), 4)); g.instanceCount = a.length / 4; return g
+  for (const r of rows.reverse()) { const M = Math.ceil(Math.min(.95 * r.far, 1.25 * r.R) / CELL) + 2; for (let i = -M; i <= M; i++) a.push(r.k, i, r.R, r.y); yield "hall" }
+  g.index = one.index; g.setAttribute("position", one.attributes.position); g.setAttribute("aCell", new THREE.InstancedBufferAttribute(yield* a.array(), 4)); g.instanceCount = a.length / 4; return g
 }
 export const HALL_V = `attribute vec4 aCell; uniform float uScroll; varying vec2 vP; varying vec3 vId; varying float vSide;
 void main(){ float k=aCell.x, R=aCell.z, go=uScroll*(mod(k,2.)<.5?-1.:1.)*(.75+.25*k), i=aCell.y+fract(go), id=aCell.y-floor(go), a=(i+position.x)*${CELL.toFixed(1)}/R, far=R+${EYE_Z.toFixed(1)}, x=sin(a)*R;

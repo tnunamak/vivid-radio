@@ -1,9 +1,10 @@
 // The one body of this world. Seen from inside it is a vault with sixteen ribs, seen from outside the bell of a jellyfish: the same curve, spun round an axis, bent by one number.
+import {Numbers} from "./night-pieces.js"
 export const ROWS = 96
 const LENGTH = 1.72, PAST = 64, ss = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
 
 // The curve from the crown (s 0) to the rim (s 1). Its length never changes, muscles only bend it, and each ring hears of a stroke later the nearer it is to the rim.
-export function createProfile(THREE) {
+export function* createProfile(THREE) {
   const data = new Float32Array(ROWS * 4), texture = new THREE.DataTexture(data, ROWS, 1, THREE.RGBAFormat, THREE.FloatType), past = new Float32Array(PAST), ds = LENGTH / (ROWS - 1)
   let head = 0
   const heard = ago => { const i = Math.floor(ago), f = ago - i, a = past[(head - i + PAST * 2) % PAST], b = past[(head - i - 1 + PAST * 2) % PAST]; return a + (b - a) * f }
@@ -20,16 +21,17 @@ export function createProfile(THREE) {
       profile.crown = -mid; profile.rim = mid; profile.rimRadius = r; profile.rimSqueeze = heard(37); texture.needsUpdate = true
     },
     dispose() { texture.dispose() }}
-  for (let i = 0; i < PAST; i++) profile.step(0, 1)
+  for (let i = 0; i < PAST; i++) { profile.step(0, 1); if (i % 4 === 3) yield "profile" }
   return profile
 }
 
-// A net of nx by ny cells, several copies in one drawing: position is (0..1 along, 0..1 across, which copy).
-export function net(THREE, nx, ny, copies = 1) {
-  const at = new Float32Array((nx + 1) * (ny + 1) * copies * 3), index = []; let o = 0
-  for (let c = 0; c < copies; c++) { const first = o / 3; for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) { at[o++] = i / nx; at[o++] = j / ny; at[o++] = c }
-    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const a = first + i * (ny + 1) + j, b = a + ny + 1; index.push(a, b, a + 1, b, b + 1, a + 1) } }
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(at, 3)); g.setIndex(index); return g
+// A net of nx by ny cells, several copies in one drawing: position is (0..1 along, 0..1 across, which copy). Made in pieces, with yield*.
+export function* net(THREE, nx, ny, copies = 1) {
+  const at = new Float32Array((nx + 1) * (ny + 1) * copies * 3), index = new Numbers(); let o = 0, rounds = 0
+  for (let c = 0; c < copies; c++) { const first = o / 3
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) { at[o++] = i / nx; at[o++] = j / ny; at[o++] = c; if (++rounds % 512 === 0) yield "net" }
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const a = first + i * (ny + 1) + j, b = a + ny + 1; index.push(a, b, a + 1, b, b + 1, a + 1); if (++rounds % 512 === 0) yield "net" } }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(at, 3)); yield "net"; g.setIndex(new THREE.BufferAttribute(yield* index.array(at.length > 196605 ? Uint32Array : Uint16Array), 1)); return g
 }
 
 export const SUMS = /* glsl */`
