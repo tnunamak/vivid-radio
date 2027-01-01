@@ -18,7 +18,7 @@ export function* layout(random) {
   const put = p => { p.id = pipes.length; p.own = random(); pipes.push(p); return p }
   for (let i = 0; i < DOORS; i++) for (let s = 0; s < 2; s++) { const z = FIRST - PACE * i; doors[s].push(put({x: GATE + (s ? STREET : -STREET), z, foot: 0, top: z > -7 ? 15 : 32, r: .85, face: s ? -Math.PI / 2 : Math.PI / 2, mouth: .1, order: .10 + .018 * i, taper: .97, tier: 0})) }
   put({x: GATE, z: FIRST - PACE * (DOORS - 1) - 3.2, foot: 0, top: 44, r: 2.6, face: 0, mouth: .12, order: .35, taper: .97, tier: 0})
-  const great = put({x: GATE, z: 0, foot: 0, top: TALL, r: GREAT, face: 0, mouth: .1, order: .3, taper: .99, tier: 0}), near = great.id + 1
+  const great = put({x: GATE, z: 0, foot: 0, top: TALL, r: GREAT, face: 0, mouth: -.1, order: .3, taper: .99, tier: 0}), near = great.id + 1
   const radius = (j, x) => Math.max(.50, Math.min(1.15, .26 + .042 * (outline(j, x) - (j ? outline(j - 1, x) : 0)))) * (1 + .75 * shoulder(x) + .9 * Math.exp(-(((Math.abs(x) - GREAT) / 2.2) ** 2)))
   const stand = (j, x) => { const r = radius(j, x), mouth = j ? Math.max(outline(j - 1, x - .9), outline(j - 1, x + .9)) + 1.4 : .1; return put({x, z: front(x) - DEEP * j, foot: j ? mouth - 3 * r : 0, top: outline(j, x), r, face: Math.atan2(front(x - .3) - front(x + .3), .6), mouth, order: .45 + 1.5 * (1 - Math.exp(-Math.abs(x) / 14)) + .18 * j, taper: j ? .16 : .97, tier: j}) }
   const row = (j, x, way, last) => { for (; Math.abs(x) <= WIDE; x += way * .05) if (Math.hypot(x - last.x, front(x) - DEEP * j - last.z) >= (radius(j, x) + last.r) * 1.02) last = stand(j, x) }
