@@ -48,7 +48,7 @@ void main(){
   float shine=i==0?calm*(1.-.55*uWarm):1.; sum+=shade*(C[i]*a*ground*mix(.55,1.,shine)*(dif*(i==2?.10:i==0?.34:.5)+through)+shine*pure*(i==2?(sept?.36:.34):sqrt(a)*a*1.2)*hue*pow(max(h,0.),i==2?9.:4.)*(stair?.1:1.)+shine*pure*a*pow(max(h,0.),90.)*.4*(stair||i==2?0.:1.)); }
  sum*=1.+(edge?.25:.5)*vRoom.w;
  { vec3 hers=her(vP,N); sum+=hers*ground*shade*mix(.42,.25,uFar); if(!stair){ float r=length(uHerAt.xyz-vP)/max(uHerAt.w,.1),w=r*.55-uRing; sum+=film(r*.16-uRing*.35)*film(r*.16-uRing*.35)*uRingLight*exp(-w*w*1.3)*shade*(.25+.75*face)/(1.+r*.10); } }
- if(edge)sum+=vec3(.90,.93,1.)*film(.45*N.x+.4*N.y+.085*vRoom.y)*(.02+.85*max(uKeyLight,uOutLight*.36))*(.12+.95*max(dot(N,uKey),0.)); sum+=vec3(1.,.90,.80)*seam*.9;
+ if(edge)sum=sum*(.08+.92*smoothstep(.03,.34,max(uKeyLight,uOutLight*.6)))+vec3(.90,.93,1.)*film(.45*N.x+.4*N.y+.085*vRoom.y)*(.02+.85*max(uKeyLight,uOutLight*.36))*(.12+.95*max(dot(N,uKey),0.)); sum+=vec3(1.,.90,.80)*seam*.9;
  if(stair)sum=mix(sum,vec3(.50,.33,.17)*vRoom.z*(.62+.38*smoothstep(.0,.9,vInfo.y+step(3.3,kind))),uFar*.8);
  gl_FragColor=vec4(sum,1.); }`
 export const SKY_VERT = `varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,.9999,1.); }`
