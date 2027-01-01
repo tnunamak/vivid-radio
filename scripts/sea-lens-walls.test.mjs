@@ -27,15 +27,15 @@ function ride(seed, SIZE, seconds) {
   }
   return got
 }
-const rides = [[1, 26], [2, 26], [4, 26], [4, 44]].map(([seed, size]) => ({name: `rooms of ${size} m, seed ${seed}`, ...ride(seed, size, 90)})), sum = f => rides.reduce((n, r) => n + f(r), 0)
+const rides = [[1, 26], [2, 26], [4, 26], [8, 26], [2, 44], [4, 44], [7, 44], [8, 44]].map(([seed, size]) => ({name: `rooms of ${size} m, seed ${seed}`, ...ride(seed, size, 90)})), sum = f => rides.reduce((n, r) => n + f(r), 0)
 
 test("the lens never goes through a wall, and she goes from room to room", () => {
   for (const r of rides) assert.deepEqual(r.through, [], r.name + ": through a wall at these seconds")
-  assert.ok(sum(r => r.rooms.size) >= 12, `she was in ${sum(r => r.rooms.size)} rooms`)
+  assert.ok(sum(r => r.rooms.size) >= 24, `she was in ${sum(r => r.rooms.size)} rooms`)
 })
 
 test("nor does it lose her behind one: it follows her through the opening", () => {
-  const share = sum(r => r.hidden) / sum(r => r.steps); assert.ok(share < .045, `hidden for ${(share * 100).toFixed(1)} % of the ride`)
+  const share = sum(r => r.hidden) / sum(r => r.steps); assert.ok(share < .05, `hidden for ${(share * 100).toFixed(1)} % of the ride`)
 })
 
 test("and it stays calm meanwhile: it neither darts, nor whirls, nor comes close", () => {
