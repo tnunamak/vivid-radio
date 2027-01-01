@@ -1,0 +1,67 @@
+// The body of the nebula: opaque dust, eroded like a cliff, hundreds of metres high, with a split that runs into its burning inside.
+//
+// It is far too fine to be worked out for every picture. But the lens of that world is slow, so each of a few states of the opening is worked out
+// once, a few lines at a time, as true depth with its own shade (bake), and what is shown is laid together from those (night-nebula.js).
+// A state holds no colours, only what light reaches the eye from where, so the song still moves the lights freely:
+//   first   r light of the side lamp, g light of the inside, b how much of the sky behind comes through, a the dim light of the sky
+//   second  r how far it is, g the glowing air of the inside alone, b what the fire throws on the forms round it
+// One unit is 100 metres. The lens stands at 0 and looks along -z.
+export const HEART = [.10, .62, -6.2], NEAREST = 3.2, FARTHEST = 10
+
+export const NOISE = `precision highp float; precision highp int; uniform float uZ; uniform float uSeed; layout(location=0) out highp vec4 o;
+vec3 h3(ivec3 c,int k){ c=ivec3(mod(vec3(c),8.)); uvec3 v=uvec3(c)*uvec3(1597334673u,3812015801u,2798796415u); uint n=(v.x^v.y^v.z^uint(k*7919+int(uSeed)*31+17))*1597334673u; n^=n>>15; n*=2246822519u; n^=n>>13; uvec3 r=n*uvec3(1u,16807u,48271u); r^=r>>16; return vec3(r&0xffffu)/32767.5-1.; }
+float g(vec3 p,int k){ vec3 i=floor(p),f=p-i,u=f*f*f*(f*(f*6.-15.)+10.); ivec3 c=ivec3(i); float r=0.; for(int a=0;a<8;a++){ ivec3 d=ivec3(a&1,(a>>1)&1,a>>2); vec3 w=mix(1.-u,u,vec3(d)); r+=w.x*w.y*w.z*dot(h3(c+d,k),f-vec3(d)); } return r; }
+void main(){ vec3 p=vec3(gl_FragCoord.xy,uZ+.5)/8.; o=vec4(g(p,0),g(p,1),g(p,2),g(p,3))*1.25; }`
+
+const SHAPE = `
+uniform highp sampler3D uNoise; uniform float uOpen; uniform vec3 uKey;
+const vec3 HEART=vec3(${HEART.map(x => x.toFixed(3)).join(",")});
+vec4 n4(vec3 p){ return textureLod(uNoise,p/8.,0.); }
+// The sheets along which it comes apart: they wind, slantwise, and meet, so that what stays between them stands as pillars before the fire
+float rift(vec3 q){ vec3 u=vec3(q.x*.9+q.y*.35,q.y*.62-q.x*.30,q.z*.8)+n4(q*.9+5.).xyz*vec3(.5,.3,.3); float a=abs(n4(u*1.15+vec3(.3,1.1,0.)).w)*.62,b=abs(n4(u*1.9+vec3(2.7,0.,1.3)).y)*.44; return min(a,b+.05); }
+float join(float a,float b,float k){ float h=clamp(.5+.5*(b-a)/k,0.,1.); return mix(b,a,h)-k*h*(1.-h); }
+// A spire: foot, lean, radius below and above, height, depth
+float spire(vec3 c,float x,float lean,float r0,float r1,float top,float z){ float y=c.y+2.4,h=clamp(y/(top+2.4),0.,1.2); vec2 o=vec2(c.x-x-lean*h*h,(c.z-z)*.85); return max(length(o)-mix(r0,r1,h*(1.6-.6*h)),(c.y-top)*.8); }
+// Below 0 is dust. fine: how many of the small forms are counted
+float body(vec3 p,int fine){
+ vec3 q=p-HEART,o_=q*vec3(.72,.72,.5); float w=exp(-dot(o_.xy,o_.xy)*1.25),front=smoothstep(-.75,.15,q.z),part=uOpen*.088*w*front;
+ vec3 m=p-q*.13*uOpen*w*front; // all of it moves a little away from the heart
+ vec3 bend=n4(m*.42+vec3(0.,1.7,0.)).xyz; vec3 c=m+bend*vec3(.42,.40,.5);
+ float a=spire(c,-1.05,1.05,1.75,.34,2.45,-6.6); a=join(a,spire(c,-1.15,.25,1.1,.16,1.55,-6.1),.3); a=join(a,spire(c,1.55,.35,1.25,.20,1.15,-6.5),.35); a=join(a,spire(c,-3.5,.3,1.6,.25,1.6,-7.4),.3); a=join(a,spire(c,3.3,-.2,1.5,.3,1.9,-7.6),.3);
+ vec3 k_=(c-HEART-vec3(.05,-.45,-.05))/vec3(1.30,1.30,1.); k_.x+=k_.y*.45; a=join(a,length(k_)-1.,.4);
+ // Below it ridge stands before ridge, each lower and nearer, as hills do in haze
+ float h1=-.95+.38*sin(c.x*1.3+.6)+.22*sin(c.x*2.9+2.),h2=-1.55+.34*sin(c.x*1.7+2.6)+.16*sin(c.x*3.7),h3=-2.05+.30*sin(c.x*1.5-.8)+.14*sin(c.x*4.3+1.);
+ a=join(a,max(c.y-h1+.9*abs(c.z+5.5),0.-9.)*.72,.22); a=join(a,(c.y-h2+.9*abs(c.z+4.85))*.72,.14); a=join(a,(c.y-h3+.9*abs(c.z+4.25))*.72,.10);
+ if(a>.95) return a-.55;
+ // Worn by the lamp: round heads towards it, long threads away from it
+ vec3 u=c-uKey*dot(c,uKey)*.14; float d=0.,g=.30,f=1.15; vec3 v=u+bend.zxy*.5;
+ for(int i=0;i<fine;i++){ vec4 n=n4(v*f+float(i)*1.37); float k=abs(n.x)*2.1; d+=g*(i<4?.50-k:k-.50); v+=n.yzw*.15/f; g*=.54; f*=2.05; }
+ float whole=a+d*.6; a+=d;
+ // The room inside, with thick walls, and the rift into it
+ float room=length((q+vec3(0.,0.,.28)+bend*.4)*vec3(.74,.76,.95))-(.56+.24*uOpen)-.55*d; a=max(a,min(-room,-whole-.14));
+ float cut=part-.018-rift(m-HEART)-.25*max(d,-.10)+.05*n4(c*4.3).x+.022*n4(c*9.1).y; a=max(a,cut*1.2);
+ return a; }
+`
+export const bake = steps => `precision highp float; precision highp int; precision highp sampler3D;
+layout(location=0) out highp vec4 o0; layout(location=1) out highp vec4 o1;
+uniform vec2 uPx,uTan; uniform float uCoarse; ${SHAPE}
+float hash(vec2 p){ vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+void main(){ vec2 e=gl_FragCoord.xy*uPx*2.-1.; vec3 rd=vec3(e*uTan,-1.); float L=length(rd); rd/=L;
+ float glow=0.,t=${NEAREST.toFixed(1)}+.03*hash(gl_FragCoord.xy),T=1.,key=0.,inner=0.,sky=0.,air=0.,far=0.,seen=0.;
+ for(int i=0;i<${steps};i++){ if(t>${FARTHEST.toFixed(1)}||T<.012)break; vec3 p=rd*t; float f=body(p,6),step_=clamp(f*.55,(.011+.0012*t)*uCoarse,.30); vec3 q=p-HEART; float r2=dot(q,q);
+  float dens=smoothstep(.02,-.045,f)*48.+smoothstep(.11,0.,f)*.7;
+  // Air that holds the light of the inside
+  float mist=.11*exp(-r2*.45)+.5*exp(-r2*14.);
+  float all=dens+mist; if(all>.004){ float op=1.-exp(-all*step_),j=hash(gl_FragCoord.yx+float(i)*7.3);
+   // from the lamp at the side
+   float through=0.; if(dens>.05){ float s_=.035; vec3 x=p; for(int k=0;k<7;k++){ x+=uKey*s_; through+=smoothstep(.04,-.08,body(x,k<3?5:3))*s_; s_*=1.62; } } float lamp=dens>.05?exp(-through*15.)*(.10+.90*smoothstep(-1.5,1.1,p.y))*mix(1.,smoothstep(-.05,.45,length(q*vec3(.78,.74,.9))-.55),min(1.,uOpen*3.)):0.;
+   // from the heart
+   vec3 to=-q; float dist=length(to),block=0.; to/=max(dist,1e-3); float reach=max(dist-.16,0.); float a0=0.; for(int k=0;k<8;k++){ float a1=(float(k)+1.)/8.; a1*=a1; float mid=mix(a0,a1,.3+.5*j)*reach; block+=smoothstep(.03,-.06,body(p+to*mid,k<3?5:3))*(a1-a0)*reach; a0=a1; }
+   float face=clamp(.16+(body(p+to*.055,6)-f)*15.,.05,1.3); float fire=exp(-block*13.)/(.035+r2*1.9)*mix(1.,face,min(1.,dens*.2));
+   float up=clamp(.10+(body(p+vec3(-.030,.055,.040),6)-f)*9.,0.,1.); up*=.35+.65*smoothstep(0.,.35,body(p+vec3(-.10,.30,.16),3));
+   // What the fire throws on all that turns to it, as if the lanes let it out on every side: only near forms stand in its way
+   float thrown=clamp((body(p+to*.06,6)-f)*13.,0.,1.); float near_=0.; for(int k=0;k<3;k++) near_+=smoothstep(.03,-.06,body(p+to*(.12+.16*float(k)),3)); thrown*=exp(-near_*1.1)/(.35+r2*1.5);
+   key+=T*op*lamp*dens/all; inner+=T*op*fire*dens/all*.55; air+=T*op*fire*mist/all; sky+=T*op*up*dens/all; glow+=T*op*thrown*dens/all; far+=T*op*t; seen+=T*op; T*=1.-op; }
+  t+=step_; }
+ float d=seen>.02?far/seen:${FARTHEST.toFixed(1)}; 
+ o0=vec4(sqrt(clamp(vec3(key,inner*.08,T),0.,1.)),sqrt(sky)); o1=vec4((mix(${FARTHEST.toFixed(1)},d,smoothstep(0.,.3,seen))-${NEAREST.toFixed(1)})/${(FARTHEST - NEAREST).toFixed(1)},sqrt(clamp(air*.5,0.,1.)),sqrt(clamp(glow,0.,1.)),1.); }`
