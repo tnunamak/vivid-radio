@@ -105,7 +105,7 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
     if (fall.Z < PIERCE && Z >= PIERCE) fall.great = t
     fall.Z = Z; fall.at = t; if ((water.pulse?.count ?? 0) !== fall.snares) { fall.snares = water.pulse.count; fall.snareAt = t }
     let now = count - fall.count; for (const k of "xyzw") now -= 1 - stroke(H[k], reduced ? 0 : W[k])
-    all.uT.value = t - fall.from; all.uBeats.value = now; all.uBeat.value = heart?.pulse ?? 0; all.uTurn.value = (t - fall.from) * .02 + (reduced ? 0 : .26 * now)
+    all.uT.value = t - fall.from; all.uBeats.value = reduced ? 0 : now; all.uBeat.value = reduced ? 0 : heart?.pulse ?? 0; all.uTurn.value = (t - fall.from) * .02 + (reduced ? 0 : .26 * now)
     const great = t - fall.great; all.uBurst.value = reduced ? 0 : smooth(.08, .5, great) * (1 - smooth(.65, 1.05, great)) // seen through the tear
     const calm = 1 - .65 * smooth(7.1, 7.7, Z) // at the end the eye's wall is the whole picture, so its light answers softly
     all.uSnare.value = reduced ? 0 : calm * clamp(1.6 * (water.pulse?.spark ?? 0)); all.uPick.value = (water.pulse?.count ?? 0) * .381966 % 1
@@ -121,6 +121,7 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
   }
 
   let warm = false, trunksReady = false, stormReady = false, readySeed, readyDive
+  const restore = () => { trunksReady = stormReady = false }; renderer.domElement?.addEventListener("webglcontextrestored", restore)
   const lensPath = k => Array.from({length: 60}, (_, i) => { const Z = LAYERS[k] + i * .06; return path(Z, V()).multiplyScalar(STAND * SIZE[k] * Math.exp(LAYERS[k] - Z)) })
   const tissuePath = lensPath(0).map(at => ({at, pad: .12 * at.length()})), forestPath = lensPath(1)
   return {
@@ -189,6 +190,6 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
       } finally { renderer.setRenderTarget(old) }
       return tmp.set(0, 0, 0).project(eye)
     },
-    dispose() { target.depthTexture.dispose(); target.dispose(); for (const sheet of [divide, trunksBase, stormSheet]) if (sheet) { sheet.target.dispose(); sheet.mesh.material.dispose() } quad.dispose(); gg.dispose(); dust.material.dispose(); cells.dispose(); trunks.dispose(); for (const p of places) { p.mat.dispose(); p.scout?.material.dispose(); p.first?.dispose() } },
+    dispose() { renderer.domElement?.removeEventListener("webglcontextrestored", restore); target.depthTexture.dispose(); target.dispose(); for (const sheet of [divide, trunksBase, stormSheet]) if (sheet) { sheet.target.dispose(); sheet.mesh.material.dispose() } quad.dispose(); gg.dispose(); dust.material.dispose(); cells.dispose(); trunks.dispose(); for (const p of places) { p.mat.dispose(); p.scout?.material.dispose(); p.first?.dispose() } },
   }
 }

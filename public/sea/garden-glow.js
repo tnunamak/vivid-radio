@@ -76,7 +76,7 @@ void main(){
     if(kind==0.) f=pow(max(sin(3.14159*min(.035+.965*pow(s,.86),1.)),0.),.62)*(1.+.05*sin(s*17.+ph*30.));
     else if(kind==1.) f=(.10+.90*smoothstep(.06,.34,s))*sqrt(max(1.-pow(s,5.),0.))*mix(1.,.72,s);
     else if(kind==2.) f=pow(max(sin(3.14159*min(.05+.95*pow(s,.8),1.)),0.),.75);
-    else f=.45*(1.-.6*s)+1.0*exp(-pow((s-.975)/.016,2.));
+    else f=.45*(1.-.6*s)+1.0*exp(-pow(abs((s-.975)/.016),2.));
     w=aSize.y*f; float tw=aBend.w*s*(1.6-.6*min(o,1.))+(kind==4.?s*3.:0.),ct=cos(tw),st=sin(tw); vec3 W2=W*ct+n*st; n=n*ct-W*st;
     float cup=aBend.z*(kind==0.?mix(1.5,1.,min(o,1.)):1.); p+=W2*u*w-n*cup*u*u*w; n=normalize(n+2.*cup*u*W2);
     if(kind==0.){ float e=u*u*smoothstep(.25,.9,s); p+=n*e*w*.13*sin(s*15.+ph*20.+u*1.5+uTime*.35); n=normalize(n-t*e*.35*cos(s*15.+ph*20.+u*1.5+uTime*.35)); }

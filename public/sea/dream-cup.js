@@ -36,7 +36,7 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n),M=normalize(m); i
   if(kind<.5){ float s=5.1; if(outside>.5){ float y=(l.y+5.6)/7.6; d=vine(vec2(ang*7.,y),wash)*s; if(y<-.03||y>1.03){d=9.;wash=9.;} d=min(d,min(abs(l.y+6.0)-.10,min(abs(l.y+6.4)-.04,abs(l.y-2.55)-.05))); float zig=abs(fract(ang*64.)-.5)*.75; d=min(d,abs(l.y-3.3-zig*.9)-.055); d=min(d,abs(l.y-4.2)-.09); }
     else { float y=(l.y-3.4)/1.6; float beads=length(vec2((fract(ang*72.)-.5)*1.0,(l.y-4.15)))-.14; d=min(beads,abs(l.y-3.75)-.04); } gold=smoothstep(-.02,.04,l.y-${(RIM - .22).toFixed(2)}); }
   else if(kind<1.5){ if(g.y>.5||l.y>${(BASE + 2.6).toFixed(1)}){ float y=(r-9.4)/6.2; d=vine(vec2(ang*9.+.5,y),wash)*4.; if(y<0.||y>1.){d=9.;wash=9.;} d=min(d,min(abs(r-9.0)-.09,abs(r-16.1)-.07)); } gold=smoothstep(.55,.75,g.z); }
-  else { float y=abs(l.z); d=abs(y-.30)-.05; gold=smoothstep(.0,.0,1.)*0.; if(M.x*0.+abs(l.z)>9.)d=9.; }
+  else { float y=abs(l.z); d=abs(y-.30)-.05; gold=0.; if(M.x*0.+abs(l.z)>9.)d=9.; }
   float brush=.55+.45*A.g+.25*(B.r-.5),line=smoothstep(px+.03,-px,d),fill=smoothstep(px+.05,-.10-px,wash); 
   vec3 alb=mix(vec3(.93,.92,.90),vec3(.86,.88,.93),A.b); alb=mix(alb,vec3(.34,.50,.86),fill*(.45+.35*A.r)); alb=mix(alb,vec3(.035,.075,.42),line*clamp(brush,0.,1.)*.96);
   // broken once, and mended with gold
