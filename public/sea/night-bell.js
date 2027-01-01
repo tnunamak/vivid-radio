@@ -8,7 +8,7 @@
 // its mouth passes overhead, full of light, and it hangs whole before her, still swinging, until the chain draws it up.
 import {ROOM, FIT, REACH, figure} from "./night-bell-relief.js"
 import {Numbers} from "./night-pieces.js"
-import {LEDGE, PROFILE, LIP, ARCH, LANTERN, radiusAt, WALL_VERT, WALL_FRAG, POINTS, FIG_VERT, FREE_VERT, FIG_FRAG, WAY_VERT, WAY_FRAG, SHADE_VERT, SHADE_FRAG, CLAP_VERT, CLAP_FRAG, DUST_VERT, DUST_FRAG, GLOW_VERT, GLOW_FRAG} from "./night-bell-shaders.js"
+import {LEDGE, PROFILE, LIP, ARCH, LANTERN, radiusAt, WALL_VERT, WALL_FRAG, POINTS, FIG_VERT, FREE_VERT, FIG_FRAG, FREE_FRAG, WAY_VERT, WAY_FRAG, SHADE_VERT, SHADE_FRAG, CLAP_VERT, CLAP_FRAG, DUST_VERT, DUST_FRAG, GLOW_VERT, GLOW_FRAG} from "./night-bell-shaders.js"
 import {createHer} from "./night-her.js"
 
 export const about = {name: "bell", says: "inside a bell as large as a cathedral, whose figures fly out of the wall and walk up into the crown when it is struck"}
@@ -66,7 +66,7 @@ export function* create({THREE, random, width, height, plan}) {
     for (let i = 0; i < BOW.length - 1; i++) for (let k = 0; k < 8; k++) { const a = BOW[Math.max(0, i - 1)], b = BOW[i], c = BOW[i + 1], d = BOW[Math.min(BOW.length - 1, i + 2)], f = k / 8; fineR.push([0, 1].map(q => .5 * (2 * b[q] + (c[q] - a[q]) * f + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * f * f + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * f * f * f))) }
     fineR.push(BOW[BOW.length - 1]); const CORDS = [[-40, .8], [-20.2, 1], [15.5, 1], [35, .8], [55, .5]], hill = (y, b, w) => Math.exp(-(((y - b) / w) ** 2)), cords = y => CORDS.reduce((s, [b, k]) => s + k * (hill(y, b, .85) + .45 * hill(y, b - 2, .5) + .45 * hill(y, b + 2, .5)), 0)
     const bare = y => { if (y <= fineR[0][1]) return fineR[0][0]; for (let i = 1; i < fineR.length; i++) if (y <= fineR[i][1]) { const a = fineR[i - 1], b = fineR[i]; return a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) } return 7.2 }, outerR = y => bare(y) + 1.15 * cords(y)
-    const pos = new Numbers(), nor = new Numbers(), part = new Numbers(), idx = new Numbers(), N = 132, count = () => pos.length / 3
+    const pos = new Numbers(), nor = new Numbers(), part = new Numbers(), idx = new Numbers(), N = 96, count = () => pos.length / 3
     const turned = function* (pts, kind, N) { const base = count()
       for (let i = 0; i < pts.length; i++) { if (i % 4 === 3) yield "outside"; const [r, y, e] = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dr = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dr, dy) || 1
         for (let j = 0; j <= N; j++) { const g = j / N * TAU, c = Math.cos(g), s = Math.sin(g); pos.push(c * r, y, s * r); nor.push(c * dy / l, -dr / l, s * dy / l); part.push(kind + e)
@@ -101,8 +101,9 @@ export function* create({THREE, random, width, height, plan}) {
     // the lantern itself, hung on the wall beside the one who leads, and the water
     { const base = count(), g = new THREE.SphereGeometry(.75, 10, 8), P = g.attributes.position.array, M = g.attributes.normal.array; for (let i = 0; i < P.length; i += 3) { pos.push(P[i] + LANTERN[0], P[i + 1] * 1.4 + LANTERN[1], P[i + 2] + LANTERN[2]); nor.push(M[i], M[i + 1], M[i + 2]); part.push(11.5) } for (const i of g.index.array) idx.push(base + i); g.dispose() }
     yield "outside"; yield* turned([[.1, -45.4, .5], [12, -45.4, .5], [24, -45.4, .5], [36, -45.4, .5], [47.2, -45.4, .5]], 12, 48)
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(yield* pos.array(), 3)); yield "outside"; g.setAttribute("normal", new THREE.BufferAttribute(yield* nor.array(), 3)); yield "outside"; g.setAttribute("aPart", new THREE.BufferAttribute(yield* part.array(), 1)); yield "outside"
-    g.setIndex(new THREE.BufferAttribute(yield* idx.array(Uint32Array), 1)); shell = add(g, WALL_VERT, WALL_FRAG, -1) // first, so that what it hides is never painted
+    const small = function* (n) { const all = yield* n.array(), out = new Int8Array(all.length / 3 * 4); for (let i = 0; i < all.length / 3; i++) { if (i % 8192 === 8191) yield "outside"; const x = all[i * 3], y = all[i * 3 + 1], z = all[i * 3 + 2], k = 127 / (Math.hypot(x, y, z) || 1); out[i * 4] = Math.round(x * k); out[i * 4 + 1] = Math.round(y * k); out[i * 4 + 2] = Math.round(z * k) } return out } // a direction needs no more than four bytes
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(yield* pos.array(), 3)); yield "outside"; g.setAttribute("normal", new THREE.BufferAttribute(yield* small(nor), 4, true)); yield "outside"; g.setAttribute("aPart", new THREE.BufferAttribute(yield* part.array(), 1)); yield "outside"
+    g.setIndex(new THREE.BufferAttribute(yield* idx.array(count() > 65535 ? Uint32Array : Uint16Array), 1)); shell = add(g, WALL_VERT, WALL_FRAG, -1) // first, so that what it hides is never painted
   }
 
   // the processions: who goes on which ledge, drawn by lot, the great ones not side by side
@@ -128,14 +129,14 @@ export function* create({THREE, random, width, height, plan}) {
   const wide = k => (ROOM[k] ?? 1) * (FIT[k] ?? 1) * LOFT + .75, slots = [], put = (k, s) => slots.push({kind: k, s, size: (FIT[k] ?? 1) * LOFT, at: 0, from: [0, 0, 1, 0]})
   { let s = 0; for (const k of ahead) { put(k, s + (s ? wide(k) / 2 : 0)); s += s ? wide(k) : wide(k) / 2 } s = -wide(ahead[0]) / 2; for (const k of behind) { put(k, s - wide(k) / 2); s -= wide(k) } }
   const loose = {}; for (const o of slots) if (o.kind !== "lamp") { const l = loose[o.kind] ??= {list: []}; o.at = l.list.push(o) - 1 }
-  for (const k in loose) { yield "figures"; const l = loose[k], n = l.list.length; l.at = fixed(new Float32Array(n * 4), 4); l.gait = fixed(new Float32Array(n * 3), 3); l.slot = fixed(new Float32Array(n * 2), 2); l.mesh = add(many(figure(THREE, k, 1.35).body, {aAt: l.at, aGait: l.gait, aSlot: l.slot}, n), FREE_VERT, FIG_FRAG, 1); l.mesh.visible = false }
+  for (const k in loose) { yield "figures"; const l = loose[k], n = l.list.length; l.at = fixed(new Float32Array(n * 4), 4); l.gait = fixed(new Float32Array(n * 3), 3); l.slot = fixed(new Float32Array(n * 2), 2); l.mesh = add(many(figure(THREE, k, 1.35).body, {aAt: l.at, aGait: l.gait, aSlot: l.slot}, n), FREE_VERT, FREE_FRAG, 1); l.mesh.visible = false }
 
   // the one with the lamp: a body of the same kind, dark against its own light
   yield "figures"; const walker = figure(THREE, "lamp", 1.35).body, TALL = 5.4, lampU = {...u}
   const one = {aAt: fixed([0, PATH, TALL, .31], 4), aGait: fixed([REACH.lamp, way(PATH), 0], 3), aSlot: fixed([0, LOFT], 2)}
   Object.assign(lampU, {uFeet: value(0), uPace: value(0), uGo: value(0)})
   add(many(walker, one, 1), FREE_VERT.replace("void main(){", "uniform float uFeet,uPace,uGo; void main(){").replace("g=g*g*(3.-2.*g)*back();", "g=uGo;").replace("float ang=aAt.x,wear=.03*fract(aAt.w*13.7)-.035;", "float ang=uFeet,wear=-.24;").replace("aAt.w*40.+uWay/(aGait.x*aSlot.y*.45)*1.5708,g,", "uPace,1.,").replace("+U0*.9;", ";").replace("if(g<=0.)", "if(false)").replaceAll("p.z*.55-wear,p.z,", "p.z*.95-wear,p.z,"),
-    FIG_FRAG.replace("if(vWake>0.){", "col=vec3(.006,.007,.012)+vec3(1.1,.48,.14)*uLampI*pow(max(dot(N,normalize(uLamp-vP)),0.),2.)*.34; if(vWake>0.){"), 1, {uniforms: lampU})
+    FREE_FRAG.replace("if(vWake>0.){", "col=vec3(.006,.007,.012)+vec3(1.1,.48,.14)*uLampI*pow(max(dot(N,normalize(uLamp-vP)),0.),2.)*.34; if(vWake>0.){"), 1, {uniforms: lampU})
   // the way of light
   { const pos = [], idx = []; for (let i = 0; i < POINTS; i++) { pos.push(i, 0, 0, i, 1, 0); if (i) { const n = i * 2; idx.push(n - 2, n - 1, n, n, n - 1, n + 1) } } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx)
     u.road = add(g, WAY_VERT, WAY_FRAG, 5, {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor}) }
