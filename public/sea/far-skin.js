@@ -38,8 +38,9 @@ void main(){
 float bit(vec2 c){ vec3 q=fract(vec3(c.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 mediump float soft(vec2 x){ vec2 i=floor(x),f=x-i; f*=f*(3.-2.*f); return mix(mix(bit(i),bit(i+vec2(1.,0.)),f.x),mix(bit(i+vec2(0.,1.)),bit(i+1.),f.x),f.y); }
 void main(){ highp float l=length(v),r=l/uLamp.w; mediump float far=clamp(l/(uWide*3.),0.,1.),clear_=1.-far; clear_=clear_*clear_*(3.-2.*clear_);
-  mediump float disc=smoothstep(1.02,.95,r),halo=exp(-r*.62),marks=.82+.25*soft(v*.33)+.10*soft(v*1.1); mediump vec3 moon=mix(uWarm,vec3(1.),.35)*marks*(1.-.28*r*r);
-  if(uIris>0.){ float a=atan(v.y,v.x),q=.5+.5*sin(a*2.); mediump float threads=.55+.6*soft(vec2(a*14.,r*2.6+2.))*mix(.7,1.2,soft(vec2(a*5.+9.,r*5.))),pupil=smoothstep(.34,.50,r),rim=smoothstep(1.,.78,r); mediump vec3 iris=mix(vec3(1.05,.74,.34),vec3(.10,.55,.52),smoothstep(.50,1.,r+.10*q))*threads*rim*1.15+uWarm*.5*exp(-pow((r-.44)*12.,2.)); iris=mix(uNight*.5,iris,pupil); iris+=vec3(1.)*smoothstep(.13,.08,length(v/uLamp.w-vec2(-.27,.30)))*.9; moon=mix(moon,iris,uIris); }
+  mediump float disc=smoothstep(1.02,.95,r),halo=exp(-r*.62); mediump vec3 moon=vec3(0.);
+  if(r<1.03) moon=mix(uWarm,vec3(1.),.35)*(.82+.25*soft(v*.33)+.10*soft(v*1.1))*(1.-.28*r*r); // its face is worked out only where one sees it: the halo fills the picture
+  if(uIris>0.&&r<1.03){ float a=atan(v.y,v.x),q=.5+.5*sin(a*2.); mediump float threads=.55+.6*soft(vec2(a*14.,r*2.6+2.))*mix(.7,1.2,soft(vec2(a*5.+9.,r*5.))),pupil=smoothstep(.34,.50,r),rim=smoothstep(1.,.78,r); mediump vec3 iris=mix(vec3(1.05,.74,.34),vec3(.10,.55,.52),smoothstep(.50,1.,r+.10*q))*threads*rim*1.15+uWarm*.5*exp(-pow((r-.44)*12.,2.)); iris=mix(uNight*.5,iris,pupil); iris+=vec3(1.)*smoothstep(.13,.08,length(v/uLamp.w-vec2(-.27,.30)))*.9; moon=mix(moon,iris,uIris); }
   mediump vec3 air=uNight+uCool*.16*exp(-r*.20)+uWarm*halo*(.34+.05*uBeat); mediump float cover=.90*clear_;
   gl_FragColor=vec4(mix(air*cover,moon*1.45,disc)*mix(.55,1.,uDim),max(cover,disc))*uSeen; }`})
   return {own, body, light, dispose() { body.dispose(); light.dispose() }}

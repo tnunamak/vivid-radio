@@ -58,12 +58,11 @@ export function create(ctx) {
     for (let f = 0; f < 5; f++) { const [a, b, c] = hands[f], b0 = 1 + f * 3, wave = .05 * Math.sin(slow * 1.3 - f * .7) * (.3 + k), thumb = f === 4, bend = cup * (thumb ? .45 : .50) + smooth(.7, 1, k) * [.16, .04, .12, .26, .10][f] + wave + .03 * song, spread = (1 - k) * [.42, .16, -.10, -.34, -.30][f]
       joint(b0, ...a, -bend * .9, 0, spread + (thumb ? .30 * cup : [-.10, -.04, .04, .12][f] * cup), 0); joint(b0 + 1, ...b, -bend * 1.25, 0, (1 - k) * (part(f, 3) - .5) * .5 + (thumb ? .35 * cup : 0), b0); joint(b0 + 2, ...c, -bend * 1.0, 0, (1 - k) * (part(f, 8) - .5) * .6, b0 + 1) } }
 
-  // While it stands, no other wonder is offered but the one that is being visited: one at a time. Put round what the other parts offer at the first step, when all are there
+  // Offered like every other wonder. That the director goes to no other meanwhile is his to say (`there`, director.js). Put round what the other parts offer at the first step, when all are there
   let places = null, clear = null, mine = null, near = null
   const offer = () => { places = water.places; clear = water.clear
-    water.places = mine = (x, y, z, reach, out) => { let m = places ? places(x, y, z, reach, out) ?? out.length : 0; if (!far.holds || elsewhere()) return m; const now = water.stage?.id
-      let n = 0; for (let i = 0; i < m; i++) { const o = out[i]; if (o.kind === "wonder" && o.id !== now) continue; out[i] = out[n]; out[n++] = o } m = n
-      if (!it || it.leaving) return m; const low = at.y - 46 * (1 - it.scale) /* on a tall picture one comes in below it, and it stands over her */, whole = Math.hypot(at.x - x, low - y, at.z - z), d = Math.min(whole, LOOKS), share = d / Math.max(whole, 1); if (d > reach) return m
+    water.places = mine = (x, y, z, reach, out) => { let m = places ? places(x, y, z, reach, out) ?? out.length : 0;
+      if (!it || it.leaving || elsewhere()) return m; const low = at.y - 46 * (1 - it.scale) /* on a tall picture one comes in below it, and it stands over her */, whole = Math.hypot(at.x - x, low - y, at.z - z), d = Math.min(whole, LOOKS), share = d / Math.max(whole, 1); if (d > reach) return m
       const o = {id: it.id, x: mix(x, at.x, share), y: mix(y, low, share), z: mix(z, at.z, share), radius: 16 * it.scale, kind: "wonder", seed: .5, focus: 1, hold: it.hold, comes: true}; let i = m++; for (; i > 0 && Math.hypot(out[i - 1].x - x, out[i - 1].y - y, out[i - 1].z - z) > d; i--) out[i] = out[i - 1]; out[i] = o; return m }
     water.clear = near = (x, y, z) => { const d = clear ? clear(x, y, z) : 60; return it && it.seen > .2 ? Math.min(d, Math.max(0, Math.hypot(x - at.x, (y - at.y) * .8, z - at.z) - 34 * object.scale.x)) : d } } // nobody goes through it
   // First it is only an invitation: nothing is seen, the director turns to it and sets out, and it keeps its distance and finds its place in his picture. Then it comes out of the haze.
