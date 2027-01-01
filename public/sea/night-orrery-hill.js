@@ -30,7 +30,7 @@ void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float far=length
  float off=abs(vP.x-pathX(vP.z)),wide=.75+.35*noise(vP.xz*.7),path=(1.-smoothstep(wide*.6,wide+px,off))*smoothstep(-122.,-119.,vP.z);
  c=mix(c,vec3(.020,.030,.060)*(.8+.4*noise(vP.xz*2.3)),path*.8);
  vec3 tint=mix(vec3(.34,.33,.27),vec3(.52,.44,.36),path)*(.55+.75*blades);
- for(int i=0;i<5;i++){vec3 l=uLights[i].xyz-vP;float d=dot(l,l);c+=tint*vec3(1.,.50,.165)*uLights[i].w*(.25+.75*max(dot(N,l)/sqrt(d),0.))/(1.6+d)*smoothstep(900.,200.,d);}
+ for(int i=0;i<5;i++){vec3 l=uLights[i].xyz-vP;float d=dot(l,l);c+=tint*vec3(1.,.50,.165)*uLights[i].w*(.25+.75*max(dot(N,l)/sqrt(d),0.))/(1.6+d)*(1.-smoothstep(200.,900.,d));}
  // the open dome warms the brow of the hill about it
  vec3 l=uLamp-vP;float d=dot(l,l);c+=vec3(.95,.46,.15)*uOpen*(.045+.05*wind)*exp(-d/900.)*1.6;c+=vec3(.50,.24,.09)*uOpen*graze*.07*exp(-d/5200.);
  c=mix(c,air(vec3(-V.x,.02,-V.z)),smoothstep(70.,420.,far)*.62);
@@ -72,7 +72,7 @@ void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);bool in_=dot(N,V
  gl_FragColor=vec4(c,1.);}`, at, {side: THREE.DoubleSide}); dome.position.y = 5.7
   // --- the telescope in the gap, and the lamp behind it ---
   const scope = mesh(join(THREE, [[new THREE.CylinderGeometry(.62, .62, 5.2, 20).translate(0, 1.5, 0), 0], [new THREE.CylinderGeometry(.80, .80, .6, 20).translate(0, 4.2, 0), 1], [new THREE.CylinderGeometry(.74, .74, .22, 20).translate(0, 1.2, 0), 1], [new THREE.CylinderGeometry(.36, .40, 1.3, 14).translate(0, -1.6, 0), 1]]), KINDS, AIR + `varying vec3 vP,vN,vO; varying float vKind;
-void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP),r=reflect(-V,N);float rim=sq(1.-max(dot(N,V),0.));vec3 c=vec3(.05,.03,.015)*(vKind>.5?2.:1.)*(.15+uOpen)+vec3(1.,.55,.2)*uOpen*(rim*1.5+.25*smoothstep(.1,-.8,N.y)+.5*pow(max(-r.y,0.),6.));gl_FragColor=vec4(c,1.);}`, at); scope.position.y = 6.0
+void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP),r=reflect(-V,N);float rim=sq(1.-max(dot(N,V),0.));vec3 c=vec3(.05,.03,.015)*(vKind>.5?2.:1.)*(.15+uOpen)+vec3(1.,.55,.2)*uOpen*(rim*1.5+.25*(1.-smoothstep(-.8,.1,N.y))+.5*pow(max(-r.y,0.),6.));gl_FragColor=vec4(c,1.);}`, at); scope.position.y = 6.0
   const lampAt = new THREE.Vector3(0, 7.2, -.6).applyAxisAngle(new THREE.Vector3(0, 1, 0), at.rotation.y).add(at.position)
   // --- three lamps on posts, and the walker; the glows of all small lights are one set of points ---
   const posts = [], zs = [-98, -68, -39], glow = new Float32Array(15)

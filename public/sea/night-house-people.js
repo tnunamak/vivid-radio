@@ -53,12 +53,20 @@ export function solve(p, o, row) { const s = p[SIZE], t = torso(p), at = row * J
   put(24, p[IX], p[IY], p[IZ]) }
 
 // ---- the mesh: rings of points, each between two joints (aJ: from, to, how far, next joint for the bend), and off the line by position (side, front, along)
-export function figure(THREE, fine) { const pos = [], nor = [], J = [], P = [], ix = []
+export function figure(THREE, fine, tiny = false) { const pos = [], nor = [], J = [], P = [], ix = []
   const tube = (rings, sides, part, mask, cap = true) => { const n0 = pos.length / 3, S = rings.length
     rings.forEach(([a, b, t, c, rs, rf = rs, ox = 0, of = 0, al = 0], r) => { for (let i = 0; i < sides; i++) { const q = i / sides * PI * 2, x = cos(q), y = sin(q), prev = rings[max(0, r - 1)], next = rings[min(S - 1, r + 1)], sl = r === 0 ? -.8 : r === S - 1 ? .8 : (prev[4] - next[4]) * 2
       pos.push(ox + x * rs, of + y * rf, al); const d = hypot(x / max(rs, .01), y / max(rf, .01)) || 1; nor.push(x / max(rs, .01) / d, y / max(rf, .01) / d, sl); J.push(a, b, t, c); P.push(part, mask) }
       if (r) for (let i = 0; i < sides; i++) { const a = n0 + (r - 1) * sides + i, b = n0 + (r - 1) * sides + (i + 1) % sides; ix.push(a, b, a + sides, b, b + sides, a + sides) } })
     if (cap) for (const e of [0, S - 1]) for (let i = 1; i < sides - 1; i++) ix.push(n0 + e * sides, n0 + e * sides + i, n0 + e * sides + i + 1) }
+  const done = () => { const g = new THREE.InstancedBufferGeometry(), f = (n, l, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(l), s)); f("position", pos, 3); f("normal", nor, 3); f("aJ", J, 4); f("aPart", P, 2); g.setIndex(ix); return g }
+  if (tiny) { // for somebody smaller than some fifty pixels
+    tube([[0, 1, -.5, -1, .10, .08], [0, 1, .3, -1, .145, .10], [1, 2, .75, -1, .166, .102], [2, 3, .7, -1, .06, .055]], 4, 2, 0, false)
+    for (const [s, e, w] of [[5, 6, 7], [8, 9, 10]]) tube([[s, e, -.1, -1, .048], [s, e, 1, w, .042], [e, w, .9, -1, .032]], 3, 2, 0, false), tube([[e, w, .85, -1, .028], [e, w, 1.35, -1, .030]], 3, 0, 0, false)
+    for (const [s, e, w, t] of [[11, 12, 13, 21], [14, 15, 16, 22]]) { tube([[s, e, 0, -1, .085], [s, e, 1, w, .055], [e, w, 1, -1, .042]], 3, 3, 0, false); tube([[w, w, 0, t, .046, .05, 0, -.01, -.06], [w, w, 0, t, .030, .03, 0, -.03, .17]], 3, 4, 0, false) }
+    tube([0, .4, 1].map(t => [1, 17, .32 + .68 * t, -2, 1, .9]), 7, 3, bit.skirt, false); const ball = (rings, n, part, mask) => tube(rings.map(([y, rs, rf, of = 0]) => [4, 4, 0, -3, rs, rf, 0, of, y]), n, part, mask)
+    ball([[-.13, .03, .035, .02], [-.02, .070, .086, .008], [.11, .045, .06, 0]], 5, 0, 0); ball([[-.05, .06, .05, -.05], [.05, .086, .092, -.02], [.14, .02, .03, -.01]], 5, 1, 0); ball([[.03, .085, .06, -.055], [-.26, .06, .03, -.06]], 4, 1, bit.long, false); ball([[.07, .13, .14, 0], [.09, .084, .096, 0], [.16, .07, .08, 0]], 4, 4, bit.hat, false)
+    return done() }
   const a = fine ? 7 : 4, b = fine ? 12 : 6, h = fine ? 12 : 7
   // part: 0 skin, 1 hair, 2 above, 3 below, 4 shoe, 5 thing. mask: the bit that must be set for it to be there (negative: must not be)
   const T = fine ? [[0, 1, -.62, -1, .055, .05], [0, 1, -.42, -1, .125, .088], [0, 1, -.05, -1, .158, .108, 0, -.008], [0, 1, .45, -1, .140, .100], [0, 1, 1, 2, .118, .086, 0, .004], [1, 2, .4, -1, .140, .098, 0, .008], [1, 2, .72, -1, .165, .104, 0, .006], [1, 2, .93, -1, .168, .086], [2, 3, .25, -1, .110, .066], [2, 3, .8, -1, .056, .055]] : [[0, 1, -.5, -1, .09, .07], [0, 1, 0, -1, .155, .105], [0, 1, 1, 2, .118, .086], [1, 2, .75, -1, .166, .102], [2, 3, .1, -1, .135, .07], [2, 3, .9, -1, .05, .05]]
@@ -82,7 +90,7 @@ export function figure(THREE, fine) { const pos = [], nor = [], J = [], P = [], 
   tube([[10, 10, 0, -4, .030, .030, 0, .0, -.045], [10, 10, 0, -4, .038, .038, 0, 0, -.02], [10, 10, 0, -4, .044, .044, 0, 0, .05], [10, 10, 0, -4, .036, .036, 0, 0, .05]], fine ? 9 : 4, 5, bit.cup)
   tube([[10, 24, -.12, -1, .007], [10, 24, 1, -1, .006]], 4, 5, bit.rod)
   tube([[10, 10, 0, -4, .10, .055, 0, 0, -.10], [10, 10, 0, -4, .09, .045, 0, 0, -.06], [10, 10, 0, -4, .02, .02, 0, 0, -.04], [10, 10, 0, -4, .016, .016, 0, 0, .0]], 6, 5, bit.iron) }
-  const g = new THREE.InstancedBufferGeometry(), f = (n, l, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(l), s)); f("position", pos, 3); f("normal", nor, 3); f("aJ", J, 4); f("aPart", P, 2); g.setIndex(ix); return g }
+  return done() }
 
 // ---- the dance. b counts beats; everybody does the same figure of eight beats, each with a body of their own
 const ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }

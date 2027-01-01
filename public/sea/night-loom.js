@@ -116,7 +116,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     u.uT.value += dt * (.7 + .6 * level)
 
     const on = clamp(m.release) > .15
-    if (on && !was) { age = 0; pass = -1; from = to = BOTTOM; u.uLive.value = 0; u.uFly.value = 0 }
+    if (on && !was && age < 0) { age = 0; pass = -1; from = to = BOTTOM; u.uLive.value = 0; u.uFly.value = 0 }
     was = on
     if (age >= 0) age += dt
     const held = age >= 0 && (age < 3.5 || after > .45)

@@ -7,7 +7,7 @@ float land(vec2 p){
  float h=7.1*exp(-d*d/(w*w))*(.90+.10*sin(p.x*.085+1.2));
  float a=(p.y+128.)/24.,b=(p.y+215.)/40.;
  h+=9.3*exp(-a*a)*(.86+.22*sin(p.x*.045+2.))+15.*exp(-b*b)*(.80+.26*sin(p.x*.022+4.4));
- return h+(.62*sin(p.x*.13+p.y*.06)*sin(p.y*.11-p.x*.04)+.30*sin(p.x*.27-p.y*.16+1.))*smoothstep(-4.,-22.,p.y)*(1.-smoothstep(45.,62.,-p.y)*.75);
+ return h+(.62*sin(p.x*.13+p.y*.06)*sin(p.y*.11-p.x*.04)+.30*sin(p.x*.27-p.y*.16+1.))*(1.-smoothstep(-22.,-4.,p.y))*(1.-smoothstep(45.,62.,-p.y)*.75);
 }`
 const smooth = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
 export function landAt(x, z) {
@@ -20,7 +20,7 @@ const MAP = `uniform float uSpan; vec2 mapOf(vec2 p){float d=max(4.,-p.y); retur
 const CAST = MAP + `uniform vec3 uLight; vec3 fall(vec3 P){vec3 S=P; for(int i=0;i<4;i++){float up=max(0.,P.y-land(S.xz)); S=P+(P-uLight)*min(.9,up/max(4.,uLight.y-P.y)); } return S;}`
 const LIT = MAP + `uniform sampler2D uCloth,uShade; uniform vec3 uLight; uniform float uT,uWind,uShow,uWarm,uFront,uGlowX,uLow;
 // How much of the moon reaches a spot; softer toward us, where the shadows are long
-float moonAt(vec2 p){vec2 u=mapOf(p)*.5+.5; float k=smoothstep(.95,.25,u.y); vec2 e=vec2(.0016+.0048*k,.0012+.0034*k); float s=texture2D(uShade,u).r*.28;
+float moonAt(vec2 p){vec2 u=mapOf(p)*.5+.5; float k=(1.-smoothstep(.25,.95,u.y)); vec2 e=vec2(.0016+.0048*k,.0012+.0034*k); float s=texture2D(uShade,u).r*.28;
  s+=(texture2D(uShade,u+e).r+texture2D(uShade,u-e).r+texture2D(uShade,u+vec2(e.x,-e.y)).r+texture2D(uShade,u+vec2(-e.x,e.y)).r)*.18; return 1.-min(1.,s*1.15)*(.97-.34*k);}
 float gust(vec2 p){return texture2D(uCloth,p*vec2(.0085,.013)+vec2(-uWind*.020,uWind*.006)).r;}
 // The silver front that comes over the hill on the release and runs down to us
@@ -30,7 +30,7 @@ void main(){vec2 p=vW.xz; vec3 to=cameraPosition-vW; float dist=length(to); vec3
  float g=gust(p),comb=smoothstep(.40,.66,g+.10*texture2D(uCloth,p*.031+uWind*.01).g);
  vec2 along=vec2(p.x*.82+p.y*.30,p.y*.95-p.x*.30)+2.2*(g-.5); float blade=texture2D(uCloth,along*vec2(.20,.040)).a,fine=texture2D(uCloth,along*vec2(.47,.085)+.3).a; float hair=(blade*.6+fine*.4-.5)*mix(2.6,1.5,smoothstep(25.,60.,dist));
  float graze=1.-clamp(dot(N,V),0.,1.),rim=pow(graze,3.5); vec2 a=normalize(p-cameraPosition.xz),b=normalize(uLight.xz-cameraPosition.xz); float path=exp(-pow((a.x-b.x)*3.4,2.));
- float hill=smoothstep(-16.,-58.,p.y),far=smoothstep(72.,110.,-p.y),lit=uShow*front(p),moon=mix(1.,moonAt(p),1.-far);
+ float hill=(1.-smoothstep(-58.,-16.,p.y)),far=smoothstep(72.,110.,-p.y),lit=uShow*front(p),moon=mix(1.,moonAt(p),1.-far);
  float face=clamp(dot(N,L)*1.15+.30,0.,1.);
  vec3 ivory=mix(vec3(.60,.70,.86),vec3(.90,.70,.46),uWarm);
  vec3 c=vec3(.0042,.0085,.024)+vec3(.014,.030,.076)*(.25+.75*hill)*(.55+.55*comb)*(1.+.5*hair);

@@ -284,7 +284,8 @@ export function create(ctx) {
         busy = true; const sea = target("home", 1, true); she.visible = hole.sheet.visible = false; river.object.visible = river.on; for (const o of scene.children) if (o !== scene.children[0] && o !== object && o !== she && o.visible) { hidden.push(o); o.visible = false } const cut = pays(sea, box(1, sea.width, sea.height)); sea.scissorTest = !!cut; if (cut) sea.scissor.set(...cut)
         try { renderer.setRenderTarget(sea); renderer.render(scene, camera) } finally { sea.scissorTest = false; busy = river.object.visible = false; she.visible = hole.sheet.visible = true; renderer.setRenderTarget(to) }
       }
-      if (!guest.draw(to)) { renderer.setRenderTarget(to); renderer.clear() }
+      const over = night.state === "home" && show >= 1 && look.r > 0 ? look.r * .74 : 0 // as far as the plug reaches, the hole is whole
+      if (!guest.draw(to, null, over ? [look.x, look.y, over / camera.aspect, over] : null)) { renderer.setRenderTarget(to); renderer.clear() }
       renderer.setRenderTarget(to); renderer.clearDepth(); was = renderer.autoClear; renderer.autoClear = false
       for (const o of scene.children) if (o !== she && o !== object && o.visible) { hidden.push(o); o.visible = false }
     }

@@ -57,7 +57,7 @@ const LIT = `varying vec3 vL, vN, vW; varying float vPart, vGlow, vId;`
 const SHOW = `gl_Position = projectionMatrix * viewMatrix * vec4(w.x, w.y * uFlip, w.z, 1.);`
 export const CAR_SKY = `attribute float aPart; uniform float uFlip; ${RING} ${LIT}
 void main(){ float f = phaseNow(), on = awake(); vec3 at = ringAt(f), T = normalize(ringAt(f + .01) - at), S = normalize(cross(vec3(0., 1., 0.), T)), U = cross(T, S);
-  vL = position; vPart = aPart; vId = aRide.x * 31. + aRide.y; vGlow = on * (.50 + .75 * aRide.w) * (.45 + .55 * exp(-max(0., length(at) - 190.) * .0032)); vec3 w = at + (S * position.x + U * position.y + T * position.z) * step(.004, on); vN = S * normal.x + U * normal.y + T * normal.z; vW = w; ${SHOW} }`
+  vL = position; vPart = aPart; vId = aRide.x * 31. + aRide.y; vGlow = on * (.50 + .75 * aRide.w) * (.45 + .55 * exp(-max(0., length(at) - 190.) * .0032)); vec3 w = at + (S * position.x + U * position.y + T * position.z) * smoothstep(0., .30, on); vN = S * normal.x + U * normal.y + T * normal.z; vW = w; ${SHOW} }`
 export const CAR_NEAR = `attribute float aPart, aGlow; uniform float uFlip; ${LIT}
 void main(){ vec4 w = instanceMatrix * vec4(position, 1.); vL = position; vPart = aPart; vGlow = aGlow; vId = float(gl_InstanceID) * 3.7; vN = mat3(instanceMatrix) * normal; vW = w.xyz; ${SHOW} }`
 export const CAR = NOISE + `${LIT} uniform vec3 uCam; uniform float uRose, uLow, uFlip;
@@ -109,7 +109,7 @@ void main(){ vec3 A = aA, B = aB; A.y += aEnds.x * uLift; B.y += aEnds.y * uLift
   `varying vec3 vS; varying float vAcross, vThin; varying vec4 vInk; void main(){ float a = vInk.a * clamp(vS.x - abs(vAcross), 0., 1.); gl_FragColor = vec4(vInk.rgb * a, a); }`]
 // The rails of the sky: asleep a thin breath of cloud, awake a silver hair, warm where a train stands on it. aPhase: phase here, trains on the ring, their phase, ground speed / radius; aWhen: wakes at, metres of a train / radius
 export const RINGS = [`attribute vec4 aPhase; attribute vec2 aWhen; uniform float uTurn, uWake, uRest; varying vec4 vInk; ${STROKE}
-void main(){ float on = smoothstep(aWhen.x - .5, aWhen.x + .9, uWake) * (1. - uRest), gap = 6.28318 / aPhase.y, back = mod(aPhase.z + uTurn * aPhase.w - aPhase.x, gap), warm = smoothstep(aWhen.y * 1.25, aWhen.y, back);
+void main(){ float lo = max(0., aWhen.x - .5), on = smoothstep(lo, lo + 1.4, uWake) * (1. - uRest), gap = 6.28318 / aPhase.y, back = mod(aPhase.z + uTurn * aPhase.w - aPhase.x, gap), warm = (1.-smoothstep(aWhen.y,aWhen.y * 1.25, back));
   stroke(aA, aB, mix(5., .3, on), mix(5., 1.05, on)); float far = vS.z; vS.y = on; vInk = vec4(mix(vec3(.030, .046, .100), vec3(.115, .165, .29) + vec3(.62, .25, .065) * warm, on), mix(.16, .62, on) * exp(-max(0., far - 250.) * .0016)); }`,
   `varying vec3 vS; varying float vAcross, vThin; varying vec4 vInk; void main(){ float e = abs(vAcross) / vS.x, a = vInk.a * mix((1. - e) * (1. - e), clamp(vS.x - abs(vAcross), 0., 1.), vS.y); gl_FragColor = vec4(vInk.rgb * a, a * .6); }`]
 

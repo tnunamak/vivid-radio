@@ -42,25 +42,25 @@ void main(){
  vec3 lamp=lampOn(vP),wave=waveOn(vP),gold=goldOn(vP);vec3 n=normalize(cross(dFdx(vP),dFdy(vP)));vec3 col;
  float up=clamp(n.y*.5+.5,0.,1.),high=smoothstep(8.,60.,vP.y);
  if(vPart.x<-.5){vec3 ink=vInk<.45?vec3(.150,.020,.020):vInk<.6?vec3(.030,.050,.026):vInk<.82?vec3(.020,.036,.090):vec3(.125,.056,.024);
-  float a=abs(vPage.y),x=vPage.x,rim=smoothstep(.385,.415,a)+smoothstep(.45,.48,x),frame=max(smoothstep(.012,.004,abs(a-.33))*step(.09,x)*step(x,.41),smoothstep(.012,.004,min(abs(x-.41),abs(x-.09)))*step(a,.33))*(1.-smoothstep(.01,.03,fwidth(vPage.y)));
+  float a=abs(vPage.y),x=vPage.x,rim=smoothstep(.385,.415,a)+smoothstep(.45,.48,x),frame=max((1.-smoothstep(.004,.012,abs(a-.33)))*step(.09,x)*step(x,.41),(1.-smoothstep(.004,.012,min(abs(x-.41),abs(x-.09))))*step(a,.33))*(1.-smoothstep(.01,.03,fwidth(vPage.y)));
   col=ink*(.45+.55*abs(n.y))*(lamp*.6+wave*.8+gold*.5+vec3(.06,.11,.30))+vec3(1.,.55,.18)*(.30*clamp(rim,0.,1.)+.20*frame)*(lamp*.6+wave+gold*.8+.05);
   if(vPart.x<-1.5)col*=.5;}
  else{float k=vPart.x,x=vPage.x,y=vPage.y;
   // Light comes through paper: deep amber at the root, where many lie on each other, pale gold at the tips and edges.
   float thin=smoothstep(.12,1.,x),lay=smoothstep(0.,.75,y);vec3 paper=mix(vec3(.50,.155,.035),vec3(1.,.66,.33),thin*.75+.25*lay);
   float w=fwidth(y*17.)+1e-4,row=floor(y*17.),l=abs(fract(y*17.)-.5),word=step(.16,hash(vec2(floor(x*26.+row*3.7),row+k*9.)));
-  float text=smoothstep(.20+w,.20-w,l)*word*step(.16,x)*step(x,.88-.25*hash(vec2(row,k)))*step(.10,y)*step(y,.90)*(1.-smoothstep(.35,.9,w));
+  float text=(1.-smoothstep(.20-w,.20+w,l))*word*step(.16,x)*step(x,.88-.25*hash(vec2(row,k)))*step(.10,y)*step(y,.90)*(1.-smoothstep(.35,.9,w));
   col=paper*(.20+.55*thin)*(.42+.58*lay)*vGlow*(.6+.4*abs(n.y))*(1.-.55*text)*(.30+lamp*.45+wave*.75+gold*.85+.45*high);}
  col=mix(col,air(col,vP,vD),.8);gl_FragColor=vec4(col,1.);}`
 const PAGE = `attribute vec4 aSeed;varying vec3 vP;varying vec2 vUv;varying float vD,vShow;uniform vec3 uEye;
 void main(){vUv=uv;float near=step(aSeed.w,-.5),t=uF-2.2-5.*aSeed.y,fall=(.95+.5*aSeed.z);float y=3.+34.*aSeed.x-mod(t*fall,36.);
- vec3 c=vec3((aSeed.z*2.-1.)*3.4,y,-3.-26.*fract(aSeed.w*3.7));vShow=step(0.,t)*smoothstep(0.,1.2,t)*step(.03,y);
- if(near>.5){float s=uF-6.2;c=uEye+vec3(-.62+.42*sin(s*1.1),3.9-.62*s,-4.3);vShow=step(0.,s)*step(c.y,uEye.y+6.)*step(.05,c.y);}
+ vec3 c=vec3((aSeed.z*2.-1.)*3.4,y,-3.-26.*fract(aSeed.w*3.7));vShow=smoothstep(0.,1.2,t)*smoothstep(.03,1.5,y);
+ if(near>.5){float s=uF-6.2;c=uEye+vec3(-.62+.42*sin(s*1.1),3.9-.62*s,-4.3);vShow=smoothstep(0.,.8,s)*smoothstep(.05,1.2,c.y);}
  float a=uT*(1.1+aSeed.z)+aSeed.x*40.,b=uT*.7+aSeed.y*30.;c.x+=.55*sin(a*.8);c.z+=.3*cos(a*.8);
  vec3 r=vec3(cos(b),.45*sin(a),sin(b)*.8),up=normalize(cross(r,vec3(.3*sin(b),cos(a)*.6,1.)));r=normalize(r);
  vec3 nn=cross(r,up);float curl=.42*sin(a*.6+aSeed.y*9.);vP=c+(r*position.x*.52+up*position.y*.74+nn*curl*position.y*position.y*1.6)*.82*vShow;vec4 m=viewMatrix*vec4(vP,1.);vD=-m.z;gl_Position=projectionMatrix*m;}`
 const PAPER = `varying vec3 vP;varying vec2 vUv;varying float vD,vShow;void main(){vec3 n=normalize(cross(dFdx(vP),dFdy(vP)));float y=vUv.y*19.,w=fwidth(y)+1e-4,row=floor(y);
- float text=smoothstep(.2+w,.2-w,abs(fract(y)-.5))*step(.13,vUv.x)*step(vUv.x,.87-.3*step(.8,hash(vec2(row,2.))))*step(1.5,row)*step(row,17.)*step(.14,hash(vec2(floor(vUv.x*17.+row*.37),row)))*(1.-smoothstep(.35,.9,w));
+ float text=(1.-smoothstep(.2-w,.2+w,abs(fract(y)-.5)))*step(.13,vUv.x)*step(vUv.x,.87-.3*step(.8,hash(vec2(row,2.))))*step(1.5,row)*step(row,17.)*step(.14,hash(vec2(floor(vUv.x*17.+row*.37),row)))*(1.-smoothstep(.35,.9,w));
  vec3 col=vec3(1.,.62,.30)*(.10+.34*abs(n.y))*(1.-.5*text)*(.45+lampOn(vP)*.5+goldOn(vP));gl_FragColor=vec4(air(col,vP,vD),1.);}`
 // fine: how many leaves and how many steps along the wing
 function book(THREE, leaves, steps) {
@@ -96,7 +96,7 @@ export function createFlock({THREE, scene, u, quality, random}) {
   return {
     // first: how far the first book has come out of its shelf before the release, 0..1
     step(dt, F, first, t, rest) {
-      mass.visible = loose.visible = F > .9
+      mass.visible = loose.visible = F > .4
       for (let i = 0; i < N; i++) { const w = WAYS[i], s = i === 0 && F <= 0 ? -3 + 2.4 * first : i === 0 ? Math.max(F - .6 * Math.exp(-F * 2.2), -.6) : w.rest ? rest * 8 : F, begun = s - w.way[0][0]
         spline(w.way, s, a); spline(w.way, s + .15, b); const vx = b[0] - a[0], vy = b[1] - a[1], vz = b[2] - a[2], still = Math.hypot(vx, vy, vz)
         const g = w.rest ? s > 2.6 ? 1 : 0 : Math.sin(t * .62 + i * 2.1) > .1 && F > 2 ? 1 : 0; glide[i] += (g - glide[i]) * Math.min(1, dt * 2.2); phase[i] += dt * (1.02 - .1 * i) * (1 - .55 * glide[i]); bank[i] += (Math.max(-1, Math.min(1, vx * 1.1)) - bank[i]) * Math.min(1, dt * 1.6)

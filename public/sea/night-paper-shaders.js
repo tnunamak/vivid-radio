@@ -9,7 +9,7 @@ float sat(float x){ return clamp(x,0.,1.); }
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i=floor(p),w=fract(p); w=w*w*(3.-2.*w); return mix(mix(hash(i),hash(i+vec2(1,0)),w.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),w.x),w.y); }
 // behind the one who comes with us it stays dark and quiet
-float calm(vec2 s){ return smoothstep(.16,-.50,s.y)*(1.-.35*smoothstep(.5,1.2,abs(s.x))); }
+float calm(vec2 s){ return (1.-smoothstep(-.50,.16,s.y))*(1.-.35*smoothstep(.5,1.2,abs(s.x))); }
 vec3 paper(float k){ k=mod(k,6.); return k<.5?vec3(.80,.70,.55):k<1.5?vec3(.74,.50,.43):k<2.5?vec3(.47,.53,.60):k<3.5?vec3(.86,.79,.67):k<4.5?vec3(.66,.60,.55):vec3(.62,.44,.42); }
 vec3 height(float k){ return mix(mix(vec3(.34,.44,.58),vec3(.72,.60,.55),smoothstep(.25,.55,k)),vec3(.90,.78,.60),smoothstep(.5,.95,k)); }
 const vec2 LAMP=vec2(-.62,-.78);
@@ -44,8 +44,8 @@ void main(){ float a=vQ.x,s=vQ.y,rho=uFoot.x+s, R=mix(rho,78.,uFold); vec2 e=vec
  // the crease of each pleat stays visible
  float x=a*${PLEATS.toFixed(1)}/TAU, cr=abs(fract(x+.5)-.5)*TAU/${PLEATS.toFixed(1)}*R, side=fract(x*.5)<.5?1.:-1.; float crease=exp(-cr*cr/(px*px*.9+.05));
  // path, rails
- float way=abs(rho-track(a))*.95, pw=1.25-way, pa=sat(pw/px+.5)*smoothstep(1.35,1.15,abs(a+.1))*(1.-uFold); body=mix(body,vec3(.92,.84,.70),pa*.9); dark=max(dark,(1.-pa)*.30*exp(-max(0.,way-1.25)*1.3)*smoothstep(1.35,1.15,abs(a+.1))*(1.-uFold));
- if(uRail>.5){ float t=(E-4.2-s)*g, y=abs(t)-.62, sl2=smoothstep(.75,.25,abs(fract(a*R*.55)-.5)*2.); float ra=sat((.16-abs(y))/px+.5)+.55*sl2*sat((1.1-abs(t))/px+.5)*(1.-smoothstep(.3,1.2,px)); body=mix(body,vec3(.16,.13,.14),sat(ra)*.75); }
+ float way=abs(rho-track(a))*.95, pw=1.25-way, pa=sat(pw/px+.5)*(1.-smoothstep(1.15,1.35,abs(a+.1)))*(1.-uFold); body=mix(body,vec3(.92,.84,.70),pa*.9); dark=max(dark,(1.-pa)*.30*exp(-max(0.,way-1.25)*1.3)*(1.-smoothstep(1.15,1.35,abs(a+.1)))*(1.-uFold));
+ if(uRail>.5){ float t=(E-4.2-s)*g, y=abs(t)-.62, sl2=(1.-smoothstep(.25,.75,abs(fract(a*R*.55)-.5)*2.)); float ra=sat((.16-abs(y))/px+.5)+.55*sl2*sat((1.1-abs(t))/px+.5)*(1.-smoothstep(.3,1.2,px)); body=mix(body,vec3(.16,.13,.14),sat(ra)*.75); }
  // the river of foil lies under the paper: its banks are cut, and throw their shade on it
  float dr=(a-river(rho))*mix(rho,78.,uFold), hw=2.3+.013*rho+.7*sin(rho*.21), in_=max(hw-abs(dr),(13.+2.*sin(a*3.+1.)+1.2*sin(a*7.))-rho), wet=sat(in_/px+.5); 
  rim+=(1.-wet)*(1.-smoothstep(0.,max(.3,px*1.2),-in_))*(.5+.5*sign(dr)*.8);
@@ -59,11 +59,14 @@ void main(){ float a=vQ.x,s=vQ.y,rho=uFoot.x+s, R=mix(rho,78.,uFold); vec2 e=vec
  dusk*=(1.+side*.13+.24*fibre+.10*cloud)*(1.-.20*crease)*mix(vec3(1.),vec3(.55,.55,.66),dark*.55); dusk*=mix(vec3(1.),vec3(.16,.17,.24),calm(vS));
  vec3 irr=mix(flat_,dusk,uFold); body=mix(body,height(uRing.x)*(.72+.5*dot(body,vec3(.33))),.68*uFold); vec3 c=body*irr;
  // foil
- vec2 fq=mix(vec2(dr,rho+uT*mix(.35,3.2,uFold)),q+uT*.2,smoothstep(20.,13.,rho))*.55; fq+=.35*sin(fq.yx*1.7); vec2 cell=floor(fq); vec2 fr=fract(fq); float tri=step(fr.x+fr.y,1.), h=hash(cell+tri*17.3), gl=pow(.5+.5*sin(h*40.+uT*(.5+h)+dot(fq,vec2(.9,.4))),14.);
+ vec2 fq=mix(vec2(dr,rho+uT*mix(.35,3.2,uFold)),q+uT*.2,(1.-smoothstep(13.,20.,rho)))*.55; fq+=.35*sin(fq.yx*1.7); vec2 cell=floor(fq); vec2 fr=fract(fq); float tri=step(fr.x+fr.y,1.), h=hash(cell+tri*17.3), gl=pow(.5+.5*sin(h*40.+uT*(.5+h)+dot(fq,vec2(.9,.4))),14.);
  vec3 foil=(vec3(.030,.075,.20)*(.45+1.1*h)+mix(vec3(.9,.80,.62),vec3(.55,.70,1.),h)*(gl*1.1+.05))*(irr*1.5+vec3(.012,.018,.03)); foil*=mix(1.,.30,exp(-max(0.,in_)*.8)*(1.-.5*uFold)*(dr<0.?1.:.35)); c=mix(c,foil,wet);
  // the cut edge is bright: there we look on the thickness of the sheet
  float cut=1.-smoothstep(0.,max(.34,px*1.3),d); vec3 er=mix(lamp(vP)*(.95-.55*facing),(vec3(.20,.21,.25)+warm*.20*uLit)*(.35+.8*high)*mix(vec3(1.),vec3(.16,.17,.24),calm(vS)),uFold); c=mix(c,vec3(.95,.88,.76)*er,sat(cut*mix(.85,.75,uFold)+rim*mix(.55,.28,uFold))*(1.-wet*.8));
  gl_FragColor=vec4(c*al,al); }`]
+// First only where each sheet hides what lies behind it, without its soft rim: so no place is painted twice, whatever lies on top of each other there.
+export const HIDES = [LAND[0], COMMON + SHEET + `varying vec2 vQ;
+void main(){ float a=vQ.x,s=vQ.y,R=mix(uFoot.x+s,78.,uFold), E=edge(a,uShape,uPhase), sl=(edge(a+.006,uShape,uPhase)-E)/.006/R, d=(E-s)*inversesqrt(1.+sl*sl); if(d<max(fwidth(d),1e-4)*.75) discard; gl_FragColor=vec4(0.); }`]
 const SHAPES = `attribute vec4 iA,iB; varying vec2 vUv,vS; varying vec3 vP; varying vec4 vI; uniform float uSoft;
 void main(){ float cell=floor(iB.x+.5), size=abs(iA.w)*mix(1.28,1.,uFold), psi, hs=iB.w, late=.42+.5*hs, p=uPop.x-late, rel=uPop.x<=0.?0.:.75*(exp(-max(0.,p)*3.)*cos(max(0.,p)*6.)-1.+min(1.,uPop.x/.3))*step(0.,uPop.x); rel=uPop.x<=0.?0.:-.62*min(1.,uPop.x/.35)*(p<0.?1.:exp(-p*2.6)*cos(p*5.5));
  float off=mix(.22+.12*hs,iB.z,uFold)*(1.-.92*uSoft), x=position.x*size*sign(iA.w), h=(position.y-${FOOT.toFixed(5)})*size; vec2 m=vec2(0.);

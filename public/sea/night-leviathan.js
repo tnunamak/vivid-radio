@@ -44,7 +44,7 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
   const M3 = u.uTurn.value
   const step = ({dt, music: m}) => {
     dt = Math.max(0, Math.min(.05, dt || 0)); clock += dt
-    const go = (m.release || 0) > .15; if (go && !was && (age < 0 || age > 60)) age = 0; was = go; if (age >= 0) age += dt
+    const go = (m.release || 0) > .15 || (m.after || 0) > .5; if (go && !was && age < 0) age = 0; was = go; if (age >= 0) age += dt
     // near, by what the music draws together; a release that comes unannounced still finds the eye
     const want = age >= 0 ? 1 : sat(.60 * sat(m.build) + .46 * sat(m.gather)); k += (want - k) * (1 - Math.exp(-dt * (age >= 0 ? 4 : 2.6)))
     drift = Math.min(1, drift + dt * (.012 + .016 * sat(m.level))); low += (sat(m.low) - low) * (1 - Math.exp(-dt * 2)); beat = Math.max(sat(m.hitKick), beat * Math.exp(-dt * 3.5)); calm += ((age > 9 ? sat(1 - (m.after || 0)) : 0) - calm) * (1 - Math.exp(-dt * .5))

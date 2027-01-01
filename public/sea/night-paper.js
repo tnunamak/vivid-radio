@@ -1,6 +1,6 @@
 // A whole country of cut paper lies flat on a dark table under one lamp. On the release it folds itself up round us like a pop-up book: hills open like pages,
 // towns stand up on every slope, and we, who looked down on a map, hang in the middle of a deep round valley with a paper moon above.
-import {BIRDS, BRIDGE, CLOUDS, CUTS, LAND, MOON, PLEATS, SKY, TABLE, WALKER} from "./night-paper-shaders.js"
+import {BIRDS, BRIDGE, CLOUDS, CUTS, HIDES, LAND, MOON, PLEATS, SKY, TABLE, WALKER} from "./night-paper-shaders.js"
 import {CUT, atlas, fibres} from "./night-paper-cuts.js"
 export const about = {name: "paper", says: "a map of cut paper folds itself up into a valley round us, with a town on every slope"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), soft = x => { x = sat(x); return x * x * (3 - 2 * x) }, ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k, RAD = Math.PI / 180
@@ -26,7 +26,8 @@ export function create({THREE, random, seed, width, height, plan}) {
   // what stands on them
   const train = {}
   for (let k = N - 1; k >= 0; k--) { const x = rings[k], b = rings[Math.max(0, k - 1)]; x.own.uShapeB = b.own.uShape; x.own.uPhaseB = b.own.uPhase; x.own.uFoot.value.w = b.r; const S = x.own.uShape.value, P = x.own.uPhase.value, order = 10 + (N - k) * 4
-    put(land, shade(LAND, x.own), order)
+    put(land, shade(HIDES, x.own, {transparent: false, blending: THREE.NoBlending, colorWrite: false, polygonOffset: true, polygonOffsetFactor: .5, polygonOffsetUnits: 24}), k - 30)
+    put(land, shade(LAND, x.own, {depthWrite: false}), order)
     if (!k) continue
     const list = [], town = rnd() * 6.28, free = (a, s, w) => { const rho = x.r + s; return Math.abs(a - river(rho)) * rho > w + 3.5 + rho * .014 && !(Math.abs(a + .1) < 1.35 && Math.abs(rho - track(a)) < 4.5) }
     const add = (a, s, kind, size, hue, off) => { if (free(a, s, size * .28)) list.push([a, s, kind, rnd() < .5 ? size : -size, hue, off, rnd()]) }

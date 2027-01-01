@@ -81,7 +81,7 @@ export function create({THREE, renderer, random, seed, width, height}) {
       const f = ramp(.25, 1, focus); u.uT.value = time; u.uOpen.value = f; u.uGlow.value = glow; u.uWind.value = .45 + .55 * Math.max(heat, glow); u.uWing.value = ramp(.7, 1, focus); u.uRise.value = open ? Math.min(1, u.uRise.value + dt * (focus > .8 ? .22 : 0)) : Math.max(0, u.uRise.value - dt * .4)
       pace += ((open ? 0 : 1) - pace) * (1 - Math.exp(-dt * 1.5)); walked += dt * pace * .55
       const wx = -8.2 + walked * .10, wz = -78 - walked; u.uWalker.value.set(wx, wz, 0); man.position.set(wx, .04 * Math.abs(Math.sin(walked * 4)), wz); man.rotation.set(0, .5 + .06 * Math.sin(walked * 4), .03 * Math.sin(walked * 4))
-      u.uFront.value = focus < .02 ? -2600 : mix(-900, -40, Math.pow(sat(go / .72), .55)); aim()
+      u.uFront.value = mix(-2600, mix(-900, -40, Math.pow(sat(go / .72), .55)), ramp(0, .25, focus)); aim()
     },
     draw() {
       const was = renderer.getRenderTarget(), hue = renderer.getClearColor(clear).getHex(), a = renderer.getClearAlpha(), auto = renderer.autoClear; renderer.autoClear = false; renderer.setClearColor(0, 0)

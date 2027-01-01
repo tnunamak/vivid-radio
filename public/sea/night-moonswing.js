@@ -44,7 +44,7 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
     dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); T += dt
     const m = music || EMPTY, after = sat(m.after), build = sat(m.build), gather = sat(m.gather), on = sat(m.release) > .15, reach = 8.1 * wide, pole = reach / .40
     low = toward(low, sat(m.low), 1.3, dt); held = toward(held, gather, 3.5, dt)
-    if (on && !was && !free) { free = true; age = 0 }
+    if ((on && !was || after > .55) && !free) { free = true; age = 0 }
     was = on
     // Before: the hidden moon barely sways; in the breath it is drawn to its highest point. After: a free pendulum, each arc calmer.
     if (!free) { const goal = -reach * .98 * ease(held * 1.05) + (1 - held) * (.5 + 1.2 * low) * Math.sin(T * .55), w = 1.9; vx += (w * w * (goal - x) - 2 * w * vx) * dt }

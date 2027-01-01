@@ -49,6 +49,7 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
   return {
     scene, eye,
     step({dt, music: m}) {
+      dt = Math.min(.05, Math.max(0, dt || 0))
       const after = m.after || 0, gather = m.gather || 0, build = m.build || 0, near = k => Math.min(1, dt * k)
       if (age < 0 && ((m.release || 0) > 0 || after > .5 && before < .3)) { age = 0; fold = 0; folding = false; needle = 1 }
       before = after; if (age >= 0) age += dt * (.9 + .15 * (m.level || 0))

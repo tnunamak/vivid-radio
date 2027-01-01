@@ -28,7 +28,7 @@ export function create({THREE, quality, random, seed, width, height}) {
   const sky = add(new THREE.SphereGeometry(800, 32, 20), material("varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }", `${AIR}${NOISE} varying vec3 vD; uniform float uT,uSeed,uRest;
     void main(){ vec3 d=normalize(vD); float az=atan(d.x,-d.z); vec3 c=air(d);
       float bank=noise(vec2(az*5.+uSeed+uT*.006,d.y*22.))*.6+noise(vec2(az*13.-uT*.010,d.y*50.+3.))*.4; c+=vec3(.020,.032,.070)*(bank-.35)*exp(-abs(d.y-.05)*13.);
-      float hill=.016+.010*sin(az*4.+uSeed)+.006*noise(vec2(az*40.,1.)); c=mix(c,c*.50,smoothstep(.006,-.002,d.y-hill)*.8); // low far woods
+      float hill=.016+.010*sin(az*4.+uSeed)+.006*noise(vec2(az*40.,1.)); c=mix(c,c*.50,(1.-smoothstep(-.002,.006,d.y-hill))*.8); // low far woods
       for(int i=0;i<2;i++){ vec2 g=vec2(az,asin(clamp(d.y,-1.,1.)))*(i==0?46.:88.); vec2 id=floor(g)+float(i)*17.,f=fract(g),s=vec2(hash(id+uSeed),hash(id+19.7)); float star=1.-smoothstep(.0,i==0?.085:.10,length(f-mix(vec2(.2),vec2(.8),s))); c+=vec3(.34,.44,.66)*star*step(i==0?.955:.93,hash(id+5.1))*smoothstep(.07,.30,d.y)*(i==0?1.5:.55); }
       gl_FragColor=vec4(c,1.); }`, {side: THREE.BackSide, depthWrite: false}), -5)
 
@@ -51,13 +51,13 @@ export function create({THREE, quality, random, seed, width, height}) {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("aK", new THREE.Float32BufferAttribute(k, 3)); g.setIndex(id)
     add(g, material("attribute vec3 aK; uniform float uT; varying vec3 vW; varying float vY; void main(){ vY=aK.x; vec3 p=position; p.x+=sin(uT*.9+p.x*.5+p.z*.3+aK.y*.2)*.10*aK.x*aK.x*aK.z*2.; vW=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }", `${AIR} varying vec3 vW; varying float vY; uniform float uSpots;
       void main(){ vec3 a=vW-cameraPosition; float far=length(a),path=exp(-vW.x*vW.x/(9.+.016*vW.z*vW.z))*exp(-max(vW.z-9.,0.)*.030)+exp(-max(length(vW.xz)-7.,0.)*.10); vec3 c=mix(vec3(.0022,.0050,.013),vec3(.012,.024,.058),vY*vY)+vec3(.62,.28,.085)*uBulb*path*pow(vY,2.5)*.62;
-        float show=smoothstep(40.,24.,far)*smoothstep(8.,15.,far)*smoothstep(0.,.45,vY); gl_FragColor=vec4(mist(c,far*1.25,normalize(vec3(a.x,max(a.y,.004),a.z))),show); }`, {side: THREE.DoubleSide, transparent: true, depthWrite: false}), -3) }
+        float show=(1.-smoothstep(24.,40.,far))*smoothstep(8.,15.,far)*smoothstep(0.,.45,vY); gl_FragColor=vec4(mist(c,far*1.25,normalize(vec3(a.x,max(a.y,.004),a.z))),show); }`, {side: THREE.DoubleSide, transparent: true, depthWrite: false}), -3) }
 
   const carousel = buildCarousel(THREE, {u, material, scene, random, AIR})
   // The light that stands out of the open roof in the mist. Who passes before it is a dark shape.
   add(new THREE.PlaneGeometry(90, 74).translate(0, 42.5, 0), material("varying vec2 vP; void main(){ vP=position.xy; vec3 side=normalize(vec3(cameraPosition.z,0.,-cameraPosition.x)); gl_Position=projectionMatrix*viewMatrix*vec4(side*position.x+vec3(0.,position.y,0.),1.); }", `${NOISE} varying vec2 vP; uniform float uT,uShaft,uSpin,uBulb;
     void main(){ float y=vP.y-6.,w=4.2+y*.20,x=vP.x/w,front=uShaft*85.; float q=.72+.56*noise(vec2(x*2.6+uSpin*1.5,y*.022-uT*.10))*(.6+.8*noise(vec2(vP.x*.10-uT*.05,y*.09-uT*.22)));
-      float a=(exp(-x*x*1.5)+.35*exp(-x*x*.35))*q*smoothstep(front,front-26.,y)*smoothstep(0.,2.5,y)*min(1.,uShaft*3.); vec3 c=vec3(.46,.205,.052)*exp(-y*.125)+vec3(.034,.030,.046)*exp(-y*.030); gl_FragColor=vec4(c*a*uBulb*(1.-smoothstep(56.,72.,y)),1.); }`, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}), 2)
+      float a=(exp(-x*x*1.5)+.35*exp(-x*x*.35))*q*(1.-smoothstep(front-26.,front,y))*smoothstep(0.,2.5,y)*min(1.,uShaft*3.); vec3 c=vec3(.46,.205,.052)*exp(-y*.125)+vec3(.034,.030,.046)*exp(-y*.030); gl_FragColor=vec4(c*a*uBulb*(1.-smoothstep(56.,72.,y)),1.); }`, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}), 2)
   // A low bank of mist before its feet, lit by it.
   add(new THREE.PlaneGeometry(120, 7).translate(0, 2.4, 0), material("varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position.x,position.y,10.5,1.); }", `${NOISE} varying vec3 vP; uniform float uT,uBulb,uSeed;
     void main(){ float n=noise(vec2(vP.x*.10+uT*.05+uSeed,vP.y*.35))*.6+noise(vec2(vP.x*.27-uT*.06,vP.y*.8+4.))*.4,y=vP.y+1.1; float a=smoothstep(.25,.85,n)*smoothstep(0.,1.6,y)*exp(-y*.62)*(1.-smoothstep(30.,58.,abs(vP.x))); vec3 c=vec3(.030,.050,.115)+vec3(.50,.215,.066)*uBulb*exp(-vP.x*vP.x*.014); gl_FragColor=vec4(c*a*.55,1.); }`, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}), 3)
@@ -78,7 +78,7 @@ export function create({THREE, quality, random, seed, width, height}) {
         vec3 night=air(d),glass=night*.34+vec3(.010,.020,.052)*(.35+1.5*edge)+warm*edge*smoothstep(0.,.8,face)*.80+gold*warm*.030; c=mix(c,glass,uNight);
         gl_FragColor=vec4(mix(night,c,exp(-max(0.,far-20.)*.0078)),1.); }`})
     const lines = new THREE.ShaderMaterial({uniforms: o, toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `${SKIN} attribute vec3 aK; uniform float uSize; varying float vF; varying vec3 vC; void main(){ vec3 p=position,n=normal; skin(p,n); vec4 w=modelMatrix*vec4(p,1.); float far=length(w.xyz-cameraPosition); if(aK.x<.01) w.xyz+=normalize(mat3(modelMatrix)*n)*far*.00085; w.xyz+=normalize(cameraPosition-w.xyz)*.55*uSize; vec4 v=viewMatrix*w; v.xy+=aK.yz*mix(.45,min(far,48.)*.0135,.85)*mix(1.,far/60.,.35)*sqrt(aK.x); vC=vec3(aK.yz,aK.x); vF=1.-.62*smoothstep(46.,82.,far); gl_Position=projectionMatrix*v; }`,
-      fragmentShader: `uniform float uNight; varying float vF; varying vec3 vC; void main(){ vec3 c; if(vC.z<.01) c=vec3(.060,.090,.175); else { float r=dot(vC.xy,vC.xy); c=vec3(2.6,2.5,2.7)*smoothstep(.045,.0,r)+vec3(.22,.28,.52)*pow(max(0.,1.-r),4.); } gl_FragColor=vec4(c*uNight*vF,1.); }`})
+      fragmentShader: `uniform float uNight; varying float vF; varying vec3 vC; void main(){ vec3 c; if(vC.z<.01) c=vec3(.060,.090,.175); else { float r=dot(vC.xy,vC.xy); c=vec3(2.6,2.5,2.7)*(1.-smoothstep(.0,.045,r))+vec3(.22,.28,.52)*pow(max(0.,1.-r),4.); } gl_FragColor=vec4(c*uNight*vF,1.); }`})
     const holder = new THREE.Group(); holder.rotation.order = "YXZ"; const a = new THREE.Mesh(k.body, body), b = new THREE.Mesh(k.sky, lines); a.frustumCulled = b.frustumCulled = false; b.renderOrder = 5; holder.add(a, b); scene.add(holder); own.push(body, lines)
     return {o, k, kind, holder, lines: b, slot: i / 6 * TAU, leave: .20 + i * .40, turns: null, angle: 0, phase: i * .37, go: 0, wing: 0}
   })

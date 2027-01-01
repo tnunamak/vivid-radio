@@ -49,7 +49,7 @@ void main(){
  vec3 N=normalize(vN), V=normalize(uEye-vP); if(dot(N,V)<0.) N=-N;
  float au=abs(vC.x), W=vS.x, L=vS.y, type=vS.z, crown=step(2.5,type), cream=step(.5,vS.w);
  float side=(1.-au)*W, lip=(1.-vC.y)*L, px=max(fwidth(vC.x)*W,fwidth(vC.y)*L);
- if(type>1.5&&type<2.5){ vec3 T=normalize(dFdx(vP)*dFdy(vC.y)-dFdy(vP)*dFdx(vC.y)+1e-6); N=normalize(N+T*sin(vC.x*21.99)*.34*smoothstep(1.,.75,au)*smoothstep(.0,.3,vC.y)); }
+ if(type>1.5&&type<2.5){ vec3 T=normalize(dFdx(vP)*dFdy(vC.y)-dFdy(vP)*dFdx(vC.y)+1e-6); N=normalize(N+T*sin(vC.x*21.99)*.34*(1.-smoothstep(.75,1.,au))*smoothstep(.0,.3,vC.y)); }
  // what the sheet is glazed with
  float deep=smoothstep(.10,.80,vHollow);
  vec3 inside=mix(LAPIS*1.25,TURQ,deep*(type>.5&&type<1.5?.45:1.)); 
@@ -62,7 +62,7 @@ void main(){
  // crown: eight long kites make one star
  float star=0.; if(crown>.5){ float a=au*.3927, k=(1.-mix(vC.y,1.-cos(vC.y*1.5708),.85))*(cos(a)+sin(a)), f=fwidth(k); star=1.-smoothstep(.70,.70+f,k); gold=max(line(k-.76,.022,f),line(k-.94,.012,f)*.6); gold=max(gold,line(k-.40,.008,f)*.7); glaze=LAPIS*1.2; }
  // light: one soft key from the left, the crown's own light, and little else
- float shade=mix(1.,.34,smoothstep(.10,1.,vHollow))*mix(.30,1.,smoothstep(.10,.34,vC.y))*mix(1.,.07,smoothstep(.50,.93,vC.y)*smoothstep(1.,.72,au)*(1.-crown));
+ float shade=mix(1.,.34,smoothstep(.10,1.,vHollow))*mix(.30,1.,smoothstep(.10,.34,vC.y))*mix(1.,.07,smoothstep(.50,.93,vC.y)*(1.-smoothstep(.72,1.,au))*(1.-crown));
  float key=max(0.,dot(N,normalize(vec3(-.84,-.50,.22)))); key=key*key;
  vec3 toC=vec3(0.,13.,0.)-vH; float cr=max(0.,dot(N,normalize(toC)))/(1.+dot(toC,toC)*.022);
  float low=smoothstep(1.5,10.5,vH.y);
@@ -103,11 +103,11 @@ export const MAN_FRAG = `varying vec2 v; uniform float uStep,uLook,uShow,uFace;
 float cap(vec2 p,vec2 a,vec2 b,float r,float s){ vec2 d=b-a; float t=clamp(dot(p-a,d)/dot(d,d),0.,1.); return length(p-a-d*t)-mix(r,s,t); }
 float join(float a,float b,float k){ float h=clamp(.5+.5*(b-a)/k,0.,1.); return mix(b,a,h)-k*h*(1.-h); }
 void main(){ vec2 p=v; p.x*=uFace; float w=sin(uStep); vec2 q=p-vec2(0.,abs(cos(uStep))*.010); q.x-=.05*q.y*q.y;
- float hem=.15+.018*sin(q.x*40.+w*2.), skirt=.085+(.80-q.y)*.135+.02*w*smoothstep(.6,.1,q.y)*sign(q.x), robe=max(abs(q.x+.01)-skirt,max(hem-q.y,q.y-.80))*.9;
+ float hem=.15+.018*sin(q.x*40.+w*2.), skirt=.085+(.80-q.y)*.135+.02*w*(1.-smoothstep(.1,.6,q.y))*sign(q.x), robe=max(abs(q.x+.01)-skirt,max(hem-q.y,q.y-.80))*.9;
  float d=join(robe,cap(q,vec2(-.06,.73),vec2(.05,.73),.055,.05),.06); d=join(d,length((q-vec2(.012+.012*uLook,.895))*vec2(1.08,.92))-.062,.035);
  d=min(d,cap(p,vec2(.0,.20),vec2(.085*w,.02),.030,.022)); d=min(d,cap(p,vec2(.0,.20),vec2(-.085*w,.02),.030,.022)); float up=.14*uLook; d=join(d,cap(q,vec2(.05,.72),vec2(.235,.62+up),.045,.020),.03);
  vec2 lamp=vec2(.245+.012*sin(uStep*.5),.47+up), g=q-lamp; float l=length(g*vec2(1.2,1.)), e=max(fwidth(v.y),.002), cage=max(abs(g.x)*1.3+max(0.,g.y)*.5,abs(g.y))-.062; d=min(d,cap(q,vec2(.235,.62+up),lamp+vec2(0.,.06),.006,.006));
- float body=1.-smoothstep(-e,e,d), flame=1.-smoothstep(-e,e,cage), bars=smoothstep(.006,.006+e,abs(g.x))*smoothstep(.0,.012,.054-abs(g.y)); bars=mix(1.,mix(.35,1.,bars),smoothstep(.02,.008,e));
+ float body=1.-smoothstep(-e,e,d), flame=1.-smoothstep(-e,e,cage), bars=smoothstep(.006,.006+e,abs(g.x))*smoothstep(.0,.012,.054-abs(g.y)); bars=mix(1.,mix(.35,1.,bars),(1.-smoothstep(.008,.02,e)));
  float face=smoothstep(-.09,0.,d)*smoothstep(-.1,.3,dot(normalize(g+1e-4),vec2(-1.,.2))), fold=.75+.25*sin(q.x*46.+q.y*5.); vec3 c=vec3(.014,.020,.052)+vec3(1.3,.60,.20)*exp(-l*2.8)*(.07+.85*face)*fold;
  float out1=max(0.,1.-length(v-vec2(0.,.5))/1.5); vec3 glow=vec3(1.6,.72,.24)*(.075/(.05+l*l*9.))*out1*out1*out1+vec3(1.5,.7,.24)*exp(-l*l*46.);
  gl_FragColor=vec4((c*body*(1.-flame)+vec3(4.4,2.8,1.2)*flame*bars+glow*(1.-body*.95)*(1.-flame))*uShow,max(body,flame)*uShow); }`
@@ -115,5 +115,5 @@ export const DOVE_VERT = `attribute vec4 bird; attribute vec3 wing; uniform floa
 void main(){ float a=bird.x+uT*bird.w, r=bird.y+.35*sin(uT*.21+bird.x*3.), flap=sin(uT*(5.2+bird.y)+bird.x*9.)*smoothstep(-.4,.5,sin(uT*.6+bird.x*5.)); r*=uFlock.x; vec3 c=vec3(sin(a)*r,bird.z+.5*sin(uT*.3+bird.x),cos(a)*r), f=vec3(cos(a),0.,-sin(a))*sign(bird.w), o=vec3(sin(a),0.,cos(a));
  vec3 p=c+(f*wing.y+o*wing.x+vec3(0.,1.,0.)*(abs(wing.x)*flap*.9+.0))*.30*wing.z; vL=.50+.40*(1.-abs(wing.x))+.25*sign(wing.x)*flap; gl_Position=projectionMatrix*viewMatrix*vec4(p*uFlock.z+vec3(0.,uFlock.y,0.),1.); }`
 export const DOVE_FRAG = `varying float vL; uniform float uDim; void main(){ gl_FragColor=vec4(vec3(.50,.56,.66)*vL*uDim,1.); }`
-export const DUST_VERT = `uniform float uT,uPix,uSpan; uniform vec3 uEye; attribute vec4 mote; varying float vA; void main(){ vec3 p=mote.xyz; p.y=mod(p.y-uEye.y/uSpan+uT*.004*mote.w,1.); vec3 w=vec3(uEye.x+(p.x+.02*sin(uT*.2+mote.w*9.))*uSpan,uEye.y+p.y*uSpan,uEye.z+p.z*uSpan); vec4 m=viewMatrix*vec4(w,1.); float near=-m.z/uSpan; vA=smoothstep(0.,.12,p.y)*smoothstep(1.,.7,p.y)*(.4+.6*fract(mote.w*7.)); gl_Position=projectionMatrix*m; gl_PointSize=uPix*(.9+1.3*fract(mote.w*3.))/(.25+near); }`
+export const DUST_VERT = `uniform float uT,uPix,uSpan; uniform vec3 uEye; attribute vec4 mote; varying float vA; void main(){ vec3 p=mote.xyz; p.y=mod(p.y-uEye.y/uSpan+uT*.004*mote.w,1.); vec3 w=vec3(uEye.x+(p.x+.02*sin(uT*.2+mote.w*9.))*uSpan,uEye.y+p.y*uSpan,uEye.z+p.z*uSpan); vec4 m=viewMatrix*vec4(w,1.); float near=-m.z/uSpan; vA=smoothstep(0.,.12,p.y)*(1.-smoothstep(.7,1.,p.y))*(.4+.6*fract(mote.w*7.)); gl_Position=projectionMatrix*m; gl_PointSize=uPix*(.9+1.3*fract(mote.w*3.))/(.25+near); }`
 export const DUST_FRAG = `varying float vA; uniform float uDust; void main(){ float r=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(vec3(.50,.40,.26)*vA*uDust*max(0.,1.-r)*max(0.,1.-r),0.); }`

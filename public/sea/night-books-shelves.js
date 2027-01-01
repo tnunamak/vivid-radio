@@ -11,7 +11,7 @@ float leaves(float z,float h,float r){return .45+.058*(z+54.)+.022*h+1.3*r;}
 vec3 lampOn(vec3 p){float d=distance(p,LAMP);return vec3(1.,.50,.16)*uLamp*2.9/(1.+pow(d/(5.+9.*uReach),1.75))*(.12+.88*exp(-max(0.,p.y-7.)/13.));}
 // The light of the flock runs along the shelves with it, and stays as pale gold from the open roof.
 vec3 waveOn(vec3 p){float e=(p.z+54.-uFront)/10.;return vec3(1.,.56,.22)*.55*exp(-e*e)*smoothstep(.6,2.2,uF)*(1.-smoothstep(6.,10.,uF))*(.35+.65*exp(-abs(p.y-9.)/14.));}
-vec3 goldOn(vec3 p){return vec3(1.,.56,.20)*uOpen*.58*smoothstep(6.,58.,p.y)*(.45+.55*smoothstep(12.,-30.,p.z));}
+vec3 goldOn(vec3 p){return vec3(1.,.56,.20)*uOpen*.58*smoothstep(6.,58.,p.y)*(.45+.55*(1.-smoothstep(-30.,12.,p.z)));}
 vec3 air(vec3 col,vec3 p,float d){float f=1.-exp(-d/95.);float hi=uOpen*smoothstep(16.,60.,p.y);vec3 a=vec3(.010,.021,.064)*(1.+.5*p.y/H)*(1.-.75*hi)+vec3(.11,.045,.012)*uLamp*exp(-distance(p,LAMP)/9.)+vec3(.150,.066,.014)*hi;return mix(col,a,f);}
 `
 const WORLD = `varying vec3 vP;varying vec2 vUv;varying float vD;void main(){vUv=uv;vec4 p=modelMatrix*vec4(position,1.);
@@ -21,7 +21,7 @@ p=modelMatrix*instanceMatrix*vec4(position,1.);
 vP=p.xyz;vec4 m=viewMatrix*p;vD=-m.z;gl_Position=projectionMatrix*m;}`
 const WALL = `varying vec3 vP;varying float vD;
 vec3 leather(float h){return h<.34?vec3(.185,.030,.026):h<.56?vec3(.050,.078,.032):h<.78?vec3(.020,.040,.088):vec3(.165,.082,.034);}
-float band(float x,float c,float w,float a){return smoothstep(w+a,w-a*.2,abs(x-c));}
+float band(float x,float c,float w,float a){return (1.-smoothstep(w-a*.2,w+a,abs(x-c)));}
 void main(){
  float z=vP.z,h=vP.y,side=sign(vP.x),dv=fwidth(h)+1e-4,dz=fwidth(z)+1e-4;
  float row=floor(h/ROW),y=h-row*ROW,rs=row*2.+step(0.,side)+uSeed;
@@ -33,9 +33,9 @@ void main(){
  float top=ROW*mix(.60+.22*hs+.07*(hb-.5)*(1.-far),.70,farSet);
  vec3 one=leather(fract(ht*3.7+step(.82,hb)*hb*5.))*(.75+.5*hb),many=leather(fract(ht*3.7))*.95,ink=mix(mix(one,many,far),vec3(.098,.058,.050),farSet);
  // Gone: the gaps that the flock leaves. Near, book by book; far off, as a darker tone.
- float go=step(.44,hash(vec2(c,rs+77.)))*step(.30,hs),when=leaves(z,h,hash(vec2(c,rs+5.))),gone=go*smoothstep(0.,.35,uF-when)*(1.-step(hash(vec2(c,rs+61.)),uRest*.45));
+ float go=step(.44,hash(vec2(c,rs+77.)))*step(.30,hs),when=leaves(z,h,hash(vec2(c,rs+5.))),gone=go*smoothstep(0.,.35,uF-when)*(1.-smoothstep(hash(vec2(c,rs+61.))-.04,hash(vec2(c,rs+61.))+.04,uRest*.53-.04));
  float goneFar=.40*smoothstep(0.,1.2,uF-leaves(z,h,.5))*(1.-uRest*.45);gone=mix(gone,goneFar,far);
- float book=smoothstep(top+dv,top-dv,y)*(1.-gone);
+ float book=(1.-smoothstep(top-dv,top+dv,y))*(1.-gone);
  float round=mix(.30+1.05*pow(sin(3.14159*clamp(f,0.,1.)),.7)*(.72+.5*f),.92,far);
  float gilt=step(.55,ht)*(band(y,top-.13,.014,dv)+band(y,top-.19,.008,dv)+band(y,.20,.014,dv))*(1.-.6*far);
  vec3 p=vec3(vP.x,h,z),lamp=lampOn(p),wave=waveOn(p),gold=goldOn(p);
@@ -47,11 +47,11 @@ void main(){
  float deep=smoothstep(top-.02,ROW,y);
  vec3 light=warm+wave*(.4+.6*post)+gold*(.35+1.25*under)*(.6+.4*post)+sky;
  vec3 col=ink*round*light*1.9*book+ink*.10*light*(1.-book)*(1.-deep*.6);
- col+=vec3(1.,.62,.24)*gilt*book*(warm*1.3+wave*1.2+gold*.9+sky*.16)*(.55+.9*uKick*smoothstep(-8.,-40.,z));
+ col+=vec3(1.,.62,.24)*gilt*book*(warm*1.3+wave*1.2+gold*.9+sky*.16)*(.55+.9*uKick*(1.-smoothstep(-40.,-8.,z)));
  // Now and then a book breathes: its covers part a little, and there is light between them.
- float stir=step(.978,hb)*book*(1.-far)*exp(-pow((f-.5)*mix(13.,5.,far),2.))*(.25+.75*smoothstep(.1,top,y))*smoothstep(.09,.16,y)*smoothstep(top,top-.05,y)*(.5+.5*sin(uT*.9+hash(vec2(c,rs))*60.));col+=vec3(.62,.25,.055)*stir*uStir;
+ float stir=step(.978,hb)*book*(1.-far)*exp(-pow((f-.5)*mix(13.,5.,far),2.))*(.25+.75*smoothstep(.1,top,y))*smoothstep(.09,.16,y)*(1.-smoothstep(top-.05,top,y))*(.5+.5*sin(uT*.9+hash(vec2(c,rs))*60.));col+=vec3(.62,.25,.055)*stir*uStir;
  // The board: a long calm line, its edge takes the light.
- float board=smoothstep(.085+dv,.085-dv,y),edge=band(y,.075,.012,dv);
+ float board=(1.-smoothstep(.085-dv,.085+dv,y)),edge=band(y,.075,.012,dv);
  col=mix(col,vec3(.115,.068,.040)*light*1.25,board);col+=vec3(.34,.20,.11)*edge*(light*.9+gold*1.3);
  gl_FragColor=vec4(air(col,p,vD),1.);}`
 const WOOD = `varying vec3 vP;varying vec2 vUv;varying float vD;uniform float uKind;

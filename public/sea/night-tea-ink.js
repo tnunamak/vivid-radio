@@ -23,7 +23,7 @@ float H=w*(.42+.58*smoothstep(0.,2.2,dy/w))*min(1.,sqrt(dy/(w*.34)))*(.78+.42*le
 float e=H-abs(p.x-c); if(e<=-uPx) continue; float u=clamp((p.x-c)/H,-1.,1.);
 vec2 q=vec2((p.x-c)/w*1.7+sd,p.y/w*.42+sd); q.x+=.55*(no(q*vec2(1.,2.6)+4.)-.5); float r1=1.-abs(2.*fb(q*1.15)-1.), r2=1.-abs(2.*fb(q*vec2(2.9,2.2)+9.)-1.), step1=fb(vec2(q.x*1.2,q.y*5.5));
 float h=w*(.95*sqrt(max(0.,1.-u*u))+.62*r1*r1+.26*r2+.34*step1), k=smoothstep(-uPx*.5,uPx*1.2,e);
-float foot=smoothstep(P.w-.08,P.w+.42,p.y+.22*(fb(p*vec2(3.1,5.)+sd)-.5)); o=mix(o,vec4(h+float(i)*.05,1.,foot,Q.z),k); edge=edge*(1.-k)+k; seam=max(seam*(1.-k),smoothstep(uPx*5.,0.,e)*k);}
+float foot=smoothstep(P.w-.08,P.w+.42,p.y+.22*(fb(p*vec2(3.1,5.)+sd)-.5)); o=mix(o,vec4(h+float(i)*.05,1.,foot,Q.z),k); edge=edge*(1.-k)+k; seam=max(seam*(1.-k),(1.-smoothstep(0.,uPx*5.,e))*k);}
 gl_FragColor=vec4(o.r,edge,o.b,seam);}`
 
 const INK = VALUE + `varying vec2 v; uniform sampler2D tRock; uniform vec2 uTexel; uniform vec4 uBox,uFall; uniform float uPx,uSeed;
@@ -44,8 +44,8 @@ ink+=.45*right+.22*wide+.55*k.a*smoothstep(.30,.60,no(p/uPx/vec2(4.,22.)+5.))+(.
 vec2 cell=p/uPx/5.2; vec2 id=floor(cell); float dots=0.; for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){vec2 i=id+vec2(x,y), c=i+.5+.7*(vec2(ha(i+3.),ha(i+9.))-.5); vec2 tc=(c*5.2*uPx-uBox.xy)/(uBox.zw-uBox.xy); float up=texture2D(tRock,tc).g*(1.-texture2D(tRock,tc+vec2(0.,13.)*uTexel).g), crest=clamp(slope(tc).y*-.35+.1,0.,1.); float want=max(up*.85,crest*.5*step(.55,fb(c*.09+uSeed))); dots=max(dots,step(ha(i+21.),want)*(1.-smoothstep(.22,.46,length((cell-c)*vec2(.8,1.1)))));}
 ink=max(ink,dots*.92);
 // bare paper, where water falls
-float fx=uFall.x+.010*sin(p.y*17.)+.006*sin(p.y*41.), wd=uFall.w*(1.+.8*smoothstep(uFall.y,uFall.z,p.y)), fall=(1.-smoothstep(wd*.6,wd,abs(p.x-fx)))*smoothstep(uFall.y+.01,uFall.y-.01,p.y)*smoothstep(uFall.z,uFall.z+.05,p.y)*step(.0001,uFall.w);
-float bank=(1.-smoothstep(wd,wd*3.4,abs(p.x-fx)))*smoothstep(uFall.y+.03,uFall.y-.02,p.y)*smoothstep(uFall.z,uFall.z+.1,p.y)*step(.0001,uFall.w); ink=mix(ink+bank*.3,0.,fall);
+float fx=uFall.x+.010*sin(p.y*17.)+.006*sin(p.y*41.), wd=uFall.w*(1.+.8*smoothstep(uFall.y,uFall.z,p.y)), fall=(1.-smoothstep(wd*.6,wd,abs(p.x-fx)))*(1.-smoothstep(uFall.y-.01,uFall.y+.01,p.y))*smoothstep(uFall.z,uFall.z+.05,p.y)*step(.0001,uFall.w);
+float bank=(1.-smoothstep(wd,wd*3.4,abs(p.x-fx)))*(1.-smoothstep(uFall.y-.02,uFall.y+.03,p.y))*smoothstep(uFall.z,uFall.z+.1,p.y)*step(.0001,uFall.w); ink=mix(ink+bank*.3,0.,fall);
 gl_FragColor=vec4(clamp(ink,0.,1.),k.g,fall,k.b);}`
 
 const PINE_V = "attribute vec3 kind; attribute vec2 at; varying vec3 vK; varying vec2 vA; uniform vec4 uBox; void main(){vK=kind; vA=at; gl_Position=vec4((position.xy-uBox.xy)/(uBox.zw-uBox.xy)*2.-1.,0.,1.);}"

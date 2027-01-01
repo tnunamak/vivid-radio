@@ -106,5 +106,5 @@ void main(){
 export const LAMP_VS = `varying vec2 v; void main(){ v=position.xy; gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.); }`
 export const LAMP_FS = `varying vec2 v; uniform float uT;
 void main(){ float y=abs(v.y),down=step(v.y,0.),px=fwidth(v.x),w=.16; float post=(1.-smoothstep(w,w+px*1.4,abs(v.x)))*(1.-step(5.2,y));
- vec2 q=vec2(v.x,(y-5.6)*(1.-.45*down)); float r=length(q),lamp=exp(-r*r*3.2)*4.2+exp(-r*1.5)*.20*smoothstep(5.,3.,r);
+ vec2 q=vec2(v.x,(y-5.6)*(1.-.45*down)); float r=length(q),lamp=exp(-r*r*3.2)*4.2+exp(-r*1.5)*.20*(1.-smoothstep(3.,5.,r));
  gl_FragColor=vec4(vec3(1.,.66,.30)*lamp*(1.-.45*down),post*(1.-.35*down)); }`

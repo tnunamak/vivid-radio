@@ -162,7 +162,7 @@ export function create({THREE, random, width, height, plan}) {
       lampU.uFeet.value = walk; lampU.uPace.value = step; lampU.uGo.value = go
 
       // the bell leans: hardly in the quiet, and after the stroke like a ship
-      leanPhase += dt * TAU / 9.5; const big = struck < 0 ? 0 : ease01(struck / 2.5) * mix(.25, 1, stand); lean = (.010 + .068 * big) * Math.sin(struck < 0 ? time * .31 : leanPhase); if (struck < 0) leanPhase = 0
+      leanPhase += dt * TAU / 9.5; const big = struck < 0 ? 0 : ease01(struck / 2.5) * mix(.25, 1, stand); lean = (.010 + .068 * big) * Math.sin(struck < 0 ? time * .31 : leanPhase); if (struck < 0) leanPhase = time * .31
       const fwd = plane + .55; turn.makeTranslation(0, TOP + 6, 0); back4.makeRotationAxis(look.set(Math.cos(fwd), 0, Math.sin(fwd)), lean); turn.multiply(back4); back4.makeTranslation(0, -TOP - 6, 0); turn.multiply(back4); bell.matrixAutoUpdate = false; bell.matrix.copy(turn)
       // we turn slowly after the lamp, and at rest we look for it again
       const miss = Math.atan2(Math.sin(walk - az), Math.cos(walk - az)); az += dt * (struck < 0 ? .020 : mix(.006, sat(calm) * .30 * (miss - .1), calm))

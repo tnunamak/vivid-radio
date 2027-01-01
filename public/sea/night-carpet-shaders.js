@@ -131,7 +131,7 @@ void main(){
  vec2 p=vW.xz; vec3 to=vW-uEye; float dist=length(to),az=atan(to.x,-to.z); vec2 f0=vec2(length(vec2(dFdx(p.x),dFdy(p.x))),length(vec2(dFdx(p.y),dFdy(p.y))))*1.15+1e-4;
  float scale=HW/uHl, glow=exp(-pow((az+.13)*2.4,2.)), alpha=1.;
  float laid=step(abs(p.x-uRollX),uHl)*step(uBack,p.y)*step(p.y,uRollZ);
- float near=smoothstep(6.,uNear,dist); vec2 l=p-uLamp.xz; float lamp=uLampK/(1.+dot(l,l)*.16)+uLampK*.16/(1.+dot(l,l)*.012);
+ float near=(1.-smoothstep(uNear,6.,dist)); vec2 l=p-uLamp.xz; float lamp=uLampK/(1.+dot(l,l)*.16)+uLampK*.16/(1.+dot(l,l)*.012);
  vec3 col;
  if(laid>.5){
   vec2 q=vec2((p.x-uRollX)*scale,p.y); F=f0*vec2(scale,1.); float knot=.17, fine=1.-smoothstep(.25,.8,max(F.x,F.y)/knot);
@@ -144,7 +144,7 @@ void main(){
   // little lamps on the bank every 22 m
   float zl,zc,major; plan(q,zl,zc,major); vec2 b=vec2(abs(q.x)-5.9,mod(zl+11.,22.)-11.); float rr=length(vec2(q.x,zc)); if(major>.5&&rr<36.)b=vec2(rr-23.2,(fract(atan(zc,q.x)*2.5465+.5)-.5)*9.1); light+=vec3(1.5,.72,.24)*up*uRise/(1.+dot(b,b)*.55);
   // shade under the trees of the avenue
-  col=wool*light+vec3(.0045,.0030,.0120)*(1.-uRise); col*=1.-.35*up*smoothstep(3.6,.4,abs(abs(q.x)-8.1));
+  col=wool*light+vec3(.0045,.0030,.0120)*(1.-uRise); col*=1.-.35*up*(1.-smoothstep(.4,3.6,abs(abs(q.x)-8.1)));
   float water=fillIn(wet,length(f0))*up*uRise;
   if(water>.001){ vec3 v=to/dist; float graze=pow(1.-abs(v.y),3.); vec2 w=p*vec2(.34,1.15)+vec2(0.,uT*.5);
    float r=noise(w)+.5*noise(w*2.3+uT*.3)-.75, soft=1./(1.+f0.y*.8); r*=soft;
@@ -175,14 +175,14 @@ void main(){ float a=position.y*6.2831853, th=3.1415927+a, x=position.x, r=uR*(1
 const LIT = `
 uniform vec3 uEye,uLamp; uniform float uLampK;
 vec3 litBy(vec3 w,vec3 n){ vec3 l=uLamp+vec3(0.,.25,0.)-w; float d2=dot(l,l); vec3 v=normalize(uEye-w);
- float back=pow(1.-max(0.,dot(n,v)),3.)*max(0.,n.y*.8+.35)*smoothstep(.3,-1.,n.z-n.y*.9);
+ float back=pow(1.-max(0.,dot(n,v)),3.)*max(0.,n.y*.8+.35)*(1.-smoothstep(-1.,.3,n.z-n.y*.9));
  return mix(vec3(.66,.38,.50),vec3(.44,.25,.38),uDusk)*(.12+.88*pow(max(0.,n.y*.5+.5),2.))+vec3(1.9,.78,.34)*back*.95+vec3(6.,2.9,1.0)*uLampK*(.15+.85*max(0.,dot(n,l)/sqrt(d2)))/(1.+d2*.20); }`
 export const ROLL_F = SKY + CLOTH + LIT + `
 uniform float uHl,uR,uRollS; varying vec2 vP; varying vec3 vN,vW; varying float vA;
 void main(){ float scale=HW/uHl, s=(3.1415927+1.95-vA)*uR*scale+uRollS; vec2 p=vec2(vP.x*HW,s);
  F=vec2(length(vec2(dFdx(p.x),dFdy(p.x))),length(vec2(dFdx(p.y),dFdy(p.y))))*1.1+1e-4;
  float wet,shade=1.; vec3 c;
- if(s<0.){ float fr=7.5+1.5*sin(p.x*1.7)*sin(p.x*.61); float th=.5+.5*cos(p.x*2.6); c=carpet(vec2(p.x,s-70.),900.,wet); shade=.35+.65*smoothstep(0.,-22.,s); c*=shade;
+ if(s<0.){ float fr=7.5+1.5*sin(p.x*1.7)*sin(p.x*.61); float th=.5+.5*cos(p.x*2.6); c=carpet(vec2(p.x,s-70.),900.,wet); shade=.35+.65*(1.-smoothstep(-22.,0.,s)); c*=shade;
   c=mix(c,IVORY*(.45+.55*th),step(-fr,s)*(.55+.45*th)); } else c=carpet(vec2(p.x,CROSSZ+60.-s),s,wet);
  vec2 kn=abs(fract(p/.17)-.5); float fine=1.-smoothstep(.2,.7,max(F.x,F.y)/.17); c*=(1.-.5*fine*smoothstep(.22,.5,max(kn.x,kn.y)))*(.80+.30*sin(p.x*.285)*sin(p.y*.14+1.)+.18*fine*hash(floor(p/.17)));
  float d=length(vW-uEye); c*=litBy(vW,normalize(vN))*1.35*(.30+.70*smoothstep(3.,26.,d)); float az=atan(vW.x-uEye.x,uEye.z-vW.z); gl_FragColor=vec4(mix(c,mist(az),(1.-exp(-max(0.,d-20.)*.0030))*.9),1.); }`.replace("CROSSZ", `(${CROSS}.)`)
@@ -200,7 +200,7 @@ uniform float uHl,uUp,uRise,uT,uLow,uMir; attribute vec4 aAt; attribute vec2 aKi
 vec3 getUp(vec3 q,vec3 n,float lie,out float g){
  float s=clamp((uUp+aAt.z)/46.-aKind.x*.10,0.,1.); g=s*s*(3.-2.*s)*uRise; float ph=g*1.5708+.14*sin(g*3.1416*2.)*(1.-g); float H=mix(lie,aAt.y,g), thick=mix(.02,1.,g);
  vec3 up=vec3(0.,sin(ph),-cos(ph)),fw=vec3(0.,cos(ph),sin(ph)); float sway=g*(.012+.02*uLow)*sin(uT*.8+aAt.x*.3+aAt.z*.07)*q.y*q.y*H;
- vN=vec3(n.x,0.,0.)+n.y*up+n.z*fw; q*=step(.002,g); vec3 w=vec3(aAt.x*uHl/${HW}.+q.x*aAt.w+sway,.05,aAt.z)+up*q.y*H+fw*q.z*aAt.w*thick; vG=g; vY=q.y; return w; }
+ vN=vec3(n.x,0.,0.)+n.y*up+n.z*fw; q*=step(.002,g); q.xz*=clamp(g/.02,0.,1.); vec3 w=vec3(aAt.x*uHl/${HW}.+q.x*aAt.w+sway,.05,aAt.z)+up*q.y*H+fw*q.z*aAt.w*thick; vG=g; vY=q.y; return w; }
 vec3 mirrorIt(vec3 w){ if(uMir<0.){ w.x+=.16*sin(w.y*1.3+uT*1.7+aAt.z)*min(1.,w.y*.25)+.09*sin(w.y*3.1-uT*2.3); w.y=-w.y; } return w; }`
 export const CYPRESS_V = GETUP + `
 varying vec2 vT; void main(){ float g; vec3 w=getUp(position,normal,9.8,g); vT=vec2(atan(position.z,position.x),position.y); vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(mirrorIt(w),1.); }`
@@ -214,10 +214,10 @@ varying vec2 vT; void main(){ vec3 n=normalize(vN); float k=vT.x*7.+vT.y*11.+.45
  c+=vec3(.34,.14,.035)*exp(-vY*9.)*uRise*vG*(.3+.7*th)*.6; gl_FragColor=vec4(inAir(c),1.); }`
 export const BLOSSOM_V = GETUP + `
 attribute vec3 aTurn; attribute float aBloom; varying float vB,vE; void main(){ float g; vec3 w=getUp(position,normal,9.8,g); vB=aBloom; vE=length(aTurn.xy);
- vec4 v=viewMatrix*vec4(mirrorIt(w),1.); float a=aTurn.z+.25*sin(uT*.6+aTurn.z*7.); v.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*aTurn.xy*mix(.30,1.,g)*step(.002,g); vW=w; gl_Position=projectionMatrix*v; }`
+ vec4 v=viewMatrix*vec4(mirrorIt(w),1.); float a=aTurn.z+.25*sin(uT*.6+aTurn.z*7.); v.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*aTurn.xy*mix(.30,1.,g)*clamp(g/.02,0.,1.); vW=w; gl_Position=projectionMatrix*v; }`
 export const BLOSSOM_F = SKY + WOVEN + `
 uniform float uKick; varying float vB,vE; void main(){ vec3 n=normalize(vN+1e-4); vec3 c; float s=side(n);
- if(vB<.0)c=vec3(.030,.013,.016)+vec3(.55,.22,.08)*s*.6; else { c=mix(vec3(.33,.085,.095),vec3(.54,.30,.25),vB)*(.45+.55*smoothstep(0.,.5,vE)); c=mix(c,vec3(.46,.24,.09),step(vE,.075)); c*=(.30+.75*smoothstep(-.9,.9,n.y-n.x*.6))*(.8+.5*smoothstep(.5,-.9,n.x))+.10*uKick; c+=vec3(.55,.22,.09)*s*.35*vE; c*=1.-.35*uDusk; }
+ if(vB<.0)c=vec3(.030,.013,.016)+vec3(.55,.22,.08)*s*.6; else { c=mix(vec3(.33,.085,.095),vec3(.54,.30,.25),vB)*(.45+.55*smoothstep(0.,.5,vE)); c=mix(c,vec3(.46,.24,.09),step(vE,.075)); c*=(.30+.75*smoothstep(-.9,.9,n.y-n.x*.6))*(.8+.5*(1.-smoothstep(-.9,.5,n.x)))+.10*uKick; c+=vec3(.55,.22,.09)*s*.35*vE; c*=1.-.35*uDusk; }
  gl_FragColor=vec4(inAir(c),1.); }`
 export const SPARK_V = `
 uniform float uHl,uUp,uRise,uT,uMir,uKick; attribute vec4 aAt; varying vec2 vQ; varying float vK;
@@ -227,7 +227,7 @@ export const SPARK_F = `uniform float uMir; varying vec2 vQ; varying float vK; v
 export const PETAL_V = `
 uniform float uT,uAir; uniform vec3 uEye; attribute vec4 aAt; varying float vK; varying vec2 vQ;
 void main(){ vec3 b=vec3(44.,17.,90.), q=aAt.xyz*b+vec3(uT*.9+1.6*sin(uT*.5+aAt.w*40.),-uT*(.35+.5*aAt.w),uT*.8); vec3 o=uEye-vec3(22.,uEye.y-.3,92.); vec3 w=o+mod(q-o,b);
- vec4 v=viewMatrix*vec4(w,1.); float a=uT*(1.+aAt.w*2.)+aAt.w*50.; vec2 c=position.xy*vec2(1.,.35+.65*abs(sin(a*.7)))*.15; v.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*c*min(1.,-v.z*.045); vQ=position.xy; vK=uAir*smoothstep(4.,18.,-v.z)*(.5+.5*aAt.w); gl_Position=projectionMatrix*v; }`
+ vec4 v=viewMatrix*vec4(w,1.); float a=uT*(1.+aAt.w*2.)+aAt.w*50.; vec2 c=position.xy*vec2(1.,.35+.65*abs(sin(a*.7)))*.15; v.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*c*min(1.,-v.z*.045); vQ=position.xy; vK=uAir*smoothstep(4.,18.,-v.z)*(.5+.5*aAt.w)*smoothstep(.3,2.5,w.y)*(1.-smoothstep(14.5,17.3,w.y))*(1.-smoothstep(17.,22.,abs(w.x-uEye.x)))*(1.-smoothstep(70.,92.,-v.z)); gl_Position=projectionMatrix*v; }`
 export const PETAL_F = `uniform float uDusk; varying float vK; varying vec2 vQ; void main(){ float y=vQ.y*.5+.5, w=.95*sqrt(y)*sqrt(max(0.,1.06-y))*1.5; if(abs(vQ.x)>w||y>.93-.22*(1.-min(1.,abs(vQ.x)*3.)))discard; gl_FragColor=vec4(mix(vec3(.40,.12,.12),vec3(.62,.29,.23),y)*(1.-.4*uDusk)*vK,vK); }`
 export const SEATED_V = `uniform vec3 uSeat; varying vec3 vN,vW; void main(){ vN=normal; vW=position*1.22+uSeat; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`
 export const SEATED_F = SKY + LIT + `varying vec3 vN,vW; void main(){ vec3 n=normalize(vN); vec3 c=vec3(.10,.055,.070)*litBy(vW,n); vec3 v=normalize(uEye-vW); c+=vec3(.30,.12,.05)*pow(1.-max(0.,dot(n,v)),3.); gl_FragColor=vec4(c,1.); }`
