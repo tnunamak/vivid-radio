@@ -1,10 +1,11 @@
 // A quiet garden in the mist, somebody hanging out the washing. Then the mist sinks: the garden is one of fifty islands on a mobile as large as a sky.
-import {HOME, garden, seasons, somebody} from "./night-mobile-land.js"
-import {FALL_F, FALL_V, LAMP_F, LAMP_V, LAND_F, LAND_V, LINE_F, LINE_V, MOTE_F, MOTE_V, SKY_F, SKY_V} from "./night-mobile-shaders.js"
+import {HOME, TREE, garden, seasons, sheets, somebody} from "./night-mobile-land.js"
+import {BANK_F, BANK_V, FALL_F, FALL_V, LAMP_F, LAMP_V, LAND_F, LAND_V, LINEN_F, LINEN_V, LINE_F, LINE_V, MOTE_F, MOTE_V, SKY_F, SKY_V} from "./night-mobile-shaders.js"
 
 export const about = {name: "mobile", says: "a garden in the mist is one of fifty islands that hang in balance on one mobile"}
 const sat = x => x > 0 ? x < 1 ? x : 1 : 0, ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 // The stem everything hangs on, from the light down; heights are above the garden.
+const WHO = [1.9, -1.2] // where the somebody stands, before the gap in the linen
 const STEM = {x: 10, z: -9}, APEX = 53, KNOT = 15, LINES = 640, FALLS = 106 /* every island could have one, and the garden's own comes last */
 
 export function* create({THREE, quality, random, width, height}) {
@@ -29,8 +30,9 @@ export function* create({THREE, quality, random, width, height}) {
 
   const landPaint = paint(LAND_V, LAND_F), kinds = (yield* seasons(THREE)).map((g, i) => { const m = new THREE.InstancedMesh(keep(g), landPaint, Math.max(1, perKind[i])); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m })
   const home = new THREE.Group(); scene.add(home); show(yield* garden(THREE, random), landPaint, home)
-  const made = yield* somebody(THREE), who = new THREE.Group(); home.add(who); who.position.set(2.3, 1.05, -2); show(made.body, landPaint, who)
-  const armGeo = made.arm, arms = [-.24, .24].map((x, i) => { const a = new THREE.Mesh(armGeo, landPaint); a.position.set(x, 1.55, -.05); who.add(a); return a }); keep(armGeo); show(made.basket, landPaint, home).position.set(3.3, 1, -1.5)
+  show(sheets(THREE), paint(LINEN_V, LINEN_F, {side: THREE.DoubleSide}), home)
+  const made = yield* somebody(THREE), who = new THREE.Group(); home.add(who); who.position.set(WHO[0], 1.05, WHO[1]); show(made.body, landPaint, who)
+  const armGeo = made.arm, arms = [-.24, .24].map((x, i) => { const a = new THREE.Mesh(armGeo, landPaint); a.position.set(x, 1.55, -.05); who.add(a); return a }); keep(armGeo); show(made.basket, landPaint, home).position.set(WHO[0] + 1.15, 1.05, WHO[1] + .5)
 
   yield // lines and falls: two instanced strips
   const strip = (rows, count, names) => { const g = new THREE.InstancedBufferGeometry(), p = [], ix = []; for (let i = 0; i <= rows; i++) p.push(-1, i / rows, 0, 1, i / rows, 0); for (let i = 0; i < rows; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); const out = {g}; for (const [n, k] of names) { out[n] = new THREE.InstancedBufferAttribute(new Float32Array(count * k), k).setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, out[n]) } g.instanceCount = 0; return out }
@@ -42,6 +44,9 @@ export function* create({THREE, quality, random, width, height}) {
   const lamp = show(new THREE.PlaneGeometry(2, 2), paint(LAMP_V, LAMP_F, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, {uSize: {value: 30}, uOn: {value: 0}, uBeat: {value: 0}})); lamp.position.copy(u.uApex.value); lamp.renderOrder = 1
   const count = Math.round(260 * (quality?.detail ?? 1)), mg = new THREE.BufferGeometry(), mp = new Float32Array(count * 3), mm = new Float32Array(count * 4); for (let i = 0; i < count; i++) { mp[i * 3] = (random() - .5) * 130; mp[i * 3 + 1] = 0; mp[i * 3 + 2] = (random() - .5) * 150; for (let k = 0; k < 4; k++) mm[i * 4 + k] = random() }
   mg.setAttribute("position", new THREE.BufferAttribute(mp, 3)); mg.setAttribute("aM", new THREE.BufferAttribute(mm, 4)); const px = {value: height * .5}, motes = new THREE.Points(keep(mg), paint(MOTE_V, MOTE_F, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, {uPx: px})); motes.frustumCulled = false; motes.renderOrder = 3; scene.add(motes)
+
+  const banks = new THREE.InstancedBufferGeometry(); { const q = new THREE.PlaneGeometry(2, 2); banks.index = q.index; banks.setAttribute("position", q.attributes.position); const b = [[-11.9, 4.4, 4.6, .95], [-5.9, 4.5, 4.0, .98], [-1.9, 2.5, 1.5, .55], [2.6, 2.1, 1.3, .36], [7.5, 1.6, .9, .22]]; banks.setAttribute("aB", new THREE.InstancedBufferAttribute(new Float32Array(b.flat()), 4)); banks.instanceCount = b.length }
+  const bank = show(banks, paint(BANK_V, BANK_F, {transparent: true, depthWrite: false})); bank.renderOrder = .5
 
   yield // one step of the balance
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), look = new THREE.Vector3(), from = new THREE.Vector3()
@@ -57,7 +62,7 @@ export function* create({THREE, quality, random, width, height}) {
   }
   const hangRod = (r, x, y, z) => {
     const t = tilt(r), yaw = r.yaw + (r.depth === 1 ? .3 * Math.sin(r.spin * turn * 3) : r.b && r.right.a ? .6 * Math.sin(r.spin * turn * 2 + r.phase) : r.spin * 2 * turn), c = Math.cos(yaw) * Math.cos(t), s = Math.sin(yaw) * Math.cos(t), up = Math.sin(t), lx = x - c * r.a, ly = y - r.bow - up * r.a, lz = z - s * r.a, rx = x + c * r.b, ry = y - r.bow + up * r.b, rz = z + s * r.b
-    line(lx, ly, lz, rx, ry, rz, r.depth === 1 ? .36 : .2, r.bow, r.depth === 1 ? 1 : .45, r.phase)
+    line(lx, ly, lz, rx, ry, rz, r.depth === 1 ? .27 : .16, r.bow, r.depth === 1 ? 1 : .45, r.phase)
     hang(r.left, lx, ly, lz, t); hang(r.right, rx, ry, rz, t)
   }
   const hang = (o, x, y, z, lean) => { if (o.a) { line(x, y, z, x, y - o.drop, z, .08, 0, 0, o.phase); hangRod(o, x, y - o.drop, z) } else hangLeaf(o, x, y, z, lean) }
@@ -81,9 +86,10 @@ export function* create({THREE, quality, random, width, height}) {
       hangRod(homeRod, STEM.x, 32, STEM.z)
       // the garden: three threads from its rim to one knot; the ground tips a little, and only the washing tells
       const lean = tilt(homeRod), want = lean * .16 + (1 - open) * (.02 * Math.sin(clock * .45) + gatherS * .035 * Math.sin(clock * 1.1)); tipS = near(tipS, want, .4); home.position.set(hx, hy, hz); u.uHome.value.set(hx, hy, hz); home.rotation.set(tipS * .5, 0, tipS); u.uTip.value = -tipS
-      for (let i = 0; i < 4; i++) { const a = .6 + i * 1.57; line(hx, hy + KNOT, hz, hx + Math.cos(a) * HOME * .96, hy + Math.cos(a) * HOME * tipS, hz + Math.sin(a) * HOME * .96, .07, 0, .3, .2 * i) }
+      for (let i = 0; i < 4; i++) { const a = .6 + i * 1.57; line(hx, hy + KNOT, hz, hx + Math.cos(a) * HOME * .96, hy + Math.cos(a) * HOME * tipS, hz + Math.sin(a) * HOME * .96, .07 * sat(open * 8), 0, .3, .2 * i) }
+      line(hx, hy + KNOT, hz, hx + TREE[0] - .6, hy + 7, hz + TREE[1], .05, 0, .3, .5); bank.visible = mistGone < .999
       fall(hx - 7.5, hy - .6, hz + 13.6, 46, 1.9, tipS * 2.2, .37)
-      who.rotation.y = Math.PI + .35 * Math.sin(clock * .33); who.position.x = 2.3 + .25 * Math.sin(clock * .21); who.rotation.z = -tipS; arms[0].rotation.set(-.2, 0, .25 + .2 * Math.sin(clock * .9)); arms[1].rotation.set(-.3, 0, -.3 - .25 * Math.sin(clock * .7 + 1)) 
+      who.rotation.y = Math.PI + .35 * Math.sin(clock * .33); who.position.x = WHO[0] + .25 * Math.sin(clock * .21); who.rotation.z = -tipS; arms[0].rotation.set(-.2, 0, .25 + .2 * Math.sin(clock * .9)); arms[1].rotation.set(-.3, 0, -.3 - .25 * Math.sin(clock * .7 + 1)) 
       for (const a of moved) a.needsUpdate = true; lines.g.instanceCount = nLine; falls.g.instanceCount = nFall; for (const k of kinds) k.instanceMatrix.needsUpdate = true
       const lm = lamp.material.uniforms; lm.uOn.value = mistGone; lm.uBeat.value = beatS
       // we: at the garden's near edge; then out and back until the whole mobile is there, and slowly on round it
