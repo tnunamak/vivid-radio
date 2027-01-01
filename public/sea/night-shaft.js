@@ -1,137 +1,84 @@
-// A stair without end that turns: a round limestone shaft hundreds of metres
-// wide, arches and galleries storey over storey, every few storeys another
-// time of day. In the verse we sink and the shaft turns an arch at a time on
-// the low notes. On the release the broad spiral stair comes loose from the
-// wall like a peel and winds through the middle as a double screw round us,
-// the storeys turning against each other while the hours glide past; at rest
-// it lies against the wall again, at another hour.
+// A round shaft without end, seen from its middle, looking up toward a far light. Every few rings of arches keep another hour of the day.
+// Somebody climbs the white stair on the wall with a lamp, and we rise with them. On the release the stair comes loose step by step,
+// from below to above, and floats as a great slow spiral in the middle, while the hours pour down the shaft; then the steps join as a new stair that crosses it.
 import {
-  WALL_VERT, WALL_FRAG, STONE_VERT, STONE_FRAG, BALUSTER_FRAG,
-  PIER_VERT, PIER_FRAG, STEP_VERT, STEP_FRAG, RIBBON_VERT, RIBBON_FRAG,
-  PEOPLE_VERT, PEOPLE_FRAG, LAMP_VERT, LAMP_FRAG
+  R, STOREY, ARCHES, TURN, RISE, ANGLE, WALL_VERT, WALL_FRAG, STONE_VERT, STONE_FRAG, STEP_VERT, STEP_FRAG, WALKER_VERT, WALKER_FRAG
 } from "./night-shaft-shaders.js"
-import {
-  wallGeometry, ledgeGeometry, balustradeGeometry, pierGeometry,
-  stepGeometry, ribbonGeometry, peopleGeometry, lampGeometry
-} from "./night-shaft-geo.js"
 
-export const about = {name: "shaft", says: "an endless stair in a turning shaft, where every storey keeps a different hour"}
+export const about = {name: "shaft", says: "a stair without end, in a shaft where every ring keeps another hour"}
 
-const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0))
-const ARCH = Math.PI * 2 / 28
+const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k
+const heavy = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
+const STOREYS = 34, STEPS = 11 * TURN
 
-export function create({THREE, quality, random, seed, width, height}) {
-  const scene = new THREE.Scene()
-  scene.background = new THREE.Color(.004, .007, .018)
-  const eye = new THREE.PerspectiveCamera(56, width / Math.max(1, height), .1, 900)
-  const detail = Math.max(.45, Math.min(1, quality?.detail ?? .7))
-  const u = {
-    uTime: {value: 0}, uPeel: {value: 0}, uCounter: {value: 0},
-    uHour: {value: 0}, uKick: {value: 0}, uSnare: {value: 0},
-    uSwell: {value: 0}, uHelix: {value: 0}, uPeople: {value: 0}
+export function create({THREE, random, seed, width, height}) {
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(84, width / Math.max(1, height), .5, 900), made = []
+  scene.background = new THREE.Color(1.5, 1.08, .66)
+  const value = v => ({value: v}), u = {
+    uTime: value(0), uLoose: value(-1), uCam: value(0), uSR: value(0), uSC: value(0), uSpin: value(0), uYC: value(0), uAzC: value(0), uBase: value(0), uSunAz: value(0),
+    uEye: value(new THREE.Vector3()), uLamp: value(new THREE.Vector3()), uGlow: value(1), uLampI: value(1), uFoot: value(0), uFootS: value(0), uFeet: value(new THREE.Vector3()), uTall: value(3.2), uWalk: value(0)
   }
-  const world = new THREE.Group()
-  scene.add(world)
-  const resources = []
-  const add = (geo, vs, fs, opts = {}) => {
-    const {points, ...matOpts} = opts
-    const mat = new THREE.ShaderMaterial({uniforms: u, vertexShader: vs, fragmentShader: fs, toneMapped: false, ...matOpts})
-    const mesh = points ? new THREE.Points(geo, mat) : new THREE.Mesh(geo, mat)
-    mesh.frustumCulled = false
-    world.add(mesh)
-    resources.push(geo, mat)
-    return mesh
+  const add = (geometry, vertexShader, fragmentShader, more = {}) => {
+    const material = new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, side: THREE.DoubleSide, ...more}), mesh = new THREE.Mesh(geometry, material)
+    mesh.frustumCulled = false; scene.add(mesh); made.push(geometry, material); return mesh
   }
-  add(wallGeometry(THREE, detail), WALL_VERT, WALL_FRAG, {side: THREE.DoubleSide})
-  add(ledgeGeometry(THREE, detail), STONE_VERT, STONE_FRAG, {side: THREE.DoubleSide})
-  add(balustradeGeometry(THREE, detail), STONE_VERT, BALUSTER_FRAG, {side: THREE.DoubleSide})
-  add(pierGeometry(THREE, random), PIER_VERT, PIER_FRAG)
-  add(ribbonGeometry(THREE, detail, false), RIBBON_VERT, RIBBON_FRAG, {side: THREE.DoubleSide})
-  add(stepGeometry(THREE, detail, random), STEP_VERT, STEP_FRAG)
-  add(ribbonGeometry(THREE, detail, true), RIBBON_VERT, RIBBON_FRAG, {side: THREE.DoubleSide})
-  add(peopleGeometry(THREE, detail, random), PEOPLE_VERT, PEOPLE_FRAG)
-  const lamps = add(lampGeometry(THREE, random), LAMP_VERT, LAMP_FRAG,
-    {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, points: true})
-  lamps.renderOrder = 3
+  const many = (base, name, size, list) => {
+    const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k of ["position", "normal"]) g.setAttribute(k, base.attributes[k])
+    g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), size)); g.instanceCount = list.length / size; return g
+  }
+  const wall = new THREE.CylinderGeometry(R, R, 720, 90, 1, true); wall.translate(0, 340, 0); add(wall, WALL_VERT, WALL_FRAG)
+  // one ring of cornice, repeated storey over storey
+  const ring = new THREE.LatheGeometry([[10, 4.55], [9.62, 4.72], [9.62, 4.95], [9.25, 5.05], [9.2, 5.42], [9.32, 5.5], [10, 5.5]].map(([x, y]) => new THREE.Vector2(x, y)), 90)
+  const rings = [], posts = []; for (let n = 0; n < STOREYS; n++) { rings.push(0, n, 0); if (n < 24) for (let i = 0; i < ARCHES; i++) posts.push(i / ARCHES * Math.PI * 2, n, 0) }
+  add(many(ring, "aAt", 3, rings), STONE_VERT, STONE_FRAG)
+  const post = new THREE.LatheGeometry([[.36, 0], [.36, .3], [.25, .42], [.22, 3.9], [.36, 4.2], [.40, 4.56]].map(([x, y]) => new THREE.Vector2(x, y)), 8, 0, Math.PI * 2); post.translate(9.9, 0, 0)
+  add(many(post, "aAt", 3, posts), STONE_VERT, STONE_FRAG)
+  const steps = []; for (let i = 0; i < STEPS; i++) steps.push(i)
+  add(many(new THREE.BoxGeometry(1, 1, 1), "aS", 1, steps), STEP_VERT, STEP_FRAG)
+  const quad = new THREE.PlaneGeometry(4, 4); quad.translate(.3, .8, 0)
+  const walker = add(quad, WALKER_VERT, WALKER_FRAG, {transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}); walker.renderOrder = 5
 
-  // State, all driven by the music values and accumulated dt, never a clock.
-  let elapsed = 0, peel = 0, counterRaw = 0, hour = -10, helix = 0, people = 0
-  let shaftTarget = 0, shaftTurn = 0, camY = 30, camR = 63, camTheta = .6 + (seed % 13) * .05
-  let fullSeen = false, wasBeat = false
-  const EMPTY = {}
-
-  return {
-    scene, eye,
-    step({dt, music}) {
-      dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0))
-      elapsed += dt
-      const m = music || EMPTY
-      const after = sat(m.after), gather = sat(m.gather), build = sat(m.build)
-      const low = sat(m.low), hush = sat(m.hush)
-      if (after > .5) fullSeen = true
-
-      // The peel: the stair comes loose over about six seconds, holds while
-      // the song is full, and settles back against the wall in the rest.
-      const peelRate = after > peel ? .42 : .20
-      peel += (after - peel) * (1 - Math.exp(-dt * peelRate * 2.2))
-      const peelEase = peel * peel * (3 - 2 * peel)
-
-      // While peeled, the double screw winds slowly round us and the storeys
-      // turn against each other, arch by arch, with a dwell between arches.
-      helix += dt * after * peelEase * .16
-      counterRaw += dt * after * peelEase * ARCH * .55
-      const archCount = counterRaw / ARCH
-      const archWhole = Math.floor(archCount), archFrac = archCount - archWhole
-      const archStep = archWhole + sat((archFrac - .55) / .45)
-      const counter = archStep * ARCH * .5
-
-      // Hours pass: slowly in the verse, a whole passage and more while full,
-      // so the rest comes at another hour than the verse did.
-      hour += dt * (1.1 + 17 * after * peelEase)
-
-      // In the verse the low notes turn the whole shaft by one arch at a time.
-      const beat = !!m.beat
-      if (beat && !wasBeat && build > .04 && gather < .45 && after < .08) shaftTarget += ARCH
-      wasBeat = beat
-      shaftTurn += (shaftTarget - shaftTurn) * (1 - Math.exp(-dt * 1.5))
-      world.rotation.y = shaftTurn + low * .012
-
-      people += dt * (1 - gather * .85) * (0.7 + after * .5)
-
-      u.uTime.value = elapsed
-      u.uPeel.value = peelEase
-      u.uCounter.value = counter
-      u.uHour.value = hour
-      u.uHelix.value = helix
-      u.uPeople.value = people
-      u.uKick.value = sat(m.hitKick)
-      u.uSnare.value = sat(m.hitSnare)
-      u.uSwell.value = sat(m.hitSwell)
-
-      // Camera: far from the axis at first, sinking slowly through the verse,
-      // hanging still in the breath, then travelling in toward the axis as
-      // the stair peels, so the screw winds round us; it rises as it goes,
-      // falling upward through the hours, and draws back a little at rest.
-      const sink = (0.55 + build * 1.15) * (1 - gather) * (1 - after)
-      const rise = after * peelEase * 2.6
-      camY += dt * (rise - sink)
-      camY = Math.max(-6, Math.min(64, camY))
-      const rGoal = fullSeen ? (after > .18 ? 15 : 42) : 63 - 15 * build
-      camR += (rGoal - camR) * (1 - Math.exp(-dt * .34))
-      camTheta += dt * (.010 + .045 * after * peelEase + .006 * low) * (1 - gather * .7)
-      const cx = Math.cos(camTheta) * camR, cz = Math.sin(camTheta) * camR
-      eye.position.set(cx, camY, cz)
-      // Look across the axis and up: the great thing in the upper half, the
-      // night storeys calm and dark below, behind her.
-      const lookY = camY + 4 + 9 * peelEase - 3 * hush
-      eye.lookAt(-Math.cos(camTheta) * 26, lookY, -Math.sin(camTheta) * 26)
-    },
-    resize(w, h) {
-      eye.aspect = w / Math.max(1, h)
-      eye.updateProjectionMatrix()
-    },
-    dispose() {
-      for (const r of resources) r.dispose()
+  let time = 0, s = 200 + (seed % 7) * 9 + random() * 4, loose = -1, lift = 46, off = .42, pull = 5.2, tilt = 65, glow = .8, lamp = 1, az = s * ANGLE + off, spin = 0, joined = false, turn = 0
+  // the night ring is to stand behind the companion when the release comes
+  u.uBase.value = (s * RISE - lift) / STOREY + 1.6
+  const at = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), look = new THREE.Vector3()
+  const far = y => Math.min(1.3, sat(Math.log(Math.max(y - u.uCam.value, 6) / 6) / 3 / 1.3) * 1.3)
+  // the top of step i, toward the axis: the same sums as in the vertex shader
+  const place = (i, to) => {
+    const y = i * RISE, k = far(y), x1 = sat((loose - .05 - 3.1 * k) / 3.4), f1 = heavy(x1), f2 = heavy((loose - 7.2 - 2.2 * k) / 3.6), fl = f1 * (1 - f2)
+    const ang = i * ANGLE + spin * f1, r = mix(9.1, 5.6 + .3 * Math.sin(i * 2.4), f1) - .7
+    to.set(Math.cos(ang) * r, mix(y, u.uSR.value * RISE - 3 + (i - u.uSR.value) * RISE * 1.25, f1) - .9 * Math.sin(Math.PI * Math.min(1, x1 * 1.6)) * (1 - f1), Math.sin(ang) * r)
+    if (f2 > 0) {
+      const w = (i - u.uSC.value) / TURN + .24, n = Math.floor(w), f = w - n, a0 = u.uAzC.value - 1.28 + n * 2.5, a1 = a0 + 2.5
+      look.set(mix(Math.cos(a0), Math.cos(a1), f) * 9.2, u.uYC.value + (i - u.uSC.value) * RISE * .6 + 1.1 * Math.sin(Math.PI * f), mix(Math.sin(a0), Math.sin(a1), f) * 9.2); to.lerp(look, f2)
     }
+    return fl
   }
+  return {scene, eye,
+    step({dt, music}) {
+      dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); time += dt; const m = music || {}, ease = k => 1 - Math.exp(-dt * k)
+      if (loose < 0 && (m.release > .3 || m.after > .5)) { loose = 0; u.uSR.value = s }
+      if (loose >= 0) loose += dt
+      const gather = loose < 0 ? sat(m.gather) : 0, open = heavy(loose / 5), joinNow = heavy((loose - 9) / 4)
+      s += dt * (.62 + .22 * sat(m.build) - .5 * gather + .9 * joinNow) * (loose >= 0 && loose < 1.2 ? .35 : 1)
+      spin += dt * .10 * open * (1 - joinNow)
+      u.uLoose.value = loose
+      const i = Math.floor(s), f = s - i, go = f * f * (3 - 2 * f), fl = place(i, a); place(i + 1, b); at.lerpVectors(a, b, go); at.y += .9 * fl * Math.sin(Math.PI * go) + .12 * Math.sin(Math.PI * go)
+      // we rise with the walker; in the spiral we come nearer to the axis and to them
+      const wantLift = mix(mix(46 - 4 * sat(m.build), 36, open), 30, joinNow); lift += (wantLift - lift) * ease(.5)
+      const wantY = s * RISE - 46 + (46 - lift) * .9 - open * 1; u.uCam.value = u.uCam.value ? u.uCam.value + (wantY - u.uCam.value) * ease(.8) : wantY
+      if (!joined) { const walk = Math.atan2(at.z, at.x) + off; turn = Math.atan2(Math.sin(walk - az), Math.cos(walk - az)) * .8 } else turn += (.018 - turn) * ease(.5)
+      az += turn * dt
+      if (!joined && loose > 7) { joined = true; u.uSC.value = s; u.uAzC.value = az; u.uYC.value = at.y - 3 }
+      pull += ((loose < 0 ? 5.2 - .8 * sat(m.build) : mix(3.4, 4.2, joinNow)) - pull) * ease(.45)
+      glow += ((.75 + .25 * sat(m.low) + .5 * open - .25 * gather) - glow) * ease(1.1); u.uGlow.value = glow
+      lamp += ((.95 + .25 * sat(m.hitKick) + .15 * Math.sin(time * 5.3) * .4 + .5 * gather) - lamp) * ease(6); u.uLampI.value = lamp
+      u.uTime.value = time; u.uWalk.value = s; u.uSunAz.value = az - .16
+      u.uFoot.value = Math.floor(u.uCam.value / STOREY) - 1; u.uFootS.value = Math.floor(u.uCam.value / RISE) - 40
+      u.uFeet.value.copy(at); u.uLamp.value.copy(at); u.uLamp.value.y += 1.4; u.uLamp.value.x += -Math.sin(az) * 1.2; u.uLamp.value.z += Math.cos(az) * 1.2
+      eye.position.set(-Math.cos(az) * pull, u.uCam.value, -Math.sin(az) * pull); u.uEye.value.copy(eye.position)
+      const e = (tilt + .6 * Math.sin(time * .21)) * Math.PI / 180; look.set(Math.cos(az) * Math.cos(e), Math.sin(e), Math.sin(az) * Math.cos(e)).add(eye.position); eye.lookAt(look)
+    },
+    resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
+    dispose() { for (const r of made) r.dispose() }}
 }

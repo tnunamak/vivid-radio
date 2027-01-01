@@ -1,349 +1,166 @@
-// Shared light for the shaft: one unbroken passage of hours up the wall, and the
-// stair's own geometry, so steps, ribbon, rail and people all peel together.
-export const COMMON = /* glsl */`
-uniform float uTime, uPeel, uCounter, uHour, uKick, uSnare, uSwell, uHelix, uPeople;
-const float TAU = 6.2831853;
-float hash21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vnoise(vec2 p){
-  vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-  return mix(mix(hash21(i), hash21(i + vec2(1., 0.)), f.x),
-             mix(hash21(i + vec2(0., 1.)), hash21(i + vec2(1., 1.)), f.x), f.y);
-}
-// The hour at a height: deep night, blue morning, gold, rose evening, night again,
-// one soft passage over 144 metres (eight storeys), never a hard band.
-vec3 hourCol(float y){
-  float t = fract(y / 144.);
-  vec3 c = mix(vec3(.010, .018, .052), vec3(.085, .145, .270), smoothstep(.06, .25, t));
-  c = mix(c, vec3(.460, .300, .125), smoothstep(.33, .50, t));
-  c = mix(c, vec3(.400, .165, .150), smoothstep(.58, .75, t));
-  c = mix(c, vec3(.010, .018, .052), smoothstep(.83, 1., t));
-  return c;
-}
-float sunAmt(float y){
-  float t = fract(y / 144.);
-  float d = min(abs(t - .50), 1. - abs(t - .50));
-  return .10 + .90 * exp(-d * d * 26.);
-}
-float sunSide(float y){ return sin(fract(y / 144.) * TAU); } // east in the morning, west at rose
-float nightAmt(float y){
-  float t = fract(y / 144.);
-  return 1. - smoothstep(.08, .30, min(t, 1. - t));
-}
-vec3 hazeCol(float y){ return hourCol(y) * .62 + vec3(.004, .006, .014); }
-vec3 applyHaze(vec3 col, float dist, float y){
-  float f = 1. - exp(-dist * .0042);
-  return mix(col, hazeCol(y), f * .88);
-}
-vec3 rotY(vec3 p, float a){
-  float c = cos(a), s = sin(a);
-  return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
-}
-float bandSign(float y){ return mod(floor(y / 18.), 2.) < .5 ? 1. : -1.; }
-// Where the stair is: against the wall at rest, a double screw round the middle
-// when peeled. y is height along the stair, side 0 or 1 (the two strands).
-float stairTheta(float y, float side){
-  return side * 3.14159265 + y * .1745329 + uHelix; // one turn per 36 m of rise
-}
-float stairRadius(){ return mix(77., 31., uPeel); }
-float stairWidth(){ return mix(13., 9.5, uPeel); }
-vec3 stairPoint(float y, float side, float across){
-  float th = stairTheta(y, side);
-  float r = stairRadius() + across * stairWidth() * .5;
-  return vec3(cos(th) * r, y, sin(th) * r);
-}
+// The stone, the air, the stair and the walker of the shaft. Lengths: the shaft is ten wide from axis to wall, a storey is 5.5 high.
+export const R = 10, STOREY = 5.5, ARCHES = 18, TURN = 64, RISE = 30 / TURN, ANGLE = Math.PI * 2 / TURN
+
+// Where a step of the stair is: on the wall, free in the great spiral, or in the new stair that crosses the shaft. night-shaft.js keeps the same sums for the walker.
+const PLACE = `
+uniform float uLoose, uCam, uSR, uSC, uSpin, uYC, uAzC;
+float heavy(float x){ x=clamp(x,0.,1.); return x*x*x*(x*(x*6.-15.)+10.); }
+float far(float y){ return clamp(log(max(y-uCam,6.)/6.)/3.,0.,1.3); }
+float freeOf(float s){ return (uLoose-.05-3.1*far(s*${RISE}))/3.4; }
+float joinOf(float s){ return (uLoose-7.2-2.2*far(s*${RISE}))/3.6; }
 `
-
-export const WALL_VERT = /* glsl */`
-${COMMON}
-attribute float aBand;
-varying vec3 vLocal; varying float vDist; varying float vY;
-void main(){
-  vLocal = position; vY = position.y;
-  vec3 p = rotY(position, aBand * uCounter);
-  vec4 wp = modelMatrix * vec4(p, 1.);
-  vDist = length(wp.xyz - cameraPosition);
-  gl_Position = projectionMatrix * viewMatrix * wp;
-}`
-
-export const WALL_FRAG = /* glsl */`
-${COMMON}
-varying vec3 vLocal; varying float vDist; varying float vY;
-float archShape(vec2 q, float w, float h){
-  // q: cell coords, x in [-.5,.5], y in [0,1] of a storey. Returns 1 inside the arch.
-  float spring = h - w * .5;
-  float body = step(abs(q.x), w * .5) * step(q.y, spring) * step(0., q.y);
-  float head = step(length(vec2(q.x, max(q.y - spring, 0.))), w * .5) * step(spring, q.y);
-  return max(body, head);
+// The hours. 0 gold noon, 1 blue dusk, 2 black night, 3 rose dawn, and round again.
+const HOURS = `
+uniform float uBase;
+float hourOf(float n){
+  float y=n*${STOREY}+2.7, m=n-uBase, k=heavy((uLoose-.25-2.6*(1.-min(1.,far(y))))/5.2);
+  float was=3.-smoothstep(.2,2.,m)-smoothstep(9.2,11.2,m)-smoothstep(12.5,14.5,m), then=6.-smoothstep(3.2,5.,m)-smoothstep(5.6,7.8,m)-.8*smoothstep(13.,18.,m);
+  return mix(was,then,k);
 }
-void main(){
-  float th = atan(vLocal.z, vLocal.x);
-  float col = (th / TAU + .5) * 28.;
-  float storey = vY / 18.;
-  vec2 cell = vec2(fract(col) - .5, fract(storey));
-  float yPhase = vY + uHour;
-  vec3 hour = hourCol(yPhase);
-  float sun = sunAmt(yPhase), side = sunSide(yPhase);
-  // Pale limestone, ashlar joints, a little weathering that is not noise-like.
-  float stone = .82 + .18 * vnoise(vec2(col * 3.1, storey * 5.7));
-  float joint = 1. - smoothstep(.0, .012, abs(fract(storey * 6.) - .5) - .47)
-              + 1. - smoothstep(.0, .010, abs(fract(col * 2. + floor(storey * 6.) * .5) - .5) - .475);
-  vec3 base = vec3(.62, .57, .48) * stone * (1. - .16 * clamp(joint, 0., 1.));
-  // Light of the hour falls across the wall from one side; piers catch it.
-  float facing = .55 + .45 * cos(th - side * 1.2);
-  vec3 colr = base * (hour * 1.35 + vec3(.030, .034, .045)) * (.45 + .75 * sun * facing);
-  // The arch itself: a true recess. Its shadow is the same arch thrown sideways
-  // by the hour's sun; the lit jamb is the side the light comes from.
-  float open_ = archShape(cell, .60, .80);
-  vec2 shifted = cell - vec2(side * .085 * sun, -.012);
-  float shadowShape = archShape(shifted, .60, .80);
-  float litJamb = open_ * (1. - shadowShape);
-  vec3 recess = base * hour * .30 + vec3(.002, .003, .008);
-  // A smaller inner arch, glowing with the hour beyond it, or lamplit at night.
-  float inner = archShape(cell - vec2(0., .035), .40, .64);
-  float night = nightAmt(yPhase);
-  vec3 beyond = hour * (1.15 + 1.5 * sun) + vec3(1.9, 1.05, .38) * night * .55;
-  recess = mix(recess, beyond * .8, inner * .85);
-  // Arch moulding: two pale rings standing proud of the wall.
-  float ring1 = archShape(cell, .68, .845) - open_;
-  float ring2 = archShape(cell, .76, .885) - archShape(cell, .68, .845);
-  colr = mix(colr, recess, open_);
-  colr += base * hour * litJamb * (1.6 * sun + .25);
-  colr = mix(colr, base * (hour * 1.7 + vec3(.05)) * (.6 + .6 * sun), clamp(ring1, 0., 1.) * .8);
-  colr = mix(colr, base * (hour * 1.25 + vec3(.03)) * (.5 + .5 * sun), clamp(ring2, 0., 1.) * .7);
-  // Gallery shadow under every storey, and a cornice line above the arches.
-  float under = (1. - smoothstep(.0, .10, cell.y)) * .55;
-  float cornice = 1. - smoothstep(.0, .012, abs(cell.y - .925) - .012);
-  colr *= 1. - under;
-  colr += base * hour * cornice * (.8 + sun);
-  // The shaft has no top or bottom: far storeys dissolve into their own hour.
-  float farAmt = smoothstep(150., 265., abs(vY));
-  colr = mix(colr, hazeCol(yPhase) * 1.15, farAmt * .92);
-  colr = applyHaze(colr, vDist, yPhase);
-  gl_FragColor = vec4(colr, 1.);
-}`
+vec3 pick(float p, vec3 a, vec3 b, vec3 c, vec3 d){
+  p=mod(p,4.); float i=floor(p), f=smoothstep(.22,.78,p-i);
+  vec3 x=i<1.?a:i<2.?b:i<3.?c:d, y=i<1.?b:i<2.?c:i<3.?d:a; return mix(x,y,f);
+}
+vec3 stoneOf(float p){ return pick(p,vec3(.34,.165,.045),vec3(.020,.050,.150),vec3(.0060,.0115,.040),vec3(.105,.026,.036)); }
+vec3 lowSky(float p){ return pick(p,vec3(1.5,.80,.26),vec3(.26,.27,.56),vec3(.030,.066,.21),vec3(.80,.26,.17)); }
+vec3 highSky(float p){ return pick(p,vec3(.60,.36,.15),vec3(.030,.085,.32),vec3(.005,.011,.048),vec3(.20,.07,.16)); }
+float nightOf(float p){ p=mod(p,4.); return smoothstep(1.35,1.8,p)*(1.-smoothstep(2.35,2.9,p)); }
+`
+// The air between us and the stone, and the far light at the end of the shaft.
+const AIR = `
+uniform vec3 uEye, uLamp; uniform float uGlow, uLampI;
+vec3 air(vec3 c, vec3 p, vec3 stone){
+  vec3 d=p-uEye; float l=length(d), up=d.y/l, a=acos(clamp(up,-1.,1.));
+  float f=1.-exp(-pow(l/105.,1.7));
+  vec3 light=vec3(1.5,1.08,.66);
+  c=mix(c,mix(stone*1.5+.03,light,smoothstep(50.,190.,l)),f);
+  return c+light*uGlow*(1.-exp(-l*l/1800.))*(1.1*exp(-a*17.)+.09*exp(-a*5.));
+}
+vec3 lampOn(vec3 p, vec3 n){ vec3 d=uLamp-p; float q=dot(d,d); return vec3(1.,.47,.13)*uLampI*(.35+.65*max(0.,dot(n,d)/sqrt(q+.01)))/(1.+q*.16+q*q*.006); }
+`
+const NOISE = `
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+float cloud(vec2 p){ return noise(p)*.55+noise(p*2.1+7.)*.28+noise(p*4.3+3.)*.17; }
+`
+const HEAD = "precision highp float;\n"
 
-// Ledges, balustrades and piers: plain limestone geometry, lit by its hour.
-export const STONE_VERT = /* glsl */`
-${COMMON}
-attribute float aBand;
-varying vec3 vLocal; varying vec3 vNorm; varying float vDist; varying float vY;
+export const WALL_VERT = `varying vec3 vP; uniform float uCam; void main(){ vP=vec3(position.x,position.y+uCam,position.z); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
+export const WALL_FRAG = HEAD + `varying vec3 vP; uniform float uTime, uSunAz;` + PLACE + HOURS + AIR + NOISE + `
+const float W=${(Math.PI * 2 * R / ARCHES).toFixed(5)};
+float arch(vec2 q){ float d=q.y<2.75?abs(q.x)-1.02:length(q-vec2(0.,2.75))-1.02; return max(d,.55-q.y); }
 void main(){
-  vLocal = position; vY = position.y; vNorm = normal;
-  vec3 p = rotY(position, aBand * uCounter);
-  vec4 wp = modelMatrix * vec4(p, 1.);
-  vDist = length(wp.xyz - cameraPosition);
-  gl_Position = projectionMatrix * viewMatrix * wp;
-}`
-export const STONE_FRAG = /* glsl */`
-${COMMON}
-varying vec3 vLocal; varying vec3 vNorm; varying float vDist; varying float vY;
-void main(){
-  float yPhase = vY + uHour;
-  vec3 hour = hourCol(yPhase);
-  float sun = sunAmt(yPhase);
-  float top = clamp(vNorm.y, 0., 1.);
-  float under = clamp(-vNorm.y, 0., 1.);
-  float grain = .86 + .14 * vnoise(vLocal.xz * .35 + vLocal.y);
-  vec3 base = vec3(.60, .55, .46) * grain;
-  vec3 colr = base * (hour * 1.4 + vec3(.028, .032, .042)) * (.38 + .85 * sun * (.35 + .65 * top));
-  colr *= 1. - under * .72;
-  colr = mix(colr, hazeCol(yPhase), smoothstep(150., 265., abs(vY)) * .9);
-  gl_FragColor = vec4(applyHaze(colr, vDist, yPhase), 1.);
-}`
-export const BALUSTER_FRAG = /* glsl */`
-${COMMON}
-varying vec3 vLocal; varying vec3 vNorm; varying float vDist; varying float vY;
-void main(){
-  float th = atan(vLocal.z, vLocal.x);
-  float slots = fract((th / TAU + .5) * 28. * 13.);
-  float rail = step(.78, fract(vY / 1.4));
-  if (rail < .5 && slots > .52) discard; // turned balusters, gaps between
-  float yPhase = vY + uHour;
-  vec3 hour = hourCol(yPhase);
-  vec3 base = vec3(.55, .50, .42);
-  vec3 colr = base * (hour * 1.35 + vec3(.026, .030, .040)) * (.4 + .8 * sunAmt(yPhase));
-  gl_FragColor = vec4(applyHaze(colr, vDist, yPhase), 1.);
-}`
-
-// Piers between the arches, instanced; they turn with their storey band.
-export const PIER_VERT = /* glsl */`
-${COMMON}
-attribute vec4 aPlace; // theta, y (centre), seed, unused
-varying vec3 vNorm; varying float vDist; varying float vY; varying float vSeed;
-void main(){
-  float th = aPlace.x, y = aPlace.y;
-  vY = y; vSeed = aPlace.z;
-  vec3 radial = vec3(cos(th), 0., sin(th));
-  vec3 tangent = vec3(-sin(th), 0., cos(th));
-  // A pier with a capital: widen near the top of its storey.
-  float cap = smoothstep(.30, .48, position.y) * .35;
-  vec3 local = radial * (position.x * (3.2 + cap)) + vec3(0., position.y * 17.4, 0.)
-             + tangent * (position.z * (2.6 + cap * 2.2));
-  vNorm = radial * normal.x + vec3(0., normal.y, 0.) + tangent * normal.z;
-  vec3 p = radial * 87.6 + vec3(0., y, 0.) + local;
-  p = rotY(p, bandSign(y) * uCounter);
-  vec4 wp = modelMatrix * vec4(p, 1.);
-  vDist = length(wp.xyz - cameraPosition);
-  gl_Position = projectionMatrix * viewMatrix * wp;
-}`
-export const PIER_FRAG = /* glsl */`
-${COMMON}
-varying vec3 vNorm; varying float vDist; varying float vY; varying float vSeed;
-void main(){
-  float yPhase = vY + uHour;
-  vec3 hour = hourCol(yPhase);
-  float sun = sunAmt(yPhase), side = sunSide(yPhase);
-  vec3 n = normalize(vNorm);
-  float lit = .35 + .65 * clamp(dot(n, normalize(vec3(side, .55, .35))), 0., 1.);
-  vec3 base = vec3(.63, .58, .49) * (.88 + .12 * vSeed);
-  vec3 colr = base * (hour * 1.45 + vec3(.030, .034, .045)) * (.35 + .95 * sun * lit);
-  colr = mix(colr, hazeCol(yPhase), smoothstep(150., 265., abs(vY)) * .9);
-  gl_FragColor = vec4(applyHaze(colr, vDist, yPhase), 1.);
-}`
-
-// The steps themselves, instanced boxes placed by the stair formula.
-export const STEP_VERT = /* glsl */`
-${COMMON}
-attribute vec4 aInfo; // y along stair, side, seed, unused
-varying vec3 vNorm; varying float vDist; varying float vY; varying float vSeed; varying vec3 vLocal;
-void main(){
-  float y = aInfo.x, side = aInfo.y;
-  vY = y; vSeed = aInfo.z; vLocal = position;
-  float th = stairTheta(y, side);
-  vec3 radial = vec3(cos(th), 0., sin(th));
-  vec3 tangent = vec3(-sin(th), 0., cos(th));
-  float tread = stairRadius() * .0332; // arc of one step, shrinks as it peels
-  vec3 local = radial * (position.x * stairWidth())
-             + vec3(0., position.y * .62, 0.)
-             + tangent * (position.z * tread * 1.06);
-  // The ribbon twists a little as it comes loose, like a peel leaving the wall.
-  float twist = uPeel * .38 * sin(y * .045 + side * 3.14159);
-  local = rotY(local, twist * .35) + vec3(0., twist * position.x * 2.2, 0.);
-  vNorm = radial * normal.x + vec3(0., normal.y, 0.) + tangent * normal.z;
-  vec3 p = stairPoint(y, side, 0.) + local;
-  vec4 wp = modelMatrix * vec4(p, 1.);
-  vDist = length(wp.xyz - cameraPosition);
-  gl_Position = projectionMatrix * viewMatrix * wp;
-}`
-export const STEP_FRAG = /* glsl */`
-${COMMON}
-varying vec3 vNorm; varying float vDist; varying float vY; varying float vSeed; varying vec3 vLocal;
-void main(){
-  float yPhase = vY + uHour;
-  vec3 hour = hourCol(yPhase);
-  float sun = sunAmt(yPhase);
-  vec3 n = normalize(vNorm);
-  float top = clamp(n.y, 0., 1.), under = clamp(-n.y, 0., 1.);
-  float worn = .84 + .16 * vnoise(vec2(vSeed * 40., vLocal.x * 3.));
-  vec3 base = vec3(.66, .60, .50) * worn;
-  vec3 colr = base * (hour * 1.5 + vec3(.032, .036, .048)) * (.34 + 1.0 * sun * (.3 + .7 * top));
-  colr *= 1. - under * .78;
-  // A pale worn nosing on each tread edge catches the hour; the kick only glints it.
-  float nosing = smoothstep(.38, .5, vLocal.z) * top;
-  colr += vec3(.30, .26, .20) * nosing * (.25 + .75 * sun) * (1. + uKick * .8);
-  colr = mix(colr, hazeCol(yPhase), smoothstep(150., 265., abs(vY)) * .9);
-  gl_FragColor = vec4(applyHaze(colr, vDist, yPhase), 1.);
-}`
-
-// The ribbon under the steps, and its handrail: parametric strips.
-export const RIBBON_VERT = /* glsl */`
-${COMMON}
-attribute vec4 aInfo; // y, side, across (-1..1), up (0 top skin, 1 rail height)
-varying float vDist; varying float vY; varying float vAcross; varying float vUp;
-void main(){
-  float y = aInfo.x, side = aInfo.y;
-  vY = y; vAcross = aInfo.z; vUp = aInfo.w;
-  vec3 p = stairPoint(y, side, aInfo.z);
-  p.y += aInfo.w * 1.15 - .34;
-  float twist = uPeel * .38 * sin(y * .045 + side * 3.14159);
-  p.y += twist * aInfo.z * 2.2;
-  vec4 wp = modelMatrix * vec4(p, 1.);
-  vDist = length(wp.xyz - cameraPosition);
-  gl_Position = projectionMatrix * viewMatrix * wp;
-}`
-export const RIBBON_FRAG = /* glsl */`
-${COMMON}
-varying float vDist; varying float vY; varying float vAcross; varying float vUp;
-void main(){
-  float yPhase = vY + uHour;
-  vec3 hour = hourCol(yPhase);
-  float sun = sunAmt(yPhase);
-  // Dark warm underside with ribs across it; the rail edge is worn brass-dark.
-  float rib = .75 + .25 * sin(vY * 33.0);
-  vec3 base = mix(vec3(.30, .24, .18) * rib, vec3(.42, .32, .18), vUp);
-  vec3 colr = base * (hour * 1.3 + vec3(.024, .028, .038)) * (.32 + .85 * sun);
-  colr += vec3(.22, .16, .08) * vUp * uKick * .5;
-  colr = mix(colr, hazeCol(yPhase), smoothstep(150., 265., abs(vY)) * .9);
-  gl_FragColor = vec4(applyHaze(colr, vDist, yPhase), 1.);
-}`
-
-// Tiny people on the stair; one of them wears the red scarf.
-export const PEOPLE_VERT = /* glsl */`
-${COMMON}
-attribute float aPart;
-attribute vec4 aInfo; // y along stair, side, seed, red flag
-varying float vDist; varying float vY; varying float vPart; varying float vRed; varying float vSeed;
-void main(){
-  float range = 330.;
-  float y = mod(aInfo.x + uPeople * (0.55 + aInfo.z * .5) + 165., range) - 165.;
-  float side = aInfo.y;
-  vY = y; vPart = aPart; vRed = aInfo.w; vSeed = aInfo.z;
-  float th = stairTheta(y, side);
-  vec3 radial = vec3(cos(th), 0., sin(th));
-  vec3 tangent = vec3(-sin(th), 0., cos(th));
-  float bob = abs(sin(uPeople * 2.6 + aInfo.z * 40.)) * .05;
-  vec3 localPos = position;
-  if (aPart > 1.5 && aPart < 2.5) { // the scarf trails and flutters on the kick
-    localPos.z -= uKick * .35 * max(0., -position.z);
-    localPos.y += sin(uTime * 3.1 + aInfo.z * 30.) * .04 * max(0., -position.z) * (1. + uKick * 2.);
+  float ph=atan(vP.z,vP.x), a=ph/6.2831853*${ARCHES}., cell=floor(a), n=floor(vP.y/${STOREY}), v=vP.y-n*${STOREY};
+  vec2 q=vec2((a-cell-.5)*W,v);
+  vec3 rd=normalize(vP-uEye), er=vec3(cos(ph),0.,sin(ph)), et=vec3(-sin(ph),0.,cos(ph));
+  float out1=max(.05,dot(rd,er)); vec2 slope=clamp(vec2(dot(rd,et),rd.y)/out1,vec2(-2.),vec2(2.));
+  float p=hourOf(n), l=length(vP-uEye), px=l*.0021, d=arch(q), night=nightOf(p);
+  vec3 stone=stoneOf(p), low=lowSky(p), high=highSky(p), c;
+  float grain=noise(vec2(a*W,vP.y)*vec2(1.3,2.2))*.6+noise(vec2(a*W,vP.y)*6.)*.4;
+  // the wall: lit from the far light, darker under each cornice, a moulding round each arch
+  float under=smoothstep(4.9,2.9,v), frame=smoothstep(.36+px,.36,d), groove=smoothstep(.07+px,.0,abs(d-.42));
+  c=stone*(.52+.5*under)*(.84+.3*grain);
+  c=mix(c,stone*(1.32+.2*grain)*(.62+.4*under),frame*.85)*(1.-.45*groove);
+  float course=abs(fract(v*1.35)-.5)*2.; c*=1.-.13*smoothstep(1.-px*3.-.06,1.,course)*(1.-frame);
+  c+=low*stone*.9*exp(-max(d,0.)*1.9)*(1.-night);
+  // through the arch: the thickness of the wall, then the sky of that hour
+  float in1=smoothstep(px*.6,-px*.6,d);
+  if(in1>0.){
+    float hit=1.; for(int i=1;i<=7;i++){ float k=float(i)/7.; if(arch(q+slope*.85*k)>0.){ hit=k-.07; break; } }
+    vec2 o=q+slope*.85; float e=clamp((q.y+slope.y*.85-.5)/3.6,0.,1.2);
+    float az=mod(atan(rd.z,rd.x)-uSunAz+3.14159,6.2831853)-3.14159;
+    vec2 far2=vec2(a*W*.55+slope.x*2.2,n*3.1+q.y*.55+slope.y*.25);
+    vec3 s=mix(low,high,smoothstep(.05,1.05,e));
+    float cl=smoothstep(.46,.78,cloud(far2*vec2(.55,1.25)+vec2(uTime*.035,0.)));
+    s=mix(s,mix(low*1.35,high*1.1,.35),cl*.75*(1.-night*.6));
+    vec2 st=far2*3.2; vec2 sc=floor(st); float sh=hash(sc+17.); vec2 so=fract(st)-vec2(.3+.4*hash(sc+3.),.3+.4*hash(sc+9.));
+    float dim=smoothstep(.6,1.6,mod(p,4.))*(1.-smoothstep(2.6,3.2,mod(p,4.)));
+    s+=vec3(.9,.95,1.2)*step(.55,sh)*smoothstep(.10+px*2.,.02,length(so))*dim*(.6+.5*sin(uTime*1.7+sh*40.));
+    vec2 sun=vec2(az*9.,(q.y-1.35+slope.y*.1)); float sd=length(sun);
+    s+=vec3(2.6,1.35,.42)*(smoothstep(.46,.40,sd)+.35*exp(-sd*1.5))*(1.-dim);
+    // at night some are windows with somebody at home
+    float home=step(.64,hash(vec2(mod(cell,${ARCHES}.),n)+5.))*night;
+    float bars=max(smoothstep(.07+px,.05,abs(q.x)),smoothstep(.06+px,.04,abs(q.y-2.55)));
+    vec3 warm=vec3(.95,.36,.075)*(.42+.55*exp(-dot(q-vec2(.1,1.2),q-vec2(.1,1.2))*.6))*(1.-.75*bars)*(.93+.07*sin(uTime*.9+cell*3.+n));
+    vec3 side=mix(stone*.55,mix(low,high,.4)*.55+stone*.4,hit); side*=.75+.5*hit;
+    vec3 open=hit<.999?side:s;
+    c=mix(c,mix(open,warm,home),in1);
   }
-  float across = (aInfo.z - .5) * .9;
-  vec3 base = stairPoint(y, side, across);
-  vec3 p = base + radial * localPos.x + vec3(0., localPos.y + .31 + bob, 0.) + tangent * localPos.z;
-  vec4 wp = modelMatrix * vec4(p, 1.);
-  vDist = length(wp.xyz - cameraPosition);
-  gl_Position = projectionMatrix * viewMatrix * wp;
-}`
-export const PEOPLE_FRAG = /* glsl */`
-${COMMON}
-varying float vDist; varying float vY; varying float vPart; varying float vRed; varying float vSeed;
-void main(){
-  float yPhase = vY + uHour;
-  vec3 hour = hourCol(yPhase);
-  float sun = sunAmt(yPhase);
-  vec3 coat = mix(vec3(.10, .11, .16), vec3(.20, .14, .10), fract(vSeed * 7.));
-  vec3 colr = coat;
-  if (vPart > .5 && vPart < 1.5) colr = vec3(.45, .32, .24);            // head
-  if (vPart > 1.5 && vPart < 2.5) colr = mix(vec3(.25, .22, .20), vec3(.85, .08, .05), vRed);
-  if (vPart > 2.5) colr = vec3(.08, .08, .10);                          // legs and hat
-  colr *= hour * 2.4 + vec3(.10, .11, .14) + sun * .55;
-  if (vRed > .5 && vPart > 1.5 && vPart < 2.5) colr += vec3(.30, .02, .01) * (0.4 + uKick);
-  gl_FragColor = vec4(applyHaze(colr, vDist, yPhase), 1.);
+  // the shadow of the stair on the wall, gone where its steps have gone
+  float turns=vP.y/30.-ph/6.2831853, g=(fract(turns)-1.)*30., sS=vP.y/${RISE};
+  c*=1.-.62*smoothstep(-3.4,-.7,g)*(1.-smoothstep(.0,.35,freeOf(sS)));
+  c+=lampOn(vP,-er)*(.10+stone*1.3)*(.7+.5*grain)*(1.-in1*.6);
+  gl_FragColor=vec4(air(c,vP,stone),1.);
 }`
 
-// Lamps in the night storeys: points with a soft core, lit only in the dark hours.
-export const LAMP_VERT = /* glsl */`
-${COMMON}
-attribute float aSeed;
-varying float vNight; varying float vSeed; varying float vY;
+// Cornices and half columns
+export const STONE_VERT = `attribute vec3 aAt; varying vec3 vP, vN; varying float vS, vU; uniform float uCam, uFoot;
+void main(){ float c=cos(aAt.x), s=sin(aAt.x); vec3 p=position; p.y+=(aAt.y+uFoot)*${STOREY};
+  vP=vec3(p.x*c-p.z*s,p.y,p.x*s+p.z*c); vN=vec3(normal.x*c-normal.z*s,normal.y,normal.x*s+normal.z*c); vS=aAt.y+uFoot; vU=atan(vP.z,vP.x);
+  gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
+export const STONE_FRAG = HEAD + `varying vec3 vP, vN; varying float vS, vU;` + PLACE + HOURS + AIR + NOISE + `
 void main(){
-  vSeed = aSeed; vY = position.y;
-  vNight = nightAmt(position.y + uHour);
-  vec3 p = rotY(position, bandSign(position.y) * uCounter);
-  vec4 wp = modelMatrix * vec4(p, 1.);
-  float dist = length(wp.xyz - cameraPosition);
-  gl_PointSize = clamp(620. / max(dist, 1.), 1.5, 15.);
-  gl_Position = projectionMatrix * viewMatrix * wp;
+  float n=floor(vS+.5), p=hourOf(n), l=length(vP-uEye), v=vP.y-n*${STOREY}; vec3 stone=stoneOf(p), low=lowSky(p), N=normalize(vN);
+  float side=dot(N,vec3(-sin(vU),0.,cos(vU)));
+  float li=.78+.55*max(0.,N.y)-.34*max(0.,-N.y)+.34*side;
+  float teeth=smoothstep(.35,.5,abs(fract(vU/6.2831853*${ARCHES * 9}.)-.5)*2.)*smoothstep(90.,30.,l);
+  li*=1.-.38*teeth*step(4.72,v)*smoothstep(5.06,5.0,v);
+  li*=1.-.25*smoothstep(.9,.0,v)*step(v,4.);
+  li*=.9+.2*noise(vec2(vU*50.,vP.y*3.));
+  vec3 c=stone*li*1.22+low*stone*.25*max(0.,-N.y)*(1.-nightOf(p));
+  c+=lampOn(vP,N)*(.08+stone*1.2);
+  gl_FragColor=vec4(air(c,vP,stone),1.);
 }`
-export const LAMP_FRAG = /* glsl */`
-${COMMON}
-varying float vNight; varying float vSeed; varying float vY;
+
+// The stair: one slab for each step, with a sloping underside, so that together they are one smooth stone band
+export const STEP_VERT = `attribute float aS; varying vec3 vP, vL; varying float vSt, vFree; uniform float uFootS, uTime;` + PLACE + `
 void main(){
-  vec2 q = gl_PointCoord - .5;
-  float d = length(q) * 2.;
-  float core = exp(-d * d * 7.) * 2.6 + exp(-d * d * 1.6) * .45;
-  float flicker = .88 + .12 * sin(uTime * (5. + vSeed * 4.) + vSeed * 80.);
-  vec3 colr = vec3(1.9, 1.02, .36) * core * vNight * flicker * (1. + uSnare * .25);
-  if (colr.r < .003) discard;
-  gl_FragColor = vec4(colr, 1.);
+  float s=aS+uFootS, y0=s*${RISE}, h=fract(sin(s*12.9898)*43758.5453), x1=clamp(freeOf(s),0.,1.), x2=clamp(joinOf(s),0.,1.), f1=heavy(x1), f2=heavy(x2);
+  float fl=f1*(1.-f2);
+  float ang=s*${ANGLE}+uSpin*f1, r=mix(9.1,5.6+.3*sin(s*2.4),f1);
+  vec3 at=vec3(cos(ang)*r,mix(y0,uSR*${RISE}-3.+(s-uSR)*${RISE * 1.25},f1)-.9*sin(3.14159*min(1.,x1*1.6))*(1.-f1)+.22*sin(uTime*.7+h*6.28)*fl,sin(ang)*r);
+  vec3 t=vec3(-sin(ang),0.,cos(ang));
+  float u=(s-uSC)/${TURN}.+.24, k=floor(u), f=u-k, a0=uAzC-1.28+k*2.5, a1=a0+2.5;
+  vec3 A=vec3(cos(a0),0.,sin(a0))*9.2, B=vec3(cos(a1),0.,sin(a1))*9.2, C=mix(A,B,f); C.y=uYC+(s-uSC)*${RISE * .6}+1.1*sin(3.14159*f);
+  float low=step(u,0.), w=uAzC-1.28+u*6.2831853; C=mix(C,vec3(cos(w)*9.1,uYC+(s-uSC)*${RISE * .6},sin(w)*9.1),low);
+  at=mix(at,C,f2); t=normalize(mix(t,mix(normalize(B-A),vec3(-sin(w),0.,cos(w)),low),f2)+1e-4);
+  float run=mix(mix(${(R * .91 * Math.PI * 2 / TURN + .02).toFixed(3)},.74,f1),mix(.42,.93,low),f2), slope=mix(.51,.9,f2)*(1.-fl), wide=mix(mix(1.55,2.,f1),1.6,f2), thick=mix(.30,.20,f1);
+  vec3 q=position; q.x*=run; q.z*=wide;
+  q.y=position.y>0.?0.:-thick-.17*(1.-fl)+q.x*slope;
+  float roll=(h-.5)*.35*fl+.5*sin(3.14159*x1)*(1.-f1), tip=(fract(h*7.)-.5)*.25*fl;
+  q.yz=mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*q.yz; q.xy=mat2(cos(tip),sin(tip),-sin(tip),cos(tip))*q.xy;
+  vec3 o=vec3(t.z,0.,-t.x);
+  vP=at+t*q.x+o*q.z+vec3(0.,q.y,0.); vL=position; vSt=s; vFree=fl;
+  gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
+export const STEP_FRAG = HEAD + `varying vec3 vP, vL; varying float vSt, vFree;` + PLACE + HOURS + AIR + NOISE + `
+void main(){
+  vec3 N=normalize(cross(dFdx(vP),dFdy(vP))), V=normalize(uEye-vP); if(dot(N,V)<0.) N=-N;
+  float n=floor(vP.y/${STOREY}), g=vP.y/${STOREY}-n, p=mix(hourOf(n),hourOf(n+1.),smoothstep(.7,1.,g)); vec3 stone=stoneOf(p), low=lowSky(p);
+  float lum=dot(stone,vec3(.3,.5,.2)); vec3 white=mix(stone,vec3(lum)*vec3(1.1,1.,.95),.45)*1.9+vec3(.050,.066,.125);
+  vec3 er=normalize(vec3(vP.x,0.,vP.z)); float inward=max(0.,dot(N,-er));
+  float li=.50+.95*inward+.75*max(0.,N.y)-.12*max(0.,-N.y);
+  float edge=smoothstep(.40,.5,abs(vL.x)); li*=1.-.35*edge*max(0.,-N.y)*smoothstep(80.,25.,length(vP-uEye));
+  vec3 c=white*li+low*stone*.5*max(0.,-N.y);
+  c+=vec3(1.3,.85,.45)*vFree*.16*pow(1.-max(0.,dot(N,V)),2.);
+  c+=lampOn(vP,N)*(.16+white*.8);
+  gl_FragColor=vec4(air(c,vP,stone),1.);
+}`
+
+// Somebody in a long coat with a lamp on a staff, drawn upright for the eye
+export const WALKER_VERT = `varying vec2 v; uniform vec3 uFeet; uniform float uTall; void main(){ v=position.xy; vec4 e=viewMatrix*vec4(uFeet,1.); e.xy+=vec2(position.x,position.y)*uTall; gl_Position=projectionMatrix*e; }`
+export const WALKER_FRAG = HEAD + `varying vec2 v; uniform float uWalk, uTime, uLampI;
+float seg(vec2 p, vec2 a, vec2 b){ vec2 q=p-a, d=b-a; return length(q-d*clamp(dot(q,d)/dot(d,d),0.,1.)); }
+void main(){
+  float s=sin(uWalk*6.2831853), b=abs(s)*.02; vec2 p=v-vec2(0.,b);
+  float d=seg(p,vec2(.0,.34),vec2(.03+.10*s,.02))-.035; d=min(d,seg(p,vec2(.0,.34),vec2(.03-.10*s,.02))-.035);
+  float w=mix(.20,.075,smoothstep(.16,.80,p.y)); float coat=max(abs(p.x+.03*(1.-p.y)+.02*s*(1.-p.y))-w,max(.14-p.y,p.y-.82)); d=min(d,coat);
+  d=min(d,length((p-vec2(.03,.90))*vec2(1.,.9))-.085); // head
+  d=min(d,max(abs(p.y-.955+.03*abs(p.x))-.016,abs(p.x-.03)-.15)); // a hat
+  d=min(d,seg(p,vec2(.05,.70),vec2(.30,.62))-.028);
+  vec2 L=vec2(.46,.98+.012*s); d=min(d,seg(p,vec2(.27,.28),vec2(.34,1.10))-.012); d=min(d,seg(p,vec2(.34,1.10),vec2(.46,1.08))-.011);
+  float px=fwidth(v.y)*.7, body=smoothstep(px,-px,d), q=length(v-L);
+  vec3 lamp=vec3(4.6,2.5,.85)*smoothstep(.062+px,.045,q)+vec3(1.,.48,.14)*(.42*exp(-q*3.2)+.9*exp(-q*11.));
+  vec3 rim=vec3(1.,.5,.17)*.55*smoothstep(-.06,.0,d)*smoothstep(-.1,.2,p.x+.06);
+  float fade=smoothstep(1.5,.9,length(v-L));
+  gl_FragColor=vec4((vec3(.006,.005,.010)+rim)*body+lamp*fade*(1.-body*.7)*uLampI,body);
 }`
