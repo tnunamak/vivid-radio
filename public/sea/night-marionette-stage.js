@@ -20,10 +20,11 @@ export const SKY_FRAG = SUMS + /* glsl */`uniform sampler2D uPuff; uniform float
 void main(){ vec3 d=normalize(vRay); vec2 s=vec2(d.x,d.y*.4695-d.z*.8829)/(.35+abs(d.y*.8829+d.z*.4695)*.65);
   vec2 w=vec2(uTime*.0016,uTime*.0007); vec4 a=texture2D(uPuff,s*.55+w),b=texture2D(uPuff,s*1.55-w*1.6+.3+a.a*.06),e=texture2D(uPuff,s*3.9+w*2.+.7);
   float m=.42*a.a+.24*a.r+.22*b.r+.12*e.r,bank=ss(.36,.74,m);
-  vec3 c=vec3(.0030,.0046,.0125)+vec3(.0060,.0092,.0235)*bank;
+  vec3 c=vec3(.0022,.0045,.0115)+vec3(.0040,.0100,.0225)*bank;
   // behind the dancer the lamp hangs in the haze, hardly seen
-  vec3 o=normalize(vec3(0.,1.25,0.)-cameraPosition); c+=vec3(.036,.018,.013)*exp(-sq(distance(d,o)/.26))*uWarm*(.35+1.0*bank)*(1.-uMoon);
-  c+=vec3(.007,.010,.026)*exp(-sq(distance(d,o)/.50))*(.5+bank)*(1.-uMoon);
+  vec3 o=normalize(vec3(0.,1.25,0.)-cameraPosition); vec2 by=d.xy-o.xy; float beam=exp(-sq(by.x/(.050+.20*(1.-ss(-.26,.34,by.y)))));
+  c+=(vec3(.026,.0175,.0105)*beam*ss(-.24,-.10,by.y)*(.70+.35*a.a)+vec3(.020,.0115,.0060)*exp(-sq(length(by)/.17)))*uWarm*(1.-uMoon);
+  c+=vec3(.0020,.0085,.0200)*exp(-sq(distance(d,o)/.46))*(.15+1.5*bank)*(1.-uMoon);
   // round the moon the air is calm and blue; high up the evening is left in the undersides of the clouds
   float r=length(s*vec2(1.,.92)); c+=vec3(.012,.021,.048)*(.62*exp(-sq(r/.20))+.30*exp(-r*5.5))*uMoon*(.45+.9*bank);
   float high=ss(.10,.38,s.y),under=sat(.5+(a.r-texture2D(uPuff,s*.55+w+vec2(0.,-.035)).r)*2.6);
