@@ -27,9 +27,9 @@ test("nothing of the paper costs anything while there is none; it floods out and
   paper.flood({x: 0, y: 0, z: 0}); let n = 0; while (paper.run) { paper.step({dt: 1 / 60, music: quiet, lead}, false); n++ } assert.ok(n > 150 && n < 420, n + " steps"); assert.equal(paper.world, 1)
   paper.flood(lead.position); while (paper.run) paper.step({dt: 1 / 60, music: quiet, lead}, false); assert.equal(paper.world, 0); paper.draw(false); assert.equal(post.drawing, null); paper.dispose()
 })
-test("the lamp follows the beat, the shadows follow the loudness", () => {
-  const {paper, lead} = bench(), run = music => { for (let n = 0; n < 240; n++) paper.step({dt: 1 / 60, music, lead}, false); return [paper.uniforms.uPaperBeat.value, paper.uniforms.uPaperLoud.value] }
-  const loud = run({hitKick: 1, level: 1}), still = run({hitKick: 0, level: 0}); assert.ok(loud[0] > .9 && loud[1] > .9, loud.join()); assert.ok(still[0] < .05 && still[1] < .05, still.join())
+test("the sheets follow the kick and rest again, the shadows follow the loudness", () => {
+  const {paper, lead} = bench(), run = (music, every) => { let most = 0; for (let n = 0; n < 240; n++) { const beat = every && n % every === 0; paper.step({dt: 1 / 60, music: {...music, beat, hitKick: beat ? 1 : 0}, lead}, false); most = Math.max(most, paper.uniforms.uPaperBeat.value) } return [most, paper.uniforms.uPaperLoud.value, paper.uniforms.uPaperBeat.value] }
+  const loud = run({level: 1}, 60), still = run({level: 0}); assert.ok(loud[0] > .5 && loud[2] < .05 && loud[1] > .75 /* the rest is the snare's */, loud.join()); assert.ok(still[0] < .05 && still[1] < .05, still.join())
   assert.match(paperGLSL, /beat=uPaperBeat; out_\+=uPaperLamp/); assert.match(paperGLSL, /len=\([^;]*uPaperLoud\)/)
 })
 test("the holes are closed where their rows change, and a star has a middle", () => {
