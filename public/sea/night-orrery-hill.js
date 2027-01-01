@@ -29,17 +29,17 @@ void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float far=length
  vec3 c=vec3(.0042,.0090,.0270)*(.62+.45*wind+.40*(blades-.3))+vec3(.012,.026,.066)*graze*(.45+.75*wind);
  float off=abs(vP.x-pathX(vP.z)),wide=.75+.35*noise(vP.xz*.7),path=(1.-smoothstep(wide*.6,wide+px,off))*smoothstep(-122.,-119.,vP.z);
  c=mix(c,vec3(.020,.030,.060)*(.8+.4*noise(vP.xz*2.3)),path*.8);
- vec3 tint=mix(vec3(.16,.17,.15),vec3(.52,.44,.36),path)*(.55+.75*blades);
+ vec3 tint=mix(vec3(.34,.33,.27),vec3(.52,.44,.36),path)*(.55+.75*blades);
  for(int i=0;i<5;i++){vec3 l=uLights[i].xyz-vP;float d=dot(l,l);c+=tint*vec3(1.,.50,.165)*uLights[i].w*(.25+.75*max(dot(N,l)/sqrt(d),0.))/(1.6+d)*smoothstep(900.,200.,d);}
  // the open dome warms the brow of the hill about it
  vec3 l=uLamp-vP;float d=dot(l,l);c+=vec3(.95,.46,.15)*uOpen*(.045+.05*wind)*exp(-d/900.)*1.6;c+=vec3(.50,.24,.09)*uOpen*graze*.07*exp(-d/5200.);
  c=mix(c,air(vec3(-V.x,.02,-V.z)),smoothstep(70.,420.,far)*.62);
  gl_FragColor=vec4(c,1.);}`)
   // --- the observatory ---
-  const at = new THREE.Group(); at.position.set(DOOR.x - 1.5, hillY(DOOR.x, -130) - .5, -130); at.rotation.y = .30; scene.add(at)
+  const at = new THREE.Group(); at.position.set(DOOR.x - 1.5, hillY(DOOR.x, -130) + .5, -130); at.rotation.y = .30; scene.add(at)
   const cyl = (a, b, h, y, s = 48) => new THREE.CylinderGeometry(a, b, h, s, 1).translate(0, y, 0), box = (x, y, z, w, h, d) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), parts = [[cyl(5.3, 5.5, 5.4, 2.7), 0], [cyl(6.1, 6.3, .7, .35), 0], [cyl(5.75, 5.45, .35, 5.2), 2], [cyl(5.9, 5.9, .30, 5.55), 1]]
   for (let i = 0; i < 12; i++) { const a = (i + .5) / 12 * Math.PI * 2; parts.push([new THREE.BoxGeometry(.5, 5, .35).translate(0, 2.6, 5.42).rotateY(a), 0]) }
-  for (const s of [-1, 1]) parts.push([box(0, 5.62, s * 5.35, 17, .24, .30), 1], [box(s * 8.2, 2.9, 5.35 * 0, .28, 5.6, .28), 1], [box(s * 7, 5.5, 0, 2.6, .2, 10.6), 1]) // the rails the halves run out on
+  for (const s of [-1, 1]) parts.push([box(0, 5.60, s * 3.4, 15.6, .20, .26), 1], [box(s * 6.6, 5.0, s * 0, .22, 1.3, 6.9), 1]) // the rails the halves run out on
   for (let i = 0; i < 5; i++) parts.push([box(0, 1.15 - i * .28, 6.0 + i * .55, 2.5 + i * .30, .28, .75), 0])
   parts.push([box(-.95, 2.6, 5.62, .28, 3, .5), 0], [box(.95, 2.6, 5.62, .28, 3, .5), 0], [new THREE.TorusGeometry(.95, .17, 6, 16, Math.PI).translate(0, 4.1, 5.66), 0])
   const doorShape = new THREE.Shape(); doorShape.moveTo(-.82, 1.25); doorShape.lineTo(.82, 1.25); doorShape.lineTo(.82, 4.1); doorShape.absarc(0, 4.1, .82, 0, Math.PI, false); parts.push([new THREE.ShapeGeometry(doorShape, 10).translate(0, 0, 5.72), 3])

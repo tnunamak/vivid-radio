@@ -25,20 +25,19 @@ void main(){
 const METAL = `
 const vec3 BRASS=vec3(1.,.60,.235);
 vec3 around(vec3 r,vec3 l,float power){
- vec3 c=mix(vec3(.014,.026,.062),vec3(.006,.020,.085),clamp(r.y*.5+.5,0.,1.));
- c+=vec3(.58,.33,.15)*power*smoothstep(.25,-.75,r.y)*.55;
- float q=max(dot(r,l),0.);float q4=q*q*q*q;
- c+=vec3(1.,.66,.34)*power*(q4*.42+pow(q,38.)*2.1);
- c+=vec3(.85,.60,.38)*power*exp(-abs(r.y+.10)*26.)*.50;
+ vec3 c=mix(vec3(.016,.022,.046),vec3(.010,.030,.115),smoothstep(-.2,.8,r.y));
+ float q=max(dot(r,l),0.),q4=q*q*q*q;
+ c+=vec3(1.,.68,.36)*power*(q4*q*.20+q4*q4*q4*.42+pow(q,60.)*2.4);
+ c+=vec3(.9,.62,.38)*power*exp(-abs(r.y+.10)*24.)*.34;
  return c;
 }
 vec3 metal(vec3 P,vec3 N,vec3 V,float polish,float dirt){
  vec3 l=uLamp-P;float d=length(l);l/=d;
- float power=2.3/(1.+d*d/1100000.);
+ float power=1.9/(1.+d*d/900000.)*mix(1.25,.42,smoothstep(.08,.66,-V.y));
  vec3 r=reflect(-V,N);float f=pow(1.-max(dot(N,V),0.),4.);
- vec3 c=BRASS*around(r,l,power)*mix(.42,1.,polish)+BRASS*vec3(.9,.72,.55)*max(dot(N,l),0.)*power*.085;
- c+=vec3(.9,.75,.6)*around(r,l,power)*f*.5*polish;
- return mix(c,c*vec3(.16,.17,.24)+vec3(.0015,.003,.006),dirt);
+ vec3 a=around(r,l,power),c=BRASS*a*mix(.55,1.,polish)+BRASS*vec3(.9,.66,.50)*max(dot(N,l),0.)*power*.050;
+ c+=vec3(.9,.8,.7)*a*f*.5*polish;
+ return mix(c,c*vec3(.13,.15,.24)+vec3(.0012,.0030,.0075),dirt);
 }`
 export const RING_FRAG = AIR + METAL + `
 varying vec3 vP,vN,vTan; varying vec4 vFace; // across -1..1, half width, kind (0 plain, 1 engraved, 2 polished edge, 3 tooth), angle
@@ -53,17 +52,18 @@ float sign_(vec2 p,float k){
 }
 void main(){
  vec3 V=normalize(cameraPosition-vP),N=normalize(vN),T=normalize(vTan),B=cross(N,T);
- float e=-V.y+uLate,on=reached(e,.13),far=length(cameraPosition-vP);
+ float e=-V.y+uLate,on=reached(e,.17),far=length(cameraPosition-vP);
  vec3 mist=air(-V);
- if(on<.003){gl_FragColor=vec4(mist,1.);return;}
+ if(on<.004)discard;
  float s=vFace.w*uCount/6.2831853,across=vFace.x*vFace.y; // in divisions, in lengths
  float px=fwidth(s)*uArc+fwidth(across); // one picture point, in lengths
- float grime=noise(vec2(s*.33,across*.11+uLate*40.)),polish=.72+.28*noise(vec2(s*.05,vFace.y+across*1.7)),dirt=.10+.34*smoothstep(.45,.95,grime);
+ float grime=noise(vec2(s*.33,across*.11+uLate*40.)),polish=.86+.14*noise(vec2(s*.05,vFace.y+across*.9)),dirt=.06+.30*smoothstep(.5,.95,grime);
  // Each plate was set by hand and leans a hair its own way, so a highlight glides and then leaps to the next.
  float plate=floor(s/10.);vec2 lean=vec2(hash(vec2(plate,1.3)),hash(vec2(plate,7.7)))-.5;
- N=normalize(N+T*lean.x*.10+B*lean.y*.07);
+ N=normalize(N+T*lean.x*.085+B*lean.y*.05);
  if(vFace.z>.5&&vFace.z<1.5){
   float q=abs(vFace.x),w=vFace.y,fine=1.-smoothstep(.5,1.6,px/(uArc*.16));
+  N=normalize(N+B*vFace.x*.42); // the bar is a little arched, so the light runs along it in one long streak
   // raised rims and the two grooves beside them
   float rim=smoothstep(.80,.84,q),g1=exp(-pow((q-.80)*w/(px*.6+w*.014),2.)),g2=exp(-pow((q-.30)*w/(px*.6+w*.010),2.));
   N=normalize(N+B*sign(vFace.x)*(exp(-pow((q-.835)/.02,2.))*-.55));
@@ -73,9 +73,9 @@ void main(){
   float lw=uArc*.055,t1=(1.-smoothstep(lw,lw+px,near1))*step(.60,side)*step(side,.78)*fine,t5=(1.-smoothstep(lw*1.5,lw*1.5+px,near5))*step(.46,side)*step(side,.78),t10=(1.-smoothstep(lw*2.2,lw*2.2+px,near10))*step(-.78,side)*step(side,.78);
   cut=max(cut,max(t1,max(t5,t10)));
   // a sign in the middle of each tenth, in the centre field
-  float size=min(w*.20,uArc*2.6);vec2 p=vec2((fract(s/10.)-.5)*uArc*10.,across)/size;
-  float stroke=1.-smoothstep(.11,.11+px/size*1.2,sign_(p.yx*vec2(-1.,1.),plate));
-  cut=max(cut,stroke*step(max(abs(p.x),abs(p.y)),1.4)*(1.-smoothstep(.25,.8,px/size)));
+  float size=min(w*.215,uArc*1.5);vec2 p=vec2((fract(s/5.)-.5)*uArc*5.,across)/size;
+  float stroke=1.-smoothstep(.10,.10+px/size*1.1,sign_(p.yx*vec2(-1.,1.),floor(s/5.)));
+  cut=max(cut,stroke*step(max(abs(p.x),abs(p.y)),1.3)*(1.-smoothstep(.25,.8,px/size)));
   // a wave of two threads in the lower field
   float yy=(side+.55)/.17,ph=s*.6283*2.;float thread=min(abs(yy-.72*sin(ph)),abs(yy+.72*sin(ph)))*w*.17;
   cut=max(cut,(1.-smoothstep(w*.008,w*.008+px,thread))*step(abs(yy),1.)*.8*(1.-smoothstep(.15,.5,px/(w*.17))));
@@ -108,23 +108,23 @@ void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=
 export const WORLD_VERT = `
 varying vec3 vP,vN,vO; void main(){vO=position;vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`
 export const WORLD_FRAG = AIR + `
-varying vec3 vP,vN,vO; uniform float uKind,uSpin,uHaze; uniform vec3 uLight,uRingN;
+varying vec3 vP,vN,vO; uniform float uKind,uSpin,uHaze,uLit; uniform vec3 uLight,uRingN;
 float n3(vec3 p){return mix(noise(p.xy+floor(p.z)*17.3),noise(p.xy+(floor(p.z)+1.)*17.3),smoothstep(0.,1.,fract(p.z)));}
 float fbm(vec3 p){return n3(p)*.53+n3(p*2.1+3.7)*.29+n3(p*4.3+9.2)*.18;}
 void main(){
  vec3 V=normalize(cameraPosition-vP),N=normalize(vN),o=normalize(vO),L=uLight;vec3 mist=air(-V);
- float e=-V.y,on=reached(e,.11);
+ float on=smoothstep(0.,.35,uLit);if(on<.004)discard;
  float cs=cos(uSpin),sn=sin(uSpin);o=vec3(cs*o.x-sn*o.z,o.y,sn*o.x+cs*o.z);
  vec3 a;float gloss=0.;
  if(uKind<.5){ // cream and rust, and one storm
-  float lon=atan(o.z,o.x);vec2 sp=vec2(atan(sin(lon-1.35),cos(lon-1.35))*.80,(o.y+.30)*1.9);float r=length(sp),in_=exp(-r*r*16.);
-  float turn=in_*5.;vec3 w=o;w.y+=.035*sin(lon*5.+o.y*19.)*(1.-in_)+.10*in_*sin(atan(sp.y,sp.x)*2.+r*22.);
-  float warp=fbm(vec3(o.x*3.2,o.y*13.,o.z*3.2)),curl=fbm(vec3(o.x*7.+warp*3.,o.y*30.,o.z*7.+warp*2.));
-  float y=w.y*1.+(warp-.5)*.10+(curl-.5)*.030;
-  float b1=.5+.5*sin(y*15.+.6),b2=.5+.5*sin(y*37.+1.3),b3=.5+.5*sin(y*83.);
-  a=mix(vec3(.90,.76,.55),vec3(.50,.205,.085),smoothstep(.38,.86,b1));a=mix(a,vec3(.97,.89,.74),smoothstep(.55,.95,b2)*.50);a=mix(a,vec3(.34,.13,.065),smoothstep(.70,1.,b3)*.26);
-  a*=.80+.38*curl;float eye=smoothstep(.34,.20,r);a=mix(a,mix(vec3(.60,.17,.055),vec3(.93,.62,.36),.5+.5*sin(r*46.-atan(sp.y,sp.x)*2.+uT*.05)),eye*.86);a=mix(a,vec3(.97,.88,.72),exp(-pow((r-.35)/.035,2.))*.55);
-  a*=mix(1.,.55,smoothstep(.72,1.,abs(o.y)));
+  float lon=atan(o.z,o.x);vec2 sp=vec2(atan(sin(lon-1.35),cos(lon-1.35))*.78,(o.y+.34)*2.2);float r=length(sp),near=exp(-r*r*11.);
+  float drift=fbm(vec3(o.x*2.2,o.y*9.,o.z*2.2)),curl=fbm(vec3(o.x*6.+drift*5.,o.y*34.+drift*3.,o.z*6.)),shear=fbm(vec3(o.x*14.+curl*4.,o.y*62.,o.z*14.-curl*4.));
+  float y=o.y+(drift-.5)*.055+(curl-.5)*.034+near*.07*sign(sp.y)*smoothstep(0.,.3,abs(sp.y));
+  float b1=.5+.5*sin(y*18.+.9),b2=.5+.5*sin(y*41.+1.3),b3=.5+.5*sin(y*97.+2.);
+  a=mix(vec3(.84,.70,.52),vec3(.42,.19,.095),smoothstep(.45,.95,b1)*.88);a=mix(a,vec3(.93,.85,.72),smoothstep(.55,1.,b2)*.55);a=mix(a,vec3(.30,.13,.075),smoothstep(.62,1.,b3)*.30);
+  a*=.66+.40*curl+.34*shear;
+  float eye=smoothstep(.31,.22,r+(curl-.5)*.05);a=mix(a,mix(vec3(.50,.155,.065),vec3(.74,.40,.22),fbm(vec3(r*19.,atan(sp.y,sp.x)*.6+r*3.,2.))),eye*.92);a=mix(a,vec3(.92,.84,.70),exp(-pow((r-.35)/.045,2.))*.5);
+  a*=mix(1.,.50,smoothstep(.66,1.,abs(o.y)));
  }else if(uKind<1.5){ // blue with cloud
   float land=fbm(o*2.6+4.),cl=fbm(vec3(o.x*3.,o.y*6.,o.z*3.)+fbm(o*4.)*1.3);a=mix(vec3(.030,.13,.34),vec3(.06,.27,.46),land);gloss=.5;
   float k=smoothstep(.50,.68,cl);a=mix(a,vec3(.90,.92,.95),k);gloss*=1.-k;
@@ -136,17 +136,16 @@ void main(){
   float y=o.y+(fbm(vec3(o.x*2.,o.y*9.,o.z*2.))-.5)*.07;a=mix(vec3(.80,.63,.38),vec3(.60,.42,.22),.5+.5*sin(y*17.));a=mix(a,vec3(.92,.80,.58),smoothstep(.5,1.,sin(y*41.))*.4);
   float h=dot(N,uRingN);float band=exp(-pow((dot(N,uRingN)-.30)/.055,2.));a*=1.-.62*band*step(0.,h); // the shadow its ring lays on it
  }
- float q=dot(N,L),day=smoothstep(-.10,.85,q),dusk=exp(-pow((q-.03)/.13,2.)),rim=pow(1.-max(dot(normalize(vN),V),0.),3.2);
- vec3 sun=vec3(1.34,.92,.56);
+ float q=dot(N,L)-(1.-smoothstep(.1,1.,uLit))*1.25,day=smoothstep(-.06,.95,q),dusk=exp(-pow((q-.02)/.11,2.))*smoothstep(.1,.3,uLit),rim=pow(1.-max(dot(normalize(vN),V),0.),3.2);
+ vec3 sun=vec3(1.02,.74,.49);
  vec3 c=a*(day*sun+dusk*vec3(.15,.045,.014)+vec3(.007,.014,.038)*(1.+max(N.y,0.)));
  c+=sun*gloss*pow(max(dot(reflect(-V,N),L),0.),26.)*.8;
  c+=rim*(vec3(.020,.040,.105)+(uKind>.5&&uKind<1.5?vec3(.10,.26,.55):vec3(.55,.32,.15))*day*.55);
- c+=vec3(1.5,.70,.22)*burning(e)*.16;
  gl_FragColor=vec4(mix(mist,mix(c,mist,1.-exp(-length(cameraPosition-vP)*uHaze)),on),1.);
 }`
 export const DUST_FRAG = AIR + `
-varying vec3 vP,vN,vO; uniform vec3 uCentre,uLight; uniform float uBall;
-void main(){vec3 V=normalize(cameraPosition-vP);float r=length(vO.xy)/uBall,on=reached(-V.y,.11),w=fwidth(r)+.004;
+varying vec3 vP,vN,vO; uniform vec3 uCentre,uLight; uniform float uBall,uLit;
+void main(){vec3 V=normalize(cameraPosition-vP);float r=length(vO.xy),on=smoothstep(.1,.9,uLit),w=fwidth(r)+.004;
  float a=smoothstep(1.28,1.34,r)*(1.-smoothstep(2.28,2.36,r));
  a*=.34+.66*noise(vec2(r*17.,1.))*(.72+.5*noise(vec2(r*61.,4.))*(1.-smoothstep(.01,.05,w)));
  a*=1.-.90*exp(-pow((r-1.93)/.028,2.))-.45*exp(-pow((r-1.52)/.02,2.));

@@ -15,9 +15,9 @@ void main(){vec3 d=normalize(vO);vec3 c=air(d);float e=d.y,az=atan(d.x,-d.z);
  float star=exp(-r*r*900.)*step(.66,k)*(.25+.75*k2*k2);
  c+=mix(vec3(.55,.70,1.),vec3(1.,.82,.60),step(.8,k2))*star*.80*smoothstep(.03,.22,e);
  // the innermost secret: the shell of the sky is made too, in plates with thin seams of brass
- float on=reached(e+.10,.16);if(on>.002){vec2 m=vec2(atan(s.y,s.x)/6.2831853*24.,acos(clamp(s.z,-1.,1.))/3.14159*12.),w=fwidth(m);w.x=min(w.x,.2);vec2 q=abs(fract(m+.5)-.5)/max(w,vec2(1e-4));
-  float line=max(1.-smoothstep(.3,1.3,q.x),1.-smoothstep(.3,1.3,q.y));vec2 n=abs(fract(m*10.+.5)-.5)/max(w*10.,vec2(1e-4));float tick=(1.-smoothstep(.3,1.2,n.x))*(1.-smoothstep(3.,4.,q.y))+(1.-smoothstep(.3,1.2,n.y))*(1.-smoothstep(3.,4.,q.x));
-  c+=vec3(.30,.155,.050)*max(line*.55,min(tick,1.)*.5)*on*(.30+.9*exp(-e*2.2))*smoothstep(.02,.12,e);}
+ float on=reached(e+.10,.20);if(on>.002){vec2 m=vec2(atan(s.y,s.x)/6.2831853*24.,acos(clamp(s.z,-1.,1.))/3.14159*12.),w=fwidth(m);w.x=min(w.x,.2);vec2 q=abs(fract(m+.5)-.5)/max(w,vec2(1e-4));
+  float line=max(1.-smoothstep(.2,1.2,q.x),1.-smoothstep(.2,1.2,q.y)),stud=exp(-dot(q,q)*.12);
+  c+=vec3(.30,.165,.060)*(line*.30+stud*.9)*on*(.25+.9*exp(-e*2.4))*smoothstep(.02,.12,e);}
  float hills=.012+.022*noise(vec2(az*5.+3.,1.))+.010*noise(vec2(az*17.,4.));c=mix(c,vec3(.014,.024,.056)+vec3(.05,.022,.008)*uOpen*exp(-az*az*6.),(1.-smoothstep(hills-.002,hills+.002,e))*.75);
  gl_FragColor=vec4(c,1.);}`
 const FAN_VERT = `varying vec2 vQ; uniform vec3 uLamp; uniform float uLean; void main(){vec2 q=vec2(position.x*330.,-7.+position.y*520.);vQ=q;vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);vec3 up=normalize(vec3(0.,1.,0.)-right*right.y);
@@ -63,17 +63,17 @@ export function create({THREE, quality, random, seed, width, height}) {
   const MOONS = 6, rods = copies(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).rotateZ(Math.PI / 2).translate(.5, 0, 0), 4 + MOONS, new Array(4 + MOONS).fill(0)), wheels = copies(wheelGeometry(THREE, 22), 6 + MOONS, new Array(6 + MOONS).fill(0)), balls = copies(new THREE.SphereGeometry(1, 24, 16), 1 + 4 + MOONS, [0, 0, 0, 0, 0, ...new Array(MOONS).fill(1)])
   // --- the worlds ---
   const worlds = [
-    {kind: 0, size: 25, at: [-37, 101, -192], go: [1, .13, 0], slow: .25, fast: 3.3, spin: .035, light: [.12, -.80, .58], rod: 3.0, haze: .00012, star: .050, tint: [1.0, .80, .55]},
-    {kind: 3, size: 40, at: [150, 330, -760], go: [-1, .25, .1], slow: .9, fast: 4.2, spin: .06, light: [-.45, -.72, .52], rod: 3.6, haze: .00030, star: .040, tint: [1, .88, .66]},
-    {kind: 1, size: 27, at: [-118, 300, -830], go: [.5, .55, .2], slow: 1.1, fast: 5.0, spin: .09, light: [.1, -.78, .62], rod: 3.0, haze: .00026, star: .034, tint: [.62, .82, 1.15]},
-    {kind: 2, size: 11, at: [62, 118, -480], go: [-1, .10, 0], slow: .7, fast: 3.4, spin: .05, light: [-.30, -.70, .62], rod: 1.5, haze: .00026, star: .022, tint: [.9, .92, 1]},
+    {kind: 0, size: 25, at: [-37, 101, -192], go: [1, .13, 0], slow: .25, fast: 3.3, spin: .035, light: [.34, -.86, .30], rod: 3.0, haze: .00012, star: .050, tint: [1.0, .80, .55]},
+    {kind: 3, size: 40, at: [150, 330, -760], go: [-1, .25, .1], slow: .9, fast: 4.2, spin: .06, light: [-.55, -.74, .30], rod: 3.6, haze: .00030, star: .040, tint: [1, .88, .66]},
+    {kind: 1, size: 27, at: [-118, 300, -830], go: [.5, .55, .2], slow: 1.1, fast: 5.0, spin: .09, light: [.25, -.82, .36], rod: 3.0, haze: .00026, star: .034, tint: [.62, .82, 1.15]},
+    {kind: 2, size: 11, at: [62, 118, -480], go: [-1, .10, 0], slow: .7, fast: 3.4, spin: .05, light: [-.42, -.78, .36], rod: 1.5, haze: .00026, star: .022, tint: [.9, .92, 1]},
   ]
   const sphere = new THREE.SphereGeometry(1, Math.round(84 * detail), Math.round(56 * detail)); made.push(sphere)
   const starAt = new Float32Array(12), starLit = new Float32Array(4)
   for (const w of worlds) { w.arm = new V3(...w.at).sub(HUB); w.far = w.arm.length(); w.axis = w.arm.clone().cross(new V3(...w.go).normalize()).normalize(); w.home = w.arm.clone(); w.angle = 0; w.pos = new V3(); w.uSpin = {value: 0}
-    w.own = {uKind: {value: w.kind}, uSpin: w.uSpin, uHaze: {value: w.haze}, uLight: {value: new V3(...w.light).normalize()}, uRingN: {value: new V3(.34, .88, .32).normalize()}}
+    w.own = {uKind: {value: w.kind}, uSpin: w.uSpin, uHaze: {value: w.haze}, uLit: w.uLit = {value: 0}, uLight: {value: new V3(...w.light).normalize()}, uRingN: {value: new V3(.34, .88, .32).normalize()}}
     w.body = mesh(sphere, WORLD_VERT, WORLD_FRAG, {own: w.own, parent: machine}); w.body.scale.setScalar(w.size); w.body.rotation.set(.12, 0, w.kind === 0 ? -.30 : .22) }
-  const gold = worlds[1], dust = mesh(new THREE.RingGeometry(1.25, 2.4, Math.round(120 * detail), 1), WORLD_VERT, DUST_FRAG, {parent: machine, own: {uCentre: {value: gold.pos}, uLight: gold.own.uLight, uBall: {value: 1}}, transparent: true, depthWrite: false, side: THREE.DoubleSide, order: 3})
+  const gold = worlds[1], dust = mesh(new THREE.RingGeometry(1.25, 2.4, Math.round(120 * detail), 1), WORLD_VERT, DUST_FRAG, {parent: machine, own: {uCentre: {value: gold.pos}, uLight: gold.own.uLight, uBall: {value: gold.size}, uLit: gold.uLit}, transparent: true, depthWrite: false, side: THREE.DoubleSide, order: 3})
   dust.scale.setScalar(gold.size); dust.quaternion.setFromUnitVectors(new V3(0, 0, 1), gold.own.uRingN.value)
   const moons = [[0, 1.55, .15, .42, 0], [0, 2.05, .095, -.27, 2.4], [1, 2.95, .13, .22, 1.1], [2, 1.9, .22, .50, 4.0], [2, 2.7, .13, -.33, .6], [3, 2.3, .26, .6, 2.]].map(([world, reach, size, speed, phase]) => ({w: worlds[world], reach, size, speed, phase: phase + random() * .6, tilt: 1.15 + random() * .35}))
   // --- light: the planets as stars, the fan, its dust ---
@@ -110,7 +110,7 @@ export function create({THREE, quality, random, seed, width, height}) {
       worlds.forEach((w, i) => { w.angle += dt * (w.slow + (w.fast - w.slow) * open * (closing ? .6 : 1)) / w.far; w.uSpin.value += dt * w.spin * (.4 + .6 * open)
         w.pos.copy(w.home).applyAxisAngle(w.axis, w.angle); dir.copy(w.pos).normalize(); w.pos.add(HUB); w.body.position.copy(w.pos); if (i === 1) dust.position.copy(w.pos)
         starAt[i * 3] = w.pos.x; starAt[i * 3 + 1] = w.pos.y; starAt[i * 3 + 2] = w.pos.z
-        const e = (w.pos.y - eye.position.y) / w.pos.distanceTo(eye.position), lit = 1 - sat((front - e + .02) / .12); starLit[i] += ease(lit - starLit[i], 4, dt)
+        const e = (w.pos.y - eye.position.y) / w.pos.distanceTo(eye.position), lit = 1 - sat((front - e + .02) / .12); starLit[i] += ease(lit - starLit[i], 4, dt); w.uLit.value += Math.max(-dt * .6, Math.min(dt * .75, 1 - lit - w.uLit.value))
         if (!machine.visible) return
         quat.setFromUnitVectors(X, dir); put(rods, i, HUB, quat, w.far - w.size * .9, w.rod, w.rod)
         p0.copy(w.pos).addScaledVector(dir, -w.size * 1.25); quat.setFromUnitVectors(Z, dir).multiply(q2.setFromAxisAngle(Z, w.angle * 40)); put(wheels, i, p0, quat, w.size * .55, w.size * .55, w.size * .8)
