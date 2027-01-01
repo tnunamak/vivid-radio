@@ -62,17 +62,17 @@ float weaver(vec2 p){
   w *= 1. - smoothstep(.76, .85, y);
   float coat = max(abs(p.x - sway) - w, max(-p.y, p.y - .84)) * .85;
   vec2 head = p - vec2(uLean * .10, .895);
-  float d = min(coat, length(head * vec2(1.1, 1.)) - .062);
-  d = min(d, length(head - vec2(.008, .078)) - .030);
+  float d = min(coat, length(head * vec2(1.12, .96)) - .066);
+  d = min(d, length(head - vec2(-.012, .082)) - .033);
   return min(d, min(arm(p, -1., uArm.xy), arm(p, 1., uArm.zw)));
 }
 void main(){
   float aa = length(vec2(dFdx(vP.x), dFdy(vP.y))) * .7;
   vec2 to = uLampAt - vP; float ld = length(to); vec2 L = to / max(ld, .001);
   float d = weaver(vP), body = 1. - smoothstep(-aa, aa, d);
-  float rim = clamp(weaver(vP + L * .05) / .05 + .15, 0., 1.);
+  float rim = smoothstep(-.004, .020, weaver(vP + L * .024));
   float fold = .5 + .5 * sin(vP.x * 62. / (.45 + 1.1 * (1. - clamp(vP.y, 0., 1.))) + 1.);
-  vec3 col = vec3(.030, .010, .050) + vec3(.050, .012, .050) * fold * (1. - vP.y * .6);
+  vec3 col = vec3(.030, .010, .050) + vec3(.070, .016, .062) * fold * (1. - vP.y * .6);
   col += vec3(1.9, .80, .28) * rim * uLamp * (.55 / (.4 + ld));
   // The bridge: one slender bow that ends in the threads, on two fine ropes.
   float bx = vP.x / 2.3, by = -.02 - .16 * bx * bx, th = .020 * (1. - bx * bx) + .004;
@@ -136,11 +136,11 @@ const FLIGHT = PLACE + /* glsl */`
 attribute vec4 aFrom; // x, y on the cloth; side it leaves by; moment it leaves
 attribute vec2 aLook; // colour, own rhythm
 uniform float uFly;
-float when(float back){ float k = clamp((uFly - aFrom.w - back) / (6.2 + aLook.y * 1.6), 0., 1.); return k * (.35 + .65 * k); }
+float when(float back){ float k = clamp((uFly - aFrom.w - back) / (4.6 + aLook.y * 1.3), 0., 1.); return k * (.35 + .65 * k); }
 vec3 way(float k){
   float s = aFrom.z, wide = uHalf / 15., o = 1. - k;
   vec3 a = clothAt(vec2(aFrom.x * wide, aFrom.y)) + vec3(0., 0., .4);
-  vec3 b = a + vec3(-s * 4.5, 2.5 - 3. * aLook.y, 16.), c = vec3(s * (1. + 2.5 * aLook.y) * wide, 1.5 + 5. * aLook.y, -27.), d = vec3(s * 9. * wide, 3. + 6. * aLook.y, -8.);
+  vec3 b = a + vec3(-s * 3.5 + 7. * (aLook.y - .3), 3.5 - 8. * aLook.y, 20.), c = vec3(-s * (.5 + 3. * aLook.y) * wide, 2. + 3.4 * aLook.y, -30.), d = vec3(s * 9. * wide, 4. + 5. * aLook.y, -11.);
   return a * o * o * o + 3. * b * o * o * k + 3. * c * o * k * k + d * k * k * k;
 }
 `
@@ -150,12 +150,15 @@ varying float vTone, vShow, vFree;
 void main(){
   float k = when(0.), free = smoothstep(.0, .12, k);
   vec3 at = way(k), ahead = way(k + .01) - at + vec3(0., 0., 1e-4);
-  vec3 f = normalize(mix(vec3(-aFrom.z * .8, .5, .1), normalize(ahead), free));
-  vec3 up = normalize(mix(vec3(0., .2, 1.), vec3(0., 1., .55), free));
+  vec3 f = normalize(mix(vec3(-aFrom.z * .8, .5, .1), normalize(ahead * vec3(1., 1., .22) + vec3(0., .004, 0.)), free));
+  vec3 up = normalize(mix(vec3(0., .2, 1.), vec3(-.25 * aFrom.z, .42, 1.), free));
   vec3 r = normalize(cross(f, up)); up = cross(r, f);
-  float span = abs(position.x), beat = sin(uT * (5.2 + aLook.y * 2.) + aLook.y * 20. - span * 1.1);
-  float fold = (.16 + .62 * beat) * mix(.35, 1., free);
-  vec3 p = at + (r * position.x * cos(fold * .9) + up * span * sin(fold) + f * position.y) * (.62 + .16 * aLook.y) * (1. + .9 * smoothstep(.1, .7, k));
+  float span = abs(position.x), beat = sin(uT * (5.2 + aLook.y * 2.) + aLook.y * 20.);
+  // The wing bends at its elbow: the tip follows the arm a little later.
+  float a1 = (.20 + .50 * beat) * mix(.3, 1., free), a2 = (-.12 + .62 * sin(uT * (5.2 + aLook.y * 2.) + aLook.y * 20. - 1.1)) * mix(.3, 1., free);
+  float inner = min(span, .5), outer = span - inner;
+  vec2 wing = vec2(cos(a1) * inner + cos(a2) * outer, sin(a1) * inner + sin(a2) * outer);
+  vec3 p = at + (r * wing.x * sign(position.x) + up * wing.y + f * position.y) * (.66 + .16 * aLook.y) * (1. + 1.1 * smoothstep(.05, .45, k));
   vB = position.xy; vTone = aLook.x; vFree = free;
   vShow = smoothstep(0., .8, fell(aFrom.x) - aFrom.y - .6) * (1. - smoothstep(.86, .97, k)) * uOpen;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
@@ -167,9 +170,11 @@ precision highp float;
 varying vec2 vB;
 varying float vTone, vShow, vFree;
 void main(){
-  float s = vB.y * 15. + abs(vB.x) * 5., k = 1. - smoothstep(.25, .9, fwidth(s));
-  float rib = mix(.72, .45 + .6 * (.5 + .5 * sin(s * 6.2832)), k);
-  vec3 col = mix(vec3(1.05, .80, .62), hue(vTone), .35 + .65 * smoothstep(.1, .9, abs(vB.x))) * rib;
+  // Woven too: dark plum along the arm, the long feathers in one bright thread.
+  float s = vB.y * 11. + abs(vB.x) * 3., k = 1. - smoothstep(.25, .9, fwidth(s));
+  float rib = mix(.75, .42 + .66 * (.5 + .5 * sin(s * 6.2832)), k), x = abs(vB.x);
+  float arm = smoothstep(.02, .30, vB.y + .25 * x * x) * (1. - smoothstep(.9, 1.3, x)) + (1. - smoothstep(.05, .14, x));
+  vec3 col = mix(mix(vec3(1.25, .95, .74), hue(vTone), smoothstep(.1, 1.1, x)) * rib, vec3(.10, .025, .13), .85 * clamp(arm, 0., 1.) * vFree);
   gl_FragColor = vec4(col * mix(.75, 1., vFree), vShow);
 }
 `

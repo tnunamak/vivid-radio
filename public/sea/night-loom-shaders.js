@@ -140,7 +140,7 @@ void main(){
   col = mix(col, hue * (.5 + .9 * body), clamp(vPluck, 0., 1.) * (.55 + .45 * exp(-at * at)));
   // Calm behind our companion.
   float low = vUp < 0. ? (1. - .68 * exp(-vS * vS * 5.)) * (1. - uOpen * (.35 + .6 * smoothstep(.70, .97, vQ))) : 1.;
-  float a = s * vCover * vFade * (.80 + .2 * vPluck);
+  float a = s * vCover * vFade * (.80 + .2 * vPluck) * (1. - (1. - uOpen) * smoothstep(.90, .985, vQ));
   gl_FragColor = vec4(col * low, a * mix(1., low, .5));
 }
 `
@@ -210,7 +210,7 @@ vec3 land(vec2 c, float w){
   float roof = (1. - smoothstep(-w * .5, w * .5, h.y - 1.45 + abs(h.x) * .95)) * smoothstep(.62, .78, h.y);
   col = mix(col, vec3(.030, .022, .075), max(wall, roof));
   float win = (1. - smoothstep(.13, .13 + w, abs(h.x - .12))) * (1. - smoothstep(.17, .17 + w, abs(h.y - .28)));
-  col += vec3(2.6, 1.25, .36) * win + vec3(.20, .075, .018) * exp(-dot(h, h) * 1.3);
+  col += vec3(1.7, .78, .22) * win + vec3(.20, .075, .018) * exp(-dot(h, h) * 1.3);
   // Dark firs on the near hills.
   float fx = x * 1.15, id = floor(fx), tall = step(.48, noise(id * .37 + 4.)) * (.7 + 1.5 * hash(vec2(id, 3.)));
   float cone = tall - (y - r4 + .2), fir = (1. - smoothstep(cone * .24 - w * .6, cone * .24 + w * .6, abs(fract(fx) - .5))) * step(0., cone) * smoothstep(-.5, 0., y - r4 + .2);
@@ -238,7 +238,7 @@ void main(){
   float tint = .86 + .28 * hash(vec2(row, floor(vC.x * .22 + hash(vec2(row, 9.)) * 7.)));
   col *= mix(1., relief * tint, k);
   // Gold threads, here and there, glinting as the cloth breathes.
-  float gx = vC.x * .42 + hash(vec2(row, 4.)) * 9., gold = step(.84, hash(vec2(row, 21.))) * step(.62, hash(vec2(row, floor(gx)))) * sin(3.14159 * fract(gx));
+  float gx = vC.x * .42 + hash(vec2(row, 4.)) * 9., gold = step(.84, hash(vec2(row, 21.))) * step(.76, hash(vec2(row, floor(gx)))) * sin(3.14159 * fract(gx));
   float gl = pow(.5 + .5 * sin(vC.x * .55 + row * 2.1 + vFold * 2.5 + uT * .8), 9.);
   col += vec3(.85, .48, .16) * gold * (.05 + .50 * gl) * mix(.45, round_ * 1.2, k) * (.25 + .75 * smoothstep(-6., 2., vC.y));
   col *= 1. + .34 * vFold;

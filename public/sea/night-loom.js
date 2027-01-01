@@ -28,7 +28,7 @@ export function create({THREE, quality, random, seed, width, height}) {
   const WEAVER = 4.7
   const u = {
     uT: {value: 0}, uOpen: {value: 0}, uHalf: {value: 15}, uFellA: {value: BOTTOM}, uFellB: {value: BOTTOM},
-    uShX: {value: -40}, uShDir: {value: 1}, uGap: {value: 0}, uBreath: {value: 0}, uPoint: {value: new THREE.Vector3(1.4, .6, -78)},
+    uShX: {value: -40}, uShDir: {value: 1}, uGap: {value: 0}, uBreath: {value: 0}, uPoint: {value: new THREE.Vector3(4.2, 1.9, -78)},
     uPx: {value: 800}, uWave: {value: 0}, uGather: {value: 0}, uLow: {value: 0}, uLevel: {value: 0}, uLamp: {value: 1},
     uLampPos: {value: lamp}, uLampDir: {value: new THREE.Vector3(0, 0, -1)}, uFresh: {value: 0}, uFull: {value: 0}, uDim: {value: 1},
     uMoonX: {value: 3.6}, uMoonY: {value: 7.6}, uLive: {value: 0}, uSeed: {value: (seed % 997) * .013}, uFly: {value: 0},
@@ -88,14 +88,14 @@ export function create({THREE, quality, random, seed, width, height}) {
   {
     const from = new Float32Array(BIRDS * 4), look = new Float32Array(BIRDS * 2)
     for (let i = 0; i < BIRDS; i++) {
-      from.set([-10.5 + i * 1.28 + random() * .6, 14.2 - Math.abs(i - 3) * .78 + random() * .8 - (i > 7 ? .6 : 0), i % 2 ? 1 : -1, 2.5 + i * .62 + random() * .3], i * 4)
-      look.set([(i * .37 + random() * .2) % 1, random()], i * 2)
+      from.set([-10.5 + i * 1.28 + random() * .6, 14.2 - Math.abs(i - 3) * .78 + random() * .8 - (i > 7 ? .6 : 0), i % 2 ? 1 : -1, 2.2 + ((i * 4) % BIRDS) * .62 + random() * .25], i * 4)
+      look.set([(i * .37 + random() * .2) % 1, (i * .618 + random() * .15) % 1], i * 2)
     }
-    const pos = [], idx = [], chord = [[0, .42, -.50], [.34, .46, -.16], [.74, .28, -.16], [1.18, -.16, -.34]]
-    for (const s of [-1, 1]) for (let j = 0; j < 4; j++) {
+    const pos = [], idx = [], chord = [[0, .36, -.44], [.25, .46, -.24], [.5, .54, -.10], [.8, .40, -.04], [1.08, .14, -.12], [1.36, -.26, -.32]]
+    for (const s of [-1, 1]) for (let j = 0; j < chord.length; j++) {
       const b = pos.length / 3
       pos.push(s * chord[j][0], chord[j][1], 0, s * chord[j][0], chord[j][2], 0)
-      if (j < 3) idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2)
+      if (j < chord.length - 1) idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2)
     }
     const t = pos.length / 3
     pos.push(0, .82, 0, .12, .4, 0, -.12, .4, 0, 0, -.3, 0, .24, -.95, 0, -.24, -.95, 0); idx.push(t, t + 1, t + 2, t + 3, t + 4, t + 5)
@@ -137,7 +137,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     u.uShX.value = pass < 0 ? -reach : dir * lerp(-reach, reach * 1.25, run)
     const sx = u.uShX.value, e = sx / u.uHalf.value, mouth = Math.sin(Math.PI * clamp(passT * 1.05))
     const first = age >= 0 ? Math.exp(-Math.max(0, age - .6) * 1.1) : 0
-    u.uGap.value = u.uOpen.value * ((pass < 0 ? 0 : mouth * (1.6 + 1.4 * first)) + 5.5 * first * ease(age / .6))
+    u.uGap.value = u.uOpen.value * ((pass < 0 ? 0 : mouth * (1.6 + 1.4 * first)) + 9 * first * ease(age / .5))
     u.uShuttle.value.set(sx, lerp(from, to, .5) + 2.5 * e * e + 1.5 + .5 * mouth, -62 + 13 * e * e)
     shTilt.value = dir * (.05 + .04 * Math.sin(passT * 3.1)) + 5 * e / u.uHalf.value * .6
     const flying = held && pass >= 0 && passT < .995
