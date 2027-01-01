@@ -30,9 +30,8 @@ const LIKES = {quiet: h => h.loud < .45, loud: h => h.loud > .6, gather: h => h.
 const EARLY = 16, LATEST = 5, TAKEN = 20 // seconds before the moment in which it may come (it needs four to appear), and how far a moment has to be from what fills the picture
 /** The great moment a guest comes for: of those to come in this song that are free, the one nearest to `want`. Or null. */
 export function momentOf(water, t, want, ends = Infinity) {
-  const cues = water.cues ?? [], fall = water.dive?.next ?? null; let second = null, best = null
-  if (fall !== null) for (const c of cues) if (c.size > .8 && Math.abs(c.t - fall) > 60 && !(second?.size >= c.size)) second = c // as dive.js chooses it
-  const taken = c => [fall, second?.t, water.plane?.at, water.song?.next].some(x => x != null && Math.abs(x - c.t) < TAKEN)
+  const cues = water.cues ?? [], falls = water.dive?.plan ?? []; let best = null
+  const taken = c => [...falls, water.plane?.at, water.song?.next].some(x => x != null && Math.abs(x - c.t) < TAKEN)
   for (const c of cues) if (c.t > t + LATEST && c.t < ends - 6 && !taken(c) && !(best && Math.abs(best.t - want) <= Math.abs(c.t - want))) best = c
   return best
 }
