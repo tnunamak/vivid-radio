@@ -9,9 +9,9 @@ const {abs, max, min, hypot, sin, cos, floor} = Math, dt = 1 / 60
 // where a head is, by the words of the shader itself
 function reader(lamp) {
   const flame = lamp.object.children[3], code = flame.material.vertexShader, arms = flame.geometry.attributes.arm
-  const fly = new Function("id", "t", "up", "arm", "uBand", "h1", "mix", "smoothstep", "min", "vec3", "sin", "cos", code.match(/vec3 fly\(float id,float t(?:,float up)?\)\{([^}]*)\}/)[1].replace(/\bfloat /g, "let "))
+  const fly = new Function("id", "t", "up", "arm", "uFlames", "h1", "mix", "smoothstep", "min", "vec3", "sin", "cos", code.match(/vec3 fly\(float id,float t(?:,float up)?\)\{([^}]*)\}/)[1].replace(/\bfloat /g, "let "))
   const h1 = a => { const x = sin(a * 91.7 + 3.1) * 4375.85; return x - floor(x) }, mix = (a, b, x) => a + (b - a) * x, smoothstep = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
-  return i => { const h = flame.material.uniforms.uHome.value[i], arm = {x: arms.getX(i), y: arms.getY(i), z: arms.getZ(i)}, k = smoothstep(0, 1, h.x), b = flame.material.uniforms.uBand?.value ?? {x: 0, y: 0}
+  return i => { const h = flame.material.uniforms.uHome.value[i], arm = {x: arms.getX(i), y: arms.getY(i), z: arms.getZ(i)}, k = smoothstep(0, 1, h.x), b = flame.material.uniforms.uFlames?.value ?? {x: 0, y: 0}
     const a = [cos(arm.x) * 11.7 * arm.y, arm.z + 5.27 * arm.y, sin(arm.x) * 11.7 * arm.y], f = fly(i, h.y, h.w, arm, b, h1, mix, smoothstep, min, (x, y, z) => [x, y, z], sin, cos); return a.map((x, j) => mix(x, f[j], k)) }
 }
 const seeds = s => () => { s = s * 16807 % 2147483647; return s / 2147483647 }
@@ -22,7 +22,7 @@ function play({seconds = 30, level = .8, kicks = true, snares = true, release = 
   for (let n = 0; n < seconds * 60; n++) { k = kicks && KICKS.has(n) ? 1 : k * .9; s = snares && SNARES.has(n) ? 1 : s * .86; const a = n - release, big = release >= 0 && a >= 0 ? min(.4, .18 + a * .02) * max(0, 1 - a / 130) : 0, before = release >= 0 && gather ? max(0, 1 - abs(a) / 100) * .6 : 0
     lamp.step({dt, life: .5, music: {level: n > calm ? .1 : level, hitKick: k, hitSnare: s, release: big, gather: before, hush: max(hush, before * .7, n > calm ? .8 : 0)}}); lamp.draw()
     const pos = u.uHome.value.map((_, i) => at(i)), home = u.uHome.value.map((h, i) => ({x: h.x, y: h.y, z: h.z, v: h.y - (rows.at(-1)?.home[i].y ?? 0)})), moved = was ? pos.map((p, i) => hypot(...p.map((x, j) => x - was[i][j]))) : pos.map(() => 0); was = pos
-    rows.push({pos, home, moved, glass: [...u.uChime?.value ?? [0]], band: u.uBand?.value.clone() ?? {x: 0, y: 0}, clock: home.map(h => h.y)}) }
+    rows.push({pos, home, moved, glass: [...u.uChime?.value ?? [0]], band: u.uFlames?.value.clone() ?? {x: 0, y: 0}, clock: home.map(h => h.y)}) }
   lamp.dispose(); return rows
 }
 const gone = row => row.home.filter(h => h.x > .05).length, sum = (rows, from, to, f) => { let s = 0; for (let n = from; n < to; n++) s += f(rows[n]); return s }
