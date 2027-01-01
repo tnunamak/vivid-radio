@@ -3,23 +3,26 @@
 // gives way, and closes behind us. On its other side hangs another medium, and what hung small on this side stands there tall.
 //
 // The skin comes to the lead, not the lead to the skin: only its distance is planned, so the touch falls on the music wherever we swim.
+// It opens on the music or not at all. On a release it opens with it. Elsewhere it waits, stretched, for the next stroke of the drum. Whoever
+// keeps it waiting before it sets out makes it hurry, and past LATE it leaves that place in the song to others and looks for a later one.
+// The drum moves the skin: it spreads toward us by a push with every stroke, and shivers. The snare moves what grows on it. Only the moment itself
+// throws the ring through it, tears it and lets the giants on the other side shoot up.
 // water.plane.light = {night, white, gold, violet}, the shares that light the whole picture while one goes through, or null: then those of water.medium
 // water.plane = {active, phase, at (seconds of frame.t when it gives way), call(t), cover(eye, p): how much of what is at p the skin takes from the eye, 0..1}
-import {firstView} from "./cues.js"
 import {coverOf, createSkin} from "./geometry-plane-skin.js"
 
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }, mix = (a, b, k) => a + (b - a) * k
-const BEFORE = 14, TOUCH = 3.3, AFTER = 15, BELL = 1.9, NAMES = ["night", "white", "gold", "violet"], OTHER = {night: "white", white: "night", gold: "violet", violet: "white"}
+const BEFORE = 14, LATE = 9, TOUCH = 3.3, AFTER = 15, HOLD = 1.2, BELL = 1.9, RING = 1.5, NAMES = ["night", "white", "gold", "violet"], OTHER = {night: "white", white: "night", gold: "violet", violet: "white"}
 
 export function createPlane(ctx) {
   const {THREE, water, random} = ctx, V = THREE.Vector3, skin = createSkin(ctx), own = skin.own
   const roll = (random() < .5 ? -1 : 1) * (.38 + random() * .2), hand = random() < .5 ? -1 : 1
-  const first = firstView()
-  let crossing = null
-  const pub = water.plane = {active: false, phase: null, get at() { return crossing?.t ?? null }, call(t) { first.clear(); chosen = true; crossing = {t} }, cover: (eye, p) => skin.object.visible ? coverOf(own, water.uniforms, eye, p) : 0}
+  let crossing = null // {t, free}: free = no release falls there, so it waits for the drum
+  const pub = water.plane = {active: false, phase: null, get at() { return crossing?.t ?? null }, call(t) { chosen = true; crossing = {t} }, cover: (eye, p) => skin.object.visible ? coverOf(own, water.uniforms, eye, p) : 0}
   const ready = ctx.prepare?.(skin.object, t => pub.at === null ? 20 : Math.min(20, Math.max(0, pub.at - BEFORE - t)))
   const N = new V(1, 0, 0), X = new V(), Y = new V(), to = new V(), axis = new V(), right = new V(), eye = new V(), foot = new V(), was = new V(), move = new V(), UP = new V(0, 1, 0), turn = new THREE.Quaternion()
-  let list = water.cues, since = 0, ask = .3, chosen = false, used = false, begun = false, crossed = false, given = null, eased = null, old = null, next = null, back = 0, touchDepth = 0, healed = 0, turned = 0, wound = 0, eyeSide = 1, spring = {y: 0, v: 0}
+  let list = water.cues, since = 0, ask = .3, chosen = false, used = false, begun = false, crossed = false, given = null, eased = null, old = null, next = null, back = 0, touchDepth = 0, healed = 0, turned = 0, wound = 0, spring = {y: 0, v: 0}, set = -BEFORE, open = false, spread = 0, goal = 0, quiet = 9
+  const drum = {y: 0, was: 0}, snare = {y: 0, was: 0}
 
   // Where the lead stands against the resting skin, metres on our side, u seconds from the moment it gives way.
   const gap = u => u < -TOUCH ? BELL + 44 * Math.pow(Math.min(1, (-TOUCH - u) / (BEFORE - TOUCH)), 1.25) : u < 0 ? BELL - 5.6 * (1 - Math.pow(1 - (u + TOUCH) / TOUCH, 1.7)) : BELL - 5.6 - 1.1 * u - .42 * u * u - .035 * u * u * u
@@ -33,13 +36,15 @@ export function createPlane(ctx) {
     if (!begun) N.copy(to); else { const a = N.angleTo(to), most = dt * mix(.32, .05, ss(-TOUCH - 3, -TOUCH, u)); if (a > 1e-4) N.lerp(to, Math.min(1, most / a)).normalize() }
   }
   const frame3 = () => { if (!begun) X.crossVectors(UP, N).normalize(); else X.addScaledVector(N, -X.dot(N)).normalize(); Y.crossVectors(N, X) }
+  // A stroke is the moment a hit begins. What it moves is there within three steps and lets go over a third of a second.
+  const strike = (o, hit, dt) => { const now = hit > .35 && hit > o.was + .2; if (now) o.to = ctx.reduced ? 0 : hit; o.was = hit; o.to = (o.to ?? 0) * Math.exp(-dt * 6.5); o.y += (o.to - o.y) * Math.min(1, dt * (o.to > o.y ? 32 : 12)); return now }
   // Where in the song: on a release that no other wonder has taken, or else shortly before one, or else in the first room there is.
   const choose = now => {
     const cues = (water.cues ?? []).filter(c => c.t > now), big = water.dive?.next ?? null, fly = water.song?.next ?? null, last = Math.max(0, ...cues.map(c => c.t)); if (!cues.length) return null
     const falls = big === null ? [] : [big, ...cues.filter(c => c.size > .8 && Math.abs(c.t - big) > 60).map(c => c.t)]
     const free = x => x >= Math.max(since + 18, now + BEFORE + .1) && falls.every(d => x <= d - 18 || x >= d + 26) && (fly === null || x <= fly - 13 || x >= fly + 24)
-    let best = null, most = 0; const offer = (x, worth, when) => { if (free(x) && worth > most) { best = when ?? {t: x}; most = worth } }
-    for (const c of cues) { offer(c.t, 2 + c.size, c); offer(c.t - 18, 1 + c.size, {get t() { return c.t - 18 }}) }
+    let best = null, most = 0; const offer = (x, worth, when) => { if (free(x) && worth > most) { best = when ?? {t: x, free: true}; most = worth } }
+    for (const c of cues) { offer(c.t, 2 + c.size, c); offer(c.t - 18 - HOLD, 1 + c.size, {get t() { return c.t - 18 - HOLD }, free: true}) }
     for (let x = Math.ceil(Math.max(since + 18, now + BEFORE + .1)); x < last && !best; x++) offer(x, .5)
     return best
   }
@@ -53,19 +58,25 @@ export function createPlane(ctx) {
       // A dive can take us elsewhere while the skin is still closing behind
       // us. Leave both sides there, even if a new song starts on this step.
       if (water.dive?.covered) { eased = null; if (pub.active) finish() }
-      if (water.cues !== list) { list = water.cues; if (!pub.active) { first.clear(); chosen = used = begun = crossed = false; healed = 0; crossing = null; since = t; ask = t + .3 } }
+      if (water.cues !== list) { list = water.cues; if (!pub.active) { chosen = used = begun = crossed = false; healed = 0; crossing = null; since = t; ask = t + .3 } }
       if (!chosen && t > ask) { chosen = true; crossing = choose(t); if (pub.at === null) { chosen = false; ask = t + 2 } }
       if (eased && !pub.active) { back += dt / 45; if (back >= 1) eased = null; else { const w = water.plane.director = wish(); water.setMedium(...eased.map((x, i) => mix(x, w[i], ss(0, 1, back)))) } }
       const taken = !!(water.portal?.active || water.portal?.k > 0 || water.dive?.active || water.dive?.k > 0)
       if (pub.at === null || used) { skin.object.visible = false; return }
-      const at = begun ? pub.at : first.start(crossing, t, BEFORE, ready)
-      if (at === null) return
-      const u = t - at
-      if (!begun && (taken || water.match?.on || water.portal?.waits || u > -BEFORE + 1)) { chosen = false; crossing = null; ask = t + 1; return } // someone else has the picture: look again later
+      const hit = strike(drum, music.hitKick ?? 0, dt); strike(snare, music.hitSnare ?? 0, dt)
+      if (!begun) {
+        const left = pub.at - t; if (left > BEFORE) return
+        if (left < LATE) { chosen = false; crossing = null; ask = t + 1; return } // too late to come near by then: look for a later place
+        if (taken || water.match?.on || water.portal?.waits || ready?.() === false) return // someone else has the picture, or it does not stand yet
+        set = -left; spread = goal = 0; open = false; quiet = 9
+      }
+      const real = t - pub.at
+      if (!open && real >= 0 && (!crossing.free || hit || real >= HOLD)) { open = true; crossing = {t: crossing.free ? t : pub.at} } // elsewhere than on a release it waits, stretched, for the drum
+      const u = open ? t - pub.at : real < -TOUCH ? -TOUCH - (BEFORE - TOUCH) * (real + TOUCH) / (set + TOUCH) : Math.min(real, -1e-4) // the way here in its own time: one that set out late hurries
       if (begun && taken && !crossed && u < -TOUCH - 4) return finish()
       eye.copy(camera.position)
       if (u < -.4) aim(camera, lead, u, dt); frame3(); pub.active = true
-      if (!begun) { crossing = {t: at}; begun = true; turned = 0; was.copy(lead.position); old = wish(); const top = NAMES[old.indexOf(Math.max(...old))]; next = NAMES.map(n => n === OTHER[top] ? .46 : n === (OTHER[top] === "white" ? "gold" : OTHER[top] === "night" ? "violet" : "night") ? .54 : 0) }
+      if (!begun) { crossing = {t: pub.at, free: crossing.free}; begun = true; turned = 0; was.copy(lead.position); old = wish(); const top = NAMES[old.indexOf(Math.max(...old))]; next = NAMES.map(n => n === OTHER[top] ? .46 : n === (OTHER[top] === "white" ? "gold" : OTHER[top] === "night" ? "violet" : "night") ? .54 : 0) }
       move.subVectors(lead.position, was); was.copy(lead.position); own.uQ.value.x += move.dot(X); own.uQ.value.y += move.dot(Y)
       const h = gap(u); foot.copy(lead.position).addScaledVector(N, -h)
       { // the lens does not pass a skin that is still whole: it waits on our side, and goes through as the hole opens
@@ -76,15 +87,17 @@ export function createPlane(ctx) {
       // It shrinks back a little before it is touched, then is carried along, then lets go and swings.
       const push = u < 0 ? Math.max(.95 * ss(11, 2.4, h), BELL - h) : 0
       if (u < 0) { spring.y = push; spring.v = 0; touchDepth = push } else for (let i = 0; i < 2; i++) { spring.v += (-spring.y * 9 - spring.v * 2.1) * dt / 2; spring.y += spring.v * dt / 2 }
-      const open = ss(-.2, 1.7, u), lens = ss(6, 2.4, Math.abs(he)); if (he < -2.6) healed += dt / 3.2
-      wound = Math.max(3.5 * open * (1 - ss(0, 1, healed)), 4.2 * lens * ss(-.2, .5, u)) // it opens, it never appears
-      const slide = ss(-.2, .6, u) * ss(7, 2.8, he); own.uHole.value.set(ex * slide, ey * slide, wound, u < 0 ? 0 : 1)
-      own.uPress.value.set(spring.y, 1.9 + .28 * Math.max(0, spring.y), 0, 0); own.uRing.value.set(Math.max(0, u), u < 0 ? 0 : 1, 0, 0)
+      const torn = open ? 1 - Math.exp(-6 * u) * (1 + 6 * u) : 0, lens = ss(6, 2.4, Math.abs(he)); if (he < -2.6) healed += dt / 3.2
+      wound = Math.max(3.5 * torn * (1 - ss(0, 1, healed)) * (1 + .09 * drum.y), 4.2 * lens * torn) // it opens, it never appears
+      const slide = ss(0, .6, u) * ss(7, 2.8, he); own.uHole.value.set(ex * slide, ey * slide, wound, u < 0 ? 0 : 1)
+      own.uPress.value.set(spring.y + .55 * drum.y * (1 - torn), 1.9 + .28 * Math.max(0, spring.y) + .5 * drum.y, 0, 0); own.uRing.value.set(Math.max(0, u) * 2.2, open ? RING : 0, 0, 0)
       own.uTail.value.copy(lead.forward).normalize(); own.uAxisN.value.copy(N); own.uAxisX.value.copy(X); own.uAxisY.value.copy(Y); own.uFoot.value.copy(foot); own.uEyeFoot.value.set(ex, ey, he, 0)
       // It spreads from its horizon to our feet, and goes the same way.
-      const reach = u < 4 ? .005 * Math.pow(900, ss(-BEFORE + 1.6, -6.6, u)) : .005 * Math.pow(900, 1 - ss(AFTER - 7.5, AFTER - .8, u)); own.uReach.value = reach
+      // With a drum it comes by pushes, and lies still between them. Without one it glides.
+      quiet = hit ? 0 : quiet + dt; const plan = x => ss(-BEFORE + 1.6, -6.6, x); if (hit) goal = Math.max(goal, plan(u + .9)); else if (quiet > 1.1 || u > -6.6) goal = Math.max(goal, plan(u)); spread += (goal - spread) * Math.min(1, dt * 7)
+      const reach = .005 * Math.pow(900, u < 4 ? spread : 1 - ss(AFTER - 7.5, AFTER - .8, u)); own.uReach.value = reach
       own.uLine.value = u < 4 ? ss(-BEFORE, -BEFORE + 2.2, u) * (1 - ss(-9.5, -6.5, u)) : ss(AFTER - 5, AFTER - 2.5, u) * (1 - ss(AFTER - 1.4, AFTER, u))
-      own.uTall.value = ss(-1.2, 3.2, u); own.uBeat.value = music.low ?? 0; own.uGrow.value = ss(-8, -3, u); own.uSlack.value = ss(-.1, 1.5, u)
+      own.uTall.value = open ? Math.max(0, 1 - Math.exp(-1.6 * u) * (ctx.reduced ? 1 + 1.6 * u : Math.cos(2.6 * u))) * (1 + .05 * snare.y) : 0; own.uBeat.value = (music.low ?? 0) + 5 * drum.y; own.uGrow.value = ss(-8, -3, u) * (1 + .4 * snare.y); own.uSlack.value = ss(-.1, 1.5, u)
       skin.object.visible = true; own.uSide.value = he > 0 ? 0 : 1
       // Two media. The change of light runs a little behind the skin while it still holds the lead.
       const shut = u > -7, d = -foot.dot(N) + (u < 0 ? spring.y + 3 : (touchDepth + 3) * (1 - ss(0, .9, u))) - Math.max(0, he + 1) * ss(-.1, 1.3, u) // through the wound the other medium floods out to meet the lens

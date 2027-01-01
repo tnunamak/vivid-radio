@@ -154,7 +154,7 @@ for (const [change, by] of [["seek back", 45], ["seek forward", -5], ["pause", 8
       assert.deepEqual([water.plane.active, dive.water.dive.active], [false, false])
       shift(water); shift(dive.water)
       ready = true; frame.t += frame.dt; plane.step(frame); dive.step(21.5 + frame.dt); building.step(frame)
-      assert.deepEqual([water.plane.active, dive.water.dive.active], [by < 0, false], "a moved approach must wait. An expired crossing may start late, a fall never does")
+      assert.deepEqual([water.plane.active, dive.water.dive.active], [false, false], "a moved approach must wait, and one whose moment is too near leaves it alone")
       assert.equal(water.song.next, by === null ? undefined : 70 + by, "the flight follows its own release while the ribs are hidden")
       assert.ok(water.song.arches.length, "the song keeps building while hidden")
       if (by > 0) {
