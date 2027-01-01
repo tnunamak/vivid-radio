@@ -16,7 +16,7 @@ float turn(float u,float k){ float shelf=step(1.5,where.w),outer=min(where.w,1.)
   float closed=mix(mix(1.25,.10,smoothstep(0.,.20,u)),-.30,smoothstep(.2,1.,u))-.085*(1.-outer)+uBreath*.035*sin(u*5.+where.x*2.);
   float far=u*u; float open=mix(bend.x,bend.y,smoothstep(0.,1.,u))+(.25+.75*outer*(1.-shelf))*.55*far*far;
   float kk=smoothstep(0.,1.,clamp(k*1.55-.55*u,0.,1.));
-  open+=uLate*(.10*u+.05)*(1.-where.w)+uSway*(.055*sin(uTime*.55+bend.w*6.28-u*2.6)+.035*sin(uTime*.91+bend.w*17.-u*4.))*u;
+  open+=uLate*(.07*u+.04)*(1.-shelf)+uSway*(.055*sin(uTime*.55+bend.w*6.28-u*2.6)+.035*sin(uTime*.91+bend.w*17.-u*4.))*u;
   return mix(closed,open,kk)-.55*far*kk*(1.-kk);
 }
 void main(){
@@ -50,10 +50,9 @@ void main(){
   // threads of the cloth: long fine lines, each fading out where it would be finer than a point of the picture
   float fw=max(fwidth(w),1e-4),c1=w*34.+own*90.,c2=w*90.+own*50.;
   float l1=vn(vec2(c1,s*5.+own*7.))-.5,l2=vn(vec2(c2,s*9.))-.5; l1*=1.-ss(.25,.9,fw*34.);l2*=1.-ss(.25,.9,fw*90.);
-  float fold=sin(w*(7.+5.*own)+own*30.+1.4*vn(vec2(s*3.,own*9.)))*.5+sin(w*15.+own*11.+s*2.)*.25;
   float ribs=cos(w*18.85)*.5+.5; ribs*=ribs;
   vec3 side=normalize(cross(N,T)); vec3 n=normalize(N+side*(cos(w*(7.+5.*own)+own*30.)*.16*(1.-outer*.4)+(l1*.5+l2*.35)+outer*.42*sin(w*18.85)*(1.-ss(.5,1.3,fw*18.))));
-  float rib=exp(-sq(w/.045))*(1.-ss(.75,1.,s)),thin=ss(.30,1.,aw),hem=ss(.80,1.,aw+.10*l1)*(.35+.65*vn(vec2(s*7.+own*30.,w*2.)));
+  float rib=exp(-sq(w/.045))*(1.-ss(.75,1.,s)),thin=ss(.30,1.,aw),hem=ss(.80,1.,aw+.10*l1)*(.35+.65*(.5+.3*sin(s*19.+own*30.+w*2.)+.2*sin(s*43.+own*70.)));
 
   // the light in the heart
   vec3 to=vec3(0.,uHeartY,0.)-vP; float d=length(to); to/=d; float fall=1./(1.+sq(d/2.9)*(.6+.4*d/2.9)),ndl=dot(n,to);
@@ -63,7 +62,7 @@ void main(){
   float deep=ss(.0,.16,s);
 
   vec3 pearl=mix(vec3(.66,.86,.46),vec3(.92,.90,.86),ss(.05,.50,s)); pearl=mix(pearl,vec3(.98,.50,.66),ss(.45,1.,s)*(.30+.6*own));
-  vec3 rose=mix(vec3(.50,.20,.20),vec3(.56,.24,.30),ss(.2,.8,s)); rose=mix(rose,vec3(.52,.34,.16),.55*ss(.35,.8,vn(vec2(w*2.+own*20.,s*4.))));
+  vec3 rose=mix(vec3(.50,.20,.20),vec3(.56,.24,.30),ss(.2,.8,s)); rose=mix(rose,vec3(.52,.34,.16),.55*ss(.35,.8,(.5+.3*sin(w*3.+own*20.+s*7.)+.2*sin(s*17.-w*4.+own*50.))));
   vec3 skin=mix(pearl,rose,outer);
   vec3 near=vec3(1.,.80,.50),mid=vec3(1.,.90,.84),cold=vec3(.30,.40,1.); vec3 glow=mix(mix(near,mid,ss(1.,4.,d)),cold,ss(3.6,9.,d)*.85); glow=mix(glow,vec3(1.,.50,.46),outer*.70*(1.-ss(5.,11.,d)*.5));
 
@@ -94,7 +93,7 @@ void main(){
 }`
 
 /** Strips of cloth as one drawing: those from `from` up to `to` of the list: {a, L, W, kind, from, to, turn, own, r, y}. */
-export function petals(THREE, list, from, to, along = 34, across = 10) {
+export function petals(THREE, list, from, to, along = 28, across = 8) {
   const g = new THREE.InstancedBufferGeometry(), at = [], index = [], n = across + 1
   for (let j = 0; j <= along; j++) for (let i = 0; i <= across; i++) at.push(i / across * 2 - 1, j / along, 0)
   for (let j = 0; j < along; j++) for (let i = 0; i < across; i++) { const p = j * n + i; index.push(p, p + 1, p + n, p + 1, p + n + 1, p + n) }
