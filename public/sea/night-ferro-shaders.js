@@ -4,7 +4,8 @@
 import {HER} from "./night-her.js"
 export const SCALE = .75
 // The pool as it stands in the sea: a disc within the rim. With `open` it flows over the rim and out to the horizon, and afterwards it draws in again
-const DISC = `float disc(vec2 p){float m=max(1.-uOpen,.01),R=25.7/(m*m*m);return 1.-smoothstep(R*.985,R,length(p));}`
+const DISC = `float spread(float y){return mix(smoothstep(0.,2.5,y),1.,smoothstep(.6,1.,uOpen));}// what lies past the rim is gone before the lens sinks through it
+float disc(vec2 p,float y){float m=max(1.-uOpen,.01),R=25.7/(m*m*m),l=length(p);return max(1.-smoothstep(25.3,25.7,l),(1.-smoothstep(R*.985,R,l))*spread(y))*step(.02,y);}`
 export const SKY = `uniform float uSun,uGlow,uT,uLamp,uOpen;uniform vec3 uLampAt;
 vec3 sky(vec3 d,float soft,float line){// soft: sky per pixel
  float y=abs(d.y),toward=-d.z/max(length(d.xz),1e-4),face=.5+.5*toward,az=.2+.8*face*face*face;
@@ -57,7 +58,7 @@ void main(){
  float d=length(vW-vEye);c=mix(c,vec3(.085,.04,.085)*(.35+.65*uSun),(1.-exp(-d*.0032))*(1.-.6*vS)*mix(.12,1.,uOwn));
  float alpha=smoothstep(.015,.225,vW.y);
 #if FLIP
- float ey=-vEye.y;alpha*=disc(mix(vEye.xz,vW.xz,ey/max(ey+vW.y,.001)))*step(.02,ey)*mix(1.,exp(-vW.y*.18),1.-uOpen)*mix(1.,.16,smoothstep(.24,.50,(ey+vW.y)/max(length(vec3(vW.x-vEye.x,ey+vW.y,vW.z-vEye.z)),.1)));/* seen from high above, dark water mirrors little */c*=.52*exp(-vW.y*.029);
+ float ey=-vEye.y;alpha*=disc(mix(vEye.xz,vW.xz,ey/max(ey+vW.y,.001)),ey)*mix(1.,exp(-vW.y*.18),1.-uOpen)*mix(1.,.16,smoothstep(.24,.50,(ey+vW.y)/max(length(vec3(vW.x-vEye.x,ey+vW.y,vW.z-vEye.z)),.1)));/* seen from high above, dark water mirrors little */c*=.52*exp(-vW.y*.029);
 #endif
  if(alpha<.03)discard;gl_FragColor=vec4(c*alpha,alpha);
 }`
@@ -73,7 +74,7 @@ void main(){
   float t=cameraPosition.y/max(1e-4,-d.y);vec2 p=cameraPosition.xz+d.xz*t;float near=1./(1.+t*.016);
   vec2 s=ringSlope(p/${SCALE})*near+vec2(0.,.0026*sin(p.y*.44+uT*.5+.8*sin(p.x*.147+uT*.17)))*near;
   r=normalize(vec3(d.x-.6*s.x,max(.0004,-d.y+2.*dot(s,normalize(d.xz+1e-5))),d.z));dim=(.34+.66*pow(max(1.+d.y,0.),5.))*.9;
-  al=max(disc(p),al)*step(.02,cameraPosition.y);// its own disc first, the rest of the water with the sky;none from under it
+  al=max(disc(p,cameraPosition.y),al*spread(cameraPosition.y)*step(.02,cameraPosition.y));// its own disc first, the rest of the water with the sky;none from under it
 }
  if(al<.004)discard;vec3 c=sky(r,px*.5+(d.y<0.?.004:0.),.012);float a=atan(d.x,-d.z),y=abs(r.y);
  float bank=vn(vec2(a*3.+uT*.006,y*26.))*.6+vn(vec2(a*8.-uT*.01,y*60.))*.4;c*=.8+.55*smoothstep(.35,.75,bank)*exp(-y*3.);
@@ -82,7 +83,7 @@ void main(){
  gl_FragColor=vec4(c*dim*al*uDusk,al);
 }`
 // The jetty, and who stands at its end; drawn once more upside down for the pool.
-export const SOLID_VS = `attribute vec2 aKind;varying vec3 vW,vN;varying vec2 vK;uniform float uT,uOpen;void main(){vec3 p=position;bool wood=abs(aKind.x)<.5;if(modelMatrix[1][1]<0.&&wood)p.x=clamp(p.x,-.8,.8);p.x+=aKind.y*.16*sin(uT*.9+p.y*1.4);p.z+=aKind.y*.1*sin(uT*.7);vec4 w=modelMatrix*vec4(p,1.);if(aKind.x>2.5)w.y-=1.5*smoothstep(0.,.3,uOpen);if(w.y<0.&&aKind.x<2.5){float d=-w.y;w.x+=.10*d*sin(w.z*.9+uT*1.1);}// the pool holds the jetty as one dark shape that wavers
+export const SOLID_VS = `attribute vec2 aKind;varying vec3 vW,vN;varying vec2 vK;uniform float uT,uOpen;void main(){vec3 p=position;bool wood=abs(aKind.x)<.5;if(modelMatrix[1][1]<0.&&wood)p.x=clamp(p.x,-.8,.8);p.x+=aKind.y*.16*sin(uT*.9+p.y*1.4);p.z+=aKind.y*.1*sin(uT*.7);vec4 w=modelMatrix*vec4(p,1.);if(aKind.x>2.5)w.y-=1.5*smoothstep(0.,.3,uOpen)*mix(smoothstep(0.,2.5,cameraPosition.y),1.,smoothstep(.6,1.,uOpen));if(w.y<0.&&aKind.x<2.5){float d=-w.y;w.x+=.10*d*sin(w.z*.9+uT*1.1);}// the pool holds the jetty as one dark shape that wavers
 vW=w.xyz;vN=mat3(modelMatrix)*normal;vK=aKind;gl_Position=projectionMatrix*viewMatrix*w;}`
 export const SOLID_FS = `varying vec3 vW,vN;varying vec2 vK;
 ${SKY}${HER}${DISC}
@@ -90,9 +91,10 @@ void main(){vec3 n=normalize(vN),V=normalize(cameraPosition-vW);bool under=vW.y<
  vec3 base=vK.x>1.5?vec3(.17,.020,.022):vK.x>.5?vec3(.3,.16,.1):vec3(.04,.03,.034);float rim=1.-abs(dot(n,V));rim*=rim;
  vec3 c=base*(vec3(.05,.07,.15)*(.6+.4*n.y)+vec3(2.6,1.25,.42)*uLamp*max(.34+.66*dot(n,to),0.)/(1.+l*l*.53))+her(w,n)*(abs(vK.x)<.5?vec3(.13,.115,.12):vec3(.40,.36,.34))+vec3(.55,.19,.13)*rim*max(n.y*.5+.5,0.)*.3*exp(-l*.147);
  bool wood=abs(vK.x)<.5;if(under&&wood)c=vec3(.006,.005,.014);
- if(vK.x>2.5){if(vW.y<0.&&cameraPosition.y>.02&&disc(mix(cameraPosition.xz,vW.xz,cameraPosition.y/(cameraPosition.y-vW.y)))>.5)discard;// under the pool nobody sees it
+ float al=1.,ey=cameraPosition.y;
+ if(vK.x>2.5){if(vW.y<0.&&ey>.02)al-=disc(mix(cameraPosition.xz,vW.xz,ey/(ey-vW.y)),ey);if(al<.004)discard;// under the pool nobody sees it
   vec3 nn=dot(n,V)<0.?-n:n,R=reflect(-V,nn);float edge=1.-max(dot(nn,V),0.),e4=edge*edge;e4*=e4;c=sky(R,.03+min(.3,fwidth(R.y)),.02)*(.30+.70*e4)*mix(.07,1.,smoothstep(-.25,.08,R.y))+vec3(1.,.40,.14)*(e4*.34+exp(-abs(R.y-.05)*30.)*.20)*smoothstep(-6.,.2,vW.y)+vec3(.003,.004,.011)+her(vW,nn)*vec3(.16,.15,.18);}// the vessel: dark liquid, a thin line of gold where it turns over
- float al=under?disc(mix(cameraPosition.xz,w.xz,cameraPosition.y/max(cameraPosition.y+w.y,.001)))*step(.02,cameraPosition.y)*mix(.9,.55,smoothstep(.2,1.8,w.y)):1.;
+ if(under)al=disc(mix(cameraPosition.xz,w.xz,ey/max(ey+w.y,.001)),ey)*mix(.9,.55,smoothstep(.2,1.8,w.y));
  if(vK.x<-.5)c=vec3(4.2,2.3,.85)*uLamp;if(al<.004)discard;gl_FragColor=vec4(c*(under?.5:1.)*al,al);}`
 export const LAMP_VS = `attribute float aUp;varying vec2 v;varying float vUp;uniform vec3 uLampAt;void main(){v=position.xy;vUp=aUp;vec3 p=uLampAt;p.y*=aUp;vec4 q=viewMatrix*vec4(p,1.);float far=max(1.,-q.z/34.5);q.xyz*=1.+.45/max(length(q.xyz),.5);q.xy+=position.xy*vec2(aUp>0.?3.15:1.65,aUp>0.?3.15:6.)*mix(1.,far,.72);gl_Position=projectionMatrix*q;}`
 export const LAMP_FS = `varying vec2 v;varying float vUp;uniform float uLamp,uOpen,uOwn;
