@@ -147,7 +147,7 @@ void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); vec4 n=texture2D(uNoise,
   vec3 ll=uLamp-vP; float ld=length(ll); env+=vec3(3.,1.5,.55)*uLampI*(1.-.85*go)*(pow(max(dot(R,ll/ld),0.),26.)*.9+pow(max(dot(R,ll/ld),0.),5.)*.10)/(1.+ld*ld*.004);
   vec3 tint=mix(vec3(.62,.50,.42),vec3(1.),f); vec3 col=env*tint*(.55+.6*f)+vec3(.010,.011,.014);
   // the worn place, bare and bright from ten thousand strokes
-  float w=down(2.9,.5,length((vQ-vec3(-3.1,-uLong,0.))*vec3(.6,1.,1.))+(m.x-.5)*.9); vec3 L=normalize(vec3(0.,-34.,0.)-vP); col=mix(col,vec3(.62,.34,.16)*(below(vP,N)*2.2+lampOn(vP,N)*1.2+warm*go*.06*max(dot(N,L),0.)),w*.8);
+  float w=down(2.9,.5,length((vQ-vec3(-3.1,-uLong,0.))*vec3(.6,1.,1.))+(m.x-.5)*.9); vec3 L=normalize(vec3(0.,-34.,0.)-vP); col=mix(col,vec3(.62,.34,.16)*(below(vP,N)*2.2+lampOn(vP,N)*1.2*(1.-.85*go)+warm*go*.06*max(dot(N,L),0.)),w*.8);
   col+=vec3(1.,.6,.25)*ring(vP)*.12*f; gl_FragColor=vec4(air(col,vP),1.); }`
 
 // --- dust: what falls off as patina, and what the low notes lay out in rings ---
