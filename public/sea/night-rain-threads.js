@@ -10,8 +10,8 @@ const F = x => x.toFixed(4), {W, B, SPRING, CROWN, LOW, ARCH} = HALL
 
 // fall: where it falls (x, z), a number of its own, how thick (less than 0: it falls close round the walker and goes with them).  stand: the pillar it goes to (x, z), the heading away from it, reach to the crown.  more: kind (0 rib, 1 web, 2 wall, 3 stays outside), radius on the pillar, place along the wall, strength
 export const RAIN_VERT = NOISE + /* glsl */`
-attribute vec4 fall,stand,more; uniform vec3 uEye,uWho; uniform float uOpen,uTime,uPixel,uBell,uBellTall,uSway,uFocus;
-varying float vX,vD,vK,vOwn,vKind,vPower,vFar,vY,vWide; varying vec3 vN,vP;
+attribute vec4 fall,stand,more; uniform vec3 uEye,uWho; uniform float uOpen,uTime,uPixel,uBell,uBellTall,uSway,uFocus,uHigh;
+varying float vShaft; varying float vX,vD,vK,vOwn,vKind,vPower,vFar,vY,vWide; varying vec3 vN,vP;
 vec3 arc(float R,float h,float th,out float ang){ float r=(R*R+h*h)/(2.*R); float most=acos(clamp((r-R)/r,-1.,1.)); ang=most*th; return vec3(r-r*cos(ang),r*sin(ang),r*(most-ang)); }
 // along the hall: u 0 at the crown, 1 on the floor. Gives the place, the way from the crown, and the side that looks into the nave
 vec3 built(float u,out float d,out vec3 n){ vec3 out1=vec3(sin(stand.w),0.,cos(stand.w)),P=vec3(stand.x,0.,stand.y)+out1*more.y; float R=stand.z-more.y,ang; 
@@ -28,19 +28,19 @@ float turn(float u){ float far=sat(abs(stand.y-uWho.z)/90.),late=.34*(1.-u)+.26*
 vec3 way(float u,out float d,out float k,out vec3 n){ float e; vec3 m,c=built(u,e,m),a=falls(u,c.y); k=turn(u);
   // the dry bell round the lifted hand; at the great moment it grows, and what it pushes away becomes the hall
   vec2 o=a.xz-uWho.xz; float r=max(length(o),.02),b=uBell*sqrt(max(1.-sq(min(a.y/uBellTall,1.)),0.)); float r2=pow(pow(r,5.)+pow(b,5.)+1e-9,.2); a.xz=uWho.xz+o/r*r2;
-  n=vec3(o/r,0.).xzy*sat((r2-r)/max(uBell,.1)*2.5); d=39.-a.y; d=mix(d,e,k); n=mix(n,m,k); return mix(a,c,k); }
+  n=vec3(o/r,0.).xzy*sat((r2-r)/max(uBell,.1)*2.5); d=39.-a.y; d=mix(d,e,k); n=mix(n,m,k); c.y*=uHigh; return mix(a,c,k); }
 void main(){ float u=position.y,d,d2,k,k2; vec3 n,n2,p=way(u,d,k,n),q=way(u<.5?u+.012:u-.012,d2,k2,n2); vec3 T=u<.5?q-p:p-q; if(dot(T,T)<1e-9)T=vec3(0.,-1.,0.);
   vec3 v=uEye-p; float far=length(v); v/=max(far,.01); vec3 side=cross(normalize(T),v); side/=max(length(side),.05);
   float web=step(.5,more.x)*(1.-step(2.5,more.x)),wide=mix(abs(fall.w),mix(.10,.30,more.w)*mix(.9,1.25,k),web);
   float blur=uFocus*abs(1./max(far,.6)-1./13.)*far*.055*(1.-step(13.,far)),w=max(wide+blur,uPixel*far*mix(.62,1.2,web)); vPower=more.w*wide/w*(fall.w<0.?mix(1.-ss(.6*ROOM,ROOM,abs(beside())),1.,k):1.); vWide=w/(uPixel*far);
-  vX=position.x; vD=d; vK=k; vOwn=fall.z; vKind=web; vFar=far; vN=n; vP=p; vY=u; gl_Position=projectionMatrix*viewMatrix*vec4(p+side*position.x*w,1.); }`
+  vX=position.x; vD=d; vK=k; vOwn=fall.z; vKind=web; vShaft=ss(.50,.64,u)*(1.-step(1.5,more.x)); vFar=far; vN=n; vP=p; vY=u; gl_Position=projectionMatrix*viewMatrix*vec4(p+side*position.x*w,1.); }`
 
 export const RAIN_FRAG = NOISE + /* glsl */`
-uniform float uFall,uLit,uWave,uWaveGlow,uChoir,uTime,uMoon,uGoldK; uniform vec3 uWho,uLampAt;
-varying float vX,vD,vK,vOwn,vKind,vPower,vFar,vY,vWide; varying vec3 vN,vP;
+uniform float uDeep,uFall,uLit,uWave,uWaveGlow,uChoir,uTime,uMoon,uGoldK; uniform vec3 uWho,uLampAt;
+varying float vShaft,vX,vD,vK,vOwn,vKind,vPower,vFar,vY,vWide; varying vec3 vN,vP;
 void main(){ float x=vX; float one=exp(-x*x*3.5)-.03;
   // a web carries several fine threads side by side
-  float c=(x+vOwn*7.)*3.,show=1.-ss(.5,1.4,fwidth(c)),cell=floor(c),f=fract(c)-.5,fine=mix(.42,exp(-f*f*40.)*(.5+hash(vec2(cell,vOwn*91.))),show)*(1.-ss(.75,1.,abs(x)));
+  float c=(x+vOwn*7.)*3.,show=1.-ss(.3,.9,fwidth(c)),cell=floor(c),f=fract(c)-.5,fine=mix(.42,exp(-f*f*40.)*(.5+hash(vec2(cell,vOwn*91.))),show)*(1.-ss(.75,1.,abs(x)));
   float line=mix(one,fine,vKind),own=mix(vOwn,hash(vec2(cell,vOwn*57.)),vKind*show);
   // drops: long soft streaks that run down it
   float run=vD*mix(.085,.06,vK)-uFall*(.75+.5*own)+own*37.,a=fract(run),drop=ss(0.,.75,a)*(1.-ss(.88,1.,a)),b=fract(run*2.7+own*11.); drop=mix(.45,drop*1.1+.16*ss(.2,.8,b)*(1.-ss(.85,1.,b)),1.-ss(40.,110.,vFar));
@@ -49,9 +49,9 @@ void main(){ float x=vX; float one=exp(-x*x*3.5)-.03;
   float near=ss(1.2,5.,vFar),mist=exp(-max(vFar-8.,0.)/mix(20.,58.,vK));
   // in the quiet one slanting beam from the upper left finds the rain round the walker
   vec3 w=vP-uWho; float beam=exp(-sq((w.x+1.+w.y*.55)/(1.9+.20*max(w.y,0.)))-sq(w.z/11.))*(1.-.5*ss(6.,22.,w.y)); float light=mix((.10+1.9*beam)*(.25+1.5*vOwn*vOwn),1.,vK);
-  float e=line*vPower*near*(.30+.95*drop)*lam*mist*light; vec3 col=silver*e*uMoon*mix(1.,uLit,vK);
+  float e=line*vPower*near*(.30+.95*drop)*lam*mist*light*mix(1.,mix(mix(1.35,.62,vKind),mix(.50,.16,vKind),vShaft)*(.30+.70*(1.-ss(uDeep-7.,uDeep+7.,uWho.z-vP.z))),vK); vec3 col=silver*e*uMoon*mix(1.,uLit,vK);
   // the small gold light at the end of the hall
-  vec3 g=uLampAt-vP; float gd=length(g); col+=vec3(1.,.58,.22)*line*vPower*near*uGoldK*(.35+.65*drop)*(.35+.65*sat(dot(vN,g/max(gd,.1))*.5+.5))/(1.+sq(gd/mix(12.,15.,vK)));
+  vec3 g=uLampAt-vP; float gd=length(g); col+=vec3(1.,.58,.22)*line*vPower*near*uGoldK*mix(1.,.5,vShaft)*(.35+.65*drop)*(.35+.65*sat(dot(vN,g/max(gd,.1))*.5+.5))/(1.+sq(gd/mix(5.,15.,vK)));
   // the low notes: a wave of brighter drops comes down from the crown
   col+=vec3(.75,.88,1.)*line*vPower*near*mist*uWaveGlow*vK*(exp(-sq((vD-uWave)/2.2))*(.4+drop));
   float foot=ss(0.,mix(1.1,.5,ss(5.,16.,vFar)),vP.y)*mix(.35+.65*ss(3.,11.,vFar),1.,vK); col*=foot;
@@ -78,8 +78,8 @@ export function plot(random) {
       const x = s * W, head = f => Math.atan2(-s * Math.cos(f), Math.sin(f)) // f 0 over the nave, a quarter turn along the wall
       const put = (f, kind, r, q, power, fat) => { const at = kind === 0 && far < .7 && random() < .42 ? null : [s * random() * 2.1 * W * (random() < .25 ? 1.9 : 1), z + (random() - .5) * B]; list.push({fall: at ? [...at, random(), fat] : [(random() * 2 - 1) * 2.3, random() * 40, random(), -fat * .8], stand: [x, z, reach(f), head(f)], more: [kind, r, q, power]}) }
       const last = b === BAYS, n = far > .6 ? 9 : 12
-      for (const f of [0, diagonal, -diagonal, Math.PI / 2, -Math.PI / 2]) { const strong = f === 0 ? 1.25 : 1; if (last && f < 0) continue; for (let i = 0; i < n * strong; i++) { const a = random() * 2 - 1; put(f + a * .06, 0, .36 + .34 * random(), 0, (.3 + .8 * random() ** 2) * (f === 0 ? 1.15 : .9), .011 + .020 * random() ** 3) } }
-      for (let i = 0; i < 46; i++) { const f = (i + random()) / 46 * Math.PI - Math.PI / 2; if (!last || f > 0) put(f, 1, .40, 0, .34 + .24 * random(), .02) }
+      for (const f of [0, diagonal, -diagonal, Math.PI / 2, -Math.PI / 2]) { const strong = f === 0 ? 1.25 : 1; if (last && f < 0) continue; for (let i = 0; i < n * strong; i++) { const a = random() * 2 - 1; put(f + a * .075, 0, .52 + .09 * random(), 0, (.3 + .8 * random() ** 2) * (f === 0 ? 1.15 : .9), .011 + .020 * random() ** 3) } }
+      for (let i = 0; i < 46; i++) { const f = (i + random()) / 46 * Math.PI - Math.PI / 2; if (!last || f > 0) put(f, 1, .50, 0, .34 + .24 * random(), .02) }
       for (let i = 0; i < 20; i++) { const q = ((i >> 1) + .5 * random() + .25) / 10 * B / 2; put(i % 2 ? Math.PI / 2 : -Math.PI / 2, 2, .36, q, .20 + .14 * random(), .02) }
     } }
   return list

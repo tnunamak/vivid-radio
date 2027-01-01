@@ -32,10 +32,10 @@ float body(vec2 p){ float w=sin(uStride)*uWalk,sway=.03*sin(uStride*.5)*uWalk; v
   d=min(d,seg(p,vec2(-.075,-.7),vec2(-.085,-.93+.05*max(w,0.)),.05,.045)); d=min(d,seg(p,vec2(.075,-.7),vec2(.085,-.93+.05*max(-w,0.)),.05,.045));
   vec2 e1=mix(vec2(.24,.36),vec2(.33,.27),uArms),h1=mix(vec2(.25,.68),vec2(.62,.47),uArms),e2=mix(vec2(-.19,-.04),vec2(-.33,.27),uArms),h2=mix(vec2(-.21,-.27),vec2(-.62,.47),uArms);
   d=smin(d,min(seg(p,vec2(.11,.20),e1,.062,.055),seg(p,e1,h1,.055,.030)),.03); d=smin(d,min(seg(p,vec2(-.11,.20),e2,.062,.055),seg(p,e2,h2,.055,.030)),.03); return d; }
-void main(){ vec2 p=v; float d=body(p),e=max(fwidth(p.y),.006),a=1.-ss(-e,e,d),l=body(p+vec2(-.035,.02)); float rim=sat((l-d)*22.)*ss(-.10,0.,d),fold=.5+.5*sin(p.x*34.+p.y*3.); 
-  vec3 c=vec3(.004,.006,.014)+vec3(.55,.70,1.)*(rim*.55+.03*fold*(1.-ss(-.3,.1,p.y))); gl_FragColor=vec4(c*a,a); }`
+void main(){ vec2 p=v; float d=body(p),e=max(fwidth(p.y),.006),a=1.-ss(-e,e,d),l=body(p+vec2(-.045,.035)); float rim=sq(sat((l-d)*18.))*ss(-.05,0.,d),fold=.5+.5*sin(p.x*34.+p.y*3.); 
+  vec3 c=vec3(.004,.006,.014)+vec3(.55,.70,1.)*(rim*.50+.012*fold*(1.-ss(-.3,.1,p.y)))*ss(-.92,-.6,p.y); gl_FragColor=vec4(c*a,a); }`
 
 // The dry air under the lifted hand: a little darker than the rain behind it, with a thin edge where the water runs off
 export const BELL_VERT = /* glsl */`uniform vec3 uWho; uniform float uBell,uBellTall; varying vec2 v; void main(){ v=position.xy*1.15; vec4 q=viewMatrix*vec4(uWho,1.); q.xy+=vec2(v.x*uBell,(v.y+1.)*.5*uBellTall); gl_Position=projectionMatrix*q; }`
 export const BELL_FRAG = NOISE + /* glsl */`uniform float uOpen,uTime; varying vec2 v; void main(){ float y=(v.y+1.)*.5,r=sqrt(v.x*v.x+y*y*step(0.,y)),foot=ss(-.05,.25,y),inside=1.-ss(.90,1.,r),edge=exp(-sq((r-.97)/.035))*(.5+.5*vn(vec2(v.x*9.,y*6.-uTime*2.))),gone=1.-ss(0.,.12,uOpen);
-  float a=inside*foot*.72*gone; gl_FragColor=vec4(vec3(.004,.008,.022)*a+vec3(.045,.065,.12)*edge*foot*gone*(.35+.65*ss(.2,1.,y)),a); }`
+  float a=inside*foot*.72*gone; gl_FragColor=vec4(vec3(.004,.008,.022)*a+vec3(.045,.065,.12)*edge*foot*gone*.35*ss(.2,1.,y),a); }`
