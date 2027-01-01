@@ -83,12 +83,12 @@ vec3 spun(int i,vec3 p){ vec2 t=uTurn[i]; return vec3(t.x*p.x+t.y*p.z,p.y,-t.y*p
 `
 // The light in each ball: that of its sky, one from afar, one lamp
 export const SCENE_VERT = INTO + `
-attribute vec3 color; attribute vec4 aux; uniform vec3 uFoot; uniform vec4 uFig; uniform float uWake,uGrow;
+attribute vec3 color; attribute vec4 aux; uniform vec3 uFoot,uBase; uniform vec3 uFig; uniform float uWake,uGrow;
 varying vec3 vP,vQ,vN,vC; varying float vGlow,vSoil,vFog,vLit; flat varying int vK;
 vec3 swing(vec3 p,float a){ float c=cos(a),s=sin(a); return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z); }
 void main(){
   int i=int(aux.x+.1); vK=i; vSoil=fract(aux.x)*4.; vec3 p=position,n=normal;
-  if(aux.w>.5){ p-=uFoot; float a=uFig.x+(aux.w>1.5?uFig.y:0.); p=swing(p,a); n=swing(n,a); p.x+=p.y*uFig.z; p+=uFoot; }
+  if(aux.w>.5){ p-=uBase; float a=uFig.x+(aux.w>1.5?uFig.y:0.); p=swing(p,a); n=swing(n,a); p.x+=p.y*uFig.z; p+=uFoot; }
   vQ=p; if(i==0) p=PIN+(p-PIN)*uGrow; vP=p; vN=spun(i,n); vC=color; vGlow=aux.y*(aux.z>0.?smoothstep(0.,.6,uWake-aux.z):1.); if(aux.z>0.&&aux.y>1.) vC=mix(vec3(.045,.05,.11),color,smoothstep(0.,.6,uWake-aux.z)); vLit=uLit[i];
   vec3 w=uBall[i].xyz+uBall[i].w*spun(i,p); float D=length(uBall[i].xyz-cameraPosition)/uBall[i].w; vFog=clamp((length(w-cameraPosition)/uBall[i].w-max(D-1.,0.))*.5,0.,1.); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
 }`
@@ -99,7 +99,7 @@ float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y); }
 void main(){
   if(dot(vP,vP)>.985) discard; vec3 N=normalize(vN),base=vC; float soft=1.;
-  vec2 t=uTurn[vK]; if(vSoil>.5){ vec2 q=vQ.xz; float o=.02; float g0=ground(vK,q); vec3 g=normalize(vec3(g0-ground(vK,q+vec2(o,0.)),o,g0-ground(vK,q+vec2(0.,o)))); float near=1.-smoothstep(.3,1.,vFog); float a=noise(q*34.),b=noise(q*11.+4.); g=normalize(g+vec3(a-.5,0.,b-.5)*.34*near+vec3(b-.5,0.,a-.5)*.30); N=vec3(t.x*g.x+t.y*g.z,g.y,-t.y*g.x+t.x*g.z); base*=.80+.34*b; }
+  vec2 t=uTurn[vK]; if(vSoil>.5){ vec2 q=vQ.xz; float o=.02; float g0=ground(vK,q); vec3 g=normalize(vec3(g0-ground(vK,q+vec2(o,0.)),o,g0-ground(vK,q+vec2(0.,o)))); float near=1.-smoothstep(.3,1.,vFog); float a=noise(q*34.),b=noise(q*11.+4.); if(vK==3) b=noise(vec2(q.x*3.+sin(q.y*9.),q.y*26.)); g=normalize(g+vec3(a-.5,0.,b-.5)*.34*near*(vK==0?1.:.3)+vec3(b-.5,0.,a-.5)*(vK==0?.30:.13)); N=vec3(t.x*g.x+t.y*g.z,g.y,-t.y*g.x+t.x*g.z); base*=.80+.34*b; }
   else base*=.72+.5*noise(vec2(vQ.x+vQ.z,vQ.y*3.)*46.);
   vec3 to=uPt[vK]-vQ; float r2=dot(to,to); to=vec3(t.x*to.x+t.y*to.z,to.y,-t.y*to.x+t.x*to.z); to/=sqrt(r2+1e-5);
   float wrap=clamp(dot(N,to)*.75+.25,0.,1.); vec3 lamp=uPtC[vK]*wrap/(1.+r2*55.);

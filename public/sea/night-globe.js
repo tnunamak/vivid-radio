@@ -13,14 +13,14 @@ const NEAR = [null, [-.47, -.60, 10.5, .66], [.385, -.11, 11, .84], [-.41, -.135
 const HUE = [[.34, .26, .52], [.55, .62, .26], [.16, .42, .48], [.85, .40, .16], [1.0, .30, .07], [.85, .42, .52], [.20, .62, .66]], ON = [0, .45, .75, 1.05, .6, .95, 1.3]
 const LIGHT = [ // from where the far light comes, its colour, the sky's light, the air, the lamp and its light
   [[-.5, .7, .3], [.040, .054, .125], [.050, .054, .135], [.16, .085, .155], LAMP, [3.0, 1.35, .40]], [[.42, .45, -.5], [1.6, .85, .32], [.17, .20, .24], [.55, .33, .18], [0, 0, 0], [0, 0, 0]], [[-.5, .6, .5], [.08, .16, .19], [.07, .14, .17], [.06, .15, .17], [.02, .66, .10], [1.6, .8, .3]],
-  [[-.85, .28, .10], [.85, .58, .40], [.10, .075, .15], [.34, .14, .09], [.10, -.05, .15], [1.7, .7, .2]], [[.5, .5, .3], [1.1, .62, .28], [.34, .15, .09], [.70, .24, .06], [0, 0, 0], [0, 0, 0]], [[-.4, .6, .4], [.85, .55, .52], [.30, .19, .29], [.62, .32, .38], [-.2, .0, .3], [.5, .2, .1]], [[-.3, .8, .2], [.06, .36, .26], [.045, .10, .17], [.03, .12, .15], [.03, -.10, .30], [1.5, .6, .2]]]
+  [[-.85, .28, .10], [.85, .58, .40], [.10, .075, .15], [.34, .14, .09], [.10, -.05, .15], [1.7, .7, .2]], [[.5, .5, .3], [1.1, .62, .28], [.34, .15, .09], [.70, .24, .06], [0, 0, 0], [0, 0, 0]], [[-.4, .6, .4], [.85, .55, .52], [.30, .19, .29], [.62, .32, .38], [-.2, .0, .3], [.5, .2, .1]], [[-.3, .8, .2], [.10, .62, .42], [.05, .085, .20], [.03, .12, .15], [.03, -.10, .30], [1.5, .6, .2]]]
 
 export function create({THREE, random, width, height}) {
   const V3 = a => new THREE.Vector3(...a), v = value => ({value}), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(45, width / Math.max(1, height), .03, 420), made = []
   const c = Math.cos(OUT.pitch), s = Math.sin(OUT.pitch), place = (x, y, far) => [OUT.x + x * HALF * far, OUT.y + far * (s + y * HALF * c), OUT.z + far * (-c + y * HALF * s)]
   const near = NEAR.map(n => n ? [...place(n[0], n[1], n[2]), n[3], n[0], n[1], n[3] / (n[2] * HALF)] : [0, 0, 0, 1, 0, .36, .38])
   const u = {uT: v(0), uBall: v(near.map(n => new THREE.Vector4(n[0], n[1], n[2], n[3]))), uTurn: v(near.map(() => new THREE.Vector2(1, 0))), uLit: v(new Float32Array(G.NEAR)), uHue: v(HUE.map(V3)), uSlide: v(0), uRing: v(0), uWave: v(0), uWake: v(0), uFall: v(0), uSwirl: v(0), uPuff: v(0), uGrow: v(1), uPulse: v(9), uH: v(height / 2), uPx: v(2 / height),
-    uFoot: v(V3(FIGURE)), uFig: v(new THREE.Vector3()), uSunD: v(LIGHT.map(l => V3(l[0]).normalize())), uSunC: v(LIGHT.map(l => V3(l[1]))), uAmb: v(LIGHT.map(l => V3(l[2]))), uAir: v(LIGHT.map(l => V3(l[3]))), uPt: v(LIGHT.map(l => V3(l[4]))), uPtC: v(LIGHT.map(l => V3(l[5]))), uFog: v(V3([.050, .085, .130])), uCore: v(V3(place(.05, .30, 1)).sub(V3([OUT.x, OUT.y, OUT.z])).normalize())}
+    uFoot: v(V3(FIGURE)), uBase: v(V3(FIGURE)), uFig: v(new THREE.Vector3()), uSunD: v(LIGHT.map(l => V3(l[0]).normalize())), uSunC: v(LIGHT.map(l => V3(l[1]))), uAmb: v(LIGHT.map(l => V3(l[2]))), uAir: v(LIGHT.map(l => V3(l[3]))), uPt: v(LIGHT.map(l => V3(l[4]))), uPtC: v(LIGHT.map(l => V3(l[5]))), uFog: v(V3([.050, .085, .130])), uCore: v(V3(place(.05, .30, 1)).sub(V3([OUT.x, OUT.y, OUT.z])).normalize())}
   const add = (kind, geometry, vertexShader, fragmentShader, order, extra = {}) => { const m = new THREE[kind](geometry, new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...extra})); m.frustumCulled = false; m.renderOrder = order; scene.add(m); made.push(m); return m }
   const over = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}
   const plain = parts => { const g = new THREE.BufferGeometry(); for (const [n, [a, k]] of Object.entries(parts)) g.setAttribute(n, new THREE.BufferAttribute(a, k)); return g }
@@ -46,7 +46,7 @@ export function create({THREE, random, width, height}) {
     if (own) pane = set[3]; else others.push(...set)
   }
 
-  let age = 0, out = 0, going = 0, since = 0, lean = 0, swirl = .1, puff = 0, sweep = 0, turn = 0, wake = 0
+  let age = 0, out = 0, going = 0, since = 0, lean = 0, swirl = .1, puff = 0, sweep = 0, turn = 0, wake = 0, stroll = 1, path = 0
   const resize = (w, h) => { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); u.uH.value = h / 2; u.uPx.value = 2 / Math.max(1, h) }; resize(width, height); eye.rotation.order = "YXZ"
   return {
     scene, eye, resize,
@@ -60,7 +60,7 @@ export function create({THREE, random, width, height}) {
       eye.position.set(mix(mix(IN.x, CLOSE.x, lean), OUT.x, ease(0, 1, k)) + .010 * Math.sin(age * .21) * breathe + .95 * drift, mix(mix(IN.y, CLOSE.y, lean), OUT.y, ease(.1, 1, k)) + .006 * Math.sin(age * .17) * breathe + .05 * drift, mix(z0, OUT.z, way) + 1.9 * drift)
       eye.rotation.set(mix(mix(IN.pitch, CLOSE.pitch, lean), OUT.pitch, ease(.05, 1, k)), .018 * Math.sin(age * .13) * breathe + .10 * drift, 0)
       wake = going ? since : Math.max(0, Math.min(wake, 3.2) - dt * .55); u.uWave.value = wake; u.uWake.value = wake
-      for (let i = 0; i < G.NEAR; i++) u.uLit.value[i] = i ? mix(.035, NEAR[i][1] < -.3 ? .62 : 1, ease(0, .7, wake - ON[i])) * (1 + .10 * sat(m.hitSwell)) : 1 + .10 * sat(m.level)
+      for (let i = 0; i < G.NEAR; i++) u.uLit.value[i] = i ? mix(.035, NEAR[i][1] < -.3 ? .78 : 1, ease(0, .7, wake - ON[i])) * (1 + .10 * sat(m.hitSwell)) : 1 + .10 * sat(m.level)
       // the ball turns; its street looks at us again when we come home
       turn += ((going ? -.24 * Math.sin(Math.max(0, since - 1.2) * .30) : 0) - turn) * Math.min(1, dt * (going ? 1.2 : .8))
       for (let i = 0; i < G.NEAR; i++) { const a = i ? TURN[i] + .35 * Math.sin(age * .07 + i * 2) : turn; u.uTurn.value[i].set(Math.cos(a), Math.sin(a)) }
@@ -70,7 +70,8 @@ export function create({THREE, random, width, height}) {
       const gust = Math.pow(.5 + .5 * Math.sin(age * .42 - 1.2), 14); swirl += (.05 + .30 * gust + .55 * sat(m.hitSwell) + .22 * sat(m.gather) + .05 * sat(m.level) - swirl) * Math.min(1, dt * 1.5); puff += ((going ? 1 - ease(3, 11, since) : .25 * gust) - puff) * Math.min(1, dt * 1.1)
       u.uSwirl.value += swirl * dt; u.uPuff.value = puff; u.uFall.value += dt * (.020 + .012 * sat(m.level)) * (1 - .75 * sat(m.gather)); u.uSlide.value = .55 * Math.sin(age * .11 + .4)
       // the sweeper: a stroke with every second beat of a calm heart; at the great moment they stop and look out
-      const still = going ? ease(.2, 1.2, since) : .8 * ease(.3, 1, sat(m.gather)); sweep += dt * 2.5 * (1 - still); u.uFig.value.set(mix(.18 * Math.sin(sweep * .5), .75, still), .42 * Math.sin(sweep) * (1 - still), .10 * Math.sin(sweep - .6) * (1 - still))
+      const still = going ? ease(.2, 1.2, since) : .8 * ease(.3, 1, sat(m.gather)); sweep += dt * 2.5 * (1 - still); stroll += (1 - ease(0, .8, sat(m.gather)) - stroll) * Math.min(1, dt * .8); if (going) stroll *= 1 - Math.min(1, dt * .8); path += dt * (1 - still); { const x = FIGURE[0] - (.030 - .030 * Math.cos(path * .23)) * stroll, z = FIGURE[2] + .050 * Math.sin(path * .17) * stroll; u.uFoot.value.set(x, ground(0, x, z), z) } // they work their way about, and stand under the lamp when the great moment comes
+      u.uFig.value.set(mix(.18 * Math.sin(sweep * .5), .75, still), .42 * Math.sin(sweep) * (1 - still), .10 * Math.sin(sweep - .6) * (1 - still))
       const beyond = k > .02; pane.visible = eye.position.z > .98; dark.visible = trunk.visible = crowd.visible = beyond; for (const o of others) o.visible = beyond
     },
     dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } },

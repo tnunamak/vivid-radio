@@ -26,7 +26,7 @@ vec3 sky(int k,vec3 p){
   if(k==3){ vec3 c=tri(vec3(.52,.19,.07),vec3(.10,.085,.17),vec3(.008,.030,.085),y); vec3 m=normalize(vec3(-.22,.50,-.84)); vec2 d=vec2(dot(p-m,vec3(.97,0.,-.25)),y-m.y); float r=length(d); float disc=1.-smoothstep(.165,.178,r), bite=1.-smoothstep(.165,.19,length(d-vec2(.085,.045))); c+=vec3(1.5,1.25,.85)*max(disc-bite,0.)+vec3(.05,.045,.05)*disc+vec3(.22,.15,.10)*exp(-r*5.); return c+vec3(.9)*stars(q*20.,.88)*smoothstep(.15,.4,y)*(1.-disc); }
   if(k==4){ vec3 c=tri(vec3(1.0,.42,.09),vec3(.50,.10,.055),vec3(.11,.018,.055),y); return c*(.6+.8*fbm(q*vec2(2.5,5.))); }
   if(k==5){ vec3 c=tri(vec3(.95,.46,.42),vec3(.40,.20,.44),vec3(.085,.07,.27),y); float s=length(vec2(az+.25,(y-.34)*1.1)); return c+vec3(1.1,.72,.60)*(1.-smoothstep(.17,.185,s))+vec3(.35,.15,.15)*exp(-s*4.); }
-  vec3 c=tri(vec3(.05,.17,.20),vec3(.018,.060,.12),vec3(.008,.012,.055),y); float w=.34+.12*sin(az*2.3+uT*.12)+.05*sin(az*6.1-uT*.2); float b=exp(-max(y-w,0.)*4.)*smoothstep(w-.05,w+.02,y); c+=mix(vec3(.08,.95,.48),vec3(.50,.16,.80),smoothstep(0.,.42,y-w))*b*(.45+.75*noise(vec2(az*22.,uT*.3))); return c+vec3(.8)*stars(q*22.,.90)*smoothstep(.1,.3,y);
+  vec3 c=tri(vec3(.045,.10,.17),vec3(.014,.032,.10),vec3(.006,.008,.045),y); float w=.34+.12*sin(az*2.3+uT*.12)+.05*sin(az*6.1-uT*.2); float b=exp(-max(y-w,0.)*4.)*smoothstep(w-.05,w+.02,y); c+=mix(vec3(.08,.95,.48),vec3(.50,.16,.80),smoothstep(0.,.42,y-w))*b*(.45+.75*noise(vec2(az*22.,uT*.3))); return c+vec3(.8)*stars(q*22.,.90)*smoothstep(.1,.3,y);
 }`
 // A ball near us: a card that always covers it, or the whole picture when the eye is inside it or close by
 const CARD = front => `
@@ -58,7 +58,7 @@ uniform vec4 uBall[${NEAR}]; uniform vec3 uHue[${NEAR}]; uniform float uLit[${NE
 // what the curved glass shows of the others: every near ball, small and bent, its sky below and its ground above
 vec3 others(vec3 from,vec3 r,float flip){ vec3 c=vec3(0.);
   for(int i=0;i<${NEAR};i++){ if(i==vK) continue; vec3 to=uBall[i].xyz-from; float d=length(to),s=uBall[i].w/d*1.9; to/=d; float k=dot(r,to); vec3 off=(r-to*k)/s; float e=length(off); if(k<0.||e>1.1) continue;
-    float y=off.y*flip; vec3 w=uHue[i]*mix(.22,1.1,smoothstep(-.12,.0,y))*(1.+.9*exp(-y*y*14.)); c+=w*uLit[i]*(1.-smoothstep(.82,1.,e))*(.55+.45*smoothstep(.3,.95,e)); }
+    float y=off.y*flip; vec3 w=uHue[i]*mix(.22,1.1,smoothstep(-.12,.0,y))*(1.+.9*exp(-y*y*14.)); c+=w*uLit[i]*(1.-smoothstep(.45,1.,e)); }
   return c; }
 void main(){
   vec3 d=normalize(vRay); float b=dot(vO,d),e2=dot(vO,vO)-b*b,e=sqrt(max(e2,0.)),px=max(fwidth(e),.0008);
@@ -73,7 +73,7 @@ void main(){
   // rim, mirror and lights
   vec3 R=reflect(d,n); vec3 at=cameraPosition+d*(-b-h)*uBall[vK].w;
   vec3 far_=mix(vec3(.010,.020,.040),vec3(.05,.11,.16),smoothstep(-.5,.7,R.y));
-  add+=(others(at,R,-1.)*.80*(1.-.75*under)+far_)*(.08+1.25*f);
+  add+=(others(at,R,-1.)*.80*(1.-.75*under)+far_)*(.035+1.3*f);
   vec3 inner=-normalize(vO+d*(-b+h)), R2=reflect(d,inner); if(e>.55) add+=others(at,R2,1.)*.16*(.2+f)*(1.-under)*smoothstep(.55,.7,e);
   vec3 ri=normalize(cross(-vO,vec3(0.,1.,0.))); float a=atan(dot(n,normalize(cross(ri,-vO))),dot(n,ri)); // the angle round the disc, seen from the eye
   float rim=smoothstep(.945,.990,e)*in_; float round_=.55+.45*sin(a*1.+.6)+.35*sin(a*3.-1.); add+=(vec3(.62,.80,1.)*.55+hue*.55)*rim*max(round_,.16)*(1.+uRing*1.5);
@@ -103,7 +103,7 @@ void main(){
   c*=1.-.72*smoothstep(.55,1.,e); hue=lit*.8+sky(k,vec3(0.,.15,-.98))*.6;
   float a=atan(v.y,v.x); c+=(vec3(.35,.5,.7)*.5+hue*.7)*smoothstep(.86,.97,e)*(.6+.4*sin(a+.6)); c+=vec3(1.2,1.3,1.4)*exp(-pow((e-.78)/.07,2.))*(1.-smoothstep(.2,.5,abs(a-2.25)))*.6;
   c*=mix(1.5,.80,smoothstep(3.,16.,vSize)); // what is only a point shines a little more
-  float glow=exp(-max(e-1.,0.)*16.)*(1.-smoothstep(1.,1.25,e)); vec3 off=vec3(.012,.022,.034)*(.4+smoothstep(.8,1.,e)*2.);
+  float glow=exp(-max(e-1.,0.)*16.)*(1.-smoothstep(1.,1.25,e)); vec3 off=vec3(.012,.022,.034)*(.4+smoothstep(.8,1.,e)*5.)+vec3(.12,.15,.19)*exp(-pow((e-.78)/.07,2.))*(1.-smoothstep(.2,.5,abs(a-2.25)));
   vec3 o=mix(off,c,vLit)*in_*(1.-vFog*.55)+uFog*vFog*.5*in_+hue*glow*(1.-in_)*.26*vLit*(1.-vFog*.5);
   gl_FragColor=vec4(o,in_);
 }`
