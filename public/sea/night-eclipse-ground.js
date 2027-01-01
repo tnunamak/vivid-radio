@@ -87,10 +87,10 @@ varying vec2 vAt; varying vec3 vTone; varying float vSway;
 void main(){
  vec2 p=vAt; float r=length(vec2(p.x,(p.y-.34)*1.12));
  float bell=(1.-smoothstep(.30,.36,r))*smoothstep(.24,.33,p.y+.05*cos(p.x*22.));
- float rim=exp(-pow((r-.31)/.035,2.))*smoothstep(.24,.34,p.y);
+ float rim=exp(-pow(abs((r-.31)/.035),2.))*smoothstep(.24,.34,p.y);
  float heart=exp(-dot(p-vec2(0.,.42),p-vec2(0.,.42))*55.);
  float drop=clamp((.30-p.y)/1.1,0.,1.), threads=0.;
- for(int i=0;i<4;i++){float k=float(i)-1.5,x=k*.13*(1.-.35*drop)+.10*drop*sin(vSway+drop*4.+k);threads+=exp(-pow((p.x-x)/(.018+.012*drop),2.));}
+ for(int i=0;i<4;i++){float k=float(i)-1.5,x=k*.13*(1.-.35*drop)+.10*drop*sin(vSway+drop*4.+k);threads+=exp(-pow(abs((p.x-x)/(.018+.012*drop)),2.));}
  threads*=step(p.y,.30)*pow(1.-drop,1.6);
  float halo=exp(-dot(p-vec2(0.,.35),p-vec2(0.,.35))*9.)*.16*(1.-smoothstep(.5,1.,length(p)));
  gl_FragColor=vec4(vTone*(bell*.42+rim*.55+heart*1.1+threads*.34+halo),1.);

@@ -74,7 +74,7 @@ void main(){
  // the walker's own shadow, and the trace of his feet
  vec2 o=p-uWalker.xy;vec2 away=vec2(.978,-.21);float al=dot(o,away),ac=abs(dot(o,vec2(.21,.978)));
  float wb=max(.34,fwidth(p.y)*.75),body=(1.-smoothstep(wb*.3,wb,ac-.34*(1.-smoothstep(6.,11.,al))))*step(0.,al)*(1.-smoothstep(9.,12.5,al));
- float trail=exp(-pow(o.x-.5*sin(o.y*.21),2.)*9.)*smoothstep(0.,.6,o.y)*(1.-smoothstep(20.,70.,o.y))*(.55+.45*sin(o.y*4.2));
+ float trail=exp(-pow(abs(o.x-.5*sin(o.y*.21)),2.)*9.)*smoothstep(0.,.6,o.y)*(1.-smoothstep(20.,70.,o.y))*(.55+.45*sin(o.y*4.2));
  float light=(1.-lee)*(1.-over*.97)*(1.-body*.9);
  vec3 sand=vec3(.74,.54,.40)*(1.+.10*fine);
  vec3 c=sand*(vec3(2.35,1.62,1.06)*sun*light+vec3(.070,.098,.165)*(.75+.5*N.y*N.y-.9*g.x));
@@ -129,7 +129,7 @@ void main(){
  vec3 c=mix(lit,deep,hole);
  c+=vec3(1.9,.95,.36)*lamp*(.8+.4*uGlow);
  if(k>5.5&&k<6.5)c=vec3(1.7,1.0,.42)*(.8+.5*sun);
- c+=vec3(.30,.16,.09)*pow(1.-abs(dot(N,d)),4.)*max(0.,dot(d,uL)+.6)*.5;
+ c+=vec3(.30,.16,.09)*pow(abs(1.-abs(dot(N,d))),4.)*max(0.,dot(d,uL)+.6)*.5;
  // air before it, and the pale breath above, in which the city has no end
  float T=exp(-max(0.,dist-uReach+95.)*.0023)*.94;
  T*=1.-smoothstep(92.,176.,vP.y+14.*(vn(vP.xz*.03+uT*.03)-.5));

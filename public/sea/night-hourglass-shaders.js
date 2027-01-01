@@ -87,7 +87,7 @@ export const GLASS_VERT = `attribute float aTurn;varying vec3 vL,vW;varying floa
 export const GLASS_FRAG = HEAD + `varying vec3 vL,vW;varying float vTurn;
 void main(){
   float a=atan(vL.x,-vL.z),aa=abs(a),R=length(vL.xz),y=vL.y,up=y/H,d=(aa-vTurn)*R,px=max(fwidth(d),.02);
-  float known=smoothstep(0.,.22,uClimb-up),front=smoothstep(.02,.14,uClimb)*exp(-pow((up-uClimb+.06)/.10,2.))*(1.-smoothstep(1.,1.3,uClimb));
+  float known=smoothstep(0.,.22,uClimb-up),front=smoothstep(.02,.14,uClimb)*exp(-pow(abs((up-uClimb+.06)/.10),2.))*(1.-smoothstep(1.,1.3,uClimb));
   float side=a>0.?1.:0.,awake=mix(1.,(1.-side)*.75+.10*side,uRest);
   float fat=min(7.,vTurn*R*.24);
   float w1=max(1.0,px*.85),edge=exp(-d*d/(w1*w1));
@@ -102,7 +102,7 @@ void main(){
   float dm=(aa-vTurn*(.80+.035*sin(y*.11+side*2.+uTime*.35)))*R,wm=max(.8,px*.8),run=noise(vec2(3.,y*.16+uPhase*2.2));
   c+=vec3(1.,.50,.14)*(exp(-dm*dm/(wm*wm))*smoothstep(.15,.9,run)*.8+.07*exp(-abs(dm)/6.))*(.06*uFlow+.50*uRiver)*smoothstep(0.,.10,up)*(1.-.6*uRest);}
   // The rim of the neck, an eye of light when we look up into it.
-  float ring=exp(-pow((y-H+.9)/max(.45,fwidth(y)*.8),2.))+.45*exp(-pow((y-H+4.2)/max(.5,fwidth(y)*.8),2.));
+  float ring=exp(-pow(abs((y-H+.9)/max(.45,fwidth(y)*.8)),2.))+.45*exp(-pow(abs((y-H+4.2)/max(.5,fwidth(y)*.8)),2.));
   c+=mix(pale,vec3(1.,.55,.20),.45+.4*uRiver)*ring*(.30+.55*uUp)*(1.-.55*uRest);
   // The wall goes on over our heads: fainter long lights run up the vault to the neck.
   float more=pow(.5+.5*cos(aa*7.+.6),60.)*smoothstep(.25,.6,aa-vTurn)*smoothstep(.3,1.,up);
@@ -192,4 +192,4 @@ void main(){
 export const POINT_FRAG = `uniform float uAlpha;uniform vec3 uTint;varying float vFade;void main(){vec2 q=gl_PointCoord-.5;float a=exp(-dot(q,q)*14.)*uAlpha*vFade;gl_FragColor=vec4(uTint*a,0.);}`
 // The near glass, right before the lens: one broad, very faint sheen that passes once.
 export const SHEEN_VERT = `uniform float uPass;varying vec2 vP;void main(){vP=position.xy;gl_Position=vec4(mix(-1.7,1.7,uPass)+position.x*.42+.22*position.y*position.y,position.y,0.,1.);}`
-export const SHEEN_FRAG = `uniform float uPass;varying vec2 vP;void main(){float x=abs(vP.x),a=pow(1.-x,2.)+.5*exp(-pow((vP.x-.42)/.05,2.));gl_FragColor=vec4(vec3(.66,.56,1.)*a*.016*smoothstep(-1.,.3,vP.y)*sin(3.14159*uPass),0.);}`
+export const SHEEN_FRAG = `uniform float uPass;varying vec2 vP;void main(){float x=abs(vP.x),a=pow(abs(1.-x),2.)+.5*exp(-pow(abs((vP.x-.42)/.05),2.));gl_FragColor=vec4(vec3(.66,.56,1.)*a*.016*smoothstep(-1.,.3,vP.y)*sin(3.14159*uPass),0.);}`

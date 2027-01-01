@@ -72,7 +72,7 @@ export function create({THREE, quality, random, seed, width, height}) {
       void main(){ vec3 away=vW-cameraPosition; float far=length(away); vec3 d=away/far,V=-d,N=normalize(vN); if(dot(N,V)<0.) N=-N;
         float gold=vG; if(uKind<.5){ gold=max(gold,max(band(vL.x-.24,.035),band(length(vL.xy-vec2(.66,.14))-.40,.030)*step(.3,vL.x))*step(-.45,vL.y)*(1.-step(.5,vL.x-.5))); gold=max(gold,band(vL.y-1.02+(vL.x-1.5)*.55,.022)*step(1.3,vL.x)); }
         vec3 L=vec3(0.,5.2,0.)-vW; float r=length(L); L/=r; float near=14./(r*r+14.),reach=mix(near*2.2,.62/(1.+r*.022),smoothstep(7.,16.,r));
-        vec3 warm=vec3(1.9,.86,.30)*uBulb*reach; float face=dot(N,L),edge=pow(1.-abs(dot(N,V)),2.6);
+        vec3 warm=vec3(1.9,.86,.30)*uBulb*reach; float face=dot(N,L),edge=pow(abs(1.-abs(dot(N,V))),2.6);
         vec3 wood=mix(vec3(.050,.022,.016),vec3(.40,.215,.070),gold),c=wood*(vec3(.06,.10,.22)*(.5+.5*N.y)+warm*max(0.,face*.75+.25));
         c+=warm*edge*smoothstep(-.05,.75,face)*mix(1.5,1.1,gold); c+=warm*gold*.35*pow(max(0.,dot(reflect(d,N),L)),9.);
         vec3 night=air(d),glass=night*.34+vec3(.010,.020,.052)*(.35+1.5*edge)+warm*edge*smoothstep(0.,.8,face)*.80+gold*warm*.030; c=mix(c,glass,uNight);

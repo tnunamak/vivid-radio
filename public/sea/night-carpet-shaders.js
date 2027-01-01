@@ -6,7 +6,7 @@ export const SKY = `
 uniform float uT,uDusk,uStar,uSeed;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))+uSeed)*43758.5453);}
 float ridge(float x){return .022+.012*sin(x*2.1+1.3)+.007*sin(x*5.7+.4)+.003*sin(x*13.0+2.0);}
-vec3 mist(float az){return mix(vec3(.150,.060,.088),vec3(.082,.036,.066),uDusk)+vec3(.24,.085,.03)*exp(-pow((az+.13)*3.2,2.))*(1.-.4*uDusk);}
+vec3 mist(float az){return mix(vec3(.150,.060,.088),vec3(.082,.036,.066),uDusk)+vec3(.24,.085,.03)*exp(-pow(abs((az+.13)*3.2),2.))*(1.-.4*uDusk);}
 vec3 sky(vec3 d){
  d=normalize(d); float under=step(d.y,0.); float h=abs(d.y), az=atan(d.x,-d.z);
  vec3 zen=mix(vec3(.010,.012,.045),vec3(.004,.006,.026),uDusk);
@@ -14,7 +14,7 @@ vec3 sky(vec3 d){
  vec3 hor=mix(vec3(.30,.115,.055),vec3(.19,.070,.045),uDusk);
  vec3 col=mix(hor,mid,smoothstep(-.01,.15,h));
  col=mix(col,zen,smoothstep(.10,.55,h));
- float glow=exp(-pow((az+.13)*2.6,2.))*exp(-h*7.5);
+ float glow=exp(-pow(abs((az+.13)*2.6),2.))*exp(-h*7.5);
  col+=vec3(.55,.22,.07)*glow*(1.-.45*uDusk);
  col+=vec3(.10,.045,.10)*exp(-h*3.2)*(1.-uDusk*.5);
  float m=ridge(az), mount=1.-smoothstep(m-.0012,m+.0012,h);
@@ -129,7 +129,7 @@ uniform float uRollZ,uBack,uHl,uRollX,uYaw,uR,uThread,uUp,uRise,uLampK,uLow,uKic
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
 void main(){
  vec2 p=vW.xz; vec3 to=vW-uEye; float dist=length(to),az=atan(to.x,-to.z); vec2 f0=vec2(length(vec2(dFdx(p.x),dFdy(p.x))),length(vec2(dFdx(p.y),dFdy(p.y))))*1.15+1e-4;
- float scale=HW/uHl, glow=exp(-pow((az+.13)*2.4,2.)), alpha=1.;
+ float scale=HW/uHl, glow=exp(-pow(abs((az+.13)*2.4),2.)), alpha=1.;
  float laid=step(abs(p.x-uRollX),uHl)*step(uBack,p.y)*step(p.y,uRollZ);
  float near=(1.-smoothstep(uNear,6.,dist)); vec2 l=p-uLamp.xz; float lamp=uLampK/(1.+dot(l,l)*.16)+uLampK*.16/(1.+dot(l,l)*.012);
  vec3 col;
@@ -146,10 +146,10 @@ void main(){
   // shade under the trees of the avenue
   col=wool*light+vec3(.0045,.0030,.0120)*(1.-uRise); col*=1.-.35*up*(1.-smoothstep(.4,3.6,abs(abs(q.x)-8.1)));
   float water=fillIn(wet,length(f0))*up*uRise;
-  if(water>.001){ vec3 v=to/dist; float graze=pow(1.-abs(v.y),3.); vec2 w=p*vec2(.34,1.15)+vec2(0.,uT*.5);
+  if(water>.001){ vec3 v=to/dist; float graze=pow(abs(1.-abs(v.y)),3.); vec2 w=p*vec2(.34,1.15)+vec2(0.,uT*.5);
    float r=noise(w)+.5*noise(w*2.3+uT*.3)-.75, soft=1./(1.+f0.y*.8); r*=soft;
    float see=clamp(graze*.90+r*.34+.05,0.,.95); vec3 deep=vec3(.0035,.0045,.016);
-   vec3 top=deep*(1.-see)+vec3(.40,.17,.11)*pow(max(0.,r+.1),3.)*graze*.9; top+=vec3(1.2,.55,.17)*.16*exp(-pow((abs(p.x)-4.)*1.3,2.))/(1.+b.y*b.y*.35)*near;
+   vec3 top=deep*(1.-see)+vec3(.40,.17,.11)*pow(max(0.,r+.1),3.)*graze*.9; top+=vec3(1.2,.55,.17)*.16*exp(-pow(abs((abs(p.x)-4.)*1.3),2.))/(1.+b.y*b.y*.35)*near;
    col=mix(col,top,water); alpha=1.-see*water; }
   col*=1.-.55*exp(-max(0.,uRollZ-p.y)*.35)*step(uUp,1.); // dark in the fold where the roll leaves the cloth
  } else {
@@ -162,7 +162,7 @@ void main(){
   col*=1.-.72*exp(-max(0.,abs(rl.y)-uR*.3)/(uR*1.1))*exp(-along*along*.5)*(1.-.6*min(1.,lamp));
   // and the warp threads of its fringe creep out over the sand toward us, each at its own pace
   float ahead=rl.y-uR*.55, lane=p.x*1.1+.34*sin(p.y*.24)+.06*sin(p.y*.8+uT*.2), id1=floor(lane), h1=hash(vec2(id1,4.)), reach=uThread*(11.+27.*h1);
-  if(ahead>0.&&ahead<reach&&abs(rl.x)<uHl*.96){ float fw=1.1*f0.x+f0.y*(.082*abs(cos(p.y*.24))+.03)+1e-3, tip=exp(-(reach-ahead)*1.2); col+=GOLD*line(fract(lane)-.5-.2*(h1-.5),.034,fw)*(.9+3.2*tip+2.2*uKick*exp(-pow(fract(ahead*.06-uT*.35+h1)*9.-4.,2.)))*(.6+min(1.,lamp*2.)); }
+  if(ahead>0.&&ahead<reach&&abs(rl.x)<uHl*.96){ float fw=1.1*f0.x+f0.y*(.082*abs(cos(p.y*.24))+.03)+1e-3, tip=exp(-(reach-ahead)*1.2); col+=GOLD*line(fract(lane)-.5-.2*(h1-.5),.034,fw)*(.9+3.2*tip+2.2*uKick*exp(-pow(abs(fract(ahead*.06-uT*.35+h1)*9.-4.),2.)))*(.6+min(1.,lamp*2.)); }
  }
  col=mix(col,mist(az),(1.-exp(-max(0.,dist-20.)*.0030))*.94*(1.-(1.-alpha)*.8));
  gl_FragColor=vec4(col,alpha);
@@ -207,7 +207,7 @@ varying vec2 vT; void main(){ float g; vec3 w=getUp(position,normal,9.8,g); vT=v
 const WOVEN = `
 uniform vec3 uEye; uniform float uRise; varying vec3 vW,vN; varying float vY,vG;
 vec3 inAir(vec3 c){ float d=length(vW-uEye),az=atan(vW.x-uEye.x,uEye.z-vW.z); return mix(c,mist(az),(1.-exp(-max(0.,d-20.)*.0030))*.92); }
-float side(vec3 n){ vec3 v=normalize(uEye-vW); return pow(1.-abs(dot(n,v)),1.6)*smoothstep(-.15,.9,-n.x*.85-n.z*.35); }`
+float side(vec3 n){ vec3 v=normalize(uEye-vW); return pow(abs(1.-abs(dot(n,v))),1.6)*smoothstep(-.15,.9,-n.x*.85-n.z*.35); }`
 export const CYPRESS_F = SKY + WOVEN + `
 varying vec2 vT; void main(){ vec3 n=normalize(vN); float k=vT.x*7.+vT.y*11.+.45*sin(vT.y*46.+vT.x*4.), px=min(4.,fwidth(vT.y)*40.+fwidth(vT.x)*9.)+.3, th=mix(.5,.5+.5*sin(k*3.),1./(1.+px*px*.5));
  vec3 c=mix(vec3(.009,.029,.025),vec3(.016,.048,.035),th)*(.55+.6*vT.y); float s=side(n); c+=vec3(.95,.40,.15)*s*(.45+.55*th)*(1.-.4*uDusk)*1.05;

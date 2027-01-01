@@ -74,7 +74,7 @@ const PETAL_FRAG = SKY+`
 uniform float uHair,uHaze,uHeart;uniform vec3 uCenter;
 varying vec3 vWorld,vN,vBary,vLocal;varying vec4 vMeta;varying float vHalf;
 void main(){vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;vec3 V=normalize(cameraPosition-vWorld),R=reflect(-V,N);
- float nv=clamp(dot(N,V),0.,1.),f=pow(1.-nv,2.7);vec3 reflected=sky(R);
+ float nv=clamp(dot(N,V),0.,1.),f=pow(abs(1.-nv),2.7);vec3 reflected=sky(R);
  vec3 col=vec3(.003,.006,.014)+reflected*vec3(.28,.43,.81)*(.46+1.04*f+.58*uOpen);
  float radial=length(vLocal.xy);float broad=smoothstep(.55,1.8,radial);
  col+=mix(vec3(.006,.014,.035),vec3(.030,.068,.142),broad)*(.22+.31*f)*uOpen*(1.-step(.5,vMeta.x));
@@ -153,7 +153,7 @@ float duneH(vec2 p){
   float w = sin(p.x * .016 + p.y * .010 + 1.6 * sin(p.y * .005 + p.x * .003));
   float w2 = sin(p.x * .006 - p.y * .014 + 2.1);
   float h = amp * (pow(.5 + .5 * w, 2.2) * .75 + pow(.5 + .5 * w2, 3.) * .55);
-  h += 1.7 * pow(.5 + .5 * sin(p.x * .045 + 1.3), 2.) * smoothstep(-70., 10., p.y);
+  h += 1.7 * pow(abs(.5 + .5 * sin(p.x * .045 + 1.3)), 2.) * smoothstep(-70., 10., p.y);
   float flatK = smoothstep(7., 34., length(p - vec2(-27., -168.)))
     * smoothstep(7., 34., length(p - vec2(31., -196.)))
     * smoothstep(7., 34., length(p - vec2(-38., -215.)));
@@ -271,7 +271,7 @@ uniform float uApproach;
 uniform float uOpen;
 varying vec2 vUv;
 void main(){
-  float a = pow(1. - vUv.y, 2.) * (.17 - .09 * uApproach) * (1. - .45 * uOpen);
+  float a = pow(abs(1. - vUv.y), 2.) * (.17 - .09 * uApproach) * (1. - .45 * uOpen);
   gl_FragColor = vec4(vec3(.115, .098, .132), a);
 }`
 

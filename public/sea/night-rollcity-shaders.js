@@ -62,7 +62,7 @@ void main(){ float kind=floor(vKind+.5), dist=length(vP), quiet=calm(vS); float 
 export const GROUND = [WAY + `varying vec3 vP; varying vec2 vQ,vS; varying float vUp;
 void main(){ vec3 C,T,N,X,U; float k,W; way(position.y,C,T,N,k,W); vP=curl(position.x,0.,C,T,N,k,W,X,U)-cameraPosition; vQ=vec2(position.x,position.y+uS); gl_Position=projectionMatrix*viewMatrix*vec4(vP+cameraPosition,1.); vS=gl_Position.xy/max(.01,gl_Position.w); }`, AIR + `
 varying vec3 vP; varying vec2 vQ,vS; uniform float uLow;
-void main(){ float block=${f(GIRTH / LANES)}, l=abs(fract(vQ.x/block+.5)-.5)*block, q=calm(vS); vec3 c; if(gl_FrontFacing){ float lane=(1.-smoothstep(1.6,2.9,l)), pool=exp(-pow((fract(vQ.y/27.)-.5)*27./6.,2.)); c=vec3(.030,.021,.046)+lane*vec3(.030,.018,.030)+vec3(.40,.145,.045)*lane*(.10+.90*pool)*(.5+.4*uLow)*(1.-.65*q)*(1.-.75*smoothstep(90.,380.,length(vP))); }
+void main(){ float block=${f(GIRTH / LANES)}, l=abs(fract(vQ.x/block+.5)-.5)*block, q=calm(vS); vec3 c; if(gl_FrontFacing){ float lane=(1.-smoothstep(1.6,2.9,l)), pool=exp(-pow(abs((fract(vQ.y/27.)-.5)*27./6.),2.)); c=vec3(.030,.021,.046)+lane*vec3(.030,.018,.030)+vec3(.40,.145,.045)*lane*(.10+.90*pool)*(.5+.4*uLow)*(1.-.65*q)*(1.-.75*smoothstep(90.,380.,length(vP))); }
  else { float rib=smoothstep(.44,.5,abs(fract(vQ.y/27.)-.5)); c=mix(vec3(.050,.034,.072),vec3(.10,.055,.085),rib); }
  gl_FragColor=vec4(mist(c,vP),1.); }`]
 // the far towns: the same houses on ways that are made once; each way hangs in the air by a matrix of its own
@@ -82,7 +82,7 @@ void main(){ vec3 C,T,N,X,U; float k,W; way(uAt.y-uS,C,T,N,k,W); vec3 o=curl(uAt
 varying vec3 vP,vN; varying float vKind; void main(){ vec3 n=normalize(vN); vec3 c=vec3(.060,.034,.060)*(.5+.5*n.y)+vec3(.055,.028,.032)*max(0.,dot(n,uFar)); if(vKind>5.5&&vKind<6.5) c=vec3(3.2,1.6,.55); gl_FragColor=vec4(mix(c,mist(c,vP),.55),1.); }`]
 export const BODY = [`attribute float aKind; varying vec3 vP,vN; varying float vKind,vH; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz-cameraPosition; vN=mat3(modelMatrix)*normal; vKind=aKind; vH=position.y; gl_Position=projectionMatrix*viewMatrix*w; }`, AIR + `
 varying vec3 vP,vN; varying float vKind,vH; uniform float uNear;
-void main(){ vec3 n=normalize(vN), v=normalize(-vP); if(!gl_FrontFacing) n=-n; vec3 base=vKind>8.5?vec3(.58,.34,.27):vKind>7.5?vec3(.62,.055,.060):vec3(.085,.045,.095); float back=max(0.,dot(n,uFar)), rim=pow(1.-abs(dot(n,v)),2.5); vec3 c=base*(vec3(.16,.12,.25)*(.6+.5*n.y)+vec3(1.,.55,.42)*(back*.9+rim*.8)); if(vKind>7.5&&vKind<8.5) c+=base*vec3(.75,.42,.32)*(.35+.4*max(0.,dot(-v,uFar))); gl_FragColor=vec4(mix(c,mist(c,vP),.5),1.); }`]
+void main(){ vec3 n=normalize(vN), v=normalize(-vP); if(!gl_FrontFacing) n=-n; vec3 base=vKind>8.5?vec3(.58,.34,.27):vKind>7.5?vec3(.62,.055,.060):vec3(.085,.045,.095); float back=max(0.,dot(n,uFar)), rim=pow(abs(1.-abs(dot(n,v))),2.5); vec3 c=base*(vec3(.16,.12,.25)*(.6+.5*n.y)+vec3(1.,.55,.42)*(back*.9+rim*.8)); if(vKind>7.5&&vKind<8.5) c+=base*vec3(.75,.42,.32)*(.35+.4*max(0.,dot(-v,uFar))); gl_FragColor=vec4(mix(c,mist(c,vP),.5),1.); }`]
 // what floats across when the weight lets go: paper, hats, washing (iO: angle it starts from, way along, size, seed; iD: kind, drift)
 export const LOOSE = [`attribute vec4 iO; attribute vec3 iD; uniform float uFloat,uTurn,uFlow,uT; varying vec3 vP,vN; varying vec3 vC;
 mat3 spin(vec3 a){ vec3 s=sin(a),c=cos(a); return mat3(c.y*c.z,c.y*s.z,-s.y,s.x*s.y*c.z-c.x*s.z,s.x*s.y*s.z+c.x*c.z,s.x*c.y,c.x*s.y*c.z+s.x*s.z,c.x*s.y*s.z-s.x*c.z,c.x*c.y); }

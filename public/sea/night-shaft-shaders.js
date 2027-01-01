@@ -151,7 +151,7 @@ void main(){
   // loose from the wall it is cool and dark below, against the light, and white where it faces the axis
   float gone=clamp(freeOf(vSt),0.,1.)*(1.-ease(.7,1.,clamp(joinOf(vSt),0.,1.))*(1.-vBridge)); gone=gone*gone*(3.-2.*gone);
   vec3 own=mix(vec3(.030,.027,.060),vec3(.50,.40,.34),mix(clamp(1.3*inward+1.2*max(0.,N.y),0.,1.),mix(1.,.66,ease(.2,.5,abs(N.y)))*(.86+.14*ease(-.5,.5,vL.z)),clamp(joinOf(vSt),0.,1.)*vBridge)); c=mix(c,own*mix(.55,1.,ease(14.,34.,length(vP-uEye))),gone*.88);
-  c+=vec3(1.3,.85,.45)*vFree*.16*pow(1.-max(0.,dot(N,V)),2.);
+  c+=vec3(1.3,.85,.45)*vFree*.16*pow(abs(1.-max(0.,dot(N,V))),2.);
   c+=lampOn(vP,N)*(.16+white*.8);
   gl_FragColor=vec4(air(c,vP,stone,mix(.55,.28,gone)),1.);
 }`

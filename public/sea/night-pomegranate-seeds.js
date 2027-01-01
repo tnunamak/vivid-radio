@@ -90,7 +90,7 @@ export function addSeeds(THREE, o) {
       vec3 ll = uLampPos - vWorld; float lampD = length(ll); ll /= max(lampD, .001);
       float crownAtt = exp(-crownD * .055) * uCrownAmt, lampAtt = exp(-lampD * .15) * uLampAmt;
       float transC = pow(max(dot(v, -lc), 0.), 2.5), transL = pow(max(dot(v, -ll), 0.), 3.);
-      float diffC = pow(.5 + .5 * dot(n, lc), 2.), diffL = pow(.5 + .5 * dot(n, ll), 2.);
+      float diffC = pow(abs(.5 + .5 * dot(n, lc)), 2.), diffL = pow(abs(.5 + .5 * dot(n, ll)), 2.);
 
       // the kernel, seen through the flesh: how near the bent ray passes to the axis
       vec3 a0 = vCenter - vAxis * vScale * .62, seg = vAxis * vScale * 1.30;
@@ -109,10 +109,10 @@ export function addSeeds(THREE, o) {
       // opened: the evening comes in over the torn tips and runs along the rows
       vec3 lg = uHeart - vWorld; float gd = length(lg); lg /= max(gd, .001);
       float reach = exp(-max(gd - 28., 0.) * .038) * uOpen;
-      wall += albedo * vec3(3.1, .55, .62) * reach * (.22 + .95 * pow(.5 + .5 * dot(n, lg), 2.));
+      wall += albedo * vec3(3.1, .55, .62) * reach * (.22 + .95 * pow(abs(.5 + .5 * dot(n, lg)), 2.));
       wall *= mix(.30, 1., pow(ndv, 1.35));
       wall += vec3(.62, .44, .28) * kernel * ndv * (.02 + .34 * crownAtt * transC + .30 * lampAtt + reach * (.30 + .5 * uLow));
-      wall += vec3(1.6, .40, .07) * vSeam * uSeam * (.05 + .5 * pow(1. - ndv, 2.));
+      wall += vec3(1.6, .40, .07) * vSeam * uSeam * (.05 + .5 * pow(abs(1. - ndv), 2.));
       wall += vec3(1.7, 1.05, .50) * pow(max(dot(n, normalize(ll + v)), 0.), 90.) * lampAtt * (2. + 1.2 * uKick);
       wall += vec3(1.5, .80, .35) * pow(max(dot(n, normalize(lc + v)), 0.), 70.) * crownAtt * 1.1;
       wall += vec3(1.5, .86, .55) * pow(max(dot(n, normalize(lg + v)), 0.), 110.) * reach * .9;
@@ -132,7 +132,7 @@ export function addSeeds(THREE, o) {
         gem = mix(gem, vec3(1.20, .47, .25) * (.30 + .9 * uLow) * (.45 + .75 * pow(.5 + .5 * dot(n, normalize(uUp - v * .4)), 1.5)), pip * .86);
         gem += vec3(1., .22, .12) * lampAtt * diffL * .35;
         gem *= mix(.07, 1., smoothstep(.06, .50, ndv));           // the dark rim
-        gem += dusk(reflect(-v, n)) * pow(1. - ndv, 4.) * .9;
+        gem += dusk(reflect(-v, n)) * pow(abs(1. - ndv), 4.) * .9;
         vec3 key = normalize(uUp * .75 + v * .85 - cross(uUp, uAxis) * .45);
         gem += vec3(1.9, 1.55, 1.3) * smoothstep(.985, .996, dot(n, normalize(key + v)));
         col = mix(wall, gem, vFree);
