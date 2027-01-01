@@ -209,7 +209,7 @@ float map(vec3 q){
 float bare(vec3 q){return map(q)*.80;}
 vec3 back(vec3 o,vec3 rd,float R){
   float n=fbm(rd*vec3(3.,1.6,3.)+uSeed); vec3 c=mix(uMid*.95,uDark,smoothstep(-.55,.35,rd.y+.35*(n-.5)))*(.55+.7*n); // light comes up from below, where more towns are
-  float ca=length(cross(o,rd)),w=ca/(R*.10+.8); return c*.55+uLamp*(.20+.05*uBeat)/(1.+w*w)+uLamp*.35/(1.+w*w*22.);
+  float ca=length(cross(o,rd)),w=ca/(R*.10+.8); return c*.75+uLamp*(.20+.05*uBeat)/(1.+w*w)+uLamp*.35/(1.+w*w*22.);
 }
 vec3 trace(vec3 o,vec3 rd,out float T){
   float R=length(o),t=0.,far=R*1.5+42.; bool got=false; if(o.y>19.&&rd.y<0.)t=(o.y-18.)/-rd.y;
@@ -223,7 +223,7 @@ vec3 trace(vec3 o,vec3 rd,out float T){
   vec3 skin=mix(uDark*4.+uMid*.35,mix(uMid*1.2,uLit*.42,moss),bark*.9)*(.55+.75*hair);
   float high=smoothstep(-26.,14.,q.y),key=max(dot(N,moon)*.75+.25,0.),town=exp(-pow(abs((q.y-ty)/3.4),2.))*step(uTowns,h);
   c=skin*(key*(.08+.28*high)*ao+.03)+uLit*f*.10*high*ao; // the night of this place. Its one light is the lamp at the foot
-  c+=skin*uLamp*(.55+.45*max(dot(N,L),0.))*max(dot(N,L)+.25,0.)*320./(60.+dl*dl)*ao;                // the lamp lights what stands round it
+  c+=skin*uLamp*(.55+.45*max(dot(N,L),0.))*max(dot(N,L)+.25,0.)*460./(70.+dl*dl)*ao;                // the lamp lights what stands round it
   c+=skin*uLamp*town*.55*(.4+.6*max(-N.y,0.))*ao;                                                  // and each town its own trunk
   c+=(skin*uLamp*1.5+uLamp*.04)*swell(q)*(.35+.65*mu)*ao;                                            // the swelling carries the lamp's light with it
   if(kind>1.5){float cy=max(q.y,0.),bead=smoothstep(.30,.0,abs(fract(cy*.62+.35*sin(cy*1.7))-.5)); c=uMid*.35+uLamp*(.05+(1.15+1.2*uSnare)*bead*bead*mu);}
