@@ -3,9 +3,10 @@ import {skinTexels} from "./garden-skin.js"
 import {carved} from "./figure-form.js"
 import {grainTexels, wallsOf} from "./geometry-walls.js"
 import {carvedLength} from "./stairs-form.js"
+import {flowNoise} from "./flow-matter.js"
 import {unicornShape} from "./unicorn-shape.js"
 
-export const MAKE = {skin: skinTexels, grain: grainTexels, walls: wallsOf, unicorn: unicornShape, figure: carved, stairs: carvedLength}
+export const MAKE = {skin: skinTexels, grain: grainTexels, walls: wallsOf, unicorn: unicornShape, figure: carved, stairs: carvedLength, flow: flowNoise}
 
 if (typeof WorkerGlobalScope === "function" && globalThis instanceof WorkerGlobalScope) globalThis.onmessage = ({data: {id, name, words}}) => {
   const answer = MAKE[name](...words), parts = ArrayBuffer.isView(answer) ? [answer] : Object.values(answer)
