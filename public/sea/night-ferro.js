@@ -25,12 +25,13 @@ export function create({THREE, seed, width, height}) {
     for (let j = 0; j <= out; j++) for (let i = 0; i <= around; i++) { const a = i / around * 2 * Math.PI; v.push(Math.cos(a), Math.sin(a), (j / out) ** bend) }
     for (let j = 0; j < out; j++) for (let i = 0; i < around; i++) { const a = j * (around + 1) + i, b = a + around + 1; if (j) f.push(a, b, a + 1); f.push(a + 1, b, b + 1) }
     g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); g.setIndex(f); return g }
+  const order = at.map((_, i) => i).sort((a, b) => at[b].z - at[a].z) // the nearest first, so that what they hide is never painted
   const spires = (around, out) => { const g = patch(around, out, 1.7), put = (name, size, list) => g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), size))
-    put("aId", 1, at.map((_, i) => i)); put("aNearA", 4, at.flatMap(p => p.near.slice(0, 4))); put("aNearB", 4, at.flatMap(p => p.near.slice(4, 8))); g.instanceCount = COUNT; return g }
+    put("aId", 1, order); put("aNearA", 4, order.flatMap(i => at[i].near.slice(0, 4))); put("aNearB", 4, order.flatMap(i => at[i].near.slice(4, 8))); g.instanceCount = COUNT; return g }
   const skirt = () => { const g = patch(72, 16, .8); g.instanceCount = 1; return g }
   const look = flip => ({vertexShader: SKIN_VS(flip), fragmentShader: SKIN_FS(flip), transparent: true, side: THREE.DoubleSide})
-  add(skirt(), 2, {...look(true), defines: {SKIRT: 1}}); add(spires(18, 11), 3, look(true))
-  add(skirt(), 4, {...look(false), defines: {SKIRT: 1}}); add(spires(32, 17), 5, look(false))
+  add(skirt(), 2, {...look(true), defines: {SKIRT: 1}}); add(spires(16, 10), 3, look(true))
+  add(skirt(), 4, {...look(false), defines: {SKIRT: 1}}); add(spires(30, 16), 5, look(false))
 
   const size = new Float32Array(COUNT), speed = new Float32Array(COUNT), beats = new Float32Array(256) // the low notes of the last seconds, sixty a second
   let time = 0, mark = 0, age = -1, dome = 0, points = 0, low = 0, thump = 0, sun = 0, glow = .7, rest = 0, pull = 0, lastRing = 9, ring = 0, calm = false
@@ -44,7 +45,7 @@ export function create({THREE, seed, width, height}) {
     const done = age > 4 && after < .55; rest = toward(rest, done ? 1 : 0, .9, dt)
     low = toward(low, sat(m.low), 2, dt); thump = toward(thump, kick, kick > thump ? 11 : 3.2, dt)
     const k = Math.floor(time * 60); while (mark < k) beats[++mark & 255] = thump
-    dome = toward(dome, age < 0 ? .3 + 2.2 * smooth(build * 1.5) + 1.6 * gather + .5 * low : done ? 0 : .5, age < 0 ? .8 : .9, dt)
+    dome = toward(dome, age < 0 ? .7 + 2.9 * smooth(build * 1.5) + 1.9 * gather + .5 * low : done ? 0 : .5, age < 0 ? .8 : .9, dt)
     points = toward(points, age < 0 ? .07 * smooth(build * 2.6 - .5) + 1.35 * smooth(build * 1.7 - .7) * (.7 + .3 * gather) : 0, 1, dt)
     pull = toward(pull, age < 0 ? smooth(build * 1.2) : 1, .8, dt)
     for (let i = 0; i < COUNT; i++) {
@@ -59,8 +60,8 @@ export function create({THREE, seed, width, height}) {
     sun = toward(sun, age < 0 ? 0 : done ? .0 : 1, done ? .45 : 1.5, dt); glow = toward(glow, .62 + .25 * smooth(build) + .25 * (age < 0 ? 0 : after), .8, dt)
     // The eye: far off; nearer as the flower stands; then low, in between the first spires.
     const come = age < 0 ? 0 : smooth(age / 4.5), go = age < 0 ? 0 : smooth((age - 4) / 11);
-    const z = 76 - 10 * pull - 22 * come - 33 * go, x = 1.6 * Math.sin(time * .11) * (1 - come) + 5.6 * smooth((age - .6) / 4.2) * (1 - smooth((age - 4.6) / 6.5)), y = 4.6 + 1.9 * come - 3.6 * go + .1 * Math.sin(time * .4)
-    eye.position.set(x, y, z); eye.rotation.set(.062 + .02 * come + .16 * go * (1 - rest * .7), Math.atan2(x, z) * (1 - .5 * go), 0, "YXZ")
+    const z = 76 - 10 * pull - 22 * come - 33 * go, x = 1.6 * Math.sin(time * .11) * (1 - come) + 5.6 * smooth((age - .6) / 4.2) * (1 - smooth((age - 4.6) / 6.5)), y = 3.1 + 3.4 * come - 3.6 * go + .1 * Math.sin(time * .4)
+    eye.position.set(x, y, z); eye.rotation.set(.040 + .042 * come + .16 * go * (1 - rest * .7), Math.atan2(x, z) * (1 - .5 * go), 0, "YXZ")
     u.uT.value = time; u.uDome.value = dome; u.uSun.value = sun; u.uGlow.value = glow
   }
   return {scene, eye, step, resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() }, dispose() { for (const x of held) x.dispose() }}

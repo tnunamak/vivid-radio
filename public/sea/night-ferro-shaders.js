@@ -19,7 +19,7 @@ vec3 sky(vec3 d,float soft,float line){ // soft: how much of the sky one pixel s
 }`
 export const RINGS = `
 uniform vec4 uRing[5]; // radius, strength
-vec2 ringSlope(vec2 p){ float r=length(p)+1e-4,s=0.; for(int i=0;i<5;i++){ float x=r-uRing[i].x; s+=uRing[i].y*exp(-x*x*.16)*sin(x*1.9); } return p/r*s; }`
+vec2 ringSlope(vec2 p){ float r=length(p)+1e-4,s=0.; for(int i=0;i<5;i++){ float x=r-uRing[i].x; if(uRing[i].y<.0005||abs(x)>7.) continue; s+=uRing[i].y*exp(-x*x*.16)*sin(x*1.9); } return p/r*s; }`
 const PROFILE = `
 // One spire: a wide hollow cone with a small round tip. It ends without an edge, so neighbours meet in a smooth saddle. Gives height and slope by distance.
 vec2 spire(float d,float reach){ float s=d/reach,t=sqrt(s*s+.0011),k=max(0.,1.033-t); float a=pow(k,.85); return vec2(a*k,-1.85*a*s/t/reach); }
@@ -91,8 +91,8 @@ void main(){
  vec3 d=normalize(vD),c; float px=fwidth(d.y);
  if(d.y>=0.){
   c=sky(d,px*.5,.0078);
-  vec2 g=vec2(atan(d.x,-d.z),asin(d.y))*46.,i=floor(g),f=fract(g),k=vec2(hash(i),hash(i+9.7));
-  c+=vec3(.30,.36,.46)*(1.-smoothstep(.02,.07,length(f-mix(vec2(.2),vec2(.8),k))))*step(.94,k.x)*k.y*smoothstep(.16,.5,d.y);
+  if(d.y>.16){ vec2 g=vec2(atan(d.x,-d.z),asin(d.y))*46.,i=floor(g),f=fract(g),k=vec2(hash(i),hash(i+9.7));
+  c+=vec3(.30,.36,.46)*(1.-smoothstep(.02,.07,length(f-mix(vec2(.2),vec2(.8),k))))*step(.94,k.x)*k.y*smoothstep(.16,.5,d.y); }
  } else {
   float t=cameraPosition.y/max(1e-4,-d.y); vec2 p=cameraPosition.xz+d.xz*t; float near=1./(1.+t*.012);
   vec2 s=ringSlope(p)*near+vec2(0.,.0011*sin(p.y*.33+uT*.5+.8*sin(p.x*.11+uT*.17)))*near;
@@ -100,7 +100,7 @@ void main(){
   R.y*=mix(1.,.45,uSun*exp(-abs(R.x)*12.)); c=sky(R,px*.5+.002,.0078)*(.30+.70*pow(1.-min(1.,-d.y),5.))*.92;
  }
  // the far shore: a low dark line that gives the fire something to stand on
- float a=atan(d.x,-d.z),land=.0032+.0024*sin(a*7.+1.)+.0016*sin(a*19.+uSeed)+.0008*sin(a*53.); c*=mix(.05,1.,smoothstep(land-px,land+px,abs(d.y)));
+ if(abs(d.y)<.02){ float a=atan(d.x,-d.z),land=.0032+.0024*sin(a*7.+1.)+.0016*sin(a*19.+uSeed)+.0008*sin(a*53.); c*=mix(.05,1.,smoothstep(land-px,land+px,abs(d.y))); }
  gl_FragColor=vec4(c,1.);
 }`
 // The post on the far shore with its lamp, and both again in the pool, on one small card.
