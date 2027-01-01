@@ -209,7 +209,7 @@ uniform vec3 uEye; uniform float uRise; varying vec3 vW,vN; varying float vY,vG;
 vec3 inAir(vec3 c){ float d=length(vW-uEye),az=atan(vW.x-uEye.x,uEye.z-vW.z); return mix(c,mist(az),(1.-exp(-max(0.,d-20.)*.0030))*.92); }
 float side(vec3 n){ vec3 v=normalize(uEye-vW); return pow(1.-abs(dot(n,v)),1.6)*smoothstep(-.15,.9,-n.x*.85-n.z*.35); }`
 export const CYPRESS_F = SKY + WOVEN + `
-varying vec2 vT; void main(){ vec3 n=normalize(vN); float k=vT.x*5.+vT.y*9.+.8*sin(vT.y*40.+vT.x*3.), px=min(4.,fwidth(vT.y)*30.+fwidth(vT.x)*5.)+.3, th=mix(.5,.5+.5*sin(k*3.1416),1./(1.+px*px*.5));
+varying vec2 vT; void main(){ vec3 n=normalize(vN); float k=vT.x*7.+vT.y*11.+.45*sin(vT.y*46.+vT.x*4.), px=min(4.,fwidth(vT.y)*40.+fwidth(vT.x)*9.)+.3, th=mix(.5,.5+.5*sin(k*3.),1./(1.+px*px*.5));
  vec3 c=mix(vec3(.009,.029,.025),vec3(.016,.048,.035),th)*(.55+.6*vT.y); float s=side(n); c+=vec3(.95,.40,.15)*s*(.45+.55*th)*(1.-.4*uDusk)*1.05;
  c+=vec3(.34,.14,.035)*exp(-vY*9.)*uRise*vG*(.3+.7*th)*.6; gl_FragColor=vec4(inAir(c),1.); }`
 export const BLOSSOM_V = GETUP + `
@@ -217,7 +217,7 @@ attribute vec3 aTurn; attribute float aBloom; varying float vB,vE; void main(){ 
  vec4 v=viewMatrix*vec4(mirrorIt(w),1.); float a=aTurn.z+.25*sin(uT*.6+aTurn.z*7.); v.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*aTurn.xy*mix(.30,1.,g)*step(.002,g); vW=w; gl_Position=projectionMatrix*v; }`
 export const BLOSSOM_F = SKY + WOVEN + `
 uniform float uKick; varying float vB,vE; void main(){ vec3 n=normalize(vN+1e-4); vec3 c; float s=side(n);
- if(vB<.0)c=vec3(.030,.013,.016)+vec3(.55,.22,.08)*s*.6; else { c=mix(vec3(.30,.060,.070),vec3(.52,.25,.20),vB)*(.45+.55*smoothstep(0.,.5,vE)); c=mix(c,vec3(.55,.30,.08),step(vE,.13)); c*=(.30+.75*smoothstep(-.9,.9,n.y-n.x*.6))*(.8+.5*smoothstep(.5,-.9,n.x))+.10*uKick; c+=vec3(.55,.22,.09)*s*.35*vE; c*=1.-.35*uDusk; }
+ if(vB<.0)c=vec3(.030,.013,.016)+vec3(.55,.22,.08)*s*.6; else { c=mix(vec3(.33,.085,.095),vec3(.54,.30,.25),vB)*(.45+.55*smoothstep(0.,.5,vE)); c=mix(c,vec3(.46,.24,.09),step(vE,.075)); c*=(.30+.75*smoothstep(-.9,.9,n.y-n.x*.6))*(.8+.5*smoothstep(.5,-.9,n.x))+.10*uKick; c+=vec3(.55,.22,.09)*s*.35*vE; c*=1.-.35*uDusk; }
  gl_FragColor=vec4(inAir(c),1.); }`
 export const SPARK_V = `
 uniform float uHl,uUp,uRise,uT,uMir,uKick; attribute vec4 aAt; varying vec2 vQ; varying float vK;
