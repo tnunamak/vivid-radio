@@ -70,7 +70,7 @@ void main(){
   else { col=stairs(); tint=vec3(1.05,.86,.62); light=normalize(vec3(-.55,.35,.75)); }
   float edge=max(d,0.); vec2 from=W-P;
   float shade=box(from-vec2(0.,-.035),uHalf+FW); if(kind<2.5||kind>3.5) col*=1.-.72*exp(-max(shade,0.)*26.);
-  if(d<FW+px*1.5) col=mix(gold(from,edge,light,tint),col,smoothstep(FW-px,FW+px,edge));
+  if(d<FW+px*1.5) col=mix((gold(from,edge,light,tint)+gold(from+px*vec2(.3,-.1),max(edge-px*.55,0.),light,tint)+gold(from-px*vec2(.3,-.1),edge+px*.55,light,tint))/3.,col,smoothstep(FW-px,FW+px,edge));
   // dark toward the picture's own edge, so that the gold around it shines; inside the place this is gone
   vec2 rim=vec2(uHalf.x/G,1.)-abs(W); float inside=smoothstep(-.9,.1,k), lip=min(rim.x,rim.y); if(lev>uHere+.5) col*=mix(smoothstep(-.02,.30,lip)*.85+.15*smoothstep(-.01,.03,lip),smoothstep(-.005,.05,lip),inside);
   // calm and dark low down, where our companion swims

@@ -11,17 +11,17 @@ vec3 wall(){
   float wave=.0295*cos(w.y/cell.y*3.14159*2.), net=abs(abs(e.x)-.0295-wave*(1.))-.0016, bow=abs(length(vec2(abs(e.x)-.016,e.y+.052))-.0120)-.0022;
   float silk=max(cut(palm,s1)*(1.-.7*cut(core,s1)*smoothstep(.012,.02,rr)),max(.8*cut(net,s1),cut(bow,s1))); silk=mix(.28,silk,f);
   float weave=.88+.24*noise(vec2(w.x*210.,w.y*11.))*fine(210.,aa), worn=.82+.36*noise(w*3.1+4.);
-  vec3 cloth=mix(vec3(.019,.052,.041),vec3(.044,.100,.066),silk)*weave*worn; vec3 col=cloth*(.13+3.0*pool*pulse)*mix(vec3(.70,.95,1.02),vec3(1.55,1.,.52),clamp(pool*1.25,0.,1.));
+  vec3 cloth=mix(vec3(.022,.050,.040),vec3(.052,.094,.062),silk)*weave*worn; vec3 col=cloth*(.13+3.0*pool*pulse)*mix(vec3(.70,.95,1.02),vec3(1.55,1.,.52),clamp(pool*1.25,0.,1.));
   // a rail, and dark wood under it
   float rail=w.y+.66; vec3 wood=vec3(.030,.017,.010)*(.5+.7*noise(vec2(w.x*50.,w.y*4.)))*(.5+2.5*pool); vec2 pane=vec2(mod(w.x+.14,.28)-.14,w.y+1.0); float field=box(pane,vec2(.105,.25)); wood*=1.+.9*exp(-abs(field)/.006)*sign(-pane.y+.01);
-  col=mix(wood,col,smoothstep(-aa,aa,rail)); col+=vec3(.22,.12,.05)*pool*exp(-abs(rail-.012)/.006)*1.3; col*=1.-.55*smoothstep(.03,.0,-rail)*step(rail,0.);
+  { float z=cam+(1.-cam)*(F.y+.845)/max(F.y-w.y,.01); vec2 g=vec2(at(min(z,1.)).x,z); wood=mix(wood,vec3(.040,.021,.011)*(.25+1.5*pool)*(.6+.6*noise(vec2(g.x*60.,g.y*9.)))*(.45+.55*smoothstep(.0,.06,abs(fract(g.x*7.)-.5)))*(.5+.5*smoothstep(.0,.03,1.-z)),smoothstep(aa,-aa,w.y+.845)); } col=mix(wood,col,smoothstep(-aa,aa,rail)); col+=vec3(.22,.12,.05)*pool*exp(-abs(rail-.012)/.006)*1.3; col*=1.-.55*smoothstep(.03,.0,-rail)*step(rail,0.);
   // the lamp: a half tube of brass on a bent arm, and the light under it
   vec2 l=at(.965)-vec2(0.,.732); float la=wide(.965), tube=max(box(l,vec2(.125,.010))-.008,-(l.y+.012)), arm=abs(length(l-vec2(0.,-.016))-.034)-.0035; arm=max(arm,-l.y);
   col=mix(col,vec3(.30,.17,.05)*(.3+1.1*smoothstep(-.01,.018,l.y)),cut(min(tube,arm),la+.0008)); col+=vec3(3.6,2.0,.82)*pulse*cut(box(l+vec2(0.,.013),vec2(.112,.0012))-.002,la+.0015);
   col+=vec3(1.,.55,.2)*pulse*.34*exp(-abs(l.y+.014)*34.)*smoothstep(.20,.06,abs(l.x));
   // dust that drifts through the light
   for(int i=0;i<2;i++){ float z=.86-.2*float(i); vec2 g=(at(z)+vec2(.006*sin(uT*.4),-uT*.006*(1.+float(i))))*13.; vec2 id=floor(g); float s=h2(id+float(i)*17.); vec2 o=fract(g)-.5-.35*vec2(sin(uT*.31+s*40.),cos(uT*.23+s*70.)); col+=AMBER*step(.74,s)*exp(-dot(o,o)*900.)*pool*.9*here(z)*(.4+.6*sin(uT*.7+s*50.)); }
-  if(lev>uHere+.5){ float z=.93; vec2 q=at(z)-vec2(.285,-.50); col=mix(col,col*.5,cut(length(q*vec2(1.,3.))-.06,.03)); walker(col,q,.235,-1.,uTurn,wide(z)); }
+  if(lev>uHere+.5){ float z=.93; vec2 q=at(z)-vec2(.285,-.775); col=mix(col,col*.35,cut(length(q*vec2(1.,3.5))-.07,.03)); walker(col,q,.265,-1.,uTurn,wide(z)); }
   return col;
 }
 // An empty theatre. The picture is what is being played; only the footlights burn
@@ -58,11 +58,11 @@ vec3 stairs(){
   float a=atan(r.y+.14*clamp(mi,0.,1.5),r.x)/6.28318+.5; a=atan(r.y,r.x)/6.28318+.5; float turn=.155, zs=turn*(ceil(zi/turn-a)+a), z; vec3 base; bool tread=false,bottom=false; float face=1.;
   if(zs<zo&&zs<1.){ z=zs; tread=true; } else if(zo<1.){ z=zo; face=bo.x<bo.y?.8:1.15; } else { z=1.; bottom=true; }
   vec2 q=at(z)-F; float w=wide(z), n=a*52., st=fract(n);
-  if(tread){ float run=max(bi.x/max(mi,1e-4),1.); float inner=max(max(q.x-hi.x,lo.x-q.x),max(q.y-hi.y,lo.y-q.y)); base=vec3(.105,.098,.115)*(.35+.85*st)*(.9+.2*h1(floor(n))); base*=1.-.75*smoothstep(.10,.0,st); float carpet=smoothstep(.040,.046,inner)*smoothstep(.175,.169,inner); base=mix(base,vec3(.030,.034,.110)*(.30+.95*st),carpet); base*=.55+.45*smoothstep(0.,.03,.215-inner); }
+  if(tread){ float run=max(bi.x/max(mi,1e-4),1.); float inner=max(max(q.x-hi.x,lo.x-q.x),max(q.y-hi.y,lo.y-q.y)); base=vec3(.105,.098,.115)*(.35+.85*st)*(.9+.2*h1(floor(n))); base*=1.-.75*smoothstep(.10,.0,st); float carpet=smoothstep(.040,.046,inner)*smoothstep(.175,.169,inner); base=mix(base,vec3(.016,.048,.080)*(.30+.95*st),carpet); base*=.55+.45*smoothstep(0.,.03,.215-inner); }
   else if(bottom){ vec2 t=q/.085; float ch=mod(floor(t.x)+floor(t.y),2.); base=mix(vec3(.007,.012,.030),vec3(.058,.052,.060),mix(.5,ch,fine(6.,w))); }
   else { float u=bo.x<bo.y?q.y:q.x; float up=(turn*(ceil(z/turn-a)+a)-z)/turn; base=vec3(.080,.076,.095)*face*(.8+.2*noise(vec2(u*20.,z*40.))); base=mix(base*.62,base,smoothstep(.34,.36,up)); base+=vec3(.10,.11,.12)*exp(-abs(up-.35)/.02)*.35; }
   // a lamp on the wall at two corners of every turn; each goes on as we come
-  vec3 col=base*vec3(.42,.72,1.75)*(.22+.18*z);
+  vec3 col=base*vec3(.30,.80,1.50)*(.24+.18*z);
   for(int i=0;i<9;i++){ float l=float(i); float al=mod(l,2.)<.5?.155:.655; float zl=turn*(floor(l*.5)+al+1.)-.055; if(zl<cam-.1||zl>1.06) continue; vec2 pl=mod(l,2.)<.5?vec2(lo.x-.19,lo.y-.10):vec2(hi.x+.19,hi.y+.10); vec3 to=vec3(q-pl,(z-zl)*1.5); float on=smoothstep(.95,.55,zl-cam)*.45+.55; float d2=dot(to,to); col+=base*vec3(2.6,1.25,.42)*on*7.0/(1.+d2*70.)*(1.+.12*uKick);
     vec2 s=at(zl)-F-pl*.985; if(zl>cam+.04) col+=vec3(2.4,1.15,.38)*exp(-dot(s,s)*3800.)*on*here(zl)*step(zl,z+.06); }
   // the light that lies around the picture, and the air that darkens away from it

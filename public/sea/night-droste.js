@@ -24,11 +24,11 @@ export function create({THREE, seed, width, height}) {
       if (go && !seen) { seen = true; from = depth; to = PLACES * (Math.floor(depth / PLACES) + 1); fell = 0 }
       if (!go && m.after < .1) seen = false
       if (to > from) { // the fall: heavy at first, then faster and faster, and a long soft landing
-        fell += dt; const want = .16 + .5 * ease(fell / 1.6) + .28 * ease((fell - 2) / 3), left = to + .03 - depth; speed += (Math.min(want, left * 1.05) - speed) * Math.min(1, dt * 7); depth += Math.max(.004, speed) * dt
-        u.uTurn.value += (ease((depth - to + .22) / .2) - u.uTurn.value) * Math.min(1, dt * 1.4)
+        fell += dt; const want = .16 + .5 * ease(fell / 1.6) + .28 * ease((fell - 2) / 3), left = to - .085 + .004 * fell - depth; speed += (Math.min(want, left * 1.05) - speed) * Math.min(1, dt * 7); depth += Math.max(0, speed) * dt
+        u.uTurn.value += (ease((depth - to + .36) / .22) - u.uTurn.value) * Math.min(1, dt * 1.4)
       } else { const want = .07 * sat(m.build) + (LEAN - .07) * ease(m.gather); lean += (want - lean) * Math.min(1, dt * 2.2); depth = lean + .012 * Math.sin(age * .23) }
       u.uDepth.value = depth; u.uLamp.value += (.72 + .22 * sat(m.level) + .2 * u.uTurn.value - u.uLamp.value) * dt * 1.5
-      const k = to > from ? sat((depth - from) / (to - from)) : 0, roll = 2 * Math.PI * ease((k - .18) / .82) + .012 * Math.sin(age * .31) * (1 - k); u.uRoll.value.set(Math.cos(roll), Math.sin(roll))
+      const k = to > from ? sat((depth - from) / (to - .085 - from)) : 0, roll = 2 * Math.PI * ease((k - .18) / .82) + .012 * Math.sin(age * .31) * (1 - k); u.uRoll.value.set(Math.cos(roll), Math.sin(roll))
     },
     dispose() { sheet.geometry.dispose(); sheet.material.dispose() },
   }
