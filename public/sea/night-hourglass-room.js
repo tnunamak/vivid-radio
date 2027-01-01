@@ -22,9 +22,9 @@ const RAY = `vRay=(vec4((position.xy+vec2(projectionMatrix[2][0],projectionMatri
 export const ROOM_VERT = `varying vec3 vRay;void main(){` + RAY + `gl_Position=vec4(position.xy,.9999,1.);}`
 // When the sea is to come back its light goes first, from the sides inward (uRoom), and only then the dark itself gives way (uDark): nothing of it is ever seen through.
 export const ROOM_FRAG = COMMON + ROOM + `varying vec3 vRay;void main(){vec3 d=normalize(vRay);float s=d.z<-.05?clamp((abs(uEye.x-d.x/d.z*uEye.z)-200.)/900.,0.,1.):1.,lit=smoothstep(0.,1.,uRoom*2.-s),a=smoothstep(0.,1.,uDark*2.-s);vec3 c=vec3(0.);if(lit>0.)c=room(uEye,d)*lit;gl_FragColor=vec4(c,1.)*a*uSeen;}`
-// Through the mouth one sees the desert itself and nothing in between. So that it is drawn there and nowhere else, the whole picture is shut before it (uFull 1: a sheet right at the lens, which also lays the evening behind the glass as she comes close) and then opened in the mouth (uFull 0). uFull 2 is that evening itself, all round.
-export const SHUT_VERT = HEAD + PLACE + `uniform float uFull;varying vec3 vRay;void main(){` + RAY + `vec4 p=projectionMatrix*viewMatrix*vec4(place(position),1.);p.z=p.w*.99999;gl_Position=uFull>1.5?vec4(position.xy,.9999,1.):uFull>.5?vec4(position.xy,-1.,1.):p;}`
-export const SHUT_FRAG = HEAD + `uniform float uFull;varying vec3 vRay;void main(){float sky=step(1.5,uFull);gl_FragColor=uFull>.5?vec4(evening(normalize(vRay*vec3(1.,mix(.35,1.,sky),1.)),sky),1.)*mix(smoothstep(.55,1.,uOpen),uReal,sky):vec4(0.);}`
+// Through the mouth one sees the desert itself and nothing in between. So that it is drawn there and nowhere else, the whole picture is shut before it (uFull 1: a sheet right at the lens) and then opened in the mouth (uFull 0). uFull 2 is the evening itself, all round, and uFull -1 a darker one that takes the place of the sea beside the glass as she comes close.
+export const SHUT_VERT = HEAD + PLACE + `uniform float uFull;varying vec3 vRay;void main(){` + RAY + `vec4 p=projectionMatrix*viewMatrix*vec4(place(position),1.);p.z=p.w*.99999;gl_Position=uFull>1.5||uFull<-.5?vec4(position.xy,.9999,1.):uFull>.5?vec4(position.xy,-1.,1.):p;}`
+export const SHUT_FRAG = HEAD + `uniform float uFull;varying vec3 vRay;void main(){float sky=step(1.5,uFull);gl_FragColor=vec4(evening(normalize(vRay*vec3(1.,mix(.35,1.,sky),1.)),sky),1.)*mix(smoothstep(.55,1.,uOpen),uReal,sky);}`
 // The glass. position is its own place, straight; here it is turned about its neck.
 export const GLASS_VERT = COMMON + PLACE + `varying vec3 vP,vN;varying float vSide;void main(){float a=position.x*6.2831853,t=position.y*500.,r=wide(t),e=2.,slope=(wide(t+e)-wide(t-e))/(2.*e),c=cos(uTurn),s=sin(uTurn);vec3 p=vec3(r*sin(a),t,r*cos(a)),n=normalize(vec3(sin(a),-slope,cos(a)));mat3 m=mat3(c,s,0.,-s,c,0.,0.,0.,1.);vP=m*p;vN=m*n;vSide=position.y;gl_Position=projectionMatrix*viewMatrix*vec4(place(vP+uMid),1.);}`
 export const GLASS_FRAG = COMMON + LAND + DUSK + `varying vec3 vP,vN;varying float vSide;void main(){
@@ -39,13 +39,14 @@ export const GLASS_FRAG = COMMON + LAND + DUSK + `varying vec3 vP,vN;varying flo
   float fall=max(-dot(d,up),.03),t=0.,lo=0.,hi=0.,pace=0.,by=-dot((vP-mid).xz,d.xz)/max(dot(d.xz,d.xz),.01); // by: where it passes the tip of the hill, which no step may miss
   for(int i=0;i<15;i++){if(i<13){q=vP+d*t;vec3 a=q-mid;g=vec2(dot(a,along)-dot(-mid,along)*abs(c),a.z)/uCarry;}float l=land(i==13?g+vec2(e,0.):i==14?g+vec2(0.,e):g);
     if(i==13)hx=l;else if(i==14){hi=l;}else{land0=l;s=dot(q-mid,up)-h-l*uCarry*tall;
-    if(i==0){deep=s;if(deep<-px*1.5)break;float over=s+l*uCarry*tall;t=max(0.,over-max(hill,0.)-9.)/fall;pace=(min((over+max(-hill,0.)+6.)/fall,620.)-t)/8.;lo=t;}
+    if(i==0){deep=s;if(deep<-px*1.5)break;float over=s+l*uCarry*tall;t=max(0.,over-max(hill,0.)-9.)/fall;pace=(min((over+max(-hill,0.)+6.)/fall,mix(620.,900.,uMouth*uOpen))-t)/8.;lo=t;}
     else if(hit<.5){if(s<0.){hit=1.;hi=t;t=.5*(lo+hi);}else{lo=t;t=t<by&&t+pace>by?by:t+pace;}}else{if(s<0.)hi=t;else lo=t;t=.5*(lo+hi);}}}
-  float cy=dot(q,axis),out_=length(q-axis*cy)-wide(cy);if(out_>3.||cy*side<0.)hit=0.;float r=length(g),breath=.75+.5*uPour,cut=1.-smoothstep(-px*1.5,0.,deep);
+  float cy=dot(q,axis),out_=length(q-axis*cy)-wide(cy);float on=1.;if(out_>3.){on=abs(g.x)<260.&&g.y>-300.?uMouth*smoothstep(.5,1.,uOpen):0.;}if(cy*side<0.||on<=0.)hit=0.; // on: as in the mouth, the land goes on behind the glass as she comes near
+  float r=length(g),breath=.75+.5*uPour,cut=1.-smoothstep(-px*1.5,0.,deep);
   if(hit>.5){vec3 n=normalize(vec3((land0-hx)*tall,e,(land0-hi)*tall));
-    col=sand(g,land0,smoothstep(-3.2,-.5,cone(g)-land0),n,normalize(-d),.85,length(vec3(g.x,land0,g.y)-seat()/uCarry),air)*mix(vec3(1.),breath*vec3(.72,.66,.52),smoothstep(0.,.5,uRoom))+GOLD*vec3(1.,.84,.70)*(.16*(1.-smoothstep(-.3,.3,c))+.11*uRoom*exp(-r*.02));}
+    col=mix(air,sand(g,land0,smoothstep(-3.2,-.5,cone(g)-land0),n,normalize(-d),.85,length(vec3(g.x,land0,g.y)-seat()/uCarry),air),on)*mix(vec3(1.),breath*vec3(.72,.66,.52),smoothstep(0.,.5,uRoom))+GOLD*vec3(1.,.84,.70)*(.16*(1.-smoothstep(-.3,.3,c))+.11*uRoom*exp(-r*.02));}
   if(cut>0.){ // where it lies against the glass, one band on the other
-    float below=max(-deep,0.),lies=below*.055+.35*sin(vP.x*.021+below*.01),bed=.5+.3*sin(lies*2.9)+.2*sin(lies*6.7+1.1),fine=hash(floor(vP.xy*4.))-.5;
+    float below=max(-deep,0.),lies=below*.055+.35*sin(vP.x*.021+below*.01)+.25*sin(vP.x*.0093+2.),bed=.5+.42*sin(lies*1.9+1.7*sin(lies*.83+.6))*(.55+.45*sin(lies*1.37+vP.x*.006+2.1)),fine=hash(floor(vP.xy*4.))-.5;
     vec3 band=GOLD*(.085+.62*exp(-below/9.)+.34*exp(-below/70.)+.10*bed)*vec3(1.05,.86+.30*exp(-below/20.),.55+.5*exp(-below/14.))*(1.+.22*fine*(1.-smoothstep(.5,1.6,px*.78)))*(.22+.78*f)*(.85+.3*uPour)+vec3(.030,.016,.045)*(1.-f);col=mix(col,band,cut);}
   // The thread, and where it lands.
   float tz=-vP.z/min(d.z,-.02);vec3 m=vP+d*tz;float drop=step(m.y,2.)*smoothstep(-2.,4.,dot(m-mid,up)-h-hill*.96)*step(0.,c)*uPour,grain=1.+.25*sin(m.y*.11+uPhase*4.7)+.2*sin(m.y*.043+uPhase*2.9+1.7),w1=max(mix(.62,1.3,smoothstep(1.8,4.2,uCarry))*uCarry,px);

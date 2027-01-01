@@ -63,7 +63,7 @@ export function land(x, y, {seed, hill, wave, swell}) {
 export const GROUND_VERT = HEAD + PLACE + LAND + `varying vec3 vW;void main(){vec3 p=position;p.y=land(p.xz);vW=p;gl_Position=projectionMatrix*viewMatrix*vec4(place(p*uCarry),1.);}`
 export const GROUND_FRAG = HEAD + LAND + `varying vec3 vW;
 void main(){
-  vec2 p=vW.xz;float r=length(p);if(uMouth>.5&&p.y>0.&&r*uCarry>262.)discard; // what would lie before the glass
+  vec2 p=vW.xz;float r=length(p);if(uMouth>.5&&r*uCarry>262.&&(uOpen<.5||p.y*uCarry>235.))discard; // what would lie before the glass, and as long as she is far what lies behind it
   float far=length(vW-seat()/uCarry),e=.22+far*.0016,h0=0.,hx=0.,hz=0.,shade=1.;vec2 to=-p/max(r,.01);vec3 lamp=vec3(0.);
   // Its height here and close by, and then three steps toward the thread: what stands between it and its lamp.
   for(int i=0;i<6;i++){vec2 q=p;float s=0.;if(i==1)q.x+=e;else if(i==2)q.y+=e;else if(i>2){if(r>=125.)break;s=float((i-2)*(i-2))*3.2;q+=to*s;}
@@ -138,7 +138,7 @@ void main(){
     float rope=min(seg(vec2(abs(p.x),p.y),vec2(2.0,4.7),vec2(7.9,-.55),.045,.045),seg(p,vec2(0.,7.8),vec2(0.,8.5),.09,.06)),ra=1.-smoothstep(-px,px,rope);c=mix(c,dark*2.,ra*(1.-a));a=max(a,ra*.85);
   }else{
     // Two in long cloaks with a hood, and a camel. Each is a list of limbs, from here to there, so thick and so thick, that melt into one outline; then the legs, which walk.
-    bool camel=vKind>1.5&&vKind<2.5;float first=step(vKind,1.5),s=sin(uWalk*(camel?1.5:2.1)+vKind*1.7),c0=cos(uWalk*1.5+vKind*1.7),t=clamp((p.y-.75)/3.35,0.,1.),back=mix(-.55-.16*s,.02,sqrt(t)),w=mix(1.02,.52,pow(t,.8))*mix(1.,.72,smoothstep(.90,1.,t));p.y-=.08*abs(s);
+    bool camel=vKind>1.5&&vKind<2.5;float first=step(vKind,1.5),s=sin(uWalk*(camel?1.5:2.1)+vKind*1.7),c0=cos(uWalk*1.5+vKind*1.7),t=clamp((p.y-.75)/3.35,0.,1.),back=mix(-.55-.16*s,.02,sqrt(t)),w=mix(1.02,.52,pow(max(t,0.),.8))*mix(1.,.72,smoothstep(.90,1.,t));p.y-=.08*abs(s);
     vec2 hand=first>.5?vec2(1.42,3.30):vec2(1.12,2.72);d=camel?9.:max(abs(p.x-back)-w,max(.74+.14*sin(p.x*5.+s)-p.y,p.y-4.22));
     for(int i=0;i<12;i++){vec4 k;vec3 r;float f=float(i);
       if(camel)k=i==0?vec4(-1.15,3.55,.95,3.6):i==1?vec4(-.7,4.35,.1,4.35):i==2?vec4(1.35,3.55,2.55,3.35):i==3?vec4(2.55,3.35,3.05,4.95):i==4?vec4(3.02,5.05,3.72,4.86):i==5?vec4(2.92,5.2,2.84,5.46):i==6?vec4(-1.95,3.7,-2.25,2.5):vec4(0.),r=i==0?vec3(.93,.88,.1):i==1?vec3(.66,.62,.4):i==2?vec3(.56,.34,.35):i==3?vec3(.33,.20,.3):i==4?vec3(.26,.15,.15):i==5?vec3(.10,.05,.05):vec3(.07,.10,.05);

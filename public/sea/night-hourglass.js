@@ -38,8 +38,8 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const room = add(new THREE.PlaneGeometry(2, 2), R.ROOM_VERT, R.ROOM_FRAG, 10, {...over, depthTest: false}); yield "room"
   const stand = add(yield* R.stand(THREE), R.STAND_VERT, R.STAND_FRAG, 11, {...over, depthWrite: true}, {uLip: {value: 0}}); yield "stand"
   const glass = add(yield* R.skin(THREE, 72, 96), R.GLASS_VERT, R.GLASS_FRAG, 12, {...over, depthWrite: true}); yield "glass"
-  const under = {transparent: true, depthWrite: true, depthFunc: THREE.AlwaysDepth, blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstAlphaFactor, blendDst: THREE.OneFactor}
-  const shut = add(new THREE.PlaneGeometry(2, 2), R.SHUT_VERT, R.SHUT_FRAG, -2, under, {uFull: {value: 1}}), pane = add(yield* R.pane(THREE), R.SHUT_VERT, R.SHUT_FRAG, -1, {...under, colorWrite: false}, {uFull: {value: 0}}); yield "mouth"
+  const only = {transparent: true, depthWrite: true, depthFunc: THREE.AlwaysDepth, colorWrite: false}
+  const shut = add(new THREE.PlaneGeometry(2, 2), R.SHUT_VERT, R.SHUT_FRAG, -2, only, {uFull: {value: 1}}), beside = add(new THREE.PlaneGeometry(2, 2), R.SHUT_VERT, R.SHUT_FRAG, -5, {...over, depthTest: false}, {uFull: {value: -1}}), pane = add(yield* R.pane(THREE), R.SHUT_VERT, R.SHUT_FRAG, -1, only, {uFull: {value: 0}}); yield "mouth"
   const lip = add(yield* R.lip(THREE), R.STAND_VERT, R.STAND_FRAG, 20, {...over, depthTest: false}, {uLip: {value: 1}}); yield "lip"
   const strip = new THREE.PlaneGeometry(2, TOP, 2, 40); strip.translate(0, TOP / 2, 0)
   const fall = add(strip, FALL_VERT, FALL_FRAG, 6, {...over, side: THREE.DoubleSide})
@@ -60,13 +60,14 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const dust = points(loose, DUST_VERT, 1.5, [1., .52, .17]); yield "dust"
 
   const EMPTY = {}, desertly = [sky, desert, fall, cloud, grain.p, dust.p], show = (list, on) => { for (const o of list) o.visible = on }
-  show([shut, pane, lip], false); u.uRoom.value = u.uDark.value = u.uReal.value = 1
+  show([shut, pane, lip, beside], false); u.uRoom.value = u.uDark.value = u.uReal.value = 1
   yield "ready"; let entryT = 0, where = "in", been = false, lastOwn = 0, mine = null, time = 0, near = 0, flow = .3, river = 0, front = TOP, low = 0, kick = 0, phase = 0, slide = 0, hill = 14, wave = 0, swell = 0, burst = 0, hush = 0, entry = 0, since = -1, home = 0, last = false, wasTurn = 0, lag = 0, shift = 0, aspect = width / Math.max(1, height)
   const lens = () => { eye.aspect = aspect; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -shift; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() }; lens()
   // As a place in the sea: the glass in its stand, 43.7 m tall and 27.7 across. Its gate is a round mouth in the front of the lower half, 9 m wide, and through it one sees the desert itself (the sheets `shut` and `pane`).
   // She swims in, and the glass is behind her and the evening all round. The room and its window come only with the great picture, and go back into the dark before the sea is there again.
   const gateAt = [0, (R.MOUTH.y + LIFT) * SCALE, R.wide(R.MOUTH.y - R.PIVOT) * SCALE]
-  const site = {gate: gateAt, box: [-13.8, -5.5, -13.8, 13.8, 38.1, 13.8], stay: false,
+  const site = {gate: gateAt, box: [-13.8, -5.5, -13.8, 13.8, 38.1, 13.8], stay: false, glow: .35, // the lit desert behind its mouth shows the way
+   
     see(e, own, open, she) {
       const x = e.position.x / SCALE, y = e.position.y / SCALE - LIFT, z = e.position.z / SCALE, seen = mine ? mine.seen : 0
       if (she) { // where she is with it: before its mouth, in it, or out of it again
@@ -78,7 +79,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       u.uOwn.value = own; u.uOpen.value = open; u.uEye.value.set(x, y, z); u.uCarry.value = carry(Math.hypot(x, z))
       u.uMouth.value = before ? 1 : 0; u.uReal.value = before ? ease(0, .5, open) : after ? own : 1; u.uSeen.value = before ? 1 : after ? lerp(1, seen, own) : seen
       u.uRoom.value = before ? 0 : after ? ease(.74, 1, open) : 1; u.uDark.value = after ? ease(.34, .90, open) : 1 // first the light of the room, then its dark
-      show(desertly, before ? open > .001 : seen < 1 && u.uReal.value > .001); show([shut, pane, lip], before); if (before) { glass.renderOrder = -3; stand.renderOrder = -4; shut.visible = pane.visible = open > .001 } else { glass.renderOrder = 12; stand.renderOrder = 11 }
+      show(desertly, before ? open > .001 : seen < 1 && u.uReal.value > .001); show([shut, pane, lip, beside], before); if (before) { glass.renderOrder = -3; stand.renderOrder = -4; shut.visible = pane.visible = open > .001 } else { glass.renderOrder = 12; stand.renderOrder = 11 }
       here.material.depthTest = !before && seen <= 0; here.visible = true; room.visible = !before && seen > 0 && u.uDark.value > 0; stand.visible = glass.visible = u.uSeen.value > .001
       const at = she ? [lerp(she.x, her.at.x, own), lerp(she.y, her.at.y, own), lerp(she.z, her.at.z, own)] : [her.at.x, her.at.y, her.at.z]
       const rad = (she ? lerp(1.15, her.radius, own) : her.radius * her.here) / SCALE, rgb = mine ? mine.rgb : [0, 0, 0], k = lerp(before || !after ? .5 : 1, mine ? mine.herK : 1, own) // her light lies thinner on the sand than on the glass
@@ -111,7 +112,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       const ex = lerp(0, Math.sin(aim) * D, entry), ey = lerp(104, lerp(17, R.PIVOT + FAR * .105, w) + .25 * Math.sin(time * .21), entry), ez = lerp(262, Math.cos(aim) * D, entry)
       eye.position.set(ex * SCALE, (ey + LIFT) * SCALE, ez * SCALE); eye.rotation.set(lerp(-.20, lerp(.034, -.105, w), entry), aim * entry, 0, "YXZ"); eye.updateMatrixWorld(); lens()
       by.set(lerp(1.5, 0, w), lerp(1.2, 1, w), lerp(2, 18, w)); her.step(h, eye, dt) // low over the sand in the quiet picture; before the whole glass, a quarter as strong, in the great one
-      const seen = ease(330, 900, D); u.uSeen.value = seen; show(desertly, seen < 1); show([room, stand, glass], seen > 0); here.visible = true; here.material.depthTest = seen <= 0; show([shut, pane, lip], false)
+      const seen = ease(330, 900, D); u.uSeen.value = seen; show(desertly, seen < 1); show([room, stand, glass], seen > 0); here.visible = true; here.material.depthTest = seen <= 0; show([shut, pane, lip, beside], false)
       const lift = Math.sin(turn); u.uMid.value.y = R.PIVOT + 95 * lift * lift + 8 * lift * Math.sin(time * .9); u.uTurn.value = turn; u.uLag.value = lag; u.uCarry.value = carry(D); u.uRoll.value = time
       u.uWalk.value = -9.5 * Math.exp(-time / 42) // the caravan comes up to the tent, ever more slowly
       u.uPour.value = (turn < .02 ? 1 : 1 - ease(.02, .25, turn) + ease(Math.PI - .16, Math.PI - .005, turn)) * (.75 + .25 * river + .2 * low)
