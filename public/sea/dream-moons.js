@@ -20,7 +20,7 @@ export function hang(x) {
     return {arm: i, w: one.w + two.w} }
   arm(0, want, style === 1 ? 19 : 15); const it = {arms, moons, style, set: SETS[floor(r() * SETS.length)]}, yaws = arms.map(a => a.yaw)
   // turn the arms every which way: where two moons would meet, the lower arm is let down a little more
-  for (let n = 0, free = 0; n < 80 && free < 26; n++) { for (const a of arms) { a.yaw = r() * TAU; a.tilt = (r() - .5) * .5 } settle(it); free++
+  for (let n = 0, free = 0; n < 80 && free < 26; n++) { for (const a of arms) { a.yaw = r() * TAU; a.tilt = (r() - .5) * .8 } settle(it); free++
     for (let i = 0; i < moons.length; i++) for (let k = 0; k < i; k++) { const a = moons[i], b = moons[k], near = hypot(a.m[0] - b.m[0], a.m[1] - b.m[1], a.m[2] - b.m[2]) - (a.r + b.r) * 1.05 - .2; if (near >= 0) continue; free = 0
       const low = a.m[1] < b.m[1] ? a : b, own = low.of[0]; if (own === (low === a ? b : a).of[0]) own.span -= near; else (own.up ? own : (low === a ? b : a).of[0]).drop += .9 } }
   arms.forEach((a, i) => { a.yaw = yaws[i]; a.tilt = 0 }); return it
