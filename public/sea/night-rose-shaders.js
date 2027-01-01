@@ -61,7 +61,7 @@ void main(){ vec2 s=(vP.xy-uSun.xy)/uR; float sun=dot(s,s),glow=.24+.85*exp(-sun
 export const BEAM_VERT = BASE + POSE + /* glsl */`uniform float uWide; varying vec2 v; varying vec4 vA; varying vec2 vF; void main(){ vec3 c=cell(),A=pose(vec2(0.,c.x+.03),0.,loose()*.2),B=down(A); float k=position.y*.5+.5; vec3 P=mix(A,B,k*1.04),x=normalize(cross(B-A,uEye-P)); P+=x*position.x*uWide*uR*a.w; v=vec2(position.x,k); vA=a; vF=vec2(length(B-A),0.); gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`
 export const BEAM_FRAG = BASE + GLASS + /* glsl */`uniform float uBeam; varying vec2 v; varying vec4 vA;
 void main(){ float x=1.-v.x*v.x,body=exp(-v.x*v.x*3.4)*x,n=texture2D(uUneven,vec2(v.x*.11+vA.z*3.7,v.y*.10-uTime*.003)).r,s=texture2D(uUneven,vec2(v.x*.16+vA.z*5.1,v.y*.02+uTime*.002)).g,dust=texture2D(uUneven,vec2(v.x*.5+vA.z,v.y*1.9-uTime*.01)).a;
- float along=ss(.25,.62,v.y)*(1.-ss(.91,1.,v.y)),core=exp(-sq(v.x/.30)); vec3 c=vA.y<.5?vec3(.84,.70,.60)*core+vec3(.16,.012,.022)*(1.-core):mix(vec3(.022,.09,.38),vec3(.055,.17,.46),fract(vA.z*7.)); gl_FragColor=vec4(c*body*along*uBeam*(.25+.5*n+.8*s)*(.93+.14*dust),0.); }`
+ float along=ss(.25,.62,v.y)*(1.-ss(.91,1.,v.y)),core=exp(-sq(v.x/.30)); vec3 c=vA.y<.5?mix(vec3(.56,.60,.78),vec3(.84,.70,.60),sat(uLit))*core+vec3(.16,.012,.022)*(1.-core):mix(vec3(.022,.09,.38),vec3(.055,.17,.46),fract(vA.z*7.)); gl_FragColor=vec4(c*body*along*uBeam*(.25+.5*n+.8*s)*(.93+.14*dust),0.); }`
 
 // The sun behind the heart: what it does to the air before the glass
 export const SUN_VERT = /* glsl */`uniform vec3 uSun; uniform float uR; varying vec2 v; void main(){ v=position.xy; vec4 q=viewMatrix*vec4(uSun.xy,3.,1.); q.xy+=v*uR*1.5; gl_Position=projectionMatrix*q; }`
