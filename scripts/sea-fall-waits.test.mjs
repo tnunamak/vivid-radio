@@ -32,5 +32,5 @@ test("without a drum it hangs longer before both skins, .4 s each at most", () =
 test("a kick or a snare in the hang lets it go at once", () => {
   const from = plain.hang.at(-1)
   for (const name of ["drums", "snares"]) { let last = 0
-    for (const late of [.02, .1, .18]) { const go = fall({[name]: [from + late]}).hang.at(-1); assert.ok(go > last && go < silent.hang.at(-1) - .03 && go - from - late < .3, `${name} ${late}: on its way ${(go - from - late).toFixed(2)} s after the hit`); last = go } }
+    for (const late of [-.2, -.12, -.04]) { const go = fall({[name]: [from + late]}).hang.at(-1); assert.ok(go > last && go < silent.hang.at(-1) - .03 && go - from - late < .3, `${name} ${late}: on its way ${(go - from - late).toFixed(2)} s after the hit`); last = go } }
 })
