@@ -36,7 +36,7 @@ export function create({THREE, quality, random, width, height}) {
   const strip = (rows, count, names) => { const g = new THREE.InstancedBufferGeometry(), p = [], ix = []; for (let i = 0; i <= rows; i++) p.push(-1, i / rows, 0, 1, i / rows, 0); for (let i = 0; i < rows; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); const out = {g}; for (const [n, k] of names) { out[n] = new THREE.InstancedBufferAttribute(new Float32Array(count * k), k).setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, out[n]) } g.instanceCount = 0; return out }
   const lines = strip(8, LINES, [["aA", 3], ["aB", 3], ["aS", 4]]), falls = strip(14, FALLS, [["aA", 3], ["aS", 4]])
   show(lines.g, paint(LINE_V, LINE_F, {side: THREE.DoubleSide})); show(falls.g, paint(FALL_V, FALL_F, {side: THREE.DoubleSide, transparent: true, depthWrite: false})).renderOrder = 2
-  let nLine = 0, nFall = 0
+  const moved = [lines.aA, lines.aB, lines.aS, falls.aA, falls.aS]; let nLine = 0, nFall = 0
   const line = (ax, ay, az, bx, by, bz, r, bow, gold, seed) => { if (nLine >= LINES) return; const i = nLine++, A = lines.aA.array, B = lines.aB.array, S = lines.aS.array; A[i * 3] = ax; A[i * 3 + 1] = ay; A[i * 3 + 2] = az; B[i * 3] = bx; B[i * 3 + 1] = by; B[i * 3 + 2] = bz; S[i * 4] = r; S[i * 4 + 1] = bow; S[i * 4 + 2] = gold; S[i * 4 + 3] = seed }
   const fall = (x, y, z, long, wide, lean, seed) => { if (nFall >= FALLS) return; const i = nFall++, A = falls.aA.array, S = falls.aS.array; A[i * 3] = x; A[i * 3 + 1] = y; A[i * 3 + 2] = z; S[i * 4] = long; S[i * 4 + 1] = wide; S[i * 4 + 2] = lean; S[i * 4 + 3] = seed }
   const lamp = show(new THREE.PlaneGeometry(2, 2), paint(LAMP_V, LAMP_F, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, {uSize: {value: 30}, uOn: {value: 0}, uBeat: {value: 0}})); lamp.position.copy(u.uApex.value); lamp.renderOrder = 1
@@ -81,10 +81,10 @@ export function create({THREE, quality, random, width, height}) {
       hangRod(homeRod, STEM.x, 32, STEM.z)
       // the garden: three threads from its rim to one knot; the ground tips a little, and only the washing tells
       const lean = tilt(homeRod), want = lean * .16 + (1 - open) * (.02 * Math.sin(clock * .45) + gatherS * .035 * Math.sin(clock * 1.1)); tipS = near(tipS, want, .4); home.position.set(hx, hy, hz); u.uHome.value.set(hx, hy, hz); home.rotation.set(tipS * .5, 0, tipS); u.uTip.value = -tipS
-      for (let i = 0; i < 4; i++) { const a = .6 + i * 1.57; line(hx, hy + KNOT + (i ? 0 : 0), hz, hx + Math.cos(a) * HOME * .96, hy + Math.cos(a) * HOME * tipS, hz + Math.sin(a) * HOME * .96, .07, 0, .3, .2 * i) }
+      for (let i = 0; i < 4; i++) { const a = .6 + i * 1.57; line(hx, hy + KNOT, hz, hx + Math.cos(a) * HOME * .96, hy + Math.cos(a) * HOME * tipS, hz + Math.sin(a) * HOME * .96, .07, 0, .3, .2 * i) }
       fall(hx - 7.5, hy - .6, hz + 13.6, 46, 1.9, tipS * 2.2, .37)
       who.rotation.y = Math.PI + .35 * Math.sin(clock * .33); who.position.x = 2.3 + .25 * Math.sin(clock * .21); who.rotation.z = -tipS; arms[0].rotation.set(-.2, 0, .25 + .2 * Math.sin(clock * .9)); arms[1].rotation.set(-.3, 0, -.3 - .25 * Math.sin(clock * .7 + 1)) 
-      for (const a of [lines.aA, lines.aB, lines.aS, falls.aA, falls.aS]) a.needsUpdate = true; lines.g.instanceCount = nLine; falls.g.instanceCount = nFall; for (const k of kinds) k.instanceMatrix.needsUpdate = true
+      for (const a of moved) a.needsUpdate = true; lines.g.instanceCount = nLine; falls.g.instanceCount = nFall; for (const k of kinds) k.instanceMatrix.needsUpdate = true
       const lm = lamp.material.uniforms; lm.uOn.value = mistGone; lm.uBeat.value = beatS
       // we: at the garden's near edge; then out and back until the whole mobile is there, and slowly on round it
       const wide = eye.aspect > 1 ? .96 : 1, far = Math.exp(mix(Math.log(20.5), Math.log((128 + Math.min(22, slow * 1.5)) * wide), open)), round = .05 * Math.sin(clock * .12) * (1 - open) - open * (.10 + slow * .012), high = mix(4.2, 13, open)
