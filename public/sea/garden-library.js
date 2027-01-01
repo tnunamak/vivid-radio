@@ -71,7 +71,7 @@ export function bookDrums() {
   let last = -1
   it.step = ({t, dt, music, life}, reduced, cues = []) => {
     it.on = reduced ? 0 : 1
-    const cue = cues.some(c => c.t > last && c.t <= t && t - c.t < .12), now = {kick: music.beat && music.hitKick > .3, snare: music.hitSnare > .35, big: cue || !cues.length && music.release > .05}
+    const cue = cues.some(c => c.t > last && c.t <= t && t - c.t < .12), now = {kick: music.beat && music.hitKick > .3, snare: music.hitSnare > .35, big: cue || music.release > .05 && !cues.some(c => c.t > t && c.t - t < 2)} // also for whoever comes into the middle of it
     for (const k in to) {
       if (now[k] && !was[k] && life > .15 && t - at[k] > (k === "big" ? 2 : .16)) { to[k] = 1; at[k] = t }
       was[k] = now[k]; it[k] += (to[k] - it[k]) * (1 - Math.exp(-dt * (k === "big" ? 9 : 25))); to[k] *= Math.exp(-dt * (k === "big" ? .5 : 5))
