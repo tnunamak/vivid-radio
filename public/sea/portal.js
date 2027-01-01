@@ -63,6 +63,8 @@ export function create(ctx) {
   let mood = "exact" /* the room behind it, by its name in ROOMS */, apart = 0, roomKey = 1, asked = false, home = null, grow = 0, since = 40, inside = 0, count = 0, fresh = true, tries = 0, age = 0, wasRelease = 0, released = -99, n = 0, liveliness = .4, leaps = 0, poured = false, due = null, song = null, songAt = 0, weights = {white: 1}
   const outerClear = water.clear, outerPlaces = water.places, outside = (x, y, z) => outerClear ? outerClear(x, y, z) : 60
   const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, paper, echo, outside, picture: pass.picture, call() { asked = true },
+    /** Metres to the nearest solid thing while the opening stands between lead and lens: on either side of it that of its own world. */
+    across(x, y, z) { const inside = gate.local(p.set(x, y, z), q).z < 0; return Math.min(hoop(x, y, z), inside ? room.clear(x, y, z) : outside(x, y, z)) },
     /** What the director knows this opening by, on this side of it. */
     get id() { return ID + count * 2 + info.lead },
     /** Can the frame of this kind (0 bone, 1 wood, 2 shell) come into the picture without a stop? True when all its programs are linked and drawn once. Asking has them made ready. */
