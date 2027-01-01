@@ -15,7 +15,7 @@ void main(){ float c=cos(place.x),s=sin(place.x); mat2 R=mat2(c,s,-s,c); vec3 p=
  vRoom=vec4(k,here,lampOf(place.z>.5?2.3:place.z)*(place.z>.5?.8:.35+.65*smoothstep(-28.,-12.,place.z)),waveOf(here));
  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`
 export const SHELL_FRAG = `precision highp float;
-uniform vec3 uEye,uCandle,uKey; uniform float uCandleLight,uReach,uKeyLight,uOutLight,uThin,uHeart,uNight,uFar,uSlide,uCut,uRing,uRingLight;
+uniform vec3 uEye,uCandle,uKey; uniform float uCandleLight,uReach,uKeyLight,uOutLight,uThin,uHeart,uNight,uFar,uSlide,uCut,uRing,uRingLight,uWarm;
 varying vec3 vP,vN,vInfo,vLamp; varying vec4 vRoom; varying float vHalf;
 ${HER}vec3 film(float t){ vec3 c=.5+.5*cos(6.2832*(t+vec3(0.,.40,.66))); return mix(vec3(.68,.81,.84),vec3(1.02,1.,.98),c); }
 // From the sea: dusky, with the flames that a nautilus wears, and behind its wall, here and there, a light
@@ -31,7 +31,7 @@ void main(){
  float gone=vRoom.y-uCut; if(vHalf<0.?gone>0.:vInfo.x>1.5&&vInfo.x<2.6&&gone<0.)discard;
  float seam=vHalf<0.?exp(-gone*gone*14.)*step(uCut,5.9):0.;
  vec3 V=normalize(uEye-vP),N=normalize(vN); if(vInfo.x<.5&&gl_FrontFacing==(vHalf<0.)){ outside(-N,V,seam); return; } if(dot(N,V)<0.)N=-N;
- if(vInfo.x<.5){ vec3 T=normalize(vec3(-vP.y,vP.x,0.)+1e-5); float g=vRoom.y*6.2832+.35*sin(vInfo.z*9.); N=normalize(N+T*(.030*cos(g*9.)*(1.-.7*uFar)+.045*cos(g*3.)+.008*cos(g*23.)*(1.-uFar))); }
+ if(vInfo.x<.5){ vec3 T=normalize(vec3(-vP.y,vP.x,0.)+1e-5); float g=vRoom.y*6.2832+.35*sin(vInfo.z*9.); N=normalize(N+T*(.030*cos(g*9.)*(1.-.7*uFar)*(1.-.8*uWarm)+.045*cos(g*3.)*(1.-.5*uWarm)+.008*cos(g*23.)*(1.-uFar))); }
  float S=vRoom.x,kind=vInfo.x; bool back=kind<.5,sept=kind>.5&&kind<1.5,edge=kind>1.5&&kind<2.9,stair=kind>2.9;
  float shade=1.; if(back){ float f=vInfo.z; shade=mix(.6,1.,smoothstep(0.,.16,f))*mix(.5,1.,smoothstep(0.,.14,1.-f)); }
  if(stair)shade=mix(.55,1.,vInfo.y);
@@ -44,11 +44,11 @@ void main(){
  vec3 ground=stair?vec3(.66,.62,.62):vec3(.74,.75,.82),sum=ground*vec3(.012,.018,.044)*(.5+uNight)*shade;
  for(int i=0;i<4;i++){ vec3 L=P[i]-vP; float d=length(L)+1e-4; L/=d; float x=d/F[i],a=1./(1.+x*x),nl=dot(N,L),h=max(dot(N,normalize(L+V)),0.); if(i==2)a=1.;
   float dif=max(nl*.85+.15,0.),through=max(-nl*.7+.3,0.)*uThin*(sept?1.1:0.);
-  vec3 hue=film((1.-h)*(i==0?7.:2.6)+(sept?2.*(1.-face)+.5*vInfo.z:1.1*(1.-face))+thick),pure=mix(C[i],vec3(.98,.96,.94)*dot(C[i],vec3(.3,.5,.2)),.72); hue=hue*hue*hue;
-  float shine=i==0?calm:1.; sum+=shade*(C[i]*a*ground*mix(.55,1.,shine)*(dif*(i==2?.10:i==0?.34:.5)+through)+shine*pure*(i==2?(sept?.36:.34):sqrt(a)*a*1.2)*hue*pow(max(h,0.),i==2?9.:4.)*(stair?.1:1.)+shine*pure*a*pow(max(h,0.),90.)*.4*(stair||i==2?0.:1.)); }
+  vec3 hue=film((1.-h)*(i==0?7.:2.6)+(sept?2.*(1.-face)+.5*vInfo.z:1.1*(1.-face))+thick),pure=mix(C[i],vec3(.98,.96,.94)*dot(C[i],vec3(.3,.5,.2)),i==0?.72-.5*uWarm:.72); hue=hue*hue*hue; if(i==0)hue=mix(hue,vec3(.62),.55*uWarm);
+  float shine=i==0?calm*(1.-.55*uWarm):1.; sum+=shade*(C[i]*a*ground*mix(.55,1.,shine)*(dif*(i==2?.10:i==0?.34:.5)+through)+shine*pure*(i==2?(sept?.36:.34):sqrt(a)*a*1.2)*hue*pow(max(h,0.),i==2?9.:4.)*(stair?.1:1.)+shine*pure*a*pow(max(h,0.),90.)*.4*(stair||i==2?0.:1.)); }
  sum*=1.+(edge?.25:.5)*vRoom.w;
  { vec3 hers=her(vP,N); sum+=hers*ground*shade*mix(.42,.25,uFar); if(!stair){ float r=length(uHerAt.xyz-vP)/max(uHerAt.w,.1),w=r*.55-uRing; sum+=film(r*.16-uRing*.35)*film(r*.16-uRing*.35)*uRingLight*exp(-w*w*1.3)*shade*(.25+.75*face)/(1.+r*.10); } }
- if(edge)sum+=vec3(.90,.93,1.)*film(.45*N.x+.4*N.y+.085*vRoom.y)*(.02+1.1*max(uKeyLight,uOutLight*.55))*(.12+.95*max(dot(N,uKey),0.)); sum+=vec3(1.,.90,.80)*seam*.9;
+ if(edge)sum+=vec3(.90,.93,1.)*film(.45*N.x+.4*N.y+.085*vRoom.y)*(.02+.85*max(uKeyLight,uOutLight*.36))*(.12+.95*max(dot(N,uKey),0.)); sum+=vec3(1.,.90,.80)*seam*.9;
  if(stair)sum=mix(sum,vec3(.50,.33,.17)*vRoom.z*(.62+.38*smoothstep(.0,.9,vInfo.y+step(3.3,kind))),uFar*.8);
  gl_FragColor=vec4(sum,1.); }`
 export const SKY_VERT = `varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,.9999,1.); }`
@@ -63,7 +63,7 @@ attribute vec4 place,spot; uniform vec3 uCandle; uniform float uCandleLight,uHea
 #define BB ${f(B)}
  // spot: where in the chamber, how large; place.w: 0 lamp, 1 candle, 2 the middle
 void main(){ float c=cos(place.x),s=sin(place.x); vec3 p=vec3(mat2(c,s,-s,c)*spot.xy,spot.z)*place.y; float r=spot.w*place.y; vC=vec3(1.,.50,.16)*(.55*lampOf(place.z)+1.0*waveOf(place.z));
- if(place.w>1.8){p=vec3(0.,0.,.1);r=spot.w;vC=vec3(1.,.82,.62)*uHeart;} else if(place.w>.5&&place.w<1.2){p=uCandle+vec3(0.,0.,mix(-.45,1.,uFar));r=spot.w*(1.+1.3*uFar);vC=vec3(1.,.57,.22)*uCandleLight*(.8+.7*uFar);}
+ if(place.w>1.8){p=vec3(0.,0.,.1);r=spot.w;vC=vec3(1.,.82,.62)*uHeart;} else if(place.w>.5&&place.w<1.2){p=uCandle+vec3(0.,0.,mix(-.45,1.,smoothstep(.8,1.,uFar)));r=spot.w*(1.+1.3*uFar);vC=vec3(1.,.57,.22)*uCandleLight*(.8+.7*uFar);}
  else if(place.w>1.2){ float i=mod(place.z-uClimb+32.,46.)-32.,far=max(i-4.6,0.),a=uHome+i*D,k=${f(SIZE)}*exp(BB*i*D); p=vec3(vec2(cos(a),sin(a))*(.945+.16*far*(spot.x-.5)),-.09-.25*far*(spot.y-.5))*k; r=spot.w*(.35+.0325*k); vC=vec3(1.,.66,.30)*smoothstep(0.,7.,uRun-abs(i))*(.9+.5*sin(spot.z*40.+uTime*2.))*smoothstep(-32.,-26.,i)*(1.-smoothstep(9.,14.,i)); }
  v=position.xy; vec4 e=modelViewMatrix*vec4(p,1.); e.xy+=position.xy*r; gl_Position=projectionMatrix*e; }`
 export const GLOW_FRAG = `precision highp float; varying vec2 v; varying vec3 vC; void main(){ float d=dot(v,v); if(d>1.)discard; float k=1.-d; gl_FragColor=vec4(vC*(.03*k*k+.17*k*k*exp(-d*10.)+4.5*exp(-d*300.)),0.); }`
