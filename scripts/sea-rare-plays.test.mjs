@@ -62,3 +62,8 @@ test("Glass: a snare lifts the panes out of their lead, in a soft passage of the
     assert.equal(Math.max(...seen.slice(0, 300)), 0, "flat without one"); assert.ok(Math.max(...seen.slice(300, 307)) > .6, `level ${level}: ${Math.max(...seen)}`); assert.ok(seen[330] < .05) }
   const still = bench(createGlass, {reduced: true}); for (let n = 0; n < 9; n++) { still.step({hitSnare: n === 3 ? .9 : 0}); assert.equal(still.it.uniforms.uGlassSnare.value, 0) }
 })
+test("Glass: the leads swell and sink where one can see it; they do not blink", () => {
+  const {beat, loud} = run("Glass", createGlass)
+  for (const n of hits) { const top = Math.max(...beat.slice(n, n + 7)); assert.ok(beat[n + 8] > top * .5, `.13 s after the kick at ${n} only ${(beat[n + 8] / top).toFixed(2)} of it is left`) }
+  for (const n of cracks) { const rest = loud[n - 1], top = Math.max(...loud.slice(n, n + 6)) - rest; assert.ok(loud[n + 8] - rest > top * .38, `.13 s after the snare at ${n} only ${((loud[n + 8] - rest) / top).toFixed(2)} of it is left`) }
+})

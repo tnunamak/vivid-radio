@@ -56,7 +56,7 @@ vec3 glassed(vec2 v,vec3 c,vec3 halo,float d,float mine){
 `
 
 export function createGlass(ctx, gate) {
-  return createRare(ctx, gate, {p: "Glass", drums: true, glsl: glassGLSL, call: "c=glassed(v,c,near,d,own);", rows: GLASSES, salt: "glass",
+  return createRare(ctx, gate, {p: "Glass", drums: true, swell: [.75, .15, .12], /* the leads cover the whole picture: thick and thin again at once, it only blinked dark */ glsl: glassGLSL, call: "c=glassed(v,c,near,d,own);", rows: GLASSES, salt: "glass",
     notes: ctrl => ["glass", ctrl.pane.name],
     extra: THREE => ({uLeadCol: {value: new THREE.Vector3(.03, .028, .045)}, uGlassKind: {value: new THREE.Vector3(1, .55, 0)}, uGlassSnare: {value: 0}}),
     choose: (u, row) => { u.uLeadCol.value.set(...row.lead); u.uGlassKind.value.set(row.glow, row.deep, row.milk ?? 0) }})
