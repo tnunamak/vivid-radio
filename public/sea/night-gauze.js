@@ -1,156 +1,171 @@
-// Gauze: a tall bare hall of scrim walls, cream and dove, daylight on our side of them.
-// A dark ghost crosses behind the first wall and is gone when we stand close. On the
-// release the light changes side: every wall turns to gauze in one slow second, and
-// behind it is another hall, and another, nested and larger, kilometres deep, with a
-// low rose sun at the far end and the long shadow of something tall walking there.
-// We pass through the cloth and it brushes over us. Nothing pops in: the sun, the
-// walker and every farther hall were always there, only hidden by the light's side.
-export const about = {name: "gauze", says: "walls you can see through once the light changes side"}
+// Gauze, second draft: at night, one warm lamp on our side lights the nearest
+// cloth, broad folds floor to ceiling, a tiny lamp and stool at its foot and a
+// doorway cut in it. On the release our lamp dies and a low rose sun grows
+// behind seven arched cloths, each farther and paler; a tall walker crosses
+// between the third and fourth cloth, its shadow sliding larger over the
+// cloths before it, and we glide through two cloths as they open round us.
+// Nothing pops in: the sun, walker, arches and farther cloths were always
+// there, only hidden by the lamp's side of the light. No fins, no weave, no
+// floor bands, no dust: nothing thin seen edge on, no hard step in a fade.
+export const about = {name: "gauze", says: "a lamp-lit cloth at night; when the lamp dies, a sun and a tall walker stand behind seven arched cloths"}
+
+const FOLD = /* glsl */`
+uniform float uPhase, uKick, uSeed, uFoldAmp;
+float foldZ(float x, float v){
+  float sway = sin(uPhase * .31 + uSeed) * .18;
+  float f = .62 * sin(x * .55 + uSeed + sway + .40 * sin(v * 2.2 + uSeed))
+          + .30 * sin(x * 1.18 + uSeed * 1.7 - sway * .6);
+  return uFoldAmp * f * (.68 + .32 * (1. - v)) + uKick * .045 * sin(x * .9 + uSeed);
+}`
+
+const FIGURE = /* glsl */`
+float segDist(vec2 p, vec2 a, vec2 b){
+  vec2 pa = p - a, ba = b - a;
+  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0., 1.);
+  return length(pa - ba * h);
+}
+// A clean tall silhouette, 12 metres: small head, narrow body, long thin legs.
+float figureDist(vec2 p, float stride){
+  float swing = sin(stride) * 1.15;
+  float bob = abs(cos(stride)) * .10;
+  p.y -= bob;
+  float d = length(p - vec2(.28, 11.35)) - .55;
+  d = min(d, segDist(p, vec2(.22, 10.85), vec2(0., 6.25)) - .42);
+  d = min(d, segDist(p, vec2(.18, 10.15), vec2(-.95 * sin(stride + 3.14159), 6.85)) - .15);
+  d = min(d, segDist(p, vec2(.18, 10.15), vec2(-.95 * sin(stride), 6.85)) - .15);
+  d = min(d, segDist(p, vec2(0., 6.25), vec2(swing, .18)) - .17);
+  d = min(d, segDist(p, vec2(0., 6.25), vec2(-swing, .18)) - .17);
+  return d;
+}`
 
 const WALL_VERT = /* glsl */`
-varying vec2 vUv; varying vec3 vW; varying vec3 vN;
-uniform float uBend, uW, uPhase, uKick, uSeed;
+varying vec2 vUv; varying vec3 vW;
+uniform float uBend, uW;
+${FOLD}
 void main(){
   vUv = uv;
   vec3 p = position;
-  float s = (uv.x - .5) * 2.;
-  p.z += uBend * s * s;
-  p.z += sin(uv.x * 9. + uPhase * 1.7 + uSeed) * .05 * (1. - uv.y) * (.35 + uKick);
-  vN = normalize(mat3(modelMatrix) * normalize(vec3(-4. * uBend * s / uW, 0., 1.)));
+  float s = position.x / (uW * .5);
+  p.z += uBend * s * s + foldZ(position.x, uv.y);
   vec4 w = modelMatrix * vec4(p, 1.);
   vW = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`
 
 const WALL_FRAG = /* glsl */`
-varying vec2 vUv; varying vec3 vW; varying vec3 vN;
-uniform float uSide, uBuild, uGather, uKick, uGhostX, uGhostS, uGhostAmt, uBrush, uAspect;
-uniform vec2 uWeave; uniform vec3 uTint, uGlow, uSun;
+varying vec2 vUv; varying vec3 vW;
+uniform float uSide, uLamp, uSunAmt, uWalkX, uStride, uSnare;
+uniform float uW, uH, uZ, uPale, uArchW, uArchH;
+${FOLD}
+${FIGURE}
 void main(){
+  float deriv = (foldZ(vW.x + .4, vUv.y) - foldZ(vW.x - .4, vUv.y)) / .8;
+  vec3 n = normalize(vec3(-deriv * 1.5, .05, 1.));
   vec3 viewDir = normalize(cameraPosition - vW);
-  float mu = abs(dot(viewDir, normalize(vN)));
-  // The lit face: cream above, dove below, calm and rather dark low down behind her.
-  vec3 face = uTint * mix(.42, 1.12, pow(vUv.y, 1.25));
-  face *= .80 + .34 * exp(-pow((vUv.x - .5) * 2.1, 2.));
-  vec2 patchAt = vec2(mix(.30, .64, uBuild), mix(.74, .54, uBuild));
-  face += uTint * .30 * exp(-pow(length((vUv - patchAt) * vec2(1.5, 1.1)), 2.) * 3.2);
-  face *= mix(.52, 1., smoothstep(-3., 11., vW.y));
-  // The ghost crossing behind this wall, unsure, gone by the breath.
-  float gd = length(vec2((vW.x - uGhostX) / 2.5, (vW.y - 7.) / 8.5));
-  face *= 1. - .40 * exp(-gd * gd * 2.1) * uGhostAmt * uGhostS * (1. - uSide);
-  // The weave, just to be seen when close; it fades out before it can alias.
-  float weave = sin(vUv.x * uWeave.x * 6.28318) * sin(vUv.y * uWeave.y * 6.28318);
-  float wfade = clamp(1.7 - (fwidth(vUv.x * uWeave.x) + fwidth(vUv.y * uWeave.y)) * 3., 0., 1.);
-  float weaveAmt = wfade * (.35 + .85 * uGather + .55 * uSide);
-  // Light through the cloth: brightest at a grazing angle, and where the sun bleeds.
-  float bleed = exp(-pow(length(vec2((vUv.x - .5) * 1.55, (vUv.y - .40) * 1.05)), 2.) * 2.3);
-  vec3 through = uGlow * (.50 + .85 * pow(1. - mu, 1.6)) + uSun * bleed * .30;
-  through *= mix(.55, 1.05, smoothstep(-3., 12., vW.y));
-  vec3 col = mix(face, through, uSide);
-  col *= 1. + weave * .055 * weaveAmt;
-  // How thin the wall is shows at its edges as the light outside moves.
-  float edge = min(min(vUv.x, 1. - vUv.x) * uAspect, min(vUv.y, 1. - vUv.y));
-  col += vec3(.85, .55, .34) * exp(-edge * 30.) * (.03 + .26 * uBuild + .22 * uSide);
-  float alpha = mix(.965, .15 + .80 * pow(1. - mu, 2.2), uSide);
-  alpha *= 1. + weave * .05 * weaveAmt;
-  // Passing through: the cloth brushes over us and lets go.
-  float brush = smoothstep(.12, 1.9, abs(cameraPosition.z - vW.z));
-  alpha *= mix(1., mix(.18, 1., brush), uBrush);
-  col += vec3(.55, .36, .24) * (1. - brush) * uBrush * uSide * .16;
+  float mu = abs(dot(viewDir, n));
+  // Our lamp, high on the left of our side: broad folds with real shade,
+  // warm and pale above, the lower third dark and calm.
+  vec3 lampPos = vec3(-18., 32., 10.);
+  vec3 toLamp = lampPos - vW;
+  float lampDist = length(toLamp);
+  float diff = max(dot(n, toLamp / lampDist), 0.);
+  float fall = 26. / (26. + lampDist * .55);
+  vec3 albedo = mix(vec3(.52, .41, .34), vec3(.44, .35, .37), uPale);
+  vec3 face = albedo * (vec3(.10, .09, .17) * (.55 + .45 * vUv.y)
+              + vec3(1., .58, .30) * diff * fall * 1.5 * uLamp);
+  face *= .72 + .50 * exp(-pow(length((vW.xy - vec2(-6., 26.)) / vec2(21., 25.)), 2.));
+  face *= mix(.15, 1., smoothstep(0., .48, vUv.y));
+  face = mix(face, vec3(.045, .038, .085) * (.5 + .6 * vUv.y), uPale * .82);
+  // The sun behind: transmitted rose, paler with each farther cloth,
+  // brighter in the fold valleys and toward the sun, grazing edges lit.
+  float sunProx = exp(-pow(length((vW.xy - vec2(0., 30.)) / vec2(35., 33.)), 2.));
+  vec3 trans = mix(vec3(.13, .06, .15), vec3(.88, .42, .34), uPale);
+  trans *= (.30 + .95 * sunProx) * uSunAmt * (.85 + .30 * clamp(-deriv, -1., 1.));
+  trans += vec3(.45, .16, .20) * pow(1. - mu, 2.) * uSunAmt * .55;
+  trans *= mix(.35, 1., smoothstep(0., .40, vUv.y));
+  vec3 col = mix(face, trans, uSide);
+  float alpha = mix(.98, clamp(.26 + .34 * pow(1. - mu, 1.6) + .22 * sunProx, 0., .82), uSide);
+  // The walker's shadow, cast toward us and larger on each nearer cloth.
+  float mag = (300. + uZ) / 212.;
+  vec2 shadowP = vec2((vW.x - uWalkX * mag) / mag, (vW.y - .5) / mag);
+  float shadow = (1. - smoothstep(-.25, .55, figureDist(shadowP, uStride)))
+               * uSide * uSunAmt * .52 * step(-88., uZ);
+  col *= 1. - shadow;
+  alpha = mix(alpha, max(alpha, .58), shadow);
+  // The arch cut in this cloth, in one line with all the others.
+  float archD = segDist(vW.xy, vec2(0., 0.), vec2(0., uArchH - uArchW * .5)) - uArchW * .5;
+  alpha *= smoothstep(-.12, .30, archD);
+  col += vec3(.90, .38, .28) * exp(-abs(archD) / .45) * (.03 + .30 * uSide * uSunAmt + .10 * uSnare);
+  // Soft top and side edges, catching the rose light.
+  float edgeD = min(uW * .5 - abs(vW.x), uH - vW.y);
+  alpha *= mix(.22, 1., smoothstep(0., 3.2, edgeD));
+  col += vec3(.85, .36, .27) * exp(-max(edgeD, 0.) / 1.3) * (.02 + .26 * uSide * uSunAmt);
+  // Passing through: the cloth opens softly round the lens and lets go.
+  float prox = 1. - smoothstep(0., 7., abs(cameraPosition.z - uZ));
+  float openR = 9. * prox * prox;
+  float camD = length(vW.xy - cameraPosition.xy);
+  alpha *= mix(1., smoothstep(openR * .35, openR + .001, camD), prox);
+  col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .004;
   gl_FragColor = vec4(col, clamp(alpha, 0., 1.));
 }`
 
 const FLOOR_FRAG = /* glsl */`
 varying vec3 vW;
-uniform float uSide, uBuild, uKick;
-uniform vec3 uSun;
-float band(float zc, float halfW, float len){
-  float rel = vW.z - zc;
-  float along = smoothstep(-1., 2.5, rel) * (1. - smoothstep(len * .55, len, rel));
-  return along * exp(-pow(vW.x / halfW, 2.));
-}
+uniform float uSide, uLamp, uSunAmt, uWalkX;
 void main(){
   float dist = length(vW.xz - cameraPosition.xz);
-  vec3 col = mix(vec3(.040, .045, .055), vec3(.095, .10, .105), exp(-dist * .012));
-  // Wet sheen: long soft streaks, and the sun's road once the light is beyond.
-  float streak = pow(.5 + .5 * sin(vW.x * 1.6 + sin(vW.z * .33) * 2.2), 6.);
-  col += vec3(.30, .30, .32) * streak * .05 * (1. + uKick * 1.5);
-  col += uSun * exp(-pow(vW.x / (2.2 + dist * .055), 2.)) * .16 * uSide;
-  // Each wall's soft shadow, lengthening toward us as the light moves and changes side.
-  float len = 9. + 30. * uBuild + 26. * uSide;
-  float shade = band(-14., 11., len) + band(-26., 15., len) + band(-42., 20., len)
-    + band(-64., 27., len) + band(-96., 37., len) + band(-140., 50., len) + band(-200., 67., len);
-  col *= 1. - clamp(shade, 0., 1.) * (.10 + .34 * uSide);
-  // The walker's long shadow, widening as it reaches toward us.
-  float k = clamp((-18. - vW.z) / 132., 0., 1.);
-  float shadowX = mix(-7., 4., k);
-  float shadowW = mix(7.5, 1.6, k);
-  float walker = exp(-pow((vW.x - shadowX) / shadowW, 2.)) * (1. - smoothstep(-26., -6., vW.z)) * smoothstep(-152., -128., vW.z);
-  col *= 1. - walker * .5 * uSide;
-  vec3 haze = mix(vec3(.20, .20, .21), vec3(.42, .30, .24), uSide);
-  col = mix(col, haze, (1. - exp(-dist * .0075)) * .75);
+  vec3 col = mix(vec3(.030, .026, .052), vec3(.012, .010, .028), 1. - exp(-dist * .010));
+  // The tiny lamp's warm pool at the foot of the first cloth.
+  col += vec3(.95, .50, .22) * exp(-pow(length(vW.xz - vec2(-2.2, -17.2)) / 5.5, 2.)) * .30 * uLamp;
+  // The sun's broad road toward us, once the light is beyond.
+  col += vec3(.88, .36, .26) * exp(-pow(vW.x / (2.5 + max(-vW.z, 0.) * .045), 2.))
+       * .26 * uSide * uSunAmt;
+  // The walker's long soft shadow on the floor, widening toward us.
+  float centre = uWalkX * (300. + vW.z) / 212.;
+  float width = .9 + max(-88. - vW.z, 0.) * .05 + max(vW.z + 88., 0.) * .10;
+  float shade = exp(-pow((vW.x - centre) / width, 2.))
+              * smoothstep(-150., -95., vW.z) * (1. - smoothstep(-30., 6., vW.z));
+  col *= 1. - shade * .45 * uSide * uSunAmt;
+  vec3 haze = mix(vec3(.055, .045, .095), vec3(.30, .13, .16), uSide);
+  col = mix(col, haze, (1. - exp(-dist * .0062)) * .72);
+  col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .004;
   gl_FragColor = vec4(col, 1.);
 }`
 
 const BACK_FRAG = /* glsl */`
-varying vec2 vUv;
-uniform float uSide;
+varying vec3 vW;
+uniform float uSide, uSunAmt, uSunR, uSwell;
 void main(){
-  vec3 col = mix(vec3(.055, .055, .065), vec3(.30, .285, .26), pow(vUv.y, 1.4));
-  vec2 sunAt = vec2(.5, .405);
-  float d = length((vUv - sunAt) * vec2(1.65, 1.));
-  col += vec3(.95, .40, .19) * exp(-d * d * 7.) * (.25 + .75 * uSide);
-  col += vec3(3.4, 1.25, .55) * (1. - smoothstep(.044, .058, d)) * (.15 + .85 * uSide);
-  col *= .92 + .08 * sin(vUv.y * 90.);
+  vec3 col = mix(vec3(.15, .065, .125), vec3(.014, .019, .052), smoothstep(-6., 175., vW.y));
+  col = mix(vec3(.010, .009, .024), col, smoothstep(-40., -2., vW.y));
+  float d = length(vW.xy - vec2(0., 30.));
+  float disc = 1. - smoothstep(uSunR - .7, uSunR + .7, d);
+  col += vec3(.90, .32, .26) * exp(-d / (uSunR * 2.4)) * (.55 + .35 * uSwell) * uSunAmt;
+  col += vec3(3.6, 1.45, .95) * disc * uSunAmt;
+  col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .004;
   gl_FragColor = vec4(col, 1.);
 }`
 
-const FIGURE_FRAG = /* glsl */`
+const WALKER_FRAG = /* glsl */`
 varying vec2 vUv;
-uniform float uWalk, uSide;
-float seg(vec2 p, vec2 a, vec2 b){
-  vec2 pa = p - a, ba = b - a;
-  float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.);
-  return length(pa - ba * h);
-}
+uniform float uStride, uSunAmt;
+${FIGURE}
 void main(){
-  vec2 p = vec2((vUv.x - .5) * .55, vUv.y);
-  float swing = sin(uWalk * 2.2) * .085;
-  float bob = abs(sin(uWalk * 2.2)) * .012;
-  p.y -= bob;
-  float d = length(p - vec2(0., .905)) - .052;
-  d = min(d, seg(p, vec2(0., .87), vec2(0., .46)) - .105);
-  d = min(d, seg(p, vec2(-.02, .80), vec2(-.20, .50 + swing * .5)) - .038);
-  d = min(d, seg(p, vec2(.02, .80), vec2(.20, .50 - swing * .5)) - .038);
-  d = min(d, seg(p, vec2(0., .48), vec2(-.09 + swing, .015)) - .052);
-  d = min(d, seg(p, vec2(0., .48), vec2(.09 - swing, .015)) - .052);
-  float alpha = (1. - smoothstep(-.015, .045, d)) * .60;
-  vec3 col = vec3(.014, .011, .013) + vec3(.30, .12, .06) * (1. - smoothstep(.0, .07, abs(d))) * .35 * uSide;
+  vec2 p = vec2((vUv.x - .5) * 16., vUv.y * 13.);
+  float d = figureDist(p, uStride);
+  float alpha = (1. - smoothstep(-.06, .10, d)) * .97;
+  vec3 col = vec3(.008, .006, .014)
+           + vec3(.85, .34, .25) * exp(-abs(d) / .20) * .28 * uSunAmt;
   gl_FragColor = vec4(col, alpha);
 }`
 
-const DUST_VERT = /* glsl */`
-attribute float aSeed;
-varying float vSeed;
-uniform float uT, uPx;
+const GLOW_FRAG = /* glsl */`
+varying vec2 vUv;
+uniform float uLamp, uKick;
 void main(){
-  vSeed = aSeed;
-  vec3 p = position;
-  p.x += sin(uT * .07 + aSeed * 17.) * 1.3;
-  p.y += sin(uT * .05 + aSeed * 23.) * .9;
-  vec4 mv = modelViewMatrix * vec4(p, 1.);
-  gl_PointSize = clamp(uPx * 26. / max(-mv.z, 1.), 1., 7.);
-  gl_Position = projectionMatrix * mv;
-}`
-
-const DUST_FRAG = /* glsl */`
-varying float vSeed;
-uniform float uSide, uKick;
-void main(){
-  float d = length(gl_PointCoord - .5);
-  float a = (1. - smoothstep(.06, .5, d)) * (.05 + .16 * uSide) * (.6 + .4 * fract(vSeed * 7.));
-  vec3 col = vec3(.85, .72, .58) * (.35 + .85 * uSide + .5 * uKick);
-  gl_FragColor = vec4(col, a);
+  float d = length(vUv - .5) * 2.;
+  float a = exp(-d * d * 3.2) * .34 * uLamp * (1. + .25 * uKick);
+  gl_FragColor = vec4(vec3(1., .52, .24), a);
 }`
 
 const PLAIN_VERT = /* glsl */`
@@ -164,131 +179,134 @@ void main(){
 
 export function create({THREE, quality, random, seed, width, height}) {
   const scene = new THREE.Scene()
-  const eye = new THREE.PerspectiveCamera(55, width / height, .05, 900)
+  const eye = new THREE.PerspectiveCamera(52, width / height, .05, 700)
   const detail = Math.min(2, Math.max(.4, (quality && quality.detail) || 1))
+  const sunR = aspect => Math.min(20, 29.3 * aspect)
   const shared = {
-    uT: {value: 0}, uPhase: {value: 0}, uSide: {value: 0}, uBuild: {value: 0},
-    uGather: {value: 0}, uKick: {value: 0}, uGhostX: {value: 0}, uGhostS: {value: 0},
-    uWalk: {value: 0}, uPx: {value: height / 892},
-    uSun: {value: new THREE.Vector3(.95, .42, .20)},
+    uPhase: {value: 0}, uSide: {value: 0}, uLamp: {value: 1}, uSunAmt: {value: .12},
+    uSunR: {value: sunR(width / height)}, uKick: {value: 0}, uSnare: {value: 0},
+    uSwell: {value: 0}, uWalkX: {value: -24}, uStride: {value: 0},
   }
   const made = []
   const own = (geo, mat) => { made.push(geo, mat); return new THREE.Mesh(geo, mat) }
+  const shader = (frag, extra = {}) => new THREE.ShaderMaterial(
+    {uniforms: {...shared, ...extra}, vertexShader: PLAIN_VERT, fragmentShader: frag})
 
-  // The far end: haze, and the low rose sun that was always there.
-  const back = own(new THREE.PlaneGeometry(720, 440),
-    new THREE.ShaderMaterial({uniforms: shared, vertexShader: PLAIN_VERT, fragmentShader: BACK_FRAG}))
-  back.position.set(0, 72, -330); scene.add(back)
+  // The far end: dusky air and the low rose sun that was always there.
+  const back = own(new THREE.PlaneGeometry(760, 460), shader(BACK_FRAG))
+  back.position.set(0, 95, -300); scene.add(back)
 
-  // The pale wet floor.
-  const floor = own(new THREE.PlaneGeometry(460, 560),
-    new THREE.ShaderMaterial({uniforms: shared, vertexShader: PLAIN_VERT, fragmentShader: FLOOR_FRAG}))
-  floor.rotation.x = -Math.PI / 2; floor.position.set(0, -6, -150); scene.add(floor)
+  // The dark floor, calm under her.
+  const floor = own(new THREE.PlaneGeometry(520, 360), shader(FLOOR_FRAG))
+  floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, -140); scene.add(floor)
 
-  // The tall walker, far off, soft as a shadow against the sun.
-  const figure = own(new THREE.PlaneGeometry(34, 62),
-    new THREE.ShaderMaterial({uniforms: shared, vertexShader: PLAIN_VERT, fragmentShader: FIGURE_FRAG,
-      transparent: true, depthWrite: false}))
-  figure.position.set(4, 25, -150); scene.add(figure)
-
-  // Scrim walls: nested halls, each larger and farther, seen small before they are near.
-  const wallGeo = new THREE.PlaneGeometry(1, 1, 20, 20); made.push(wallGeo)
-  const halls = [
-    [-14, 26, 34, 1.], [-26, 34, 44, .45], [-42, 46, 58, 0.], [-64, 62, 78, 0.],
-    [-96, 84, 104, 0.], [-140, 114, 140, 0.], [-200, 152, 186, 0.],
+  // Seven cloths: z, width, height, arch width, arch height. Each farther,
+  // larger and paler, arches in one line, seen small before they are near.
+  const cloths = [
+    [-20, 34, 46, 3.4, 6], [-44, 44, 58, 5, 9], [-72, 56, 72, 7, 13],
+    [-104, 70, 88, 9.5, 18], [-140, 86, 106, 13, 24], [-182, 104, 126, 17, 32],
+    [-230, 126, 150, 22, 42],
   ]
-  halls.forEach(([z, w, h, ghost], i) => {
-    const warm = i / (halls.length - 1)
+  const segX = detail < .7 ? 28 : 40, segY = detail < .7 ? 20 : 28
+  cloths.forEach(([z, w, h, archW, archH], i) => {
     const mat = new THREE.ShaderMaterial({
       uniforms: {...shared,
-        uBend: {value: w * .055}, uW: {value: w}, uSeed: {value: random() * 20},
-        uGhostAmt: {value: ghost}, uBrush: {value: 1}, uAspect: {value: w / h},
-        uWeave: {value: new THREE.Vector2(w * 14, h * 14)},
-        uTint: {value: new THREE.Vector3(.46 - warm * .08, .43 - warm * .09, .38 - warm * .07)},
-        uGlow: {value: new THREE.Vector3(.50 + warm * .22, .40 + warm * .05, .30 - warm * .04)}},
+        uBend: {value: 1.6 + i * .8}, uW: {value: w}, uH: {value: h}, uZ: {value: z},
+        uPale: {value: i / (cloths.length - 1)}, uArchW: {value: archW}, uArchH: {value: archH},
+        uSeed: {value: random() * 20 + (seed % 7)}, uFoldAmp: {value: .55 + i * .16}},
       vertexShader: WALL_VERT, fragmentShader: WALL_FRAG,
       transparent: true, depthWrite: false, side: THREE.DoubleSide})
-    made.push(mat)
-    const wall = new THREE.Mesh(wallGeo, mat)
-    wall.scale.set(w, h, 1); wall.position.set(0, h / 2 - 6, z); scene.add(wall)
+    const cloth = own(new THREE.PlaneGeometry(w, h, segX, segY), mat)
+    cloth.position.set(0, h / 2, z); scene.add(cloth)
   })
 
-  // Side fins of the first hall, luminous at a grazing angle once the light is beyond.
-  for (const sideSign of [-1, 1]) {
-    const mat = new THREE.ShaderMaterial({
-      uniforms: {...shared,
-        uBend: {value: 2.6}, uW: {value: 64}, uSeed: {value: random() * 20},
-        uGhostAmt: {value: 0}, uBrush: {value: 0}, uAspect: {value: 64 / 46},
-        uWeave: {value: new THREE.Vector2(64 * 14, 46 * 14)},
-        uTint: {value: new THREE.Vector3(.34, .34, .35)},
-        uGlow: {value: new THREE.Vector3(.46, .38, .30)}},
-      vertexShader: WALL_VERT, fragmentShader: WALL_FRAG,
-      transparent: true, depthWrite: false, side: THREE.DoubleSide})
-    made.push(mat)
-    const fin = new THREE.Mesh(wallGeo, mat)
-    fin.scale.set(64, 46, 1)
-    fin.rotation.y = sideSign * (Math.PI / 2 - .10)
-    fin.position.set(sideSign * 15.5, 17, -24)
-    scene.add(fin)
+  // The walker, 12 metres, between the third and fourth cloth.
+  const walker = own(new THREE.PlaneGeometry(16, 13),
+    new THREE.ShaderMaterial({uniforms: shared, vertexShader: PLAIN_VERT,
+      fragmentShader: WALKER_FRAG, transparent: true, depthWrite: false}))
+  walker.position.set(-24, 6.5, -88); scene.add(walker)
+
+  // Something tiny and exact at the foot of the first cloth: a small lamp
+  // and a stool beside the doorway, so the cloth's size is felt.
+  const darkMat = new THREE.MeshBasicMaterial({color: new THREE.Color(.018, .014, .030)})
+  const shadeMat = new THREE.MeshBasicMaterial({color: new THREE.Color(.30, .13, .06), side: THREE.DoubleSide})
+  const bulbMat = new THREE.MeshBasicMaterial({color: new THREE.Color(2.6, 1.25, .55), side: THREE.DoubleSide})
+  made.push(darkMat, shadeMat, bulbMat)
+  const lampGroup = new THREE.Group(); lampGroup.position.set(-2.2, 0, -17.2); scene.add(lampGroup)
+  const stem = own(new THREE.CylinderGeometry(.035, .05, 1.35, 10), darkMat)
+  stem.position.y = .675; lampGroup.add(stem)
+  const shade = own(new THREE.ConeGeometry(.34, .42, 24, 1, true), shadeMat)
+  shade.position.y = 1.52; lampGroup.add(shade)
+  const bulb = own(new THREE.CircleGeometry(.20, 20), bulbMat)
+  bulb.rotation.x = Math.PI / 2; bulb.position.y = 1.34; lampGroup.add(bulb)
+  const glow = own(new THREE.PlaneGeometry(3.6, 3.6),
+    new THREE.ShaderMaterial({uniforms: shared, vertexShader: PLAIN_VERT,
+      fragmentShader: GLOW_FRAG, transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending}))
+  glow.position.set(-2.2, 1.45, -17.0); glow.renderOrder = 20; scene.add(glow)
+  const stool = new THREE.Group(); stool.position.set(2.4, 0, -17.4); scene.add(stool)
+  const seat = own(new THREE.BoxGeometry(.58, .06, .42), darkMat)
+  seat.position.y = .56; stool.add(seat)
+  for (const [lx, lz] of [[-.24, -.16], [.24, -.16], [-.24, .16], [.24, .16]]) {
+    const leg = own(new THREE.CylinderGeometry(.026, .026, .56, 8), darkMat)
+    leg.position.set(lx, .28, lz); stool.add(leg)
   }
 
-  // Dust in the light, more of it once the light is on the far side.
-  const dustCount = Math.round(650 * detail)
-  const dustPos = new Float32Array(dustCount * 3), dustSeed = new Float32Array(dustCount)
-  for (let i = 0; i < dustCount; i++) {
-    dustPos[i * 3] = (random() * 2 - 1) * 17
-    dustPos[i * 3 + 1] = -4 + random() * 30
-    dustPos[i * 3 + 2] = 10 - random() * 85
-    dustSeed[i] = random() * 10 + (seed % 13)
-  }
-  const dustGeo = new THREE.BufferGeometry()
-  dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3))
-  dustGeo.setAttribute("aSeed", new THREE.BufferAttribute(dustSeed, 1))
-  const dust = new THREE.Points(dustGeo, new THREE.ShaderMaterial({
-    uniforms: shared, vertexShader: DUST_VERT, fragmentShader: DUST_FRAG,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}))
-  dust.frustumCulled = false; made.push(dustGeo, dust.material); scene.add(dust)
-
-  let camZ = 8, phase = 0, side = 0, released = false
-  let buildS = 0, levelS = 0, gatherS = 0, afterS = 0, kickPulse = 0
-  let ghostPhase = random() * 6, walkPhase = 0
+  let phase = 0, side = 0, lampAmt = 1, sunAmt = .12, released = false
+  let approach = 0, glideT = 0, restT = 0, walkT = 0, stride = 0
+  let buildS = 0, levelS = 0, gatherS = 0, afterS = 0, kickPulse = 0, snarePulse = 0
   const target = new THREE.Vector3()
   const ease = (now, want, rate, dt) => now + (want - now) * Math.min(1, dt * rate)
+  const clamp01 = x => Math.max(0, Math.min(1, x))
+  const smoother = x => { x = clamp01(x); return x * x * x * (x * (x * 6 - 15) + 10) }
 
   return {scene, eye,
-    step({t, dt, music}) {
+    step({dt, music}) {
       buildS = ease(buildS, music.build || 0, 1.2, dt)
       levelS = ease(levelS, music.level || 0, 1.6, dt)
       gatherS = ease(gatherS, music.gather || 0, 2.2, dt)
       afterS = ease(afterS, music.after || 0, 1.1, dt)
       if ((music.release || 0) > .03 || (music.after || 0) > .4) released = true
-      // The light changes side over a few slow seconds, and never changes back.
-      side = ease(side, released ? 1 : gatherS * .05, released ? .5 : 2., dt)
-      // Slowly forward, held before the first wall through the breath, then through.
-      const speed = (.5 + .95 * buildS + .35 * levelS + 1.25 * afterS) * (1 - .35 * gatherS)
-      camZ -= speed * dt
-      if (!released) camZ = Math.max(camZ, -11.6)
-      camZ = Math.max(camZ, -58)
-      phase += dt * (.55 + levelS)
-      ghostPhase += dt * (.10 + .25 * levelS)
-      walkPhase += dt * (.35 + .8 * afterS + .25 * levelS)
+      // Our lamp dies in about a second and a half; the sun grows behind
+      // the cloths over a few slow seconds, and never changes back.
+      lampAmt = released ? lampAmt * Math.exp(-dt / .5)
+                         : ease(lampAmt, 1 - .38 * gatherS, 2., dt)
+      sunAmt = ease(sunAmt, released ? 1 : .12, released ? .75 : 2., dt)
+      side = ease(side, released ? 1 : 0, .5, dt)
+      phase += dt * (.45 + .8 * levelS)
       kickPulse = Math.max(music.hitKick || 0, kickPulse * Math.exp(-dt * 5))
-      shared.uT.value = t
+      snarePulse = Math.max(music.hitSnare || 0, snarePulse * Math.exp(-dt * 4))
+      // Approach the first cloth as the song builds, held through the breath;
+      // on the release glide through two cloths over about ten seconds, rest.
+      approach = ease(approach, clamp01(buildS * 1.2 + levelS * .15) * (1 - .15 * gatherS), .30, dt)
+      let camZ = 16 - 24 * approach
+      if (released) {
+        glideT = Math.min(1, glideT + dt * (.30 + .70 * afterS) / 10.5)
+        camZ += (-52 - camZ) * smoother(glideT)
+        if (glideT >= 1) { restT += dt; camZ -= .8 * (1 - Math.exp(-restT / 8)) }
+        walkT += dt / 22
+        stride += dt * 2.4 * (walkT < 1.05 ? 1 : .15)
+      }
+      const walkX = -24 + 54 * smoother(walkT * .92)
+      walker.position.x = walkX
+      const glide = smoother(glideT)
+      const camX = Math.sin(phase * .07) * .7 * (1 - .5 * glide)
+      const camY = 3.6 + 1.6 * glide + Math.sin(phase * .10) * .08 - kickPulse * .04
+      eye.position.set(camX, camY, camZ)
+      target.set(camX * .3, 5.5 + 1.5 * side, camZ - 60)
+      eye.lookAt(target)
       shared.uPhase.value = phase
       shared.uSide.value = side
-      shared.uBuild.value = buildS
-      shared.uGather.value = gatherS
+      shared.uLamp.value = lampAmt
+      shared.uSunAmt.value = sunAmt
       shared.uKick.value = kickPulse
-      shared.uGhostX.value = Math.sin(ghostPhase) * 9
-      shared.uGhostS.value = (.25 + .75 * buildS) * (1 - gatherS * .7)
-      shared.uWalk.value = walkPhase
-      figure.position.x = 4 + Math.sin(walkPhase * .45) * 2
-      const camX = Math.sin(phase * .07) * .8 * (1 - side * .5)
-      const camY = 2.4 + 2.2 * side + Math.sin(phase * .11) * .15 - kickPulse * .05
-      eye.position.set(camX, camY, camZ)
-      target.set(camX * .4, camY + 4.2 - 1.5 * side, camZ - 40)
-      eye.lookAt(target)
+      shared.uSnare.value = snarePulse
+      shared.uSwell.value = music.hitSwell || 0
+      shared.uWalkX.value = walkX
+      shared.uStride.value = stride
+      shadeMat.color.setRGB(.30 * lampAmt + .012, .13 * lampAmt + .008, .06 * lampAmt + .02)
+      bulbMat.color.setRGB(2.6 * lampAmt, 1.25 * lampAmt, .55 * lampAmt)
     },
-    resize(w, h) { eye.aspect = w / h; eye.updateProjectionMatrix(); shared.uPx.value = h / 892 },
+    resize(w, h) { eye.aspect = w / h; eye.updateProjectionMatrix(); shared.uSunR.value = sunR(w / h) },
     dispose() { for (const thing of made) thing.dispose() }}
 }
