@@ -2,6 +2,7 @@
 // the glow, so both halves share one exposure, one bloom and one curve. It writes distance too, because the curve grades near and far apart.
 import * as THREE from "/vendor/three-160.module.js"
 import {ARMS} from "./hero-strands.js"
+import {AIR_OVER} from "./post.js"
 
 export const FULL_VIEW = 2.4, VISIBLE_WINDOW = .02
 
@@ -16,8 +17,8 @@ export function createLens({renderer, post, camera, water, quality}) {
   const lensDepth = quality?.name === "phone" ? "uH0>=.3?w:mix(z,w,smoothstep(.05,.3,uH0))" : `mix(z,w,uH0>${FULL_VIEW}?1.:smoothstep(.05,.3,uH0))`
   const mat = new THREE.ShaderMaterial({uniforms: u, depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth, blending: THREE.NoBlending, vertexShader: "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: /* glsl */`
 varying vec2 v; uniform sampler2D a,b,layer,shade; uniform highp sampler2D d,e; uniform float uReach; uniform vec2 uAt,uWinAt,uClip; uniform float uAspect,uPx,uH0,uH1,uDepth,uGlow,uPale; uniform vec3 uEmber;
-vec3 soft(vec3 c){return c/(1.+3.5*max(c.r,max(c.g,c.b)));}
-vec3 scene(vec2 p){vec2 s=clamp(p/vec2(uAspect,1.)*.5+.5,.001,.999); return min(texture2D(a,s).rgb*texture2D(shade,s).rgb+soft(texture2D(layer,s).rgb)*(1.-.85*uPale),vec3(40.));}
+${AIR_OVER}
+vec3 scene(vec2 p){vec2 s=clamp(p/vec2(uAspect,1.)*.5+.5,.001,.999); return min(airOver(texture2D(a,s).rgb*texture2D(shade,s).rgb,texture2D(layer,s).rgb,uPale),vec3(40.));}
 // The ordinary picture as a ball of glass shows it: the whole of it, small, bent in at the edge. As the ball fills the view the bend and the smallness both go.
 vec2 inwards(vec2 q){float h=uH1,M=h/pow(1.+h*h*h*h,.25),r=min(length(q)/h,1.); return clamp(q/M*(1.-.2*r*r*r*r)/vec2(uAspect,1.)*.5+.5,.001,.999);}
 vec3 window(vec2 q){

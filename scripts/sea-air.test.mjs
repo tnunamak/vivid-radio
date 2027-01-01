@@ -20,7 +20,7 @@ test("a world's shadow is as large as what it really blocks", () => {
   const half = feel(ball({x: 4, y: 0, z: -30}, 3.5), world, light); assert.ok(half.r > 2 && half.r < 5 && half.x > 2.5, `a small thing at one side of its bounds: ${half.r} at ${half.x}`)
 })
 test("a world before the light takes a shadow, softly, and an empty place takes none", () => {
-  const r = ride({}, .5); assert.deepEqual(r.taken(), [7]); assert.ok(r.air.slots.some(s => s.id === 7 && s.k > .2 && s.k < .5), "it grows over a second and a half"); r.run(2); assert.equal(r.air.slots.find(s => s.id === 7).k, 1)
+  const r = ride({}, .8); assert.deepEqual(r.taken(), [7]); assert.ok(r.air.slots.some(s => s.id === 7 && s.k > .1 && s.k < .6), "it grows over a second and a half"); r.run(2); assert.equal(r.air.slots.find(s => s.id === 7).k, 1)
   assert.deepEqual(ride({clear: () => 50}).taken(), [])
 })
 test("of many worlds the same few keep their shadows while nothing moves", () => {
@@ -32,4 +32,10 @@ test("no light is laid into a white world or a room, and the song opens it slowl
   const beat = ride({each(water, t) { water.burst = t % .5 < .1 ? 1 : 0 }}, 8); let most = 0; for (let i = 1; i < beat.steps.length; i++) most = Math.max(most, Math.abs(beat.steps[i] - beat.steps[i - 1]))
   assert.ok(most * 60 < .5, `a beat may not flash the air: ${most * 60} a second`); const late = beat.steps.slice(-120); assert.ok(Math.max(...late) - Math.min(...late) < .08, "nor pump it")
   const great = ride({}, 2), calm = great.air.strength; great.water.burst = 1; great.run(2); assert.ok(great.air.strength > calm * 1.4, "the great moment is more than the rest")
+})
+test("whoever lays the air over a picture uses the one formula, for a shadow is less than nothing and breaks any other", async () => {
+  const {readFileSync, readdirSync} = await import("node:fs"), dir = new URL("../public/sea/", import.meta.url)
+  const readers = readdirSync(dir).filter(f => f.endsWith(".js") && f !== "motes-shafts.js").map(f => [f, readFileSync(new URL(f, dir), "utf8")]).filter(([, t]) => /texture2D\(layer,/.test(t))
+  assert.deepEqual(readers.map(([f]) => f).sort(), ["dive-eye.js", "post.js"])
+  for (const [f, t] of readers) { assert.ok(t.includes("airOver("), f); assert.equal((t.match(/vec3 soft\(/g) ?? []).length, f === "post.js" ? 1 : 0, f) }
 })

@@ -120,7 +120,7 @@ test("on the phone, contact and shafts share the last picture's colour and depth
     assert.equal(post.shade.image.width, phone ? 124 : 372)
     assert.equal(finish.match(/texture2D\(depth,/g).length, 1)
     assert.doesNotMatch(finish, /uContactScene|uContactDepth/)
-    assert.equal(finish.includes("air=shaftAt(v,d)"), phone)
+    assert.equal(finish.includes("air=shaftAt(v,d)"), phone); for (const text of [finish, lens.pass.fragmentShader]) { assert.match(text, /vec3 airOver\(/); assert.doesNotMatch(text, /\[object/) }
     assert.ok(finish.includes("contactAt(v,d,scene)"))
     assert.equal(finish.includes("texelFetch(shade,"), phone)
     assert.equal(lens.pass.fragmentShader.includes("contactAt(s)"), phone)

@@ -6,13 +6,15 @@ export const BALLS = 5 // the last one belongs to the lead
 const RINGS = [[0, 1], [.5, 6], [.85, 10]] // where the disc across a world is felt out: [share of its radius, how many points]
 
 /** The ball of a world that the light from S really finds: {x, y, z, r}, r 0 where nothing stands */
-export function feel(clear, place, S) {
+export function feel(clear, place, S) { const work = feeling(clear, place, S); let r; while (!(r = work.next()).done); return r.value }
+function* feeling(clear, place, S) { // one look across the world at a time
+
   let ax = place.x - S.x, ay = place.y - S.y, az = place.z - S.z; const far = Math.hypot(ax, ay, az) || 1; ax /= far; ay /= far; az /= far
   const h = Math.hypot(ax, az), sx = h > .01 ? az / h : 1, sz = h > .01 ? -ax / h : 0, ux = ay * sz, uy = az * sx - ax * sz, uz = -ay * sx, R = place.radius // two ways across
   let hit = 0, total = 0, cx = 0, cy = 0, cz = 0
   for (const [share, n] of RINGS) for (let i = 0; i < n; i++) {
     const a = i / n * 6.283 + share, x = Math.cos(a) * share * R, y = Math.sin(a) * share * R, px = place.x + sx * x + ux * y, py = place.y + uy * y, pz = place.z + sz * x + uz * y, half = Math.sqrt(1 - share * share) * R
-    total++; let t = -half
+    yield; total++; let t = -half
     for (let k = 0; k < 24 && t < half; k++) { const d = clear(px + ax * t, py + ay * t, pz + az * t); if (d < .15) { hit++; cx += px; cy += py; cz += pz; break } t += Math.max(d, R * .05) }
   }
   return hit ? {x: cx / hit, y: cy / hit, z: cz / hit, r: R * .92 * Math.sqrt(hit / total)} : {x: place.x, y: place.y, z: place.z, r: 0}
@@ -20,7 +22,7 @@ export function feel(clear, place, S) {
 
 export function createAir({THREE, camera, water}) {
   const felt = new Map(), found = [], slots = Array.from({length: BALLS}, () => ({id: null, next: null, k: 0, x: 0, y: 0, z: 0, r: 0})), V = () => new THREE.Vector3(), eye = V(), ray = V(), side = V(), up = V(), at = V(), from = V()
-  let n = 0, last = null, moment = 0
+  let n = 0, last = null, moment = 0, work = null, whose = null // the world that is being felt out
   // How much of the picture a shadow crosses: followed from its world away from the light, most of all where the lead swims
   const worth = b => { from.set(b.x, b.y, b.z).sub(water.sun).normalize(); let sum = 0; const tall = Math.tan(camera.fov * Math.PI / 360)
     for (const u of [3, 9, 18, 30, 45]) { at.set(b.x, b.y, b.z).addScaledVector(from, u).sub(eye); const z = at.dot(ray); if (z < 2 || z > 75) continue
@@ -28,11 +30,12 @@ export function createAir({THREE, camera, water}) {
     return sum }
   const choose = () => {
     const S = water.sun; camera.updateMatrixWorld(); eye.setFromMatrixPosition(camera.matrixWorld); side.setFromMatrixColumn(camera.matrixWorld, 0); up.setFromMatrixColumn(camera.matrixWorld, 1); ray.setFromMatrixColumn(camera.matrixWorld, 2).negate()
-    found.length = 0; const count = water.places?.(eye.x, eye.y, eye.z, 85, found) ?? 0, all = []; let fresh = 2
+    found.length = 0; const count = water.places?.(eye.x, eye.y, eye.z, 85, found) ?? 0, all = []; let next = null, worst = 0
     for (let i = 0; i < Math.min(count, found.length); i++) { const p = found[i]; if (!(p.radius > 1.5)) continue
-      let b = felt.get(p.id); const way = b && (at.set(p.x, p.y, p.z).sub(S).normalize(), at.dot(b.way))
-      if (!b || way < .96 || b.at.distanceToSquared(p) > 4) { if (!fresh) { if (!b) continue } else { fresh--; const had = b; b = Object.assign(feel(water.clear, p, S), {id: p.id, way: at.set(p.x, p.y, p.z).sub(S).normalize().clone(), at: V().copy(p)}); if (had) b.old = had.r; felt.set(p.id, b) } }
-      if (b.r > 1) all.push(b) }
+      const b = felt.get(p.id), need = !b ? 2 : Math.max(1 - at.set(p.x, p.y, p.z).sub(S).normalize().dot(b.way), b.at.distanceTo(p) / 50) / .04 // the light or the world has moved since
+      if (need > worst && need > 1) { worst = need; next = p } // the nearest that is not known yet comes first
+      if (b?.r > 1) all.push(b) }
+    if (next && !work) { const S0 = {x: S.x, y: S.y, z: S.z}; whose = {...next}; work = feeling(water.clear, whose, S0); work.way = V().copy(whose).sub(S0).normalize() }
     if (felt.size > 160) for (const id of [...felt.keys()].slice(0, 60)) if (!slots.some(s => s.id === id)) felt.delete(id)
     const stage = water.stage; if (stage?.focus === "meet") all.push({id: "meet" + stage.id, x: stage.x, y: stage.y, z: stage.z, r: Math.min(9, stage.radius * .6), live: true})
     for (const b of all) b.worth = worth(b) * (slots.some(s => s.id === b.id) ? 1.5 : 1)
@@ -45,7 +48,8 @@ export function createAir({THREE, camera, water}) {
       const S = water.sun, dt = last === null ? 1 / 60 : Math.max(0, frame.t - last), music = frame.music ?? {}; last = frame.t
       const great = Math.min(1, Math.max(water.burst ?? 0, music.release ?? 0)); moment += Math.max(-dt / 5, Math.min(dt / 1.5, great - moment)) // it opens over a phrase, never on a beat
       if (!S || !water.clear) { this.strength = 0; return }
-      if (n++ % 15 === 0) choose()
+      if (n++ % 15 === 0 || !felt.size && !work) choose()
+      for (let i = 0; i < 3 && work; i++) { const r = work.next(); if (r.done) { felt.set(whose.id, Object.assign(r.value, {id: whose.id, way: work.way, at: V().copy(whose)})); work = null } } // three looks a step: a phone must not feel it
       const ease = Math.min(1, dt / .8)
       for (const s of slots.slice(0, BALLS - 1)) { s.k = Math.max(0, Math.min(1, s.k + (s.stays ? dt : -dt) / 1.5)); const b = s.ball; if (!b) continue
         if (b.live && water.stage?.focus === "meet" && b.id === "meet" + water.stage.id) { b.x = water.stage.x; b.y = water.stage.y; b.z = water.stage.z; s.x = b.x; s.y = b.y; s.z = b.z; s.r = b.r } else { s.x += (b.x - s.x) * ease; s.y += (b.y - s.y) * ease; s.z += (b.z - s.z) * ease; s.r += (b.r - s.r) * ease } }
