@@ -117,7 +117,7 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
   return {
     object, size: 17, name: "piano", get play() { return {press, energy, want, shown, bass, back, line, bloom} },
     step(frame) {
-      const {music: M, dt, life} = frame; tick += dt; play(frame); flower(frame)
+      const {music: M, dt, life} = frame; tick = (tick + dt) % (40 * Math.PI) /* whole turns of every wave that reads it, so it stays smooth for hours */; play(frame); flower(frame)
       const aim = clamp(.12 + .55 * M.level + .5 * (M.release ?? 0) + .25 * life - .3 * (M.hush ?? 0)); rise += (aim - rise) * dt * .35; wave += ((.05 + .10 * M.hitSwell) * (1 - .5 * (M.hush ?? 0)) - wave) * dt * .6
       for (let e = 0; e < 104; e++) { want[e] *= want[e] > .02 ? 1 - dt * 4.5 : 0; if (reduced) press[e] = speed[e] = 0; else { const f = (max(held[e], min(1.1, held[e] + 1.6 * want[e])) - press[e]) * 520 - speed[e] * 34; speed[e] += f * dt; press[e] += speed[e] * dt } energy[e] *= 1 - dt * 2.2
         if (e < WHITE && bead[e] < 1.5) { const was = bead[e]; bead[e] += dt * .75; if (was < 1 && bead[e] >= 1 && e + TURN < WHITE - 6) { want[e + TURN] = max(want[e + TURN], .12); energy[e + TURN] = max(energy[e + TURN], .4) } }

@@ -704,6 +704,8 @@ mediump vec3 seaFar(vec3 rd){
   st*=(1.-m.a)*how.x*(1.-.8*calm)*(1.-.6*smoothstep(.72,1.,.5+.5*toward)*day); mediump float most=max(st.r,max(st.g,st.b));
   c+=st*(1.-pale)-c*(1.-st/max(most,1e-4)*.8)*min(most,1.)*pale*.6; // on white they are specks of colour
   c*=1.-.34*uFarSong.w*mix(1.,.35,pale);
+  // A white world has no dark to rest in, so its far dissolves into its own light, and what is near and alive stands clear of it.
+  if(pale>.002){mediump vec3 mist=seaScatter(rd),eye=vec3(.3,.5,.2),shade=mix(vec3(.15,.21,.56),vec3(.34,.13,.47),.5+.5*sin(uFarSeed.x*2.3+1.4*v.y)); c=mix(c,mist*shade*(.45+.75*min(dot(c,eye)/(dot(mist,eye)+.01),1.6)),.85*(1.-smoothstep(.05,.90,toward))*(1.-.8*smoothstep(.05,.9,c.r-c.b))*pale);} // what glows warm goes on glowing
   return c+farLight(rd,day)*mix(1.,.16,pale);
 }
 `

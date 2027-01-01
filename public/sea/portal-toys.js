@@ -161,8 +161,8 @@ export function createToys(ctx, gate, own, roomGLSL) {
   const cellOf = (at, out) => { c.subVectors(at, O); return out.set(Math.floor(c.dot(X) / S), Math.floor(c.dot(Y) / S), Math.floor(c.dot(Z) / S)) }
   // What hangs in one cell. Made when first asked for.
   function cell(i, j, k) {
-    const key = (i + 5000) * 1e8 + (j + 5000) * 1e4 + k + 5000; let made = cells.get(key); if (made) return made
-    if (cells.size > 2600) cells = new Map()
+    const key = (i + 5000) * 1e8 + (j + 5000) * 1e4 + k + 5000; let made = cells.get(key); if (made) { cells.delete(key); cells.set(key, made); return made }
+    if (cells.size > 2600) for (const old of cells.keys()) { cells.delete(old); if (cells.size <= 1300) break } // the longest unseen half goes, never what hangs around us
     let n = 10; const R = () => hash(i, j, k, n++), pick = (...a) => a[Math.floor(R() * a.length)], parts = [], add = (x, y, z, sx, sy, sz, shape, paint, turnY = 0, tilt = 0) => parts.push({p: new V(x, y, z), s: [sx, sy, sz], shape, paint: paint ?? Math.floor(R() * 9), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt * (R() - .5), turnY, tilt * (R() - .5))), h: R(), pic: Math.floor(R() * 5.99) - (R() < .25 ? 9 : 0)})
     const loose = (many, r0, r1, size) => { for (let a = 0; a < many; a++) { const u = R() * 2 - 1, w = R() * TAU, r = r0 + (r1 - r0) * R(), l = Math.sqrt(1 - u * u), z = size * (.5 + R() * R() * 2), shape = mood === "exact" ? pick(SQUARE, ROUND, WEDGE, ARCH, MOON, SQUARE) : mood === "dark" ? pick(STAR, MOON, SQUARE, ROUND) : pick(STAR, STAR, STAR, HEART, SQUARE, MOON, ROUND); add(r * l * Math.cos(w), r * u, r * l * Math.sin(w), z, z, z * (shape > 3 ? .42 : shape ? .5 : 1), shape, undefined, R() * TAU, 5) } }
     const big = vast(i) ? VAST : 1, type = big > 1 ? R() * .9 : R()

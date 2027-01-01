@@ -37,15 +37,16 @@ export function createRare(ctx, gate, {p, glsl, call, rows, salt, notes, extra, 
     const f = post.fall; u.uBall.value.w = f ? 1 : 0; u.uShown.value = f?.shown ?? null; if (!f) return
     u.uBall.value.set(f.x, f.y, f.h0, 1); u.uHole.value.set(f.wx, f.wy, f.h1, 0); u.uFallAt.value.setFromMatrixPosition(f.eye.matrixWorld); u.uFallM.value.setFromMatrix4(f.eye.matrixWorld); u.uFall.value.set(1.9 / f.reach, 1e3 * Math.exp(-f.Z)) }
   let beats = null, page = 0
-  let clock = 0, kickAt = -9, kick = 0, snareAt = -9, snare = 0, snareWas = 0, answered = 0, loud = .5, wasRelease = 0, waited = 0, bigAt = -9
+  let clock = 0, kickAt = -9, kick = 0, snareAt = -9, snare = 0, snareWas = 0, answered = 0, rest = 0, loud = .5, wasRelease = 0, waited = 0, bigAt = -9
   const tick = () => { const T = u[`u${p}Tick`].value; T.x = (T.x + 1) % 1024 }
   const soon = () => { const t = water.uniforms?.uTime?.value; return !!water.cues?.some(c => c.t > t && c.t - t < RUN) } // a big moment of the song is less than a cut's run away
   // swell: how much of a full stroke a kick is worth here, and how many seconds kick and snare take to let go.
   // How the drums play a world. Held ready until a real kick, at most one every .43 s; no drums, no stroke, and none with reduced motion.
   const play = music => {
     const gentle = .3 + .7 * smooth(.2, .8, held(music.level)), hit = held(music.hitSnare)
-    if (!ctx.reduced && music.beat && held(music.hitKick) > .12 && clock - kickAt >= .43) { kickAt = clock; kick = .58 * gentle * (.35 + .65 * held(music.hitKick)); tick() } // other pieces each time, chosen while none of them is lit
-    if (!ctx.reduced && hit > .35 && hit > snareWas + .1 && (clock - snareAt >= (swell[3] ?? .25) || clock - snareAt > .04 && hit > answered + .2 && (!swell[3] || answered < .5))) { snareAt = clock; snare = answered = 0 } snareWas = hit // a faint tick does not hide the real snare after it
+    if (!ctx.reduced && music.beat && held(music.hitKick) > .12 && clock - kickAt >= (swell[4] ?? .43)) { kickAt = clock; kick = .58 * gentle * (.35 + .65 * held(music.hitKick)); tick() } // other pieces each time, chosen while none of them is lit
+    const due = clock - snareAt >= (swell[3] ?? .25), after = !due && clock - snareAt > .04 && hit > answered + .2 && (!swell[3] || answered < .5) // a faint tick does not hide the real snare after it
+    if (!ctx.reduced && hit > .35 && hit > snareWas + .1 && clock >= rest && (due || after)) { if (after && swell[3]) rest = clock + 2 * swell[3] - .05; snareAt = clock; snare = answered = 0 } snareWas = hit // and a world that must not flicker rests after such a pair
     if (clock - snareAt < .04) { answered = Math.max(answered, hit); snare = .45 * gentle * (.4 + .6 * answered) } // it takes two or three sixtieths to its height
     return [stroke(clock - kickAt, kick * swell[0], .05, swell[1]), stroke(clock - snareAt, snare, .03, swell[2])]
   }
