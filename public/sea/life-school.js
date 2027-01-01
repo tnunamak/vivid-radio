@@ -145,7 +145,7 @@ export function createSchool(ctx, {count, dims, clear, size, spec, skin, gait, s
     draw(frame) {
       base.set(Math.round(now.x), Math.round(now.y), Math.round(now.z)); object.visible = trail.length > 0 && now.distanceTo(frame.camera.position) < 62; if (!object.visible) return
       look(ctx, frame.camera); share(); object.visible = slices.some(s => s.now < 9); if (!object.visible) return
-      trail.forEach((q, i) => path[i].copy(q).sub(base)); u.uAgo.value = (frame.n % EVERY) / 60
+      trail.forEach((q, i) => path[i].copy(q).sub(base)); u.uAgo.value = (EVERY - frame.n % EVERY) / 60 // the newest point grows older with every step, so the way to it gets shorter. Counted the other way, all of them slid back for seven steps and hopped on at the eighth
       rocks.slice(0, WORLDS).forEach((k, i) => u.uRock.value[i].set(k.x - base.x, k.y - base.y, k.z - base.z, i < found ? k.radius : 0))
       const B = stage.beasts ?? beasts; for (let i = 0; i < ROCKS - WORLDS; i++) { const b = B[i]; u.uRock.value[WORLDS + i].set(b ? b.x - base.x : 0, b ? b.y - base.y : 0, b ? b.z - base.z : 0, b ? b.r : 0) }
       u.uLead.value.copy(frame.lead.position).sub(base); u.uLeadV.value.copy(frame.lead.velocity); u.uCam.value.copy(frame.camera.position).sub(base)
