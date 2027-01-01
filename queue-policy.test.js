@@ -27,24 +27,23 @@ test("a ten-song stock retune takes the real engine admission and queue insertio
   const vm=require("node:vm"), fs=require("node:fs"), {createLine}=require("./line");
   const source=fs.readFileSync(require.resolve("./server"),"utf8");
   const extract=name=>source.match(new RegExp("^(?:async )?function "+name+"\\([\\s\\S]*?^\\}","m"))[0];
-  const insertion=source.slice(source.indexOf("  const earlier = song =>"),source.indexOf("  const alignment = evidence?"));
   const tracks=new Map(Array.from({length:10},(_,i)=>["stock"+i,{tuningAt:1,promised:i===0}]));
-  const state={directive:{text:"old",at:1},queue:[...tracks.keys()],history:[],owed:[],missed:[],finished:0};
+  const state={directive:{text:"old",at:1},queue:[...tracks.keys()],history:[],owed:[],missed:[],finished:0,stats:{written:0,faded:0},unfinished:{id:"asked"}};
   const line=createLine({state,now:()=>100});
   let admitted=0, chosen;
   const cx={state,line,queuePolicy:require("./queue-policy"),CONFIG:stocked,
     maintenance:{away:()=>null,closed:()=>false,start:(_,f)=>f()},
     journal:{append(){}},trackInfo:id=>tracks.get(id),asked:line.wants,wanted:line.wants,
-    ahead:null,generating:false,inFlight:0,writingFor:null,generation:null,lastError:null,
+    ahead:null,generating:false,inFlight:0,writingFor:null,generation:null,lastError:null,leaving:false,
     production:{lastIssue:null,completed:0},hasListeners:()=>true,saveState(){},setStage(){},
     console,AbortController, noteFailure:(_,e)=>{throw e},setTimeout(){},
     generateTrack:async (_,tuning)=>{admitted++;chosen=tuning.text;
       tracks.set("asked",{tuningAt:tuning.at,promised:true});
       cx.tuning=tuning;cx.id="asked";
-      vm.runInContext(insertion,cx);
+      vm.runInContext('enqueueRecording(tuning,{id:"asked"},false)',cx);
       cx.production.completed++;
     }};
-  vm.createContext(cx);vm.runInContext(extract("engineLoop")+"\n"+extract("retune"),cx);
+  vm.createContext(cx);vm.runInContext(extract("engineLoop")+"\n"+extract("retune")+"\n"+extract("enqueueRecording"),cx);
   vm.runInContext('retune("new", "visitor", 35, "fixture")',cx);
   assert.deepEqual([...state.queue],["stock0","stock1"]); // as with three ready: the promised one and the nearest
   assert.equal(state.history.length,8);
@@ -53,6 +52,7 @@ test("a ten-song stock retune takes the real engine admission and queue insertio
   assert.equal(admitted,1); assert.equal(chosen,"new");
   assert.deepEqual([...state.queue].slice(0,3),["stock0","asked","stock1"]);
   assert.equal(state.queue.length,3);assert.equal(state.directive.open,undefined);
+  assert.equal(state.stats.written,1);assert.equal(state.unfinished,undefined);
 });
 
 test("a request that found no room to clear is still recorded at once", async () => {
