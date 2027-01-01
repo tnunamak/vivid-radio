@@ -19,7 +19,7 @@ export function strokes(THREE, n, uniforms) {
   const g = new THREE.InstancedBufferGeometry(), lists = ["ab", "cd", "how", "when"].map(name => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a }); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); g.instanceCount = n
   const material = new THREE.ShaderMaterial({vertexShader: STROKE_VERT, fragmentShader: STROKE_FRAG, uniforms, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, extensions: {derivatives: true}, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor}), mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.visible = false
   const [A, C, H, W] = lists.map(a => a.array); let i = 0
-  const pen = {mesh, room: n, get used() { return i }, begin() { i = 0 }, end() { g.instanceCount = Math.min(i, n); for (const a of lists) a.needsUpdate = true },
+  const pen = {hoofX: 0, hoofY: 0, mesh, room: n, get used() { return i }, begin() { i = 0 }, end() { g.instanceCount = Math.min(i, n); for (const a of lists) a.needsUpdate = true },
     put(ax, ay, bx, by, cx, cy, dx, dy, w0, w1, kind, seed, t0, t1, dry) { if (i >= n) return; const k = i++ * 4; A[k] = ax; A[k + 1] = ay; A[k + 2] = bx; A[k + 3] = by; C[k] = cx; C[k + 1] = cy; C[k + 2] = dx; C[k + 3] = dy; H[k] = w0; H[k + 1] = w1; H[k + 2] = kind; H[k + 3] = seed; W[k] = t0; W[k + 1] = t1; W[k + 2] = dry },
     dispose() { g.dispose(); material.dispose() }}
   return pen

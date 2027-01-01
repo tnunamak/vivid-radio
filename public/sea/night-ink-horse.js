@@ -14,7 +14,7 @@ export function horse(pen, x, y, size, lean, turns, wind, lift) {
   const fore = (phase, far, t) => { const a = turn(FORE, phase, 0), b = turn(FORE, phase, 1), c = turn(FORE, phase, 2), ox = sx - .02 + far * .05, oy = sy - .13, kx = ox + Math.sin(a) * .29, ky = oy - Math.cos(a) * .29, fx = kx + Math.sin(b) * .23, fy = ky - Math.cos(b) * .23, ex = fx + Math.sin(c) * .08, ey = fy - Math.cos(c) * .08
     limb(ox, oy, kx, ky, .088, .038, t, t + .35); limb(kx, ky, fx, fy, .034, .024, t + .3, t + .55); limb(fx, fy, ex, ey, .026, .040, t + .5, t + .7) }
   const hind = (phase, far, t) => { const a = turn(HIND, phase, 0), b = turn(HIND, phase, 1), c = turn(HIND, phase, 2), ox = hx + far * .05, oy = hy - .05, kx = ox + .05 + Math.sin(a) * .26, ky = oy - Math.cos(a) * .26, fx = kx + Math.sin(b) * .30, fy = ky - Math.cos(b) * .30, gx = fx + Math.sin(c) * .24, gy = fy - Math.cos(c) * .24, ex = gx + Math.sin(c + .5) * .08, ey = gy - Math.cos(c + .5) * .08
-    limb(ox, oy, kx, ky, .17, .088, t, t + .35); limb(kx, ky, fx, fy, .085, .036, t + .25, t + .55); limb(fx, fy, gx, gy, .034, .025, t + .5, t + .75); limb(gx, gy, ex, ey, .027, .040, t + .7, t + .9) }
+    limb(ox, oy, kx, ky, .17, .088, t, t + .35); limb(kx, ky, fx, fy, .085, .036, t + .25, t + .55); limb(fx, fy, gx, gy, .034, .025, t + .5, t + .75); limb(gx, gy, ex, ey, .027, .040, t + .7, t + .9); if (!far) { pen.hoofX = X(ex, ey); pen.hoofY = Y(ex, ey) } }
   fore(run + .16, 1, 1.0); hind(run + .20, 1, 1.0)
   // trunk
   bow(hx - .02, hy + .03, -.15, .07, .12, .02, sx + .02, sy + .03, .195, .205, 0, .15, .8, 0); bow(hx + .02, hy - .04, -.12, -.12, .12, -.17, sx, sy - .06, .15, .17, 0, .1, .7, 0)
