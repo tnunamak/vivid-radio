@@ -10,7 +10,7 @@ import {createMachines} from "./dream-machines.js"
 import {createZip} from "./dream-zip.js"
 
 const CELL = 104, RISE = 95.68, SEEN = 150, MAKERS = [createPiano, createLamp, createCup], LATER = [createZip] // LATER: after the machines, so that nobody before them draws other lots
-const ONE_SIDED = {cup: 1} // those that the one light of the picture models, and how much
+const ONE_SIDED = {cup: 1, slabs: 1} // those that the one light of the picture models, and how much
 const mod = (a, n) => ((a % n) + n) % n, hash = (i, j, k, s) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 2147483647) ^ Math.imul(s, 1274126177); h = Math.imul(h ^ h >>> 13, 1103515245); return ((h ^ h >>> 16) >>> 0) / 4294967296 }
 
 export function create(ctx) {
