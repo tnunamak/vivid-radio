@@ -10,7 +10,7 @@
 export const SLOW = 150, MOST = 6, BUDGET = 1500, MISSES = 4, FLAG = "jj-sea-ahead"
 const LETTERS = 200000
 // Shaders that no sea asks for any more. A device may still remember them, and building one takes the time of those that are needed.
-export const GONE = ["6a2ad9c9", "a421b528", "c79ebed0", "f66cfdf3"]
+export const GONE = ["6a2ad9c9", "a421b528", "c79ebed0", "f66cfdf3", "71c85901", "132caa66", "62459251", "add1b239", "712718be", "e6b3d2a7"]
 
 const nameOk = n => typeof n === "string" && /^[0-9a-f]{8}$/.test(n)
 const timeOk = n => Number.isFinite(n) && n >= 0
