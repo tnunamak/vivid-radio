@@ -25,7 +25,7 @@ void main(){
  vec3 k=air(d);
  // thin high veils, lit from below
  float veil=noise(vec2(d.x*2.+uT*.010+d.y*3.,d.y*8.)+uSeed)*.65+noise(vec2(d.x*5.-uT*.012+d.y*6.,d.y*19.)+uSeed)*.35;
- k+=vec3(.15,.105,.055)*smoothstep(.30,1.,veil)*smoothstep(.04,.30,d.y)*(.25+.5*pow(c,10.));
+ k+=vec3(.15,.110,.060)*(.55+.6*uRise)*smoothstep(.30,1.,veil)*smoothstep(.04,.30,d.y)*(.25+.5*pow(c,10.));
  if(d.y<.03&&uRise>.01){
   float y=max(-d.y,.0015),t=(uCam.y+6.)/y; vec2 p=(uCam.xz+d.xz*t+uDrift)*.0052;
   float far=1.-exp(-t*t*.00000052);
@@ -41,7 +41,7 @@ void main(){
  // the sun: a soft hot disc with a wide breath of light
  float a=acos(min(dot(d,uSun),1.)); vec3 right=normalize(vec3(-uSun.z,0.,uSun.x)); vec2 q=vec2(dot(d,right),dot(d,cross(uSun,right))*-1.);
  float th=atan(q.y,q.x),ray=.5+.5*sin(th*9.+uT*.05+sin(th*4.-uT*.07)*1.6);
- k+=vec3(5.2,4.1,2.3)*smoothstep(.033,.012,a)*uGlow+vec3(1.,.66,.28)*(exp(-a*30.)*.62+exp(-a*9.)*.15*ray)*uGlow;
+ k+=vec3(5.2,4.1,2.3)*smoothstep(.034,.006,a)*uGlow+vec3(1.,.70,.33)*(exp(-a*mix(30.,19.,uRise))*(.62+.5*uRise)+exp(-a*9.)*.15*ray)*uGlow;
  gl_FragColor=vec4(k,1.);
 }`
 
@@ -77,7 +77,7 @@ void main(){
  c=mix(c,near,vK.z);
  vec3 far=air(normalize(vec3(look.x,max(look.y,-.02),look.z)));
  c=mix(c,far*vec3(.60,.66,.50),smoothstep(110.,210.,d)*(1.-vK.z)); c=mix(c,far,haze(d)*.86*(1.-vK.z));
- c=mix(air(look),c,smoothstep(-2.,mix(mix(15.,24.,smoothstep(60.,260.,d)),4.,vK.z),vP.y));
+ a*=smoothstep(-1.,mix(mix(15.,26.,smoothstep(60.,260.,d)),3.,vK.z),vP.y); // the feet stand in mist
  a*=mix(smoothstep(5.,13.,d),smoothstep(0.,26.,d),1.-vK.z)*(1.-smoothstep(.55,.95,uRise));
  gl_FragColor=vec4(c*a,a);
 }`
@@ -98,7 +98,7 @@ void main(){vec3 look=vP-uCam; float d=length(look); look/=d; float px=d*.00115,
  c+=vec3(1.5,.98,.36)*smoothstep(.45,1.,e)*(.15+.85*f)*smoothstep(0.,.5,vS);
  float a=max(body,hair*.5); c=mix(vec3(1.5,1.1,.55)*(.25+f),c,body/max(a,.001)*step(.001,body));
  c=mix(c,air(vec3(look.x,max(look.y,0.),look.z)),haze(d)); c=mix(air(look),c,smoothstep(0.,26.,vP.y)*.92+.08*uRise);
- a*=mix(smoothstep(0.,16.,vP.y),1.,.15); gl_FragColor=vec4(c*a,a);}`
+ a*=smoothstep(-1.,18.,vP.y); gl_FragColor=vec4(c*a,a);}`
 export const CARD_VERT = COMMON + `
 uniform vec3 uAt,uRight,uUp; uniform vec2 uSize,uMid; varying vec2 q; varying vec3 vP;
 void main(){q=uMid+position.xy*uSize; vP=uAt+uRight*q.x+uUp*q.y; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`

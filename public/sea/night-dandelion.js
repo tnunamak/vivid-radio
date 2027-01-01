@@ -41,9 +41,9 @@ export function create({THREE, random, width, height}) {
   const who = card(WHO_FRAG, 10, 2.5, 4.1, -.1, -.1), beetle = card(BEETLE_FRAG, 8, 1.3, 1.3, 0, 0)
   const own = Array.from({length: N}, (_, i) => { // sunflower order on a ball
     const y = 1 - (i + .5) / N * 2, r = Math.sqrt(1 - y * y), a = i * 2.399963, d = [Math.cos(a) * r, y, Math.sin(a) * r], lee = .5 + .5 * (d[0] * .9 - d[1] * .25), spark = i % 13 > 0
-    return {d, go: .12 + 1.75 * sat(lee * .86 + rand(0, .14)), last: rand(3.1, 4.5), sx: rand(-1, 1), sy: rand(-.22, 1.02), far: spark ? 190 + 360 * random() : rand(84, 150), vx: rand(-.030, .004), vy: rand(-.012, .020), spin: rand(0, 6), turn: rand(-.4, .4), a: rand(0, 6.3), b: rand(0, 6.3), size: rand(.92, 1.1), n: (i * 89 % N + .5) / N, stay: 0, one: 0} })
+    return {d, go: .12 + 1.75 * sat(lee * .86 + rand(0, .14)), last: rand(3.1, 4.5), sx: rand(-1, 1), sy: rand(-.22, 1.02), far: spark ? 190 + 360 * random() : rand(84, 150), vx: rand(-.056, .012), vy: rand(-.022, .038), spin: rand(0, 6), turn: rand(-.4, .4), a: rand(0, 6.3), b: rand(0, 6.3), size: rand(.92, 1.1), n: (i * 89 % N + .5) / N, stay: 0, one: 0} })
   // The few that come close are set by hand: where they hang in the picture (across, up, how far), how they move there, and when they are at that place
-  const near = [[.46, .84, 25, -.018, .030, 7.5], [-.44, .60, 37, .012, .004, 7.5], [-1.62, 1.10, 13, .045, .030, 6.5], [1.02, -.35, 19, -.030, .190, 8.5], [.04, 1.02, 58, -.012, -.014, 8], [.74, .30, 66, -.022, .012, 8], [-.84, .22, 52, .014, .022, 8.5], [-.10, .16, 96, -.01, .006, 8]]
+  const near = [[.44, .82, 25, -.040, .034, 7.5], [-.40, .60, 37, .022, .010, 7.5], [-1.62, 1.10, 13, .045, .030, 6.5], [1.02, -.35, 19, -.030, .190, 8.5], [.04, 1.02, 58, -.012, -.014, 8], [.74, .30, 66, -.022, .012, 8], [-.84, .22, 52, .014, .022, 8.5], [-.10, .16, 96, -.01, .006, 8]]
   const byLee = own.map((s, i) => i).sort((a, b) => own[b].d[2] - own[a].d[2]); near.forEach((m, k) => { const s = own[byLee[k * 3 + 1]]; [s.sx, s.sy, s.far, s.vx, s.vy, s.mid] = m; s.hand = 1; s.last = 3.4 + .15 * k; s.bare = k === 2; if (k === 1) { s.one = 1; s.go = .55; s.size = 1.02 } })
   for (let k = 0, i = N - 3; k < STAY; i -= 23) if (!own[i].hand) { own[i].stay = 1; k++ }
   for (let i = 0; i < N; i += 4) if (!own[i].hand && !own[i].stay) { const s = own[i], side = own[i].d[0] < 0 ? -1 : 1; s.sx = side * rand(1.5, 2.6); s.far = rand(26, 60); s.sy = rand(-.6, 1.3) } // these go past us, outside the picture
@@ -110,7 +110,7 @@ export function create({THREE, random, width, height}) {
       if (fly < 0) near_ = Math.min(1, near_ + dt * (.014 + .030 * sat(m.build)))
       low = follow(low, sat(m.low), 2); kick = follow(kick, sat(m.hitKick), 9); breath = follow(breath, fly < 0 ? sat(m.gather) : 0, fly < 0 ? 2.2 : 3.5)
       gust = follow(gust, fly < 0 ? .035 * sat(m.build) * (1 - sat(m.gather)) : .10 + .90 * ease(fly / .9) * (1 - ease((fly - 2.6) / 4)), 3.2); glow = follow(glow, fly < 0 ? .86 + .10 * low + .12 * breath : 1.06, 1.4)
-      u.uT.value = now; u.uLow.value = low; u.uGust.value = gust; u.uFly.value = fly < 0 ? -10 : fly; u.uGone.value = ease(fly / 2.8); u.uDrift.value.x += dt * 5 * u.uRise.value; u.uDrift.value.y -= dt * 17 * u.uRise.value
+      u.uT.value = now; u.uLow.value = low; u.uGust.value = gust; u.uFly.value = fly < 0 ? -10 : fly; u.uGone.value = ease(fly / 2.8); u.uDrift.value.x += dt * 5 * u.uRise.value; u.uDrift.value.y -= dt * 27 * u.uRise.value
       show() },
     dispose() { for (const x of trash) x.dispose() }}
 }
