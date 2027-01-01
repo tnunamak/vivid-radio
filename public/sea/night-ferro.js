@@ -59,7 +59,7 @@ export function create({THREE, seed, width, height}) {
     sun = toward(sun, age < 0 ? 0 : done ? .0 : 1, done ? .45 : 1.5, dt); glow = toward(glow, .62 + .25 * smooth(build) + .25 * (age < 0 ? 0 : after), .8, dt)
     // The eye: far off; nearer as the flower stands; then low, in between the first spires.
     const come = age < 0 ? 0 : smooth(age / 4.5), go = age < 0 ? 0 : smooth((age - 4) / 11);
-    const z = 76 - 10 * pull - 22 * come - 33 * go, x = (1.6 * Math.sin(time * .11) + 2.4 * come * Math.sin(age * .32)) * (1 - go * .97), y = 4.6 + 1.9 * come - 3.6 * go + .1 * Math.sin(time * .4)
+    const z = 76 - 10 * pull - 22 * come - 33 * go, x = 1.6 * Math.sin(time * .11) * (1 - come) + 5.6 * smooth((age - .6) / 4.2) * (1 - smooth((age - 4.6) / 6.5)), y = 4.6 + 1.9 * come - 3.6 * go + .1 * Math.sin(time * .4)
     eye.position.set(x, y, z); eye.rotation.set(.062 + .02 * come + .16 * go * (1 - rest * .7), Math.atan2(x, z) * (1 - .5 * go), 0, "YXZ")
     u.uT.value = time; u.uDome.value = dome; u.uSun.value = sun; u.uGlow.value = glow
   }

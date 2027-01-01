@@ -11,9 +11,9 @@ vec3 sky(vec3 d,float soft,float line){ // soft: how much of the sky one pixel s
  float w=line,wide=w+soft*.8;
  c+=vec3(1.75,.60,.155)*exp(-y/wide)*(w/wide)*az*uGlow;
  if(toward>0.){
-  vec2 p=vec2(d.x/max(.2,-d.z),d.y<0.?-d.y:d.y); p.y+=-.020+.062*(1.-uSun); float r=length(p),e=.0016+soft;
-  c+=vec3(5.2,2.75,.95)*(1.-smoothstep(.034-e,.034+e,r))*min(1.,uSun*3.)*min(1.,.03/(.03+soft));
-  c+=(vec3(.85,.34,.10)*exp(-r*26.)+vec3(.13,.050,.030)*exp(-r*6.5))*uSun;
+  vec2 p=vec2(d.x/max(.2,-d.z),abs(d.y)); p.y+=.004+.040*(1.-uSun); float r=length(p),e=.0016+soft;
+  c+=vec3(8.5,4.9,1.9)*(1.-smoothstep(.034-e,.034+e,r))*min(1.,uSun*3.)*min(1.,.03/(.03+soft));
+  c+=(vec3(1.9,.80,.24)*exp(-r*30.)+vec3(.13,.050,.030)*exp(-r*6.5))*uSun;
  }
  return c;
 }`
@@ -51,7 +51,7 @@ void main(){
  vec3 w=vec3(p.x*(1.+SPLAY*h),h,p.y*(1.+SPLAY*h)); vW=w; vEye=cameraPosition;
 #if FLIP
  vEye.y=-vEye.y; // the pool shows what an eye under the surface would see
- vec3 m=vec3(w.x,-w.y,w.z); float k=cameraPosition.y/(cameraPosition.y+max(0.,w.y)+.001); vec2 at=mix(cameraPosition.xz,m.xz,k),s=ringSlope(at); float far=(1.-k)*length(m-cameraPosition);
+ vec3 m=vec3(w.x,-w.y,w.z); float k=cameraPosition.y/(cameraPosition.y+max(0.,w.y)+.001); vec2 at=mix(cameraPosition.xz,m.xz,k),s=ringSlope(at)*.4; float far=(1.-k)*length(m-cameraPosition);
  m.y-=2.*s.y*far; m.x+=.5*s.x*far; w=m;
 #endif
  gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
@@ -66,18 +66,18 @@ void main(){
  float d=length(vOff)+1e-5; vec2 own=spire(d,vOwn.y)*vOwn.x; float h=vRest.x+own.x; vec2 g=vRest.yz+own.y*vOff/d;
  float q=1.+SPLAY*h;
  vec3 a=vec3(q+SPLAY*vP.x*g.x,g.x,SPLAY*vP.y*g.x),b=vec3(SPLAY*vP.x*g.y,g.y,q+SPLAY*vP.y*g.y),N=normalize(cross(b,a));
- vec3 V=normalize(vEye-vW); float nv=max(dot(N,V),0.); vec3 R=reflect(-V,N);
+ vec3 V=normalize(vEye-vW); float side=dot(N,V),nv=max(side,0.); vec3 R=reflect(-V,N);
  float soft=min(.5,fwidth(R.y)),fres=.56+.44*pow(1.-nv,3.);
  float open=smoothstep(.0,.62,(own.x+.02)/(vOwn.x+.02)); // deep between the spires the sky is hidden by the neighbours
  float deep=mix(1.,.16+.84*open,min(1.,vOwn.x*.25));
  soft+=.045*pow(1.-nv,4.); vec3 c=sky(R,soft,.022);
- float q1=(abs(R.y)-.30)/.19; c+=vec3(.020,.082,.215)*exp(-q1*q1)*(.55+.45*R.x); // the last cold light of the sky behind the eye
+ c*=mix(1.,mix(.85,.34,min(1.,vOwn.x*.3)),smoothstep(.10,.55,R.y)); c+=vec3(.030,.078,.158)*smoothstep(.09-soft,.19+soft,R.y)*exp(-max(0.,R.y-.17)*8.)*(.14+.86*smoothstep(-.6,.8,R.x)); // the last cold light of the sky behind the eye
  c*=mix(.34,1.,smoothstep(-.05-soft,.0,R.y)); // it sees the dark pool there
  c=c*fres*deep+vec3(.0012,.0020,.0052);
- c+=vec3(.95,.36,.13)*pow(1.-nv,5.)*uSun*deep*max(0.,-R.z)*exp(-abs(vW.y-5.)*.13)*.8;
- float alpha=smoothstep(.0,.30,h);
+ c+=vec3(1.25,.47,.16)*pow(1.-nv,4.5)*uSun*deep*max(0.,-R.z)*exp(-abs(vW.y-5.)*.13)*.8;
+ float alpha=smoothstep(.03,.33,h); if(alpha<.03) discard; // what lies flat is the pool itself
 #if FLIP
- vec3 D=normalize(vW-vEye); c*=.30+.70*pow(1.-min(1.,abs(D.y)),5.);
+ c=mix(vec3(.004,.004,.011),c,smoothstep(-.02,.05,side)); vec3 D=normalize(vW-vEye); c*=.30+.70*pow(1.-min(1.,abs(D.y)),5.);
 #endif
  gl_FragColor=vec4(c,alpha);
 }`
@@ -97,7 +97,7 @@ void main(){
   float t=cameraPosition.y/max(1e-4,-d.y); vec2 p=cameraPosition.xz+d.xz*t; float near=1./(1.+t*.012);
   vec2 s=ringSlope(p)*near+vec2(0.,.0011*sin(p.y*.33+uT*.5+.8*sin(p.x*.11+uT*.17)))*near;
   vec3 R=normalize(vec3(d.x-.6*s.x,max(.0004,-d.y+2.*dot(s,normalize(d.xz+1e-5))),d.z));
-  c=sky(R,px*.5+.002,.0078)*(.30+.70*pow(1.-min(1.,-d.y),5.))*.92;
+  R.y*=mix(1.,.45,uSun*exp(-abs(R.x)*12.)); c=sky(R,px*.5+.002,.0078)*(.30+.70*pow(1.-min(1.,-d.y),5.))*.92;
  }
  // the far shore: a low dark line that gives the fire something to stand on
  float a=atan(d.x,-d.z),land=.0032+.0024*sin(a*7.+1.)+.0016*sin(a*19.+uSeed)+.0008*sin(a*53.); c*=mix(.05,1.,smoothstep(land-px,land+px,abs(d.y)));
