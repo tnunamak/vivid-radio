@@ -79,7 +79,7 @@ float near=ss(14.,42.5,far);vec3 th=A*mix(.62,1.25,near)+vec3(.30,.26,.08)*uOpen
 vec3 o=lf*th*(1.-.42*mid-.25*vein)*(1.+.55*rimL)+lf*.012;o=mix(o,lf*.45*th,rib*.8);
 vec3 cl=mix(vec3(.50,.25,.09),vec3(.20,.30,.08),.45)*(A*(.25+1.5*aw*aw*aw)+.020);
 vec3 L=lampOn(vP,5.5);o+=lf*(L*1.3*(1.-.5*mid)+herL(vP,-d)+(1.-uOwn)*inner(vP,-d,uAt)*1.5);cl+=(1.-uOwn)*vec3(.50,.25,.09)*inner(vP,-d,uAt)*(.2+.6*aw)+vec3(.42,.42,.10)*L*(.4+.6*aw);
-vec3 c=mix(cl,o,ss(.15,.7,lay));c=mix(c*mix(1.7,1.,uOwn),A,max(1.-exp(-max(0.,far*2.-25.)*uHaze),.75*uRoom*uOwn*(1.-ss(-.50,-.20,d.y))));al*=(1.-.14*lay)*uFade;gl_FragColor=vec4(c*al,al);}`]
+vec3 c=mix(cl,o,ss(.15,.7,lay));c=mix(c*mix(1.7,1.,uOwn),A,max(1.-exp(-max(0.,far*2.-25.)*uHaze),.75*uRoom*uOwn*(1.-ss(-.50,-.20,d.y))));al*=1.-.14*lay*uOwn;al=mix(al,min(1.,al*2.2),1.-uOwn)*uFade;gl_FragColor=vec4(c*al,al);}`]
 // Somebody tiny with a lamp on a stick, drawn flat: they are never more than a few steps high
 export const BODY = [`uniform vec3 uWho;uniform float uTall;varying vec2 vU;void main(){vU=position.xy;vec3 R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);vec3 p=uWho+(R*position.x+vec3(0.,position.y,0.))*uTall;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`, `${AIR}${HERF}uniform float uTall,uWalk,uFace;uniform vec3 uWho;uniform vec2 uHold;varying vec2 vU;
 float seg(vec2 p,vec2 a,vec2 b,float r){vec2 q=p-a,e=b-a;return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.))-r;}
