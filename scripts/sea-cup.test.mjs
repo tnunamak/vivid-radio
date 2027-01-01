@@ -47,3 +47,5 @@ test("less motion: nothing hops, taps or leaps", () => {
   const seen = run({kick: kicks, snare: snares, cues: [{t: 15, size: 1}], reduced: true}); assert.ok(seen.every(x => x.high === 0 && x.tap === 0 && x.crown === 0 && x.boat === 0)); assert.ok(seen.at(-1).storm > .3)
 })
 test("the same song gives the same cup", () => { const how = {kick: kicks, snare: snares, cues: [{t: 15, size: 1}]}; assert.deepEqual(run(how), run(how)) })
+test('close kicks never cut a crest off in one picture',()=>{for(const gap of [18,21,24]){const seen=run({kick:played([gap],60,1200),frames:1200}); const worst=Math.max(...seen.slice(1).map((r,i)=>Math.abs(r.crown-seen[i].crown))); assert.ok(worst<=.8,`${gap} ticks: ${worst} m`);}})
+test('the great moment takes the cup down in its normal stroke',()=>{const at=900, seen=run({kick:kicks,snare:snares,cues:[{t:at/60,size:1}]}); const worst=Math.max(...seen.slice(1).map((r,i)=>Math.abs(r.high-seen[i].high))); assert.ok(worst<=.4,`${worst} m`); assert.ok(seen.slice(at,at+7).some(r=>r.crown>RIM));})
