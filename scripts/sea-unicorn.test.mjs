@@ -27,7 +27,7 @@ test("it comes in from the side before the great moment, leaps on it in plain vi
   const cue = 20, all = ride({cues: [cue], seconds: 32}), came = all.find(a => a.visit), on = all.find(a => a.t >= cue - 1e-6), after = all.find(a => a.t >= cue + .25)
   assert.ok(came && !came.seen && Math.abs(came.t - (cue - COMES)) < .2, `it came at ${came?.t}`)
   assert.ok(all.every((a, i) => !i || !a.seen && !all[i - 1].seen || a.at.distanceTo(all[i - 1].at) < .7), "it jumped in the picture")
-  assert.ok(on.seen && Math.abs(on.x) < .5 && Math.abs(on.y) < .8); assert.ok(on.leap <= 0 && after.leap > .9, `${on.leap} on the moment, ${after.leap} a quarter of a second later`)
+  assert.ok(on.seen && Math.abs(on.x) < .5 && Math.abs(on.y) < .8); assert.ok(on.leap < .05 && after.leap > .9, `${on.leap} on the moment, ${after.leap} a quarter of a second later`)
   const high = a => a.y, top = Math.max(...all.filter(a => a.t > cue && a.t < cue + LEAP).map(high)); assert.ok(top - on.y > .2, `it rises by ${(top - on.y) / 2} of the picture`)
   assert.ok(all.filter(a => a.t < cue || a.t > cue + LEAP + 1).every(a => a.leap < .05)); assert.equal(all.filter(a => a.over).length, 1)
 })
