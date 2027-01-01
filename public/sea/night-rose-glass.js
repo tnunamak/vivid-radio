@@ -1,6 +1,6 @@
 // The plan of the great window, and the three small drawings made from it once: its panes with their lead, its stone, and the unevenness of hand-made glass.
 // Lengths are parts of the window's radius. Up is away from the heart.
-export const TEAR = {r: .675, big: .150, foot: .472, small: .042}, DROP = {r: .332, big: .064, foot: .205, small: .026}, DISC = {r: .868, big: .078}, HEART = {r: 0, big: .135}, BEAD = {r: .921, big: .030}, BUD = {r: .475, big: .036}
+export const TEAR = {r: .675, big: .158, foot: .472, small: .042}, DROP = {r: .332, big: .069, foot: .205, small: .026}, DISC = {r: .868, big: .082}, HEART = {r: 0, big: .135}, BEAD = {r: .921, big: .030}, BUD = {r: .475, big: .036}
 // The place of each kind in the drawing of the panes: middle, half width, half height. Order: heart, drop, tear, disc
 export const CELLS = [[0, .19, .19], [.2855, .125, .165], [.6265, .20, .25], [.868, .135, .135]]
 const RANGE = .05, STONE = 1.2, sat = x => Math.max(0, Math.min(1, x)), byte = x => Math.round(255 * sat(x))
@@ -45,12 +45,12 @@ export const SLABS = 12.8
 export function* slabs(THREE, random, N = 512) {
   const deep = [1.5, 1.05, 1.95, 1.3, 1.75, 1.15, 1.65, 1.4, 1.05], rows = deep.map(() => { const w = Array.from({length: 5}, () => .7 + random() * random() * 2.2), all = w.reduce((a, b) => a + b); let x = random() * 2; return w.map(v => { const s = {x, w: v / all * SLABS, tone: random(), lx: random() - .5, ly: random() - .5, worn: .5 + random()}; x += s.w; return s }) })
   const big = lattice(random, 7, 7), mid = lattice(random, 23, 23), fine = lattice(random, 64, 64), out = new Uint8Array(N * N * 4); yield "slabs"
-  const rough = (x, y) => mid(x, y) + .35 * fine(x, y)
+  const rough = (x, y) => mid(x, y) + .12 * fine(x, y)
   for (let j = 0; j < N; j++) { for (let i = 0; i < N; i++) { const u = (i + .5) / N, v = (j + .5) / N, k = (j * N + i) * 4, c = mid(u, v) - .5, x = u * SLABS + .10 * c + .16 * (big(v, u) - .5), y = ((v * SLABS + .10 * (mid(v, u) - .5) + .14 * (big(u, v) - .5)) % SLABS + SLABS) % SLABS
     let r = 0, top = 0; while (r < deep.length - 1 && y >= top + deep[r]) top += deep[r++]; let s = rows[r][0], a = 0; for (const t of rows[r]) { a = ((x - t.x) % SLABS + SLABS) % SLABS; if (a < t.w) { s = t; break } }
     const b = y - top, px = a / s.w * 2 - 1, py = b / deep[r] * 2 - 1, e = .012, here = rough(u, v)
-    out[k] = byte(Math.min(a, s.w - a, b, deep[r] - b) / .25); out[k + 1] = byte(.62 * s.tone + .38 * here / 1.35)
-    out[k + 2] = byte(.5 + .10 * s.lx - .085 * s.worn * px * Math.abs(px) + .30 * (here - rough(u + e, v))); out[k + 3] = byte(.5 + .10 * s.ly - .085 * s.worn * py * Math.abs(py) + .30 * (here - rough(u, v + e)))
+    out[k] = byte(Math.min(a, s.w - a, b, deep[r] - b) / .25); out[k + 1] = byte(.62 * s.tone + .38 * here / 1.12)
+    out[k + 2] = byte(.5 + .10 * s.lx - .085 * s.worn * px * Math.abs(px) + .24 * (here - rough(u + e, v))); out[k + 3] = byte(.5 + .10 * s.ly - .085 * s.worn * py * Math.abs(py) + .24 * (here - rough(u, v + e)))
     if (i % 128 === 127) yield "slabs" } }
   const t = picture(THREE, out, N, N, true); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t
 }

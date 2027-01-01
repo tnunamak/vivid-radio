@@ -7,7 +7,7 @@ uniform sampler2D uPanes,uWheel,uUneven,uSlabs; uniform float uTime,uLit,uMoon; 
 // Where a place of a pane is. a: turn, kind, chance, size; b: foot, tilt, depth, way outwards. uOpens: how far each kind has come loose
 const POSE = /* glsl */`uniform vec4 uOpens; uniform float uTurn,uR; uniform vec2 uLean; uniform vec3 uMid,uFall; attribute vec4 a,b;
 float loose(){ return dot(uOpens,vec4(equal(vec4(a.y),vec4(0.,1.,2.,3.)))); }
-vec3 pose(vec2 p,float z,float o){ float big=1.+o*step(.9,a.w)*(a.y<.5?.28:a.y<1.5?.42:a.y<2.5?.18:.15),up=(p.y-b.x)*big,t=b.y*o*(.35+1.2*up),s=sin(t),c=cos(t); vec3 q=vec3(p.x*big,b.x+up*c-z*s+b.w*o,up*s+z*c+b.z*o+p.x*p.x*o*2.2); float g=a.x+uTurn,S=sin(g),C=cos(g); vec3 k=vec3(q.x*C+q.y*S,q.y*C-q.x*S,q.z-.30); vec2 n=uLean*min(o,1.); S=sin(n.x); C=cos(n.x); k.xz=vec2(k.x*C+k.z*S,k.z*C-k.x*S); S=sin(n.y); C=cos(n.y); k.yz=vec2(k.y*C+k.z*S,k.z*C-k.y*S); k.z+=.30; return uMid+uR*k; }
+vec3 pose(vec2 p,float z,float o){ float big=1.+o*step(.9,a.w)*(a.y<.5?.28:a.y<1.5?.50:a.y<2.5?.36:.25),up=(p.y-b.x)*big,t=b.y*o*(.35+1.2*up),s=sin(t),c=cos(t); vec3 q=vec3(p.x*big,b.x+up*c-z*s+b.w*o,up*s+z*c+b.z*o+p.x*p.x*o*2.2); float g=a.x+uTurn,S=sin(g),C=cos(g); vec3 k=vec3(q.x*C+q.y*S,q.y*C-q.x*S,q.z-.30); vec2 n=uLean*clamp(o*1.4-.4,0.,1.); S=sin(n.x); C=cos(n.x); k.xz=vec2(k.x*C+k.z*S,k.z*C-k.x*S); S=sin(n.y); C=cos(n.y); k.yz=vec2(k.y*C+k.z*S,k.z*C-k.y*S); k.z+=.30; return uMid+uR*k; }
 vec3 down(vec3 P){ return vec3(P.x+uFall.x*P.y,0.,P.z+uFall.z*P.y); }
 const vec4 MID=vec4(${cells(0)}),WIDE=vec4(${cells(1)}),HIGH=vec4(${cells(2)}); vec3 cell(){ vec4 k=vec4(equal(vec4(a.y),vec4(0.,1.,2.,3.))); return vec3(dot(MID,k),dot(WIDE,k),dot(HIGH,k)); }
 `
@@ -19,11 +19,11 @@ vec3 dye(float tone,float kind,float thin){ vec3 blue=mix(vec3(.004,.010,.085),v
 export const WALL_VERT = /* glsl */`varying vec3 vP; void main(){ vP=vec3(position.x*90.,position.y*45.+45.,0.); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
 export const WALL_FRAG = BASE + /* glsl */`uniform vec3 uMid; uniform float uR,uTurn,uHaze; varying vec3 vP;
 void main(){ vec2 p=(vP.xy-uMid.xy)/uR; float r=length(p),g=atan(p.x,p.y)-uTurn,f=abs(fract(g/.5235988+.5)-.5)*2.; float d=(texture2D(uWheel,vec2(f,r/1.2)).r-.5)*.1; vec4 n=texture2D(uUneven,vP.xy*.045),m=texture2D(uUneven,vP.xy*.17);
- vec2 s=(vP.xy-uSun.xy)/uR; float sun=dot(s,s); vec3 sky=vec3(.006,.020,.085)*(.3+.7*uLit)+uLit*(vec3(.02,.07,.26)*exp(-sun*2.5)+vec3(.9,.55,.25)*exp(-sun*60.)*.8);
+ vec2 s=(vP.xy-uSun.xy)/uR; float sun=dot(s,s); vec3 sky=vec3(.006,.020,.085)*(.3+.7*uLit)+uLit*(vec3(.02,.07,.26)*exp(-sun*2.5)+vec3(.9,.55,.25)*exp(-sun*60.)*.8); sky*=1.-.85*uHaze;
  float e=max(fwidth(d),.0008),hole=(1.-ss(-e,e,d))*(1.-ss(1.0,1.02,r)),inner=1.-ss(1.,1.03,r);
  // the stone stands black against the light; only the slope of each opening that looks to the sun has some of it
- vec2 to=vec2(dFdx(d),dFdy(d)); float side=dot(to/max(length(to),1e-6),normalize(p+vec2(1e-4))),slope=(ss(.0,.003,d)-ss(.007,.013,d))*(.22-.78*side); float course=abs(fract(vP.y/1.3)-.5),stone=.45+.8*n.r+.35*(m.a-.5)-.25*ss(.46,.5,course);
- vec3 wall=vec3(.0030,.0040,.0070)*stone*(uMoon*.6+uLit*(1.+.8*(1.-inner))); wall+=vec3(.10,.12,.17)*max(slope,0.)*inner*(.06*uMoon+uLit*(.10+.9*exp(-sun*2.)))*(.4+n.r); wall+=vec3(.005,.014,.042)*uLit*uHaze*exp(-sun*.9);
+ vec2 to=vec2(dFdx(d),dFdy(d)); float side=dot(to/max(length(to),1e-6),normalize(p+vec2(1e-4))),slope=(ss(.0,.003,d)-ss(.007,.013,d))*(.22-.78*side)+.42*ss(.0,.01,d)*(1.-ss(.008,.046,d))*sat(.25-side); float course=abs(fract(vP.y/1.3)-.5),stone=.45+.8*n.r+.35*(m.a-.5)-.25*ss(.46,.5,course);
+ vec3 wall=vec3(.0030,.0040,.0070)*stone*(uMoon*.6+uLit*(1.5+.9*(1.-inner))); wall+=vec3(.12,.125,.15)*max(slope,0.)*inner*(.06*uMoon+uLit*(.55+.75*exp(-sun*2.)))*(.4+n.r); wall+=vec3(.002,.006,.020)*uLit*uHaze*exp(-sun*.9);
  float ring=(ss(1.02,1.045,r)-ss(1.052,1.075,r))+.7*(ss(1.10,1.125,r)-ss(1.13,1.15,r)); wall+=vec3(.016,.021,.034)*ring*(.3+uLit)*(.3+1.2*n.r)*(.55-.45*p.y);
  // blind arches at its foot
  float x=(fract(vP.x/3.2+.5)-.5)*3.2,y=vP.y-4.2,arch=(y>0.?length(vec2(abs(x)+.75,y))-2.0:abs(x)-1.25),low=1.-ss(6.6,6.8,vP.y); wall*=mix(1.,.35+.65*ss(-.1,.1,arch),low); float jamb=sat(.5+.5*x/1.25); wall+=vec3(.010,.014,.025)*(.45*uMoon+uLit)*low*((1.-ss(.0,.5,-arch))*step(arch,0.)*jamb*1.3+exp(-sq((arch-.16)/.13))*.45)*(.4+1.1*n.r); wall+=vec3(.012,.016,.028)*(.35*uMoon+uLit)*(ss(6.7,7.1,vP.y)-ss(7.1,7.16,vP.y));
@@ -36,7 +36,7 @@ void main(){ vec2 p=vP.xz; vec4 s=texture2D(uUneven,p*.021),t=texture2D(uSlabs,p
  vec2 o=p-uWho.xz; float pool=exp(-dot(o*vec2(.15,.085),o*vec2(.15,.085)));
  vec3 c=vec3(.0068,.0078,.0100)*stone*(.5+.9*uLit)+vec3(.021,.025,.033)*stone*pool*uMoon;
  // polished by feet, and damp: it gives back the high light where it leans the right way
- vec3 h=normalize(uEye-vP)+normalize(vec3(-uFall.x,1.,-uFall.z)); vec2 lean=(t.ba-.5)*mix(.25,1.,far)-h.xz/max(h.y,.1); float wet=exp(-dot(lean,lean)*46.)*(.25+.75*gap)*(.35+1.1*n.g)*(.5+s.r);
+ vec3 h=normalize(uEye-vP)+normalize(vec3(-uFall.x,1.,-uFall.z)); vec2 lean=(t.ba-.5)*mix(.25,1.,far)-h.xz/max(h.y,.1); float wet=exp(-dot(lean,lean)*38.)*(.25+.75*gap)*(.35+1.1*n.g)*(.5+s.r);
  c+=mix(vec3(.060,.074,.100),vec3(.10,.11,.14),uLit)*wet*(.12+.88*exp(-dot(o*vec2(.19,.10),o*vec2(.19,.10))));
  // the shadow that the high light throws, towards us: skirt, shoulders, head; and the broom
  vec2 l=vec2(o.x-uFall.x*o.y/uFall.z,o.y/uFall.z); float wide=mix(.36,.15,sat(l.y/1.25)),sh=(1.-ss(wide-.10,wide+.14+.06*l.y,abs(l.x-mix(.26,0.,uUp)*sq(sat(l.y/1.3)))))*ss(-.16,.06,l.y)*(1.-ss(1.35,1.75,l.y)); float w=uSweep*(1.-uUp); sh=max(sh,.75*(1.-ss(.02,.13,line(l,mix(vec2(1.02+.24*w,0.),vec2(.42,0.),uUp),mix(vec2(.46,1.2),vec2(.40,1.6),uUp)))));
@@ -66,11 +66,11 @@ void main(){ vec2 s=(vP.xy-uSun.xy)/uR; float sun=dot(s,s),glow=.40+.75*exp(-sun
 export const BEAM_VERT = BASE + POSE + /* glsl */`uniform float uWide; varying vec2 v; varying vec4 vA; varying float vY; void main(){ vec3 c=cell(),A=pose(vec2(0.,c.x+.03),0.,loose()*.2),B=down(A); float k=position.y*.5+.5; vec3 P=mix(A,B,k*1.04),x=normalize(cross(B-A,uEye-P)); P+=x*position.x*uWide*uR*a.w; v=vec2(position.x,k); vA=a; vY=P.y; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`
 export const BEAM_FRAG = BASE + GLASS + /* glsl */`uniform float uBeam; varying float vY; varying vec2 v; varying vec4 vA;
 void main(){ float x=1.-v.x*v.x,body=exp(-v.x*v.x*3.4)*x,n=texture2D(uUneven,vec2(v.x*.11+vA.z*3.7,v.y*.10-uTime*.003)).r,s=texture2D(uUneven,vec2(v.x*.16+vA.z*5.1,v.y*.02+uTime*.002)).g,dust=texture2D(uUneven,vec2(v.x*.5+vA.z,v.y*1.9-uTime*.01)).a;
- float along=ss(.12,.4,v.y)*(1.-ss(5.5,17.,vY))*(1.-ss(.91,1.,v.y)),core=exp(-sq(v.x/.30)); vec3 c=vA.y<.5?mix(vec3(.56,.60,.78),vec3(.84,.70,.60),sat(uLit))*core+vec3(.16,.012,.022)*(1.-core):mix(vec3(.022,.09,.38),vec3(.055,.17,.46),fract(vA.z*7.)); gl_FragColor=vec4(c*body*along*uBeam*(.25+.5*n+.8*s)*(.93+.14*dust),0.); }`
+ float along=ss(.12,.4,v.y)*(1.-ss(5.5,17.,vY))*(1.-ss(.91,1.,v.y)),core=exp(-sq(v.x/.30)); vec3 c=vA.y<.5?mix(vec3(.56,.60,.78),vec3(.84,.70,.60),sat(uLit))*core+vec3(.16,.012,.022)*(1.-core):mix(vec3(.012,.045,.19),vec3(.030,.090,.27),fract(vA.z*7.)); gl_FragColor=vec4(c*body*along*uBeam*(.25+.5*n+.8*s)*(.93+.14*dust),0.); }`
 
 // The sun behind the heart: what it does to the air before the glass
 export const SUN_VERT = /* glsl */`uniform vec3 uSun; uniform float uR; varying vec2 v; void main(){ v=position.xy; vec4 q=viewMatrix*vec4(uSun.xy,3.,1.); q.xy+=v*uR*1.5; gl_Position=projectionMatrix*q; }`
-export const SUN_FRAG = BASE + /* glsl */`uniform float uTurn,uGlare,uHaze; varying vec2 v; void main(){ float r=length(v),g=atan(v.x,v.y+1e-5); float ray=.5+.5*texture2D(uUneven,vec2(g*.1591549*2.,uTime*.006)).g; vec3 c=vec3(1.,.66,.30)*(exp(-r*r*150.)*.28+exp(-r*9.)*.24*ray)+vec3(.04,.14,.42)*exp(-r*3.2)*.28*ray*uHaze; gl_FragColor=vec4(c*(1.-ss(.55,1.,r))*uGlare,0.); }`
+export const SUN_FRAG = BASE + /* glsl */`uniform float uTurn,uGlare,uHaze; varying vec2 v; void main(){ float r=length(v),g=atan(v.x,v.y+1e-5); float ray=.5+.5*texture2D(uUneven,vec2(g*.1591549*2.,uTime*.006)).g; vec3 c=vec3(1.,.66,.30)*(exp(-r*r*150.)*.28+exp(-r*9.)*.24*ray)+vec3(.04,.14,.42)*exp(-r*3.2)*.14*ray*uHaze; gl_FragColor=vec4(c*(1.-ss(.55,1.,r))*uGlare,0.); }`
 
 export const DUST_VERT = BASE + POSE + /* glsl */`uniform float uWide,uTall,uDust; attribute vec4 c; varying vec2 v; varying vec3 vC; void main(){ vec3 m=cell(),A=pose(vec2(0.,m.x+.03),0.,loose()*.2),B=down(A); float k=fract(c.x+uTime*.006*(1.+c.w)); vec3 P=mix(A,B,.12+.86*k); P+=uR*.13*vec3(c.y+.1*sin(uTime*.21+c.w*40.),.3*c.z+.06*sin(uTime*.3+c.x*50.),c.z); v=position.xy; 
  float s=.055*(.5+c.w); vec4 q=viewMatrix*vec4(P,1.); float pix=-q.z*projectionMatrix[1][1]; s=max(s,1.1*-q.z/(projectionMatrix[1][1]*uTall)*1.); vC=(a.y<.5?vec3(1.,.72,.38):vec3(.35,.62,1.))*uDust*(.5+.5*sin(uTime*(.7+c.w)+c.x*90.))*ss(0.,.1,k)*(1.-ss(.9,1.,k)); q.xy+=position.xy*s; gl_Position=projectionMatrix*q; }`
@@ -86,7 +86,7 @@ void main(){ float e=max(fwidth(v.y),.002)*1.1; vec2 p=v; float w=uSweep*(1.-uUp
  float shoe=min(seg(p,vec2(-.14+.04*uStride,.05),vec2(.03+.04*uStride,.045),.050,.040),seg(p,vec2(.10-.04*uStride,.05),vec2(.27-.04*uStride,.045),.050,.040));
  vec2 h1=mix(vec2(.60+.15*w,.98),vec2(.37,1.14),uUp),h2=mix(vec2(.52+.08*w,.78),vec2(.38,.93),uUp),tip=mix(vec2(.92+.24*w,.37),vec2(.42,.42),uUp),top=h1+(h1-tip)*mix(.55,.45,uUp);
  float stick=seg(p,tip,top,.017,.015); vec2 ax=normalize(tip-h1),o=p-tip; float along=dot(o,ax),side=dot(o,vec2(-ax.y,ax.x))+w*.16*sq(max(along,0.)*2.6); float brush=max(abs(side)-(.034+.30*sq(max(along+.03,0.))*2.2+.10*max(along,0.)),max(-along-.04,along-.43-.012*sin(side*150.))); brush=max(brush,.012-p.y); float band=max(abs(along-.03)-.016,abs(side)-.045);
- vec2 elbow=mix(t,h1,.48)+mix(vec2(-.04,-.15),vec2(-.03,-.16),uUp); float arm=min(seg(p,t+vec2(.02,-.03),elbow,.092,.078),seg(p,elbow,h1,.076,.046)),hand=min(length(p-h1)-.047,length(p-h2)-.045);
+ vec2 elbow=mix(t,h1,.48)+mix(vec2(-.04,-.15),vec2(-.03,-.16),uUp); float arm=min(seg(p,t+vec2(.02,-.03),elbow,.092,.078),seg(p,elbow,h1,.076,.046)); arm=min(arm,seg(p,mix(elbow,h1,.25),h2,.062,.044)); float hand=min(length(p-h1)-.047,length(p-h2)-.045);
  vec2 hc=neck+mix(vec2(.115,.035),vec2(-.035,.135),uUp),face=normalize(mix(vec2(.72,-.69),vec2(.62,.78),uUp)); float head=min(length(p-hc)-.108,length(p-hc-face*.085+vec2(face.y,-face.x)*.02)-.040); float scarf=min(max(length(p-hc+face*.022)-.132,dot(p-hc,face)-.040),seg(p,hc-face*.10+vec2(-.02,-.05),t+vec2(-.12,-.02),.055,.03)); scarf=min(scarf,seg(p,t+vec2(-.10,.02),t+vec2(.09,.03),.115,.085));
  // the apron hangs before the skirt
  float apron=max(seg(p,hip+vec2(.09,-.02),vec2(.17+.02*w,.28),.115,.19),skirt+.014); apron=min(apron,max(seg(p,hip+vec2(.09,.0),t+vec2(.10,-.10),.085,.07),back+.012));
