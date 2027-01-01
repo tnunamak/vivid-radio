@@ -1,5 +1,6 @@
 // The light in the shell: pearl, lamplight, night.
 import {B, D, LEAN, SIZE, TALL} from "./night-shell-form.js"
+import {HER} from "./night-her.js"
 import {SPOT} from "./night-shell-lives.js"
 const f = x => x.toFixed(5)
 const COMMON = `uniform float uRun,uWave,uWaveLight,uLow;
@@ -14,9 +15,9 @@ void main(){ float c=cos(place.x),s=sin(place.x); mat2 R=mat2(c,s,-s,c); vec3 p=
  vRoom=vec4(k,here,lampOf(place.z>.5?2.3:place.z)*(place.z>.5?.8:.35+.65*smoothstep(-28.,-12.,place.z)),waveOf(here));
  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`
 export const SHELL_FRAG = `precision highp float;
-uniform vec3 uEye,uCandle,uKey; uniform float uCandleLight,uReach,uKeyLight,uOutLight,uThin,uHeart,uNight,uFar,uSlide,uCut,uTime;
+uniform vec3 uEye,uCandle,uKey; uniform float uCandleLight,uReach,uKeyLight,uOutLight,uThin,uHeart,uNight,uFar,uSlide,uCut,uRing,uRingLight;
 varying vec3 vP,vN,vInfo,vLamp; varying vec4 vRoom; varying float vHalf;
-vec3 film(float t){ vec3 c=.5+.5*cos(6.2832*(t+vec3(0.,.40,.66))); return mix(vec3(.68,.81,.84),vec3(1.02,1.,.98),c); }
+${HER}vec3 film(float t){ vec3 c=.5+.5*cos(6.2832*(t+vec3(0.,.40,.66))); return mix(vec3(.68,.81,.84),vec3(1.02,1.,.98),c); }
 // From the sea: dusky, with the flames that a nautilus wears, and behind its wall, here and there, a light
 void outside(vec3 N,vec3 V,float seam){
  float i=vRoom.y,f=vInfo.z,g=i*6.2832,edge=1.-max(dot(N,V),0.); vec3 T=normalize(vec3(-vP.y,vP.x,0.)+1e-5); N=normalize(N+T*(.05*cos(g*3.+.7*sin(f*9.))+.035*cos(g*9.)));
@@ -24,17 +25,17 @@ void outside(vec3 N,vec3 V,float seam){
  vec3 skin=mix(vec3(.30,.33,.44),vec3(.17,.085,.10),stripe); float key=max(dot(N,uKey),0.),crease=.35+.65*smoothstep(0.,.28,1.-f);
  vec3 c=skin*(vec3(.55,.72,1.)*(.10+.95*key)*uOutLight+vec3(.012,.018,.045))*crease+film(edge*1.3+.06*i+uSlide)*vec3(.55,.62,.85)*edge*edge*edge*.55*uOutLight;
  float room=(fract(i)-.38)/.26,warm=exp(-room*room-pow(max(abs(f-.22)/.13,0.),2.))*(.55+.45*sin(floor(i)*2.4))*(1.-smoothstep(1.,2.,i)); c+=vec3(1.,.50,.18)*warm*.34*uOutLight*(1.-.5*stripe);
- gl_FragColor=vec4(c+vec3(1.,.90,.80)*seam*.9,1.); }
+ c+=her(vP,N)*(skin*1.6+.05); gl_FragColor=vec4(c+vec3(1.,.90,.80)*seam*.9,1.); }
 void main(){
  // the nearer half draws back along the lines in which it has grown, from the mouth to the middle; where it has gone, the cut is to be seen
  float gone=vRoom.y-uCut; if(vHalf<0.?gone>0.:vInfo.x>1.5&&vInfo.x<2.6&&gone<0.)discard;
  float seam=vHalf<0.?exp(-gone*gone*14.)*step(uCut,5.9):0.;
- vec3 V=normalize(uEye-vP),N=normalize(vN); if(vInfo.x<.5&&dot(N,V)<0.){ outside(-N,V,seam); return; } if(dot(N,V)<0.)N=-N;
- if(vInfo.x<.5){ vec3 T=normalize(vec3(-vP.y,vP.x,0.)+1e-5); float g=vRoom.y*6.2832+.35*sin(vInfo.z*9.); N=normalize(N+T*(.030*cos(g*9.)*(1.-.7*uFar)+.045*cos(g*3.)+.02*cos(g*23.)*(1.-uFar))); }
+ vec3 V=normalize(uEye-vP),N=normalize(vN); if(vInfo.x<.5&&gl_FrontFacing==(vHalf<0.)){ outside(-N,V,seam); return; } if(dot(N,V)<0.)N=-N;
+ if(vInfo.x<.5){ vec3 T=normalize(vec3(-vP.y,vP.x,0.)+1e-5); float g=vRoom.y*6.2832+.35*sin(vInfo.z*9.); N=normalize(N+T*(.030*cos(g*9.)*(1.-.7*uFar)+.045*cos(g*3.)+.008*cos(g*23.)*(1.-uFar))); }
  float S=vRoom.x,kind=vInfo.x; bool back=kind<.5,sept=kind>.5&&kind<1.5,edge=kind>1.5&&kind<2.9,stair=kind>2.9;
  float shade=1.; if(back){ float f=vInfo.z; shade=mix(.6,1.,smoothstep(0.,.16,f))*mix(.5,1.,smoothstep(0.,.14,1.-f)); }
  if(stair)shade=mix(.55,1.,vInfo.y);
- float thick=uSlide+.13*sin(vP.x*.31/S*10.+vP.z*2.1/S*3.)+.05*vRoom.y;
+ float low=back?smoothstep(.05,.42,vInfo.z):1.,calm=mix(mix(.16,1.,low),1.,uFar); float thick=uSlide+.13*sin(vP.x*.31/S*10.+vP.z*2.1/S*3.)+.05*vRoom.y;
  vec3 P[4],C[4]; float F[4],face=dot(N,V);
  P[0]=uCandle; C[0]=vec3(1.,.66,.38)*uCandleLight*1.5; F[0]=uReach;
  P[1]=vLamp; C[1]=(vec3(1.,.52,.19)*2.3*vRoom.z+vec3(1.,.72,.46)*1.3*vRoom.w); F[1]=.125*S;
@@ -44,8 +45,9 @@ void main(){
  for(int i=0;i<4;i++){ vec3 L=P[i]-vP; float d=length(L)+1e-4; L/=d; float x=d/F[i],a=1./(1.+x*x),nl=dot(N,L),h=max(dot(N,normalize(L+V)),0.); if(i==2)a=1.;
   float dif=max(nl*.85+.15,0.),through=max(-nl*.7+.3,0.)*uThin*(sept?1.1:0.);
   vec3 hue=film((1.-h)*(i==0?7.:2.6)+(sept?2.*(1.-face)+.5*vInfo.z:1.1*(1.-face))+thick),pure=mix(C[i],vec3(.98,.96,.94)*dot(C[i],vec3(.3,.5,.2)),.72); hue=hue*hue*hue;
-  sum+=shade*(C[i]*a*ground*(dif*(i==2?.10:i==0?.34:.5)+through)+pure*(i==2?(sept?.36:.34):sqrt(a)*a*1.2)*hue*pow(max(h,0.),i==2?9.:4.)*(stair?.1:1.)+pure*a*pow(max(h,0.),90.)*.4*(stair||i==2?0.:1.)); }
+  float shine=i==0?calm:1.; sum+=shade*(C[i]*a*ground*mix(.55,1.,shine)*(dif*(i==2?.10:i==0?.34:.5)+through)+shine*pure*(i==2?(sept?.36:.34):sqrt(a)*a*1.2)*hue*pow(max(h,0.),i==2?9.:4.)*(stair?.1:1.)+shine*pure*a*pow(max(h,0.),90.)*.4*(stair||i==2?0.:1.)); }
  sum*=1.+(edge?.25:.5)*vRoom.w;
+ { vec3 hers=her(vP,N); sum+=hers*ground*shade*mix(.42,.25,uFar); if(!stair){ float r=length(uHerAt.xyz-vP)/max(uHerAt.w,.1),w=r*.55-uRing; sum+=film(r*.16-uRing*.35)*film(r*.16-uRing*.35)*uRingLight*exp(-w*w*1.3)*shade*(.25+.75*face)/(1.+r*.10); } }
  if(edge)sum+=vec3(.90,.93,1.)*film(.45*N.x+.4*N.y+.085*vRoom.y)*(.02+1.1*max(uKeyLight,uOutLight*.55))*(.12+.95*max(dot(N,uKey),0.)); sum+=vec3(1.,.90,.80)*seam*.9;
  if(stair)sum=mix(sum,vec3(.50,.33,.17)*vRoom.z*(.62+.38*smoothstep(.0,.9,vInfo.y+step(3.3,kind))),uFar*.8);
  gl_FragColor=vec4(sum,1.); }`

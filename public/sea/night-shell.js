@@ -1,6 +1,7 @@
 // A nautilus stands in the sea, dark, with a light in its mouth. Inside, somebody small climbs low worn steps with a candle beside a wall of pearl. Then the nearer half of the shell draws back along the lines in which it has
 // grown, we swing out, and there it is, open to the night: one spiral of chambers, and in each of them somebody has a light.
 // The form is in night-shell-form.js, who lives in it in -lives.js, all light in -shaders.js. Everything is built in the plane of the spiral; one turn puts its mouth before whoever comes (FACE).
+import {createHer} from "./night-her.js"
 import * as F from "./night-shell-form.js"
 import {climber, housed, rooms} from "./night-shell-lives.js"
 import * as G from "./night-shell-shaders.js"
@@ -11,7 +12,7 @@ const NEAR_HALF = .40, FAR_HALF = .46, NEAR = 12.5, SIDE = .80
 
 export function* create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), world = new THREE.Group(), eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), .3, 420), owned = []; world.rotation.y = FACE; scene.add(world)
-  const u = Object.fromEntries(Object.entries({uRun: 0, uWave: -60, uWaveLight: 0, uLow: 0, uEye: V3(), uCandle: V3(), uKey: V3(-.45, .62, .64).normalize(), uCandleLight: 1, uReach: 5.4, uKeyLight: 0, uOutLight: 0, uCut: SHUT, uThin: 0, uHeart: 0, uNight: 1, uRay: new THREE.Matrix3(), uOpen: 1, uFar: 0, uTime: 0, uMan: V3(), uUp: new THREE.Vector2(0, 1), uWalk: 0, uClimb: 0, uSlide: 0, uHome: HOME}).map(([k, value]) => [k, {value}]))
+  const u = Object.fromEntries(Object.entries({uRun: 0, uWave: -60, uWaveLight: 0, uLow: 0, uEye: V3(), uCandle: V3(), uKey: V3(-.45, .62, .64).normalize(), uCandleLight: 1, uReach: 5.4, uKeyLight: 0, uOutLight: 0, uCut: SHUT, uThin: 0, uHeart: 0, uNight: 1, uRay: new THREE.Matrix3(), uOpen: 1, uFar: 0, uTime: 0, uMan: V3(), uUp: new THREE.Vector2(0, 1), uWalk: 0, uClimb: 0, uSlide: 0, uHome: HOME, uRing: 9, uRingLight: 0}).map(([k, value]) => [k, {value}])), by = V3(), her = createHer(THREE, {by}); Object.assign(u, her.u)
   const put = (geometry, material, order) => { const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; world.add(mesh); owned.push(geometry); return mesh }
   const add = (geometry, vertexShader, fragmentShader, order, light = null) => { const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, side: THREE.DoubleSide, transparent: !!light, depthWrite: !light, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: light === "over" ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor} : {})}); owned.push(material); return put(geometry, material, order) }
   const quad = new THREE.PlaneGeometry(2, 2), places = (from, to, half = 1) => { const all = []; for (let i = to; i >= from; i--) all.push([HOME + i * F.D, F.SIZE * Math.exp(F.B * i * F.D), i, half]); return all } // the mouth first
@@ -25,21 +26,22 @@ export function* create({THREE, random, width, height}) {
   const glow = new THREE.InstancedBufferGeometry(); glow.index = quad.index; glow.setAttribute("position", quad.attributes.position); glow.setAttribute("place", new THREE.InstancedBufferAttribute(new Float32Array(halos.flat()), 4)); glow.setAttribute("spot", new THREE.InstancedBufferAttribute(new Float32Array(spots.flat()), 4)); glow.instanceCount = halos.length; add(glow, G.GLOW_VERT, G.GLOW_FRAG, 3, "add")
 
   const up = V3(0, 1, 0), turn = new THREE.Quaternion().setFromAxisAngle(up, FACE), back = turn.clone().invert(), target = V3(), stand = V3(), a = V3(), b = V3(), c = V3()
-  let since = -1, home = 0, was = 0, low = 0, walk = 0, way = 0, wave = 99, wasKick = 0, climb = 0, slide = 0, inside = true, mine = null, half = NEAR_HALF
+  let since = -1, home = 0, was = 0, low = 0, walk = 0, way = 0, wave = 99, wasKick = 0, climb = 0, slide = 0, ring = 9, stroke = 0, inside = true, mine = null, half = NEAR_HALF
   const lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = Math.atan(half) * 360 / Math.PI; eye.updateProjectionMatrix() }
   /** All that depends on the eye it is drawn with. */
-  const look = (e, own, open) => {
+  const look = (e, own, open, she = null) => {
     e.updateMatrixWorld(); const m = e.projectionMatrix.elements; u.uEye.value.copy(e.position).applyQuaternion(back); a.set(1, 0, 0).applyQuaternion(e.quaternion).applyQuaternion(back); b.set(0, 1, 0).applyQuaternion(e.quaternion).applyQuaternion(back); c.set(0, 0, -1).applyQuaternion(e.quaternion).applyQuaternion(back)
     c.addScaledVector(a, m[8] / m[0]).addScaledVector(b, m[9] / m[5]); a.divideScalar(m[0]); b.divideScalar(m[5]); u.uRay.value.set(a.x, b.x, c.x, a.y, b.y, c.y, a.z, b.z, c.z)
+    if (she) a.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own)); else a.copy(her.at); a.applyQuaternion(back); const size = she ? mix(1.15, her.radius, own) : her.radius; u.uHerAt.value.set(a.x, a.y, a.z, she ? size : size * her.here); u.uHerLight.value.w = 1 / (size * her.reach) ** 2
     const shut = mine.cut >= SHUT - .01; sky.visible = open > 0; u.uOpen.value = open; u.uOutLight.value = mix(1, shut ? .25 : .6, own)
     u.uCandleLight.value = mine.candle * (shut ? mix(3.2, 1, own) : 1); u.uReach.value = shut ? mix(11, 5.4, own) : 5.4
     // what cannot be seen is not drawn: shut, only the first rooms from the mouth; open, nothing of the half that has gone
     hull.visible = mine.cut > WIDE + .5; others.visible = mine.cut > -1.5; tubes.geometry.instanceCount = shut && own >= 1 ? 9 : INWARD + OUTWARD + 1; walls.geometry.instanceCount = shut ? 3 : INWARD + 2; steps.geometry.instanceCount = shut ? 6 : OUTWARD + 17; for (const l of lives) l.visible = u.uRun.value > .01
   }
   const mouth = -F.SIZE * Math.exp(F.B * (OUTWARD + 1) * F.D), gate = V3(0, mouth + 5, 3.5).applyQuaternion(turn)
-  const site = {gate: gate.toArray(), box: [-24, mouth - 1, -24, 24, 17.5, 18], stay: false, see(e, own, open) { if (!mine) return; inside = own > 0; look(e, own, open) }}
+  const site = {gate: gate.toArray(), box: [-24, mouth - 1, -24, 24, 17.5, 18], stay: false, see(e, own, open, she) { if (!mine) return; inside = own > 0; look(e, own, open, she) }}
   return {scene, eye, place: site,
-    step({dt, age, music: m}) {
+    step({dt, age, music: m, her: h}) {
       if (m.release > .05 && was <= .05 && since < 0) { since = 0; home = 0 } was = m.release
       if (since >= 0) { since += dt; if (since > 4 && !site.stay) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) since = -1 } }
       const stay = since < 0 ? 0 : 1 - soft(0, 1, home), aspect = width / Math.max(1, height), wide = ease(.7, 1.6, aspect)
@@ -51,10 +53,12 @@ export function* create({THREE, random, width, height}) {
       u.uUp.value.set(ux, uy); u.uMan.value.set(Math.cos(A) * floor, Math.sin(A) * floor, -.095 * r); u.uWalk.value = walk
       u.uCandle.value.copy(u.uMan.value); u.uCandle.value.x += (-rx * .29 + ux * .705) * F.TALL; u.uCandle.value.y += (-ry * .29 + uy * .705) * F.TALL; u.uCandle.value.z += .1
       // the eye: just behind the mouth, beside whoever climbs; then out through where the wall was, and round before the whole of it
-      half = mix(NEAR_HALF, FAR_HALF, k); const TALLER = mix(40, 27, wide) * (1 - .05 * late), FAR = TALLER / FAR_HALF, d = NEAR * Math.pow(FAR / NEAR, k), w = (d - NEAR) / (FAR - NEAR), yaw = mix(SIDE, mix(-.20, -.46, late), ease(0, 1, k)), tip = mix(-.05, mix(.04, .15, late), k), roll = (.02 + .12 * late) * k
-      const sx = mix(4.8, -12, wide), sy = mix(16.4, 5.5, wide); target.set(mix(u.uMan.value.x + .2, -sx, w), mix(u.uMan.value.y + .35, -sy, w), mix(u.uMan.value.z, 0, w))
+      half = mix(NEAR_HALF, FAR_HALF, k); const TALLER = mix(42.5, 27, wide) * (1 - .03 * late), FAR = TALLER / FAR_HALF, d = NEAR * Math.pow(FAR / NEAR, k), w = (d - NEAR) / (FAR - NEAR), yaw = mix(SIDE, mix(-.20, -.46, late), ease(0, 1, k)), tip = mix(-.05, mix(.04, .15, late), k), roll = (.02 + .12 * late) * k
+      const sx = mix(5, -12, wide), sy = mix(16.4, 5.5, wide); target.set(mix(u.uMan.value.x + .2, -sx, w), mix(u.uMan.value.y + .35, -sy, w), mix(u.uMan.value.z, 0, w))
       stand.set(Math.sin(yaw) * Math.cos(tip), Math.sin(tip), Math.cos(yaw) * Math.cos(tip)).multiplyScalar(d).add(target)
       eye.position.copy(stand).applyQuaternion(turn); eye.up.set(-Math.sin(roll), Math.cos(roll), 0).applyQuaternion(turn); eye.lookAt(a.copy(target).applyQuaternion(turn)); lens()
+      // She swims low over the floor beside the stair; in the great picture before the open shell, where her light finds the lower rooms. With each stroke a ring of colour runs from her over the pearl
+      by.set(mix(u.uMan.value.x + 2.2, 2, w), mix(u.uMan.value.y + .2, -17, w), mix(u.uMan.value.z + 3.2, 7, w)).applyQuaternion(turn); her.step(h, eye, dt); ring += dt; if (her.pulse > .6 && stroke <= .6 && ring > 1.6) ring = 0; stroke = her.pulse; u.uRing.value = ring * 1.9; u.uRingLight.value = .20 * her.here * ease(0, .5, ring) * (1 - ease(1.2, 2.6, ring)) * mix(1, .5, k)
       u.uFar.value = k; u.uTime.value = age; climb = since < 0 ? 0 : climb + dt * .11 * stay; u.uClimb.value = climb % 46
       u.uRun.value = since < 0 ? 0 : 56 * ease(.3, 2.8, since) * stay; u.uKeyLight.value = mix(.02, .42, lit); u.uThin.value = since < 0 ? .1 * sat(m.gather) : mix(.1, 1, ease(0, .8, since)) * stay; u.uHeart.value = lit * (1.3 + .7 * low)
       wave += dt; const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick ?? 0; if (since > 2.4 && (kick && wave > 2.6 || wave > 4.2)) wave = 0; u.uWave.value = -INWARD + wave * 22; u.uWaveLight.value = lit * ease(0, .4, wave) * (1 - ease(1.8, 2.6, wave)) * (.7 + low)

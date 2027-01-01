@@ -43,11 +43,11 @@ export const STAIR = [-.035, -.155], LIFT = .012
 export function* stair(n = STEPS) {
   const out = fresh(), da = D / n, rise = da * Math.tan(LEAN + .0), [z0, z1] = STAIR
   const foot = (a, z, lift) => { const k = q(a); return at(a, k * (1 - LIFT - lift), k * z) }
-  for (let j = 0; j < n; j++) { const a0 = j * da, a1 = a0 + da, step = (j * 7 % 5 - 2) * .0006
-    const wear = v => .0022 * Math.sin(v * Math.PI) ** 2, zz = v => z0 + step + (z1 - z0) * v
+  for (let j = 0; j < n; j++) { const a0 = j * da, a1 = a0 + da
+    const wear = v => .0022 * Math.sin(v * Math.PI) ** 2, zz = v => z0 + (z1 - z0) * v
     yield* sheet(out, 2, 4, (u, v) => foot(a0 + da * u, zz(v), rise * u - wear(v)), (u, v) => [3, u, v], (u, v) => { const a = a0 - LEAN; return [-Math.cos(a), -Math.sin(a), (v - .5) * .25] })
     yield* sheet(out, 1, 4, (u, v) => foot(a1, zz(v), rise * (1 - u) - wear(v)), (u, v) => [3.2, u, v], (u, v) => [-Math.sin(a1), Math.cos(a1), 0])
-    yield* sheet(out, 1, 1, (u, v) => foot(a0 + da * u, z0 + step, v ? -LIFT * 1.2 : rise * u), (u, v) => [3.4, u, v], () => [0, 0, 1]) }
+    yield* sheet(out, 1, 1, (u, v) => foot(a0 + da * u, z0, v ? -LIFT * .7 : rise * u), (u, v) => [3.4, u, v], () => [0, 0, 1]) }
   return out
 }
 export function* geometry(THREE, part, places) {
