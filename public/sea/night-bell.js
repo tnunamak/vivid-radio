@@ -214,7 +214,7 @@ export function* create({THREE, random, width, height, plan}) {
         if (left <= FALL && left > -1) { fallFrom ??= angle; const q = sat(1 - left / FALL); angle = STRUCK + (fallFrom - STRUCK) * Math.cos(q * q * (1.5 - .5 * q) * Math.PI / 2) }
         else angle = mix(idle, HELD + .012 * Math.sin(time * 2.1), ease01(gather * 1.08))
       } else { // rebound, and a slow swing with the bell that dies away at rest
-        const a = STRUCK * (.40 + .60 * Math.exp(-struck * .55)) * Math.cos(struck * TAU / 7.6); angle += ((mix(idle, a, site.stay && sounded ? 1 : sat(m.after * 1.5))) - angle) * ease(struck < .05 ? 60 : 9)
+        const a = STRUCK * (.40 + .60 * Math.exp(-struck * .55)) * Math.cos(struck * TAU / 7.6); angle += ((mix(idle, a, site.stay && sounded ? 1 : Math.max(sat(m.after * 1.5), 1 - ease01(struck / 2)))) - angle) * ease(struck < .05 ? 60 : 9)
         if (struck > next && m.after > .5) { next += 7.6; strike(.55) }
       }
 
@@ -241,9 +241,9 @@ export function* create({THREE, random, width, height, plan}) {
       // we turn slowly after the lamp, and at rest we look for it again
       const miss = Math.atan2(Math.sin(walk - az), Math.cos(walk - az)); az += dt * (struck < 0 ? .020 : gone >= 0 ? 0 : site.stay ? .016 : mix(.006, sat(calm) * .30 * (miss - .1), calm)) // while it stays, we turn slowly with the processions until the eye goes out
       if (struck < 0 && left > FALL) plane = az + Math.PI / 2 + .72
-      clap.makeTranslation(0, TOP, 0); back4.makeRotationY(-plane); clap.multiply(back4); back4.makeRotationZ(angle - lean * .7 * (struck < 0 ? 0 : 1)); clap.multiply(back4)
+      clap.makeTranslation(0, TOP, 0); back4.makeRotationY(-plane); clap.multiply(back4); back4.makeRotationZ(angle - lean * .7 * ease01(struck / 2)); clap.multiply(back4)
 
-      const up = (tilt + .5 * Math.sin(time * .19) + 2.2 * ease01(gather) * (struck < 0 ? 1 : 0)) * Math.PI / 180, b = back - 1.2 * Math.sin(time * .07) - 1. * ease01(struck / 9)
+      const up = (tilt + .5 * Math.sin(time * .19) + 2.2 * ease01(gather) * (1 - ease01(struck / 2.5))) * Math.PI / 180, b = back - 1.2 * Math.sin(time * .07) - 1. * ease01(struck / 9)
       // as a place, the eye stays low until it is through the arch, before the wall with the lantern, and then rises to where it always stood, its look a little before it
       if (!outside || entered) entry += dt; else entry = 0; const inK = outside ? ease01(sat((entry - 1.7) / 4.3)) : 1, lookK = outside ? ease01(sat((entry - 1.5) / 4)) : 1, sink = gone < 0 ? 0 : ease01((gone - 1) / 5)
       const up1 = mix(up, .16, sink); tmp.set(-Math.cos(az) * b * SCALE, LIFT + .6 * Math.sin(time * .13) * SCALE, -Math.sin(az) * b * SCALE); eye.position.lerpVectors(gateEye, tmp, inK)
