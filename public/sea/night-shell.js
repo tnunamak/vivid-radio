@@ -18,7 +18,7 @@ export function* create({THREE, random, width, height}) {
   for (let i = 0; i < kinds.length; i++) { const g = yield* housed(THREE, kinds[i], lived.filter(p => (p[2] === 2 ? 0 : (p[2] + 100) % kinds.length) === i)); if (!room) room = add(g, G.ROOM_VERT, G.ROOM_FRAG, 1); else { const m = new THREE.Mesh(g, room.material); m.frustumCulled = false; m.renderOrder = 1; scene.add(m); owned.push(g) } }
   const halos = places(-INWARD, 2).filter(p => p[2] && p[2] !== 1).map(p => [...p.slice(0, 3), 0]); halos.push([0, 1, 0, 1], [0, 1, 0, 2]); for (let i = -32; i < 14; i++) halos.push([0, 1, i + .6 * random(), 1.5]); const spots = halos.map(p => p[3] === 1 ? [0, 0, 0, .9] : p[3] === 2 ? [0, 0, 0, 2.6] : p[3] === 1.5 ? [random(), random(), random(), .42] : [Math.cos(F.D * .3) * .86, Math.sin(F.D * .3) * .86, -.12, .13])
   const glow = new THREE.InstancedBufferGeometry(); glow.index = quad.index; glow.setAttribute("position", quad.attributes.position); glow.setAttribute("place", new THREE.InstancedBufferAttribute(new Float32Array(halos.flat()), 4)); glow.setAttribute("spot", new THREE.InstancedBufferAttribute(new Float32Array(spots.flat()), 4)); glow.instanceCount = halos.length; add(glow, G.GLOW_VERT, G.GLOW_FRAG, 3, true)
-  let since = -1, home = 0, was = 0, low = 0, walk = 0, way = 0, wave = 99, wasKick = 0, climb = 0, slide = 0
+  const side = V3(); let since = -1, home = 0, was = 0, low = 0, walk = 0, way = 0, wave = 99, wasKick = 0, climb = 0, slide = 0
   return {scene, eye,
     step({dt, age, music: m}) {
       if (m.release > .05 && was <= .05 && since < 0) { since = 0; home = 0 } was = m.release
@@ -33,12 +33,12 @@ export function* create({THREE, random, width, height}) {
       u.uCandle.value.copy(u.uMan.value); u.uCandle.value.x += (-rx * .29 + ux * .705) * .5; u.uCandle.value.y += (-ry * .29 + uy * .705) * .5; u.uCandle.value.z += .05
       const near = 5.2, FAR = mix(59, 46, wide) * (1 - .05 * late), d = near * Math.pow(FAR / near, k), w = (d - near) / (FAR - near), roll0 = up - Math.PI / 2, roll = mix(roll0, .46, soft(0, 1, k)) + .30 * late, rc = Math.cos(roll), rs = Math.sin(roll)
       const half = Math.tan(FOV * Math.PI / 360), tx = u.uMan.value.x + (ux * .5 + rx * .1), ty = u.uMan.value.y + (uy * .5 + ry * .1), sx = mix(2.4, 0, wide), sy = mix(8.3, 2, wide), gx = -(sx * rc - sy * rs), gy = -(sx * rs + sy * rc)
-      const yaw = mix(0, mix(-.20, .30, late), k)
+      const yaw = mix(0, mix(-.20, -.50, late), k), tip = mix(0, mix(.04, .17, late), k)
       const cx = mix(tx, gx, w), cy = mix(ty, gy, w)
-      eye.position.set(cx + Math.sin(yaw) * d, cy, Math.cos(yaw) * d); eye.up.set(-Math.sin(roll), Math.cos(roll), 0); eye.lookAt(cx, cy, 0); eye.aspect = aspect; eye.updateProjectionMatrix(); eye.updateMatrixWorld(); u.uEye.value.copy(eye.position)
+      side.set(Math.cos(roll) * Math.sin(yaw) - Math.sin(roll) * Math.sin(tip), Math.sin(roll) * Math.sin(yaw) + Math.cos(roll) * Math.sin(tip), Math.cos(yaw)).normalize(); eye.position.set(cx, cy, 0).addScaledVector(side, d); eye.up.set(-Math.sin(roll), Math.cos(roll), 0); eye.lookAt(cx, cy, 0); eye.aspect = aspect; eye.updateProjectionMatrix(); eye.updateMatrixWorld(); u.uEye.value.copy(eye.position)
       u.uMiddle.value.set(sx / (FAR * half) * w, sy / (FAR * half) * w); u.uAspect.value = aspect; u.uRoll.value = roll; u.uFar.value = k; u.uTime.value = age; climb = since < 0 ? 0 : climb + dt * .11 * stay; u.uClimb.value = climb % 46
       u.uRun.value = since < 0 ? 0 : 50 * ease(.3, 2.8, since) * stay; u.uKeyLight.value = mix(.02, .42, lit); u.uThin.value = since < 0 ? .1 * sat(m.gather) : mix(.1, 1, ease(0, .8, since)) * stay; u.uHeart.value = lit * (1.3 + .7 * low); u.uCandleLight.value = (1 + .06 * Math.sin(age * 7.1) + .05 * Math.sin(age * 3.3)) * mix(1, 1.6, lit)
-      wave += dt; const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick ?? 0; if (since > 2.4 && (kick && wave > 2.6 || wave > 4.2)) wave = 0; u.uWave.value = -INWARD + wave * 22; u.uWaveLight.value = lit * ease(0, .4, wave) * (1 - ease(1.8, 2.6, wave)) * (.5 + low)
+      wave += dt; const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick ?? 0; if (since > 2.4 && (kick && wave > 2.6 || wave > 4.2)) wave = 0; u.uWave.value = -INWARD + wave * 22; u.uWaveLight.value = lit * ease(0, .4, wave) * (1 - ease(1.8, 2.6, wave)) * (.7 + low)
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
     dispose() { for (const o of new Set(owned)) o.dispose(); quad.dispose() }}

@@ -11,7 +11,7 @@ function* sheet(out, nu, nv, f, info, normal) {
   for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const u = i / nu, v = j / nv, p = f(u, v); let n
     if (normal) n = normal(u, v); else { const u0 = Math.max(0, u - e), u1 = Math.min(1, u + e), v0 = Math.max(0, v - e), v1 = Math.min(1, v + e), a = f(u0, v), b = f(u1, v), c = f(u, v0), d = f(u, v1), x = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], y = [d[0] - c[0], d[1] - c[1], d[2] - c[2]]
       n = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]] }
-    const l = Math.hypot(...n) || 1; out.at.push(...p); out.n.push(n[0] / l, n[1] / l, n[2] / l); out.info.push(...info(u, v)); if (out.at.length % 1500 < 3) yield }
+    const l = Math.hypot(...n) || 1; out.at.push(...p); out.n.push(n[0] / l, n[1] / l, n[2] / l); out.info.push(...info(u, v)); if (out.at.length % 750 < 3) yield "a sheet" }
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = o + j * (nu + 1) + i; out.ix.push(a, a + 1, a + nu + 1, a + 1, a + nu + 2, a + nu + 1) }
 }
 const fresh = () => ({at: [], n: [], info: [], ix: []})
@@ -29,12 +29,12 @@ export function* tube() {
 export function* wall() {
   const out = fresh(), THICK = .015, bend = x => -BULGE * (1 - x * x)
   for (const side of [-.5, .5]) yield* sheet(out, 10, 28, (u, v) => { const f = v * Math.PI, x = u, a = bend(x) + side * THICK, k = q(a); return at(a, k * (MID + HALF * x * Math.cos(f)), k * depth(f) * x) }, (u, v) => [1, u * Math.cos(v * Math.PI), u * Math.pow(Math.sin(v * Math.PI), .82)])
-  yield* sheet(out, 3, 40, (u, v) => { const x = 1 - 2 * v, a = bend(x) + (u - .5) * THICK * 1.5, k = q(a); return at(a, k * (MID + HALF * x), .012 + .004 * Math.sin(u * Math.PI)) }, (u, v) => [2.5, v, u], (u, v) => { const a = bend(1 - 2 * v); return round([-Math.sin(a), Math.cos(a)], u) })
+  yield* sheet(out, 3, 40, (u, v) => { const x = 1 - 2 * v, a = bend(x) + (u - .5) * THICK * 1.75, k = q(a); return at(a, k * (MID + HALF * x), .016 + .004 * Math.sin(u * Math.PI)) }, (u, v) => [2.5, v, u], (u, v) => { const a = bend(1 - 2 * v); return round([-Math.sin(a), Math.cos(a)], u) })
   return out
 }
 /** The lip of the mouth, where the shell still grows. */
 export function* lip() {
-  const out = fresh(), R = .017
+  const out = fresh(), R = .024
   yield* sheet(out, 8, 36, (u, v) => { const f = v * Math.PI, t = u * Math.PI * 2, r = HALF + R * Math.cos(t), a = R * .8 * Math.sin(t); return [MID + r * Math.cos(f), a, depth(f) * r / HALF + (v < .01 || v > .99 ? .02 : 0)] }, (u, v) => [2.5, v, u], (u, v) => { const t = u * Math.PI * 2, f = v * Math.PI; return [Math.cos(t) * Math.cos(f), Math.sin(t), -Math.cos(t) * Math.sin(f)] })
   return out
 }
@@ -52,6 +52,6 @@ export function* stair(n = STEPS) {
 }
 export function* geometry(THREE, part, places) {
   const g = new THREE.InstancedBufferGeometry(), put = (name, list, n) => g.setAttribute(name, new THREE.Float32BufferAttribute(list, n))
-  put("position", part.at, 3); put("normal", part.n, 3); put("info", part.info, 3); g.setIndex(part.ix); yield "chamber"
+  put("position", part.at, 3); yield "chamber"; put("normal", part.n, 3); yield "chamber"; put("info", part.info, 3); yield "chamber"; g.setIndex(part.ix); yield "chamber"
   g.setAttribute("place", new THREE.InstancedBufferAttribute(new Float32Array(places.flat()), 4)); g.instanceCount = places.length; return g
 }
