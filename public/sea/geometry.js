@@ -103,6 +103,7 @@ export function create(ctx) {
       openingRoom ??= rooms.seen
       rooms.part.draw(openingRoom); plane.draw()
       rooms.part.far(rooms.far > 40, rooms.seen, lens)
+      if (rooms.seen) rooms.part.trim(camera)
       if (stairs.part.object.visible) stairs.part.choose(camera, lens)
     },
     dispose() { plane.dispose(); if (clear) water.clear = clear; if (places) water.places = places; for (const t of things) t.part.dispose() },

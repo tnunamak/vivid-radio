@@ -1,3 +1,4 @@
+import {follow, publish, under} from "./figure-parts.js"
 // The ground that lies over the sleeper, and what all of the being is made of.
 const HASH = "float hash3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z);}\n"
 // In the corners' own order: r here, g one along x, b one along y, a both.
@@ -110,7 +111,7 @@ void main(){
   return {
     use(mesh, part, n) {
       if (!mesh.visible) return
-      const geo = mesh.geometry, {widthSegments: w, heightSegments: h} = geo.parameters
+      const geo = mesh.geometry.userData.source ?? mesh.geometry, {widthSegments: w, heightSegments: h} = geo.parameters
       let pair = targets.get(geo)
       if (!pair) {
         pair = Array.from({length: part === 1 ? 1 : 2}, () => ({target: make(w + 1, h + 1), tick: -Infinity}))
@@ -178,13 +179,14 @@ vec3 lamps(vec3 p,float L,float amount,vec3 tint){
 // The shared light, with the rippling net held back: on something this large it would look like a picture thrown on it.
 #define SHADOW(x) mix(.30,1.,x)
 vec3 mass=vec3(0.); // which way this part of the whole body faces, under its folds. Zero = as the surface does
-vec3 lit(vec3 alb,vec3 N,vec3 V,vec3 p,float thin,float ao){
-  float day=smoothstep(0.,.9,uLife),nl=dot(N,uSun),far=smoothstep(18.,75.,distance(p,cameraPosition)),toward=max(.5-.5*dot(V,uSun),0.); vec3 sun=mix(uMoonColor,uSunColor,day)*exp(-uSunAbsorb*16.)*mix(1.,caustic(p*.35),.22)*.85*SHADOW(seaShade(p,N));
+mediump vec3 lit(mediump vec3 alb,vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao){
+  mediump vec3 lamp=seaLamp(p,N)*mix(.4,1.,ao); // the lead's light, as on everything else
+  mediump float day=smoothstep(0.,.9,uLife),nl=dot(N,uSun),far=smoothstep(18.,75.,distance(p,cameraPosition)),toward=max(.5-.5*dot(V,uSun),0.); mediump vec3 sun=mix(uMoonColor,uSunColor,day)*exp(-uSunAbsorb*16.)*mix(1.,caustic(p*.35),.22)*.63*SHADOW(seaShade(p,N));
   // One side of it is lit and the other is given to the dark. Without that a thing this large is only a pale shape in haze.
-  vec3 nl3=N*uTo; if(dot(mass,mass)>0.)nl3=normalize(nl3*.55+mass); float side=dot(nl3,KEY),given=mix(1.,mix(.07,1.,smoothstep(-.50,.55,side)),.55+.45*far),edge=pow(1.-abs(dot(N,V)),2.2)*smoothstep(-.05,.6,side);
-  float front=max((nl+.3)/1.3,0.); front*=front*1.25; vec3 sky=.62*mix(mix(uNightMid*1.6,uNightShallow*1.5,nl*.5+.5),mix(vec3(.06,.07,.22),vec3(.16,.40,.58),nl*.5+.5),day);
-  vec3 h=uHeroPos-p; float r2=dot(h,h); vec3 lamp=uHeroGlow*max((dot(N,h)/sqrt(r2+1e-4)+.4)/1.4,0.)/(1.+r2*.12);
-  return alb*(sun*front*mix(1.,ao,.6)*mix(.45,1.,given)*(1.+.35*far)+sky*ao*given+lamp)+(alb*.75+.05)*sun*edge*(.6+1.3*far)*mix(.4,1.,ao)+alb*sun*max(side,0.)*max(side,0.)*(.25+.65*far)*ao+alb*sqrt(max(alb,0.))*thin*sun*(max(-nl,0.)*.8+.12)*(.35+1.4*toward*toward)*mix(.35,1.,given);}
+  vec3 nl3=N*uTo; if(dot(mass,mass)>0.)nl3=normalize(nl3*.55+mass); mediump float side=dot(nl3,KEY),given=mix(1.,mix(.07,1.,smoothstep(-.50,.55,side)),.55+.45*far),edge=pow(1.-abs(dot(N,V)),2.2)*smoothstep(-.05,.6,side);
+  mediump float front=max((nl+.3)/1.3,0.); front*=front*1.25; mediump vec3 sky=.46*mix(mix(uNightMid*1.6,uNightShallow*1.5,nl*.5+.5),mix(vec3(.06,.07,.22),vec3(.16,.40,.58),nl*.5+.5),day);
+  
+  return alb*(sun*front*mix(1.,ao,.6)*mix(.45,1.,given)*(1.+.35*far)+sky*ao*given)+(alb+.18)*lamp+(alb*.75+.05)*sun*edge*(.6+1.3*far)*mix(.4,1.,ao)+alb*sun*max(side,0.)*max(side,0.)*(.25+.65*far)*ao+alb*sqrt(max(alb,0.))*thin*sun*(max(-nl,0.)*.8+.12)*(.35+1.4*toward*toward)*mix(.35,1.,given);}
 // It is a thin land wrapped round a night. Face, hand and folds are all the same ground.
 // How much of the being is there at all: the rest is weather. l is the part's own space, h the whole being's.
 float along=0.; // how far out toward its edges
@@ -344,22 +346,45 @@ function patchBounds(fromX, toX, fromY, toY, bowl) {
   return [left, right, bottom, top, Math.min(-.75, Math.min(hoodMin, hillMin) - .81), Math.max(-.75, Math.max(hoodMax, hillMax) + .535)]
 }
 
+// What a square of a sheet can ever show, by there() and by the rent: 1 whole cloth, 2 soft edge, 0 nothing at all, for beyond its edge the
+// cloth goes over into weather, and in the rent there is none. The noise of the edge moves, and is taken at its widest.
+export const WHOLE = 1, SOFT = 2
+export function squareShows(u0, u1, v0, v1, bowl) {
+  let near = 9, far = 0, inner = 9, outer = 0
+  for (const u of [u0, u1]) for (const v of [v0, v1]) {
+    let x = u * 2 - 1, y = v * 2 - 1; const k = .8 + .3 * (x * x + y * y), along = Math.hypot(x, y) * k; near = Math.min(near, along); far = Math.max(far, along)
+    x = x * k * 3.45 + .1; y = y * k * 3.45 - 1.2; let d
+    if (bowl) { const s = .97 - .1 * along; d = Math.hypot(x * s + 1.55, y * s + 1.95) } else { x += 1.55; y += 2; d = Math.hypot((x * .88 + y * .47) / .4, (y * .88 - x * .47) / .84) }
+    inner = Math.min(inner, d); outer = Math.max(outer, d)
+  }
+  if (bowl) {
+    if (near > .925 || near > .42 && inner > 2.16) return 0
+    return (near < .725 && inner < 1.73 || near < .42 ? WHOLE : 0) | (far > .42 && (far > .475 || outer > 1.41) ? SOFT : 0)
+  }
+  if (near > 1.042 || outer < .72) return 0
+  return (near < .976 ? WHOLE : 0) | (far > .52 || inner < 1.96 ? SOFT : 0)
+}
+
 export function clothVisibility(THREE) {
   const view = new THREE.Frustum(), transform = new THREE.Matrix4(), grids = new WeakMap()
   return {
     begin(camera, root) { view.setFromProjectionMatrix(transform.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(root.matrixWorld)) },
-    use(geometry, part) {
+    /** The two forms of one sheet as the lens sees it: {whole, soft}. split: false while one drawing does it all. */
+    use(geometry, part, split = false) {
       let grid = grids.get(geometry)
       const {widthSegments, heightSegments} = geometry.parameters
       if (!grid) {
         const by = Array.from({length: PATCHES + 1}, (_, i) => Math.floor(heightSegments * i / PATCHES))
-        const bx = Array.from({length: PATCHES + 1}, (_, i) => Math.floor(widthSegments * i / PATCHES)), boxes = []
+        const bx = Array.from({length: PATCHES + 1}, (_, i) => Math.floor(widthSegments * i / PATCHES)), boxes = [], shows = new Uint8Array(widthSegments * heightSegments)
         for (let j = 0; j < PATCHES; j++) for (let i = 0; i < PATCHES; i++) boxes.push(patchBounds(bx[i] / widthSegments, bx[i + 1] / widthSegments, 1 - by[j + 1] / heightSegments, 1 - by[j] / heightSegments, part === 1))
-        grid = {bx, by, boxes, shown: new Uint8Array(boxes.length).fill(1), original: null}
+        for (let y = 0; y < heightSegments; y++) for (let x = 0; x < widthSegments; x++) shows[y * widthSegments + x] = squareShows(x / widthSegments, (x + 1) / widthSegments, 1 - (y + 1) / heightSegments, 1 - y / heightSegments, part === 1)
+        // The far robe is also the far lining, which is drawn once: each way has its own.
+        const view = () => ({whole: under(THREE, geometry), soft: under(THREE, geometry), shown: new Uint8Array(boxes.length).fill(2)})
+        grid = {bx, by, boxes, shows, views: [view(), view()]}
         grids.set(geometry, grid)
       }
-      const {bx, by, boxes, shown} = grid
-      let changed = false, kept = 0
+      const {bx, by, boxes, shows} = grid, v = grid.views[+split], {shown, whole, soft} = v
+      let changed = false; follow(whole); follow(soft)
       for (let i = 0; i < boxes.length; i++) {
         const [x0, x1, y0, y1, z0, z1] = boxes[i]; let show = 1
         // The portal may change the near plane. The camera's side planes still bound both pictures.
@@ -367,20 +392,19 @@ export function clothVisibility(THREE) {
           const {normal: n, constant} = view.planes[k]
           if (constant + n.x * (n.x >= 0 ? x1 : x0) + n.y * (n.y >= 0 ? y1 : y0) + n.z * (n.z >= 0 ? z1 : z0) < -.005) { show = 0; break }
         }
-        changed ||= shown[i] !== show; shown[i] = show; kept += show
+        changed ||= shown[i] !== show; shown[i] = show
       }
-      if (!changed) return kept > 0
-      const index = geometry.index, all = grid.original ??= index.array.slice(); let end = 0
+      if (!changed) return v
+      const all = geometry.index.array, a = whole.index.array, b = soft.index.array; let end = 0, edge = 0
       // Keep the grid's vertex IDs, and keep triangle order for the translucent layers.
-      for (let j = 0; j < PATCHES; j++) for (let row = by[j]; row < by[j + 1]; row++) {
-        for (let i = 0; i < PATCHES; i++) if (shown[j * PATCHES + i]) {
-          const first = (row * widthSegments + bx[i]) * 6, after = (row * widthSegments + bx[i + 1]) * 6
-          index.array.set(all.subarray(first, after), end); end += after - first
+      for (let j = 0; j < PATCHES; j++) for (let row = by[j]; row < by[j + 1]; row++) for (let i = 0; i < PATCHES; i++) if (shown[j * PATCHES + i]) {
+        for (let x = bx[i], q = row * widthSegments + x; x < bx[i + 1]; x++, q++) {
+          const k = shows[q]; if (!k) continue
+          if (!split || k & WHOLE) for (let c = 0; c < 6; c++) a[end++] = all[q * 6 + c]
+          if (split && k & SOFT) for (let c = 0; c < 6; c++) b[edge++] = all[q * 6 + c]
         }
       }
-      if (end) { index.clearUpdateRanges(); index.addUpdateRange(0, end); index.needsUpdate = true }
-      geometry.setDrawRange(0, end)
-      return end > 0
+      publish(whole, end); publish(soft, edge); return v
     },
   }
 }
