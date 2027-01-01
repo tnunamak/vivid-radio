@@ -13,7 +13,7 @@ float calm(vec2 s){ return smoothstep(.16,-.50,s.y)*(1.-.35*smoothstep(.5,1.2,ab
 vec3 paper(float k){ k=mod(k,6.); return k<.5?vec3(.80,.70,.55):k<1.5?vec3(.74,.50,.43):k<2.5?vec3(.47,.53,.60):k<3.5?vec3(.86,.79,.67):k<4.5?vec3(.66,.60,.55):vec3(.62,.44,.42); }
 vec3 height(float k){ return mix(mix(vec3(.34,.44,.58),vec3(.72,.60,.55),smoothstep(.25,.55,k)),vec3(.90,.78,.60),smoothstep(.5,.95,k)); }
 const vec2 LAMP=vec2(-.62,-.78);
-vec3 lamp(vec3 w){ vec2 q=(w.xz-vec2(-42.,-92.))/vec2(128.,150.); float l=dot(q,q); return vec3(1.,.845,.66)*(.60*exp(-l*.85)+.035)+vec3(.022,.030,.050); }`
+vec3 lamp(vec3 w){ vec2 q=(w.xz-vec2(-34.,-58.))/vec2(118.,135.); float l=dot(q,q); return vec3(1.,.80,.56)*(.76*exp(-l*.95)+.022)+vec3(.016,.024,.044); }`
 const SHEET = `
 uniform vec4 uFoot,uShape,uPhase,uPop,uShapeB,uPhaseB; uniform vec2 uRing,uInner;
 float pop(float t){ t=max(0.,t); return 1.-exp(-2.7*t)*(cos(4.4*t)+.6136*sin(4.4*t)); }
@@ -26,7 +26,7 @@ vec3 put(float a,float s,float o,float x,float h,float rel,out float psi){ float
  vec3 e=vec3(sin(t)*uNarrow,0.,-cos(t)); return vec3(e.x*rr.x,rr.y,e.z*rr.x)+normalize(vec3(cos(t)*uNarrow,0.,sin(t)))*x; }`
 const MAP = `
 float river(float r){ return .27+.30*sin(r*.036+.9)+.10*sin(r*.083+2.); }
-float track(float a){ return 64.+7.*sin(a*3.+.4)+2.5*sin(a*8.); }`
+float track(float a){ return 47.+5.*sin(a*3.+.4)+2.*sin(a*8.); }`
 export const LAND = [COMMON + SHEET + `attribute vec2 aAt; varying vec3 vP; varying vec2 vQ,vS; varying float vPsi;
 void main(){ float s=aAt.y<0.?-14.*step(.01,uRing.x):aAt.y*(uShape.x+uShape.y*1.25), psi; vQ=vec2(aAt.x,s); vP=put(aAt.x,s,0.,0.,0.,0.,psi); vPsi=psi; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); vS=gl_Position.xy/max(.01,gl_Position.w); }`, COMMON + SHEET + MAP + `
 varying vec3 vP; varying vec2 vQ,vS; varying float vPsi; uniform float uRail;
