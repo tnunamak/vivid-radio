@@ -78,7 +78,7 @@ async function capture({note, initial, refined, rows=[], write=draft, verdict, p
       trace.writer = body;
       return write;
     },
-    line:{wants:() => true},
+    line:{wants:() => true}, leaving:false,
     maintenance:{away:() => null,part:(_,action) => action()},
     gateway:async (url,init) => {
       trace.post = {url, method:init.method, body:JSON.parse(init.body)};
