@@ -23,7 +23,7 @@ function piano({seed = 2, reduced = false, seconds = 15, row = () => ({})} = {})
 }
 // The white keys that went down by at least .6 (of 1.35 m) in the sixth of a second after a hit
 const struck = (rows, n) => { const a = rows[n - 2], b = rows.slice(n - 1, n + 9), out = []; for (let i = 0; i < WHITE; i++) if (Math.max(...b.map(r => r.white[i])) - a.white[i] > .6) out.push(i); return out }
-const SEEDS = [1, 2, 5]
+const SEEDS = [2, 3, 5]
 
 test("every kick and every snare pushes down a key that stands in the picture, the kick low and the snare higher", () => {
   for (const seed of SEEDS) { const rows = piano({seed}), low = [], high = []

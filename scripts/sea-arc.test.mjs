@@ -40,14 +40,19 @@ test("the listener who steers keeps the lens", () => {
 })
 const claimed = (skip) => { const water = {cues: [{t: 40, size: 1}], ends: 90}, arc = createArc({water}), heard = {near: [], far: []}; let gone = false
   for (let t = 1 / 60; t < 120; t += 1 / 60) { if (skip && !gone && t > skip) { gone = true; water.cues = [{t: t + 40, size: 1, rise: .7}]; water.ends = t + 90 }
-    arc.step(t, 1 / 60); const m = water.arc.moment; if (m.in <= 25 || m.in === Infinity) { heard.far.push([t, water.arc.claim("far", .5)]); if (gone || m.in > 12) heard.near.push([t, water.arc.claim("near", .9)]) } }
+    arc.step(t, 1 / 60); const m = water.arc.moment; if (m.in <= 30 || m.in === Infinity) { heard.far.push([t, water.arc.claim("far", .5)]); if (gone || m.in > 21) heard.near.push([t, water.arc.claim("near", .9)]) } }
   return {water, told: who => heard[who].filter(x => x[1]).map(x => x[0])} }
 test("the best place that is still there gets the great moment, and keeps it until it is over", () => {
-  const {water, told} = claimed(), far = told("far"); assert.equal(told("near").length, 0, "it left early"); assert.ok(Math.abs(far[0] - 32) < .05 && Math.abs(far.at(-1) - 40 - water.arc.moment.hold) < .05, `${far[0]} to ${far.at(-1)}`); assert.equal(water.arc.winner, null)
+  const {water, told} = claimed(), far = told("far"); assert.equal(told("near").length, 0, "it left early"); assert.ok(Math.abs(far[0] - 22) < .05 && Math.abs(far.at(-1) - 40 - water.arc.moment.hold) < .05, `${far[0]} to ${far.at(-1)}`); assert.equal(water.arc.winner, null)
   assert.equal(water.arc.given, 0, "and the crowd has the picture back")
 })
+test("a place that has the great moment and vanishes gives it back", () => {
+  const water = {cues: [{t: 40, size: 1}], ends: 90}, arc = createArc({water}); let held = false
+  for (let t = 1 / 60; t < 42; t += 1 / 60) { arc.step(t, 1 / 60); if (t < 30) held = water.arc.claim("night", .8); else if (t < 30.02) { assert.ok(held && water.arc.given === 1 && water.arc.wanted); assert.equal(water.arc.claim("night", 0), false) } }
+  assert.equal(water.arc.winner, null); assert.equal(water.arc.wanted, false); assert.equal(water.arc.given, 0); assert.ok(water.arc.light > 1.5 && water.arc.wide > 1.1, "light and lens open by themselves")
+})
 test("a skip ends every claim, and the next song is decided afresh", () => {
-  const {water, told} = claimed(36), near = told("near"), far = told("far"); assert.ok(far.length && far.at(-1) <= 36.05); assert.ok(Math.abs(near[0] - 68) < .1, "the nearer one has the next song, from " + near[0]); assert.equal(water.arc.moment.song, 2); assert.equal(water.arc.moment.size, .7)
+  const {water, told} = claimed(36), near = told("near"), far = told("far"); assert.ok(far.length && far.at(-1) <= 36.05); assert.ok(Math.abs(near[0] - 58) < .1, "the nearer one has the next song, from " + near[0]); assert.equal(water.arc.moment.song, 2); assert.equal(water.arc.moment.size, .7)
   const none = {cues: [], ends: 60}, arc = createArc({water: none}); arc.step(1, 1 / 60); assert.equal(none.arc.moment.in, Infinity); assert.equal(none.arc.claim("far", 1), false)
 })
 test("the great moment is never at the very edge of a song", () => {
@@ -55,6 +60,6 @@ test("the great moment is never at the very edge of a song", () => {
 })
 test("the lights of the world are turned down and do not add up from step to step", () => {
   const water = createWater(), at = () => water.uniforms.uTable.value.map(v => v.x + v.y + v.z).reduce((a, b) => a + b); water.cues = [{t: 30, size: 1}]; water.ends = 60; const arc = createArc({water}); lightOfArc({water})
-  arc.step(29.9, 1 / 60); water.stepMedium(0); const dark = at(); for (let i = 0; i < 50; i++) water.stepMedium(0); assert.ok(Math.abs(at() - dark) < 1e-6)
+  arc.step(25, 1 / 60); assert.equal(water.arc.light, 1, "whoever comes in goes on from the light of the opening drawing"); for (let t = 25; t < 29.9; t += 1 / 60) arc.step(t, 1 / 60); assert.ok(water.arc.light < .2, "and is in the dark of the song before its great moment"); water.stepMedium(0); const dark = at(); for (let i = 0; i < 50; i++) water.stepMedium(0); assert.ok(Math.abs(at() - dark) < 1e-6)
   water.arc.light = 1; water.stepMedium(0); assert.ok(dark < at() * .9)
 })

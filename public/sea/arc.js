@@ -15,12 +15,12 @@
 //   wide   the lens                     far  how far it stands from the jellyfish             still how fast all goes: below 1 it is stiller
 // water.arc.moment = {in, hold, size, song}: in = seconds until the great moment, negative while it runs and after it, Infinity when there is none; hold = how long it lasts, 4 to 8 s;
 //   size 0..1 = how far it rises over what came before; song = the number of the song since the sea was opened.
-// water.arc.claim(name, fit, at): a place that wants to BE the great moment says so in every step from 25 to 8 seconds before it; fit 0..1. At 8 seconds the best of those
-//   that spoke within the last second has it. From then on the answer is true for that one and false for all others, until the moment is over. at = {x, y, z, radius}, if it stands somewhere:
+// water.arc.claim(name, fit, at): a place that wants to BE the great moment says so in every step from 30 to 18 seconds before it; fit 0..1. At 18 seconds (the swim through the opening of another world, night-stage.js, takes that long) the best of those
+//   that spoke within the last second has it. From then on the answer is true for that one and false for all others, until the moment is over. Whoever has it and cannot be it after all says so with fit 0: then it is as if nobody had asked. at = {x, y, z, radius}, if it stands somewhere:
 //   the lens then offers it. water.arc.winner = {name, fit, at} or null. Nobody: light and lens open by themselves.
 // The whole song is known at its first step, so this is a pure function of the plan and the time: wherever a listener comes in, and after a skip, it is the same.
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
-export const EARLIEST = 25, DECIDED = 8, LATEST = 1 // seconds before the moment in which a place may claim it, and how old a claim may be then
+export const EARLIEST = 30, DECIDED = 18, LATEST = 1 // seconds before the moment in which a place may claim it, and how old a claim may be then
 export const KEYS = ["light", "many", "wide", "far", "still", "warm"]
 //                       light many  wide  far   still warm
 export const LOOKS = {
@@ -59,9 +59,10 @@ export function arcAt(form, cues, t) {
 }
 
 export function createArc({water}) {
-  const arc = water.arc = {what: "dusk", key: null, light: 1, many: 1, wide: 1, far: 1, still: 1, warm: 1, moment: {in: Infinity, hold: 0, size: 0, song: 0}, winner: null, given: 0}, claims = new Map(); let now = 0, decided = false, place = null, cues = null, form = null, from = 0, shift = 0, free = 1
+  const arc = water.arc = {what: "dusk", key: null, light: 1, many: 1, wide: 1, far: 1, still: 1, warm: 1, moment: {in: Infinity, hold: 0, size: 0, song: 0}, winner: null, given: 0}, claims = new Map(); let now = 0, decided = false, place = null, cues = null, form = null, from = 0, shift = 0, free = 1, dawn = true // the first picture of a visit is in the full light that the drawing before it had (sketch.js), and the dusk falls over it
   const open = () => { claims.clear(); decided = false; arc.winner = null }
   arc.claim = (name, fit, at = null) => { const left = arc.moment.in
+    if (left <= DECIDED && fit <= 0 && arc.winner?.name === name) arc.winner = null
     if (left <= DECIDED) return left > -arc.moment.hold && arc.winner?.name === name
     if (left <= EARLIEST && fit > 0) claims.set(name, {name, fit: Math.min(1, fit), at, t: now}); else claims.delete(name)
     return false }
@@ -85,7 +86,8 @@ export function createArc({water}) {
       if (fresh || !form || form.ends !== water.ends) { form = passagesOf(cues, from, water.ends); form.ends = water.ends }
       decide(t); const {what, look} = arcAt(form, cues, t); arc.what = what; arc.key = form.key; free += ((steered > .02 ? 0 : 1) - free) * Math.min(1, dt * (steered > .02 ? 3 : .5))
       if (arc.winner) place = arc.winner.at; else if (arc.given === 0) place = null; arc.given = clamp(arc.given + (arc.winner ? dt / 4 : -dt / 2)) // whoever has the moment has the stage: the crowd and the other lights stay back for it
-      KEYS.forEach((k, i) => { const lens = k === "wide" || k === "far" || k === "still", to = lens ? mix(1, look[i], free) : k === "many" ? look[i] * (1 - .75 * arc.given) : look[i]; arc[k] = first ? to : arc[k] + clamp(to - arc[k], -.7 * dt, (k === "many" ? 4 : 2.6) * dt) }) // after a skip it goes over, and never jumps
+      KEYS.forEach((k, i) => { const lens = k === "wide" || k === "far" || k === "still", to = lens ? mix(1, look[i], free) : k === "many" ? look[i] * (1 - .75 * arc.given) : look[i]; arc[k] = first ? k === "light" ? 1 : to : arc[k] + clamp(to - arc[k], -(k === "light" && dawn ? Math.max(.15, (1 - look[0]) / 3) : .7) * dt, (k === "many" ? 4 : 2.6) * dt) }) // after a skip it goes over, and never jumps
+      if (Math.abs(arc.light - look[0]) < .01 || now - from > 6) dawn = false
     },
   }
 }

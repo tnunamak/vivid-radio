@@ -10,16 +10,17 @@ const row = n => { const t = n / 60, on = n % 36, full = ramp(RELEASE, RELEASE +
 const plan = Array.from({length: LONG * 60}, (_, n) => row(n))
 // A world that does as it is told, or breaks at a given step.
 const world = (log, breaks = Infinity) => ({create({THREE}) { log.made++; let n = 0; return {scene: new THREE.Scene(), eye: new THREE.PerspectiveCamera(), step(f) { if (++n > breaks) throw Error("broken on purpose"); log.steps++; log.ages.push(f.age); if (f.music.release > .9) log.release ??= f.age }, draw() { log.drawn++ }, resize() {}, dispose() { log.gone++ }} }})
-async function visit({seed = 5, breaks, force = null, until = LONG, load, arc} = {}) {
+async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, real} = {}) {
   const log = {made: 0, steps: 0, drawn: 0, gone: 0, ages: [], release: null, states: [], seen: {}, clash: 0, far: null, near: 1e9, error: null}, {warn, error} = console; console.warn = console.error = () => {}
   const kept = WORLDS.splice(0, 9, {name: "trial", load: load ?? (async () => world(log, breaks)), tint: [1, 1, 1]}); TEST.at = force; const sea = createSea({canvas: card(), width: 412, height: 860, quality: "phone", seed, plan}), {water, post, scene} = sea, sheet = () => scene.children.find(o => o.children[0]?.renderOrder === -31).children[0]
   post.draw = (d => function (n) { log.grade = ["uApart", "uRank"].map(k => this.grade[k].value); return d.call(this, n) })(post.draw)
   try {
     await sea.step(plan[0]); if (!sea.water.night) await sea.join({night: stage}); const before = {hook: scene.onBeforeRender, match: water.match, grade: {...Object.fromEntries(Object.entries(post.grade).map(([k, v]) => [k, v.value]))}}
-    if (arc) water.arc = {asked: [], moment: {get in() { return arc.at - sea.water.uniforms.uTime.value }, hold: 6, size: 1, song: 1}, claim(name, fit) { this.asked.push({name, fit, in: this.moment.in}); return arc.gives }}
+    if (arc) water.arc = {__proto__: water.arc, asked: [], moment: {get in() { return arc.at - sea.water.uniforms.uTime.value }, hold: 6, size: 1, song: 1}, claim(name, fit) { this.asked.push({name, fit, in: this.moment.in}); return arc.gives }}
     for (let n = 1; n < until * 60; n++) {
       sea.step(plan[n]); const s = water.night.state, t = n / 60; if (log.states.at(-1) !== s) { log.states.push(s); log.seen[s] = t; } if (s === "approach") { const {position} = sheet(); if (position.lengthSq()) log.far ??= position.distanceTo(sea.camera.position) }
       if (s !== "away" && (water.dive?.active || water.temple?.on || water.plane?.active || water.portal?.lead)) log.clash++
+      if (real && n % 6 === 0) (log.film ??= []).push({t, state: s, winner: water.arc.winner?.name ?? null, exposure: post.grade.uExposure.value, vignette: post.grade.uVignette.value, fov: sea.camera.fov, wide: water.arc.wide})
       if (n % 30 === 0) { sea.draw(); await pause() }
     }
     log.asked = water.arc?.asked; log.after = {match: water.match, sky: scene.children[0].visible, sheet: sheet().visible, hooked: scene.onBeforeRender === before.hook, apart: post.grade.uApart.value, was: before.grade.uApart}
@@ -55,6 +56,13 @@ test("a world that cannot be had is never opened", async () => {
 test("with somebody who says whose the great moment is: given to this world, she is inside before it", async () => {
   const log = await visit({seed: 8, force: RELEASE - 37.5, arc: {at: RELEASE, gives: true}}); assert.deepEqual(log.states, ["away", "approach", "inside", "home", "away"]); assert.equal(log.asked.length, 1); const [{name, fit, in: left}] = log.asked
   assert.equal(name, "trial"); assert.ok(fit > .5 && fit <= 1, `fit ${fit}`); assert.ok(left <= 25 && left > 24.5, `asked ${left} s before`); assert.ok(RELEASE - log.seen.inside > 5)
+})
+
+test("with the sea's own arc: the eclipse has the great moment, the two darknesses never add up, and if it breaks the moment is the sea's again", async () => {
+  const log = await visit({seed: 8, force: RELEASE - 37.5, until: RELEASE + 2, real: true}), at = s => log.film.find(x => x.t >= RELEASE + s)
+  assert.equal(at(-20).winner, null); for (const s of [-17, -10, -1, 1]) assert.equal(at(s).winner, "trial", `${s} s`)
+  for (const s of [-5, -1, 1]) { const x = at(s); assert.equal(x.state, "inside"); assert.ok(x.exposure === 1 && Math.abs(x.vignette - .35) < 1e-6 && Math.abs(x.fov - at(-37).fov / at(-37).wide) < .01, `the arc lays itself over the other world at ${s} s: ${JSON.stringify(x)}`) }
+  const broken = await visit({seed: 8, force: RELEASE - 37.5, until: RELEASE + 2, real: true, breaks: 1700}), gone = broken.film.at(-1); assert.ok(broken.film.some(x => x.winner === "trial")); assert.equal(gone.winner, null)
 })
 
 test("given to another: the opening stays a far sight and goes, and she is free at once", async () => {

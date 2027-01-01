@@ -598,7 +598,7 @@ export function create(ctx) {
         }
         cuesOf = water.cues
       }
-      film.step(t, dt, Math.max(pull, taken() ? 1 : 0)); const now = water.arc; own.fov = lens0 * now.wide
+      film.step(t, dt, Math.max(pull, taken() ? 1 : 0)); const now = water.arc; own.fov = lens0 * mix(now.wide, 1, water.night?.k ?? 0) /* another world (night-stage.js) has a lens of its own */
       // Life
       volume.step(m, dt, t); water.loud = volume.value; water.rose = volume.rose; const loudNow = volume.on
       const drawn0 = ear.energy * (1 - .4 * ear.inhale), goal0 = mix(drawn0 * .5, Math.max(drawn0, .7), volume.value); breathing = breathing < 0 ? goal0 : breathing + clamp(goal0 - breathing, -.5 * dt, 1.6 * dt) // the held breath before a section opens, and all of it within half a second when it does
@@ -849,7 +849,7 @@ export function create(ctx) {
       if (!act) cruise = Math.min(cruise, 1.1 + Math.max(0, space0 - 1.5) * .75 + (swims ? Math.max(9, 7.5 * pilot.thrust) : behind ? 5 : 0) * pull + (togo < 99 ? 4 : 0)) // gently where it is narrow, for the animal and for the lens
       if (narrow && guest.on && guest.met && !guest.entered) cruise = Math.min(cruise, before / Math.max(1, guest.met + 10 - t)) // the opening takes 7 s to grow: it is seen open before anybody goes in
       if (mode === "near" && !behind) cruise *= mix(.3, 1, smooth(-.5, .5, (narrow ? doorway : to).dot(way))) // it slows to turn round
-      if (!act) cruise *= now.still
+      if (!act && !lent) cruise *= now.still // whoever leads it has somewhere to be in time
       cruise *= 1 - .7 * water.moment.hold // it hardly swims while the song draws its breath
       surge.addScaledVector(tmp.copy(way).multiplyScalar(.7).addScaledVector(lead.forward, .3), push * dt * .95 * strength * cruise).multiplyScalar(1 - dt * .62)
       tmp.copy(way).multiplyScalar(cruise * (behind ? mix(.55, .85, pull) : .55)).addScaledVector(surge, behind ? 1 - .8 * pull : 1) // held, it keeps an even pace: the lights are laid by it
