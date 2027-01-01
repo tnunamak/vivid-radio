@@ -67,7 +67,8 @@ export function* create({THREE, random, width, height}) {
       u.uFar.value = k; u.uTime.value = age; climb = since < 0 ? 0 : climb + dt * .11 * stay; u.uClimb.value = climb % 46
       u.uRun.value = since < 0 ? 0 : 56 * ease(.3, 2.8, since) * stay; u.uKeyLight.value = mix(.02, .42, lit); u.uThin.value = since < 0 ? .1 * sat(m.gather) : mix(.1, 1, ease(0, .8, since)) * stay; u.uHeart.value = lit * (1.3 + .7 * low)
       wave += dt; const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick ?? 0; if (since > 2.4 && (kick && wave > 2.6 || wave > 4.2)) wave = 0; u.uWave.value = -INWARD + wave * 22; u.uWaveLight.value = lit * ease(0, .4, wave) * (1 - ease(1.8, 2.6, wave)) * (.7 + low)
-      u.uCut.value = mix(SHUT, since < 0 ? SHUT : SHUT - 1.5 * ease(0, .2, since) - 1.1 * sat((since - .12) / .8) - (SHUT - 2.6 - WIDE) * soft(.7, 2.9, since), stay); // over the floor next to us it goes slowly, then faster and faster mine = {cut: u.uCut.value, candle: (1 + .06 * Math.sin(age * 7.1) + .05 * Math.sin(age * 3.3)) * mix(1, 1.6, lit)}; look(eye, 1, 1)
+      // over the floor next to us it goes slowly, then faster and faster
+      u.uCut.value = mix(SHUT, since < 0 ? SHUT : SHUT - 1.5 * ease(0, .2, since) - 1.1 * sat((since - .12) / .8) - (SHUT - 2.6 - WIDE) * soft(.7, 2.9, since), stay); mine = {cut: u.uCut.value, candle: (1 + .06 * Math.sin(age * 7.1) + .05 * Math.sin(age * 3.3)) * mix(1, 1.6, lit)}; look(eye, 1, 1)
     },
     resize(w, h) { width = w; height = h; lens() },
     dispose() { for (const o of new Set(owned)) o.dispose(); quad.dispose() }}
