@@ -116,3 +116,12 @@ test("a free temple turn requests its mirror even between repeated stalls, and g
   b.water.free = .5; b.step(); assert.notEqual(due(), 0, "the chance has passed")
   b.it.dispose(); b.post.dispose()
 })
+test("the shade that the worlds outside throw into the air is gone when the lens goes through the gate, and it goes slowly", () => {
+  const water = createWater(), camera = new THREE.PerspectiveCamera(50, .55, .05, 220), post = createPost({setRenderTarget() {}, render() {}}, 372, 678, {name: "phone", samples: 0, glowMips: 5}), ctx = {THREE, water, camera, post, late: [], aside() {}, quality: {name: "phone", amount: .3, detail: .4, samples: 0}, seed: 7, random: () => .5, renderer: {}, make: createHelper(false)}
+  const gate = portal.create(ctx), hall = water.portal, lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -8), forward: new THREE.Vector3(0, 0, -1)}; new THREE.Scene().add(gate.object); assert.equal(hall.air, 1)
+  let was = 1, cam = 0, most = 0; const through = []
+  for (let n = 0; n < 7200; n++) { const t = n / 60; if (n % 1800 === 60) { hall.mood = "white"; hall.call() } lead.position.addScaledVector(lead.velocity, 1 / 60); camera.position.copy(lead.position).add({x: 0, y: 1, z: 7}); camera.lookAt(lead.position); camera.updateMatrixWorld()
+    gate.step({dt: 1 / 60, t, music: {hitKick: 0, level: .6, release: 0, beat: n % 30 === 0}, lead, life: .5}); gate.draw({camera, lead, t})
+    if (hall.cam !== cam) { through.push(Math.max(was, hall.air)); cam = hall.cam; if (cam) lead.velocity.negate(), lead.forward.negate() /* and out again */ } else if (!hall.cam) most = Math.max(most, Math.abs(hall.air - was)); was = hall.air }
+  assert.ok(through.length > 0, "the lens went through"); assert.ok(Math.max(...through) < .02, `shade at the gate: ${through}`); assert.ok(most < .04, `it changes by ${most} in one picture`); assert.ok(hall.air <= 1 && hall.air >= 0); gate.dispose()
+})
