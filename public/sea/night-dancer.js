@@ -110,14 +110,14 @@ export function create({THREE, random, width, height}) {
     set(u.uFront.value, 0, 0, 1); set(u.uWaist.value, 0, hip + .02, 0)
 
     for (const s of springs) { s.v += (s.w * s.w * (s.to - s.x) - 2 * s.damp * s.w * s.v) * h; s.x += s.v * h }
-    const skirt = mix(1.25, 2.55, sat(open.x)), hemH = mix(.06, .62, sat(fly.x)) * mix(1, .25, wide) * (1 - .8 * rest.x)
+    const skirt = mix(1.25, 2.55, sat(open.x)), hemH = mix(.06, .50, sat(fly.x)) * mix(1, .25, wide) * (1 - .8 * rest.x)
     u.uPhase.value = phase; u.uAfter.value = wide; u.uSkirtR.value = u.uSkirt.value = skirt; u.uHem.value = skirt * Math.exp(hem); u.uHemH.value = u.uHemY.value = hemH; u.uFly.value = sat(fly.x) * (1 - .6 * wide)
     u.uWave.value = soft(0, .5, hem) * (1 - soft(span - .9, span, hem)) * (out ? 1 : .45); u.uWind.value = wind.x; u.uRaise.value = 1; u.uFar.value = others1; u.uGlow.value = sat(lift.x * 2)
     u.uTwist.value.set(twist.subarray(0, 5)); u.uHeave.value.set(heave.subarray(0, 5)); sand.visible = wide > .01; others[0].visible = others[1].visible = wide > .01
 
     // the eye: from afar, nearer and nearer until the breath; the wave lifts it; home again with the cloth
     near.to = Math.max(build.x, gather.x, wide); rise.to = out ? soft(.25, 2.4, since) : sat(hem / span) * .8; look.to = out ? soft(3, 9, since) : 0
-    const r = rise.x, D = mix(mix(29, 18.5, sat(near.x)), 33, r), H = mix(mix(2.2, 1.3, sat(near.x)), 15.5 - 3.5 * look.x, r), side = -.05 + .30 * look.x * r + .06 * Math.sin(phase * .05)
+    const r = rise.x, D = mix(mix(26, 17, sat(near.x)), 33, r), H = mix(mix(2.2, 1.3, sat(near.x)), 15.5 - 3.5 * look.x, r), side = mix(-.055, .030, sat(near.x)) + .30 * look.x * r + .06 * Math.sin(phase * .05)
     eye.position.set(Math.sin(side) * D, H, Math.cos(side) * D)
     const down = Math.atan2(H - 1.1, D), high = mix(.125, .115 - .045 * look.x, r), pitch = -(down + high) // the dancer stands this angle above the middle
     eye.rotation.set(pitch, side, 0, "YXZ"); u.uHaze.value = mix(62, 120, r)
