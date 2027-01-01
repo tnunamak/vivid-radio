@@ -43,11 +43,11 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),tile=p/${STORM_CELLS};
 
 // Each place gives: vec3 trace(ro, rd, out T) in its own units, T = metres of its own to what the eye meets.
 export const SHARED = /* glsl */`
-varying vec2 v; uniform vec3 uEye,uE,uAxis,uDark,uMid,uLit,uLamp,uOuter,uNextC,uWin; uniform mat3 uCam; uniform vec4 uWave; uniform float uAspect,uT,uBeats,uBeat,uR,uScale,uIn,uH,uNext,uNextH,uSeed,uTall,uOpen,uSnare,uPick;
+varying vec2 v; uniform vec3 uEye,uE,uAxis,uDark,uMid,uLit,uLamp,uOuter,uNextC,uWin; uniform mat3 uCam; uniform vec4 uRings; uniform float uAspect,uT,uBeats,uBeat,uR,uScale,uIn,uH,uNext,uNextH,uSeed,uTall,uOpen,uSnare,uPick;
 vec2 ball(vec3 o,vec3 d,float r){float b=dot(o,d),e=b*b-dot(o,o)+r*r; if(e<0.)return vec2(1e6,-1e6); e=sqrt(e); return vec2(-b-e,-b+e);}
 vec3 trace(vec3 ro,vec3 rd,out float T);
-// Each kick sends a swelling out from the way on. uWave: how far the last two have come, in the measure of the place as we see it, and how strong they are.
-float swell(vec3 q){vec2 k=max(1.-abs(length(q)/uScale-uWave.xy)*2.6,0.); return dot(k*k*(3.-2.*k),uWave.zw);}
+// Each kick sends a swelling out from the way on. uRings: how far the last two have come, in the measure of the place as we see it, and how strong they are.
+float swell(vec3 q){vec2 k=max(1.-abs(length(q)/uScale-uRings.xy)*2.6,0.); return dot(k*k*(3.-2.*k),uRings.zw);}
 float gFrom=0.,gFar=1e6; // the way that is known to be empty, and where the next place takes over: a ray need not walk either
 #ifdef FIRST
 // One ray for a whole tile of the picture, as thick as the tile. It stops where anything could touch it, so all rays of the tile may start there.
@@ -130,7 +130,7 @@ float map(vec3 q){
     #ifdef CELL_SHEET
     ivec3 cell=i&15; vec4 shape=texelFetch(uCellShape,ivec2(cell.x+16*cell.y,cell.z),0);
     #else
-    vec4 shape=cellShape(a,(vec3(i)+a.xyz)*2.3,uBeats,uBurst,uWave,uScale);
+    vec4 shape=cellShape(a,(vec3(i)+a.xyz)*2.3,uBeats,uBurst,uRings,uScale);
     #endif
     vec3 ax=shape.xyz; float s=fract(shape.w)/.99,g=floor(shape.w)/63.,r=a.w*(1.-.23*s)*(1.+(.28-.20*s)*g),d1=length(e-ax)-r,d2=length(e+ax)-r,dd=s>.01?smin(d1,d2,.05+.35*s*(1.-s)*2.):d1;
     if(dd<d){gC=q-e+(d1<d2?ax:-ax); gR=r; gH=cellTone(a); gG=g;} d=smin(d,dd,.10);

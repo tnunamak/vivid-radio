@@ -33,7 +33,7 @@ export function createInside({renderer, post, quality, water, reduced = false}, 
   const cells = new THREE.Data3DTexture(new Float32Array(16 * 16 * 16 * 4), 16, 16, 16); cells.format = THREE.RGBAFormat; cells.type = THREE.FloatType
   const trunks = new THREE.DataTexture(new Float32Array(32 * 32 * 4), 32, 32, THREE.RGBAFormat, THREE.FloatType)
   const all = {uEye: {value: E}, uCam: {value: new THREE.Matrix3()}, uAspect: {value: W / H}, uT: {value: 0}, uBeats: {value: 0}, uBeat: {value: 0}, uE: {value: V()}, uAxis: {value: axis}, uCells: {value: cells}, uTrunks: {value: trunks}, uTall: {value: H}, uTowns: {value: .25}, uWin: {value: V().set(.3, .7, 1.3)}, uSeed: {value: 0},
-    uBurst: {value: 0}, uSnare: {value: 0}, uPick: {value: 0}, uWave: {value: new THREE.Vector4()}, uTurn: {value: 0}, uWide: {value: 1}}
+    uBurst: {value: 0}, uSnare: {value: 0}, uPick: {value: 0}, uRings: {value: new THREE.Vector4()}, uTurn: {value: 0}, uWide: {value: 1}}
   const quad = new THREE.PlaneGeometry(2, 2), steps = strong ? [54, 96, 64] : [34, 56, 36]
   const canDrawFloats = renderer.extensions.has("EXT_color_buffer_float")
   function shapeSheet(w, h, name, fragmentShader) {
@@ -47,8 +47,8 @@ export function createInside({renderer, post, quality, water, reduced = false}, 
   // Every ray in the tissue sees the same division of a cell. Work it out once per cell for this beat.
   const divide = shapeSheet(256, 16, "uCellShape", CELL_SHAPE + /* glsl */`
 precision highp sampler3D;
-uniform sampler3D uCells; uniform vec4 uWave; uniform float uBeats,uBurst,uWide;
-void main(){ivec2 p=ivec2(gl_FragCoord.xy); ivec3 i=ivec3(p.x&15,p.x>>4,p.y); vec4 a=texelFetch(uCells,i,0); gl_FragColor=cellShape(a,(vec3((i+8&15)-8)+a.xyz)*2.3,uBeats,uBurst,uWave,uWide);}
+uniform sampler3D uCells; uniform vec4 uRings; uniform float uBeats,uBurst,uWide;
+void main(){ivec2 p=ivec2(gl_FragCoord.xy); ivec3 i=ivec3(p.x&15,p.x>>4,p.y); vec4 a=texelFetch(uCells,i,0); gl_FragColor=cellShape(a,(vec3((i+8&15)-8)+a.xyz)*2.3,uBeats,uBurst,uRings,uWide);}
 `)
   // How a trunk sways and where its town starts come from the same seed throughout the fall.
   const trunksBase = shapeSheet(32, 32, "uTrunkShape", TRUNK_SHAPE + /* glsl */`
@@ -109,7 +109,7 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
     const great = t - fall.great; all.uBurst.value = reduced ? 0 : smooth(.08, .5, great) * (1 - smooth(.65, 1.05, great)) // seen through the tear
     all.uSnare.value = reduced ? 0 : clamp(1.6 * (water.pulse?.spark ?? 0)); all.uPick.value = (water.pulse?.count ?? 0) * .381966 % 1
     // Out from the middle to behind the eye in .8 s. Beats are .4 s apart or more, so there are never more than two on their way.
-    const far = a => .1 + 3.4 * (1 - (1 - clamp(a / .8)) ** 1.6), strong = (a, w) => reduced ? 0 : clamp(w * 1.2) * smooth(0, .05, a) * (1 - smooth(.55, .8, a)); all.uWave.value.set(far(H.x), far(H.y), strong(H.x, W.x), strong(H.y, W.y))
+    const far = a => .1 + 3.4 * (1 - (1 - clamp(a / .8)) ** 1.6), strong = (a, w) => reduced ? 0 : clamp(w * 1.2) * smooth(0, .05, a) * (1 - smooth(.55, .8, a)); all.uRings.value.set(far(H.x), far(H.y), strong(H.x, W.x), strong(H.y, W.y))
   }
   // The way tears the first skin, and all of them for a listener who wants less motion. The others wait for a kick or a snare.
   function opening(k, near, t) {

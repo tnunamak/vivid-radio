@@ -22,7 +22,7 @@ function fall({beats = [], snares = [], reduced = false, power = .9, from = 1000
       const age = t - last; if (b) { const d = age - H.x; for (const k of "xyzw") H[k] += d }
       while (snares[s] <= t) { water.pulse.count++; water.pulse.spark = 1; s++ }
       inside.draw(way(t), from + t); water.pulse.spark *= Math.exp(-6.5 * every)
-      out.push({t, Z: way(t), cells: u(0).uBeats.value, burst: u(0).uBurst.value, wave: u(1).uWave.value.toArray(), snare: u(0).uSnare.value, pick: u(0).uPick.value, storm: u(2).uTurn.value, open: [0, 1, 2].map(k => u(k).uOpen.value), seen: [0, 1, 2].map(k => inside.scene.children[k].visible), near: [0, 1, 2].map(k => Math.exp(way(t) - LAYERS[k]) / STAND)})
+      out.push({t, Z: way(t), cells: u(0).uBeats.value, burst: u(0).uBurst.value, wave: u(1).uRings.value.toArray(), snare: u(0).uSnare.value, pick: u(0).uPick.value, storm: u(2).uTurn.value, open: [0, 1, 2].map(k => u(k).uOpen.value), seen: [0, 1, 2].map(k => inside.scene.children[k].visible), near: [0, 1, 2].map(k => Math.exp(way(t) - LAYERS[k]) / STAND)})
     }
   } finally { inside.dispose() }
   for (const x of out) for (const v of [x.cells, x.burst, ...x.wave, x.snare, x.pick, x.storm, ...x.open]) assert.ok(Number.isFinite(v), "a value that is no number")
