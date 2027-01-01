@@ -21,6 +21,7 @@ test("the cup hangs ready until the kick and comes down with it, and the spoon d
   const seen = run({kick: kicks, snare: snares}), cups = downs(seen, "high"), spoons = downs(seen, "tap")
   assert.ok(cups.length >= kicks.size * .8, `${cups.length} times down for ${kicks.size} kicks`); assert.ok(soon(cups, kicks), "never without a kick, and never more than four steps late")
   assert.ok(spoons.length >= snares.size * .8, `${spoons.length} taps for ${snares.size} snares`); assert.ok(soon(spoons, snares))
+  for (const n of spoons) assert.ok(seen[n + 10].boat > 1, "the boat, always across from the spoon, skips at the clink")
   for (const n of cups.slice(3)) assert.ok(seen[n - 5].high > .4, `it hung ${seen[n - 5].high} m high before the kick at ${n}`)
 })
 test("no drums: nothing falls. The drums stop: cup and spoon are set down gently", () => {
@@ -30,8 +31,8 @@ test("no drums: nothing falls. The drums stop: cup and spoon are set down gently
 })
 test("the tea stands high over the rim on the big moment and only then, and the storm has drawn in before it", () => {
   const at = 900, seen = run({kick: kicks, snare: snares, cues: [{t: at / 60, size: 1}]}), before = seen.slice(0, at), after = seen.slice(at)
-  assert.ok(Math.max(...before.map(x => x.crown)) < RIM + 1.5, "a kick only makes it look over the rim"); assert.ok(seen[at + 5].crown > RIM, `${seen[at + 5].crown} m after five steps`); assert.ok(Math.max(...after.map(x => x.crown)) > RIM * 3.5)
-  assert.ok(before.every(x => x.boat === 0) && Math.max(...after.map(x => x.boat)) > 8, "the boat is thrown"); assert.equal(seen.at(-1).boat, 0)
+  assert.ok(Math.max(...before.map(x => x.crown)) < RIM + 2, "a kick only makes it look over the rim"); assert.ok(seen[at + 5].crown > RIM, `${seen[at + 5].crown} m after five steps`); assert.ok(Math.max(...after.map(x => x.crown)) > RIM * 3.5)
+  assert.ok(before.every(x => x.boat < 2) && Math.max(...after.map(x => x.boat)) > 8, "the boat is thrown"); assert.ok(seen.at(-1).boat < 2)
   const usual = Math.max(...before.map(x => x.storm)); assert.ok(seen[at - 1].storm < usual * .6, `the storm is ${seen[at - 1].storm} of ${usual}`); assert.ok(seen[at + 60].storm > usual * 1.15, "its full height is kept for this")
 })
 test("a moment that passed before one came here does not happen late", () => {

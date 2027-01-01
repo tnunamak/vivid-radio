@@ -2,7 +2,7 @@
 // As the song builds the cream lifts off the tea and climbs into a thunderhead that turns above the rim. Strikes in the song light it from
 // inside, and the light comes through the porcelain as it does through real bone china. A small boat has been out on the tea all along.
 // The cup hangs a little above its saucer until the kick sets it down: the tea jumps at the rim and a swelling runs up the cloud. The spoon leans
-// out of the tea and falls against the rim with the snare. Before the song's big moment the storm is drawn down into the cup. Exactly on the
+// out of the tea and falls against the rim with the snare, and the boat skips at the clink. Before the song's big moment the storm is drawn down into the cup. Exactly on the
 // moment the whole cup of tea leaps out as a crown, throws the boat over the rim, and the thunderhead stands at its full height, as at no other time.
 import {pile, mix, clamp, ss, curve, LIGHT} from "./dream-kit.js"
 const {sin, cos, PI} = Math, TAU = PI * 2, RIM = 5.2, TEA = 2.9, BASE = -8.6, SPOON = 3.6
@@ -50,20 +50,20 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n),M=normalize(m); i
   const parts = [add(china.done(THREE), glaze)]
 
   // ---- the tea, with cream on it. It thickens into cloud from the middle outward
-  const tea = pile(); tea.sheet((u, v) => [cos(v * TAU) * u * 11.02, 0, sin(v * TAU) * u * 11.02], seg(60), seg(110), [0, 0, 0, 0], true)
+  const tea = pile(); tea.sheet((u, v) => [cos(v * TAU) * u * 11.02, 0, sin(v * TAU) * u * 11.02], seg(50), phone ? 154 : 220, [0, 0, 0, 0], true)
   const SWELL = /* glsl */`float swell(vec2 a){ float r=length(a),t=atan(a.y,a.x); return (.10+.75*uStorm)*(sin(r*1.5-uTick*1.1+t*2.)*.35+.22*sin(a.x*1.3+uTick*1.3)+.2*sin(a.y*1.7-uTick*1.5+a.x*.6))*smoothstep(11.2,9.5,r)-uStorm*1.5*exp(-r*r*.10); }
 `
-  // The tea leaps: a ring of it stands up in eleven fingers that lean outward. uCrown: how high, how far from the middle, how far it leans, where the fingers are
-  const CROWN = /* glsl */`uniform vec4 uCrown; vec2 leap(vec2 a){ float r=length(a),t=atan(a.y,a.x),x=(r-uCrown.y)*1.15,k=exp(-x*x),f=.5+.5*cos(t*11.+uCrown.w); k*=(.42+.58*f*sqrt(f))*(.82+.18*sin(t*3.+uCrown.w*5.)); return vec2(uCrown.z*k*k,uCrown.x*k); }
+  // The tea leaps: a ring of it stands up in seventeen fingers that lean outward. uCrown: how high, how far from the middle, how far it leans, where the fingers are
+  const CROWN = /* glsl */`uniform vec4 uCrown; vec2 leap(vec2 a){ float r=length(a),t=atan(a.y,a.x),x=(r-uCrown.y)*1.15,k=exp(-x*x),f=.5+.5*cos(t*17.+uCrown.w+.6*sin(t*4.+uCrown.w)); k*=(.46+.54*f*f*f)*(.80+.20*sin(t*5.+uCrown.w*5.)); return vec2(uCrown.z*k*k,uCrown.x*k); }
 float high(vec2 a){ return swell(a)+leap(a).y; }
 `
   const brew = new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, vertexShader: water.glsl + BOLT + RIDE + SWELL + CROWN + /* glsl */`varying vec3 p,n; void main(){ vec3 a=position; vec2 e=vec2(.05,0.); float h=high(a.xz); vec3 b=normalize(vec3(h-high(a.xz+e.xy),.05,h-high(a.xz+e.yx))); a.xz*=1.+leap(a.xz).x/max(length(a.xz),1.); a.y=${TEA.toFixed(1)}+h; l=a; vec4 at=modelMatrix*vec4(ride(a),1.); p=at.xyz; n=mat3(modelMatrix)*b; gl_Position=projectionMatrix*viewMatrix*at; }`,
     fragmentShader: water.glsl + LIGHT + BOLT + /* glsl */`varying vec3 p,n;
 void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N=-N; float r=length(l.xz),a=atan(l.z,l.x); float t=a+uTurn*.8+4.6*log(r+1.2); vec2 s=vec2(cos(t),sin(t)); vec4 A=texture2D(uGrain,s*r*.030+.5),B=texture2D(uGrain,s*r*.11+A.rb*.12+.2);
-  float arm=.5+.5*cos(t*2.+A.r*5.),cream=smoothstep(.42,.92,arm*.62+A.r*.55+B.r*.28-r*.030+uStorm*.12); float up=smoothstep(.9,4.5,l.y-${TEA.toFixed(1)}); cream=max(max(cream,smoothstep(1.9,.6,r+B.r*1.2)),up*(.55+.45*A.r)); float rim=smoothstep(10.2,10.95,r)*(1.-up);
-  vec3 alb=mix(vec3(.30,.075,.018),vec3(.52,.17,.035),rim); alb=mix(alb,vec3(.95,.80,.62),cream); N=rough(N,p,cream*.8+B.r*.12,.35); float ao=mix(.6,1.,smoothstep(11.,7.,r))*mix(1.,.38,uStorm*smoothstep(10.,3.,r)); ao=mix(ao,1.,up);
-  vec3 L=whole(seaLight(alb,N,V,p,.4,ao),N,p)+alb*flash(l,16.)*1.1+vec3(.55,.16,.03)*rim*.25; L+=mirror(N,V,140.)*fresnel(N,V,.045)*mix(1.,.3,cream); gl_FragColor=finish(L,p); }`})
-  parts.push(add(tea.done(THREE), brew))
+  float arm=.5+.5*cos(t*2.+A.r*5.),cream=smoothstep(.42,.92,arm*.62+A.r*.55+B.r*.28-r*.030+uStorm*.12); float up=clamp((l.y-${(TEA + 1).toFixed(1)})*.3,0.,1.); cream=max(max(cream,smoothstep(1.9,.6,r+B.r*1.2)),up*clamp(A.r*3.-.9,0.,1.)); float rim=max(smoothstep(10.2,10.95,r)*.25,up*.5);
+  vec3 alb=mix(vec3(.30,.075,.018),vec3(.52,.17,.035),min(rim*4.,1.)); alb=mix(alb,vec3(.95,.80,.62),cream); N=rough(N,p,cream*.8+B.r*.12,.35); float ao=mix(.6,1.,smoothstep(11.,7.,r))*mix(1.,.38,uStorm*smoothstep(10.,3.,r));
+  vec3 L=whole(seaLight(alb,N,V,p,.4,ao),N,p)+alb*flash(l,16.)*1.1+vec3(.55,.16,.03)*rim; L+=mirror(N,V,140.)*fresnel(N,V,.045)*mix(1.,.3,cream); gl_FragColor=finish(L,p); }`})
+  parts.push(add(tea.done(THREE), brew)); parts[1].userData.shadow = false // in the cup nobody sees its shadow, and thrown on itself it would show the grid of the shadow map
 
   // ---- the storm: a true volume. A block of billows (round heads crowded together, at three sizes) is looked up along each ray.
   const S = phone ? 32 : 48, block = new Uint8Array(S * S * S), sizes = [4, 8, 16], share3 = [.60, .27, .13], spots = sizes.map(n => Float32Array.from({length: n * n * n * 3}, random))
@@ -110,19 +110,19 @@ void main(){ g=tag; vec3 a=position,b=normal; if(tag.x<2.5){ if(tag.x>1.5) a+=ve
   else { vec3 s=vec3(.92,.90,.95); N=rough(N,p,A.r,.03); L=whole(s*mirror(N,V,30.)*.95+seaLight(s*.2,N,V,p,0.,1.),N,p); } gl_FragColor=finish(L+flash(l,14.)*.1,p); }`})
   { // the spoon, lying along x from the middle of its bowl. The shader stands it in the tea and leans it on the rim
     const s = ship.P.length, bowl = (u, v) => { const x = u * 2 - 1, w = 1.35 * Math.sqrt(Math.max(0, 1 - x * x)) * (1 - .16 * x), z = v * 2 - 1, d = (1 - x * x) * (1 - z * z); return [x * 2.1, -.62 * d, z * w] }; for (const k of [0, .10]) ship.sheet((u, v) => { const a = bowl(u, v); return [a[0], a[1] - k, a[2]] }, seg(22), seg(12), [3, 0, 0, 0])
-    const neck = curve([[1.95, -.02, 0], [3.4, .35, 0], [6.5, .75, 0], [9.5, .85, 0], [11.4, .55, 0]]); ship.sheet((u, v) => { const a = neck(u), A = v * TAU, w = mix(.20, .55, ss(.35, .95, u)) * Math.sqrt(Math.max(.001, 1 - ss(.94, 1, u))); return [a[0], a[1] + sin(A) * .13, cos(A) * w] }, seg(36), 10, [3, 0, 0, 0])
+    const neck = curve([[1.95, -.02, 0], [3.4, .35, 0], [6.5, .75, 0], [9.5, .85, 0], [11.4, .55, 0]]); ship.sheet((u, v) => { const a = neck(u), A = v * TAU, w = mix(.34, .95, ss(.30, .95, u)) * Math.sqrt(Math.max(.001, 1 - ss(.94, 1, u))); return [a[0], a[1] + sin(A) * .2, cos(A) * w] }, seg(36), 10, [3, 0, 0, 0])
 for (let i = s; i < ship.P.length; i++) ship.P[i] *= 1.4 }
   parts.push(add(ship.done(THREE), boat))
 
   // rain made of light, from the spreading top down past the rim into the saucer
   const drops = new THREE.InstancedBufferGeometry(); drops.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0], 3)); drops.setIndex([0, 1, 2, 2, 1, 3]); drops.instanceCount = phone ? 150 : 420; drops.setAttribute("seed", new THREE.InstancedBufferAttribute(Float32Array.from({length: drops.instanceCount * 4}, random), 4))
-  const rain = new THREE.ShaderMaterial({uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: water.glsl + BOLT + /* glsl */`attribute vec4 seed; uniform float uFling; varying vec3 p; varying vec2 g; void main(){ float a=seed.x*6.2831853+uTurn*.75,r=mix(8.,15.8,sqrt(seed.y)),top=mix(9.,17.,uStorm),low=r>11.4?${(BASE + 2).toFixed(1)}:${TEA.toFixed(1)}; float s=fract(seed.z+uTick*(.30+.12*seed.w)),y=mix(top,low,s); vec3 c=vec3(cos(a)*r,y,sin(a)*r); l=c; float len=mix(.7,1.7,seed.w),wide=.016; if(uFling>0.){ float T=uFling,v=11.+11.*seed.w; r=9.5+(1.5+5.*seed.y)*T; c=vec3(cos(a)*r,${(TEA + 1).toFixed(1)}+v*T-7.5*T*T,sin(a)*r); l=c; len*=.45; wide=.07; } vec4 w=modelMatrix*vec4(c+vec3(0.,len*position.y,0.),1.); vec3 side=normalize(cross(mat3(modelMatrix)*vec3(0.,1.,0.),cameraPosition-w.xyz)); w.xyz+=side*position.x*max(wide,distance(cameraPosition,w.xyz)*.0007); p=w.xyz; g=vec2(position.y,smoothstep(.35,.8,uStorm-.25*seed.w)*smoothstep(0.,.12,s)*smoothstep(1.,.96,s)); if(uFling>0.) g.y=smoothstep(0.,.12,uFling)*(1.-smoothstep(1.7,2.3,uFling)); gl_Position=g.y<.01?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*w; }`,
-    fragmentShader: water.glsl + BOLT + "varying vec3 p; varying vec2 g; void main(){ float k=clamp(g.x,0.,1.); gl_FragColor=seaGlow(seaFade((mix(vec3(1.4,.75,.35),vec3(.7,.6,1.2),k)*(.35+.4*uLife)+flash(l,30.)*.8)*(1.-k)*g.y,mix(cameraPosition,p,.6))); }"})
+  const rain = new THREE.ShaderMaterial({uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: water.glsl + BOLT + /* glsl */`attribute vec4 seed; uniform float uFling; varying vec3 p,g; void main(){ float a=seed.x*6.2831853+uTurn*.75,r=mix(8.,15.8,sqrt(seed.y)),top=mix(9.,17.,uStorm),low=r>11.4?${(BASE + 2).toFixed(1)}:${TEA.toFixed(1)}; float s=fract(seed.z+uTick*(.30+.12*seed.w)),y=mix(top,low,s); vec3 c=vec3(cos(a)*r,y,sin(a)*r); l=c; float len=mix(.7,1.7,seed.w),wide=.016; if(uFling>0.){ float T=uFling,v=11.+11.*seed.w; r=9.5+(1.5+5.*seed.y)*T; c=vec3(cos(a)*r,${(TEA + 1).toFixed(1)}+v*T-7.5*T*T,sin(a)*r); l=c; wide=.10+.20*seed.y*seed.y; len=2.4*wide; } vec4 w=modelMatrix*vec4(c+vec3(0.,len*position.y,0.),1.); vec3 side=normalize(cross(mat3(modelMatrix)*vec3(0.,1.,0.),cameraPosition-w.xyz)); w.xyz+=side*position.x*max(wide,distance(cameraPosition,w.xyz)*.0007); p=w.xyz; g=vec3(position.y,smoothstep(.35,.8,uStorm-.25*seed.w)*smoothstep(0.,.12,s)*smoothstep(1.,.96,s),position.x); if(uFling>0.) g.y=smoothstep(0.,.12,uFling)*(1.-smoothstep(1.7,2.3,uFling)); gl_Position=g.y<.01?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: water.glsl + BOLT + "uniform float uFling; varying vec3 p,g; void main(){ float k=clamp(g.x,0.,1.); if(uFling>0.){ float r=length(vec2(g.z,k*2.-1.)); gl_FragColor=vec4(seaFade(mix(vec3(1.5,.42,.10),vec3(2.1,1.15,.62),smoothstep(.1,.9,k+.25*g.z)),mix(cameraPosition,p,.6)),1.)*(1.-smoothstep(.7,1.,r))*g.y; return; } gl_FragColor=seaGlow(seaFade((mix(vec3(1.4,.75,.35),vec3(.7,.6,1.2),k)*(.35+.4*uLife)+flash(l,30.)*.8)*(1.-k)*g.y,mix(cameraPosition,p,.6))); }"})
   parts.push(add(drops, rain))
 
   const still = !!reduced, LIFT = .8, LEAN = .05, LONG = 2.4, toss = own.uToss.value, ride = own.uRide.value, punch = own.uPunch.value, crown = own.uCrown.value
   let tick = 0, turn = 0, storm = .15, wait = 0, fork = 0, next = 0, quick = 0, slow = 0, loud = 0
-  let cup = 0, falling = false, idle = 9, way = 1, kicks = 0, spoon = 0, tapping = false, quiet = 9, slosh = 9, force = 0, was = 0, last = 0, big = 99, size = 0 // cup, spoon: 0 down, 1 held ready. idle, quiet, slosh, big: seconds since a kick, a snare, the cup came down, the song's big moment
+  let cup = 0, falling = false, idle = 9, way = 1, kicks = 0, spoon = 0, tapping = false, quiet = 9, slosh = 9, clink = 9, force = 0, was = 0, last = 0, big = 99, size = 0 // cup, spoon: 0 down, 1 held ready. idle, quiet, slosh, big: seconds since a kick, a snare, the cup came down, the song's big moment
   const strike = (power, where) => { wait = .5; const a = random() * TAU, r = 3 + 5 * random(), b = bolts[next++ % 3]; b.set(cos(a) * r, TEA + 1 + 12 * storm * where, sin(a) * r, power * (.4 + .8 * storm)) }
   // The cup comes down: the tea jumps and a swelling starts up the cloud
   const land = f => { cup = 0; falling = false; slosh = 0; force = f; way += 2.4; kicks++; punch.z = punch.x; punch.w = punch.y; punch.x = -.25; punch.y = .34 * f }
@@ -137,7 +137,7 @@ for (let i = s; i < ship.P.length; i++) ship.P[i] *= 1.4 }
       last = t; was = release; const draw = ss(1.9, .2, ahead)
       // ---- the storm breathes with the phrase, sinks into the cup before the big moment and stands at its full height only after it
       const usual = clamp(1.3 * (slow - .17) + 1.1 * (quick - slow) + .12 * (life - .4) - .35 * hush, 0, .82), after = big < 6 ? 1 : Math.exp((6 - big) / 4), aim = mix(mix(usual, 1, after * size), usual * .34, draw)
-      storm += (aim - storm) * Math.min(1, dt * (big < 1.5 ? 4.5 : draw > 0 ? 2.6 : aim > storm ? .55 : .3)); tick += dt * (.4 + .8 * loud); turn += dt * (.06 + .36 * storm + .5 * draw); wait -= dt; idle += dt; quiet += dt; slosh += dt
+      storm += (aim - storm) * Math.min(1, dt * (big < 1.5 ? 4.5 : draw > 0 ? 2.6 : aim > storm ? .55 : .3)); tick += dt * (.4 + .8 * loud); turn += dt * (.06 + .36 * storm + .5 * draw); wait -= dt; idle += dt; quiet += dt; slosh += dt; clink += dt
       for (const b of bolts) b.w *= Math.exp(-dt * (b.w > .8 ? 5 : 2.6)); fork *= Math.exp(-dt * 5.5)
       const held = ahead < .5 // nothing strikes in the last breath before it
       if (kick > .34 && !held) { idle = 0; if (wait <= 0 && storm > .12 && !falling) { strike(1 + 1.2 * kick, random()); if (storm > .55 && random() < .3 && fork < .02) { fork = 1; own.uFork.value.y = random() } } if (cup > .86) falling = true }
@@ -145,15 +145,15 @@ for (let i = s; i < ship.P.length; i++) ship.P[i] *= 1.4 }
       if (still) return
       // ---- held ready, however long the drums wait; down in three steps with the hit; without drums they are set down gently
       if (falling) { cup -= dt * 20; if (cup <= 0) land(.45 + .55 * loud) } else cup += (idle < 2.2 || draw > .1 ? 1 - cup : -cup) * Math.min(1, dt * (idle < 2.2 || draw > .1 ? 8 : 1.6))
-      if (tapping) { spoon -= dt * 17; if (spoon <= 0) { spoon = 0; tapping = false } } else spoon += (quiet < 2.2 || draw > .1 ? 1 - spoon : -spoon) * Math.min(1, dt * (quiet < 2.2 || draw > .1 ? 7 : 1.6))
+      if (tapping) { spoon -= dt * 17; if (spoon <= 0) { spoon = 0; tapping = false; clink = 0 } } else spoon += (quiet < 2.2 || draw > .1 ? 1 - spoon : -spoon) * Math.min(1, dt * (quiet < 2.2 || draw > .1 ? 7 : 1.6))
       punch.x += dt * 2.3; punch.z += dt * 2.3
     },
     draw() {
       own.uTick.value = tick; own.uTurn.value = turn; own.uStorm.value = storm; own.uFork.value.x = fork; if (still) return
       const reach = .5 + .5 * loud, lean = LEAN * reach * cup; ride.set(cos(way) * lean, LIFT * reach * cup + lean * 5.4, sin(way) * lean); own.uTap.value = spoon
       const leapt = big < LONG, x = leapt ? Math.max(0, big < .5 ? 1 - (1 - big / .5) ** 2 : 1 - ((big - .5) / 1.6) ** 2) : 0, small = slosh < .44 ? sin(PI * slosh / .44) * force : 0
-      if (leapt) crown.set(11.5 * size * x, 8 + Math.min(1.7, big), 3.4 * clamp(big / .6), 1.3); else crown.set(3.3 * small, 9.9, .7 * small, kicks * 2.1)
-      const u = clamp(big / LONG), up = leapt ? 4 * u * (1 - u) : 0; toss.set(13 * size * up, 7 * size * up, leapt ? TAU * ss(.05, .95, u) : 0); own.uFling.value = leapt && big > 0 ? big : 0
+      if (leapt) crown.set(11.5 * size * x, 8 + Math.min(1.7, big), 3.4 * clamp(big / .6), 1.3); else crown.set(4 * small, 9.9, .7 * small, kicks * 2.1)
+      const u = clamp(big / LONG), up = leapt ? 4 * u * (1 - u) : 0; toss.set(13 * size * up + (clink < .36 ? 1.5 * sin(PI * clink / .36) : 0), 7 * size * up, leapt ? TAU * ss(.05, .95, u) : 0); own.uFling.value = leapt && big > 0 ? big : 0
     },
     clear(x, y, z) { const r = Math.hypot(x, z), cup = Math.max(r - (12.2 + Math.min(0, y - RIM) * .32), Math.abs(y + 1.7) - 7.8), dish = Math.max(r - 17.4, Math.abs(y + 7) - 2), top = Math.max(r - mix(6, 14, clamp((y - 6) / 9)), y - TEA - 17 * storm, TEA - y), ear = Math.hypot(x - 14, y - .6, z) - 5
       const s = turn * .42 + SPOON, a = cos(s) * x + sin(s) * z, k = clamp(((a - 11.5) * 5.6 + (y - 5.6) * 7.9) / 93.8), stick = Math.hypot(a - 11.5 - 5.6 * k, y - 5.6 - 7.9 * k, cos(s) * z - sin(s) * x) - 1.6; return Math.min(cup, dish, top, ear, stick) },
