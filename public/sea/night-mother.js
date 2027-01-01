@@ -1,0 +1,89 @@
+// A silent vault, sixteen ribs meeting in a pale rosette. It breathes, draws in, holds; then it beats, lifts off us, and is the bell of a jellyfish as large as a mountain: our companion's own kind.
+// Behind her hundreds more go up through the dark. At rest she comes down over us again, and is a vault once more. One surface serves for both, and one eye travels from inside it to outside.
+import {createProfile, net} from "./night-mother-shape.js"
+import {BAKE, FLAT, SKIN_FRAG, SKIN_VERT} from "./night-mother-skin.js"
+import * as L from "./night-mother-limbs.js"
+import * as D from "./night-mother-deep.js"
+export const about = {name: "mother", says: "a silent vault draws in, beats, and lifts off us: it was the bell of a jellyfish as large as a mountain, and behind her hundreds of her kind go up through the dark"}
+const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
+const PHONE = 412 / 892, KIN = 210, MOTES = 70, NEAR_FOV = 88, FAR_FOV = 50, ELEVATION = 16 * Math.PI / 180
+
+export function create({THREE, renderer, quality, random, width, height}) {
+  const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(NEAR_FOV, width / Math.max(1, height), .01, 400), profile = createProfile(THREE), owned = []
+  const u = Object.fromEntries(Object.entries({uTime: 0, uAlive: 0, uPour: 0, uHeart: 0, uHeartGlow: 0, uGlow: 1, uDusk: 1, uCrown: 1, uRing: 2, uRingGlow: 0, uCall: 0, uCallGlow: 0, uPixel: .002, uTall: height, uAspect: 1, uEye: V3(), uRun: V3(2, 2, 2), uRunGlow: V3(), uRunAt: V3(), uAt: new THREE.Vector2(.5, .7), uSee: new THREE.Vector2(.2, .47), uFrame: new THREE.Matrix4(), uProfile: profile.texture}).map(([k, value]) => [k, {value}]))
+
+  // the lines of the skin, drawn once
+  const bake = new THREE.WebGLRenderTarget(2048, 1024, {depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, anisotropy: 4}); owned.push(bake)
+  { const m = new THREE.ShaderMaterial({vertexShader: FLAT, fragmentShader: BAKE, depthTest: false, depthWrite: false}), g = new THREE.PlaneGeometry(2, 2), s = new THREE.Scene(), was = renderer.getRenderTarget(); const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; s.add(mesh); renderer.setRenderTarget(bake); renderer.render(s, eye); renderer.setRenderTarget(was); m.dispose(); g.dispose() }
+  u.uBake = {value: bake.texture}
+
+  const add = (geometry, vertexShader, fragmentShader, order, more = {}, Kind = THREE.Mesh) => {
+    const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...u, ...more.uniforms}, side: more.side ?? THREE.DoubleSide, transparent: true, depthTest: more.depth ?? false, depthWrite: more.depth ?? false, blending: THREE.CustomBlending, blendSrc: more.cover ? THREE.SrcAlphaFactor : THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor})
+    const mesh = new Kind(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
+  const quad = new THREE.PlaneGeometry(2, 2), cloth = net(THREE, 60, 256)
+  add(quad, FLAT, D.AIR_FRAG, 0)
+  const four = n => { const a = new Float32Array(n * 4); return new THREE.InstancedBufferAttribute(a, 4) }
+  const kinGeo = new THREE.InstancedBufferGeometry(); kinGeo.index = quad.index; kinGeo.setAttribute("position", quad.attributes.position); const kinAt = four(KIN)
+  for (let i = 0; i < KIN; i++) { const stray = i < KIN * .25; kinAt.setXYZW(i, random() + random() - 1, random(), stray ? 130 - 75 * i / (KIN * .25) : 0, random()) }
+  kinGeo.setAttribute("what", kinAt); kinGeo.instanceCount = KIN; const kin = add(kinGeo, D.KIN_VERT, D.KIN_FRAG, 1)
+  add(cloth, SKIN_VERT, SKIN_FRAG, 2, {side: THREE.FrontSide, cover: true, uniforms: {uNear: {value: 1}}})
+  const organs = add(net(THREE, 110, 12, 4), L.ORGAN_VERT, L.ORGAN_FRAG, 3, {depth: true})
+  add(net(THREE, 36, 1, L.THREADS), L.THREAD_VERT, L.THREAD_FRAG, 4)
+  const vec = n => Array.from({length: n}, () => V3()), ways = {uA: {value: vec(L.ARMS)}, uB: {value: vec(L.ARMS)}, uC: {value: vec(L.ARMS)}, uD: {value: vec(L.ARMS)}, uArm: {value: Array.from({length: L.ARMS}, () => new THREE.Vector4())}}
+  const arms = add(net(THREE, 200, 12, L.ARMS), L.ARM_VERT, L.ARM_FRAG, 5, {uniforms: ways})
+  const front = add(cloth, SKIN_VERT, SKIN_FRAG, 6, {side: THREE.BackSide, cover: true, uniforms: {uNear: {value: 0}}})
+  const motes = new THREE.BufferGeometry(), moteAt = new Float32Array(MOTES * 4), zero = new Float32Array(MOTES * 3); for (let i = 0; i < moteAt.length; i++) moteAt[i] = i % 4 === 3 ? random() : random() * 2 - 1
+  motes.setAttribute("position", new THREE.BufferAttribute(zero, 3)); motes.setAttribute("what", new THREE.BufferAttribute(moteAt, 4)); add(motes, D.MOTE_VERT, D.MOTE_FRAG, 7, {}, THREE.Points)
+
+  // Where the eye ends: below her and a little to the side, so far that she is whole in the picture. The arms are laid for that eye: down both edges, the middle left free.
+  const last = new THREE.PerspectiveCamera(), C0 = V3(0, -.44, .26), C1 = V3(0, -2.3, .10), C2 = V3(), p = V3(), q = V3(); let wide = 1
+  // sideways and down in the picture (-1..1), how far from the eye, width, 1 = one of the far ones
+  const ENDS = [[-.98, -1.25, 2.3, .20, 0], [1.02, -1.3, 2.1, .18, 0], [-.72, -1.2, 3.3, .23, .15], [.78, -1.15, 3.6, .25, .15], [-1.25, -.5, 2.9, .24, .1], [1.3, -.35, 3.1, .22, .1], [-.42, -1.1, 6.2, .24, .75], [.46, -1.05, 6.6, .24, .75]]
+  const aim = (camera, target, high) => { const dy = target.y - camera.position.y, dz = camera.position.z - target.z; camera.rotation.set(Math.atan2(dy, dz) - Math.atan(high * Math.tan(camera.fov * Math.PI / 360)), 0, 0) }
+  const lay = () => {
+    const aspect = width / Math.max(1, height), tan = Math.tan(FAR_FOV * Math.PI / 360), far = Math.max(1.13 / (tan * Math.min(aspect, .62)), 3.9)
+    C2.set(0, -far * Math.sin(ELEVATION), far * Math.cos(ELEVATION)); last.fov = FAR_FOV; last.aspect = aspect; last.position.copy(C2); aim(last, p.set(0, 0, 0), .46); last.updateMatrixWorld(); wide = Math.min(1, PHONE * 1.5 / aspect)
+    u.uFrame.value.copy(last.matrixWorld); u.uSee.value.set(tan * Math.max(aspect, .4), tan); u.uAspect.value = aspect; u.uTall.value = height
+    ENDS.forEach(([x, y, d, w, dim], i) => { const a = ways.uA.value[i], b = ways.uB.value[i], c = ways.uC.value[i], e = ways.uD.value[i], turn = Math.PI / 2 - Math.sign(x) * [.7, .8, 1.35, 1.25, 1.0, 1.1, 2.5, 2.4][i]
+      a.set(Math.cos(turn) * .07, .22, Math.sin(turn) * .07); b.set(Math.cos(turn) * .42, -.75, Math.sin(turn) * .42); e.set(x * wide * tan * aspect * d, y * tan * d, -d).applyMatrix4(last.matrixWorld)
+      c.copy(b).lerp(e, .55); c.y -= .25; c.x *= 1.25; ways.uArm.value[i].set(w, i * 1.731 + .4, a.distanceTo(b) + b.distanceTo(c) + c.distanceTo(e), dim) })
+  }
+  lay()
+
+  let since = -1, home = 0, strokeAge = 9, strokeWait = 0, heartAge = 9, wave = 0, slow = 0, run = 0, wasKick = 0, wasSnare = 0, wasRelease = 0, squeeze = 0, glow = 1, drawn = 0
+  const runAge = [9, 9, 9]
+  return {scene, eye,
+    step({dt, age, music: m}) {
+      if (m.release > .05 && wasRelease <= .05) { since = 0; home = 0; strokeAge = 9; strokeWait = 0 } wasRelease = m.release
+      if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .8, m.after); home += Math.max(0, Math.min(back - home, dt / 4.5)); if (home > .995 && m.after < .01) since = -1 } }
+      const out = since < 0 ? 0 : 1 - soft(0, 1, home), fall = since < 0 ? 0 : soft(.0, 2.55, since + .12) * out, alive = since < 0 ? 0 : ease(.05, 1.5, since) * (1 - ease(.15, .85, home)), pour = since < 0 ? 0 : soft(.15, 2.9, since) * (1 - soft(0, .9, home))
+
+      // her beat: the stroke is quick, the glide long
+      strokeAge += dt; strokeWait += dt; heartAge += dt; const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick
+      if (since > 3.1 && (kick && strokeWait > 3 || strokeWait > 4.6)) strokeAge = strokeWait = 0
+      if (since < 0 && (kick && heartAge > 4.2 || heartAge > 5.2)) heartAge = 0
+      const stroke = .78 * ease(0, .62, strokeAge) * (1 - ease(.85, 2.9, strokeAge)), first = since < 0 ? 0 : (1.0 * (1 - soft(.25, 1.5, since)) - .26 * ease(.7, 1.7, since) * (1 - ease(1.9, 3.3, since))) 
+      const breath = .05 + .05 * Math.sin(age * .7) + .24 * sat(m.build) + .62 * soft(0, 1, m.gather) + .05 * ease(0, .5, heartAge) * (1 - ease(.5, 2, heartAge))
+      squeeze += ((since < 0 ? breath : mix(.06, first + stroke, out)) - squeeze) * Math.min(1, dt * 9); const draw = since < 0 ? .30 * sat(m.build) + .70 * soft(0, 1, m.gather) : 1 - ease(0, .8, since); drawn += (draw - drawn) * Math.min(1, dt * 6); profile.step(squeeze, 1 - fall, drawn)
+
+      // light that runs through her lines at single notes
+      const snare = m.hitSnare > .45 && wasSnare <= .45; wasSnare = m.hitSnare; for (let i = 0; i < 3; i++) runAge[i] += dt
+      if (since > 0 && snare && runAge[(run + 2) % 3] > .5) { runAge[run] = 0; u.uRunAt.value.setComponent(run, age * 2.4 % 6.283); run = (run + 1) % 3 }
+      for (let i = 0; i < 3; i++) { u.uRun.value.setComponent(i, runAge[i] * .62); u.uRunGlow.value.setComponent(i, .6 * ease(0, .25, runAge[i]) * (1 - ease(1, 1.9, runAge[i]))) }
+
+      slow += ((m.level ?? 0) - slow) * Math.min(1, dt * .8); wave += dt; if (strokeAge < dt * .5) wave = 0
+      glow = mix(1, .44 + .26 * slow + .08 * stroke, alive)
+      u.uTime.value = age; u.uAlive.value = alive; u.uPour.value = pour; u.uGlow.value = glow; u.uCrown.value = profile.crown; u.uDusk.value = .85 + .5 * slow + .25 * m.gather
+      u.uHeart.value = heartAge * .55; u.uHeartGlow.value = .8 * ease(0, .5, heartAge) * (1 - ease(1.2, 2.3, heartAge)) * (since < 0 ? 1 : 0); u.uRing.value = .05 + strokeAge * .30; u.uRingGlow.value = ease(.1, .6, strokeAge) * (1 - ease(1.8, 3.2, strokeAge))
+      u.uCall.value = 6 + wave * 20; u.uCallGlow.value = 1 - ease(3, 5, wave)
+
+      // the eye: first straight down out of her, then out to the side; the rosette keeps its place in the picture all the while
+      const k = fall, sway = alive * .22 * Math.sin(age * .11), n = 1 - k; C0.y = profile.rim + .09 + .20 * drawn; C0.z = .28 * Math.min(1, profile.rimRadius); p.copy(C0).multiplyScalar(n * n).addScaledVector(C1, 2 * n * k).addScaledVector(C2, k * k)
+      const late = since > 0 ? ease(2, 14, since) * out : 0; p.z -= .22 * late; p.x += sway * k; p.y -= .10 * stroke * k + .05 * late; p.x += .03 * Math.sin(age * .09) * n; eye.position.copy(p)
+      eye.fov = mix(NEAR_FOV, FAR_FOV, ease(.1, 1, k)); eye.aspect = width / Math.max(1, height); eye.updateProjectionMatrix(); q.set(0, mix(profile.crown, 0, k), 0); aim(eye, q, mix(.50, .46, k)); eye.rotation.y = Math.atan2(p.x, p.z + 1e-3) * k * .9; eye.rotation.z = .10 * Math.sin(age * .05) * n - .06 * k * Math.sin(age * .13 + 1)
+      eye.updateMatrixWorld(); u.uEye.value.copy(p); u.uPixel.value = Math.tan(eye.fov * Math.PI / 360) * 2 / height; q.set(0, 0, 0).project(eye); u.uAt.value.set(q.x * .5 + .5, q.y * .5 + .5)
+      kin.visible = front.visible = alive > .04; arms.visible = pour > .002; organs.visible = true
+    },
+    resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); lay() },
+    dispose() { for (const o of new Set(owned)) o.dispose(); profile.dispose(); quad.dispose() }}
+}
