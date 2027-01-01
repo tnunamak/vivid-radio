@@ -29,7 +29,7 @@ export function create({THREE, random, seed, width, height, plan}) {
   put(grid(40, SEGS - 1, -GIRTH / 2, GIRTH / 2, BACK, BACK + STEP * (SEGS - 1.01)), shade(GROUND, {side: THREE.DoubleSide}))
   { const at = []; for (let l = 0; l < LANES; l++) for (let j = -1; j < 24; j++) at.push(-GIRTH / 2 + l * GIRTH / LANES, j, 0); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(at.length), 3)); g.setAttribute("iA", new THREE.BufferAttribute(new Float32Array(at), 3)); put(g, shade(LAMPS, {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}), 4, THREE.Points) }
   // the bridge and the one on it
-  const START = 30, spans = bridge(THREE).map(([a, g]) => { let x = a + SHIFT * R; while (x < -GIRTH / 2) x += GIRTH; return put(g, shade(IRON, {side: THREE.DoubleSide}, {uAt: {value: new THREE.Vector2(x, START + SPAN)}})) })
+  const START = 62, spans = bridge(THREE).map(([a, g]) => { let x = a + SHIFT * R; while (x < -GIRTH / 2) x += GIRTH; return put(g, shade(IRON, {side: THREE.DoubleSide}, {uAt: {value: new THREE.Vector2(x, START + SPAN)}})) })
   const who = put(person(THREE), shade(BODY, {side: THREE.DoubleSide}), 1)
   { const a = [], b = []; for (let i = 0; i < 20; i++) { const lane = -GIRTH / 2 + Math.floor(rnd() * LANES) * GIRTH / LANES, s = Math.floor(rnd() * 16) * PITCH + 4 + rnd() * 6, h = 8 + rnd() * 2.5, n = 4; a.push(lane, s, h + .05, .14); b.push(9, rnd(), 1, 0); for (let j = 0; j < n; j++) { a.push(lane + (j - (n - 1) / 2) * 2, s, h, 2 + rnd() * 1.3); b.push(1.3 + rnd() * .4, rnd(), 0, 0) } } put(sown(grid(2, 3, -.5, .5, 0, 1, new THREE.InstancedBufferGeometry()), {iA: [4, a], iB: [4, b]}), shade(WASH, {side: THREE.DoubleSide})) }
   { const a = []; for (let i = 0; i < 30; i++) a.push((rnd() - .5) * GIRTH * .94, rnd() * PITCH * 14, .7 + rnd() * .6, rnd()); put(sown(grid(2, 10, -1, 1, 0, 1, new THREE.InstancedBufferGeometry()), {iA: [4, a]}), shade(SMOKE, VEIL), 6) }
@@ -59,7 +59,7 @@ export function create({THREE, random, seed, width, height, plan}) {
   const spot = new THREE.Vector3(), goal = new THREE.Vector3(), gaze = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
   const frame = (w, h) => { eye.aspect = w / Math.max(1, h); eye.fov = eye.aspect > 1 ? 52 : 60; eye.updateProjectionMatrix(); u.uPx.value = h / 2 / Math.tan(eye.fov * Math.PI / 360) }
   const step = ({dt, music: m}) => { dt = Math.min(.05, Math.max(0, dt || 0)); T += dt; const full = sat(m.after), on = m.release > .15
-    low += (sat(m.low) - low) * Math.min(1, dt * 2.5); glow += (full - glow) * Math.min(1, dt * .8); lit += (.46 + .14 * sat(m.level) + .22 * full - lit) * Math.min(1, dt * .9)
+    low += (sat(m.low) - low) * Math.min(1, dt * 2.5); glow += (full - glow) * Math.min(1, dt * .8); lit += (.36 + .14 * sat(m.level) + .22 * full - lit) * Math.min(1, dt * .9)
     if (on && !was && since < 0) { since = 0; tipFrom = turned } was = on
     if (since < 0) { push += (sat(m.hitKick) * .020 - push * 1.4) * Math.min(1, dt * 3); turned = Math.min(-TIP + .05, turned + (.0022 + push * .5) * dt * (less ? .5 : 1)) } else { since += dt; turned = mix(tipFrom, 0, ease(since / 3.7)) }
     // the quiet glide runs out by itself, so the bridge stands at the same place whenever the release comes

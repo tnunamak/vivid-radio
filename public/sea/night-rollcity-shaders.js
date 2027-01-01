@@ -6,7 +6,7 @@ export const SEGS = 128, BACK = -100, STEP = 12.5, BANDS = 7
 const AIR = `
 uniform vec3 uFar; uniform float uOpen,uT,uGlow;
 vec3 air(vec3 d){ float g=dot(d,uFar), up=d.y;
- vec3 shut=mix(vec3(.026,.020,.066),vec3(.105,.058,.150),smoothstep(.55,.95,g)); shut=mix(shut,vec3(.27,.135,.19),smoothstep(.93,.985,g)); shut=mix(shut,vec3(.68,.40,.31),smoothstep(.976,1.,g));
+ vec3 shut=mix(vec3(.026,.020,.066),vec3(.105,.058,.150),smoothstep(.55,.95,g)); shut=mix(shut,vec3(.19,.100,.165),smoothstep(.92,.985,g)); shut=mix(shut,vec3(.40,.235,.215),smoothstep(.978,.9985,g));
  vec3 wide=mix(vec3(.018,.015,.055),vec3(.062,.044,.140),smoothstep(-.55,.05,up)); wide=mix(wide,vec3(.155,.085,.185),smoothstep(.72,.99,g)); wide+=vec3(.50,.25,.14)*pow(max(0.,g),90.); wide=mix(wide,vec3(.030,.026,.095),smoothstep(.22,.8,up)*.85);
  return mix(shut,wide,uOpen)*(1.+.25*uGlow); }
 vec3 mist(vec3 c,vec3 p){ float d=length(p); float h=1.-exp(-pow(d/mix(345.,1150.,uOpen),mix(1.9,1.5,uOpen))); return mix(c,air(p/max(d,1e-3)),h); }
@@ -49,8 +49,8 @@ void main(){ float kind=floor(vKind+.5), dist=length(vP), quiet=calm(vS); float 
  if(kind==0.||kind==3.||kind==5.){ vec2 q=fract(vUv), id=floor(vUv); float a; if(kind==5.){ q=vUv; id=vec2(9.); }
   if(kind==3.){ vec2 z=vec2(q.x-.5,q.y); float top=.52; a=z.y<top?smoothstep(.36+w.x,.36-w.x,abs(z.x)):smoothstep(.36+w.x,.36-w.x,length(vec2(z.x,(z.y-top)*1.05))); }
   else { vec2 z=abs(q-vec2(.5,.52)); vec2 half_=kind==5.?vec2(.42,.42):vec2(.20,.29); a=smoothstep(half_.x+w.x,half_.x-w.x,z.x)*smoothstep(half_.y+w.y,half_.y-w.y,z.y); }
-  a=mix(kind==3.?.5:.22,a,seen); float h=hash(id+floor(who*913.)*vec2(1.,7.)+vLit.w*3.), part=uLit*(1.-.72*quiet); float on=mix(part,smoothstep(h-.04,h+.04,part),seen);
-  body=mix(body,vec3(.035,.026,.060),a*.85); glow=mix(vec3(1.9,.72,.19),vec3(2.5,1.25,.48),fract(h*5.7))*a*on*(kind==3.?.62:1.)*(.75+.35*uLow)*(1.-.35*quiet); }
+  a=mix(kind==3.?.5:.22,a,seen); float h=hash(id+floor(who*913.)*vec2(1.,7.)+vLit.w*3.), part=uLit*(1.-.72*quiet)*mix(1.,.55,smoothstep(120.,420.,dist)); float on=mix(part,smoothstep(h-.04,h+.04,part),seen);
+  body=mix(body,vec3(.035,.026,.060),a*.85); glow=mix(vec3(1.9,.72,.19),vec3(2.5,1.25,.48),fract(h*5.7))*a*on*(kind==3.?.62:1.)*(.75+.35*uLow)*(1.-.35*quiet)*mix(1.,.55,smoothstep(150.,600.,dist)*(1.-.6*uOpen)); }
  if(kind==6.) glow=vec3(3.2,1.7,.62);
  float near=mix(.42,1.,smoothstep(60.,330.,dist));
  vec3 lit=key*vLit.x*near*(1.-.55*quiet)+sky*(.25+.95*vLit.y)*mix(.55,1.,vLit.z)*(1.-.42*quiet);
@@ -58,7 +58,7 @@ void main(){ float kind=floor(vKind+.5), dist=length(vP), quiet=calm(vS); float 
 export const GROUND = [WAY + `varying vec3 vP; varying vec2 vQ,vS; varying float vUp;
 void main(){ vec3 C,T,N,X,U; float k,W; way(position.y,C,T,N,k,W); vP=curl(position.x,0.,C,T,N,k,W,X,U)-cameraPosition; vQ=vec2(position.x,position.y+uS); gl_Position=projectionMatrix*viewMatrix*vec4(vP+cameraPosition,1.); vS=gl_Position.xy/max(.01,gl_Position.w); }`, AIR + `
 varying vec3 vP; varying vec2 vQ,vS; uniform float uLow;
-void main(){ float block=${f(GIRTH / LANES)}, l=abs(fract(vQ.x/block+.5)-.5)*block, q=calm(vS); vec3 c; if(gl_FrontFacing){ float lane=smoothstep(2.9,1.6,l), pool=exp(-pow((fract(vQ.y/27.)-.5)*27./6.,2.)); c=vec3(.030,.021,.046)+lane*vec3(.030,.018,.030)+vec3(.40,.145,.045)*lane*(.10+.90*pool)*(.5+.4*uLow)*(1.-.65*q); }
+void main(){ float block=${f(GIRTH / LANES)}, l=abs(fract(vQ.x/block+.5)-.5)*block, q=calm(vS); vec3 c; if(gl_FrontFacing){ float lane=smoothstep(2.9,1.6,l), pool=exp(-pow((fract(vQ.y/27.)-.5)*27./6.,2.)); c=vec3(.030,.021,.046)+lane*vec3(.030,.018,.030)+vec3(.40,.145,.045)*lane*(.10+.90*pool)*(.5+.4*uLow)*(1.-.65*q)*(1.-.75*smoothstep(90.,380.,length(vP))); }
  else { float rib=smoothstep(.44,.5,abs(fract(vQ.y/27.)-.5)); c=mix(vec3(.050,.034,.072),vec3(.10,.055,.085),rib); }
  gl_FragColor=vec4(mist(c,vP),1.); }`]
 // the far towns: the same houses on ways that are made once; each way hangs in the air by a matrix of its own
@@ -96,4 +96,4 @@ vec3 at(float y,float s){ vec3 C,T,N,X,U; float k,W; way(s+y*y*26.,C,T,N,k,W); r
 void main(){ float s=mod(iA.y-uS+10.,${f(27 * 14)})-10., y=position.y; vec3 o=at(y,s), d=at(min(1.,y+.04),s)-at(max(0.,y-.04),s), v=normalize(o-cameraPosition), side=normalize(cross(d,v)+1e-4); vP=o+side*position.x*(.5+4.2*y)*iA.z-cameraPosition; vQ=vec2(position.x,y*3.-uT*.22+iA.w*9.); vA=smoothstep(0.,.12,y)*(1.-smoothstep(.55,1.,y))*smoothstep(25.,80.,s); gl_Position=projectionMatrix*viewMatrix*vec4(vP+cameraPosition,1.); }`, AIR + `varying vec2 vQ; varying vec3 vP; varying float vA; void main(){ float e=1.-vQ.x*vQ.x; float a=vA*e*e*(.45+.55*noise(vQ*vec2(2.,2.6)))*.24; vec3 c=mist(vec3(.34,.22,.33),vP); gl_FragColor=vec4(c*a,a); }`]
 export const THREAD = [WAY + `uniform float uT,uOpen; varying vec2 vQ; varying vec3 vP; 
 void main(){ vec3 C,T,N; float k,W; way(position.y,C,T,N,k,W); vec3 o=C+vec3(0.,2.,0.)+vec3(sin(position.y*.021+uT*.05)*3.,sin(position.y*.033-uT*.04)*2.,0.), v=normalize(o-cameraPosition), side=normalize(cross(T,v)); vP=o+side*position.x*(5.+2.*sin(position.y*.05+uT*.06))-cameraPosition; vQ=vec2(position.x,(position.y+uS)*.03); gl_Position=projectionMatrix*viewMatrix*vec4(vP+cameraPosition,1.); }`, AIR + `varying vec2 vQ; varying vec3 vP; void main(){ float e=1.-vQ.x*vQ.x, n=noise(vec2(vQ.x*1.4+uT*.03,vQ.y-uT*.02)), d=length(vP); float a=e*e*smoothstep(.15,.75,n+.25*e)*.42*smoothstep(50.,120.,d)*(1.-uOpen); vec3 c=mist(vec3(.50,.31,.38),vP)*1.12; gl_FragColor=vec4(c*a,a); }`]
-export const LAMPS = [WAY + `attribute vec3 iA; uniform float uPx,uLow; varying float vA; void main(){ vec3 C,T,N,X,U; float k,W, s=iA.y*27.-mod(uS,27.)+13.5; way(s,C,T,N,k,W); vec3 o=curl(iA.x,3.6,C,T,N,k,W,X,U); gl_Position=projectionMatrix*viewMatrix*vec4(o,1.); float d=length(o-cameraPosition), px=uPx*2.6/d; vec2 q=gl_Position.xy/max(.01,gl_Position.w); gl_PointSize=clamp(px,2.,40.); vA=min(1.,px*px/4.)*(.55+.3*uLow)*exp(-d/420.)*(1.-.7*smoothstep(.05,-.4,q.y)); }`, `varying float vA; void main(){ vec2 p=gl_PointCoord*2.-1.; float r=dot(p,p); gl_FragColor=vec4(vec3(2.4,1.02,.30)*(exp(-r*16.)+.13*exp(-r*3.)*(1.-r))*vA*step(r,1.),0.); }`]
+export const LAMPS = [WAY + `attribute vec3 iA; uniform float uPx,uLow; varying float vA; void main(){ vec3 C,T,N,X,U; float k,W, s=iA.y*27.-mod(uS,27.)+13.5; way(s,C,T,N,k,W); vec3 o=curl(iA.x,3.6,C,T,N,k,W,X,U); gl_Position=projectionMatrix*viewMatrix*vec4(o,1.); float d=length(o-cameraPosition), px=uPx*2.6/d; vec2 q=gl_Position.xy/max(.01,gl_Position.w); gl_PointSize=clamp(px,2.,40.); vA=min(1.,px*px/4.)*(.55+.3*uLow)*exp(-d/170.)*(1.-.7*smoothstep(.05,-.4,q.y)); }`, `varying float vA; void main(){ vec2 p=gl_PointCoord*2.-1.; float r=dot(p,p); gl_FragColor=vec4(vec3(2.4,1.02,.30)*(exp(-r*16.)+.13*exp(-r*3.)*(1.-r))*vA*step(r,1.),0.); }`]
