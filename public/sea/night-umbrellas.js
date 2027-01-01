@@ -4,14 +4,14 @@ import {SQUARE, cityPlan, streets, houseGeometry, leafGeometry, LEAF_V, LEAF_F, 
 import {canopyGeometry, personGeometry, dogGeometry, CANOPY_V, CANOPY_F, PERSON_V, PERSON_F, DOG_V, SHADE_V, SHADE_F} from "./night-umbrellas-crowd.js"
 export const about = {name: "umbrellas", says: "one red umbrella lifts off a rainy square, all the others turn to coloured silk and rise after it, and the city below is a flower of light"}
 const sat = x => x > 0 ? x < 1 ? x : 1 : 0, mix = (a, b, k) => a + (b - a) * k, ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }
-const TILT0 = 30 * Math.PI / 180, TILT1 = 23 * Math.PI / 180, FOV = 56, TAN = Math.tan(FOV * Math.PI / 360), LOW = 18.5
-// deep rose, saffron, petrol, plum, ivory
-const SILK = [[.86, .07, .22], [.95, .42, .035], [.02, .36, .42], [.38, .06, .46], [.86, .66, .42]]
+const TILT0 = 44 * Math.PI / 180, TILT1 = 50 * Math.PI / 180, FOV = 56, TAN = Math.tan(FOV * Math.PI / 360), LOW = 16.5
+// deep rose, saffron, wine, honey, ivory
+const SILK = [[.80, .09, .20], [.95, .46, .07], [.46, .04, .16], [.92, .58, .22], [.86, .68, .46]]
 
 export function* create({THREE, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .8, 4000), things = []
-  const v = x => ({value: x}), lamps = [[-3.9, -5.2, 1], [4.2, -1.8, 1], [-4.3, 4.4, .9], [4.4, 8.6, .7], [1.9, -12.8, .8], [13, -7, 1], [-13.5, -2, 1], [13.5, 7, .9]]
-  const u = {uTime: v(0), uUp: v(0), uFar: v(0), uHigh: v(0), uNear: v(1), uFog: v(.004), uRim: v(260), uHaze: v(new THREE.Vector3(.016, .012, .040)), uOpen: v(0), uLow: v(0), uDrops: v(1), uPix: v(.001), uBreath: v(0), uRed: v(new THREE.Vector3(0, 0, 1)), uWalk: v(0), 
+  const v = x => ({value: x}), lamps = [[-3.9, -5.2, 1], [4.2, -1.8, 1], [-5.3, 5.4, .30], [5.4, 9.6, .22], [1.9, -12.8, .8], [13, -7, 1], [-13.5, -2, 1], [13.5, 7, .9]]
+  const u = {uTime: v(0), uUp: v(0), uBloom: v(0), uFar: v(0), uHigh: v(0), uNear: v(1), uFog: v(.004), uRim: v(260), uHaze: v(new THREE.Vector3(.017, .016, .052)), uOpen: v(0), uLow: v(0), uDrops: v(1), uPix: v(.001), uBreath: v(0), uRed: v(new THREE.Vector3(0, 0, 1)), uWalk: v(0), 
     uLamp: v(lamps.map(l => new THREE.Vector3(...l))), uEyeAt: v(new THREE.Vector3()), uWind: v(new THREE.Vector3(.10, -1, .05).normalize()), uRun: v(0), uLong: v(.5), uStill: v(0), uThick: v(.2), uRainTone: v(new THREE.Vector3(.5, .62, 1))}
   const add = (g, vs, fs, order, more = {}) => { const m = new THREE.ShaderMaterial({uniforms: u, vertexShader: vs, fragmentShader: fs, toneMapped: false, ...more}), mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); things.push(g, m); return mesh }
   const light = {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}
@@ -22,11 +22,11 @@ export function* create({THREE, random, width, height}) {
   add(ways, STREET_V("1.6"), STREET_F, 1, {...light, side: THREE.DoubleSide}); yield "leaves"; add(yield* houseGeometry(THREE, plan.houses), HOUSE_V, HOUSE_F, .1, {transparent: true, blending: THREE.NoBlending}); add(ways, STREET_V("2.9"), MIST_F, 4, {...light, depthTest: false, side: THREE.DoubleSide})
 
   yield "city" // ---- who is there. The first is the red one; 78 more on the square, then those who rise out of the streets far below
-  const ON = 79, ALL = 110, people = []
+  const ON = 79, ALL = 250, people = []
   for (let i = 0; i < ALL; i++) { if (i === 55) yield "people"; const near = i < ON, red = i === 0, silk = SILK[Math.floor(random() * 5)], tone = .85 + random() * .3, child = near && !red && i % 11 === 4
     let x = (random() - .5) * 38, z = (random() - .5) * 38; if (near && !red) { const k = i - 1; x = ((k % 9) - 4 + random() * .7 - .35) * 4; z = (Math.floor(k / 9) - 4 + random() * .8 - .4) * 4.1 }
     if (!near) { const a = random() * 6.283, r = 24 + random() * 130; x = Math.cos(a) * r; z = Math.sin(a) * r } if (red) { x = .15; z = .3 }
-    const q = near ? (i - .5) / (ON - 1) : random(), far = near ? 12.5 * Math.pow(8.5, Math.pow((i * .618 + .3) % 1, .80)) : 70 * Math.pow(5, random()), turn = 2.15 * Math.log(far / 9) + (i % 2) * Math.PI + (random() - .5) * .5 + .4
+    const q = near ? (i - .5) / (ON - 1) : random(), far = near ? 38 * Math.pow(5, Math.pow((i * .618 + .3) % 1, .80)) : 90 * Math.pow(4, random()), turn = 2.15 * Math.log(far / 9) + (i % 2) * Math.PI + (random() - .5) * .5 + .4
     people.push({red, near, x, z, vx: 0, vz: 0, head: random() < .72 ? (random() < .5 ? 0 : Math.PI) + (random() - .5) * .5 : (random() < .5 ? 1 : -1) * Math.PI / 2 + (random() - .5) * .5, pace: red ? 0 : .7 + random() * .5, size: child ? .66 : .94 + random() * .14, seed: red ? 2.2 : random() * .99, far, turn, wide: (random() - .5), late: 0, yaw: random() * 6.28, spin: (random() - .5) * .5, out: .1 + .75 * random(), who: red ? 4 : child ? 1 : near ? [1, 0, 2, 0, 1, 0, 3][i % 7] : 0, dog: near && (i % 13 === 5), col: red ? [1.05, .022, .030] : silk.map(c => c * tone), pat: red ? 2.5 : Math.floor(random() * 5) + .5, lit: 0, hand: [0, 0, 0], sx: 0, sy: 0, d: 20}) }
   yield "people"; for (const p of people) p.late = p.red ? 0 : p.near ? .28 + Math.hypot(p.x, p.z) / 24 + random() * .12 : .5 + random() * 1.3
   // each finds its own place on the winding path, not in front of another and not before the flower's heart
@@ -42,16 +42,16 @@ export function* create({THREE, random, width, height}) {
   yield "people"; add(nearSet(canopyGeometry(THREE, 32, 5)), CANOPY_V, CANOPY_F, 6, both); add(farSet(canopyGeometry(THREE, 16, 3)), CANOPY_V, CANOPY_F, 6, both)
 
   yield "umbrellas"; const drops = 900, one = new THREE.PlaneGeometry(2, 2), rain = new THREE.InstancedBufferGeometry(); rain.index = one.index; rain.setAttribute("position", one.attributes.position); rain.setAttribute("aDrop", new THREE.InstancedBufferAttribute(Float32Array.from({length: drops * 4}, () => random()), 4)); rain.instanceCount = drops
-  const bulb = new THREE.InstancedBufferGeometry(); bulb.index = one.index; bulb.setAttribute("position", one.attributes.position); bulb.setAttribute("aLamp", new THREE.InstancedBufferAttribute(new Float32Array(lamps.flatMap(l => [l[0], 4.2, l[1], l[2]])), 4)); bulb.instanceCount = lamps.length; add(bulb, LAMP_V, LAMP_F, 7, light)
+  const bulb = new THREE.InstancedBufferGeometry(); bulb.index = one.index; bulb.setAttribute("position", one.attributes.position); bulb.setAttribute("aLamp", new THREE.InstancedBufferAttribute(new Float32Array([...lamps.map(l => [l[0], 4.2, l[1], l[2]]), [0, 16, 0, -.55]].flat()), 4)); bulb.instanceCount = lamps.length + 1; add(bulb, LAMP_V, LAMP_F, 7, light)
   add(rain, RAIN_V, RAIN_F, 8, {...light, side: THREE.DoubleSide})
 
   let T = 0, clock = -1, risen = 0, rest = 0, low = 0, hush = 0, walk = 0, rainGo = -15, aspect = width / Math.max(1, height), high = LOW, tall = height, build = 0
   const fwd = new THREE.Vector3(), up = new THREE.Vector3(), at = new THREE.Vector3()
-  const place = () => { const k = clock < 0 ? 0 : clock, lift = ease(.15, 3.3, k), sm = lift * lift * (3 - 2 * lift) * .35 + lift * .65; let top = Math.log(LOW * (1 - .05 * build)); top = mix(top, Math.log(1180), sm) + .022 * Math.max(0, k - 2.4); top = mix(top, Math.log(820), rest * .8); high = Math.exp(top)
-    const tilt = mix(TILT0, TILT1, lift), aim = tilt + Math.atan(mix(.15, .36, lift) * TAN), sway = .05 * Math.sin(T * .13) * lift
+  const place = () => { const k = clock < 0 ? 0 : clock, lift = ease(.15, 3.3, k), sm = lift * lift * (3 - 2 * lift) * .35 + lift * .65; let top = Math.log(LOW * (1 - .05 * build)); top = mix(top, Math.log(480), sm) + .022 * Math.max(0, k - 2.4); top = mix(top, Math.log(390), rest * .8); high = Math.exp(top)
+    const tilt = mix(TILT0, TILT1, lift), aim = tilt + Math.atan(mix(.15, .30, lift) * TAN), sway = .05 * Math.sin(T * .13) * lift
     at.set(Math.sin(sway) * high * .5, high, Math.tan(aim) * high); fwd.set(-Math.sin(sway) * .30, -Math.cos(tilt), -Math.sin(tilt)).normalize(); up.set(Math.sin(T * .09) * .05 * lift, Math.sin(tilt), -Math.cos(tilt)).normalize()
     eye.position.copy(at); eye.up.copy(up); eye.lookAt(at.x + fwd.x, at.y + fwd.y, at.z + fwd.z); eye.updateMatrixWorld()
-    u.uUp.value = ease(Math.log(30), Math.log(120), top); u.uHigh.value = ease(Math.log(400), Math.log(1200), top); u.uFar.value = ease(Math.log(110), Math.log(620), top); u.uNear.value = 1 - ease(Math.log(60), Math.log(150), top); u.uFog.value = mix(.0045, .00012, ease(.2, 2, k)); u.uRim.value = mix(400, 560, ease(1, 8, k)); u.uOpen.value = ease(.6, 3.1, k) * 430 + Math.max(0, k - 3) * 22; u.uPix.value = 2 * TAN / tall; u.uEyeAt.value.copy(at) }
+    u.uUp.value = ease(Math.log(30), Math.log(120), top); u.uHigh.value = ease(Math.log(200), Math.log(560), top); u.uFar.value = ease(Math.log(90), Math.log(330), top); u.uNear.value = 1 - ease(Math.log(60), Math.log(150), top); u.uFog.value = mix(.0135, .00012, ease(.3, 2.2, k)); u.uRim.value = mix(400, 760, ease(.6, 2.6, k)); u.uOpen.value = ease(.6, 3.1, k) * 540 + Math.max(0, k - 3) * 22; u.uBloom.value = ease(.5, 3, k) * (1 + .02 * Math.sin(T * .5) + .05 * low) * (1 - .45 * rest); u.uPix.value = 2 * TAN / tall; u.uEyeAt.value.copy(at) }
 
   const crowd = dt => { const go = (1 - hush) * (clock < 0 ? 1 : 0); walk += dt * go; u.uWalk.value = walk
     if (clock < .9) for (let i = 1; i < ON; i++) { const p = people[i]; let x = Math.sin(p.head) * p.pace, z = Math.cos(p.head) * p.pace
@@ -66,7 +66,7 @@ export function* create({THREE, random, width, height}) {
       // in the air: on a wide winding path that comes up out of the flower's heart and leaves past us on both sides
       let d, sx, sy; const t = k - 3
       if (p.red) { d = 18 * Math.exp(.055 * (k > 1 ? k - 1 : 0) + .35 * rest); sx = .010 + .030 * Math.sin(T * .31) ; sy = .315 + .012 * Math.sin(T * .43) - .012 * Math.max(0, Math.min(6, t)) }
-      else { d = p.far * Math.exp(-.085 * t + .9 * rest * (1 + p.out)); const a = p.turn + .05 * t + .03 * Math.sin(T * .3 + p.seed * 9), w = 3.3 / d + .185 + .07 * p.wide; sx = Math.cos(a) * w * .84 * Math.min(1.7, wide); sy = .17 + Math.sin(a) * w * 1.15 + Math.max(0, Math.sin(a)) * 42 / (d * d); if (sy < -.02) { const q = Math.min(1, (-.02 - sy) * 6); sx += (sx < 0 ? -1 : 1) * q * Math.max(0, .225 + .08 * (p.wide + .3) + .2 / d - Math.abs(sx)) } }
+      else { d = p.far * Math.exp(-.05 * t + .9 * rest * (1 + p.out)); const a = p.turn + .05 * t + .03 * Math.sin(T * .3 + p.seed * 9), w = 3.3 / d + .185 + .07 * p.wide; sx = Math.cos(a) * w * .84 * Math.min(1.7, wide); sy = .17 + Math.sin(a) * w * 1.15 + Math.max(0, Math.sin(a)) * 42 / (d * d); if (sy < -.02) { const q = Math.min(1, (-.02 - sy) * 6); sx += (sx < 0 ? -1 : 1) * q * Math.max(0, .225 + .08 * (p.wide + .3) + .2 / d - Math.abs(sx)) } }
       const D = Math.exp(mix(Math.log(Math.max(1, gd)), Math.log(Math.max(.05, d)), s)), X = mix(gsx, sx, s) * D, Y = mix(gsy, sy, s) * D; p.sx = X / D; p.sy = Y / D; p.d = D
       p.hand[0] = at.x + e[0] * X + e[4] * Y - e[8] * D; p.hand[1] = at.y + e[1] * X + e[5] * Y - e[9] * D; p.hand[2] = at.z + e[2] * X + e[6] * Y - e[10] * D; p.fly = fly
       p.lit = p.red ? 1 : ease(p.late - .05, p.late + .9, k) * (clock < 0 ? 0 : 1) * (1 - ease(p.out, p.out + .18, rest)); p.open = clock < 0 ? 0 : ease(p.late, p.late + 1.1, k) * (1 - .6 * rest) }
