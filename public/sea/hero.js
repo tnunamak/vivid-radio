@@ -67,7 +67,7 @@ void main(){
   gel=mix(gel,mix(vec3(.55,.4,.8),vec3(1.,.44,.16),uWarm),smoothstep(.5,.0,s)*.6);
   mediump vec3 pig=mix(gel,flame,g.x*.88); pig=mix(pig,gold,g.y*.42*(1.-g.x*.5)); pig*=.82+.36*g.z;
   // the crown wears a star, so that from above it is not one plain dome
-  float star=.235+.06*cos(a2*8.)+.022*cos(a2*16.),crown=smoothstep(star+.012+fw,star-.012-fw,s2),line=exp(-pow((s2-star)/(.010+fw),2.)),pip=smoothstep(.052+fw,.036-fw,s2);
+  float star=.235+.06*cos(a2*8.)+.022*cos(a2*16.),crown=smoothstep(star+.012+fw,star-.012-fw,s2),line=exp(-pow(abs((s2-star)/(.010+fw)),2.)),pip=smoothstep(.052+fw,.036-fw,s2);
   mediump vec3 wine=mix(vec3(.20,.05,.42),vec3(.42,.008,.12),uWarm); pig=mix(pig,wine*(.75+.5*g.z),crown*.82*(1.-pip)); pig=mix(pig,gold,line*.75+pip*.6); gel=mix(gel,wine,crown*.9*(1.-pip));
   mediump float dens=crown*7.*(1.-pip)+line*4.+(mix(1.1,2.7,smoothstep(.12,.6,s))+2.2*out1+g.x*11.+g.y*3.+(g.z-.5)*1.6+g.w*1.4*(.3+vW.y))*(1.+lappet*2.2)*(1.+1.3*uPale*smoothstep(.05,.4,s));
   float tau=path*dens;
@@ -154,7 +154,7 @@ void main(){
 }`
 
 // The rim lamps answer kick and snare. hitSwell stays on through a whole chorus, so it is only a glow under the hits.
-export const answer = (hits, m, dt) => { const hit = Math.max(m.hitKick, m.hitSnare * .8); return hits + (Math.min(1, Math.max(hit, m.hitSwell * .1)) - hits) * dt * (hit > hits ? 14 : 4.5) }
+export const answer = (hits, m, dt) => { const finite = x => Number.isFinite(x) ? x : 0, hit = Math.max(finite(m.hitKick), finite(m.hitSnare) * .8); hits = finite(hits); dt = finite(dt); return hits + (Math.min(1, Math.max(hit, finite(m.hitSwell) * .1)) - hits) * dt * (hit > hits ? 14 : 4.5) }
 
 export function create(ctx) {
   const {THREE, water, quality, renderer, post, camera, random} = ctx, detail = quality.detail, strong = quality.name === "strong"

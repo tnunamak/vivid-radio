@@ -47,15 +47,16 @@ vec2 sparkAt(float late){return texelFetch(uSong,ivec2(int(mod(uSongHead-floor(c
 float placeOf(vec3 p,float turn){return .5+.5*sin(dot(p,vec3(.23,.17,-.20))+2.1*sin(dot(p,vec3(-.09,.14,.11))+turn*2.)+turn*6.2831853);} // wide soft patches
 `
 const WAKE = /* glsl */`
+float awayHere; // metres from the lead: wakeAt measures it, and seaLit, at the same place, takes its answer
 mediump float wakeAt(vec3 p){
-  float w=wakePlain(p),r=distance(p,uHeroPos); if(uCarry<=0.)return w; vec4 s=songAt(lateBy(r)); float far=smoothstep(2.,7.,r);
+  float w=wakePlain(p),r=awayHere=distance(p,uHeroPos); if(uCarry<=0.)return w; vec4 s=songAt(lateBy(r)); float far=smoothstep(2.,7.,r);
   w+=(1.-w)*.34*s.y*smoothstep(.35,.8,placeOf(p,.3))*far;
   return clamp(w*(1.-.28*max(s.w,max(s.z,0.)*.8)*far),0.,1.);
 }
 `
 const LIGHT = /* glsl */`
 Lit seaLit(vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao){
-  Lit c=seaLitPlain(N,V,p,thin,ao); float r=distance(p,uHeroPos),far=smoothstep(2.,7.,r)*uCarry; if(far<=0.)return c;
+  Lit c=seaLitPlain(N,V,p,thin,ao); float r=awayHere,far=smoothstep(2.,7.,r)*uCarry; if(far<=0.)return c;
   float late=lateBy(r),graze=1.-min(abs(dot(N,V)),1.),edge=graze*graze*(.3+.7*graze); vec4 s=songAt(late); vec2 k=sparkAt(late);
   c.glow+=mix(uShallow,uSunColor,.55)*edge*k.x*smoothstep(.62,.92,placeOf(p*1.7,k.y))*.85*ao*far*(1.-.6*uPale);     // snare
   c.sung+=thin*s.y*smoothstep(.35,.8,placeOf(p,.3))*.30*far;                                        // singing, through petals

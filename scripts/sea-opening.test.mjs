@@ -9,7 +9,7 @@ import express from "express"
 import {chromium} from "playwright-core"
 import player from "../player-page.js"
 import {createPace} from "../public/sea/pace.js"
-import {createScoreRows, alignScore} from "../public/sea/score-rows.js"
+import {createScoreRows, alignScore, audioRunning} from "../public/sea/score-rows.js"
 import {createSlowOpening} from "../public/sea/slow-opening.js"
 import {createAhead} from "../public/sea/ahead.js"
 
@@ -188,7 +188,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
       getProgramInfoLog: () => fault === "shader" || fault.startsWith("joined") ? "Vertex shader is not compiled." : "",
     }
     const way = {on: true, kind: "", awake: true, wakes: async () => {}, give: noop, whole: async draw => draw(), refuse() { way.on = false; way.kind = "slow" }}
-    const element = () => Object.assign(new EventTarget(), old, {style: {}, setAttribute: noop, remove: noop, getContext: () => gl, closest: () => ({})})
+    const element = () => Object.assign(new EventTarget(), old, {style: {}, setAttribute: noop, append: noop, remove: noop, getContext: () => gl, closest: () => ({})})
     const openSea = async ({quality, width, height, canvas, idle: mayDrain}) => {
       idle = mayDrain
       const n = draws.length
@@ -223,7 +223,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     }
     const window = {console, document: {querySelector: () => null, body: {appendChild: noop, classList: {contains: () => false}}, createElement: element, addEventListener(name, f) { if (name === "visibilitychange") turned = f }},
       innerWidth: 1100, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({matches: fault.startsWith("closed")}),
-      location: {hostname: fault === "webgpu" || fault.startsWith("gpu") ? "localhost" : "jellyfishjam.vivid.fish", search: fault === "closed2" ? "?gpu=careful" : ["webgpu", "closed"].includes(fault) ? "?gpu=1" : fault.startsWith("gpu") ? "?gpu=1&sea=play" : ["game", "late", "anew"].includes(fault) ? "?sea=play" : ""}, theDoors: {parts: {}, createDoors: () => doors}, openDoor: async () => (gpuAsked++, {openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {gpu: {requestAdapter: async () => { cardAsked++; return null }}}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {}, createScoreRows, alignScore, createAhead, createSketchLink: () => null, nameOf: () => "00000000", createSlowOpening,
+      location: {hostname: fault === "webgpu" || fault.startsWith("gpu") ? "localhost" : "jellyfishjam.vivid.fish", search: fault === "closed2" ? "?gpu=careful" : ["webgpu", "closed"].includes(fault) ? "?gpu=1" : fault.startsWith("gpu") ? "?gpu=1&sea=play" : ["game", "late", "anew"].includes(fault) ? "?sea=play" : ""}, theDoors: {parts: {}, createDoors: () => doors}, openDoor: async () => (gpuAsked++, {openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {gpu: {requestAdapter: async () => { cardAsked++; return null }}}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {}, createScoreRows, alignScore, audioRunning, createAhead, createSketchLink: () => null, nameOf: () => "00000000", createSlowOpening,
       localStorage: {getItem: () => "1"}, addEventListener(name, f) { if (name === "resize") resize = f; if (name === "jam:world-wake") stir = f }, createWorldClock: () => ({reset: noop, advance: () => ({steps: 1, elapsed: interval})}),
       requestAnimationFrame(f) { turn = f; return 1 }, cancelAnimationFrame: noop,
       setTimeout(f, ms) { if (!ms || ms === 60 || ms === 50 || ms === 250) queueMicrotask(f) }, clearTimeout: noop}
@@ -394,5 +394,22 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     assert.deepEqual(disposed, rebuild ? [0, 1] : [0], label)
     if (fault === "opening" || fault === "fence") assert.deepEqual(draws, [3, fault === "opening" ? 0 : 1])
     if (["reset", "empty", "shader", "after"].includes(fault)) assert.deepEqual(failures, [fault !== "shader"], label)
+  }
+})
+
+test("failed opening retires the sketch before the ordinary world starts", async () => {
+  for(const raw of [true,false]){
+    const page=raw?html:player.playerPage({originalUrl:"/"})
+    const from=page.lastIndexOf(raw?'  if (["new", "play"].includes':'  if (trySea)'), to=page.indexOf("  // A shared sea opens on the game.",from)
+    assert.ok(from>=0&&to>from)
+    const tail=page.slice(from,to).replace('await import("/sea/live.js")','await request')
+    let terminated=0,removed=0,mounted=0
+    const window={__seaSketch:{terminate(){terminated++}}}
+    const result=await runInNewContext('(async()=>{let rig;\n'+tail+'\nreturn rig})()',{
+      trySea:true,URLSearchParams,location:{search:"?sea=new"},window,document:{getElementById:()=>({remove(){removed++}})},console:{warn(){}},
+      player:{},host:{},request:raw?Promise.reject(Error("module missing")):null,openPicture:async()=>{throw Error("module missing")},
+      mountWorld:async()=>{mounted++;return "usual"}
+    })
+    assert.equal(result,"usual");assert.equal(terminated,1);assert.equal(removed,1);assert.equal(mounted,1)
   }
 })

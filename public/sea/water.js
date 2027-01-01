@@ -158,11 +158,11 @@ ${SHADE}
 ${KEY}// The light of a place, before anybody asks for its colour: plain (times the colour), rich (times the colour and its root), wet (as it is), ink for pale edges; and what the song adds over the ink (pulse.js): glow, and sung through the colour.
 // All of it changes slowly over a surface, so a body of tiny triangles may ask at their corners.
 Lit seaLit(vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao){
+  mediump float lit=seaShade(p,N); // first of all: it is the dearest to ask for, and whatever a phone's card already knew would have to wait in slow memory
   mediump float wake=mix(uLife,wakeAt(p),.7),day=smoothstep(0.,.9,wake); int s=sideOf(p);
   // Antialiasing reads a normal just outside each triangle, so at the very edge of a shape it may flip.
   // There both sides are averaged, which makes the light continuous and keeps outlines free of sparkle.
   float nv=dot(N,V),edge=.5+.5*smoothstep(0.,.14,abs(nv)),nl=dot(N,uSun);
-  mediump float lit=seaShade(p,N);
   // The net falls on what faces the light. Turned away, a form gets only soft light, so undersides stay calm.
   mediump vec3 sun=mix(MED(M_moon,s),MED(M_sun,s),day)*exp(-MED(M_sunAbsorb,s)*16.)*mix(.8,caustic(p),smoothstep(-.25,.30,nl*(edge*2.-1.)))*lit;
   mediump float front=mix(max((.22-nl)/1.22,0.),max((nl+.22)/1.22,0.),edge); front*=1.-exp(-front*6.); // a soft shoulder, so night comes on gently round a form
@@ -173,7 +173,7 @@ Lit seaLit(vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao){
   seaSet(sun,sky,lit,p); // the hour of this medium, its shade, and who the picture is about: light-keys.js
   mediump vec3 lamp=seaLamp(p,N*(edge*2.-1.))*mix(1.,ao,.6)*(.25+.75*lit); // the lead must not wash out its own shadow
   // Wet sheen: a broad glint of the light and a thin film of sky at grazing angles.
-  float shine=max(dot(N,normalize(V+uSun)),0.),graze=1.-clamp(abs(nv),0.,1.); shine*=shine; shine*=shine; shine*=shine; shine*=shine*shine;
+  float shine=max(dot(N,normalize(V+uSun)),0.); mediump float graze=1.-clamp(abs(nv),0.,1.); shine*=shine; shine*=shine; shine*=shine; shine*=shine*shine;
   mediump float pale=MED(M_far,s).z,film=graze*graze*graze*.22*edge*(1.-pale);
   mediump vec3 wet=(sun*shine*.16*step(0.,nl)+sky*film)*(.5+.5*thin)*ao;
   Lit o=seaRim(N,V,p,thin,lit); mediump float held=mix(1.,ao,.7); // light that crossed a petal comes out richer
@@ -193,6 +193,7 @@ mediump vec3 seaLight(mediump vec3 albedo,vec3 N,vec3 V,vec3 p,mediump float thi
   let from = null, target = null, length = 0
   // The hue lean and the haze of this song, applied to the pure media. Direct light keeps its own colour.
   // Over a song each medium also wanders to a second palette and back: night to jade, violet to crimson, gold to rose, so no song stays navy.
+  const REST = {wall: .65, crest: .72, haze: 2, close: .8}, FAR = ROWS.indexOf("far") // how far the walls sink, how much thicker the mist is, and how much later and faster it closes
   const WANDER = [-.85, -.32, -.40, .95], DARK_WANDER = [-.85, .22, -.30, -.22], wander = () => .5 - .5 * Math.cos(clock.t * .066 + .9)
   let dark = -1, begun = false
   const night = dt => { // the song's own dark, at once when a run begins and over four seconds after that
@@ -205,7 +206,10 @@ mediump vec3 seaLight(mediump vec3 albedo,vec3 N,vec3 V,vec3 p,mediump float thi
     const v = u.uTable.value[m * COUNT + r]; v.set(x, y, z)
     if (r < 6 || r > 9 && r < 13 || r === 15) { const lean = spice.turn + WANDER[m] * wander(), c = Math.cos(lean), s = Math.sin(lean) * .57735, o = (1 - c) * (x + y + z) / 3
       v.set(Math.max(0, x * c + o + (z - y) * s), Math.max(0, y * c + o + (x - z) * s), Math.max(0, z * c + o + (y - x) * s)) }
-    if (ROWS[r] === "air") { v.x *= spice.haze; v.z *= spice.ripple }
+    // The far rests: the painted walls sink, and what stands far off goes into mist, so the eye finds the one thing that leads and sees it answer the song.
+    // Judged blind beside great pictures, a far as bright and as sharp as the near was what lost most. A white far keeps its light.
+    const dark = 1 - rows[FAR][2]; if (ROWS[r] === "wall") v.multiplyScalar(1 - REST.wall * dark); else if (ROWS[r] === "crest" || ROWS[r] === "heart") v.multiplyScalar(1 - REST.crest * dark)
+    if (ROWS[r] === "air") { v.x *= spice.haze * REST.haze; v.y += REST.close; v.z *= spice.ripple }
   }))
   // The mean medium, for light on surfaces. Mixing gives back the colour that averaging takes away.
   const fill = side => { const w = weights[side], rich = 1.1 * (1 - w.reduce((a, b) => a + b * b, 0)); u.uShare.value[side].set(...w)
@@ -259,11 +263,12 @@ export function mediumFrom(seed, mood = {}) {
 export function createMedium(renderer, water) {
   const gl = renderer.getContext(), list = water.uniforms.uMedium.value, data = new Float32Array(list.length * 4) // std140: each place takes four numbers
   let buffer = null
-  const draw = () => {
-    list.forEach((v, i) => { data[i * 4] = v.x; data[i * 4 + 1] = v.y; data[i * 4 + 2] = v.z })
+  const draw = (force = false) => {
+    let dirty = force; list.forEach((v, i) => { const k = i * 4, x = Math.fround(v.x), y = Math.fround(v.y), z = Math.fround(v.z); dirty ||= !Object.is(data[k], x) || !Object.is(data[k + 1], y) || !Object.is(data[k + 2], z); data[k] = x; data[k + 1] = y; data[k + 2] = z })
+    if (!dirty) return
     gl.bindBuffer(gl.UNIFORM_BUFFER, buffer); gl.bufferData(gl.UNIFORM_BUFFER, data, gl.DYNAMIC_DRAW) // a new store each time: the last picture may still be reading the old one
   }
-  const make = () => { buffer = gl.createBuffer(); draw(); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buffer) }
+  const make = () => { buffer = gl.createBuffer(); draw(true); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buffer) }
   make()
   renderer.domElement?.addEventListener("webglcontextrestored", make)
   return {draw, dispose() { renderer.domElement?.removeEventListener("webglcontextrestored", make); gl.deleteBuffer(buffer) }}

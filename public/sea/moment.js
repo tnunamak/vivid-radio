@@ -30,9 +30,9 @@ export function createMoment({THREE, camera, water, quality, seed, reduced, prep
   const back = V(), rel = V(), dir = V(), axis = V(), pivot = V(), lens = V(), at = V(), goes = V(), gone = V(), left = V(), tmp = V(), turn = Q(), half = Q(), look = Q()
   // what the lens does besides: [log distance, round, over, degrees wider]; `from` is where it was when the song let go
   const shot = [0, 0, 0, 0], from = [0, 0, 0, 0], wait = [0, 0, 0, 0], goal = [0, 0, 0, 0], past = []
-  let since = -1, was = 0, mine = 0, room = 1, reach = 1, power = 1, hand = 1, far = 9, fov = 0
+  let since = -1, was = 0, missing = 0, mine = 0, room = 1, reach = 1, power = 1, hand = 1, far = 9, fov = 0
 
-  const rest = () => { since = -1; mine = pub.hold = 0; pub.age = -1; pub.form = null; shot.fill(0); left.set(0, 0, 0); gone.set(0, 0, 0); room = reach = 1; petals.hide() }
+  const rest = () => { since = -1; missing = 0; mine = pub.hold = 0; pub.age = -1; pub.form = null; shot.fill(0); left.set(0, 0, 0); gone.set(0, 0, 0); room = reach = 1; petals.hide() }
   // How far it can go that way in open water.
   const open = (p, way, most) => { for (let s = 3; s <= most + 3; s += 1.5) if (water.clear(p.x + way.x * s, p.y + way.y * s, p.z + way.z * s) < 2.4) return Math.max(0, s - 4.5); return most }
   const ways = (form, lead) => { back.subVectors(camera.position, lead.position).normalize(); axis.copy(lead.velocity); if (axis.lengthSq() > .01) axis.normalize()
@@ -52,19 +52,19 @@ export function createMoment({THREE, camera, water, quality, seed, reduced, prep
     object: petals.object,
     /** Before the lead swims. free: nobody else has the picture. True on the one step on which it lets go. */
     hear(m, dt, free, lead) {
-      const now = m.release > .05 && was <= .05; was = m.release
+      const gather = Number.isFinite(m.gather) ? m.gather : 0, release = Number.isFinite(m.release) ? m.release : 0, now = release > .05 && was <= .05; was = release
       if (reduced) return false
       hand = clamp(hand + (free ? dt / .8 : -dt / .5)); if (hand === 0 && (mine || pub.age >= 0)) rest()
       if (pub.age >= 0 && (pub.age += dt) > LAST) { if (since === -1) rest(); else { pub.age = -1; pub.form = null; gone.set(0, 0, 0); goes.set(0, 0, 0) } }
-      if (since === -1 && m.gather > .02 && m.release <= .05 && free && (pub.age < 0 || pub.age > 4.7)) { // it draws its breath
-        since = 0; power = 0; wait[1] = (hash(seed, pub.count, 9) - .5) * .3; wait[2] = 0; wait[3] = -5
+      if (since === -1 && gather > .02 && release <= .05 && free && (pub.age < 0 || pub.age > 4.7)) { // it draws its breath
+        since = 0; missing = 0; power = 0; wait[1] = (hash(seed, pub.count, 9) - .5) * .3; wait[2] = 0; wait[3] = -5
         petals.gather(pub.count, ready?.() !== false) }
-      if (since >= 0) { since += dt; power = Math.max(power, m.gather); far = camera.position.distanceTo(lead.position); wait[0] = Math.log(clamp(NEAR / far, .36, .74))
-        if (now && pub.hold < .5) { since = -2; return false } // whoever had the picture until now has this one too
+      if (since >= 0) { since += dt; missing = gather > .001 ? 0 : missing + dt; power = Math.max(power, gather); far = camera.position.distanceTo(lead.position); wait[0] = Math.log(clamp(NEAR / far, .36, .74))
+        if (now && (!free || pub.hold < .5)) { since = -2; return false } // whoever had the picture until now has this one too
         if (now) { pub.form = choose(lead); pub.count++; pub.age = 0; since = -1; from.splice(0, 4, ...shot); left.copy(gone); const s = SHOTS[pub.form], side = hash(seed, pub.count, 7) < .5 ? -1 : 1, size = .8 + .2 * smooth(.3, .9, power)
           goal[0] = Math.log(clamp(s.far * size / far, .62, 2.6)); goal[1] = s.round * side; goal[2] = s.over; goal[3] = s.wide * size
           mine = pub.hold; back.subVectors(camera.position, lead.position).normalize(); petals.free(pub.form, lead.position, goes.lengthSq() ? tmp.copy(goes).normalize() : pub.form === "ring" ? tmp.copy(back).addScaledVector(UP, .45).normalize() : tmp.copy(UP).addScaledVector(back, .35).normalize(), side, size); return true }
-        if (since > SOON + 1.4 || m.gather <= .001 && since > .3) since = -2 } // it only seemed so
+        if (since > SOON + 1.4 || missing >= .15 && since > .3) since = -2 } // it only seemed so
       if (since === -2) { pub.hold -= dt / 1.4; if (pub.hold <= 0) { since = -1; if (pub.age < 0) rest() } }
       else if (since >= 0) pub.hold = smooth(0, SOON, since); else if (pub.age >= 0) pub.hold = mine * (1 - loose(pub.age))
       return false

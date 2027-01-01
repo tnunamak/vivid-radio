@@ -23,7 +23,7 @@ void main(){
     float fore=pow(max(cos((th-.80)*1.18),0.),.62),hind=.80*pow(max(cos((th+.72)*1.35),0.),.55),R=max(fore,hind)+.04*sin(th*21.)*step(th,-.1); R*=1.+.10*smoothstep(-.9,-1.25,th)*1.6;
     float x=cos(th)*R*rr,y=sin(th)*R*rr,A=.12+flap*1.12+.10*sin(t*beat-1.2)*rr; vec2 fold=vec2(cos(A),sin(A)); q=Rr*side*x*fold.x+U*x*fold.y+F*(y*.95-.05)+U*.06*rr*rr*sin(th*3.); n=normalize(U*fold.x-Rr*side*fold.y); vW=vec4(th,rr,R,side);
   }else{ // the body, and a pair of feelers drawn out of its front
-    float a=rr*TAU,l=th; float w=.055*sqrt(max(1.-l*l,0.))*(1.+.5*exp(-pow((l-.35)*4.,2.))); q=F*l*.44+(Rr*cos(a)+U*sin(a))*w; n=Rr*cos(a)+U*sin(a); vW=vec4(l,rr,1.,0.);
+    float a=rr*TAU,l=th; float w=.055*sqrt(max(1.-l*l,0.))*(1.+.5*exp(-pow(abs((l-.35)*4.),2.))); q=F*l*.44+(Rr*cos(a)+U*sin(a))*w; n=Rr*cos(a)+U*sin(a); vW=vec4(l,rr,1.,0.);
   }
   vP=c+q*size; vN=n; vC=vec4(s.w,s.x,size,giant); vec3 g=(c-uGateAt)*uGate; vOut=iKind>1.5?step(0.,g.z):0.; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); if(size<.004)gl_Position=vec4(2.,2.,2.,1.);
 }`

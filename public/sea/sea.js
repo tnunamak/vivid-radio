@@ -298,8 +298,9 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, warmTi
   // The light: it creeps while more is built, comes to all that stands, then runs out to the far in about four seconds
   const uncover = () => { if (dawn) { const d = water.uniforms.uDawn; d.value = dawn === 1 ? d.value + (reach - d.value) * .006 : d.value * 1.017 + .012; if (d.value > 260) { d.value = 1e4; dawn = 0 } } }
   // One sixtieth of a second. Only a patient sea's first one stops on the way, where a part has much to build for the first picture.
+  const sound = music => { let good = music; for (const k in music) if (typeof music[k] === "number" && !Number.isFinite(music[k])) { if (good === music) good = {...music}; good[k] = 0 } return good } // one broken number would stay in every part that adds up
   function* stepping(music) {
-    uncover()
+    uncover(); music = sound(music)
     frame.music = music; frame.n++; frame.t = frame.n / 60; frame.songAge = frame.t - songStart; water.uniforms.uTime.value = frame.t; far.step(frame.t,frame.dt,music)
     const u = water.uniforms, ease = (a, b) => a + (b - a) * .25
     u.uKick.value = Math.max(u.uKick.value * .9, music.hitKick); u.uSwell.value = Math.max(u.uSwell.value * .96, music.hitSwell)

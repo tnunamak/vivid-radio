@@ -239,19 +239,21 @@ export function createLayer({device, canvas, context, format, family = "", attri
     if (!flows() || needs?.some(x => !x.gpu)) for (const d of p.draws) { d.places = d.places.map(q => ({buffer: {gpu: q.buffer.gpu}, offset: q.offset, size: q.size})); d.index &&= {gpu: d.index.gpu} } // the memory as it is now
     record(() => encode(p), needs); if (p.then) p.then()
   }
+  const NO_TINT = [0, 0, 0, 0]; let tint = NO_TINT // the blend colour; a pass begins with none
   const offsets = new Uint32Array(1), full = (v, p) => v[0] === 0 && v[1] === 0 && v[2] === p.w && v[3] === p.h
   function encode(p) {
     if (p.f.screen) { const now = context.getCurrentTexture(); if (p.w !== (now.width ?? p.w) || p.h !== (now.height ?? p.h)) return; p.colours[0].view = screen.view ??= now.createView() } // it waited, and the canvas has another size meanwhile
     const e = commands().beginRenderPass({
       colorAttachments: p.colours.map(c => ({view: c.view, loadOp: c.clear ? "clear" : "load", clearValue: c.clear ?? undefined, storeOp: c.store ? "store" : "discard", ...(c.into && {resolveTarget: c.into})})),
       ...(p.depth && {depthStencilAttachment: {view: p.depth.view, depthLoadOp: p.depth.clear === null ? "load" : "clear", depthClearValue: p.depth.clear ?? 1, depthStoreOp: p.depth.store ? "store" : "discard"}})}); counts.passes++
-    let pipe = null, group = null, offset = -1, places = null, index = null, wide = "", port = null, area = null, whole = true // whole: the pass begins with all of its target in view
+    let pipe = null, group = null, offset = -1, places = null, index = null, wide = "", port = null, area = null, tint = NO_TINT, whole = true // whole: the pass begins with all of its target in view
     for (const d of p.draws) {
       const ready = d.pipeline.gpu; if (!ready) continue
       if (ready !== pipe) e.setPipeline(pipe = ready)
       if (d.group !== group || d.offset !== offset) { offsets[0] = offset = d.offset; e.setBindGroup(0, group = d.group, offsets, 0, 1); counts.binds++ }
       if (d.places !== places) { for (let i = 0; i < d.places.length; i++) { const q = d.places[i], o = places?.[i]; if (!o || o.buffer !== q.buffer || o.offset !== q.offset || o.gpu !== q.gpu) e.setVertexBuffer(i, q.buffer.gpu, q.offset, q.size) } places = d.places }
       if (d.port !== port || d.area !== area) { const v = port = d.port, a = area = d.area; if (!whole || !full(v, p) || !full(a, p)) { whole = false; e.setViewport(v[0], v[1], v[2], v[3], 0, 1); e.setScissorRect(a[0], a[1], a[2], a[3]) } }
+      if (d.tint && d.tint !== tint) e.setBlendConstant(tint = d.tint)
       if (d.index) { if (d.index.gpu !== index || d.wide !== wide) e.setIndexBuffer(index = d.index.gpu, wide = d.wide); e.drawIndexed(d.count, d.copies, d.first) } else e.draw(d.count, d.copies, d.first)
       counts.draws++
     }
@@ -378,7 +380,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
     const up = q.outline.upright ? -1 : 1; if (p.f[0] !== up || p.f[1] !== q.h || p.f[2] !== view[2] || p.f[3] !== view[3]) { p.f[0] = up; p.f[1] = q.h; p.f[2] = view[2]; p.f[3] = view[3]; p.touched = true }
     if (p.touched || p.serial !== serial) { ring.set(p.bytes, ringAt); p.offset = ringAt; ringAt = Math.ceil((ringAt + p.bytes.length) / step) * step; p.touched = false; p.serial = serial }
     const places = layout.live || layout.used !== serial || layout.turned !== turned ? placesOf(layout) : layout.now; if (index) index.used = serial
-    q.draws.push(mode === 0 ? {program: p, pipeline, group, offset: p.offset, places, port: portOf, area: areaOf, index: null, wide: "", count: 6, copies: count, first: 0, mask: s.mask} : {program: p, pipeline, group, offset: p.offset, places, port: portOf, area: areaOf, index, wide, count, copies, first, mask: s.mask})
+    q.draws.push(mode === 0 ? {program: p, pipeline, group, offset: p.offset, places, port: portOf, area: areaOf, tint, index: null, wide: "", count: 6, copies: count, first: 0, mask: s.mask} : {program: p, pipeline, group, offset: p.offset, places, port: portOf, area: areaOf, tint, index, wide, count, copies, first, mask: s.mask})
   }
 
   // A place knows its program, where its numbers begin, and which texture it names (or -1).
@@ -423,7 +425,7 @@ export function createLayer({device, canvas, context, format, family = "", attri
 
     enable(k) { this.turn(k, true) }, disable(k) { this.turn(k, false) },
     turn(k, on) { switch (k) { case 0xb71: if (s.depthTest !== on) { s.depthTest = on; switched = true } break; case 0xb44: set("cull", on); break; case 0xbe2: set("blend", on); break; case 0x8037: set("offset", on); break; case 0x809e: set("coverage", on); break; case 0xc11: if (scissorOn !== on) { scissorOn = on; areaOf = null } break; case 0xb90: if (on) cannot("a stencil"); break; default: if (on) cannot("the switch 0x" + k.toString(16)) } },
-    blendFunc(a, b) { this.blendFuncSeparate(a, b, a, b) }, blendFuncSeparate(a, b, c, d) { set("src", a); set("dst", b); set("srcAlpha", c); set("dstAlpha", d) }, blendEquation(a) { this.blendEquationSeparate(a, a) }, blendEquationSeparate(a, b) { set("equation", a); set("equationAlpha", b) }, blendColor(a, b, c, d) { if (a || b || c || d) cannot("a blend colour") },
+    blendFunc(a, b) { this.blendFuncSeparate(a, b, a, b) }, blendFuncSeparate(a, b, c, d) { set("src", a); set("dst", b); set("srcAlpha", c); set("dstAlpha", d) }, blendEquation(a) { this.blendEquationSeparate(a, a) }, blendEquationSeparate(a, b) { set("equation", a); set("equationAlpha", b) }, blendColor(...v) { if (v.some((x, i) => x !== tint[i])) tint = v },
     colorMask(r, g, b, a) { set("mask", (r ? 1 : 0) | (g ? 2 : 0) | (b ? 4 : 0) | (a ? 8 : 0)) }, depthMask(v) { v = !!v; if (s.depthMask !== v) { s.depthMask = v; switched = true } }, depthFunc(v) { set("depthFunc", v) }, cullFace(v) { set("cullFace", v) }, frontFace(v) { set("frontFace", v) }, polygonOffset(a, b) { set("factor", a); set("units", b) }, lineWidth: nothing, stencilMask: nothing, stencilFunc: nothing, stencilOp: nothing, clearStencil: nothing, hint: nothing,
     viewport(x, y, w, h) { if (view[0] !== x || view[1] !== y || view[2] !== w || view[3] !== h) { view = [x, y, w, h]; portOf = areaOf = null } }, scissor(x, y, w, h) { if (cut[0] !== x || cut[1] !== y || cut[2] !== w || cut[3] !== h) { cut = [x, y, w, h]; areaOf = null } },
     clearColor(r, g, b, a) { clearTo = [r, g, b, a] }, clearDepth(v) { clearDepth = v },

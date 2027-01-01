@@ -91,37 +91,58 @@ function setStage(stage, detail = "", since = Date.now()) {
 // restart or skip the song that was playing.
 let lastSeen = 0;
 
-function loadState() {
-  try {
-    const s = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
-    state.directive = s.directive || state.directive;
-    // Re-read a legacy request once on the next draft. Keep the live
-    // broadcast, queued masters and the identity of the tuning intact.
-    if (state.directive.text && state.directive.readingVersion !== 6) {
-      delete state.directive.sound;
-      state.directive.soundStatus = "pending";
-    }
-    state.queue = Array.isArray(s.queue) ? s.queue : [];
-    state.history = (Array.isArray(s.history) ? s.history : []).map((h) =>
-      typeof h === "string" ? { id: h, airedAt: null } : h);
-    state.events = Array.isArray(s.events) ? s.events : [];
-    state.current = s.current && s.current.id ? s.current : null;
-    state.owed = Array.isArray(s.owed) ? s.owed : [];
-    state.missed = Array.isArray(s.missed) ? s.missed : [];
-    state.finished = Number(s.finished) || 0;
-    state.hearts = s.hearts || {};
-    state.lastAir = s.lastAir || {};
-    state.likes = s.likes && typeof s.likes === "object" ? s.likes : {};
-    state.stats = Object.assign({ written: 0, faded: 0, startedAt: Date.now() }, s.stats);
-    lastSeen = Number(s.lastSeen) || 0;
-    // The timeline can save again before the first live poll after a restart.
-    if (lastSeen) state.lastSeen = lastSeen;
-  } catch { /* first run */ }
-}
-function saveState() {
+// A file is replaced whole or not at all. Written in place it is empty for a moment, and a server
+// that is stopped then, or a full disk, would lose every like and request in it for good.
+function writeWhole(file, value) {
   fs.mkdirSync(CONFIG.dataDir, { recursive: true });
-  fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 1));
+  const tmp = file + "." + crypto.randomBytes(5).toString("hex") + ".tmp"; // a release has two servers for a minute: never the same name
+  try { fs.writeFileSync(tmp, JSON.stringify(value, null, 1)); fs.renameSync(tmp, file); }
+  catch (error) { try { fs.rmSync(tmp, { force: true }); } catch { /* nothing to take away */ } throw error; }
 }
+// Undefined: there is no file yet. A file that cannot be read is set aside for a person, and what the last
+// start could read is used instead. If it cannot even be set aside, the server stops: better than saving an empty station over it.
+function readWhole(file, fits) {
+  const read = from => { const text = fs.readFileSync(from, "utf8"), value = JSON.parse(text); if (!fits(value)) throw Error("not what was saved"); return {text, value}; };
+  const good = file + ".good";
+  try {
+    const {text, value} = read(file);
+    try { const tmp = good + "." + crypto.randomBytes(5).toString("hex") + ".tmp"; fs.writeFileSync(tmp, text); fs.renameSync(tmp, good); } catch { /* a full disk: the last copy stays */ }
+    return value;
+  } catch (error) {
+    if (error.code === "ENOENT" && !fs.existsSync(good)) return undefined;
+    console.error("[jam] cannot read", path.basename(file), error.message);
+    if (error.code !== "ENOENT") fs.copyFileSync(file, file + ".unread-" + Date.now());
+    try { return read(good).value; } catch { return undefined; }
+  }
+}
+
+function loadState() {
+  const s = readWhole(STATE_FILE, value => value && typeof value === "object" && !Array.isArray(value));
+  if (!s) return; // first run
+  state.directive = s.directive || state.directive;
+  // Re-read a legacy request once on the next draft. Keep the live
+  // broadcast, queued masters and the identity of the tuning intact.
+  if (state.directive.text && state.directive.readingVersion !== 6) {
+    delete state.directive.sound;
+    state.directive.soundStatus = "pending";
+  }
+  state.queue = Array.isArray(s.queue) ? s.queue : [];
+  state.history = (Array.isArray(s.history) ? s.history : []).map((h) =>
+    typeof h === "string" ? { id: h, airedAt: null } : h);
+  state.events = Array.isArray(s.events) ? s.events : [];
+  state.current = s.current && s.current.id ? s.current : null;
+  state.owed = Array.isArray(s.owed) ? s.owed : [];
+  state.missed = Array.isArray(s.missed) ? s.missed : [];
+  state.finished = Number(s.finished) || 0;
+  state.hearts = s.hearts || {};
+  state.lastAir = s.lastAir || {};
+  state.likes = s.likes && typeof s.likes === "object" ? s.likes : {};
+  state.stats = Object.assign({ written: 0, faded: 0, startedAt: Date.now() }, s.stats);
+  lastSeen = Number(s.lastSeen) || 0;
+  // The timeline can save again before the first live poll after a restart.
+  if (lastSeen) state.lastSeen = lastSeen;
+}
+function saveState() { writeWhole(STATE_FILE, state); }
 function emit(kind, text) {
   state.events.push({ t: Date.now(), kind, text });
   if (state.events.length > CONFIG.eventLimit) {
@@ -135,15 +156,11 @@ function emit(kind, text) {
 // Keep the submitted credits. Legacy generated tags have no supporting evidence.
 // Only catalog-backed shelves can contribute genres.
 const LISTENERS_FILE = path.join(CONFIG.dataDir, "listeners.json");
-let listeners = [];
-try { listeners = JSON.parse(fs.readFileSync(LISTENERS_FILE, "utf8")); } catch { /* first run */ }
+let listeners = readWhole(LISTENERS_FILE, Array.isArray) || [];
 const emailInput = /[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+/;
 // Ignore old imports that mistook an email address for a track.
 listeners = listeners.filter(l => !(l.songs?.length===1 && l.songs[0].title===l.source && emailInput.test(l.source)));
-function saveListeners() {
-  fs.mkdirSync(CONFIG.dataDir, { recursive: true });
-  fs.writeFileSync(LISTENERS_FILE, JSON.stringify(listeners, null, 1));
-}
+function saveListeners() { writeWhole(LISTENERS_FILE, listeners); }
 
 function walk(node, visit) {
   if (!node || typeof node !== "object") return;

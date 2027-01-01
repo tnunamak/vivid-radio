@@ -19,7 +19,7 @@ export function under(THREE, source, more = {}) {
   return Object.assign(g, more)
 }
 export function follow(g) { const from = g.userData.source.attributes; for (const k in from) if (g.attributes[k] !== from[k]) g.setAttribute(k, from[k]) } // its points are sent in strips, and are other objects from then on
-export function publish(g, end) { g.setDrawRange(0, end); if (!end) return; g.index.clearUpdateRanges(); g.index.addUpdateRange(0, end); g.index.needsUpdate = true }
+export function publish(g, end) { g.setDrawRange(0, end); if (!end) return; g.index.clearUpdateRanges(); g.index.addUpdateRange(0, Math.min(g.index.count, end + end % 2)) /* in whole words: an index is half of one */; g.index.needsUpdate = true }
 
 export function skinVisibility(THREE) {
   const views = new WeakMap(), view = new THREE.Frustum(), m = new THREE.Matrix4(), back = new THREE.Matrix4(), eye = new THREE.Vector3()

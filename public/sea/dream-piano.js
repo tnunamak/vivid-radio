@@ -70,7 +70,7 @@ vec3 spot(float u,vec4 t){ float i=t.y;
   float a=turnOf(i),y=highOf(i); if(t.x<.5||t.x<2.5&&t.x>1.5){ float top=t.x<.5?mix(highOf(i+${TURN}.)-1.0,0.,0.):y+1.45,b=t.x<.5?turnOf(i+${TURN}.):a; vec4 k=key(i,0.); float r=${(R0 - .25).toFixed(2)},ring=k.g*k.g*.20*sin(u*3.14159)*sin(u*9.42478+uTick*17.); return put(mix(a,b-6.2831853*mix(1.06,.98,uRise)*0.,0.)+(t.x<.5?u*(b-a-6.2831853):0.)+ring*.5,r+ring,mix(y-.1,top,u)); }
   vec4 k=key(i,0.); float r=9.6,yy=y-sink(r,k.r); return put(a+.075,r,yy)+vec3(0.,t.x<3.5?u*2.35:2.35+u*.55,0.); }
 void main(){ float u=position.x,A=position.y*6.2831853; vec3 c=spot(u,tag),d=spot(u+.002,tag)-spot(u-.002,tag),T=normalize(d+vec3(0.,1e-6,0.)),X=normalize(cross(T,abs(T.y)>.95?vec3(1.,0.,0.):vec3(0.,1.,0.))),Y=cross(X,T); vec4 k=key(tag.y,0.);
-  float bead=tag.x<.5?exp(-pow((u-k.b)*9.,2.))*step(.001,k.b)*step(k.b,1.):0.; float r=tag.x<.5?.026+.05*bead:tag.x<1.5?.085:tag.x<2.5?.035+.03*exp(-pow((u-.5)*7.,2.)):tag.x<3.5?mix(.16,.045,smoothstep(0.,.06,u))+.05*smoothstep(.90,.95,u):.24*sqrt(max(1.-pow(abs(u*2.-1.),2.6),0.))+.001;
+  float bead=tag.x<.5?exp(-pow(abs((u-k.b)*9.),2.))*step(.001,k.b)*step(k.b,1.):0.; float r=tag.x<.5?.026+.05*bead:tag.x<1.5?.085:tag.x<2.5?.035+.03*exp(-pow(abs((u-.5)*7.),2.)):tag.x<3.5?mix(.16,.045,smoothstep(0.,.06,u))+.05*smoothstep(.90,.95,u):.24*sqrt(max(1.-pow(abs(u*2.-1.),2.6),0.))+.001;
   r*=max(1.,distance(cameraPosition,(modelMatrix*vec4(c,1.)).xyz)*.00075/r); vec3 o=X*cos(A)+Y*sin(A); vec4 at=modelMatrix*vec4(c+o*r,1.); p=at.xyz; n=mat3(modelMatrix)*o; g=vec4(tag.x,tag.y,bead,k.g); s0=vec2(u,position.y); gl_Position=projectionMatrix*viewMatrix*at; }`,
     fragmentShader: water.glsl + LIGHT + /* glsl */`varying vec3 p,n; varying vec4 g; varying vec2 s0;
 void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N=-N; vec4 A=texture2D(uGrain,vec2(s0.x*3.+g.y*.13,s0.y)); vec3 brass=mix(vec3(1.,.70,.30),vec3(.55,.42,.20),smoothstep(.45,.75,A.r));
@@ -119,7 +119,7 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
     step(frame) {
       const {music: M, dt, life} = frame; tick += dt; play(frame); flower(frame)
       const aim = clamp(.12 + .55 * M.level + .5 * (M.release ?? 0) + .25 * life - .3 * (M.hush ?? 0)); rise += (aim - rise) * dt * .35; wave += ((.05 + .10 * M.hitSwell) * (1 - .5 * (M.hush ?? 0)) - wave) * dt * .6
-      for (let e = 0; e < 104; e++) { want[e] *= want[e] > .02 ? 1 - dt * 4.5 : 0; const f = (max(held[e], min(1.1, held[e] + (reduced ? 1 : 1.6) * want[e])) - press[e]) * 520 - speed[e] * 34; speed[e] += f * dt; press[e] += speed[e] * dt; energy[e] *= 1 - dt * 2.2
+      for (let e = 0; e < 104; e++) { want[e] *= want[e] > .02 ? 1 - dt * 4.5 : 0; if (reduced) press[e] = speed[e] = 0; else { const f = (max(held[e], min(1.1, held[e] + 1.6 * want[e])) - press[e]) * 520 - speed[e] * 34; speed[e] += f * dt; press[e] += speed[e] * dt } energy[e] *= 1 - dt * 2.2
         if (e < WHITE && bead[e] < 1.5) { const was = bead[e]; bead[e] += dt * .75; if (was < 1 && bead[e] >= 1 && e + TURN < WHITE - 6) { want[e + TURN] = max(want[e + TURN], .12); energy[e + TURN] = max(energy[e + TURN], .4) } }
         const o = (e < WHITE ? e : e - WHITE + 64) * 4; store[o] = press[e]; store[o + 1] = energy[e]; store[o + 2] = e < WHITE && bead[e] < 1 ? bead[e] : 0 }
     },

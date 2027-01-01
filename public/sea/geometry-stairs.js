@@ -111,6 +111,7 @@ void main(){
   }
   // The low notes lift and rock the drawn stone after bend() (pulse.js). They leave the light's own view alone.
   // Asked in three ways, the cheap ones first: as it stands, with the most the song can do anywhere near, and with what it does right there.
+  const points = [], scratch = []
   const inside = (g, t, light = false) => {
     const {turns, du} = bounds.get(g) ?? measure(g), group = floor(t / GROUP), k = (group + .5) * GROUP / COUNT
     const base = 1 - own.uTrue.value.x * (k - .5) + own.uTrue.value.y * own.uBroke.value[group], slope = own.uTrue.value.x * .6
@@ -131,7 +132,7 @@ void main(){
     const {center, radius} = seat(t), r = center.distanceTo(water.uniforms.uHeroPos.value), song = water.pulse.reach(max(0, r - radius), r + radius)
     if (!song || !meets(song)) return false
     if (!water.pulse.around) return true
-    const points = []; turns[t].forEach((b, i, all) => { if (i % 3 && i < all.length - 1) return; const K = base - slope * (b.u - k); for (const [w, h] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) points.push(new THREE.Vector3(b.c.x - b.along[1] * b.across * w, b.c.y + b.up * h, b.c.z + b.along[0] * b.across * w).applyMatrix4(ask).sub(eye).multiplyScalar(K).add(eye)) })
+    let n = 0; turns[t].forEach((b, i, all) => { if (i % 3 && i < all.length - 1) return; const K = base - slope * (b.u - k); for (let h = -1; h <= 1; h += 2) for (let w = -1; w <= 1; w += 2) { const p = scratch[n] ??= new THREE.Vector3(); points[n++] = p.set(b.c.x - b.along[1] * b.across * w, b.c.y + b.up * h, b.c.z + b.along[0] * b.across * w).applyMatrix4(ask).sub(eye).multiplyScalar(K).add(eye) } }); points.length = n
     return meets(water.pulse.around(points))
   }
   // only the lengths the lens can see, and only the near ones in full
@@ -150,16 +151,16 @@ void main(){
   const choose = (lens, frustum) => { if (fine && ticks - drawn > 30) refine(); drawn = ticks; order.length = 0
     for (let t = 0; t < COUNT; t++) { seat(t); const seen = throwing[t] = frustum.intersectsSphere(ball); if (!seen) throwing[t] = !!water.throwsInto?.(ball.center, ball.radius); else { away[t] = ball.center.distanceTo(lens.position); order.push(t) } }
     order.sort(nearer); look(lens)
+    const put = (m, i, t) => { const {turn} = m.geometry.attributes; if (turn.array[i] !== t) { turn.array[i] = t; turn.needsUpdate = true } } // sent only when it is another turn
     for (const [m, f, close] of [[body, flowers, true], [farBody, farFlowers, false]]) {
       let stone = 0, buds = 0; const split = close && parts.length > 0 && parts.every(p => p.layers.mask)
-      if (close) for (const p of parts) { let n = 0; if (split) for (const t of order) if (away[t] < FINE && inside(p.geometry, t)) p.geometry.attributes.turn.array[n++] = t; p.visible = n > 0 || !split /* it stands by, so that its turn to be made ready comes */; p.geometry.instanceCount = n; p.geometry.attributes.turn.needsUpdate = n > 0 }
+      if (close) for (const p of parts) { let n = 0; if (split) for (const t of order) if (away[t] < FINE && inside(p.geometry, t)) put(p, n++, t); p.visible = n > 0 || !split /* it stands by, so that its turn to be made ready comes */; p.geometry.instanceCount = n }
       for (const t of order) if ((away[t] < FINE) === close) {
-        if (!split && inside(m.geometry, t)) m.geometry.attributes.turn.array[stone++] = t
-        for (let k = 0; k < HEADS; k++) f.geometry.attributes.turn.array[buds++] = t * HEADS + k
+        if (!split && inside(m.geometry, t)) put(m, stone++, t)
+        for (let k = 0; k < HEADS; k++) put(f, buds++, t * HEADS + k)
       }
       m.visible = stone > 0; f.visible = buds > 0
       m.geometry.instanceCount = stone; f.geometry.instanceCount = buds
-      m.geometry.attributes.turn.needsUpdate = f.geometry.attributes.turn.needsUpdate = true
     }
     if (fine && !flowers.visible) refine()
   }

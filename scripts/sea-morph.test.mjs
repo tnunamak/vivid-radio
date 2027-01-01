@@ -10,12 +10,12 @@ const beats = new Set(); for (let n = 20, i = 0; n < 4000; n += GAPS[i++ % GAPS.
 function run({seconds = 40, drums = true, cue = 0, reduced = false, seed = 1, row = () => ({})} = {}) {
   let h = seed * 7919; const random = () => { h = Math.imul(h ^ h >>> 15, 2246822519) + 1 | 0; return ((h ^ h >>> 13) >>> 0) / 4294967296 }
   const water = {uniforms: {}, glsl: "", cues: cue ? [{t: cue, size: .8}] : [], stage: {id: 5e11, crowd: 1}}, part = create({THREE, water, random, reduced, quality: {detail: .5}}), {morph} = water, mesh = part.object.children[0], data = mesh.geometry.attributes.k0.data.array, turn = mesh.material.uniforms.uTurn.value
-  const camera = new THREE.PerspectiveCamera(60, 412 / 860, .1, 400), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -1), forward: new THREE.Vector3(0, 0, -1)}, steps = []; let was = null, tip = null
+  assert.equal(mesh.material.transparent, false, "its shadow is prepared before it is seen"); const camera = new THREE.PerspectiveCamera(60, 412 / 860, .1, 400), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -1), forward: new THREE.Vector3(0, 0, -1)}, steps = []; let was = null, tip = null
   for (let n = 0; n < seconds * 60; n++) { const t = n / 60, beat = drums && beats.has(n), since = t - cue
     if (morph.x || morph.z) { camera.position.set(morph.x, morph.y, morph.z + 55); camera.lookAt(morph.x, morph.y, morph.z); lead.position.set(morph.x + 8, morph.y - 30, morph.z + 30) } water.stage.id = morph.id
     part.step({t, dt: 1 / 60, life: .6, lead, camera, music: {...REST, beat, hitKick: beat ? 1 : 0, release: cue && since >= 0 && since < 2 ? 1 - since / 2 : 0, ...row(n)}}); part.draw({camera})
     let moved = 0, most = 0; if (was && morph.on) for (let i = 0; i < 320; i++) for (let k = 0; k < 4; k++) { const q = i * 32 + k * 4, d = Math.hypot(data[q] - was[q], data[q + 1] - was[q + 1], data[q + 2] - was[q + 2]); moved += d / 1280; most = Math.max(most, d) }
-    steps.push({n, t, on: morph.on, change: morph.change, state: morph.state, trip: morph.trip ?? 0, moved, most, x: turn.elements[1]}); was = morph.on && part.object.children.some(m => m.visible) ? data.slice() : null /* before it is first drawn there is nothing to compare with */ }
+    steps.push({clear: mesh.material.transparent, writes: mesh.material.depthWrite, show: mesh.material.uniforms.uShow.value, order: mesh.renderOrder, n, t, on: morph.on, change: morph.change, state: morph.state, trip: morph.trip ?? 0, moved, most, x: turn.elements[1]}); was = morph.on && part.object.children.some(m => m.visible) ? data.slice() : null /* before it is first drawn there is nothing to compare with */ }
   part.dispose(); return steps
 }
 const after = (steps, late = 0) => { let near = 0, all = 0; for (const s of steps) { all += s.moved; for (let k = 2; k < 20; k++) if (beats.has(s.n - k - late)) { near += s.moved; break } } return near / all }
@@ -40,4 +40,8 @@ test("a snare tips it to the other side, and only a snare", () => {
   const base = n => still[n].x, sides = hits.map(n => Math.sign(lean(n + 25) - base(n + 25))); for (const [i, n] of hits.entries()) { assert.ok(Math.abs(lean(n + 25) - base(n + 25)) > .03, `${n}`); if (i) assert.equal(sides[i], -sides[i - 1]) }
   assert.ok(Math.abs(lean(490) - base(490)) < 1e-6)
   let turns = 0, way = 0; const busy = run({seconds: 14, row: n => ({hitSnare: n % 10 ? 0 : 1})}); for (let n = 481; n < 840; n++) { const d = Math.sign(Math.round((busy[n].x - busy[n - 1].x) * 1e5)); if (d && d !== way) { way = d; turns++ } } assert.ok(turns <= 20, `six snares a second shake it ${turns} times in six seconds`)
+})
+
+test("while it fades in it is drawn before the giant and the jellyfish, and a whole one is solid and casts its shadow", () => {
+  const steps = run({seconds: 12}).filter(s => s.on && s.show > 0), whole = steps.filter(s => s.show >= 1); assert.ok(whole.length > 60); assert.ok(whole.every(s => !s.clear && s.writes)); assert.ok(steps.every(s => s.clear === s.show < 1 && s.order < -50))
 })
