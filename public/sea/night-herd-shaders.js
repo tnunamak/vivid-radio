@@ -10,7 +10,7 @@ vec3 night(vec3 d,float fine){ vec2 q=d.xy/max(.25,-d.z); float a=.62; vec2 r=ve
  float w=r.y-.02+.16*(n.x-.5)+.05*sin(r.x*3.+1.),band=exp(-w*w*mix(20.,11.,uWake)),core=exp(-dot((q-vec2(.03,.20))*vec2(1.,1.2),(q-vec2(.03,.20))*vec2(1.,1.2))*11.),lane=ss(.25,.95,m.a)*exp(-w*w*40.);
  float up=ss(-.55,.6,q.y); vec3 c=mix(vec3(.0022,.0030,.011),vec3(.0045,.0095,.034),up);
  vec3 cold=vec3(.020,.040,.088)*band*(.25+1.5*n.y*m.x)+vec3(.004,.009,.022)*ss(.35,.8,n.x)*up;
- vec3 warm=(vec3(.030,.034,.135)*(.3+1.2*m.x*n.y)+vec3(.200,.070,.135)*core*(.35+1.2*m.y)+vec3(.42,.235,.120)*core*core*(.35+1.1*m.x))*band+vec3(.006,.009,.036)*up+vec3(.030,.014,.050)*core;
+ vec3 warm=(vec3(.030,.034,.135)*(.3+1.2*m.x*n.y)+vec3(.190,.066,.135)*core*(.12+1.7*m.y*(.4+.9*n.y))+vec3(.44,.25,.125)*core*core*(.15+1.6*m.x*(.4+.8*m.y)))*band+vec3(.006,.009,.036)*up+vec3(.030,.014,.050)*core;
  c+=mix(cold,warm,uWake); c*=1.-.45*lane*ss(-.25,.15,q.y);
  float low=ss(-.10,-.42,q.y); c=mix(c,c*.42+vec3(.002,.003,.010),low);
  if(fine>.5){ float s=texture2D(uDust,q*1.9+.13).b,t=texture2D(uDust,q*3.7+.41).b; c+=(vec3(.75,.86,1.)*s*s*1.5+vec3(.9,.85,1.)*t*t*.55*(.4+band))*(.55+.45*up); }
@@ -22,7 +22,7 @@ vec3 bend(vec4 p){ return row(int(aBone.x+.5)*3,p)*aWeight.x+row(int(aBone.y+.5)
 `
 // Flesh swells from the lines of the constellation: every point of the skin knows how thick the limb is there.
 export const BEAST_VERT = SUMS + BONES + `uniform float uSwell; varying vec3 vN,vP,vRest,vV; varying float vThick;
-void main(){ vRest=position; vThick=aThick; vec3 n=bend(vec4(normal,0.)),p=bend(vec4(position-normal*aThick*.96*(1.-uSwell),1.)); vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; vN=mat3(modelMatrix)*n; vV=(vec4(cameraPosition-w.xyz,0.)*modelMatrix).xyz; gl_Position=projectionMatrix*viewMatrix*w; }`
+void main(){ vRest=position; vThick=aThick; vec3 n=bend(vec4(normal,0.)),p=bend(vec4(position-normal*aThick*mix(.62,.96,ss(.018,.045,aThick))*(1.-uSwell),1.)); vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; vN=mat3(modelMatrix)*n; vV=(vec4(cameraPosition-w.xyz,0.)*modelMatrix).xyz; gl_Position=projectionMatrix*viewMatrix*w; }`
 const GLASS = `uniform vec3 uLamp,uAir,uTint; uniform float uLampOn,uFar,uShow,uPulse,uStream,uSoft; varying vec3 vP;
 // what is inside dark glass: dust at three depths, which moves against itself when we or the beast move
 vec3 inside(vec3 rest,vec3 v,float body){ vec2 s=v.xy/(abs(v.z)+.55); vec2 f=vec2(-uStream,uStream*.25),e=rest.xy+vec2(rest.z*.5,0.);
@@ -84,7 +84,7 @@ export const LAMP_VERT = SUMS + `attribute vec3 aCut; attribute vec4 aLamp; attr
 void main(){ float a=aOwn.x,c=cos(a),s=sin(a); mat3 R=mat3(c,0.,-s,0.,1.,0.,s,0.,c); vec3 p=R*position; vN=R*normal; vec4 w=vec4(aLamp.xyz+p*aLamp.w,1.); vV=cameraPosition-w.xyz; vCut=aCut; vO=aOwn.yz; gl_Position=projectionMatrix*viewMatrix*w; }`
 export const LAMP_FRAG = SUMS + `varying vec3 vN,vV,vCut; varying vec2 vO; uniform float uT;
 void main(){ vec3 N=normalize(vN),V=normalize(vV); float nv=abs(dot(N,V)),m=min(vCut.x,min(vCut.y,vCut.z)),line=ss(.055,.0,m); float facet=h1(floor(dot(N,vec3(17.,31.,47.))*9.)),flash=pow(facet,3.);
- vec3 cold=vec3(.075,.13,.27)*(.35+.9*facet)+vec3(.34,.5,.85)*flash*.5+vec3(.45,.65,1.)*line*.5; float deep=vCut.z; vec3 warm=mix(vec3(1.7,.95,.34),vec3(.95,.30,.08),deep)*(.35+1.1*facet*facet+.5*nv)+vec3(2.2,1.6,.9)*line*.55;
+ vec3 cold=vec3(.075,.13,.27)*(.35+.9*facet)+vec3(.34,.5,.85)*flash*.5+vec3(.45,.65,1.)*line*.5; float deep=vCut.z; vec3 warm=mix(vec3(2.6,1.55,.62),vec3(.85,.25,.06),ss(.0,.8,deep))*(.30+.75*facet+.45*nv)+vec3(1.6,1.0,.45)*line*.45;
  gl_FragColor=vec4(mix(cold,mix(vec3(.5,.75,1.3)*(.4+facet)+vec3(1.)*line,warm,vO.x),vO.y),1.); }`
 // The ladder and the threads: soft lines on long strips. kind 0 ladder, 1 thread
 export const LADDER_VERT = `uniform vec3 uFoot,uHead,uSide; varying vec2 vQ; varying vec3 vP; void main(){ vQ=vec2(position.x*2.,position.y); vec3 p=mix(uFoot,uHead,position.y)+uSide*position.x*2.; vP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
