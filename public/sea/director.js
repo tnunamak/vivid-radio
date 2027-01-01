@@ -841,7 +841,7 @@ export function create(ctx) {
       if (reduced) cruise *= .8
       if (act) cruise = act.phase ? Math.min(act.there ? 2.6 : 2 + .55 * act.p1.distanceTo(P), act.kind === "near" || act.kind === "none" ? 5.5 : 7.5, (act.phase === 1 && act.kind === "inside" ? 2 + 4.5 * (t - act.go) : 9)) : act.kind === "none" ? 3 : 1.1 // it holds back in the hush, and goes with the release
       space0 += (Math.min(clear(P.x + way.x * 4, P.y + way.y * 4, P.z + way.z * 4), clear(P.x, P.y, P.z), clear(camera.position.x + follow.v.x, camera.position.y + follow.v.y, camera.position.z + follow.v.z) + 1.5) - space0) * dt * 2
-      if (!act) cruise = Math.min(cruise, 1.1 + Math.max(0, space0 - 1.5) * .75 + (swims ? 9 : behind ? 5 : 0) * pull + (togo < 99 ? 4 : 0)) // gently where it is narrow, for the animal and for the lens
+      if (!act) cruise = Math.min(cruise, 1.1 + Math.max(0, space0 - 1.5) * .75 + (swims ? Math.max(9, 7.5 * pilot.thrust) : behind ? 5 : 0) * pull + (togo < 99 ? 4 : 0)) // gently where it is narrow, for the animal and for the lens
       if (narrow && guest.on && guest.met && !guest.entered) cruise = Math.min(cruise, before / Math.max(1, guest.met + 10 - t)) // the opening takes 7 s to grow: it is seen open before anybody goes in
       if (mode === "near" && !behind) cruise *= mix(.3, 1, smooth(-.5, .5, (narrow ? doorway : to).dot(way))) // it slows to turn round
       cruise *= 1 - .7 * water.moment.hold // it hardly swims while the song draws its breath

@@ -32,3 +32,12 @@ test("pause and seeking clear the old drum list; seeked and playing renew it, st
   for(const e of ["pause","seeking","seeked","playing"]) a.dispatchEvent(new Event(e))
   assert.deepEqual(seen,["clear","clear","renew","renew"]);stop();a.dispatchEvent(new Event("pause"));a.dispatchEvent(new Event("playing"));assert.equal(seen.length,4)
 })
+test("while the song is silent its plan waits with it, and nothing of the song before begins before the new score has come",async()=>{
+  const {alignScore}=await import("../public/sea/score-rows.js"),lines=source.split("\n"),i=lines.findIndex(line=>line.includes('resetRows(); report.work("song"); world.next'))
+  const turn=Function("alignScore","s","world","a",`let {rows,playing,changed,attempt,offset}=s,fresh=false;const resetRows=()=>{},report={work(){}},since=()=>rows??[],seen={today:()=>"",read:()=>[]},store=null;${lines.slice(i,i+3).join("\n")}\nObject.assign(s,{offset,changed})`)
+  const world=(dive=false)=>({frame:{t:100},water:{cues:[{t:108}],dive:{active:dive}},next(){throw Error("no")},shift(x){for(const c of this.water.cues)c.t+=x}})
+  const paused=world();paused.shift=paused.shift.bind(paused);const s={rows:[1],playing:false,changed:false,attempt:1,offset:-60};for(let n=0;n<1200;n++){paused.frame.t+=1/60;turn(alignScore,s,paused,40);assert.ok(paused.water.cues[0].t-paused.frame.t>7.8,"the fall does not come nearer")}
+  s.playing=true;for(let n=0;n<120;n++){paused.frame.t+=1/60;turn(alignScore,s,paused,40+n/60)}assert.ok(Math.abs(paused.water.cues[0].t-paused.frame.t-6)<.2,`and goes on with the music: ${paused.water.cues[0].t-paused.frame.t}`)
+  const inside=world(true);inside.shift=inside.shift.bind(inside);inside.frame.t+=5;turn(alignScore,{rows:[1],playing:false,changed:false,attempt:1,offset:-60},inside,40);assert.equal(inside.water.cues[0].t,108,"a fall that has begun is not held")
+  const next=world();turn(alignScore,{rows:null,playing:false,changed:true,attempt:0,offset:-60},next,0);assert.deepEqual(next.water.cues,[])
+})
