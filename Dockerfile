@@ -32,7 +32,7 @@ ENV PORT=3000 \
 VOLUME /data
 EXPOSE 3000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+HEALTHCHECK --interval=2s --timeout=3s --retries=3 --start-period=10s \
   CMD wget -qO- http://127.0.0.1:3000/healthz || exit 1
 
 CMD ["node", "front.js"]
