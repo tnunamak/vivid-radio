@@ -55,17 +55,17 @@ export function create({THREE, random, seed, width, height, plan}) {
         q[0] += nx * d; q[1] += ny * d; q[2] += nz * d; q[3] = nx; q[4] = ny; q[5] = nz; q[6] = ux / l; q[7] = uy / l; q[8] = uz / l } }
     tWay.needsUpdate = true; return bent }
 
-  let T = 0, turned = -TIP - .16, push = 0, was = false, since = -1, tipFrom = 0, s = 0, v = 0, open = 0, low = 0, lit = .5, glow = 0, falling = false, hold = 0, left = SPAN, flow = 0, floats = 0
+  let T = 0, turned = -TIP - .46 * (less ? .4 : 1), push = 0, was = false, since = -1, tipFrom = 0, s = 0, v = 0, open = 0, low = 0, lit = .5, glow = 0, falling = false, hold = 0, left = SPAN, flow = 0, floats = 0
   const spot = new THREE.Vector3(), goal = new THREE.Vector3(), gaze = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
   const frame = (w, h) => { eye.aspect = w / Math.max(1, h); eye.fov = eye.aspect > 1 ? 52 : 60; eye.updateProjectionMatrix(); u.uPx.value = h / 2 / Math.tan(eye.fov * Math.PI / 360) }
   const step = ({dt, music: m}) => { dt = Math.min(.05, Math.max(0, dt || 0)); T += dt; const full = sat(m.after), on = m.release > .15
     low += (sat(m.low) - low) * Math.min(1, dt * 2.5); glow += (full - glow) * Math.min(1, dt * .8); lit += (.36 + .14 * sat(m.level) + .22 * full - lit) * Math.min(1, dt * .9)
     if (on && !was && since < 0) { since = 0; tipFrom = turned } was = on
-    if (since < 0) { push += (sat(m.hitKick) * .020 - push * 1.4) * Math.min(1, dt * 3); turned = Math.min(-TIP + .05, turned + (.0022 + push * .5) * dt * (less ? .5 : 1)) } else { since += dt; turned = mix(tipFrom, 0, (ease(since / 3.8) + soft(since / 3.8)) / 2) }
+    if (since < 0) { push += (sat(m.hitKick) * .020 - push * 1.4) * Math.min(1, dt * 3); turned = Math.min(-TIP + .05, turned + ((-TIP + .02 - turned) * .034 + push * .5 * (less ? .4 : 1)) * dt) } else { since += dt; turned = tipFrom + TIP * (ease(since / 3.8) + soft(since / 3.8)) / 2 }
     // the quiet glide runs out by itself, so the bridge stands at the same place whenever the release comes
     const want = since < 0 ? (START - s) * .035 : since < 3 ? 2.5 : mix(2.5, 15, soft((since - 3) / 3.5)) * mix(.45, 1, full); v += (want - v) * Math.min(1, dt * 1.6); s += v * dt; u.uS.value = s
     if (since > 7 && full < .55) falling = true; if (since > 3.9) open = falling ? Math.max(0, open - dt * 1.15) : Math.min(6.6, open + dt)
-    const bent = lay(turned + .24 * soft((open - .5) / 5.5), open, .25 * Math.sin(T * .07)), wide = soft((open - .2) / 4.2); settle(s)
+    const bent = lay(turned + (.24 - (tipFrom + TIP)) * (since < 0 ? 0 : soft((open - .5) / 5.5)), open, .25 * Math.sin(T * .07)), wide = soft((open - .2) / 4.2); settle(s)
     if (since > .35) { floats += dt; flow += v * dt } u.uFloat.value = floats; u.uFlow.value = flow; u.uOpen.value = wide; u.uT.value = T; u.uLow.value = low; u.uLit.value = lit; u.uGlow.value = glow * .5
     for (const x of adrift) x.visible = floats > 0; for (const x of others) x.visible = open > .3; thread.visible = wide < .98
     // down, as the washing feels it: it comes after the town, and for a while there is none
