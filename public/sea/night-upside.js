@@ -1,153 +1,77 @@
-// Upside: a ballroom that turns over. In the quiet the picture's upper
-// half is a black mirror, and in it a lit hall hangs sharp but a little
-// darker: an avenue of golden chandeliers where the real ceiling is
-// empty, and somebody in white standing upside down in the glass, foot
-// to foot with nothing. The near lacquer below is calm and dark. In the
-// breath one ring runs over the still surface. On the release the room
-// rolls half a turn about the line of sight over three seconds, slow at
-// the start and heavy at the end; a thin skin of light runs down the
-// mirror and a hundred round drops hang in the air as we pass through
-// it, and then we stand in the other hall: the chandeliers are trees of
-// light down a long avenue to a pale blue arch, swaying together like
-// weeds in a stream, gold mirrored in the lacquer under them, and she
-// walks on the ceiling above us, a great gold ring at each step.
-import {chandelierGeo, figureGeo, columnGeo, instanced, chandelierField, pointsGeo, dropsGeo} from "./night-upside-geo.js"
-import {FOG, CHAND_V, CHAND_F, COLUMN_V, COLUMN_F, POINT_V, POINT_F, PLANE_V, MIRROR_F, CEIL_F, WALL_F, FAR_F, FIGURE_V, FIGURE_F} from "./night-upside-shaders.js"
-export const about = {name: "upside", says: "the ballroom in the mirror is lovelier than the real one, and then the room turns over and we stand in it"}
-const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0))
-const ease = x => { const k = sat(x); return k * k * (3 - 2 * k) }
-export function create({THREE, quality, random, seed, width, height}) {
-  const scene = new THREE.Scene()
-  const eye = new THREE.PerspectiveCamera(55, width / Math.max(1, height), .1, 700)
-  const detail = Math.max(.45, Math.min(1, quality?.detail ?? .7))
-  const u = {
-    uTime: {value: 0}, uGlow: {value: .34}, uSway: {value: .08}, uKick: {value: 0},
-    uBuild: {value: 0}, uAfter: {value: 0}, uRest: {value: 0}, uTurn: {value: 0},
-    uSkin: {value: 0}, uRingR: {value: 0}, uRingA: {value: 0}, uStep: {value: 0},
-    uDrops: {value: 0}, uPixel: {value: Math.max(.6, height / 892)},
-    uFig: {value: new THREE.Vector3(0, 0, -48)}, uSeed: {value: (seed % 997) * .013}
-  }
-  const resources = []
-  const mat = (vs, fs, extra = {}, opts = {}) => {
-    const m = new THREE.ShaderMaterial({uniforms: {...u, ...extra}, vertexShader: vs, fragmentShader: FOG + fs, toneMapped: false, ...opts})
-    resources.push(m); return m
-  }
-  const add = (geo, material, at = [0, 0, 0], order = 1) => {
-    const mesh = new THREE.Mesh(geo, material)
-    mesh.position.set(...at); mesh.renderOrder = order; mesh.frustumCulled = false
-    scene.add(mesh); resources.push(geo); return mesh
-  }
-  // The avenue: one chandelier, rich near us and plain far off, instanced
-  // below the mirror. Crystals and flames are points on the same centres,
-  // so the sway carries frame, strings and flames together.
-  const field = chandelierField(random, detail)
-  add(instanced(THREE, chandelierGeo(THREE, true), field.near.places, field.near.sizes, field.near.phases),
-    mat(CHAND_V, CHAND_F))
-  add(instanced(THREE, chandelierGeo(THREE, false), field.far.places, field.far.sizes, field.far.phases),
-    mat(CHAND_V, CHAND_F))
-  const points = (data, kind, order) => add(pointsGeo(THREE, data),
-    mat(POINT_V, POINT_F, {uKind: {value: kind}},
-      {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}), [0, 0, 0], order)
-  points(field.crystal, 0, 4)
-  points(field.flame, 1, 4)
-  // Columns in both halls, dark stone with one gold ring.
-  const colPlaces = [], colSizes = [], colPhases = []
-  for (const x of [-13.5, 13.5]) for (let z = -30; z >= -186; z -= 26) {
-    colPlaces.push(x, 0, z); colSizes.push(1); colPhases.push(0)
-    colPlaces.push(x, -16, z - 13); colSizes.push(1); colPhases.push(0)
-  }
-  add(instanced(THREE, columnGeo(THREE), colPlaces, colSizes, colPhases), mat(COLUMN_V, COLUMN_F))
-  // Solid architecture, every face turned to the room it bounds: the
-  // empty ceiling above, the other hall's floor below, dark walls with
-  // recessed arches, and the far end with its one cold arch.
-  const plane = (w, h, rx, ry, tx, ty, tz) => {
-    const g = new THREE.PlaneGeometry(w, h)
-    if (rx) g.rotateX(rx)
-    if (ry) g.rotateY(ry)
-    g.translate(tx, ty, tz); return g
-  }
-  add(plane(34, 240, Math.PI / 2, 0, 0, 16, -95), mat(PLANE_V, CEIL_F, {uMode: {value: 0}}))
-  add(plane(34, 240, -Math.PI / 2, 0, 0, -16, -95), mat(PLANE_V, CEIL_F, {uMode: {value: 1}}))
-  for (const side of [-1, 1]) {
-    const ry = side < 0 ? Math.PI / 2 : -Math.PI / 2
-    add(plane(240, 16, 0, ry, side * 17, 8, -95), mat(PLANE_V, WALL_F, {uMode: {value: 0}}))
-    add(plane(240, 16, 0, ry, side * 17, -8, -95), mat(PLANE_V, WALL_F, {uMode: {value: 1}}))
-  }
-  add(plane(34, 32, 0, 0, 0, 0, -215), mat(PLANE_V, FAR_F))
-  // The mirror itself, one skin seen from above and one from below, so
-  // no back face is ever drawn. Black lacquer, mostly glass.
-  const mirrorOpts = {transparent: true, depthWrite: false}
-  add(plane(34, 240, -Math.PI / 2, 0, 0, 0, -95), mat(PLANE_V, MIRROR_F, {}, mirrorOpts), [0, 0, 0], 3)
-  add(plane(34, 240, Math.PI / 2, 0, 0, -.03, -95), mat(PLANE_V, MIRROR_F, {}, mirrorOpts), [0, 0, 0], 3)
-  // Her: small and clear in the glass from the first second, upside
-  // down; she sinks through as the room turns and ends walking away on
-  // the ceiling, in the middle of the upper half.
-  const figure = add(figureGeo(THREE), mat(FIGURE_V, FIGURE_F), [0, 0, -48], 2)
-  figure.rotation.z = Math.PI; figure.scale.setScalar(2.65)
-  // A hundred round drops that hang in the air while we pass through.
-  add(dropsGeo(THREE, random, Math.round(110 * detail)),
-    mat(POINT_V, POINT_F, {uKind: {value: 2}},
-      {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}), [0, 0, 0], 5)
+// Upside: a ballroom with a floor of black lacquer, and two rows of lit chandeliers down its whole length. Somebody in white stands in it
+// where no one can stand: head down, on the ceiling. On the release it is not they who turn: the whole room rolls over round them and us,
+// half a turn in three seconds, heavy, a little too far and back. Now the chandeliers stand on the floor, an avenue of trees of light;
+// the lacquer has come up under the feet of the one in white, who walks away over our heads and leaves a ring of gold at every step.
+// Later one sees that in the polished floor under us somebody walks too.
+import {RINGS, cards, chandelier, lights, placed, walker} from "./night-upside-geo.js"
+import {DROP_F, DROP_V, FRAME_F, FRAME_V, HALL_F, HALL_V, HALO_F, HALO_V, LINE_F, LINE_V, SPARK_F, SPARK_V, WALKER_F, WALKER_V} from "./night-upside-shaders.js"
+export const about = {name: "upside", says: "a ballroom turns over, and its chandeliers become an avenue of trees of light under somebody who walks on the ceiling"}
+const clamp = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = x => { const k = clamp(x); return k * k * (3 - 2 * k) }
+const ROW = 5.4, GAP = 21, FIRST = -18, PAIRS = 15, TALL = 2.35, VANISH = .42
 
-  let elapsed = 0, build = 0, glow = .34, sway = .08, kick = 0, rest = 0
-  let turning = false, turnT = 0, turn = 0, rung = false, ringT = 1, stepPhase = 0, walk = 0
-  const EMPTY = {}, target = new THREE.Vector3()
-  eye.position.set(0, 3.1, 15); eye.lookAt(0, -10.5, -70)
-  return {scene, eye, step({dt, music}) {
-    dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); elapsed += dt
-    const m = music || EMPTY
-    const after = sat(m.after), gather = sat(m.gather), hush = sat(m.hush)
-    build += (sat(m.build) - build) * (1 - Math.exp(-dt * .8))
-    kick = Math.max(kick * Math.exp(-dt * 5), sat(m.hitKick))
-    // The breath: one ring runs over the still surface, once.
-    if (gather > .3 && !rung && !turning) { rung = true; ringT = 0 }
-    if (gather < .08) rung = false
-    if (ringT < 1) ringT = Math.min(1, ringT + dt / 4.2)
-    u.uRingR.value = 3 + ease(ringT) * 62
-    u.uRingA.value = Math.sin(Math.PI * ringT) * (1 - turn) * .85
-    // The release: the room rolls half a turn about the line of sight,
-    // three seconds, slow at the start and heavy at the end. The great
-    // picture is complete as the turn completes.
-    if (!turning && (sat(m.release) > .12 || after > .35)) turning = true
-    if (turning && turnT < 1) turnT = Math.min(1, turnT + dt / 3)
-    turn = ease(turnT)
-    u.uTurn.value = turn; u.uSkin.value = turnT
-    u.uDrops.value = Math.sin(Math.PI * turn)
-    // Glow and sway: held back and still in the quiet, overwhelming
-    // after, stilled in the breath, settling at rest but never out.
-    rest += (hush * turn - rest) * (1 - Math.exp(-dt * .7))
-    const glowGoal = .34 + .26 * build + .62 * after - .12 * gather - .34 * rest
-    glow += (Math.max(.24, glowGoal) - glow) * (1 - Math.exp(-dt * 1.15))
-    const swayGoal = (.07 + .85 * after) * (1 - .88 * gather) * (1 - .55 * rest)
-    sway += (swayGoal - sway) * (1 - Math.exp(-dt * .9))
-    u.uTime.value = elapsed; u.uGlow.value = glow; u.uSway.value = sway
-    u.uKick.value = kick; u.uBuild.value = build
-    u.uAfter.value = after * turn; u.uRest.value = rest
-    // She sinks through the glass as the room turns, receding, then
-    // walks away on the ceiling, a ring spreading at each step.
-    if (turn >= 1) { walk = Math.min(1, walk + dt / 30); stepPhase += dt * .5 * (1 - rest * .65) }
-    const figZ = -48 - 30 * turn - 18 * ease(walk)
-    const bob = turn >= 1 ? Math.abs(Math.sin(stepPhase * Math.PI)) * .07 : 0
-    const figY = -16 * turn + bob
-    figure.position.set(Math.sin(elapsed * .10) * 1.4 * turn, figY, figZ)
-    figure.rotation.z = Math.PI * (1 + turn)
-    figure.rotation.x = turn >= 1 ? Math.sin(stepPhase * Math.PI * 2) * .04 : 0
-    u.uFig.value.set(figure.position.x, figY, figZ)
-    u.uStep.value = stepPhase
-    // Camera: low over the lacquer in the quiet, the mirror and its lit
-    // hall in the upper half, travelling in through the verse; then the
-    // roll itself, eye crossing the skin as the room turns round the
-    // line of sight; then gliding down the avenue of light trees for
-    // the full song, still moving, and settling at rest.
-    const eyeZ = 15 - 13 * ease(build) - 10 * turn - 13 * ease(walk)
-    const eyeY = (3.1 - .5 * build) * Math.cos(Math.PI * turn) - .7 * turn * turn
-    const eyeX = Math.sin(elapsed * .07) * (.8 + 1.3 * turn)
-    eye.position.set(eyeX, eyeY, eyeZ)
-    eye.up.set(-Math.sin(Math.PI * turn), Math.cos(Math.PI * turn), 0)
-    target.set(eyeX * .35, -10.5 + 4 * turn, eyeZ - 85)
-    eye.lookAt(target)
-  }, resize(w, h) {
-    eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix()
-    u.uPixel.value = Math.max(.6, h / 892)
-  }, dispose() { for (const r of resources) r.dispose() }}
+export function create({THREE, random, width, height}) {
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(55, 1, .5, 700), owned = []
+  const many = n => ({value: Array.from({length: n}, () => new THREE.Vector4(0, 0, 0, 0))})
+  const u = {uTime: {value: 0}, uSway: {value: 0}, uPx: {value: 800}, uUp: {value: new THREE.Vector2(1, 0)}, uSwing: {value: new THREE.Vector2(1, 0)}, uRings: many(8), uUnder: many(4), uGlow: {value: .4}, uChime: {value: 0}, uLean: {value: 0},
+    uArch: {value: 0}, uTurned: {value: 0}, uDrops: {value: 0}, uStep: {value: 0}, uWalk: {value: 0}, uLook: {value: 0}, uSpin: {value: 0}}
+  const light = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}
+  const add = (kind, geo, vertexShader, fragmentShader, own, how, order) => {
+    const m = new THREE.ShaderMaterial({uniforms: {...u, uFlip: {value: 0}, uDim: {value: 1}, ...own}, vertexShader, fragmentShader, toneMapped: false, ...how}), o = new THREE[kind](geo, m)
+    o.frustumCulled = false; o.renderOrder = order; scene.add(o); owned.push(m, geo); return o
+  }
+  const rows = []; for (let i = 0; i < PAIRS; i++) for (const side of [-1, 1]) rows.push({x: side * ROW, z: FIRST - i * GAP, rich: i < 4 ? 2 : i < 8 ? 1 : 0})
+  const fine = placed(THREE, chandelier(THREE, true), rows.filter(r => r.rich === 2)), plainGeo = chandelier(THREE, false), plain = placed(THREE, plainGeo, rows.filter(r => r.rich === 1)), some = placed(THREE, plainGeo, rows.filter(r => r.rich)), {points, lines} = lights(THREE, rows, random)
+  const halo = cards(THREE, rows.flatMap(r => r.rich ? RINGS.map(g => ({at: [r.x, 10 + g.y, r.z], more: [g.r * 1.2 + 1.9, .085, 0]})) : [{at: [r.x, -2, r.z], more: [7, .10, 0]}]))
+
+  add("Mesh", new THREE.PlaneGeometry(2, 2), HALL_V, HALL_F, {}, {depthTest: false, depthWrite: false}, 0)
+  add("Mesh", fine, FRAME_V, FRAME_F, {}, {}, 1); add("Mesh", plain, FRAME_V, FRAME_F, {}, {}, 1)
+  add("LineSegments", lines, LINE_V, LINE_F, {}, light, 4); add("Points", points, SPARK_V, SPARK_F, {}, light, 5); add("Mesh", halo, HALO_V, HALO_F, {}, light, 6)
+  // What the two polished planes show. First comes the lacquer, then the ceiling.
+  const shown = [-10, 10].map(y => { const uFlip = {value: y}, uDim = {value: 0}, own = {uFlip, uDim}; return {uDim, parts: [add("Mesh", some, FRAME_V, FRAME_F, own, light, 3), add("Points", points, SPARK_V, SPARK_F, own, light, 3), add("Mesh", halo, HALO_V, HALO_F, own, light, 3)]} })
+  const white = walker(THREE), person = (dim, flat) => { const o = add("Mesh", white, WALKER_V, WALKER_F, {uDim: {value: dim}}, {side: THREE.DoubleSide, ...flat}, 2); o.scale.setScalar(TALL); return o }
+  const one = person(1), image = person(.3), other = person(0)
+  const drops = add("Mesh", cards(THREE, Array.from({length: 110}, () => { const a = random() * 6.283, r = 1.2 + 8 * Math.sqrt(random()); return {at: [Math.cos(a) * r, Math.sin(a) * r, -10 - random() * 36], more: [.13 + .30 * random() ** 2.2, random() * 6.283, random()]} })), DROP_V, DROP_F, {}, {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}, 7)
+
+  const fit = (w, h) => { eye.aspect = w / Math.max(1, h); eye.setViewOffset(w, h, 0, (.5 - VANISH) * h, w, h); eye.updateProjectionMatrix(); u.uPx.value = h * .5 * eye.projectionMatrix.elements[5] }; fit(width, height)
+  const swing = (s, goal, pull, drag, dt) => { s.v += ((goal - s.x) * pull - s.v * drag) * dt; s.x += s.v * dt }
+  const candles = {x: 0, v: 0}, crystals = {x: 0, v: 0}, rings = Array.from({length: 8}, () => ({x: 0, z: 0, age: 99, amp: 0})), under = Array.from({length: 4}, () => ({x: 0, z: 0, age: 99, amp: 0}))
+  let time = 0, z = 16, pace = .5, since = -1, glow = .42, sway = .12, build = 0, rest = 0, walk = 0, steps = 0, at = -49.5, next = 0, nextUnder = 0, calm = 3, look = 0, seen = 0, breath = false
+  const drop = (list, k, x, zz, amp) => { const r = list[k % list.length]; r.x = x; r.z = zz; r.age = 0; r.amp = amp }
+  const spread = (list, out, dt, speed, life) => list.forEach((r, i) => { r.age += dt; const k = clamp(r.age / life); out[i].set(r.x, r.z, r.age * speed, r.amp * (1 - k) * (1 - k) * clamp(r.age * 5)) })
+
+  return {scene, eye, step({dt, music: m}) {
+    dt = Math.min(.05, Math.max(0, dt || 0)); time += dt
+    const after = clamp(m.after), gather = clamp(m.gather)
+    if (since < 0 && (clamp(m.release) > .1 || after > .4)) { since = 0; drop(rings, next++, 0, at, 1) }
+    if (since >= 0) since += dt
+    const turned = since < 0 ? 0 : since
+    build += (clamp(m.build) - build) * (1 - Math.exp(-dt)); rest += ((turned > 5 ? clamp(m.hush) : 0) - rest) * (1 - Math.exp(-dt * .6))
+    // The roll: slow to start, heavy, two and a half degrees too far, and back.
+    const k = clamp(turned / 2.7), roll = Math.PI * (k * k * k * (k * (6 * k - 15) + 10)) + .045 * Math.sin(Math.PI * clamp((turned - 2.05) / 1.5)) * ease((turned - 2.05) / .5)
+    swing(candles, roll, 70, 13, dt); swing(crystals, roll, 15, 2.5, dt)
+    const inTurn = Math.sin(Math.PI * clamp(turned / 3)), moved = ease(turned / 3)
+    // The way: a slow glide that never quite ends, then down the avenue after the one in white.
+    const want = since < 0 ? (.16 + .5 * clamp((z - 1) / 9)) * (1 - .6 * gather) : 1.15 + .9 * inTurn - .75 * rest
+    pace += (want - pace) * (1 - Math.exp(-dt * 1.6)); z -= pace * dt
+    eye.position.set(Math.sin(time * .11) * .55, Math.sin(time * .083) * .35, z); eye.rotation.set(0, Math.sin(time * .07) * .008, roll)
+    // The one in white keeps their place in our picture: the room goes round them.
+    const going = since < 0 ? 0 : ease((turned - 1.1) / 1.4) * (1 - .96 * rest); walk += (going - walk) * (1 - Math.exp(-dt * 3))
+    const was = Math.floor(steps); steps += dt * 1.18 * walk; at -= dt * 1.35 * walk
+    const side = Math.sin(roll), up = Math.cos(roll), bob = Math.abs(Math.sin(steps * Math.PI)) * .05 * walk, high = 9.98 - bob, x = Math.sin(steps * .22) * .5
+    one.position.set(-side * high + up * x, up * high + side * x, at); one.rotation.set(0, 0, roll + Math.PI); one.rotateY(-.35 + Math.sin(time * .2) * .2 * (1 - walk) + (Math.PI + .35) * ease((turned - .2) / 2))
+    image.position.set(one.position.x, -20 - one.position.y, at); image.quaternion.copy(one.quaternion); image.scale.set(TALL, -TALL, TALL); image.visible = moved > .97
+    if (Math.floor(steps) > was) drop(rings, next++, one.position.x + (was % 2 ? .35 : -.35), at, 1)
+    look += ((turned > 4.6 && turned < 10.5 ? 2.25 : 0) - look) * (1 - Math.exp(-dt * 1.3))
+    // In the quiet a ring runs over the lacquer now and then, and one in the breath before the release.
+    if (since < 0) { calm -= dt; if (gather > .35 && !breath) { breath = true; calm = 0 } if (calm <= 0) { calm = 4.5 + 2 * random(); drop(rings, next++, (random() - .5) * 7, z - 34 - 12 * random(), .5) } }
+    // And later: somebody in the floor under us, on our left, at our own pace.
+    seen += ((turned > 7 ? 1 : 0) * (1 - .5 * rest) - seen) * (1 - Math.exp(-dt * .9)); const beside = steps + .5; other.visible = seen > .004; other.material.uniforms.uDim.value = .17 * seen
+    other.position.set(3.6, 10, z - 25); other.rotation.set(0, Math.PI, 0); if (seen > .1 && Math.floor(beside) > Math.floor(beside - dt * 1.18 * walk)) drop(under, nextUnder++, 3.6, z - 25, .30 * seen)
+    spread(rings, u.uRings.value, dt, since < 0 ? 4 : 5.4, since < 0 ? 6.5 : 5.6); spread(under, u.uUnder.value, dt, 3, 3.6)
+    glow += (.42 + .20 * build - .14 * gather + .42 * after * moved - .16 * rest - glow) * (1 - Math.exp(-dt * 1.1)); sway += ((.14 + 1.15 * ease((turned - 1.5) / 3) * (1 - .6 * rest)) * (1 - .8 * gather) - sway) * (1 - Math.exp(-dt * 1.2))
+    u.uTime.value = time; u.uGlow.value = glow; u.uSway.value = sway; u.uUp.value.set(Math.cos(candles.x), Math.sin(candles.x)); u.uSwing.value.set(Math.cos(crystals.x), Math.sin(crystals.x)); u.uLean.value = Math.max(-.6, Math.min(.6, (roll - candles.x) * 1.6))
+    u.uChime.value = Math.min(1, Math.abs(crystals.v) * .55 + .25 * clamp(m.hitSwell)); u.uArch.value = ease((turned - 1.2) / 2) * (1 - .35 * rest) + .12 * build; u.uTurned.value = moved; u.uDrops.value = inTurn; drops.visible = inTurn > .01; if (since < 0) drops.position.z = z
+    u.uStep.value = steps; u.uWalk.value = walk; u.uLook.value = look; u.uSpin.value = inTurn
+    shown[0].uDim.value = (.50 - .30 * moved) * (1 - .4 * rest); shown[1].uDim.value = (.03 + .13 * moved) * (1 - .4 * rest); for (const o of shown[1].parts) o.visible = true
+  }, resize: fit, dispose() { for (const o of owned) o.dispose(); plainGeo.dispose(); scene.clear() }}
 }

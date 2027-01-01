@@ -1,216 +1,113 @@
-// Geometry for upside: one good chandelier, built once and instanced down
-// a long avenue; one small figure; one column. The chandelier is built in
-// its reflected pose: root at the mirror, stem running down, three rings
-// of curved arms widening as they fall, a candle on each arm, strings of
-// crystals in even curves between them. When the room turns over it
-// stands on the floor like a tree of light, widest at the top, and
-// nothing has to be rebuilt. Far chandeliers use a plainer copy of the
-// same shape; their crystals and flames carry them as clusters of light.
-const GOLD = [.62, .40, .16], DARK = [.16, .10, .045], IVORY = [.78, .72, .60]
-function merged(THREE, parts) {
-  const pos = [], nor = [], col = [], idx = []
-  let base = 0
-  const m = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3()
-  for (const part of parts) {
-    const g = part.geo.index ? part.geo.toNonIndexed() : part.geo
-    m.compose(new THREE.Vector3(...(part.at || [0, 0, 0])),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(...(part.rot || [0, 0, 0]))),
-      new THREE.Vector3(...(part.scale || [1, 1, 1])))
-    nm.getNormalMatrix(m)
-    const p = g.attributes.position, n = g.attributes.normal, c = part.col || GOLD
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i).applyMatrix4(m); pos.push(v.x, v.y, v.z)
-      v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z)
-      col.push(c[0], c[1], c[2])
+// Shapes for upside: one chandelier, one walker. The chandelier hangs from a root at y = 0 down to a drop at -16.4. Everything that can
+// swing is kept in two parts: where it is fastened (position) and how it hangs from there (aHang), so that candles, garlands and drops
+// find the new "down" by themselves when the room turns over.
+const TAU = Math.PI * 2, GOLD = [.74, .43, .15], PALE = [.95, .78, .50], DARK = [.34, .18, .06]
+export const RINGS = [{r: 1.25, y: -7.9, n: 6}, {r: 2.15, y: -10.9, n: 9}, {r: 3.05, y: -14.0, n: 12}], FOOT = -16.1
+export const DROP = {far: 24}
+const turn = (ring, i, off = 0) => (i + off) / ring.n * TAU + ring.r * 1.7
+const tip = (ring, i) => { const a = turn(ring, i); return [Math.cos(a) * ring.r, ring.y, Math.sin(a) * ring.r] }
+const lerp = (a, b, t) => a + (b - a) * t
+// How much candle light falls on a height of the stem.
+const near = y => .22 + .9 * Math.max(...RINGS.map(r => Math.exp(-((y - r.y) ** 2) / 1.6)))
+
+function sink() {
+  const d = {pos: [], nor: [], col: [], hang: [], idx: []}
+  return {d, at: () => d.pos.length / 3, put(p, n, c, h = [0, 0, 0]) { d.pos.push(...p); d.nor.push(...n); d.col.push(...c); d.hang.push(...h) }}
+}
+// A round body about an upright line: profile of [radius, height]. With `from` it hangs from that point.
+function lathe(s, profile, seg, colour, from = null) {
+  const base = s.at()
+  profile.forEach(([r, y], j) => {
+    const a = profile[Math.max(0, j - 1)], b = profile[Math.min(profile.length - 1, j + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nr = Math.abs(b[1] - a[1]) / l, ny = -(b[0] - a[0]) / l * Math.sign(b[1] - a[1] || 1), c = colour(y, j)
+    for (let i = 0; i <= seg; i++) { const w = i / seg * TAU, p = [Math.cos(w) * r, y, Math.sin(w) * r], n = [Math.cos(w) * nr, ny, Math.sin(w) * nr]; from ? s.put(from, n, c, p) : s.put(p, n, c) }
+  })
+  for (let j = 0; j < profile.length - 1; j++) for (let i = 0; i < seg; i++) { const q = base + j * (seg + 1) + i; s.d.idx.push(q, q + seg + 1, q + 1, q + 1, q + seg + 1, q + seg + 2) }
+}
+// A thin round wire along points.
+function wire(s, pts, radius, seg, colour) {
+  const base = s.at()
+  pts.forEach((p, j) => {
+    const a = pts[Math.max(0, j - 1)], b = pts[Math.min(pts.length - 1, j + 1)], t = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...t); t.forEach((v, k) => t[k] = v / l)
+    const side = Math.abs(t[1]) > .95 ? [1, 0, 0] : [-t[2], 0, t[0]], sl = Math.hypot(...side); side.forEach((v, k) => side[k] = v / sl)
+    const up = [side[1] * t[2] - side[2] * t[1], side[2] * t[0] - side[0] * t[2], side[0] * t[1] - side[1] * t[0]], k = j / (pts.length - 1), R = typeof radius === "function" ? radius(k) : radius
+    for (let i = 0; i <= seg; i++) { const w = i / seg * TAU, n = side.map((v, q) => v * Math.cos(w) + up[q] * Math.sin(w)); s.put(p.map((v, q) => v + n[q] * R), n, colour(k)) }
+  })
+  for (let j = 0; j < pts.length - 1; j++) for (let i = 0; i < seg; i++) { const q = base + j * (seg + 1) + i; s.d.idx.push(q, q + 1, q + seg + 1, q + 1, q + seg + 2, q + seg + 1) }
+}
+const curve = (THREE, p, n) => new THREE.CatmullRomCurve3(p.map(v => new THREE.Vector3(...v))).getPoints(n).map(v => [v.x, v.y, v.z])
+const finish = (THREE, d) => { const g = new THREE.BufferGeometry(), put = (k, a) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); put("position", d.pos); put("normal", d.nor); put("aCol", d.col); put("aHang", d.hang); g.setIndex(d.idx); return g }
+
+export function chandelier(THREE, rich) {
+  const s = sink(), seg = rich ? 10 : 5, stem = []
+  // The stem: slim, with a turned knot where each ring of arms leaves it.
+  const knots = [[-1.1, .20], [-5.6, .26], ...RINGS.map(r => [r.y + .95, .30]), [FOOT + .5, .24]]
+  for (let i = 0, n = rich ? 86 : 30; i <= n; i++) { const y = FOOT * i / n; let r = .062; for (const [k, big] of knots) r += big * Math.exp(-((y - k) ** 2) / .075) + big * .35 * Math.exp(-((Math.abs(y - k) - .5) ** 2) / .008); stem.push([i === n ? .01 : r, y]) }
+  lathe(s, stem, seg, y => GOLD.map(v => v * near(y)))
+  lathe(s, [[.02, 0], [.95, -.03], [.80, -.16], [.30, -.34], [.08, -.7]], rich ? 20 : 10, () => DARK)
+  RINGS.forEach((ring, k) => {
+    const w = .036 + k * .006
+    for (let i = 0; i < ring.n; i++) {
+      const a = turn(ring, i), c = Math.cos(a), z = Math.sin(a), at = (r, y) => [c * r * ring.r, ring.y + y, z * r * ring.r]
+      // One arm: a swan's neck, out of the knot, down under the ring, up to the cup.
+      wire(s, curve(THREE, [at(.05, .95), at(.20, 1.22), at(.42, .75), at(.64, -.30), at(.88, -.52), at(1.02, -.30), at(1, 0)], rich ? 15 : 7), t => w * (1.3 - .5 * t), rich ? 5 : 3, t => GOLD.map(v => v * lerp(.35, 1.25, t * t)))
+      if (rich) wire(s, curve(THREE, [at(.50, .46), at(.66, .72), at(.80, .52), at(.74, .28), at(.66, .38)], 8), w * .6, 4, () => GOLD.map(v => v * .7)) // a scroll on its back
+      // Cup and candle hang on a pin through the tip, and always stand upright.
+      const p = tip(ring, i)
+      if (rich) lathe(s, [[.03, -.16], [.10, -.12], [.19, .0], [.23, .05], [.07, .06]], 8, (y, j) => (j > 2 ? PALE : GOLD).map(v => v * .9), p)
+      lathe(s, [[.072, .05], [.066, .42], [.060, .66], [.02, .69]], rich ? 7 : 3, (y, j) => [1.15, .78, .42].map((v, q) => v * (.25 + .75 * (j / 3) ** 2) * (q ? 1 : 1.05)), p)
     }
-    for (let i = 0; i < p.count; i++) idx.push(base + i)
-    base += p.count
-    if (g !== part.geo) g.dispose()
-    part.geo.dispose()
-  }
-  const out = new THREE.BufferGeometry()
-  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
-  out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3))
-  out.setAttribute("aCol", new THREE.Float32BufferAttribute(col, 3))
-  out.setIndex(idx)
-  return out
+    if (rich) { const hoop = []; for (let i = 0; i <= 40; i++) hoop.push([Math.cos(i / 40 * TAU) * ring.r * .64, ring.y - .30, Math.sin(i / 40 * TAU) * ring.r * .64]); wire(s, hoop, .022, 4, () => GOLD.map(v => v * .8)) }
+  })
+  return finish(THREE, s.d)
 }
-// A thin rod between two points, for limbs.
-function rod(THREE, a, b, r, col) {
-  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b)
-  const len = A.distanceTo(B), mid = A.clone().add(B).multiplyScalar(.5)
-  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize())
-  const e = new THREE.Euler().setFromQuaternion(q)
-  return {geo: new THREE.CylinderGeometry(r, r, len, 7, 1), at: [mid.x, mid.y, mid.z], rot: [e.x, e.y, e.z], col}
-}
-// The three tiers, shared by the geometry and by the crystal strings so
-// the strings land exactly on the candle cups.
-export const TIERS = [
-  {r: 1.05, y: -3.15, n: 5},
-  {r: 1.85, y: -4.55, n: 7},
-  {r: 2.65, y: -5.95, n: 9}
-]
-export function chandelierGeo(THREE, rich) {
-  const parts = []
-  const seg = rich ? 20 : 12
-  // Root boss at the mirror, slim stem, a turned vase body, a finial.
-  parts.push({geo: new THREE.SphereGeometry(.42, seg, 10), at: [0, -.18, 0], scale: [1, .5, 1], col: DARK})
-  parts.push({geo: new THREE.CylinderGeometry(.055, .075, 5.9, 8, 1), at: [0, -3.05, 0]})
-  parts.push({geo: new THREE.SphereGeometry(.30, seg, 12), at: [0, -2.55, 0], scale: [1, 1.5, 1]})
-  parts.push({geo: new THREE.SphereGeometry(.24, seg, 12), at: [0, -4.35, 0], scale: [1, 1.6, 1]})
-  parts.push({geo: new THREE.SphereGeometry(.20, seg, 10), at: [0, -6.55, 0], scale: [1, 1.7, 1]})
-  parts.push({geo: new THREE.TorusGeometry(.16, .045, 6, seg), at: [0, -1.55, 0], rot: [Math.PI / 2, 0, 0], col: DARK})
-  parts.push({geo: new THREE.TorusGeometry(.14, .04, 6, seg), at: [0, -5.35, 0], rot: [Math.PI / 2, 0, 0], col: DARK})
-  for (const tier of TIERS) {
-    // The ring each tier hangs from, and a slimmer ring above it.
-    parts.push({geo: new THREE.TorusGeometry(tier.r, .05, 5, rich ? 32 : 18), at: [0, tier.y, 0], rot: [Math.PI / 2, 0, 0]})
-    parts.push({geo: new THREE.TorusGeometry(tier.r * .58, .032, 5, rich ? 24 : 14), at: [0, tier.y + .78, 0], rot: [Math.PI / 2, 0, 0], col: DARK})
-    for (let i = 0; i < tier.n; i++) {
-      const a = i / tier.n * Math.PI * 2 + tier.r * .7
-      const x = Math.cos(a) * tier.r, z = Math.sin(a) * tier.r
-      if (rich) {
-        // One curved arm: out from the stem, dipping, then rising to the cup.
-        const curve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0, tier.y + 1.05, 0),
-          new THREE.Vector3(x * .38, tier.y + .62, z * .38),
-          new THREE.Vector3(x * .72, tier.y + .18, z * .72),
-          new THREE.Vector3(x * .94, tier.y + .02, z * .94),
-          new THREE.Vector3(x, tier.y + .16, z)
-        ])
-        parts.push({geo: new THREE.TubeGeometry(curve, 9, .042, 5, false)})
-        // A fine stay from the ring above down to the cup.
-        parts.push(rod(THREE, [x * .58, tier.y + .78, z * .58], [x, tier.y + .14, z], .016, DARK))
-      }
-      // Candle cup, then the candle itself pointing down in this pose.
-      // Far chandeliers skip both: their flames are points already.
-      if (rich) {
-        parts.push({geo: new THREE.CylinderGeometry(.16, .055, .16, 10), at: [x, tier.y + .10, z], col: DARK})
-        parts.push({geo: new THREE.CylinderGeometry(.052, .058, .46, 8), at: [x, tier.y - .20, z], col: IVORY})
-      }
+// Garlands: pairs of fastening points and a depth; n crystals in an even hanging curve between them.
+function garlands() {
+  const all = [], crown = i => [Math.cos(i) * .28, -5.6, Math.sin(i) * .28]
+  RINGS.forEach((ring, k) => {
+    for (let i = 0; i < ring.n; i++) {
+      all.push({a: tip(ring, i), b: tip(ring, i + 1), sag: .62 + k * .10, n: 9})
+      if (k === 0) all.push({a: crown(turn(ring, i)), b: tip(ring, i), sag: .25, n: 8})
+      else { const up = RINGS[k - 1], j = Math.round(i / ring.n * up.n); if (i % 2 === 0) all.push({a: tip(up, j), b: tip(ring, i), sag: .55, n: 9}) }
+      if (k === 2 && i % 2 === 1) all.push({a: tip(ring, i), b: [0, FOOT, 0], sag: .5, n: 11})
     }
+  })
+  return all
+}
+// Everything that shines and is small: kind 0 crystal, 1 flame. `rows` are the places of the chandeliers with their richness 2, 1, 0.
+export function lights(THREE, rows, random) {
+  const base = [], pos = [], hang = [], look = [], lineBase = [], linePos = [], lineHang = [], strings = garlands()
+  const put = (r, p, h, size, kind) => { base.push(r.x, r.z); pos.push(...p); hang.push(...h); look.push(size, kind, random()) }
+  for (const r of rows) {
+    RINGS.forEach((ring, k) => { for (let i = 0; i < ring.n; i++) { if (r.rich === 0 && (i + k) % 2 && r.z < -170) continue; const p = tip(ring, i); put(r, p, [0, .92, 0], .62, 1)
+      if (r.rich === 2) { put(r, p, [0, -.34, 0], .11, 0); put(r, p, [0, -.52, 0], .17, 0) } } })
+    if (!r.rich) continue
+    for (const g of strings) { let last = null; const n = r.rich === 2 ? g.n : Math.ceil(g.n / 2)
+      for (let i = 0; i <= n; i++) { const t = i / n, p = g.a.map((v, q) => lerp(v, g.b[q], t)), h = [0, -g.sag * 4 * t * (1 - t), 0]
+        if (i && i < n) put(r, p, h, r.rich === 2 ? .10 + .05 * Math.sin(Math.PI * t) : .12, 0)
+        if (last && r.rich === 2) { lineBase.push(r.x, r.z, r.x, r.z); linePos.push(...last.p, ...p); lineHang.push(...last.h, ...h) } last = {p, h} } }
+    for (let i = 1; i < 5; i++) put(r, [0, FOOT, 0], [0, -i * .24, 0], i === 4 ? .34 : .13, 0)
   }
-  return merged(THREE, parts)
+  const make = (b, p, h, l) => { const g = new THREE.BufferGeometry(), set = (k, a, n) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); set("position", p, 3); set("aHang", h, 3); set("aBase", b, 2); if (l) set("aLook", l, 3); return g }
+  return {points: make(base, pos, hang, look), lines: make(lineBase, linePos, lineHang)}
 }
-export function figureGeo(THREE) {
-  const parts = []
-  // Feet at the origin, 1.72 tall: a long white dress, torso, head with
-  // hair, arms a little away from her sides. Closed forms only.
-  parts.push({geo: new THREE.CylinderGeometry(.16, .54, 1.06, 24, 3), at: [0, .53, 0], col: IVORY})
-  parts.push({geo: new THREE.TorusGeometry(.53, .032, 7, 28), at: [0, .04, 0], rot: [Math.PI / 2, 0, 0], col: IVORY})
-  parts.push({geo: new THREE.CylinderGeometry(.135, .17, .48, 16), at: [0, 1.28, 0], col: IVORY})
-  parts.push({geo: new THREE.TorusGeometry(.175, .038, 7, 20), at: [0, 1.06, 0], rot: [Math.PI / 2, 0, 0], col: GOLD})
-  parts.push({geo: new THREE.SphereGeometry(.13, 18, 14), at: [0, 1.63, 0], col: [.72, .58, .47]})
-  parts.push({geo: new THREE.SphereGeometry(.142, 18, 14), at: [0, 1.685, -.035], scale: [1, 1.1, 1], col: [.20, .13, .09]})
-  parts.push(rod(THREE, [-.16, 1.42, 0], [-.42, 1.00, .05], .042, IVORY))
-  parts.push(rod(THREE, [.16, 1.42, 0], [.42, 1.00, .05], .042, IVORY))
-  parts.push({geo: new THREE.SphereGeometry(.052, 10, 8), at: [-.42, .98, .05], col: [.72, .58, .47]})
-  parts.push({geo: new THREE.SphereGeometry(.052, 10, 8), at: [.42, .98, .05], col: [.72, .58, .47]})
-  return merged(THREE, parts)
+export function placed(THREE, geo, rows) {
+  const g = new THREE.InstancedBufferGeometry(); g.index = geo.index; for (const k of ["position", "normal", "aCol", "aHang"]) g.setAttribute(k, geo.attributes[k])
+  g.setAttribute("aBase", new THREE.InstancedBufferAttribute(new Float32Array(rows.flatMap(r => [r.x, r.z])), 2)); g.instanceCount = rows.length; return g
 }
-export function columnGeo(THREE) {
-  const parts = []
-  const stone = [.10, .11, .15]
-  parts.push({geo: new THREE.CylinderGeometry(.95, 1.05, .8, 18), at: [0, .4, 0], col: stone})
-  parts.push({geo: new THREE.TorusGeometry(.78, .12, 7, 20), at: [0, .95, 0], rot: [Math.PI / 2, 0, 0], col: stone})
-  parts.push({geo: new THREE.CylinderGeometry(.58, .68, 12.6, 18, 1), at: [0, 7.4, 0], col: stone})
-  parts.push({geo: new THREE.TorusGeometry(.66, .09, 7, 20), at: [0, 13.75, 0], rot: [Math.PI / 2, 0, 0], col: GOLD})
-  parts.push({geo: new THREE.CylinderGeometry(.92, .62, .9, 18), at: [0, 14.3, 0], col: stone})
-  parts.push({geo: new THREE.CylinderGeometry(1.02, 1.02, .7, 18), at: [0, 15.1, 0], col: stone})
-  return merged(THREE, parts)
+// Flat cards that always face us: soft light round the rings of candles, and the drops in the air.
+export function cards(THREE, list) {
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3])
+  g.setAttribute("aAt", new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(c => c.at)), 3)); g.setAttribute("aMore", new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(c => c.more)), 3)); g.instanceCount = list.length; return g
 }
-// Wrap a base geometry as instanced, with per-instance place, size, phase.
-export function instanced(THREE, base, places, sizes, phases) {
-  const g = new THREE.InstancedBufferGeometry()
-  g.index = base.index
-  g.setAttribute("position", base.attributes.position)
-  g.setAttribute("normal", base.attributes.normal)
-  g.setAttribute("aCol", base.attributes.aCol)
-  g.setAttribute("aPos", new THREE.InstancedBufferAttribute(new Float32Array(places), 3))
-  g.setAttribute("aScale", new THREE.InstancedBufferAttribute(new Float32Array(sizes), 1))
-  g.setAttribute("aPhase", new THREE.InstancedBufferAttribute(new Float32Array(phases), 1))
-  g.instanceCount = sizes.length
-  return g
-}
-// The avenue: four rows of chandeliers below the mirror, near rows rich,
-// far rows plain. Crystal strings follow even sagging curves between
-// neighbouring cups and from the stem out to each cup; flames sit at the
-// candle tips. Points carry their chandelier's centre so the sway in the
-// shader moves frame, crystals and flames as one.
-export function chandelierField(random, detail) {
-  const near = {places: [], sizes: [], phases: []}
-  const far = {places: [], sizes: [], phases: []}
-  const centres = []
-  const step = detail > .85 ? 12 : 14
-  for (const x of [-8.4, -4.2, 4.2, 8.4]) {
-    for (let z = -38; z >= -192; z -= step) {
-      const zz = z - Math.abs(x) * .8 + (random() - .5) * 1.6
-      const s = .92 + random() * .22
-      const bucket = zz > -104 ? near : far
-      bucket.places.push(x + (random() - .5) * .5, 0, zz)
-      bucket.sizes.push(s); bucket.phases.push(random() * 6.28)
-      centres.push({x: bucket.places[bucket.places.length - 3], z: zz, s})
-    }
-  }
-  const crystal = {centre: [], off: [], seed: [], size: []}
-  const flame = {centre: [], off: [], seed: [], size: []}
-  const push = (data, c, ox, oy, oz, size) => {
-    data.centre.push(c.x, 0, c.z)
-    data.off.push(ox * c.s, oy * c.s, oz * c.s)
-    data.seed.push(random() * 100); data.size.push(size)
-  }
-  for (const c of centres) {
-    for (const tier of TIERS) {
-      const cups = []
-      for (let i = 0; i < tier.n; i++) {
-        const a = i / tier.n * Math.PI * 2 + tier.r * .7
-        cups.push([Math.cos(a) * tier.r, tier.y + .12, Math.sin(a) * tier.r])
-        push(flame, c, cups[i][0], tier.y - .52, cups[i][2], 4.6 + random() * 1.6)
-      }
-      // Strings between neighbouring cups, sagging in one even curve.
-      for (let i = 0; i < tier.n; i++) {
-        const A = cups[i], B = cups[(i + 1) % tier.n]
-        for (let k = 1; k < 7; k++) {
-          const t = k / 7, sag = Math.sin(Math.PI * t) * .34
-          push(crystal, c,
-            A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t - sag,
-            A[2] + (B[2] - A[2]) * t, 1.7 + random() * 1.1)
-        }
-        // A string from high on the stem out to the cup.
-        for (let k = 1; k < 5; k++) {
-          const t = k / 5, sag = Math.sin(Math.PI * t) * .22
-          push(crystal, c, A[0] * t, -1.55 + (A[1] + 1.55) * t - sag, A[2] * t,
-            1.5 + random() * 1.0)
-        }
-      }
-    }
-    // Short drops under the widest ring.
-    const tier = TIERS[2]
-    for (let i = 0; i < tier.n; i++) {
-      const a = i / tier.n * Math.PI * 2 + tier.r * .7
-      for (let k = 1; k < 5; k++)
-        push(crystal, c, Math.cos(a) * tier.r, tier.y - .1 - k * .24,
-          Math.sin(a) * tier.r, 1.9 + random() * 1.2)
-    }
-  }
-  return {near, far, crystal, flame, count: centres.length}
-}
-export function pointsGeo(THREE, data) {
-  const g = new THREE.BufferGeometry()
-  const n = data.seed.length
-  g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3))
-  g.setAttribute("aCentre", new THREE.Float32BufferAttribute(new Float32Array(data.centre), 3))
-  g.setAttribute("aOff", new THREE.Float32BufferAttribute(new Float32Array(data.off), 3))
-  g.setAttribute("aSeed", new THREE.Float32BufferAttribute(new Float32Array(data.seed), 1))
-  g.setAttribute("aSize", new THREE.Float32BufferAttribute(new Float32Array(data.size), 1))
-  return g
-}
-// Round drops that hang in the air while we pass through the skin.
-export function dropsGeo(THREE, random, count) {
-  const data = {centre: [], off: [], seed: [], size: []}
-  for (let i = 0; i < count; i++) {
-    data.centre.push((random() - .5) * 17, -3.6 + random() * 7.2, -4 - random() * 42)
-    data.off.push(0, 0, 0); data.seed.push(random() * 100)
-    data.size.push(5 + random() * 6)
-  }
-  return pointsGeo(THREE, data)
+// The one in white: 1.8 tall, feet at 0, looking along +z. aCol.r is the part (0 dress, 1 bodice and arms, 2 head, 3 hair), aCol.g the height in the dress.
+export function walker(THREE) {
+  const s = sink(), skirt = []
+  for (let j = 0; j <= 22; j++) { const h = j / 22; skirt.push([.105 + .50 * Math.pow(1 - h, 1.55) + .055 * Math.sin(Math.PI * Math.min(1, (1 - h) * 3.2)) * (h > .68 ? 1 : .0), 1.10 * h + .01]) }
+  lathe(s, skirt, 48, y => [0, y / 1.11, 0])
+  const body = [[.105, 1.10], [.112, 1.17], [.135, 1.27], [.150, 1.35], [.150, 1.41], [.10, 1.46], [.045, 1.49], [.040, 1.56]], from = s.at(); lathe(s, body, 18, y => [1, 1, 0])
+  for (let i = from; i < s.at(); i++) { const k = s.d.pos[i * 3 + 1]; s.d.pos[i * 3] *= k > 1.3 && k < 1.47 ? 1.32 : 1.1; s.d.pos[i * 3 + 2] *= .72 }
+  for (const side of [-1, 1]) wire(s, curve(THREE, [[side * .17, 1.41, 0], [side * .235, 1.28, -.01], [side * .30, 1.10, .0], [side * .37, .95, .06], [side * .42, .89, .09]], 10), t => .038 - .018 * t, 7, () => [1, .9, 0])
+  const ball = (c, r, sy, part, n = 12) => { const p = []; for (let j = 0; j <= n; j++) { const a = j / n * Math.PI; p.push([Math.sin(a) * r + 1e-4, c[1] - Math.cos(a) * r * sy]) } const b = s.at(); lathe(s, p, 14, () => [part, 1, 0]); for (let i = b; i < s.at(); i++) { s.d.pos[i * 3] += c[0]; s.d.pos[i * 3 + 2] += c[2] } }
+  ball([0, 1.655, .012], .088, 1.22, 2); ball([0, 1.685, -.022], .098, 1.12, 3); ball([0, 1.755, -.085], .058, 1, 3, 8)
+  return finish(THREE, s.d)
 }
