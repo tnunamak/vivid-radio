@@ -78,10 +78,11 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     wait += dt; run += dt; const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick || 0
     for (let i = 0; i < 10; i++) played[i] += dt
     if (kick && wait > 1.5) { wait = 0; run = 0; played[PLUCK[next]] = 0; played[PLUCK[(next + 1) % 10]] = -.18; next = (next + 2) % 10 }
-    u.uRun.value = 1.2 - run * .95; u.uRunGlow.value = (on ? .75 : .45) * (1 - ease(.9, 1.4, run))
+    const still = on ? ease(LETGO - 1.9, LETGO - 1.0, since) * (1 - home) : 0 // one long breath in which nothing plays, before the hands open
+    u.uRun.value = 1.2 - run * .95; u.uRunGlow.value = (on ? .75 : .45) * (1 - ease(.9, 1.4, run)) * (1 - still)
 
     // the dance: on the threads only a slow turning to and fro; free, one turn after the other in a wide circle
-    phase += dt * (.30 + .26 * level) * (1 - .75 * gather); lifted = mix(lifted, .05 * gather + .05 * free + .016 * low + .035 * sat(m.hitSwell), near(3)); lift = lifted + .012 * Math.sin(phase * 3.1)
+    phase += dt * (.30 + .26 * level) * (1 - .75 * gather) * (1 - .8 * still * (1 - free)); lifted = mix(lifted, .05 * gather + .05 * free + .016 * low + .035 * sat(m.hitSwell), near(3)); lift = lifted + .012 * Math.sin(phase * 3.1)
     if (free > .25) { spin += (1.55 + .5 * level - spin) * near(.8); base = Math.round((turn + spin * .9) / TAU) * TAU }
     else { const to = base + .62 * Math.sin(phase * .83) * (1 - .6 * gather); spin += ((to - turn) * 1.5 - 2.3 * spin) * dt }
     turn += spin * dt; tw1 += (turn - tw1) * near(5.5); tw2 += (tw1 - tw2) * near(4.2); u.uTwist.value.set(turn, tw1, tw2)
@@ -92,10 +93,10 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     if (dt > 1e-4) { pull.set((px - at.x) / dt * .30 + .045 * Math.sin(phase * 1.24), 0, (pz - at.z) / dt * .30 + .03 * Math.cos(phase * .9)).clampLength(0, .25); speed.addScaledVector(pull.sub(swing), 11 * dt).multiplyScalar(Math.exp(-dt * 2.4)); swing.addScaledVector(speed, dt) } u.uSwing.value.copy(swing)
 
     // the body: trunk, neck and head, the knot of hair, two arms
-    const b = u.uBone.value, sway = .035 * Math.sin(phase * .83 + .7), side = .030 * Math.sin(phase * .52)
+    const b = u.uBone.value, sway = .035 * Math.sin(phase * .83 + .7), side = .045 * Math.sin(phase * .52 + .8)
     bow += ((on ? mix(-.35, .75, home) : mix(.75, -.35, ease(.1, .6, gather))) - bow) * near(.9) // the head hangs a little, and is raised to what comes from above
     own(b[0], 0, .95 + lift, 0); own(b[1], -sway, 1.09 + lift, .02); own(b[2], sway, 1.26 + lift, .03 + .012 * bow); own(b[3], sway * 1.2, 1.44 + lift, .02 * bow)
-    const hx = sway * 1.3 + side, hz = .055 * bow, hy = 1.72 + lift - .018 * Math.abs(bow)
+    const hx = sway * 1.3 + side, hz = .085 * bow, hy = 1.72 + lift - .018 * Math.abs(bow)
     own(b[4], sway * 1.2, 1.41 + lift, .02 * bow); own(b[5], sway * 1.25, 1.51 + lift, .02 * bow); own(b[6], mix(sway * 1.3, hx, .6), 1.61 + lift, hz * .6 + .01); own(b[7], hx, hy, hz + .015)
     for (let i = 0; i < 4; i++) own(b[8 + i], hx, hy - .085 + .008 * i + .02 * bow, hz - .050 - .030 * i)
     const beat = phase * .55, n = Math.floor(beat), f = soft(.08, .92, beat - n), fast = near(2.6), reach = soft(0, 1, gather), tug = .05 * u.uRunGlow.value * ease(.5, 1.3, run)
@@ -111,17 +112,17 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     u.uShow.value = on ? ease(.35, 1.2, since) * seen : 0; u.uGlow.value = .94 + .10 * level; u.uReach.value = on ? mix(-3.2, 2.2, ease(.9, 2.8, since)) : -3.2; u.uRose.value = on ? ease(.7, 2.7, since) * seen : 0; u.uPlay.value = (1 - open) * (.7 + .3 * low)
 
     // the eye: low before the stage, then back and up along the threads in one long breath, until it looks down over the hands
-    const late = on ? ease(3, 17, since) * stay : 0, D = Math.exp(mix(Math.log(9.3 - .7 * build - .7 * gather), Math.log(FAR * (1 + .06 * late)), k)), up = mix(.25 + .015 * Math.sin(age * .13), UP, k), round1 = mix(.07 * Math.sin(age * .10), .035 * Math.sin(age * .08) * ease(3, 8, since), k)
+    const late = on ? ease(3, 17, since) * stay : 0, D = Math.exp(mix(Math.log(11.8 - 1.0 * build - .7 * gather), Math.log(FAR * (1 + .06 * late)), k)), up = mix(.25 + .015 * Math.sin(age * .13), UP, k), round1 = mix(.07 * Math.sin(age * .10), .035 * Math.sin(age * .08) * ease(3, 8, since), k)
     shift = k; aim.set(0, .86 * (1 - k), 0); eye.position.set(Math.sin(round1) * Math.cos(up) * D, aim.y + Math.sin(up) * D, Math.cos(round1) * Math.cos(up) * D); eye.aspect = aspect; eye.fov = FOV; eye.lookAt(aim)
     eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -mix(LOW, HIGH, k); eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
 
     // the fingers, each in its own slow time; the one that plays dips and comes up again. The threads hold on to the fingertips as the eye sees them
     const E = eye.matrixWorld.elements, size = u.uSize.value, held = on ? ease(.10, .62, k) : 0
     for (let j = 0; j < 2; j++) { const h = hands[j], J = h.own.uJoint.value, B = h.own.uBase.value
-      for (let i = 0; i < 5; i++) { const o = j * 5 + i, t = played[o]; h.play[i] = mix(.05 * Math.sin(age * (.55 + .06 * o) + o * 1.9) * (1 + .7 * low) + .20 * ease(0, .32, t) * (1 - ease(.35, 1.5, t)), .03 * Math.sin(age * .5 + o), open) }
+      for (let i = 0; i < 5; i++) { const o = j * 5 + i, t = played[o]; h.play[i] = mix(.05 * Math.sin(age * (.55 + .06 * o) + o * 1.9) * (1 + .7 * low) + .20 * ease(0, .32, t) * (1 - ease(.35, 1.5, t)) * (1 - still), .03 * Math.sin(age * .5 + o), open) }
       H.pose(h.pose, h.side, open, h.play, J, h.own.uPalm.value); B.copy(h.base); const dx = h.side * (.03 * Math.sin(age * .31) + .26 * open) * size, dy = (.05 * Math.sin(age * .43 + j * 1.3) + .16 * open) * size
       B.x += E[0] * dx + E[4] * dy; B.y += E[1] * dx + E[5] * dy; B.z += E[2] * dx + E[6] * dy; h.laid.visible = u.uShow.value > .003
-      if (fall === 0) for (let i = 0; i < 5; i++) { const n = (i * 4 + 3) * 4, x = J[n] * size, y = (J[n + 1] - .03) * size , T = u.uTip.value[j * 5 + i], f = i / 4 - .5
+      if (fall === 0) for (let i = 0; i < 5; i++) { const n = (i * 4 + 3) * 4, x = J[n] * size, y = (J[n + 1] - .03) * size, T = u.uTip.value[j * 5 + i], f = i / 4 - .5
         T.set(B.x + E[0] * x + E[4] * y, B.y + E[1] * x + E[5] * y, B.z + E[2] * x + E[6] * y); p.set(h.side * (1.15 + 1.5 * f), 13, -.4); T.lerp(p, 1 - held) } }
   }
   const cam = new THREE.Camera(); let turnOf = 2

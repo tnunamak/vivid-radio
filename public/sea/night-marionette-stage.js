@@ -58,7 +58,7 @@ vec3 lit(vec3 n){ float w=sat(dot(n,vec3(-.330,.840,.430))*.74+.26); vec3 c=vec3
 `
 // The skirt hangs from the waist in folds and swings with its own weight. position.x from waist to hem, .y round
 export const SKIRT_VERT = SUMS + /* glsl */`uniform vec3 uAt,uTwist,uSwing; uniform float uFlare,uFly,uTime,uLift; varying vec3 vP,vN; varying float vS,vFold;
-float fold(float s,float a){ float w=a+.35*sin(a*2.+.7)+.16*s*sin(a*3.+uTime*.5); return .52*cos(w*9.)+.30*cos(w*14.+1.3+s*1.6)+.18*cos(w*5.-.8*s+2.); }
+float fold(float s,float a){ float w=a+.35*sin(a*2.+.7)+.16*s*sin(a*3.+uTime*.5); return .46*cos(w*11.)+.30*cos(w*17.+1.3+s*1.6)+.24*cos(w*6.-.8*s+2.); }
 vec3 skirt(float s,float t){ float a=t*6.2831853,pleat=fold(s,a),r=mix(.100,uFlare,pow(max(s,0.),mix(1.55,1.06,uFly)))*(1.+.17*pleat*s*(.6+.4*s));
   float turn=mix(mix(uTwist.x,uTwist.y,ss(0.,.5,s)),uTwist.z,ss(.35,1.,s))+a,hem=mix(.030,.36,uFly);
   float y=mix(1.0,hem,pow(max(s,0.),mix(1.,1.3,uFly)))+uLift*(1.-s)+(.014+.085*uFly)*s*s*sin(a*3.+uTime*1.1)+.05*uFly*s*s*s*sin(a*5.-uTime*1.5);
@@ -69,7 +69,7 @@ export const SKIRT_FRAG = SUMS + LIGHT + /* glsl */`varying vec3 vP,vN; varying 
 void main(){ vec3 N=normalize(vN),V=normalize(cameraPosition-vP); float back=dot(N,V)<0.?1.:0.; if(back>.5)N=-N; float f=sat(dot(N,V)),deep=mix(1.,.10+.90*sq(ss(.05,.92,vFold)),ss(.03,.35,vS));
   vec3 l=lit(N),H=normalize(V+vec3(-.33,.84,.43)); float shine=pow(sat(dot(N,H)),14.),on=uWarm+uMoon;
   vec3 c=vec3(.400,.0060,.0160)*l*deep;                                              // silk, dark in its folds
-  c+=vec3(.82,.085,.030)*(.05+.17*ss(.25,1.,vS))*sq(vFold)*on*(.35+.65*l.r);          // the light goes through where it is one fold thin
+  c+=vec3(.80,.050,.026)*(.04+.13*ss(.25,1.,vS))*sq(vFold)*on*(.35+.65*l.r);          // the light goes through where it is one fold thin
   c+=vec3(1.,.34,.20)*shine*.20*deep*on+vec3(1.,.24,.10)*.13*sq(1.-f)*on*(.3+.7*deep); // a shine along the folds, and a warm edge
   c+=vec3(1.,.40,.18)*.20*ss(.965,1.,vS)*on*(.3+.7*vFold); c*=1.-.72*back; gl_FragColor=vec4(c,1.); }`
 
@@ -77,7 +77,7 @@ void main(){ vec3 N=normalize(vN),V=normalize(cameraPosition-vP); float back=dot
 export const BODY_VERT = SUMS + /* glsl */`uniform vec3 uBone[20]; uniform vec3 uFront; varying vec3 vP,vN; varying vec3 vS;
 float thick(float k,float s){
   if(k<.5)return mix(mix(.102,.074,ss(0.,.42,s)),mix(.108,.042,ss(.74,1.,s)),ss(.40,.74,s));
-  if(k<1.5){float e=(s-.66)/.34;return max(sqrt(max(1.-e*e,0.))*mix(.066,.080,ss(.5,.85,s)),.034*(1.-ss(.45,.72,s)));}
+  if(k<1.5){float e=(s-.66)/.34;return max(sqrt(max(1.-e*e,0.))*mix(.046,.077,ss(.38,.80,s)),mix(.040,.026,ss(0.,.30,s))*(1.-ss(.45,.72,s)));}
   if(k<2.5)return sqrt(max(1.-sq(2.*s-1.),0.))*.060;
   return (mix(.046,.033,ss(0.,.55,s))-.016*ss(.55,.84,s)+.009*ss(.84,.91,s)*(1.-ss(.91,1.,s)))*sqrt(max(1.-sq(max(s-.90,0.)/.10),0.)); }
 void main(){ float s=position.x,m=1.-s,a=position.y*6.2831853,k=position.z; int i=int(k+.5)*4; vec3 A=uBone[i],B=uBone[i+1],C=uBone[i+2],D=uBone[i+3];
@@ -85,9 +85,9 @@ void main(){ float s=position.x,m=1.-s,a=position.y*6.2831853,k=position.z; int 
   vec3 S=cross(T,uFront); S/=max(length(S),1e-3); vec3 F=cross(S,T),out1=S*cos(a)+F*sin(a)*(k<.5?.74:1.);
   p+=out1*thick(k,s); vN=normalize(S*cos(a)+F*sin(a)+T*1e-3); vP=p; vS=vec3(s,k,sin(a)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
 export const BODY_FRAG = SUMS + LIGHT + /* glsl */`varying vec3 vP,vN; varying vec3 vS;
-void main(){ vec3 N=normalize(vN),V=normalize(cameraPosition-vP); if(dot(N,V)<0.)N=-N; float s=vS.x,k=vS.y,thin=sq(1.-sat(dot(N,V)));
-  vec3 skin=vec3(.62,.36,.27),hair=vec3(.022,.012,.020),red=vec3(.44,.008,.018),tone=skin;
-  if(k<.5)tone=mix(red,skin,ss(.76,.79,s)); else if(k<1.5)tone=mix(skin,hair,max(ss(.84,.90,s),ss(.48,.54,s)*(1.-ss(.05,.30,vS.z)))); else if(k<2.5)tone=hair;
+void main(){ vec3 N=normalize(vN),V=normalize(cameraPosition-vP); float s=vS.x,k=vS.y,thin=sq(1.-sat(dot(N,V)));
+  vec3 skin=vec3(.62,.36,.27),hair=vec3(.022,.012,.020),red=vec3(.40,.006,.016),tone=skin;
+  if(k<.5)tone=mix(red,skin,ss(.76,.79,s)); else if(k<1.5)tone=mix(skin,hair,max(ss(.78,.84,s),ss(.44,.52,s)*(1.-ss(.20,.45,vS.z)))); else if(k<2.5)tone=hair;
   vec3 c=tone*lit(N)*.80+vec3(.70,.28,.14)*.16*thin*(uWarm+uMoon*.7); gl_FragColor=vec4(c,1.); }`
 
 // The threads. what: where on the dancer, which fingertip, a number of its own, 0 to 3 of the strands. uFall: seconds since the hands let go: then each comes loose in its time, and sinks as one long shining line
