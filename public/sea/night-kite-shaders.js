@@ -14,7 +14,7 @@ export const landAt = (x, z, rx, rz) => { const a = (x - rx) / 8.5, b = (z - rz)
 
 export const SKY_V = `varying vec3 vDir; void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z=gl_Position.w*.99999; }`
 export const SKY_F = NOISE + `
-varying vec3 vDir; uniform vec2 uHeart,uKiteAt; uniform float uT,uGlow,uCoil,uBuild,uKite,uSeed,uDrift;
+varying vec3 vDir; uniform vec2 uHeart,uKiteAt; uniform float uT,uGlow,uCoil,uKite,uSeed,uDrift;
 void main(){
  vec3 d=normalize(vDir); vec2 q=d.xy/max(.05,-d.z); float y=q.y;
  // clear air behind the storm: gold at the edge of the world, slate above
@@ -46,10 +46,11 @@ void main(){
   float rim=body*(1.-body)*4.;
   if(k==0) col+=(warm*heart*1.0+mix(ember,warm,halo)*halo*.24+ember*wide*.06)*uGlow*smoothstep(.10,.24,y);
   col=mix(col,slate+within+warm*rim*halo*uGlow*.26,body*(.95-.07*f));
-  if(k==0){ // something turns in there
-   vec2 c=h*vec2(1.,1.5); float w=atan(c.y,c.x)+uT*.22, ring=length(c)-.052-.016*sin(w*2.)-.010*sin(w*3.+uT*.3);
-   col*=1.-uCoil*.62*exp(-ring*ring*5200.)*(.55+.45*sin(w))*(.75+.25*sin(w*34.)); }
  }
+ if(uCoil>.002){ // something long turns in there, seen only as a shadow on the lit cloud
+  vec2 c=h*vec2(1.,1.45)+(wob.zw-.5)*.02; float w=atan(c.y,c.x)-uT*.26, l=length(c), turn=fract(w/6.2832);
+  float ring=l-.034-.052*turn, thin=mix(.0035,.0105,turn), body=(1.-smoothstep(0.,thin*1.9,abs(ring)))*smoothstep(.0,.10,turn)*smoothstep(1.,.95,turn);
+  col*=1.-uCoil*.40*body*(.90+.10*sin(turn*150.)); }
  vec2 kq=q-uKiteAt; col+=vec3(.046,.022,.014)*uKite*exp(-dot(kq,kq)*9.)*(.30+.7*smoothstep(.1,.3,y));
  col=mix(col,vec3(.60,.34,.155),smoothstep(.004,-.02,y));
  gl_FragColor=vec4(col,1.);
@@ -88,7 +89,7 @@ export const GRASS_F = LAMP + `
 varying float vUp,vG,vFar; varying vec3 vW; uniform float uWind;
 void main(){
  float up=vUp*vUp; vec3 col=mix(vec3(.0035,.0058,.0105),vec3(.018,.026,.040),vFar)+vec3(.010,.016,.026)*up;
- col+=vec3(.300,.345,.430)*up*vG*(.24+.90*vFar)*(1.-.60*smoothstep(.38,.65,vFar))*(.55+.45*uWind);
+ col+=vec3(.300,.345,.430)*up*vG*(.32+.84*vFar)*(1.-.60*smoothstep(.38,.65,vFar))*(.55+.45*uWind);
  col+=vec3(.62,.34,.130)*up*pow(vFar,1.7)*(.22+.55*vG);
  col+=lamp(vW)*up*(.10+.24*vG);
  gl_FragColor=vec4(col,1.);

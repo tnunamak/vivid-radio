@@ -112,6 +112,6 @@ void main(){
  w.xyz+=normalize(cross(along,view))*aBe.y*max(px,aBe.z*big*(1.-.75*s*s)); vS=s; vE=aBe.y; vHue=hue; vSh=.5+.5*sin(ph-s*5.2); gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `varying float vS,vE,vHue,vSh; uniform float uSeen; void main(){ vec3 c=mix(vec3(.72,.030,.014),vec3(1.,.30,.035),smoothstep(.25,.75,vHue)); c=mix(c,vec3(.040,.20,.125),step(.85,vHue)*.9); c=mix(c,vec3(1.,.55,.20),step(.7,vHue)*step(vHue,.8)); float e=abs(vE); gl_FragColor=vec4(c*(.42+.55*vSh)*(.95-.30*vS)*(.75+.35*smoothstep(.5,.9,e)),uSeen*(1.-smoothstep(.72,1.,e))*(1.-smoothstep(.72,1.,vS))); }`}))); mane.renderOrder = 7; mane.frustumCulled = false; group.add(mane)
   const M = new THREE.Matrix4(), side = new THREE.Vector3(), up = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0); let breath = 0
-  return {step(dt, {at, front, roll, low, level, vis}) { group.visible = vis > .003; u.uSeen.value = vis; breath += (low - breath) * Math.min(1, dt * 1.5); u.uBreath.value = breath
+  return {step(dt, at, front, roll, low, vis) { group.visible = vis > .003; u.uSeen.value = vis; breath += (low - breath) * Math.min(1, dt * 1.5); u.uBreath.value = breath
     side.crossVectors(UP, front).normalize(); up.crossVectors(front, side); M.makeBasis(side, up, front); group.quaternion.setFromRotationMatrix(M); group.rotateZ(roll); group.position.copy(at); group.scale.setScalar(1.72) }}
 }

@@ -6,7 +6,7 @@ const COUNT = 100, STEPS = 720, SIDE = .5206 * .4619 // half the width of an upr
 const WAY = [[.25, .350, 158], [.20, .345, 146], [.02, .300, 133], [.30, .262, 124], [.66, .330, 116], [.50, .440, 107], [-.05, .487, 97], [-.50, .455, 86], [-.64, .365, 75], [-.42, .290, 65], [.14, .292, 57], [.62, .268, 50], [.66, .190, 43],
   [.28, .158, 37], [-.10, .190, 33], [-.38, .258, 34], [-.52, .365, 42], [-.36, .470, 55], [.06, .520, 74], [.42, .470, 102], [.40, .385, 130], [.27, .350, 152]]
 const NEAR = 14 // here the head is nearest
-export function createDragon({THREE, scene, u, random, eye0, pix}) {
+export function createDragon({THREE, scene, u, random, eye0}) {
   const made = [], keep = x => (made.push(x), x)
   const path = new Float32Array((STEPS + 1) * 3); let length = 1, near = 1
   function lay(spread) {
@@ -47,7 +47,7 @@ void main(){
  float fine=1.-smoothstep(.035,.11,vPix);
  // dye: long waves of vermilion and saffron along the body
  float tone=.5+.5*sin(vId*.46+.8), deep=.5+.5*sin(vId*.17+2.);
- vec3 ver=mix(vec3(.95,.060,.018),vec3(.62,.022,.014),deep), saf=vec3(1.,.30,.030), dye=mix(ver,saf,smoothstep(.62,.99,tone));
+ vec3 ver=mix(vec3(.92,.036,.012),vec3(.60,.013,.010),deep), saf=vec3(1.,.25,.022), dye=mix(ver,saf,smoothstep(.62,.99,tone));
  vec3 other=mix(saf,ver,smoothstep(.62,.99,tone));
  vec3 c=mix(dye,other,smoothstep(.60,.63,r)*(1.-smoothstep(.80,.83,r))*.75);
  // brush work: a wheel of scales, a cloud scroll in the middle, a jade edge
@@ -57,7 +57,7 @@ void main(){
  float ink=clamp(scale*in_+spiral+petal+rings,0.,1.)*fine;
  c=mix(c,vec3(.05,.34,.20),(smoothstep(.845,.865,r)*(1.-smoothstep(.91,.925,r)))*.80*mix(.6,1.,fine));
  // the lamp behind the silk, and what stands before it
- float lamp=1.05*exp(-r*r*3.4)+.20; vec3 glow=c*lamp+vec3(1.,.50,.13)*exp(-r*r*9.)*1.55;
+ float lamp=1.05*exp(-r*r*2.9)+.13; vec3 glow=c*lamp+vec3(1.,.50,.13)*exp(-r*r*10.)*1.10;
  glow*=1.-.72*ink;
  float rib=max(ln(vP.x,.020),max(ln(vP.y,.020),ln(abs(vP.x)-.52-.10*vP.y*vP.y,.012)*.7)); glow*=1.-.50*rib*(.35+.65*fine);
  float hoop=smoothstep(.935-vPix*.5,.945+vPix*.3,r); glow=mix(glow,vec3(.80,.42,.15)*(.50+.45*vP.y),hoop*.9);
@@ -82,7 +82,7 @@ void main(){ vec4 a=projectionMatrix*viewMatrix*vec4(on(aId,position.x),1.), b=p
     headAt, get flying() { return flying }, get out() { return out }, get lit() { return lit }, lampAt: new THREE.Vector3(),
     go() { if (!flying) { flying = true; arc = 2 } },
     lay,
-    step(dt, {t: T, low, level, after, rest, kick}, eye, child) {
+    step(dt, {t: T, low, level, rest, kick}, eye, child) {
       wave += dt * (1.5 + 1.5 * level)
       if (flying) { const k = arc < near ? 30 * (1 - .80 * sm(near - 34, near - 4, arc)) : 6 + 15 * sm(near + 6, near + 42, arc); arc += dt * k * length / 400 * (1 + .9 * rest * sm(near, near + 10, arc)) * (.85 + .25 * level) * (1.3) * Math.min(1, .25 + arc / 14) }
       if (arc > length + sum + 4) { flying = false; arc = 0 }
@@ -109,7 +109,7 @@ void main(){ vec4 a=projectionMatrix*viewMatrix*vec4(on(aId,position.x),1.), b=p
       const meet = sm(near - 48, near - 16, arc) * (1 - sm(near + 22, near + 52, arc)), you = sm(near + 2, near + 14, arc)
       gaze.copy(child).sub(headAt).normalize(); a.copy(eye); a.y -= 1.5; a.sub(headAt).normalize(); gaze.lerp(a, .45 + .5 * you)
       n.copy(t).multiplyScalar(.62).addScaledVector(to, .62); n.lerp(gaze, .82 * meet); n.normalize()
-      head.step(dt, {t: T, at: headAt, front: n, roll: .13 * Math.sin(wave * .33), low, level, vis: flying ? sm(6, 34, arc) * (1 - sm(length - 40, length - 12, arc)) : 0})
+      head.step(dt, headAt, n, .13 * Math.sin(wave * .33), low, flying ? sm(6, 34, arc) * (1 - sm(length - 40, length - 12, arc)) : 0)
     },
     dispose() { for (const m of made) m.dispose() }
   }
