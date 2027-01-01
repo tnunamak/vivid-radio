@@ -104,8 +104,8 @@ attribute float aMoon; varying vec3 vP,vN,vO; varying float vMoon;
 void main(){vO=position;vMoon=aMoon;mat4 m=modelMatrix*instanceMatrix;vec4 w=m*vec4(position,1.);vP=w.xyz;vN=mat3(m)*(normal/vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz)));gl_Position=projectionMatrix*viewMatrix*w;}`
 export const PART_FRAG = AIR + METAL + `
 varying vec3 vP,vN,vO; varying float vMoon;
-void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=reached(e,.17);if(on<.004)discard;N=normalize(mix(N,normalize(V+vec3(0.,-.35,0.)),smoothstep(.06,.42,length(fwidth(N)))));vec3 mist=air(-V);
- vec3 c=metal(vP,N,V,.95,.14+.3*smoothstep(.5,.9,noise(vO.yz*6.+3.)));
+void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=reached(e,.17);if(on<.004)discard;float thin=smoothstep(.06,.42,length(fwidth(N)));N=normalize(mix(N,normalize(V+vec3(0.,-.35,0.)),thin));vec3 mist=air(-V);
+ vec3 c=metal(vP,N,V,.95,.14+.3*smoothstep(.5,.9,noise(vO.yz*6.+3.)));c*=1.-.62*thin;
  if(vMoon>.5){vec3 l=normalize(uLamp-vP+vec3(0.,-60.,0.));float k=smoothstep(-.08,.75,dot(N,l)),g=noise(vO.xy*4.+vO.z*3.)*.6+noise(vO.yz*9.)*.4;c=vec3(.52,.47,.42)*(.55+.7*g)*(k*vec3(1.15,.80,.50)+vec3(.010,.018,.045));}
  c+=vec3(1.6,.74,.22)*burning(e)*.5;
  gl_FragColor=vec4(mix(mist,mix(c,mist,1.-exp(-length(cameraPosition-vP)*.00052)),on),1.);}`
