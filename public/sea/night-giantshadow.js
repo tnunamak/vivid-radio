@@ -92,7 +92,7 @@ const MAN_FRAG = COMMON + /* glsl */`
 uniform vec3 uLampAt; uniform float uLampGlow,uJoin,uWalk,uStride,uCarry,uFace,uLook;
 varying vec2 vP; varying vec3 vW;
 void main(){
-  vec2 p=vec2(vP.x*uFace,vP.y);
+  vec2 p=vec2(vP.x/uFace,vP.y);                                        // turning round, like paper
   float swing=sin(uWalk)*.30*uStride, bob=abs(cos(uWalk))*.035*uStride;
   vec2 hip=vec2(0.,-.18+bob), neck=vec2(.05,.46+bob);
   float d=capT(p,neck,hip,.235,.40);                                   // coat
@@ -208,7 +208,7 @@ export function create({THREE, random, width, height}) {
     g.setAttribute("aSeed", new THREE.BufferAttribute(seed, 4))
     add(g, DUST_VERT, DUST_FRAG, 6, {light: true}, THREE.Points) }
   const aim = V3(), p = V3()
-  let since = -1, home = 0, was = 0, wasKick = 0, px = -.4, face = 1, walk = 0, stride = 0, kick = 0, low = 0, level = 0
+  let since = -1, home = 0, was = 0, wasKick = 0, px = -.4, face = 1, walk = 0, stride = 0, kick = 0, low = 0, level = 0, build = 0, glow = .9
   let shift = .10, ring = 9
   const lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = FOV; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -shift
     eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld() }
@@ -222,7 +222,7 @@ export function create({THREE, random, width, height}) {
       const join = ease(.5, 2.8, open) * stay, hand = mix(ease(1.5, 3, open), 1, 0) * .62 * stay + ease(3, 11, open) * .38 * stay
       const lift = since < 0 ? 0 : ease(.1, .6, since) * (home > 0 ? 1 - ease(.75, .96, home) : 1) // held all the way home, set down last
       const gather = since < 0 ? soft(0, 1, m.gather) : 1 - ease(0, 1.2, since)
-      const build = since < 0 ? sat(m.build) : 0
+      build += ((since < 0 ? sat(m.build) : 0) - build) * Math.min(1, dt * 1.6)
       low += ((m.low ?? 0) - low) * Math.min(1, dt * 2.5); level += ((m.level ?? 0) - level) * Math.min(1, dt * .9)
       const hit = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick; if (hit) kick = 1; kick *= Math.exp(-dt * 3.2)
       // the little person: wanders among the things, goes to the lamp as the song gathers, lifts it and carries it back along the ledge
@@ -237,13 +237,13 @@ export function create({THREE, random, width, height}) {
       if (Math.abs(want) > 1e-5) face += (Math.sign(want) - face) * Math.min(1, dt * 4)
       const carry = lift
       u.uManAt.value.set(px, .19 + Math.abs(Math.cos(walk)) * .006 * stride, .30)
-      u.uWalk.value = walk; u.uStride.value = stride; u.uCarry.value = carry; u.uFace.value = face >= 0 ? 1 : -1
+      u.uWalk.value = walk; u.uStride.value = stride; u.uCarry.value = carry; u.uFace.value = Math.abs(face) < .22 ? (face >= 0 ? .22 : -.22) : face
       u.uLook.value = ease(5, 7, open) * (1 - ease(10.2, 10.5, open) * (1 - ease(10.5, 10.9, open))) * stay
-      const lampX = mix(.92, px + (face >= 0 ? .155 : -.155), lift) + Math.sin(age * 2.1) * .006 * lift
+      const lampX = mix(.92, px + .155 * face, lift) + Math.sin(age * 2.1) * .006 * lift
       const lampY = mix(.115, .175, lift) + Math.sin(age * 2.7 + 1) * .005 * lift
       u.uLampAt.value.set(lampX, lampY, .18)
       u.uFlick.value = .5 + .28 * Math.sin(age * 11.3) + .22 * Math.sin(age * 23.7 + 1.3) + .35 * kick
-      u.uLampGlow.value = (.82 + .18 * gather + .10 * build + .12 * level + .10 * kick) * (1 - .25 * sat(m.hush))
+      glow += ((.82 + .18 * gather + .10 * build + .12 * level + .10 * kick) * (1 - .25 * sat(m.hush)) - glow) * Math.min(1, dt * 5); u.uLampGlow.value = glow
       u.uHalo.value = .34 * u.uLampGlow.value; u.uHaloSize.value = mix(.80, 1.9, join); u.uWide.value = join
       // the eye: low and near in the room, then back, until the ledge is a board at the figure's knees
       const aspect = width / Math.max(1, height), broad = ease(.7, 1.6, aspect), k = soft(.1, 3, open) * stay, late = ease(3, 15, open) * stay
@@ -261,7 +261,7 @@ export function create({THREE, random, width, height}) {
       u.uManX.value = (px + .12) * 1.5; u.uGlide.value = (.92 - lampX) * .9; u.uGrow.value = .10 * gather + .25 * ease(0, 1.2, open) * stay
       for (let i = 0; i < COUNT; i++) { const d = WHEN[i]; u.uK.value[i] = ease(d, d + 2.0, open) * stay }
       u.uBoard.value = ease(1.45, 2.95, open) * stay
-      ring = hit && ring > 1.6 ? 0 : Math.min(9, ring + dt * .62); u.uRing.value = ring; u.uAlive.value = ease(3, 5, open) * stay
+      ring = hit && ring > 2.7 ? -.4 : Math.min(9, ring + dt * .62); u.uRing.value = ring; u.uAlive.value = ease(3, 5, open) * stay
       u.uTime.value = age; u.uJoin.value = join; u.uHand.value = hand
       u.uBreath.value = Math.sin(age * .9) * (.7 + .5 * low) * ease(2, 5, open) * stay
       u.uKick.value = kick; u.uTall.value = height
