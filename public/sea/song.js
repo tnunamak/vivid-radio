@@ -209,7 +209,7 @@ export function create(ctx) {
         a.px = mix(a.px, flight.x + flight.c * run, K) - flight.s * flight.side * up1 * .5; a.pz = mix(a.pz, flight.z + flight.s * run, K) + flight.c * flight.side * up1 * .5; a.py = mix(a.py, flight.y + 2.5 * sin(q * 5 - F * .5), K) + up1 - 2.6 * stroke * k * (1 - q * .5)
         const turn = atan2(a.c * flight.s - a.s * flight.c, a.c * flight.c + a.s * flight.s) * k, C = cos(turn), S = sin(turn); hc = a.c * C - a.s * S; hs = a.s * C + a.c * S; a.glow += (.3 + (go ? .7 * exp(-go * 2.5) : 0)) * k; a.stone = max(a.stone, k); a.set = max(a.set, k); a.gone = ss(34, 45, F); a.wing = k }
       a.lift = lift; a.land = max(land + breath * 1.2, lift + .06); a.roll = r; const g = a.grow * (1 - a.gone); a.R = max(.01, R0 * g * (1 + breath)); a.L = max(.01, L0 * g * (1 + breath)); a.crown = a.crown0 * g * (1 - a.wing)
-      put(D, a.px, a.py, a.pz, a.birth); put(D + N * 4, hc, hs, a.roll, a.crown); put(D + N * 8, a.R, a.L, a.lift, a.land); put(D + N * 12, a.low, a.high, a.voice, a.e); put(D + N * 16, a.link, a.stone * (1 - a.gone), a.h, a.paint); put(D + N * 20, a.stair, a.set * (1 - a.gone), a.glow, a.wing)
+      a.hc = hc; a.hs = hs; put(D, a.px, a.py, a.pz, a.birth); put(D + N * 4, hc, hs, a.roll, a.crown); put(D + N * 8, a.R, a.L, a.lift, a.land); put(D + N * 12, a.low, a.high, a.voice, a.e); put(D + N * 16, a.link, a.stone * (1 - a.gone), a.h, a.paint); put(D + N * 20, a.stair, a.set * (1 - a.gone), a.glow, a.wing)
     }
     // where to look back: the finished middle of it, and a place for the lens beside our own path
     const back = arches.length ? clamp((travel - arches[0].arc) * .5, 18, 62) : 0; let want = null; for (const a of arches) if (travel - a.arc < back) { want = a; break }

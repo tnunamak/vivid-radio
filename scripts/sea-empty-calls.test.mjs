@@ -46,3 +46,10 @@ test("a kind of piece that stands in the picture is drawn, and one that stands i
       if (falls) { cast.set(k, (cast.get(k) ?? 0) + 1); assert.ok(mesh.userData.sift(lit), `step ${n}: kind ${k} at ${falls.toArray().map(x => x.toFixed(1))} throws no shadow`) } } }
   part.dispose(); for (const k of [1, 2, 3, 5]) { assert.ok(seen.get(k) > 3, `kind ${k} was in sight ${seen.get(k)} times`); assert.ok(cast.get(k) > 3, `kind ${k} could cast ${cast.get(k)} times`) } assert.ok(left > 20, `${left} kinds were left out`)
 })
+
+test("an arch that has turned in its flight is looked for where it stands now, and one that the drums carry into the picture is drawn", async () => {
+  const {createSight} = await import("../public/sea/song-sight.js"), value = x => ({value: x}), own = {uGive: value(0), uTrail: value(new V(0, 0, 900)), uBack: value(0), uStageOn: value(0), uStage: value({w: 1})}, water = {uniforms: {uHeroPos: value(new V(0, 0, 900))}}, sight = createSight(own, water), camera = new THREE.PerspectiveCamera(50, .5, .05, 400), m = new THREE.Matrix4()
+  const a = {R: 10, L: 10, lift: 0, land: 1, crown: 0, roll: 0, px: 0, py: 0, pz: -60, c: 1, s: 0, hc: 0, hs: 1, set: 1, gone: 0}, bloom = ["bloom", 0, 1, .5, 0, .1, 0, 0]
+  camera.updateMatrixWorld(); sight.look(camera, m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); assert.ok(sight.place(a, bloom)); assert.ok(sight.ball.center.x < -4 && Math.abs(sight.ball.center.z + 60) < 1e-6, "it turned a quarter")
+  a.px = 24; assert.equal(sight.shows(a, bloom), false, "outside"); water.pulse = {reach: () => 6}; assert.equal(sight.shows(a, bloom), true, "the drums carry it in"); a.px = 60; assert.equal(sight.shows(a, bloom), false)
+})

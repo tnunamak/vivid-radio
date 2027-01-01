@@ -3,7 +3,7 @@ import {registerHooks} from "node:module"
 import {test} from "node:test"
 import * as THREE from "three"
 import {WebGLAttributes} from "three/src/renderers/webgl/WebGLAttributes.js"
-import {geometryUpload, meshUpload, UPLOAD_STRIP} from "../public/sea/gpu-upload.js"
+import {geometryUpload, lay, meshUpload, send, UPLOAD_STRIP} from "../public/sea/gpu-upload.js"
 import {createPace} from "../public/sea/pace.js"
 import {createSkin} from "../public/sea/garden-skin.js"
 
@@ -274,4 +274,20 @@ test("the garden retries failed texture setup and publishes all skin layers and 
   assert.equal(resident.__webglTexture, handles[2])
   skin.dispose()
   assert.deepEqual(deleted, handles)
+})
+
+test("a list laid out again is sent only when a number in it changed, and a change that nobody saw yet still arrives", () => {
+  const sent = [], card = new Float32Array(64), gl = {ARRAY_BUFFER: 1, FLOAT: 2, createBuffer: () => ({}), bindBuffer() {},
+    bufferData(_, a) { card.set(a) }, bufferSubData(_, at, a, from, n) { card.set(a.subarray(from, from + n), at / 4); sent.push(n) }}
+  const attributes = new WebGLAttributes(gl, {isWebGL2: true}), list = new THREE.InstancedBufferAttribute(new Float32Array(64), 4)
+  const write = (...places) => { places.forEach((x, i) => lay(list, i * 4, x, .1, 2, 3)); send(list, places.length) }
+  const picture = (...places) => { write(...places); attributes.update(list, gl.ARRAY_BUFFER); places.forEach((x, i) => assert.equal(card[i * 4], x)) }
+  picture(5, 6, 7); sent.length = 0
+  picture(5, 6, 7); picture(5, 6)
+  assert.deepEqual(sent, [], "the same numbers were sent again")
+  picture(5, 6, 8); assert.deepEqual(sent, [12])
+  write(5, 9, 10, 11) // laid out, and the mesh is not drawn
+  write(4) // fewer, and again not drawn
+  picture(4, 9, 10, 11) // .1 is no number of a Float32Array: it must not count as new each time
+  assert.deepEqual(sent, [12, 16])
 })
