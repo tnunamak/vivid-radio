@@ -40,8 +40,8 @@ export function create(ctx) {
   const alone = () => { if (water.stage && water.stage.wonder !== water.stage.id) water.stage.wonder = -1 } // from when it wishes to come until it goes nobody else is asked in
   const portal = P => water.portal?.state === "open" && Math.hypot(water.portal.x - P.x, water.portal.y - P.y, water.portal.z - P.z) < 75
   const number = seed % 997 + 3, geometryOf = (kind, got = null) => made[kind] ??= (() => { const a = got ?? farForm(kind, number), g = new THREE.BufferGeometry(); for (const [name, n] of [["position", 3], ["normal", 3], ["go", 3], ["bone", 3], ["tag", 4]]) g.setAttribute(name, new THREE.BufferAttribute(a[name], n)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); g.userData = {light: a.light, rises: a.rises, size: a.size, slim: a.slim ?? 1 /* how much of that one really sees: a hand is no wider than that */, eye: !!a.eye, sway: a.sway, turns: a.turns}; return g })()
-  // The next one is made while nobody waits for it, a millisecond in each step
-  let growing = null; const grow = kind => { if (made[kind]) return; if (growing?.kind !== kind) growing = {kind, it: farForm.slowly(kind, number)}; for (const t0 = performance.now(); performance.now() - t0 < 1;) { const r = growing.it.next(); if (r.done) { geometryOf(kind, r.value); growing = null; return } } }
+  // The next one is made while nobody waits for it, two small pieces in each step
+  let growing = null; const grow = kind => { if (made[kind]) return; if (growing?.kind !== kind) growing = {kind, it: farForm.slowly(kind, number)}; for (let i = 0; i < 2; i++) { const r = growing.it.next(); if (r.done) { geometryOf(kind, r.value); growing = null; return } } }
 
   // Where it stands: ahead, beside the lead, a little above the middle, on the line with the freest sight. One place is weighed in a step.
   const seek = frame => { const i = tries.length, P = frame.lead.position, C = camera.position, tan = Math.tan(camera.fov * Math.PI / 360), n = count * 50 + i; camera.getWorldDirection(to); right.setFromMatrixColumn(camera.matrixWorld, 0); up.setFromMatrixColumn(camera.matrixWorld, 1)

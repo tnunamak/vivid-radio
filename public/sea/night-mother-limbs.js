@@ -53,7 +53,7 @@ vec3 hang(float v,float i,float h,float g){ float a=(floor(i/3.)+(mod(i,3.)*.27-
   float free=1.-gate(a)*min(uLift*4.,1.),L=mix(.13+.20*ring1,1.7+2.9*g*g,uPour)*free; /* none hangs in the raised gate */ vec3 o=vec3(cos(a),0.,sin(a));
   vec3 p=root-vec3(0.,L*v,0.); float k=v*v*uPour*free; p+=o*(.25*sin(v*2.2)*uPour*free*(.4+g)); p+=vec3(sin(v*6.-uTime*.8+h*20.),0.,cos(v*5.-uTime*.7+g*20.))*(.003+.12*k); return p; }
 void main(){ float v=1.-pow(sat(1.-position.x),mix(2.6,1.,uPour)),i=position.z,h=hash(vec2(i,3.)),g=hash(vec2(i,8.)); vec3 p=hang(v,i,h,g),T=normalize(hang(v+.02,i,h,g)-p),E=uEye-p; float d=length(E); vec3 S=normalize(cross(T,E));
-  float ball=clamp((v-.93)/.07,0.,1.)*2.-1.,lamp=ss(.12,.0,uPour)*sqrt(max(0.,1.-ball*ball))*.0042,w=mix(.0016,.0065*(1.-.7*v),uPour)+lamp,least=uPixel*d*.62; vWide=min(1.,w/least)*mix(1.,ss(.25,1.3,d),uPour); w=max(w,least);
+  float ball=clamp((v-.93)/.07,0.,1.)*2.-1.,lamp=ss(.12,.0,uPour)*sqrt(max(0.,1.-ball*ball))*.0042,w=mix(.0016,.0065*(1.-.7*v)*ss(0.,.14,v) /* out of the rim they grow from nothing: a full width would begin there as a cut rod */,uPour)+lamp,least=uPixel*d*.62; vWide=min(1.,w/least)*mix(1.,ss(.25,1.3,d),uPour); w=max(w,least);
   p+=S*(position.y*2.-1.)*w; vV=v;vU=position.y*2.-1.;vSeed=h; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`
 export const THREAD_FRAG = SUMS + /* glsl */`uniform float uPour,uGlow,uHeartGlow,uTime,uSleep,uLamp; uniform vec3 uRunGlow,uRun; varying float vV,vU,vSeed,vWide;
 void main(){ float lamp=ss(.93,.95,vV)*(1.-vU*vU)*ss(.12,.0,uPour); vec3 still=vec3(.085,.075,.15)+vec3(3.2,1.5,.5)*lamp*(.55+.9*uHeartGlow+.15*sin(uTime*.7+vSeed*40.));
