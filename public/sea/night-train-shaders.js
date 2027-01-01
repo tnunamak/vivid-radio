@@ -8,14 +8,14 @@ const SKY = NOISE + `
 uniform float uT, uSeed, uRose;
 vec3 sky(vec3 d){
   float h = max(d.y, 0.), az = atan(d.x, max(.05, -d.z));
-  vec3 col = mix(vec3(.0085, .027, .098), vec3(.0020, .0062, .027), smoothstep(.04, .62, h));
+  vec3 col = mix(vec3(.0060, .0290, .092), vec3(.0016, .0062, .026), smoothstep(.03, .60, h));
   float wide = .62 + .38 * exp(-az * az * 2.2);
-  col += vec3(.56, .185, .135) * exp(-h * 15.) * uRose * wide + vec3(.085, .030, .078) * exp(-h * 5.2) * uRose;
+  col += vec3(.50, .185, .105) * exp(-h * 24.) * uRose * wide + vec3(.050, .022, .034) * exp(-h * 9.) * uRose;
   // long thin layers of cloud, lit by the rose from beneath
   float lie = h + .010 * sin(az * 3. + uSeed), a = noise(vec2(az * 2.3 + uT * .006 + uSeed, lie * 42.)), b = noise(vec2(az * 7. - uT * .010, lie * 105. + 3.));
   float bank = smoothstep(.46, .86, a * .72 + b * .28) * exp(-(h - .115) * (h - .115) * 150.), under = smoothstep(.46, .86, noise(vec2(az * 2.3 + uT * .006 + uSeed, (lie - .010) * 42.)) * .72 + b * .28);
-  col = mix(col, vec3(.011, .019, .052) + vec3(.13, .042, .050) * exp(-h * 9.) * uRose, bank * .74);
-  col += vec3(.22, .070, .062) * max(0., bank - under * .8) * uRose * exp(-h * 5.);
+  col = mix(col, vec3(.007, .019, .052) + vec3(.12, .042, .034) * exp(-h * 14.) * uRose, bank * .74);
+  col += vec3(.20, .070, .046) * max(0., bank - under * .8) * uRose * exp(-h * 5.);
   return col;
 }
 `
@@ -38,7 +38,7 @@ void main(){
   vec4 near = texture2D(uMirror, uv + shake) * .5 + texture2D(uMirror, uv + shake * 1.7 + vec2(0., .006)) * .5, lng = texture2D(uLong, uv + shake * 1.3);
   float glint = .55 + 1.5 * smoothstep(-.12, .34, a * .6 + b * .6);
   vec3 col = sky(R) * (1. - .85 * near.a) * (.90 + .9 * a * far) * mirror;
-  col += (near.rgb * .62 + lng.rgb * 2.3 * glint) * (.20 + .80 * mirror);
+  col += (near.rgb * .42 + lng.rgb * 1.25 * glint) * (.16 + .70 * mirror);
   col += vec3(.0012, .0040, .0135);
   gl_FragColor = vec4(col, 1.);
 }`]
@@ -71,22 +71,22 @@ void main(){
     float z = (vL.z + 4.03) / 1.15, id = floor(z), x = fract(z) - .5, y = (vL.y - 2.34) / .56, wx = fwidth(z) * .8, wy = fwidth(y) * .8, in1 = step(0., id) * step(id, 6.);
     float pane = (1. - smoothstep(.34 - wx, .34 + wx, abs(x))) * (1. - smoothstep(1. - wy, 1. + wy, abs(y))) / (1. + wx * .5), who = hash(vec2(id, floor(vId * 9.)));
     float head = 1. - smoothstep(.10, .15, length(vec2(x - .1 * (who - .5), (y + .30) * .42))), coat = 1. - smoothstep(.14, .2, length(vec2(x - .1 * (who - .5), max(0., y + .2) * .6 + max(0., -y - 1.) )) + max(0., y + .55));
-    vec3 glass = vec3(2.9, 1.22, .33) * (.72 + .5 * who) * (.80 + .22 * y); glass *= 1. - .82 * max(head, coat * step(y, -.5)) * step(.62, hash(vec2(who, 2.))) * step(wx, .16);
+    vec3 glass = vec3(2.2, .88, .20) * (.50 + .75 * who) * (.80 + .22 * y); glass *= 1. - .82 * max(head, coat * step(y, -.5)) * step(.62, hash(vec2(who, 2.))) * step(wx, .16);
     col = mix(col, glass * vGlow, pane * in1); col += vec3(.20, .078, .020) * vGlow * exp(-abs(y) * 1.2) * (1. - pane) * .30;
   }
   if (vPart > .5 && vPart < 1.5) col = vec3(2.7, 1.15, .32) * vGlow;
   if (vPart > 1.5) col = vec3(6.2, 4.1, 1.9) * (.15 + .85 * vGlow);
-  vec3 air = vec3(.012, .030, .095) + vec3(.34, .115, .095) * uRose * exp(-max(vW.y, 0.) * .035);
+  vec3 air = vec3(.012, .030, .095) + vec3(.26, .100, .062) * uRose * exp(-max(vW.y, 0.) * .035);
   col = mix(air, col, mix(1., exp(-far * .0011), step(vPart, 1.5)));
   gl_FragColor = vec4(col, 1.);
 }`
 
 // Soft round light: one to a coach, and the headlamp, which asleep is one star among the others
-const SOFT = `varying vec3 vK; void main(){ float r = length(gl_PointCoord - .5) * 2., s = max(0., 1. - r); gl_FragColor = vec4(vK * (s * s * .35 + pow(s, 7.) * 1.6), 0.); }`
+const SOFT = `varying vec3 vK; void main(){ float r = length(gl_PointCoord - .5) * 2., s = max(0., 1. - r); gl_FragColor = vec4(vK * (s * s * s * .16 + pow(s, 12.) * 2.6), 0.); }`
 export const GLOW_SKY = [`uniform float uFlip, uPx; uniform vec3 uCam; ${RING} varying vec3 vK;
 void main(){ float f = phaseNow(), on = awake(), head = step(aRide.y, .5); vec3 w = ringAt(f); w.y += 2.2; gl_Position = projectionMatrix * viewMatrix * vec4(w.x, w.y * uFlip, w.z, 1.); float scale = uPx / max(1., gl_Position.w);
-  float big = mix(13. * scale, max(uPx * .0066 * (.7 + aRide.w), 16. * scale), head), twinkle = .8 + .2 * sin(uTurn * 1.3 + aRide.x * 40.);
-  vec3 star = vec3(.34, .45, .72) * aRide.w * twinkle * head, lamp = mix(vec3(.30, .118, .030), vec3(1.9, 1.05, .42), head);
+  float big = mix(13. * scale, max(uPx * .010 * (.6 + aRide.w), 15. * scale), head), twinkle = .8 + .2 * sin(uTurn * 1.3 + aRide.x * 40.);
+  vec3 star = vec3(.34, .45, .72) * aRide.w * twinkle * head, lamp = mix(vec3(.30, .118, .030), vec3(1.9, 1.05, .42) * (.35 + .65 * aRide.w), head);
   gl_PointSize = clamp(mix(head * uPx * .0058 * (.7 + aRide.w), big, on), 0., 90.); vK = mix(star, lamp, on); if (w.y < 1.) vK *= 0.; }`, SOFT]
 export const GLOW_NEAR = [`attribute vec4 aSpot; attribute vec3 aHue; uniform float uFlip, uPx; varying vec3 vK;
 void main(){ vec3 w = position; gl_Position = projectionMatrix * viewMatrix * vec4(w.x, w.y * uFlip, w.z, 1.); gl_PointSize = clamp(max(aSpot.x * uPx / max(1., gl_Position.w), aSpot.y * uPx * .001), 0., 200.); vK = aHue * aSpot.z; }`, SOFT]
@@ -100,7 +100,7 @@ void stroke(vec3 A, vec3 B, float wide, float least){ A.y *= uFlip; B.y *= uFlip
   vec2 d = (b.xy / b.w - a.xy / a.w) * uRes; d /= max(length(d), 1e-4); vec4 c = mix(a, b, position.x); float px = wide * uPx / c.w, w = max(px, least) + 1.; vThin = min(1., px / least); vAcross = position.y * w; c.xy += vec2(-d.y, d.x) * position.y * w / uRes * c.w; gl_Position = c; vS = vec3(w * .5, 0., c.w); }`
 export const LINES = [`attribute vec4 aEnds; attribute float aWay; uniform float uLift, uReveal, uHeadS, uHeadN, uTail, uSolid, uWake, uRest; varying vec4 vInk; uniform float uRose; ${STROKE}
 void main(){ vec3 A = aA, B = aB; A.y += aEnds.x * uLift; B.y += aEnds.y * uLift; float kind = aEnds.w, high = mix(A.y, B.y, position.x); stroke(A, B, aEnds.z, kind < .5 ? .9 : 1.);
-  float far = vS.z, haze = 1. - exp(-far * .0026); vec3 air = vec3(.012, .030, .095) + vec3(.34, .115, .095) * uRose;
+  float far = vS.z, haze = 1. - exp(-far * .0026); vec3 air = vec3(.012, .030, .095) + vec3(.26, .100, .062) * uRose;
   if (kind < .5) { vInk = vec4(mix(vec3(.0022, .0042, .0105), air, haze), mix(1., sqrt(vThin), .8)); return; }
   float head = kind > 2.5 ? uHeadN : uHeadS, by = aWay - head, warm = exp(-max(0., by) * .05) * exp(-max(0., -by - uTail) * .06);
   float there = kind > 2.5 ? smoothstep(0., 1., (uWake - .5) * .8) * (1. - uRest) : max(step(aWay, uSolid), smoothstep(0., 26., uReveal - aWay)) * (1. - .75 * uRest * smoothstep(2., 20., high));
@@ -115,10 +115,10 @@ void main(){ float on = smoothstep(aWhen.x - .5, aWhen.x + .9, uWake) * (1. - uR
 
 // What is let go and left to itself: water that falls from the wheels, and steam. aGo: born at, lives for, size, kind (0 drop, 1 steam)
 export const LOOSE = [`attribute vec3 aMove; attribute vec4 aGo; uniform float uT, uFlip, uPx; varying vec3 vK; varying float vSoft;
-void main(){ float age = uT - aGo.x, k = age / aGo.y, steam = aGo.w; vec3 w = position + aMove * age * mix(1., 1. / (1. + age * .35), steam); w.y -= (1. - steam) * 2.9 * age * age; vSoft = steam;
+void main(){ float age = uT - aGo.x, k = age / aGo.y, steam = aGo.w; vec3 w = position + aMove * age * mix(1., 1. / (1. + age * .35), steam); w.y -= (1. - steam) * 2.9 * age * age; vSoft = steam; if (k > 1. || age < 0.) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 1.; vK = vec3(0.); return; } k = clamp(k, 0., 1.);
   gl_Position = projectionMatrix * viewMatrix * vec4(w.x, w.y * uFlip, w.z, 1.); float px = uPx / max(1., gl_Position.w), live = step(0., age) * step(k, 1.) * step(0., w.y);
   gl_PointSize = live * clamp(mix(max(aGo.z * px, uPx * .0024), (aGo.z + age * 1.7) * px, steam), 0., 150.);
-  vK = mix(vec3(2.3, 1.02, .31) * (1. - k * k), (vec3(.022, .030, .060) + vec3(.20, .078, .024) * exp(-age * .9)) * smoothstep(0., .08, k) * (1. - k) * (1. - k), steam); }`,
+  vK = mix(vec3(2.3, 1.02, .31) * (1. - k * k), (vec3(.008, .012, .026) + vec3(.090, .036, .012) * exp(-age * .9)) * smoothstep(0., .08, k) * (1. - k) * (1. - k), steam); }`,
   `varying vec3 vK; varying float vSoft; void main(){ float r = length(gl_PointCoord - .5) * 2., s = max(0., 1. - r); gl_FragColor = vec4(vK * mix(s, s * s * (3. - 2. * s), vSoft), 0.); }`]
 // The platform, its lamp and who waits there. aPart: 0 wood, 1 the lamp, 2 the one who waits
 export const PLACE = [`attribute float aPart; uniform float uFlip, uWait; varying vec3 vW, vN; varying float vPart; void main(){ vec4 w = modelMatrix * vec4(position, 1.); if (aPart > 1.5) w.xyz += vec3(0., -60., 0.) * step(uWait, .01); vW = w.xyz; vN = mat3(modelMatrix) * normal; vPart = aPart; ${SHOW} }`,
