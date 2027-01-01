@@ -48,7 +48,7 @@ export function* create({THREE, random, width, height}) {
   add(kind(door(THREE), 2), yard, -3)
   const rock = turned([[0, -13], [2.2, -12], [4.6, -9.2], [8.2, -6.4], [11.2, -3.6], [13.7, -1.5], [13.9, -.7], [13.2, -.16], [12.0, -.14]], 54); rough(rock); add(kind(rock, 3), yard, -1)
   yield "gate"
-  add(kind(flat(96, 72, GROUND, true), 1), yard, -1)
+  add(kind(flat(96, 72, GROUND, true), 1), yard, -.5) // after the rock, which is seen through it as long as it is thin
   const hung = new THREE.SphereGeometry(.34, 12, 8); hung.scale(1, 1.35, 1); hung.translate(LAMP[0], LAMP[1] + GROUND, LAMP[2]); add(kind(hung, 4), yard, -1)
   add(kind(bracket(THREE), 3), yard, -1)
   const beam = new THREE.CylinderGeometry(7.5, 10.6, 36, 48, 8, true); beam.translate(0, GROUND + 55, 0); const gold = add(kind(beam, 2), heaven, 4)
