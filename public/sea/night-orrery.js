@@ -1,6 +1,6 @@
 // Orrery: a tiny observatory with one lit door on a long dark hill. Its dome slides apart, a fan of warm light climbs the night,
 // and what it touches shows itself: the sky is the inside of an immense brass machine, and its planets are worlds on long arms.
-import {AIR, BODY_VERT, RING_FRAG, PART_VERT, PART_FRAG, WORLD_VERT, WORLD_FRAG, DUST_FRAG, ringGeometry, wheelGeometry} from "./night-orrery-kit.js"
+import {AIR, BODY_VERT, RING_FRAG, PART_VERT, PART_FRAG, WORLD_VERT, worldFrag, DUST_FRAG, ringGeometry, wheelGeometry} from "./night-orrery-kit.js"
 import {createHill} from "./night-orrery-hill.js"
 export const about = {name: "orrery", says: "the dome opens and the night sky is the inside of an immense brass machine, turning"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (x, rate, dt) => x * (1 - Math.exp(-dt * rate)), EMPTY = {}
@@ -71,8 +71,8 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const sphere = new THREE.SphereGeometry(1, Math.round(84 * detail), Math.round(56 * detail)); made.push(sphere)
   const starAt = new Float32Array(12), starLit = new Float32Array(4)
   for (const w of worlds) { w.arm = new V3(...w.at).sub(HUB); w.far = w.arm.length(); w.axis = w.arm.clone().cross(new V3(...w.go).normalize()).normalize(); w.home = w.arm.clone(); w.angle = 0; w.pos = new V3(); w.uSpin = {value: 0}
-    w.own = {uKind: {value: w.kind}, uSpin: w.uSpin, uHaze: {value: w.haze}, uLit: w.uLit = {value: 0}, uLight: {value: new V3(...w.light).normalize()}, uRingN: {value: new V3(.34, .88, .32).normalize()}}
-    w.body = mesh(sphere, WORLD_VERT, WORLD_FRAG, {own: w.own, parent: machine, order: -2}); w.body.scale.setScalar(w.size); w.body.rotation.set(.12, 0, w.kind === 0 ? -.30 : .22) }
+    w.own = {uSpin: w.uSpin, uHaze: {value: w.haze}, uLit: w.uLit = {value: 0}, uLight: {value: new V3(...w.light).normalize()}, uRingN: {value: new V3(.34, .88, .32).normalize()}}
+    w.body = mesh(sphere, WORLD_VERT, worldFrag(w.kind), {own: w.own, parent: machine, order: -2}); w.body.scale.setScalar(w.size); w.body.rotation.set(.12, 0, w.kind === 0 ? -.30 : .22) }
   const gold = worlds[1], dust = mesh(new THREE.RingGeometry(1.25, 2.4, Math.round(120 * detail), 1), WORLD_VERT, DUST_FRAG, {parent: machine, own: {uCentre: {value: gold.pos}, uLight: gold.own.uLight, uBall: {value: gold.size}, uLit: gold.uLit}, transparent: true, depthWrite: false, side: THREE.DoubleSide, order: 3})
   dust.scale.setScalar(gold.size); dust.quaternion.setFromUnitVectors(new V3(0, 0, 1), gold.own.uRingN.value)
   const moons = [[0, 1.55, .15, .42, 0], [0, 2.05, .095, -.27, 2.4], [1, 2.95, .13, .22, 1.1], [2, 1.9, .22, .50, 4.0], [2, 2.7, .13, -.33, .6], [3, 2.3, .26, .6, 2.]].map(([world, reach, size, speed, phase]) => ({w: worlds[world], reach, size, speed, phase: phase + random() * .6, tilt: 1.15 + random() * .35}))

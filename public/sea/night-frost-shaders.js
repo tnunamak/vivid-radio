@@ -158,11 +158,12 @@ void main(){
  c+=uLamp*(vec3(2.5,2.1,.95)*exp(-lr/2.6)+vec3(.46,.62,.20)*exp(-lr/26.));
  if(uLight>.002)c+=being(p+r2*(DEEP+1.),p+r2*(DEEP-1.6));
  // cracks
- fracture(p,.28,-3.5,5.,.3,2.6,r2,dist,c);
- fracture(p,-.42,15.,7.,1.7,2.2,r2,dist,c);
- fracture(p,1.18,-38.,6.,2.9,2.8,r2,dist,c);
- fracture(p,1.92,-92.,8.,4.1,2.4,r2,dist,c);
- fracture(p,.06,-27.,6.,5.3,2.6,r2,dist,c);
+ for(int i=0;i<5;i++) // in a loop: a phone builds all that a shader calls once for every place where it is called
+  fracture(p,i==0?.28:i==1?-.42:i==2?1.18:i==3?1.92:.06,
+   i==0?-3.5:i==1?15.:i==2?-38.:i==3?-92.:-27.,
+   i==0?5.:i==1?7.:i==2?6.:i==3?8.:6.,
+   i==0?.3:i==1?1.7:i==2?2.9:i==3?4.1:5.3,
+   i==0?2.6:i==1?2.2:i==2?2.8:i==3?2.4:2.6,r2,dist,c);
  // bubbles, caught one over the other while the lake froze; only in a few places
  if(dist<40.){float some=smoothstep(.62,.80,noise(p*.085+4.));
   if(some>0.){float near=1.-smoothstep(16.,40.,dist);

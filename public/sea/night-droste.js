@@ -2,7 +2,7 @@
 // and in that a sky with somebody's bed, and in that a stairwell, and at its bottom lies the picture of this wall. While the song builds we lean toward it; on the release
 // we fall, place after place, turning as we fall, and at the end stand before the first wall again. Somebody small with a lantern walks in every one, always nearer to the next
 // picture, and in the last they turn round and look at us.
-import {FRAG, GROW, VERT} from "./night-droste-shaders.js"
+import {FRAGS, FRAME, GROW, VERT} from "./night-droste-shaders.js"
 
 export const about = {name: "droste", says: "a picture in a picture without end, and on the release we fall through every frame"}
 const PLACES = 5, AFAR = -.42, LEAN = .30 // in pictures: how far back we stand while it is quiet, and how close we lean before the fall
@@ -11,7 +11,7 @@ const sat = x => x > 0 ? x < 1 ? x : 1 : 0, ease = x => { const k = sat(x); retu
 export function create({THREE, seed, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), .05, 100)
   const u = {uT: {value: 0}, uKick: {value: 0}, uLow: {value: 0}, uA: {value: 1}, uPx: {value: 0}, uSeed: {value: (seed ?? 17) % 29}, uDepth: {value: 0}, uHere: {value: 0}, uLamp: {value: .8}, uTurn: {value: 0}, uHalf: {value: new THREE.Vector2()}, uRoll: {value: new THREE.Vector2(1, 0)}}
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: u, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false})); sheet.frustumCulled = false; scene.add(sheet)
+  const plane = new THREE.PlaneGeometry(2, 2), sheets = [...FRAGS, FRAME].map((fragmentShader, i) => { const sheet = new THREE.Mesh(plane, new THREE.ShaderMaterial({uniforms: u, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, transparent: fragmentShader === FRAME})); sheet.frustumCulled = false; sheet.renderOrder = i; scene.add(sheet); return sheet }) // each paints the pixels of its own place, and the last the gold over them
   function resize(w, h) { const a = w / Math.max(1, h), half = Math.min(1.15, Math.max(.62, .3 + .7 * a)); eye.aspect = a; eye.updateProjectionMatrix(); u.uA.value = a; u.uPx.value = 1.3 / Math.max(1, h); u.uHalf.value.set(half * GROW, GROW) }
   resize(width, height)
   // depth: how many pictures we have gone through. from and to: the fall that is on
@@ -30,6 +30,6 @@ export function create({THREE, seed, width, height}) {
       u.uDepth.value = depth; u.uLamp.value += (.72 + .22 * sat(m.level) + .2 * u.uTurn.value - u.uLamp.value) * dt * 1.5
       const k = to > from ? sat((depth - from) / (to - .11 - from)) : 0, roll = 2 * Math.PI * ease((k - .18) / .82) + .012 * Math.sin(age * .31) * (1 - k); u.uRoll.value.set(Math.cos(roll), Math.sin(roll))
     },
-    dispose() { sheet.geometry.dispose(); sheet.material.dispose() },
+    dispose() { plane.dispose(); for (const sheet of sheets) sheet.material.dispose() },
   }
 }

@@ -182,8 +182,9 @@ uniform float uHl,uR,uRollS; varying vec2 vP; varying vec3 vN,vW; varying float 
 void main(){ float scale=HW/uHl, s=(3.1415927+1.95-vA)*uR*scale+uRollS; vec2 p=vec2(vP.x*HW,s);
  F=vec2(length(vec2(dFdx(p.x),dFdy(p.x))),length(vec2(dFdx(p.y),dFdy(p.y))))*1.1+1e-4;
  float wet,shade=1.; vec3 c;
- if(s<0.){ float fr=7.5+1.5*sin(p.x*1.7)*sin(p.x*.61); float th=.5+.5*cos(p.x*2.6); c=carpet(vec2(p.x,s-70.),900.,wet); shade=.35+.65*(1.-smoothstep(-22.,0.,s)); c*=shade;
-  c=mix(c,IVORY*(.45+.55*th),step(-fr,s)*(.55+.45*th)); } else c=carpet(vec2(p.x,CROSSZ+60.-s),s,wet);
+ bool fringe=s<0.; c=carpet(vec2(p.x,fringe?s-70.:CROSSZ+60.-s),fringe?900.:s,wet); // called from one place only: a phone builds all that a shader calls once for every call
+ if(fringe){ float fr=7.5+1.5*sin(p.x*1.7)*sin(p.x*.61); float th=.5+.5*cos(p.x*2.6); shade=.35+.65*(1.-smoothstep(-22.,0.,s)); c*=shade;
+  c=mix(c,IVORY*(.45+.55*th),step(-fr,s)*(.55+.45*th)); }
  vec2 kn=abs(fract(p/.17)-.5); float fine=1.-smoothstep(.2,.7,max(F.x,F.y)/.17); c*=(1.-.5*fine*smoothstep(.22,.5,max(kn.x,kn.y)))*(.80+.30*sin(p.x*.285)*sin(p.y*.14+1.)+.18*fine*hash(floor(p/.17)));
  float d=length(vW-uEye); c*=litBy(vW,normalize(vN))*1.35*(.30+.70*smoothstep(3.,26.,d)); float az=atan(vW.x-uEye.x,uEye.z-vW.z); gl_FragColor=vec4(mix(c,mist(az),(1.-exp(-max(0.,d-20.)*.0030))*.9),1.); }`.replace("CROSSZ", `(${CROSS}.)`)
 export const CAP_V = `
