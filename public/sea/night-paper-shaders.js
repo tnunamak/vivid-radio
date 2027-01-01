@@ -3,7 +3,7 @@
 import {FOOT} from "./night-paper-cuts.js"
 export const PLEATS = 20
 export const COMMON = `
-uniform float uNarrow,uT,uFold,uLow,uLit,uFull,uRest,uShiver,uAmb; uniform sampler2D tCut,tPaper; uniform vec3 uMoon;
+uniform float uHard,uNarrow,uT,uFold,uLow,uLit,uFull,uRest,uShiver,uAmb; uniform sampler2D tCut,tPaper; uniform vec3 uMoon;
 #define TAU 6.2831853
 float sat(float x){ return clamp(x,0.,1.); }
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -33,7 +33,7 @@ varying vec3 vP; varying vec2 vQ,vS; varying float vPsi; uniform float uRail;
 // how far outside the cut edge of a sheet that lies a little higher: its shade (x) here, soft by the distance
 float shade(float d,float facing,float gap){ float w=gap*(.55+1.5*max(0.,facing)); return d>0.?0.:exp(d/w*1.5)*(.34+.52*max(0.,facing)+.10*min(0.,facing)); }
 void main(){ float a=vQ.x,s=vQ.y,rho=uFoot.x+s, R=mix(rho,78.,uFold); vec2 e=vec2(sin(a),-cos(a)), n=vec2(cos(a),sin(a)), q=e*rho;
- float E=edge(a,uShape,uPhase), sl=(edge(a+.006,uShape,uPhase)-E)/.006/R, g=inversesqrt(1.+sl*sl), d=(E-s)*g, px=max(fwidth(d),1e-4), al=sat(d/px+.5); if(al<.03) discard;
+ float E=edge(a,uShape,uPhase), sl=(edge(a+.006,uShape,uPhase)-E)/.006/R, g=inversesqrt(1.+sl*sl), d=(E-s)*g, px=max(fwidth(d),1e-4), al=sat(d/px+.5); if(al<uHard) discard; al=mix(al,1.,step(.4,uHard));
  float facing=-dot((e-n*sl)*g,LAMP);
  vec2 pq=mix(q,vec2(a*78.,s),uFold); float f1=texture2D(tPaper,pq/34.).r-.5, f2=texture2D(tPaper,pq.yx/91.+.37).r-.5, cloud=noise(q*.09+uRing.x*7.)-.5, fibre=f1*.55+f2*.45;
  vec3 body=paper(uShape.w); float dark=0., rim=0.;
@@ -74,7 +74,7 @@ export const CUTS = [COMMON + SHEET + SHAPES, COMMON + SHEET + `
 varying vec2 vUv,vS; varying vec3 vP; varying vec4 vI; uniform float uSoft,uTrain;
 void main(){
  if(uSoft>.5){ float b=texture2D(tCut,vUv,4.2).r, a2=b*b*mix(.62,.50,uFold); gl_FragColor=vec4(vec3(.020,.018,.030)*a2*mix(1.,.6,calm(vS)),a2); return; }
- vec3 t=texture2D(tCut,vUv).rgb; float al=smoothstep(.28,.62,t.r); if(al<.04) discard; float win=smoothstep(.45,.75,t.g), roof=smoothstep(.45,.75,t.b)*(1.-win);
+ vec3 t=texture2D(tCut,vUv).rgb; float al=smoothstep(.28,.62,t.r); if(al<uHard) discard; al=mix(al,1.,step(.4,uHard)); float win=smoothstep(.45,.75,t.g), roof=smoothstep(.45,.75,t.b)*(1.-win);
  vec2 w=max(fwidth(vUv),vec2(.0011)); float em=t.r-texture2D(tCut,vUv+vec2(-1.,1.)*w*1.2).r, in2=texture2D(tCut,vUv,2.2).r; float fibre=texture2D(tPaper,vUv*2.2+vI.y*3.).r-.5;
  float k=floor(vI.y*29.); bool tree=vI.x<-.5; vec3 body=tree?mix(vec3(.44,.47,.47),mix(vec3(.60,.42,.40),vec3(.30,.36,.42),step(.5,fract(vI.y*7.))),step(.45,fract(vI.y*13.))):mix(vec3(.84,.76,.63),mix(vec3(.72,.55,.50),vec3(.56,.60,.65),step(.55,fract(k*.37))),step(.5,fract(k*.61)));
  vec3 top=mix(vec3(.26,.30,.38),mix(vec3(.50,.27,.25),vec3(.62,.055,.030),step(.80,fract(k*.73))),step(.45,fract(k*.29))); if(uTrain>.5){ body=vec3(.045,.085,.20); top=vec3(.62,.52,.40); } body=mix(body,top,roof);
