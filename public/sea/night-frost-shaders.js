@@ -5,10 +5,10 @@ export const path = a => -8 + 17 * Math.sin((a - 24) * .0245) + .05 * (a - 24)
 
 const COMMON = `
 uniform float uT,uSeed,uHead,uLight,uFront,uSink,uLamp,uReveal,uVeil,uKick,uDusk;
-uniform vec3 uLampAt;
+uniform vec3 uLampAt;uniform sampler2D uGrain;
 const float LONG=${LONG.toFixed(1)},DEEP=${DEEP.toFixed(1)};
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030)+uSeed*.013);p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
-float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(uGrain,(i+f+.5)/256.).r;}
 float path(float a){return -8.+17.*sin((a-24.)*.0245)+.05*(a-24.);}
 // How much of the being shines at a place s metres behind its head: the light runs from the head to the tail.
 float alight(float s){return 1.-smoothstep(uFront-34.,uFront,s);}
@@ -96,24 +96,24 @@ vec3 being(vec2 q,vec2 q2){
  e=vec2(s-12.5,av-4.7);c+=vec3(1.5,1.5,.95)*exp(-dot(e,e)/.16)+vec3(.14,.26,.14)*exp(-dot(e,e)/2.2);
  // the fins hang a little higher than the body, so they slide over it
  a=-q2.y;s=uHead-a;v=(q2.x-path(a)-sway)*lean;av=abs(v);
- float beat=sin(uT*.85),x=av/(1.+.14*beat);
+ float veil,ray,beat=sin(uT*.85),x=av/(1.+.14*beat);
  // the two great wings, swept back
  float lead=s-(19.+x*.26+x*x*.016),trail=(50.+x*.95-5.*sin(x*.30-uT*.9)-2.*sin(x*.71+uT*.6))-s,chord=clamp(lead/max(4.,lead+trail),0.,1.);
- float wing=smoothstep(-1.6*b,3.4,lead)*smoothstep(-2.,15.,trail)*(1.-smoothstep(20.,42.,x))*smoothstep(2.,8.,av);
- float ray=atan(s+2.,x+5.)*34.,veil=noise(vec2(ray*.55+1.1*sin(x*.13-uT*.8),x*.05-uT*.25))*.68+noise(vec2(ray*1.7,x*.10-uT*.4+4.))*.32;
+ float wing=0.;if(lead>-6.5&&trail>-2.&&x<42.){wing=smoothstep(-1.6*b,3.4,lead)*smoothstep(-2.,15.,trail)*(1.-smoothstep(20.,42.,x))*smoothstep(2.,8.,av);
+ ray=atan(s+2.,x+5.)*34.;veil=noise(vec2(ray*.55+1.1*sin(x*.13-uT*.8),x*.05-uT*.25))*.68+noise(vec2(ray*1.7,x*.10-uT*.4+4.))*.32;
  vec3 tint=mix(vec3(.17,.50,.20),vec3(.020,.30,.36),smoothstep(5.,28.,x));
  float hem=exp(-trail*trail*.05)*step(-4.,trail),fold=.72+.28*sin(chord*9.-uT*1.7+x*.16);
- c+=tint*wing*((.34+1.25*veil*veil*veil)*fold*(1.-.5*chord)+.62*exp(-max(lead,0.)*.24)+.30*hem);
+ c+=tint*wing*((.34+1.25*veil*veil*veil)*fold*(1.-.5*chord)+.62*exp(-max(lead,0.)*.24)+.30*hem);}
  // a second, smaller pair
  x=av/(1.+.16*sin(uT*.85-1.3));lead=s-(74.+x*.50+x*x*.03);trail=(92.+x*1.2-3.*sin(x*.4-uT*.9+1.))-s;
- wing=smoothstep(-1.5*b,2.6,lead)*smoothstep(-2.,11.,trail)*(1.-smoothstep(9.,23.,x))*smoothstep(1.,5.,av);
- ray=atan(s-62.,x+4.)*17.;veil=noise(vec2(ray,x*.07-uT*.3+9.))*.6+noise(vec2(ray*2.6,x*.1-uT*.4))*.4;
- c+=mix(vec3(.16,.48,.20),vec3(.02,.30,.36),smoothstep(3.,17.,x))*wing*((.30+1.2*veil*veil*veil)*(.75+.25*sin(lead*.34-uT*1.7))+.55*exp(-max(lead,0.)*.28)+.26*exp(-trail*trail*.06));
+ if(lead>-6.&&trail>-2.&&x<23.){wing=smoothstep(-1.5*b,2.6,lead)*smoothstep(-2.,11.,trail)*(1.-smoothstep(9.,23.,x))*smoothstep(1.,5.,av);
+ ray=atan(s-62.,x+4.)*11.;veil=noise(vec2(ray+1.3*sin(x*.19-uT*.7),x*.07-uT*.3+9.))*.6+noise(vec2(ray*2.6,x*.1-uT*.4))*.4;
+ c+=mix(vec3(.16,.48,.20),vec3(.02,.30,.36),smoothstep(3.,17.,x))*wing*((.36+.75*veil*veil*veil)*(.75+.25*sin(lead*.34-uT*1.7))+.55*exp(-max(lead,0.)*.28)+.26*exp(-trail*trail*.06));}
  // the tail: two long veils that trail behind
  float t=s-(LONG-20.);if(t>0.){float mid=t*.32+2.4*sin(t*.10-uT*1.1),half_=1.4+t*.125;float d=(av-mid)/half_;
-  c+=mix(vec3(.24,.56,.22),vec3(.02,.32,.36),smoothstep(0.,48.,t))*exp(-d*d*1.5)*smoothstep(0.,12.,t)*(1.-smoothstep(28.,74.,t))*(.18+1.5*pow(noise(vec2(d*4.+av*.1,t*.07-uT*.3)),2.));}
+  c+=mix(vec3(.24,.56,.22),vec3(.02,.32,.36),smoothstep(0.,48.,t))*exp(-d*d*1.5)*smoothstep(0.,12.,t)*(1.-smoothstep(28.,74.,t))*(.30+.85*pow(noise(vec2(d*2.6+.9*sin(t*.09-uT*.6),t*.07-uT*.3)),2.));}
  float far=length(q-cameraPosition.xz);
- return c*alight(s)*uLight*(1.-uSink*.95)*(.42+.58*smoothstep(14.,52.,far));
+ return c*alight(s)*uLight*(1.-uSink*.95)*(.26+.74*smoothstep(16.,60.,far));
 }
 // One standing sheet of broken ice. f: metres to the side of it at the surface; n: its normal; r2: how far the sight slides per metre of depth.
 float gGlow;
@@ -121,7 +121,7 @@ void sheet(float f,float fw,vec2 n,float u,vec2 r2,float tall,float strong,float
  float dn=dot(r2,n)+.10;dn=abs(dn)<.03?.03:dn;
  float y=-f/dn,ragged=tall*(.45+.75*noise(vec2(u*.55,n.x*9.)));
  float dw=fw/abs(dn);
- float face=smoothstep(-dw,dw,y)*(1.-smoothstep(ragged*.35,ragged+dw,y))*min(1.,abs(dn)*tall/fw);
+ float face=smoothstep(-dw,dw,y)*(1.-smoothstep(0.,ragged+dw,y))*min(1.,abs(dn)*tall/fw)*(1.-.35*min(1.,gGlow));
  float line=exp(-f*f/(.0005+fw*fw*.7))*min(1.,.045/(.02+fw)+.10)*(1.-.45*min(1.,gGlow));
  if(face+line<.004)return;
  float calm=min(1.,fw*9.),grain=mix(noise(vec2(u*1.5,y*1.1))*.62+noise(vec2(u*5.,y*2.4+u))*.38,.5,calm);
@@ -129,23 +129,25 @@ void sheet(float f,float fw,vec2 n,float u,vec2 r2,float tall,float strong,float
  vec3 lit=cold+hot*gGlow*.72;
  c+=lit*strong*(face*(.16+.84*grain*grain)*(.35+.65*y/max(ragged,.1)*min(1.,gGlow*3.)+.35*(1.-min(1.,y/max(ragged,.1))))+line*1.15);
 }
+float gWide;
 void fracture(vec2 p,float ang,float off,float bend,float phase,float tall,vec2 r2,float dist,inout vec3 c){
  vec2 n=vec2(cos(ang),sin(ang)),tn=vec2(-n.y,n.x);
- float u=dot(p,tn),f=dot(p,n)-off+bend*sin(u*.021+phase)+bend*.06*sin(u*.11+phase*3.)+.05*sin(u*.9+phase)+.025*sin(u*3.7);
+ float u=dot(p,tn),f=dot(p,n)-off+bend*sin(u*.021+phase)+bend*.035*sin(u*.11+phase*3.)+.05*sin(u*.9+phase)+.025*sin(u*3.7);
  float fw=fwidth(f)*.75+.004;
- sheet(f,fw,n,u,r2,tall,1.,dist,c);
+ if(abs(f)>18.)return;
+ if(abs(f)<4.5+fw*3.)sheet(f,fw,n,u,r2,tall,1.,dist,c);
  // finer ones leave it at sharp angles, one in each stretch, on either side
  float cell=floor(u/31.+phase),h=hash(vec2(cell,phase*7.)),start=(cell-phase)*31.+h*7.,go=u-start,side=h<.5?-1.:1.,tg=.34+.5*fract(h*17.);
  float len=13.+11.*fract(h*31.);
  if(go>0.&&go<len&&h>.18&&h<.86){float g=(f*side-go*tg*(1.-.011*go)-.18*sin(go*.8+h*9.));
   float end=smoothstep(0.,1.5,go)*(1.-smoothstep(len*.55,len,go)),cs=inversesqrt(1.+tg*tg);
-  sheet(g*cs,(fwidth(p.x)+fwidth(p.y)*.5)*.6+.004,(n*side-tn*tg)*cs,u*1.7,r2,tall*.45,end*.72,dist,c);}
+  sheet(g*cs,gWide,(n*side-tn*tg)*cs,u*1.7,r2,tall*.45,end*.72,dist,c);}
 }
 void main(){
  vec3 V=vP-cameraPosition;float dist=length(V);V/=dist;vec2 p=vP.xz;
  vec3 R=refract(V,vec3(0.,1.,0.),.763);vec2 r2=R.xz/max(.2,-R.y);
  float cosv=-V.y,fres=.025+.975*pow(1.-cosv,5.);
- vec2 deep=p+r2*DEEP;
+ gWide=(fwidth(p.x)+fwidth(p.y)*.5)*.6+.004;vec2 deep=p+r2*DEEP;
  float glow=pool(deep);gGlow=pool(p+r2*1.5);
  // black water under clear ice; the glow stands in it as in milk
  float cloud=noise(deep*.045+uT*.02)*.6+noise(deep*.13-uT*.03)*.4;
