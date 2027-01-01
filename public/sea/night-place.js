@@ -13,6 +13,25 @@ const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, 
 /** How much of it the haze leaves, at so many metres. */
 export const clear = d => .34 + .66 * smooth(150, 38, d)
 
+/** Takes a lens round the jellyfish from where it stands (k 0) to another stand (k 1), and back. It goes in an arc about her, so she keeps her place in the picture on the whole way.
+ *  Two lenses that face each other have two ways round that are as short as each other. It stays on the side that it once took: else the picture would leap from one to the other. */
+export function createSwing(THREE) {
+  const V = () => new THREE.Vector3(), o = V(), m = V(), t = V(), up = V().set(0, 1, 0), turn = new THREE.Quaternion(), lift = new THREE.Quaternion(), rest = new THREE.Quaternion(), full = new THREE.Quaternion(), none = new THREE.Quaternion(), TAU = Math.PI * 2; let way = null
+  const at = (yaw, pitch, out) => out.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
+  return {
+    /** It has let go: the next time it takes the shorter way again. */
+    free() { way = null },
+    /** to: unit vector from her to the other stand, far: its distance, q: how the lens is turned there. */
+    move(camera, P, to, far, q, k) {
+      o.subVectors(camera.position, P); const near = Math.max(1e-3, o.length()); o.divideScalar(near)
+      const yaw = Math.atan2(o.x, o.z), pitch = Math.asin(clamp(o.y, -1, 1)), high = Math.asin(clamp(to.y, -1, 1)); let d = Math.atan2(to.x, to.z) - yaw; d -= TAU * Math.round((d - (way ?? 0)) / TAU); way = d
+      const round = (s, out) => { turn.setFromAxisAngle(up, d * s); m.copy(o).applyQuaternion(turn); at(yaw + d * s, pitch + (high - pitch) * s, t); return out.copy(lift.setFromUnitVectors(m, t)).multiply(turn) }
+      round(1, full).multiply(camera.quaternion); rest.copy(q).multiply(full.invert()); if (rest.w < 0) rest.set(-rest.x, -rest.y, -rest.z, -rest.w) // what is left when it has come round: where in the picture she stands there
+      round(k, full); camera.position.copy(P).addScaledVector(t, Math.exp(Math.log(near) + (Math.log(far) - Math.log(near)) * k)); camera.quaternion.premultiply(full).premultiply(none.identity().slerp(rest, k)); camera.updateMatrixWorld()
+    },
+  }
+}
+
 export function createPlace(THREE) {
   const V = () => new THREE.Vector3(), u = {uPicture: {value: null}, uSize: {value: new THREE.Vector2(1, 1)}, uBox: {value: new THREE.Vector4(-1, -1, 1, 1)}, uClear: {value: 1}, uGlow: {value: new THREE.Vector4(0, 0, 1, 0)}, uTint: {value: new THREE.Color()}, uDepth: {value: .5}}
   const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: u, transparent: true, depthFunc: THREE.LessEqualDepth, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,

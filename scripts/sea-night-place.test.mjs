@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import * as THREE from "three"
 import {SILENCE, card} from "./sea-calm-kit.mjs"
-const {createSea} = await import("../public/sea/sea.js"), stage = await import("../public/sea/night-stage.js"), {IN, STOP, createPlace} = await import("../public/sea/night-place.js"), {TEST, WORLDS} = stage
+const {createSea} = await import("../public/sea/sea.js"), stage = await import("../public/sea/night-stage.js"), {IN, STOP, createPlace, createSwing} = await import("../public/sea/night-place.js"), {TEST, WORLDS} = stage
 TEST.name = null // the world of this test, and not the one that the kit holds the others to
 const V = (x, y, z) => new THREE.Vector3(x, y, z), lens = (p, to, fov = 50) => { const c = new THREE.PerspectiveCamera(fov, .46, .1, 220); c.position.copy(p); c.lookAt(to); c.updateMatrixWorld(); return c }
 const world = {gate: [0, 3, 0], box: [-28, -1, -42, 28, 52, 12]}
@@ -29,14 +29,24 @@ test("coming out, the sea is laid round the world as the picture stands", () => 
   const undo = site.look(eye, camera, 0), there = eye.position.clone(); undo(); assert.ok(there.distanceTo(eye.position) < 1e-3, "both lenses stand in one point"); const gate = seen(camera, site.at); assert.ok(Math.abs(gate.x) < .3, "and it is before her, not behind"); assert.ok(gate.z < 1)
 })
 
+test("the lens comes back round her without a leap, also when the other lens stands right opposite", () => {
+  for (const side of [-1, 1]) for (const speed of [.3, 1.2]) { const swing = createSwing(THREE), P = V(3, -8, 5), camera = new THREE.PerspectiveCamera(50, .46, .1, 220), was = {p: V(0, 0, 0), q: new THREE.Quaternion()}; let first = true, turned = 0, went = 0
+    for (let n = 0; n <= 360; n++) { const k0 = 1 - n / 360, k = k0 * k0 * (3 - 2 * k0), yaw = Math.PI + side * (.5 - speed * n / 60) // it passes the point that is right opposite
+      camera.position.set(Math.sin(yaw) * 11, 3, Math.cos(yaw) * 11).add(P); camera.lookAt(P.clone().add(V(0, 1.5, 0))); const mine = V(0, .1, 1).normalize(), there = new THREE.PerspectiveCamera(); there.position.copy(P).addScaledVector(mine, 9); there.lookAt(P.clone().add(V(0, 3, 0)))
+      const own = {p: camera.position.clone(), q: camera.quaternion.clone()}; swing.move(camera, P, mine, 9, there.quaternion, k); const she = P.clone().project(camera); assert.ok(Math.abs(she.x) < .9 && Math.abs(she.y) < .9 && she.z < 1, `she is in the picture: ${she.x}, ${she.y}`)
+      if (k === 1) { assert.ok(camera.position.distanceTo(there.position) < 1e-3); assert.ok(camera.quaternion.angleTo(there.quaternion) < 1e-3) } if (k === 0) { assert.ok(camera.position.distanceTo(own.p) < 1e-3); assert.ok(camera.quaternion.angleTo(own.q) < 1e-3) }
+      if (!first) { turned = Math.max(turned, was.q.angleTo(camera.quaternion)); went = Math.max(went, was.p.distanceTo(camera.position)) } first = false; was.p.copy(camera.position); was.q.copy(camera.quaternion) }
+    assert.ok(turned < .05 && went < .5, `no leap: ${turned} turned, ${went} m in one step`) }
+})
+
 test("the whole visit: she comes, it stays behind her, and then the sea is as it was", async () => {
   const LONG = 118, RELEASE = 60, ramp = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }, row = n => { const t = n / 60, full = ramp(RELEASE, RELEASE + .1, t) * (1 - ramp(RELEASE + 14, RELEASE + 20, t)); return {...SILENCE, level: .5 + .4 * full, low: .4, air: .4, harmonic: .5, release: t >= RELEASE && t < RELEASE + 1.2 ? 1 - (t - RELEASE) / 1.2 : 0, after: full} }
-  const plan = Array.from({length: LONG * 60}, (_, n) => row(n)), log = {states: [], gone: 0, opens: [], stay: null}, place = {...world, stay: false, see(eye, own, open) { log.opens.push(open) }}
+  const plan = Array.from({length: LONG * 60}, (_, n) => row(n)), log = {states: [], gone: 0, opens: [], stay: null}, place = {...world, box: [...world.box], stay: false, see(eye, own, open) { log.opens.push(open) }}
   const kept = WORLDS.splice(0, WORLDS.length, {name: "trial", tint: [1, .8, .6], load: async () => ({create({THREE}) { const eye = new THREE.PerspectiveCamera(50, .46, .1, 400); eye.position.set(0, 2, 20); eye.updateMatrixWorld(); return {scene: new THREE.Scene(), eye, place, step() {}, resize() {}, dispose() { log.gone++ }} }})})
   const sea = createSea({canvas: card(), width: 412, height: 860, quality: "phone", seed: 5, plan}); TEST.at = RELEASE - 40
   try {
     await sea.step(plan[0]); if (!sea.water.night) await sea.join({night: stage}); const match = sea.water.match, hook = sea.scene.onBeforeRender, turn = new THREE.Quaternion(), spot = new THREE.Vector3(); let steps = [], dawn = 0
-    for (let n = 1; n < LONG * 60; n++) { sea.step(plan[n]); const s = sea.water.night.state; if (log.states.at(-1)?.[0] !== s) log.states.push([s, n / 60]); steps.push([turn.angleTo(sea.camera.quaternion), spot.distanceTo(sea.camera.position), s, n]); turn.copy(sea.camera.quaternion); spot.copy(sea.camera.position); if (s === "stays") dawn = sea.water.uniforms.uDawn.value; else if (dawn && dawn !== true) { assert.ok(sea.water.uniforms.uDawn.value >= dawn, "the sea does not go dark a second time"); dawn = true } if (n % 30 === 0) { sea.draw(); await new Promise(setImmediate) } }
+    for (let n = 1; n < LONG * 60; n++) { sea.step(plan[n]); const s = sea.water.night.state; if (log.states.at(-1)?.[0] !== s) log.states.push([s, n / 60]); steps.push([turn.angleTo(sea.camera.quaternion), spot.distanceTo(sea.camera.position), s, n]); turn.copy(sea.camera.quaternion); spot.copy(sea.camera.position); if (s === "stays" && n / 60 - log.states.at(-1)[1] > 14) place.box.splice(0, 6, 0, 0, 900, 1, 1, 901); /* nobody sees it any more */ if (s === "stays") dawn = sea.water.uniforms.uDawn.value; else if (dawn && dawn !== true) { assert.ok(sea.water.uniforms.uDawn.value >= dawn, "the sea does not go dark a second time"); dawn = true } if (n % 30 === 0) { sea.draw(); await new Promise(setImmediate) } }
     assert.deepEqual(log.states.map(x => x[0]), ["away", "approach", "inside", "stays", "away"]); const at = Object.fromEntries(log.states.slice(1)); assert.ok(RELEASE - at.inside > 5 && RELEASE - at.inside < 16, `inside ${RELEASE - at.inside} s before the release`)
     const end = steps.findIndex((x, i) => i && x[2] === "away" && steps[i - 1][2] === "stays"), near = steps.slice(end - 12, end - 1), most = i => Math.max(...near.map(x => x[i]))
     for (const x of steps.slice(end - 1, end + 4)) { assert.ok(x[0] < most(0) * 2 + .004, `the lens turns ${x[0]} in one step as it is let go, ${most(0)} before`); assert.ok(x[1] < most(1) * 2 + .05, `the lens leaps ${x[1]} m as it is let go, ${most(1)} before`) }
