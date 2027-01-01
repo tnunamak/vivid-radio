@@ -29,7 +29,7 @@ vec3 inside(vec3 rest,vec3 v,float body){ vec2 s=v.xy/(abs(v.z)+.55); vec2 f=vec
  vec4 a=texture2D(uDust,e*.33-s*.05+f),b=texture2D(uDust,e*.95+vec2(.3,.1)-s*.14+f*1.7+(a.xy-.5)*.22),c=texture2D(uDust,e*2.1-s*.30+f*2.4+.6);
  // one stream of dust runs the length of the beast, thickest in the breast
  float stream=exp(-sq((rest.y-.80-.08*sin(rest.x*3.+a.x*4.))*3.6)),fine=texture2D(uDust,e*4.3+(c.xy-.5)*.20-s*.42+f*3.).y,thick=(.20+.80*b.x)*(.30+.70*c.y)*(.25+.75*fine); vec3 col=mix(vec3(.0030,.0085,.036),vec3(.020,.011,.080),a.y); col+=vec3(.030,.050,.190)*thick*(.20+stream)+vec3(.150,.060,.170)*stream*sq(thick)*a.x*1.6+vec3(.30,.22,.20)*stream*sq(sq(thick))*1.5;
- vec3 star=vec3(.8,.9,1.)*(sq(c.b)*2.6+sq(b.b)*2.0)*(.35+1.1*stream); return (col+star)*(.25+.75*body); }
+ vec3 star=vec3(.8,.9,1.)*(sq(c.b)*2.6+sq(b.b)*2.0)*(.35+1.1*stream); return (col*.66+star*1.15)*(.25+.75*body); }
 vec3 finish(vec3 c){ return mix(c,uAir,uFar); }
 `
 export const BEAST_FRAG = SUMS + SKY + GLASS + `varying vec3 vN,vRest,vV; varying float vThick; uniform float uSwell;

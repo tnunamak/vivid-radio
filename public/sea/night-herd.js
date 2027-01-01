@@ -10,7 +10,7 @@ const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a
 // at: where it stands three seconds after the release; to: where it goes, in degrees (0 to the right, 90 towards us); beat: seconds for a round of four steps
 const HERD = [
   {kind: "stag", coarse: 1, s: 1, at: [-.24, -4.95], to: 47, beat: 3.3, phase: .10, far: 0, wait: .05, tint: [1, 1, 1.05], look: -.25},
-  {kind: "bear", coarse: 1.3, s: 4.3, at: [1.15, -17], to: 141, beat: 13, drag: .95, phase: .55, far: .26, wait: .3, tint: [.9, 1, 1.3], look: .2},
+  {kind: "bear", coarse: 1.3, s: 4.3, at: [1.3, -17], to: 138, beat: 19, drag: .95, phase: .55, far: .20, wait: .3, tint: [.9, 1, 1.3], look: .2},
   {kind: "bull", coarse: 1.3, s: 1.25, at: [-1.5, -9.0], to: 52, beat: 3.9, phase: .35, far: .08, wait: .2, tint: [1.15, .9, 1], look: -.2},
   {kind: "horse", coarse: 1.3, s: 1.35, at: [1.05, -9.6], to: 58, beat: 3.6, phase: .80, far: .10, wait: .25, tint: [.9, 1, 1.15], look: 0},
   {kind: "bear", coarse: 1.35, s: 1.7, at: [2.9, -14], to: 155, beat: 5, drag: .8, phase: .2, far: .20, wait: .45, tint: [1, 1, 1.15], look: 0, like: 1}]
