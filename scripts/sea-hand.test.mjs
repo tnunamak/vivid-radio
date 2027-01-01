@@ -29,7 +29,7 @@ test("the jellyfish follows a dragged finger, and the ride comes back by itself 
     for (let i = 1; i <= 15; i++) { p.send("pointermove", 224 + (x - 224) * i / 15, 600 - 10 * i); p.run(1 / 60, () => { const now = p.shown(); most = Math.max(most, Math.hypot(now.x - last.x, now.y - last.y)); last = now }) }
     assert.ok(p.hand.follows, "the first drag leads it"); assert.deepEqual(p.used, ["swim"])
     p.run(1.8, () => { const now = p.shown(); most = Math.max(most, Math.hypot(now.x - last.x, now.y - last.y)); last = now })
-    const at = p.shown(), finger = {x: x / W * 2 - 1, y: 1 - 450 / H * 2 + .14}
+    const at = p.shown(), finger = {x: Math.max(-.51, Math.min(.51, x / W * 2 - 1)), y: 1 - 450 / H * 2 + .14}
     assert.ok(Math.abs(at.x - finger.x) < .15 && Math.abs(at.y - finger.y) < .12, `it stands at ${at.x.toFixed(2)} ${at.y.toFixed(2)}, the finger asks for ${finger.x.toFixed(2)} ${finger.y.toFixed(2)}`)
     assert.ok(most < .06, `it glides and never jumps: ${most} of half a picture in one picture`)
     const before = p.camera.getWorldDirection(new THREE.Vector3()); p.run(1); assert.ok(before.cross(p.camera.getWorldDirection(new THREE.Vector3())).y * side < -.1, "and led to the edge, it turns the world that way")

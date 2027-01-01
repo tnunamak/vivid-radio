@@ -168,10 +168,10 @@ export function create({camera, water, reduced}) {
         const w = 5, v = frame.lead.velocity, own_ = own.at; to.subVectors(P, own_).multiplyScalar(w * w).addScaledVector(v, 2 * w).addScaledVector(own.v, -2 * w); own.v.addScaledVector(to, dt); own_.addScaledVector(own.v, dt)
         own.roll *= Math.exp(-dt * 2)
         if (hand.leads) { // to the finger as something heavy glides: it gathers way, comes, and settles. The lens stays, the lead crosses the picture
-          const f = hand.finger, t = Math.tan(camera.fov * Math.PI / 360), z = Math.max(.2, -own.rel.z); plane.x = own.rel.x / z; plane.y = own.rel.y / z
-          wanted.x = clamp(f.x, -EDGE, EDGE) * t * camera.aspect; wanted.y = clamp(f.y + f.above, -EDGE, EDGE) * t; const W = WEIGHT
-          for (const c of ["x", "y"]) { if (hand.follows) drift[c] += ((wanted[c] - plane[c]) * W * W - 1.7 * W * drift[c]) * dt; else drift[c] *= Math.exp(-dt * 2.2); plane[c] = clamp(plane[c] + drift[c] * dt, -EDGE * t * (c === "x" ? camera.aspect : 1), EDGE * t * (c === "x" ? camera.aspect : 1)) }
-          own.rel.set(plane.x, plane.y, -1).normalize(); own.far += (9 - own.far) * (1 - Math.exp(-dt * .9))
+          const f = hand.finger, t = Math.tan(camera.fov * Math.PI / 360), z = Math.max(.2, -own.rel.z), side = Math.min(EDGE, .1 + .85 * camera.aspect) /* on a narrow screen it would hang half out of it */; plane.x = own.rel.x / z; plane.y = own.rel.y / z
+          wanted.x = clamp(f.x, -side, side) * t * camera.aspect; wanted.y = clamp(f.y + f.above, -EDGE, EDGE) * t; const W = WEIGHT
+          for (const c of ["x", "y"]) { if (hand.follows) drift[c] += ((wanted[c] - plane[c]) * W * W - 1.7 * W * drift[c]) * dt; else drift[c] *= Math.exp(-dt * 2.2); const most = c === "x" ? side * t * camera.aspect : EDGE * t; plane[c] += drift[c] * dt; if (Math.abs(plane[c]) > most && plane[c] * drift[c] > 0) drift[c] *= Math.exp(-dt * 8) }
+          own.rel.set(plane.x, plane.y, -1).normalize(); own.far += (10.5 - own.far) * (1 - Math.exp(-dt * .9))
           hand.urge = .34 + .66 * Math.min(1, Math.hypot(wanted.x - plane.x, wanted.y - plane.y) / (.45 * t)) + .3 * Math.min(1, Math.hypot(f.x, f.y))
           course.setFromUnitVectors(to.set(0, 0, -1), glance.set(drift.x * own.far, drift.y * own.far, -Math.max(2.5, .25 + 9.5 * hand.thrust)).normalize()).premultiply(own.q); pilot.q = course
         } else { drift.x = drift.y = 0; pilot.q = own.q }
