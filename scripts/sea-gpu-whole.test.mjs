@@ -25,7 +25,7 @@ async function virtualTurns(t, play) {
 }
 
 test("the sea on a phone, from its first picture, with pipelines that take their time", async t => {
-  const r = await virtualTurns(t, () => runSea({rows, seconds: 6, every: 30 /* the page never lets more than two pictures wait, and here they all do */, late: 1500, paced: true, random: () => .8 /* delay in test time, not real milliseconds */})); assert.deepEqual(told(r), []); assert.ok(r.programs > 100 && r.counts.draws > 1000, "it really drew"); assert.ok(r.counts.left > 0, "some things had to wait") })
+  const r = await virtualTurns(t, () => runSea({rows, seconds: 6, every: 30 /* the page never lets more than two pictures wait, and here they all do */, late: 1500, paced: true, random: () => .8 /* delay in test time, not real milliseconds */})); assert.deepEqual(told(r), []); assert.ok(r.programs > 100 && r.counts.draws > 1000, "it really drew"); assert.ok(r.counts.waited > 1000, "much had to wait" /* 2400 to 3400 in eight seas. What is left out of a picture is checked in sea-gpu-order: here it is one drawing in one sea of eight */) })
 test("opened as the page opens it, while its programs are still being translated: what is drawn once waits, and all after it", async () => {
   const r = await runSea({rows, seconds: 3, page: 20}); assert.deepEqual(told(r), []); assert.ok(r.counts.waited > 0, "something had to wait"); assert.equal(r.first, 1, "the first picture was drawn once"); assert.ok(r.counts.draws > 500, "it really drew") })
 test("a picture that changes its size again and again, also in a dive, while pipelines are missing", async () => {
