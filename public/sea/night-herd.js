@@ -1,0 +1,115 @@
+// A night sky without ground. Somebody small in a long coat stands on a very long ladder and lights the stars, lamps of cut glass, one after the other.
+// On the release thin lines shoot from star to star, the lines swell into bodies, and the constellations walk out of the sky: a stag with the lamplighter on his back,
+// the Great Bear with her young one, a bull, a horse, and a swan over them all: dark glass with the Milky Way in it. At rest they thin out again, and the stars stay where they now are.
+// The beasts' flesh is in night-herd-animals.js, their steps in -walk.js, all light in -shaders.js.
+import {B, KINDS, flesh} from "./night-herd-animals.js"
+import {carried, createGlide, createKeeper, createWalk} from "./night-herd-walk.js"
+import * as S from "./night-herd-shaders.js"
+export const about = {name: "herd", says: "a lamplighter on a long ladder lights the stars; then the constellations have bodies, and walk out of the sky past us"}
+const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, mix = (a, b, k) => a + (b - a) * k
+// at: where it stands three seconds after the release; to: where it goes, in degrees (0 to the right, 90 towards us); beat: seconds for a round of four steps
+const HERD = [
+  {kind: "stag", coarse: 1, s: 1, at: [-.10, -4.9], to: 47, beat: 3.3, phase: .10, far: 0, wait: .05, tint: [1, 1, 1], look: -.25},
+  {kind: "bear", coarse: 1.35, s: 4.6, at: [.3, -17], to: 12, beat: 5.6, phase: .55, far: .30, wait: .35, tint: [.9, 1, 1.25], look: 0},
+  {kind: "bull", coarse: 1.3, s: 1.5, at: [1.35, -9.4], to: 58, beat: 4.1, phase: .35, far: .10, wait: .22, tint: [1.15, .9, 1], look: 0},
+  {kind: "horse", coarse: 1.3, s: 1.35, at: [-1.35, -9.8], to: 50, beat: 3.6, phase: .80, far: .12, wait: .28, tint: [.9, 1, 1.15], look: 0},
+  {kind: "bear", coarse: 1.35, s: 1.5, at: [2.6, -14.5], to: 14, beat: 3.1, phase: .2, far: .24, wait: .5, tint: [1, 1, 1.15], look: 0, like: 1}]
+const SKY = 12, RINGS = 18, SPARKS = 15, LAMPS = [["stag", 12], ["stag", 1], ["stag", 3], ["stag", 19], ["horse", 1], ["horse", 4], ["bull", 2], ["bear", 3], ["bear", 1], ["swan", 0]]
+
+export function create({THREE, renderer, quality, random, seed, width, height}) {
+  const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), v = value => ({value}), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(48, width / Math.max(1, height), .1, 200), made = [], detail = sat(quality?.detail ?? .7)
+  // the dust, painted once
+  const dust = new THREE.WebGLRenderTarget(512, 512, {wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false}); { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: {uSeed: v(seed % 41 + .5)}, vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: S.DUST_FRAG, toneMapped: false, depthTest: false})), sc = new THREE.Scene(), was = renderer.getRenderTarget(); m.frustumCulled = false; sc.add(m); renderer.setRenderTarget(dust); renderer.render(sc, eye); renderer.setRenderTarget(was); m.geometry.dispose(); m.material.dispose() }
+  const u = {uDust: v(dust.texture), uT: v(0), uWake: v(0), uDraw: v(0), uLamp: v(V3(0, 0, -9)), uLampOn: v(1), uPulse: v(0), uSoft: v(9), uThin: v(2), uShow: v(0), uSize: v(new THREE.Vector2(width, height)), uAir: v(new THREE.Vector3(.045, .040, .135))}
+  const add = (geometry, vertexShader, fragmentShader, order, more = {}, extra = {}) => { const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({uniforms: {...u, ...more}, vertexShader, fragmentShader, toneMapped: false, ...extra})); m.frustumCulled = false; m.renderOrder = order; scene.add(m); made.push(m); return m }
+  const glow = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide}
+  const grid = (a, b) => { const p = [], ix = []; for (let i = 0; i <= a; i++) for (let j = 0; j <= b; j++) p.push(i / a, j / b - .5, 0); for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) { const k = i * (b + 1) + j; ix.push(k, k + b + 1, k + 1, k + b + 1, k + b + 2, k + 1) } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(ix); return g }
+  const many = (base, n, parts) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", base.getAttribute("position")); g.setIndex(base.getIndex()); const all = {}; for (const [name, size] of Object.entries(parts)) { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); all[name] = a } g.instanceCount = n; return [g, all] }
+
+  const sky = add(new THREE.PlaneGeometry(2, 2), S.SKY_VERT, S.SKY_FRAG, 1, {}, {depthWrite: false})
+  // the beasts. Their flesh is grown a little in every step, long before it is wanted
+  const empty = () => { const g = new THREE.BufferGeometry(); for (const [n, k] of [["position", 3], ["normal", 3], ["aBone", 4], ["aWeight", 4], ["aThick", 1]]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k), k)); g.setIndex([0, 1, 2]); return g }
+  const work = [], grow = (kind, coarse, meshes) => work.push({it: flesh(kind, coarse), done(r) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(r.position, 3)); g.setAttribute("normal", new THREE.BufferAttribute(r.normal, 3)); g.setAttribute("aBone", new THREE.BufferAttribute(r.bone, 4)); g.setAttribute("aWeight", new THREE.BufferAttribute(r.weight, 4, true)); g.setAttribute("aThick", new THREE.BufferAttribute(r.thick, 1)); g.setIndex(new THREE.BufferAttribute(r.index, 1)); for (const m of meshes) { m.geometry.dispose(); m.geometry = g } }})
+  const beasts = HERD.map((h, i) => { const walk = createWalk(h.kind), a = h.to / 180 * Math.PI, m = add(empty(), S.BEAST_VERT, S.BEAST_FRAG, 0, {uBone: v(walk.bones), uSwell: v(0), uShow: v(0), uFar: v(h.far), uTint: v(V3(...h.tint)), uStream: v(0)}); m.rotation.y = -a; m.scale.setScalar(h.s); m.visible = false
+    return {...h, walk, m, go: [Math.cos(a), Math.sin(a)], gone: 0, phase: h.phase, feet: [0, 0, 0, 0], pick: KINDS[h.kind]} })
+  const glide = createGlide(), swan = add(empty(), S.BEAST_VERT, S.BEAST_FRAG, 0, {uBone: v(glide.bones), uSwell: v(0), uShow: v(0), uFar: v(.05), uTint: v(V3(1.5, 1.5, 1.6)), uStream: v(0)}); swan.visible = false; swan.rotation.order = "YXZ"
+  const quills = []; for (const side of [1, -1]) for (const [row, n] of [[0, 27], [1, 24], [2, 20], [3, 16]]) for (let i = 0; i < n; i++) quills.push([mix(.02, row ? .96 : 1, i / (n - 1)), row, random(), side])
+  const [feather, f] = many(grid(9, 2), quills.length, {aFeather: 4}); f.aFeather.array.set(quills.flat()); const wings = add(feather, S.WING_VERT, S.WING_FRAG, 0, {uOpen: v(0), uFlap: v(0), uSwell: swan.material.uniforms.uSwell, uShow: swan.material.uniforms.uShow, uFar: v(.05), uTint: v(V3(1.1, 1.1, 1.15)), uStream: v(0)}, {side: THREE.DoubleSide}); wings.visible = false
+  const SW = {kind: "swan", m: swan, walk: glide, s: 1, pick: KINDS.swan, wait: .3}, all = [...beasts, SW]
+  grow("stag", 1, [beasts[0].m]); grow("bear", 1.35, [beasts[1].m, beasts[4].m]); grow("bull", 1.3, [beasts[2].m]); grow("horse", 1.3, [beasts[3].m]); grow("swan", 1.2, [swan])
+  const keeperWalk = createKeeper(), keeper = add(empty(), S.KEEPER_VERT, S.KEEPER_FRAG, 2, {uBone: v(keeperWalk.bones), uShow: v(1)}); grow("keeper", 1.1, [keeper])
+
+  // stars, and the lines between them
+  const stars = [], lines = []; for (const b of all) { const from = stars.length; for (const [bone, x, y, z] of b.pick.stars) { const n = B[bone]; stars.push({b, bone: n >= 8 && z < 0 ? n + 8 : n, x, y, z, sky: V3(), now: V3(), lamp: -1, number: random(), big: random()}) } for (const [i, j] of b.pick.lines) lines.push({a: stars[from + i], b: stars[from + j], of: b, wait: random() * .4, chalk: 0}) }
+  const lamps = LAMPS.map(([kind, i], n) => { const s = stars.filter(s => s.b.kind === kind && !s.b.like)[i]; s.lamp = n; return {s, lit: 0, turn: random() * 6} })
+  const chalk = [[0, 4], [1, 6], [2, 5], [3, 7], [8, 2], [4, 2], [6, 1], [9, 0]].map(([i, j]) => ({a: lamps[i].s, b: lamps[j].s, of: null, wait: 0, chalk: 0})), threads = lamps.map(l => ({a: l.s, b: {now: V3()}, of: null, thread: l})); lines.push(...chalk, ...threads)
+  const quad = new THREE.PlaneGeometry(2, 2), [starShape, st] = many(quad, stars.length + 1, {aAt: 3, aStar: 4}), [lineShape, li] = many((() => { const g = new THREE.PlaneGeometry(1, 2); g.translate(.5, 0, 0); return g })(), lines.length, {aFrom: 3, aTo: 3, aLine: 4})
+  add(lineShape, S.LINE_VERT, S.LINE_FRAG, 5, {}, glow); add(starShape, S.STAR_VERT, S.STAR_FRAG, 6, {}, glow)
+  const [ringShape, ri] = many(quad, RINGS * (SPARKS + 1), {aRing: 4, aMore: 4}); for (let i = 0; i < RINGS; i++) for (let k = 0; k <= SPARKS; k++) { const o = (i * (SPARKS + 1) + k) * 4; ri.aRing.array[o + 3] = -99; ri.aMore.array.set([random() * 6.283, random() * 9, 1, k ? 0 : 1], o) }
+  const rings = add(ringShape, S.RING_VERT, S.RING_FRAG, 4, {}, glow); let ring = 0
+  const strike = (x, y, z, s) => { for (let k = 0; k <= SPARKS; k++) { const o = (ring * (SPARKS + 1) + k) * 4; ri.aRing.array[o] = x; ri.aRing.array[o + 1] = y; ri.aRing.array[o + 2] = z; ri.aRing.array[o + 3] = clock; ri.aMore.array[o + 2] = s * .42 } ring = (ring + 1) % RINGS; ri.aRing.needsUpdate = ri.aMore.needsUpdate = true }
+  // a star of cut glass: a pyramid on every face of a ball of twenty-six faces
+  const cut = (() => { const p = [], n = [], c = [], A = V3(), C = V3(), D = V3(), dirs = []; for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) if (x || y || z) dirs.push([x, y, z])
+    for (const d of dirs) { const k = Math.abs(d[0]) + Math.abs(d[1]) + Math.abs(d[2]), e = V3(...d).normalize(), a = V3(Math.abs(e.y) > .9 ? 1 : 0, Math.abs(e.y) > .9 ? 0 : 1, 0).cross(e).normalize(), b = e.clone().cross(a), tip = e.clone().multiplyScalar(k === 1 ? 1 : k === 2 ? .78 : .62), sides = k === 3 ? 3 : 4, w = k === 3 ? .20 : .235
+      for (let i = 0; i < sides; i++) { const at = j => { const t = (j + .5) / sides * 6.28319; return e.clone().multiplyScalar(.34).addScaledVector(a, Math.cos(t) * w).addScaledVector(b, Math.sin(t) * w) }, q = at(i), r = at(i + 1); A.subVectors(r, q); C.subVectors(tip, q); D.crossVectors(A, C).normalize(); for (const [o, co] of [[q, [1, 0, 0]], [r, [0, 1, 0]], [tip, [0, 0, 1]]]) { p.push(o.x, o.y, o.z); n.push(D.x, D.y, D.z); c.push(...co) } } }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setAttribute("aCut", new THREE.Float32BufferAttribute(c, 3)); return g })()
+  const [lampShape, la] = many(cut, lamps.length, {aLamp: 4, aOwn: 3}); lampShape.setAttribute("normal", cut.getAttribute("normal")); lampShape.setAttribute("aCut", cut.getAttribute("aCut")); add(lampShape, S.LAMP_VERT, S.LAMP_FRAG, 2, {}, {side: THREE.DoubleSide})
+  const strip = new THREE.PlaneGeometry(1, 1); strip.translate(0, .5, 0); const lu = {uFoot: v(V3()), uHead: v(V3()), uSide: v(V3()), uRungs: v(62), uShow: v(1)}, ladder = add(strip, S.LADDER_VERT, S.LADDER_FRAG, 1.5, lu, {transparent: true, depthWrite: false, side: THREE.DoubleSide})
+
+  let clock = 0, age = -1, was = false, near = 0, tour = 0, low = .3, beat = 0, calm = 0, flap = 0, ticks = 0, note = 0, had = false, wide = 1, side = 0
+  const at = V3(), p = V3(), q = V3(), hand = V3(), ride = V3(), seat = V3(), CAM = V3(0, .62, 0)
+  const look = () => { const a = eye.aspect; wide = a < .46 ? .46 / a : 1; eye.updateProjectionMatrix() }
+  const walkOf = b => b.s * b.walk.stride / b.beat
+  const place = (b, t) => { const d = t < 0 ? 0 : b.gone - 5 * walkOf(b) * .95; b.m.position.set((b.at[0] + b.go[0] * d), 0, b.at[1] + b.go[1] * d); b.walk.pose(b.phase, 1, .04 * Math.sin(clock * .31 + b.phase * 9), b.look + .12 * Math.sin(clock * .23 + b.phase * 5)); b.m.updateMatrixWorld() }
+  const placeSwan = t => { const k = Math.max(0, t); swan.position.set(mix(1.5, .25, ease(-1, 3.2, k)) - .03 * Math.max(0, k - 3), 3.75 + .06 * Math.sin(clock * .6), -11.5 + .12 * k); swan.rotation.set(-.16 + .05 * Math.sin(clock * .4), -Math.PI / 2 - .45, .10); swan.scale.setScalar(1.75); swan.updateMatrixWorld(); wings.position.copy(swan.position); wings.rotation.copy(swan.rotation); wings.scale.copy(swan.scale); wings.updateMatrixWorld(); glide.pose(clock, flap, .5) }
+  const joint = (s, out) => { carried(out, s.b.walk.bones, s.bone, s.x, s.y, s.z); return out.applyMatrix4(s.b.m.matrixWorld) }
+  const stagBack = out => carried(out, beasts[0].walk.bones, 2, .07, .955, 0).applyMatrix4(beasts[0].m.matrixWorld)
+  // the sky before: every star stands on the line from us to where its joint will be when the beast begins, far out, and a little beside it
+  const spread = () => { for (const b of beasts) place(b, -1); placeSwan(3); for (const s of stars) { joint(s, p).sub(CAM); p.multiplyScalar(SKY / -p.z); const r = s.lamp >= 0 ? .5 : .28; s.sky.set(CAM.x + p.x + (hash(s.number) - .5) * r, CAM.y + p.y + (hash(s.number + 3) - .5) * r, CAM.z - SKY) } stagBack(seat).sub(CAM).multiplyScalar(SKY / -seat.z).add(CAM) }
+  const hash = x => { const s = Math.sin(x * 127.1 + 3.3) * 43758.5453; return s - Math.floor(s) }
+  eye.position.copy(CAM); look(); spread()
+  const step = ({dt, music: m}) => {
+    dt = Math.max(0, Math.min(.05, dt || 0)); clock += dt
+    for (let k = 0; k < 9 && work.length; k++) { const r = work[0].it.next(); if (r.done) { work[0].done(r.value); work.shift() } }
+    const go = (m.release || 0) > .15; if (go && !was && (age < 0 || age > 60)) { age = 0 } was = go; if (age >= 0) age += dt
+    low += (sat(m.low) - low) * (1 - Math.exp(-dt * 2)); beat = Math.max(sat(m.hitKick), beat * Math.exp(-dt * 3)); calm += ((age > 9 ? sat(1.15 - 1.3 * sat(m.after)) : 0) - calm) * (1 - Math.exp(-dt * .55))
+    const draw = age < 0 ? sat(m.gather) : 0, out = Math.max(0, age)
+    near += ((age >= 0 ? 1 : sat(.62 * sat(m.build) + .42 * sat(m.gather))) - near) * (1 - Math.exp(-dt * (age >= 0 ? 3 : 1.6)))
+    u.uT.value = clock; u.uWake.value = age < 0 ? .10 * sat(m.level) : ease(.1, 2.6, age) * (1 - .62 * calm); u.uPulse.value = beat * .6; u.uShow.value = 1 - calm
+    // the beasts
+    const walking = age < 0 ? 0 : 1 + 2.1 * Math.exp(-age / .95)
+    for (const b of beasts) { const d = walking * dt * walkOf(b) * (.86 + .30 * low) * (1 - .8 * calm); b.gone += d; b.phase += d / (b.s * b.walk.stride); place(b, out)
+      const k = age < 0 ? 0 : ease(.25, 2.0, age - b.wait), a = b.m.material.uniforms; a.uSwell.value = mix(k, .05, ease(.2, 1, calm)); a.uShow.value = age < 0 ? 0 : ease(.15, 1.5, age - b.wait) * (1 - ease(.45, 1, calm)); a.uStream.value = clock * .012 + b.at[0]; b.m.visible = a.uShow.value > .002
+      if (age >= 0) b.walk.legs.forEach(([, right, when], i) => { const n = Math.floor(b.phase - when); if (n !== b.feet[i]) { if (age > .5 && calm < .5) { p.set(b.walk.tips[i], .01, (right ? -1 : 1) * .09).applyMatrix4(b.m.matrixWorld); strike(p.x, p.y, p.z, b.s) } b.feet[i] = n } }) }
+    flap += dt * (1.25 + .5 * low) * (age < 0 ? .3 : 1); placeSwan(out); { const a = swan.material.uniforms; a.uSwell.value = age < 0 ? 0 : ease(.3, 1.9, age); a.uShow.value = age < 0 ? 0 : ease(.3, 1.7, age) * (1 - ease(.45, 1, calm)); wings.material.uniforms.uOpen.value = age < 0 ? 0 : ease(.5, 2.9, age); wings.material.uniforms.uFlap.value = flap; swan.visible = wings.visible = a.uShow.value > .002 }
+    // we: nearer and nearer to the lamplighter; then slowly back before the herd
+    const back = Math.max(0, out - 1.5); side += ((beasts[0].m.position.x - beasts[0].at[0]) * .92 * (age > 0 ? ease(1.2, 4, age) : 0) - side) * (1 - Math.exp(-dt * 2)); eye.position.set(CAM.x + side + .05 * Math.sin(clock * .21), CAM.y + .03 * Math.sin(clock * .27), CAM.z + mix(6.2, 0, near) * (age < 0 ? 1 : Math.exp(-age * 3)) + .17 * back * (1 - .5 * calm))
+    at.set(eye.position.x, eye.position.y - .07, eye.position.z - 1); eye.lookAt(at); eye.updateMatrixWorld()
+    // the stars: lamps in the sky, then burning joints
+    const tremble = draw * draw * .035, fly = age < 0 ? 0 : 1, glowing = age < 0 ? 0 : ease(0, .5, age)
+    for (let i = 0; i < stars.length; i++) { const s = stars[i], k = fly ? ease(.0, 1.5, age - s.b.wait * .6) : 0; p.copy(s.sky); p.x = mix(p.x, .1, draw * .07) + Math.sin(clock * 31 + s.number * 60) * tremble; p.y = mix(p.y, CAM.y + 2.2, draw * .07) + Math.cos(clock * 27 + s.number * 50) * tremble; if (s.lamp >= 0) p.x += .03 * Math.sin(clock * .7 + s.number * 9)
+      if (fly) { joint(s, q); at.copy(eye.position).sub(q).normalize(); q.addScaledVector(at, .10 * s.b.s); p.lerp(q, k) } s.now.copy(p); st.aAt.array.set([p.x, p.y, p.z], i * 3) }
+    // the lamplighter goes from lamp to lamp, and at last to where the stag's back will be
+    const want = age >= 0 ? 2 : m.build > .62 || m.gather > .05 ? 2 : m.build > .12 ? 1 : 0; tour += Math.max(-dt * .30, Math.min(dt * .30, want - tour)); const t0 = Math.min(1, Math.floor(tour)), f0 = ease(0, 1, tour - t0), moving = sat(4 * (tour - t0) * (1 - tour + t0))
+    for (let i = 0; i < lamps.length; i++) { const l = lamps[i], mine = i === 3 && tour > -.1 ? 1 : i === 4 && tour > .96 ? 1 : i === 2 && tour > 1.96 ? 1 : 0; l.lit += ((age >= 0 ? 1 : mine) - l.lit) * (1 - Math.exp(-dt * 1.4)) }
+    const size = .56, spot = (i, out) => i === 2 ? out.copy(seat) : out.copy(lamps[i === 0 ? 3 : 4].s.now).add(at.set(-.34, -.62, .1)); spot(t0, p); spot(Math.min(2, t0 + 1), q); ride.copy(p).lerp(q, t0 >= 2 ? 0 : f0)
+    const lift = age < 0 ? 0 : ease(0, 1.5, age), kScale = mix(size, .215, lift); if (lift > 0) { stagBack(q); ride.lerp(q, lift) }
+    keeper.position.copy(ride); keeper.scale.setScalar(kScale); keeper.rotation.set(0, mix(.45, -.62, lift), 0); keeper.updateMatrixWorld()
+    const busy = (1 - moving) * (1 - draw); keeperWalk.pose({reach: age < 0 ? mix(.25, .82, busy) : mix(.3, .95, lift), rub: busy * Math.sin(clock * 3.1) * (age < 0 ? 1 : .15), look: age < 0 ? mix(.25, 1, draw) : .5, wind: .5 + .5 * Math.sin(clock * .9) + .6 * moving, climb: clock * 3 * (moving > .05 ? 1 : 0), hold: age < 0 ? 0 : 1})
+    carried(hand, keeperWalk.bones, 10, .02, .40, .092).applyMatrix4(keeper.matrixWorld); u.uLamp.value.copy(hand); u.uLampOn.value = (.82 + .08 * Math.sin(clock * 7.3) + .05 * Math.sin(clock * 11.9)) * (1 + .4 * lift); u.uThin.value = mix(1.6, 9, lift); u.uSoft.value = 14
+    lu.uFoot.value.set(ride.x - 1.1 - lift * 2, ride.y - 9.5 - 7 * lift * lift, ride.z - .12); lu.uHead.value.set(ride.x + .42 - lift, ride.y + 3.6 - 7 * lift * lift, ride.z - .12); lu.uSide.value.set(.070, -.008, 0); lu.uShow.value = 1 - ease(0, .8, age); ladder.visible = lu.uShow.value > .01
+    { const o = stars.length; st.aAt.array.set([hand.x, hand.y, hand.z + .02], o * 3); st.aStar.array.set([.075, 1, 3.3, .55 + .25 * lift], o * 4) }
+    for (let i = 0; i < stars.length; i++) { const s = stars[i], l = s.lamp >= 0 ? lamps[s.lamp] : null, d = Math.max(1, eye.position.z - s.now.z), after = Math.min(.05, .20 * s.b.s / d * (.55 + .6 * s.big)); st.aStar.array.set([mix(l ? .085 : .010 + .014 * s.big, after, glowing), l ? mix(l.lit, .55, glowing) : .2 + .3 * s.big * glowing, s.number, l ? mix(.16 + .25 * l.lit, .9, glowing) : mix(.35, .75, glowing)], i * 4) }
+    for (let i = 0; i < lamps.length; i++) { const l = lamps[i], n = l.s.now; l.turn += dt * (.12 + .05 * (i % 3)); la.aLamp.array.set([n.x, n.y, n.z, mix(.25 + .05 * (i % 3), .055 * l.s.b.s, glowing)], i * 4); la.aOwn.array.set([l.turn, 1, Math.max(l.lit, draw * .3)], i * 3) }
+    // chalk lines before, for a breath, on single notes; afterwards the true ones
+    const sound = Math.max(sat(m.hitSnare), sat(m.hitKick) * .8, m.beat ? .6 : 0) > .3; if (sound && !had && age < 0 && ++note % 2) { chalk[(note >> 1) % chalk.length].chalk = 1 } had = sound
+    lines.forEach((l, i) => { let k, b; const o = i * 4, o3 = i * 3
+      if (l.thread) { l.b.now.copy(l.a.now); l.b.now.y += 7; k = 1; b = .05 * (1 - glowing) } else if (!l.of) { l.chalk *= Math.exp(-dt * .75); k = Math.min(1, (1 - l.chalk) * 3.2); b = l.chalk > .02 ? l.chalk * l.chalk * .55 * (1 - glowing) : 0 }
+      else { k = ease(0, .55, age - l.wait - l.of.wait * .5); b = age < 0 ? 0 : mix(1.25, .20, ease(.9, 3, age)) * (1 - .8 * calm) * (1 - .5 * (l.of.far || 0)) }
+      li.aFrom.array[o3] = l.a.now.x; li.aFrom.array[o3 + 1] = l.a.now.y; li.aFrom.array[o3 + 2] = l.a.now.z; li.aTo.array[o3] = l.b.now.x; li.aTo.array[o3 + 1] = l.b.now.y; li.aTo.array[o3 + 2] = l.b.now.z; li.aLine.array[o] = k; li.aLine.array[o + 1] = b; li.aLine.array[o + 2] = 5; li.aLine.array[o + 3] = l.of ? .35 : 0 })
+    st.aAt.needsUpdate = st.aStar.needsUpdate = la.aLamp.needsUpdate = la.aOwn.needsUpdate = li.aFrom.needsUpdate = li.aTo.needsUpdate = li.aLine.needsUpdate = true
+    sky.position.set(eye.position.x, eye.position.y, eye.position.z - 60); sky.scale.set(60 * .46 * Math.max(.5, eye.aspect) * 1.3, 40, 1)
+  }
+  step({dt: 0, music: {}})
+  return {scene, eye, step, resize(w, h) { eye.aspect = Math.max(1, w) / Math.max(1, h); u.uSize.value.set(w, h); look() }, dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } dust.dispose(); scene.clear() }}
+}
