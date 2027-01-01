@@ -34,9 +34,9 @@ vec4 skin(vec3 x,vec3 w,float k,inout vec3 rise){ vec4 a=texture2D(uGrain,x.yz),
 vec3 carry(vec3 c,vec3 q){float d=min(distance(q,cameraPosition),75.); return c*exp((uAbsorb-uAbsorb.z*.6)*d*.86);}
 // One light: the lamp that hangs in the picture (uBeam: the way to it, and how much it rules). Steps and hull that face it are lit, the nearer end more than
 // the far one, and the rest sinks into violet dark. The whole form shades itself, not only each surface.
-// Near, the dark may be deep. From 18 m on it lifts, so that the whole stair stays a shape that one sees from afar and can swim to.
+// Near, the dark may be deep. From 20 m on it lifts, so that the whole stair stays a shape that one sees from afar and can swim to.
 float beamOn(vec3 N,vec3 q){ return smoothstep(-.15,.75,dot(N,uBeam.xyz))*smoothstep(-.90,.45,dot(q,uBeam.xyz)); }
-vec3 vast(vec3 L,vec3 N,vec3 q,vec3 p){ vec3 dark=mix(mix(vec3(.10,.07,.18),vec3(.66,.56,.84),smoothstep(18.,55.,distance(p,cameraPosition))),vec3(.42,.40,.62),uPale); return L*mix(vec3(1.),mix(dark,mix(vec3(2.5,2.1,1.65),vec3(1.5,1.3,1.1),uPale),beamOn(N,q)),uBeam.w); }
+vec3 vast(vec3 L,vec3 N,vec3 q,vec3 p){ vec3 dark=mix(mix(vec3(.10,.07,.18),vec3(.42,.32,.62),smoothstep(20.,58.,distance(p,cameraPosition))),vec3(.42,.40,.62),uPale); return L*mix(vec3(1.),mix(dark,mix(vec3(2.7,2.05,1.40),vec3(1.6,1.3,1.0),uPale),beamOn(N,q)),uBeam.w); }
 // the climbing lights are evenly spaced along the path, so the nearest are found without looking
 vec3 lampLight(vec3 l,vec3 n,float turn){ vec3 s=vec3(0.); float gap=${(L * COUNT / LAMPS).toFixed(4)},at=(turn+.5)*${L.toFixed(3)}+l.x,c=floor((at-uClimb)/gap+.5)*gap+uClimb; for(int i=-1;i<2;i++){ vec3 d=vec3(c+float(i)*gap-at,.75-l.y,-l.z); float r=dot(d,d); s+=vec3(2.7,1.15,.32)*max(dot(n,d)/sqrt(r+.02)*.7+.3,0.)/(.35+r*.6)*max(1.-r/60.,0.); } return s*(.3+.8*uWake+.5*uPulse); }
 `
@@ -59,7 +59,7 @@ void main(){
   vec3 L=seaLight(alb,N,V,p,.25,mix(.3,1.,ao)); L=mix(L,alb*dot(L/max(alb,.05),vec3(.4,.4,.2)),.5);
   float rim=pow(clamp(1.-abs(dot(N,V)),0.,1.),3.); L+=mix(vec3(.9,.25,.5),vec3(.3,.5,1.),A.a)*rim*.16*ao*dot(L,vec3(.4)); // a breath of mother of pearl
   L=vast(L,N,(p-uAsk[3].xyz)/25.,p);
-  L+=(alb+.03)*lampLight(l,M,t)*.32;
+  L+=(alb+.03)*lampLight(l,M,t)*.52;
   // tiny windows in the hull, some asleep
   float side=1.-step1-cap,px=fwidth(l.x)+fwidth(l.y); vec2 g=vec2(l.x/${(L / 32).toFixed(5)}+.35*sin(l.y*2.1+t),l.y/.47+.35*sin(l.x*1.7+t*2.)),id=floor(g); g=fract(g)-.5; float on=hash2(id+t*7.),big=mix(.45,1.15,hash2(id+t*3.+9.)); g=(g-.22*vec2(hash2(id+4.)-.5,hash2(id+8.)-.5))*vec2(.36,.47)/big; float body=smoothstep(.012+px*.6,-.008,length(vec2(abs(g.x)+.11,g.y))-.165)*step(l.y,-.28)*side*smoothstep(.6,.9,w.z),pane=body*step(.76,on); L*=1.-.65*body;
   vec3 lamp=mix(vec3(3.2,1.25,.32),vec3(2.6,.55,.75),step(.92,on)); L=mix(L,lamp*(.12+1.0*uWake*(.5+.5*on)+.35*uPulse),pane*.9);
