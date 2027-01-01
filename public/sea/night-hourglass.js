@@ -88,7 +88,7 @@ export function create({THREE, quality, random, seed, width, height}) {
 
       near = toward(near, since >= 0 ? 1 : Math.max(sat(m.build) * .8, gather), .42)
       const rise = since < 0 ? 0 : ease(6.6, 14.5, since), push = since < 0 ? 0 : ease(0, 9, since)
-      const away = lerp(lerp(258, SEEN, near * near * (3 - 2 * near)) - 12 * push, 88, rise), turn = .05 * Math.sin(time * .05) * (1 - rise), tall = 10 + 28 * rise + .25 * Math.sin(time * .21)
+      const away = lerp(lerp(258, SEEN, near * near * (3 - 2 * near)) - 20 * push, 88, rise), turn = .05 * Math.sin(time * .05) * (1 - rise), tall = 10 + 28 * rise + .25 * Math.sin(time * .21)
       eye.position.set(Math.sin(turn) * away, tall, Math.cos(turn) * away)
       eye.rotation.set(lerp(.034, .43, rise), turn, 0, "YXZ"); glass.rotation.y = turn; sky.position.copy(eye.position)
 

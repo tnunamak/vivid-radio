@@ -25,7 +25,7 @@ vec3 evening(vec3 d){
 const LAND = `
 const vec2 CAMP=vec2(25.,33.);
 float ridge(float q){float f=fract(q);return f<.70?smoothstep(0.,.70,f):1.-smoothstep(.70,1.,f);}
-float cone(vec2 p){float a=atan(p.x,p.y),r=length(p);r*=1.+.035*sin(a*3.+uSeed)+.02*sin(a*7.+1.);return uHill-.62*sqrt(r*r+2.4);}
+float cone(vec2 p){float r=length(p);vec2 k=p/(r+.1);r*=1.+.06*k.x*k.y+.05*k.x*(k.y-k.x*k.x);return uHill-.62*sqrt(r*r+2.4);}
 float land(vec2 p){
   float r=length(p),wide=smoothstep(28.,90.,r);
   float q=p.x*.021+p.y*.0075+.46*sin(p.y*.021+uSeed)+.13*sin(p.y*.053+uSeed*2.);
@@ -77,24 +77,25 @@ export const GLASS_FRAG = HEAD + `varying vec3 vL,vW;varying float vTurn;
 void main(){
   float a=atan(vL.x,-vL.z),aa=abs(a),R=length(vL.xz),y=vL.y,up=y/H,d=(aa-vTurn)*R,px=max(fwidth(d),.02);
   float known=smoothstep(0.,.22,uClimb-up),front=smoothstep(.02,.14,uClimb)*exp(-pow((up-uClimb+.06)/.10,2.))*(1.-smoothstep(1.,1.3,uClimb));
-  float side=a>0.?1.:0.,awake=mix(1.,side*.0+ (1.-side)*.75,uRest);
+  float side=a>0.?1.:0.,awake=mix(1.,(1.-side)*.75+.10*side,uRest);
   float fat=min(7.,vTurn*R*.24);
   float w1=max(1.0,px*.85),edge=exp(-d*d/(w1*w1));
   float in2=d+fat,w2=max(.7,px*.7),inner=exp(-in2*in2/(w2*w2));
   float sheen=d<0.?exp(d/(fat*1.9)):exp(-d/1.6);
+  vec3 pale=PALE,c=vec3(0.);
+  if(abs(d)<90.){ // all lines lie near the edge; the rest of the wall costs nothing
   float long1=.55+.45*noise(vec2(side*9.+2.,y*.045)),long2=smoothstep(.30,.75,noise(vec2(side*5.+40.,y*.06)));
-  vec3 pale=PALE;
-  vec3 c=pale*(edge*.95*long1+inner*.34*long2+sheen*.050)*awake;
-  c+=pale*front*(edge*1.6+sheen*.20);
+  c=pale*(edge*.95*long1+inner*.34*long2+sheen*.050)*awake;
+  c+=pale*front*(edge*1.6+sheen*.07);
   // The falling gold once more, bent by the curve of the wall.
   float dm=(aa-vTurn*(.80+.035*sin(y*.11+side*2.+uTime*.35)))*R,wm=max(.8,px*.8),run=noise(vec2(3.,y*.16+uPhase*2.2));
-  c+=vec3(1.,.50,.14)*(exp(-dm*dm/(wm*wm))*smoothstep(.15,.9,run)*.8+.07*exp(-abs(dm)/6.))*(.06*uFlow+.50*uRiver)*smoothstep(0.,.10,up)*(1.-.6*uRest);
+  c+=vec3(1.,.50,.14)*(exp(-dm*dm/(wm*wm))*smoothstep(.15,.9,run)*.8+.07*exp(-abs(dm)/6.))*(.06*uFlow+.50*uRiver)*smoothstep(0.,.10,up)*(1.-.6*uRest);}
   // The rim of the neck, an eye of light when we look up into it.
   float ring=exp(-pow((y-H+.9)/max(.45,fwidth(y)*.8),2.))+.45*exp(-pow((y-H+4.2)/max(.5,fwidth(y)*.8),2.));
   c+=mix(pale,vec3(1.,.55,.20),.45+.4*uRiver)*ring*(.30+.55*uUp)*(1.-.55*uRest);
   // The wall goes on over our heads: fainter long lights run up the vault to the neck.
-  float more=pow(.5+.5*cos(aa*7.+.6),60.)*smoothstep(.15,.5,aa-vTurn)*smoothstep(.10,.8,up);
-  c+=pale*more*(.17*smoothstep(.95,1.5,uClimb)+.05*uUp)*(1.-.8*uRest);
+  float more=pow(.5+.5*cos(aa*7.+.6),60.)*smoothstep(.25,.6,aa-vTurn)*smoothstep(.3,1.,up);
+  c+=pale*more*.035*uUp*(1.-uRest);
   // A room, far out and dark: one tall window of the same dusk, bent near the edge.
   vec3 v=normalize(vW-cameraPosition);float az=atan(v.x,-v.z)+.05*exp(-abs(d)/9.),el=v.y/length(v.xz);
   vec2 q=vec2((az+.095)/.055,(el-.20)/.115);float pane=smoothstep(1.06,.70,abs(q.x))*smoothstep(1.05,.74,abs(q.y)+max(0.,abs(q.x)-.2)*.12*step(0.,q.y));
@@ -137,7 +138,7 @@ void main(){
   vec2 cell=vec2(x/max(.62,px*2.2),t*17.-beat*6.);vec2 dot2=fract(cell)-.5;float h=hash(floor(cell)+5.),spark=step(1.-.16*exp(-au*.8)*river-.03*(1.-uRest),h)*smoothstep(.20,.02,dot(dot2,dot2))*(.3+1.1*fract(h*57.))*smoothstep(.5,1.1,au)*(1.-smoothstep(2.6,3.4,au));
   float thread=(1.-river)*core*(.55+1.0*clump)*mix(1.,.40+.60*gap,.35+.65*uLow)*(.55+2.3*uFlow);
   vec3 c=vec3(1.,.57,.20)*thread*1.5+vec3(1.,.5,.15)*(1.-river)*(outer*.9+exp(-au*.9)*.16)*(.4+.8*clump)*uFlow;
-  c+=river*(vec3(1.,.66,.30)*core*(.35+1.7*smoothstep(.15,.8,noise(vec2(u*19.+2.,t*1.3-beat*.8)))+1.5*fine*clump)+vec3(1.,.47,.12)*(veil*1.05+outer*.22))*(.35+.65*gap+.0*down);
+  c+=river*(vec3(1.,.66,.30)*core*(.35+1.7*smoothstep(.15,.8,noise(vec2(u*19.+2.,t*1.3-beat*.8)))+1.5*fine*clump)+vec3(1.,.47,.12)*(veil*1.05+outer*.22))*(.35+.65*gap);
   c+=vec3(1.,.60,.24)*spark*(.25*uFlow+1.5*river);
   // The head of the river.
   c+=vec3(1.,.62,.26)*uRiver*smoothstep(uFront-3.,uFront+3.,y)*exp(-max(0.,y-uFront)/22.)*exp(-vP.x*vP.x*.35)*1.3*smoothstep(0.,30.,uFront);
