@@ -154,7 +154,7 @@ for (const [change, by] of [["seek back", 45], ["seek forward", -5], ["pause", 8
       assert.deepEqual([water.plane.active, dive.water.dive.active], [false, false])
       shift(water); shift(dive.water)
       ready = true; frame.t += frame.dt; plane.step(frame); dive.step(21.5 + frame.dt); building.step(frame)
-      assert.deepEqual([water.plane.active, dive.water.dive.active], [by < 0, false], "a moved approach must wait. An expired crossing may start late, a fall never does")
+      assert.deepEqual([water.plane.active, dive.water.dive.active], [false, false], "a moved approach must wait, and one whose moment is too near leaves it alone")
       assert.equal(water.song.next, by === null ? undefined : 70 + by, "the flight follows its own release while the ribs are hidden")
       assert.ok(water.song.arches.length, "the song keeps building while hidden")
       if (by > 0) {
@@ -217,4 +217,68 @@ test("a fall that had to leave its release takes none that the crossing or the f
     const b = start(); try { assert.equal(b.water.dive.next, 24); Object.assign(b.water, by); run(b, 21, 25); assert.equal(b.water.dive.next, next, name) } finally { b.dispose() } }
   const b = start(); try { b.water.plane = {at: 60}; b.water.song = {next: 100}; run(b, 21, 25); assert.equal(b.water.dive.next, null)
     for (const c of b.water.cues) c.t += 20; b.water.plane.at += 20; b.water.song.next += 20; run(b, 25, 26); assert.equal(b.water.dive.next, 44) } finally { b.dispose() }
+})
+
+test("the plan tells both chosen falls, sorted, and is the same list until it changes", () => {
+  const {water, step, dispose} = bench()
+  try {
+    assert.deepEqual(water.dive.plan, [], "nothing is chosen before the first step")
+    step(1); assert.deepEqual(water.dive.plan, [24, 97]); assert.equal(water.dive.plan[0], water.dive.next)
+    const told = water.dive.plan; step(2); step(3)
+    assert.equal(water.dive.plan, told, "no new list while the plan stands")
+    for (const cue of water.cues) cue.t += 8
+    assert.deepEqual(water.dive.plan, [32, 105], "a pause or seek moves both at once, before another step")
+    assert.notEqual(water.dive.plan, told)
+    step(24); assert.equal(water.dive.active, false)
+    for (const cue of water.cues) cue.t -= 12
+    step(25); assert.deepEqual(water.dive.plan, [93], "a seek past the first keeps the second")
+    water.cues = [{t: 62, size: 1}]; step(26); assert.deepEqual(water.dive.plan, [62], "a new song chooses again")
+    water.cues = []; step(27); assert.deepEqual(water.dive.plan, []); assert.equal(water.dive.next, null)
+  } finally { dispose() }
+  const lone = bench(undefined, [{t: 24, size: 1}, {t: 97, size: .7}])
+  try { lone.step(1); assert.deepEqual(lone.water.dive.plan, [24], "no second fall is invented when none is great enough") } finally { lone.dispose() }
+})
+
+test("the plan is what the falls then do, from before the first begins until after the second", () => {
+  const {water, step, dispose} = bench()
+  water.medium = {night: 1, white: 0, gold: 0, violet: 0}; water.setMedium = () => {}
+  try {
+    step(1); const plan = [...water.dive.plan]; assert.deepEqual(plan, [24, 97], "the second is known before the first begins")
+    const broke = []; let stage = null, during = null, between = null
+    for (let n = 60; n < 106 * 60; n++) {
+      const t = n / 60; step(t)
+      if (water.dive.stage === "inside" && stage !== "inside") broke.push(t)
+      if (t > 30 && during === null) during = [...water.dive.plan]
+      if (t > 32 && between === null) between = [...water.dive.plan]
+      stage = water.dive.stage
+    }
+    assert.equal(broke.length, 2)
+    for (let i = 0; i < 2; i++) assert.ok(Math.abs(broke[i] - plan[i] - .42) < .12, `${broke[i]} for a fall told at ${plan[i]}`)
+    assert.deepEqual(during, [24, 97], "the first stays told while it is falling, as next does")
+    assert.deepEqual(between, [97])
+    assert.deepEqual(water.dive.plan, [], "nothing is left told after the second")
+  } finally { dispose() }
+})
+
+test("a postponed fall tells its new pair, and a seek that brings it back tells the old pair again", () => {
+  const {water, step, dispose} = bench(() => () => false, [{t: 24, size: 1}, {t: 100, size: .95}, {t: 180, size: .9}])
+  try {
+    step(1); assert.deepEqual(water.dive.plan, [24, 100])
+    for (let n = 60; n < 26 * 60; n++) step(n / 60)
+    assert.deepEqual(water.dive.plan, [100, 180], "leaving the first chooses again: the second becomes first and a new second is told")
+    for (const cue of water.cues) cue.t += 20
+    for (let n = 26 * 60; n < 27 * 60; n++) step(n / 60)
+    assert.deepEqual(water.dive.plan, [44, 120], "the left release is back in reach and is chosen again")
+  } finally { dispose() }
+})
+
+test("a short seek or pause brings a left release back too, and the new second choice still leaves the flight its own", () => {
+  const {water, step, dispose} = bench(() => () => false, [{t: 24, size: 1}, {t: 60, size: .9}, {t: 100, size: .85}])
+  try {
+    water.song = {next: 100}; let n = 60; const until = to => { for (; n < to * 60; n++) step(n / 60) }
+    until(23); assert.equal(water.dive.next, 60)
+    for (const cue of water.cues) cue.t += 9
+    water.song.next += 9; until(23.1)
+    assert.deepEqual(water.dive.plan, [33], "the release is ten seconds ahead again; 109 belongs to the flight")
+  } finally { dispose() }
 })
