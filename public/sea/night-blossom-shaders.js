@@ -93,9 +93,13 @@ export const HALO_FRAG = BASE + /* glsl */`varying vec2 v; void main(){ float r=
 
 // Petals on the wind, in the picture itself: a which stream, place along it, off it, how near; b own numbers
 export const PETAL_VERT = BASE + /* glsl */`attribute vec4 a,b; uniform float uFlow,uGust; varying vec2 v; varying vec4 col; varying float blur;
-void main(){ float near1=a.w,x=fract(a.y+uFlow*(.55+.9*near1)*(.8+.4*b.x)),st=a.x; float X=mix(-1.35,1.35,x); float turn=uTime*.05; float y=st<.5?.24+.40*sin(X*1.9+2.5+turn):st<1.5?.00+.24*sin(X*2.3+.4-turn):.66+.20*sin(X*1.6+4.1+turn); y+=a.z*(.022+.030*abs(sin(X*1.3+st))+.22*near1)+.022*sin(X*7.+st*5.+uTime*.35)*(1.-near1); y+=.012*sin(uTime*2.+b.y*40.);
- float size=mix(.00135,.030,near1*near1*near1)*(.7+.6*b.z); float t=uTime*(1.+2.*b.w)*.9+b.y*40.; vec2 o=position.xy*vec2(1.,.35+.55*abs(sin(t*.83+b.x*9.))); o=mat2(cos(t),sin(t),-sin(t),cos(t))*o; v=position.xy; blur=ss(.25,.8,near1);
- gl_Position=vec4(X+o.x*size*2./uAspect,y+o.y*size*2.,0.,1.); float l=.45+.55*b.z; col=vec4(mix(vec3(.62,.20,.32),vec3(1.,.82,.84),l)*mix(.75,.42,blur),1.); col.a=ss(b.w*.8,b.w*.8+.25,uGust)*ss(0.,.10,x)*(1.-ss(.9,1.,x))*mix(.80,.50,blur)*mix(1.,.30,1.-ss(-.30,-.05,y)); }`
+float path(float X,float st){ float turn=.45*sin(uTime*.06); return (st<.5?-.03+.12*sin(X*2.5+3.5+turn):st<1.5?.09+.15*sin(X*2.5-.25-turn):.70+.13*sin(X*1.9+4.1+turn))+.030*sin(X*6.+st*5.+uTime*.35)+.012*sin(X*13.-uTime*.5+st); }
+void main(){ float veil=step(a.w,-.5),near1=max(a.w,0.),st=a.x; // all of one stream fly at one speed, and only sway about their place in it: so it stays a stream. a.w -1: a breath of silk in it
+ float x=fract(a.y+uFlow*(st<.5?1.:st<1.5?.80:1.2)+.014*sin(uTime*.45+b.y*40.)),X=mix(-1.35,1.35,x),y=path(X,st),slope=(path(X+.03,st)-path(X-.03,st))/.06; vec2 along=normalize(vec2(uAspect,slope));
+ y+=a.z*(.018+.034*abs(sin(X*1.7+st+uTime*.1))+.085*near1)*(1.-.35*veil)+.008*sin(uTime*1.6+b.y*40.)*(1.-veil);
+ float size=mix(.00135,.027,near1*near1*near1)*(.7+.6*b.z),t=(.25+.9*sin(uTime*(.9+b.w)+b.y*40.))*(1.-veil); vec2 o=position.xy*vec2(1.25,.35+.45*abs(sin(uTime*(.8+b.w)+b.x*9.)))*size; if(veil>.5)o=position.xy*vec2(.075,.017)*(.6+.8*b.z);
+ o=mat2(along.x,along.y,-along.y,along.x)*mat2(cos(t),sin(t),-sin(t),cos(t))*o; v=position.xy; blur=max(ss(.25,.8,near1),veil);
+ gl_Position=vec4(X+o.x*2./uAspect,y+o.y*2.,0.,1.); float l=.45+.55*b.z; col=vec4(mix(vec3(.62,.20,.32),vec3(1.,.82,.84),l)*mix(.75,.42,blur),1.); col.a=mix(ss(b.w*.8,b.w*.8+.25,uGust),.075*ss(.1,.8,uGust),veil)*ss(0.,.10,x)*(1.-ss(.9,1.,x))*mix(.80,.50,blur*(1.-veil))*mix(1.,.30,1.-ss(-.30,-.10,y)); vec4 lamp=projectionMatrix*viewMatrix*vec4(uLampAt,1.); vec2 to=(vec2(X,y)-lamp.xy/max(lamp.w,.1))*vec2(uAspect,1.)*.5; col.a*=mix(.06,1.,ss(.025,.085,length(to))); }`
 export const PETAL_FRAG = BASE + /* glsl */`varying vec2 v; varying vec4 col; varying float blur; void main(){ if(col.a<.004)discard; float r=length(v*vec2(1.,1.+.12*v.x)); float al=(1.-ss(mix(.72,.0,blur),1.,r))*col.a; gl_FragColor=vec4(col.rgb*al,al); }`
 
 // Mist that drifts before the trunk, below the crown: the tree stands over the clouds

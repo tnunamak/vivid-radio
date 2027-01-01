@@ -3,7 +3,7 @@ import {SEAT, sorted, tree} from "./night-blossom-tree.js"
 import * as G from "./night-blossom-shaders.js"
 export const about = {name: "blossom", says: "a lamp on a dark bough beside one closed bud: it opens, and the blossom runs from it over a tree as large as the sky, before the moon"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
-const FOV = 46, NEAR = 11, PETALS = 3000
+const FOV = 46, NEAR = 11, PETALS = 3000, SILK = 150
 
 export function* create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .5, 900), owned = []
@@ -19,9 +19,10 @@ export function* create({THREE, random, width, height}) {
   const flowers = add(bloom, G.FLOWER_VERT, G.FLOWER_FRAG, 1), man = add(quad, G.MAN_VERT, G.MAN_FRAG, 3, true); add(quad, G.HALO_VERT, G.HALO_FRAG, 4, true)
   const birds = add(yield* many(Array.from({length: 13}, (_, i) => { const arm = i % 2 ? 1 : -1, far = Math.ceil(i / 2); return [.017 * far + .006 * random(), arm * .008 * far + .007 * random(), .0075 + .003 * random(), random()] }), ["a"]), G.BIRD_VERT, G.BIRD_FRAG, .5, true, false)
   const mist = add(quad, G.MIST_VERT, G.MIST_FRAG, 2.5, true, false)
-  const loose = []; for (let i = 0; i < PETALS; i++) { const near = i / PETALS; const plume = (random() + random() + random() - 1.5) * .30, flock = (i * 7 % 2) * .47 + i % 3 * .21; loose.push([i % 3, near < .9 ? (flock + plume + 1) % 1 : random(), (random() + random() + random() - 1.5) * 1.3, near < .90 ? .30 * random() ** 2 : near < .988 ? .30 + .36 * random() : .7 + .3 * random(), random(), random(), random(), random()]); if (i % 1000 === 999) yield "the wind" } const wind = yield* sorted(loose, 3), petals = add(yield* many(wind, ["a", "b"]), G.PETAL_VERT, G.PETAL_FRAG, 5, true, false)
+  const loose = []; for (let i = 0; i < PETALS; i++) { const near = i / PETALS, bell = () => random() + random() + random() - 1.5, flock = (i * 7 % 2) * .47 + i % 3 * .21 // three streams, each of two long flocks
+    loose.push([i % 3, (flock + bell() * .26 + 1) % 1, bell() * 1.3, i < SILK ? -1 : near < .90 ? .30 * random() ** 2 : near < .988 ? .30 + .36 * random() : .7 + .3 * random(), random(), random(), random(), random()]); if (i % 1000 === 999) yield "the wind" } const wind = yield* sorted(loose, 3), petals = add(yield* many(wind, ["a", "b"]), G.PETAL_VERT, G.PETAL_FRAG, 5, true, false)
   let since = -1, home = 0, was = 0, build = 0, low = 0, level = 0, swell = 0, flow = 0, swing = 0, near = 12.6, ring = 99, wasKick = 0, seam = .1
-  return {scene, eye, count: [T.grains.length, T.wood.index.count / 3, T.longest],
+  return {scene, eye,
     step({dt, age, music: m}) {
       if (m.release > .05 && was <= .05 && since < 0) { since = 0; home = 0 } was = m.release
       if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) since = -1 } }

@@ -65,10 +65,9 @@ export function* tree(THREE, random) {
     yield* tube(s, 5, j => d + s[j][4], 0); for (const [o, j] of [[e, 1], [h, .5]]) { const a = [out[0] * .6 + r1(-.4, .4), out[1] * .5 + r1(-.1, .5), .55 + r1(0, .6)], n = Math.hypot(...a); flowers.push([...o, r1(.42, .72) * (j < 1 ? .62 : 1), a[0] / n, a[1] / n, a[2] / n, random() * 6.28, d + L * j, random(), 0, 0]) } }
   const stalk = line([[S[0] - 1.32, S[1] - .42, 34.0, .13], [S[0] - 1.34, S[1] - .15, 34.1, .07], [S[0] - 1.28, S[1] + .05, 34.12, .09]], .08); yield* tube(stalk, 8, () => .1, 0)
   const order = yield* sorted(grains, 2) // the eye always looks along z: what is far is painted first
-  let longest = 0; for (const q of order) longest = Math.max(longest, q[8])
   const points = at.length / 3, g = new THREE.BufferGeometry(), put = function* (name, list, n) { g.setAttribute(name, new THREE.Float32BufferAttribute(yield* list.array(), n)); yield name }
   yield* put("position", at, 3); yield* put("normal", normal, 3); yield* put("how", how, 4)
   const corners = new (points > 65535 ? Uint32Array : Uint16Array)(ix.length); for (let i = 0; i < ix.blocks.length; i++) { corners.set(ix.blocks[i].subarray(0, ix.length - i * 8192), i * 8192); yield "a list" } // from long numbers to short ones is slow
   g.setIndex(new THREE.BufferAttribute(corners, 1)); yield "the order of the wood"
-  return {wood: g, grains: order, flowers, twig: limb.twig.l, bud, longest}
+  return {wood: g, grains: order, flowers}
 }
