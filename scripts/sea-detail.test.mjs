@@ -70,3 +70,17 @@ test("the light draws an animal as coarse as its shadow is, and only where it st
   assert.equal(great.userData.sift(at => at.x === 1), true, "one is enough")
   const small = put(-30, 1); assert.equal(small.geometry, geos[2]); assert.equal(small.userData.shadowForm(geos[2], near), geos[2], "never finer than in the view")
 })
+
+test("animal uploads after allocation contain only the drawn rows", () => {
+  const g=new THREE.InstancedBufferGeometry(), all=forms([g],new THREE.ShaderMaterial(),8,[])
+  const camera=new THREE.PerspectiveCamera(50,.55);look({renderer:{domElement:{height:819}}},camera)
+  const put=x=>{all.begin();for(let i=0;i<2;i++)all.put({},x+i,0,-20,1,2,3,1,0,0,0,0,0,0,0);all.end()}
+  put(0)
+  const attrs=["iPos","iDir","iMove"].map(k=>g.attributes[k])
+  assert.ok(attrs.every(a=>a.updateRanges.length===1&&a.updateRanges[0].start===0&&a.updateRanges[0].count===8))
+  put(1)
+  assert.equal(g.instanceCount,2)
+  assert.ok(attrs.every(a=>a.updateRanges.length===1&&a.updateRanges[0].count===8))
+  assert.deepEqual(Array.from(attrs[0].array.slice(0,8)),[1,0,-20,1,2,0,-20,1])
+  all.dispose()
+})

@@ -259,11 +259,12 @@ export function mediumFrom(seed, mood = {}) {
 export function createMedium(renderer, water) {
   const gl = renderer.getContext(), list = water.uniforms.uMedium.value, data = new Float32Array(list.length * 4) // std140: each place takes four numbers
   let buffer = null
-  const draw = () => {
-    list.forEach((v, i) => { data[i * 4] = v.x; data[i * 4 + 1] = v.y; data[i * 4 + 2] = v.z })
+  const draw = (force = false) => {
+    let dirty = force; list.forEach((v, i) => { const k = i * 4, x = Math.fround(v.x), y = Math.fround(v.y), z = Math.fround(v.z); dirty ||= !Object.is(data[k], x) || !Object.is(data[k + 1], y) || !Object.is(data[k + 2], z); data[k] = x; data[k + 1] = y; data[k + 2] = z })
+    if (!dirty) return
     gl.bindBuffer(gl.UNIFORM_BUFFER, buffer); gl.bufferData(gl.UNIFORM_BUFFER, data, gl.DYNAMIC_DRAW) // a new store each time: the last picture may still be reading the old one
   }
-  const make = () => { buffer = gl.createBuffer(); draw(); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buffer) }
+  const make = () => { buffer = gl.createBuffer(); draw(true); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buffer) }
   make()
   renderer.domElement?.addEventListener("webglcontextrestored", make)
   return {draw, dispose() { renderer.domElement?.removeEventListener("webglcontextrestored", make); gl.deleteBuffer(buffer) }}
