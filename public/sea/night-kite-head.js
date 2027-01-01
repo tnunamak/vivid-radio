@@ -8,18 +8,20 @@ function solid(x, y, z) {
   let d = egg(x, y, z, 0, .22, -.14, .94, .74, .95)                                         // the skull
   d = join(d, egg(x, y, z, .60, -.16, .22, .36, .36, .46), .24)                             // cheeks
   d = join(d, egg(x, y, z, 0, -.02, .92, .56, .34, .82), .26)                               // the long broad muzzle
-  d = join(d, egg(x, y, z, 0, .13, 1.58, .40, .17, .22), .14)                               // the tip of the nose, one broad carved form
-  d = join(d, limb(x, y, z, .24, .24, 1.50, .40, .20, 1.34, .10, .07), .10)                 // its wings
+  d = join(d, egg(x, y, z, 0, .11, 1.56, .31, .14, .22), .14)                               // the tip of the nose, one broad carved form
+  d = join(d, limb(x, y, z, .22, .13, 1.50, .40, .17, 1.28, .085, .05), .10)                 // its wings
   d = join(d, limb(x, y, z, 0, -.16, 1.70, .50, -.24, 1.12, .085, .09), .07)                // upper lip, curling up at the corner
   d = join(d, limb(x, y, z, .50, -.24, 1.12, .88, .02, .48, .09, .05), .08)
   d = join(d, egg(x, y, z, 0, -.74, .74, .48, .20, .74), .16)                               // the lower jaw, broad
   d = join(d, limb(x, y, z, 0, -.66, 1.42, .42, -.60, .98, .075, .07), .07)                 // lower lip
   d = join(d, limb(x, y, z, 0, .62, .50, 0, .24, 1.36, .13, .07), .12)                      // ridge of the nose
-  d = cut(d, egg(x, y, z, 0, -.43, 1.16, .50, .20, .96), .05)                               // the open mouth
-  d = cut(d, egg(x, y, z, .21, .13, 1.80, .075, .05, .10), .04)                             // nostrils
-  d = join(d, limb(x, y, z, .13, .66, .86, .50, .90, .68, .08, .11), .07)                   // brows, rising from the nose in one wide arch
-  d = join(d, limb(x, y, z, .50, .90, .68, .92, .66, .26, .11, .07), .07)
-  d = join(d, limb(x, y, z, .92, .66, .26, 1.20, .84, -.10, .07, .02), .07)                 // and ending in a flame
+  d = join(d, egg(x, y, z, 0, -.50, .16, .66, .36, .52), .14)                               // the hinge of the jaw
+  d = join(d, limb(x, y, z, .56, -.30, .40, .40, -.66, .78, .13, .10), .10)                 // the corner of the mouth
+  d = cut(d, egg(x, y, z, 0, -.43, 1.28, .47, .175, .86), .05)                               // the open mouth
+  d = cut(d, egg(x, y, z, .20, .02, 1.70, .075, .026, .10), .03)                             // nostrils
+  d = join(d, limb(x, y, z, .13, .97, .74, .50, 1.01, .62, .07, .11), .07)                   // brows, rising from the nose in one wide arch
+  d = join(d, limb(x, y, z, .50, 1.01, .62, .96, .62, .24, .11, .07), .07)
+  d = join(d, limb(x, y, z, .96, .62, .24, 1.24, .58, -.14, .07, .02), .07)                 // and ending in a flame
   d = cut(d, egg(x, y, z, .47, .46, .98, .33, .30, .26), .06)                               // the bed of the eye
   d = Math.min(d, len(x - .46, y - .46, z - .70) - .295)                                    // the eye
   d = join(d, egg(x, y, z, 0, 1.00, .20, .15, .28, .28), .12)                               // a jewel on the brow
@@ -77,20 +79,20 @@ void main(){
   c=mix(c,gold,ln(st-.5+.02,.045)*on*.0+(1.-smoothstep(.035,.060+fwidth(st),st))*on*.85);
   float ridge=(1.-smoothstep(.10,.15,p.x))*smoothstep(.55,.75,p.z)*smoothstep(.17,.30,p.y); c=mix(c,gold,ridge*.8);
   c=mix(c,wine,ridge*(1.-smoothstep(.05,.09,abs(fract(p.z*5.+p.x*1.6)-.5)))*.7);
-  float browAt=p.y-.66-.55*sin(clamp((p.x-.13)/.80,0.,1.)*3.1416)*.44+.02; float brow=(1.-smoothstep(.10,.15,abs(browAt-.02)))*smoothstep(.10,.30,p.z+.25*p.x)*step(.60,p.y)*(1.-smoothstep(1.2,1.4,p.x));
+  float browAt=p.y-.99+.38*smoothstep(.45,1.,p.x); float brow=(1.-smoothstep(.10,.15,abs(browAt-.02)))*smoothstep(.10,.30,p.z+.25*p.x)*step(.60,p.y)*(1.-smoothstep(1.2,1.4,p.x));
   c=mix(c,gold*1.1,brow); c=mix(c,wine,brow*(1.-smoothstep(.04,.09,abs(fract(p.x*7.-p.y*3.)-.5)))*.75);
   c=mix(c,wine,(1.-smoothstep(.37,.44,eye))*.85); c=mix(c,gold,ln(eye-.335,.022)); c=mix(c,jade,ln(eye-.445,.020)*.9);
-  float nose=(1.-smoothstep(.95,1.12,length((p-vec3(0.,.13,1.58))/vec3(.44,.20,.26)))); c=mix(c,ver*1.1,nose*.85); c=mix(c,ink,(1.-smoothstep(.8,1.2,length((p-vec3(.21,.13,1.76))/vec3(.085,.055,.10))))*.9);
+  float nose=(1.-smoothstep(.95,1.12,length((p-vec3(0.,.11,1.56))/vec3(.36,.17,.26)))); c=mix(c,mix(saf,ver,.45),nose*.85); c=mix(c,ink,(1.-smoothstep(.8,1.2,length((p-vec3(.20,.02,1.70))/vec3(.08,.030,.14))))*.9);
   float lipU=abs(p.y+.20-.22*smoothstep(1.15,.45,p.z)+.0*p.x), lip=(1.-smoothstep(.045,.085,lipU))*step(.45,p.z); c=mix(c,gold,lip*.9);
   float lipL=(1.-smoothstep(.06,.10,abs(p.y+.63)))*step(.75,p.z); c=mix(c,gold,lipL*.85);
-  float jewel=1.-smoothstep(.85,1.05,length((p-vec3(0.,1.02,.22))/vec3(.17,.28,.28))); c=mix(c,vec3(1.,.66,.28),jewel); glow+=jewel*.6; c=mix(c,jade,(1.-jewel)*(1.-smoothstep(1.10,1.22,length((p-vec3(0.,1.02,.22))/vec3(.17,.28,.28))))*.9);
+  float jewel=1.-smoothstep(.85,1.05,length((p-vec3(0.,1.02,.22))/vec3(.17,.28,.28))); c=mix(c,vec3(1.,.42,.10),jewel); glow+=jewel*.35; c=mix(c,jade,(1.-jewel)*(1.-smoothstep(1.10,1.22,length((p-vec3(0.,1.02,.22))/vec3(.17,.28,.28))))*.9);
   // the soft light in the open mouth: deep red at the lips, gold far inside
-  float in_=1.-smoothstep(.86,1.03,length((p-vec3(0.,-.43,1.10))/vec3(.53,.215,.98))); c=mix(c,mix(vec3(1.,.33,.05),vec3(.75,.05,.012),smoothstep(.55,1.45,p.z)),in_); glow=mix(glow,1.75+.7*uBreath,in_);
+  float in_=1.-smoothstep(.86,1.03,length((p-vec3(0.,-.43,1.22))/vec3(.50,.19,.90))); c=mix(c,mix(vec3(1.,.33,.05),vec3(.75,.05,.012),smoothstep(.55,1.45,p.z)),in_); glow=mix(glow,1.75+.7*uBreath,in_);
   // the eye: round and wide, amber with a dark gold-rimmed pupil; the lid rests lightly on it
   if(eye<.302){ vec3 e=(p-vec3(.46,.46,.70))/.295, g=normalize(vec3(-.16,-.13,.97)); float q=acos(clamp(dot(normalize(e),g),-1.,1.));
-   float arch=e.y-.74+.55*e.x*e.x, lid=smoothstep(0.,.05,arch), iris=1.-smoothstep(.84,.90,q), pupil=1.-smoothstep(.40,.46,q);
-   c=mix(vec3(1.,.66,.36),mix(vec3(1.,.50,.09),vec3(.75,.13,.015),smoothstep(.40,.90,q)),iris); c=mix(c,vec3(.010,.004,.005),max(pupil,ln(q-.87,.035)*.9)); glow=1.5;
-   float spark=1.-smoothstep(.09,.15,length(e.xy-vec2(.06,.20))); c=mix(c,vec3(1.,.85,.62),spark); glow+=spark;
+   float arch=e.y-.43+.42*e.x*e.x, lid=smoothstep(0.,.05,arch), iris=1.-smoothstep(.98,1.04,q), pupil=1.-smoothstep(.47,.53,q);
+   c=mix(vec3(1.,.66,.36),mix(vec3(1.,.50,.09),vec3(.75,.13,.015),smoothstep(.46,1.02,q)),iris); c=mix(c,vec3(.010,.004,.005),max(pupil,ln(q-1.01,.035)*.9)); glow=1.5;
+   float spark=1.-smoothstep(.09,.15,length(e.xy-vec2(.07,.10))); c=mix(c,vec3(1.,.85,.62),spark); glow+=spark;
    c=mix(c,ver,lid); glow=mix(glow,.9,lid); c=mix(c,gold,ln(arch-.03,.045)); }
  }
  // a lamp inside carved, oiled paper: full where the wall faces us, deep in the folds, with a breath of evening on top

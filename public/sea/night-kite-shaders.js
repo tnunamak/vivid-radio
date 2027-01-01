@@ -9,7 +9,7 @@ vec4 cloud(vec2 p){ return N(p)*.52+N(p*2.07+vec2(17.3,9.1))*.26+N(p*4.31+vec2(3
 export const LAND = `
 uniform vec2 uRise; uniform float uWave,uWind;
 float land(vec2 p){ vec2 a=(p-uRise)/vec2(8.5,7.); return 2.05*exp(-dot(a,a))+.35*sin(p.x*.045+1.7)*cos(p.y*.038)*smoothstep(0.,40.,-p.y); }
-float gust(vec2 p){ vec2 a=vec2(p.x*.050+p.y*.022,(p.y+uWave)*.105); vec4 n=N(a), m=N(a*vec2(2.3,2.1)+7.); return smoothstep(.40,.80,n.x*.68+m.y*.34); }`
+float gust(vec2 p){ vec2 a=vec2(p.x*.050+p.y*.022,(p.y+uWave)*.105); vec4 n=N(a), m=N(a*vec2(2.3,2.1)+7.); return .10+.90*smoothstep(.36,.76,n.x*.68+m.y*.34); }`
 export const landAt = (x, z, rx, rz) => { const a = (x - rx) / 8.5, b = (z - rz) / 7, far = Math.min(1, Math.max(0, -z / 40)); return 2.05 * Math.exp(-a * a - b * b) + .35 * Math.sin(x * .045 + 1.7) * Math.cos(z * .038) * far * far * (3 - 2 * far) }
 
 export const SKY_V = `varying vec3 vDir; void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z=gl_Position.w*.99999; }`
@@ -58,18 +58,18 @@ void main(){
 // How the kite's lamp falls on what stands in the grass
 const LAMP = `
 uniform vec3 uLampAt; uniform float uLamp;
-vec3 lamp(vec3 w){ vec3 d=uLampAt-w; return vec3(1.,.36,.10)*uLamp*420./(260.+dot(d,d)); }`
+vec3 lamp(vec3 w){ vec3 d=uLampAt-w; return vec3(1.,.42,.145)*uLamp*420./(260.+dot(d,d)); }`
 export const GROUND_V = NOISE + LAND + `varying vec3 vW; void main(){ vec3 p=position; p.y=land(p.xz); vW=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
 export const GROUND_F = NOISE + LAND + LAMP + `
 varying vec3 vW;
 void main(){
- vec2 p=vW.xz; float dist=length(cameraPosition-vW), far=1.-exp(-dist*.011), g=gust(p), near=exp(-dist*.06);
+ vec2 p=vW.xz; float dist=length(cameraPosition-vW), far=1.-exp(-dist*.011), g=mix(gust(p),.40,smoothstep(50.,150.,dist)), near=exp(-dist*.06);
  float fibre=N(vec2(p.x*5.5,p.y*.9)).x*.6+N(vec2(p.x*13.,p.y*2.1)).y*.4;
  vec3 col=mix(vec3(.0035,.0058,.0105),vec3(.022,.032,.048),far);
  col+=vec3(.230,.262,.325)*g*(.05+.95*far*far)*(.35+.65*far)*(.55+.45*uWind);
- col+=vec3(.50,.28,.115)*pow(far,2.6)*(.30+.85*g);
+ col+=vec3(.150,.092,.052)*pow(far,2.2)*(.55+.45*g);
  col+=lamp(vW)*(.030+.10*g)*(.5+fibre);
- col=mix(col,vec3(.52,.30,.145),smoothstep(190.,620.,dist));
+ col=mix(col,vec3(.235,.145,.090),smoothstep(120.,700.,dist));
  gl_FragColor=vec4(col,1.);
 }`
 export const GRASS_V = NOISE + LAND + `
@@ -90,7 +90,7 @@ void main(){
  float up=vUp*vUp; vec3 col=mix(vec3(.0035,.0058,.0105),vec3(.018,.026,.040),vFar)+vec3(.010,.016,.026)*up;
  col+=vec3(.300,.345,.430)*up*vG*(.20+.90*vFar)*(.55+.45*uWind);
  col+=vec3(.62,.34,.130)*up*pow(vFar,1.7)*(.22+.55*vG);
- col+=lamp(vW)*up*(.11+.30*vG);
+ col+=lamp(vW)*up*(.10+.24*vG);
  gl_FragColor=vec4(col,1.);
 }`
 
