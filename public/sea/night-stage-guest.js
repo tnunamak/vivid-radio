@@ -47,11 +47,11 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
   function* make() {
     const plan = [], {w: width, h: height} = whole; for (let n = 0; n < LONG * 60; n++) { plan.push(foretold(release, n)); if (n % 600 === 599) yield }
     size = width + "x" + height; const made = module.create({THREE, renderer, quality, random: stream, seed, width, height, plan, kept}); world = typeof made?.next === "function" ? yield* made : made; yield
-    if (!world?.scene || !world.eye || !world.step) throw Error("It is no world"); world.scene.traverse(o => { if (o.material && o.geometry) todo.push(o) }); todo.push(lid)
+    if (!world?.scene || !world.eye || !world.step) throw Error("It is no world"); for (const part of [world.scene, world.front]) part?.traverse(o => { if (o.material && o.geometry) todo.push(o) }); todo.push(lid)
   }
   const fits = (w, h) => { const now = w + "x" + h; if (size !== now) { size = now; world.resize?.(w, h) } }
   const guest = {
-    name, failed: false, dear /* on a phone that stops for each of its shaders: made once, it is kept until it is seen */, missed: 0, get ready() { return state === "ready" && !guest.failed }, get state() { return state }, get age() { return age / 60 }, get turns() { return turns }, get light() { return world?.light },
+    name, failed: false, dear /* on a phone that stops for each of its shaders: made once, it is kept until it is seen */, missed: 0, get ready() { return state === "ready" && !guest.failed }, get state() { return state }, get age() { return age / 60 }, get turns() { return turns }, get light() { return world?.light }, /** what passes between her and the lens (night-her.js) */ get front() { return gone || guest.failed ? null : world?.front ?? null },
     /** A little more of what has to be done before its first picture. Once a picture, never in a step. left: seconds to the opening; without it there is no regard for a phone that stops, and everything comes at once, as the tools want it. */
     prepare(left = null) {
       if (gone || guest.failed || state === "loading" || state === "ready") return
@@ -72,7 +72,8 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
         while (gl.getError()) if (++waits > 9) break // somebody else's
         waits = 0; world.step({t: 0, dt: 1 / 60, n: 0, age: 0, music: foretold(99, 0)}); guest.draw(likeTarget(.1), null, [0, 0, .1, .1]); const error = gl.getError(); if (error) throw Error("GL error " + error); state = "ready" })
     },
-    step(music) { const n = ++age; safely(() => world.step({t: n / 60, dt: 1 / 60, n, age: n / 60, music})) },
+    /** her: where the jellyfish stands in the picture and how she shines, for a world that answers her (night-her.js). */
+    step(music, her) { const n = ++age; safely(() => world.step({t: n / 60, dt: 1 / 60, n, age: n / 60, music, her})) },
     /** Into a target of its own, or into the one the sea is drawn in. covered: middle and half sizes of a disc, in parts of the picture, that will be painted over. */
     draw(target, cut = null, covered = null) { return safely(() => {
       fits(target.width, target.height); world.draw?.()
