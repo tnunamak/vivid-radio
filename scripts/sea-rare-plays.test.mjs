@@ -57,3 +57,8 @@ test("the stroke moves the picture: leads, threads and sheets by enough to be se
   const swell = +glassGLSL.match(/wide=\.042\+(\.\d+)\*uGlassBeat/)[1], pull = +wovenGLSL.match(/1\.\+(\.\d+)\*uWovenBeat/)[1], shift = +paperGLSL.match(/SHEETS\+(\.\d+)\*uPaperBeat/)[1]
   assert.ok(.58 * swell / .042 > .5, "a lead grows by half"); assert.ok(.58 * pull > .2, "a thread by a fifth"); assert.ok(.58 * shift > .25, "an edge goes a quarter of a sheet")
 })
+test("Glass: a snare lifts the panes out of their lead, in a soft passage of the song too, and lets them go", () => {
+  for (const level of [.9, .5]) { const b = bench(createGlass), S = b.it.uniforms.uGlassSnare, seen = []; for (let n = 0; n < 400; n++) { b.step({level, hitSnare: n === 300 ? .5 : n === 301 ? .9 : 0}); seen.push(S.value) }
+    assert.equal(Math.max(...seen.slice(0, 300)), 0, "flat without one"); assert.ok(Math.max(...seen.slice(300, 307)) > .6, `level ${level}: ${Math.max(...seen)}`); assert.ok(seen[330] < .05) }
+  const still = bench(createGlass, {reduced: true}); for (let n = 0; n < 9; n++) { still.step({hitSnare: n === 3 ? .9 : 0}); assert.equal(still.it.uniforms.uGlassSnare.value, 0) }
+})
