@@ -192,7 +192,7 @@ export function* create({THREE, random, width, height, plan}) {
   // As a place in the sea. From outside only the bell: no sky of its own, no dust, no glow, no shadows, and its haze almost nothing. Her light is reckoned in bell-metres, as all its shaders are
   const site = {gate: [0, 3, 21.2], box: [...BOX], glow: 0, stay: false, // the arch has its own lamplight
     see(e, own, open, she) {
-      if (own < 1) { outside = true; if (struck >= 0 && sounded) { if (gone < 0) { gone = 0; start.copy(e.position); seen.copy(eye.position); to.set(Math.cos(az), 0, Math.sin(az)); hang.copy(to); if (!entered) { entered = true; entry = rise = 99 } } } else if (own > 0 && !entered) { entered = true; entry = 0 } if (entered && rise < 0 && e.position.z < 16) rise = 0; if (gone >= 0) { seen.copy(e.position); e.getWorldDirection(to) } }
+      if (own < 1) { outside = true; if (struck >= 0 && sounded) { if (gone < 0) { gone = 0; start.copy(e.position); seen.copy(eye.position); to.set(Math.cos(az), 0, Math.sin(az)); hang.copy(to); if (!entered) { entered = true; entry = rise = 99 } } } else if (own > 0 && !entered) { entered = true; entry = 0 } if (entered && rise < 0 && (own < 1 ? e.position.z < 19 : entry > 4.5)) rise = 0; /* own 1 is no lens: so it is called after each picture */ if (gone >= 0) { seen.copy(e.position); e.getWorldDirection(to) } }
       // from afar nobody sees what is high inside, and from inside nobody sees the shell
       const hid = gone < 0 ? own <= 0 && open <= 0 : gone > 7; for (const x of within) x.visible = !hid; if (gone < 0) for (const x of sunk) x.visible = !hid && !flown; shell.visible = own < 1 || !outside || entry < 6.5 || gone >= 0 // the sea comes back round her: now the bell may go, and not before
       u.uOwn.value = own; u.uOpenP.value = open; scene.background = open > .99 ? bg : null; u.uEye.value.copy(e.position).applyMatrix4(back4)
@@ -245,7 +245,7 @@ export function* create({THREE, random, width, height, plan}) {
 
       const up = (tilt + .5 * Math.sin(time * .19) + 2.2 * ease01(gather) * (1 - ease01(struck / 2.5))) * Math.PI / 180, b = back - 1.2 * Math.sin(time * .07) - 1. * ease01(struck / 9)
       // as a place, the eye stays low until the lens itself is through the arch, before the wall with the lantern, and then rises to where it always stood, its look a little before it
-      if (!outside || entered) entry += dt; else entry = 0; if (rise >= 0) rise += dt; const inK = outside ? ease01(rise / 3.7) : 1, lookK = outside ? ease01((rise + .2) / 3.5) : 1, sink = gone < 0 ? 0 : ease01((gone - 1) / 5)
+      if (!outside || entered) entry += dt; else entry = 0; if (rise >= 0) rise += dt; const inK = outside ? ease01(rise / 3.2) : 1, lookK = outside ? ease01((rise + .1) / 3) : 1, sink = gone < 0 ? 0 : ease01((gone - 1) / 5)
       const up1 = mix(up, .16, sink); tmp.set(-Math.cos(az) * b * SCALE, LIFT + .6 * Math.sin(time * .13) * SCALE, -Math.sin(az) * b * SCALE); eye.position.lerpVectors(gateEye, tmp, inK)
       look.set(Math.cos(az) * Math.cos(up1), Math.sin(up1), Math.sin(az) * Math.cos(up1)).lerp(tmp.set(0, .06, -1), 1 - lookK).add(eye.position)
       eye.up.set(0, 1, 0); eye.lookAt(look); eye.rotateZ(lean * .35 * inK * (1 - sink)); eye.updateMatrixWorld()
