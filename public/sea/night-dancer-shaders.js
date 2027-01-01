@@ -7,7 +7,7 @@ export const AIR = `
 const float TAU = 6.28318530718;
 const vec3 SUN = vec3(-.0262, .0185, -.99949);      // where the sun is seen
 const vec3 LIGHT = vec3(-.5250, .3000, -.7965);    // from where it models the folds
-const vec3 GOLD = vec3(1.55, .85, .27);
+const vec3 GOLD = vec3(1.62, .90, .22);
 vec3 haze(vec3 d) {
   float s = max(dot(d, SUN), 0.);
   vec3 c = mix(vec3(.190, .078, .120), vec3(.026, .016, .098), smoothstep(-.02, .30, d.y));
@@ -69,7 +69,7 @@ varying vec3 vAt;
 void main() { vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }
 `
 export const GROUND_FRAG = AIR + SHADOW + `
-uniform float uPhase, uHaze;
+uniform float uPhase, uHaze, uStill;
 varying vec3 vAt;
 void main() {
   vec3 to = vAt - cameraPosition;
@@ -91,7 +91,7 @@ void main() {
   float path = pow(max(dot(normalize(back), SUN), 0.), 420.);
   c += GOLD * path * .55 * (1. - dark);
   c *= mix(vec3(1.), vec3(.50, .42, .74), dark);
-  c = mix(c, air(v), 1. - exp(-pow(dist / uHaze, 1.6)));
+  c = mix(c, air(v), 1. - exp(-pow(dist / (uHaze * (1. - .6 * uStill)), 1.6)));
   gl_FragColor = vec4(c, 1.);
 }
 `
@@ -101,7 +101,7 @@ export const CLOTH = `
 uniform vec3 uWaist;
 uniform float uTwist[5];
 uniform float uHeave[5];
-uniform float uSkirtR, uHemH, uFly, uWind, uRaise, uPhase;
+uniform float uSkirtR, uHemH, uFly, uWind, uPhase;
 float chain(float v[5], float u) {
   float k = u * 4.;
   return v[0] + (v[1] - v[0]) * clamp(k, 0., 1.) + (v[2] - v[1]) * clamp(k - 1., 0., 1.) + (v[3] - v[2]) * clamp(k - 2., 0., 1.) + (v[4] - v[3]) * clamp(k - 3., 0., 1.);
@@ -120,7 +120,10 @@ vec3 cloth(float s, float j, float hem, float wave, out vec4 where) {
   // the land: the same folds, grown in proportion, with a long back and a short front
   float pr = .5 + .5 * cos(f + .55 * sin(f) + .25 * sin(out1 * 2.1 + 1.)), prof = mix(pr, pr * pr * pr, .45);
   prof += .13 * (1. - pr) * (.5 + .5 * cos(f * 3. + out1 * 2.));
-  float tall = 12. * (1. - exp(-r * .0135)), up = smoothstep(0., .75, d) * uRaise;
+  float tall = 12. * (1. - exp(-r * .0135)), up = smoothstep(0., .75, d);
+#ifdef FAR
+  up *= .36; // low enough that the far dancers stand above their own land
+#endif
   y = mix(y, .04, land) + land * tall * prof * up;
   // the hem that runs: one wave, steep in front, leaning over what lies before it
   float b = d / .17 * exp(1. - d / .17), h = wave * min(.30 * hem, 4.4) * smoothstep(uSkirtR, uSkirtR * 2.4, hem);
@@ -137,19 +140,19 @@ attribute vec4 aPlace;
 attribute float aLate;
 uniform float uFar;
 #else
-uniform float uHem, uWave;
+uniform float uHem, uWave, uStill;
 #endif
 varying vec3 vAt, vN;
 varying vec4 vWhere;
 varying vec2 vNet;
-varying float vDown;
+varying float vDown, vStill;
 void main() {
   float s = position.x, j = position.y;
   vec4 w1;
 #ifdef FAR
-  float grown = clamp(uFar - aLate, 0., 2.8), hem = uSkirtR * exp(grown), wave = smoothstep(0., .4, grown) * (1. - smoothstep(2., 2.8, grown));
+  float grown = clamp(uFar - aLate, 0., 2.8), hem = uSkirtR * exp(grown), wave = smoothstep(0., .4, grown) * (1. - smoothstep(2., 2.8, grown)); vStill = smoothstep(1.9, 2.8, grown);
 #else
-  float hem = uHem, wave = uWave;
+  float hem = uHem, wave = uWave; vStill = uStill;
 #endif
   vec3 p = cloth(s, j, hem, wave, vWhere), a = cloth(s + .003, j, hem, wave, w1) - p, b = cloth(s, j + .0009, hem, wave, w1) - p;
   vN = normalize(cross(b, a));
@@ -167,30 +170,33 @@ uniform float uHaze, uAfter, uGlow;
 varying vec3 vAt, vN;
 varying vec4 vWhere;
 varying vec2 vNet;
-varying float vDown;
+varying float vDown, vStill;
 void main() {
   vec3 to = vAt - cameraPosition;
   float dist = length(to), fold = clamp(vWhere.x, 0., 1.1), land = clamp(vWhere.y, 0., 1.), d = max(vWhere.z, 0.); // an edge point may lie a little outside the net
   vec3 v = to / dist, n = normalize(vN);
   // Fine threads and wind lines run along the folds.
   float q = vNet.x * TAU * ${FOLDS * 11}. + 3. * sin(vNet.y * 3.), fine = 1. - smoothstep(.6, 2.4, fwidth(q));
-  n = normalize(n + .10 * land * fine * cos(q) * normalize(vec3(-vAt.z, 0., vAt.x) + 1e-4));
+  float weave = cos(q) + .9 * cos(vNet.x * TAU * 45. - 2.3 * vNet.y + 1.5 * sin(vNet.y * 2.)) * (1. - .5 * fold);
+  n = normalize(n + .15 * land * fine * weave * normalize(vec3(-vAt.z, 0., vAt.x) + 1e-4));
   float under = step(0., dot(n, v)); n *= 1. - 2. * under;
   float l = dot(n, LIGHT), thin = mix(.20 + .95 * smoothstep(.25, .95, fold), .35 + .65 * smoothstep(.45, 1., fold), land);
   // The running wave is lit from behind: brightest along its crest, darker down its face, with the folds showing through.
   float face = exp(-d * 2.2) * land, high = smoothstep(.2, 3.6, vAt.y);
-  thin = mix(thin, (.10 + .80 * high * high) * (.55 + .45 * smoothstep(.1, .9, fold)) * (.82 + .18 * sin(vNet.x * TAU * 27. + 2. * sin(vNet.x * TAU * 9.))), face);
+  thin = mix(thin, (.10 + .80 * high * high) * (.55 + .45 * smoothstep(.1, .9, fold)) * (.68 + .32 * sin(vNet.x * TAU * 27. + 2. * sin(vNet.x * TAU * 9.))), face);
   float deep = mix(.40 + .60 * smoothstep(.1, .9, fold), .24 + .76 * smoothstep(.05, .9, fold), land);
   float dark = land > .001 ? shadow(vAt) * .8 * smoothstep(0., .3, land) : 0.;
   vec3 shade = mix(vec3(.050, .022, .135), vec3(.165, .100, .320), .5 + .5 * n.y) * deep * (1. - .85 * max(l, 0.));
-  vec3 c = vec3(.86, .80, .80) * (shade + GOLD * max(l, 0.) * mix(1., smoothstep(.16, .85, fold), land) * (1. - dark));
+  vec3 c = vec3(.86, .80, .74) * (shade + GOLD * max(l, 0.) * mix(1., smoothstep(.16, .85, fold), land) * (1. - dark));
   c += vec3(1.45, .74, .28) * max(-l, 0.) * thin * (1.05 + .35 * uGlow) * (1. - dark);
   // Against the light the crest lines burn, and the hem is one fine bright thread.
   float against = pow(max(dot(v, SUN), 0.), 3.);
   c += GOLD * (pow(clamp(fold, 0., 1.), 9.) * land * .30 * (.35 + against) + exp(-d * mix(45., 70., land)) * mix(.22, .5 * (1. - smoothstep(22., 60., dist)), land)) * (1. - dark);
   c *= mix(vec3(1.), vec3(.55, .48, .80), dark);
   c *= mix(vec3(1.), mix(vec3(.50, .42, .66), vec3(1.), smoothstep(2., 27., vDown)), land * uAfter); // it grows dark toward us
-  c = mix(c, air(v), 1. - exp(-pow(dist / uHaze, 1.6)));
+  float mist = exp(-pow(dist / uHaze, 1.6));
+  mist *= 1. - vStill * .92 * (1. - smoothstep(.02, .42, d)); // where two lands meet, mist lies over their hems
+  c = mix(haze(v) * 1.08, c, mist) + (air(v) - haze(v)) * (1. - mist);
   gl_FragColor = vec4(c, 1.);
 }
 `

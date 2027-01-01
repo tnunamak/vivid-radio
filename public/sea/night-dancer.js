@@ -32,7 +32,7 @@ function tubes(rows, round) {
 export function create({THREE, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(46, width / height, .3, 2000), kept = [], v3 = n => Array.from({length: n}, () => new THREE.Vector3())
   const tube = v3(32), body = v3(4), armA = v3(4), armB = v3(4)
-  const u = Object.fromEntries(Object.entries({uPhase: 0, uAfter: 0, uHaze: 62, uHem: 2, uWave: 0, uSkirtR: 2, uSkirt: 2, uHemH: .2, uHemY: .2, uFly: 0, uWind: 0, uRaise: 1, uFar: 0, uGlow: 0, uTall: height}).map(([k, value]) => [k, {value}]))
+  const u = Object.fromEntries(Object.entries({uPhase: 0, uAfter: 0, uHaze: 62, uHem: 2, uWave: 0, uSkirtR: 2, uSkirt: 2, uHemH: .2, uHemY: .2, uFly: 0, uWind: 0, uFar: 0, uGlow: 0, uStill: 0, uTall: height}).map(([k, value]) => [k, {value}]))
   Object.assign(u, {uWaist: {value: new THREE.Vector3(0, 1, 0)}, uTwist: {value: new Float32Array(5)}, uHeave: {value: new Float32Array(5)}, uTube: {value: tube}, uFront: {value: new THREE.Vector3(0, 0, 1)}, uBody: {value: body}, uArmA: {value: armA}, uArmB: {value: armB}})
   const add = (geo, vertexShader, fragmentShader, more = {}, Kind = THREE.Mesh) => { const mat = new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, ...more}), it = new Kind(geo, mat); it.frustumCulled = false; scene.add(it); kept.push(geo, mat); return it }
   const shape = ({pos, ix}, Kind = THREE.BufferGeometry) => { const g = new Kind(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setIndex(ix); return g }
@@ -43,7 +43,7 @@ export function create({THREE, random, width, height}) {
   add(shape(tubes(18, 12)), BODY_VERT, BODY_FRAG, {side: THREE.DoubleSide}).renderOrder = 1
 
   // The others: place, size, how they stand turned, and how much later they let go.
-  const at = [[-22, -112, 1.4, 1.1, .1], [38, -140, 1.7, 2.3, .6], [-6, -176, 1.9, .4, 1.0], [-92, -150, 1.7, 3.0, .8], [104, -92, 1.5, 4.1, .5], [-112, -60, 1.5, 5.2, .9], [64, -214, 2.2, 1.9, 1.5], [-70, -236, 2.3, 3.7, 1.8]]
+  const at = [[-45, -88, 1.7, 1.1, .0], [-24, -138, 2.1, 2.3, .4], [-70, -182, 2.6, .4, .8], [-52, -256, 3.2, 3.0, 1.1], [62, -122, 1.9, 4.1, .4], [-136, -66, 1.8, 5.2, .8], [52, -226, 2.6, 1.9, 1.1], [-170, -214, 3.0, 3.7, 1.5]]
   const place = new THREE.InstancedBufferAttribute(new Float32Array(at.flatMap(a => a.slice(0, 4))), 4), late = new THREE.InstancedBufferAttribute(new Float32Array(at.map(a => a[4])), 1)
   const far = (made, vs, fs, order) => { const g = shape(made, THREE.InstancedBufferGeometry); g.instanceCount = at.length; g.setAttribute("aPlace", place); g.setAttribute("aLate", late); const m = add(g, vs, fs, {side: THREE.DoubleSide, defines: {FAR: 1}}); m.renderOrder = order; return m }
   const others = [far(net(THREE, 44, FOLDS * 10), CLOTH_VERT, CLOTH_FRAG, 4), far(tubes(8, 6), BODY_VERT, BODY_FRAG, 3)]
@@ -54,7 +54,7 @@ export function create({THREE, random, width, height}) {
 
   // Everything that moves follows its goal as a weight on a spring does, so nothing ever starts or stops at once.
   const springs = [], spring = (x, w, damp = 1) => { const s = {x, v: 0, w, damp, to: x}; springs.push(s); return s }
-  const low = spring(.15, 2.5), build = spring(0, 1.6), gather = spring(0, 2.6), quiet = spring(1, .8), open = spring(.2, 1.5, .8), fly = spring(0, 1.3), lift = spring(0, 4.5, .5), near = spring(0, .30), rise = spring(0, 1.25), rest = spring(0, 1.45), gait = spring(.25, 1.1), cloth = spring(.25, 1.0), wind = spring(0, 1.1), grow = spring(0, 5), lean = spring(0, 1.5), look = spring(0, .35)
+  const low = spring(.15, 2.5), build = spring(0, 1.6), gather = spring(0, 2.6), quiet = spring(1, .8), open = spring(.2, 1.5, .8), fly = spring(0, 1.3), lift = spring(0, 4.5, .5), near = spring(0, .30), rise = spring(0, 1.25), rest = spring(0, 1.45), gait = spring(.25, 1.1), cloth = spring(.25, 1.0), wind = spring(0, 1.1), grow = spring(0, 5), lean = spring(0, 1.5), look = spring(0, .8)
   const arm = [RIGHT, LEFT].map(list => list[0].map((x, i) => spring(x, 2.5 - .12 * i, .9))) // the shoulder first, the fingers last
   const head = [spring(0, 1.7), spring(0, 1.7), spring(0, 1.7)], twist = new Float32Array(10), heave = new Float32Array(10)
   let phase = 0, dance = 0, turn = .6, land = .6, hem = 0, others1 = 0, out = false, been = false, since = 0
@@ -112,14 +112,14 @@ export function create({THREE, random, width, height}) {
     for (const s of springs) { s.v += (s.w * s.w * (s.to - s.x) - 2 * s.damp * s.w * s.v) * h; s.x += s.v * h }
     const skirt = mix(1.25, 2.55, sat(open.x)), hemH = mix(.06, .50, sat(fly.x)) * mix(1, .25, wide) * (1 - .8 * rest.x)
     u.uPhase.value = phase; u.uAfter.value = wide; u.uSkirtR.value = u.uSkirt.value = skirt; u.uHem.value = skirt * Math.exp(hem); u.uHemH.value = u.uHemY.value = hemH; u.uFly.value = sat(fly.x) * (1 - .6 * wide)
-    u.uWave.value = soft(0, .5, hem) * (1 - soft(span - .9, span, hem)) * (out ? 1 : .45); u.uWind.value = wind.x; u.uRaise.value = 1; u.uFar.value = others1; u.uGlow.value = sat(lift.x * 2)
+    u.uWave.value = soft(0, .5, hem) * (1 - soft(span - .9, span, hem)) * (out ? 1 : .45); u.uWind.value = wind.x; u.uStill.value = soft(span - .8, span, hem); u.uFar.value = others1; u.uGlow.value = sat(lift.x * 2)
     u.uTwist.value.set(twist.subarray(0, 5)); u.uHeave.value.set(heave.subarray(0, 5)); sand.visible = wide > .01; others[0].visible = others[1].visible = wide > .01
 
     // the eye: from afar, nearer and nearer until the breath; the wave lifts it; home again with the cloth
-    near.to = Math.max(build.x, gather.x, wide); rise.to = out ? soft(.25, 2.4, since) : sat(hem / span) * .8; look.to = out ? soft(3, 9, since) : 0
-    const r = rise.x, D = mix(mix(26, 17, sat(near.x)), 33, r), H = mix(mix(2.2, 1.3, sat(near.x)), 15.5 - 3.5 * look.x, r), side = mix(-.055, .030, sat(near.x)) + .30 * look.x * r + .06 * Math.sin(phase * .05)
+    near.to = Math.max(build.x, gather.x, wide); rise.to = out ? soft(.25, 2.4, since) : sat(hem / span) * .8; look.to = out ? soft(2.2, 5.2, since) : 0
+    const r = rise.x, D = mix(mix(26, 17, sat(near.x)), 33, r), H = mix(mix(2.2, 1.3, sat(near.x)), 15.5 - 4.2 * look.x, r), side = mix(-.055, .030, sat(near.x)) + .30 * look.x * r + .06 * Math.sin(phase * .05)
     eye.position.set(Math.sin(side) * D, H, Math.cos(side) * D)
-    const down = Math.atan2(H - 1.1, D), high = mix(.125, .115 - .045 * look.x, r), pitch = -(down + high) // the dancer stands this angle above the middle
+    const down = Math.atan2(H - 1.1, D), high = mix(.125, .115 - .028 * look.x, r), pitch = -(down + high) // the dancer stands this angle above the middle
     eye.rotation.set(pitch, side, 0, "YXZ"); u.uHaze.value = mix(62, 120, r)
   }
   const resize = (w, h) => { eye.aspect = w / h; eye.updateProjectionMatrix(); u.uTall.value = h }
