@@ -37,6 +37,19 @@ function player(it, wait = 0) {
 }
 const look = async (it, seconds = 155) => { assert.equal(it.match.ask({seconds}), true); while (it.match.state === "looking") it.step(); return it.match.state === "ready" }
 
+// A sea in which the start can go along with the lead for so many metres: nothing small stands ahead there, as in one sea of eight. Every other shot of the director leads to
+// other water, so none is named for good: the first that suits is taken, and when none does the start goes along nowhere.
+let suits = null
+async function clearAhead(metres = 90) {
+  if (suits) return suits
+  for (const seed of [5, 10, 12, ...Array.from({length: 24}, (_, i) => i + 1).filter(x => ![5, 10, 12].includes(x))]) {
+    const {by, doors} = pushed(), it = open(seed, {doors}); it.run(start(seed)); let fits = false
+    if (await look(it, 60) && it.match.ask({seconds: 120})) { const r = it.match.ready, way = V().copy(r.way); while (it.match.state === "ready" && it.match.sure < r.length + 240) it.step(); by.copy(way).multiplyScalar(metres); it.step(); fits = it.match.state === "ready" }
+    it.sea.dispose(); if (fits) return suits = seed
+  }
+  throw Error(`in no sea does the start go along for ${metres} m`)
+}
+
 // Every point of the board seen from the lens: 12.1 m wide, 20.6 m high, square to the view. The least water on all those lines.
 function sight(it, g) {
   let least = 99; const p = V()
@@ -71,4 +84,4 @@ const bring = (it, p, least, most) => { const {atlas} = it.water; let best = nul
 const pushed = () => { /* the lead is held off the course of the director */ const by = V(); return {by, doors: {probe: {create: () => ({step(frame) { frame.lead.position.add(by) }, dispose() {}})}, calm}} }
 // The worlds that stand elsewhere for a while, as the atlas has them now.
 const settled = it => [...it.water.atlas.homes?.keys() ?? []].map(id => it.water.atlas.cell(0, Math.floor(id / 4096 / 4096) % 4096 - 2048, Math.floor(id / 4096) % 4096 - 2048, id % 4096 - 2048))
-export {settled, SILENCE, calm, BUDGET, createAtlas, ALL, V, card, songOf, open, start, player, look, sight, watcher, great, steps, finite, bring, pushed, THREE}
+export {clearAhead, settled, SILENCE, calm, BUDGET, createAtlas, ALL, V, card, songOf, open, start, player, look, sight, watcher, great, steps, finite, bring, pushed, THREE}

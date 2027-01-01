@@ -111,6 +111,7 @@ void main(){
   }
   // The low notes lift and rock the drawn stone after bend() (pulse.js). They leave the light's own view alone.
   // Asked in three ways, the cheap ones first: as it stands, with the most the song can do anywhere near, and with what it does right there.
+  const points = [], scratch = []
   const inside = (g, t, light = false) => {
     const {turns, du} = bounds.get(g) ?? measure(g), group = floor(t / GROUP), k = (group + .5) * GROUP / COUNT
     const base = 1 - own.uTrue.value.x * (k - .5) + own.uTrue.value.y * own.uBroke.value[group], slope = own.uTrue.value.x * .6
@@ -131,7 +132,7 @@ void main(){
     const {center, radius} = seat(t), r = center.distanceTo(water.uniforms.uHeroPos.value), song = water.pulse.reach(max(0, r - radius), r + radius)
     if (!song || !meets(song)) return false
     if (!water.pulse.around) return true
-    const points = []; turns[t].forEach((b, i, all) => { if (i % 3 && i < all.length - 1) return; const K = base - slope * (b.u - k); for (const [w, h] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) points.push(new THREE.Vector3(b.c.x - b.along[1] * b.across * w, b.c.y + b.up * h, b.c.z + b.along[0] * b.across * w).applyMatrix4(ask).sub(eye).multiplyScalar(K).add(eye)) })
+    let n = 0; turns[t].forEach((b, i, all) => { if (i % 3 && i < all.length - 1) return; const K = base - slope * (b.u - k); for (let h = -1; h <= 1; h += 2) for (let w = -1; w <= 1; w += 2) { const p = scratch[n] ??= new THREE.Vector3(); points[n++] = p.set(b.c.x - b.along[1] * b.across * w, b.c.y + b.up * h, b.c.z + b.along[0] * b.across * w).applyMatrix4(ask).sub(eye).multiplyScalar(K).add(eye) } }); points.length = n
     return meets(water.pulse.around(points))
   }
   // only the lengths the lens can see, and only the near ones in full
