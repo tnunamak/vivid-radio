@@ -5,7 +5,7 @@
 import {ROOM, WALL_FRAG, BAND_VERT, BAND_FRAG, COUNT, bands} from "./night-giantshadow-figure.js"
 export const about = {name: "giantshadow", says: "a finger-sized person carries a lamp along a ledge, and the shadows of a jug, a pear and three eggs glide together into one enormous seated figure who cups a hand round the flame"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
-const FOV = 46, DUST = 170, FAR = {x: -.45, y: 1.5, z: 15, shift: .18}, STAND = -1.05
+const FOV = 46, DUST = 170, FAR = {x: -.62, y: 1.5, z: 15, shift: .18}, STAND = -1.05
 // when each shadow sets out after the release: back, breast, pin, head, lap, knee, three fingers, arm, thumb
 const WHEN = [.35, .40, .50, .30, .75, .80, .95, 1.0, .9, .65, .85]
 // the things on the ledge: kind, x, z, half width, half height. 0 jug, 1 pear, 2 cloth, 3 cup, 4 eggs, 5 stick, 6 the person (only their shadow is in this list)
@@ -53,11 +53,11 @@ void main(){
   vec3 top=mix(vec3(.028,.015,.007),vec3(.34,.19,.075),sat(fall*1.25))*grain;
   top*= .72+.28*ss(.0,.06,abs(fract(vW.z*1.9)-.5));                    // boards along the ledge
   top+=vec3(.20,.09,.02)*exp(-sq((vW.z-.55)/.5))*fall;                 // light pooling at the lip
-  vec3 front=mix(vec3(.010,.006,.004),vec3(.16,.085,.034),sat(fall))*(.8+.2*vn(vec2(vW.x*9.,vW.y*14.)));
+  vec3 front=mix(vec3(.010,.006,.004),vec3(.16,.085,.034),sat(fall))*(.82+.13*vn(vec2(vW.x*.9,vW.y*9.))+.10*vn(vec2(vW.x*2.3,vW.y*31.)));
   front+=vec3(.30,.14,.04)*exp(-sq(vW.y/.10))*fall;                    // the lit edge
   vec3 c=mix(top,front,vFace);
   c=mix(c,c*vec3(.55,.62,1.15)+vec3(.001,.002,.008),uJoin*.55);         // evening cools the room as the wall goes
-  float edge=mix(8.,.13,pow(uBoard,.35)), a=1.-vFace*ss(edge-.02-.6*edge*(1.-uBoard),edge,-vW.y);
+  float edge=mix(8.,.13,pow(uBoard,.55)), a=1.-vFace*ss(edge-.02-.6*edge*(1.-uBoard),edge,-vW.y);
   gl_FragColor=vec4(c,a);
 }`
 // the plain things, each a designed silhouette with a warm side toward the lamp
@@ -73,9 +73,12 @@ void main(){
   if(vKind<.5) base=vec3(.20,.095,.045); else if(vKind<1.5) base=vec3(.34,.22,.055);
   else if(vKind<2.5) base=vec3(.055,.075,.14); else if(vKind<3.5) base=vec3(.42,.34,.22);
   else if(vKind<4.5) base=vec3(.46,.38,.27); else base=vec3(.10,.055,.028);
-  vec3 to=uLampAt-vW; float fall=uLampGlow/(1.+dot(to,to)*1.5);
-  float side=sat(.5+.62*sign(to.x)*vP.x);                              // the side that faces the lamp
-  float top=sat(.55+.45*vP.y);
+  vec3 to=uLampAt-vW; float fall=uLampGlow/(1.+dot(to,to)*mix(1.5,.30,uJoin));
+  vec2 g=vec2(shape(vKind,vP+vec2(.03,0.)),shape(vKind,vP+vec2(0.,.03)))-d; g/=max(length(g),1e-3);
+  float round1=exp(-max(-d,0.)/.16); vec3 nn=normalize(vec3(g*round1,1.05-round1*.8));       // round, and turned toward the lamp
+  float side=sat(.16+.95*dot(nn,normalize(to+vec3(0.,.25,.35)))), top=sat(.62+.38*vP.y);
+  if(vKind>1.5&&vKind<2.5) side*=.72+.28*sin(vP.y*16.+sin(vP.x*3.)*1.6);                   // the folds of the cloth
+  if(vKind<.5) base*=1.+.5*(1.-ss(.02,.06,abs(vP.y-.02)))+.35*(1.-ss(.02,.05,abs(vP.y-.14)));  // two painted rings round the jug
   vec3 c=base*(.10+1.15*fall*(.25+.75*side)*top);
   c+=vec3(1.,.55,.20)*fall*.20*exp(-abs(d)/.10)*side;                  // warm rim
   c+=vec3(.012,.020,.055)*(.35+.65*top)*(.4+.6*uJoin);                 // evening from above
@@ -108,7 +111,7 @@ void main(){
   if(body<.004) discard;
   vec3 to=uLampAt-vW; float fall=uLampGlow/(1.+dot(to,to)*2.2);
   float side=sat(.5+.7*sign(to.x)*vP.x);
-  vec3 c=vec3(.030,.020,.030)*(.35+2.6*fall*side)+vec3(.010,.016,.045)*uJoin;
+  vec3 c=vec3(.030,.020,.030)*(.35+2.6*fall*side)*mix(1.,.5,uJoin)+vec3(.010,.016,.045)*uJoin;
   c+=vec3(1.,.55,.20)*fall*.55*exp(-abs(d)/.09)*side;
   gl_FragColor=vec4(c,body);
 }`
@@ -198,7 +201,7 @@ export function create({THREE, random, width, height}) {
   }
   add(quad, MAN_VERT, MAN_FRAG, 3, {clear: true})
   add(quad, LAMP_VERT, LAMP_FRAG, 4, {clear: true})
-  add(quad, HALO_VERT, HALO_FRAG, 5, {light: true})
+  add(quad, HALO_VERT, HALO_FRAG, 2.5, {light: true})
   { const g = new THREE.BufferGeometry(), seed = new Float32Array(DUST * 4)
     for (let i = 0; i < seed.length; i++) seed[i] = random()
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(DUST * 3), 3))
@@ -235,7 +238,7 @@ export function create({THREE, random, width, height}) {
       const carry = lift
       u.uManAt.value.set(px, .19 + Math.abs(Math.cos(walk)) * .006 * stride, .30)
       u.uWalk.value = walk; u.uStride.value = stride; u.uCarry.value = carry; u.uFace.value = face >= 0 ? 1 : -1
-      u.uLook.value = join
+      u.uLook.value = ease(5, 7, open) * (1 - ease(10.2, 10.5, open) * (1 - ease(10.5, 10.9, open))) * stay
       const lampX = mix(.92, px + (face >= 0 ? .155 : -.155), lift) + Math.sin(age * 2.1) * .006 * lift
       const lampY = mix(.115, .175, lift) + Math.sin(age * 2.7 + 1) * .005 * lift
       u.uLampAt.value.set(lampX, lampY, .18)
@@ -257,7 +260,7 @@ export function create({THREE, random, width, height}) {
       // every shadow sways with the lamp, and glides to its place in the figure, one after the other
       u.uManX.value = (px + .12) * 1.5; u.uGlide.value = (.92 - lampX) * .9; u.uGrow.value = .10 * gather + .25 * ease(0, 1.2, open) * stay
       for (let i = 0; i < COUNT; i++) { const d = WHEN[i]; u.uK.value[i] = ease(d, d + 2.0, open) * stay }
-      u.uBoard.value = ease(1.0, 2.9, open) * stay
+      u.uBoard.value = ease(1.45, 2.95, open) * stay
       ring = hit && ring > 1.6 ? 0 : Math.min(9, ring + dt * .62); u.uRing.value = ring; u.uAlive.value = ease(3, 5, open) * stay
       u.uTime.value = age; u.uJoin.value = join; u.uHand.value = hand
       u.uBreath.value = Math.sin(age * .9) * (.7 + .5 * low) * ease(2, 5, open) * stay

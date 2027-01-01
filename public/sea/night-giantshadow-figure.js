@@ -11,11 +11,11 @@ const line = (pts, n) => { const out = [], m = pts.length - 1, at = i => pts[Mat
   return out }
 // shadow shapes in their own square: rows of [height, left, right]
 const upright = rows => [rows.map(r => [r[1], r[0]]), rows.map(r => [r[2], r[0]])]
-const JUG = upright([[-1.3, -.40, .40], [-.92, -.42, .42], [-.66, -.58, .58], [-.30, -.63, .63], [.05, -.48, .48], [.32, -.31, .31], [.62, -.27, .27], [.84, -.31, .33], [.95, -.37, .42], [1, -.30, .40]])
+const JUG = upright([[-1.3, -.40, .40], [-.92, -.42, .42], [-.66, -.58, .58], [-.30, -.63, .63], [.05, -.48, .48], [.32, -.31, .31], [.62, -.27, .27], [.84, -.31, .33], [1, -.37, .44]])
 const PEAR = upright([[-1.5, -.34, .34], [-.95, -.40, .40], [-.62, -.60, .60], [-.28, -.58, .58], [.08, -.40, .40], [.40, -.29, .29], [.62, -.14, .16], [.76, -.06, .10], [.9, .0, .12], [1, .05, .13]])
 const CUP = upright([[-1.6, -.36, .36], [-.9, -.42, .42], [-.5, -.48, .48], [0, -.56, .56], [.56, -.66, .66]])
-const EGG = upright([[-1, -.9, .9], [-.3, -1, 1], [.15, -.96, .96], [.5, -.80, .80], [.78, -.52, .52], [.95, -.2, .2], [1, -.04, .04]])
-const MAN = upright([[-1, -.30, .30], [-.55, -.48, .48], [-.1, -.42, .44], [.28, -.32, .34], [.44, -.20, .20], [.60, -.34, .28], [.74, -.38, .32], [.88, -.30, .28], [1, -.08, .10]])
+const EGG = upright([[-1, -.9, .9], [-.3, -1, 1], [.15, -.96, .96], [.5, -.80, .80], [.78, -.56, .56], [.96, -.30, .30]])
+const MAN = upright([[-1, -.30, .30], [-.55, -.48, .48], [-.1, -.42, .44], [.28, -.32, .34], [.44, -.20, .20], [.60, -.34, .28], [.74, -.38, .32], [.88, -.32, .29], [.98, -.20, .18]])
 const CLOTH = [[[-.98, .0], [-.7, .22], [-.2, .32], [.3, .22], [.7, .05], [.98, -.1]], [[-.98, -2.2], [-.7, -2.2], [-.2, -2.2], [.3, -2.2], [.7, -2.2], [.98, -2.2]]]
 const loop = (cx, cy, r, w, a, b) => [0, 1].map(k => Array.from({length: 9}, (_, i) => { const q = a + (b - a) * i / 8, R = r + (k ? -w : w); return [cx + Math.cos(q) * R, cy + Math.sin(q) * R] }))
 const bar = (ax, ay, bx, by, w) => { const l = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / l * w, ny = (bx - ax) / l * w; return [[[ax + nx, ay + ny], [(ax + bx) / 2 + nx, (ay + by) / 2 + ny], [bx + nx, by + ny]], [[ax - nx, ay - ny], [(ax + bx) / 2 - nx, (ay + by) / 2 - ny], [bx - nx, by - ny]]] }
@@ -27,28 +27,29 @@ const jugAt = [-1.95, 2.55, .92, 2.75, -.07], cupAt = [1.28, 1.05, .56, .95, .04
 // [what it is in the figure, the shadow on the wall, the part of the figure], from the back to the front
 export const PARTS = [
   ["back", lay(bar(-.4, -1.2, .42, 1.1, .11), [1.85, 3.6, .62, 2.7, .30]),
-    [[[-1.50, -2.4], [-1.50, -1.3], [-1.42, -.5], [-1.28, .08], [-1.06, .55], [-.80, .88], [-.55, 1.06], [-.36, 1.16]], [[-.9, -2.4], [-.9, -1.3], [-.88, -.5], [-.80, .05], [-.65, .45], [-.5, .70], [-.38, .86], [-.26, 1.0]]]],
+    [[[-1.56, -2.4], [-1.50, -1.3], [-1.42, -.5], [-1.28, .08], [-1.06, .55], [-.80, .88], [-.55, 1.06], [-.36, 1.16]], [[-.9, -2.4], [-.9, -1.3], [-.88, -.5], [-.80, .05], [-.65, .45], [-.5, .70], [-.38, .86], [-.26, 1.0]]]],
   ["breast", lay(PEAR, [-.98, 1.45, .74, 1.75, -.05]),
     [[[-1.2, -2.3], [-1.18, -1.2], [-1.15, -.5], [-1.0, .2], [-.80, .62], [-.58, .90], [-.45, 1.03], [-.38, 1.14], [-.20, 1.22]], [[-.05, -2.3], [-.05, -1.2], [-.02, -.5], [.02, .05], [.04, .38], [-.02, .66], [-.10, .84], [-.10, .96], [-.04, 1.08]]]],
-  ["pin", lay(loop(.56, .18, .36, .085, 1.9, -1.9), jugAt), [[[-.42, 1.935], [-.24, 1.88], [-.06, 1.825], [.12, 1.765], [.24, 1.72]], [[-.42, 1.905], [-.24, 1.855], [-.06, 1.80], [.12, 1.745], [.24, 1.71]]]],
+  ["pin", lay(loop(.56, .18, .36, .085, 2.75, -2.3), jugAt), [[[-.42, 1.935], [-.24, 1.88], [-.06, 1.825], [.12, 1.765], [.24, 1.72]], [[-.42, 1.905], [-.24, 1.855], [-.06, 1.80], [.12, 1.745], [.24, 1.71]]]],
   ["head", lay(JUG, jugAt), [
     [[-.24, -.10], [-.25, .06], [-.30, .2], [-.43, .36], [-.49, .55], [-.45, .76], [-.34, .90], [-.37, .98], [-.46, 1.08], [-.44, 1.24], [-.30, 1.33]].map(bow),
     [[.04, -.06], [.16, -.01], [.30, -.015], [.385, .03], [.395, .095], [.365, .145], [.405, .185], [.380, .213], [.420, .250], [.395, .295], [.505, .335], [.470, .405], [.405, .515], [.415, .60], [.405, .72], [.33, .87], [.15, .97], [-.08, .985], [-.13, 1.04], [-.08, 1.16], [-.14, 1.29], [-.28, 1.335]].map(bow)]],
-  ["lap", lay(CLOTH, [.45, .55, 1.15, 1.1, 0]), [[[-1.7, -.6], [-1.0, -.42], [-.3, -.40], [.25, -.40], [.66, -.46], [.94, -.62], [1.08, -.92]], [[-1.7, -3], [-1.0, -3], [-.3, -3], [.25, -3], [.72, -2.4], [.98, -1.75], [1.09, -1.2]]]],
+  ["lap", lay(CLOTH, [.45, .55, 1.15, 1.1, 0]), [[[-1.50, -1.5], [-1.38, -.72], [-1.0, -.44], [-.3, -.40], [.25, -.40], [.66, -.46], [.94, -.62], [1.08, -.92]], [[-1.62, -3], [-1.3, -3], [-1.0, -3], [-.3, -3], [.25, -3], [.72, -2.4], [.98, -1.75], [1.09, -1.2]]]],
   ["knee", lay(CUP, cupAt), [[[-.9, -2.9], [-.62, -2.2], [-.35, -1.6], [.0, -1.12], [.42, -.80]], [[1.75, -2.9], [1.42, -2.2], [1.16, -1.65], [.98, -1.2], [.80, -.84]]]],
   ["finger", lay(EGG, [-.42, .78, .34, .52, 0]), finger(.76, .00, .91, .34, .73, .62, .064)],
   ["finger", lay(EGG, [.02, .86, .36, .58, 0]), finger(.74, -.02, .875, .27, .73, .52, .064)],
   ["finger", lay(EGG, [.48, .76, .34, .50, 0]), finger(.72, -.04, .835, .19, .71, .41, .062)],
   ["arm", lay(MAN, [-.30, 1.25, .62, 1.75, .03]),
     [[[.81, .06], [.72, -.03], [.57, -.12], [.38, -.13], [.10, -.05], [-.10, .18], [-.20, .48], [-.34, .78], [-.52, .94]], [[.79, -.12], [.68, -.24], [.53, -.29], [.44, -.78], [.20, -1.02], [-.40, -.80], [-.80, -.24], [-.90, .30], [-.78, .72]]]],
-  ["thumb", lay(loop(.72, .05, .34, .09, 1.9, -1.9), cupAt), finger(.63, -.15, .635, .03, .56, .20, .047)]]
+  ["thumb", lay(loop(.72, .05, .34, .09, 2.3, -2.3), cupAt), finger(.63, -.15, .635, .03, .56, .20, .047)]]
 const KIND = {back: 0, breast: 1, pin: 2, head: 3, lap: 4, knee: 5, finger: 6, arm: 7, thumb: 8}
 export const COUNT = PARTS.length
 export function bands(THREE) {
-  const N = 84, COLS = [[0, 1, 0], [0, -1, 1], [.18, 0, 1], [.36, 0, 1], [.5, 0, 1], [.64, 0, 1], [.82, 0, 1], [1, -1, 1], [1, 1, 0]]
+  const N = 84, COLS = [[0, 1, 0], [0, -1, 1], [.5, 0, 1], [1, -1, 1], [1, 1, 0]]
   const a = [], an = [], b = [], bn = [], m = [], ends = [], kind = [], index = []
   const side = (rails, r, k, dir) => { const L = rails[r], p = L[Math.max(0, k - 1)], q = L[Math.min(N, k + 1)], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = -(q[1] - p[1]) / l, ny = (q[0] - p[0]) / l
     const o = rails[1 - r][k], c = L[k], s = nx * (c[0] - o[0]) + ny * (c[1] - o[1]) < 0 ? -1 : 1; return [nx * s * dir, ny * s * dir] }
+  const across = (rails, r, k, dir) => { const c = rails[r][k], o = rails[1 - r][k], l = Math.hypot(c[0] - o[0], c[1] - o[1]) || 1; return [(c[0] - o[0]) / l * dir, (c[1] - o[1]) / l * dir] }
   const width = (rails, k) => Math.hypot(rails[0][k][0] - rails[1][k][0], rails[0][k][1] - rails[1][k][1])
   // how far a row is from the nearer end of its band, as softness: half at the very end, whole a little way in
   const near = ([l, r], k, soft) => { const go = (i, step) => { let d = 0; for (; i + step >= 0 && i + step <= N && d < soft; i += step) d += Math.hypot(l[i + step][0] + r[i + step][0] - l[i][0] - r[i][0], l[i + step][1] + r[i + step][1] - l[i][1] - r[i][1]) / 2; return d }
@@ -61,8 +62,8 @@ export function bands(THREE) {
       for (const [s, dir, e] of COLS) { const r = s < .5 ? 0 : 1
         for (const [R, pos, nor] of [[A, a, an], [B, b, bn]]) {
           pos.push(R[0][k][0] + (R[1][k][0] - R[0][k][0]) * s, R[0][k][1] + (R[1][k][1] - R[0][k][1]) * s)
-          let [nx, ny] = dir ? side(R, r, k, dir) : [0, 0]; const w = Math.min(1, width(R, k) * .45 / (R === A ? .26 : .03)); nx *= w; ny *= w
-          if (end) { const q = k ? N - 1 : 1, tx = (R[0][k][0] + R[1][k][0] - R[0][q][0] - R[1][q][0]) / 2, ty = (R[0][k][1] + R[1][k][1] - R[0][q][1] - R[1][q][1]) / 2, l = Math.hypot(tx, ty) || 1; nx += tx / l; ny += ty / l }
+          let [nx, ny] = dir ? (R === A ? across : side)(R, r, k, dir) : [0, 0]; const w = Math.min(1, width(R, k) * .45 / (R === A ? .26 : .03)); nx *= w; ny *= w
+          if (end) { const q = k ? N - 1 : 1, tx = (R[0][k][0] + R[1][k][0] - R[0][q][0] - R[1][q][0]) / 2, ty = (R[0][k][1] + R[1][k][1] - R[0][q][1] - R[1][q][1]) / 2, l = Math.hypot(tx, ty) || 1; nx += tx / l * w; ny += ty / l * w }
           nor.push(nx, ny) }
         m.push(s, k / N, e, 0); ends.push(end ? 0 : near(A, k, .22), end ? 0 : near(B, k, .022)); kind.push(part, KIND[name]) } }
     for (let row = 0; row < N + 2; row++) for (let c = 0; c < COLS.length - 1; c++) { const o = base + row * COLS.length + c, w = COLS.length; index.push(o, o + 1, o + w, o + 1, o + w + 1, o + w) } })
@@ -109,7 +110,7 @@ void main(){
 }`
 const H = HEAD, cs = Math.cos(H.turn).toFixed(5), sn = Math.sin(H.turn).toFixed(5)
 export const BAND_FRAG = /* glsl */`
-varying vec4 vM; varying vec2 vT,vP; varying float vKind,vJ; uniform vec2 uLampF; uniform float uAlive,uRing;
+varying vec4 vM; varying vec2 vT,vP; varying float vKind,vJ; uniform vec2 uLampF; uniform float uAlive,uRing,uLook;
 const vec3 AMBER=vec3(1.,.47,.15), SKIN=vec3(.020,.014,.022);
 float fold(float d,float w){return 1.-ss(0.,w,abs(d));}
 void main(){
@@ -128,7 +129,10 @@ void main(){
     float f=.16+.84*ss(-.02,.46,q.x+.10*(.4-q.y));
     f+=.55*exp(-sq((q.y-.02)/.07))*ss(.1,.3,q.x)+.40*exp(-sq(length(q-vec2(.46,.330))/.05))+.28*exp(-sq(length(q-vec2(.35,.545))/.055));
     f*=1.-.42*exp(-sq(length((q-vec2(.345,.60))/vec2(.09,.03))))-.35*exp(-sq(length((q-vec2(.37,.415))/vec2(.05,.05))));
-    float lid=q.y-(.448+1.7*sq(q.x-.325)); f*=1.-.9*fold(lid,.014)*ss(.235,.26,q.x)*(1.-ss(.375,.395,q.x));
+    float eye=ss(.235,.27,q.x)*(1.-ss(.372,.395,q.x)), under=q.y-(.448+1.7*sq(q.x-.325)), lid=under-(.030+.012*ss(.30,.36,q.x))*uLook*eye;       // late, the eye opens and looks at the light
+    float in1=ss(0.,.010,under)*(1.-ss(-.008,0.,lid))*eye*uLook, iris=1.-ss(.022,.030,length((q-vec2(.350,.466))*vec2(1.,.8)));
+    f=mix(f,mix(.62,.03,iris)+1.1*exp(-sq(length(q-vec2(.358,.468))/.007)),in1);
+    f*=1.-.9*fold(lid,.014)*eye;
     f*=1.-.30*fold(lid-.075,.012)*ss(.25,.28,q.x)*(1.-ss(.37,.39,q.x));
     float brow=q.y-(.645-1.5*sq(q.x-.32)); f*=1.-.55*fold(brow,.018)*ss(.20,.27,q.x)*(1.-ss(.37,.41,q.x));
     f*=1.-.55*fold(q.y-.214,.008)*ss(.315,.34,q.x);
@@ -138,10 +142,10 @@ void main(){
     c=mix(vec3(.0030,.0042,.0125)*(1.+.5*hair),SKIN,skin); lit=skin*f*2.5+(1.-skin)*(.07+.10*hair)*ss(-.25,.35,q.x);
     c+=vec3(.34,.012,.012)*lips*skin*fall; }
   else if(vKind<4.5){ c=robe*mix(1.,.55,(1.-ss(-1.8,-.5,t.y))); lit=(1.-ss(0.,.12,s))*.34; }
-  else if(vKind<5.5){ c=robe*mix(1.45,.5,(1.-ss(-2.1,-.7,t.y))); lit=ss(.90,1.,vM.y)*.12; }
+  else if(vKind<5.5){ c=robe*mix(1.45,.5,(1.-ss(-2.1,-.7,t.y))); lit=0.; }
   else if(vKind<6.5||vKind>7.5){ c=SKIN; cloth=0.; lit=.30+1.25*(vKind>7.5?s:s*s); }
   else { float hand=ss(.535,.545,t.x+.15*(t.y+.2)); c=mix(robe*1.35,SKIN,hand);
-    float sl=(1.-ss(0.,.34,s))*.62; sl+=fold(s-.36-.10*sin(t.y*5.),.05)*.12*ss(.05,.5,1.-s); 
+    float sl=(1.-ss(0.,.34,s))*.62; sl+=(fold(t.x+.30-.25*(t.y+.5)+.5*sq(t.y+.15),.018)+.7*fold(t.x+.12+.10*(t.y+.5)+.4*sq(t.y+.2),.016))*.30*ss(-.85,-.5,t.y)*(1.-ss(-.45,-.10,t.y));
     lit=mix(sl,.30+1.1*(1.-ss(.0,.9,s)),hand); cloth=1.-hand;
     lit+=fold(t.x+.15*(t.y+.2)-.515,.022)*1.2; }
   // the robe is strewn with small lights that answer the lamp
