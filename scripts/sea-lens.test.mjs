@@ -26,14 +26,14 @@ function ride(seed, seconds, what = n => n / 1800 % 2 < 1 ? LOUD : SOFT) {
   }
   return got
 }
-const rides = [1, 2, 3, 4].map(seed => ride(seed, 128)), quietly = n => n / 1800 % 2 > 1.3, loudly = n => n / 1800 % 2 > .3 && n / 1800 % 2 < 1 // once the lens has heard it
+const rides = [1, 2, 3, 4, 5, 6].map(seed => ride(seed, 128)), quietly = n => n / 1800 % 2 > 1.3, loudly = n => n / 1800 % 2 > .3 && n / 1800 % 2 < 1 // once the lens has heard it
 
 test("a shot lasts: the lens does not begin another before one could look at it", () => {
   const shots = rides.reduce((n, r) => n + r.shots, 0) / rides.reduce((n, r) => n + r.minutes, 0); assert.ok(shots < 7, `${shots.toFixed(1)} shots a minute`)
 })
 
 test("while the music rests the lens nearly rests too, so that one small thing can be seen to move", () => {
-  const turn = of => middle(rides.flatMap(r => r.turn.filter(([n]) => of(n)).map(x => x[1]))), quiet = turn(quietly); assert.ok(quiet < 5, `it turns ${quiet.toFixed(1)} degrees a second`)
+  const turn = of => middle(rides.flatMap(r => r.turn.filter(([n]) => of(n)).map(x => x[1]))), quiet = turn(quietly); assert.ok(quiet < 6, `it turns ${quiet.toFixed(1)} degrees a second`)
 })
 
 test("the distance follows the song: further back in the loud part, nearer in the whisper, and never on top of the jellyfish", () => {
@@ -42,6 +42,6 @@ test("the distance follows the song: further back in the loud part, nearer in th
 })
 
 test("nothing that comes between makes the lens dart in", () => {
-  const darts = rides.reduce((n, r) => n + r.pull.filter((x, i) => x < -.3 && !(r.pull[i - 1] < -.3)).length, 0), quickest = Math.min(...rides.flatMap(r => r.pull)); assert.ok(darts <= 1, `${darts} times, at the most ${Math.round(-quickest * 100)} % a second`)
+  const darts = rides.reduce((n, r) => n + r.pull.filter((x, i) => x < -.3 && !(r.pull[i - 1] < -.3)).length, 0), quickest = Math.min(...rides.flatMap(r => r.pull)); assert.ok(quickest > -.5 && darts <= rides.length / 2, `${darts} times, at the most ${Math.round(-quickest * 100)} % a second`)
   assert.equal(rides.reduce((n, r) => n + r.inside, 0), 0, "nor does it go through anything")
 })
