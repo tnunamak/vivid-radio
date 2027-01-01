@@ -31,8 +31,8 @@ export function* create({THREE, random, width, height}) {
       const a = F.D * (.62 - Math.min(.5, way)), A = HOME + a, r = SIZE * Math.exp(F.B * a), floor = r * (1 - F.LIFT - .006), up = A + Math.PI + F.LEAN, ux = Math.cos(up), uy = Math.sin(up), rx = uy, ry = -ux
       u.uUp.value.set(ux, uy); u.uMan.value.set(Math.cos(A) * floor, Math.sin(A) * floor, -.9); u.uWalk.value = walk
       u.uCandle.value.copy(u.uMan.value); u.uCandle.value.x += (-rx * .29 + ux * .705) * .5; u.uCandle.value.y += (-ry * .29 + uy * .705) * .5; u.uCandle.value.z += .05
-      const near = 5.2, FAR = mix(59, 46, wide) * (1 - .05 * late), d = near * Math.pow(FAR / near, k), w = (d - near) / (FAR - near), roll0 = up - Math.PI / 2, roll = mix(roll0, .46, soft(0, 1, k)) + .30 * late, rc = Math.cos(roll), rs = Math.sin(roll)
-      const half = Math.tan(FOV * Math.PI / 360), tx = u.uMan.value.x + (ux * .5 + rx * .1), ty = u.uMan.value.y + (uy * .5 + ry * .1), sx = mix(2.4, 0, wide), sy = mix(8.3, 2, wide), gx = -(sx * rc - sy * rs), gy = -(sx * rs + sy * rc)
+      const near = 5.2, FAR = mix(59, 39, wide) * (1 - .05 * late), d = near * Math.pow(FAR / near, k), w = (d - near) / (FAR - near), roll0 = up - Math.PI * 2.5, roll = mix(roll0, .46, soft(0, 1, k)) + .30 * late, rc = Math.cos(roll), rs = Math.sin(roll)
+      const half = Math.tan(FOV * Math.PI / 360), tx = u.uMan.value.x + (ux * .5 + rx * .1), ty = u.uMan.value.y + (uy * .5 + ry * .1), sx = mix(2.4, -6, wide), sy = mix(8.3, 3, wide), gx = -(sx * rc - sy * rs), gy = -(sx * rs + sy * rc)
       const yaw = mix(0, mix(-.20, -.50, late), k), tip = mix(0, mix(.04, .17, late), k)
       const cx = mix(tx, gx, w), cy = mix(ty, gy, w)
       side.set(Math.cos(roll) * Math.sin(yaw) - Math.sin(roll) * Math.sin(tip), Math.sin(roll) * Math.sin(yaw) + Math.cos(roll) * Math.sin(tip), Math.cos(yaw)).normalize(); eye.position.set(cx, cy, 0).addScaledVector(side, d); eye.up.set(-Math.sin(roll), Math.cos(roll), 0); eye.lookAt(cx, cy, 0); eye.aspect = aspect; eye.updateProjectionMatrix(); eye.updateMatrixWorld(); u.uEye.value.copy(eye.position)

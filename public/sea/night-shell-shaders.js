@@ -25,7 +25,7 @@ void main(){
  if(stair)shade=mix(.55,1.,vInfo.y);
  float thick=uSlide+.13*sin(vP.x*.31/S*10.+vP.z*2.1/S*3.)+.05*vRoom.y;
  vec3 P[4],C[4]; float F[4],face=dot(N,V);
- P[0]=uCandle; C[0]=vec3(1.,.66,.38)*uCandleLight*1.25; F[0]=2.5;
+ P[0]=uCandle; C[0]=vec3(1.,.66,.38)*uCandleLight*1.5; F[0]=2.7;
  P[1]=vLamp; C[1]=(vec3(1.,.52,.19)*2.3*vRoom.z+vec3(1.,.72,.46)*1.3*vRoom.w); F[1]=.125*S;
  P[2]=vP+uKey*50.; C[2]=vec3(.60,.78,1.)*uKeyLight; F[2]=1e4;
  P[3]=vec3(0.,0.,.3); C[3]=vec3(1.,.90,.74)*uHeart*.8; F[3]=.75;
@@ -45,12 +45,12 @@ void main(){ float c=cos(uRoll),s=sin(uRoll); vec2 p=mat2(c,-s,s,c)*(v-uMiddle);
  for(int i=0;i<2;i++){ vec2 g=p*(i==0?15.:26.)+float(i)*7.3,id=floor(g); float h=hash(id); vec2 o=vec2(hash(id+3.1),hash(id+8.7))*.7+.15; float d=length(fract(g)-o); col+=uFar*step(.86,h)*(i==0?.9:.5)*vec3(.7,.82,1.)*(1.-smoothstep(.0,.09,d))*(.4+.6*sin(uTime*.7+h*90.)*sin(uTime*.7+h*90.))*fract(h*37.); }
  gl_FragColor=vec4(col,1.); }`
 export const GLOW_VERT = `${COMMON}
-attribute vec4 place,spot; uniform vec3 uCandle; uniform float uCandleLight,uHeart,uClimb,uHome,uTime; varying vec2 v; varying vec3 vC;
+attribute vec4 place,spot; uniform vec3 uCandle; uniform float uCandleLight,uHeart,uClimb,uHome,uTime,uFar; varying vec2 v; varying vec3 vC;
 #define D ${f(D)}
 #define BB ${f(B)}
  // spot: where in the chamber, how large; place.w: 0 lamp, 1 candle, 2 the middle
 void main(){ float c=cos(place.x),s=sin(place.x); vec3 p=vec3(mat2(c,s,-s,c)*spot.xy,spot.z)*place.y; float r=spot.w*place.y; vC=vec3(1.,.50,.16)*(.55*lampOf(place.z)+1.0*waveOf(place.z));
- if(place.w>1.8){p=vec3(0.,0.,.05);r=spot.w;vC=vec3(1.,.82,.62)*uHeart;} else if(place.w>.5&&place.w<1.2){p=uCandle+vec3(0.,0.,-.22);r=spot.w;vC=vec3(1.,.55,.2)*uCandleLight*.8;}
+ if(place.w>1.8){p=vec3(0.,0.,.05);r=spot.w;vC=vec3(1.,.82,.62)*uHeart;} else if(place.w>.5&&place.w<1.2){p=uCandle+vec3(0.,0.,mix(-.22,.5,uFar));r=spot.w*(1.+1.3*uFar);vC=vec3(1.,.57,.22)*uCandleLight*(.8+.7*uFar);}
  else if(place.w>1.2){ float i=mod(place.z-uClimb+32.,46.)-32.,far=max(i-4.6,0.),a=uHome+i*D,k=10.*exp(BB*i*D); p=vec3(vec2(cos(a),sin(a))*(.945+.16*far*(spot.x-.5)),-.09-.25*far*(spot.y-.5))*k; r=spot.w*(.35+.065*k); vC=vec3(1.,.66,.30)*smoothstep(0.,7.,uRun-abs(i))*(.9+.5*sin(spot.z*40.+uTime*2.))*smoothstep(-32.,-26.,i)*(1.-smoothstep(9.,14.,i)); }
  v=position.xy; vec4 e=viewMatrix*vec4(p,1.); e.xy+=position.xy*r; gl_Position=projectionMatrix*e; }`
 export const GLOW_FRAG = `precision highp float; varying vec2 v; varying vec3 vC; void main(){ float d=dot(v,v); if(d>1.)discard; float k=1.-d; gl_FragColor=vec4(vC*(.03*k*k+.17*k*k*exp(-d*10.)+4.5*exp(-d*300.)),0.); }`
