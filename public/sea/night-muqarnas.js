@@ -81,15 +81,16 @@ export function create({THREE, renderer, random, seed, width, height}) {
     uT.value = t; const go = (now, want, rate) => now + (want - now) * (1 - Math.exp(-dt * rate))
     if (since < 0 && (m.release > 0 || m.after > .5)) since = 0; else if (since >= 0) since += dt
     level = go(level, m.level || 0, 1.5); kick = go(kick, m.hitKick || 0, 14); calm = go(calm, m.hush || 0, 1); full = go(full, m.after || 0, 1.1); held = go(held, m.gather || 0, 2.4)
-    const s = Math.max(0, since), rise = path(s), passed = ease((s - 8.2) / 1.2)
+    // the story runs fast at first, so that the flower stands open three seconds after the release, and slower the longer it lasts
+    const real = Math.max(0, since), s = real + 1.9 * (1 - Math.exp(-real / 1.9)), rise = path(s), passed = ease((s - 8.2) / 1.2)
     // we float
     const big = 1 + (SCALE - 1) * ease((rise - 12) / 34), sway = Math.sin(t * .11) * .22, aside = 2 * ease((s - 3.6) / 3.8) * (1 - ease((s - 8.3) / 3.5))
     uEye.value.set((sway + aside) * 1, home + rise - .35 * held * (since < 0 ? 1 : 0) + .10 * Math.sin(t * .23), .9 * big - 2.3 * ease((s - 4) / 3.6) * (1 - ease((s - 8.3) / 3.5))); eye.position.copy(uEye.value)
     // first the star stands in the middle of the small opening; as the song gathers we look lower and it climbs to a third of the way down
     raised = go(raised, since >= 0 ? 1 : ease((m.build || 0) * 2), .8); const lean = Math.atan(Math.tan(.235 + .15 * raised - .10 * ease((s - 5.5) / 3) * (1 - ease((rise - 34) / 18)) + .02 * Math.sin(t * .09)) * Math.tan(eye.fov * Math.PI / 360) / .9004); look.set(Math.sin(t * .07) * .02, Math.cos(lean), -Math.sin(lean)); up.set(.03 * Math.sin(t * .05), Math.sin(lean), Math.cos(lean) * 1); up.set(up.x, Math.sin(lean), Math.cos(lean)); eye.up.copy(up); look.add(eye.position); eye.lookAt(look)
     // the walk
-    const pace = .025 + .055 * ease(s / 1.5) * (1 - ease((s - 7.4) / 1.5)); walk -= dt * pace; step += dt * pace * 95
-    const open = ease((s - 2.5) / 4.6), flash = ease((s - 1.5) / .8) * (1 - ease((s - 2.6) / 2.2)), n = near.u, f = far.u
+    const pace = .025 + .075 * ease(s / 1.5) * (1 - ease((s - 7.4) / 1.5)); walk -= dt * pace; step += dt * pace * 95
+    const open = ease((s - 2.2) / 3.7), flash = ease((s - 1.5) / .8) * (1 - ease((s - 2.6) / 2.2)), n = near.u, f = far.u
     near.show(rise < 17); far.show(s > 2.3)
     if (near.body.visible) {
       turn(n.uTurn.value, s, 1); fold(n.uFold.value, open); n.uLook.value = ease((s - 2) / 1.5); person(near, walk, 1)
