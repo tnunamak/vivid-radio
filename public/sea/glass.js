@@ -2,8 +2,8 @@
 // Like the drawing (ink.js) it is made in the last pass from the finished picture and its depth, so whatever joins the sea has a glass self at once, and
 // portal.js opens the frame it runs out of. The rare worlds share one rarity: together they come no oftener than the drawing alone did, by turns.
 //
-// The song is in the light: on a beat it swells behind the glass and some pieces flare, others each time; loud, the colours deepen; and every PAGE beats, or
-// at a release, the window is cut anew from the lead outwards, with the solder still glowing at the edge.
+// The drums play it: on a kick the leads swell in one stroke and some pieces flare, others each time; on a snare the panes bulge towards the lamp; loud, the
+// colours deepen; and at the song's big moment, or after PAGE beats, the window is cut anew from the lead outwards, with the solder still glowing at the edge.
 // It reads the depth five times, the picture once and the dive's lens once for each dot (seven reads); the drawing reads ten times.
 // The head and the controller are rare.js, shared with the woven sea; what is here is the panes and the light.
 import {rareHead, createRare} from "./rare.js"
@@ -34,7 +34,7 @@ vec3 leaded(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine){
   // The next cut runs out from the lead: behind its edge the pieces are new, on it the lead still glows.
   float edge=uGlassPage.w>0.?uGlassPage.w-distance(W,uGlassPage.xyz)+5.*gn3(W*.13):99.,cut=uGlassTick.y-(edge<0.?1.:0.),hot=uGlassPage.w>0.?exp(-abs(edge)*.35):0.;
   // A piece is as large at any distance. Coming nearer it breaks into smaller ones: their leads grow in it and take its colour over, one by one, before its own lead goes.
-  float o=log2(one*mix(46.,30.,step(.5,mine))),k=floor(o),soon=1.-smoothstep(.05,.45,o-k),size=exp2(k+1.); Pane p=paned(Q,size,cut+k*3.+3.); float wide=.042+.018*uGlassBeat,aa=one/size*.9,seam;
+  float o=log2(one*mix(46.,30.,step(.5,mine))),k=floor(o),soon=1.-smoothstep(.05,.45,o-k),size=exp2(k+1.); Pane p=paned(Q,size,cut+k*3.+3.); float wide=.042+.060*uGlassBeat,aa=one/size*.9,seam;
   vec3 N=(fall?uFallM:uEyeM)*n; p.seam/=glassalong(p.lean,N); float old=wide*(1.-smoothstep(.55,1.,soon)); seam=(1.-smoothstep(old-aa,old+aa,p.seam))*(1.-smoothstep(.8,1.,soon));
   if(soon>0.){Pane q=paned(Q,size*.5,cut+k*3.); q.seam/=glassalong(q.lean,N); float w=wide*smoothstep(0.,.6,soon),a2=aa*2.; seam=max(seam,(1.-smoothstep(w-a2,w+a2,q.seam))*smoothstep(0.,.3,soon)); if(gh(vec3(q.id*91.,k,3.))<soon){p.site=q.site;p.id=q.id;p.seam=q.seam;p.lean=q.lean;}}
   // One piece has one colour: that of the picture at its middle, if the same form is there.
@@ -43,9 +43,9 @@ vec3 leaded(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine){
   float top=max(hue.r,max(hue.g,hue.b)),low=min(hue.r,min(hue.g,hue.b)),l=clamp(dot(hue,vec3(.3,.55,.15)),0.,1.),own=gh(vec3(p.id*77.,3.,8.)),turn=gh(vec3(p.id*31.,uGlassTick.x,5.));
   vec3 dye=hue/max(top,.04); dye=mix(vec3(dot(dye,vec3(.33))),dye,1.+uGlassKind.y*(.5+.5*uGlassLoud)); dye=clamp(mix(dye,dye.gbr,.16*smoothstep(.72,1.,own)),0.,1.); dye=mix(dye,dye*dye,.55); dye=mix(dye,vec3(1.),uGlassKind.z*(.45+.4*own));
   // Light behind it: every piece a little different, brighter to its middle, with the streaks of blown glass. On the beat some pieces, others each time, flare up.
-  float streak=gn3(Q/size*vec3(2.1,.7,2.1)*3.+p.id*40.),lamp=uGlassKind.x*(1.+.45*mine)*(.16+1.18*pow(l,.55))*mix(.72,1.22,own)*(.80+.34*smoothstep(0.,.42,p.seam))*(.86+.28*streak),flare=smoothstep(.66,.72,turn)*uGlassBeat;
-  float bevel=(1.-smoothstep(wide,wide+.13,p.seam))*dot(p.lean*uEyeM,normalize(vec3(-.5,.75,.4)));
-  vec3 lit=dye*lamp*(1.+.30*uGlassBeat+1.1*flare)+mix(dye,vec3(1.),.5)*(max(bevel,0.)*.34*(.25+l)+.16*flare)+dye*min(dot(halo,vec3(.4)),1.)*.4; lit*=1.+min(bevel,0.)*.45;
+  float streak=gn3(Q/size*vec3(2.1,.7,2.1)*3.+p.id*40.),lamp=uGlassKind.x*(1.+.45*mine)*(.16+1.18*pow(l,.55))*mix(.72,1.22,own)*(1.04-.30*uGlassLoud+(.50*uGlassLoud-.06)*smoothstep(0.,.42,p.seam))*(.86+.28*streak),flare=smoothstep(.66,.72,turn)*uGlassBeat;
+  float bevel=(1.-smoothstep(wide,wide+.03+.20*uGlassLoud,p.seam))*dot(p.lean*uEyeM,normalize(vec3(-.5,.75,.4)));
+  vec3 lit=dye*lamp*(1.+.9*flare)+mix(dye,vec3(1.),.5)*(max(bevel,0.)*(.18+.20*uGlassLoud)*(.25+l)+.16*flare)+dye*min(dot(halo,vec3(.4)),1.)*.4; lit*=1.+min(bevel,0.)*.45;
   float shut=clamp(max(seam,line),0.,1.)*(fall?smoothstep(.30,.42,uBall.z):1.); vec3 lead=uLeadCol*(.7+.9*max(bevel,0.)+.5*streak)+dye*.10*l+vec3(1.,.72,.36)*hot*.9;
   // Behind the brightest pieces there is more light than a screen has: it bends to the full, and keeps its colour, instead of being cut off as white.
   vec3 out_=mix(lit,lead,shut)+dye*hot*.25; return out_/(1.+max(max(out_.r,max(out_.g,out_.b))-1.,0.)*.5); }
@@ -55,7 +55,7 @@ vec3 glassed(vec2 v,vec3 c,vec3 halo,float d,float mine){
 `
 
 export function createGlass(ctx, gate) {
-  return createRare(ctx, gate, {p: "Glass", glsl: glassGLSL, call: "c=glassed(v,c,near,d,own);", rows: GLASSES, salt: "glass",
+  return createRare(ctx, gate, {p: "Glass", drums: true, glsl: glassGLSL, call: "c=glassed(v,c,near,d,own);", rows: GLASSES, salt: "glass",
     notes: ctrl => ["glass", ctrl.pane.name],
     extra: THREE => ({uLeadCol: {value: new THREE.Vector3(.03, .028, .045)}, uGlassKind: {value: new THREE.Vector3(1, .55, 0)}}),
     choose: (u, row) => { u.uLeadCol.value.set(...row.lead); u.uGlassKind.value.set(row.glow, row.deep, row.milk ?? 0) }})

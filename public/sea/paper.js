@@ -3,8 +3,8 @@
 // (glass.js) and the cloth (woven.js) it is made in the last pass from the finished picture and its depth, so whatever joins the sea has a
 // paper self at once, and portal.js opens the frame it runs out of. The rare worlds share one rarity, by turns, longest unseen first.
 //
-// The song is in the lamp: on a beat its light comes out between the sheets and through some of the holes, others each time; loud, the sheets
-// stand further apart and throw longer shadows; and every PAGE beats, or at a release, the world is cut anew (scissors, torn, punched, lace)
+// The drums play it: on a kick every sheet shifts in one stroke and the lamp shows through some of the holes, others each time; loud, and for a
+// moment on a snare, the sheets throw longer shadows; and at the song's big moment, or after PAGE beats, the world is cut anew (scissors, torn, punched, lace)
 // from the lead outwards.
 // It reads the depth seven times, the picture once and the dive's lens once for each dot (nine reads); the drawing reads ten times.
 // The head and the controller are rare.js, shared with glass and cloth; what is here is the sheets.
@@ -46,8 +46,8 @@ vec3 papered(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine){
   // The holes stand in rows on the sheet, as large at any distance as the sheets are. Before their rows change to finer ones they close, and the finer ones open: open_ is 0 at the change.
   float pitch=size*mix(.25,.125,step(.45,soon)),open_=smoothstep(.0,.16,abs(soon-.45)); vec2 g=vec2(dot(Q,T),dot(Q,B))/pitch,iu=floor(g),q=fract(g)-.5;
   if(lace)h.x+=.012*open_*sin(g.x*6.283)*sin(g.y*6.283);
-  // On the beat the whole pile breathes: every edge moves a little, and comes back.
-  float y=h.x*SHEETS+.10*uPaperBeat,b=floor(y),t=y-b; vec3 up=h.yzw*SHEETS; up-=N*dot(N,up); float steep=max(length(up),1e-5),below=t/steep/one,above=(1.-t)/steep/one;
+  // On the beat the whole pile breathes: every edge moves by a third of a sheet, and comes back.
+  float y=h.x*SHEETS+.65*uPaperBeat,b=floor(y),t=y-b; vec3 up=h.yzw*SHEETS; up-=N*dot(N,up); float steep=max(length(up),1e-5),below=t/steep/one,above=(1.-t)/steep/one;
   // One sheet has one colour: that of the picture half way between its two edges, if the same form is there.
   vec3 mid=Q+up/steep*clamp((.5-t)/steep,-46.*one,46.*one),back=mine>.5?uLead:sky?vec3(0.):-uEyeAt*uEyeM,m=mid*uEyeM+back; vec2 at=m.xy/max(-m.z,.05)/uView*.5+.5; vec3 hue=c;
   if(!fall&&m.z<-.05){at=clamp(at,uPaperPx,1.-uPaperPx); float z=paperDeep(at),same=sky?step(170.,z):1.-smoothstep(one*30.,one*90.,abs(z+m.z)); vec3 s=textureLod(a,at,0.).rgb; s/=dot(s,vec3(.3,.55,.15))+.30; hue=mix(c,s,.94*same);}
@@ -62,7 +62,7 @@ vec3 papered(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine){
   dark=1.-(1.-dark)*(1.-.80*thrown);
   vec3 shade=mix(dye*dye*.16+vec3(.02,.012,.05),sheet*.35,.35); vec3 out_=mix(sheet,shade,dark);
   // On the beat its light comes out between the sheets.
-  float glow=exp(-above/(len*.55)),beat=uPaperBeat; out_+=uPaperLamp*(dye*.5+.5)*glow*(.10+.20*uPaperKind.z+.85*beat);
+  float glow=exp(-above/(len*.55)),beat=uPaperBeat; out_+=uPaperLamp*(dye*.5+.5)*glow*(.10+.20*uPaperKind.z+.30*beat);
   // Holes: drops, moons and stars, only where the whole of one fits on its sheet.
   float who=ph(vec3(iu,b+cut*5.)),turn=ph(vec3(iu*3.1+b,uPaperTick.x)),dots=pitch/one,r=.24*open_,shape;
   if(who<.34)shape=length(q*vec2(1.25,.85)+vec2(0.,.10*q.x*q.x))-r; else if(who<.67)shape=max(length(q)-r*1.1,r*.95-length(q-vec2(.13,.05))); else {float w=atan(q.y,dot(q,q)>1e-8?q.x:1e-4);shape=length(q)-r*(.74+.30*cos(w*5.));}
@@ -83,16 +83,8 @@ vec3 papering(vec2 v,vec3 c,vec3 halo,float d,float mine){
 `
 
 export function createPaper(ctx, gate) {
-  const ctrl = createRare(ctx, gate, {p: "Paper", glsl: paperGLSL, call: "c=papering(v,c,near,d,own);", rows: PAPERSETS, salt: "paper",
+  return createRare(ctx, gate, {p: "Paper", drums: true, glsl: paperGLSL, call: "c=papering(v,c,near,d,own);", rows: PAPERSETS, salt: "paper",
     notes: ctrl => ["paper", ctrl.pane.name],
     extra: THREE => ({uPaperRim: {value: new THREE.Vector3(1, .96, .88)}, uPaperLamp: {value: new THREE.Vector3(1, .74, .34)}, uPaperKind: {value: new THREE.Vector3(.55, 0, 0)}}),
     choose: (u, row) => { u.uPaperRim.value.set(...row.rim); u.uPaperLamp.value.set(...row.lamp); u.uPaperKind.value.set(row.deep, row.white ?? 0, row.night ?? 0) }})
-  // A sheet is cut anew on the song's big moment too, as a page of the drawing is, not only after its count of beats in rare.js.
-  // music.release is where water.cues land in the song. Six seconds at least between two sheets, so a release cannot churn them.
-  const step = ctrl.step; let clock = 0, lastSheet = -9, wasRelease = 0, wasPage = 0
-  ctrl.step = (frame, turned) => { clock += frame.dt; step(frame, turned)
-    const P = ctrl.uniforms.uPaperPage.value; if (P.w > 0 && !wasPage) lastSheet = clock; wasPage = P.w
-    const release = Number.isFinite(frame.music.release) ? Math.min(1, Math.max(0, frame.music.release)) : 0, big = release > .08 && wasRelease <= .08; wasRelease = release
-    if (big && ctrl.world && !ctrl.run && ctrl.age > 4 && !P.w && clock - lastSheet > 6) { lastSheet = clock; ctrl.pages++; ctrl.uniforms.uPaperTick.value.y = ctrl.pages; P.set(frame.lead.position.x, frame.lead.position.y, frame.lead.position.z, .5); wasPage = P.w } }
-  return ctrl
 }
