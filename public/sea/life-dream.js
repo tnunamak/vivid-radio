@@ -20,7 +20,7 @@ float thinAt(float u,float v,float k,float part,out float ao){ // the same words
   return thin; }
 #endif
 float ph,drive,bend,wide; const float PI=3.14159265;
-vec2 arc(float a,float c,float l){ c=abs(c)<.05?.05:c; return vec2(sin(a)-sin(a-c*l),cos(a-c*l)-cos(a))/c; } // a limb of even curve: how far along its first heading's axis and how far out
+vec2 arc(float a,float c,float l){ float h=c*l*.5; l*=abs(h)<.001?1.:sin(h)/h; return vec2(cos(a-h)*l,sin(a-h)*l); } // a limb of even curve, straight too: how far along its first heading's axis and how far out
 vec3 tube(vec3 c,float r,float u,float flat_){ float a=u*2.*PI; return c+vec3(0.,sin(a)*r,cos(a)*r*flat_); }
 SHAPE
 vec3 S(vec3 at,float part){ vec3 q=shape(at.x,at.y,at.z,part); float s=.5-q.x; q.z+=bend*(s-.2)*abs(s-.2)*.5; return q; }
