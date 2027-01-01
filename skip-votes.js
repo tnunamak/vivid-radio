@@ -1,5 +1,6 @@
 const PRESENCE_MS = 25_000;
 const PAIR_COOLDOWN_MS = 60_000;
+const SETTLE_MS = 12_000; // three polls: by then everybody who stayed has been heard again
 const LISTENER = /^[a-z0-9-]{16,64}$/i;
 
 function sameAiring(a, b) {
@@ -13,6 +14,9 @@ function skipVotes(now = () => Math.floor(performance.now())) {
   // A browser's pair cooldown survives leaving and changing songs.
   const pairCooldownUntil = new Map();
   let ballot = { voters: new Set() };
+  // After a restart nobody is known yet. Until the others have been heard, one tap must not count as the whole room.
+  let expected = 0, settledAt = 0;
+  function expect(count) { expected = Number.isInteger(count) && count > 0 ? Math.min(count, 1000) : 0; settledAt = now() + SETTLE_MS; }
 
   function leave(listener) {
     presentUntil.delete(listener);
@@ -39,7 +43,7 @@ function skipVotes(now = () => Math.floor(performance.now())) {
   }
 
   function tally(listener, time) {
-    const listeners = presentUntil.size;
+    const listeners = Math.max(presentUntil.size, time < settledAt ? expected : 0);
     const waitMs = listeners === 2 ? (pairCooldownUntil.get(listener) ?? time) - time : 0;
     return {
       ...(waitMs > 0 ? { retryInSec: Math.ceil(waitMs / 1000) } : {}),
@@ -72,6 +76,6 @@ function skipVotes(now = () => Math.floor(performance.now())) {
     return { ...result, skipped };
   }
 
-  return { snapshot, vote, leave };
+  return { snapshot, vote, leave, expect };
 }
 module.exports = { skipVotes };

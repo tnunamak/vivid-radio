@@ -136,6 +136,7 @@ function loadState() {
   state.owed = Array.isArray(s.owed) ? s.owed : [];
   state.missed = Array.isArray(s.missed) ? s.missed : [];
   state.finished = Number(s.finished) || 0;
+  state.present = Number(s.present) || 0; // how many listened when the last server stopped
   if (s.unfinished?.song && /^[a-f0-9]{16}$/.test(s.unfinished.id || "") && typeof s.unfinished.attempt === "string") state.unfinished = s.unfinished;
   state.hearts = s.hearts || {};
   state.lastAir = s.lastAir || {};
@@ -1763,6 +1764,7 @@ if (!CONFIG.apiKey) {
 }
 
 loadState();
+if (Date.now() - (state.lastSeen || 0) < 60_000) room.expect(state.present);
 recoverRecording();
 holdIdleClock(Date.now());              // downtime with nobody tuned in does not eat the song
 advanceTimeline();                      // catch up after downtime; a dry tank fills from the archive
@@ -1829,7 +1831,7 @@ async function drain() {
     child.once("close", done);
     child.kill("SIGKILL");
   })));
-  try { audience.flush(); if (lastSeen) state.lastSeen = lastSeen; saveState(); }
+  try { audience.flush(); if (lastSeen) state.lastSeen = lastSeen; state.present = room.snapshot(state.current).listeners; saveState(); }
   catch (error) { console.error("[jam] could not save at shutdown:", error.message); process.exit(1); }
   process.exit(0);
 }
