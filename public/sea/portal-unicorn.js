@@ -5,29 +5,32 @@
 // The song's great moments are known before they come (water.cues). Some seconds before one, while nobody sees it, it moves to the edge of the picture and
 // gallops in, sinks on its haunches, and on the moment itself it leaps, far stretched, with mane and tail streaming behind. It never leaps otherwise.
 const TAU = Math.PI * 2, READY = 4.95 /* the phase at which all four legs are gathered under it */, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }
+const WATCHED = [[-1.3, -.15, 0, 1], [.3, -.05, .06, 2], [1.1, .03, .11, 2], [2.1, .13, .02, 1]] // seconds from the moment, where it is then (radians aside and up), and how much it counts that one sees it
 export const LEAP = 2.3, COMES = 4.4, CROUCH = .9 // seconds: how long it is in the air, how long before the moment it comes, and when it sinks down for it
-const PLACES = [.17, -.20, .05, -.30, .27].flatMap(high => [46, 34, 60].map(far => ({high, far}))) // where in the picture it may cross: radians above the middle, metres from the lens
+const PLACES = [.17, -.20, .05, -.30, .27].flatMap(high => [19, 27, 38].map(far => ({high, far}))) // where in the picture it may cross: radians above the middle, metres from the lens. It is as large as its distance asks for, so that it always looks the same size; near, less stands before it
 
 /** How it runs, and when it comes to be seen. Numbers only: no card, no clock, no chance. */
 export function createRider({THREE, water, camera, reduced = false}) {
-  const V = () => new THREE.Vector3(), B = V(), U = V(), R = V(), to = V(), ray = V(), q = new THREE.Quaternion(), marks = PLACES.map(() => 0), view = {}, pose = {run: READY, leap: 0, whip: 0, size: 0, get visit() { return visit }, get leapt() { return leapt }}
+  const V = () => new THREE.Vector3(), B = V(), U = V(), R = V(), to = V(), ray = V(), eye = V(), flow = V(), stood = V(), q = new THREE.Quaternion(), marks = PLACES.map(() => 0), view = {}, pose = {run: READY, leap: 0, whip: 0, size: 0, get visit() { return visit }, get leapt() { return leapt }}
   let last = null, kick = 0, snares = 0, lastKick = -99, goes = false, weight = 0, rate = 5, push = 0, lunge = 0, sink = 0, whipTo = 0, visit = null, unseen = 0, leapt = -99, dueAt = null, ask = 0, n = 0
   // Where a place stands in the picture: radians to the right and up, and metres deep
   const inView = p => { ray.copy(p).sub(camera.position).applyQuaternion(q.copy(camera.quaternion).invert()); view.z = -ray.z; view.x = Math.atan2(ray.x, -ray.z); view.y = Math.atan2(ray.y, -ray.z); return view }
   const top = () => camera.fov * Math.PI / 360, edge = () => Math.atan(Math.tan(top()) * camera.aspect)
   const shown = (p, size) => { const v = inView(p), r = size * 1.6 / Math.max(1, v.z); return v.z > 1 && Math.abs(v.x) < edge() + r && Math.abs(v.y) < top() + r }
-  const sees = (p, clear) => { const e = camera.position, x = p.x - e.x, y = p.y - e.y, z = p.z - e.z, all = Math.hypot(x, y, z); let d = 2; for (let k = 0; k < 16 && d < all - 3; k++) { const c = clear(e.x + x * d / all, e.y + y * d / all, e.z + z * d / all); if (c < .4) return false; d += Math.max(1, c * .9) } return true }
-  const well = (p, clear) => { const v = inView(p); return v.z > 1 && Math.abs(v.x) < edge() * .8 && Math.abs(v.y) < top() * .85 && sees(p, clear) }
-  const seat = (out, x, y, far) => out.copy(B).addScaledVector(R, Math.tan(x)).addScaledVector(U, Math.tan(y)).multiplyScalar(far).add(camera.position)
+  const sees = (p, clear, when, due, e = camera.position) => { const x = p.x - e.x, y = p.y - e.y, z = p.z - e.z, all = Math.hypot(x, y, z); let d = 2; for (let k = 0; k < 24 && d < all - 3; k++) { const c = clear(e.x + x * d / all, e.y + y * d / all, e.z + z * d / all, when, due); if (c < .4) return false; d += Math.max(1, c * .9) } return true }
+  const well = (p, clear, when, due) => { const v = inView(p); return v.z > 1 && Math.abs(v.x) < edge() * .8 && Math.abs(v.y) < top() * .85 && sees(p, clear, when, due) }
+  const seat = (out, x, y, far, from = camera.position) => out.copy(B).addScaledVector(R, Math.tan(x)).addScaledVector(U, Math.tan(y)).multiplyScalar(far).add(from)
   // One of the places is looked at with every second step: is the way there free, and does one see it, above all where it leaps?
-  const judge = (lead, clear, side) => { if (n & 1) return; const i = ask++ % PLACES.length, {high, far} = PLACES[i]; let good = -Math.abs(high) * .6 - Math.abs(far - 46) * .01 - 2.4 * smooth(.17, .04, Math.abs(high + .05 - inView(lead).y)) // not behind the jellyfish
-    for (const [x, up, worth] of [[-.16, 0, 1], [-.05, .05, 2], [.06, .10, 2], [.2, 0, 1]]) { seat(to, x * side, high + up, far); if (clear(to.x, to.y, to.z) > far * .07 && sees(to, clear)) good += worth }
+  // The lens goes on meanwhile, and the song blows the heaps apart on the moment itself: both are reckoned with.
+  const judge = (lead, clear, side, T, t, due) => { if (n & 1) return; const i = ask++ % PLACES.length, {high, far} = PLACES[i]; let good = -Math.abs(high) * .6 - Math.abs(far - 24) * .01 - 2.4 * smooth(.17, .04, Math.abs(high + .05 - inView(lead).y)) // not behind the jellyfish
+    for (const [after, x, up, worth] of WATCHED) { const when = T + after; if (when < t) { good += worth; continue } eye.copy(camera.position).addScaledVector(flow, Math.min(5, when - t)); seat(to, x * side, high + up, far, eye); if (clear(to.x, to.y, to.z, when, due) > far * .07 && sees(to, clear, when, due, eye)) good += worth }
     marks[i] = good }
   const best = () => { let b = 0; for (let i = 1; i < marks.length; i++) if (marks[i] > marks[b]) b = i; return b }
   return {pose,
-    /** One step. at and way are where the ring of portal-toys.js has it, and are changed here. inside: the lens is in the room too. Returns true when a visit is just over: the ring goes on from there. */
+    /** One step. at and way are where the ring of portal-toys.js has it, and are changed here. clear(x, y, z, when, due): metres to what stands there at that time, due being the next great moment. inside: the lens is in the room too. Returns true when a visit is just over: the ring goes on from there. */
     step({t, at, way, size, lead, clear, inside}) {
-      const dt = last === null ? 0 : clamp(t - last, 0, .05), fresh = last === null || t - last > .5; last = t; n++; let over = false; if (fresh) { visit = dueAt = null; leapt = -99; unseen = 0; B.set(0, 0, 0); marks.fill(0) }
+      const dt = last === null ? 0 : clamp(t - last, 0, .05), fresh = last === null || t - last > .5; last = t; n++; let over = false; if (fresh) { visit = dueAt = null; leapt = -99; unseen = 0; B.set(0, 0, 0); flow.set(0, 0, 0); stood.copy(camera.position); marks.fill(0) }
+      if (dt > 0) { ray.copy(camera.position).sub(stood).divideScalar(dt); if (ray.length() < 30) flow.lerp(ray, Math.min(1, dt * 1.5)); stood.copy(camera.position) }
       const k = water.uniforms?.uKick?.value ?? 0, hit = k > kick + .2; kick = k; const s = water.pulse?.count ?? 0, snare = s !== snares; snares = s; if (hit) lastKick = t
       const loud = water.loud ?? .5, next = water.cues?.find(c => c.t > t + .001)?.t ?? Infinity, left = next - t
 
@@ -44,21 +47,21 @@ export function createRider({THREE, water, camera, reduced = false}) {
       to.set(0, 0, -1).applyQuaternion(camera.quaternion); if (!(B.lengthSq() > 0)) B.copy(to); else B.lerp(to, 1 - Math.exp(-dt * (1.6 + 14 * B.distanceTo(to)))).normalize(); U.set(0, 1, 0).applyQuaternion(camera.quaternion); R.crossVectors(B, U).normalize(); U.crossVectors(R, B)
       const seen = shown(at, size); if (!visit) unseen = seen ? 0 : unseen + dt
       if (!visit && !reduced && inside) { // does it have to come? For the next great moment, and now and then also without one
-        const due = left < COMES + 1.4 && left > 2.6, idle = unseen > 12 && left > COMES + LEAP + 7, side = way.dot(R) < 0 ? -1 : 1; if (due || idle) judge(lead, clear, side)
-        if (!seen && (due && left <= COMES || idle && unseen > 14)) { const i = best(), {high, far} = PLACES[i]; if (marks[i] > 2) visit = {T: due ? next : t + COMES, from: t, x0: -edge() - .17, side, i, h: high, d: far, size: far * .1, dodge: 0, deep: 1, up: 0, in: 0} }
+        const due = left < COMES + 1.4 && left > 2.6, idle = unseen > 12 && left > COMES + LEAP + 7, side = way.dot(R) < 0 ? -1 : 1; if (due || idle) judge(lead, clear, side, due ? next : t + COMES, t, next)
+        if (!seen && (due && left <= COMES || idle && unseen > 14)) { const i = best(), {high, far} = PLACES[i]; if (marks[i] > (due ? 1.4 : 2)) visit = {T: due ? next : t + COMES, from: t, x0: -edge() - .17, side, i, h: high, d: far, size: far * .1, dodge: 0, deep: 1, up: 0, in: 0} }
       }
       if (visit) { const v = visit, x = t < v.T ? v.x0 + (-.07 - v.x0) * clamp((t - v.from) / Math.max(.5, v.T - v.from)) : -.07 + (-.07 - v.x0) / COMES * (t - v.T), ease = 1 - Math.exp(-dt * .9)
-        judge(lead, clear, v.side); if (n % 30 === 0 && dueAt === null && t - leapt > LEAP) { const i = best(); if (marks[i] > marks[v.i] + 1.2) v.i = i }
+        judge(lead, clear, v.side, v.T, t, next); if (n % 30 === 0 && dueAt === null && t - leapt > LEAP) { const i = best(); if (marks[i] > marks[v.i] + .9) v.i = i }
         if (!v.dodge && v.deep === 1) { v.h += (PLACES[v.i].high - v.h) * ease; v.d += (PLACES[v.i].far - v.d) * ease } 
         if (n & 1) { // what stands a second ahead it passes above, below, before or behind, wherever there is most room
-          const soars = t < v.T ? left < 1.6 ? .09 : 0 : t - leapt < LEAP * .6 ? .09 : 0 /* also where it will be at the top of its leap */, room = (h, d) => { seat(to, Math.min(x + .10, .34) * v.side, v.h + h + soars, v.d * d); let c = clear(to.x, to.y, to.z); seat(to, (x + .03) * v.side, v.h + h + soars * .7, v.d * d); return Math.min(c, clear(to.x, to.y, to.z)) }, free = v.size * .85, here = room(0, 1)
-          if (here < free) { let most = here + .1, h = 0, d = 1; for (const [a, b] of [[.10, 1], [-.10, 1], [0, 1.22], [0, .80]]) { const c = Math.min(free, room(a, b)) - Math.abs(v.h + a) * 1.5; if (c > most) { most = c; h = a; d = b } } v.dodge = h; v.deep = d } else { v.dodge = 0; v.deep = 1 } }
-        v.up += (v.dodge * 1.3 - v.up) * Math.min(1, dt * 4); v.in += ((v.deep - 1) * .9 - v.in) * Math.min(1, dt * 4); v.h = clamp(v.h + v.up * dt, -.34, .31); v.d = clamp(v.d * (1 + v.in * dt), 28, 70)
+          const soars = t < v.T ? left < 1.6 ? .09 : 0 : t - leapt < LEAP * .6 ? .09 : 0 /* also where it will be at the top of its leap */, room = (h, d) => { seat(to, Math.min(x + .10, .34) * v.side, v.h + h + soars, v.d * d); let c = clear(to.x, to.y, to.z, t + 1, next); seat(to, (x + .03) * v.side, v.h + h + soars * .7, v.d * d); return Math.min(c, clear(to.x, to.y, to.z, t + .4, next)) }, free = v.size * .6, here = room(0, 1)
+          if (here < free) { let most = here + .1, h = 0, d = 1; for (const [a, b] of [[.10, 1], [-.10, 1], [0, .80], [0, 1.2]]) { const c = Math.min(free, room(a, b)) - Math.abs(v.h + a) * 1.5 - (b > 1 ? .8 : 0) /* farther off more stands before it */; if (c > most) { most = c; h = a; d = b } } v.dodge = h; v.deep = d } else { v.dodge = 0; v.deep = 1 } }
+        v.up += (v.dodge * 1.3 - v.up) * Math.min(1, dt * 4); v.in += ((v.deep - 1) * .9 - v.in) * Math.min(1, dt * 4); v.h = clamp(v.h + v.up * dt, -.34, .31); v.d = clamp(v.d * (1 + v.in * dt), v.size * 8, 44)
         seat(at, x * v.side, v.h, v.d); way.copy(R).multiplyScalar(v.side).addScaledVector(B, -.30); way.y *= .5; way.normalize(); size = v.size
         if (x > edge() + .17 && !shown(at, size)) { visit = null; unseen = 0; over = true } }
 
       // The leap. When the song is moved, its moment moves too, and it gets up again
-      if (dueAt !== null) { if (t >= dueAt - .001) { leapt = t; dueAt = null } else if (Math.abs(next - dueAt) > .05) dueAt = null } else if (left < CROUCH && !reduced && (visit || well(at, clear))) dueAt = next
+      if (dueAt !== null) { if (t >= dueAt - .001) { leapt = t; dueAt = null } else if (Math.abs(next - dueAt) > .05) dueAt = null } else if (left < CROUCH && !reduced && (visit || well(at, clear, t, next))) dueAt = next
       sink += ((dueAt === null ? 0 : 1) - sink) * Math.min(1, dt * (dueAt === null ? 16 : 5)); const a = (t - leapt) / LEAP, flies = a >= 0 && a < 1, high = flies ? 1 - Math.pow(Math.abs(2 * Math.pow(a, .8) - 1), 2.2) : 0
       pose.leap += ((flies && a < .8 ? 1 : -.35 * sink) - pose.leap) * Math.min(1, dt * (flies && a < .5 ? 16 : 7))
       if (!reduced) { at.addScaledVector(way, lunge * size / 4.6); at.y += size * (1.15 * high - .22 * sink + (1 - sink) * (flies ? 0 : .05 + .09 * weight) * Math.cos(TAU * u)) }
