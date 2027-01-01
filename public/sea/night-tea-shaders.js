@@ -7,12 +7,12 @@ export const PLACE = `uniform vec2 uView,uBowl; uniform float uRise,uPar,uZoom,u
 vec2 place(vec2 P){float z=1.+uZoom*uRise; vec2 q=(P-vec2(0.,.3))*z+vec2(0.,.3); q.y-=uPar*uRise; float h=clamp((q.y-uBowl.y)/1.1,0.,1.), o=smoothstep(0.,1.,uOpen*1.7-.7*(1.-h)), shut=1.-o;
 float turn=(sin(h*5.2-uFlow*1.1+P.x*2.)*.075+sin(h*9.7-uFlow*1.7)*.025)*h*shut; float s=mix(uWide*(.25+1.3*h),1.,o*o); q.x=mix(uBowl.x,0.,o)+q.x*s+turn; q.y=mix(max(q.y,uBowl.y),q.y,o); return q;}
 `
-export const SHEET_V = PLACE + "uniform vec4 uBox; varying vec2 vU,vP,vS; void main(){vec2 P=mix(uBox.xy,uBox.zw,uv); P.x*=uView.x>1.?uView.x+.1:1.; vP=P; vU=vec2((P.x-uBox.x)/(uBox.z-uBox.x),uv.y); vec2 q=place(P); vS=q; gl_Position=vec4(q/uView,.9,1.);}"
+export const SHEET_V = PLACE + "uniform vec4 uBox; varying vec2 vU,vP,vS; void main(){vec2 P=mix(uBox.xy,uBox.zw,uv); P.x*=max(1.,(uView.x+.1)/uBox.z); vP=P; vU=vec2((P.x-uBox.x)/(uBox.z-uBox.x),uv.y); vec2 q=place(P); vS=q; gl_Position=vec4(q/uView,.9,1.);}"
 export const SHEET_F = PAPERTONE + `varying vec2 vU,vP,vS; uniform sampler2D tInk,tCloud; uniform float uOpen,uForce,uFlow,uHaze,uSeed,uShow,uSnare,uDark;
 void main(){float shut=1.-smoothstep(.1,1.,uOpen), come=1.; vec2 bend=vec2(0.); if(uOpen<.999){vec4 w=texture2D(tCloud,vP*vec2(.34,.55)+uSeed+vec2(uFlow*.011,-uFlow*.006)); bend=(w.rg-.5)*vec2(.34,.20)*shut; come=smoothstep(.0,.75,uOpen*1.5-.5*w.r);}
-vec4 k=texture2D(tInk,vU+bend); if(k.g<.006) discard; float mist=texture2D(tCloud,vP*vec2(.21,.62)+vec2(uSeed*1.7-uFlow*.019,uFlow*.004)).r;
+vec4 k=texture2D(tInk,vU+bend); if(k.g<.006) discard; k.r/=max(k.g,.6); k.a/=max(k.g,.08); float mist=texture2D(tCloud,vP*vec2(.21,.62)+vec2(uSeed*1.7-uFlow*.019,uFlow*.004)).r;
 float clear=smoothstep(.10,.95,k.a+(mist-.5)*.9*(1.-k.a)); float ink=k.r; if(k.b>.01) ink+=k.b*.22*smoothstep(.45,.75,texture2D(tCloud,vec2(vP.x*9.,vP.y*.8+uFlow*.16)).g);
-float veil=smoothstep(.44,.72,mist)*uHaze*1.25; vec3 far=mix(MIST,INK,uForce), rock=mix(vec3(.400,.345,.252),vec3(.265,.232,.178),uForce); rock=mix(rock,INK*1.6,uDark*.86); vec3 col=mix(rock,far,ink); col=mix(col,MIST,(1.-clear*(1.-veil*.75))*(1.-uDark)); if(uDark>.5) col=mix(mix(MIST,col,smoothstep(.1,1.,uShow)),INK*.8+vec3(.040,.034,.025)*smoothstep(.46,.72,mist),smoothstep(-.06,-.34,vS.y)); col*=.97+.06*texture2D(tCloud,vS*.9).b;
+float veil=smoothstep(.44,.72,mist)*uHaze*1.25; vec3 far=mix(MIST,INK,uForce), rock=mix(vec3(.400,.345,.252),vec3(.265,.232,.178),uForce); rock=mix(rock,INK*1.6,uDark*.86); vec3 col=mix(rock,far,ink); col=mix(col,MIST,(1.-clear*(1.-veil*.75))*(1.-uDark)); if(uDark>.5) col=mix(mix(MIST,col,smoothstep(.1,1.,uShow)),INK*.8+vec3(.040,.034,.025)*smoothstep(.46,.72,mist),smoothstep(-.06-.10*(1.-uShow),-.34-.40*(1.-uShow),vS.y)); col*=.97+.06*texture2D(tCloud,vS*.9).b;
 float a=k.g*smoothstep(.02,.45,k.a+(mist-.5)*.25)*come*mix(uShow,smoothstep(0.,.35,uShow),uDark); a*=mix(1.,.55+.45*ink,shut)*mix(.80,1.,smoothstep(.3,.5,uForce))*mix(1.,smoothstep(0.,.14,vU.y),uDark); gl_FragColor=vec4(col,a);}`
 
 export const PAPER_V = "uniform vec2 uView; varying vec2 vP; void main(){vP=position.xy*uView; gl_Position=vec4(position.xy,.99,1.);}"

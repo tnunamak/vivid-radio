@@ -14,10 +14,10 @@ float no(vec2 p,vec2 m,float s){vec2 i=floor(p),f=fract(p); f=f*f*f*(f*(f*6.-15.
 float fb(float m,float s){float a=.5,r=0.; for(int i=0;i<5;i++){r+=a*no(v*m,vec2(m),s+float(i)*17.); m*=2.; a*=.5;} return r/.97;}
 void main(){float fib=.5*no(v*vec2(24.,160.),vec2(24.,160.),5.)+.5*no(v*vec2(150.,40.),vec2(150.,40.),9.); gl_FragColor=vec4(fb(4.,11.),fb(4.,71.),fib,1.-abs(2.*fb(5.,131.)-1.));}`
 
-const ROCK = VALUE + `varying vec2 v; uniform vec4 uBox,uP[10],uQ[10]; uniform float uPx;
+const ROCK = VALUE + `varying vec2 v; uniform vec4 uBox,uP[16],uQ[16]; uniform float uPx;
 void main(){vec2 p=mix(uBox.xy,uBox.zw,v); vec4 o=vec4(0.); float edge=0.,seam=0.;
-for(int i=0;i<10;i++){vec4 P=uP[i],Q=uQ[i]; if(P.z<=0.) continue; float w=P.z,sd=Q.y,dy=P.y-p.y+w*.35*(no(vec2(p.x/w*2.3,sd))-.5)+w*.14*(no(vec2(p.x/w*8.,sd+3.))-.5); if(dy<=0.) continue;
-float c=P.x+Q.x*dy+w*.5*(no(vec2(p.y/w*.6+sd,sd))-.5), s=p.x>c?1.:0.;
+for(int i=0;i<16;i++){vec4 P=uP[i],Q=uQ[i]; if(P.z<=0.) continue; float w=P.z,sd=Q.y,free=Q.z*2.,dy=P.y-p.y+free*w*.35*(no(vec2(p.x/w*2.3,sd))-.5)+w*.14*(no(vec2(p.x/w*8.,sd+3.))-.5); if(dy<=0.) continue;
+float c=P.x+Q.x*dy+w*.5*mix(smoothstep(0.,1.5,dy/w),1.,min(1.,free))*(no(vec2(p.y/w*.6+sd,sd))-.5), s=p.x>c?1.:0.;
 float ledge=no(vec2(p.y/w*1.5+sd*3.,sd+s*9.)), chip=no(vec2(p.y/w*6.+sd,sd+s*5.)), tiny=no(vec2(p.y/w*19.,sd+s*3.));
 float H=w*(.42+.58*smoothstep(0.,2.2,dy/w))*min(1.,sqrt(dy/(w*.34)))*(.78+.42*ledge+.16*chip+.06*tiny)+Q.w*dy;
 float e=H-abs(p.x-c); if(e<=-uPx) continue; float u=clamp((p.x-c)/H,-1.,1.);
@@ -65,13 +65,13 @@ function pine(out, rnd, x, y, size, side) {
   cloud(px, py, size * .27, rnd() * 90); cloud(px - side * size * .12, py + size * .06, size * .17, rnd() * 90)
 }
 
-/** sheets: [{box: [x0, y0, x1, y1], rocks: [[x, top, half width, foot, lean, tone, widening]], fall, pines: [[x, y, size, side]]}]. next() paints one sheet and says if there are more. */
+/** sheets: [{box: [x0, y0, x1, y1], rocks: [[x, top, half width, foot, lean, how free its top is, widening]], fall, pines: [[x, y, size, side]]}]. next() paints one sheet and says if there are more. */
 export function createInk(THREE, renderer, {rnd, detail, sheets}) {
   const owned = [], keep = o => (owned.push(o), o), scene = new THREE.Scene(), lens = new THREE.Camera(), flat = keep(new THREE.PlaneGeometry(2, 2)), face = new THREE.Mesh(flat); face.frustumCulled = false; scene.add(face)
   const make = (f, uniforms) => keep(new THREE.ShaderMaterial({vertexShader: SQUARE, fragmentShader: f, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending}))
   const soft = {minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: false}
   const cloud = keep(new THREE.WebGLRenderTarget(256, 256, {...soft, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping})), cloudMat = make(CLOUD, {})
-  const rock = make(ROCK, {uBox: {value: new THREE.Vector4()}, uP: {value: Array.from({length: 10}, () => new THREE.Vector4())}, uQ: {value: Array.from({length: 10}, () => new THREE.Vector4())}, uPx: {value: 1}})
+  const rock = make(ROCK, {uBox: {value: new THREE.Vector4()}, uP: {value: Array.from({length: 16}, () => new THREE.Vector4())}, uQ: {value: Array.from({length: 16}, () => new THREE.Vector4())}, uPx: {value: 1}})
   const ink = make(INK, {tRock: {value: null}, uTexel: {value: new THREE.Vector2()}, uBox: rock.uniforms.uBox, uFall: {value: new THREE.Vector4()}, uPx: rock.uniforms.uPx, uSeed: {value: 0}})
   const tree = keep(new THREE.ShaderMaterial({vertexShader: PINE_V, fragmentShader: PINE, uniforms: {uBox: rock.uniforms.uBox}, depthTest: false, depthWrite: false, side: THREE.DoubleSide, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}))
   const per = Math.round(300 + 230 * detail) // points to a unit; the picture is two units high
@@ -87,7 +87,7 @@ export function createInk(THREE, renderer, {rnd, detail, sheets}) {
       const was = renderer.getRenderTarget(), auto = renderer.autoClear; renderer.autoClear = false
       if (done < 0) show(cloud, flat, cloudMat)
       else { const s = sheets[done], t = s.target, high = new THREE.WebGLRenderTarget(t.width, t.height, {type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter})
-        rock.uniforms.uBox.value.set(...s.box); rock.uniforms.uPx.value = 1 / per; for (let i = 0; i < 10; i++) { const r = s.rocks[i]; rock.uniforms.uP.value[i].set(r?.[0] ?? 0, r?.[1] ?? 0, r?.[2] ?? 0, r?.[3] ?? 0); rock.uniforms.uQ.value[i].set(r?.[4] ?? 0, 3 + i * 7.3 + done * 31.7 + s.seed, r?.[5] ?? .5, r?.[6] ?? .03) }
+        rock.uniforms.uBox.value.set(...s.box); rock.uniforms.uPx.value = 1 / per; for (let i = 0; i < 16; i++) { const r = s.rocks[i]; rock.uniforms.uP.value[i].set(r?.[0] ?? 0, r?.[1] ?? 0, r?.[2] ?? 0, r?.[3] ?? 0); rock.uniforms.uQ.value[i].set(r?.[4] ?? 0, 3 + i * 7.3 + done * 31.7 + s.seed, r?.[5] ?? .5, r?.[6] ?? .03) }
         show(high, flat, rock); ink.uniforms.tRock.value = high.texture; ink.uniforms.uTexel.value.set(1 / t.width, 1 / t.height); ink.uniforms.uFall.value.set(...(s.fall ?? [0, 0, 0, 0])); ink.uniforms.uSeed.value = done * 13 + s.seed
         show(t, flat, ink); if (s.trees.index.count) show(t, s.trees, tree); high.dispose() }
       done++; renderer.setRenderTarget(was); renderer.autoClear = auto; return done < sheets.length
