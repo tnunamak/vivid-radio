@@ -40,7 +40,7 @@ export function* create({THREE, random, width, height}) {
 
   // the way of the person: up the left side from door to door, across at the end, and back along the right side
   const side = n => n % TURN < TURN / 2 ? -1 : 1, place = n => { const s = n % TURN; return s < 10 ? 6 + s : 25 - s }, door = n => doors[side(n) < 0 ? 0 : 1][place(n)]
-  let walked = 0, steps = 0, follow = door(0).z + BEHIND, lean = 0, low = 0, level = 0, going = false, since = 0, was = 0, way = 0, glow = 0, rise = 0, wave = 0, late = 0, mine = null, lateral = -1, wasKick = 0, wasSnare = 0, stroke = 0, kickWait = 9, run = 9, snareWait = 9
+  let walked = 0, steps = 0, follow = door(0).z + BEHIND, lean = 0, low = 0, level = 0, going = false, since = 0, was = 0, way = 0, glow = 0, rise = 0, wave = 0, late = 0, round1 = 0, mine = null, lateral = -1, wasKick = 0, wasSnare = 0, stroke = 0, kickWait = 9, run = 9, snareWait = 9
   const p = V3()
   // the picture is shifted and not tilted: what stands upright stays upright. Also in resize, which the stage calls between two steps
   let half = FOV_NEAR, shift = -.27, aside = 0
@@ -82,22 +82,24 @@ export function* create({THREE, random, width, height}) {
       for (let i = 0; i < 3; i++) { ages[i] += dt; u.uNoteGlow.value[i] = strength[i] * ease(0, .16, ages[i]) * (1 - ease(.35, 2.25, ages[i])) }
 
       // a low note sends a wave of sound from the middle to both wings
-      run += dt; if (run > 3.4 && (kick || run > 6) && since > 2.6 && going) run = 0
-      u.uRun.value = .1 + run * .95; u.uRunGlow.value = .55 * bloom * ease(0, .5, run) * (1 - ease(2, 3.2, run)); u.uLow.value = low
+      run += dt; if (run > 2.7 && (kick || run > 4.5) && since > 2.6 && going) run = 0
+      u.uRun.value = .1 + run * .95; u.uRunGlow.value = .95 * bloom * ease(0, .5, run) * (1 - ease(2, 3.2, run)); u.uLow.value = low
       u.uTime.value = age; u.uBloom.value = bloom; u.uWave.value = wave; u.uRise.value = ease(0, 1, rise); u.uLevel.value = level; sheets.visible = wave > .1
       u.uCool.value = mix(.36 + .07 * low, .05, bloom); u.uSeam.value = mix(.32 + .14 * low + .85 * lean, .5, bloom)
 
       // the eye: behind the person in the street; then back through the gate under the towers, and up before the whole organ. It climbs only where nothing stands over it
       // The organ fills the upper half: its foot lies just over the middle of the picture, where our companion begins
       // In a wide picture it is larger, stands lower and left of her
-      const broad = ease(.8, 1.6, aspect), base = -.01 - .36 * broad, reach = Math.max(TALL / (.79 - base), (WIDE + 6.5) / aspect) * (1 - .05 * late), FAR = reach / FOV_FAR, UP = 24 + 5 * late
+      // While it sounds the eye goes round it in a wide arc: to one side and down over the floor, where it towers, and up again on the other side
+      round1 += ((going ? ease(2.2, 7, since) : 0) - round1) * Math.min(1, dt * 1.5); const turn = .46 * round1 * Math.sin(Math.max(0, since - 2.2) * .19), low1 = round1 * Math.sin(Math.max(0, since - 2.2) * .19) ** 2
+      const broad = ease(.8, 1.6, aspect), base = -.01 - .36 * broad, reach = Math.max(TALL / (.79 - base), (WIDE + 6.5) / aspect) * (1 - .05 * late - .09 * low1), FAR = reach / FOV_FAR, UP = 24 + 5 * late - 15 * low1
       follow += (mz + BEHIND - follow) * Math.min(1, dt * .35); const here = BEHIND - .9 * lean, start = follow - BEHIND, D = here * Math.pow((FAR - start) / here, k), z = start + D
-      const free = ease(1, FAR * .92, z); p.set(mix(GATE + .25 + .10 * Math.sin(age * .13), (2 + 8 * late) * Math.sin(age * .12), free), mix(1.15 + .03 * Math.sin(age * .31), UP, free), z); eye.position.copy(p)
-      eye.rotation.set(mix(.07, 0, k), Math.atan2(p.x, FAR) * k, .006 * Math.sin(age * .07) * (1 - k))
+      const free = ease(1, FAR * .92, z); p.set(mix(GATE + .25 + .10 * Math.sin(age * .13), 2 * Math.sin(age * .12), free) + Math.sin(turn) * z, mix(1.15 + .03 * Math.sin(age * .31), UP, free), z * Math.cos(turn)); eye.position.copy(p)
+      eye.rotation.set(mix(.07, 0, k), (turn + .015 * Math.sin(age * .12)) * k, .006 * Math.sin(age * .07) * (1 - k))
       half = mix(FOV_NEAR, FOV_FAR, k); shift = mix(-.27, -base - UP / reach, k); aside = .30 * broad * k; lens(); eye.updateMatrixWorld()
       u.uEye.value.copy(p); const edge = 2.6 / (half * eye.aspect); u.uGate.value.set(edge, Math.max(17, edge * 2.3)); u.uPixel.value = half * 2 / Math.max(1, height); u.uHaze.value = .018 * Math.pow(BEHIND / Math.max(D, 1), 1.2)
       // She swims low over the stones before us, and out in the great picture before the whole organ, where her light lies on the floor. Each stroke of hers wakes the door that is next to her
-      low_.set(mix(GATE, p.x * .6, k), mix(.55, 6.5, k), mix(z - 4.2, z - 50, k)); her.step(h, eye, dt); if (her.pulse > .6 && stroke <= .6 && bloom < .05) sound(2, doors[her.at.x < GATE ? 0 : 1].reduce((a, b) => Math.abs(b.z - her.at.z) < Math.abs(a.z - her.at.z) ? b : a), .55); stroke = her.pulse
+      low_.set(mix(GATE, p.x - Math.sin(turn) * 50, k), mix(.55, mix(6.5, 4, low1), k), mix(z - 4.2, p.z - Math.cos(turn) * mix(50, 30, low1), k)); her.step(h, eye, dt); if (her.pulse > .6 && stroke <= .6 && bloom < .05) sound(2, doors[her.at.x < GATE ? 0 : 1].reduce((a, b) => Math.abs(b.z - her.at.z) < Math.abs(a.z - her.at.z) ? b : a), .55); stroke = her.pulse
       mine = {haze: u.uHaze.value, cool: u.uCool.value, seam: u.uSeam.value, bloom}; u.uOwn.value = u.uOpen.value = 1
     },
     dispose() { for (const o of new Set([...owned, turned, round, rope, cloth])) o.dispose() }}
