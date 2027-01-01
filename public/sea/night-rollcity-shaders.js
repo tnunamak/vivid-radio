@@ -6,11 +6,11 @@ export const SEGS = 128, BACK = -100, STEP = 12.5, BANDS = 7
 const AIR = `
 uniform vec3 uFar; uniform float uOpen,uT,uGlow;
 vec3 air(vec3 d){ float g=dot(d,uFar), up=d.y;
- vec3 shut=mix(vec3(.026,.020,.066),vec3(.105,.058,.150),smoothstep(.55,.95,g)); shut=mix(shut,vec3(.19,.100,.165),smoothstep(.92,.985,g)); shut=mix(shut,vec3(.50,.300,.255),smoothstep(.976,.997,g));
+ vec3 shut=mix(vec3(.026,.020,.066),vec3(.105,.058,.150),smoothstep(.55,.95,g)); shut=mix(shut,vec3(.19,.100,.165),smoothstep(.92,.985,g)); shut=mix(shut,vec3(.60,.335,.235),smoothstep(.972,.996,g));
  vec3 wide=mix(vec3(.018,.015,.055),vec3(.062,.044,.140),smoothstep(-.55,.05,up)); wide=mix(wide,vec3(.155,.085,.185),smoothstep(.72,.99,g)); wide+=vec3(.50,.25,.14)*pow(max(0.,g),90.); wide=mix(wide,vec3(.030,.026,.095),smoothstep(.22,.8,up)*.85);
  return mix(shut,wide,uOpen)*(1.+.25*uGlow); }
-vec3 mist(vec3 c,vec3 p){ float d=length(p); float h=1.-exp(-pow(d/mix(370.,1150.,uOpen),mix(2.7,1.5,uOpen))); return mix(c,air(p/max(d,1e-3)),h); }
-vec4 veil(vec3 p){ float d=length(p), h=1.-exp(-pow(d/mix(370.,1150.,uOpen),mix(2.7,1.5,uOpen))); return vec4(air(p/max(d,1e-3))*h,1.-h); }
+vec3 mist(vec3 c,vec3 p){ float d=length(p); float h=1.-exp(-pow(d/mix(335.,1150.,uOpen),mix(2.25,1.5,uOpen))); return mix(c,air(p/max(d,1e-3)),h); }
+vec4 veil(vec3 p){ float d=length(p), h=1.-exp(-pow(d/mix(335.,1150.,uOpen),mix(2.25,1.5,uOpen))); return vec4(air(p/max(d,1e-3))*h,1.-h); }
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i=floor(p),w=fract(p); w=w*w*(3.-2.*w); return mix(mix(hash(i),hash(i+vec2(1,0)),w.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),w.x),w.y); }
 // behind the one who comes with us it stays dark and quiet

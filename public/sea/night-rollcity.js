@@ -5,7 +5,7 @@ import {DECK, GIRTH, HUMP, LANES, PITCH, R, ROWS, TYPES, bridge, houses, layout,
 import {BANDWAYS} from "./night-rollcity-bands.js"
 export const about = {name: "rollcity", says: "a town inside a tube tips over, lets go of its weight, and unrolls into the air"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }, soft = x => { x = sat(x); return x * x * (3 - 2 * x) }, mix = (a, b, k) => a + (b - a) * k
-const NEAR = 285, CLOSER = 9, SPAN = 104 // detailed houses as far as this; how many rows; how far the bridge is at the release
+const CLOSER = 9, SPAN = 104 // rows of houses drawn with all their parts; how far off the bridge is at the release
 export function create({THREE, random, seed, width, height, plan}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), .5, 5200), rnd = random ?? (() => .5), kept = [], keep = x => { kept.push(x); return x }
   const less = !!(plan?.reduced || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches), TIP = Math.PI * (less ? .25 : 1), SHIFT = -(Math.PI - TIP)
@@ -43,7 +43,7 @@ export function create({THREE, random, seed, width, height, plan}) {
   // the way through the air: bends along it, added up from where we are, forwards and back
   const pose = new Float32Array(12), HERE = -BACK / STEP
   const lay = (turn, open, wind) => { const bent = soft(open / 6.2)
-    for (const dir of [1, -1]) { const q = pose; q.fill(0); q[5] = -1; q[6] = Math.sin(turn) * -1; q[7] = Math.cos(turn) // place, along, up
+    for (let dir = 1; dir >= -1; dir -= 2) { const q = pose; q.fill(0); q[5] = -1; q[6] = Math.sin(turn) * -1; q[7] = Math.cos(turn) // place, along, up
       for (let i = HERE; i >= 0 && i < SEGS; i += dir) { const s = BACK + i * STEP, o = i * 4, d = STEP * dir
         const t0 = sat((s - 250) / 140), e = sat((s - 150) / 300), far = sat((s - 420) / 500)
         const yaw = mix(.0062 * t0, .0052 * Math.sin((s - 130) / 125 + wind * .4) * e, bent), lift = mix(.0014 * t0, -.0009 * (1 - e) + .0016 * e * (1 - far) + .0005 * far, bent), roll = -.0050 * Math.sin((s - 130) / 125 + .5 + wind * .5) * e * bent
@@ -61,7 +61,7 @@ export function create({THREE, random, seed, width, height, plan}) {
   const step = ({dt, music: m}) => { dt = Math.min(.05, Math.max(0, dt || 0)); T += dt; const full = sat(m.after), on = m.release > .15
     low += (sat(m.low) - low) * Math.min(1, dt * 2.5); glow += (full - glow) * Math.min(1, dt * .8); lit += (.36 + .14 * sat(m.level) + .22 * full - lit) * Math.min(1, dt * .9)
     if (on && !was && since < 0) { since = 0; tipFrom = turned } was = on
-    if (since < 0) { push += (sat(m.hitKick) * .020 - push * 1.4) * Math.min(1, dt * 3); turned = Math.min(-TIP + .05, turned + (.0022 + push * .5) * dt * (less ? .5 : 1)) } else { since += dt; turned = mix(tipFrom, 0, ease(since / 3.7)) }
+    if (since < 0) { push += (sat(m.hitKick) * .020 - push * 1.4) * Math.min(1, dt * 3); turned = Math.min(-TIP + .05, turned + (.0022 + push * .5) * dt * (less ? .5 : 1)) } else { since += dt; turned = mix(tipFrom, 0, (ease(since / 3.8) + soft(since / 3.8)) / 2) }
     // the quiet glide runs out by itself, so the bridge stands at the same place whenever the release comes
     const want = since < 0 ? (START - s) * .035 : since < 3 ? 2.5 : mix(2.5, 15, soft((since - 3) / 3.5)) * mix(.45, 1, full); v += (want - v) * Math.min(1, dt * 1.6); s += v * dt; u.uS.value = s
     if (since > 7 && full < .55) falling = true; if (since > 3.9) open = falling ? Math.max(0, open - dt * 1.15) : Math.min(6.6, open + dt)
@@ -73,7 +73,7 @@ export function create({THREE, random, seed, width, height, plan}) {
     bands.move(T, flow)
     // the eye: a little under the middle, and it rises through it as we fall upward
     const rise = since < 0 ? 0 : soft((since - .2) / 5.5), y = mix(-5, 8, rise) + 12 * wide; eye.position.set(.6 * Math.sin(T * .11), y + .5 * Math.sin(T * .17), 0)
-    const dip = mix(-.165, mix(-.215, -.10, wide), rise); gaze.set(.02 * Math.sin(T * .09), dip, -1).add(eye.position); eye.up.copy(UP); eye.lookAt(gaze)
+    const dip = mix(-.130, mix(-.215, -.10, wide), rise); gaze.set(.02 * Math.sin(T * .09), dip, -1).add(eye.position); eye.up.copy(UP); eye.lookAt(gaze)
     { const i = HERE + Math.round(mix(330, 400, wide) / STEP); goal.set(way[i * 4], way[i * 4 + 1], way[i * 4 + 2]).sub(eye.position).normalize(); spot.set(.10, .10, -1).normalize(); u.uFar.value.copy(goal).lerp(spot, wide).normalize() }
     { const a = (since < .45 ? turned : hold) + SHIFT, hi = DECK + HUMP + .9, go = since < .45 ? 0 : ease((since - .45) / 6.5), off = START + SPAN - s; if (since < .45) { hold = turned; left = off }
       spot.set(Math.sin(a) * hi, -Math.cos(a) * hi, -left); goal.set(-4.6 + 1.5 * Math.sin(T * .23), y + 4.6 + 1.1 * Math.sin(T * .31), -37); who.position.lerpVectors(spot, goal, go)
