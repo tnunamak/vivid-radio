@@ -631,7 +631,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     const [hand, note] = lines.map(line => line && Object.assign(document.createElement("div"), {textContent: line[0], style: line[1]})); sheet.append(...[hand, note].filter(Boolean))
     if (hand) hint = sheet; document.body.appendChild(sheet)
     // The sea shows it too: a light wanders through the water, and the jellyfish turns to it. Until it has been done, three times at most, and not while the opening holds the world back.
-    let shows = 3, due = performance.now() + 2200; const beckon = () => { if (hint !== sheet || lost || !shows) return; if (performance.now() >= due && world && !building && !(openingMotion && !openingMotion.done) && !river?.on && mine()) { world.hand?.invite(); shows--; due = performance.now() + 9000 } setTimeout(beckon, 300) }
+    let shows = 3, due = performance.now() + 2200; const beckon = () => { if (hint !== sheet || lost || !shows) return; if (performance.now() >= due && world && !building && !openingMotion?.active && !river?.on && mine()) { world.hand?.invite(); shows--; due = performance.now() + 9000 } setTimeout(beckon, 300) }
     if (hand && !games) beckon()
     setTimeout(() => { sheet.style.opacity = "1" }, 1800); setTimeout(() => { sheet.style.opacity = "0"; hint = null; setTimeout(() => sheet.remove(), 900) }, hand && !games ? 24000 : 10000); if (hand && note) setTimeout(() => note.remove(), 10000)
     if (note) setTimeout(() => { if (document.hidden || !sheet.isConnected) return; report.open(); try { store?.setItem("jj-sea-told", "1") } catch { /* said again next time */ } }, 7000)
