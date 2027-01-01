@@ -21,6 +21,10 @@ export const WORLDS = [
   {name: "gauze", load: () => import("./night-gauze.js"), tint: [1, .62, .50], heart: [-.28, -.08], light: music => ({r: 1.12, g: .74, b: .70, power: .80 * (music.after ?? 0)})}, // a theatre curtain, and behind it halls of rose cloth up to the sun
   {name: "answer", load: () => import("./night-answer.js"), tint: [1, .74, .42], heart: [0, .04], light: music => ({r: 1.15, g: .80, b: .48, power: .80 * (music.after ?? 0)})}, // tall shells on a dark plain, and the sun that comes up behind them
   {name: "octa", load: () => import("./night-octa.js"), tint: [.95, .56, .74], heart: [0, .34], light: music => ({r: 1.08, g: .70, b: .84, power: .80 * (music.after ?? 0)})}, // a dark body over a desert that opens into a flower
+  {name: "comet", load: () => import("./night-comet.js"), tint: [.62, .80, 1], heart: [-.34, .50], light: music => ({r: 1.10, g: .84, b: .62, power: .80 * (music.after ?? 0)})}, // a comet over a mirror of water, and a small house on stilts
+  {name: "ferro", load: () => import("./night-ferro.js"), tint: [1, .58, .62], heart: [0, -.06], light: music => ({r: 1.12, g: .72, b: .62, power: .75 * (music.after ?? 0)})}, // black water that stands up into a flower of spires
+  {name: "frost", load: () => import("./night-frost.js"), tint: [.52, .90, .86], heart: [0, .20], light: music => ({r: .62, g: 1.10, b: .86, power: .75 * (music.after ?? 0)})}, // somebody made of light, under the ice of a lake
+  {name: "fire", load: () => import("./night-fire.js"), tint: [.78, .62, 1], heart: [-.10, .36], light: music => ({r: 1.22, g: .62, b: .34, power: .80 * (music.after ?? 0)})}, // a snow mountain over a black lake, that wakes
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 2 // one song in so many has one
@@ -220,7 +224,7 @@ export function create(ctx) {
     if (night.state === "inside") return sleep()
     u.uClip.value.set(camera.near, camera.far); u.uSize.value.set(whole.w, whole.h); u.uMid.value.set(look.x, look.y); u.uAll.value = all; u.uShow.value = smooth(0, 1, show); u.uHome.value = night.state === "home" ? 1 : 0
     if (night.state === "home") { u.uGain.value = 1; u.uHazy.value = 0; u.uZoom.value = 1; u.uHold.value = 1; const to = target("home", 1, true); u.uPicture.value = u.uPast.value = to.texture; u.uMix.value = 1; u.uDepth.value = to.depthTexture; sleep(); return }
-    const part = look.r / Math.min(1, camera.aspect), zoom = reduced ? 1 : clamp(part ** .6, .05, 1), g = smooth(.22, .95, look.full); u.uZoom.value = zoom; u.uHold.value = reduced ? 1 : smooth(.45, 1, part)
+    const part = look.r / Math.min(1, camera.aspect), zoom = reduced ? 1 : clamp(part ** .6, .05, 1), g = smooth(.22, .95, look.full); u.uZoom.value = zoom; u.uBend.value.set(look.r / camera.aspect, look.r).multiplyScalar(.2 / zoom).clampScalar(0, .16) /* a fifth of the hole at most: with more than a quarter the picture folds back and a shoreline is seen twice */; u.uHold.value = reduced ? 1 : smooth(.45, 1, part)
     const D = camera.position.distanceTo(at); u.uLeast.value = camera.position.distanceTo(lead.position) + 7; u.uGain.value = mix(1.25, 1, g); u.uHazy.value = smooth(80, 116, D); if (all <= 0) { u.uWide.value = 1; hole.sheet.scale.setScalar(radius) }
     if (hole.plug.visible) night.spared = Math.round(Math.min(1, Math.PI / 4 * (look.r * .74) ** 2 / camera.aspect) * whole.w * whole.h)
     if (!seen()) return

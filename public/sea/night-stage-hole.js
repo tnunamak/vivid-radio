@@ -5,14 +5,14 @@
 //   home   the other world is the picture, and inside stands the sea as the same lens sees it, with its own depth.
 export function createHole(THREE, water) {
   const u = {uPicture: {value: null}, uPast: {value: null}, uMix: {value: 1}, uDepth: {value: null}, uSize: {value: new THREE.Vector2(1, 1)}, uMid: {value: new THREE.Vector2()}, uZoom: {value: 1}, uHold: {value: 0}, uHome: {value: 0}, uAll: {value: 0}, uWide: {value: 1}, uShow: {value: 0},
-    uGain: {value: 1}, uHazy: {value: 0}, uLeast: {value: 0}, uClip: {value: new THREE.Vector2(.05, 220)}, uTint: {value: new THREE.Color()}, uTime: water.uniforms.uTime, uSeed: {value: 0}, uHeart: {value: new THREE.Vector2()}}
+    uGain: {value: 1}, uHazy: {value: 0}, uLeast: {value: 0}, uClip: {value: new THREE.Vector2(.05, 220)}, uTint: {value: new THREE.Color()}, uTime: water.uniforms.uTime, uSeed: {value: 0}, uHeart: {value: new THREE.Vector2()}, uBend: {value: new THREE.Vector2()}}
   const sheet = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.ShaderMaterial({uniforms: u, transparent: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: "varying vec2 p; varying float z; varying vec3 own; uniform float uWide; uniform sampler2D uPicture; void main(){ own=vec3(0.); for(int i=0;i<16;i++){float f=float(i); own+=min(textureLod(uPicture,.5+.34*sqrt((f+.5)/16.)*vec2(cos(f*2.4),sin(f*2.4)),0.).rgb,1.5)/16.;} p=position.xy*uWide; vec4 e=modelViewMatrix*vec4(position,1.); z=-e.z; gl_Position=projectionMatrix*e;}",
-    fragmentShader: `varying vec2 p; varying float z; varying vec3 own; uniform sampler2D uPicture,uPast; uniform float uMix; uniform highp sampler2D uDepth; uniform vec2 uSize,uMid,uClip,uHeart; uniform float uZoom,uHold,uHome,uAll,uShow,uGain,uHazy,uLeast,uTime,uSeed; uniform vec3 uTint;
+    fragmentShader: `varying vec2 p; varying float z; varying vec3 own; uniform sampler2D uPicture,uPast; uniform float uMix; uniform highp sampler2D uDepth; uniform vec2 uSize,uMid,uClip,uHeart,uBend; uniform float uZoom,uHold,uHome,uAll,uShow,uGain,uHazy,uLeast,uTime,uSeed; uniform vec3 uTint;
 void main(){
  vec2 o=p*(1.+.055*sin(p.yx*1.5+vec2(uSeed,uSeed*1.7)+uTime*vec2(.13,.11))); float a=atan(o.y,o.x),x=length(o)/(1.+.045*sin(a*2.+uSeed+uTime*.07)+.03*sin(a*3.-uSeed*2.-uTime*.09)+.014*sin(a*5.+uSeed*3.+uTime*.12));
  float in_=max(1.-smoothstep(mix(.90,.15,uHazy),1.,x),uAll); if(x>2.9&&uAll<=0.)discard;
- vec2 at=gl_FragCoord.xy/uSize*2.-1.,w=uHome>.5?at:(at-uMid*(1.-uHold))/uZoom+uHeart*(1.-uHold); if(uHome<.5)w-=p/max(length(p),1e-3)*pow(smoothstep(.55,1.,x),2.)*.16*(1.-uAll); // its edge bends what is seen through it
+ vec2 at=gl_FragCoord.xy/uSize*2.-1.,w=uHome>.5?at:(at-uMid*(1.-uHold))/uZoom+uHeart*(1.-uHold); if(uHome<.5)w-=p/max(length(p),1e-3)*pow(smoothstep(.55,1.,x),2.)*uBend*(1.-uAll); // its edge bends what is seen through it
  vec2 q=clamp(w*.5+.5,.001,.999); vec3 c=texture2D(uPicture,q).rgb; if(uMix<1.)c=mix(texture2D(uPast,q).rgb,c,uMix); c*=uGain; vec3 light=uHome>.5?uTint*.05:own*.9+uTint*.12;
  c=mix(c,uTint*(2.4*exp(-x*x*6.)+.34)+own*.2,uHazy); // far off it is a small clear light in the haze. What stands in it is made out as one comes near
  float rim=(1.-uAll)*smoothstep(.55,1.,x); c*=1.-.86*rim*rim*(1.-.6*uHazy); // it is thick: its own wall shades what is behind
