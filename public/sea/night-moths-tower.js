@@ -1,5 +1,6 @@
 // What the moths cover: a slender lantern of many storeys, the stair that winds round it, and the one who climbs with a lamp.
 import {COMMON, LIGHT, S} from "./night-moths-shaders.js"
+import {HER} from "./night-her.js"
 export const STOREY = 1.9, FOOT = -11, STOREYS = 19, TOP = FOOT + STOREY * STOREYS
 export const towerRadius = y => 1.62 - 1.0 * Math.min(1, Math.max(0, (y - FOOT) / (TOP - FOOT)))
 // each storey from its gallery to its eave: radius, height, and what it is (0 gallery, 1 paper wall, 2 under the eave, 3 roof)
@@ -12,7 +13,7 @@ export function* towerGeometry(THREE, around = 24) { const p = [], n = [], w = [
   const r = towerRadius(TOP); strip(r, TOP, r * 1.5, TOP + .1, 2, 0, 1); strip(r * 1.5, TOP + .1, .34, TOP + 1.3, 3, 0, 1); strip(.34, TOP + 1.3, .05, TOP + 4, 3, .6, 1)
   yield "the tower"; const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setAttribute("aWhat", new THREE.Float32BufferAttribute(w, 3)); g.setIndex(f); return g }
 export const TOWER_V = `attribute vec3 aWhat; varying vec3 vP, vN, vW; void main(){ vP=position; vN=normal; float l=length(position.xz), eave=smoothstep(1.2,1.5,l/(1.62-1.*clamp((position.y+11.)/36.1,0.,1.)))*step(1.5,aWhat.x), corner=pow(abs(cos(aWhat.z*4.)),6.); vP.xz*=1.+.14*corner*eave; vP.y+=.17*corner*eave; vW=aWhat; gl_Position=projectionMatrix*viewMatrix*vec4(vP*${S.toFixed(2)},1.); }`
-export const TOWER_F = COMMON + LIGHT + `varying vec3 vP, vN, vW;
+export const TOWER_F = COMMON + LIGHT + HER + `varying vec3 vP, vN, vW;
 void main(){ vec3 N=normalize(vN), V=normalize(uEyeAt-vP); float st=floor((vP.y+11.)/1.9), lit=uBare*ease(0.,1.,(uFly-.35)*1.5-abs(vP.y-uLampAt.y)*.055)*(.80+.34*pow(max(.5+.5*sin(uTime*1.5-st*.55),0.),3.))*(1.+.10*uKick+.12*uLow), v=vW.y, a=vW.z; vec3 c;
   float moon=max(0.,dot(N,uMoon)), face=max(0.,dot(N,V));
   if(vW.x<.5){ c=vec3(.05,.03,.05)+vec3(.30,.38,.6)*.10*moon; float rail=step(.5,fract(a*24./PI)); c+=lit*vec3(1.,.42,.10)*(.14+.25*rail)*step(abs(N.y),.5); }
@@ -21,7 +22,7 @@ void main(){ vec3 N=normalize(vN), V=normalize(uEyeAt-vP); float st=floor((vP.y+
     vec3 paper=mix(vec3(.80,.10,.020),vec3(1.,.34,.065),ease(.0,.5,v)*(1.-.7*ease(.5,1.,v))); c=paper*(.10+.42*face*face)*lit; c=mix(c,mix(vec3(1.,.36,.06),vec3(1.,.58,.17),ph)*(.50+1.5*ph*ph)*(.25+.75*face)*lit,win); c*=1.-.72*max(rib,win*min(1.,bar)*.8); c+=vec3(.02,.014,.03); }
   else if(vW.x<2.5){ float ray=.6+.4*cos(a*20.); c=vec3(1.,.27,.045)*lit*(.62-.52*v)*ray+vec3(.016,.012,.028); }
   else { float tile=.75+.25*cos(a*40.); c=(vec3(.022,.014,.030)+vec3(.45,.62,.75)*.20*moon)*tile; float bead=v<.1?1.:0.; float q=abs(fract(a*16./(2.*PI))-.5); c+=bead*lit*vec3(1.,.55,.16)*(.35+2.6*(1.-smoothstep(.06,.20,q))); }
-  gl_FragColor=vec4(c,1.); }`
+  c+=her(vP*S,N)*(vW.x>2.5?.10:.22); gl_FragColor=vec4(c,1.); }`
 
 // one tread with its post, many times along the winding
 export function stairGeometry(THREE, count) { const box = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g }, p = [], n = [], f = []
