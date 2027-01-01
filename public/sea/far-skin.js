@@ -16,7 +16,7 @@ void main(){
   vec3 to=vP-cameraPosition; float L=length(to); mediump vec3 V=to/-L,N=normalize(vN); mediump float face=dot(N,V); if(face<0.){N=-N;face=-face;}
   vec3 h=uLamp.xyz-vP; float far=length(h); mediump vec3 H=h/max(far,.01); mediump float kind=floor(vT.x),near=smoothstep(120.,45.,L);
   // The way from the eye past this point to the light: how close to its middle, in radii of the light
-  float past=length(cross(to/L,uLamp.xyz-cameraPosition))/uLamp.w; mediump float halo=exp(-past*.62),edge=pow(1.-face,3.),side=max(dot(N,H)+.25,0.)/1.25;
+  float past=length(cross(to/L,uLamp.xyz-cameraPosition))/uLamp.w; mediump float halo=exp(-past*.62),edge=pow(max(1.-face,0.),3.),side=max(dot(N,H)+.25,0.)/1.25;
   mediump float grain=soft(vT.yz*vec2(1.7,.55)+.4*soft(vT.yz*2.3)),fine=soft(vT.yz*vec2(7.,1.6)),smooth_=step(.4,vT.x)*step(vT.x,.9); grain=mix(grain,.75+.25*grain,smooth_);
   mediump vec3 c=uNight*(.55+.45*grain)+uCool*(.030+.05*near)*max(N.y*.5+.5,0.)*(.5+.7*grain);      // what the open dark gives it
   c+=mix(uCool,vec3(.8,.9,1.),.5)*smooth_*.075*smoothstep(.1,.9,uTurned)*(.4+.6*max(N.y,0.)+.5*edge); c+=uWarm*(edge*(.30+2.1*halo)+side*side*halo*.45)*(.55+.45*grain)*(1.-.35*fine*near);                // the line of light round it
@@ -40,7 +40,7 @@ mediump float soft(vec2 x){ vec2 i=floor(x),f=x-i; f*=f*(3.-2.*f); return mix(mi
 void main(){ highp float l=length(v),r=l/uLamp.w; mediump float far=clamp(l/(uWide*3.),0.,1.),clear_=1.-far; clear_=clear_*clear_*(3.-2.*clear_);
   mediump float disc=smoothstep(1.02,.95,r),halo=exp(-r*.62); mediump vec3 moon=vec3(0.);
   if(r<1.03) moon=mix(uWarm,vec3(1.),.35)*(.82+.25*soft(v*.33)+.10*soft(v*1.1))*(1.-.28*r*r); // its face is worked out only where one sees it: the halo fills the picture
-  if(uIris>0.&&r<1.03){ float a=atan(v.y,v.x),q=.5+.5*sin(a*2.); mediump float threads=.55+.6*soft(vec2(a*14.,r*2.6+2.))*mix(.7,1.2,soft(vec2(a*5.+9.,r*5.))),pupil=smoothstep(.34,.50,r),rim=smoothstep(1.,.78,r); mediump vec3 iris=mix(vec3(1.05,.74,.34),vec3(.10,.55,.52),smoothstep(.50,1.,r+.10*q))*threads*rim*1.15+uWarm*.5*exp(-pow((r-.44)*12.,2.)); iris=mix(uNight*.5,iris,pupil); iris+=vec3(1.)*smoothstep(.13,.08,length(v/uLamp.w-vec2(-.27,.30)))*.9; moon=mix(moon,iris,uIris); }
+  if(uIris>0.&&r<1.03){ float a=atan(v.y,v.x),q=.5+.5*sin(a*2.); mediump float threads=.55+.6*soft(vec2(a*14.,r*2.6+2.))*mix(.7,1.2,soft(vec2(a*5.+9.,r*5.))),pupil=smoothstep(.34,.50,r),rim=smoothstep(1.,.78,r); mediump vec3 iris=mix(vec3(1.05,.74,.34),vec3(.10,.55,.52),smoothstep(.50,1.,r+.10*q))*threads*rim*1.15+uWarm*.5*exp(-(r-.44)*(r-.44)*144.); iris=mix(uNight*.5,iris,pupil); iris+=vec3(1.)*smoothstep(.13,.08,length(v/uLamp.w-vec2(-.27,.30)))*.9; moon=mix(moon,iris,uIris); }
   mediump vec3 air=uNight+uCool*.16*exp(-r*.20)+uWarm*halo*(.34+.05*uBeat); mediump float cover=.90*clear_;
   gl_FragColor=vec4(mix(air*cover,moon*1.45,disc)*mix(.55,1.,uDim),max(cover,disc))*uSeen; }`})
   return {own, body, light, dispose() { body.dispose(); light.dispose() }}
