@@ -48,9 +48,11 @@ test("the two inner skins crack, hold, and are torn by a drum when one is hit be
   let torn = 0
   for (const snare of [false, true]) for (const k of [1, 2]) for (let hit = .18; hit < .32; hit += .02) {
     const at = passes(LAYERS[k] + Math.log(hit * STAND)) + .004, rows = fall(snare ? {snares: [at]} : {beats: [at]}), open = t => rows.find(r => r.t >= t).open[k], none = fall().find(r => r.t >= at + .17).open[k]
-    assert.ok(open(at + .17) - open(at - .02) > 1, `skin ${k} waits after the hit at ${hit.toFixed(2)}`); assert.ok(open(at + .17) > none + .3, "it would have opened as far without the drum"); torn++
+    assert.ok(open(at + .17) - open(at - .02) > .8, `skin ${k} waits after the hit at ${hit.toFixed(2)}`); assert.ok(open(at + .17) > none + .15, "it would have opened as far without the drum"); torn++
   }
   assert.ok(torn > 25)
+  for (const k of [1, 2]) for (const hit of [.2, .3]) { const rows = fall({beats: [passes(LAYERS[k] + Math.log(hit * STAND))]})
+    for (const r of rows.filter(r => r.open[k] < 1.6)) { const next = rows.find(x => x.t >= r.t + 1 / 15); if (next) assert.ok(next.open[k] - r.open[k] < .65, `skin ${k} is gone at once: the whole picture changes its light`) } }
   for (const k of [1, 2]) { const held = fall().filter(r => r.near[k] > .26 && r.near[k] < .32); assert.ok(held.length > 2 && held.every(r => r.open[k] < -.2 && r.open[k] > -.6), "it shows cracks, no more") }
 })
 test("without drums the skins open by themselves, in time", () => {
@@ -61,9 +63,12 @@ test("all cells part together with the great moment and at no other time", () =>
   assert.ok(rows.filter(r => r.t < at - .02 || r.t > at + 2).every(r => r.burst === 0)); assert.ok(rows.find(r => r.t > at + .5).burst > .9)
 })
 test("each kick runs out from the lamp, and has gone before it ends", () => {
-  const rows = fall({beats: UNEVEN}); for (const t of UNEVEN.filter(t => t > .6 && t < 5)) { const r = rows.filter(x => x.t > t + .06 && x.t < t + .38); assert.ok(r.every(x => x.wave[2] > .5)); assert.ok(r.at(-1).wave[0] > r[0].wave[0] + .8) }
+  const rows = fall({beats: UNEVEN}); for (const t of UNEVEN.filter(t => t > .6 && t < 5)) { const r = rows.filter(x => x.t > t + .06 && x.t < t + .38); assert.ok(r.every(x => x.wave[2] > (x.Z > 7.1 ? .15 : .5))); assert.ok(r.at(-1).wave[0] > r[0].wave[0] + .8) }
   for (let i = 1; i < rows.length; i++) assert.ok(rows[i].wave[3] === 0 || rows[i].wave[1] >= rows[i - 1].wave[1] || rows[i].wave[1] >= rows[i - 1].wave[0], "a wave runs back")
   assert.ok(fall({}).every(r => r.wave[2] === 0), "without a beat nothing runs")
+})
+test("the last hits before the end do not flash, for the eye's wall is then the whole picture", () => {
+  const at = passes(7.72), most = (rows, of) => Math.max(...rows.map(of)); for (const v of [most(fall({beats: [at]}), r => r.wave[2]), most(fall({snares: [at]}), r => r.snare)]) assert.ok(v > .2 && v < .45)
 })
 test("a snare picks others each time", () => {
   const rows = fall({beats: UNEVEN, snares: [1.4, 2.6, 3.9]}), at = t => rows.find(r => r.t >= t); assert.equal(new Set([1.5, 2.7, 4].map(t => at(t).pick.toFixed(3))).size, 3); assert.ok(at(1.45).snare > .6 && at(1.35).snare === 0 && at(2.5).snare < .01)

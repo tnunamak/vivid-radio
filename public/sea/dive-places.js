@@ -15,7 +15,7 @@ const STAND = 2.1445, SIZE = [7.3, 40, 1], TILE = 2.3, WOOD = 7, BLOCK = 8 // po
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 // How far a skin is torn when its ball is this near (radius by distance), as far as the way alone goes.
 const torn = near => smooth(0, 1, Math.log(near / .15) / 1.61) * 2.95 - 1 + .8 * smooth(.45, .95, near)
-const LISTEN = .17, CRACKS = .25, LATEST = .33, AHEAD = 1.4, RIP = .34 // so near a skin can be torn by a drum, so near it has its first cracks and holds, so near it waits no longer (at .42 it is as high as the picture), how much nearer we seem to a skin that is torn, and the seconds it takes to tear
+const LISTEN = .17, CRACKS = .25, LATEST = .33, RIP = .5 // so near a skin can be torn by a drum, so near it has its first cracks and holds, so near it waits no longer (at .42 it is as high as the picture), and the seconds it takes to tear: evenly, or the whole picture changes its light at once
 // A stroke from 0 to 1, `age` seconds after its beat: over in a seventh of a second, a little too far, and at rest. A soft beat takes three times as long.
 export const stroke = (age, power) => { if (!(age > 0)) return 0; const a = age * (.3 + .7 * smooth(.3, .6, power)); return 1 - Math.exp(-11 * a) * (Math.cos(15 * a) + 11 / 15 * Math.sin(15 * a)) }
 
@@ -107,17 +107,17 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
     let now = count - fall.count; for (const k of "xyzw") now -= 1 - stroke(H[k], reduced ? 0 : W[k])
     all.uT.value = t - fall.from; all.uBeats.value = now; all.uBeat.value = heart?.pulse ?? 0; all.uTurn.value = (t - fall.from) * .02 + (reduced ? 0 : .26 * now)
     const great = t - fall.great; all.uBurst.value = reduced ? 0 : smooth(.08, .5, great) * (1 - smooth(.65, 1.05, great)) // seen through the tear
-    all.uSnare.value = reduced ? 0 : clamp(1.6 * (water.pulse?.spark ?? 0)); all.uPick.value = (water.pulse?.count ?? 0) * .381966 % 1
+    const calm = 1 - .65 * smooth(7.1, 7.7, Z) // at the end the eye's wall is the whole picture, so its light answers softly
+    all.uSnare.value = reduced ? 0 : calm * clamp(1.6 * (water.pulse?.spark ?? 0)); all.uPick.value = (water.pulse?.count ?? 0) * .381966 % 1
     // Out from the middle to behind the eye in .8 s. Beats are .4 s apart or more, so there are never more than two on their way.
-    const far = a => .1 + 3.4 * (1 - (1 - clamp(a / .8)) ** 1.6), strong = (a, w) => reduced ? 0 : clamp(w * 1.2) * smooth(0, .05, a) * (1 - smooth(.55, .8, a)); all.uRings.value.set(far(H.x), far(H.y), strong(H.x, W.x), strong(H.y, W.y))
+    const far = a => .1 + 3.4 * (1 - (1 - clamp(a / .8)) ** 1.6), strong = (a, w) => reduced ? 0 : calm * clamp(w * 1.2) * smooth(0, .05, a) * (1 - smooth(.55, .8, a)); all.uRings.value.set(far(H.x), far(H.y), strong(H.x, W.x), strong(H.y, W.y))
   }
   // The way tears the first skin, and all of them for a listener who wants less motion. The others wait for a kick or a snare.
   function opening(k, near, t) {
     if (!k || reduced || near < LISTEN) return torn(near)
     fall.held[k] ??= t; const H = water.uniforms?.uHeart?.value ?? rest, beat = Math.max(t - H.x, fall.snareAt)
-    if (fall.tears[k] === undefined) { if (beat > fall.held[k]) fall.tears[k] = beat; else if (near > LATEST) fall.tears[k] = t }
-    const tear = fall.tears[k], ahead = torn(Math.min(Math.max(near, .95), near * AHEAD)), e = tear === undefined ? 0 : 1 - (1 - clamp((t - tear) / RIP)) ** 2
-    const held = torn(Math.min(near, CRACKS)); return held + (ahead - held) * e
+    const held = torn(Math.min(near, CRACKS)); if (!fall.tears[k] && (beat > fall.held[k] || near > LATEST)) fall.tears[k] = {at: beat > fall.held[k] ? beat : t, open: held}
+    const tear = fall.tears[k]; return tear ? tear.open + (torn(Math.max(near, .95)) - tear.open) * clamp((t - tear.at) / RIP) : held
   }
 
   let warm = false, trunksReady = false, stormReady = false, readySeed, readyDive
