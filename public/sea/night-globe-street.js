@@ -56,7 +56,8 @@ export function scenery(random) {
     const at = put(...FIGURE, -.5), S = 1.12, coat = [.075, .05, .085], p = (x, y, z) => at([x * S, y * S, z * S]); move = 1
     stick(p(-.006, -.002, 0), p(-.005, .014, 0), .004, .004, [.03, .025, .03], 4); stick(p(.006, -.002, 0), p(.005, .014, 0), .004, .004, [.03, .025, .03], 4)
     stick(p(0, .008, 0), p(.001, .036, .001), .0155, .0085, coat, 8); stick(p(0, .036, .001), p(.002, .041, .002), .0098, .0075, [1.0, .07, .05], 8, .20); stick(p(-.006, .039, -.004), p(-.019, .027, -.006), .0035, .0024, [1.0, .07, .05], 4, .20); blob(...p(.002, .047, .002), .0078, [.62, .38, .26], 1, 5, 0); stick(p(.002, .049, .001), p(.001, .062, -.003), .0092, .0018, [.10, .06, .10], 7)
-    move = 2; stick(p(.006, .033, .004), p(.019, .025, .012), .0042, .003, coat, 5); stick(p(-.006, .033, .004), p(.014, .031, .011), .0042, .003, coat, 5); stick(p(.012, .041, .008), p(.030, .006, .020), .0014, .0014, [.34, .2, .09], 4); stick(p(.029, .008, .019), p(.036, -.002, .024), .0025, .0075, [.55, .36, .14], 6); move = 0 }
+    move = 2; stick(p(.006, .033, .004), p(.019, .025, .012), .0042, .003, coat, 5); stick(p(-.006, .033, .004), p(.014, .031, .011), .0042, .003, coat, 5); stick(p(.012, .041, .008), p(.030, .006, .020), .0014, .0014, [.34, .2, .09], 4); stick(p(.029, .008, .019), p(.036, -.002, .024), .0025, .0075, [.55, .36, .14], 6); move = 0
+    halos.push([0, FIGURE[0] + .018, FIGURE[1] + .030, FIGURE[2] + .022, .075, 1, .52, .18, .75, 1.1]) } // and lights a lantern when the eye has gone out, so that we still find them
 
   const split = pos.length / 3
   // 1 to 6: the other places. tree: a trunk with arms and a round crown of many tufts
@@ -92,20 +93,20 @@ void main(){
   vec3 w=uBall[i].xyz+uBall[i].w*spun(i,p); float D=length(uBall[i].xyz-cameraPosition)/uBall[i].w; vFog=clamp((length(w-cameraPosition)/uBall[i].w-max(D-1.,0.))*.5,0.,1.); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
 }`
 export const SCENE_FRAG = GROUND + `
-uniform vec3 uSunD[${NEAR}],uSunC[${NEAR}],uAmb[${NEAR}],uAir[${NEAR}],uPt[${NEAR}],uPtC[${NEAR}],uFoot; uniform vec2 uTurn[${NEAR}]; uniform float uT;
+uniform vec3 uSunD[${NEAR}],uSunC[${NEAR}],uAmb[${NEAR}],uAir[${NEAR}],uPt[${NEAR}],uPtC[${NEAR}],uFoot; uniform vec2 uTurn[${NEAR}]; uniform float uT,uGrow;
 varying vec3 vP,vQ,vN,vC; varying float vGlow,vSoil,vFog,vLit; flat varying int vK;
 float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y); }
 void main(){
   if(dot(vP,vP)>.985) discard; vec3 N=normalize(vN),base=vC; float soft=1.;
-  vec2 t=uTurn[vK]; if(vSoil>.5){ vec2 q=vQ.xz; float o=.02; vec3 g=normalize(vec3(ground(vK,q-vec2(o,0.))-ground(vK,q+vec2(o,0.)),2.*o,ground(vK,q-vec2(0.,o))-ground(vK,q+vec2(0.,o)))); float near=1.-smoothstep(.3,1.,vFog); float a=noise(q*34.),b=noise(q*11.+4.),c=noise(q*vec2(5.,19.)+9.); g=normalize(g+vec3(a-.5,0.,c-.5)*.34*near+vec3(b-.5,0.,a-.5)*.30); N=vec3(t.x*g.x+t.y*g.z,g.y,-t.y*g.x+t.x*g.z); base*=.80+.34*b; }
+  vec2 t=uTurn[vK]; if(vSoil>.5){ vec2 q=vQ.xz; float o=.02; float g0=ground(vK,q); vec3 g=normalize(vec3(g0-ground(vK,q+vec2(o,0.)),o,g0-ground(vK,q+vec2(0.,o)))); float near=1.-smoothstep(.3,1.,vFog); float a=noise(q*34.),b=noise(q*11.+4.); g=normalize(g+vec3(a-.5,0.,b-.5)*.34*near+vec3(b-.5,0.,a-.5)*.30); N=vec3(t.x*g.x+t.y*g.z,g.y,-t.y*g.x+t.x*g.z); base*=.80+.34*b; }
   else base*=.72+.5*noise(vec2(vQ.x+vQ.z,vQ.y*3.)*46.);
   vec3 to=uPt[vK]-vQ; float r2=dot(to,to); to=vec3(t.x*to.x+t.y*to.z,to.y,-t.y*to.x+t.x*to.z); to/=sqrt(r2+1e-5);
   float wrap=clamp(dot(N,to)*.75+.25,0.,1.); vec3 lamp=uPtC[vK]*wrap/(1.+r2*55.);
   if(vK==0&&vSoil>.5){ vec2 a=vQ.xz-uFoot.xz, d=normalize(uFoot.xz-uPt[0].xz); float l=dot(a,d),s=abs(dot(a,vec2(-d.y,d.x))); lamp*=1.-.8*(1.-smoothstep(.006+.05*l,.016+.10*l,s))*smoothstep(-.006,.004,l)*(1.-smoothstep(.05,.22,l)); }
   vec3 c=base*(uAmb[vK]*(.55+.45*N.y)+uSunC[vK]*clamp(dot(N,uSunD[vK])*.85+.15,0.,1.)+lamp);
   if(vK==0&&vSoil>.5){ float g=h2(floor(vQ.xz*420.)); c+=(lamp*.9+vec3(.10,.11,.17))*step(.985,g)*(.5+.5*sin(uT*1.3+g*900.)); }
-  if(vK==0) c*=mix(1.,.26,smoothstep(-.20,.50,vQ.z)); // behind our companion the snow lies in the dark
+  if(vK==0) c*=mix(vec3(1.),vec3(.10,.13,.20),smoothstep(-.27,.16,vQ.z)*(1.-2.5*(uGrow-1.))); if(vK==0) c+=base*vec3(.07,.10,.21)*clamp(N.y*.8+N.z*.2,0.,1.)*(uGrow-1.)*3.; // behind our companion the snow lies in the dark
   c=mix(c,uAir[vK],smoothstep(.25,1.,vFog)*(vK==0?.62:.35)); c+=vC*vGlow; gl_FragColor=vec4(c*vLit,1.);
 }`
 // Snow, rain, leaves, petals, and the soft light round every lamp: round specks. aPlace: a place in the ball; aKind: ball, size, 0 halo or 1 falling, its own number

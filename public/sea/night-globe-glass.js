@@ -19,7 +19,7 @@ float stars(vec2 q,float few){ vec2 i=floor(q),f=fract(q)-.5; float r=h2(i+3.7);
 vec3 sky(int k,vec3 p){
   float az=atan(p.x,-p.z), y=p.y; vec2 q=vec2(az,y);
   if(k==0){ // a night that is full of snow: rose below, plum and deep blue above
-    vec3 c=tri(vec3(.36,.135,.17),vec3(.125,.062,.17),vec3(.022,.026,.095),y); float cl=fbm(q*vec2(2.2,5.)+vec2(uT*.008,0.)); c*=.62+.85*smoothstep(.25,.8,cl); c+=vec3(.5,.45,.6)*stars(q*26.,.93)*smoothstep(.3,.5,y)*(1.-smoothstep(.4,.6,cl));
+    vec3 c=tri(vec3(.34,.12,.16),vec3(.090,.048,.150),vec3(.014,.020,.085),y); float cl=fbm(q*vec2(2.2,5.)+vec2(uT*.008,0.)); c*=.62+.85*smoothstep(.25,.8,cl); c+=vec3(.5,.45,.6)*stars(q*26.,.93)*smoothstep(.3,.5,y)*(1.-smoothstep(.4,.6,cl));
     float ridge=.045+.05*sin(az*3.1+1.)+.03*sin(az*7.3)+.045*abs(fract(az*17.+.3*sin(az*31.))-.5)*2.*(.5+.5*noise(vec2(az*9.,2.))); c=mix(c,vec3(.050,.038,.095),(1.-smoothstep(ridge-.006,ridge+.008,y))*.8); return c; }
   if(k==1){ vec3 c=tri(vec3(.95,.46,.16),vec3(.36,.30,.34),vec3(.035,.10,.26),y); float s=acos(clamp(dot(p,normalize(vec3(.42,.20,-.88))),-1.,1.)); c+=vec3(1.3,.72,.26)*exp(-s*4.5)+vec3(3.4,2.4,1.2)*(1.-smoothstep(.085,.10,s)); float cl=fbm(q*vec2(3.,8.)+2.); return c+vec3(.34,.17,.12)*smoothstep(.5,.8,cl)*smoothstep(.05,.3,y); }
   if(k==2){ vec3 c=tri(vec3(.10,.24,.26),vec3(.030,.095,.13),vec3(.008,.022,.045),y); float cl=fbm(q*vec2(2.6,6.)+vec2(uT*.03,0.)); return c*(.5+1.3*cl); }
@@ -49,8 +49,8 @@ void main(){
   vec3 d=normalize(vRay); float b=dot(vO,d),e2=dot(vO,vO)-b*b; if(e2>1.) discard;
   vec3 p=vO+d*(-b+sqrt(1.-e2)), q=spin(p); vec3 c=sky(vK,q);
   if(vK==0){ // what somebody with careful eyes may see from inside: a pale reflection slides over the curved sky
-    float a=atan(p.x,-p.z)-uSlide, y=p.y; float arc=y-.36+.55*a*a; float pane=smoothstep(-.10,-.04,arc)*(1.-smoothstep(.05,.11,arc))*smoothstep(-.34,-.24,a)*(1.-smoothstep(.20,.32,a))*(1.-.7*exp(-pow((a+.02)/.012,2.)));
-    c+=vec3(.060,.070,.11)*pane; }
+    float a=atan(p.x,-p.z)-uSlide, y=p.y; float arc=y-.40+1.1*a*a; float pane=smoothstep(-.10,-.04,arc)*(1.-smoothstep(.05,.11,arc))*smoothstep(-.34,-.24,a)*(1.-smoothstep(.20,.32,a))*(1.-.7*exp(-pow((a+.02)/.012,2.)));
+    c+=vec3(.026,.034,.062)*pane*(.5+noise(vec2(a*3.,y*7.))); }
   gl_FragColor=vec4(c*vLit,1.);
 }`
 export const GLASS_FRAG = HELP + GROUND + RAY + `
@@ -74,7 +74,7 @@ void main(){
   vec3 R=reflect(d,n); vec3 at=cameraPosition+d*(-b-h)*uBall[vK].w;
   vec3 far_=mix(vec3(.010,.020,.040),vec3(.05,.11,.16),smoothstep(-.5,.7,R.y));
   add+=(others(at,R,-1.)*.80*(1.-.75*under)+far_)*(.08+1.25*f);
-  vec3 inner=-normalize(vO+d*(-b+h)), R2=reflect(d,inner); add+=others(at,R2,1.)*.16*(.2+f)*(1.-under);
+  vec3 inner=-normalize(vO+d*(-b+h)), R2=reflect(d,inner); if(e>.55) add+=others(at,R2,1.)*.16*(.2+f)*(1.-under)*smoothstep(.55,.7,e);
   vec3 ri=normalize(cross(-vO,vec3(0.,1.,0.))); float a=atan(dot(n,normalize(cross(ri,-vO))),dot(n,ri)); // the angle round the disc, seen from the eye
   float rim=smoothstep(.945,.990,e)*in_; float round_=.55+.45*sin(a*1.+.6)+.35*sin(a*3.-1.); add+=(vec3(.62,.80,1.)*.55+hue*.55)*rim*max(round_,.16)*(1.+uRing*1.5);
   add+=hue*.20*exp(-pow((e-.90)/.045,2.))*max(sin(a-2.9),0.)*in_; // light that went through and gathers at the other side
