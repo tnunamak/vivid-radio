@@ -43,7 +43,7 @@ export function stand(row, host, side, back, out) {
 // Where each mote is at rest. a, b: its own numbers, 0..1. The result is about one unit wide.
 // uDrum: x how hard the last beat was and still is, y seconds since it. uSing: how much the song sings just now.
 export const FORMATION = /* glsl */`
-uniform vec2 uDrum; uniform float uSing,uKind,uNext,uTurned;
+uniform vec2 uDrum,uSnare; uniform float uSing,uKind,uNext,uTurned;
 vec3 one(float k,vec4 a,vec4 b,float t){
   float th=a.x*6.283;
   if(k<.5){                          // a flock: one twisted band that folds through itself
@@ -94,7 +94,8 @@ vec3 one(float k,vec4 a,vec4 b,float t){
   return vec3(cos(arm)*r,(b.y-.5)*.05*(1.25-r)+.12*uDrum.x*sin((r-uDrum.y*.7)*14.)*exp(-uDrum.y),sin(arm)*r)*1.05;
 }
 vec3 formation(vec4 a,vec4 b,float t){
+  t*=.55;
   float s=smoothstep(b.x*.5,b.x*.5+.5,uTurned);
-  vec3 at=vec3(0.); for(int i=0;i<2;i++){ if(i==0?s>=1.:s<=0.) continue; vec3 o=one(i==0?uKind:uNext,a,b,t); at=i==0||s>=1.?o:mix(at,o,s); } return at;
+  vec3 at=vec3(0.); for(int i=0;i<2;i++){ if(i==0?s>=1.:s<=0.) continue; vec3 o=one(i==0?uKind:uNext,a,b,t); at=i==0||s>=1.?o:mix(at,o,s); } at.xz*=1.-.13*uDrum.x; at.xy=mat2(uSnare.x,uSnare.y,-uSnare.y,uSnare.x)*at.xy; return at;
 }
 `
