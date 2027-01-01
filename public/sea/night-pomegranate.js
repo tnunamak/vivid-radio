@@ -5,7 +5,7 @@
 // between the seeds; on the release the whole fruit opens in five segments, each
 // a hillside of seeds, and stops in the air like a flower. Hundreds of seeds come
 // loose and hang in a blue-green and rose dusk where other fruits are the moons.
-import {share} from "./night-join.js"
+import {sharing} from "./night-join.js"
 import {COMMON, SEGMENTS, addSeeds} from "./night-pomegranate-seeds.js"
 import {addRind, addCracks, addEvening} from "./night-pomegranate-fruit.js"
 import {normals} from "./night-pieces.js"
@@ -47,6 +47,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const add = (geo, material, order) => { const m = new THREE.Mesh(geo, material); m.frustumCulled = false; m.renderOrder = order || 0; scene.add(m); resources.push(geo); return m }
 
   // ---- five segments; their torn borders are the cracks ----
+  yield "cracks"
   const BORDER = [18, -54, -126, -198, -270].map((d, i) => d * Math.PI / 180 + [.10, -.07, .09, -.12, .05][i]).reverse()   // rising
   const edge = (k, th) => { const i = k % SEGMENTS, turn = k >= SEGMENTS ? Math.PI * 2 : 0
     return BORDER[i] + turn + (.10 * Math.sin(th * 5.2 + i * 2.1) + .05 * Math.sin(th * 13 + i * 4.3)) * sstep(0, .3, th) }
@@ -62,6 +63,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       for (let i = 0; i <= 14; i++) { const s = i / 14, th = t0 + s * .34; twig.push({p: at(th, edge(k, t0) + dir * (long * s + .05 * Math.sin(s * 11 + k) * s), R - .6, V3()), s: .45 + .55 * s, along: from * .8 + s * .22}) }
       lines.push(twig)
     }
+    yield "cracks"
   }
   for (const line of lines) line.forEach((c, i) => { if (i) { c.p.x += .45 * Math.sin(i * 2.7 + line.length); c.p.y += .45 * Math.sin(i * 3.9); c.p.z += .3 * Math.sin(i * 1.7) } })   // torn, not drawn
   const points = lines.flat()
@@ -213,7 +215,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const lamp = part(new THREE.SphereGeometry(.19, 12, 9), .98, 2.62, .1, 0, 0, mat(`void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, COMMON + `void main() { gl_FragColor = vec4(vec3(3.4, 2.0, .75) * uLampAmt, 1.); }`))
 
   // One shader for the glows and the dust, one for somebody and the lamp: most phones stop for every one
-  const glows = new Set(); scene.traverse(o => { if (o.material?.blending === THREE.AdditiveBlending && o.material.side === THREE.FrontSide) glows.add(o.material) }); yield "small things"; share([...glows]); share([cloth, lamp.material]); yield "small things"
+  const glows = new Set(); scene.traverse(o => { if (o.material?.blending === THREE.AdditiveBlending && o.material.side === THREE.FrontSide) glows.add(o.material) }); yield "small things"; yield* sharing([...glows]); yield* sharing([cloth, lamp.material]); yield "small things"
   // ---- the song drives forces, not pixels ----
   const spokes = list((_, k) => (edge(k, .8) + edge(k + 1, .8)) / 2), axes = [], outs = []
   const WIDE = [], twistQ = new THREE.Quaternion(), turnQ = new THREE.Quaternion()

@@ -788,6 +788,7 @@ export function create(ctx) {
           if (opened && before < -9) { passed = true; opened = 0 }
         } else if (mode === "far" || mode === "song") wish.copy(tmp).multiplyScalar(.9).addScaledVector(to, clamp((D - (mode === "song" && water.song.flying > .05 ? 70 : R + Math.min(20, R * (mode === "song" ? .5 : .4) + 6))) / 9, -.8, 2.6))
         else if (mode === "near") wish.copy(to).multiplyScalar(D).addScaledVector(tmp, R + 5).normalize() // aim beside it, so its size stays unknown
+        else if (mode === "round" && afar()) wish.copy(to) // she stays where it is seen whole, and only drifts nearer: going round it, the garden would pass before it
         else if (mode === "round") {
           const hold = holdOff(), k = clamp((clear(P.x, P.y, P.z) < 30 && D - R < 30 ? Math.min(D - R, clear(P.x, P.y, P.z) + (wondrous() ? 99 : 1.5)) : D - R) / 1 - hold, -6, 6) / 6
           out.crossVectors(to, tmp); wish.copy(tmp).addScaledVector(out, tilt * .12).addScaledVector(to, k * (.9 + 1.6 * smooth(8, 20, D - R - hold))) // and slowly over, under and round
@@ -843,7 +844,7 @@ export function create(ctx) {
       if (mode === "near" && !reduced) cruise = Math.max(cruise, 2.4 + 3.2 * smooth(12, 32, gap)) // even a quiet song gets somewhere
       if (t < 12 && wondrous() && !reduced) cruise = Math.max(cruise, mode === "near" ? 5 : 3.4) // a song opens by going to something
       if (taken()) cruise = Math.min(cruise, .8)
-      if (wondrous() && mode === "round") cruise = Math.min(cruise, 3) // slowly: it must be misread, then understood
+      if (wondrous() && mode === "round") cruise = Math.min(cruise, afar() ? .5 : 3) // slowly: it must be misread, then understood
       if (lent) cruise = water.match.aim ? clamp(P.distanceTo(water.match.aim) * .9 - .8, .3, 8) * mix(.3, 1, smooth(-.3, .7, wish.dot(way))) : Math.min(cruise, 5)
       if (mode === "meet") cruise = clamp(cruise, 2.6, 3.2) // in time to see it
       if (pull > 0) cruise = mix(cruise, swims ? .25 + 9.5 * pilot.thrust : behind ? 2.4 * (water.haste ?? 1) : 2 + 2.6 * Math.min(1, Math.hypot(hand.x, hand.y)) * (water.haste ?? 1), pull) // seen from behind, straight on is a way to go, not a rest

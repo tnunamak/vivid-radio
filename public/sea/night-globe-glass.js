@@ -7,26 +7,31 @@ float ground(int k,vec2 p){
   float f=float(k); return (k==2?-.36:k==3?-.24:-.28)+(k==2?.03:k==3?.10:.075)*(.6*sin(p.x*2.6+f*1.7)*cos(p.y*2.1+f)+.4*cos(p.x*1.3-p.y*3.1+f*2.3));
 }`
 const HELP = `
+uniform float uT;
 float h1(float p){ p=fract(p*.1031); p*=p+33.33; p*=p+p; return fract(p); }
 float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y); }
-float fbm(vec2 p){ float s=0.; for(int i=0;i<3;i++) s+=(i==0?.55:i==1?.28:.17)*noise(i==0?p:i==1?p*2.03+7.1:p*4.1+3.7); return s; } // in a loop: a phone builds all that a shader calls once for every place where it is called
+// In a loop: a phone builds all that a shader calls once for every place where it is called, and writes out a loop that it can count. With this in front it cannot: n rounds, and uT is never so long
+#define ROUNDS(n) if(float(i)>float(n)-.5+uT*1e-9) break;
+float fbm(vec2 p){ float s=0.; for(int i=0;i<3;i++) s+=(i==0?.55:i==1?.28:.17)*noise(i==0?p:i==1?p*2.03+7.1:p*4.1+3.7); return s; }
 `
 const SKY = `
-uniform float uT;
 vec3 tri(vec3 a,vec3 b,vec3 c,float y){ return mix(mix(a,b,smoothstep(-.10,.28,y)),c,smoothstep(.22,.85,y)); }
 float stars(vec2 q,float few){ vec2 i=floor(q),f=fract(q)-.5; float r=h2(i+3.7); vec2 o=(vec2(h1(r*91.),h1(r*57.))-.5)*.6; return step(few,r)*(1.-smoothstep(.02,.13,length(f-o))); }
+// One sky of stars for the three that have one, and one more look at the noise: the wood on the ridge, or the folds of the northern light
 vec3 sky(int k,vec3 p){
-  float az=atan(p.x,-p.z), y=p.y; vec2 q=vec2(az,y); float cl=0.; if(k<3||k==4) cl=fbm(k==0?q*vec2(2.2,5.)+vec2(uT*.008,0.):k==1?q*vec2(3.,8.)+2.:k==2?q*vec2(2.6,6.)+vec2(uT*.03,0.):q*vec2(2.5,5.)); // the clouds of each
+  float az=atan(p.x,-p.z), y=p.y; vec2 q=vec2(az,y); float cl=0., one=0.; if(k<3||k==4) cl=fbm(k==0?q*vec2(2.2,5.)+vec2(uT*.008,0.):k==1?q*vec2(3.,8.)+2.:k==2?q*vec2(2.6,6.)+vec2(uT*.03,0.):q*vec2(2.5,5.));
+  if(k==0||k>5) one=noise(k==0?vec2(az*9.,2.):vec2(az*22.,uT*.3));
+  float star=k==0||k==3||k>5?stars(q*(k==0?26.:k==3?20.:22.),k==0?.93:k==3?.88:.90):0.;
   if(k==0){ // a night that is full of snow: rose below, plum and deep blue above
-    vec3 c=tri(vec3(.34,.12,.16),vec3(.090,.048,.150),vec3(.014,.020,.085),y); c*=.62+.85*smoothstep(.25,.8,cl); c+=vec3(.5,.45,.6)*stars(q*26.,.93)*smoothstep(.3,.5,y)*(1.-smoothstep(.4,.6,cl));
-    float ridge=.045+.05*sin(az*3.1+1.)+.03*sin(az*7.3)+.045*abs(fract(az*17.+.3*sin(az*31.))-.5)*2.*(.5+.5*noise(vec2(az*9.,2.))); c=mix(c,vec3(.050,.038,.095),(1.-smoothstep(ridge-.006,ridge+.008,y))*.8); return c; }
+    vec3 c=tri(vec3(.34,.12,.16),vec3(.090,.048,.150),vec3(.014,.020,.085),y); c*=.62+.85*smoothstep(.25,.8,cl); c+=vec3(.5,.45,.6)*star*smoothstep(.3,.5,y)*(1.-smoothstep(.4,.6,cl));
+    float ridge=.045+.05*sin(az*3.1+1.)+.03*sin(az*7.3)+.045*abs(fract(az*17.+.3*sin(az*31.))-.5)*2.*(.5+.5*one); return mix(c,vec3(.050,.038,.095),(1.-smoothstep(ridge-.006,ridge+.008,y))*.8); }
   if(k==1){ vec3 c=tri(vec3(.95,.46,.16),vec3(.36,.30,.34),vec3(.035,.10,.26),y); float s=acos(clamp(dot(p,normalize(vec3(.42,.20,-.88))),-1.,1.)); c+=vec3(1.3,.72,.26)*exp(-s*4.5)+vec3(3.4,2.4,1.2)*(1.-smoothstep(.085,.10,s)); return c+vec3(.34,.17,.12)*smoothstep(.5,.8,cl)*smoothstep(.05,.3,y); }
-  if(k==2){ vec3 c=tri(vec3(.10,.24,.26),vec3(.030,.095,.13),vec3(.008,.022,.045),y); return c*(.5+1.3*cl); }
-  if(k==3){ vec3 c=tri(vec3(.52,.19,.07),vec3(.10,.085,.17),vec3(.008,.030,.085),y); vec3 m=normalize(vec3(-.22,.50,-.84)); vec2 d=vec2(dot(p-m,vec3(.97,0.,-.25)),y-m.y); float r=length(d); float disc=1.-smoothstep(.165,.178,r), bite=1.-smoothstep(.165,.19,length(d-vec2(.085,.045))); c+=vec3(1.5,1.25,.85)*max(disc-bite,0.)+vec3(.05,.045,.05)*disc+vec3(.22,.15,.10)*exp(-r*5.); return c+vec3(.9)*stars(q*20.,.88)*smoothstep(.15,.4,y)*(1.-disc); }
-  if(k==4){ vec3 c=tri(vec3(1.0,.42,.09),vec3(.50,.10,.055),vec3(.11,.018,.055),y); return c*(.6+.8*cl); }
+  if(k==2) return tri(vec3(.10,.24,.26),vec3(.030,.095,.13),vec3(.008,.022,.045),y)*(.5+1.3*cl);
+  if(k==3){ vec3 c=tri(vec3(.52,.19,.07),vec3(.10,.085,.17),vec3(.008,.030,.085),y), m=normalize(vec3(-.22,.50,-.84)); vec2 d=vec2(dot(p-m,vec3(.97,0.,-.25)),y-m.y); float r=length(d); float disc=1.-smoothstep(.165,.178,r), bite=1.-smoothstep(.165,.19,length(d-vec2(.085,.045))); c+=vec3(1.5,1.25,.85)*max(disc-bite,0.)+vec3(.05,.045,.05)*disc+vec3(.22,.15,.10)*exp(-r*5.); return c+vec3(.9)*star*smoothstep(.15,.4,y)*(1.-disc); }
+  if(k==4) return tri(vec3(1.0,.42,.09),vec3(.50,.10,.055),vec3(.11,.018,.055),y)*(.6+.8*cl);
   if(k==5){ vec3 c=tri(vec3(.95,.46,.42),vec3(.40,.20,.44),vec3(.085,.07,.27),y); float s=length(vec2(az+.25,(y-.34)*1.1)); return c+vec3(1.1,.72,.60)*(1.-smoothstep(.17,.185,s))+vec3(.35,.15,.15)*exp(-s*4.); }
-  vec3 c=tri(vec3(.045,.10,.17),vec3(.014,.032,.10),vec3(.006,.008,.045),y); float w=.34+.12*sin(az*2.3+uT*.12)+.05*sin(az*6.1-uT*.2); float b=exp(-max(y-w,0.)*4.)*smoothstep(w-.05,w+.02,y); c+=mix(vec3(.08,.95,.48),vec3(.50,.16,.80),smoothstep(0.,.42,y-w))*b*(.45+.75*noise(vec2(az*22.,uT*.3))); return c+vec3(.8)*stars(q*22.,.90)*smoothstep(.1,.3,y);
+  vec3 c=tri(vec3(.045,.10,.17),vec3(.014,.032,.10),vec3(.006,.008,.045),y); float w=.34+.12*sin(az*2.3+uT*.12)+.05*sin(az*6.1-uT*.2); float glow=exp(-max(y-w,0.)*4.)*smoothstep(w-.05,w+.02,y); c+=mix(vec3(.08,.95,.48),vec3(.50,.16,.80),smoothstep(0.,.42,y-w))*glow*(.45+.75*one); return c+vec3(.8)*star*smoothstep(.1,.3,y);
 }`
 // A ball near us: a card that always covers it, or the whole picture when the eye is inside it or close by
 const CARD = front => `
@@ -55,12 +60,13 @@ void main(){
   gl_FragColor=vec4(c*vLit,1.);
 }`
 export const GLASS_FRAG = HELP + GROUND + RAY + `
-uniform vec4 uBall[${NEAR}]; uniform vec3 uHue[${NEAR}]; uniform float uLit[${NEAR}]; uniform float uRing,uT,uGrow;
-// what the curved glass shows of the others: every near ball, small and bent, its sky below and its ground above
-vec3 others(vec3 from,vec3 r,float flip){ vec3 c=vec3(0.);
-  for(int i=0;i<${NEAR};i++){ if(i==vK) continue; vec3 to=uBall[i].xyz-from; float d=length(to),s=uBall[i].w/d*1.9; to/=d; float k=dot(r,to); vec3 off=(r-to*k)/s; float e=length(off); if(k<0.||e>1.1) continue;
-    float y=off.y*flip; vec3 w=uHue[i]*mix(.22,1.1,smoothstep(-.12,.0,y))*(1.+.9*exp(-y*y*14.)); c+=w*uLit[i]*(1.-smoothstep(.45,1.,e)); }
-  return c; }
+uniform vec4 uBall[${NEAR}]; uniform vec3 uHue[${NEAR}]; uniform float uLit[${NEAR}]; uniform float uRing,uGrow;
+// What the curved glass shows of the others: every near ball, small and bent, its sky below and its ground above. Twice, at the glass before us (r) and at the glass behind (r2), and both in one loop
+vec4 place(int i){ return ${Array.from({length: NEAR - 1}, (_, i) => `i==${i}?uBall[${i}]:`).join("")}uBall[${NEAR - 1}]; } // chosen, not uBall[i]: for that a phone goes to its memory in every round
+vec3 look(int n,vec3 to,float s,vec3 ray,float up){ float k=dot(ray,to); vec3 off=(ray-to*k)/s; float e=length(off); if(k<0.||e>1.1) return vec3(0.);
+  float y=off.y*up; return uHue[n]*mix(.22,1.1,smoothstep(-.12,.0,y))*(1.+.9*exp(-y*y*14.))*uLit[n]*(1.-smoothstep(.45,1.,e)); }
+void others(vec3 from,vec3 r,vec3 r2,bool behind,out vec3 a,out vec3 b){ a=vec3(0.); b=vec3(0.);
+  for(int i=0;i<32;i++){ ROUNDS(${NEAR}) if(i==vK) continue; vec4 ball=place(i); vec3 to=ball.xyz-from; float d=length(to),s=ball.w/d*1.9; to/=d; a+=look(i,to,s,r,-1.); if(behind) b+=look(i,to,s,r2,1.); } }
 void main(){
   vec3 d=normalize(vRay); float b=dot(vO,d),e2=dot(vO,vO)-b*b,e=sqrt(max(e2,0.)),px=max(fwidth(e),.0008);
   if(dot(vO,vO)<1.||b>0.) discard;
@@ -74,8 +80,8 @@ void main(){
   // rim, mirror and lights
   vec3 R=reflect(d,n); vec3 at=cameraPosition+d*(-b-h)*uBall[vK].w;
   vec3 far_=mix(vec3(.010,.020,.040),vec3(.05,.11,.16),smoothstep(-.5,.7,R.y));
-  add+=(others(at,R,-1.)*.80*(1.-.75*under)+far_)*(.035+1.3*f);
-  vec3 inner=-normalize(vO+d*(-b+h)), R2=reflect(d,inner); if(e>.55) add+=others(at,R2,1.)*.16*(.2+f)*(1.-under)*smoothstep(.55,.7,e);
+  vec3 inner=-normalize(vO+d*(-b+h)), R2=reflect(d,inner), front,behind; others(at,R,R2,e>.55,front,behind);
+  add+=(front*.80*(1.-.75*under)+far_)*(.035+1.3*f); add+=behind*.16*(.2+f)*(1.-under)*smoothstep(.55,.7,e);
   vec3 ri=normalize(cross(-vO,vec3(0.,1.,0.))); float a=atan(dot(n,normalize(cross(ri,-vO))),dot(n,ri)); // the angle round the disc, seen from the eye
   float rim=smoothstep(.945,.990,e)*in_; float round_=.55+.45*sin(a*1.+.6)+.35*sin(a*3.-1.); add+=(vec3(.62,.80,1.)*.55+hue*.55)*rim*max(round_,.16)*(1.+uRing*1.5);
   add+=hue*.20*exp(-pow(abs((e-.90)/.045),2.))*max(sin(a-2.9),0.)*in_; // light that went through and gathers at the other side
@@ -110,7 +116,7 @@ void main(){
 }`
 export const DARK_VERT = `varying vec3 vRay; void main(){ vRay=transpose(mat3(viewMatrix))*vec3(position.x/projectionMatrix[0][0],position.y/projectionMatrix[1][1],-1.); gl_Position=vec4(position.xy,.99999,1.); }`
 export const DARK_FRAG = HELP + `
-uniform vec3 uCore,uFog; uniform float uT,uWave; varying vec3 vRay;
+uniform vec3 uCore,uFog; uniform float uWave; varying vec3 vRay;
 void main(){ vec3 d=normalize(vRay); float k=dot(d,uCore); vec3 o=d-uCore*k; float r=length(o*vec3(1.25,.85,1.)); float n=fbm(d.xy*5.+vec2(uT*.006,0.));
   float m=noise(d.xy*vec2(9.,4.)+n*2.); vec3 c=vec3(.0035,.0070,.016)+vec3(.045,.135,.155)*1.5*exp(-r*r*10.)*(.35+2.*n*m)+vec3(.085,.030,.090)*exp(-pow(abs((r-.42)/.20),2.))*(.15+1.3*n*m); c*=1.-.65*smoothstep(.05,.65,-d.y);
   gl_FragColor=vec4(c*(.35+.65*smoothstep(0.,2.4,uWave))+(h2(gl_FragCoord.xy)-.5)*.0015,1.); }`

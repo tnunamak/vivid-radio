@@ -31,8 +31,8 @@ export function* grow(random, place, near) {
 export function* bark(tree, balls) {
   const {position: p, normal: n} = tree, N = p.length / 3, out = new Float32Array(N * 4), CELL = 6, bins = new Map(), key = (x, y, z) => (Math.floor(x / CELL) + 500) * 1e6 + (Math.floor(y / CELL) + 500) * 1e3 + Math.floor(z / CELL) + 500
   // every ball is put down in all the cells its light reaches, so that a place on the bark asks only the few that matter
-  let laid = 0; for (const q of balls) { if (++laid % 15 === 0) yield "light"; const R = q[3] * 4.5; for (let x = q[0] - R; x < q[0] + R + CELL; x += CELL) for (let y = q[1] - R; y < q[1] + R + CELL; y += CELL) for (let z = q[2] - R; z < q[2] + R + CELL; z += CELL) { const k = key(x, y, z), l = bins.get(k); if (l) l.push(q); else bins.set(k, [q]) } }
-  for (let i = 0; i < N; i++) { if (i % 700 === 0) yield "light"; const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], l = bins.get(key(x, y, z)); if (!l) continue; let r = 0, g = 0, b = 0, when = 0, sum = 1e-4
+  let laid = 0; for (const q of balls) { if (++laid % 6 === 0) yield "light"; const R = q[3] * 4.5; for (let x = q[0] - R; x < q[0] + R + CELL; x += CELL) for (let y = q[1] - R; y < q[1] + R + CELL; y += CELL) for (let z = q[2] - R; z < q[2] + R + CELL; z += CELL) { const k = key(x, y, z), l = bins.get(k); if (l) l.push(q); else bins.set(k, [q]) } }
+  for (let i = 0; i < N; i++) { if (i % 300 === 0) yield "light"; const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], l = bins.get(key(x, y, z)); if (!l) continue; let r = 0, g = 0, b = 0, when = 0, sum = 1e-4
     for (const q of l) { const dx = q[0] - x, dy = q[1] - y, dz = q[2] - z, d2 = dx * dx + dy * dy + dz * dz, R2 = q[3] * q[3]; if (d2 > R2 * 20) continue; const k = R2 / (d2 + .1) * Math.max(.06, .25 + .75 * (dx * n[i * 3] + dy * n[i * 3 + 1] + dz * n[i * 3 + 2]) / Math.sqrt(d2)) * (1 - d2 / (R2 * 20)); r += q[4][0] * k; g += q[4][1] * k; b += q[4][2] * k; when += q[5] * k; sum += k }
     out[i * 4] = r; out[i * 4 + 1] = g; out[i * 4 + 2] = b; out[i * 4 + 3] = when / sum }
   return out
