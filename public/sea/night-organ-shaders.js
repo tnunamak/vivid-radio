@@ -16,7 +16,7 @@ vec3 metal(vec3 n,vec3 V){vec3 R=reflect(-V,n);
   c+=uBloom*(vec3(.62,.70,.95)*.42*pow(max(dot(R,vec3(-.74,.15,.656)),0.),5.)+vec3(1.,.56,.30)*.24*pow(max(dot(R,vec3(.86,-.20,.469)),0.),4.)+vec3(.050,.058,.105));
   return c*vec3(.74,.78,.86);}
 // what passes close to the eye on the way back comes out of the dark
-float close1(vec3 P){return 1.-uBloom*.85*(1.-ss(1.5,9.,length(P-uEye)));}
+float close1(vec3 P){return 1.-sat(uBloom*6.)*.94*(1.-ss(3.5,15.,length(P-uEye)));}
 vec3 lantern(vec3 P,vec3 n){vec3 l=uLampAt-P;float d=dot(l,l)+.01;return vec3(1.,.56,.22)*uLamp*sat(dot(n,l/sqrt(d))*.75+.25)/(1.+1.3*d);}
 `
 // at: x, z, foot, top.  form: radius, where it faces, a number of its own, which one.  note: height of the mouth, when it sounds, how thin the foot is, row
