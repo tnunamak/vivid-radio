@@ -5,6 +5,7 @@ import {EYE_X, EYE_Y, bake, bodyGeometry, grid, ground, houses, many, pathZ, ski
 import {share} from "./night-join.js"
 import * as K from "./night-leviathan-skin.js"
 import {MIST_FRAG, MIST_VERT, PUFF_FRAG, PUFF_VERT, SKY_FRAG, SKY_VERT, bakeMaterial} from "./night-leviathan-air.js"
+import {createClock} from "./night-clock.js"
 export const about = {name: "leviathan", says: "the wooded island in the dusk is alive: it opens an old kind eye, then spreads its wings and carries its lit windows away"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const TAN = Math.tan(24 * Math.PI / 180)
@@ -43,11 +44,13 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   // the way we go
   const at = V3(), to = V3(), eyeNow = V3(), body = V3(), dir = V3(), tmp = V3(), inverse = new THREE.Matrix4(), MIDDLE = V3(20, 1, 0), HOME = V3(-12, 4.5, 5)
   let clock = 0, k = 0, drift = 0, age = -1, was = false, beat = 0, breath = 0, flap = 0, swim = 0, walk = 3, way = 1, low = 0, wide = 1, tide = 0, calm = 0
+  const song = createClock()
   const shape = () => { const a = eye.aspect; wide = Math.max(.50, Math.min(1.15, .462 / a)) }; shape()
   const M3 = u.uTurn.value
   const step = ({dt, music: m}) => {
     dt = Math.max(0, Math.min(.05, dt || 0)); clock += dt
-    const go = (m.release || 0) > .15 || (m.after || 0) > .5; if (go && !was && age < 0) age = 0; was = go; if (age >= 0) age += dt
+    const go = (m.release || 0) > .15 || (m.after || 0) > .5; if (go && !was && age < 0) age = 0; was = go
+    if (age >= 0) age = song.step(age, dt, m) // the song was taken back: this clock runs back too, and waits at 0 for the next release
     // near, by what the music draws together; a release that comes unannounced still finds the eye
     const want = age >= 0 ? 1 : sat(.60 * sat(m.build) + .46 * sat(m.gather)); k += (want - k) * (1 - Math.exp(-dt * (age >= 0 ? 4 : 2.6)))
     drift = Math.min(1, drift + dt * (.012 + .016 * sat(m.level))); low += (sat(m.low) - low) * (1 - Math.exp(-dt * 2)); beat = Math.max(sat(m.hitKick), beat * Math.exp(-dt * 3.5)); calm += ((age > 9 ? sat(1 - (m.after || 0)) : 0) - calm) * (1 - Math.exp(-dt * .5))
