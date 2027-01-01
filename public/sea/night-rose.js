@@ -8,7 +8,7 @@ const R = 17, MID = [0, 26, 0], FALL = [-.15, -1, .92], SIXTH = Math.PI / 6
 
 export function* create({THREE, random, width, height, kept = []}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(46, width / Math.max(1, height), .5, 400), owned = []
-  const u = Object.fromEntries(Object.entries({uPanes: null, uWheel: null, uUneven: null, uTime: 0, uLit: 0, uMoon: 1, uEye: V3(), uSun: V3(0, 20, -60), uOpens: new THREE.Vector4(), uTurn: 0, uR: R, uMid: V3(...MID), uFall: V3(...FALL), uWho: V3(), uPatch: 1, uWarm: 0, uRun: 0, uWide: .17, uBeam: 0, uTall: height, uDust: 0, uGlare: 0, uFace: 1, uSweep: 0, uUp: 0, uStride: 0, uTint: V3()}).map(([k, value]) => [k, {value}]))
+  const u = Object.fromEntries(Object.entries({uPanes: null, uWheel: null, uUneven: null, uTime: 0, uLit: 0, uMoon: 1, uEye: V3(), uSun: V3(0, 20, -60), uOpens: new THREE.Vector4(), uTurn: 0, uR: R, uMid: V3(...MID), uFall: V3(...FALL), uWho: V3(), uPatch: 1, uWarm: 0, uRun: 0, uWide: .22, uBeam: 0, uTall: height, uDust: 0, uGlare: 0, uFace: 1, uSweep: 0, uUp: 0, uStride: 0, uTint: V3()}).map(([k, value]) => [k, {value}]))
   const keep = x => { owned.push(x); kept.push(x); return x }
   const add = (geometry, vertexShader, fragmentShader, order, blend = null) => {
     const material = keep(new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, side: THREE.DoubleSide, transparent: !!blend, depthTest: false, depthWrite: false, extensions: {derivatives: true}, ...(blend ? {blending: THREE.CustomBlending, blendSrc: blend === "stone" ? THREE.DstColorFactor : THREE.OneFactor, blendDst: blend === "stone" ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor} : {})}))
@@ -23,7 +23,7 @@ export function* create({THREE, random, width, height, kept = []}) {
   for (const odd of [0, 1]) for (let i = odd; i < 12; i += 2) rows.drop.push([i * SIXTH, 1, chance(i), 1 + .06 * odd, DROP.foot, 1.0, .27 + .06 * odd, -.02])
   const all = [[3, rows.disc], [2, rows.tear], [1, rows.drop], [0, rows.heart]]
   const pane = kind => { const at = [], ix = [], n = 40, edge = rim(kind, n); edge.forEach(([x, y]) => at.push(x, y, 2, x, y, 3)); for (let i = 0; i < n; i++) { const p = i * 2, q = (i + 1) % n * 2; ix.push(p, q, p + 1, q, q + 1, p + 1) } const o = at.length / 3; for (let y = 0; y <= 8; y++) for (let x = 0; x <= 2; x++) at.push(x - 1, y / 4 - 1, 0); for (let y = 0; y < 8; y++) for (let x = 0; x < 2; x++) { const p = o + y * 3 + x; ix.push(p, p + 1, p + 3, p + 1, p + 4, p + 3) } const g = keep(new THREE.BufferGeometry()); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); return g }
-  add(quad, G.FLOOR_VERT, G.FLOOR_FRAG, 0); add(many(quad, all.flatMap(k => k[1]), ["a", "b"]), G.PATCH_VERT, G.PATCH_FRAG, 1, "stone"); add(quad, G.WALL_VERT, G.WALL_FRAG, 2); yield "rooms"
+  add(quad, G.FLOOR_VERT, G.FLOOR_FRAG, 0); add(many(quad, all.flatMap(k => k[1]), ["a", "b"]), G.PATCH_VERT, G.PATCH_FRAG, 1, "stone"); add(quad, G.WALL_VERT, G.WALL_FRAG, 2); const tube = keep(new THREE.CylinderGeometry(1, 1, 1, 24, 6, true)); tube.translate(0, .5, 0); add(many(tube, Array.from({length: 10}, (_, i) => [i % 2 ? 25 : -25, 5 + 11 * (i >> 1), 0, 0]), ["a"]), G.PILLAR_VERT, G.PILLAR_FRAG, 2.5); yield "rooms"
   const glass = []; for (const [kind, list] of all) { const m = add(many(pane(kind), list, ["a", "b"]), G.PANE_VERT, G.PANE_FRAG, 6 - kind, "over"); if (glass[0]) { m.material.dispose(); m.material = glass[0].material } glass.push(m); yield "panes" }
   const shafts = [...rows.tear.map((r, i) => [...r.slice(0, 3), 1, r[4], r[5], r[6], 1]), [...rows.heart[0].slice(0, 4), 0, 0, .34, 1.9]]
   add(quad, G.WHO_VERT, G.WHO_FRAG, 8, "over"); const beams = add(many(quad, shafts, ["a", "b"]), G.BEAM_VERT, G.BEAM_FRAG, 7, "light")
@@ -47,10 +47,10 @@ export function* create({THREE, random, width, height, kept = []}) {
       const calm = on ? 1 - ease(.8, 1, home) : gather; sweep += dt * 2.1 * (1 - calm); walk += dt * .10 * (1 - calm)
       const open = g => (on ? soft(2.1 + g * .9, 5.6 + g * .9, since) * (1 - ease(0, .7, home)) : 0) * (.86 + .22 * low + .05 * Math.sin(age * .8 + g)); u.uOpens.value.set(open(2), open(1.3), open(.6), open(0))
       const wx = FALL[0] * MID[1] * -FALL[1] + 1.0 + .7 * Math.sin(walk), wz = MID[1] * FALL[2] + 4.3 + .5 * Math.sin(walk * .7); u.uWho.value.set(wx, 0, wz); u.uFace.value = 1; u.uSweep.value = Math.sin(sweep); u.uStride.value = Math.sin(sweep * .5) * (1 - calm); u.uUp.value = on ? ease(.2, 1.6, since) * (1 - ease(.85, 1, home)) : 0
-      const warm = .55 * build + .45 * gather, c = lightAt(wx, wz), lamp = mix(.5 + .7 * warm, 2.2, lit); u.uTint.value.set(c[0] * lamp, c[1] * lamp, c[2] * lamp)
+      const warm = .55 * build + .45 * gather, c = lightAt(wx, wz), lamp = mix(.5 + .7 * warm, 2.2, lit); u.uTint.value.set(c[0] * lamp + .55 * lit, c[1] * lamp + .36 * lit, c[2] * lamp + .24 * lit)
       u.uTime.value = age; u.uLit.value = lit * (1 + .08 * swell); u.uMoon.value = mix(1, .5, lit); u.uPatch.value = mix(4.2 + 4.6 * warm, 16, lit); u.uBeam.value = mix(.085 + .085 * warm, .36 + .10 * swell, lit); u.uDust.value = mix(.10 + .2 * warm, .8, lit); u.uSun.value.set(mix(-5, 0, lit), mix(4, 27, on ? soft(.4, 3.4, since) * stay : 0), 0)
-      fov = mix(40, 56, k); const a = mix(0, 5, k) + 3 * late * Math.sin(age * .13)
-      p.set(mix(wx + .3, a, k), mix(8.2 - .5 * build, 14, k) + 6 * 4 * k * (1 - k) * (home > 0 ? .3 : 1), mix(wz + 14.5 - 1.2 * build, 59 - 5 * late, k)); pitch = mix(-.46, .02, tilt); yaw = mix(0, Math.atan2(a, p.z) * .9, k) + .10 * 4 * k * (1 - k)
+      fov = mix(40, 57.5, k); const a = mix(0, 5, k) + 3 * late * Math.sin(age * .13)
+      p.set(mix(wx + .3, a, k), mix(8.2 - .5 * build, 14, k) + 6 * 4 * k * (1 - k) * (home > 0 ? .3 : 1), mix(wz + 14.5 - 1.2 * build, 59 - 2.5 * late, k)); pitch = mix(-.46, .02, tilt); yaw = mix(0, Math.atan2(a, p.z) * .9, k) + .10 * 4 * k * (1 - k)
       eye.position.copy(p); eye.aspect = aspect; eye.rotation.order = "YXZ"; eye.rotation.set(pitch, yaw, 0); lens(); u.uEye.value.copy(p); u.uTall.value = height; u.uGlare.value = (on ? ease(1.5, 3, since) * stay * lit : 0) * (.8 + .35 * swell + .2 * low); sun.visible = lit > .003
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); lens() },
