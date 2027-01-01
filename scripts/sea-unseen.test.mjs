@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import {open} from "./sea-calm-kit.mjs"
 
-const THREE = await import("three"), {carved, FIST, WIDE_OPEN, PAST} = await import("../public/sea/figure-form.js"), {skinVisibility} = await import("../public/sea/figure-parts.js")
+const THREE = await import("three"), {carved, carving, FIST, WIDE_OPEN, PAST} = await import("../public/sea/figure-form.js"), {skinVisibility} = await import("../public/sea/figure-parts.js")
 const mix = (a, b, x) => a + (b - a) * x, smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 
 test("of the giant's head the card gets what faces the lens and is in the picture, and little else", () => {
@@ -69,4 +69,12 @@ test("the giant's fingers never bend farther than its skin was measured for, als
   const {sleep} = await import("../public/sea/figure-place.js"), it = sleep(), low = WIDE_OPEN.map(() => 9), high = WIDE_OPEN.map(() => -9), cues = [9, 21, 26, 40].map(t => ({t, size: 1}))
   for (let n = 0; n < 3000; n++) { const t = n / 60; it.step({t, dt: 1 / 60, life: 1, music: {beat: n % 29 === 0, hitKick: n % 29 === 0 ? 1 : 0, hitSnare: n % 29 === 14 ? 1 : 0, release: cues.some(c => t >= c.t && t < c.t + 1) ? 1 : 0, level: 1}, cues}); it.curls.forEach((c, f) => { low[f] = Math.min(low[f], c); high[f] = Math.max(high[f], c) }) }
   low.forEach((c, f) => { assert.ok(c >= WIDE_OPEN[f] - PAST && high[f] <= FIST[f] + .04, `finger ${f}: ${c.toFixed(3)} to ${high[f].toFixed(3)}`); assert.ok(high[f] - c > .5, "it does clench and open") })
+})
+
+test("where the page itself carves the giant's hand, between two pictures, no single piece of the work holds the picture up", () => {
+  const work = carving("handRough", 1.5), POSES = 15; let whole = null, pieces = 0, r // the many poses are looked at after the outline stands
+  const shading = carving("handRough", 1.5, a => { whole = a }); while (!whole) shading.next(); const shades = Math.ceil(whole.position.length / 480)
+  let outline = 0, stands = false; const again = carving("handRough", 1.5, () => { stands = true }); while (!stands) { again.next(); outline++ }
+  while (!(r = work.next()).done) pieces++
+  const corners = r.value.index.length * POSES, each = corners / (pieces - outline - shades); assert.ok(each > 0 && each < 9000, `${Math.round(each)} corners in one piece`)
 })
