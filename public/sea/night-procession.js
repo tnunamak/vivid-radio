@@ -5,13 +5,13 @@ import {BEARER, GIANT, GROUND, HALO, POOL, SKY, TRACE, VEIL} from "./night-proce
 export const about = {name: "procession", says: "a line of lanterns walks through a forest of pillars, and the pillars are the legs of giants who bow to it"}
 const clamp = x => x > 0 ? x < 1 ? x : 1 : 0, mix = (a, b, k) => a + (b - a) * k, soft = x => { x = clamp(x); return x * x * (3 - 2 * x) }
 //               x     z    looks along x, z   size bow  steps after (s)
-const GIANTS = [[36, -138, -.80, .60, 2.4, 1, 8.5], [-64, -238, -.10, .99, 2.2, .62, 5], [44, -335, -.55, .84, 2.5, .8, 3.5], [-96, -440, .5, .87, 2.45, .6, 7],
-  [112, -660, -.45, .89, 2.7, .7, 2.5], [-20, -860, .3, .95, 2.6, .5, 5], [-215, -700, .6, .8, 2.7, .6, 3], [235, -860, -.6, .8, 2.8, .7, 6], [160, -300, -.8, .6, 2.4, .7, 4], [-175, -340, .8, .6, 2.5, .8, 6]]
+const GIANTS = [[36, -138, -.80, .60, 2.4, 1, 8.5], [-64, -238, -.10, .99, 2.2, .62, 5], [52, -335, .62, .78, 2.5, .8, 3.5], [-150, -470, .5, .87, 2.45, .6, 7],
+  [112, -660, -.45, .89, 2.7, .7, 2.5], [-38, -800, .3, .95, 2.6, .5, 5], [-215, -700, .6, .8, 2.7, .6, 3], [235, -860, -.6, .8, 2.8, .7, 6], [160, -300, -.8, .6, 2.4, .7, 4], [-175, -340, .8, .6, 2.5, .8, 6]]
 const FINE = 4, EVERY = 8.5
 export function create({THREE, random, seed, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(55, width / Math.max(1, height), .5, 3000), made = [], keep = x => (made.push(x), x)
   const line = road(THREE); keep(line.map)
-  const u = {}; for (const [k, v] of Object.entries({uT: 0, uOpen: 0, uSeed: seed % 97 * .013, uSince: 0, uBow: 0, uStars: 0, uGlow: 1, uRound: 1, uWalk: 0, uPace: 1, uRoad: line.map, uLong: new THREE.Vector2(line.long, line.size)})) u[k] = {value: v}
+  const u = {}; for (const [k, v] of Object.entries({uT: 0, uOpen: 0, uSeed: seed % 97 * .013, uSince: 0, uBow: 0, uFront: -900, uStars: 0, uGlow: 1, uRound: 1, uWalk: 0, uPace: 1, uRoad: line.map, uLong: new THREE.Vector2(line.long, line.size)})) u[k] = {value: v}
   // Everything keeps the order of the list below: first the world in the wet ground, then the ground, then the world.
   const material = (text, more = {}, own = {}) => keep(new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader: text.vertex, fragmentShader: text.fragment, transparent: true, blending: THREE.NoBlending, toneMapped: false, ...more}))
   let order = 0; const add = (geo, mat) => { const m = new THREE.Mesh(keep(geo), mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order++; scene.add(m); return m }
@@ -48,9 +48,10 @@ export function create({THREE, random, seed, width, height}) {
       u.uT.value = age; u.uWalk.value = walk; u.uPace.value = pace; u.uGlow.value = glow; u.uSince.value = since
       u.uOpen.value = soft(since / 2.6); u.uBow.value = soft((since - .5) / 8); u.uStars.value = .25 * clamp(m.air) * (1 - u.uOpen.value) + u.uOpen.value * .45 + .55 * soft((since - 3) / 7)
       // The eye: near the ground, slowly nearer; then up and back, fast at first and ever slower, and never quite still.
-      const k = since * since / (since + .45), r = 1 - (1 - clamp(k / 7.6)) ** 4, drift = since * .9
-      const x = mix(-9 + 1.2 * Math.sin(age * .11), 6 - drift * .5, r), y = mix(4.6 + .25 * Math.sin(age * .23), 92 + drift, r), z = mix(8 - 20 * build - age * .05, mix(178, 150, wide) + drift * .6, r)
-      eye.position.set(x, y, z); aim.set(mix(x + 1, 4, r), y + mix(-12.5, mix(2, 8, wide), r) + 20 * Math.sin(Math.PI * r), z - 100); eye.lookAt(aim); sky.position.copy(eye.position); sky.updateMatrix()
+      u.uFront.value = free ? 190 + 92 * Math.max(0, since - 4) - 700 * (1 - soft((since - 2.5) / 3)) : -900
+      const k = since * since / (since + .45), r = 1 - (1 - clamp(k / 7.6)) ** 4, up = 1 - (1 - clamp(since * since / (since + .8) / 10.5)) ** 3, drift = since * .9
+      const x = mix(-9 + 1.2 * Math.sin(age * .11), 1 + drift * 1.1, r), y = mix(4.6 + .25 * Math.sin(age * .23), 112 + drift * .5, up), z = mix(8 - 20 * build - age * .05, mix(174, 146, wide) + drift * .8, r)
+      eye.position.set(x, y, z); aim.set(mix(x + 1, x * .55 + 2, r), y + mix(-12.5, mix(-2, 4, wide), r) + 37 * Math.sin(Math.PI * r), z - 100); eye.lookAt(aim); sky.position.copy(eye.position); sky.updateMatrix()
     },
     resize: frame, dispose() { for (const x of made) x.dispose() }}
 }

@@ -78,7 +78,7 @@ function crown(S, random, sides) { // branches that grow from the back of the he
     for (let i = 1; i <= n; i++) { dx += bx * .5 - .05; dy += by * (deep > 1 ? 1 : .6); dz += (random() - .5) * .16; const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l; x += dx * long / n; y += dy * long / n; z += dz * long / n; const q = mix(r, r * .42, i / n); pts.push([x, y, z, q, q]); turns.push([x, y, z, dx, dy, dz, q]) }
     if (!deep) pts[n][3] = pts[n][4] = .03
     tube(S, pts, sides, mark)
-    if (!deep) return
+    if (!deep) { const r = .13 + .24 * random() ** 2; tube(S, [[x, y - r, z, .02, .02], [x, y - r * .5, z, r * .85, r * .85], [x, y + r * .5, z, r * .85, r * .85], [x, y + r, z, .02, .02]], 5, S => S.way.push(0, 0, 0, 2)); return }
     const out = Math.sign(z) || 1
     for (const [i, s] of deep > 1 ? [[1, 1], [2, -1], [3, 1], [n - 1, -1], [n - 1, .6]] : [[1, 1], [n - 1, -1], [n - 1, .7]]) { const q = turns[i], w = .55 + random() * .35; grow(q[0], q[1], q[2], q[3] - .1, q[4] + s * w * .75, q[5] + s * w * .8 * out, long * (.5 + random() * .2), q[6] * .8, deep - 1) }
   }

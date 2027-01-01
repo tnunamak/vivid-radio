@@ -14,7 +14,8 @@ vec3 mist(vec3 c,vec3 w){ vec3 to=w-cameraPosition; float dist=length(to), y0=ca
  return mix(heaven(normalize(d)),c,exp(-t)); }
 `
 const ROAD = `
-uniform sampler2D uRoad; uniform vec2 uLong; uniform float uWalk,uPace;
+uniform sampler2D uRoad; uniform vec2 uLong; uniform float uWalk,uPace,uFront;
+float answer(float s){ float d=(s-uFront)/(55.+uFront*.06); return 1.+1.5*exp(-d*d); } // the wave of light that runs along the line
 attribute vec4 iWho; // place in the line, step to the side, size, seed
 vec4 way(float s){ float k=clamp(s/uLong.x,0.,1.)*(uLong.y-1.), i=floor(k); return mix(texture2D(uRoad,vec2((i+.5)/uLong.y,.5)),texture2D(uRoad,vec2((min(i+1.,uLong.y-1.)+.5)/uLong.y,.5)),k-i); }
 vec3 stand(vec3 p,vec4 r,out vec2 f){ f=normalize(r.zw); vec2 g=vec2(-f.y,f.x); p*=iWho.z; return vec3(r.x+f.x*p.x+g.x*(p.z+iWho.y),p.y,r.y+f.y*p.x+g.y*(p.z+iWho.y)); }
@@ -58,12 +59,13 @@ uniform float uStars,uGlow,uMirror; varying vec3 vW,vN; varying vec2 vQ; varying
 float stars(vec2 q,float cell,float rare,float px){ q/=cell; vec2 i=floor(q),f=fract(q); float h=hash(i), r=max(.045,px/cell); vec2 at=.25+.5*vec2(hash(i+5.3),hash(i+2.9)); return smoothstep(r,r*.15,length(f-at))*step(rare,h)*(.3+.7*hash(i+9.1))*(.7+.3*sin(uT*(.5+h)+h*60.))*min(1.,.05/r*1.6); }
 void main(){ vec3 N=normalize(vN), to=cameraPosition-vW; float dist=length(to); vec3 V=to/dist; float face=abs(dot(N,V)), edge=pow(1.-face,2.6);
  vec2 q=vQ+vec2(uT*.35,-uT*.22); float cloud=noise(q*.022)*.6+noise(q*.06+9.)*.4, px=dist*.0021;
- vec3 c=mix(vec3(.0035,.0070,.030),vec3(.013,.019,.078),smoothstep(.3,.8,cloud));
- c+=vec3(.030,.018,.075)*smoothstep(.52,.85,cloud)*uStars;
+ vec3 c=mix(vec3(.0035,.0070,.030),vec3(.010,.015,.060),smoothstep(.3,.8,cloud));
+ float band=exp(-pow((q.y-165.+q.x*1.1+40.*(cloud-.5))*.030,2.)); c+=(vec3(.018,.014,.055)*smoothstep(.45,.8,cloud)+vec3(.016,.020,.066)*band*(.3+cloud))*uStars;
  float st=stars(q,6.5,.55,px)+.7*stars(q+31.,3.7,.62,px)+1.5*stars(q-77.,17.,.5,px*1.5);
- c+=vec3(.72,.84,1.25)*st*mix(.45,1.9,uStars)*(.35+.65*face)*(1.-.75*vIn);
+ c+=vec3(.72,.84,1.25)*st*mix(.45,1.9,uStars)*(.35+.65*face)*(1.-.75*min(1.,vIn));
  // the cold light comes from one side only
  float moon=smoothstep(-.25,.9,dot(N,normalize(vec3(-.80,.30,-.28)))); c+=vec3(.085,.150,.330)*(edge*1.1+.075)*moon*(1.-.6*uMirror)*(1.-.72*vIn*step(vIn,.99))*mix(.75,1.25,uOpen)+vec3(.010,.014,.045)*edge;
+ if(vIn>1.5) c=mix(c,vec3(1.25,1.45,2.10)*(.8+.2*sin(uT*.9+vQ.x)),uStars*uStars*.9);
  // the lanterns below warm the feet
  c+=vec3(.30,.105,.022)*uGlow*exp(-abs(vW.y)*.085)*(.35+.65*clamp(-N.x*.6+N.z*.5+.4,0.,1.))*.55;
  c=mist(c,vW);
@@ -98,12 +100,12 @@ void main(){ vec3 N=normalize(vN),V=normalize(cameraPosition-vW); if(dot(N,V)<0.
  gl_FragColor=vec4(mist(c,vW),1.); }`}
 // Light of the lamps: the glow in the air, its long trace in the wet ground, and the pool under each bearer.
 const LIGHT = ROAD + `attribute vec3 iLamp; varying vec2 v; varying float vD,vK; varying vec3 vW;`
-const lightFrag = body => AIR + `uniform float uGlow,uRound; varying vec2 v; varying float vD,vK; varying vec3 vW; void main(){ float r=dot(v,v); if(r>1.&&uRound>.5)discard; float a; ${body} vec3 m=mist(vec3(1.),vW)-mist(vec3(0.),vW); gl_FragColor=vec4(vec3(1.,.44,.115)*a*uGlow*vK*mix(1.,clamp(m.x,0.,1.),.75),1.); }`
-export const HALO = {vertex: LIGHT + `void main(){ v=position.xy; vec2 f; vec3 w=stand(swing(iLamp,stride()),way(iWho.x-uWalk),f); vW=w; vec4 e=viewMatrix*vec4(w,1.); vD=-e.z; float s=1.1+vD*.0062; vK=1.; e.xy+=position.xy*s; e.z+=.5; gl_Position=projectionMatrix*e; }`,
+const lightFrag = body => AIR + `uniform float uGlow,uRound; varying vec2 v; varying float vD,vK; varying vec3 vW; void main(){ float r=dot(v,v); if(r>1.&&uRound>.5)discard; float a; ${body} vec3 m=mist(vec3(1.),vW)-mist(vec3(0.),vW); gl_FragColor=vec4(vec3(1.,.44,.115)*a*uGlow*vK*mix(1.,clamp(m.x,0.,1.),.42),1.); }`
+export const HALO = {vertex: LIGHT + `void main(){ v=position.xy; vec2 f; vec3 w=stand(swing(iLamp,stride()),way(iWho.x-uWalk),f); vW=w; vec4 e=viewMatrix*vec4(w,1.); vD=-e.z; float s=1.1+vD*.0062; vK=answer(iWho.x-uWalk); e.xy+=position.xy*s; e.z+=.5; gl_Position=projectionMatrix*e; }`,
   fragment: lightFrag("float q=1.-r; a=q*q*q*.16+exp(-r*mix(90.,26.,clamp(vD/260.,0.,1.)))*mix(.0,2.6,smoothstep(70.,240.,vD));")}
-export const TRACE = {vertex: LIGHT + `void main(){ v=position.xy; vec2 f; vec3 w=stand(swing(iLamp,stride()),way(iWho.x-uWalk),f); w.y*=-(1.35+1.25*position.y); vW=w; vec4 e=viewMatrix*vec4(w,1.); vD=-e.z; vK=1.; e.x+=position.x*(1.5+vD*.006); gl_Position=projectionMatrix*e; }`,
-  fragment: lightFrag("float q=1.-v.x*v.x, up=v.y+.28, l=(1.-v.y*v.y)*exp(-up*up*3.2); a=q*q*exp(-v.x*v.x*5.)*l*1.1*(.62+.38*noise(vec2(vW.x*.4,vW.y*2.6+uT*.5)));")}
-export const POOL = {vertex: LIGHT + `void main(){ v=position.xy; vec2 f; vec3 l=iLamp; l.y=0.; vec3 w=stand(l+vec3(position.x*9.,0.,position.y*9.),way(iWho.x-uWalk),f); w.y=.03; vW=w; vD=distance(w,cameraPosition); vK=1.; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
+export const TRACE = {vertex: LIGHT + `void main(){ v=position.xy; vec2 f; vec3 w=stand(swing(iLamp,stride()),way(iWho.x-uWalk),f); w.y*=-(1.35+1.25*position.y); vW=w; vec4 e=viewMatrix*vec4(w,1.); vD=-e.z; vK=answer(iWho.x-uWalk); e.x+=position.x*(1.5+vD*.006); gl_Position=projectionMatrix*e; }`,
+  fragment: lightFrag("float x=v.x+.55*(noise(vec2(vW.y*3.4,uT*.7+vW.x))-.5), q=max(0.,1.-x*x), up=v.y+.28, l=(1.-v.y*v.y)*exp(-up*up*mix(1.1,3.2,step(0.,up))); a=q*q*exp(-x*x*5.)*(1.-v.x*v.x)*l*1.1*(.62+.38*noise(vec2(vW.x*.4,vW.y*2.6+uT*.5)));")}
+export const POOL = {vertex: LIGHT + `void main(){ v=position.xy; vec2 f; vec3 l=iLamp; l.y=0.; vec3 w=stand(l+vec3(position.x*9.,0.,position.y*9.),way(iWho.x-uWalk),f); w.y=.03; vW=w; vD=distance(w,cameraPosition); vK=answer(iWho.x-uWalk); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
   fragment: lightFrag("float q=1.-r; a=q*q*exp(-r*5.5)*.15*(.6+.8*noise(vW.xz*vec2(.5,.9)));")}
 export const VEIL = {vertex: `attribute vec4 iVeil; varying vec2 v; varying vec3 vW; varying float vS; void main(){ v=position.xy; vS=iVeil.w; vec3 w=vec3(position.x*iVeil.x,iVeil.y*(position.y+.55),iVeil.z); vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
   fragment: AIR + `varying vec2 v; varying vec3 vW; varying float vS;
