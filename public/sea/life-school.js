@@ -105,7 +105,7 @@ export function createSchool(ctx, {count, dims, clear, size, spec, skin, gait, s
   const stood = V3(), race = V3(), flow = V3(), goal = V3(); let called = false, lost = 0, carry = 0 // where the lead stood, how the lens travels, how their place in the picture travels, and where it was
   const bear = by => { now.add(by); for (const q of trail) q.add(by) }
   // is any of them in the picture, or within three metres of its edge? The nose goes some metres before the trail
-  const seen = () => { for (let i = 0; i < 14; i += 2) { before(trail[i], mid2); if (!i) mid2.addScaledVector(off.copy(F).applyQuaternion(back), 4); if (mid2.z < -1 && mid2.z > -62 && Math.abs(mid2.x) < 3 - mid2.z * tx && Math.abs(mid2.y) < 3 - mid2.z * ty) return true } return false }
+  const seen = () => { if (trail.length < 14) return false; for (let i = 0; i < 14; i += 2) { before(trail[i], mid2); if (!i) mid2.addScaledVector(off.copy(F).applyQuaternion(back), 4); if (mid2.z < -1 && mid2.z > -62 && Math.abs(mid2.x) < 3 - mid2.z * tx && Math.abs(mid2.y) < 3 - mid2.z * ty) return true } return false }
   // Called, they are in the picture. Out of sight they are set down just past its edge, on the side the lead goes to, and pour in; then their place
   // is held to the middle of the picture, 11 to 17 m off, and they keep up with it however the lens turns and travels.
   const keepIn = ({lead}, want, dt, leave) => {
@@ -145,7 +145,7 @@ export function createSchool(ctx, {count, dims, clear, size, spec, skin, gait, s
       here = here === null ? (inside ? 1 : 0) : Math.min(1, Math.max(0, here + (inside ? dt / 3 : -dt / (this.hurry ? 5 : 11))))
       // the music gives the cue: it gathers into a figure before a phrase and is let go on the downbeat
       // once in a while one school, and only one, draws together into a single great shape for a breath, then is a school again
-      if (here === 0 && t - age > 512 && !seen()) { age = Math.floor(t / 512) * 512; u.uWave.value.x = -99 }
+      if ((here === 0 && t - age > 512 || t - age > 3600) && !seen()) { age = Math.floor(t / 512) * 512; u.uWave.value.x = -99 }
       since += dt
       if (!stage.always) { if (form === 0) { if (here > .95 && t > stage.free && !stage.who && (m.gather > .3 || (t > stage.free + 25 && m.hush < .5))) { stage.who = object; form = forms[turn++ % forms.length]; since = 0 } }
         else if (since > 11 || (since > 5 && m.release > .3) || !inside) { form = 0; since = 0; stage.who = null; stage.free = t + 30 + 25 * random() } }

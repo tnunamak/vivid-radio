@@ -18,7 +18,7 @@ const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 
 /** The part of a picture of w by h dots in which the kept half lies, [x, y, w, h]. n: as the eye sees it; reach: how far beyond the mirror a dot may still look, as a slope. */
 export function keptBox(n, view, w, h, reach, out = []) {
-  let lo = 1, hi = -1; for (const y of [-view.y, view.y]) { const x = (n.z - reach - n.y * y) / (n.x * view.x); if (n.x > 0) { lo = Math.min(lo, x); hi = 1 } else { hi = Math.max(hi, x); lo = -1 } } // the mirror is a line across the picture, leaning a little when the eye looks up or down
+  let lo = 1, hi = -1; for (const y of [-view.y, view.y]) { const x = (n.z - reach - n.y * y) / (n.x * view.x); if (!Number.isFinite(x)) { lo = -1; hi = 1 } else if (n.x > 0) { lo = Math.min(lo, x); hi = 1 } else { hi = Math.max(hi, x); lo = -1 } } // the mirror is a line across the picture, leaning a little when the eye looks up or down
   const a = Math.max(0, Math.floor((lo * .5 + .5) * w) - 2), b = Math.min(w, Math.ceil((hi * .5 + .5) * w) + 2); out[0] = a; out[1] = 0; out[2] = Math.max(1, b - a); out[3] = h; return out
 }
 

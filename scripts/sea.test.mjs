@@ -1356,5 +1356,7 @@ test("the far rests in a dark water and keeps its light in a white one", async (
   const water = createWater(), table = water.uniforms.uTable.value, sum = v => v.x + v.y + v.z, plain = a => a[0] + a[1] + a[2]
   names.forEach((name, m) => { const at = r => table[m * COUNT + row(r)], white = MEDIA[name].far[2] > .9
     for (const r of ["wall", "crest", "heart"]) { const share = sum(at(r)) / plain(MEDIA[name][r]); assert.ok(white ? share > .95 : m === 0 || share < .55, `${name} ${r} ${share}`) }
-    assert.ok(at("air").y > MEDIA[name].air[1] + .5, "what is near stays clear, what is far goes into mist") })
+    const haze = (x, y, L) => 1 - Math.exp(-((x * L * 1.25) ** y)), now = L => haze(at("air").x, at("air").y, L), plainly = L => haze(MEDIA[name].air[0], MEDIA[name].air[1], L)
+    assert.ok(now(12) < plainly(12) * .6, "what is near stays clear"); assert.ok(now(90) > .97, "what is far goes into mist")
+    assert.ok(now(42) < plainly(42) + .06, `a chandelier, a staircase, a cup as big as a house stand 42 m away and must be seen: ${now(42)} ${plainly(42)}`) })
 })

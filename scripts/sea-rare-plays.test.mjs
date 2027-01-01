@@ -72,3 +72,10 @@ test("Glass: fast snares never make the whole picture flicker, two strokes a sec
   const b = bench(createGlass), u = b.it.uniforms.uGlassSnare; for (let n = 0; n < 120; n++) b.step({}); let was = 0, up = false, strokes = 0
   for (let n = 0; n < 600; n++) { b.step({hitSnare: n % 10 ? 0 : 1}); const more = u.value > was + 1e-4; if (more && !up) strokes++; if (more || u.value < was - 1e-4) up = more; was = u.value } assert.ok(strokes > 8 && strokes <= 20, `${strokes} in ten seconds of six snares a second`)
 })
+
+test("Glass: a ghost note before every accent, and a quick kick, still give no more than two strokes a second", () => {
+  const b = bench(createGlass), u = b.it.uniforms, rises = {uGlassSnare: 0, uGlassBeat: 0}, was = {uGlassSnare: [0, false], uGlassBeat: [0, false]}
+  for (let n = 0; n < 1200; n++) { b.step({beat: n % 26 === 0, hitKick: n % 26 ? 0 : 1, hitSnare: n % 34 === 0 ? .36 : n % 34 === 3 ? .9 : 0})
+    for (const k in was) { const v = u[k].value, up = v > was[k][0] + 1e-3; if (up && !was[k][1]) rises[k]++; was[k] = [v, up] } }
+  for (const k in rises) assert.ok(rises[k] >= 15 && rises[k] <= 41, `${k} ${rises[k]} strokes in 20 s`)
+})
