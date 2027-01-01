@@ -6,13 +6,13 @@ export const about = {name: "mountain", says: "a small person lets one paper lan
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const MANY = 2800, BOW = 1.12
 
-export function create({THREE, random, width, height}) {
+export function* create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), .2, 120), owned = []
   const u = Object.fromEntries(Object.entries({uBow: BOW, uBreath: 0, uPivot: V3(...PIVOT), uMoon: 1, uLit: 0, uGlowAt: new THREE.Vector2(.3, .8), uAspect: 1, uClimb: -2, uWarm: 0, uLamp: 0, uTime: 0, uPalm: 0, uNear: 0, uLift: 0, uEye: V3(), uLampAt: V3(), uPalmAt: V3(TERRACE[0], TERRACE[1] + .55, TERRACE[2] + .1), uPool: [V3(), V3(), V3()], uPoolLight: [0, 0, 0], uBroad: 1, uWay: 0, uCloud: 1, uGone: 0, uSize: .062, uPixel: .002, uGlow: 1, uLampSize: .1, uLampGlow: 0, uManAt: V3(-.10, TERRACE[1], TERRACE[2] + .16), uManSize: .27, uArms: 0, uManLight: 0}).map(([k, value]) => [k, {value}]))
   const add = (geometry, vertexShader, fragmentShader, order, more = {}) => {
     const light = more.light ?? false, material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, defines: more.defines ?? {}, side: more.side ?? THREE.FrontSide, transparent: light, depthTest: more.test ?? true, depthWrite: !light, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {}), extensions: {derivatives: true}})
     const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
-  const solid = figure(THREE, random); add(solid.hands, S.STONE_VERT, S.STONE_FRAG, 1); add(solid.head, S.STONE_VERT, S.STONE_FRAG, 2, {defines: {HEAD: 1}}); add(solid.body, S.STONE_VERT, S.STONE_FRAG, 3)
+  const solid = yield* figure(THREE, random); yield "pines"; add(solid.hands, S.STONE_VERT, S.STONE_FRAG, 1); add(solid.head, S.STONE_VERT, S.STONE_FRAG, 2, {defines: {HEAD: 1}}); add(solid.body, S.STONE_VERT, S.STONE_FRAG, 3)
   const pines = new THREE.InstancedBufferGeometry(); pines.setAttribute("position", new THREE.Float32BufferAttribute(solid.pine.at, 3)); pines.setIndex(solid.pine.ix); pines.setAttribute("root", new THREE.InstancedBufferAttribute(solid.roots, 4)); pines.instanceCount = solid.roots.length / 4; add(pines, S.PINE_VERT, S.PINE_FRAG, 1, {side: THREE.DoubleSide})
   const quad = new THREE.PlaneGeometry(2, 2); add(quad, S.SKY_VERT, S.SKY_FRAG, 4)
   const many = new THREE.InstancedBufferGeometry(), a = new Float32Array(MANY * 4); many.index = quad.index; many.setAttribute("position", quad.attributes.position)

@@ -37,31 +37,31 @@ const MOTE_VERT = `attribute vec3 aSeed; uniform vec3 uLamp; uniform float uT,uO
 const MOTE_FRAG = `varying float vA; void main(){float a=max(0.,1.-length(gl_PointCoord-.5)*2.);gl_FragColor=vec4(vec3(1.,.62,.28)*a*vA*.9,1.);}`
 const STAR_VERT = `attribute float aSize; attribute vec4 aTint; attribute float aLit; uniform float uTall; varying vec3 vC; varying float vS; void main(){vec4 v=viewMatrix*vec4(position,1.);v.xyz*=1.-aTint.w*1.05/length(v.xyz);gl_Position=projectionMatrix*v;vS=aSize;gl_PointSize=uTall*aSize;vC=aTint.xyz*aLit;}`
 const STAR_FRAG = `varying vec3 vC; void main(){vec2 p=(gl_PointCoord-.5)*2.;float r=length(p),e=max(0.,1.-r);gl_FragColor=vec4(vC*(exp(-r*r*190.)*2.6+exp(-r*9.)*.22*e+(exp(-abs(p.x)*60.-abs(p.y)*6.)+exp(-abs(p.y)*60.-abs(p.x)*6.))*.20*e),1.);}`
-export function create({THREE, quality, random, seed, width, height}) {
+export function* create({THREE, quality, random, seed, width, height}) {
   const detail = Math.max(.5, Math.min(1, quality?.detail ?? .7)), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(62, width / Math.max(1, height), 9, 3400), made = [], V3 = THREE.Vector3
   const u = {uT: {value: 0}, uFront: {value: -.2}, uOpen: {value: 0}, uFire: {value: 0}, uSeed: {value: seed % 97}, uLamp: {value: new V3()}, uLow: {value: 0}, uTall: {value: height}, uShell: {value: new THREE.Matrix3()}, uLean: {value: .16}, uSlit: {value: 0}, uEbb: {value: 0}}
   const mesh = (g, vertexShader, fragmentShader, {own = {}, parent = scene, order = 0, ...more} = {}) => { const m = new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader, fragmentShader, ...more}), x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; parent.add(x); made.push(g, m); return x }
   const dome = mesh(new THREE.SphereGeometry(3000, 32, 20), `varying vec3 vO; void main(){vO=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`, SKY, {side: THREE.BackSide, depthWrite: false, order: 2})
-  const hill = createHill({THREE, scene, u, detail}); u.uLamp.value.copy(hill.lampAt)
+  yield; const hill = yield* createHill({THREE, scene, u, detail}); u.uLamp.value.copy(hill.lampAt)
   const machine = new THREE.Group(); scene.add(machine); machine.visible = false // nothing of it is there until the light finds it
   // --- the rings ---
   const HUB = new V3(95, 345, -1150), rings = []
-  const ring = ({at, turn, late = 0, haze = .00052, speed, leanSpeed = 0, count, ...g}) => { const frame = new THREE.Group(); frame.position.copy(at); frame.quaternion.copy(turn); machine.add(frame)
-    const body = mesh(ringGeometry(THREE, g), BODY_VERT, RING_FRAG, {parent: frame, side: THREE.DoubleSide, own: {uCount: {value: count}, uArc: {value: Math.PI * 2 * g.radius / count}, uLate: {value: late}, uHaze: {value: haze}, uNear: {value: 1}}}); const r = {frame, body, speed, home: turn.clone(), leanSpeed, swing: 0}; rings.push(r); return r }
+  function* ring({at, turn, late = 0, haze = .00052, speed, leanSpeed = 0, count, ...g}) { const frame = new THREE.Group(); frame.position.copy(at); frame.quaternion.copy(turn); machine.add(frame)
+    const body = mesh(yield* ringGeometry(THREE, g), BODY_VERT, RING_FRAG, {parent: frame, side: THREE.DoubleSide, own: {uCount: {value: count}, uArc: {value: Math.PI * 2 * g.radius / count}, uLate: {value: late}, uHaze: {value: haze}, uNear: {value: 1}}}); const r = {frame, body, speed, home: turn.clone(), leanSpeed, swing: 0}; rings.push(r); return r }
   // The road of brass: the circle through three places, a far foot behind the observatory, a height, and a place nearly over us.
   const A = new V3(-120, -6, -980), B = new V3(-10, 178, -470), C = new V3(38, 152, -150), ab = B.clone().sub(A), ac = C.clone().sub(A), nn = ab.clone().cross(ac), centre = nn.clone().cross(ab).multiplyScalar(ac.lengthSq()).add(ac.clone().cross(nn).multiplyScalar(ab.lengthSq())).divideScalar(2 * nn.lengthSq()).add(A), axis = nn.clone().normalize(), ex = A.clone().sub(centre).normalize()
   const R = A.distanceTo(centre), face = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, axis.clone().cross(ex), axis)), roadCount = Math.round(Math.PI * 2 * R / 7.2 / 10) * 10
-  const road = ring({at: centre, turn: face, radius: R, tall: 46, deep: 9, segments: Math.round(420 * detail), teeth: roadCount, tooth: 4.2, count: roadCount, speed: .0022, haze: .00042}); road.body.renderOrder = -1 // near things first, the sky last: what is hidden costs nothing
+  const road = yield* ring({at: centre, turn: face, radius: R, tall: 46, deep: 9, segments: Math.round(420 * detail), teeth: roadCount, tooth: 4.2, count: roadCount, speed: .0022, haze: .00042}); road.body.renderOrder = -1 // near things first, the sky last: what is hidden costs nothing
   const q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)), seg = Math.round(190 * detail)
-  ring({at: HUB, turn: q(1.15, .32, 0), radius: 250, tall: 9, deep: 34, segments: seg, teeth: 150, tooth: 7, onRim: true, count: 300, speed: -.060, late: .03, leanSpeed: .075})
-  ring({at: HUB, turn: q(.35, .95, 0), radius: 345, tall: 36, deep: 10, segments: seg, teeth: 0, count: 360, speed: .042, late: .05, leanSpeed: -.055})
-  ring({at: HUB, turn: q(1.32, -.42, 0), radius: 450, tall: 12, deep: 46, segments: seg, teeth: 240, tooth: 8, onRim: true, count: 400, speed: .028, late: .01, leanSpeed: .042})
-  ring({at: HUB, turn: q(.25, -.80, 0), radius: 590, tall: 60, deep: 14, segments: seg, teeth: 300, tooth: 7, count: 480, speed: -.020, late: .07, haze: .0006, leanSpeed: .032})
-  ring({at: new V3(-60, 420, -1900), turn: q(1.02, .22, 0), radius: 900, tall: 22, deep: 52, segments: seg, teeth: 0, count: 480, speed: .012, late: .09, haze: .00074, leanSpeed: .024})
-  // --- copies: arms and small rods, toothed wheels, balls ---
+  yield* ring({at: HUB, turn: q(1.15, .32, 0), radius: 250, tall: 9, deep: 34, segments: seg, teeth: 150, tooth: 7, onRim: true, count: 300, speed: -.060, late: .03, leanSpeed: .075})
+  yield* ring({at: HUB, turn: q(.35, .95, 0), radius: 345, tall: 36, deep: 10, segments: seg, teeth: 0, count: 360, speed: .042, late: .05, leanSpeed: -.055})
+  yield* ring({at: HUB, turn: q(1.32, -.42, 0), radius: 450, tall: 12, deep: 46, segments: seg, teeth: 240, tooth: 8, onRim: true, count: 400, speed: .028, late: .01, leanSpeed: .042})
+  yield* ring({at: HUB, turn: q(.25, -.80, 0), radius: 590, tall: 60, deep: 14, segments: seg, teeth: 300, tooth: 7, count: 480, speed: -.020, late: .07, haze: .0006, leanSpeed: .032})
+  yield* ring({at: new V3(-60, 420, -1900), turn: q(1.02, .22, 0), radius: 900, tall: 22, deep: 52, segments: seg, teeth: 0, count: 480, speed: .012, late: .09, haze: .00074, leanSpeed: .024})
+  yield "rings" // --- copies: arms and small rods, toothed wheels, balls ---
   const copies = (g, n, moons) => { g.setAttribute("aMoon", new THREE.InstancedBufferAttribute(new Float32Array(moons), 1)); const m = new THREE.ShaderMaterial({uniforms: u, vertexShader: PART_VERT, fragmentShader: PART_FRAG}), x = new THREE.InstancedMesh(g, m, n); x.frustumCulled = false; machine.add(x); made.push(g, m, x); return x }
-  const MOONS = 6, rods = copies(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).rotateZ(Math.PI / 2).translate(.5, 0, 0), 4 + MOONS, new Array(4 + MOONS).fill(0)), wheels = copies(wheelGeometry(THREE, 22), 6 + MOONS, new Array(6 + MOONS).fill(0)), balls = copies(new THREE.SphereGeometry(1, 24, 16), 1 + 4 + MOONS, [0, 0, 0, 0, 0, ...new Array(MOONS).fill(1)])
-  // --- the worlds ---
+  yield; const MOONS = 6, rods = copies(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).rotateZ(Math.PI / 2).translate(.5, 0, 0), 4 + MOONS, new Array(4 + MOONS).fill(0)); yield "copies"; const wheels = copies(wheelGeometry(THREE, 22), 6 + MOONS, new Array(6 + MOONS).fill(0)); yield "copies"; const balls = copies(new THREE.SphereGeometry(1, 24, 16), 1 + 4 + MOONS, [0, 0, 0, 0, 0, ...new Array(MOONS).fill(1)])
+  yield "copies" // --- the worlds ---
   const worlds = [
     {kind: 0, size: 25, at: [-45, 99, -192], go: [1, .15, 0], slow: .25, fast: 5.2, spin: .035, light: [.36, -.88, .14], rod: 3.0, haze: .00012, star: .050, tint: [1.0, .80, .55]},
     {kind: 3, size: 40, at: [150, 330, -760], go: [-1, .25, .1], slow: .9, fast: 4.2, spin: .06, light: [-.55, -.74, .30], rod: 3.6, haze: .00030, star: .040, tint: [1, .88, .66]},

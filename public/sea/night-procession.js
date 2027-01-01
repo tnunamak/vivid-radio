@@ -8,19 +8,19 @@ const clamp = x => x > 0 ? x < 1 ? x : 1 : 0, mix = (a, b, k) => a + (b - a) * k
 const GIANTS = [[36, -138, -.80, .60, 2.4, 1, 8.5], [-64, -238, -.10, .99, 2.2, .62, 5], [52, -335, .62, .78, 2.5, .8, 3.5], [-150, -470, .5, .87, 2.45, .6, 7],
   [112, -660, -.45, .89, 2.7, .7, 2.5], [-38, -800, .3, .95, 2.6, .5, 5], [-215, -700, .6, .8, 2.7, .6, 3], [235, -860, -.6, .8, 2.8, .7, 6], [160, -300, -.8, .6, 2.4, .7, 4], [-175, -340, .8, .6, 2.5, .8, 6]]
 const FINE = 3, EVERY = 8.5
-export function create({THREE, random, seed, width, height}) {
+export function* create({THREE, random, seed, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(55, width / Math.max(1, height), .5, 3000), made = [], keep = x => (made.push(x), x)
-  const line = road(THREE); keep(line.map)
+  const line = yield* road(THREE); keep(line.map)
   const u = {}; for (const [k, v] of Object.entries({uT: 0, uOpen: 0, uSeed: seed % 97 * .013, uSince: 0, uBow: 0, uFront: -900, uStars: 0, uGlow: 1, uRound: 1, uWalk: 0, uPace: 1, uRoad: line.map, uLong: new THREE.Vector2(line.long, line.size)})) u[k] = {value: v}
   // Everything keeps the order of the list below: first the world in the wet ground, then the ground, then the world.
   const material = (text, more = {}, own = {}) => keep(new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader: text.vertex, fragmentShader: text.fragment, transparent: true, blending: THREE.NoBlending, toneMapped: false, ...more}))
   let order = 0; const add = (geo, mat) => { const m = new THREE.Mesh(keep(geo), mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order++; scene.add(m); return m }
   const many = (geo, count, sets) => { geo.instanceCount = count; for (const [k, n, data] of sets) geo.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(data), n)); return geo }
   const crowd = (geo, list) => many(geo, list.length, [["iPut", 4, list.flatMap(g => { const l = Math.hypot(g[2], g[3]); return [g[0], g[1], g[2] / l, g[3] / l] })], ["iHow", 4, list.flatMap(g => [g[4], g[5], g[6], g[7]])]])
-  const giants = GIANTS.map(g => [...g, random()]), rough = giantGeometry(THREE, random, false), fine = giantGeometry(THREE, random, true)
+  const giants = GIANTS.map(g => [...g, random()]), rough = yield* giantGeometry(THREE, random, false), fine = yield* giantGeometry(THREE, random, true)
   const all = new THREE.InstancedBufferGeometry(); all.index = rough.index; for (const k of ["position", "normal", "way"]) all.setAttribute(k, rough.attributes[k])
   // Who walks: mostly cloaked figures, now and then a heron, now and then a house.
-  const walkers = []; for (let i = 0, s = 190; s < line.long - 30; i++) { const kind = i % 9 === 4 ? 2 : i % 5 === 2 ? 3 : random() < .3 ? 1 : 0; walkers.push({kind, s, side: (random() - .5) * 1.6, size: kind === 2 ? 1.05 : .88 + random() * .34, seed: random()}); s += EVERY * (.85 + random() * .3) }
+  yield; const walkers = []; for (let i = 0, s = 190; s < line.long - 30; i++) { const kind = i % 9 === 4 ? 2 : i % 5 === 2 ? 3 : random() < .3 ? 1 : 0; walkers.push({kind, s, side: (random() - .5) * 1.6, size: kind === 2 ? 1.05 : .88 + random() * .34, seed: random()}); s += EVERY * (.85 + random() * .3) }
   const who = list => ["iWho", 4, list.flatMap(w => [w.s, w.side, w.size, w.seed])], lights = [who(walkers), ["iLamp", 3, walkers.flatMap(w => lampOf(KINDS[w.kind]))]]
   const card = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g }
   const shine = {blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide}
@@ -31,7 +31,7 @@ export function create({THREE, random, seed, width, height}) {
   add(many(card(), walkers.length, lights), material(POOL, {...shine, depthTest: false}))
   add(crowd(fine, giants.slice(0, FINE)), material(GIANT, {}, {uMirror: {value: 0}})); add(crowd(rough, giants.slice(FINE)), material(GIANT, {}, {uMirror: {value: 0}}))
   const near = w => w.s < 620
-  KINDS.forEach((k, i) => { for (const close of [true, false]) { const list = walkers.filter(w => w.kind === i && near(w) === close && w.s < 1150); if (list.length) add(many(bearerGeometry(THREE, k, close), list.length, [who(list)]), material(BEARER, {side: THREE.DoubleSide}, {uLamp: {value: new THREE.Vector3(...lampOf(k))}})) } })
+  yield; for (const [i, k] of KINDS.entries()) for (const close of [true, false]) { const list = walkers.filter(w => w.kind === i && near(w) === close && w.s < 1150); if (list.length) add(many(yield* bearerGeometry(THREE, k, close), list.length, [who(list)]), material(BEARER, {side: THREE.DoubleSide}, {uLamp: {value: new THREE.Vector3(...lampOf(k))}})) }
   add(many(card(), 4, [["iVeil", 4, [1400, 90, -760, .9, 900, 74, -420, .55, 600, 58, -275, .2, 420, 40, -183, .7]]]), material(VEIL, {blending: THREE.NormalBlending, depthWrite: false, side: THREE.DoubleSide}))
   add(many(card(), walkers.length, lights), material(HALO, shine))
   const aim = new THREE.Vector3(); let age = 0, walk = 0, pace = .8, since = 0, free = false, build = 0, hold = 0, glow = .9, wide = 0
