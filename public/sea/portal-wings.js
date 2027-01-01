@@ -43,7 +43,7 @@ void main(){
   if(uPlay<.5&&vOut<.5&&uDark<.5)c=mix(vec3(1.3,1.28,1.3),c,.42+.3*step(.86,h));
   float through_=max(dot(-N,sunDir()),0.); vec3 col;
   if(vOut>.5){uSide=0; col=seaLight(c,N,-rd,vP,.9,1.); col+=c*.55*exp(-max(dot(vP-uGateAt,uGate[2]),0.)*.12); col=through(0,col,rd,D*.8);}
-  else{col=roomLit(c,N,rd,1.,1.,thin)+c*vec3(1.,.9,.7)*through_*.9*thin+c*.45; col+=uDark*(c+vec3(.05,.10,.18))*thin*(.9+.8*uRoomPulse); col=roomSeen(col,rd,D*mix(1.,.8,vC.w)); if(uWorld<.5)col=toRoom(col,rd,gateHit(rd));}
+  else{col=roomLit(c,N,rd,1.,1.,thin)+c*vec3(1.,.9,.7)*through_*.9*thin+c*mix(.45,.16,uPlay); col+=uDark*(c+vec3(.05,.10,.18))*thin*(.9+.8*uRoomPulse); col=roomSeen(col,rd,D*mix(1.,.8,vC.w)); if(uWorld<.5)col=toRoom(col,rd,gateHit(rd));}
   gl_FragColor=vec4(col,1.);
 }`
 export function createWings(ctx, gate, own, head) {
