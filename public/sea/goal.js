@@ -10,7 +10,7 @@ const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, 
 const part = (a, b) => { const x = Math.sin(a * 12.9898 + b * 78.233 + 1.7) * 43758.5453; return x - Math.floor(x) }
 export const FAR = {ride: 335, swim: 410}, FINE = 290, NEAR = 205, SCALE = 1.4, GONE = {ride: 3, swim: 14}, LOST = 620 // how far off the next one stands; from where it is fine; from where its small things grow; seconds unseen until another takes its place, and the distance from which it does so at once
 const SILK = [[.92, .16, .50], [.10, .62, .66], [.42, .20, 1.0], [.95, .55, .16], [.16, .38, .98], [.45, .70, .20]] // what shines through its husks. Never the red of the lead
-export const SHOWN = KINDS.filter(k => k !== "city"), STAY = 12, EVE = 36 // the city looked like a grey mass from afar; seconds it stays after somebody let go; seconds before the great moment in which it rises
+export const SHOWN = KINDS.filter(k => k !== "city"), STAY = 12 // the city looked like a grey mass from afar; seconds it stays after somebody let go
 const ID = 6e11, CELL = 18, REACH = 20
 
 /** In what order one meets them: every kind once before any comes again, and never the same twice running. */
@@ -92,16 +92,16 @@ export function create(ctx) {
         lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); ball.center.copy(at); ball.radius = it.size * .55; seen = inLens() && own.uRise.value > 0; unseen = seen ? 0 : unseen + dt
         if (!arrived && (d < it.glow + 16 || d < it.size * .8 && it.bones?.(...v.copy(P).sub(at).applyQuaternion(back).divideScalar(SCALE).toArray(), own.uOpen.value) < 7)) { arrived = 1; water.goal.arrived = true; wave = 0 }
       }
-      // It competes with the jellyfish and fills the quiet. So it stands for whoever swims there, and round the song's great moment; else the distance is empty.
-      const near = momentOf(water.arc, water.cues, frame.t); steered = (water.free ?? 0) > .3 ? 0 : steered + dt
-      const due = always || steered < STAY || !!it && d < it.size * 1.5 || !other && !!near && near.in < EVE && near.in > -near.hold - 6 && (water.arc ? true : near.size > .8)
+      // It competes with the jellyfish and fills the quiet. So it stands for whoever swims there, and else the distance is empty. On a ride by itself the great moment belongs to the fall and to the other worlds: with the goal in their place it was weaker.
+      steered = (water.free ?? 0) > .3 ? 0 : steered + dt
+      const due = always || steered < STAY || !!it && d < it.size * 1.5
       // another one: nobody sees this one any more, or it lies far behind
       const left = !it || due && quiet && unseen > (arrived && d > 60 ? 1.5 : fast ? GONE.swim : GONE.ride) && d > (arrived ? 60 : 110) || due && quiet && d > LOST
       if (left && next?.far && quiet) { if (next.tries.length < 10) seek(next, frame); else settle(frame) } else if (!left && next) next.tries.length = 0
       if (!it) return
       hue(1 - Math.exp(-dt / 2)); own.uRise.value = clamp(own.uRise.value + (due ? dt / 4 : -dt / 6))
       // The moment. From 25 s before it asks to be the picture of it, if it stands well in view; whoever is told no only glows along
-      const m = momentOf(water.arc, water.cues, frame.t), ours = water.arc?.claim ? !other && !!m && m.in < 30 && m.in > -m.hold && !!water.arc.claim("goal", own.uRise.value < 1 || !quiet ? 0 : Math.max(water.arc.winner?.name === "goal" ? .1 : 0, fit()), spot) : fit() > .25
+      const m = momentOf(water.arc, water.cues, frame.t), ours = water.arc?.claim ? !other && steered < STAY && !!m && m.in < 30 && m.in > -m.hold && !!water.arc.claim("goal", own.uRise.value < 1 || !quiet ? 0 : Math.max(water.arc.winner?.name === "goal" ? .1 : 0, fit()), spot) : fit() > .25
       const on = m && m.in <= 0 && m.in > -m.hold ? clamp(.4 + .6 * m.size) * (ours ? 1 : .35) : 0; if (on && !was) wave = 0; was = on > 0; wave += dt * 34
       burst += (on - burst) * Math.min(1, dt * (on > burst ? 2.4 : .5)); loud += ((water.loud ?? music.level ?? .5) - loud) * Math.min(1, dt * .5)
       const open = Math.max(arrived, burst * .8), u = own.uOpen; u.value += clamp(open - u.value, -dt * .06, dt * .22) // as slow as something that high has to be

@@ -23,7 +23,7 @@ async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, r
       if (real && n % 6 === 0) (log.film ??= []).push({t, state: s, winner: water.arc.winner?.name ?? null, exposure: post.grade.uExposure.value, vignette: post.grade.uVignette.value, fov: sea.camera.fov, wide: water.arc.wide})
       if (n % 30 === 0) { sea.draw(); await pause() }
     }
-    log.asked = water.arc?.asked.filter(a => a.name === "trial"); // the far goal asks too
+    log.asked = water.arc?.asked?.filter(a => a.name === "trial"); // the far goal asks too
      log.after = {match: water.match, sky: scene.children[0].visible, sheet: sheet().visible, hooked: scene.onBeforeRender === before.hook, apart: post.grade.uApart.value, was: before.grade.uApart}
   } catch (e) { log.error = e } finally { TEST.at = null; WORLDS.splice(0, 9, ...kept); sea.dispose(); console.warn = warn; console.error = error }
   if (log.error) throw log.error; return log
