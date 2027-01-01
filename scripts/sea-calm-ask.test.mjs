@@ -26,7 +26,7 @@ test("the water waits for whoever still thinks: the start stays with the lead, a
 })
 
 test("the start goes along with the lead only as far as the whole way and 240 m more are known", async () => {
-  const {by, doors} = pushed(), it = open(10, {doors}); it.run(start(10)); assert.ok(await look(it, 60)); const r = it.match.ready, way = V().copy(r.way), knows = () => assert.ok(it.match.sure >= r.length + 240, `${it.match.sure.toFixed()} m of ${r.length.toFixed()} are known`)
+  const {by, doors} = pushed(), it = open(12, {doors}); it.run(start(12)); assert.ok(await look(it, 60)); const r = it.match.ready, way = V().copy(r.way), knows = () => assert.ok(it.match.sure >= r.length + 240, `${it.match.sure.toFixed()} m of ${r.length.toFixed()} are known`)
   knows(); assert.equal(it.match.ask({seconds: 120}), true); while (it.match.sure < r.length + 240) it.step(); assert.equal(it.match.state, "ready"); knows(); const from = V().copy(r.from), length = r.length; by.copy(way).multiplyScalar(90); it.step(); assert.equal(it.match.state, "ready"); assert.ok(from.distanceTo(V().copy(r.from)) > 80, "the start did not go along"); assert.equal(r.length, length); knows()
   by.setLength(135); it.step(); assert.equal(it.match.state, "looking", "it went further than anybody has looked"); it.sea.dispose()
 })

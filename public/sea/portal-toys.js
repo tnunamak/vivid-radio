@@ -315,7 +315,7 @@ export function createToys(ctx, gate, own, roomGLSL) {
       }
       }
       for (const l of levels) { l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; for (const x of l.b) { x.clearUpdateRanges?.(); x.addUpdateRange?.(0, l.n * 4); x.needsUpdate = true } }
-      wings.lay(through)
+      wings.lay(eye, lens, ball)
     },
     dispose() { table.dispose(); white.dispose(); for (const m of Object.values(materials)) m.dispose(); levels.forEach(l => l.g.dispose()); wings.dispose(); unicorn.dispose() },
   }

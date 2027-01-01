@@ -129,11 +129,11 @@ for (let i = s; i < ship.P.length; i++) ship.P[i] *= 1.4 }
   return {
     object, size: 19, name: "cup",
     step({music: M, t, dt, life}) {
-      const release = M.release ?? 0, hush = M.hush ?? 0, kick = M.hitKick ?? 0, snare = M.hitSnare ?? 0, aside = 1 - .6 * share.uAside.value
-      quick += (M.level - quick) * Math.min(1, dt * 2.4); slow += (M.level - slow) * Math.min(1, dt * .3); loud += (clamp(M.level * 1.3) - loud) * dt * 1.2
+      const number = x => Number.isFinite(x) ? x : 0, release = number(M.release), hush = number(M.hush), kick = number(M.hitKick), snare = number(M.hitSnare), aside = 1 - .6 * share.uAside.value
+      quick += (number(M.level) - quick) * Math.min(1, dt * 2.4); slow += (number(M.level) - slow) * Math.min(1, dt * .3); loud += (clamp(number(M.level) * 1.3) - loud) * dt * 1.2
       // ---- the big moment is known before it comes. A song without a plan shows it by its release alone
-      let ahead = 99, now = 0; for (const c of water.cues ?? []) { const d = c.t - t; if (d > 1e-6) ahead = Math.min(ahead, d); else if (d > -.1 && c.t > last) now = c.size } if (!now && !water.cues?.length && release > .3 && was <= .3) now = .8
-      if (now && big > 5) { big = 0; size = (.65 + .35 * now) * aside; fork = 1; own.uFork.value.y = random(); strike(2.2, .6); if (!still) land(1) } else big += dt
+      let ahead = 99, now = 0; for (const c of water.cues ?? []) { const d = c.t - t; if (d > 1e-6) ahead = Math.min(ahead, d); else if (d > -.1 && c.t > last) now = number(c.size) } if (!now && !water.cues?.length && release > .3 && was <= .3) now = .8
+      if (now && big > 5) { big = 0; size = (.65 + .35 * now) * aside; fork = 1; own.uFork.value.y = random(); strike(2.2, .6); if (!still) falling = true } else big += dt
       last = t; was = release; const draw = ss(1.9, .2, ahead)
       // ---- the storm breathes with the phrase, sinks into the cup before the big moment and stands at its full height only after it
       const usual = clamp(1.3 * (slow - .17) + 1.1 * (quick - slow) + .12 * (life - .4) - .35 * hush, 0, .82), after = big < 6 ? 1 : Math.exp((6 - big) / 4), aim = mix(mix(usual, 1, after * size), usual * .34, draw)
@@ -151,7 +151,7 @@ for (let i = s; i < ship.P.length; i++) ship.P[i] *= 1.4 }
     draw() {
       own.uTick.value = tick; own.uTurn.value = turn; own.uStorm.value = storm; own.uFork.value.x = fork; if (still) return
       const reach = .5 + .5 * loud, lean = LEAN * reach * cup; ride.set(cos(way) * lean, LIFT * reach * cup + lean * 5.4, sin(way) * lean); own.uTap.value = spoon
-      const leapt = big < LONG, x = leapt ? Math.max(0, big < .5 ? 1 - (1 - big / .5) ** 2 : 1 - ((big - .5) / 1.6) ** 2) : 0, small = slosh < .44 ? sin(PI * slosh / .44) * force : 0
+      const leapt = big < LONG, x = leapt ? Math.max(0, big < .5 ? 1 - (1 - big / .5) ** 2 : 1 - ((big - .5) / 1.6) ** 2) : 0, small = slosh < .28 ? sin(PI * slosh / .28) * force : 0
       if (leapt) crown.set(11.5 * size * x, 8 + Math.min(1.7, big), 3.4 * clamp(big / .6), 1.3); else crown.set(4 * small, 9.9, .7 * small, kicks * 2.1)
       const u = clamp(big / LONG), up = leapt ? 4 * u * (1 - u) : 0; toss.set(13 * size * up + (clink < .36 ? 1.5 * sin(PI * clink / .36) : 0), 7 * size * up, leapt ? TAU * ss(.05, .95, u) : 0); own.uFling.value = leapt && big > 0 ? big : 0
     },

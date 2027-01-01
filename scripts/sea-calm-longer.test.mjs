@@ -5,7 +5,7 @@ import {BUDGET, V, open, start, player, look, bring, pushed} from "./sea-calm-ki
 
 test("what a longer ask has not looked through yet lies far ahead, also for a game that sets off in the same step", async () => {
   for (const twice of [false, true]) {
-    const {by, doors} = pushed(), it = open(10, {doors}); it.run(start(10)); assert.ok(await look(it, 60)); const r = it.match.ready, from = V().copy(r.from), way = V().copy(r.way), away = w => it.water.atlas.hidden?.has(w.id) || it.water.atlas.homes?.has(w.id)
+    const {by, doors} = pushed(), it = open(12, {doors}); it.run(start(12)); assert.ok(await look(it, 60)); const r = it.match.ready, from = V().copy(r.from), way = V().copy(r.way), away = w => it.water.atlas.hidden?.has(w.id) || it.water.atlas.homes?.has(w.id)
     const next = () => { const w = bring(it, V().copy(r.from).addScaledVector(way, it.match.sure + 14), 1.7, 5); assert.ok(w); return w }, first = next(); let second = null; assert.equal(it.match.ask({seconds: 120}), true) // just behind what is known
     if (twice) { while (it.match.sure < r.length + 240) it.step(); by.copy(way).multiplyScalar(90); it.step(); second = next(); assert.equal(it.match.ask({seconds: 240}), true); by.addScaledVector(way, 3); it.step(); assert.equal(it.match.state, "ready"); assert.ok(from.distanceTo(V().copy(r.from)) > 80); by.set(0, 0, 0) }
     assert.equal(it.match.take(), true); const g = player(it); while (!(away(first) && (!second || away(second)))) { it.step(); g.step(); assert.ok(g.gone + (twice ? 90 : 0) < r.length, "it was never found"); for (const w of [first, second]) if (w && !away(w)) { const s = V(...w.at).sub(g.base).dot(way); assert.ok(s > 130, `${s.toFixed()} m ahead, and nobody knows`) } }

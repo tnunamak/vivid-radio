@@ -12,12 +12,14 @@ const mod = (a, n) => ((a % n) + n) % n, hash = (i, j, k, s) => { let h = Math.i
 // The figure keeps the cells where i and j are multiples of 3 (figure.js); a third of the empty cells stay empty, so that these stay rare.
 export const kindOf = (i, j, k, seed = 0) => mod(i + j + k + 1, 3) ? null : [null, "rooms", "stairs"][mod(i - j, 3) && (mod(i - j, 3) + mod(seed, 2)) % 2 + 1]
 
+// A move that starts and ends softly and never swings over. left is what it still has to go.
+const spring = w => ({left: 0, v: 0, step(dt) { const e = Math.exp(-w * dt), j = (w * this.left - this.v) * dt, was = this.left; this.left = (was + j) * e; this.v = (this.v + w * j) * e; return was - this.left }})
+
 // The lights of the stair belong to the drums. They rest, and a kick sends them all up by about the gap between two (5.8 m) in a quarter second; the first snare
 // after it by a short hop (real snares come six in a second: to answer them all would be never to rest). On the big moment they race once round the middle, easing out. Without drums they drift. Every move is whole treads, so that they rest on a step,
 // and only ever upward. Each move is a spring that never swings over: it starts and ends softly, and a second one may join while the first still runs.
 const TREAD = L / 25, ROUND = L * 8, held = x => Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0
 export function createClimb() {
-  const spring = w => ({left: 0, v: 0, step(dt) { const e = Math.exp(-w * dt), j = (w * this.left - this.v) * dt, was = this.left; this.left = (was + j) * e; this.v = (this.v + w * j) * e; return was - this.left }})
   const leap = spring(20), race = spring(1.5); let clock = 9, at = 0, kickAt = -9, snareAt = -9, snareWas = 0, releaseWas = 0
   return ({dt, music}) => { clock += dt
     const loud = held(music.level), gentle = .3 + .7 * Math.min(1, loud / .45), kick = held(music.hitKick), snare = held(music.hitSnare), release = held(music.release)
@@ -27,6 +29,23 @@ export function createClimb() {
     else if (snare > .35 && snare > snareWas + .1 && snareAt < kickAt && clock - kickAt > .25) { snareAt = clock; leap.left += TREAD * Math.round(3 * gentle * Math.max(0, 1 - race.v / 40)) }
     snareWas = snare; const idle = Math.min(1, Math.max(0, (clock - Math.max(kickAt, snareAt) - 3) / 2))
     return at = (at + leap.step(dt) + race.step(dt) + .25 * idle * dt) % (L * 24) }
+}
+
+// The house of four dimensions belongs to the drums too. It rests; a kick turns it a few degrees through the fourth dimension in a quarter second, and it rests again.
+// On the big moment it finishes its quarter turn and goes on through one whole turn more: one room swallows the others. Only then, and never backwards.
+// at counts quarter turns as the eye sees them. turnBy() eases each one, weakest at its ends, so equal kicks would look unequal: partOf undoes that.
+// free: 1 while lead and lens are well outside, 0 when one is among the walls. There it only drifts: what is not free is lost, never owed.
+const KICK = 6 / 90, eased = p => p * (.3 + p * (2.1 - 1.4 * p))
+const partOf = at => { let a = 0, b = 1; const whole = Math.floor(at); at -= whole; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (eased(m) < at) a = m; else b = m } return whole + (a + b) / 2 }
+export function createTurning() {
+  const leap = spring(20), great = spring(1.5); let at = 0, clock = 9, kickAt = -9, releaseWas = 0
+  return ({dt, music}, drift, free) => { clock += dt
+    const loud = held(music.level), kick = held(music.hitKick), release = held(music.release), big = release > .08 && releaseWas <= .08; releaseWas = release
+    if (big || music.beat && kick > .12 && clock - kickAt >= .3) { kickAt = clock; leap.left += KICK * (big ? 1 : (.3 + .7 * Math.min(1, loud / .45)) * (.75 + .25 * kick) * Math.max(0, 1 - great.v / .25)) }
+    if (big && free > .5 && great.left < .1) { const to = at + leap.left; great.left = Math.ceil(to) + 1 - to }
+    const idle = Math.min(1, Math.max(0, (clock - kickAt - 3) / 2)), was = partOf(at)
+    at += (leap.step(dt) + great.step(dt)) * free + drift * dt * Math.max(idle, 1 - free)
+    const by = partOf(at) - was; at %= 1; return by }
 }
 
 export function create(ctx) {
@@ -47,7 +66,7 @@ export function create(ctx) {
     const c = nearest(t.kind, eye); if (!c) { if (t.id && !sees(t, t.at)) empty(t); return }
     const id = 2e11 + ((c.i + 500) * 1e6 + (c.j + 500) * 1e3 + c.k + 500) * 2 + (t.kind === "stairs" ? 1 : 0); if (id === t.id || t.id && sees(t, t.at) || sees(t, c)) return; t.id = id; t.seed = hash(c.i, c.j, c.k, seed + 1); t.at.set(c.x, c.y, c.z)
     if (t.kind === "stairs") t.turn.copy(lean(t, eye)); else t.turn.setFromEuler(new THREE.Euler(.35 + t.seed * .5, t.seed * 6.283, .12)); t.part.place(t.at.x, t.at.y, t.at.z, t.turn) }
-  const plane = createPlane(ctx), climb = ctx.reduced ? null : createClimb(); object.add(plane.object)
+  const plane = createPlane(ctx), climb = ctx.reduced ? null : createClimb(), turning = ctx.reduced ? null : createTurning(); object.add(plane.object)
   let n = 0, spin = 0, openingRoom; const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
   const survey = eye => { for (const t of things) seat(t, eye) }
   survey(ctx.camera.position)
@@ -68,22 +87,12 @@ export function create(ctx) {
       const eye = camera.position; if (n++ % 30 === 0) survey(eye)
       stairs.part.build(frame.t < .1 && water.stage?.id === stairs.id); const pulse = water.heart?.pulse ?? music.hitKick ?? 0
       for (const w of things) w.far = w.at.distanceTo(eye)
-      // the fourth dimension turns slowly always, and lets go on a release
-      const safe = (x, d = 0) => Number.isFinite(x) ? x : d, unit = x => Math.max(0, Math.min(1, safe(x))), h = rooms.rhythm ??= {raw: 0, last: frame.t, raised: false, waiting: false, plan: null, kicked: false}, slice = Math.max(0, safe(dt)), wake = unit(life)
-      spin += ((.35 + .9 * unit(music.level) + 2.2 * unit(music.release)) - spin) * Math.min(1, slice * .8)
-      let d = slice * Math.max(0, safe(water.pulse?.rate, 1)) / 46 * spin * (.6 + .8 * wake)
-      const eased = p => p * (.3 + .7 * p * (3 - 2 * p)), visible = r => Math.floor(r) + eased(r - Math.floor(r)), raw = e => { const q = Math.floor(e), f = e - q; if (f < 1e-12) return q; let a = 0, b = 1; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (eased(m) < f) a = m; else b = m } return q + (a + b) / 2 }
-      const at = visible(h.raw), near = !rooms.id || !(frame.lead?.position?.distanceTo(rooms.at) > rooms.part.size + 10) || !(camera.position.distanceTo(rooms.at) > rooms.part.size + 10), sounding = !!music.beat && unit(music.hitKick) > 0, kick = sounding && !h.kicked, rise = Number.isFinite(music.release) ? music.release > (h.raised ? .02 : .05) : h.raised
-      h.kicked = sounding; if (kick) h.last = frame.t; if (rise && !h.raised && !ctx.reduced) h.waiting = true; h.raised = rise
-      // The walls keep their old pace beside the swimmer. Only an outside beat can throw the house over.
-      if (near || ctx.reduced) { if (h.plan?.release && !ctx.reduced) h.waiting = true; if (ctx.reduced) h.waiting = false; h.plan = null }
-      else {
-        if (h.waiting) { h.plan = {from: at, to: Math.floor(at + 1e-9) + 1, age: 0, span: .8, release: true}; h.waiting = false }
-        else if (kick && !h.plan?.release) h.plan = {from: at, to: Math.max(at, h.plan?.to ?? at) + (2 + 2 * unit(music.hitKick)) / 90, age: 0, span: .25}
-        if (h.plan) { const p = h.plan, x = Math.min(1, (p.age += slice) / p.span), target = p.from + (p.to - p.from) * x * x * (3 - 2 * x); d = Math.max(0, raw(target) - h.raw); if (x === 1) h.plan = null }
-        else if (frame.t - h.last < 3) d = 0
-      }
-      rooms.part.turnBy(d); h.raw += d; rooms.part.own.uWake.value = wake; rooms.part.own.uPulse.value = safe(pulse)
+      // how fast the house drifts through the fourth dimension when no drum moves it
+      spin += ((.35 + .9 * (music.level ?? 0) + 2.2 * (music.release ?? 0)) - spin) * Math.min(1, dt * .8)
+      const drift = (water.pulse?.rate ?? 1) / 46 * spin * (.6 + .8 * life)
+      // however it turns, its stone ends 23.4 m from its middle (radius in geometry-rooms.js): who is farther out cannot be touched
+      const out = Math.min(1, Math.max(0, (Math.min(rooms.far, rooms.at.distanceTo(frame.lead.position)) - 27) / 6))
+      rooms.part.turnBy(turning ? turning(frame, drift, out * out * (3 - 2 * out)) : dt * drift); rooms.part.own.uWake.value = life; rooms.part.own.uPulse.value = pulse
       if (stairs.far > 72 && stairs.far < SEEN) { stairs.turn.rotateTowards(lean(stairs, eye), dt * .05); stairs.part.place(stairs.at.x, stairs.at.y, stairs.at.z, stairs.turn) }
       stairs.part.step({camera: eye, dt, beat: music.beat, life, pulse}); if (climb) stairs.part.own.uClimb.value = climb(frame)
     },
@@ -94,6 +103,7 @@ export function create(ctx) {
       openingRoom ??= rooms.seen
       rooms.part.draw(openingRoom); plane.draw()
       rooms.part.far(rooms.far > 40, rooms.seen, lens)
+      if (rooms.seen) rooms.part.trim(camera)
       if (stairs.part.object.visible) stairs.part.choose(camera, lens)
     },
     dispose() { plane.dispose(); if (clear) water.clear = clear; if (places) water.places = places; for (const t of things) t.part.dispose() },
