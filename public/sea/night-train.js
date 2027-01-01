@@ -1,5 +1,6 @@
 // A night train comes over a plain under a hand of water. On the release its rails lift off the ground and it climbs in one great slow curve, and what
 // looked like stars were the headlamps of other trains all along: a wheel of lit windows round the height of the sky.
+import {share} from "./night-join.js"
 import {CAR, CAR_NEAR, CAR_SKY, DOME, GLOW_NEAR, GLOW_SKY, LINES, LONG, LOOSE, PLACE, RINGS, STARS, WATER} from "./night-train-shaders.js"
 import {COACH, LAMP, coach, engine, platform, strips, way} from "./night-train-kit.js"
 import {Numbers, built} from "./night-pieces.js"
@@ -73,6 +74,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   let dice = ((seed ?? 17) * 2654435761) >>> 0; const roll = () => { dice = (dice * 1664525 + 1013904223) >>> 0; return dice / 4294967296 }
   const free = (i, x, y, z, a, b, c, t, life, size) => { born[i * 3] = x; born[i * 3 + 1] = y; born[i * 3 + 2] = z; move[i * 3] = a; move[i * 3 + 1] = b; move[i * 3 + 2] = c; go[i * 4] = t; go[i * 4 + 1] = life; go[i * 4 + 2] = size }
 
+  share(scene.children.filter(o => o.isPoints).map(o => o.material)) // one shader for all lights, for most phones stop for every one
   // the mirror
   const target = () => keep(new THREE.WebGLRenderTarget(2, 2, {type: THREE.HalfFloatType, depthBuffer: true})), mirror = target(), long = target(); u.uMirror.value = mirror.texture; u.uLong.value = long.texture
   const pull = {scene: new THREE.Scene(), eye: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)}, sheet = new THREE.Mesh(keep(new THREE.PlaneGeometry(2, 2)), shade(LONG, {depthTest: false, depthWrite: false, uniforms: {uMirror: {value: mirror.texture}}})); sheet.frustumCulled = false; pull.scene.add(sheet)

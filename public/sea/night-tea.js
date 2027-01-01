@@ -3,6 +3,7 @@
 // one who crosses it, a lamp in a pavilion, three cranes. The eye rises through it until a cinnabar sun comes up behind the paper.
 // Then the land thins to steam again, the far things first, and the bowl stands there.
 // The painting hand is night-tea-ink.js: it paints the land once, one depth in each of the first pictures. night-tea-shaders.js moves it.
+import {share} from "./night-join.js"
 import {createInk} from "./night-tea-ink.js"
 import * as S from "./night-tea-shaders.js"
 
@@ -46,6 +47,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const bowl = put(90, S.BOWL_V, S.BOWL_F, {}, keep(new THREE.LatheGeometry(turned, 72)), solid); yield "bowl"; const tea = put(91, S.TEA_V, S.TEA_F, {uNeedle: {value: 0}}, keep(new THREE.CircleGeometry(1.06, 48)), solid); yield "tea"
   const cloth = keep(new THREE.PlaneGeometry(1, 1, 72, 130)); yield "cloth"; const veils = []; { let i = 0; for (const [phase, gain, tall] of [[0, 1, 1], [2.3, .7, .86], [4.4, .5, 1.12]]) { veils.push({gain, tall, ...put(100 + i, S.VEIL_V, S.VEIL_F, {uPhase: {value: phase + (seed % 7)}, uGain: {value: gain}, uTall: {value: 1}, uCurl: {value: 0}, uFan: {value: 0}, uStill: {value: 1}, uPulse: {value: 0}}, cloth)}); i++; yield "veils" } }
 
+  const small = [S.MIST_F, S.DEEP_F, S.VEIL_F]; share(scene.children.map(m => m.material).filter(m => small.includes(m.fragmentShader))) // one shader for these, for most phones stop for every one
   let flow = seed % 29, age = -1, fold = 0, rise = -.55, before = 0, low = 0, level = 0, hold = 0, kick = 0, walk = -.62, fly = 0, beat = 0, tall = .6, glimpse = 0, needle = 0, pulse = 0, folding = false
   return {
     scene, eye,

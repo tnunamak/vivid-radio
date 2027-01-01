@@ -1,5 +1,6 @@
 // Inside a music box: an old brass drum turns like a hill under the closed lid, somebody tiny walks on it with a lamp, always in the same place. On the release the lid opens, light falls in as a wedge,
 // and what the box was made for rises: a dancer of porcelain and gold, as tall as a tower, and the mirrors around her show her again and again, without end.
+import {share} from "./night-join.js"
 import {dancer} from "./night-musicbox-dancer.js"
 import {Numbers, built} from "./night-pieces.js"
 import {TALL, EYE_Y, EYE_Z, hallGeometry, HALL_V, HALL_F, COVER_V, COVER_F, BEAM_F} from "./night-musicbox-hall.js"
@@ -40,6 +41,8 @@ export function* create({THREE, renderer, random, width, height, kept}) {
   const wheels = [[-9, 9, -6, 11, 44, 1], [11.5, 13, -14, 9.5, 34, -1.3], [2, 3, -20, 15, 60, .7], [-25, 8, -18, 12, 48, -.9], [29, 7, -10, 13, 50, .8]]; const wheel = add(many(page, {aWheel: inst(wheels.flatMap(w => w.slice(0, 4)), 4), aTeeth: inst(wheels.flatMap(w => w.slice(4)), 2)}, wheels.length), WHEEL_V, WHEEL_F, 1.5, over, far)
   yield "wheels"; add(page, WALK_V, WALK_F, 7, over); add(page, GLOW_V, GLOW_F, 6.5, light); yield "lamp"; const dustAt = new Numbers(); for (let i = 0; i < 260 * 4; i++) { dustAt.push(random()); if (i % 256 === 255) yield "dust" } add(many(page, {aDust: inst(yield* dustAt.array(), 4)}, 260), DUST_V, DUST_F, 10, light); yield "dust"
 
+  // Two shaders for these six small things, for most phones stop for every one
+  const of = (...texts) => things.filter(m => texts.includes(m.fragmentShader)); share(of(BEAM_F, WHEEL_F, GLOW_F, DUST_F)); share([stemMesh.material, ...of(SHADE_F)])
   let T = 0, clock = -1, rest = 0, hush = 0, build = 0, low = 0, pulse = 0, wasKick = 0, wasSnare = 0, wasAir = 0, note = 7, aspect = width / Math.max(1, height), open = 0
   const at = new THREE.Vector3(), feet = new THREE.Vector3(), lean = new THREE.Matrix4()
   const pluck = far => { note = (note * 7 + 11) % 23; const i = Math.round(TEETH / 2 - .5 + (note - 11) * (aspect > 1 ? 1.9 : .8) + far); if (i >= 0 && i < TEETH && age[i] > 1.2 /* nearly still again: no tooth jumps */) age[i] = 0 }
