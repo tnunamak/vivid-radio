@@ -59,12 +59,13 @@ void main(){ vec2 at=floor(gl_FragCoord.xy); vec2 tile=floor(at/N.xy); vec3 c=ve
  // Its form: bright where it turns to the light, dark in the gaps between two heaps.
  float here=was.z,turned=clamp(.42+(here-stored(p+uSun/uHalf*.085).z)*6.,0.,1.),gap=0.;
  for(int i=0;i<6;i++){ vec3 o_=vec3(i<2?1.:0.,i>1&&i<4?1.:0.,i>3?1.:0.)*(mod(float(i),2.)*2.-1.); gap+=smoothstep(.40,.72,stored(p+o_/uHalf*.17).z); }
- float open_=1.-gap/6.,lit=exp(-deep*5.)*turned*mix(1.,.22,smoothstep(.22,.5,f.y))*.86+open_*open_*.07;
- if(uGlow>.01){ vec3 to=(uHeart-q)/5.5; float held=0.; for(int i=0;i<5;i++) held+=smoothstep(.47,.60,stored((q+to*(float(i)+.5))/uHalf).z); held*=length(to); lit=max(lit,min(1.,uGlow*1.5/(1.+r*r*2.2))*exp(-held*5.)); }
+ float open_=1.-gap/6.,lit=exp(-deep*8.)*turned*mix(1.,.22,smoothstep(.22,.5,f.y))*.86+open_*open_*.045;
+ vec3 to=(uHeart-q)/5.5; float turnedIn=clamp(.35+(here-stored(p+normalize(uHeart-q)/uHalf*.085).z)*7.,0.,1.); float held=0.; for(int i=0;i<5;i++) held+=smoothstep(.47,.62,stored((q+to*(float(i)+.5))/uHalf).z); held*=length(to); lit=max(lit*.42,min(1.,uGlow/(1.+r*r*.75))*exp(-held*2.3)*mix(.45+.55*turnedIn,1.,smoothstep(.5,.2,r)));
  gl_FragColor=vec4(was.zw,clamp(f.x*.5+.5,0.,1.),sqrt(clamp(lit,0.,1.))); }`
 
-const MARCH = (size, steps) => `precision highp float; precision highp sampler3D;
-uniform sampler3D uFlow; uniform mediump sampler3D uLumps; uniform vec3 uHalf,uSun,uHeart,uEye,uFore,uLead,uTrail,uLit,uShade,uMid,uMidB,uLitB,uRim,uInner; uniform mat4 uRay; uniform vec2 uPx; uniform float uBetween,uGlow,uT,uShown,uUnit,uThick,uDusk,uDuskFrom;
+const MARCH = (size, steps) => `const float LEAST=${steps > 40 ? ".014" : ".022"};
+precision highp float; precision highp sampler3D;
+uniform sampler3D uFlow; uniform mediump sampler3D uLumps; uniform vec3 uHalf,uSun,uHeart,uEye,uFore,uLead,uTrail,uLit,uShade,uMid,uMidB,uLitB,uRim,uAir,uInner; uniform mat4 uRay; uniform vec2 uPx; uniform float uBetween,uGlow,uNarrow,uT,uShown,uUnit,uThick,uFire,uDusk,uDuskFrom;
 uniform highp sampler2D uDepth; uniform vec2 uLens; uniform float uSolid;
 ${store(size)}
 float away(vec3 p,vec3 a,vec3 b){vec3 d=b-a; return length(p-a-d*clamp(dot(p-a,d)/max(dot(d,d),1e-6),0.,1.));}
@@ -72,26 +73,28 @@ void main(){ vec2 v=gl_FragCoord.xy*uPx; vec4 h=uRay*vec4(v*2.-1.,1.,1.); vec3 r
  vec3 ro=uEye,inv=1./(rd/uHalf),t0=(-1.-ro/uHalf)*inv,t1=(1.-ro/uHalf)*inv,lo=min(t0,t1),hi=max(t0,t1); float t=max(max(lo.x,max(lo.y,lo.z)),0.),end=min(hi.x,min(hi.y,hi.z)),solid=6.;
  if(uSolid>.5){ float z=texture2D(uDepth,v).r; z=uLens.x*uLens.y/(uLens.y-z*(uLens.y-uLens.x)); solid=z/uUnit/max(dot(rd,uFore),.1); end=min(end,solid); }
  float dusk=uDusk*smoothstep(uDuskFrom,uDuskFrom+.7,solid); // all that lies further off sinks into the dark, so that one thing is the picture and nearer worlds stand before it as outlines
- if(end<=t){gl_FragColor=vec4(uShade*dusk,dusk)*uShown;return;}
- vec2 o_=mod(floor(gl_FragCoord.xy),2.); float n=(o_.x*2.+o_.y*3.-4.*o_.x*o_.y)*.25+.125; /* four starts, which the tent of whoever shows this picture evens out */ t+=.03*n;
- vec3 sum=vec3(0.); float clear_=1.,ph=dot(rd,uSun),halo=.28+1.5*pow(max(ph*.5+.5,0.),6.);
+ if(end<=t){gl_FragColor=vec4(vec3(0.),dusk)*uShown;return;}
+ vec2 o_=mod(floor(gl_FragCoord.xy),2.); float n=(o_.x*2.+o_.y*3.-4.*o_.x*o_.y)*.25+.125; /* four starts, which the tent of whoever shows this picture evens out */ t+=LEAST*2.2*n;
+ float thin=uSolid>.5?mix(.05,1.,smoothstep(2.3,4.,solid)):1.; /* before a solid thing that is near it is only a veil, so that worlds stay crisp */ vec3 sum=vec3(0.); float clear_=1.,ph=dot(rd,uSun),halo=.28+1.5*pow(max(ph*.5+.5,0.),6.);
  for(int i=0;i<${steps};i++){ if(t>end||clear_<.03)break; vec3 q=ro+rd*t,p=q/uHalf; vec4 m=stored(p); vec2 s=mix(m.xy,m.zw,uBetween);
-  float near=max(away(q,uLead,uTrail)-.16,0.); float part=1.-smoothstep(0.,.34,near); float lensward=away(q,uEye,uLead); part=max(part,1.-smoothstep(.02,.30,lensward));
-  float f=s.x-.5-part*.42-.34*(1.-smoothstep(.15,.75,t)),least=.022+t*.008; float step_=max(-f*.8,least);
-  vec3 g=q-uHeart; float inner=uGlow/(1.+dot(g,g)*4.);
-  if(f>-.13){ // The fine of it: a slow noise bent by itself twice, so its noughts are long curled threads and lips; heaps only where it is thick
+  float near=max(away(q,uLead,uTrail)-.26,0.); float part=1.-smoothstep(0.,.42,near); float lensward=away(q,uEye,uLead); part=max(part,1.-smoothstep(.06,.42,lensward));
+  float f=s.x-.5-part*.42-.34*(1.-smoothstep(.15,.75,t)),least=LEAST+t*.006; float step_=max(-f*.8,least);
+  vec3 g=q-uHeart; float inner=uGlow/(1.+dot(g,g)*uNarrow);
+  if(f>-.19){ // The fine of it: a slow noise bent by itself twice, so its noughts are long curled threads and lips; heaps only where it is thick
    vec4 w=textureLod(uFlow,q*.31+vec3(0.,uT*.006,0.),0.); vec3 bent=q+(w.xyz-.5)*1.1; vec4 w2=textureLod(uFlow,bent*.86+vec3(uT*.005,0.,.4),0.); vec3 u=bent+(w2.zxy-.5)*.55;
    vec2 a=textureLod(uLumps,u*.72,0.).xy; vec4 w3=textureLod(uFlow,u*1.9,0.); float lip=1.-min(1.,abs(w2.w-.5)*7.),thread=1.-min(1.,abs(w3.w-.5)*6.);
    float near_=1.-smoothstep(.25,1.1,t),big=smoothstep(.35,.65,w.y);
    float fine=(a.x-.62)*mix(.05,.17,big)+(lip-.35)*.085+(thread-.35)*.036; if(near_>.01) fine+=near_*.035*(1.-min(1.,abs(textureLod(uFlow,u*3.7+w3.xyz*.4,0.).w-.5)*6.)-.35);
-   float g_=f+fine,d=smoothstep(.0,.045,g_),veil=smoothstep(-.11,.02,g_); d+=veil*veil*.035*(.25+lip); // a body, and the thin skins that hang about it
-   if(d>.003){ float toward=textureLod(uLumps,(u+uSun*.05)*.72,0.).x,ahead=1.-min(1.,abs(textureLod(uFlow,(bent+uSun*.04)*.86+vec3(uT*.005,0.,.4),0.).w-.5)*7.),relief=clamp(.45+((a.x-toward)*mix(.05,.17,big)+(lip-ahead)*.085)*22.+(thread-.4)*.35,0.,1.6);
-    float thin=1.-smoothstep(.0,.06,g_),x=s.y*s.y*(.22+.78*relief); step_=max(least*.8,-g_*.5); float op=1.-exp(-d*uThick*step_),other=smoothstep(.47,.60,w2.y*.5+w.w*.5+(lip-.4)*.06),own=inner/(inner+.30);
-    vec3 c=mix(uShade,mix(uMid,uMidB,other),smoothstep(.0,.34,x)); c=mix(c,mix(uLit,uLitB,other),smoothstep(.24,.95,x))+uRim*thin*x*halo; c=mix(c,uInner*x*(.35+2.2*inner)*(1.+thin),own);
+   // Glowing gas: thin skins far out, more the deeper one looks, and its own light goes through it. Dust is the same stuff, cold: it only takes light away
+   float g_=f+fine,d=smoothstep(.0,.09,g_),veil=smoothstep(-.17,.04,g_); d=d*.8+veil*veil*(.03+.16*lip*lip);
+   if(d>.003){ float ahead=1.-min(1.,abs(textureLod(uFlow,(bent+uSun*.04)*.86+vec3(uT*.005,0.,.4),0.).w-.5)*7.),relief=clamp(.42+(lip-ahead)*2.2+(thread-.35)*.55,0.,1.7);
+    float far_from=length(g)/(1.+.28*uGlow),x=s.y*s.y,dust=smoothstep(.53,.60,w2.y*.5+w.w*.5+(lip-.4)*.05)*smoothstep(.0,.10,g_); step_=max(least*.9,-g_*.4); float op=1.-exp(-d*thin*uThick*(1.+5.*dust)*step_);
+    vec3 fire=mix(mix(uInner,uLit,smoothstep(.10,.42,far_from)),mix(uMid,uMidB,smoothstep(.62,1.25,far_from+(w.y-.5)*.9)),smoothstep(.34,.86,far_from+(w2.y-.5)*.5));
+    vec3 c=fire*x*uFire*(.05+inner*.9+1.05*relief*relief*relief+1.2*thread*thread*lip)+uShade; float line=smoothstep(.80,.93,lip)*smoothstep(1.6,.5,t)+smoothstep(.88,.97,lip)*.6; c+=(fire*.55+uRim*.45)*x*line*1.5; c=mix(c,uShade+mix(uMidB,uMid,.15)*x*.20*(.3+relief),dust*.85); c=mix(c,uAir,1.-exp(-max(t-1.4,0.)*.10));
     sum+=clear_*op*c; clear_*=1.-op; } }
-  else if(inner>.01) sum+=clear_*uInner*inner*inner*inner*step_*.10;
+  else if(inner>.01) sum+=clear_*thin*uInner*inner*inner*step_*.7;
   t+=step_*(1.+.02*float(i)); }
- gl_FragColor=vec4(sum+uShade*dusk*clear_,1.-clear_*(1.-dusk))*uShown; }`
+ gl_FragColor=vec4(sum,1.-clear_*(1.-dusk))*uShown; }`
 
 /** One body. size {x, y, z, across}: the store. steps: looks along one line of sight at most. */
 export function createMatter({THREE, renderer, seed, size, steps, noise}) {
@@ -107,8 +110,8 @@ export function createMatter({THREE, renderer, seed, size, steps, noise}) {
   const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false})
   const fold = pass(FOLD(size), {...shared, uT: {value: 0}, uStore: {value: null}, uBalls: {value: balls}, uSwell: {value: 0}, uOpen: {value: 0}, uGlow: {value: 0}, uAge: {value: new THREE.Vector2()}, uAgeShare: {value: new THREE.Vector2()}})
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
-  const march = pass(MARCH(size, steps), {...shared, uEye: {value: V()}, uFore: {value: V(0, 0, -1)}, uLead: {value: V()}, uTrail: {value: V()}, uLit: {value: V(1.5, .86, .50)}, uMid: {value: V(.40, .07, .20)}, uLitB: {value: V(.55, .95, 1.25)}, uMidB: {value: V(.05, .13, .34)}, uShade: {value: V(.004, .005, .022)}, uRim: {value: V(.9, .5, .42)}, uInner: {value: V(1.6, .9, .5)}, uRay: {value: new THREE.Matrix4()}, uPx: {value: new THREE.Vector2()},
-    uBetween: {value: 0}, uGlow: {value: 0}, uShown: {value: 1}, uDusk: {value: 0}, uDuskFrom: {value: 1}, uUnit: {value: 40}, uThick: {value: 44}, uDepth: {value: null}, uLens: {value: new THREE.Vector2(.05, 220)}, uSolid: {value: 0}})
+  const march = pass(MARCH(size, steps), {...shared, uEye: {value: V()}, uFore: {value: V(0, 0, -1)}, uLead: {value: V()}, uTrail: {value: V()}, uLit: {value: V(1.5, .86, .50)}, uMid: {value: V(.40, .07, .20)}, uLitB: {value: V(.55, .95, 1.25)}, uMidB: {value: V(.05, .13, .34)}, uShade: {value: V(.004, .005, .022)}, uRim: {value: V(.9, .5, .42)}, uAir: {value: V()}, uInner: {value: V(1.6, .9, .5)}, uRay: {value: new THREE.Matrix4()}, uPx: {value: new THREE.Vector2()},
+    uBetween: {value: 0}, uGlow: {value: 0}, uNarrow: {value: 14}, uShown: {value: 1}, uDusk: {value: 0}, uDuskFrom: {value: 1}, uUnit: {value: 40}, uThick: {value: 30}, uFire: {value: 1.8}, uDepth: {value: null}, uLens: {value: new THREE.Vector2(.05, 220)}, uSolid: {value: 0}})
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), fold), cam = new THREE.Camera(); quad.frustumCulled = false
   const paint = (m, to) => { quad.material = m; renderer.setRenderTarget(to); renderer.render(quad, cam) }
   let now = -1, lines = 0, face = 0; const LIFE = 10
