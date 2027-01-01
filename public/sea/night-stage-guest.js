@@ -51,7 +51,7 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
   }
   const fits = (w, h) => { const now = w + "x" + h; if (size !== now) { size = now; world.resize?.(w, h) } }
   const guest = {
-    name, failed: false, dear /* on a phone that stops for each of its shaders: made once, it is kept until it is seen */, missed: 0, get ready() { return state === "ready" && !guest.failed }, get state() { return state }, get age() { return age / 60 }, get turns() { return turns }, get light() { return world?.light },
+    name, failed: false, dear /* on a phone that stops for each of its shaders: made once, it is kept until it is seen */, missed: 0, get ready() { return state === "ready" && !guest.failed }, get state() { return state }, get age() { return age / 60 }, get turns() { return turns }, get light() { return world?.light }, get place() { return world?.place ?? null }, get eye() { return world?.eye },
     /** A little more of what has to be done before its first picture. Once a picture, never in a step. left: seconds to the opening; without it there is no regard for a phone that stops, and everything comes at once, as the tools want it. */
     prepare(left = null) {
       if (gone || guest.failed || state === "loading" || state === "ready") return
@@ -73,11 +73,12 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
         waits = 0; world.step({t: 0, dt: 1 / 60, n: 0, age: 0, music: foretold(99, 0)}); guest.draw(likeTarget(.1), null, [0, 0, .1, .1]); const error = gl.getError(); if (error) throw Error("GL error " + error); state = "ready" })
     },
     step(music) { const n = ++age; safely(() => world.step({t: n / 60, dt: 1 / 60, n, age: n / 60, music})) },
-    /** Into a target of its own, or into the one the sea is drawn in. covered: middle and half sizes of a disc, in parts of the picture, that will be painted over. */
-    draw(target, cut = null, covered = null) { return safely(() => {
+    /** Into a target of its own, or into the one the sea is drawn in. covered: middle and half sizes of a disc, in parts of the picture, that will be painted over.
+     *  clear: how solid the picture is where nothing stands. eye: called before, to lend the world another eye; it returns what gives it back. */
+    draw(target, cut = null, covered = null, {clear = 1, eye = null} = {}) { return safely(() => {
       fits(target.width, target.height); world.draw?.()
-      renderer.autoClear = true; renderer.setClearColor(0, 1); target.scissorTest = !!cut; if (cut) target.scissor.set(...cut); else target.scissor.set(0, 0, target.width, target.height)
-      try { renderer.setRenderTarget(target); if (covered) { lid.material.uniforms.uAt.value.set(...covered); renderer.render(lids, world.eye); renderer.autoClear = false } renderer.render(world.scene, world.eye) } finally { target.scissorTest = false; target.scissor.set(0, 0, target.width, target.height) } }) },
+      const back = eye?.(); renderer.autoClear = true; renderer.setClearColor(0, clear); target.scissorTest = !!cut; if (cut) target.scissor.set(...cut); else target.scissor.set(0, 0, target.width, target.height)
+      try { renderer.setRenderTarget(target); if (covered) { lid.material.uniforms.uAt.value.set(...covered); renderer.render(lids, world.eye); renderer.autoClear = false } renderer.render(world.scene, world.eye) } finally { back?.(); target.scissorTest = false; target.scissor.set(0, 0, target.width, target.height) } }) },
     dispose() { if (gone) return; gone = true; todo.length = 0; warm.dispose(); lid.geometry.dispose(); lid.material.dispose(); try { if (work) { work.return(); for (const o of kept) o.dispose() } world?.dispose?.() } catch (error) { console.warn(`[jam] "${name}" left something behind`, error) } world = work = null },
   }
   Promise.resolve().then(load).then(m => { if (gone) return; if (typeof m?.create !== "function") throw Error("It is no world"); module = m; state = "fetched" }).catch(fail)

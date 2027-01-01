@@ -1,7 +1,7 @@
 // The light of the organ: pewter that mirrors a cold sky and a golden breath, and arched mouths with an upper and a lower lip. What is air, ground or a person stands in night-organ-air.js.
 
 export const COMMON = /* glsl */`
-uniform vec3 uEye,uLampAt; uniform float uBloom,uHaze,uTime,uLamp,uCool,uSeam; uniform vec2 uGate;
+uniform vec3 uEye,uLampAt; uniform float uOwn,uBloom,uHaze,uTime,uLamp,uCool,uSeam; uniform vec2 uGate;
 float sat(float x){return clamp(x,0.,1.);} float ss(float a,float b,float x){return smoothstep(a,b,x);} float sq(float x){return x*x;}
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
@@ -10,7 +10,7 @@ float haze(vec3 P){return 1.-exp(-length(P-uEye)*uHaze*(1.+2.5*exp(-max(P.y,0.)*
 vec3 veil(vec3 c,vec3 P){c=mix(c,night(P.y),haze(P));float m=uBloom*.55*exp(-max(P.y,0.)/2.)*exp(-sq((P.z-2.)/16.))*(.35+.8*vn(P.xz*.22+vec2(uTime*.05,0.)));c=mix(c,vec3(.120,.072,.070),sat(m));
   // seen from afar the street is full of golden air
   float s=uBloom*ss(20.,70.,length(uEye-P))*(1.-ss(2.6,3.6,abs(P.x)))*(1.-exp(min(P.z-1.,0.)*.045))*(1.-ss(-3.,1.,P.z))*(1.-ss(8.,15.,P.y)); return mix(c,vec3(1.,.58,.24)*1.5,.74*s); }
-float calm(vec3 C){vec2 q=(C.xy/max(C.z,.001)-vec2(0.,-.24))/vec2(.56,.36);float r=dot(q,q);return 1.-.74*uBloom*exp(-r*r);}
+float calm(vec3 C){vec2 q=(C.xy/max(C.z,.001)-vec2(0.,-.24))/vec2(.56,.36);float r=dot(q,q);return 1.-.74*uBloom*uOwn*exp(-r*r);}
 vec3 metal(vec3 n,vec3 V){vec3 R=reflect(-V,n);
   vec3 c=vec3(.50,.66,1.)*uCool*(pow(max(dot(R,vec3(-.10,.20,-.975)),0.),3.)+.16*(.6+.4*R.y)+.20*pow(max(dot(R,vec3(-.55,.35,.758)),0.),4.));
   c+=uBloom*(vec3(.62,.70,.95)*.42*pow(max(dot(R,vec3(-.74,.15,.656)),0.),5.)+vec3(1.,.56,.30)*.24*pow(max(dot(R,vec3(.86,-.20,.469)),0.),4.)+vec3(.050,.058,.105));
