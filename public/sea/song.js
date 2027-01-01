@@ -146,7 +146,7 @@ export function create(ctx) {
   const heading = camera => { at.set(0, 0, -1).applyQuaternion(camera.quaternion); return atan2(at.z, at.x) }
   // How high the wings are held at a time, 1 = raised, -1 = struck down. A stroke falls in half a second and is drawn up again slowly, then held.
   const wings = (f, x) => { let k = 0; while (k < f.strokes.length - 1 && f.strokes[k] > x) k++; const d = f.strokes[k]; if (d === undefined || d > x) return 1.45 * ss(f.t + .6, f.ready, x) // drawn up for the moment, higher than ever after
-    const y = (x - d) / calmly, first = k === f.strokes.length - 1 && f.whole, top = first ? 1.45 : 1, low = first ? -1.3 : -.9; return mix(mix(top, low, ss(0, .5, y)), 1, ss(.65, REST - .1, y)) }
+    const y = (x - d) / calmly, first = k === f.strokes.length - 1 && f.whole, top = first ? 1.45 : 1, low = first ? -1.3 : -.9; return mix(mix(top, low, first ? 1 - (1 - clamp(y / .5)) ** 2 /* the great one falls at once: a soft start is seen late */ : ss(0, .5, y)), 1, ss(.65, REST - .1, y)) }
   const beatAt = x => { let g = 0; for (const b of beats) { const d = x - b.t; if (d > 0 && d < 1.6) g = max(g, min(1, d / .09) * exp(-d * 3.4) * b.k) } return g }
   // The upper median beat gap is under half a second exactly when a majority are that short.
   const fast = () => { let short = 0; for (const gap of gaps) if (gap < .5) short++; return short * 2 > gaps.length }
@@ -203,11 +203,11 @@ export function create(ctx) {
       a.px = a.x; a.py = a.y; a.pz = a.z; let lift = a.lift1, land = a.land1, r = a.roll0
       let hc = a.c, hs = a.s, R0 = a.R0, L0 = a.L0; a.wing = 0
       if (fly) { // The ribs unroll from the crown, and the long building draws together into one body: head, two great wings, a tail.
-        const q = clamp((flight.arc - a.arc) / flight.long), k = fly * ss(0, 1, F / unroll * 1.8 - q * .8), s = q * .45, stroke = wings(flight, t - s), tip = wings(flight, t - s - .2), beat1 = -.06 - .46 * stroke * k, way = 1.8 * go + .11 * go * go, up1 = min(80, 15 * k + leap(go) + .2 * go * go), run = way - q * flight.body, K = k * k * (3 - 2 * k)
+        const q = clamp((flight.arc - a.arc) / flight.long), k = fly * ss(0, 1, F / unroll * 1.8 - q * .8), s = q * (.16 + .29 * ss(.6, 1.8, go)) /* the great stroke takes the whole body at once, later ones run down it */, stroke = wings(flight, t - s), tip = wings(flight, t - s - .2), beat1 = -.06 - .46 * stroke * k, way = 1.8 * go + .11 * go * go, up1 = min(80, 15 * k + leap(go) + .2 * go * go), run = way - q * flight.body, K = k * k * (3 - 2 * k)
         lift = mix(lift, beat1, k); land = mix(land, beat1 + .50 + .30 * clamp(stroke - tip, -1.2, 1), k); r = mix(r, 0, k)
         const span = (5 + 31 * pow(max(0, sin(PI * pow(min(1, q / .60), .62))), 1.15) + 13 * exp(-(((q - .91) / .07) ** 2))) * (1 + .04 * sin(a.id * 2.4)); R0 = mix(R0, span, k); L0 = mix(L0, span, k)
         a.px = mix(a.px, flight.x + flight.c * run, K) - flight.s * flight.side * up1 * .5; a.pz = mix(a.pz, flight.z + flight.s * run, K) + flight.c * flight.side * up1 * .5; a.py = mix(a.py, flight.y + 2.5 * sin(q * 5 - F * .5), K) + up1 - 2.6 * stroke * k * (1 - q * .5)
-        const turn = atan2(a.c * flight.s - a.s * flight.c, a.c * flight.c + a.s * flight.s) * k, C = cos(turn), S = sin(turn); hc = a.c * C - a.s * S; hs = a.s * C + a.c * S; a.glow += .3 * k; a.stone = max(a.stone, k); a.set = max(a.set, k); a.gone = ss(34, 45, F); a.wing = k }
+        const turn = atan2(a.c * flight.s - a.s * flight.c, a.c * flight.c + a.s * flight.s) * k, C = cos(turn), S = sin(turn); hc = a.c * C - a.s * S; hs = a.s * C + a.c * S; a.glow += (.3 + (go ? .7 * exp(-go * 2.5) : 0)) * k; a.stone = max(a.stone, k); a.set = max(a.set, k); a.gone = ss(34, 45, F); a.wing = k }
       a.lift = lift; a.land = max(land + breath * 1.2, lift + .06); a.roll = r; const g = a.grow * (1 - a.gone); a.R = max(.01, R0 * g * (1 + breath)); a.L = max(.01, L0 * g * (1 + breath)); a.crown = a.crown0 * g * (1 - a.wing)
       put(D, a.px, a.py, a.pz, a.birth); put(D + N * 4, hc, hs, a.roll, a.crown); put(D + N * 8, a.R, a.L, a.lift, a.land); put(D + N * 12, a.low, a.high, a.voice, a.e); put(D + N * 16, a.link, a.stone * (1 - a.gone), a.h, a.paint); put(D + N * 20, a.stair, a.set * (1 - a.gone), a.glow, a.wing)
     }

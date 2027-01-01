@@ -154,7 +154,7 @@ void main(){
 }`
 
 // The rim lamps answer kick and snare. hitSwell stays on through a whole chorus, so it is only a glow under the hits.
-export const answer = (hits, m, dt) => { const hit = Math.max(m.hitKick, m.hitSnare * .8); return hits + (Math.min(1, Math.max(hit, m.hitSwell * .1)) - hits) * dt * (hit > hits ? 14 : 4.5) }
+export const answer = (hits, m, dt) => { const finite = x => Number.isFinite(x) ? x : 0, hit = Math.max(finite(m.hitKick), finite(m.hitSnare) * .8); hits = finite(hits); dt = finite(dt); return hits + (Math.min(1, Math.max(hit, finite(m.hitSwell) * .1)) - hits) * dt * (hit > hits ? 14 : 4.5) }
 
 export function create(ctx) {
   const {THREE, water, quality, renderer, post, camera, random} = ctx, detail = quality.detail, strong = quality.name === "strong"
