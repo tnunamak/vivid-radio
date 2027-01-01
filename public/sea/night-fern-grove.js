@@ -14,16 +14,19 @@ export function curl(out, row, f, border, arch, tight, sway) {
     const turn = (mix(still, open, arch) * (1 - rolled) + rolled / (c * (1 - s) + e)) * d, m = a + turn / 2; x += Math.cos(m) * d * L; y += Math.sin(m) * d * L; a += turn }
 }
 // The forest. cx, cy: where the spiral stands in the picture (as slopes from the eye), at the distance z
-const frond = (cx, cy, z, L, m, more = {}) => { const c = .14, stalk = .36, R = c * (1 - stalk) * L, f = {L, m, c, stalk, from: 1.50, to: 1.62, neck: .12, turn: 2.0, yaw: 0, yawOpen: -m * .55, twist: .75, wait: .2, seed: 0, ...more}
+const frond = (cx, cy, z, L, m, more = {}) => { const c = .14, stalk = more.stalk ?? .36, R = c * (1 - stalk) * L, f = {L, m, c, stalk, from: 1.50, to: 1.62, neck: .12, turn: 2.0, yaw: 0, yawOpen: -m * .55, twist: .75, wait: .2, seed: 0, ...more}
   f.x = more.x ?? cx * z + m * R * .9; f.y = more.y ?? cy * z - stalk * L - R * .1; f.z = -z; return f }
 export function grove(rnd) {
   const hero = frond(0, 0, 84, 120, 1, {x: -33, y: -16, c: .148, stalk: .35, from: .78, neck: -.66, to: 1.25, turn: 3.1, yaw: 0, yawOpen: -.5, wait: 0, twist: .42, sink: 0, leaf: .66})
   const near = [frond(-.50, .02, 38, 76, 1, {wait: .1, turn: 1.9, yawOpen: -1.25, twist: .5}), frond(.43, .36, 42, 64, -1, {wait: .1, turn: 1.9, yawOpen: 1.1, twist: .5})]
   // an avenue: pairs one behind the other, whose arches meet over the middle and get smaller towards the light
-  const pair = (z, i) => [1, -1].map(m => { const L = 96 * (.96 + rnd() * .10), R = .14 * .64 * L, x = -m * (24 + R + rnd() * 3); return frond(x / z, (33 + rnd() * 5) / z, z + m * 5, L, m, {wait: .10 + z / 420, yaw: (rnd() - .5) * .3, yawOpen: -m * .22, turn: 2.25 + rnd() * .2, twist: .85, leaf: .9, late: i === 2 && m < 0 ? 3 : 0}) })
-  const mid = [[114, 0], [152, 1], [198, 2]].flatMap(([z, i]) => pair(z, i)).concat(frond(-.56, .24, 130, 130, 1, {wait: .4}), frond(.62, .22, 138, 126, -1, {wait: .45}))
+  // the crown seen from the sea: eight big spirals at unlike heights, their stalks long enough to stand on the mound
+  const pair = (z, i) => [1, -1].map(m => { const L = 158 * (.96 + rnd() * .10), R = .19 * .48 * L, x = -m * (14 + R + rnd() * 3); return frond(x / z, (74 + Math.min(i, 2) * 3 + rnd() * 6) / z, z + m * 5, L, m, {c: .19, stalk: .52, wait: .10 + z / 420, yaw: (rnd() - .5) * .3, yawOpen: -m * .22, turn: 2.25 + rnd() * .2, twist: .85, leaf: .9, late: i === 2 && m < 0 ? 8.5 : i === 1 && m > 0 ? 5 : 0}) })
+  const mid = [[114, 0], [152, 1], [198, 2]].flatMap(([z, i]) => pair(z, i)).concat(frond(-.34, .56, 130, 168, 1, {c: .19, stalk: .50, wait: .4, late: 6.5}), frond(.36, .54, 138, 164, -1, {c: .19, stalk: .50, wait: .45, late: 3.5}))
   const deep = [252, 318, 400].flatMap(z => pair(z, 5)), side = Array.from({length: 16}, (_, i) => { const z = 440 - i * 14, m = i % 2 ? 1 : -1, x = -m * (.24 + ((i * .618) % 1) * .8); return frond(x, rnd() * .22, z, 110 + rnd() * 60, m, {wait: .3 + z / 560, yaw: (rnd() - .5) * .6, turn: 1.8 + rnd() * .5}) })
   const far = [...side, ...deep].sort((a, b) => a.z - b.z)
   const all = [...far, ...mid.sort((a, b) => a.z - b.z), hero, ...near.sort((a, b) => a.z - b.z)]; all.forEach((f, i) => { f.row = i; f.seed = rnd(); f.far = i < far.length })
+  // the foot: root coils and moss closing the group below and at the sides; they never unroll, and take no random numbers
+  for (let i = 0; i < 9; i++) { const m = i % 2 ? 1 : -1, f = frond(0, 0, 34 + (i * 37) % 52, 34 + (i * 13) % 14, m, {x: -44 + i * 11, y: -16 - (i * 7) % 5, stalk: .30, from: 1.25, to: 1.25, neck: .3, turn: 2.4, yaw: m * .35, yawOpen: m * .35, wait: 999, twist: .6, leaf: .55}); f.row = all.length; f.seed = .13 + i * .097; f.far = false; all.push(f) }
   return {all, hero, far: far.length}
 }
