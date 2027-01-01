@@ -45,7 +45,7 @@ void main(){float x=vS.y,ax=abs(x),inside=clamp((1.-ax)*vPix+.5,0.,1.);vec3 to=v
  vec3 body=mix(copper,green,clamp(vG*1.3,0.,.8+.17*uOpen));
  vec3 c=body*(.030+.045*uOpen+.22*A*uOpen)*fine*(.6+.6*n.y)+body*A*(rim*1.0*fine+edge*2.4)+step(1.,ax)*copper*A*1.1;
  c+=mix(body,vec3(.34,.40,.09),.55)*lampOn(vP,3.6)*.8*(.30+.70*max(0.,dot(n,normalize(uLamp-vP+vF*1.5))));
- c=mix(c,A,max(1.-exp(-max(0.,far-25.)*uHaze),.9*smoothstep(-.16,-.46,d.y)));gl_FragColor=vec4(c*alpha,alpha);}`]
+ c=mix(c,A,max(1.-exp(-max(0.,far-25.)*uHaze),.9*(1.-smoothstep(-.46,-.16,d.y))));gl_FragColor=vec4(c*alpha,alpha);}`]
 // A side leaf: rolled by the same rule, a little later than its stalk; its leaflets lie flat last of all
 export const LEAF = [`${AIR}${FROND}attribute vec4 iP;varying vec3 vP;varying vec4 vS;varying vec3 vK;
 const float C=.20,E=.07;
@@ -75,7 +75,7 @@ void main(){float t=vS.x,w=vS.y,aw=abs(w),lay=vS.z;vec3 to=vP-cameraPosition;flo
  vec3 o=leaf*through*(1.-.42*mid-.25*vein)*(1.+.55*rimL)+leaf*.012;o=mix(o,leaf*.45*through,rib*.8);
  vec3 copper=vec3(.50,.25,.09),cl=mix(copper,vec3(.20,.30,.08),.45)*(A*(.25+1.5*aw*aw*aw)+.020);
  vec3 L=lampOn(vP,5.5);o+=leaf*L*1.3*(1.-.5*mid);cl+=vec3(.42,.42,.10)*L*(.4+.6*aw);
- vec3 c=mix(cl,o,smoothstep(.15,.7,lay));c=mix(c,A,max(1.-exp(-max(0.,far-25.)*uHaze),.75*smoothstep(-.20,-.50,d.y)));alpha*=mix(1.,.86,lay);gl_FragColor=vec4(c*alpha,alpha);}`]
+ vec3 c=mix(cl,o,smoothstep(.15,.7,lay));c=mix(c,A,max(1.-exp(-max(0.,far-25.)*uHaze),.75*(1.-smoothstep(-.50,-.20,d.y))));alpha*=mix(1.,.86,lay);gl_FragColor=vec4(c*alpha,alpha);}`]
 // Somebody tiny with a lamp on a stick, drawn flat: they are never more than a few steps high
 export const BODY = [`uniform vec3 uWho;uniform float uTall;varying vec2 vU;void main(){vU=position.xy;vec3 R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);vec3 p=uWho+(R*position.x+vec3(0.,position.y,0.))*uTall;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`, `${AIR}uniform float uTall,uWalk,uFace;uniform vec3 uWho;uniform vec2 uHold;varying vec2 vU;
 float seg(vec2 p,vec2 a,vec2 b,float r){vec2 q=p-a,e=b-a;return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.))-r;}
@@ -83,16 +83,16 @@ void main(){vec2 p=vec2(vU.x*uFace,vU.y),h=uHold;float s=sin(uWalk)*.10,y=clamp(
  float b=max(abs(p.x+.02*(1.-y)*sin(uWalk*.5))-mix(.155,.050,pow(y,.8)),max(.16-p.y,p.y-.77));b=min(b,length((p-vec2(.012,.83))*vec2(1.,.92))-.068);b=min(b,seg(p,vec2(-.02,.90),vec2(-.10,.86),.022));
  b=min(b,seg(p,vec2(-.03,.2),vec2(-.03+s,.02),.024));b=min(b,seg(p,vec2(.03,.2),vec2(.03-s,.02),.024));vec2 g=h-vec2(.08,.14);b=min(b,seg(p,vec2(.03,.68),g,.022));b=min(b,seg(p,g-vec2(.02,.05),h+vec2(0.,.06),.007));
  float px=fwidth(vU.y),al=clamp(.5-b/px,0.,1.);float l=length(p-h),lamp=clamp(.5-(length((p-h)*vec2(1.,.8))-.034)/px,0.,1.);
- vec3 c=vec3(.006,.008,.008)+vec3(1.,.48,.14)*.20*smoothstep(-.05,0.,b)*smoothstep(.55,.1,l)*uLampOn;c=mix(c*al,vec3(4.2,2.3,.75)*uLampOn,lamp);al=max(al,lamp);
- float glow=exp(-l*l*9.)*.30+exp(-l*3.2)*.09;gl_FragColor=vec4(c+vec3(1.,.52,.16)*glow*uLampOn*smoothstep(1.,.6,l),al);}`]
+ vec3 c=vec3(.006,.008,.008)+vec3(1.,.48,.14)*.20*smoothstep(-.05,0.,b)*(1.-smoothstep(.1,.55,l))*uLampOn;c=mix(c*al,vec3(4.2,2.3,.75)*uLampOn,lamp);al=max(al,lamp);
+ float glow=exp(-l*l*9.)*.30+exp(-l*3.2)*.09;gl_FragColor=vec4(c+vec3(1.,.52,.16)*glow*uLampOn*(1.-smoothstep(.6,1.,l)),al);}`]
 // Drops: they hang under the coils, now and then one falls; on the release they spring off and stay in the air
 export const DROP = [`${AIR}${FROND}attribute vec4 iD;uniform float uFly,uShow,uShake;varying float vA;varying vec3 vP;
 void main(){Frond f=frond();vec4 q=spot(iD.x);float s=1.-pow(max(1.-iD.x,0.),${POWER}),r=thick(s,0.)*f.L;vec3 P=f.at+f.R*q.x+vec3(0.,q.y-r*.96,0.)+f.B*r*.4*(iD.y-.5);
- float c=fract(uT*.07*(.5+iD.z)+iD.w),fall=max(0.,c-.93)/.07*step(.6,iD.w)*(1.-step(.001,uFly));P.y-=fall*fall*46.;P.x+=sin(uT*31.+iD.z*50.)*.07*uShake;
+ float c=fract(uT*.07*(.5+iD.z)+iD.w),fall=max(0.,c-.93)/.07*step(.6,iD.w)*exp(-max(0.,uFly)*1.5);P.y-=fall*fall*46.;P.x+=sin(uT*31.+iD.z*50.)*.07*uShake;
  float k=1.-exp(-uFly*1.5);vec3 go=vec3(iD.y-.5,iD.z*.9-.05,iD.w-.15)*vec3(34.,30.,34.);P+=go*k+vec3(sin(uT*.3+iD.z*9.),sin(uT*.23+iD.w*9.)*1.2,0.)*.7*k;
  vP=P;vec4 e=viewMatrix*vec4(P,1.);float sz=(.13+.20*iD.z)*(1.+.3*k)*uPx/max(6.,-e.z);vA=uShow*(1.-fall*.6)*min(1.,sz/2.);gl_PointSize=clamp(sz*2.,2.,26.);gl_Position=projectionMatrix*e;}`, `${AIR}varying float vA;varying vec3 vP;
-void main(){vec2 p=(gl_PointCoord-.5)*2.;p.y=-p.y;float r=length(p*vec2(1.12,1.));if(r>1.)discard;vec3 A=air(normalize(vP-cameraPosition));float low=smoothstep(.35,-.75,p.y)*smoothstep(1.,.75,r),sp=smoothstep(.24,.08,length(p-vec2(-.28,.34)));
- float al=smoothstep(1.,.8,r);vec3 c=A*(.25+1.5*low)+mix(vec3(.25,.36,.24),vec3(1.1,.95,.5),uOpen)*uLight*(.9*sp+.28*low)+lampOn(vP,8.)*(low+sp);gl_FragColor=vec4(c*al,al*.55)*vA;}`]
+void main(){vec2 p=(gl_PointCoord-.5)*2.;p.y=-p.y;float r=length(p*vec2(1.12,1.));if(r>1.)discard;vec3 A=air(normalize(vP-cameraPosition));float low=(1.-smoothstep(-.75,.35,p.y))*(1.-smoothstep(.75,1.,r)),sp=(1.-smoothstep(.08,.24,length(p-vec2(-.28,.34))));
+ float al=(1.-smoothstep(.8,1.,r));vec3 c=A*(.25+1.5*low)+mix(vec3(.25,.36,.24),vec3(1.1,.95,.5),uOpen)*uLight*(.9*sp+.28*low)+lampOn(vP,8.)*(low+sp);gl_FragColor=vec4(c*al,al*.55)*vA;}`]
 // Golden dust that the open leaves breathe out
 export const SPORE = [`${AIR}attribute vec4 iS;uniform float uRise;varying float vA;void main(){vec3 P=vec3((iS.x-.5)*150.,0.,-12.-iS.z*130.);float w=.35*-P.z+14.;P.x*=(w/60.)*.55;P.y=(fract(iS.y+uRise*(.6+.8*iS.w)*.02)-.5)*2.*w+cameraPosition.y+6.;P.x+=sin(uT*.35+iS.w*30.)*1.6;P.z+=cameraPosition.z;
  vec4 e=viewMatrix*vec4(P,1.);float sz=(.10+.16*iS.w*iS.w)*uPx/-e.z;vA=min(1.,sz*sz/3.)*(.45+.55*sin(uT*(1.+iS.w)+iS.x*60.));vA*=smoothstep(-.35,.1,P.y/max(20.,-P.z));gl_PointSize=clamp(sz*2.4,2.,9.);gl_Position=projectionMatrix*e;}`, `${AIR}uniform float uDust;varying float vA;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(1.,.72,.24)*1.1*vA*uDust*pow(max(0.,1.-r),1.6),0.);}`]

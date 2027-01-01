@@ -73,9 +73,9 @@ export function create({THREE, random, width, height}) {
     const ax = tan * Math.min(eye.aspect, 1.25), cl = Math.cos(lean * .30), sl = Math.sin(lean * .30), swell = 1 + .012 * Math.sin(now * .9) + .02 * low - .035 * breath + .012 * kick; 
     blade(seat, .80, perch); blade(land, .84, ground)
     for (let i = 0; i < N; i++) { const s = own[i], j = i * 3, t = s.stay ? -1 : fly - s.go, free = ease(t / 1.5), sway_ = Math.sin(now * .8 + s.a) * .012
-      const dx = s.d[0] * cl - s.d[1] * sl + sway_, dy = s.d[0] * sl + s.d[1] * cl, dz = s.d[2], tremble = t < 0 ? gust * .25 * Math.sin(now * 17 + s.a * 5) : 0, rim = GLOBE * swell
+      const dx = s.d[0] * cl - s.d[1] * sl + sway_, dy = s.d[0] * sl + s.d[1] * cl, dz = s.d[2], tremble = t < 1 ? gust * .25 * Math.sin(now * 17 + s.a * 5) * (1 - ease(t)) : 0, rim = GLOBE * swell
       let px = H.x + dx * rim + tremble, py = H.y + dy * rim, pz = H.z + dz * rim, len = 7.9, size = 2.42 * s.size
-      if (t > 0) { const out = 11 * (1 - Math.exp(-t * .8)); px += dx * out - t * 2.2 - t * t * 1.15; py += dy * out * .8 + t * 2.4 + Math.sin(t * 1.7 + s.a) * .8; pz += dz * out + t * 1.5 + t * t * .7 + Math.sin(t * 1.3 + s.b) * .8
+      if (t > 0) { const out = 11 * (1 - Math.exp(-t * .8)); px += dx * out - t * 2.2 - t * t * 1.15; py += dy * out * .8 + t * 2.4 + (Math.sin(t * 1.7 + s.a) - Math.sin(s.a)) * .8; pz += dz * out + t * 1.5 + t * t * .7 + (Math.sin(t * 1.3 + s.b) - Math.sin(s.b)) * .8
         let k = ease((t - .55) / s.last); const T = fly - (s.mid ?? 8), sink = s.far < 72 ? 1.5 : -.34
         const sx = s.sx + s.vx * T + .018 * Math.sin(now * .37 + s.a), sy = s.sy + s.vy * T + .022 * Math.sin(now * .46 + s.b) + sink * rest * (s.hand ? 1 : .6 + s.n), sd = s.far * (1 + .35 * rest)
         const wx = P.x + F.x * sd + (R.x * sx * ax + U.x * sy * tan) * sd, wy = P.y + F.y * sd + (R.y * sx * ax + U.y * sy * tan) * sd, wz = P.z + F.z * sd + (R.z * sx * ax + U.z * sy * tan) * sd
@@ -84,7 +84,7 @@ export function create({THREE, random, width, height}) {
         else { px = mix(px, wx, k); py = mix(py, wy, k); pz = mix(pz, wz, k) } }
       const tx = (Math.sin(now * .63 + s.a) * .17 - .12 * (1 - rest)) * (s.one ? .7 : 1), tz = Math.cos(now * .51 + s.b) * .17; const nx = mix(dx, tx, free), ny = mix(dy, 1, free), nz = mix(dz, tz, free), nl = Math.hypot(nx, ny, nz) || 1
       pos[j] = px; pos[j + 1] = py; pos[j + 2] = pz; axis[j] = nx / nl; axis[j + 1] = ny / nl; axis[j + 2] = nz / nl
-      form[i * 4] = size; form[i * 4 + 1] = len; form[i * 4 + 2] = s.spin + s.turn * now * free; form[i * 4 + 3] = s.one || s.bare ? 0 : ease((t - .9) / 2); deep[i] = (px - P.x) * F.x + (py - P.y) * F.y + (pz - P.z) * F.z }
+      form[i * 4] = size; form[i * 4 + 1] = len; form[i * 4 + 2] = s.spin + s.turn * Math.max(0, t) * free; form[i * 4 + 3] = s.one || s.bare ? 0 : ease((t - .9) / 2); deep[i] = (px - P.x) * F.x + (py - P.y) * F.y + (pz - P.z) * F.z }
     for (let i = 1; i < N; i++) { const o = order[i], d = deep[o]; let k = i - 1; while (k >= 0 && deep[order[k]] < d) { order[k + 1] = order[k]; k-- } order[k + 1] = o }
     const A = send[0].array, B = send[1].array, C = send[2].array
     for (let i = 0; i < N; i++) { const o = order[i], k = i * 4, j = o * 3, f = o * 4; A[k] = pos[j]; A[k + 1] = pos[j + 1]; A[k + 2] = pos[j + 2]; A[k + 3] = form[f]; B[k] = axis[j]; B[k + 1] = axis[j + 1]; B[k + 2] = axis[j + 2]; B[k + 3] = form[f + 1]; C[k] = form[f + 2]; C[k + 1] = form[f + 3]; C[k + 2] = 1; C[k + 3] = own[o].n }

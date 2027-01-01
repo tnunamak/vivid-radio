@@ -31,7 +31,7 @@ export function create({THREE, random, seed, width, height}) {
   add(many(card(), walkers.length, lights), material(POOL, {...shine, depthTest: false}))
   add(crowd(fine, giants.slice(0, FINE)), material(GIANT, {}, {uMirror: {value: 0}})); add(crowd(rough, giants.slice(FINE)), material(GIANT, {}, {uMirror: {value: 0}}))
   const near = w => w.s < 620
-  KINDS.forEach((k, i) => { for (const close of [true, false]) { const list = walkers.filter(w => w.kind === i && near(w) === close && w.s < 950); if (list.length) add(many(bearerGeometry(THREE, k, close), list.length, [who(list)]), material(BEARER, {side: THREE.DoubleSide}, {uLamp: {value: new THREE.Vector3(...lampOf(k))}})) } })
+  KINDS.forEach((k, i) => { for (const close of [true, false]) { const list = walkers.filter(w => w.kind === i && near(w) === close && w.s < 1150); if (list.length) add(many(bearerGeometry(THREE, k, close), list.length, [who(list)]), material(BEARER, {side: THREE.DoubleSide}, {uLamp: {value: new THREE.Vector3(...lampOf(k))}})) } })
   add(many(card(), 4, [["iVeil", 4, [1400, 90, -760, .9, 900, 74, -420, .55, 600, 58, -275, .2, 420, 40, -183, .7]]]), material(VEIL, {blending: THREE.NormalBlending, depthWrite: false, side: THREE.DoubleSide}))
   add(many(card(), walkers.length, lights), material(HALO, shine))
   const aim = new THREE.Vector3(); let age = 0, walk = 0, pace = .8, since = 0, free = false, build = 0, hold = 0, glow = .9, wide = 0

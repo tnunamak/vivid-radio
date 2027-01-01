@@ -87,7 +87,7 @@ vec2 line(float s,float k){vec2 a=uSeat.xy+k*uSeat.zw,b=k<0.?uHorns.xy:uHorns.zw
 void main(){vec2 c=line(aT.x,aT.y),n=normalize(line(min(1.,aT.x+.01),aT.y)-line(max(0.,aT.x-.01),aT.y)); vS=aT.x; vSide=aT.z; vP=c;
  c+=vec2(-n.y,n.x)*aT.z*uPix*1.7; gl_Position=projectionMatrix*viewMatrix*vec4(c.x,c.y+cameraPosition.y,uPlane,1.);}`
 export const THREAD = `varying float vS,vSide; varying vec2 vP; uniform vec4 uAt; uniform vec2 uTilt; uniform float uT,uOpen,uShow,uWarm,uLow,uRun;
-void main(){vec2 m=vP-uAt.xy,q=vec2(m.x*uTilt.x-m.y*uTilt.y,m.x*uTilt.y+m.y*uTilt.x)/uAt.z; float over=(1.-smoothstep(.97,1.,length(q)))*smoothstep(-.05,-.35,q.y)*uShow;
+void main(){vec2 m=vP-uAt.xy,q=vec2(m.x*uTilt.x-m.y*uTilt.y,m.x*uTilt.y+m.y*uTilt.x)/uAt.z; float over=(1.-smoothstep(.97,1.,length(q)))*(1.-smoothstep(-.35,-.05,q.y))*uShow;
  float run=fract(vS*1.1+uRun),sheen=exp(-pow((run-.5)*9.,2.)); vec3 c=mix(vec3(.30,.36,.48),vec3(.52,.44,.33),uWarm)*(.62+.5*uShow)+vec3(.85,.80,.68)*sheen*(.35+.65*uLow);
  c=mix(c,vec3(.02,.03,.06),over); float a=exp(-vSide*vSide*4.5)*(1.-vSide*vSide)*.95; a*=mix(1.-smoothstep(9.,16.5,vP.y),1.,smoothstep(.25,.8,uOpen)); gl_FragColor=vec4(c,a);}`
 
@@ -95,7 +95,7 @@ void main(){vec2 m=vP-uAt.xy,q=vec2(m.x*uTilt.x-m.y*uTilt.y,m.x*uTilt.y+m.y*uTil
 const BODY = `uniform float uStand,uKick,uHair,uT;
 float bone(vec2 p,vec2 a,vec2 b,float r,float s){vec2 d=b-a; float h=clamp(dot(p-a,d)/dot(d,d),0.,1.); return length(p-a-d*h)-mix(r,s,h);}
 float join(float a,float b,float k){float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25;}
-float child(vec2 p){float k=uKick,s=uStand; if(s>.5)p.x=-p.x;
+float child(vec2 p){float k=uKick,s=uStand; p.x*=mix(1.,-1.,smoothstep(.35,.65,s));
  vec2 hip=mix(vec2(-.10,.17),vec2(0.,1.02),s),neck=mix(vec2(-.30+.10*k,.98),vec2(-.07,1.74),s),head=neck+mix(vec2(-.02+.03*k,.27),vec2(-.09,.25),s);
  vec2 knee=mix(vec2(.52,.24),vec2(.05,.52),s),foot=mix(vec2(mix(.52,1.12,k),mix(-.42,.20,k)),vec2(.0,.02),s),knee2=mix(vec2(.46,.13),vec2(-.12,.52),s),foot2=mix(vec2(mix(.30,.98,k),mix(-.44,-.10,k)),vec2(-.15,.02),s);
  float d=bone(p,neck-vec2(0.,.08),hip,.13,.17); d=join(d,bone(p,hip,mix(hip+vec2(.30,.02),hip+vec2(-.02,-.34),s),.18,mix(.17,.33,s)),.12);

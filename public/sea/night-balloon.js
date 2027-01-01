@@ -24,14 +24,14 @@ export function create({THREE, quality, random, seed, width, height}) {
   const sheet = new THREE.PlaneGeometry(13, 15); sheet.translate(1, -7.2, 0); const ladder = add(sheet, PLAIN_VERT, LADDER_FRAG, 5, custom(THREE.OneFactor, THREE.OneMinusSrcAlphaFactor)); ladder.matrixAutoUpdate = false
   { const g = new THREE.BufferGeometry(), n = Math.round(240 * fine), a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set([random() * Math.PI * 2, random(), .25 + .75 * Math.sqrt(random()), random()], i * 4); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute("aMote", new THREE.BufferAttribute(a, 4)); const p = new THREE.Points(keep(g), keep(new THREE.ShaderMaterial({uniforms: u, vertexShader: MOTE_VERT, fragmentShader: MOTE_FRAG, toneMapped: false, ...custom(THREE.OneFactor, THREE.OneFactor)}))); p.frustumCulled = false; p.renderOrder = 6; scene.add(p) }
   const at = new V3(), look = new V3(), side = new V3(), up = new V3(), face = new V3(), hang = new V3(), SKY = new V3(0, 1, 0)
-  let T = 0, hold = 0, gather = 0, build = 0, low = .2, glow = 0, phase = 0, lift = 0, sway = 0, swayBy = 0, wind = 0, flick = 0, drift = 0, near = 0, show = 0, aspect = width / Math.max(1, height)
+  let T = 0, flown = 0, hold = 0, gather = 0, build = 0, low = .2, glow = 0, phase = 0, lift = 0, sway = 0, swayBy = 0, wind = 0, flick = 0, drift = 0, near = 0, show = 0, aspect = width / Math.max(1, height)
   const view = () => { eye.aspect = aspect; eye.fov = aspect < .8 ? 66 : 60; eye.updateProjectionMatrix() }; view()
   return {scene, eye,
     step({dt, music}) {
       dt = dt > 0 ? Math.min(dt, .05) : 0; const m = music ?? {}, after = sat(m.after), to = (a, b, k) => a + (b - a) * (1 - Math.exp(-dt * k))
       build = to(build, sat(m.build), .8); gather = to(gather, sat(m.gather) * (after > .01 ? 0 : 1), after > .01 ? 5 : 2); low = to(low, sat(m.low), .8); flick = to(flick, sat(m.hitKick), 6); phase += dt * (.7 + .5 * low); near = to(near, 1, .075)
       // The filling has a clock of its own, in seconds from the release; at rest the cloth begins to hang again, from below.
-      if (after > .3) { T += dt; hold = to(hold, 1, hold < .5 ? 30 : 4) } if (after < .97 && T > 3) hold = Math.min(hold, to(hold, after, .9)); if (after <= .3 && hold < .02) { T = 0; hold = 0 } if (T > 0 && T < .2) hold = 1
+      if (after > .3) { T += dt; hold = to(hold, 1, hold < .5 ? 30 : 4) } if (after < .97 && T > 3) hold = Math.min(hold, to(hold, after, .9)); if (after <= .3 && hold < .02) { T = 0; hold = 0; flown = 0 } if (T > 0 && T < .2) hold = 1
       const full = ease(.25, 2.5, T) * hold, fire = ease(0, 1.1, T) * hold
       glow = to(glow, fire * (.80 + .34 * low), T < 3 ? 4.5 : 1.1) // it breathes with the low notes, slower than once a second
       lift = to(lift, full, 1.9); wind = to(wind, T > .35 && T < 3.6 ? 1 : .22 * full, T < 3.6 ? 3.4 : .8); show = to(show, ease(1.3, 2.9, T) * hold, 3); drift += dt * full * .012
@@ -42,7 +42,7 @@ export function create({THREE, quality, random, seed, width, height}) {
       // The eye: far down in the shaft, up it through the verse, sunk in the breath, then lifted.
       const way = Math.max(near * .6, build), tall = aspect < .8 ? 0 : 1; at.set(.9 * Math.sin(phase * .13) * (1 + 1.6 * lift), lerp(lerp(-45, -25, way) - 3.2 * gather, -5 + 40 * drift, lift), lerp(lerp(2.4, 3.4, way) - gather, 25, lift)); eye.position.copy(at)
       // The crown stands in the upper half: look below it by a fixed part of the picture.
-      side.set(top.x - at.x, top.y - at.y, top.z - at.z); const high = Math.atan2(side.y, Math.hypot(side.x, side.z)) - Math.atan(Math.tan(eye.fov * Math.PI / 360) * lerp(lerp(.25, .46, Math.max(build, sat(T))), .42, lift)) + tall * .02, turn = Math.sin(phase * .11 + 1) * .035 * (1 + lift), flat = Math.cos(high); look.set(at.x + Math.sin(turn) * flat, at.y + Math.sin(high), at.z - Math.cos(turn) * flat); eye.lookAt(look); eye.rotateZ(.045 * sway); eye.updateMatrixWorld()
+      side.set(top.x - at.x, top.y - at.y, top.z - at.z); const high = Math.atan2(side.y, Math.hypot(side.x, side.z)) - Math.atan(Math.tan(eye.fov * Math.PI / 360) * lerp(lerp(.25, .46, Math.max(build, sat(T) * hold)), .42, lift)) + tall * .02, turn = Math.sin(phase * .11 + 1) * .035 * (1 + lift), flat = Math.cos(high); look.set(at.x + Math.sin(turn) * flat, at.y + Math.sin(high), at.z - Math.cos(turn) * flat); eye.lookAt(look); eye.rotateZ(.045 * sway); eye.updateMatrixWorld()
       crown.position.set(top.x, top.y - .5, top.z); crown.rotation.x = Math.PI / 2
       // The ladder hangs from the near edge of the far side of the ring, turned to us.
       hang.set(top.x + 1.3, top.y - .7, top.z - 5.6); face.copy(at).sub(hang).normalize(); up.copy(SKY).addScaledVector(face, -SKY.dot(face)).normalize(); up.addScaledVector(face, -.28).normalize(); side.crossVectors(up, face).normalize(); face.crossVectors(side, up); const k = Math.sin(.05 * sway + .012 * Math.sin(phase * .7)), c = Math.cos(k), size = lerp(1.75, 1.62, lift)
@@ -50,7 +50,7 @@ export function create({THREE, quality, random, seed, width, height}) {
       u.uLamp.value.set(1.62, -5.6, .8).applyMatrix4(ladder.matrix)
       moons.m.visible = cranes.m.visible = show > .01; moons.show.value = show; cranes.show.value = show
       if (show > .01) { const a = moons.at.array, b = cranes.at.array; for (let i = 0; i < 5; i++) { const o = MOONS[i]; a[i * 4] = o[0] + .010 * Math.sin(phase * .07 + i * 2); a[i * 4 + 1] = o[1] + .035 - drift * (.35 + .12 * i); a[i * 4 + 2] = o[2]; a[i * 4 + 3] = .05 * Math.sin(phase * .3 + i) } moons.at.needsUpdate = true
-        const go = .640 - Math.max(0, T - 1.4) * .026; for (let i = 0; i < 9; i++) { const o = FLOCK[i], x = go - o[1] * 1.25; b[i * 4] = x; b[i * 4 + 1] = .806 + o[0] * 1.1 - .25 * (x - .5) + .004 * Math.sin(phase * .9 + i); b[i * 4 + 2] = o[2]; b[i * 4 + 3] = .10 } cranes.at.needsUpdate = true }
+        flown += dt; const go = .640 - flown * .026; for (let i = 0; i < 9; i++) { const o = FLOCK[i], x = go - o[1] * 1.25; b[i * 4] = x; b[i * 4 + 1] = .806 + o[0] * 1.1 - .25 * (x - .5) + .004 * Math.sin(phase * .9 + i); b[i * 4 + 2] = o[2]; b[i * 4 + 3] = .10 } cranes.at.needsUpdate = true }
     },
     resize(w, h) { aspect = w / Math.max(1, h); view(); u.uPixel.value = h / 892; u.uRes.value.set(w, h) },
     dispose() { for (const x of made) x.dispose() }}

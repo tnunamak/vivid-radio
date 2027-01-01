@@ -79,7 +79,7 @@ float soft(float d,float b){return smoothstep(-b,b,d);}
 // Body, fins and tail as seen from above through milk: s behind the head, v to the side. No outline anywhere: light that thins out.
 vec3 being(vec2 q,vec2 q2){
  float a=-q.y,s=uHead-a;if(s<-16.||s>LONG+56.)return vec3(0.);
- float sway=sin(s*.052-uT*.95)*2.4*smoothstep(10.,LONG,s);
+ float sway=sin(s*.052-uT*.95)*2.4*(1.-smoothstep(LONG,10.,s));
  float lean=.4165*cos((a-24.)*.0245)+.05;lean=inversesqrt(1.+lean*lean);
  float v=(q.x-path(a)-sway)*lean,av=abs(v),k=clamp(s/LONG,0.,1.),b=1.+3.*uSink;
  float w=8.2*pow(max(0.,1.-k),.86)*(1.+.06*sin(s*.10-uT*.7))+.5;

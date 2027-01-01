@@ -50,10 +50,10 @@ void main(){
  }
  if(uCoil>.002){ // something long turns in there, seen only as a shadow on the lit cloud
   vec2 c=h*vec2(1.,1.45)+(wob.zw-.5)*.02; float w=atan(c.y,c.x)-uT*.26, l=length(c), turn=fract(w/6.2832);
-  float ring=l-.034-.052*turn, thin=mix(.0035,.0105,turn), body=(1.-smoothstep(0.,thin*1.9,abs(ring)))*smoothstep(.0,.10,turn)*smoothstep(1.,.95,turn);
+  float ring=l-.034-.052*turn, thin=mix(.0035,.0105,turn), body=(1.-smoothstep(0.,thin*1.9,abs(ring)))*smoothstep(.0,.10,turn)*(1.-smoothstep(.95,1.,turn));
   col*=1.-uCoil*.40*body*(.90+.10*sin(turn*150.)); }
  vec2 kq=q-uKiteAt; col+=vec3(.046,.022,.014)*uKite*exp(-dot(kq,kq)*9.)*(.30+.7*smoothstep(.1,.3,y));
- col=mix(col,vec3(.60,.34,.155),smoothstep(.004,-.02,y));
+ col=mix(col,vec3(.60,.34,.155),(1.-smoothstep(-.02,.004,y)));
  gl_FragColor=vec4(col,1.);
 }`
 

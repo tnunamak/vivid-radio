@@ -71,7 +71,7 @@ export function create({THREE, random, width, height}) {
       p.hand[0] = at.x + e[0] * X + e[4] * Y - e[8] * D; p.hand[1] = at.y + e[1] * X + e[5] * Y - e[9] * D; p.hand[2] = at.z + e[2] * X + e[6] * Y - e[10] * D; p.fly = fly
       p.lit = p.red ? 1 : ease(p.late - .05, p.late + .9, k) * (clock < 0 ? 0 : 1) * (1 - ease(p.out, p.out + .18, rest)); p.open = clock < 0 ? 0 : ease(p.late, p.late + 1.1, k) * (1 - .6 * rest) }
     for (const a of packs) { const {aHand: h, aUp: w, aBody: b, aMood: m} = a.set; a.list.forEach((p, i) => { const s = p.seed, f = p.fly, blow = T * .9 + s * 40, gone = !p.near && f <= 0 || p.d < 1.5 ? 0 : 1
-      h.setXYZW(i, p.hand[0], p.hand[1], p.hand[2], p.size * gone * (p.red ? mix(1.16, 1.12, f) : 1)); const tx = Math.sin(blow) * .16 + .10 * Math.sin(s * 99), tz = Math.cos(blow * .8) * .14 + .05
+      h.setXYZW(i, p.hand[0], p.hand[1], p.hand[2], p.size * gone * Math.max(0, Math.min(1, Math.max((19 - Math.abs(p.x)) / 1.5, clock / .6))) /* who walks out of the picture does not step into it on the other side */ * (p.red ? mix(1.16, 1.12, f) : 1)); const tx = Math.sin(blow) * .16 + .10 * Math.sin(s * 99), tz = Math.cos(blow * .8) * .14 + .05
       w.setXYZW(i, mix(p.red ? .10 + .02 * Math.sin(T * .8) : Math.sin(s * 77) * .10, tx, f), 1, mix(p.red ? -.52 : Math.cos(s * 55) * .09, tz + (p.red ? -.22 : -.05), f), p.yaw + T * p.spin * f * .8)
       b.setXYZW(i, -Math.sin(blow * .9 - .8) * .20 * f, 1, mix(p.red ? .10 : 0, -Math.cos(blow * .72 - .8) * .16 - .10, f), p.red ? .12 * Math.sin(T * .5) : mix(p.head, p.head * .3 + .3 * Math.sin(T * .4 + s * 9), f)); m.setXYZW(i, p.red ? .8 * p.fly * (1 - .5 * rest) : p.lit, p.open, f, s) }); for (const k in a.set) a.set[k].needsUpdate = true } }
   return {scene, eye,

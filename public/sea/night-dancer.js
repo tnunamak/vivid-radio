@@ -32,7 +32,7 @@ function tubes(rows, round) {
 export function create({THREE, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(46, width / height, .3, 2000), kept = [], v3 = n => Array.from({length: n}, () => new THREE.Vector3())
   const tube = v3(32), body = v3(4), armA = v3(4), armB = v3(4)
-  const u = Object.fromEntries(Object.entries({uPhase: 0, uAfter: 0, uHaze: 62, uHem: 2, uWave: 0, uSkirtR: 2, uSkirt: 2, uHemH: .2, uHemY: .2, uFly: 0, uWind: 0, uFar: 0, uGlow: 0, uStill: 0, uTall: height}).map(([k, value]) => [k, {value}]))
+  const u = Object.fromEntries(Object.entries({uPhase: 0, uAfter: 0, uThere: 0, uHaze: 62, uHem: 2, uWave: 0, uSkirtR: 2, uSkirt: 2, uHemH: .2, uHemY: .2, uFly: 0, uWind: 0, uFar: 0, uGlow: 0, uStill: 0, uTall: height}).map(([k, value]) => [k, {value}]))
   Object.assign(u, {uWaist: {value: new THREE.Vector3(0, 1, 0)}, uTwist: {value: new Float32Array(5)}, uHeave: {value: new Float32Array(5)}, uTube: {value: tube}, uFront: {value: new THREE.Vector3(0, 0, 1)}, uBody: {value: body}, uArmA: {value: armA}, uArmB: {value: armB}})
   const add = (geo, vertexShader, fragmentShader, more = {}, Kind = THREE.Mesh) => { const mat = new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, ...more}), it = new Kind(geo, mat); it.frustumCulled = false; scene.add(it); kept.push(geo, mat); return it }
   const shape = ({pos, ix}, Kind = THREE.BufferGeometry) => { const g = new Kind(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setIndex(ix); return g }
@@ -112,8 +112,8 @@ export function create({THREE, random, width, height}) {
     for (const s of springs) { s.v += (s.w * s.w * (s.to - s.x) - 2 * s.damp * s.w * s.v) * h; s.x += s.v * h }
     const skirt = mix(1.25, 2.55, sat(open.x)), hemH = mix(.06, .50, sat(fly.x)) * mix(1, .25, wide) * (1 - .8 * rest.x)
     u.uPhase.value = phase; u.uAfter.value = wide; u.uSkirtR.value = u.uSkirt.value = skirt; u.uHem.value = skirt * Math.exp(hem); u.uHemH.value = u.uHemY.value = hemH; u.uFly.value = sat(fly.x) * (1 - .6 * wide)
-    u.uWave.value = soft(0, .5, hem) * (1 - soft(span - .9, span, hem)) * (out ? 1 : .45); u.uWind.value = wind.x; u.uStill.value = soft(span - .8, span, hem); u.uFar.value = others1; u.uGlow.value = sat(lift.x * 2)
-    u.uTwist.value.set(twist.subarray(0, 5)); u.uHeave.value.set(heave.subarray(0, 5)); sand.visible = wide > .01; others[0].visible = others[1].visible = wide > .01
+    u.uWave.value = soft(0, .5, hem) * (1 - soft(span - .9, span, hem)) * (out ? 1 : .45); u.uWind.value = wind.x; u.uStill.value = soft(span - .8, span, hem); u.uFar.value = others1; u.uThere.value = Math.max(soft(.01, .9, wide), sat(others1)); u.uGlow.value = sat(lift.x * 2)
+    u.uTwist.value.set(twist.subarray(0, 5)); u.uHeave.value.set(heave.subarray(0, 5)); sand.visible = wide > .01; others[0].visible = others[1].visible = wide > .01 || others1 > .01
 
     // the eye: from afar, nearer and nearer until the breath; the wave lifts it; home again with the cloth
     near.to = Math.max(build.x, gather.x, wide); rise.to = out ? soft(.25, 2.4, since) : sat(hem / span) * .8; look.to = out ? soft(2.2, 5.2, since) : 0

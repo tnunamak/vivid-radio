@@ -45,9 +45,9 @@ vec3 gold(vec2 q,float d,vec3 light,vec3 tint){
   vec2 over=abs(q)-uHalf; bool flat_=over.y>over.x; vec2 n2=flat_?vec2(0.,sign(q.y)):vec2(sign(q.x),0.); float along=flat_?q.x:q.y,t=clamp(d/FW,0.,1.);
   // the moulding from inside out: a thin lip, a deep hollow, a round with leaves cut in it, an outer step
   float slope=t<.10?-2.2:t<.16?1.6:t<.52?mix(-1.7,1.5,smoothstep(.16,.52,t)):t<.84?-1.8*cos((t-.52)/.32*3.1416)*-1.:t<.90?1.4:-2.4;
-  float leaf=along/FW*1.35, f=fine(27.,px), cutleaf=smoothstep(.50,.58,t)*smoothstep(.86,.78,t);
+  float leaf=along/FW*1.35, f=fine(27.,px), cutleaf=smoothstep(.50,.58,t)*(1.-smoothstep(.78,.86,t));
   float turnT=(t-.68)*6.; float vein=sin(leaf*6.2832+abs(turnT)*2.2)*cutleaf*f;
-  float bead=smoothstep(.16,.13,abs(t-.13))*f; vec3 n=normalize(vec3(n2*-slope*.62+(flat_?vec2(1.,0.):vec2(0.,1.))*vein*.75+.0,1.));
+  float bead=(1.-smoothstep(.13,.16,abs(t-.13)))*f; vec3 n=normalize(vec3(n2*-slope*.62+(flat_?vec2(1.,0.):vec2(0.,1.))*vein*.75+.0,1.));
   n.xy+=(vec2(noise(q*190.),noise(q*190.+40.))-.5)*.16*fine(190.,px);
   float lit=max(dot(n,light),0.), up=.5+.5*n.y; vec3 h=normalize(light+vec3(-q*.8,1.)); float shine=pow(max(dot(normalize(n),h),0.),26.);
   vec3 c=vec3(.62,.34,.085)*(.035+.07*up+.62*lit*lit)*tint+vec3(1.3,.84,.34)*shine*.85*tint;
@@ -74,7 +74,7 @@ void main(){
   // dark toward the picture's own edge, so that the gold around it shines; inside the place this is gone
   vec2 rim=vec2(uHalf.x/G,1.)-abs(W); float inside=smoothstep(-.9,.1,k), lip=min(rim.x,rim.y); if(lev>uHere+.5) col*=mix(smoothstep(-.02,.30,lip)*.85+.15*smoothstep(-.01,.03,lip),smoothstep(-.005,.05,lip),inside);
   // calm and dark low down, where our companion swims
-  col*=1.-.62*smoothstep(.05,-1.,v.y)*(1.-.35*uTurn);
+  col*=1.-.62*(1.-smoothstep(-1.,.05,v.y))*(1.-.35*uTurn);
   gl_FragColor=vec4(max(col,0.)+(h2(gl_FragCoord.xy+fract(uT)*61.)-.5)*.0016,1.);
 }`
 export const FRAG = HELP + PLACES + SKIES + FRAME + MAIN

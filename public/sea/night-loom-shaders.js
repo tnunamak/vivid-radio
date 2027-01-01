@@ -225,7 +225,7 @@ void main(){
   float ry = vC.y / P, row = floor(ry), fy = fract(ry) * 2. - 1.;
   float cx = vC.x / (P * 1.25), colId = floor(cx);
   // The edge is uneven: every warp thread carries the last rows its own way.
-  float rag = top - .42 * hash(vec2(floor(cx * 2.), floor(uFellB * 2.))) - vC.y;
+  float rag = top - .42 * hash(vec2(floor(cx * 2.), 7.)) - vC.y;
   float a = smoothstep(0., .25, rag);
   float foot = smoothstep(-13.5, -5., vC.y);
   a *= smoothstep(-.2, .2, foot - .7 * hash(vec2(floor(cx * 2.), 5.)) + .05) * smoothstep(.05, .85, foot);

@@ -17,6 +17,8 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
     const was = [renderer.getRenderTarget(), renderer.autoClear, renderer.getClearAlpha(), renderer.getClearColor(colour)], old = was[3].getHex(THREE.LinearSRGBColorSpace)
     try { f(); return true } catch (error) { fail(error); return false } finally { renderer.autoClear = was[1]; renderer.setClearColor(colour.setHex(old, THREE.LinearSRGBColorSpace), was[2]); renderer.setRenderTarget(was[0]) } }
   const colour = new THREE.Color(), stream = (s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 })(seed)
+  // A disc nearer than everything, unseen: where the opening home covers the world already, nothing of the world is painted.
+  const lid = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.ShaderMaterial({uniforms: {uAt: {value: new THREE.Vector4()}}, colorWrite: false, depthFunc: THREE.AlwaysDepth, vertexShader: "uniform vec4 uAt; void main(){ gl_Position=vec4(uAt.xy+position.xy*uAt.zw,-1.,1.); }", fragmentShader: "void main(){ gl_FragColor=vec4(0.); }"})), lids = new THREE.Scene(); lid.frustumCulled = false; lids.add(lid)
   const fits = (w, h) => { const now = w + "x" + h; if (size !== now) { size = now; world.resize?.(w, h) } }
   const guest = {
     name, failed: false, get ready() { return state === "ready" && !guest.failed }, get state() { return state }, get age() { return age / 60 }, get light() { return world?.light },
@@ -35,15 +37,15 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
         todo.shift(); if (!Array.isArray(o.material) && warm.cold(o, post.scene)) warm.draw(o, world.eye, post.scene) })
       if (state === "trying") safely(() => { // the whole of it once, small and unseen, with all it draws for itself
         while (gl.getError()) if (++waits > 9) break // somebody else's
-        waits = 0; world.step({t: 0, dt: 1 / 60, n: 0, age: 0, music: foretell(99)[0]}); guest.draw(likeTarget(.1)); const error = gl.getError(); if (error) throw Error("GL error " + error); state = "ready" })
+        waits = 0; world.step({t: 0, dt: 1 / 60, n: 0, age: 0, music: foretell(99)[0]}); guest.draw(likeTarget(.1), null, [0, 0, .1, .1]); const error = gl.getError(); if (error) throw Error("GL error " + error); state = "ready" })
     },
     step(music) { const n = ++age; safely(() => world.step({t: n / 60, dt: 1 / 60, n, age: n / 60, music})) },
-    /** Into a target of its own, or into the one the sea is drawn in. */
-    draw(target, cut = null) { return safely(() => {
+    /** Into a target of its own, or into the one the sea is drawn in. covered: middle and half sizes of a disc, in parts of the picture, that will be painted over. */
+    draw(target, cut = null, covered = null) { return safely(() => {
       fits(target.width, target.height); world.draw?.()
       renderer.autoClear = true; renderer.setClearColor(0, 1); target.scissorTest = !!cut; if (cut) target.scissor.set(...cut); else target.scissor.set(0, 0, target.width, target.height)
-      try { renderer.setRenderTarget(target); renderer.render(world.scene, world.eye) } finally { target.scissorTest = false; target.scissor.set(0, 0, target.width, target.height) } }) },
-    dispose() { if (gone) return; gone = true; todo.length = 0; warm.dispose(); try { world?.dispose?.() } catch (error) { console.warn(`[jam] "${name}" left something behind`, error) } world = null },
+      try { renderer.setRenderTarget(target); if (covered) { lid.material.uniforms.uAt.value.set(...covered); renderer.render(lids, world.eye); renderer.autoClear = false } renderer.render(world.scene, world.eye) } finally { target.scissorTest = false; target.scissor.set(0, 0, target.width, target.height) } }) },
+    dispose() { if (gone) return; gone = true; todo.length = 0; warm.dispose(); lid.geometry.dispose(); lid.material.dispose(); try { world?.dispose?.() } catch (error) { console.warn(`[jam] "${name}" left something behind`, error) } world = null },
   }
   Promise.resolve().then(load).then(m => { if (gone) return; if (typeof m?.create !== "function") throw Error("It is no world"); module = m; state = "fetched" }).catch(fail)
   return guest

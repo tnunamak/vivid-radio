@@ -30,7 +30,7 @@ function solid(x, y, z) {
 }
 // A skin over the solid: one point in every cell that the surface crosses.
 function skin() {
-  const h = .058, X = 23, Y = 42, Z = 56, x0 = -.029, y0 = -1.24, z0 = -1.12, f = new Float32Array((X + 1) * (Y + 1) * (Z + 1)), id = (i, j, k) => (i * (Y + 1) + j) * (Z + 1) + k
+  const h = .058, X = 23, Y = 45, Z = 56, x0 = -.029, y0 = -1.24, z0 = -1.12, f = new Float32Array((X + 1) * (Y + 1) * (Z + 1)), id = (i, j, k) => (i * (Y + 1) + j) * (Z + 1) + k
   for (let i = 0; i <= X; i++) for (let j = 0; j <= Y; j++) for (let k = 0; k <= Z; k++) f[id(i, j, k)] = solid(x0 + i * h, y0 + j * h, z0 + k * h)
   const P = [], N = [], A = [], I = [], cell = new Int32Array((X + 1) * (Y + 1) * (Z + 1)).fill(-1), E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]], v = new Float32Array(8)
   for (let i = 0; i < X; i++) for (let j = 0; j < Y; j++) for (let k = 0; k < Z; k++) {
@@ -73,9 +73,9 @@ void main(){
  else if(vPart>=1.){ float t=vPart-1.; c=mix(vec3(.50,.17,.045),vec3(1.,.62,.26),t)*(.80+.20*sin(t*52.)*(1.-t)); glow=.80; }
  else {
   float eye=length(p-vec3(.46,.46,.70)), muzzle=smoothstep(.70,1.20,p.z)*smoothstep(-.35,-.05,p.y);
-  c=mix(ver,wine,smoothstep(.15,-.60,p.z)*.8); c=mix(c,saf,muzzle*.80);
+  c=mix(ver,wine,(1.-smoothstep(-.60,.15,p.z))*.8); c=mix(c,saf,muzzle*.80);
   // gilded flames sweep back from the nose over the cheek, in even brush strokes
-  float sweep=p.y*1.55-.62*p.z+.34*sin(p.z*2.6+p.x*1.5), st=abs(fract(sweep*2.3)-.5), on=smoothstep(.62,.74,eye+.25*step(.5,p.y))*smoothstep(1.35,1.05,p.z)*step(-.5,p.y);
+  float sweep=p.y*1.55-.62*p.z+.34*sin(p.z*2.6+p.x*1.5), st=abs(fract(sweep*2.3)-.5), on=smoothstep(.62,.74,eye+.25*step(.5,p.y))*(1.-smoothstep(1.05,1.35,p.z))*step(-.5,p.y);
   c=mix(c,gold,ln(st-.5+.02,.045)*on*.0+(1.-smoothstep(.035,.060+fwidth(st),st))*on*.85);
   float ridge=(1.-smoothstep(.10,.15,p.x))*smoothstep(.55,.75,p.z)*smoothstep(.17,.30,p.y); c=mix(c,gold,ridge*.8);
   c=mix(c,wine,ridge*(1.-smoothstep(.05,.09,abs(fract(p.z*5.+p.x*1.6)-.5)))*.7);
@@ -83,7 +83,7 @@ void main(){
   c=mix(c,gold*1.1,brow); c=mix(c,wine,brow*(1.-smoothstep(.04,.09,abs(fract(p.x*7.-p.y*3.)-.5)))*.75);
   c=mix(c,wine,(1.-smoothstep(.37,.44,eye))*.85); c=mix(c,gold,ln(eye-.335,.022)); c=mix(c,jade,ln(eye-.445,.020)*.9);
   float nose=(1.-smoothstep(.95,1.12,length((p-vec3(0.,.11,1.56))/vec3(.36,.17,.26)))); c=mix(c,mix(saf,ver,.45),nose*.85); c=mix(c,ink,(1.-smoothstep(.8,1.2,length((p-vec3(.20,.02,1.70))/vec3(.08,.030,.14))))*.9);
-  float lipU=abs(p.y+.20-.22*smoothstep(1.15,.45,p.z)+.0*p.x), lip=(1.-smoothstep(.045,.085,lipU))*step(.45,p.z); c=mix(c,gold,lip*.9);
+  float lipU=abs(p.y+.20-.22*(1.-smoothstep(.45,1.15,p.z))+.0*p.x), lip=(1.-smoothstep(.045,.085,lipU))*step(.45,p.z); c=mix(c,gold,lip*.9);
   float lipL=(1.-smoothstep(.06,.10,abs(p.y+.63)))*step(.75,p.z); c=mix(c,gold,lipL*.85);
   float jewel=1.-smoothstep(.85,1.05,length((p-vec3(0.,1.02,.22))/vec3(.17,.28,.28))); c=mix(c,vec3(1.,.42,.10),jewel); glow+=jewel*.35; c=mix(c,jade,(1.-jewel)*(1.-smoothstep(1.10,1.22,length((p-vec3(0.,1.02,.22))/vec3(.17,.28,.28))))*.9);
   // the soft light in the open mouth: deep red at the lips, gold far inside

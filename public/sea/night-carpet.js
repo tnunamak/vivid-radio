@@ -59,7 +59,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     rollZ = REST - .7 * gather * (gone ? Math.exp(-a * 3) : 1) + 62 * run
     const big = ease(.15, 2.2, a), hl = mix(6, HW, Math.pow(ease(.95, 2.7, a), 1.6)), R = mix(3, 4.5, big)
     rollS += (rollZ - was) * HW / hl
-    u.uRollZ.value = rollZ; u.uRollX.value = mix(-2.2, 0, ease(.9, 1.8, a)); u.uHl.value = hl; u.uR.value = R; u.uRollS.value = gone ? rollS : 0; u.uSpin.value = -(rollZ - REST) / (R * 6.283) - .05 * clock * (gone ? 0 : 1) - (gone ? wound : 0); u.uYaw.value = .56 * (1 - ease(0, .9, a)) + .012 * Math.sin(clock * 1.9) * low * (gone ? 0 : 1)
+    u.uRollZ.value = rollZ; u.uRollX.value = mix(-2.2, 0, ease(.9, 1.8, a)); u.uHl.value = hl; u.uR.value = R; u.uRollS.value = rollS; u.uSpin.value = -(rollZ - REST) / (R * 6.283) - .05 * clock * (gone ? 0 : 1) - (gone ? wound : 0); u.uYaw.value = .56 * (1 - ease(0, .9, a)) + .012 * Math.sin(clock * 1.9) * low * (gone ? 0 : 1)
     u.uBack.value = gone ? REST - 1 - 1500 * ease(.3, 2.3, a) : 999; u.uSpread.value = ease(.3, 2.2, a); roll.visible = caps.visible = rollZ < 22
     // The garden gets up behind it, near to far, and lies down when the music rests.
     up = a > 2.1 ? up + dt * (34 + 16 * full) : 0; if (a > 7) rise = near(rise, sat((full - .35) / .45), 1.7)
@@ -73,7 +73,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     pace = near(pace, a > 2.2 ? 7. * (.55 + .45 * full) : 0, .8); way += pace * dt
     const high = mix(mix(2.5 + .25 * build, 14, ease(.45, 2.3, a)), 8.2, ease(2.7, 6.5, a)), x = mix(.9 - .5 * build, -.35 + .5 * Math.sin(clock * .17), ease(.8, 3, a)), z = mix(9, 0, sat(build)) - 1.5 * gather * (gone ? Math.exp(-a) : 1) - way
     eye.position.set(x, high, z); eye.lookAt(x - .1 + .3 * Math.sin(clock * .11), high - 4.6 - 1.1 * Math.sin(Math.PI * ease(.6, 4, a)), z - 64)
-    u.uT.value = clock; u.uStar.value = ease(1.2, 2.6, a) * (.92 + .08 * Math.sin(clock * 1.3)); u.uDusk.value = dusk; u.uLow.value = low; u.uKick.value = kick; u.uThread.value = gone ? 0 : build * (1 - .8 * gather); u.uNear.value = mix(44, 70, ease(1, 3, a)); u.uEye.value.copy(eye.position); dome.position.copy(eye.position)
+    u.uT.value = clock; u.uStar.value = ease(1.2, 2.6, a) * (.92 + .08 * Math.sin(clock * 1.3)); u.uDusk.value = dusk; u.uLow.value = low; u.uKick.value = kick; u.uThread.value = build * (1 - .8 * gather) * (gone ? 1 - ease(0, .5, a) : 1); u.uNear.value = mix(44, 70, ease(1, 3, a)); u.uEye.value.copy(eye.position); dome.position.copy(eye.position)
   }
   step({dt: 0, music: EMPTY})
   return {scene, eye, step, resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() }, dispose() { for (const r of res) r.dispose() }}

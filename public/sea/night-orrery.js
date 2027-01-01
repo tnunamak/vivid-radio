@@ -29,7 +29,7 @@ void main(){float y=vQ.y+4.5,r=length(vec2(vQ.x,y)),a=atan(vQ.x,y),wide=.10+.30*
  float mist=.55+.9*noise(vec2(vQ.x*.030+uT*.03,vQ.y*.022-uT*.10))*noise(vec2(vQ.x*.011-uT*.02,vQ.y*.013-uT*.045)+5.);
  float fall=1.25*exp(-r/7.5)+.32*exp(-r/36.)+.050*exp(-r/140.);
  float climb=1.-smoothstep(uFront*420.-60.,uFront*420.+40.,r);
- float i=(core*ray*.75+soft*.32)*mist*fall*smoothstep(-3.,3.5,vQ.y)*climb*max(uOpen,uSlit)*(1.-smoothstep(.72,1.,abs(vQ.x)/330.))*smoothstep(513.,330.,vQ.y);
+ float i=(core*ray*.75+soft*.32)*mist*fall*smoothstep(-3.,3.5,vQ.y)*climb*max(uOpen,uSlit)*(1.-smoothstep(.72,1.,abs(vQ.x)/330.))*(1.-smoothstep(330.,513.,vQ.y));
  gl_FragColor=vec4(vec3(1.,.50+.06*core,.165+.03*core)*i,1.);}`
 const MOTE_VERT = `attribute vec3 aSeed; uniform vec3 uLamp; uniform float uT,uOpen,uLean,uTall,uFront; varying float vA; void main(){float k=fract(aSeed.x+uT*(.010+.014*aSeed.z)),r=4.+150.*k*k,a=(aSeed.y-.5)*.85+uLean+.05*sin(uT*.3+aSeed.z*40.);
  vec3 p=uLamp+vec3(sin(a)*r,cos(a)*r,(aSeed.z-.5)*(6.+r*.3)+.1*r);p.x+=.8*sin(uT*.5+aSeed.x*50.);vec4 v=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=clamp(uTall*.16/-v.z*(1.+1.6*aSeed.z),1.,uTall*.006);
@@ -96,7 +96,7 @@ export function create({THREE, quality, random, seed, width, height}) {
       if (full && after < .62 && hold < .55) closing = true
       const want = closing ? 0 : Math.max(after, hold > .25 ? 1 : 0)
       // the halves first, then the light, then ring after ring from the horizon to the height, in about three seconds
-      gap += (want * 4.1 + gather * .05 - gap) * (1 - Math.exp(-dt * (want ? 1.5 : .55))); slit = gather * .16 * (1 - want); open += ease(want - open, want ? 1.5 : .42, dt)
+      gap += (want * 4.1 + gather * .05 - gap) * (1 - Math.exp(-dt * (want ? 1.5 : .55))); slit = gather * .16 * Math.max(0, 1 - open / .16); open += ease(want - open, want ? 1.5 : .42, dt)
       if (want && gap > .35) front = Math.min(1.25, front + dt * (.22 + .24 * sat((front + .16) / .5) + .5 * sat((front - .55) / .4))); else if (!want) front = Math.max(-.16, front - dt * (.06 + .24 * sat((front + .1) / .5)))
       fire += ease((want && front < 1.2 ? 1 : 0) - fire, want ? 5 : 1.2, dt); rise += ease(want - rise, want ? .34 : .22, dt); low += ease(sat(m.low) - low, 1.6, dt)
       // the great ring goes on by one tooth with the low notes, swings a little over, and settles
@@ -124,7 +124,7 @@ export function create({THREE, quality, random, seed, width, height}) {
       }
       stars.geometry.attributes.position.needsUpdate = stars.geometry.attributes.aLit.needsUpdate = true
       // somebody small goes up, and is at the door just before
-      const goal = Math.max(way, sat(.06 + build * .80 + gather * .22)), was = way; way = Math.min(goal, way + Math.min(dt * .085, ease(goal - way, .9, dt))); pace += ease((way - was) / Math.max(dt, 1e-4) * 50 / 1.6 - pace, 3, dt); if (closing || want) way = Math.max(way, 1)
+      const goal = Math.max(way, sat(.06 + build * .80 + gather * .22)), was = way; way = closing || want ? Math.min(1, way + dt * .30) /* the last steps to the door are quick */ : Math.min(goal, way + Math.min(dt * .085, ease(goal - way, .9, dt))); pace += ease((way - was) / Math.max(dt, 1e-4) * 50 / 1.6 - pace, 3, dt)
       tip += ease(want * .16 - tip, .25, dt); hint.t = time; hint.dt = dt; hint.gap = gap; hint.tip = tip + .03 * Math.sin(time * .2) * open; hint.turn = 0; hint.way = way; hint.pace = pace; hill.step(hint)
       shell += dt * (.0035 + .006 * open); shell4.makeRotationFromQuaternion(quat.setFromAxisAngle(Z, shell).multiply(toPole)); u.uShell.value.setFromMatrix4(shell4)
       u.uT.value = time; u.uFront.value = front; u.uOpen.value = open; u.uFire.value = fire; u.uEbb.value = want ? 0 : 1; u.uLow.value = low; u.uSlit.value = slit; u.uLean.value = .15 + .03 * Math.sin(time * .11); fan.visible = Math.max(open, slit) > .004; motes.visible = open > .02

@@ -138,6 +138,7 @@ vec3 cloth(float s, float j, float hem, float wave, out vec4 where) {
 export const CLOTH_VERT = CLOTH + `
 #ifdef FAR
 attribute vec4 aPlace;
+uniform float uThere;
 attribute float aLate;
 uniform float uFar;
 #else
@@ -160,7 +161,7 @@ void main() {
 #ifdef FAR
   float c = cos(aPlace.w), k = sin(aPlace.w);
   p.xz = mat2(c, k, -k, c) * p.xz; vN.xz = mat2(c, k, -k, c) * vN.xz;
-  p = p * aPlace.z + vec3(aPlace.x, 0., aPlace.y);
+  p = p * (aPlace.z * uThere) + vec3(aPlace.x, 0., aPlace.y);
 #endif
   vAt = p; vNet = vec2(j, log(vWhere.w));
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); vDown = length(p.xz - cameraPosition.xz);
@@ -206,6 +207,7 @@ void main() {
 export const BODY_VERT = `
 #ifdef FAR
 attribute vec4 aPlace;
+uniform float uThere;
 #endif
 uniform vec3 uTube[32];
 uniform vec3 uFront;
@@ -231,7 +233,7 @@ void main() {
 #ifdef FAR
   float c = cos(aPlace.w), s = sin(aPlace.w);
   p.xz = mat2(c, s, -s, c) * p.xz; vN.xz = mat2(c, s, -s, c) * vN.xz;
-  p = p * aPlace.z + vec3(aPlace.x, 0., aPlace.y);
+  p = p * (aPlace.z * uThere) + vec3(aPlace.x, 0., aPlace.y);
 #endif
   vAt = p;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);

@@ -28,7 +28,7 @@ const vec3 BRASS=vec3(1.,.68,.29);
 vec3 around(vec3 r,vec3 l,float power){
  vec3 c=mix(vec3(.016,.022,.046),vec3(.010,.030,.115),smoothstep(-.2,.8,r.y));
  float q=max(dot(r,l),0.),q4=q*q*q*q;
- c+=vec3(.50,.31,.15)*power*.20*smoothstep(.15,-.75,r.y);
+ c+=vec3(.50,.31,.15)*power*.20*(1.-smoothstep(-.75,.15,r.y));
  c+=vec3(1.,.68,.36)*power*(q4*q*.20+q4*q4*q4*.75+pow(q,50.)*3.4);
  c+=vec3(.9,.62,.38)*power*exp(-abs(r.y+.10)*24.)*.34;
  return c;
@@ -87,9 +87,9 @@ void main(){
   N=normalize(mix(N,normalize(N*.75+(T*rv.x+B*rv.y*sign(vFace.x))/rr*.95),riv));
   float pit=exp(-sq((rd-1.12)/.16))*(1.-smoothstep(.4,1.,px/rr));
   dirt=mix(dirt,1.,clamp(max(cut,pit*.8),0.,1.)*.93);dirt*=1.-rim*.6*(1.-pit);polish=max(polish,rim);
-  dirt=mix(dirt,dirt*.5+.28,smoothstep(.30,.27,q)*.7);
+  dirt=mix(dirt,dirt*.5+.28,(1.-smoothstep(.27,.30,q))*.7);
  }else if(vFace.z>1.5&&vFace.z<2.5){polish=1.;dirt*=.15;}
- else if(vFace.z>2.5){polish=.9;dirt=mix(dirt,.75,smoothstep(.55,-.9,vFace.x));}
+ else if(vFace.z>2.5){polish=.9;dirt=mix(dirt,.75,(1.-smoothstep(-.9,.55,vFace.x)));}
  vec3 c=metal(vP,N,V,polish,dirt);
  // the long streak of the lamp on turned metal; it breaks from plate to plate and glides as they pass
  vec3 h=normalize(normalize(uLamp-vP)+V);float sb=dot(h,cross(N,T))/(vFace.z>.5&&vFace.z<1.5?.105:.22),gl=exp(-sb*sb)*max(dot(N,h),0.);
@@ -128,7 +128,7 @@ void main(){
   float b1=.5+.5*sin(y*18.+.9),b2=.5+.5*sin(y*41.+1.3),b3=.5+.5*sin(y*97.+2.);
   a=mix(vec3(.84,.70,.52),vec3(.42,.19,.095),smoothstep(.45,.95,b1)*.88);a=mix(a,vec3(.93,.85,.72),smoothstep(.55,1.,b2)*.55);a=mix(a,vec3(.30,.13,.075),smoothstep(.62,1.,b3)*.30);
   a*=.66+.40*curl+.34*shear;
-  float eye=smoothstep(.31,.22,r+(curl-.5)*.05);a=mix(a,mix(vec3(.50,.155,.065),vec3(.74,.40,.22),fbm(vec3(r*19.,atan(sp.y,sp.x)*.6+r*3.,2.))),eye*.92);a=mix(a,vec3(.92,.84,.70),exp(-sq((r-.35)/.045))*.5);
+  float eye=(1.-smoothstep(.22,.31,r+(curl-.5)*.05));a=mix(a,mix(vec3(.50,.155,.065),vec3(.74,.40,.22),fbm(vec3(r*19.,atan(sp.y,sp.x)*.6+r*3.,2.))),eye*.92);a=mix(a,vec3(.92,.84,.70),exp(-sq((r-.35)/.045))*.5);
   a*=mix(1.,.50,smoothstep(.66,1.,abs(o.y)));
  }else if(uKind<1.5){ // blue with cloud
   float land=fbm(o*2.6+4.),cl=fbm(vec3(o.x*3.,o.y*6.,o.z*3.)+fbm(o*4.)*1.3);a=mix(vec3(.030,.13,.34),vec3(.06,.27,.46),land);gloss=.5;
@@ -136,7 +136,7 @@ void main(){
  }else if(uKind<2.5){ // grey and cratered
   a=vec3(.46,.44,.43)*(.55+.8*fbm(o*3.));
   for(int i=0;i<3;i++){float f=3.+float(i)*3.4;vec3 g=o*f,c=floor(g),m=fract(g)-.5;vec3 j=vec3(hash(c.xy+c.z*7.1),hash(c.yz+c.x*3.3),hash(c.zx+c.y*5.7))-.5;vec3 q=m-j*.45;float d=length(q),R=.20+.16*j.x;
-   float bowl=smoothstep(R,R*.55,d),rim=exp(-sq((d-R)/.05));N=normalize(N+(q/max(d,.01))*(bowl*(d/R))*.75);a*=1.-.28*bowl;a+=.10*rim;}
+   float bowl=(1.-smoothstep(R*.55,R,d)),rim=exp(-sq((d-R)/.05));N=normalize(N+(q/max(d,.01))*(bowl*(d/R))*.75);a*=1.-.28*bowl;a+=.10*rim;}
  }else{ // pale gold with quiet bands
   float y=o.y+(fbm(vec3(o.x*2.,o.y*9.,o.z*2.))-.5)*.07;a=mix(vec3(.80,.63,.38),vec3(.60,.42,.22),.5+.5*sin(y*17.));a=mix(a,vec3(.92,.80,.58),smoothstep(.5,1.,sin(y*41.))*.4);
   float h=dot(N,uRingN);float band=exp(-sq((dot(N,uRingN)-.30)/.055));a*=1.-.62*band*step(0.,h); // the shadow its ring lays on it
