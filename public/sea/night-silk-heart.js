@@ -15,13 +15,13 @@ export const HEAD_VERT = NOISE + /* glsl */`attribute vec4 what; uniform float u
 ${/vec3 way[\s\S]*?return vec3\(sin\(a\)\*r,y,cos\(a\)\*r\); }/.exec(THREAD_VERT)[0]}
 void main(){ vec3 p=way(1.); vec4 q=viewMatrix*vec4(p,1.); float t=what.w*40.; vec2 d=position.xy*vec2(.040,.088); d=mat2(cos(t),sin(t),-sin(t),cos(t))*d; q.xy+=d*mix(.5,1.15,fract(what.w*13.)); v=position.xy; vOwn=what.w; gl_Position=projectionMatrix*q; }`
 export const HEAD_FRAG = NOISE + /* glsl */`uniform float uGold,uTwinkle,uTime; varying vec2 v; varying float vOwn;
-void main(){ float r=dot(v,v); if(r>1.)discard; float z=sqrt(1.-r); vec3 c=mix(vec3(.95,.42,.07),vec3(1.,.80,.38),z*sat(.6+.5*v.y))*(.45+1.5*z*z); c*=.7+.6*vOwn+uTwinkle*step(.72,fract(vOwn*9.))*.8; gl_FragColor=vec4(c*uGold,1.); }`
+void main(){ float r=dot(v,v); if(r>1.)discard; float z=sqrt(1.-r); vec3 c=mix(vec3(.95,.42,.07),vec3(1.,.80,.38),z*sat(.6+.5*v.y))*(.75+1.15*z*z); c*=.7+.6*vOwn+uTwinkle*step(.72,fract(vOwn*9.))*.8; gl_FragColor=vec4(c*uGold,1.); }`
 
 // The star: a stem and fifteen thin rays. position.x side, .y along, .z which (0 the stem)
 export const STAR_VERT = NOISE + /* glsl */`uniform float uRise,uTime,uSway,uPixel; uniform vec3 uEye; varying float vS,vX,vRay;
 vec3 stem(float s){ float b=.10*sin(uTime*.4)*uSway; return vec3((.10+b)*s*s*2.,.9+5.0*s*(.3+.7*uRise),.55*s*s); }
-vec3 way(float s){ if(position.z<.5)return stem(s); float a=position.z*6.2831853/15.,o=uRise; vec3 d=vec3(sin(a),0.,cos(a)); float l=.78*s*o; return stem(1.)+d*l*(1.-.15*s)+vec3(0.,.34*s*(1.-.9*s)+.30*(1.-o)*s,0.)+d*.05*sin(uTime*.8+a*3.)*s*uSway; }
-void main(){ float s=position.y; vec3 p=way(s),q=way(s+.02),v=normalize(uEye-p),side=normalize(cross(q-p,v)); float w=position.z<.5?.055:mix(.050,.028,s)*(s>.98?.3:1.); w=max(w,uPixel*length(uEye-p)*.6); vS=s;vX=position.x;vRay=position.z; gl_Position=projectionMatrix*viewMatrix*vec4(p+side*position.x*w,1.); }`
+vec3 way(float s){ if(position.z<.5)return stem(s); float a=position.z*6.2831853/15.,o=uRise; vec3 d=vec3(sin(a),0.,cos(a)); float l=.98*s*o; return stem(1.)+d*l*(1.-.15*s)+vec3(0.,.95*s*(1.-.8*s)+.30*(1.-o)*s,0.)+d*.05*sin(uTime*.8+a*3.)*s*uSway; }
+void main(){ float s=position.y; vec3 p=way(s),q=way(s+.02),v=normalize(uEye-p),side=normalize(cross(q-p,v)); float w=position.z<.5?.055:mix(.040,.020,s); w=max(w,uPixel*length(uEye-p)*.6); vS=s;vX=position.x;vRay=position.z; gl_Position=projectionMatrix*viewMatrix*vec4(p+side*position.x*w,1.); }`
 export const STAR_FRAG = NOISE + /* glsl */`uniform float uStar; varying float vS,vX,vRay; void main(){ float z=sqrt(max(1.-vX*vX,0.)); vec3 c=vRay<.5?mix(vec3(.42,.60,.30),vec3(.9,.95,.8),vS)*.55:mix(vec3(1.,.97,.84),vec3(.92,.97,1.),vS)*1.5; gl_FragColor=vec4(c*(.35+.65*z)*uStar,1.); }`
 
 export const DUST_VERT = NOISE + /* glsl */`attribute vec4 what; uniform float uTime,uDust,uTall; uniform vec3 uEye; varying float vA;
@@ -33,7 +33,7 @@ export const HALO_VERT = /* glsl */`uniform vec3 uHaloAt; uniform float uHaloSiz
 export const HALO_FRAG = NOISE + /* glsl */`uniform float uHalo; varying vec2 v; void main(){ float r=length(v); gl_FragColor=vec4(vec3(1.,.74,.42)*uHalo*(exp(-r*r*9.)*.5+exp(-r*3.5)*.25)*(1.-ss(.6,1.,r)),0.); }`
 
 export const AIR_VERT = "varying vec2 v; void main(){ v=position.xy*.5+.5; gl_Position=vec4(position.xy,.9999,1.); }"
-export const AIR_FRAG = NOISE + /* glsl */`uniform float uBloom,uTime,uAspect; varying vec2 v; void main(){ vec2 p=(v-vec2(.5,.66))*vec2(uAspect,1.); float r=length(p); float m=vn(p*3.+vec2(0.,-uTime*.02))*.6+vn(p*7.+uTime*.015)*.4; vec3 c=mix(vec3(.002,.003,.012),vec3(.007,.010,.036),m); c+=vec3(.030,.022,.070)*exp(-r*r*4.)*uBloom*(.3+m); gl_FragColor=vec4(c,1.); }`
+export const AIR_FRAG = NOISE + /* glsl */`uniform float uBloom,uTime,uAspect; varying vec2 v; void main(){ vec2 p=(v-vec2(.5,.66))*vec2(uAspect,1.); float r=length(p); float m=vn(p*3.+vec2(0.,-uTime*.02))*.6+vn(p*7.+uTime*.015)*.4; vec3 c=mix(vec3(.002,.003,.012),vec3(.004,.006,.026),m); c+=vec3(.030,.022,.070)*exp(-r*r*4.)*uBloom*(.3+m); gl_FragColor=vec4(c,1.); }`
 
 // A small person in a long coat who holds up a lamp. uGone 0..1: how small
 export const MAN_VERT = /* glsl */`uniform vec3 uManAt; uniform float uManSize; varying vec2 v; void main(){ v=position.xy; vec4 q=viewMatrix*vec4(uManAt,1.); q.xy+=vec2(position.x*.9,position.y+1.)*uManSize*.5; gl_Position=projectionMatrix*q; }`
