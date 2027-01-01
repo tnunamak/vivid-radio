@@ -372,7 +372,7 @@ test("the page keeps how loud a song is beside its rows, and lets both go with t
   const says = (id, rows, bands) => { answer = {status: 200, json: async () => ({id, sheet: {rows, bands}})} }
   says("one", ["a"]); await keep.follow(); assert.deepEqual(keep.now, {id: "one", rows: ["a"], bands: null, full: false}); says("one", ["b"], [[1, 2, 3, 4]]); await keep.load("one"); assert.deepEqual(keep.now, {id: "one", rows: ["b"], bands: [[1, 2, 3, 4]], full: true})
   now = "two"; says("two", ["c"]); const coming = keep.follow(); assert.deepEqual(keep.now, {id: "two", rows: null, bands: null, full: false}, "never the loudness of the song before"); await coming; assert.equal(keep.now.bands, null)
-  assert.match(live, /river\?\.hear\(id, rows, a, !audio\.paused, bands\)/)
+  assert.match(live, /sounding = audioRunning\(audio\)[^\n]*river\?\.hear\(id, rows, a, sounding, bands\)/)
 })
 test("all four numbers of a song's loudness come from its score through the page and the match to the sounds, and the warning clicks follow the fourth", async () => {
   while (!prepare()); const n = 400, four = [60, 70, 80, 130], sheet = {version: 1, recording: "a".repeat(64), durationMs: n * 500, lifts: [], arc: Array.from({length: n}, () => [9, 9, 9, 9]), bands: Array.from({length: n}, () => four)}
