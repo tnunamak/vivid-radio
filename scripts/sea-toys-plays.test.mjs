@@ -18,7 +18,7 @@ function room({reduced = false} = {}) {
   const lens = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), ball = new THREE.Sphere()
   let pulse = 0
   // the small ones as they are drawn: turn and size of each instance of the finest level
-  const frame = (n, kick, given) => { const t = n / 60; pulse += ((kick ? 1 : 0) - pulse) * Math.min(1, 12 / 60); toys.lay(camera, lens, ball, false, t, given ?? pulse)
+  const frame = (n, kick, given, snare = 0) => { const t = n / 60; pulse += ((kick ? 1 : 0) - pulse) * Math.min(1, 12 / 60); toys.lay(camera, lens, ball, false, t, given ?? pulse, snare)
     const out = new Map(); for (const mesh of toys.of("play")) { const g = mesh.geometry, T = g.attributes.iTurn, S = g.attributes.iSize, L = g.attributes.iLook // each piece known by its own number
       for (let i = 0; i < g.instanceCount; i++) if (Math.hypot(S.getX(i), S.getY(i), S.getZ(i)) * .8 < 4.2) out.set(L.getY(i), new THREE.Quaternion(T.getX(i), T.getY(i), T.getZ(i), T.getW(i))) }
     return out }
@@ -48,4 +48,11 @@ test("a pulse that is no number stops nothing for good", () => {
   const r = room(); for (let n = 0; n < 60; n++) r.frame(n, false); const a = r.frame(60, false, NaN); for (const q of a.values()) assert.ok([q.x, q.y, q.z, q.w].every(Number.isFinite))
   let last; for (let n = 61; n < 400; n++) last = r.frame(n, kicks.has(n)); const b = r.frame(400, false), c = r.frame(407, false); assert.ok([...b.values()].every(q => Number.isFinite(q.w)))
   const after = [...kicks].find(n => n > 410); for (let n = 401; n < after; n++) r.frame(n, false); const x = r.frame(after, true); for (let n = after + 1; n < after + 7; n++) r.frame(n, false); assert.ok(turn(x, r.frame(after + 7, false)) > .1, "the drum still turns them")
+})
+test("a snare blows up the stars, hearts and moons and nothing else, and they sink back", () => {
+  const sizes = r => { const m = new Map(); for (const x of r.toys.of("play")) { const g = x.geometry, S = g.attributes.iSize, L = g.attributes.iLook; for (let i = 0; i < g.instanceCount; i++) m.set(L.getY(i), {size: Math.hypot(S.getX(i), S.getY(i), S.getZ(i)), plump: S.getW(i) > 3.5 && S.getW(i) < 6.5}) } return m }
+  for (const reduced of [false, true]) { const r = room({reduced}), same = room({reduced}); for (let n = 0; n < 200; n++) { r.frame(n, false); same.frame(n, false) } const most = {true: 0, false: 0}; let least = 9, last, step = 0
+    for (let n = 200; n < 245; n++) { r.frame(n, false, undefined, n < 202 ? .9 : 0); same.frame(n, false); const now = sizes(r), was = sizes(same); // the same room without the snare
+      let top = 1; for (const [k, s] of now) if (was.has(k)) { const by = s.size / was.get(k).size; most[s.plump] = Math.max(most[s.plump], by); if (s.plump) top = Math.max(top, by) } if (last) step = Math.max(step, Math.abs(top - last)); last = top; least = top }
+    if (reduced) { assert.ok(most.true < 1.05, "less motion: " + most.true); continue } assert.ok(most.true > 1.25, "they swell: " + most.true); assert.ok(most.false < 1.001, "blocks stay: " + most.false); assert.ok(least < 1.05, "and sink back: " + least); assert.ok(step < .2, "no jump: " + step) }
 })
