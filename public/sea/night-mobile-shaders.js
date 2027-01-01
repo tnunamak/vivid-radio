@@ -1,8 +1,8 @@
-// Shaders for the mobile: pearl-and-apricot air, lit land, dark rods.
-// Linear light throughout; the glow and colour curve come after.
+// Shaders for the mobile: violet-to-apricot air, one low sun, lit land.
+// Linear light throughout; glow and the colour curve come after.
 export const COMMON = `
-uniform float uT, uWarm, uGather, uLow;
-const vec3 SUN = vec3(-.551, .421, -.721);
+uniform float uT, uWarm, uGather, uLow, uHaze;
+const vec3 SUN = vec3(-.58, .30, -.75);
 float hash21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p){
   vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -11,48 +11,52 @@ float vnoise(vec2 p){
 }
 vec3 hazeCol(vec3 d){
   float h = clamp(d.y, -1., 1.);
-  vec3 pearl = vec3(.34, .315, .30);
-  vec3 apricot = vec3(.52, .32, .185);
-  vec3 mauve = vec3(.075, .055, .075);
-  vec3 c = mix(apricot, pearl, smoothstep(.02, .55, h));
-  c = mix(mauve, c, smoothstep(-.62, -.04, h));
-  c += vec3(.10, .045, .01) * exp(-abs(h - .03) * 5.) * (.7 + .6 * uWarm);
+  vec3 deepViolet = vec3(.030, .022, .075);
+  vec3 violet = vec3(.105, .075, .190);
+  vec3 apricot = vec3(.560, .300, .150);
+  vec3 pearl = vec3(.360, .300, .320);
+  vec3 c = mix(deepViolet, violet, smoothstep(-.85, -.12, h));
+  c = mix(c, apricot, smoothstep(-.16, .22, h) * .82);
+  c = mix(c, pearl, smoothstep(.28, .85, h) * .75);
+  float sunAmt = max(dot(normalize(d), SUN), 0.);
+  c += vec3(.55, .26, .09) * pow(sunAmt, 5.) * (.75 + .45 * uWarm);
+  c *= 1. - .13 * uGather;
   return c;
 }
 vec3 applyHaze(vec3 col, vec3 worldPos){
   vec3 dv = worldPos - cameraPosition;
   float dist = length(dv);
-  float f = 1. - exp(-dist * .0019);
-  return mix(col, hazeCol(dv / max(dist, .001)), clamp(f, 0., .82));
+  float f = 1. - exp(-dist * .0021 * uHaze);
+  return mix(col, hazeCol(dv / max(dist, .001)), clamp(f, 0., .93));
 }
 vec3 lightIt(vec3 albedo, vec3 n, float glow){
   float dif = max(dot(n, SUN), 0.);
-  vec3 skyAmb = mix(vec3(.10, .085, .10), vec3(.30, .285, .27), .5 + .5 * n.y);
-  vec3 col = albedo * (skyAmb + vec3(.62, .42, .24) * dif * (1. + .25 * uWarm));
+  float wrap = pow(clamp((dot(n, SUN) + .55) / 1.55, 0., 1.), 2.);
+  vec3 skyAmb = mix(vec3(.055, .045, .105), vec3(.235, .205, .265), .5 + .5 * n.y);
+  vec3 col = albedo * (skyAmb + vec3(.78, .46, .22) * (dif * .92 + wrap * .20) * (1. + .22 * uWarm));
+  col += albedo * vec3(.10, .07, .16) * pow(1. - abs(n.y), 3.) * .35;
   col += albedo * glow;
   return col;
 }
 `
+export const SKY_VERT = `
+varying vec3 vDir;
+void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`
 export const SKY_FRAG = COMMON + `
 varying vec3 vDir;
 void main(){
   vec3 d = normalize(vDir);
   vec3 col = hazeCol(d);
   float sunAmt = max(dot(d, SUN), 0.);
-  col += vec3(.85, .48, .20) * pow(sunAmt, 18.) * .55;
-  col += vec3(1.9, 1.15, .55) * pow(sunAmt, 220.) * 1.6;
-  // Slow banks of pearl cloud, far below and far above, never in the middle.
+  col += vec3(.95, .50, .20) * pow(sunAmt, 26.) * .62;
+  col += vec3(2.3, 1.25, .58) * pow(sunAmt, 340.) * 1.9;
   float az = atan(d.x, -d.z);
-  float bankLow = exp(-pow((d.y + .34) * 4.2, 2.)) * (.35 + .65 * vnoise(vec2(az * 3.1 + uT * .008, d.y * 9.)));
-  float bankHigh = exp(-pow((d.y - .58) * 3.4, 2.)) * (.3 + .7 * vnoise(vec2(az * 2.3 - uT * .006 + 7., d.y * 7.)));
-  col = mix(col, vec3(.40, .33, .29), clamp(bankLow * .5, 0., .6));
-  col = mix(col, vec3(.44, .40, .38), clamp(bankHigh * .45, 0., .55));
-  col *= 1. - .10 * uGather;
+  float bankLow = exp(-pow((d.y + .42) * 4.6, 2.)) * (.30 + .70 * vnoise(vec2(az * 2.7 + uT * .006, d.y * 8.)));
+  float bankHigh = exp(-pow((d.y - .62) * 3.6, 2.)) * (.28 + .72 * vnoise(vec2(az * 2.1 - uT * .005 + 7., d.y * 6.)));
+  col = mix(col, vec3(.150, .105, .205), clamp(bankLow * .48, 0., .55));
+  col = mix(col, vec3(.430, .355, .365), clamp(bankHigh * .42, 0., .50));
   gl_FragColor = vec4(col, 1.);
 }`
-export const SKY_VERT = `
-varying vec3 vDir;
-void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`
 
 export const ISLAND_VERT = `
 attribute float aZone;
@@ -70,46 +74,53 @@ uniform float uKind, uSeedI;
 varying vec3 vN; varying vec3 vW; varying float vZone; varying vec2 vTop; varying vec3 vLocal;
 void main(){
   vec3 n = normalize(vN);
-  float grain = vnoise(vLocal.xz * 1.4 + uSeedI * 13.7);
-  float grain2 = vnoise(vLocal.xz * 5.2 - uSeedI * 7.1);
+  float grain = vnoise(vLocal.xz * 1.25 + uSeedI * 13.7);
+  float grain2 = vnoise(vLocal.xz * 4.6 - uSeedI * 7.1);
+  float grain3 = vnoise(vLocal.xy * 2.2 + vLocal.z * 1.7 + uSeedI * 3.3);
   vec3 albedo;
   if (vZone < .5) {
-    // The top of the land, one kind per island.
-    vec3 moss = mix(vec3(.10, .20, .07), vec3(.20, .32, .12), grain);
-    moss = mix(moss, vec3(.30, .34, .15), smoothstep(.62, .9, grain2) * .5);
-    if (uKind < .5) {
-      albedo = moss;
-      float path = 1. - smoothstep(.10, .16, abs(vTop.x - .18 * sin(vTop.y * 4.)));
-      albedo = mix(albedo, vec3(.42, .36, .28), path * .8);
-    } else if (uKind < 1.5) {
-      float rows = .5 + .5 * sin(vTop.x * 46. + grain * 3.);
-      albedo = mix(vec3(.38, .25, .08), vec3(.58, .40, .14), rows * .65 + grain2 * .35);
-    } else if (uKind < 2.5) {
-      albedo = mix(vec3(.07, .15, .06), vec3(.14, .24, .10), grain);
-      float shore = smoothstep(.52, .60, length(vTop)) * (1. - smoothstep(.78, .95, length(vTop)));
-      albedo = mix(albedo, vec3(.40, .34, .25), shore * .75);
-    } else if (uKind < 3.5) {
-      albedo = mix(moss, vec3(.26, .38, .16), smoothstep(.4, .85, grain));
-    } else if (uKind < 4.5) {
-      albedo = mix(vec3(.34, .31, .27), vec3(.44, .40, .35), grain2);
-      float bed = 1. - smoothstep(.20, .26, abs(vTop.y - .30));
-      albedo = mix(albedo, vec3(.16, .14, .12), bed * .85);
-      albedo = mix(albedo, vec3(.12, .22, .08), smoothstep(.75, 1., length(vTop)) * .7);
-    } else {
-      albedo = mix(vec3(.30, .29, .28), vec3(.44, .42, .40), grain);
-      albedo = mix(albedo, vec3(.14, .24, .10), smoothstep(.55, .9, grain2) * .45);
+    vec3 grass = mix(vec3(.075, .175, .055), vec3(.190, .320, .110), grain);
+    grass = mix(grass, vec3(.340, .360, .145), smoothstep(.60, .92, grain2) * .55);
+    if (uKind < .5) {                       // house lawn, a pale path
+      albedo = grass;
+      float path = 1. - smoothstep(.085, .15, abs(vTop.x - .30 - .16 * sin(vTop.y * 4.)));
+      albedo = mix(albedo, vec3(.470, .405, .310), path * .85);
+    } else if (uKind < 1.5) {               // old tree meadow, leaf litter
+      albedo = mix(grass, vec3(.300, .205, .085), smoothstep(.45, .85, grain3) * .65);
+      albedo = mix(albedo, vec3(.105, .230, .075), smoothstep(.55, .9, grain) * .6);
+    } else if (uKind < 2.5) {               // waterfall rock, wet stone and moss
+      albedo = mix(vec3(.255, .240, .235), vec3(.420, .395, .365), grain2);
+      albedo = mix(albedo, vec3(.095, .225, .080), smoothstep(.42, .80, grain) * .8);
+      float wet = 1. - smoothstep(.10, .30, abs(vTop.x - .42));
+      albedo *= 1. - wet * .38;
+    } else if (uKind < 3.5) {               // railway halt, cinder and grass edges
+      albedo = mix(vec3(.300, .275, .250), vec3(.430, .395, .345), grain2);
+      float bed = 1. - smoothstep(.17, .24, abs(vTop.y - .18));
+      albedo = mix(albedo, vec3(.135, .120, .115), bed * .9);
+      albedo = mix(albedo, grass, smoothstep(.68, .98, length(vTop)) * .85);
+    } else if (uKind < 4.5) {               // bell tower, worn stone flags
+      albedo = mix(vec3(.330, .305, .285), vec3(.475, .440, .400), grain2);
+      float flag = smoothstep(.44, .475, abs(fract(vTop.x * 4.5) - .5))
+                 + smoothstep(.44, .475, abs(fract(vTop.y * 4.5) - .5));
+      albedo *= 1. - clamp(flag, 0., 1.) * .28;
+      albedo = mix(albedo, grass, smoothstep(.78, 1., length(vTop)) * .8);
+    } else {                                // the pool island: dark wet rim only
+      albedo = mix(vec3(.120, .150, .120), vec3(.300, .290, .250), grain2);
+      albedo = mix(albedo, vec3(.070, .180, .070), smoothstep(.5, .9, grain) * .7);
     }
   } else {
-    // The cut underside: strata of earth, roots near the rim, a dark point.
-    float depth = clamp(-vLocal.y / 16., 0., 1.);
-    float strata = .5 + .5 * sin(vLocal.y * 1.15 + grain * 4. + uSeedI * 9.);
-    albedo = mix(vec3(.30, .21, .13), vec3(.17, .12, .09), strata * .7 + depth * .3);
+    // Layered rock: hard strata bands, roots near the rim, dark point.
+    float depth = clamp(-vLocal.y / 15., 0., 1.);
+    float band = .5 + .5 * sin(vLocal.y * 2.35 + grain3 * 5. + uSeedI * 9.);
+    float hard = smoothstep(.38, .62, band);
+    albedo = mix(vec3(.360, .255, .165), vec3(.165, .125, .105), hard * .78 + depth * .22);
+    albedo = mix(albedo, vec3(.500, .405, .300), smoothstep(.78, .96, band) * .55);
     float ang = atan(vLocal.z, vLocal.x);
-    float roots = pow(.5 + .5 * sin(ang * 26. + grain * 6.), 6.) * (1. - smoothstep(.02, .30, depth));
-    albedo = mix(albedo, vec3(.08, .055, .04), roots * .8);
-    float rimMoss = (1. - smoothstep(.0, .07, depth)) * smoothstep(.35, .75, grain2);
-    albedo = mix(albedo, vec3(.13, .25, .09), rimMoss * .8);
-    albedo *= 1. - .45 * depth;
+    float roots = pow(.5 + .5 * sin(ang * 30. + grain * 7.), 7.) * (1. - smoothstep(.02, .34, depth));
+    albedo = mix(albedo, vec3(.070, .048, .034), roots * .85);
+    float mossRun = pow(.5 + .5 * sin(ang * 13. - grain2 * 5.), 4.) * (1. - depth * .7);
+    albedo = mix(albedo, vec3(.085, .210, .070), mossRun * smoothstep(.4, .8, grain) * .65);
+    albedo *= 1. - .48 * depth;
   }
   vec3 col = lightIt(albedo, n, 0.);
   col = applyHaze(col, vW);
@@ -117,12 +128,18 @@ void main(){
 }`
 
 export const PROP_VERT = `
+uniform float uT, uLow;
 attribute vec3 aColor;
 attribute float aGlow;
+attribute float aSway;
 varying vec3 vN; varying vec3 vW; varying vec3 vC; varying float vGlow;
 void main(){
   vC = aColor; vGlow = aGlow;
-  vec4 wp = modelMatrix * vec4(position, 1.);
+  vec3 p = position;
+  float bend = aSway * aSway * (.22 + .55 * uLow);
+  p.x += sin(uT * 1.45 + position.x * .55 + position.z * .8) * bend;
+  p.z += cos(uT * 1.12 + position.x * .4 - position.z * .6) * bend * .55;
+  vec4 wp = modelMatrix * vec4(p, 1.);
   vW = wp.xyz;
   vN = normalize(mat3(modelMatrix) * normal);
   gl_Position = projectionMatrix * viewMatrix * wp;
@@ -130,7 +147,7 @@ void main(){
 export const PROP_FRAG = COMMON + `
 varying vec3 vN; varying vec3 vW; varying vec3 vC; varying float vGlow;
 void main(){
-  vec3 col = lightIt(vC, normalize(vN), vGlow * (1.6 + .5 * sin(uT * 7. + vW.x)));
+  vec3 col = lightIt(vC, normalize(vN), vGlow * (1.7 + .45 * sin(uT * 6.3 + vW.x * 2.)));
   col = applyHaze(col, vW);
   gl_FragColor = vec4(col, 1.);
 }`
@@ -148,8 +165,8 @@ varying vec3 vN; varying vec3 vW;
 void main(){
   vec3 n = normalize(vN);
   float dif = max(dot(n, SUN), 0.);
-  vec3 col = vec3(.012, .011, .013) + vec3(.30, .19, .10) * pow(dif, 3.) * .55;
-  col += vec3(.20, .19, .20) * pow(max(dot(reflect(-SUN, n), normalize(cameraPosition - vW)), 0.), 24.) * .5;
+  vec3 col = vec3(.010, .009, .016) + vec3(.42, .24, .11) * pow(dif, 3.) * .8;
+  col += vec3(.30, .24, .34) * pow(max(dot(reflect(-SUN, n), normalize(cameraPosition - vW)), 0.), 26.) * .55;
   col = applyHaze(col, vW);
   gl_FragColor = vec4(col, 1.);
 }`
@@ -166,18 +183,19 @@ export const POND_FRAG = COMMON + `
 varying vec3 vW; varying vec2 vP;
 void main(){
   float r = length(vP);
-  float ripple = sin(r * 6.5 - uT * 2.2) * .5 + sin(vP.x * 3.1 + vP.y * 4.3 - uT * 1.4) * .5;
+  float ripple = sin(r * 5.2 - uT * 1.7) * .5 + sin(vP.x * 2.4 + vP.y * 3.4 - uT * 1.1) * .5;
   vec3 viewDir = normalize(cameraPosition - vW);
-  vec3 n = normalize(vec3(ripple * .045 * (1. + uLow), 1., ripple * .03));
+  vec3 n = normalize(vec3(ripple * .035 * (1. + uLow), 1., ripple * .024));
   vec3 refl = reflect(-viewDir, n);
-  vec3 col = hazeCol(refl) * 1.05;
-  col = mix(vec3(.05, .10, .10), col, .72);
-  col += vec3(.9, .55, .25) * pow(max(dot(refl, SUN), 0.), 60.) * 1.4;
+  vec3 col = hazeCol(refl) * 1.12;
+  col = mix(vec3(.035, .075, .095), col, .80);
+  col += vec3(1.15, .62, .26) * pow(max(dot(refl, SUN), 0.), 70.) * 1.7;
   col = applyHaze(col, vW);
   gl_FragColor = vec4(col, 1.);
 }`
 
-export const POUR_VERT = `
+// The waterfall: a falling ribbon that thins and blows sideways into mist.
+export const FALL_VERT = `
 varying vec2 vUv; varying vec3 vW;
 void main(){
   vUv = uv;
@@ -185,39 +203,57 @@ void main(){
   vW = wp.xyz;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`
-export const POUR_FRAG = COMMON + `
-uniform float uPour, uPourA;
+export const FALL_FRAG = COMMON + `
 varying vec2 vUv; varying vec3 vW;
 void main(){
-  float head = uPour;
-  float body = 1. - smoothstep(head - .04, head + .02, vUv.x);
-  float tail = smoothstep(0., .10, vUv.x);
-  float flow = .75 + .25 * sin(vUv.x * 90. - uT * 26.);
-  vec3 col = mix(vec3(.30, .38, .40), vec3(.75, .72, .66), flow * .6);
-  col += vec3(.8, .5, .22) * pow(flow, 6.) * .8;
-  float a = body * tail * clamp(uPour * 6., 0., 1.) * uPourA * .88;
-  if (a < .01) discard;
+  float streak = vnoise(vec2(vUv.x * 26., vUv.y * 3.5 + uT * 1.35));
+  float streak2 = vnoise(vec2(vUv.x * 61. + 9., vUv.y * 7. + uT * 2.3));
+  float edge = smoothstep(0., .20, vUv.x) * (1. - smoothstep(.80, 1., vUv.x));
+  float head = 1. - smoothstep(.93, 1., vUv.y);
+  float tail = smoothstep(0., .30, vUv.y);
+  vec3 col = mix(vec3(.340, .420, .470), vec3(.860, .830, .760), streak * .55 + streak2 * .45);
+  col += vec3(.85, .48, .20) * pow(streak2, 5.) * .75;
+  float a = edge * head * (.18 + .82 * tail) * (.42 + .58 * streak) * .92;
+  if (a < .012) discard;
   gl_FragColor = vec4(applyHaze(col, vW), a);
 }`
 
-export const TRICKLE_VERT = `
+// Points: mist (kind 0), gold spill drops (kind 1), birds are meshes.
+export const POINT_VERT = `
 attribute float aOff;
-uniform float uFall, uT;
-varying float vA;
+uniform float uT, uAmt, uKindP, uSize;
+varying float vA; varying float vOff;
 void main(){
   vec3 p = position;
-  float fall = fract(aOff + uT * .055 * (0.7 + aOff));
-  p.y -= fall * uFall;
-  p.x += sin(aOff * 40. + uT * .7) * fall * 1.4;
-  vA = (1. - fall) * smoothstep(0., .08, fall);
+  vOff = aOff;
+  if (uKindP < .5) {           // mist: slow drift, blown sideways as it sinks
+    float cyc = fract(aOff + uT * .045 * (.6 + aOff));
+    p.y -= cyc * 7.;
+    p.x += cyc * cyc * 9. + sin(uT * .5 + aOff * 40.) * 1.2;
+    p.z += cos(uT * .4 + aOff * 31.) * 1.4;
+    vA = sin(cyc * 3.14159) * uAmt;
+  } else {                     // gold drops: fall and stretch away below the pool
+    float cyc = fract(aOff * 7.31 + uT * .16 * (.7 + aOff));
+    p.y -= cyc * cyc * 46.;
+    p.x += sin(aOff * 90.) * cyc * 2.2;
+    vA = (1. - cyc) * uAmt * step(aOff, uAmt + .001);
+  }
   vec4 mv = modelViewMatrix * vec4(p, 1.);
-  gl_PointSize = clamp(90. / max(1., -mv.z), 1., 3.2);
+  gl_PointSize = clamp(uSize / max(1., -mv.z), 1., uKindP < .5 ? 26. : 7.);
   gl_Position = projectionMatrix * mv;
 }`
-export const TRICKLE_FRAG = `
-varying float vA;
+export const POINT_FRAG = `
+uniform float uKindP;
+varying float vA; varying float vOff;
 void main(){
   vec2 q = gl_PointCoord - .5;
-  if (dot(q, q) > .25) discard;
-  gl_FragColor = vec4(vec3(.16, .11, .07), vA * .55);
+  float d2 = dot(q, q);
+  if (d2 > .25) discard;
+  float soft = 1. - d2 * 4.;
+  if (uKindP < .5) {
+    gl_FragColor = vec4(vec3(.520, .480, .500), vA * soft * .20);
+  } else {
+    vec3 col = mix(vec3(1.15, .62, .20), vec3(1.9, 1.15, .42), vOff);
+    gl_FragColor = vec4(col, vA * (.35 + .65 * soft));
+  }
 }`

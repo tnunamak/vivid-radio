@@ -1,69 +1,31 @@
-// Marbles: an endless wooden machine hanging in dark warm air. One ember
-// marble rolls in the quiet; on the release the gates open one by one and
-// thousands pour through it, and the eye glides beside the stream.
-import {AIR_VS, AIR_FS, WOOD_VS, WOOD_FS, MARBLE_VS, MARBLE_FS,
-  HALO_VS, HALO_FS, HERO_VS, HERO_FS, FIGURE_VS, FIGURE_FS}
-  from "./night-marbles-shaders.js"
-import {makeBuilder} from "./night-marbles-geo.js"
-import {buildMachine} from "./night-marbles-machine.js"
+// Marbles, round two. One great spiral track of polished wood winds twelve
+// turns down round an empty middle, seen from inside, a little from above,
+// its turns ellipses shrinking toward a far glow. In the quiet one glowing
+// ball rolls round and round in the upper half and lights the wood round
+// it; somebody tiny with a basket waits on a landing. On the release the
+// gate high above opens and hundreds of glass balls come down as rivers on
+// every turn at once while the eye rises through the middle and the whole
+// spiral sinks away under it. At rest the last ones run out far below and
+// the single one rolls again.
+import {R, TURNS, TOP, PHASE, GATE_U, PERSON_U, helix, helixTheta,
+  buildTrack, mergeParts, figureParts} from "./night-marbles-spiral.js"
+import {WOOD_VS, WOOD_FS, AIR_VS, AIR_FS, BALL_VS, HERO_VS, BALL_FS,
+  HALO_VS, HALO_FS, STILL_VS, STILL_FS, DUST_VS, DUST_FS}
+  from "./night-marbles-light.js"
 
 export const about = {name: "marbles",
-  says: "a wooden machine for glass marbles; the gates open and thousands pour through"}
+  says: "one spiral track in the dark; a single ball, then rivers of glass"}
 
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0))
 const lerp = (a, b, t) => a + (b - a) * t
+const sm01 = t => { t = sat(t); return t * t * (3 - 2 * t) }
 const TAU = Math.PI * 2
-
-// The paths marbles run on. s runs 0 at the top gate to 1 at the basket.
-function pathPoint(kind, s, out) {
-  if (kind === 0) {            // the great spiral, two turns down
-    const a = 1.885 + s * TAU * 2
-    out[0] = Math.cos(a) * 29; out[1] = 62 - s * 58
-    out[2] = -24 + Math.sin(a) * 29
-  } else if (kind === 1) {     // a far spiral, turning the other way
-    const a = 0.6 - s * TAU * 1.5
-    out[0] = -42 + Math.cos(a) * 17; out[1] = 58 - s * 48
-    out[2] = -58 + Math.sin(a) * 17
-  } else if (kind === 2) {     // round the funnel, then the drop
-    if (s < 0.8) {
-      const k = s / 0.8, a = 2.4 + k * TAU * 1.6
-      const r = lerp(11, 1.6, k)
-      out[0] = 36 + Math.cos(a) * r; out[1] = 48 - k * 13
-      out[2] = -40 + Math.sin(a) * r
-    } else {
-      const k = (s - 0.8) / 0.2
-      out[0] = 36; out[1] = 35 - k * k * 17; out[2] = -40
-    }
-  } else if (kind === 3) {     // the leap across the gap
-    out[0] = lerp(-34, 30, s); out[2] = lerp(-34, -16, s)
-    out[1] = lerp(52, 26, s) + Math.sin(s * Math.PI) * 15
-  } else if (kind === 4) {     // a long straight run, sloping down
-    out[0] = lerp(38, -6, s); out[1] = lerp(58, 20, s)
-    out[2] = lerp(-30, 2, s)
-  } else if (kind === 5) {     // down the stair of seesaws, hopping
-    out[0] = lerp(-38, 6, s); out[2] = lerp(-14, -2, s)
-    const step = s * 22, frac = step - Math.floor(step)
-    out[1] = lerp(46, 16, s) + Math.sin(frac * Math.PI) * 1.1
-  } else if (kind === 6) {     // a small spiral on the right
-    const a = 1.2 + s * TAU * 1.25
-    out[0] = 40 + Math.cos(a) * 10; out[1] = 32 - s * 30
-    out[2] = -34 + Math.sin(a) * 10
-  } else {                     // a basket spiral on the left
-    const a = 2.8 - s * TAU
-    out[0] = -36 + Math.cos(a) * 8; out[1] = 26 - s * 20
-    out[2] = -30 + Math.sin(a) * 8
-  }
-  return out
-}
-const PATH_SPEED = [0.016, 0.020, 0.030, 0.045, 0.034, 0.038, 0.032, 0.036]
-const PATH_DELAY = [0.0, 0.65, 0.30, 0.45, 0.15, 0.55, 0.38, 0.72]
-const STREAM = [0, 0, 4, 0, 2, 0, 3, 0, 5, 1, 0, 6, 4, 0, 7, 2]
 
 export function create({THREE, quality, random, seed, width, height}) {
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color(0.004, 0.005, 0.012)
+  scene.background = new THREE.Color(0.002, 0.002, 0.006)
   const eye = new THREE.PerspectiveCamera(55,
-    width / Math.max(1, height), 0.1, 700)
+    width / Math.max(1, height), 0.1, 600)
   const detail = Math.max(0.35, Math.min(1, quality?.detail ?? 0.7))
   let rng = typeof random === "function" ? random : null
   if (!rng) {
@@ -77,12 +39,17 @@ export function create({THREE, quality, random, seed, width, height}) {
   }
   const resources = []
   const u = {
-    uOpen: {value: 0}, uLow: {value: 0}, uKick: {value: 0},
-    uFlow: {value: 0}, uGate: {value: 0}, uGather: {value: 0},
-    uRing: {value: 99}, uRoll: {value: 0},
-    uView: {value: new THREE.Vector2(width / Math.max(1, height), 1)},
-    uCam: {value: new THREE.Vector3(0, 8, 140)},
-    uHero: {value: new THREE.Vector3(-9, 57, 4)}}
+    uCam: {value: new THREE.Vector3(0, -42, 0)},
+    uBallPos: {value: new THREE.Vector3(0, TOP, -R)},
+    uBallCol: {value: new THREE.Color(1.25, 0.62, 0.16)},
+    uBallGlow: {value: 1}, uRiver: {value: 0}, uTravel: {value: 0},
+    uFront: {value: 0}, uDrain: {value: 0}, uJump: {value: 0},
+    uKick: {value: 0}, uOpen: {value: 0}, uPhase: {value: 0},
+    uGlow: {value: new THREE.Vector2(0, 0.8)},
+    uAspect: {value: width / Math.max(1, height)},
+    uHeroPos: {value: new THREE.Vector3(0, TOP, -R)},
+    uHeroAxis: {value: new THREE.Vector3(0, 0, -1)},
+    uHeroRoll: {value: 0}, uHeroScale: {value: 1.65}}
   const mat = (vs, fs, opts) => {
     const m = new THREE.ShaderMaterial(Object.assign(
       {uniforms: u, vertexShader: vs, fragmentShader: fs,
@@ -95,207 +62,272 @@ export function create({THREE, quality, random, seed, width, height}) {
     if (order) mesh.renderOrder = order
     scene.add(mesh); resources.push(geo); return mesh
   }
+  const V = new THREE.Vector3(), V2 = new THREE.Vector3()
 
-  // Dark warm air behind everything.
+  // Dark air and the far glow at the top of the well.
   add(new THREE.PlaneGeometry(2, 2),
     mat(AIR_VS, AIR_FS, {depthTest: false, depthWrite: false}), -10)
 
-  const B = buildMachine(pathPoint)
-  add(B.build(THREE), mat(WOOD_VS, WOOD_FS, {side: THREE.DoubleSide}))
+  // The one clear figure: the spiral track.
+  add(buildTrack(THREE), mat(WOOD_VS, WOOD_FS, {side: THREE.DoubleSide}))
 
-  // The watcher, small, legs dangling over the edge.
-  const F = makeBuilder()
-  const CLOTH = [1, 1, 1]
-  F.ball([-33, 30.55, -0.6], 0.52, CLOTH)                    // head
-  F.rod([-33, 27.4, -0.9], [-33, 30.1, -0.75], 0.62, CLOTH)  // torso
-  F.rod([-33.75, 29.9, -0.7], [-34.3, 27.6, -0.1], 0.24, CLOTH) // arms
-  F.rod([-32.25, 29.9, -0.7], [-31.7, 27.6, -0.1], 0.24, CLOTH)
-  F.rod([-33.45, 27.5, -0.6], [-33.5, 27.35, 1.15], 0.30, CLOTH) // thighs
-  F.rod([-32.55, 27.5, -0.6], [-32.5, 27.35, 1.15], 0.30, CLOTH)
-  F.rod([-33.5, 27.35, 1.15], [-33.55, 25.1, 1.3], 0.24, CLOTH)  // shins
-  F.rod([-32.5, 27.35, 1.15], [-32.45, 25.35, 1.25], 0.24, CLOTH)
-  add(F.build(THREE), mat(FIGURE_VS, FIGURE_FS))
-
-  // ---- the marbles, instanced along the paths ----
-  const MAX = Math.floor(620 + 520 * detail)
-  const marbleData = []
-  for (let i = 0; i < MAX; i++) {
-    const kind = i < 6 ? [4, 2, 5, 1, 3, 6][i] : STREAM[i % STREAM.length]
-    marbleData.push({
-      kind, phase: rng(), speed: 0.8 + rng() * 0.55,
-      size: i < 6 ? 1.35 - i * 0.11 :
-        (rng() < 0.06 ? 1.25 + rng() * 0.4 : 0.55 + rng() * 0.5),
-      side: (rng() - 0.5) * 1.5, delay: PATH_DELAY[kind] + rng() * 0.18})
+  // Still woodwork and people, merged: twelve thin orderly posts outside
+  // the track, the landing with its somebody and basket, the gatekeeper
+  // high above, and the broken ends at the gap.
+  const still = []
+  const woodDark = [0.16, 0.09, 0.045], woodMid = [0.24, 0.14, 0.07]
+  for (let i = 0; i < 12; i++) {
+    const th = i / 12 * TAU
+    still.push({geo: new THREE.CylinderGeometry(0.42, 0.55, 168, 7),
+      at: new THREE.Vector3(Math.cos(th) * (R + 6.5), 0,
+        Math.sin(th) * (R + 6.5)), col: woodDark})
   }
-  const sphere = new THREE.SphereGeometry(1, 10, 7)
-  resources.push(sphere)
-  const aPos = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4)
-  aPos.setUsage(THREE.DynamicDrawUsage)
-  const hueArr = new Float32Array(MAX * 3)
-  for (let i = 0; i < MAX; i++) {
-    hueArr[i * 3] = rng() < 0.42 ? 1 : (rng() < 0.25 ? 0.5 : 0)
-    hueArr[i * 3 + 1] = 0.75 + rng() * 0.55
-    hueArr[i * 3 + 2] = rng()
+  const place = (parts, uTurns, lane, faceIn, liftY) => {
+    helix(uTurns, lane, V)
+    const th = helixTheta(uTurns)
+    const yaw = Math.atan2(-Math.cos(th), -Math.sin(th)) + (faceIn ? 0 : Math.PI)
+    const rot = new THREE.Quaternion()
+      .setFromEuler(new THREE.Euler(0, yaw, 0))
+    for (const p of parts) {
+      const at = p.at.clone().applyQuaternion(rot)
+      at.x += V.x; at.y += V.y + (liftY || 0); at.z += V.z
+      still.push({geo: p.geo, at,
+        rot: rot.clone().multiply(p.rot || new THREE.Quaternion()),
+        scale: p.scale, col: p.col})
+    }
+    return {x: V.x, y: V.y + (liftY || 0), z: V.z, yaw}
   }
-  const aHue = new THREE.InstancedBufferAttribute(hueArr, 3)
-  const marbleGeo = new THREE.InstancedBufferGeometry()
-  marbleGeo.index = sphere.index
-  marbleGeo.setAttribute("position", sphere.getAttribute("position"))
-  marbleGeo.setAttribute("normal", sphere.getAttribute("normal"))
-  marbleGeo.setAttribute("aPos", aPos)
-  marbleGeo.setAttribute("aHue", aHue)
-  marbleGeo.instanceCount = 0
-  add(marbleGeo, mat(MARBLE_VS, MARBLE_FS))
-  const haloBase = new THREE.PlaneGeometry(2, 2)
-  resources.push(haloBase)
-  const haloGeo = new THREE.InstancedBufferGeometry()
-  haloGeo.index = haloBase.index
-  haloGeo.setAttribute("position", haloBase.getAttribute("position"))
-  haloGeo.setAttribute("uv", haloBase.getAttribute("uv"))
-  haloGeo.setAttribute("aPos", aPos)
-  haloGeo.setAttribute("aHue", aHue)
-  haloGeo.instanceCount = 0
-  add(haloGeo, mat(HALO_VS, HALO_FS, {transparent: true,
-    depthWrite: false, blending: THREE.AdditiveBlending}), 5)
+  // The landing: a small platform outside the track, railing, and the
+  // somebody with a basket, waiting. Balls are as large as houses beside her.
+  const landing = place([
+    {geo: new THREE.BoxGeometry(7.5, 0.5, 5.5),
+      at: new THREE.Vector3(0, -0.25, -1.2), col: woodMid},
+    {geo: new THREE.CylinderGeometry(0.09, 0.09, 7.5, 5),
+      at: new THREE.Vector3(0, 1.5, -3.7),
+      rot: new THREE.Quaternion()
+        .setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)), col: woodDark},
+  ], PERSON_U, 8.6, true, 0.4)
+  for (let i = -3; i <= 3; i++)
+    place([{geo: new THREE.CylinderGeometry(0.07, 0.07, 1.5, 5),
+      at: new THREE.Vector3(i * 1.15, 0.75, -3.7), col: woodDark}],
+      PERSON_U, 8.6, true, 0.4)
+  place(figureParts(THREE, [0.36, 0.10, 0.12], false), PERSON_U, 7.6, true, 0.4)
+  // The basket, lifted when the rivers come.
+  const basket = add(mergeParts(THREE, [
+    {geo: new THREE.CylinderGeometry(0.55, 0.38, 0.62, 10),
+      at: new THREE.Vector3(0, 0.31, 0), col: [0.42, 0.28, 0.13]},
+    {geo: new THREE.TorusGeometry(0.5, 0.05, 5, 14, Math.PI),
+      at: new THREE.Vector3(0, 0.62, 0), col: [0.42, 0.28, 0.13]},
+  ]), mat(STILL_VS, STILL_FS))
+  // The gatekeeper high above, beside the gate.
+  place(figureParts(THREE, [0.10, 0.16, 0.30], true), GATE_U, 7.4, true, 0.4)
+  place([{geo: new THREE.BoxGeometry(6.5, 0.5, 5),
+    at: new THREE.Vector3(0, -0.25, -1), col: woodMid}], GATE_U, 8.4, true, 0.4)
+  // Broken ends where the outer lane is cut.
+  for (const du of [-0.02, 0.02])
+    place([{geo: new THREE.BoxGeometry(0.5, 1.5, 4.6),
+      at: new THREE.Vector3(0, -0.4, 0), col: woodMid}],
+      6.76 + du, 3.1, true, 0)
+  add(mergeParts(THREE, still), mat(STILL_VS, STILL_FS))
 
-  // The one marble, house-sized when the eye glides beside it.
-  const hero = add(new THREE.SphereGeometry(2.2, 44, 30),
-    mat(HERO_VS, HERO_FS))
-  const heroHaloPos = new THREE.InstancedBufferAttribute(
-    new Float32Array([0, 57, 4, 2.2]), 4)
-  heroHaloPos.setUsage(THREE.DynamicDrawUsage)
-  const heroHaloGeo = new THREE.InstancedBufferGeometry()
-  heroHaloGeo.index = haloBase.index
-  heroHaloGeo.setAttribute("position", haloBase.getAttribute("position"))
-  heroHaloGeo.setAttribute("uv", haloBase.getAttribute("uv"))
-  heroHaloGeo.setAttribute("aPos", heroHaloPos)
-  heroHaloGeo.setAttribute("aHue", new THREE.InstancedBufferAttribute(
-    new Float32Array([0, 1.15, 0.3]), 3))
-  heroHaloGeo.instanceCount = 1
-  add(heroHaloGeo, mat(HALO_VS, HALO_FS, {transparent: true,
-    depthWrite: false, blending: THREE.AdditiveBlending}), 5)
+  // The gate itself: two wooden doors across the track at the top, hinged
+  // at its edges. The somebody opens them; the rivers come through.
+  const doors = []
+  for (const side of [-1, 1]) {
+    const geo = mergeParts(THREE, [
+      {geo: new THREE.BoxGeometry(4.7, 5.6, 0.4),
+        at: new THREE.Vector3(-side * 2.35, 2.8, 0), col: woodMid},
+      {geo: new THREE.BoxGeometry(4.7, 0.5, 0.55),
+        at: new THREE.Vector3(-side * 2.35, 4.6, 0), col: woodDark},
+      {geo: new THREE.BoxGeometry(4.7, 0.5, 0.55),
+        at: new THREE.Vector3(-side * 2.35, 1.1, 0), col: woodDark},
+    ])
+    const door = add(geo, mat(STILL_VS, STILL_FS))
+    helix(GATE_U, side * 4.6, V)
+    door.position.copy(V)
+    doors.push({door, side})
+  }
+  const gateBasis = new THREE.Quaternion().setFromRotationMatrix(
+    new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(Math.cos(helixTheta(GATE_U)), 0,
+        Math.sin(helixTheta(GATE_U))),
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(-Math.sin(helixTheta(GATE_U)), 0,
+        Math.cos(helixTheta(GATE_U)))))
 
-  // ---- state, driven only by the music ----
-  let flow = 0, flowSpeed = 0.4, open = 0, gateWave = 0
-  let approach = 0, glide = 0, countState = 0, ring = 99, lastBar = -1
-  let lowSmooth = 0, gatherSmooth = 0
-  const verseFade = [0, 0, 0, 0, 0, 0]
-  const heroPos = [0, 57, 4], aheadPos = [0, 55, 0]
-  const tmp = [0, 0, 0]
-  const camPos = new THREE.Vector3(0, 8, 140)
-  const lookPos = new THREE.Vector3(0, 34, -24)
-  const orbitPos = new THREE.Vector3()
-  const followPos = new THREE.Vector3()
-  const lookTarget = new THREE.Vector3()
+  // The rivers: instanced glass balls on the helix, three lanes, teal,
+  // amber, cream, and single violet ones. None may cover more than an
+  // eighth of the picture's width: radius 1.65 at 70 m or more.
+  const MAX = Math.floor(1100 + 900 * detail)
+  const ballData = new Float32Array(MAX * 4)
+  const laneCycle = [-2.4, 0, 2.4, 0, -2.4, 2.4, 0, -2.4, 2.4, 0]
+  for (let i = 0; i < MAX; i++) {
+    const lane = laneCycle[i % 10]
+    const c = rng()
+    ballData[i * 4] = (i + rng()) / MAX
+    ballData[i * 4 + 1] = lane + (rng() - 0.5) * 0.5
+    ballData[i * 4 + 2] = 0.88 + rng() * 0.24
+    ballData[i * 4 + 3] = c < 0.42 ? 0 : c < 0.72 ? 1 : c < 0.94 ? 2 : 3
+  }
+  const instanced = (base, vs, fs, opts) => {
+    const g = new THREE.InstancedBufferGeometry()
+    g.index = base.index
+    for (const name of ["position", "normal", "uv"])
+      if (base.getAttribute(name)) g.setAttribute(name, base.getAttribute(name))
+    g.setAttribute("aBall",
+      new THREE.InstancedBufferAttribute(ballData, 4))
+    g.instanceCount = MAX
+    resources.push(base)
+    return add(g, mat(vs, fs, opts), opts?.order)
+  }
+  instanced(new THREE.IcosahedronGeometry(1, 1), BALL_VS, BALL_FS)
+  instanced(new THREE.PlaneGeometry(2, 2), HALO_VS, HALO_FS,
+    {transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending, order: 5})
+
+  // The single ball of the quiet, and its soft glow.
+  add(new THREE.SphereGeometry(1, 32, 22), mat(HERO_VS, BALL_FS))
+  const heroGlow = add(new THREE.PlaneGeometry(2, 2),
+    mat(`varying vec2 vP; uniform vec3 uHeroPos; uniform float uHeroScale;
+      void main(){ vP = position.xy;
+        vec4 mv = viewMatrix * vec4(uHeroPos, 1.);
+        mv.xy += position.xy * 4.6 * uHeroScale / 1.65;
+        gl_Position = projectionMatrix * mv; }`,
+      `precision highp float; varying vec2 vP; uniform float uBallGlow;
+      void main(){ float d = length(vP);
+        gl_FragColor = vec4(vec3(1.15, 0.55, 0.14) *
+          exp(-d * d * 3.2) * 0.34 * uBallGlow, 1.); }`,
+      {transparent: true, depthWrite: false,
+        blending: THREE.AdditiveBlending}), 5)
+
+  // Dust rising in the well.
+  const DUST = Math.floor(160 + 220 * detail)
+  const dustPos = new Float32Array(DUST * 3), dustSeed = new Float32Array(DUST)
+  for (let i = 0; i < DUST; i++) {
+    const a = rng() * TAU, r = Math.sqrt(rng()) * 62
+    dustPos[i * 3] = Math.cos(a) * r
+    dustPos[i * 3 + 1] = -74 + rng() * 156
+    dustPos[i * 3 + 2] = Math.sin(a) * r
+    dustSeed[i] = rng()
+  }
+  const dustGeo = new THREE.BufferGeometry()
+  dustGeo.setAttribute("position",
+    new THREE.BufferAttribute(dustPos, 3))
+  dustGeo.setAttribute("aSeed", new THREE.BufferAttribute(dustSeed, 1))
+  const dust = new THREE.Points(dustGeo,
+    mat(DUST_VS, DUST_FS, {transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending}))
+  dust.frustumCulled = false
+  dust.renderOrder = 4
+  scene.add(dust)
+  resources.push(dustGeo)
+
+  // ---- the song, integrated: nothing here reads a clock ----
+  let open = 0, river = 0, travel = 0, front = 0, drain = -0.5, speed = 0
+  let heroU = 0.30, heroRoll = 0, yaw = helixTheta(heroU), camY = -42
+  let jumpEnv = 0, kickEnv = 0, phase = 0, restLatch = 0, wasOpen = false
+  const qTmp = new THREE.Quaternion(), yAxis = new THREE.Vector3(0, 1, 0)
 
   function step(frame) {
-    const dt = Math.min(0.05, Math.max(0, frame.dt || 0))
+    const dt = Math.min(0.05, Math.max(0.0001, frame.dt || 1 / 60))
     const m = frame.music || {}
-    const level = sat(m.level), build = sat(m.build)
-    const gather = sat(m.gather), after = sat(m.after)
-    const hush = sat(m.hush)
-    lowSmooth += (sat(m.low) - lowSmooth) * Math.min(1, dt * 3)
-    gatherSmooth += (gather - gatherSmooth) * Math.min(1, dt * 2.5)
-    open += (after - open) * Math.min(1, dt * 0.55)
-    if (after > 0.02) gateWave = Math.min(1, gateWave + dt * 0.20)
-    else if (hush > 0.6 && after < 0.02) gateWave = Math.max(0, gateWave - dt * 0.05)
-    // How fast the machine runs: still in the breath, pouring when full.
-    const wantSpeed = (0.32 + 0.55 * level + 1.05 * open) *
-      (1 - gatherSmooth * 0.93) * (1 - hush * 0.35)
-    flowSpeed += (wantSpeed - flowSpeed) * Math.min(1, dt * 1.8)
-    flow += dt * flowSpeed
-    u.uFlow.value = flow
-    u.uOpen.value = open
-    u.uLow.value = lowSmooth
-    u.uKick.value = sat(m.hitKick)
-    u.uGate.value = gateWave
-    u.uGather.value = gatherSmooth
-    u.uRoll.value = flow * 2.2
+    const after = sat(m.after), build = sat(m.build), gather = sat(m.gather)
+    const hush = sat(m.hush), level = sat(m.level)
+    phase += dt * (0.25 + 0.75 * level)
+    kickEnv = Math.max(kickEnv * Math.exp(-dt * 7), sat(m.hitKick))
+    if (sat(m.hitKick) > 0.55) jumpEnv = 1
+    jumpEnv *= Math.exp(-dt * 1.4)
 
-    // The one marble on the great spiral.
-    const heroS = (0.08 + flow * PATH_SPEED[0]) % 1
-    pathPoint(0, heroS, heroPos)
-    pathPoint(0, Math.min(1, heroS + 0.035), aheadPos)
-    const endFade = Math.min(1, Math.min(heroS, 1 - heroS) * 14)
-    hero.position.set(heroPos[0], heroPos[1], heroPos[2])
-    const heroScale = 0.25 + 0.75 * endFade
-    hero.scale.set(heroScale, heroScale, heroScale)
-    u.uHero.value.set(heroPos[0], heroPos[1], heroPos[2])
-    heroHaloPos.setXYZW(0, heroPos[0], heroPos[1], heroPos[2],
-      2.2 * heroScale)
-    heroHaloPos.needsUpdate = true
-    // A ring of light runs along the wood each time it strikes a bar.
-    const bar = Math.floor(heroS * 110)
-    if (bar !== lastBar) { lastBar = bar; ring = 0 }
-    ring += dt * 17
-    u.uRing.value = ring
+    // The gate opens with the release; the front of the rivers runs down
+    // faster and faster, first a far string, then every turn at once.
+    open += (after - open) * Math.min(1, dt * (after > open ? 1.1 : 0.35))
+    if (after > 0.5 && !wasOpen) { front = 0; drain = -0.5; wasOpen = true }
+    if (after < 0.08 && hush > 0.4) wasOpen = false
+    if (open > 0.25 && front < TURNS + 0.5)
+      front += dt * (1.1 + 2.6 * open) * open
+    speed += ((after * (0.13 + 0.11 * level)) - speed) *
+      Math.min(1, dt * 0.55)
+    travel += dt * speed
+    river += ((front > 2 ? after : 0) - river) * Math.min(1, dt * 0.8)
+    // At rest the inflow stops and the last ones run out far below.
+    restLatch = Math.max(restLatch - dt * 0.05,
+      after < 0.25 && front > TURNS ? hush : 0)
+    if (restLatch > 0.25 && drain < TURNS + 0.5)
+      drain += dt * 0.62 * restLatch
 
-    // How many marbles: one, then three, then seven, then thousands.
-    let target = 0
-    if (build > 0.10) target = 2
-    if (build > 0.42) target = 6
-    if (open > 0.03) target = Math.floor(MAX * Math.min(1, gateWave * 1.15))
-    if (after < 0.05 && hush > 0.45) target = Math.min(target, 6)
-    const rate = target > countState ? dt * 320 : dt * 170
-    countState += Math.max(-rate, Math.min(rate, target - countState))
-    const shown = Math.max(0, Math.min(MAX, Math.ceil(countState)))
-    marbleGeo.instanceCount = shown
-    haloGeo.instanceCount = shown
-    const arr = aPos.array
-    for (let i = 0; i < shown; i++) {
-      const d = marbleData[i]
-      const s = (d.phase + flow * PATH_SPEED[d.kind] * d.speed) % 1
-      pathPoint(d.kind, s, tmp)
-      let scale = d.size * Math.min(1, Math.min(s, 1 - s) * 16 + 0.15)
-      if (i >= 6) {
-        const gateIn = sat(gateWave * 1.5 - d.delay)
-        scale *= gateIn * gateIn
-      } else {
-        // Verse marbles grow in slowly at their gates, never pop.
-        verseFade[i] = Math.min(1, verseFade[i] + dt * 0.45)
-        scale *= verseFade[i] * verseFade[i]
-      }
-      scale *= sat(countState - i + 1)
-      arr[i * 4] = tmp[0] + d.side
-      arr[i * 4 + 1] = tmp[1]
-      arr[i * 4 + 2] = tmp[2] + d.side * 0.4
-      arr[i * 4 + 3] = Math.max(0.001, scale)
+    // The single ball rolls slowly round in the quiet, stills in the
+    // breath, is lost among the rivers, and rolls again at rest.
+    const heroSpeed = 0.021 * (1 - 0.75 * gather) * (0.7 + 0.6 * build) +
+      0.012 * restLatch
+    heroU += dt * heroSpeed * (1 - river)
+    if (heroU > 3.4) heroU = 0.30
+    heroRoll += dt * heroSpeed * TAU * R / 1.65 * (1 - river)
+    const heroScale = 1.65 * (1 - sm01(river * 1.6)) *
+      (0.25 + 0.75 * Math.max(1 - open, restLatch))
+    helix(heroU, 0, u.uHeroPos.value)
+    u.uHeroPos.value.y += 1.95
+    const hth = helixTheta(heroU)
+    u.uHeroAxis.value.set(Math.cos(hth), 0, Math.sin(hth))
+    u.uHeroRoll.value = heroRoll
+    u.uHeroScale.value = Math.max(0.001, heroScale)
+    u.uBallPos.value.copy(u.uHeroPos.value)
+    u.uBallGlow.value = sat(heroScale / 1.65) *
+      (0.75 + 0.45 * sat(m.low) + 0.35 * kickEnv)
+
+    // The eye: inside the middle, turning slowly with the single ball so
+    // it stays in the upper half; on the release it rises through the
+    // middle while the spiral sinks away under it, still turning with
+    // the rivers' sense, then settles as the last ones run out.
+    const targetYaw = helixTheta(heroU)
+    let dyaw = (targetYaw - yaw) % TAU
+    if (dyaw > Math.PI) dyaw -= TAU
+    if (dyaw < -Math.PI) dyaw += TAU
+    yaw += dyaw * Math.min(1, dt * 1.6) * (1 - river) +
+      dt * speed * TAU * 0.42 * river
+    if (river > 0.5) heroU = 1.3 + ((yaw - PHASE) / TAU % 1 + 1) % 1
+    const rise = sm01(open) * (1 - 0.45 * restLatch)
+    const wantY = -42 + 13 * build * (1 - open) + 76 * rise +
+      24 * restLatch * (1 - open)
+    camY += (wantY - camY) * Math.min(1, dt * 0.55)
+    const off = 8 * (1 - river)
+    eye.position.set(-Math.cos(yaw) * off, camY, -Math.sin(yaw) * off)
+    const tilt = lerp(0.60, 0.16, sm01(open)) + 0.30 * restLatch -
+      0.10 * gather
+    V.set(Math.cos(yaw) * Math.cos(tilt), Math.sin(tilt),
+      Math.sin(yaw) * Math.cos(tilt))
+    V2.copy(eye.position).addScaledVector(V, 120)
+    eye.lookAt(V2)
+    eye.updateMatrixWorld()
+    u.uCam.value.copy(eye.position)
+    // Where the far glow sits in the frame now.
+    V.set(0, TOP + 26, 0).project(eye)
+    u.uGlow.value.set(
+      Math.max(-1.4, Math.min(1.4, V.x)), Math.max(-1.4, Math.min(1.4, V.y)))
+
+    // Doors swing open; the basket is lifted to meet the rivers.
+    for (const {door, side} of doors) {
+      qTmp.setFromAxisAngle(yAxis, -side * sm01(open) * 1.85)
+      door.quaternion.copy(gateBasis).multiply(qTmp)
     }
-    if (shown > 0) aPos.needsUpdate = true
+    basket.position.set(landing.x, landing.y + 0.55 +
+      1.15 * sm01(open) + 0.12 * kickEnv * river, landing.z)
+    basket.rotation.y = landing.yaw
 
-    // Camera: far through the round opening, travelling in through the
-    // verse, then gliding beside the stream while the song is full.
-    const approachTarget = sat(build * 1.2 + after * 0.5)
-    approach += (approachTarget - approach) * Math.min(1, dt * 0.30)
-    glide += dt * (0.010 + 0.055 * open)
-    const ang = -0.38 + approach * 0.55 + glide * 0.35
-    const dist = 150 - 72 * approach
-    orbitPos.set(Math.sin(ang) * dist, 4 + 24 * approach,
-      -24 + Math.cos(ang) * dist)
-    // Beside the hero marble, a little outside the spiral, looking ahead.
-    const radialX = heroPos[0] / 29, radialZ = (heroPos[2] + 24) / 29
-    followPos.set(heroPos[0] + radialX * 13 - (aheadPos[0] - heroPos[0]) * 1.6,
-      heroPos[1] + 4.5,
-      heroPos[2] + radialZ * 13 - (aheadPos[2] - heroPos[2]) * 1.6)
-    const glideMix = open * 0.88
-    camPos.lerpVectors(orbitPos, followPos, glideMix)
-    eye.position.copy(camPos)
-    u.uCam.value.copy(camPos)
-    lookTarget.set(lerp(0, aheadPos[0], glideMix * 0.85),
-      lerp(33, aheadPos[1] - 1, glideMix * 0.85),
-      lerp(-24, aheadPos[2], glideMix * 0.85))
-    lookPos.lerp(lookTarget, Math.min(1, dt * 2.2 + 0.02))
-    eye.lookAt(lookPos)
+    u.uRiver.value = river
+    u.uTravel.value = travel
+    u.uFront.value = front
+    u.uDrain.value = drain
+    u.uJump.value = jumpEnv
+    u.uKick.value = kickEnv
+    u.uOpen.value = open
+    u.uPhase.value = phase
   }
 
   return {scene, eye, step,
     resize(w, h) {
       eye.aspect = w / Math.max(1, h)
       eye.updateProjectionMatrix()
-      u.uView.value.set(w / Math.max(1, h), 1)
+      u.uAspect.value = w / Math.max(1, h)
     },
-    dispose() {
-      for (const r of resources) if (r.dispose) r.dispose()
-      marbleGeo.dispose(); haloGeo.dispose(); heroHaloGeo.dispose()
-    }}
+    dispose() { for (const r of resources) r.dispose?.() }}
 }
