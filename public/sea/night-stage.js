@@ -47,6 +47,11 @@ export const WORLDS = [
   {name: "loom", load: () => import("./night-loom.js"), tint: [1, .72, .50], heart: [-.06, .20], light: music => ({r: .96, g: .88, b: 1.06, power: .65 * (music.after ?? 0)})}, // a warp as wide as the night, and the land that is woven into it
   {name: "balloon", load: () => import("./night-balloon.js"), tint: [1, .52, .50], heart: [0, .18], light: music => ({r: 1.18, g: .74, b: .62, power: .65 * (music.after ?? 0)})}, // slack silk round one lamp, that fills to a dome with the moon in its crown
   {name: "cello", load: () => import("./night-cello.js"), tint: [1, .62, .42], heart: [0, .22], light: music => ({r: 1.10, g: .80, b: .84, power: .65 * (music.after ?? 0)})}, // the hall inside a cello, whose lid opens on a sky of instruments
+  {name: "umbrellas", load: () => import("./night-umbrellas.js"), tint: [1, .40, .46], heart: [-.02, .30], light: music => ({r: 1.10, g: .76, b: 1.02, power: .65 * (music.after ?? 0)})}, // a rainy square seen from above: the red umbrella lifts off, and the town below is a flower
+  {name: "fern", load: () => import("./night-fern.js"), tint: [.62, 1, .62], heart: [.06, .34], light: music => ({r: .96, g: 1.12, b: .70, power: .70 * (music.after ?? 0)})}, // one rolled fern as high as a tower uncurls into a cathedral of leaves
+  {name: "paper", load: () => import("./night-paper.js"), tint: [1, .84, .66], heart: [-.10, .28], light: music => ({r: 1.10, g: .92, b: .76, power: .60 * (music.after ?? 0)})}, // a paper map on a table folds itself up into a gorge with towns, a bridge and a moon on a thread
+  {name: "bell", load: () => import("./night-bell.js"), tint: [1, .60, .30], heart: [0, .28], light: music => ({r: 1.14, g: .84, b: .66, power: .65 * (music.after ?? 0)})}, // inside a bell as large as a cathedral: at the stroke the figures leave the wall and walk up into the light
+  {name: "house", load: () => import("./night-house.js"), tint: [1, .74, .44], heart: [-.10, .36], light: music => ({r: 1.14, g: .84, b: .74, power: .65 * (music.after ?? 0)})}, // a house front in the snow, everybody alone behind a window: it comes apart into floating rooms, and they dance
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 2 // one song in so many has one
