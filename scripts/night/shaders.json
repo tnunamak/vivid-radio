@@ -1,7 +1,7 @@
 {
   "balloon": {"stops":8,"longest":69,"sum":193,"print":"7a0e6f03"},
   "bell": {"stops":10,"longest":49,"sum":226,"print":"094d02e4"},
-  "blossom": {"stops":9,"longest":50,"sum":266,"print":"7c173380"},
+  "blossom": {"stops":9,"longest":50,"sum":267,"print":"7df93fe1"},
   "books": {"stops":12,"longest":45,"sum":209,"print":"a016f63d"},
   "carousel": {"stops":7,"longest":44,"sum":138,"print":"db8544a0"},
   "carpet": {"stops":7,"longest":91,"sum":237,"print":"44a2bcc0"},
