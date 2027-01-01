@@ -59,7 +59,9 @@ export function create(ctx) {
   const {THREE, renderer, camera, water, post, quality, random, reduced, seed} = ctx, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
   const hole = createHole(THREE, water), dim = createDim(THREE, renderer), object = new THREE.Group(), u = hole.u; object.add(hole.sheet, hole.plug)
   const phase = Math.floor(random() * EVERY), turn = Math.floor(random() * 997), way = reduced ? WAY + 6 : WAY
-  const night = water.night = {state: "away", name: null, at: null, k: 0, guest: null, bare: false /* for a measurement: the plain sea at this moment */, paid: 0, spared: 0 /* and the pixels of this picture drawn for the opening alone, and those of the sea left out behind it */}
+  const night = water.night = {state: "away", name: null, at: null, k: 0, guest: null, bare: false /* for a measurement: the plain sea at this moment */, paid: 0, spared: 0 /* and the pixels of this picture drawn for the opening alone, and those of the sea left out behind it */,
+    /** An opening is due within half a minute, or overdue: no other part that takes the whole picture is to begin now, for it would still have it then. */
+    get soon() { return night.state === "away" && night.at !== null && !guest?.failed && t > night.at - 32 }}
   const at = V(), along = V(0, 0, -1), a = V(), b = V(), c = V(), up = V(0, 1, 0), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m4 = new THREE.Matrix4()
   let songs = -1, cues = null, owed = false, cue = null, guest = null, count = 0, age = 0, hold = 0, show = 0, covered = false, all = 0, t = 0, gain = 1, radius = RADIUS, lent = null, scout = null, peak = 0, loud = 0, bend = null, scene = null, lead = null, busy = false, near = 0, parting = -1, told = null, over = 0, speed = 0, apartBy = 0, waking = false, veil = 0, won = false, slow = false, row = null, darkness = 0, room = -1, tries = 0, rare = false
   const stood = V() // where the lens of the last picture was. At the beginning of a step the camera stands where the sea's director wants it

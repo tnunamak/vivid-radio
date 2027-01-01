@@ -1,17 +1,18 @@
 // The stage for other worlds (public/sea/night-stage.js), in the real sea on a card that only answers (sea-calm-kit.mjs): what can break without anybody seeing it break.
 import assert from "node:assert/strict"
+import {readFileSync} from "node:fs"
 import test from "node:test"
 import {SILENCE, card} from "./sea-calm-kit.mjs"
 const {createSea} = await import("../public/sea/sea.js"), stage = await import("../public/sea/night-stage.js"), {TEST, WORLDS, chooseCue, EVERY} = stage
 const pause = () => new Promise(setImmediate), RELEASE = 60, LONG = 118
 const ramp = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
-const row = n => { const t = n / 60, on = n % 36, full = ramp(RELEASE, RELEASE + .1, t) * (1 - ramp(RELEASE + 14, RELEASE + 20, t)), one = t >= 20 && t < 21 ? .5 * (21 - t) : 0
+const row = n => { const t = n / 60, on = n % 36, full = ramp(RELEASE, RELEASE + .1, t) * (1 - ramp(RELEASE + 14, RELEASE + 20, t)), one = t >= 20 && t < 21 ? .5 * (21 - t) : t >= 45 && t < 46 ? .95 * (46 - t) : 0 /* and one on the way, which no world may take for its own */
   return {...SILENCE, beat: on === 0, kick: on < 4 ? .8 : .1, hitKick: Math.exp(-on / 6) * .6, level: .5 + .4 * full, low: .4, air: .4, pres: .4, harmonic: .5, airy: .4, gather: t < RELEASE ? ramp(RELEASE - 3, RELEASE, t) : 0, release: t >= RELEASE && t < RELEASE + 1.2 ? 1 - (t - RELEASE) / 1.2 : one, after: full} }
 const plan = Array.from({length: LONG * 60}, (_, n) => row(n))
 // A world that does as it is told, or breaks at a given step.
-const world = (log, breaks = Infinity) => ({create({THREE}) { log.made++; let n = 0; return {scene: new THREE.Scene(), eye: new THREE.PerspectiveCamera(), step(f) { if (++n > breaks) throw Error("broken on purpose"); log.steps++; log.ages.push(f.age); if (f.music.release > .9) log.release ??= f.age }, draw() { log.drawn++ }, resize() {}, dispose() { log.gone++ }} }})
+const world = (log, breaks = Infinity) => ({create({THREE}) { log.made++; let n = 0; return {scene: new THREE.Scene(), eye: new THREE.PerspectiveCamera(), step(f) { if (++n > breaks) throw Error("broken on purpose"); log.steps++; log.ages.push(f.age); if (f.music.release > .9) log.release ??= f.age; if (f.music.release > .02) log.let.add(Math.floor(f.age / 3)) }, draw() { log.drawn++ }, resize() {}, dispose() { log.gone++ }} }})
 async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, real} = {}) {
-  const log = {made: 0, steps: 0, drawn: 0, gone: 0, ages: [], release: null, states: [], seen: {}, clash: 0, far: null, near: 1e9, error: null}, {warn, error} = console; console.warn = console.error = () => {}
+  const log = {let: new Set(), made: 0, steps: 0, drawn: 0, gone: 0, ages: [], release: null, states: [], seen: {}, clash: 0, far: null, near: 1e9, error: null}, {warn, error} = console; console.warn = console.error = () => {}
   const kept = WORLDS.splice(0, WORLDS.length, {name: "trial", load: load ?? (async () => world(log, breaks)), tint: [1, 1, 1]}); TEST.at = force; const sea = createSea({canvas: card(), width: 412, height: 860, quality: "phone", seed, plan}), {water, post, scene} = sea, sheet = () => scene.children.find(o => o.children[0]?.renderOrder === -31).children[0]
   post.draw = (d => function (n) { log.grade = ["uApart", "uRank"].map(k => this.grade[k].value); return d.call(this, n) })(post.draw)
   try {
@@ -36,9 +37,9 @@ test("the release is the greatest with time before it and after it", () => {
 
 test("she is there some ten seconds before the release, in sea after sea, and nothing else has the picture meanwhile", async () => {
   const seeds = (process.env.NIGHT_SEEDS ?? "3,8").split(",").map(Number), rows = []
-  for (const seed of seeds) { const log = await visit({seed, force: RELEASE - 37.5}); rows.push({seed, states: log.states.join(" "), ...log.seen, far: log.far, release: log.release, clash: log.clash}) }
+  for (const seed of seeds) { const log = await visit({seed, force: RELEASE - 37.5}); rows.push({seed, states: log.states.join(" "), ...log.seen, far: log.far, release: log.release, times: log.let.size, clash: log.clash}) }
   if (process.env.NIGHT_SEEDS) console.table(rows)
-  for (const r of rows) { assert.equal(r.states, "away approach inside home away"); assert.ok(r.far > 100, "it stood near when it came"); assert.ok(RELEASE - r.inside > 5 && RELEASE - r.inside < 16, `inside ${RELEASE - r.inside} s before`); assert.equal(r.clash, 0) }
+  for (const r of rows) { assert.equal(r.states, "away approach inside home away"); assert.ok(r.far > 100, "it stood near when it came"); assert.ok(RELEASE - r.inside > 5 && RELEASE - r.inside < 16, `inside ${RELEASE - r.inside} s before`); assert.equal(r.clash, 0); assert.ok(r.times <= 2 && Math.abs(r.release - 37.5) < .3, `the world let go at ${r.release}, ${r.times} times`) }
 })
 
 test("one song in two, by itself", async () => {
@@ -77,4 +78,8 @@ test("a song without a great moment has no other world", async () => {
 test("by itself, as a listener has it: there in time, and home again", async () => {
   // Of twenty first songs ten had one, and nine of them opened. In the tenth something else was at work, and then the song goes on without.
   let log, seed = 0, missed = -1; do { do seed++; while (!(await visit({seed, until: 2})).made); log = await visit({seed}); missed++ } while (log.states.length === 1 && missed < 1); assert.deepEqual(log.states, ["away", "approach", "inside", "home", "away"]); assert.ok(RELEASE - log.seen.inside > 5 && RELEASE - log.seen.inside < 16); assert.equal(log.clash, 0); assert.equal(log.gone, log.made)
+})
+
+test("when an opening is due, no other scene takes the picture first", () => {
+  for (const [file, line] of [["portal.js", /const busy = t => .*water\.night\?\.soon/], ["geometry-plane.js", /if \(taken .*water\.night\?\.soon.*\) return/]]) assert.match(readFileSync(new URL(`../public/sea/${file}`, import.meta.url), "utf8"), line)
 })

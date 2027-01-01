@@ -68,7 +68,7 @@ export function createPlane(ctx) {
       if (!begun) {
         const left = pub.at - t; if (left > BEFORE) return
         if (left < LATE) { chosen = false; crossing = null; ask = t + 1; return } // too late to come near by then: look for a later place
-        if (taken || water.match?.on || water.portal?.waits || !stands()) return // someone else has the picture, or it does not stand yet
+        if (taken || water.match?.on || water.night?.soon || water.portal?.waits || !stands()) return // someone else has the picture, or it does not stand yet
         set = -left; spread = goal = 0; open = false; quiet = 9
       }
       const real = t - pub.at
