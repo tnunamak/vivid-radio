@@ -155,13 +155,13 @@ void main(){
   float wake=wakeAt(uCentre);
   vec3 reach=exp(uAbsorb*min(far,20.)*.7);
   vCol=seaFog(col*moteLight(p,beam(p))*.5,p);
-  float run=.5+.5*sin(length(f)*7.-uDrum.y*5.); vGlow=(uHosted<0.?1.:2.2)*seaFade(col*(.75+.9*wake+1.3*uDrum.x*run*run*s)*mix(.6,1.15,s),p)*reach; // each beat runs out through it as light
+  vGlow=(uHosted<0.?1.:2.2)*seaFade(col*(.75+.9*wake)*mix(.6,1.15,s),p)*reach; // the drums move the form, not its light
   if(vShape==4.) turn=0.;
   place(p,radius*mix(.55,1.,s),uIn*(uHosted<0.?1.-smoothstep(52.,62.,far):1.)*mix(.75,1.,s),uBody<1.5?.35+.65*abs(sin(uTime*(.5+.5*bSeed.w)+aSeed.z*30.)):1.,turn);
 }
 `
 
-export function createTowns({THREE, water, quality, random, expect}, shared, plane) {
+export function createTowns({THREE, water, quality, random, expect, reduced}, shared, plane) {
   const object = new THREE.Group()
   // A town is worked out while the one before it is still far from its turn, one small piece for each step, and no two are the same.
   // Ten of them used to stand ready before the first picture, and only those ten ever came.
@@ -217,14 +217,15 @@ void main(){
   solid.frustumCulled = lamps.frustumCulled = false; lamps.renderOrder = 19
   const group = new THREE.Group(), base = new THREE.Quaternion(); group.add(solid, lamps); group.visible = false; object.add(group)
   const up = new THREE.Vector3(), tip = new THREE.Vector3()
-  let beatAge = 9, beat = 0
+  let beatAge = 9, beat = 0, snare = 0, folded = 0, leant = 0, lastSnare = 0, lastKick = false
+  const level01 = x => Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0
   // the cloud of small living things
   const MOTES = 2400, FULL = Math.max(.7, quality.amount), N = Math.round(MOTES * FULL)
   const geo = new THREE.InstancedBufferGeometry(), seeds = new Float32Array(N * 4), more = new Float32Array(N * 4)
   for (let i = 0; i < N * 4; i++) { seeds[i] = random(); more[i] = random() }
   geo.index = plane.index; geo.setAttribute("position", plane.attributes.position)
   geo.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seeds, 4)); geo.setAttribute("bSeed", new THREE.InstancedBufferAttribute(more, 4))
-  const cloud = {uCentre: own.uCentre, uIn: own.uIn, uR: {value: 6}, uKind: {value: 0}, uNext: {value: 0}, uTurned: {value: 0}, uBody: {value: 6}, uHosted: own.uHosted, uGrow: {value: 1}, uDrum: {value: new THREE.Vector2(0, 9)}, uSing: {value: 0}, uHueA: {value: new THREE.Vector3()}, uHueB: {value: new THREE.Vector3()}, uBasis: {value: new THREE.Matrix3()}}
+  const cloud = {uCentre: own.uCentre, uIn: own.uIn, uR: {value: 6}, uKind: {value: 0}, uNext: {value: 0}, uTurned: {value: 0}, uBody: {value: 6}, uHosted: own.uHosted, uGrow: {value: 1}, uDrum: {value: new THREE.Vector2(0, 9)}, uSnare: {value: new THREE.Vector2(1, 0)}, uSing: {value: 0}, uHueA: {value: new THREE.Vector3()}, uHueB: {value: new THREE.Vector3()}, uBasis: {value: new THREE.Matrix3()}}
   const flyers = new THREE.Mesh(geo, new THREE.ShaderMaterial({uniforms: {...shared, ...cloud}, vertexShader: water.glsl + heartGLSL(water) + HEAD + CLOUD, fragmentShader: FRAG,
     transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor}))
@@ -294,13 +295,13 @@ void main(){
       // where we are really going: the bell's own axis is often tilted away from it
       if (t > dt && dt > 0) travel.lerp(spare.subVectors(lead.position, last).divideScalar(dt), Math.min(1, dt * .15))
       last.copy(lead.position)
-      beatAge += dt
-      if (music.hitKick > .45 && beatAge > .25) { beatAge = 0; beat = Math.min(1, music.hitKick) }
+      beatAge += dt; const k = level01(music.hitKick), s = level01(music.hitSnare), sounding = !!music.beat && k > 0, kick = sounding && !lastKick, tap = s > .35 && s > lastSnare + .1; lastKick = sounding; lastSnare = s
+      if (!reduced && kick) { beatAge = 0; beat = k } else if (reduced) { beatAge = 9; beat = 0 }
       shared.uBeatAge.value = beatAge; shared.uBeat.value = beat
       if (town && t - born > (town.host ? 26 : 24)) { town = null; wait = t + 7 + 9 * random(); group.visible = flyers.visible = false }
       water.towns = []; water.meetings = []
-      drum = Math.max(drum * Math.exp(-dt * 3.2), beatAge < .02 ? beat : 0); sing += ((music.harmonic ?? 0) * .5 + (music.airy ?? 0) * .5 - sing) * Math.min(1, dt * 1.5); loud += ((music.level ?? .5) - loud) * Math.min(1, dt * .1)
-      cloud.uDrum.value.set(drum, beatAge); cloud.uSing.value = sing
+      const gain = .25 + .75 * level01(music.level); drum = reduced ? 0 : Math.max(drum * Math.exp(-dt * 6), kick ? k * gain : 0); snare = reduced ? 0 : Math.max(snare * Math.exp(-dt * 6), tap ? s * gain : 0); if (drum < .01) drum = 0; if (snare < .01) snare = 0; folded += (drum - folded) * Math.min(1, dt * 28); leant += (snare - leant) * Math.min(1, dt * 28); sing += ((level01(music.harmonic) * .5 + level01(music.airy) * .5) - sing) * Math.min(1, dt * 1.5); loud += ((Number.isFinite(music.level) ? level01(music.level) : .5) - loud) * Math.min(1, dt * .1)
+      cloud.uDrum.value.set(folded, beatAge); cloud.uSing.value = sing; cloud.uSnare.value.set(Math.cos(.15 * leant), Math.sin(.15 * leant)) // a few pictures to get there, so that it is a movement and no jump
       const rest = (water.stage?.crowd ?? 1) < .2 || !!water.match?.on // the ear rests after a release: nothing new arrives, and what is here withdraws
       here += ((rest ? 0 : 1) - here) * Math.min(1, dt * .8)
       const busy = rest || water.stage && (water.stage.focus === "wonder" || water.stage.focus === "meet") // one great thing at a time
@@ -316,7 +317,7 @@ void main(){
         else { town = join(camera, {x: stage.x, y: stage.y, z: stage.z, radius: stage.radius, id: stage.id, family}, due.row); born = t; due = null }
       }
       if (guest) { town = join(camera, guest[1], guest[0]); born = t; tried = {id: stage?.id, done: true}; guest = null }
-      if (!town && !busy && !family && t >= wait) { town = send(camera, lead); if (town) { show(town); born = t } }
+      if (!town && !busy && !family && t >= wait) { town = send(camera, lead); if (town) { show(town); born = t; town.cue = (water.cues ?? []).filter(c => Number.isFinite(c.t) && Number.isFinite(c.size) && c.t - t >= 8 && c.t - t <= 20).reduce((best,c) => !best || c.size > best.size ? c : best, null) } }
       next ??= choose(free, "free")                                                                        // known early, so that a town can be built in small pieces
       if (!due && next?.town && !coming) work(false)
       if (!town) return
@@ -328,7 +329,9 @@ void main(){
         follow(town, camera, lead); own.uCentre.value.copy(town.at); cloud.uHosted.value = Math.min(1, age / 6) * Math.min(1, Math.max(0, (26 - age) / 4))
         own.uIn.value = here * parting * Math.min(1, age / 2.5) * Math.min(1, Math.max(0, (26 - age) / 3)); water.towns = [{x: town.at.x, y: town.at.y, z: town.at.z, radius: town.host.radius, what: town.word}]; return
       }
-      if (town.turns && (cloud.uTurned.value > 0 || t - born > 8 && (music.release > .5 || music.hitKick > .8 && t - born > 11))) cloud.uTurned.value = Math.min(1, cloud.uTurned.value + dt / 2.6) // the song lets go, and it becomes something else
+      const turned = town.cue ? (water.cues ?? []).includes(town.cue) && town.cue.t <= t && t - town.cue.t < 1 && level01(music.level) > .03 : // in a pause the cue waits for the music
+        t - born > 8 && (level01(music.release) > .5 || level01(music.hitKick) > .8 && t - born > 11)
+      if (!reduced && town.turns && (cloud.uTurned.value > 0 || turned)) cloud.uTurned.value = Math.min(1, cloud.uTurned.value + dt / 2.6) // the song lets go, and it becomes something else
       const age = t - born, come = Math.min(1, age / 16), go = Math.min(1, Math.max(0, (age - 16) / 8))
       aim(goal, camera, 46 - 29 * come * come * (3 - 2 * come), town.side * (.65 + 1.05 * go * go), town.lift + (town.lift > 0 ? .5 : -.4) * go * go)
       town.at.addScaledVector(goal.sub(town.at), 1 - Math.exp(-dt * 1.4))

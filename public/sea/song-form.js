@@ -90,7 +90,7 @@ export function createForms({water, quality}, score) {
 
   // THE RIB. A thread of light first; stone climbs it from the foot, with a glowing edge where it sets.
   const RIB = [/* glsl */`varying vec3 p,n; varying vec4 u,m; varying float hot,inn;
-void main(){ Arch s=arch(int(a.x)); vec3 t,o; float v=mix(a.z-.012,a.w+.035,position.x),f=position.y*6.2831853; p=curve(s,a.y,v,t,o); float set=smoothstep(0.,.35,s.g.y*1.35-(1.-v)),L=a.y>0.?s.len.x:s.len.y;
+void main(){ Arch s=arch(int(a.x)); vec3 t,o; float v=mix(a.z-.012,a.w+.035,position.x),f=position.y*6.2831853; p=curve(s,a.y,v,t,o); float set=smoothstep(0.,.35,s.k.y*1.35-(1.-v)),L=a.y>0.?s.len.x:s.len.y;
   // a bundle of shafts, thick at the foot, with a collar where each window ends
   float knot=exp(-pow((v-.36)*26.,2.))+exp(-pow((v-.72)*26.,2.))+1.3*exp(-pow((v-1.)*18.,2.)),thick=(.20+.42*s.m.x+.25*b.x)*mix(.72+.45*v*v+.38*knot,.62*pow(max(1.02-v,.0),.7)+.05,s.g.w),r=mix(max(.014,distance(p,cameraPosition)*.0006),thick,set)*room(p)*b.w*sqrt(max(1.-pow(smoothstep(.985,1.036,v),2.),0.));
   float lobes=1.+.20*cos(f*5.); vec2 c=vec2(cos(f),sin(f)*1.45)*lobes; p+=(s.T*c.x+o*c.y)*r; n=normalize(s.T*cos(f)*1.45+o*sin(f)-(s.T*-sin(f)+o*cos(f))*.9*sin(f*5.)*-.6);

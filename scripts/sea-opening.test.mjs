@@ -126,36 +126,11 @@ test("neither the player nor its worker requests the usual world until the new s
     const library = "/vendor/three-160.sea1.module.js"
     assert.equal(response.headers().link, `</sea/early.js>; rel=preload; as=script, <${library}>; rel=modulepreload`)
     await page.waitForFunction(() => window.recover && navigator.serviceWorker.controller)
-    // The rendering stub never makes a picture. The first swimmer must
-    // already be on screen, even if the card never answers.
-    const swimmer = page.locator("#seaDawn img")
-    await swimmer.evaluate(s => s.decode())
-    assert.ok(await swimmer.isVisible())
-    // The first live frame can arrive on any part of the stroke. Sample the
-    // whole wait, including the following 450 ms while both are visible.
-    const dawn = page.locator("#seaDawn")
-    const {properties, poses, lights} = await dawn.evaluate(el => {
-      const all = el.getAnimations({subtree:true}), properties = new Set()
-      for (const a of all) {
-        a.pause()
-        for (const frame of a.effect.getKeyframes()) for (const key of Object.keys(frame))
-          if (!["offset", "computedOffset", "easing", "composite"].includes(key)) properties.add(key)
-      }
-      const sea = document.getElementById("abyss").getBoundingClientRect(), poses = []
-      for (let ms = 100; ms <= 8450; ms += 50) {
-        for (const a of all) a.currentTime = ms
-        const r = el.querySelector("img").getBoundingClientRect()
-        poses.push([r.x + r.width / 2 - sea.x - sea.width / 2, r.y + r.height / 4 - sea.y - sea.height / 2, r.height / sea.height])
-      }
-      return {properties: [...properties].sort(), poses, lights: el.querySelectorAll("i").length}
-    })
-    assert.deepEqual(properties, ["opacity", "transform"])
-    assert.ok(lights >= 1 && lights <= 2)
-    assert.ok(poses.every(([x, y, h]) => Math.hypot(x, y) <= 2 && Math.abs(h - .4) < .004))
-    const span = k => Math.max(...poses.map(p => p[k])) - Math.min(...poses.map(p => p[k]))
-    assert.ok(span(1) > 1 && span(2) > .002, "the bell moves and breathes")
-    await page.emulateMedia({reducedMotion: "reduce"})
-    assert.equal(await dawn.evaluate(s => s.getAnimations({subtree:true}).length), 0)
+    // The rendering stub never makes a picture. The first drawing must be
+    // on screen all the same, exactly where the sea's own canvas lies.
+    await page.waitForFunction(() => window.__seaSketch?.drawn)
+    const [ours, sea] = await page.evaluate(() => ["#seaDawn canvas", "#abyss"].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x, r.y, r.width, r.height] }))
+    assert.deepEqual(ours, sea)
     let heard = null
     if (mode === "play") {
       // Give the real door a gate in sight as soon as it has its picture, and
@@ -199,7 +174,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || ["joined", "joinedreset", "joinedunknown", "clip", "tv", "webgpu", "game", "late", "early", "closed", "closed2", "gpugame", "gpuheld", "gpuback"].includes(fault)) || !rebuild && fault === "anew") continue
     const which = Number(rebuild), label = fault + (rebuild ? " on rebuild" : " at opening")
     const failures = [], draws = [], disposed = [], noop = () => {}
-    let own = true, resets = false, cardAsked = 0, prepared = 0, turned, turn, programs, firstCount, idle, resize, resume, fallback = 0, now = 0, lost = false, opened = 0, gpuAsked = 0, stir, release
+    let own = true, resets = false, cardAsked = 0, prepared = 0, turned, turn, programs, firstCount, idle, resize, resume, fallback = 0, now = 0, lost = false, opened = 0, gpuAsked = 0, stir
     const old = {replaceWith(next) { assert.equal(this, shown, label); shown = next }}
     let shown = old
     const lose = () => shown.dispatchEvent(new Event("webglcontextlost"))
@@ -248,10 +223,10 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     }
     const window = {console, document: {querySelector: () => null, body: {appendChild: noop, classList: {contains: () => false}}, createElement: element, addEventListener(name, f) { if (name === "visibilitychange") turned = f }},
       innerWidth: 1100, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({matches: fault.startsWith("closed")}),
-      location: {hostname: fault === "webgpu" || fault.startsWith("gpu") ? "localhost" : "jellyfishjam.vivid.fish", search: fault === "closed2" ? "?gpu=careful" : ["webgpu", "closed"].includes(fault) ? "?gpu=1" : fault.startsWith("gpu") ? "?gpu=1&sea=play" : ["game", "late", "anew"].includes(fault) ? "?sea=play" : ""}, theDoors: {parts: {}, createDoors: () => doors}, openDoor: async () => (gpuAsked++, {openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {gpu: {requestAdapter: async () => { cardAsked++; return null }}}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {}, createScoreRows, alignScore, createAhead, nameOf: () => "00000000", createSlowOpening,
+      location: {hostname: fault === "webgpu" || fault.startsWith("gpu") ? "localhost" : "jellyfishjam.vivid.fish", search: fault === "closed2" ? "?gpu=careful" : ["webgpu", "closed"].includes(fault) ? "?gpu=1" : fault.startsWith("gpu") ? "?gpu=1&sea=play" : ["game", "late", "anew"].includes(fault) ? "?sea=play" : ""}, theDoors: {parts: {}, createDoors: () => doors}, openDoor: async () => (gpuAsked++, {openGpu: async ({failed}) => Object.assign(way, {failed})}), navigator: {gpu: {requestAdapter: async () => { cardAsked++; return null }}}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {}, createScoreRows, alignScore, createAhead, createSketchLink: () => null, nameOf: () => "00000000", createSlowOpening,
       localStorage: {getItem: () => "1"}, addEventListener(name, f) { if (name === "resize") resize = f; if (name === "jam:world-wake") stir = f }, createWorldClock: () => ({reset: noop, advance: () => ({steps: 1, elapsed: interval})}),
       requestAnimationFrame(f) { turn = f; return 1 }, cancelAnimationFrame: noop,
-      setTimeout(f, ms) { if (ms === 60 && fault === "early") release = f; else if (!ms || ms === 60 || ms === 50 || ms === 250) queueMicrotask(f) }, clearTimeout: noop}
+      setTimeout(f, ms) { if (!ms || ms === 60 || ms === 50 || ms === 250) queueMicrotask(f) }, clearTimeout: noop}
     window.window = window
     const told = [], doors = {inside: false, picture: noop, lost: () => told.push("lost"), built: () => told.push("built"), dispose: () => told.push("gone")}
     const mount = runInNewContext(live + "\nmountSea", window)
@@ -293,11 +268,10 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
       assert.deepEqual([gpuAsked, cardAsked, opened, fallback, failures], [0, 1, 1, 0, []]); assert.notEqual(shown, old)
       continue
     }
-    if (fault === "early") { // the page is woken before the first build has begun
-      await new Promise(setImmediate); stir(); turn?.(17); await new Promise(setImmediate)
-      assert.equal(opened, 0, "one build, and the opening starts it")
-      release(); await ready; await new Promise(setImmediate)
-      assert.deepEqual([fallback, opened, disposed, failures], [0, 1, [], []]); turn(34); assert.notEqual(shown, old)
+    if (fault === "early") { // the page is woken while the first build has only begun
+      while (!stir) await new Promise(setImmediate)
+      stir(); turn?.(17); await ready; await new Promise(setImmediate)
+      assert.deepEqual([fallback, opened, disposed, failures], [0, 1, [], []], "one build, and the opening starts it"); turn(34); assert.notEqual(shown, old)
       continue
     }
     if (fault.startsWith("joined")) { // a program that does not link, and only what joined the sea wants it: that is the sea's to refuse
