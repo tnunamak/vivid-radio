@@ -1,6 +1,6 @@
 // The parts of the rolled-up town, in metres, in straight space: x along the street, y up from the ground, z towards the viewer. The shader bends them into the tube.
 // kind: 0 plaster with windows, 1 roof, 2 trim, 3 arcade, 4 leaves, 5 a window for itself, 6 lamp, 7 dark wood or iron, 8 umbrella, 9 skin of a cloth.
-export const R = 46, GIRTH = Math.PI * 2 * R, PITCH = 27, ROWS = 64, LANES = 8
+export const R = 46, GIRTH = Math.PI * 2 * R, PITCH = 27, ROWS = 64, LANES = 7
 export function mason(THREE) {
   const pos = [], nor = [], uv = [], kind = [], index = []
   const me = {
@@ -42,7 +42,7 @@ export function houses(THREE) {
   { const m = M().box(0, 0, 0, 15, 6, 11, 0, {top: false}).roof(0, 6, 0, 15, 7, 11, {turn: true}); for (const x of [-4.4, 0, 4.4]) dormer(m, x, 7.3, 3.2, 0); chimney(m, -5.6, 10.5, -1, 4); chimney(m, 5.4, 10.5, -1, 3.4); out.push(m.done()) }
   { const m = M().box(0, 0, 0, 8, 11, 11, 0, {top: false}).roof(0, 11, 0, 8, 8, 11); rail(m, 0, 6, 6.2, 4.4, 1.5); body(m, .7, 6, 6.2); chimney(m, -1.6, 15, -2, 3.8); out.push(m.done()) }
   { const m = M().box(0, 0, 0, 14, 4.2, 12, 3, {bay: 3.5, storey: 4.2, top: false}).box(0, 4.2, 0, 14.6, .4, 12.6, 2).box(0, 4.6, 0, 14, 4.9, 12, 0, {storey: 4.9, bay: 2.8, top: false}).roof(0, 9.5, 0, 14, 5.5, 12, {turn: true, hip: .55}); rail(m, 0, 4.9, 6.9, 10, 1.6); body(m, -2.4, 4.9, 6.9); body(m, 3, 4.9, 6.9); chimney(m, 3.4, 12, -1.5, 3.4); out.push(m.done()) }
-  { const q = Math.PI / 4, S = Math.SQRT2, m = M().lathe(0, 0, 0, 4, [[3.2 * S, 0], [3 * S, 15.4, 0, 2, 5], [3.9 * S, 16.2, 2], [3.9 * S, 16.6, 2], [3 * S, 16.6, 2], [2.9 * S, 20.5, 3, 2, 1], [3.7 * S, 20.2, 2], [1.7 * S, 23.4, 1, 3, 3], [.05, 30, 1, 2, 7]], q); for (const z of [3.7]) { m.box(0, 17.5, z, 7.6, .2, .2, 2); m.box(0, 17.5, -z, 7.6, .2, .2, 2); m.box(z, 17.5, 0, .2, .2, 7.6, 2); m.box(-z, 17.5, 0, .2, .2, 7.6, 2) } body(m, 1.3, 16.6, 3.3); m.stick([0, 29.5, 0], [0, 33, 0], .22).quad([0, 31.6, 0], [2.4, 31.8, 0], [2.2, 33, 0], [0, 32.4, 0], 7).quad([2.4, 31.8, 0], [0, 31.6, 0], [0, 32.4, 0], [2.2, 33, 0], 7); out.push(m.done()) }
+  { const q = Math.PI / 4, S = Math.SQRT2, m = M().lathe(0, 0, 0, 4, [[3.2 * S, 0], [3 * S, 15.4, 0, 2, 5], [3.9 * S, 16.2, 2], [3.9 * S, 16.6, 2], [3 * S, 16.6, 2], [2.9 * S, 20.5, 3, 2, 1], [3.7 * S, 20.2, 2], [1.7 * S, 23.4, 1, 3, 3], [.05, 30, 1, 2, 7]], q); for (const z of [3.7]) { m.box(0, 17.5, z, 7.6, .2, .2, 2); m.box(0, 17.5, -z, 7.6, .2, .2, 2); m.box(z, 17.5, 0, .2, .2, 7.6, 2); m.box(-z, 17.5, 0, .2, .2, 7.6, 2) } body(m, 1.3, 16.6, 3.3); m.stick([0, 29.5, 0], [0, 33, 0], .22).quad([0, 31.8, 0], [1.3, 32, 0], [1.2, 32.6, 0], [0, 32.3, 0], 7); out.push(m.done()) }
   out.push(M().lathe(0, 0, 0, 5, [[.4, 0], [.3, 2.4, 7]]).lathe(0, 2, 0, 7, [[.3, 0], [2.3, 1.6, 4], [2.7, 3.6, 4], [1.9, 6, 4], [.1, 8, 4]]).done())
   return out }
 // One plain house for everything far: a box of one by one by one with a roof that stands from 1 to 2.

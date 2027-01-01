@@ -16,7 +16,7 @@ export function create({THREE, random, seed, width, height, plan}) {
   const put = (g, m, order = 0, Kind = THREE.Mesh) => { const x = new Kind(keep(g), m); x.frustumCulled = false; x.renderOrder = order; scene.add(x); return x }, slots = (g, name, size, list, live) => { const a = new THREE.InstancedBufferAttribute(list instanceof Float32Array ? list : new Float32Array(list), size); if (live) a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a }
   const sown = (g, lists) => { for (const [name, [size, list]] of Object.entries(lists)) { slots(g, name, size, list); g.instanceCount = list.length / size } return g }, grid = (nx, ny, x0, x1, y0, y1, g = new THREE.BufferGeometry()) => { const p = [], ix = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { p.push(mix(x0, x1, i / nx), mix(y0, y1, j / ny), 0); if (i < nx && j < ny) { const n = j * (nx + 1) + i; ix.push(n, n + 1, n + nx + 2, n, n + nx + 2, n + nx + 1) } } g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(ix); return g }
 
-  put(new THREE.SphereGeometry(4000, 24, 16), shade(SKY, {side: THREE.BackSide, depthWrite: false, depthTest: false}), -5)
+  put(new THREE.SphereGeometry(4000, 24, 16), shade(SKY, {side: THREE.BackSide, depthWrite: false}), 2)
   // the town itself
   const rows = layout(rnd), town = shade(TOWN), most = Math.max(...rows.map(r => r.length)), close = houses(THREE).map(g => { const room = most * (CLOSER + 4), a = slots(g, "iA", 4, new Float32Array(room * 4), true), b = slots(g, "iB", 4, new Float32Array(room * 4), true); put(g, town); return {g, a, b, n: 0} })
   const distant = plain(THREE), far = {g: distant, a: slots(distant, "iA", 4, new Float32Array(most * 54 * 4), true), b: slots(distant, "iB", 4, new Float32Array(most * 54 * 4), true), c: slots(distant, "iC", 3, new Float32Array(most * 54 * 3), true), n: 0}; put(distant, shade(TOWN, {defines: {PLAIN: 1}}))
@@ -45,8 +45,8 @@ export function create({THREE, random, seed, width, height, plan}) {
   const lay = (turn, open, wind) => { const bent = soft(open / 6.2)
     for (const dir of [1, -1]) { const q = pose; q.fill(0); q[5] = -1; q[6] = Math.sin(turn) * -1; q[7] = Math.cos(turn) // place, along, up
       for (let i = HERE; i >= 0 && i < SEGS; i += dir) { const s = BACK + i * STEP, o = i * 4, d = STEP * dir
-        const t0 = sat((s - 300) / 160), e = sat((s - 150) / 300), far = sat((s - 420) / 500)
-        const yaw = mix(.0040 * t0, .0052 * Math.sin((s - 130) / 125 + wind * .4) * e, bent), lift = mix(.0014 * t0, -.0009 * (1 - e) + .0016 * e * (1 - far) + .0005 * far, bent), roll = -.0050 * Math.sin((s - 130) / 125 + .5 + wind * .5) * e * bent
+        const t0 = sat((s - 250) / 140), e = sat((s - 150) / 300), far = sat((s - 420) / 500)
+        const yaw = mix(.0062 * t0, .0052 * Math.sin((s - 130) / 125 + wind * .4) * e, bent), lift = mix(.0014 * t0, -.0009 * (1 - e) + .0016 * e * (1 - far) + .0005 * far, bent), roll = -.0050 * Math.sin((s - 130) / 125 + .5 + wind * .5) * e * bent
         const peel = ease((open - sat(s / 1000) * 2.4) / 4); way[o] = q[0]; way[o + 1] = q[1]; way[o + 2] = q[2]; way[o + 3] = mix(1 / R, .14 / R, peel)
         const a = o + SEGS * 4, b = a + SEGS * 4; way[a] = q[3]; way[a + 1] = q[4]; way[a + 2] = q[5]; way[a + 3] = 1 - .52 * bent * soft((s - 130) / 650); way[b] = q[6]; way[b + 1] = q[7]; way[b + 2] = q[8]
         // yaw and lift are meant as seen, not as the town is turned: right is x, up is y
@@ -74,7 +74,7 @@ export function create({THREE, random, seed, width, height, plan}) {
     // the eye: a little under the middle, and it rises through it as we fall upward
     const rise = since < 0 ? 0 : soft((since - .2) / 5.5), y = mix(-9, 7, rise) + 12 * wide; eye.position.set(.6 * Math.sin(T * .11), y + .5 * Math.sin(T * .17), 0)
     const dip = mix(-.155, mix(-.215, -.10, wide), rise); gaze.set(.02 * Math.sin(T * .09), dip, -1).add(eye.position); eye.up.copy(UP); eye.lookAt(gaze)
-    { const i = HERE + Math.round(mix(350, 400, wide) / STEP); goal.set(way[i * 4], way[i * 4 + 1], way[i * 4 + 2]).sub(eye.position).normalize(); spot.set(.10, .10, -1).normalize(); u.uFar.value.copy(goal).lerp(spot, wide).normalize() }
+    { const i = HERE + Math.round(mix(330, 400, wide) / STEP); goal.set(way[i * 4], way[i * 4 + 1], way[i * 4 + 2]).sub(eye.position).normalize(); spot.set(.10, .10, -1).normalize(); u.uFar.value.copy(goal).lerp(spot, wide).normalize() }
     { const a = (since < .45 ? turned : hold) + SHIFT, hi = DECK + HUMP + .9, go = since < .45 ? 0 : ease((since - .45) / 6.5), off = START + SPAN - s; if (since < .45) { hold = turned; left = off }
       spot.set(Math.sin(a) * hi, -Math.cos(a) * hi, -left); goal.set(-4.6 + 1.5 * Math.sin(T * .23), y + 4.6 + 1.1 * Math.sin(T * .31), -37); who.position.lerpVectors(spot, goal, go)
       who.rotation.set(.18 * go * Math.sin(T * .27), .5 * go * Math.sin(T * .19), mix(a + Math.PI, .20 * Math.sin(T * .33) + .16, go)) }

@@ -9,7 +9,7 @@ vec3 air(vec3 d){ float g=dot(d,uFar), up=d.y;
  vec3 shut=mix(vec3(.026,.020,.066),vec3(.105,.058,.150),smoothstep(.55,.95,g)); shut=mix(shut,vec3(.19,.100,.165),smoothstep(.92,.985,g)); shut=mix(shut,vec3(.40,.235,.215),smoothstep(.978,.9985,g));
  vec3 wide=mix(vec3(.018,.015,.055),vec3(.062,.044,.140),smoothstep(-.55,.05,up)); wide=mix(wide,vec3(.155,.085,.185),smoothstep(.72,.99,g)); wide+=vec3(.50,.25,.14)*pow(max(0.,g),90.); wide=mix(wide,vec3(.030,.026,.095),smoothstep(.22,.8,up)*.85);
  return mix(shut,wide,uOpen)*(1.+.25*uGlow); }
-vec3 mist(vec3 c,vec3 p){ float d=length(p); float h=1.-exp(-pow(d/mix(345.,1150.,uOpen),mix(1.9,1.5,uOpen))); return mix(c,air(p/max(d,1e-3)),h); }
+vec3 mist(vec3 c,vec3 p){ float d=length(p); float h=1.-exp(-pow(d/mix(440.,1150.,uOpen),mix(2.3,1.5,uOpen))); return mix(c,air(p/max(d,1e-3)),h); }
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i=floor(p),w=fract(p); w=w*w*(3.-2.*w); return mix(mix(hash(i),hash(i+vec2(1,0)),w.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),w.x),w.y); }
 // behind the one who comes with us it stays dark and quiet
@@ -71,7 +71,7 @@ export const FARTOWN = [FAR + HOUSE + `
 void main(){ vec3 p,n,C,T,N,X,U; float k; shape(p,n); way(iA.y,iB.w,C,T,N,k); vec3 o=curl(iA.x+p.x,p.y,C,T,N,k,X,U)-T*p.z; vP=(uBand[int(iB.w+.5)]*vec4(o,1.)).xyz; vKind=aKind; vUv=uv; vWho=vec3(iB.yz,iA.x); light(n,p.y); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); vS=gl_Position.xy/max(.01,gl_Position.w); vP-=cameraPosition; }`, TOWN[1]]
 export const FARGROUND = [FAR + `attribute vec2 iRow; varying vec3 vP; varying vec2 vQ,vS;
 void main(){ vec3 C,T,N,X,U; float k; way(position.y,iRow.x,C,T,N,k); vec3 o=curl(position.x*iRow.y,0.,C,T,N,k,X,U); vP=(uBand[int(iRow.x+.5)]*vec4(o,1.)).xyz-cameraPosition; vQ=vec2(position.x*iRow.y,position.y*1400.); gl_Position=projectionMatrix*viewMatrix*vec4(vP+cameraPosition,1.); vS=gl_Position.xy/max(.01,gl_Position.w); }`, GROUND[1]]
-export const SKY = [`varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); }`, AIR + `varying vec3 vP; void main(){ vec3 d=normalize(vP), c=air(d); float n=noise(vec2(d.x*5.+uT*.01,d.y*11.))*.6+noise(vec2(d.x*11.-uT*.013,d.y*26.))*.4; c*=1.+uOpen*.38*(n-.5); gl_FragColor=vec4(c,1.); }`]
+export const SKY = [`varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); gl_Position.z=gl_Position.w*.99999; }`, AIR + `varying vec3 vP; void main(){ vec3 d=normalize(vP), c=air(d); float n=noise(vec2(d.x*5.+uT*.01,d.y*11.))*.6+noise(vec2(d.x*11.-uT*.013,d.y*26.))*.4; c*=1.+uOpen*.38*(n-.5); gl_FragColor=vec4(c,1.); }`]
 // the bridge, each half stiff at its wall (uAt: across, along), and whoever walks free of the town (uFree)
 export const IRON = [WAY + `attribute float aKind; uniform vec2 uAt; varying vec3 vP,vN; varying float vKind; 
 void main(){ vec3 C,T,N,X,U; float k,W; way(uAt.y-uS,C,T,N,k,W); vec3 o=curl(uAt.x,0.,C,T,N,k,1.,X,U); vP=o+X*position.x+U*position.y-T*position.z-cameraPosition; vN=X*normal.x+U*normal.y-T*normal.z; vKind=aKind; gl_Position=projectionMatrix*viewMatrix*vec4(vP+cameraPosition,1.); }`, AIR + `
