@@ -90,7 +90,7 @@ void main(){
     }else if(a2>open){ // only through a tear do we see the wall behind
       float lip=a2-open; skin=vec4((uLit*.75+uLamp*.35)*(.25+.75*exp(-lip/.10))*(.55+.6*grain),1.); if(c.x<1e5)t0=c.x;
     }
-    skin.rgb*=mix(1.,.20,smoothstep(.30,.80,near))*(K>0?mix(1.,.5,smoothstep(-.1,1.1,uOpen)):1.); // a torn skin loses its glow, and the rags fall into shade as they come up to the eye, so none leaves the picture as a flash
+    skin.rgb*=mix(1.,.20,smoothstep(.30,.80,near))*mix(1.,.5,smoothstep(-.1,1.1,uOpen)); // a torn skin loses its glow, and the rags fall into shade as they come up to the eye, so none leaves the picture as a flash
   }
   float T=0.; vec4 col=skin; float d=t0;
   if(skin.a<.5){
