@@ -1,5 +1,6 @@
-// The two hands of evening cloud. A hand is a few round bones in a soft field. The field is looked through once for every picture into a small picture of its own (which way the surface looks, how near the edge is, how much light comes by),
-// and that is lit as cloud when it is laid over the sky: so its edge is soft at every size, and the fingers can really open.
+// The two hands of evening cloud, and the long bank of cloud that they grow out of. A hand is a few round bones in a soft field. The field is looked through into a small picture of its own:
+// which way the surface looks, how deep inside or how far outside of the outline a place is, how much light comes by. Then bank, arms and hands are laid over the sky as one cloud:
+// its edge is soft and frayed at every size, and the fingers can really open.
 // In the picture's own room x goes right, y up, z to the eye. One unit is about the width of a palm.
 export const SUMS = /* glsl */`
 float sat(float x){return clamp(x,0.,1.);} float sq(float x){return x*x;} float ss(float a,float b,float x){x=clamp((x-a)/(b-a),0.,1.);return x*x*(3.-2.*x);}
@@ -7,69 +8,85 @@ float h3(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p
 `
 const mix = (a, b, k) => a + (b - a) * k
 // index, middle, ring, little finger: knuckle, root at the wrist, lengths. x to the thumb, y to the fingertips, z out of the back of the hand
-const KNUCKLE = [[.27, .93, .00], [.09, 1.00, .05], [-.10, .95, .04], [-.26, .82, -.02]], ROOT = [[.13, .04, 0], [.05, .0, .02], [-.05, .0, .02], [-.13, .04, 0]], LONG = [[.58, .42, .33], [.66, .47, .35], [.61, .44, .33], [.46, .34, .29]]
-const RADII = [.108, .086, .068, .034], THUMB = {at: [.20, .16, -.06], long: [.46, .40, .34], r: [.140, .104, .082, .040]}
-// How a hand is held: yaw turns it to the side, lean in the picture, nod to or from the eye; arm is where the forearm goes; spread and curl for each finger; the thumb's three directions
+const KNUCKLE = [[.27, .93, .00], [.09, 1.00, .04], [-.10, .95, .03], [-.26, .82, -.02]], ROOT = [[.10, .04, 0], [.04, .0, .01], [-.04, .0, .01], [-.10, .04, 0]], LONG = [[.56, .44, .36], [.64, .49, .38], [.59, .46, .36], [.44, .36, .31]]
+const RADII = [.112, .104, .090, .074, .046], THUMB = {at: [.16, .12, -.05], long: [.48, .42, .36], r: [.150, .130, .108, .086, .050]}
+// How a hand is held: yaw turns it to the side, lean in the picture, nod to or from the eye; spread and curl for each finger; the thumb's three directions. hold: with the threads; open: they have gone; cup: round the moon
 export const POSES = {
   left: {
-    hold: {yaw: .46, lean: .22, nod: .04, arm: [-.80, 1.75, -.25], spread: [.15, .03, -.10, -.26], curl: [[.02, .26, .20], [.22, .30, .22], [.38, .34, .24], [.30, .32, .22]], thumb: [[.60, .74, -.32], [.30, .90, -.34], [.14, .95, -.26]]},
-    open: {yaw: .26, lean: .02, nod: -.12, arm: [-.80, 1.75, -.25], spread: [.28, .07, -.15, -.42], curl: [[-.14, .10, .08], [-.04, .14, .10], [.04, .17, .11], [.0, .15, .10]], thumb: [[.74, .62, -.20], [.62, .76, -.14], [.50, .86, -.04]]},
+    hold: {yaw: .46, lean: .20, nod: .04, spread: [.15, .03, -.10, -.26], curl: [[.04, .24, .20], [.20, .28, .22], [.34, .32, .24], [.30, .30, .22]], thumb: [[.60, .74, -.32], [.34, .88, -.34], [.16, .94, -.28]]},
+    open: {yaw: .30, lean: .04, nod: -.08, spread: [.24, .06, -.12, -.34], curl: [[-.10, .12, .10], [-.02, .16, .12], [.06, .18, .13], [.04, .17, .12]], thumb: [[.70, .66, -.22], [.56, .80, -.18], [.44, .88, -.10]]},
+    cup: {yaw: 1.00, lean: -.20, nod: .04, spread: [.13, .03, -.07, -.18], curl: [[.06, .40, .36], [.20, .42, .36], [.36, .42, .34], [.52, .42, .32]], thumb: [[.50, .78, -.40], [.26, .90, -.38], [.10, .95, -.30]]},
   },
   right: {
-    hold: {yaw: .74, lean: .08, nod: .06, arm: [.75, 1.85, -.20], spread: [.10, .02, -.08, -.20], curl: [[-.06, .22, .18], [.10, .28, .20], [.24, .30, .22], [.34, .30, .22]], thumb: [[.54, .80, -.32], [.34, .92, -.26], [.22, .96, -.16]]},
-    open: {yaw: .56, lean: -.06, nod: -.10, arm: [.75, 1.85, -.20], spread: [.24, .06, -.13, -.34], curl: [[-.28, .08, .08], [-.10, .13, .10], [.08, .17, .11], [.22, .19, .12]], thumb: [[.74, .62, -.24], [.66, .74, -.16], [.58, .82, -.02]]},
+    hold: {yaw: .70, lean: .08, nod: .06, spread: [.11, .02, -.08, -.20], curl: [[-.06, .22, .18], [.10, .26, .20], [.24, .28, .22], [.34, .28, .22]], thumb: [[.54, .80, -.32], [.36, .90, -.28], [.24, .95, -.20]]},
+    open: {yaw: .50, lean: -.04, nod: -.08, spread: [.22, .05, -.11, -.30], curl: [[-.22, .10, .10], [-.08, .14, .11], [.08, .17, .12], [.18, .18, .12]], thumb: [[.70, .66, -.26], [.60, .78, -.18], [.50, .86, -.06]]},
+    cup: {yaw: 1.12, lean: -.14, nod: .02, spread: [.11, .02, -.08, -.20], curl: [[.00, .38, .34], [.16, .40, .34], [.34, .42, .34], [.54, .42, .32]], thumb: [[.48, .80, -.36], [.30, .90, -.32], [.18, .95, -.24]]},
   },
 }
-/** Lays one hand's bones: joints is a Float32Array(80), five times four points (the thumb first) with their radii; palm a Float32Array(24), the roots and the arm. open 0..1, play: five numbers, how far each finger dips. */
-export function pose(P, side, open, play, joints, palm) {
-  const A = P.hold, B = P.open, yaw = mix(A.yaw, B.yaw, open), lean = mix(A.lean, B.lean, open), nod = mix(A.nod, B.nod, open)
+const P4 = [0, 1, 2, 3].map(() => [0, 0, 0]), BEND = [[1, 0, 0, 0], [.25, .625, .125, 0], [0, .5, .5, 0], [0, .125, .625, .25], [0, 0, 0, 1]] // a finger is one round curve along its bones, never a row of links
+/** Lays one hand's bones: joints is a Float32Array(100), five times five points (the thumb first) with their radii; palm a Float32Array(24). open: five numbers 0..1, one finger after the other; cup 0..1; play: how far each finger dips. */
+export function pose(P, side, open, cup, play, joints, palm) {
+  const {hold: A, open: B, cup: C} = P, all = (open[0] + open[1] + open[2] + open[3] + open[4]) / 5, three = (a, b, c, o) => mix(mix(a, b, o), c, cup), yaw = three(A.yaw, B.yaw, C.yaw, all), lean = three(A.lean, B.lean, C.lean, all), nod = three(A.nod, B.nod, C.nod, all)
   // Y: to the fingertips, Z: out of the back of the hand, X: to the thumb, for the hand on the left; the other one is its mirror
   const yx = Math.sin(lean) * Math.cos(nod), yy = -Math.cos(lean) * Math.cos(nod), yz = Math.sin(nod); let zx = -Math.sin(yaw), zy = 0, zz = Math.cos(yaw); const d = zx * yx + zy * yy + zz * yz; zx -= d * yx; zy -= d * yy; zz -= d * yz; const l = Math.hypot(zx, zy, zz); zx /= l; zy /= l; zz /= l
   const xx = -(yy * zz - yz * zy), xy = -(yz * zx - yx * zz), xz = -(yx * zy - yy * zx), m = -side
   const put = (out, i, x, y, z, r) => { out[i * 4] = m * (x * xx + y * yx + z * zx); out[i * 4 + 1] = x * xy + y * yy + z * zy; out[i * 4 + 2] = x * xz + y * yz + z * zz; out[i * 4 + 3] = r }
-  let x = THUMB.at[0], y = THUMB.at[1], z = THUMB.at[2]; put(joints, 0, x, y, z, THUMB.r[0])
-  for (let j = 0; j < 3; j++) { const a = A.thumb[j], b = B.thumb[j], u = mix(a[0], b[0], open) - .25 * play[0] * (j > 0), v = mix(a[1], b[1], open), w = mix(a[2], b[2], open) - .35 * play[0], n = THUMB.long[j] / Math.hypot(u, v, w); x += u * n; y += v * n; z += w * n; put(joints, j + 1, x, y, z, THUMB.r[j + 1]) }
-  for (let f = 0; f < 4; f++) { const s = mix(A.spread[f], B.spread[f], open); let c = play[f + 1]; x = KNUCKLE[f][0]; y = KNUCKLE[f][1]; z = KNUCKLE[f][2]; put(joints, f * 4 + 4, x, y, z, RADII[0] * (f === 3 ? .88 : 1)); put(palm, f, ...ROOT[f], .145)
-    for (let j = 0; j < 3; j++) { c += mix(A.curl[f][j], B.curl[f][j], open); x += Math.sin(s) * Math.cos(c) * LONG[f][j]; y += Math.cos(s) * Math.cos(c) * LONG[f][j]; z -= Math.sin(c) * LONG[f][j]; put(joints, f * 4 + 5 + j, x, y, z, RADII[j + 1] * (f === 3 ? .86 : 1)) } }
-  put(palm, 4, 0, .02, 0, .140); for (let i = 0; i < 3; i++) palm[20 + i] = mix(A.arm[i], B.arm[i], open); palm[23] = .27
+  const round = (f, radii, thin) => { for (let i = 0; i < 5; i++) { let x = 0, y = 0, z = 0; for (let j = 0; j < 4; j++) { const w = BEND[i][j]; x += P4[j][0] * w; y += P4[j][1] * w; z += P4[j][2] * w } put(joints, f * 5 + i, x, y, z, radii[i] * thin) } }
+  const at = (j, x, y, z) => { P4[j][0] = x; P4[j][1] = y; P4[j][2] = z }
+  let x = THUMB.at[0], y = THUMB.at[1], z = THUMB.at[2]; at(0, x, y, z)
+  for (let j = 0; j < 3; j++) { const a = A.thumb[j], b = B.thumb[j], c = C.thumb[j], u = three(a[0], b[0], c[0], open[0]) - .25 * play[0] * (j > 0), v = three(a[1], b[1], c[1], open[0]), w = three(a[2], b[2], c[2], open[0]) - .35 * play[0], n = THUMB.long[j] / Math.hypot(u, v, w); x += u * n; y += v * n; z += w * n; at(j + 1, x, y, z) }
+  round(0, THUMB.r, 1)
+  for (let f = 0; f < 4; f++) { const o = open[f + 1], s = three(A.spread[f], B.spread[f], C.spread[f], o); let c = play[f + 1]; x = KNUCKLE[f][0]; y = KNUCKLE[f][1]; z = KNUCKLE[f][2]; at(0, x, y, z); put(palm, f, ...ROOT[f], .140)
+    for (let j = 0; j < 3; j++) { c += three(A.curl[f][j], B.curl[f][j], C.curl[f][j], o); x += Math.sin(s) * Math.cos(c) * LONG[f][j]; y += Math.cos(s) * Math.cos(c) * LONG[f][j]; z -= Math.sin(c) * LONG[f][j]; at(j + 1, x, y, z) } round(f + 1, RADII, f === 3 ? .86 : 1) }
+  put(palm, 4, 0, .10, 0, .150); put(palm, 5, 0, -.30, 0, .185)
 }
-export const BOX = [0, -.82, 1.42, 2.12] // the part of a hand's room that its small picture shows: middle, half sizes
-export const WIDE = 176, TALL = 260
+export const BOX = [0, -1.10, 1.50, 1.75] // the part of a hand's room that its small picture shows: middle, half sizes
+export const WIDE = 192, TALL = 224
 
-/** Round billows, each square as large as the next and without a seam: large ones, middle ones, small ones, and a slow unevenness. Made once, in pieces. */
+/** Four kinds of unevenness in one small picture without a seam: large round billows, soft cloud, long wisps, a slow swell. Made once, in pieces. */
 export function* billows(THREE, random, N = 128) {
-  const data = new Uint8Array(N * N * 4), sets = [5, 11, 23].map(n => ({n, at: Float32Array.from({length: n * n * 2}, random)}))
-  for (let y = 0; y < N; y++) { for (let x = 0; x < N; x++) { const i = (y * N + x) * 4
-      for (let s = 0; s < 3; s++) { const {n, at} = sets[s], u = x / N * n, v = y / N * n, a = Math.floor(u), b = Math.floor(v); let sum = 0; for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) { const c = ((b + q + n) % n * n + (a + p + n) % n) * 2, dx = a + p + at[c] - u, dy = b + q + at[c + 1] - v, e = Math.max(0, 1 - (dx * dx + dy * dy) * .86); sum = Math.max(sum, e) + Math.min(sum, e) * .18 } data[i + s] = Math.min(255, sum * 215) }
-      const U = x / N * Math.PI * 2, V = y / N * Math.PI * 2; data[i + 3] = 127 + 42 * Math.sin(U + 1.3 * Math.sin(V)) + 42 * Math.sin(V * 2 + Math.sin(U) * 1.1 + 2) + 42 * Math.sin(U * 2 - V + 4) } if (y % 4 === 3) yield "billows" }
+  const data = new Uint8Array(N * N * 4), n0 = 5, at = Float32Array.from({length: n0 * n0 * 2}, random), nets = [4, 8, 16, 32].map(n => ({n, v: Float32Array.from({length: n * n}, random)}))
+  const noise = ({n, v}, x, y) => { const a = Math.floor(x), b = Math.floor(y); let p = x - a, q = y - b; p = p * p * p * (p * (p * 6 - 15) + 10); q = q * q * q * (q * (q * 6 - 15) + 10); const i = (a % n + n) % n, j = (b % n + n) % n, k = (i + 1) % n, l = (j + 1) % n; return mix(mix(v[j * n + i], v[j * n + k], p), mix(v[l * n + i], v[l * n + k], p), q) }
+  for (let y = 0; y < N; y++) { for (let x = 0; x < N; x++) { const i = (y * N + x) * 4, u = x / N * n0, v = y / N * n0, a = Math.floor(u), b = Math.floor(v); let sum = 0
+      for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) { const c = ((b + q + n0) % n0 * n0 + (a + p + n0) % n0) * 2, dx = a + p + at[c] - u, dy = b + q + at[c + 1] - v, e = Math.max(0, 1 - (dx * dx + dy * dy) * .86); sum += e ** 3 } sum = Math.cbrt(sum)
+      const X = x / N, Y = y / N, m0 = noise(nets[0], X * 4, Y * 4), m1 = noise(nets[1], X * 8, Y * 8), m2 = noise(nets[2], X * 16, Y * 16), m3 = noise(nets[3], X * 32, Y * 32), U = X * Math.PI * 2, V = Y * Math.PI * 2
+      data[i] = Math.min(255, sum * 205); data[i + 1] = 255 * (.58 * m0 + .30 * m1 + .12 * m2); data[i + 2] = 255 * (1 - Math.abs(2 * (.50 * m1 + .32 * m2 + .18 * m3) - 1) ** .8)
+      data[i + 3] = 127 + 42 * Math.sin(U + 1.3 * Math.sin(V)) + 42 * Math.sin(V * 2 + Math.sin(U) * 1.1 + 2) + 42 * Math.sin(U * 2 - V + 4) } if (y % 4 === 3) yield "billows" }
   const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t
 }
 
 export const FIELD_VERT = `uniform vec4 uBox; varying vec2 q; void main(){ q=uBox.xy+position.xy*uBox.zw; gl_Position=vec4(position.xy,0.,1.); }`
-export const FIELD_FRAG = SUMS + /* glsl */`uniform vec4 uJoint[20],uPalm[6]; uniform sampler2D uPuff; uniform float uTime,uSide; varying vec2 q;
+// -> x, y of the surface's direction; how deep inside the outline (above 0) or how far outside; how much of the moon's light comes by
+export const FIELD_FRAG = SUMS + /* glsl */`uniform vec4 uJoint[25],uPalm[6]; uniform sampler2D uPuff; uniform float uTime,uSide; varying vec2 q;
 float cap(vec3 p,vec4 a,vec4 b){ vec3 d=b.xyz-a.xyz,e=p-a.xyz; float h=sat(dot(e,d)/max(dot(d,d),1e-5)); return length(e-d*h)-mix(a.w,b.w,h); }
 float melt(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
-float field(vec3 p){ float arm=9.,palm=cap(p,uPalm[4],uPalm[5]),d; for(int i=0;i<4;i++) palm=melt(palm,cap(p,uPalm[i],uJoint[4+i*4]),.13);
-  d=palm; for(int f=0;f<5;f++){ float g=9.; for(int s=0;s<3;s++) g=melt(g,cap(p,uJoint[f*4+s],uJoint[f*4+s+1]),.05); arm=min(arm,g); d=melt(d,melt(palm,g,.14),.016); }
-  vec4 t=texture2D(uPuff,p.xy*.30+p.z*vec2(.13,.19)+vec2(uSide*.31,uTime*.0045)); float w=ss(-.10,.16,arm-palm); return d-mix(.050,.150,w)*(t.r-.45)-mix(.012,.024,w)*(t.g-.45); }
-void main(){ float z=.80,near=9.,d=9.; vec3 p; for(int i=0;i<26;i++){ p=vec3(q,z); d=field(p); near=min(near,d); if(d<.006||z<-1.15)break; z-=d*.86; }
-  if(d<.02){ vec2 e=vec2(.022,0.); vec3 n; for(int i=0;i<3;i++){ vec3 o=i==0?e.xyy:i==1?e.yxy:e.yyx; n[i]=field(p+o)-d; } n/=max(length(n),1e-5);
-    vec3 L=normalize(vec3(-uSide*.25,-.86,.42)); float s=1.; for(int i=1;i<5;i++){ float r=.10*float(i)*(1.+.35*float(i)); s=min(s,sat(.42+field(p+n*.05+L*r)/r*1.5)); }
-    gl_FragColor=vec4(n.xy,max(n.z,0.),s); }
-  else gl_FragColor=vec4(0.,0.,-near*3.2,1.); }`
+float swell;
+float field(vec3 p){ float palm=cap(p,uPalm[4],uPalm[5]),d; for(int i=0;i<4;i++) palm=melt(palm,cap(p,uPalm[i],uJoint[5+i*5]),.20);
+  d=palm-swell*.07; for(int f=0;f<5;f++){ float g=9.; for(int s=0;s<4;s++) g=min(g,cap(p,uJoint[f*5+s],uJoint[f*5+s+1])); d=melt(d,g-swell*.018,f==0?.16:.10); } return d; }
+void main(){ swell=texture2D(uPuff,q*.145+vec2(uSide*.31,uTime*.006)).g*2.-1.; float z=.72,near=9.,d=9.; vec3 p,at=vec3(q,0.); for(int i=0;i<20;i++){ p=vec3(q,z); d=field(p); if(d<near){ near=d; at=p; } if(d<.008||z<-1.25)break; z-=max(d,.012); }
+  if(near<.34){ p=at; d=near; if(d<.03) for(int i=1;i<6;i++) near=min(near,field(vec3(q,z-.055*float(i)))); vec2 e=vec2(.050,0.); vec3 n; for(int i=0;i<3;i++){ vec3 o=i==0?e.xyy:i==1?e.yxy:e.yyx; n[i]=field(p+o)-field(p-o); } n/=max(length(n),1e-5);
+    vec3 L=normalize(vec3(-uSide*.25,-.80,.50)); float s=1.; for(int i=1;i<4;i++){ float r=.15*float(i); s=min(s,sat(.62+(field(p+n*.06+L*r)-max(d,0.))/r*.95)); }
+    gl_FragColor=vec4(n.xy,-near,s); }
+  else gl_FragColor=vec4(0.,0.,-near,1.); }`
 
-// The small picture laid out as cloud: small billows on the large ones, torn a little at the edge, gold and rose where the moon below shines on it, blue and grey in its own shade, lost in haze above the wrist.
-export const LAY_VERT = `uniform vec4 uBox; uniform vec3 uBase; uniform float uSize; varying vec2 q,v; void main(){ v=position.xy*.5+.5; q=uBox.xy+position.xy*uBox.zw; vec4 w=viewMatrix*vec4(uBase,1.); w.xy+=q*uSize; gl_Position=projectionMatrix*w; }`
-export const LAY_FRAG = SUMS + /* glsl */`uniform sampler2D uField,uPuff; uniform vec3 uFrom; uniform vec2 uArm; uniform float uHalf,uTime,uSide,uShow,uGlow,uReach; varying vec2 q,v;
-vec3 puffs(vec2 p){ vec2 e=vec2(.03,0.); vec4 m=texture2D(uPuff,p); return vec3(texture2D(uPuff,p+e).g-m.g,texture2D(uPuff,p+e.yx).g-m.g,m.g); }
-void main(){ vec2 drift=vec2(uSide*.31,uTime*.0045); vec4 a=texture2D(uPuff,q*.20+drift); vec3 b=puffs(q*.27+drift*1.5),e=puffs(q*.74-drift*2.3+.4);
-  vec2 torn=vec2(b.z-.5,e.z-.5)*.050+vec2(e.z-.4,b.z-.4)*.022; vec2 at=clamp(v+torn*vec2(.5/uBoxHalf.x,.5/uBoxHalf.y),.004,.996); vec4 f=texture2D(uField,vec2((at.x+uHalf)*.5,at.y));
-  float face=max(f.z,0.),up=dot(q,uArm); vec3 M=normalize(vec3(f.xy,face+.10)),N=normalize(vec3(f.xy-b.xy*1.15-e.xy*.42,face+.26)),to=vec3(uFrom.xy-q,uFrom.z); float far=length(to); to/=max(far,1e-3);
-  float soft=sat(dot(M,to)*.60+.40),key=sat(dot(N,to)*.66+.34),cool=sat(dot(N,normalize(vec3(uSide*.5,.72,.35)))),open=.30+.70*f.w,thin=sq(1.-face);
-  float near=exp(-max(far-1.2,0.)*.95),mid=exp(-max(far-1.2,0.)*.42);
-  vec3 c=vec3(.020,.024,.062)*(.4+.6*open)+vec3(.050,.066,.135)*cool*cool*(.4+.6*a.r);
-  float lump=sat(key*1.18-.20); c+=vec3(.46,.135,.175)*mid*soft*lump*open*.95+vec3(1.10,.69,.33)*(near*.95+mid*.24)*lump*sq(lump)*soft*open*(.55+.45*face)*1.15;
-  c+=vec3(1.1,.62,.38)*thin*mid*(.03+.15*soft)*open; c*=.56+.50*b.z+.26*e.z;
-  float body=f.z+.34*(b.z-.45)+.24*(e.z-.45),edge=ss(-.24,.56,body),vapour=.34*exp(min(f.z,0.)*2.1)*ss(.25,.9,b.z+.3*a.a),haze=1.-ss(-.10,.72,up+.70*(a.a-.5)+.50*(a.r-.5)),light=ss(-.35,.35,uReach-up);
-  c=mix(vec3(.022,.022,.055)+vec3(.34,.15,.12)*mid*near,c,edge); float al=max(edge,vapour)*haze*uShow; vec2 rim=abs(v*2.-1.); al*=(1.-ss(.86,1.,rim.x))*(1.-ss(.90,1.,rim.y));
-  gl_FragColor=vec4(c*mix(.10,1.,light)*uGlow*al,al); }`.replaceAll("uBoxHalf", `vec2(${BOX[2].toFixed(3)},${BOX[3].toFixed(3)})`)
+// Bank, arms and hands as one cloud. s: hand widths from the middle of the picture, y from the moon's middle. uBase: where the wrists are, uTop: where the bank's lower edge lies. Gold and rose where the moon below shines on it, deep blue in its own shade.
+export const LAY_VERT = `uniform vec4 uCloth; uniform vec3 uMiddle; uniform float uSize; varying vec2 s; void main(){ s=uCloth.xy+position.xy*uCloth.zw; vec4 w=viewMatrix*vec4(uMiddle,1.); w.xy+=s*uSize; gl_Position=projectionMatrix*w; }`
+export const LAY_FRAG = SUMS + /* glsl */`uniform sampler2D uField,uPuff; uniform vec4 uBox; uniform vec2 uBase[2]; uniform float uTop,uTime,uShow,uGlow,uReach,uGone; varying vec2 s;
+float both(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return max(a,b)+h*h*k*.25; }
+void main(){ vec2 wind=vec2(uTime*.010,uTime*.004); float slow=texture2D(uPuff,s*.075+wind*.5).g,soft=texture2D(uPuff,s*.19-wind*.7+.3).g,wisp=texture2D(uPuff,s*vec2(.16,.40)+vec2(slow,-slow)*.5-vec2(uTime*.016,uTime*-.006)).g;
+  vec2 at=s*.31+vec2(slow,soft)*.16-wind*.35,e=vec2(.030,0.); float puff=texture2D(uPuff,at).r; vec2 round1=vec2(texture2D(uPuff,at+e).r-texture2D(uPuff,at-e).r,texture2D(uPuff,at+e.yx).r-texture2D(uPuff,at-e.yx).r);
+  // the bank: a long slow line, hanging lower where the arms come down
+  float line=uTop+(slow-.5)*1.5+(soft-.5)*.9,D=s.y-line+(puff-.45)*.95,light=1.; vec2 n=vec2((slow-.5)*.9,-.55+(soft-.5)*1.6);
+  float arms=-9.,hand=-9.; vec2 nh=vec2(0.),na=vec2(0.); float shade=1.;
+  for(int i=0;i<2;i++){ vec2 q=s-uBase[i],top=vec2(float(i*2-1)*.55,uTop+1.6-uBase[i].y); float h=sat(dot(q,top)/dot(top,top)),r=mix(.19,.95,h*(.45+.55*h))+(soft-.5)*mix(.16,.80,h); vec2 o=q-top*h; float l=length(o),a=r-l;
+    if(a>arms){ arms=a; na=o/max(r,.05)*.9; }
+    vec2 v=(q-uBox.xy)/uBox.zw; if(abs(v.x)<1.&&abs(v.y)<1.){ vec4 f=texture2D(uField,vec2((clamp(v.x*.5+.5,.004,.996)+float(i))*.5,v.y*.5+.5)); float b=f.z-.8*ss(.72,1.,v.y)-.6*ss(.84,1.,max(abs(v.x),-v.y)); if(b>hand){ hand=b; nh=f.xy; shade=f.w; } } }
+  float k=ss(-.12,.12,hand-arms); vec2 m=mix(na,nh,k); float body=both(hand,arms,.22)-uGone*(.25+1.3*wisp); light=mix(1.,shade,k);
+  float kb=ss(-.35,.45,D-body); m=mix(m,n,kb); light=mix(light,1.,kb); D=both(D*.55,body,.45);
+  float fray=(puff-.5)*.085+(wisp-.5)*.17,wide=mix(.075,.42,kb),al=ss(-wide,wide,D+fray),veil=ss(.44,.72,wisp)*exp(min(D,0.)*mix(5.,2.,kb))*.38;
+  float far=length(s),near=exp(-max(far-1.,0.)*.58),reach=ss(-.5,.5,uReach-far); vec3 N=vec3(m,sqrt(max(1.-dot(m,m),0.))),to=normalize(vec3(-s,1.0)); N=normalize(vec3(m*.86,.30+N.z*.8)-vec3(round1*mix(.85,1.3,kb),0.));
+  float key=sat(dot(N,to)*.66+.34),lit=key*key*light*mix(1.,.8*key,kb),thin=1.-ss(-.02,.16,D),sky=sat(N.y*.65+.35)*(1.-key);
+  vec3 c=(vec3(.018,.029,.078)*(.5+.9*soft)+vec3(.038,.060,.135)*sky*(.6+.8*slow))*(.65+.6*puff);
+  c+=mix(vec3(.46,.165,.225),vec3(1.10,.76,.46),sat(lit*1.25*near+.05))*lit*(near*1.05+.045)*(.72+.50*puff)+vec3(1.,.60,.42)*thin*near*(.04+.18*key);
+  al*=mix(.80+.28*min(puff+.2,.72),1.,kb); float a=max(al,veil*(1.-al)); gl_FragColor=vec4(c*mix(.12,1.,reach)*uGlow*a,a)*uShow;
+}`

@@ -91,14 +91,15 @@ void main(){ vec3 N=normalize(vN),V=normalize(cameraPosition-vP); float s=vS.x,k
 
 // The threads. what: where on the dancer, which fingertip, a number of its own, 0 to 3 of the strands. uFall: seconds since the hands let go: then each comes loose in its time, and sinks as one long shining line
 export const LINE_VERT = SUMS + /* glsl */`attribute vec4 what; uniform vec3 uAnchor[5],uTip[10]; uniform float uTime,uFall,uPixel; varying float vA,vX,vOwn,vLate,vFat,vY,vMore;
+float after(){ return mod(what.y,5.)*.26+floor(what.y/5.)*.14+what.z*.25; } // one finger after the other
 vec3 way(float s){ vec3 A=uAnchor[int(what.x+.5)],B=uTip[int(what.y+.5)],p=mix(A,B,s); float h=what.z,g=h*6.2831853+what.w*1.7,bow=s*(1.-s);
   p.x+=.10*bow*sin(s*4.+uTime*.55+h*20.); p.z+=.10*bow*sin(s*3.-uTime*.45+h*30.); p+=vec3(cos(g),0.,sin(g))*.30*bow*step(.5,what.w);
-  float t=max(uFall-h*1.3,0.),loose=ss(0.,4.6,t),own=fract(h*17.37+what.w*.31),side=(own-.5)*7.0; // from the fan into a slow rain: upright in the picture, each in its own place
+  float t=max(uFall-after(),0.),loose=ss(0.,4.6,t),own=fract(h*17.37+what.w*.31),side=(own-.5)*7.0; // from the fan into a slow rain: upright in the picture, each in its own place
   vec3 down=vec3(0.,-.4695,.8829),hang=vec3(side,2.0,.6)+vec3(0.,.4695,-.8829)*(s-.35)*(4.2+2.4*fract(h*9.1)); 
   p=mix(p,hang,loose); p+=down*(.95*(t-(1.-exp(-t*.9))/.9)*(.75+.6*fract(h*5.3))); float y=dot(p,-down); // all of them in one slow wind
   p.x+=(.34*sin(y*.75+p.x*.35+uTime*.42)+.13*sin(y*1.7-p.x*.5-uTime*.55))*ss(0.,2.4,t); return p; }
 void main(){ float s=position.x; vec3 o[2]; for(int i=0;i<2;i++) o[i]=way(s+float(i)*.01); vec3 p=o[0],e=cameraPosition-p; float d=max(length(e),.01); vec3 S=cross(o[1]-p,e); S/=max(length(S),1e-6);
-  float real=.0065,w=max(real,uPixel*d*.75); vFat=mix(.16,1.,real/w); vA=s; vX=position.y*2.-1.; vOwn=what.z; vLate=max(uFall-what.z*1.3,0.); vY=dot(p,vec3(0.,.4695,-.8829)); vMore=step(1.5,what.w);
+  float real=.0065,w=max(real,uPixel*d*.75); vFat=mix(.16,1.,real/w); vA=s; vX=position.y*2.-1.; vOwn=what.z; vLate=max(uFall-after(),0.); vY=dot(p,vec3(0.,.4695,-.8829)); vMore=step(1.5,what.w);
   gl_Position=projectionMatrix*viewMatrix*vec4(p+S*vX*w,1.); }`
 export const LINE_FRAG = SUMS + /* glsl */`uniform float uClimb,uOn,uRun,uRunGlow,uMoon; varying float vA,vX,vOwn,vLate,vFat,vY,vMore;
 void main(){ float round1=sat(1.-vX*vX),on=1.-ss(uClimb-.14,uClimb+.01,vA),late=ss(.2,1.6,vLate);

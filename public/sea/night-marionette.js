@@ -8,7 +8,7 @@ export const about = {name: "marionette", says: "a dancer on a small stage hangs
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const FOV = 40, TAN = Math.tan(FOV * Math.PI / 360), TAU = Math.PI * 2, UP = 62 * Math.PI / 180, SIN = Math.sin(UP), COS = Math.cos(UP)
 const LOW = .30, HIGH = .09 // where the dancer, and later the moon, stands in the picture: -1 the lower edge, 1 the upper
-const LETGO = 4.8 // so long after the release the hands open
+const LETGO = 4.5 // so long after the release the hands open
 
 // An arm in the dancer's own room, as out to the side, up, and forward: two points that draw it, and the hand
 const ARM = {
@@ -21,7 +21,7 @@ const PLUCK = [1, 7, 2, 6, 3, 8, 4, 9, 0, 5] // which finger plays next: 0 to 4 
 export function* create({THREE, renderer, random, width, height, kept = []}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), many = n => Array.from({length: n}, () => V3()), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .1, 200), owned = []
   const u = Object.fromEntries(Object.entries({uTime: 0, uMoon: 0, uWarm: 1, uRose: 0, uStretch: 1, uAt: V3(), uTwist: V3(), uSwing: V3(), uFlare: .45, uFly: 0, uLift: 0, uBone: many(20), uFront: V3(0, 0, 1),
-    uAnchor: many(5), uTip: many(10), uFall: 0, uPixel: .002, uClimb: -.3, uOn: 1, uRun: 2, uRunGlow: 0, uSize: 1, uShow: 0, uGlow: 0, uReach: -3, uField: null, uPuff: null, uBox: new THREE.Vector4(...H.BOX)}).map(([k, value]) => [k, {value}]))
+    uAnchor: many(5), uTip: many(10), uFall: 0, uPixel: .002, uClimb: -.3, uOn: 1, uRun: 2, uRunGlow: 0, uSize: 1, uShow: 0, uGlow: 0, uReach: -3, uGone: 0, uTop: 3.55, uCloth: new THREE.Vector4(), uMiddle: V3(), uBase: new Float32Array(4), uField: null, uPuff: null, uBox: new THREE.Vector4(...H.BOX)}).map(([k, value]) => [k, {value}]))
   const add = (geometry, vertexShader, fragmentShader, order, more = {}) => {
     const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...u, ...more.uniforms}, side: THREE.DoubleSide, transparent: true, depthTest: more.test ?? true, depthWrite: more.write ?? false, toneMapped: false,
       ...(more.plain ? {blending: THREE.NoBlending} : {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor})})
@@ -34,9 +34,9 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
 
   // the hands: each is looked through into its half of a small picture, and that is laid over the sky as cloud
   const puff = yield* H.billows(THREE, random), target = new THREE.WebGLRenderTarget(H.WIDE * 2, H.TALL, {type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false}); owned.push(puff, target); u.uPuff.value = puff
-  const hands = [-1, 1].map((side, j) => { const own = {uSide: {value: side}, uJoint: {value: new Float32Array(80)}, uPalm: {value: new Float32Array(24)}, uBase: {value: V3()}, uFrom: {value: V3()}, uArm: {value: new THREE.Vector2()}, uHalf: {value: j}}
-    const into = new THREE.Scene(), field = add(quad, H.FIELD_VERT, H.FIELD_FRAG, 0, {test: false, plain: true, into, uniforms: own}), laid = add(quad, H.LAY_VERT, H.LAY_FRAG, 6, {test: false, uniforms: own}); laid.visible = false
-    return {side, pose: j ? H.POSES.right : H.POSES.left, base: V3(), play: new Float32Array(5), into, laid, own} })
+  const hands = [-1, 1].map(side => { const own = {uSide: {value: side}, uJoint: {value: new Float32Array(100)}, uPalm: {value: new Float32Array(24)}}, into = new THREE.Scene(); add(quad, H.FIELD_VERT, H.FIELD_FRAG, 0, {test: false, plain: true, into, uniforms: own})
+    return {side, pose: side < 0 ? H.POSES.left : H.POSES.right, play: new Float32Array(5), open: new Float32Array(5), into, own} })
+  const cloud = add(quad, H.LAY_VERT, H.LAY_FRAG, 6, {test: false}); cloud.visible = false
   u.uField.value = target.texture
 
   // two strands from every fingertip: the thumbs hold the head, the next two fingers a wrist, the last two a shoulder
@@ -46,13 +46,12 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
 
   // The great picture is laid out for the eye that will see it: x and y in half heights from the middle, d how far from the eye. a, b, c: right, up, and towards the eye.
   const world = (out, a, b, c) => out.set(a, b * COS + c * SIN, c * COS - b * SIN)
-  const X = V3(), Y = V3(), Z = V3(), p = V3(), aim = V3(); let FAR = 34, aspect = 1
+  const X = V3(), Y = V3(), Z = V3(), p = V3(), aim = V3(); let FAR = 34, aspect = 1, apart = 1.14
   const place = (out, x, y, d) => world(out, x * TAN * d, (y - HIGH) * TAN * d, FAR - d)
   const lay = () => {
     aspect = width / Math.max(1, height); const broad = ease(.7, 1.6, aspect), narrow = Math.min(1, aspect / .46)
-    FAR = S.RADIUS / (TAN * mix(.18, .20, broad) * narrow); const d = FAR * .84, unit = mix(.214, .25, broad) * narrow
-    for (const h of hands) { const x = h.side * mix(.245, .46, broad) * narrow, y = (h.side < 0 ? .80 : .85); place(h.base, x, y, d); h.own.uFrom.value.set(-x / unit, (HIGH - y) / unit, 1.0); h.own.uArm.value.set(h.pose.hold.arm[0], h.pose.hold.arm[1]).normalize() }
-    u.uSize.value = unit * TAN * d; u.uPixel.value = 2 * TAN / Math.max(1, height)
+    FAR = S.RADIUS / (TAN * mix(.18, .20, broad) * narrow); const d = FAR * .84, unit = mix(.214, .25, broad) * narrow; apart = mix(1.14, 1.75, broad)
+    world(u.uMiddle.value, 0, 0, FAR - d); u.uSize.value = unit * TAN * d; u.uCloth.value.set(0, 2.1, Math.max(3.2, aspect * 1.4 / unit), 3.7); u.uPixel.value = 2 * TAN / Math.max(1, height)
   }
   lay()
 
@@ -70,7 +69,8 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     low += (sat(m.low) - low) * near(2.5); level += (sat(m.level) - level) * near(1); hush += (sat(m.hush) - hush) * near(1); gather += ((on ? 0 : sat(m.gather)) - gather) * near(2.2); build += ((on ? 0 : sat(m.build)) - build) * near(1.5)
 
     // the hands play until they let go; the way home finds the dancer alone, and new threads come down from the dark
-    const open = on ? ease(LETGO - .2, LETGO + 2.2, since) * (1 - ease(.12, .50, home)) : 0, free = on ? ease(LETGO + .1, LETGO + 2.6, since) * (1 - ease(.10, .70, home)) : 0
+    const closing = 1 - ease(.48, .70, home), free = on ? ease(LETGO + .9, LETGO + 3.2, since) * (1 - ease(.10, .70, home)) : 0, cup = on ? soft(LETGO + 1.3, LETGO + 4.9, since) * closing : 0
+    let open = 0; for (let j = 0; j < 2; j++) for (let i = 0; i < 5; i++) open += .1 * (hands[j].open[i] = on ? ease(LETGO - .1 + i * .26 + j * .14, LETGO + 1.3 + i * .26 + j * .14, since) * closing : 0)
     if (on && since > LETGO && home < .5) fall += dt; else if (home >= .5) fall = 0
     u.uFall.value = fall; u.uOn.value = !on ? 1 : home < .5 ? 1 - ease(0, .42, home) : ease(.55, .98, home)
     u.uClimb.value = on && home < .5 ? mix(-.3, 1.3, ease(0, 1.9, since)) : -.3
@@ -108,7 +108,7 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     if (fall === 0) { const A = u.uAnchor.value; along(A[0], 12, .97); along(A[1], 16, .97); own(A[2], -.10 + sway, 1.405 + lift, 0); own(A[3], .10 + sway, 1.405 + lift, 0); own(A[4], hx, hy + .005, hz) }
 
     u.uTime.value = age; u.uMoon.value = lit; u.uWarm.value = mix(.86 + .10 * level + .06 * build, .16, lit);
-    u.uShow.value = on ? ease(.35, 1.2, since) * seen : 0; u.uGlow.value = .94 + .10 * level; u.uReach.value = on ? mix(-3.2, 2.2, ease(.9, 2.8, since)) : -3.2; u.uRose.value = on ? ease(.7, 2.7, since) * seen : 0
+    u.uShow.value = on ? ease(.35, 1.2, since) * seen : 0; u.uGlow.value = .94 + .10 * level; u.uReach.value = on ? mix(-.4, 6.5, ease(.9, 2.9, since)) : -.4; u.uGone.value = on ? ease(.06, .46, home) : 0; u.uRose.value = on ? ease(.7, 2.7, since) * seen : 0
 
     // the eye: low before the stage, then back and up along the threads in one long breath, until it looks down over the hands
     const late = on ? ease(3, 17, since) * stay : 0, D = Math.exp(mix(Math.log(11.8 - 1.0 * build - .7 * gather), Math.log(FAR * (1 + .06 * late)), k)), up = mix(.25 + .015 * Math.sin(age * .13), UP, k), round1 = mix(.07 * Math.sin(age * .10), .035 * Math.sin(age * .08) * ease(3, 8, since), k)
@@ -117,19 +117,21 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
 
     // the fingers, each in its own slow time; the one that plays dips and comes up again. The threads hold on to the fingertips as the eye sees them
     const E = eye.matrixWorld.elements, size = u.uSize.value, held = on ? ease(.10, .62, k) : 0
-    for (let j = 0; j < 2; j++) { const h = hands[j], J = h.own.uJoint.value, B = h.own.uBase.value
-      for (let i = 0; i < 5; i++) { const o = j * 5 + i, t = played[o]; h.play[i] = mix(.05 * Math.sin(age * (.55 + .06 * o) + o * 1.9) * (1 + .7 * low) + .20 * ease(0, .32, t) * (1 - ease(.35, 1.5, t)) * (1 - still), .03 * Math.sin(age * .5 + o), open) }
-      H.pose(h.pose, h.side, open, h.play, J, h.own.uPalm.value); B.copy(h.base); const dx = h.side * (.03 * Math.sin(age * .31) + .26 * open) * size, dy = (.05 * Math.sin(age * .43 + j * 1.3) + .16 * open) * size
-      B.x += E[0] * dx + E[4] * dy; B.y += E[1] * dx + E[5] * dy; B.z += E[2] * dx + E[6] * dy; h.laid.visible = u.uShow.value > .003
-      if (fall === 0) for (let i = 0; i < 5; i++) { const n = (i * 4 + 3) * 4, x = J[n] * size, y = (J[n + 1] - .03) * size, T = u.uTip.value[j * 5 + i], f = i / 4 - .5
-        T.set(B.x + E[0] * x + E[4] * y, B.y + E[1] * x + E[5] * y, B.z + E[2] * x + E[6] * y); p.set(h.side * (1.15 + 1.5 * f), 13, -.4); T.lerp(p, 1 - held) } }
+    const M = u.uMiddle.value, W = u.uBase.value, breath = Math.sin(age * .9) * cup
+    for (let j = 0; j < 2; j++) { const h = hands[j], J = h.own.uJoint.value
+      for (let i = 0; i < 5; i++) { const o = j * 5 + i, t = played[o]; h.play[i] = .05 * Math.sin(age * (.55 + .06 * o) + o * 1.9) * (1 + .7 * low) * (1 - still) + .20 * ease(0, .32, t) * (1 - ease(.35, 1.5, t)) * (1 - still) + cup * (.035 * breath + .025 * Math.sin(age * .5 + o)) }
+      H.pose(h.pose, h.side, h.open, cup, h.play, J, h.own.uPalm.value)
+      W[j * 2] = h.side * (mix(apart + .22 * open, 1.36, cup) + .03 * Math.sin(age * .31 + j) + .03 * breath); W[j * 2 + 1] = mix((j ? 3.50 : 3.28) + .12 * open, j ? 2.02 : 1.86, cup) + .05 * Math.sin(age * .43 + j * 1.3) + .03 * breath
+      for (let i = 0; i < 5; i++) { if (fall > i * .26 + j * .14) continue; const n = (i * 5 + 4) * 4, x = (W[j * 2] + J[n]) * size, y = (W[j * 2 + 1] + J[n + 1]) * size, T = u.uTip.value[j * 5 + i], f = i / 4 - .5
+        T.set(M.x + E[0] * x + E[4] * y, M.y + E[1] * x + E[5] * y, M.z + E[2] * x + E[6] * y); p.set(h.side * (1.15 + 1.5 * f), 13, -.4); T.lerp(p, 1 - held) } }
+    cloud.visible = u.uShow.value > .003
   }
   const cam = new THREE.Camera(); let turnOf = 2
   kept.push(...owned, quad); for (const h of hands) yield* built(renderer, h.into, cam, target)
   const look = h => { const j = h.side < 0 ? 0 : 1; target.viewport.set(j * H.WIDE, 0, H.WIDE, H.TALL); target.scissor.copy(target.viewport); target.scissorTest = true; renderer.setRenderTarget(target); renderer.render(h.into, cam) }
   return {scene, eye, step,
     draw() {
-      if (!hands[0].laid.visible) { turnOf = 2; return }
+      if (!cloud.visible) { turnOf = 2; return }
       const before = renderer.getRenderTarget(), auto = renderer.autoClear; renderer.autoClear = false
       if (turnOf === 2) { look(hands[0]); look(hands[1]); turnOf = 0 } else { look(hands[turnOf]); turnOf = 1 - turnOf } // one of them in each picture: they move slowly
       renderer.setRenderTarget(before); renderer.autoClear = auto
