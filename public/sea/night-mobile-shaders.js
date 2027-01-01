@@ -10,7 +10,7 @@ vec3 evening(vec3 d){
   c = mix(c, vec3(.060, .030, .128), smoothstep(-.24, .06, y));
   c = mix(c, vec3(.082, .028, .104), smoothstep(.0, .34, y));
   float a = max(dot(d, normalize(uApex - cameraPosition)), 0.);
-  c += vec3(.165, .058, .030) * pow(a, 22.) + vec3(.36, .165, .052) * pow(a, 90.);
+  c += vec3(.165, .058, .030) * pow(max(a,0.), 22.) + vec3(.36, .165, .052) * pow(max(a,0.), 90.);
   return c;
 }
 vec3 morning(vec3 d){
@@ -23,7 +23,7 @@ vec3 morning(vec3 d){
 float mist(vec3 p, float far){ // how much mist lies between us and p; its upper edge sinks past the picture
   float over = smoothstep(-26., 26., uLevel - p.y + 26. * (soft(p.xz * .03 + uT * .05) - .5));
   float low = .75 * exp(-max(p.y - uHome.y - 1.1, 0.) / .9) * smoothstep(15., 30., far) * soft(vec2(p.x * .28 + uT * .22, p.z * .3)) * step(far, 300.);
-  return over * (1. - exp(-pow(far / uNear, 3.) - low));
+  return over * (1. - exp(-pow(max(far / uNear,0.), 3.) - low));
 }
 vec3 air(vec3 col, vec3 p){
   vec3 v = p - cameraPosition; float far = length(v); vec3 d = v / max(far, .001);
@@ -36,7 +36,7 @@ vec3 lit(vec3 c, vec3 n, vec3 p, float glow){
   vec3 to = uApex - p; float l = length(to); to /= l;
   float w = clamp((dot(n, to) + .25) / 1.25, 0., 1.);
   vec3 eve = mix(vec3(.060, .050, .170), vec3(.280, .170, .270), .5 + .5 * n.y) + vec3(2.30, 1.16, .50) * w * w * (.28 + .95 * exp(-l / 75.));
-  vec3 v = normalize(cameraPosition - p); float rim = pow(1. - max(dot(n, v), 0.), 3.);
+  vec3 v = normalize(cameraPosition - p); float rim = pow(clamp(1. - dot(n, v), 0., 1.), 3.);
   eve += vec3(.50, .22, .20) * rim * smoothstep(-.5, .6, n.y);
   vec3 wet = mix(vec3(dot(c, vec3(.3, .55, .15))) * vec3(.92, 1., 1.06), c, mix(.8, .92, uEve));
   day *= mix(.55, 1., smoothstep(5., 19., length(cameraPosition - p)));
@@ -110,7 +110,7 @@ void main(){ float r = length(vQ), g = exp(-r * r * 9.) * .30 + exp(-r * r * 60.
 // Petals and lit motes that float between the islands.
 export const MOTE_V = AIR + `
 attribute vec4 aM; uniform float uPx; varying float vA; varying float vK;
-void main(){ vec3 p = position; float a = aM.x * 6.283; p.x += sin(uT * .21 * (.5 + aM.y) + a) * 7.; p.y += mod(aM.z * 120. - uT * (.5 + aM.y), 120.) - 60.; p.z += cos(uT * .17 + a) * 7.; float petal = step(aM.w, .4); // four in ten are petals that fall from our own tree while the mist stands
+void main(){ vec3 p = position; float a = aM.x * 6.283; p.x += sin(uT * .21 * (.5 + aM.y) + a) * 7.; float high = mod(aM.z * 120. - uT * (.5 + aM.y), 120.) - 60.; p.y += high; p.z += cos(uT * .17 + a) * 7.; float petal = step(aM.w, .4); // four in ten are petals that fall from our own tree while the mist stands
   float fell = fract(aM.z * 7. + uT * .045 * (.7 + aM.y)); vec3 own = uHome + vec3(5.2 + (fract(aM.x * 13.) - .5) * 7. - fell * 7. + sin(uT * .8 + a) * .7, 8.4 - 7.3 * fell, -4. + (fract(aM.y * 17.) - .5) * 6. + fell * 9.);
-  p = mix(p, own, petal); vec4 q = viewMatrix * vec4(p, 1.); float far = length(q.xyz); vK = mix(aM.w, 2., petal); vA = mix(uEve, (1. - uEve) * smoothstep(0., .12, fell) * (1. - smoothstep(.85, 1., fell)), petal) * (1. - mist(p, far)) * (.35 + .65 * sin(uT * (.6 + aM.y) + a) * sin(uT * (.6 + aM.y) + a)) * mix(smoothstep(12., 40., far), 1., petal); gl_PointSize = mix(clamp(uPx * (.5 + aM.y) / far, 1., 7.), clamp(uPx * .22 * (.6 + aM.y) / far, 1.5, 8.), petal); gl_Position = projectionMatrix * q; }`
+  p = mix(p, own, petal); vec4 q = viewMatrix * vec4(p, 1.); float far = length(q.xyz); vK = mix(aM.w, 2., petal); vA = mix(uEve * (1. - smoothstep(50., 60., abs(high))), (1. - uEve) * smoothstep(0., .12, fell) * (1. - smoothstep(.85, 1., fell)), petal) * (1. - mist(p, far)) * (.35 + .65 * sin(uT * (.6 + aM.y) + a) * sin(uT * (.6 + aM.y) + a)) * mix(smoothstep(12., 40., far), 1., petal); gl_PointSize = mix(clamp(uPx * (.5 + aM.y) / far, 1., 7.), clamp(uPx * .22 * (.6 + aM.y) / far, 1.5, 8.), petal); gl_Position = projectionMatrix * q; }`
 export const MOTE_F = `varying float vA, vK; void main(){ vec2 q = gl_PointCoord - .5; float s = 1. - smoothstep(.1, .5, length(q)); gl_FragColor = vec4((vK > 1.5 ? vec3(.62, .44, .47) : mix(vec3(1.3, .72, .28), vec3(.9, .42, .5), vK)) * s * vA, 1.); }`

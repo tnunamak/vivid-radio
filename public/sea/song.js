@@ -44,10 +44,10 @@ export function create(ctx) {
   const put = (i, x, y, z, w) => { data[i] = x; data[i + 1] = y; data[i + 2] = z; data[i + 3] = w }
   score.minFilter = score.magFilter = THREE.NearestFilter; score.needsUpdate = true
   const forms = createForms(ctx, score), arches = [], at = new THREE.Vector3(), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 30)
-  let laid = 0, travel = 0, since = 0, last = null, before = null, phrase = {n: 0, id: 0, scale: 1, beats: 0, tint: 0}, order = null, fixed = false, roll = 0, silent = 0, beats = [], gaps = [], flight = null, lastFlight = -99, began = 0, releasing = false, opened = 0, give = 13, soft = .1, hold = 0, shown = -1, leaps = 0, planned = water.cues, sinceKick = 9, sinceSnare = 9, snareWas = 0, tense = false
+  let laid = 0, travel = 0, since = 0, last = null, before = null, phrase = {n: 0, id: 0, scale: 1, beats: 0, tint: 0}, order = null, fixed = false, roll = 0, silent = 0, beats = [], gaps = [], flight = null, lastFlight = -99, began = 0, releasing = false, opened = 0, give = 13, soft = .1, sweep = 0, hold = 0, shown = -1, leaps = 0, planned = water.cues, sinceKick = 9, sinceSnare = 9, snareWas = 0, tense = false
   const calmly = reduced ? 2.4 : 1, hits = [], eye = new THREE.Vector3(), turned = new THREE.Quaternion()
   const ear = {level: .4, low: .3, air: .2, pres: .2, kick: .3, hush: 0, intimacy: .4, harmonic: .5, airy: .5, spark: .3}, slow = {...ear}
-  let takeoff, flown = false, landed = -99, fallAt = null
+  let eyeAt = at, takeoff, flown = false, landed = -99, fallAt = null
   // What dive.js means to do. Unknown yet, the largest moment is taken to be a fall.
   const largest = cues => cues.reduce((a, c) => c.size > a.size ? c : a), falls = cues => { const plan = water.dive?.plan ?? []; return [...plan, water.arc?.key ?? largest(cues).t] /* the song's one great moment (arc.js) stays free as well */ }
   // again = its moment was lost to a room, a temple or a building too small: it takes the next
@@ -96,8 +96,9 @@ export function create(ctx) {
     return clamp(.5 + (x - mean) / max(.16, wide * 3.2))
   }
   // A waiting arch opens: now, at its full size for a hit of this strength. soft = nobody struck it, it unfolds by itself.
+  // What is near fills the picture, and there a seventh of a second is no answer to a kick but a wall that suddenly stands: the nearer, the slower, down to a fifth of the pace.
   function throwOpen(a, t, hit, soft = false) {
-    const k = mix(SOFT, HARD, hit) / HARD; a.open = t; a.hit = hit; a.soft = soft || !!reduced; a.strong = hit
+    const k = mix(SOFT, HARD, hit) / HARD; a.open = t; a.hit = hit; a.soft = soft || !!reduced; a.strong = hit; a.pace = a.soft ? 1 : mix(.2, 1, ss(.8, 1.9, hypot(a.x - eyeAt.x, a.y - eyeAt.y, a.z - eyeAt.z) / max(a.R0 * k, a.L0 * k, 1)))
     a.R0 *= k; a.L0 *= k; a.crown0 *= k; if (max(a.R0, a.L0) > 2) for (const side of [1, -1]) if ((side > 0 ? a.R0 : a.L0) > 2) a.items.push(["rib", a.i, side, 0, 1, a.great || a.mouth ? 1.6 : hit * 1.2, 0, 0])
   }
   // How much of an arch stands in the picture, 0..6: points of it in the frame of the lens as it stood a step ago, beyond what gives way to the lens.
@@ -154,7 +155,7 @@ export function create(ctx) {
     const {t, dt, music: m, lead} = frame, p = lead.position
     for (const k in ear) { ear[k] += (m[k] - ear[k]) * min(1, dt * 3); slow[k] += (m[k] - slow[k]) * min(1, dt / 5) }
     if ((water.leap?.count ?? 0) !== leaps) { leaps = water.leap.count; landed = t; arches.length = 0; last = before = flight = null; began = t; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0}; pub.seen = false; pub.x = pub.y = pub.z = 0 } // the dive took us elsewhere: the song builds on from there
-    travel += lead.velocity.length() * dt; since += dt
+    travel += lead.velocity.length() * dt; since += dt; eyeAt = frame.camera?.position ?? at
     if (m.beat) { if (beats.length && t - beats[0].t < 1.6) { gaps.push(t - beats[0].t); if (gaps.length > 24) gaps.shift() } beats.unshift({t, k: clamp(.45 + m.kick * .6)}); if (beats.length > 14) beats.pop(); phrase.beats++ }
     const still = silent > 1.5; silent = m.level < .03 ? silent + dt : 0; if (silent > 1.5 && laid) { fixed = false; order = null; gaps = []; began = t; if (!still) phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} }
     sinceKick += dt; sinceSnare += dt; tense = m.gather > .3 && m.release < .05
@@ -195,7 +196,7 @@ export function create(ctx) {
 
     for (const a of arches) {
       const behind = travel - a.arc, age = t - a.birth, wave = beatAt(t - behind / 48) * (1 + .65 * (water.bold ?? 0)), D = a.i * 4
-      const own = a.open === null ? -1 : t - a.open, filled = a.filled === null ? 0 : ss(0, .45, t - a.filled), late = a.dressed ? ss(5, 11, t - a.joined) : 0 // no snare: it fills by itself
+      const own = a.open === null ? -1 : (t - a.open) * (a.pace ?? 1), filled = a.filled === null ? 0 : ss(0, .45, t - a.filled), late = a.dressed ? ss(5, 11, t - a.joined) : 0 // no snare: it fills by itself
       const spread = a.bare ? ss(1, 13, behind) * ss(.05, 2.6, age) : own <= 0 ? 0 : a.soft ? ss(0, 2.6, own) : thrown(own)
       a.grow = a.away ? 0 /* out of a game's way: calm.js */ : spread; a.swell = own > 0 && !a.soft && !a.bare ? (.5 + 1.7 * a.hit) * exp(-own * 3) : 0; a.stone = a.bare ? ss(14, 26, age) : own <= 0 ? 0 : a.soft ? ss(.3, 4, own) : ss(0, .25, own)
       a.set = a.bare ? a.stone : max(filled, late) * a.stone; a.stair = a.bare ? a.grow : a.dressed ? ss(0, 1.2, t - a.joined) : 0; a.glow = wave * (.35 + .75 * a.hit) + .45 * a.swell
@@ -215,10 +216,13 @@ export function create(ctx) {
     const back = arches.length ? clamp((travel - arches[0].arc) * .5, 18, 62) : 0; let want = null; for (const a of arches) if (travel - a.arc < back) { want = a; break }
     if (want) { const k = min(1, dt * .8), y = want.py + want.crown * .4; if (!pub.ready && !pub.x) { pub.x = want.px; pub.y = y; pub.z = want.pz } pub.x += (want.px - pub.x) * k; pub.y += (y - pub.y) * k; pub.z += (want.pz - pub.z) * k; pub.from.x = p.x + (last?.s ?? 0) * -7; pub.from.y = p.y + 3; pub.from.z = p.z + (last?.c ?? 1) * 7 }
     if (flight) { Object.assign(pub, centre(flight, go, open)); pub.radius = 40 } else pub.radius = 30
+    // To take flight the building folds into wings and goes from behind her, past the lens, to where the lens looks. Its bright windows would sweep through the whole picture, several in a
+    // second: flashes. So while it is near it is nearly air, and it forms again where it has drawn away.
+    let d = 1e9; if (flight) for (const a of arches) d = min(d, hypot(a.px - eyeAt.x, a.py - eyeAt.y, a.pz - eyeAt.z) - max(a.R, a.L)); sweep += ((flight ? .9 * (1 - ss(8, 40, d)) : 0) - sweep) * min(1, dt * (d < 8 ? 7 : 1.6))
     // Give way to the subject of the picture. Ours only when the director says so.
     const stage = water.stage, mine = !stage || stage.id === "song", other = stage && !mine && stage.focus !== "lead", u = forms.own, to = other ? stage.id : -1
     give += ((mine ? 9 : other ? clamp(frame.camera.position.distanceTo(p), 13, 34) /* what stands beyond the one we follow hides nobody: uStage keeps the line to the subject free */ : 13) - give) * min(1, dt * 1.1); soft += ((mine ? 0 : other ? .30 : .12) - soft) * min(1, dt); if (to !== shown) { hold -= dt * 1.5; if (hold <= 0) { hold = 0; shown = to } } else hold = min(1, hold + dt * 1.5)
-    if (other && shown === to) u.uStage.value.set(stage.x, stage.y, stage.z, stage.radius * 1.08); u.uStageOn.value = shown === -1 ? 0 : ss(0, 1, hold); u.uGive.value = give; u.uSoft.value = soft; u.uBack.value += ((mine ? 1.5 : 45) - u.uBack.value) * min(1, dt); u.uTrail.value.copy(p).addScaledVector(lead.forward, -4.5)
+    if (other && shown === to) u.uStage.value.set(stage.x, stage.y, stage.z, stage.radius * 1.08); u.uStageOn.value = shown === -1 ? 0 : ss(0, 1, hold); u.uGive.value = give; u.uSoft.value = max(soft, sweep, water.night?.veil ?? 0) /* out of another world she comes into dark water, and this comes out of it with all the rest */; u.uBack.value += ((mine ? 1.5 : 45) - u.uBack.value) * min(1, dt); u.uTrail.value.copy(p).addScaledVector(lead.forward, -4.5)
     const walls = arches.reduce((n, a) => n + (a.e > .3 && a.set > .6), 0); pub.ready = flight ? 1 - ss(20, 34, F) : ss(8, 20, walls); forms.own.uBeat.value = beatAt(t)
   }
 

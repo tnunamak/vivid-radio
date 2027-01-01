@@ -326,7 +326,7 @@ export function create(ctx) {
     hue.n = water.opening; hue.blue = (h >>> 9) % 4 === 0; water.dark = hue.blue ? 0 : 1 + (h >>> 12) % 3 // what night looks like in this song: blue, plum and ember, ink and rose, moss and gold
   }
   song(history)
-  const there = w => familyOf(w) !== "portal" || water.portal?.state === "open" // the portal keeps its place on the list while nothing of it can be seen
+  const there = w => !(water.far?.holds && w.id !== water.far.id && w.id !== visit?.id) && (familyOf(w) !== "portal" || water.portal?.state === "open") // one at a time while a far thing (far-thing.js) is due or stands. And the portal keeps its place on the list while nothing of it can be seen
   const turnOf = w => { const f = familyOf(w), k = order.indexOf(f); return met.includes(f) ? 5 : k < 0 ? 1 : k } // whose turn it is: 0 soonest
   function aim(t) {
     main = null; const dive = water.dive?.next, key = water.arc?.key; if (dive > t - .5 && !(key > t - .5 && key < dive)) { main = water.cues?.find(c => Math.abs(c.t - dive) < 1) ?? {t: dive, size: 1}; return }
@@ -440,8 +440,9 @@ export function create(ctx) {
 
   // How far round the lens must stand for the lead to have clear space behind it and the wonder beside it.
   const gapNow = () => visit ? Math.hypot(visit.x - follow.p.x, visit.y - follow.p.y, visit.z - follow.p.z) - visit.radius : 99
-  const aside = d => { const G = visit.radius + Math.max(6, gapNow()), see = Math.min(mix(.62, .3, upright()), Math.asin(Math.min(.95, visit.radius / (G + d))) * .9 + .1); return clamp(see + Math.asin(Math.min(.8, d * Math.sin(see) / G)), .3, mix(1.05, .5, upright())) }
+  const aside = d => { const G = visit.radius + Math.max(6, gapNow()), see = Math.min(mix(.62, .3, upright()), Math.asin(Math.min(.95, visit.radius / (G + d))) * .9 + .1); return clamp(see + Math.asin(Math.min(.8, d * Math.sin(see) / G)), afar() ? mix(.3, .14, upright()) : .3, mix(1.05, .5, upright())) }
   const upright = () => clamp((1 - camera.aspect) / .54) // 0 on a wide screen, 1 on a phone held upright
+  const afar = () => !!visit && visit.id === water.far?.id // the far thing (far-thing.js): it is small and a long way off, so it is kept in the picture until it has been reached
   const wondrous = () => visit?.kind === "wonder", holdOff = () => wondrous() ? visit.hold ? Math.max(3, visit.hold - visit.radius) : visit.radius * .14 + 6 : clamp(3.2 + visit.radius * .06, 3.4, 5)
   const from = i => i.of === "act" ? FREE : i.of === "world" && visit ? bearing : psi, tipped = i => i.of === "act" ? FREE : i.of === "world" && visit ? lift : slant
   // With no world near, the shots that need one cannot be had, and any other will do.
@@ -455,7 +456,7 @@ export function create(ctx) {
         // Held upright, the picture is too narrow for an animal seen side-on. Look along its path instead.
         if (camera.aspect < .8 && i.of === "way") { if (lo > 1.7) { lo = Math.max(lo + .3, 2.3); hi = Math.max(hi + .3, 2.7) } else { hi = Math.min(hi, .95); lo = Math.min(lo, .55) } }
         if (i.of === "world" && hi < 1.7) { const k = 1 - .68 * upright(); lo *= k; hi *= k } // the world must fit beside the lead
-        if (wondrous() && i.of === "world" && hi < 1.2 && !(visit.through && gapNow() < 20)) { const a = aside(i.away(visit.radius)); lo = Math.max(lo, a); hi = Math.max(hi, a + .12) }
+        if (wondrous() && i.of === "world" && hi < 1.2 && !(visit.through && gapNow() < 20)) { const a = aside(i.away(visit.radius)); lo = Math.max(lo, a); hi = Math.max(hi, a + (afar() ? mix(.12, .05, upright()) : .12)) }
         const here = now - from(i).x; if (wondrous() && idea && i.of === "world" && Math.abs(Math.sin(here)) > .12 && Math.sign(Math.sin(here)) !== flip) planes0 -= 2.2 // never across its face
         const middle = nearAngle((lo + hi) / 2 * flip, here), reach = (hi - lo) / 2
         const at = clamp(here + (roll() - .5) * .3, middle - reach, middle + reach), far = Math.abs(at - here)
@@ -684,7 +685,7 @@ export function create(ctx) {
       // for STAY seconds, turns, and comes out by the same door. It takes about VISIT seconds, so it begins only where that long is left before the
       // song's last 20 s, and never when a dive would cut it short, nor while the sea is a drawing (ink.js). water.ends (sea.js) = when the song is over; without it nobody knows, and it goes.
       const room0 = water.portal, dives = water.dive?.next > t ? water.dive.next - t : 99
-      if (room0?.call && !loan && !room0.drawing?.on && !guest.on && !guest.done && !act && medium.glad > 3 && t - began > 9 && !dived && !flown && !landing && mode !== "meet" && mode !== "song" && !room0.lead && !water.plane?.active && dives > VISIT && (water.ends ?? 1e9) - 20 - t > VISIT && guest.tries < 3) {
+      if (room0?.call && !water.far?.holds && !loan && !room0.drawing?.on && !guest.on && !guest.done && !act && medium.glad > 3 && t - began > 9 && !dived && !flown && !landing && mode !== "meet" && mode !== "song" && !room0.lead && !water.plane?.active && dives > VISIT && (water.ends ?? 1e9) - 20 - t > VISIT && guest.tries < 3) {
         Object.assign(guest, {on: true, from: t, entered: 0, gate: -1, met: 0}); guest.tries++; room0.mood = "white"; room0.call(); if (wondrous()) { if (!been.includes(visit.id)) been.push(visit.id); setVisit(pickWorld(P, "far")); setMode("far"); moved = true } }
       if (guest.on) {
         if (room0.lead && !guest.entered) guest.entered = t
@@ -886,7 +887,8 @@ export function create(ctx) {
         else if (act) { if (!act.phase && loudNow) turn.drift = .05 * act.side } // it has its own two shots
         else if (dived || changing(t) && watching && age > 3) { /* whoever has the picture keeps it */ }
         else if (wondrous() && visit.through && !passed && gap < 14) { if (idea !== "behind") begin(choose(life, 0, ["behind"]), 6) }
-        else if (widen) begin(choose(life, 0, mode === "song" ? ["vast", "spark"] : ["spark"]), 9) // and then, from far enough away, all of it
+        else if (afar() && !strong && age > (idea === "vast" || idea === "wonder" ? 9 : 3) && lookTo(visit) < mix(.84, .975, upright())) begin(choose(life, 0, [mode === "near" ? "vast" : "wonder"]), 6)
+        else if (widen) begin(choose(life, 0, mode === "song" ? ["vast", "spark"] : afar() ? ["wonder"] : ["spark"]), 9) // and then, from far enough away, all of it
         else if (arc.t < arc.T && wondrous() && !moved) { /* one move, not broken off */ }
         else if (!reduced && !moved && !wide && wondrous() && visit.id !== arc.id && !visit.through && watching && gap < 26 && age > 3 && (t < 6 ? t > 3 : t > 16 && mode === "round" && modeAge > 2) && cross()) { /* from one side of it to the other */ }
         else if (t > 3 && t < 5 && age > 2.9 && !moved && wondrous() && !wide && !strong) begin(choose(life, 0, ["reveal", "over", "ride"]), 4.5, true) // or else the opening comes in close, and then goes wide
@@ -894,7 +896,7 @@ export function create(ctx) {
         else if (strong) begin(choose(1, 0, mode === "far" ? ["behind", "ahead"] : mode === "meet" ? ["meeting"] : wondrous() && mode === "round" ? ["wonder", "under", "over"] : OPEN), 6)
         else if (ear.tension > .3 && age > 6 && gap < 26 && m.gather < .02 && !HIDE.includes(idea) && (!wondrous() || gap < visit.radius + 12) && (mode === "near" || mode === "round")) begin(choose(life, ear.tension, wondrous() && (t < 16 || gap > visit.radius + 12) ? ["vast", "wonder", "over"].filter(k => k !== idea) : HIDE), 7)
         else if (ear.opening && mode === "far" && t > 5 && age > 5) settle(life, 0, ["ride", "under", "over", "skim"]) // a small opening in a quiet stretch still changes the view
-        else if (age > (owed ? 9 : stale > 5 ? 12 : length) && (mode !== "meet" || owed) && m.gather < .02 && ear.tension < .3) settle(ear.energy, ear.tension, mode === "near" && wondrous() ? ["vast", "wonder", "over"].filter(k => k !== idea) : owed && visit && mode === "near" && lookTo(visit) < .8 ? SHOW : undefined) // and soon see where we are going
+        else if (age > (owed ? 9 : stale > 5 ? 12 : length) && (mode !== "meet" || owed) && m.gather < .02 && ear.tension < .3) settle(ear.energy, ear.tension, (mode === "near" || afar()) && wondrous() ? ["vast", "wonder", "over"].filter(k => k !== idea) : owed && visit && mode === "near" && lookTo(visit) < .8 ? SHOW : undefined) // and soon see where we are going
         else if (mode === "round" && modeAge > 2 && age > 5 && ear.tension < .3 && (idea === "eclipse" || HIDE.includes(idea) || !watching && age > 14)) settle(life, 0, wondrous() ? ["wonder"] : [...OPEN, "under", "spark"]) // it was not that size at all
       }
       // What the shots are measured from. All of it moves as slowly as a thought.

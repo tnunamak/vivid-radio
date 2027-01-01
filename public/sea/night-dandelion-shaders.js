@@ -9,7 +9,7 @@ float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2
 vec3 air(vec3 d){
  float c=max(dot(d,uSun),0.),e=d.y;
  vec3 k=mix(mix(vec3(.345,.208,.050),vec3(.285,.190,.072),uRise),mix(vec3(.040,.088,.066),vec3(.058,.135,.140),uRise),smoothstep(-.02,mix(.56,.48,uRise),e));
- k+=mix(vec3(.50,.305,.075),vec3(.44,.31,.13),uRise)*pow(c,12.)*.38*uGlow+vec3(.95,.66,.32)*pow(c,150.)*.16*uGlow;
+ k+=mix(vec3(.50,.305,.075),vec3(.44,.31,.13),uRise)*pow(max(c,0.),12.)*.38*uGlow+vec3(.95,.66,.32)*pow(max(c,0.),150.)*.16*uGlow;
  return mix(k,vec3(.013,.027,.009),(1.-smoothstep(-.235*uLens,.015*uLens,e))*(1.-.25*uRise));
 }
 float haze(float d){float x=d*.0031;return 1.-exp(-x*x);}
@@ -25,7 +25,7 @@ void main(){
  vec3 k=air(d);
  // thin high veils, lit from below
  float veil=noise(vec2(d.x*2.+uT*.010+d.y*3.,d.y*8.)+uSeed)*.65+noise(vec2(d.x*5.-uT*.012+d.y*6.,d.y*19.)+uSeed)*.35;
- k+=vec3(.15,.110,.060)*(.55+.6*uRise)*smoothstep(.30,1.,veil)*smoothstep(.04,.30,d.y)*(.25+.5*pow(c,10.));
+ k+=vec3(.15,.110,.060)*(.55+.6*uRise)*smoothstep(.30,1.,veil)*smoothstep(.04,.30,d.y)*(.25+.5*pow(max(c,0.),10.));
  if(d.y<.03&&uRise>.01){
   float y=max(-d.y,.0015),t=(uCam.y+6.)/y; vec2 p=(uCam.xz+d.xz*t+uDrift)*.0052;
   float far=1.-exp(-t*t*.00000052);
@@ -33,7 +33,7 @@ void main(){
   float river=(1.-smoothstep(.02,.16,abs(n*.62+m*.38-.5)+(s-.5)*.07));
   float bank=(1.-smoothstep(.0,.34,abs(n*.62+m*.38-.5)));
   vec3 land=mix(vec3(.010,.024,.011),vec3(.030,.056,.022),s*.8);
-  vec3 mist=mix(vec3(.17,.145,.085),vec3(.66,.49,.26),pow(c,6.));
+  vec3 mist=mix(vec3(.17,.145,.085),vec3(.66,.49,.26),pow(max(c,0.),6.));
   vec3 g=land+mist*(river*.72+bank*.07);
   g=mix(g,air(vec3(d.x,.01,d.z)),far);
   k=mix(k,g,uRise*(1.-smoothstep(-.02,.0,d.y))*(1.-.35*(1.-smoothstep(-.34,-.12,d.y))));
@@ -92,7 +92,7 @@ export const STEM_FRAG = COMMON + `
 varying float vS,vX,vW; varying vec3 vP;
 void main(){vec3 look=vP-uCam; float d=length(look); look/=d; float px=d*.00115,f=ahead(look),x=abs(vX),e=min(x/vW,1.);
  float body=(1.-smoothstep(vW-px,vW+px,x)),y=vS*62.;
- float hair=0.; for(int i=0;i<2;i++){float u=y*(2.6+float(i)*1.3)+(x-vW)*(1.2-2.2*float(i))+(vX>0.?.5:0.),g=h1(floor(u)+float(i)*37.+(vX>0.?9.:0.)); float w=.10; hair+=(w/sqrt(w*w+px*px*6.))*exp(-pow((fract(u)-.5)/sqrt(w*w+px*px*6.),2.))*(1.-smoothstep(.05,.12+.42*g,x-vW));}
+ float hair=0.; for(int i=0;i<2;i++){float u=y*(2.6+float(i)*1.3)+(x-vW)*(1.2-2.2*float(i))+(vX>0.?.5:0.),g=h1(floor(u)+float(i)*37.+(vX>0.?9.:0.)); float w=.10; hair+=(w/sqrt(w*w+px*px*6.))*exp(-pow(abs((fract(u)-.5)/sqrt(w*w+px*px*6.)),2.))*(1.-smoothstep(.05,.12+.42*g,x-vW));}
  hair*=1.-body;
  vec3 c=mix(vec3(.16,.045,.018),vec3(.085,.105,.018),smoothstep(.05,.55,vS)); c*=.45+.9*(1.-e*e); c+=vec3(.25,.19,.035)*f*(1.-e)*smoothstep(.2,1.,vS);
  c+=vec3(1.5,.98,.36)*smoothstep(.45,1.,e)*(.15+.85*f)*smoothstep(0.,.5,vS);
@@ -106,7 +106,7 @@ export const HEAD_FRAG = COMMON + `
 varying vec2 q; varying vec3 vP;
 void main(){vec3 look=vP-uCam; float d=length(look),px=d*.0011; look/=d; float f=ahead(look);
  // the light inside the clock: a glow about the sun and a bright skin
- float r=length(q)/11.2; float skin=exp(-pow((r-.93)/.075,2.)),full=(1.-smoothstep(.86,1.02,r));
+ float r=length(q)/11.2; float skin=exp(-pow(abs((r-.93)/.075),2.)),full=(1.-smoothstep(.86,1.02,r));
  vec3 glow=(vec3(.62,.44,.22)*full*(.05+1.25*exp(-r*r*10.))+vec3(1.,.80,.48)*skin*.30)*(1.-uGone)*uGlow*(.85+.3*uLow); float veil=full*mix(.80,.25,exp(-r*r*14.))*(1.-uGone);
  // the cushion, with its pits, and the small leaves folded back under it
  vec2 p=q+vec2(0.,.15); float dome=length(p*vec2(1.,1.15))-1.42; float a=(1.-smoothstep(-px,px,dome));
@@ -122,7 +122,7 @@ export const FAR_FRAG = COMMON + `
 varying vec2 q; varying vec3 vP; varying float vR;
 void main(){vec3 look=vP-uCam; float d=length(look); look/=d; float open=1.+uGone*1.2,r=length(q+vec2(uGone*.5,-.3*uGone))/open,soft=.06+.3*uGone; float f=ahead(look);
  float th=atan(q.y,q.x),spoke=.8+.2*sin(th*46.)*sin(r*40.+th*9.);
- float ball=(1.-smoothstep(1.-soft,1.+soft,r))*(.30+.70*pow(min(r,1.),5.))*spoke*(1.-uGone*.95);
+ float ball=(1.-smoothstep(1.-soft,1.+soft,r))*(.30+.70*pow(max(min(r,1.),0.),5.))*spoke*(1.-uGone*.95);
  float st=(1.-smoothstep(.03,.085,abs(q.x-.10*sin(q.y*.6))))*step(q.y,-.0)*.8+(1.-smoothstep(.10,.17,length(q)))*.8;
  vec3 far=air(vec3(look.x,max(look.y,0.),look.z)); vec3 c=mix(vec3(1.05,.86,.55)*(.55+.7*f),far,haze(d)*.72),s=mix(vec3(.10,.085,.02),far,.35+.6*haze(d));
  float gone=1.-smoothstep(.3,.8,uRise),a=ball*.62*gone; float sa=st*(1.-a)*smoothstep(0.,18.,vP.y)*gone; gl_FragColor=vec4(c*a+s*sa,a+sa);}`
@@ -173,7 +173,7 @@ void main(){
  if(vPart<.5){
   float r=length(q); if(r>1.02) discard; float l1,l2; float n=rays(q,34.,id,vSoft,l1)+.8*rays(q,21.,id+.37,vSoft,l2);
   float graze=1.-abs(dot(look,normalize(vN)));
-  a=min(n,1.)*mix(.72,.92,vBasket); float film=(.012+.02*vBasket)*(1.-smoothstep(.55,1.,r))+(.03+.04*vBasket)*exp(-pow((r-.86)/.09,2.)); a=a+film*(1.-a);
+  a=min(n,1.)*mix(.72,.92,vBasket); float film=(.012+.02*vBasket)*(1.-smoothstep(.55,1.,r))+(.03+.04*vBasket)*exp(-pow(abs((r-.86)/.09),2.)); a=a+film*(1.-a);
   a+=(1.-a)*(1.-smoothstep(.02,.085+vSoft,r))*.9;
   c=silver*(.40+.55*f+.8*tight*uGlow+.9*graze*f)+vec3(.30,.19,.07)*(1.-f)*.3;
   c+=vec3(.9,.70,.40)*smoothstep(.6,1.,r)*(.08+.40*f); c*=mix(1.,vLit,1.-vBasket);

@@ -69,7 +69,7 @@ void main(){
  float fibre=N(vec2(p.x*5.5,p.y*.9)).x*.6+N(vec2(p.x*13.,p.y*2.1)).y*.4;
  vec3 col=mix(vec3(.0035,.0058,.0105),vec3(.022,.032,.048),far);
  col+=vec3(.230,.262,.325)*g*(.05+.95*far*far)*(1.-.68*smoothstep(35.,120.,dist))*(.35+.65*far)*(.55+.45*uWind);
- col+=vec3(.150,.092,.052)*pow(far,2.2)*(.55+.45*g);
+ col+=vec3(.150,.092,.052)*pow(max(far,0.),2.2)*(.55+.45*g);
  col+=lamp(vW)*(.006+.05*g)*(.5+fibre)*far;
  col=mix(col,vec3(.235,.145,.090),smoothstep(120.,700.,dist));
  gl_FragColor=vec4(col,1.);
@@ -91,7 +91,7 @@ varying float vUp,vG,vFar; varying vec3 vW; uniform float uWind;
 void main(){
  float up=vUp*vUp; vec3 col=mix(vec3(.0035,.0058,.0105),vec3(.018,.026,.040),vFar)+vec3(.010,.016,.026)*up;
  col+=vec3(.300,.345,.430)*up*vG*(.32+.84*vFar)*(1.-.60*smoothstep(.38,.65,vFar))*(.55+.45*uWind);
- col+=vec3(.62,.34,.130)*up*pow(vFar,1.7)*(.22+.55*vG);
+ col+=vec3(.62,.34,.130)*up*pow(max(vFar,0.),1.7)*(.22+.55*vG);
  col+=lamp(vW)*up*(.10+.24*vG);
  gl_FragColor=vec4(col,1.);
 }`
@@ -104,7 +104,7 @@ void main(){ vec4 a=projectionMatrix*viewMatrix*vec4(position,1.), b=projectionM
 export const LINE_F = `
 varying vec2 vAt; varying float vHigh; uniform float uT,uLit,uGone;
 void main(){ float s=vAt.x, e=1.-abs(vAt.y); e*=e*(3.-2.*e);
- float glint=.6*pow(.5+.5*sin(s*9.-uT*.55),8.)+.6*pow(.5+.5*sin(s*5.+uT*.31+1.),12.);
+ float glint=.6*pow(max(.5+.5*sin(s*9.-uT*.55),0.),8.)+.6*pow(max(.5+.5*sin(s*5.+uT*.31+1.),0.),12.);
  vec3 c=mix(vec3(.30,.27,.27),vec3(1.1,.60,.26),smoothstep(.25,1.,s)*.75+.25*uLit);
  float low_=1.-smoothstep(.025,.085,vHigh); c=mix(c*(.62+1.2*glint),vec3(.050,.034,.030),low_);
  gl_FragColor=vec4(c,e*mix(.62+.38*glint,.85,low_)*(1.-smoothstep(uGone-.14,uGone,s))); }`

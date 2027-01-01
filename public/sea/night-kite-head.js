@@ -29,29 +29,29 @@ function solid(x, y, z) {
   return d
 }
 // A skin over the solid: one point in every cell that the surface crosses.
-function skin() {
+function* skin() {
   const h = .058, X = 23, Y = 45, Z = 56, x0 = -.029, y0 = -1.24, z0 = -1.12, f = new Float32Array((X + 1) * (Y + 1) * (Z + 1)), id = (i, j, k) => (i * (Y + 1) + j) * (Z + 1) + k
-  for (let i = 0; i <= X; i++) for (let j = 0; j <= Y; j++) for (let k = 0; k <= Z; k++) f[id(i, j, k)] = solid(x0 + i * h, y0 + j * h, z0 + k * h)
+  for (let i = 0; i <= X; i++) for (let j = 0; j <= Y; j++) { if (j % 15 === 14) yield "distances"; for (let k = 0; k <= Z; k++) f[id(i, j, k)] = solid(x0 + i * h, y0 + j * h, z0 + k * h) }
   const P = [], N = [], A = [], I = [], cell = new Int32Array((X + 1) * (Y + 1) * (Z + 1)).fill(-1), E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]], v = new Float32Array(8)
-  for (let i = 0; i < X; i++) for (let j = 0; j < Y; j++) for (let k = 0; k < Z; k++) {
+  for (let i = 0; i < X; i++) for (let j = 0; j < Y; j++) { if (j % 15 === 14) yield "points"; for (let k = 0; k < Z; k++) {
     let inside = 0; for (let c = 0; c < 8; c++) { v[c] = f[id(i + (c >> 2), j + (c >> 1 & 1), k + (c & 1))]; if (v[c] < 0) inside++ } if (!inside || inside === 8) continue
     let x = 0, y = 0, z = 0, n = 0; for (const [a, b] of E) if (v[a] < 0 !== v[b] < 0) { const t = v[a] / (v[a] - v[b]); x += mix(a >> 2, b >> 2, t); y += mix(a >> 1 & 1, b >> 1 & 1, t); z += mix(a & 1, b & 1, t); n++ }
     x = x0 + (i + x / n) * h; y = y0 + (j + y / n) * h; z = z0 + (k + z / n) * h; const e = .012, gx = solid(x + e, y, z) - solid(x - e, y, z), gy = solid(x, y + e, z) - solid(x, y - e, z), gz = solid(x, y, z + e) - solid(x, y, z - e), g = len(gx, gy, gz) || 1
     const ao = cl(.25 + 2.1 * solid(x + gx / g * .16, y + gy / g * .16, z + gz / g * .16) / .16 * .36 + 1.1 * solid(x + gx / g * .42, y + gy / g * .42, z + gz / g * .42) / .42 * .36)
-    cell[id(i, j, k)] = P.length / 3; P.push(x, y, z); N.push(gx / g, gy / g, gz / g); A.push(ao)
-  }
+    cell[id(i, j, k)] = P.length / 3; P.push(x, y, z); N.push(gx / g, gy / g, gz / g); A.push(ao); if (A.length % 100 === 99) yield "points"
+  } }
   const face = (a, b, c, d, turn) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; turn ? I.push(a, c, b, b, c, d) : I.push(a, b, c, b, d, c) }
-  for (let i = 0; i < X; i++) for (let j = 0; j < Y; j++) for (let k = 0; k < Z; k++) { const a = f[id(i, j, k)] < 0
+  yield "points"; for (let i = 0; i < X; i++) { if (i % 4 === 3) yield "skin"; for (let j = 0; j < Y; j++) for (let k = 0; k < Z; k++) { const a = f[id(i, j, k)] < 0
     if (j && k && a !== f[id(i + 1, j, k)] < 0) face(cell[id(i, j - 1, k - 1)], cell[id(i, j, k - 1)], cell[id(i, j - 1, k)], cell[id(i, j, k)], !a)
     if (i && k && a !== f[id(i, j + 1, k)] < 0) face(cell[id(i - 1, j, k - 1)], cell[id(i, j, k - 1)], cell[id(i - 1, j, k)], cell[id(i, j, k)], a)
-    if (i && j && a !== f[id(i, j, k + 1)] < 0) face(cell[id(i - 1, j - 1, k)], cell[id(i, j - 1, k)], cell[id(i - 1, j, k)], cell[id(i, j, k)], !a) }
-  const n = P.length / 3, m = I.length // and its other half
+    if (i && j && a !== f[id(i, j, k + 1)] < 0) face(cell[id(i - 1, j - 1, k)], cell[id(i, j - 1, k)], cell[id(i - 1, j, k)], cell[id(i, j, k)], !a) } }
+  yield "skin"; const n = P.length / 3, m = I.length // and its other half
   for (let i = 0; i < n; i++) { P.push(-P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); N.push(-N[i * 3], N[i * 3 + 1], N[i * 3 + 2]); A.push(A[i]) } for (let i = 0; i < m; i += 3) I.push(I[i] + n, I[i + 2] + n, I[i + 1] + n)
   return {P, N, A, I}
 }
-export function carve({THREE, u, random, keep, scene}) {
+export function* carve({THREE, u, random, keep, scene}) {
   const group = new THREE.Group(); group.visible = false; scene.add(group); Object.assign(u, {uSeen: {value: 0}, uBreath: {value: 0}})
-  const {P, N, A, I} = skin(), K = P.length / 3, part = new Array(K).fill(0)
+  const {P, N, A, I} = yield* skin(); yield "the other half"; const K = P.length / 3, part = new Array(K).fill(0)
   // horns with one fork, and ears like leaves: tubes, painted as part 1 and 2
   const tube = (pts, r0, r1, flat, kind) => { const c = new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q))), M = 18, S = 9, fr = c.computeFrenetFrames(M), base = P.length / 3, p = new THREE.Vector3()
     for (let i = 0; i <= M; i++) { const t = i / M; c.getPointAt(t, p); const r = kind === 2 ? r0 * Math.sin(Math.PI * Math.min(1, .10 + t * .9)) + .01 : mix(r0, r1, Math.pow(t, .8)) * (1 + .045 * Math.sin(t * 52) * (1 - t)); for (let j = 0; j <= S; j++) { const w = j / S * 6.28318, cs = Math.cos(w), sn = Math.sin(w) * flat, a = fr.normals[i], b = fr.binormals[i], nx = a.x * cs + b.x * sn, ny = a.y * cs + b.y * sn, nz = a.z * cs + b.z * sn, q = len(nx, ny, nz) || 1; P.push(p.x + nx * r, p.y + ny * r, p.z + nz * r); N.push(nx / q, ny / q, nz / q); A.push(.75 + .25 * t); part.push(kind + t * .99) } }
@@ -59,9 +59,9 @@ export function carve({THREE, u, random, keep, scene}) {
   for (const s of [-1, 1]) {
     tube([[s * .36, .82, .02], [s * .52, 1.30, -.22], [s * .78, 1.72, -.62], [s * .92, 2.30, -.86], [s * .74, 2.86, -.84]], .150, .025, 1, 1)
     tube([[s * .66, 1.52, -.42], [s * 1.02, 1.72, -.44], [s * 1.34, 2.20, -.46]], .085, .02, 1, 1)
-    tube([[s * .84, .34, -.20], [s * 1.28, .50, -.42], [s * 1.72, .44, -.74]], .27, .02, .16, 2)
+    tube([[s * .84, .34, -.20], [s * 1.28, .50, -.42], [s * 1.72, .44, -.74]], .27, .02, .16, 2); yield "horns"
   }
-  const g = keep(new THREE.BufferGeometry()); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("aHide", new THREE.Float32BufferAttribute(A, 1)); g.setAttribute("aPart", new THREE.Float32BufferAttribute(part, 1)); g.setIndex(I)
+  const g = keep(new THREE.BufferGeometry()); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); yield "lists"; g.setAttribute("aHide", new THREE.Float32BufferAttribute(A, 1)); g.setAttribute("aPart", new THREE.Float32BufferAttribute(part, 1)); g.setIndex(I)
   const face = new THREE.Mesh(g, keep(new THREE.ShaderMaterial({uniforms: u, transparent: true, side: THREE.DoubleSide, toneMapped: false,
     vertexShader: `attribute float aHide,aPart; varying vec3 vP,vN,vV; varying float vHide,vPart; void main(){ vP=position; vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); vV=normalize(cameraPosition-w.xyz); vHide=aHide; vPart=aPart; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `varying vec3 vP,vN,vV; varying float vHide,vPart; uniform float uSeen,uBreath,uT;
@@ -96,15 +96,15 @@ void main(){
    c=mix(c,ver,lid); glow=mix(glow,.9,lid); c=mix(c,gold,ln(arch-.03,.045)); }
  }
  // a lamp inside carved, oiled paper: full where the wall faces us, deep in the folds, with a breath of evening on top
- float h=mix(.30,1.,vHide); vec3 L=c*(.10+.80*pow(f,1.6)+.16*up)*h*h*h*glow; L+=c*c*.10*(1.-h); L+=vec3(.05,.07,.12)*pow(1.-f,3.)*up;
+ float h=mix(.30,1.,vHide); vec3 L=c*(.10+.80*pow(max(f,0.),1.6)+.16*up)*h*h*h*glow; L+=c*c*.10*(1.-h); L+=vec3(.05,.07,.12)*pow(max(1.-f,0.),3.)*up;
  gl_FragColor=vec4(L*1.12*(.9+.2*uBreath),uSeen);
 }`}))); face.renderOrder = 8; face.frustumCulled = false; group.add(face)
   // mane, beard and the two long whiskers: silk ribbons that stream back
-  const RP = [], RA = [], RB = [], RI = [], ribbon = (x, y, z, dx, dy, dz, long, wide, hue) => { const b = RP.length / 3, M = 14, k = random(); for (let i = 0; i <= M; i++) for (const s of [-1, 1]) { RP.push(x, y, z); RA.push(dx, dy, dz, long); RB.push(i / M, s, wide, hue + Math.floor(k * 999)) } for (let i = 0; i < M; i++) { const a = b + i * 2; RI.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) } }
+  yield "lists"; const RP = [], RA = [], RB = [], RI = [], ribbon = (x, y, z, dx, dy, dz, long, wide, hue) => { const b = RP.length / 3, M = 14, k = random(); for (let i = 0; i <= M; i++) for (const s of [-1, 1]) { RP.push(x, y, z); RA.push(dx, dy, dz, long); RB.push(i / M, s, wide, hue + Math.floor(k * 999)) } for (let i = 0; i < M; i++) { const a = b + i * 2; RI.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) } }
   for (let i = 0; i < 64; i++) { const w = -.60 + 4.35 * (i + .5) / 64, x = Math.cos(w), y = Math.sin(w), j = random(); ribbon(x * .78, .14 + y * .72, -.42 - .2 * j, x * .95, y * .8 + .12, -.85 - .5 * j, 1.5 + 1.5 * random(), .050 + .040 * random(), i % 13 === 6 ? .9 : .10 + .58 * random()) }
   for (let i = 0; i < 15; i++) { const x = (i / 14 - .5); ribbon(x * .62, -.90, 1.05 - .3 * Math.abs(x), x * .5, -1., .05, .9 + .6 * random() - .6 * Math.abs(x), .032, .35 + .4 * random()) }
   for (const s of [-1, 1]) ribbon(s * .42, .10, 1.44, s * 1.15, .30, -.30, 3.5, .034, .75)
-  const rg = keep(new THREE.BufferGeometry()); rg.setAttribute("position", new THREE.Float32BufferAttribute(RP, 3)); rg.setAttribute("aGo", new THREE.Float32BufferAttribute(RA, 4)); rg.setAttribute("aBe", new THREE.Float32BufferAttribute(RB, 4)); rg.setIndex(RI)
+  yield "mane"; const rg = keep(new THREE.BufferGeometry()); rg.setAttribute("position", new THREE.Float32BufferAttribute(RP, 3)); rg.setAttribute("aGo", new THREE.Float32BufferAttribute(RA, 4)); rg.setAttribute("aBe", new THREE.Float32BufferAttribute(RB, 4)); rg.setIndex(RI)
   const mane = new THREE.Mesh(rg, keep(new THREE.ShaderMaterial({uniforms: u, transparent: true, side: THREE.DoubleSide, toneMapped: false,
     vertexShader: `attribute vec4 aGo,aBe; uniform float uT,uPix; varying float vS,vE,vHue,vSh; void main(){ float s=aBe.x,k=floor(aBe.w),hue=fract(aBe.w); vec3 d=normalize(aGo.xyz); float ph=k*.37+uT*2.3;
  vec3 q=position+d*aGo.w*s+vec3(0.,-.42*s*s*step(-.5,d.y),-1.05*s*s*aGo.w*.45); q+=vec3(sin(ph-s*5.2),cos(ph*.83-s*4.4),.4*sin(ph*.7-s*4.))*.20*s*aGo.w*.55;

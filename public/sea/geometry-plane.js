@@ -12,7 +12,7 @@
 import {coverOf, createSkin} from "./geometry-plane-skin.js"
 
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }, mix = (a, b, k) => a + (b - a) * k
-const BEFORE = 14, LATE = 9, TOUCH = 3.3, AFTER = 15, HOLD = 1, BELL = 1.9, RING = 1.5, WAIT = 4.4, NAMES = ["night", "white", "gold", "violet"], OTHER = {night: "white", white: "night", gold: "violet", violet: "white"}
+const BEFORE = 14, LATE = 9, TOUCH = 3.3, AFTER = 15, HOLD = 1, BELL = 1.9, RING = 1.5, WAIT = 4.4, SLOPE = .7, NAMES = ["night", "white", "gold", "violet"], OTHER = {night: "white", white: "night", gold: "violet", violet: "white"}
 
 export function createPlane(ctx) {
   const {THREE, water, random} = ctx, V = THREE.Vector3, skin = createSkin(ctx), own = skin.own
@@ -61,7 +61,7 @@ export function createPlane(ctx) {
       if (water.dive?.covered) { eased = null; if (pub.active) finish(t) }
       if (water.cues !== list) { list = water.cues; since = t; if (!pub.active) anew(t) }
       if (!chosen && t > ask) { chosen = true; crossing = choose(t); if (pub.at === null) { chosen = false; ask = t + 2 } }
-      if (eased && !pub.active) { back += dt / 45; if (back >= 1) eased = null; else { const w = water.plane.director = wish(); water.setMedium(...eased.map((x, i) => mix(x, w[i], ss(0, 1, back)))) } }
+      if (eased && !pub.active) { back += dt / 45; if (back >= 1) eased = null; else { const song = water.medium.asked; water.setMedium(...eased.map((x, i) => mix(x, song[i], ss(0, 1, back)))) } }
       const taken = !!(water.portal?.active || water.portal?.k > 0 || water.dive?.active || water.dive?.k > 0)
       if (pub.at === null || used) { skin.object.visible = false; return }
       const hit = strike(drum, music.hitKick ?? 0, dt); strike(snare, music.hitSnare ?? 0, dt)
@@ -93,7 +93,7 @@ export function createPlane(ctx) {
       wound = Math.max(3.5 * torn * (1 - ss(0, 1, healed)) * (1 + .09 * drum.y), 4.2 * lens * torn) // it opens, it never appears
       // It leans less than a metre toward the lens from the start, so that one sees past the lead, and goes over to the lens as that comes through.
       const lean = Math.min(.2, .8 / (Math.hypot(ex, ey) + .01)), slide = (lean * ss(0, .2, u) + (1 - lean) * ss(.45, 1.4, u)) * ss(7, 2.8, he); own.uHole.value.set(ex * slide, ey * slide, wound, u < 0 ? 0 : 1)
-      own.uPress.value.set(spring.y + .55 * drum.y * (1 - torn), 1.9 + .28 * Math.max(0, spring.y) + .5 * drum.y, 0, 0); own.uRing.value.set(Math.max(0, u) * 2.2, open ? RING : 0, 0, 0)
+      own.uPress.value.set(spring.y + .55 * drum.y * (1 - torn), 1.9 + .28 * Math.max(0, spring.y) + .5 * drum.y, u < 0 ? ss(0, 1, push + .55 * drum.y) : ss(0, 1, touchDepth) * (1 - ss(.5, 4, u)), 0) /* and how it combs the pile: not by where the skin is, or the pile would lose its way and find it again as the skin swings back */; own.uRing.value.set(Math.max(0, u) * 2.2, open ? RING : 0, 0, 0)
       own.uTail.value.copy(lead.forward).normalize(); own.uAxisN.value.copy(N); own.uAxisX.value.copy(X); own.uAxisY.value.copy(Y); own.uFoot.value.copy(foot); own.uEyeFoot.value.set(ex, ey, he, 0)
       // It spreads from its horizon to our feet, and goes the same way.
       // With a drum it comes by pushes, and lies still between them. Without one it glides.
@@ -105,7 +105,10 @@ export function createPlane(ctx) {
       // Two media. The change of light runs a little behind the skin while it still holds the lead.
       const shut = u > -7, d = -foot.dot(N) + (u < 0 ? spring.y + 3 : (touchDepth + 3) * (1 - ss(0, .9, u))) - Math.max(0, he + 1) * ss(-.1, 1.3, u) // through the wound the other medium floods out to meet the lens
       if (!crossed && he < -4 && healed > .9) { crossed = true; eased = next; back = 0 }
-      if (crossed) { water.setMedium(...eased); to.copy(N).negate(); water.setPlane(to, foot.dot(N), u < AFTER - 7 ? 1 : 0, old) } else water.setPlane(N, d, shut ? 1 : 0, next)
+      if (crossed) { water.setMedium(...eased); to.copy(N).negate(); water.setPlane(to, foot.dot(N), u < AFTER - 7 ? 1 : 0, old) } else {
+        // The flood comes at a slant. Parallel to the skin it would pass all of it, and the whole picture, between two pictures: a flash and not a flood. It stays as far from the lens as it was, so it reaches the lens when it did.
+        const tilt = SLOPE * Math.SQRT1_2 * ss(0, .3, u) * (1 - ss(2.2, 5, u)); to.copy(N).addScaledVector(X, tilt).addScaledVector(Y, tilt).normalize(); water.setPlane(to, d + foot.dot(N) + he - foot.dot(to) - eye.dot(to), shut ? 1 : 0, next)
+      }
       own.uOther.value = crossed ? 0 : 1
       // The lamp of the whole scene belongs to the water the lens is in. It goes over while the hole closes behind us; at the exchange of the two sides it would jump.
       if (he < 0 || turned > 0) { turned = Math.min(1, turned + dt / 3); const k = ss(0, 1, turned), from = crossed ? old : wish(); pub.light = Object.fromEntries(NAMES.map((n, i) => [n, mix(from[i], next[i], k)])) }

@@ -8,7 +8,7 @@ float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return 
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 // When a book leaves: the far end first, then a wave toward us that climbs a little.
 float leaves(float z,float h,float r){return .45+.058*(z+54.)+.022*h+1.3*r;}
-vec3 lampOn(vec3 p){float d=distance(p,LAMP);return vec3(1.,.50,.16)*uLamp*2.9/(1.+pow(d/(5.+9.*uReach),1.75))*(.12+.88*exp(-max(0.,p.y-7.)/13.));}
+vec3 lampOn(vec3 p){float d=distance(p,LAMP);return vec3(1.,.50,.16)*uLamp*2.9/(1.+pow(max(d/(5.+9.*uReach),0.),1.75))*(.12+.88*exp(-max(0.,p.y-7.)/13.));}
 // The light of the flock runs along the shelves with it, and stays as pale gold from the open roof.
 vec3 waveOn(vec3 p){float e=(p.z+54.-uFront)/10.;return vec3(1.,.56,.22)*.55*exp(-e*e)*smoothstep(.6,2.2,uF)*(1.-smoothstep(6.,10.,uF))*(.35+.65*exp(-abs(p.y-9.)/14.));}
 vec3 goldOn(vec3 p){return vec3(1.,.56,.20)*uOpen*.58*smoothstep(6.,58.,p.y)*(.45+.55*(1.-smoothstep(-30.,12.,p.z)));}
@@ -36,7 +36,7 @@ void main(){
  float go=step(.44,hash(vec2(c,rs+77.)))*step(.30,hs),when=leaves(z,h,hash(vec2(c,rs+5.))),gone=go*smoothstep(0.,.35,uF-when)*(1.-smoothstep(hash(vec2(c,rs+61.))-.04,hash(vec2(c,rs+61.))+.04,uRest*.53-.04));
  float goneFar=.40*smoothstep(0.,1.2,uF-leaves(z,h,.5))*(1.-uRest*.45);gone=mix(gone,goneFar,far);
  float book=(1.-smoothstep(top-dv,top+dv,y))*(1.-gone);
- float round=mix(.30+1.05*pow(sin(3.14159*clamp(f,0.,1.)),.7)*(.72+.5*f),.92,far);
+ float round=mix(.30+1.05*pow(max(sin(3.14159*clamp(f,0.,1.)),0.),.7)*(.72+.5*f),.92,far);
  float gilt=step(.55,ht)*(band(y,top-.13,.014,dv)+band(y,top-.19,.008,dv)+band(y,.20,.014,dv))*(1.-.6*far);
  vec3 p=vec3(vP.x,h,z),lamp=lampOn(p),wave=waveOn(p),gold=goldOn(p);
  // Grazing light: every post and every gallery throws its long shadow away from the lamp.
@@ -49,7 +49,7 @@ void main(){
  vec3 col=ink*round*light*1.9*book+ink*.10*light*(1.-book)*(1.-deep*.6);
  col+=vec3(1.,.62,.24)*gilt*book*(warm*1.3+wave*1.2+gold*.9+sky*.16)*(.55+.9*uKick*(1.-smoothstep(-40.,-8.,z)));
  // Now and then a book breathes: its covers part a little, and there is light between them.
- float stir=step(.978,hb)*book*(1.-far)*exp(-pow((f-.5)*mix(13.,5.,far),2.))*(.25+.75*smoothstep(.1,top,y))*smoothstep(.09,.16,y)*(1.-smoothstep(top-.05,top,y))*(.5+.5*sin(uT*.9+hash(vec2(c,rs))*60.));col+=vec3(.62,.25,.055)*stir*uStir;
+ float stir=step(.978,hb)*book*(1.-far)*exp(-pow(abs((f-.5)*mix(13.,5.,far)),2.))*(.25+.75*smoothstep(.1,top,y))*smoothstep(.09,.16,y)*(1.-smoothstep(top-.05,top,y))*(.5+.5*sin(uT*.9+hash(vec2(c,rs))*60.));col+=vec3(.62,.25,.055)*stir*uStir;
  // The board: a long calm line, its edge takes the light.
  float board=(1.-smoothstep(.085-dv,.085+dv,y)),edge=band(y,.075,.012,dv);
  col=mix(col,vec3(.115,.068,.040)*light*1.25,board);col+=vec3(.34,.20,.11)*edge*(light*.9+gold*1.3);
@@ -79,7 +79,7 @@ vec3 heaven(vec3 d){
  float gate=smoothstep(0.,.42,uOpen)*exp(-r*r*mix(34.,5.2,smoothstep(.1,1.,uOpen)));
  float g=clamp(gate*(.80+.45*veil),0.,1.);col*=1.-.25*uOpen;col=mix(col*(1.-.8*smoothstep(0.,.30,g)),mix(vec3(.34,.110,.014),vec3(1.05,.60,.19),smoothstep(.15,.95,g)),smoothstep(.03,.85,g));col+=vec3(.60,.45,.22)*uOpen*exp(-r*r*30.)*.8;
  return col;}
-vec3 stars(vec3 d){vec2 g=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)))*64.,i=floor(g),f=fract(g);float k=hash(i+uSeed),s=length(f-.25-.5*vec2(hash(i+3.1),hash(i+7.7)));return vec3(.55,.68,1.)*smoothstep(.05+.11*hash(i+1.7),.0,s)*step(.86,k)*(.12+1.1*pow(hash(i+1.7),3.))*(.8+.2*sin(uT*(.5+k)+k*40.))*(1.-.8*uOpen*smoothstep(.2,.8,d.y));}
+vec3 stars(vec3 d){vec2 g=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)))*64.,i=floor(g),f=fract(g);float k=hash(i+uSeed),s=length(f-.25-.5*vec2(hash(i+3.1),hash(i+7.7)));return vec3(.55,.68,1.)*smoothstep(.05+.11*hash(i+1.7),.0,s)*step(.86,k)*(.12+1.1*pow(max(hash(i+1.7),0.),3.))*(.8+.2*sin(uT*(.5+k)+k*40.))*(1.-.8*uOpen*smoothstep(.2,.8,d.y));}
 `
 const SKY = SKYLIGHT + `varying vec3 vP;void main(){vec3 d=normalize(vP-cameraPosition);gl_FragColor=vec4(heaven(d)+stars(d)*smoothstep(.03,.12,d.y),1.);}`
 // The street mirrors: the same walls, softened, the slit of sky, and the lamp as one thin line.
@@ -90,7 +90,7 @@ void main(){vec3 p=vP,v=normalize(p-cameraPosition),r=vec3(v.x,-v.y,v.z);float w
  else{vec3 q=vec3(sign(r.x)*W,h,z);float b=.5+.5*cos(6.28318*h/ROW),far=smoothstep(8.,50.,t);b=mix(.35+.65*b,.62,far);
   float reach=.085*max(0.,z-LAMP.z),post=smoothstep(reach-.4,reach+.4,mod(z+54.,BAY));
   m=vec3(.105,.060,.048)*b*1.5*(lampOn(q)*(.2+.8*post)+waveOn(q)+goldOn(q)+vec3(.06,.11,.30)*.7);m=air(m,q,t+vD);}
- float fres=.10+.75*pow(1.-max(0.,-v.y),4.);
+ float fres=.10+.75*pow(max(1.-max(0.,-v.y),0.),4.);
  vec2 tile=vec2(p.x/2.2,p.z/2.2),e=abs(fract(tile)-.5),aw=fwidth(tile);float seam=max(smoothstep(.5-.006-aw.x,.5,e.x)*min(1.,.02/aw.x),smoothstep(.5-.006-aw.y,.5,e.y)*min(1.,.02/aw.y));
  vec3 col=vec3(.0050,.0095,.027)*(1.+.25*(hash(floor(tile+.5))-.5))*(1.-.4*seam)+m*fres;
  // One thin reflection of the lamp, drawn long by the polish.
@@ -101,21 +101,21 @@ void main(){vec3 p=vP,v=normalize(p-cameraPosition),r=vec3(v.x,-v.y,v.z);float w
  float bd=length((p.xz-vec2(-1.9,-11.))*vec2(.62,.34));col+=vec3(1.,.47,.13)*.26*uRest*uRest*exp(-bd*bd*1.5);
  col+=waveOn(vec3(0.,6.,p.z))*.035+vec3(.10,.06,.028)*uOpen*.16;
  gl_FragColor=vec4(air(col,p,vD*.6),1.);}`
-export function createShelves({THREE, scene, u, random}) {
+export function* createShelves({THREE, scene, u, random}) {
   const owned = [], make = (geo, frag, more = {}) => { const mat = new THREE.ShaderMaterial({uniforms: u, vertexShader: WORLD, fragmentShader: COMMON + frag, toneMapped: false, ...more}); owned.push(geo, mat); const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; scene.add(mesh); return mesh }
   const long = 72, mid = END + long / 2
   for (const s of [-1, 1]) { const wall = make(new THREE.PlaneGeometry(long, H), WALL); wall.position.set(s * W, H / 2, mid); wall.rotation.y = -s * Math.PI / 2 }
-  const floor = make(new THREE.PlaneGeometry(W * 2, long), FLOOR); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, mid)
-  const dome = make(new THREE.SphereGeometry(300, 32, 20), SKY, {side: THREE.BackSide, depthWrite: false}); dome.renderOrder = 1 // last of all that is solid: only the sky that is seen is drawn
+  yield; const floor = make(new THREE.PlaneGeometry(W * 2, long), FLOOR); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, mid)
+  yield; const dome = make(new THREE.SphereGeometry(300, 32, 20), SKY, {side: THREE.BackSide, depthWrite: false}); dome.renderOrder = 1 // last of all that is solid: only the sky that is seen is drawn
   // Galleries and posts stand out of the wall.
-  const box = new THREE.BoxGeometry(1, 1, 1), wood = new THREE.ShaderMaterial({uniforms: u, vertexShader: WORLD, fragmentShader: COMMON + WOOD, toneMapped: false}); owned.push(box, wood)
+  yield; const box = new THREE.BoxGeometry(1, 1, 1), wood = new THREE.ShaderMaterial({uniforms: u, vertexShader: WORLD, fragmentShader: COMMON + WOOD, toneMapped: false}); owned.push(box, wood)
   const floors = Math.floor((H - 1) / GALLERY), posts = Math.floor(long / BAY) + 1, solid = new THREE.InstancedMesh(box, wood, 2 * (floors * 2 + posts)), m = new THREE.Matrix4(); let n = 0
   const put = (x, y, z, sx, sy, sz) => { m.makeScale(sx, sy, sz).setPosition(x, y, z); solid.setMatrixAt(n++, m) }
   for (const s of [-1, 1]) {
     for (let k = 1; k <= floors; k++) { put(s * (W - .42), k * GALLERY - .07, mid, .84, .14, long); put(s * (W - .15), k * GALLERY - .25, mid, .30, .22, long) }
     for (let k = 0; k < posts; k++) put(s * (W - .17), H / 2, END + k * BAY, .34, H, .26)
   }
-  solid.frustumCulled = false; solid.renderOrder = -1; scene.add(solid)
+  yield; solid.frustumCulled = false; solid.renderOrder = -1; scene.add(solid)
   // Thin things in one piece: uv.y in 0..1 is a rail, from 10 on a ladder.
   const pos = [], uv = [], idx = [], quad = (a, b, c, d, ua, ub, uc, ud) => { const i = pos.length / 3; pos.push(...a, ...b, ...c, ...d); uv.push(...ua, ...ub, ...uc, ...ud); idx.push(i, i + 1, i + 2, i, i + 2, i + 3) }
   for (const s of [-1, 1]) {
@@ -123,7 +123,7 @@ export function createShelves({THREE, scene, u, random}) {
     for (let k = 0; k < 7; k++) { const z = (k < 2 ? [-12, -25][k] : -6 - random() * 40) + s * 3, g = k < 2 ? (s > 0 ? k : 1 - k) : Math.floor(random() * 6), y0 = g * GALLERY, y1 = y0 + GALLERY - .1, a = s * (W - .78), b = s * (W - .12), up = random() * .6 - .3
       quad([a, y0, z - .55], [a, y0, z + .55], [b, y1, z + .55 + up], [b, y1, z - .55 + up], [-.55, 10], [.55, 10], [.55, 10 + GALLERY], [-.55, 10 + GALLERY]) }
   }
-  const thin = new THREE.BufferGeometry(); thin.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); thin.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); thin.setIndex(idx)
+  yield; const thin = new THREE.BufferGeometry(); thin.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); thin.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); thin.setIndex(idx)
   make(thin, THIN, {transparent: true, depthWrite: false, side: THREE.DoubleSide}).renderOrder = 2
   return {follow(eye) { dome.position.copy(eye.position) }, dispose() { solid.dispose(); for (const x of owned) x.dispose() }}
 }

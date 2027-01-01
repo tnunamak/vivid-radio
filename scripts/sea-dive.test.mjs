@@ -9,10 +9,10 @@ const {create: director} = await import("../public/sea/director.js"), {create: p
 const {createWater} = await import("../public/sea/water.js"), {createPost} = await import("../public/sea/post.js"), {createHelper} = await import("../public/sea/helper.js")
 hooks.deregister()
 
-function bench(prepare, score = [{t: 10, size: 1}, {t: 24, size: .98}, {t: 32, size: 1}, {t: 97, size: .9}]) {
+function bench(prepare, score = [{t: 10, size: 1}, {t: 24, size: .98}, {t: 32, size: 1}, {t: 97, size: .9}], water = {uniforms: {uPale: {value: 0}}}) {
   const camera = new THREE.PerspectiveCamera(50, 1, .05, 220), lead = {position: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0)}
   camera.position.z = 8
-  const water = {uniforms: {uPale: {value: 0}}, cues: score}
+  water.cues = score
   const part = create({THREE, camera, water, prepare, renderer: {extensions: {has: () => false}}, post: {scene: {width: 16, height: 16}, fit() {}}, quality: {name: "phone"}, seed: 17})
   const step = (t, music = {release: 0, gather: 0}) => part.step({t, dt: 1 / 60, lead, music})
   return {water, step, dispose: part.dispose}
@@ -119,7 +119,7 @@ test("a surprise dive waits for its first view, then falls while the forest is b
     assert.equal(water.dive.stage, "fall"); assert.equal(deep.due(), 0)
     for (let i = 2; i <= 240; i++) step(25 + i / 60)
     assert.equal(water.leap.count, 0, "the camera cannot pass into an unbuilt place")
-    water.medium = {night: 1, white: 0, gold: 0, violet: 0}; water.setMedium = () => {}
+    water.medium = {night: 1, white: 0, gold: 0, violet: 0, asked: [1, 0, 0, 0]}; water.setMedium = () => {}
     deep.ready = true
     let slow = 0, covered = 0
     for (let i = 1; i <= 180; i++) {
@@ -201,7 +201,7 @@ for (const [late, what] of [[0, "on time"], [.8, "hurries"], [2.4, "takes the ne
   let ready = late === 0, group = 0
   const {water, step, dispose} = bench(() => { const near = !group++; return () => near || ready }, // the speck can be shown at once, the place inside it not yet
     [{t: 24, size: 1}, {t: 60, size: .7}, {t: 70, size: .9}]), broke = []
-  water.medium = {night: 1, white: 0, gold: 0, violet: 0}; water.setMedium = () => {}; water.uniforms.uLife = {value: 1}
+  water.medium = {night: 1, white: 0, gold: 0, violet: 0, asked: [1, 0, 0, 0]}; water.setMedium = () => {}; water.uniforms.uLife = {value: 1}
   try {
     let from = null, stage = null
     for (let n = 60; n < 74 * 60; n++) { const t = n / 60; if (t > 24 - 3.13 + late) ready = true; step(t); if (water.dive.active && from === null) from = t; if (water.dive.stage === "inside" && stage !== "inside") broke.push(t); stage = water.dive.stage }
@@ -241,7 +241,7 @@ test("the plan tells both chosen falls, sorted, and is the same list until it ch
 
 test("the plan is what the falls then do, from before the first begins until after the second", () => {
   const {water, step, dispose} = bench()
-  water.medium = {night: 1, white: 0, gold: 0, violet: 0}; water.setMedium = () => {}
+  water.medium = {night: 1, white: 0, gold: 0, violet: 0, asked: [1, 0, 0, 0]}; water.setMedium = () => {}
   try {
     step(1); const plan = [...water.dive.plan]; assert.deepEqual(plan, [24, 97], "the second is known before the first begins")
     const broke = []; let stage = null, during = null, between = null
@@ -280,5 +280,15 @@ test("a short seek or pause brings a left release back too, and the new second c
     for (const cue of water.cues) cue.t += 9
     water.song.next += 9; until(23.1)
     assert.deepEqual(water.dive.plan, [33], "the release is ten seconds ahead again; 109 belongs to the flight")
+  } finally { dispose() }
+})
+
+// The song has gone on to another mood meanwhile. Once the colours of a place stood still for 48 seconds, and then the whole sea changed between two pictures.
+test("the colours of a place we fell into go over to the song's own little by little", () => {
+  const {water, step, dispose} = bench(() => () => true, [{t: 24, size: 1}], createWater()), song = [0, .9, .1, 0], before = [.1, 0, 0, .9], share = () => water.uniforms.uShare.value[0].toArray()
+  try {
+    let was = null, quick = 0, other = 0, half = null
+    for (let n = 60; n < 90 * 60; n++) { const t = n / 60; water.setMedium(...(t < 30 ? before : song)); step(t); water.stepMedium(1 / 60); const now = share(), off = Math.max(...now.map((x, i) => Math.abs(x - song[i]))); other = Math.max(other, off); if (t > 31) { if (was) quick = Math.max(quick, ...now.map((x, i) => Math.abs(x - was[i]))); was = now; if (off < other / 2) half ??= t } }
+    assert.ok(other > .3, "that place has no colours of its own"); assert.ok(quick < .01, `${quick.toFixed(2)} of the water changes in one step`); assert.ok(half > 50 && half < 68, `half way at ${half}`); share().forEach((x, i) => assert.ok(Math.abs(x - song[i]) < .01, "the song has its colours back"))
   } finally { dispose() }
 })

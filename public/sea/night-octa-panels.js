@@ -68,7 +68,7 @@ void main(){
   vec3 N = normalize(vNormal);
   if(!gl_FrontFacing) N = -N;
   vec3 V = normalize(cameraPosition - vWorld);
-  float fres = pow(1. - max(dot(N, V), 0.), 3.);
+  float fres = pow(max(1. - max(dot(N, V), 0.),0.), 3.);
   vec3 R = reflect(-V, N);
   vec3 refl = sky(R);
   vec3 tint = gen < 0.5 ? vec3(.52, .64, 1.06)
@@ -128,7 +128,7 @@ varying vec3 vViewP;
 void main(){
   vec3 N = normalize(vViewN);
   vec3 V = normalize(-vViewP);
-  float fres = pow(1. - max(dot(N, V), 0.), 2.5);
+  float fres = pow(max(1. - max(dot(N, V), 0.),0.), 2.5);
   float up = clamp(normalize(vLocal).y * .5 + .5, 0., 1.);
   vec3 col = mix(vec3(.42, .05, .13), vec3(.95, .22, .26), up)
     * (.35 + .85 * uHeart) * (.55 + .75 * uOpen);

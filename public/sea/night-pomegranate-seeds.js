@@ -1,5 +1,7 @@
 // The seeds of the pomegranate and the shader words every part of it shares:
 // the five segments and how each is carried, the dusk, the walker's lamp.
+import {normals} from "./night-pieces.js"
+
 export const SEGMENTS = 5
 export const COMMON = `
 uniform float uT, uOpen, uGather, uBuild, uKick, uLow, uLevel, uCrownAmt, uLampAmt, uSeam, uReveal, uFly, uDrift;
@@ -18,17 +20,17 @@ vec3 dusk(vec3 d) {
   vec3 c = mix(vec3(.016, .078, .088), vec3(.003, .022, .038), smoothstep(.06, .46, h));
   c = mix(c, vec3(.088, .026, .046), (1.-smoothstep(-.17,.20, h)));
   c = mix(c, vec3(.012, .004, .012), (1.-smoothstep(-.42,-.08, h)));
-  c += vec3(.170, .052, .050) * pow(g, 70.);
-  c += vec3(.56, .235, .105) * pow(g, 700.);
+  c += vec3(.170, .052, .050) * pow(max(g,0.), 70.);
+  c += vec3(.56, .235, .105) * pow(max(g,0.), 700.);
   return c;
 }
 `
 
-export function addSeeds(THREE, o) {
+export function* addSeeds(THREE, o) {
   const {mat, add, resources, seeds} = o
-  const drop = (around, along) => {
+  const drop = function* (around, along) {
     const g = new THREE.SphereGeometry(1, around, along), p = g.attributes.position
-    for (let i = 0; i < p.count; i++) {
+    for (let i = 0; i < p.count; i++) { if (i % 128 === 127) yield "seeds"
       let x = p.getX(i), y = p.getY(i), z = p.getZ(i)
       const az = Math.atan2(z, x), six = Math.PI / 3
       const hex = Math.cos(six / 2) / Math.cos(((az % six) + six) % six - six / 2)
@@ -36,7 +38,7 @@ export function addSeeds(THREE, o) {
       const taper = (1 - .24 * top * top * (3 - 2 * top)) * (.86 + .14 * Math.cos(y * 1.9)) * press
       p.setXYZ(i, x * taper + .10 * y * y, y * 1.26, z * taper)
     }
-    g.computeVertexNormals()
+    yield* normals(THREE, g)
     // the seam of the ball must not show as an edge
     const n = g.attributes.normal, row = around + 1
     for (let j = 0; j <= along; j++) {
@@ -90,7 +92,7 @@ export function addSeeds(THREE, o) {
       vec3 ll = uLampPos - vWorld; float lampD = length(ll); ll /= max(lampD, .001);
       float crownAtt = exp(-crownD * .055) * uCrownAmt, lampAtt = exp(-lampD * .15) * uLampAmt;
       float transC = pow(max(dot(v, -lc), 0.), 2.5), transL = pow(max(dot(v, -ll), 0.), 3.);
-      float diffC = pow(.5 + .5 * dot(n, lc), 2.), diffL = pow(.5 + .5 * dot(n, ll), 2.);
+      float diffC = pow(abs(.5 + .5 * dot(n, lc)), 2.), diffL = pow(abs(.5 + .5 * dot(n, ll)), 2.);
 
       // the kernel, seen through the flesh: how near the bent ray passes to the axis
       vec3 a0 = vCenter - vAxis * vScale * .62, seg = vAxis * vScale * 1.30;
@@ -104,15 +106,15 @@ export function addSeeds(THREE, o) {
       vec3 wall = albedo * (.10 + .10 * uLevel);
       wall += albedo * vec3(1.15, .32, .30) * crownAtt * (transC * 1.5 + diffC * .35);
       wall += albedo * vec3(1.20, .55, .25) * lampAtt * (diffL * 1.25 + transL * .5);
-      float wave = pow(.5 + .5 * sin(vInfo.z * 11. - uT * .8 + vInfo.x * .9), 5.);                    // light runs slowly out along the rows
+      float wave = pow(max(.5 + .5 * sin(vInfo.z * 11. - uT * .8 + vInfo.x * .9),0.), 5.);                    // light runs slowly out along the rows
       wall += vec3(.85, .16, .07) * (kernel * .5 + .07) * wave * (.16 + .5 * uLow) * (1. - .6 * uGather) * (1. - .6 * uOpen);
       // opened: the evening comes in over the torn tips and runs along the rows
       vec3 lg = uHeart - vWorld; float gd = length(lg); lg /= max(gd, .001);
       float reach = exp(-max(gd - 28., 0.) * .038) * uOpen;
-      wall += albedo * vec3(3.1, .55, .62) * reach * (.22 + .95 * pow(.5 + .5 * dot(n, lg), 2.));
-      wall *= mix(.30, 1., pow(ndv, 1.35));
+      wall += albedo * vec3(3.1, .55, .62) * reach * (.22 + .95 * pow(abs(.5 + .5 * dot(n, lg)), 2.));
+      wall *= mix(.30, 1., pow(max(ndv,0.), 1.35));
       wall += vec3(.62, .44, .28) * kernel * ndv * (.02 + .34 * crownAtt * transC + .30 * lampAtt + reach * (.30 + .5 * uLow));
-      wall += vec3(1.6, .40, .07) * vSeam * uSeam * (.05 + .5 * pow(1. - ndv, 2.));
+      wall += vec3(1.6, .40, .07) * vSeam * uSeam * (.05 + .5 * pow(abs(1. - ndv), 2.));
       wall += vec3(1.7, 1.05, .50) * pow(max(dot(n, normalize(ll + v)), 0.), 90.) * lampAtt * (2. + 1.2 * uKick);
       wall += vec3(1.5, .80, .35) * pow(max(dot(n, normalize(lc + v)), 0.), 70.) * crownAtt * 1.1;
       wall += vec3(1.5, .86, .55) * pow(max(dot(n, normalize(lg + v)), 0.), 110.) * reach * .9;
@@ -129,25 +131,27 @@ export function addSeeds(THREE, o) {
         gem += vec3(.16, .005, .012) * (.25 + .75 * ndv) * .5;
         float pip = smoothstep(.16, .86, kernel);                 // a pale kernel with an edge, lit from the glow's side, and its light in the flesh
         gem += vec3(.60, .03, .035) * kernel * (.35 + .7 * uLow);
-        gem = mix(gem, vec3(1.20, .47, .25) * (.30 + .9 * uLow) * (.45 + .75 * pow(.5 + .5 * dot(n, normalize(uUp - v * .4)), 1.5)), pip * .86);
+        gem = mix(gem, vec3(1.20, .47, .25) * (.30 + .9 * uLow) * (.45 + .75 * pow(max(.5 + .5 * dot(n, normalize(uUp - v * .4)),0.), 1.5)), pip * .86);
         gem += vec3(1., .22, .12) * lampAtt * diffL * .35;
         gem *= mix(.07, 1., smoothstep(.06, .50, ndv));           // the dark rim
-        gem += dusk(reflect(-v, n)) * pow(1. - ndv, 4.) * .9;
+        gem += dusk(reflect(-v, n)) * pow(abs(1. - ndv), 4.) * .9;
         vec3 key = normalize(uUp * .75 + v * .85 - cross(uUp, uAxis) * .45);
         gem += vec3(1.9, 1.55, 1.3) * smoothstep(.985, .996, dot(n, normalize(key + v)));
         col = mix(wall, gem, vFree);
       }
       gl_FragColor = vec4(col, 1.);
     }`)
-  const put = (list, geometry, order) => {
+  const put = function* (list, geometry, order) {
     const g = new THREE.InstancedBufferGeometry(); g.index = geometry.index
     g.setAttribute("position", geometry.attributes.position); g.setAttribute("normal", geometry.attributes.normal)
-    for (const [name, n] of [["aHome", 4], ["aQuat", 4], ["aInfo", 4], ["aPush", 4], ["aGoal", 4], ["aSeg", 1]])
-      g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(s => s[name])), n))
+    for (const [name, n] of [["aHome", 4], ["aQuat", 4], ["aInfo", 4], ["aPush", 4], ["aGoal", 4], ["aSeg", 1]]) {
+      const a = new Float32Array(list.length * n)
+      for (let i = 0; i < list.length; i++) { for (let c = 0; c < n; c++) a[i * n + c] = list[i][name][c]; if (i % 128 === 127) yield "seeds" }
+      g.setAttribute(name, new THREE.InstancedBufferAttribute(a, n)); yield "seeds" }
     g.instanceCount = list.length
     add(g, material, order)
   }
   const close = seeds.filter(s => s.close), rest = seeds.filter(s => !s.close)
-  o.drop = drop(7, 4)                                            // small ones for the far fruits
-  put(rest, drop(10, 6), 2); put(close, drop(30, 18), 2)
+  o.drop = yield* drop(7, 4); yield "seeds"                                            // small ones for the far fruits
+  yield* put(rest, yield* drop(10, 6), 2); yield "seeds"; yield* put(close, yield* drop(30, 18), 2)
 }

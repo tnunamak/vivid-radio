@@ -66,7 +66,7 @@ void main(){
   float tongue=.5+.3*sin(ang*31.416+1.7*sin(ang*12.566)+1.)+.2*sin(ang*69.115+2.*sin(ang*18.85));
   float edge=smoothstep(front,front*.35,graze)*smoothstep(.07+.07*tongue,.24+.24*tongue,graze); if(edge<.004)discard; // 0 at the growing edge
   vec3 N=normalize(n); float flip=dot(N,rd)>0.?-1.:1.; N*=flip; vec3 V=-rd;
-  vec2 away=l/(length(l)+.4); float k=K(l),near=k*smoothstep(0.,1.,abs(uPress.x)); vec3 alb; float thin=.3,ao=1.; vec2 slope; vec3 extra=vec3(0.);
+  vec2 away=l/(length(l)+.4); float k=K(l),near=k*uPress.z; vec3 alb; float thin=.3,ao=1.; vec2 slope; vec3 extra=vec3(0.);
   { // a pile, combed by the wind of whatever comes near
     vec2 comb=normalize(vec2(1.,.35)+.9*vec2(sin(q.y*.10+sin(q.x*.05)),sin(q.x*.08+1.4*sin(q.y*.06)))+away*near*7.); vec2 s=vec2(dot(q,comb),dot(q,vec2(-comb.y,comb.x)));
     vec4 a=G(vec2(s.x*.035,s.y*.42)),b=G(vec2(s.x*.09+.3,s.y*1.3)); float strand=a.r*.6+b.r*.4; slope=vec2(-comb.y,comb.x)*(strand-.45)*1.5+comb*.35; ao=mix(.35,1.,smoothstep(.12,.62,strand));

@@ -5,14 +5,16 @@
 // between the seeds; on the release the whole fruit opens in five segments, each
 // a hillside of seeds, and stops in the air like a flower. Hundreds of seeds come
 // loose and hang in a blue-green and rose dusk where other fruits are the moons.
+import {share} from "./night-join.js"
 import {COMMON, SEGMENTS, addSeeds} from "./night-pomegranate-seeds.js"
 import {addRind, addCracks, addEvening} from "./night-pomegranate-fruit.js"
+import {normals} from "./night-pieces.js"
 export const about = {name: "pomegranate", says: "inside a cathedral pomegranate that opens like a flower on a dusk full of rubies"}
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), sat = x => clamp(Number.isFinite(x) ? x : 0, 0, 1)
 const lerp = (a, b, k) => a + (b - a) * k
 const sstep = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k) }
 
-export function create({THREE, quality, random, seed, width, height}) {
+export function* create({THREE, quality, random, seed, width, height}) {
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z)
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(57, width / Math.max(1, height), .3, 3000)
   const detail = clamp(quality && Number.isFinite(quality.detail) ? quality.detail : .7, .45, 1)
@@ -72,7 +74,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     for (let th0 = .05; th0 < 1.94; ring++) {
       const dia = (3.1 + 2.9 * sstep(.15, 1.95, th0)) / Math.sqrt(Math.max(.62, detail)), n = Math.max(1, Math.round(2 * Math.PI * R * Math.sin(th0) / dia))
       const offset = (ring % 2) * .5 + rnd() * .2
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < n; i++) { if (i % 16 === 15) yield "seeds"
         const phi = (i + offset + (rnd() - .5) * .30) / n * Math.PI * 2, th = th0 + (rnd() - .5) * .16 * dia / R
         at(th, phi, R + (rnd() - .5) * 2.8, pos)
         const turn = rnd() * Math.PI * 2, hash = rnd(), wide = rnd()
@@ -102,7 +104,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     hero = send(.045, .125, 74, SEAT_SIZE, true); if (hero) { hero.aGoal = [SEAT.x, SEAT.y, SEAT.z, SEAT_SIZE]; hero.aInfo[0] = .3; hero.aInfo[3] = 1 }
     for (const [x, y, far, size] of [[-.235, .40, 22, 1.45], [.235, .46, 26, 1.5], [.25, -.07, 32, 1.5], [-.25, -.05, 34, 1.5], [-.07, .49, 40, 1.9], [-.16, .07, 46, 1.9],
       [.19, .05, 42, 1.7], [-.33, .2, 24, 1.8], [.36, .25, 22, 1.8], [-.5, -.1, 24, 1.9], [.52, .05, 26, 1.9], [.05, .30, 66, 2.1]]) send(x, y, far, size, true)
-    for (let i = 0; i < 130; i++) {
+    for (let i = 0; i < 130; i++) { if (i % 16 === 15) yield "seeds"
       const deep = i / 130, far = 55 + 190 * Math.pow(deep, 1.3), a = rnd() * 6.283, r = Math.sqrt(rnd()) * (i % 3 ? .30 : .62)
       let x = Math.cos(a) * r * .8, y = .13 + Math.sin(a) * r * 1.15
       if (Math.hypot(x - .05, y - .16) < .10) y += y > .16 ? .12 : -.14                       // air round the lamplighter
@@ -112,8 +114,8 @@ export function create({THREE, quality, random, seed, width, height}) {
       send(x, y, far, 1.0 + rnd() * rnd() * 1.5, false)
     }
   }
-  addRind(THREE, {mat, add, at, edge, R})
-  addCracks(THREE, {mat, add, lines, O: C})
+  yield* addRind(THREE, {mat, add, at, edge, R}); yield "rind"
+  yield* addCracks(THREE, {mat, add, lines, O: C}); yield "cracks"
   // ---- chamber skins: curved membranes, cream, lit through; opened they lie along their segment ----
   const SKINS = [
     {x0: -9.5, x1: -2.4, y0: -8, y1: 33, z0: -4, z1: -56, w: 3.7, tone: .92, phase: 1.7},
@@ -129,14 +131,14 @@ export function create({THREE, quality, random, seed, width, height}) {
   const polar = p => { const d = p.clone().sub(C).normalize(), th = Math.acos(clamp(d.dot(AXIS), -1, 1)); return segmentOf(th, Math.atan2(d.dot(V), d.dot(U))) }
   {
     const pos = [], uvA = [], more = [], idx = [], p = V3(), ROWS = 46, COLS = 8
-    for (const sk of SKINS) {
+    for (const sk of SKINS) { yield "skins"
       const base = pos.length / 3; sk.seg = polar(skinPoint(sk, .5, 0, V3()))
-      for (let i = 0; i <= ROWS; i++) for (let j = 0; j <= COLS; j++) { const s = i / ROWS, a = j / COLS * 2 - 1; skinPoint(sk, s, a, p); pos.push(p.x, p.y, p.z); uvA.push(s, a); more.push(sk.seg, sk.tone) }
+      for (let i = 0; i <= ROWS; i++) { for (let j = 0; j <= COLS; j++) { const s = i / ROWS, a = j / COLS * 2 - 1; skinPoint(sk, s, a, p); pos.push(p.x, p.y, p.z); uvA.push(s, a); more.push(sk.seg, sk.tone) } if (i % 8 === 7) yield "skins" }
       for (let i = 0; i < ROWS; i++) for (let j = 0; j < COLS; j++) { const a = base + i * (COLS + 1) + j, b = a + COLS + 1; idx.push(a, b, a + 1, b, b + 1, a + 1) }
     }
     const g = new THREE.BufferGeometry()
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uvA, 2)); g.setAttribute("aMore", new THREE.Float32BufferAttribute(more, 2))
-    g.setIndex(idx); g.computeVertexNormals()
+    g.setIndex(idx); yield* normals(THREE, g); yield "skins"
     add(g, mat(COMMON + `
       attribute vec2 aMore; varying vec2 vUv; varying vec3 vWorld, vNorm; varying float vTone;
       void main() {
@@ -148,11 +150,11 @@ export function create({THREE, quality, random, seed, width, height}) {
         float crownAtt = exp(-length(vWorld - uCrownPos) * .040) * uCrownAmt, lampAtt = exp(-length(vWorld - uLampPos) * .125) * uLampAmt;
         float flood = uOpen * exp(-max(length(vWorld - uHeart) - 30., 0.) * .03);
         float through = .055 + .62 * crownAtt + .95 * lampAtt + .55 * flood + .10 * uKick * lampAtt + .05 * uLevel;
-        float veinA = pow(.5 + .5 * sin(vUv.x * 210. + sin(vUv.y * 8.) * 4. + vUv.y * 22.), 16.);
-        float veinB = pow(.5 + .5 * sin(vUv.x * 74. - vUv.y * 15. + sin(vUv.x * 31.) * 2.5), 20.);
+        float veinA = pow(max(.5 + .5 * sin(vUv.x * 210. + sin(vUv.y * 8.) * 4. + vUv.y * 22.),0.), 16.);
+        float veinB = pow(max(.5 + .5 * sin(vUv.x * 74. - vUv.y * 15. + sin(vUv.x * 31.) * 2.5),0.), 20.);
         float veins = clamp(veinA * .55 + veinB * .7 + exp(-abs(vUv.y) * 5.5) * .45, 0., 1.);
         vec3 cream = vec3(.60, .47, .30) * through * (1. - .34 * veins) + vec3(.34, .13, .03) * crownAtt * .8 + vec3(.42, .20, .05) * flood;
-        cream += vec3(.20, .10, .03) * pow(1. - abs(dot(n, v)), 2.5) * (crownAtt + lampAtt + flood);
+        cream += vec3(.20, .10, .03) * pow(abs(1. - abs(dot(n, v))), 2.5) * (crownAtt + lampAtt + flood);
         cream *= vTone * mix(.42, 1., smoothstep(-9., 17., vWorld.y)) * (1. - .26 * uGather);
         float rim = 1. - smoothstep(.70, .99, abs(vUv.y) + .07 * sin(vUv.x * 41. + vUv.y * 5.));
         float ends = smoothstep(0., .10, vUv.x) * (1. - smoothstep(.90, 1., vUv.x));
@@ -161,15 +163,16 @@ export function create({THREE, quality, random, seed, width, height}) {
   }
 
   if (hero) { const p = skinPoint(SKINS[1], .69, .5, V3()), d = p.clone().sub(C).normalize(); p.addScaledVector(d, 2.6).addScaledVector(UP, -1.6); hero.aHome = [p.x, p.y, p.z, 1.5]; hero.aSeg = [SKINS[1].seg] }
-  const sown = {mat, add, resources, seeds}; addSeeds(THREE, sown)
+  const sown = {mat, add, resources, seeds}; yield* addSeeds(THREE, sown); yield "seeds"
   const tilt = (x, y, z) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(RIGHT, UP1, V3().crossVectors(RIGHT, UP1))).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)))
-  const fruits = addEvening(THREE, {mat, add, scene, resources, drop: sown.drop, fruits: [
+  const fruits = yield* addEvening(THREE, {mat, add, scene, resources, drop: sown.drop, fruits: [
     {at: seen(-.065, .245, 900), size: 62, haze: .40, turn: tilt(.45, .3, .32), wide: 1, late: 1.6},
     {at: seen(.105, .33, 1250), size: 42, haze: .50, turn: tilt(.3, 1.1, -.45), wide: 0, late: 0},
     {at: seen(.135, .075, 1300), size: 30, haze: .58, turn: tilt(.5, 2., -.2), wide: 1, late: 4.5},
     {at: seen(-.16, .07, 1300), size: 24, haze: .66, turn: tilt(.2, .7, .5), wide: 0, late: 0},
     {at: seen(.02, .43, 1300), size: 20, haze: .70, turn: tilt(.4, 2.2, .1), wide: 0, late: 0}]})
 
+  yield "evening"
   // ---- drops of light between the seeds ----
   {
     const n = 170, p = new Float32Array(n * 3), h = new Float32Array(n)
@@ -179,7 +182,7 @@ export function create({THREE, quality, random, seed, width, height}) {
       void main() { float k = smoothstep(.15 + aHash * .4, .6 + aHash * .4, uFly); vec3 w = mix(uHeart, position + (position - uHeart) * uDrift * .5, k);
         w += vec3(sin(uT * .3 + aHash * 50.), sin(uT * .4 + aHash * 90.), cos(uT * .26 + aHash * 70.)) * .8;
         vec4 e = viewMatrix * vec4(w, 1.); gl_Position = projectionMatrix * e; gl_PointSize = clamp(uTall * .28 / -e.z, 1.6, 9.) * (.6 + .8 * aHash);
-        vA = k * (.35 + .65 * pow(.5 + .5 * sin(uT * (.8 + aHash) + aHash * 30.), 2.)); }`,
+        vA = k * (.35 + .65 * pow(abs(.5 + .5 * sin(uT * (.8 + aHash) + aHash * 30.)), 2.)); }`,
     `varying float vA; void main() { float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vec3(1.7, .95, .5) * pow(max(1. - d, 0.), 2.) * vA, 1.); }`,
     {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, {uTall: {value: height}}))
     dots.frustumCulled = false; dots.renderOrder = 6; scene.add(dots); resources.push(g); u.uTall = dots.material.uniforms.uTall
@@ -200,7 +203,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     void main() {
       vec3 n = normalize(vNorm), v = normalize(cameraPosition - vWorld), l = normalize(uLampPos - vWorld);
       vec3 col = vec3(.010, .007, .012) + vec3(.80, .46, .22) * pow(max(.25 + .75 * dot(n, l), 0.), 1.5) * .55 * uLampAmt;
-      col += vec3(.5, .22, .13) * pow(1. - abs(dot(n, v)), 2.5) * (.25 + .6 * uOpen);
+      col += vec3(.5, .22, .13) * pow(abs(1. - abs(dot(n, v))), 2.5) * (.25 + .6 * uOpen);
       gl_FragColor = vec4(col, 1.); }`)
   const part = (g, x, y, z, rx, rz, m) => { const o = new THREE.Mesh(g, m || cloth); o.position.set(x, y, z); o.rotation.set(rx || 0, 0, rz || 0); o.frustumCulled = false; o.renderOrder = 5; walker.add(o); resources.push(g); return o }
   const legA = part(new THREE.CylinderGeometry(.10, .08, .9, 7), -.14, .45, 0), legB = part(new THREE.CylinderGeometry(.10, .08, .9, 7), .14, .45, 0)
@@ -209,6 +212,8 @@ export function create({THREE, quality, random, seed, width, height}) {
   part(new THREE.CylinderGeometry(.06, .06, .72, 6), .36, 1.72, .08, 0, -1.25); part(new THREE.CylinderGeometry(.028, .028, 2.9, 6), .68, 1.5, .1, 0, -.06)
   const lamp = part(new THREE.SphereGeometry(.19, 12, 9), .98, 2.62, .1, 0, 0, mat(`void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, COMMON + `void main() { gl_FragColor = vec4(vec3(3.4, 2.0, .75) * uLampAmt, 1.); }`))
 
+  // One shader for the glows and the dust, one for somebody and the lamp: most phones stop for every one
+  const glows = new Set(); scene.traverse(o => { if (o.material?.blending === THREE.AdditiveBlending && o.material.side === THREE.FrontSide) glows.add(o.material) }); yield "small things"; share([...glows]); share([cloth, lamp.material]); yield "small things"
   // ---- the song drives forces, not pixels ----
   const spokes = list((_, k) => (edge(k, .8) + edge(k + 1, .8)) / 2), axes = [], outs = []
   const WIDE = [], twistQ = new THREE.Quaternion(), turnQ = new THREE.Quaternion()

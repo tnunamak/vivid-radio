@@ -17,7 +17,7 @@ float h(vec2 p,vec2 n){ p=mod(p,n); return fract(sin(dot(p,vec2(127.1,311.7)))*4
 float no(vec2 p,vec2 n){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i,n),h(i+vec2(1,0),n),f.x),mix(h(i+vec2(0,1),n),h(i+vec2(1,1),n),f.x),f.y); }
 float fb(vec2 p,vec2 n){ float s=0.,a=.5; for(int i=0;i<5;i++){ s+=a*no(p,n); p=p*2.+vec2(0.); n*=2.; a*=.5; } return s; }
 void main(){ vec2 w=v+vec2(.05*(fb(v*vec2(4.,8.),vec2(4.,8.))-.5),0.);
-  float c=1.-abs(2.*fb(w*vec2(22.,9.),vec2(22.,9.))-1.); c=pow(c,3.); float c2=1.-abs(2.*no(w*vec2(64.,24.),vec2(64.,24.))-1.);
+  float c=1.-abs(2.*fb(w*vec2(22.,9.),vec2(22.,9.))-1.); c=pow(max(c,0.),3.); float c2=1.-abs(2.*no(w*vec2(64.,24.),vec2(64.,24.))-1.);
   float ring=0., bump=0.; for(int i=0;i<4;i++){ float f=float(i); vec2 at=vec2(fract(.19+f*.377),fract(.13+f*.27)), d=v-at; d-=floor(d+.5); d*=vec2(11.,22.); float r=length(d*vec2(1.,.62))+.5*(fb(v*vec2(12.,24.),vec2(12.,24.))-.5); float s=.95+.5*h(vec2(f,3.),vec2(99.));
     float k=1.-smoothstep(s,s*2.6,r); ring=max(ring,k*(.5+.5*sin(r*10.))); bump=max(bump,1.-smoothstep(s*.25,s*.75,r)); }
   gl_FragColor=vec4(clamp(c*.75+.25*c2*c2,0.,1.),fb(v*vec2(6.,12.),vec2(6.,12.)),ring,bump); }`
@@ -39,7 +39,7 @@ void main(){
   bool stray=cls<.5&&rnd<.14, hero=cls<.5&&rnd<.56;
   float yT=yr+(rn2-.5)*(2.6+1.3*abs(sp))-.35*sp+.30*q0+.5*sin(phase0*3.+uTime*.3), rT=4.6+.17*(yr+11.)+.10*max(0.,q0-3.)+(sp+.5)*3.0+.3*sin(uTime*.5+rnd*40.);
   if(stray){ rT=11.+55.*rnd; yT=y*.62+4.+.30*q0; } if(hero&&!stray){ rT+=.8; yT+=(rn2-.5)*2.2; } if(cls>.5&&cls<1.5){ float o2=rnd*rnd; rT+=-.6+o2*17.; yT+=(rn2-.5)*(1.+7.*o2)+o2*3.; }
-  if(cls>1.5){ float out1=pow(rnd,1.6); rT+=.5+out1*24.; yT+=(rn2-.5)*(1.5+5.*out1)+out1*4.; }
+  if(cls>1.5){ float out1=pow(max(rnd,0.),1.6); rT+=.5+out1*24.; yT+=(rn2-.5)*(1.5+5.*out1)+out1*4.; }
   // gold near the light, then crimson, then violet; here and there a green one
   float tint=sp+(h1(rnd*23.)-.5)*.42+(cls>1.5?.25+.5*rnd:cls>.5?.75*rnd*rnd:0.); kind=tint<-.12?1.:tint<.62?0.:2.; if(h1(rnd*57.)<.045) kind=3.; if(stray) kind=h1(rnd*77.)<.5?0.:h1(rnd*77.)<.75?2.:3.;
   float spin=(.17+.05*(rn2-.5))*(stray?.6:1.)*q0;
@@ -84,7 +84,7 @@ void main(){ float rnd=floor(vLife.z*1024.+.5)/1024., o=vLife.x, a=vUv.x, b=vUv.
   vec3 c=vec3(0.);
   if(o<.999){ float lip=ease(.0,.5,(sh-a)*1.), top=1.-.66*ease(-.25,.95,b), worn=(1.-ease(.03,.22,sh-a))*(1.-ease(-.2,.4,b)); vec3 cb=barkTone(t,rnd); cb*=.80+.20*sin(a*19.+b*3.+rnd*40.+t.g*9.); cb*=mix(1.,.55,1.-ease(.0,.10,a)); float dusty=step(.62,h1(rnd*71.)), in2=sh-a; cb*=1.-.42*dusty*(1.-ease(.03,.09,abs(in2-.26-.05*sin(b*17.+a*6.))))*(1.-ease(.1,.6,b)); cb*=1.-.25*dusty*(1.-ease(.02,.06,abs(in2-.44-.06*sin(b*11.))))*(1.-ease(.1,.6,b));
     cb+=vec3(.10,.10,.10)*worn*(.5+1.6*dusty*(.6+.4*sin(b*46.+a*30.)));
-    c=barkLit(cb,N,vP,top*(.55+.45*lip)*(.30+.70*vMore.z)); c+=vec3(.9,.10,.06)*.35*vMore.y*ease(.4,1.,a); c+=vec3(1.,.40,.10)*(.10*uBuild+.46*uGather)*(ease(.55,1.05,b)*(.15+1.2*t.r)+.5*pow(t.r,3.))*exp(-.018*pow(vP.y-uLampAt.y,2.)); }
+    c=barkLit(cb,N,vP,top*(.55+.45*lip)*(.30+.70*vMore.z)); c+=vec3(.9,.10,.06)*.35*vMore.y*ease(.4,1.,a); c+=vec3(1.,.40,.10)*(.10*uBuild+.46*uGather)*(ease(.55,1.05,b)*(.15+1.2*t.r)+.5*pow(max(t.r,0.),3.))*exp(-.018*pow(abs(vP.y-uLampAt.y),2.)); }
   if(o>.001){ vec3 w=texture2D(uWing,at).rgb; if(vUv.w>.5) w=mix(vec3(.10,.035,.03),vec3(.55,.30,.16),ease(.2,1.,b)*(1.-a)); float r=length(vP.xz);
     float glow=uBare*1.9*exp(-max(0.,r-3.5)*.16), moon=max(0.,dot(N,uMoon)), toward=max(0.,dot(N,normalize(vec3(-vP.x,0.,-vP.z))));
     vec3 Vw=normalize(uEyeAt-vP); float facing=abs(dot(N,Vw)), sheen=pow(max(0.,dot(reflect(-Vw,N),normalize(vec3(-vP.x,2.,-vP.z)))),6.); w*=(.50+.75*h1(rnd*19.))*(.45+.75*facing); w*=mix(1.15,.55,ease(.55,1.,a))*mix(.62,1.,ease(.0,.22,a)); vec3 lit=w*(.16+.08*uLevel+vec3(1.,.74,.50)*glow*(.30+.95*toward)+vec3(.5,.72,.9)*.34*moon)+w*w*glow*.75*(1.-toward)+vec3(1.,.74,.45)*sheen*glow*.16; lit*=1.+.9*ease(.1,.45,o)*(1.-ease(.5,.98,o));
@@ -97,13 +97,13 @@ void main(){ float th=position.x, y=position.y, A=th+K*uSink, B=y+uSink, r=rad(A
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
 export const SKIN_F = COMMON + LIGHT + `varying vec3 vP, vN; varying vec2 vB, vS;
 void main(){ vec4 t=texture2D(uBark,vB); float gone=ease(.15,.75,uFly-late(vS.x,vS.y)), back=ease(.80,1.,uBack); if(t.g*.7+t.a*.1+.15<gone*(1.-back)) discard;
-  vec3 c=barkLit(barkTone(t,.37)*.35,normalize(vN),vP,.6); c+=vec3(1.,.46,.13)*(.10*uBuild+.55*uGather)*pow(t.r,2.)*(.4+.6*exp(-.02*pow(vS.y-uLampAt.y,2.))); gl_FragColor=vec4(c,1.); }`
+  vec3 c=barkLit(barkTone(t,.37)*.35,normalize(vN),vP,.6); c+=vec3(1.,.46,.13)*(.10*uBuild+.55*uGather)*pow(abs(t.r),2.)*(.4+.6*exp(-.02*pow(abs(vS.y-uLampAt.y),2.))); gl_FragColor=vec4(c,1.); }`
 
 export const SKY_V = `varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,.9999,1.); }`
 export const SKY_F = COMMON + LIGHT + `uniform vec2 uView; uniform vec3 uAim; varying vec2 v;
 void main(){ vec3 d=normalize(vec3(v.x*uView.x,v.y*uView.y,-1.)); float el=asin(d.y)+uAim.x, x=v.x*uView.x;
   vec4 a=texture2D(uBark,vec2(x*.22+uTime*.0012,el*.16+.3)), b=texture2D(uBark,vec2(x*.5-uTime*.002,el*.42+.1)); float cl=a.g*.65+b.g*.35;
-  vec3 c=mix(vec3(.006,.012,.018),vec3(.018,.046,.062),ease(-.3,.9,el)); c+=vec3(.11,.20,.23)*ease(.42,.72,cl)*(.30+.9*exp(-pow((x-.55)/.5,2.)))*ease(-.2,.5,el);
+  vec3 c=mix(vec3(.006,.012,.018),vec3(.018,.046,.062),ease(-.3,.9,el)); c+=vec3(.11,.20,.23)*ease(.42,.72,cl)*(.30+.9*exp(-pow(abs((x-.55)/.5),2.)))*ease(-.2,.5,el);
   float aw=x-uAim.z; c*=1.-.25*uBare; c+=uBare*(vec3(.046,.011,.034)*exp(-aw*aw*9.)+vec3(.105,.034,.016)*exp(-aw*aw*60.))*(.35+1.1*cl)*ease(-.45,.35,el)*(1.-.55*ease(.35,.95,el)); gl_FragColor=vec4(c,1.); }`
 
 export const GLOW_V = `uniform vec3 uAt; uniform vec2 uBig; varying vec2 v; void main(){ v=position.xy; vec4 p=viewMatrix*vec4(uAt,1.); p.xy+=position.xy*uBig; p.z+=.5; gl_Position=projectionMatrix*p; }`

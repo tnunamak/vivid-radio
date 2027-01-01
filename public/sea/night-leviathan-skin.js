@@ -49,7 +49,7 @@ vec3 eyeball(vec3 o,vec3 d,float u,float v,out float gloss){
  float collar=ragged+.17+.05*(f1.x-.5)*2.;
  vec3 gold=vec3(.56,.185,.018),moss=vec3(.120,.135,.030),deep=vec3(.014,.050,.046);
  vec3 c=mix(gold,moss,ss(collar-.02,collar+.17,r+.16*(fib-.5)));c=mix(c,deep,ss(.66,.95,r+.12*(f1.x-.5)));
- c*=.05+3.4*pow(fib,3.8)*(.22+.98*crypt);c+=gold*.55*exp(-sq((r-collar)/.030))*(.3+fib);
+ c*=.05+3.4*pow(max(fib,0.),3.8)*(.22+.98*crypt);c+=gold*.55*exp(-sq((r-collar)/.030))*(.3+fib);
  c*=.62+.75*clamp(.5+.55*dot(i,vec2(.35,-.75)),0.,1.);                             // light gathers opposite to where it enters
  c*=1.-.90*ss(.84,1.02,r);
  vec3 white=mix(vec3(.050,.040,.046),vec3(.028,.050,.052),f1.x)*(.6+.6*f2.x);c=mix(c,white,ss(.97,1.06,r));
@@ -92,7 +92,7 @@ void main(){
   c+=vec3(2.6,1.15,.34)*on*(ss(fw*1.5,fw*.4,d)*min(1.,.11*.11/(fw*fw)*2.6)+.055*exp(-d*d*7.))*(.45+.7*fract(id*17.)+.5*uBeat*step(.75,id));}
  if(face&&uOpen>.001){float hi=upper(e.x),lo=low(e.x),aa=fwidth(e.y)*1.2+.004;float in1=ss(-aa,aa,hi-e.y)*ss(-aa,aa,e.y-lo)*step(abs(e.x),A);
   float rim=ss(.20,.06,e.y-hi)*step(hi,e.y)+ss(.17,.05,lo-e.y)*step(e.y,lo);rim*=uOpen*step(abs(e.x),A+.1);
-  c=mix(c,vec3(.018,.026,.030)+vec3(.12,.050,.045)*pow(.5+.5*a2.x,5.),rim*.8);
+  c=mix(c,vec3(.018,.026,.030)+vec3(.12,.050,.045)*pow(max(.5+.5*a2.x,0.),5.),rim*.8);
   if(in1>0.){float gl;vec3 o=uCam;vec3 ep=vec3(e,vP.z-uE.z);vec3 b=eyeball(o,normalize(ep-o),e.x,e.y,gl);b+=vec3(1.25,.92,.86)*gl;
    b+=vec3(.50,.22,.17)*ss(.06,.015,e.y-lo)*ss(.35,.8,a2.w)*ss(.3,.7,a1.w+.15);c=mix(c,b,in1);}}
  c=far(c,vW,dist);c=mix(c,vec3(.060,.030,.100),uMist*ss(.1,-1.05,vC.x/vC.y)*.80);
@@ -114,7 +114,7 @@ export const LASH_FRAG = `varying vec3 vW;varying float vA,vL;void main(){gl_Fra
 export const WING_VERT = BEND + PUT + `
 uniform float uSide,uPair,uFold,uFlap;varying vec3 vN;varying vec3 vS;varying float vC;
 vec3 wing(float a,float v){
- float span=mix(86.,44.,uPair)*mix(.05,1.,uFold),chord=mix(66.,52.,uPair)*pow(max(0.,1.-pow(v,1.35)),.90);
+ float span=mix(86.,44.,uPair)*mix(.05,1.,uFold),chord=mix(66.,52.,uPair)*pow(max(0.,1.-pow(max(v,0.),1.35)),.90);
  float lead=mix(-20.,25.,uPair)+mix(-3.,2.,uPair)*sin(v*2.4)+mix(60.,50.,uPair)*v*v*mix(.35,1.,uFold);
  float edge=ss(.55,1.,a)*(.6*sin(v*19.+uPair)+.35*sin(v*43.))*(.5+.5*uFold)*(1.-v);
  float x=lead+a*chord+edge;
@@ -136,7 +136,7 @@ void main(){
  float side=a>.2?v*(13.+5.*v)-m*(5.6-2.*v)+wob:v*(13.+5.*v)+m*9.+wob;float own=.45+.55*fract(sin(floor(side+.5)*12.7+uPair)*43.7);float s1=line(side,.050*(1.05-.95*min(1.,abs(m)*1.2)));
  float s2=ss(.70,.92,t2.x)*.40,s3=ss(.72,.92,texture2D(uRock,vec2(a*6.1,v*9.)).x)*.22;
  float veins=clamp(mid*.85+s1*.62*own+s2*.8+s3,0.,1.);
- float along1=clamp(dot(-V,S),0.,1.);float through=.50+.50*pow(along1,5.)+.75*exp(-sq((a-.62)/.42))*ss(.15,.45,v)*ss(1.,.5,v);
+ float along1=clamp(dot(-V,S),0.,1.);float through=.50+.50*pow(max(along1,0.),5.)+.75*exp(-sq((a-.62)/.42))*ss(.15,.45,v)*ss(1.,.5,v);
  float thin=ss(.0,.35,v)*.65+.35;vec3 warm=mix(vec3(.50,.075,.045),vec3(1.05,.34,.055),ss(.08,.55,v+.35*(t.w-.5)));warm=mix(warm,vec3(.62,.13,.17),clamp(ss(.60,1.,v)*.8+.6*ss(.72,1.,a),0.,1.));
  vec3 c=warm*through*thin*(.45+.75*t.w)*(1.-.74*veins)*uGlow*.80+vec3(.030,.022,.055);
  c+=vec3(1.,.36,.16)*(.34*exp(-sq((a-.99)/.014))+.42*exp(-sq(a/.013)))*uGlow;

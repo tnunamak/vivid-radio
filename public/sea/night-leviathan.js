@@ -2,6 +2,7 @@
 // The cliff breathes. On the release its lid lifts: an old, kind eye, as high as a house, with the whole sunset in it, finds us. Then the eye draws back, and the hill
 // spreads two pairs of wings the sun shines through, and carries its woods and lamps away. The shape is in night-leviathan-body.js, the light in -skin.js and -air.js.
 import {EYE_X, EYE_Y, bake, bodyGeometry, grid, ground, houses, many, pathZ, skin, treePicture, underAt, widthAt, woods} from "./night-leviathan-body.js"
+import {share} from "./night-join.js"
 import * as K from "./night-leviathan-skin.js"
 import {MIST_FRAG, MIST_VERT, PUFF_FRAG, PUFF_VERT, SKY_FRAG, SKY_VERT, bakeMaterial} from "./night-leviathan-air.js"
 export const about = {name: "leviathan", says: "the wooded island in the dusk is alive: it opens an old kind eye, then spreads its wings and carries its lit windows away"}
@@ -9,34 +10,36 @@ const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a
 const TAN = Math.tan(24 * Math.PI / 180)
 // Plain arithmetic for all shaders: a power of a negative number, or a step from high to low, is left open by the language, and real chips answer with nothing at all.
 const SUMS = "float sq(float x){return x*x;}float six(float x){x*=x;return x*x*x;}float ss(float a,float b,float x){x=clamp((x-a)/(b-a),0.,1.);return x*x*(3.-2.*x);}\n"
-export function create({THREE, renderer, quality, random, seed, width, height}) {
+export function* create({THREE, renderer, quality, random, seed, width, height, kept}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(48, width / Math.max(1, height), .5, 4000), being = new THREE.Group(), detail = sat(quality?.detail ?? .7)
   being.rotation.order = "YXZ"; scene.add(being)
-  const plane = () => new THREE.PlaneGeometry(2, 2), pictures = [0, 1, 2].map(k => bake(THREE, renderer, plane(), bakeMaterial(THREE, k, seed), 512, 512, true)), trees = treePicture(THREE, renderer, random), E = V3(EYE_X, EYE_Y, skin(EYE_X, Math.asin(EYE_Y / 8.2))[2])
+  const plane = () => new THREE.PlaneGeometry(2, 2), pictures = [], stamp = bakeMaterial(THREE, seed); for (const k of [0, 1, 2]) { stamp.uniforms.uKind.value = k; pictures.push(yield* bake(THREE, renderer, plane(), stamp, 512, 512, true, kept)) } stamp.dispose(); const trees = yield* treePicture(THREE, renderer, random, kept), E = V3(EYE_X, EYE_Y, skin(EYE_X, Math.asin(EYE_Y / 8.2))[2])
   const v = value => ({value}), u = {uT: v(0), uBreath: v(0), uSwim: v(0), uPhase: v(0), uFly: v(0), uWind: v(0), uDrift: v(seed % 83 * .037), uTurn: v(new THREE.Matrix3()), uRock: v(pictures[0].texture), uStones: v(pictures[1].texture), uCloud: v(pictures[2].texture), uTrees: v(trees.texture), uBeat: v(0), uMist: v(0), uOpen: v(0), uPupil: v(.5), uGaze: v(new THREE.Vector2()), uE: v(E), uCam: v(V3()), uFold: v(0), uFlap: v(0), uGlow: v(1), uLamp: v(V3()), uUp: v(V3(0, 1, 0)), uFall: v(-1), uPour: v(0)}
   const made = [], add = (geometry, vertexShader, fragmentShader, order, {more = {}, parent = being, ...extra} = {}) => { const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({uniforms: {...u, ...more}, vertexShader: SUMS + vertexShader, fragmentShader: SUMS + fragmentShader, toneMapped: false, ...extra})); m.frustumCulled = false; m.renderOrder = order; parent.add(m); made.push(m); return m }
   const veil = {transparent: true, depthWrite: false}, both = {side: THREE.DoubleSide}, unit = () => { const g = new THREE.PlaneGeometry(1, 1); g.translate(.5, .5, 0); return g }, free = {parent: scene}
   const between = (a, b) => a + (b - a) * random()
   add(new THREE.SphereGeometry(1, 24, 16), SKY_VERT, SKY_FRAG, 5, {...free, side: THREE.BackSide, depthWrite: false})
-  add(bodyGeometry(THREE, detail), K.BODY_VERT, K.BODY_FRAG, 0)
+  yield "sky"; add(yield* bodyGeometry(THREE, detail), K.BODY_VERT, K.BODY_FRAG, 0)
   const wing = (side, pair, order) => add(grid(THREE, 22, 40), K.WING_VERT, K.WING_FRAG, order, {...both, transparent: true, more: {uSide: v(side), uPair: v(pair)}})
   wing(-1, 0, 7); wing(-1, 1, 8)
-  const village = houses(THREE); add(village.geometry, K.HOUSE_VERT, K.HOUSE_FRAG, 1, both)
-  add(many(THREE, unit(), woods(random, Math.round(190 + 130 * detail)), {aAt: 3, aTree: 3}), K.TREE_VERT, K.TREE_FRAG, 10, veil)
+  yield "wings"; const village = houses(THREE); yield "houses"; add(village.geometry, K.HOUSE_VERT, K.HOUSE_FRAG, 1, both)
+  add(many(THREE, unit(), yield* woods(random, Math.round(190 + 130 * detail)), {aAt: 3, aTree: 3}), K.TREE_VERT, K.TREE_FRAG, 10, veil)
   // what hangs: roots, five falls of water, and smoke over the chimneys
-  const hang = []; for (let i = 0; i < 150; i++) { const x = between(-38, 72), z = between(-.8, .8) * widthAt(x), y = -underAt(x) * Math.sqrt(Math.max(.05, 1 - (z / widthAt(x)) ** 2)) * .86; hang.push([x, y, z, between(3, 15) * random() ** .6 * (x < -16 ? .45 : 1 - Math.max(0, x - 30) / 70), between(.06, .30), 0, random()]) }
+  yield "trees"; const hang = []; for (let i = 0; i < 150; i++) { const x = between(-38, 72), z = between(-.8, .8) * widthAt(x), y = -underAt(x) * Math.sqrt(Math.max(.05, 1 - (z / widthAt(x)) ** 2)) * .86; hang.push([x, y, z, between(3, 15) * random() ** .6 * (x < -16 ? .45 : 1 - Math.max(0, x - 30) / 70), between(.06, .30), 0, random()]) }
   for (const [x, l] of [[-12.5, 25], [3, 34], [6.2, 22], [27, 29], [45, 20]]) hang.push([x, -2.2, widthAt(x) * 1.02, l, between(.55, 1.15), 1, random()])
   for (const [x, y, z, s, id] of village.smoke) hang.push([x, y, z, 8.5 * s, .62 * s, 2, id * .17])
   add(many(THREE, grid(THREE, 14, 1), hang, {aAt: 3, aHang: 4}), K.HANG_VERT, K.HANG_FRAG, 11, {...veil, ...both})
   add(many(THREE, plane(), [...village.glow.map(g => [g[0], g[1], g[2], g[3] * 1.9, g[4] * 1.25, g[5]]), [0, 0, 0, 1.5, 1.5, 9]], {aAt: 3, aGlow: 3}), K.GLOW_VERT, K.GLOW_FRAG, 14, {...veil, blending: THREE.AdditiveBlending})
-  const lashes = []; for (let i = 0; i < 46; i++) { const top = i < 25, n = top ? 25 : 21, at = mix(-3.45, 3.45, (top ? i : i - 25) / (n - 1)) + between(-.07, .07), row = [at, top ? between(.85, 1.55) : between(.45, 1.05), between(-.16, .16), top ? 1 : 0]; lashes.push([...row, 0, 0, 0, 0]); for (let k = 0; k < (top ? 3 : 4); k++) lashes.push([...row, between(.28, .78), (k % 2 ? 1 : -1) * between(.45, .85), between(.20, .42), random()]) }
+  yield "falls"; const lashes = []; for (let i = 0; i < 46; i++) { const top = i < 25, n = top ? 25 : 21, at = mix(-3.45, 3.45, (top ? i : i - 25) / (n - 1)) + between(-.07, .07), row = [at, top ? between(.85, 1.55) : between(.45, 1.05), between(-.16, .16), top ? 1 : 0]; lashes.push([...row, 0, 0, 0, 0]); for (let k = 0; k < (top ? 3 : 4); k++) lashes.push([...row, between(.28, .78), (k % 2 ? 1 : -1) * between(.45, .85), between(.20, .42), random()]) }
   const lash = add(many(THREE, grid(THREE, 7, 1), lashes, {aLash: 4, aTwig: 4}), K.LASH_VERT, K.LASH_FRAG, 12, {...veil, ...both})
   const fall = add(many(THREE, plane(), Array.from({length: 84}, (_, i) => [between(-3.3, 3.3), between(0, 1.0) + (i % 5 === 0 ? 1.1 * random() : 0), random(), i % 3 ? 0 : 1]), {aDrop: 4}), K.DROP_VERT, K.DROP_FRAG, 13, veil)
   wing(1, 0, 15); wing(1, 1, 16)
-  const mist = []; for (let i = 0; i < 18; i++) { const x = between(-22, 66); mist.push([x, -underAt(x) - between(-1, 7), between(-6, 12), between(9, 20), 0, random(), 0]) } for (let i = 0; i < 20; i++) { const s = i % 2 ? 1 : -1, k = random(); mist.push([mix(24, 30, k), -2, s * mix(16, 62, k), between(6, 13), 0, random(), 1]) }
+  yield "lashes"; const mist = []; for (let i = 0; i < 18; i++) { const x = between(-22, 66); mist.push([x, -underAt(x) - between(-1, 7), between(-6, 12), between(9, 20), 0, random(), 0]) } for (let i = 0; i < 20; i++) { const s = i % 2 ? 1 : -1, k = random(); mist.push([mix(24, 30, k), -2, s * mix(16, 62, k), between(6, 13), 0, random(), 1]) }
   add(many(THREE, plane(), mist, {aAt: 3, aMist: 4}), MIST_VERT, MIST_FRAG, 17, veil)
   const puffs = [[-120, -70, -260, 190, 60, .8], [150, -48, -230, 170, 52, .7], [-20, -120, -160, 210, 62, .4], [120, 86, -300, 150, 30, .9], [-130, 60, -340, 140, 26, 1], [-95, -96, 30, 120, 40, .18], [95, -110, 60, 130, 44, .15], [0, -150, 90, 150, 46, .05], [-70, -60, 190, 60, 20, .12], [80, -72, 210, 64, 20, .1]].map(([x, y, z, w, h, l]) => [x + between(-20, 20), y + between(-6, 6), z, w, h, random(), l]).sort((a, b) => a[2] - b[2])
   add(many(THREE, plane(), puffs, {aAt: 3, aPuff: 4}), PUFF_VERT, PUFF_FRAG, 6, {...free, ...veil})
+  // Two shaders for the six small things of these: most phones stop for every one
+  const of = (...texts) => texts.map(f => made.find(m => m.material.fragmentShader === SUMS + f).material); yield "small things"; share(of(K.GLOW_FRAG, K.DROP_FRAG, MIST_FRAG, PUFF_FRAG)); share(of(K.HANG_FRAG, K.LASH_FRAG)); yield "small things"
   // the way we go
   const at = V3(), to = V3(), eyeNow = V3(), body = V3(), dir = V3(), tmp = V3(), inverse = new THREE.Matrix4(), MIDDLE = V3(20, 1, 0), HOME = V3(-12, 4.5, 5)
   let clock = 0, k = 0, drift = 0, age = -1, was = false, beat = 0, breath = 0, flap = 0, swim = 0, walk = 3, way = 1, low = 0, wide = 1, tide = 0, calm = 0

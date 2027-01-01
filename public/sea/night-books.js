@@ -6,10 +6,10 @@ import {createReader} from "./night-books-reader.js"
 import {createShelves} from "./night-books-shelves.js"
 export const about = {name: "books", says: "a library canyon whose books rise as birds into a gold sky"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, ease = x => { x = sat(x); return x * x * (3 - 2 * x) }
-export function create({THREE, quality, random, seed, width, height}) {
+export function* create({THREE, quality, random, seed, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), .2, 400), n = (v = 0) => ({value: v})
   const u = {uT: n(), uF: n(), uOpen: n(), uRest: n(), uLamp: n(1), uReach: n(), uKick: n(), uStir: n(), uSeed: n(seed % 89), uFront: n(-40), uEye: {value: new THREE.Vector3()}}
-  const shelves = createShelves({THREE, scene, u, random}), reader = createReader({THREE, scene, u}), flock = createFlock({THREE, scene, u, quality, random}), NONE = {}
+  const shelves = yield* createShelves({THREE, scene, u, random}), reader = yield* createReader({THREE, scene, u}), flock = yield* createFlock({THREE, scene, u, quality, random}), NONE = {}
   let time = 0, F = 0, flown = false, was = false, full = false, resting = false, rest = 0, open = 0, low = 0, build = 0, kick = 0, lamp = 1, first = 0, rise = 0, speed = 0, walk = 0
   return {scene, eye, step({dt, music}) {
     dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); time += dt

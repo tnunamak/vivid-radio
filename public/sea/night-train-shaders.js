@@ -32,7 +32,7 @@ void main(){
   float off = length(vP.xz - uHead.xz), run = sin(off * .95 - uT * 5.2) * exp(-off * .030) * uRun * 1.5;
   float sz = (a * .050 + b * .034 * far + c * .02) * (.7 + .8 * uLow) + run * .016, sx = (b - a) * .022;
   vec3 R = reflect(V, normalize(vec3(-sx * far, 1., -sz * far))); R.y = abs(R.y) + .002;
-  float graze = clamp(1. + V.y, 0., 1.), mirror = .10 + .86 * pow(graze, 6.5);
+  float graze = clamp(1. + V.y, 0., 1.), mirror = .10 + .86 * pow(max(graze,0.), 6.5);
   vec2 uv = vC.xy / vC.w * .5 + .5; float below = clamp(-V.y * 2.4, 0., 1.);
   vec2 shake = vec2(sx * .16 + run * .002, sz * (.16 + .55 * below));
   vec4 near = texture2D(uMirror, uv + shake) * .5 + texture2D(uMirror, uv + shake * 1.7 + vec2(0., .006)) * .5, lng = texture2D(uLong, uv + shake * 1.3);
@@ -64,7 +64,7 @@ export const CAR = NOISE + `${LIT} uniform vec3 uCam; uniform float uRose, uLow,
 void main(){
   if (vW.y < -.05) discard;
   vec3 N = normalize(vN), V = normalize(uCam - vW); float far = length(uCam - vW), lowly = exp(-max(vW.y, 0.) * .03);
-  float rim = pow(1. - abs(dot(N, V)), 3.);
+  float rim = pow(abs(1. - abs(dot(N, V))), 3.);
   vec3 col = vec3(.0025, .0050, .0125) + vec3(.010, .021, .056) * max(N.y, 0.) + (vec3(.020, .040, .10) + vec3(.16, .055, .045) * uRose * lowly) * rim * .6;
   float side = step(.7, abs(N.x * 0. + vPart < .5 ? abs(normalize(cross(dFdx(vL), dFdy(vL))).x) : 0.));
   if (side > .5) { // seven windows to a coach, and somebody sitting in some
@@ -82,7 +82,7 @@ void main(){
 }`
 
 // Soft round light: one to a coach, and the headlamp, which asleep is one star among the others
-const SOFT = `varying vec3 vK; void main(){ float r = length(gl_PointCoord - .5) * 2., s = max(0., 1. - r); gl_FragColor = vec4(vK * (s * s * s * .16 + pow(s, 12.) * 2.6), 0.); }`
+const SOFT = `varying vec3 vK; void main(){ float r = length(gl_PointCoord - .5) * 2., s = max(0., 1. - r); gl_FragColor = vec4(vK * (s * s * s * .16 + pow(max(s,0.), 12.) * 2.6), 0.); }`
 export const GLOW_SKY = [`uniform float uFlip, uPx; uniform vec3 uCam; ${RING} varying vec3 vK;
 void main(){ float f = phaseNow(), on = awake(), head = step(aRide.y, .5); vec3 w = ringAt(f + head * 6. / aRing.x); w.y += 2.2; gl_Position = projectionMatrix * viewMatrix * vec4(w.x, w.y * uFlip, w.z, 1.); float scale = uPx / max(1., gl_Position.w);
   float big = mix(13. * scale, max(uPx * .010 * (.6 + aRide.w), 15. * scale), head), twinkle = .8 + .2 * sin(uTurn * 1.3 + aRide.x * 40.);
@@ -122,5 +122,5 @@ void main(){ float age = uT - aGo.x, k = age / aGo.y, steam = aGo.w; vec3 w = po
   `varying vec3 vK; varying float vSoft; void main(){ float r = length(gl_PointCoord - .5) * 2., s = max(0., 1. - r); gl_FragColor = vec4(vK * mix(s, s * s * (3. - 2. * s), vSoft), 0.); }`]
 // The platform, its lamp and who waits there. aPart: 0 wood, 1 the lamp, 2 the one who waits
 export const PLACE = [`attribute float aPart; uniform float uFlip, uWait; varying vec3 vW, vN; varying float vPart; void main(){ vec4 w = modelMatrix * vec4(position, 1.); if (aPart > 1.5) w.xyz += vec3(0., -60., 0.) * step(uWait, .01); vW = w.xyz; vN = mat3(modelMatrix) * normal; vPart = aPart; ${SHOW} }`,
-  `varying vec3 vW, vN; varying float vPart; uniform vec3 uCam, uLamp; uniform float uRose, uLampOn; void main(){ if (vW.y < 0.) discard; vec3 N = normalize(vN), L = uLamp - vW, V = normalize(uCam - vW); float d = length(L), rim = pow(1. - abs(dot(N, V)), 2.);
+  `varying vec3 vW, vN; varying float vPart; uniform vec3 uCam, uLamp; uniform float uRose, uLampOn; void main(){ if (vW.y < 0.) discard; vec3 N = normalize(vN), L = uLamp - vW, V = normalize(uCam - vW); float d = length(L), rim = pow(abs(1. - abs(dot(N, V))), 2.);
   vec3 col = vec3(.0022, .0042, .0105) + vec3(.008, .016, .042) * max(N.y, 0.) + vec3(.05, .024, .030) * uRose * rim + vec3(2.4, 1.0, .27) * uLampOn * max(0., dot(N, L / d)) / (1. + d * d * .9) * .55; if (vPart > .5 && vPart < 1.5) col = vec3(4.6, 2.3, .78) * uLampOn; gl_FragColor = vec4(col, 1.); }`]

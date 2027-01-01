@@ -23,11 +23,12 @@ function run({seconds = 30, cues = null, reduced = false, water: more = {}, look
 }
 const struck = a => !a.bare && a.open !== null && !a.soft, wide = a => Math.max(a.R, a.L), mean = l => l.reduce((a, b) => a + b, 0) / l.length
 
-test("one kick throws one waiting arch open, most of the way within a fifth of a second, and a hard kick a larger one", () => {
+test("one kick throws one waiting arch open, most of the way within a fifth of a second where it is far and within a second beside the lens, and a hard kick a larger one", () => {
   const seen = new Map(), opened = []
-  run({look: (song, n) => { let now = 0; for (const a of song.arches) { if (struck(a) && !seen.has(a.id)) { seen.set(a.id, {n, a}); opened.push({n, a}); now++ } const s = seen.get(a.id); if (s && n === s.n + 12) s.early = wide(a) } assert.ok(now <= 1, `${now} arches at once`) }})
+  run({look: (song, n) => { let now = 0; for (const a of song.arches) { if (struck(a) && !seen.has(a.id)) { seen.set(a.id, {n, a}); opened.push({n, a}); now++ } const s = seen.get(a.id); if (s && n === s.n + Math.ceil(12 / a.pace)) s.early = wide(a) } assert.ok(now <= 1, `${now} arches at once`) }})
   assert.ok(opened.length >= 6, `${opened.length} arches answered`); for (const {n} of opened) assert.ok(drums.has(n), `an arch opened at ${n}, between the kicks`)
   for (const {early, a} of seen.values()) if (early !== undefined) assert.ok(early > .85 * Math.max(a.R0, a.L0), "it is still on its way")
+  const paces = [...seen.values()].map(s => s.a.pace); assert.ok(Math.min(...paces) >= .2 && Math.max(...paces) > .8, `${paces}`)
   const loud = opened.filter(o => drums.get(o.n) === 1), soft = opened.filter(o => drums.get(o.n) < 1); assert.ok(loud.length && soft.length)
   assert.ok(mean(loud.map(o => o.a.hit)) > mean(soft.map(o => o.a.hit)) + .4)
 })

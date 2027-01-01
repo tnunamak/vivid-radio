@@ -56,3 +56,10 @@ test("a stone giant beside the picture does not keep it from the big moment", ()
 test("its way stays smooth: no leap and no sudden roll, also at the big moment", () => {
   for (const seed of [1, 2, 3, 4, 5, 6]) { const it = open({seed, cues: [{t: 40, size: 1}]}), was = V(); let bank = 0, on = false; it.run(55, () => { const b = it.long; if (it.whale.out && on) { assert.ok(b.pos.distanceTo(was) < .6, `seed ${seed}, ${it.t}: ${b.pos.distanceTo(was)} m in a step`); assert.ok(Math.abs(b.bank - bank) < .06, `seed ${seed}, ${it.t}: it rolls ${Math.abs(b.bank - bank)}`) } on = it.whale.out; was.copy(b.pos); bank = b.bank }) }
 })
+
+test("whoever follows in a flock glides along: nobody creeps back and leaps on", () => {
+  for (const seed of [3, 4, 8]) { const it = open({seed}); it.run(1); it.rays.come(); let was = null, v = null, worst = 0, seen = 0
+    it.run(25, () => { if (!it.rays.out) { was = v = null; return } const at = it.flock.map(f => f.pos.clone()), now = was && at.map((p, i) => p.clone().sub(was[i]))
+      if (v) { seen++; for (let i = 0; i < now.length; i++) worst = Math.max(worst, now[i].distanceTo(v[i])) } was = at; v = now })
+    assert.ok(seen > 300, `a flock for ${seen} steps`); assert.ok(worst < .06, `seed ${seed}: from one step to the next a follower's way changes by ${worst.toFixed(3)} m`) }
+})

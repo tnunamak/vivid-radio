@@ -11,23 +11,23 @@ import {createMountains, createCape} from "./night-frost-land.js"
 export const about = {name: "frost", says: "a kind being of light, long as a river, swims away under the frozen lake, and mountains appear"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ramp = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 
-export function create({THREE, quality, random, seed, width, height}) {
+export function* create({THREE, quality, random, seed, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), .3, 2600), used = []
   const u = {uT: {value: 0}, uSeed: {value: Math.abs(seed | 0) % 89 * .137}, uHead: {value: -200}, uLight: {value: 0}, uFront: {value: 0}, uSink: {value: 0}, uLamp: {value: .6}, uLampAt: {value: new THREE.Vector3(6, 0, -95)},
     uReveal: {value: 0}, uVeil: {value: 0}, uKick: {value: 0}, uDusk: {value: 1}, uRun: {value: 0}, uRunGlow: {value: 0}, uGoes: {value: new THREE.Vector2()}, uFoot: {value: new THREE.Vector3(60, 4, -380)}, uPx: {value: height}}
   // a field of chance numbers, read smoothly: one look instead of four sums in every noise of the shaders
-  const dots = new Uint16Array(65536); for (let i = 0; i < dots.length; i++) dots[i] = THREE.DataUtils.toHalfFloat(random())
+  const dots = new Uint16Array(65536); for (let i = 0; i < dots.length; i++) { dots[i] = THREE.DataUtils.toHalfFloat(random()); if (i % 12288 === 12287) yield "grain" }
   const grain = new THREE.DataTexture(dots, 256, 256, THREE.RedFormat, THREE.HalfFloatType); grain.wrapS = grain.wrapT = THREE.RepeatWrapping; grain.minFilter = grain.magFilter = THREE.LinearFilter; grain.needsUpdate = true; used.push(grain); u.uGrain = {value: grain}
   const material = (vertexShader, fragmentShader, more) => { const m = new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...more}); used.push(m); return m }
   const put = (geometry, m, order, mirrored) => { used.push(geometry); const list = mirrored ? [1, -1] : [1]; let first; for (const way of list) { const mesh = new THREE.Mesh(geometry, m); mesh.scale.y = way; mesh.frustumCulled = false; mesh.renderOrder = way < 0 ? order - 10 : order; scene.add(mesh); first ??= mesh } return first }
   const light = {transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}
 
   const sky = put(new THREE.SphereGeometry(2200, 32, 20), material(WORLD_VERT, SKY_FRAG, {side: THREE.BackSide, depthWrite: false}), -8) // after the land, so nothing is painted twice
-  put(createMountains({THREE, seed}), material(WORLD_VERT, MOUNTAIN_FRAG, {side: THREE.DoubleSide}), -10, true)
-  const cape = createCape({THREE, random}), pane = new THREE.PlaneGeometry(22, 22); pane.translate(...cape.window)
+  yield; put(yield* createMountains({THREE, seed}), material(WORLD_VERT, MOUNTAIN_FRAG, {side: THREE.DoubleSide}), -10, true)
+  yield; const cape = yield* createCape({THREE, random}), pane = new THREE.PlaneGeometry(22, 22); pane.translate(...cape.window)
   put(cape.geometry, material(WORLD_VERT, LAND_FRAG, {side: THREE.DoubleSide}), -9, true)
   put(pane, material(WORLD_VERT, WINDOW_FRAG, light), 4, true)
-  // out = ice + what lies mirrored below it * how much the ice mirrors
+  yield // out = ice + what lies mirrored below it * how much the ice mirrors
   const plane = new THREE.PlaneGeometry(1800, 1500); plane.rotateX(-Math.PI / 2); plane.translate(0, 0, -560)
   put(plane, material(WORLD_VERT, ICE_FRAG, {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor}), 0)
   const cloth = new THREE.PlaneGeometry(1, 1, 150, 7); cloth.translate(.5, .5, 0)

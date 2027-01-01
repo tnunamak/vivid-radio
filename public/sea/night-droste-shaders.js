@@ -1,7 +1,8 @@
 // A picture in a picture without end. Every place is a room with real depth, and its picture hangs at depth 1; the eye flies straight at the one point
 // that all the pictures share. A pixel belongs to exactly one place, however deep: walk in through the pictures until it no longer lies inside one, and draw only that.
-import {PLACES} from "./night-droste-rooms.js"
-import {SKIES} from "./night-droste-scenes.js"
+// Every place has a shader of its own, which leaves the pixels of the others alone: one for all five held a phone for most of a second while it was built.
+import {STAIRS, THEATRE, WALL} from "./night-droste-rooms.js"
+import {BIRCHES, CLOUDS} from "./night-droste-scenes.js"
 
 export const GROW = .38, FALL_Y = .38 // how large the next picture is in its place, and the height of the point we fall toward
 export const VERT = `varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,1.,1.); }`
@@ -24,6 +25,8 @@ float cut(float d,float w){ return 1.-smoothstep(-w,w,d); }
 float box(vec2 p,vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.))+min(max(d.x,d.y),0.); }
 float seg(vec2 p,vec2 a,vec2 b){ vec2 q=p-a,e=b-a; return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.)); }
 const vec3 AMBER=vec3(1.,.50,.17);
+`
+const WALKER = `
 // The one who walks through all of them: a hooded coat and a small lantern. q from the feet, s the height, side the hand, turn 1 looks at us
 void walker(inout vec3 col,vec2 q,float s,float side,float turn,float w){
   q/=s; w/=s; float go=(1.-turn)*sin(uT*3.1); q.y-=.012*abs(go);
@@ -39,7 +42,7 @@ void walker(inout vec3 col,vec2 q,float s,float side,float turn,float w){
   float cage=box(q-lamp,vec2(.035,.05)); col=mix(col,vec3(3.2,1.75,.62)*(1.+.25*uKick),cut(cage,max(w,.012)));
 }
 `
-const FRAME = `
+const GOLD = `
 // Old gold, cut straight and joined at the corners. d: from the picture's edge outward, 0..FW. light: where the place's light comes from, and its colour
 vec3 gold(vec2 q,float d,vec3 light,vec3 tint){
   vec2 over=abs(q)-uHalf; bool flat_=over.y>over.x; vec2 n2=flat_?vec2(0.,sign(q.y)):vec2(sign(q.x),0.); float along=flat_?q.x:q.y,t=clamp(d/FW,0.,1.);
@@ -54,27 +57,30 @@ vec3 gold(vec2 q,float d,vec3 light,vec3 tint){
   c*=.62+.38*smoothstep(-.9,.6,vein+1.-cutleaf); c*=.55+.45*smoothstep(0.,.10,abs(t-.34)+.02); c*=1.-.25*noise(q*23.);
   return c*smoothstep(0.,.07,t);
 }`
-const MAIN = `
+const LAMPS = [["1.25,1.06,.85", "0.,.75,.62"], [".62,.72,.95", "-.35,.5,.75"], ["1.2,.82,.55", "0.,-.62,.72"], ["1.0,.82,.86", ".3,.62,.7"], ["1.05,.86,.62", "-.55,.35,.75"]] // the colour and the way of the light in each place
+// Which place this pixel belongs to, then what is there, then what the whole picture does with it
+const main = (pick, paint, alpha = "1.") => `
 float square(vec2 p,vec2 b){ vec2 d=abs(p)-b; return max(d.x,d.y); }
 void main(){
   vec2 q=vec2(v.x*uA,v.y)-F; q=vec2(q.x*uRoll.x-q.y*uRoll.y,q.x*uRoll.y+q.y*uRoll.x);
-  float L=floor(uDepth),first=max(L-2.,uHere),zoom=pow(G,uDepth-first); W=F+q*zoom; px=uPx*zoom; lev=first;
+  float L=floor(uDepth),first=max(L-2.,uHere),zoom=pow(max(G,0.),uDepth-first); W=F+q*zoom; px=uPx*zoom; lev=first;
   float d=0.;
   for(int i=0;i<8;i++){ d=square(W-P,uHalf); if(d>0.||px>.16) break; W=(W-P)/G; px/=G; lev+=1.; }
+  float kind=mod(lev,5.),edge=max(d,0.); vec2 from=W-P;
+  ${pick}
   float k=(uDepth-lev)*${(-Math.log(GROW)).toFixed(5)}; cam=1.-exp(-log(1.+exp(5.*k))/5.);
-  float kind=mod(lev,5.); vec3 col,tint=vec3(1.),light=normalize(vec3(0.,.75,.62));
-  if(kind<.5){ col=wall(); tint=vec3(1.25,1.06,.85); }
-  else if(kind<1.5){ col=birches(); tint=vec3(.62,.72,.95); light=normalize(vec3(-.35,.5,.75)); }
-  else if(kind<2.5){ col=theatre(); tint=vec3(1.2,.82,.55); light=normalize(vec3(0.,-.62,.72)); }
-  else if(kind<3.5){ col=clouds(); tint=vec3(1.0,.82,.86); light=normalize(vec3(.3,.62,.7)); }
-  else { col=stairs(); tint=vec3(1.05,.86,.62); light=normalize(vec3(-.55,.35,.75)); }
-  float edge=max(d,0.); vec2 from=W-P;
-  float shade=box(from-vec2(0.,-.035),uHalf+FW); if(kind<2.5||kind>3.5) col*=1.-.72*exp(-max(shade,0.)*26.);
-  if(d<FW+px*1.5) col=mix((gold(from,edge,light,tint)+gold(from+px*vec2(.3,-.1),max(edge-px*.55,0.),light,tint)+gold(from-px*vec2(.3,-.1),edge+px*.55,light,tint))/3.,col,smoothstep(FW-px,FW+px,edge));
+  ${paint}
   // dark toward the picture's own edge, so that the gold around it shines; inside the place this is gone
   vec2 rim=vec2(uHalf.x/G,1.)-abs(W); float inside=smoothstep(-.9,.1,k), lip=min(rim.x,rim.y); if(lev>uHere+.5) col*=mix(smoothstep(-.02,.30,lip)*.85+.15*smoothstep(-.01,.03,lip),smoothstep(-.005,.05,lip),inside);
   // calm and dark low down, where our companion swims
   col*=1.-.62*(1.-smoothstep(-1.,.05,v.y))*(1.-.35*uTurn);
-  gl_FragColor=vec4(max(col,0.)+(h2(gl_FragCoord.xy+fract(uT)*61.)-.5)*.0016,1.);
+  gl_FragColor=vec4(max(col,0.)+(h2(gl_FragCoord.xy+fract(uT)*61.)-.5)*.0016,${alpha});
 }`
-export const FRAG = HELP + PLACES + SKIES + FRAME + MAIN
+/** One for each place, in the order in which we fall through them. */
+export const FRAGS = [[WALL, "wall"], [BIRCHES, "birches"], [THEATRE, "theatre"], [CLOUDS, "clouds"], [STAIRS, "stairs"]].map(([place, body], kind) => HELP + WALKER + place + main(
+  `if(abs(kind-${kind}.)>.5||edge<=FW-px) discard; // another place, or the gold covers it`,
+  `vec3 col=${body}();${body === "clouds" ? "" : " float shade=box(from-vec2(0.,-.035),uHalf+FW); col*=1.-.72*exp(-max(shade,0.)*26.);"}`))
+/** And the frames of them all, laid over. Three looks at the gold, for its edges; in a loop, for a phone builds all that a shader calls once for every place where it is called. */
+export const FRAME = HELP + GOLD + main("if(d>=FW+px*1.5) discard;",
+  `vec3 tint,light; ${LAMPS.map(([tint, light], i) => `${i ? "else " : ""}${i < 4 ? `if(kind<${i}.5)` : ""}{ tint=vec3(${tint}); light=vec3(${light}); }`).join(" ")} light=normalize(light);
+  vec3 col=vec3(0.); for(int i=0;i<3;i++){ vec2 off=i==0?vec2(0.):i==1?px*vec2(.3,-.1):-(px*vec2(.3,-.1)); col+=gold(from+off,i==0?edge:i==1?max(edge-px*.55,0.):edge+px*.55,light,tint); } col/=3.;`, "1.-smoothstep(FW-px,FW+px,edge)")

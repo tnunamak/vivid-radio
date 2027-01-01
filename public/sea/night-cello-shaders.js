@@ -30,7 +30,7 @@ vec3 lit(vec3 P,vec3 N){
  L+=uFlood*(vec3(.085,.12,.34)*(.50+.30*N.y)+vec3(.30,.17,.24)*max(dot(N,normalize(vec3(.1,.5,.85)))*.5+.3,0.)*.45);
  return L;}
 vec3 lamp(vec3 P,vec3 N){vec3 v=uLamp-P;float q=dot(v,v);v/=sqrt(q);
- vec3 d=P-uLamp;vec2 m=uMan.xz-uLamp.xz;float t=dot(m,d.xz)/max(dot(d.xz,d.xz),.001),y=(uLamp.y+d.y*t-uMan.y)/1.7,w=length(uLamp.xz+d.xz*t-uMan.xz)/1.7,wide=y<1.75?mix(.62,.26,clamp(y/1.75,0.,1.)):.30*sqrt(max(0.,1.-pow((y-2.05)/.36,2.)));
+ vec3 d=P-uLamp;vec2 m=uMan.xz-uLamp.xz;float t=dot(m,d.xz)/max(dot(d.xz,d.xz),.001),y=(uLamp.y+d.y*t-uMan.y)/1.7,w=length(uLamp.xz+d.xz*t-uMan.xz)/1.7,wide=y<1.75?mix(.62,.26,clamp(y/1.75,0.,1.)):.30*sqrt(max(0.,1.-pow(abs((y-2.05)/.36),2.)));
  float dark=(t>0.&&t<1.)?(1.-smoothstep(wide-.06,wide+.10,w))*smoothstep(-.1,.1,y)*(1.-smoothstep(2.35,2.5,y)):0.;
  return vec3(1.,.47,.15)*(1.-.92*dark)*max(dot(N,v)*.8+.2,0.)*(26./(q+12.)+250./(q+420.))*(1.+.10*sin(uT*2.3)+.05*sin(uT*5.1));}
 `
@@ -50,7 +50,7 @@ void main(){
  // The wood is thick: what we see of the sky is where the near rim and the far rim are both open.
  float deep=hole(vL.xz+v.xz/max(v.y,.25)*.62),in0=(1.-smoothstep(-px,px,d)),in1=(1.-smoothstep(-px,px,deep))*in0;
  float x=vL.x+noise(vec2(vL.x*.10,vL.z*.03))*1.6,f=fwidth(x),line=x*(2.1+.5*noise(vec2(x*.13,3.)));
- float grain=pow(.5+.5*sin(line*6.2832),2.)*(1.-smoothstep(.16,.42,f*2.3)),broad=noise(vec2(x*.9,vL.z*.018)),silk=noise(vec2(x*1.2,vL.z*1.5));
+ float grain=pow(abs(.5+.5*sin(line*6.2832)),2.)*(1.-smoothstep(.16,.42,f*2.3)),broad=noise(vec2(x*.9,vL.z*.018)),silk=noise(vec2(x*1.2,vL.z*1.5));
  vec3 wood=vec3(.43,.268,.168)*(.60+.55*broad)*(1.-.30*grain)*(.93+.14*silk);
  wood*=1.-.5*exp(-vL.x*vL.x*90.)*(1.-smoothstep(.05,.3,f)); // the joint of the two halves
  wood*=.45+.55*smoothstep(0.,7.,vUv.z);
@@ -78,7 +78,7 @@ void main(){
  // Dust lies where the plate does not move
  float e=.4,f=figure(p);vec2 g=vec2(figure(p+vec2(e,0.))-f,figure(p+vec2(0.,e))-f)/e;float d=abs(f)/max(length(g),.03),foot=max(length(fwidth(p)),.05);
  float sand=exp(-d*d/(.12+foot*foot*.5))+.16*exp(-d*.7);sand*=(.55+.75*hash(floor(p*7.)))*smoothstep(1.,6.,vUv.z)*uDust*(1.-uLift);
- col+=vec3(.046,.036,.125)*uFlood*pow(1.-abs(dot(N,V)),2.)*(.7+.5*flame);
+ col+=vec3(.046,.036,.125)*uFlood*pow(abs(1.-abs(dot(N,V))),2.)*(.7+.5*flame);
  col+=vec3(.80,.62,.42)*sand*(light*.62+.022);
  gl_FragColor=vec4(col,1.);}`
 export const RIB_VS = `attribute vec3 aUv; varying vec3 vP,vN,vUv; varying float vUp; ` + MOVE + `
@@ -92,7 +92,7 @@ void main(){
  if(vUv.z>1.5)wood=vec3(.25,.150,.085)*(.75+.5*noise(vec2(w*40.,y*.05)));else if(vUv.z>.5)wood=vec3(.33,.145,.072)*(.7+.5*noise(vec2(w*2.,y*.12)));
  float corner=(.30+.70*smoothstep(0.,7.,y))*mix(1.,.30+.70*smoothstep(4.,40.,y),uOpen)*smoothstep(${n(HIGH)},${n(HIGH - 6)},y);wood*=corner;
  vec3 col=wood*(lit(vP,N)+lamp(vP,N)*1.25);
- col+=vec3(.032,.024,.080)*uFlood*(.4+.6*pow(1.-abs(dot(N,V)),2.));
+ col+=vec3(.032,.024,.080)*uFlood*(.4+.6*pow(abs(1.-abs(dot(N,V))),2.));
  col+=vec3(1.3,.6,.34)*smoothstep(${n(HIGH - .9)},${n(HIGH - .1)},y)*uFlood*.35*step(vUv.z,1.5);
  gl_FragColor=vec4(col,1.);}`
 export const SHAFT_VS = `uniform mat4 uLid; uniform float uReach; varying vec3 vQ;
@@ -114,22 +114,22 @@ export const FAR_FS = COMMON + SKY + `varying vec3 vP,vN,vUv,vL;
 void main(){
  vec3 N=normalize(vN),D=vP-uCam;float far=length(D);vec3 V=D/far;vec3 wood=vUv.z>1.5?vec3(.03,.016,.022):vUv.z>.5?vec3(.44,.215,.125):vec3(.27,.110,.080);
  if(vUv.z>.5&&vUv.z<1.5){float d=hole(vec2(vL.x*${n(LONG)},${n(NEAR)}-vUv.y*${n(LONG)}));wood*=1.-.94*(1.-smoothstep(-.25,.25,d));}
- vec3 sun=normalize(vec3(.35,-.12,-.55));float rim=pow(1.-abs(dot(N,V)),3.);
+ vec3 sun=normalize(vec3(.35,-.12,-.55));float rim=pow(abs(1.-abs(dot(N,V))),3.);
  vec3 c=wood*(vec3(.24,.27,.66)*(.6+.4*N.y)+vec3(2.0,1.0,.72)*pow(max(dot(N,normalize(vec3(.6,-.45,.45))),0.),2.2)*(.75+.5*noise(vL.xy*vec2(26.,5.))))+vec3(1.1,.46,.34)*rim*max(dot(N,sun)*.5+.6,0.)*.5;
  vec3 air=sky(V)*.62;float mist=noise(vec2(vP.x*.022+uT*.03,vP.y*.045))*.65+noise(vec2(vP.x*.06-uT*.02,vP.y*.11))*.35;
  float haze=1.-exp(-far*.0023);haze=max(haze,smoothstep(.45,.95,mist+.75*(1.-smoothstep(-1.15,-.35,vL.y))));
  gl_FragColor=vec4(mix(c,air,haze),1.);}`
 export const DUST_VS = `attribute vec4 aSeed; attribute vec3 aDir; uniform float uPixel,uTurn,uStarK,uSize; uniform vec2 uForm; varying vec3 vC; ` + COMMON + `
 float lobe(vec3 v,float k){v=abs(v);vec3 a=v*v;a*=a;
- if(k<.5)return pow(a.x*a.x+a.y*a.y+a.z*a.z,1.7)+.60*pow(v.x*v.y*v.z*5.196,5.);
- if(k<1.5)return pow(max(max(v.x*v.y,v.y*v.z),v.x*v.z)*2.,11.);
- if(k<2.5)return pow(v.x*v.y*v.z*5.196,5.)+.52*pow(a.x*a.x+a.y*a.y+a.z*a.z,2.2);
- float h=atan(v.z,v.x+1e-5);return pow(abs(sin(h*4.)),1.5)*pow(1.-v.y*v.y,2.)*.95+.9*pow(v.y,14.);}
+ if(k<.5)return pow(max(a.x*a.x+a.y*a.y+a.z*a.z,0.),1.7)+.60*pow(max(v.x*v.y*v.z*5.196,0.),5.);
+ if(k<1.5)return pow(max(max(max(v.x*v.y,v.y*v.z),v.x*v.z)*2.,0.),11.);
+ if(k<2.5)return pow(max(v.x*v.y*v.z*5.196,0.),5.)+.52*pow(max(a.x*a.x+a.y*a.y+a.z*a.z,0.),2.2);
+ float h=atan(v.z,v.x+1e-5);return pow(abs(sin(h*4.)),1.5)*pow(abs(1.-v.y*v.y),2.)*.95+.9*pow(max(v.y,0.),14.);}
 void main(){
  vec2 g=position.xz;for(int i=0;i<3;i++){float f=figure(g);vec2 d=vec2(figure(g+vec2(.3,0.))-f,figure(g+vec2(0.,.3))-f)/.3;g-=clamp(f*d/max(dot(d,d),.0006),-2.2,2.2);}
  g+=(aSeed.xy-.5)*(.5+2.2*uKick*aSeed.z);vec3 lie=vec3(g.x,position.y+.1,g.y);
  float k=mix(lobe(aDir,uForm.x),lobe(aDir,uForm.y),uStarK),sh=aSeed.w<.70?1.:.56;
- vec3 s=aDir*(.06+.94*k)*sh*uSize*(1.+.05*uLow*sin(uT*3.+k*9.)+.05*uKick);s+=(aSeed.xyz-.5)*(.10+.5*pow(aSeed.z,12.));
+ vec3 s=aDir*(.06+.94*k)*sh*uSize*(1.+.05*uLow*sin(uT*3.+k*9.)+.05*uKick);s+=(aSeed.xyz-.5)*(.10+.5*pow(max(aSeed.z,0.),12.));
  float a=uTurn*(sh>.8?1.:-1.3),c=cos(a),n=sin(a);s.xz=vec2(s.x*c-s.z*n,s.x*n+s.z*c);s.yz=vec2(s.y*.94-s.z*.34,s.y*.34+s.z*.94);
  float up=smoothstep(aSeed.z*.38,.62+aSeed.z*.38,uLift);vec3 p=mix(lie,uStar+s,up);p.xz+=vec2(sin(up*3.1416+aSeed.x*6.),cos(up*3.1416+aSeed.y*6.))*sin(up*3.1416)*5.;
  vec4 m=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;float q=uPixel*(.7+.9*aSeed.x)*mix(.10,.100,up)/max(1.,-m.z);gl_PointSize=clamp(q,1.2,6.);

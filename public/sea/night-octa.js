@@ -74,7 +74,7 @@ const PETAL_FRAG = SKY+`
 uniform float uHair,uHaze,uHeart;uniform vec3 uCenter;
 varying vec3 vWorld,vN,vBary,vLocal;varying vec4 vMeta;varying float vHalf;
 void main(){vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;vec3 V=normalize(cameraPosition-vWorld),R=reflect(-V,N);
- float nv=clamp(dot(N,V),0.,1.),f=pow(1.-nv,2.7);vec3 reflected=sky(R);
+ float nv=clamp(dot(N,V),0.,1.),f=pow(abs(1.-nv),2.7);vec3 reflected=sky(R);
  vec3 col=vec3(.003,.006,.014)+reflected*vec3(.28,.43,.81)*(.46+1.04*f+.58*uOpen);
  float radial=length(vLocal.xy);float broad=smoothstep(.55,1.8,radial);
  col+=mix(vec3(.006,.014,.035),vec3(.030,.068,.142),broad)*(.22+.31*f)*uOpen*(1.-step(.5,vMeta.x));
@@ -99,11 +99,11 @@ const CORE_V=`varying vec3 vP,vN;void main(){vP=position;vN=normalMatrix*normal;
 const CORE_F=`uniform float uT,uOpen,uHeart;varying vec3 vP,vN;void main(){vec3 n=normalize(vN),p=normalize(vP);float strand=.79+.21*sin(p.x*6.+p.y*4.+1.2*sin(p.z*5.-uT*.14));float f=pow(clamp(1.-abs(n.z),0.,1.),2.);vec3 c=mix(vec3(2.6,.54,.28),vec3(5.30,2.34,.96),strand*.52+.12*f);gl_FragColor=vec4(c*(.12+.88*uHeart),1.);}`
 const CORE_HALO_V=`varying vec2 vP;void main(){vP=position.xy;vec4 p=modelViewMatrix*vec4(0.,0.,0.,1.);p.xy+=position.xy*length(modelMatrix[0].xyz)*.88;gl_Position=projectionMatrix*p;}`
 const CORE_HALO_F=`varying vec2 vP;uniform float uOpen,uHeart;void main(){float r=dot(vP,vP);float g=exp(-r*24.)*(1.-smoothstep(.12,.25,r));gl_FragColor=vec4(vec3(.65,.20,.075)*g*uOpen*uHeart*.30,1.);}`
-function createOcta({THREE,u}){
+function* createOcta({THREE,u}){
  const group=new THREE.Group(),P=[],N=[],B=[],M=[],HALF=[],TIP=[];
  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],sub=(a,b)=>a.map((x,i)=>x-b[i]),norm=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l)};
  const tri=(a,b,c,meta,half,tip)=>{const n=norm(cross(sub(b,a),sub(c,a)));[a,b,c].forEach((v,i)=>{P.push(...v);N.push(...n);B.push(i===0?1:0,i===1?1:0,i===2?1:0);M.push(...meta);HALF.push(half);TIP.push(tip)})};
- for(let ring=0;ring<4;ring++)for(let i=0;i<8;i++){
+ for(let ring=0;ring<4;ring++)for(let i=0;i<8;i++){if(i%4===0)yield "petals";
   const side=ring===0&&i>=4?-1:1,angle=ring===0?(i%4)*Math.PI/2+Math.PI/4:i*Math.PI/4+((ring%2)*Math.PI/8);
   const root=[.7071,.57,.42,.30][ring],w=[.7071,.31,.22,.127][ring],z=[1.0,.79,.55,.32][ring],t=[.023,.027,.022,.017][ring];
   const A=[-w,0,0],mid=[0,0,0],C=[0,-root,z*side],D=[w,0,0],nn=norm(cross(sub(D,A),sub(C,A))),push=(p,k)=>p.map((x,j)=>x+nn[j]*t*k);
@@ -113,10 +113,10 @@ function createOcta({THREE,u}){
     else prism([left,right,C],half,0);
   }
  }
- const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(P,3));geo.setAttribute("aN",new THREE.Float32BufferAttribute(N,3));geo.setAttribute("aBary",new THREE.Float32BufferAttribute(B,3));geo.setAttribute("aMeta",new THREE.Float32BufferAttribute(M,4));geo.setAttribute("aHalf",new THREE.Float32BufferAttribute(HALF,1));geo.setAttribute("aTip",new THREE.Float32BufferAttribute(TIP,1));
+ yield "petals";const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(P,3));geo.setAttribute("aN",new THREE.Float32BufferAttribute(N,3));geo.setAttribute("aBary",new THREE.Float32BufferAttribute(B,3));geo.setAttribute("aMeta",new THREE.Float32BufferAttribute(M,4));geo.setAttribute("aHalf",new THREE.Float32BufferAttribute(HALF,1));geo.setAttribute("aTip",new THREE.Float32BufferAttribute(TIP,1));
  const mat=new THREE.ShaderMaterial({uniforms:u,vertexShader:PETAL_VERT,fragmentShader:PETAL_FRAG,side:THREE.DoubleSide,toneMapped:false});
  const shell=new THREE.Mesh(geo,mat);shell.frustumCulled=false;group.add(shell);
- const hg=new THREE.SphereGeometry(.24,32,20),hm=new THREE.ShaderMaterial({uniforms:u,vertexShader:CORE_V,fragmentShader:CORE_F,toneMapped:false});
+ yield "petals";const hg=new THREE.SphereGeometry(.24,32,20),hm=new THREE.ShaderMaterial({uniforms:u,vertexShader:CORE_V,fragmentShader:CORE_F,toneMapped:false});
  const heart=new THREE.Mesh(hg,hm);group.add(heart);
  const cg=new THREE.PlaneGeometry(1,1),cm=new THREE.ShaderMaterial({uniforms:u,vertexShader:CORE_HALO_V,fragmentShader:CORE_HALO_F,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false});const halo=new THREE.Mesh(cg,cm);halo.frustumCulled=false;halo.renderOrder=3;group.add(halo);
  return {group,heart,dispose(){geo.dispose();mat.dispose();hg.dispose();hm.dispose();cg.dispose();cm.dispose()}};
@@ -152,8 +152,8 @@ float duneH(vec2 p){
   float amp = 1. + 4.5 * smoothstep(50., 450., d);
   float w = sin(p.x * .016 + p.y * .010 + 1.6 * sin(p.y * .005 + p.x * .003));
   float w2 = sin(p.x * .006 - p.y * .014 + 2.1);
-  float h = amp * (pow(.5 + .5 * w, 2.2) * .75 + pow(.5 + .5 * w2, 3.) * .55);
-  h += 1.7 * pow(.5 + .5 * sin(p.x * .045 + 1.3), 2.) * smoothstep(-70., 10., p.y);
+  float h = amp * (pow(max(.5 + .5 * w,0.), 2.2) * .75 + pow(max(.5 + .5 * w2,0.), 3.) * .55);
+  h += 1.7 * pow(abs(.5 + .5 * sin(p.x * .045 + 1.3)), 2.) * smoothstep(-70., 10., p.y);
   float flatK = smoothstep(7., 34., length(p - vec2(-27., -168.)))
     * smoothstep(7., 34., length(p - vec2(31., -196.)))
     * smoothstep(7., 34., length(p - vec2(-38., -215.)));
@@ -190,7 +190,7 @@ void main(){
   float diff = max(dot(N, L), 0.);
   vec3 col = sand * (vec3(.20, .24, .38) + vec3(1.05, .52, .32) * diff * 1.15
     * (1. - .30 * uGather));
-  col += vec3(.10, .12, .22) * pow(1. - max(dot(N, V), 0.), 3.) * .35;
+  col += vec3(.10, .12, .22) * pow(max(1. - max(dot(N, V), 0.),0.), 3.) * .35;
   // The flower's broken light, in slow shards across the dunes.
   vec2 q = vWorld.xz-uCenter.xz;
   float r = length(q);
@@ -271,7 +271,7 @@ uniform float uApproach;
 uniform float uOpen;
 varying vec2 vUv;
 void main(){
-  float a = pow(1. - vUv.y, 2.) * (.17 - .09 * uApproach) * (1. - .45 * uOpen);
+  float a = pow(abs(1. - vUv.y), 2.) * (.17 - .09 * uApproach) * (1. - .45 * uOpen);
   gl_FragColor = vec4(vec3(.115, .098, .132), a);
 }`
 
@@ -291,7 +291,7 @@ function tentGeometry(THREE, cx, cz, s, rot) {
   return {pos, shade}
 }
 
-export function create({THREE, quality, random, seed, width, height}) {
+export function* create({THREE, quality, random, seed, width, height}) {
   const scene = new THREE.Scene()
   const eye = new THREE.PerspectiveCamera(52, width / Math.max(1, height), .1, 3200)
   const detail = Math.max(.45, Math.min(1, quality?.detail ?? .7))
@@ -318,6 +318,7 @@ export function create({THREE, quality, random, seed, width, height}) {
   const dome = add(new THREE.SphereGeometry(1500, 40, 24), DOME_VERT, SKY + DOME_FRAG,
     {side: THREE.BackSide, depthWrite: false})
   dome.renderOrder = -1
+  yield "sky"
 
   const nx = Math.round(80 * detail) + 30, nz = Math.round(64 * detail) + 24
   const gPos = [], gIx = []
@@ -345,7 +346,8 @@ export function create({THREE, quality, random, seed, width, height}) {
     {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending})
   lamp.position.copy(lampPos); lamp.renderOrder = 5
 
-  const octa = createOcta({THREE, u, sky: SKY, detail, random})
+  yield "ground"
+  const octa = yield* createOcta({THREE, u, sky: SKY, detail, random})
   octa.group.rotation.order = "YXZ"
   scene.add(octa.group)
 

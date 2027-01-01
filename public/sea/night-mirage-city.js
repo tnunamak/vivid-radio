@@ -46,38 +46,38 @@ function mason(THREE) {
   return me
 }
 const dome = (r, y, steps = 5, k = 4, lift = 1.1) => Array.from({length: steps + 1}, (_, i) => { const a = i / steps * Math.PI / 2; return [Math.max(.12, Math.cos(a) * r), y + Math.sin(a) * r * lift, k, 2, 1] })
-export function types(THREE) {
+export function* types(THREE) {
   const S = Math.SQRT2, q = Math.PI / 4, sq = (r, ...rest) => [r * S, ...rest] // a square tower is a tower of four sides; r is half its width
-  return {
-    minaret: mason(THREE).tower(0, 0, 0, 4, [sq(3.2, 0), sq(3.2, 8, 2, 3, 2), sq(3.6, 8.4), sq(3.6, 9), sq(2.3, 10.4)], {turn: q})
-      .tower(0, 0, 0, 8, [[2.5, 9.6], [2.25, 17, 2, 1, 2], [2.5, 17.3], [2.5, 17.9], [2.15, 18.2], [1.95, 27, 2, 1, 2], [3.1, 28.8], [3.2, 30], [1.7, 30.1], [1.6, 34.4, 1, 1, 1], [2.1, 34.9], [2.1, 35.3], [1.9, 35.5, 4], [1.95, 36.6, 4], [1.2, 38.6, 4], [.35, 40.4, 4], [.14, 41.6, 6], [.02, 45, 6]]).done(),
-    hall: mason(THREE).box(0, 0, 0, 15, 8.5, 15, 1, 3.2, 8.5).box(0, 8.5, 0, 16, .8, 16).box(0, 9.3, 0, 11.5, 3.8, 11.5, 2, 2.2, 3.8)
-      .tower(0, 0, 0, 12, [[5.5, 13], [5.5, 13.8], [4.7, 13.9], [4.7, 17.4, 1, 1, 1], [5.2, 17.8], [5.2, 18.3], ...dome(4.8, 18.3)], {round: true}).tower(0, 0, 0, 6, [[.9, 23.3], [.8, 25.2, 1, 1, 1], [1, 25.4], [.1, 27.4, 4], [.02, 29, 6]]).done(),
-    campanile: mason(THREE).tower(0, 0, 0, 4, [sq(3.3, 0), sq(3.2, 25, 2, 3, 7), sq(3.7, 25.6), sq(3.7, 26.4), sq(3, 26.5), sq(3, 32, 1, 2, 1), sq(3.6, 32.5), sq(3.6, 33.2), sq(3.2, 33.3), sq(.1, 42, 3, 4, 7), [.02, 44, 6]], {turn: q}).done(),
-    palace: mason(THREE).box(0, 0, 0, 22, 5.4, 10, 1, 2.75, 5.4).box(0, 5.4, 0, 22.8, .5, 10.8).box(0, 5.9, 0, 21.6, 7, 9.6, 2, 2.2, 3.5).box(0, 12.9, 0, 22.8, .6, 10.8).gable(0, 13.5, 0, 22.4, 4.4, 10.4).done(),
-    garden: mason(THREE).box(0, 0, 0, 17, 8, 13, 1, 3.4, 8).box(0, 8, 0, 18, 1, 14, 5).box(0, 8, 0, 11, 8, 9, 2, 2.2, 4).box(0, 16, 0, 12, .9, 10, 5).box(0, 16, 0, 6, 6.5, 5, 1, 2, 6.5).box(0, 22.5, 0, 7, .8, 6, 5).done(),
-    bridge: mason(THREE).arches(-36, 0, 0, 12, 6, 30, 4).done(),
-    cypress: mason(THREE).tower(0, 0, 0, 6, [[.5, 0, 5], [1.15, 1.6, 5], [.85, 4.4, 5], [.03, 8.4, 5]], {round: true, lift: 12}).done(),
-    // A tower of a hundred metres, for the far quarters and the edges.
-    spire: mason(THREE).tower(0, 0, 0, 8, [[8.6, 0], [8.2, 26, 2, 3, 6], [9, 27], [9, 28.4], [6.6, 28.6], [6.4, 50, 2, 2, 5], [7.2, 51], [7.2, 52], [5, 52.2], [4.8, 60, 1, 2, 1], [5.5, 60.8], [5.5, 61.8], [3.6, 62], [3.2, 82, 2, 1, 5], [4.1, 83.2], [4.1, 84.2], [2.3, 84.3], [2.2, 90, 1, 1, 1], [2.7, 90.5], [2.5, 91, 4], [.3, 103, 4], [.02, 110, 6]]).done(),
-    terraces: terraces(THREE), summit: summit(THREE)}
+  const minaret = mason(THREE).tower(0, 0, 0, 4, [sq(3.2, 0), sq(3.2, 8, 2, 3, 2), sq(3.6, 8.4), sq(3.6, 9), sq(2.3, 10.4)], {turn: q})
+    .tower(0, 0, 0, 8, [[2.5, 9.6], [2.25, 17, 2, 1, 2], [2.5, 17.3], [2.5, 17.9], [2.15, 18.2], [1.95, 27, 2, 1, 2], [3.1, 28.8], [3.2, 30], [1.7, 30.1], [1.6, 34.4, 1, 1, 1], [2.1, 34.9], [2.1, 35.3], [1.9, 35.5, 4], [1.95, 36.6, 4], [1.2, 38.6, 4], [.35, 40.4, 4], [.14, 41.6, 6], [.02, 45, 6]]).done(); yield "buildings"
+  const hall = mason(THREE).box(0, 0, 0, 15, 8.5, 15, 1, 3.2, 8.5).box(0, 8.5, 0, 16, .8, 16).box(0, 9.3, 0, 11.5, 3.8, 11.5, 2, 2.2, 3.8)
+    .tower(0, 0, 0, 12, [[5.5, 13], [5.5, 13.8], [4.7, 13.9], [4.7, 17.4, 1, 1, 1], [5.2, 17.8], [5.2, 18.3], ...dome(4.8, 18.3)], {round: true}).tower(0, 0, 0, 6, [[.9, 23.3], [.8, 25.2, 1, 1, 1], [1, 25.4], [.1, 27.4, 4], [.02, 29, 6]]).done(); yield "buildings"
+  const campanile = mason(THREE).tower(0, 0, 0, 4, [sq(3.3, 0), sq(3.2, 25, 2, 3, 7), sq(3.7, 25.6), sq(3.7, 26.4), sq(3, 26.5), sq(3, 32, 1, 2, 1), sq(3.6, 32.5), sq(3.6, 33.2), sq(3.2, 33.3), sq(.1, 42, 3, 4, 7), [.02, 44, 6]], {turn: q}).done(); yield "buildings"
+  const palace = mason(THREE).box(0, 0, 0, 22, 5.4, 10, 1, 2.75, 5.4).box(0, 5.4, 0, 22.8, .5, 10.8).box(0, 5.9, 0, 21.6, 7, 9.6, 2, 2.2, 3.5).box(0, 12.9, 0, 22.8, .6, 10.8).gable(0, 13.5, 0, 22.4, 4.4, 10.4).done(); yield "buildings"
+  const garden = mason(THREE).box(0, 0, 0, 17, 8, 13, 1, 3.4, 8).box(0, 8, 0, 18, 1, 14, 5).box(0, 8, 0, 11, 8, 9, 2, 2.2, 4).box(0, 16, 0, 12, .9, 10, 5).box(0, 16, 0, 6, 6.5, 5, 1, 2, 6.5).box(0, 22.5, 0, 7, .8, 6, 5).done(); yield "buildings"
+  const bridge = mason(THREE).arches(-36, 0, 0, 12, 6, 30, 4).done(); yield "buildings"
+  const cypress = mason(THREE).tower(0, 0, 0, 6, [[.5, 0, 5], [1.15, 1.6, 5], [.85, 4.4, 5], [.03, 8.4, 5]], {round: true, lift: 12}).done(); yield "buildings"
+  // A tower of a hundred metres, for the far quarters and the edges.
+  const spire = mason(THREE).tower(0, 0, 0, 8, [[8.6, 0], [8.2, 26, 2, 3, 6], [9, 27], [9, 28.4], [6.6, 28.6], [6.4, 50, 2, 2, 5], [7.2, 51], [7.2, 52], [5, 52.2], [4.8, 60, 1, 2, 1], [5.5, 60.8], [5.5, 61.8], [3.6, 62], [3.2, 82, 2, 1, 5], [4.1, 83.2], [4.1, 84.2], [2.3, 84.3], [2.2, 90, 1, 1, 1], [2.7, 90.5], [2.5, 91, 4], [.3, 103, 4], [.02, 110, 6]]).done(); yield "buildings"
+  const madeTerraces = yield* terraces(THREE); yield "buildings"; const madeSummit = yield* summit(THREE)
+  return {minaret, hall, campanile, palace, garden, bridge, cypress, spire, terraces: madeTerraces, summit: madeSummit}
 }
 export const LEVELS = [[104, 0, 22], [72, 22, 42], [50, 42, 60], [33, 60, 76], [19, 76, 90]] // outer radius, foot, top
 export const wobble = (l, i) => 1 + .10 * Math.sin(i * 2.4 + l * 1.7) + .06 * Math.sin(i * 4.1 + l * 3.1)
 export const SIDES = [22, 18, 16, 12, 10], TOP = 166
-function terraces(THREE) { const m = mason(THREE)
-  LEVELS.forEach(([r, a, b], l) => { const side = 2 * Math.PI * r / SIDES[l]
-    m.tower(0, 0, 0, SIDES[l], [[r * 1.012, a], [r, a + (b - a) * .56, 1, Math.max(2, Math.round(side / 5.2)), 1], [r * 1.012, a + (b - a) * .58], [r * 1.012, a + (b - a) * .62], [r * .992, a + (b - a) * .63], [r * .988, b - 1.4, 2, Math.max(3, Math.round(side / 3)), 2], [r * 1.02 + .5, b - .9], [r * 1.02 + .5, b + .7], [r * .985, b + .7], [r * .985, b], [LEVELS[l + 1]?.[0] * .9 || .1, b]], {wobble: i => wobble(l, i), lift: -a + 3}) })
-  return m.done() }
+function* terraces(THREE) { const m = mason(THREE)
+  for (let l = 0; l < LEVELS.length; l++) { const [r, a, b] = LEVELS[l], side = 2 * Math.PI * r / SIDES[l]
+    m.tower(0, 0, 0, SIDES[l], [[r * 1.012, a], [r, a + (b - a) * .56, 1, Math.max(2, Math.round(side / 5.2)), 1], [r * 1.012, a + (b - a) * .58], [r * 1.012, a + (b - a) * .62], [r * .992, a + (b - a) * .63], [r * .988, b - 1.4, 2, Math.max(3, Math.round(side / 3)), 2], [r * 1.02 + .5, b - .9], [r * 1.02 + .5, b + .7], [r * .985, b + .7], [r * .985, b], [LEVELS[l + 1]?.[0] * .9 || .1, b]], {wobble: i => wobble(l, i), lift: -a + 3}); yield "terraces" }
+  yield "terraces"; return m.done() }
 // The heart of the place: a domed house of arcades, and on it the longest tower of all, with a round landing at its very end.
-function summit(THREE) { const m = mason(THREE), q = Math.PI / 4, S = Math.SQRT2
-  m.tower(0, 90, 0, 8, [[14.4, 0], [14, 9, 1, 3, 1], [15, 9.6], [15, 10.6], [11.6, 10.8], [11.4, 15, 2, 4, 1], [12, 15.4], [12, 16]])
-  for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * TAU, x = Math.cos(a) * 12.9, z = -Math.sin(a) * 12.9; m.tower(x, 100, z, 6, [[1.5, 0], [1.4, 7, 2, 1, 2], [1.9, 7.5], [1.9, 8], [1.1, 8.1], [1, 10.4, 1, 1, 1], [1.3, 10.6], [.15, 14, 4], [.02, 15.6, 6]]) }
-  m.tower(0, 90, 0, 20, [[9.4, 16], [9.4, 22.5, 1, 1, 1], [10.1, 23], [10.1, 23.8], ...dome(9.4, 23.8, 8, 4, 1.12)], {round: true})
-  m.tower(0, 120, 0, 8, [[3.9, 2], [3.5, 5.4, 1, 1, 1], [4, 5.8], [4, 6.5], [2.5, 6.7], [2.1, 17, 2, 1, 3], [2.6, 17.4], [2.6, 18], [1.8, 18.2], [1.5, 30, 2, 1, 4], [2, 30.4], [2, 31], [1.25, 31.2], [1.05, 41, 2, 1, 4], [2.9, 43.4], [3.1, 44], [3.1, 45.2], [2.95, 45.2], [2.95, 44.6], [.1, 44.6]])
+function* summit(THREE) { const m = mason(THREE), q = Math.PI / 4, S = Math.SQRT2
+  m.tower(0, 90, 0, 8, [[14.4, 0], [14, 9, 1, 3, 1], [15, 9.6], [15, 10.6], [11.6, 10.8], [11.4, 15, 2, 4, 1], [12, 15.4], [12, 16]]); yield "summit"
+  for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * TAU, x = Math.cos(a) * 12.9, z = -Math.sin(a) * 12.9; m.tower(x, 100, z, 6, [[1.5, 0], [1.4, 7, 2, 1, 2], [1.9, 7.5], [1.9, 8], [1.1, 8.1], [1, 10.4, 1, 1, 1], [1.3, 10.6], [.15, 14, 4], [.02, 15.6, 6]]); if (i % 2 === 1) yield "summit" }
+  m.tower(0, 90, 0, 20, [[9.4, 16], [9.4, 22.5, 1, 1, 1], [10.1, 23], [10.1, 23.8], ...dome(9.4, 23.8, 8, 4, 1.12)], {round: true}); yield "summit"
+  m.tower(0, 120, 0, 8, [[3.9, 2], [3.5, 5.4, 1, 1, 1], [4, 5.8], [4, 6.5], [2.5, 6.7], [2.1, 17, 2, 1, 3], [2.6, 17.4], [2.6, 18], [1.8, 18.2], [1.5, 30, 2, 1, 4], [2, 30.4], [2, 31], [1.25, 31.2], [1.05, 41, 2, 1, 4], [2.9, 43.4], [3.1, 44], [3.1, 45.2], [2.95, 45.2], [2.95, 44.6], [.1, 44.6]]); yield "summit"
   // somebody stands there, with a lamp
   m.tower(.9, 164.6, .9, 7, [[.8, 0, 7], [.5, 1.6, 7], [.52, 2.7, 7], [.16, 3, 7]], {round: true, lift: 20}).tower(.9, 167.5, .9, 7, [[.05, 0, 7], [.36, .25, 7], [.38, .55, 7], [.05, .9, 7]], {round: true, lift: 20})
-  m.tower(-1.5, 164.6, 1.2, 6, [[.17, 0, 7], [.17, 3, 7], [.75, 3.1, 6], [.75, 4.4, 6], [.05, 5, 6]], {lift: 20})
+  m.tower(-1.5, 164.6, 1.2, 6, [[.17, 0, 7], [.17, 3, 7], [.75, 3.1, 6], [.75, 4.4, 6], [.05, 5, 6]], {lift: 20}); yield "summit"
   return m.done() }
 // Walker on the sand, in metres: a long coat, a hood, a bundle and a staff.
 export function walker(THREE) { const m = mason(THREE)

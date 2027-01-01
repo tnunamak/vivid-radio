@@ -7,9 +7,9 @@ const float PI=3.14159265;
 float opened(float t){ float k=clamp(uOpen*1.45-.45*t,0.,1.); return k*k*(3.-2.*k)+max(0.,uOpen-1.); }
 vec2 runs(float layer,float t,float k,out float loose){
   vec2 c,o; float a=t*PI*.5;
-  if(layer<.5){ c=vec2(1.1+3.75*t*t*(.55+.45*t),5.1+6.6*t); o=vec2(1.+8.6*pow(t,1.15),6.2+10.8*sin(t*2.45)); loose=sin(PI*t)*.5; }
-  else if(layer<1.5){ c=vec2(4.85*pow(max(0.,cos(a)),.8),12.2+8.6*sin(a)); o=vec2(.7+4.6*pow(t,1.9),8.4+15.5*sin(t*1.85)); loose=t; }
-  else if(layer<2.5){ c=vec2(3.3*pow(max(0.,cos(a)),.8),12.2+6.*sin(a)); o=vec2(.9+7.4*pow(t,1.45),7.4+13.2*sin(t*2.15)); loose=t*.9; }
+  if(layer<.5){ c=vec2(1.1+3.75*t*t*(.55+.45*t),5.1+6.6*t); o=vec2(1.+8.6*pow(max(t,0.),1.15),6.2+10.8*sin(t*2.45)); loose=sin(PI*t)*.5; }
+  else if(layer<1.5){ c=vec2(4.85*pow(max(0.,cos(a)),.8),12.2+8.6*sin(a)); o=vec2(.7+4.6*pow(max(t,0.),1.9),8.4+15.5*sin(t*1.85)); loose=t; }
+  else if(layer<2.5){ c=vec2(3.3*pow(max(0.,cos(a)),.8),12.2+6.*sin(a)); o=vec2(.9+7.4*pow(max(t,0.),1.45),7.4+13.2*sin(t*2.15)); loose=t*.9; }
   else if(layer<3.5){ c=vec2(4.95,12.3+1.5*t); o=vec2(6.5+1.9*t,12.9+2.2*t); loose=t*.08; }
   else { c=vec2(.3+4.4*t,10.2+1.7*t-1.1*sin(PI*t)); o=vec2(.3+8.9*t,9.6+4.9*t*t-1.5*sin(PI*t)); loose=0.; }
   return mix(c,o,k);
@@ -48,7 +48,7 @@ void main(){
   float f=.5+.5*sin(r.x*9.+r.y*7.+aOn.w*30.), g=f*f; g*=g; g*=g; g*=g; g*=g*(.15+1.3*step(.45,fract(aOn.w*17.))); float cold=max(0.,r.y*.6-r.x*.5+.2), deep=.35+.65*smoothstep(-4.,5.,p.z);
   float ring=uChime*step(.90,fract(aOn.w*91.+floor(uTime*1.3)*.37));
   vec3 tint=aOn.w<.86?vec3(1.,.66,.30):vec3(.95,.55,.62);
-  float wave=pow(.5+.5*sin(t*5.5-uTime*1.7+aOn.x*.9+.6*sin(aOn.z*3.)),6.), open1=min(1.,uOpen), edge=smoothstep(.15,1.,t); vC=(tint*(.018+.10*f*f+(4.2+2.*edge)*g+2.8*ring)*(.07+.85*uGlow)*mix(1.,.80-.35*edge+1.0*g+1.5*wave,open1)+vec3(.10,.17,.42)*(cold*cold*.60+.045)*(1.-.45*open1))*deep; gl_Position=projectionMatrix*mv;
+  float wave=pow(max(.5+.5*sin(t*5.5-uTime*1.7+aOn.x*.9+.6*sin(aOn.z*3.)),0.),6.), open1=min(1.,uOpen), edge=smoothstep(.15,1.,t); vC=(tint*(.018+.10*f*f+(4.2+2.*edge)*g+2.8*ring)*(.07+.85*uGlow)*mix(1.,.80-.35*edge+1.0*g+1.5*wave,open1)+vec3(.10,.17,.42)*(cold*cold*.60+.045)*(1.-.45*open1))*deep; gl_Position=projectionMatrix*mv;
 }`
 export const PLAIN_F = `varying vec3 vC; void main(){ gl_FragColor=vec4(vC,1.); }`
 export const THREAD_V = SHAPE + `attribute vec4 aOn; uniform float uGlow; varying vec3 vC; void main(){ vec3 p=strand(aOn.x,aOn.y,aOn.z); vC=(vec3(.60,.34,.13)*uGlow*.55+vec3(.02,.03,.07))*(.3+.7*smoothstep(-4.,5.,p.z)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
@@ -89,12 +89,12 @@ void main(){
   vec3 dusk=vec3(.024,.036,.104)*(1.55-.55*uWarm), c; float hit=min(t,min(tf,tc)), fog=exp(-hit*.010);
   if(tf<t){
     vec2 p=(o+d*tf).xz; float r=length(p), a=atan(p.y,p.x), px=fwidth(r)+1e-4; vec3 wood=vec3(.060,.022,.022);
-    float star=abs(fract(a*16./6.28318)-.5)*2., leaf=smoothstep(-.03,.03,star-clamp((r-2.)/12.,0.,1.)), band=exp(-pow((r-15.2)/max(.16,px),2.))+.7*exp(-pow((r-16.)/max(.08,px),2.))+exp(-pow((r-2.)/max(.12,px),2.));
-    float rim=exp(-pow((star-clamp((r-2.)/12.,0.,1.))*r*.196/max(.05,px*.7),2.))*step(2.,r)*step(r,14.)*min(1.,.05/max(.05,px*.7)+.12); c=mix(wood*.8,wood*1.25,leaf*step(r,14.)); c+=vec3(.50,.25,.07)*(band*min(1.,.12/px+.15)*.75+rim*.5); c*=.8+.2*sin(r*21.)*(1.-smoothstep(.02,.15,px)); float pool=exp(-r*r/150.);
+    float star=abs(fract(a*16./6.28318)-.5)*2., leaf=smoothstep(-.03,.03,star-clamp((r-2.)/12.,0.,1.)), band=exp(-pow(abs((r-15.2)/max(.16,px)),2.))+.7*exp(-pow(abs((r-16.)/max(.08,px)),2.))+exp(-pow(abs((r-2.)/max(.12,px)),2.));
+    float rim=exp(-pow(abs((star-clamp((r-2.)/12.,0.,1.))*r*.196/max(.05,px*.7)),2.))*step(2.,r)*step(r,14.)*min(1.,.05/max(.05,px*.7)+.12); c=mix(wood*.8,wood*1.25,leaf*step(r,14.)); c+=vec3(.50,.25,.07)*(band*min(1.,.12/px+.15)*.75+rim*.5); c*=.8+.2*sin(r*21.)*(1.-smoothstep(.02,.15,px)); float pool=exp(-r*r/150.);
     float shade=0.; for(int i=0;i<13;i++){ vec2 q=p-uSeats[i].xy; shade=max(shade,exp(-dot(q,q)/(uBig*uBig*1.1))); }
     c=c*(vec3(1.5,1.05,.68)*pool*(.38+.91*uWarm)*(1.-.72*shade)+vec3(.05,.07,.16)); c=mix(dusk*.5,c,exp(-max(0.,hit-30.)*.012));
-  } else if(tc<t){ vec2 p=(o+d*tc).xz; float r=length(p); c=vec3(.006,.007,.016)+vec3(.075,.034,.014)*exp(-r*r/60.)*(.2+uGlow)+vec3(.20,.10,.03)*(exp(-pow((r-7.)/.14,2.))+exp(-pow((r-11.)/.10,2.)))*.25*(.2+uGlow); c=mix(dusk*(.35+.25*uWarm),c,fog); }
+  } else if(tc<t){ vec2 p=(o+d*tc).xz; float r=length(p); c=vec3(.006,.007,.016)+vec3(.075,.034,.014)*exp(-r*r/60.)*(.2+uGlow)+vec3(.20,.10,.03)*(exp(-pow(abs((r-7.)/.14),2.))+exp(-pow(abs((r-11.)/.10),2.)))*.25*(.2+uGlow); c=mix(dusk*(.35+.25*uWarm),c,fog); }
   else { vec3 p=o+d*t; float a=atan(p.z,p.x), cell=(fract(a*20./6.28318)-.5)*19.5, h=p.y+${FLOOR}, top=20.-cell*cell*.9, px=max(.15,fwidth(cell)); float win=(1.-smoothstep(4.3-px,4.3+px,abs(cell)))*smoothstep(3.,3.8,h)*(1.-smoothstep(top-.3,top+.3,h));
-    float bars=max(exp(-cell*cell/.03),exp(-pow((fract(h/5.)-.5)*5.,2.)/.03)); c=vec3(.009,.012,.030)*(1.+1.2*exp(-cell*cell*.012))+(vec3(.022,.042,.135)*(.35+.75*exp(-h*.09))+vec3(.100,.040,.062)*exp(-h*.17))*win*(1.-.5*bars); c=mix(dusk*(.4+.7*uWarm),c,.85); }
+    float bars=max(exp(-cell*cell/.03),exp(-pow(abs((fract(h/5.)-.5)*5.),2.)/.03)); c=vec3(.009,.012,.030)*(1.+1.2*exp(-cell*cell*.012))+(vec3(.022,.042,.135)*(.35+.75*exp(-h*.09))+vec3(.100,.040,.062)*exp(-h*.17))*win*(1.-.5*bars); c=mix(dusk*(.4+.7*uWarm),c,.85); }
   gl_FragColor=vec4(c,1.);
 }`

@@ -22,7 +22,7 @@ export function mason(THREE) {
     lathe(x, y, z, sides, rings, turn = 0, squash = 1) { const at = (r, h, i) => { const a = turn + i / sides * Math.PI * 2; return [x + Math.cos(a) * r, y + h, z - Math.sin(a) * r * squash] }; for (let j = 1; j < rings.length; j++) { const [r0, h0] = rings[j - 1], [r1, h1, k = 0, u = 1, v = 1] = rings[j]; for (let i = 0; i < sides; i++) me.quad(at(r0, h0, i), at(r0, h0, i + 1), at(r1, h1, i + 1), at(r1, h1, i), k, u, v) } return me },
     stick(a, b, t, k = 7) { const D = b.map((x, i) => x - a[i]), l = Math.hypot(...D), up = Math.abs(D[1]) / l > .8 ? [0, 0, 1] : [0, 1, 0], S = [D[1] * up[2] - D[2] * up[1], D[2] * up[0] - D[0] * up[2], D[0] * up[1] - D[1] * up[0]], sl = Math.hypot(...S), s = S.map(x => x / sl * t / 2), V = [s[1] * D[2] - s[2] * D[1], s[2] * D[0] - s[0] * D[2], s[0] * D[1] - s[1] * D[0]].map(x => x / l), P = (p, i, j) => p.map((x, c) => x + s[c] * i + V[c] * j)
       for (const [i, j, m, n] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) me.quad(P(a, i, j), P(b, i, j), P(b, m, n), P(a, m, n), k); return me },
-    map(f) { for (let i = 0; i < pos.length; i += 3) { const p = f([pos[i], pos[i + 1], pos[i + 2]]), n0 = f([0, 0, 0]), n = f([nor[i], nor[i + 1], nor[i + 2]]); for (let c = 0; c < 3; c++) { pos[i + c] = p[c]; nor[i + c] = n[c] - n0[c] } } return me },
+    *map(f) { for (let i = 0; i < pos.length; i += 3) { const p = f([pos[i], pos[i + 1], pos[i + 2]]), n0 = f([0, 0, 0]), n = f([nor[i], nor[i + 1], nor[i + 2]]); for (let c = 0; c < 3; c++) { pos[i + c] = p[c]; nor[i + c] = n[c] - n0[c] } if (i % 900 === 897) yield "bridge" } return me },
     done(instanced = true) { const g = instanced ? new THREE.InstancedBufferGeometry() : new THREE.BufferGeometry(), f = (n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), s)); f("position", pos, 3); f("normal", nor, 3); f("uv", uv, 2); f("aKind", kind, 1); g.setIndex(index); return g }
   }
   return me
@@ -37,19 +37,19 @@ const body = (m, x, y, z, k = 7, s = 1) => m.lathe(x, y, z, 6, [[.34 * s, 0], [.
 export const TYPES = [
   {name: "gable", w: 10, wall: 7.5, d: 13, top: 8.5, turn: 0, ridge: 1, stiff: 0}, {name: "long", w: 15, wall: 6, d: 11, top: 7, turn: 1, ridge: 1, stiff: 0}, {name: "tall", w: 8, wall: 11, d: 11, top: 8, turn: 0, ridge: 1, stiff: 0},
   {name: "arcade", w: 14, wall: 9.5, d: 12, top: 5.5, turn: 1, ridge: .45, stiff: 0}, {name: "tower", w: 6, wall: 20, d: 6, top: 9.5, turn: 0, ridge: 0, stiff: 1}, {name: "tree", w: 5, wall: 3, d: 5, top: 7, turn: 0, ridge: 0, stiff: 1}]
-export function houses(THREE) {
+export function* houses(THREE) {
   const M = () => mason(THREE), out = []
-  { const m = M().box(0, 0, 0, 10, 7.5, 13, 0, {top: false}).roof(0, 7.5, 0, 10, 8.5, 13); dormer(m, 3.1, 8.6, 2.2, 1); dormer(m, -3.1, 8.6, 2.2, -1); chimney(m, 2, 12, -3, 4.2); out.push(m.done()) }
-  { const m = M().box(0, 0, 0, 15, 6, 11, 0, {top: false}).roof(0, 6, 0, 15, 7, 11, {turn: true}); for (const x of [-4.4, 0, 4.4]) dormer(m, x, 7.3, 3.2, 0); chimney(m, -5.6, 10.5, -1, 4); chimney(m, 5.4, 10.5, -1, 3.4); out.push(m.done()) }
-  { const m = M().box(0, 0, 0, 8, 11, 11, 0, {top: false}).roof(0, 11, 0, 8, 8, 11); rail(m, 0, 6, 6.2, 4.4, 1.5); body(m, .7, 6, 6.2); chimney(m, -1.6, 15, -2, 3.8); out.push(m.done()) }
-  { const m = M().box(0, 0, 0, 14, 4.2, 12, 3, {bay: 3.5, storey: 4.2, top: false}).box(0, 4.2, 0, 14.6, .4, 12.6, 2).box(0, 4.6, 0, 14, 4.9, 12, 0, {storey: 4.9, bay: 2.8, top: false}).roof(0, 9.5, 0, 14, 5.5, 12, {turn: true, hip: .55}); rail(m, 0, 4.9, 6.9, 10, 1.6); body(m, -2.4, 4.9, 6.9); body(m, 3, 4.9, 6.9); chimney(m, 3.4, 12, -1.5, 3.4); out.push(m.done()) }
-  { const q = Math.PI / 4, S = Math.SQRT2, m = M().lathe(0, 0, 0, 4, [[3.2 * S, 0], [3 * S, 15.4, 0, 2, 5], [3.9 * S, 16.2, 2], [3.9 * S, 16.6, 2], [3 * S, 16.6, 2], [2.9 * S, 20.5, 3, 2, 1], [3.7 * S, 20.2, 2], [1.7 * S, 23.4, 1, 3, 3], [.05, 30, 1, 2, 7]], q); for (const z of [3.7]) { m.box(0, 17.5, z, 7.6, .2, .2, 2); m.box(0, 17.5, -z, 7.6, .2, .2, 2); m.box(z, 17.5, 0, .2, .2, 7.6, 2); m.box(-z, 17.5, 0, .2, .2, 7.6, 2) } body(m, 1.3, 16.6, 3.3); m.stick([0, 29.5, 0], [0, 33, 0], .22).quad([0, 31.8, 0], [1.3, 32, 0], [1.2, 32.6, 0], [0, 32.3, 0], 7); out.push(m.done()) }
+  { const m = M().box(0, 0, 0, 10, 7.5, 13, 0, {top: false}).roof(0, 7.5, 0, 10, 8.5, 13); dormer(m, 3.1, 8.6, 2.2, 1); dormer(m, -3.1, 8.6, 2.2, -1); chimney(m, 2, 12, -3, 4.2); out.push(m.done()) }; yield "houses"
+  { const m = M().box(0, 0, 0, 15, 6, 11, 0, {top: false}).roof(0, 6, 0, 15, 7, 11, {turn: true}); for (const x of [-4.4, 0, 4.4]) dormer(m, x, 7.3, 3.2, 0); chimney(m, -5.6, 10.5, -1, 4); chimney(m, 5.4, 10.5, -1, 3.4); out.push(m.done()) }; yield "houses"
+  { const m = M().box(0, 0, 0, 8, 11, 11, 0, {top: false}).roof(0, 11, 0, 8, 8, 11); rail(m, 0, 6, 6.2, 4.4, 1.5); body(m, .7, 6, 6.2); chimney(m, -1.6, 15, -2, 3.8); out.push(m.done()) }; yield "houses"
+  { const m = M().box(0, 0, 0, 14, 4.2, 12, 3, {bay: 3.5, storey: 4.2, top: false}).box(0, 4.2, 0, 14.6, .4, 12.6, 2).box(0, 4.6, 0, 14, 4.9, 12, 0, {storey: 4.9, bay: 2.8, top: false}).roof(0, 9.5, 0, 14, 5.5, 12, {turn: true, hip: .55}); rail(m, 0, 4.9, 6.9, 10, 1.6); body(m, -2.4, 4.9, 6.9); body(m, 3, 4.9, 6.9); chimney(m, 3.4, 12, -1.5, 3.4); out.push(m.done()) }; yield "houses"
+  { const q = Math.PI / 4, S = Math.SQRT2, m = M().lathe(0, 0, 0, 4, [[3.2 * S, 0], [3 * S, 15.4, 0, 2, 5], [3.9 * S, 16.2, 2], [3.9 * S, 16.6, 2], [3 * S, 16.6, 2], [2.9 * S, 20.5, 3, 2, 1], [3.7 * S, 20.2, 2], [1.7 * S, 23.4, 1, 3, 3], [.05, 30, 1, 2, 7]], q); for (const z of [3.7]) { m.box(0, 17.5, z, 7.6, .2, .2, 2); m.box(0, 17.5, -z, 7.6, .2, .2, 2); m.box(z, 17.5, 0, .2, .2, 7.6, 2); m.box(-z, 17.5, 0, .2, .2, 7.6, 2) } body(m, 1.3, 16.6, 3.3); m.stick([0, 29.5, 0], [0, 33, 0], .22).quad([0, 31.8, 0], [1.3, 32, 0], [1.2, 32.6, 0], [0, 32.3, 0], 7); out.push(m.done()) }; yield "houses"
   out.push(M().lathe(0, 0, 0, 5, [[.4, 0], [.3, 2.4, 7]]).lathe(0, 2, 0, 7, [[.3, 0], [2.3, 1.6, 4], [2.7, 3.6, 4], [1.9, 6, 4], [.1, 8, 4]]).done())
   return out }
 // One plain house for everything far: a box of one by one by one with a roof that stands from 1 to 2.
 export function plain(THREE) { return mason(THREE).box(0, 0, 0, 1, 1, 1, 0, {bay: .25, storey: .5, top: false}).quad([.56, .96, .54], [.56, .96, -.54], [0, 2, -.5], [0, 2, .5], 1).quad([-.56, .96, -.54], [-.56, .96, .54], [0, 2, .5], [0, 2, -.5], 1).gable([-.5, 1, .5], [.5, 1, .5], [0, 2, .5], 10).gable([.5, 1, -.5], [-.5, 1, -.5], [0, 2, -.5], 10).done() }
 // Who stands where: for each ring of the town a list of [type, a, s, width, height, depth, seed, colour of the roof].
-export function layout(rnd) {
+export function* layout(rnd) {
   const block = GIRTH / LANES, rows = []
   for (let r = 0; r < ROWS; r++) { const list = []
     for (let b = 0; b < LANES; b++) { const from = -GIRTH / 2 + b * block + 3.1, long = block - 6.2, set = (rnd() - .5) * 5, hue = rnd(), what = rnd()
@@ -58,17 +58,17 @@ export function layout(rnd) {
       const sets = [[0, 0, 2], [1, 0], [2, 0, 0], [3, 0], [0, 3], [0, 2, 0], [1, 2], [0, 0, 0]], mix = sets[Math.floor(rnd() * sets.length)], sum = mix.reduce((a, k) => a + TYPES[k].w, 0); let x = from
       for (const k of mix) { const w = TYPES[k].w * long / sum; list.push([k, x + w / 2, set + (rnd() - .5) * 2.4, w / TYPES[k].w * .985, .86 + rnd() * .34, .9 + rnd() * .2, rnd(), Math.min(1, Math.max(0, hue + (rnd() - .5) * .7))]); x += w }
       if (rnd() < .35) list.push([5, from + long * rnd(), set + 10, .6, .6 + rnd() * .3, .6, rnd(), rnd()]) }
-    rows.push(list) }
+    rows.push(list); if (r % 8 === 7) yield "town" }
   return rows }
 // The bridge: its two halves, each fast to its own wall, in the numbers of the stiff frame at that wall. In the quiet the town stands on its head, so its people do too.
 export const DECK = -4, HUMP = 5
-export function bridge(THREE) { const halves = [], deck = x => -DECK - HUMP * (1 - (x / 44) ** 2), foot = Math.acos(DECK / R)
+export function* bridge(THREE) { const halves = [], deck = x => -DECK - HUMP * (1 - (x / 44) ** 2), foot = Math.acos(DECK / R)
   for (const s of [-1, 1]) { const m = mason(THREE), n = 11, X = i => s * 44 * (1 - i / n) // y here: the head of who walks there
     for (let i = 0; i < n; i++) { const a = X(i), b = X(i + 1), ya = -deck(a), yb = -deck(b), da = ya - 1.1 - 7 * (a / 44) ** 2, db = yb - 1.1 - 7 * (b / 44) ** 2
       m.stick([a, ya, 0], [b, yb, 0], .9); for (const z of [-1, 1]) { m.stick([a, ya + 1.5, z], [b, yb + 1.5, z], .16).stick([a, ya, z], [a, ya + 1.5, z], .14); m.stick([a, da, z * .8], [b, db, z * .8], .34).stick([b, yb, z * .8], [b, db, z * .8], .16) } }
     for (const i of [3, 7]) { const x = X(i), y = -deck(x); m.stick([x, y, 1], [x, y + 3.2, 1], .2).lathe(x, y + 3.1, 1, 6, [[.1, 0], [.42, .3, 6], [.34, .95, 6], [.02, 1.3, 7]]) }
     const ph = s * foot, c = Math.cos(ph), q = Math.sin(ph), ax = Math.sin(ph) * R, ay = -Math.cos(ph) * R // from (x, -y) round the axis to the frame at the wall
-    halves.push([ph * R, m.map(([x, y, z]) => { const vx = x - ax, vy = -y - ay; return [vx * c + vy * q, -vx * q + vy * c, -z] }).done(false)]) }
+    const turned = yield* m.map(([x, y, z]) => { const vx = x - ax, vy = -y - ay; return [vx * c + vy * q, -vx * q + vy * c, -z] }); halves.push([ph * R, turned.done(false)]); yield "bridge" }
   return halves }
 export function person(THREE) { const m = mason(THREE)
   m.lathe(0, 0, 0, 10, [[.16, 0], [.62, .55, 7], [.46, 1.3, 7], [.3, 2, 7], [.36, 2.35, 7], [.12, 2.62, 7]]).lathe(0, 2.55, 0, 9, [[.06, 0], [.22, .14, 9], [.25, .32, 9], [.16, .5, 7], [.02, .58, 7]]).lathe(0, 2.9, 0, 10, [[.44, 0], [.44, .06, 7], [.2, .07, 7], [.17, .32, 7], [.02, .34, 7]])

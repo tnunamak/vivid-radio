@@ -5,6 +5,7 @@ import test from "node:test"
 import * as THREE from "three"
 import {SILENCE, card} from "./sea-calm-kit.mjs"
 const {createSea} = await import("../public/sea/sea.js"), stage = await import("../public/sea/night-stage.js"), {TEST, WORLDS, chooseCue, EVERY} = stage
+TEST.name = null // the worlds as the list deals them (sea-calm-kit.mjs holds the other tests to one)
 const pause = () => new Promise(setImmediate), RELEASE = 60, LONG = 118
 const ramp = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
 const row = n => { const t = n / 60, on = n % 36, full = ramp(RELEASE, RELEASE + .1, t) * (1 - ramp(RELEASE + 14, RELEASE + 20, t)), one = t >= 20 && t < 21 ? .5 * (21 - t) : t >= 45 && t < 46 ? .95 * (46 - t) : 0 /* and one on the way, which no world may take for its own */
@@ -12,7 +13,7 @@ const row = n => { const t = n / 60, on = n % 36, full = ramp(RELEASE, RELEASE +
 const plan = Array.from({length: LONG * 60}, (_, n) => row(n))
 // A world that does as it is told, or breaks at a given step.
 const world = (log, breaks = Infinity) => ({create({THREE}) { log.made++; let n = 0; return {scene: new THREE.Scene(), eye: new THREE.PerspectiveCamera(), step(f) { if (++n > breaks) throw Error("broken on purpose"); log.steps++; log.ages.push(f.age); if (f.music.release > .9) log.release ??= f.age; if (f.music.release > .02) log.let.add(Math.floor(f.age / 3)) }, draw() { log.drawn++ }, resize() {}, dispose() { log.gone++ }} }})
-async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, real} = {}) {
+async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, real, watch, every = 30} = {}) {
   const log = {let: new Set(), made: 0, steps: 0, drawn: 0, gone: 0, ages: [], release: null, states: [], seen: {}, clash: 0, far: null, near: 1e9, error: null}, {warn, error} = console; console.warn = console.error = () => {}
   const kept = WORLDS.splice(0, WORLDS.length, {name: "trial", load: load ?? (async () => world(log, breaks)), tint: [1, 1, 1]}); TEST.at = force; const sea = createSea({canvas: card(), width: 412, height: 860, quality: "phone", seed, plan}), {water, post, scene} = sea, sheet = () => scene.children.find(o => o.children[0]?.renderOrder === -31).children[0]
   post.draw = (d => function (n) { log.grade = ["uApart", "uRank"].map(k => this.grade[k].value); return d.call(this, n) })(post.draw)
@@ -20,10 +21,10 @@ async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, r
     await sea.step(plan[0]); if (!sea.water.night) await sea.join({night: stage}); const before = {hook: scene.onBeforeRender, match: water.match, grade: {...Object.fromEntries(Object.entries(post.grade).map(([k, v]) => [k, v.value]))}}
     if (arc) water.arc = {__proto__: water.arc, asked: [], moment: {get in() { return arc.at - sea.water.uniforms.uTime.value }, hold: 6, size: 1, song: 1}, claim(name, fit) { this.asked.push({name, fit, in: this.moment.in}); return arc.gives }}
     for (let n = 1; n < until * 60; n++) {
-      sea.step(plan[n]); const s = water.night.state, t = n / 60; if (log.states.at(-1) !== s) { log.states.push(s); log.seen[s] = t; } if (s === "approach") { const {position} = sheet(); if (position.lengthSq()) log.far ??= position.distanceTo(sea.camera.position) }
+      sea.step(plan[n]); const s = water.night.state, t = n / 60; watch?.(t, water.night.guest, sea); if (log.states.at(-1) !== s) { if (log.states.at(-1) === "home") log.back = {river: sheet().parent.children.some(o => o.isPoints && o.visible), veil: water.night.veil}; log.states.push(s); log.seen[s] = t; } if (s === "approach") { const {position} = sheet(); if (position.lengthSq()) log.far ??= position.distanceTo(sea.camera.position) }
       if (s !== "away" && (water.dive?.active || water.temple?.on || water.plane?.active || water.portal?.lead)) log.clash++
       if (real && n % 6 === 0) (log.film ??= []).push({t, state: s, winner: water.arc.winner?.name ?? null, exposure: post.grade.uExposure.value, vignette: post.grade.uVignette.value, fov: sea.camera.fov, wide: water.arc.wide})
-      if (n % 30 === 0) { sea.draw(); await pause() }
+      if (n % every === 0) { sea.draw(); await pause() }
     }
     log.asked = water.arc?.asked?.filter(a => a.name === "trial"); // the far goal asks too
      log.after = {match: water.match, sky: scene.children[0].visible, sheet: sheet().visible, hooked: scene.onBeforeRender === before.hook, apart: post.grade.uApart.value, was: before.grade.uApart}
@@ -38,9 +39,9 @@ test("the release is the greatest with time before it and after it", () => {
 
 test("she is there some ten seconds before the release, in sea after sea, and nothing else has the picture meanwhile", async () => {
   const seeds = (process.env.NIGHT_SEEDS ?? "3,8").split(",").map(Number), rows = []
-  for (const seed of seeds) { const log = await visit({seed, force: RELEASE - 37.5}); rows.push({seed, states: log.states.join(" "), ...log.seen, far: log.far, release: log.release, times: log.let.size, clash: log.clash}) }
+  for (const seed of seeds) { const log = await visit({seed, force: RELEASE - 37.5}); rows.push({seed, states: log.states.join(" "), ...log.seen, far: log.far, release: log.release, back: log.back, times: log.let.size, clash: log.clash}) }
   if (process.env.NIGHT_SEEDS) console.table(rows)
-  for (const r of rows) { assert.equal(r.states, "away approach inside home away"); assert.ok(r.far > 100, "it stood near when it came"); assert.ok(RELEASE - r.inside > 5 && RELEASE - r.inside < 16, `inside ${RELEASE - r.inside} s before`); assert.equal(r.clash, 0); assert.ok(r.times <= 2 && Math.abs(r.release - 37.5) < .3, `the world let go at ${r.release}, ${r.times} times`) }
+  for (const r of rows) { assert.equal(r.states, "away approach inside home away"); assert.ok(r.far > 100, "it stood near when it came"); assert.ok(RELEASE - r.inside > 5 && RELEASE - r.inside < 16, `inside ${RELEASE - r.inside} s before`); assert.equal(r.clash, 0); assert.deepEqual(r.back, {river: true, veil: 1}, "home: the river is lit in the first picture too, and the large forms are still dark water"); assert.ok(r.times <= 2 && Math.abs(r.release - 37.5) < .3, `the world let go at ${r.release}, ${r.times} times`) }
 })
 
 test("one song in two, by itself", async () => {
@@ -54,6 +55,52 @@ for (const [what, breaks] of [["on the way", 300], ["inside", 2000]]) test(`a wo
 
 test("a world that cannot be had is never opened", async () => {
   const log = await visit({seed: 8, force: RELEASE - 37.5, until: 40, load: async () => { throw Error("no such file") }}); assert.deepEqual(log.states, ["away"]); assert.equal(log.after.match, undefined)
+})
+
+// Made in pieces (night-stage-guest.js). The first time it does not come to an end, as on a phone that is far too slow.
+const endless = (log, moment = {}) => { const whole = world(log); return {*create(ctx) { let done = false; log.begun = (log.begun ?? 0) + 1; try { if (log.begun === 1) for (;;) yield; const made = whole.create(ctx); yield; done = true; return made } finally { if (!done) { log.stopped = (log.stopped ?? 0) + 1; moment.at = 86 } } }} }
+test("a world that is not made in time is let go with all it had begun, and comes with the next great moment", async () => {
+  let seed = 0, log; do seed++; while (!(await visit({seed, until: 2})).made); TEST.calm = false
+  const own = {}, arc = {at: 49.5 /* given up at 18 s: what waited for it meanwhile may have its turn, and is over when the next is due */, gives: true}, late = {steps: 0, made: 0, drawn: 0, gone: 0, ages: [], let: new Set()}, module = endless(Object.assign(own, late), arc); try { log = await visit({seed, arc, load: async () => module}) } finally { TEST.calm = null }
+  assert.equal(own.stopped, 1); assert.equal(own.begun, 2); assert.equal(own.made, 1); assert.equal(own.gone, 1); assert.deepEqual(log.states, ["away", "approach", "inside", "home", "away"]); assert.ok(log.seen.approach > RELEASE - 30 && log.seen.inside < 86, `there from ${log.seen.approach} s, inside at ${log.seen.inside} s`)
+})
+test("a sea that ends while a world is being made leaves nothing of it", async () => {
+  const own = {steps: 0, made: 0, drawn: 0, gone: 0, ages: [], let: new Set()}, log = await visit({seed: 8, force: RELEASE - 37.5, until: 15, load: async () => endless(own)}); assert.deepEqual(log.states, ["away"]); assert.equal(own.begun, 1); assert.equal(own.stopped, 1); assert.equal(own.made, 0)
+})
+
+// With worlds of the list instead of the trial, at NIGHT_RATE pictures a second (30), for a world is made in the pictures: she is there and comes home. NIGHT_WORLDS=mountain,octa,... rides others; NIGHT_SLOW=8 makes the clock tell of a device eight times as slow.
+test("a world of the list is made while the song plays, and not one is lost", async () => {
+  const names = (process.env.NIGHT_WORLDS ?? "procession").split(","), slow = +(process.env.NIGHT_SLOW ?? 1), seeds = [2, 4, 5, 7, 9], rows = [], {now} = performance; if (slow > 1) { let at = now.call(performance); performance.now = () => at + (now.call(performance) - at) * slow }
+  const had = globalThis.document; await import("./night/made.mjs"); const paper = globalThis.document, canvas = f => { globalThis.document = paper; try { return f() } finally { globalThis.document = had } }; globalThis.document = had // some paint on a canvas while they are made; the sea itself is to have none, as ever
+  TEST.calm = false; try { for (const [i, name] of names.entries()) { const own = {made: 0, gone: 0, ready: null}, load = async () => { const m = await import(`../public/sea/night-${name}.js`); return {*create(ctx) { let w = canvas(() => m.create(ctx)); if (typeof w?.next === "function") { const work = w; let r; while (!(r = canvas(() => work.next())).done) yield r.value; w = r.value } own.made++; const {dispose} = w; w.dispose = () => { own.gone++; dispose?.call(w) }; return w }} }
+    const log = await visit({seed: seeds[i % seeds.length], arc: {at: RELEASE, gives: true}, load, every: 60 / (process.env.NIGHT_RATE ?? 30), watch(t, guest) { if (own.ready === null && guest) { if (guest.ready) own.ready = t } }}); rows.push({name, states: log.states.join(" "), ready: own.ready, inside: log.seen.inside, made: own.made, gone: own.gone}) } } finally { performance.now = now; TEST.calm = null }
+  if (process.env.NIGHT_WORLDS) console.table(rows); for (const r of rows) { assert.equal(r.states, "away approach inside home away", r.name); assert.equal(r.made, 1, r.name); assert.equal(r.gone, 1, r.name); assert.ok(r.ready < 19, `${r.name} was ready after ${r.ready} s`) }
+})
+
+// A phone that draws nothing while it builds a shader. Exact: the sea's own time, and the shaders that this card is asked for. moments: when the song is at its greatest
+// song: when another song begins
+async function stops(moments, {until = 90, song = -1} = {}, name = "shaft", seed = 4) {
+  const {create} = await import(`../public/sea/night-${name}.js`), log = {made: 0, gone: 0, built: [], ready: null, first: null}; let clock = 0, guest = null; TEST.calm = true
+  try { const {seen} = await visit({seed, until, every: 3, arc: {get at() { return moments.find(x => x > clock) ?? Infinity }, gives: true}, load: async () => ({create(...a) { const w = create(...a), {dispose} = w; log.made++; w.dispose = () => { log.gone++; dispose.call(w) }; return w }}), watch(t, g, sea) { clock = t; if (t === 1 / 60) Object.defineProperty(sea.water, "ends", {get: () => 240, set() {}}); if (Math.abs(t - song) < .001) sea.water.cues = [...sea.water.cues ?? []]; if (g?.ready) log.ready ??= t
+    if (!g || g === guest) return; guest = g; log.first ??= t; const {prepare} = g, count = () => sea.renderer.info.programs.length; g.prepare = left => { const had = count(); prepare.call(g, left); if (count() > had) log.built.push({t: clock, left, n: count() - had}) } }}); return {...log, seen} } finally { TEST.calm = null }
+}
+// The rule alone: 18 shaders, a lens that turns now faster and now slower, and a phone that often takes longer for a picture than it does as a rule
+test("on such a phone most shaders are built where the lens turns least, also when an ordinary picture is slow now and then", async () => {
+  const {createTurns} = await import("../public/sea/night-stage-guest.js"), mean = a => a.reduce((x, y) => x + y, 0) / a.length
+  for (const [usual, slow, every] of [[1 / 20, 1 / 10, 10], [1 / 30, 1 / 10, 20]]) { let t = 0, many = 18, calm = 0, last = 0; const turns = createTurns(() => t), speed = () => .05 + .03 * Math.sin(t * .8), all = [], at = []
+    turns.picture(null); for (let n = 1; t < 50; n++) { const dt = n % every ? usual : slow; t += dt; turns.picture(speed() * dt); all.push(speed()); if (!many || !turns.may(50 - t, many)) continue; assert.ok(50 - t > 10 && t - last >= 1); if (turns.calm) calm++; turns.built(); last = t; many--; at.push(speed()) }
+    assert.equal(many, 0); assert.ok(calm >= 9, `${calm} of 18 in a calm moment`); assert.ok(mean(at) < .95 * mean(all), /* placed blindly it is .96 to 1.04 */ `the lens turns ${mean(at)} at the builds and ${mean(all)} on average`) }
+})
+test("on a phone that stops for every shader they are built one at a time, a second and more apart, and none in the ten seconds before the opening", async () => {
+  const log = await stops([100]); if (process.env.NIGHT_SAY) console.log(JSON.stringify(log)); assert.ok(log.built.length >= 5, `${log.built.length} built`)
+  for (const [i, x] of log.built.entries()) { assert.equal(x.n, 1, `${x.n} at ${x.t} s`); assert.ok(x.left > 10, `one ${x.left} s before the opening`); if (i) assert.ok(x.t - log.built[i - 1].t >= .99, `two within ${x.t - log.built[i - 1].t} s`) }
+  assert.ok(log.seen.inside < 100 && log.made === 1, "and it is there in time")
+})
+test("a song whose great moment comes too soon for that: nothing is hurried, and the same world comes with the great moment of the next song", async () => {
+  const log = await stops([52, 104], {until: 98, song: 55}); if (process.env.NIGHT_SAY) console.log(JSON.stringify(log)); assert.ok(log.built.every(x => x.n === 1 && x.left > 10)); assert.equal(log.made, 1); assert.ok(log.ready > 11.5, `ready after ${log.ready} s`); assert.ok(log.seen.inside > 60 && log.seen.inside < 104, `inside at ${log.seen.inside} s`)
+})
+test("a world that is kept for a later moment is freed when the sea ends, whether it is ready or not", async () => {
+  for (const until of [22, 40]) { const log = await stops([52], {until}); assert.equal(log.ready !== null, until === 40, `ready after ${log.ready} s`); assert.equal(log.seen.approach, undefined); assert.equal(log.made, 1); assert.equal(log.gone, 1, `the sea ended at ${until} s`) }
 })
 
 test("with somebody who says whose the great moment is: given to this world, she is inside before it", async () => {

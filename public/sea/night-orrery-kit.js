@@ -29,14 +29,14 @@ vec3 around(vec3 r,vec3 l,float power){
  vec3 c=mix(vec3(.016,.022,.046),vec3(.010,.030,.115),smoothstep(-.2,.8,r.y));
  float q=max(dot(r,l),0.),q4=q*q*q*q;
  c+=vec3(.50,.31,.15)*power*.20*(1.-smoothstep(-.75,.15,r.y));
- c+=vec3(1.,.68,.36)*power*(q4*q*.20+q4*q4*q4*.75+pow(q,50.)*3.4);
+ c+=vec3(1.,.68,.36)*power*(q4*q*.20+q4*q4*q4*.75+pow(max(q,0.),50.)*3.4);
  c+=vec3(.9,.62,.38)*power*exp(-abs(r.y+.10)*24.)*.34;
  return c;
 }
 float lampPower(vec3 P,vec3 V){vec3 l=uLamp-P;return 2.0/(1.+dot(l,l)/900000.)*mix(1.3,.55,smoothstep(.08,.66,-V.y));}
 vec3 metal(vec3 P,vec3 N,vec3 V,float polish,float dirt){
  vec3 l=normalize(uLamp-P);float power=lampPower(P,V);
- vec3 r=reflect(-V,N);float f=pow(1.-max(dot(N,V),0.),4.);
+ vec3 r=reflect(-V,N);float f=pow(max(1.-max(dot(N,V),0.),0.),4.);
  vec3 a=around(r,l,power),c=BRASS*a*mix(.55,1.,polish)+BRASS*vec3(.9,.66,.50)*max(dot(N,l),0.)*power*.050;
  c+=vec3(.9,.8,.7)*a*f*.5*polish;
  return mix(c,c*vec3(.13,.15,.24)+vec3(.0012,.0030,.0075),dirt);
@@ -112,10 +112,12 @@ void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=
 // Small worlds, each lit by the one lamp from below.
 export const WORLD_VERT = `
 varying vec3 vP,vN,vO; void main(){vO=position;vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`
-export const WORLD_FRAG = AIR + `
-varying vec3 vP,vN,vO; uniform float uKind,uSpin,uHaze,uLit,uEbb; uniform vec3 uLight,uRingN;
+/** One for each kind of planet: together in one shader they would hold a phone twice as long at a time. */
+export const worldFrag = kind => AIR + `
+const float uKind=${kind}.;
+varying vec3 vP,vN,vO; uniform float uSpin,uHaze,uLit,uEbb; uniform vec3 uLight,uRingN;
 float n3(vec3 p){return mix(noise(p.xy+floor(p.z)*17.3),noise(p.xy+(floor(p.z)+1.)*17.3),smoothstep(0.,1.,fract(p.z)));}
-float fbm(vec3 p){return n3(p)*.53+n3(p*2.1+3.7)*.29+n3(p*4.3+9.2)*.18;}
+float fbm(vec3 p){float s=0.;for(int i=0;i<3;i++)s+=n3(i==0?p:i==1?p*2.1+3.7:p*4.3+9.2)*(i==0?.53:i==1?.29:.18);return s;} // in a loop: a phone builds all that a shader calls once for every place where it is called
 void main(){
  vec3 V=normalize(cameraPosition-vP),N=normalize(vN),o=normalize(vO),L=uLight;vec3 mist=air(-V);
  float on=mix(smoothstep(0.,.35,uLit),uLit*uLit,uEbb);if(on<.004)discard;
@@ -141,7 +143,7 @@ void main(){
   float y=o.y+(fbm(vec3(o.x*2.,o.y*9.,o.z*2.))-.5)*.07;a=mix(vec3(.80,.63,.38),vec3(.60,.42,.22),.5+.5*sin(y*17.));a=mix(a,vec3(.92,.80,.58),smoothstep(.5,1.,sin(y*41.))*.4);
   float h=dot(N,uRingN);float band=exp(-sq((dot(N,uRingN)-.30)/.055));a*=1.-.62*band*step(0.,h); // the shadow its ring lays on it
  }
- float q=dot(N,L)-(1.-smoothstep(.1,1.,uLit))*1.25*(1.-uEbb),day=smoothstep(-.06,.95,q),dusk=exp(-sq((q-.02)/.11))*max(uEbb,smoothstep(.1,.3,uLit)),rim=pow(1.-max(dot(normalize(vN),V),0.),3.2);
+ float q=dot(N,L)-(1.-smoothstep(.1,1.,uLit))*1.25*(1.-uEbb),day=smoothstep(-.06,.95,q),dusk=exp(-sq((q-.02)/.11))*max(uEbb,smoothstep(.1,.3,uLit)),rim=pow(max(1.-max(dot(normalize(vN),V),0.),0.),3.2);
  vec3 sun=vec3(1.02,.74,.49);
  vec3 c=a*(day*sun+dusk*vec3(.15,.045,.014)+vec3(.007,.014,.038)*(1.+max(N.y,0.)));
  c+=sun*gloss*pow(max(dot(reflect(-V,N),L),0.),26.)*.8;
@@ -159,7 +161,7 @@ void main(){vec3 V=normalize(cameraPosition-vP);float r=length(vO.xy),on=smooths
  vec3 c=mix(vec3(.80,.56,.32),vec3(.95,.82,.62),noise(vec2(r*9.,8.)))*vec3(1.1,.80,.52)*(.03+.80*shade);
  gl_FragColor=vec4(c,a*on*.90*exp(-length(cameraPosition-vP)*.0003));}`
 // A ring swept from a bevelled bar, its axis along z. tall = along the axis, deep = along the radius. The broad faces carry the engraving.
-export function ringGeometry(THREE, {radius, tall, deep, segments, teeth = 0, tooth = 0, onRim = false}) {
+export function* ringGeometry(THREE, {radius, tall, deep, segments, teeth = 0, tooth = 0, onRim = false}) {
   const b = Math.min(tall, deep) * .22, w = tall / 2, h = deep / 2, broad = tall > deep
   const P = [[-w + b, -h], [w - b, -h], [w, -h + b], [w, h - b], [w - b, h], [-w + b, h], [-w, h - b], [-w, -h + b]]
   const kind = broad ? [1, 2, 0, 2, 1, 2, 0, 2] : [0, 2, 1, 2, 0, 2, 1, 2]
@@ -170,10 +172,12 @@ export function ringGeometry(THREE, {radius, tall, deep, segments, teeth = 0, to
     const A = P[f], B = P[(f + 1) % 8], dx = B[0] - A[0], dr = B[1] - A[1], l = Math.hypot(dx, dr), nz = dr / l, nr = -dx / l, base = n
     for (let i = 0; i <= segments; i++) { const a = i / segments * Math.PI * 2; put(radius + A[1], a, A[0], nr, 0, nz, -1, l / 2, kind[f]); put(radius + B[1], a, B[0], nr, 0, nz, 1, l / 2, kind[f]) }
     for (let i = 0; i < segments; i++) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) }
+    yield "rings"
   }
   // teeth: short tapered blocks along both edges, or round the rim
   const t = Math.PI * 2 / Math.max(1, teeth)
   for (let side = onRim ? 0 : -1; side < (onRim ? 1 : 2); side += onRim ? 1 : 2) for (let i = 0; i < teeth; i++) {
+    if (i % 50 === 49) yield "teeth"
     const a = i * t, root = t * .29, tip = t * .17
     // four corners at the root and at the tip: (along, across)
     const c = onRim ? (al, hi, x) => [radius + h + hi * tooth, a + al, x * w * .8] : (al, hi, x) => [radius + x * h * .8, a + al, side * (w + hi * tooth)]

@@ -1,5 +1,6 @@
 // The shape of the being, once, on the processor: a long hill with a sleeping head, and everything that stands on it or hangs from it.
 // Head at -x, tail at +x, the side we see at +z. The shaders (night-leviathan-skin.js) only bend it.
+import {built, normals} from "./night-pieces.js"
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 const X = [-44, -40, -36, -30, -23, -17, -10, 0, 12, 26, 42, 60, 78, 98]
 const TOP = [6.4, 7.0, 8.0, 9.4, 9.0, 7.0, 6.5, 9.0, 12.4, 11.6, 8.2, 4.8, 2.3, .15], UNDER = [6, 6.3, 7, 8, 8.4, 8.0, 8.2, 9.8, 11.2, 10.2, 7.4, 4.2, 1.8, .1], WIDE = [9.6, 10, 10.4, 10.8, 10.6, 10.0, 10.4, 12.6, 15, 14.2, 10.8, 6.4, 2.9, .2]
@@ -27,11 +28,11 @@ export const widthAt = x => along(WIDE, x) * nose(x)
 export const underAt = x => along(UNDER, x) * nose(x)
 export const pathZ = x => 4.6 + 1.5 * Math.sin(x * .21 + .6) + smooth(4, 30, x) * 1.6 // the way from the chapel over the shoulder
 
-export function bodyGeometry(THREE, detail) {
+export function* bodyGeometry(THREE, detail) {
   const nx = Math.round(150 + 70 * detail), na = Math.round(64 + 30 * detail), p = new Float32Array((nx + 1) * (na + 1) * 3), ix = []
-  for (let i = 0, k = 0; i <= nx; i++) { const s = i / nx, x = -44 + 142 * (.42 * s * s + .58 * s ** 1.35); for (let j = 0; j <= na; j++) { const q = skin(x, -Math.PI / 2 + j / na * Math.PI * 2); p[k++] = q[0]; p[k++] = q[1]; p[k++] = q[2] } }
+  for (let i = 0, k = 0; i <= nx; i++) { const s = i / nx, x = -44 + 142 * (.42 * s * s + .58 * s ** 1.35); for (let j = 0; j <= na; j++) { const q = skin(x, -Math.PI / 2 + j / na * Math.PI * 2); p[k++] = q[0]; p[k++] = q[1]; p[k++] = q[2] } if (i % 4 === 3) yield "skin" }
   for (let i = 0; i < nx; i++) for (let j = 0; j < na; j++) { const a = i * (na + 1) + j, b = a + na + 1; ix.push(a, b, a + 1, b, b + 1, a + 1) }
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return g
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p, 3)); yield "skin"; g.setIndex(ix); yield "skin"; yield* normals(THREE, g); return g
 }
 export function grid(THREE, a, b) { const p = [], ix = []; for (let i = 0; i <= a; i++) for (let j = 0; j <= b; j++) p.push(i / a, j / b, 0); for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) { const k = i * (b + 1) + j; ix.push(k, k + b + 1, k + 1, k + b + 1, k + b + 2, k + 1) }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(ix); return g }
@@ -63,8 +64,8 @@ export function houses(THREE) {
   return {geometry: g, glow, smoke}
 }
 // Where trees stand: in groups with air between, never on the houses or the path; the far ones first, for they are laid over each other.
-export function woods(random, count) {
-  const out = []; for (let t = 0; t < count * 14 && out.length < count; t++) {
+export function* woods(random, count) {
+  const out = []; for (let t = 0; t < count * 14 && out.length < count; t++) { if (t % 40 === 39) yield "woods"
     const x = t % 7 === 0 ? -42 + 13 * random() : -30 + 104 * random() ** 1.1, w = widthAt(x), z = (random() * 1.62 - .86) * w, group = noise(x * .19 + 7, z * .17, 1.3), big = random(), k1 = random(), k2 = random()
     if (group < (x < -29 ? .30 : .47) + .12 * k1) continue
     if (x > -28 && x < 1 && z > 1.4 || z > 0 && Math.abs(z - pathZ(x)) < 1.5) { if (!(z < 9 && k2 > .72 && Math.abs(z - pathZ(x)) > 1. && VILLAGE.every(h => Math.hypot(h[0] - x, h[1] - z) > 2.1 && !(z > h[1] && Math.abs(x - h[0]) < 2.2)) && Math.abs(x + 22.2) > 2.6)) continue }
@@ -73,21 +74,22 @@ export function woods(random, count) {
   return out.sort((a, b) => a[2] - b[2])
 }
 // Eight trees drawn once out of many small strokes (five pines, three round ones), as a picture the woods are made of.
-export function treePicture(THREE, renderer, random) {
+export function* treePicture(THREE, renderer, random, kept) {
   const pos = [], col = [], tri = (...v) => { for (const [x, y, l] of v) { pos.push(x, y, 0); col.push(l, l, l) } }
   const stroke = (x0, y0, x1, y1, w0, w1, l0, l1) => { const dx = x1 - x0, dy = y1 - y0, m = Math.hypot(dx, dy) || 1, a = -dy / m, b = dx / m; tri([x0 - a * w0, y0 - b * w0, l0], [x0 + a * w0, y0 + b * w0, l0], [x1 + a * w1, y1 + b * w1, l1]); tri([x0 - a * w0, y0 - b * w0, l0], [x1 + a * w1, y1 + b * w1, l1], [x1 - a * w1, y1 - b * w1, l1]) }
-  for (let n = 0; n < 8; n++) { const cx = n % 4 + .5, by = 1 - Math.floor(n / 4) + .015, H = .96
+  for (let n = 0; n < 8; n++) { yield "a tree"; const cx = n % 4 + .5, by = 1 - Math.floor(n / 4) + .015, H = .96
     if (n < 5) { const thin = .25 + .13 * random(), lean = (random() - .5) * .04; stroke(cx, by, cx + lean, by + H, .016, .002, .25, .4)
       for (let i = 0; i < 300; i++) { const v = (i / 300) ** .86, tier = .62 + .38 * (1 - (v * 13 + n * .3) % 1), up = 1 - v * .88, side = random() * 2 - 1, r = thin * (.06 + v ** .9) * tier * (.62 + .38 * random()) * side, y = by + H * up - .01, x = cx + lean * up, l = clamp(.34 - side * .34 + .3 * random())
         stroke(x + r * .1, y, x + r, y - Math.abs(r) * (.38 + .3 * random()) - .008, .012, .0025, l * .45, l); } }
     else { const k = [], R = .27 + .05 * random(); stroke(cx, by, cx, by + .5, .022, .012, .2, .3); for (let i = 0; i < 9; i++) { const a = random() * 6.283, r = Math.sqrt(random()) * R; k.push([cx + Math.cos(a) * r, by + .61 + Math.sin(a) * r * .92, .07 + .08 * random()]); stroke(cx, by + .28, k[i][0], k[i][1], .008, .003, .2, .3) }
       for (let i = 0; i < 620; i++) { const c = k[i % 9], a = random() * 6.283, r = Math.sqrt(random()) * c[2] * 1.15, x = c[0] + Math.cos(a) * r, y = c[1] + Math.sin(a) * r, l = clamp(.42 + (y - by - .62) * .9 - (x - cx) * 1.0 + (random() - .5) * .35), t = random() * 6.283, s = .011 + .010 * random(); stroke(x, y, x + Math.cos(t) * s, y + Math.sin(t) * s, s * .6, s * .3, l, l) } } }
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(col), 3))
-  return bake(THREE, renderer, g, new THREE.ShaderMaterial({vertexShader: "attribute vec3 color; varying float l; void main(){l=color.r; gl_Position=vec4(position.x*.5-1.,position.y-1.,0.,1.);}", fragmentShader: "varying float l; void main(){gl_FragColor=vec4(vec3(l),1.);}", side: THREE.DoubleSide, depthTest: false}), 1024, 1024, false)
+  yield "a tree"; const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(col), 3))
+  const ink = new THREE.ShaderMaterial({vertexShader: "attribute vec3 color; varying float l; void main(){l=color.r; gl_Position=vec4(position.x*.5-1.,position.y-1.,0.,1.);}", fragmentShader: "varying float l; void main(){gl_FragColor=vec4(vec3(l),1.);}", side: THREE.DoubleSide, depthTest: false}), picture = yield* bake(THREE, renderer, g, ink, 1024, 1024, false, kept); ink.dispose(); return picture
 }
-export function bake(THREE, renderer, geometry, material, w, h, repeat) {
+/** The material stays: whoever uses it again must not wait for its shader again. */
+export function* bake(THREE, renderer, geometry, material, w, h, repeat, kept) {
   const target = new THREE.WebGLRenderTarget(w, h, {generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, samples: repeat ? 0 : 4, wrapS: repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping, wrapT: repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping, anisotropy: repeat ? 4 : 1})
-  const scene = new THREE.Scene(), mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; scene.add(mesh)
+  const scene = new THREE.Scene(), mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; scene.add(mesh); kept.push(target, geometry, material); yield* built(renderer, scene, new THREE.Camera(), target)
   const before = renderer.getRenderTarget(), colour = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha(), auto = renderer.autoClear
-  renderer.autoClear = true; renderer.setClearColor(0, 0); renderer.setRenderTarget(target); renderer.render(scene, new THREE.Camera()); renderer.setRenderTarget(before); renderer.setClearColor(colour, alpha); renderer.autoClear = auto; geometry.dispose(); material.dispose(); return target
+  renderer.autoClear = true; renderer.setClearColor(0, 0); renderer.setRenderTarget(target); renderer.render(scene, new THREE.Camera()); renderer.setRenderTarget(before); renderer.setClearColor(colour, alpha); renderer.autoClear = auto; geometry.dispose(); yield "a picture"; return target
 }
