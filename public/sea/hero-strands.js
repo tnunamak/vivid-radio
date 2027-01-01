@@ -103,7 +103,7 @@ export function createStrands(THREE, random, tentacles) {
         slack += (Math.max(0, 1 - l / seg) - slack) * .4
         S.addScaledVector(T, -S.dot(T)).normalize() // carried along the strand without twisting
         // The ring bows the strand away from the others. It is drawn, not pushed: pushes add up over some strokes and fold the strand.
-        const now = Math.min(1.2, Math.max(-.4, at(ring, i * seg))), u = i / (NODES - 1), bow = (info[c].arm ? .36 : .2) * u / (u + .3) * now, long = 1 + now // long: the ring is kept as the length of this direction
+        const now = Math.min(1.2, Math.max(-.4, at(ring, i * seg))), u = i / (NODES - 1), bow = (info[c].arm ? .36 : .2) * u / (u + .3) * (1 - .45 * u * u) * now, long = 1 + now // long: the ring is kept as the length of this direction
         data[q] = shown[a] + (S.y * T.z - S.z * T.y) * bow; data[q + 1] = shown[a + 1] + (S.z * T.x - S.x * T.z) * bow; data[q + 2] = shown[a + 2] + (S.x * T.y - S.y * T.x) * bow; data[q + 3] = slack
         data[w] = S.x * long; data[w + 1] = S.y * long; data[w + 2] = S.z * long; data[w + 3] = info[c].length
       }
@@ -135,8 +135,8 @@ vec3 sheet(float t,float u,float len,float slack,float ring){ // where the ring 
   float drift=uTime*.35, k=8.+1.5*sin(part*3.);
   float a=k*x+q+1.3*sin(x*3.1+q)-drift, b=k*2.2*x+q*2.+1.0*sin(x*5.+q)-drift*1.6, c=k*3.4*x+q*3.+sin(x*8.)-drift*2.2;
   float e2=e*e, vary=.62+.38*sin(x*5.3+q*1.7)*sin(x*2.1+q)+.25*sin(x*11.+q*3.); float A=w*(.03+.66*e2)*(1.+slack)*vary;
-  float up=A*(.7*sin(a)+e2*.46*sin(b+.6*sin(x*6.+q))+e2*e2*.13*sin(c)), run=A*.05*sin(2.*b+.6)*e2;
-  float out1=u*w*(1.+.17*sin(a*.5+1.)+.06*sin(b+2.))+sign(u)*A*.12*sin(b+1.2)*e2;
+  float up=A*(.7*sin(a)+e2*.30*sin(b+.6*sin(x*6.+q))+e2*e2*.07*sin(c)), run=A*.05*sin(2.*b+.6)*e2;
+  float out1=u*w*(1.+.17*sin(a*.5+1.)+.06*sin(b+2.))+sign(u)*A*.06*sin(b+1.2)*e2;
   return vec3(out1,up+e*w*.55,run); // across, out of the sheet, along the arm
 }
 void main(){
