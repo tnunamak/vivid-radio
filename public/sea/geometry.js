@@ -18,10 +18,11 @@ const spring = w => ({left: 0, v: 0, step(dt) { const e = Math.exp(-w * dt), j =
 // The lights of the stair belong to the drums. They rest, and a kick sends them all up by about the gap between two (5.8 m) in a quarter second; the first snare
 // after it by a short hop (real snares come six in a second: to answer them all would be never to rest). On the big moment they race once round the middle, easing out. Without drums they drift. Every move is whole treads, so that they rest on a step,
 // and only ever upward. Each move is a spring that never swings over: it starts and ends softly, and a second one may join while the first still runs.
+const finite = (x, fallback = 0) => Number.isFinite(x) ? x : fallback
 const TREAD = L / 25, ROUND = L * 8, held = x => Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0
 export function createClimb() {
   const leap = spring(20), race = spring(1.5); let clock = 9, at = 0, kickAt = -9, snareAt = -9, snareWas = 0, releaseWas = 0
-  return ({dt, music}) => { clock += dt
+  return ({dt, music}) => { dt = finite(dt); clock += dt
     const loud = held(music.level), gentle = .3 + .7 * Math.min(1, loud / .45), kick = held(music.hitKick), snare = held(music.hitSnare), release = held(music.release)
     const big = release > .08 && releaseWas <= .08; releaseWas = release; if (big) race.left += ROUND
     // while they race a kick adds little: faster than half a gap a picture, they would seem to run backwards
@@ -39,7 +40,7 @@ const KICK = 6 / 90, eased = p => p * (.3 + p * (2.1 - 1.4 * p))
 const partOf = at => { let a = 0, b = 1; const whole = Math.floor(at); at -= whole; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (eased(m) < at) a = m; else b = m } return whole + (a + b) / 2 }
 export function createTurning() {
   const leap = spring(20), great = spring(1.5); let at = 0, clock = 9, kickAt = -9, releaseWas = 0
-  return ({dt, music}, drift, free) => { clock += dt
+  return ({dt, music}, drift, free) => { dt = finite(dt); drift = finite(drift); free = finite(free); clock += dt
     const loud = held(music.level), kick = held(music.hitKick), release = held(music.release), big = release > .08 && releaseWas <= .08; releaseWas = release
     if (big || music.beat && kick > .12 && clock - kickAt >= .3) { kickAt = clock; leap.left += KICK * (big ? 1 : (.3 + .7 * Math.min(1, loud / .45)) * (.75 + .25 * kick) * Math.max(0, 1 - great.v / .25)) }
     if (big && free > .5 && great.left < .1) { const to = at + leap.left; great.left = Math.ceil(to) + 1 - to }
@@ -83,13 +84,13 @@ export function create(ctx) {
   return {
     object,
     step(frame) {
-      const {dt, music, life, camera} = frame; plane.step(frame)
+      const {music, camera} = frame, dt = finite(frame.dt), life = finite(frame.life); plane.step(dt === frame.dt ? frame : {...frame, dt})
       const eye = camera.position; if (n++ % 30 === 0) survey(eye)
-      stairs.part.build(frame.t < .1 && water.stage?.id === stairs.id); const pulse = water.heart?.pulse ?? music.hitKick ?? 0
+      stairs.part.build(frame.t < .1 && water.stage?.id === stairs.id); const pulse = finite(water.heart?.pulse, finite(music.hitKick))
       for (const w of things) w.far = w.at.distanceTo(eye)
       // how fast the house drifts through the fourth dimension when no drum moves it
-      spin += ((.35 + .9 * (music.level ?? 0) + 2.2 * (music.release ?? 0)) - spin) * Math.min(1, dt * .8)
-      const drift = (water.pulse?.rate ?? 1) / 46 * spin * (.6 + .8 * life)
+      spin += ((.35 + .9 * finite(music.level) + 2.2 * finite(music.release)) - spin) * Math.min(1, dt * .8)
+      const drift = finite(water.pulse?.rate, 1) / 46 * spin * (.6 + .8 * life)
       // however it turns, its stone ends 23.4 m from its middle (radius in geometry-rooms.js): who is farther out cannot be touched
       const out = Math.min(1, Math.max(0, (Math.min(rooms.far, rooms.at.distanceTo(frame.lead.position)) - 27) / 6))
       rooms.part.turnBy(turning ? turning(frame, drift, out * out * (3 - 2 * out)) : dt * drift); rooms.part.own.uWake.value = life; rooms.part.own.uPulse.value = pulse
