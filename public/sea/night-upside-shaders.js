@@ -3,7 +3,7 @@
 const HALL = `
 #define SIDE 14.
 #define DUSK vec3(.016,.036,.105)
-vec3 dusk(vec2 a){ float r=length(a*vec2(1.,.82)); return DUSK*(.07+1.5*exp(-r*7.)+.60*exp(-r*1.9)); }
+vec3 dusk(vec2 a){ float r=length(a*vec2(1.,.82)); return DUSK*(.05+1.7*exp(-r*7.)+.62*exp(-r*2.6)); }
 `
 const ROOM = `
 uniform float uTime,uSway,uFlip,uPx; uniform vec2 uUp,uSwing; uniform vec4 uRings[8];
@@ -34,7 +34,7 @@ export const FRAME_F = HALL + `
 uniform float uGlow,uDim; varying vec3 vCol,vN; varying float vD,vThin;
 void main(){
   vec3 n=normalize(vN); float face=abs(n.z), shine=pow(max(0.,1.-abs(n.x*.8+n.y*.25-.35)),14.);
-  vec3 c=vCol*(.16+.55*face*face+.9*shine)*(.25+.95*uGlow)*vThin;
+  vec3 c=vCol*(.07+.30*face*face+1.05*shine)*(.25+.95*uGlow)*vThin;
   float f=exp(-max(0.,vD-26.)*.024); if(uDim<1.) gl_FragColor=vec4(c*f*uDim,1.); else gl_FragColor=vec4(mix(DUSK*.34,c,f),1.);
 }`
 export const SPARK_V = ROOM + `
@@ -43,7 +43,7 @@ void main(){
   vKind=aLook.y; vec3 p=inRoom(position,aHang,vKind<.5?uSwing:uUp); vec4 mv=viewMatrix*vec4(mirrored(p),1.); float d=max(1.,-mv.z), real=aLook.x*uPx/d, small=vKind<.5?2.2:3.4, size=max(real,small);
   float keep=real/size; keep=vKind<.5?keep*keep:mix(keep*keep,keep,.35);
   if(vKind<.5){ float a=aLook.z*41.+cameraPosition.z*(.9+aLook.z)+p.x*1.3+uSwing.x*5.+uTime*.35, g=max(0.,sin(a)); g*=g; g*=g; g*=g;
-    vec3 tint=aLook.z<.72?vec3(1.,.70,.34):(aLook.z<.93?vec3(1.,.90,.74):vec3(.50,.72,1.)); vC=tint*(.34+3.4*g*(1.+1.6*uChime)+.7*uChime)*(.35+.75*uGlow); }
+    vec3 tint=aLook.z<.72?vec3(1.,.70,.34):(aLook.z<.93?vec3(1.,.90,.74):vec3(.50,.72,1.)); vC=tint*(.26+4.0*g*(1.+1.6*uChime)+.7*uChime)*(.35+.75*uGlow); }
   else vC=vec3(1.)*(.93+.07*sin(uTime*(2.+aLook.z*2.)+aLook.z*50.))*(.45+.62*uGlow);
   vC*=keep*exp(-max(0.,d-25.)*.0085)*uDim*smoothstep(2.,7.,d); gl_PointSize=min(size,90.); gl_Position=projectionMatrix*mv;
 }`
@@ -77,9 +77,9 @@ void main(){
   // The wall, seen straight or in a mirror: the height is folded back into the room.
   float y=o.y+d.y*tx, z=o.z+d.z*tx, far=exp(-tx*.0125), cell=(fract((z+18.)/21.)-.5)*21., fold=abs(mod(y+10.,40.)-20.); fold=10.-fold; // -10 lacquer .. 10 ceiling
   float pz=fwidth(z)+1e-3, soft=clamp(1.6/pz,0.,1.), head=6.-max(0.,abs(cell)-.0)*abs(cell)*.42, in1=(1.-smoothstep(3.1,3.1+max(.12,pz),abs(cell)))*smoothstep(-8.6,-8.2,fold)*(1.-smoothstep(head-.2,head+.2,fold));
-  vec3 wall=vec3(.006,.008,.020)+DUSK*in1*soft*(.30+.05*(fold+10.)/2.);
+  vec3 wall=vec3(.006,.008,.020)+DUSK*in1*soft*(.05+.40*exp(-(fold+8.)*.16))*(1.-.6*cell*cell/10.);
   wall+=vec3(.42,.21,.065)*exp(-cell*cell*.045-(fold+3.)*(fold+3.)*.030)*.085*(.3+uGlow);
-  float edge=exp(-pow(abs(abs(cell)-3.25)/max(.10,pz),2.))*smoothstep(-8.6,-8.,fold)*(1.-smoothstep(1.2,2.,fold)); wall+=vec3(.55,.30,.10)*edge*.16*min(1.,.10/max(.10,pz))*(.3+uGlow);
+  float edge=exp(-pow(abs(abs(cell)-3.25)/max(.10,pz),2.))*smoothstep(-8.6,-8.,fold)*(1.-smoothstep(1.2,2.,fold)); wall+=vec3(.55,.30,.10)*edge*.09*min(1.,.10/max(.10,pz))*(.3+uGlow);
   float bounce=ty<tx?.50:1.; vec3 c=mix(air,wall*bounce,far);
   if(ty<tx){
     vec2 p=(o+d*ty).xz; float px=fwidth(length(p-o.xz)), clear=exp(-ty*.0105), row=abs(abs(p.x)-5.4), beat=.5+.5*cos((p.y+18.)*6.28318/21.);
@@ -87,8 +87,8 @@ void main(){
     vec3 g=vec3(0.); if(d.y<0.) for(int i=0;i<8;i++) g+=rings(p,uRings[i],px); else for(int i=0;i<4;i++) g+=rings(p,uUnder[i],px); c+=g*1.0*exp(-ty*.0085);
   }
   // The end of the avenue.
-  float te=(o.z+360.)/max(.05,-d.z); vec2 e=o.xy+d.xy*te; float seen=1.-.45*step(10.,abs(e.y)); if(e.y>10.) e.y=20.-e.y; if(e.y<-10.) e.y=-20.-e.y; float r=max(length(vec2(e.x,max(0.,-e.y-1.)))-6.,e.y-10.); float arch=(1.-smoothstep(-.9,.9,r))*step(abs(o.y+d.y*te),30.); r=max(r,length(e)-16.)+max(0.,length(a)-.09)*300.;
-  c+=vec3(.20,.40,.82)*(arch*seen*(.25+1.1*uArch)+exp(-max(0.,r)*.10)*(.05+.22*uArch));
+  float te=(o.z+290.)/max(.05,-d.z); vec2 e=o.xy+d.xy*te; float seen=.30+.70*smoothstep(-9.,9.,e.y); if(e.y>10.) seen=.55*exp(-(e.y-10.)*.13); if(e.y>10.) e.y=20.-e.y; float r=max(length(vec2(e.x,max(0.,-e.y-1.)))-6.,e.y-10.); float arch=(1.-smoothstep(-.9,.9,r)); r=max(r,length(e)-16.)+max(0.,length(a)-.09)*300.;
+  c+=vec3(.24,.44,.84)*(arch*seen*(1.-.35*e.x*e.x/36.)*(.22+1.25*uArch)+exp(-max(0.,r)*.10)*(.05+.22*uArch));
   gl_FragColor=vec4(c,1.);
 }`
 // Drops that hang in the air while the room goes round, each with the hall the wrong way up inside it.
@@ -106,10 +106,10 @@ uniform float uTime,uStep,uWalk,uLook,uSpin; attribute vec3 aCol; varying vec3 v
 void main(){
   vec3 p=position,n=normal; vPart=aCol.r; vH=aCol.g; vFold=0.; float s=uStep*3.14159;
   if(vPart<.5){
-    float low=1.-vH, a=atan(p.z,p.x), k=low*low, late=s-low*1.5; vFold=cos(a*11.+low*2.2+sin(a*3.)*1.3);
-    float r=1.+.13*vFold*low+uSpin*.38*low; p.xz*=r; p.z-=k*(.16+.34*uWalk)*(.5-.5*sin(a))*1.; // the train lies behind
+    float low=1.-vH, a=atan(p.z,p.x), k=low*low, late=s-low*1.5; vFold=cos(a*9.+low*1.6+sin(a*2.)*1.1);
+    float r=1.+.10*vFold*low+uSpin*.38*low; p.xz*=r; p.z-=k*(.16+.34*uWalk)*(.5-.5*sin(a))*1.; // the train lies behind
     p.x+=sin(late)*.13*k*uWalk+sin(uTime*.7-low*2.)*.035*k; p.z+=cos(late*2.)*.05*k*uWalk; p.z+=max(0.,sin(a))*k*.16*uWalk*max(0.,sin(late+p.x*6.)); p.y+=k*.05*(.5+.5*sin(a*2.+late*2.))*uWalk+uSpin*k*.20;
-    n=normalize(vec3(n.x-sin(a)*-.9*low*-sin(a*11.+low*2.2),n.y+.25,n.z+cos(a)*.9*low*-sin(a*11.+low*2.2)));
+    float g=-sin(a*9.+low*1.6+sin(a*2.)*1.1)*.6*low; n=normalize(vec3(n.x+sin(a)*g,n.y,n.z-cos(a)*g));
   } else if(vPart>1.5){ float c=cos(uLook),q=sin(uLook); p.xz=vec2(p.x*c+p.z*q,-p.x*q+p.z*c); n.xz=vec2(n.x*c+n.z*q,-n.x*q+n.z*c); float t=abs(uLook)*.10; p.y+=p.z*t; }
   else if(vH<.95) { p.z+=sin(s)*sign(p.x)*.10*uWalk*(1.41-p.y); }
   p.x+=sin(s)*.018*uWalk*(p.y); vec4 w=modelMatrix*vec4(p,1.); vec4 mv=viewMatrix*w; vD=-mv.z; vN=mat3(viewMatrix)*mat3(modelMatrix)*n; gl_Position=projectionMatrix*mv;

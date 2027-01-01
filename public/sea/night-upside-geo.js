@@ -1,7 +1,7 @@
 // Shapes for upside: one chandelier, one walker. The chandelier hangs from a root at y = 0 down to a drop at -16.4. Everything that can
 // swing is kept in two parts: where it is fastened (position) and how it hangs from there (aHang), so that candles, garlands and drops
 // find the new "down" by themselves when the room turns over.
-const TAU = Math.PI * 2, GOLD = [.74, .43, .15], PALE = [.95, .78, .50], DARK = [.34, .18, .06]
+const TAU = Math.PI * 2, GOLD = [.84, .40, .125], PALE = [.95, .78, .50], DARK = [.34, .15, .05]
 export const RINGS = [{r: 1.25, y: -7.9, n: 6}, {r: 2.15, y: -10.9, n: 9}, {r: 3.05, y: -14.0, n: 12}], FOOT = -16.1
 export const DROP = {far: 24}
 const turn = (ring, i, off = 0) => (i + off) / ring.n * TAU + ring.r * 1.7
@@ -40,12 +40,12 @@ const finish = (THREE, d) => { const g = new THREE.BufferGeometry(), put = (k, a
 export function chandelier(THREE, rich) {
   const s = sink(), seg = rich ? 10 : 5, stem = []
   // The stem: slim, with a turned knot where each ring of arms leaves it.
-  const knots = [[-1.1, .20], [-5.6, .26], ...RINGS.map(r => [r.y + .95, .30]), [FOOT + .5, .24]]
-  for (let i = 0, n = rich ? 86 : 30; i <= n; i++) { const y = FOOT * i / n; let r = .062; for (const [k, big] of knots) r += big * Math.exp(-((y - k) ** 2) / .075) + big * .35 * Math.exp(-((Math.abs(y - k) - .5) ** 2) / .008); stem.push([i === n ? .01 : r, y]) }
+  const knots = [[-5.6, .17], ...RINGS.map(r => [r.y + .95, .21]), [FOOT + .5, .17]]
+  for (let i = 0, n = rich ? 86 : 30; i <= n; i++) { const y = FOOT * i / n; let r = .05; for (const [k, big] of knots) r += big * Math.exp(-((y - k) ** 2) / .075) + big * .35 * Math.exp(-((Math.abs(y - k) - .5) ** 2) / .008); stem.push([i === n ? .01 : r, y]) }
   lathe(s, stem, seg, y => GOLD.map(v => v * near(y)))
-  lathe(s, [[.02, 0], [.95, -.03], [.80, -.16], [.30, -.34], [.08, -.7]], rich ? 20 : 10, () => DARK)
+  lathe(s, [[.02, 0], [.62, -.02], [.52, -.09], [.17, -.22], [.05, -.8]], rich ? 20 : 10, () => DARK)
   RINGS.forEach((ring, k) => {
-    const w = .036 + k * .006
+    const w = .030 + k * .005
     for (let i = 0; i < ring.n; i++) {
       const a = turn(ring, i), c = Math.cos(a), z = Math.sin(a), at = (r, y) => [c * r * ring.r, ring.y + y, z * r * ring.r]
       // One arm: a swan's neck, out of the knot, down under the ring, up to the cup.
@@ -83,9 +83,9 @@ export function lights(THREE, rows, random) {
     if (!r.rich) continue
     for (const g of strings) { let last = null; const n = r.rich === 2 ? g.n : Math.ceil(g.n / 2)
       for (let i = 0; i <= n; i++) { const t = i / n, p = g.a.map((v, q) => lerp(v, g.b[q], t)), h = [0, -g.sag * 4 * t * (1 - t), 0]
-        if (i && i < n) put(r, p, h, r.rich === 2 ? .10 + .05 * Math.sin(Math.PI * t) : .12, 0)
+        if (i && i < n) put(r, p, h, r.rich === 2 ? .08 + .045 * Math.sin(Math.PI * t) : .10, 0)
         if (last && r.rich === 2) { lineBase.push(r.x, r.z, r.x, r.z); linePos.push(...last.p, ...p); lineHang.push(...last.h, ...h) } last = {p, h} } }
-    for (let i = 1; i < 5; i++) put(r, [0, FOOT, 0], [0, -i * .24, 0], i === 4 ? .34 : .13, 0)
+    for (let i = 1; i < 5; i++) put(r, [0, FOOT, 0], [0, -i * .24, 0], i === 4 ? .30 : .11, 0)
   }
   const make = (b, p, h, l) => { const g = new THREE.BufferGeometry(), set = (k, a, n) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); set("position", p, 3); set("aHang", h, 3); set("aBase", b, 2); if (l) set("aLook", l, 3); return g }
   return {points: make(base, pos, hang, look), lines: make(lineBase, linePos, lineHang)}

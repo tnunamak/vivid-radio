@@ -21,7 +21,7 @@ export function create({THREE, random, width, height}) {
   }
   const rows = []; for (let i = 0; i < PAIRS; i++) for (const side of [-1, 1]) rows.push({x: side * ROW, z: FIRST - i * GAP, rich: i < 4 ? 2 : i < 8 ? 1 : 0})
   const fine = placed(THREE, chandelier(THREE, true), rows.filter(r => r.rich === 2)), plainGeo = chandelier(THREE, false), plain = placed(THREE, plainGeo, rows.filter(r => r.rich === 1)), some = placed(THREE, plainGeo, rows.filter(r => r.rich)), {points, lines} = lights(THREE, rows, random)
-  const halo = cards(THREE, rows.flatMap(r => r.rich ? RINGS.map(g => ({at: [r.x, 10 + g.y, r.z], more: [g.r * 1.2 + 1.9, .085, 0]})) : [{at: [r.x, -2, r.z], more: [7, .10, 0]}]))
+  const halo = cards(THREE, rows.flatMap(r => r.rich ? RINGS.map(g => ({at: [r.x, 10 + g.y, r.z], more: [g.r * 1.2 + 1.9, .105, 0]})) : [{at: [r.x, -2, r.z], more: [7, .10, 0]}]))
 
   add("Mesh", new THREE.PlaneGeometry(2, 2), HALL_V, HALL_F, {}, {depthTest: false, depthWrite: false}, 0)
   add("Mesh", fine, FRAME_V, FRAME_F, {}, {}, 1); add("Mesh", plain, FRAME_V, FRAME_F, {}, {}, 1)
@@ -35,7 +35,7 @@ export function create({THREE, random, width, height}) {
   const fit = (w, h) => { eye.aspect = w / Math.max(1, h); eye.setViewOffset(w, h, 0, (.5 - VANISH) * h, w, h); eye.updateProjectionMatrix(); u.uPx.value = h * .5 * eye.projectionMatrix.elements[5] }; fit(width, height)
   const swing = (s, goal, pull, drag, dt) => { s.v += ((goal - s.x) * pull - s.v * drag) * dt; s.x += s.v * dt }
   const candles = {x: 0, v: 0}, crystals = {x: 0, v: 0}, rings = Array.from({length: 8}, () => ({x: 0, z: 0, age: 99, amp: 0})), under = Array.from({length: 4}, () => ({x: 0, z: 0, age: 99, amp: 0}))
-  let time = 0, z = 16, pace = .5, since = -1, glow = .42, sway = .12, build = 0, rest = 0, walk = 0, steps = 0, at = -49.5, next = 0, nextUnder = 0, calm = 3, look = 0, seen = 0, breath = false
+  let time = 0, z = 16, pace = .5, since = -1, glow = .42, sway = .12, build = 0, rest = 0, lean = 0, walk = 0, steps = 0, at = -49.5, next = 0, nextUnder = 0, calm = 3, look = 0, seen = 0, breath = false
   const drop = (list, k, x, zz, amp) => { const r = list[k % list.length]; r.x = x; r.z = zz; r.age = 0; r.amp = amp }
   const spread = (list, out, dt, speed, life) => list.forEach((r, i) => { r.age += dt; const k = clamp(r.age / life); out[i].set(r.x, r.z, r.age * speed, r.amp * (1 - k) * (1 - k) * clamp(r.age * 5)) })
 
@@ -46,8 +46,10 @@ export function create({THREE, random, width, height}) {
     if (since >= 0) since += dt
     const turned = since < 0 ? 0 : since
     build += (clamp(m.build) - build) * (1 - Math.exp(-dt)); rest += ((turned > 5 ? clamp(m.hush) : 0) - rest) * (1 - Math.exp(-dt * .6))
+    // In the breath the room leans back a little, like something heavy before it swings.
+    lean += ((since < 0 ? -.085 * ease(gather) : 0) - lean) * (1 - Math.exp(-dt * (since < 0 ? 1.5 : 1.1)))
     // The roll: slow to start, heavy, two and a half degrees too far, and back.
-    const k = clamp(turned / 2.7), roll = Math.PI * (k * k * k * (k * (6 * k - 15) + 10)) + .045 * Math.sin(Math.PI * clamp((turned - 2.05) / 1.5)) * ease((turned - 2.05) / .5)
+    const k = clamp(turned / 2.7), roll = lean + Math.PI * (k * k * k * (k * (6 * k - 15) + 10)) + .045 * Math.sin(Math.PI * clamp((turned - 2.05) / 1.5)) * ease((turned - 2.05) / .5)
     swing(candles, roll, 70, 13, dt); swing(crystals, roll, 15, 2.5, dt)
     const inTurn = Math.sin(Math.PI * clamp(turned / 3)), moved = ease(turned / 3)
     // The way: a slow glide that never quite ends, then down the avenue after the one in white.
@@ -65,13 +67,13 @@ export function create({THREE, random, width, height}) {
     // In the quiet a ring runs over the lacquer now and then, and one in the breath before the release.
     if (since < 0) { calm -= dt; if (gather > .35 && !breath) { breath = true; calm = 0 } if (calm <= 0) { calm = 4.5 + 2 * random(); drop(rings, next++, (random() - .5) * 7, z - 34 - 12 * random(), .5) } }
     // And later: somebody in the floor under us, on our left, at our own pace.
-    seen += ((turned > 7 ? 1 : 0) * (1 - .5 * rest) - seen) * (1 - Math.exp(-dt * .9)); const beside = steps + .5; other.visible = seen > .004; other.material.uniforms.uDim.value = .17 * seen
-    other.position.set(3.6, 10, z - 25); other.rotation.set(0, Math.PI, 0); if (seen > .1 && Math.floor(beside) > Math.floor(beside - dt * 1.18 * walk)) drop(under, nextUnder++, 3.6, z - 25, .30 * seen)
+    seen += ((turned > 7 ? 1 : 0) * (1 - .5 * rest) - seen) * (1 - Math.exp(-dt * .9)); const beside = steps + .5; other.visible = seen > .004; other.material.uniforms.uDim.value = .24 * seen
+    other.position.set(3.9, 10, z - 30); other.rotation.set(0, Math.PI, 0); if (seen > .1 && Math.floor(beside) > Math.floor(beside - dt * 1.18 * walk)) drop(under, nextUnder++, 3.9, z - 30, .34 * seen)
     spread(rings, u.uRings.value, dt, since < 0 ? 4 : 5.4, since < 0 ? 6.5 : 5.6); spread(under, u.uUnder.value, dt, 3, 3.6)
-    glow += (.42 + .20 * build - .14 * gather + .42 * after * moved - .16 * rest - glow) * (1 - Math.exp(-dt * 1.1)); sway += ((.14 + 1.15 * ease((turned - 1.5) / 3) * (1 - .6 * rest)) * (1 - .8 * gather) - sway) * (1 - Math.exp(-dt * 1.2))
+    glow += (.42 + .20 * build - .14 * gather + .42 * after * moved - .34 * rest - glow) * (1 - Math.exp(-dt * 1.1)); sway += ((.14 + 1.15 * ease((turned - 1.5) / 3) * (1 - .6 * rest)) * (1 - .8 * gather) - sway) * (1 - Math.exp(-dt * 1.2))
     u.uTime.value = time; u.uGlow.value = glow; u.uSway.value = sway; u.uUp.value.set(Math.cos(candles.x), Math.sin(candles.x)); u.uSwing.value.set(Math.cos(crystals.x), Math.sin(crystals.x)); u.uLean.value = Math.max(-.6, Math.min(.6, (roll - candles.x) * 1.6))
     u.uChime.value = Math.min(1, Math.abs(crystals.v) * .55 + .25 * clamp(m.hitSwell)); u.uArch.value = ease((turned - 1.2) / 2) * (1 - .35 * rest) + .12 * build; u.uTurned.value = moved; u.uDrops.value = inTurn; drops.visible = inTurn > .01; if (since < 0) drops.position.z = z
     u.uStep.value = steps; u.uWalk.value = walk; u.uLook.value = look; u.uSpin.value = inTurn
-    shown[0].uDim.value = (.50 - .30 * moved) * (1 - .4 * rest); shown[1].uDim.value = (.03 + .13 * moved) * (1 - .4 * rest); for (const o of shown[1].parts) o.visible = true
+    shown[0].uDim.value = (.50 - .30 * moved) * (1 - .4 * rest); shown[1].uDim.value = (.03 + .09 * moved) * (1 - .4 * rest); for (const o of shown[1].parts) o.visible = true
   }, resize: fit, dispose() { for (const o of owned) o.dispose(); plainGeo.dispose(); scene.clear() }}
 }
