@@ -84,12 +84,12 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
   let rise = .4, tick = 0, wave = 0, kicks = 0, snares = 0, since = 9, steps = 0, bass = 6, back = 20, line = 34, mean = .4, wide = .1, before = 0, gone = 99, bloom = 0, notch = 0, turned = 0, most = 0, shown = []
   const loose = i => { const a = max(i - 43, 0) / 8, b = max(4 - i, 0) / 4; return [a, b] }, eye = new THREE.Vector3(), tip = new THREE.Vector3(), out = new THREE.Vector3(), turn = new THREE.Quaternion()
   const angle = i => { const [a, b] = loose(i); return (i - MID) * DA * mix(1.06, .98, rise) + a * a * .75 - b * b * .16 }, height = i => { const [a, b] = loose(i); return (i - MID) * mix(.27, .5, rise) + a * a * 4.6 - b * b * 1.1 }
-  // The white keys that turn their front to us and stand in the picture, lowest first. At least five: then also those nearest to its edge.
+  // The white keys that turn their front to us and stand in the picture, lowest first. At least three: then also those nearest to its edge.
   const look = ({camera}) => { const near = []; turn.copy(camera.quaternion).invert(); const e = camera.projectionMatrix.elements
-    for (let i = 2; i < WHITE - 2; i++) { const a = angle(i); tip.set(Math.cos(a) * 8.5, height(i), Math.sin(a) * 8.5).applyMatrix4(object.matrixWorld); out.set(Math.cos(a), 0, Math.sin(a)).transformDirection(object.matrixWorld); eye.copy(camera.position).sub(tip); const away = out.dot(eye) < .2 * eye.length()
+    for (let i = 1; i < WHITE - 1; i++) { const a = angle(i); tip.set(Math.cos(a) * 8.5, height(i), Math.sin(a) * 8.5).applyMatrix4(object.matrixWorld); out.set(Math.cos(a), 0, Math.sin(a)).transformDirection(object.matrixWorld); eye.copy(camera.position).sub(tip); const away = out.dot(eye) < .04 * eye.length()
       eye.negate().applyQuaternion(turn); near.push([i, (away ? 50 : 0) + (eye.z > -1 ? 99 : max(Math.abs(eye.x * e[0]), Math.abs(eye.y * e[5])) / -eye.z)]) }
-    near.sort((a, b) => a[1] - b[1]); shown = near.filter(([, far], n) => n < 5 || far < .86).map(([i]) => i).sort((a, b) => a - b) }
-  const among = (share, more = 0) => shown[clamp(Math.round(share * (shown.length - 1)) + more, 1, shown.length - 1)]
+    near.sort((a, b) => a[1] - b[1]); shown = near.filter(([, far], n) => n < 3 || far < .86).map(([i]) => i).sort((a, b) => a - b) }
+  const among = (share, more = 0) => shown[clamp(Math.round(share * (shown.length - 1)) + more, shown.length < 5 ? 0 : 1, shown.length - 1)]
   const middle = more => shown.find(i => i >= max(among(.36, more), bass + 4)) ?? shown.at(-1) // never so near the foot that two drums look like one
   const strike = (i, v, row = 0) => { if (i < 1 || i > WHITE - 2 || row && !BLACK[i % 7]) return; const e = i + row * WHITE; want[e] = max(want[e], v); speed[e] += 9 * v; energy[e] = max(energy[e], v); if (!row && bead[i] > .5) bead[i] = 1e-3 }
   const play = ({music: M, dt, camera}) => {
@@ -97,10 +97,10 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
     const start = (band, gate, wait) => { const d = M[band] - slow[band]; slow[band] += d * (d > 0 ? .10 : .20); if (d < gate || rest[band] > 0) return 0; rest[band] = wait; return clamp(.45 + d * 1.6) }
     const drum = (name, x) => { const fresh = x > .3 && x > hit[name] + .1 && rest[name] <= 0; hit[name] = x; if (fresh) rest[name] = .15; return fresh }
     const kick = drum("kick", M.hitKick), snare = drum("snare", M.hitSnare), low = start("low", .10, .3), pres = start("pres", .07, .2), air = start("air", .08, .22)
-    if (kick || snare || pres || air || steps % 30 === 0) { look({camera}); if (!shown.includes(bass)) bass = among(.08, 1); if (!shown.includes(back) || back < bass + 4) back = middle(0) }
+    if (kick || snare || pres || air || steps % 30 === 0) { look({camera}); if (!shown.includes(bass)) bass = among(.08); if (shown.at(-1) < bass + 2) bass = shown[0]; if (!shown.includes(back) || back < bass + 2) back = middle(0) }
     // The foot of the stair: three steps go down together, the same three for a bar. They wait a little raised, and are only changed when they no longer stand in the picture or the bar is over.
     const foot = v => { for (const k of [-1, 0, 1]) strike(bass + k, k ? v * .85 : v) }
-    if (kick) { since = 0; foot(.75 + .25 * M.hitKick); notch++; if (++kicks % 4 === 0) bass = among(.08, min([0, 2, 1, 3][(kicks >> 2) & 3], shown.length >> 2)) }
+    if (kick) { since = 0; foot(.75 + .25 * M.hitKick); notch++; if (++kicks % 4 === 0) bass = among(.08, min([0, 2, 1, 3][(kicks >> 2) & 3], shown.length >> 2)); if (shown.at(-1) < bass + 2) bass = shown[0] }
     else if (low && since > 1.5) foot(.5 * low) // no drums: the bass plays it softly
     if (snare) { strike(back, .7 + .3 * M.hitSnare); strike(back + 2, .6 + .3 * M.hitSnare); if (++snares % 4 === 0) back = middle([0, 1, 2, 1][(snares >> 2) & 3]) }
     // The line: the brighter the sound, measured against its last notes, the higher the key
@@ -111,20 +111,20 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
     const quiet = 1 - ss(.15, .55, M.level ?? 0), breath = (M.gather ?? 0) ** 2 * .6, ready = ss(.2, .6, M.level ?? 0) * .22 * (1 - ss(0, .3, M.gather ?? 0)), size = 1 + .5 * clamp(most * 1.2)
     for (let i = 0; i < WHITE; i++) for (let row = 0; row < 2; row++) { const c = i + row * .5, t = gone - .012 * c, e = i + row * WHITE, open = ss(0, .22, t) * (1 - ss(3.6, 6.4, gone + .02 * c)); bloom = max(bloom, open)
       if (t >= 0 && t - dt < 0) energy[e] = max(energy[e], .8)
-      if (reduced) { held[e] = 0; continue } // less motion: the light alone runs up the stair
-      const petal = open * size * (1.05 + .85 * Math.cos((c - turned) * Math.PI * 2 / 5.2)), mine = row ? 0 : Math.abs(i - bass) < 2 || i === back || i === back + 2 ? ready * (1 - open) : 0, sway = quiet * .10 * Math.sin(tick * .8 - c * .35)
+      if (reduced) { held[e] = bloom = 0; continue } // less motion: the light alone runs up the stair
+      const petal = open * size * (1.55 + 1.25 * Math.cos((c - turned) * Math.PI * 2 / 5.2)), mine = row ? 0 : Math.abs(i - bass) < 2 || i === back || i === back + 2 ? ready * (1 - open) : 0, sway = quiet * .10 * Math.sin(tick * .8 - c * .35)
       held[e] = (breath * (gone < 1 ? 0 : 1) - petal - mine + sway) * (row ? 1.61 : 1) } } // a black key has to stay above its white ones: its own stroke is .62 of theirs
   return {
     object, size: 17, name: "piano", get play() { return {press, energy, want, shown, bass, back, line, bloom} },
     step(frame) {
       const {music: M, dt, life} = frame; tick += dt; play(frame); flower(frame)
       const aim = clamp(.12 + .55 * M.level + .5 * (M.release ?? 0) + .25 * life - .3 * (M.hush ?? 0)); rise += (aim - rise) * dt * .35; wave += ((.05 + .10 * M.hitSwell) * (1 - .5 * (M.hush ?? 0)) - wave) * dt * .6
-      for (let e = 0; e < 104; e++) { want[e] *= want[e] > .02 ? 1 - dt * 4.5 : 0; const f = (mix(held[e], 1.1, min(1, want[e])) - press[e]) * 520 - speed[e] * 34; speed[e] += f * dt; press[e] += speed[e] * dt; energy[e] *= 1 - dt * 2.2
+      for (let e = 0; e < 104; e++) { want[e] *= want[e] > .02 ? 1 - dt * 4.5 : 0; const f = (max(held[e], min(1.1, held[e] + 1.6 * want[e])) - press[e]) * 520 - speed[e] * 34; speed[e] += f * dt; press[e] += speed[e] * dt; energy[e] *= 1 - dt * 2.2
         if (e < WHITE && bead[e] < 1.5) { const was = bead[e]; bead[e] += dt * .75; if (was < 1 && bead[e] >= 1 && e + TURN < WHITE - 6) { want[e + TURN] = max(want[e + TURN], .12); energy[e + TURN] = max(energy[e + TURN], .4) } }
         const o = (e < WHITE ? e : e - WHITE + 64) * 4; store[o] = press[e]; store[o + 1] = energy[e]; store[o + 2] = e < WHITE && bead[e] < 1 ? bead[e] : 0 }
     },
     draw() { keys.needsUpdate = true; own.uRise.value = rise; own.uWaveK.value = wave; own.uTick.value = tick },
-    clear(x, y, z) { const r = Math.hypot(x, z), a = Math.atan2(z, x) / (DA * mix(1.06, .98, rise)), s = mix(.27, .5, rise); let d = 1e9; const up = 4 * bloom * clamp((r - R0) / (R1 - R0)); for (let k = -2; k < 3; k++) { const i = clamp(a + k * TURN, -MID, WHITE - 1 - MID), da = (a + k * TURN - i) * DA * r, h = y - i * s + .1, dy = Math.max(0, h - 1.1 - up, -h - 1.1), dr = Math.max(R0 - .4 - r, r - R1); d = Math.min(d, dr < 0 && dy === 0 && da === 0 ? Math.max(dr, -1) : Math.hypot(Math.max(0, dr), dy, da)) } return d },
+    clear(x, y, z) { const r = Math.hypot(x, z), a = Math.atan2(z, x) / (DA * mix(1.06, .98, rise)), s = mix(.27, .5, rise); let d = 1e9; const up = 5.5 * bloom * clamp((r - R0) / (R1 - R0)); for (let k = -2; k < 3; k++) { const i = clamp(a + k * TURN, -MID, WHITE - 1 - MID), da = (a + k * TURN - i) * DA * r, h = y - i * s + .1, dy = Math.max(0, h - 1.1 - up, -h - 1.1), dr = Math.max(R0 - .4 - r, r - R1); d = Math.min(d, dr < 0 && dy === 0 && da === 0 ? Math.max(dr, -1) : Math.hypot(Math.max(0, dr), dy, da)) } return d },
     dispose() { for (const m of parts) m.geometry.dispose(); mat.dispose(); brass.dispose(); keys.dispose() },
   }
 }
