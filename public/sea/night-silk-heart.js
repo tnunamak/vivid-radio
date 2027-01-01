@@ -51,7 +51,7 @@ void main(){ vec2 p=vec2(v.x*.9,v.y); float sway=sin(uTime*1.7)*.012,down=sat((.
   vec2 hand=vec2(.505,.285+sway),lamp=hand-vec2(-.012,.190); float arm=both(seg(p,vec2(.15,.44),vec2(.315,.205),.085,.080),seg(p,vec2(.315,.205),hand-vec2(.05,.01),.088,.050),.03);
   float d=min(both(body,arm,.045),length(p-hand)-.030),e=max(fwidth(p.y),.006); vec2 l=p-lamp; // the lantern: a ring, a roof, a floor, two bars, and the flame between them
   float iron=min(min(abs(length(l-vec2(0.,.125))-.040)-.008,max(abs(l.y-.082)-.016,abs(l.x)-.058+.5*(l.y-.066))),min(max(abs(l.y+.075)-.012,abs(l.x)-.056),max(abs(abs(l.x)-.046)-.006,abs(l.y)-.08)));
-  float solid=1.-ss(-e,e,min(d,iron)),far=dot(l,l),glow=exp(-far*260.)*3.+exp(-far*42.)*.75+exp(-far*6.)*.20; glow*=1.-ss(.75,1.,max(abs(v.x),abs(v.y)));
+  float solid=1.-ss(-e,e,min(d,iron)),far=dot(l,l),glow=exp(-far*260.)*3.+exp(-far*42.)*.75+exp(-far*6.)*.20; glow*=1.-ss(.10,.38,length(l));
   // it is dark, and round: the light lies on the side of the lantern, on each fold that looks that way, and on the face in the hood
   float fold=x/max(wide,.05),bend=cos(fold*8.5+p.y*1.6+.6)*ss(.12,.6,down)*.75; vec3 N=normalize(vec3(fold*.95+bend,.25*(1.-down),.75)),L=vec3(l*-1.,.22); float near=length(L),lit=sat(dot(N,L/near))*.34/(.10+near*near)*step(d,e);
   float face=1.-ss(-.02,.02,length((p-vec2(.072,.725))*vec2(1.,.72))-.052); vec3 c=vec3(.012,.008,.022)+vec3(1.,.42,.13)*uLamp*(lit*.13+.10*ss(-.05,0.,d)/(.25+near*near)*ss(-.1,.25,p.x))+vec3(.62,.27,.12)*face*uLamp*.55;
