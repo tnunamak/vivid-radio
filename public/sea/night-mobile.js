@@ -86,9 +86,9 @@ export function create({THREE, quality, random, width, height}) {
       for (const a of [lines.aA, lines.aB, lines.aS, falls.aA, falls.aS]) a.needsUpdate = true; lines.g.instanceCount = nLine; falls.g.instanceCount = nFall; for (const k of kinds) k.instanceMatrix.needsUpdate = true
       const lm = lamp.material.uniforms; lm.uOn.value = mistGone; lm.uBeat.value = beatS
       // we: at the garden's near edge; then out and back until the whole mobile is there, and slowly on round it
-      const wide = eye.aspect > 1 ? .8 : 1, far = Math.exp(mix(Math.log(20.5), Math.log((128 + Math.min(22, slow * 1.5)) * wide), open)), round = .05 * Math.sin(clock * .12) * (1 - open) - open * (.10 + slow * .012), high = mix(4.2, 13, open)
+      const wide = eye.aspect > 1 ? .96 : 1, far = Math.exp(mix(Math.log(20.5), Math.log((128 + Math.min(22, slow * 1.5)) * wide), open)), round = .05 * Math.sin(clock * .12) * (1 - open) - open * (.10 + slow * .012), high = mix(4.2, 13, open)
       const keepX = mix(hx, hx * .45, open), keepY = mix(hy, hy * .35, open), aimX = mix(.5, 3, open)
-      from.set(keepX + aimX + Math.sin(round) * far, keepY + 1.6 + high, hz * (1 - open) + Math.cos(round) * far - 5); look.set(keepX + aimX, keepY + mix(1.3, -5, open), hz * (1 - open) - 5)
+      from.set(keepX + aimX + Math.sin(round) * far, keepY + 1.6 + high, hz * (1 - open) + Math.cos(round) * far - 5); look.set(keepX + aimX, keepY + mix(1.3, eye.aspect > 1 ? 2 : -5, open), hz * (1 - open) - 5)
       eye.position.copy(from); eye.fov = mix(60, 50, open); eye.updateProjectionMatrix(); eye.lookAt(look); eye.rotateZ(.006 * Math.sin(clock * .23)); sky.position.copy(from)
     }, resize, dispose() { for (const g of gone) g.dispose(); for (const k of kinds) k.dispose() }}
 }
