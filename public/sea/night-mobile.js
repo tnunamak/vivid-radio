@@ -5,7 +5,7 @@ import {FALL_F, FALL_V, LAMP_F, LAMP_V, LAND_F, LAND_V, LINE_F, LINE_V, MOTE_F, 
 export const about = {name: "mobile", says: "a garden in the mist is one of fifty islands that hang in balance on one mobile"}
 const sat = x => x > 0 ? x < 1 ? x : 1 : 0, ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 // The stem everything hangs on, from the light down; heights are above the garden.
-const STEM = {x: 10, z: -9}, APEX = 62, KNOT = 15, LINES = 420, FALLS = 20
+const STEM = {x: 10, z: -9}, APEX = 58, KNOT = 15, LINES = 640, FALLS = 20
 
 export function create({THREE, quality, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), .5, 1200), gone = [], keep = x => (gone.push(x), x)
@@ -22,8 +22,9 @@ export function create({THREE, quality, random, width, height}) {
     const size = .62 + .5 * random(), one = random() < .22 ? rod(leaf(.5 + .25 * random(), 5), leaf(.5 + .25 * random(), 7), 6, 7, 7, random() * 3, .2, depth + 1) : leaf(size, 5 + 3 * random())
     return rod(one, n ? chain(n - 1, yaw + 1.1 + random() * .9, depth + 1) : leaf(.6 + .4 * random(), 7), 7 + 4 * random(), 6 + 3 * random(), 9 + 6 * random(), yaw, (depth % 2 ? -1 : 1) * (.05 + .05 * random()), depth)
   }
-  const beams = [[52, 42, 31, .5], [45, 38, 24, -.55], [38, 30, 20, .08]].map(([y, a, b, yaw], i) => ({y, rod: rod(chain(3 + i % 2, yaw, 2), chain(3, yaw + 2, 2), a, b, 0, yaw, (i % 2 ? -1 : 1) * .035, 1)}))
-  const homeLeaf = {home: true, drop: 0}, homeRod = rod(homeLeaf, chain(3, 1.2, 3), 13.5, 17, 0, .22, 0, 1); homeRod.amp = .1
+  const beams = [[50, 48, 40, .5], [44, 42, 35, -.5], [38, 36, 30, .06]].map(([y, a, b, yaw], i) => ({y, rod: rod(chain(3 + i % 2, yaw, 2), chain(3, yaw + 2, 2), a, b, 0, yaw, (i % 2 ? -1 : 1) * .035, 1)}))
+  const others = [[-26, 54, -95, 2.7], [34, 44, -120, .5], [2, 30, -160, 1.6]].map(([x, y, z, yaw], i) => ({x, y, z, rod: rod(chain(2, yaw, 3), chain(2, yaw + 2, 3), 20 + i * 6, 17 + i * 5, 0, yaw, .05, 2)}))
+  const homeLeaf = {home: true, drop: 0}, homeRod = rod(homeLeaf, chain(2, 1.2, 3), 13.5, 19, 0, .22, 0, 1); homeRod.amp = .1
 
   const landPaint = paint(LAND_V, LAND_F), kinds = seasons(THREE).map((g, i) => { const m = new THREE.InstancedMesh(keep(g), landPaint, Math.max(1, perKind[i])); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m })
   const home = new THREE.Group(); scene.add(home); show(garden(THREE, random), landPaint, home)
@@ -62,7 +63,7 @@ export function create({THREE, quality, random, width, height}) {
 
   const resize = (w, h) => { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); px.value = h * .55; u.uHalf.value = .95 / Math.max(400, h) }
   resize(width, height)
-  return {scene, eye,
+  return {scene, eye, islands,
     step({dt, music: m}) {
       dt = Math.min(.05, Math.max(0, dt || 0)); clock += dt; const near = (a, b, s) => a + (b - a) * (1 - Math.exp(-dt / s))
       airS = near(airS, sat(m.air), 1); gatherS = near(gatherS, sat(m.gather), .5); kickS = near(kickS, sat(m.hitKick), .12); beatS = near(beatS, sat(m.hitSwell) + .4 * sat(m.hitKick), .25); levelS = near(levelS, sat(m.level), 1.2)
@@ -75,9 +76,10 @@ export function create({THREE, quality, random, width, height}) {
       nLine = nFall = 0; const top = u.uApex.value
       line(top.x, top.y, top.z, top.x, 32, top.z, .16, 0, .6, .1)
       for (const b of beams) hangRod(b.rod, STEM.x, b.y, STEM.z)
+      for (const f of others) { line(top.x, top.y, top.z, f.x, f.y, f.z, .1, 0, 0, .3); hangRod(f.rod, f.x, f.y, f.z) }
       hangRod(homeRod, STEM.x, 32, STEM.z)
       // the garden: three threads from its rim to one knot; the ground tips a little, and only the washing tells
-      const lean = tilt(homeRod), want = lean * .16 + gatherS * .035 * Math.sin(clock * 1.1); tipS = near(tipS, want, .4); home.position.set(hx, hy, hz); home.rotation.set(tipS * .5, 0, tipS); u.uTip.value = -tipS
+      const lean = tilt(homeRod), want = lean * .16 + (1 - open) * (.02 * Math.sin(clock * .45) + gatherS * .035 * Math.sin(clock * 1.1)); tipS = near(tipS, want, .4); home.position.set(hx, hy, hz); home.rotation.set(tipS * .5, 0, tipS); u.uTip.value = -tipS
       for (let i = 0; i < 4; i++) { const a = .6 + i * 1.57; line(hx, hy + KNOT + (i ? 0 : 0), hz, hx + Math.cos(a) * HOME * .96, hy + Math.cos(a) * HOME * tipS, hz + Math.sin(a) * HOME * .96, .07, 0, .3, .2 * i) }
       fall(hx - 7.5, hy - .6, hz + 13.6, 46, 1.9, tipS * 2.2, .37)
       who.rotation.y = Math.PI + .35 * Math.sin(clock * .33); who.position.x = 2.3 + .25 * Math.sin(clock * .21); who.rotation.z = -tipS; arms[0].rotation.set(-.2, 0, .25 + .2 * Math.sin(clock * .9)); arms[1].rotation.set(-.3, 0, -.3 - .25 * Math.sin(clock * .7 + 1)) 
@@ -86,7 +88,7 @@ export function create({THREE, quality, random, width, height}) {
       // we: at the garden's near edge; then out and back until the whole mobile is there, and slowly on round it
       const wide = eye.aspect > 1 ? .8 : 1, far = Math.exp(mix(Math.log(20.5), Math.log((136 + Math.min(22, slow * 1.5)) * wide), open)), round = .05 * Math.sin(clock * .12) * (1 - open) - open * (.10 + slow * .012), high = mix(4.2, 13, open)
       const keepX = mix(hx, hx * .45, open), keepY = mix(hy, hy * .35, open), aimX = mix(.5, 3, open)
-      from.set(keepX + aimX + Math.sin(round) * far, keepY + 1.6 + high, hz * (1 - open) + Math.cos(round) * far - 5); look.set(keepX + aimX, keepY + mix(1.3, -7, open), hz * (1 - open) - 5)
+      from.set(keepX + aimX + Math.sin(round) * far, keepY + 1.6 + high, hz * (1 - open) + Math.cos(round) * far - 5); look.set(keepX + aimX, keepY + mix(1.3, -5, open), hz * (1 - open) - 5)
       eye.position.copy(from); eye.fov = mix(60, 50, open); eye.updateProjectionMatrix(); eye.lookAt(look); eye.rotateZ(.006 * Math.sin(clock * .23)); sky.position.copy(from)
     }, resize, dispose() { for (const g of gone) g.dispose(); for (const k of kinds) k.dispose() }}
 }

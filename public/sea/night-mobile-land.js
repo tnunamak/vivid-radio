@@ -5,9 +5,9 @@ const LAMP = [1, .56, .2]
 // Many small solid things in one mesh. glow: shines by itself; sway: how far the corner bends in the wind.
 export class Kit {
   constructor(THREE) { this.THREE = THREE; this.pos = []; this.nor = []; this.col = []; this.more = []; this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.n = 0 }
-  add(geo, at, size, color, {turn = [0, 0, 0], glow = 0, sway = 0, rough = 0} = {}) {
+  add(geo, at, size, color, {turn = [0, 0, 0], glow = 0, sway = 0, rough = 0, round = false} = {}) {
     const {THREE} = this, g = geo.index ? geo.toNonIndexed() : geo
-    if (rough) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + rough * (hash(Math.round(x * 40) + Math.round(y * 40) * 1.7 + Math.round(z * 40) * 3.1 + this.n) - .5); p.setXYZ(i, x * k, y * k, z * k) } g.computeVertexNormals() }
+    if (rough) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + rough * (hash(Math.round(x * 40) + Math.round(y * 40) * 1.7 + Math.round(z * 40) * 3.1 + this.n) - .5); p.setXYZ(i, x * k, y * k, z * k) } if (!round) g.computeVertexNormals() }
     this.m.compose(new THREE.Vector3(...at), this.q.setFromEuler(this.e.set(...turn)), new THREE.Vector3(...size)); g.applyMatrix4(this.m)
     const p = g.attributes.position, n = g.attributes.normal, v = .9 + .2 * hash(++this.n * 3.3)
     for (let i = 0; i < p.count; i++) { this.pos.push(p.getX(i), p.getY(i), p.getZ(i)); this.nor.push(n.getX(i), n.getY(i), n.getZ(i)); this.col.push(color[0] * v, color[1] * v, color[2] * v); this.more.push(glow, typeof sway === "function" ? sway(p.getX(i), p.getY(i), p.getZ(i)) : sway) }
@@ -16,6 +16,13 @@ export class Kit {
   tri(a, b, c, ca, cb, cc) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l
     this.pos.push(...a, ...b, ...c); this.nor.push(x, y, z, x, y, z, x, y, z); this.col.push(...ca, ...cb, ...cc); this.more.push(0, 0, 0, 0, 0, 0)
+  }
+  // leaves: small three-cornered petals strewn over a round crown, each lit as the crown is lit there
+  strew(at, [w, h, d], count, size, low, high, sway = .3) {
+    for (let i = 0; i < count; i++) {
+      const y = 1 - 1.75 * hash(i * 1.37 + at[0]), a = i * 2.39996, r = Math.sqrt(Math.max(0, 1 - y * y)), q = .86 + .24 * hash(i * 2.11), n = [Math.cos(a) * r, y, Math.sin(a) * r], c = [at[0] + n[0] * w * q, at[1] + y * h * q, at[2] + n[2] * d * q], s = size * (.6 + .9 * hash(i * 3.7)), k = Math.min(1, Math.max(0, .5 + .5 * y + .5 * (hash(i * 7.7) - .5))), v = low.map((l, j) => l + (high[j] - l) * k)
+      for (let j = 0; j < 3; j++) { const t = j * 2.094 + i * 1.9; this.pos.push(c[0] + Math.cos(t) * s, c[1] + Math.sin(t) * s * .8, c[2] + Math.sin(t * 2 + i) * s * .6); this.nor.push(...n); this.col.push(...v); this.more.push(0, sway) }
+    } return this
   }
   box(at, size, color, o) { return this.add(new this.THREE.BoxGeometry(1, 1, 1), at, size, color, o) }
   blob(at, size, color, o = {}) { return this.add(new this.THREE.IcosahedronGeometry(1, o.fine ?? 1), at, size, color, {rough: .22, ...o}) }
@@ -37,10 +44,10 @@ function clod(kit, R, deep, turf, rock, tip, seed, around = 30) {
   const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), shade = (c, s) => c.map(v => v * (.82 + .36 * hash(s + seed)))
   const rows = [], tops = [0, .35, .7, .93, 1]
   for (const f of tops) rows.push([f, R * .07 * (1 - f * f), 0, turf])
-  rows.push([1.02, -R * .07, 0, turf.map(v => v * .6)], [.93, -R * .13, .1, mix(rock, turf, .15)])
+  const flat = rows.length; rows.push([1.02, -R * .07, 0, turf.map(v => v * .6)], [.93, -R * .13, .1, mix(rock, turf, .15)])
   const steps = 6; for (let i = 1; i <= steps; i++) { const t = i / steps; rows.push([.93 * Math.pow(1 - t * .985, .8) * (i % 2 ? 1.05 : .93), -R * .13 - deep * Math.pow(t, 1.15), t, mix(rock, tip, t)]) }
   for (let r = 0; r + 1 < rows.length; r++) for (let i = 0; i < around; i++) {
-    const a = i / around * Math.PI * 2, b = (i + 1) / around * Math.PI * 2, [f, y, t, c] = rows[r], [g, z, s, d] = rows[r + 1], jag = (q, t) => t * deep * .22 * Math.sin(q * 5 + seed * 5) * (t < 1 ? 1 : .3), A = at(a, f * R, y + jag(a, t), t), B = at(b, f * R, y + jag(b, t), t), C = at(a, g * R, z + jag(a, s), s), D = at(b, g * R, z + jag(b, s), s), k = (i + 1) % around, c1 = shade(c, r * 31 + i), c2 = shade(d, r * 31 + 31 + i), c3 = shade(c, r * 31 + k), c4 = shade(d, r * 31 + 31 + k)
+    const a = i / around * Math.PI * 2, b = (i + 1) / around * Math.PI * 2, [f, y, t, c] = rows[r], [g, z, s, d] = rows[r + 1], jag = (q, t) => t * deep * .22 * Math.sin(q * 5 + seed * 5) * (t < 1 ? 1 : .3), A = at(a, f * R, y + jag(a, t), t), B = at(b, f * R, y + jag(b, t), t), C = at(a, g * R, z + jag(a, s), s), D = at(b, g * R, z + jag(b, s), s), k = (i + 1) % around, tint = (c, r, i) => r < flat ? c : shade(c, r * 31 + i), c1 = tint(c, r, i), c2 = tint(d, r + 1, i), c3 = tint(c, r, k), c4 = tint(d, r + 1, k)
     if (r) kit.tri(A, B, C, c1, c3, c2); kit.tri(B, D, C, c3, c4, c2)
   }
 }
@@ -53,7 +60,7 @@ function house(kit, x, z, s, roof, light = LAMP, y = .3) {
 }
 function tree(kit, x, z, s, leaf, second, y = .2) {
   kit.post([x, y + 1.2 * s, z], .28 * s, 2.6 * s, WOOD)
-  for (const [dx, dy, dz, r] of [[0, 3.4, 0, 1.5], [1, 2.8, .3, 1.05], [-1, 2.9, -.1, 1.1], [.2, 2.9, .9, 1]]) kit.blob([x + dx * s, y + dy * s, z + dz * s], [r * s, r * .82 * s, r * s], dx ? leaf : second, {sway: .25})
+  for (const [dx, dy, dz, r] of [[0, 3.4, 0, 1.5], [1, 2.8, .3, 1.05], [-1, 2.9, -.1, 1.1], [.2, 2.9, .9, 1]]) kit.blob([x + dx * s, y + dy * s, z + dz * s], [r * s, r * .82 * s, r * s], dx ? leaf : second, {sway: .25, round: true}).strew([x + dx * s, y + dy * s, z + dz * s], [r * s * 1.02, r * .86 * s, r * s * 1.02], 60, .2 * s, leaf, second)
 }
 const fir = (kit, x, z, h, c, snow) => { kit.post([x, h * .1, z], .15, h * .3, WOOD); for (let i = 0; i < 3; i++) kit.cone([x, h * (.32 + i * .23), z], h * (.24 - i * .055), h * .42, i % 2 && snow ? snow : c, {sway: .06 * i}) }
 
@@ -78,7 +85,8 @@ export function garden(THREE, random) {
   for (const x of [-5.7, -4.7, -1.5, -.5]) k.blob([x, 1.3, -2.5], [.75, .6, .55], [.1, .22, .1]).blob([x + .1, 1.75, -2.4], [.45, .3, .4], x < -3 ? [.72, .34, .42] : [.7, .56, .3], {sway: .2})
   // one old blossoming tree at the right
   const X = 5, Z = -5.6; k.post([X, 3, Z], .62, 5, WOOD, {turn: [0, 0, .1]}); k.post([X - 1.5, 6, Z + .3], .3, 4, WOOD, {turn: [0, 0, .85]}); k.post([X + 1.2, 6, Z], .3, 4, WOOD, {turn: [0, 0, -.7]})
-  for (let i = 0; i < 74; i++) { const a = i * 2.4, r = 3.9 * Math.sqrt(i / 74), s = .8 + .55 * hash(i * 1.9), up = hash(i * 5.3); k.blob([X + Math.cos(a) * r, 7.2 + up * (3.2 - r * .5) - r * .18, Z + Math.sin(a) * r * .85], [s * 1.15, s * .7, s], [.42 + .36 * up, .2 + .3 * up, .27 + .25 * up], {rough: .5, sway: .25}) }
+  for (let i = 0; i < 74; i++) { const a = i * 2.4, r = 3.9 * Math.sqrt(i / 74), s = .8 + .55 * hash(i * 1.9), up = hash(i * 5.3); k.blob([X + Math.cos(a) * r, 7.2 + up * (3.2 - r * .5) - r * .18, Z + Math.sin(a) * r * .85], [s * 1.15, s * .7, s], [.42 + .36 * up, .2 + .3 * up, .27 + .25 * up], {rough: .3, round: true, sway: .25}) }
+  for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 3.5 * Math.sqrt(i / 16); k.strew([X + Math.cos(a) * r, 8.9 - r * .55 + (i % 3) * .4, Z + Math.sin(a) * r * .85], [1.9, 1.35, 1.7], 130, .17, [.44, .22, .3], [.9, .62, .62]) }
   // the bridge that ends in the air
   for (let i = 0; i < 17; i++) { const z = -11.5 - i * .75, y = .95 + 1.5 * Math.sin(i / 22 * Math.PI); k.box([1.1, y, z], [2.5, .16, .6], [.3, .17, .1]); if (i % 3 === 0) for (const s of [-1, 1]) k.box([1.1 + s * 1.2, y + .7, z], [.13, 1.5, .13], [.24, .13, .08]); for (const s of [-1, 1]) k.box([1.1 + s * 1.2, y + 1.35, z], [.12, .12, .82], [.32, .18, .1], {turn: [(i - 11) * .025, 0, 0]}) }
   k.box([-.1, 2.9, -11.5], [.42, .5, .42], LAMP, {glow: 2.4})
